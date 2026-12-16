@@ -17,63 +17,118 @@
 <script type="module" src="/social-conversion.js?v=07c3d1bb5c11"></script>
 <script defer src="/assets/v13/site.js?v=93a84e512b97"></script>
 <script>(function(c,l,a,r,i,t,y){if(c.location.hostname!=="synk.im"||c.navigator.webdriver)return;c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y)})(window,document,"clarity","script","z67ez8kfp3");</script>
-<link rel="stylesheet" href="/assets/v13/arrival.css?v=50ca0ddc3aa3">
+<link rel="stylesheet" href="/assets/v13/study-home.css?v=a9dc9ba3c154">
+<script type="module" src="/assets/v13/study-home.js?v=ccd65e99abf5"></script>
 </head>
-<body class="arv-page">
+<body class="sh-page">
 <main id="main">
-<section class="say split is-white" aria-label="Korean university admissions">
+<section class="sh-hero" aria-labelledby="sh-hero-t">
   <header class="top">
     <a class="logo" href="/en/"><img width="109" height="27" src="/assets/v13/img/synk-master-white.svg" alt="SYNK" decoding="async"></a>
     <button class="menu" type="button" aria-expanded="false" aria-controls="gnb">Menu</button>
     <nav id="gnb" aria-label="Main menu"><a href="/en/entertainment/" aria-current="true">Entertainment</a><a href="/en/shift/">SHIFT</a><a href="/en/founder/">About</a><span class="lang"><a href="/study-abroad/" hreflang="ko" lang="ko">한글</a><b aria-current="true">ENG</b><a href="/reserve/?lang=mn&amp;from=synk-nav" hreflang="mn" lang="mn">MN</a></span></nav>
   </header>
-  <div class="split-wrap">
-    <div class="split-copy">
-      <nav class="crumb" aria-label="Breadcrumb"><a href="/en/">Home</a> <span aria-hidden="true">/</span> <a href="/en/entertainment/">Entertainment</a> <span aria-hidden="true">/</span> <a href="/en/entertainment/life/">SYNK Life</a> <span aria-hidden="true">/</span> <span aria-current="page">University Study</span></nav><span class="kick">02 / STUDY IN KOREA</span>
-      <h1><span class="l1">Korean university admissions</span> <span class="l2">and interview practice</span></h1>
-      <p class="sub">Check semester tuition and TOPIK requirements before departure, and rehearse admission interviews out loud in Korean VR.</p>
-      <div class="btns"><a class="btn" href="/en/guides/korea-study-cost-checklist/">Study cost and first 72 hours guide <i aria-hidden="true">→</i></a><a class="btn ghost" href="/path/interview/study/">Admission interview VR (Korean) <i aria-hidden="true">→</i></a><a class="btn ghost" href="/path/app/?lang=en">PATH app preview <i aria-hidden="true">→</i></a></div>
-    </div>
-    <figure class="split-frame"><img class="split-img" src="/assets/v13/img/path-campus-hero.webp" alt="Main hall of a Korean university campus in autumn" width="960" height="640" decoding="async" fetchpriority="high"><figcaption class="split-cap"><b>STUDY</b><span>University Study</span></figcaption></figure>
+  <img class="sh-bg" src="/assets/v13/img/path-walk-campus.webp" alt="A student walking toward a university building on a spring morning" width="1536" height="1024" decoding="async" fetchpriority="high">
+  <div class="sh-in">
+    <p class="sh-eyebrow">Free to try today. Full release in February 2027.</p>
+    <h1 id="sh-hero-t"><span class="l1">Compare real admissions guides</span> <span class="l2">and keep track of deadlines</span></h1>
+    <p class="sh-sub">Practice for interviews and work, see first-year costs and plan for arrival.</p>
+    <div class="sh-acts"><a class="sh-go w" href="/path/app/?lang=en">Open the PATH app <i aria-hidden="true">→</i></a><a class="sh-go o" href="/study-abroad/check/">Check eligibility and cost (Korean) <i aria-hidden="true">→</i></a></div>
   </div>
-</section>
-<nav class="journey" aria-label="SYNK Life services"><ol><li><a href="/en/korean/"><span class="n">01</span>Language Prep</a></li><li><a href="/en/study-abroad/" aria-current="page"><span class="n">02</span>University Study</a></li><li><a href="/en/job/"><span class="n">03</span>Workplace VR</a></li><li><a href="/en/community/"><span class="n">04</span>Arrival &amp; Meetups</a></li></ol></nav>
-
-<section class="band of" id="pillars" aria-labelledby="pl-t">
-  <div class="wrap">
-    <div class="look-head">
-      <div><span class="label">PATH</span><h2 id="pl-t">Preparation tools available on the web</h2></div>
-    </div>
-    <div class="pillars n2">
-      <div><span class="no">01</span><div class="frame"><img src="/assets/yuhak-v1/path_univ.webp" alt="PATH app example screen showing university tuition and Korean requirements" width="430" height="932" loading="lazy" decoding="async"></div><h3>Published admissions guidelines</h3><p>Semester tuition, required Korean proficiency, and application dates are organized directly from each university's public international admissions guidelines.</p><div class="more-row"><a class="more" href="/en/guides/korea-study-cost-checklist/">Tuition and arrival cost guide <i aria-hidden="true">→</i></a><a class="more" href="/study-abroad/check/">First-year cost and eligibility check (Korean) <i aria-hidden="true">→</i></a></div></div>
-      <div><span class="no">02</span><div class="frame"><img src="/assets/yuhak-v1/path_interview.webp" alt="Korean university admission interview practice scene with virtual interviewers" width="430" height="932" loading="lazy" decoding="async"></div><h3>Korean admission interview VR with virtual interviewers</h3><p>Sit across from virtual interviewers in your browser and practise answering six university admission questions out loud in Korean ahead of interview day.</p><a class="more" href="/path/interview/study/">Start admission interview VR (Korean) <i aria-hidden="true">→</i></a></div>
-    </div>
-  </div>
+  <a class="sh-due" id="sh-due" href="/path/app/?lang=en" hidden></a>
+  <aside class="sh-dues" id="sh-dues" aria-labelledby="sh-dues-t" hidden>
+    <div class="dh"><b id="sh-dues-t"></b><span id="sh-checked"></span></div>
+    <ol id="sh-due-list"></ol>
+    <a class="more" href="/path/app/?lang=en">Compare with my details <i aria-hidden="true">→</i></a>
+  </aside>
 </section>
 
-<section class="band dk" id="care" aria-labelledby="ca-t">
-  <div class="wrap">
-    <div class="look-head">
-      <div><h2 id="ca-t">Validity, release schedule, and scope</h2></div>
+<section class="sh-walk" id="walk" aria-labelledby="sh-walk-t">
+  <div class="sh-head">
+    <h2 id="sh-walk-t">Five steps, <span class="thin">one thing at a time</span></h2>
+    <p>The first screen of the app shows your current step and next deadline, so you know where to start.</p>
+  </div>
+  <ol class="sh-steps">
+    <li><a href="/path/app/?lang=en"><span class="ph"><img class="p1" src="/assets/v13/img/path-walk-campus.webp" alt="A student walking down a campus path in spring" width="1536" height="1024" loading="lazy" decoding="async"></span><span class="cap"><span class="no">01</span><b class="nm">Choose a school</b><span class="ds">See the programs that fit your TOPIK level, grades and budget, with the first-year cost.</span><span class="cta">Compare programs <i aria-hidden="true">→</i></span></span></a></li>
+    <li><a href="/path/app/?lang=en"><span class="ph"><img class="p2" src="/assets/v13/img/path-walk-docs.webp" alt="Hands sorting documents and a passport at a desk at night" width="1536" height="1024" loading="lazy" decoding="async"></span><span class="cap"><span class="no">02</span><b class="nm">Application documents</b><span class="ds">Keep every document on one list and draft Korean translations of Mongolian certificates.</span><span class="cta">See the documents <i aria-hidden="true">→</i></span></span></a></li>
+    <li><a href="/path/interview/study/"><span class="ph"><img class="p3" src="/assets/v13/img/path-walk-interview.webp" alt="A student seated in an interview room, waiting for their turn" width="1536" height="1024" loading="lazy" decoding="async"></span><span class="cap"><span class="no">03</span><b class="nm">Admission interview</b><span class="ds">Answer six questions from interviewers on screen before the real day.</span><span class="cta">Practice the interview <i aria-hidden="true">→</i></span></span></a></li>
+    <li><a href="/path/app/?lang=en#arrival72"><span class="ph"><img class="p4" src="/assets/v13/img/path-walk-airport.webp" alt="A student pulling a suitcase through an airport in morning light" width="1536" height="1024" loading="lazy" decoding="async"></span><span class="cap"><span class="no">04</span><b class="nm">First 72 hours in Korea</b><span class="ds">Handle what comes first, such as a SIM card and proof of housing, and keep track of the deadlines after that.</span><span class="cta">See arrival tasks <i aria-hidden="true">→</i></span></span></a></li>
+    <li><a href="/path/app/?lang=en"><span class="ph"><img class="p5" src="/assets/v13/img/path-walk-jobs.webp" alt="A student with a staff badge walking into an office lobby" width="1536" height="1024" loading="lazy" decoding="async"></span><span class="cap"><span class="no">05</span><b class="nm">First day at work</b><span class="ds">Practice the Korean used in seven workplaces and read job postings straight from companies.</span><span class="cta">See job postings <i aria-hidden="true">→</i></span></span></a></li>
+  </ol>
+</section>
+
+<section class="sh-proof" id="proof" aria-labelledby="sh-proof-t">
+  <div class="grid">
+    <div>
+      <h2 id="sh-proof-t">Tuition and deadlines <span class="thin">in one table</span></h2>
+      <p class="sh-say">Taken from the admissions guides universities publish. Select a program to open the original.</p>
+      <a class="sh-go k" href="/path/app/?lang=en">Compare with my details <i aria-hidden="true">→</i></a>
     </div>
-    <ul class="rows arv-rows">
-      <li><h3>Available today vs. opening in February 2027</h3><div><p>Cost guides, admission interview VR, and the PATH app preview are open on the web today. Post-arrival attendance logs, stay expiry reminders, mentor session records, and 90-day advance alerts for two-year TOPIK validity open in February 2027.</p><p class="pf-more"><a href="/en/korean/">Language Prep <i aria-hidden="true">→</i></a><a href="/en/community/">Arrival &amp; Meetups <i aria-hidden="true">→</i></a><a href="/reserve/path/?from=synk-en-study-abroad&amp;lang=en">Pre-register for February 2027 <i aria-hidden="true">→</i></a></p></div></li>
-      <li><h3>Tuition, initial costs, and partner guide</h3><div><p>Review university tuition and initial living costs alongside a checklist for your first 72 hours in Korea, or read our overview for universities and partner agencies.</p><p class="pf-more"><a href="/en/guides/korea-study-cost-checklist/">Study cost and first 72 hours guide <i aria-hidden="true">→</i></a><a href="/study-abroad/check/">First-year cost and eligibility check (Korean) <i aria-hidden="true">→</i></a><a href="/path/partners/?lang=en">University and agency guide <i aria-hidden="true">→</i></a></p></div></li>
-      <li><h3>Questions and inquiries</h3><div><p>Send questions by email or through our web form while comparing departments and required documents.</p><p class="pf-more"><a href="mailto:hello@synk.im">hello@synk.im</a><a href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform" target="_blank" rel="noopener">Contact form <i aria-hidden="true">→</i></a><a href="/en/diagnosis/">60s diagnosis <i aria-hidden="true">→</i></a></p></div></li>
-      <li><h3>University partnerships and scope</h3><div><p>SYNK currently has no partner universities, and PATH does not guarantee admission or visa outcomes. Student profiles and figures in app previews are examples, and job listing links are in preparation.</p></div></li>
-    </ul>
+    <div>
+      <table class="sh-tbl" aria-labelledby="sh-proof-t">
+        <thead><tr><th scope="col">Program</th><th scope="col" class="lv">TOPIK level</th><th scope="col" class="r">Tuition per semester</th><th scope="col">Deadline</th></tr></thead>
+        <tbody id="sh-rows" data-asof="2026-12-16">
+          <tr data-id="jbnu-lang" data-rounds="2026-11-30~2026-12-11 2026-12-12~2026-12-25" data-checked="2026-12-15"><th scope="row"><a href="https://wz3.jbnu.ac.kr/lec_korean/10877/subview.do" target="_blank" rel="noopener"><b class="sh-uni">Jeonbuk National University</b> <span class="sh-prog">Korean Language Institute</span></a><small>Spring term 2027</small><small class="lv-m">No TOPIK level required</small></th><td class="lv">Not required</td><td class="r">₩1,400,000</td><td class="d"><b>Round 2 closes Dec&nbsp;25,&nbsp;2026</b></td></tr>
+          <tr data-id="wku-lang" data-rounds="2026-12-01~2026-12-28" data-checked="2026-12-15"><th scope="row"><a href="https://kocult.wku.ac.kr/?page_id=842" target="_blank" rel="noopener"><b class="sh-uni">Wonkwang University</b> <span class="sh-prog">Korean Culture Education Center</span></a><small>Spring term 2027</small><small class="lv-m">No TOPIK level required</small></th><td class="lv">Not required</td><td class="r">₩1,100,000</td><td class="d"><b>Closes Dec&nbsp;28,&nbsp;2026</b></td></tr>
+          <tr data-id="wku-ug" data-rounds="2026-11-23~2026-11-27 2026-12-28~2026-12-31" data-checked="2026-12-15"><th scope="row"><a href="https://ipsi.wku.ac.kr/detail.do?menuurl=qBExJT7yxTZkr1QAFxkj1g%3D%3D&amp;board_seq=9786" target="_blank" rel="noopener"><b class="sh-uni">Wonkwang University</b> <span class="sh-prog">Undergraduate admission</span></a><small>March 2027 intake</small><small class="lv-m">No TOPIK level required</small></th><td class="lv">Not required</td><td class="r">₩3,248,000</td><td class="d"><b>Round 2 closes Dec&nbsp;31,&nbsp;2026</b><small>Opens Dec&nbsp;28,&nbsp;2026</small></td></tr>
+          <tr data-id="jj-ug" data-rounds="2026-10-12~2026-10-21 2026-12-01~2026-12-11 2027-01-04~2027-01-13" data-checked="2026-12-15"><th scope="row"><a href="https://www.jj.ac.kr/global/admission/guidelines.do" target="_blank" rel="noopener"><b class="sh-uni">Jeonju University</b> <span class="sh-prog">Undergraduate admission</span></a><small>March 2027 intake</small><small class="lv-m">TOPIK 2 or above</small></th><td class="lv">TOPIK 2 or above</td><td class="r">₩3,665,000</td><td class="d"><b>Round 3 closes Jan&nbsp;13,&nbsp;2027</b><small>Opens Jan&nbsp;4,&nbsp;2027</small></td></tr>
+          <tr data-id="jbnu-ug" data-rounds="2026-09-21~2026-10-02 2026-11-09~2026-11-20" data-checked="2026-12-15"><th scope="row"><a href="https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/401304/artclView.do" target="_blank" rel="noopener"><b class="sh-uni">Jeonbuk National University</b> <span class="sh-prog">Undergraduate admission</span></a><small>March 2027 intake</small><small class="lv-m">TOPIK 2 or above</small></th><td class="lv">TOPIK 2 or above</td><td class="r">₩2,016,000</td><td class="d gone">This intake has closed</td></tr>
+        </tbody>
+      </table>
+      <p class="sh-fail" id="sh-fail" hidden></p>
+      <p class="sh-tnote">TOPIK is the Test of Proficiency in Korean. Level 6 is the highest.</p>
+      <p class="sh-tnote" id="sh-asof">Admissions guides were checked against the official originals on December&nbsp;15,&nbsp;2026.</p>
+    </div>
   </div>
 </section>
 
-<section class="arv-next" id="workplaces" aria-labelledby="wp-t">
-  <div class="wrap">
-    <div class="look-head">
-      <div><h2 id="wp-t">Practise Korean workplace conversations</h2></div>
-      <p class="lede">Rehearse Korean work conversations across seven workplace VR scenes and practise caregiver interview answers in Korean.</p>
+<section class="sh-practice" id="practice" aria-labelledby="sh-pr-t">
+  <div class="sh-head">
+    <h2 id="sh-pr-t">From the interview to the workplace, <span class="thin">practice out loud</span></h2>
+    <p>Face an interviewer or a customer on screen and answer in Korean. Each scene opens in a new tab.</p>
+  </div>
+  <div class="sh-pr">
+    <a class="sh-stage" href="/path/interview/study/" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img class="on" src="/assets/v13/img/path-interview-study.webp" alt="" width="1280" height="960" loading="lazy" decoding="async"><img class="vr" src="/assets/v13/img/path-hotel-vr.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img class="vr" src="/assets/v13/img/path-trade-vr.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img class="vr" src="/assets/v13/img/path-medical-vr.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img class="vr" src="/assets/v13/img/path-kbeauty-vr.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img class="vr" src="/assets/v13/img/path-cafe-vr.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><img class="vr" src="/assets/v13/img/path-startup-vr.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><img class="vr" src="/assets/v13/img/path-airport-vr.webp" alt="" width="960" height="540" loading="lazy" decoding="async"></a>
+    <div class="sh-side">
+      <div class="sh-scene"><h3>Admission interview</h3><p>Answer six questions from interviewers on screen before the real day.</p><a class="sh-go w" href="/path/interview/study/" target="_blank" rel="noopener">Practice the interview <i aria-hidden="true">↗</i></a></div>
+      <div class="sh-scene" hidden><h3>Hotel front desk</h3><p>Guest check-in and desk inquiries</p><a class="sh-go w" href="/path/workday/?lang=en" target="_blank" rel="noopener">Practice this scene <i aria-hidden="true">↗</i></a></div>
+      <div class="sh-scene" hidden><h3>Export trade office</h3><p>Buyer calls and order confirmation</p><a class="sh-go w" href="/path/trade/?lang=en" target="_blank" rel="noopener">Practice this scene <i aria-hidden="true">↗</i></a></div>
+      <div class="sh-scene" hidden><h3>Medical coordinator</h3><p>Patient intake and clinic guidance</p><a class="sh-go w" href="/path/medical/?lang=en" target="_blank" rel="noopener">Practice this scene <i aria-hidden="true">↗</i></a></div>
+      <div class="sh-scene" hidden><h3>K Beauty store</h3><p>Product advice and consultation</p><a class="sh-go w" href="/path/kbeauty/?lang=en" target="_blank" rel="noopener">Practice this scene <i aria-hidden="true">↗</i></a></div>
+      <div class="sh-scene" hidden><h3>Specialty cafe</h3><p>Orders and menu conversation</p><a class="sh-go w" href="/path/cafe/?lang=en" target="_blank" rel="noopener">Practice this scene <i aria-hidden="true">↗</i></a></div>
+      <div class="sh-scene" hidden><h3>IT startup office</h3><p>Team standups and progress updates</p><a class="sh-go w" href="/path/startup/?lang=en" target="_blank" rel="noopener">Practice this scene <i aria-hidden="true">↗</i></a></div>
+      <div class="sh-scene" hidden><h3>Incheon Airport counter</h3><p>Boarding check and travel assistance</p><a class="sh-go w" href="/path/airport/?lang=en" target="_blank" rel="noopener">Practice this scene <i aria-hidden="true">↗</i></a></div>
+      <div class="sh-strip" role="group" aria-label="Choose a practice scene">
+        <a class="on" href="/path/interview/study/" target="_blank" rel="noopener" data-sh-scene="0"><span class="th"><img src="/assets/v13/img/path-interview-study.webp" alt="" width="1280" height="960" loading="lazy" decoding="async"></span><span class="nm">Admission interview</span></a>
+        <a href="/path/workday/?lang=en" target="_blank" rel="noopener" data-sh-scene="1"><span class="th"><img src="/assets/v13/img/path-hotel-vr.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"></span><span class="nm">Hotel front desk</span></a>
+        <a href="/path/trade/?lang=en" target="_blank" rel="noopener" data-sh-scene="2"><span class="th"><img src="/assets/v13/img/path-trade-vr.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"></span><span class="nm">Export trade office</span></a>
+        <a href="/path/medical/?lang=en" target="_blank" rel="noopener" data-sh-scene="3"><span class="th"><img src="/assets/v13/img/path-medical-vr.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"></span><span class="nm">Medical coordinator</span></a>
+        <a href="/path/kbeauty/?lang=en" target="_blank" rel="noopener" data-sh-scene="4"><span class="th"><img src="/assets/v13/img/path-kbeauty-vr.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"></span><span class="nm">K Beauty store</span></a>
+        <a href="/path/cafe/?lang=en" target="_blank" rel="noopener" data-sh-scene="5"><span class="th"><img src="/assets/v13/img/path-cafe-vr.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"></span><span class="nm">Specialty cafe</span></a>
+        <a href="/path/startup/?lang=en" target="_blank" rel="noopener" data-sh-scene="6"><span class="th"><img src="/assets/v13/img/path-startup-vr.webp" alt="" width="960" height="540" loading="lazy" decoding="async"></span><span class="nm">IT startup office</span></a>
+        <a href="/path/airport/?lang=en" target="_blank" rel="noopener" data-sh-scene="7"><span class="th"><img src="/assets/v13/img/path-airport-vr.webp" alt="" width="960" height="540" loading="lazy" decoding="async"></span><span class="nm">Incheon Airport counter</span></a>
+      </div>
+      <p class="sh-links"><a href="/path/vr/?lang=en">See all seven workplaces <i aria-hidden="true">→</i></a><a href="/en/job/">About workplace practice <i aria-hidden="true">→</i></a></p>
     </div>
-    <div class="arv-go"><a href="/path/vr/?lang=en">Workplace VR lobby <i aria-hidden="true">→</i></a><a href="/en/job/">About Workplace VR <i aria-hidden="true">→</i></a></div>
   </div>
 </section>
+
+<section class="sh-know" id="know" aria-labelledby="sh-know-t">
+  <div class="grid">
+    <h2 id="sh-know-t">Good to know <span class="thin">before you start</span></h2>
+    <div>
+      <ul class="sh-facts">
+        <li><h3>Available today</h3><p>The eligibility and cost check, interview practice, workplace practice and the PATH app are open on the web today.</p></li>
+        <li><h3>Opening in February 2027</h3><p>Attendance records after arrival, stay expiry reminders, mentor session records and alerts 90 days before a two-year TOPIK score expires open in February 2027.</p><p class="sh-links"><a href="/reserve/path/?from=synk-en-study-abroad&amp;lang=en">Pre-register for February 2027 <i aria-hidden="true">→</i></a></p></li>
+        <li><h3>Cost and arrival</h3><p>Read our guide to first-year costs and your first three days in Korea.</p><p class="sh-links"><a href="/en/guides/korea-study-cost-checklist/">Study cost and first 72 hours guide <i aria-hidden="true">→</i></a><a href="/study-abroad/check/">Check eligibility and cost (Korean) <i aria-hidden="true">→</i></a></p></li>
+        <li><h3>Questions</h3><p>Email us or use the form if you have a question about schools or documents.</p><p class="sh-links"><a href="mailto:hello@synk.im">hello@synk.im</a><a href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform" target="_blank" rel="noopener">Contact form <i aria-hidden="true">→</i></a><a href="/en/diagnosis/">60s Diagnosis <i aria-hidden="true">→</i></a></p></li>
+        <li><h3>What we do not promise</h3><p>SYNK has no partner universities yet. PATH does not guarantee admission, visas or jobs, so please confirm final details with the university and official agencies.</p><p class="sh-links"><a href="/path/partners/?lang=en">University and agency guide <i aria-hidden="true">→</i></a></p></li>
+      </ul>
+      <p class="sh-small">The students and places pictured on this page are not real people or a specific university.</p>
+    </div>
+  </div>
+</section>
+<nav class="sh-paths" aria-label="SYNK Life services"><a href="/en/entertainment/life/">SYNK Life</a><ol><li><a href="/en/korean/"><span class="n">01</span>Language Prep</a></li><li><a href="/en/study-abroad/" aria-current="page"><span class="n">02</span>University Study</a></li><li><a href="/en/job/"><span class="n">03</span>Workplace VR</a></li><li><a href="/en/community/"><span class="n">04</span>Arrival &amp; Meetups</a></li></ol></nav>
 </main>
 <footer class="foot">
   <div class="ask"><strong>Ask us anything <a href="mailto:hello@synk.im">hello@synk.im</a></strong><div class="go"><a href="/en/diagnosis/">60s Diagnosis</a><a href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform" target="_blank" rel="noopener">Contact Form</a><a href="/reserve/">Pre-order</a><a href="/account/platform.html#home">My Home (KR)</a></div></div>

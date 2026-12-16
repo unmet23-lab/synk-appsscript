@@ -128,7 +128,7 @@ function stageBlock(stage, t, T, done, counts) {
   const src = stage === 'visa' ? t.set.visa : t.set.program;
   const c = counts[stage];
   const label = stage === 'visa' ? `${T.pick(STAGE.visa)} · ${T.pick(t.set.visa.name)}` : T.pick(STAGE[stage]);
-  const head = `<div class="sx-stage-head"><h2 class="sx-h" id="sx-stage-${stage}">${esc(label)}</h2><span class="sx-stage-who">${T.pick(STAGE[stage].who)}</span></div>`;
+  const head = `<div class="sx-stage-head"><h2 class="sx-h" id="sx-stage-${stage}" tabindex="-1">${esc(label)}</h2><span class="sx-stage-who">${T.pick(STAGE[stage].who)}</span></div>`;
   const meta = `<p class="sx-src"><b>${T.L('출처', 'Source')}</b> <a href="${esc(src.source.url)}" target="_blank" rel="noopener noreferrer">${esc(T.pick(src.source.title))}${newTab(T)}</a> · ${T.L('확인', 'checked')} ${esc(src.checkedAt)}${stage !== 'visa' && t.set.program.term ? ` · ${esc(T.pick(t.set.program.term))}` : ''}</p>`;
   const stale = (isStalePost({ checkedAt: src.checkedAt }, T.now) ? `<p class="sx-note is-box">${T.L('확인한 지 90일이 지났어요. 서류는 원문에서 다시 확인하세요.', 'This was checked more than 90 days ago. Check the documents in the original.')}</p>` : '')
     // 비자 묶음이 대학 인증 결과로 「우수 인증 대학은 해당되지 않음」을 풀었으면(visaDocsFor) 그 결과도 따로 낡는다.
@@ -163,18 +163,18 @@ function interviewCard(program, T) {
   return `<section class="sx-card lapis" aria-labelledby="sx-interview-h"><h2 id="sx-interview-h">${T.L('면접을 한국어로 연습해 봐요', 'Practice the interview in Korean')}</h2><p>${T.L('여섯 질문에 글이나 말로 답해요. 실제 질문은 대학마다 달라요. 연습이고, 점수나 합격을 말하지 않아요.', 'Answer six questions by typing or speaking. Real questions differ by university. It is practice and gives no score or admission result.')}</p><button type="button" class="sx-btn2" data-action="interviewOpen" data-id="${esc(program.id)}">${T.L('면접 연습', 'Interview practice')}${GO}</button></section>`;
 }
 
-/** 「내 길」 화면. */
-export function renderPath(view) {
+/** 서류 화면. start는 과정을 고르기 전에 「대학 보기」 단추 대신 둘 과정 고르기 줄이다(앱이 준다). */
+export function renderPath(view, start = '') {
   const T = ctx(view), t = pathTarget(view, T);
-  const back = `<button type="button" class="sx-back" data-action="nav" data-page="today">${BACK}${T.L('오늘', 'Today')}</button>`;
+  const back = `<button type="button" class="sx-back" data-action="nav" data-page="today">${BACK}${T.L('내 길', 'My path')}</button>`;
   if (!t) {
-    return `<div class="sx">${back}<header class="sx-head"><p class="sx-kicker">${T.L('내 길', 'My path')}</p><h1 class="sx-title page-title" tabindex="-1">${T.L('준비할 과정을 골라 주세요', 'Pick a program to prepare for')}</h1><p class="sx-lead">${T.L('대학 탭에서 과정을 열고 「이 과정으로 준비하기」를 누르면, 그 과정에 내는 서류와 기한을 여기에 모아 보여 줘요.', 'Open a program in the Schools tab and press “Prepare for this program”. Its documents and deadlines will be gathered here.')}</p></header><button type="button" class="sx-cta" data-action="nav" data-page="univ">${T.L('대학 보기', 'Browse schools')} ${GO}</button>${renderServiceFeesPanel(view)}</div>`;
+    return `<div class="sx">${back}<header class="sx-head"><p class="sx-kicker">${T.L('서류', 'Documents')}</p><h1 class="sx-title page-title" tabindex="-1">${T.L('준비할 과정을 골라 주세요', 'Pick a program to prepare for')}</h1><p class="sx-lead">${T.L('대학 화면에서 과정을 열고 「이 과정으로 준비하기」를 누르면 그 과정의 서류와 기한을 여기에 모아 보여 줘요.', 'Open a program in Schools and select “Prepare for this program” to see its documents and deadlines here.')}</p></header>${start || `<button type="button" class="sx-cta" data-action="nav" data-page="univ">${T.L('대학 보기', 'Browse schools')} ${GO}</button>`}${renderServiceFeesPanel(view)}</div>`;
   }
   const { program, plan, set } = t, done = doneIds(set), counts = stageCounts(set, T.profile);
   const controls = renderAdmissionControls(view, t, T);
   if (plan.status !== 'available') return `<div class="sx jb">${back}<header class="jb-dh"><h1 class="sx-title page-title" tabindex="-1">${esc(T.pick(program.name))}</h1></header>${controls}${renderServiceFeesPanel(view)}<button class="sx-btn2 line" data-action="pathPick" data-id="${esc(program.id)}">${T.L('준비 그만하기', 'Stop preparing')}</button></div>`;
   const { tag, message, applied } = planSummary(t, T);
-  const closed = (message ? `<p class="sx-note is-box">${esc(message)}</p>` : '') + (applied ? `<button type="button" class="jb-more" data-action="nav" data-page="prepare"><span>${T.L('준비 탭 열기', 'Open Prepare')}</span>${GO}</button>` : '');
+  const closed = (message ? `<p class="sx-note is-box">${esc(message)}</p>` : '') + (applied ? `<button type="button" class="jb-more" data-action="nav" data-page="prepare"><span>${T.L('준비 일정 모두 보기', 'See the full schedule')}</span>${GO}</button>` : '');
   const status = set.program.status ? `<p class="sx-note is-box">${esc(T.pick(set.program.status))}</p>` : '';
   const ask = [[T.L('서류 보낼 곳', 'Send documents to'), set.program.mail], [T.L('물을 곳', 'Ask'), set.program.ask]].map(([label, o]) => (o ? `<p class="sx-fine"><b>${label}</b> ${esc(T.pick(o))}</p>` : '')).join('');
   // 머리 판(시안 B 마감, 2026-11-30): 꼭 내는 서류 전체에서 준비했어요 수를 크게, 묶음마다 칸을 나눠 보인다. 접힌 「해당자만」 서류는 세지 않는다.
@@ -242,5 +242,7 @@ export function renderPathPick(view, program) {
   if (!Object.hasOwn(PROGRAM_DOCS, program.id)) return '';
   const on = T.profile.target === program.id;
   const visa = visaFor(program) === 'D-2' ? T.L('유학(D-2)', 'student (D-2)') : T.L('어학연수(D-4-1)', 'language trainee (D-4-1)');
-  return `<section class="sx-card butter sx-pathpick"><p class="sx-k">${T.L('준비', 'Prepare')}</p><h2>${T.L(`이 과정의 원서부터 ${visa} 비자와 입학까지 한곳에서 챙겨요.`, `Follow this program from application to your ${visa} visa and first class in one place.`)}</h2><div class="sx-row2"><button type="button" class="sx-btn2" aria-pressed="${on}" data-action="pathPick" data-id="${esc(program.id)}"><span class="sx-on">${ON}</span>${T.L('이 과정으로 준비하기', 'Prepare for this program')}</button>${on ? `<button type="button" class="sx-link" data-action="nav" data-page="prepare">${T.L('준비 탭 열기', 'Open Prepare')}${GO}</button>` : ''}</div></section>`;
+  return `<section class="sx-card butter sx-pathpick"><p class="sx-k">${T.L('준비', 'Prepare')}</p><h2>${T.L(`이 과정의 원서부터 ${visa} 비자와 입학까지 한곳에서 챙겨요.`, `Follow this program from application to your ${visa} visa and first class in one place.`)}</h2><div class="sx-row2"><button type="button" class="sx-btn2" aria-pressed="${on}" data-action="pathPick" data-id="${esc(program.id)}"><span class="sx-on">${ON}</span>${T.L('이 과정으로 준비하기', 'Prepare for this program')}</button>${on ? `<button type="button" class="sx-link" data-action="nav" data-page="prepare">${T.L('준비 일정 모두 보기', 'See the full schedule')}${GO}</button>` : ''}</div></section>`;
 }
+// 새 겉(view-data.mjs)이 같은 차수 요약을 쓰게 내보낸다.
+export { planSummary };

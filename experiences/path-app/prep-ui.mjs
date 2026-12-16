@@ -243,3 +243,5 @@ export function renderPrepStart(view) {
   const quick = picks.length ? `<section class="pq" aria-labelledby="pq-h"><div class="sec-h"><h2 id="pq-h">${T.L('원서 접수부터 입학까지 5단계 수속', 'Five steps from application to enrollment')}</h2><span>${T.L('대학 공개 모집 요강 기준', 'Based on published university admissions guides')}</span></div><ul class="pq-grid">${cards}</ul><ol class="pq-steps">${steps}</ol><p class="pq-note">${T.L('서류 점검과 몽골어 번역 초안 작성은 각 서류 항목에서 바로 실행합니다.', 'Document checks and Mongolian draft translations run from each document item.')}</p><p class="pq-links"><a class="btn-line" href="${STUDY_CHECK}" target="_blank" rel="noopener noreferrer">${T.L('60초 유학 자격과 비용 확인', 'Check eligibility and costs in 60 seconds')}<span class="sr-only"> (${T.L('새 탭에서 열림', 'opens in new tab')})</span></a></p></section>` : '';
   return entry + quick;
 }
+// 새 겉(view-data.mjs)이 같은 날짜 글과 큰 숫자 글을 쓰게 내보낸다.
+export { heroText, schedule, short, during };

@@ -77,9 +77,11 @@ export function renderArrival(view) {
 <input class="sd-in" type="date" id="sd-arr-date" data-action="arrivalDate" value="${esc(value)}" min="${addDays(T.today, -ARRIVAL_PAST_DAYS)}" max="${addDays(T.today, ARRIVAL_FUTURE_DAYS)}"${T.ui.error ? ' aria-invalid="true" aria-describedby="s90-err"' : ''}></div>
 <div id="sd-arr-body">${body(T, view)}</div></section>`;
 }
+// 넣을 수 없는 입국일의 까닭. 정착 화면과 내 길 날짜 칸이 같은 글을 쓴다.
+const DATE_ERR = ['입국일을 다시 확인해 주세요. 2년 전부터 1년 뒤까지 넣을 수 있어요.', 'Please check the date. You can enter from 2 years ago to 1 year ahead.'];
 // 날짜 칸 아래 전부. 날짜를 치는 동안 칸을 다시 만들지 않게 이 부분만 바꿔 그린다.
 function body(T, view) {
-  const err = T.ui.error ? `<p class="sd-err" id="s90-err" role="alert">${T.L('입국일을 다시 확인해 주세요. 2년 전부터 1년 뒤까지 넣을 수 있어요.', 'Please check the date. You can enter from 2 years ago to 1 year ahead.')}</p>` : '';
+  const err = T.ui.error ? `<p class="sd-err" id="s90-err" role="alert">${T.L(...DATE_ERR)}</p>` : '';
   const quick = QUICK.map((q, i) => `<button type="button" class="sd-quick-btn" id="sd-arr-q${i}" data-action="arrivalQuick" data-value="${q.id}" aria-pressed="${view.arrival.arrivalDate === q.day(T.today)}">${T.P(q)}</button>`).join('');
   const add = { added: ['내 날짜 할 일에 넣었어요.', 'Added to My dates tasks.'], dup: ['이미 내 날짜 할 일에 있어요.', 'Already in My dates.'], updated: ['내 날짜 할 일의 날짜를 맞췄어요.', 'Updated the date in My dates.'], full: ['할 일이 가득 찼어요. 내 날짜에서 끝낸 일을 지워 주세요.', 'Your list is full. Remove finished tasks in My dates.'], fail: ['지금은 넣지 못했어요. 잠시 뒤 다시 해 주세요.', 'Could not add it right now. Please try again shortly.'] }[T.ui.note];
   const note = T.ui.note === 'batch' && T.ui.batch ? batchNote(T, T.ui.batch) : add ? T.L(add[0], add[1]) : '';
@@ -183,6 +185,10 @@ export function createArrivalController(d) {
   return {
     actions, sync,
     page: () => renderArrival(view()), cardHtml: () => (enabled() ? renderArrivalEntry(view()) : ''),
+    /** 내 길 4걸음이 읽는 입국일과 완료 표시(읽기만 한다). */
+    snapshot: () => mine(),
+    /** 넣을 수 없는 날짜를 받은 동안의 까닭 글(없으면 빈 글). 내 길 날짜 칸이 판을 다시 그리지 않고 칸 아래에 붙인다. */
+    dateError: () => (ui.error ? L(...DATE_ERR) : ''),
     clear() { store.clear(); ui = {}; },
     /** 「로그인 전 임시 자료 초기화」: 값의 주인이 손님일 때만 비운다(계정 확인 중에 손님으로 보여도 계정 기록은 남긴다). */
     clearGuest() { if (store.owner() === GUEST_OWNER) { store.clear(); ui = {}; } },

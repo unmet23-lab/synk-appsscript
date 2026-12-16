@@ -373,3 +373,5 @@ ${field('sx-funds', 'fundsWon', T.L('준비한 돈', 'Funds prepared'), T.L('만
 <div id="sx-cond-result">${renderCondResult(view)}</div>
 ${promise(T)}</div>`;
 }
+// 새 겉(view-data.mjs)이 같은 돈, 날짜, 조건 글을 쓰게 내보낸다.
+export { ctx as studyCtx, needText, mineText, STATUS, KEY_NAME };

@@ -403,7 +403,7 @@ export function createAskController(d) {
   }
   return Object.freeze({
     actions, change, input, sync,
-    page: () => renderAsk(view()),
+    page: (slot = '') => renderAsk(slot ? { ...view(), slot } : view()),
     briefPage: () => { const prog = program(programFor()); return renderBrief({ lang: uiLang(), open: wsOpen, now: d.now(), brief, hasProfile: askProfile(d.studyProfile()) !== null, programName: prog ? prog.name : null }); },
     casesHtml: () => (owner() && cases && cases.owner === owner() ? renderCases({ lang: uiLang(), cases, known: known() }) : ''),
     markerHtml: () => (owner() && cases?.owner === owner() && cases.phase === 'ok' && openCases(cases.list).length ? renderCaseMarker({ lang: uiLang() }) : ''),

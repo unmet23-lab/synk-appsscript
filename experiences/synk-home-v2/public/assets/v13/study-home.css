@@ -1,0 +1,244 @@
+/* 한국 유학 안내 홈(/study-abroad/, /en/study-abroad/) 본문. 머리줄, 메뉴, 바닥글은 lando.css 그대로 쓰고 여기서는 본문만 그린다.
+   짜임과 값은 PATH 홈 C 시안(docs/디자인/PATH_클라이언트_20261214/홈C.css)을 옮겼다. 첫 화면 사진 한 장과 큰 제목, 떠 있는 흰 판,
+   같은 학생의 사진 다섯 장, 대학 공개 요강 표, 큰 연습 무대와 작은 장면 줄, 알아 두면 좋은 것.
+   바닥선: 순흑과 순백, 1px 선, 모서리 없음, SUIT와 Inter Tight 300 대 800. 노랑, 빛번짐, 알약을 쓰지 않는다.
+   lando.css의 전역 이름(.note, .lede, .band, .rows, .journey 같은)과 site.js가 읽는 속성(data-stage, data-tour)은 쓰지 않는다. */
+
+.sh-page section[id]{scroll-margin-top:24px}
+.sh-go{height:48px;padding:0 20px;display:inline-flex;align-items:center;gap:10px;font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;transition:background .25s,color .25s,border-color .25s}
+.sh-go.w{background:#fff;color:#0b0b0b}
+.sh-go.w:hover{background:#e9e9e9}
+.sh-go.o{border:1px solid rgba(255,255,255,.6);color:#fff}
+.sh-go.o:hover{border-color:#fff;background:rgba(255,255,255,.1)}
+.sh-go.k{background:#0b0b0b;color:#fff}
+.sh-go.k:hover{background:#333}
+.sh-go i,.sh-page .cta i,.sh-dues .more i,.sh-links a i{font-style:normal;transition:transform .3s var(--ease)}
+.sh-go:hover i,.sh-dues .more:hover i,.sh-links a:hover i{transform:translateX(3px)}
+.sh-page .thin{font-weight:300;color:#6b6b6b}
+.sh-page h2{font-family:var(--kr);font-size:clamp(28px,2.6vw,40px);font-weight:700;letter-spacing:-.045em;line-height:1.2}
+
+/* ── 첫 화면: 사진 한 장, 큰 제목 두 줄, 단추 둘. 넓은 화면은 오른쪽 아래 흰 판에 실제 접수 세 줄, 휴대폰은 가장 가까운 하나 ── */
+.sh-hero{position:relative;height:100vh;height:100svh;min-height:640px;max-height:1080px;color:#fff;overflow:hidden;background:#20262b}
+.sh-hero .sh-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:22% 62%}
+/* 금빛 아침 사진을 통째로 누르지 않는다. 그늘은 글이 놓이는 왼쪽 위(가로 그늘을 아래로 갈수록 지운다)와 머리줄 띠에만 깔고,
+   오른쪽의 꽃과 건물, 햇빛 든 길은 그대로 둔다 */
+.sh-hero::before{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(90deg,rgba(0,0,0,.68) 0%,rgba(0,0,0,.56) 40%,rgba(0,0,0,.3) 58%,rgba(0,0,0,0) 72%);
+  -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 50%,transparent 86%);mask-image:linear-gradient(180deg,#000 0%,#000 50%,transparent 86%)}
+.sh-hero::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(180deg,rgba(0,0,0,.52) 0,rgba(0,0,0,.38) 70px,rgba(0,0,0,0) 200px)}
+.sh-in{position:absolute;z-index:2;left:48px;top:clamp(112px,16vh,160px);max-width:min(900px,72vw)}
+.sh-eyebrow{font-family:var(--kr);font-size:15px;font-weight:600;letter-spacing:-.01em;color:rgba(255,255,255,.9);text-shadow:0 1px 12px rgba(0,0,0,.35)}
+.sh-hero h1{font-family:var(--kr);font-size:min(5.6vw,9vh,92px);line-height:1.08;letter-spacing:-.05em;margin-top:18px;text-shadow:0 2px 28px rgba(0,0,0,.26)}
+.sh-hero h1>span{display:block;white-space:nowrap}
+.sh-hero h1 .l1{font-weight:300}
+.sh-hero h1 .l2{font-weight:800}
+/* 영어 제목은 한 줄이 한국어보다 길어 글자를 줄이고, 그래도 넘치면 줄을 바꾼다 */
+html[lang="en"] .sh-hero h1{font-family:var(--mix);font-size:min(4.4vw,7.4vh,72px);letter-spacing:-.045em}
+html[lang="en"] .sh-hero h1>span{white-space:normal;text-wrap:balance}
+/* 영어 제목 첫 줄이 넓은 화면에서 괜히 접히지 않게 글 칸을 조금 넓힌다 */
+@media (min-width:761px){html[lang="en"] .sh-in{max-width:min(1100px,72vw)}}
+.sh-sub{font-family:var(--kr);font-size:clamp(17px,1.35vw,20px);font-weight:400;line-height:1.55;letter-spacing:-.02em;color:rgba(255,255,255,.92);max-width:30em;margin-top:20px;text-wrap:balance;text-shadow:0 1px 14px rgba(0,0,0,.34)}
+.sh-acts{display:flex;gap:10px;margin-top:30px;flex-wrap:wrap}
+
+.sh-due{display:none}
+/* 흰 판은 오른쪽 아래 문의 단추(모든 쪽에 뜨는 둥근 단추, 바닥에서 78px까지)를 비켜 그 위에 놓는다 */
+.sh-dues{position:absolute;z-index:2;right:48px;bottom:104px;width:min(420px,34vw);background:#fff;color:#0a0a0a;font-family:var(--kr);box-shadow:0 0 0 1px rgba(10,10,10,.08),0 24px 60px rgba(0,0,0,.32)}
+.sh-dues[hidden],.sh-due[hidden]{display:none}
+.sh-dues .dh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:20px 24px 12px}
+.sh-dues .dh b{font-size:15px;font-weight:800;letter-spacing:-.02em}
+.sh-dues .dh span{font-size:12px;color:#6b6b6b;white-space:nowrap}
+.sh-dues ol{border-top:1px solid var(--line)}
+.sh-dues li a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;align-items:baseline;padding:14px 24px;border-bottom:1px solid rgba(10,10,10,.07);transition:background .2s}
+.sh-dues li a:hover{background:rgba(10,10,10,.04)}
+.sh-dues .u{font-size:15px;letter-spacing:-.02em;color:#3d3d3d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh-dues .u b{font-weight:700;color:#0a0a0a}
+html[lang="en"] .sh-dues .u{white-space:normal;line-height:1.35}
+.sh-dues .w{grid-column:1;font-size:13px;color:#555}
+.sh-dues .n,.sh-due .n{font-family:var(--mix);font-size:26px;font-weight:300;letter-spacing:-.04em;font-variant-numeric:tabular-nums;text-align:right;line-height:1.1;white-space:nowrap}
+.sh-dues .n{grid-column:2;grid-row:1/3;align-self:center}
+.sh-dues .n small,.sh-due .n small{display:block;font-family:var(--kr);font-size:11px;font-weight:600;letter-spacing:0;color:#555;margin-bottom:2px}
+.sh-dues li:first-child .n{font-weight:600}
+/* 아직 열리지 않은 접수는 시작까지 남은 날이라 흐리게 둔다(마감이 같은 날 수여도 덜 급해 보이게) */
+.sh-dues li.op .n{font-weight:300;color:#8a8a8a}
+.sh-dues .none{display:block;padding:16px 24px;border-bottom:1px solid rgba(10,10,10,.07);font-size:14px;line-height:1.6;color:#3d3d3d}
+.sh-dues .none:hover{background:rgba(10,10,10,.04)}
+.sh-dues .more{display:flex;justify-content:space-between;align-items:center;padding:14px 24px 16px;font-size:14px;font-weight:700}
+
+/* ── 다섯 단계: 같은 학생의 사진 다섯 장과 단계 글. 누르면 앱이나 연습으로 간다 ── */
+.sh-walk{background:#fff;color:#0a0a0a;padding:112px 48px 120px}
+.sh-head{padding-bottom:44px}
+.sh-head p{font-family:var(--kr);font-size:16px;line-height:1.6;color:#555;max-width:34em;margin-top:14px}
+.sh-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.sh-steps a{display:block;color:#0a0a0a}
+.sh-steps .ph{display:block;aspect-ratio:2/3;overflow:hidden;background:#ececec}
+.sh-steps img{width:100%;height:100%;object-fit:cover;transition:opacity .3s var(--ease)}
+.sh-steps a:hover img{opacity:.84}
+.sh-steps .p1{object-position:14% 50%}
+.sh-steps .p2{object-position:38% 50%}
+.sh-steps .p3{object-position:22% 50%}
+.sh-steps .p4{object-position:10% 50%}
+.sh-steps .p5{object-position:22% 50%}
+.sh-steps .cap{display:block;padding:18px 8px 0 0}
+.sh-steps .no{display:block;font-family:var(--mix);font-weight:300;font-size:14px;letter-spacing:.02em;color:#6b6b6b;margin-bottom:6px}
+.sh-steps .nm{display:block;font-family:var(--kr);font-weight:800;font-size:clamp(20px,1.75vw,26px);letter-spacing:-.045em;line-height:1.2}
+.sh-steps .ds{display:block;margin-top:8px;font-family:var(--kr);font-size:15px;line-height:1.6;letter-spacing:-.02em;color:#3d3d3d;text-wrap:pretty}
+.sh-steps .cta{display:inline-flex;align-items:center;gap:6px;margin-top:14px;font-family:var(--kr);font-size:14px;font-weight:700;letter-spacing:-.01em}
+.sh-steps a:hover .cta i{transform:translateX(3px)}
+
+/* ── 대학 공개 요강 표: 구울 때의 값이 글로 들어 있고, 쪽이 열리면 지금 날짜와 자료로 다시 그린다 ── */
+.sh-proof{background:#fff;color:#0a0a0a;padding:0 48px 120px}
+.sh-proof .grid,.sh-know .grid{display:grid;grid-template-columns:minmax(280px,32%) minmax(0,1fr);gap:56px;border-top:1px solid var(--line);padding-top:44px}
+.sh-proof h2 .thin,.sh-know h2 .thin{display:block}
+.sh-say{font-family:var(--kr);font-size:14px;line-height:1.6;color:#6b6b6b;margin-top:18px;max-width:26em}
+.sh-proof .sh-go{margin-top:28px}
+.sh-tbl{width:100%;border-collapse:collapse;font-family:var(--kr);font-size:16px;letter-spacing:-.01em}
+.sh-tbl thead th{font-size:13px;font-weight:600;color:#6b6b6b;text-align:left;padding:0 16px 12px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.sh-tbl tbody th,.sh-tbl td{padding:16px 16px 16px 0;border-bottom:1px solid rgba(10,10,10,.07);vertical-align:top;text-align:left;font-weight:400}
+.sh-tbl tbody th a{display:block;font-size:17px;letter-spacing:-.02em;transition:opacity .2s}
+.sh-tbl tbody th a:hover{opacity:.62}
+.sh-tbl .sh-uni{font-weight:700}
+.sh-tbl .sh-prog{color:#3d3d3d}
+.sh-tbl small{display:block;font-size:13px;color:#6b6b6b;margin-top:3px}
+.sh-tbl .lv{color:#3d3d3d}
+.sh-tbl .lv-m{display:none}
+.sh-tbl .r{text-align:right;font-family:var(--mix);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sh-tbl td.r{font-size:17px}
+.sh-tbl .d{font-family:var(--mix);font-variant-numeric:tabular-nums;white-space:nowrap;color:#3d3d3d}
+.sh-tbl thead th:last-child,.sh-tbl td:last-child{padding-left:40px;padding-right:0}
+.sh-tbl .d b{display:block;font-weight:500;color:#0a0a0a}
+.sh-tbl .d.now b{font-weight:800}
+.sh-tbl .d.now small{color:#0a0a0a;font-weight:700}
+/* 지난 접수와 다시 확인 중인 줄은 날짜 대신 그 까닭만 흐리게(지금 접수처럼 보이지 않게) */
+.sh-tbl .d.gone{color:#767676}
+.sh-tnote{font-family:var(--kr);font-size:13px;line-height:1.6;color:#6b6b6b;margin-top:14px}
+.sh-tnote+.sh-tnote{margin-top:4px}
+.sh-fail{font-family:var(--kr);font-size:15px;line-height:1.6;color:#0a0a0a;padding:16px 0;border-bottom:1px solid var(--line)}
+.sh-fail[hidden]{display:none}
+
+/* ── 연습: 왼쪽 큰 사진 무대(사진 위에 글을 얹지 않는다), 오른쪽 검은 칸에 장면 글과 장면 여덟 칸 ── */
+.sh-practice{background:#0b0b0b;color:#fff;padding-top:96px}
+.sh-practice .thin{color:#a8a8a8}
+.sh-practice .sh-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,34vw);align-items:end;padding:0 0 40px}
+.sh-practice .sh-head h2{padding-left:48px}
+.sh-practice .sh-head p{color:#a8a8a8;padding:0 48px 0 44px;margin-top:0}
+.sh-pr{display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,34vw);min-height:min(760px,max(600px,82vh))}
+.sh-stage{position:relative;display:block;overflow:hidden;background:#161616;min-height:560px}
+.sh-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 45%;opacity:0;transition:opacity .42s var(--ease)}
+.sh-stage img.on{opacity:1}
+.sh-stage img.vr{filter:saturate(.86) contrast(1.03)}
+.sh-side{display:flex;flex-direction:column;gap:40px;padding:40px 48px 44px 44px;font-family:var(--kr)}
+.sh-scene[hidden]{display:none}
+.sh-scene h3{font-size:clamp(30px,2.6vw,40px);font-weight:800;letter-spacing:-.045em;line-height:1.12}
+.sh-scene p{font-size:15px;line-height:1.6;color:rgba(255,255,255,.8);margin-top:12px;text-wrap:pretty}
+.sh-scene .sh-go{margin-top:22px}
+/* 장면 여덟: 네 칸 격자. 손을 올리거나 초점이 가면 무대가 그 장면으로 바뀌고, 누르면 새 창에서 연습이 열린다 */
+.sh-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 10px;padding-top:24px;border-top:1px solid rgba(255,255,255,.16)}
+.sh-strip a{display:block;align-self:start;color:rgba(255,255,255,.66);transition:color .25s}
+.sh-strip a:hover,.sh-strip a.on{color:#fff}
+.sh-strip .th{display:block;aspect-ratio:4/3;overflow:hidden;background:#222;outline:2px solid transparent;outline-offset:2px;transition:outline-color .25s}
+.sh-strip img{width:100%;height:100%;object-fit:cover;filter:saturate(.85);opacity:.78;transform:scale(1.12);transform-origin:50% 40%;transition:opacity .25s}
+.sh-strip a:hover img,.sh-strip a.on img{opacity:1}
+.sh-strip a.on .th{outline-color:#fff}
+.sh-strip .nm{display:block;margin-top:8px;font-size:13px;font-weight:600;letter-spacing:-.02em;line-height:1.3}
+.sh-strip a.on .nm{font-weight:800}
+.sh-links{display:flex;flex-wrap:wrap;gap:10px 24px;font-size:14px;font-weight:700}
+.sh-links a{display:inline-flex;align-items:center;gap:6px;transition:opacity .2s}
+.sh-links a:hover{opacity:.7}
+.sh-practice .sh-links{margin-top:auto;color:#fff}
+
+/* ── 알아 두면 좋은 것: 지금 되는 것, 2월에 여는 것, 비용, 문의, 약속하지 않는 것 ── */
+.sh-know{background:#fff;color:#0a0a0a;padding:112px 48px 96px}
+.sh-facts{border-top:1px solid var(--line);font-family:var(--kr)}
+.sh-facts li{display:grid;grid-template-columns:minmax(150px,30%) minmax(0,1fr);gap:8px 32px;padding:22px 0;border-bottom:1px solid var(--line)}
+.sh-facts h3{font-size:17px;font-weight:800;letter-spacing:-.03em;line-height:1.5}
+.sh-facts p{font-size:15px;line-height:1.7;letter-spacing:-.02em;color:#3d3d3d}
+.sh-facts .sh-links{grid-column:2;margin-top:6px;color:#0a0a0a}
+.sh-small{font-family:var(--kr);font-size:13px;line-height:1.6;color:#6b6b6b;margin-top:20px}
+
+/* ── 바닥글 위 조용한 길 줄: 라이프의 네 갈래(지금 쪽의 위치 줄을 대신한다) ── */
+.sh-paths{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 28px;background:#fff;color:#6b6b6b;padding:24px 48px 32px;border-top:1px solid var(--line);font-family:var(--kr);font-size:14px;font-weight:600}
+.sh-paths ol{display:flex;flex-wrap:wrap;gap:10px 24px}
+.sh-paths a{transition:color .2s}
+.sh-paths a:hover,.sh-paths [aria-current="page"]{color:#0a0a0a}
+.sh-paths .n{font-family:var(--mix);font-weight:300;margin-right:6px}
+
+/* 사이 폭: 흰 판이 제목과 겹치지 않게 휴대폰처럼 가장 가까운 한 줄로 바꾼다 */
+@media (max-width:1000px){
+  .sh-dues,.sh-dues:not([hidden]){display:none}
+  .sh-hero::after{background:linear-gradient(180deg,rgba(0,0,0,.52) 0,rgba(0,0,0,.38) 70px,rgba(0,0,0,0) 200px),linear-gradient(0deg,rgba(0,0,0,.5),rgba(0,0,0,0) 32%)}
+  /* 한 줄은 바닥에 두고, 오른쪽 끝은 문의 단추 자리로 비워 둔다 */
+  .sh-due{position:absolute;z-index:2;left:48px;right:48px;bottom:40px;padding-right:44px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:end;padding-top:14px;border-top:1px solid rgba(255,255,255,.62);font-family:var(--kr);color:#fff;text-shadow:0 1px 12px rgba(0,0,0,.45)}
+  .sh-due[hidden]{display:none}
+  .sh-due .t{display:grid;gap:3px;min-width:0}
+  .sh-due .t small{font-size:13px;font-weight:600;color:rgba(255,255,255,.86)}
+  .sh-due .t b{font-size:19px;font-weight:700;letter-spacing:-.03em}
+  .sh-due .w{font-size:15px;color:rgba(255,255,255,.92)}
+  .sh-due .n{color:#fff}
+  .sh-due .n small{color:rgba(255,255,255,.86)}
+  .sh-due:hover b{opacity:.8}
+  /* 표와 알아 둘 것은 제목 아래로 내린다(두 칸이면 표가 좁아 넘친다) */
+  .sh-proof .grid,.sh-know .grid{grid-template-columns:minmax(0,1fr);gap:32px}
+}
+
+@media (max-width:760px){
+  /* 휴대폰은 글과 한 줄을 위아래로 흘려 어떤 화면 높이에서도 겹치지 않게 한다(글이 길면 첫 화면이 그만큼 길어진다) */
+  .sh-hero{display:flex;flex-direction:column;height:auto;min-height:600px;min-height:max(600px,100vh);min-height:max(600px,100svh);max-height:none;padding:96px 20px 28px}
+  .sh-hero .sh-bg{object-position:20% 60%}
+  .sh-hero::before{background:linear-gradient(180deg,rgba(0,0,0,.66) 0%,rgba(0,0,0,.48) 42%,rgba(0,0,0,.1) 62%,rgba(0,0,0,0) 68%);-webkit-mask-image:none;mask-image:none}
+  .sh-hero::after{background:linear-gradient(0deg,rgba(0,0,0,.56),rgba(0,0,0,0) 30%)}
+  .sh-in{position:relative;left:auto;right:auto;top:auto;max-width:none;margin-bottom:36px}
+  .sh-hero h1{font-size:calc((100vw - 40px) / 9.6)}
+  html[lang="en"] .sh-hero h1{font-size:calc((100vw - 40px) / 11)}
+  .sh-sub{font-size:16px}
+  .sh-acts{flex-direction:column;align-items:stretch;gap:6px}
+  .sh-acts .sh-go{justify-content:center;white-space:normal;text-align:center}
+  .sh-acts .sh-go.o{border:0;height:40px;background:none}
+  .sh-due{position:relative;left:auto;right:auto;bottom:auto;margin-top:auto;padding-right:64px}
+  .sh-due .t b{font-size:17px}
+  .sh-walk,.sh-proof,.sh-know{padding-left:20px;padding-right:20px}
+  .sh-walk{padding-top:72px;padding-bottom:80px}
+  .sh-head{padding-bottom:28px}
+  .sh-page h2 .thin{display:block}
+  .sh-steps{grid-template-columns:1fr;gap:0;border-top:1px solid var(--line)}
+  .sh-steps li{border-bottom:1px solid var(--line)}
+  .sh-steps a{display:grid;grid-template-columns:34vw minmax(0,1fr);gap:16px;align-items:center;padding:14px 0}
+  .sh-steps .ph{aspect-ratio:4/5}
+  .sh-steps .cap{padding:0}
+  .sh-steps .no{font-size:13px;margin-bottom:4px}
+  .sh-steps .nm{font-size:21px}
+  .sh-steps .ds{font-size:14px;margin-top:6px}
+  .sh-steps .cta{margin-top:8px;font-size:13px}
+  .sh-proof .grid,.sh-know .grid{gap:28px}
+  .sh-proof{padding-bottom:80px}
+  .sh-tbl{font-size:14px}
+  .sh-tbl .lv{display:none}
+  .sh-tbl .lv-m{display:block}
+  .sh-tbl tbody th,.sh-tbl td,.sh-tbl thead th{padding-right:10px}
+  .sh-tbl tbody th a,.sh-tbl td.r{font-size:15px}
+  .sh-tbl thead th:last-child,.sh-tbl td:last-child{padding-left:14px;padding-right:0}
+  .sh-tbl .d{white-space:normal}
+  .sh-tnote{font-size:12px}
+  .sh-practice{padding-top:72px}
+  .sh-practice .sh-head{display:block;padding:0 20px 28px}
+  .sh-practice .sh-head h2{padding-left:0}
+  .sh-practice .sh-head p{padding:0;margin-top:14px}
+  .sh-pr{display:block;min-height:0}
+  .sh-stage{min-height:0;aspect-ratio:4/3}
+  .sh-side{padding:24px 20px 56px;gap:28px}
+  .sh-scene h3{font-size:30px}
+  .sh-scene .sh-go{width:100%;justify-content:center}
+  .sh-strip{gap:14px 8px;padding-top:20px}
+  .sh-strip .nm{font-size:12px}
+  .sh-know{padding-top:72px;padding-bottom:64px}
+  .sh-facts li{grid-template-columns:1fr;gap:6px;padding:18px 0}
+  .sh-facts .sh-links{grid-column:1}
+  .sh-paths{padding:20px 20px 28px}
+}
+@media (max-width:380px){
+  /* 아주 좁은 폰: 머리 칸과 금액은 두 줄로 접고, 긴 과정 이름은 칸 안에서 접어 표가 화면 안에 들게 한다 */
+  .sh-tbl thead th,.sh-tbl th.r,.sh-tbl td.r{white-space:normal}
+  .sh-tbl tbody th a{overflow-wrap:anywhere}
+  .sh-tbl thead th:last-child,.sh-tbl td:last-child{padding-left:10px}
+}
+@media (prefers-reduced-motion:reduce){.sh-steps img,.sh-stage img{transition:none}}

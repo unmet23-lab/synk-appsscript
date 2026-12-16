@@ -9,6 +9,8 @@ const 공개도구 = import('../tools/사이트방문/공개사본.mjs');
 const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/', 맞춤진단 = '/diagnosis/', 영문진단 = '/en/diagnosis/', 영문광고 = '/en/studio/fit/', 모의시험 = '/korean/topik-mock/';
 // 공개 사본을 만들지 않고 public/assets/v13/hub-action.js가 직접 행동을 보내는 허브 네 쪽
 const 허브들 = ['/entertainment/artist/', '/en/entertainment/artist/', '/entertainment/contents/', '/en/entertainment/contents/'];
+// 공개 사본을 만들지 않고 public/assets/v13/study-home.js가 앱 열기를 직접 보내는 유학 안내 홈 두 쪽
+const 유학홈 = ['/study-abroad/', '/en/study-abroad/'];
 const 맞춤진단필수 = ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'handoff-client.mjs', 'share-card.mjs', 'style.css'];
 const 복사앱 = [
   'function renderFill() {',
@@ -441,12 +443,12 @@ function 파일목록(폴더, 앞 = '') {
   return 목록.sort();
 }
 
-test('화면 등록표는 허브 네 쪽과 따로 싣는 화면을 뺀 행동 허용 목록과 같은 화면을 갖고 유학 확인 화면의 필수 파일을 적는다', async () => {
+test('화면 등록표는 허브 네 쪽, 유학 안내 홈 두 쪽과 따로 싣는 화면을 뺀 행동 허용 목록과 같은 화면을 갖고 유학 확인 화면의 필수 파일을 적는다', async () => {
   const { 화면규칙, 따로싣는화면 } = await 공개도구;
   const 행동목록 = require('../tools/사이트방문/핵심행동목록.json');
   // WORLD는 제 공개 빌드가 싣는다(송신 시험은 tests/world-core-action.test.mjs)
   assert.deepEqual([...따로싣는화면], ['/world/', '/shift/solio/', '/en/shift/', '/korean/mongle/']);
-  assert.deepEqual([...화면규칙.keys(), ...허브들, ...따로싣는화면].sort(), Object.keys(행동목록).sort());
+  assert.deepEqual([...화면규칙.keys(), ...허브들, ...유학홈, ...따로싣는화면].sort(), Object.keys(행동목록).sort());
   for (const [쪽, 화면] of 화면규칙) assert.deepEqual(행동목록[쪽], [화면.행동], 쪽);
   assert.deepEqual(행동목록[유학], ['path_study_check_copy']);
   assert.deepEqual([...화면규칙.get(유학).필수파일], ['index.html', 'app.js', 'core.mjs', 'i18n.mjs', 'share-card.mjs', 'style.css',

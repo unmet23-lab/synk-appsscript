@@ -151,6 +151,7 @@ export const 따로싣는화면 = new Set(['/world/', '/shift/solio/', '/en/shif
 
 // 공개 화면 등록표. 화면을 더할 때는 여기에 한 줄을 더하고 핵심행동목록.json에도 같은 행동을 적는다.
 // (Artist · Contents 허브 네 쪽은 사본을 만들지 않고 public/assets/v13/hub-action.js가 직접 보내므로 목록에만 있다.)
+// (유학 안내 홈 두 쪽 /study-abroad/, /en/study-abroad/도 사본 없이 public/assets/v13/study-home.js가 앱 열기를 직접 보내므로 목록에만 있다.)
 // 앱파일(없으면 app.js) · 맨상대주소 · 객체fetch · CSP연결 · 문항파일은 그 칸을 적은 화면에만 걸린다. 칸이 없는 화면의 판정은 그대로다.
 // 필수파일의 차례가 누락 안내의 차례다. 방문필수가 참이면 원본이 visit-count.js를 직접 실어야 하고, 아니면 사본에 자동으로 넣는다.
 export const 화면규칙 = new Map([

@@ -150,9 +150,9 @@ export const M = {
   cAgree: ['위 내용을 읽었고, 이 내용을 SYNK 담당자에게 보내는 데 동의해요', 'I have read the above and agree to send this to a SYNK staff member', 'Дээрх мэдээллийг уншиж, үүнийг SYNK-ийн ажилтанд илгээхийг зөвшөөрч байна'],
   cSend: ['담당자에게 보내기', 'Send to the staff member', 'Ажилтанд илгээх'],
   cSending: ['보내는 중이에요.', 'Sending.', 'Илгээж байна.'],
-  cSent: ['보냈어요. 담당자가 답하면 오늘 화면의 「내 상담」에 와요.', 'Sent. When the staff member answers, it appears in “My cases” on Today.', 'Илгээлээ. Ажилтны хариулт «Өнөөдөр» дэлгэцийн «Миний зөвлөгөө» хэсэгт ирнэ.'],
+  cSent: ['보냈어요. 담당자 답은 「내 길」의 「내 상담」에 와요.', 'Sent. We will reply in My cases on My path.', 'Илгээлээ. Ажилтны хариулт «Миний зам» дэлгэцийн «Миний зөвлөгөө» хэсэгт ирнэ.'],
   refetch: ['요약 다시 받기', 'Get the summary again', 'Хураангуйг дахин авах'],
-  toToday: ['오늘 화면으로', 'Go to Today', '«Өнөөдөр» дэлгэц рүү очих'],
+  toToday: ['내 길로 가기', 'Go to My path', '«Миний зам» руу очих'],
   // 14~17세 연결 양식
   tTitle: ['SYNK 담당자에게 물어보기', 'Ask a SYNK staff member', 'SYNK-ийн ажилтнаас асуух'],
   tKind: ['무엇을 도와 드릴까요', 'What do you need help with', 'Танд юугаар туслах вэ'],
@@ -181,7 +181,7 @@ export const M = {
   tooLong: ['한 줄은 300자까지 쓸 수 있어요.', 'Each line can be up to 300 characters.', 'Нэг мөрөнд 300 тэмдэгт хүртэл бичиж болно.'],
   editFail: ['고친 줄을 한국어로 옮기지 못했어요. 다시 보내 주세요.', 'Your edited lines could not be translated into Korean. Please send again.', 'Таны зассан мөрийг солонгос хэл рүү орчуулж чадсангүй. Дахин илгээнэ үү.'],
   caseFail: ['보내지 못했어요. 다시 보내거나 hello@synk.im으로 알려 주세요.', 'It could not be sent. Try again or email hello@synk.im.', 'Илгээж чадсангүй. Дахин илгээнэ үү, эсвэл hello@synk.im хаягаар бидэнд мэдэгдэнэ үү.'],
-  caseOpen: ['이미 열린 상담이 있어요. 오늘 화면의 「내 상담」에서 글을 더해 주세요.', 'You already have an open case. Please add a message in “My cases” on Today.', 'Танд аль хэдийн нээлттэй зөвлөгөө байна. «Өнөөдөр» дэлгэцийн «Миний зөвлөгөө» хэсэгт зурвас нэмнэ үү.'],
+  caseOpen: ['이미 열린 상담이 있어요. 「내 길」의 「내 상담」에 이어 써 주세요.', 'You already have an open case. Please continue in My cases on My path.', 'Танд аль хэдийн нээлттэй зөвлөгөө байна. «Миний зам» дэлгэцийн «Миний зөвлөгөө» хэсэгт зурвас бичнэ үү.'],
   caseLimit: ['이번 주에 보낼 수 있는 만큼 보냈어요. hello@synk.im으로 알려 주세요.', 'You have sent as many as you can this week. Please email hello@synk.im.', 'Энэ долоо хоногт илгээх боломжтой хязгаартаа хүрсэн байна. hello@synk.im хаягаар бидэнд мэдэгдэнэ үү.'],
   closed: ['지금은 사람 연결을 받지 않아요. hello@synk.im으로 물어봐 주세요.', 'Connecting to a person is not available right now. Please email hello@synk.im.', 'Одоогоор хүнтэй холбогдох боломжгүй байна. hello@synk.im хаягаар асуугаарай.'],
   // 내 상담
@@ -384,7 +384,8 @@ export function renderAsk(view) {
   else if (!ask.consent) body = askConsent(view, T);
   else body = chat(view, T);
   const again = view.signedIn && ask.age && !view.off && ask.phase !== 'sending' ? `<p class="sx-fine"><button type="button" class="sx-link" data-action="askAgeReset">${esc(T.P(M.ageAgain))}</button></p>` : '';
-  return `<div class="sx sx-ask">${head}${top}${body}${again}</div>`;
+  // slot: 앱이 「위험해요」 바로 아래에 끼우는 「공식 자료에서 찾기」(evidence.mjs, 앱이 그린 HTML).
+  return `<div class="sx sx-ask">${head}${top}${view.slot || ''}${body}${again}</div>`;
 }
 
 /* ── 넘김 요약 쪽 ── */

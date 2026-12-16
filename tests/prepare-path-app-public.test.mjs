@@ -57,6 +57,10 @@ before(async () => {
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.copyFile(path.join(ROOT, 'docs/브랜드_폰트', name), target);
   }
+  // C 겉의 가변 Inter Tight는 synk.im 홈이 쓰는 가벼운 라틴 판을 그대로 싣는다
+  const homeFont = 'experiences/synk-home-v2/public/assets/v13/fonts/InterTight-Variable.woff2';
+  await fs.mkdir(path.dirname(path.join(fixture, homeFont)), { recursive: true });
+  await fs.copyFile(path.join(ROOT, homeFont), path.join(fixture, homeFont));
   // 화면 꾸밈 그림(UI_IMAGES)은 앱 폴더의 승인된 파일을 그대로 싣는다.
   await fs.mkdir(path.join(app, 'assets'), { recursive: true });
   for (const name of UI_IMAGES) await fs.copyFile(path.join(ROOT, 'experiences/path-app', name), path.join(app, name));
@@ -135,14 +139,14 @@ test('승인 목록의 그림과 글꼴을 모두 싣는다: 되살린 원본 �
   // 저장소에서 바로 지을 때: 아무도 부르지 않아도 목록의 파일이 하나라도 없으면 멈춘다
   await fs.writeFile(path.join(candidateApp, 'styles.css'), "/* 예전에 쓰던 assets/DMMono-Medium.woff2 */ @font-face{font-family:SUIT;src:url('/assets/SUIT-Variable.woff2')} .a{content:'/*'}");
   await entry(`window.scene = './${UI_IMAGES[0]}#top';`);
-  assert.equal(shipped(await build('all')).length, 8 + UI_IMAGES.length);
+  assert.equal(shipped(await build('all')).length, 9 + UI_IMAGES.length);
   // 공개본의 원본만 되살린 자리처럼, 그 판에 없는 그림과 글꼴은 파일이 아예 없다
   for (const name of UI_IMAGES.slice(2)) await fs.rm(path.join(candidateApp, name));
   await fs.rm(path.join(root, 'docs/브랜드_폰트/플랫폼_웹'), { recursive: true });
   await assert.rejects(build('missing'), { code: 'ENOENT' });
   const old = await restored('old-look');
   // 있는 것은 코드가 어떻게 부르든(이름 뒤에 #top을 붙이든, 아예 부르지 않든) 싣는다. 싣는 목록을 글에서 고르지 않는다
-  assert.deepEqual(shipped(old), ['assets/SUIT-Variable.woff2', 'assets/SUIT-LICENSE.txt', 'assets/InterTight-LICENSE.txt', 'assets/DMMono-LICENSE.txt', ...UI_IMAGES.slice(0, 2)]);
+  assert.deepEqual(shipped(old), ['assets/SUIT-Variable.woff2', 'assets/InterTight-Variable.woff2', 'assets/SUIT-LICENSE.txt', 'assets/InterTight-LICENSE.txt', 'assets/DMMono-LICENSE.txt', ...UI_IMAGES.slice(0, 2)]);
   assert.ok(old.manifest.sourceFiles.every(file => !/플랫폼_웹/.test(file.file)));
   await entry(`window.scene = './${UI_IMAGES[2]}';`);
   await assert.rejects(restored('called-but-missing'), error => error.message.includes('not in this bundle: ./' + UI_IMAGES[2]), '되살린 자리에 없는 그림을 부르면 멈춘다');
@@ -372,6 +376,28 @@ test('public images: example programs ship no image, real programs ship only app
     'assets/interview-study.webp',
     'assets/kbeauty-vr.webp',
     'assets/medical-vr.webp',
+    'assets/path-airport-m.webp',
+    'assets/path-airport.webp',
+    'assets/path-ask-m.webp',
+    'assets/path-ask.webp',
+    'assets/path-cafe-m.webp',
+    'assets/path-cafe.webp',
+    'assets/path-campus-m.webp',
+    'assets/path-campus.webp',
+    'assets/path-docs-m.webp',
+    'assets/path-docs.webp',
+    'assets/path-interview-m.webp',
+    'assets/path-interview.webp',
+    'assets/path-jbnu-m.webp',
+    'assets/path-jbnu.webp',
+    'assets/path-jj-m.webp',
+    'assets/path-jj.webp',
+    'assets/path-jobs-m.webp',
+    'assets/path-jobs.webp',
+    'assets/path-visa-m.webp',
+    'assets/path-visa.webp',
+    'assets/path-wku-m.webp',
+    'assets/path-wku.webp',
     'assets/startup-vr.webp',
     'assets/trade-vr.webp',
   ]);

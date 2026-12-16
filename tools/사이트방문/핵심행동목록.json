@@ -14,5 +14,7 @@
   "/korean/topik-mock/": ["topik_mock_complete"],
   "/shift/solio/": ["solio_view", "solio_download", "solio_file", "solio_consult", "solio_task", "solio_setup", "solio_marketing", "solio_company", "solio_form", "solio_contact", "solio_cake_try", "solio_cake_finish", "solio_cake_consult", "solio_cake_contact"],
   "/en/shift/": ["solio_view", "solio_download", "solio_file", "solio_consult", "solio_task", "solio_setup", "solio_marketing", "solio_company", "solio_form", "solio_contact"],
-  "/korean/mongle/": ["mongle_day1_complete"]
+  "/korean/mongle/": ["mongle_day1_complete"],
+  "/study-abroad/": ["path_app_open"],
+  "/en/study-abroad/": ["path_app_en_open"]
 }

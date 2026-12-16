@@ -3,6 +3,8 @@
 // 2) 그 밖의 주소는 public/(synk.im 뿌리에 올라갈 판)을 먼저 찾는다.
 // 3) public/에 없는 주소(/assets/v10/, /assets/v11/, /assets/v12/, /assets/yuhak-v1/, /assets/founder-v1/, /desktop/releases/,
 //    /ai/files/, /social-conversion.js, /world/ 같은 기존 라이브 쪽)는 https://synk.im 에서 받아 그대로 넘긴다.
+// 4) /path/app/home-feed.json(유학 안내 홈이 읽는 과정 자료)은 앱 공개 묶음과 같은 함수로 저장소 자료에서 지어 준다.
+//    라이브의 앱 묶음에 아직 없거나 옛 판일 때도 홈을 지금 작업본 자료로 볼 수 있다.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -61,6 +63,16 @@ export function localFile(pathname) {
   }
 }
 
+export const HOME_FEED = '/path/app/home-feed.json';
+/** 앱 공개 묶음(tools/prepare-path-app-public.mjs)이 싣는 것과 같은 홈 자료 한 장 */
+export async function homeFeedJson() {
+  const [{ homeFeed }, { PROGRAMS, programsFor }] = await Promise.all([
+    import(pathToFileURL(path.join(REPO, 'experiences/path-app/home-feed.mjs')).href),
+    import(pathToFileURL(path.join(REPO, 'experiences/path-app/study-data.mjs')).href),
+  ]);
+  return JSON.stringify(homeFeed(programsFor(PROGRAMS, true))) + '\n';
+}
+
 async function proxy(req, res, url) {
   const headers = {};
   for (const h of ['accept', 'accept-language', 'range', 'if-none-match', 'if-modified-since']) if (req.headers[h]) headers[h] = req.headers[h];
@@ -96,6 +108,12 @@ export function createServer() {
     try { url = new URL(req.url, 'http://local'); decodeURIComponent(url.pathname); } catch { return send(400, 'Bad Request'); }
     const pathname = decodeURIComponent(url.pathname);
     if (pathname.includes('\0')) return send(400, 'Bad Request');
+    if (pathname === HOME_FEED) {
+      let body;
+      try { body = Buffer.from(await homeFeedJson()); } catch (e) { return send(500, '홈 자료를 짓지 못했습니다: ' + e.message); }
+      res.writeHead(200, { 'Content-Type': MIME['.json'], 'Content-Length': body.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(req.method === 'HEAD' ? undefined : body);
+    }
     const hit = localFile(pathname);
     if (hit && hit.redirect) { res.writeHead(301, { Location: hit.redirect + url.search, 'Cache-Control': 'no-store' }); return res.end(); }
     if (hit) {

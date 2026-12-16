@@ -26,11 +26,12 @@ import { WORKSPACE_ORIGIN, WORKSPACE_STATUS_PATH } from './ask-flow.mjs';
  *     document()        -> clone of current visible document (guest or loaded account), or null while account loading
  *     status()          -> { signedIn, configured, accountId, accountStatus, loaded, canEdit, syncStatus,
  *                            pending, error, guestAvailable, canImportGuest, localDrafts, mode, guestBlocked,
- *                            canConfirmBackup, backupConfirmed }
+ *                            canConfirmBackup, backupConfirmed, canChoose }
  *     init()            -> Promise<status>; starts emitting callbacks
  *     signIn()          -> Promise<boolean>; persists guest first, refuses if guest storage fails
  *     signOut()         -> Promise<boolean>; closes account view, restores original guest
  *     updateState(next) -> boolean (true changed, false unchanged); throws coded Error on invalid/blocked
+ *     updateChoice(next) -> boolean; only lang, onboarded, goals, location, interests. Guests keep them in memory when storage fails
  *     saveJob(job)      -> boolean; job is a flat feed job or a saved-job-shaped record
  *     removeJob(id)     -> boolean; throws code JOB_IN_USE when a task references it
  *     importGuest()     -> Promise<boolean>; only after actual remote GET returned empty state
@@ -224,6 +225,8 @@ export function createPathSession(options = {}) {
       accountStatus: accountSnapshot.status || 'unconfigured',
       loaded: mode === 'guest' ? true : accountLoaded,
       canEdit,
+      // 목표, 언어, 지금 있는 곳(updateChoice): 손님은 늘 고를 수 있고(저장이 막히면 이 탭 메모리), 로그인한 계정은 canEdit와 같다.
+      canChoose: mode === 'guest' ? true : canEdit,
       syncStatus: mode === 'guest' ? (guest.writeFailed ? 'storage-error' : guest.blocked ? 'blocked' : 'local') : syncStatus.status,
       pending: mode === 'guest' ? guest.needsPersist : syncStatus.pending === true,
       error: publicError(sessionError || (mode === 'guest' ? guest.error : syncStatus.error) || accountSnapshot.error),
@@ -461,6 +464,30 @@ export function createPathSession(options = {}) {
     return commit({ ...base, state: nextState });
   }
 
+  // 고르기(state.mjs의 PROFILE_FIELDS와 같은 목록)만 바꾼다. 다른 칸은 지금 문서 그대로 둔다.
+  // 손님은 브라우저 저장이 막혀도 메모리에서 바꾸고, 바꿀 때마다 저장을 다시 해 본다(성공하면 막힘이 풀린다).
+  // 읽을 수 없는 저장본(blocked)은 덮어쓰지 않는다(메모리만 바뀐다). 로그인한 계정이 잠긴 동안은 updateState와 같이 막는다.
+  const CHOICE_FIELDS = ['lang', 'onboarded', 'primaryGoal', 'secondaryGoals', 'location', 'interests'];
+  function updateChoice(nextState) {
+    if (disposed) throw fault('PATH_SESSION_DISPOSED', 'disposed');
+    if (mode !== 'guest') requireEditable();
+    const base = currentDoc(), merged = { ...base.state };
+    for (const key of CHOICE_FIELDS) if (nextState && Object.hasOwn(nextState, key)) merged[key] = nextState[key];
+    if (mode !== 'guest') return commit({ ...base, state: merged });
+    const doc = validateDoc({ ...base, state: merged });
+    if (same(doc, base)) return false;
+    guest.doc = doc;
+    // 저장이 막혔던 손님은 저장소에 지금 있는 것이 마지막으로 본 것(또는 빈 칸)일 때만 다시 써 본다. 읽지 못한 원본은 덮지 않는다.
+    if (!guest.writeFailed) writeGuest(doc);
+    else {
+      const cur = readStorage(GUEST_KEY);
+      if (cur.ok && (cur.value === null || cur.value === guest.raw)) writeGuest(doc);
+      else guest.needsPersist = true;
+    }
+    emitAll();
+    return true;
+  }
+
   function canonicalSavedJob(job, at) {
     if (!job || typeof job !== 'object') throw fault('INVALID_SAVED_JOB', '공고 정보가 올바르지 않아요.');
     if (job.snapshot && job.id) return validateSavedJob(job);
@@ -672,7 +699,7 @@ export function createPathSession(options = {}) {
   return Object.freeze({
     document: () => clone(currentDoc()),
     status: snapshot,
-    init, signIn, signOut, updateState, saveJob, removeJob, importGuest, studyRequest, translate, workspace, workspaceStatus, classroom,
+    init, signIn, signOut, updateState, updateChoice, saveJob, removeJob, importGuest, studyRequest, translate, workspace, workspaceStatus, classroom,
     exportGuest, exportCurrent, confirmBackup, exportRemote, exportRecovery,
     retry, useRemote, chooseRecovery, clearGuest, dispose,
   });

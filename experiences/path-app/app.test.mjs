@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
 import * as stateModel from './state.mjs';
 import * as content from './content.mjs';
@@ -32,6 +32,12 @@ import { createSettleController } from './settle-app.mjs';
 import { createCareController } from './care-app.mjs';
 import { createArrivalController } from './settle-90d-ui.mjs';
 import { createLadderController } from './career-ladder-app.mjs';
+import * as viewUi from './view-ui.mjs';
+import * as handsMod from './hands.mjs';
+import * as viewData from './view-data.mjs';
+import { viewText } from './view-text.mjs';
+import { findEvidence } from './evidence.mjs';
+import { splitProgramName } from './home-feed.mjs';
 
 // The real app runs unchanged apart from its static ESM imports. This small DOM
 // provides only element parsing, selectors, live input values and event bubbling;
@@ -230,13 +236,16 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
   }) : undefined;
   const root = new Element('div', { id: 'app' });
   const announcer = new Element('div', { id: 'announcer' });
+  // 새 겉의 층(#layer: 찾기, 메뉴, 알림)과 사진 무대(#stage)는 #app 밖에 있다.
+  const layer = new Element('div', { id: 'layer' });
+  const stage = new Element('div', { id: 'stage' });
   const timers = [], revoked = [], downloads = [], confirmations = [], visits = [], replaced = [], windowEvents = {};
   let confirmation = true;
   const body = new Element('body');
   const document = {
     activeElement: null, body,
     documentElement: { lang: 'ko' },
-    getElementById: id => id === 'app' ? root : id === 'announcer' ? announcer : root.querySelectorAll('[id]').find(el => el.id === id) ?? null,
+    getElementById: id => id === 'app' ? root : id === 'announcer' ? announcer : id === 'layer' ? layer : id === 'stage' ? stage : root.querySelectorAll('[id]').find(el => el.id === id) ?? layer.querySelectorAll('[id]').find(el => el.id === id) ?? null,
     querySelector: selector => publicWeb && selector === 'meta[name="synk-path-runtime"]' ? new Element('meta', { name: 'synk-path-runtime', content: 'public-web' }) : null,
     createElement(tag) {
       const element = new Element(tag); element.ownerDocument = document;
@@ -244,12 +253,13 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
       return element;
     },
   };
-  root.ownerDocument = document; body.ownerDocument = document;
+  root.ownerDocument = document; body.ownerDocument = document; layer.ownerDocument = document; stage.ownerDocument = document;
   class TestURL extends URL {}
   TestURL.createObjectURL = () => `blob:qa-${downloads.length}`;
   TestURL.revokeObjectURL = value => revoked.push(value);
   const context = {
     ...stateModel, ...content, ...accountUi, ...jobsUi, ...studyData, ...studyMatch, ...studyProfile, ...studyUi, ...channelData, ...channelUi, ...pathUi, ...prepUi, ...docsData, ...studyAccount, ...consentUi, normalizeStudyProfile: studyProfile.normalizeProfile,
+    ...viewData, ...viewUi, ...handsMod, viewText, findEvidence, splitProgramName,
     // 기본은 예시 묶음이다. 실제 과정이 자료에 들어와도 아래 흐름 시험은 같은 묶음으로 돈다.
     PROGRAMS: programs ?? studyData.PROGRAMS.filter(program => program.example),
     renderTranslate: translateUi.renderTranslate, draftText: translateUi.draftText, trCountText: translateUi.countText, ERROR_TEXT: translateUi.ERROR_TEXT,
@@ -301,7 +311,10 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
     textarea.value = body;
     event('input', textarea);
   };
-  return { root, announcer, click, event, typeBody, initial, session,
+  // 층(#layer)의 누르기: 찾기 줄, 메뉴 줄, 되돌리기 단추를 실제로 누른다.
+  const layerEvent = (type, target, extra = {}) => { for (const callback of layer.events.get(type) || []) callback({ type, target, preventDefault() {}, ...extra }); };
+  const layerClick = selector => { const el = layer.querySelector(selector); assert.ok(el, `layer has ${selector}`); layerEvent('click', el); };
+  return { root, announcer, click, event, typeBody, initial, session, layer, stage, layerEvent, layerClick,
     original: () => records.get(originalKey), saved: () => records.get(GUEST_KEY), writes: () => writes, record: key => records.get(key), keys: () => [...records.keys()],
     failWrites: () => { failWrite = true; }, providerSignOuts: () => providerSignOuts,
     notifyStatus: () => sessionOptions.onStatus(session.status()),
@@ -317,14 +330,26 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
 }
 
 const isVisible = element => element && !element.hidden && (!element.parentElement || isVisible(element.parentElement));
+// 새 겉(설계 3, 4절): 깊은 화면의 입구가 앞 화면 안으로 들어갔다. 시험은 사람이 누르는 길 그대로 간다.
+// 소식(channels)은 더 보기 시트에서, 준비 일정(prepare)은 내 길 판에서, 대학 자세히는 펼친 줄 안에서 연다.
+function openChannels(app) { if (!app.root.querySelector('button[data-action="nav"][data-page="channels"]')) app.click('more'); app.click('nav', '[data-page="channels"]'); }
+function openPrepare(app) { if (!app.root.querySelector('button[data-action="nav"][data-page="prepare"]')) app.click('nav', '[data-page="today"]'); app.click('nav', '[data-page="prepare"]'); }
+function clickUnivOpen(app, id) {
+  if (!app.root.querySelector(`button[data-action="univOpen"][data-id="${id}"]`)) app.click('rowOpen', `[data-id="prog:${id}"]`);
+  app.click('univOpen', `[data-id="${id}"]`);
+}
+const progRows = app => app.root.querySelectorAll('button[data-action="rowOpen"]').filter(b => String(b.getAttribute('data-id')).startsWith('prog:'));
+const navCurrent = (app, bar = 'nav.nav') => app.root.querySelector(bar).querySelectorAll('button').filter(b => b.getAttribute('aria-current') === 'page').map(b => b.getAttribute('data-page') || b.getAttribute('data-action'));
 
 test('a failed initial storage read never permits a later profile action to overwrite the unread original', async t => {
   const app = await boot(t, { failRead: true });
   // Reading may be unavailable only at boot; this storage double allows later
   // writes, exercising the destructive path rather than a permanently denied API.
+  // 새 겉(설계 2절 여덟째 자리): 잃어도 다시 고르면 되는 칸(목표, 언어)은 이 화면의 메모리에서 고른다. 읽지 못한 원본은 그대로 지킨다.
   const skip = app.root.querySelector('button[data-action="skip"]');
-  assert.ok(skip); assert.equal(skip.disabled, true);
+  assert.ok(skip); assert.equal(skip.disabled, false);
   app.event('click', skip);
+  assert.equal(app.root.querySelector('.app-shell').getAttribute('data-page'), 'today', 'the choice applies in memory');
   assert.equal(app.original(), app.initial, 'the original draft survives until the user explicitly resets unreadable data');
   assert.equal(app.writes(), 0);
 });
@@ -335,7 +360,7 @@ test('failed guest tombstone write preserves the in-memory draft and does not an
   app.click('clear');
   assert.equal(app.saved(), app.initial, 'the verified-empty-document clear cannot replace the original on storage failure');
   assert.doesNotMatch(app.announcer.textContent, /지웠어요|Cleared\./);
-  app.click('nav', '[data-page="prepare"]');
+  openPrepare(app);
   app.click('openTask');
   assert.equal(app.root.querySelector('#body').value, fixture().tasks[0].body, 'a failed deletion must not empty the current working copy');
 
@@ -344,7 +369,8 @@ test('failed guest tombstone write preserves the in-memory draft and does not an
   assert.equal(unreadable.saved(), unreadable.initial);
   assert.doesNotMatch(unreadable.announcer.textContent, /지웠어요|Cleared\./);
   const skip = unreadable.root.querySelector('button[data-action="skip"]');
-  assert.equal(skip.disabled, true); unreadable.event('click', skip);
+  assert.equal(skip.disabled, false, 'choices stay available in memory'); unreadable.event('click', skip);
+  assert.equal(unreadable.saved(), unreadable.initial);
   assert.equal(unreadable.writes(), 0, 'a failed reset must keep the unread original write-blocked');
 });
 
@@ -391,7 +417,7 @@ test('legacy tab drafts migrate through the real session controller while the or
 test('a refused logout keeps the account draft visible and does not announce that the user signed out', async t => {
   const app = await boot(t, { signedIn: true });
   assert.equal(app.session.status().accountId, 'qa-account');
-  app.click('nav', '[data-page="prepare"]');
+  openPrepare(app);
   app.click('openTask');
   app.failWrites();
   app.typeBody('저장 공간 오류로 아직 이 화면에만 남아 있는 수정입니다.');
@@ -563,20 +589,21 @@ const until = async (check, ms = 3000) => { const end = Date.now() + ms; while (
 test('대학 탭: 목록에서 자세히, 내 조건에서 넣은 값이 결과와 탭 저장에만 닿고 계정 문서는 그대로다', async t => {
   const app = await boot(t);
   const before = app.saved();
-  assert.equal(app.root.querySelector('nav.tabs').querySelectorAll('button').length, 7, '채널 탭이 오늘 다음에 더해진다');
-  assert.equal(app.root.querySelector('nav.tabbar').querySelectorAll('button').length, 7);
+  // 새 겉: 넓은 화면 메뉴 일곱, 휴대폰 아래 탭은 넷과 더 보기.
+  assert.equal(app.root.querySelector('nav.nav').querySelectorAll('button').length, 7);
+  assert.equal(app.root.querySelector('nav.tabbar').querySelectorAll('button').length, 5);
   assert.doesNotMatch(pageText(app), /undefined/);
   app.click('nav', '[data-page="univ"]');
-  assert.match(app.root.querySelector('h1').textContent, /내 조건으로 갈 수 있는 대학/);
-  assert.equal(app.root.querySelector('button[data-page="univ"]').getAttribute('aria-current'), 'page');
-  assert.equal(app.root.querySelectorAll('button[data-action="univOpen"]').length, 3);
-  assert.match(pageText(app), /성적과 한국어를 넣으면 맞는 과정을 세어 줘요/);
-  assert.equal(app.root.querySelectorAll('img').every(img => /^\.\/assets\/univ-[abc]\.webp$/.test(img.getAttribute('src')) && img.getAttribute('width') && img.getAttribute('height')), true);
+  assert.match(app.root.querySelector('h1').textContent, /대학과 과정/);
+  assert.deepEqual(navCurrent(app), ['univ']);
+  assert.equal(progRows(app).length, 3, '과정 줄 셋. 자세히는 줄을 펼친 안에 있다');
+  assert.ok(app.root.querySelector('.cond-say'), '내 급수 한 문장과 바꾸기');
+  assert.equal(app.root.querySelectorAll('img').every(img => img.getAttribute('width') && img.getAttribute('height')), true);
   assert.equal(app.root.querySelector('img.jb-jelly'), null, '시안 A: 숫자 판의 젤리 비행기 스티커를 걷어 냈다');
 
   app.click('nav', '[data-page="cond"]');
   assert.match(app.root.querySelector('h1').textContent, /내 조건/);
-  assert.equal(app.root.querySelector('button[data-page="univ"]').getAttribute('aria-current'), 'page', '내 조건은 대학 탭 아래 화면이다');
+  assert.deepEqual(navCurrent(app), ['univ'], '내 조건은 대학 메뉴 아래 화면이다');
   app.click('studySet', '[data-key="topik"][data-id="3"]');
   assert.equal(app.document.activeElement.getAttribute('data-id'), '3', '누른 단추로 초점이 돌아온다');
   assert.equal(app.root.querySelector('button[data-action="studySet"][data-key="topik"][data-id="3"]').getAttribute('aria-pressed'), 'true');
@@ -603,12 +630,14 @@ test('대학 탭: 목록에서 자세히, 내 조건에서 넣은 값이 결과�
   assert.equal(app.saved(), before, '계정 · 손님 문서는 한 글자도 바뀌지 않는다');
 
   app.click('nav', '[data-page="univ"]');
+  app.click('rowOpen', '[data-id="prog:example-a-ug"]');
   app.click('studyCompare', '[data-id="example-a-ug"]');
+  app.click('rowOpen', '[data-id="prog:example-b-lang"]');
   app.click('studyCompare', '[data-id="example-b-lang"]');
   app.click('nav', '[data-page="univCompare"]');
   assert.match(app.root.querySelector('h1').textContent, /나란히 보기/);
   assert.equal(app.root.querySelector('table').getAttribute('data-cols'), '2');
-  app.click('univOpen', '[data-id="example-a-ug"]');
+  clickUnivOpen(app, 'example-a-ug');
   assert.match(app.root.querySelector('h1').textContent, /예시대학 A/);
   assert.match(pageText(app), /법무부 2026-10-07 보도자료/);
 
@@ -627,16 +656,16 @@ test('대학 탭: 목록에서 자세히, 내 조건에서 넣은 값이 결과�
 });
 
 test('오늘 화면의 입구는 유학 준비 카드에만 있고, 공개판에는 예시 과정과 대학 탭을 싣지 않는다', async t => {
+  // 새 겉: 유학 준비 1걸음 판의 「내 조건 모두 넣기」가 옛 유학 준비 카드의 입구다.
   const study = await boot(t, { raw: studyGoalDocument() });
-  const entry = study.root.querySelector('button.sx-entry-btn');
-  assert.ok(entry); assert.match(entry.textContent, /예시 과정으로 내 조건 맞춰 보기/);
-  assert.equal(entry.getAttribute('data-page'), 'cond');
+  const entry = study.root.querySelector('#pane').querySelector('button[data-page="cond"]');
+  assert.ok(entry); assert.match(entry.textContent, /내 조건 모두 넣기/);
   const job = await boot(t);
-  assert.equal(job.root.querySelector('button.sx-entry-btn'), null);
+  assert.equal(job.root.querySelector('#pane').querySelector('button[data-page="cond"]'), null);
   const live = await boot(t, { raw: studyGoalDocument(), publicWeb: true });
-  assert.equal(live.root.querySelector('nav.tabs').querySelectorAll('button').length, 6, '대학 탭은 없어도 채널 탭은 있다');
+  assert.equal(live.root.querySelector('nav.nav').querySelectorAll('button').length, 5, '대학과 서류 메뉴는 없어도 나머지는 있다');
   assert.equal(live.root.querySelector('button[data-page="univ"]'), null);
-  assert.equal(live.root.querySelector('button.sx-entry-btn'), null);
+  assert.equal(live.root.querySelector('button[data-page="cond"]'), null);
   assert.doesNotMatch(pageText(live), /예시대학 [ABC]|내 조건|대학 탭/);
 });
 
@@ -687,14 +716,14 @@ test('실제 과정이 있으면 공개판에도 대학 탭이 나오고 예시�
     source: { title: { ko: '시험대학교 모집 요강', en: 'Test University admissions guide' }, url: 'https://example.ac.kr/guide.pdf' }, checkedAt: '2026-11-21', postedAt: '2026-11-21' };
   for (const publicWeb of [true, false]) {
     const app = await boot(t, { raw: studyGoalDocument(), publicWeb, programs: [...studyData.PROGRAMS.filter(program => program.example), real] });
-    assert.equal(app.root.querySelector('nav.tabs').querySelectorAll('button').length, 7, 'publicWeb=' + publicWeb);
-    assert.match(app.root.querySelector('button.sx-entry-btn').textContent, /내 조건으로 갈 수 있는 대학을 알아봐요/);
+    assert.equal(app.root.querySelector('nav.nav').querySelectorAll('button').length, 7, 'publicWeb=' + publicWeb);
+    assert.ok(app.root.querySelector('button[data-action="pathPick"][data-id="test-ug"]'), '1걸음 판에 실제 과정 줄이 있다');
     app.click('nav', '[data-page="univ"]');
-    assert.equal(app.root.querySelectorAll('button[data-action="univOpen"]').length, 1);
-    assert.match(pageText(app), /대학 공개 모집 요강/);
+    assert.equal(progRows(app).length, 1);
+    assert.match(pageText(app), /대학이 공개한 모집 요강/);
     assert.doesNotMatch(pageText(app), /예시대학 [ABC]|예시 과정/);
     assert.equal(app.root.querySelectorAll('img').length, 0, '실제 대학에는 지어낸 건물 그림이 없다(히어로 실사 그림은 오늘 · 첫 실행 무대에만 있다)');
-    app.click('univOpen', '[data-id="test-ug"]');
+    clickUnivOpen(app, 'test-ug');
     assert.match(app.root.querySelector('h1').textContent, /시험대학교/);
     assert.match(pageText(app), /시험대학교 모집 요강/);
   }
@@ -706,13 +735,11 @@ test('실제 과정이 있으면 유학 첫 화면과 찾기는 연습 예시(�
     source: { title: { ko: '시험대학교 모집 요강', en: 'Test University admissions guide' }, url: 'https://example.ac.kr/guide.pdf' }, checkedAt: '2026-11-21', postedAt: '2026-11-21' };
   const app = await boot(t, { raw: studyGoalDocument(), publicWeb: false, programs: [...studyData.PROGRAMS.filter(program => program.example), real] });
   const home = pageText(app);
-  assert.match(home, /대학을 둘러보고 과정 하나를 골라 보세요/);
-  assert.match(home, /대학이 공개한 모집요강으로 과정을 비교합니다/);
   assert.doesNotMatch(home, /연습 예시|예시대학 [AB]/);
-  assert.ok(app.root.querySelector('.home-grid.is-one'), '공식 안내 한 묶음만 남아 한 칸으로 편다');
-  // 첫 걸음 단추(과정 비교하기)는 찾기의 연습 예시가 아니라 대학 탭으로 간다
-  app.click('exploreGoal', '[data-id="study"]');
-  assert.equal(app.root.querySelectorAll('button[data-action="univOpen"]').length, 1);
+  // 새 겉: 1걸음 판은 실제 과정 줄로 잇고, 사진 글의 단추는 대학 메뉴로 간다(옛 exploreGoal 자리, 설계 4절).
+  assert.ok(app.root.querySelector('button[data-action="pathPick"][data-id="test-ug"]'));
+  app.click('nav', '.cap-go[data-page="univ"]');
+  assert.equal(progRows(app).length, 1);
   // 찾기: 유학 거르기에는 연습 예시 없이 유학 입구와 공식 안내만, 전체에도 유학 예시는 없고 취업 연습 예시는 남는다
   app.click('nav', '[data-page="explore"]');
   app.click('filter', '[data-id="study"]');
@@ -724,51 +751,51 @@ test('실제 과정이 있으면 유학 첫 화면과 찾기는 연습 예시(�
   assert.doesNotMatch(pageText(app), /실제 공고와 연습 예시를 구분해서 봐요/);
   app.click('filter', '[data-id="all"]');
   assert.doesNotMatch(pageText(app), /예시대학 [AB]/);
+  assert.equal(app.root.querySelector('button.sx-entry-btn'), null, '일자리의 전체 거르기에는 대학 입구가 없다(검수 path-c-move-1216b 카본 H3)');
   assert.match(pageText(app), /예시공고A/);
   assert.match(pageText(app), /실제 공고와 연습 예시를 구분해서 봐요/);
 });
 
-test('오늘(유학): 과정을 고르면 둘째 도장이 지금이 되고, 원서를 냈다고 표시하면 셋째 도장이 지금이 된다', async t => {
+test('오늘(유학): 과정을 고르면 둘째 걸음이 지금이 되고, 원서를 냈다고 표시하면 셋째 걸음이 지금이 된다', async t => {
   const real = studyData.programsFor(studyData.PROGRAMS, true), program = real.find(p => p.applyRounds.length && p.afterApply);
   const [start, end] = program.applyRounds.at(-1);
   const app = await boot(t, { raw: studyGoalDocument(), programs: real, today: `${end}T03:00:00Z` });
-  const stamps = () => app.root.querySelectorAll('li.stamp').map(li => (li.getAttribute('class').match(/\bis-(done|now|next)\b/) || [])[1]);
-  const title = () => app.root.querySelector('h1.page-title').textContent.replace(/\s+/g, ' ').trim();
-  assert.deepEqual(stamps(), ['now', 'next', 'next']);
-  assert.equal(title(), '오늘은 여기부터 시작해요. 대학을 둘러보고 과정 하나를 골라 보세요.');
+  // 새 겉: 옛 도장 셋 대신 내 길 다섯 걸음 띠(.chap)와 사진 글의 걸음 이름이다.
+  const stamps = () => app.root.querySelector('.chap').querySelectorAll('button').map(b => (b.getAttribute('class').match(/\b(done|now)\b/) || [])[1] || 'next');
+  const title = () => app.root.querySelector('#cap').querySelector('.cap-t').textContent.trim();
+  assert.deepEqual(stamps(), ['now', 'next', 'next', 'next', 'next']);
+  assert.equal(title(), '대학 고르기');
   app.click('nav', '[data-page="univ"]');
-  app.click('univOpen', `[data-id="${program.id}"]`);
+  clickUnivOpen(app, program.id);
   app.click('pathPick', `[data-id="${program.id}"]`);
   app.click('nav', '[data-page="today"]');
-  assert.deepEqual(stamps(), ['done', 'now', 'next']);
-  assert.equal(title(), '과정을 골랐어요. 이제 원서 서류를 챙길 차례예요.');
-  // 다음 한 걸음은 고른 과정의 내 길 카드 하나다(아래에 또 싣지 않는다)
-  assert.equal(app.root.querySelectorAll('.sx-pathcard').length, 1);
+  assert.deepEqual(stamps(), ['done', 'now', 'next', 'next', 'next']);
+  assert.equal(title(), '원서와 서류');
   assert.doesNotMatch(pageText(app), /과정 비교하기/);
-  app.click('nav', '[data-page="prepare"]');
+  openPrepare(app);
   app.click('prepApplied', `[data-id="${start}"]`);
   app.click('nav', '[data-page="today"]');
-  assert.deepEqual(stamps(), ['done', 'done', 'now']);
-  assert.equal(title(), '원서를 냈어요. 이제 발표와 다음 날짜를 직접 확인해요.');
+  assert.deepEqual(stamps(), ['done', 'done', 'now', 'next', 'next']);
+  assert.equal(title(), '입학 면접');
   // 과정 준비를 그만두면 처음으로 돌아간다
   app.click('nav', '[data-page="univ"]');
-  app.click('univOpen', `[data-id="${program.id}"]`);
+  clickUnivOpen(app, program.id);
   app.click('pathPick', `[data-id="${program.id}"]`);
   app.click('nav', '[data-page="today"]');
-  assert.deepEqual(stamps(), ['now', 'next', 'next']);
+  assert.deepEqual(stamps(), ['now', 'next', 'next', 'next', 'next']);
 });
 
-test('오늘(유학): 제목과 도장은 바로 아래 내 길 카드와 같은 차수를 보고 「원서를 냈어요」를 정한다', async t => {
+test('오늘(유학): 사진 글과 걸음 띠는 바로 아래 판과 같은 차수를 보고 「원서를 냈어요」를 정한다', async t => {
   const real = studyData.programsFor(studyData.PROGRAMS, true);
   const program = real.find(p => p.applyRounds.length > 1 && p.afterApply && docsData.PROGRAM_DOCS[p.id]);
   const [first] = program.applyRounds[0], [start, end] = program.applyRounds.at(-1);
   const app = await boot(t, { raw: studyGoalDocument(), programs: real, today: `${end}T03:00:00Z` });
-  const stamps = () => app.root.querySelectorAll('li.stamp').map(li => (li.getAttribute('class').match(/\bis-(done|now|next)\b/) || [])[1]);
-  const title = () => app.root.querySelector('h1.page-title').textContent.replace(/\s+/g, ' ').trim();
-  const card = () => app.root.querySelector('.sx-pathcard').textContent;
-  // 내 길은 준비 탭의 첫 단계에서 연다(원서를 냈다고 표시하면 오늘 카드는 준비 탭으로 가므로)
+  const stamps = () => app.root.querySelector('.chap').querySelectorAll('button').map(b => (b.getAttribute('class').match(/\b(done|now)\b/) || [])[1] || 'next');
+  const title = () => app.root.querySelector('#cap').querySelector('.cap-t').textContent.trim();
+  const card = () => app.root.querySelector('#pane').textContent;
+  // 차수는 서류 화면(내 길)에서 고른다. 준비 일정의 첫 단계를 펴 두고 간다.
   const round = value => {
-    app.click('nav', '[data-page="prepare"]');
+    openPrepare(app);
     if (!app.root.querySelectorAll('.pv-btn[aria-expanded="true"]').some(b => b.id === 'pv-start')) app.click('prepStep', '[data-id="start"]');
     app.click('nav', '[data-page="path"]');
     const el = app.root.querySelector('[data-admission-field="roundStart"]');
@@ -777,24 +804,22 @@ test('오늘(유학): 제목과 도장은 바로 아래 내 길 카드와 같은
     app.click('nav', '[data-page="today"]');
   };
   app.click('nav', '[data-page="univ"]');
-  app.click('univOpen', `[data-id="${program.id}"]`);
+  clickUnivOpen(app, program.id);
   app.click('pathPick', `[data-id="${program.id}"]`);
-  app.click('nav', '[data-page="prepare"]');
+  openPrepare(app);
   app.click('prepApplied', `[data-id="${start}"]`);
   app.click('nav', '[data-page="today"]');
-  assert.deepEqual(stamps(), ['done', 'done', 'now']);
+  assert.deepEqual(stamps(), ['done', 'done', 'now', 'next', 'next']);
   assert.match(card(), /원서를 냈어요/);
-  // 내 길에서 앞 차수를 고르면 카드가 그 차수에 아직 내지 않은 사람의 안내를 보이므로, 제목과 도장도 함께 돌아간다
+  // 앞 차수를 고르면 판이 그 차수에 아직 내지 않은 사람의 안내를 보이므로, 사진 글과 띠도 함께 돌아간다
   round(first);
   assert.doesNotMatch(card(), /원서를 냈어요/);
-  assert.deepEqual(stamps(), ['done', 'now', 'next']);
-  assert.equal(title(), '과정을 골랐어요. 이제 원서 서류를 챙길 차례예요.');
+  assert.deepEqual(stamps(), ['done', 'now', 'next', 'next', 'next']);
+  assert.equal(title(), '원서와 서류');
   round(start);
   assert.match(card(), /원서를 냈어요/);
-  assert.deepEqual(stamps(), ['done', 'done', 'now']);
-  assert.equal(title(), '원서를 냈어요. 이제 발표와 다음 날짜를 직접 확인해요.');
-  // 원서를 낸 뒤 지금인 셋째 도장의 설명은 다시 내라는 말이 아니라 공식 창구에서 확인하라는 말이다
-  assert.equal(app.root.querySelectorAll('li.stamp')[2].querySelector('p').textContent, '접수와 발표, 일정은 학교 공식 창구에서 직접 확인합니다.');
+  assert.deepEqual(stamps(), ['done', 'done', 'now', 'next', 'next']);
+  assert.equal(title(), '입학 면접');
 });
 
 // ── 2단계: 채널과 다가오는 날 ──
@@ -821,7 +846,7 @@ test('다가오는 날: 넣은 날은 카드와 상관없이 오늘 화면에 �
   assert.doesNotMatch(pageText(fresh), /다가오는 날/, '넣은 날이 없으면 칸이 없다');
   assert.match(pageText(fresh), /새 소식/, '유학 카드에는 새 소식이 있다');
   if (!pick) { t.diagnostic('지나지 않은 날이 자료에 없어 넣기 흐름은 건너뛴다'); return; }
-  fresh.click('nav', '[data-page="channels"]');
+  openChannels(fresh);
   assert.match(fresh.root.querySelector('h1').textContent, /채널/);
   fresh.click('channelOpen', `[data-id="${pick.post.channel}"]`);
   fresh.click('postOpen', `[data-id="${pick.post.id}"]`);
@@ -840,7 +865,7 @@ test('다가오는 날: 넣은 날은 카드와 상관없이 오늘 화면에 �
   fresh.click('dateToggle', `[data-id="${pick.date.id}"]`);
   assert.match(fresh.announcer.textContent, /다가오는 날에서 뺐어요/);
   assert.deepEqual(JSON.parse(fresh.record(STUDY_KEY)).dates, []);
-  fresh.click('nav', '[data-page="channels"]');
+  openChannels(fresh);
   fresh.click('channelShow', '[data-id="scam"]');
   assert.match(fresh.announcer.textContent, /새 소식에서 뺐어요/);
   assert.deepEqual(JSON.parse(fresh.record(STUDY_KEY)).channelsOff, ['scam']);
@@ -852,7 +877,7 @@ test('달력 파일을 못 만들면 날짜 목록 위에 보이는 경고가 �
   const pick = channelData.POSTS.flatMap(post => post.dates.map(date => ({ post, date }))).find(x => !['past', 'cancelled'].includes(channelData.dateStatus(x.date, now).state));
   if (!pick) { t.diagnostic('지나지 않은 날이 자료에 없어 건너뛴다'); return; }
   const app = await boot(t, { raw: goalDoc, downloadThrows: true });
-  app.click('nav', '[data-page="channels"]');
+  openChannels(app);
   app.click('channelOpen', `[data-id="${pick.post.channel}"]`);
   app.click('postOpen', `[data-id="${pick.post.id}"]`);
   app.click('dateIcs', `[data-id="${pick.date.id}"]`);
@@ -862,7 +887,7 @@ test('달력 파일을 못 만들면 날짜 목록 위에 보이는 경고가 �
   assert.match(pageText(app), /This browser cannot create the calendar file/, '언어를 바꾸면 경고도 바뀐다(페이블 FA1)');
   assert.doesNotMatch(pageText(app), /달력 파일을 만들 수 없어요/);
   app.click('nav', '[data-page="today"]');
-  app.click('nav', '[data-page="channels"]');
+  openChannels(app);
   assert.doesNotMatch(pageText(app), /cannot create the calendar file/, '다른 쪽으로 가면 지운다');
 });
 
@@ -947,7 +972,7 @@ test('늦게 끝난 채용 요청은 읽는 글을 보존하고 찾기와 취업
   } });
   app.click('nav', '[data-page="explore"]');
   await settle();
-  app.click('nav', '[data-page="channels"]');
+  openChannels(app);
   app.click('channelOpen', '[data-id="jobs"]');
   app.click('postOpen', '[data-id="jobs-parttime-d2-d4"]');
   const rules = () => app.root.querySelector('.sx-domain-panel').querySelector('details');
@@ -996,7 +1021,7 @@ test('늦게 끝난 채용 요청은 읽는 글을 보존하고 찾기와 취업
 
 test('취업 채널의 계산기는 조건이 바뀌면 결과를 갱신하고 계정 문서에 입력을 저장하지 않는다', async t => {
   const app = await boot(t, { raw: studyGoalDocument() });
-  app.click('nav', '[data-page="channels"]');
+  openChannels(app);
   app.click('channelOpen', '[data-id="jobs"]');
   app.click('postOpen', '[data-id="jobs-parttime-d2-d4"]');
   const saved = app.saved();
@@ -1052,17 +1077,17 @@ test('내 길: 대학 자세히에서 과정을 고르면 오늘에 카드가 �
   const real = studyData.programsFor(studyData.PROGRAMS, true);
   const app = await boot(t, { raw: studyGoalDocument(), programs: real });
   app.click('nav', '[data-page="univ"]');
-  app.click('univOpen', '[data-id="wku-ug"]');
+  clickUnivOpen(app, 'wku-ug');
   assert.match(pageText(app), /이 과정의 원서부터 유학\(D-2\) 비자와 입학까지 한곳에서 챙겨요/);
   app.click('pathPick', '[data-id="wku-ug"]');
   assert.match(app.announcer.textContent, /이 과정으로 준비해요/);
   assert.equal(app.root.querySelector('button[data-action="pathPick"][data-id="wku-ug"]').getAttribute('aria-pressed'), 'true');
   assert.equal(JSON.parse(app.record(STUDY_KEY)).target, 'wku-ug');
   app.click('nav', '[data-page="today"]');
-  assert.match(pageText(app), /준비 중인 과정/, '오늘 화면의 내 길 카드');
+  assert.match(pageText(app), /내가 고른 과정/, '내 길 판에 고른 과정이 나온다');
   app.click('nav', '[data-page="path"]');
   assert.match(app.root.querySelector('h1').textContent, /원광대학교 학부/);
-  assert.ok(app.root.querySelectorAll('button[data-page="today"]').some(b => b.getAttribute('aria-current') === 'page'), '내 길은 오늘 탭 아래 화면이다');
+  assert.deepEqual(navCurrent(app), ['path'], '서류는 메뉴의 서류 화면이다');
   assert.equal(app.root.querySelector('button[data-action="pathPick"]').getAttribute('aria-pressed'), null, '「준비 그만하기」는 켜고 끄는 단추가 아니다');
   app.click('docToggle', '[data-id="wku-ug-passport"]');
   assert.match(app.announcer.textContent, /준비했어요로 표시했어요\. 이 묶음 1\/7\./);
@@ -1080,7 +1105,7 @@ test('내 길: 대학 자세히에서 과정을 고르면 오늘에 카드가 �
   assert.deepEqual(JSON.parse(app.record(STUDY_KEY)).docs.map(d => d.id), ['wku-ug-passport', 'visa-d2-photo']);
   // 다른 과정으로 바꾸면 그 과정에 없는 표시를 지운다. 묻고, 아니라고 하면 그대로 둔다.
   app.click('nav', '[data-page="univ"]');
-  app.click('univOpen', '[data-id="jj-ug"]');
+  clickUnivOpen(app, 'jj-ug');
   app.setConfirmation(false);
   app.click('pathPick', '[data-id="jj-ug"]');
   assert.match(app.confirmations.at(-1), /앞 과정에서 표시한 서류 1개를 지우고 이 과정으로 바꿀까요/);
@@ -1105,10 +1130,9 @@ test('준비 탭: 고른 과정의 다섯 단계를 펴고 접고, 원서를 냈
   const app = await boot(t, { raw: studyGoalDocument(), programs: real, today: `${end}T03:00:00Z` });
   const open = () => app.root.querySelectorAll('.pv-btn[aria-expanded="true"]').map(b => b.id);
   const marks = () => JSON.parse(app.record(STUDY_KEY)).docs.map(d => d.id);
-  app.click('nav', '[data-page="prepare"]');
-  assert.match(pageText(app), /대학을 고르면 입학까지 챙겨 드려요/);
-  app.click('nav', '.sx-entry-btn');
-  app.click('univOpen', `[data-id="${program.id}"]`);
+  // 새 겉: 과정을 고르기 전의 시작은 대학 메뉴의 줄이다(준비 일정은 고른 뒤 내 길 판에서 연다).
+  app.click('nav', '[data-page="univ"]');
+  clickUnivOpen(app, program.id);
   app.click('pathPick', `[data-id="${program.id}"]`);
   app.click('nav', '.sx-link[data-page="prepare"]');
   assert.equal(app.document.activeElement.id, 'pv-title');
@@ -1133,11 +1157,11 @@ test('준비 탭: 고른 과정의 다섯 단계를 펴고 접고, 원서를 냈
   app.click('prepStep', '[data-id="start"]');
   app.click('nav', '[data-page="path"]');
   assert.equal(app.root.querySelector('[data-admission-field="roundStart"]').querySelectorAll('option').find(o => o.hasAttribute('selected')).getAttribute('value'), start);
-  app.click('nav', '[data-page="prepare"]');
+  openPrepare(app);
   assert.notDeepEqual(open(), ['pv-start']);
   // 과정을 바꿀 때 지우는 것은 서류 표시뿐이고, 돌아오면 낸 차수가 그대로다.
   app.click('nav', '[data-page="univ"]');
-  app.click('univOpen', `[data-id="${other.id}"]`);
+  clickUnivOpen(app, other.id);
   app.click('pathPick', `[data-id="${other.id}"]`);
   assert.match(app.confirmations.at(-1), /표시한 서류 \d개를 지우고/);
   assert.ok(marks().includes(`${program.id}-applied-${start}`));
@@ -1379,7 +1403,7 @@ async function openTranslate(t, options = {}) {
   const real = studyData.programsFor(studyData.PROGRAMS, true);
   const app = await boot(t, { raw: studyGoalDocument(), programs: real, ...options });
   app.click('nav', '[data-page="univ"]');
-  app.click('univOpen', '[data-id="wku-ug"]');
+  clickUnivOpen(app, 'wku-ug');
   app.click('pathPick', '[data-id="wku-ug"]');
   app.click('nav', '.sx-link[data-page="prepare"]');
   app.click('nav', '[data-page="path"]');
@@ -1504,7 +1528,7 @@ test('번역 초안: 비자 줄만 서류 종류를 고르고, 복사 표시는 
 test('번역 초안: 대조가 끝나 다시 그려도 초점이 같은 탭 · 같은 언어 단추에 남는다', async t => {
   for (const [what, selector, pickAt] of [
     ['English 단추', 'button[data-action="setLang"][data-id="en"]', 0],
-    ['채널 탭(위 · 아래 중 둘째)', 'button[data-action="nav"][data-page="channels"]', 1],
+    ['서류 메뉴(위 · 아래에 같은 단추)', 'button[data-action="nav"][data-page="path"]', 1],
     ['초안 단추', 'button[data-action="trCopy"]', 0],
   ]) {
     const { server } = fakeTranslateServer();
@@ -1578,7 +1602,7 @@ test('번역 초안: 손님이 로그인하고 돌아오면 같은 서류의 번
     assert.equal(app.root.querySelector('#tr-text'), null, `${what}: 읽는 동안은 열지 않는다`);
     assert.ok(app.record(KEY), `${what}: 읽는 동안은 남긴다`);
     const stay = !moves.some(page => page !== 'today');
-    for (const page of moves) app.click('nav', `[data-page="${page}"]`);
+    for (const page of moves) { if (page === 'channels') openChannels(app); else app.click('nav', `[data-page="${page}"]`); }
     loaded();
     await settle();
     assert.equal(!!app.root.querySelector('#tr-text'), stay, what);
@@ -1833,10 +1857,10 @@ test('면접 연습: 요강에 면접이 있는 과정에만 상자가 있고, �
   assert.deepEqual(app.visits, ['../interview/study/']);
   assert.deepEqual(JSON.parse(app.record('synk-path-interview')), { program: 'wku-ug', topik: 0 });
   app.click('nav', '[data-page="univ"]');
-  app.click('univOpen', '[data-id="jbnu-lang"]');
+  clickUnivOpen(app, 'jbnu-lang');
   app.setConfirmation(true);
   app.click('pathPick', '[data-id="jbnu-lang"]');
-  app.click('nav', '[data-page="prepare"]');
+  openPrepare(app);
   app.click('nav', '[data-page="path"]');
   assert.match(app.root.querySelector('h1').textContent, /전북대학교/);
   assert.equal(app.root.querySelector('button[data-action="interviewOpen"]'), null);
@@ -1995,7 +2019,7 @@ test('카드를 고르기 전에 물어보기를 열어도 로고로 처음 화�
   assert.equal(page(), 'onboard');
   app.click('askOpen'); await settleAsk();
   assert.equal(page(), 'ask');
-  app.click('nav', '.logo'); await settleAsk();
+  app.click('nav', '.brand'); await settleAsk();
   assert.equal(page(), 'onboard');
 });
 
@@ -2014,7 +2038,7 @@ test('내 날짜: 입구는 「한국에서 유학 중」 카드에만 있고, �
   const before = app.saved();
   app.click('settleOpen');
   assert.equal(app.root.querySelector('h1').textContent, '내 날짜');
-  assert.equal(app.root.querySelector('nav.tabs').querySelectorAll('button').find(b => b.getAttribute('data-page') === 'today').getAttribute('aria-current'), 'page', '탭 줄은 「오늘」이 켜진 채');
+  assert.deepEqual(navCurrent(app), ['arrival'], '내 날짜는 정착 메뉴 아래 화면이다');
   assert.match(pageText(app), /아직 넣은 날짜가 없어요/);
   app.click('settleEdit', '#sd-edit-stayEnd');
   const input = app.root.querySelector('#sd-in-stayEnd');
@@ -2098,11 +2122,75 @@ test('주간 안부: 스위치가 켜지고 반에 든 학생에게만 입구가
   assert.equal(app.root.querySelector('h1').textContent, '주간 안부');
   assert.match(pageText(app), /주간 안부를 시작할까요/);
   assert.match(pageText(app), /나이를 고르면 시작할 수 있어요/);
-  assert.equal(app.root.querySelector('nav.tabs').querySelectorAll('button').find(b => b.getAttribute('data-page') === 'today').getAttribute('aria-current'), 'page');
+  assert.deepEqual(navCurrent(app), ['today'], '주간 안부는 내 길 아래 화면이다');
 });
 
 /* ── 입국 첫 90일 · 일자리 사다리 ── */
 import { ARRIVAL_KEY } from './settle-90d.mjs';
+test('내 길 날짜 칸: 자판으로 치는 동안에는 저장하거나 칸을 다시 만들지 않고, Enter와 칸 떠나기로 확정하며, 넣을 수 없는 날짜는 칸 아래에 까닭을 보인다(검수 path-c-move-1216b Opus 대체 F1)', async t => {
+  const app = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  const saved = () => JSON.parse(app.record(ARRIVAL_KEY) ?? 'null')?.arrivalDate ?? null;
+  const input = app.root.querySelector('#today-arr-date');
+  assert.ok(input, '유학 중인 사람의 내 길에는 도착 날짜 칸이 있다');
+  input.focus();
+  // 연-월-일 순서(한국어)로 치면 연도 첫 숫자에서 0002년, 일 첫 숫자에서 1일이 먼저 온다
+  for (const [key, v] of [['2', '0002-11-30'], ['1', '2026-11-01'], ['5', '2026-11-15']]) {
+    app.event('keydown', input, { key });
+    input.value = v; app.event('change', input);
+    assert.ok(app.root.querySelector('#today-arr-date') === input, `치는 동안(${v})에는 칸을 다시 만들지 않는다`);
+    assert.equal(input.value, v);
+    assert.equal(saved(), null, '치는 동안에는 저장하지 않는다');
+  }
+  input.value = '2010-01-01'; app.event('keydown', input, { key: 'Enter' });
+  assert.ok(app.root.querySelector('#today-arr-date') === input, '넣을 수 없는 날짜는 칸을 그대로 둔다');
+  assert.deepEqual([input.getAttribute('aria-invalid'), input.getAttribute('aria-describedby')], ['true', 's90-err']);
+  assert.match(app.root.querySelector('#s90-err')?.textContent ?? '', /2년 전부터 1년 뒤까지/);
+  app.event('keydown', input, { key: 'Enter' });
+  assert.equal(app.root.querySelectorAll('#s90-err').length, 1, '까닭 글은 한 번만 붙는다');
+  assert.equal(saved(), null);
+  app.event('keydown', input, { key: 'Backspace' });
+  input.value = '2026-11-15'; app.event('change', input);
+  assert.equal(saved(), null);
+  app.document.activeElement = app.root.querySelector('#today-arr-q0'); // Tab으로 다음 단추에 간다
+  app.event('focusout', input);
+  assert.equal(saved(), null, '칸을 떠나면 초점이 옮겨 간 뒤에 확정한다');
+  app.flushTimers();
+  assert.equal(saved(), '2026-11-15');
+  assert.equal(app.root.querySelector('#today-arr-date'), null, '입국일이 생기면 날짜 칸 대신 가장 가까운 기한을 보인다');
+  assert.equal(app.root.querySelector('#s90-err'), null);
+});
+test('내 길 날짜 칸: 달력에서 고른 날짜는 바로 확정하고, 다른 단추를 누르며 칸을 떠나면 날짜는 바로 저장하되 판은 그 click 뒤에 다시 그린다(검수 path-c-move-1216b Opus 대체 F1)', async t => {
+  const saved = a => JSON.parse(a.record(ARRIVAL_KEY) ?? 'null')?.arrivalDate ?? null;
+  const typed = async () => {
+    const a = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+    const input = a.root.querySelector('#today-arr-date');
+    input.focus(); a.event('keydown', input, { key: '5' }); input.value = '2026-11-15'; a.event('change', input);
+    assert.equal(saved(a), null);
+    return [a, input];
+  };
+  const app = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  const input = app.root.querySelector('#today-arr-date');
+  input.focus(); input.value = '2026-11-20'; app.event('change', input);
+  assert.equal(saved(app), '2026-11-20', '자판을 치지 않은 change(달력, 휴대폰 날짜 고르기)는 바로 확정한다');
+  assert.equal(app.root.querySelector('#today-arr-date'), null);
+
+  const [second, input2] = await typed();
+  const go = second.root.querySelector('nav.nav').querySelectorAll('button').find(b => b.getAttribute('data-action') === 'nav' && b.getAttribute('data-page') !== 'today');
+  assert.ok(go, '머리 막대에 다른 화면으로 가는 단추가 있다');
+  second.event('pointerdown', go); second.document.activeElement = go; second.event('focusout', input2);
+  assert.equal(saved(second), '2026-11-15', '단추를 누르며 칸을 떠나도 친 날짜를 저장한다');
+  assert.ok(second.root.contains(go), '누른 단추의 click이 오기 전에는 판을 다시 그리지 않는다');
+  second.event('pointerup', go); second.event('click', go); second.flushTimers();
+  assert.deepEqual(navCurrent(second), [go.getAttribute('data-page')], '누른 단추가 제 일을 한다');
+
+  const [third, input3] = await typed();
+  const blank = third.root.querySelector('h1') ?? third.root;
+  third.event('pointerdown', blank); third.document.activeElement = null; third.event('focusout', input3);
+  assert.equal(saved(third), '2026-11-15');
+  assert.ok(third.root.querySelector('#today-arr-date') === input3, '손을 떼기 전에는 판을 다시 그리지 않는다');
+  third.event('pointerup', blank); third.flushTimers();
+  assert.equal(third.root.querySelector('#today-arr-date'), null, '빈 곳을 눌러 떠나면 손을 뗀 뒤 판을 다시 그린다');
+});
 test('입국 첫 90일: 입국일을 누르면 날짜가 생기고 내 날짜 할 일에 한 번만 들어간다', async t => {
   const app = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
   app.click('arrivalOpen');
@@ -2147,15 +2235,18 @@ test('입국 첫 90일: 입국일을 고치면 있던 할 일의 날짜를 맞�
   assert.match(pageText(app), /내 날짜 할 일의 날짜를 맞췄어요/);
   assert.match(app.root.querySelector('#sd-arr-add-arc-apply').textContent, /내 날짜에 있음/);
 });
-test('입국 첫 90일: 정착 화면을 쓰는 사람에게만 입구가 있고 눌러도 같은 조건을 본다', async t => {
+test('입국 첫 90일: 정착 메뉴로 누구나 열고, 조정자는 켜진 때만 열며, 유학 중이면 내 길에서도 연다', async t => {
   const other = await boot(t, { raw: JSON.stringify({ ...createPathDocument('ko'), state: stateModel.updateProfile(stateModel.createInitialState('ko'), { onboarded: true, primaryGoal: 'job' }, '2026-11-21T00:00:00.000Z') }), clock: SETTLE_CLOCK });
   assert.ok(!other.root.querySelector('#sd-arr-entry'));
   let on = false, page = null;
   const ctl = createArrivalController({ root: other.root, session: { status: () => ({ accountId: null }) }, storage: null, render() {}, go: p => { page = p; }, say() {}, lang: () => 'ko', confirm: () => true, now: SETTLE_CLOCK, signedOut: () => false, tasks: () => [], enabled: () => on });
   assert.equal(ctl.cardHtml(), ''); ctl.actions.arrivalOpen(); assert.equal(page, null);
   on = true; assert.match(ctl.cardHtml(), /arrivalOpen/); ctl.actions.arrivalOpen(); assert.equal(page, 'arrival');
+  // 설계 2절 셋째 자리: 「입국 첫 90일」은 누구에게나 연다.
+  other.click('nav', '[data-page="arrival"]');
+  assert.ok(other.root.querySelector('#sd-arr-date'));
   const student = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
-  student.click('arrivalOpen', '#sd-arr-entry');
+  student.click('arrivalOpen');
   assert.ok(student.root.querySelector('#sd-arr-date'));
 });
 test('입국 첫 90일의 주인: 다른 계정이나 확실한 로그아웃이면 지운다', async t => {
@@ -2169,10 +2260,10 @@ test('입국 첫 90일의 주인: 다른 계정이나 확실한 로그아웃이�
   const out = await boot(t, { seed: seed('qa-account'), clock: SETTLE_CLOCK });
   assert.equal(out.record(ARRIVAL_KEY), undefined);
 });
-test('입국 첫 72시간 딥링크: #arrival72로 부팅하면 유학 중으로 바꿔 바로 열고, 쿼리는 남기고 해시만 지우며 「내 조건」은 지우지 않는다', async t => {
+test('입국 첫 72시간 딥링크: #arrival72로 부팅하면 이미 고른 목표는 그대로 두고 바로 열며, 쿼리는 남기고 해시만 지우고 「내 조건」은 지우지 않는다', async t => {
   const studyRaw = JSON.stringify({ v: 1, owner: 'guest', marker: 'keep-me' });
   const app = await boot(t, { raw: studyGoalDocument(), seed: { [studyProfile.STUDY_KEY]: studyRaw }, clock: SETTLE_CLOCK, href: 'https://synk.im/path/app/?lang=en#arrival72' });
-  assert.equal(JSON.parse(app.saved()).state.primaryGoal, 'student', '유학 준비 카드를 골라 두었어도 링크로 들어오면 유학 중으로 옮긴다');
+  assert.equal(JSON.parse(app.saved()).state.primaryGoal, 'study', '이미 시작한 사람의 목표는 링크로 바꾸지 않는다(설계 2절 넷째 자리)');
   assert.equal(JSON.parse(app.saved()).state.onboarded, true);
   assert.equal(app.root.querySelector('.app-shell').getAttribute('data-page'), 'arrival');
   assert.ok(app.root.querySelector('#sd-arr-g-first72'));
@@ -2190,7 +2281,7 @@ test('입국 첫 72시간 딥링크: #arrival72로 부팅하면 유학 중으로
   assert.match(app.root.querySelector('#sd-arr-add72').textContent, /첫 72시간 4가지 모두 내 날짜에 있음/);
   assert.match(app.announcer.textContent, /첫 72시간 4가지를 내 날짜 할 일에 넣었어요/);
 });
-test('입국 첫 72시간 딥링크: hashchange로 들어와도 유학 중으로 열고, #arrival은 화면만 연다', async t => {
+test('입국 첫 72시간 딥링크: hashchange로 들어와도 이미 고른 목표는 그대로 두고 입국 화면을 열며, #arrival은 화면만 연다', async t => {
   const jobDoc = JSON.stringify({ ...createPathDocument('ko'), state: stateModel.updateProfile(stateModel.createInitialState('ko'), { onboarded: true, primaryGoal: 'job' }, '2026-11-21T00:00:00.000Z') });
   const studyRaw = JSON.stringify({ v: 1, owner: 'guest', marker: 'keep-me' });
   const app = await boot(t, { raw: jobDoc, seed: { [studyProfile.STUDY_KEY]: studyRaw }, clock: SETTLE_CLOCK, href: 'https://synk.im/path/app/?lang=en' });
@@ -2202,7 +2293,7 @@ test('입국 첫 72시간 딥링크: hashchange로 들어와도 유학 중으로
   app.location.hash = '#arrival72'; app.fireWindow('hashchange');
   assert.equal(app.root.querySelector('.app-shell').getAttribute('data-page'), 'arrival');
   assert.equal(app.root.querySelector('h1').textContent, '입국 첫 90일');
-  assert.equal(JSON.parse(app.saved()).state.primaryGoal, 'student');
+  assert.equal(JSON.parse(app.saved()).state.primaryGoal, 'job', '이미 시작한 사람의 목표는 그대로 둔다');
   assert.equal(app.document.activeElement?.id, 'sd-arr-g-first72');
   assert.deepEqual(app.replaced, ['/path/app/?lang=en']);
   assert.equal(app.record(studyProfile.STUDY_KEY), studyRaw);
@@ -2244,7 +2335,8 @@ test('일자리 사다리: 손님이 누르면 바로 다시 세고, 글은 종�
 });
 test('일자리 사다리: 찾기와 준비에서도 열리고 로그인 계정이 바뀌면 비운다', async t => {
   const app = await boot(t, { signedIn: true, clock: SETTLE_CLOCK });
-  for (const page of ['explore', 'prepare']) { app.click('nav', `[data-page="${page}"]`); app.click('ladderOpen'); }
+  app.click('nav', '[data-page="explore"]'); app.click('ladderOpen');
+  openPrepare(app); app.click('ladderOpen');
   app.click('ladderSet', '#cl-topik-4');
   app.click('nav', '[data-page="profile"]'); app.click('clearGuest');
   app.click('nav', '[data-page="explore"]'); app.click('ladderOpen');
@@ -2254,10 +2346,14 @@ test('일자리 사다리: 찾기와 준비에서도 열리고 로그인 계정�
   assert.equal(app.root.querySelector('#cl-topik-4').getAttribute('aria-pressed'), 'false');
 });
 test('일자리 사다리: 연 탭으로 돌아가고 활성 탭도 그 탭이다', async t => {
-  const app = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  // 준비 일정은 할 일이 있는 사람의 내 길 판에서 연다(기본 문서는 쓰던 지원 글이 하나 있다).
+  const app = await boot(t, { clock: SETTLE_CLOCK });
+  // 새 겉: 준비 일정은 내 길 아래 화면이고, 휴대폰 아래 탭에 없는 일자리는 「더 보기」가 켜진다.
+  const bars = { explore: [['explore'], ['more']], today: [['today'], ['today']], prepare: [['today'], ['today']] };
   for (const page of ['explore', 'today', 'prepare']) {
-    app.click('nav', `[data-page="${page}"]`); app.click('ladderOpen');
-    for (const bar of ['nav.tabs', 'nav.tabbar']) assert.deepEqual(app.root.querySelector(bar).querySelectorAll('button').filter(b => b.getAttribute('aria-current') === 'page').map(b => b.getAttribute('data-page')), [page]);
+    if (page === 'prepare') openPrepare(app); else app.click('nav', `[data-page="${page}"]`);
+    app.click('ladderOpen');
+    assert.deepEqual([navCurrent(app), navCurrent(app, 'nav.tabbar')], bars[page], page);
     assert.equal(app.root.querySelector('#cl-back').getAttribute('data-page'), page);
     app.click('nav', '#cl-back');
     assert.ok(app.root.querySelector('#cl-entry'));
@@ -2269,7 +2365,7 @@ test('일자리 사다리: 연 탭으로 돌아가고 활성 탭도 그 탭이�
   assert.match(app.root.querySelector('#cl-paper').textContent, /E-7-1/);
 });
 
-test('실사 VR 8카드, 7곳 통계, 브라우저 로컬 완주 도장 표시(서버 전송 없음), 영어 ?lang=en 링크 전파', async t => {
+test('연습: 일터 일곱 장면과 입학 면접, 브라우저 로컬 완주 도장 표시(서버 전송 없음), 영어 ?lang=en 링크 전파', async t => {
   const vrStore = {
     getItem(key) {
       return key === 'synk-path-vr-stamps'
@@ -2278,33 +2374,393 @@ test('실사 VR 8카드, 7곳 통계, 브라우저 로컬 완주 도장 표시(�
     },
     setItem() { throw new Error('path-app must never write vr localStorage'); }
   };
+  // 새 겉: 옛 오늘 화면의 VR 카드 여덟은 연습 메뉴의 장면 여덟(입학 면접과 일터 일곱)이다. 장면을 고르면 그 장면의 링크 하나가 판 아래 단추로 온다.
   const app = await boot(t, { vrLocalStorage: vrStore });
-  const cards = app.root.querySelectorAll('.vr-card');
-  assert.equal(cards.length, 8);
-  assert.equal(app.root.querySelectorAll('.vr-done').length, 3);
-  assert.match(app.root.querySelector('.vr-progress-count').textContent, /3 \/ 7/);
-  const lobbyLinks = app.root.querySelector('.vr-more').querySelectorAll('a').map(a => a.getAttribute('href'));
-  assert.ok(lobbyLinks.includes('https://synk.im/path/vr/'));
-  assert.ok(lobbyLinks.includes('https://synk.im/path/vr/#phrasebook'));
+  app.click('nav', '[data-page="practice"]');
+  const rows = () => app.root.querySelectorAll('button[data-action="scene"]');
+  assert.equal(rows().length, 8);
+  assert.equal(rows().filter(b => b.querySelector('i')).length, 3, '다녀온 곳 셋에 표시');
+  assert.match(pageText(app), /일터 7곳 가운데 3곳을 다녀왔어요/);
+  const more = () => app.root.querySelector('.more-row').querySelectorAll('a').map(a => a.getAttribute('href'));
+  assert.ok(more().includes('https://synk.im/path/vr/'));
+  assert.ok(more().includes('https://synk.im/path/vr/#phrasebook'));
+  const sceneLink = id => { app.click('scene', `[data-id="${id}"]`); return app.root.querySelector('.dock').querySelector('a')?.getAttribute('href') || null; };
 
   app.click('setLang', '[data-id="en"]');
-  assert.match(app.root.querySelector('.vr-progress-count').textContent, /3 \/ 7/);
-  const enLobbyLinks = app.root.querySelector('.vr-more').querySelectorAll('a').map(a => a.getAttribute('href'));
-  assert.ok(enLobbyLinks.includes('https://synk.im/path/vr/?lang=en'));
-  assert.ok(enLobbyLinks.includes('https://synk.im/path/vr/?lang=en#phrasebook'));
-  const enCardLinks = app.root.querySelector('.vr-grid').querySelectorAll('a').map(a => a.getAttribute('href'));
-  assert.ok(enCardLinks.includes('https://synk.im/path/cafe/?lang=en'));
-  assert.ok(enCardLinks.includes('https://synk.im/path/startup/?lang=en'));
-  assert.ok(enCardLinks.includes('https://synk.im/path/airport/?lang=en'));
-  assert.ok(enCardLinks.includes('https://synk.im/path/interview/study/'));
-
-  const landing = await boot(t, { raw: JSON.stringify(createPathDocument('ko')), vrLocalStorage: vrStore });
-  assert.match(landing.root.querySelector('.cine-stats').textContent, /7곳/);
-  landing.click('setLang', '[data-id="en"]');
-  assert.match(landing.root.querySelector('.cine-stats').textContent, /7 sites/);
+  assert.match(pageText(app), /3 of 7 workplaces done/);
+  assert.ok(more().includes('https://synk.im/path/vr/?lang=en'));
+  assert.ok(more().includes('https://synk.im/path/vr/?lang=en#phrasebook'));
+  assert.equal(sceneLink('cafe'), 'https://synk.im/path/cafe/?lang=en');
+  assert.equal(sceneLink('startup'), 'https://synk.im/path/startup/?lang=en');
+  assert.equal(sceneLink('airport'), 'https://synk.im/path/airport/?lang=en');
+  app.click('scene', '[data-id="interview"]');
+  assert.ok(app.root.querySelector('.dock').querySelector('button[data-action="interviewOpen"]') || app.root.querySelector('.dock').querySelector('a[href="../interview/study/"]'), '입학 면접은 같은 탭에서 연다');
 
   const blocked = await boot(t, { vrLocalStorage: { getItem() { throw new Error('blocked'); } } });
-  assert.equal(blocked.root.querySelectorAll('.vr-card').length, 8);
-  assert.equal(blocked.root.querySelectorAll('.vr-done').length, 0);
-  assert.match(blocked.root.querySelector('.vr-progress-count').textContent, /0 \/ 7/);
+  blocked.click('nav', '[data-page="practice"]');
+  assert.equal(blocked.root.querySelectorAll('button[data-action="scene"]').length, 8);
+  assert.equal(blocked.root.querySelectorAll('button[data-action="scene"]').filter(b => b.querySelector('i')).length, 0);
+  assert.match(pageText(blocked), /일터 7곳 가운데 0곳을 다녀왔어요/);
+});
+
+/* ── 새 겉(설계 4절, 12절): 동작 대조, 화면마다 h1 하나와 style 없음, 영어 화면, 되돌리기, 저장이 막힌 손님 ── */
+// 출발 판(옮기기 전 공개 앱)의 화면이 내던 동작 이름. 옮긴 뒤 빠져도 되는 것은 설계 4절 표의 여섯뿐이다.
+const START_ACTIONS = 'accountRetry accountSignIn arrivalAdd arrivalAdd72 arrivalClear arrivalDate arrivalOpen arrivalQuick arrivalToggle askAge askAgeReset askAgree askBriefLeave askBriefRetry askClear askHandoff askLang askOpen askProfile askScreen askSend askStart askText askTopicOff askUrgent body briefAdd briefLine briefNote briefRemove briefRestore briefSend briefWith cancelOnboard careAge careClass careConsent careEdit careEditCancel careMindCancel careMindClear careMindStart careOpen carePick careReload careSend careStop caseDelete caseRead caseSend caseText casesLoad changeGoal channelOpen channelShow clear clearCompare compare confirm consentAge consentGuardian consentRefuse consentSave copy dateConfirm dateIcs dateToggle datesClean dcAge dcEdit dcFresh dcLeave dcMark dcOpen dcSend dcText detail docToggle exploreGoal filter finish interviewOpen jobBoard jobPage jobQuery ladderCopy ladderKey ladderOpen ladderPrint ladderSet ladderStage ladderTarget ladderText loc nav openTask pathPick pickGoal postOpen prepApplied prepStep prepareJob refreshJobs removeJob reset saveJob savedJobs scene searchJobs setGoal setLang settleCarryOk settleClear settleDraft settleEdit settleIcs settleOpen settlePick settleQuick settleSave settleTaskAdd settleTaskDay settleTaskRemove settleTaskText settleTaskToggle settleUnset settleWork skip step1 step2 studyAccountDelete studyAccountRetry studyClear studyCompare studyConsentOpen studyDraftAccount studyDraftPick studyFilter studyInput studyNoticeClose studySet studyUseAccount studyUseTab teenGuardian teenKind teenNote teenSend toggle topic trAge trAgree trCopy trDownload trEdit trFlagged trFresh trGuardian trKind trLeave trOpen trRecheck trSend trText univOpen urgentSend workHoursChange'.split(' ');
+const GONE_ACTIONS = ['studyFilter', 'finish', 'step1', 'step2', 'toggle', 'exploreGoal'];
+const appSources = () => readdirSync(new URL('./', import.meta.url)).filter(n => n.endsWith('.mjs') && !n.endsWith('.test.mjs'))
+  .map(n => readFileSync(new URL(`./${n}`, import.meta.url), 'utf8')).join('\n');
+const firstVisit = () => JSON.stringify({ ...createPathDocument('ko'), state: stateModel.createInitialState('ko') });
+const shellPage = app => app.root.querySelector('.app-shell')?.getAttribute('data-page');
+const realWithDocs = () => { const real = studyData.programsFor(studyData.PROGRAMS, true), program = real.find(p => p.applyRounds.length && docsData.PROGRAM_DOCS[p.id]); return { real, program, today: `${program.applyRounds.at(-1)[0]}T03:00:00Z` }; };
+const pickProgram = (app, id) => { app.click('nav', '[data-page="univ"]'); clickUnivOpen(app, id); app.click('pathPick', `[data-id="${id}"]`); app.click('nav', '[data-page="today"]'); };
+
+test('동작 대조: 출발 판의 동작은 빠지기로 한 여섯 말고 모두 새 겉에 남고, 목표 줄은 처음 화면과 목표 없는 내 길에 그려진다', async t => {
+  const literal = new Set([...appSources().matchAll(/data-action="([A-Za-z][A-Za-z0-9]*)"/g)].map(m => m[1]));
+  const app = await boot(t, { raw: firstVisit() });
+  assert.equal(shellPage(app), 'onboard');
+  const drawn = new Set(app.root.querySelectorAll('[data-action]').map(b => b.getAttribute('data-action')));
+  for (const id of ['study', 'student', 'job']) assert.ok(app.root.querySelector(`button[data-action="pickGoal"][data-id="${id}"]`), `목표 줄 ${id}`);
+  app.click('skip');
+  assert.equal(shellPage(app), 'today');
+  for (const id of ['study', 'student', 'job']) assert.ok(app.root.querySelector(`button[data-action="setGoal"][data-id="${id}"]`), `목표 없는 내 길의 목표 줄 ${id}`);
+  for (const b of app.root.querySelectorAll('[data-action]')) drawn.add(b.getAttribute('data-action'));
+  assert.deepEqual(START_ACTIONS.filter(a => !GONE_ACTIONS.includes(a) && !literal.has(a) && !drawn.has(a)), []);
+});
+
+test('새 겉: 앞 화면 일곱과 깊은 화면은 h1이 하나씩이고, 그린 화면에 style 속성이 없다(보안 정책 style-src self)', async t => {
+  const { real, program, today } = realWithDocs();
+  const app = await boot(t, { raw: studyGoalDocument(), programs: real, today });
+  const check = label => {
+    assert.equal(app.root.querySelectorAll('h1').length, 1, `${label}: h1 하나`);
+    assert.deepEqual(app.root.querySelectorAll('[style]').map(n => n.getAttribute('style')), [], `${label}: style 없음`);
+  };
+  check('today');
+  pickProgram(app, program.id);
+  check('today, 과정 고름');
+  for (const page of ['univ', 'path', 'practice', 'arrival', 'explore']) { app.click('nav', `[data-page="${page}"]`); check(page); }
+  app.click('askOpen'); await settleAsk(); check('ask');
+  app.click('nav', '[data-page="help"]'); check('help');
+  app.click('nav', '.me'); check('profile');
+  app.click('nav', '[data-page="today"]'); openPrepare(app); check('prepare');
+  openChannels(app); check('channels');
+  app.click('nav', '[data-page="univ"]'); clickUnivOpen(app, program.id); check('univDetail');
+  app.click('nav', '[data-page="cond"]'); check('cond');
+  app.click('nav', '[data-page="arrival"]'); app.click('nav', '[data-page="settle"]'); check('settle');
+});
+
+test('영어 화면: 앞 화면에 남는 한글은 언어 단추처럼 lang="ko"로 표시한 것뿐이다', async t => {
+  const { real, program, today } = realWithDocs();
+  const app = await boot(t, { raw: studyGoalDocument(), programs: real, today });
+  pickProgram(app, program.id);
+  app.click('setLang', '[data-id="en"]');
+  const left = () => {
+    let text = app.root.textContent;
+    for (const n of app.root.querySelectorAll('[lang="ko"]')) text = text.replace(n.textContent, ' ');
+    return (text.match(/[^\s]*[가-힣][^\s]*/g) || []);
+  };
+  assert.deepEqual(left(), [], 'today');
+  for (const page of ['univ', 'path', 'practice', 'arrival', 'explore']) { app.click('nav', `[data-page="${page}"]`); assert.deepEqual(left(), [], page); }
+});
+
+test('되돌리기: 서류 표시와 과정 바꾸기를 되돌리면 지워진 표시까지 제자리로 오고, 알림은 한 번만 쓰인다', async t => {
+  const { real, program, today } = realWithDocs();
+  const other = real.find(p => p.id !== program.id && p.applyRounds.length);
+  const app = await boot(t, { raw: studyGoalDocument(), programs: real, today });
+  pickProgram(app, program.id);
+  const id = app.root.querySelector('button[data-action="docToggle"]').getAttribute('data-id');
+  const pressed = () => app.root.querySelector(`button[data-action="docToggle"][data-id="${id}"]`)?.getAttribute('aria-pressed');
+  assert.equal(pressed(), 'false');
+  app.click('docToggle', `[data-id="${id}"]`);
+  assert.equal(pressed(), 'true');
+  app.layerClick('[data-action="undo"]');
+  assert.equal(pressed(), 'false', '표시를 되돌린다');
+  assert.equal(app.layer.querySelector('[data-action="undo"]'), null, '되돌린 뒤 알림의 되돌리기 단추는 사라진다');
+  // 표시한 채로 과정을 바꾸면 표시가 지워진다. 그 자리에서 되돌리면 과정과 지워진 표시가 함께 돌아온다.
+  app.click('docToggle', `[data-id="${id}"]`);
+  app.click('nav', '[data-page="univ"]');
+  assert.equal(app.layer.querySelector('[data-action="undo"]'), null, '다른 화면으로 가면 앞 화면의 되돌리기는 내려간다');
+  clickUnivOpen(app, other.id);
+  app.click('pathPick', `[data-id="${other.id}"]`);
+  const switched = JSON.parse(app.record(STUDY_KEY));
+  assert.equal(switched.target, other.id, '되돌리기 전에 과정이 실제로 바뀌었다');
+  assert.equal(switched.docs.some(d => d.id === id), false, '앞 과정의 서류 표시는 지워졌다');
+  app.layerClick('[data-action="undo"]');
+  app.click('nav', '[data-page="today"]');
+  assert.equal(pressed(), 'true', '지워진 표시까지 돌아온다');
+  assert.match(app.root.querySelector('#pane').textContent, new RegExp(studyData.PROGRAMS.find(p => p.id === program.id).name.ko.split(' ')[0]));
+});
+
+test('브라우저 저장이 막힌 손님: 언어를 먼저 바꾸거나 둘러보기로 들어와도 목표를 골라 내 길에 들어온다', async t => {
+  const a = await boot(t, { raw: firstVisit(), failWrite: true });
+  a.click('setLang', '[data-id="en"]');
+  a.click('pickGoal', '[data-id="job"]');
+  assert.equal(shellPage(a), 'today');
+  assert.match(a.root.querySelector('h1').textContent, /[A-Za-z]/, '영어 그대로');
+  const b = await boot(t, { raw: firstVisit(), failWrite: true });
+  b.click('skip');
+  assert.equal(shellPage(b), 'today');
+  b.click('setGoal', '[data-id="study"]');
+  assert.equal(shellPage(b), 'today');
+  assert.ok(b.root.querySelector('.chap'), '목표를 고른 내 길의 걸음 띠');
+  assert.equal(b.root.querySelector('button[data-action="setGoal"]'), null);
+});
+
+test('로그인했지만 계정 자료가 아직 없으면 내 정보로 보내되, 물어보기(맨 위 「위험해요」)는 그대로 연다', async t => {
+  const app = await boot(t, { signedIn: true, emptyAccount: true });
+  assert.equal(shellPage(app), 'profile');
+  app.click('askOpen'); await settleAsk();
+  assert.equal(shellPage(app), 'ask');
+  assert.ok(app.root.querySelector('button[data-action="askUrgent"]'), '위험해요');
+});
+
+test('일자리 메뉴: 유학 목표여도 기본 거르기는 「전체」라 공고 자리가 보이고, 유학 거르기는 눌러야 고른다', async t => {
+  const app = await boot(t, { raw: studyGoalDocument() });
+  app.click('nav', '[data-page="explore"]');
+  assert.equal(app.root.querySelector('button[data-action="filter"][data-id="all"]').getAttribute('aria-pressed'), 'true');
+  app.click('filter', '[data-id="study"]');
+  assert.equal(app.root.querySelector('button[data-action="filter"][data-id="study"]').getAttribute('aria-pressed'), 'true');
+});
+/* ── 검수 path-c-move-1216b(GPT 아스트라)에서 고친 것 ── */
+test('근거 찾기 기록: 같은 탭에서 로그아웃하면 앞 계정이 찾은 결과와 기록을 다시 보이지 않는다(검수 B1)', async t => {
+  const app = await openAsk(t, { raw: studyGoalDocument(), programs: studyData.programsFor(studyData.PROGRAMS, true) });
+  app.click('evAsk', '[data-q]');
+  assert.ok(app.root.querySelector('article.ans'), '찾은 결과가 보인다');
+  app.click('nav', '[data-page="profile"]');
+  app.setConfirmation(true);
+  app.click('accountSignOut');
+  assert.ok(await until(() => app.providerSignOuts() === 1));
+  await settle();
+  app.click('askOpen');
+  await settleAsk();
+  assert.equal(app.root.querySelector('article.ans'), null, '앞 계정의 결과를 다시 보이지 않는다');
+  assert.equal(app.root.querySelector('button[data-action="evPick"]'), null, '앞 계정의 물음 기록도 없다');
+  assert.ok(app.root.querySelector('button[data-action="evAsk"][data-q]'), '처음처럼 보기 질문부터 보인다');
+});
+
+test('공고 저장 되돌리기: 저장을 지운 뒤 되돌리면 실시간 목록의 수정본이 아니라 저장해 둔 그 판을 되살린다(검수 B2)', async t => {
+  const at = '2026-12-02T00:15:00.000Z';
+  const config = {
+    version: 1, supabaseUrl: 'https://auth.example', accountApiUrl: 'https://jobs.example',
+    supabasePublishableKey: 'sb_publishable_synthetic_only', portalUrl: 'https://synk.im/id/',
+    clients: { 'path-app': { clientId: 'test-path', redirectUri: 'https://synk.im/path/app/' } },
+  };
+  const payload = title => Response.json({ ok: true, scope: 'synk-path-jobs', jobs: [{ id: 'greenhouse-moloco-7', provider: 'greenhouse', board: 'moloco', jobId: '7',
+    company: 'Moloco', title, location: 'Seoul, South Korea', url: 'https://boards.greenhouse.io/moloco/jobs/7', employmentType: null, observedAt: at, updatedAt: at }], sources: [{
+    provider: 'greenhouse', board: 'moloco', company: 'Moloco', status: 'fresh', complete: true, observedAt: at, attemptedAt: at,
+    retryAfter: null, error: null, evidence: { careerUrl: 'https://www.moloco.com/company/careers', documentationUrl: 'https://docs.greenhouse.io/job-board.html', verifiedAt: at },
+  }] });
+  let response = payload('Engineer A');
+  const app = await boot(t, { jobsFetcher: async url => new URL(url).pathname.endsWith('/config.json') ? Response.json(config) : response });
+  app.click('nav', '[data-page="explore"]');
+  await settle();
+  const savedEntry = () => (JSON.parse(app.saved()).savedJobs || []).find(j => j.jobId === '7') || null;
+  app.click('saveJob', '[data-id="greenhouse-moloco-7"]');
+  const first = savedEntry();
+  assert.equal(first?.snapshot?.title, 'Engineer A');
+  response = payload('Engineer A (revised)');
+  app.click('refreshJobs');
+  await settle();
+  app.click('removeJob', '[data-id="greenhouse-moloco-7"]');
+  assert.equal(savedEntry(), null);
+  app.layerClick('[data-action="undo"]');
+  assert.deepEqual(savedEntry(), first, '저장해 둔 그 판(제목과 저장한 때까지)을 되살린다');
+});
+
+test('입국 딥링크: 번역 초안에서 떠나기를 취소하면 화면과 초안은 두고 주소의 입국 해시만 지운다(검수 B3)', async t => {
+  const { server } = fakeTranslateServer();
+  const app = await openTranslate(t, { signedIn: true, translateServer: server, href: 'https://synk.im/path/app/?lang=ko' });
+  app.click('trOpen', '[data-id="wku-ug-grad"]');
+  fillTranslate(app);
+  app.click('trSend');
+  await settle();
+  assert.match(pageText(app), /번역 초안 — 번역본이 아니에요/);
+  const page = app.root.querySelector('.app-shell').getAttribute('data-page');
+  const before = app.replaced.length;
+  app.setConfirmation(false);
+  app.location.hash = '#arrival72'; app.fireWindow('hashchange');
+  assert.match(app.confirmations.at(-1), /초안이 지워져요/);
+  assert.equal(app.root.querySelector('.app-shell').getAttribute('data-page'), page, '머물면 화면을 바꾸지 않는다');
+  assert.match(pageText(app), /번역 초안 — 번역본이 아니에요/, '초안은 그대로 둔다');
+  assert.equal(app.location.hash, '', '취소한 갈 곳을 주소에 남기지 않는다(같은 링크를 다시 누르면 다시 묻는다)');
+  assert.deepEqual(app.replaced.slice(before), ['/path/app/?lang=ko'], '쿼리는 남긴다');
+});
+
+test('서류 묶음 띠: 묶음을 고르면 판에서도 그 묶음 머리로 옮기고 초점을 둔다(검수 path-c-move-1216b Opus 대체 F2)', async t => {
+  const real = studyData.programsFor(studyData.PROGRAMS, true);
+  const app = await boot(t, { raw: studyGoalDocument(), programs: real });
+  app.click('nav', '[data-page="univ"]');
+  clickUnivOpen(app, 'wku-ug');
+  app.click('pathPick', '[data-id="wku-ug"]');
+  app.click('nav', '[data-page="path"]');
+  const heads = app.root.querySelectorAll('h2.sx-h').filter(h => h.id.startsWith('sx-stage-'));
+  const chips = app.root.querySelectorAll('button[data-action="docGroup"]');
+  assert.ok(chips.length >= 2 && chips.length === heads.length, '띠의 묶음과 판의 묶음 머리가 같은 수다');
+  assert.ok(heads.every(h => h.getAttribute('tabindex') === '-1'), '묶음 머리는 초점을 받을 수 있다');
+  // 판(.pane-body)이 굴러가는 넓은 화면을 흉내 낸다: 판의 위는 100, 묶음 머리는 판 안 300 + 500 × 순서에 있다.
+  const ids = heads.map(h => h.id), proto = Element.prototype, own = ['getBoundingClientRect', 'scrollHeight', 'clientHeight', 'scrollTop'];
+  let scrolledShell = false;
+  Object.defineProperty(proto, 'scrollHeight', { configurable: true, get() { return 4000; } });
+  Object.defineProperty(proto, 'clientHeight', { configurable: true, get() { return 700; } });
+  Object.defineProperty(proto, 'scrollTop', { configurable: true, get() { return this._st || 0; }, set(v) { if (!String(this.getAttribute('class') || '').includes('pane-body')) scrolledShell = true; this._st = v; } });
+  proto.getBoundingClientRect = function () {
+    const i = ids.indexOf(this.id);
+    return { top: i >= 0 ? 100 + 300 + i * 500 - (this.closest('.pane-body')?._st || 0) : 100, bottom: 0 };
+  };
+  t.after(() => { for (const k of own) delete proto[k]; });
+  const last = chips.length - 1, paneTop = () => app.root.querySelector('.pane-body').scrollTop;
+  app.click('docGroup', `[data-id="${last}"]`);
+  assert.equal(paneTop(), 300 + last * 500 - 12, '판만 굴려 고른 묶음의 머리를 판 위쪽에 둔다');
+  assert.equal(app.document.activeElement?.id, ids[last], '초점도 그 묶음 머리에 둔다');
+  app.click('docGroup', '[data-id="0"]');
+  assert.equal(paneTop(), 300 - 12);
+  assert.equal(app.document.activeElement?.id, ids[0]);
+  assert.equal(scrolledShell, false, '판 밖의 틀은 굴리지 않는다');
+});
+
+test('서류 화면: 과정을 고르기 전에는 「대학 보기」 하나 대신 세 과정 바로 고르기를 보이고, 고르면 그 과정의 서류가 바로 열린다(설계 5절, 검수 path-c-move-1216b Opus 대체 F3)', async t => {
+  const real = studyData.programsFor(studyData.PROGRAMS, true);
+  const app = await boot(t, { raw: studyGoalDocument(), programs: real });
+  app.click('nav', '[data-page="path"]');
+  assert.match(pageText(app), /준비할 과정을 골라 주세요/);
+  assert.match(pageText(app), /대학 화면에서 과정을 열고/);
+  assert.doesNotMatch(pageText(app), /대학 탭/);
+  assert.deepEqual(app.root.querySelectorAll('button[data-action="pathPick"]').map(b => b.getAttribute('data-id')), ['wku-ug', 'jj-ug', 'jbnu-ug']);
+  assert.ok(app.root.querySelector('button[data-action="nav"][data-page="univ"]'), '대학 목록으로 가는 길도 남는다');
+  app.click('pathPick', '[data-id="jj-ug"]');
+  assert.equal(JSON.parse(app.record(STUDY_KEY)).target, 'jj-ug');
+  assert.deepEqual(navCurrent(app), ['path'], '서류 화면에 머문다');
+  assert.equal(app.root.querySelectorAll('button[data-action="pathPick"][data-id="wku-ug"]').length, 0, '고른 뒤에는 고르기 줄 대신 그 과정의 서류를 보인다');
+  assert.ok(app.root.querySelectorAll('button[data-action="docGroup"]').length >= 1);
+});
+
+test('화면 글에 없어진 화면 이름(오늘 화면, 도움 탭, Schools tab 같은)이 남지 않는다(검수 path-c-move-1216b Opus 대체 F4)', () => {
+  // 알려진 후속: 범위 밖 파일이거나 범위 밖 시험이 지금 글을 기대해 다음 사슬에서 함께 고친다.
+  const LATER = [
+    ['ask-help.mjs', '', '범위 밖 파일(다음 사슬)'],
+    ['channel-ui.mjs', '오늘 화면에 보이기', 'GH5 후속, channel.test.mjs가 기대'],
+    ['channel-ui.mjs', 'Show on Today', 'GH5 후속, channel.test.mjs가 기대'],
+    ['path-ui.mjs', '다음 날짜는 준비 탭에서 봐요', '범위 밖 prep.test.mjs가 기대(다음 사슬)'],
+    ['path-ui.mjs', 'See your next date in Prepare', '범위 밖 prep.test.mjs가 기대(다음 사슬)'],
+    ['ask-ui.mjs', '「도움」 탭에서', '확정 문구를 받는 대로'],
+    ['ask-ui.mjs', 'in the Help tab', '확정 문구를 받는 대로'],
+    ['ask-ui.mjs', '«Тусламж» хэсэгт', '확정 문구를 받는 대로'],
+  ];
+  const STALE = /오늘 화면|대학 탭|준비 탭|탐색 탭|「도움」 탭|도움 탭|\b(?:on Today|to Today|Today screen|Today tab|Schools tab|Help tab|Prepare tab|Explore tab|in Prepare)\b|«Өнөөдөр»|«Тусламж»/;
+  const dir = new URL('.', import.meta.url), found = [];
+  for (const f of readdirSync(dir).filter(n => n.endsWith('.mjs') && !n.endsWith('.test.mjs'))) {
+    const src = readFileSync(new URL(f, dir), 'utf8');
+    for (const [s] of src.matchAll(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g)) {
+      if (!STALE.test(s)) continue;
+      if (LATER.some(([file, part]) => file === f && (!part || s.includes(part)))) continue;
+      found.push(`${f}: ${s.replace(/\s+/g, ' ').slice(0, 90)}`);
+    }
+  }
+  assert.deepEqual(found, []);
+});
+
+test('인쇄: 「내 기록 한 장」은 사진 무대와 머리줄, 사진 글 없이 첫 장 맨 위부터 찍는다(검수 path-c-move-1216b Opus 대체 F5)', () => {
+  const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+  const print = css.slice(css.indexOf('@media print{'), css.indexOf('.sx-l-paper dl>div{border-bottom-color:#999}'));
+  assert.match(print, /#stage,#layer\{display:none!important\}/);
+  assert.match(print, /\.app-shell\[data-page=ladder\] :is\(\.skip,\.top,\.cap,\.segs,\.strip,\.dock,\.tabbar,\.sheet,\.sheet-scrim\)\{display:none!important\}/);
+  assert.match(print, /\.app-shell\[data-page=ladder\],\.app-shell\[data-page=ladder\] :is\(\.view,\.pane,\.pane-body\)\{display:block!important;position:static!important;[^}]*height:auto!important;[^}]*overflow:visible!important;[^}]*padding:0!important/);
+});
+
+test('휴대폰 길게 누르기: 메뉴를 연 손을 뗄 때 오는 click 한 번은 먹고, 같은 누름의 contextmenu로 두 번 열지 않으며, 다음 누름은 그대로 받는다(검수 path-c-move-1216b Opus 대체 F6)', () => {
+  const root = new Element('div', { id: 'app' }), layer = new Element('div', { id: 'layer' });
+  root.innerHTML = '<ul><li class="item"><button type="button" class="item-t">줄</button></li></ul>';
+  const docEvents = {}, timers = [];
+  let asked = 0;
+  const doc = { activeElement: null, getElementById: id => (id === 'layer' ? layer : null), createElement: tag => new Element(tag), addEventListener: (type, cb) => { (docEvents[type] ||= []).push(cb); } };
+  const win = { setTimeout: f => { const h = { f, off: false }; timers.push(h); return h; }, clearTimeout: h => { if (h) h.off = true; }, addEventListener() {} };
+  const runTimers = () => { for (const h of timers.splice(0)) if (!h.off) h.f(); };
+  handsMod.createHands({ doc, win, root, run() {}, items: () => [], t: k => k, rowMenu: () => { asked += 1; return [{ label: '열기', icon: 'fwd' }]; } });
+  const btn = root.querySelector('button.item-t');
+  // 문서의 잡기 단계(capture)가 먼저, 줄의 듣기가 다음
+  const fire = (type, extra = {}) => {
+    for (const cb of docEvents[type] || []) cb({ type, target: btn, ...extra });
+    for (const cb of root.events.get(type) || []) cb({ type, target: btn, ...extra });
+  };
+  const tapLayer = () => { for (const cb of docEvents.touchstart || []) cb({ type: 'touchstart', target: layer }); };
+  const click = () => {
+    let eaten = false;
+    for (const cb of docEvents.click || []) cb({ type: 'click', target: btn, preventDefault() { eaten = true; }, stopPropagation() {} });
+    return eaten;
+  };
+  const press = { touches: [{ clientX: 10, clientY: 20 }] };
+  fire('touchstart', press); runTimers();
+  assert.ok(layer.querySelector('.menu'), '길게 누르면 메뉴가 열린다');
+  let prevented = false;
+  fire('contextmenu', { clientX: 10, clientY: 20, preventDefault() { prevented = true; } });
+  assert.equal(asked, 1, '같은 누름의 contextmenu로 메뉴를 다시 열지 않는다');
+  assert.equal(prevented, true);
+  fire('touchend');
+  assert.equal(click(), true, '메뉴를 연 손을 뗄 때 오는 click은 먹는다');
+  assert.equal(click(), false, '그다음 click은 그대로 받는다');
+  fire('touchstart', press); runTimers(); fire('touchend');
+  assert.equal(asked, 2);
+  tapLayer();
+  assert.equal(click(), false, '열린 메뉴의 줄을 새로 누르면 그 click은 받는다');
+  fire('touchstart', press); fire('touchend'); runTimers();
+  assert.equal(click(), false, '짧게 누르면 click을 그대로 받는다');
+  assert.equal(asked, 2, '짧게 누르면 메뉴를 열지 않는다');
+  fire('touchstart', press);
+  fire('contextmenu', { clientX: 10, clientY: 20, preventDefault() {} });
+  runTimers();
+  assert.equal(asked, 3, 'contextmenu가 먼저 와도 메뉴는 한 번만 연다');
+  fire('touchend');
+  assert.equal(click(), true);
+  fire('contextmenu', { clientX: 10, clientY: 20, preventDefault() {} });
+  assert.equal(asked, 4, '마우스 오른쪽 단추는 그대로 메뉴를 연다');
+  assert.equal(click(), false, '마우스로 연 메뉴 뒤의 click은 먹지 않는다');
+});
+
+test('사진 무대: 첫 사진이 풀리기 전에 A → B → A로 바꿔도 마지막 요청의 사진 하나만 켜고 무대를 비우지 않는다(검수 C1)', async () => {
+  const kids = [], waits = [], timers = [];
+  const stage = { setAttribute() {}, querySelectorAll: () => kids.slice(), appendChild(n) { kids.push(n); } };
+  const img = () => {
+    const el = { on: new Set(), remove() { const i = kids.indexOf(el); if (i >= 0) kids.splice(i, 1); } };
+    el.classList = { add: c => el.on.add(c), remove: c => el.on.delete(c) };
+    el.decode = () => new Promise(ok => waits.push({ el, ok }));
+    return el;
+  };
+  const doc = { getElementById: id => (id === 'stage' ? stage : null), createElement: img };
+  const win = { setTimeout: f => { timers.push(f); return timers.length; }, clearTimeout() {} };
+  const hands = handsMod.createHands({ doc, win, root: null, run() {}, items: () => [], t: k => k });
+  const A = { src: 'a.webp', w: 10, h: 10 }, B = { src: 'b.webp', w: 10, h: 10 };
+  hands.showPhoto('a', A); hands.showPhoto('b', B); hands.showPhoto('a', A);
+  assert.equal(waits.length, 3);
+  for (const w of waits) w.ok();
+  await settle();
+  for (const f of timers.splice(0)) f();
+  assert.equal(kids.length, 1, '사진 하나가 남는다');
+  assert.equal(kids[0], waits[2].el, '마지막 요청의 사진이다');
+  assert.ok(kids[0].on.has('on'));
+});
+
+test('찾기 창: 열린 동안 앱은 inert이고 Tab과 Shift Tab은 창 안에 머물며, 다시 열어도 Esc로 닫으면 처음 누른 단추로 돌아간다(검수 C2, C3)', async t => {
+  const app = await boot(t, { raw: studyGoalDocument() });
+  const opener = app.root.querySelector('button[data-action="find"]');
+  opener.focus();
+  app.click('find');
+  let input = app.layer.querySelector('#find-q');
+  assert.equal(app.document.activeElement, input);
+  assert.equal(app.root.inert, true, '창이 열린 동안 배경 앱은 inert');
+  for (const shiftKey of [false, true]) {
+    let prevented = false;
+    app.layerEvent('keydown', input, { key: 'Tab', shiftKey, preventDefault() { prevented = true; } });
+    assert.equal(prevented, true);
+    assert.equal(app.document.activeElement, input, '초점이 창 밖으로 빠지지 않는다');
+  }
+  app.click('find');
+  input = app.layer.querySelector('#find-q');
+  app.layerEvent('keydown', input, { key: 'Escape' });
+  assert.equal(app.layer.querySelector('#find-q'), null);
+  assert.equal(app.root.inert, false);
+  assert.equal(app.document.activeElement, opener, '층을 다시 열어도 처음 누른 단추로 돌아온다');
+});
+
+test('근거 찾기: 영어 물음의 constructor 같은 낱말도 오류 없이 찾는다(검수 C4)', () => {
+  const r = findEvidence('constructor toString hasOwnProperty', { lang: 'en', programs: studyData.programsFor(studyData.PROGRAMS, true), rules: [], target: null, now: new Date('2026-12-16T00:00:00Z') });
+  assert.ok(Array.isArray(r.hits));
 });

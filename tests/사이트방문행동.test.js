@@ -479,7 +479,7 @@ test('60초 진단은 측정 목록에 들어간 뒤 boss_diagnosis_copy만 세�
   assert.deepEqual(Object.keys(require('../tools/사이트방문/핵심행동목록.json')),
     [관용구, 업무, '/studio/fit/', '/study-abroad/check/', 맞춤진단, '/en/diagnosis/', '/en/studio/fit/',
       '/entertainment/artist/', '/en/entertainment/artist/', '/entertainment/contents/', '/en/entertainment/contents/', '/world/', '/korean/topik-mock/',
-      '/shift/solio/', '/en/shift/', '/korean/mongle/']);
+      '/shift/solio/', '/en/shift/', '/korean/mongle/', '/study-abroad/', '/en/study-abroad/']);
   const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
   const 진단방문 = { ...방문, 쪽: 맞춤진단 };
   const 진단복사 = { 판: 'action-v1', 쪽: 맞춤진단, 행동: 'boss_diagnosis_copy' };
@@ -519,7 +519,7 @@ test('영문 광고 견적과 Artist·Contents 허브 네 쪽은 측정 목록�
   const 쌍 = { '/en/studio/fit/': 'studio_fit_en_brief_copy', '/entertainment/artist/': 'artist_hub_outbound', '/en/entertainment/artist/': 'artist_hub_en_outbound',
     '/entertainment/contents/': 'contents_hub_outbound', '/en/entertainment/contents/': 'contents_hub_en_outbound' };
   const 쪽들 = Object.keys(쌍), 목록 = require('../tools/사이트방문/핵심행동목록.json');
-  assert.equal(Object.keys(목록).length, 16); // 허브·영문 광고 견적 다섯 + 기존 여섯 + WORLD + 모의시험 + 솔리오 두 쪽 + 미리 서울
+  assert.equal(Object.keys(목록).length, 18); // 허브·영문 광고 견적 다섯 + 기존 여섯 + WORLD + 모의시험 + 솔리오 두 쪽 + 미리 서울 + 유학 안내 홈 두 쪽
   const 범위 = { version: 1, measured: ['/', 관용구, ...쪽들], excluded: [] };
   const 예 = 'private-value';
   const 행들 = [];
@@ -542,6 +542,34 @@ test('영문 광고 견적과 Artist·Contents 허브 네 쪽은 측정 목록�
   assert.deepEqual(s.행동.버림까닭, { '행동 이름': 5, '추가 필드': 10, '화면 경로': 6 });
   assert.ok(!JSON.stringify([s, 숫자줄(s)]).includes(예));
   // 공개본 측정 목록에 다섯 쪽이 모두 들어 있어야 실제로 세어진다
+  const 공개본 = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../experiences/synk-home-v2/public/site-visit-scope.json'), 'utf8'));
+  for (const 쪽 of 쪽들) assert.ok(공개본.measured.includes(쪽), 쪽);
+});
+
+test('유학 안내 홈 두 쪽은 앱 열기(path_app_open, path_app_en_open)만 세고, 서로 바꾼 행동과 쪽, 추가 필드는 버린다', async t => {
+  const 쌍 = { '/study-abroad/': 'path_app_open', '/en/study-abroad/': 'path_app_en_open' };
+  const 쪽들 = Object.keys(쌍), 목록 = require('../tools/사이트방문/핵심행동목록.json');
+  for (const 쪽 of 쪽들) assert.deepEqual(목록[쪽], [쌍[쪽]], 쪽);
+  const 예 = 'private-value';
+  const 행들 = [];
+  쪽들.forEach((쪽, i) => {
+    const 행동 = { 판: 'action-v1', 쪽, 행동: 쌍[쪽] };
+    행들.push(줄({ ...방문, 쪽 }), 줄({ ...방문, 쪽 }, '2026-12-02T10:00:00+09:00'), 줄(행동),
+      줄({ ...행동, 행동: 쌍[쪽들[(i + 1) % 쪽들.length]] }), 줄({ ...행동, href: '/path/app/?from=' + 예 }));
+  });
+  // 유학 자격 확인 쪽의 앱 열기는 그 쪽의 행동이 아니다
+  행들.push(줄({ 판: 'action-v1', 쪽: '/study-abroad/check/', 행동: 'path_app_open' }));
+  const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
+  const s = await 모으기(폴더, 행들, { 범위: { version: 1, measured: ['/', 관용구, ...쪽들, '/study-abroad/check/'], excluded: [] } });
+  요약쓰기(s, 자리);
+  for (const 쪽 of 쪽들) {
+    const cli = 조회(자리, '--경로', 쪽);
+    assert.equal(cli.status, 0);
+    assert.equal(cli.stdout.trim(), `2026-12-02 ${쪽} 방문 2회, 핵심 행동 1건 (${쌍[쪽]} 1건), 전환율 50% (한국 시간 12:00:00 마감)`);
+  }
+  assert.deepEqual(s.행동.버림까닭, { '행동 이름': 3, '추가 필드': 2 });
+  assert.ok(!JSON.stringify([s, 숫자줄(s)]).includes(예));
+  // 공개본 측정 목록에 두 쪽이 들어 있어야 실제로 세어진다
   const 공개본 = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../experiences/synk-home-v2/public/site-visit-scope.json'), 'utf8'));
   for (const 쪽 of 쪽들) assert.ok(공개본.measured.includes(쪽), 쪽);
 });

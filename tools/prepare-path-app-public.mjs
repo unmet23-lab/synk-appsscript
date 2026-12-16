@@ -28,6 +28,8 @@ const ACCOUNT_MODULES = new Set(['core.mjs', 'product-account.mjs', 'document-sy
 const FONTS = Object.freeze({
   'assets/SUIT-Variable.woff2': 'docs/브랜드_폰트/SUIT/SUIT-Variable.woff2',
   'assets/InterTight.woff2': 'docs/브랜드_폰트/플랫폼_웹/InterTight-Regular.woff2',
+  // C 겉(2026-12-16)의 숫자와 영문: 100~900 가변 한 벌. synk.im 홈이 쓰는 가벼운 라틴 판과 같은 파일이다
+  'assets/InterTight-Variable.woff2': 'experiences/synk-home-v2/public/assets/v13/fonts/InterTight-Variable.woff2',
   'assets/SUIT-LICENSE.txt': 'docs/브랜드_폰트/SUIT/LICENSE_OFL.txt',
   'assets/InterTight-LICENSE.txt': 'docs/브랜드_폰트/InterTight/OFL.txt',
   'assets/InterTight-Medium.woff2': 'docs/브랜드_폰트/플랫폼_웹/InterTight-Medium.woff2',
@@ -38,7 +40,8 @@ const FONTS = Object.freeze({
 /** 앱 히어로와 실사 체험 무대 전용 승인 실사 그림(2026-12-08 시안 A 시네마 스테이지 + 7일터 확장). 대학 과정 그림(publicImages)과 따로 둔다.
  *  출처: hotel-vr ← path-vr-expo, trade-vr ← path-trade-vr, medical-vr ← path-medical-vr, kbeauty-vr ← path-kbeauty-vr, cafe-vr ← path-cafe-vr, startup-vr ← path-startup-vr, airport-vr ← path-airport-vr, interview-study ← path-vr, campus-hero ← 승인 캠퍼스 그림.
  *  서버와 공개 묶음이 이 목록 하나를 함께 읽는다. 목록에 있는 그림은 모두 싣고, 여기에 없는 그림은 부를 수 없다(checkAssetCalls).
- *  공개본이나 되돌릴 앞 판이 아직 부르는 그림은 목록에서 지우지 않는다. 새 겉에서 빼는 것은 공개판짓기.mjs의 --빼기로 한다. */
+ *  공개본이나 되돌릴 앞 판이 아직 부르는 그림은 목록에서 지우지 않는다. 새 겉에서 빼는 것은 공개판짓기.mjs의 --빼기로 한다.
+ *  path-*.webp: C 겉(2026-12-16)의 사진 무대. 연작 여덟과 실제 캠퍼스 셋, 넓은 판과 휴대폰 판(-m) 한 쌍씩. */
 export const UI_IMAGES = Object.freeze([
   'assets/airport-vr.webp',
   'assets/cafe-vr.webp',
@@ -47,6 +50,28 @@ export const UI_IMAGES = Object.freeze([
   'assets/interview-study.webp',
   'assets/kbeauty-vr.webp',
   'assets/medical-vr.webp',
+  'assets/path-airport-m.webp',
+  'assets/path-airport.webp',
+  'assets/path-ask-m.webp',
+  'assets/path-ask.webp',
+  'assets/path-cafe-m.webp',
+  'assets/path-cafe.webp',
+  'assets/path-campus-m.webp',
+  'assets/path-campus.webp',
+  'assets/path-docs-m.webp',
+  'assets/path-docs.webp',
+  'assets/path-interview-m.webp',
+  'assets/path-interview.webp',
+  'assets/path-jbnu-m.webp',
+  'assets/path-jbnu.webp',
+  'assets/path-jj-m.webp',
+  'assets/path-jj.webp',
+  'assets/path-jobs-m.webp',
+  'assets/path-jobs.webp',
+  'assets/path-visa-m.webp',
+  'assets/path-visa.webp',
+  'assets/path-wku-m.webp',
+  'assets/path-wku.webp',
   'assets/startup-vr.webp',
   'assets/trade-vr.webp',
 ]);

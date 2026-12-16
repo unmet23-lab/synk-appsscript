@@ -26,10 +26,18 @@ import { createCareController } from './care-app.mjs';
 import { createArrivalController } from './settle-90d-ui.mjs';
 import { createLadderController } from './career-ladder-app.mjs';
 import { renderUniv, renderUnivDetail, renderUnivCompare, renderCond, renderCondResult, renderStudyEntry, studyCountSay, condHint, STUDY_FILTERS, GRADE_MAX, FUNDS_MAX_MAN } from './study-ui.mjs';
+import { frame, NAV_OF, capHtml, ico, onboardScreen, todayScreen, univScreen, univCap, compareCap, practiceScreen, practiceCap, docsCap, docsStrip, jobsCap, askCap, arrivalCap, moreSheet, photoOf, roadPeek, workRows, companies, evidenceHtml, NAV } from './view-ui.mjs';
+import { createHands, focusKey, refocus } from './hands.mjs';
+import { PHOTOS, viewCtx, road, docGroups, programRows, practiceScenes, uniPhoto, studyToday, docItem, stayToday, jobRows } from './view-data.mjs';
+import { splitProgramName } from './home-feed.mjs';
+import { viewText } from './view-text.mjs';
+import { findEvidence } from './evidence.mjs';
 
 void SCHEMA_VERSION; void STORAGE_KEY;
 const root = document.getElementById('app');
 const announcer = document.getElementById('announcer');
+// 손(hands.mjs)은 화면 듣기가 다 선 뒤에 켠다. 그 전에 그려도 손이 없으면 그리기만 한다.
+let hands = null, undoSlot = null;
 
 // 화면 결: 시안 A 「시네마 스테이지」(2026-12-08 확정) — 딥 옵시디언 다크 위 대형 실사 무대와 우측 결정 패널, 1px 헤어라인 구획.
 const DICT = {
@@ -116,7 +124,6 @@ const DICT = {
   vrDoneBadge: ['완주함', 'Completed'],
   vrProgress: ['이 브라우저 실사 일터 완주 {n} / 7', 'Completed live VR workplaces in this browser: {n} / 7'],
   vrProgressNote: ['도장은 이 브라우저에만 저장되며 계정으로 전송되지 않습니다', 'Stamps stay only in this browser and are never sent to servers'],
-  vrLobbyBtn: ['일터 실사 VR 로비 열기', 'Open live VR workplace lobby'],
   vrPhraseBtn: ['일터 표현 수첩 음성 듣기', 'Listen to workplace phrasebook'],
   statJobsOff: ['공식 공고 안내', 'Official postings'],
   basis: ['대학 공개 모집 요강 기준', 'Based on published university admissions guides'],
@@ -137,6 +144,8 @@ const oppById = (id) => {
   return saved ? jobOpportunity(saved) : undefined;
 };
 const say = (m) => { announcer.textContent = ''; setTimeout(() => { announcer.textContent = m; }, 30); };
+/** 새 겉의 글(view-text.mjs). 옛 사전(DICT)은 깊은 화면이 그대로 쓴다. */
+const VT = (k, v) => viewText(state.lang)(k, v);
 
 // 움직임은 CSS 전환만 쓰고 prefers-reduced-motion: reduce에서 모두 끈다(스크립트 애니메이션 없음).
 
@@ -145,12 +154,16 @@ let composingEl = null, composingOwner = null, deferredRender = false, deferredF
 function cancelComposition() { composingEl = null; composingOwner = null; deferredRender = false; deferredFocus = false; if (compTimer) { clearTimeout(compTimer); compTimer = null; } }
 const ownerKey = () => { const st = session.status(); return `${st.mode ?? ''}:${st.accountId ?? ''}`; };
 const ownerAccount = (key) => { const s = String(key ?? ''); return s.slice(s.indexOf(':') + 1); };
+// 일자리 메뉴는 공고부터 보인다. 유학 거르기는 과정 입구만 남아 공고가 사라지므로, 유학 목표의 기본 거르기는 「전체」다(대학은 대학 메뉴가 맡는다).
+const jobsFilter = (g) => (g && g !== 'study' ? g : 'all');
 function resetForDoc(doc) {
   cancelComposition(); pendingBackup = null;
   S.workHours = {}; resetPathDraft(null);
   S.tr = null; S.dc = null;
   S.taskId = null; S.oppId = null; S.compare = []; S.step = 1; S.error = null; S.draft = newDraft();
-  S.filter = state.primaryGoal || 'all'; S.help = state.primaryGoal || 'study';
+  // 새 겉의 메모리 상태(펼친 줄, 미리 보는 걸음, 더 보기, 근거 찾기 기록, 서류 묶음)도 앞 문서 주인의 것이라 비운다.
+  S.open = new Set(); S.peek = null; S.more = false; S.ev = null; S.docGroup = null;
+  S.filter = jobsFilter(state.primaryGoal); S.help = state.primaryGoal || 'study';
   if (!doc?.state) S.page = 'profile';
   else if (!state.onboarded) S.page = session.status().canImportGuest ? 'profile' : 'onboard';
   else S.page = 'today';
@@ -249,7 +262,7 @@ function studyStore() {
 }
 const studyLocked = () => ['blocked', 'wait'].includes(studyStore());
 // 조건 · 날 · 과정 · 표시 · 비교 · 채널을 바꾸는 동작. 막힌 동안에는 받지 않는다(바꾼 것처럼 알리지 않게).
-const STUDY_WRITE_ACTS = new Set(['channelShow', 'dateToggle', 'dateConfirm', 'datesClean', 'studySet', 'studyClear', 'pathPick', 'docToggle', 'prepApplied', 'studyCompare']);
+const STUDY_WRITE_ACTS = new Set(['channelShow', 'dateToggle', 'dateConfirm', 'datesClean', 'studySet', 'studyClear', 'pathPick', 'docToggle', 'prepApplied', 'studyCompare', 'studyCompareClear']);
 function studyStoreNote() {
   const where = studyStore();
   if (where === 'wait') return accL('계정에 저장한 조건을 불러오는 중이에요.', 'Loading the conditions saved to your account.');
@@ -268,14 +281,16 @@ function syncStudyAccount() {
   void studyAcct.open(id).then(() => { if (studyAcctId === id) render(false); });
 }
 // 감춰 둔 남의 조건 위에 쓰지 않는다: 주인이 다르면 비우고 지금 주인 것으로 새로 쓴다.
-function studyWrite(next) {
+function studyWrite(next, guard = null) {
   const where = studyStore();
   if (where === 'blocked' || where === 'wait') return studyProfile();
   if (where === 'account') {
     // 계정과 탭이 다르다고 묻는 중에 계정 쪽 조건을 고치면 계정 것을 고른 것으로 본다(옛 탭 값으로 나중에 덮지 않게).
     if (S.studyChoice) { study.clear(); study.setOwner(studyAcctId); S.studyChoice = false; }
     const before = studyProfile(), after = normalizeStudyProfile({ ...next, v: 1 });
-    try { studyAcct.write(after, studyDiff(before, after)); } catch { /* 고르기 · 불러오기 중: 알림이 막힌 까닭을 보인다 */ }
+    // guard: 되돌리기는 판 충돌로 다시 적용할 때도 계정 값이 누른 직후와 같을 때만 되쓴다(설계 6절).
+    const diff = studyDiff(before, after), op = guard ? (base) => (guard(base) ? diff(base) : normalizeStudyProfile({ ...base, v: 1 })) : diff;
+    try { studyAcct.write(after, op); } catch { /* 고르기 · 불러오기 중: 알림이 막힌 까닭을 보인다 */ }
     return after;
   }
   if (study.owner() !== studyOwnerNow()) { study.clear(); study.setOwner(studyOwnerNow()); }
@@ -313,9 +328,11 @@ const session = createPathSession({
 state = session.document()?.state || createInitialState('ko');
 hadDoc = !!session.document()?.state;
 
-const S = { consentAsk: false, consentRefused: false, consentMinor: null, consentGuardian: false, consentBusy: false, consentError: '', consentReturn: null, studyChoice: false, page: state.onboarded ? 'today' : 'onboard', step: 1, draft: null, filter: state.primaryGoal || 'all', compare: [], oppId: null, taskId: null, help: state.primaryGoal || 'study', flash: null, copyMsg: null, error: null, scene: null, practiceOpen: false, univId: null, univFilter: 'all', studyText: {}, studyErrors: {}, channelId: null, postId: null, dateNote: null, docFull: false, ladderFrom: 'today' };
+const S = { consentAsk: false, consentRefused: false, consentMinor: null, consentGuardian: false, consentBusy: false, consentError: '', consentReturn: null, studyChoice: false, page: state.onboarded ? 'today' : 'onboard', step: 1, draft: null, filter: jobsFilter(state.primaryGoal), compare: [], oppId: null, taskId: null, help: state.primaryGoal || 'study', flash: null, copyMsg: null, error: null, scene: null, practiceOpen: false, univId: null, univFilter: 'all', studyText: {}, studyErrors: {}, channelId: null, postId: null, dateNote: null, docFull: false, ladderFrom: 'today' };
 activeOwner = ownerKey(); wasOnboarded = !!state.onboarded;
 S.workHours = {}; resetPathDraft(null);
+// 새 겉의 화면 상태는 메모리에만 둔다: 펼친 줄, 미리 보는 걸음, 휴대폰 더 보기, 근거 찾기, 서류 묶음.
+S.open = new Set(); S.peek = null; S.more = false; S.ev = null; S.docGroup = null;
 
 function persist() { return commit(state); }
 function commit(next) {
@@ -340,6 +357,29 @@ function commit(next) {
     localMutation = false;
   }
 }
+// 목표, 언어, 지금 있는 곳: 저장이 막힌 손님도 이 탭 메모리에서 바꾼다(account.mjs updateChoice). 로그인한 계정이 잠긴 동안은 막는다.
+const canChoose = (st = session.status()) => st.canChoose ?? st.canEdit;
+function choose(next) {
+  if (!next) return false;
+  if (!canChoose()) {
+    const err = session.status().error;
+    const m = err ? getAccountErrorMessage(err, state.lang) : state.lang === 'en' ? 'You can\'t change data right now. Please check the save status in Profile.' : '현재는 자료를 바꿀 수 없어요. 내 정보에서 저장 상태를 확인해 주세요.';
+    S.flash = esc(m); say(m); return false;
+  }
+  localMutation = true;
+  try {
+    session.updateChoice(next);
+    state = session.document().state;
+    return true;
+  } catch (e) {
+    state = session.document()?.state || state;
+    const m = getAccountErrorMessage(e, state.lang);
+    S.flash = esc(m); say(m);
+    return false;
+  } finally {
+    localMutation = false;
+  }
+}
 function newDraft() {
   return { primaryGoal: state.primaryGoal, interests: [...(state.interests || [])], secondaryGoals: [...(state.secondaryGoals || [])], location: state.location || 'unknown' };
 }
@@ -352,21 +392,11 @@ const ICON = {
   out: svg(20, 1.7, '<path d="M6 14 14 6M7.5 6H14v6.5"/>'),
   check: svg(20, 2.4, '<path d="m5 10.4 3.2 3.1L15 6.6"/>')
 };
-const TAB_ICON = {
-  today: svg(24, 1.6, '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10.2h16M8.5 3.5v4M15.5 3.5v4"/><path d="M11.9 14.9h.2" stroke-width="2.6"/>'),
-  explore: svg(24, 1.6, '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>'),
-  prepare: svg(24, 1.6, '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'),
-  channels: svg(24, 1.6, '<rect x="4" y="5" width="13" height="14.5" rx="2"/><path d="M17 9h3v8.5a2 2 0 0 1-2 2H6"/><path d="M7.5 9h6M7.5 12.5h6M7.5 16h4"/>'),
-  univ: svg(24, 1.6, '<path d="M3.5 9.6 12 4.6l8.5 5"/><path d="M6 11v7.5M10 11v7.5M14 11v7.5M18 11v7.5M3.5 19.5h17"/>'),
-  help: svg(24, 1.6, '<path d="M4.5 5.5h15v10h-8l-4 3.5v-3.5h-3z"/><path d="M10.4 8.9a1.7 1.7 0 1 1 2.3 1.6c-.5.2-.7.6-.7 1.1M12 13.4v.1"/>'),
-  profile: svg(24, 1.6, '<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c1.2-3.6 4-5.4 7-5.4s5.8 1.8 7 5.4"/>')
-};
-// 끝낸 칸 표시: 도장 대신 에메랄드 체크 하나(다크 위 흰 스티커 금지)
-const doneMark = () => `<span class="done-mark" aria-hidden="true">${ICON.check}</span>`;
 
-/* ── 시네마 스테이지: 좌측 대형 실사 무대(16:10) + 4칸 장면 전환 줄 ── */
+// 글쓰기의 확인 칸 표시: 체크 하나.
+const doneMark = () => `<span class="done-mark" aria-hidden="true">${ICON.check}</span>`;
+// 일터 실사 체험의 완주 도장(이 브라우저에만 있다). 연습 화면이 읽는다.
 const VR_STAMP_KEY = 'synk-path-vr-stamps';
-const VR_WORKPLACE_IDS = ['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup', 'airport'];
 function readVrStamps() {
   try {
     const store = globalThis.localStorage;
@@ -385,43 +415,6 @@ const vrUrl = (base, addLang = true) => {
   return `${head}${head.includes('?') ? '&' : '?'}lang=en${hash}`;
 };
 const sceneById = (id) => PATH_SCENES.find((x) => x.id === id);
-function sceneNow(goal) {
-  if (S.scene && sceneById(S.scene)) return sceneById(S.scene);
-  return sceneById((GOAL_SCENES[goal] || ['hotel'])[0]);
-}
-const jobsCount = () => { const f = jobsFeed.snapshot(); return f.status === 'ready' && f.jobs.length ? f.jobs.length : 0; };
-const heroSub = () => { const n = jobsCount(); return n ? t('heroSubN').replace('{n}', n.toLocaleString(state.lang === 'en' ? 'en-US' : 'ko-KR')) : t('heroSub0'); };
-function stageHtml(sc, { strip = true } = {}) {
-  const heroScenes = PATH_SCENES.filter((x) => x.hero);
-  const items = heroScenes.map((x) => `<button type="button" class="strip-item" data-action="scene" data-id="${x.id}" aria-pressed="${x.id === sc.id}"><img class="strip-thumb is-${x.id}" src="${x.img}" alt="" width="${x.w}" height="${x.h}" loading="lazy" decoding="async"><span>${esc(pick(x.title))}</span></button>`).join('');
-  return `<div class="cine-stage"><figure class="cine-frame"><img class="cine-img is-${sc.id}" src="${sc.img}" alt="${esc(pick(sc.title))}" width="${sc.w}" height="${sc.h}" fetchpriority="high" decoding="async"><figcaption class="cine-cap"><span class="cine-place">${esc(pick(sc.place))}</span><span class="cine-name">${esc(pick(sc.title))}</span></figcaption></figure>${strip ? `<div class="cine-strip" role="group" aria-label="${t('sceneMenu')}">${items}</div>` : ''}</div>`;
-}
-const extBtn = (url, label, cls) => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}${ICON.out}<span class="sr-only"> (${t('openNew')})</span></a>`;
-function statsHtml() {
-  const n = jobsCount();
-  return `<dl class="cine-stats"><div><dt>${t('statVr')}</dt><dd>${t('statVrV')}</dd></div><div><dt>${t('statProg')}</dt><dd>${STUDY_PROGRAMS.length.toLocaleString()}${state.lang === 'en' ? '' : '개'}</dd></div><div><dt>${t('statJobs')}</dt><dd id="hero-jobs"${n ? '' : ' class="is-quiet"'}>${n ? `${n.toLocaleString(state.lang === 'en' ? 'en-US' : 'ko-KR')}${state.lang === 'en' ? '' : '건'}` : t('statJobsOff')}</dd></div></dl>`;
-}
-// 목표 트랙 3종 젤리 세그먼트. 첫 실행은 고르기(pickGoal), 오늘은 바로 바꾸기(setGoal)다.
-function trackSeg(cur, action) {
-  return `<div class="jelly" role="radiogroup" aria-label="${t('q1')}">${GOALS.map((g, i) => {
-    const on = cur === g.id, tab = on || (!cur && i === 0) ? 0 : -1;
-    const tt = TRACK_TEXT[g.id];
-    return `<button type="button" class="jelly-btn goal-choice" role="radio" aria-checked="${on}" tabindex="${tab}" data-action="${action}" data-id="${g.id}" aria-label="${esc(`${pick(tt.name)}, ${pick(tt.sub)}`)}">${esc(pick(tt.name))}</button>`;
-  }).join('')}</div>`;
-}
-// 실사 체험 카드 6종 + 브라우저 로컬 완주 도장 + 로비/표현 수첩 바로가기(오늘 화면 히어로 아래)
-function vrStripHtml() {
-  const stamps = readVrStamps();
-  const doneCount = VR_WORKPLACE_IDS.filter((id) => Boolean(stamps[id]?.doneAt)).length;
-  const cards = PATH_SCENES.filter((x) => x.card).map((x) => {
-    const done = Boolean(x.stampId && stamps[x.stampId]?.doneAt);
-    const donePill = done ? `<span class="vr-done">${ICON.check}${t('vrDoneBadge')}</span>` : '';
-    return `<li class="vr-card${done ? ' is-done' : ''}"><img class="vr-img is-${x.id}" src="${x.img}" alt="" width="${x.w}" height="${x.h}" loading="lazy" decoding="async"><div class="vr-body"><div class="vr-head"><h3>${esc(pick(x.title))}</h3>${donePill}</div><p>${esc(pick(x.desc))}</p><p class="vr-tags">${x.tags.map((g) => `<span>${esc(pick(g))}</span>`).join('')}</p>${extBtn(vrUrl(x.url, x.langParam), pick(x.cta), 'btn-line vr-go')}</div></li>`;
-  }).join('');
-  const progressBar = `<div class="vr-progress"><span class="vr-progress-count">${esc(t('vrProgress').replace('{n}', String(doneCount)))}</span><span class="vr-progress-note">${esc(t('vrProgressNote'))}</span></div>`;
-  return `<section class="vr-sec" aria-labelledby="vr-h"><div class="sec-h"><h2 id="vr-h">${t('vrTitle')}</h2><span>${t('offSub')}</span></div>${progressBar}<ul class="vr-grid">${cards}</ul><div class="vr-more">${extBtn(vrUrl(VR_HUB_URL), t('vrLobbyBtn'), 'btn-line')}${extBtn(vrUrl(VR_PHRASEBOOK_URL), t('vrPhraseBtn'), 'btn-line')}${extBtn(STUDY_CHECK_URL, pick(sceneById('campus').cta), 'btn-quiet')}${extBtn(RESERVE_URL, state.lang === 'en' ? 'Pre-register for the February 2027 launch' : '2027년 2월 정식 출시 사전예약', 'btn-quiet')}</div></section>`;
-}
-const basisHtml = () => `<p class="basis"><span>${t('basis')}</span><span>${t('verified')}</span><span>${t('disclaimer')}</span></p>`;
 const sec = (title, sub, body, cls = '') => `<section class="sec${cls ? ` ${cls}` : ''}"><div class="sec-h"><h2>${title}</h2>${sub ? `<span>${sub}</span>` : ''}</div>${body}</section>`;
 const head = (title, eyebrow, lead, title2) => `<header class="page-head">${eyebrow ? `<p class="eyebrow">${eyebrow}</p>` : ''}<h1 class="title page-title" tabindex="-1"><span>${title}</span>${title2 ? ` <span class="title-2">${title2}</span>` : ''}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}</header>`;
 const ext = (url, label) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}<span class="sr-only"> (${t('openNew')})</span></a>`;
@@ -433,26 +426,7 @@ const liveLink = (o) => o?.source === 'live' && o.url ? `<p><a href="${esc(o.url
 const findJobEntry = (id) => (jobsFeed.snapshot().jobs || []).find((j) => j.id === id) || (session.document()?.savedJobs || []).find((j) => j.id === id);
 const oppRow = (o) => `<li><button type="button" class="row" data-action="detail" data-id="${esc(o.id)}"><span><b>${demoBadge(o)}${esc(pick(o.title))}</b><small>${esc(pick(o.summary))}</small></span><span class="row-go" aria-hidden="true">${ICON.arrow}</span></button></li>`;
 
-/* ── 틀: 머리 막대 · 넓은 화면 탭 · 휴대폰 아래 탭 ── */
-const TABS = ['today', 'channels', 'univ', 'explore', 'prepare', 'help', 'profile'].filter((p) => (p !== 'univ' || STUDY_ON) && (p !== 'channels' || CHANNEL_ON));
 const UNIV_PAGES = ['cond', 'univDetail', 'univCompare'];
-function shell(main) {
-  const nav = state.onboarded && S.page !== 'onboard';
-  const acctSt = session.status();
-  const acct = acctSt.signedIn
-    ? `<button type="button" class="account" data-action="nav" data-page="profile"${S.page === 'profile' ? ' aria-current="page"' : ''}>${t('myAccount')}</button>`
-    : `<button type="button" class="account" data-action="accountSignIn">${t('signIn')}</button>`;
-  const cur = (p) => (navActive(p) ? ' aria-current="page"' : '');
-  const tabs = TABS.map((p) => `<button type="button" data-action="nav" data-page="${p}"${cur(p)}>${t(p)}</button>`).join('');
-  const bar = TABS.map((p) => `<button type="button" data-action="nav" data-page="${p}"${cur(p)}>${TAB_ICON[p]}<span>${t(p)}</span></button>`).join('');
-  const lang = `<div class="lang" role="group" aria-label="${t('langLabel')}"><button type="button" data-action="setLang" data-id="ko" aria-pressed="${state.lang !== 'en'}" lang="ko">한국어</button><button type="button" data-action="setLang" data-id="en" aria-pressed="${state.lang === 'en'}" lang="en">English</button></div>`;
-  const reserve = `<a class="reserve" href="${RESERVE_URL}" target="_blank" rel="noopener noreferrer">${t('reserve')}<span class="sr-only"> (${t('openNew')})</span></a>`;
-  return `<div class="app-shell${nav ? ' has-nav' : ''}" data-page="${S.page}"><header class="bar">
-<button type="button" class="logo" data-action="${nav || S.page !== 'onboard' ? 'nav' : 'noop'}" data-page="${nav ? 'today' : 'onboard'}" aria-label="SYNK PATH"><span class="logo-mark" aria-hidden="true">PATH</span><span class="logo-full" aria-hidden="true">SYNK PATH</span></button>
-${nav ? `<nav class="tabs" aria-label="${t('navLabel')}">${tabs}</nav>` : ''}<div class="bar-right"><button type="button" class="ask-open" data-action="askOpen"${S.page === 'ask' || S.page === 'askBrief' ? ' aria-current="page"' : ''}>${t('ask')}</button>${lang}${acct}${reserve}</div></header>
-${main}${nav ? `<nav class="tabbar" aria-label="${t('navLabel')}">${bar}</nav>` : ''}</div>`;
-}
-function navActive(p) { return S.page === p || (p === 'explore' && S.page === 'detail') || (p === 'prepare' && S.page === 'editor') || (p === 'univ' && UNIV_PAGES.includes(S.page)) || (p === 'channels' && S.page === 'post') || (S.page === 'ladder' && p === S.ladderFrom) || (p === 'today' && ['path', 'settle', 'care', 'arrival'].includes(S.page)); }
 
 // quiet = 첫 실행에서는 「로그인하지 않은 상태」 안내를 빼고(첫 화면을 카드에 양보), 오류 · 저장 실패 · 막힘만 보인다
 function notices(quiet = false, noFlash = false) {
@@ -465,89 +439,10 @@ function notices(quiet = false, noFlash = false) {
   // 동의 화면에서는 준비 글의 「계정 저장됨」을 숨긴다(아래 「내 조건을 계정에 저장할까요?」와 엇갈려 읽힌다). 오류 알림은 그대로 둔다.
   if (S.page === 'studyConsent' && h.includes('data-state="saved"')) h = '';
   if (blocked) h += `<div class="notice error" role="alert"><p>${t('blocked')}</p><div class="actions"><button type="button" class="secondary" data-action="reset">${t('reset')}</button></div></div>`;
-  h += `<div id="store-note" class="notice error" role="status"${storageError ? '' : ' hidden'}><span>${t('storeFail')}</span>${guestStore ? ` <button type="button" class="text-button" data-action="accountRetry">${accL('다시 시도', 'Retry')}</button>` : ''}</div>`;
+  h += `<div id="store-note" class="notice error" role="status"${storageError ? '' : ' hidden'}><span>${esc(VT('t.storeFail'))}</span>${guestStore ? ` <button type="button" class="text-button" data-action="accountRetry">${accL('다시 시도', 'Retry')}</button>` : ''}</div>`;
   h += studyNoticesHtml();
   if (S.flash && !noFlash) h += `<div id="flash" class="notice" role="status">${S.flash}</div>`;
   return `<div class="notices">${h}</div>`;
-}
-
-/* ── 첫 실행: 시네마 스테이지 + 목표 트랙 고르기 ── */
-function onboard() {
-  const d = S.draft;
-  const g = goalById(d.primaryGoal);
-  const sc = sceneNow(d.primaryGoal);
-  if (S.step === 1) {
-    return `<main class="cine-page ob" id="main">${notices(true)}<section class="cine" aria-labelledby="q1">${stageHtml(sc)}
-<div class="cine-panel"><p class="launch">${t('launch')}</p><h1 class="title page-title cine-title" id="q1" tabindex="-1">${t('heroTitle')}</h1><p class="cine-sub">${esc(heroSub())}</p>
-${trackSeg(d.primaryGoal, 'pickGoal')}<p class="track-sub" id="ob-lead" aria-live="polite">${g ? esc(pick(TRACK_TEXT[g.id].sub)) : t('trackPick')}</p>
-<div class="cine-acts"><button type="button" class="btn btn-gold" data-action="finish"${d.primaryGoal ? '' : ' disabled'}>${t('startCard')} ${ICON.arrow}</button><button type="button" class="link" data-action="skip">${t('browse')}</button>${state.onboarded ? `<button type="button" class="link" data-action="cancelOnboard">${t('cancel')}</button>` : ''}</div>
-<p class="fine ob-fine">${t('obFine')}${d.primaryGoal ? ` <button type="button" class="link link-sm" data-action="step2">${t('fineTune')}</button>` : ''} ${extBtn(vrUrl(sc.url, sc.langParam), pick(sc.cta), 'link link-sm')}</p>
-${statsHtml()}</div></section>${basisHtml()}</main>`;
-  }
-  const chips = (list, key) => list.map((x) => `<button type="button" class="chip" aria-pressed="${d[key].includes(x.id)}" data-action="toggle" data-key="${key}" data-id="${x.id}">${esc(pick(x.label))}</button>`).join('');
-  const locs = ['abroad', 'korea', 'unknown'].map((l) => `<option value="${l}"${d.location === l ? ' selected' : ''}>${t(l)}</option>`).join('');
-  return `<main class="cine-page ob2" id="main"><section class="cine">${stageHtml(sc, { strip: false })}<div class="cine-panel ob2-main">${notices(true)}<p class="launch">${t('step2')}</p><h1 class="title page-title" tabindex="-1"><span>${t('q2')}</span> <span class="title-2">${t('q2lead')}</span></h1>
-<p class="track-sub"><b>${esc(pick(TRACK_TEXT[g.id].name))}</b> ${esc(pick(TRACK_TEXT[g.id].sub))}</p>
-<fieldset class="field"><legend>${t('interests')}</legend><div class="chips">${chips(g.interests, 'interests')}</div></fieldset>
-<fieldset class="field"><legend>${t('secondary')}</legend><div class="chips">${GOALS.filter((x) => x.id !== g.id).map((x) => `<button type="button" class="chip" aria-pressed="${d.secondaryGoals.includes(x.id)}" data-action="toggle" data-key="secondaryGoals" data-id="${x.id}">${esc(pick(TRACK_TEXT[x.id].name))}</button>`).join('')}</div></fieldset>
-<div class="field"><label for="loc">${t('location')}</label><span class="hint" id="loc-hint">${t('locHint')}</span><select id="loc" class="select" aria-describedby="loc-hint" data-action="loc">${locs}</select></div>
-<div class="actions"><button type="button" class="btn btn-gold" data-action="finish">${t('start')} ${ICON.arrow}</button><button type="button" class="link" data-action="step1">${t('back')}</button>${state.onboarded ? `<button type="button" class="link" data-action="cancelOnboard">${t('cancel')}</button>` : ''}</div></div></section></main>`;
-}
-
-/* ── 오늘: 시네마 스테이지 히어로(내 목표 장면 + 지금 단계 3칸 + 다음 한 걸음) ── */
-function stamps(states, descs) {
-  const names = ['j1', 'j2', 'j3'];
-  return `<ol class="stamps" aria-label="${t('stampsLabel')}">${states.map((s, i) => `<li class="stamp is-${s}"${s === 'now' ? ' aria-current="step"' : ''}><span class="slot" aria-hidden="true">${s === 'done' ? doneMark() : `<span class="slot-num">${i + 1}</span>`}</span><h3>${t(names[i])} <span class="stamp-state">${t(s === 'done' ? 'sDone' : s === 'now' ? 'sNow' : 'sNext')}</span></h3><p>${esc(descs[i])}</p></li>`).join('')}</ol>`;
-}
-// 아래 위젯은 비어 있지 않은 것만 1px 헤어라인 그리드 칸에 담는다(카드 안 카드 없이 칸만 나눈다).
-const widgets = (list) => { const on = list.filter(Boolean); return on.length ? `<div class="home-widgets">${on.map((h) => `<div class="hw">${h}</div>`).join('')}</div>` : ''; };
-function today() {
-  const g = goalById(state.primaryGoal);
-  const sc = sceneNow(state.primaryGoal);
-  if (!g) {
-    return `<main class="cine-page home" id="main">${notices()}<section class="cine" aria-labelledby="home-h">${stageHtml(sc)}
-<div class="cine-panel"><p class="launch">${t('launch')}</p><h1 class="title page-title" id="home-h" tabindex="-1"><span>${t('nT1')}</span> <span class="title-2">${t('nT2')}</span></h1>
-${trackSeg(null, 'setGoal')}<p class="track-sub">${t('trackPick')}</p>
-<div class="cine-acts">${extBtn(vrUrl(sc.url, sc.langParam), pick(sc.cta), 'btn btn-gold')}</div>${statsHtml()}</div></section>
-${vrStripHtml()}${widgets([pathHtml(), askCtl.casesHtml(), upcomingHtml(), newsHtml()])}<div class="home-grid">${sec(t('official'), t('offSub'), officialList('all'))}${sec(t('tools'), '', toolRows())}</div>${basisHtml()}</main>`;
-  }
-  const mine = state.tasks.filter((x) => x.goal === g.id);
-  const nt = getNextTask(state);
-  const task = nt && nt.goal === g.id && !nt.confirmedAt ? nt : null;
-  const allDone = !task && mine.length > 0 && mine.every((x) => x.confirmedAt);
-  // 유학은 실제 대학이 대학 탭에 있어서, 첫 걸음과 아래 묶음이 연습 예시 대신 대학으로 잇는다(대조표 다.1, 12-05).
-  // 연습 예시로 만드는 준비가 없으니, 제목과 도장 세 칸은 고른 과정과 「원서를 냈어요」 표시를 따르고 다음 한 걸음은 내 길 카드다.
-  // 그 판단은 바로 아래 내 길 카드와 같은 잣대(카드가 가리키는 차수에 냈다고 표시했는가)로 한다. 내 길에서 다른 차수를 고르면 둘이 함께 바뀐다.
-  const studyReal = g.id === 'study' && STUDY_ON;
-  const stage = studyReal ? pathCardStage(pathView()) : null;
-  const picked = stage !== null, sent = stage === 'applied';
-  const st = picked ? (sent ? ['done', 'done', 'now'] : ['done', 'now', 'next']) : task ? ['done', 'now', 'next'] : allDone ? ['done', 'done', 'done'] : ['now', 'next', 'next'];
-  const [h1a, h1b] = picked ? (sent ? [t('hSent1'), t('hSent2')] : [t('hPick1'), t('hPick2')])
-    : task ? [t('hDraft1'), t('hDraft2')] : allDone ? [t('hDone1'), t('hDone2')] : [t('hNone1'), t(studyReal ? 'hNone2Study' : 'hNone2')];
-  let card;
-  if (picked) {
-    card = pathHtml();
-  } else if (task) {
-    const so = oppById(task.sourceId);
-    card = `<section class="resume" aria-label="${t('resume')}"><div><span class="resume-k">${t('resume')}</span><span class="resume-t">${so ? `${demoBadge(so)}${esc(pick(so.title))}` : t('missing')}</span><span class="resume-s"><i aria-hidden="true"></i>${t('resumeS')}</span></div><button type="button" class="btn btn-gold" data-action="openTask" data-id="${esc(task.id)}">${t('resume')} ${ICON.arrow}</button></section>`;
-  } else if (allDone) {
-    card = `<section class="resume is-done"><div><span class="resume-k">${t('nextStep')}</span><span class="resume-t">${t('doneNext')}</span></div><div class="resume-acts"><button type="button" class="btn btn-gold" data-action="exploreGoal" data-id="${g.id}">${t('exploreMore')} ${ICON.arrow}</button><button type="button" class="link" data-action="nav" data-page="prepare">${t('viewPrep')}</button></div></section>`;
-  } else {
-    card = `<section class="resume is-start"><div><span class="resume-k">${t('nextStep')}</span><span class="resume-t">${esc(pick(g.homeTitle))}</span><span class="resume-s">${esc(pick(g.steps[0]))}</span></div><button type="button" class="btn btn-gold" data-action="exploreGoal" data-id="${g.id}">${esc(pick(g.homeAction))} ${ICON.arrow}</button></section>`;
-  }
-  const opps = OPPORTUNITIES.filter((o) => o.goal === g.id).slice(0, 2);
-  const off = g.id === 'job' && jobsFeed.snapshot().status === 'disabled' ? `<p class="off"><i aria-hidden="true"></i>${t('jobsOff')}</p>` : '';
-  const list = [
-    g.id === 'student' || g.id === 'job' ? ladderCtl.cardHtml() : '',
-    g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : '',
-    g.id === 'student' ? settleCtl.cardHtml() : '', g.id === 'student' ? arrivalCtl.cardHtml() : '', g.id === 'student' ? careCtl.cardHtml() : '',
-    picked ? '' : pathHtml(), askCtl.casesHtml(), upcomingHtml(), newsHtml()
-  ];
-  return `<main class="cine-page home" id="main">${notices()}<section class="cine" aria-labelledby="home-h">${stageHtml(sc)}
-<div class="cine-panel"><p class="launch">${t('launch')}</p><h1 class="title page-title" id="home-h" tabindex="-1"><span>${h1a}</span> <span class="title-2">${h1b}</span></h1>
-${trackSeg(g.id, 'setGoal')}${stamps(st, g.steps.map(pick))}${card}<p class="cine-also">${extBtn(sc.url, pick(sc.cta), 'link link-sm')}</p></div></section>
-${vrStripHtml()}${widgets(list)}
-<div class="home-grid${studyReal ? ' is-one' : ''}">${studyReal ? '' : sec(t('homeOpps'), t('demoSub'), `<ul class="rows">${opps.map(oppRow).join('')}</ul>`)}${sec(t('official'), t('offSub'), officialList(g.id) + off)}</div>${basisHtml()}</main>`;
 }
 
 function officialList(goal) {
@@ -568,10 +463,11 @@ function explore() {
   const list = OPPORTUNITIES.filter((o) => (f === 'all' || o.goal === f) && !(STUDY_ON && o.goal === 'study'));
   const full = S.compare.length >= 3;
   // 학교 · 유학 거르기에는 공고도 연습 예시도 없고 대학 입구만 남아, 머리글도 대학으로 잇는다.
-  let h = head(t('exploreTitle'), t('explore'), '', t(STUDY_ON && f === 'study' ? 'exploreT2Study' : 'exploreT2')) + ladderCtl.cardHtml();
+  let h = head(t('exploreTitle'), esc(VT('nav.explore')), '', t(STUDY_ON && f === 'study' ? 'exploreT2Study' : 'exploreT2')) + ladderCtl.cardHtml();
   h += `<div role="group" aria-label="${t('filter')}" class="chips filters">${filt}</div>`;
   if (['all', 'job', 'student'].includes(f)) h += jobsHtml(jobsFeed.snapshot());
-  if (STUDY_ON && ['all', 'study'].includes(f)) h += renderStudyEntry(studyView());
+  // 전체 거르기는 일자리 메뉴의 첫 모습이라 사진 글(회사가 직접 올린 공고)과 맞게 대학 입구를 싣지 않는다. 대학은 학교 · 유학 거르기와 대학 메뉴에서 연다
+  if (STUDY_ON && f === 'study') h += renderStudyEntry(studyView());
   if (!list.length) return h + sec(t('official'), t('offSub'), officialList(f));
   h += `<details class="practice"${S.practiceOpen ? ' open' : ''}><summary><span>${t('practice')}</span><small>${t('demoSub')}</small></summary><p class="meta">${t('demoNote')}</p>`;
   h += `<ul class="rows opp-rows">${list.map((o) => {
@@ -620,13 +516,13 @@ const countText = (v) => `${String(v || '').length.toLocaleString(state.lang ===
 function editor() {
   const task = state.tasks.find((x) => x.id === S.taskId);
   const o = task && oppById(task.sourceId);
-  if (!o) return `<main class="content" id="main">${notices()}${head(t('missing'))}<button type="button" class="btn-line" data-action="nav" data-page="prepare">${t('prepare')}</button></main>`;
+  if (!o) return `${head(t('missing'))}<button type="button" class="btn-line" data-action="nav" data-page="prepare">${t('prepare')}</button>`;
   const goal = goalById(task.goal) ? task.goal : 'job';
   const st = session.status(), signed = st.signedIn;
   const savedOk = st.canEdit && !st.error;
-  let h = `<main class="ed" id="main"><aside class="ed-stage" aria-label="${t('source')}" data-goal="${goal}">
+  let h = `<div class="ed"><aside class="ed-stage" aria-label="${t('source')}" data-goal="${goal}">
 <div class="ed-src"><span class="launch">${t('srcK')}</span><b>${t('source')}</b><p>${demoBadge(o)}<span>${esc(pick(o.title))}</span></p><small>${o.source === 'live' ? t('liveNote') : t('srcNote')}</small>${liveLink(o)}<button type="button" class="link" data-action="detail" data-id="${esc(o.id)}">${t('reopen')}</button></div></aside>
-<div class="ed-main">${notices(false, true)}<button type="button" class="back" data-action="nav" data-page="prepare">${ICON.back}${t('backPrep')}</button>
+<div class="ed-main"><button type="button" class="back" data-action="nav" data-page="prepare">${ICON.back}${t('backPrep')}</button>
 <p class="eyebrow">${t('edEyebrow')}</p><h1 class="title page-title" tabindex="-1"><span>${esc(pick(o.prompt))}</span></h1>
 <ol class="reqs" aria-label="${t('requirements')}">${o.requirements.map((r, i) => `<li><b>${i + 1}</b>${esc(pick(r))}</li>`).join('')}</ol>
 <section class="editor"><div class="field"><label for="body" class="field-label">${t('body')}</label>
@@ -642,7 +538,7 @@ ${S.flash ? `<div id="flash" class="notice flash-inline" role="status">${S.flash
     h += `<div id="confirmed-result" class="result"><div class="sec-h"><h2>${t('result')}</h2>${demoBadge(o)}</div><div class="result-body">${esc(task.body)}</div>
 <div class="actions">${nx && nx.id !== task.id && !nx.confirmedAt ? `<button type="button" class="btn" data-action="openTask" data-id="${esc(nx.id)}">${t('nextAction')} ${ICON.arrow}</button>` : ''}<button type="button" class="btn-line" data-action="exploreGoal" data-id="${task.goal}">${t('exploreMore')}</button></div></div>`;
   }
-  return h + '</div></main>';
+  return h + '</div></div>';
 }
 
 /* ── 도움 · 내 정보 ── */
@@ -665,11 +561,13 @@ ${sec(t('tools'), t('offSub'), `<p class="meta">${t('toolsLead')}</p>${toolRows(
 function profile() {
   const g = goalById(state.primaryGoal);
   const accSt = session.status();
-  return head(t('profileTitle'), t('profile'), '', t('profileT2')) + renderAccountPanel(accSt, state.lang, { pendingBackup: !!pendingBackup && !!accSt.canConfirmBackup && pendingBackup.owner === ownerKey(), useRemote: !!pendingBackup?.useRemote }) + `<div class="settings">
+  return head(t('profileTitle'), '', '', t('profileT2')) + renderAccountPanel(accSt, state.lang, { pendingBackup: !!pendingBackup && !!accSt.canConfirmBackup && pendingBackup.owner === ownerKey(), useRemote: !!pendingBackup?.useRemote }) + `<div class="settings">
 <section class="settings-group"><h2>${t('goal')}</h2><p>${g ? esc(pick(g.label)) : t('none')}</p><button type="button" class="btn-line" data-action="changeGoal">${t('changeGoal')}</button></section>
-<section class="settings-group"><h2>${t('location')}</h2><p>${t(state.location || 'unknown')}</p></section>
-<section class="settings-group"><h2>${t('lang')}</h2><p>${state.lang === 'en' ? 'English' : '한국어'}</p></section>
-<section class="settings-group"><h2>${t('storage')}</h2>${accSt.signedIn ? `<p>${state.lang === 'en' ? 'Syncs to your account. Please check the save status above.' : '계정에 동기화합니다. 위의 저장 상태를 확인해 주세요.'}</p>` : `<p>${t('storageText')}</p><button type="button" class="btn-line danger" data-action="clear">${t('clear')}</button>`}${STUDY_ON ? (studyStore() === 'tab' ? `<p>${t('studyStore')}</p>` : '') : CHANNEL_ON ? `<p>${t('datesStore')}</p>` : ''}${settleOn() ? `<p>${t('settleStore')}</p>` : ''}</section>${STUDY_ON && accSt.signedIn ? renderStudyAccountSettings({ lang: state.lang, phase: studyAcct.snapshot().phase, consent: studyAcct.snapshot().consent, store: studyStore(), errorCode: studyAcct.snapshot().error?.code || null }) : ''}</div>`;
+<section class="settings-group"><h2 id="me-loc-h">${esc(VT('me.where'))}</h2><select id="me-loc" class="select" data-action="loc" aria-labelledby="me-loc-h">${['abroad', 'korea', 'unknown'].map((v) => `<option value="${v}"${(state.location || 'unknown') === v ? ' selected' : ''}>${esc(VT(`me.${v}`))}</option>`).join('')}</select></section>
+<section class="settings-group"><h2 id="me-lang-h">${t('lang')}</h2><div class="seg" role="group" aria-labelledby="me-lang-h">${[['ko', '한국어'], ['en', 'English']].map(([id, nm]) => `<button type="button" data-action="setLang" data-id="${id}" aria-pressed="${(state.lang === 'en') === (id === 'en')}" lang="${id}">${nm}</button>`).join('')}</div></section>
+<section class="settings-group"><h2>${t('storage')}</h2>${accSt.signedIn ? `<p>${state.lang === 'en' ? 'Syncs to your account. Please check the save status above.' : '계정에 동기화합니다. 위의 저장 상태를 확인해 주세요.'}</p>` : `<p>${t('storageText')}</p><button type="button" class="btn-line danger" data-action="clear">${t('clear')}</button>`}${STUDY_ON ? (studyStore() === 'tab' ? `<p>${t('studyStore')}</p>` : '') : CHANNEL_ON ? `<p>${t('datesStore')}</p>` : ''}${settleOn() ? `<p>${t('settleStore')}</p>` : ''}</section>${STUDY_ON && accSt.signedIn ? renderStudyAccountSettings({ lang: state.lang, phase: studyAcct.snapshot().phase, consent: studyAcct.snapshot().consent, store: studyStore(), errorCode: studyAcct.snapshot().error?.code || null }) : ''}
+<section class="settings-group"><h2>${t('helpTitle')}</h2><p>${t('helpLead')}</p><div class="acts"><button type="button" class="btn-line" data-action="nav" data-page="help">${t('helpTitle')}</button><a class="btn-line" href="${RESERVE_URL}" target="_blank" rel="noopener noreferrer">${t('reserve')}<span class="sr-only"> (${t('openNew')})</span></a></div></section>
+<section class="settings-group me-photo"><h2>${esc(VT('me.photo'))}</h2><p>${esc(VT('me.photoText'))}</p><ul class="credits">${Object.values(PHOTOS).filter((p) => p.credit).map((p) => `<li><a href="${esc(p.credit.url)}" target="_blank" rel="noopener noreferrer">${esc(p.credit.file)}<span class="sr-only"> (${t('openNew')})</span></a>, ${esc(p.credit.by)}, ${esc(p.credit.license)}</li>`).join('')}</ul></section></div>`;
 }
 
 const studyView = () => ({ lang: state.lang, profile: studyProfile(), programs: STUDY_PROGRAMS, rules: rulesAt(RULES, new Date()), now: new Date(), store: studyStore(), storeNote: studyStoreNote() });
@@ -700,7 +598,11 @@ function pathView() {
 }
 // 준비 탭: 나라를 묻지 않고 몽골에서 신청하는 몽골 학생의 비자 서류를 먼저 보인다(화면에 누구의 안내인지 적는다). 내 길에서 고른 나라가 있으면 그것을 따른다.
 const prepView = () => ({ ...pathView(), step: S.prepStep, admission: { ...S.admission, nationality: S.admission.nationality || 'MN', visaApplicationCountry: S.admission.visaApplicationCountry || 'MN' } });
-const path = () => renderPath(pathView()) + askCtl.markerHtml();
+// 과정을 고르지 않은 채 서류를 열면 「대학 보기」 단추 하나 대신 세 과정 바로 고르기와 대학 목록 입구를 둔다(설계 5절, 검수 path-c-move-1216b Opus 대체 F3).
+const path = () => {
+  const v = pathView(), start = !pathTarget(v) && STUDY_ON && !studyLocked() && [null, 'study'].includes(state.primaryGoal) ? renderPrepStart(prepView()) : '';
+  return renderPath(v, start) + askCtl.markerHtml();
+};
 const pathHtml = () => (STUDY_ON ? renderPathCard(pathView()) : '');
 const univCompare = () => renderUnivCompare(studyView());
 const cond = () => renderCond(condView());
@@ -875,8 +777,79 @@ async function trRunCheck(tr) {
   const n = tr.rows.filter((r) => r.verdict === 'differs' || r.verdict === 'unsure').length;
   say(reply.compared ? accL(`비교를 마쳤어요. 뜻이 달라 보이는 줄이 ${n}곳 있어요.`, `Check finished. ${n} line(s) may differ in meaning.`) : accL('자동 대조를 하지 못했어요. 원문과 다시 옮긴 몽골어를 직접 비교해 보세요.', 'The automatic check did not run. Compare the original and the back-translation yourself.'));
 }
-const PAGES = { today, path, channels, post, univ, univDetail, univCompare, cond, explore, detail, prepare, editor, help, profile, studyConsent, translate, doccheck, ask: () => askCtl.page(), askBrief: () => askCtl.briefPage(), settle: () => settleCtl.page() + arrivalCtl.cardHtml(), arrival: () => arrivalCtl.page(), ladder: () => ladderCtl.page(), care: () => careCtl.page() };
-const LOCKED_ACTIONS = ['pickGoal', 'setGoal', 'step2', 'toggle', 'finish', 'skip', 'prepareThis', 'confirm', 'body', 'loc', 'setLang', 'changeGoal', 'prepareJob', 'saveJob', 'removeJob'];
+const PAGES = { path, channels, post, univDetail, univCompare, cond, explore, detail, prepare, editor, help, profile, studyConsent, translate, doccheck, ask: () => askCtl.page(), askBrief: () => askCtl.briefPage(), settle: () => settleCtl.page() + arrivalCtl.cardHtml(), arrival: () => arrivalCtl.page(), ladder: () => ladderCtl.page(), care: () => careCtl.page() };
+// 앞 화면 넷(첫 화면, 내 길, 대학, 연습)은 view-ui.mjs가 사진 글과 판을 함께 낸다. 나머지는 모듈이 낸 판에 사진과 사진 글을 붙인다.
+const FRONT = { onboard: (V) => onboardScreen(V), today: (V) => todayScreen(V), univ: (V) => univScreen(V), practice: (V) => practiceScreen(V) };
+const LOCKED_ACTIONS = ['prepareThis', 'confirm', 'body', 'prepareJob', 'saveJob', 'removeJob'];
+// 고르기(목표, 언어, 지금 있는 곳)는 canChoose로 막는다: 저장이 막힌 손님도 메모리에서 고르고, 잠긴 계정만 막힌다.
+const CHOICE_ACTIONS = ['pickGoal', 'setGoal', 'skip', 'loc', 'setLang', 'changeGoal'];
+// 깊은 화면의 사진: 그 일이 속한 걸음의 사진이다.
+const DEEP_PHOTO = { prepare: 'docs', channels: 'campus', post: 'campus', care: 'airport', univDetail: null, cond: 'campus', univCompare: null, translate: 'docs', doccheck: 'docs', settle: 'airport', detail: 'jobs', editor: 'jobs', ladder: 'jobs', askBrief: 'ask', profile: 'campus', help: 'ask', studyConsent: 'campus' };
+const DEEP_TITLE = { univDetail: 'u.detail', univCompare: 'cmp.title', channels: 'news.h', post: 'news.h', profile: 'nav.me' };
+const WIDE = ['editor', 'post', 'channels', 'translate', 'doccheck', 'univCompare'];
+/** 화면 함수가 함께 받는 값. 자료 계산(viewCtx)에 지금 목표, 펼친 줄, 공고, 입국일, 끼울 조각을 더한다. */
+function vv() {
+  const view = { ...pathView(), goal: state.primaryGoal }, T = viewCtx(view), st = session.status();
+  const iv = Object.keys(INTERVIEW_PROGRAMS)[0] || null;
+  const target = studyProfile().target;
+  const nt = getNextTask(state), task = nt && !nt.confirmedAt ? nt : null, so = task && oppById(task.sourceId);
+  // 지원 준비(prepare)는 과제가 하나라도 있으면 늘 이 칸에서 연다. 다음 과제가 있으면 그 줄을 먼저 둔다.
+  const drafts = state.tasks.length ? `<section class="sec" aria-labelledby="drafts-h"><div class="sec-h"><h2 id="drafts-h">${esc(VT('work.drafts'))}</h2></div>${task ? `<ul class="items"><li class="item"><button type="button" class="item-t solo" data-action="openTask" data-id="${esc(task.id)}"><span class="tx"><span class="nm">${so ? esc(pick(so.title)) : t('missing')}</span><span class="sub">${statusHtml(task)}</span></span></button></li></ul>` : ''}<p class="more-row"><button type="button" class="lk" data-action="nav" data-page="prepare">${esc(VT('work.prep'))}${ico('fwd')}</button></p></section>` : '';
+  return {
+    T, view, t: T.t, L: (ko, en) => (T.en ? en : ko), lang: state.lang, goal: state.primaryGoal, onboarded: !!state.onboarded,
+    open: S.open, peek: S.peek, signedIn: !!st.signedIn, feed: jobsFeed.snapshot(), arrival: arrivalCtl.snapshot(),
+    channelOn: CHANNEL_ON, studyOn: STUDY_ON, stamps: readVrStamps(), scene: S.scene, vrUrl,
+    interviewId: INTERVIEW_PROGRAMS[target] ? target : iv, phraseUrl: vrUrl(VR_PHRASEBOOK_URL), lobbyUrl: vrUrl(VR_HUB_URL), ev: evNow(),
+    x: { cases: askCtl.casesHtml(), upcoming: upcomingHtml(), care: careOn() ? careCtl.cardHtml() : '', ladder: ladderCtl.cardHtml(), settle: settleCtl.cardHtml(), drafts, study: STUDY_ON ? renderStudyEntry(studyView()) : '' },
+  };
+}
+const pageNotices = () => (S.page === 'onboard' || S.page === 'profile' ? notices(true) : S.page === 'editor' ? notices(false, true) : notices());
+/**
+ * 서류 묶음 띠에서 묶음을 고르면 판에서도 그 묶음 머리로 옮긴다(검수 path-c-move-1216b Opus 대체 F2: 띠와 사진 글만 바뀌고 판은 그대로였다).
+ * 움직임 없이 바로 옮긴다. 눌러서 골랐으면 초점도 그 머리에 두고, 화살표로 넘길 때는 옮기기만 한다.
+ * scrollIntoView는 쓰지 않는다. 넘침을 숨긴 틀(.app-shell)까지 굴려 머리 막대를 화면 밖으로 밀어 올린다.
+ * 넓은 화면은 판(.pane-body)이 굴러가니 판만, 좁은 화면은 문서가 굴러가니 문서를 머리 막대 아래까지 굴린다.
+ */
+function showDocGroup(i, focus = true) {
+  const V = vv(), r = road(V.view, V.T), groups = r.target ? docGroups(r.target, V.T) : [];
+  const g = groups[Math.min(i, groups.length - 1)], h = g && root.querySelector(`#sx-stage-${g.key}`);
+  if (!h) return;
+  if (typeof h.getBoundingClientRect === 'function') {
+    const box = h.closest('.pane-body'), gap = 12;
+    if (box && box.scrollHeight > box.clientHeight) box.scrollTop += h.getBoundingClientRect().top - box.getBoundingClientRect().top - gap;
+    else {
+      const bar = root.querySelector('.top')?.getBoundingClientRect().bottom || 0;
+      globalThis.scrollBy?.(0, h.getBoundingClientRect().top - Math.max(0, bar) - gap);
+    }
+  }
+  if (focus) { try { h.focus({ preventScroll: true }); } catch { h.focus(); } }
+}
+/** 지금 화면: { photo, cap, segs, strip, pane, dock, wide }. */
+function screen(V) {
+  const p = S.page;
+  if (FRONT[p]) return FRONT[p](V);
+  const pane = p === 'ask' ? askCtl.page(evidenceHtml(V, evNow())) : PAGES[p]();
+  if (p === 'path') {
+    const r = road(V.view, V.T), tg = r.target, groups = tg ? docGroups(tg, V.T) : [], i = Math.min(S.docGroup ?? 0, Math.max(0, groups.length - 1));
+    const m = tg ? studyToday(r, V.T) : null;
+    const dock = m ? `${m.ics && !m.closed ? `<button type="button" class="btn main" data-action="dateIcs" data-id="${esc(m.ics)}">${esc(VT('dock.ics'))}</button>` : ''}${m.source.url ? `<a class="btn line" href="${esc(m.source.url)}" target="_blank" rel="noopener noreferrer">${esc(VT('dock.guide'))}<span class="sr-only"> (${esc(VT('bar.newTab'))})</span></a>` : ''}` : '';
+    return { photo: 'docs', label: VT('nav.path'), cap: docsCap(V, groups, i), strip: groups.length ? docsStrip(V, groups, i) : '', pane, dock };
+  }
+  if (p === 'arrival') return { photo: 'airport', label: VT('nav.arrival'), cap: arrivalCap(V), pane };
+  if (p === 'explore') return { photo: 'jobs', label: VT('nav.explore'), cap: jobsCap(V, companies(V)), pane };
+  if (p === 'ask') return { photo: 'ask', label: VT('nav.ask'), cap: askCap(V), pane };
+  const photo = p === 'univDetail' ? uniPhoto(S.univId) : p === 'univCompare' ? (studyProfile().compare[0] ? uniPhoto(studyProfile().compare[0]) : 'campus') : DEEP_PHOTO[p] || 'campus';
+  const cap = p === 'univCompare' ? compareCap(V) : p === 'univDetail' && STUDY_PROGRAMS.some((x) => x.id === S.univId) ? univDetailCap(V) : { title: VT(DEEP_TITLE[p] || `deep.${p}`) };
+  return { photo, label: cap.title || '', cap, pane, wide: WIDE.includes(p), deep: true };
+}
+function univDetailCap(V) {
+  const r = programRows(V.T).find((x) => x.id === S.univId), pr = STUDY_PROGRAMS.find((x) => x.id === S.univId);
+  return r && pr ? univCap(V, r, pr) : { title: VT('u.detail') };
+}
+/** 화면 열쇠: 같은 열쇠면 다시 그린 뒤 밀린 자리를 되돌린다(설계 3절). */
+// 내 길은 걸음(목표와 고른 과정)이 바뀌면 다른 화면이다.
+const viewKey = () => [S.page, S.univId, S.postId, S.channelId, S.oppId, S.taskId, S.page === 'today' ? `${state.primaryGoal}|${studyProfile().target}` : ''].join('/');
+let renders = 0; // 판을 다시 그린 횟수. 내 길 날짜 칸이 click 뒤로 미룬 다시 그리기를 다른 동작이 이미 했는지 본다.
 function render(focus = true) {
   if (composingEl && root.contains(composingEl) && document.activeElement === composingEl) { deferredRender = true; deferredFocus = deferredFocus || focus; return; }
   composingEl = null;
@@ -886,10 +859,9 @@ function render(focus = true) {
   settleCtl.sync();
   arrivalCtl.sync();
   ladderCtl.sync();
-  if ((S.page === 'settle' || S.page === 'arrival') && !settleOn()) S.page = 'today';
   careCtl.sync();
-  if (S.page === 'care' && (!settleOn() || !careCtl.open())) S.page = 'today';
-  if (!STUDY_ON && (S.page === 'univ' || UNIV_PAGES.includes(S.page))) S.page = 'today';
+  if (S.page === 'care' && (!careOn() || !careCtl.open())) S.page = 'today';
+  if (!STUDY_ON && (S.page === 'univ' || S.page === 'path' || UNIV_PAGES.includes(S.page))) S.page = 'today';
   if (!CHANNEL_ON && (S.page === 'channels' || S.page === 'post')) S.page = 'today';
   // 번역 초안: 계정이 바뀌었거나 로그아웃했으면 메모리의 원문과 초안을 지운다. 고른 서류가 없으면 내 길로.
   // 글도 초안도 없는 빈 쪽이면(손님이 이 쪽에서 로그인한 경우) 지우지 않고 새 계정의 빈 쪽으로 남긴다. 고른 나이 · 동의는 넘기지 않는다.
@@ -911,46 +883,70 @@ function render(focus = true) {
   const accSt = session.status();
   const ae = document.activeElement;
   const keepId = !focus && ae && root.contains(ae) ? ae.id : '';
+  const keepKey = !focus && !keepId ? focusKey(ae, root) : null;
   let selS = null, selE = null;
   if (keepId) { try { selS = ae.selectionStart; selE = ae.selectionEnd; } catch { selS = selE = null; } }
-  if (accSt.signedIn && !session.document()?.state) { S.page = 'profile'; S.draft = null; }
+  // 로그인했는데 계정 자료가 아직 없으면 내 정보로 보낸다. 물어보기(맨 위 「위험해요」)와 그 요약 화면은 그대로 연다(설계 2절 5).
+  if (accSt.signedIn && !session.document()?.state && S.page !== 'ask' && S.page !== 'askBrief') { S.page = 'profile'; S.draft = null; }
   if (!S.draft) S.draft = newDraft();
+  if (!FRONT[S.page] && !PAGES[S.page]) S.page = state.onboarded ? 'today' : 'onboard';
+  // 걸음 미리 보기는 사진 글만 바꾼 잠깐의 상태다. 판을 다시 그리면 지금 걸음으로 돌아온다.
+  if (S.page === 'today') S.peek = null;
+  if (undoSlot && undoSlot.owner !== ownerKey()) dropUndo();
   document.documentElement.lang = state.lang;
-  const main = S.page === 'onboard' ? onboard() : S.page === 'today' ? today() : S.page === 'editor' ? editor()
-    : `<main class="content" id="main">${notices(S.page === 'profile')}${PAGES[S.page]()}</main>`;
+  const place = hands?.keep();
+  const V = vv(), sc = screen(V);
   const openFolds = focus ? [] : [...root.querySelectorAll('[data-fold]')].filter((d) => d.open).map((d) => d.getAttribute('data-fold'));
-  root.innerHTML = shell(main);
+  const nav = NAV.filter(([p]) => (p !== 'univ' && p !== 'path') || STUDY_ON);
+  // 일자리 사다리는 연 화면(일자리, 내 길, 준비 일정)의 메뉴를 켠 채 둔다.
+  renders += 1;
+  root.innerHTML = frame(sc, { t: V.t, lang: state.lang, page: S.page, cur: S.page === 'ladder' ? NAV_OF[S.ladderFrom] || 'today' : null, nav, home: state.onboarded ? 'today' : 'onboard', signedIn: !!accSt.signedIn, more: S.more, sheet: S.more ? moreSheet(V) : '', notices: pageNotices(), cmp: !!sc.wide });
   for (const f of openFolds) { const d = root.querySelector(`[data-fold="${f}"]`); if (d) d.open = true; }
+  const lock = (names) => root.querySelectorAll('[data-action]').forEach((c) => { if (names.includes(c.dataset.action) && 'disabled' in c) c.disabled = true; });
   if (!accSt.canEdit) {
-    root.querySelectorAll('[data-action]').forEach((c) => { if (LOCKED_ACTIONS.includes(c.dataset.action) && 'disabled' in c) c.disabled = true; });
+    lock(LOCKED_ACTIONS);
     const ackLock = root.querySelector('#ack'); if (ackLock) ackLock.disabled = true;
   }
+  if (!canChoose(accSt)) lock(CHOICE_ACTIONS);
   if (keepId) {
     const n = document.getElementById(keepId);
     if (n && !n.disabled) {
-      n.focus();
+      try { n.focus({ preventScroll: true }); } catch { n.focus(); }
       if (selS != null && typeof n.setSelectionRange === 'function') { try { n.setSelectionRange(selS, selE ?? selS); } catch { /* not selectable */ } }
     }
+  } else if (keepKey) refocus(keepKey, root, document);
+  // 누른 단추가 사라졌으면(고른 뒤 줄이 바뀐 때) 초점을 판 제목에 둔다. 판 밖에 있던 초점은 건드리지 않는다.
+  if (!focus && (keepId || keepKey) && !root.contains(document.activeElement)) {
+    const h = root.querySelector('h1'); if (h) { try { h.focus({ preventScroll: true }); } catch { h.focus(); } }
   }
+  hands?.restore(place, viewKey());
+  hands?.showPhoto(sc.photo, photoOf(sc.photo));
   const h1 = root.querySelector('h1');
   const h1Text = h1 ? h1.textContent.replace(/\s+/g, ' ').trim() : '';
   document.title = `${h1Text} · PATH`;
-  if (focus && h1) { h1.focus(); say(h1Text); }
+  if (focus && h1) { try { h1.focus({ preventScroll: true }); } catch { h1.focus(); } say(h1Text); }
 }
 // 화면을 옮기면 맨 위에서 시작한다(앞 화면에서 내려 둔 자리에 머물러 뒤로 · 출처 줄이 머리 막대 밑에 숨지 않게).
 const toTop = () => { try { if (typeof scrollTo === 'function') scrollTo(0, 0); } catch { /* 시험 환경 */ } };
-function go(page) {
+/** 번역 초안과 서류 점검을 떠나도 되는지 먼저 묻는다. 떠나면 그 메모리를 지운다. 머물면 false. */
+function leaveCheck(page) {
   if (S.page === 'translate' && page !== 'translate') {
-    if (S.tr?.phase === 'draft' && !confirm(state.lang === 'en' ? 'Leaving this page deletes the draft. It is not stored anywhere. Leave?' : '이 화면을 떠나면 초안이 지워져요. 어디에도 저장하지 않아요. 떠날까요?')) return;
-    if (S.tr?.phase === 'sending' && !confirm(state.lang === 'en' ? 'The draft is still being made. If you leave, it is discarded and one of today’s 10 may still be used. Leave?' : '초안을 만드는 중이에요. 지금 떠나면 초안은 버려지고 오늘 한 장이 쓰일 수 있어요. 떠날까요?')) return;
+    if (S.tr?.phase === 'draft' && !confirm(state.lang === 'en' ? 'Leaving this page deletes the draft. It is not stored anywhere. Leave?' : '이 화면을 떠나면 초안이 지워져요. 어디에도 저장하지 않아요. 떠날까요?')) return false;
+    if (S.tr?.phase === 'sending' && !confirm(state.lang === 'en' ? 'The draft is still being made. If you leave, it is discarded and one of today’s 10 may still be used. Leave?' : '초안을 만드는 중이에요. 지금 떠나면 초안은 버려지고 오늘 한 장이 쓰일 수 있어요. 떠날까요?')) return false;
     S.tr = null; trReturnClear();
   } else if (S.page === 'doccheck' && page !== 'doccheck') {
-    if (S.dc?.phase === 'done' && !confirm(accL('이 화면을 떠나면 찾은 줄과 붙여 넣은 글이 지워져요. 어디에도 저장하지 않아요. 떠날까요?', 'Leaving this page deletes the result and the pasted text. They are not stored anywhere. Leave?'))) return;
-    if (S.dc?.phase === 'sending' && !confirm(accL('글에서 찾는 중이에요. 지금 떠나면 결과는 버려지고 오늘 한 번이 쓰일 수 있어요. 떠날까요?', 'The search is still running. If you leave, the result is discarded and one of today’s 10 may still be used. Leave?'))) return;
+    if (S.dc?.phase === 'done' && !confirm(accL('이 화면을 떠나면 찾은 줄과 붙여 넣은 글이 지워져요. 어디에도 저장하지 않아요. 떠날까요?', 'Leaving this page deletes the result and the pasted text. They are not stored anywhere. Leave?'))) return false;
+    if (S.dc?.phase === 'sending' && !confirm(accL('글에서 찾는 중이에요. 지금 떠나면 결과는 버려지고 오늘 한 번이 쓰일 수 있어요. 떠날까요?', 'The search is still running. If you leave, the result is discarded and one of today’s 10 may still be used. Leave?'))) return false;
     S.dc = null; trReturnClear();
   } else if (!TR_WAIT_PAGES.includes(page)) trReturnClear();
+  return true;
+}
+function go(page) {
+  if (!leaveCheck(page)) return;
   if (S.page === 'path' && page !== 'path') S.serviceFees = {};
-  S.prepStep = null;
+  if (S.page !== page) { dropUndo(); S.peek = null; S.docGroup = null; }
+  hands?.closeAll(false);
+  S.prepStep = null; S.more = false;
   S.page = page; S.flash = null; S.dateNote = null; S.docFull = false; S.error = null; S.copyMsg = null; S.studyText = {}; S.studyErrors = {}; render(); toTop(); }
 
 function ensureTask(oppId) {
@@ -973,17 +969,18 @@ const jobsFeed = createJobsFeed({
   configUrl: './config.json',
   autoRefresh: true,
   onChange(feed) {
-    const heroJobs = root.querySelector('#hero-jobs');
-    if (heroJobs && (S.page === 'onboard' || S.page === 'today')) {
-      const n = feed.status === 'ready' ? feed.jobs.length : 0;
-      heroJobs.textContent = n ? `${n.toLocaleString(state.lang === 'en' ? 'en-US' : 'ko-KR')}${state.lang === 'en' ? '' : '건'}` : t('statJobsOff');
-      heroJobs.classList?.toggle('is-quiet', !n);
-      const sub = root.querySelector('.cine-sub'); if (sub) sub.textContent = n ? t('heroSubN').replace('{n}', n.toLocaleString(state.lang === 'en' ? 'en-US' : 'ko-KR')) : t('heroSub0');
+    // 내 길(취업 준비)의 공고 세 줄과 숫자, 일자리 화면의 사진 글은 그 자리만 고친다(판의 밀린 자리와 초점, 쓰던 글을 지킨다).
+    const box = root.querySelector('#today-jobs-box');
+    if (box && S.page === 'today') {
+      const V = vv(), active = document.activeElement, key = box.contains(active) ? focusKey(active, root) : null;
+      box.innerHTML = workRows(V);
+      const count = root.querySelector('#today-jobs-n'), n = feed.status === 'ready' ? feed.jobs.length : 0;
+      if (count) count.textContent = n ? VT('work.count', { n }) : '';
+      if (key && !refocus(key, root, document)) root.querySelector('h1')?.focus({ preventScroll: true });
     }
-    const homeNoticeChanged = S.page === 'today' && state.primaryGoal === 'job'
-      && Boolean(root.querySelector('p.off')) !== (feed.status === 'disabled');
+    const cap = root.querySelector('#cap');
+    if (cap && S.page === 'explore') { const V = vv(); cap.innerHTML = capHtml(jobsCap(V, companies(V))); }
     const jobs = root.querySelector('section.jobs');
-    if (homeNoticeChanged) return render(false);
     if (!jobs) return;
     const active = document.activeElement;
     const hadJobFocus = jobs.contains(active);
@@ -1022,7 +1019,9 @@ const askCtl = createAskController({
 // 정착 동행 1조각 「내 날짜」(settle-app.mjs): 주 카드가 「한국에서 유학 중」일 때만 연다. 넣은 값은 이 탭에만 두고 서버로 보내지 않는다.
 // 계정 문서 · 「내 조건」과 섞지 않으므로 STUDY_PAGES · STUDY_WRITE_ACTS · LOCKED_ACTIONS · TR_WAIT_PAGES에 넣지 않는다(조건이 잠겨도 날짜는 넣을 수 있다).
 const SETTLE_LINKS = OFFICIAL_LINKS.filter((l) => l.id === 'hikorea').map((l) => ({ title: l.title, url: l.url }));
-const settleOn = () => state.primaryGoal === 'student';
+// 「입국 첫 90일」과 「내 날짜」는 누구에게나 연다(설계 2절 3). 주간 안부는 지금처럼 로그인한 유학 중인 사람에게만 연다.
+const settleOn = () => true;
+const careOn = () => state.primaryGoal === 'student';
 const settleCtl = createSettleController({
   root, session, storage: tabStorage(), render, go, say, lang: () => state.lang, confirm: (m) => confirm(m), now: () => Date.now(),
   // 시작 직후(studySettled 전)와 계정 확인이 실패한 동안은 로그아웃으로 보지 않는다: 계정 주인의 값을 지우지 않고 가린다.
@@ -1053,7 +1052,7 @@ const ladderCtl = createLadderController({
 // 스위치가 꺼졌거나 공유가 꺼졌거나 수업이 거절하면 아무것도 그리지 않는다. 저장소는 쓰지 않는다. 설계: docs/디자인/PATH_정착동행_20261130/안부_설계.md
 const careCtl = createCareController({
   root, session, render, go, say, lang: () => state.lang, confirm: (m) => confirm(m), now: () => Date.now(),
-  eligible: () => settleOn() && studySettled,
+  eligible: () => careOn() && studySettled,
 });
 // 「입국 첫 90일」 딥링크(/path/app/#arrival72, #arrival). 링크로 들어온 사람은 「한국에서 유학 중」으로 바꿔 화면을 바로 연다.
 // 다른 카드를 골라 두었어도 이 링크를 눌렀다면 유학 중으로 옮긴다. 「내 조건」(synk-path-study-v1)과 다른 탭 저장은 지우지 않는다.
@@ -1061,10 +1060,12 @@ const careCtl = createCareController({
 const ARRIVAL_HASHES = ['#arrival72', '#arrival'];
 let arrivalHashPending = null;
 function arrivalGoalOn() {
-  if (state.primaryGoal !== 'student' || !state.onboarded) {
-    if (!commit(updateProfile(state, { primaryGoal: 'student', onboarded: true }))) return false;
+  // 이미 시작한 사람(목표를 골랐거나 둘러보기로 들어온 사람)의 목표는 바꾸지 않는다. 처음 온 사람만 유학 중으로 시작한다(저장이 막혀도 이 탭 메모리에서).
+  if (!state.onboarded) {
+    if (!choose(updateProfile(state, { primaryGoal: 'student', onboarded: true }))) return false;
+    S.filter = 'student'; S.help = 'student';
   }
-  S.filter = 'student'; S.help = 'student'; S.step = 1; S.draft = newDraft();
+  S.step = 1; S.draft = newDraft();
   return true;
 }
 function consumeArrivalHash() {
@@ -1083,10 +1084,10 @@ function applyArrivalHash() {
 function flushPendingArrivalHash() {
   if (!arrivalHashPending) return false;
   const st = session.status();
-  if (!st.loaded) return false;
+  // 계정 확인 중이거나 손님 자료 가져오기, 계정 자료 없음으로 막힌 동안은 갈 곳을 들고 있다가 풀리면 연다.
+  if (!st.loaded || st.canImportGuest || (st.signedIn && !session.document()?.state)) return false;
   const hash = arrivalHashPending; arrivalHashPending = null;
-  if (S.page === 'profile' || st.canImportGuest) return false;
-  if (!arrivalGoalOn()) return false;
+  if (!leaveCheck('arrival') || !arrivalGoalOn()) return false;
   settleCtl.sync();
   S.page = 'arrival'; render(false);
   if (hash === '#arrival72') focusFirst72();
@@ -1101,6 +1102,14 @@ function focusFirst72() {
 }
 try {
   globalThis.addEventListener?.('hashchange', () => {
+    // 번역 초안이나 서류 점검을 떠날지 먼저 묻고, 떠나기로 한 뒤에만 목표와 주소 해시를 다룬다(머물면 아무것도 저장하지 않는다).
+    let peek = '';
+    try { peek = String(location.hash || ''); } catch { return; }
+    if (!ARRIVAL_HASHES.includes(peek)) return;
+    // 머물기로 하면 화면과 초안은 그대로 두고 주소의 입국 해시만 지운다. 남겨 두면 같은 링크를 다시 눌러도 열리지 않고, 새로 고치면 취소한 곳이 열린다.
+    if (!leaveCheck('arrival')) { consumeArrivalHash(); return; }
+    const st = session.status();
+    if (!st.loaded || st.canImportGuest || (st.signedIn && !session.document()?.state)) { arrivalHashPending = consumeArrivalHash(); return; }
     const hash = applyArrivalHash();
     if (!hash) return;
     go('arrival');
@@ -1155,7 +1164,7 @@ const ACT = {
   channelShow(el) {
     const id = el.dataset.id, next = studyWrite(toggleChannel(studyProfile(), id));
     render(false); root.querySelector(`[data-action="channelShow"][data-id="${id}"]`)?.focus();
-    say(next.channelsOff.includes(id) ? accL('오늘 화면의 새 소식에서 뺐어요.', 'Removed from Latest news on Today.') : accL('오늘 화면의 새 소식에 보여요.', 'Shown in Latest news on Today.'));
+    say(next.channelsOff.includes(id) ? accL('내 길 새 소식에서 뺐어요.', 'Removed from Latest news on My path.') : accL('내 길 새 소식에 보여요.', 'Shown in Latest news on My path.'));
   },
   dateToggle(el) {
     const id = el.dataset.id, hit = findDate(CHANNEL_POSTS, id);
@@ -1220,9 +1229,11 @@ const ACT = {
   },
   studySet(el) {
     const key = el.dataset.key, id = el.dataset.id;
-    const value = key === 'topik' ? Number(id) : id;
+    const value = key === 'topik' ? (id === '' ? null : Number(id)) : id;
     const cur = studyProfile();
     studyWrite(setField(cur, key, cur[key] === value ? null : value));
+    // 대학 화면에서 급수를 처음 고르면 펼쳐 둔 칸이 접히지 않게 한다(누른 단추에 초점이 남게).
+    if (key === 'topik' && S.page === 'univ') S.open.add('cond:level');
     render(false); root.querySelector(`[data-action="studySet"][data-key="${key}"][data-id="${id}"]`)?.focus();
     sayStudyCount();
   },
@@ -1248,7 +1259,7 @@ const ACT = {
       if (drop && !confirm(accL(`앞 과정에서 표시한 서류 ${drop}개를 지우고 이 과정으로 바꿀까요?`, `Remove ${drop} mark${drop === 1 ? '' : 's'} from the previous program and switch to this one?`))) return;
       studyWrite(setTarget(cur, id, keep).profile);
       msg = drop ? accL(`이 과정으로 준비해요. 앞 과정의 표시 ${drop}개를 지웠어요.`, `Now preparing for this program. Removed ${drop} earlier mark${drop === 1 ? '' : 's'}.`)
-        : accL('이 과정으로 준비해요. 준비 탭에서 원서부터 입학까지 볼 수 있어요.', 'Now preparing for this program. The Prepare tab shows every step from application to your first class.');
+        : accL('이 과정으로 준비해요. 준비 일정에서 원서부터 입학까지 볼 수 있어요.', 'Now preparing for this program. Schedule shows key dates from application to your first class.');
     }
     resetPathDraft(studyProfile().target);
     render(false); (root.querySelector(`[data-action="pathPick"][data-id="${id}"]`) || root.querySelector('.page-title'))?.focus(); say(msg);
@@ -1374,23 +1385,25 @@ const ACT = {
       const same = root.querySelector(`[data-action="setLang"][data-id="${id}"]`);
       (same && same.offsetParent !== null ? same : root.querySelector('[data-action="setLang"][aria-pressed="false"]') || same)?.focus();
     };
-    if (!session.status().canEdit) { render(false); back(); return; }
-    const ok = commit(updateProfile(state, { lang: id }));
+    if (!canChoose()) { render(false); back(); return; }
+    const ok = choose(updateProfile(state, { lang: id }));
     if (ok) S.flash = null;
     render(false); back(); if (ok) say(t('langLabel'));
   },
   pickGoal(el) {
-    if (!session.status().canEdit) return;
     const g = goalById(el.dataset.id);
-    S.draft.primaryGoal = g.id; S.draft.location = g.defaultLocation;
-    S.draft.interests = S.draft.interests.filter((i) => g.interests.some((x) => x.id === i));
-    S.draft.secondaryGoals = S.draft.secondaryGoals.filter((x) => x !== g.id);
-    S.scene = GOAL_SCENES[g.id][0];
-    render(false); root.querySelector(`[data-action="pickGoal"][data-id="${g.id}"]`)?.focus(); say(pick(TRACK_TEXT[g.id].name));
+    if (!g || !canChoose()) return;
+    // 저장한 「지금 있는 곳」은 목표를 바꿔도 남긴다. 정하지 않았을 때만 목표에 맞는 값으로 미리 고른다.
+    const location = state.location && state.location !== 'unknown' ? state.location : g.defaultLocation;
+    const next = updateProfile(state, { primaryGoal: g.id, onboarded: true, location,
+      interests: (state.interests || []).filter((i) => g.interests.some((x) => x.id === i)), secondaryGoals: (state.secondaryGoals || []).filter((x) => x !== g.id) });
+    if (!choose(next)) { render(false); return; }
+    S.draft = newDraft(); S.step = 1; S.scene = null; S.filter = jobsFilter(g.id); S.help = g.id;
+    go('today');
   },
   step2() { if (S.draft.primaryGoal) { S.step = 2; render(); toTop(); } },
   step1() { S.step = 1; render(); toTop(); },
-  skip() { if (!session.status().canEdit) return; if (!commit(updateProfile(state, { onboarded: true, primaryGoal: null }))) { render(false); return; } S.scene = null; S.filter = 'all'; go('today'); },
+  skip() { if (!canChoose()) return; if (!choose(updateProfile(state, { onboarded: true, primaryGoal: null }))) { render(false); return; } S.scene = null; S.filter = 'all'; go('today'); },
   cancelOnboard() { S.draft = newDraft(); S.scene = null; if (state.onboarded) go('profile'); else { S.step = 1; render(); } },
   toggle(el) {
     if (!session.status().canEdit) return;
@@ -1401,7 +1414,7 @@ const ACT = {
   finish() {
     if (!session.status().canEdit || !S.draft.primaryGoal) return;
     if (!commit(updateProfile(state, { ...S.draft, onboarded: true }))) { render(false); return; }
-    S.step = 1; S.filter = state.primaryGoal || 'all'; S.help = state.primaryGoal || 'study'; go('today');
+    S.step = 1; S.filter = jobsFilter(state.primaryGoal); S.help = state.primaryGoal || 'study'; go('today');
   },
   exploreGoal(el) {
     // 유학의 실제 과정은 대학 탭에 있다. 찾기의 연습 예시로 보내지 않는다(대조표 다.1).
@@ -1435,7 +1448,7 @@ const ACT = {
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(() => done('copied'), () => done('copyFail'));
     else done('copyFail');
   },
-  changeGoal() { if (!session.status().canEdit) return; S.draft = newDraft(); S.scene = null; S.step = 1; go('onboard'); },
+  changeGoal() { if (!canChoose()) return; S.draft = newDraft(); S.scene = null; S.step = 1; go('onboard'); },
   // 장면 전환 줄: 고른 장면만 큰 무대로 올린다(저장하지 않는 화면 상태)
   scene(el) {
     if (!sceneById(el.dataset.id)) return;
@@ -1445,10 +1458,43 @@ const ACT = {
   // 오늘 화면의 목표 트랙 세그먼트: 고른 트랙으로 바로 바꾸고 그 트랙 장면을 세운다
   setGoal(el) {
     const g = goalById(el.dataset.id);
-    if (!g || !session.status().canEdit) return;
-    if (state.primaryGoal !== g.id && !commit(updateProfile(state, { primaryGoal: g.id }))) { render(false); return; }
-    S.scene = GOAL_SCENES[g.id][0]; S.filter = g.id; S.help = g.id;
-    render(false); root.querySelector(`[data-action="setGoal"][data-id="${g.id}"]`)?.focus(); say(pick(TRACK_TEXT[g.id].name));
+    if (!g || !canChoose()) return;
+    if (state.primaryGoal !== g.id && !choose(updateProfile(state, { primaryGoal: g.id }))) { render(false); return; }
+    S.filter = jobsFilter(g.id); S.help = g.id;
+    render(); say(pick(TRACK_TEXT[g.id].name));
+  },
+  // ── 새 겉의 동작(설계 6절). 펼친 줄, 미리 보기, 묶음, 시트는 메모리에만 둔다 ──
+  /** 줄 펼치기: 그 자리에서 다시 그리고 초점은 누른 줄에 남는다. 과정 줄을 펴면 사진과 사진 글도 그 과정으로 바뀐다. */
+  rowOpen(el) {
+    const key = el.dataset.id;
+    if (!key) return;
+    if (S.open.has(key)) S.open.delete(key); else S.open.add(key);
+    if (key.startsWith('prog:') && S.open.has(key)) S.peek = key.slice(5);
+    render(false);
+  },
+  roadPeek(el) { peekStep(Number(el.dataset.id)); },
+  docGroup(el) {
+    const i = Number(el.dataset.id);
+    if (!Number.isInteger(i) || i < 0) return;
+    S.docGroup = i; render(false); showDocGroup(i);
+  },
+  more() {
+    S.more = !S.more; render(false);
+    (S.more ? root.querySelector('#more-sheet')?.querySelector('nav')?.querySelector('button') : root.querySelector('nav.tabbar')?.querySelector('[data-action="more"]'))?.focus();
+  },
+  find() { hands?.find(); },
+  undo: () => undoNow(),
+  studyCompareClear() {
+    const cur = studyProfile();
+    if (!cur.compare.length) return;
+    studyWrite({ ...cur, compare: [] });
+    render(false); say(VT('t.compareClear'));
+  },
+  evAsk(el) { evidenceAsk(el.dataset.q || ''); },
+  evPick(el) {
+    const i = Number(el.dataset.id);
+    if (!evNow() || !S.ev.asked[i]) return;
+    S.ev.cur = i; render(false); root.querySelector('#ev-q')?.focus();
   },
   clear() { return ACT.clearGuest(); },
   reset() { return ACT.clearGuest(); }
@@ -1457,6 +1503,236 @@ for (const [k, f] of Object.entries(askCtl.actions)) { if (Object.hasOwn(ACT, k)
 for (const [k, f] of Object.entries(settleCtl.actions)) { if (Object.hasOwn(ACT, k)) throw new Error('settle action name clash: ' + k); ACT[k] = f; }
 for (const [k, f] of [...Object.entries(arrivalCtl.actions), ...Object.entries(ladderCtl.actions)]) { if (Object.hasOwn(ACT, k)) throw new Error('arrival/ladder action name clash: ' + k); ACT[k] = f; }
 for (const [k, f] of Object.entries(careCtl.actions)) { if (Object.hasOwn(ACT, k)) throw new Error('care action name clash: ' + k); ACT[k] = f; }
+
+// ── 누르기 입구 하나(설계 2절 1): 화면 단추, 명령창, 메뉴, 단축키가 모두 이 길로 누른다 ──
+// 되돌리기(설계 6절)는 이 여덟 동작만 8초 들고 있다. 바뀐 칸만 되쓰고, 그사이 값이 바뀌었으면 아무것도 되쓰지 않는다.
+const UNDO_ACTS = new Set(['docToggle', 'prepApplied', 'pathPick', 'studySet', 'studyCompare', 'studyCompareClear', 'saveJob', 'removeJob']);
+const savedJob = (id) => (session.document()?.savedJobs || []).some((j) => j.id === id);
+// 저장을 지울 때 되돌릴 판은 실시간 목록의 수정본이 아니라 저장해 둔 그 판이다.
+const savedJobEntry = (id) => (session.document()?.savedJobs || []).find((j) => j.id === id) || null;
+const studyKeys = (a, b) => [...STUDY_SCALARS, ...Object.keys(STUDY_LISTS)].filter((k) => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null));
+const sameOn = (x, y, keys) => keys.every((k) => JSON.stringify(x?.[k] ?? null) === JSON.stringify(y?.[k] ?? null));
+function run(action, el) {
+  if (!ACT[action] || el?.disabled) return;
+  if (STUDY_WRITE_ACTS.has(action) && studyLocked()) { const m = studyStoreNote(); S.flash = esc(m); render(false); say(m); return; }
+  const fail = (err) => { const m = getAccountErrorMessage(err, state.lang); S.flash = esc(m); render(false); say(m); };
+  const job = action === 'saveJob' || action === 'removeJob', id = el?.dataset?.id;
+  const before = UNDO_ACTS.has(action) ? (job ? { saved: savedJob(id), entry: savedJobEntry(id) || findJobEntry(id) } : { prof: studyProfile() }) : null;
+  try {
+    const out = ACT[action](el);
+    if (before) undoKeep(action, el, before);
+    Promise.resolve(out).catch(fail);
+  } catch (err) { fail(err); }
+}
+const progLabel = (pid) => { const p = STUDY_PROGRAMS.find((x) => x.id === pid); if (!p) return ''; const nm = splitProgramName(p); return `${pick(nm.uni)} ${pick(nm.name)}`.trim(); };
+function undoMsg(action, el, b, a) {
+  const id = el?.dataset?.id;
+  if (action === 'pathPick') return a.target ? VT('t.choose', { p: progLabel(a.target) }) : VT('t.unchoose', { p: progLabel(b.target) });
+  if (action === 'studyCompare') return VT(a.compare.includes(id) ? 't.compareOn' : 't.compareOff', { p: progLabel(id) });
+  if (action === 'studyCompareClear') return VT('t.compareClear');
+  if (action === 'prepApplied') return VT(a.docs.filter((d) => isAppliedMark(d.id)).length > b.docs.filter((d) => isAppliedMark(d.id)).length ? 't.applied' : 't.unapplied');
+  if (action === 'studySet') {
+    if (el?.dataset?.key !== 'topik') return VT('t.cond');
+    return a.topik === null || a.topik === undefined ? VT('t.levelOff') : VT('t.level', { v: a.topik === 0 ? VT('level.none') : VT('level.n', { n: a.topik }) });
+  }
+  if (action === 'docToggle') {
+    const V = vv(), tg = road(V.view, V.T).target, d = tg?.set.all.find((x) => x.id === id), name = d ? docItem(d, V.T, tg.program).name : '';
+    if (!a.docs.some((x) => x.id === id)) return VT('t.unready', { doc: name });
+    const apply = tg ? tg.set.mine.filter((x) => x.stage === 'apply') : [], left = apply.filter((x) => !x.selfMarkedAt).length;
+    if (d?.stage !== 'apply') return VT('t.ready', { doc: name });
+    return left ? VT('t.readyLeft', { doc: name, n: left }) : VT('t.readyAll');
+  }
+  return VT('t.cond');
+}
+/** 동작이 실제로 바꾼 뒤에만 되돌리기 알림을 띄운다(막혔거나 바뀐 것이 없으면 띄우지 않는다). */
+function undoKeep(action, el, b) {
+  const owner = ownerKey(), page = S.page, id = el?.dataset?.id;
+  if (action === 'saveJob' || action === 'removeJob') {
+    const now = savedJob(id);
+    if (now === b.saved || !b.entry) return;
+    undoSlot = { kind: 'job', id, entry: b.entry, saved: now, owner, page };
+    hands?.toast(VT(now ? 't.jobOn' : 't.jobOff'), true);
+    return;
+  }
+  const after = studyProfile();
+  if (sameStudy(b.prof, after)) return;
+  undoSlot = { kind: 'study', before: b.prof, after, keys: studyKeys(b.prof, after), owner, page, target: action === 'pathPick' };
+  hands?.toast(undoMsg(action, el, b.prof, after), true);
+}
+function dropUndo() { if (!undoSlot) return; undoSlot = null; hands?.dropToast(); }
+function tell(msg) { undoSlot = null; say(msg); hands?.toast(msg, false); }
+function undoNow() {
+  const s = undoSlot;
+  if (!s) return;
+  undoSlot = null; hands?.dropToast();
+  if (s.owner !== ownerKey()) { tell(VT('t.undoStale')); return; }
+  if (s.kind === 'job') {
+    if (!session.status().canEdit) { tell(VT('t.undoBlocked')); return; }
+    if (savedJob(s.id) !== s.saved) { tell(VT('t.undoStale')); return; }
+    let ok = true;
+    localMutation = true;
+    try { if (s.saved) session.removeJob(s.id); else session.saveJob(s.entry); state = session.document().state; } catch { ok = false; } finally { localMutation = false; }
+    if (!ok) { tell(VT('t.undoBlocked')); return; }
+    render(false); tell(VT('t.undone')); return;
+  }
+  if (studyLocked()) { tell(VT('t.undoBlocked')); return; }
+  const cur = studyProfile();
+  // 누른 직후와 지금이 다르면(다른 탭, 다른 동작, 계정에서 온 판) 아무것도 되쓰지 않는다.
+  if (!sameOn(cur, s.after, s.keys)) { tell(VT('t.undoStale')); return; }
+  studyWrite(studyDiff(s.after, s.before)(cur), (base) => sameOn(base, s.after, s.keys));
+  if (sameStudy(studyProfile(), cur)) { tell(VT('t.undoBlocked')); return; }
+  if (s.target) resetPathDraft(studyProfile().target);
+  render(false); tell(VT('t.undone'));
+}
+
+/** 내 길의 걸음 미리 보기: 사진, 사진 글, 띠만 바꾼다(판과 밀린 자리는 그대로). */
+function peekStep(i) {
+  if (S.page !== 'today') return false;
+  const V = vv(), p = roadPeek(V, i);
+  if (!p) return false;
+  const now = road(V.view, V.T).now;
+  S.peek = now && i === now - 1 ? null : i;
+  const cap = root.querySelector('#cap');
+  if (cap) cap.innerHTML = p.cap;
+  for (const b of root.querySelectorAll('[data-action="roadPeek"]')) {
+    const on = Number(b.dataset.id) === i, cls = String(b.getAttribute('class') || '').split(/\s+/).filter((c) => c && c !== 'peek');
+    if (on) cls.push('peek');
+    b.setAttribute('class', cls.join(' '));
+    b.setAttribute('aria-pressed', String(on));
+  }
+  hands?.showPhoto(p.photo, photoOf(p.photo));
+  if (cap) say(cap.textContent.replace(/\s+/g, ' ').trim());
+  return true;
+}
+/** ←→: 걸음, 서류 묶음, 과정, 연습 장면을 넘긴다. 넘긴 것이 있으면 true. */
+function stepSide(dir) {
+  if (S.page === 'today') {
+    const V = vv(), r = road(V.view, V.T), cur = S.peek ?? (r.now ? r.now - 1 : -1), i = Math.max(0, Math.min(r.steps.length - 1, cur + dir));
+    return i !== cur && peekStep(i);
+  }
+  if (S.page === 'path') {
+    const n = root.querySelectorAll('[data-action="docGroup"]').length;
+    if (!n) return false;
+    // 화면은 묶음 수에 맞춰 줄인 번호(screen)를 보이므로 그 번호에서 움직인다
+    const cur = Math.min(S.docGroup ?? 0, n - 1), i = Math.max(0, Math.min(n - 1, cur + dir));
+    if (i === cur) return false;
+    S.docGroup = i; render(false); showDocGroup(i, false); return true;
+  }
+  if (S.page === 'univ') {
+    const rows = programRows(vv().T);
+    if (!rows.length) return false;
+    const i = rows.findIndex((x) => x.id === S.peek), mine = rows.findIndex((x) => x.mine), at = i >= 0 ? i : Math.max(0, mine);
+    const to = Math.max(0, Math.min(rows.length - 1, at + dir));
+    if (to === at) return false;
+    S.peek = rows[to].id; render(false); return true;
+  }
+  if (S.page === 'practice') {
+    const list = practiceScenes(vv().T), i = Math.max(0, list.findIndex((x) => x.id === S.scene));
+    S.scene = list[(i + dir + list.length) % list.length].id; render(false); return true;
+  }
+  return false;
+}
+/** Esc: 시트를 닫거나, 미리 보던 걸음에서 지금 걸음으로 돌아온다. 한 일이 있으면 true. */
+function escapeKey() {
+  if (S.more) { S.more = false; render(false); root.querySelector('nav.tabbar')?.querySelector('[data-action="more"]')?.focus(); return true; }
+  if (S.page === 'today' && S.peek !== null) { const V = vv(), r = road(V.view, V.T); if (r.now) peekStep(r.now - 1); S.peek = null; return true; }
+  return false;
+}
+
+// ── 찾기(Ctrl K)의 줄: 화면, 과정, 서류, 소식, 정착 할 일, 공고. 줄을 고르면 화면 단추를 대신 누른다 ──
+const navBtn = (p) => root.querySelector('nav.nav')?.querySelector(`button[data-page="${p}"]`) || null;
+const openOut = (url) => { try { globalThis.open?.(url, '_blank', 'noopener,noreferrer'); } catch { /* 막힌 창: 줄의 링크로 연다 */ } };
+function openProgram(id) {
+  if (S.page === 'univ') {
+    S.open.add(`prog:${id}`); S.peek = id; render(false);
+    root.querySelector(`[data-action="rowOpen"][data-id="prog:${id}"]`)?.focus();
+    return;
+  }
+  run('univOpen', { dataset: { id } });
+}
+function openDoc(id) {
+  const row = root.querySelector(`[data-action="rowOpen"][data-id="doc:${id}"]`);
+  if (row) { S.open.add(`doc:${id}`); render(false); root.querySelector(`[data-action="rowOpen"][data-id="doc:${id}"]`)?.focus(); return; }
+  go('path');
+  root.querySelector(`[data-action="docToggle"][data-id="${id}"]`)?.focus();
+}
+function findItems() {
+  const V = vv(), { t } = V, out = [];
+  for (const [p, key, icon] of NAV) {
+    if ((p === 'univ' || p === 'path') && !STUDY_ON) continue;
+    const page = p === 'today' ? (state.onboarded ? 'today' : 'onboard') : p;
+    out.push({ group: t('find.gScreen'), label: t(key), icon: icon === 'docs' ? 'doc' : icon, top: true,
+      run: () => { const b = navBtn(page); if (b && !b.disabled) run(b.dataset.action, b); else run(p === 'ask' ? 'askOpen' : 'nav', { dataset: { page } }); } });
+  }
+  if (STUDY_ON) {
+    for (const r of programRows(V.T)) {
+      const pr = STUDY_PROGRAMS.find((x) => x.id === r.id), nm = pr ? splitProgramName(pr) : null;
+      out.push({ group: t('find.gUniv'), label: `${r.uni} ${r.name}`, sub: [r.city, r.due.date || r.due.text].filter(Boolean).join(', '), icon: 'univ', top: r.mine,
+        words: nm ? `${nm.uni.ko} ${nm.name.ko} ${nm.uni.en} ${nm.name.en}` : '', run: () => openProgram(r.id) });
+    }
+    const tg = road(V.view, V.T).target;
+    if (tg) for (const d of tg.set.mine) {
+      const x = docItem(d, V.T, tg.program);
+      out.push({ group: t('find.gDoc'), label: x.name, sub: x.tag || '', words: x.nameKo, icon: 'doc', run: () => openDoc(x.id) });
+    }
+  }
+  if (CHANNEL_ON) for (const p of CHANNEL_POSTS.slice(0, 60)) out.push({ group: t('find.gNews'), label: pick(p.title), icon: 'news', words: `${p.title.ko} ${p.title.en}`, run: () => run('postOpen', { dataset: { id: p.id } }) });
+  for (const i of stayToday(V.arrival, V.T).plan.items) {
+    out.push({ group: t('find.gTask'), label: pick(i.title), sub: i.dueDate ? V.T.md(i.dueDate) : '', icon: 'settle', words: `${i.title.ko} ${i.title.en}`,
+      run: () => { go('arrival'); root.querySelector(`[data-action="arrivalToggle"][data-id="${i.id}"]`)?.focus(); } });
+  }
+  for (const j of jobRows(V.feed, V.T, 40).rows) out.push({ group: t('find.gJob'), label: j.title, sub: j.co, icon: 'jobs', run: () => openOut(j.url) });
+  return out;
+}
+/** 찾기의 맨 끝 줄: 두 글자부터 「물어보기」. 고르면 공식 자료에서 찾고 물어보기를 연다. */
+const askRow = (raw) => [{ group: VT('nav.ask'), label: VT('find.ask', { q: raw }), icon: 'ask', run: () => evidenceAsk(raw, true) }];
+/** 근거 찾기 기록은 그 물음을 쓴 문서 주인에게만 보인다(같은 탭에서 계정을 바꾸면 앞 사람의 물음이 남지 않는다). */
+function evNow() { return S.ev && S.ev.owner === ownerKey() ? S.ev : null; }
+/** 공식 자료에서 찾기(evidence.mjs): 받아 둔 자료 안에서만 찾고, 쓴 글은 이 탭 메모리에만 둔다. */
+function evidenceAsk(raw, open = false) {
+  const q = String(raw || '').trim();
+  if (!q) { root.querySelector('#ev-q')?.focus(); return; }
+  const r = findEvidence(q, { lang: state.lang, programs: STUDY_PROGRAMS, rules: rulesAt(RULES, new Date()), target: studyProfile().target, now: new Date() });
+  S.ev = { owner: ownerKey(), asked: [r, ...(evNow()?.asked || [])].slice(0, 20), cur: 0 };
+  if (open && S.page !== 'ask') { const b = navBtn('ask'); run('askOpen', b || { dataset: { page: 'ask' } }); }
+  else render(false);
+  root.querySelector('#ev-q')?.focus();
+  say(r.hits.length ? `${VT(r.hits[0].program ? 'q.inGuide' : 'q.inNotice')}: ${r.hits[0].line}` : VT('q.none'));
+}
+/** 오른쪽 클릭(휴대폰은 길게 누르기) 메뉴: 그 줄의 동작, 공식 원문, 링크 복사. */
+function copyLink(url) {
+  const done = (ok) => tell(ok ? VT('t.copied') : t('copyFail'));
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(() => done(true), () => done(false));
+  else done(false);
+}
+function rowMenu(li) {
+  const key = li.getAttribute('data-row') || '', out = [];
+  const opener = li.querySelector('[data-action="rowOpen"]');
+  const tog = (k) => ({ label: VT(S.open.has(k) ? 'menu.less' : 'menu.detail'), icon: 'fwd', run: () => run('rowOpen', root.querySelector(`[data-action="rowOpen"][data-id="${k}"]`) || { dataset: { id: k } }) });
+  const src = (url) => (url ? [{ label: VT('menu.source'), icon: 'ext', run: () => openOut(url) }, { label: VT('menu.copy'), icon: 'copy', run: () => copyLink(url) }] : []);
+  if (key.startsWith('prog:')) {
+    const id = key.slice(5), p = STUDY_PROGRAMS.find((x) => x.id === id), cur = studyProfile();
+    if (!p) return [];
+    out.push(tog(key));
+    out.push({ label: VT(cur.target === id ? 'd.stop' : 'act.choose'), icon: 'road', run: () => run('pathPick', { dataset: { id } }) });
+    out.push({ label: VT(cur.compare.includes(id) ? 'act.uncompare' : 'act.compare'), icon: 'compare', run: () => run('studyCompare', { dataset: { id } }) });
+    out.push({ label: VT('more.full'), icon: 'univ', run: () => run('univOpen', { dataset: { id } }) });
+    return [...out, ...src(p.source?.url)];
+  }
+  if (key.startsWith('doc:')) {
+    const id = key.slice(4), V = vv(), tg = road(V.view, V.T).target, d = tg?.set.all.find((x) => x.id === id);
+    if (opener) out.push(tog(key));
+    const ck = li.querySelector('[data-action="docToggle"]');
+    if (ck) out.push({ label: ck.getAttribute('aria-label') || VT('keys.mark'), icon: 'check', run: () => run('docToggle', ck) });
+    const url = d ? (tg.set.visa?.docs?.some((x) => x.id === id) ? tg.set.visa.source?.url : tg.set.program?.source?.url || tg.program.source?.url) : '';
+    return [...out, ...src(url)];
+  }
+  const a = li.querySelector('a[href]');
+  if (a) return src(a.getAttribute('href'));
+  const b = li.querySelector('button[data-action]');
+  if (b) return [{ label: VT('menu.detail'), icon: 'fwd', run: () => run(b.dataset.action, b) }];
+  return [];
+}
 
 function sayStudyCount() {
   say(studyCountSay(studyView()));
@@ -1674,10 +1950,8 @@ Object.assign(ACT, {
 });
 root.addEventListener('click', (e) => {
   const el = e.target.closest('button[data-action]');
-  if (!el || el.disabled || !ACT[el.dataset.action]) return;
-  if (STUDY_WRITE_ACTS.has(el.dataset.action) && studyLocked()) { const m = studyStoreNote(); S.flash = esc(m); render(false); say(m); return; }
-  const fail = (err) => { const m = getAccountErrorMessage(err, state.lang); S.flash = esc(m); render(false); say(m); };
-  try { Promise.resolve(ACT[el.dataset.action](el)).catch(fail); } catch (err) { fail(err); }
+  if (!el) return;
+  run(el.dataset.action, el);
 });
 function feeEvent(event) {
   return S.page === 'path' && root.contains(event.target) &&
@@ -1745,6 +2019,48 @@ root.addEventListener('input', (e) => {
     if (S.error === 'needBody' && e.target.value.trim()) { S.error = null; e.target.removeAttribute('aria-invalid'); const err = root.querySelector('#edit-err'); if (err) err.textContent = ''; }
   }
 });
+// 내 길(유학 중) 날짜 칸: 자판으로 친 날짜는 칸을 떠나거나 Enter를 누를 때 확정한다. 치는 동안 브라우저가 내는 change
+// (연도 첫 숫자의 0002년, 연-월-일 순서에서 일 첫 숫자의 1일)로 저장하고 판을 다시 그리면 칸이 새로 만들어져 치던 날짜가
+// 지워지거나 덜 친 날짜가 저장된다(검수 path-c-move-1216b Opus 대체 F1). 확정한 날이 저장되면 판을 다시 그리고,
+// 넣을 수 없는 날짜면 칸은 그대로 두고 정착 화면과 같은 까닭 글을 칸 아래에 붙인다.
+// 다른 단추를 누르며 칸을 떠나면 날짜는 바로 저장하고 판은 그 click이 끝난 뒤에 다시 그린다(먼저 그리면 누른 단추가 바뀌어 click이 사라진다).
+let arrTyped = null, arrPointing = false, arrLater = null;
+const isTodayArrival = (el) => S.page === 'today' && el?.id === 'today-arr-date';
+function commitTodayArrival(el, later = false) {
+  arrTyped = null;
+  const before = JSON.stringify(arrivalCtl.snapshot() ?? null);
+  if (!arrivalCtl.change(el)) return;
+  if (JSON.stringify(arrivalCtl.snapshot() ?? null) === before) { todayArrivalError(el); return; }
+  if (later) arrLater = { at: renders }; else render(false);
+}
+function flushTodayArrival() {
+  const w = arrLater; arrLater = null;
+  if (w && w.at === renders) render(false);
+}
+/** 내 길 날짜 칸 아래의 까닭 글을 붙이거나 뗀다. 칸은 다시 만들지 않는다. */
+function todayArrivalError(input) {
+  const msg = arrivalCtl.dateError(), box = input.closest('.date-pick');
+  let p = root.querySelector('#s90-err');
+  if (!msg || !box) { p?.remove(); return; }
+  if (!p) {
+    p = document.createElement('p');
+    p.setAttribute('id', 's90-err'); p.setAttribute('class', 'err'); p.setAttribute('role', 'alert');
+    box.appendChild(p);
+  }
+  p.textContent = msg;
+}
+root.addEventListener('pointerdown', () => { arrPointing = true; }, true);
+const arrPointerUp = () => { arrPointing = false; if (arrLater) setTimeout(flushTodayArrival, 0); };
+root.addEventListener('pointerup', arrPointerUp, true);
+globalThis.addEventListener?.('pointerup', arrPointerUp, true);
+globalThis.addEventListener?.('pointercancel', arrPointerUp, true);
+root.addEventListener('focusout', (e) => {
+  const el = e.target;
+  if (!isTodayArrival(el) || arrTyped !== el) return;
+  if (arrPointing) { commitTodayArrival(el, true); return; }
+  // Tab으로 떠나면 초점이 다음 자리로 옮겨 간 뒤에 확정한다(그래야 다시 그린 뒤에도 그 자리를 지킨다).
+  setTimeout(() => { if (root.contains(el) && isTodayArrival(el) && arrTyped === el) commitTodayArrival(el); }, 0);
+});
 root.addEventListener('change', (e) => {
   const a = e.target.dataset.action;
   if (feeEvent(e)) return;
@@ -1766,9 +2082,19 @@ root.addEventListener('change', (e) => {
   }
   if (askCtl.change(e.target)) return;
   if (settleCtl.change(e.target)) return;
-  if (arrivalCtl.change(e.target) || ladderCtl.change(e.target)) return;
+  // 내 길 날짜 칸: 자판으로 치는 동안(칸에 초점이 있고 자판을 친 뒤)의 change는 치는 중이다. 달력에서 고른 날짜는 바로 확정한다.
+  if (isTodayArrival(e.target)) { if (arrTyped !== e.target || document.activeElement !== e.target) commitTodayArrival(e.target); return; }
+  if (arrivalCtl.change(e.target)) { if (S.page === 'today') render(false); return; }
+  if (ladderCtl.change(e.target)) return;
   if (careCtl.change(e.target)) return;
-  if (a === 'loc') { if (session.status().canEdit) S.draft.location = e.target.value; }
+  if (a === 'loc') {
+    const v = e.target.value;
+    if (v !== state.location) {
+      if (canChoose() && choose(updateProfile(state, { location: v }))) { S.draft = newDraft(); render(false); say(`${VT('me.where')}: ${VT(`me.${v}`)}`); }
+      // 못 바꿨으면(잠김, 저장 실패) 선택 칸을 지금 값으로 다시 그리고, choose가 남긴 까닭(S.flash)을 보인다.
+      else { render(false); root.querySelector('[data-action="loc"]')?.focus(); }
+    }
+  }
   else if (a === 'jobBoard') { S.jobBoard = e.target.value || 'all'; S.jobPage = 0; render(false); root.querySelector('[data-action="jobBoard"]')?.focus(); }
   else if (a === 'savedJobs') { S.onlySaved = !!e.target.checked; S.jobPage = 0; render(false); root.querySelector('[data-action="savedJobs"]')?.focus(); }
   else if (a === 'topic') { S.help = e.target.value; S.copyMsg = null; render(false); root.querySelector('#topic')?.focus(); }
@@ -1795,22 +2121,27 @@ root.addEventListener('change', (e) => {
 });
 root.addEventListener('submit', (e) => {
   if (feeEvent(e)) return;
+  if (e.target?.getAttribute?.('data-form') === 'ev') { e.preventDefault(); evidenceAsk(e.target.querySelector('#ev-q')?.value || ''); return; }
   if (!e.target.classList?.contains('jobs-filters')) return;
   e.preventDefault();
   ACT.searchJobs();
 });
 root.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'job-query') { e.preventDefault(); ACT.searchJobs(); return; }
+  if (isTodayArrival(e.target)) {
+    if (e.key === 'Enter') { e.preventDefault(); commitTodayArrival(e.target); return; }
+    if (e.key?.length === 1 || ['ArrowUp', 'ArrowDown', 'Backspace', 'Delete'].includes(e.key)) arrTyped = e.target;
+  }
   if (settleCtl.key(e)) return;
   const el = e.target.closest?.('.goal-choice');
   if (!el || !['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return;
   e.preventDefault();
   const all = [...root.querySelectorAll('.goal-choice')], i = all.indexOf(el);
   const n = all[(i + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
-  if (n.disabled) return;
-  (n.dataset.action === 'setGoal' ? ACT.setGoal : ACT.pickGoal)(n);
+  try { n.focus({ preventScroll: false }); } catch { n.focus(); }
 });
 
+hands = createHands({ doc: document, win: globalThis, root, run, items: findItems, askRow, step: stepSide, escape: escapeKey, rowMenu, t: VT, onUndoGone: () => { undoSlot = null; } });
 S.draft = newDraft();
 arrivalHashPending = consumeArrivalHash();
 render(false);
