@@ -249,6 +249,19 @@
       "원문": "docs/현장노트/시험_화면확인.md#pc-앱-본체의-nodecrypto-호출을-node에서만-시험하면-electronboringssl에-없는-셈을-놓친다-2026-11-23-claude--솔리오-백업-t30"
     },
     {
+      "id": "DEP-PC-04",
+      "단계": ["배포", "PC앱"],
+      "도구": ["freeze-platform-release.cjs", "assemble-platform-release.cjs", "release-gap.cjs", "publish-platform-release.cjs"],
+      "스택": "solio_signed_feed",
+      "상태": "활성",
+      "중요도": "높음",
+      "확인일": "2026-12-17",
+      "유통일": 60,
+      "제목": "master에 올린 desktop 고침은 PC 판을 내는 세션이 얹은 파일만 앱에 실린다",
+      "행동": "동결 직후 node desktop/tools/release-gap.cjs --release=<동결 폴더>로 이번 판에 안 실리는 master 고침을 보고, 싣지 않는 고침은 트랙 남은 일로 둔다. 조립 도구도 끝에 같은 목록을 낸다. 「앱에만 있는 줄」이 나온 파일은 master 판으로 덮기 전에 앱 쪽에서만 고친 줄인지 본다.",
+      "원문": "docs/현장노트/배포_공개.md#좁은-범위로-pc-판을-내며-held로-뺀-남의-고침이-기존-실패로-넘어가-라이브에-안-실린다--공개-판과-견주는-비교로는-못-잡는다-2026-10-31-claude"
+    },
+    {
       "id": "DEP-RET-01",
       "단계": ["배포", "회사서버"],
       "도구": ["company-release", "ha-rearm"],

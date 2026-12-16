@@ -107,5 +107,9 @@ function parseArgs(args){
     const name=({out:'output','artifact-root':'artifactRoot','remote-assets':'remoteAssets'})[key]||key;assert(result[name]===undefined,'Repeated argument');result[name]=value;
   }return result;
 }
-if(require.main===module){try{const {manifest,...summary}=assemble(parseArgs(process.argv.slice(2)));console.log(JSON.stringify(summary));}catch(error){console.error(error.message);process.exitCode=1;}}
+// 조립을 마치면 이번 판에 안 실리는 master 고침을 stderr로 보여 준다(release-gap.cjs). 조립 결과와 stdout JSON은 그대로이고,
+// 점검이 실패해도 조립은 그대로 끝난다. 판은 내는 세션이 고른 파일만 실으니 여기 나온 고침은 트랙에 남은 일로 둔다.
+// 공개 사본의 도구 자리에는 견줄 master가 없어 점검 파일도 두지 않으니 그때는 말없이 건너뛴다.
+function showGap(release){if(!fs.existsSync(path.join(__dirname,'release-gap.cjs')))return;try{const gap=require('./release-gap.cjs');process.stderr.write(gap.formatGap(gap.findGap({release:gap.folderRelease(path.resolve(release),'이번에 조립한 판')}))+'\n');}catch(error){process.stderr.write('앱에 빠진 고침 점검을 건너뛰었다: '+error.message+'\n');}}
+if(require.main===module){try{const args=parseArgs(process.argv.slice(2)),{manifest,...summary}=assemble(args);console.log(JSON.stringify(summary));showGap(args.release);}catch(error){console.error(error.message);process.exitCode=1;}}
 module.exports={assemble,parseArgs,TARGETS};
