@@ -1,0 +1,3748 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SOLIO 2027년 1월 가상 일정 체험</title>
+<style>
+/*@@fonts@@*/
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f6f6f6;
+  --surface-alt: #ededed;
+  --ink: #0b0b0b;
+  --ink-mid: #4a4a4a;
+  --ink-soft: #6e6e6e;
+  --line: rgba(11, 11, 11, 0.14);
+  --line-strong: #0b0b0b;
+  --accent: #fed027;
+  --kr: 'SUIT Variable', 'SUIT', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  --num: 'Inter Tight', 'SUIT Variable', 'SUIT', system-ui, sans-serif;
+  --logo: 'SYNK Latin', 'Inter Tight', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--kr);
+  font-size: 15px;
+  line-height: 1.55;
+  letter-spacing: -0.015em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.topbar :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ico {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.app {
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto auto auto 1fr auto;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.topbar {
+  background: #0b0b0b;
+  color: #ffffff;
+  border-bottom: 1px solid #0b0b0b;
+  padding: 0 20px;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.topbar-left,
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand {
+  font-family: var(--logo);
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+}
+
+.top-sep {
+  width: 1px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.top-context {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.top-clock {
+  font-family: var(--num);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.sim-badge {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: transparent;
+  white-space: nowrap;
+}
+
+.top-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.kbd-hint {
+  font-family: var(--num);
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.68);
+  padding-left: 2px;
+}
+
+.mobile-tabs {
+  display: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.mobile-tab {
+  flex: 1 1 50%;
+  min-height: 44px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink-mid);
+  border-right: 1px solid var(--line);
+}
+
+.mobile-tab:last-child {
+  border-right: 0;
+}
+
+.mobile-tab[aria-selected="true"] {
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 750;
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+.notice-bar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line-strong);
+  padding: 8px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.notice-text {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.notice-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--ink);
+  background: var(--bg);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.mini-btn:hover {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: clamp(360px, 31vw, 460px) 1fr;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pane-list {
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+}
+
+.pane-detail {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+}
+
+.list-head {
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--surface);
+}
+
+.list-head-kicker {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  letter-spacing: 0.02em;
+  margin-bottom: 3px;
+}
+
+.list-head-title {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.list-section-label {
+  padding: 9px 20px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.step-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.step-item {
+  border-bottom: 1px solid var(--line);
+}
+
+.step-btn {
+  width: 100%;
+  padding: 15px 20px;
+  display: grid;
+  grid-template-columns: 76px 1fr auto;
+  align-items: baseline;
+  gap: 12px;
+  background: var(--bg);
+  transition: background-color 120ms ease;
+  position: relative;
+}
+
+.step-btn:hover {
+  background: var(--surface);
+}
+
+.step-btn[aria-current="step"] {
+  background: var(--surface);
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+
+.step-btn.is-preview {
+  color: var(--ink-mid);
+  background: #fafafa;
+}
+
+.step-btn.is-preview:hover {
+  background: #f2f2f2;
+}
+
+.step-btn.is-locked {
+  color: var(--ink-soft);
+}
+
+.step-btn.is-halted {
+  color: var(--ink-soft);
+  background: #fafafa;
+}
+
+.step-date {
+  font-family: var(--num);
+  font-size: 13px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.step-btn.is-preview .step-date,
+.step-btn.is-halted .step-date {
+  color: var(--ink-soft);
+}
+
+.step-weekday {
+  font-family: var(--kr);
+  font-weight: 650;
+  margin-left: 3px;
+}
+
+.step-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.step-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.step-title {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.step-btn.is-halted .step-title {
+  text-decoration: line-through;
+}
+
+.step-sub {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.step-tag {
+  font-family: var(--num);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  white-space: nowrap;
+  align-self: center;
+}
+
+.step-tag.tag-muted {
+  border-color: var(--line);
+  color: var(--ink-soft);
+}
+
+.step-tag.tag-solid {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+
+.detail-wrap {
+  max-width: 920px;
+  padding: 22px 32px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.mobile-back-row {
+  display: none;
+}
+
+.detail-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.detail-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  letter-spacing: 0.01em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.detail-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 650;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+}
+
+.tool-btn:hover {
+  background: var(--surface);
+}
+
+.detail-h1 {
+  font-size: clamp(22px, 2.3vw, 29px);
+  font-weight: 750;
+  line-height: 1.24;
+  letter-spacing: -0.03em;
+}
+
+.detail-summary {
+  font-size: 15px;
+  color: var(--ink-mid);
+  line-height: 1.55;
+}
+
+.context-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--line-strong);
+}
+
+.context-cell {
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.context-cell + .context-cell {
+  border-left: 1px solid var(--line-strong);
+  background: var(--surface);
+}
+
+.cell-label {
+  font-size: 11.5px;
+  font-weight: 750;
+  color: var(--ink-soft);
+  letter-spacing: 0.02em;
+}
+
+.cell-body {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.timeline-box {
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+}
+
+.timeline-head {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.timeline-title {
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.timeline-live {
+  font-family: var(--num);
+  font-size: 13px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-body {
+  padding: 14px 16px 12px;
+}
+
+.ruler-scale {
+  position: relative;
+  height: 24px;
+  border-bottom: 1px solid var(--ink);
+}
+
+.ruler-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ruler-tick.is-first {
+  transform: translateX(0);
+  align-items: flex-start;
+}
+
+.ruler-tick.is-last {
+  transform: translateX(-100%);
+  align-items: flex-end;
+}
+
+.ruler-num {
+  font-family: var(--num);
+  font-size: 11px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.ruler-mark {
+  width: 1px;
+  height: 7px;
+  background: var(--ink);
+}
+
+.ruler-half {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 4px;
+  background: rgba(11, 11, 11, 0.35);
+}
+
+.ruler-tracks {
+  position: relative;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+}
+
+.ruler-gridlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ruler-gridline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(11, 11, 11, 0.08);
+}
+
+.track-row {
+  position: relative;
+  height: 38px;
+  border-bottom: 1px solid var(--line);
+}
+
+.track-block {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.block-lunch {
+  background: var(--surface);
+  border: 1px solid var(--ink);
+  color: var(--ink);
+}
+
+.block-personal {
+  background: var(--surface-alt);
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.block-conflict {
+  background: repeating-linear-gradient(
+    -45deg,
+    #ffffff,
+    #ffffff 4px,
+    #0b0b0b 4px,
+    #0b0b0b 5.5px
+  );
+  border: 1.5px solid #0b0b0b;
+  color: #0b0b0b;
+  justify-content: center;
+}
+
+.conflict-tag {
+  background: #ffffff;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 800;
+  border: 1px solid #0b0b0b;
+}
+
+.block-travel {
+  background: repeating-linear-gradient(
+    90deg,
+    #f6f6f6,
+    #f6f6f6 3px,
+    #dcdcdc 3px,
+    #dcdcdc 6px
+  );
+  border: 1px dashed #0b0b0b;
+  color: #0b0b0b;
+  justify-content: center;
+  font-size: 10.5px;
+}
+
+.block-selected {
+  background: #0b0b0b;
+  color: #ffffff;
+  border: 1px solid #0b0b0b;
+  font-family: var(--num);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  justify-content: center;
+}
+
+.block-ghost {
+  border: 1px dashed rgba(11, 11, 11, 0.38);
+  color: var(--ink-soft);
+  background: rgba(11, 11, 11, 0.02);
+  justify-content: center;
+  font-family: var(--num);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.block-ghost:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.timeline-legend {
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  background: #fafafa;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 11.5px;
+  color: var(--ink-mid);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.swatch {
+  width: 12px;
+  height: 12px;
+  border: 1px solid #0b0b0b;
+  display: inline-block;
+}
+
+.swatch-lunch {
+  background: var(--surface);
+}
+
+.swatch-personal {
+  background: var(--surface-alt);
+}
+
+.swatch-conflict {
+  background: repeating-linear-gradient(
+    -45deg,
+    #ffffff,
+    #ffffff 3px,
+    #0b0b0b 3px,
+    #0b0b0b 4.5px
+  );
+}
+
+.swatch-travel {
+  border-style: dashed;
+  background: #eaeaea;
+}
+
+.swatch-selected {
+  background: #0b0b0b;
+}
+
+.pref-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.pref-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pref-label {
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--ink);
+}
+
+.swap-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--ink);
+  background: var(--bg);
+}
+
+.swap-btn:hover {
+  background: var(--surface);
+}
+
+.depart-readout {
+  font-size: 13px;
+  color: var(--ink-mid);
+}
+
+.depart-readout strong {
+  font-family: var(--num);
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.option-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.option-card {
+  border: 1px solid var(--line-strong);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--bg);
+  position: relative;
+}
+
+.option-card:hover {
+  background: var(--surface);
+}
+
+.option-card[aria-checked="true"] {
+  box-shadow: inset 0 0 0 1px var(--ink);
+  background: var(--surface);
+}
+
+.option-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.option-period {
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--ink-mid);
+}
+
+.option-state {
+  font-size: 11px;
+  font-weight: 750;
+  padding: 2px 6px;
+  border: 1px solid var(--ink);
+}
+
+.option-card[aria-checked="true"] .option-state {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.option-time {
+  font-family: var(--num);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.option-meta {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.option-note {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.action-bar {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  background: var(--accent);
+  color: #0b0b0b;
+  border: 1px solid #0b0b0b;
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.btn-primary:hover {
+  filter: brightness(0.96);
+}
+
+.app.has-modal .pane-detail .btn-primary {
+  background: var(--surface-alt);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.btn-secondary:hover {
+  background: var(--surface);
+}
+
+.task-list {
+  border-top: 1px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+}
+
+.task-row {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.task-time {
+  font-family: var(--num);
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.task-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.task-title {
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.draft-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+  padding: 2px 6px;
+}
+
+.task-body {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink-mid);
+  white-space: pre-line;
+  background: var(--surface);
+  border-left: 2px solid var(--ink);
+  padding: 12px 14px;
+}
+
+.outcome-panel {
+  border: 1px solid var(--ink);
+  background: var(--surface);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.outcome-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.outcome-title {
+  font-size: 15px;
+  font-weight: 750;
+}
+
+.outcome-hint {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.outcome-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.outcome-btn {
+  padding: 12px 14px;
+  border: 1px solid var(--ink);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.outcome-btn:hover {
+  background: var(--surface-alt);
+}
+
+.outcome-btn[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+  background: var(--bg);
+}
+
+.outcome-btn.is-primary-choice {
+  background: var(--accent);
+}
+
+.app.has-modal .outcome-btn.is-primary-choice {
+  background: var(--bg);
+}
+
+.outcome-btn-name {
+  font-size: 14px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.outcome-btn-desc {
+  font-size: 12px;
+  color: var(--ink-mid);
+  line-height: 1.4;
+}
+
+.state-banner {
+  border: 1px solid var(--ink);
+  padding: 16px 18px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.state-banner-title {
+  font-size: 15.5px;
+  font-weight: 800;
+}
+
+.state-banner-desc {
+  font-size: 13.5px;
+  color: var(--ink-mid);
+}
+
+.statusbar {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  min-height: 34px;
+  padding: 6px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--ink-mid);
+}
+
+.status-left {
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.status-right {
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 11, 11, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 50;
+}
+
+.modal-box {
+  width: min(560px, 100%);
+  max-height: 86dvh;
+  background: var(--bg);
+  border: 2px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-head {
+  padding: 14px 18px;
+  background: #0b0b0b;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modal-title {
+  font-size: 15px;
+  font-weight: 750;
+}
+
+.modal-close {
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.modal-body {
+  padding: 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--ink);
+}
+
+.compare-col {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.compare-col + .compare-col {
+  border-left: 1px solid var(--ink);
+  background: var(--surface);
+}
+
+.compare-kicker {
+  font-size: 11.5px;
+  font-weight: 750;
+  color: var(--ink-soft);
+}
+
+.compare-time {
+  font-family: var(--num);
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.compare-sub {
+  font-size: 12.5px;
+  color: var(--ink-mid);
+}
+
+.modal-foot {
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.goto-group-title {
+  font-size: 11.5px;
+  font-weight: 750;
+  color: var(--ink-soft);
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.goto-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-strong);
+}
+
+.goto-item {
+  width: 100%;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 650;
+  background: var(--bg);
+}
+
+.goto-item:last-child {
+  border-bottom: 0;
+}
+
+.goto-item:hover,
+.goto-item.is-active {
+  background: var(--surface);
+}
+
+.goto-item.is-active {
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+
+.goto-meta {
+  font-family: var(--num);
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.ctx-menu {
+  position: fixed;
+  z-index: 60;
+  width: 248px;
+  background: var(--bg);
+  border: 1.5px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+}
+
+.ctx-item {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 650;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bg);
+}
+
+.ctx-item:last-child {
+  border-bottom: 0;
+}
+
+.ctx-item:hover:not(:disabled),
+.ctx-item:focus-visible {
+  background: var(--surface);
+}
+
+.ctx-sep {
+  height: 1px;
+  background: var(--ink);
+}
+
+@media (max-width: 860px) {
+  .topbar {
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .topbar-left {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .topbar-right {
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .kbd-hint,
+  .status-right {
+    display: none;
+  }
+
+  .top-btn {
+    min-height: 38px;
+    padding: 0 9px;
+  }
+
+  .mobile-tabs {
+    display: flex;
+  }
+
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace[data-mobile-pane="detail"] .pane-list {
+    display: none;
+  }
+
+  .workspace[data-mobile-pane="list"] .pane-detail {
+    display: none;
+  }
+
+  .pane-list {
+    border-right: 0;
+  }
+
+  .detail-wrap {
+    padding: 16px 14px 32px;
+    gap: 16px;
+  }
+
+  .mobile-back-row {
+    display: flex;
+  }
+
+  .mobile-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--ink);
+    background: var(--surface);
+    font-size: 13.5px;
+    font-weight: 750;
+  }
+
+  .context-grid,
+  .option-grid,
+  .outcome-buttons,
+  .compare-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .context-cell + .context-cell,
+  .compare-col + .compare-col {
+    border-left: 0;
+    border-top: 1px solid var(--ink);
+  }
+
+  .timeline-body {
+    padding: 12px 10px 10px;
+  }
+
+  .ruler-num {
+    font-size: 10px;
+  }
+
+  .task-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .step-btn,
+  .tool-btn,
+  .swap-btn,
+  .mini-btn,
+  .outcome-btn,
+  .goto-item {
+    min-height: 44px;
+  }
+
+  .notice-bar {
+    padding: 8px 12px;
+    flex-wrap: wrap;
+  }
+
+  .statusbar {
+    padding: 6px 12px;
+  }
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar,
+.mobile-tabs,
+.notice-bar,
+.statusbar {
+  flex: 0 0 auto;
+}
+
+.workspace {
+  flex: 1 1 0%;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.pane-list,
+.pane-detail {
+  min-height: 0;
+  height: 100%;
+}
+
+.tool-btn,
+.swap-btn,
+.btn-primary,
+.btn-secondary,
+.option-state,
+.option-time,
+.draft-tag,
+.ruler-tick,
+.ruler-num,
+.top-clock,
+.timeline-live {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.detail-topbar,
+.detail-kicker {
+  flex-wrap: wrap;
+}
+
+.detail-tools {
+  flex-shrink: 0;
+}
+
+.detail-wrap {
+  padding: 18px 28px 28px;
+  gap: 14px;
+}
+
+.ruler-tick.is-last {
+  left: auto !important;
+  right: 0;
+  transform: none;
+}
+
+.ruler-tracks {
+  container-type: inline-size;
+}
+
+.track-block {
+  padding: 0 4px;
+  font-size: 11px;
+}
+
+.block-ghost {
+  z-index: 2;
+}
+
+.swatch-ghost {
+  border-style: dashed;
+  border-color: rgba(11, 11, 11, 0.55);
+  background: rgba(11, 11, 11, 0.03);
+}
+
+@container (max-width: 640px) {
+  .track-label {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .topbar {
+    padding: 6px 10px;
+    min-height: 42px;
+    gap: 6px;
+  }
+
+  .top-sep,
+  .top-date {
+    display: none;
+  }
+
+  .top-btn {
+    min-height: 32px;
+    height: 32px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .mobile-tabs,
+  .mobile-tab {
+    min-height: 38px;
+    font-size: 13px;
+  }
+
+  .detail-wrap {
+    padding: 10px 12px 18px;
+    gap: 9px;
+  }
+
+  .detail-topbar {
+    padding-bottom: 6px;
+    gap: 6px 8px;
+  }
+
+  .tool-btn,
+  .swap-btn,
+  .mini-btn {
+    min-height: 32px;
+    height: 32px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+
+  .detail-h1 {
+    font-size: 18.5px;
+  }
+
+  .context-cell {
+    padding: 7px 10px;
+    gap: 2px;
+  }
+
+  .cell-label {
+    font-size: 11px;
+  }
+
+  .cell-body {
+    font-size: 12.5px;
+    line-height: 1.38;
+  }
+
+  .timeline-head {
+    padding: 6px 10px;
+    gap: 4px 8px;
+  }
+
+  .timeline-title,
+  .timeline-live {
+    font-size: 12px;
+  }
+
+  .timeline-body {
+    padding: 8px 10px 6px;
+  }
+
+  .ruler-scale {
+    height: 18px;
+  }
+
+  .track-row {
+    height: 26px;
+  }
+
+  .timeline-legend {
+    padding: 6px 10px;
+    gap: 5px 10px;
+    font-size: 11px;
+  }
+
+  .track-label {
+    display: none;
+  }
+
+  .pref-bar {
+    gap: 6px 8px;
+  }
+
+  .pref-label,
+  .depart-readout {
+    font-size: 12px;
+  }
+
+  .option-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .option-card {
+    padding: 9px 10px;
+    gap: 3px;
+  }
+
+  .option-period,
+  .option-meta {
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+
+  .option-note {
+    font-size: 11.5px;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .option-time {
+    font-size: 17px;
+  }
+
+  .action-bar {
+    padding-top: 10px;
+    gap: 8px;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    min-height: 40px;
+    font-size: 13.5px;
+  }
+}
+
+@media (max-width: 350px) {
+  .option-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+</head>
+<body>
+<div id="svg-bank" hidden>
+  <svg id="ico-search" class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+    <circle cx="7" cy="7" r="4.5"></circle>
+    <line x1="10.5" y1="10.5" x2="14" y2="14"></line>
+  </svg>
+  <svg id="ico-reset" class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+    <polyline points="4.5 2.5 2 5 4.5 7.5"></polyline>
+    <path d="M2.5 5H9.5C12 5 13.5 6.7 13.5 9C13.5 11.3 12 13 9.5 13H5"></path>
+  </svg>
+  <svg id="ico-swap" class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+    <polyline points="11 2.5 13.5 5 11 7.5"></polyline>
+    <line x1="2.5" y1="5" x2="13" y2="5"></line>
+    <polyline points="5 8.5 2.5 11 5 13.5"></polyline>
+    <line x1="13.5" y1="11" x2="3" y2="11"></line>
+  </svg>
+  <svg id="ico-arrow-right" class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+    <line x1="2.5" y1="8" x2="13" y2="8"></line>
+    <polyline points="9 4 13.5 8 9 12"></polyline>
+  </svg>
+  <svg id="ico-arrow-left" class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+    <line x1="13.5" y1="8" x2="3" y2="8"></line>
+    <polyline points="7 4 2.5 8 7 12"></polyline>
+  </svg>
+  <svg id="ico-lock" class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+    <rect x="3" y="7" width="10" height="7"></rect>
+    <path d="M5 7V4.8C5 3.2 6.3 2 8 2C9.7 2 11 3.2 11 4.8V7"></path>
+  </svg>
+  <svg id="ico-check" class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" aria-hidden="true">
+    <polyline points="2.5 8.5 6.2 12 13.5 4"></polyline>
+  </svg>
+  <svg id="ico-menu" class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+    <line x1="2.5" y1="4" x2="13.5" y2="4"></line>
+    <line x1="2.5" y1="8" x2="13.5" y2="8"></line>
+    <line x1="2.5" y1="12" x2="13.5" y2="12"></line>
+  </svg>
+  <svg id="ico-close" class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+    <line x1="3.5" y1="3.5" x2="12.5" y2="12.5"></line>
+    <line x1="12.5" y1="3.5" x2="3.5" y2="12.5"></line>
+  </svg>
+</div>
+
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="brand">SOLIO</span>
+      <span class="top-sep" aria-hidden="true"></span>
+      <div class="top-context" aria-label="현재 기준 시각">
+        <span class="top-date" id="top-date">2027년 1월</span>
+        <span class="top-clock" id="top-clock">09:00</span>
+      </div>
+      <span class="sim-badge">가상 일정 체험</span>
+    </div>
+    <div class="topbar-right">
+      <button type="button" class="top-btn" id="btn-goto" aria-haspopup="dialog">
+        <span id="slot-ico-search"></span>
+        <span>찾아가기</span>
+        <span class="kbd-hint">Ctrl+K</span>
+      </button>
+      <button type="button" class="top-btn" id="btn-restart">
+        <span id="slot-ico-reset"></span>
+        <span>다시 시작</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="mobile-tabs" id="mobile-tabs" role="tablist" aria-label="화면 전환">
+    <button type="button" class="mobile-tab" id="tab-list" role="tab" aria-selected="false">주간 목록</button>
+    <button type="button" class="mobile-tab" id="tab-detail" role="tab" aria-selected="true">일정 상세</button>
+  </div>
+
+  <div class="notice-bar" id="notice-bar" role="status" aria-live="polite" hidden>
+    <span class="notice-text" id="notice-text"></span>
+    <div class="notice-actions" id="notice-actions"></div>
+  </div>
+
+  <main class="workspace" id="workspace" data-mobile-pane="detail">
+    <nav class="pane-list" id="pane-list" aria-label="일정 순서 목록"></nav>
+    <section class="pane-detail" id="pane-detail" aria-label="일정 자세히" tabindex="-1"></section>
+  </main>
+
+  <footer class="statusbar">
+    <div class="status-left" id="status-left"></div>
+    <div class="status-right">방향키 이동, Ctrl+K 찾아가기, 우클릭 메뉴, Esc 닫기</div>
+  </footer>
+</div>
+
+<div class="modal-backdrop" id="modal-backdrop" hidden></div>
+<div class="ctx-menu" id="ctx-menu" role="menu" aria-label="일정 동작 메뉴" hidden></div>
+
+<script type="application/json" id="week">@@week@@</script>
+<script>
+(function () {
+  'use strict';
+
+  function addMinutes(hhmm, delta) {
+    var total = Math.max(0, toMinutes(hhmm) + delta);
+    var h = Math.floor(total / 60);
+    var m = total % 60;
+    return (h < 10 ? '0' + h : String(h)) + ':' + (m < 10 ? '0' + m : String(m));
+  }
+
+  function loadWeekData() {
+    var scriptEl = document.getElementById('week');
+    if (!scriptEl) {
+      return null;
+    }
+    try {
+      var parsed = JSON.parse(scriptEl.textContent);
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        Array.isArray(parsed.options) &&
+        parsed.options.length >= 2 &&
+        parsed.options.every(function (opt) {
+          return opt && opt.time && opt.leave && opt.end && Array.isArray(opt.days) && opt.days.length >= 1;
+        })
+      ) {
+        return parsed;
+      }
+    } catch (err) {
+      return null;
+    }
+    return null;
+  }
+
+  function renderLoadError() {
+    var topClock = document.getElementById('top-clock');
+    var statusLeft = document.getElementById('status-left');
+    var paneList = document.getElementById('pane-list');
+    var paneDetail = document.getElementById('pane-detail');
+    if (topClock) {
+      topClock.textContent = '--:--';
+    }
+    if (statusLeft) {
+      statusLeft.textContent = '일정 데이터를 불러오지 못했습니다';
+    }
+    ['btn-goto', 'btn-restart', 'tab-list', 'tab-detail'].forEach(function (id) {
+      var btn = document.getElementById(id);
+      if (btn) {
+        btn.disabled = true;
+      }
+    });
+    if (paneList) {
+      clearNode(paneList);
+      paneList.appendChild(
+        el('div', { className: 'list-head' }, [
+          el('div', null, [
+            el('div', { className: 'list-head-kicker', text: '데이터 오류' }),
+            el('div', { className: 'list-head-title', text: '주간 일정을 표시할 수 없습니다' })
+          ])
+        ])
+      );
+    }
+    if (paneDetail) {
+      clearNode(paneDetail);
+      paneDetail.appendChild(
+        el('div', { className: 'detail-wrap' }, [
+          el('div', { className: 'state-banner', role: 'alert' }, [
+            el('div', { className: 'state-banner-title', text: '일정 데이터를 불러오지 못했습니다' }),
+            el('p', {
+              className: 'state-banner-desc',
+              text: '가상 일정 정보를 불러오는 중 문제가 발생해 체험 화면을 표시할 수 없습니다. 페이지를 새로고침하거나 잠시 후 다시 열어 주세요.'
+            })
+          ])
+        ])
+      );
+    }
+  }
+
+  var weekData = loadWeekData();
+  if (!weekData) {
+    renderLoadError();
+    return;
+  }
+
+  var state = {
+    preferMorning: true,
+    previewOptionIndex: getMorningIndex(true),
+    confirmedOptionIndex: null,
+    viewingTriage: true,
+    activeDayIndex: 0,
+    meetingResult: null,
+    cancelPrevResult: null,
+    mobilePane: 'detail',
+    notice: null,
+    undoSnapshot: null,
+    modal: null,
+    gotoIndex: 0
+  };
+
+  var lastFocusEl = null;
+  var ctxTriggerEl = null;
+
+  function isFollowupOmitted() {
+    return state.meetingResult === 'decline' || (state.meetingResult === 'cancel' && state.cancelPrevResult === 'decline');
+  }
+
+  function toMinutes(hhmm) {
+    var parts = String(hhmm || '09:00').split(':');
+    var h = parseInt(parts[0], 10) || 0;
+    var m = parseInt(parts[1], 10) || 0;
+    return h * 60 + m;
+  }
+
+  function isMorning(hhmm) {
+    return toMinutes(hhmm) < 720;
+  }
+
+  function getMorningIndex(wantMorning) {
+    for (var i = 0; i < weekData.options.length; i += 1) {
+      if (isMorning(weekData.options[i].time) === wantMorning) {
+        return i;
+      }
+    }
+    return wantMorning ? 0 : Math.min(1, weekData.options.length - 1);
+  }
+
+  function getOrderedOptionIndices() {
+    var indices = weekData.options.map(function (_, idx) {
+      return idx;
+    });
+    indices.sort(function (a, b) {
+      var ma = toMinutes(weekData.options[a].time);
+      var mb = toMinutes(weekData.options[b].time);
+      return state.preferMorning ? ma - mb : mb - ma;
+    });
+    return indices;
+  }
+
+  function getActiveOptionIndex() {
+    if (state.confirmedOptionIndex !== null && !state.viewingTriage) {
+      return state.confirmedOptionIndex;
+    }
+    return state.previewOptionIndex;
+  }
+
+  function getActiveOption() {
+    return weekData.options[getActiveOptionIndex()] || weekData.options[0];
+  }
+
+  function getConfirmedOption() {
+    if (state.confirmedOptionIndex === null) {
+      return null;
+    }
+    return weekData.options[state.confirmedOptionIndex] || null;
+  }
+
+  function getOtherOptionIndex(baseIdx) {
+    for (var i = 0; i < weekData.options.length; i += 1) {
+      if (i !== baseIdx) {
+        return i;
+      }
+    }
+    return 0;
+  }
+
+  function getFridayIndex(days) {
+    for (var i = 0; i < days.length; i += 1) {
+      if (days[i].weekday === '금') {
+        return i;
+      }
+    }
+    return Math.max(0, days.length - 2);
+  }
+
+  function getFollowupIndex(days) {
+    var fri = getFridayIndex(days);
+    return fri + 1 < days.length ? fri + 1 : days.length - 1;
+  }
+
+  function cloneIcon(name) {
+    var src = document.getElementById('ico-' + name);
+    if (!src) {
+      return document.createTextNode('');
+    }
+    var copy = src.cloneNode(true);
+    copy.removeAttribute('id');
+    return copy;
+  }
+
+  function clearNode(node) {
+    while (node.firstChild) {
+      node.removeChild(node.firstChild);
+    }
+  }
+
+  function el(tag, props, children) {
+    var node = document.createElement(tag);
+    if (props) {
+      Object.keys(props).forEach(function (key) {
+        var val = props[key];
+        if (val === undefined || val === null) {
+          return;
+        }
+        if (key === 'className') {
+          node.className = val;
+        } else if (key === 'text') {
+          node.textContent = String(val);
+        } else if (key === 'style' && typeof val === 'object') {
+          Object.keys(val).forEach(function (sk) {
+            node.style[sk] = val[sk];
+          });
+        } else if (key.indexOf('on') === 0 && typeof val === 'function') {
+          node.addEventListener(key.slice(2).toLowerCase(), val);
+        } else if (key === 'disabled' || key === 'hidden') {
+          node[key] = Boolean(val);
+        } else {
+          node.setAttribute(key, String(val));
+        }
+      });
+    }
+    if (Array.isArray(children)) {
+      children.forEach(function (child) {
+        if (child === null || child === undefined || child === false) {
+          return;
+        }
+        if (typeof child === 'string') {
+          node.appendChild(document.createTextNode(child));
+        } else {
+          node.appendChild(child);
+        }
+      });
+    }
+    return node;
+  }
+
+  function resultLabel(code) {
+    if (code === 'request') {
+      return '자료 요청';
+    }
+    if (code === 'decline') {
+      return '연락 사양';
+    }
+    if (code === 'cancel') {
+      return '일정 취소';
+    }
+    return '미입력';
+  }
+
+  function setNotice(text, withUndo) {
+    state.notice = {
+      text: text,
+      withUndo: Boolean(withUndo && state.undoSnapshot)
+    };
+    renderNotice();
+  }
+
+  function clearNotice() {
+    state.notice = null;
+    renderNotice();
+  }
+
+  function setMobilePane(pane) {
+    state.mobilePane = pane;
+    var ws = document.getElementById('workspace');
+    var tabList = document.getElementById('tab-list');
+    var tabDetail = document.getElementById('tab-detail');
+    ws.setAttribute('data-mobile-pane', pane);
+    tabList.setAttribute('aria-selected', pane === 'list' ? 'true' : 'false');
+    tabDetail.setAttribute('aria-selected', pane === 'detail' ? 'true' : 'false');
+  }
+
+  function swapPreferenceOrder() {
+    state.preferMorning = !state.preferMorning;
+    setMobilePane('detail');
+    renderAll();
+  }
+
+  function selectPreviewOption(idx, shouldFocusCard) {
+    if (idx < 0 || idx >= weekData.options.length) {
+      return;
+    }
+    var activeEl = document.activeElement;
+    var restoreFocus = Boolean(shouldFocusCard || (activeEl && activeEl.classList && activeEl.classList.contains('option-card')));
+    state.previewOptionIndex = idx;
+    renderAll();
+    if (restoreFocus) {
+      var checked = document.querySelector('#pane-detail .option-card[aria-checked="true"]');
+      if (checked) {
+        checked.focus();
+      }
+    }
+  }
+
+  function applyOptionConfirmation(targetIdx) {
+    if (state.confirmedOptionIndex === null) {
+      state.confirmedOptionIndex = targetIdx;
+      state.previewOptionIndex = targetIdx;
+      state.viewingTriage = false;
+      state.activeDayIndex = 0;
+      state.meetingResult = null;
+      state.cancelPrevResult = null;
+      state.undoSnapshot = null;
+      var chosen = weekData.options[targetIdx];
+      var friDay = chosen.days[getFridayIndex(chosen.days)] || chosen.days[0];
+      setNotice(friDay.date + ' ' + chosen.time + ' 일정(' + chosen.leave + ' 출발) 기준으로 주간 준비 흐름을 열었습니다.', false);
+      setMobilePane('detail');
+      renderAll();
+      scrollDetailTop();
+      return;
+    }
+
+    if (state.confirmedOptionIndex === targetIdx) {
+      state.viewingTriage = false;
+      setMobilePane('detail');
+      renderAll();
+      return;
+    }
+
+    openTimeChangeModal(targetIdx);
+  }
+
+  function openTimeChangeModal(targetIdx, triggerEl) {
+    if (state.confirmedOptionIndex === null) {
+      selectPreviewOption(targetIdx);
+      return;
+    }
+    lastFocusEl = triggerEl || document.activeElement;
+    state.modal = {
+      type: 'confirm-time',
+      targetIdx: targetIdx
+    };
+    renderModal();
+  }
+
+  function executeConfirmedTimeChange(targetIdx) {
+    var prevIdx = state.confirmedOptionIndex;
+    var prevOpt = weekData.options[prevIdx];
+    var nextOpt = weekData.options[targetIdx];
+    var wasCancelled = state.meetingResult === 'cancel';
+    var prevCancelResult = state.cancelPrevResult;
+    var preserveDecline = wasCancelled && prevCancelResult === 'decline';
+    var hadResult = state.meetingResult !== null && !wasCancelled;
+
+    state.undoSnapshot = {
+      kind: 'time',
+      confirmedOptionIndex: prevIdx,
+      activeDayIndex: state.activeDayIndex,
+      meetingResult: state.meetingResult,
+      cancelPrevResult: prevCancelResult,
+      viewingTriage: false,
+      prev: state.undoSnapshot
+    };
+
+    state.confirmedOptionIndex = targetIdx;
+    state.previewOptionIndex = targetIdx;
+    state.viewingTriage = false;
+    state.meetingResult = preserveDecline ? 'decline' : null;
+    state.cancelPrevResult = null;
+
+    var friIdx = getFridayIndex(nextOpt.days);
+    var followIdx = getFollowupIndex(nextOpt.days);
+    if (state.activeDayIndex === followIdx) {
+      state.activeDayIndex = friIdx;
+    }
+
+    closeModal();
+
+    var msg = '금요일 약속 시간을 ' + prevOpt.time + '에서 ' + nextOpt.time + '(' + nextOpt.leave + ' 출발)으로 바꾸었습니다.';
+    if (preserveDecline) {
+      msg += ' 일정 취소를 해제하고 연락 사양 기록을 유지했습니다.';
+    } else if (wasCancelled && prevCancelResult === 'request') {
+      msg += ' 일정 취소를 해제했으며 시간이 바뀌어 금요일 결과를 다시 확인해 주세요.';
+    } else if (wasCancelled) {
+      msg += ' 일정 취소를 해제하고 준비 흐름을 재개했습니다.';
+    } else if (hadResult) {
+      msg += ' 시간이 바뀌어 금요일 결과를 다시 확인해 주세요.';
+    }
+    setNotice(msg, true);
+    setMobilePane('detail');
+    renderAll();
+  }
+
+  function performUndo() {
+    if (!state.undoSnapshot) {
+      return;
+    }
+    var snap = state.undoSnapshot;
+    state.undoSnapshot = snap.prev || null;
+
+    if (snap.kind === 'time') {
+      state.confirmedOptionIndex = snap.confirmedOptionIndex;
+      state.previewOptionIndex = snap.confirmedOptionIndex;
+      state.activeDayIndex = snap.activeDayIndex;
+      state.meetingResult = snap.meetingResult;
+      state.cancelPrevResult = snap.cancelPrevResult || null;
+      state.viewingTriage = false;
+      var restoredOpt = weekData.options[state.confirmedOptionIndex];
+      setNotice('약속 시간을 이전 설정인 ' + restoredOpt.time + '(' + restoredOpt.leave + ' 출발)으로 되돌렸습니다.', state.meetingResult !== 'cancel');
+    } else if (snap.kind === 'result') {
+      state.meetingResult = snap.prevResult;
+      state.cancelPrevResult = null;
+      var curOpt = getConfirmedOption();
+      if (curOpt && state.meetingResult !== 'request') {
+        var fIdx = getFridayIndex(curOpt.days);
+        if (state.activeDayIndex > fIdx) {
+          state.activeDayIndex = fIdx;
+        }
+      }
+      setNotice('금요일 결과 변경을 되돌렸습니다.', state.meetingResult !== 'cancel');
+    }
+    renderAll();
+  }
+
+  function goToTriageView() {
+    if (state.confirmedOptionIndex !== null) {
+      state.previewOptionIndex = state.confirmedOptionIndex;
+    }
+    state.viewingTriage = true;
+    setMobilePane('detail');
+    renderAll();
+    scrollDetailTop();
+  }
+
+  function goToDay(dayIdx) {
+    if (state.confirmedOptionIndex === null) {
+      state.viewingTriage = true;
+      setNotice('먼저 금요일 후보 시간을 고른 뒤 이 시간으로 준비하기를 눌러 주세요.', false);
+      setMobilePane('detail');
+      renderAll();
+      return;
+    }
+
+    var opt = getConfirmedOption();
+    var days = opt.days;
+    if (dayIdx < 0 || dayIdx >= days.length) {
+      return;
+    }
+
+    var friIdx = getFridayIndex(days);
+    var followIdx = getFollowupIndex(days);
+
+    if (dayIdx === followIdx && state.meetingResult !== 'request') {
+      state.viewingTriage = false;
+      state.activeDayIndex = friIdx;
+      if (state.meetingResult === 'decline') {
+        setNotice('연락 사양을 선택해 후속 연락은 생략되었습니다.', false);
+      } else if (state.meetingResult === 'cancel') {
+        setNotice('일정이 취소되어 후속 연락이 중지되었습니다. 취소 되돌리기로 복구할 수 있습니다.', false);
+      } else {
+        setNotice('금요일 결과에서 자료 요청을 선택했을 때만 후속 초안이 열립니다.', false);
+      }
+      setMobilePane('detail');
+      renderAll();
+      scrollDetailTop();
+      return;
+    }
+
+    state.viewingTriage = false;
+    state.activeDayIndex = dayIdx;
+    setMobilePane('detail');
+    renderAll();
+    scrollDetailTop();
+  }
+
+  function setMeetingOutcome(nextOutcome, triggerEl) {
+    if (state.confirmedOptionIndex === null) {
+      return;
+    }
+    if (nextOutcome === 'cancel') {
+      lastFocusEl = triggerEl || document.activeElement;
+      state.modal = {
+        type: 'confirm-cancel'
+      };
+      renderModal();
+      return;
+    }
+
+    if (state.meetingResult === nextOutcome) {
+      return;
+    }
+
+    state.undoSnapshot = {
+      kind: 'result',
+      prevResult: state.meetingResult,
+      prev: state.undoSnapshot
+    };
+    state.meetingResult = nextOutcome;
+    state.cancelPrevResult = null;
+
+    var opt = getConfirmedOption();
+    var friIdx = getFridayIndex(opt.days);
+    var followDay = opt.days[getFollowupIndex(opt.days)];
+
+    if (nextOutcome === 'request') {
+      setNotice('자료 요청으로 기록했습니다. 이제 ' + (followDay ? followDay.date + ' ' : '') + '후속 초안을 열 수 있습니다.', true);
+    } else if (nextOutcome === 'decline') {
+      if (state.activeDayIndex > friIdx) {
+        state.activeDayIndex = friIdx;
+      }
+      setNotice('연락 사양으로 기록해 후속 연락을 생략했습니다.', true);
+    }
+    renderAll();
+  }
+
+  function executeScheduleCancel() {
+    if (state.meetingResult !== 'cancel') {
+      state.cancelPrevResult = state.meetingResult;
+    }
+    state.undoSnapshot = null;
+    state.meetingResult = 'cancel';
+    var opt = getConfirmedOption();
+    var friIdx = getFridayIndex(opt.days);
+    var friDay = opt.days[friIdx] || opt.days[0];
+    if (state.activeDayIndex > friIdx) {
+      state.activeDayIndex = friIdx;
+    }
+    closeModal();
+    setNotice(friDay.date + ' 일정이 취소되어 주간 준비와 후속 연락을 중지했습니다.', false);
+    renderAll();
+  }
+
+  function undoScheduleCancel() {
+    var restored = state.cancelPrevResult !== 'cancel' ? state.cancelPrevResult : null;
+    state.cancelPrevResult = null;
+    state.undoSnapshot = null;
+    state.meetingResult = restored;
+    setNotice('일정 취소를 되돌렸습니다. 준비 흐름을 다시 확인할 수 있습니다.', false);
+    renderAll();
+  }
+
+  function restartExperience() {
+    closeContextMenu();
+    closeModal();
+    state.preferMorning = true;
+    state.previewOptionIndex = getMorningIndex(true);
+    state.confirmedOptionIndex = null;
+    state.viewingTriage = true;
+    state.activeDayIndex = 0;
+    state.meetingResult = null;
+    state.cancelPrevResult = null;
+    state.undoSnapshot = null;
+    setMobilePane('detail');
+    setNotice('가상 일정 체험을 처음 상태로 다시 시작했습니다.', false);
+    renderAll();
+    scrollDetailTop();
+  }
+
+  function scrollDetailTop() {
+    var pane = document.getElementById('pane-detail');
+    if (pane) {
+      pane.scrollTop = 0;
+    }
+  }
+
+  function buildTimeline(opt, allowGhostSwitch) {
+    var minMin = 540;
+    var maxMin = 1080;
+    weekData.options.forEach(function (o) {
+      minMin = Math.min(minMin, toMinutes(o.leave));
+      maxMin = Math.max(maxMin, toMinutes(o.end) + 30);
+    });
+    var startHour = Math.floor(minMin / 60);
+    var endHour = Math.ceil(maxMin / 60);
+    var startBase = startHour * 60;
+    var endBase = endHour * 60;
+    var span = endBase - startBase;
+    var totalHours = endHour - startHour;
+    var returnEnd = addMinutes(opt.end, 30);
+    var friDay = opt.days[getFridayIndex(opt.days)] || opt.days[0];
+
+    function posStyle(fromHHMM, toHHMM) {
+      var s = Math.max(startBase, Math.min(endBase, toMinutes(fromHHMM)));
+      var e = Math.max(s, Math.min(endBase, toMinutes(toHHMM)));
+      return {
+        left: (((s - startBase) / span) * 100).toFixed(4) + '%',
+        width: (((e - s) / span) * 100).toFixed(4) + '%'
+      };
+    }
+
+    var scaleChildren = [];
+    var gridChildren = [];
+    for (var h = startHour; h <= endHour; h += 1) {
+      var pct = (((h - startHour) / totalHours) * 100).toFixed(4) + '%';
+      var cls = 'ruler-tick';
+      if (h === startHour) {
+        cls += ' is-first';
+      } else if (h === endHour) {
+        cls += ' is-last';
+      }
+      var tickStyle = h === endHour ? { right: '0' } : { left: pct };
+      var labelStr = (h < 10 ? '0' + h : String(h));
+      scaleChildren.push(
+        el('div', { className: cls, style: tickStyle }, [
+          el('span', { className: 'ruler-num', text: labelStr }),
+          el('span', { className: 'ruler-mark' })
+        ])
+      );
+      if (h > startHour && h < endHour) {
+        gridChildren.push(el('div', { className: 'ruler-gridline', style: { left: pct } }));
+      }
+      if (h < endHour) {
+        var halfPct = ((((h - startHour) + 0.5) / totalHours) * 100).toFixed(4) + '%';
+        scaleChildren.push(el('span', { className: 'ruler-half', style: { left: halfPct } }));
+      }
+    }
+
+    var fixedTrack = el('div', { className: 'track-row' }, [
+      el('div', {
+        className: 'track-block block-lunch',
+        style: posStyle('12:00', '13:00'),
+        title: '12:00~13:00 점심'
+      }, [el('span', { className: 'track-label', text: '12~13 점심' })]),
+      el('div', {
+        className: 'track-block block-personal',
+        style: posStyle('14:00', '16:00'),
+        title: '14:00~16:00 개인 일정'
+      }, [el('span', { className: 'track-label', text: '14~16 개인' })]),
+      el('div', {
+        className: 'track-block block-conflict',
+        style: posStyle('15:00', '16:00'),
+        title: '15:00~16:00 요청 시간 겹침'
+      }, [el('span', { className: 'conflict-tag track-label', text: '15~16 겹침' })])
+    ]);
+
+    var candidateNodes = [];
+    if (allowGhostSwitch) {
+      weekData.options.forEach(function (cand, idx) {
+        if (cand.time !== opt.time) {
+          var candDur = toMinutes(cand.end) - toMinutes(cand.time);
+          candidateNodes.push(
+            el('button', {
+              type: 'button',
+              className: 'track-block block-ghost',
+              style: posStyle(cand.time, cand.end),
+              title: cand.time + '~' + cand.end + ' 후보 시간 미리보기',
+              'aria-label': cand.time + ' 후보 시간 미리보기',
+              onClick: function () {
+                selectPreviewOption(idx);
+              }
+            }, candDur >= 60 ? [el('span', { className: 'track-label', text: cand.time })] : [])
+          );
+        }
+      });
+    }
+
+    candidateNodes.push(
+      el('div', {
+        className: 'track-block block-travel',
+        style: posStyle(opt.leave, opt.time),
+        title: '앞 이동 ' + opt.leave + '~' + opt.time,
+        'aria-label': '앞 이동 ' + opt.leave + '~' + opt.time
+      })
+    );
+
+    var optDur = toMinutes(opt.end) - toMinutes(opt.time);
+    candidateNodes.push(
+      el('div', {
+        className: 'track-block block-selected',
+        style: posStyle(opt.time, opt.end),
+        title: '선택 시간 ' + opt.time + '~' + opt.end
+      }, optDur >= 60 ? [el('span', { className: 'track-label', text: opt.time })] : [])
+    );
+
+    if (toMinutes(returnEnd) > toMinutes(opt.end)) {
+      candidateNodes.push(
+        el('div', {
+          className: 'track-block block-travel',
+          style: posStyle(opt.end, returnEnd),
+          title: '돌아오는 여유 ' + opt.end + '~' + returnEnd,
+          'aria-label': '돌아오는 여유 ' + opt.end + '~' + returnEnd
+        })
+      );
+    }
+
+    var choiceTrack = el('div', { className: 'track-row' }, candidateNodes);
+
+    var legendItems = [
+      el('span', { className: 'legend-item' }, [el('span', { className: 'swatch swatch-lunch' }), el('span', { text: '12~13 점심' })]),
+      el('span', { className: 'legend-item' }, [el('span', { className: 'swatch swatch-personal' }), el('span', { text: '14~16 개인' })]),
+      el('span', { className: 'legend-item' }, [el('span', { className: 'swatch swatch-conflict' }), el('span', { text: '15~16 겹침' })]),
+      el('span', { className: 'legend-item' }, [el('span', { className: 'swatch swatch-travel' }), el('span', { text: '앞뒤 이동 30분' })]),
+      el('span', { className: 'legend-item' }, [el('span', { className: 'swatch swatch-selected' }), el('span', { text: '선택 ' + opt.time + '~' + opt.end })])
+    ];
+    if (allowGhostSwitch) {
+      legendItems.push(
+        el('span', { className: 'legend-item' }, [el('span', { className: 'swatch swatch-ghost' }), el('span', { text: '다른 후보' })])
+      );
+    }
+
+    var startStr = (startHour < 10 ? '0' + startHour : String(startHour));
+    return el('div', { className: 'timeline-box', role: 'region', 'aria-label': friDay.date + ' ' + startStr + '시부터 ' + endHour + '시 시간표' }, [
+      el('div', { className: 'timeline-head' }, [
+        el('span', { className: 'timeline-title', text: friDay.date + ' (' + friDay.weekday + ') ' + startStr + '~' + endHour + '시 시간표' }),
+        el('span', { className: 'timeline-live', text: opt.leave + ' 출발, ' + opt.time + '~' + opt.end + ' 약속, ' + returnEnd + ' 복귀' })
+      ]),
+      el('div', { className: 'timeline-body' }, [
+        el('div', { className: 'ruler-scale', 'aria-hidden': 'true' }, scaleChildren),
+        el('div', { className: 'ruler-tracks' }, [
+          el('div', { className: 'ruler-gridlines', 'aria-hidden': 'true' }, gridChildren),
+          fixedTrack,
+          choiceTrack
+        ])
+      ]),
+      el('div', { className: 'timeline-legend' }, legendItems)
+    ]);
+  }
+
+  function renderHeaderAndStatus() {
+    var topDate = document.getElementById('top-date');
+    var topClock = document.getElementById('top-clock');
+    var statusLeft = document.getElementById('status-left');
+    var tabList = document.getElementById('tab-list');
+    var tabDetail = document.getElementById('tab-detail');
+
+    if (state.confirmedOptionIndex === null) {
+      var prevOpt = weekData.options[state.previewOptionIndex];
+      var prevFri = prevOpt.days[getFridayIndex(prevOpt.days)] || prevOpt.days[0];
+      if (topDate) {
+        topDate.textContent = prevFri.date + ' (' + prevFri.weekday + ')';
+      }
+      topClock.textContent = prevOpt.time;
+      statusLeft.textContent = prevFri.date + ' 후보 ' + prevOpt.time + ' (' + prevOpt.leave + ' 출발), 발송 없는 가상 체험';
+      tabList.textContent = '주간 미리보기';
+      tabDetail.textContent = '시간 고르기';
+    } else {
+      var confOpt = getConfirmedOption();
+      var friIdx = getFridayIndex(confOpt.days);
+      var confFri = confOpt.days[friIdx] || confOpt.days[0];
+      var day = confOpt.days[state.activeDayIndex] || confOpt.days[0];
+      var firstItemTime = (day.items && day.items[0] && day.items[0].time) ? day.items[0].time : confOpt.time;
+      if (topDate) {
+        topDate.textContent = state.viewingTriage
+          ? (confFri.date + ' (' + confFri.weekday + ')')
+          : (day.date + ' (' + day.weekday + ')');
+      }
+      topClock.textContent = state.viewingTriage ? confOpt.time : firstItemTime;
+      if (state.meetingResult === 'cancel') {
+        statusLeft.textContent = confFri.date + ' ' + confOpt.time + ' 일정 취소 (준비와 후속 연락 중지), 발송 없는 가상 체험';
+      } else {
+        var resTxt = state.meetingResult ? ', 결과 ' + resultLabel(state.meetingResult) : '';
+        statusLeft.textContent = confFri.date + ' ' + confOpt.time + ' 확정 (' + confOpt.leave + ' 출발)' + resTxt + ', 발송 없는 가상 체험';
+      }
+      var visibleCount = isFollowupOmitted() ? (friIdx + 1) : confOpt.days.length;
+      tabList.textContent = '주간 목록 (' + visibleCount + '일)';
+      tabDetail.textContent = state.viewingTriage ? '시간 고르기' : (day.date + ' (' + day.weekday + ')');
+    }
+  }
+
+  function renderNotice() {
+    var bar = document.getElementById('notice-bar');
+    var txt = document.getElementById('notice-text');
+    var actions = document.getElementById('notice-actions');
+    clearNode(actions);
+
+    if (!state.notice) {
+      bar.hidden = true;
+      return;
+    }
+
+    bar.hidden = false;
+    txt.textContent = state.notice.text;
+
+    if (state.notice.withUndo && state.undoSnapshot) {
+      actions.appendChild(
+        el('button', {
+          type: 'button',
+          className: 'mini-btn',
+          onClick: performUndo
+        }, [cloneIcon('reset'), el('span', { text: '되돌리기' })])
+      );
+    }
+
+    actions.appendChild(
+      el('button', {
+        type: 'button',
+        className: 'mini-btn',
+        'aria-label': '알림 닫기',
+        onClick: clearNotice
+      }, [cloneIcon('close'), el('span', { text: '닫기' })])
+    );
+  }
+
+  function renderList() {
+    var pane = document.getElementById('pane-list');
+    clearNode(pane);
+
+    var isUnconfirmed = state.confirmedOptionIndex === null;
+    var activeOpt = isUnconfirmed ? weekData.options[state.previewOptionIndex] : getConfirmedOption();
+    var days = activeOpt.days;
+    var friIdx = getFridayIndex(days);
+    var followIdx = getFollowupIndex(days);
+    var friDay = days[friIdx] || days[0];
+    var firstDay = days[0];
+    var lastDay = days[days.length - 1];
+
+    if (isUnconfirmed) {
+      pane.appendChild(
+        el('div', { className: 'list-head' }, [
+          el('div', null, [
+            el('div', { className: 'list-head-kicker', text: firstDay.date + ' ~ ' + lastDay.date }),
+            el('div', { className: 'list-head-title', text: '시간 조율과 준비 흐름' })
+          ]),
+          el('span', { className: 'step-tag tag-solid', text: '선택 전' })
+        ])
+      );
+
+      var triageList = el('ul', { className: 'step-list' }, [
+        el('li', { className: 'step-item' }, [
+          el('button', {
+            type: 'button',
+            className: 'step-btn',
+            'aria-current': 'step',
+            onClick: function () {
+              state.viewingTriage = true;
+              setMobilePane('detail');
+              renderAll();
+            }
+          }, [
+            el('span', { className: 'step-date' }, [
+              el('span', { text: friDay.date }),
+              el('span', { className: 'step-weekday', text: friDay.weekday })
+            ]),
+            el('span', { className: 'step-main' }, [
+              el('span', { className: 'step-title-row' }, [
+                el('span', { className: 'step-title', text: '시간 고르기' })
+              ]),
+              el('span', { className: 'step-sub', text: '15:00 일정 겹침, 후보 ' + activeOpt.time + ' (' + activeOpt.leave + ' 출발)' })
+            ]),
+            el('span', { className: 'step-tag tag-solid', text: '지금 선택' })
+          ])
+        ])
+      ]);
+      pane.appendChild(triageList);
+
+      pane.appendChild(
+        el('div', { className: 'list-section-label' }, [
+          el('span', { text: '이후 준비 주간 흐름' }),
+          el('span', { text: activeOpt.time + ' 기준 미리보기' })
+        ])
+      );
+
+      var previewUl = el('ul', { className: 'step-list' });
+      days.forEach(function (day, idx) {
+        var isFollowupStep = idx === followIdx;
+        var titleStr = isFollowupStep ? '후속 연락' : day.title;
+        var subText = day.summary;
+        if (idx === friIdx) {
+          subText = activeOpt.leave + ' 출발, ' + activeOpt.time + '~' + activeOpt.end + ' 약속, ' + addMinutes(activeOpt.end, 30) + ' 복귀';
+        } else if (isFollowupStep) {
+          subText = '금요일 결과에서 자료 요청을 고르면 열리는 단계입니다';
+        }
+
+        previewUl.appendChild(
+          el('li', { className: 'step-item' }, [
+            el('button', {
+              type: 'button',
+              className: 'step-btn is-preview',
+              onClick: function () {
+                goToDay(idx);
+              }
+            }, [
+              el('span', { className: 'step-date' }, [
+                el('span', { text: day.date }),
+                el('span', { className: 'step-weekday', text: day.weekday })
+              ]),
+              el('span', { className: 'step-main' }, [
+                el('span', { className: 'step-title-row' }, [
+                  el('span', { className: 'step-title', text: titleStr })
+                ]),
+                el('span', { className: 'step-sub', text: subText })
+              ]),
+              el('span', { className: 'step-tag tag-muted', text: '미리보기' })
+            ])
+          ])
+        );
+      });
+      pane.appendChild(previewUl);
+      return;
+    }
+
+    var otherIdx = getOtherOptionIndex(state.confirmedOptionIndex);
+    var otherOpt = weekData.options[otherIdx];
+
+    var isCancelledList = state.meetingResult === 'cancel';
+    pane.appendChild(
+      el('div', { className: 'list-head' }, [
+        el('div', null, [
+          el('div', { className: 'list-head-kicker', text: friDay.date + ' (' + friDay.weekday + ') ' + activeOpt.time + (isCancelledList ? ' 일정 취소' : ' 확정') }),
+          el('div', { className: 'list-head-title', text: isCancelledList ? '주간 준비 순서 (중지됨)' : ('주간 준비 순서 (' + activeOpt.leave + ' 출발)') })
+        ]),
+        el('button', {
+          type: 'button',
+          className: 'mini-btn',
+          onClick: function (ev) {
+            openTimeChangeModal(otherIdx, ev.currentTarget);
+          }
+        }, [cloneIcon('swap'), el('span', { text: otherOpt.time + ' 변경' })])
+      ])
+    );
+
+    var confirmedUl = el('ul', { className: 'step-list' });
+
+    days.forEach(function (day, idx) {
+      var isFollowup = idx === followIdx;
+      if (isFollowup && isFollowupOmitted()) {
+        return;
+      }
+
+      var isCurrent = !state.viewingTriage && state.activeDayIndex === idx;
+      var isFriday = idx === friIdx;
+      var isHalted = state.meetingResult === 'cancel';
+      var isFollowupLocked = isFollowup && state.meetingResult !== 'request';
+
+      var btnCls = 'step-btn';
+      if (isHalted) {
+        btnCls += ' is-halted';
+      } else if (isFollowupLocked) {
+        btnCls += ' is-locked';
+      }
+
+      var tagText = (day.items ? day.items.length : 0) + '건';
+      var tagCls = 'step-tag tag-muted';
+
+      if (isHalted) {
+        tagText = '중지됨';
+      } else if (isFriday) {
+        tagText = state.meetingResult ? resultLabel(state.meetingResult) : activeOpt.time;
+        tagCls = isCurrent ? 'step-tag tag-solid' : 'step-tag';
+      } else if (isFollowup) {
+        if (state.meetingResult === 'request') {
+          tagText = '초안 열림';
+          tagCls = isCurrent ? 'step-tag tag-solid' : 'step-tag';
+        } else {
+          tagText = '결과 필요';
+        }
+      } else if (isCurrent) {
+        tagCls = 'step-tag tag-solid';
+      }
+
+      var displayTitle = isFollowupLocked ? '후속 연락' : day.title;
+      var displaySub = day.summary;
+      if (isHalted) {
+        displaySub = '일정 취소로 진행하지 않습니다';
+      } else if (isFollowupLocked) {
+        displaySub = '금요일 결과에서 자료 요청을 선택하면 후속 초안이 열립니다';
+      }
+
+      var titleChildren = [];
+      if (isFollowupLocked && !isHalted && state.meetingResult === null) {
+        titleChildren.push(cloneIcon('lock'));
+      }
+      titleChildren.push(el('span', { className: 'step-title', text: displayTitle }));
+
+      confirmedUl.appendChild(
+        el('li', { className: 'step-item' }, [
+          el('button', {
+            type: 'button',
+            className: 'step-btn ' + btnCls,
+            'aria-current': isCurrent ? 'step' : null,
+            onClick: function () {
+              goToDay(idx);
+            },
+            onContextMenu: function (ev) {
+              openContextMenu(ev, idx);
+            }
+          }, [
+            el('span', { className: 'step-date' }, [
+              el('span', { text: day.date }),
+              el('span', { className: 'step-weekday', text: day.weekday })
+            ]),
+            el('span', { className: 'step-main' }, [
+              el('span', { className: 'step-title-row' }, titleChildren),
+              el('span', { className: 'step-sub', text: displaySub })
+            ]),
+            el('span', { className: tagCls, text: tagText })
+          ])
+        ])
+      );
+    });
+
+    pane.appendChild(confirmedUl);
+
+    pane.appendChild(
+      el('div', { className: 'list-section-label' }, [
+        el('button', {
+          type: 'button',
+          className: 'mini-btn',
+          onClick: goToTriageView
+        }, [el('span', { text: friDay.date + ' 시간표 조율 보기' })]),
+        el('span', { text: '우클릭 메뉴 지원' })
+      ])
+    );
+  }
+
+  function renderTriageDetail(wrap) {
+    var previewOpt = weekData.options[state.previewOptionIndex];
+    var orderedIndices = getOrderedOptionIndices();
+    var friDay = previewOpt.days[getFridayIndex(previewOpt.days)] || previewOpt.days[0];
+    var firstDay = previewOpt.days[0];
+    var previewReturn = addMinutes(previewOpt.end, 30);
+
+    wrap.appendChild(
+      el('div', { className: 'detail-topbar' }, [
+        el('div', { className: 'detail-kicker' }, [
+          el('span', { text: '일정 충돌 조율' }),
+          el('span', { text: friDay.date + ' ' + friDay.weekday + '요일' })
+        ]),
+        el('div', { className: 'detail-tools' }, [
+          el('button', {
+            type: 'button',
+            className: 'tool-btn',
+            'aria-haspopup': 'menu',
+            onClick: function (ev) {
+              ev.stopPropagation();
+              var menu = document.getElementById('ctx-menu');
+              if (!menu.hidden && ctxTriggerEl === ev.currentTarget) {
+                closeContextMenu();
+                return;
+              }
+              var rect = ev.currentTarget.getBoundingClientRect();
+              openContextMenuAt(rect.right - 248, rect.bottom + 4, null, ev.currentTarget);
+              ctxTriggerEl = ev.currentTarget;
+            }
+          }, [cloneIcon('menu'), el('span', { text: '메뉴' })])
+        ])
+      ])
+    );
+
+    wrap.appendChild(el('h1', { className: 'detail-h1', text: '금요일 오후 3시는 기존 일정과 겹칩니다' }));
+
+    wrap.appendChild(
+      el('div', { className: 'context-grid' }, [
+        el('div', { className: 'context-cell' }, [
+          el('span', { className: 'cell-label', text: '받은 요청' }),
+          el('p', { className: 'cell-body', text: weekData.said })
+        ]),
+        el('div', { className: 'context-cell' }, [
+          el('span', { className: 'cell-label', text: '겹치는 이유' }),
+          el('p', { className: 'cell-body', text: weekData.conflict })
+        ])
+      ])
+    );
+
+    wrap.appendChild(buildTimeline(previewOpt, true));
+
+    var prefBar = el('div', { className: 'pref-bar' }, [
+      el('div', { className: 'pref-left' }, [
+        el('span', {
+          className: 'pref-label',
+          text: state.preferMorning ? '오전 선호' : '오후 선호'
+        }),
+        el('button', {
+          type: 'button',
+          className: 'swap-btn',
+          onClick: swapPreferenceOrder
+        }, [cloneIcon('swap'), el('span', { text: '순서 바꾸기' })])
+      ]),
+      el('div', { className: 'depart-readout' }, [
+        el('strong', { text: previewOpt.leave }),
+        el('span', { text: ' 출발, ' }),
+        el('strong', { text: previewOpt.time + '~' + previewOpt.end }),
+        el('span', { text: ' 약속, ' }),
+        el('strong', { text: previewReturn }),
+        el('span', { text: ' 복귀' })
+      ])
+    ]);
+    wrap.appendChild(prefBar);
+
+    var optionCards = orderedIndices.map(function (optIdx) {
+      var opt = weekData.options[optIdx];
+      var selected = optIdx === state.previewOptionIndex;
+      var period = isMorning(opt.time) ? '오전 후보' : '오후 후보';
+      var optFri = opt.days[getFridayIndex(opt.days)];
+      var optReturn = addMinutes(opt.end, 30);
+      var noteStr = optFri ? optFri.summary : (opt.leave + ' 출발 기준 준비 흐름');
+
+      return el('button', {
+        type: 'button',
+        role: 'radio',
+        className: 'option-card',
+        'aria-checked': selected ? 'true' : 'false',
+        onClick: function () {
+          selectPreviewOption(optIdx);
+        }
+      }, [
+        el('div', { className: 'option-top' }, [
+          el('span', { className: 'option-period', text: period }),
+          el('span', { className: 'option-state', text: selected ? '선택됨' : '후보' })
+        ]),
+        el('div', { className: 'option-time', text: opt.time + ' ~ ' + opt.end }),
+        el('div', { className: 'option-meta', text: opt.leave + ' 출발, ' + optReturn + ' 복귀 (앞뒤 30분)' }),
+        el('div', { className: 'option-note', text: noteStr })
+      ]);
+    });
+
+    wrap.appendChild(
+      el('div', {
+        className: 'option-grid',
+        role: 'radiogroup',
+        'aria-label': '금요일 가능 시간 고르기'
+      }, optionCards)
+    );
+
+    var ctaButtons = [];
+    if (state.confirmedOptionIndex !== null) {
+      ctaButtons.push(
+        el('button', {
+          type: 'button',
+          className: 'btn-secondary',
+          onClick: function () {
+            state.viewingTriage = false;
+            renderAll();
+          }
+        }, [cloneIcon('arrow-left'), el('span', { text: '진행 중인 일정으로 돌아가기' })])
+      );
+    } else {
+      ctaButtons.push(
+        el('span', {
+          className: 'depart-readout',
+          text: '시간을 정하면 ' + firstDay.date + '부터 준비 초안이 순서대로 열립니다.'
+        })
+      );
+    }
+
+    ctaButtons.push(
+      el('button', {
+        type: 'button',
+        className: 'btn-primary',
+        onClick: function () {
+          applyOptionConfirmation(state.previewOptionIndex);
+        }
+      }, [el('span', { text: '이 시간으로 준비하기' }), cloneIcon('arrow-right')])
+    );
+
+    wrap.appendChild(el('div', { className: 'action-bar' }, ctaButtons));
+  }
+
+  function renderConfirmedDayDetail(wrap) {
+    var opt = getConfirmedOption();
+    var days = opt.days;
+    var friIdx = getFridayIndex(days);
+    var followIdx = getFollowupIndex(days);
+    if (state.activeDayIndex === followIdx && state.meetingResult !== 'request') {
+      state.activeDayIndex = friIdx;
+    }
+    var dayIdx = state.activeDayIndex;
+    var day = days[dayIdx] || days[0];
+    var friDay = days[friIdx] || days[0];
+    var followDay = days[followIdx];
+    var isFriday = dayIdx === friIdx;
+    var isFollowup = dayIdx === followIdx;
+    var isCancelled = state.meetingResult === 'cancel';
+    var otherIdx = getOtherOptionIndex(state.confirmedOptionIndex);
+    var otherOpt = weekData.options[otherIdx];
+    var visibleTotal = isFollowupOmitted() ? (friIdx + 1) : days.length;
+
+    wrap.appendChild(
+      el('div', { className: 'detail-topbar' }, [
+        el('div', { className: 'detail-kicker' }, [
+          el('span', { text: (dayIdx + 1) + ' / ' + visibleTotal + '단계' }),
+          el('span', { text: day.date + ' ' + day.weekday + '요일' }),
+          el('span', { text: isCancelled ? ('금요일 ' + opt.time + ' 일정 취소') : ('금요일 ' + opt.time + ' 기준') })
+        ]),
+        el('div', { className: 'detail-tools' }, [
+          el('button', {
+            type: 'button',
+            className: 'tool-btn',
+            'aria-label': otherOpt.time + '으로 시간 변경',
+            onClick: function (ev) {
+              openTimeChangeModal(otherIdx, ev.currentTarget);
+            }
+          }, [cloneIcon('swap'), el('span', { text: otherOpt.time + ' 변경' })]),
+          el('button', {
+            type: 'button',
+            className: 'tool-btn',
+            'aria-haspopup': 'menu',
+            onClick: function (ev) {
+              ev.stopPropagation();
+              var menu = document.getElementById('ctx-menu');
+              if (!menu.hidden && ctxTriggerEl === ev.currentTarget) {
+                closeContextMenu();
+                return;
+              }
+              var rect = ev.currentTarget.getBoundingClientRect();
+              openContextMenuAt(rect.right - 248, rect.bottom + 4, dayIdx, ev.currentTarget);
+              ctxTriggerEl = ev.currentTarget;
+            }
+          }, [cloneIcon('menu'), el('span', { text: '메뉴' })])
+        ])
+      ])
+    );
+
+    wrap.appendChild(el('h1', { className: 'detail-h1', text: day.date + ' (' + day.weekday + ') ' + day.title }));
+
+    if (isCancelled) {
+      wrap.appendChild(
+        el('div', { className: 'state-banner' }, [
+          el('div', { className: 'state-banner-title', text: '일정이 취소되어 준비와 후속 연락이 중지되었습니다' }),
+          el('p', {
+            className: 'state-banner-desc',
+            text: friDay.date + ' ' + opt.time + ' 일정 취소에 따라 주간 준비 항목과 후속 연락은 진행하지 않습니다. 아래 단추로 취소를 되돌릴 수 있습니다.'
+          }),
+          el('div', null, [
+            el('button', {
+              type: 'button',
+              className: 'btn-primary',
+              onClick: undoScheduleCancel
+            }, [cloneIcon('reset'), el('span', { text: '취소 되돌리기' })])
+          ])
+        ])
+      );
+      return;
+    }
+
+    wrap.appendChild(el('p', { className: 'detail-summary', text: day.summary }));
+
+    if (isFriday) {
+      wrap.appendChild(buildTimeline(opt, false));
+    }
+
+    var taskRows = (day.items || []).map(function (item) {
+      return el('article', { className: 'task-row' }, [
+        el('div', { className: 'task-time', text: item.time }),
+        el('div', { className: 'task-content' }, [
+          el('div', { className: 'task-head' }, [
+            el('h2', { className: 'task-title', text: item.title }),
+            el('span', { className: 'draft-tag', text: '가상 초안, 발송 없음' })
+          ]),
+          el('div', { className: 'task-body', text: item.body })
+        ])
+      ]);
+    });
+    wrap.appendChild(el('div', { className: 'task-list' }, taskRows));
+
+    if (isFriday) {
+      var noOutcomeYet = state.meetingResult === null;
+      wrap.appendChild(
+        el('div', { className: 'outcome-panel', role: 'group', 'aria-label': '금요일 결과 기록' }, [
+          el('div', { className: 'outcome-header' }, [
+            el('span', { className: 'outcome-title', text: '금요일 결과 확인' }),
+            el('span', {
+              className: 'outcome-hint',
+              text: '자료 요청을 선택했을 때만 ' + (followDay ? followDay.date + ' ' : '') + '후속 초안이 열립니다.'
+            })
+          ]),
+          el('div', { className: 'outcome-buttons' }, [
+            el('button', {
+              type: 'button',
+              className: 'outcome-btn' + (noOutcomeYet ? ' is-primary-choice' : ''),
+              'aria-pressed': state.meetingResult === 'request' ? 'true' : 'false',
+              onClick: function (ev) {
+                setMeetingOutcome('request', ev.currentTarget);
+              }
+            }, [
+              el('span', { className: 'outcome-btn-name' }, [
+                el('span', { text: '자료 요청' }),
+                state.meetingResult === 'request' ? cloneIcon('check') : null
+              ]),
+              el('span', { className: 'outcome-btn-desc', text: '추가 자료가 필요해 다음 후속 초안을 엽니다' })
+            ]),
+            el('button', {
+              type: 'button',
+              className: 'outcome-btn',
+              'aria-pressed': state.meetingResult === 'decline' ? 'true' : 'false',
+              onClick: function (ev) {
+                setMeetingOutcome('decline', ev.currentTarget);
+              }
+            }, [
+              el('span', { className: 'outcome-btn-name' }, [
+                el('span', { text: '연락 사양' }),
+                state.meetingResult === 'decline' ? cloneIcon('check') : null
+              ]),
+              el('span', { className: 'outcome-btn-desc', text: '추가 연락을 원치 않아 후속 연락을 생략합니다' })
+            ]),
+            el('button', {
+              type: 'button',
+              className: 'outcome-btn',
+              'aria-pressed': 'false',
+              onClick: function (ev) {
+                setMeetingOutcome('cancel', ev.currentTarget);
+              }
+            }, [
+              el('span', { className: 'outcome-btn-name' }, [
+                el('span', { text: '일정 취소' })
+              ]),
+              el('span', { className: 'outcome-btn-desc', text: '확인 후 일정을 취소하고 준비와 후속 연락을 멈춥니다' })
+            ])
+          ])
+        ])
+      );
+
+      if (state.meetingResult === 'decline') {
+        wrap.appendChild(
+          el('div', { className: 'state-banner' }, [
+            el('div', { className: 'state-banner-title', text: '후속 연락 생략 완료' }),
+            el('p', {
+              className: 'state-banner-desc',
+              text: '연락 사양으로 기록해 후속 초안은 열지 않고 이번 주 일정을 마무리합니다.'
+            })
+          ])
+        );
+      }
+    }
+
+    var leftNav = dayIdx > 0
+      ? el('button', {
+        type: 'button',
+        className: 'btn-secondary',
+        onClick: function () {
+          goToDay(dayIdx - 1);
+        }
+      }, [cloneIcon('arrow-left'), el('span', { text: '이전 일정 (' + days[dayIdx - 1].date + ')' })])
+      : el('button', {
+        type: 'button',
+        className: 'btn-secondary',
+        onClick: goToTriageView
+      }, [cloneIcon('arrow-left'), el('span', { text: '시간표 조율 보기' })]);
+
+    var rightNav = null;
+    if (dayIdx < friIdx) {
+      rightNav = el('button', {
+        type: 'button',
+        className: 'btn-primary',
+        onClick: function () {
+          goToDay(dayIdx + 1);
+        }
+      }, [el('span', { text: '다음 일정' }), cloneIcon('arrow-right')]);
+    } else if (isFriday) {
+      if (state.meetingResult === 'request') {
+        rightNav = el('button', {
+          type: 'button',
+          className: 'btn-primary',
+          onClick: function () {
+            goToDay(followIdx);
+          }
+        }, [el('span', { text: '다음 일정 (후속 초안 열기)' }), cloneIcon('arrow-right')]);
+      } else if (state.meetingResult === 'decline') {
+        rightNav = el('button', {
+          type: 'button',
+          className: 'btn-primary',
+          onClick: function (ev) {
+            openTimeChangeModal(otherIdx, ev.currentTarget);
+          }
+        }, [cloneIcon('swap'), el('span', { text: otherOpt.time + ' 일정과 전후 비교하기' })]);
+      } else {
+        rightNav = el('span', {
+          className: 'depart-readout',
+          text: '결과를 먼저 선택하면 다음 단계가 정해집니다.'
+        });
+      }
+    } else if (isFollowup) {
+      rightNav = el('button', {
+        type: 'button',
+        className: 'btn-primary',
+        onClick: function (ev) {
+          openTimeChangeModal(otherIdx, ev.currentTarget);
+        }
+      }, [cloneIcon('swap'), el('span', { text: otherOpt.time + ' 일정과 전후 비교하기' })]);
+    }
+
+    wrap.appendChild(el('div', { className: 'action-bar' }, [leftNav, rightNav]));
+  }
+
+  function renderDetail() {
+    var pane = document.getElementById('pane-detail');
+    clearNode(pane);
+
+    var wrap = el('div', { className: 'detail-wrap' });
+
+    if (state.confirmedOptionIndex === null || state.viewingTriage) {
+      renderTriageDetail(wrap);
+    } else {
+      renderConfirmedDayDetail(wrap);
+    }
+
+    pane.appendChild(wrap);
+  }
+
+  function getGotoEntries() {
+    var entries = [];
+    var isUnconfirmed = state.confirmedOptionIndex === null;
+    var opt = isUnconfirmed ? weekData.options[state.previewOptionIndex] : getConfirmedOption();
+    var days = opt.days;
+    var friIdx = getFridayIndex(days);
+    var followIdx = getFollowupIndex(days);
+    var friDay = days[friIdx] || days[0];
+
+    entries.push({
+      label: '시간표 조율 (' + friDay.date + ')',
+      meta: opt.time + ' 후보',
+      action: function () {
+        closeModal();
+        goToTriageView();
+      }
+    });
+
+    days.forEach(function (day, idx) {
+      if (idx === followIdx && isFollowupOmitted()) {
+        return;
+      }
+      var isLockedFollowup = idx === followIdx && state.meetingResult !== 'request';
+      var titleStr = isLockedFollowup ? '후속 연락' : day.title;
+      var meta = '바로 이동';
+      if (isUnconfirmed) {
+        meta = '시간 확정 필요';
+      } else if (state.meetingResult === 'cancel') {
+        meta = '중지됨';
+      } else if (isLockedFollowup) {
+        meta = '자료 요청 시 열림';
+      }
+      entries.push({
+        label: day.date + ' (' + day.weekday + ') ' + titleStr,
+        meta: meta,
+        action: function () {
+          closeModal();
+          goToDay(idx);
+        }
+      });
+    });
+
+    if (isUnconfirmed) {
+      var altIdx = getOtherOptionIndex(state.previewOptionIndex);
+      var altOpt = weekData.options[altIdx];
+      entries.push({
+        label: '후보 시간 전환 (' + altOpt.time + ', ' + altOpt.leave + ' 출발)',
+        meta: '시간표 전환',
+        action: function () {
+          closeModal();
+          selectPreviewOption(altIdx);
+        }
+      });
+      entries.push({
+        label: '선호 순서 바꾸기 (' + (state.preferMorning ? '오후 선호로' : '오전 선호로') + ')',
+        meta: '정렬 변경',
+        action: function () {
+          closeModal();
+          swapPreferenceOrder();
+        }
+      });
+    } else {
+      var otherIdx = getOtherOptionIndex(state.confirmedOptionIndex);
+      var otherOpt = weekData.options[otherIdx];
+      entries.push({
+        label: '약속 시간 변경 (' + opt.time + '에서 ' + otherOpt.time + '으로)',
+        meta: '전후 확인 후 변경',
+        action: function () {
+          state.modal = {
+            type: 'confirm-time',
+            targetIdx: otherIdx
+          };
+          renderModal();
+        }
+      });
+    }
+
+    entries.push({
+      label: '가상 일정 체험 다시 시작',
+      meta: '초기화',
+      action: restartExperience
+    });
+
+    return entries;
+  }
+
+  function openGotoModal(triggerEl) {
+    closeContextMenu();
+    lastFocusEl = triggerEl || document.activeElement;
+    state.gotoIndex = 0;
+    state.modal = {
+      type: 'goto'
+    };
+    renderModal();
+  }
+
+  function closeModal() {
+    var backdrop = document.getElementById('modal-backdrop');
+    var appEl = document.getElementById('app');
+    state.modal = null;
+    backdrop.hidden = true;
+    appEl.classList.remove('has-modal');
+    clearNode(backdrop);
+    if (lastFocusEl && document.contains(lastFocusEl)) {
+      lastFocusEl.focus();
+    }
+  }
+
+  function renderModal() {
+    var backdrop = document.getElementById('modal-backdrop');
+    var appEl = document.getElementById('app');
+    clearNode(backdrop);
+
+    if (!state.modal) {
+      backdrop.hidden = true;
+      appEl.classList.remove('has-modal');
+      return;
+    }
+
+    backdrop.hidden = false;
+    appEl.classList.add('has-modal');
+
+    if (state.modal.type === 'confirm-time') {
+      var currOpt = getConfirmedOption();
+      var nextOpt = weekData.options[state.modal.targetIdx];
+      var friDay = currOpt.days[getFridayIndex(currOpt.days)] || currOpt.days[0];
+      var resetWarn = '시간을 바꾸면 금요일 출발 시각과 약속 시각이 새 일정 기준으로 바뀝니다.';
+      if (state.meetingResult === 'cancel') {
+        if (state.cancelPrevResult === 'decline') {
+          resetWarn = '시간을 바꾸면 일정 취소가 해제되고 금요일 출발 시각과 약속 시각이 바뀌며 연락 사양 기록은 유지됩니다.';
+        } else if (state.cancelPrevResult === 'request') {
+          resetWarn = '시간을 바꾸면 일정 취소가 해제되고 기존에 입력한 금요일 결과(자료 요청)를 초기화하고 다시 확인합니다.';
+        } else {
+          resetWarn = '시간을 바꾸면 일정 취소가 해제되고 금요일 출발 시각과 약속 시각이 새 일정 기준으로 바뀝니다.';
+        }
+      } else if (state.meetingResult !== null) {
+        resetWarn = '시간을 바꾸면 기존에 입력한 금요일 결과(' + resultLabel(state.meetingResult) + ')를 초기화하고 다시 확인합니다.';
+      }
+
+      var confirmBtn = el('button', {
+        type: 'button',
+        className: 'btn-primary',
+        onClick: function () {
+          executeConfirmedTimeChange(state.modal.targetIdx);
+        }
+      }, [el('span', { text: nextOpt.time + '으로 변경 확인' })]);
+
+      var box = el('div', {
+        className: 'modal-box',
+        role: 'dialog',
+        'aria-modal': 'true',
+        'aria-labelledby': 'modal-title-time'
+      }, [
+        el('div', { className: 'modal-head' }, [
+          el('h2', { className: 'modal-title', id: 'modal-title-time', text: '시간 변경 전후 확인' }),
+          el('button', { type: 'button', className: 'modal-close', onClick: closeModal }, [
+            cloneIcon('close'),
+            el('span', { text: 'Esc' })
+          ])
+        ]),
+        el('div', { className: 'modal-body' }, [
+          el('div', { className: 'compare-grid' }, [
+            el('div', { className: 'compare-col' }, [
+              el('span', { className: 'compare-kicker', text: '변경 전 (현재)' }),
+              el('span', { className: 'compare-time', text: currOpt.time + ' ~ ' + currOpt.end }),
+              el('span', { className: 'compare-sub', text: friDay.date + ', ' + currOpt.leave + ' 출발' })
+            ]),
+            el('div', { className: 'compare-col' }, [
+              el('span', { className: 'compare-kicker', text: '변경 후 (새 시간)' }),
+              el('span', { className: 'compare-time', text: nextOpt.time + ' ~ ' + nextOpt.end }),
+              el('span', { className: 'compare-sub', text: friDay.date + ', ' + nextOpt.leave + ' 출발' })
+            ])
+          ]),
+          el('p', { className: 'detail-summary', text: resetWarn })
+        ]),
+        el('div', { className: 'modal-foot' }, [
+          el('button', { type: 'button', className: 'btn-secondary', onClick: closeModal }, [
+            el('span', { text: '현재 시간 유지' })
+          ]),
+          confirmBtn
+        ])
+      ]);
+
+      backdrop.appendChild(box);
+      confirmBtn.focus();
+      return;
+    }
+
+    if (state.modal.type === 'confirm-cancel') {
+      var cOpt = getConfirmedOption();
+      var cFriDay = cOpt.days[getFridayIndex(cOpt.days)] || cOpt.days[0];
+      var doCancelBtn = el('button', {
+        type: 'button',
+        className: 'btn-primary',
+        onClick: executeScheduleCancel
+      }, [el('span', { text: '일정 취소 확인' })]);
+
+      var cancelBox = el('div', {
+        className: 'modal-box',
+        role: 'alertdialog',
+        'aria-modal': 'true',
+        'aria-labelledby': 'modal-title-cancel'
+      }, [
+        el('div', { className: 'modal-head' }, [
+          el('h2', { className: 'modal-title', id: 'modal-title-cancel', text: '일정을 취소할까요?' }),
+          el('button', { type: 'button', className: 'modal-close', onClick: closeModal }, [
+            cloneIcon('close'),
+            el('span', { text: 'Esc' })
+          ])
+        ]),
+        el('div', { className: 'modal-body' }, [
+          el('p', {
+            className: 'detail-summary',
+            text: cFriDay.date + ' ' + cOpt.time + ' 일정을 취소하면 주간 준비 일정과 후속 연락이 모두 중지됩니다. 취소한 뒤에도 화면에서 바로 되돌릴 수 있습니다.'
+          })
+        ]),
+        el('div', { className: 'modal-foot' }, [
+          el('button', { type: 'button', className: 'btn-secondary', onClick: closeModal }, [
+            el('span', { text: '돌아가기' })
+          ]),
+          doCancelBtn
+        ])
+      ]);
+
+      backdrop.appendChild(cancelBox);
+      doCancelBtn.focus();
+      return;
+    }
+
+    if (state.modal.type === 'goto') {
+      var entries = getGotoEntries();
+      if (state.gotoIndex >= entries.length) {
+        state.gotoIndex = 0;
+      }
+
+      var itemButtons = entries.map(function (entry, idx) {
+        return el('button', {
+          type: 'button',
+          className: 'goto-item' + (idx === state.gotoIndex ? ' is-active' : ''),
+          'data-goto-idx': String(idx),
+          onFocus: function () {
+            state.gotoIndex = idx;
+            itemButtons.forEach(function (b, bIdx) {
+              b.classList.toggle('is-active', bIdx === idx);
+            });
+          },
+          onClick: entry.action
+        }, [
+          el('span', { text: entry.label }),
+          el('span', { className: 'goto-meta', text: entry.meta })
+        ]);
+      });
+
+      var gotoBox = el('div', {
+        className: 'modal-box',
+        role: 'dialog',
+        'aria-modal': 'true',
+        'aria-labelledby': 'modal-title-goto'
+      }, [
+        el('div', { className: 'modal-head' }, [
+          el('h2', { className: 'modal-title', id: 'modal-title-goto', text: '빠른 찾아가기 (Ctrl+K)' }),
+          el('button', { type: 'button', className: 'modal-close', onClick: closeModal }, [
+            cloneIcon('close'),
+            el('span', { text: 'Esc' })
+          ])
+        ]),
+        el('div', { className: 'modal-body' }, [
+          el('div', { className: 'goto-group-title', text: '위아래 방향키와 Enter 또는 클릭으로 이동합니다' }),
+          el('div', { className: 'goto-list' }, itemButtons)
+        ])
+      ]);
+
+      backdrop.appendChild(gotoBox);
+      if (itemButtons[state.gotoIndex]) {
+        itemButtons[state.gotoIndex].focus();
+      }
+    }
+  }
+
+  function closeContextMenu() {
+    var menu = document.getElementById('ctx-menu');
+    ctxTriggerEl = null;
+    if (menu.hidden) {
+      return;
+    }
+    menu.hidden = true;
+    clearNode(menu);
+  }
+
+  function openContextMenu(ev, targetDayIdx) {
+    ev.preventDefault();
+    openContextMenuAt(ev.clientX, ev.clientY, targetDayIdx, document.activeElement);
+  }
+
+  function openContextMenuAt(x, y, targetDayIdx, triggerEl) {
+    if (state.modal) {
+      return;
+    }
+    ctxTriggerEl = null;
+    lastFocusEl = triggerEl || document.activeElement;
+    var menu = document.getElementById('ctx-menu');
+    clearNode(menu);
+
+    var items = [];
+    if (state.confirmedOptionIndex === null) {
+      var altIdx = getOtherOptionIndex(state.previewOptionIndex);
+      var altOpt = weekData.options[altIdx];
+      var curOpt = weekData.options[state.previewOptionIndex];
+
+      items.push({
+        label: altOpt.time + ' 후보 시간 미리보기',
+        action: function () {
+          selectPreviewOption(altIdx);
+        }
+      });
+      items.push({
+        label: '선호 순서 바꾸기',
+        action: swapPreferenceOrder
+      });
+      items.push({
+        label: curOpt.time + ' 시간으로 준비하기',
+        action: function () {
+          applyOptionConfirmation(state.previewOptionIndex);
+        }
+      });
+    } else {
+      var confOpt = getConfirmedOption();
+      var days = confOpt.days;
+      var friIdx = getFridayIndex(days);
+      var followIdx = getFollowupIndex(days);
+      var otherIdx = getOtherOptionIndex(state.confirmedOptionIndex);
+      var otherOpt = weekData.options[otherIdx];
+
+      var hasTargetDay = typeof targetDayIdx === 'number' && Boolean(days[targetDayIdx]);
+      var navBaseIdx = hasTargetDay ? targetDayIdx : (state.viewingTriage ? -1 : state.activeDayIndex);
+
+      if (hasTargetDay && !(targetDayIdx === followIdx && isFollowupOmitted())) {
+        var lockedTarget = targetDayIdx === followIdx && state.meetingResult !== 'request';
+        items.push({
+          label: days[targetDayIdx].date + ' (' + days[targetDayIdx].weekday + ') 열기',
+          disabled: lockedTarget,
+          action: function () {
+            goToDay(targetDayIdx);
+          }
+        });
+      }
+
+      items.push({
+        label: '이전 일정',
+        disabled: navBaseIdx <= 0,
+        action: function () {
+          goToDay(navBaseIdx - 1);
+        }
+      });
+
+      var canGoNext = navBaseIdx >= 0 && (
+        navBaseIdx < friIdx ||
+        (navBaseIdx === friIdx && state.meetingResult === 'request')
+      );
+      items.push({
+        label: '다음 일정',
+        disabled: !canGoNext,
+        action: function () {
+          goToDay(navBaseIdx + 1);
+        }
+      });
+
+      items.push({
+        label: otherOpt.time + '으로 미팅 시간 변경',
+        action: function () {
+          openTimeChangeModal(otherIdx, lastFocusEl);
+        }
+      });
+
+      if (state.meetingResult === 'cancel') {
+        items.push({
+          label: '일정 취소 되돌리기',
+          action: undoScheduleCancel
+        });
+      } else if (state.undoSnapshot) {
+        items.push({
+          label: '방금 변경 되돌리기',
+          action: performUndo
+        });
+      }
+    }
+
+    items.push({ sep: true });
+    items.push({
+      label: '빠른 찾아가기 (Ctrl+K)',
+      action: function () {
+        openGotoModal(lastFocusEl);
+      }
+    });
+    items.push({
+      label: '다시 시작',
+      action: restartExperience
+    });
+
+    var menuButtons = [];
+    items.forEach(function (item) {
+      if (item.sep) {
+        menu.appendChild(el('div', { className: 'ctx-sep', role: 'separator' }));
+        return;
+      }
+      var btn = el('button', {
+        type: 'button',
+        role: 'menuitem',
+        className: 'ctx-item',
+        disabled: Boolean(item.disabled),
+        onClick: function () {
+          closeContextMenu();
+          item.action();
+        }
+      }, [el('span', { text: item.label })]);
+      menuButtons.push(btn);
+      menu.appendChild(btn);
+    });
+
+    menu.hidden = false;
+    var menuWidth = 248;
+    var menuHeight = menu.offsetHeight || 220;
+    var clampedX = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, x));
+    var clampedY = Math.max(8, Math.min(window.innerHeight - menuHeight - 8, y));
+    menu.style.left = clampedX + 'px';
+    menu.style.top = clampedY + 'px';
+
+    for (var i = 0; i < menuButtons.length; i += 1) {
+      if (!menuButtons[i].disabled) {
+        menuButtons[i].focus();
+        break;
+      }
+    }
+  }
+
+  function renderAll() {
+    if (state.confirmedOptionIndex !== null && state.confirmedOptionIndex !== undefined) {
+      var opt = getConfirmedOption();
+      if (opt && opt.days && opt.days.length > 0) {
+        var followIdx = getFollowupIndex(opt.days);
+        if (state.activeDayIndex === followIdx && state.meetingResult !== 'request') {
+          state.activeDayIndex = getFridayIndex(opt.days);
+        }
+      }
+    }
+    renderHeaderAndStatus();
+    renderNotice();
+    renderList();
+    renderDetail();
+  }
+
+  function handleKeyDown(ev) {
+    var key = ev.key;
+
+    if ((ev.ctrlKey || ev.metaKey) && (key === 'k' || key === 'K')) {
+      ev.preventDefault();
+      if (state.modal && state.modal.type === 'goto') {
+        closeModal();
+      } else {
+        openGotoModal(document.activeElement);
+      }
+      return;
+    }
+
+    var ctxMenu = document.getElementById('ctx-menu');
+    if (!ctxMenu.hidden) {
+      var ctxItems = Array.prototype.slice.call(ctxMenu.querySelectorAll('.ctx-item:not(:disabled)'));
+      var curIdx = ctxItems.indexOf(document.activeElement);
+      if (key === 'Escape') {
+        ev.preventDefault();
+        closeContextMenu();
+        if (lastFocusEl && document.contains(lastFocusEl)) {
+          lastFocusEl.focus();
+        }
+        return;
+      }
+      if (key === 'ArrowDown' && ctxItems.length) {
+        ev.preventDefault();
+        ctxItems[(curIdx + 1) % ctxItems.length].focus();
+        return;
+      }
+      if (key === 'ArrowUp' && ctxItems.length) {
+        ev.preventDefault();
+        ctxItems[(curIdx - 1 + ctxItems.length) % ctxItems.length].focus();
+        return;
+      }
+      return;
+    }
+
+    if (state.modal) {
+      if (key === 'Escape') {
+        ev.preventDefault();
+        closeModal();
+        return;
+      }
+
+      if (key === 'Tab') {
+        var backdrop = document.getElementById('modal-backdrop');
+        var focusables = Array.prototype.slice.call(backdrop.querySelectorAll('button:not(:disabled)'));
+        if (focusables.length > 0) {
+          var first = focusables[0];
+          var last = focusables[focusables.length - 1];
+          if (ev.shiftKey && document.activeElement === first) {
+            ev.preventDefault();
+            last.focus();
+          } else if (!ev.shiftKey && document.activeElement === last) {
+            ev.preventDefault();
+            first.focus();
+          }
+        }
+        return;
+      }
+
+      if (state.modal.type === 'goto' && (key === 'ArrowDown' || key === 'ArrowUp')) {
+        ev.preventDefault();
+        var gotoBtns = Array.prototype.slice.call(document.querySelectorAll('#modal-backdrop .goto-item'));
+        if (!gotoBtns.length) {
+          return;
+        }
+        var focusedIdx = gotoBtns.indexOf(document.activeElement);
+        var baseIdx = focusedIdx >= 0 ? focusedIdx : state.gotoIndex;
+        if (key === 'ArrowDown') {
+          state.gotoIndex = (baseIdx + 1) % gotoBtns.length;
+        } else {
+          state.gotoIndex = (baseIdx - 1 + gotoBtns.length) % gotoBtns.length;
+        }
+        gotoBtns.forEach(function (b, idx) {
+          b.classList.toggle('is-active', idx === state.gotoIndex);
+        });
+        gotoBtns[state.gotoIndex].focus();
+        return;
+      }
+      return;
+    }
+
+    if (key === 'Escape') {
+      if (state.notice) {
+        ev.preventDefault();
+        clearNotice();
+        return;
+      }
+      if (window.innerWidth <= 860 && state.mobilePane === 'detail') {
+        ev.preventDefault();
+        setMobilePane('list');
+      }
+      return;
+    }
+
+    if (ev.altKey || ev.ctrlKey || ev.metaKey) {
+      return;
+    }
+
+    if (state.confirmedOptionIndex === null || state.viewingTriage) {
+      if (key === 'ArrowLeft' || key === 'ArrowRight') {
+        ev.preventDefault();
+        var ordered = getOrderedOptionIndices();
+        var pos = ordered.indexOf(state.previewOptionIndex);
+        var nextPos = key === 'ArrowRight'
+          ? (pos + 1) % ordered.length
+          : (pos - 1 + ordered.length) % ordered.length;
+        selectPreviewOption(ordered[nextPos], true);
+      }
+      return;
+    }
+
+    if (key === 'ArrowDown' || key === 'ArrowUp') {
+      var opt = getConfirmedOption();
+      var days = opt.days;
+      var maxDayIdx = isFollowupOmitted() ? getFridayIndex(days) : days.length - 1;
+      var delta = key === 'ArrowDown' ? 1 : -1;
+      var target = state.activeDayIndex + delta;
+      if (target >= 0 && target <= maxDayIdx) {
+        ev.preventDefault();
+        goToDay(target);
+      }
+    }
+  }
+
+  function init() {
+    document.getElementById('slot-ico-search').appendChild(cloneIcon('search'));
+    document.getElementById('slot-ico-reset').appendChild(cloneIcon('reset'));
+
+    document.getElementById('btn-goto').addEventListener('click', function (ev) {
+      openGotoModal(ev.currentTarget);
+    });
+    document.getElementById('btn-restart').addEventListener('click', restartExperience);
+
+    document.getElementById('tab-list').addEventListener('click', function () {
+      setMobilePane('list');
+    });
+    document.getElementById('tab-detail').addEventListener('click', function () {
+      setMobilePane('detail');
+    });
+
+    document.getElementById('pane-detail').addEventListener('contextmenu', function (ev) {
+      openContextMenu(ev, (state.confirmedOptionIndex !== null && !state.viewingTriage) ? state.activeDayIndex : null);
+    });
+
+    document.getElementById('modal-backdrop').addEventListener('click', function (ev) {
+      if (ev.target === ev.currentTarget) {
+        closeModal();
+      }
+    });
+
+    document.addEventListener('click', function (ev) {
+      var menu = document.getElementById('ctx-menu');
+      if (!menu.hidden && !menu.contains(ev.target) && !(ctxTriggerEl && ctxTriggerEl.contains(ev.target))) {
+        closeContextMenu();
+      }
+    });
+
+    window.addEventListener('resize', closeContextMenu);
+    document.addEventListener('keydown', handleKeyDown);
+
+    renderAll();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
