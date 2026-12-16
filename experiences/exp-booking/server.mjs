@@ -39,6 +39,7 @@ export const KIT_ROUTES = Object.freeze({
   '/kit/proposal': path.join(KIT_DIR, '기업_반나절_소개서.html'),
   '/kit/print-pack': path.join(KIT_DIR, '현장_인쇄팩.html'),
   '/kit/ops-manual': path.join(KIT_DIR, '실견적_현장매뉴얼.html'),
+  '/kit/rest-trip': path.join(KIT_DIR, '기억의소풍_기관키트.html'),
 });
 // 소개서 HTML이 상대 경로(../../../../experiences/synk-park/assets/fonts/)로 부르는 글꼴을 서버에서도 받게 한다.
 const FONT_PREFIXES = ['/shared-fonts/', '/experiences/synk-park/assets/fonts/'];

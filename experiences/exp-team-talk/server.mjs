@@ -1,10 +1,12 @@
 // 기업 팀 반나절 공감과 소통 프로그램 로컬 서버.
-// 실행: node experiences/exp-team-talk/server.mjs [--port 4173]
-// 외부 패키지 없이 Node 내장 모듈만 쓰고, 127.0.0.1에서만 연다.
+// 실행: node experiences/exp-team-talk/server.mjs [--port 4173] [--host 127.0.0.1] [--tls-key key.pem --tls-cert cert.pem]
+// 외부 패키지 없이 Node 내장 모듈만 쓰고, 기본은 127.0.0.1에서만 연다.
+// Quest 3 브라우저가 LAN IP로 WebXR과 마이크를 쓰려면 HTTPS가 필요하므로, 현장에서는 --tls-key와 --tls-cert를 함께 준다.
 
 import http from 'node:http';
+import https from 'node:https';
 import { open, readFile, stat } from 'node:fs/promises';
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
@@ -366,7 +368,7 @@ export function createTeamTalkServer(options = {}) {
     req.on('close', () => sseClients.delete(id));
   }
 
-  const server = http.createServer(async (req, res) => {
+  const handler = async (req, res) => {
     try {
       const method = req.method ?? 'GET';
       const rawUrl = req.url ?? '/';
@@ -436,7 +438,9 @@ export function createTeamTalkServer(options = {}) {
       else if (error?.closeConnection) res.end(() => closeSocketAfterFlush(req));
       else res.end();
     }
-  });
+  };
+  // tls({ key, cert })를 주면 HTTPS로, 없으면 지금처럼 HTTP로 연다.
+  const server = options.tls ? https.createServer(options.tls, handler) : http.createServer(handler);
 
   server.engine = engine;
   server.broadcast = broadcast;
@@ -454,12 +458,40 @@ export function createTeamTalkServer(options = {}) {
   return server;
 }
 
-function parsePort(argv) {
-  const index = argv.indexOf('--port');
-  if (index === -1) return 4173;
-  const port = Number(argv[index + 1]);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`잘못된 포트입니다: ${argv[index + 1]}`);
-  return port;
+/** 이 PC 안에서만 닿는 주소인지 본다(localhost, ::1, 127.0.0.0/8). 모르는 표기는 바깥 주소로 친다. */
+const isLoopbackHost = (h) => h === 'localhost' || h === '::1'
+  || /^127\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)$/.test(h);
+
+/**
+ * 직접 실행 인자: --port <n>(기본 4173), --host <ip>(기본 127.0.0.1), --tls-key <파일>, --tls-cert <파일>.
+ * TLS 파일은 둘 다 주거나 둘 다 빼야 한다(하나만 주면 오류).
+ * 루프백이 아닌 주소로 열 때는 TLS 파일이 반드시 있어야 한다(평문 HTTP를 LAN에 열지 않는다).
+ */
+export function parseArgs(argv) {
+  const out = { port: 4173, host: '127.0.0.1', tlsKey: null, tlsCert: null };
+  for (let i = 0; i < argv.length; i += 1) {
+    const flag = argv[i];
+    const value = argv[i + 1];
+    const need = () => {
+      if (typeof value !== 'string' || !value.trim() || value.startsWith('--')) throw new Error(`${flag} 값이 비어 있습니다.`);
+      i += 1;
+      return value;
+    };
+    if (flag === '--port') {
+      const raw = need();
+      const port = Number(raw);
+      if (!/^\d+$/.test(raw) || !Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`잘못된 포트입니다: ${raw}`);
+      out.port = port;
+    } else if (flag === '--host') out.host = need();
+    else if (flag === '--tls-key') out.tlsKey = need();
+    else if (flag === '--tls-cert') out.tlsCert = need();
+    else throw new Error(`모르는 옵션입니다: ${flag}`);
+  }
+  if (Boolean(out.tlsKey) !== Boolean(out.tlsCert)) throw new Error('--tls-key와 --tls-cert는 함께 지정해야 합니다.');
+  if (!isLoopbackHost(out.host) && (!out.tlsKey || !out.tlsCert)) {
+    throw new Error('루프백 외 주소(--host)로 열 때는 --tls-key와 --tls-cert가 필수입니다.');
+  }
+  return out;
 }
 
 /** 직접 실행했는지 본다. 심볼릭 링크와 Windows 드라이브·경로 대소문자 차이를 풀어 비교한다. */
@@ -475,11 +507,21 @@ export function isSameModulePath(argvPath, modulePath, platform = process.platfo
 
 const isMain = isSameModulePath(process.argv[1], fileURLToPath(import.meta.url));
 if (isMain) {
-  const port = parsePort(process.argv.slice(2));
-  const server = createTeamTalkServer();
-  server.listen(port, '127.0.0.1', () => {
+  let args;
+  let tls;
+  let server;
+  try {
+    args = parseArgs(process.argv.slice(2));
+    if (args.tlsKey) tls = { key: readFileSync(args.tlsKey), cert: readFileSync(args.tlsCert) };
+    // 깨진 PEM이나 서로 맞지 않는 키·인증서는 여기서 오류가 난다.
+    server = createTeamTalkServer({ tls });
+  } catch (error) {
+    console.error(`팀 소통 체험 서버를 열지 못했습니다: ${error.message}`);
+    process.exit(2);
+  }
+  server.listen(args.port, args.host, () => {
     const address = server.address();
-    console.log(`팀 소통 체험 서버: http://127.0.0.1:${address.port}/`);
+    console.log(`팀 소통 체험 서버: ${tls ? 'https' : 'http'}://${args.host}:${address.port}/`);
   });
   const shutdown = () => server.close(() => process.exit(0));
   process.on('SIGINT', shutdown);

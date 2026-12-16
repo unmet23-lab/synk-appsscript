@@ -2191,3 +2191,108 @@ test('r6 GA1: 원문과 해시가 어떤 순서로 섞여 있어도 같은 내�
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ═════ 무인터넷 LAN HTTPS/WSS 5대 현장 리허설 도구(좌석 4 + 대형 TV 1 + 진행자 1)
+test('LAN 리허설: 6개 WSS 연결로 225초 휴식, 승인 전 자동 개방 차단, 480초 종료, 200ms 즉시 중단, 5초 두절 보호막, 개인정보 400', async () => {
+  const { runRestTripLanRehearsal, EMERGENCY_LIMIT_MS } = await import('../experiences/exp-rest-trip/lan-rehearsal.mjs');
+  assert.equal(EMERGENCY_LIMIT_MS, 200);
+  const r = await runRestTripLanRehearsal({ host: '127.0.0.1' });
+  assert.equal(r.error, undefined, r.error);
+  assert.equal(r.product, 'exp-rest-trip');
+  assert.equal(r.simulationOk, true, JSON.stringify(Object.entries(r.checks).filter(([, c]) => !c.ok)));
+  assert.equal(r.ok, true);
+  assert.equal(r.hardwareGatePassed, false);
+  assert.equal(r.deviceVerified, false);
+  assert.equal(r.connections, 6);
+  assert.equal(r.measurementScope, 'single_host_loopback');
+  assert.ok(r.sanIps.includes('127.0.0.1'));
+  assert.ok(typeof r.maxStopLatencyMs === 'number' && r.maxStopLatencyMs <= 200, String(r.maxStopLatencyMs));
+  const c = r.checks;
+  for (const k of ['certSan', 'httpsPage', 'connections', 'startTrip', 'midRestFrom225s', 'midRestHeldUntilHostCheck', 'hostCheckOpensScene2',
+    'hardEndAt480s', 'emergencyStop', 'hostHeartbeatLostVeil', 'surveyPrivacyReject', 'untrustedRejected']) assert.equal(c[k]?.ok, true, k);
+  assert.deepEqual([c.midRestFrom225s.atMs, c.midRestFrom225s.reached], [225_000, 5]);
+  assert.equal(c.midRestHeldUntilHostCheck.atMs, 260_000);
+  assert.ok(c.midRestHeldUntilHostCheck.screens.every((s) => s.phase === 'mid_rest'));
+  assert.deepEqual(c.hostCheckOpensScene2.rosterSeats, [1, 2, 3, 4]);
+  assert.deepEqual([c.hardEndAt480s.atMs, c.hardEndAt480s.reached], [480_000, 6]);
+  assert.equal(c.emergencyStop.reached, 5);
+  assert.ok(c.emergencyStop.arrivals.every((a) => a.eventMs <= 200 && a.haltedMs <= 200));
+  assert.ok(c.hostHeartbeatLostVeil.silenceMs >= 5_000);
+  assert.equal(c.hostHeartbeatLostVeil.reached, 5);
+  assert.deepEqual([c.surveyPrivacyReject.status, c.surveyPrivacyReject.error], [400, 'forbidden_field']);
+  assert.ok(c.surveyPrivacyReject.fields.includes('phone'));
+  assert.deepEqual([c.untrustedRejected.https, c.untrustedRejected.wss], [true, true]);
+});
+
+test('LAN 리허설: 실기 관문을 요구하면 시뮬레이션이 통과해도 ok false, CLI는 종료 코드 1', async () => {
+  const { runRestTripLanRehearsal } = await import('../experiences/exp-rest-trip/lan-rehearsal.mjs');
+  const r = await runRestTripLanRehearsal({ requireHardware: true });
+  assert.equal(r.simulationOk, true);
+  assert.equal(r.requireHardware, true);
+  assert.equal(r.hardwareGatePassed, false);
+  assert.equal(r.ok, false);
+  assert.equal(r.blockedReason, 'hardware_evidence_missing');
+  assert.match(r.hardwareGateNote, /Quest 3 실기 5대/);
+  const { code, stdout } = await new Promise((resolve) => {
+    execFile(process.execPath, [path.join(EXP, 'lan-rehearsal.mjs'), '--require-hardware'], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 },
+      (err, out) => resolve({ code: err ? err.code : 0, stdout: out }));
+  });
+  assert.equal(code, 1);
+  const card = JSON.parse(stdout);
+  assert.deepEqual([card.product, card.ok, card.simulationOk, card.hardwareGatePassed, card.connections], ['exp-rest-trip', false, true, false, 6]);
+  const bad = await new Promise((resolve) => {
+    execFile(process.execPath, [path.join(EXP, 'lan-rehearsal.mjs'), '--json-out'], { timeout: 15_000 }, (err) => resolve(err ? err.code : 0));
+  });
+  assert.equal(bad, 2);
+});
+
+test('LAN 리허설 회귀: 원시값 200ms 상한 판정, 직접 실행 경로 판정, 빈 인자 종료 코드 2', async () => {
+  const L = await import('../experiences/exp-rest-trip/lan-rehearsal.mjs');
+  assert.equal(L.isWithinStopLimit(200.04), false);
+  assert.equal(L.isWithinStopLimit(200), true);
+  assert.equal(L.isWithinStopLimit(null), false);
+  assert.equal(L.ceil1(200.04), 200.1);
+  const file = path.join(EXP, 'lan-rehearsal.mjs');
+  assert.equal(L.isSameModulePath(file, file), true);
+  assert.equal(L.isSameModulePath(path.join(EXP, 'src', '..', 'lan-rehearsal.mjs'), file), true);
+  assert.equal(L.isSameModulePath(path.join(EXP, 'server.mjs'), file), false);
+  assert.equal(L.isSameModulePath(undefined, file), false);
+  assert.equal(L.isSameModulePath('C:\\Work\\SYNK\\lan-rehearsal.mjs', 'c:\\work\\synk\\lan-rehearsal.mjs', 'win32'), true);
+  assert.equal(L.isSameModulePath('/a/B.mjs', '/a/b.mjs', 'linux'), false);
+  const { mkdtempSync, symlinkSync, rmSync } = await import('node:fs');
+  const os = await import('node:os');
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'rtp-ln-'));
+  try {
+    const link = path.join(dir, 'rehearsal-link.mjs');
+    let linked = true;
+    try { symlinkSync(file, link); } catch { linked = false; }
+    if (linked) assert.equal(L.isSameModulePath(link, file), true, '심볼릭 링크도 같은 모듈');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  for (const argv of [['--host', ''], ['--json-out', ''], ['--json-out', '  '], ['--ips', '']]) {
+    assert.throws(() => L.parseRehearsalArgs(argv), /비어 있습니다/, JSON.stringify(argv));
+  }
+  for (const args of [['--host', ''], ['--json-out', '']]) {
+    const code = await new Promise((resolve) => {
+      execFile(process.execPath, [file, ...args], { timeout: 15_000 }, (err) => resolve(err ? err.code : 0));
+    });
+    assert.equal(code, 2, JSON.stringify(args));
+  }
+});
+
+test('LAN 리허설 회귀: 225초 휴식과 480초 종료 직전에는 전원 앞 단계를 유지하고 경계에서 넘어간다', async () => {
+  const { runRestTripLanRehearsal, MID_REST_BEFORE_MS, HARD_END_BEFORE_MS } = await import('../experiences/exp-rest-trip/lan-rehearsal.mjs');
+  assert.deepEqual([MID_REST_BEFORE_MS, HARD_END_BEFORE_MS], [224_000, 478_000]);
+  const r = await runRestTripLanRehearsal({ host: '127.0.0.1' });
+  assert.equal(r.error, undefined, r.error);
+  const { midRestFrom225s: rest, hardEndAt480s: end } = r.checks;
+  assert.equal(rest.beforeOk, true, JSON.stringify(rest.before));
+  assert.equal(rest.beforeAtMs, 224_000);
+  assert.equal(rest.before.length, 5);
+  assert.ok(rest.before.every((s) => s.phase === 'scene1'));
+  assert.equal(rest.ok, true);
+  assert.equal(end.beforeOk, true, JSON.stringify(end.before));
+  assert.equal(end.beforeAtMs, 478_000);
+  assert.equal(end.before.length, 5);
+  assert.ok(end.before.every((s) => s.phase === 'scene2'));
+  assert.equal(end.ok, true);
+});

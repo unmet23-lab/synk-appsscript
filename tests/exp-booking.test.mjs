@@ -1230,7 +1230,7 @@ test('실견적 질문지 · 현장 매뉴얼: /kit/ops-manual이 200이고 A4 2
   const SERVER = readFileSync(path.join(ROOT, 'experiences', 'exp-booking', 'server.mjs'), 'utf8');
   assert.match(SERVER, /'\/kit\/ops-manual': path\.join\(KIT_DIR, '실견적_현장매뉴얼\.html'\)/);
   assert.match(APP_HTML, /<button type="button" class="kit-item" role="option" data-kit="ops-manual" aria-selected="false"><b>실견적 질문지 · 현장 매뉴얼<\/b><span>A4 2쪽 · 대관 3곳과 장비 대여 확인표, 당일 타임라인과 비상 환불<\/span><\/button>/);
-  assert.ok(APP_HTML.includes('세 문서 모두 A4 세로입니다.'));
+  assert.ok(APP_HTML.includes('네 문서 모두 A4 세로입니다.'));
   assert.ok(OPS.includes('시니어 쉼 여행 5대(운영 4 + 예비 1)'));
   assert.ok(OPS.includes('<link rel="icon" href="data:,">'));
   assert.match(mediaBlock(OPS, '@media screen and (max-width:820px)'), /\.rental tr\{display:grid/, '좁은 화면에서 포인트렌탈 표를 편다');
@@ -1259,4 +1259,79 @@ test('?view=waitlist처럼 주소로 들어오면 허용된 화면만 저장된 
   const apply = APP_JS.indexOf('const queryView = viewFromQuery(location.search);');
   assert.ok(load > 0 && apply > load, 'loadState 뒤에 쿼리를 우선한다');
   assert.match(APP_JS, /if \(queryView\) state = \{ \.\.\.state, view: queryView \};/);
+});
+
+// ───────────── 넷째 인쇄 키트: 기억의 소풍 기관 · 현장 키트 ─────────────
+
+const REST_TRIP_NOTICE = '이 프로그램은 어르신의 여가와 정서적 쉼을 돕는 문화 체험이며, 치매 예방이나 인지 재활, 우울증 치료 등 의학적 진단이나 치료를 목적으로 하지 않습니다.';
+const MEDICAL_BANNED = ['치매 예방', '치매 치료', '인지 기능 개선', '인지 재활', '경도인지장애', '우울증 치료', '뇌 건강 회복', '신경 자극 치료', '임상 효능'];
+
+test('기억의 소풍 기관 키트: /kit/rest-trip이 200 text/html이고 A4 정확히 4쪽에 고정 면책 고지와 출처 고지가 있다', async () => {
+  const REST = readFileSync(path.join(KIT, '기억의소풍_기관키트.html'), 'utf8');
+  await withServer(async ({ port }) => {
+    const res = await request(port, { path: '/kit/rest-trip' });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers['content-type'], 'text/html; charset=utf-8');
+    assert.match(res.headers['content-security-policy'], /default-src 'self'/);
+    assert.equal(res.text, REST);
+    assert.equal((await request(port, { method: 'HEAD', path: '/kit/rest-trip' })).status, 200);
+    for (const p of ['/kit/rest-trip/..', '/kit/rest-trip/../server.mjs', `/kit/${encodeURIComponent('기억의소풍_기관키트.html')}`]) assert.equal((await request(port, { path: p })).status, 404, p);
+  });
+  // 조판: 다른 키트와 같은 A4 바닥선
+  assert.match(REST, /@page\s*\{\s*size:\s*A4 portrait;\s*margin:\s*12mm;?\s*\}/);
+  assert.match(REST, /\.sheet\{width:210mm;height:297mm;[^}]*break-after:page;break-inside:avoid\}/);
+  assert.match(mediaBlock(REST, '@media print'), /\.sheet\{width:auto;height:273mm;/);
+  assert.match(REST, /@media screen and \(max-width:820px\)/);
+  assert.ok(REST.includes("url('../../../../experiences/synk-park/assets/fonts/SUIT.woff2')"));
+  assert.ok(REST.includes("url('../../../../experiences/synk-park/assets/fonts/InterTight.woff2')"));
+  assert.equal((REST.match(/<section class="sheet"/g) || []).length, 4, 'A4 정확히 4쪽');
+  const sheets = REST.match(/<section class="sheet"[\s\S]*?<\/section>/g) || [];
+  assert.equal(sheets.length, 4);
+  sheets.forEach((s, i) => assert.ok(s.includes(`<span class="page">${i + 1} / 4</span>`), `${i + 1}쪽 쪽표시`));
+  // 고정 면책 고지: 글자 그대로, 1쪽과 4쪽
+  assert.ok(sheets[0].includes(REST_TRIP_NOTICE), '1쪽 하단 고정 면책 고지');
+  assert.ok(sheets[3].includes(REST_TRIP_NOTICE), '4쪽 필수 고지');
+  const rest = REST.split(REST_TRIP_NOTICE).join('');
+  for (const w of MEDICAL_BANNED) assert.equal(rest.includes(w), false, `고정 고지 밖에 의학 금지어 「${w}」가 없어야 한다`);
+  assert.equal(new RegExp('t' + '2', 'i').test(REST), false, '내부 등급 문자열이 없다');
+  assert.ok(sheets[0].includes('사전 검증판(출시 전 보안 잠금)'));
+  assert.equal(/[·—]/.test(REST), false, '키트 문구에 가운뎃점과 줄표를 쓰지 않는다');
+  // AI 가상 배우와 사진 출처 고지
+  assert.ok(sheets[0].includes('소풍 길동무 시우는 SYNK 엔터테인먼트가 AI로 만든 가상 배우입니다.'));
+  for (const s of ['Basile Morin (CC BY-SA 4.0)', 'Frank Schulenburg (CC BY-SA 4.0)', 'Matt Kieffer (CC BY-SA 2.0)', 'Wikimedia Commons']) assert.ok(sheets[0].includes(s), `출처: ${s}`);
+  // 1쪽 가격표와 환불
+  for (const s of ['850,000원', '1,030,000원', '1,210,000원', '1,300,000원 (회당 650,000원)', '12명 초과 인당 45,000원 추가', '시작 48시간 전 100%', '24시간 미만 0%']) assert.ok(sheets[0].includes(s), `1쪽: ${s}`);
+  // 2쪽 큐시트와 40% 상한
+  for (const s of ['00:15~00:33 (18분)', '01:09~01:30 (21분)', '총 재생 8분(480초)', '× 50,000원', '× 25,000원', '40% 이하 통과', '어르신 성함, 연락처, 병력, 자유 발언은 어떤 관찰지에도 적지 않습니다.']) assert.ok(sheets[1].includes(s), `2쪽: ${s}`);
+  // 3쪽 큰 글씨 무기명 카드 2매(같은 내용)
+  assert.equal((sheets[2].match(/<article class="qcard"/g) || []).length, 2, '절취 카드 2매');
+  assert.match(REST, /\.qcard:first-child\{border-bottom:1\.5px dashed #0a0a0a\}/);
+  assert.match(REST, /\.cut\{[^}]*grid-template-rows:1fr 1fr/, '정확히 반으로 나눈다');
+  for (const s of ['오늘 기억의 소풍은 어떠셨나요? (이름을 쓰지 않습니다)', '1. 최근 60일(두 달) 안에 이 기억의 소풍 질문지에 이미 답하신 적이 있으신가요?',
+    '2. 소풍 풍경을 보고 이야기를 나눈 뒤 마음이 한결 편안해지셨나요?', '3. 화면을 보시는 동안 어지럽거나 눈이나 마음이 불편한 순간이 있으셨나요?',
+    '동의하신 분만 표시해 주세요. 숫자만 집계한 뒤 이 종이 카드는 오늘 현장에서 바로 파쇄하며 밖으로 가져가지 않습니다.']) {
+    assert.equal(sheets[2].split(s).length - 1, 2, `3쪽 두 카드 모두: ${s}`);
+  }
+  const pt = (sel) => Number((REST.match(new RegExp(`\\${sel}\\{[^}]*font-size:([\\d.]+)pt`)) || [])[1]);
+  assert.ok(pt('.qtitle') >= 17, '카드 제목 17pt 이상');
+  assert.ok(pt('.q') >= 13.5 && pt('.q') <= 16, '문항 13.5~16pt');
+  assert.ok(pt('.opts') >= 13.5 && pt('.opts') <= 16, '보기 13.5~16pt');
+  // 4쪽 착용 제외 6항목과 서명
+  assert.equal((sheets[3].match(/<ol class="excl">[\s\S]*?<\/ol>/)?.[0].match(/<li>/g) || []).length, 6, '착용 제외 6항목');
+  for (const s of ['어르신 본인이 헤드셋 착용을 원하지 않는 경우', '기관명 및 담당자 확인 (서명)', '방문 예정 일시 및 인원']) assert.ok(sheets[3].includes(s), `4쪽: ${s}`);
+  assert.equal(/<script\b/i.test(REST), false, '인쇄물은 스크립트 없이 열린다');
+  assert.equal(/https?:\/\//.test(REST), false, '외부 주소를 부르지 않는다');
+  // 화면 연결: 서버 경로, 키트 목록, 미리 보기 주소, 명령창
+  const SERVER = readFileSync(path.join(ROOT, 'experiences', 'exp-booking', 'server.mjs'), 'utf8');
+  assert.match(SERVER, /'\/kit\/rest-trip': path\.join\(KIT_DIR, '기억의소풍_기관키트\.html'\)/);
+  assert.ok(APP_HTML.includes('<button type="button" class="kit-item" role="option" data-kit="rest-trip" aria-selected="false"><b>기억의 소풍 기관·현장 키트</b><span>A4 4쪽 · 시니어 기관 소개서, 큐시트, 큰 글씨 카드, 준비 확인서</span></button>'));
+  assert.equal((APP_HTML.match(/class="kit-item"/g) || []).length, 4);
+  assert.match(APP_JS, /'rest-trip': '\/kit\/rest-trip'/);
+  assert.match(APP_JS, /'rest-trip': '기억의 소풍 기관·현장 키트 A4 4쪽'/);
+  assert.match(APP_JS, /\{ id: 'open-rest-trip', title: '기억의 소풍 기관·현장 키트 새 창에서 열기', hint: 'A4 4쪽', run: \(\) => openKit\('rest-trip'\) \}/);
+  // 데스크톱 2×2 격자, 좁은 화면 1열
+  assert.match(APP_CSS, /\.kit-list\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(APP_CSS, /\.kit-item:nth-child\(odd\)\{border-right:1px solid var\(--line\)\}/);
+  assert.match(APP_CSS, /\.kit-item:nth-child\(-n\+2\)\{border-bottom:1px solid var\(--line\)\}/);
+  assert.match(mediaBlock(APP_CSS, '@media (max-width:860px)'), /\.kit-list\{grid-template-columns:1fr\}/);
 });

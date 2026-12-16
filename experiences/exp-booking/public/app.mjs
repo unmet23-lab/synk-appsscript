@@ -34,9 +34,9 @@ const VIEWS = {
   prelaunch: '선행 관문 · 티켓 · 환불(운영자)',
 };
 const VIEW_ORDER = Object.keys(VIEWS);
-const KIT_URLS = { proposal: '/kit/proposal', 'print-pack': '/kit/print-pack', 'ops-manual': '/kit/ops-manual' };
+const KIT_URLS = { proposal: '/kit/proposal', 'print-pack': '/kit/print-pack', 'ops-manual': '/kit/ops-manual', 'rest-trip': '/kit/rest-trip' };
 const KIT_ORDER = Object.keys(KIT_URLS);
-const KIT_LINES = { proposal: '소개서 A4 1쪽', 'print-pack': '현장 인쇄 키트 A4 4쪽', 'ops-manual': '실견적 질문지 · 현장 매뉴얼 A4 2쪽' };
+const KIT_LINES = { proposal: '소개서 A4 1쪽', 'print-pack': '현장 인쇄 키트 A4 4쪽', 'ops-manual': '실견적 질문지 · 현장 매뉴얼 A4 2쪽', 'rest-trip': '기억의 소풍 기관·현장 키트 A4 4쪽' };
 const STORE_KEY = 'synk-exp-booking:v1';
 
 // ───────────── 상태 ─────────────
@@ -947,6 +947,7 @@ const COMMANDS = [
   { id: 'open-proposal', title: '소개서 새 창에서 열기', hint: 'A4 1쪽', run: () => openKit('proposal') },
   { id: 'open-print-pack', title: '현장 인쇄 키트 새 창에서 열기', hint: 'A4 4쪽', run: () => openKit('print-pack') },
   { id: 'open-ops-manual', title: '실견적 질문지 · 현장 매뉴얼 새 창에서 열기', hint: 'A4 2쪽', run: () => openKit('ops-manual') },
+  { id: 'open-rest-trip', title: '기억의 소풍 기관·현장 키트 새 창에서 열기', hint: 'A4 4쪽', run: () => openKit('rest-trip') },
   ...[12, 14, 15, 20, 30].map((n) => ({ id: `hc-${n}`, title: `참가 인원 ${n}명으로`, hint: '가견적', run: () => { setView('team'); update({ headcount: n }); } })),
   { id: 'orbit-60', title: '팝업 판매율 60%(96명)로', hint: '손익', run: () => { setView('orbit'); update({ expectedGuests: 96 }); } },
   { id: 'orbit-80', title: '팝업 판매율 80%(128명)로', hint: '손익', run: () => { setView('orbit'); update({ expectedGuests: 128 }); } },
@@ -1145,10 +1146,12 @@ $('nav').addEventListener('keydown', (e) => {
 
 for (const item of document.querySelectorAll('.kit-item')) item.addEventListener('click', () => update({ kit: item.dataset.kit }, { undoable: false }));
 $('kit-list').addEventListener('keydown', (e) => {
-  if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  // 넓은 화면은 2열 격자라 좌우 화살표도 다음 · 이전 키트로 옮긴다
+  if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return;
   e.preventDefault();
   const i = KIT_ORDER.indexOf(state.kit);
-  update({ kit: KIT_ORDER[(i + (e.key === 'ArrowDown' ? 1 : -1) + KIT_ORDER.length) % KIT_ORDER.length] }, { undoable: false });
+  const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1;
+  update({ kit: KIT_ORDER[(i + step + KIT_ORDER.length) % KIT_ORDER.length] }, { undoable: false });
   document.querySelector(`.kit-item[data-kit="${state.kit}"]`).focus();
 });
 

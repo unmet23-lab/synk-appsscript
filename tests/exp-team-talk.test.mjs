@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   computeRosterPlan,
   SCHEDULE_BLOCKS,
@@ -1557,4 +1558,223 @@ test('화면 파일에 실사 배경 5장과 자리 바꿈, 안내자 화면 격
     assert.match(between(vr, from, to), /syncVoice\(\)/, from);
   }
   assert.match(between(vr, 'function selectScene(id)', 'function nextParticipant()'), /purge\('scene'\);\s*stopPlayback\(\);/, '샘플 재생 중에 장면을 바꿔도 재생을 멈춘다');
+});
+
+// ───────────── 현장 LAN HTTPS 리허설 ─────────────
+// 리허설 도구는 궤도 04의 TLS 도우미를 빌려 쓰므로 필요한 시험에서만 불러온다.
+
+const TEAM_TALK_SERVER = fileURLToPath(new URL('../experiences/exp-team-talk/server.mjs', import.meta.url));
+const TEAM_TALK_REHEARSAL = fileURLToPath(new URL('../experiences/exp-team-talk/lan-rehearsal.mjs', import.meta.url));
+
+function runNode(args, { timeout = 60_000 } = {}) {
+  return import('node:child_process').then(({ execFile }) => new Promise((resolve) => {
+    execFile(process.execPath, args, { timeout }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
+  }));
+}
+
+test('LAN: 서버 인자는 --port·--host·--tls-key·--tls-cert를 읽고, TLS 파일을 하나만 주면 종료 코드 2로 멈춘다', async () => {
+  const { parseArgs } = await import('../experiences/exp-team-talk/server.mjs');
+  assert.deepEqual(parseArgs([]), { port: 4173, host: '127.0.0.1', tlsKey: null, tlsCert: null });
+  assert.deepEqual(parseArgs(['--port', '0', '--host', '0.0.0.0', '--tls-key', 'k.pem', '--tls-cert', 'c.pem']),
+    { port: 0, host: '0.0.0.0', tlsKey: 'k.pem', tlsCert: 'c.pem' });
+  assert.throws(() => parseArgs(['--tls-key', 'k.pem']), /함께/);
+  assert.throws(() => parseArgs(['--port', '99999']), /포트/);
+  for (const args of [['--tls-key', 'k.pem'], ['--tls-cert', 'c.pem']]) {
+    const r = await runNode([TEAM_TALK_SERVER, '--port', '0', ...args]);
+    assert.equal(r.code, 2, `${args[0]}만 주면 종료 코드 2`);
+    assert.match(r.stderr, /--tls-key와 --tls-cert는 함께/);
+  }
+});
+
+test('LAN: TLS를 주면 HTTPS로 열고, 직접 실행도 https 주소를 알린다', async () => {
+  const { generateLanCert, httpsJson } = await import('../experiences/exp-orbit04/lan-rehearsal.mjs');
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const os = await import('node:os');
+  const pathMod = await import('node:path');
+  const { spawn } = await import('node:child_process');
+  const tls = generateLanCert({ ips: [] });
+  const server = createTeamTalkServer({ tls });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const r = await httpsJson('GET', `https://127.0.0.1:${server.address().port}/api/state`, null, tls.cert);
+    assert.equal(r.status, 200);
+    assert.equal(r.json.ok, true);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+  const dir = mkdtempSync(pathMod.join(os.tmpdir(), 'ttk-tls-'));
+  try {
+    writeFileSync(pathMod.join(dir, 'key.pem'), tls.key);
+    writeFileSync(pathMod.join(dir, 'cert.pem'), tls.cert);
+    const child = spawn(process.execPath, [TEAM_TALK_SERVER, '--port', '0', '--tls-key', pathMod.join(dir, 'key.pem'), '--tls-cert', pathMod.join(dir, 'cert.pem')]);
+    try {
+      const line = await new Promise((resolve, reject) => {
+        let text = '';
+        const timer = setTimeout(() => reject(new Error('서버가 주소를 알리지 않았습니다')), 10_000);
+        child.stdout.on('data', (c) => {
+          text += c;
+          if (text.includes('\n')) { clearTimeout(timer); resolve(text); }
+        });
+        child.on('exit', (code) => { clearTimeout(timer); reject(new Error(`서버가 종료 코드 ${code}로 멈췄습니다`)); });
+      });
+      const m = /https:\/\/127\.0\.0\.1:(\d+)\//.exec(line);
+      assert.ok(m, line);
+      const r = await httpsJson('GET', `https://127.0.0.1:${m[1]}/api/state`, null, tls.cert);
+      assert.equal(r.status, 200);
+    } finally {
+      child.kill();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('LAN 리허설: 12명 3조 + 진행자 13개 HTTPS SSE로 MR·VR·즉시 중단 200ms·익명 질문지를 통과한다', async () => {
+  const { runTeamTalkLanRehearsal, EMERGENCY_LIMIT_MS } = await import('../experiences/exp-team-talk/lan-rehearsal.mjs');
+  const r = await runTeamTalkLanRehearsal({ host: '127.0.0.1', ips: ['10.0.1.7'] });
+  assert.equal(r.error, undefined, r.error);
+  assert.equal(r.product, 'exp-team-talk');
+  assert.equal(r.simulationOk, true, JSON.stringify(r.checks));
+  assert.equal(r.ok, true);
+  assert.equal(r.hardwareGatePassed, false);
+  assert.equal(r.deviceVerified, false);
+  assert.equal(r.connections, 13);
+  assert.deepEqual(r.groups, [4, 4, 4]);
+  assert.equal(EMERGENCY_LIMIT_MS, 200);
+  assert.ok(r.maxStopLatencyMs <= 200, `즉시 중단 최대 ${r.maxStopLatencyMs}ms`);
+  assert.equal(r.checks.emergencyStop.reached, 13);
+  assert.equal(r.checks.emergencyStop.blockedWhileStopped, 423);
+  assert.deepEqual(r.checks.mrCooperation.steps.map((s) => [s.step, s.reached]), [['stage1', 13], ['stage2', 13], ['stage3Start', 13], ['stage3Submit', 13]]);
+  assert.deepEqual(r.checks.vrSwapPurge.rejects.map((x) => [x.key, x.status, x.error]),
+    [['audio', 400, 'forbidden_field'], ['name', 400, 'forbidden_field'], ['phone', 400, 'forbidden_field']]);
+  assert.ok(r.checks.resumeAndSurvey.rejects.every((x) => x.status === 400 && x.error === 'forbidden_field'));
+  assert.ok(r.sanIps.includes('127.0.0.1') && r.sanIps.includes('10.0.1.7'));
+  assert.equal(r.checks.untrustedRejected.ok, true);
+  assert.equal(r.measurementScope, 'single_host_loopback');
+});
+
+test('LAN 리허설: --require-hardware면 시뮬레이션이 통과해도 실기 12대 증빙이 없어 ok: false, 종료 코드 1', async () => {
+  const { runTeamTalkLanRehearsal } = await import('../experiences/exp-team-talk/lan-rehearsal.mjs');
+  const r = await runTeamTalkLanRehearsal({ requireHardware: true, ips: [] });
+  assert.equal(r.simulationOk, true, JSON.stringify(r.checks));
+  assert.equal(r.ok, false);
+  assert.equal(r.hardwareGatePassed, false);
+  assert.equal(r.blockedReason, 'hardware_evidence_missing');
+  assert.match(r.hardwareGateNote, /12대/);
+
+  const { mkdtempSync, readFileSync: readFile2, rmSync } = await import('node:fs');
+  const os = await import('node:os');
+  const pathMod = await import('node:path');
+  const dir = mkdtempSync(pathMod.join(os.tmpdir(), 'ttk-lan-'));
+  try {
+    const out = pathMod.join(dir, 'r.json');
+    const cli = await runNode([TEAM_TALK_REHEARSAL, '--require-hardware', '--json-out', out, '--ips', '10.0.1.7']);
+    assert.equal(cli.code, 1);
+    const saved = JSON.parse(readFile2(out, 'utf8'));
+    assert.deepEqual([saved.product, saved.simulationOk, saved.ok, saved.hardwareGatePassed, saved.deviceVerified], ['exp-team-talk', true, false, false, false]);
+    const plain = await runNode([TEAM_TALK_REHEARSAL, '--ips', '10.0.1.7']);
+    assert.equal(plain.code, 0, '실기 관문을 요구하지 않으면 시뮬레이션 통과로 종료 코드 0');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ───────────── 아스트라 지적 GA2~GA6 회귀 ─────────────
+
+test('GA3: 서버와 리허설 인자에 빈 문자열이나 공백만 있는 값을 주면 거부하고 종료 코드 2로 멈춘다', async () => {
+  const { parseArgs } = await import('../experiences/exp-team-talk/server.mjs');
+  const { parseRehearsalArgs } = await import('../experiences/exp-team-talk/lan-rehearsal.mjs');
+  for (const argv of [['--host', ''], ['--host', '   '], ['--tls-key', '', '--tls-cert', ''], ['--host', '0.0.0.0', '--tls-key', '', '--tls-cert', '']]) {
+    assert.throws(() => parseArgs(argv), /비어 있습니다/, JSON.stringify(argv));
+  }
+  for (const argv of [['--host', ''], ['--json-out', ''], ['--ips', ''], ['--ips', ' , ']]) {
+    assert.throws(() => parseRehearsalArgs(argv), /비어 있습니다/, JSON.stringify(argv));
+  }
+  for (const args of [['--host', ''], ['--tls-key', '', '--tls-cert', ''], ['--host', '0.0.0.0', '--tls-key', '', '--tls-cert', '']]) {
+    const r = await runNode([TEAM_TALK_SERVER, '--port', '0', ...args], { timeout: 15_000 });
+    assert.equal(r.code, 2, `서버 ${JSON.stringify(args)}는 종료 코드 2`);
+    assert.doesNotMatch(r.stdout, /http:\/\//, '평문 HTTP를 열지 않는다');
+  }
+  for (const args of [['--host', ''], ['--json-out', ''], ['--ips', '']]) {
+    const r = await runNode([TEAM_TALK_REHEARSAL, ...args], { timeout: 15_000 });
+    assert.equal(r.code, 2, `리허설 ${JSON.stringify(args)}는 종료 코드 2`);
+  }
+});
+
+test('GA1: 루프백이 아닌 --host는 TLS 없이 거부하고, 직접 실행도 평문 HTTP를 열지 않고 종료 코드 2로 멈춘다', async () => {
+  const { parseArgs } = await import('../experiences/exp-team-talk/server.mjs');
+  for (const host of ['0.0.0.0', '192.168.0.10', '::', '127.0.0.256', '127.0.0.1.example.com']) {
+    assert.throws(() => parseArgs(['--host', host]), /루프백 외 주소.*필수/, host);
+    assert.equal(parseArgs(['--host', host, '--tls-key', 'k.pem', '--tls-cert', 'c.pem']).host, host);
+  }
+  for (const host of ['127.0.0.1', 'localhost', '::1', '127.10.20.255']) {
+    assert.deepEqual(parseArgs(['--host', host]), { port: 4173, host, tlsKey: null, tlsCert: null });
+  }
+  const r = await runNode([TEAM_TALK_SERVER, '--port', '0', '--host', '0.0.0.0'], { timeout: 15_000 });
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /루프백 외 주소.*필수/);
+  assert.doesNotMatch(r.stdout, /http:\/\//, '평문 HTTP를 열지 않는다');
+});
+
+test('GA6: 깨진 PEM이나 서로 맞지 않는 키·인증서는 스택 없이 안내하고 종료 코드 2로 멈춘다', async () => {
+  const { generateLanCert } = await import('../experiences/exp-orbit04/lan-rehearsal.mjs');
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const os = await import('node:os');
+  const pathMod = await import('node:path');
+  const a = generateLanCert({ ips: [] });
+  const b = generateLanCert({ ips: [] });
+  const dir = mkdtempSync(pathMod.join(os.tmpdir(), 'ttk-pem-'));
+  try {
+    const keyFile = pathMod.join(dir, 'key.pem');
+    const certFile = pathMod.join(dir, 'cert.pem');
+    const broken = '-----BEGIN BROKEN-----\nnot a pem\n';
+    for (const [label, key, cert] of [['둘 다 깨짐', broken, broken], ['키만 깨짐', broken, a.cert], ['인증서만 깨짐', a.key, broken], ['짝이 다름', a.key, b.cert]]) {
+      writeFileSync(keyFile, key);
+      writeFileSync(certFile, cert);
+      const r = await runNode([TEAM_TALK_SERVER, '--port', '0', '--tls-key', keyFile, '--tls-cert', certFile], { timeout: 15_000 });
+      assert.equal(r.code, 2, `${label}: ${r.stderr}`);
+      assert.match(r.stderr, /팀 소통 체험 서버를 열지 못했습니다/, label);
+      assert.doesNotMatch(r.stderr, /\n\s+at /, `${label}: 스택을 쏟지 않는다`);
+      assert.doesNotMatch(r.stdout, /https?:\/\//, `${label}: 서버를 열지 않는다`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('GA4: 즉시 중단 200ms 상한은 반올림 전 원시값으로 판정하고, 표시는 올림이라 200.04ms가 200.0으로 보이지 않는다', async () => {
+  const { isWithinStopLimit, ceil1 } = await import('../experiences/exp-team-talk/lan-rehearsal.mjs');
+  assert.equal(isWithinStopLimit(200.04), false);
+  assert.equal(isWithinStopLimit(200), true);
+  assert.equal(isWithinStopLimit(12.3), true);
+  assert.equal(isWithinStopLimit(null), false);
+  assert.equal(isWithinStopLimit(Number.NaN), false);
+  assert.equal(ceil1(200.04), 200.1);
+  assert.equal(ceil1(200), 200);
+});
+
+test('GA2: 리허설 직접 실행 판정은 심볼릭 링크와 원본을 같게 보고, 링크로 실행해도 --require-hardware 관문이 종료 코드 1로 막는다', async () => {
+  const { isSameModulePath } = await import('../experiences/exp-team-talk/lan-rehearsal.mjs');
+  const { mkdtempSync, symlinkSync, rmSync } = await import('node:fs');
+  const os = await import('node:os');
+  const pathMod = await import('node:path');
+  assert.equal(isSameModulePath(TEAM_TALK_REHEARSAL, TEAM_TALK_REHEARSAL), true);
+  assert.equal(isSameModulePath(pathMod.join(pathMod.dirname(TEAM_TALK_REHEARSAL), '.', 'lan-rehearsal.mjs'), TEAM_TALK_REHEARSAL), true);
+  assert.equal(isSameModulePath(TEAM_TALK_SERVER, TEAM_TALK_REHEARSAL), false);
+  const dir = mkdtempSync(pathMod.join(os.tmpdir(), 'ttk-ln-'));
+  try {
+    const link = pathMod.join(dir, 'rehearsal-link.mjs');
+    let linked = true;
+    try { symlinkSync(TEAM_TALK_REHEARSAL, link); } catch { linked = false; }
+    if (linked) {
+      assert.equal(isSameModulePath(link, TEAM_TALK_REHEARSAL), true, '심볼릭 링크도 같은 모듈');
+      const r = await runNode([link, '--require-hardware', '--ips', '10.0.1.7']);
+      assert.equal(r.code, 1, '링크로 실행해도 실기 관문이 막는다');
+      assert.equal(JSON.parse(r.stdout).blockedReason, 'hardware_evidence_missing');
+      const bad = await runNode([link, '--host', ''], { timeout: 15_000 });
+      assert.equal(bad.code, 2);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
