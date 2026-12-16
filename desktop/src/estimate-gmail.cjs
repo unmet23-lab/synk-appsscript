@@ -247,6 +247,26 @@ function fillText(text) {
   if (end && /^\s*(?:On .{1,300} wrote:|.{1,300}님이 작성:)\s*$/i.test(lines[end-1])) end--;
   return lines.slice(0,end).join('\n').trim();
 }
+// A polite ending is safe to silence only when the entire reply supplies
+// time/size information that was actually missing in the earlier order.
+function politeFill(text, messages, evidence, note) {
+  if (text.length > 80) return false;
+  const answer = /^(.{1,55}?)(?:으?로)?\s*부탁\s*(?:드려요|드립니다)[.!~]*$/s.exec(text);
+  if (!answer) return false;
+  const parts = answer[1].trim().split(/\s*,\s*/);
+  if (parts.length > 2) return false;
+  const keys = new Set();
+  for (const part of parts) {
+    if (/^[1-6]\s*호$/.test(part)) keys.add('size');
+    else if (/^(?:오전|오후|저녁|아침|낮)\s*(?:\d{1,2}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두)\s*시(?:\s*(?:반|\d{1,2}\s*분))?$/.test(part)) keys.add('time');
+    else return false;
+  }
+  if (keys.size !== parts.length) return false;
+  const prior = messages.filter(m=>!m.draft && !m.outgoing && m.at<evidence.at).sort((a,b)=>a.at-b.at);
+  if (!prior.length || prior.length >= 10) return false;
+  const previous = require('./solio-cake-inquiry.cjs').caseNote(prior.map(m=>m.text));
+  return !!previous && !previous.review && [...keys].every(k=>note.fields?.[k] && !previous.fields[k]);
+}
 function fromThread(box, item) {
   if (!cleanKey(item?.id) || !Array.isArray(item.messages)) throw fault('MAIL_SHAPE', '대화 내용을 확인하지 못했어요.');
   const messages = item.messages.map(gmailMessage);
@@ -273,7 +293,8 @@ function fromThread(box, item) {
       // A terse answer filling known empty slots stays in the same order.
       // New questions and confirmations in that thread still need a notification.
       if(!note.review&&!messages.some(m=>m.outgoing&&!m.draft&&!m.excluded)&&messages.some(m=>!m.outgoing&&!m.draft&&!m.excluded&&m.at<evidence.at)&&
-         /^(?:(?:오전|오후|아침|저녁|낮|[한두세네다섯여일곱아홉열시반호요]|입니다|[0-9.,:!~\s]){1,54})$/.test(fillText(evidence.text))&&
+         (/^(?:(?:오전|오후|아침|저녁|낮|[한두세네다섯여일곱아홉열시반호요]|입니다|[0-9.,:!~\s]){1,54})$/.test(fillText(evidence.text))||
+          politeFill(fillText(evidence.text),messages,evidence,note))&&
          (note.fields?.time||note.fields?.size))note.fillOnly=true;
       classified.cakeOrder=note;
       if(classified.orderMail){

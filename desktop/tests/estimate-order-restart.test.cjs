@@ -318,6 +318,30 @@ test('마지막 부정 문장이 앞의 취소를 지우지 않으며 같은 대
   const next=tally({threads:[another]},initial.next,Date.now());
   assert.equal(next.event.n,1);assert.equal(tally({threads:[another]},next.next,Date.now()).event.n,0);
 });
+test('같은 고객이 빠진 시각과 크기만 정중히 답하면 기존 알림만 유지한다',()=>{
+  const now=Date.now();
+  const notified=tally({threads:[row()]},{seen:[],since:1},now);
+  const unseen=tally({threads:[row()]},{seen:[],since:1},now,true);
+  const answer='1호, 오후 4시로 부탁드려요.';
+  for(const body of [answer,'오후 네 시, 1호로 부탁드립니다!','1호로 부탁드려요.',
+    '오후 4시로 부탁 드려요',answer+'\r\n\r\nOn Dec 16, Customer wrote:\r\n> '+first]){
+    const reply=row(body);
+    assert.equal(reply.cakeOrder?.fillOnly,true,body);
+    if(body===answer)assert.deepEqual([reply.cakeOrder.fields.time,reply.cakeOrder.fields.size],['오후 4시','1호']);
+    assert.equal(tally({threads:[reply]},notified.next,now).event.n,0);
+    assert.equal(tally({threads:[reply]},unseen.next,now).event.n,1);
+  }
+  for(const body of [answer+' 상자 추가되나요?',answer+'\n> '+first+'\n주문 추가할게요.',
+    '1호, 오후 4시로 변경 부탁드려요.', '취소 부탁드려요.', '1호, 오후 4시로 확정 부탁드립니다.',
+    '1호, 오후 4시로 부탁드려요?', '오후 4시 01000000000 부탁드려요.']){
+    assert.notEqual(row(body).cakeOrder?.fillOnly,true,body);
+  }
+  assert.notEqual(row(answer,'other@example.org').cakeOrder?.fillOnly,true);
+  const chain=[mail(first,'m1',now-1000),mail(answer,'m2',now-900)];
+  for(const text of [answer,'2호로 부탁드려요.','오후 5시로 부탁드립니다.']){
+    assert.notEqual(fromThread(box,{id:'t1',messages:[...chain,mail(text,'m3',now)]}).cakeOrder?.fillOnly,true);
+  }
+});
 test('Gmail 원문에만 있는 번호와 서로 다른 줄의 두 번호를 발췌문과 분리한다',()=>{
   const number='ABCDEF0123456789';
   for(const other of ['','접수번호 0123456789ABCDEF입니다.\n']){
