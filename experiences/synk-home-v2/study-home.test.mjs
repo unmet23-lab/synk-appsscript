@@ -232,7 +232,9 @@ for (const lang of ['ko', 'en']) {
     assert.equal((body.match(/<h1[\s>]/g) || []).length, 1);
     for (const id of ['sh-hero-t', 'sh-due', 'sh-dues', 'sh-dues-t', 'sh-checked', 'sh-due-list', 'walk', 'proof', 'sh-rows', 'sh-fail', 'sh-asof', 'practice', 'know']) assert.ok(body.includes(`id="${id}"`), id);
     assert.match(body, /<a class="sh-due" id="sh-due" href="[^"]+" hidden><\/a>/);
-    assert.match(body, /<aside class="sh-dues" id="sh-dues" aria-labelledby="sh-dues-t" hidden>/);
+    // 마감 칸은 첫 화면 구역 안에 있다. aside로 두면 화면 읽기 프로그램이 쪽 바깥의 곁 구역으로 안내한다(axe landmark-complementary-is-top-level, 12-16 공개 뒤 점검)
+    assert.match(body, /<section class="sh-dues" id="sh-dues" aria-labelledby="sh-dues-t" hidden>/);
+    assert.ok(!/<aside[\s>]/.test(body), '본문 구역 안에 aside를 두지 않는다');
     assert.equal((body.match(/<li><a href="[^"]+"><span class="ph"><img class="p\d"/g) || []).length, 5);
     // 연습: 장면 여덟이 무대 사진, 장면 글, 장면 줄에 같은 차례로 있고 모두 새 창으로 연다
     const scenes = [...body.matchAll(/<a(?: class="on")? href="([^"]+)" target="_blank" rel="noopener" data-sh-scene="(\d)">/g)];
