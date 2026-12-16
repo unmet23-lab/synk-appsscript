@@ -165,12 +165,12 @@
   "endSize": 47,
   "ask": "",
   "askSize": 36,
-  "coverAt": 2.5,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1,
+  "coverAt": 3.75,
+  "hello": "Namaste,",
+  "helloName": "네팔!",
+  "helloRead": "ne-pal",
+  "helloVo": "나마스테, 네팔!",
+  "helloSec": 1.25,
   "_원문": {
     "hook": "물 + 고기 =\n한국어로는 뭐가 돼?",
     "water": "물",
@@ -182,6 +182,7 @@
     "lunch": "내 점심!!",
     "bye": "잘 가, 고기!",
     "endCard": "물고기가 먹어 버렸다!",
-    "ask": ""
+    "ask": "",
+    "hello": "나마스테 — 이 편의 낱말"
   }
 }
