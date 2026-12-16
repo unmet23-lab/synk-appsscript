@@ -29,6 +29,7 @@
         <button class="nav-item" role="tab" data-view="orbit" aria-selected="false" aria-controls="view-orbit"><span class="nav-no">3</span><span class="nav-text">팝업 손익 시뮬레이터(운영자)</span></button>
         <button class="nav-item" role="tab" data-view="kit" aria-selected="false" aria-controls="view-kit"><span class="nav-no">4</span><span class="nav-text">소개서 · 현장 인쇄 키트</span></button>
         <button class="nav-item" role="tab" data-view="prelaunch" aria-selected="false" aria-controls="view-prelaunch"><span class="nav-no">5</span><span class="nav-text">선행 관문 · 티켓 · 환불(운영자)</span></button>
+        <button class="nav-item" role="tab" data-view="rest" aria-selected="false" aria-controls="view-rest"><span class="nav-no">6</span><span class="nav-text">기억의 소풍 기관 가견적</span></button>
       </div>
       <p class="side-note">사전 검증판 · 온라인 결제 및 외부 발송 미연동<br>견적은 부가세 별도 가견적이며 발송 전 금액을 최종 확인합니다.</p>
     </nav>
@@ -214,16 +215,18 @@
           <h2 class="sec-title" id="h-pre-2">2. 환불·취소 계산기</h2>
           <div class="field">
             <span class="field-label" id="rf-product-label">상품</span>
-            <div class="seg seg-2" role="radiogroup" aria-labelledby="rf-product-label" data-name="plProduct">
+            <div class="seg seg-3" role="radiogroup" aria-labelledby="rf-product-label" data-name="plProduct">
               <button type="button" role="radio" data-value="team_talk">기업 반나절 워크숍</button>
               <button type="button" role="radio" data-value="orbit04">궤도 04 팝업</button>
+              <button type="button" role="radio" data-value="rest_trip">시니어 기억의 소풍</button>
             </div>
           </div>
           <div class="field">
             <span class="field-label" id="rf-reason-label">취소 사유</span>
-            <div class="seg seg-5" role="radiogroup" aria-labelledby="rf-reason-label" data-name="plReason">
+            <div class="seg seg-6" role="radiogroup" aria-labelledby="rf-reason-label" data-name="plReason">
               <button type="button" role="radio" data-value="customer_cancel">고객 취소</button>
               <button type="button" role="radio" data-value="host_safety_stop">주최 측 안전 중단</button>
+              <button type="button" role="radio" data-value="host_labor_cap_stop">인건비 40% 초과 중단</button>
               <button type="button" role="radio" data-value="host_equipment_fault">장비·서버 장애</button>
               <button type="button" role="radio" data-value="host_min_unmet">최소 인원 미달</button>
               <button type="button" role="radio" data-value="host_venue_cancel">대관 취소</button>
@@ -246,7 +249,7 @@
           <div class="field three">
             <label class="text-field"><span class="field-label">부가세 제외 확정 순매출(원)</span><input id="lc-net" type="text" inputmode="numeric" maxlength="22" autocomplete="off" spellcheck="false" value="1,120,000"></label>
             <label class="text-field"><span class="field-label">준비·수습 인건비(원)</span><input id="lc-labor" type="text" inputmode="numeric" maxlength="22" autocomplete="off" spellcheck="false" value="400,000"></label>
-            <label class="text-field"><span class="field-label">주최 측 안전 중단 환불액(별도 사고 손실, 원)</span><input id="lc-incident" type="text" inputmode="numeric" maxlength="22" autocomplete="off" spellcheck="false" value="0"></label>
+            <label class="text-field"><span class="field-label">주최 측 중단 환불액(안전·인건비 초과, 원)</span><input id="lc-incident" type="text" inputmode="numeric" maxlength="22" autocomplete="off" spellcheck="false" value="0"></label>
           </div>
           <div class="field">
             <span class="field-label" id="lc-stage-label">판정 시점</span>
@@ -256,7 +259,7 @@
               <button type="button" role="radio" data-value="post_event">종료 후</button>
             </div>
           </div>
-          <p class="help">주최 측 안전 중단 환불액은 순매출 분모에서 빼지 않고 별도 사고 손실로 분리 기록합니다.</p>
+          <p class="help">주최 측 안전·인건비 초과 중단 환불액은 순매출 분모에서 빼지 않고 별도 사고·운영 중단 손실로 분리 기록합니다.</p>
           <p class="result" id="lc-result" role="status"></p>
         </div>
 
@@ -312,6 +315,64 @@
           </form>
         </div>
       </section>
+
+      <!-- 6. 기억의 소풍 기관 가견적 -->
+      <section class="view" id="view-rest" data-view="rest" aria-labelledby="h-rest" hidden>
+        <div class="view-head">
+          <h1 id="h-rest">시니어 기관 인원과 편성을 넣으면 방문 가견적과 안전 기준이 바로 나옵니다</h1>
+          <p class="hint">팔걸이 고정 의자 착석과 1회 8분 상한, 전 구간 1대2 안전 보조를 유지하며 대관료 없이 기관 프로그램실로 방문합니다.</p>
+        </div>
+
+        <div class="field">
+          <span class="field-label" id="rest-mode-label">편성</span>
+          <div class="seg seg-2" role="radiogroup" aria-labelledby="rest-mode-label" data-name="restMode">
+            <button type="button" role="radio" data-value="single">단회 방문<small>12~20명 · 최소 850,000원</small></button>
+            <button type="button" role="radio" data-value="double">당일 2회 연속<small>오전·오후 24명 · 1,300,000원</small></button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="rest-headcount-range">참가 인원</label>
+          <div class="stepper">
+            <button type="button" class="step" data-rest-step="-1" aria-label="한 명 줄이기">−</button>
+            <output class="count" id="rest-headcount-out" for="rest-headcount-range">12<small>명</small></output>
+            <button type="button" class="step" data-rest-step="1" aria-label="한 명 늘리기">+</button>
+            <input type="range" id="rest-headcount-range" min="12" max="20" step="1" value="12" aria-describedby="rest-headcount-help rest-double-note">
+          </div>
+          <p class="help" id="rest-headcount-help">단회 방문은 12명부터 20명까지 받습니다. −, + 또는 막대로 조정하세요.</p>
+          <p class="help" id="rest-double-note" hidden>당일 2회 연속은 오전 12명과 오후 12명, 총 24명 기준입니다.</p>
+        </div>
+
+        <div class="field">
+          <span class="field-label" id="rest-region-label">지역</span>
+          <div class="seg seg-2" role="radiogroup" aria-labelledby="rest-region-label" data-name="restRegion">
+            <button type="button" role="radio" data-value="metro">수도권<small>출장비 0원</small></button>
+            <button type="button" role="radio" data-value="outside">수도권 외<small>출장 실비 150,000~300,000원 협의</small></button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="text-field"><span class="field-label">기관 프로그램 예산 (선택, 부가세·출장 실비 별도 원)</span><input id="rest-budget" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="예: 850,000" aria-describedby="rest-budget-msg"></label>
+          <p class="result" id="rest-budget-msg" role="status"></p>
+        </div>
+
+        <div class="field two">
+          <label class="text-field"><span class="field-label">기관명 (선택)</span><input id="rest-institution" type="text" maxlength="60" autocomplete="organization" placeholder="문의 초안에만 들어갑니다"></label>
+          <label class="text-field"><span class="field-label">희망일 (선택)</span><input id="rest-date" type="text" maxlength="40" placeholder="예: 2월 둘째 주 화요일 오전"></label>
+        </div>
+        <p class="help">기관명과 희망일은 이 화면의 문의 초안에만 들어가고 서버에 저장하지 않습니다.</p>
+
+        <div class="field">
+          <span class="field-label">편성과 안전 기준</span>
+          <table class="grid-table rest-table">
+            <thead><tr><th>동시 착용(4명 고정)</th><th>회전과 시간</th><th>헤드셋(5대 고정)</th><th>진행 인력(주 진행 1 · 안전 보조 2 · 기관 담당 1)</th></tr></thead>
+            <tbody><tr id="rest-plan-row"><td>4명</td><td>-</td><td>운영 4 · 예비 1</td><td>1대2 밀착 · 기관 담당 상시 동석</td></tr></tbody>
+          </table>
+          <p class="help" id="rest-groups">-</p>
+        </div>
+
+        <p class="disclaimer" id="rest-disclaimer">이 프로그램은 어르신의 여가와 정서적 쉼을 돕는 문화 체험이며, 치매 예방이나 인지 재활, 우울증 치료 등 의학적 진단이나 치료를 목적으로 하지 않습니다.</p>
+      </section>
     </main>
 
     <aside class="summary" id="summary" aria-label="실시간 요약">
@@ -358,11 +419,11 @@
 
       <div class="sum-view" data-for="kit" hidden>
         <p class="sum-label">인쇄 전 확인</p>
-        <ul class="promise">
-          <li>용지 A4 세로, 배율 100%, 여백 기본값.</li>
-          <li>소개서는 1쪽, 현장 인쇄 키트는 4쪽, 실견적 질문지 · 현장 매뉴얼은 2쪽, 기억의 소풍 기관 키트는 4쪽으로 나옵니다.</li>
-          <li>3쪽 대체 카드는 점선을 따라 잘라 팀원에게 한 장씩 나눕니다.</li>
-          <li>4쪽 보호자 동의서는 행사 뒤 보관 사유가 없으면 바로 파기합니다.</li>
+        <ul class="promise" id="kit-guide" aria-live="polite">
+          <li>A4 세로 1쪽입니다.</li>
+          <li>담당자에게 보내는 기업 워크숍 안내서입니다.</li>
+          <li>여백 기본값, 배율 100%로 인쇄합니다.</li>
+          <li>발송 전에 최종 금액을 확인합니다.</li>
         </ul>
         <div class="sum-actions">
           <button type="button" class="primary" id="kit-print">이 인쇄물 인쇄 <kbd>P</kbd></button>
@@ -382,8 +443,39 @@
         <ul class="quick" id="quick-links">
           <li><a data-local-port="4173" data-local-path="/" href="/" target="_blank" rel="noopener">기업 반나절 체험 (:4173)</a></li>
           <li><a data-local-port="4174" data-local-path="/" href="/" target="_blank" rel="noopener">궤도 04 체험 (:4174)</a></li>
+          <li><a data-local-port="4174" data-local-path="/ar.html" href="/" target="_blank" rel="noopener">궤도 04 대기 줄 AR (:4174/ar.html)</a></li>
+          <li><a data-local-port="4174" data-local-path="/after.html" href="/" target="_blank" rel="noopener">궤도 04 체험 후 연결 (:4174/after.html)</a></li>
+          <li><a data-local-port="4178" data-local-path="/?role=host" href="/" target="_blank" rel="noopener">기억의 소풍 진행자 (:4178)</a></li>
           <li><a data-local-port="4176" data-local-path="/orbit04-teaser-20s.mp4" href="/" target="_blank" rel="noopener">궤도 04 20초 티저 (:4176)</a></li>
+          <li><a data-local-port="4177" data-local-path="/team-talk-teaser-16x9.mp4" href="/" target="_blank" rel="noopener">기업 체험 20초 시연 (:4177)</a></li>
         </ul>
+      </div>
+
+      <div class="sum-view" data-for="rest" hidden>
+        <p class="sum-label">예상 공급가 (부가세 별도 가견적)</p>
+        <p class="sum-total" id="r-total">-</p>
+        <p class="sum-sub" id="r-total-sub"></p>
+        <p class="floor" id="r-floor"></p>
+        <dl class="receipt" id="r-receipt"></dl>
+        <div class="sum-actions">
+          <button type="button" class="primary" id="r-copy-draft">문의 초안 복사 <kbd>C</kbd></button>
+          <a class="ghost-dark" id="r-kit-open" href="/kit/rest-trip" target="_blank" rel="noopener">기관 키트 열기</a>
+        </div>
+        <details class="ops" id="r-ops">
+          <summary>운영자 원가와 손익 <span id="r-basis-tag"></span></summary>
+          <div class="seg seg-2 small" role="radiogroup" aria-label="원가 기준" data-name="restBasis">
+            <button type="button" role="radio" data-value="conservative">보수 상한</button>
+            <button type="button" role="radio" data-value="actual">포인트렌탈 실측</button>
+          </div>
+          <div class="cost-inc">
+            <label class="field-label" for="rest-cost-inc">실견적 원가 상승 민감도 <output id="rest-cost-inc-out" for="rest-cost-inc">0%</output></label>
+            <input type="range" id="rest-cost-inc" min="0" max="30" step="1" value="0" aria-describedby="r-floor-note">
+            <div class="presets"><button type="button" class="ghost" data-cost-inc="0">0%</button><button type="button" class="ghost" data-cost-inc="10">+10%</button><button type="button" class="ghost" data-cost-inc="25">+25%</button></div>
+          </div>
+          <dl class="receipt" id="r-econ"></dl>
+          <p class="help" id="r-floor-note">원가가 올라도 순매출 대비 영업이익률 8.0% 이상이 되도록 최소 공급가를 만 원 단위로 올립니다.</p>
+        </details>
+        <pre class="draft" id="r-draft" aria-label="문의 초안 미리 보기"></pre>
       </div>
     </aside>
   </div>

@@ -1778,3 +1778,71 @@ test('GA2: 리허설 직접 실행 판정은 심볼릭 링크와 원본을 같�
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ───────────── 직접 실행: IPv6 주소 표시와 포트 충돌 종료 ─────────────
+
+test('CLI: IPv6 주소는 대괄호로 감싼 URL로 알리고, IPv4 · 이미 감싼 주소는 그대로 둔다', async () => {
+  const { formatServerUrl } = await import('../experiences/exp-team-talk/server.mjs');
+  assert.equal(formatServerUrl('http', '::1', 4173), 'http://[::1]:4173/');
+  assert.equal(formatServerUrl('https', 'fe80::1', 8443), 'https://[fe80::1]:8443/');
+  assert.equal(formatServerUrl('https', '[::1]', 8443), 'https://[::1]:8443/', '이미 대괄호가 있으면 두 번 감싸지 않는다');
+  assert.equal(formatServerUrl('http', '127.0.0.1', 4173), 'http://127.0.0.1:4173/');
+  assert.equal(formatServerUrl('http', 'localhost', 0), 'http://localhost:0/');
+  const SRC = readFileSync(TEAM_TALK_SERVER, 'utf8');
+  assert.match(SRC, /console\.log\(`팀 소통 체험 서버: \$\{formatServerUrl\(tls \? 'https' : 'http', args\.host, address\.port\)\}`\)/);
+});
+
+test('CLI: 포트 충돌(EADDRINUSE)은 스택 없이 한 줄 안내와 종료 코드 2로 끝난다', async () => {
+  const { listenErrorMessage } = await import('../experiences/exp-team-talk/server.mjs');
+  assert.match(listenErrorMessage({ code: 'EADDRINUSE' }, '::1', 4173), /\[::1\]:4173 포트를 이미 다른 프로그램이 쓰고 있습니다/);
+  assert.match(listenErrorMessage({ code: 'EADDRNOTAVAIL' }, '127.0.0.2', 4173), /주소를 이 PC에서 쓸 수 없습니다/);
+  // 오류 처리기는 listen보다 먼저 붙는다
+  const SRC = readFileSync(TEAM_TALK_SERVER, 'utf8').replace(/\r\n/g, '\n');
+  const onError = SRC.indexOf("server.on('error', (error) => {");
+  const listen = SRC.indexOf('server.listen(args.port, args.host');
+  assert.ok(onError > 0 && listen > onError, "server.on('error')가 server.listen보다 앞에 있다");
+
+  const net = await import('node:net');
+  const blocker = net.createServer();
+  await new Promise((resolve) => blocker.listen(0, '127.0.0.1', resolve));
+  const { port } = blocker.address();
+  try {
+    const r = await runNode([TEAM_TALK_SERVER, '--port', String(port), '--host', '127.0.0.1'], { timeout: 15_000 });
+    assert.equal(r.code, 2, '포트 충돌은 종료 코드 2');
+    assert.match(r.stderr, new RegExp(`127\\.0\\.0\\.1:${port} 포트를 이미 다른 프로그램이 쓰고 있습니다`));
+    assert.doesNotMatch(r.stderr, /\n\s+at /, '스택 트레이스를 찍지 않는다');
+  } finally {
+    await new Promise((resolve) => blocker.close(resolve));
+  }
+});
+
+test('CLI: ::1로 직접 실행하면 http://[::1]:<포트>/ 주소를 알린다(IPv6 루프백이 없는 PC는 건너뜀)', async (t) => {
+  // 빈 포트를 미리 열었다 닫아 재사용하면 그 사이 다른 프로그램이 가져갈 수 있다(TOCTOU).
+  // --port 0으로 자식 서버가 직접 빈 포트를 받게 하고, 알린 주소에서 포트를 읽는다.
+  const { spawn } = await import('node:child_process');
+  const child = spawn(process.execPath, [TEAM_TALK_SERVER, '--port', '0', '--host', '::1'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const result = await new Promise((resolve, reject) => {
+      let out = '';
+      let err = '';
+      const timer = setTimeout(() => reject(new Error(`시작 줄이 오지 않았습니다: ${out}${err}`)), 15_000);
+      child.stderr.on('data', (chunk) => { err += chunk; });
+      child.stdout.on('data', (chunk) => {
+        out += chunk;
+        if (out.includes('\n')) { clearTimeout(timer); resolve({ line: out.split('\n')[0].trim() }); }
+      });
+      child.once('exit', (code) => {
+        clearTimeout(timer);
+        if (/EADDRNOTAVAIL|EAFNOSUPPORT|쓸 수 없습니다/.test(err)) resolve({ noIpv6: true });
+        else reject(new Error(`서버가 먼저 끝났습니다(코드 ${code}): ${err}`));
+      });
+    });
+    if (result.noIpv6) { t.skip('이 PC에 IPv6 루프백이 없습니다'); return; }
+    const m = /^팀 소통 체험 서버: http:\/\/\[::1\]:(\d+)\/$/.exec(result.line);
+    assert.ok(m, `알린 주소 형식: ${result.line}`);
+    const port = Number(m[1]);
+    assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, '운영체제가 정한 실제 포트를 알린다');
+  } finally {
+    child.kill();
+  }
+});

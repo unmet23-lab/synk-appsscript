@@ -298,3 +298,224 @@ export function validateWaitlistInput(input) {
   if (!email) throw new QuoteError(400, 'invalid_email', '이메일 형식을 확인해 주세요.');
   return { email, teamSize: input.teamSize };
 }
+
+// ───────────── 시니어 기관 방문 「기억의 소풍」 ─────────────
+// 숫자의 정본: docs/오리진/EXPERIENCE/시니어_기관공급_VR쉼여행_설계_20261216.md 5절.
+// 공급가는 부가세 별도 순매출이고, 완전 원가 대비 순매출 영업이익률 8.0% 이상을 만 원 단위 올림으로 지킨다.
+
+export const REST_TRIP_LIMITS = Object.freeze({ min: 12, max: 20, doubleHeadcount: 24 });
+export const REST_TRIP_KEYS = Object.freeze(['mode', 'headcount', 'region', 'pricingBasis', 'costIncreasePct', 'proposedBudget']);
+export const REST_TRIP_MODES = Object.freeze({
+  single: { label: '단회 방문 (12~20명)', baseFee: 850_000, perExtra: 45_000 },
+  double: { label: '당일 오전·오후 2회 연속 (24명)', baseFee: 1_300_000, perExtra: 0 },
+});
+export const REST_TRIP_DISCLAIMER = '이 프로그램은 어르신의 여가와 정서적 쉼을 돕는 문화 체험이며, 치매 예방이나 인지 재활, 우울증 치료 등 의학적 진단이나 치료를 목적으로 하지 않습니다.';
+export const REST_TRIP_MIN_MARGIN_RATIO = 0.08;
+export const REST_TRIP_COST_INCREASE_MAX = 30;
+export const REST_TRIP_BUDGET_MAX = 100_000_000;
+
+const REST_CONCURRENT = 4; // 동시 착용 최대 4명 고정
+const REST_HEADSETS = Object.freeze({ operating: 4, spare: 1, rentUnits: 5 });
+const REST_HYGIENE_PER_PERSON = 3_500;
+const REST_RESERVE = 80_000;
+
+/** 공급가 ≥ 완전 원가 ÷ 0.92 를 만 원 단위 올림. 정수 원가를 100배 해 920,000으로 나눠 부동소수 오차를 줄인다. */
+export const restTripMinSupplyForMargin = (cost) => Math.ceil((cost * 100) / 920_000) * 10_000;
+const scaleCost = (cost, pct) => Math.round((cost * (100 + pct)) / 100);
+
+function restHeadsetCost(pricingBasis) {
+  return pricingBasis === 'actual' ? REST_HEADSETS.rentUnits * 32_500 + 30_000 : REST_HEADSETS.rentUnits * 35_000 + 30_000;
+}
+
+function restRunCost(mode, n) {
+  if (mode === 'double') return 400_000;
+  return n >= 17 ? 250_000 : 200_000;
+}
+
+/** 단회 조 편성: 4명씩 채우고 남은 인원을 마지막 조로 둔다. 12→[4,4,4], 14→[4,4,4,2], 17→[4,4,4,4,1]. */
+export function restTripGroups(n) {
+  const groups = [];
+  for (let left = n; left > 0; left -= REST_CONCURRENT) groups.push(Math.min(REST_CONCURRENT, left));
+  return groups;
+}
+
+export function calculateRestTripQuote(input = {}) {
+  rejectUnknownKeys(input, REST_TRIP_KEYS);
+  const mode = pickEnum(input.mode, REST_TRIP_MODES, 'mode', 'single');
+  let n;
+  if (mode === 'double') {
+    n = input.headcount === undefined ? REST_TRIP_LIMITS.doubleHeadcount : input.headcount;
+    if (n !== REST_TRIP_LIMITS.doubleHeadcount) {
+      throw new QuoteError(400, 'invalid_headcount', '당일 2회 연속은 오전 12명과 오후 12명, 총 24명 기준입니다.');
+    }
+  } else {
+    n = input.headcount;
+    if (!Number.isInteger(n) || n < REST_TRIP_LIMITS.min || n > REST_TRIP_LIMITS.max) {
+      throw new QuoteError(400, 'invalid_headcount', '단회 방문 인원은 12~20명 사이의 정수여야 합니다.');
+    }
+  }
+  const region = pickEnum(input.region, TEAM_TALK_REGIONS, 'region', 'metro');
+  const pricingBasis = pickEnum(input.pricingBasis, PRICING_BASES, 'pricingBasis', 'conservative');
+  const costIncreasePct = input.costIncreasePct === undefined ? 0 : input.costIncreasePct;
+  if (!Number.isInteger(costIncreasePct) || costIncreasePct < 0 || costIncreasePct > REST_TRIP_COST_INCREASE_MAX) {
+    throw new QuoteError(400, 'invalid_costIncreasePct', `원가 상승률은 0~${REST_TRIP_COST_INCREASE_MAX} 사이의 정수(%)여야 합니다.`);
+  }
+  const proposedBudget = input.proposedBudget === undefined || input.proposedBudget === null ? null : input.proposedBudget;
+  if (proposedBudget !== null && (!Number.isInteger(proposedBudget) || proposedBudget < 1 || proposedBudget > REST_TRIP_BUDGET_MAX)) {
+    throw new QuoteError(400, 'invalid_proposedBudget', '기관 제시 예산은 1원 이상 100,000,000원 이하의 정수여야 합니다.');
+  }
+
+  // 회전 · 시간 · 조 편성
+  const double = mode === 'double';
+  const rotations = double ? 6 : Math.ceil(n / REST_CONCURRENT);
+  const durationMinutes = double ? 180 : 15 + rotations * 18 + 21;
+  const sessions = double ? 2 : 1;
+  const groups = double ? [4, 4, 4, 4, 4, 4] : restTripGroups(n);
+
+  // 완전 원가(항목은 기본값, 상승률은 합계에 한 번만 반영)
+  const headsetCost = restHeadsetCost(pricingBasis);
+  const hygieneCost = n * REST_HYGIENE_PER_PERSON;
+  const reserveCost = REST_RESERVE;
+  const basePrepCost = double ? 300_000 : 250_000;
+  const runCost = restRunCost(mode, n);
+  const baseTotalCost = headsetCost + hygieneCost + reserveCost + basePrepCost + runCost;
+  const totalCost = scaleCost(baseTotalCost, costIncreasePct);
+  const prepCost = scaleCost(basePrepCost, costIncreasePct);
+
+  // 동적 최소 공급가
+  const modeInfo = REST_TRIP_MODES[mode];
+  let baseSupply;
+  let recommendedSupply;
+  let minFee12 = null;
+  if (double) {
+    baseSupply = modeInfo.baseFee;
+    recommendedSupply = Math.max(modeInfo.baseFee, restTripMinSupplyForMargin(totalCost));
+  } else {
+    const c12 = scaleCost(headsetCost + 12 * REST_HYGIENE_PER_PERSON + REST_RESERVE + 250_000 + 200_000, costIncreasePct);
+    minFee12 = Math.max(modeInfo.baseFee, restTripMinSupplyForMargin(c12));
+    baseSupply = modeInfo.baseFee + (n - 12) * modeInfo.perExtra;
+    recommendedSupply = Math.max(minFee12 + (n - 12) * modeInfo.perExtra, restTripMinSupplyForMargin(totalCost));
+  }
+  const dynamicFloorRaised = recommendedSupply > baseSupply;
+  const perSessionSupply = double ? Math.round(recommendedSupply / 2) : null;
+
+  // 같은 원가 기준과 상승률로 계산한 당일 2회 연속 최소 공급가(단회 거절 안내와 편성 버튼 보조 문구에 쓴다)
+  const doubleTotalCost = double
+    ? totalCost
+    : scaleCost(headsetCost + REST_TRIP_LIMITS.doubleHeadcount * REST_HYGIENE_PER_PERSON + REST_RESERVE + 300_000 + restRunCost('double', REST_TRIP_LIMITS.doubleHeadcount), costIncreasePct);
+  const doubleMinSupply = Math.max(REST_TRIP_MODES.double.baseFee, restTripMinSupplyForMargin(doubleTotalCost));
+  const doublePerSession = Math.round(doubleMinSupply / 2);
+  let singleMinFee12 = minFee12;
+  if (double) {
+    const c12 = scaleCost(headsetCost + 12 * REST_HYGIENE_PER_PERSON + REST_RESERVE + 250_000 + 200_000, costIncreasePct);
+    singleMinFee12 = Math.max(REST_TRIP_MODES.single.baseFee, restTripMinSupplyForMargin(c12));
+  }
+
+  const travel = TEAM_TALK_REGIONS[region];
+  const vat = Math.round(recommendedSupply * 0.1);
+  const profit = recommendedSupply - totalCost;
+
+  let budgetCheck = null;
+  if (proposedBudget !== null) {
+    const accepted = proposedBudget >= recommendedSupply;
+    const budgetWon = won(proposedBudget);
+    const floorWon = won(recommendedSupply);
+    let message;
+    if (accepted && travel.travelMax > 0) message = `제시 예산 ${budgetWon}은 프로그램 최소 공급가(${floorWon}) 이상이라 진행 가능합니다(수도권 외 출장 실비 ${won(travel.travelMin)}~${won(travel.travelMax)} 별도 협의).`;
+    else if (accepted) message = `제시 예산 ${budgetWon}은 최소 공급가(${floorWon}) 이상이라 진행 가능합니다.`;
+    else if (double) message = `제시 예산 ${budgetWon}은 당일 2회 연속 최소 공급가(${floorWon}) 미만이라 진행이 어렵습니다. 안전 보조 2명(1대2 밀착)을 줄여 단가를 낮추지 않습니다.`;
+    else message = `제시 예산 ${budgetWon}은 최소 공급가(${floorWon}) 미만이라 단독 진행이 어렵습니다. 안전 보조 2명(1대2 밀착)을 줄여 단가를 낮추지 않으며, 회당 예산이 부족한 기관에는 당일 오전과 오후 2회 연속 편성(회당 ${won(doublePerSession)} 기준, 합산 ${won(doubleMinSupply)} 이상)을 안내합니다.`;
+    budgetCheck = { proposedBudget, accepted, shortfall: accepted ? 0 : recommendedSupply - proposedBudget, message };
+  }
+
+  return {
+    input: { mode, headcount: n, region, pricingBasis, costIncreasePct, proposedBudget },
+    modeLabel: modeInfo.label,
+    sessions,
+    rotations,
+    durationMinutes,
+    groups,
+    maxConcurrent: REST_CONCURRENT,
+    headsets: { ...REST_HEADSETS },
+    staff: { lead: 1, safetyAssistants: 2, institutionStaff: 1 },
+    pricing: {
+      baseSupply,
+      minFee12,
+      perExtra: modeInfo.perExtra,
+      recommendedSupply,
+      dynamicFloorRaised,
+      perSessionSupply,
+      vat,
+      supplyWithVat: recommendedSupply + vat,
+      travelMin: travel.travelMin,
+      travelMax: travel.travelMax,
+      regionLabel: travel.label,
+      estimateMin: recommendedSupply + vat + travel.travelMin,
+      estimateMax: recommendedSupply + vat + travel.travelMax,
+    },
+    internalEconomics: {
+      pricingBasis,
+      costIncreasePct,
+      headsetCost,
+      hygieneCost,
+      reserveCost,
+      basePrepCost,
+      runCost,
+      baseTotalCost,
+      prepCost,
+      totalCost,
+      profit,
+      marginPct: pct1(profit, recommendedSupply),
+      prepRatioPct: pct1(prepCost, recommendedSupply),
+      prepCapPassed: BigInt(prepCost) * 10n <= BigInt(recommendedSupply) * 4n,
+    },
+    budgetCheck,
+    doubleReference: { recommendedSupply: doubleMinSupply, perSessionSupply: doublePerSession },
+    singleReference: { minFee12: singleMinFee12 },
+    disclaimer: REST_TRIP_DISCLAIMER,
+  };
+}
+
+/** 기관에 보낼 제안 · 문의 초안. 서버에 저장하지 않으며 가운뎃점과 줄표를 쓰지 않는다. */
+const cleanDraftText = (v) => v
+  .replace(/[·—]/g, ', ')
+  .replace(/\s*,(?:\s*,)+/g, ',')
+  .replace(/\s*,\s*/g, ', ')
+  .replace(/^[,\s]+|[,\s]+$/g, '')
+  .replace(/\s{2,}/g, ' ')
+  .trim();
+
+export function buildRestTripInquiryDraft(quote, meta = {}) {
+  const institution = typeof meta.institution === 'string' ? cleanDraftText(meta.institution.trim().slice(0, 60)) : '';
+  const date = typeof meta.date === 'string' ? cleanDraftText(meta.date.trim().slice(0, 40)) : '';
+  const p = quote.pricing;
+  const double = quote.input.mode === 'double';
+  const lines = [
+    '[SYNK EXPERIENCE 기억의 소풍 기관 방문 가견적 문의]',
+    '',
+    `기관명: ${institution || '(입력 전)'}`,
+    `희망일: ${date || '(협의)'}`,
+    `편성: ${double
+      ? '당일 오전과 오후 2회 연속 24명 (회당 12명, 총 180분)'
+      : `단회 방문 ${quote.input.headcount}명 (${quote.rotations}회전, ${quote.durationMinutes}분)`}`,
+    `지역: ${p.regionLabel}`,
+    '',
+    `공급가(부가세 별도): ${won(p.recommendedSupply)}${double ? ` (회당 ${won(p.perSessionSupply)})` : ''}`,
+    `부가세 10%: ${won(p.vat)}`,
+  ];
+  if (p.travelMax) lines.push(`수도권 외 출장 실비: ${won(p.travelMin)} ~ ${won(p.travelMax)} 협의`);
+  lines.push(
+    p.estimateMin === p.estimateMax
+      ? `예상 합계: ${won(p.estimateMin)}`
+      : `예상 합계: ${won(p.estimateMin)} ~ ${won(p.estimateMax)}`,
+    '',
+    '포함: 헤드셋 5대(운영 4대, 예비 1대), 주 진행자 1명과 안전 보조 2명(전 구간 1대2 밀착), 일회용 위생 커버와 저자극 소독 용품, 대형 TV 함께 보기 화면, 큰 글씨 무기명 질문 카드(당일 현장 파쇄)',
+    '필수 조건: 기관 담당자 1명 이상 상시 동석, 팔걸이 고정 의자 또는 브레이크 잠금 휠체어, 프로그램실 대형 TV 또는 프로젝터',
+    '',
+    REST_TRIP_DISCLAIMER,
+    '',
+    '위 조건으로 일정과 최종 견적을 문의드립니다.',
+    '(사전 검토본, 발송 전 금액과 일정을 최종 확인합니다)',
+  );
+  return lines.join('\n');
+}

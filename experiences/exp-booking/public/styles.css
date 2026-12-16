@@ -181,6 +181,10 @@ input[type="range"]{width:100%;accent-color:var(--ink);height:28px}
 .sec-title{font-size:var(--fs-l);font-weight:var(--w-heavy);letter-spacing:-.03em;line-height:1.35}
 .field.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap-4);align-items:end}
 .seg-5{grid-template-columns:repeat(5,minmax(0,1fr))}
+/* 환불 사유 6개: 넓은 화면 3열 2행, 좁은 화면 2열 3행으로 넘침 없이 나눈다 */
+.seg-6{grid-template-columns:repeat(3,minmax(0,1fr))}
+.seg-6 button:nth-child(-n+3){border-bottom:1px solid var(--line)}
+.seg-6 button:nth-child(3n){border-right:0}
 .pl-presets{margin-top:var(--gap-3);flex-wrap:wrap}
 .gates{list-style:none;margin-top:var(--gap-4);border-top:1px solid var(--line-strong)}
 .gates li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px var(--gap-3);padding:9px 0;border-bottom:1px solid var(--line);font-size:var(--fs-s)}
@@ -206,6 +210,21 @@ input[type="range"]{width:100%;accent-color:var(--ink);height:28px}
 .quick a{display:flex;justify-content:space-between;align-items:center;gap:var(--gap-3);padding:9px 0;font-size:var(--fs-s);font-weight:var(--w-bold);text-decoration:none}
 .quick a::after{content:'↗';font-family:var(--mix);font-weight:var(--w-reg);color:var(--soft)}
 .quick a:hover{text-decoration:underline}
+
+/* ── 6. 기억의 소풍 기관 가견적 ── */
+.rest-table td{font-size:var(--fs-m)}
+.rest-table td:last-child{font-size:var(--fs-s)}
+.disclaimer{margin-top:var(--gap-6);padding:var(--gap-3) var(--gap-4);border:1px solid var(--line-strong);border-left:4px solid var(--ink);background:var(--paper-2);font-size:var(--fs-s);font-weight:var(--w-bold);line-height:1.6}
+.floor{margin-top:var(--gap-3);padding:var(--gap-2) var(--gap-3);border:1px solid var(--line);font-size:var(--fs-xs);line-height:1.55}
+.floor[data-tone="raised"]{border-color:var(--ink);border-left:4px solid var(--point)}
+.floor[data-tone="stop"]{border-color:var(--stop);color:var(--stop)}
+.result[data-tone="ok"]{border-color:var(--ink)}
+.cost-inc{margin-top:var(--gap-4);display:grid;gap:var(--gap-2)}
+.cost-inc output{font-family:var(--mix);font-weight:var(--w-heavy);margin-left:var(--gap-2);font-variant-numeric:tabular-nums}
+.cost-inc input[type="range"]{width:100%}
+.stepper input[type="range"]:disabled{opacity:.35;cursor:not-allowed}
+.step:disabled{opacity:.35;cursor:not-allowed}
+.step:disabled:hover{background:none;color:inherit}
 
 /* ── 모바일 하단 요약 줄 ── */
 .dock{display:none}
@@ -267,6 +286,10 @@ input[type="range"]{width:100%;accent-color:var(--ink);height:28px}
   .seg-5 button:nth-child(n){border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
   .seg-5 button:nth-child(2n),.seg-5 button:last-child{border-right:0}
   .seg-5 button:last-child{grid-column:1 / -1;border-bottom:0}
+  .seg-6{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .seg-6 button:nth-child(n){border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+  .seg-6 button:nth-child(2n){border-right:0}
+  .seg-6 button:nth-last-child(-n+2){border-bottom:0}
   #view-prelaunch .seg-4 button{justify-content:center}
   .pl-sec{margin-top:var(--gap-5);padding-top:var(--gap-4)}
   .sec-title{font-size:var(--fs-m)}
@@ -276,6 +299,7 @@ input[type="range"]{width:100%;accent-color:var(--ink);height:28px}
   #view-orbit .presets{grid-column:1 / -1}
   .grid-table th,.grid-table td{font-size:var(--fs-xs);padding-right:4px}
   .grid-table td{font-size:var(--fs-m)}
+  .rest-table td,.rest-table td:last-child{font-size:var(--fs-xs)}
   .kit-list{grid-template-columns:1fr}
   .kit-item,.kit-item:nth-child(odd){border-right:0;border-bottom:1px solid var(--line)}
   .kit-item:last-child{border-bottom:0}

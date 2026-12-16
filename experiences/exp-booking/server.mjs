@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import {
-  QuoteError, calculateTeamTalkQuote, calculateOrbitPopupQuote, validateWaitlistInput,
-  TEAM_TALK_KEYS, ORBIT_KEYS,
+  QuoteError, calculateTeamTalkQuote, calculateOrbitPopupQuote, calculateRestTripQuote, validateWaitlistInput,
+  TEAM_TALK_KEYS, ORBIT_KEYS, REST_TRIP_KEYS,
 } from './src/quote-engine.mjs';
 import {
   calculateRefund, evaluateLaborCap, getPrelaunchGateStatus, assertPaymentAdapterAllowed, PAYMENT_MODE,
@@ -443,6 +443,10 @@ export function createBookingServer(options = {}) {
     'POST /api/quote/orbit04': {
       keys: ORBIT_KEYS,
       run: (body) => calculateOrbitPopupQuote(body),
+    },
+    'POST /api/quote/rest-trip': {
+      keys: REST_TRIP_KEYS,
+      run: (body) => calculateRestTripQuote(body),
     },
     'POST /api/waitlist/orbit04': {
       keys: null, // 금지 식별자와 허용 키는 validateWaitlistInput이 가린다.

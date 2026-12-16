@@ -505,6 +505,21 @@ export function isSameModulePath(argvPath, modulePath, platform = process.platfo
   return norm(argvPath) === norm(modulePath);
 }
 
+/** 콘솔에 알릴 접속 주소. IPv6 주소(콜론 포함, 대괄호 없음)는 [::1]처럼 대괄호로 감싼다. */
+export function formatServerUrl(protocol, host, port) {
+  const h = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+  return `${protocol}://${h}:${port}/`;
+}
+
+/** 열기 실패(포트 사용 중 · 주소 바인드 불가 등)를 스택 없이 한 줄로 알린다. */
+export function listenErrorMessage(error, host, port) {
+  const where = formatServerUrl('tcp', host, port).replace(/^tcp:\/\//, '').replace(/\/$/, '');
+  if (error?.code === 'EADDRINUSE') return `팀 소통 체험 서버를 열지 못했습니다: ${where} 포트를 이미 다른 프로그램이 쓰고 있습니다. --port로 다른 포트를 지정해 주세요.`;
+  if (error?.code === 'EADDRNOTAVAIL') return `팀 소통 체험 서버를 열지 못했습니다: ${where} 주소를 이 PC에서 쓸 수 없습니다. --host 값을 확인해 주세요.`;
+  if (error?.code === 'EACCES') return `팀 소통 체험 서버를 열지 못했습니다: ${where} 포트를 열 권한이 없습니다.`;
+  return `팀 소통 체험 서버를 열지 못했습니다: ${error?.code ? `${error.code} ` : ''}${error?.message ?? error}`;
+}
+
 const isMain = isSameModulePath(process.argv[1], fileURLToPath(import.meta.url));
 if (isMain) {
   let args;
@@ -519,9 +534,14 @@ if (isMain) {
     console.error(`팀 소통 체험 서버를 열지 못했습니다: ${error.message}`);
     process.exit(2);
   }
+  // 포트 충돌 · 바인드 실패는 listen 전에 붙인 오류 처리기로 받아 스택 대신 한 줄 안내 후 종료 코드 2로 끝낸다.
+  server.on('error', (error) => {
+    console.error(listenErrorMessage(error, args.host, args.port));
+    process.exit(2);
+  });
   server.listen(args.port, args.host, () => {
     const address = server.address();
-    console.log(`팀 소통 체험 서버: ${tls ? 'https' : 'http'}://${args.host}:${address.port}/`);
+    console.log(`팀 소통 체험 서버: ${formatServerUrl(tls ? 'https' : 'http', args.host, address.port)}`);
   });
   const shutdown = () => server.close(() => process.exit(0));
   process.on('SIGINT', shutdown);

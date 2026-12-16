@@ -4,6 +4,7 @@
 
 import {
   calculateTeamTalkQuote, calculateOrbitPopupQuote, buildInquiryDraft, TEAM_TALK_LIMITS, ORBIT_CAPACITY, WAITLIST_MESSAGES,
+  calculateRestTripQuote, buildRestTripInquiryDraft, REST_TRIP_LIMITS, REST_TRIP_BUDGET_MAX,
 } from '/src/quote-engine.mjs';
 import { calculateRefund, evaluateLaborCap, REFUND_PRODUCTS, REFUND_REASONS, LABOR_STAGES } from '/src/prelaunch-calc.mjs';
 
@@ -32,11 +33,18 @@ const VIEWS = {
   orbit: '팝업 손익 시뮬레이터(운영자)',
   kit: '소개서 · 현장 인쇄 키트',
   prelaunch: '선행 관문 · 티켓 · 환불(운영자)',
+  rest: '기억의 소풍 기관 가견적',
 };
 const VIEW_ORDER = Object.keys(VIEWS);
 const KIT_URLS = { proposal: '/kit/proposal', 'print-pack': '/kit/print-pack', 'ops-manual': '/kit/ops-manual', 'rest-trip': '/kit/rest-trip' };
 const KIT_ORDER = Object.keys(KIT_URLS);
 const KIT_LINES = { proposal: '소개서 A4 1쪽', 'print-pack': '현장 인쇄 키트 A4 4쪽', 'ops-manual': '실견적 질문지 · 현장 매뉴얼 A4 2쪽', 'rest-trip': '기억의 소풍 기관·현장 키트 A4 4쪽' };
+const KIT_GUIDES = {
+  proposal: ['A4 세로 1쪽입니다.', '담당자에게 보내는 기업 워크숍 안내서입니다.', '여백 기본값, 배율 100%로 인쇄합니다.', '발송 전에 최종 금액을 확인합니다.'],
+  'print-pack': ['A4 세로 4쪽입니다.', '1~2쪽은 큐시트와 MR 지침서입니다.', '3쪽 대체 카드는 점선을 따라 절취합니다.', '4쪽 만 14세 미만 보호자 동의서는 행사 뒤 보관 사유가 없으면 즉시 파기합니다.'],
+  'ops-manual': ['A4 세로 2쪽입니다.', '1쪽은 서울 대관 3곳과 포인트렌탈 실견적 질문표입니다.', '2쪽은 당일 6단계 타임라인과 비상 중단·환불 기준입니다.', '전화로 확인할 때 바로 체크합니다.'],
+  'rest-trip': ['A4 세로 4쪽입니다.', '1쪽은 기관 소개서, 4쪽은 사전 준비·안전 동석 확인서입니다.', '2쪽은 진행자 큐시트와 역할별 40% 인건비 관찰지입니다.', '3쪽 A5 큰 글씨 무기명 카드 2매는 점선을 따라 절취하고 당일 현장에서 즉시 파쇄합니다.'],
+};
 const STORE_KEY = 'synk-exp-booking:v1';
 
 // ───────────── 상태 ─────────────
@@ -47,8 +55,28 @@ const DEFAULT_STATE = {
   orbitVenue: 'gongchae', orbitRental: 'actual', orbitTicket: '35000', expectedGuests: 96,
   teamSize: '', kit: 'proposal',
   plProduct: 'team_talk', plReason: 'customer_cancel', plStage: 'pre_event', plTeam: '2', plRevisit: 'first_event',
+  restMode: 'single', restHeadcount: 12, restRegion: 'metro', restBasis: 'conservative', restCostInc: 0,
 };
 const REVISIT_CHOICES = ['first_event', 'present_prior_code', 'no_prior_visit', 'unknown_unpresented'];
+
+// 계산 입력 묶기. loadState()가 저장 상태를 검증할 때 먼저 부르므로 함수 선언으로 두어 선언 순서와 상관없이 쓸 수 있게 한다.
+function teamInput(s) {
+  return { headcount: s.headcount, venue: s.venue, region: s.region, pricingBasis: s.pricingBasis };
+}
+function orbitInput(s) {
+  return { venue: s.orbitVenue, rental: s.orbitRental, ticketPrice: Number(s.orbitTicket), expectedGuests: s.expectedGuests };
+}
+// 당일 2회 연속은 24명 고정이라 단회 인원(restHeadcount)은 그대로 두고 계산에만 24명을 넣는다.
+function restInput(s, proposedBudget = null) {
+  return {
+    mode: s.restMode,
+    headcount: s.restMode === 'double' ? REST_TRIP_LIMITS.doubleHeadcount : s.restHeadcount,
+    region: s.restRegion,
+    pricingBasis: s.restBasis,
+    costIncreasePct: s.restCostInc,
+    proposedBudget,
+  };
+}
 
 function loadState() {
   try {
@@ -56,12 +84,14 @@ function loadState() {
     const merged = { ...DEFAULT_STATE };
     // 이메일 같은 개인 입력은 저장하지 않는다. 계산 조건과 보던 화면만 이어 간다.
     for (const key of ['view', 'headcount', 'venue', 'region', 'pricingBasis', 'orbitVenue', 'orbitRental', 'orbitTicket', 'expectedGuests', 'kit',
-      'plProduct', 'plReason', 'plStage', 'plTeam', 'plRevisit']) {
+      'plProduct', 'plReason', 'plStage', 'plTeam', 'plRevisit', 'restMode', 'restHeadcount', 'restRegion', 'restBasis', 'restCostInc']) {
       if (key in saved) merged[key] = saved[key];
     }
     calculateTeamTalkQuote(teamInput(merged));
     calculateOrbitPopupQuote(orbitInput(merged));
-    if (!VIEWS[merged.view] || !KIT_URLS[merged.kit]) throw new Error('bad view');
+    if (!Number.isInteger(merged.restHeadcount) || merged.restHeadcount < REST_TRIP_LIMITS.min || merged.restHeadcount > REST_TRIP_LIMITS.max) throw new Error('bad rest');
+    calculateRestTripQuote(restInput(merged));
+    if (typeof merged.view !== 'string' || typeof merged.kit !== 'string' || !Object.hasOwn(VIEWS, merged.view) || !Object.hasOwn(KIT_URLS, merged.kit)) throw new Error('bad view');
     if (!REFUND_PRODUCTS.includes(merged.plProduct) || !REFUND_REASONS.includes(merged.plReason) || !LABOR_STAGES.includes(merged.plStage)
       || !['2', '3', '4'].includes(merged.plTeam) || !REVISIT_CHOICES.includes(merged.plRevisit)) throw new Error('bad prelaunch');
     return merged;
@@ -89,9 +119,6 @@ function persist() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(rest)); } catch { /* 저장 공간이 없어도 화면은 돈다 */ }
 }
 
-const teamInput = (s) => ({ headcount: s.headcount, venue: s.venue, region: s.region, pricingBasis: s.pricingBasis });
-const orbitInput = (s) => ({ venue: s.orbitVenue, rental: s.orbitRental, ticketPrice: Number(s.orbitTicket), expectedGuests: s.expectedGuests });
-
 // 토스트에 쓰는 「고른 값」 이름. 분류명이 아니라 실제로 고른 값을 말한다.
 const VALUE_NAMES = {
   venue: { onsite: '귀사 방문', alligreen: '홍대·연희 올리그린 대관', gongchae: '홍대·상수 공채 대관', yourspace: '성수 유어스페이스성수 대관' },
@@ -99,8 +126,11 @@ const VALUE_NAMES = {
   pricingBasis: { actual: '포인트렌탈 실측 원가', conservative: '보수 상한 원가' },
   orbitVenue: { gongchae: '공채 27평 대관', yourspace: '유어스페이스성수 대관', conservative: '보수 가정치 대관' },
   orbitRental: { actual: '포인트렌탈 헤드셋', actual_discount: '포인트렌탈 20% 할인 헤드셋', conservative: '보수 가정치 헤드셋' },
-  plProduct: { team_talk: '기업 반나절 워크숍', orbit04: '궤도 04 팝업' },
-  plReason: { customer_cancel: '고객 취소', host_safety_stop: '주최 측 안전 중단', host_equipment_fault: '장비·서버 장애', host_min_unmet: '최소 인원 미달', host_venue_cancel: '대관 취소' },
+  plProduct: { team_talk: '기업 반나절 워크숍', orbit04: '궤도 04 팝업', rest_trip: '시니어 기억의 소풍' },
+  restMode: { single: '단회 방문', double: '당일 2회 연속' },
+  restRegion: { metro: '수도권', outside: '수도권 외 출장' },
+  restBasis: { actual: '포인트렌탈 실측 원가', conservative: '보수 상한 원가' },
+  plReason: { customer_cancel: '고객 취소', host_safety_stop: '주최 측 안전 중단', host_labor_cap_stop: '인건비 40% 초과 중단', host_equipment_fault: '장비·서버 장애', host_min_unmet: '최소 인원 미달', host_venue_cancel: '대관 취소' },
   plStage: { pre_event: '진행 전', in_progress: '진행 중', post_event: '종료 후' },
   plTeam: { 2: '팀 인원 2명', 3: '팀 인원 3명', 4: '팀 인원 4명' },
   plRevisit: { first_event: '1차 행사 첫 발급', present_prior_code: '이전 행사 코드 제시', no_prior_visit: '이전 방문 없음 확인', unknown_unpresented: '코드 미제시(확인 불가)' },
@@ -109,6 +139,8 @@ const LABELS = {
   headcount: (v) => `인원 ${v}명`,
   orbitTicket: (v) => `티켓 ${Number(v).toLocaleString('ko-KR')}원`,
   expectedGuests: (v) => `예상 ${v}명`,
+  restHeadcount: (v) => `인원 ${v}명`,
+  restCostInc: (v) => `원가 ${v}% 상승`,
 };
 for (const [key, names] of Object.entries(VALUE_NAMES)) LABELS[key] = (v) => names[v];
 
@@ -198,7 +230,7 @@ function renderTeam() {
   const e = q.internalEconomics;
   $('headcount-out').firstChild.textContent = String(state.headcount);
   $('headcount-range').value = String(state.headcount);
-  for (const btn of document.querySelectorAll('.step')) {
+  for (const btn of document.querySelectorAll('.step[data-step]')) {
     const next = state.headcount + Number(btn.dataset.step);
     btn.disabled = next < TEAM_TALK_LIMITS.min || next > TEAM_TALK_LIMITS.max;
   }
@@ -275,6 +307,127 @@ function renderOrbit() {
   $('o-cancel').dataset.tone = o.cancelRule.belowMinimum ? 'warn' : '';
 }
 
+// ── 6. 기억의 소풍 기관 가견적 ──
+let restQuote = null;
+
+const REST_BUDGET_FORMAT_MSG = '예산은 숫자 하나로 입력해 주세요. (예: 850,000)';
+/**
+ * 기관 제시 예산 칸을 숫자 하나로만 읽는다. 앞뒤 공백과 끝의 「원」 한 개만 허용하고,
+ * 「1,000원 2,000원」처럼 여러 값을 붙여 넣으면 합치지 않고 오류로 돌려준다.
+ */
+function parseRestBudget(rawValue) {
+  const fail = { empty: false, invalid: true, value: null, message: REST_BUDGET_FORMAT_MSG };
+  // 칸에서 자르지 않고 여기서 길이를 본다. 잘린 붙여넣기가 앞 금액 하나로 통과하는 일을 막는다.
+  if (String(rawValue ?? '').length > 64) return fail;
+  const raw = String(rawValue ?? '').trim();
+  if (!raw) return { empty: true, invalid: false, value: null, message: '' };
+  const body = raw.replace(/\s*원$/, '');
+  if (/[\s원]/.test(body)) return fail;
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)$/.test(body)) return fail;
+  const value = Number(body.replace(/,/g, ''));
+  if (!Number.isSafeInteger(value) || value < 1 || value > REST_TRIP_BUDGET_MAX) {
+    return { ...fail, message: '기관 제시 예산은 1원 이상 100,000,000원 이하의 정수로 입력해 주세요.' };
+  }
+  return { empty: false, invalid: false, value, message: '' };
+}
+const readRestBudget = () => parseRestBudget($('rest-budget').value);
+const REST_RUN_HOURS = { 200000: '2시간', 250000: '2.5시간', 400000: '4시간' };
+
+function restDraftText() {
+  return buildRestTripInquiryDraft(restQuote, { institution: $('rest-institution').value, date: $('rest-date').value });
+}
+
+function renderRest() {
+  const budget = readRestBudget();
+  const budgetOk = !budget.invalid;
+  restQuote = calculateRestTripQuote(restInput(state, budgetOk ? budget.value : null));
+  const q = restQuote;
+  const p = q.pricing;
+  const e = q.internalEconomics;
+  const double = state.restMode === 'double';
+  setSeg('restMode', state.restMode);
+  // 편성 버튼 보조 문구도 지금 원가 기준과 상승률의 최소 공급가로 맞춘다.
+  const singleSmall = document.querySelector('[data-name="restMode"] [data-value="single"] small');
+  const doubleSmall = document.querySelector('[data-name="restMode"] [data-value="double"] small');
+  if (singleSmall) singleSmall.textContent = `12~20명 · 최소 ${won(q.singleReference.minFee12)}`;
+  if (doubleSmall) doubleSmall.textContent = `오전·오후 24명 · ${won(q.doubleReference.recommendedSupply)}`;
+  setSeg('restRegion', state.restRegion);
+  setSeg('restBasis', state.restBasis);
+
+  $('rest-headcount-out').firstChild.textContent = String(q.input.headcount);
+  const range = $('rest-headcount-range');
+  range.value = String(state.restHeadcount);
+  range.disabled = double;
+  for (const btn of document.querySelectorAll('[data-rest-step]')) {
+    const next = state.restHeadcount + Number(btn.dataset.restStep);
+    btn.disabled = double || next < REST_TRIP_LIMITS.min || next > REST_TRIP_LIMITS.max;
+  }
+  $('rest-headcount-help').hidden = double;
+  $('rest-double-note').hidden = !double;
+
+  const cells = $('rest-plan-row').children;
+  cells[0].textContent = `${q.maxConcurrent}명`;
+  cells[1].textContent = double ? `오전 3회전 + 오후 3회전, ${q.durationMinutes}분` : `${q.rotations}회전, ${q.durationMinutes}분`;
+  cells[2].textContent = `운영 ${q.headsets.operating}대, 예비 ${q.headsets.spare}대`;
+  cells[3].textContent = '1대2 밀착, 기관 담당 상시 동석';
+  $('rest-groups').textContent = `조 편성 ${q.groups.map((g) => `${g}명`).join(', ')}. 한 번에 최대 ${q.maxConcurrent}명만 착용합니다.`;
+
+  const msg = $('rest-budget-msg');
+  if (!budgetOk) {
+    msg.textContent = budget.message;
+    msg.dataset.tone = 'error';
+  } else if (q.budgetCheck) {
+    msg.textContent = q.budgetCheck.message;
+    msg.dataset.tone = q.budgetCheck.accepted ? 'ok' : 'stop';
+  } else {
+    msg.textContent = '';
+    msg.dataset.tone = '';
+  }
+
+  const total = p.estimateMin === p.estimateMax ? won(p.estimateMin) : `${won(p.estimateMin)} ~ ${won(p.estimateMax)}`;
+  $('r-total').textContent = won(p.recommendedSupply);
+  $('r-total-sub').textContent = double
+    ? `당일 2회 연속 24명 · 회당 ${won(p.perSessionSupply)} · 부가세와 출장 실비를 더하면 ${total}`
+    : `단회 방문 ${q.input.headcount}명 · 부가세와 출장 실비를 더하면 ${total}`;
+  const floor = $('r-floor');
+  if (!e.prepCapPassed) {
+    floor.textContent = '준비·수습 인건비가 공급가의 40%를 넘어 이 조건으로는 계약을 열지 않습니다.';
+    floor.dataset.tone = 'stop';
+  } else if (p.dynamicFloorRaised) {
+    floor.textContent = `실견적 원가 상승을 반영해 기본가 ${won(p.baseSupply)}보다 ${won(p.recommendedSupply - p.baseSupply)} 올린 최소 공급가입니다.`;
+    floor.dataset.tone = 'raised';
+  } else {
+    floor.textContent = `기본가 ${won(p.baseSupply)}을 그대로 적용합니다.`;
+    floor.dataset.tone = '';
+  }
+  const rows = [['공급가 (부가세 별도)', won(p.recommendedSupply)]];
+  if (double) rows.push(['회당 공급가', won(p.perSessionSupply)]);
+  rows.push(
+    ['부가세 10%', won(p.vat)],
+    [`출장 실비 (${state.restRegion === 'metro' ? '수도권' : '수도권 외 협의'})`, p.travelMax ? `${won(p.travelMin)} ~ ${won(p.travelMax)}` : '0원'],
+    ['예상 합계', total, 'strong'],
+    ['헤드셋', `${q.headsets.rentUnits}대 (운영 ${q.headsets.operating} · 예비 ${q.headsets.spare})`],
+    ['진행 인력', '주 진행 1 · 안전 보조 2 · 기관 담당 1'],
+  );
+  receipt($('r-receipt'), rows);
+
+  $('r-basis-tag').textContent = `${state.restBasis === 'actual' ? '포인트렌탈 실측' : '보수 상한'} · 원가 +${e.costIncreasePct}%`;
+  $('rest-cost-inc').value = String(state.restCostInc);
+  $('rest-cost-inc-out').textContent = `${state.restCostInc}%`;
+  receipt($('r-econ'), [
+    ['헤드셋 5대 대여 + 배송', won(e.headsetCost)],
+    ['위생 · 큰 글씨 카드 (1인 3,500원)', won(e.hygieneCost)],
+    ['출장 · 운영 예비', won(e.reserveCost)],
+    ['준비 · 수습 인건비', won(e.basePrepCost)],
+    [`본 진행 인건비 (현장 ${REST_RUN_HOURS[e.runCost] ?? '-'})`, won(e.runCost)],
+    ['기본 원가 합계', won(e.baseTotalCost)],
+    [`총원가 (원가 +${e.costIncreasePct}% 반영)`, won(e.totalCost), 'strong'],
+    ['영업이익 (순매출 마진율)', `${signed(e.profit)} (${e.marginPct}%)`, e.profit >= 0 ? 'ok' : 'bad'],
+    ['준비 · 수습 비중 (상한 40%)', `${e.prepRatioPct}% ${e.prepCapPassed ? '통과' : '중단'}`, e.prepCapPassed ? 'ok' : 'bad'],
+  ]);
+  $('r-draft').textContent = restDraftText();
+}
+
 function renderWaitSummary() {
   if (!waitSummary) return;
   $('w-total').textContent = `${waitSummary.totalCount}팀`;
@@ -306,7 +459,7 @@ const CALC_ERRORS = {
   invalid_hoursBeforeStart: '시작까지 남은 시간은 0 이상의 숫자로 입력해 주세요.',
   invalid_confirmedNetRevenue: '부가세 제외 확정 순매출(원)은 1원 이상의 정수로 입력해 주세요.',
   invalid_laborCost: '준비·수습 인건비(원)는 0원 이상의 정수로 입력해 주세요.',
-  invalid_incidentRefundAmount: '주최 측 안전 중단 환불액은 0원 이상의 정수로 입력해 주세요.',
+  invalid_incidentRefundAmount: '주최 측 중단 환불액(안전·인건비 초과)은 0원 이상의 정수로 입력해 주세요.',
 };
 const calcError = (error) => CALC_ERRORS[error?.code] ?? error?.message ?? '계산하지 못했습니다.';
 
@@ -329,7 +482,10 @@ const GATE_STATUS = {
 const laborPct = (l) => `${l.laborRatioPct}%${l.exceeded && l.laborRatioPct <= l.capPct ? ' 초과' : ''}`;
 
 function refundInput() {
-  return { product: state.plProduct, paidAmount: readInt('rf-paid'), hoursBeforeStart: readHours(), reason: state.plReason };
+  const input = { product: state.plProduct, paidAmount: readInt('rf-paid'), hoursBeforeStart: readHours(), reason: state.plReason };
+  // 주최 측 사유는 시각과 상관없이 100% 환불이라, 남은 시간 칸이 비어 있으면 시간을 넘기지 않고 바로 계산한다.
+  if (state.plReason !== 'customer_cancel' && $('rf-hours').value.trim() === '') delete input.hoursBeforeStart;
+  return input;
 }
 function laborInput() {
   return { confirmedNetRevenue: readInt('lc-net'), laborCost: readInt('lc-labor'), incidentRefundAmount: readInt('lc-incident'), stage: state.plStage };
@@ -381,7 +537,7 @@ function renderPrelaunch() {
     ['환불 후 남는 금액', r ? won(r.retainedAmount) : '-'],
     ['인건비 비율 (상한 40%)', l ? laborPct(l) : '-', l ? (l.exceeded ? 'bad' : 'ok') : ''],
     ['중단 상한 판정', l ? `${VALUE_NAMES.plStage[l.stage]} · ${LABOR_ACTIONS[l.action]}` : '-', l ? (l.exceeded ? 'strong bad' : 'strong') : 'strong'],
-    ['별도 사고 손실', l ? won(l.incidentLoss) : '-'],
+    ['별도 사고·운영 중단 손실', l ? won(l.incidentLoss) : '-'],
   ]);
   renderTicketSummary();
 }
@@ -449,6 +605,22 @@ function renderKit() {
     frame.src = url;
   }
   $('kit-open').href = url;
+  const guide = $('kit-guide');
+  if (guide.dataset.kit !== state.kit) {
+    guide.dataset.kit = state.kit;
+    guide.replaceChildren(...KIT_GUIDES[state.kit].map((line) => {
+      const li = document.createElement('li');
+      li.textContent = line;
+      return li;
+    }));
+  }
+}
+
+/** 키트 목록 화살표 이동 폭. 좁은 화면(1열)은 위아래 ±1, 넓은 화면(2×2 격자)은 좌우 ±1 · 위아래 ±2(행 이동). */
+function kitStep(key, narrow) {
+  const dir = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1;
+  if (narrow) return dir;
+  return key === 'ArrowDown' || key === 'ArrowUp' ? dir * 2 : dir;
 }
 
 function renderChrome() {
@@ -471,6 +643,7 @@ function renderChrome() {
     orbit: `팝업 ${state.expectedGuests}명 · ${signed(orbitQuote.profit)} · 손익분기 ${orbitQuote.breakEvenGuests}명`,
     kit: KIT_LINES[state.kit],
     prelaunch: `환불 ${refundResult ? won(refundResult.refundAmount) : '-'} · 인건비 ${laborResult ? `${laborPct(laborResult)} ${LABOR_ACTIONS[laborResult.action]}` : '-'}`,
+    rest: `기억의 소풍 ${restQuote.input.headcount}명 · ${won(restQuote.pricing.recommendedSupply)} (부가세 별도)`,
   };
   $('status-quote').textContent = state.view === 'team' ? teamLine : `${lines[state.view]} · ${teamLine}`;
 
@@ -480,10 +653,19 @@ function renderChrome() {
   if (p.venueFee > 0) extras.push('대관 별도');
   if (p.travelMax > 0) extras.push('출장 실비 별도');
   const onTeam = state.view === 'team';
-  $('dock-main').textContent = onTeam ? `${state.headcount}명 · ${won(p.programSupply)}` : lines[state.view];
-  $('dock-extra').textContent = onTeam ? extras.join(' · ') : '';
-  $('dock-extra').hidden = !onTeam;
-  $('dock-copy').hidden = state.view !== 'team';
+  const onRest = state.view === 'rest';
+  const rp = restQuote.pricing;
+  const restExtras = ['부가세 별도'];
+  if (rp.travelMax > 0) restExtras.push('출장 실비 별도');
+  if (onRest) {
+    $('dock-main').textContent = `${restQuote.input.headcount}명 · ${won(rp.recommendedSupply)}`;
+    $('dock-extra').textContent = restExtras.join(' · ');
+  } else {
+    $('dock-main').textContent = onTeam ? `${state.headcount}명 · ${won(p.programSupply)}` : lines[state.view];
+    $('dock-extra').textContent = onTeam ? extras.join(' · ') : '';
+  }
+  $('dock-extra').hidden = !onTeam && !onRest;
+  $('dock-copy').hidden = !onTeam && !onRest;
   renderDockToggle();
 }
 
@@ -506,6 +688,7 @@ function render() {
   renderWaitSummary();
   renderKit();
   renderPrelaunch();
+  renderRest();
   renderChrome();
   scheduleServerCheck();
 }
@@ -562,21 +745,27 @@ async function serverCheck() {
   // 요청을 보낸 시점의 화면 계산을 붙잡아 두고, 응답은 그 스냅샷과만 비교한다.
   const teamSnap = teamQuote;
   const orbitSnap = orbitQuote;
+  const restSnap = restQuote;
+  const restIn = restInput(state, restSnap.input.proposedBudget);
   const onPrelaunch = state.view === 'prelaunch';
   const refundSnap = refundResult;
   const laborSnap = laborResult;
   const refundIn = refundSnap ? refundInput() : null;
   const laborIn = laborSnap ? laborInput() : null;
   try {
-    const [team, orbit] = await Promise.all([
+    const [team, orbit, rest] = await Promise.all([
       api('POST', '/api/quote/team-talk', teamInput(state)),
       api('POST', '/api/quote/orbit04', orbitInput(state)),
+      api('POST', '/api/quote/rest-trip', restIn),
     ]);
     if (seq !== serverCheckSeq) return; // 그사이 입력이 바뀌었다: 이 응답은 버리고 최신 대조에 맡긴다
-    let same = team.json?.ok && orbit.json?.ok
+    let same = team.json?.ok && orbit.json?.ok && rest.json?.ok
       && team.json.pricing.programSupply === teamSnap.pricing.programSupply
       && team.json.internalEconomics.profit === teamSnap.internalEconomics.profit
-      && orbit.json.profit === orbitSnap.profit;
+      && orbit.json.profit === orbitSnap.profit
+      && rest.json.pricing.recommendedSupply === restSnap.pricing.recommendedSupply
+      && rest.json.internalEconomics.profit === restSnap.internalEconomics.profit
+      && (rest.json.budgetCheck?.accepted ?? null) === (restSnap.budgetCheck?.accepted ?? null);
     // 선행 관문 화면에서는 환불 · 40% 상한도 서버 계산과 맞는지 함께 본다(입력이 올바를 때만).
     if (same && onPrelaunch) {
       const [refund, labor] = await Promise.all([
@@ -900,11 +1089,20 @@ async function copyText(text, done) {
 }
 
 function copyDraft() {
+  if (state.view === 'rest') {
+    copyText(restDraftText(), '기관 문의 초안을 복사했습니다. 메일이나 메신저에 붙여 넣으세요.');
+    return;
+  }
   if (state.view !== 'team') update({ view: 'team' }, { undoable: false });
   copyText(draftText(), '문의 초안을 복사했습니다. 메일이나 메신저에 붙여 넣으세요.');
 }
 
 function toggleBasis() {
+  // 기억의 소풍 화면에서는 그 화면을 지킨 채 소풍 원가 기준만 바꾼다.
+  if (state.view === 'rest') {
+    update({ restBasis: state.restBasis === 'actual' ? 'conservative' : 'actual' });
+    return;
+  }
   // 바뀐 원가 표가 바로 보이도록 가견적 화면과(휴대폰이면) 요약 칸을 함께 연다.
   if (state.view !== 'team') setView('team');
   update({ pricingBasis: state.pricingBasis === 'actual' ? 'conservative' : 'actual' });
@@ -940,6 +1138,10 @@ const COMMANDS = [
   { id: 'view-orbit', title: '팝업 손익 시뮬레이터 열기', hint: '3', run: () => setView('orbit') },
   { id: 'view-kit', title: '소개서 · 현장 인쇄 키트 보기', hint: '4', run: () => setView('kit') },
   { id: 'view-prelaunch', title: '선행 관문 · 티켓 · 환불', hint: '5', run: () => setView('prelaunch') },
+  { id: 'view-rest', title: '기억의 소풍 기관 가견적', hint: '6', run: () => setView('rest') },
+  { id: 'rest-12', title: '기억의 소풍 12명 기본', hint: '기관 가견적', run: () => { setView('rest'); update({ restMode: 'single', restHeadcount: 12, restCostInc: 0 }, { label: '기억의 소풍 단회 12명 기본으로 바꿨습니다' }); } },
+  { id: 'rest-double', title: '기억의 소풍 당일 2회 연속(24명)', hint: '기관 가견적', run: () => { setView('rest'); update({ restMode: 'double' }); } },
+  { id: 'rest-cost-10', title: '기억의 소풍 원가 +10% 민감도', hint: '운영자', run: () => { setView('rest'); update({ restCostInc: 10 }); $('r-ops').open = true; if (isNarrow()) setSummary(true); } },
   { id: 'payment-switch', title: '실결제 차단 확인', hint: '운영자', run: () => { setView('prelaunch'); tryPaymentSwitch(); } },
   { id: 'copy-draft', title: '문의 초안 복사', hint: 'C', run: copyDraft },
   { id: 'print', title: '인쇄 미리보기', hint: 'P', run: printNow },
@@ -1100,7 +1302,7 @@ for (const group of document.querySelectorAll('.seg')) {
   });
 }
 
-for (const btn of document.querySelectorAll('.step')) {
+for (const btn of document.querySelectorAll('.step[data-step]')) {
   btn.addEventListener('click', () => {
     const next = state.headcount + Number(btn.dataset.step);
     if (next >= TEAM_TALK_LIMITS.min && next <= TEAM_TALK_LIMITS.max) update({ headcount: next });
@@ -1127,6 +1329,27 @@ function bindRange(id, key) {
 }
 bindRange('headcount-range', 'headcount');
 bindRange('guests-range', 'expectedGuests');
+bindRange('rest-headcount-range', 'restHeadcount');
+bindRange('rest-cost-inc', 'restCostInc');
+
+for (const btn of document.querySelectorAll('[data-rest-step]')) {
+  btn.addEventListener('click', () => {
+    const next = state.restHeadcount + Number(btn.dataset.restStep);
+    if (state.restMode === 'single' && next >= REST_TRIP_LIMITS.min && next <= REST_TRIP_LIMITS.max) update({ restHeadcount: next });
+  });
+}
+for (const btn of document.querySelectorAll('[data-cost-inc]')) {
+  btn.addEventListener('click', () => update({ restCostInc: Number(btn.dataset.costInc) }));
+}
+// 제시 예산은 치는 대로 수락 · 거절을 다시 판정하고, 칸을 벗어나면 쉼표를 붙인다.
+$('rest-budget').addEventListener('input', () => { renderRest(); renderChrome(); scheduleServerCheck(); });
+$('rest-budget').addEventListener('blur', () => {
+  const b = readRestBudget();
+  // 잘못된 값은 합친 숫자로 덮어쓰지 않고 그대로 두어 고칠 수 있게 한다.
+  if (!b.invalid && b.value !== null) $('rest-budget').value = b.value.toLocaleString('ko-KR');
+});
+for (const id of ['rest-institution', 'rest-date']) $(id).addEventListener('input', () => { $('r-draft').textContent = restDraftText(); });
+$('r-copy-draft').addEventListener('click', copyDraft);
 
 for (const btn of document.querySelectorAll('[data-guests]')) {
   btn.addEventListener('click', () => update({ expectedGuests: Number(btn.dataset.guests) }));
@@ -1146,11 +1369,11 @@ $('nav').addEventListener('keydown', (e) => {
 
 for (const item of document.querySelectorAll('.kit-item')) item.addEventListener('click', () => update({ kit: item.dataset.kit }, { undoable: false }));
 $('kit-list').addEventListener('keydown', (e) => {
-  // 넓은 화면은 2열 격자라 좌우 화살표도 다음 · 이전 키트로 옮긴다
+  // 넓은 화면은 2×2 격자라 좌우는 옆 칸, 위아래는 한 행(2칸) 이동이고, 좁은 화면(1열)은 위아래 한 칸씩이다.
   if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return;
   e.preventDefault();
   const i = KIT_ORDER.indexOf(state.kit);
-  const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1;
+  const step = kitStep(e.key, isNarrow());
   update({ kit: KIT_ORDER[(i + step + KIT_ORDER.length) % KIT_ORDER.length] }, { undoable: false });
   document.querySelector(`.kit-item[data-kit="${state.kit}"]`).focus();
 });
@@ -1158,7 +1381,7 @@ $('kit-list').addEventListener('keydown', (e) => {
 $('copy-draft').addEventListener('click', copyDraft);
 $('print-quote').addEventListener('click', printNow);
 $('kit-print').addEventListener('click', printNow);
-// 하단 줄의 큰 버튼은 어느 화면에서나 요약 열기 · 닫기이고, 초안 복사는 가견적 화면에서만 옆에 둔다.
+// 하단 줄의 큰 버튼은 어느 화면에서나 요약 열기 · 닫기이고, 초안 복사는 두 가견적 화면(기업 · 기억의 소풍)에서만 옆에 둔다.
 const toggleSummary = () => setSummary(!$('app').classList.contains('show-summary'));
 $('dock-btn').addEventListener('click', toggleSummary);
 $('dock-text').addEventListener('click', toggleSummary);
@@ -1178,9 +1401,11 @@ document.addEventListener('keydown', (e) => {
   if (mod || e.altKey) return;
   if (e.key === 'c' || e.key === 'C') { e.preventDefault(); copyDraft(); }
   else if (e.key === 'p' || e.key === 'P') { e.preventDefault(); printNow(); }
-  else if (/^[1-5]$/.test(e.key)) { e.preventDefault(); setView(VIEW_ORDER[Number(e.key) - 1]); }
+  else if (/^[1-6]$/.test(e.key)) { e.preventDefault(); setView(VIEW_ORDER[Number(e.key) - 1]); }
   else if (state.view === 'team' && (e.key === '+' || e.key === '=')) { e.preventDefault(); if (state.headcount < TEAM_TALK_LIMITS.max) update({ headcount: state.headcount + 1 }); }
   else if (state.view === 'team' && (e.key === '-' || e.key === '_')) { e.preventDefault(); if (state.headcount > TEAM_TALK_LIMITS.min) update({ headcount: state.headcount - 1 }); }
+  else if (state.view === 'rest' && state.restMode === 'single' && (e.key === '+' || e.key === '=')) { e.preventDefault(); if (state.restHeadcount < REST_TRIP_LIMITS.max) update({ restHeadcount: state.restHeadcount + 1 }); }
+  else if (state.view === 'rest' && state.restMode === 'single' && (e.key === '-' || e.key === '_')) { e.preventDefault(); if (state.restHeadcount > REST_TRIP_LIMITS.min) update({ restHeadcount: state.restHeadcount - 1 }); }
 });
 
 // ───────────── 시작 ─────────────

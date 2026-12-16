@@ -1,7 +1,7 @@
 // EXPERIENCE 선행 관문 순수 계산부 — 환불·취소 계산, 40% 인건비 중단 상한 판정, 출시 전 보안 잠금 상태표.
 // 입출력·Node 전용 모듈이 없어 브라우저에서도 /src/prelaunch-calc.mjs로 그대로 import한다.
 // 정본: docs/오리진/EXPERIENCE_첫상품_20261215.md 「2. 판매 개시 조건, 환불, 40% 중단 상한, 응답 최소치」,
-//       docs/오리진/판/261215-CONTENTS-experience-prelaunch-t2-payment-forms.md 선행 관문.
+//       docs/오리진/판/ 의 261215 EXPERIENCE 선행 관문(출시 전 보안 잠금, 결제, 서식) 장.
 
 import { QuoteError, safeValueLabel } from './quote-engine.mjs';
 
@@ -33,13 +33,13 @@ function pickInt(value, field, { min, max }) {
 
 // ───────────── A. 환불·취소 계산기 ─────────────
 
-export const REFUND_PRODUCTS = Object.freeze(['team_talk', 'orbit04']);
+export const REFUND_PRODUCTS = Object.freeze(['team_talk', 'orbit04', 'rest_trip']);
 export const REFUND_REASONS = Object.freeze([
-  'customer_cancel', 'host_safety_stop', 'host_equipment_fault', 'host_min_unmet', 'host_venue_cancel',
+  'customer_cancel', 'host_safety_stop', 'host_labor_cap_stop', 'host_equipment_fault', 'host_min_unmet', 'host_venue_cancel',
 ]);
 export const REFUND_KEYS = Object.freeze(['product', 'paidAmount', 'hoursBeforeStart', 'reason']);
 export const REFUND_PAID_MAX = 100_000_000;
-export const REFUND_RULE_SUMMARY = '시작 48시간 전까지 100%, 24시간 이상 48시간 미만 50%, 24시간 미만 환불 불가. 주최 측 사유(안전·불편 중단, 장비·서버 장애, 최소 인원 미달, 대관 취소)는 100% 환불.';
+export const REFUND_RULE_SUMMARY = '시작 48시간 전까지 100%, 24시간 이상 48시간 미만 50%, 24시간 미만 환불 불가. 주최 측 사유(안전·불편 중단, 인건비 40% 초과 중단, 장비·서버 장애, 최소 인원 미달, 대관 취소)는 100% 환불.';
 
 const BAND_NOTE = Object.freeze({
   host_fault_100: '주최 측 사유라 시각과 상관없이 100% 환불합니다.',
@@ -81,7 +81,8 @@ export function calculateRefund(input = {}) {
     refundAmount,
     retainedAmount: paidAmount - refundAmount,
     band,
-    isIncidentRefund: reason === 'host_safety_stop',
+    // 안전 중단과 인건비 40% 초과 중단 환불은 순매출 분모에서 빼지 않고 사고·운영 중단 손실로 따로 적는다.
+    isIncidentRefund: reason === 'host_safety_stop' || reason === 'host_labor_cap_stop',
     ruleSummary: `${BAND_NOTE[band]} (${REFUND_RULE_SUMMARY})`,
   };
 }
@@ -94,7 +95,7 @@ export const LABOR_KEYS = Object.freeze(['confirmedNetRevenue', 'laborCost', 'in
 const MONEY_MAX = Number.MAX_SAFE_INTEGER;
 
 /**
- * 분모는 부가세 제외 확정 순매출 그대로다. 주최 측 안전 중단 환불액은 분모에서 빼지 않고 incidentLoss로 따로 적는다.
+ * 분모는 부가세 제외 확정 순매출 그대로다. 주최 측 중단 환불액(안전·인건비 초과)은 분모에서 빼지 않고 incidentLoss로 따로 적는다.
  * 40.0%는 통과, 0.001%p라도 넘으면 중단. 판정은 부동소수 없이 정수(BigInt) 비교 laborCost × 10 > 순매출 × 4로 한다.
  */
 export function evaluateLaborCap(input = {}) {
@@ -115,7 +116,7 @@ export function evaluateLaborCap(input = {}) {
       : '인건비가 순매출의 40%를 넘은 것이 확정되어 지금부터 멈춥니다.')
     : '인건비가 순매출의 40% 이하라 진행합니다.';
   const tail = incidentLoss > 0
-    ? ` 주최 측 안전 중단 환불 ${incidentLoss.toLocaleString('ko-KR')}원은 분모(순매출)에서 빼지 않고 별도 사고 손실로 적습니다.`
+    ? ` 주최 측 중단 환불(안전·인건비 초과) ${incidentLoss.toLocaleString('ko-KR')}원은 분모(순매출)에서 빼지 않고 별도 사고·운영 중단 손실로 적습니다.`
     : '';
   return {
     confirmedNetRevenue,
@@ -140,7 +141,7 @@ export const PRELAUNCH_GATES = Object.freeze([
   Object.freeze({ id: 'live_pg_payment', label: '실결제(PG) 연동', status: 'locked', detail: `잠금 · ${PAYMENT_MODE}` }),
   Object.freeze({ id: 'revisit_ticket_engine', label: '1회용 유료 티켓 · 재방문 대조', status: 'verified', detail: '구현·검증 완료 · 개인정보 0건 1회용 코드' }),
   Object.freeze({ id: 'refund_and_40pct_cap', label: '환불 규칙 · 40% 인건비 상한', status: 'verified', detail: '구현·검증 완료 · 정본 규칙 일치' }),
-  Object.freeze({ id: 'lan_8player_rehearsal', label: 'LAN 8대 HTTPS/WSS 리허설', status: 'tool_ready', detail: '자동화 리허설 도구 구현 · Quest 3 실기 리허설 대기' }),
+  Object.freeze({ id: 'lan_8player_rehearsal', label: '전 상품 LAN HTTPS/WSS 리허설', status: 'tool_ready', detail: '자동화 도구 3종 완료(12대·8대·5대) · Quest 3 실기 리허설 대기' }),
 ]);
 
 export function getPrelaunchGateStatus() {

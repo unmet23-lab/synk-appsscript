@@ -94,15 +94,15 @@ test('환불 경계: 48.0h 100% · 47.99h 50% · 24.0h 50% · 23.99h 0% · 0h 0%
   assert.equal(calculateRefund({ product: 'team_talk', paidAmount: 1_000_001, hoursBeforeStart: 30 }).refundAmount, 500_001);
 });
 
-test('환불: 주최 측 사유 4종은 시각과 상관없이 100%, 안전 중단만 사고 환불로 표시', () => {
-  for (const reason of ['host_safety_stop', 'host_equipment_fault', 'host_min_unmet', 'host_venue_cancel']) {
+test('환불: 주최 측 사유 5종은 시각과 상관없이 100%, 안전 중단과 인건비 40% 초과 중단만 사고 환불로 표시', () => {
+  for (const reason of ['host_safety_stop', 'host_labor_cap_stop', 'host_equipment_fault', 'host_min_unmet', 'host_venue_cancel']) {
     for (const extra of [{}, { hoursBeforeStart: 0 }, { hoursBeforeStart: 10 }]) {
       const r = calculateRefund({ product: 'team_talk', paidAmount: 1_920_000, reason, ...extra });
       assert.equal(r.refundRate, 100, reason);
       assert.equal(r.refundAmount, 1_920_000);
       assert.equal(r.retainedAmount, 0);
       assert.equal(r.band, 'host_fault_100');
-      assert.equal(r.isIncidentRefund, reason === 'host_safety_stop');
+      assert.equal(r.isIncidentRefund, reason === 'host_safety_stop' || reason === 'host_labor_cap_stop');
       assert.equal(r.hoursBeforeStart, extra.hoursBeforeStart ?? null);
     }
   }

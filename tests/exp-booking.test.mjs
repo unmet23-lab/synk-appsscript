@@ -13,7 +13,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   calculateTeamTalkQuote, calculateOrbitPopupQuote, buildInquiryDraft, splitIntoGroups, headsetPlan, QuoteError, WAITLIST_MESSAGES,
+  calculateRestTripQuote, buildRestTripInquiryDraft, REST_TRIP_DISCLAIMER, REST_TRIP_LIMITS, REST_TRIP_KEYS, REST_TRIP_MODES, REST_TRIP_MIN_MARGIN_RATIO,
 } from '../experiences/exp-booking/src/quote-engine.mjs';
+import { REFUND_PRODUCTS, REFUND_REASONS, LABOR_STAGES, PRELAUNCH_GATES, calculateRefund } from '../experiences/exp-booking/src/prelaunch-calc.mjs';
 import {
   createBookingServer, BODY_LIMIT_BYTES, parseArgs, withBusyRetry, WAITLIST_NOTICE, WAITLIST_RETENTION_MS,
 } from '../experiences/exp-booking/server.mjs';
@@ -1246,7 +1248,7 @@ test('?view=waitlist처럼 주소로 들어오면 허용된 화면만 저장된 
     assert.ok(views, 'APP_JS 안에 실제 VIEWS 정의가 있다');
     // eslint-disable-next-line no-new-func
     const { viewFromQuery, VIEWS } = new Function(`${views[0]}\n${extractFunction(src, 'viewFromQuery')}\nreturn { viewFromQuery, VIEWS };`)();
-    assert.deepEqual(Object.keys(VIEWS), ['team', 'waitlist', 'orbit', 'kit', 'prelaunch']);
+    assert.deepEqual(Object.keys(VIEWS), ['team', 'waitlist', 'orbit', 'kit', 'prelaunch', 'rest']);
     for (const name of Object.keys(VIEWS)) {
       assert.equal(viewFromQuery(`?view=${name}`), name);
       assert.ok(APP_HTML.includes(`data-view="${name}"`), `${name} 화면이 실제로 있다`);
@@ -1334,4 +1336,635 @@ test('기억의 소풍 기관 키트: /kit/rest-trip이 200 text/html이고 A4 �
   assert.match(APP_CSS, /\.kit-item:nth-child\(odd\)\{border-right:1px solid var\(--line\)\}/);
   assert.match(APP_CSS, /\.kit-item:nth-child\(-n\+2\)\{border-bottom:1px solid var\(--line\)\}/);
   assert.match(mediaBlock(APP_CSS, '@media (max-width:860px)'), /\.kit-list\{grid-template-columns:1fr\}/);
+});
+
+// ───────────── 3호 상품 「기억의 소풍」 기관 가견적 ─────────────
+
+const restQ = (input) => calculateRestTripQuote(input);
+
+test('기억의 소풍: 상수와 고정 면책 고지가 설계서와 글자 그대로 같다', () => {
+  assert.equal(REST_TRIP_DISCLAIMER, REST_TRIP_NOTICE);
+  assert.deepEqual({ ...REST_TRIP_LIMITS }, { min: 12, max: 20, doubleHeadcount: 24 });
+  assert.deepEqual([...REST_TRIP_KEYS], ['mode', 'headcount', 'region', 'pricingBasis', 'costIncreasePct', 'proposedBudget']);
+  assert.deepEqual(REST_TRIP_MODES.single, { label: '단회 방문 (12~20명)', baseFee: 850_000, perExtra: 45_000 });
+  assert.deepEqual(REST_TRIP_MODES.double, { label: '당일 오전·오후 2회 연속 (24명)', baseFee: 1_300_000, perExtra: 0 });
+  assert.equal(REST_TRIP_MIN_MARGIN_RATIO, 0.08);
+  assert.ok(Object.isFrozen(REST_TRIP_LIMITS) && Object.isFrozen(REST_TRIP_KEYS) && Object.isFrozen(REST_TRIP_MODES));
+});
+
+test('기억의 소풍: 보수 상한 원가 손익표가 설계서 5절과 1원 단위로 같다', () => {
+  const cases = [
+    // [입력, 공급가, 원가, 이익, 마진율, 준비 비율, 회전, 분, 조 편성]
+    [{ headcount: 12 }, 850_000, 777_000, 73_000, 8.6, 29.4, 3, 90, [4, 4, 4]],
+    [{ headcount: 16 }, 1_030_000, 791_000, 239_000, 23.2, 24.3, 4, 108, [4, 4, 4, 4]],
+    [{ headcount: 17 }, 1_075_000, 844_500, 230_500, 21.4, 23.3, 5, 126, [4, 4, 4, 4, 1]],
+    [{ headcount: 20 }, 1_210_000, 855_000, 355_000, 29.3, 20.7, 5, 126, [4, 4, 4, 4, 4]],
+    [{ mode: 'double' }, 1_300_000, 1_069_000, 231_000, 17.8, 23.1, 6, 180, [4, 4, 4, 4, 4, 4]],
+  ];
+  for (const [input, supply, cost, profit, margin, prep, rotations, minutes, groups] of cases) {
+    const q = restQ(input);
+    const tag = JSON.stringify(input);
+    assert.equal(q.pricing.recommendedSupply, supply, tag);
+    assert.equal(q.pricing.dynamicFloorRaised, false, tag);
+    assert.equal(q.internalEconomics.totalCost, cost, tag);
+    assert.equal(q.internalEconomics.profit, profit, tag);
+    assert.equal(q.internalEconomics.marginPct, margin, tag);
+    assert.equal(q.internalEconomics.prepRatioPct, prep, tag);
+    assert.equal(q.internalEconomics.prepCapPassed, true, tag);
+    assert.equal(q.rotations, rotations, tag);
+    assert.equal(q.durationMinutes, minutes, tag);
+    assert.deepEqual(q.groups, groups, tag);
+    assert.deepEqual(q.headsets, { operating: 4, spare: 1, rentUnits: 5 }, tag);
+    assert.deepEqual(q.staff, { lead: 1, safetyAssistants: 2, institutionStaff: 1 }, tag);
+    assert.equal(q.maxConcurrent, 4, tag);
+    assert.equal(q.disclaimer, REST_TRIP_NOTICE, tag);
+    assert.equal(q.budgetCheck, null, tag);
+  }
+  assert.deepEqual(restQ({ headcount: 14 }).groups, [4, 4, 4, 2]);
+  assert.equal(restQ({ headcount: 13 }).durationMinutes, 108);
+  const d = restQ({ mode: 'double', headcount: 24 });
+  assert.equal(d.sessions, 2);
+  assert.equal(d.pricing.perSessionSupply, 650_000);
+  assert.equal(d.internalEconomics.prepCost, 300_000);
+  assert.equal(d.internalEconomics.runCost, 400_000);
+  // 부가세와 수도권 외 출장 실비
+  const out = restQ({ headcount: 12, region: 'outside' });
+  assert.equal(out.pricing.vat, 85_000);
+  assert.equal(out.pricing.estimateMin, 850_000 + 85_000 + 150_000);
+  assert.equal(out.pricing.estimateMax, 850_000 + 85_000 + 300_000);
+  assert.equal(restQ({ headcount: 12 }).pricing.estimateMin, 935_000);
+});
+
+test('기억의 소풍: 포인트렌탈 실측 원가는 12명 +85,500원(10.1%), 당일 2회 연속 +243,500원(18.7%)', () => {
+  const a = restQ({ headcount: 12, pricingBasis: 'actual' });
+  assert.equal(a.internalEconomics.headsetCost, 192_500);
+  assert.equal(a.internalEconomics.profit, 85_500);
+  assert.equal(a.internalEconomics.marginPct, 10.1);
+  const d = restQ({ mode: 'double', pricingBasis: 'actual' });
+  assert.equal(d.internalEconomics.profit, 243_500);
+  assert.equal(d.internalEconomics.marginPct, 18.7);
+  assert.equal(restQ({ headcount: 16, pricingBasis: 'actual' }).internalEconomics.profit, 251_500);
+  assert.equal(restQ({ headcount: 20, pricingBasis: 'actual' }).internalEconomics.profit, 367_500);
+});
+
+test('기억의 소풍: 원가가 오르면 순매출 마진율 8.0% 이상이 되도록 최소 공급가를 만 원 단위로 올린다', () => {
+  const s10 = restQ({ headcount: 12, costIncreasePct: 10 });
+  assert.equal(s10.internalEconomics.totalCost, 854_700);
+  assert.equal(s10.pricing.recommendedSupply, 930_000);
+  assert.equal(s10.pricing.minFee12, 930_000);
+  assert.equal(s10.pricing.dynamicFloorRaised, true);
+  assert.equal(s10.internalEconomics.profit, 75_300);
+  assert.ok(s10.internalEconomics.marginPct >= 8.0);
+  const d25 = restQ({ mode: 'double', costIncreasePct: 25 });
+  assert.equal(d25.internalEconomics.totalCost, 1_336_250);
+  assert.equal(d25.pricing.recommendedSupply, 1_460_000);
+  assert.equal(d25.pricing.perSessionSupply, 730_000);
+  assert.equal(d25.pricing.dynamicFloorRaised, true);
+  assert.equal(d25.internalEconomics.profit, 123_750);
+  assert.equal(d25.internalEconomics.prepCost, 375_000);
+  assert.equal(d25.internalEconomics.prepRatioPct, 25.7);
+  assert.ok(d25.internalEconomics.marginPct >= 8.0);
+  // 설계서 구간별 검증 표
+  assert.equal(restQ({ mode: 'double', costIncreasePct: 10 }).pricing.recommendedSupply, 1_300_000);
+  assert.equal(restQ({ mode: 'double', costIncreasePct: 10 }).internalEconomics.profit, 124_100);
+  assert.equal(restQ({ mode: 'double', costIncreasePct: 20 }).pricing.recommendedSupply, 1_400_000);
+  assert.equal(restQ({ headcount: 12, costIncreasePct: 20 }).pricing.recommendedSupply, 1_020_000);
+  assert.equal(restQ({ headcount: 12, costIncreasePct: 25 }).pricing.recommendedSupply, 1_060_000);
+  // 전 구간 · 전 상승률에서 적자 0건, 마진율 8.0% 이상, 준비 · 수습 40% 이하
+  for (const pricingBasis of ['conservative', 'actual']) {
+    for (let pct = 0; pct <= 30; pct += 1) {
+      const inputs = [{ mode: 'double', pricingBasis, costIncreasePct: pct }];
+      for (let n = 12; n <= 20; n += 1) inputs.push({ headcount: n, pricingBasis, costIncreasePct: pct });
+      for (const input of inputs) {
+        const q = restQ(input);
+        const e = q.internalEconomics;
+        assert.ok(e.profit > 0, JSON.stringify(input));
+        assert.ok(e.profit * 100 >= q.pricing.recommendedSupply * 8, `순매출 마진율 8.0% 이상: ${JSON.stringify(input)}`);
+        assert.equal(q.pricing.recommendedSupply % 5_000, 0, '만 원 단위 올림 최소가 + 인당 45,000원이라 5천 원 단위');
+        assert.ok(e.prepCapPassed, JSON.stringify(input));
+        assert.ok(q.pricing.recommendedSupply >= q.pricing.baseSupply, '기본가 아래로 내려가지 않는다');
+      }
+    }
+  }
+});
+
+test('기억의 소풍: 기관 제시 예산이 최소 공급가 미만이면 거절하고 당일 2회 연속을 안내하며 안전 보조는 줄이지 않는다', () => {
+  const no = restQ({ headcount: 12, proposedBudget: 840_000 }).budgetCheck;
+  assert.equal(no.accepted, false);
+  assert.equal(no.shortfall, 10_000);
+  assert.equal(no.message, '제시 예산 840,000원은 최소 공급가(850,000원) 미만이라 단독 진행이 어렵습니다. 안전 보조 2명(1대2 밀착)을 줄여 단가를 낮추지 않으며, 회당 예산이 부족한 기관에는 당일 오전과 오후 2회 연속 편성(회당 650,000원 기준, 합산 1,300,000원 이상)을 안내합니다.');
+  const yes = restQ({ headcount: 12, proposedBudget: 850_000 }).budgetCheck;
+  assert.deepEqual(yes, { proposedBudget: 850_000, accepted: true, shortfall: 0, message: '제시 예산 850,000원은 최소 공급가(850,000원) 이상이라 진행 가능합니다.' });
+  const raised = restQ({ headcount: 12, costIncreasePct: 10, proposedBudget: 850_000 }).budgetCheck;
+  assert.equal(raised.accepted, false, '원가가 올라 최소 공급가가 930,000원이면 850,000원도 거절');
+  assert.equal(raised.shortfall, 80_000);
+  const dNo = restQ({ mode: 'double', proposedBudget: 1_200_000 }).budgetCheck;
+  assert.equal(dNo.accepted, false);
+  assert.equal(dNo.message, '제시 예산 1,200,000원은 당일 2회 연속 최소 공급가(1,300,000원) 미만이라 진행이 어렵습니다. 안전 보조 2명(1대2 밀착)을 줄여 단가를 낮추지 않습니다.');
+  assert.equal(restQ({ mode: 'double', proposedBudget: 1_300_000 }).budgetCheck.accepted, true);
+  assert.equal(restQ({ headcount: 12, proposedBudget: null }).budgetCheck, null);
+  for (const m of [no.message, yes.message, dNo.message]) {
+    for (const w of MEDICAL_BANNED) assert.equal(m.includes(w), false, `판정 문구에 「${w}」가 없다`);
+  }
+});
+
+test('기억의 소풍: 잘못된 입력은 400 invalid_<칸> 또는 unknown_field다', () => {
+  const bad = [
+    [{ headcount: 11 }, 'invalid_headcount'],
+    [{ headcount: 21 }, 'invalid_headcount'],
+    [{ headcount: 12.5 }, 'invalid_headcount'],
+    [{}, 'invalid_headcount'],
+    [{ mode: 'double', headcount: 12 }, 'invalid_headcount'],
+    [{ mode: 'triple', headcount: 12 }, 'invalid_mode'],
+    [{ headcount: 12, costIncreasePct: 31 }, 'invalid_costIncreasePct'],
+    [{ headcount: 12, costIncreasePct: -1 }, 'invalid_costIncreasePct'],
+    [{ headcount: 12, costIncreasePct: 2.5 }, 'invalid_costIncreasePct'],
+    [{ headcount: 12, proposedBudget: 0 }, 'invalid_proposedBudget'],
+    [{ headcount: 12, proposedBudget: 100_000_001 }, 'invalid_proposedBudget'],
+    [{ headcount: 12, proposedBudget: '850000' }, 'invalid_proposedBudget'],
+    [{ headcount: 12, region: 'busan' }, 'invalid_region'],
+    [{ headcount: 12, pricingBasis: { toString: null } }, 'invalid_pricingBasis'],
+    [{ headcount: 12, venue: 'onsite' }, 'unknown_field'],
+    [[], 'invalid_body'],
+  ];
+  for (const [input, code] of bad) {
+    assert.throws(() => restQ(input), (e) => e instanceof QuoteError && e.status === 400 && e.code === code, JSON.stringify(input));
+  }
+  for (const [input] of bad) {
+    try { restQ(input); } catch (e) { for (const w of MEDICAL_BANNED) assert.equal(e.message.includes(w), false, `오류 문구에 「${w}」가 없다`); }
+  }
+});
+
+test('기억의 소풍: 문의 초안은 면책 고지를 글자 그대로 담고, 그 밖에 의학 금지어 · 가운뎃점 · 줄표가 없다', () => {
+  const variants = [
+    [restQ({ headcount: 14, region: 'outside', proposedBudget: 840_000 }), { institution: '  행복 노인복지관  ', date: '2월 둘째 주 화요일 오전' }],
+    [restQ({ mode: 'double', costIncreasePct: 25 }), {}],
+    [restQ({ headcount: 20, pricingBasis: 'actual' }), { institution: 'x'.repeat(100), date: 'y'.repeat(100) }],
+  ];
+  for (const [quote, meta] of variants) {
+    const draft = buildRestTripInquiryDraft(quote, meta);
+    assert.ok(draft.startsWith('[SYNK EXPERIENCE 기억의 소풍 기관 방문 가견적 문의]'));
+    assert.equal(draft.split(REST_TRIP_NOTICE).length - 1, 1, '면책 고지 한 번');
+    const rest = draft.split(REST_TRIP_NOTICE).join('');
+    for (const w of MEDICAL_BANNED) assert.equal(rest.includes(w), false, `초안에 「${w}」가 없다`);
+    assert.equal(/[·—]/.test(draft), false, '가운뎃점과 줄표가 없다');
+    for (const s of ['헤드셋 5대(운영 4대, 예비 1대), 주 진행자 1명과 안전 보조 2명(전 구간 1대2 밀착), 일회용 위생 커버와 저자극 소독 용품, 대형 TV 함께 보기 화면, 큰 글씨 무기명 질문 카드(당일 현장 파쇄)',
+      '기관 담당자 1명 이상 상시 동석, 팔걸이 고정 의자 또는 브레이크 잠금 휠체어, 프로그램실 대형 TV 또는 프로젝터',
+      '(사전 검토본, 발송 전 금액과 일정을 최종 확인합니다)']) assert.ok(draft.includes(s), s);
+  }
+  const [a, b, c] = variants.map(([q, m]) => buildRestTripInquiryDraft(q, m));
+  assert.ok(a.includes('기관명: 행복 노인복지관'));
+  assert.ok(a.includes('희망일: 2월 둘째 주 화요일 오전'));
+  assert.ok(a.includes('편성: 단회 방문 14명 (4회전, 108분)'));
+  assert.ok(a.includes('공급가(부가세 별도): 940,000원'));
+  assert.ok(a.includes('수도권 외 출장 실비: 150,000원 ~ 300,000원 협의'));
+  assert.ok(b.includes('편성: 당일 오전과 오후 2회 연속 24명 (회당 12명, 총 180분)'));
+  assert.ok(b.includes('공급가(부가세 별도): 1,460,000원 (회당 730,000원)'));
+  assert.ok(b.includes('기관명: (입력 전)') && b.includes('희망일: (협의)'));
+  assert.ok(c.includes(`기관명: ${'x'.repeat(60)}\n`), '기관명 60자 제한');
+  assert.ok(c.includes(`희망일: ${'y'.repeat(40)}\n`), '희망일 40자 제한');
+});
+
+test('기억의 소풍 API: POST /api/quote/rest-trip은 계산 결과 200, 잘못된 입력 400이고 환불 계산은 rest_trip 상품을 받는다', async () => {
+  await withServer(async ({ port }) => {
+    const ok = await send(port, 'POST', '/api/quote/rest-trip', { headcount: 12, costIncreasePct: 10, proposedBudget: 850_000 });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json.ok, true);
+    assert.equal(ok.json.pricing.recommendedSupply, 930_000);
+    assert.equal(ok.json.budgetCheck.accepted, false);
+    assert.equal(ok.json.disclaimer, REST_TRIP_NOTICE);
+    const dbl = await send(port, 'POST', '/api/quote/rest-trip', { mode: 'double', proposedBudget: null });
+    assert.equal(dbl.status, 200);
+    assert.equal(dbl.json.pricing.recommendedSupply, 1_300_000);
+    assert.equal(dbl.json.budgetCheck, null);
+    for (const [body, code] of [
+      [{ headcount: 11 }, 'invalid_headcount'], [{ headcount: 21 }, 'invalid_headcount'], [{ mode: 'double', headcount: 12 }, 'invalid_headcount'],
+      [{ headcount: 12, costIncreasePct: 31 }, 'invalid_costIncreasePct'], [{ headcount: 12, institution: '복지관' }, 'unknown_field'],
+    ]) {
+      const r = await send(port, 'POST', '/api/quote/rest-trip', body);
+      assert.equal(r.status, 400, JSON.stringify(body));
+      assert.equal(r.json.ok, false);
+      assert.equal(r.json.error, code, JSON.stringify(body));
+    }
+    const refund = await send(port, 'POST', '/api/prelaunch/refund', { product: 'rest_trip', paidAmount: 850_000, hoursBeforeStart: 36 });
+    assert.equal(refund.status, 200);
+    assert.equal(refund.json.product, 'rest_trip');
+    assert.equal(refund.json.refundAmount, 425_000);
+  });
+  assert.deepEqual([...REFUND_PRODUCTS], ['team_talk', 'orbit04', 'rest_trip']);
+  const lan = PRELAUNCH_GATES.find((g) => g.id === 'lan_8player_rehearsal');
+  assert.equal(lan.label, '전 상품 LAN HTTPS/WSS 리허설');
+  assert.equal(lan.detail, '자동화 도구 3종 완료(12대·8대·5대) · Quest 3 실기 리허설 대기');
+});
+
+test('기억의 소풍 화면: 6번 탭, 확정 문구, 편성 · 지역 · 예산 · 원가 민감도, 면책 고지 박스, 요약 칸이 있다', () => {
+  assert.ok(APP_HTML.includes('<button class="nav-item" role="tab" data-view="rest" aria-selected="false" aria-controls="view-rest"><span class="nav-no">6</span><span class="nav-text">기억의 소풍 기관 가견적</span></button>'));
+  assert.match(APP_JS, /rest: '기억의 소풍 기관 가견적',/);
+  const view = APP_HTML.match(/<section class="view" id="view-rest"[\s\S]*?<\/section>/)?.[0] ?? '';
+  assert.ok(view, '6번 화면');
+  assert.ok(view.includes('<h1 id="h-rest">시니어 기관 인원과 편성을 넣으면 방문 가견적과 안전 기준이 바로 나옵니다</h1>'));
+  assert.ok(view.includes('<p class="hint">팔걸이 고정 의자 착석과 1회 8분 상한, 전 구간 1대2 안전 보조를 유지하며 대관료 없이 기관 프로그램실로 방문합니다.</p>'));
+  assert.match(view, /data-name="restMode"/);
+  assert.ok(view.includes('data-value="single">단회 방문<small>12~20명 · 최소 850,000원</small>'));
+  assert.ok(view.includes('data-value="double">당일 2회 연속<small>오전·오후 24명 · 1,300,000원</small>'));
+  assert.match(view, /id="rest-headcount-range" min="12" max="20"/);
+  assert.ok(view.includes('당일 2회 연속은 오전 12명과 오후 12명, 총 24명 기준입니다.'));
+  assert.match(view, /data-name="restRegion"/);
+  assert.ok(view.includes('수도권<small>출장비 0원</small>') && view.includes('수도권 외<small>출장 실비 150,000~300,000원 협의</small>'));
+  for (const id of ['rest-budget', 'rest-budget-msg', 'rest-institution', 'rest-date', 'rest-plan-row', 'rest-disclaimer']) assert.ok(view.includes(`id="${id}"`), id);
+  for (const th of ['동시 착용(4명 고정)', '회전과 시간', '헤드셋(5대 고정)', '진행 인력(주 진행 1 · 안전 보조 2 · 기관 담당 1)']) assert.ok(view.includes(`<th>${th}</th>`), th);
+  assert.ok(view.includes(`<p class="disclaimer" id="rest-disclaimer">${REST_TRIP_NOTICE}</p>`), '면책 고지 글자 그대로');
+  const sum = APP_HTML.match(/<div class="sum-view" data-for="rest"[\s\S]*?<pre class="draft" id="r-draft"[^>]*><\/pre>\s*<\/div>/)?.[0] ?? '';
+  assert.ok(sum, '오른쪽 요약 칸');
+  for (const s of ['id="r-total"', 'id="r-floor"', 'id="r-receipt"', '문의 초안 복사 <kbd>C</kbd>', 'href="/kit/rest-trip"', '기관 키트 열기',
+    '<details class="ops" id="r-ops">', 'data-name="restBasis"', '보수 상한', '포인트렌탈 실측', 'id="rest-cost-inc" min="0" max="30"',
+    'data-cost-inc="0">0%', 'data-cost-inc="10">+10%', 'data-cost-inc="25">+25%', 'id="r-econ"']) assert.ok(sum.includes(s), s);
+  // 화면 동작: 단축키 1~6, 명령창, 서버 대조, 초안 복사, 인원 증감, 하단 줄
+  assert.match(APP_JS, /else if \(\/\^\[1-6\]\$\/\.test\(e\.key\)\)/);
+  for (const t of ["title: '기억의 소풍 기관 가견적', hint: '6'", "title: '기억의 소풍 12명 기본'", "title: '기억의 소풍 당일 2회 연속(24명)'", "title: '기억의 소풍 원가 +10% 민감도'"]) assert.ok(APP_JS.includes(t), t);
+  assert.ok(APP_JS.includes("api('POST', '/api/quote/rest-trip', restIn)"), '서버 계산과 대조한다');
+  assert.match(APP_JS, /rest\.json\.pricing\.recommendedSupply === restSnap\.pricing\.recommendedSupply/);
+  assert.match(extractFunction(APP_JS, 'copyDraft'), /if \(state\.view === 'rest'\) \{\s*copyText\(restDraftText\(\)/);
+  assert.match(APP_JS, /state\.view === 'rest' && state\.restMode === 'single' && \(e\.key === '\+' \|\| e\.key === '='\)/);
+  assert.match(APP_JS, /state\.view === 'rest' && state\.restMode === 'single' && \(e\.key === '-' \|\| e\.key === '_'\)/);
+  assert.match(APP_JS, /\$\('dock-copy'\)\.hidden = !onTeam && !onRest;/);
+  assert.match(APP_JS, /\$\('dock-main'\)\.textContent = `\$\{restQuote\.input\.headcount\}명 · \$\{won\(rp\.recommendedSupply\)\}`/);
+  assert.match(APP_JS, /bindRange\('rest-cost-inc', 'restCostInc'\)/);
+  assert.match(APP_JS, /range\.disabled = double;/, '당일 2회 연속이면 인원 막대를 잠근다');
+  // 화면의 고정 고지는 계산 모듈과 같은 문장이다
+  assert.match(APP_JS, /buildRestTripInquiryDraft/);
+});
+
+test('5번 탭: 환불 상품 3종(기억의 소풍 포함)과 현장 앱 · 영상 빠른 이동 7종', () => {
+  const seg = APP_HTML.match(/<div class="seg seg-3" role="radiogroup" aria-labelledby="rf-product-label" data-name="plProduct">[\s\S]*?<\/div>/)?.[0] ?? '';
+  assert.ok(seg, 'plProduct는 seg-3');
+  assert.deepEqual([...seg.matchAll(/data-value="([^"]+)"/g)].map((m) => m[1]), ['team_talk', 'orbit04', 'rest_trip']);
+  assert.ok(seg.includes('<button type="button" role="radio" data-value="rest_trip">시니어 기억의 소풍</button>'));
+  assert.match(APP_JS, /plProduct: \{ team_talk: '기업 반나절 워크숍', orbit04: '궤도 04 팝업', rest_trip: '시니어 기억의 소풍' \}/);
+  const quick = APP_HTML.match(/<ul class="quick" id="quick-links">[\s\S]*?<\/ul>/)?.[0] ?? '';
+  const links = [...quick.matchAll(/<a data-local-port="(\d+)" data-local-path="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2], m[3]]);
+  assert.deepEqual(links, [
+    ['4173', '/', '기업 반나절 체험 (:4173)'],
+    ['4174', '/', '궤도 04 체험 (:4174)'],
+    ['4174', '/ar.html', '궤도 04 대기 줄 AR (:4174/ar.html)'],
+    ['4174', '/after.html', '궤도 04 체험 후 연결 (:4174/after.html)'],
+    ['4178', '/?role=host', '기억의 소풍 진행자 (:4178)'],
+    ['4176', '/orbit04-teaser-20s.mp4', '궤도 04 20초 티저 (:4176)'],
+    ['4177', '/team-talk-teaser-16x9.mp4', '기업 체험 20초 시연 (:4177)'],
+  ]);
+});
+
+test('4번 탭: 고른 키트마다 맞춤 인쇄 안내 4줄을 보여 주고, 키트 목록 화살표는 1열 ±1 · 2×2 격자 좌우 ±1 · 위아래 ±2다', () => {
+  assert.match(APP_HTML, /<ul class="promise" id="kit-guide"/);
+  const guides = APP_JS.match(/^const KIT_GUIDES = \{[\s\S]*?^\};/m)?.[0];
+  assert.ok(guides, 'KIT_GUIDES 정의');
+  // eslint-disable-next-line no-new-func
+  const KIT_GUIDES = new Function(`${guides}\nreturn KIT_GUIDES;`)();
+  assert.deepEqual(Object.keys(KIT_GUIDES), ['proposal', 'print-pack', 'ops-manual', 'rest-trip']);
+  for (const lines of Object.values(KIT_GUIDES)) assert.equal(lines.length, 4);
+  const joined = (k) => KIT_GUIDES[k].join(' ');
+  for (const s of ['A4 세로 1쪽', '담당자에게 보내는 기업 워크숍 안내서', '여백 기본값', '배율 100%', '발송 전에 최종 금액을 확인']) assert.ok(joined('proposal').includes(s), s);
+  for (const s of ['A4 세로 4쪽', '1~2쪽은 큐시트와 MR 지침서', '3쪽 대체 카드는 점선을 따라 절취', '4쪽 만 14세 미만 보호자 동의서는 행사 뒤 보관 사유가 없으면 즉시 파기']) assert.ok(joined('print-pack').includes(s), s);
+  for (const s of ['A4 세로 2쪽', '서울 대관 3곳과 포인트렌탈 실견적 질문표', '당일 6단계 타임라인과 비상 중단·환불 기준', '전화로 확인할 때 바로 체크']) assert.ok(joined('ops-manual').includes(s), s);
+  for (const s of ['A4 세로 4쪽', '1쪽은 기관 소개서, 4쪽은 사전 준비·안전 동석 확인서', '진행자 큐시트와 역할별 40% 인건비 관찰지', '3쪽 A5 큰 글씨 무기명 카드 2매', '당일 현장에서 즉시 파쇄']) assert.ok(joined('rest-trip').includes(s), s);
+  assert.match(extractFunction(APP_JS, 'renderKit'), /guide\.replaceChildren\(\.\.\.KIT_GUIDES\[state\.kit\]/);
+  // 키트 버튼 4개 문구는 그대로
+  assert.equal((APP_HTML.match(/class="kit-item"/g) || []).length, 4);
+  // eslint-disable-next-line no-new-func
+  const kitStep = new Function(`${extractFunction(APP_JS, 'kitStep')}\nreturn kitStep;`)();
+  assert.deepEqual(['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].map((k) => kitStep(k, true)), [1, -1, 1, -1], '좁은 화면 1열');
+  assert.deepEqual(['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].map((k) => kitStep(k, false)), [2, -2, 1, -1], '넓은 화면 2×2');
+  const order = ['proposal', 'print-pack', 'ops-manual', 'rest-trip'];
+  const move = (kit, key, narrow) => order[(order.indexOf(kit) + kitStep(key, narrow) + order.length) % order.length];
+  assert.equal(move('proposal', 'ArrowDown', false), 'ops-manual', '왼쪽 위에서 아래 칸');
+  assert.equal(move('print-pack', 'ArrowDown', false), 'rest-trip', '오른쪽 위에서 아래 칸');
+  assert.equal(move('ops-manual', 'ArrowDown', false), 'proposal', '아래 행에서 내려가면 위 행으로 돈다');
+  assert.equal(move('proposal', 'ArrowUp', false), 'ops-manual');
+  assert.equal(move('proposal', 'ArrowDown', true), 'print-pack');
+  assert.match(APP_JS, /const step = kitStep\(e\.key, isNarrow\(\)\);/);
+  assert.match(APP_JS, /const isNarrow = \(\) => window\.matchMedia\('\(max-width: 860px\)'\)\.matches;/);
+});
+
+test('기억의 소풍 화면 파일: 내부 조어 없음, 고정 면책 고지 밖 의학 금지어 0건, 바닥선 토큰 유지', () => {
+  const SERVER = readFileSync(path.join(ROOT, 'experiences', 'exp-booking', 'server.mjs'), 'utf8');
+  const SRC_DIR = path.join(ROOT, 'experiences', 'exp-booking', 'src');
+  const files = [['index.html', APP_HTML], ['app.mjs', APP_JS], ['styles.css', APP_CSS], ['server.mjs', SERVER],
+    ...readdirSync(SRC_DIR).filter((f) => f.endsWith('.mjs')).map((f) => [f, readFileSync(path.join(SRC_DIR, f), 'utf8')])];
+  for (const [name, text] of files) {
+    assert.equal(/T2/.test(text), false, `${name}: T2 문자열이 없다`);
+    // 기존 API 계약의 소문자 오류 코드 두 개만 남기고는 대소문자 무관하게 없다
+    assert.equal(/t2/i.test(text.replace(/t2_locked|t2_security_lock/g, '')), false, `${name}: 대소문자 무관 내부 조어가 없다`);
+    const rest = text.split(REST_TRIP_NOTICE).join('');
+    for (const w of MEDICAL_BANNED) assert.equal(rest.includes(w), false, `${name}: 고정 고지 밖 「${w}」 0건`);
+  }
+  for (const token of ['--ink:#0a0a0a', '--ink-2:#111111', '--paper:#ffffff', '--paper-2:#f6f6f6', '--line:#e2e2e2', '--point:#fed027', '--stop:#d92d20']) {
+    assert.ok(APP_CSS.includes(token), token);
+  }
+  // 새 스타일은 토큰만 쓴다(새 색 값 없음)
+  const restCss = APP_CSS.slice(APP_CSS.indexOf('/* ── 6. 기억의 소풍 기관 가견적 ── */'), APP_CSS.indexOf('/* ── 모바일 하단 요약 줄 ── */'));
+  assert.ok(restCss.length > 0);
+  assert.equal(/#[0-9a-f]{3,6}\b/i.test(restCss), false, '6번 화면 스타일은 색 토큰만 쓴다');
+});
+
+// ───────────── Wave 4 r2 검수 반영(GA1~GA6, 인건비 40% 초과 중단 환불) ─────────────
+
+/** app.mjs에서 `const 이름 = {…};` 또는 `[…];` 한 덩어리를 소스 그대로 떼어 낸다. */
+function extractConst(source, name) {
+  const start = source.indexOf(`const ${name} = `);
+  assert.ok(start >= 0, `${name} 상수가 있어야 한다`);
+  const open = start + `const ${name} = `.length;
+  const pair = { '{': '}', '[': ']' }[source[open]];
+  assert.ok(pair, `${name}은 객체나 배열이어야 한다`);
+  let depth = 0;
+  for (let i = open; i < source.length; i += 1) {
+    if (source[i] === source[open]) depth += 1;
+    if (source[i] === pair) { depth -= 1; if (depth === 0) return source.slice(start, i + 1) + ';'; }
+  }
+  throw new Error(`${name} 상수의 끝을 찾지 못했다`);
+}
+
+test('GA5: 보수 기준 13명 + 원가 10% 상승이면 최소 공급가는 정확히 975,000원(12명 최소 930,000원 + 45,000원)', () => {
+  const q = calculateRestTripQuote({ mode: 'single', headcount: 13, pricingBasis: 'conservative', costIncreasePct: 10 });
+  assert.equal(q.pricing.minFee12, 930_000);
+  assert.equal(q.pricing.recommendedSupply, 975_000);
+  assert.equal(q.singleReference.minFee12, 930_000);
+});
+
+test('GA1: 원가 25% 상승이면 단회 거절 안내와 2회 연속 참고가가 1,460,000원(회당 730,000원)으로 함께 오른다', () => {
+  const q = calculateRestTripQuote({ mode: 'single', headcount: 12, pricingBasis: 'conservative', costIncreasePct: 25, proposedBudget: 500_000 });
+  assert.deepEqual(q.doubleReference, { recommendedSupply: 1_460_000, perSessionSupply: 730_000 });
+  assert.equal(q.budgetCheck.accepted, false);
+  assert.ok(q.budgetCheck.message.includes('회당 730,000원 기준, 합산 1,460,000원 이상'), q.budgetCheck.message);
+  assert.equal(q.budgetCheck.message.includes('650,000원'), false, '고정 650,000원을 쓰지 않는다');
+  // 단회 참고가와 2회 연속 실제 견적이 같은 원가 기준 · 상승률에서 일치한다.
+  const d = calculateRestTripQuote({ mode: 'double', pricingBasis: 'conservative', costIncreasePct: 25 });
+  assert.equal(d.pricing.recommendedSupply, q.doubleReference.recommendedSupply);
+  assert.equal(d.pricing.perSessionSupply, q.doubleReference.perSessionSupply);
+  assert.equal(d.singleReference.minFee12, q.pricing.minFee12, '2회 연속 화면에서도 단회 버튼 최소가를 같은 기준으로 준다');
+  // 상승이 없으면 예전 기준(650,000원, 1,300,000원)과 같다.
+  const base = calculateRestTripQuote({ mode: 'single', headcount: 12 });
+  assert.deepEqual(base.doubleReference, { recommendedSupply: 1_300_000, perSessionSupply: 650_000 });
+  for (const w of MEDICAL_BANNED) assert.equal(q.budgetCheck.message.includes(w), false, w);
+  // 화면 편성 버튼 보조 문구도 견적의 참고가로 실시간 맞춘다.
+  const render = extractFunction(APP_JS, 'renderRest');
+  assert.match(render, /\[data-value="single"\] small/);
+  assert.match(render, /`12~20명 · 최소 \$\{won\(q\.singleReference\.minFee12\)\}`/);
+  assert.match(render, /`오전·오후 24명 · \$\{won\(q\.doubleReference\.recommendedSupply\)\}`/);
+});
+
+test('GA2: 기관 제시 예산은 숫자 하나만 읽고, 여러 값을 붙여 넣으면 합치지 않고 오류로 돌려준다', () => {
+  const src = [APP_JS.match(/^const REST_BUDGET_FORMAT_MSG = '[^'\n]*';$/m)[0], extractFunction(APP_JS, 'parseRestBudget'), 'return parseRestBudget;'].join('\n');
+  const parse = new Function('REST_TRIP_BUDGET_MAX', src)(100_000_000);
+  const FORMAT = '예산은 숫자 하나로 입력해 주세요. (예: 850,000)';
+  assert.deepEqual(parse('1,000원 2,000원'), { empty: false, invalid: true, value: null, message: FORMAT });
+  for (const bad of ['1,000 2,000', '85 0000', '850000원원', '원850000', '8,50,000', '850,00', '-850000', '850000.5', 'abc', '1,000원2,000']) {
+    const r = parse(bad);
+    assert.equal(r.invalid, true, bad);
+    assert.equal(r.value, null, `${bad}: 합친 숫자를 내지 않는다`);
+  }
+  assert.deepEqual(parse('   '), { empty: true, invalid: false, value: null, message: '' });
+  assert.equal(parse('850,000').value, 850_000);
+  assert.equal(parse(' 850000원 ').value, 850_000);
+  assert.equal(parse('850,000 원').value, 850_000);
+  assert.equal(parse('100,000,000').value, 100_000_000);
+  assert.equal(parse('100,000,001').invalid, true);
+  assert.equal(parse('0').invalid, true);
+  assert.equal(parse('99999999999999999999').invalid, true);
+  // 칸을 벗어날 때 잘못된 값은 덮어쓰지 않는다.
+  const blur = APP_JS.slice(APP_JS.indexOf("$('rest-budget').addEventListener('blur'"));
+  assert.match(blur.slice(0, 400), /if \(!b\.invalid && b\.value !== null\)/);
+  assert.equal(/replace\(\/\[,\\s원\]\/g/.test(extractFunction(APP_JS, 'parseRestBudget')), false, '공백과 원을 지워 값을 합치는 옛 파싱이 없다');
+  assert.match(APP_JS, /const readRestBudget = \(\) => parseRestBudget\(\$\('rest-budget'\)\.value\);/);
+});
+
+test('GA3: 문의 초안은 기관명과 희망일에 사용자가 넣은 가운뎃점과 줄표도 지운다', () => {
+  const q = calculateRestTripQuote({ mode: 'single', headcount: 12 });
+  const draft = buildRestTripInquiryDraft(q, { institution: '햇살·요양원 — 본관', date: '월·수 오전' });
+  assert.equal(/[·—]/.test(draft), false, draft);
+  assert.ok(draft.includes('기관명: 햇살, 요양원, 본관'), draft);
+  assert.ok(draft.includes('희망일: 월, 수 오전'), draft);
+  const blank = buildRestTripInquiryDraft(q, { institution: '·—·', date: ' — ' });
+  assert.ok(blank.includes('기관명: (입력 전)') && blank.includes('희망일: (협의)'), blank);
+});
+
+test('GA4: 저장 상태의 kit · view가 constructor 같은 프로토타입 키면 기본 상태로 되돌린다', () => {
+  const src = [
+    extractConst(APP_JS, 'VIEWS'), extractConst(APP_JS, 'KIT_URLS'), extractConst(APP_JS, 'DEFAULT_STATE'), extractConst(APP_JS, 'REVISIT_CHOICES'),
+    extractFunction(APP_JS, 'loadState'), 'return loadState;',
+  ].join('\n');
+  const run = (saved) => {
+    const localStorage = { getItem: () => JSON.stringify(saved) };
+    const noop = () => {};
+    const loadState = new Function('localStorage', 'STORE_KEY', 'calculateTeamTalkQuote', 'teamInput', 'calculateOrbitPopupQuote', 'orbitInput',
+      'REST_TRIP_LIMITS', 'calculateRestTripQuote', 'restInput', 'REFUND_PRODUCTS', 'REFUND_REASONS', 'LABOR_STAGES', src)(
+      localStorage, 'k', noop, noop, noop, noop, REST_TRIP_LIMITS, noop, noop, REFUND_PRODUCTS, REFUND_REASONS, LABOR_STAGES);
+    return loadState();
+  };
+  for (const bad of [{ view: 'kit', kit: 'constructor' }, { view: 'toString', kit: 'proposal' }, { view: '__proto__', kit: '__proto__' }, { kit: 'hasOwnProperty' }]) {
+    const st = run(bad);
+    assert.equal(st.view, 'team', JSON.stringify(bad));
+    assert.equal(st.kit, 'proposal', JSON.stringify(bad));
+  }
+  const ok = run({ view: 'kit', kit: 'rest-trip', plReason: 'host_labor_cap_stop' });
+  assert.equal(ok.kit, 'rest-trip');
+  assert.equal(ok.plReason, 'host_labor_cap_stop', '새 환불 사유도 저장 상태로 이어 간다');
+  assert.match(APP_JS, /Object\.hasOwn\(VIEWS, merged\.view\) \|\| !Object\.hasOwn\(KIT_URLS, merged\.kit\)/);
+});
+
+test('인건비 40% 초과 중단 환불: 주최 측 사유로 시각과 상관없이 100% 환불하고 사고·운영 중단 손실로 따로 적는다', () => {
+  assert.deepEqual([...REFUND_REASONS], ['customer_cancel', 'host_safety_stop', 'host_labor_cap_stop', 'host_equipment_fault', 'host_min_unmet', 'host_venue_cancel']);
+  for (const extra of [{}, { hoursBeforeStart: 0 }, { hoursBeforeStart: 30 }]) {
+    const r = calculateRefund({ product: 'rest_trip', paidAmount: 975_000, reason: 'host_labor_cap_stop', ...extra });
+    assert.equal(r.refundRate, 100);
+    assert.equal(r.refundAmount, 975_000);
+    assert.equal(r.retainedAmount, 0);
+    assert.equal(r.band, 'host_fault_100');
+    assert.equal(r.isIncidentRefund, true);
+  }
+  assert.equal(calculateRefund({ product: 'team_talk', paidAmount: 100, reason: 'host_safety_stop' }).isIncidentRefund, true);
+  assert.equal(calculateRefund({ product: 'team_talk', paidAmount: 100, reason: 'host_equipment_fault' }).isIncidentRefund, false);
+  // 화면: 5번 탭 환불 사유 라디오에 버튼이 있고 이름표가 붙는다. 6개는 3열 2행, 좁은 화면 2열 3행.
+  assert.ok(APP_HTML.includes('<button type="button" role="radio" data-value="host_labor_cap_stop">인건비 40% 초과 중단</button>'));
+  const group = APP_HTML.match(/<div class="seg seg-6"[^>]*data-name="plReason">([\s\S]*?)<\/div>/);
+  assert.ok(group, '환불 사유는 seg-6 묶음');
+  assert.equal((group[1].match(/role="radio"/g) || []).length, 6);
+  assert.match(APP_JS, /host_labor_cap_stop: '인건비 40% 초과 중단'/);
+  assert.match(APP_CSS, /\.seg-6\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
+  assert.match(mediaBlock(APP_CSS, '@media (max-width:860px)'), /\.seg-6\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}/);
+});
+
+test('키트 보강: 기억의 소풍 4쪽 메모 기재 금지와 원본 파쇄, 인쇄팩 4쪽 보호자 동의서 확인란과 거부권 고지', () => {
+  const REST = readFileSync(path.join(KIT, '기억의소풍_기관키트.html'), 'utf8');
+  assert.ok(REST.includes('최대 4명의 화면을 동시에 열어'));
+  assert.equal(REST.includes('4분의 화면'), false);
+  assert.match(mediaBlock(REST, '@media screen and (max-width:820px)'), /\.notice,\.foot,\.qnote\{margin-top:12px !important\}/);
+  assert.ok(REST.includes('그날 피해야 할 대화 주제나 특별 배려 메모 (개인 성함, 특정 어르신 식별 병력, 가족사 기재 금지):'));
+  const restSheets = REST.match(/<section class="sheet"[\s\S]*?<\/section>/g) || [];
+  assert.equal(restSheets.length, 4, '기억의 소풍 키트는 4쪽');
+  assert.ok(restSheets[3].includes('이 확인서 원본은 행사 종료 당일 현장에서 즉시 파쇄하며 디지털로 스캔하거나 외부로 반출하지 않습니다. 단, 현장 안전 사고나 분쟁이 발생한 경우에는 법적 소명이 끝날 때까지 별도 봉인 보관합니다.'));
+  assert.equal(/[·—]/.test(REST), false, '기억의 소풍 키트에는 가운뎃점과 줄표가 없다');
+  const scrubbed = REST.split(REST_TRIP_DISCLAIMER).join('');
+  for (const w of MEDICAL_BANNED) assert.equal(scrubbed.includes(w), false, `고정 고지문 밖에 「${w}」가 없다`);
+  const sheet4 = (PRINT_PACK.match(/<section class="sheet"[\s\S]*?<\/section>/g) || [])[3];
+  for (const s of ['SYNK EXPERIENCE 만 14세 미만 참가자 보호자 현장 동의서', '체험 일시', '궤도 04', '참가자 성명 (출생연도)', '보호자 성명', '관계', '비상 연락처', '(현장 안전 확인용)', '작성일', '보호자 서명',
+    '<span class="box"></span> 만 10세 이상 확인 (현장 생년월일 대조)',
+    '<span class="box"></span> 참가자의 법정대리인 본인임을 확인합니다 (법정대리인이 아닌 인솔자 단독 서명 불가)',
+    '이 동의서는 행사 종료 당일 현장에서 즉시 파쇄합니다. 단, 현장 안전 사고나 분쟁이 발생한 경우에는 법적 소명이 끝날 때까지 별도 봉인 보관합니다.',
+    '귀하는 개인정보 수집과 이용에 동의를 거부할 권리가 있습니다. 다만 동의를 거부하시면 만 14세 미만 참가자의 현장 안전 확인을 할 수 없어 체험 입장이 제한됩니다.']) {
+    assert.ok(sheet4.includes(s), `인쇄팩 4쪽: ${s}`);
+  }
+  assert.ok(sheet4.indexOf('귀하는 개인정보') > sheet4.indexOf('<ul class="agree">'), '거부권 고지는 동의 목록 아래');
+  for (const html of [REST, PRINT_PACK]) assert.equal(/T2/i.test(html.replace(/t2_locked|t2_security_lock/g, '')), false, 'T2 문자열 없음');
+});
+
+// ───────────── Wave 4 r3 검수 반영(GA1~GA7) ─────────────
+
+const QUOTE_ENGINE = await import('../experiences/exp-booking/src/quote-engine.mjs');
+const PRELAUNCH_CALC = await import('../experiences/exp-booking/src/prelaunch-calc.mjs');
+
+/** app.mjs 첫 줄부터 `let state = loadState();`까지를 실제 선언 순서 그대로 돌려 복원된 state를 돌려준다. */
+function bootStateFromApp(saved) {
+  const start = APP_JS.indexOf('const $ = ');
+  const marker = 'let state = loadState();';
+  const end = APP_JS.indexOf(marker);
+  assert.ok(start > 0 && end > start, 'app.mjs 앞부분을 찾는다');
+  const head = APP_JS.slice(0, start);
+  const names = [...head.matchAll(/import\s*\{([\s\S]*?)\}\s*from/g)].flatMap((m) => m[1].split(',').map((n) => n.trim()).filter(Boolean));
+  const modules = { ...QUOTE_ENGINE, ...PRELAUNCH_CALC };
+  for (const n of names) assert.ok(n in modules, `${n} 가져오기`);
+  const store = new Map([['synk-exp-booking:v1', JSON.stringify(saved)]]);
+  const env = {
+    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+    location: { hash: '', search: '', pathname: '/' },
+    window: { history: { replaceState() {} } },
+    document: { getElementById: () => null },
+  };
+  const params = [...names, ...Object.keys(env)];
+  const body = `${APP_JS.slice(start, end + marker.length)}\nreturn state;`;
+  return new Function(...params, body)(...names.map((n) => modules[n]), ...Object.values(env));
+}
+
+test('r3 GA1: 실제 app.mjs 선언 순서로 원가 상승률 25%와 당일 2회 연속 저장 상태를 새로고침 뒤 그대로 복원한다', () => {
+  const saved = { view: 'rest', restMode: 'double', restCostInc: 25, restBasis: 'actual', restHeadcount: 16, pricingBasis: 'actual', headcount: 20 };
+  const st = bootStateFromApp(saved);
+  for (const [k, v] of Object.entries(saved)) assert.equal(st[k], v, k);
+  for (const bad of [{ view: 'kit', kit: 'constructor' }, { view: 'toString' }, { view: '__proto__', kit: '__proto__' }]) {
+    const d = bootStateFromApp(bad);
+    assert.equal(d.view, 'team', JSON.stringify(bad));
+    assert.equal(d.kit, 'proposal', JSON.stringify(bad));
+  }
+  // 계산 입력 묶기는 loadState보다 앞에서 함수로 선언되어 TDZ에 걸리지 않는다.
+  const load = APP_JS.indexOf('function loadState()');
+  for (const n of ['teamInput', 'orbitInput', 'restInput']) {
+    const at = APP_JS.indexOf(`function ${n}(`);
+    assert.ok(at > 0 && at < load, `${n}은 loadState 앞에 함수로 선언한다`);
+    assert.equal(APP_JS.includes(`const ${n} = `), false, `${n} 화살표 상수가 남지 않는다`);
+  }
+});
+
+test('r3 GA2 · GA3: 잘못된 천 단위 쉼표와 여러 금액 붙여넣기를 거부하고, 예산 칸은 64자까지 받아 잘리지 않는다', () => {
+  const src = [APP_JS.match(/^const REST_BUDGET_FORMAT_MSG = '[^'\n]*';$/m)[0], extractFunction(APP_JS, 'parseRestBudget'), 'return parseRestBudget;'].join('\n');
+  const parse = new Function('REST_TRIP_BUDGET_MAX', src)(100_000_000);
+  for (const bad of ['8500,000', '1300,000', '1,3000,000', ',850,000', '850,000,', '10,000,000 원 850,000 원']) {
+    const r = parse(bad);
+    assert.equal(r.invalid, true, bad);
+    assert.equal(r.value, null, bad);
+  }
+  assert.equal(parse('850,000').value, 850_000);
+  assert.equal(parse('1,300,000').value, 1_300_000);
+  assert.equal(parse('850000').value, 850_000);
+  const pasted = '10,000,000 원 850,000 원';
+  assert.ok(pasted.length <= 64, '붙여 넣은 값 전체가 칸에 들어간다');
+});
+
+// ───────────── Wave 4 최종 정밀 마감(GA1~GA4) ─────────────
+
+test('최종 GA1: 예산 칸은 maxlength로 자르지 않고, 64자를 넘는 붙여넣기는 앞 금액만 읽지 않고 거부한다', () => {
+  const input = APP_HTML.match(/<input id="rest-budget"[^>]*>/)?.[0];
+  assert.ok(input, '예산 칸이 있다');
+  assert.equal(/maxlength/i.test(input), false, '#rest-budget에 maxlength가 없다');
+  const src = [APP_JS.match(/^const REST_BUDGET_FORMAT_MSG = '[^'\n]*';$/m)[0], extractFunction(APP_JS, 'parseRestBudget'), 'return parseRestBudget;'].join('\n');
+  const parse = new Function('REST_TRIP_BUDGET_MAX', src)(100_000_000);
+  const pasted = '850,000원' + ' '.repeat(56) + '900,000원';
+  assert.ok(pasted.length > 64);
+  const r = parse(pasted);
+  assert.equal(r.invalid, true);
+  assert.equal(r.value, null);
+  assert.equal(r.message, '예산은 숫자 하나로 입력해 주세요. (예: 850,000)');
+  assert.equal(parse('850,000원').value, 850_000, '짧은 정상 입력은 그대로 읽는다');
+});
+
+test('최종 GA2: 수도권 외에서 예산이 통과하면 출장 실비가 별도 협의임을 함께 알리고, 예산 칸 이름표에도 적는다', () => {
+  assert.ok(APP_HTML.includes('<span class="field-label">기관 프로그램 예산 (선택, 부가세·출장 실비 별도 원)</span><input id="rest-budget"'));
+  const out = restQ({ headcount: 12, region: 'outside', proposedBudget: 850_000 }).budgetCheck;
+  assert.equal(out.accepted, true);
+  assert.equal(out.message, '제시 예산 850,000원은 프로그램 최소 공급가(850,000원) 이상이라 진행 가능합니다(수도권 외 출장 실비 150,000원~300,000원 별도 협의).');
+  assert.ok(out.message.includes('출장 실비') && out.message.includes('별도 협의'));
+  const metro = restQ({ headcount: 12, region: 'metro', proposedBudget: 850_000 }).budgetCheck;
+  assert.equal(metro.message, '제시 예산 850,000원은 최소 공급가(850,000원) 이상이라 진행 가능합니다.');
+  const refused = restQ({ headcount: 12, region: 'outside', proposedBudget: 840_000 }).budgetCheck;
+  assert.equal(refused.accepted, false);
+  assert.equal(refused.message.includes('출장 실비'), false, '거절 문구는 그대로');
+  for (const w of MEDICAL_BANNED) assert.equal(out.message.includes(w), false, `판정 문구에 「${w}」가 없다`);
+  assert.equal(/[·—]/.test(out.message), false, '판정 문구에 가운뎃점과 줄표가 없다');
+});
+
+test('최종 GA3: 저장 상태의 kit · view가 문자열이 아니면(배열 등) 기본 상태로 되돌린다', () => {
+  for (const bad of [{ view: 'kit', kit: ['proposal'] }, { view: ['kit'], kit: 'proposal' }, { view: 'kit', kit: { 0: 'proposal' } }]) {
+    const st = bootStateFromApp(bad);
+    assert.equal(st.view, 'team', JSON.stringify(bad));
+    assert.equal(st.kit, 'proposal', JSON.stringify(bad));
+    assert.equal(typeof st.kit, 'string');
+  }
+  assert.match(APP_JS, /typeof merged\.view !== 'string' \|\| typeof merged\.kit !== 'string' \|\| !Object\.hasOwn\(VIEWS, merged\.view\)/);
+});
+
+test('r3 GA4: 주최 측 사유에서 남은 시간 칸이 비면 시간을 넘기지 않고 100% 환불, 고객 취소는 빈 칸을 오류로 둔다', () => {
+  const fields = { 'rf-paid': '650,000', 'rf-hours': '  ' };
+  const make = (reason) => new Function('state', '$', `${extractFunction(APP_JS, 'readInt')}\n${extractFunction(APP_JS, 'readHours')}\n${extractFunction(APP_JS, 'refundInput')}\nreturn refundInput();`)(
+    { plProduct: 'rest_trip', plReason: reason }, (id) => ({ value: fields[id] }));
+  for (const reason of REFUND_REASONS.filter((r) => r !== 'customer_cancel')) {
+    const input = make(reason);
+    assert.equal('hoursBeforeStart' in input, false, reason);
+    const r = calculateRefund(input);
+    assert.equal(r.refundRate, 100, reason);
+    assert.equal(r.refundAmount, 650_000, reason);
+  }
+  const cust = make('customer_cancel');
+  assert.ok(Number.isNaN(cust.hoursBeforeStart), '고객 취소는 빈 칸을 NaN으로 넘긴다');
+  assert.throws(() => calculateRefund(cust), (e) => e.code === 'invalid_hoursBeforeStart');
+});
+
+test('r3 GA5: 기억의 소풍 화면에서 원가 기준 전환은 그 화면을 지키고 restBasis만 바꾼다', () => {
+  const run = (view) => {
+    let state = { view, pricingBasis: 'conservative', restBasis: 'conservative' };
+    const calls = [];
+    const fn = new Function('getState', 'update', 'setView', '$', 'isNarrow', 'setSummary',
+      `let state; const sync = () => { state = getState(); }; sync();\n${extractFunction(APP_JS, 'toggleBasis').replace('function toggleBasis() {', 'function toggleBasis() { sync();')}\nreturn toggleBasis;`)(
+      () => state,
+      (patch) => { state = { ...state, ...patch }; calls.push(['update', patch]); },
+      (v) => { state = { ...state, view: v }; calls.push(['setView', v]); },
+      () => ({ open: false, scrollIntoView() {} }), () => false, () => {});
+    fn();
+    return { state, calls };
+  };
+  const rest = run('rest');
+  assert.equal(rest.state.view, 'rest');
+  assert.equal(rest.state.restBasis, 'actual');
+  assert.equal(rest.state.pricingBasis, 'conservative');
+  assert.equal(rest.calls.some(([k]) => k === 'setView'), false);
+  const orbit = run('orbit');
+  assert.equal(orbit.state.view, 'team');
+  assert.equal(orbit.state.pricingBasis, 'actual');
+  assert.equal(orbit.state.restBasis, 'conservative');
+});
+
+test('r3 GA6: 별도 사고·운영 중단 손실 문구를 계산 모듈과 5번 탭에서 통일한다', () => {
+  const l = PRELAUNCH_CALC.evaluateLaborCap({ confirmedNetRevenue: 1_000_000, laborCost: 300_000, incidentRefundAmount: 100_000, stage: 'pre_event' });
+  const text = Object.values(l).filter((v) => typeof v === 'string').join(' ');
+  assert.ok(text.includes('주최 측 중단 환불(안전·인건비 초과) 100,000원은'), text);
+  assert.equal(text.includes('주최 측 안전 중단 환불'), false);
+  assert.ok(APP_HTML.includes('<span class="field-label">주최 측 중단 환불액(안전·인건비 초과, 원)</span><input id="lc-incident"'));
+  assert.ok(APP_HTML.includes('주최 측 안전·인건비 초과 중단 환불액은 순매출 분모에서 빼지 않고 별도 사고·운영 중단 손실로 분리 기록합니다.'));
+  assert.equal(APP_HTML.includes('별도 사고 손실'), false);
 });
