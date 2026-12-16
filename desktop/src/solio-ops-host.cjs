@@ -168,7 +168,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           const isCake=require('./solio-cake-inquiry.cjs').cakeShop(app.canon);
           const device=setupMail&&!domains?await Promise.resolve().then(()=>setupMail(false)).catch(()=>({error:true})):null;
           guard();
-          if(autoShop(app.canon)&&device?.setup)cards.push({id:'order-gmail',kind:'work',title:copy.setupTitle,detail:device.damaged?copy.damaged+'\n'+copy.setupDetail:copy.setupDetail,
+          if(device?.setup)cards.push({id:'order-gmail',kind:'work',title:copy.setupTitle,detail:device.damaged?copy.damaged+'\n'+copy.setupDetail:copy.setupDetail,
             choices:[{id:'install',label:copy.setupPick}]});
           if(device?.error)notices.push(copy.unavailable);
           if(!unavailable&&!domains){
