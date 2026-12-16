@@ -58,7 +58,7 @@ export function radar(root,day) {
     if(!fs.existsSync(folder))continue;
     for(const file of fs.readdirSync(folder).filter(n=>/^서버_(pulse-briefs|shift-b2b-leads)-grok-\d+\.json$/.test(n))) {
       const r=JSON.parse(fs.readFileSync(path.join(folder,file),'utf8'));
-      if(r.schema!=='synk-collect-radar/v1'||r.finder!=='grok')continue;
+      if(r.schema!=='synk-collect-radar/v1'||!['grok','muse'].includes(r.finder))continue;
       for(const c of r.answer?.cards||[]){
         const pulse=r.job==='pulse-briefs-grok';
         if(!c.organizer||c.aiClause==='prohibited'||(c.deadline&&c.deadline<day))continue;

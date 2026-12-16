@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import shared from '../lib/공용작업본.js';
+import {radar} from './인계자료.mjs';
 import {readJson,feedback,learn,previous} from './성과.mjs';
 import {seoul} from './선별.mjs';
 import {sources} from './웹봇읽기.mjs';
@@ -19,11 +21,12 @@ function save(file,data) {
   fs.renameSync(tmp,file);
 }
 
-function exclusions(root,day,run){
+function exclusions(root,day,run,existing){
   const manual=path.dirname(root);
   const older=[...previous(root,day),...previous(manual,day)];
   const events=[...feedback(root,day),...feedback(manual,day)];
   const {blocked}=learn(older,events,day);
+  for(const id of existing)blocked.add(id);
   // 시험본은 일일 실적과 중복 이력에 섞지 않는다. 실제 제외 및 연락 기록은 양쪽에 적용한다.
   const today=optional(path.join(manual,day,'결과.json'),{cards:[],drafts:[]});
   const history=[...older,today].flatMap(r=>r.cards.filter(c=>blocked.has(c.id)||
@@ -31,7 +34,7 @@ function exclusions(root,day,run){
   return {history,blocked};
 }
 
-export async function connect({root=home,day=seoul(),run='daily',receive=readWeb,read,rank,write}={}){
+export async function connect({root=home,day=seoul(),run='daily',receive=readWeb,read,rank,write,existing}={}){
   if(!['pilot','daily'].includes(run)||!/^\d{4}-\d\d-\d\d$/.test(day)||new Date(day).toISOString().slice(0,10)!==day)throw Error('실행 구분 확인');
   const base=run==='daily'?root:path.join(root,'연동시험');
   const dir=path.join(base,day);
@@ -69,7 +72,8 @@ export async function connect({root=home,day=seoul(),run='daily',receive=readWeb
     invalid[desk]=item.count-item.cards.length;
     for(const c of item.cards)cards.push(await inspect(c,day,read));
   }
-  const {top,drafts,issues}=await compose(cards,{...exclusions(root,day,run),day,rank,write,cache:cache.model});
+  const seen=existing??(root===home&&run==='daily'?radar(shared.공용작업본(fileURLToPath(new URL('../../',import.meta.url))),day).seen:[]);
+  const {top,drafts,issues}=await compose(cards,{...exclusions(root,day,run,seen),day,rank,write,cache:cache.model});
   save(cacheFile,cache);
   for(const d of needs())issues.push(sources[d].name+' 보고서 미수신');
   const clean=rows=>rows.map(({excerpt,...c})=>c);

@@ -157,6 +157,14 @@ test('첫 작성자가 시간 초과 또는 일부 누락 시 비어 있는 문�
   assert.deepEqual(calls,[['One','Two'],['Two']]);
 });
 
+test('해외 조사에서 이미 받은 출처는 웹봇의 인용만 확인하고 초안을 다시 쓰지 않는다',async t=>{
+  const row=sanitize(raw(),'partner',day);
+  const result=await connect({...fixture(t),existing:new Set([row.id]),rank:async()=>{throw Error('중복 검토');}});
+  assert.equal(result.cards[0].status,'근거 일치');
+  assert.equal(result.done,true);
+  assert.deepEqual(result.drafts,[]);
+});
+
 test('11시 이후 웹봇 보고서 검증만 예약한다',()=>{
   const jobs=schedule.목록읽기(),job=jobs.find(j=>j.id==='그록보고서검증');
   assert.deepEqual(job.명령,['tools/그록마케팅/웹봇연결.mjs','--실행']);
