@@ -59,7 +59,9 @@ test('흐름: 린트를 먼저 돌리고(위반은 경고, --엄격이면 멈춤
   const d = 임시(t, '흐름');
   const 나쁜 = path.join(d, '나쁜.html'); fs.writeFileSync(나쁜, '<!doctype html><html><body><p>Define</p></body></html>');
   const 캡처부름 = [], 맹검부름 = [];
-  const 손 = { 출력뿌리: path.join(d, '출력'), 캡처: 가짜캡처(2, 캡처부름), 맹검: async (인자들) => { 맹검부름.push(인자들); return 1; } };
+  // 맹검 작업 폴더도 임시 폴더에 둔다. 기본 자리(공용 작업본의 .tmp/미학맹검)는 일꾼 서버처럼 공용 사본에 .gitignore가 풀려 있지 않으면
+  // 올라가는 자리로 보여 쓰기 전 검사에서 멈춘다(이 시험이 보려는 흐름과 무관하다).
+  const 손 = { 출력뿌리: path.join(d, '출력'), 맹검손: { 작업뿌리: path.join(d, 'tmp') }, 캡처: 가짜캡처(2, 캡처부름), 맹검: async (인자들) => { 맹검부름.push(인자들); return 1; } };
   assert.equal(await 첫시안.main([나쁜, '--엄격'], 손), 1);
   assert.equal(캡처부름.length, 0, '--엄격이면 쪽을 뜨지 않는다');
   assert.ok(찍힘.some((x) => /폐기 표기: Define/.test(x)));
