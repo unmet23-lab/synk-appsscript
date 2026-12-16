@@ -2,11 +2,13 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { 관련점검 } from './오리진엔진대조.mjs';
+import 판 from '../오리진판.js';
 import 성과 from './오리진성과.cjs';
 import { 운영반복 } from './성과후속.mjs';
 
 const 지문=(...items)=>createHash('sha256').update(JSON.stringify(items)).digest('hex').slice(0,16);
 const 날짜=ms=>new Date(ms+32400000).toISOString().slice(0,10);
+const 표식=코드=>'[판단 '+코드+']';
 const 종류=['개선','사례','원인','taste','fluency','motif','guard'];
 
 export function 작업권고(장,p,판단,엔진) {
@@ -45,7 +47,7 @@ export function 근거안내(장,p,판단,엔진,당일) {
   const 저장=new Set(엔진.연결.filter(r=>r.id===장.id).map(r=>r.코드));
   const 원인=(Array.isArray(당일?.목록)?당일.목록:[]).filter(r=>r.구분==='원인');
   return 작업권고(장,p,{목록:[...판단,...원인]},엔진).filter(r=>저장.has(r.코드))
-    .map(({구분,내용,코드,사례})=>({구분,내용,코드,적용문구:사례?'사례적용 '+사례+' <커밋>':'판단적용 '+코드+' <커밋>',
+    .map(({구분,내용,코드,사례})=>({구분,내용,코드,커밋표식:표식(코드),적용문구:사례?'사례적용 '+사례+' <커밋>':'판단적용 '+코드+' <커밋>',
       철회문구:사례?'사례철회 '+사례:'판단철회 '+코드}));
 }
 
@@ -64,9 +66,9 @@ function 적용기록(r,장,ms,확인,사례표) {
     }
     if (!m[4] || 적용?.상태==='적용') continue;
     if (r.사례 && !사례표.some(x=>x.적용===r.id && x.원본===r.사례 && x.근거커밋===m[4])) continue;
-    const commit=확인(m[4]);
-    if (!commit || commit.ms<r.처음 || commit.ms>=e.ms+60000 || commit.ms>ms) {
-      적용={상태:'근거 확인 필요'}; continue;
+    const commit=확인(m[4],r);
+    if (!commit?.sha || !Number.isFinite(commit.ms) || commit.ms<r.처음 || commit.ms>=e.ms+60000 || commit.ms>ms) {
+      적용={상태:'근거 확인 필요',사유:commit?.사유??'커밋 또는 시각 미확인'}; continue;
     }
     적용={상태:'적용',시각:e.ms,순서:i,커밋:commit.sha};
   }
@@ -76,10 +78,37 @@ function 적용기록(r,장,ms,확인,사례표) {
   return {상태:'적용',커밋:적용.커밋,적용시각:적용.시각,순서:적용.순서,검수:검수.검수?검수:null};
 }
 
-export function 효과집계(일별,장들,ms,{확인,이력=new Map(),사례표=[]}) {
+function 유효판정(r,장,오늘,표시) {
+  const 상태=장?.머리.상태;
+  if (!상태) return '확인 필요';
+  if (상태==='보류') return '작업 보류';
+  if (!['기획됨','설계중','만드는중'].includes(상태)) return '단계 종료';
+  if (!오늘) return '확인 필요';
+  if (!오늘.has(r.id+'/'+r.코드)) return '지난 추천';
+  if (!표시.has(r.id)) return '확인 필요';
+  return 표시.get(r.id).has(r.코드)?'현재 유효':'후보 변경';
+}
+
+// 한 검수 안에서 되풀이된 지적은 한 건이다. 판에 적은 분 안에서는 순서를 추정하지 않는다.
+function 재발대조(결과,r,자료,ms) {
+  if (!결과.검수 || !r.유형) return null;
+  const 최초=자료?.유형?.get(r.유형);
+  const 시각=자료?.유형시각?.get(r.유형)??(Number.isFinite(최초)?[최초]:[]);
+  const 구간={적용전:0,같은분:0,적용후:0};
+  for (const t of 시각) {
+    if (!Number.isFinite(t) || t>ms) continue;
+    if (t<결과.적용시각) 구간.적용전++;
+    else if (t<결과.적용시각+60000) 구간.같은분++;
+    else 구간.적용후++;
+  }
+  return 구간;
+}
+
+export function 효과집계(일별,장들,ms,{확인,이력=new Map(),사례표=[],표시=new Map()}) {
   const 장표=new Map(장들.map(x=>[x.id,x]));
   const 추천=new Map();
   const 기간첫날=날짜(ms-13*86400000);
+  let 오늘=null;
   let 관측일=0,이전형식=0,연결실패일=0,분류실패일=0;
   for (const d of 일별) {
     const t=Date.parse(d.연결시각??d.시각);
@@ -88,6 +117,7 @@ export function 효과집계(일별,장들,ms,{확인,이력=new Map(),사례표
     if (d.연결상태) { 연결실패일++; continue; }
     if (!Array.isArray(d.연결)) { if (d.목록) 이전형식++; continue; }
     관측일++;
+    if (d.날===날짜(ms)) 오늘=new Set(d.연결.map(x=>x.id+'/'+x.코드));
     for (const r of d.연결) {
       if (!종류.includes(r.구분) || !/^[0-9a-f]{16}$/.test(r.코드)) continue;
       const key=r.id+'/'+r.코드, 기존=추천.get(key);
@@ -98,9 +128,9 @@ export function 효과집계(일별,장들,ms,{확인,이력=new Map(),사례표
   for (const r of 추천.values()) {
     const 장=장표.get(r.id);
     const 결과=적용기록(r,장,ms,확인,사례표);
-    const 재지적=이력.get(r.id)?.유형?.get(r.유형);
-    목록.push({...r,...결과,진행:장?.머리.상태??'장 미확인',
-      같은유형재지적:결과.검수 && r.유형 && 재지적>=결과.적용시각+60000 && 재지적<=ms ? true:null});
+    const 지적대조=재발대조(결과,r,이력.get(r.id),ms);
+    목록.push({...r,...결과,진행:장?.머리.상태??'장 미확인',유효:유효판정(r,장,오늘,표시),
+      지적대조,같은유형재지적:지적대조?.적용후>0?true:null});
   }
   // 여러 조언이 하나의 검수로 이어져도 전체 수정 횟수는 한 번만 센다.
   const 작업=new Map();
@@ -113,27 +143,82 @@ export function 효과집계(일별,장들,ms,{확인,이력=new Map(),사례표
   const 집계=rows=>({추천:rows.length,적용:rows.filter(x=>x.상태==='적용').length,철회:rows.filter(x=>x.상태==='철회').length,
     미확인:rows.filter(x=>!['적용','철회'].includes(x.상태)).length,검수확인:rows.filter(x=>x.검수).length,
     같은유형재지적확인:rows.filter(x=>x.같은유형재지적).length});
-  return {시작:기간첫날,끝:날짜(ms),관측일,이전형식,연결실패일,분류실패일,전체:집계(목록),적용작업:작업.size,
+  const 유효성=Object.fromEntries(['현재 유효','작업 보류','후보 변경','지난 추천','단계 종료','확인 필요']
+    .map(k=>[k,목록.filter(x=>x.유효===k).length]));
+  // 한 작업에서 같은 유형에 여러 조언이 걸리면 가장 먼저 적용한 뒤의 묶음만 한 번 센다.
+  const 중복제외=new Map();
+  for (const x of 목록) if (x.지적대조) {
+    const key=x.id+'/'+x.유형;
+    const first=중복제외.get(key);
+    if (!first || x.적용시각<first.적용시각) 중복제외.set(key,x);
+  }
+  const 재발=[...중복제외.values()];
+  const 횟수=k=>재발.reduce((n,x)=>n+x.지적대조[k],0);
+  return {유효성,현재:집계(목록.filter(x=>x.유효==='현재 유효')),
+    근거확인필요:목록.filter(x=>x.상태==='근거 확인 필요').length,
+    지적대조:{작업유형수:재발.length,적용전:횟수('적용전'),같은분:횟수('같은분'),적용후:횟수('적용후'),
+      재지적작업:new Set(재발.filter(x=>x.같은유형재지적).map(x=>x.id)).size},
+    시작:기간첫날,끝:날짜(ms),관측일,이전형식,연결실패일,분류실패일,전체:집계(목록),적용작업:작업.size,
     검수:합('검수')?{횟수:합('검수'),첫통과:합('첫통과'),수정횟수:합('수정횟수'),미통과:합('미통과')}:null,
     구분별:Object.fromEntries(종류.map(k=>[k,집계(목록.filter(x=>x.구분===k))])),목록};
 }
 
-export function 판단효과(일별,장들,ms,뿌리,사례표) {
-  const 캐시=new Map(), 이력=new Map();
-  const 지적=운영반복(뿌리,장들.map(p=>p.id),날짜(ms-13*86400000),ms,이력);
-  const 확인=hash=>{
-    if (캐시.has(hash)) return 캐시.get(hash);
-    const git=(...a)=>execFileSync('git',['--no-replace-objects',...a],{cwd:뿌리,encoding:'utf8',timeout:8000,windowsHide:true,stdio:['ignore','pipe','ignore']}).trim();
-    let v=null;
-    try {
-      const [sha,sec]=git('show','-s','--format=%H %ct',hash+'^{commit}','--').split(' ');
-      if (/^[0-9a-f]{40}$/.test(sha) && sha.startsWith(hash) && /^\d+$/.test(sec)) {
-        git('merge-base','--is-ancestor',sha,'origin/master');
-        v={sha,ms:Number(sec)*1000};
+// 기록과 같은 추천 표식이 있고 그 커밋의 작업 범위에서 실제 파일 내용이 바뀌었는지 확인한다.
+// 경로와 커밋 본문은 읽는 동안에만 쓰고 보고서에는 고정된 판정 사유만 남긴다.
+function 작업범위(장,파일) {
+  for (const 이름 of ['만들 것','완료 조건']) {
+    const 절=장.절.get(이름);
+    if (!절) continue;
+    for (const 줄 of 장.줄들.slice(절.시작,절.끝)) {
+      for (const [,값] of 줄.글.matchAll(/\x60([^\x60]+)\x60/g)) {
+        const 경로=값.replace(/^\.\//,'');
+        if (!경로 || 경로.startsWith('/') || 경로.includes('..')) continue;
+        if (파일.some(f=>f===경로 || (경로.endsWith('/') && 경로.split('/').length>=3 && f.startsWith(경로)))) return true;
       }
-    } catch { /* 미확인 상태로 남긴다. */ }
-    캐시.set(hash,v);
-    return v;
+    }
+  }
+  return false;
+}
+
+function 근거조회(뿌리) {
+  const 캐시=new Map();
+  function git(...a) {
+    return execFileSync('git',['--no-replace-objects',...a],{cwd:뿌리,encoding:'utf8',timeout:8000,windowsHide:true,
+      maxBuffer:2*1024*1024,stdio:['ignore','pipe','ignore']});
+  }
+  function 커밋(hash) {
+    const [head,...body]=git('show','-s','--format=%H %ct %P%n%B',hash+'^{commit}','--').split('\n');
+    const [sha,sec,...parents]=head.trim().split(' ');
+    if (!/^[0-9a-f]{40}$/.test(sha) || !sha.startsWith(hash) || !/^\d+$/.test(sec) || parents.length>1) return null;
+    git('merge-base','--is-ancestor',sha,'origin/master');
+    const 파일=git('diff-tree','--root','--no-renames','--no-ext-diff','--no-textconv','-r','-z','--no-commit-id',
+      '--numstat','--diff-filter=AM',sha,'--').split('\0')
+      .flatMap(line=>{
+        const m=/^(\d+)\t(\d+)\t([^\r\n\t]+)$/.exec(line);
+        if (!m || !(+m[1]+ +m[2]) || /^docs\/(?:_ops|오리진\/판)\//.test(m[3])) return [];
+        return [m[3]];
+      });
+    return {sha,ms:Number(sec)*1000,본문:body.join('\n'),파일,작업:new Map()};
+  }
+  return (hash,r)=>{
+    if (!/^[0-9a-f]{7,40}$/.test(hash) || !/^[a-zA-Z0-9-]+$/.test(r.id)) return null;
+    try {
+      if (!캐시.has(hash)) 캐시.set(hash,커밋(hash));
+      const v=캐시.get(hash);
+      if (!v) return null;
+      if (!v.본문.includes(표식(r.코드))) return {사유:'추천 표식 없음'};
+      if (!v.작업.has(r.id)) {
+        const file='docs/오리진/판/'+r.id+'.md';
+        const 장=판.장풀기(git('show',v.sha+':'+file),file);
+        v.작업.set(r.id,작업범위(장,v.파일));
+      }
+      return v.작업.get(r.id)?{sha:v.sha,ms:v.ms}:{사유:'작업 범위의 파일 변경 미확인'};
+    } catch { return null; }
   };
-  return {...효과집계(일별,장들,ms,{확인,이력,사례표}),지적자료:지적.상태};
+}
+
+export function 판단효과(일별,장들,ms,뿌리,사례표,표시) {
+  const 이력=new Map();
+  const 지적=운영반복(뿌리,장들.map(p=>p.id),날짜(ms-13*86400000),ms,이력);
+  return {...효과집계(일별,장들,ms,{확인:근거조회(뿌리),이력,사례표,표시}),지적자료:지적.상태};
 }

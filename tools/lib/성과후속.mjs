@@ -207,6 +207,7 @@ export function 반복확인(폴더, 장목록, 시작, 지금ms, 이력, 대기
       // 유형과 시각, 미리 정한 단서만 같은 실행에 넘긴다. 지적 원문은 저장하지 않는다.
       if (이력 && !이력.has(id)) 이력.set(id, { 최초: ms, 유형: new Map() });
       if (이력) 이력.get(id).최초 = Math.min(ms, 이력.get(id).최초);
+      const 묶음유형 = new Set();
       for (const i of 표.지적) {
         if (i.처리 !== '반영' || !/^P[0123]$/.test(i.등급)) continue;
         기준들.forEach(([유형, 패턴], n) => {
@@ -216,6 +217,13 @@ export function 반복확인(폴더, 장목록, 시작, 지금ms, 이력, 대기
             const 기록일 = 이력.get(id).유형;
             단서추가(이력.get(id), 유형, i.문제);
             기록일.set(유형, Math.min(ms, 기록일.get(유형) ?? ms));
+            // 최초 시각은 기존 분석용이다. 같은 검수에서 여러 번 나온 지적은 한 번만 센다.
+            if (!묶음유형.has(유형)) {
+              묶음유형.add(유형);
+              const 시점 = 이력.get(id).유형시각 ??= new Map();
+              if (!시점.has(유형)) 시점.set(유형, []);
+              시점.get(유형).push(ms);
+            }
           }
         });
       }

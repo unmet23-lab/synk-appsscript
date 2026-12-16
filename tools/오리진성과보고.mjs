@@ -276,6 +276,30 @@ export function 글로(v) {
   return 줄.join('\n');
 }
 
+// --작업과 같은 후보를 읽는다. 자료가 없거나 대조하지 못한 장은 변경으로 간주하지 않는다.
+export async function 현재표시(장들,오늘,v,ms,결과들) {
+  const 표시=new Map(), 당일=v.개선?.판단;
+  let 작업오류=0;
+  const 결과표=상태=>({표시,유효성조회:{상태,확인작업:표시.size,작업오류}});
+  if (!v.개선?.분석 || !Array.isArray(오늘?.연결) || 오늘.연결상태 || !당일) return 결과표('기준 자료 없음');
+  const 문항없음=당일.상태==='조회 전' && 당일.문항수===0 &&
+    !오늘.연결.some(r=>['원인','개선','사례'].includes(r.구분));
+  if (!문항없음 && !['성공','일부 변경','일치 없음','기존 기준 유지'].includes(당일.상태)) return 결과표('당일 판단 확인 필요');
+  const 대상=new Set(오늘.연결.map(r=>r.id));
+  let 모음;
+  try { 모음=사례모음(장들,ms,v.화면,결과들); }
+  catch { return 결과표('사례 조회 실패'); }
+  for (const 장 of 장들) {
+    if (!대상.has(장.id) || !['기획됨','설계중','만드는중'].includes(장.머리.상태)) continue;
+    try {
+      const 결과=작업제안(장,v.반복.첫시험,모음);
+      const 값=await 작업판단(장,결과,v.개선.분석,ms);
+      표시.set(장.id,new Set(근거안내(장,결과,값,오늘,당일).map(x=>x.코드)));
+    } catch { 작업오류++; }
+  }
+  return 결과표(작업오류?'작업 대조 실패':'정상');
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === '--판단기록') {
@@ -287,9 +311,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!root || process.env.NODE_TEST_CONTEXT || process.env.CI) {
       console.log(JSON.stringify({상태:'기준 자료 확인 필요'})); process.exitCode=1;
     } else {
-      const v=await 운영보고(반응.판정하기({장부미갱신:true,성과:true,현재ms:ms,보고근거:true}),ms,담당표(),root,async()=>null);
-      console.log(JSON.stringify(판단효과(await 엔진이력(ms),판.판읽기(),ms,root,
-        v.개선?.분석?.사례공유?.적용기록??[]),null,2));
+      const 원본=반응.판정하기({장부미갱신:true,성과:true,현재ms:ms,보고근거:true});
+      const v=await 운영보고(원본,ms,담당표(),root,async()=>null);
+      const 장들=판.판읽기(), 일별=await 엔진이력(ms), 오늘=일별.at(-1);
+      const {표시,유효성조회}=await 현재표시(장들,오늘,v,ms,원본.결과);
+      const 집계=판단효과(일별,장들,ms,root,v.개선?.분석?.사례공유?.적용기록??[],표시);
+      console.log(JSON.stringify({...집계,유효성조회},null,2));
+      if (유효성조회.상태.endsWith('실패')) process.exitCode=1;
     }
   } else if (args.length === 2 && args[0] === '--비교' && !args[1].startsWith('--')) {
     // 시험은 운영 판과 장부에 접근하지 않는 별도 읽기 경로다.

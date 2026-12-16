@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {spawnSync,execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import 판 from '../tools/오리진판.js';
+import {현재표시} from '../tools/오리진성과보고.mjs';
 import 장부 from '../tools/서버자동화/lib/게시장부.cjs';
 import {게시학습,게시분류,게시질의,형식분석} from '../tools/lib/오리진게시학습.mjs';
 import {관련점검} from '../tools/lib/오리진엔진대조.mjs';
@@ -86,6 +87,7 @@ test('4개 업무와 기존 세 가지를 연결하고 보류, 바뀐 후보와 
   assert.equal(추천연결([장],{...개선,판단:{상태:'조회 전',목록:[],문항수:0}},e).length,4);
   const now=근거안내(장,plan,[판단.목록[1],판단.목록[2]],일,판단);
   assert.equal(now.length,5);
+  assert.ok(now.every(x=>x.커밋표식==='[판단 '+x.코드+']'));
   assert.deepEqual(근거안내(장,plan,판단.목록,일,판단).map(x=>x.코드).sort(),now.map(x=>x.코드).sort());
   assert.ok(now.find(x=>x.구분==='사례').적용문구.startsWith('사례적용 '));
   assert.deepEqual(근거안내(장,plan,[],{...일,연결:[]},판단),[]);
@@ -105,6 +107,54 @@ const 적용=(k,분=2)=>({ms:t+분*m,종류:'적음',글:'판단적용 '+code(k)
 const review={ms:t+6*m,날:'2026-12-17',이전:'검수중',상태:'반영됨',덧말:{검수:'고쳐서 통과(2회)'}};
 const 확인=sha=>({sha,ms:t+m});
 const count=(기록,options={},daily=[일])=>효과집계(daily,[{...card(),전체기록:기록}],t+day+9*m,{확인,...options});
+test('당일 자료가 사라지거나 질문을 만들지 못하면 변경으로 확정하지 않는다',async()=>{
+  const v={개선:{분석:{변화:{유형별:[]}},판단},반복:{첫시험:[]},화면:[]};
+  const read=()=>현재표시([{...card(),기록:[]}],일,v,t,[]);
+  const 정상=await read();
+  assert.equal(정상.표시.get(id)?.size,2);
+  assert.equal(정상.유효성조회.상태,'정상');
+  const 실패=await 현재표시([null],일,v,t,[]);
+  assert.equal(실패.유효성조회.상태,'사례 조회 실패');
+  v.개선.판단={상태:'조회 전',문항수:3,목록:[]};
+  const 없음=await read();
+  assert.equal(없음.표시.size,0);
+  assert.equal(없음.유효성조회.상태,'당일 판단 확인 필요');
+  v.개선.판단=판단;
+  v.개선.분석.변화=null;
+  const 오류=await read();
+  assert.equal(오류.표시.size,0);
+  assert.deepEqual(오류.유효성조회,{상태:'작업 대조 실패',확인작업:0,작업오류:1});
+});
+test('당일 표시와 누적 추천을 구분하고 보류한 작업의 과거 적용도 보존한다',()=>{
+  const 표시=new Map([[id,new Set([code('guard'),code('개선')])]]);
+  const daily=[{...일,연결:목록.filter(x=>x.구분!=='사례')}];
+  const q=(장,일별,현재)=>효과집계(일별,[장],t+10*m,{확인,표시:현재});
+  const a=q(card(),[일],표시);
+  assert.equal(a.전체.추천,5);
+  assert.equal(a.현재.추천,2);
+  assert.equal(a.유효성['후보 변경'],3);
+  assert.equal(q(card(),[일],undefined).유효성['확인 필요'],5);
+  assert.equal(q(card(),[일],new Map([[id,new Set()]])).현재.추천,0);
+  const yesterday={...일,날:'2026-12-16',시각:new Date(t-day).toISOString()};
+  const b=q(card(),[yesterday,...daily],표시);
+  assert.equal(b.유효성['지난 추천'],1);
+  assert.equal(b.현재.추천,2);
+  assert.equal(q(card(),[yesterday],표시).유효성['확인 필요'],5);
+  const c=q({...card(),머리:{상태:'보류'},전체기록:[적용('개선'),review]},[일],표시);
+  assert.equal(c.유효성['작업 보류'],5);
+  assert.equal(c.현재.추천,0);
+  assert.equal(c.전체.적용,1);
+  assert.equal(c.검수.수정횟수,2);
+  assert.equal(q({...card(),머리:{상태:'반영됨'}},[일],표시).유효성['단계 종료'],5);
+});
+test('적용 전과 같은 분, 미래 지적을 가르고 같은 작업과 유형의 재지적은 한 번만 센다',()=>{
+  const 이력=new Map([[id,{유형:new Map([['파일 경로',t-m]]),
+    유형시각:new Map([['파일 경로',[t-m,t+2*m+2000,t+3*m,t+4*m,t+day*2]]])}]]);
+  const v=count([적용('원인'),적용('개선'),review],{이력});
+  assert.equal(v.전체.같은유형재지적확인,2);
+  assert.deepEqual(v.지적대조,{작업유형수:1,적용전:1,같은분:1,적용후:2,재지적작업:1});
+  assert.equal(count([적용('개선')],{이력}).지적대조.작업유형수,0);
+});
 test('재추천과 같은 작업에 겹친 시험은 중복을 빼고 이후의 검수 및 재지적을 따로 센다',()=>{
   const 이력=new Map([[id,{유형:new Map([['파일 경로',t+5*m]])}]]);
   const v=count([적용('개선'),적용('guard'),review],{이력},[일,{...일,시각:new Date(t+day).toISOString(),날:'2026-12-18'},e]);
@@ -192,13 +242,36 @@ test('실제 판 형식과 임시 저장소, 검수묶음에서 채택과 수정
   const git=(...a)=>execFileSync('git',['-c','user.name=Sample','-c','user.email=test@example.invalid',
     '-c','commit.gpgSign=false','-c','core.hooksPath=.git/no-hooks',...a],{cwd,env,encoding:'utf8',windowsHide:true}).trim();
   git('init','-q');
-  git('commit','--allow-empty','-qm','sample');
-  const sha=git('rev-parse','HEAD');
-  git('update-ref','refs/remotes/origin/master',sha);
+  const board=join(cwd,'docs','오리진','판');
+  mkdirSync(board,{recursive:true});
+  mkdirSync(join(cwd,'tools'));
+  const planFile=join(board,id+'.md');
+  const planText=['# 작업','## 만들 것','- 위치 \`tools/대상.js\`','## 하지 않을 것','- \`tools/다른.js\`','## 기록',''].join('\n');
+  writeFileSync(planFile,planText);
+  const 저장=(file,msg)=>{
+    if (file) writeFileSync(join(cwd,file),msg+'\\n'+git('status','--porcelain').length);
+    git('add','--','.');
+    git('commit','--allow-empty','-qm',msg);
+    return git('rev-parse','HEAD');
+  };
+  const 표식='작업 [판단 '+code('개선')+']';
+  const unrelated=저장('tools/다른.js',표식);
+  const noTag=저장('tools/대상.js','sample');
+  const empty=저장(null,표식);
+  const sha=저장('tools/대상.js',표식);
+  writeFileSync(planFile,planText.replace('대상.js','다른.js'));
+  const logOnly=저장(null,표식);
+  git('update-ref','refs/remotes/origin/master',logOnly);
   const 이름='origin-'+id,dir=join(cwd,'.tmp','검수',이름);
   mkdirSync(dir,{recursive:true});
   writeFileSync(join(dir,'묶음.json'),JSON.stringify({이름,만든때:new Date(t+4*m).toISOString(),도구:'tools/검수묶음.mjs'}));
   writeFileSync(join(dir,'지적표.json'),JSON.stringify({이름,지적:[{문제:'경로 구분자 오류',등급:'P2',처리:'반영'}]}));
+  for (const [key,offset] of [['before',1],['after',5]]) {
+    const 이름2=이름+'-'+key,d=join(cwd,'.tmp','검수',이름2);
+    mkdirSync(d);
+    writeFileSync(join(d,'묶음.json'),JSON.stringify({이름:이름2,만든때:new Date(t+offset*m).toISOString(),도구:'tools/검수묶음.mjs'}));
+    writeFileSync(join(d,'지적표.json'),JSON.stringify({이름:이름2,지적:Array(2).fill({문제:'경로 구분자 오류',등급:'P2',처리:'반영'})}));
+  }
   const 장=판.장풀기(['# 작업','- 상태: 반영됨','## 기록',
     '- 2026-12-17 15:07 시험: 적음 — 판단적용 '+code('개선')+' '+sha,
     '- 2026-12-17 15:08 시험: 검수중',
@@ -207,6 +280,15 @@ test('실제 판 형식과 임시 저장소, 검수묶음에서 채택과 수정
   assert.equal(v.전체.적용,1);
   assert.equal(v.검수.수정횟수,2);
   assert.equal(v.전체.같은유형재지적확인,1);
+  assert.deepEqual(v.지적대조,{작업유형수:1,적용전:1,같은분:0,적용후:2,재지적작업:1});
+  assert.doesNotMatch(JSON.stringify(v),/대상\.js|다른\.js|경로 구분자 오류/);
+  for (const h of [unrelated,noTag,empty,logOnly]) {
+    const 가짜={...장,전체기록:장.전체기록.map(x=>({...x,글:x.글?.replace(sha,h)}))};
+    const z=판단효과([일],[가짜],t+10*m,cwd,[]);
+    assert.equal(z.전체.적용,0);
+    assert.equal(z.근거확인필요,1);
+    assert.equal(z.검수,null);
+  }
   git('update-ref','-d','refs/remotes/origin/master');
   assert.equal(판단효과([일],[장],t+10*m,cwd,[]).전체.적용,0);
 });
