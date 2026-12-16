@@ -1,6 +1,7 @@
 // 강사진 줄: 누르면 그 자리에서 포트폴리오가 펼쳐진다. 한 번에 한 사람만 열린다.
 // 다른 줄을 열 때 위에서 닫히는 칸 때문에 누른 줄이 화면에서 튀지 않게 그 줄의 화면 위치를 그대로 지킨다.
 (() => {
+  if (typeof document === 'undefined') return;
   const items = [...document.querySelectorAll('.ip-item')];
   if (!items.length) return;
   const set = (target) => items.forEach((it) => {
