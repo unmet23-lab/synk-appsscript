@@ -126,7 +126,9 @@ if(DRY){
   process.on('exit',()=>{try{driver.kill();}catch{}});
   for(let i=0;i<60;i++){try{const r=await fetch(`http://127.0.0.1:${PORT}/status`,{signal:AbortSignal.timeout(3000)});if(r.ok){log('safaridriver 준비');break;}}catch{}await sleep(1000);}
   const wd=async(method,path,body,timeout=120000)=>{
-    const res=await fetch(`http://127.0.0.1:${PORT}${path}`,{method,headers:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(timeout)});
+    const send=()=>fetch(`http://127.0.0.1:${PORT}${path}`,{method,headers:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(timeout)});
+    // 34초 걸린 캡처 바로 뒤의 첫 요청이 끊긴 연결로 나가 떨어진 적이 있다(12-17, iOS 26.5). 두 번 보내도 되는 쪽 열기와 읽기만 한 번 더 보내고, 누름은 다시 보내지 않는다
+    const res=await send().catch(async e=>{if(!/fetch failed/.test(String(e.message))||!/\/(url|execute\/sync)$/.test(path))throw e;log('연결이 끊겨 한 번 더 보냄',path.split('/').pop());await sleep(1500);return send();});
     const json=await res.json().catch(()=>({}));
     if(!res.ok||json?.value?.error)throw new Error(`${method} ${path.replace(/session\/[^/]+/,'session')} → ${res.status} ${json?.value?.error||''} ${String(json?.value?.message||'').slice(0,300)}`);
     return json.value;
@@ -142,7 +144,7 @@ if(DRY){
   if(!s){stopped=String(last);save();process.exit(1);}
   page={
     go:url=>wd('POST',s+'/url',{url},240000),
-    js:async script=>{const run=()=>wd('POST',s+'/execute/sync',{script,args:[]});try{return await run();}catch(e){if(!/fetch failed/.test(String(e.message)))throw e;log('연결이 끊겨 한 번 더 읽음');await sleep(1500);return run();}},
+    js:script=>wd('POST',s+'/execute/sync',{script,args:[]}),
     touch:(x,y,hold=0)=>wd('POST',s+'/actions',{actions:[{type:'pointer',id:'finger',parameters:{pointerType:'touch'},actions:[{type:'pointerMove',duration:0,origin:'viewport',x:Math.round(x),y:Math.round(y)},{type:'pointerDown',button:0},...(hold?[{type:'pause',duration:hold}]:[]),{type:'pointerUp',button:0}]}]}),
     key:v=>wd('POST',s+'/actions',{actions:[{type:'key',id:'keyboard',actions:[{type:'keyDown',value:v},{type:'keyUp',value:v}]}]}),
   };
