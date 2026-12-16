@@ -1,0 +1,11 @@
+file 'M20_0.png'
+duration 0.3
+file 'M20_1.png'
+duration 0.5
+file 'M20_2.png'
+duration 0.5
+file 'M20_3.png'
+duration 0.7
+file 'M20_4.png'
+duration 1.4
+file 'M20_4.png'

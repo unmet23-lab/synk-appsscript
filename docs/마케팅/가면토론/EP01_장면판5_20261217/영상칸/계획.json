@@ -1,0 +1,143 @@
+{
+ "_예산": 200,
+ "M4": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M4",
+  "key": "never holds the sandwich with both hands",
+  "ratio": "16:9"
+ },
+ "M5": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M5",
+  "key": "taps the screen twice",
+  "ratio": "16:9"
+ },
+ "M6": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M6",
+  "key": "a delighted smile spreads",
+  "ratio": "16:9"
+ },
+ "M7": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M7",
+  "key": "presses its flat lid down",
+  "ratio": "16:9"
+ },
+ "M8": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M8",
+  "key": "pulls one cup out of the carrier",
+  "ratio": "16:9"
+ },
+ "M9": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M9",
+  "key": "sips long through the black straw",
+  "ratio": "16:9"
+ },
+ "M11": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M11",
+  "key": "the small brass bell above it jingles",
+  "ratio": "16:9"
+ },
+ "M13": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M13",
+  "key": "she never turns around",
+  "ratio": "16:9"
+ },
+ "M14": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M14",
+  "key": "rolls his lips inward and lowers his hand",
+  "ratio": "16:9"
+ },
+ "M15": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M15",
+  "key": "taps the screen once more",
+  "ratio": "16:9"
+ },
+ "M16": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M16",
+  "key": "only her eyes lift slowly",
+  "ratio": "16:9"
+ },
+ "M17": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M17",
+  "key": "awkward smile",
+  "ratio": "16:9"
+ },
+ "M23": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M23",
+  "key": "lays the tablet face down",
+  "ratio": "16:9"
+ },
+ "M24": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M24",
+  "key": "her smile freezes exactly as it is",
+  "ratio": "16:9"
+ }
+}

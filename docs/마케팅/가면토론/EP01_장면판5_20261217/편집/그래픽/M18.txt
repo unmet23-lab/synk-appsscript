@@ -1,0 +1,3 @@
+file 'M18_0.png'
+duration 5
+file 'M18_0.png'
