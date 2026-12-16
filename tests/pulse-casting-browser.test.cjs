@@ -135,7 +135,7 @@ function fixture() {
   const data = { updated: catalog.updated, industries: catalog.industries, moods: catalog.moods, genderWords: catalog.genderWords || {}, compareShots: catalog.compareShots,
     shareBase: '', groups, solos, models, wallOrder: wallBook.order.filter(c => memberOf[c] || soloOf[c]), wallFirst: wallBook.first };
   const rep = { DATA: JSON.stringify(data).replace(/</g, '\\u003c'), LOGIC: read('site-src/casting-logic.js'), APP: read('site-src/app.js'),
-    STYLE: read('site-src/style.css'), FONTS: '', FAVICON: image, LOGO: logo };
+    STYLE: read('site-src/style.css'), FONTS: '', FAVICON: image, LOGO: logo, UPDATED: String(catalog.updated || '') };
   return { data, html: '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     read('site-src/template.html').replace(/@@([A-Z]+)@@/g, (_, key) => rep[key]) + '</html>' };
 }
@@ -154,7 +154,7 @@ function fixtureEn(fx) {
   const data = { ...fx.data, shareBase: 'https://synk.im/en/pulse/casting/', i18n };
   const svg = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="30" height="40"><rect width="30" height="40" fill="#ddd"/></svg>');
   const rep = { DATA: JSON.stringify(data).replace(/</g, '\\u003c'), LOGIC: read('site-src/casting-logic.js'), APP: read('site-src/app.js'),
-    STYLE: enStylePaths(read('site-src/style.css')), FONTS: '', FAVICON: svg, LOGO: svg };
+    STYLE: enStylePaths(read('site-src/style.css')), FONTS: '', FAVICON: svg, LOGO: svg, UPDATED: String(fx.data.updated || '') };
   return { data, i18n, html: '<!doctype html>' + enHtmlOpen + '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     enAssetPaths(read('site-src/template-en.html')).replace(/@@([A-Z]+)@@/g, (_, key) => rep[key]) + '</html>' };
 }

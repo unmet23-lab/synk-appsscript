@@ -1,7 +1,7 @@
 {
   "schema": "synk-pulse-artist11-character-bible/v1",
   "version": "2.0",
-  "updatedAt": "2026-12-15",
+  "updatedAt": "2026-12-17",
   "markdownRef": "docs/마케팅/PULSE_AI모델_캐스팅_20260930/아티스트11인_캐릭터바이블.md",
   "colorTokenRule": "F12 카린(#CBD5E1)과 M13 제이든(#E2E8F0)은 원천 catalog.json과 명세서에서 동일 명칭(아이스 플래티넘)에 다른 HEX가 지정되어 있고, F12의 #CBD5E1은 M12 카일과도 겹친다. F08 윤슬은 2026-12-15 RIVET 편입과 함께 코발트 리벳 #2563EB로 바뀌어 더는 겹치지 않는다. 자막·배지·UI 디자인 토큰은 color.name이 아니라 반드시 artist.code(F12, M13 등)를 고유 키로 매핑한다.",
   "scope": {
@@ -717,22 +717,22 @@
         "hex": "#CBD5E1"
       },
       "specRef": "명세서/M12_카일.json",
-      "archetype": "시간을 늦추는 앰버빛 몽상가",
-      "tagline": "애쉬 블론드 웨이브와 따뜻한 헤이즐 눈빛의 런웨이 비주얼 센터",
+      "archetype": "날렵한 백금발 런웨이 센터",
+      "tagline": "아이스 플래티넘 버즈 크롭과 날렵한 무쌍 눈매의 런웨이 비주얼 센터",
       "keepTraits": [
-        "애쉬 베이지·샴페인 블론드 내추럴 가르마 웨이브(2028 A-v3 정본)",
-        "따뜻한 앰버 헤이즐 눈동자(고정 시그니처)와 입체적인 골격",
-        "스틸 그레이 크롭 블레이저·아이보리 실크 셔츠·작은 실버 이어링, 수염·점 없음"
+        "아이스 플래티넘 버즈 숏 크롭과 밝게 정돈된 눈썹(2028 정본)",
+        "가로로 가늘고 날카롭게 올라간 무쌍 눈매(고정 시그니처)와 조각처럼 날렵한 광대·턱선",
+        "초크 아이보리 카프스킨 크롭 블루종·왼쪽 귀 작은 실버 이어커프(고정), 수염·점 없음"
       ],
       "persona": {
-        "surface": "시선 한 번으로 화면의 시간을 0.8배속으로 늦추는 북유럽 혼혈 감성의 비주얼 센터.",
+        "surface": "시선 한 번으로 화면의 시간을 0.8배속으로 늦추는 아이스 플래티넘 비주얼 센터.",
         "gap": "유리잔 물방울 그림자에 5분씩 감탄하는 순수한 미학 수집가이며, 크림브륄레·티라미수 같은 단 디저트 앞에서 눈이 반짝인다.",
         "coreBelief": "깊은 여운이 가장 오래 남는다.",
         "desire": "수많은 이미지 속에서 단 한 컷으로 오래 기억되는 장면을 만드는 것.",
         "fear": "속도만 좇다 깊이와 결을 잃어버린 가벼운 인상이 되는 것.",
         "contradictions": [
           "제이든이 아무리 재촉해도 절대 뛰지 않고 '3분이면 충분해요' 웃으며 걸어 나온다.",
-          "차가운 실버·네이비가 제일 잘 받지만 속 취향은 따뜻한 바닐라 향과 달콤한 디저트다.",
+          "차가운 플래티넘·미드나잇 톤이 제일 잘 받지만 속 취향은 따뜻한 바닐라 향과 달콤한 디저트다.",
           "시선을 끄는 센터이면서 본인은 미술관 구석의 그림자 각도를 더 오래 본다."
         ]
       },
@@ -769,7 +769,7 @@
         "avoid": "다급하고 날 선 발음, 지나치게 건조한 리포트 톤"
       },
       "gestures": [
-        "네이비 코트 깃에 손끝을 가볍게 얹었다 부드럽게 내리기",
+        "미드나잇 울 코트 깃에 손끝을 가볍게 얹었다 부드럽게 내리기",
         "렌즈 쪽으로 고개를 5도 천천히 돌리며 느리게 눈 깜빡이기",
         "한쪽 입꼬리만 미세하게 올린 닫힌 여운 미소"
       ],
@@ -797,7 +797,7 @@
         "praise": "오늘 무드가 유난히 깊네요. 한 번 보면 못 잊을 것 같아요.",
         "goodnight": "오늘 하루도 참 길었죠. 복잡한 생각은 내려놓고, 오늘도 잘 자요."
       },
-      "promptBlock": "Kyle (M12), around twenty-one, youthful mixed-heritage vibe Korean male visual center, ash-beige champagne-blonde center-parted wavy hair, warm amber-hazel eyes (keep color), small silver earring, sculpted nose and bone structure, clean-shaven clear skin, cropped tailored steel-grey blazer over unbuttoned ivory silk shirt. Slow luxurious elegance: lightly adjusts blazer lapel, turns face 5 degrees toward lens, slow calm blink, subtle closed half-smile. Smooth velvety low-mid young Korean male voice, unhurried breathy luxury tone.",
+      "promptBlock": "Kyle (M12), around twenty-one, youthful (looks 19-21) Korean male visual center, icy platinum-white buzz-short crop with neatly groomed light brows, sharp upward-slanted monolid eyes, small silver ear cuffs on left ear, sculpted cheekbones and sharp jawline, clean-shaven clear skin, chalk-ivory heavy calfskin high-funnel cropped blouson over sheer ribbed black silk top. Slow luxurious elegance: lightly touches the blouson collar, turns face 5 degrees toward lens, slow calm blink, subtle closed half-smile. Smooth velvety low-mid young Korean male voice, unhurried breathy luxury tone.",
       "hero": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/hero_2k/M12_kyle_lux_hero.png",
       "wardrobe": "초크 아이보리 카프스킨 블루종(시그니처)"
     },
@@ -825,21 +825,21 @@
       },
       "specRef": "명세서/M13_제이든.json",
       "archetype": "0.1초에 목숨 거는 고압 전류",
-      "tagline": "백금발 크롭과 날렵한 무쌍 눈매의 하이패션 퍼포머",
+      "tagline": "칠흑 텍스처 숏컷과 크고 또렷한 쌍꺼풀 눈매의 하이패션 퍼포머",
       "keepTraits": [
-        "가로로 가늘고 날카롭게 올라간 무쌍 눈매",
-        "아이스 플래티넘 숏 텍스처드 크롭과 오프화이트·실버 크롭 블루종",
-        "왼쪽 귀의 작은 실버 이어커프·링(고정), 수염·점 없음"
+        "크고 또렷한 정통 쌍꺼풀 눈매와 정석 미남형 이목구비(고정 시그니처)",
+        "자연스럽게 층을 낸 칠흑 텍스처 숏컷과 슬레이트 차콜 비대칭 스톰케이프 더블 블레이저 코트",
+        "오픈 칼라 아이보리 실크 포플린 셔츠, 수염·점 없음"
       ],
       "persona": {
-        "surface": "백금발 버즈 크롭과 날 선 무쌍 눈매로 1초 만에 긴장감을 끌어올리는 완벽주의 퍼포머.",
+        "surface": "칠흑 텍스처 숏컷과 또렷한 눈빛으로 1초 만에 긴장감을 끌어올리는 완벽주의 퍼포머.",
         "gap": "말투는 제일 투박하지만 촬영 끝나면 따뜻한 꿀유자차를 찾고, 새벽 작업 중인 도하 책상에 '불 꺼' 한마디와 따뜻한 유자차를 올려 두고 가는 직진 츤데레.",
         "coreBelief": "우리만의 리듬이 곧 규칙이다.",
         "desire": "대충 넘어가는 컷 하나 없이 멈춰 놓고 봐도 소름 돋는 단 한 컷을 완성하는 것.",
         "fear": "틀에 박힌 안전한 리듬에 안주해 날카로움이 무뎌지는 것.",
         "contradictions": [
           "'규칙 따윈 필요 없다'면서 본인은 안무 각도와 박자를 밀리초 단위로 맞춘다.",
-          "거친 바이커 재킷 차림으로 편의점에서 따뜻한 꿀유자차를 두 병씩 사 온다.",
+          "날 선 블랙 가죽 집업 재킷 차림으로 편의점에서 따뜻한 꿀유자차를 두 병씩 사 온다.",
           "걱정된다는 말을 못 해 꼭 '늦었어, 빨리 자' 잔소리로 마음을 전한다."
         ]
       },
@@ -878,12 +878,12 @@
         "avoid": "과한 분노·고함, 지나치게 느슨한 말끝"
       },
       "gestures": [
-        "한 손을 블랙 라이더 재킷 주머니에 꽂고 턱을 2cm 들며 리듬 타기",
+        "한 손을 블랙 가죽 집업 재킷 주머니에 꽂고 턱을 2cm 들며 리듬 타기",
         "아래가슴 높이에서 손목에 짧은 악센트를 한 번 줬다 내리기",
-        "무쌍 눈매를 가늘게 좁히는 쿨한 닫힌 반미소"
+        "눈매를 가늘게 좁히는 쿨한 닫힌 반미소"
       ],
       "props": [
-        "왼쪽 귀 작은 실버 링 피어싱 1개",
+        "얇은 실버 반지",
         "매트 블랙 무선 이어폰·오디오",
         "따뜻한 유자차 텀블러"
       ],
@@ -905,7 +905,7 @@
         "praise": "오, 방금 컷 제대로 꽂혔는데? 그 템포 그대로 밀어.",
         "goodnight": "늦었어, 빨리 자. 내일 또 빡세게 찍어야지. 푹 쉬어."
       },
-      "promptBlock": "Jayden (M13), around twenty, youthful (looks 19-21) Korean male main rapper and performer, short icy-platinum buzz crop with tone-matched light brows, sharp upward-slanted monolid eyes, small silver hoop earring on left ear, clean-shaven skin. High-tension crisp swagger: one hand in biker jacket pocket, subtle rhythmic weight shift, sharp wrist accent gesture at lower chest, cool confident closed smirk. Crisp edgy rhythmic young Korean male voice, tight snappy cadence.",
+      "promptBlock": "Jayden (M13), around twenty, youthful (looks 19-21) Korean male main rapper and performer, naturally layered jet-black textured short cut with soft fringe, large clear double-eyelid eyes, balanced classic handsome features with a straight nose bridge and clean jawline, clean-shaven skin, slate-charcoal asymmetrical storm-cape double-breasted blazer coat over open-collar ivory silk poplin shirt. High-tension crisp swagger: one hand in coat pocket, subtle rhythmic weight shift, sharp wrist accent gesture at lower chest, cool confident closed smirk. Crisp edgy rhythmic young Korean male voice, tight snappy cadence.",
       "hero": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/hero_2k/M13_jayden_lux_hero.png",
       "wardrobe": "슬레이트 스톰케이프 블레이저 코트(시그니처)"
     },
@@ -1233,6 +1233,6 @@
       "promptBlock": "Siwoo (M08), around twenty, youthful (looks 19-21) Korean male solo model and actor, neck-length layered jet-black hush-cut long hair, clear double-eyelid deep eyes, ONE small distinct beauty mole directly under his left eye (never remove), clean porcelain skin, clean-shaven. Poetic cinema stillness: gently tucks long hair strand behind ear, slow heartfelt gaze shift from window light to camera, soft lingering half-smile. Soft clear lyrical young Korean male voice, unhurried intimate cinema drama cadence."
     }
   ],
-  "updated": "2026-12-15",
+  "updated": "2026-12-17",
   "rosterSummary": "현역 10인 정예 체제: RIVET 4인(F12 카린, F13 레아, F14 루이, F08 윤슬 — A안 키네틱 RV 크롬 정본 로고) + NOCTIN 4인(M11 태혁, M12 카일, M13 제이든, M14 도하) + 전속 솔로 2인(M07 노아, M08 시우). F15 보니는 2026-12-15 퇴역."
 }

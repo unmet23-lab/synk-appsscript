@@ -404,7 +404,9 @@ ${칸표.줄.map((k) => `| ${k.번호} | ${k.초} | ${k.길이} | ${k.크기} ·
 function 이미지지시문({ 멤버, 일 }) {
   const c = 캐스팅[멤버];
   const 사람 = c.성별 === '남' ? 'man' : 'woman';
-  return `SUBJECT: One young adult ${사람} matching the PULSE casting reference ${c.코드} (${c.사진}) exactly — same face, hair and ${c.색} styling.
+  // 12-17: 멤버 대표 색 이름은 머리색이 아니다. 「hair and 아이스 플래티넘 styling」처럼 붙이면 칠흑 머리인 제이든이 백금발로 구워진다.
+  // 생김새는 참고 사진이 정본이니 영상 지시문처럼 얼굴 · 머리 · 옷을 사진 그대로 두라고만 적는다.
+  return `SUBJECT: One young adult ${사람} matching the PULSE casting reference ${c.코드} (${c.사진}) exactly — same face, hair and outfit as the reference.
 MOMENT: ${일}
 FRAME: Vertical 9:16, eye-level, face in the upper-middle frame with natural headroom, sharp focus on the eyes.
 SETTING: Bright sunlit Seoul daytime location, clean and uncluttered.
