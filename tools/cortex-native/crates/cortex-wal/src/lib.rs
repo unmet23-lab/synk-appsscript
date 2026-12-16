@@ -30,19 +30,25 @@ use std::{
 
 include!(concat!(env!("OUT_DIR"), "/sanctuary.rs"));
 
+static SANCTUARY: LazyLock<regex::RegexSet> = LazyLock::new(|| {
+    regex::RegexSetBuilder::new(RULES)
+        .case_insensitive(true)
+        .build()
+        .expect("sanctuary rules")
+});
+
+#[cfg(windows)]
+pub fn prepare_rules() {
+    LazyLock::force(&SANCTUARY);
+}
+
 fn protected(rel: &str) -> bool {
-    static RE: LazyLock<regex::RegexSet> = LazyLock::new(|| {
-        regex::RegexSetBuilder::new(RULES)
-            .case_insensitive(true)
-            .build()
-            .expect("sanctuary rules")
-    });
     let nfc = ComposingNormalizerBorrowed::new_nfc()
         .normalize(rel)
         .to_lowercase();
     let parent = format!("{nfc}/");
-    RE.is_match(&nfc)
-        || RE.is_match(&parent)
+    SANCTUARY.is_match(&nfc)
+        || SANCTUARY.is_match(&parent)
         || PATHS.iter().any(|p| p.to_lowercase().starts_with(&parent))
         || matches!(nfc.split('/').next(), Some(".git"))
         || nfc.starts_with(".tmp/워커검수루프/")

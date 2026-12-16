@@ -40,6 +40,12 @@ fn main() {
         eprintln!("synk-cortex <cmd> --stdio-json");
         std::process::exit(EXIT_VIOLATION);
     }
+    // A one-shot worker may still be validating the frozen change. Only
+    // compile the static rules here. The request owns all I/O and checks.
+    #[cfg(windows)]
+    if args[0] == "wal-commit" {
+        cortex_wal::prepare_rules();
+    }
     let mut id = String::new();
     let mut input = io::stdin().lock();
     // A stream encryption request has a JSON line followed by length-prefixed bytes.

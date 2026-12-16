@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 pub(super) type Index = BTreeMap<String, Arc<Doc>>;
 
+#[cfg(any(not(windows), test))]
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Snapshot<T> {
     fingerprint: String,
@@ -63,9 +64,51 @@ fn read_index() -> Option<Index> {
     if sha256_reader(&bytes[..]).ok()? != expected {
         return None;
     }
-    let snapshot: Snapshot<Index> = serde_json::from_slice(&bytes).ok()?;
+    decode(&bytes)
+}
+
+// Same JSON object as Snapshot. Compact JSON cannot contain an unescaped
+// newline in a key or value, so groups of sorted entries can be decoded in
+// parallel after checking the file hash. Reject unexpected layouts.
+#[cfg(windows)]
+fn prefix() -> String {
+    format!("{{\"fingerprint\":\"{}\",\"docs\":{{\n", fingerprint())
+}
+
+#[cfg(windows)]
+fn decode(bytes: &[u8]) -> Option<Index> {
+    let body = std::str::from_utf8(bytes)
+        .ok()?
+        .strip_prefix(&prefix())?
+        .strip_suffix("\n}}")?;
+    if body.is_empty() {
+        return Some(Index::new());
+    }
+    let blocks: Vec<_> = body.split(",\n").collect();
+    let groups: Vec<Index> = blocks
+        .into_par_iter()
+        .map(|s| serde_json::from_str(&format!("{{{s}}}")).ok())
+        .collect::<Option<_>>()?;
+    let mut result = Index::new();
+    for group in groups {
+        if group.is_empty() || result.keys().next_back() >= group.keys().next() {
+            return None;
+        }
+        result.extend(group);
+    }
+    Some(result)
+}
+
+#[cfg(any(not(windows), test))]
+fn decode_snapshot(bytes: &[u8]) -> Option<Index> {
+    let snapshot: Snapshot<Index> = serde_json::from_slice(bytes).ok()?;
     (snapshot.fingerprint == fingerprint()).then_some(snapshot.docs)
 }
+#[cfg(not(windows))]
+fn decode(bytes: &[u8]) -> Option<Index> {
+    decode_snapshot(bytes)
+}
+
 pub(super) fn export(docs: &HashMap<String, Arc<Doc>>) -> Result<String, String> {
     let index: BTreeMap<_, _> = docs
         .iter()
@@ -80,11 +123,73 @@ pub(super) fn export(docs: &HashMap<String, Arc<Doc>>) -> Result<String, String>
                     .any(|s| s.eq_ignore_ascii_case("node_modules"))
         })
         .collect();
+    #[cfg(windows)]
+    {
+        let mut result = prefix();
+        let rows: Vec<_> = index.into_iter().collect();
+        for (i, chunk) in rows.chunks(48).enumerate() {
+            if i != 0 {
+                result.push_str(",\n");
+            }
+            let block = serde_json::to_string(&chunk.iter().copied().collect::<BTreeMap<_, _>>())
+                .map_err(|e| e.to_string())?;
+            result.push_str(&block[1..block.len() - 1]);
+        }
+        result.push_str("\n}}");
+        Ok(result)
+    }
+    #[cfg(not(windows))]
     serde_json::to_string(&Snapshot {
         fingerprint: fingerprint(),
         docs: index,
     })
     .map_err(|e| e.to_string())
+}
+
+#[test]
+fn sealed_groups_agree_with_the_portable_reader_and_reject_changed_parsers() {
+    let mut docs = HashMap::new();
+    assert!(decode(export(&docs).unwrap().as_bytes())
+        .unwrap()
+        .is_empty());
+    for n in 0..136 {
+        docs.insert(format!("name,\n\"{n}.js"), Arc::new(Doc::default()));
+    }
+    let rows = export(&docs).unwrap();
+    let loaded = decode(rows.as_bytes()).unwrap();
+    assert_eq!(loaded.len(), docs.len());
+    assert!(loaded == decode_snapshot(rows.as_bytes()).unwrap());
+    let stale = rows.replacen(&fingerprint(), "different", 1);
+    for bad in [stale.as_bytes(), &rows.as_bytes()[..rows.len() - 1]] {
+        assert!(decode(bad).is_none());
+        assert!(decode_snapshot(bad).is_none());
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn different_raw_references_use_only_their_own_lf_bytes() {
+    let dir = std::env::temp_dir().join(format!("solio-variant-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let name = "serve.mjs";
+    let path = dir.join(name);
+    let lf = "const ROOT = argOf('--root') ? path.resolve(argOf('--root'))\n  : process.argv.includes('--dist') ? path.join(HERE, '..', 'dist')\n  : process.argv.includes('--book') ? path.join(HERE, 'build-book')\n  : path.join(HERE, 'build');\n";
+    fs::write(&path, lf.replace('\n', "\r\n")).unwrap();
+    let raw = read(&dir, name, None);
+    let data = export(&HashMap::from([(name.to_owned(), raw)])).unwrap();
+    let cache = decode(data.as_bytes()).unwrap();
+    let sealed = &cache[name];
+    assert!(Arc::ptr_eq(&read(&dir, name, Some(&cache)), sealed));
+    let variant = sealed.lf_variant.as_ref().unwrap();
+    assert!(variant.refs != sealed.refs);
+    fs::write(&path, lf).unwrap();
+    let hit = read(&dir, name, Some(&cache));
+    assert!(Arc::ptr_eq(&hit, variant));
+    assert!(hit.refs == parse(name, lf).refs);
+    fs::write(&path, lf.replace("build", "other")).unwrap();
+    assert_eq!(read(&dir, name, Some(&cache)).parsed_bytes, lf.len());
+    fs::remove_file(path).unwrap();
+    fs::remove_dir(dir).unwrap();
 }
 
 #[test]

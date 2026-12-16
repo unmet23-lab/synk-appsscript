@@ -13,7 +13,7 @@ const {
 } = require('./diff-scope.cjs');
 const {
   labelLowIntegrity, win32Isolate, DEFAULT_BRIDGE_ROOT, lowIntegrityHelper, walDirFor,
-  acquireWalLock, releaseWalLock, writeJsonSync, protectRunDir, commitWithWal, SimulatedCrash,
+  acquireWalLock, releaseWalLock, writeJsonSync, protectRunDir, commitWithWal, prepareSingleCommit, SimulatedCrash,
 } = require('./wal-bridge.cjs');
 
 const crypto = require('node:crypto');
@@ -220,6 +220,7 @@ async function runWorkerReviewLoop(o = {}) {
   let sessionDir = null;
   const result = (code, reason, extra = {}) => ({ code, reason, runId, runDir, sessionDir, log, ...extra });
   let runLock = null;
+  let preparedWal = null;
   try {
     checkStop('entry', ctx);
 
@@ -524,6 +525,10 @@ async function runWorkerReviewLoop(o = {}) {
       if (!findings) throw new LoopExit(EXIT.WORKER, 'review_failed', { round });
       const badFinding = findings.findIndex((f) => !validFinding(f));
       if (badFinding >= 0) throw new LoopExit(EXIT.WORKER, 'review_bad_finding', { round, index: badFinding }); // GE16·GA64
+      // Start only the executable. No change data leaves this process until
+      // all remaining review, repository and frozen-copy checks have passed.
+      if (process.platform === 'win32' && frozenChanges?.length === 1 && !o.__testCrashAfter
+          && !findings.some(isOpen)) preparedWal = prepareSingleCommit();
       checkRepoUntouched('review', round);
       const incomplete = reviewIncompleteReason(rv);
       if (incomplete) throw new LoopExit(EXIT.WORKER, 'review_incomplete', { round, why: incomplete, coverage: rv.coverage ?? rv.범위 ?? null });
@@ -533,6 +538,10 @@ async function runWorkerReviewLoop(o = {}) {
       const unknownSeverity = countUnknownSeverity(openFindings);
       log.push({ step: 'review', round, ...lastCounts, unknownSeverity });
       if (lastCounts.P0 === 0 && lastCounts.P1 < p1Threshold && unknownSeverity === 0) { converged = true; break; }
+      if (preparedWal) {
+        await preparedWal.close();
+        preparedWal = null;
+      }
       if (unknownSeverity) lastCounts = { ...lastCounts, unknownSeverity };
     }
     if (!converged) throw new LoopExit(EXIT.UNCONVERGED, 'not_converged', { counts: lastCounts, maxRounds, p1Threshold });
@@ -560,7 +569,8 @@ async function runWorkerReviewLoop(o = {}) {
       if (!o.keepRunDir) cleanupRun(); // GE7·GA1
       return result(EXIT.PASS, 'no_changes');
     }
-    const commit = commitWithWal({ repoRoot, runId, entries, __testCrashAfter: o.__testCrashAfter });
+    const input = { repoRoot, runId, entries, __testCrashAfter: o.__testCrashAfter };
+    const commit = preparedWal ? await preparedWal.commit(input) : commitWithWal(input);
     log.push({ step: 'wal', code: commit.code, reason: commit.reason, retainedBackupDir: commit.retainedBackupDir });
     if (commit.code !== EXIT.PASS) return result(commit.code, commit.reason || 'wal_conflict', { recovery: commit.recovery });
     if (!o.keepRunDir) cleanupRun();
@@ -571,7 +581,11 @@ async function runWorkerReviewLoop(o = {}) {
     return result(EXIT.WORKER, `internal_error: ${err.message}`);
   } finally {
     // GA60: 내 실행 잠금만 놓는다(폴더째 지워졌으면 할 일 없음)
-    releaseWalLock(runLock);
+    try {
+      if (preparedWal) await preparedWal.close();
+    } finally {
+      releaseWalLock(runLock);
+    }
   }
 }
 

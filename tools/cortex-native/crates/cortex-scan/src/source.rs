@@ -43,6 +43,9 @@ struct Doc {
     digest: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     lf_digest: Option<String>,
+    #[cfg(windows)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lf_variant: Option<Arc<Doc>>,
     refs: Vec<Reference>,
     #[serde(skip_serializing_if = "Option::is_none")]
     kernel: Option<usize>,
@@ -66,20 +69,31 @@ fn read(root: &Path, file: &str, cache: Option<&index::Index>) -> Arc<Doc> {
         }
     };
     let digest = cortex_core::sha256_reader(&data[..]).unwrap();
-    if let Some(doc) = cache
-        .and_then(|c| c.get(file))
-        .filter(|d| d.digest == digest || d.lf_digest.as_ref() == Some(&digest))
-    {
-        return doc.clone();
+    if let Some(doc) = cache.and_then(|c| c.get(file)) {
+        if doc.digest == digest || doc.lf_digest.as_ref() == Some(&digest) {
+            return doc.clone();
+        }
+        #[cfg(windows)]
+        if let Some(lf) = doc.lf_variant.as_ref().filter(|lf| lf.digest == digest) {
+            return lf.clone();
+        }
     }
     let text = String::from_utf8_lossy(&data);
     let mut doc = parse(file, &text);
-    // During export only, prove the LF variant yields exactly the same
-    // extraction before accepting its own full byte digest on Windows.
-    if cfg!(windows) && cache.is_none() && !pkg(file) && text.contains("\r\n") {
+    // Multi-line references can retain the original line endings. Seal the
+    // independent LF extraction when the two documents cannot be shared.
+    #[cfg(windows)]
+    if cache.is_none() && !pkg(file) && text.contains("\r\n") {
         let lf = text.replace("\r\n", "\n");
-        if parse(file, &lf) == doc {
-            doc.lf_digest = Some(cortex_core::sha256_reader(lf.as_bytes()).unwrap());
+        let mut variant = parse(file, &lf);
+        if !variant.failed && variant.errors.is_empty() {
+            let hash = cortex_core::sha256_reader(lf.as_bytes()).unwrap();
+            if variant == doc {
+                doc.lf_digest = Some(hash);
+            } else {
+                variant.digest = hash;
+                doc.lf_variant = Some(Arc::new(variant));
+            }
         }
     }
     doc.digest = digest;
