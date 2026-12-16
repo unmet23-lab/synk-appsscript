@@ -27,7 +27,7 @@ export const NEON_COPY = {
     },
   },
   unitPreview: {
-    guide: '업종에 맞는 기본 단위를 바꿀 수 있으며 입력을 고치면 이전 미리보기 결과는 즉시 숨깁니다.',
+    guide: '입력을 고치면 이전 미리보기는 숨겨집니다.',
     unclassifiedNotice: '업종이 정해지지 않았다면 미분류 질문으로 핵심 조건만 먼저 확인합니다.',
     buttons: {
       changeUnit: '기본 단위 바꾸기',
@@ -626,14 +626,13 @@ function makeTextInput(doc, { label, help, maxLen, numeric, dataAttr, deskId, in
   const id = nextDeskId('inp');
   const wrap = el(doc, 'label', 'sst-field');
   wrap.setAttribute('for', id);
-  wrap.appendChild(el(doc, 'span', '', help ? `${label} (${help})` : label));
+  wrap.appendChild(el(doc, 'span', '', label));
   const inp = el(doc, 'input', 'sdz-input');
   inp.type = inputType;
   inp.setAttribute?.('type', inputType);
   inp.id = id;
   inp.setAttribute('id', id);
   inp.setAttribute('aria-label', label);
-  if (help && inputType === 'text') inp.placeholder = help;
   if (maxLen > 0) {
     inp.maxLength = maxLen;
     inp.setAttribute('maxlength', String(maxLen));
@@ -646,6 +645,12 @@ function makeTextInput(doc, { label, help, maxLen, numeric, dataAttr, deskId, in
   if (deskId) inp.setAttribute('data-desk', deskId);
   inp.value = initVal;
   wrap.appendChild(inp);
+  if (help) {
+    const hint = el(doc, 'span', 'sst-hint', help);
+    hint.setAttribute('id', `${id}-hint`);
+    inp.setAttribute('aria-describedby', `${id}-hint`);
+    wrap.appendChild(hint);
+  }
   return { wrap, inp };
 }
 
@@ -653,7 +658,7 @@ function makeTextArea(doc, { label, help, maxLen, rows = 3, deskId, placeholder 
   const id = nextDeskId('ta');
   const wrap = el(doc, 'label', 'sst-field');
   wrap.setAttribute('for', id);
-  wrap.appendChild(el(doc, 'span', '', help ? `${label} (${help})` : label));
+  wrap.appendChild(el(doc, 'span', '', label));
   const area = el(doc, 'textarea', 'sdz-input');
   area.id = id;
   area.setAttribute('id', id);
@@ -668,6 +673,12 @@ function makeTextArea(doc, { label, help, maxLen, rows = 3, deskId, placeholder 
   if (deskId) area.setAttribute('data-desk', deskId);
   area.value = '';
   wrap.appendChild(area);
+  if (help) {
+    const hint = el(doc, 'span', 'sst-hint', help);
+    hint.setAttribute('id', `${id}-hint`);
+    area.setAttribute('aria-describedby', `${id}-hint`);
+    wrap.appendChild(hint);
+  }
   return { wrap, area };
 }
 
@@ -1641,7 +1652,7 @@ export function createTrialDesk({ doc, api, get } = {}) {
         doc,
         'p',
         'sdz-note',
-        '로그인한 회원은 업종과 단위, 상품, 단가, 수량, 선택 상호를 입력해 결제나 외부 발송 없이 맞춤 견적 미리보기를 확인할 수 있습니다. 일회성 설정 제안가는 49만원이며 월 구독과는 별개입니다.',
+        '업종과 상품, 단가, 수량을 넣고 견적 미리보기를 누르면 결제나 발송 없이 견적이 바로 나옵니다. 설정 제안가는 한 번 49만원이고 월 구독과 따로입니다.',
       ),
     );
     head.appendChild(el(doc, 'p', 'sdz-note', NEON_COPY.unitPreview.guide));
@@ -1676,7 +1687,7 @@ export function createTrialDesk({ doc, api, get } = {}) {
     const fInd = makeSelect(doc, { label: '업종', deskId: 'free-industry', options: industryOptions, initVal: '' });
     const fMeasure = makeTextInput(doc, {
       label: '적용 단위',
-      help: '비우면 자동 또는 1자부터 8자까지',
+      help: '비우면 자동, 8자까지',
       maxLen: 8,
       numeric: false,
       deskId: 'free-unit',
@@ -1684,7 +1695,7 @@ export function createTrialDesk({ doc, api, get } = {}) {
     });
     const fProd = makeTextInput(doc, {
       label: '상품명',
-      help: '견적에 담을 상품 이름을 입력해 주세요',
+      help: '견적에 담을 이름',
       maxLen: 64,
       numeric: false,
       dataAttr: 'data-job-product',
@@ -1692,7 +1703,7 @@ export function createTrialDesk({ doc, api, get } = {}) {
     });
     const fPrice = makeTextInput(doc, {
       label: '단가',
-      help: '1원부터 10억원까지 정수 금액을 입력해 주세요',
+      help: '원 단위 숫자',
       maxLen: 0,
       numeric: true,
       dataAttr: 'data-job-unit',
@@ -1700,7 +1711,7 @@ export function createTrialDesk({ doc, api, get } = {}) {
     });
     const fQty = makeTextInput(doc, {
       label: '수량',
-      help: '1부터 1000까지 정수 수량을 입력해 주세요',
+      help: '1부터 1000까지',
       maxLen: 0,
       numeric: true,
       dataAttr: 'data-job-qty',
@@ -1708,7 +1719,7 @@ export function createTrialDesk({ doc, api, get } = {}) {
     });
     const fBrand = makeTextInput(doc, {
       label: '상호(선택)',
-      help: '필요할 때만 가게나 회사 이름을 입력해 주세요',
+      help: '견적에 넣을 가게 이름',
       maxLen: 64,
       numeric: false,
       dataAttr: 'data-job-brand',
@@ -1773,7 +1784,7 @@ export function createTrialDesk({ doc, api, get } = {}) {
     resultEl.setAttribute('data-desk', 'free-quote-result');
     resultEl.setAttribute('role', 'status');
     resultEl.setAttribute('aria-live', 'polite');
-    resultEl.appendChild(el(doc, 'p', 'sdz-note sst-fb', '업종과 단위를 확인한 뒤 견적 미리보기를 눌러 결과를 확인해 주세요.'));
+    resultEl.appendChild(el(doc, 'p', 'sdz-note sst-fb', '견적 미리보기를 누르면 여기에 결과가 나옵니다.'));
     box.appendChild(resultEl);
 
     const examplesHost = el(doc, 'div');

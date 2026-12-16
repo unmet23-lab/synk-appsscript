@@ -300,14 +300,261 @@ export function createAutoReplyView(host, send, doc = host.ownerDocument) {
     out.append(row);
     return out;
   }
-  function build(sc) {
-    const only = Boolean(sc.briefOnly || sc.brief?.only === true);
-    // 메일 비서 보고가 열려 있으면 오해를 낳는 상단 문구와 설정, 탭을 빼고 보고만 그린다
-    if (sc.stage === 'ready' && ((only && sc.brief) || (!sc.settingsOpen && sc.tab === 'mail' && sc.brief && sc.briefOpen))) {
-      const nav = el('div', 'oss-top ar-brief-nav');
-      nav.append(btn('← 사무실', 'ar-close', '', 'oss-back'));
-      return [nav, ...mailBriefParts(K, sc)];
+  /* ── 메일 비서 일하는 창(2026-12-16) ──
+     보고 조각(office-mail-brief-view.mjs)이 지은 마디를 그대로 받아 자리만 옮긴다. 위 줄(돌아가기, 제목과 연결, 조회 칸), 알림 띠,
+     왼쪽 목록(분류와 메일 줄), 가운데 자세히, 오른쪽 보고 칸, 아래 상태줄(결과 글과 보고 단추)이다. 단추와 칸의 이름, 보내는 동작은 그대로다.
+     글자, 선, 단추 값은 오늘 한 목록(solio-today-list.css)을 따른다. 참고: Linear 받은편지함의 목록과 오른쪽 속성 칸, Front의 줄마다 상태 */
+  const briefOpen = sc => sc?.stage === 'ready' && Boolean((Boolean(sc.briefOnly || sc.brief?.only === true) && sc.brief) || (!sc.settingsOpen && sc.tab === 'mail' && sc.brief && sc.briefOpen));
+  // 보고 조각이 마디마다 붙인 인라인 겉(테두리, 여백)을 걷어 낸다. 숨김(display:none)만 남긴다. 겉은 office-auto-reply.css가 맡는다
+  function plainStyles(root) {
+    for (const n of [root, ...root.querySelectorAll('[style]')]) {
+      if (!n.getAttribute?.('style')) continue;
+      const hide = n.style.display === 'none', gone = n.style.visibility === 'hidden';
+      n.removeAttribute('style');
+      if (hide) n.style.display = 'none';
+      if (gone) n.style.visibility = 'hidden';
     }
+  }
+  const BRIEF_NOTE = ['ar-brief-alert', 'ar-brief-discbox'];
+  const BRIEF_VIEWS = new Set(['', '치프 할 일', '영업 비서', '후속 연락', '완료한 일']);
+  function briefFrame(sc, parts) {
+    const sec = parts.find(n => n?.classList?.contains('ar-brief'));
+    const bar = el('header', 'arc-bar'), back = btn('← 사무실', 'ar-close', '', 'oss-back arc-back');
+    if (!sec) { bar.append(back); return [bar, ...parts]; }
+    plainStyles(sec);
+    const has = (n, c) => n.classList.contains(c);
+    const note = el('div', 'arc-note'), lead = el('div', 'arc-lead'), main = [], side = [], tail = [];
+    let head = null, acts = null, query = null, live = null, filters = null, listWrap = null, detail = null, jump = null, empty = null, accounts = null, reportHead = null;
+    for (const n of [...sec.children]) {
+      if (has(n, 'ar-brief-head')) { head = n.querySelector('.ar-brief-titlebox'); acts = n.querySelector('.ar-brief-headacts'); }
+      else if (has(n, 'ar-brief-accounts')) accounts = n;
+      else if (has(n, 'ar-brief-query')) {
+        query = n.querySelector('.ar-brief-qrow'); live = n.querySelector('[data-fx-live]');
+        const rest = [...n.children].filter(c => c !== query && c !== live);
+        if (rest.length) { const q = el('div', 'arc-sec arc-ask'); q.append(...rest); tail.push(q); }
+      } else if (has(n, 'ar-brief-clearbox') || BRIEF_NOTE.some(c => has(n, c))) note.append(n);
+      else if (has(n, 'ar-brief-filters')) filters = n;
+      else if (has(n, 'ar-brief-grid')) {
+        for (const c of [...n.children]) {
+          if (has(c, 'ar-brief-listwrap')) listWrap = c;
+          else if (has(c, 'ar-brief-detail')) detail = c;
+          else if (has(c, 'ar-brief-jumpbar')) jump = c;
+          else main.push(c);
+        }
+      } else if (has(n, 'ar-brief-empty')) empty = n;
+      else if (has(n, 'ar-brief-jumpbar')) jump = n;
+      else if (has(n, 'ar-brief-reporthead')) reportHead = n;
+      // 분류 바로 아래의 안내 한 줄은 목록을 밀어 내리지 않게 보고 칸 끝으로 보낸다
+      else if (has(n, 'ar-brief-privacy') && filters) tail.push(n);
+      else side.push(n);
+    }
+    bar.append(back);
+    if (head) { head.classList.add('arc-title'); bar.append(head); }
+    if (query) { query.classList.add('arc-query'); bar.append(query); }
+    const foot = el('footer', 'arc-foot');
+    if (!live) live = liveSpot();
+    live.classList.add('arc-live');
+    // 조회 결과와 처리 알림은 조회 칸 바로 아래 한 줄에 둔다(목록보다 앞, 글이 없으면 접힌다)
+    const liveBar = el('div', 'arc-livebar');
+    liveBar.append(live);
+    const keys = el('p', 'arc-keys');
+    keys.setAttribute('aria-hidden', 'true');
+    if (listWrap) keys.append(el('kbd', '', '↑ ↓'), ' 고르기 ', el('kbd', '', 'Enter'), ' 답장 칸 ', el('kbd', '', '오른쪽 클릭'), ' 할 일');
+    foot.append(keys);
+    if (acts) { acts.classList.add('arc-acts'); foot.append(acts); }
+    const out = [bar, liveBar];
+    if (note.children.length) out.push(note);
+    // 보고가 아직 없으면(연결 전, 첫 조회 전) 한 줄 판으로 연결과 조회만 세운다
+    if (!listWrap && !filters && !reportHead) {
+      const start = el('section', 'arc-start');
+      start.setAttribute('aria-label', '메일 비서 시작');
+      // 「위에서 메일함을 연결해 주세요」 안내는 메일함 줄 바로 아래에 둬야 말이 맞는다
+      const ask = [...note.children].filter(n => n.classList.contains('ar-brief-alert') && !n.classList.contains('is-err'));
+      start.append(...[empty, accounts, ...ask, ...side, ...main, ...tail].filter(Boolean));
+      // 처음부터 빈 안내 칸은 넣지 않았으므로 자리가 있을 때만 뺀다(빼는 자리가 -1이면 조회 결과 줄이 사라진다)
+      const noteAt = out.indexOf(note);
+      if (noteAt >= 0 && !note.children.length) out.splice(noteAt, 1);
+      out.push(start, foot);
+      return out;
+    }
+    const body = el('div', 'arc-body'), listPane = el('section', 'arc-list'), detailPane = el('section', 'arc-detail'), sidePane = el('aside', 'arc-side');
+    listPane.setAttribute('aria-label', '메일 목록');
+    detailPane.setAttribute('aria-label', '고른 메일');
+    sidePane.setAttribute('aria-label', '이번 보고');
+    if (filters) {
+      // 보기 다섯(전체, 치프 할 일, 영업 비서, 후속 연락, 완료한 일)은 첫 줄, 상태별 분류는 둘째 줄에 둔다. 단추는 그대로 옮긴다
+      const states = el('div', 'arc-states');
+      states.setAttribute('role', 'group');
+      states.setAttribute('aria-label', '상태');
+      for (const b of [...filters.children]) if (!BRIEF_VIEWS.has(b.dataset?.fxArg ?? '')) states.append(b);
+      filters.classList.add('arc-filters');
+      const head = el('div', 'arc-filterbox');
+      head.append(filters);
+      if (states.children.length) head.append(states);
+      listPane.append(head);
+    }
+    if (jump) listPane.append(jump);
+    if (listWrap) listPane.append(listWrap);
+    else if (empty) listPane.append(empty);
+    if (detail) detailPane.append(detail);
+    detailPane.append(...main);
+    sidePane.append(...[reportHead, ...side, accounts, ...tail].filter(Boolean));
+    body.append(listPane);
+    if (detailPane.children.length) body.append(detailPane); else body.classList.add('arc-nodetail');
+    body.append(sidePane);
+    out.push(body, foot);
+    return out;
+  }
+
+  /* 일하는 창의 손: 칸마다 스크롤 자리를 지키고, 위아래 글쇠로 메일을 고르고, 오른쪽 클릭으로 고른 메일의 할 일을 띄우고,
+     완료로 표시하면 되돌리기 알림을 세운다. 모두 이미 있는 단추를 누르거나 같은 동작(ar-brief-reopen)을 보낸다 */
+  const PANES = ['.arc-list .ar-brief-listwrap', '.arc-list', '.arc-detail', '.arc-side', '.arc-start'];
+  let menu = null, toast = null, toastTimer = 0, undoId = '', doneAsk = '', menuAt = null;
+  const frameOn = () => host.querySelector('.ar-client');
+  const fieldsNow = () => { const f = {}; host.querySelectorAll('[data-fx-f]').forEach(n => { f[n.dataset.fxF] = n.type === 'checkbox' ? (n.checked ? 'on' : '') : n.value; }); return f; };
+  const rows = () => [...host.querySelectorAll('.arc-list .ar-brief-row')];
+  const activeRow = () => host.querySelector('.arc-list .ar-brief-row.is-active');
+  function keepScroll() {
+    const at = {};
+    for (const s of PANES) { const n = host.querySelector(s); if (n) at[s] = n.scrollTop; }
+    return { at, room: host.scrollTop || 0, id: activeRow()?.dataset.fxArg || '' };
+  }
+  function putScroll(was) {
+    if (!frameOn() || !was) return;
+    const id = activeRow()?.dataset.fxArg || '';
+    for (const [s, top] of Object.entries(was.at)) {
+      const n = host.querySelector(s);
+      if (!n) continue;
+      n.scrollTop = s === '.arc-detail' && id !== was.id ? 0 : top;
+    }
+    // 좁은 창은 방 전체가 스크롤하니 보던 자리를 되돌린다
+    if (was.room) host.scrollTop = was.room;
+    // 고른 메일이 그대로면 사람이 넘겨 둔 목록 자리를 지킨다
+    if (id !== was.id) seeRow(activeRow());
+  }
+  // 고른 줄이 목록 칸 밖에 있으면 그 칸만 움직여 보이게 한다(창 전체는 움직이지 않는다)
+  function seeRow(row) {
+    const pane = row?.closest?.('.ar-brief-listwrap');
+    if (!pane || typeof row.getBoundingClientRect !== 'function') return;
+    const r = row.getBoundingClientRect(), p = pane.getBoundingClientRect();
+    if (r.top < p.top) pane.scrollTop -= p.top - r.top + 8;
+    else if (r.bottom > p.bottom) pane.scrollTop += r.bottom - p.bottom + 8;
+  }
+  function stepRow(dir) {
+    const all = rows();
+    if (!all.length) return false;
+    const cur = all.indexOf(activeRow()), next = all[cur < 0 ? 0 : Math.max(0, Math.min(all.length - 1, cur + dir))];
+    if (!next) return false;
+    next.focus?.({ preventScroll: true });
+    // 누르면 좁은 창에서 자세히로 내려가므로, 글쇠로 훑을 때는 고르기만 보낸다(자세히로 가는 것은 Enter)
+    if (!next.classList.contains('is-active')) send({ act: next.dataset.fxAct, arg: next.dataset.fxArg || '', fields: fieldsNow() });
+    seeRow(next);
+    return true;
+  }
+  function toDetail() {
+    const d = host.querySelector('.arc-detail');
+    const t = d?.querySelector('textarea:not([disabled])') || d?.querySelector('.ar-brief-detacts button:not([disabled])') || d?.querySelector('button:not([disabled])');
+    if (t) { t.focus(); return true; }
+    return false;
+  }
+  host.addEventListener('keydown', e => {
+    if (!frameOn() || e.defaultPrevented) return;
+    const t = e.target, typing = /^(?:TEXTAREA|INPUT|SELECT)$/.test(t?.tagName || '') || t?.isContentEditable;
+    if (e.key === 'Escape' && menu) { e.preventDefault(); closeMenu(true); return; }
+    if (menu) return; // 차림표가 떠 있으면 글쇠는 차림표만 움직인다
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && String(e.key).toLowerCase() === 'z' && !typing && toast) { e.preventDefault(); undo(); return; }
+    if (typing || e.ctrlKey || e.metaKey || e.altKey) {
+      if (e.key === 'Escape' && t?.closest?.('.arc-detail')) { e.preventDefault(); activeRow()?.focus(); }
+      return;
+    }
+    const k = /^Key[A-Z]$/.test(e.code || '') ? e.code.slice(3).toLowerCase() : String(e.key || '');
+    if (k === 'ArrowDown' || k === 'j' || k === 'ArrowUp' || k === 'k') {
+      if (!t?.closest?.('.arc-list') && (k === 'ArrowDown' || k === 'ArrowUp')) return;
+      if (stepRow(k === 'ArrowDown' || k === 'j' ? 1 : -1)) { e.preventDefault(); e.stopPropagation(); }
+    } else if (k === 'Enter' && t?.classList?.contains('ar-brief-row') && t.classList.contains('is-active')) {
+      if (toDetail()) e.preventDefault();
+    } else if (k === 'Escape' && t?.closest?.('.arc-detail')) { e.preventDefault(); activeRow()?.focus(); }
+  }, true);
+
+  /* 오른쪽 클릭 차림표: 고른 메일의 자세히에 이미 있는 할 일 단추를 그대로 옮겨 보인다. 누르면 그 단추를 누른다 */
+  function closeMenu(back) { if (!menu) return; menu.remove(); menu = null; if (back) activeRow()?.focus(); }
+  function openMenu(x, y) {
+    closeMenu(false);
+    const src = [...host.querySelectorAll('.arc-detail .ar-brief-detacts button, .arc-detail .ar-brief-compacts button')].filter(b => !b.disabled && b.dataset.fxAct && b.getClientRects().length);
+    if (!src.length) return;
+    menu = el('div', 'arc-menu');
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', '고른 메일 할 일');
+    for (const b of src) {
+      const m = el('button', 'arc-mi', b.textContent.trim());
+      m.type = 'button'; m.setAttribute('role', 'menuitem');
+      m.addEventListener('click', () => { const live = [...host.querySelectorAll('.arc-detail [data-fx-act]')].find(n => n.dataset.fxAct === b.dataset.fxAct && n.dataset.fxArg === b.dataset.fxArg && !n.disabled); closeMenu(false); live?.click(); });
+      menu.append(m);
+    }
+    host.append(menu);
+    const r = host.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
+    // 좁은 창에서는 방 전체가 스크롤하니 넘긴 만큼 더해 누른 자리에 띄운다
+    const sx = host.scrollLeft || 0, sy = host.scrollTop || 0;
+    menu.style.left = sx + Math.max(8, Math.min(x - r.left, r.width - w - 8)) + 'px';
+    menu.style.top = sy + Math.max(8, Math.min(y - r.top, r.height - h - 8)) + 'px';
+    menu.querySelector('button')?.focus();
+  }
+  host.addEventListener('contextmenu', e => {
+    const row = e.target?.closest?.('.arc-list .ar-brief-row');
+    if (!row || !frameOn()) return;
+    e.preventDefault();
+    if (row.classList.contains('is-active')) { openMenu(e.clientX, e.clientY); return; }
+    menuAt = { x: e.clientX, y: e.clientY, id: row.dataset.fxArg };
+    row.focus?.({ preventScroll: true });
+    // 왼쪽으로 누르면 좁은 창에서 자세히로 내려가므로, 오른쪽 클릭은 고르기만 보낸다
+    send({ act: row.dataset.fxAct, arg: row.dataset.fxArg || '', fields: fieldsNow() });
+  });
+  host.addEventListener('keydown', e => {
+    if (!menu || !menu.contains(e.target)) return;
+    const items = [...menu.querySelectorAll('button')], i = items.indexOf(e.target);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus(); }
+    else if (e.key === 'Tab') closeMenu(false);
+  });
+  doc.addEventListener?.('pointerdown', e => { if (menu && !menu.contains(e.target)) closeMenu(false); }, true);
+
+  /* 되돌리기 알림: 완료로 표시가 끝났다는 답(장면의 결과 글)이 오면 띄우고, 같은 메일을 다시 할 일에 넣는 동작을 보낸다 */
+  host.addEventListener('click', e => {
+    const b = e.target?.closest?.('[data-fx-act="ar-brief-done"]');
+    if (b && !b.disabled && frameOn()) doneAsk = b.dataset.fxArg || '';
+  }, true);
+  const timers = doc.defaultView || globalThis;
+  function hideToast() { if (toastTimer) timers.clearTimeout(toastTimer); toastTimer = 0; toast?.remove(); toast = null; undoId = ''; }
+  function undo() {
+    const id = undoId;
+    hideToast();
+    if (id) send({ act: 'ar-brief-reopen', arg: id, fields: fieldsNow() });
+  }
+  function showToast(id) {
+    hideToast();
+    undoId = id;
+    toast = el('div', 'arc-toast');
+    toast.setAttribute('role', 'status');
+    const u = el('button', 'arc-undo', '되돌리기');
+    u.type = 'button';
+    u.addEventListener('click', undo);
+    toast.append(el('span', '', '완료로 옮겼습니다.'), u, el('span', 'arc-tkey', 'Ctrl Z'));
+    host.append(toast);
+    toastTimer = timers.setTimeout(hideToast, 7000);
+  }
+  function afterRender(sc) {
+    const done = sc?.live === '완료로 표시했습니다.';
+    if (!briefOpen(sc)) { closeMenu(false); hideToast(); host.removeAttribute?.('data-live-said'); return; }
+    // 되돌리기 알림이 말한 완료 글만 위 알림 줄에서 접는다 — 다른 글이 오면 바로 다시 보인다
+    if (!done) host.removeAttribute?.('data-live-said');
+    if (doneAsk && done) { showToast(doneAsk); doneAsk = ''; host.setAttribute?.('data-live-said', ''); }
+    else if (doneAsk && sc.live && !sc.busy) doneAsk = '';
+    if (menuAt) { const want = menuAt; menuAt = null; if (activeRow()?.dataset.fxArg === want.id) openMenu(want.x, want.y); }
+  }
+
+  function build(sc) {
+    // 메일 비서 보고가 열려 있으면 오해를 낳는 상단 문구와 설정, 탭을 빼고 보고만 일하는 창으로 그린다
+    if (briefOpen(sc)) return briefFrame(sc, mailBriefParts(K, sc));
+    const only = Boolean(sc.briefOnly || sc.brief?.only === true);
     const parts = [header(sc), say(sc.say)];
     if (sc.stage !== 'ready' || only) return [...parts, liveSpot()];
     parts.push(tabs(sc));
@@ -319,5 +566,14 @@ export function createAutoReplyView(host, send, doc = host.ownerDocument) {
     grid.append(list(sc), sc.detail ? detail(sc, sc.detail) : el('section', 'oss-detail fx-empty', '왼쪽에서 글을 고르면 답장 초안을 봅니다.'));
     return [...parts, grid];
   }
-  return { render: sc => { K.render(sc, build, 'fx ar'); guard(); }, focusHead: K.focusHead };
+  return {
+    render: sc => {
+      const was = frameOn() ? keepScroll() : null;
+      K.render(sc, build, briefOpen(sc) ? 'fx ar ar-client' : 'fx ar');
+      guard();
+      putScroll(was);
+      afterRender(sc);
+    },
+    focusHead: K.focusHead,
+  };
 }

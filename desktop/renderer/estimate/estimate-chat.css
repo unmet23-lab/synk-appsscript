@@ -234,7 +234,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 20px;
-  border-top: 1px solid var(--line-2);
 }
 
 .scx-fields > div {
@@ -313,7 +312,7 @@
 }
 
 .scx-more {
-  border-color: var(--border-strong);
+  border-color: var(--line-2);
 }
 
 .scx-more textarea {
@@ -322,7 +321,7 @@
 
 .scx-more .scx-meta,
 .scx-diff .scx-meta {
-  color: var(--text-soft);
+  color: var(--soft);
   line-height: 1.6;
 }
 
@@ -332,7 +331,7 @@
   gap: 10px;
   min-height: 40px;
   font-size: 14px;
-  color: var(--text);
+  color: var(--ink);
   cursor: pointer;
 }
 
@@ -341,7 +340,7 @@
   width: 18px;
   height: 18px;
   margin: 0;
-  accent-color: var(--text);
+  accent-color: var(--ink);
 }
 
 .scx-check span {
@@ -351,17 +350,17 @@
 .scx-note {
   min-width: 0;
   padding: 10px 12px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--line-2);
   border-radius: 8px;
   background: transparent;
-  color: var(--text);
+  color: var(--ink);
   font-size: 14px;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
 
 .scx-note.is-strong {
-  border-color: var(--text);
+  border-color: var(--ink);
   font-weight: 600;
 }
 
@@ -379,7 +378,7 @@
   margin: 0;
   font-size: 14px;
   font-weight: 700;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .scx-diff-list {
@@ -394,17 +393,17 @@
 .scx-diff-list li {
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 8px;
-  color: var(--text-soft);
+  color: var(--soft);
   font-size: 13px;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
 
 .scx-diff-list li.is-changed {
-  border-color: var(--text);
-  color: var(--text);
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
 .scx-diff-list strong {
@@ -831,7 +830,7 @@
 .scx .slrn-low .slrn-neg,.scx .slrn-save .slrn-neg{text-decoration:none}
 .scx .slrn-low dd.slrn-ft{color:var(--sbo-mute);font-weight:500}
 .scx .slrn-ft>.slrn-was,.scx .slrn-ft>.slrn-now{white-space:nowrap;font-variant-numeric:tabular-nums}
-.scx .slrn-ft>.slrn-now{font-size:15px;font-weight:800;color:var(--text)}
+.scx .slrn-ft>.slrn-now{font-size:15px;font-weight:800;color:var(--ink)}
 .scx .slrn-low dd.slrn-ft.slrn-key{font-size:14px;line-height:1.4}
 .scx .slrn-low dd.slrn-key>.slrn-now{font-size:20px;line-height:1.2;color:var(--gold-strong)}
 .scx .slrn-low dd.slrn-neg>.slrn-now,.scx .slrn-low dd.slrn-neg>.slrn-tail{color:#ffd0d0}
@@ -1413,3 +1412,149 @@
 .scx .sbo .sptime-choices>li:last-child::before{top:0;bottom:auto;height:25px}
 .scx .sbo .sptime-choices>li:only-child::before{display:none}
 .scx .sbo .sptime-choices>li::after{top:25px}
+
+/* 2026-12-16 메신저 주문을 업무 클라이언트로: 넓은 화면은 왼쪽에 주문 입력, 이어 붙이기, 가게 장부를 차례로 두고
+   오른쪽 정리 결과 칸은 스크롤해도 제자리에 남는다. 요소와 순서, 동작은 그대로 둔다 */
+.p-one #scx-host {
+  max-width: none;
+}
+
+@media (min-width: 1100px) {
+  #scx-host .scx-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
+    column-gap: 0;
+    row-gap: 0;
+    align-items: start;
+  }
+  #scx-host .scx-grid {
+    display: contents;
+  }
+  #scx-host .scx-status {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    padding-bottom: 14px;
+  }
+  #scx-host .scx-body > .scx-warn.scx-err {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-bottom: 14px;
+  }
+  #scx-host .scx-grid > .scx-panel:first-child {
+    grid-column: 1;
+    grid-row: 3;
+    padding: 0 36px 28px 0;
+  }
+  #scx-host .scx-body > .scx-more {
+    grid-column: 1;
+    grid-row: 4;
+    padding: 0 36px 28px 0;
+  }
+  #scx-host .scx-body > .scx-rules {
+    grid-column: 1;
+    grid-row: 5;
+    margin: 0 36px 0 0;
+  }
+  #scx-host .scx-grid > .scx-panel:nth-child(2) {
+    grid-column: 2;
+    grid-row: 3 / 8;
+    position: sticky;
+    top: 12px;
+    align-self: start;
+    height: calc(100vh - 150px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 0 0 20px 36px;
+    border-left: 1px solid var(--line-2);
+  }
+  #scx-host .scx-body > .sbo {
+    grid-column: 1;
+    grid-row: 7;
+    width: auto;
+    margin: 36px 36px 0 0;
+  }
+}
+
+/* 결과 칸 안내는 상자 없이 점과 글로. 확인할 것은 호박색 점, 막힌 것은 빨간 점 */
+.scx .scx-warn {
+  position: relative;
+  padding: 0 0 0 16px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink-3);
+}
+.scx .scx-warn::before {
+  content: "";
+  position: absolute;
+  top: .62em;
+  left: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d29922;
+}
+.scx .scx-warn.scx-err::before {
+  background: #ff5d4f;
+}
+.scx .scx-warn.scx-err {
+  color: var(--late-ink);
+}
+.scx .scx-summary {
+  color: var(--mute);
+  font-size: 13.5px;
+}
+
+/* 가게 장부: 금색과 베이지 종이를 걷고 흰 채움 단추와 검정 판으로 맞춘다 */
+.scx .sbo {
+  --gold: #fff;
+  --gold-strong: #fff;
+  --gold-soft: rgba(255, 255, 255, .07);
+  --sbo-gold: #fff;
+}
+.scx .sbo .sbo-primary:not(:disabled) {
+  color: #0b0b0b;
+}
+/* 아직 누를 수 없는 주 단추는 흰 채움을 걷어 누를 수 있는 단추와 구분한다 */
+.scx .sbo :is(.slrn-kit, .slrn-low, .spdf) .sbo-primary:disabled {
+  border-color: transparent;
+  background: rgba(255, 255, 255, .07);
+  color: var(--mute);
+}
+.scx .sbo > .sbo-sec > .sbo-sum {
+  min-height: 44px;
+  padding-top: 11px;
+  padding-bottom: 11px;
+  font-size: 14.5px;
+}
+.scx .sbo .sbo-tag {
+  padding: 0;
+  border: 0;
+  color: var(--mute);
+}
+.scx .sbo .sbo-tag.is-strong {
+  color: #fff;
+  font-weight: 700;
+}
+.scx .swrk-stat.is-hot,
+.scx .swrk .sbo-tag.is-strong,
+.scx .swrk-state.is-hot,
+.scx .swrk-fin {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--late-ink);
+  font-weight: 700;
+}
+.scx .sbo .splots-plan .splots-tbl {
+  --sbo-mute: var(--mute);
+  --sbo-line: var(--line-2);
+  color: #fff;
+  background: none;
+}
+.scx .sbo .splots-plan .splots-meter::-webkit-meter-bar {
+  background: rgba(255, 255, 255, .12);
+}
+.scx .sbo .splots-plan .splots-meter::-webkit-meter-optimum-value {
+  background: #fff;
+}

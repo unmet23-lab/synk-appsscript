@@ -1301,3 +1301,40 @@ test('금액이 겹친 통화에만 두 가지 해결 방법을 알리고 새로
   await tick();
   assert.deepEqual(boxes().map(isOverlap),[false,false]);
 });
+
+test('맨 위 숫자 띠의 지출과 차액은 아래 통합 집계와 같고, 확인할 영수증이 남으면 금액 대신 확인할 일을 말한다', async () => {
+  const env = createFakeEnv('2026-12-14T09:00:00.000Z');
+  const host = env.createHost();
+  const total = {currency:'KRW',sales:'3860000',outstanding:'0',overdue:'0',expenses:'0',fees:'58300',balance:'3801700',
+    contract:'3860000',received:'0',refunds:'0',returned:'0',credit:'0',net:'0'};
+  const row = {currency:'KRW',sales:'3860000',net:'0',fees:'58300',manual:'0',paid:'1184000',refunds:'0',spend:'1184000',
+    cashLeft:'0',salesLeft:'2617700',hasSales:true,provisional:false,checks:[],conflicts:0,example:null,count:1};
+  let flow = {source:'ready',rows:[row]};
+  const view = mountRevenue(host, {
+    revenue: async (action, owner, input) => makeSnapshot({month:input.month||'2026-12',totals:[total],entries:[],issues:[],departments:[],totalEntries:0,
+      flow: flow && {...flow,month:input.month||'2026-12'}}),
+  });
+  const reload = async () => { host.button('새로고침').dispatchEvent(new Event('click')); await tick(); };
+  await view.show('member-a');
+  host.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  await tick();
+  assert.match(host.textContent, /지출 ₩1,184,000 직접 비용과 영수증/);
+  assert.match(host.textContent, /차액 ₩2,617,700 지출과 수수료를 뺀 매출/);
+  const band = () => host.textContent.match(/2026년 12월 [^]*?거래 내역/)[0];
+  assert.doesNotMatch(band(), /잠정/);
+  flow = {source:'ready',rows:[{...row,provisional:true,unknownCount:1}]};
+  await reload();
+  assert.match(band(), /2026년 12월 잠정/);
+  flow = {source:'ready',rows:[]};
+  await reload();
+  assert.match(band(), /이 달에 적은 비용과 영수증/);
+  assert.doesNotMatch(band(), /영수증은 아직 빼지 않은/);
+  flow = {source:'ready',rows:[{...row,conflicts:1,paid:null,refunds:null,spend:null,cashLeft:null,salesLeft:null}]};
+  await reload();
+  assert.match(host.textContent, /지출 확인 후 표시 영수증 중복 확인 필요/);
+  assert.match(host.textContent, /차액 확인 후 표시 직접 적은 비용 ₩0/);
+  flow = null;
+  await reload();
+  assert.match(host.textContent, /차액 ₩3,801,700 영수증은 아직 빼지 않은 매출/);
+  view.dispose();
+});

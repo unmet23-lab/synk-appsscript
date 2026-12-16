@@ -372,7 +372,7 @@ export function agendaErrorSay(res) {
 }
 
 const RESULT_META = Object.freeze({
-  pending: { label: '예정됨', tone: 'warn' },
+  pending: { label: '예정됨', tone: 'muted' },
   requested: { label: '요청 완료', tone: 'info' },
   completed: { label: '진행 완료', tone: 'ok' },
   declined: { label: '상대방 거절', tone: 'danger' },
@@ -566,6 +566,7 @@ export function createSolioAgenda({
       confirmAllowId: '',
       confirmRemoveCopyId: '',
       cancelledCopyPromptId: '',
+      undoCancelId: '',
       writeConsent: false,
       settingsDirty: false,
     };
@@ -722,15 +723,16 @@ export function createSolioAgenda({
   formBody.append(cmdField, titleField, dtGrid, extraToggleBtn, extraBox, timeChangeWarn, formActRow, previewHost);
   formSec.append(formHeadBtn, formBody);
 
-  /* 2) 등록된 약속 목록 및 선택 상세 섹션 */
-  const listSec = mk('section', 'ag-subsec');
+  /* 2) 앞으로 7일 판, 등록된 약속 목록, 선택 상세(넓으면 목록과 상세를 나란히) */
+  const listSec = mk('section', 'ag-subsec ag-plan');
   const listHead = mk('div', 'ag-actions ag-actions-between');
   const listTitleEl = mk('span', 'ag-subhead-t', '등록된 약속');
   const reloadListBtn = mkBtn('목록 새로 읽기', 'ag-btn', 'reload-list');
   listHead.append(listTitleEl, reloadListBtn);
-  const listHost = mk('div');
-  const detailHost = mk('div');
-  listSec.append(listHead, listHost, detailHost);
+  const weekHost = mk('div', 'ag-weekhost');
+  const listHost = mk('div', 'ag-listhost');
+  const detailHost = mk('div', 'ag-detailhost');
+  listSec.append(listHead, weekHost, listHost, detailHost);
 
   /* 3) 회사 공간 전용 Google 달력 연결 섹션 (개인 공간에서는 완전히 숨기고 비움) */
   const calSec = mk('section', 'ag-subsec');
@@ -810,7 +812,8 @@ export function createSolioAgenda({
   setBody.append(enabledRow, setGrid1, setGrid2, pauseHost, setActRow);
   setSec.append(setHeadBtn, setBody);
 
-  bodyEl.append(feedbackBox, briefEl, formSec, listSec, calSec, setSec);
+  // 펼치면 이번 주 판과 고른 약속부터 보이고, 새 약속 등록은 그 아래에 둔다
+  bodyEl.append(feedbackBox, briefEl, listSec, formSec, calSec, setSec);
   root.append(foldBtn, bodyEl);
 
   /* ── 폼 값 읽기 / 쓰기 헬퍼 ── */
@@ -1077,6 +1080,105 @@ export function createSolioAgenda({
     return sp;
   }
 
+  /* 앞으로 7일 판: 날마다 잡힌 약속과 평일 업무 시간(9시부터 18시, 점심 한 시간 제외, 시간 후보 계산과 같은 틀)의 빈 시간 */
+  function eventTone(ev) {
+    if (ev.cancelled) return 'muted';
+    if (ev.declined || ev.sync === 'conflict' || ev.sync === 'error') return 'bad';
+    if (ev.result === 'completed') return 'ok';
+    if (ev.result === 'requested' || ev.sync === 'pending') return 'warn';
+    return '';
+  }
+  function eventStateWord(ev) {
+    if (ev.cancelled) return '취소됨';
+    if (ev.declined) return '상대방 거절';
+    if (ev.sync === 'conflict' || ev.sync === 'error') return (SYNC_META[ev.sync] || SYNC_META.local).label;
+    return (RESULT_META[ev.result] || RESULT_META.pending).label;
+  }
+  function freeWords(minutes) {
+    const total = Math.round(minutes);
+    if (total <= 0) return '빈 시간 없음';
+    const h = Math.floor(total / 60), m = total % 60;
+    return `빈 시간 ${h ? `${h}시간` : ''}${h && m ? ' ' : ''}${m ? `${m}분` : ''}`;
+  }
+  function paintWeek() {
+    const weekFocus = captureFocusIn(weekHost);
+    weekHost.replaceChildren();
+    if (!st.loaded) return;
+    const zone = validZone(st.zone, defaultZone());
+    const nowMs = Date.now();
+    const todayStr = partsInZone(nowMs, zone)?.dateStr;
+    if (!todayStr) return;
+    const [ty, tm, tdd] = todayStr.split('-').map(Number);
+    const box = mk('div', 'ag-week');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', '앞으로 7일 일정');
+    const cap = mk('div', 'ag-week-cap');
+    cap.append(mk('span', 'ag-week-title', '앞으로 7일'), mk('span', 'ag-week-note', '빈 시간은 평일 9시부터 18시 기준'));
+    const grid = mk('div', 'ag-week-grid');
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(Date.UTC(ty, tm - 1, tdd + i));
+      const dateStr = d.toISOString().slice(0, 10);
+      const wd = d.getUTCDay();
+      const col = mk('div', 'ag-day');
+      if (i === 0) col.dataset.today = 'true';
+      if (wd === 0 || wd === 6) col.dataset.off = 'true';
+      const head = mk('div', 'ag-day-head');
+      head.append(mk('span', 'ag-day-name', i === 0 ? '오늘' : '일월화수목금토'[wd]), mk('span', 'ag-day-num', String(d.getUTCDate())));
+      const dayEvents = st.events
+        .filter(ev => partsInZone(ev.start, zone)?.dateStr === dateStr)
+        .sort((a, b) => a.start - b.start);
+      // 주말에 문을 여는 가게도 있어 쉬는 날이라고 단정하지 않는다
+      const onDay = dayEvents.filter(ev => !ev.cancelled && !ev.declined).length;
+      let freeText = onDay ? `약속 ${onDay}건` : '주말';
+      if (wd !== 0 && wd !== 6) {
+        let free = 0;
+        for (const [a0, b0] of [['09:00', '12:00'], ['13:00', '18:00']]) {
+          let a = epochFromZoneInputs(dateStr, a0, zone);
+          const b = epochFromZoneInputs(dateStr, b0, zone);
+          if (a === null || b === null) continue;
+          if (i === 0) a = Math.max(a, nowMs);
+          if (b <= a) continue;
+          const busy = dayEvents
+            .filter(ev => !ev.cancelled && !ev.declined)
+            .map(ev => [Math.max(a, ev.start - ev.before * 60000), Math.min(b, ev.end + ev.after * 60000)])
+            .filter(([s, t]) => t > s)
+            .sort((x, y) => x[0] - y[0]);
+          let cur = a, used = 0;
+          for (const [s, t] of busy) {
+            if (t <= cur) continue;
+            used += t - Math.max(s, cur);
+            cur = Math.max(cur, t);
+          }
+          free += (b - a - used) / 60000;
+        }
+        freeText = freeWords(free);
+      }
+      head.append(mk('span', 'ag-day-free', freeText));
+      col.append(head);
+      const blocks = mk('div', 'ag-day-list');
+      for (const ev of dayEvents) {
+        const b = mk('button', 'ag-block');
+        b.type = 'button';
+        b.dataset.agAct = 'select-event';
+        b.dataset.agArg = ev.id;
+        b.setAttribute('aria-current', String(ev.id === st.selectedId));
+        const tone = eventTone(ev);
+        if (tone) b.dataset.tone = tone;
+        if (ev.cancelled) b.dataset.cancelled = 'true';
+        // 날짜 칸과 빈 시간이 모두 이 판의 시간대로 나뉘므로 시각도 같은 시간대로 적는다
+        const time = partsInZone(ev.start, zone)?.timeStr || '';
+        b.setAttribute('aria-label', `${time} ${ev.title}, ${eventStateWord(ev)}`);
+        b.append(mk('span', 'ag-block-time', time), mk('span', 'ag-block-title', ev.title));
+        blocks.append(b);
+      }
+      col.append(blocks);
+      grid.append(col);
+    }
+    box.append(cap, grid);
+    weekHost.append(box);
+    restoreFocusIn(weekHost, weekFocus);
+  }
+
   function paintListAndDetail() {
     const listFocus = captureFocusIn(listHost);
     const detailFocus = captureFocusIn(detailHost);
@@ -1089,18 +1191,20 @@ export function createSolioAgenda({
     reloadListBtn.disabled = locked || st.loading;
 
     if (st.loading && !st.loaded) {
+      weekHost.replaceChildren();
       listHost.append(mk('p', 'ag-hint', '약속 목록을 불러오는 중입니다.'));
       return;
     }
 
-    if (!st.events.length) {
-      listHost.append(mk('p', 'ag-hint', '등록된 약속이 없습니다. 위에서 새 약속을 등록해 보세요.'));
-      return;
-    }
-
-    if (!st.selectedId || !st.events.some(e => e.id === st.selectedId)) {
+    if (st.events.length && (!st.selectedId || !st.events.some(e => e.id === st.selectedId))) {
       const firstActive = st.events.find(e => !e.cancelled) || st.events[0];
       st.selectedId = firstActive ? firstActive.id : '';
+    }
+    paintWeek();
+
+    if (!st.events.length) {
+      listHost.append(mk('p', 'ag-hint', '등록된 약속이 없습니다. 아래에서 새 약속을 등록해 보세요.'));
+      return;
     }
 
     const ul = mk('ul', 'ag-list');
@@ -1484,6 +1588,12 @@ export function createSolioAgenda({
       const cls = st.noticeTone === 'ok' ? 'ag-msg ag-msg-ok' : st.noticeTone === 'warn' ? 'ag-msg ag-msg-warn' : 'ag-msg ag-msg-info';
       const p = mk('p', cls, st.notice);
       p.setAttribute('role', 'status');
+      // 방금 취소한 약속은 알림 줄에서 바로 되돌린다(Ctrl Z와 같은 일)
+      const undoEv = st.undoCancelId && st.notice.startsWith('약속을 취소했습니다') ? st.events.find(e => e.id === st.undoCancelId && e.cancelled) : null;
+      if (undoEv) {
+        p.classList.add('ag-msg-undo');
+        p.append(mkBtn('되돌리기', 'ag-undo', 'restore-event', undoEv.id, st.busy || st.connectBusy));
+      }
       feedbackBox.append(p);
     }
     if (st.compartment === 'company' && st.cancelledCopyPromptId) {
@@ -2241,6 +2351,7 @@ export function createSolioAgenda({
       (afterEv ? hasRemoteCopyState(afterEv.sync) : hadCopyBefore) || res.copyRemains === true || res.remoteCopy === true
     );
     st.selectedId = id;
+    st.undoCancelId = id;
     if (copyRemains && (!afterEv || hasRemoteCopyState(afterEv.sync))) {
       st.cancelledCopyPromptId = id;
       st.notice = '약속을 취소했습니다. Google 달력에 남은 사본의 삭제 여부를 선택해 주세요.';
@@ -2250,6 +2361,12 @@ export function createSolioAgenda({
       st.noticeTone = 'info';
     }
     paint();
+    // 누른 단추가 다시 그려지며 사라진다. 초점을 잃었으면 고른 줄로 데려와 바로 Ctrl Z로 되돌릴 수 있게 한다
+    const at = doc.activeElement;
+    if (!at || at === doc.body) {
+      const back = selectedPick(listHost) || feedbackBox.querySelector('.ag-undo:not([disabled])');
+      try { back?.focus({ preventScroll: true }); } catch { back?.focus?.(); }
+    }
     if (st.preview) await refreshOpenPreviewIfNeeded();
   }
 
@@ -2257,6 +2374,7 @@ export function createSolioAgenda({
     const res = await runMutation('restore', { id }, { notifyToday: true });
     if (!res || !res.ok) return;
     if (st.cancelledCopyPromptId === id) st.cancelledCopyPromptId = '';
+    if (st.undoCancelId === id) st.undoCancelId = '';
     st.selectedId = id;
     st.notice = '취소했던 약속을 복원했습니다.';
     st.noticeTone = 'ok';
@@ -2737,17 +2855,127 @@ export function createSolioAgenda({
     }
   };
 
+  /* 손에 붙는 조작: 판과 목록에서 방향키로 약속 고르기, Enter로 상세 첫 단추, 오른쪽 클릭 차림표, 취소 뒤 Ctrl Z 되돌리기 */
+  let agMenu = null;
+  function closeAgMenu(back = false) {
+    if (!agMenu) return false;
+    const from = agMenu.from;
+    agMenu.el.remove();
+    agMenu = null;
+    if (back && from?.isConnected) { try { from.focus({ preventScroll: true }); } catch { from.focus?.(); } }
+    return true;
+  }
+  function selectedPick(host) {
+    return [...host.querySelectorAll('[data-ag-act="select-event"]')].find(b => b.dataset.agArg === st.selectedId) || null;
+  }
+  function openAgMenu(x, y, from) {
+    closeAgMenu();
+    const acts = [...detailHost.querySelectorAll('.ag-detail > .ag-actions button, .ag-detail .ag-draft .ag-actions button')]
+      .filter(b => !b.disabled && !b.hidden && b.dataset.agAct);
+    if (!acts.length) return;
+    const el = mk('div', 'ag-menu');
+    el.setAttribute('role', 'menu');
+    for (const b of acts) {
+      const it = mk('button', 'ag-mi', b.textContent);
+      it.type = 'button';
+      it.setAttribute('role', 'menuitem');
+      it.dataset.menuAct = b.dataset.agAct;
+      it.dataset.menuArg = b.dataset.agArg || '';
+      if (b.classList.contains('ag-btn-danger')) it.dataset.tone = 'bad';
+      el.append(it);
+    }
+    root.append(el);
+    const vw = doc.defaultView?.innerWidth || 1440, vh = doc.defaultView?.innerHeight || 900;
+    const r = el.getBoundingClientRect?.() || { width: 0, height: 0 };
+    el.style.left = `${Math.max(8, Math.min(x, vw - (r.width || 200) - 8))}px`;
+    el.style.top = `${Math.max(8, Math.min(y, vh - (r.height || 200) - 8))}px`;
+    agMenu = { el, from };
+    try { el.querySelector('.ag-mi')?.focus({ preventScroll: true }); } catch { /* 초점 실패는 무시 */ }
+  }
+  const onMenuClick = e => {
+    const it = e.target?.closest?.('.ag-mi');
+    if (!it || !agMenu?.el.contains(it)) return;
+    e.stopPropagation();
+    const real = [...detailHost.querySelectorAll('[data-ag-act]')].find(b => b.dataset.agAct === it.dataset.menuAct && (b.dataset.agArg || '') === it.dataset.menuArg && !b.disabled);
+    closeAgMenu(true);
+    real?.click();
+  };
+  const onContextMenu = e => {
+    const pick = e.target?.closest?.('.ag-block, .ag-item-btn');
+    if (!pick || !root.contains(pick) || pick.disabled) return;
+    e.preventDefault();
+    // 고르면 판을 다시 그려 누른 단추가 떨어져 나가므로 어느 판이었는지 먼저 본다
+    const inWeek = !!pick.closest('.ag-weekhost');
+    if (pick.dataset.agArg !== st.selectedId) pick.click();
+    const again = selectedPick(inWeek ? weekHost : listHost) || pick;
+    openAgMenu(e.clientX, e.clientY, again);
+  };
+  const onOutside = e => { if (agMenu && !agMenu.el.contains(e.target)) closeAgMenu(); };
+  doc.addEventListener?.('pointerdown', onOutside, true);
+
   const onKeyDown = e => {
     if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter' && e.target === cmdInput && !st.busy && !st.connectBusy && !st.voiceBusy) {
       e.preventDefault();
       void handleParse();
+      return;
+    }
+    if (agMenu) {
+      const items = [...agMenu.el.querySelectorAll('.ag-mi')];
+      const at = items.indexOf(doc.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAgMenu(true); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const next = items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length] || items[0];
+        try { next?.focus({ preventScroll: true }); } catch { next?.focus?.(); }
+        return;
+      }
+      if (e.key === 'Tab') closeAgMenu();
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      const undo = feedbackBox.querySelector('.ag-undo:not([disabled])');
+      if (undo) { e.preventDefault(); undo.click(); }
+      return;
+    }
+    const pick = e.target?.closest?.('.ag-block, .ag-item-btn');
+    if (!pick || !root.contains(pick)) return;
+    const inWeek = !!pick.closest('.ag-weekhost');
+    const keys = inWeek ? ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] : ['ArrowUp', 'ArrowDown'];
+    if (keys.includes(e.key)) {
+      const all = [...(inWeek ? weekHost : listHost).querySelectorAll(inWeek ? '.ag-block' : '.ag-item-btn')].filter(b => !b.disabled);
+      const i = all.indexOf(pick);
+      const next = all[i + (e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1)];
+      e.preventDefault();
+      if (!next) return;
+      next.click();
+      const now = selectedPick(inWeek ? weekHost : listHost) || next;
+      try { now.focus({ preventScroll: true }); } catch { now.focus?.(); }
+      now.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      return;
+    }
+    if (e.key === 'Enter' && pick.dataset.agArg === st.selectedId) {
+      const first = detailHost.querySelector('.ag-detail button:not([disabled])');
+      if (first) {
+        e.preventDefault();
+        first.scrollIntoView?.({ block: 'nearest' });
+        try { first.focus({ preventScroll: true }); } catch { first.focus?.(); }
+      }
+      return;
+    }
+    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+      e.preventDefault();
+      const r = pick.getBoundingClientRect?.() || { left: 0, bottom: 0 };
+      openAgMenu(r.left + 12, r.bottom - 4, pick);
     }
   };
 
   root.addEventListener('input', onFormInput);
   root.addEventListener('change', onFormInput);
   root.addEventListener('click', onClick);
+  root.addEventListener('click', onMenuClick, true);
+  root.addEventListener('contextmenu', onContextMenu);
   root.addEventListener('keydown', onKeyDown);
 
   /* ── 외부(solio-chief-view.mjs) 제어 API ── */
@@ -2882,7 +3110,11 @@ export function createSolioAgenda({
       root.removeEventListener('input', onFormInput);
       root.removeEventListener('change', onFormInput);
       root.removeEventListener('click', onClick);
+      root.removeEventListener('click', onMenuClick, true);
+      root.removeEventListener('contextmenu', onContextMenu);
       root.removeEventListener('keydown', onKeyDown);
+      doc.removeEventListener?.('pointerdown', onOutside, true);
+      closeAgMenu();
       root.remove();
     },
   };

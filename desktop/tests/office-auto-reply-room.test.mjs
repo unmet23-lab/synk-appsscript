@@ -37,7 +37,7 @@ function harness(answers = {}, first = SNAP(), opts = {}) {
   document.body.append(host);
   const sent = [];
   const view = createAutoReplyView(host, p => { sent.push(p); return room.handle(p); }, document);
-  return { room, calls, copied, timers, sent, host, document, window, set: s => { snap = s; }, of: a => calls.filter(c => c[0] === a), draw: () => view.render(room.scene(null, { deptName: '마케팅부' })),
+  return { room, view, calls, copied, timers, sent, host, document, window, set: s => { snap = s; }, of: a => calls.filter(c => c[0] === a), draw: () => view.render(room.scene(null, { deptName: '마케팅부' })),
     fire: (node, type, init = {}) => node.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true, cancelable: true }), init)) };
 }
 async function opened(answers, first, opts) { const h = harness(answers, first, opts); h.room.open('mkt001'); await flush(); h.draw(); return h; }
@@ -117,6 +117,11 @@ test('화면: 채널 탭의 대기 수, 요약 줄, 왼쪽 목록과 오른쪽 �
   assert.match(h.host.querySelector('.ar-title').textContent, /김하나/, '글을 쓰는 동안에는 옮기지 않는다');
   await h.room.handle({ act: 'ar-tab', arg: 'sns' }); h.draw();
   assert.match(h.host.querySelector('.ar-src').textContent, /Instagram 우리 가게/);
+});
+
+test('화면: 부서를 고르지 않아 장면이 비어 있어도 앱을 멈추지 않는다', async () => {
+  const h = harness();
+  assert.doesNotThrow(() => h.view.render(null));
 });
 
 test('화면: 꽉 찬 흰 알약은 어느 화면에서나 하나뿐이다', async () => {
@@ -1093,4 +1098,13 @@ test('메일 비서의 조회, 예약, 기록 지우기와 로그인 변경',asy
   h.set({ok:false,code:'AUTH_CHANGED'});await h.room.reload();h.draw();
   assert.equal(h.room.scene().brief,undefined);
   assert.doesNotMatch(h.host.textContent,/서명 부탁/);
+});
+
+test('메일 비서 시작 판: 메일함을 연결했지만 첫 보고가 없을 때도 조회 결과가 설 줄이 남는다', async () => {
+  const provider = { id: 'gmail', label: 'Gmail', connected: true, available: true, address: 'shop@example.test' };
+  const h = harness({}, SNAP({ brief: { only: true, on: true, connected: true, report: null, providers: [provider] } }));
+  h.room.open('mkt001'); await flush(); h.draw();
+  assert.ok(h.host.querySelector('.arc-start'), '첫 보고가 없으면 시작 판이 선다');
+  assert.equal(h.host.querySelector('.arc-note'), null, '알릴 것이 없으면 안내 칸은 없다');
+  assert.equal(h.host.querySelectorAll('.arc-livebar [data-fx-live]').length, 1, '조회 결과가 설 줄이 하나 있다');
 });

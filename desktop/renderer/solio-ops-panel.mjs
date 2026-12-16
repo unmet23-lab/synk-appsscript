@@ -34,18 +34,23 @@ const CSS_TEXT = `
   --sops-line-soft: rgba(255, 255, 255, 0.07);
   --sops-line-strong: rgba(255, 255, 255, 0.3);
   --sops-fg: #ffffff;
-  --sops-fg-muted: rgba(255, 255, 255, 0.68);
-  --sops-fg-subtle: rgba(255, 255, 255, 0.64);
+  --sops-fg-muted: #a8a8a8;
+  --sops-fg-subtle: #8c8c8c;
   --sops-accent: #fed027;
   --sops-accent-ink: #0b0b0b;
+  --sops-sel: rgba(255, 255, 255, 0.065);
+  --sops-hover: rgba(255, 255, 255, 0.035);
+  --sops-box: rgba(255, 255, 255, 0.04);
+  --sops-top: 74px;
+  --sops-gut: 28px;
   position: fixed;
   inset: 0;
   z-index: 9990;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
-  padding: 24px 32px;
-  background: rgba(0, 0, 0, 0.76);
+  padding: var(--sops-top) 0 0;
+  background: rgba(0, 0, 0, 0.5);
   color: var(--sops-fg);
   font-family: "SUIT Variable", "SUIT", -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
   font-size: 14px;
@@ -57,6 +62,7 @@ const CSS_TEXT = `
 body:has(.portal-window-bar:not([hidden]):not([aria-hidden="true"])):not(:has(#portal-entry[hidden])) .sops-backdrop:not([data-window-bar="hidden"]),
 .sops-backdrop[data-window-bar="shown"] {
   inset: var(--sops-window-bar-h, var(--portal-chrome-h, 36px)) 0 0 0;
+  padding-top: max(0px, calc(var(--sops-top) - var(--sops-window-bar-h, var(--portal-chrome-h, 36px))));
 }
 body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   --sops-bg: #ffffff;
@@ -68,8 +74,11 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   --sops-line-soft: rgba(0, 0, 0, 0.08);
   --sops-line-strong: rgba(0, 0, 0, 0.34);
   --sops-fg: #0b0b0b;
-  --sops-fg-muted: rgba(11, 11, 11, 0.74);
-  --sops-fg-subtle: rgba(11, 11, 11, 0.68);
+  --sops-fg-muted: #6b6b6b;
+  --sops-fg-subtle: #767676;
+  --sops-sel: rgba(10, 10, 10, 0.06);
+  --sops-hover: rgba(10, 10, 10, 0.035);
+  --sops-box: rgba(10, 10, 10, 0.035);
   --sops-accent: #fed027;
   --sops-accent-ink: #0b0b0b;
   background: rgba(0, 0, 0, 0.38);
@@ -80,13 +89,13 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   font-family: inherit;
 }
 .sops-window {
-  width: min(1220px, 100%);
+  width: 100%;
   max-height: 100%;
   -webkit-app-region: no-drag;
-  height: min(860px, calc(100vh - 48px));
-  height: min(860px, calc(100dvh - 48px));
+  height: 100%;
   background: var(--sops-bg);
-  border: 1px solid var(--sops-line);
+  border: 0;
+  border-top: 1px solid var(--sops-line);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -95,8 +104,9 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 20px;
+  gap: 10px 16px;
+  min-height: 60px;
+  padding: 10px var(--sops-gut);
   border-bottom: 1px solid var(--sops-line);
   background: var(--sops-bg);
   flex-shrink: 0;
@@ -129,8 +139,9 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
 }
 .sops-title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.045em;
   color: var(--sops-fg);
   white-space: nowrap;
 }
@@ -146,13 +157,20 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
 .sops-month-box {
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--sops-line);
-  background: var(--sops-panel);
-  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--sops-line);
+  background: transparent;
+  height: 34px;
+  overflow: hidden;
 }
 .sops-month-step {
-  width: 28px;
-  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 34px;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--sops-fg-muted);
@@ -164,15 +182,14 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   background: var(--sops-surface-hover);
 }
 .sops-month-input {
-  height: 30px;
+  height: 34px;
   border: 0;
-  border-left: 1px solid var(--sops-line-soft);
-  border-right: 1px solid var(--sops-line-soft);
   background: transparent;
   color: var(--sops-fg);
   padding: 0 8px;
   font: inherit;
-  font-size: 12px;
+  font-size: 13.5px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   outline: none;
 }
@@ -181,25 +198,32 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--sops-line);
-  background: var(--sops-surface);
+  height: 34px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--sops-line);
+  background: transparent;
   color: var(--sops-fg);
   font: inherit;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 120ms ease, border-color 120ms ease;
+  transition: background 120ms ease, box-shadow 120ms ease;
 }
 .sops-btn:hover:not(:disabled) {
-  background: var(--sops-surface-hover);
-  border-color: var(--sops-line-strong);
+  background: var(--sops-hover);
+  box-shadow: inset 0 0 0 1px var(--sops-line-strong);
 }
-.sops-btn:focus-visible, .sops-month-input:focus-visible, .sops-input:focus-visible {
+.sops-btn:focus-visible, .sops-input:focus-visible {
   outline: 2px solid var(--sops-fg);
-  outline-offset: -1px;
+  outline-offset: 2px;
+}
+/* 달 고르는 상자는 넘침을 자르므로 초점 선을 안쪽에 둔다 */
+.sops-month-box :is(button, input):focus-visible {
+  outline: 2px solid var(--sops-fg);
+  outline-offset: -2px;
 }
 .sops-btn:disabled, .sops-month-step:disabled, .sops-month-input:disabled {
   opacity: 0.42;
@@ -207,26 +231,28 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
 }
 .sops-btn-accent {
   background: var(--sops-accent);
-  border-color: var(--sops-accent);
+  box-shadow: none;
   color: var(--sops-accent-ink);
   font-weight: 700;
 }
 .sops-btn-accent:hover:not(:disabled) {
-  background: #ffd454;
-  border-color: #ffd454;
+  background: #ffd93f;
+  box-shadow: none;
 }
 .sops-btn-ghost {
   background: transparent;
+  box-shadow: none;
+  color: var(--sops-fg-muted);
 }
 .sops-subbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 9px 20px;
+  gap: 8px 12px;
+  padding: 8px var(--sops-gut);
   border-bottom: 1px solid var(--sops-line-soft);
-  background: var(--sops-panel);
-  font-size: 12px;
+  background: var(--sops-bg);
+  font-size: 13px;
   color: var(--sops-fg-muted);
   flex-shrink: 0;
   flex-wrap: wrap;
@@ -234,7 +260,7 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
 .sops-subbar-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
   flex-wrap: wrap;
 }
 .sops-banner {
@@ -242,15 +268,15 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 20px;
+  padding: 10px var(--sops-gut);
   border-bottom: 1px solid var(--sops-line);
-  background: var(--sops-surface);
-  font-size: 13px;
+  background: var(--sops-bg);
+  font-size: 13.5px;
   flex-shrink: 0;
   flex-wrap: wrap;
 }
 .sops-banner[data-tone="accent"] {
-  border-left: 3px solid var(--sops-accent);
+  border-left: 0;
 }
 .sops-banner-label {
   font-weight: 700;
@@ -258,7 +284,7 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   color: var(--sops-fg);
 }
 .sops-notices {
-  padding: 8px 20px;
+  padding: 8px var(--sops-gut);
   border-bottom: 1px solid var(--sops-line-soft);
   max-height: 12vh;
   overflow-y: auto;
@@ -269,7 +295,7 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   flex-shrink: 0;
 }
 .sops-notice-item {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--sops-fg-muted);
 }
 .sops-body {
@@ -282,28 +308,31 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 40px 24px;
+  padding: clamp(40px, 9vh, 96px) var(--sops-gut);
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-start;
+  justify-content: flex-start;
 }
 .sops-hero-box {
-  width: min(520px, 100%);
-  border: 1px solid var(--sops-line);
-  background: var(--sops-panel);
-  padding: 28px 24px;
+  width: min(640px, 100%);
+  border: 0;
+  background: none;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 .sops-hero-title {
   margin: 0;
-  font-size: 17px;
-  font-weight: 700;
+  font-size: clamp(28px, 2.6vw, 40px);
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.05em;
 }
 .sops-hero-desc {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
+  line-height: 1.6;
   color: var(--sops-fg-muted);
   white-space: pre-wrap;
 }
@@ -314,14 +343,15 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   margin-top: 4px;
 }
 .sops-rail {
-  width: 410px;
-  max-width: 44%;
+  width: clamp(360px, 32vw, 460px);
+  max-width: 46%;
   flex-shrink: 0;
   border-right: 1px solid var(--sops-line);
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
   background: var(--sops-bg);
 }
 .sops-detail-pane {
@@ -329,48 +359,53 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
   background: var(--sops-bg);
   display: flex;
   flex-direction: column;
 }
 .sops-filter-bar {
   display: flex;
-  gap: 6px;
-  padding: 12px 16px;
+  gap: 2px 4px;
+  padding: 12px 18px;
   border-bottom: 1px solid var(--sops-line-soft);
   flex-wrap: wrap;
 }
 .sops-chip {
-  height: 28px;
+  height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--sops-line);
+  border: 0;
+  border-radius: 8px;
   background: transparent;
   color: var(--sops-fg-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  font-variant-numeric: tabular-nums;
 }
 .sops-chip:hover:not(:disabled) {
   color: var(--sops-fg);
-  border-color: var(--sops-line-strong);
+  background: var(--sops-hover);
 }
 .sops-chip[data-active="true"] {
-  border-color: var(--sops-accent);
   color: var(--sops-fg);
-  background: var(--sops-surface);
+  background: var(--sops-sel);
+  font-weight: 700;
 }
 .sops-order-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 16px;
-  height: 16px;
+  min-width: 18px;
+  height: 18px;
   padding: 0 4px;
-  background: var(--sops-accent);
-  color: var(--sops-accent-ink);
+  border-radius: 4px;
+  background: var(--sops-fg);
+  color: var(--sops-bg);
   font-size: 11px;
   font-weight: 700;
 }
@@ -381,24 +416,24 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
 .sops-card-row {
   width: 100%;
   text-align: left;
-  padding: 14px 16px;
+  padding: 14px 18px;
   border: 0;
   border-bottom: 1px solid var(--sops-line-soft);
-  border-left: 2px solid transparent;
+  border-left: 0;
   background: transparent;
   color: var(--sops-fg);
   font: inherit;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 .sops-card-row:hover {
-  background: var(--sops-surface);
+  background: var(--sops-hover);
 }
 .sops-card-row[data-selected="true"] {
-  background: var(--sops-surface-active);
-  border-left-color: var(--sops-fg);
+  background: var(--sops-sel);
+  box-shadow: inset 2px 0 0 var(--sops-fg);
 }
 .sops-row-top {
   display: flex;
@@ -409,49 +444,55 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
 .sops-tag-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px 14px;
   flex-wrap: wrap;
 }
 .sops-tag {
   display: inline-flex;
   align-items: center;
-  height: 20px;
-  padding: 0 6px;
-  border: 1px solid var(--sops-line);
-  font-size: 11px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  font-size: 12.5px;
+  font-weight: 500;
   color: var(--sops-fg-muted);
 }
 .sops-tag[data-accent="true"] {
-  border-color: var(--sops-line-strong);
   color: var(--sops-fg);
+  font-weight: 700;
 }
 .sops-card-title {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.35;
   color: var(--sops-fg);
-  word-break: break-word;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .sops-card-preview {
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--sops-fg-muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  word-break: break-word;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .sops-empty-box {
-  padding: 28px 16px;
+  padding: 28px 18px;
   color: var(--sops-fg-muted);
-  font-size: 13px;
+  font-size: 14px;
   border-bottom: 1px solid var(--sops-line-soft);
 }
 .sops-recipes-section {
-  padding: 16px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: var(--sops-panel);
+  background: var(--sops-bg);
   border-top: 1px solid var(--sops-line);
 }
 .sops-section-head {
@@ -462,24 +503,28 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
 }
 .sops-section-title {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--sops-fg);
 }
 .sops-help {
   margin: 0;
-  font-size: 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
   color: var(--sops-fg-subtle);
 }
 .sops-recipe-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
+  border-top: 1px solid var(--sops-line-soft);
 }
 .sops-recipe-item {
-  border: 1px solid var(--sops-line);
-  background: var(--sops-bg);
-  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--sops-line-soft);
+  background: none;
+  padding: 10px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -501,9 +546,10 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   margin-top: 2px;
 }
 .sops-builder {
-  border: 1px solid var(--sops-line);
-  background: var(--sops-bg);
-  padding: 12px;
+  border: 0;
+  border-top: 1px solid var(--sops-line-soft);
+  background: none;
+  padding: 12px 0 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -521,13 +567,14 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
 .sops-input {
   flex: 1;
   min-width: 0;
-  height: 32px;
-  padding: 0 10px;
+  height: 36px;
+  padding: 0 11px;
   border: 1px solid var(--sops-line);
-  background: var(--sops-panel);
+  border-radius: 8px;
+  background: var(--sops-box);
   color: var(--sops-fg);
   font: inherit;
-  font-size: 12px;
+  font-size: 13.5px;
 }
 .sops-count {
   font-size: 11px;
@@ -535,10 +582,10 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   font-variant-numeric: tabular-nums;
 }
 .sops-detail-inner {
-  padding: 24px 28px;
+  padding: 28px var(--sops-gut) 32px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 22px;
 }
 .sops-detail-nav {
   display: flex;
@@ -549,36 +596,44 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
 }
 .sops-detail-title {
   margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.35;
-  word-break: break-word;
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .sops-detail-text {
   margin: 0;
-  font-size: 14px;
+  font-size: 15px;
+  line-height: 1.65;
   color: var(--sops-fg-muted);
   white-space: pre-wrap;
-  word-break: break-word;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .sops-block {
-  border: 1px solid var(--sops-line);
-  background: var(--sops-panel);
-  padding: 16px;
+  border: 0;
+  border-top: 1px solid var(--sops-line);
+  background: none;
+  padding: 16px 0 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .sops-draft {
   margin: 0;
-  padding: 14px;
-  border: 1px solid var(--sops-line-soft);
-  background: var(--sops-bg);
+  padding: 16px 18px;
+  border: 1px solid var(--sops-line);
+  border-radius: 10px;
+  background: var(--sops-box);
   color: var(--sops-fg);
   font: inherit;
-  font-size: 13px;
+  font-size: 14.5px;
+  line-height: 1.7;
   white-space: pre-wrap;
-  word-break: break-word;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .sops-choice-list {
   display: flex;
@@ -587,14 +642,16 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
 }
 .sops-detail-footer {
   margin-top: auto;
-  padding: 16px 28px;
+  padding: 12px var(--sops-gut);
   border-top: 1px solid var(--sops-line);
-  background: var(--sops-panel);
+  background: var(--sops-bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--sops-fg-muted);
 }
 
 .sops-window {
@@ -606,13 +663,13 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   max-width: 100%;
 }
 .sops-month-reset {
-  height: 30px;
-  padding: 0 7px;
+  height: 34px;
+  padding: 0 9px;
   border: 0;
-  border-left: 1px solid var(--sops-line);
+  border-left: 1px solid var(--sops-line-soft);
   background: transparent;
   color: var(--sops-fg-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -630,17 +687,19 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   .sops-header-right .sops-btn { padding-inline: 8px; }
   .sops-header-right .sops-month-step { padding: 0; text-align: center; }
   .sops-backdrop {
-    padding: 0;
+    --sops-gut: 16px;
   }
   .sops-window {
     width: 100%;
     height: 100%;
     max-height: 100%;
-    border: 0;
   }
   .sops-header, .sops-subbar, .sops-banner, .sops-notices {
-    padding-left: 14px;
-    padding-right: 14px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .sops-detail-title {
+    font-size: 26px;
   }
   .sops-meta-text {
     max-width: 170px;
@@ -664,7 +723,7 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   }
 }
 .sops-kind-text {
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--sops-fg-subtle);
 }
@@ -673,9 +732,11 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 16px;
+  padding: 8px 18px;
   border-bottom: 1px solid var(--sops-line-soft);
-  background: var(--sops-panel);
+  background: var(--sops-bg);
+  font-size: 13px;
+  color: var(--sops-fg-muted);
 }
 .sops-section-head {
   display: flex;
@@ -697,9 +758,9 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   user-select: text;
 }
 .sops-chip[data-active="true"] {
-  background: var(--sops-surface-active);
-  border-color: var(--sops-fg);
   color: var(--sops-fg);
+  background: var(--sops-sel);
+  font-weight: 700;
 }
 .sops-rail .sops-btn-accent,
 .sops-window:has(.sops-body[data-ops-connection="connected"]) .sops-header .sops-btn-accent {
@@ -715,6 +776,11 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
 @media (min-width: 821px) {
   .sops-detail-nav [data-ops-nav="back"] {
     display: none;
+  }
+}
+@media (max-width: 640px) {
+  .sops-backdrop {
+    --sops-top: 116px;
   }
 }
 `;

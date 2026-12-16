@@ -760,7 +760,7 @@ export function createBusiness({ doc, uid, request } = {}) {
   const renDesc = el(
     'p',
     'rev-biz-desc',
-    '월 고정비의 다음 갱신일과 이번 달 결제 여부를 확인합니다. 다음 달 전망에서 사업 고정비는 예상 유출에 더하고 개인 고정비는 집계에서 제외합니다. 실적은 원장과 영수증만 집계합니다.',
+    '매달 나가는 돈의 다음 결제일과 이번 달 결제 여부를 봅니다. 사업 고정비만 다음 달 예상에 넣습니다.',
   );
   const renErr = el('div', 'rev-biz-notice rev-biz-notice-danger');
   const renReason = el('div', 'rev-biz-notice rev-biz-notice-warn');
@@ -1185,7 +1185,7 @@ export function createBusiness({ doc, uid, request } = {}) {
   const dealDesc = el(
     'p',
     'rev-biz-desc',
-    '견적 비서를 열고 필요할 때 저장 견적을 직접 가져와 승인, 청구, 입금을 한 관리번호로 기록합니다. 고객 발송, 메일 재조회, 원문 복사는 하지 않습니다.',
+    '저장한 견적을 가져와 승인, 청구, 입금을 한 관리번호로 이어 적습니다. 손님에게 보내지는 않습니다.',
   );
   const dealSubDesc = el(
     'p',

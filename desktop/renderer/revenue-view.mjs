@@ -471,7 +471,7 @@ export function mountRevenue(host, api) {
     doc,
     'p',
     'rev-launcher-guide',
-    '계약과 매출, 입금과 환불, 반환과 감액, 비용 내역을 월별과 부서별로 집계하고 전용 폴더의 CSV 파일을 점검합니다.'
+    '이번 달 매출과 미수, 지출을 한 화면에서 맞춥니다.'
   );
   const launcherActions = makeEl(doc, 'div', 'rev-launcher-actions');
   const openBtn = makeEl(doc, 'button', 'open-revenue-button', '매출 관리 열기');
@@ -552,7 +552,7 @@ export function mountRevenue(host, api) {
     doc,
     'p',
     'rev-banner rev-banner-provisional',
-    '확인이 필요한 항목이나 파일 오류가 있어 현재 금액은 잠정 집계입니다. 아래 점검 항목을 먼저 확인해 주세요.'
+    '확인할 것이 남아 있어 지금 금액은 잠정입니다. 확인할 것부터 봐 주세요.'
   );
   provisionalBannerEl.setAttribute('role', 'status');
   provisionalBannerEl.setAttribute('data-rev-provisional', '');
@@ -564,13 +564,13 @@ export function mountRevenue(host, api) {
   statusBannerEl.setAttribute('data-rev-status', '');
   statusBannerEl.hidden = true;
 
-  bannersEl.append(errorBannerEl, provisionalBannerEl, statusBannerEl);
+  bannersEl.append(errorBannerEl, provisionalBannerEl);
 
   // 3) 본문 작업 공간 (왼쪽 집계 및 목록 독립 스크롤 + 오른쪽 입력 폼 독립 스크롤)
   const workspace = makeEl(doc, 'div', 'rev-workspace');
   const mainPane = makeEl(doc, 'div', 'rev-main-pane');
   const sidePane = makeEl(doc, 'aside', 'rev-side-pane');
-  sidePane.setAttribute('aria-label', '새 거래 등록');
+  sidePane.setAttribute('aria-label', '자세히와 새 거래');
 
   const flowSection = makeEl(doc, 'section', 'rev-section rev-flow-section');
   flowSection.setAttribute('aria-labelledby', `${uid}-sec-flow`);
@@ -581,7 +581,7 @@ export function mountRevenue(host, api) {
     doc,
     'p',
     'rev-sec-sub',
-    '수수료가 빠진 순입금에서 사업 지출을 뺀 금액이라 계좌 잔액과 다를 수 있고, 매출 기준은 수수료도 함께 뺍니다. 결제 비서의 선택 달 영수증 중 미분류는 사업비에 잠정 포함하고 개인 결제는 제외하며, 영수증 없는 비용만 직접 적고 중복 의심 내역은 보류 후 확인하세요.'
+    '수수료를 뺀 입금에서 사업 지출을 뺀 금액이라 계좌 잔액과 다를 수 있습니다. 분류하지 않은 영수증은 사업비로 잠정 포함하고 개인 결제는 뺍니다.'
   );
   flowHead.append(flowTitle, flowSub);
   const flowBody = makeEl(doc, 'div', 'rev-totals-stack');
@@ -674,7 +674,7 @@ export function mountRevenue(host, api) {
     doc,
     'p',
     'rev-sec-sub',
-    '선택한 달과 직전 달의 통화별 장부를 비교해 매출 기준 차액 증감과 가장 크게 변동한 항목을 보여줍니다. 이번 달은 오늘까지 기록을 전월 전체와 비교하며, 기록이 없거나 차액이 보류된 달과 미래 달은 비교하지 않습니다.'
+    '지난달과 견줘 차액이 얼마나 바뀌었고 무엇이 가장 크게 움직였는지 봅니다. 이번 달은 오늘까지의 기록으로 견줍니다.'
   );
   const reportPeriodNote = makeEl(doc, 'p', 'rev-mgmt-period-note');
   reportHead.append(reportTitle, reportSub, reportPeriodNote);
@@ -689,7 +689,7 @@ export function mountRevenue(host, api) {
     doc,
     'p',
     'rev-sec-sub',
-    '조회 월과 관계없이 오늘 기준 다음 달이 기한인 정상 미수액에서 예정 사업 지출과 매월 사업 고정비를 뺀 예상 순증감이며 기초 잔액과 개인 고정비는 포함하지 않습니다. 기한이 지난 미수액과 계약금은 빼고 수수료와 세금은 추정하지 않으며, 중복 의심이나 오류가 있으면 해당 통화 전망을 보류하므로 겹치는 예정 지출은 직접 정리해 주세요.'
+    '다음 달에 들어올 미수에서 예정 지출과 고정비를 뺀 예상입니다. 늦은 미수와 수수료, 세금은 넣지 않습니다.'
   );
   const forecastPeriodNote = makeEl(doc, 'p', 'rev-mgmt-period-note');
   forecastHead.append(forecastTitle, forecastSub, forecastPeriodNote);
@@ -704,7 +704,7 @@ export function mountRevenue(host, api) {
     doc,
     'p',
     'rev-sec-sub',
-    '오늘 기준 다음 달 지출을 날짜와 통화, 금액, 일정번호로 등록하거나 취소하며 실제 장부와 분리해 실적으로 전환하거나 카드와 구독 지출을 추측하지 않습니다. 실제로 생긴 지출은 별도로 등록하고 선결제나 일정 취소 시에는 사용자가 예정 지출을 직접 취소해 이중 차감을 막아야 하며, 일정번호만 다르면 같은 날짜와 통화, 금액도 각각 등록할 수 있습니다.'
+    '다음 달에 나갈 돈을 미리 적어 둡니다. 실제로 나가면 거래로 따로 적고, 일정이 취소되면 여기서도 취소해 두 번 빠지지 않게 합니다.'
   );
   const planRangeNote = makeEl(doc, 'p', 'rev-mgmt-period-note');
   planHead.append(planTitle, planSub, planRangeNote);
@@ -783,13 +783,13 @@ export function mountRevenue(host, api) {
   const issueSection = makeEl(doc, 'section', 'rev-section');
   issueSection.setAttribute('aria-labelledby', `${uid}-sec-issues`);
   const issueHead = makeEl(doc, 'div', 'rev-sec-head');
-  const issueTitle = makeEl(doc, 'h3', 'rev-sec-title', '경고 및 입금기한 점검');
+  const issueTitle = makeEl(doc, 'h3', 'rev-sec-title', '확인할 것');
   issueTitle.id = `${uid}-sec-issues`;
   const issueSub = makeEl(
     doc,
     'p',
     'rev-sec-sub',
-    '전용 폴더의 매출양식.csv(UTF-8) 양식에 맞춰 파일을 넣으면 지금 점검이나 자동 점검으로 불러옵니다.'
+    '전용 폴더에 매출양식.csv(UTF-8) 꼴로 넣으면 점검할 때 불러옵니다.'
   );
   issueHead.append(issueTitle, issueSub);
 
@@ -828,7 +828,7 @@ export function mountRevenue(host, api) {
     doc,
     'p',
     'rev-sec-sub',
-    '계약, 매출, 입금, 비용은 선택한 달 기준이며 전체 미수와 전체 연체는 오늘 현재 전체 기간 기준입니다.'
+    '매출과 입금, 비용은 고른 달, 미수와 연체는 오늘 기준입니다.'
   );
   totalsHead.append(totalsTitle, totalsSub);
   const totalsBody = makeEl(doc, 'div', 'rev-totals-stack');
@@ -838,7 +838,7 @@ export function mountRevenue(host, api) {
   const deptSection = makeEl(doc, 'section', 'rev-section');
   deptSection.setAttribute('aria-labelledby', `${uid}-sec-depts`);
   const deptHead = makeEl(doc, 'div', 'rev-sec-head');
-  const deptTitle = makeEl(doc, 'h3', 'rev-sec-title', '담당 부서 및 사업별 합계');
+  const deptTitle = makeEl(doc, 'h3', 'rev-sec-title', '부서와 사업별 합계');
   deptTitle.id = `${uid}-sec-depts`;
   const deptSub = makeEl(doc, 'p', 'rev-sec-sub', '부서 또는 사업과 통화별 상세 집계입니다.');
   deptHead.append(deptTitle, deptSub);
@@ -849,13 +849,13 @@ export function mountRevenue(host, api) {
   const entriesSection = makeEl(doc, 'section', 'rev-section');
   entriesSection.setAttribute('aria-labelledby', `${uid}-sec-entries`);
   const entriesHead = makeEl(doc, 'div', 'rev-sec-head');
-  const entriesTitle = makeEl(doc, 'h3', 'rev-sec-title', '선택 월 거래 내역');
+  const entriesTitle = makeEl(doc, 'h3', 'rev-sec-title', '거래 내역');
   entriesTitle.id = `${uid}-sec-entries`;
   const entriesSub = makeEl(
     doc,
     'p',
     'rev-sec-sub',
-    '월별 CSV 내보내기는 등록된 행만 내보내며, 전용 폴더에 오류 파일이 남아 있으면 거절됩니다.'
+    '줄을 누르면 자세히 보입니다. 내보내기는 등록된 거래만 담습니다.'
   );
   entriesHead.append(entriesTitle, entriesSub);
   const entriesBody = makeEl(doc, 'div', 'rev-entries-body');
@@ -886,11 +886,23 @@ export function mountRevenue(host, api) {
     request: (action, payload) => requestBusiness(action, payload),
   });
 
-  mainPane.append(flowSection, businessUi.root, issueSection, totalsSection, deptSection, entriesSection, privacyNote);
+  // 맨 위 큰 숫자 띠(이번 달 매출, 미수, 지출, 차액). 통화별 합계와 같은 자료만 보인다.
+  const kpiBand = makeEl(doc, 'div', 'rev-kpi-band');
+  kpiBand.setAttribute('aria-label', '이번 달 숫자');
+  kpiBand.hidden = true;
+
+  // 오른쪽 칸 맨 위: 거래 목록에서 고른 줄의 자세히
+  const entryDetail = makeEl(doc, 'section', 'rev-entry-detail');
+  entryDetail.setAttribute('aria-label', '고른 거래');
+  entryDetail.setAttribute('aria-live', 'polite');
+  entryDetail.hidden = true;
+  let selectedEntryId = '';
+
+  mainPane.append(kpiBand, entriesSection, flowSection, businessUi.root, totalsSection, deptSection, privacyNote);
 
   // 오른쪽 3-6: 거래 직접 추가 폼 (주기적 갱신 중에도 입력 상태 100% 보존)
   const formHead = makeEl(doc, 'div', 'rev-sec-head');
-  const formTitle = makeEl(doc, 'h3', 'rev-sec-title', '거래 직접 추가');
+  const formTitle = makeEl(doc, 'h3', 'rev-sec-title', '새 거래');
   const formSub = makeEl(doc, 'p', 'rev-sec-sub', '같은 청구 건은 관리번호를 같게 적어 묶습니다.');
   formHead.append(formTitle, formSub);
 
@@ -1043,9 +1055,13 @@ export function mountRevenue(host, api) {
     formErrorEl,
     submitBtn
   );
-  sidePane.append(formHead, form);
+  const formSection = makeEl(doc, 'section', 'rev-section rev-form-section');
+  formSection.append(formHead, form);
+  sidePane.append(entryDetail, issueSection, formSection);
   workspace.append(mainPane, sidePane);
-  dialog.append(topbar, bannersEl, workspace);
+  const statusBar = makeEl(doc, 'footer', 'rev-statusbar');
+  statusBar.append(statusBannerEl);
+  dialog.append(topbar, bannersEl, workspace, statusBar);
   root.append(launcher, dialog);
 
   // 내부 상태
@@ -1362,7 +1378,167 @@ export function mountRevenue(host, api) {
     issueBody.replaceChildren(list);
   }
 
+  const ISSUE_RED_KINDS = new Set(['overdue', 'refund', 'over_refund', 'excess_refund', 'error']);
+
+  function issuesForRef(ref) {
+    if (!ref) return [];
+    return (state.issues || []).filter(item => item && item.ref === ref);
+  }
+
+  function renderKpiBand() {
+    const row = state.totals.find(r => r.currency === 'KRW') || state.totals[0];
+    if (!row) {
+      kpiBand.replaceChildren();
+      kpiBand.hidden = true;
+      return;
+    }
+    const cur = row.currency;
+    const owe = isPositiveAmountString(row.outstanding);
+    const late = isPositiveAmountString(row.overdue);
+    // 지출과 차액은 아래 통합 집계와 같은 값을 쓴다. 결제 비서 영수증을 아직 확인하지 못했으면 금액 대신 확인할 일을 말한다
+    const flow = state.flow && state.flow.month === state.month ? state.flow : null;
+    const merged = flow && Array.isArray(flow.rows) ? flow.rows.find(r => r.currency === cur) : null;
+    const held = Boolean(flow) && (flow.source === 'error' || Boolean(merged && (merged.conflicts > 0 || merged.spend === null || merged.salesLeft === null)));
+    const spendCells = held
+      ? [
+        { k: '지출', v: '확인 후 표시', held: true, note: flow.source === 'error' ? '결제 비서 확인 필요' : '영수증 중복 확인 필요' },
+        { k: '차액', v: '확인 후 표시', held: true, note: `직접 적은 비용 ${formatDecimalMoney(row.expenses, cur)}` },
+      ]
+      : merged
+        ? [
+          { k: '지출', v: formatDecimalMoney(merged.spend, cur), note: flow.source === 'missing' ? '직접 적은 비용' : '직접 비용과 영수증' },
+          { k: '차액', v: formatDecimalMoney(merged.salesLeft, cur), note: '지출과 수수료를 뺀 매출' },
+        ]
+        : flow
+          ? [
+            { k: '지출', v: formatDecimalMoney(row.expenses, cur), note: flow.source === 'missing' ? '직접 적은 비용' : '이 달에 적은 비용과 영수증' },
+            { k: '차액', v: formatDecimalMoney(row.balance, cur), note: '지출과 수수료를 뺀 매출' },
+          ]
+        : [
+          { k: '지출', v: formatDecimalMoney(row.expenses, cur), note: '직접 적은 비용만' },
+          { k: '차액', v: formatDecimalMoney(row.balance, cur), note: '영수증은 아직 빼지 않은 매출' },
+        ];
+    const cells = [
+      { k: '매출', v: formatDecimalMoney(row.sales, cur), note: '환불과 감액을 뺀 금액' },
+      {
+        k: '미수',
+        v: formatDecimalMoney(row.outstanding, cur),
+        dot: late ? 'is-red' : (owe ? 'is-amber' : ''),
+        note: late ? `늦음 ${formatDecimalMoney(row.overdue, cur)}` : '오늘 기준 받을 돈',
+        noteCls: late ? 'is-red' : '',
+      },
+      ...spendCells,
+    ];
+    const nodes = cells.map(c => {
+      const cell = makeEl(doc, 'div', 'rev-band-cell');
+      const key = makeEl(doc, 'span', 'rev-band-k');
+      if (c.dot) key.append(makeEl(doc, 'i', `rev-dot ${c.dot}`));
+      key.append(makeEl(doc, 'span', '', c.k));
+      cell.append(
+        key,
+        makeEl(doc, 'strong', c.held ? 'rev-band-v is-held' : 'rev-band-v', c.v),
+        makeEl(doc, 'span', c.noteCls ? `rev-band-note ${c.noteCls}` : 'rev-band-note', c.note)
+      );
+      return cell;
+    });
+    const head = makeEl(doc, 'div', 'rev-band-head');
+    head.append(makeEl(doc, 'span', 'rev-band-month', fmtKoMonth(state.month) || state.month));
+    // 용도를 정하지 않은 영수증이 섞인 통합 값이면 아래 상자처럼 잠정이라고 밝힌다
+    if (isCurrencyProvisional(state, row) || (flow?.source === 'ready' && merged?.provisional)) {
+      const tag = makeEl(doc, 'span', 'rev-band-flag');
+      tag.append(makeEl(doc, 'i', 'rev-dot is-amber'), makeEl(doc, 'span', '', '잠정'));
+      head.append(tag);
+    }
+    if (state.totals.length > 1) {
+      head.append(makeEl(doc, 'span', 'rev-band-more', `다른 통화 ${state.totals.length - 1}개는 아래 통화별 합계에 있습니다`));
+    }
+    const grid = makeEl(doc, 'div', 'rev-band-grid');
+    grid.append(...nodes);
+    kpiBand.replaceChildren(head, grid);
+    kpiBand.hidden = false;
+  }
+
+  function renderEntryDetail() {
+    const entry = selectedEntryId ? state.entries.find(e => e.id === selectedEntryId) : null;
+    if (!entry) {
+      selectedEntryId = '';
+      entryDetail.replaceChildren();
+      entryDetail.hidden = true;
+      return;
+    }
+    const head = makeEl(doc, 'div', 'rev-detail-head');
+    const kindLine = makeEl(doc, 'div', 'rev-detail-kindline');
+    const fold = makeEl(doc, 'button', 'rev-btn-small rev-detail-fold', '접기');
+    fold.type = 'button';
+    fold.setAttribute('aria-label', '고른 거래 접기');
+    fold.addEventListener('click', event => {
+      if (disposed) return;
+      event?.preventDefault?.();
+      if (entryTableCtx?.rows) selectEntry(selectedEntryId, entryTableCtx.rows);
+      else {
+        selectedEntryId = '';
+        renderEntryDetail();
+      }
+    });
+    kindLine.append(makeEl(doc, 'span', 'rev-detail-kind', entry.voided ? `${entry.type} 취소됨` : entry.type), fold);
+    head.append(kindLine, makeEl(doc, 'strong', 'rev-detail-amt', formatDecimalMoney(entry.amount, entry.currency)));
+    const dl = makeEl(doc, 'dl', 'rev-detail-list');
+    const rows = [['거래일', entry.date], ['관리번호', entry.ref], ['거래번호', entry.id], ['담당 부서', entry.dept || '일반']];
+    if (entry.type === '매출' && entry.due) rows.push(['입금기한', entry.due]);
+    if (entry.type === '입금' && entry.fee && isPositiveAmountString(entry.fee)) {
+      rows.push(['수수료', formatDecimalMoney(entry.fee, entry.currency)]);
+    }
+    for (const [k, v] of rows) {
+      const line = makeEl(doc, 'div', 'rev-detail-row');
+      line.append(makeEl(doc, 'dt', '', k), makeEl(doc, 'dd', '', v));
+      dl.append(line);
+    }
+    const parts = [head, dl];
+    const notes = issuesForRef(entry.ref);
+    if (notes.length) {
+      const list = makeEl(doc, 'ul', 'rev-detail-issues');
+      for (const item of notes) {
+        const li = makeEl(doc, 'li', '');
+        li.append(
+          makeEl(doc, 'i', ISSUE_RED_KINDS.has(item.kind) ? 'rev-dot is-red' : 'rev-dot is-amber'),
+          makeEl(doc, 'span', '', formatIssueMoneyText(item.message) || ISSUE_KIND_KO[item.kind] || '내역을 확인해 주세요.')
+        );
+        list.append(li);
+      }
+      parts.push(list);
+    }
+    const sameRef = entry.ref ? state.entries.filter(e => e.ref === entry.ref && e.id !== entry.id) : [];
+    if (sameRef.length) {
+      const wrap = makeEl(doc, 'div', 'rev-detail-same');
+      wrap.append(makeEl(doc, 'p', 'rev-detail-sub', `지금 보이는 목록의 같은 관리번호 ${sameRef.length}건`));
+      const sameList = makeEl(doc, 'dl', 'rev-detail-list');
+      for (const e of sameRef) {
+        const line = makeEl(doc, 'div', 'rev-detail-row');
+        line.append(
+          makeEl(doc, 'dt', '', `${e.date} ${e.type}${e.voided ? ' 취소됨' : ''}`),
+          makeEl(doc, 'dd', 'is-num', formatDecimalMoney(e.amount, e.currency))
+        );
+        sameList.append(line);
+      }
+      wrap.append(sameList);
+      parts.push(wrap);
+    }
+    entryDetail.replaceChildren(...parts);
+    entryDetail.hidden = false;
+  }
+
+  function selectEntry(id, rows) {
+    selectedEntryId = selectedEntryId === id ? '' : id;
+    for (const [rid, r] of rows.entries()) {
+      const on = rid === selectedEntryId;
+      r.tr.className = on ? 'is-selected' : '';
+      r.openBtn?.setAttribute('aria-pressed', String(on));
+    }
+    renderEntryDetail();
+  }
+
   function renderTotalsSection() {
+    renderKpiBand();
     if (!state.totals.length) {
       const empty = makeEl(doc, 'p', 'rev-empty-text', '표시할 통화별 합계가 없습니다.');
       totalsBody.replaceChildren(empty);
@@ -1434,6 +1610,29 @@ export function mountRevenue(host, api) {
       return;
     }
 
+    // 부서별 순매출 막대: 물음은 「어느 부서가 이번 달 매출을 가장 많이 냈나」. 위 숫자 띠와 같은 통화만(원화가 있으면 원화), 큰 순서로, 값은 막대 끝에 둔다.
+    const barCur = (state.departments.find(d => d.currency === 'KRW') || state.departments[0])?.currency;
+    const barRows = state.departments
+      .filter(d => d.currency === barCur)
+      .map(d => ({ name: d.dept || '일반', value: Number(d.sales), text: formatDecimalMoney(d.sales, d.currency) }))
+      .filter(r => Number.isFinite(r.value))
+      .sort((a, b) => b.value - a.value);
+    const barMax = Math.max(0, ...barRows.map(r => r.value));
+    const bars = makeEl(doc, 'div', 'rev-dept-bars');
+    bars.setAttribute('aria-hidden', 'true');
+    if (barRows.length > 1 && barMax > 0) {
+      barRows.forEach((r, i) => {
+        const line = makeEl(doc, 'div', i === 0 ? 'rev-bar-row is-top' : 'rev-bar-row');
+        const track = makeEl(doc, 'div', 'rev-bar-track');
+        const fill = makeEl(doc, 'i', 'rev-bar-fill');
+        const pct = r.value > 0 ? Math.max(1, Math.round((r.value / barMax) * 100)) : 0;
+        if (typeof fill.style?.setProperty === 'function') fill.style.setProperty('width', `calc((100% - 120px) * ${pct / 100})`); // 120px은 막대 끝 금액 자리
+        track.append(fill, makeEl(doc, 'span', 'rev-bar-val', r.text));
+        line.append(makeEl(doc, 'span', 'rev-bar-name', r.name), track);
+        bars.append(line);
+      });
+    }
+
     const wrap = makeEl(doc, 'div', 'rev-table-wrap');
     const table = makeEl(doc, 'table', 'rev-table');
     const thead = makeEl(doc, 'thead');
@@ -1491,7 +1690,8 @@ export function mountRevenue(host, api) {
 
     table.append(thead, tbody);
     wrap.append(table);
-    deptBody.replaceChildren(wrap);
+    if (bars.children?.length) deptBody.replaceChildren(bars, wrap);
+    else deptBody.replaceChildren(wrap);
   }
 
   function buildVoidConfirmRow(entry) {
@@ -1619,6 +1819,10 @@ export function mountRevenue(host, api) {
             prevFocus = { kind: 'voidBtn', id };
             break;
           }
+          if (r.openBtn && active === r.openBtn) {
+            prevFocus = { kind: 'openBtn', id };
+            break;
+          }
         }
       }
     }
@@ -1628,6 +1832,7 @@ export function mountRevenue(host, api) {
       entryTableCtx = null;
       const empty = makeEl(doc, 'p', 'rev-empty-text', `${state.month}에 등록된 거래 내역이 없습니다.`);
       entriesBody.replaceChildren(empty);
+      renderEntryDetail();
       pagerInfo.textContent = total > 0 ? `총 ${total}건 (현재 페이지 항목 없음)` : '총 0건';
       updatePagerButtons();
       return;
@@ -1670,12 +1875,39 @@ export function mountRevenue(host, api) {
     };
 
     for (const entry of state.entries) {
-      const tr = makeEl(doc, 'tr');
+      const tr = makeEl(doc, 'tr', entry.id === selectedEntryId ? 'is-selected' : '');
       tr.setAttribute('data-entry-id', entry.id);
+      tr.addEventListener('click', event => {
+        if (disposed) return;
+        const t = event?.target;
+        if (t && t !== tr && (t.tagName === 'BUTTON' || t.closest?.('button'))) return;
+        selectEntry(entry.id, rows);
+      });
+      const refIssues = issuesForRef(entry.ref);
+      const typeCell = makeEl(doc, 'td', 'rev-type-cell');
+      if (refIssues.length) {
+        const red = refIssues.some(item => ISSUE_RED_KINDS.has(item.kind));
+        const dot = makeEl(doc, 'i', red ? 'rev-dot is-red' : 'rev-dot is-amber');
+        dot.setAttribute('aria-hidden', 'true');
+        typeCell.setAttribute('title', refIssues.map(item => ISSUE_KIND_KO[item.kind] || '확인 필요').join(', '));
+        typeCell.append(dot);
+      }
+      typeCell.append(makeEl(doc, 'span', '', entry.type));
 
       const refCell = makeEl(doc, 'td');
+      // 키보드로도 줄을 고를 수 있게 관리번호가 단추를 맡는다(줄 어디를 눌러도 같다)
+      const openBtn = makeEl(doc, 'button', 'rev-entry-open', entry.ref || '번호 없음');
+      openBtn.type = 'button';
+      openBtn.setAttribute('data-rev-act', 'open-entry');
+      openBtn.setAttribute('aria-pressed', String(entry.id === selectedEntryId));
+      openBtn.setAttribute('aria-label', `${entry.ref || '번호 없음'} ${entry.type} 자세히`);
+      openBtn.addEventListener('click', event => {
+        if (disposed) return;
+        event?.preventDefault?.();
+        selectEntry(entry.id, rows);
+      });
       refCell.append(
-        makeEl(doc, 'span', '', entry.ref),
+        openBtn,
         makeEl(doc, 'small', 'rev-entry-sub', `거래번호 ${entry.id}`)
       );
 
@@ -1716,8 +1948,8 @@ export function mountRevenue(host, api) {
       }
 
       tr.append(
-        makeEl(doc, 'td', '', entry.date),
-        makeEl(doc, 'td', '', entry.type),
+        makeEl(doc, 'td', 'is-num rev-date-cell', entry.date),
+        typeCell,
         refCell,
         makeEl(doc, 'td', '', entry.dept || '일반'),
         amtCell,
@@ -1725,7 +1957,7 @@ export function mountRevenue(host, api) {
         actCell
       );
       tbody.append(tr);
-      rows.set(entry.id, { entry, tr, voidBtn });
+      rows.set(entry.id, { entry, tr, voidBtn, openBtn });
 
       if (state.confirmVoidId && state.confirmVoidId === entry.id && !entry.voided) {
         const built = buildVoidConfirmRow(entry);
@@ -1740,6 +1972,7 @@ export function mountRevenue(host, api) {
     wrap.append(table);
     entryTableCtx = ctx;
     entriesBody.replaceChildren(wrap);
+    renderEntryDetail();
     if (typeof prevScrollLeft === 'number' && prevScrollLeft > 0) {
       wrap.scrollLeft = prevScrollLeft;
     }
@@ -1751,6 +1984,8 @@ export function mountRevenue(host, api) {
         nextFocusEl = ctx.confirmNo;
       } else if (prevFocus.kind === 'voidBtn') {
         nextFocusEl = rows.get(prevFocus.id)?.voidBtn || null;
+      } else if (prevFocus.kind === 'openBtn') {
+        nextFocusEl = rows.get(prevFocus.id)?.openBtn || null;
       }
       if (nextFocusEl) {
         try { nextFocusEl.focus?.({ preventScroll: true }); } catch {}
@@ -3566,6 +3801,11 @@ export function mountRevenue(host, api) {
     totalsBody.replaceChildren();
     deptBody.replaceChildren();
     entriesBody.replaceChildren();
+    selectedEntryId = '';
+    entryDetail.replaceChildren();
+    entryDetail.hidden = true;
+    kpiBand.replaceChildren();
+    kpiBand.hidden = true;
     errorBannerEl.textContent = '';
     errorBannerEl.hidden = true;
     provisionalBannerEl.hidden = true;

@@ -22,8 +22,8 @@ function parseSurveyAnswered(raw) {
 const COPY = {
   product: '솔리오 AI 업무 환경 세팅은 한 번 490,000원이며 월 결제가 없습니다. 로그인한 사업 정보 화면에서 바로 신청할 수 있습니다.',
   scope: '업종과 상품에 맞춘 5가지 사업 정보 초기 설정, 최근 공고 일부 확인과 손익 계산, 신청 초안과 기기 내 저장, 공고 검토용 맞춤 업무 지침과 준비 목록을 제공합니다. 다시 쓸 수 있는 업무 자료 복사와 첫날, 7일, 30일 방문 시 셀프 점검도 포함됩니다.',
-  preserve: '기존 무료 정보와 공고 대조 기능, 독자 혜택은 그대로 유지됩니다. 기존에 입력한 정보는 덮어쓰지 않습니다.',
-  account: '기기별 정보는 이 PC에만 저장되고 결제는 로그인한 계정에 연결됩니다.',
+  preserve: '지금 쓰는 무료 정보와 공고 대조, 독자 혜택은 그대로이고 입력한 정보도 덮어쓰지 않습니다.',
+  account: '기기별 정보는 이 PC에만 두고 결제는 로그인한 계정에 연결됩니다.',
   excluded: '자동 접수, 심사 결과 보장, 외부 AI 사용료, 별도 연동 작업, 지속 대행은 제공하지 않습니다.',
   sales_closed: '가맹 완료 전까지 실제 판매가 중지되어 있습니다. 정식 판매가 열리면 이 화면에서 결제할 수 있습니다.',
   test_only: '테스트 전용 화면입니다. 실제 결제는 이루어지지 않습니다.',
@@ -35,9 +35,9 @@ const COPY = {
   completed: '솔리오 AI 업무 환경 세팅 구입이 완료되었습니다. 사업 정보 화면에서 세팅 자료를 확인해 주세요.',
   requery: '결제 결과가 바로 보이지 않으면 재조회를 눌러 최신 상태를 확인해 주세요.',
   aftercare: '업무 지침과 준비 목록은 앱에서 텍스트로 복사해 다시 쓸 수 있습니다. 적용 후 첫날, 7일, 30일 셀프 점검으로 사후 관리를 이어가 주세요.',
-  below: '무료 공고 대조와 기존 사업 정보 편집 기능은 바로 아래에서 그대로 이용할 수 있습니다.',
-  practice_guide: '구매 전에 웹 계산기에서 업종 예시로 먼저 체험해 보세요. 웹 계산기는 입력값을 저장하지 않는 가상 예시이며 아래 기존 무료 공고 대조 기능과는 별개로 구분됩니다.',
-  flow_preview: '구매한 뒤에는 내 사업 조건과 원가를 설정하고 첫 업무 한 건을 저장해 다음 날 그대로 이어 쓸 수 있습니다. 아래 기존 사업 정보 편집기에서 언제든 다시 설정할 수 있으며 이미 저장한 업무 목록은 그대로 남습니다.',
+  below: '무료 공고 대조와 사업 정보 편집은 바로 아래에서 그대로 씁니다.',
+  practice_guide: '사기 전에 웹 계산기에서 업종 예시로 먼저 해 보세요. 넣은 값은 저장되지 않습니다.',
+  flow_preview: '구매 뒤에는 내 조건과 원가를 넣고 첫 업무 한 건을 저장해 다음 날 이어 씁니다. 다시 설정해도 저장한 업무는 남습니다.',
   setup_intro: '결제 확인이 끝났습니다. 내 사업 조건과 원가를 먼저 설정해 주세요. 기존 사업 정보 편집기에서 언제든 고칠 수 있습니다.',
   reuse_flow: '첫 업무 한 건을 저장해 보세요. 다음 날 앱을 열면 저장한 업무를 그대로 이어 쓸 수 있습니다. 사업 정보를 다시 설정해도 이미 저장한 업무 목록은 그대로 남습니다.',
   refund_ask: '환불 신청을 접수할까요. 접수는 취소 처리, 결제사 확인, 카드 반영 단계와 구분되며 즉시 입금이 보장되지 않습니다. 자동 취소 지원이 열린 상태의 허용 거래는 전액 취소를 자동 요청하며 자동 취소가 닫혀 있거나 확인이 필요한 건은 검토 후 처리합니다. 진행 상태는 이 화면에서 확인할 수 있습니다.',
@@ -48,11 +48,11 @@ const COPY = {
   reorder_blocked: '부분취소이거나 전액 취소가 확인되지 않은 내역, 판매 중지 상태에서는 재결제를 진행할 수 없습니다. 최신 상태 확인이 필요하면 재조회를 눌러 주세요.',
 };
 
-const CSS = `#solio-starter{--st-bg:#ffffff;--st-sub:#f7f8fa;--st-bd:#d0d5dd;--st-fg:#111827;--st-mu:#4b5563;--st-ac:#0f172a;--st-er:#b42318;--st-ok:#067647;box-sizing:border-box;width:100%;margin:0 0 12px;border:1px solid var(--st-bd);border-radius:0;background:var(--st-bg);color:var(--st-fg);font-size:13px;line-height:1.55}
-@media (prefers-color-scheme:dark){#solio-starter{--st-bg:#14171c;--st-sub:#1b2028;--st-bd:#2e3642;--st-fg:#f3f4f6;--st-mu:#9ca3af;--st-ac:#e5e7eb;--st-er:#f97066;--st-ok:#47cd89}}
-:is([data-theme="dark"],[data-color-mode="dark"],.dark,.theme-dark) #solio-starter{--st-bg:#14171c;--st-sub:#1b2028;--st-bd:#2e3642;--st-fg:#f3f4f6;--st-mu:#9ca3af;--st-ac:#e5e7eb;--st-er:#f97066;--st-ok:#47cd89}
-:is([data-theme="light"],[data-color-mode="light"],.light,.theme-light) #solio-starter{--st-bg:#ffffff;--st-sub:#f7f8fa;--st-bd:#d0d5dd;--st-fg:#111827;--st-mu:#4b5563;--st-ac:#0f172a;--st-er:#b42318;--st-ok:#067647}
-#solio-starter *,#solio-starter *::before,#solio-starter *::after{box-sizing:border-box;border-radius:0}
+const CSS = `#solio-starter{--st-bg:transparent;--st-sub:rgba(255,255,255,.04);--st-bd:rgba(255,255,255,.16);--st-fg:#ffffff;--st-mu:#a8a8a8;--st-ac:#ffffff;--st-er:#ff8a80;--st-ok:#3fb950;--st-on:#0b0b0b;--st-hair:rgba(255,255,255,.09);--st-ring:rgba(255,255,255,.32);--st-hover:rgba(255,255,255,.035);--st-dot-warn:#d29922;--st-dot-bad:#ff5d4f;box-sizing:border-box;width:100%;margin:0 0 12px;border:1px solid var(--st-bd);border-radius:0;background:var(--st-bg);color:var(--st-fg);font-size:13px;line-height:1.55}
+@media (prefers-color-scheme:dark){#solio-starter{--st-bg:transparent;--st-sub:rgba(255,255,255,.04);--st-bd:rgba(255,255,255,.16);--st-fg:#ffffff;--st-mu:#a8a8a8;--st-ac:#ffffff;--st-er:#ff8a80;--st-ok:#3fb950;--st-on:#0b0b0b;--st-hair:rgba(255,255,255,.09);--st-ring:rgba(255,255,255,.32);--st-hover:rgba(255,255,255,.035);--st-dot-warn:#d29922;--st-dot-bad:#ff5d4f}}
+:is([data-theme="dark"],[data-color-mode="dark"],.dark,.theme-dark) #solio-starter{--st-bg:transparent;--st-sub:rgba(255,255,255,.04);--st-bd:rgba(255,255,255,.16);--st-fg:#ffffff;--st-mu:#a8a8a8;--st-ac:#ffffff;--st-er:#ff8a80;--st-ok:#3fb950;--st-on:#0b0b0b;--st-hair:rgba(255,255,255,.09);--st-ring:rgba(255,255,255,.32);--st-hover:rgba(255,255,255,.035);--st-dot-warn:#d29922;--st-dot-bad:#ff5d4f}
+:is([data-theme="light"],[data-color-mode="light"],.light,.theme-light) #solio-starter{--st-bg:transparent;--st-sub:rgba(10,10,10,.035);--st-bd:rgba(10,10,10,.14);--st-fg:#0a0a0a;--st-mu:#6b6b6b;--st-ac:#0a0a0a;--st-er:#b53426;--st-ok:#1a7f37;--st-on:#ffffff;--st-hair:rgba(10,10,10,.08);--st-ring:rgba(10,10,10,.3);--st-hover:rgba(10,10,10,.035);--st-dot-warn:#bf8700;--st-dot-bad:#b53426}
+#solio-starter *,#solio-starter *::before,#solio-starter *::after{box-sizing:border-box}
 #solio-starter [hidden]{display:none!important}
 #solio-starter>summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;cursor:pointer;user-select:none;font-weight:600;list-style:none}
 #solio-starter>summary::-webkit-details-marker{display:none}
@@ -75,11 +75,11 @@ const CSS = `#solio-starter{--st-bg:#ffffff;--st-sub:#f7f8fa;--st-bd:#d0d5dd;--s
 #solio-starter .sdz-btn{max-width:100%;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
 #solio-starter :is(button,.sdz-btn,.sdz-input,.sdz-select,input,textarea):focus-visible{outline:2px solid var(--st-ac);outline-offset:1px}
 #solio-starter>summary:focus-visible{outline:2px solid var(--st-ac);outline-offset:-2px}
-#portal-entry .room-design #solio-starter{--st-bg:#ffffff;--st-sub:#f7f8fa;--st-bd:#d0d5dd;--st-fg:#111827;--st-mu:#4b5563;--st-ac:#0f172a;--st-er:#b42318;--st-ok:#067647;color-scheme:light;display:block;align-self:stretch;box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin:0 0 12px;padding:0;border:1px solid var(--st-bd);border-radius:0;background:var(--st-bg);color:var(--st-fg);font-size:13px;line-height:1.55}
-@media (prefers-color-scheme:dark){#portal-entry .room-design #solio-starter{--st-bg:#14171c;--st-sub:#1b2028;--st-bd:#2e3642;--st-fg:#f3f4f6;--st-mu:#9ca3af;--st-ac:#e5e7eb;--st-er:#f97066;--st-ok:#47cd89;color-scheme:dark}}
-#portal-entry .room-design #solio-starter:is([data-theme="dark"],[data-theme="dark"] *,[data-color-mode="dark"],[data-color-mode="dark"] *,.dark,.dark *,.theme-dark,.theme-dark *){--st-bg:#14171c;--st-sub:#1b2028;--st-bd:#2e3642;--st-fg:#f3f4f6;--st-mu:#9ca3af;--st-ac:#e5e7eb;--st-er:#f97066;--st-ok:#47cd89;color-scheme:dark}
-#portal-entry .room-design #solio-starter:is([data-theme="light"],[data-theme="light"] *,[data-color-mode="light"],[data-color-mode="light"] *,.light,.light *,.theme-light,.theme-light *){--st-bg:#ffffff;--st-sub:#f7f8fa;--st-bd:#d0d5dd;--st-fg:#111827;--st-mu:#4b5563;--st-ac:#0f172a;--st-er:#b42318;--st-ok:#067647;color-scheme:light}
-#portal-entry .room-design #solio-starter *,#portal-entry .room-design #solio-starter *::before,#portal-entry .room-design #solio-starter *::after{box-sizing:border-box;border-radius:0}
+#portal-entry .room-design #solio-starter{--st-bg:transparent;--st-sub:rgba(255,255,255,.04);--st-bd:rgba(255,255,255,.16);--st-fg:#ffffff;--st-mu:#a8a8a8;--st-ac:#ffffff;--st-er:#ff8a80;--st-ok:#3fb950;--st-on:#0b0b0b;--st-hair:rgba(255,255,255,.09);--st-ring:rgba(255,255,255,.32);--st-hover:rgba(255,255,255,.035);--st-dot-warn:#d29922;--st-dot-bad:#ff5d4f;color-scheme:dark;display:block;align-self:stretch;box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin:0 0 12px;padding:0;border:1px solid var(--st-bd);border-radius:0;background:var(--st-bg);color:var(--st-fg);font-size:13px;line-height:1.55}
+@media (prefers-color-scheme:dark){#portal-entry .room-design #solio-starter{--st-bg:transparent;--st-sub:rgba(255,255,255,.04);--st-bd:rgba(255,255,255,.16);--st-fg:#ffffff;--st-mu:#a8a8a8;--st-ac:#ffffff;--st-er:#ff8a80;--st-ok:#3fb950;--st-on:#0b0b0b;--st-hair:rgba(255,255,255,.09);--st-ring:rgba(255,255,255,.32);--st-hover:rgba(255,255,255,.035);--st-dot-warn:#d29922;--st-dot-bad:#ff5d4f;color-scheme:dark}}
+#portal-entry .room-design #solio-starter:is([data-theme="dark"],[data-theme="dark"] *,[data-color-mode="dark"],[data-color-mode="dark"] *,.dark,.dark *,.theme-dark,.theme-dark *){--st-bg:transparent;--st-sub:rgba(255,255,255,.04);--st-bd:rgba(255,255,255,.16);--st-fg:#ffffff;--st-mu:#a8a8a8;--st-ac:#ffffff;--st-er:#ff8a80;--st-ok:#3fb950;--st-on:#0b0b0b;--st-hair:rgba(255,255,255,.09);--st-ring:rgba(255,255,255,.32);--st-hover:rgba(255,255,255,.035);--st-dot-warn:#d29922;--st-dot-bad:#ff5d4f;color-scheme:dark}
+#portal-entry .room-design #solio-starter:is([data-theme="light"],[data-theme="light"] *,[data-color-mode="light"],[data-color-mode="light"] *,.light,.light *,.theme-light,.theme-light *){--st-bg:transparent;--st-sub:rgba(10,10,10,.035);--st-bd:rgba(10,10,10,.14);--st-fg:#0a0a0a;--st-mu:#6b6b6b;--st-ac:#0a0a0a;--st-er:#b53426;--st-ok:#1a7f37;--st-on:#ffffff;--st-hair:rgba(10,10,10,.08);--st-ring:rgba(10,10,10,.3);--st-hover:rgba(10,10,10,.035);--st-dot-warn:#bf8700;--st-dot-bad:#b53426;color-scheme:light}
+#portal-entry .room-design #solio-starter *,#portal-entry .room-design #solio-starter *::before,#portal-entry .room-design #solio-starter *::after{box-sizing:border-box}
 #portal-entry .room-design #solio-starter [hidden],#portal-entry .room-design #solio-starter:not([open])>:not(summary){display:none!important}
 #portal-entry .room-design #solio-starter>summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;width:100%;min-width:0;margin:0;padding:10px 12px;border:0;background:var(--st-bg);color:var(--st-fg);font-size:13px;font-weight:600;line-height:1.45;cursor:pointer;user-select:none;list-style:none;word-break:keep-all;overflow-wrap:anywhere}
 #portal-entry .room-design #solio-starter>summary::-webkit-details-marker{display:none}
@@ -116,11 +116,59 @@ const CSS = `#solio-starter{--st-bg:#ffffff;--st-sub:#f7f8fa;--st-bd:#d0d5dd;--s
 #portal-entry .room-design #solio-starter :is(.sdz-input,.sdz-select):disabled{background:var(--st-sub);border-color:var(--st-bd);color:var(--st-mu);-webkit-text-fill-color:var(--st-mu);opacity:1;cursor:not-allowed}
 #portal-entry .room-design #solio-starter .sdz-btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:36px;height:auto;max-width:100%;margin:0;padding:8px 14px;border:1px solid var(--st-bd);border-radius:0;background:var(--st-bg);color:var(--st-fg);-webkit-text-fill-color:var(--st-fg);font:inherit;font-size:13px;font-weight:600;line-height:1.35;text-align:center;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;cursor:pointer}
 #portal-entry .room-design #solio-starter .sdz-btn:hover:not(:disabled),#portal-entry .room-design #solio-starter .sdz-btn:active:not(:disabled){background:var(--st-sub);border-color:var(--st-ac);color:var(--st-fg);-webkit-text-fill-color:var(--st-fg)}
-#portal-entry .room-design #solio-starter .sdz-btn.sdz-main{min-height:38px;padding:8px 18px;background:var(--st-ac);border-color:var(--st-ac);color:var(--st-bg);-webkit-text-fill-color:var(--st-bg)}
-#portal-entry .room-design #solio-starter .sdz-btn.sdz-main:hover:not(:disabled),#portal-entry .room-design #solio-starter .sdz-btn.sdz-main:active:not(:disabled){background:var(--st-fg);border-color:var(--st-fg);color:var(--st-bg);-webkit-text-fill-color:var(--st-bg)}
+#portal-entry .room-design #solio-starter .sdz-btn.sdz-main{min-height:38px;padding:8px 18px;background:var(--st-ac);border-color:var(--st-ac);color:var(--st-on);-webkit-text-fill-color:var(--st-on)}
+#portal-entry .room-design #solio-starter .sdz-btn.sdz-main:hover:not(:disabled),#portal-entry .room-design #solio-starter .sdz-btn.sdz-main:active:not(:disabled){background:var(--st-fg);border-color:var(--st-fg);color:var(--st-on);-webkit-text-fill-color:var(--st-on)}
 #portal-entry .room-design #solio-starter :is(.sdz-btn,.sdz-btn.sdz-main):disabled{background:var(--st-sub);border-color:var(--st-bd);color:var(--st-mu);-webkit-text-fill-color:var(--st-mu);opacity:1;cursor:not-allowed}
 #portal-entry .room-design #solio-starter :is(button,.sdz-btn,.sdz-input,.sdz-select,input,textarea):focus-visible{outline:2px solid var(--st-ac);outline-offset:1px;border-color:var(--st-ac)}
-#portal-entry .room-design #solio-starter>summary:focus-visible{outline:2px solid var(--st-ac);outline-offset:-2px}`;
+#portal-entry .room-design #solio-starter>summary:focus-visible{outline:2px solid var(--st-ac);outline-offset:-2px}
+/* 2026-12-16 앱 화면 값으로 다시 입힘: 흰 상자와 상자 안 상자를 걷고, 오늘 한 목록과 같은 바탕, 1px 선, 8px 단추를 쓴다 */
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .room-design #solio-starter,#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .room-design #solio-starter #solio-opportunity{--st-bg:transparent;--st-sub:rgba(10,10,10,.035);--st-bd:rgba(10,10,10,.14);--st-fg:#0a0a0a;--st-mu:#6b6b6b;--st-ac:#0a0a0a;--st-er:#b53426;--st-ok:#1a7f37;--st-on:#ffffff;--st-hair:rgba(10,10,10,.08);--st-ring:rgba(10,10,10,.3);--st-hover:rgba(10,10,10,.035);--st-dot-warn:#bf8700;--st-dot-bad:#b53426;color-scheme:light}
+#portal-entry .room-design #solio-starter#solio-starter{margin:0 0 28px;border:0;border-top:1px solid var(--st-bd);border-bottom:1px solid var(--st-bd);background:none;font-size:14px;line-height:1.6}
+#portal-entry .room-design #solio-starter#solio-starter>summary{padding:18px 0;background:none;font-size:19px;font-weight:700;letter-spacing:-.035em;line-height:1.3}
+#portal-entry .room-design #solio-starter#solio-starter>summary:hover{background:none}
+#portal-entry .room-design #solio-starter#solio-starter>summary::before{content:"";display:inline-block;width:9px;height:9px;margin:0 12px 0 2px;border-right:1.5px solid var(--st-mu);border-bottom:1.5px solid var(--st-mu);transform:rotate(-45deg);transition:transform .15s ease}
+#portal-entry .room-design #solio-starter#solio-starter[open]>summary::before{transform:rotate(45deg) translate(-2px,-2px)}
+#portal-entry .room-design #solio-starter#solio-starter>summary{justify-content:flex-start}
+#portal-entry .room-design #solio-starter#solio-starter[open]>summary{background:none;border-bottom:1px solid var(--st-hair)}
+#portal-entry .room-design #solio-starter#solio-starter .sst-badge{margin-left:auto;padding:0;border:0;background:none;color:var(--st-mu);font-size:13px;font-weight:500;letter-spacing:0}
+#portal-entry .room-design #solio-starter#solio-starter .sst-body{gap:22px;padding:22px 0 26px;background:none}
+#portal-entry .room-design #solio-starter#solio-starter :is(.sst-box,.sst-task-card){gap:12px;padding:18px 0 0;border:0;border-top:1px solid var(--st-hair);background:none}
+#portal-entry .room-design #solio-starter#solio-starter .sst-body>.sst-box:first-of-type{padding-top:0;border-top:0}
+#portal-entry .room-design #solio-starter#solio-starter .sst-box .sst-box{padding:14px 0 0}
+#portal-entry .room-design #solio-starter#solio-starter .sst-test{display:flex;align-items:baseline;gap:9px;padding:0;border:0;background:none;color:var(--st-fg);font-weight:600}
+#portal-entry .room-design #solio-starter#solio-starter .sst-test::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--st-dot-warn);transform:translateY(-1px)}
+#portal-entry .room-design #solio-starter#solio-starter .sst-pill{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:none;color:var(--st-mu);font-size:12.5px;font-weight:600}
+#portal-entry .room-design #solio-starter#solio-starter .sdz-note{max-width:72ch;color:var(--st-mu);font-size:14px;line-height:1.6}
+#portal-entry .room-design #solio-starter#solio-starter .sdz-note:first-child,#portal-entry .room-design #solio-starter#solio-starter .sst-box>.sdz-note:first-child:not(.sdz-warn){color:var(--st-fg)}
+#portal-entry .room-design #solio-starter#solio-starter .sdz-note.sdz-warn{color:var(--st-er)}
+#portal-entry .room-design #solio-starter#solio-starter .sdz-label{color:var(--st-mu);font-size:12.5px;font-weight:500}
+#portal-entry .room-design #solio-starter#solio-starter :is(.sdz-input,.sdz-select){min-height:40px;padding:9px 12px;border:1px solid var(--st-bd);border-radius:8px;background:var(--st-sub);font-size:14px}
+#portal-entry .room-design #solio-starter#solio-starter textarea.sdz-input{min-height:88px;border-radius:10px}
+#portal-entry .room-design #solio-starter#solio-starter :is(.sdz-input,.sdz-select):hover:not(:disabled){border-color:var(--st-ring)}
+#portal-entry .room-design #solio-starter#solio-starter :is(.sdz-input,.sdz-select):disabled{background:none;border-style:dashed}
+#portal-entry .room-design #solio-starter#solio-starter :is(.sdz-input,.sdz-select)[aria-invalid="true"]{border-color:var(--st-er)}
+#portal-entry .room-design #solio-starter#solio-starter .sdz-btn{min-height:40px;padding:8px 16px;border:0;border-radius:8px;box-shadow:inset 0 0 0 1px var(--st-ring);background:transparent;font-size:14px;font-weight:700;letter-spacing:-.01em}
+#portal-entry .room-design #solio-starter#solio-starter .sdz-btn:hover:not(:disabled),#portal-entry .room-design #solio-starter#solio-starter .sdz-btn:active:not(:disabled){background:var(--st-hover);box-shadow:inset 0 0 0 1px var(--st-ac)}
+#portal-entry .room-design #solio-starter#solio-starter .sdz-btn.sdz-main{min-height:42px;padding:8px 20px;box-shadow:none;background:var(--st-ac);color:var(--st-on);-webkit-text-fill-color:var(--st-on)}
+#portal-entry .room-design #solio-starter#solio-starter .sdz-btn.sdz-main:hover:not(:disabled),#portal-entry .room-design #solio-starter#solio-starter .sdz-btn.sdz-main:active:not(:disabled){background:var(--st-ac);opacity:.9;color:var(--st-on);-webkit-text-fill-color:var(--st-on)}
+#portal-entry .room-design #solio-starter#solio-starter :is(.sdz-btn,.sdz-btn.sdz-main):disabled{box-shadow:inset 0 0 0 1px var(--st-hair);background:none;color:var(--st-mu);-webkit-text-fill-color:var(--st-mu)}
+#portal-entry .room-design #solio-starter#solio-starter :is(button,.sdz-btn,.sdz-input,.sdz-select,input,textarea):focus-visible{outline:2px solid var(--st-ac);outline-offset:2px}
+#portal-entry .room-design #solio-starter#solio-starter .sst-check{align-items:flex-start;gap:10px;font-size:14px}
+#portal-entry .room-design #solio-starter#solio-starter .sst-grid{gap:12px 14px}
+#portal-entry .room-design #solio-starter#solio-starter .sst-fb{font-size:13px}
+#portal-entry .room-design #solio-starter#solio-starter details.sst-care{border:0;border-top:1px solid var(--st-hair);background:none}
+#portal-entry .room-design #solio-starter#solio-starter #solio-opportunity{gap:14px;padding:18px 0 0;border:0;border-top:1px solid var(--st-hair);background:none;font-size:14px}
+#portal-entry .room-design #solio-starter#solio-starter #solio-opportunity :is(.sst-box,.sop-card){padding:14px 0 0;border:0;border-top:1px solid var(--st-hair);background:none}
+#portal-entry .room-design #solio-starter#solio-starter #solio-opportunity details.sop-fold{border:0;border-top:1px solid var(--st-hair);background:none}
+#portal-entry .room-design #solio-starter#solio-starter .sst-hint{color:var(--st-mu);font-size:12px;font-weight:400;line-height:1.4}
+#portal-entry .room-design #solio-starter#solio-starter .sst-field{gap:6px}
+#portal-entry .room-design #solio-starter#solio-starter .sst-field>span:first-child{color:var(--st-fg);font-size:13px;font-weight:600}
+#portal-entry .room-design #solio-starter#solio-starter details:is(.sst-desk-fold,.sst-care)>summary{min-height:48px;padding:12px 0;border:0;background:none;font-size:15px;font-weight:700}
+#portal-entry .room-design #solio-starter#solio-starter details:is(.sst-desk-fold,.sst-care)[open]>summary{border-bottom:1px solid var(--st-hair)}
+#portal-entry .room-design #solio-starter#solio-starter details:is(.sst-desk-fold,.sst-care)>summary .sst-pill{margin-left:auto}
+#portal-entry .room-design #solio-starter#solio-starter details:is(.sst-desk-fold,.sst-care)>summary:hover{background:none;color:var(--st-fg)}
+@media (max-width:640px){#portal-entry .room-design #solio-starter#solio-starter>summary{font-size:17px;padding:16px 0}#portal-entry .room-design #solio-starter#solio-starter .sst-body{gap:18px}}
+`;
 
 const FIELDS = [
   ['brand', '상호 또는 브랜드명', '1~64자 입력'],

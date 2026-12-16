@@ -191,7 +191,7 @@ export function mountExamples(ctx) {
 
   const root = mk(doc, 'section', 'sst-box', 'examples-root');
   const header = mk(doc, 'div', 'sdz-actions', 'examples-header');
-  const summary = mk(doc, 'p', 'sdz-note', 'examples-summary', '위쪽 상품 기준으로 문의 세 건의 답장 초안과 초기설정용 소개 문구를 한 번에 점검합니다.');
+  const summary = mk(doc, 'p', 'sdz-note', 'examples-summary', '위 상품으로 문의 세 건의 답장 초안과 소개 문구를 한 번에 봅니다.');
   const toggleBtn = mk(doc, 'button', 'sdz-btn', 'examples-toggle', '예시 세 건 점검 열기');
   toggleBtn.setAttribute('aria-expanded', 'false');
   header.appendChild(summary);
