@@ -43,7 +43,7 @@ const RUN_FILE = n => typeof n === 'string' && n.endsWith('.json') && RUN_ID.tes
 const RUN_TEMP = new RegExp(`^\\.(?:${UUID_RE}\\.json|run-[A-Za-z0-9_-]{1,80})\\.${UUID_RE}\\.tmp$`);
 const INDEX_TEMP = new RegExp(`^\\.index\\.json\\.${UUID_RE}\\.tmp$`);
 const ownedRunName = n => RUN_FILE(n) || RUN_TEMP.test(n);
-const ownedCompName = n => n === 'index.json' || INDEX_TEMP.test(n);
+const ownedCompName = n => n === 'index.json' || INDEX_TEMP.test(n) || require('./solio-agenda-store.cjs').owned(n);
 const MAX_REQUEST_RESULT_BYTES = 4096;
 const MAX_COUNTED = 5000;
 const MAX_TERMINAL_ROWS = 500;

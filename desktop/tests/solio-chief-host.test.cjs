@@ -348,11 +348,11 @@ function loadPreload(source) {
 }
 /* 화면에 열린 치프 묶음의 문제 목록. 메서드 꼴이나 채널 이름의 앞머리와 상관없이 허용 목록 밖은 모두 잡는다(GD3) */
 async function chiefPreloadProblems(source) {
-  const out = [], allowed = [...IPC_CHANNELS, PROGRESS_CHANNEL].sort();
+  const out = [], allowed = ['synk:solio-chief-agenda', ...IPC_CHANNELS, PROGRESS_CHANNEL].sort();
   const {bridge, invoked, heard} = loadPreload(source);
   if (!bridge) return ['공개 객체에 solioChief가 없다'];
   const keys = Object.keys(bridge);
-  if (JSON.stringify(keys) !== JSON.stringify([...CHANNELS, 'onProgress'])) out.push('메서드 목록 ' + keys.join(','));
+  if (JSON.stringify(keys) !== JSON.stringify(['agenda', ...CHANNELS, 'onProgress'])) out.push('메서드 목록 ' + keys.join(','));
   if (!Object.isFrozen(bridge)) out.push('얼리지 않은 묶음');
   for (const k of keys) {
     if (typeof bridge[k] !== 'function') { out.push('함수가 아닌 값 ' + k); continue; }
@@ -418,7 +418,7 @@ test('정적 분리: 주석 걷기는 진짜 참조를 놓치지 않고(가짜 �
   assert.doesNotMatch(lex("const d = path.join(root, 'runs');").code, JOINED_PATH);
 });
 
-test('정적 분리: preload 노출은 9개 채널과 진행 알림뿐이고, main 배선 · 패키징 목록에도 오리진 · docs/ · tools/ 참조가 없다', async () => {
+test('정적 분리: preload 노출은 치프 9개 채널과 일정 채널, 진행 알림뿐이고, main 배선 · 패키징 목록에도 오리진 · docs/ · tools/ 참조가 없다', async () => {
   assert.deepEqual([...CHANNELS], ['snapshot', 'plan', 'approvePlan', 'decideGate', 'acknowledgeOutcome', 'cancel', 'recordReviewMetrics', 'exportBenchmarkDraft', 'wipe']);
   assert.deepEqual([...IPC_CHANNELS], CHANNELS.map(c => IPC_BY_CHANNEL[c]));
   assert.equal(PROGRESS_CHANNEL, 'synk:solio-chief-progress');
@@ -1768,12 +1768,21 @@ test('정적 분리 보강: src · renderer · assets 하위 폴더 어디에도
   }
 });
 
-test('정적 분리 보강: preload의 solioChief 묶음을 실제로 평가하면 정확히 10개 메서드(9채널 + onProgress)이고 각자 맞는 synk:solio-chief-<채널>만 부른다', async () => {
+test('정적 분리 보강: preload의 solioChief 묶음을 실제로 평가하면 정확히 11개 메서드(10채널 + onProgress)이고 각자 맞는 synk:solio-chief-<채널>만 부른다', async () => {
   const preload = fs.readFileSync(path.join(DESKTOP, 'src/preload.cjs'), 'utf8');
   // GE2: 잘라 낸 식이 아니라 contextBridge에 실제로 넘긴 객체를 부른다
   const {bridge, invoked, heard: subscribed} = loadPreload(preload);
   assert.ok(bridge, '공개 객체에 solioChief');
-  assert.deepEqual(Object.keys(bridge), [...CHANNELS, 'onProgress']);
+  assert.deepEqual(Object.keys(bridge), ['agenda', ...CHANNELS, 'onProgress']);
+  for (const body of [{action:'list',compartment:'company'},{action:'save',compartment:'personal',allowOverlap:true},{action:'today',compartment:'company'},{action:'stopConnect',compartment:'company'}]) {
+    invoked.length=0;
+    await bridge.agenda({...body,extraKey:1});
+    assert.deepEqual(invoked.map(x=>x[0]),['synk:solio-chief-agenda']);
+    assert.deepEqual(invoked[0][1],body);
+  }
+  invoked.length=0;
+  await bridge.agenda({action:'notAnAction',compartment:'company'});
+  assert.equal(invoked.length,0);
   assert.ok(Object.isFrozen(bridge));
   const runId = crypto.randomUUID();
   const bodies = {snapshot: {reason: 'refresh'}, plan: {template: 'ch-morning-triage'}, approvePlan: {runId, planVersion: 1}, decideGate: {runId, stepId: 's1', approvalToken: 'x', decision: 'skip'},

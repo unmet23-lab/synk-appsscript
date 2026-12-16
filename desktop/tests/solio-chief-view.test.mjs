@@ -623,7 +623,16 @@ test('DOM: 방을 다시 열 때 진행 중 실행이 없으면 아직 채택하
 
 test('CSS: 순흑 지면 · 1px 헤어라인 · 젤리 알약 줄바꿈 · 768px 이하 세로 타임라인 · 움직임 줄이기 · 밑줄 · 형광펜 · 장식 무늬 0건', () => {
   const css = fs.readFileSync(new URL('../renderer/solio-chief.css', import.meta.url), 'utf8');
+  const agendaCss = fs.readFileSync(new URL('../renderer/solio-agenda.css', import.meta.url), 'utf8');
+  const entry = fs.readFileSync(new URL('../renderer/index.html', import.meta.url), 'utf8');
+  assert.match(entry, /href="\.\/solio-agenda\.css">\s*<link rel="stylesheet" href="\.\/solio-chief\.css">/);
+  assert.doesNotMatch(css, /@import/);
   const body = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const extra = agendaCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(extra, /underline|text-decoration-line|wavy|<mark|(?<![-\w])mark\b|highlight|gradient|background-image|url\(|text-shadow|drop-shadow|filter:|blur\(|@keyframes|animation:(?!none)/i);
+  const cancelled = /\.sc \.ag-item-btn\[data-cancelled="true"\] \.ag-item-title\{[^}]*text-decoration:line-through\s*\}/;
+  assert.match(extra, cancelled);
+  assert.doesNotMatch(extra.replace(cancelled,''), /text-decoration:(?!none)/);
   assert.match(body, /\.sc\{[^}]*background:#000;/, '순흑 지면');
   assert.match(body, /dialog\.sc::backdrop\{background:#000\}/);
   assert.match(body, /border-top:1px solid var\(--hair\)/, '1px 헤어라인');

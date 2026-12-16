@@ -342,6 +342,21 @@
     "modules": 2
    }
   },
+  "solio-agenda-google.cjs": {
+   "kind": "service",
+   "what": "사용자 동의 후 Google 인증과 캘린더 빈 시간 조회, 솔리오 전용 달력의 사본 관리를 한다. 인증 응답만 이 PC에서 받는다.",
+   "places": {
+    "fetch": 2,
+    "modules": 1
+   }
+  },
+  "solio-agenda-voice.cjs": {
+   "kind": "local",
+   "what": "사용자가 음성 입력을 누르면 Windows에서 녹음하고 이 PC의 한국어 음성 인식기를 실행한다.",
+   "places": {
+    "modules": 1
+   }
+  },
   "solio-backup-host.cjs": {
    "kind": "local",
    "what": "백업 호스트",

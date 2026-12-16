@@ -1,0 +1,229 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {createAgenda}=require('../src/solio-agenda.cjs');
+const {createAgendaStorage,owned}=require('../src/solio-agenda-store.cjs');
+const {createChiefStore,memberHashOf}=require('../src/solio-chief-store.cjs');
+const {dayKey,wallTime,parse,options,prepare}=require('../src/solio-agenda-clock.cjs');
+const zone='Asia/Seoul',start=wallTime('2027-01-22','15:00',zone),now=wallTime('2027-01-13','10:00',zone);
+const base={start,minutes:60,before:30,after:30,now,zone,busy:[],preference:'am'};
+const event={title:'가상 거래처',start,minutes:60,before:30,after:30,notes:'시안은 두 편'};
+const auth=id=>({signedIn:true,account:{synk_user_id:id},sessionGeneration:1});
+const safeStorage={isEncryptionAvailable:()=>true,encryptString:v=>Buffer.from(v),decryptString:v=>v.toString()};
+const temp=t=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'synk-agenda-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));return dir;};
+function fixture(t,opts={}){
+  const userData=temp(t),notes=[];
+  let time=now,state=auth('alice'),service;
+  const args={userData,safeStorage,getAuthState:()=>state,zone,now:()=>time,canNotify:()=>true,
+    notify:n=>{notes.push(n);return {close:()=>{n.closed=true;}};},...opts};
+  const reboot=()=>{service?.close();service=createAgenda(args);};reboot();
+  const run=(action,data={},snap={},compartment='company')=>service.invoke({action,compartment,session:snap.session,revision:snap.revision,...data});
+  t.after(()=>service.close());
+  return {run,notes,reboot,userData,setTime:x=>{time=x;},switchTo:x=>{state=auth(x);service.accountChanged();},tick:()=>service.tick(),service:()=>service};
+}
+test('calendar dates, Korean spoken date and hour, minute and relative time',()=>{
+  const cmd=t=>parse(t,{now,zone});
+  for(const text of ['다음 주 금요일 오후 세 시에 거래처 미팅 잡아 줘','다음주 금요일 오후 3시에 거래처 미팅 잡아줘','2027년 1월 22일 15:00 거래처 미팅']){
+    assert.equal(cmd(text).start,start);
+    assert.equal(cmd(text).title,'거래처 미팅');
+  }
+  assert.equal(cmd('내일 오전 열 시 반에 외근').start,wallTime('2027-01-14','10:30',zone));
+  assert.equal(cmd('30분 후 점검').start,now+30*60000);
+  assert.equal(cmd('금요일 세 시에 외근').start,null);
+  assert.equal(cmd('2월 31일 오후 2시').start,null);
+});
+test('rejects gaps and ambiguous times, weekday in owner time zone',()=>{
+  assert.throws(()=>wallTime('2026-03-08','02:30','America/New_York'));
+  assert.throws(()=>wallTime('2026-11-01','01:30','America/New_York'));
+  assert.equal(dayKey(now,'America/New_York'),'2027-01-12');
+});
+test('busy buffers, morning/afternoon, preparation days and lunch',()=>{
+  const busy=[{start:start-3600000,end:start+3600000}];
+  const want=['10:00','16:30'].map(s=>wallTime('2027-01-22',s,zone));
+  assert.deepEqual(options({...base,busy}),{conflict:true,slots:want});
+  assert.deepEqual(options({...base,busy,preference:'pm'}).slots,want.reverse());
+  assert.deepEqual(prepare(base).map(x=>dayKey(x.start,zone)),['2027-01-18','2027-01-20','2027-01-21']);
+  assert.ok(prepare({...base,now:start-1800000}).every(x=>x.start===null));
+});
+test('personal details stay out of company rows while blocking time; two simultaneous saves only commit once',async t=>{
+  const f=fixture(t);
+  const list=await f.run('list',{},{},'personal');
+  const p=await f.run('save',{...event,title:'개인 약속 비공개',before:0,after:0},list,'personal');
+  assert.equal(p.ok,true,JSON.stringify(p));assert.equal(p.events[0].steps.length,0);
+  assert.equal((await f.run('today')).row,null);
+  const s=await f.run('list');
+  const preview=await f.run('preview',event,s);
+  assert.equal(preview.preview.conflict,true);
+  assert.doesNotMatch(JSON.stringify(preview),/개인 약속 비공개/);
+  assert.equal((await f.run('save',event,s)).code,'CONFLICT');
+  const next={...event,start:preview.preview.slots[0]};
+  const pair=await Promise.all([f.run('save',next,s),f.run('save',next,s)]);
+  assert.deepEqual(pair.map(x=>x.ok),[true,false]);assert.equal(pair[1].code,'STALE');
+  f.reboot();
+  assert.equal((await f.run('list')).events[0].start,next.start);
+  f.switchTo('bob');assert.equal((await f.run('list')).events.length,0);
+  assert.equal((await f.run('save',event,s)).code,'STALE');
+});
+test('restore retains refusal across changes, explicit fresh consent unlocks draft',async t=>{
+  const f=fixture(t);let s=await f.run('save',event,await f.run('list'));assert.ok(s.ok);
+  const id=s.id;
+  const doIt=async(a,p={})=>{s=await f.run(a,{id,...p},s);assert.ok(s.ok,JSON.stringify(s));return s.events[0];};
+  assert.equal((await doIt('step',{key:'brief',done:true})).steps[0].done,true);
+  assert.ok((await doIt('result',{result:'requested'})).draft);
+  assert.equal((await doIt('result',{result:'declined'})).draft,'');
+  await doIt('cancel');await doIt('restore');
+  await doIt('save',{...event,start:start+3600000});
+  assert.equal((await f.run('result',{id,result:'requested'},s)).code,'DECLINED');
+  await doIt('allow');assert.ok((await doIt('result',{result:'requested'})).draft);
+});
+test('alarms survive restart; quit, cancellation and quiet hours suppress duplicate or stale alerts',async t=>{
+  const f=fixture(t);let s=await f.run('save',event,await f.run('list'));const id=s.id;
+  f.setTime(wallTime('2027-01-22','07:55',zone));await f.tick();assert.equal(f.notes.length,0);
+  f.setTime(wallTime('2027-01-22','09:01',zone));await Promise.all([f.tick(),f.tick()]);assert.equal(f.notes.length,1);assert.equal(f.notes[0].kind,'morning');
+  f.reboot();await f.tick();assert.equal(f.notes.length,1);
+  f.setTime(start-1800000);await f.tick();assert.equal(f.notes[1].kind,'departure');
+  assert.doesNotMatch(JSON.stringify(f.notes),/거래처|두 편/);
+  s=await f.run('cancel',{id},await f.run('list'));assert.equal(s.ok,true);assert.equal(f.notes[1].closed,true);
+  f.reboot();await f.tick();assert.equal(f.notes.length,2);
+  assert.equal((await f.run('today')).row,null);
+});
+test('in-flight voice result is dropped on account change',async t=>{
+  let release;
+  const voice={listen:()=>new Promise(resolve=>{release=resolve;}),stop:()=>{}};
+  const f=fixture(t,{voice});const s=await f.run('list'),pending=f.run('voice',{},s);
+  f.switchTo('bob');release('내일 오후 두 시에 회의');
+  assert.deepEqual(await pending,{ok:false,code:'AUTH_CHANGED'});
+});
+test('private plaintext is not written, file shares the chief deletion boundary',async t=>{
+  const f=fixture(t);const s=await f.run('save',event,await f.run('list'));
+  assert.equal(s.ok,true);
+  const folder=path.join(f.userData,'SolioChief','m-'+memberHashOf('alice'),'company');
+  const [file]=fs.readdirSync(folder);assert.ok(owned(file));
+  assert.doesNotMatch(fs.readFileSync(path.join(folder,file),'utf8'),/가상 거래처/);
+  const store=createChiefStore({userData:f.userData,getAuthState:()=>auth('alice')});
+  await store.wipeCompartment(memberHashOf('alice'),'company');
+  assert.equal((await f.run('list')).events.length,0);
+});
+test('failed freebusy prevents save, no result goes to a different login',async t=>{
+  const calendar={status:async()=>({connected:true}),busy:async()=>{throw Object.assign(Error(),{code:'CAL_NETWORK'});},close(){}};
+  const f=fixture(t,{calendar});
+  assert.equal((await f.run('save',event,await f.run('list'))).code,'CAL_NETWORK');
+  assert.equal((await f.run('list')).events.length,0);
+});
+test('unknown or corrupt data fails closed',async t=>{
+  const f=fixture(t);assert.equal((await f.run('list',{},{} ,'other')).ok,false);
+  const store=createAgendaStorage(f.userData,safeStorage);
+  await store.write('alice','company',{v:7},()=>true);
+  assert.equal((await f.run('list')).code,'BROKEN');
+});
+
+test('compound Korean nouns and meeting names survive dictation, 밤 12시 is midnight',()=>{
+  const cmd=text=>parse(text,{now,zone});
+  assert.deepEqual(cmd('요청한 시안 검토 내일 오후 세 시'),{title:'요청한 시안 검토',start:wallTime('2027-01-14','15:00',zone),minutes:60});
+  assert.deepEqual(cmd('내일 오후 2시 30분 간담회'),{title:'간담회',start:wallTime('2027-01-14','14:30',zone),minutes:60});
+  assert.equal(cmd('내일 밤 12시 회의').start,wallTime('2027-01-14','00:00',zone));
+  assert.equal(cmd('내일 밤 1시 회의').start,wallTime('2027-01-14','01:00',zone));
+  assert.equal(cmd('내일 낮 12시 회의 45분').minutes,45);
+  assert.equal(options({...base,now:start-60000}).conflict,false);
+});
+test('connecting does not hold the agenda queue and uses the member primary address',async t=>{
+  const started=Promise.withResolvers(),done=Promise.withResolvers();
+  const calendar={status:async()=>({connected:false}),close:()=>done.resolve(),
+    connect:async a=>{started.resolve(a.email);await done.promise;}};
+  const f=fixture(t,{calendar,identity:async()=>({ok:true,accountId:'alice',identities:[{provider:'google',email:'old@example.test'}],email:'main@example.test'})});
+  const state=await f.run('list'),req=f.run('connect',{write:true},state);
+  assert.equal(await started.promise,'main@example.test');
+  const s=await f.run('save',event,state);
+  assert.equal(s.ok,true);
+  f.setTime(start-1800000);await f.tick();assert.ok(f.notes.length);
+  done.resolve();assert.equal((await req).revision,s.revision);
+});
+test('restore with an exported copy, offline patch recovery, user-confirmed removal of changed copy',async t=>{
+  let remote,removed;
+  const calendar={status:async()=>({connected:true,write:true,binding:'bound'}),busy:async()=>[],close(){},
+    put:async(a,p)=>{if(remote)throw Object.assign(Error(),{code:'CAL_NETWORK'});return remote={id:p.id,start:p.start,end:p.end,etag:'1'};},
+    inspect:async()=>remote,remove:async(a,p)=>{removed=p.etag;remote=null;}};
+  const f=fixture(t,{calendar});let s=await f.run('save',event,await f.run('list'));const id=s.id;
+  async function change(action,data={}){s=await f.run(action,{id,...data},s);assert.ok(s.ok,JSON.stringify(s));return s.events[0];}
+  await change('export');await change('cancel');assert.ok((await f.run('today')).row);
+  assert.equal((await change('restore')).sync,'synced');
+  await change('save',{...event,start:start+3600000});
+  assert.equal((await f.run('export',{id},s)).code,'CAL_NETWORK');
+  s=await f.run('list');
+  assert.equal((await change('refresh')).sync,'error');
+  remote={...remote,start:start+7200000,end:start+10800000,etag:'2'};
+  assert.equal((await change('refresh')).sync,'conflict');
+  assert.equal((await change('removeCopy')).sync,'local');assert.equal(removed,'2');
+});
+test('only Google freebusy conflicts can be acknowledged, local appointments stay reserved',async t=>{
+  const calendar={status:async()=>({connected:true}),busy:async()=>[{start:start+86400000,end:start+90000000}],close(){}};
+  const f=fixture(t,{calendar}),s=await f.run('save',event,await f.run('list'));
+  const earlier={...event,start:s.events[0].steps[0].start,before:0,after:0};
+  earlier.start=start+86400000;
+  assert.equal((await f.run('preview',earlier,s)).preview.allowOverlap,true);
+  assert.equal((await f.run('save',earlier,s)).code,'CONFLICT');
+  assert.equal((await f.run('save',{...event,allowOverlap:true},s)).code,'CONFLICT');
+  assert.ok((await f.run('save',{...earlier,allowOverlap:true},s)).ok);
+});
+test('a confirmed meeting or private errand displaces preparation, including on restore',async t=>{
+  for(const c of ['company','personal']){
+    const f=fixture(t),s=await f.run('save',event,await f.run('list'));
+    const earlier={...event,start:s.events[0].steps[0].start,before:0,after:0};
+    const list=await f.run('list',{},{},c);
+    assert.equal((await f.run('preview',earlier,list,c)).preview.conflict,false);
+    const saved=await f.run('save',earlier,list,c);assert.ok(saved.ok);
+    const first=(await f.run('list')).events.find(x=>x.id===s.id).steps[0];
+    assert.ok(first.start>=earlier.start+3600000);
+    const cancelled=await f.run('cancel',{id:saved.id},saved,c);
+    assert.equal((await f.run('list')).events.find(x=>x.id===s.id).steps[0].start,earlier.start);
+    assert.ok((await f.run('restore',{id:saved.id},cancelled,c)).ok);
+  }
+});
+test('Google PKCE and state, email mismatch, scope, duplicate response and etag checks',async t=>{
+  const {createCalendar}=require('../src/solio-agenda-google.cjs');
+  const acct={synk_user_id:'alice',sessionGeneration:1,email:'alice@example.test'};
+  let grant=null,params,match=false,remote=null,failBusy=false,deleted=false,creates=0;
+  const reply=(data,status=200)=>({ok:status<300,status,json:async()=>data});
+  const cal=createCalendar({
+    getAuthState:()=>auth('alice'),readClients:()=>({gmail:{id:'test'}}),
+    store:{read:async()=>grant,write:async(_id,_c,g)=>{grant=g;}},
+    openExternal:async url=>{
+      params=new URL(url).searchParams;
+      assert.equal(params.get('code_challenge_method'),'S256');
+      assert.equal(params.get('login_hint'),acct.email);
+      const dest=params.get('redirect_uri');
+      assert.equal((await fetch(dest+'?state=bad&code=test')).status,400);
+      await fetch(dest+'?state='+params.get('state')+'&code=ok');
+    },
+    fetch:async(url,req)=>{
+      if(url.endsWith('/token')){
+        if(req.body.has('code'))assert.equal(require('node:crypto').createHash('sha256').update(req.body.get('code_verifier')).digest('base64url'),params.get('code_challenge'));
+        return reply({scope:params.get('scope'),access_token:'fake',refresh_token:'fake',expires_in:3600});
+      }
+      if(url.endsWith('userinfo'))return reply({sub:'subject',email_verified:true,email:match?acct.email:'bob@example.test'});
+      if(url.endsWith('freeBusy'))return reply({calendars:{primary:failBusy?{errors:[{}]}:{busy:[]}}});
+      if(url.endsWith('/calendars'))return reply({id:'ours'+(++creates)});
+      if(url.endsWith('/calendars/ours1'))return deleted?reply({},404):reply({id:'ours1'});
+      assert.match(url,/calendars\/ours1\/events/);
+      if(req.method==='POST'){
+        if(remote)return reply({},409);
+        remote={...JSON.parse(req.body),etag:'"v1"'};
+        assert.equal(remote.summary,'솔리오 업무 일정');
+        return reply(remote);
+      }
+      if(req.method==='DELETE'){assert.equal(req.headers['If-Match'],'"v1"');remote=null;return reply({},204);}
+      return remote?reply(remote):reply({},404);
+    }
+  });
+  t.after(()=>cal.close());
+  await assert.rejects(cal.connect(acct,{write:true}),{code:'CAL_ACCOUNT'});assert.equal(grant,null);assert.equal(creates,0);
+  match=true;const info=await cal.connect(acct,{write:true});assert.ok(info.write);
+  const p={binding:info.binding,id:'a'.repeat(32),start,end:start+60000};
+  const first=await cal.put(acct,p);assert.deepEqual(await cal.put(acct,p),first);
+  await assert.rejects(cal.remove(acct,{...p,etag:'"v0"'}),{code:'CAL_CONFLICT'});
+  assert.ok(remote);await cal.remove(acct,{...p,etag:first.etag});assert.equal(remote,null);
+  failBusy=true;await assert.rejects(cal.busy(acct,{from:now,to:start}),{code:'CAL_BUSY'});
+  deleted=true;await cal.connect(acct,{write:true});assert.equal(creates,2);
+  await assert.rejects(cal.put(acct,p),{code:'CAL_ACCOUNT'});
+});
+

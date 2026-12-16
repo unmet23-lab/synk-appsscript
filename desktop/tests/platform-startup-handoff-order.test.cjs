@@ -224,12 +224,13 @@ test('only an accessible hidden platform cold start initializes the tray without
     const app=Object.assign(new EventEmitter(),{getPath:()=>'/profile',getAppPath:()=>'/app'});
     const memory={schedule(){},cancel(){}};
     let services,options;
-    const owner=arrival==='behind',powerMonitor=new EventEmitter(),noticeRuns=[];
+    const owner=arrival==='behind',powerMonitor=new EventEmitter(),noticeRuns=[],agendaRuns=[],stopped=[];
     let cleared=null;
     const context={mainInitialized:false,startupAllowed:true,appLocationReady:true,waitingForFirstWindow:false,trayMemory:null,pulseView:null,workspaceView:null,workspaceApp:null,
       runtime:{clientId:'platform'},app,current:{appId:'platform',productName:'SYNK'},
       noticeInstallOwner:()=>owner,checkSolioDeadlines:()=>noticeRuns.push('check'),
-      require:name=>{assert.equal(name,'electron');return {powerMonitor};},clearInterval:timer=>{cleared=timer;},
+      checkAgenda:()=>agendaRuns.push('tick'),agendaService:{close:()=>agendaRuns.push('closed')},
+      require:name=>{assert.equal(name,'electron');return {powerMonitor};},clearInterval:timer=>{cleared=timer;stopped.push(timer);},
       process:{platform:'win32',arch:'x64'},path,smoke:false,authConfig:null,windowPlacement:{},packaged:true,
       quittingRequested:false,platformUpdate:{snapshot:()=>({state:'current'})},
       screen:{},safeStorage:{},globalShortcut:{},Tray:{},Menu:{},accountStatus:()=>null,createWindow:()=>calls.push('window'),
@@ -244,11 +245,19 @@ test('only an accessible hidden platform cold start initializes the tray without
     assert.equal(options.onCloseToTray,memory.schedule);
     // 트레이의 앱 줄은 본체가 실행한다. 창을 열지 않고, 트레이가 있으면 10분마다 설치를 다시 본다(PC 0.5.0 설계 1.3)
     assert.equal(typeof options.onLaunchApp,'function');assert.equal(options.onAction,undefined);
-    assert.deepEqual(context.ticks.map(timer=>timer.ms),[...(owner?[900000]:[]),...(tray?[600000]:[])]);
+    assert.deepEqual(context.ticks.map(timer=>timer.ms),[...(owner?[30000,900000]:[]),...(tray?[600000]:[])]);
     assert.equal(noticeRuns.length,owner?1:0);
     powerMonitor.emit('resume');
     assert.equal(noticeRuns.length,owner?2:0);
-    if(owner){app.emit('will-quit');assert.equal(cleared,context.ticks[0]);}
+    assert.deepEqual(agendaRuns,owner?['tick']:[]);
+    if(owner){
+      context.ticks[0].fn();
+      app.emit('will-quit');
+      assert.equal(cleared,context.ticks[1]);
+      assert.deepEqual(stopped,context.ticks.slice(0,2));
+      powerMonitor.emit('resume');
+      assert.deepEqual(agendaRuns,['tick','tick','closed']);
+    }
     // 메모리 되돌리기 취소는 정리 목록(quitSteps)의 일이다. before-quit에서는 아무것도 닫지 않는다
     assert.deepEqual(app.listeners('before-quit'),[]);
     assert.ok(mainSource().includes("step('tray-memory',0,trayMemory,service=>service.cancel()),"));

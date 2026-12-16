@@ -1290,6 +1290,17 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       return true;
     };
     return Object.freeze({
+      agenda:input=>{
+        if(!input||typeof input!=='object'||Array.isArray(input)||typeof input.action!=='string')return bad();
+        if(input.action==='today'){
+          const v={action:'today',compartment:'company'};
+          return ipcRenderer.invoke('synk:solio-chief-agenda',v);
+        }
+        if(!COMPS.includes(input.compartment)||!['list','parse','voice','stopVoice','preview','save','cancel','restore','result','allow','step','settings','testNotification','connect','stopConnect','disconnect','refresh','export','removeCopy'].includes(input.action))return bad();
+        const v={};
+        for(const key of ['action','compartment','session','revision','id','title','start','minutes','before','after','notes','text','settings','key','done','result','write','allowOverlap'])if(input[key]!==undefined)v[key]=input[key];
+        return ipcRenderer.invoke('synk:solio-chief-agenda',v);
+      },
       snapshot:input=>go(input,['reason','roomSessionId','requestId'],v=>v.reason===undefined||['enter_room','poll','refresh'].includes(v.reason),v=>ipcRenderer.invoke('synk:solio-chief-snapshot',v)),
       plan:input=>go(input,['goal','template','departmentPick','requestId'],v=>(v.goal===undefined||(typeof v.goal==='string'&&v.goal.length<=4000))&&(v.template===undefined||v.template===null||TEMPLATES.includes(v.template))&&pickOk(v),v=>ipcRenderer.invoke('synk:solio-chief-plan',v)),
       approvePlan:input=>go(input,['runId','planVersion','requestId'],()=>true,v=>ipcRenderer.invoke('synk:solio-chief-approve-plan',v)),

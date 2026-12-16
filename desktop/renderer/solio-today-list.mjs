@@ -333,8 +333,44 @@ function queueActs(card) {
 }
 /* 줄에는 첫 문장만 세우고 나머지는 자세히에서 읽는다 */
 const firstSay = text => /^(.+?[.!?])\s+\S/.exec(text)?.[1] || text;
-export function fromQueue(queue) {
+function agendaClockWords(at, now = Date.now()) {
+  const d = new Date(at);
+  if (!Number.isFinite(d.getTime())) return '';
+  const n = new Date(now);
+  const h = d.getHours(), m = d.getMinutes();
+  const ap = h < 12 ? '오전' : '오후', h12 = h % 12 === 0 ? 12 : h % 12;
+  const clock = m > 0 ? `${ap} ${h12}시 ${m}분` : `${ap} ${h12}시`;
+  if (Number.isFinite(n.getTime()) && d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()) return clock;
+  const yr = Number.isFinite(n.getTime()) && d.getFullYear() !== n.getFullYear() ? `${d.getFullYear()}년 ` : '';
+  return `${yr}${d.getMonth() + 1}월 ${d.getDate()}일 ${clock}`;
+}
+function fromAgendaRow(raw, now = Date.now()) {
+  if (!isObj(raw)) return null;
+  const rawTitle = flat(raw.title), rawDetail = flat(raw.detail);
+  if (!rawTitle && !rawDetail) return null;
+  const rawId = flat(raw.id) || 'today';
+  const id = 'queue:agenda-' + safeKey(rawId).slice(0, 96);
+  const title = cutTitle(rawTitle || '업무 일정 확인하기') || '업무 일정 확인하기';
+  const at = typeof raw.at === 'number' && Number.isFinite(raw.at) && raw.at > 0 ? raw.at : null;
+  const whenText = at ? agendaClockWords(at, now) : '';
+  const urgent = raw.urgent === true;
+  const meta = urgent && whenText ? `곧, ${whenText}` : urgent ? '곧 시작' : whenText;
+  const lead = rawDetail || '등록된 업무 일정과 준비 사항을 솔리오 치프에서 확인합니다.';
+  const table = [...(whenText ? [['예정 시각', whenText]] : []), ...(urgent ? [['우선순위', '먼저 확인할 일정']] : [])];
+  const acts = goOne([act('open', '솔리오 치프에서 보기', 'open', { run: { open: { kind: 'room', key: 'chief', agenda: true, agendaId: str(raw.id) } } })]);
+  return {
+    id, src: 'queue', band: 'now', rank: urgent ? 108 : 180,
+    title, line: firstSay(rawDetail), meta, fp: fpOf('agenda', rawId, title, rawDetail, at || '', urgent ? '1' : '0'),
+    group: null, row: null,
+    detail: { kind: 'card', head: title, lead, table, draft: null, facts: [], note: '', acts },
+  };
+}
+export function fromQueue(queue, now = Date.now()) {
   const out = [];
+  if (isObj(queue?.agenda)) {
+    const ag = fromAgendaRow(queue.agenda, now);
+    if (ag) out.push(ag);
+  }
   (Array.isArray(queue?.queue) ? queue.queue : []).forEach((card, i) => {
     if (!isObj(card) || typeof card.key !== 'string' || !card.key) return;
     const setup = card.key.startsWith('firstrun:');
@@ -604,7 +640,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const k = ok('collect') ? fromCollect(collect?.snap, now) : [];
   const kLive = k.filter(i => !ledgerHides(ledger, i.id, i.fp)).length;
   const c = ok('check') ? fromCheck({ ...(check || {}), running, queue, collectRows: { live: kLive, skipped: k.length - kLive, state: states.collect } }) : { items: [], setups: [], rows: [] };
-  const q = ok('queue') ? fromQueue(queue) : [];
+  const q = ok('queue') ? fromQueue(queue, now) : [];
   const o = ok('ops') && isObj(ops?.data) ? fromOps(ops.data, now) : { items: [], asks: [] };
   // 처음 할 일 원천(정본, 업무 폴더, 처음 안내)을 읽지 못하면 그 줄은 빠지고, 점검 줄이 넘긴 설정은 점검 원천의 것이라 남는다
   const planHeld = setup?.planHeld === true || [...(Array.isArray(queue?.queue) ? queue.queue : []), ...(Array.isArray(queue?.later) ? queue.later : [])].some(x => x?.key === FIRSTRUN_PLAN_KEY || x?.key === FIRSTRUN_ASK_KEY);
@@ -633,7 +669,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   // 괜찮은 것 판(3-1): off가 아닌 모든 줄과 판정. 넘긴 처음 설정은 그 줄의 판정대로 선다. 아직 시작하지 않은 것(unset)은 제 낱말로 서고 세지 않는다.
   // 조건이 사람이 미뤄 둔 일감(미룸)에만 있는 경고 줄은 「미뤄 두었습니다」, 봤다고 넘긴 소식뿐이면 「확인했습니다」로 선다(판정은 listed, 셈에는 들지 않는다)
   const listedRows = new Set(checked.filter(i => i.row).map(i => i.row));
-  const queueListed = checked.some(i => i.src === 'queue' && i.band === 'now');
+  const queueListed = checked.some(i => i.src === 'queue' && i.band === 'now' && !i.id.startsWith('queue:agenda-'));
   const queueLater = Array.isArray(queue?.later) && queue.later.some(x => isObj(x) && typeof x.key === 'string');
   // 끝까지 돈 점검이 아직 없는 첫날에는 못 읽은 것이 아니라 아직 점검하지 않은 것이다. 고장처럼 읽히지 않게 「점검 전」이라고 말한다
   const notYet = sched?.ranOnce === false && !halted;

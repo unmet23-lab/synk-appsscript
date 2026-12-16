@@ -5,6 +5,7 @@
 
 import { createFeatureKit, safeCall } from './office-feature-kit.mjs';
 import { CHIEF_TEXT, buildChiefScene, chiefCodeSay, editMinutes } from './solio-chief-model.mjs';
+import { createSolioAgenda, consumeChiefAgendaOpen, isLikelyAgendaGoal, notifyChiefAgendaChanged } from './solio-agenda-view.mjs';
 
 const rid = () => {
   const c = globalThis.crypto;
@@ -41,7 +42,37 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
   // 방금 부른 빠른 시작(본체가 부서를 골라 달라고 답하면 이 빠른 시작의 고르는 줄을 세운다)
   let asking = null;
 
-  const kit = createFeatureKit(shell, e => void act(e), doc);
+  const hasAgenda = typeof api?.agenda === 'function';
+  const chiefHost = hasAgenda ? doc.createElement('div') : shell;
+  const footHost = hasAgenda ? doc.createElement('div') : null;
+  if (footHost) footHost.className = 'sc-foot-host';
+  let footKey = '';
+  const agenda = hasAgenda
+    ? createSolioAgenda({
+      doc,
+      api,
+      getCompartment: () => st.compartment,
+      onAuthChanged: () => { if (openFlag && !st.auth) { authChanged(); paint(); } },
+      onSendToChiefGoal: goalText => {
+        if (!openFlag || st.busy) return false;
+        asking = null;
+        void call('plan', { goal: goalText }).then(r => {
+          if (r?.ok) { st.fieldSeq = (st.fieldSeq || 0) + 1; st.choice = null; paint(); }
+        });
+        return true;
+      },
+    })
+    : null;
+  if (hasAgenda) shell.append(chiefHost, agenda.element, footHost);
+  const onFootClick = ev => {
+    if (!footHost) return;
+    const b = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('[data-fx-act]') : null;
+    if (!b || !footHost.contains(b) || b.disabled) return;
+    void act({ act: b.dataset.fxAct, arg: b.dataset.fxArg || '', fields: {} });
+  };
+  footHost?.addEventListener('click', onFootClick);
+
+  const kit = createFeatureKit(chiefHost, e => void act(e), doc);
   const { el, btn } = kit;
 
   /* ── 그리기 ── */
@@ -268,7 +299,14 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     if (!sc.wipeOpen) f.append(btn(CHIEF_TEXT.wipeOpen, 'wipe-open', '', 'sc-link', sc.busy || sc.deciding));
     else {
       const box = el('div', 'sc-wipe');
-      box.append(el('p', 'sc-note', CHIEF_TEXT.wipeLead));
+      if (agenda) {
+        const wipeAgendaNote = sc.compartment === 'personal'
+          ? '개인 공간은 Google과 무관해 현재 영역만 지우면 개인 일정만 지워지고, 회원 전체를 지우면 회사 공간의 일정과 Google 연결까지 모두 지워지며 외부 Google 사본은 그대로 남습니다.'
+          : '현재 영역만 지우면 회사 공간의 일정과 Google 연결이, 회원 전체를 지우면 Google과 무관한 개인 공간 일정까지 모두 지워지며 외부 Google 사본은 그대로 남습니다.';
+        box.append(el('p', 'sc-note', '이 범위에서 치프의 실행 기록과 확인 기록을 지웁니다.'), el('p', 'sc-note', wipeAgendaNote));
+      } else {
+        box.append(el('p', 'sc-note', CHIEF_TEXT.wipeLead));
+      }
       const row = el('div', 'sc-row');
       const off = sc.busy || sc.deciding;
       const closeWipe = ghost(CHIEF_TEXT.wipeClose, 'wipe-close', '', sc.deciding);
@@ -283,7 +321,23 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     if (!openFlag) return;
     const sc = buildChiefScene(st);
     const mailFollowups = mailFollowupRows(st);
-    kit.render({ ...sc, ...(mailFollowups.length ? { mailFollowups } : {}), fieldSeq: st.fieldSeq || 0 }, s => [...head(s), ...body(s), ...(s.foot ? [foot(s)] : [])], 'sc-in sc-' + sc.state);
+    const renderScene = { ...sc, ...(mailFollowups.length ? { mailFollowups } : {}), fieldSeq: st.fieldSeq || 0 };
+    if (hasAgenda) {
+      kit.render(renderScene, s => [...head(s), ...body(s)], 'sc-in sc-' + sc.state);
+      agenda.element.hidden = st.auth === true;
+      if (sc.foot) {
+        const nextFootKey = [sc.compartment, sc.foot.aggregates, sc.wipeOpen, sc.busy, sc.deciding].join('|');
+        if (nextFootKey !== footKey) {
+          footKey = nextFootKey;
+          footHost.replaceChildren(foot(sc));
+        }
+      } else if (footKey) {
+        footKey = '';
+        footHost.replaceChildren();
+      }
+    } else {
+      kit.render(renderScene, s => [...head(s), ...body(s), ...(s.foot ? [foot(s)] : [])], 'sc-in sc-' + sc.state);
+    }
     // 확인 카드가 새로 서면 기본 초점은 「이번엔 건너뛰기」
     if (sc.card && sc.card.token !== focusedGate) {
       focusedGate = sc.card.token;
@@ -300,6 +354,7 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
   /* 로그인이 바뀌었다: 이전 계정의 실행 · 판 · 알림을 모두 비우고, 안내대로 잠시 뒤 새 계정 기준으로 다시 연다 */
   function authChanged() {
     st.auth = true; st.run = null; st.snapshot = null; st.wipeOpen = false; st.choice = null; st.error = ''; st.notice = ''; st.approved = false;
+    agenda?.onAuthLost();
     if (authRetry) return;
     const g = gen;
     authRetry = setTimeout(() => { authRetry = null; if (openFlag && g === gen) void load('enter_room'); }, 1200);
@@ -337,7 +392,9 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     }
     // 앞선 화면 읽기 실패 알림은 성공하면 걷는다(동작 실패 알림은 그대로 둔다)
     if (st.loadFailed) { st.error = ''; st.loadFailed = false; }
+    const wasAuth = st.auth;
     st.auth = false;
+    if (wasAuth && agenda) void agenda.reload();
     st.snapshot = res;
     const recent = res.recent || [];
     const hidden = r => !!r && dismissedRuns.get(r.runId) === r.status;
@@ -381,6 +438,7 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
       case 'area':
         if (arg !== st.compartment && ['personal', 'company'].includes(arg) && !st.busy) {
           st.compartment = arg; st.run = null; st.snapshot = null; st.loading = true; st.choice = null; st.error = ''; st.notice = ''; st.wipeOpen = false; st.dismissed = null; st.approved = false;
+          agenda?.setCompartment(arg);
           paint();
           await load('enter_room');
           if (shouldPoll(st.run, st.approved)) schedulePoll();
@@ -412,6 +470,13 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
       case 'plan': {
         const goal = String(e.fields?.goal || '').trim();
         if (!goal) { st.error = chiefCodeSay({ ok: false, code: 'CHIEF_GOAL_INVALID' }); paint(); return; }
+        if (agenda && isLikelyAgendaGoal(goal)) {
+          st.error = ''; st.notice = ''; st.choice = null;
+          st.fieldSeq = (st.fieldSeq || 0) + 1;
+          paint();
+          await agenda.handoffGoal(goal);
+          return;
+        }
         asking = null;
         const r = await call('plan', { goal });
         if (r?.ok) { st.fieldSeq = (st.fieldSeq || 0) + 1; st.choice = null; paint(); }
@@ -488,10 +553,21 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
         const token = arg === 'member' ? w?.memberToken : w?.compartmentToken;
         if (!token || st.busy) return;
         dropPending();
-        const r = await call('wipe', { scope: arg === 'member' ? 'member' : 'compartment', confirmToken: token }, null);
+        const g = gen;
+        const r = await call('wipe', { scope: arg === 'member' ? 'member' : 'compartment', confirmToken: token }, null, () => {
+          if (g !== gen || !openFlag) notifyChiefAgendaChanged(api);
+        });
         st.wipeOpen = false;
+        const partial = typeof r?.message === 'string' && r.message.length > 0;
         if (r?.ok) { activity = []; openedAt.clear(); st.fieldSeq = (st.fieldSeq || 0) + 1; st.run = null; st.notice = r.message ? CHIEF_TEXT.wiped + ' ' + r.message : CHIEF_TEXT.wiped; }
-        else if (typeof r?.message === 'string' && r.message) st.notice = r.message; // 일부만 지워졌어도 이미 넘긴 건수는 알린다(GC9)
+        else if (partial) st.notice = r.message; // 일부만 지워졌어도 이미 넘긴 건수는 알린다(GC9)
+        if (r?.ok || partial || r?.code === 'CHIEF_WIPED') {
+          if (openFlag && agenda) {
+            agenda.onRoomClose();
+            agenda.onRoomOpen(st.compartment);
+          }
+          notifyChiefAgendaChanged(api);
+        }
         paint();
         if (!st.auth) await load('refresh');
         return;
@@ -541,7 +617,11 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
   }
   // 자리 옮기기 키(Tab · Escape · 방향키 따위)는 편집 활동으로 세지 않는다
   const NAV_KEYS = /^(?:Tab|Escape|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|Shift|Control|Alt|Meta|CapsLock)$/;
-  const onActivity = e => { if (e?.type === 'keydown' && NAV_KEYS.test(e.key || '')) return; if (openFlag && buildChiefScene(st).state === 'completed') activity.push(Date.now()); };
+  const onActivity = e => {
+    if (agenda && e?.target && agenda.element.contains(e.target)) return;
+    if (e?.type === 'keydown' && NAV_KEYS.test(e.key || '')) return;
+    if (openFlag && buildChiefScene(st).state === 'completed') activity.push(Date.now());
+  };
   shell.addEventListener('keydown', onActivity);
   shell.addEventListener('input', onActivity);
 
@@ -554,9 +634,12 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     if (poll) { clearTimeout(poll); poll = null; }
     if (authRetry) { clearTimeout(authRetry); authRetry = null; }
     if (unsub) { try { unsub(); } catch { /* 무시 */ } unsub = null; }
+    agenda?.onRoomClose();
     st = fresh();
     focusedGate = '';
     activity = [];
+    footKey = '';
+    footHost?.replaceChildren();
     kit.render(null);
     if (!inRoom && frame.open) { try { frame.close(); } catch { /* 이미 닫힘 */ } }
     closing = false;
@@ -567,8 +650,23 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     onClose();
     return true;
   }
-  function open() {
+  function open(opts = null) {
     if (openFlag || typeof api?.snapshot !== 'function') return false;
+    const pendingHint = consumeChiefAgendaOpen(api);
+    const hasOptHint = Boolean(opts && typeof opts === 'object' && (opts.agenda === true || typeof opts.eventId === 'string' || typeof opts.agendaId === 'string'));
+    const optEventId = hasOptHint
+      ? (typeof opts.eventId === 'string' && opts.eventId.trim()
+        ? opts.eventId.trim()
+        : typeof opts.agendaId === 'string'
+          ? opts.agendaId.trim()
+          : '')
+      : '';
+    const hint = hasOptHint
+      ? {
+        compartment: opts.compartment === 'personal' ? 'personal' : (pendingHint?.compartment || 'company'),
+        eventId: optEventId || pendingHint?.eventId || '',
+      }
+      : pendingHint;
     const a = doc.activeElement;
     if (inRoom) host.append(frame);
     else {
@@ -579,6 +677,7 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     openFlag = true;
     gen++;
     st = fresh();
+    if (hint?.compartment) st.compartment = hint.compartment;
     roomSessionId = rid();
     if (typeof api.onProgress === 'function') {
       try {
@@ -590,9 +689,10 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
         });
       } catch { unsub = null; }
     }
+    agenda?.onRoomOpen(st.compartment, hint);
     paint();
     void load('enter_room').then(() => schedulePoll());
-    kit.focusHead();
+    if (!hint) kit.focusHead();
     return true;
   }
   /* 고르는 줄을 접고 그 줄을 연 빠른 시작 단추로 초점을 돌려준다. 줄이 보이지 않으면 접지 않는다(Escape가 방 닫기로 간다) */
@@ -604,13 +704,14 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     [...shell.querySelectorAll('[data-fx-act="quick"]')].find(b => b.dataset.fxArg === shown.template)?.focus();
     return true;
   }
-  const onCancel = e => { e.preventDefault(); if (!st.deciding && !dropChoice()) close(); };
-  // 빠른 연속 Escape 등으로 cancel 없이 대화 상자가 닫혀도 정리(타이머 · 구독 · onClose)를 한 번만 한다
+  const onCancel = e => { e.preventDefault(); if (!st.deciding && !agenda?.handleEscape() && !dropChoice()) close(); };
+  // 빠른 연속 Escape 등으로 cancel 없이 대화 상자가 닫혀도 정리(타이머, 구독, onClose)를 한 번만 한다
   const onNativeClose = () => { if (openFlag && !closing) close(); };
   /* Escape: 고르는 줄이 보이면 그 줄만 접는다. 대화 창은 Escape 키를 먼저 막아야 닫기 요청(cancel)이 생기지 않는다
      (누른 적 없이 연 대화 창은 cancel을 막아도 닫히므로 cancel에만 기대지 않는다) */
   const onKey = e => {
     if (e.key !== 'Escape' || st.deciding) return;
+    if (agenda?.handleEscape()) { e.preventDefault?.(); return; }
     if (inRoom) { e.preventDefault?.(); if (!dropChoice()) close(); return; }
     if (buildChiefScene(st).choice && !st.busy) { e.preventDefault?.(); dropChoice(); }
   };
@@ -619,7 +720,7 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
 
   return {
     open, close, isOpen: () => openFlag, element: frame,
-    refresh: () => load('refresh'),
-    dispose() { back = null; close(); frame.removeEventListener('keydown', onKey); frame.removeEventListener('cancel', onCancel); frame.removeEventListener('close', onNativeClose); shell.removeEventListener('keydown', onActivity); shell.removeEventListener('input', onActivity); frame.remove(); },
+    refresh: () => { agenda?.reload(); return load('refresh'); },
+    dispose() { back = null; close(); footHost?.removeEventListener('click', onFootClick); agenda?.dispose(); frame.removeEventListener('keydown', onKey); frame.removeEventListener('cancel', onCancel); frame.removeEventListener('close', onNativeClose); shell.removeEventListener('keydown', onActivity); shell.removeEventListener('input', onActivity); frame.remove(); },
   };
 }
