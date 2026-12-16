@@ -5,6 +5,7 @@ import 정리 from '../tmp자동정리.js';
 import { 같은과제비교 } from './성과비교.mjs';
 import 셈 from '../사이트방문/방문셈.js';
 import 범위도구 from '../사이트방문/측정범위.js';
+import { 단서추가 } from './오리진판단.mjs';
 
 const 하루 = 셈.하루;
 function 확인(조건) {
@@ -203,7 +204,7 @@ export function 반복확인(폴더, 장목록, 시작, 지금ms, 이력, 대기
       결과.읽은묶음++;
       if (보관) 결과.보관묶음++;
       작업.add(id);
-      // 판별에 쓴 유형과 시각만 같은 실행의 사전 점검에 넘긴다. 지적 원문은 저장하지 않는다.
+      // 유형과 시각, 미리 정한 단서만 같은 실행에 넘긴다. 지적 원문은 저장하지 않는다.
       if (이력 && !이력.has(id)) 이력.set(id, { 최초: ms, 유형: new Map() });
       if (이력) 이력.get(id).최초 = Math.min(ms, 이력.get(id).최초);
       for (const i of 표.지적) {
@@ -213,6 +214,7 @@ export function 반복확인(폴더, 장목록, 시작, 지금ms, 이력, 대기
           기록[n].set(id, Math.max(ms, 기록[n].get(id) || 0));
           if (이력) {
             const 기록일 = 이력.get(id).유형;
+            단서추가(이력.get(id), 유형, i.문제);
             기록일.set(유형, Math.min(ms, 기록일.get(유형) ?? ms));
           }
         });

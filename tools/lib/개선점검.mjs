@@ -6,6 +6,8 @@ import { 운영반복 } from './성과후속.mjs';
 import { 변화글 } from './개선추적.mjs';
 import { 사례모음 } from './부서사례.mjs';
 import 성과 from './오리진성과.cjs';
+import { 기획목표, 질문만들기 } from './오리진판단.mjs';
+import { 일일판단 } from './오리진판단기록.mjs';
 
 // 기존 아침 점검의 읽기 전용 집계를 재사용한다. 인증 설정 누락은 미응답 0건과 다르다.
 async function 운영조회() {
@@ -35,13 +37,26 @@ export async function 문의대조(조회 = 운영조회, 장부읽기 = () =>
   } catch { return 미확인; }
 }
 
-export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 조회, 결과들 = []) {
+export function 판단글(판단) {
+  const 남은 = 판단.문항수 - 판단.목록.length;
+  if (판단.상태 === '일부 변경') return 'Gemini Decision 2의 현재 문항 ' + 판단.문항수 +
+    '건 중 ' + 남은 + '건은 오늘 판단과 일치하는 자료가 없어 기존 기준으로 확인합니다. 일치한 문항의 제안만 상세 내역에 표시합니다.';
+  if (!판단.목록.length) return 판단.문항수 ? 'Gemini Decision 2의 오늘 추천을 확인할 수 없어 기존 기준을 유지합니다.' :
+    '오늘은 Gemini Decision 2에 보낼 후보가 없습니다.';
+  const { 원인, 개선, 사례 } = 판단.요약;
+  return 'Gemini Decision 2가 원인 후보 ' + 원인.제안 + '건, 먼저 해볼 시험 ' +
+    개선.제안 + '건, 다른 부서 사례 ' + 사례.제안 + '건을 제안했습니다. 기존 판정은 유지합니다.';
+}
+
+export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 조회, 결과들 = [], 갱신 = false) {
   const 문의 = await 문의대조(조회);
   const 관측 = 보고.실적.flatMap(x => Array.isArray(x.장기성과) ? x.장기성과 : []);
   const 효과 = 업무효과(뿌리, 관측, 지금ms);
   let 분석 = null;
+  let 목표;
   try {
     const 장들 = 판.판읽기();
+    목표 = 기획목표(장들);
     const 이름 = new Set(장목록);
     const 직전끝 = Date.parse(보고.검수.시작 + 'T00:00:00+09:00') - 1;
     const 지난이력 = new Map();
@@ -71,12 +86,24 @@ export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 
   줄.push('자동화별 품질 비교 ' + (효과.비교.length ? 효과.비교.length + '건, 필수 조건 미달 ' +
     효과.비교.filter(x => x.품질.실패).length + '건' : 효과.상태) + '.');
   보고.개선 = { 분석, 효과, 문의 };
+  if (분석) {
+    try {
+      const 질문 = 질문만들기(분석, 이력, 목표);
+      const 판단 = await 일일판단(질문, 지금ms, 갱신);
+      보고.개선.판단 = 판단;
+      줄.push(판단글(판단));
+    } catch { 줄.push('추가 판단을 확인하지 못해 기존 기준을 유지합니다.'); }
+  }
   보고.요점.push(...줄);
   return 보고;
 }
 
-export function 상세글({ 분석, 효과 }) {
+export function 상세글({ 분석, 효과, 판단 }) {
   const 줄 = [];
+  for (const x of 판단?.목록 ?? []) if (x.결과 === '제안') {
+    const 제목 = { 원인:'원인 후보', 개선:'먼저 해볼 시험', 사례:'먼저 볼 사례' }[x.구분];
+    줄.push(x.대상 + '  ' + 제목 + '  ' + x.내용 + ' (모델 신뢰도 ' + Math.round(x.신뢰도*100) + '%)');
+  }
   if (분석) {
     const 이전 = 분석.이전;
     줄.push('직전 기간 ' + 이전.시작 + '부터 ' + 이전.끝 + '까지 검수 ' + 이전.전체.검수 +
