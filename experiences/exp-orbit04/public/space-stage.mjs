@@ -217,6 +217,10 @@ export function createSpaceStage(canvas, opts = {}) {
   const state = {
     yaw: 0, baseYaw: 0, stage: 1, veil: false, blinkUntil: 0, axes: null, lockout: false,
     xrSession: null, xrRef: null, running: true, t0: performance.now(), spin: 0,
+    // 미니어처를 손가락·마우스로 끌어 돌린 각도(라디안). 동작 줄이기 설정이면 자동 회전은 멈추고 이 각도만 쓴다.
+    spinOffset: 0, reduceMotion: prefersReducedMotion(),
+    // 미니어처가 들어갈 빈 자리(캔버스 기준 비율 0~1). 안내 카드가 가리지 않는 곳만 화면이 알려 준다
+    frame: null, frameNow: null,
   };
   let gl = null;
   try {
@@ -306,10 +310,12 @@ export function createSpaceStage(canvas, opts = {}) {
     } else {
       gl.uniformMatrix4fv(loc.uView, false, view);
       draw('stars', M.rotY(t * 0.01), { point: 1.3 });
-      const base = M.mul(M.trans(0, 0, 0), M.mul(M.rotX(0.35), M.rotY(t * 0.45)));
+      const auto = state.reduceMotion ? 0 : t * 0.45;
+      const base = M.mul(M.trans(0, 0, 0), M.mul(M.rotX(0.35), M.rotY(auto + state.spinOffset)));
       draw('station', base, { lit: 1 });
-      for (const x of [-0.68, 0.68]) draw('panel', M.mul(base, M.mul(M.trans(x, 0, 0), M.rotX(t * 0.6))), { lit: 1 });
-      draw('earth', M.mul(M.trans(0, -1.6, -1.2), M.rotY(t * 0.05)), { lit: 1 });
+      const still = state.reduceMotion ? 0 : 1;
+      for (const x of [-0.68, 0.68]) draw('panel', M.mul(base, M.mul(M.trans(x, 0, 0), M.rotX(t * 0.6 * still))), { lit: 1 });
+      draw('earth', M.mul(M.trans(0, -1.6, -1.2), M.rotY(t * 0.05 * still)), { lit: 1 });
     }
     // 멀미 막: 0.16초 깜박임, 진행자 중단은 완전히 덮는다
     const blink = now < state.blinkUntil ? ((state.blinkUntil - now) / BLINK) * 0.85 : 0;
@@ -325,6 +331,15 @@ export function createSpaceStage(canvas, opts = {}) {
   // AR 미니어처: 세로로 좁은 휴대폰(390×844 등)에서는 양쪽 태양전지판까지 다 들어오게 뒤로 물리고,
   // 아래 브리핑 카드에 가리지 않게 정거장을 화면 위쪽 가운데로 올린다
   function miniView(aspect) {
+    if (state.frame) {
+      // 알려 준 빈 자리 한가운데에, 태양전지판 끝까지 다 들어오는 거리로 놓는다. 카드 높이가 바뀌면 부드럽게 따라간다
+      const to = state.frame, cur = state.frameNow || { ...to }, k = state.reduceMotion ? 1 : 0.14;
+      for (const key of ['x', 'y', 'w', 'h']) cur[key] += (to[key] - cur[key]) * k;
+      state.frameNow = cur;
+      const tan = Math.tan(21 * D2R);
+      const dist = Math.max(3, 1.02 / (tan * aspect * cur.w), 0.8 / (tan * cur.h));
+      return M.trans((2 * (cur.x + cur.w / 2) - 1) * dist * tan * aspect, (1 - 2 * (cur.y + cur.h / 2)) * dist * tan, -dist);
+    }
     if (aspect >= 1) return M.trans(0, -0.1, -3.4);
     const dist = 3.4 / Math.max(aspect, 0.45);
     const halfH = dist * Math.tan(21 * D2R); // 세로 시야 42°의 절반
@@ -390,6 +405,8 @@ export function createSpaceStage(canvas, opts = {}) {
       return state.yaw;
     },
     get yaw() { return state.yaw; },
+    setFrame(f) { state.frame = f && f.w > 0.05 && f.h > 0.05 ? { ...f } : null; },
+    ...spinControls(state),
     async xrSupported() {
       try { return Boolean(navigator.xr && await navigator.xr.isSessionSupported('immersive-vr')); } catch { return false; }
     },
@@ -415,6 +432,18 @@ export function createSpaceStage(canvas, opts = {}) {
   return api;
 }
 
+function prefersReducedMotion() {
+  try { return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches); } catch { return false; }
+}
+
+// 미니어처 손 돌리기: 끈 만큼 각도를 더하거나(addYaw, 도) 정해 둔다(setSpinOffset, 라디안)
+function spinControls(state) {
+  return {
+    setSpinOffset(rad) { if (Number.isFinite(rad)) state.spinOffset = rad % (Math.PI * 2); return state.spinOffset; },
+    addYaw(deg) { if (Number.isFinite(deg)) state.spinOffset = (state.spinOffset + deg * D2R) % (Math.PI * 2); return state.spinOffset; },
+  };
+}
+
 // WebGL이 없는 기기: 같은 장면을 평면으로 줄여 그린다
 function createFallback2D(canvas, state, opts) {
   const ctx = canvas.getContext('2d');
@@ -424,14 +453,14 @@ function createFallback2D(canvas, state, opts) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = canvas.width = Math.max(1, canvas.clientWidth * dpr), h = canvas.height = Math.max(1, canvas.clientHeight * dpr);
     if (!opts.transparent) { ctx.fillStyle = '#0a0a0a'; ctx.fillRect(0, 0, w, h); } else ctx.clearRect(0, 0, w, h);
-    const shift = ((state.yaw + state.baseYaw) / 360) * w;
+    const shift = ((state.yaw + state.baseYaw) / 360 + state.spinOffset / (Math.PI * 2)) * w;
     for (const [x, y, b] of stars) { ctx.fillStyle = `rgba(255,255,255,${b})`; ctx.fillRect(((x * w - shift) % w + w) % w, y * h * 0.7, 1.5 * dpr, 1.5 * dpr); }
     ctx.fillStyle = '#10202b'; ctx.beginPath(); ctx.ellipse(w / 2, h * 1.9, w * 1.1, h * 1.15, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = dpr; ctx.stroke();
     const t = (now - state.t0) / 1000;
     ctx.save(); ctx.translate(w * 0.68, h * 0.3); ctx.strokeStyle = '#fff';
     ctx.strokeRect(-60 * dpr, -3 * dpr, 120 * dpr, 6 * dpr);
-    for (const s of [-1, 1]) { ctx.save(); ctx.translate(s * 70 * dpr, 0); ctx.scale(1, Math.cos(t * 0.4)); ctx.fillStyle = '#1c2530'; ctx.fillRect(-12 * dpr, -40 * dpr, 24 * dpr, 80 * dpr); ctx.strokeRect(-12 * dpr, -40 * dpr, 24 * dpr, 80 * dpr); ctx.restore(); }
+    for (const s of [-1, 1]) { ctx.save(); ctx.translate(s * 70 * dpr, 0); ctx.scale(1, Math.cos((state.reduceMotion ? 0 : t * 0.4) + state.spinOffset)); ctx.fillStyle = '#1c2530'; ctx.fillRect(-12 * dpr, -40 * dpr, 24 * dpr, 80 * dpr); ctx.strokeRect(-12 * dpr, -40 * dpr, 24 * dpr, 80 * dpr); ctx.restore(); }
     ctx.restore();
     const blink = now < state.blinkUntil ? ((state.blinkUntil - now) / BLINK) * 0.85 : 0;
     const o = state.veil ? 1 : blink;
@@ -446,6 +475,7 @@ function createFallback2D(canvas, state, opts) {
     setVeil(on) { state.veil = Boolean(on); },
     snapTurn(deg) { state.blinkUntil = performance.now() + BLINK; state.yaw = (state.yaw + deg + 360) % 360; opts.onSnap?.(deg); return state.yaw; },
     get yaw() { return state.yaw; },
+    ...spinControls(state),
     async xrSupported() { return false; },
     async enterVR() { throw new Error('no-webgl'); },
     dispose() { state.running = false; },

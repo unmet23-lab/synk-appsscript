@@ -511,6 +511,9 @@ test('정적 파일과 로컬 글꼴, 경로 탈출 차단', async (t) => {
   }
 });
 
+const AR_LAST_LINE = '입장하시면 회전의자에 편히 앉아 앞 계기판만 눌러 주세요. 자, 이제 들어갈게요.';
+const AR_BRIEFING = YUNSEUL.briefing.replace(/자, 들어갈게요\.$/, AR_LAST_LINE);
+
 test('화면 문구: 네온 확정 문구가 원문 그대로 들어 있다', () => {
   const html = readFileSync(path.join(EXP, 'public', 'index.html'), 'utf8');
   const ar = readFileSync(path.join(EXP, 'public', 'ar.html'), 'utf8');
@@ -525,13 +528,14 @@ test('화면 문구: 네온 확정 문구가 원문 그대로 들어 있다', ()
     '진행자가 체험을 즉시 멈췄습니다', '어지럽거나 불편하시면 고개를 움직이지 말고 헤드셋을 천천히 벗어 주세요. 스태프가 바로 도와드립니다.',
     '진행자 제어판', '전체 즉시 중단 (검은 막)', '체험 다시 열기', '1단계 힌트 보내기', '2단계 힌트 보내기', '3단계 힌트 보내기', '종이 대체 카드 열기',
     '공유기나 서버가 멈추면 종이 단서 카드로 이어 가거나 100% 환불·재예약 중 손님이 직접 고릅니다.',
-    '대기 줄 미리 보기 · 궤도 04', '입장하면 의자에 앉아 앞 계기판만 누르면 됩니다. 각자 다른 단서가 뜨니 서로 말로 맞춰 보세요.', '카메라 위에 띄우기', '3D 미니어처로 보기',
+    '대기 줄 미리 보기 · 궤도 04', '2~4인 VR 우주 정거장 협동 팝업', '각자 화면에 다른 단서가 뜨니 옆 동료와 목소리로 맞춰 보세요.', '카메라 위에 띄우기', '3D 미니어처로 보기',
     '체험 직후 30초 익명 질문지', '동의하신 분만 참여하며 이름과 연락처를 받지 않습니다. 만 10세 미만은 헤드셋을 착용할 수 없고, 만 14세 미만은 보호자 동의가 필요합니다.',
     '만 14세 미만 참가자는 보호자(법정대리인) 동의 없이 설문에 참여할 수 없습니다. 응답은 저장되지 않았으며, 현장 스태프에게 보호자 동의 안내를 받아 주세요.',
     '1. 만 14세 이상이신가요?', '2. 최근 6주 안에 이 체험 직후 질문지에 이미 답하신 적이 있나요?', '3. 25분 동안 실제 우주 정거장에 와 있는 느낌에 빠져드셨나요?',
     '4. 내신 티켓 가격만큼의 값어치가 있었나요?', '5. 주변 친구나 가족에게 돈 내고 가 보라고 권하시겠어요?',
   ]) assert.ok(all.includes(s), s);
-  assert.ok(ar.includes(YUNSEUL.briefing));
+  // 대기 줄 원문은 방 안 브리핑의 마지막 한마디만 손님용 문장으로 바꾼 것
+  assert.ok(ar.includes(AR_BRIEFING));
   // 외부 CDN·원격 글꼴 없음
   assert.ok(!/https?:\/\//.test(html.replace(/<!doctype html>/i, '')) && !/https?:\/\//.test(ar));
   assert.ok(!/from ['"]https?:/.test(app));
@@ -1395,7 +1399,9 @@ test('화면: 윤슬 실사 포트레이트, 4구역 배경 매핑, 실사·3D �
   for (const [name, src] of [['index.html', html], ['ar.html', ar]]) {
     assert.match(src, /<img[^>]*src="\/assets\/yunseul-control\.webp"[^>]*alt="지상 관제 윤슬"/, name);
   }
-  assert.match(ar, /<div class="ar-card">[\s\S]*yunseul-control\.webp[\s\S]*지상 관제 · 윤슬[\s\S]*<\/div>/);
+  assert.match(ar, /<div class="ar-card">[\s\S]*yunseul-control\.webp[\s\S]*<strong>AI 가상 관제사 윤슬 \(RIVET\)<\/strong>[\s\S]*<\/div>/);
+  // 대기 줄 화면만 본 손님도 윤슬이 AI 가상 인물임을 안다(실사형 AI 모델 고지)
+  assert.ok(ar.includes('AI 가상 관제사 윤슬 (RIVET)'));
   assert.match(app, /YUNSEUL_PORTRAIT = '\/assets\/yunseul-control\.webp'/);
   assert.match(app, /src="\$\{YUNSEUL_PORTRAIT\}" alt="지상 관제 윤슬"/);
   assert.match(css, /\.y-photo\{[^}]*aspect-ratio:16\/9[^}]*object-fit:cover;object-position:center 20%;border:1px solid/);
@@ -1469,4 +1475,278 @@ test('설문 집계: 총계와 세 문항 GROUP BY를 한 읽기 트랜잭션에
   const src = readFileSync(path.join(EXP, 'server.mjs'), 'utf8');
   const body = src.slice(src.indexOf('getSurveySummary({ guests } = {}) {'), src.indexOf('// 진행 중인 쓰기를 마친 뒤 닫는다'));
   assert.match(body, /d\.exec\('BEGIN'\);\s*try \{\s*const agg = [\s*\S]*GROUP BY[\s\S]*d\.exec\('COMMIT'\);\s*return summary;\s*\} catch \(e\) \{\s*try \{ d\.exec\('ROLLBACK'\); \} catch \{\}/);
+});
+
+// ───────────────────────── 체험 전후 온라인 입구(가상 공원 · 출구 QR · 20초 티저 · 대기 줄 3단계)
+
+// fetch는 「/park/../server.mjs」를 미리 줄여 버리므로 경로 탈출은 받은 그대로 보낸다
+async function rawGet(url, rawPath, method = 'GET', headers = {}) {
+  const http = await import('node:http');
+  const { port, hostname } = new URL(url);
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: hostname, port, method, path: rawPath, headers }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('온라인 가상 공원: /park는 /park/로 보내고, synk-park 정적 파일을 같은 서버에서 내보내며 경로 탈출은 404다', async (t) => {
+  const { url } = await startServer(t);
+  const r = await fetch(`${url}/park`, { redirect: 'manual' });
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('location'), '/park/');
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  const index = await fetch(`${url}/park/`);
+  assert.equal(index.status, 200);
+  assert.match(index.headers.get('content-type'), /^text\/html/);
+  assert.match(await index.text(), /SYNK PARK/);
+  const looks = await fetch(`${url}/park/src/looks.mjs`);
+  assert.equal(looks.status, 200);
+  assert.match(looks.headers.get('content-type'), /^text\/javascript/);
+  const depth = await fetch(`${url}/park/assets/looks/A/depth.bin`);
+  assert.equal(depth.status, 200);
+  assert.equal(depth.headers.get('content-type'), 'application/octet-stream');
+  assert.equal((await fetch(`${url}/park/`, { method: 'HEAD' })).status, 200);
+  for (const p of ['/park/../server.mjs', '/park/../exp-orbit04/server.mjs', '/park/..%2F..%2Fexp-orbit04%2Fserver.mjs', '/park/%2e%2e/exp-orbit04/server.mjs',
+    '/park/%2e%2e/server.mjs', '/park/%2e%2e%2fserver.mjs', '/park/%2e%2e%2fexp-orbit04%2fserver.mjs',
+    '/park/%00', '/park/index.html%00.js', '/park/no-such-file.html', '/park/src/']) {
+    const res = await rawGet(url, p);
+    assert.equal(res.status, 404, p);
+    assert.ok(!res.body.toString('utf8').includes('createOrbitServer'), `${p}: 서버 원본이 새지 않는다`);
+  }
+  assert.equal((await fetch(`${url}/park/`, { method: 'POST' })).status, 405);
+});
+
+const OFFLINE_GUIDE = '현장 전용 와이파이에서는 인터넷 연결 없이 이 공간의 체험과 가상 공원 미리 보기만 열립니다. 다음 팝업 일정 안내는 퇴장 데스크의 현장 진행자에게 문의하거나 공식 유튜브 @rivet_synk 공지에서 확인해 주세요.';
+
+test('출구 QR: /go/exp-orbit04/after/는 같은 하루 집계를 쓰고 후속 입구로 보내며, HEAD는 세지 않는다', async (t) => {
+  const { url } = await startServer(t);
+  const head = await fetch(`${url}/go/exp-orbit04/after/`, { method: 'HEAD', redirect: 'manual' });
+  assert.equal(head.status, 302);
+  assert.equal(head.headers.get('location'), '/after.html?from=qr');
+  assert.equal(head.headers.get('set-cookie'), null, 'HEAD는 쿠키를 주지 않는다');
+  let sum = await fetch(`${url}/api/go/summary`).then((x) => x.json());
+  assert.deepEqual(sum.dailyVisits, {}, 'HEAD는 세지 않는다');
+  const r1 = await fetch(`${url}/go/exp-orbit04/after/`, { redirect: 'manual' });
+  assert.equal(r1.status, 302);
+  assert.equal(r1.headers.get('location'), '/after.html?from=qr');
+  assert.equal(r1.headers.get('cache-control'), 'no-store');
+  const cookie = r1.headers.get('set-cookie');
+  assert.match(cookie, /^o4day=\d{4}-\d{2}-\d{2}; Path=\/go\/exp-orbit04;/);
+  // 같은 브라우저가 입장 QR과 출구 QR을 모두 찍어도 하루 한 번만 센다
+  const again = await fetch(`${url}/go/exp-orbit04/after`, { redirect: 'manual', headers: { cookie: cookie.split(';')[0] } });
+  assert.equal(again.status, 302);
+  assert.equal(again.headers.get('location'), '/after.html?from=qr');
+  await fetch(`${url}/go/exp-orbit04/`, { redirect: 'manual', headers: { cookie: cookie.split(';')[0] } });
+  sum = await fetch(`${url}/api/go/summary`).then((x) => x.json());
+  assert.deepEqual(Object.values(sum.dailyVisits), [1]);
+
+  const page = await fetch(`${url}/after.html`);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  for (const s of [
+    '<title>궤도 04 체험 후속 입구 · SYNK EXPERIENCE</title>',
+    '궤도 04 체험을 마친 팀을 위한 다음 입구',
+    '방금 체험에서 만난 세계와 인물을 온라인 가상 공원과 공식 채널에서 가입 없이 이어 볼 수 있습니다.',
+    '온라인 가상 공원 SYNK PARK',
+    '남산 아래 서울의 가상 공원 광장을 360도 입체 화면으로 둘러보고, 다섯 캐릭터 친구들과 앞으로 열릴 공연 무대를 만나 보세요.',
+    '가상 공원 바로 들어가기', '<h2 id="after-rivet-h">지상 관제사 윤슬 (AI 가상 걸그룹 RIVET)</h2>',
+    '오늘 귀환을 안내한 윤슬은 SYNK 엔터테인먼트가 AI로 만든 가상 걸그룹 RIVET의 멤버입니다. 공식 유튜브와 인스타그램에서 무대와 새 소식을 만나 보세요.',
+    '<p class="handle">공식 유튜브 <span id="rivet-handle">@rivet_synk</span> / 인스타그램 <span>@synkpulse</span></p>',
+    '<button type="button" id="copy-rivet">유튜브 아이디 복사</button>',
+    "'@rivet_synk 유튜브 아이디를 복사했습니다.'", "'@rivet_synk 유튜브 아이디를 선택했습니다. 길게 눌러 복사해 주세요.'",
+    OFFLINE_GUIDE,
+    '30초 익명 질문지와 다음 일정',
+    '오늘 몰입감과 만족도를 30초 익명 질문지로 남겨 주세요. 만 14세 이상 동의하신 분만 참여하며 이름과 연락처는 받지 않습니다.',
+    '30초 익명 질문지 열기', '다음 팝업 사전 알림 보기',
+    '이 화면은 이름, 전화번호, 이메일, 기기 식별 쿠키를 수집하지 않으며 외부 광고 추적기를 불러오지 않습니다.',
+  ]) assert.ok(html.includes(s), s);
+  assert.match(html, /<a class="primary" id="after-go-park" href="\/park\/">가상 공원 바로 들어가기<\/a>/);
+  assert.match(html, /href="\/\?survey=1">30초 익명 질문지 열기</);
+  assert.match(html, /<img class="y-photo" src="\/assets\/yunseul-control\.webp" alt="지상 관제 윤슬"/);
+  assert.equal((html.match(/<img class="y-photo"/g) || []).length, 3, '세 카드 모두 16:9 실사');
+  // RIVET 채널은 공식 유튜브(@rivet_synk), PULSE 인스타그램은 @synkpulse, 윤슬은 AI 가상 걸그룹 멤버로 밝힌다
+  for (const old of ['공식 인스타그램 · 스레드', '채널 아이디 복사', 'synk.im', '걸그룹 RIVET 멤버로 활동하고']) assert.equal(html.includes(old), false, old);
+  assert.ok(html.includes('AI로 만든 가상 걸그룹 RIVET'));
+  assert.equal((html.match(/@synkpulse/g) || []).length, 1);
+  for (const src of ['/park/assets/brief/show-river.webp', '/assets/zone-orbit.webp', '/assets/yunseul-control.webp']) {
+    assert.ok(html.includes(`<img class="y-photo" src="${src}"`), src);
+    assert.equal((await fetch(url + src, { method: 'HEAD' })).status, 200, src);
+  }
+  assert.match(html, /import \{ waitlistTarget \} from '\/next-links\.mjs'/);
+  assert.match(html, /const target = waitlistTarget\(location\.search, location\);\s*\$\('after-go-waitlist'\)\.href = target\.href;/, '후속 입구는 기본 안내(FIELD_WAITLIST)를 쓴다');
+  // 개인정보 입력칸 · 식별 쿠키 · 외부 주소 · 저장소 0건
+  assert.equal(/<input\b/i.test(html) || /<textarea\b/i.test(html) || /<form\b/i.test(html), false, '입력칸이 없다');
+  assert.equal(/<input[^>]*type="(email|tel|text)"/i.test(html), false);
+  assert.equal(/document\.cookie|localStorage|sessionStorage|navigator\.sendBeacon/.test(html), false);
+  assert.equal(/https?:\/\//.test(html), false, '외부 주소를 부르지 않는다');
+  // 끝 화면과 사이드바에서 후속 입구로 이어지고, ?survey=1이면 질문지가 바로 열린다
+  const app = readFileSync(path.join(EXP, 'public', 'app.mjs'), 'utf8');
+  const index = readFileSync(path.join(EXP, 'public', 'index.html'), 'utf8');
+  assert.match(app, /data-do="open-survey">체험 직후 30초 익명 질문지<\/button>\s*<a class="act primary" href="\/after\.html">가상 공원 · 윤슬 채널 이어 보기<\/a>\s*<a class="act" href="\/park\/">온라인 가상 공원 바로 가기<\/a>/);
+  assert.match(app, /params\.get\('survey'\) === '1'\) openSurvey\(\)/);
+  assert.ok(index.includes('<a class="side-link" href="/after.html" target="_blank" rel="noopener">체험 종료 후 가상 공원 · 윤슬 연결</a>'));
+});
+
+test('20초 티저: 로컬 MP4가 있으면 상태 API가 알리고 Range로 내보내며, 없으면 404 · 그 밖 경로는 404 · POST는 405다', async (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'orbit04-teaser-'));
+  onAfter(t, () => rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'teaser.mp4');
+  const bytes = randomBytes(1000);
+  writeFileSync(file, bytes);
+  const { url } = await startServer(t, { teaserFile: file });
+  const st = await fetch(`${url}/api/teaser/status`).then((x) => x.json());
+  assert.deepEqual(st, { ok: true, videoAvailable: true, mediaPath: '/shared-media/orbit04-teaser.mp4', durationSec: 20 });
+  const full = await fetch(`${url}/shared-media/orbit04-teaser.mp4`);
+  assert.equal(full.status, 200);
+  assert.equal(full.headers.get('content-type'), 'video/mp4');
+  assert.equal(full.headers.get('accept-ranges'), 'bytes');
+  assert.ok(Buffer.from(await full.arrayBuffer()).equals(bytes));
+  const part = await fetch(`${url}/shared-media/orbit04-teaser.mp4`, { headers: { range: 'bytes=10-109' } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), 'bytes 10-109/1000');
+  assert.ok(Buffer.from(await part.arrayBuffer()).equals(bytes.subarray(10, 110)));
+  const tail = await fetch(`${url}/shared-media/orbit04-teaser.mp4`, { headers: { range: 'bytes=-100' } });
+  assert.equal(tail.status, 206);
+  assert.equal(tail.headers.get('content-range'), 'bytes 900-999/1000');
+  assert.equal(Buffer.compare(Buffer.from(await tail.arrayBuffer()), bytes.subarray(-100)), 0, '마지막 100바이트 그대로');
+  const bad = await fetch(`${url}/shared-media/orbit04-teaser.mp4`, { headers: { range: 'bytes=5000-' } });
+  assert.equal(bad.status, 416);
+  assert.equal(bad.headers.get('content-range'), 'bytes */1000');
+  const head = await fetch(`${url}/shared-media/orbit04-teaser.mp4`, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('content-length'), '1000');
+  for (const p of ['/shared-media/other.mp4', '/shared-media/', '/shared-media/../server.mjs', '/shared-media/..%2Fserver.mjs',
+    '/shared-media/%2e%2e/%2e%2e/exp-orbit04/server.mjs', '/shared-media/orbit04-teaser.mp4%00']) {
+    const res = await rawGet(url, p);
+    assert.equal(res.status, 404, p);
+  }
+  const post = await fetch(`${url}/shared-media/orbit04-teaser.mp4`, { method: 'POST' });
+  assert.equal(post.status, 405);
+  await post.text();
+
+  // 파일이 없거나(null · 없는 경로) 폴더거나 0바이트면 4컷 미리 보기로 대신한다
+  const empty = path.join(dir, 'empty.mp4');
+  writeFileSync(empty, '');
+  for (const teaserFile of [null, path.join(dir, 'missing.mp4'), dir, empty]) {
+    const { url: u } = await startServer(t, { teaserFile });
+    const s = await fetch(`${u}/api/teaser/status`).then((x) => x.json());
+    assert.deepEqual(s, { ok: true, videoAvailable: false, mediaPath: null, durationSec: 20 }, String(teaserFile));
+    assert.equal((await fetch(`${u}/shared-media/orbit04-teaser.mp4`)).status, 404);
+  }
+  const src = readFileSync(path.join(EXP, 'server.mjs'), 'utf8');
+  assert.match(src, /export const DEFAULT_TEASER_FILE = process\.env\.ORBIT04_TEASER_FILE \|\| 'D:/);
+  assert.match(src, /export const TEASER_PATH = '\/shared-media\/orbit04-teaser\.mp4';/);
+});
+
+test('대기 줄 AR: 3단계 탭, 윤슬 4구간 자막, 카메라 거부 폴백, 3D 끌어 돌리기, 4컷 티저 폴백, 사전 알림 주소 허용 목록', async () => {
+  const ar = readFileSync(path.join(EXP, 'public', 'ar.html'), 'utf8');
+  const stageSrc = readFileSync(path.join(EXP, 'public', 'space-stage.mjs'), 'utf8');
+  // 탭 세 개와 패널
+  assert.match(ar, /role="tablist" aria-label="대기 줄 안내 순서"/);
+  for (const [id, label] of [['ar-tab-brief', '1. 관제 브리핑'], ['ar-tab-teaser', '2. 20초 티저'], ['ar-tab-next', '3. 다음 일정 · 공원']]) {
+    assert.match(ar, new RegExp(`role="tab" id="${id}" aria-controls="ar-panel-${id.slice(7)}"[^>]*>${label.replace('.', '\\.')}</button>`), id);
+    assert.match(ar, new RegExp(`id="ar-panel-${id.slice(7)}" role="tabpanel" aria-labelledby="${id}"`), id);
+  }
+  assert.match(ar, /id="ar-tab-brief"[^>]*aria-selected="true"/, '처음에는 관제 브리핑');
+  // 기존 불변식
+  for (const id of ['cam', 'mini', 'btn-cam', 'btn-3d', 'msg']) assert.match(ar, new RegExp(`id="${id}"`), id);
+  // 윤슬 4구간 자막 + 전체 원문 + 자동 넘김
+  for (const [time, text] of [
+    ['00~07초', '안녕하세요, 지상 관제 윤슬이에요. 지금 궤도 04 주 전력이 떨어져서 25분 안에 복구하고 내려오셔야 해요.'],
+    ['07~16초', '어려운 버튼은 없고요, 각자 화면에 다른 정보가 뜨니까 서로 말로 맞추는 게 제일 빨라요.'],
+    ['16~24초', '혹시 어지러우면 말 안 하셔도 되니까 한 손만 바로 들어 주세요.'],
+    ['24~30초', AR_LAST_LINE],
+  ]) { assert.ok(ar.includes(`>${time}</button>`), time); assert.ok(ar.includes(`>${text}</p>`), text); }
+  assert.ok(ar.includes(`<p class="sr-only" id="brief-full" hidden>${AR_BRIEFING}</p>`), '전체 원문을 읽기 프로그램이 읽는다');
+  assert.match(ar, /aria-describedby="brief-full"/);
+  assert.doesNotMatch(ar, /id="brief-now"[^>]*aria-hidden/, '지금 열린 구간을 화면 읽기 프로그램도 읽는다');
+  assert.match(ar, /id="seg-auto" aria-pressed="true">자막 자동 넘김</);
+  // 마지막 구간도 제 시간을 채운 뒤에 자동 넘김을 끄고, 다시 켜면 처음부터
+  assert.match(ar, /if \(seg === segs\.length - 1\) \{ setSegAuto\(false\); return; \}/);
+  assert.match(ar, /if \(on && seg >= segs\.length - 1\) showSeg\(0\);/);
+  // 탭 줄이 패널보다 먼저 온다(키보드 순서), 카메라 단추는 카드 밖 위쪽에 있다
+  assert.ok(ar.indexOf('class="ar-tabs"') < ar.indexOf('class="ar-panels"'));
+  assert.ok(ar.indexOf('id="btn-cam"') < ar.indexOf('class="ar-brief"'));
+  assert.ok(ar.includes('20초 티저 이어서 보기'));
+  // 카메라 폴백 문구와 순서
+  assert.ok(ar.includes('화면을 좌우로 끌면 우주 정거장 3D 미니어처를 돌려 볼 수 있습니다.'));
+  assert.match(ar, /if \(!window\.isSecureContext \|\| !navigator\.mediaDevices\?\.getUserMedia\) \{\s*stopCam\(\);\s*showMiniature\(\);\s*msg\.textContent = '이 브라우저는 카메라를 열 수 없어 3D 미니어처로 보여 드립니다\.';\s*return;/);
+  assert.match(ar, /\} catch \(err\) \{[^}]*stopCam\(\); showMiniature\(\);\s*msg\.textContent = err\?\.name === 'NotAllowedError' \|\| err\?\.name === 'SecurityError'\s*\? '카메라 권한이 꺼져 있어 3D 미니어처로 보여 드립니다\.'\s*: '카메라를 열지 못해 3D 미니어처로 보여 드립니다\.';/);
+  assert.ok(ar.includes("msg.textContent = '카메라 영상은 이 휴대폰 안에서만 보이고 어디에도 보내지 않습니다.';"));
+  // 3D 미니어처 끌어 돌리기: 캔버스를 바꿔 끼워도 다시 붙이고 각도를 이어 간다
+  for (const ev of ['pointerdown', 'pointermove', 'pointerup']) assert.ok(ar.includes(`addEventListener('${ev}'`), ev);
+  assert.match(ar, /stage\.setSpinOffset\?\.\(spin\);\s*bindDrag\(fresh\);/);
+  assert.match(stageSrc, /setSpinOffset\(rad\)/);
+  assert.match(stageSrc, /addYaw\(deg\)/);
+  assert.match(stageSrc, /prefers-reduced-motion: reduce/);
+  assert.match(stageSrc, /const auto = state\.reduceMotion \? 0 : t \* 0\.45;/, '동작 줄이기면 자동 회전 없이 끈 각도만');
+  for (const m of ['dispose()', 'snapTurn(deg)', 'setVeil(on)', 'async enterVR()', 'async xrSupported()']) assert.ok(stageSrc.includes(m), m);
+  // 20초 티저: 영상이 있으면 영상, 없거나 실패하면 4컷
+  assert.ok(ar.includes('<video id="teaser-video" src="/shared-media/orbit04-teaser.mp4" playsinline controls preload="metadata"></video>'));
+  assert.match(ar, /fetch\('\/api\/teaser\/status'/);
+  assert.match(ar, /\.videoAvailable === true/);
+  assert.match(ar, /node\.addEventListener\('error', useCuts/);
+  for (const [from, to, img, text] of [
+    [0, 3, 'zone-orbit', '옆 사람 화면은 안 보이는데, 25분 안에 우주 정거장에서 탈출해야 합니다.'],
+    [3, 9, 'zone-power', '전력실에는 버튼만 있고, 어떤 버튼을 눌러야 하는지는 산소실 화면에만 뜹니다. 혼자서는 절대 못 깨고, 말로 맞춰야만 문이 열립니다.'],
+    [9, 15, 'yunseul-control', '의자에 앉아서 하는 좌석형이라 멀미 부담은 낮추고, 창밖으로 푸른 지구와 궤도 일출이 펼쳐집니다.'],
+    [15, 20, 'zone-comms', '서울 주말 팝업으로 준비 중인 궤도 04. 다음 일정 알림이나 온라인 가상 공원으로 이어 가 보세요.'],
+  ]) {
+    assert.ok(ar.includes(`data-from="${from}" data-to="${to}" data-img="/assets/${img}.webp"`), `${from}~${to}`);
+    assert.ok(ar.includes(`<b>${from}~${to}초</b><span>${text}</span>`), text);
+    assert.ok(existsSync(path.join(EXP, 'public', 'assets', `${img}.webp`)), img);
+  }
+  assert.match(ar, /id="cut-play">재생</);
+  assert.equal(/cut-play[^\n]*aria-pressed/.test(ar), false, '재생 단추는 글자만 바꾼다');
+  assert.match(ar, /id="cut-bar" role="slider" tabindex="0" aria-label="20초 미리 보기 시점" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"/);
+  assert.match(ar, /\{ ArrowLeft: cutT - 2, ArrowRight: cutT \+ 2, Home: 0, End: TEASER_SEC \}/);
+  assert.equal((ar.match(/<li data-from="\d+"[^>]*><button type="button" class="cap-btn"><b>/g) || []).length, 4);
+  // 티저 영상이 카메라 배경 규칙(겹쳐 깔기)에 걸리지 않는다
+  const css = readFileSync(path.join(EXP, 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.ar-wrap > video,\.ar-wrap > canvas\{position:absolute/);
+  assert.doesNotMatch(css, /\.ar-wrap video|\.ar-wrap canvas/);
+  // 3단계 안내
+  for (const s of ['<h2>입장 전후에 이어서 둘러보기</h2>',
+    '이메일은 서버에 저장하지 않고 함께 올 인원만 익명으로 집계하는 사전 수요 확인(사전 검증판, 정식 알림 미개시)과, 서울 남산 아래 가상 공원 광장으로 이어집니다.',
+    'id="ar-go-waitlist" href="/after.html#waitlist-guide">다음 팝업 사전 알림 보기</a>',
+    'id="ar-go-park" href="/park/">온라인 가상 공원 미리 가기</a>',
+    OFFLINE_GUIDE]) assert.ok(ar.includes(s), s);
+  assert.match(ar, /import \{ waitlistTarget \} from '\/next-links\.mjs'/);
+  assert.match(ar, /const target = waitlistTarget\(location\.search, location, \{ offlineHref: '#ar-offline' \}\);\s*\$\('ar-go-waitlist'\)\.href = target\.href;/);
+  assert.match(ar, /if \(!target\.offline\) return;\s*e\.preventDefault\(\);\s*\$\('ar-offline'\)\.hidden = false;\s*\$\('ar-offline'\)\.focus\(\);/);
+  assert.match(ar, /id="ar-offline" tabindex="-1" hidden/);
+  assert.equal(/https?:\/\//.test(ar), false);
+  for (const old of ['이름과 연락처를 받지 않고 함께 올 인원만', 'synk.im 공식 안내 페이지']) assert.equal(ar.includes(old), false, old);
+
+  // ?booking= 허용 목록: 실제 함수를 돌려 본다
+  const { safeBookingUrl, waitlistTarget } = await import('../experiences/exp-orbit04/public/next-links.mjs');
+  const lan = { hostname: '192.168.0.20' };
+  const local = { hostname: '127.0.0.1' };
+  assert.deepEqual(waitlistTarget('?booking=https://evil.example', lan), { href: '/after.html#waitlist-guide', offline: true });
+  assert.deepEqual(waitlistTarget('', lan, { offlineHref: '#ar-offline' }), { href: '#ar-offline', offline: true });
+  assert.deepEqual(waitlistTarget('', local, { offlineHref: '#ar-offline' }), { href: 'http://127.0.0.1:4175/?view=waitlist', offline: false });
+  assert.deepEqual(waitlistTarget('?booking=https://evil.example', local), { href: 'http://127.0.0.1:4175/?view=waitlist', offline: false });
+  assert.deepEqual(waitlistTarget('', { hostname: 'localhost' }), { href: 'http://127.0.0.1:4175/?view=waitlist', offline: false });
+  assert.deepEqual(waitlistTarget('?booking=https%3A%2F%2Fsynk.im%2Fexperience%2F%3Fview%3Dwaitlist', lan), { href: 'https://synk.im/experience/?view=waitlist', offline: false });
+  for (const ok of ['http://127.0.0.1:4175', 'http://localhost:4175/?view=waitlist', 'https://synk.im/', 'https://synk.im#a']) assert.ok(safeBookingUrl(ok), ok);
+  for (const bad of ['https://evil.example', 'https://synk.im.evil.example/', 'https://synk.im@evil.example/', 'http://synk.im/', 'https://synk.im:8443/',
+    'http://127.0.0.1:41750/', 'http://127.0.0.1:4175@evil.example/', '//evil.example', '/after.html', 'javascript:alert(1)', 'data:text/html,x', '', null]) {
+    assert.equal(safeBookingUrl(bad), null, String(bad));
+  }
+});
+
+test('F5: exp-orbit04 서버 · 화면 어디에도 내부 조어 T2가 없다', () => {
+  for (const rel of ['server.mjs', 'public/index.html', 'public/ar.html', 'public/after.html', 'public/app.mjs', 'public/styles.css',
+    'public/next-links.mjs', 'public/space-stage.mjs']) {
+    const text = readFileSync(path.join(EXP, rel), 'utf8');
+    assert.equal(/T2/i.test(text), false, `${rel}: T2 문자열이 없어야 한다`);
+  }
+  const css = readFileSync(path.join(EXP, 'public', 'styles.css'), 'utf8');
+  assert.ok(!/backdrop-filter|text-shadow|drop-shadow|@keyframes/.test(css));
+  assert.ok(!/@import|url\(https?:/.test(css), '외부 글꼴 · 그림 없음');
 });

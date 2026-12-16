@@ -34,7 +34,9 @@ const VIEWS = {
   prelaunch: '선행 관문 · 티켓 · 환불(운영자)',
 };
 const VIEW_ORDER = Object.keys(VIEWS);
-const KIT_URLS = { proposal: '/kit/proposal', 'print-pack': '/kit/print-pack' };
+const KIT_URLS = { proposal: '/kit/proposal', 'print-pack': '/kit/print-pack', 'ops-manual': '/kit/ops-manual' };
+const KIT_ORDER = Object.keys(KIT_URLS);
+const KIT_LINES = { proposal: '소개서 A4 1쪽', 'print-pack': '현장 인쇄 키트 A4 4쪽', 'ops-manual': '실견적 질문지 · 현장 매뉴얼 A4 2쪽' };
 const STORE_KEY = 'synk-exp-booking:v1';
 
 // ───────────── 상태 ─────────────
@@ -68,7 +70,18 @@ function loadState() {
   }
 }
 
+// 주소의 ?view= 가 허용된 화면이면 저장된 화면보다 먼저 연다(예: 궤도 04 대기 줄 화면의 ?view=waitlist).
+function viewFromQuery(search) {
+  let view = null;
+  try { view = new URLSearchParams(search).get('view'); } catch { view = null; }
+  return view && Object.hasOwn(VIEWS, view) ? view : null;
+}
+
 let state = loadState();
+{
+  const queryView = viewFromQuery(location.search);
+  if (queryView) state = { ...state, view: queryView };
+}
 const undoHistory = [];
 
 function persist() {
@@ -456,7 +469,7 @@ function renderChrome() {
     team: teamLine,
     waitlist: waitSummary ? `사전 알림 ${waitSummary.totalCount}팀` : '사전 알림 집계 확인 중',
     orbit: `팝업 ${state.expectedGuests}명 · ${signed(orbitQuote.profit)} · 손익분기 ${orbitQuote.breakEvenGuests}명`,
-    kit: state.kit === 'proposal' ? '소개서 A4 1쪽' : '현장 인쇄 키트 A4 4쪽',
+    kit: KIT_LINES[state.kit],
     prelaunch: `환불 ${refundResult ? won(refundResult.refundAmount) : '-'} · 인건비 ${laborResult ? `${laborPct(laborResult)} ${LABOR_ACTIONS[laborResult.action]}` : '-'}`,
   };
   $('status-quote').textContent = state.view === 'team' ? teamLine : `${lines[state.view]} · ${teamLine}`;
@@ -933,6 +946,7 @@ const COMMANDS = [
   { id: 'toggle-basis', title: '원가 기준 보수 · 실측 전환', hint: '운영자', run: toggleBasis },
   { id: 'open-proposal', title: '소개서 새 창에서 열기', hint: 'A4 1쪽', run: () => openKit('proposal') },
   { id: 'open-print-pack', title: '현장 인쇄 키트 새 창에서 열기', hint: 'A4 4쪽', run: () => openKit('print-pack') },
+  { id: 'open-ops-manual', title: '실견적 질문지 · 현장 매뉴얼 새 창에서 열기', hint: 'A4 2쪽', run: () => openKit('ops-manual') },
   ...[12, 14, 15, 20, 30].map((n) => ({ id: `hc-${n}`, title: `참가 인원 ${n}명으로`, hint: '가견적', run: () => { setView('team'); update({ headcount: n }); } })),
   { id: 'orbit-60', title: '팝업 판매율 60%(96명)로', hint: '손익', run: () => { setView('orbit'); update({ expectedGuests: 96 }); } },
   { id: 'orbit-80', title: '팝업 판매율 80%(128명)로', hint: '손익', run: () => { setView('orbit'); update({ expectedGuests: 128 }); } },
@@ -1133,7 +1147,8 @@ for (const item of document.querySelectorAll('.kit-item')) item.addEventListener
 $('kit-list').addEventListener('keydown', (e) => {
   if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
   e.preventDefault();
-  update({ kit: state.kit === 'proposal' ? 'print-pack' : 'proposal' }, { undoable: false });
+  const i = KIT_ORDER.indexOf(state.kit);
+  update({ kit: KIT_ORDER[(i + (e.key === 'ArrowDown' ? 1 : -1) + KIT_ORDER.length) % KIT_ORDER.length] }, { undoable: false });
   document.querySelector(`.kit-item[data-kit="${state.kit}"]`).focus();
 });
 

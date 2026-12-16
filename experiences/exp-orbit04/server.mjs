@@ -16,17 +16,24 @@ import { attachWebSocket } from './src/ws-minimal.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(HERE, 'public');
 const FONTS_DIR = path.resolve(HERE, '..', 'synk-park', 'assets', 'fonts');
+// 체험 전후 온라인 입구: 같은 서버의 /park/ 아래로 가상 공원(synk-park) 정적 파일을 그대로 내보낸다
+const PARK_DIR = path.resolve(HERE, '..', 'synk-park');
 // 설문 응답과 현장 QR 방문 집계를 남기는 기본 자리(.gitignore로 저장소에 올라가지 않는다)
 export const DEFAULT_DATA_FILE = path.join(HERE, '.data', 'runtime-store.sqlite');
 // 우주 앰비언스 배경음(Suno 보유 곡) 한 곡만 고정 주소로 내보낸다. 요청 경로로 파일을 고르지 않는다.
 export const BGM_FILE = path.resolve(HERE, '..', '..', 'docs', '홍보물', 'BGM', 'PULSE_NOCTIN_미드나잇신스_187s_e09de7ff.mp3');
 export const BGM_PATH = '/shared-bgm/orbit-ambient.mp3';
+// 20초 티저 영상은 저장소에 올리지 않고 현장 노트북의 로컬 파일 하나만 고정 주소로 내보낸다.
+// 파일이 없으면 대기 줄 화면이 4컷 미리 보기로 대신 보여 준다.
+export const DEFAULT_TEASER_FILE = process.env.ORBIT04_TEASER_FILE || 'D:\\SYNK_tools\\EXPERIENCE_궤도04_티저_20261215\\orbit04-teaser-20s.mp4';
+export const TEASER_PATH = '/shared-media/orbit04-teaser.mp4';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png',
-  '.webp': 'image/webp', '.mp3': 'audio/mpeg',
+  '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.bin': 'application/octet-stream', '.mp4': 'video/mp4',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon',
 };
 
 // ───── 출구 질문지(설계 6절 원문 그대로의 보기)
@@ -421,12 +428,16 @@ function send(res, status, body, headers = {}) {
 
 // 고정된 배경음 파일 하나만 보낸다(요청 경로를 파일 이름으로 쓰지 않는다). 휴대폰 사파리가 소리를 틀 수 있게
 // 한 구간 Range(206)를 받는다. 파일이 없으면 false를 돌려 404가 나간다.
-async function serveBgm(req, res, file, method) {
+function serveBgm(req, res, file, method) { return serveMedia(req, res, file, method, 'audio/mpeg'); }
+
+// 고정된 미디어 파일 하나를 Range(206·416)까지 받아 보낸다. 배경음과 20초 티저가 같이 쓴다.
+async function serveMedia(req, res, file, method, contentType) {
+  if (!file) return false;
   let st;
   try { st = await stat(file); } catch { return false; }
-  if (!st.isFile()) return false;
+  if (!st.isFile() || st.size <= 0) return false; // 0바이트 빈 파일은 없는 파일과 같다
   const size = st.size;
-  const headers = { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' };
+  const headers = { 'Content-Type': contentType, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' };
   let start = 0, end = size - 1, status = 200;
   const r = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
   if (r && (r[1] || r[2])) {
@@ -437,10 +448,13 @@ async function serveBgm(req, res, file, method) {
     }
     status = 206; headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
   }
-  headers['Content-Length'] = Math.max(0, end - start + 1);
+  headers['Content-Length'] = end - start + 1;
   res.writeHead(status, headers);
-  if (method === 'HEAD' || size === 0) { res.end(); return true; }
-  createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
+  if (method === 'HEAD') { res.end(); return true; }
+  // 손님이 도중에 연결을 끊어도 파일이 열린 채 남지 않게 스트림을 함께 닫는다
+  const stream = createReadStream(file, { start, end });
+  res.on('close', () => stream.destroy());
+  stream.on('error', () => res.destroy()).pipe(res);
   return true;
 }
 
@@ -449,6 +463,8 @@ async function serveFile(res, root, rel, method) {
   let decoded;
   try { decoded = decodeURIComponent(rel); } catch { return false; }
   if (decoded.includes('\0')) return false;
+  // 위로 올라가는 조각이 하나라도 있으면 폴더 안으로 접어 넣지 않고 그대로 거절한다
+  if (decoded.split(/[\\/]/).includes('..')) return false;
   const file = path.resolve(root, '.' + path.posix.normalize('/' + decoded));
   if (file !== root && !file.startsWith(root + path.sep)) return false;
   try {
@@ -471,6 +487,7 @@ async function serveFile(res, root, rel, method) {
  * dataFile: 설문 응답과 QR 방문 집계를 남길 SQLite 파일. 빼면 DEFAULT_DATA_FILE, null이면 메모리(':memory:')에만 둔다.
  * storeHooks: 시험 전용. { beforeWrite, afterSummaryTotals, busyRetryMs }로 느린 쓰기·집계 중 커밋·짧은 잠금 대기를 흉내 낸다.
  * bgmFile: 시험 전용. /shared-bgm/orbit-ambient.mp3로 내보낼 파일 하나(빼면 BGM_FILE).
+ * teaserFile: /shared-media/orbit04-teaser.mp4로 내보낼 로컬 MP4 하나(빼면 DEFAULT_TEASER_FILE, null이면 티저 없음).
  */
 export function createOrbitServer(options = {}) {
   const now = options.now || Date.now;
@@ -478,6 +495,7 @@ export function createOrbitServer(options = {}) {
   const store = createRuntimeStore(options.dataFile === undefined ? DEFAULT_DATA_FILE : options.dataFile, options.storeHooks);
   const survey = createSurveyStore({ store });
   const bgmFile = options.bgmFile || BGM_FILE;
+  const teaserFile = options.teaserFile === undefined ? DEFAULT_TEASER_FILE : options.teaserFile;
   let ws;
   let closing = null;
 
@@ -497,10 +515,12 @@ export function createOrbitServer(options = {}) {
       const p = url.pathname;
       // ── 현장 전용 QR 경로: 브라우저당 하루 한 번만 센다(쿠키에는 날짜만, 개인 식별자 없음).
       // 실제로 찾아온 GET만 센다. HEAD(링크 미리보기·점검 도구)는 세지 않고 같은 곳으로 보낸다.
-      if (p === '/go/exp-orbit04' || p === '/go/exp-orbit04/') {
+      // 출구 QR(/go/exp-orbit04/after/)도 같은 하루 집계를 쓰고 체험 후속 입구로 보낸다.
+      const goAfter = p === '/go/exp-orbit04/after' || p === '/go/exp-orbit04/after/';
+      if (p === '/go/exp-orbit04' || p === '/go/exp-orbit04/' || goAfter) {
         const today = dayKey(now());
         const seen = /(?:^|;\s*)o4day=([0-9-]+)/.exec(req.headers.cookie || '')?.[1];
-        const headers = { Location: '/ar.html?from=qr', 'Cache-Control': 'no-store' };
+        const headers = { Location: goAfter ? '/after.html?from=qr' : '/ar.html?from=qr', 'Cache-Control': 'no-store' };
         if (method === 'GET' && seen !== today) {
           // 커밋된 뒤에만 집계가 늘고 쿠키를 준다. 못 남긴 방문은 다음 방문 때 다시 센다.
           try {
@@ -570,6 +590,12 @@ export function createOrbitServer(options = {}) {
         try { summary = survey.summary({ guests: url.searchParams.get('guests') }); } catch (e) { return storeFailed(res, '설문 집계', e); }
         return send(res, 200, summary);
       }
+      // ── 20초 티저: 현장 노트북에 영상 파일이 있는지만 알린다(경로 자체는 알리지 않는다)
+      if (p === '/api/teaser/status' && method === 'GET') {
+        let available = false;
+        if (teaserFile) { try { const st = await stat(teaserFile); available = st.isFile() && st.size > 0; } catch { available = false; } }
+        return send(res, 200, { ok: true, videoAvailable: available, mediaPath: available ? TEASER_PATH : null, durationSec: 20 });
+      }
       if (p.startsWith('/api/')) return send(res, 404, { ok: false, error: 'not_found' });
 
       // ── 정적 파일
@@ -582,6 +608,17 @@ export function createOrbitServer(options = {}) {
       if (p.startsWith('/shared-bgm/')) {
         if (p === BGM_PATH && await serveBgm(req, res, bgmFile, method)) return;
         res.writeHead(404); res.end(); return;
+      }
+      if (p.startsWith('/shared-media/')) {
+        if (p === TEASER_PATH && teaserFile && await serveMedia(req, res, teaserFile, method, 'video/mp4')) return;
+        res.writeHead(404); res.end(); return;
+      }
+      // ── 온라인 가상 공원(synk-park)을 같은 서버 /park/ 아래에 붙인다. 경로 탈출은 serveFile이 막아 404다.
+      if (p === '/park') { res.writeHead(302, { Location: '/park/', 'Cache-Control': 'no-store' }); res.end(); return; }
+      if (p.startsWith('/park/')) {
+        const parkRel = p === '/park/' ? 'index.html' : p.slice('/park/'.length);
+        if (await serveFile(res, PARK_DIR, parkRel, method)) return;
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('없는 주소입니다'); return;
       }
       const rel = p === '/' ? 'index.html' : p.slice(1);
       if (await serveFile(res, PUBLIC_DIR, rel, method)) return;
@@ -729,6 +766,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const { url } = await app.listen(o.port, o.host).catch(async (e) => { await app.close(); throw e; });
   console.log(`궤도 04 체험 서버: ${url}/`);
   console.log(`대기 줄 AR: ${url}/ar.html  ·  현장 QR 경로: ${url}/go/exp-orbit04/`);
+  console.log(`출구 QR 경로: ${url}/go/exp-orbit04/after/  ·  온라인 가상 공원: ${url}/park/`);
   if (!tls) console.log('휴대폰 카메라와 VR 헤드셋은 HTTPS가 필요합니다. --tls-key/--tls-cert로 다시 켜 주세요.');
   const stop = () => app.close().then(() => process.exit(0));
   process.on('SIGINT', stop); process.on('SIGTERM', stop);

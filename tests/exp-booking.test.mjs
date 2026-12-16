@@ -1166,6 +1166,9 @@ test('F5: 내부 조어 T2가 서버 · 화면 어디에도 없고 네온 확정
   for (const [name, text] of [['server.mjs', SERVER], ['index.html', APP_HTML], ['app.mjs', APP_JS], ['styles.css', APP_CSS], ['소개서', PROPOSAL], ['인쇄팩', PRINT_PACK]]) {
     assert.equal(/T2/.test(text), false, `${name}: T2 문자열이 없어야 한다`);
   }
+  for (const dir of [path.join(ROOT, 'experiences', 'exp-booking', 'src'), KIT]) {
+    for (const name of readdirSync(dir).filter((f) => /\.(mjs|html|css|md)$/.test(f))) assert.equal(/T2/.test(readFileSync(path.join(dir, name), 'utf8')), false, `${name}: T2 문자열이 없어야 한다`);
+  }
   const notice = '사전 검증판에서는 이메일을 서버에 저장하지 않고 인원별 희망 수요만 익명 집계합니다(10일 뒤 자동 삭제). 정식 알림 접수는 이메일 본인 확인 기능을 연 뒤 새로 받습니다.';
   assert.ok(SERVER.includes(`export const WAITLIST_NOTICE = '${notice}';`));
   assert.ok(APP_HTML.includes(`<p class="help" id="wait-notice">${notice}</p>`));
@@ -1186,4 +1189,74 @@ test('F6: 나이 확인은 처음에 비어 있는 두 선택지이고, 미선�
   const post = APP_JS.indexOf("api('POST', '/api/waitlist/orbit04', payload)");
   assert.ok(missing > 0 && under > missing && post > under, '미선택 안내 → 만 14세 미만 거절 → 전송 순서');
   assert.match(WAITLIST_MESSAGES.underAge, /^만 14세 미만은 법정대리인 동의 없이/);
+});
+
+// ───────────── 셋째 인쇄 키트: 실견적 질문지 · 현장 매뉴얼 ─────────────
+
+test('실견적 질문지 · 현장 매뉴얼: /kit/ops-manual이 200이고 A4 2쪽에 대관 3곳 · 포인트렌탈 · D-9~D-1 · 비상 환불이 있으며 T2가 없다', async () => {
+  const OPS = readFileSync(path.join(KIT, '실견적_현장매뉴얼.html'), 'utf8');
+  await withServer(async ({ port }) => {
+    const res = await request(port, { path: '/kit/ops-manual' });
+    assert.equal(res.status, 200);
+    assert.ok(res.headers['content-type'].startsWith('text/html'));
+    assert.match(res.headers['content-security-policy'], /default-src 'self'/);
+    assert.equal(res.text, OPS);
+    assert.equal((await request(port, { method: 'HEAD', path: '/kit/ops-manual' })).status, 200);
+    for (const p of ['/kit/ops-manual/..', '/kit/ops-manual/../server.mjs', `/kit/${encodeURIComponent('실견적_현장매뉴얼.html')}`]) assert.equal((await request(port, { path: p })).status, 404, p);
+  });
+  assert.match(OPS, /@page\s*\{\s*size:\s*A4 portrait;\s*margin:\s*12mm;?\s*\}/);
+  assert.match(OPS, /\.sheet\{width:210mm;height:297mm;[^}]*break-after:page/);
+  assert.match(OPS, /@media print\{/);
+  assert.match(OPS, /@media screen and \(max-width:820px\)/);
+  assert.equal((OPS.match(/<section class="sheet"/g) || []).length, 2, 'A4 정확히 2쪽');
+  const sheets = OPS.match(/<section class="sheet"[\s\S]*?<\/section>/g) || [];
+  assert.equal(sheets.length, 2);
+  assert.match(sheets[0], /aria-label="1쪽 대관 및 장비 실견적 확인 질문지"/);
+  assert.match(sheets[1], /aria-label="2쪽 현장 운영 타임라인 및 비상 환불 체크리스트"/);
+  for (const s of ['공채', '유어스페이스성수', '올리그린', '포인트렌탈', '동시 체류', '동시 12명 이하 면제 특약', '토 19시~일 11시', '8일 전 100% 환불', '직계약에도 동일 적용',
+    '보증금', '세금계산서', '3일권', '20% 할인', 'VAT', '자기부담금 상한', '로컬 HTTPS 접속과 로컬 루트 인증서 설치', '안경 스페이서', '스트랩', '충전기', '무료 취소 시한',
+    '900,000원', '380,000원', 'class="box"', 'class="write"']) {
+    assert.ok(sheets[0].includes(s), `1쪽: ${s}`);
+  }
+  for (const s of ['D-9', '48명(160석의 30%) 미만', '40% 이하', 'D-7', '1.3배', 'D-1', '5GHz 공유기', 'LAN IPv4가 SAN에 들어간 로컬 TLS 인증서', '200ms',
+    '10:00~11:00', '00~05분 (5분)', '05~30분 (25분)', '30~35분 (5분)', '35~40분 (5분)', '14:20~15:20', '3분 이상', '종이 대체 카드',
+    '전체 즉시 중단 (검은 막)', '그날 남은 회차도 모두 멈춥니다', '100% 전액 환불', '사고·안전 중단 환불', '내부 안전 리허설 1회를 사고 없이 통과하기 전까지']) {
+    assert.ok(sheets[1].includes(s), `2쪽: ${s}`);
+  }
+  assert.equal(/T2/i.test(OPS), false, '실견적 질문지에도 T2 문자열이 없다');
+  assert.equal(/<script\b/i.test(OPS), false, '인쇄물은 스크립트 없이 열린다(CSP script-src self)');
+  assert.equal(/https?:\/\/(?!192\.168)/.test(OPS), false, '외부 주소를 부르지 않는다');
+  // 화면 연결: 서버 경로, 키트 목록, 미리 보기 주소
+  const SERVER = readFileSync(path.join(ROOT, 'experiences', 'exp-booking', 'server.mjs'), 'utf8');
+  assert.match(SERVER, /'\/kit\/ops-manual': path\.join\(KIT_DIR, '실견적_현장매뉴얼\.html'\)/);
+  assert.match(APP_HTML, /<button type="button" class="kit-item" role="option" data-kit="ops-manual" aria-selected="false"><b>실견적 질문지 · 현장 매뉴얼<\/b><span>A4 2쪽 · 대관 3곳과 장비 대여 확인표, 당일 타임라인과 비상 환불<\/span><\/button>/);
+  assert.ok(APP_HTML.includes('세 문서 모두 A4 세로입니다.'));
+  assert.ok(OPS.includes('시니어 쉼 여행 5대(운영 4 + 예비 1)'));
+  assert.ok(OPS.includes('<link rel="icon" href="data:,">'));
+  assert.match(mediaBlock(OPS, '@media screen and (max-width:820px)'), /\.rental tr\{display:grid/, '좁은 화면에서 포인트렌탈 표를 편다');
+  assert.equal(/rental/.test(mediaBlock(OPS, '@media print')), false, '인쇄 조판은 그대로');
+  assert.match(APP_JS, /'ops-manual': '\/kit\/ops-manual'/);
+  assert.equal(/T2/.test(APP_JS) || /T2/.test(APP_HTML) || /T2/.test(SERVER), false);
+});
+
+test('?view=waitlist처럼 주소로 들어오면 허용된 화면만 저장된 화면보다 먼저 연다', () => {
+  // 줄바꿈이 CRLF인 작업 사본에서도 같은 함수와 실제 화면 목록을 꺼낸다
+  for (const src of [APP_JS.replace(/\r\n/g, '\n'), APP_JS.replace(/\r?\n/g, '\r\n')]) {
+    const views = src.match(/^const VIEWS = \{[^}]*\};/m);
+    assert.ok(views, 'APP_JS 안에 실제 VIEWS 정의가 있다');
+    // eslint-disable-next-line no-new-func
+    const { viewFromQuery, VIEWS } = new Function(`${views[0]}\n${extractFunction(src, 'viewFromQuery')}\nreturn { viewFromQuery, VIEWS };`)();
+    assert.deepEqual(Object.keys(VIEWS), ['team', 'waitlist', 'orbit', 'kit', 'prelaunch']);
+    for (const name of Object.keys(VIEWS)) {
+      assert.equal(viewFromQuery(`?view=${name}`), name);
+      assert.ok(APP_HTML.includes(`data-view="${name}"`), `${name} 화면이 실제로 있다`);
+    }
+    assert.equal(viewFromQuery('?from=orbit04&view=kit'), 'kit');
+    for (const bad of ['', '?view=', '?view=__proto__', '?view=constructor', '?view=toString', '?view=evil', '?views=waitlist']) assert.equal(viewFromQuery(bad), null, bad);
+  }
+  // 저장된 화면을 읽은 다음 주소 쿼리로 덮는다
+  const load = APP_JS.indexOf('let state = loadState();');
+  const apply = APP_JS.indexOf('const queryView = viewFromQuery(location.search);');
+  assert.ok(load > 0 && apply > load, 'loadState 뒤에 쿼리를 우선한다');
+  assert.match(APP_JS, /if \(queryView\) state = \{ \.\.\.state, view: queryView \};/);
 });

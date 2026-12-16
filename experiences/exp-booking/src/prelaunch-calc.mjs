@@ -1,4 +1,4 @@
-// EXPERIENCE 선행 관문 순수 계산부 — 환불·취소 계산, 40% 인건비 중단 상한 판정, T2 잠금 상태표.
+// EXPERIENCE 선행 관문 순수 계산부 — 환불·취소 계산, 40% 인건비 중단 상한 판정, 출시 전 보안 잠금 상태표.
 // 입출력·Node 전용 모듈이 없어 브라우저에서도 /src/prelaunch-calc.mjs로 그대로 import한다.
 // 정본: docs/오리진/EXPERIENCE_첫상품_20261215.md 「2. 판매 개시 조건, 환불, 40% 중단 상한, 응답 최소치」,
 //       docs/오리진/판/261215-CONTENTS-experience-prelaunch-t2-payment-forms.md 선행 관문.
@@ -131,11 +131,11 @@ export function evaluateLaborCap(input = {}) {
   };
 }
 
-// ───────────── C. T2 잠금(화면 · 응답 문구에는 내부 조어 T2 대신 「출시 전 보안 잠금」이라 적는다) ─────────────
+// ───────────── C. 출시 전 보안 잠금(화면 · 응답 문구에는 내부 조어 대신 「출시 전 보안 잠금」이라 적는다) ─────────────
 
 export const PAYMENT_MODE = 'prelaunch_stub';
 
-export const T2_GATES = Object.freeze([
+export const PRELAUNCH_GATES = Object.freeze([
   Object.freeze({ id: 't2_security_lock', label: '출시 전 보안 잠금', status: 'pending', detail: '미완료 · 보안 잠금 시점' }),
   Object.freeze({ id: 'live_pg_payment', label: '실결제(PG) 연동', status: 'locked', detail: `잠금 · ${PAYMENT_MODE}` }),
   Object.freeze({ id: 'revisit_ticket_engine', label: '1회용 유료 티켓 · 재방문 대조', status: 'verified', detail: '구현·검증 완료 · 개인정보 0건 1회용 코드' }),
@@ -147,14 +147,14 @@ export function getPrelaunchGateStatus() {
   return {
     paymentMode: PAYMENT_MODE,
     salesOpen: false,
-    gates: T2_GATES.map((gate) => ({ ...gate })),
+    gates: PRELAUNCH_GATES.map((gate) => ({ ...gate })),
     note: '출시 전 보안 잠금과 실결제 연동이 닫히기 전에는 예매·티켓 판매·선금 수령을 열지 않습니다.',
   };
 }
 
 /**
  * 결제 어댑터 사용 가드. 사전 검증판 스텁(prelaunch_stub)만 통과하고, 그 밖의 모든 어댑터·실결제 전환은 403 t2_locked.
- * 실결제 경로를 여는 코드 경로 자체가 없다(T2 잠금 해제는 이 파일을 고치는 별도 판에서만).
+ * 실결제 경로를 여는 코드 경로 자체가 없다(출시 전 보안 잠금 해제는 이 파일을 고치는 별도 판에서만).
  */
 export function assertPaymentAdapterAllowed(input = {}) {
   const adapter = input && typeof input === 'object' && !Array.isArray(input) ? (input.adapter === undefined ? PAYMENT_MODE : input.adapter) : null;

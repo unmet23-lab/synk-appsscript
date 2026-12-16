@@ -11,47 +11,162 @@
 <body class="ar">
 <div class="ar-wrap">
   <video id="cam" playsinline muted autoplay hidden></video>
-  <canvas id="mini" aria-label="궤도 04 우주 정거장 3D 미니어처"></canvas>
+  <canvas id="mini" tabindex="0" aria-label="궤도 04 우주 정거장 3D 미니어처" aria-describedby="ar-hint"></canvas>
   <header class="ar-top">
     <strong>대기 줄 미리 보기 · 궤도 04</strong>
-    <span>지상 관제 · 윤슬</span>
+    <span>2~4인 VR 우주 정거장 협동 팝업</span>
   </header>
-  <section class="ar-brief">
-    <div class="ar-card">
-      <div class="ar-card-head">
-        <img class="y-photo" src="/assets/yunseul-control.webp" alt="지상 관제 윤슬" width="1280" height="720" decoding="async">
-        <strong>지상 관제 · 윤슬</strong>
-      </div>
-      <p>안녕하세요, 지상 관제 윤슬이에요. 지금 궤도 04 주 전력이 떨어져서 25분 안에 복구하고 내려오셔야 해요. 어려운 버튼은 없고요, 각자 화면에 다른 정보가 뜨니까 서로 말로 맞추는 게 제일 빨라요. 혹시 어지러우면 말 안 하셔도 되니까 한 손만 바로 들어 주세요. 자, 들어갈게요.</p>
-    </div>
-    <p class="ar-guide">입장하면 의자에 앉아 앞 계기판만 누르면 됩니다. 각자 다른 단서가 뜨니 서로 말로 맞춰 보세요.</p>
+  <div class="ar-stage-bar">
     <div class="ar-btns">
       <button type="button" id="btn-cam" aria-pressed="false">카메라 위에 띄우기</button>
       <button type="button" id="btn-3d" aria-pressed="true">3D 미니어처로 보기</button>
     </div>
+    <p class="ar-hint" id="ar-hint">화면을 좌우로 끌면 우주 정거장 3D 미니어처를 돌려 볼 수 있습니다.</p>
     <p class="ar-msg" id="msg" role="status"></p>
+  </div>
+  <section class="ar-brief">
+    <div class="ar-tabs" role="tablist" aria-label="대기 줄 안내 순서">
+      <button type="button" role="tab" id="ar-tab-brief" aria-controls="ar-panel-brief" aria-selected="true">1. 관제 브리핑</button>
+      <button type="button" role="tab" id="ar-tab-teaser" aria-controls="ar-panel-teaser" aria-selected="false" tabindex="-1">2. 20초 티저</button>
+      <button type="button" role="tab" id="ar-tab-next" aria-controls="ar-panel-next" aria-selected="false" tabindex="-1">3. 다음 일정 · 공원</button>
+    </div>
+
+    <div class="ar-panels">
+      <!-- 1. 관제 브리핑 -->
+      <div class="ar-panel" id="ar-panel-brief" role="tabpanel" aria-labelledby="ar-tab-brief" aria-describedby="brief-full" tabindex="0">
+        <div class="ar-card">
+          <div class="ar-card-head">
+            <img class="y-photo" src="/assets/yunseul-control.webp" alt="지상 관제 윤슬" width="1280" height="720" decoding="async">
+            <strong>AI 가상 관제사 윤슬 (RIVET)</strong>
+          </div>
+          <p class="sr-only" id="brief-full" hidden>안녕하세요, 지상 관제 윤슬이에요. 지금 궤도 04 주 전력이 떨어져서 25분 안에 복구하고 내려오셔야 해요. 어려운 버튼은 없고요, 각자 화면에 다른 정보가 뜨니까 서로 말로 맞추는 게 제일 빨라요. 혹시 어지러우면 말 안 하셔도 되니까 한 손만 바로 들어 주세요. 입장하시면 회전의자에 편히 앉아 앞 계기판만 눌러 주세요. 자, 이제 들어갈게요.</p>
+          <div class="seg-now" id="brief-now">
+            <p class="seg" data-seg="0" data-sec="7">안녕하세요, 지상 관제 윤슬이에요. 지금 궤도 04 주 전력이 떨어져서 25분 안에 복구하고 내려오셔야 해요.</p>
+            <p class="seg" data-seg="1" data-sec="9" hidden>어려운 버튼은 없고요, 각자 화면에 다른 정보가 뜨니까 서로 말로 맞추는 게 제일 빨라요.</p>
+            <p class="seg" data-seg="2" data-sec="8" hidden>혹시 어지러우면 말 안 하셔도 되니까 한 손만 바로 들어 주세요.</p>
+            <p class="seg" data-seg="3" data-sec="6" hidden>입장하시면 회전의자에 편히 앉아 앞 계기판만 눌러 주세요. 자, 이제 들어갈게요.</p>
+          </div>
+          <div class="seg-ctrl">
+            <ol class="seg-steps" aria-label="브리핑 구간">
+              <li><button type="button" data-go-seg="0" aria-current="true">00~07초</button></li>
+              <li><button type="button" data-go-seg="1">07~16초</button></li>
+              <li><button type="button" data-go-seg="2">16~24초</button></li>
+              <li><button type="button" data-go-seg="3">24~30초</button></li>
+            </ol>
+            <div class="seg-btns">
+              <button type="button" id="seg-auto" aria-pressed="true">자막 자동 넘김</button>
+              <button type="button" id="seg-next">다음 구간</button>
+            </div>
+          </div>
+        </div>
+        <p class="ar-guide">각자 화면에 다른 단서가 뜨니 옆 동료와 목소리로 맞춰 보세요.</p>
+        <button type="button" class="ar-next" id="go-teaser">20초 티저 이어서 보기</button>
+      </div>
+
+      <!-- 2. 20초 티저: 현장 노트북에 영상이 있으면 영상, 없으면 4컷 미리 보기 -->
+      <div class="ar-panel" id="ar-panel-teaser" role="tabpanel" aria-labelledby="ar-tab-teaser" tabindex="0" hidden>
+        <div class="teaser" id="teaser">
+          <template id="teaser-video-tpl"><video id="teaser-video" src="/shared-media/orbit04-teaser.mp4" playsinline controls preload="metadata"></video></template>
+          <div class="cuts" id="cuts">
+            <img id="cut-img" src="/assets/zone-orbit.webp" alt="" width="1280" height="720" decoding="async">
+            <div class="cut-ctrl">
+              <button type="button" id="cut-play">재생</button>
+              <div class="cut-bar" id="cut-bar" role="slider" tabindex="0" aria-label="20초 미리 보기 시점" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"><i id="cut-fill"></i></div>
+              <span class="cut-time" id="cut-time">0:00 / 0:20</span>
+            </div>
+          </div>
+        </div>
+        <ol class="cap-list" id="cap-list">
+          <li data-from="0" data-to="3" data-img="/assets/zone-orbit.webp" aria-current="true"><button type="button" class="cap-btn"><b>0~3초</b><span>옆 사람 화면은 안 보이는데, 25분 안에 우주 정거장에서 탈출해야 합니다.</span></button></li>
+          <li data-from="3" data-to="9" data-img="/assets/zone-power.webp"><button type="button" class="cap-btn"><b>3~9초</b><span>전력실에는 버튼만 있고, 어떤 버튼을 눌러야 하는지는 산소실 화면에만 뜹니다. 혼자서는 절대 못 깨고, 말로 맞춰야만 문이 열립니다.</span></button></li>
+          <li data-from="9" data-to="15" data-img="/assets/yunseul-control.webp"><button type="button" class="cap-btn"><b>9~15초</b><span>의자에 앉아서 하는 좌석형이라 멀미 부담은 낮추고, 창밖으로 푸른 지구와 궤도 일출이 펼쳐집니다.</span></button></li>
+          <li data-from="15" data-to="20" data-img="/assets/zone-comms.webp"><button type="button" class="cap-btn"><b>15~20초</b><span>서울 주말 팝업으로 준비 중인 궤도 04. 다음 일정 알림이나 온라인 가상 공원으로 이어 가 보세요.</span></button></li>
+        </ol>
+      </div>
+
+      <!-- 3. 다음 일정 · 공원 -->
+      <div class="ar-panel" id="ar-panel-next" role="tabpanel" aria-labelledby="ar-tab-next" tabindex="0" hidden>
+        <div class="ar-next-card">
+          <h2>입장 전후에 이어서 둘러보기</h2>
+          <p>이메일은 서버에 저장하지 않고 함께 올 인원만 익명으로 집계하는 사전 수요 확인(사전 검증판, 정식 알림 미개시)과, 서울 남산 아래 가상 공원 광장으로 이어집니다.</p>
+          <div class="ar-links">
+            <a class="ar-link" id="ar-go-waitlist" href="/after.html#waitlist-guide">다음 팝업 사전 알림 보기</a>
+            <a class="ar-link primary" id="ar-go-park" href="/park/">온라인 가상 공원 미리 가기</a>
+          </div>
+          <p class="ar-offline" id="ar-offline" tabindex="-1" hidden>현장 전용 와이파이에서는 인터넷 연결 없이 이 공간의 체험과 가상 공원 미리 보기만 열립니다. 다음 팝업 일정 안내는 퇴장 데스크의 현장 진행자에게 문의하거나 공식 유튜브 @rivet_synk 공지에서 확인해 주세요.</p>
+        </div>
+      </div>
+    </div>
   </section>
 </div>
 <script type="module">
 import { createSpaceStage } from '/space-stage.mjs';
+import { waitlistTarget } from '/next-links.mjs';
 
-const video = document.getElementById('cam');
-const canvas = document.getElementById('mini');
-const msg = document.getElementById('msg');
-const btnCam = document.getElementById('btn-cam');
-const btn3d = document.getElementById('btn-3d');
+const $ = (id) => document.getElementById(id);
+const video = $('cam');
+const canvas = $('mini');
+const msg = $('msg');
+const btnCam = $('btn-cam');
+const btn3d = $('btn-3d');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let stream = null;
+let spin = 0; // 끌어서 돌린 각도(라디안). 캔버스를 바꿔 끼워도 이어 간다
 // 카메라 위에서는 배경을 비우고, 3D 보기에서는 별빛 무대를 그린다
 let stage = createSpaceStage(canvas, { mode: 'mini', transparent: false });
 
 let current = canvas;
+bindDrag(current);
 // WebGL 바탕(투명 여부)은 만들 때 정해지므로 캔버스를 새로 바꿔 끼운다
 function useStage(transparent) {
   stage.dispose();
   const fresh = current.cloneNode(false);
   current.replaceWith(fresh);
   stage = createSpaceStage(fresh, { mode: 'mini', transparent });
+  stage.setSpinOffset?.(spin);
+  bindDrag(fresh);
+  fitStage();
   return fresh;
+}
+
+// ───── 정거장이 안내 카드에 가리지 않게, 위 단추 줄과 아래(넓은 화면은 옆) 카드 사이 빈 자리를 알려 준다
+function fitStage() {
+  const w = innerWidth, h = innerHeight;
+  const brief = document.querySelector('.ar-brief').getBoundingClientRect();
+  const top = document.querySelector('.ar-stage-bar').getBoundingClientRect().bottom;
+  const side = brief.left > w * 0.3; // 넓은 화면: 카드가 오른쪽에 선다
+  const right = side ? brief.left : w, bottom = side ? h : brief.top;
+  stage.setFrame?.({ x: 0, y: top / h, w: right / w, h: (bottom - top) / h });
+}
+new ResizeObserver(fitStage).observe(document.querySelector('.ar-brief'));
+new ResizeObserver(fitStage).observe(document.querySelector('.ar-stage-bar'));
+addEventListener('resize', fitStage);
+
+// ───── 손가락·마우스로 좌우로 끌어 미니어처 돌리기(키보드는 좌우 화살표)
+function bindDrag(el) {
+  let lastX = null;
+  let pid = null;
+  el.addEventListener('pointerdown', (e) => {
+    pid = e.pointerId; lastX = e.clientX;
+    try { el.setPointerCapture(pid); } catch {}
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (lastX === null || e.pointerId !== pid) return;
+    const dx = e.clientX - lastX; lastX = e.clientX;
+    // 화면 너비 한 번 끌면 한 바퀴
+    spin = stage.addYaw ? stage.addYaw((dx / Math.max(240, el.clientWidth)) * 360) : spin;
+  });
+  const end = (e) => {
+    if (e.pointerId !== pid) return;
+    lastX = null; pid = null;
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    spin = stage.addYaw ? stage.addYaw(e.key === 'ArrowLeft' ? -15 : 15) : spin;
+  });
 }
 
 function stopCam() {
@@ -65,7 +180,13 @@ function showMiniature() {
 }
 
 btnCam.addEventListener('click', async () => {
-  if (!navigator.mediaDevices?.getUserMedia) { msg.textContent = '이 브라우저는 카메라를 열 수 없어 3D 미니어처로 보여 드립니다.'; return; }
+  // HTTP 현장망이나 카메라가 없는 브라우저는 오류 없이 3D 회전 미리 보기로 남는다
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    stopCam();
+    showMiniature();
+    msg.textContent = '이 브라우저는 카메라를 열 수 없어 3D 미니어처로 보여 드립니다.';
+    return;
+  }
   // 두 번 눌러도 앞서 연 카메라가 켜진 채 남지 않게 먼저 닫는다
   stopCam();
   try {
@@ -75,11 +196,12 @@ btnCam.addEventListener('click', async () => {
     current = useStage(true);
     btnCam.setAttribute('aria-pressed', 'true'); btn3d.setAttribute('aria-pressed', 'false');
     msg.textContent = '카메라 영상은 이 휴대폰 안에서만 보이고 어디에도 보내지 않습니다.';
-  } catch {
-    stopCam();
-    // 투명 캔버스로 바꾼 뒤 실패했어도 별빛 무대와 단추 상태를 되돌린다
-    showMiniature();
-    msg.textContent = '카메라를 열지 못해 3D 미니어처로 보여 드립니다.';
+  } catch (err) {
+    // 권한 거부·장치 오류: 투명 캔버스로 바꾼 뒤 실패했어도 별빛 무대와 단추 상태를 되돌린다
+    stopCam(); showMiniature();
+    msg.textContent = err?.name === 'NotAllowedError' || err?.name === 'SecurityError'
+      ? '카메라 권한이 꺼져 있어 3D 미니어처로 보여 드립니다.'
+      : '카메라를 열지 못해 3D 미니어처로 보여 드립니다.';
   }
 });
 btn3d.addEventListener('click', () => {
@@ -88,6 +210,179 @@ btn3d.addEventListener('click', () => {
   msg.textContent = '';
 });
 addEventListener('pagehide', stopCam);
+
+// ───── 아래 카드 세 단계(화면을 떠나지 않고 이 안에서만 바꾼다)
+const TABS = ['brief', 'teaser', 'next'];
+let tab = 'brief';
+function selectTab(name, { focus = false } = {}) {
+  if (!TABS.includes(name)) return;
+  tab = name;
+  for (const t of TABS) {
+    const btn = $(`ar-tab-${t}`);
+    const on = t === name;
+    btn.setAttribute('aria-selected', String(on));
+    btn.tabIndex = on ? 0 : -1;
+    $(`ar-panel-${t}`).hidden = !on;
+  }
+  if (focus) $(`ar-tab-${name}`).focus();
+  if (name === 'brief') { if (segAuto) scheduleSeg(); } else clearTimeout(segTimer);
+  if (name === 'teaser') openTeaser(); else pauseTeaser();
+}
+for (const t of TABS) $(`ar-tab-${t}`).addEventListener('click', () => selectTab(t));
+document.querySelector('.ar-tabs').addEventListener('keydown', (e) => {
+  const i = TABS.indexOf(tab);
+  let next = null;
+  if (e.key === 'ArrowRight') next = TABS[(i + 1) % TABS.length];
+  else if (e.key === 'ArrowLeft') next = TABS[(i - 1 + TABS.length) % TABS.length];
+  else if (e.key === 'Home') next = TABS[0];
+  else if (e.key === 'End') next = TABS.at(-1);
+  if (!next) return;
+  e.preventDefault();
+  selectTab(next, { focus: true });
+});
+$('go-teaser').addEventListener('click', () => selectTab('teaser', { focus: true }));
+
+// ───── 1. 윤슬 브리핑 4구간 자막
+// 화면 읽기 프로그램은 패널 설명으로 전체 원문을, 본문에서는 지금 열린 구간만 읽는다(두 번 읽지 않게).
+// 자동 넘김 중에는 말을 끊지 않도록 알리지 않고, 손으로 넘길 때만 바뀐 구간을 읽어 준다.
+const segs = [...document.querySelectorAll('#brief-now .seg')];
+const segBtns = [...document.querySelectorAll('[data-go-seg]')];
+let seg = 0;
+let segAuto = !reduceMotion;
+let segTimer = 0;
+function showSeg(n) {
+  seg = (n + segs.length) % segs.length;
+  segs.forEach((p, i) => { p.hidden = i !== seg; });
+  segBtns.forEach((b, i) => { if (i === seg) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+}
+function scheduleSeg() {
+  clearTimeout(segTimer);
+  if (!segAuto || tab !== 'brief') return;
+  segTimer = setTimeout(() => {
+    // 마지막 구간도 제 시간만큼 보여 준 뒤 자동 넘김을 끈다. 다시 누르면 처음부터 튼다.
+    if (seg === segs.length - 1) { setSegAuto(false); return; }
+    showSeg(seg + 1); scheduleSeg();
+  }, Number(segs[seg].dataset.sec || 7) * 1000);
+}
+function setSegAuto(on) {
+  segAuto = on;
+  $('seg-auto').setAttribute('aria-pressed', String(on));
+  $('brief-now').setAttribute('aria-live', on ? 'off' : 'polite');
+  if (on && seg >= segs.length - 1) showSeg(0);
+  if (on) scheduleSeg(); else clearTimeout(segTimer);
+}
+$('seg-auto').addEventListener('click', () => setSegAuto(!segAuto));
+$('seg-next').addEventListener('click', () => { showSeg(seg + 1); scheduleSeg(); });
+for (const b of segBtns) b.addEventListener('click', () => { showSeg(Number(b.dataset.goSeg)); scheduleSeg(); });
+setSegAuto(segAuto);
+
+// ───── 2. 20초 티저: 영상이 있으면 영상, 없거나 못 열면 4구역 실사 4컷 미리 보기
+const TEASER_SEC = 20;
+const caps = [...document.querySelectorAll('#cap-list li')];
+const cutImg = $('cut-img');
+let teaserMode = null; // null(확인 전) · 'video' · 'cuts'
+let teaserVideo = null;
+let cutT = 0, cutPlaying = false, cutLast = 0, cutRaf = 0;
+for (const c of caps) { const img = new Image(); img.src = c.dataset.img; } // 미리 받아 두어 넘길 때 빈칸이 없게
+
+function capAt(sec) {
+  return caps.findIndex((c) => sec >= Number(c.dataset.from) && sec < Number(c.dataset.to));
+}
+function markCap(sec) {
+  const i = Math.max(0, capAt(Math.min(sec, TEASER_SEC - 0.001)));
+  caps.forEach((c, k) => { if (k === i) c.setAttribute('aria-current', 'true'); else c.removeAttribute('aria-current'); });
+  return i;
+}
+function drawCuts() {
+  const i = markCap(cutT);
+  const src = caps[i].dataset.img;
+  if (cutImg.getAttribute('src') !== src) cutImg.src = src;
+  $('cut-fill').style.width = `${(cutT / TEASER_SEC) * 100}%`;
+  $('cut-bar').setAttribute('aria-valuenow', String(Math.floor(cutT)));
+  $('cut-bar').setAttribute('aria-valuetext', `${Math.floor(cutT)}초`);
+  $('cut-time').textContent = `0:${String(Math.floor(cutT)).padStart(2, '0')} / 0:20`;
+}
+function cutTick(now) {
+  if (!cutPlaying) return;
+  cutT += (now - cutLast) / 1000; cutLast = now;
+  if (cutT >= TEASER_SEC) { cutT = TEASER_SEC; drawCuts(); setCutPlaying(false); return; }
+  drawCuts();
+  cutRaf = requestAnimationFrame(cutTick);
+}
+function setCutPlaying(on) {
+  cutPlaying = on;
+  cancelAnimationFrame(cutRaf);
+  const btn = $('cut-play');
+  btn.textContent = on ? '일시정지' : '재생';
+  if (on) {
+    if (cutT >= TEASER_SEC) cutT = 0;
+    cutLast = performance.now();
+    cutRaf = requestAnimationFrame(cutTick);
+  }
+}
+$('cut-play').addEventListener('click', () => setCutPlaying(!cutPlaying));
+$('cut-bar').addEventListener('click', (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  cutT = Math.min(TEASER_SEC - 0.01, Math.max(0, ((e.clientX - r.left) / r.width) * TEASER_SEC));
+  drawCuts();
+});
+$('cut-bar').addEventListener('keydown', (e) => {
+  const to = { ArrowLeft: cutT - 2, ArrowRight: cutT + 2, Home: 0, End: TEASER_SEC }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  cutT = Math.min(TEASER_SEC, Math.max(0, to));
+  drawCuts();
+});
+for (const c of caps) c.querySelector('.cap-btn').addEventListener('click', () => {
+  const from = Number(c.dataset.from);
+  if (teaserMode === 'video' && teaserVideo) { teaserVideo.currentTime = from; return; }
+  cutT = from; drawCuts();
+});
+
+function useCuts() {
+  teaserMode = 'cuts';
+  teaserVideo?.remove(); teaserVideo = null;
+  $('cuts').hidden = false;
+  drawCuts();
+  if (tab === 'teaser' && !reduceMotion) setCutPlaying(true);
+}
+function useVideo() {
+  teaserMode = 'video';
+  const node = $('teaser-video-tpl').content.firstElementChild.cloneNode(true);
+  teaserVideo = node;
+  node.addEventListener('error', useCuts, { once: true });
+  node.addEventListener('timeupdate', () => markCap(node.currentTime));
+  $('cuts').hidden = true;
+  $('teaser').prepend(node);
+}
+async function openTeaser() {
+  if (teaserMode === 'cuts') { if (!reduceMotion && cutT < TEASER_SEC) setCutPlaying(true); return; }
+  if (teaserMode === 'video' || teaserMode === 'checking') return;
+  teaserMode = 'checking';
+  // 확인하는 동안에도 빈 화면이 아니도록 첫 컷을 먼저 보여 준다
+  drawCuts();
+  let available = false;
+  try {
+    const r = await fetch('/api/teaser/status', { cache: 'no-store' });
+    available = r.ok && (await r.json()).videoAvailable === true;
+  } catch { available = false; }
+  if (available) useVideo(); else useCuts();
+}
+function pauseTeaser() {
+  setCutPlaying(false);
+  teaserVideo?.pause();
+}
+
+// ───── 3. 사전 알림 · 공원: ?booking= 은 허용한 주소만 따른다
+// 현장 LAN에서는 체험 종료 화면으로 떠나지 않고 이 탭의 안내 상자로 초점을 옮긴다
+const target = waitlistTarget(location.search, location, { offlineHref: '#ar-offline' });
+$('ar-go-waitlist').href = target.href;
+$('ar-go-waitlist').addEventListener('click', (e) => {
+  if (!target.offline) return;
+  e.preventDefault();
+  $('ar-offline').hidden = false;
+  $('ar-offline').focus();
+});
 </script>
 </body>
 </html>

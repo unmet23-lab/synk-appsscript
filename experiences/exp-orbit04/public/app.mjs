@@ -381,7 +381,9 @@ function endPanel(v) {
   return `<div class="panel-head"><h3>${ok ? '귀환 성공' : '시간 초과'}</h3><span>${v.teamSize}인 방 ${esc(v.roomId)}</span></div>
   <div class="panel-body"><div class="y-line"><img class="y-photo" src="${YUNSEUL_PORTRAIT}" alt="지상 관제 윤슬" width="1280" height="720" decoding="async">
   <p class="lead big">${esc(v.log.filter((l) => l.from === 'yunseul').at(-1)?.text)}</p></div>
-  <div class="row"><button type="button" class="act" data-do="open-survey">체험 직후 30초 익명 질문지</button></div></div>`;
+  <div class="row"><button type="button" class="act" data-do="open-survey">체험 직후 30초 익명 질문지</button>
+  <a class="act primary" href="/after.html">가상 공원 · 윤슬 채널 이어 보기</a>
+  <a class="act" href="/park/">온라인 가상 공원 바로 가기</a></div></div>`;
 }
 
 function playerPanel(v) {
@@ -709,7 +711,8 @@ sideToggle?.addEventListener('click', () => {
 // ───── 시작
 loadRooms();
 setInterval(loadRooms, 5000);
-if (params.get('view') === 'survey') openSurvey();
+// 체험 후속 입구(after.html)의 「30초 익명 질문지 열기」는 /?survey=1 로 들어온다
+if (params.get('view') === 'survey' || params.get('survey') === '1') openSurvey();
 if (IS_HOST) $('#host-panel').hidden = false;
 if (ROOM && ROLE) {
   $('#t-room').textContent = ROOM;

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>궤도 04 체험 후속 입구 · SYNK EXPERIENCE</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body class="after">
+<div class="after-wrap">
+  <header class="after-top">
+    <span class="kicker">SYNK EXPERIENCE</span>
+    <span class="kicker">궤도 04</span>
+  </header>
+
+  <section class="after-hero">
+    <h1>궤도 04 체험을 마친 팀을 위한 다음 입구</h1>
+    <p>방금 체험에서 만난 세계와 인물을 온라인 가상 공원과 공식 채널에서 가입 없이 이어 볼 수 있습니다.</p>
+  </section>
+
+  <main class="after-cards">
+    <article class="after-card lead" aria-labelledby="after-park-h">
+      <span class="no">01</span>
+      <img class="y-photo" src="/park/assets/brief/show-river.webp" alt="온라인 가상 공원 SYNK PARK 풍경" width="1280" height="720" decoding="async">
+      <h2 id="after-park-h">온라인 가상 공원 SYNK PARK</h2>
+      <p>남산 아래 서울의 가상 공원 광장을 360도 입체 화면으로 둘러보고, 다섯 캐릭터 친구들과 앞으로 열릴 공연 무대를 만나 보세요.</p>
+      <div class="acts">
+        <a class="primary" id="after-go-park" href="/park/">가상 공원 바로 들어가기</a>
+      </div>
+    </article>
+
+    <article class="after-card opal" aria-labelledby="after-rivet-h">
+      <span class="no">02</span>
+      <img class="y-photo" src="/assets/yunseul-control.webp" alt="지상 관제 윤슬" width="1280" height="720" decoding="async" loading="lazy">
+      <h2 id="after-rivet-h">지상 관제사 윤슬 (AI 가상 걸그룹 RIVET)</h2>
+      <p>오늘 귀환을 안내한 윤슬은 SYNK 엔터테인먼트가 AI로 만든 가상 걸그룹 RIVET의 멤버입니다. 공식 유튜브와 인스타그램에서 무대와 새 소식을 만나 보세요.</p>
+      <p class="handle">공식 유튜브 <span id="rivet-handle">@rivet_synk</span> / 인스타그램 <span>@synkpulse</span></p>
+      <div class="acts">
+        <button type="button" id="copy-rivet">유튜브 아이디 복사</button>
+      </div>
+      <p class="status" id="copy-status" role="status"></p>
+    </article>
+
+    <article class="after-card" aria-labelledby="after-survey-h">
+      <span class="no">03</span>
+      <img class="y-photo" src="/assets/zone-orbit.webp" alt="궤도 04 창밖 지구와 일출" width="1280" height="720" decoding="async" loading="lazy">
+      <h2 id="after-survey-h">30초 익명 질문지와 다음 일정</h2>
+      <p>오늘 몰입감과 만족도를 30초 익명 질문지로 남겨 주세요. 만 14세 이상 동의하신 분만 참여하며 이름과 연락처는 받지 않습니다.</p>
+      <div class="acts">
+        <a class="primary" id="after-go-survey" href="/?survey=1">30초 익명 질문지 열기</a>
+        <a id="after-go-waitlist" href="/after.html#waitlist-guide">다음 팝업 사전 알림 보기</a>
+      </div>
+    </article>
+  </main>
+
+  <p class="after-guide" id="waitlist-guide" tabindex="-1" hidden>현장 전용 와이파이에서는 인터넷 연결 없이 이 공간의 체험과 가상 공원 미리 보기만 열립니다. 다음 팝업 일정 안내는 퇴장 데스크의 현장 진행자에게 문의하거나 공식 유튜브 @rivet_synk 공지에서 확인해 주세요.</p>
+
+  <footer class="after-foot">
+    <p>이 화면은 이름, 전화번호, 이메일, 기기 식별 쿠키를 수집하지 않으며 외부 광고 추적기를 불러오지 않습니다.</p>
+  </footer>
+</div>
+<script type="module">
+import { waitlistTarget } from '/next-links.mjs';
+
+const $ = (id) => document.getElementById(id);
+
+// 사전 알림 주소: ?booking= 은 허용한 출처만 따르고, 현장 LAN에서는 이 화면의 안내로 내려 준다
+const target = waitlistTarget(location.search, location);
+$('after-go-waitlist').href = target.href;
+function showGuide() {
+  if (location.hash !== '#waitlist-guide' && !target.offline) return;
+  $('waitlist-guide').hidden = false;
+  if (location.hash === '#waitlist-guide') $('waitlist-guide').focus();
+}
+showGuide();
+addEventListener('hashchange', showGuide);
+
+// RIVET 공식 유튜브 아이디 복사: 외부로 아무것도 보내지 않고 이 휴대폰 클립보드에만 넣는다
+const HANDLE = '@rivet_synk';
+async function copyHandle() {
+  let ok = false;
+  try {
+    if (navigator.clipboard?.writeText && window.isSecureContext) { await navigator.clipboard.writeText(HANDLE); ok = true; }
+  } catch { ok = false; }
+  if (!ok) {
+    // HTTP 현장망에서는 클립보드 API가 막히므로 글자를 골라 복사 명령을 쓴다
+    const range = document.createRange();
+    range.selectNodeContents($('rivet-handle'));
+    const sel = getSelection();
+    sel.removeAllRanges(); sel.addRange(range);
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    if (ok) sel.removeAllRanges();
+  }
+  $('copy-status').textContent = ok
+    ? '@rivet_synk 유튜브 아이디를 복사했습니다.'
+    : '@rivet_synk 유튜브 아이디를 선택했습니다. 길게 눌러 복사해 주세요.';
+}
+$('copy-rivet').addEventListener('click', copyHandle);
+</script>
+</body>
+</html>

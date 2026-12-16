@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>SYNK EXPERIENCE 실견적 질문지 · 현장 매뉴얼 (A4 2쪽)</title>
+<style>
+@font-face{font-family:'SUIT';src:url('../../../../experiences/synk-park/assets/fonts/SUIT.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url('../../../../experiences/synk-park/assets/fonts/InterTight.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@page{size:A4 portrait;margin:12mm}
+:root{
+  --ink:#0a0a0a;--ink-2:#111111;--paper:#ffffff;--paper-2:#f6f6f6;
+  --line:#e2e2e2;--line-strong:#0a0a0a;--soft:#5c5c5c;--accent:#fed027;--alert:#dc2626;
+  --kr:'SUIT','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --mix:'Inter Tight','SUIT','Apple SD Gothic Neo',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{background:var(--paper-2);color:var(--ink);font-family:var(--kr);font-size:7.5pt;line-height:1.42;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
+.sheet{width:210mm;height:297mm;margin:8mm auto;padding:12mm;background:var(--paper);border:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;break-after:page;break-inside:avoid}
+.sheet:last-child{break-after:auto}
+@media print{
+  body{background:var(--paper)}
+  .sheet{width:auto;height:273mm;margin:0;padding:0;border:0}
+}
+@media screen and (max-width:820px){
+  .sheet{width:auto;height:auto;margin:0 0 12px;border:0;padding:20px 16px}
+  .scripts{grid-template-columns:1fr !important}
+  .wide{display:block;overflow-x:auto}
+  /* 포인트렌탈 표: 고정 mm 열 너비를 풀고 두 줄 카드로 펴서 통과 기준이 눌리지 않게 한다(인쇄는 그대로) */
+  .rental,.rental tbody{display:block}
+  .rental thead{display:none}
+  .rental tr{display:grid;grid-template-columns:22px minmax(0,1fr);column-gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .rental td{display:block;border:0;padding:1px 0}
+  .rental td:nth-child(n+3){grid-column:2}
+}
+
+.head{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:2.2mm;border-bottom:1px solid var(--line-strong)}
+.kicker{font-family:var(--mix);font-size:7pt;font-weight:700;letter-spacing:.02em}
+.page{font-family:var(--mix);font-size:7pt;color:var(--soft)}
+h1{font-size:13.6pt;font-weight:800;letter-spacing:-.045em;line-height:1.25;margin-top:3mm}
+.lead{font-weight:300;font-size:8.2pt;color:var(--ink-2);margin-top:1.2mm}
+h2{font-family:var(--mix);font-size:7.2pt;font-weight:700;color:var(--soft);letter-spacing:.02em;margin:3.2mm 0 1.2mm;display:flex;justify-content:space-between;gap:4mm}
+h2 small{font-weight:400;font-size:6.8pt}
+
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;vertical-align:top;padding:1.05mm 1.4mm 1.05mm 0;border-bottom:1px solid var(--line)}
+thead th{font-family:var(--mix);font-size:6.8pt;font-weight:700;color:var(--soft);border-bottom:1px solid var(--line-strong)}
+td b,th b{font-weight:800}
+tbody th{font-weight:800;font-size:7.3pt}
+.mono{font-family:var(--mix);font-variant-numeric:tabular-nums;white-space:nowrap}
+.box{display:inline-block;width:3mm;height:3mm;border:1px solid var(--ink);vertical-align:-0.5mm;margin-right:1.2mm;flex:none}
+.write{display:block;border-bottom:1px solid var(--ink);height:5mm}
+table.wide{table-layout:fixed}
+.memo td{height:9mm;vertical-align:bottom}
+.memo td span{display:block;border-bottom:1px solid var(--ink);height:4.4mm}
+
+.scripts{display:grid;grid-template-columns:1fr 1fr;gap:3mm}
+.script{border:1px solid var(--line-strong);padding:2mm 2.4mm}
+.script b{display:block;font-family:var(--mix);font-size:6.8pt;font-weight:700;color:var(--soft);margin-bottom:.8mm}
+.script p{font-size:7.3pt;line-height:1.48}
+.bar{margin-top:1.2mm;padding:1.4mm 2.2mm;border-left:2px solid var(--ink);background:var(--paper-2);font-size:7.2pt}
+.bar b{font-weight:800}
+
+ol.steps{list-style:none;border-top:1px solid var(--line-strong)}
+ol.steps li{display:grid;grid-template-columns:5mm 17mm 1fr;gap:1.6mm;padding:1.5mm 0;border-bottom:1px solid var(--line)}
+ol.steps li .d{font-family:var(--mix);font-weight:800;font-size:9pt;line-height:1.1}
+ol.steps li ul{list-style:none}
+ol.steps li ul li{display:block;padding:0 0 .5mm;border:0}
+ol.steps li ul li::before{content:"· ";font-weight:800}
+ol.steps strong{font-weight:800}
+
+.alert{margin-top:1.6mm;border:1px solid var(--alert);border-top-width:3px;padding:2mm 2.6mm}
+.alert h3{font-size:8.4pt;font-weight:800;color:var(--alert);margin-bottom:1mm}
+.alert ol{margin-left:4mm}
+.alert ol li{padding:.5mm 0}
+.alert strong{font-weight:800}
+.rule-line{margin-top:1.6mm;padding:1.8mm 2.6mm;border:1px solid var(--line-strong);font-weight:700}
+.sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5mm;margin-top:auto;padding-top:3mm}
+.sign div{border-bottom:1px solid var(--ink);padding-bottom:5mm;font-weight:800;font-size:7.2pt}
+.foot{display:flex;justify-content:space-between;align-items:flex-end;margin-top:2mm;padding-top:1.4mm;border-top:1px solid var(--line);font-size:6.8pt;color:var(--soft)}
+</style>
+</head>
+<body>
+
+<!-- 1쪽: 대관 3곳과 헤드셋 대여처 실견적 2차 확인 질문지 -->
+<section class="sheet" aria-label="1쪽 대관 및 장비 실견적 확인 질문지">
+  <div class="head"><span class="kicker">SYNK EXPERIENCE · 운영자용 실견적 질문지</span><span class="page">1 / 2</span></div>
+  <h1>대관 3곳 · Quest 3 대여 실견적 2차 확인 질문지</h1>
+  <p class="lead">전화나 문의 한 번으로 연속 할인, 야간 보관, 인원 초과 특약, 보증금, 파손 보험, 브라우저 잠금 해제, 세금계산서의 마지막 빈칸을 채웁니다.</p>
+
+  <h2>60초 표준 문의 멘트</h2>
+  <div class="scripts">
+    <div class="script"><b>대관처 3곳</b><p>“안녕하세요, 주식회사 SYNK입니다. 주말 토·일 이틀(각 11시~19시, 전날 저녁 또는 토요일 오전 세팅) 동안 20평대 실내에서 <strong>걸어 다니지 않고 의자에 앉아 진행하는 소규모 예약제 VR 협동 팝업(시간대당 손님 최대 8명 + 스태프 3명, 동시 체류 11명 이내)</strong>을 열려고 합니다. 공개된 패키지 요금 외에 주말 연속 2일 할인, 토요일 밤 장비 현장 시건 보관, 보증금, 법인 세금계산서 발행 조건을 확인하고 싶습니다.”</p></div>
+    <div class="script"><b>포인트렌탈 (예비 일렉트로존)</b><p>“안녕하세요, 주식회사 SYNK입니다. 법인 기업 행사 및 주말 팝업용으로 <strong>Meta Quest 3 10대(기업 반나절은 5~12대)</strong>를 금요일 수령~월요일 반납 일정으로 대여하려 합니다. 외부 인터넷 없이 <strong>자체 로컬 Wi-Fi 공유기와 Quest 기본 브라우저(WebXR 로컬 HTTPS 주소)</strong>로 구동할 예정인데, MDM 키오스크 잠금 없이 브라우저 접속과 로컬 인증서 설치가 가능한지와 10대 할인, 파손 보험, 세금계산서 조건을 확인 부탁드립니다.”</p></div>
+  </div>
+
+  <h2>서울 20~27평 팝업 대관 후보 3곳 확인표<small>확인되면 칸 앞 네모에 표시</small></h2>
+  <p class="bar">합격 기준선: 주말 2일 총액(청소비·할증·보관비 포함, 부가세 별도) <b class="mono">900,000원</b> 이하. 넘으면 손익 시뮬레이터(3번 탭)의 기준 상한을 벗어나므로 해당 후보를 보류하고, 실견적 금액을 반영한 수기 손익 재판정과 대표 승인을 거칩니다.</p>
+  <table class="wide">
+    <thead><tr><th style="width:22mm">확인 항목</th><th>① 공채 (홍대·상수 1층 27평, 1순위)</th><th>② 유어스페이스성수 (뚝섬 1층 25평, 2순위)</th><th>③ 올리그린 (홍대·연희 22평, 3순위)</th></tr></thead>
+    <tbody>
+      <tr><th>공개 단가</th><td>1일 30만 원 (2일 <b>60만 원</b>), 50명 추가금 없음</td><td>1일 40만 원 (2일 <b>80만 원</b>), 10명 초과 조항 있음</td><td>층별 1일 15만 원 (2일 <b>30만 원</b>), 전층 2일 <b>48만 원</b></td></tr>
+      <tr><th>1. 인원 추가금</th><td><span class="box"></span>50명까지 추가금 없음 재확인</td><td><span class="box"></span><b>핵심:</b> 「10명 초과 인당 1만 원」이 <b>동시 체류(11명)</b> 기준인지 <b>일 누적 방문(80명)</b> 기준인지. 누적이면 제외, <b>동시 12명 이하 면제 특약</b> 필수</td><td><span class="box"></span>최대 40명 기준, 동시 체류 11명 추가금 없음</td></tr>
+      <tr><th>2. 연속 2일 할인·할증</th><td><span class="box"></span>토·일 패키지 할인, 주말 할증·청소비·냉난방비 별도 여부</td><td><span class="box"></span>토·일 패키지 할인, 주말 할증·청소비 여부</td><td><span class="box"></span>B1 단독과 전층의 주말 2일 할인·청소비</td></tr>
+      <tr><th>3. 토요일 야간 보관</th><td><span class="box"></span>토 19시~일 11시 공유기·의자·충전 장비 존치, 출입문 단독 시건, 야간 보관료</td><td><span class="box"></span>101호 단독 시건, 야간 경비·CCTV 유무</td><td><span class="box"></span>층별 대관 시 다른 층 이용객과 동선·시건 완전 분리</td></tr>
+      <tr><th>4. 의자·전력·소음</th><td><span class="box"></span>보유 의자 28개 무료, 회전의자 8개 반입, 충전기 10대(약 450W) 콘센트, 8명 육성 대화</td><td><span class="box"></span>보유 의자 수, 회전의자 반입, 콘센트 용량, 옆 호실 소음 기준</td><td><span class="box"></span>계단 반입 안전, <b>B1 휴대폰 QR 수신(LTE/5G 음영)</b>, 환기</td></tr>
+      <tr><th>5. 보증금</th><td><span class="box"></span>원상복구·청소 보증금과 반환 시점</td><td><span class="box"></span>보증금 금액과 반환 시점</td><td><span class="box"></span>보증금 금액과 반환 시점</td></tr>
+      <tr><th>6. 세금계산서</th><td><span class="box"></span>단가 VAT 별도·포함, 법인 전자세금계산서</td><td><span class="box"></span>단가 VAT 별도·포함, 법인 전자세금계산서</td><td><span class="box"></span>단가 VAT 별도·포함, 법인 전자세금계산서</td></tr>
+      <tr><th>7. 환불 규정</th><td colspan="3"><span class="box"></span>공채 <span class="box"></span>유어스페이스성수 <span class="box"></span>올리그린 · 이용 <b>8일 전 100% 환불</b>, 7일 전~당일 0% 규정이 <b>직계약에도 동일 적용</b>되는지</td></tr>
+    </tbody>
+    <tbody class="memo"><tr><th>확정 총액·메모</th><td><span></span></td><td><span></span></td><td><span></span></td></tr></tbody>
+  </table>
+
+  <h2>포인트렌탈 Meta Quest 3 10대 확인 8항목</h2>
+  <p class="bar">합격 기준선: 팝업 10대(금~월) 배송 포함 총액(부가세 별도) <b class="mono">380,000원</b> 이하. 공개 단가 <span class="mono">325,000원</span>, 20% 할인 시 <span class="mono">260,000원</span>.</p>
+  <table class="rental">
+    <thead><tr><th style="width:7mm">번호</th><th style="width:34mm">질문</th><th>통과 기준</th><th style="width:40mm">답변 메모</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">1</td><td><span class="box"></span><b>금~월 일수 산정</b></td><td>금 수령, 토·일 행사, 월 오전 반납이 <b>3일권(<span class="mono">32,500원/대</span>)</b>으로 잡히는지</td><td><span class="write"></span></td></tr>
+      <tr><td class="mono">2</td><td><span class="box"></span><b>10대 20% 할인</b></td><td>「10대 이상 직접 배송 무료, 최대 20% 할인」이 첫 거래 법인에도 바로 적용되는지(<span class="mono">26,000원/대</span>)</td><td><span class="write"></span></td></tr>
+      <tr><td class="mono">3</td><td><span class="box"></span><b>VAT 포함 여부</b></td><td>공개 단가가 부가세 포함인지 별도인지, 법인 전자세금계산서와 선불·후불 조건</td><td><span class="write"></span></td></tr>
+      <tr><td class="mono">4</td><td><span class="box"></span><b>보증금</b></td><td>사업자등록증·계약서 제출 시 현금 보증금 0원인지</td><td><span class="write"></span></td></tr>
+      <tr><td class="mono">5</td><td><span class="box"></span><b>파손 면책 자기부담금</b></td><td>안면 폼 오염, 스트랩 마모, 컨트롤러 낙하, 렌즈 긁힘의 면책 보험료와 <b>대당 자기부담금 상한</b></td><td><span class="write"></span></td></tr>
+      <tr><td class="mono">6</td><td><span class="box"></span><b>브라우저·인증서 잠금 해제</b></td><td>키오스크 잠금 없이 기본 브라우저로 <b>로컬 HTTPS 접속과 로컬 루트 인증서 설치</b>가 되는 상태로 출고되는지</td><td><span class="write"></span></td></tr>
+      <tr><td class="mono">7</td><td><span class="box"></span><b>구성품</b></td><td><b>안경 스페이서</b>, 하중 분산 <b>스트랩</b>, 다포트 <b>충전기</b>, 여분 건전지가 추가금 없이 포함되는지</td><td><span class="write"></span></td></tr>
+      <tr><td class="mono">8</td><td><span class="box"></span><b>무료 취소 시한</b></td><td>D-9 최소 진행 판정에 맞춰 출고 8~9일 전 취소 시 위약금 0원(100% 환불)인지</td><td><span class="write"></span></td></tr>
+    </tbody>
+  </table>
+
+  <div class="foot"><span>문의 일시 <span class="write" style="display:inline-block;width:28mm"></span> 응대자 <span class="write" style="display:inline-block;width:28mm"></span></span><span>개인정보 미수집 · 내부 운영용</span></div>
+</section>
+
+<!-- 2쪽: D-9부터 당일까지 현장 운영 순서와 비상 환불 -->
+<section class="sheet" aria-label="2쪽 현장 운영 타임라인 및 비상 환불 체크리스트">
+  <div class="head"><span class="kicker">SYNK EXPERIENCE · 현장 책임자용</span><span class="page">2 / 2</span></div>
+  <h1>현장 운영 타임라인 및 비상 환불 체크리스트</h1>
+  <p class="lead">현장 책임자는 행사 9일 전부터 당일 마감까지 이 순서대로 체크합니다. 안전 중단과 40% 인건비 상한은 어떤 경우에도 예외가 없습니다.</p>
+
+  <h2>사전 관문</h2>
+  <ol class="steps">
+    <li><span class="box"></span><span class="d mono">D-9</span><div><strong>행사 9일 전 18:00 · 최소 진행과 인건비 상한 판정</strong><ul>
+      <li>(D-10 이전 무료 취소 조건으로 가예약한 대관·장비 기준) 예매가 <strong>48명(160석의 30%) 미만</strong>이면 대관 8일 전 100% 환불 마감 전에 주최 측 취소를 정하고, 대관·장비 무료 취소와 기예매자 전원 <strong>100% 전액 환불</strong>을 실행합니다.</li>
+      <li>5번 탭에서 준비·수습 예상 인건비가 확정 순매출(VAT 제외)의 <strong>40% 이하</strong>인지 확인합니다. 40%를 넘으면 진행하지 않습니다.</li></ul></div></li>
+    <li><span class="box"></span><span class="d mono">D-7</span><div><strong>행사 7일 전 · 장비 수량 최종 확정, 위생 소모품, 인쇄물 확정</strong><ul>
+      <li>Quest 3 대여 수량 최종 확정: 팝업 <strong>10대</strong>(운영 8 + 예비 2), 기업 반나절 5~12대, 시니어 쉼 여행 5대(운영 4 + 예비 1). 브라우저 잠금 해제·안경 스페이서·충전기 포함 재확인.</li>
+      <li>일회용 위생 안면 커버 예상 참가자 × <strong>1.3배</strong>(기업 체험은 1인 2매), 소독 스왑, 여분 AA 배터리, 3구 이상 멀티탭 4개.</li>
+      <li>현장 인쇄 키트 4쪽(큐시트, MR 지침서, 궤도 04 대체 카드, 보호자 동의서)을 인쇄합니다.</li></ul></div></li>
+    <li><span class="box"></span><span class="d mono">D-1</span><div><strong>행사 하루 전 · 무인터넷 5GHz 공유기, 로컬 인증서, 실기 리허설</strong><ul>
+      <li>외부 인터넷을 잇지 않은 전용 <strong>5GHz 공유기</strong>를 켜고 클라이언트 격리를 끈 뒤 운영 노트북 IPv4를 고정합니다.</li>
+      <li>노트북 실제 <strong>LAN IPv4가 SAN에 들어간 로컬 TLS 인증서</strong>를 발급하고 전 헤드셋에 루트 인증서를 등록해 보안 경고 0건을 확인합니다.</li>
+      <li>8대 + 진행자 2대 동시 접속, 72fps, 재접속, <strong>1버튼 전체 즉시 중단 <span class="mono">200ms</span> 이내 검은 막 + 배경음 정지</strong>를 실기로 통과합니다.</li>
+      <li>전 기기 100% 충전, 좌석 반경 1.2m, 대기 줄 QR 스캔을 마지막으로 봅니다.</li></ul></div></li>
+  </ol>
+
+  <h2>당일 40분 회전<small>개장 60분 전 점검 · 14:20~15:20 중간 충전</small></h2>
+  <table>
+    <thead><tr><th style="width:22mm">구분</th><th style="width:22mm">시간</th><th>필수 행동</th></tr></thead>
+    <tbody>
+      <tr><th>개장 준비</th><td class="mono">10:00~11:00</td><td><span class="box"></span>공유기·로컬 서버 기동 <span class="box"></span>예비기 2대 충전 거치 <span class="box"></span>종이 대체 카드 비치</td></tr>
+      <tr><th>① 입장·연령 확인</th><td class="mono">00~05분 (5분)</td><td><span class="box"></span>1회용 티켓 코드 확인 <span class="box"></span><strong>만 10세 미만 착용 차단</strong>, 만 14세 미만 보호자 동의서 <span class="box"></span>안경 스페이서 <span class="box"></span>“어지럽거나 불편하면 말 없이 한 손만 들어 주세요”</td></tr>
+      <tr><th>② 본 체험</th><td class="mono">05~30분 (25분)</td><td><span class="box"></span>구역마다 안전 보조가 시선을 떼지 않음 <span class="box"></span>진행자 관제 로그 확인, 막힌 구간 도움말</td></tr>
+      <tr><th>③ 탈착·가상 공원 연결</th><td class="mono">30~35분 (5분)</td><td><span class="box"></span>천천히 벗기고 어지럼 확인 <span class="box"></span>출구 QR로 온라인 가상 공원 연결 <span class="box"></span>만 14세 이상 동의자 30초 익명 질문지</td></tr>
+      <tr><th>④ 위생 소독·초기화</th><td class="mono">35~40분 (5분)</td><td><span class="box"></span>커버 교체 <span class="box"></span>안면 쿠션·스트랩·컨트롤러 소독 <span class="box"></span>새 방 코드 <span class="box"></span>배터리 30% 미만 예비기 교체</td></tr>
+      <tr><th>중간 충전</th><td class="mono">14:20~15:20</td><td><span class="box"></span>오전 5회전 뒤 전 기기 집중 충전 <span class="box"></span>설문·티켓 로컬 백업과 오후 인건비 누적 점검</td></tr>
+    </tbody>
+  </table>
+
+  <div class="alert">
+    <h3>비상 대응</h3>
+    <ol>
+      <li><strong>공유기·서버가 3분 이상 멈추면</strong> 상황을 설명하고 손님이 고르게 합니다. ① 종이 대체 카드와 진행자 육성 판정으로 끝까지 진행 ② 주최 측 귀책 <strong>100% 전액 환불</strong> 또는 다음 회차 재예약.</li>
+      <li><strong>어지럼·다침·마음 불편 신고가 1건이라도 나오면</strong> 그 자리에서 <strong>전체 즉시 중단 (검은 막)</strong>을 누르고, 헤드셋을 천천히 벗긴 뒤 고정 좌석 휴식과 물을 드립니다.</li>
+      <li>그 회차를 끝내고 <strong>그날 남은 회차도 모두 멈춥니다.</strong> 중단 회차와 취소된 뒤 시간대 예매자 전원에게 <strong>100% 전액 환불</strong>합니다.</li>
+      <li>운영자 화면 5번 탭에서 <strong>사고·안전 중단 환불</strong>로 따로 기록해 40% 인건비 상한 분모를 건드리지 않고 사고 손실로 남깁니다.</li>
+      <li>원인을 고치고 <strong>내부 안전 리허설 1회를 사고 없이 통과하기 전까지</strong> 다음 회차나 다음 행사를 열지 않습니다.</li>
+    </ol>
+  </div>
+
+  <div class="sign"><div>현장 책임자</div><div>안전 보조</div><div>점검 일시</div></div>
+  <div class="foot"><span>정본: 실견적 질문지 · 현장 운영 매뉴얼 2026-12-16</span><span>개인정보 미수집 · 내부 운영용</span></div>
+</section>
+
+</body>
+</html>

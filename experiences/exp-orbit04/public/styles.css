@@ -254,23 +254,115 @@ kbd{font-family:var(--mix);font-size:11px;border:1px solid var(--line);padding:1
   .sb-left{flex-wrap:wrap}
 }
 
-/* ───── 대기 줄 AR(휴대폰 390px 기준) */
+/* ───── 대기 줄 AR(휴대폰 390px 기준, 1440px은 오른쪽 아래 카드) */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .ar{background:var(--ink);color:var(--paper);overflow:hidden}
-.ar-wrap{position:fixed;inset:0;height:100dvh}
-.ar-wrap video,.ar-wrap canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.ar-top{position:absolute;left:0;right:0;top:0;padding:max(14px,env(safe-area-inset-top)) 16px 12px;display:flex;justify-content:space-between;align-items:baseline;z-index:3;background:var(--paper);color:var(--ink);border-bottom:1px solid var(--line)}
+.ar-wrap{position:fixed;inset:0;height:100dvh;display:flex;flex-direction:column}
+.ar-wrap > video,.ar-wrap > canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ar-wrap > canvas{touch-action:none;cursor:grab}
+.ar-wrap > canvas:active{cursor:grabbing}
+.ar-wrap > canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-4px}
+.ar-top{position:relative;flex:none;padding:max(10px,env(safe-area-inset-top)) 16px 9px;display:grid;gap:1px;z-index:3;background:var(--paper);color:var(--ink);border-bottom:1px solid var(--line)}
 .ar-top strong{font-size:var(--fs-m);font-weight:800}
 .ar-top span{font-size:var(--fs-xs);color:var(--soft)}
-.ar-brief{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:3;display:grid;gap:8px}
+/* 위 단추 줄: 빈 곳은 손가락을 통과시켜 정거장을 끌어 돌릴 수 있게 둔다 */
+.ar-stage-bar{position:relative;flex:none;z-index:3;padding:8px 12px 0;display:grid;gap:6px;pointer-events:none}
+.ar-stage-bar .ar-btns{pointer-events:auto}
+.ar-brief{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:3;display:grid;gap:8px;max-height:min(calc(100dvh - 160px),57dvh);grid-template-rows:auto minmax(0,1fr)}
+.ar-panels{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.ar-panel{display:grid;gap:8px}
+.ar-panel:focus-visible{outline:1px solid var(--paper);outline-offset:2px}
 .ar-card{background:var(--opal);color:var(--ink);border-radius:var(--r);padding:12px 14px}
 .ar-card strong{display:block;font-size:var(--fs-s);font-weight:800;margin-bottom:4px}
 .ar-card p{font-size:var(--fs-s);line-height:1.6}
 .ar-card-head{display:flex;align-items:center;gap:12px;margin-bottom:8px}
 .ar-card-head .y-photo{width:144px;flex:none}
 .ar-card .ar-card-head strong{margin-bottom:0}
-.ar-guide{background:var(--paper);color:var(--ink);border-radius:var(--r);padding:12px 14px;font-size:var(--fs-m);line-height:1.55;font-weight:600}
+.seg-now{min-height:calc(1.6em * 3)}
+.ar-card .seg-now p{font-size:var(--fs-m);line-height:1.6;font-weight:600}
+.seg-ctrl{display:grid;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(10,10,10,.12)}
+.seg-steps{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.seg-steps button{width:100%;padding:6px 0;border:1px solid rgba(10,10,10,.18);border-radius:var(--r);font-family:var(--mix);font-size:var(--fs-xs);font-weight:700;font-variant-numeric:tabular-nums;color:#3f4856}
+.seg-steps button[aria-current=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.seg-btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg-btns button{padding:8px 6px;border:1px solid var(--ink);border-radius:var(--r);font-size:var(--fs-s);font-weight:700}
+#seg-auto[aria-pressed=true]{background:var(--accent);border-color:var(--ink)}
+.ar-guide{background:rgba(10,10,10,.82);color:#e5e5e5;border-left:2px solid var(--accent);padding:8px 12px;font-size:var(--fs-s);line-height:1.5}
 .ar-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.ar-btns button{background:var(--paper);color:var(--ink);border:1px solid var(--paper);padding:12px 8px;border-radius:var(--r);font-weight:700;font-size:var(--fs-m)}
+.ar-btns button{background:var(--paper);color:var(--ink);border:1px solid var(--paper);padding:9px 8px;border-radius:var(--r);font-weight:700;font-size:var(--fs-s)}
 .ar-btns button[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
-.ar-msg{font-size:var(--fs-xs);color:var(--soft-dark);text-align:center;min-height:16px}
+.ar-hint,.ar-msg:not(:empty){justify-self:center;background:rgba(10,10,10,.84);color:var(--paper);padding:5px 10px;border-radius:var(--r);font-size:var(--fs-xs);text-align:center;line-height:1.5}
+.ar-msg:empty{display:none}
+.ar-next{width:100%;padding:12px 8px;border:1px solid var(--paper);border-radius:var(--r);font-weight:700;font-size:var(--fs-m);color:var(--paper);background:var(--ink)}
+.ar-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--paper);border:1px solid var(--paper);border-radius:var(--r);overflow:hidden}
+.ar-tabs button{padding:11px 4px;font-size:var(--fs-s);font-weight:700;color:var(--soft);border-left:1px solid var(--line);white-space:nowrap}
+.ar-tabs button:first-child{border-left:0}
+.ar-tabs button[aria-selected=true]{background:var(--ink);color:var(--paper)}
+/* 2. 20초 티저 */
+.teaser{background:var(--ink);border:1px solid var(--line-dark);border-radius:var(--r);overflow:hidden}
+.teaser video,.cuts img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;background:var(--ink)}
+.cut-ctrl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border-top:1px solid var(--line-dark)}
+#cut-play{min-width:72px;padding:7px 10px;border:1px solid var(--paper);border-radius:var(--r);font-weight:700;font-size:var(--fs-s)}
+.cut-bar{position:relative;height:8px;border:1px solid var(--paper);border-radius:var(--r);overflow:hidden;cursor:pointer}
+.cut-bar i{position:absolute;inset:0 auto 0 0;width:0;background:var(--accent)}
+.cut-time{font-family:var(--mix);font-size:var(--fs-xs);font-variant-numeric:tabular-nums;color:var(--soft-dark)}
+.cap-list{list-style:none;background:var(--paper);color:var(--ink);border-radius:var(--r)}
+.cap-list li{border-top:1px solid var(--line);color:var(--soft)}
+.cap-btn{display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;width:100%;padding:9px 12px;text-align:left;font-size:var(--fs-s);line-height:1.55;font-weight:inherit}
+.cap-btn:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.cap-list li:first-child{border-top:0}
+.cap-list li b{font-family:var(--mix);font-size:var(--fs-xs);font-variant-numeric:tabular-nums;padding-top:2px}
+.cap-list li[aria-current=true]{color:var(--ink);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
+/* 3. 사전 알림 · 공원 */
+.ar-next-card{background:var(--paper);color:var(--ink);border-radius:var(--r);padding:16px 14px;display:grid;gap:10px}
+.ar-next-card h2{font-size:var(--fs-l);font-weight:800;letter-spacing:-.02em}
+.ar-next-card p{font-size:var(--fs-s);line-height:1.6;color:#3a3a3a}
+.ar-links{display:grid;gap:8px}
+.ar-link{display:block;text-align:center;padding:13px 10px;border:1px solid var(--ink);border-radius:var(--r);font-weight:700;font-size:var(--fs-m)}
+.ar-link.primary{background:var(--ink);color:var(--paper)}
+.ar-next-card .ar-offline{font-size:var(--fs-xs);color:var(--soft);border-top:1px solid var(--line);padding-top:10px}
+@media (min-width:821px){
+  .ar-brief{left:auto;right:24px;bottom:24px;width:440px;max-height:calc(100dvh - 96px)}
+  .ar-stage-bar{padding:12px 24px 0;width:calc(100% - 488px);justify-items:center}
+  .ar-stage-bar .ar-btns{width:min(380px,100%)}
+}
+
+/* ───── 체험 종료 후 후속 입구(after.html): 흑백 바닥선 + 윤슬 카드만 오팔 */
+.after{overflow:auto;background:var(--ink);color:var(--paper);height:auto;min-height:100%}
+.after-wrap{max-width:1200px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 24px max(32px,env(safe-area-inset-bottom))}
+.after-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--line-dark)}
+.after-top .kicker{font-family:var(--mix);font-size:var(--fs-xs);font-weight:700;letter-spacing:.04em}
+.after-hero{padding:28px 0 26px}
+.after-hero h1{word-break:keep-all;text-wrap:balance;font-size:clamp(24px,3.2vw,40px);font-weight:800;letter-spacing:-.03em;line-height:1.25}
+.after-hero p{margin-top:12px;font-size:var(--fs-l);line-height:1.6;color:#d4d4d4;max-width:880px;text-wrap:pretty}
+.after-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.after-card{background:var(--paper);color:var(--ink);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:12px}
+.after-card.opal{background:var(--opal)}
+.after-card .y-photo{border-color:var(--line)}
+.after-card .no{font-family:var(--mix);font-size:var(--fs-xs);font-weight:700;color:var(--soft)}
+.after-card h2{font-size:var(--fs-l);font-weight:800;letter-spacing:-.02em;line-height:1.35}
+.after-card p{font-size:var(--fs-m);line-height:1.6}
+.after-card .handle{font-family:var(--mix);font-weight:700;font-size:var(--fs-s);border-top:1px solid rgba(10,10,10,.14);padding-top:10px}
+.after-card .acts{display:grid;gap:8px;margin-top:auto}
+.after-card .acts a,.after-card .acts button{display:block;width:100%;text-align:center;padding:13px 12px;border:1px solid var(--ink);border-radius:var(--r);font-weight:700;font-size:var(--fs-m)}
+.after-card .acts .primary{background:var(--ink);color:var(--paper)}
+.after-card .status{font-size:var(--fs-s);min-height:20px;color:#3f4856}
+.after-card .status:empty{min-height:0;margin-top:-12px}
+/* 01번은 가장 중요한 다음 목적지라 두 칸 폭 대표 카드로 둔다: 왼쪽 16:9 풍경, 오른쪽 글과 단추 */
+@media (min-width:821px){
+  .after-card.lead{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);grid-template-rows:1fr auto auto auto 1fr;column-gap:32px;row-gap:14px;padding:0 32px 0 0;overflow:hidden}
+  .after-card.lead > *{grid-column:2}
+  .after-card.lead .y-photo{grid-column:1;grid-row:1/-1;border:0;border-radius:0}
+  .after-card.lead .no{grid-row:1;align-self:end}
+  .after-card.lead h2{grid-row:2;font-size:28px}
+  .after-card.lead p{grid-row:3;font-size:17px}
+  .after-card.lead .acts{grid-row:4;margin-top:8px}
+}
+.after-guide{margin-top:16px;border:1px solid var(--accent);border-radius:var(--r);padding:14px 16px;font-size:var(--fs-m);line-height:1.6}
+.after-foot{margin-top:24px;padding-top:14px;border-top:1px solid var(--line-dark);font-size:var(--fs-s);line-height:1.6;color:var(--soft-dark)}
+@media (max-width:820px){
+  .after-wrap{padding-left:16px;padding-right:16px}
+  .after-cards{grid-template-columns:1fr}
+  .after-hero p{font-size:var(--fs-m)}
+}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms !important;animation-duration:.01ms !important}}
