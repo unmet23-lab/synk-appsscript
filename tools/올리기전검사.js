@@ -93,7 +93,7 @@
  *      8~16칸 · 칸마다 새로 일어나는 일 · 이야기 칸 3.5초 안 · 1번 칸 3.2초 안과 「첫 2초」 · 크기 2종 넘게와 같은 크기 3연속 금지 · 「재미가 나는 초와 장면」
  *      초 표기 셋 넘게(3단 쌓임) · 요약 카드 아닌 끝과 반전 · 끝 새 사건 근거 · 사건 효과음 두 곳 넘게(한 곳이면 확인할 것). 어기면 고칠 것.
  *      일부러 다르게 짠 자리는 준비.json 「이야기판단」 {"<code 또는 전체>": "까닭"}. 그림 굽기 전에는 node tools/lib/LAB이야기관문.js <편 폴더>로 먼저 본다.
- *      12-07 이후 편은 칸표 전체 길이가 26초를 넘으면 확인할 것(lab-story-long-runtime · 목표 18~24초)을 함께 낸다
+ *      12-07~14는 26초 초과 안내. 12-15부터 24.5초 초과, 다수 표현 나열, 퇴역 마스코트 출연(사유 예외 없음), 이해 시험 정형 기록(게시/이해시험.json) 누락을 막는다.
  *      몽골 하루 3편 B안(12-07)의 손글씨이름 편(준비.json 「형식」, 또는 몽골 편 폴더 이름 몽골이름 · 손글씨이름)은 이 짜임을 보지 않고, 오팔린실사 편(몽골 편 폴더 이름 오팔린,
  *      또는 「형식」 오팔린실사)은 짜임 대신 입모양검사 기록 권장(lab-real-lipsync) · 26초 이하 권장(lab-real-runtime)만 확인할 것으로 낸다
  *      — 12-03 유호님 「끝의 힘이나 사건 없고 내용이 재미가 점점 없어지고 있거든」
@@ -148,7 +148,7 @@ const { parodyRightsFindings, artistRightsFindings, 패러디권리안전, 인�
 const { finalCutFindings, 까닭관문, 글자까닭올림 } = require('./lib/최종본관문.js');
 const { rightWrongFindings } = require('./lib/맞음틀림관문.js');
 const { screenTextFindings } = require('./lib/화면글관문.js');
-const { storyFindings } = require('./lib/LAB이야기관문.js');
+const { storyFindings, 대상: 이야기대상, 실사칸인가, REFORM_FROM } = require('./lib/LAB이야기관문.js');
 const T = require('./lib/계정시간.js');
 const 돌림표 = require('./돌림표.js');
 const 장부 = require('./게시장부.js');
@@ -1272,6 +1272,54 @@ function tiktokFindings(plates, prep, known = {}) {
   return out;
 }
 
+// 이해 시험 기록(12-15) — 게시/이해시험.json의 1~5 숫자 점수만 근거로 센다. 기획.md 자유 문장과 문자열 감상은 읽지 않는다.
+// 12-16 r2(A1·A2·GA2~GA6): 열린 키 금지어·괄호 빼기 추측을 걷어 내고 닫힌 허용 모양만 받는다.
+// 모양 A {재미, 이해, …메타} 또는 모양 B {결과: [{재미, 이해, …}], …메타}. 허용 밖 키가 하나라도 있으면 무효다.
+const 원본씨앗 = new Set(['lab-instagram', 'lab-facebook', 'lab-tiktok', 'lab-youtube', 'lab-us-youtube']);
+const 허용최상위키 = new Set(['편', '영상', '시각', '날짜', '재미', '이해', '넘김초', '메모', '결과']);
+const 허용결과키 = new Set(['재미', '이해', '넘김초', '한줄', '메모']);
+const 일반객체인가 = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const 점수유효 = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 5;
+const 넘김초유효 = (v) => v === undefined || v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
+const 글유효 = (v) => v === undefined || typeof v === 'string';
+
+function 이해시험기록유효(data) {
+  if (!일반객체인가(data)) return false;
+  if (Object.keys(data).some((k) => !허용최상위키.has(k))) return false;
+  if (!['편', '영상', '시각', '날짜', '메모'].every((k) => 글유효(data[k]))) return false;
+  if (!넘김초유효(data.넘김초)) return false;
+  if (data.결과 === undefined) return 점수유효(data.재미) && 점수유효(data.이해);
+  if (!Array.isArray(data.결과) || data.결과.length < 1) return false;
+  for (const k of ['재미', '이해']) if (data[k] !== undefined && !점수유효(data[k])) return false;
+  return data.결과.every((item) => 일반객체인가(item) &&
+    Object.keys(item).every((k) => 허용결과키.has(k)) &&
+    점수유효(item.재미) && 점수유효(item.이해) &&
+    넘김초유효(item.넘김초) && 글유효(item.한줄) && 글유효(item.메모));
+}
+
+// 12-15부터 새 LAB 이야기 원본에만 적용한다. 원본 안에 나라 판본이 함께 있어도 원본은 검사한다.
+function audienceTestFindings(bundle) {
+  const { prep = {}, dir } = bundle;
+  const name = bundle.name || path.basename(String(dir || ''));
+  const 날짜 = /_(\d{8})[a-z]?$/i.exec(name)?.[1];
+  if (!날짜 || 날짜 < REFORM_FROM || !validYmd(날짜)) return [];
+  const 판 = 이야기대상(bundle);
+  if (!판.대상 || 실사칸인가(판.형식)) return [];
+  if (prep.나라판본 || prep.원본편) return [];
+  if (Array.isArray(prep.판) && prep.판.length &&
+      prep.판.every((p) => (p?.돌림 || p?.두채널자동) && !원본씨앗.has(String(p.계정 || '').trim()))) return [];
+
+  try {
+    if (이해시험기록유효(묶음.readJson(path.join(dir, '게시', '이해시험.json')))) return [];
+  } catch { /* 파일이 없거나 깨졌으면 기록 미비 */ }
+
+  // 12-16 r2 GA1: 「이야기판단」 사유로 확인할 것으로 낮추던 예외는 없앴다. 유효한 점수 기록이 없으면 언제나 고칠 것이다.
+  const code = 'lab-story-missing-audience-test';
+  const where = '게시/이해시험.json';
+  const message = '2026-12-15 이후 새 LAB 이야기 원본은 이해 시험(낯선이시험) 정형 기록이 필요하다 — `node tools/낯선이시험.js`로 이해·재미 점수(1~5 숫자)와 넘김 초수를 확인하고 `게시/이해시험.json`에 {"재미": 4, "이해": 5} 또는 {"결과": [{"재미": 4, "이해": 5}]} 모양으로 남긴다(허용 밖 키는 무효)';
+  return [{ level: FIX, code, where, message }];
+}
+
 // ⑩ 매일 판. 한 편은 그 줄의 모든 계정에 간다(유호님 10-26 「하루에 모든 계정에 하나씩」). 막힌 계정(dailyBlocked)은 빼고 본다.
 // 막힌 계정에 판이 달려 있으면 고칠 것 — 14시 게시 세션 · 검토 링크 「함께」가 판대로 걸기 때문이다(11-01 틱톡 @yuhobuilds 쉼, 유호님 「쉬게 해」).
 // 그 판단(blocked-plate)은 아래 closedFindings가 게시결과를 보고 낸다(11-11 밤 P1-넷6 — 여기서 게시결과 없이 내던 것을 옮겼다).
@@ -1781,6 +1829,7 @@ async function run(dir, opts = {}) {
   findings.push(...rightWrongFindings(bundle));
   // ㉖ LAB 이야기 짜임(12-03) — 12-04부터 만든 LAB 이야기 원본의 기획.md 칸표(칸 수 · 늘어짐 · 앵글 · 3단 쌓임 · 끝 새 사건 · 사건 소리)
   findings.push(...storyFindings(bundle));
+  findings.push(...audienceTestFindings(bundle));
   // 그림 검사 기록(11-11 Fable 5.2 끝 판 검수 P2-11) — 게시/그림검사.json이 있는 편만 본다: 「다시 굽기」로 나온 그림을 판단 없이 썼거나, 검사 뒤 그림이
   // 바뀌었거나, 답이 빠진 기록이면 확인할 것으로 보인다(막지는 않는다 — 결과가 문서에만 있고 도구 · 관문이 모르던 것을 보이게 한다).
   try {
@@ -1999,7 +2048,7 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 2; });
 
-module.exports = { run, checkVideo, parseArgs, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, stutterReason, stutterFinding, stutterSummary, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices, measureTangle, measureTangleRust, measureTanglePython, pyFixed, 엉킴행맞음,
+module.exports = { run, audienceTestFindings, checkVideo, parseArgs, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, stutterReason, stutterFinding, stutterSummary, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices, measureTangle, measureTangleRust, measureTanglePython, pyFixed, 엉킴행맞음,
   scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings, soundRhythmFindings, 소리박자안전, 소리박자끔, 건너뜀목록, 포집올리기전검사판정,
   visualDiversityFindings, resourcePdfFindings, 시각다양성안전, 자료PDF안전, 시각다양성끔, 자료PDF끔,
   parodyRightsFindings, artistRightsFindings, 패러디권리안전, 인물권리안전, 패러디권리끔, 인물권리끔,

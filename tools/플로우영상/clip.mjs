@@ -47,7 +47,14 @@ if (!plan) {
     const others = Object.fromEntries(Object.entries(full).filter(([k]) => k !== id && L.PLAN[k] && L.PLAN[k].proj === plan.proj));
     if (promptOverride) others[id + "(원래 글)"] = full[id];
     L.checkKey(id, KEY, PROMPT, others);
-    Object.assign(rec, { id, run, model: plan.model, n: plan.n, cost: plan.cost, key: KEY, prompt: PROMPT, promptSrc: src, start: plan.start + ".jpg", round: R });
+    // r3 GB2 · r4 GA11: 덮어쓰기 전에 앞 실행의 계정 · 프로젝트 · KEY를 잡아 둔다 — 출처가 다른(또는 모르는) 미확정 접수 기록은
+    //   이 실행의 줄로 복구하지 않고, 그 기록의 계정 · 프로젝트 · KEY · 지시문도 새로 내거나 받을 때까지 그대로 둔다
+    const prevKey = rec.key || null;
+    const prevAccount = rec.account || null;
+    const prevProjectUrl = rec.projectUrl || null;
+    const pendingPrev = Boolean(rec.submittedAt) && !rec.accepted;
+    const mine = { key: KEY, prompt: PROMPT };
+    Object.assign(rec, { id, run, model: plan.model, n: plan.n, cost: plan.cost, ...(pendingPrev ? {} : mine), promptSrc: src, start: plan.start + ".jpg", round: R });
     save();
     L.step(R, "클립", { id, run, model: plan.model, n: plan.n, cost: plan.cost, key: KEY, promptLen: PROMPT.length, override: !!promptOverride });
 
@@ -59,16 +66,14 @@ if (!plan) {
     // 12-15 새 화면: /chat/… 대화 화면에는 줄 · 다운로드가 없어 프로젝트 뿌리(「전체 미디어」)로 연다
     const PROJ = L.projectRootUrl((res._projects || {})[L.projKey(plan.proj)]);
     if (!PROJ) throw new Error("멈춤 — 프로젝트 주소 기록 없음");
-    // r3 GB2: 덮어쓰기 전에 앞 실행의 계정 · 프로젝트를 잡아 둔다 — 다른 곳에 낸 미확정 기록을 이 프로젝트 줄로 복구하지 않는다
-    const prevAccount = rec.account || null;
-    const prevProjectUrl = rec.projectUrl || null;
-    const sameOrigin = (!prevAccount || prevAccount === L.ACCOUNT) && (!prevProjectUrl || L.sameProjectRoot(prevProjectUrl, PROJ));
+    // 계정 · 프로젝트 · KEY가 모두 적혀 있고 지금과 같을 때만 앞 실행의 미확정 접수를 이 줄로 복구한다(출처 미상 기록은 복구하지 않음)
+    const canRecoverPrev = Boolean(prevAccount) && prevAccount === L.ACCOUNT && Boolean(prevProjectUrl) && L.sameProjectRoot(prevProjectUrl, PROJ) && Boolean(prevKey) && prevKey === KEY;
     // 다른 곳의 미확정 접수면 그 자리 기록을 남긴다(덮으면 다음 실행이 같은 곳으로 오인한다). 여기서 새로 내거나 받을 때 이 프로젝트로 고쳐 적는다
-    const here = { account: L.ACCOUNT, projectUrl: PROJ };
-    if (sameOrigin || !rec.submittedAt || rec.accepted) {
+    const here = { account: L.ACCOUNT, projectUrl: PROJ, ...mine };
+    if (canRecoverPrev || !pendingPrev) {
       Object.assign(rec, here);
       save();
-    } else L.step(R, "다른 계정 · 프로젝트의 미확정 접수 기록 — 복구하지 않음 " + run, { submittedAt: rec.submittedAt, prevAccount });
+    } else L.step(R, "다른(또는 모르는) 계정 · 프로젝트 · KEY의 미확정 접수 기록 — 복구하지 않음 " + run, { submittedAt: rec.submittedAt, prevAccount, prevKey });
     // 10-28 E08x: 올리기 라운드 바로 뒤 같은 주소에서 「시작」을 누르면 검색칸 없는 그림 목록 창이 떴다 — 주소가 같아도 늘 새로 읽는다
     {
       // 10-27 C04v: 「load」를 15초 안에 못 기다려 goto가 던졌다(문서는 interactive까지 옴) — 이어서 아래 준비 확인으로 기다린다
@@ -105,7 +110,7 @@ if (!plan) {
     let st = await L.rowState(page, KEY);
     // 12-15 기접수 복구: 앞 실행이 「생성 시작」을 누른 뒤(/chat 화면이라) 줄을 못 보고 멈췄어도, 「전체 미디어」에 그 줄이 하나 있으면
     //   이미 값을 내고 접수된 것이다 — 다시 누르지 않고 접수로 고쳐 아래 기다림 · 받기로 잇는다
-    if (rec.submittedAt && !rec.accepted && st.found === 1 && sameOrigin) {
+    if (rec.submittedAt && !rec.accepted && st.found === 1 && canRecoverPrev) {
       rec.accepted = true;
       delete rec.stop;
       rec.stop = null;   // save()는 디스크 기록에 합치므로 지운 키는 디스크에 남는다 — 빈 값으로 덮는다
@@ -192,7 +197,7 @@ if (!plan) {
           cost: v.cost === plan.cost,
           model: v.model === plan.model,
           panelSel: (direct || (selected(pi, "동영상") && selected(pi, "프레임"))) && selected(pi, RATIO) && (plan.model === L.OMNI ? (pi.text || "").includes("길이 " + dur) : selected(pi, dur)) && selected(pi, plan.n === 1 ? "x1" : "x2") && (plan.model !== L.OMNI || selected(pi, "720p")),
-          chip: /동영상|videocam|Omni|Veo/.test(chip) && RATIO_CHIP.test(chip) && (plan.model === L.OMNI || chip.includes(dur)) && (plan.n === 1 ? !/x[2-4]\b/.test(chip) : /x2\b/.test(chip)) && (plan.model === L.OMNI ? (/720p/.test(chip) || (direct && selected(pi, "720p"))) && !/360p|1080p|4K/i.test(chip) : !/1080p|4K/i.test(chip)),
+          chip: /동영상|videocam|Omni|Veo/.test(chip) && RATIO_CHIP.test(chip) && (plan.model === L.OMNI || chip.includes(dur)) && (plan.n === 1 ? !/x[2-4]\b/.test(chip) : /x2\b/.test(chip)) && (plan.model === L.OMNI ? (/(?<![A-Za-z0-9])720p(?:\d{2,3})?(?:fps)?(?![A-Za-z0-9])/i.test(chip) || (direct && selected(pi, "720p"))) && !/(?<![A-Za-z0-9])(?!720p(?:\d{2,3})?(?:fps)?(?![A-Za-z0-9]))(?:\d{3,4}p|[248]k)(?:\d{2,3})?(?:fps)?(?![A-Za-z0-9])/i.test(chip) : !/(?<![A-Za-z0-9])(?:1080p|1440p|2160p|[248]k)(?:\d{2,3})?(?:fps)?(?![A-Za-z0-9])/i.test(chip)),
           frames: imgs.length === (plan.end ? 2 : 1) && imgs.every((i) => { const [w, h] = i.size.split("x").map(Number); return h > 0 && Math.abs(w / h - RW / RH) < 0.01; }),   // 11-25 LAB 세로 판: 칸 그림 288x512 축소판이라 비율로 본다
           // 검색 썸네일 주소가 늦게 떠 su가 비면(10-23 23:34 S07) 올릴 때(v4_round-01) 이름 검색으로 적어 둔 그 그림의 애셋 id와 대조한다
           frameId: su === "n1" || !!slotIds[0] && (slotIds[0] === su || !su || (!su && ((res._assets || {})[L.projKey(plan.proj) + ":" + plan.start] || {}).uuids?.includes(slotIds[0]) === true)),

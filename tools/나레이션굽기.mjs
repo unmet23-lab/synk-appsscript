@@ -1,11 +1,14 @@
 #!/usr/bin/env node
-// 나레이션 굽기(Typecast) 공용 도구 — 회차마다 복사해 고쳐 쓰던 나레이션.cjs/.mjs·범수_굽기.mjs·voice-connection.cjs를 합쳤다(2026-10-19).
+// 나레이션 굽기(Typecast, ElevenLabs) 공용 도구
 //   node tools/나레이션굽기.mjs <계획.json>                 미리보기: 줄·글자·캐시에 있는 줄·새로 살 글자(키·네트워크·파일 쓰기 없음)
-//   node tools/나레이션굽기.mjs <계획.json> --굽기          캐시에 없는 줄만 사고(1글자 1크레딧) 모든 줄을 다듬어 출력 폴더에 둔다
+//   node tools/나레이션굽기.mjs <계획.json> --굽기          캐시에 없는 줄만 사고 모든 줄을 다듬어 출력 폴더에 둔다
 //   node tools/나레이션굽기.mjs <계획.json> --다듬기        사지 않고 캐시에 있는 줄만 다시 다듬는다(유료 호출 없음)
 //       [--줄 a01,b01] 그 줄만 산다 · [--판 natural,fun] 그 판만 · [--최대 3000] 한 번에 살 글자 상한(넘으면 멈춤)
 //       [--목소리 tc_…[:이름]] 모든 줄의 목소리를 이것으로(판·줄·배역 단위 목소리도 덮음) · [--출력 폴더] [--src기준 폴더] [--ts 파일] 계획 파일의 값을 덮는다
-//       [--키파일 파일] · [--json]
+//       [--키파일 파일] [--일레븐키파일 파일] [--json]
+//   voice, character, role 또는 --목소리에 mongle/solio/noya/yuzu/bito나 한글명을 쓰면 정본 음성과 효과를 쓴다.
+//   연속 대사의 첫 줄에만 기동음을 넣는다. 줄의 ping으로 바꾸거나 줄 또는 계획의 dsp:false로 효과를 끈다.
+//   ElevenLabs 키는 ELEVENLABS_API_KEY 또는 ~/SYNK_보안/elevenlabs.txt에서 읽고 원음은 elevenlabs-cache에 둔다.
 //   node tools/나레이션굽기.mjs --잔량                      Typecast 남은 크레딧만 읽는다(굽지 않음, 반영은 늦다)
 //   node tools/나레이션굽기.mjs --키파일-열기               키 파일이 없으면 빈 파일을 만들고 메모장을 연다(키는 읽지 않는다)
 // 키: ~/SYNK_보안/타입캐스트.txt 첫 줄을 메모리로만 읽는다. 결제·충전·키 만들기 기능은 없고, 잔량이 모자라면 멈춘다.
@@ -36,11 +39,22 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import T from './lib/타입캐스트.cjs';
 
+const require = createRequire(import.meta.url);
+const toolDir = path.dirname(fileURLToPath(import.meta.url));
+const localAssets = require('./lib/마스코트자산.js');
+// 미디어가 빠진 작업 사본에서는 시트가 있는 공용 작업본의 같은 조회 창구를 쓴다.
+const root = path.resolve(toolDir, '..');
+const assets = fs.existsSync(path.join(root, localAssets.오리지널시트)) ? localAssets
+  : require(path.join(require('./lib/공용작업본.js').공용작업본(root), 'tools/lib/마스코트자산.js'));
+const originals = new Set(assets.오리지널목록().flatMap(({ id, 이름 }) => [id, 이름]));
+const isOriginal = (key) => typeof key === 'string' && originals.has(key.trim().toLowerCase());
 const run = promisify(execFile);
 const FFMPEG = process.env.SYNK_FFMPEG_EXE || 'ffmpeg', FFPROBE = process.env.SYNK_FFPROBE_EXE || 'ffprobe';
 const DEFAULTS = { model: 'ssfm-v30', lang: 'ko', emotion: 'normal', intensity: 1, tempo: 1, seed: 1003, lufs: -17 };
@@ -48,7 +62,7 @@ const DEFAULTS = { model: 'ssfm-v30', lang: 'ko', emotion: 'normal', intensity: 
 export const REQUEST_LUFS = -26, LIMIT = 0.89, CLIP_WARN = 3, PITCH_WARN = 560;
 // Typecast tempo가 이보다 낮으면 늘어져 들린다(12-02 — 0.75로 산 배우는 말이 어색했다). 막지는 않고 알린다(옛 계획 호환).
 export const SLOW_TEMPO = 0.8;
-const slowTempoWarning = (l) => (l.settings.tempo < SLOW_TEMPO ? `${l.id}: Typecast tempo ${l.settings.tempo}는 ${SLOW_TEMPO} 미만이라 지나치게 느릴 수 있습니다 — 자연스러운 0.8~1.0 범위를 권장합니다` : null);
+const slowTempoWarning = (l) => (l.voice?.provider === 'typecast' && l.settings.tempo < SLOW_TEMPO ? `${l.id}: Typecast tempo ${l.settings.tempo}는 ${SLOW_TEMPO} 미만이라 지나치게 느릴 수 있습니다 — 자연스러운 0.8~1.0 범위를 권장합니다` : null);
 const ID = /^[A-Za-z0-9가-힣._-]{1,60}$/;
 const TOOL = 'tools/나레이션굽기.mjs';
 const hangul = (text) => [...String(text)].filter((c) => /[가-힣]/.test(c)).length;
@@ -57,39 +71,75 @@ const rel = (from, to) => path.relative(from, to).split(path.sep).join('/');
 // ── 계획 읽기 ────────────────────────────────────────────────────────────
 function pickVoice(v) {
   if (!v) return null;
-  const voice = typeof v === 'string' ? { id: v.split(':')[0], name: v.split(':')[1] || v.split(':')[0] } : { id: v.id || v.voice_id, name: v.name || v.이름 || v.id };
-  if (!T.VOICE_ID.test(voice.id || '')) throw Error('목소리 id 모양이 아닙니다(tc_… 24자리): ' + JSON.stringify(v));
-  return voice;
+  const [id, name] = typeof v === 'string' ? v.split(':') : [v.character || v.캐릭터 || v.id || v.voice_id, v.name || v.이름];
+  if (T.VOICE_ID.test(id || '')) return { id, name: name || (typeof v === 'string' ? id : v.id), provider: 'typecast', character: null };
+  if (!isOriginal(id)) throw Error('목소리 id 모양이 아닙니다(tc_… 24자리 또는 오리지널 5종 mongle/solio/noya/yuzu/bito): ' + JSON.stringify(v));
+  const info = assets.오리지널목소리정보(id.trim().toLowerCase()); // r2 CA6: ' Solio ' 같은 입력도 정본 키로 찾는다
+  return { id: info.voice.voiceId, name: name || info.이름, provider: info.voice.provider, character: info.id, canonVoice: info.voice };
+}
+function elevenRequest(s, text) {
+  return { provider: 'elevenlabs', model_id: s.model, voice_id: s.voiceId, text, language_code: s.lang, output_format: 'pcm_48000',
+    voice_settings: { stability: s.stability, similarity_boost: s.similarityBoost, style: s.style, speed: s.tempo } };
 }
 function normLine(raw, base, voices, problems, where, forced = null, requestLufs = REQUEST_LUFS) {
   const l = { ...raw };
   if (l.previous !== undefined && l.prev === undefined) l.prev = l.previous;
   if (l.smart === true) l.emotion = 'smart';
-  const s = { ...base, ...l };
+  const overrides = { ...base, ...l };
   // --목소리는 판·줄·배역 단위 목소리까지 모두 덮는다(다른 목소리로 사는 일이 없게)
-  let voice = forced || (s.voice ? pickVoice(s.voice) : null);
-  if (!voice && l.role && voices?.[l.role]) voice = pickVoice(voices[l.role]);
-  if (!voice) voice = base.voiceObj;
+  const roleVoice = voices && Object.hasOwn(voices, l.role) ? voices[l.role] : isOriginal(l.role) && l.role;
+  const voice = forced || pickVoice(l.character || l.캐릭터 || overrides.voice || roleVoice) || base.voiceObj;
+  const character = voice?.character ?? null, canon = voice?.canonVoice;
+  const eleven = voice?.provider === 'elevenlabs';
+  const s = { ...DEFAULTS, ...overrides };
+  if (canon) {
+    const p = canon.params;
+    if (!overrides.model || (eleven && overrides.model === DEFAULTS.model)) s.model = canon.model;
+    if (eleven) {
+      s.tempo = overrides.tempo ?? p.speed;
+      s.stability = overrides.stability ?? p.stability;
+      s.similarityBoost = l.similarityBoost ?? l.similarity_boost ?? base.similarityBoost ?? base.similarity_boost ?? p.similarityBoost;
+      s.style = overrides.style ?? p.style;
+    } else {
+      s.tempo = overrides.tempo ?? p.tempo ?? 1;
+      s.intensity = overrides.intensity ?? p.emotionIntensity ?? 1;
+      const smart = overrides.smart ?? (p.emotionType === 'smart');
+      s.emotion = overrides.emotion ?? (smart ? 'smart' : p.emotionPreset || 'normal');
+      if (requestLufs !== 'line') requestLufs = REQUEST_LUFS;
+    }
+  }
   const id = String(l.id ?? '');
   if (!ID.test(id)) problems.push(`${where}: 줄 id가 비었거나 파일 이름에 못 쓰는 글자가 있음 ${JSON.stringify(l.id)}`);
   if (!String(l.text ?? '').trim()) problems.push(`${where}/${id}: 읽을 글(text)이 비었음`);
   if (!voice) problems.push(`${where}/${id}: 목소리가 없음(계획의 voice나 --목소리)`);
-  if (s.emotion !== 'smart' && !T.PRESETS.includes(s.emotion)) problems.push(`${where}/${id}: 모르는 감정 ${s.emotion}`);
-  if (s.emotion === 'smart' && s.model !== 'ssfm-v30') problems.push(`${where}/${id}: smart 감정은 ssfm-v30만`);
-  if (!T.language(s.lang)) problems.push(`${where}/${id}: 모르는 언어 ${s.lang}`);
-  if (!(s.tempo >= 0.5 && s.tempo <= 2)) problems.push(`${where}/${id}: tempo는 0.5~2 ${s.tempo}`);
-  if (s.emotion !== 'smart' && !(s.intensity >= 0 && s.intensity <= 2)) problems.push(`${where}/${id}: 감정 세기는 0~2 ${s.intensity}`);
-  if (l.speed !== undefined && l.speed < 1) problems.push(`${where}/${id}: speed 감속(${l.speed})은 ffmpeg atempo로 음성이 찌그러집니다 — 느리게 읽을 때는 speed를 빼고 Typecast tempo(0.8~0.95)로 다시 구우세요`);
+  // r3 GA7: true · [1] · "1"은 비교할 때 숫자로 바뀌어 범위 검사를 지나가므로 모양부터 본다
+  const tempoIsNumber = typeof s.tempo === 'number' && Number.isFinite(s.tempo);
+  if (eleven) {
+    if (typeof s.lang !== 'string' || !s.lang.trim()) problems.push(`${where}/${id}: 언어(lang)가 비었음`);
+    // r2 CA4: ElevenLabs speed는 0.7~1.2만 받는다 — 유료 구매(Typecast 줄 포함)를 시작하기 전에 계획에서 막는다.
+    if (tempoIsNumber && !(s.tempo >= 0.7 && s.tempo <= 1.2)) problems.push(`${where}/${id}: ElevenLabs tempo(speed)는 0.7~1.2 ${s.tempo}`);
+  } else {
+    if (s.emotion !== 'smart' && !T.PRESETS.includes(s.emotion)) problems.push(`${where}/${id}: 모르는 감정 ${s.emotion}`);
+    if (s.emotion === 'smart' && s.model !== 'ssfm-v30') problems.push(`${where}/${id}: smart 감정은 ssfm-v30만`);
+    if (!T.language(s.lang)) problems.push(`${where}/${id}: 모르는 언어 ${s.lang}`);
+    if (s.emotion !== 'smart' && !(s.intensity >= 0 && s.intensity <= 2)) problems.push(`${where}/${id}: 감정 세기는 0~2 ${s.intensity}`);
+  }
+  if (!tempoIsNumber) problems.push(`${where}/${id}: tempo는 숫자여야 함 ${JSON.stringify(s.tempo)}`);
+  else if (!(s.tempo >= 0.5 && s.tempo <= 2)) problems.push(`${where}/${id}: tempo는 0.5~2 ${s.tempo}`);
+  if (l.speed !== undefined && l.speed < 1) problems.push(`${where}/${id}: speed 감속(${l.speed})은 ffmpeg atempo로 음성이 찌그러집니다 — 느리게 읽을 때는 speed를 빼고 ${eleven ? 'ElevenLabs tempo' : 'Typecast tempo(0.8~0.95)'}로 다시 구우세요`);
   else if (l.speed !== undefined && !(l.speed >= 1 && l.speed <= 2)) problems.push(`${where}/${id}: speed는 1~2(가속만) ${l.speed}`);
   if (l.cut !== undefined && !(l.cut > 0.1)) problems.push(`${where}/${id}: cut은 0.1초보다 커야 함 ${l.cut}`);
-  const settings = { model: s.model, lang: s.lang, emotion: s.emotion, intensity: s.intensity, tempo: s.tempo, seed: s.seed, lufs: s.lufs,
+  const settings = eleven ? { model: s.model, lang: s.lang, tempo: s.tempo, lufs: s.lufs, voiceId: voice.id,
+    stability: s.stability, similarityBoost: s.similarityBoost, style: s.style }
+    : { model: s.model, lang: s.lang, emotion: s.emotion, intensity: s.intensity, tempo: s.tempo, seed: s.seed, lufs: s.lufs,
     voiceId: voice?.id, ...(s.emotion === 'smart' ? { prev: s.prev || '', next: s.next || '' } : {}) };
   if (!(s.lufs >= -40 && s.lufs <= -6)) problems.push(`${where}/${id}: lufs는 −40~−6 ${s.lufs}`);
   const legacy = requestLufs === 'line';
-  const req = voice ? T.request({ ...settings, lufs: legacy ? settings.lufs : requestLufs }, String(l.text)) : null;
+  const req = eleven ? elevenRequest(settings, String(l.text)) : voice ? T.request({ ...settings, lufs: legacy ? settings.lufs : requestLufs }, String(l.text)) : null;
   return { id, text: String(l.text ?? ''), show: l.show, scene: l.scene, at: l.at, cut: l.cut, speed: l.speed, trim: l.trim, variant: !!raw.__variant,
-    voice, settings, req, key: req ? T.cacheKey(req) : null, chars: T.chars(l.text ?? ''), gain: legacy ? null : +(s.lufs - requestLufs).toFixed(2),
-    legacyKey: voice && !legacy ? T.cacheKey(T.request(settings, String(l.text))) : null };
+    character, dsp: l.dsp, ping: l.ping, 기동음: l.기동음,
+    voice, settings, req, key: req ? T.cacheKey(req) : null, chars: T.chars(l.text ?? ''), gain: eleven || legacy ? null : +(s.lufs - requestLufs).toFixed(2),
+    legacyKey: voice && !eleven && !legacy ? T.cacheKey(T.request(settings, String(l.text))) : null };
 }
 export function loadPlan(file, overrides = {}) {
   const planFile = path.resolve(file), dir = path.dirname(planFile);
@@ -104,7 +154,7 @@ export function loadPlan(file, overrides = {}) {
   const out = path.resolve(dir, overrides.out || raw.out || 'vo');
   const versions = versionEntries.map(([name, v]) => {
     const voiceObj = forced || (v.voice ? pickVoice(v.voice) : topVoice);
-    const base = { ...DEFAULTS, ...(raw.defaults || {}), ...(v.defaults || {}), voiceObj };
+    const base = { ...raw.defaults, ...v.defaults, voiceObj };
     const extra = !raw.versions && raw.variants ? Object.entries(raw.variants).map(([id, x]) => ({ ...x, id, __variant: true })) : [];
     const lines = [...(v.lines || []), ...extra].map((l) => normLine(l, base, raw.voices, problems, name || '줄', forced, requestLufs));
     const seen = new Set();
@@ -117,9 +167,20 @@ export function loadPlan(file, overrides = {}) {
 }
 
 // ── 캐시와 미리보기 ──────────────────────────────────────────────────────
-// 줄의 원본: 낮은 크기로 산 원본, 없으면 줄의 lufs로 산 옛 원본이 잘리지 않았을 때만 그것(키우기 없이 옛 다듬기 그대로).
-// 잘린 옛 원본은 없는 셈 쳐서 --굽기가 낮은 크기로 다시 산다.
+function elevenCacheRoot(env = process.env) {
+  return env.SYNK_ELEVENLABS_CACHE ? path.resolve(env.SYNK_ELEVENLABS_CACHE) : path.join(path.dirname(T.cacheRoot(env)), 'elevenlabs-cache');
+}
+function elevenPaths(l) {
+  const dir = path.join(elevenCacheRoot(), l.voice.id);
+  return { dir, wav: path.join(dir, l.key + '.wav'), json: path.join(dir, l.key + '.json') };
+}
+// Typecast의 옛 원본은 잘리지 않았을 때만 키우지 않고 재사용한다.
 function findSource(l, { copyLegacy = false } = {}) {
+  if (l.voice?.provider === 'elevenlabs') {
+    const { wav, json } = elevenPaths(l);
+    const cached = fs.existsSync(wav) ? { wav, json: fs.existsSync(json) ? json : null, from: 'cache' } : null;
+    return { cached, oldTarget: false, clippedOld: 0 };
+  }
   const cached = l.key && T.findCached(l.voice.id, l.key, { copyLegacy });
   if (cached || !l.legacyKey) return { cached, oldTarget: false, clippedOld: 0 };
   const old = T.findCached(l.voice.id, l.legacyKey, { copyLegacy });
@@ -135,8 +196,12 @@ export function survey(plan, { only = null, versions = null, copyLegacy = false 
   const seen = new Set(), unique = wanted.filter((l) => l.key && !seen.has(l.key) && seen.add(l.key)); // 같은 요청은 먼저 나온 줄 하나로
   for (const l of unique) Object.assign(l, findSource(l, { copyLegacy }));
   const todo = unique.filter((l) => !l.cached);
+  const cacheRoot = unique.length && unique.every((l) => l.voice.provider === 'elevenlabs') ? elevenCacheRoot() : T.cacheRoot();
+  // r3 CA5: 두 공급자를 섞은 계획은 쓰는 캐시 폴더를 각각 본다(고른 줄이 없으면 예전처럼 대표 폴더만)
+  const roots = new Set(unique.map((l) => (l.voice.provider === 'elevenlabs' ? elevenCacheRoot() : T.cacheRoot())));
+  const missingCacheRoots = [...(roots.size ? roots : [cacheRoot])].filter((dir) => !fs.existsSync(dir));
   return { chosen, lines, wanted, unique, todo, newChars: todo.reduce((n, l) => n + l.chars, 0),
-    cacheRoot: T.cacheRoot(), cacheExists: fs.existsSync(T.cacheRoot()), fromLegacy: unique.filter((l) => l.cached?.from === 'legacy').length };
+    cacheRoot, cacheExists: fs.existsSync(cacheRoot), missingCacheRoots, fromLegacy: unique.filter((l) => l.cached?.from === 'legacy').length };
 }
 function printSurvey(plan, s) {
   console.log(`계획 ${plan.file}`);
@@ -145,27 +210,186 @@ function printSurvey(plan, s) {
     for (const l of v.lines) {
       const u = s.unique.find((x) => x.key === l.key);
       const state = !u ? '(이번엔 안 고름)' : u.cached ? (u.cached.from === 'legacy' ? '옛 캐시' : u.oldTarget ? '옛 크기 원본' : '캐시') : u.clippedOld ? `잘린 옛 원본(${u.clippedOld}) → 새로 삼` : '새로 삼';
-      console.log(`  ${l.id.padEnd(12)} ${String(l.chars).padStart(4)}자 ${state.padEnd(8)} ${l.voice?.name || '?'} ${l.settings.emotion}·${l.settings.tempo} ${l.text}`);
+      console.log(`  ${l.id.padEnd(12)} ${String(l.chars).padStart(4)}자 ${state.padEnd(8)} ${l.voice?.name || '?'} ${l.settings.emotion ?? 'ElevenLabs'}·${l.settings.tempo} ${l.text}`);
     }
   }
   for (const l of s.wanted) { const w = slowTempoWarning(l); if (w) console.log(`⚠ ${s.chosen.length > 1 && l.version ? `${l.version}/` : ''}${w}`); }
-  console.log(`\n고른 줄 ${s.wanted.length}개(같은 요청은 한 번) · 캐시에 있음 ${s.unique.length - s.todo.length}개${s.fromLegacy ? `(옛 캐시 ${s.fromLegacy})` : ''} · 새로 살 줄 ${s.todo.length}개 ${s.newChars}자 ≈ ${s.newChars}크레딧`);
-  if (!s.cacheExists) console.log(`⚠ 공용 캐시 폴더가 아직 없습니다: ${s.cacheRoot}\n  새 PC라면 옛 PC의 같은 폴더(Documents/synk-vendor/typecast-cache)를 먼저 옮겨 오세요. 안 옮기면 산 줄을 또 삽니다.`);
+  const elChars = s.todo.reduce((n, l) => n + (l.voice.provider === 'elevenlabs' ? l.chars : 0), 0);
+  const estimate = elChars ? `(Typecast ${s.newChars - elChars}자, ElevenLabs ${elChars}자)` : `≈ ${s.newChars}크레딧`;
+  console.log(`\n고른 줄 ${s.wanted.length}개(같은 요청은 한 번) · 캐시에 있음 ${s.unique.length - s.todo.length}개${s.fromLegacy ? `(옛 캐시 ${s.fromLegacy})` : ''} · 새로 살 줄 ${s.todo.length}개 ${s.newChars}자 ${estimate}`);
+  for (const dir of s.missingCacheRoots) console.log(`⚠ 공용 캐시 폴더가 아직 없습니다: ${dir}\n  새 PC라면 옛 PC의 같은 폴더를 먼저 옮겨 오세요. 안 옮기면 산 줄을 또 삽니다.`);
 }
 
 // ── 사기(유료) ───────────────────────────────────────────────────────────
-async function buy(plan, s, { keyFile, maxChars, say = console.log }) {
+const elevenOrigin = (env) => env.SYNK_ELEVENLABS_API || 'https://api.elevenlabs.io';
+export function readElevenKey({ explicit, env = process.env }) {
+  const file = explicit || env.SYNK_ELEVENLABS_KEY_FILE;
+  const key = env.ELEVENLABS_API_KEY?.trim();
+  if (!/^https:\/\/api\.elevenlabs\.io(?::443)?(?:\/|$)/i.test(elevenOrigin(env)) && !file && !key) {
+    throw Error('가짜 ElevenLabs 주소에서는 실제 키 파일을 읽지 않습니다(--일레븐키파일 또는 ELEVENLABS_API_KEY 지정)');
+  }
+  const f = file ? path.resolve(file) : path.join(os.homedir(), 'SYNK_보안', 'elevenlabs.txt');
+  if ((file || !key) && !fs.existsSync(f)) throw Object.assign(new Error('ElevenLabs 키 파일이 없습니다: ' + f), { code: 'NO_KEY_FILE' });
+  if (key && !file) return key; // r2 CA2: 키 파일을 명시했으면 환경변수 키보다 그 파일이 먼저다
+  const last = fs.readFileSync(f, 'utf8').split(/\r?\n/).map((line) => line.trim()).findLast((line) => line && !line.startsWith('#'));
+  if (!last) throw Object.assign(new Error('ElevenLabs 키 파일이 비어 있습니다: ' + f), { code: 'NO_KEY_FILE' });
+  return last;
+}
+function elevenWords(alignment) {
+  const { characters, character_start_times_seconds: starts, character_end_times_seconds: ends } = alignment || {};
+  if (![characters, starts, ends].every(Array.isArray)) return [];
+  const words = [];
+  let word;
+  for (const [i, ch] of characters.entries()) {
+    if (/^\s+$/.test(ch)) { word = null; continue; }
+    if (!Number.isFinite(starts[i]) || !Number.isFinite(ends[i])) return [];
+    if (!word) {
+      word = { text: '', start: starts[i], end: ends[i] };
+      words.push(word);
+    }
+    word.text += ch;
+    word.end = ends[i];
+  }
+  return words;
+}
+function elevenWav(audio) {
+  const bytes = Buffer.from(typeof audio === 'string' ? audio : '', 'base64');
+  if (bytes.length < 1000 || bytes.length % 2) throw Error('ElevenLabs 음성이 비어 있거나 너무 짧습니다.');
+  if (bytes.toString('ascii', 0, 4) === 'RIFF') return bytes;
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0); head.writeUInt32LE(36 + bytes.length, 4); head.write('WAVEfmt ', 8);
+  head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(48000, 24); head.writeUInt32LE(96000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34);
+  head.write('data', 36); head.writeUInt32LE(bytes.length, 40);
+  return Buffer.concat([head, bytes]);
+}
+// r3 GA6: 같은 줄을 두 실행이 함께 사면 값을 두 번 낸다 — 줄마다 잠금 파일을 잡은 실행만 산다.
+// 요청 제한(180초)보다 오래 기다린다. r4 GA4 · GA9: 잠금에는 잡은 실행의 pid를 적고 5초마다 시각을 새로 찍는다.
+// 소유 실행이 살아 있으면 아무리 묵어도 지우지 않고, 죽었을 때나 pid를 못 읽는 옛 · 깨진 잠금이 200초 넘게 묵었을 때만 치운다.
+const LOCK_WAIT_MS = 190000, LOCK_STALE_MS = 200000, LOCK_POLL_MS = 200, LOCK_BEAT_MS = 5000;
+const elevenCached = (p) => fs.existsSync(p.wav) && fs.existsSync(p.json);
+function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+}
+function readLock(lockPath) {
+  let raw;
+  try { raw = fs.readFileSync(lockPath, 'utf8'); } catch { return null; }
+  try {
+    const v = JSON.parse(raw);
+    if (v && typeof v === 'object') return { raw, token: typeof v.token === 'string' ? v.token : null, pid: Number.isInteger(v.pid) && v.pid > 0 ? v.pid : null };
+  } catch {}
+  return { raw, token: null, pid: null };
+}
+function ownsElevenLock(lockPath, uid) {
+  const lock = readLock(lockPath);
+  return Boolean(lock) && (lock.token === uid || lock.raw === uid); // 옛 잠금은 토큰 문자열만 적었다
+}
+function clearStaleLock(lockPath) {
+  const isStale = () => {
+    const lock = readLock(lockPath);
+    if (!lock) return false;
+    if (lock.pid) return !pidAlive(lock.pid);
+    try { return Date.now() - fs.statSync(lockPath).mtimeMs > LOCK_STALE_MS; } catch { return false; }
+  };
+  if (!isStale()) return;
+  // 기다리던 둘이 함께 치우면 하나가 막 새로 잡은 잠금까지 지운다 — 치우는 차례도 하나만 잡고 다시 본다
+  const guard = lockPath + '.stale';
+  try { fs.closeSync(fs.openSync(guard, 'wx')); } catch { return; }
+  try { if (isStale()) fs.rmSync(lockPath, { force: true }); } finally { fs.rmSync(guard, { force: true }); }
+}
+// 잠금을 잡으면 true, 기다리는 사이 다른 실행이 캐시를 채웠으면 false
+async function takeElevenLock(p, lockPath, token) {
+  const until = Date.now() + LOCK_WAIT_MS;
+  const body = JSON.stringify({ token, pid: process.pid, at: Date.now() });
+  for (let odd = 0; ;) {
+    try { fs.writeFileSync(lockPath, body, { flag: 'wx' }); return true; } catch (error) {
+      // Windows는 지우는 중인 파일에 EPERM · EBUSY를 잠깐 낸다
+      if (error.code !== 'EEXIST' && !(['EPERM', 'EBUSY'].includes(error.code) && ++odd <= 10)) throw error;
+    }
+    if (elevenCached(p)) return false;
+    if (Date.now() >= until) throw Error(`같은 줄을 사는 다른 실행의 잠금이 ${LOCK_WAIT_MS / 1000}초 안에 풀리지 않았습니다(사지 않음): ${lockPath}`);
+    clearStaleLock(lockPath);
+    await new Promise((resolve) => setTimeout(resolve, LOCK_POLL_MS));
+  }
+}
+async function buyEleven(plan, l, key) {
+  const p = elevenPaths(l);
+  fs.mkdirSync(p.dir, { recursive: true });
+  if (elevenCached(p)) return { alreadyCached: true };
+  const lockPath = p.wav + '.lock', uid = crypto.randomUUID();
+  if (!(await takeElevenLock(p, lockPath, uid))) return { alreadyCached: true };
+  const beat = setInterval(() => {
+    try { if (ownsElevenLock(lockPath, uid)) { const now = new Date(); fs.utimesSync(lockPath, now, now); } } catch {}
+  }, LOCK_BEAT_MS);
+  if (beat.unref) beat.unref();
+  try {
+    if (elevenCached(p)) return { alreadyCached: true };
+    await fetchEleven(plan, l, key, p, lockPath, uid);
+    return { alreadyCached: false };
+  } finally {
+    clearInterval(beat);
+    // 묵은 잠금으로 치워져 다른 실행이 새로 잡았으면 그 잠금은 건드리지 않는다
+    try { if (ownsElevenLock(lockPath, uid)) fs.rmSync(lockPath, { force: true }); } catch {}
+  }
+}
+async function fetchEleven(plan, l, key, p, lockPath, uid) {
+  const { text, model_id, language_code, voice_settings, output_format } = l.req;
+  const url = elevenOrigin(process.env).replace(/\/+$/, '') + '/v1/text-to-speech/' + encodeURIComponent(l.voice.id) + '/with-timestamps?output_format=' + output_format;
+  const response = await fetch(url, {
+    method: 'POST', headers: { 'xi-api-key': key, 'content-type': 'application/json' },
+    body: JSON.stringify({ text, model_id, language_code, voice_settings }), redirect: 'error', signal: AbortSignal.timeout(180000),
+  }).catch(() => { throw Error('ElevenLabs 연결 실패'); });
+  if (response.status === 401) throw Error('ElevenLabs가 키를 거절했습니다(401). 키 파일을 확인해 주세요.');
+  if (!response.ok) throw Error('ElevenLabs 합성 실패(HTTP ' + response.status + ')');
+  const data = await response.json().catch(() => { throw Error('ElevenLabs 응답을 읽지 못했습니다.'); });
+  const audio = elevenWav(data?.audio_base64);
+  const partWav = p.wav + '.' + uid + '.part', partJson = p.json + '.' + uid + '.part';
+  try {
+    fs.writeFileSync(partWav, audio);
+    fs.writeFileSync(partJson, JSON.stringify({ key: l.key, request: l.req, words: elevenWords(data.alignment) }) + '\n');
+    // 잠금을 잃었으면 다른 실행이 같은 캐시를 쓰고 있을 수 있다 — 덮어쓰지 않는다(r4 GA9)
+    if (!ownsElevenLock(lockPath, uid)) throw Error('ElevenLabs 잠금 소유권이 바뀌어 캐시를 덮어쓰지 않습니다.');
+    fs.renameSync(partJson, p.json); // wav가 있으면 캐시로 보므로 낱말 시각을 먼저 놓는다
+    fs.renameSync(partWav, p.wav);
+  } finally { for (const part of [partWav, partJson]) fs.rmSync(part, { force: true }); }
+  fs.appendFileSync(path.join(elevenCacheRoot(), '구매기록.jsonl'), JSON.stringify({
+    at: new Date().toISOString(), provider: 'elevenlabs', key: l.key, voice: l.voice.id, voiceName: l.voice.name,
+    character: l.character, chars: l.chars, plan: plan.file, version: l.version, id: l.id,
+  }) + '\n');
+}
+async function buy(plan, s, { keyFile, elevenKeyFile, maxChars, say = console.log }) {
   if (!s.todo.length) { say('살 줄 없음 — 모두 캐시에 있습니다.'); return { bought: 0, chars: 0 }; }
   if (s.newChars > maxChars) throw Error(`이번에 살 글자 ${s.newChars}자가 상한 ${maxChars}자보다 많습니다. 유호님께 줄 수·크레딧을 보여 드리고 승인받은 뒤 --최대 ${s.newChars}로 다시 실행하세요.`);
+  const tcTodo = s.todo.filter((l) => l.voice.provider !== 'elevenlabs');
+  const elTodo = s.todo.filter((l) => l.voice.provider === 'elevenlabs');
+  const elevenKey = elTodo.length ? readElevenKey({ explicit: elevenKeyFile }) : null;
+  const result = tcTodo.length ? await buyTypecast(plan, tcTodo, T.keyFilePath({ explicit: keyFile }), say) : { bought: 0, chars: 0 };
+  let elBought = 0;
+  for (const l of elTodo) {
+    let got;
+    try { got = await buyEleven(plan, l, elevenKey); } catch (error) {
+      throw Object.assign(Error(`ElevenLabs 줄 ${l.id}: ${error.message}${elBought ? ` (앞서 산 ElevenLabs 줄 ${elBought}개는 캐시에 남아 다시 실행하면 이어서 삽니다)` : ''}`), { cause: error });
+    }
+    if (got.alreadyCached) { say(`  ElevenLabs 줄 ${l.id}은(는) 다른 실행이 이미 사 두어 캐시를 씁니다.`); continue; }
+    elBought++;
+    result.bought++;
+    result.chars += l.chars;
+    say('  ElevenLabs 산 줄 ' + l.id + ' ' + l.chars + '자');
+  }
+  return result;
+}
+async function buyTypecast(plan, todo, keyFile, say) {
+  const newChars = todo.reduce((n, l) => n + l.chars, 0);
   let key = T.readKey(keyFile);
   const refused = (error) => (error.status === 401 ? Error('Typecast가 키를 거절했습니다(401). 키 파일을 확인해 주세요.') : error);
   try {
     let before;
     try { before = T.credits(await T.call('/v1/users/me/subscription', { key })); } catch (error) { throw refused(error); }
-    if (before.left < s.newChars + 1000) throw Error(`월 제공 크레딧이 모자랍니다(남은 ${before.left}, 필요 ${s.newChars} + 여유 1000). 추가 결제 없이 멈춥니다.`);
-    say(`사기 시작: ${s.todo.length}줄 ${s.newChars}자 · 남은 크레딧 ${before.left}`);
+    if (before.left < newChars + 1000) throw Error(`월 제공 크레딧이 모자랍니다(남은 ${before.left}, 필요 ${newChars} + 여유 1000). 추가 결제 없이 멈춥니다.`);
+    say(`사기 시작: ${todo.length}줄 ${newChars}자 · 남은 크레딧 ${before.left}`);
     let bought = 0, spentChars = 0, consecutive = 0;
-    for (const l of s.todo) {
+    for (const l of todo) {
       try {
         const data = await T.call('/v1/text-to-speech/with-timestamps', { method: 'POST', body: l.req, key });
         T.saveCached(l.req, data, { plan: rel(T.cacheRoot(), plan.file), version: l.version, id: l.id, voiceName: l.voice.name });
@@ -212,19 +436,20 @@ export function onsetSeconds({ rate, x }, threshold = -40) {
   }
   return 0;
 }
-// Typecast 낱말 시각(원본 기준)을 다듬은 줄 파일 기준으로 옮긴다: speed만큼 줄이고, 첫 낱말 시작을 첫 소리에 맞춘다.
+// 낱말 시각을 다듬은 줄 파일 기준으로 옮긴다: speed만큼 줄이고, 첫 낱말 시작을 말소리에 맞춘다.
 export function shiftWords(words, { onset, speed = 1, duration = Infinity }) {
   if (!words?.length) return [];
   const shift = onset - words[0].start / speed;
   return words.map((w) => ({ text: w.text, start: +Math.max(0, w.start / speed + shift).toFixed(3), end: +Math.min(duration, w.end / speed + shift).toFixed(3) }));
 }
 // 크기는 무음 자르기 앞에서 맞춘다 — 자르기 문턱(−50 dB)이 말소리에 견줘 옛 판과 같은 자리에 오게.
+const cutFilter = (cut) => `atrim=end=${cut},afade=t=out:st=${Math.max(0, cut - 0.06).toFixed(3)}:d=0.06`;
 export function filterFor(line, trim) {
   const tempo = line.speed && line.speed !== 1 ? `atempo=${line.speed},` : '';
   const level = typeof line.gain === 'number' ? `volume=${line.gain}dB,alimiter=limit=${LIMIT}:attack=5:release=50:level=false:latency=1,` : '';
   const head = 'silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02';
   const tail = (line.trim || trim) === 'start' ? '' : ',areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,areverse';
-  const cut = line.cut ? `,atrim=end=${line.cut},afade=t=out:st=${Math.max(0, line.cut - 0.06).toFixed(3)}:d=0.06` : '';
+  const cut = line.cut ? ',' + cutFilter(line.cut) : '';
   return tempo + level + head + tail + cut;
 }
 // 꽉 찬 표본(16비트 최대 ±32767 근처) 수 — Typecast가 봉우리를 잘라 보낸 흔적.
@@ -291,30 +516,75 @@ function rateWarning(l, dur) {
   if (rate > expected * 1.6) return `${l.id}: 초당 ${rate.toFixed(1)}음절로 빠릅니다(어림 ${expected.toFixed(1)}) — 잘렸는지 들어 보세요.`;
   return null;
 }
+function includePing(l, previous) {
+  if (l.ping === false || l.기동음 === false) return false;
+  if (l.ping === true || l.기동음 === true) return true;
+  return l.variant || previous !== l.character;
+}
+const pcmArgs = ['-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le'];
+async function applyDsp(l, input, wav, gain, ping) {
+  const python = process.env.SYNK_PYTHON_EXE || (process.platform === 'win32' ? 'python' : 'python3');
+  const tmp = path.join(path.dirname(wav), '.' + crypto.randomUUID() + '.wav');
+  const args = ['-X', 'utf8', path.resolve(toolDir, '캐릭터음성후처리.py'), '--캐릭터', l.character,
+    '--입력', input, '--출력', tmp, '--덮어쓰기'];
+  if (['solio', 'bito'].includes(l.character) && !ping) args.push('--기동음없음');
+  if (['mongle', 'yuzu'].includes(l.character)) args.push('--증폭', String(gain === null ? 0 : gain ?? 9));
+  // 노야 DSP 자체의 상한은 1.5배다. 더 빠른 줄은 남은 비율만 추가 가속한다.
+  const speed = Number(l.speed || 1);
+  const dspSpeed = l.character === 'noya' ? Math.min(speed, 1.5) : 1;
+  if (dspSpeed > 1) args.push('--배속', String(dspSpeed));
+  const filters = [];
+  if (speed > dspSpeed) filters.push(`atempo=${speed / dspSpeed}`);
+  if (l.cut) filters.push(cutFilter(l.cut));
+  fs.mkdirSync(path.dirname(wav), { recursive: true });
+  try {
+    const { stdout } = await run(python, args, { windowsHide: true });
+    const result = JSON.parse(stdout);
+    if (filters.length) await ffmpegTo(wav, ['-i', tmp, '-af', filters.join(','), ...pcmArgs]);
+    else fs.renameSync(tmp, wav);
+    return { character: result.character, profile: result.dsp, ping: result.ping ?? false };
+  } finally { fs.rmSync(tmp, { force: true }); }
+}
+function speechOnset(out, dsp, speed) {
+  if (!dsp?.ping) return onsetSeconds(out);
+  const pad = (dsp.character === 'solio' ? 0.15 : 0.18) / speed;
+  return pad + onsetSeconds({ rate: out.rate, x: out.x.subarray(Math.round(pad * out.rate)) });
+}
 async function processVersion(plan, v, say) {
   const manifestFile = path.join(v.out, 'vo.json');
   const previous = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : null;
   const made = [], missing = [], warnings = [];
   const clippedOld = [];
+  let previousCharacter = null;
   for (const l of v.lines) {
+    const ping = includePing(l, previousCharacter);
+    if (!l.variant) previousCharacter = l.character;
     const { cached, oldTarget, clippedOld: oldClips } = findSource(l, { copyLegacy: true });
     if (!cached) { missing.push(l.id); if (oldClips) clippedOld.push(`${l.id}(${oldClips})`); continue; }
-    const key = oldTarget ? l.legacyKey : l.key, gain = oldTarget ? null : l.gain;
+    const key = oldTarget ? l.legacyKey : l.key;
+    const useDsp = l.character && l.dsp !== false && plan.raw.dsp !== false;
+    const gain = oldTarget || (useDsp && l.character === 'bito') ? null : l.gain;
     const source16 = readWavMono16(cached.wav), sourceClipped = clippedSamples(source16);
     const wav = path.join(v.out, l.id + '.wav');
-    await ffmpegTo(wav, ['-i', cached.wav, '-af', filterFor({ ...l, gain }, plan.trim), '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le']);
+    let dsp;
+    if (useDsp) dsp = await applyDsp(l, cached.wav, wav, gain, ping);
+    else await ffmpegTo(wav, ['-i', cached.wav, '-af', filterFor({ ...l, gain }, plan.trim), ...pcmArgs]);
     const dur = +(await probeSeconds(wav)).toFixed(3), out16 = readWavMono16(wav), outClipped = clippedSamples(out16);
     const meta = cached.json ? JSON.parse(fs.readFileSync(cached.json, 'utf8')) : null;
-    const words = meta?.words ? shiftWords(meta.words, { onset: onsetSeconds(out16), speed: l.speed || 1, duration: dur }) : [];
+    const words = meta?.words ? shiftWords(meta.words, { onset: speechOnset(out16, dsp, l.speed || 1), speed: l.speed || 1, duration: dur }) : [];
     const wordCount = l.text.trim().split(/\s+/).length;
-    if (meta?.words && meta.words.length !== wordCount) warnings.push(`${l.id}: Typecast 낱말 ${meta.words.length}개 ≠ 띄어쓰기 낱말 ${wordCount}개(낱말 시각을 그대로 믿지 마세요)`);
-    const requested = oldTarget || gain === null ? l.settings.lufs : plan.requestLufs;
-    if (sourceClipped >= CLIP_WARN) warnings.push(`${l.id}: Typecast 원본이 ${sourceClipped}표본 잘려 왔습니다(${requested} LUFS로 요청) — 지직거릴 수 있습니다. ${gain === null ? '계획의 requestLufs: "line"을 빼고' : 'requestLufs를 더 낮춰'} --굽기 --줄 ${l.id}로 다시 사세요.`);
+    const eleven = l.voice.provider === 'elevenlabs';
+    const providerName = eleven ? 'ElevenLabs' : 'Typecast';
+    if (meta?.words && meta.words.length !== wordCount) warnings.push(`${l.id}: ${providerName} 낱말 ${meta.words.length}개 ≠ 띄어쓰기 낱말 ${wordCount}개(낱말 시각을 그대로 믿지 마세요)`);
+    const requested = eleven ? null : oldTarget ? l.settings.lufs : l.req.output.target_lufs;
+    if (sourceClipped >= CLIP_WARN) warnings.push(eleven || l.character ? `${l.id}: ${providerName} 원본이 ${sourceClipped}표본 잘려 왔습니다. 지직거리는지 들어 보세요.`
+      : `${l.id}: Typecast 원본이 ${sourceClipped}표본 잘려 왔습니다(${requested} LUFS로 요청) — 지직거릴 수 있습니다. ${gain === null ? '계획의 requestLufs: "line"을 빼고' : 'requestLufs를 더 낮춰'} --굽기 --줄 ${l.id}로 다시 사세요.`);
     if (outClipped >= CLIP_WARN) warnings.push(`${l.id}: 다듬은 줄에 꽉 찬 표본 ${outClipped}개 — 들어 보고 lufs를 낮추세요.`);
     const pitch = topPitch(out16);
-    if (pitch > PITCH_WARN) warnings.push(`${l.id}: 최고 음높이 ${pitch}Hz — ${PITCH_WARN}Hz를 넘으면 목소리가 뒤집혀 깨질 수 있습니다. 감정 세기를 1.0으로 낮추거나 seed를 바꿔 다시 사세요.`);
+    if (pitch > PITCH_WARN) warnings.push(`${l.id}: 최고 음높이 ${pitch}Hz — ${PITCH_WARN}Hz를 넘으면 목소리가 뒤집혀 깨질 수 있습니다. ${eleven ? '말소리를 확인하세요.' : '감정 세기를 1.0으로 낮추거나 seed를 바꿔 다시 사세요.'}`);
     fs.writeFileSync(path.join(v.out, l.id + '.json'), JSON.stringify({ tool: TOOL, id: l.id, text: l.text, ...(l.show ? { show: l.show } : {}), dur, words,
-      ...(meta ? {} : { note: '옛 캐시라 Typecast 낱말 시각이 없음' }), source: { key, voice: l.voice, settings: l.settings, speed: l.speed || 1, cut: l.cut || null },
+      ...(meta ? {} : { note: `옛 캐시라 ${providerName} 낱말 시각이 없음` }), dsp,
+      source: { key, provider: l.voice.provider, character: l.character, voice: l.voice, settings: l.settings, speed: l.speed || 1, cut: l.cut || null },
       level: { requestLufs: requested, gainDb: gain, limit: gain === null ? null : LIMIT, clippedSource: sourceClipped, clippedOut: outClipped, topPitchHz: pitch } }, null, 1) + '\n');
     const w = rateWarning(l, dur); if (w) warnings.push(w);
     const slow = slowTempoWarning(l); if (slow) warnings.push(slow);
@@ -418,7 +688,7 @@ async function readBalance(keyFile) {
 const helpText = (src) => { const out = []; for (const l of src.split('\n')) { if (l.startsWith('//')) out.push(l.replace(/^\/\/ ?/, '')); else if (out.length) break; } return out.join('\n'); };
 function parseArgs(argv) {
   const flags = new Set(['--굽기', '--다듬기', '--견적', '--json', '--잔량', '--키파일-열기', '--도움', '--help']);
-  const values = new Set(['--줄', '--판', '--최대', '--목소리', '--출력', '--src기준', '--ts', '--키파일']);
+  const values = new Set(['--줄', '--판', '--최대', '--목소리', '--출력', '--src기준', '--ts', '--키파일', '--일레븐키파일']);
   const o = { plan: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -429,6 +699,13 @@ function parseArgs(argv) {
   }
   return o;
 }
+// r3 GA7: 숫자가 아닌 상한은 비교가 늘 거짓이라 제한 없이 사게 된다 — 사기 전에 멈춘다
+function maxCharsOf(value) {
+  if (value === undefined) return 3000;
+  const n = /^\d+$/.test(value.trim()) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(n)) throw Error(`--최대는 0 이상의 정수여야 합니다: ${JSON.stringify(value)}`);
+  return n;
+}
 export async function main(argv = process.argv.slice(2)) {
   const o = parseArgs(argv);
   if (o['--도움'] || o['--help'] || (!o.plan && !o['--잔량'] && !o['--키파일-열기'])) {
@@ -437,6 +714,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
   if (o['--키파일-열기']) { openKeyFile(T.keyFilePath({ explicit: o['--키파일'] })); return 0; }
   if (o['--잔량']) { const c = await readBalance(T.keyFilePath({ explicit: o['--키파일'] })); console.log(JSON.stringify({ left: c.left, plan: c.plan, used: c.used, note: '굽고 한참 뒤에 반영됩니다' })); return 0; }
+  const maxChars = maxCharsOf(o['--최대']);
   const plan = loadPlan(o.plan, { voice: o['--목소리'], out: o['--출력'], srcBase: o['--src기준'], ts: o['--ts'] });
   if (plan.problems.length) { console.error('계획 파일 문제:\n  ' + plan.problems.join('\n  ')); return 1; }
   const only = o['--줄'] ? o['--줄'].split(',').map((s) => s.trim()).filter(Boolean) : null;
@@ -453,7 +731,7 @@ export async function main(argv = process.argv.slice(2)) {
   const say = o['--json'] ? () => {} : (m) => console.log(m);
   if (!o['--json']) printSurvey(plan, s);
   let purchase = { bought: 0, chars: 0 };
-  if (buying) purchase = await buy(plan, s, { keyFile: s.todo.length ? T.keyFilePath({ explicit: o['--키파일'] }) : null, maxChars: Number(o['--최대'] || 3000), say });
+  if (buying) purchase = await buy(plan, s, { keyFile: o['--키파일'], elevenKeyFile: o['--일레븐키파일'], maxChars, say });
   else if (s.todo.length) say(`캐시에 없는 줄 ${s.todo.length}개는 건너뜁니다(사려면 --굽기).`);
   const results = [];
   for (const v of s.chosen) results.push(await processVersion(plan, v, say));

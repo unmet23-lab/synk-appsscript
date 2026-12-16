@@ -14,8 +14,8 @@
  * 준비.json(편 폴더 게시/): {"브랜드","날짜"(만든 날),"슬롯"(올릴 날 YYYY-MM-DD),"성격":"시의성"|"상시",
  *   "역할"(10-21~22 옛 편에만 — 편 줄에 보이기만 한다),"시한"(시의성이면 늦어도 올릴 날),"상태","제목","판":[{"계정","파일","시각"}],
  *   "검사":{"결과","파일":[{"경로","바이트","수정"}]}(tools/올리기전검사.js가 남긴다)}
- * 게시결과.json(같은 폴더): {"판":[{"계정","상태":"승인 대기"|"예약됨"|"게시됨"|"실패"|"보류","시각","주소","방법":"작업실"?,"작업"?}]}
- * 한 편은 판이 모두 예약됨·게시됨이면 「채움」, 일부만이면 「일부」, 하나도 없으면 「승인 대기」다. 작업실 판의 「승인 대기」(유호님이 검토 링크를
+ * 게시결과.json(같은 폴더): {"판":[{"계정","상태":"승인 대기"|"예약됨"|"게시됨"|"실패"|"보류"|"지움"|"취소됨","시각","주소","방법":"작업실"?,"작업"?}]}
+ * 한 편은 판이 모두 예약됨·게시됨이면 「채움」, 일부만이면 「일부」, 모두 거뒀으면 「보류」, 그 밖에는 「승인 대기」다. 작업실 판의 「승인 대기」(유호님이 검토 링크를
  * 누르기 전)는 서버가 보내지 않으니 채움이 아니다. 올리기 전 검사가 「고칠 것」이거나 검사 뒤 영상이 바뀐 편은 「고칠 것」(✗)으로 보인다.
  * 비축 일수는 내일부터 이어서 「채움」인 날 수다. SYNK SHIFT는 판 계정이 shift- 로 시작하는 것을 따로 센다. 계정별 줄은 판 계정마다 같은 셈이다.
  * 서버 대조(10-21): 작업실(회사 서버) 캐시가 있으면 ① 작업실로 건 판은 서버 예약 작업의 실제 상태(승인 대기·예약됨·게시됨·실패)로 바꿔 보고,
@@ -65,6 +65,12 @@ const argValue = (name) => { const i = process.argv.indexOf(name); return i > -1
 const ROOT = argValue('--폴더') ? path.resolve(argValue('--폴더')) : path.join(REPO, 'docs', '마케팅');
 const BRANDS = ['LAB', 'synkbrief', 'yuhobuilds', 'SHIFT'];
 const DONE = new Set(['예약됨', '게시됨']);
+const QUEUE_WITHDRAWN = new Set([...WITHDRAWN, '취소됨']);
+const ACTIVE_LOCAL = new Set(['예약됨', '게시됨', '승인 대기', '거는 중', '보내는 중']);
+// 서버까지 대조한 뒤에도 걸려 있거나 나간 것으로 세는 상태 — 자동등록을 멈춘 묶음에 활성 판이 남았는지 볼 때 쓴다(r3 GA2 · CA3)
+const ACTIVE_FINAL = new Set([...ACTIVE_LOCAL, '확인 필요']);
+// 거둔 줄의 서버 작업이 아직 살아 있는가(r3 CA1 · CA8). 공개한 글을 지운 「지움」은 서버에 게시됨으로 남는 것이 정상이라 살아 있는 작업으로 보지 않는다.
+const isLiveSrv = (srv, localStatus) => (srv === '승인 대기' || srv === '확인 필요' || DONE.has(srv)) && !(localStatus === '지움' && srv === '게시됨');
 const STATE_DIR = process.env.SYNK_QUEUE_DIR || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', '예약큐');
 // --폴더로 다른 곳(시험 등)을 보면 이 PC의 작업실 캐시는 그 편들과 상관없으니, --서버캐시를 따로 줄 때만 읽는다.
 const CACHE = argValue('--서버캐시') ? path.resolve(argValue('--서버캐시')) : argValue('--폴더') ? null : path.join(STATE_DIR, '서버.json');
@@ -285,13 +291,14 @@ function serverState(job) {
   if (job.status === 'published') return '게시됨';
   if (job.status === 'unknown') return '확인 필요';
   if (job.status === 'manual') return '손으로';
-  // 작업실에서 거둔 작업(12-13) — 실패가 아니다. 게시결과의 「취소됨」 줄과 같은 말로 읽어야 실패 셈과 같은 칸 중복 경고(NOT_BOOKED)에서 빠진다.
+  // 서버에서 거둔 작업도 게시결과의 취소됨과 같이 예약 큐에서 보류로 센다.
   if (job.status === 'cancelled' || job.status === 'canceled') return '취소됨';
   return '실패';
 }
 
 function collect(server, accounts, now) {
   const items = [];
+  const checkedMs = Date.parse(server?.checkedAt || '');
   // 판본이 돌림에 드는 조건(검수 갈래) — 걸린 판의 판본이 걸린 뒤 무효가 됐는지 볼 때 쓴다(tools/돌림표.js bookedVersionProblem)
   const rotationCfg = (readJson(path.join(ROOT, 'sns-계정.json')) || {}).labRotation || {};
   const required = Array.isArray(rotationCfg.판본검수) && rotationCfg.판본검수.length ? rotationCfg.판본검수 : ['뜻', '글자'];
@@ -307,10 +314,213 @@ function collect(server, accounts, now) {
     // 한 번 더 걸게 되고, 첫 걸린 줄만 보면 거둔 예약(예약됨 → 보류)이 채움으로 읽힌다.
     const done = new Map();
     for (const account of new Set((result.판 || []).map((p) => p && p.계정).filter(Boolean))) done.set(account, rowOf(result.판, account));
-    // 아직 걸 판(준비.json 「판」 번호) — 예약 · 게시 · 거둔 판(보류 · 지움)이 아니고 시각이 안 지난 판.
-    // 「지움」(공개한 판을 지움)도 거둔 판이다(11-11 P3-3) — rowOf는 거둔 줄로 읽는데 여기서만 걸 판으로 세어 「슬롯이 지났는데 예약도 게시도 안 됨」이 났다
-    const pending = new Set((prep.판 || []).flatMap((p, i) => (p && !DONE.has(done.get(p.계정)?.상태) && !WITHDRAWN.has(done.get(p.계정)?.상태)
-      && !(Date.parse(p.시각) < now) ? [i] : [])));
+    const prepHeld = String(prep.상태 || '').trim() === '보류';
+    const stopFile = path.join(base, '작업실_자동등록중지.json');
+    // 중지 파일을 읽지 못해도 중지로 본다. 명시적으로 해제한 경우만 다시 등록할 수 있다.
+    const autoStopped = fs.existsSync(stopFile) && readJson(stopFile)?.중지 !== false;
+    const groups = { [prep.브랜드]: [], SHIFT: [] };
+    for (const [i, p] of (prep.판 || []).entries()) {
+      const brand = String(p.계정 || '').startsWith('shift-') ? 'SHIFT' : prep.브랜드;
+      groups[brand].push(i);
+    }
+    // 서버까지 대조한 최종 상태로 걸 판을 정한다. 영상 검사와 AI 표시 검사 모두 준비.json의 같은 판 번호를 쓴다.
+    const pending = new Set();
+    const resolved = [];
+    for (const [brand, indices] of Object.entries(groups)) {
+      if (!indices.length) continue;
+      const warnings = [];
+      const demotable = new Set(); // 자동등록을 멈춘 편의 실패 판 번호 — 보류로 내릴지는 묶음 전체를 서버와 대조한 뒤(아래 2패스) 정한다
+      const states = indices.map((i) => {
+        const p = prep.판[i];
+        const local = done.get(p.계정) || {};
+        const at = Date.parse(p.시각 || local.시각 || '');
+        // 장부가 대표 줄을 고른 뒤에만 취소됨을 포함한 거둔 판을 보류 칸으로 통일한다.
+        // 편 보류 · 자동등록 중지는 미시도 빈 판만 바로 보류로 둔다. 실패 판은 묶음 전체를 서버와 대조한 뒤(2패스) 활성 판이 없을 때만 내린다(r4 A2 · GA6).
+        const locallyHeld = QUEUE_WITHDRAWN.has(local.상태)
+          || ((prepHeld || autoStopped) && !local.상태);
+        const canDemoteOnHold = (autoStopped || prepHeld) && !locallyHeld && !ACTIVE_LOCAL.has(local.상태);
+        if (canDemoteOnHold) demotable.add(i);
+        let state = locallyHeld ? '보류' : (local.상태 || null);
+        let url = local.주소 || null;
+        let unseen = false; // 서버 수집기가 그 채널을 보는데 슬롯 뒤 공개 게시물이 없다(업로드표 「!」)
+        const viaWorkspace = local.방법 === '작업실' && Boolean(local.작업);
+        // 대표 줄이 아니라 앞선 작업실 줄의 살아 있는 작업으로 상태를 되살렸으면 그 줄(r3 GA4 · GA5)
+        let restoredViaWorkspace = false;
+        let restoredRow = null;
+        let restoredJob = null;
+        // 작업 번호마다 같은 번호의 마지막 줄과 뒤에 덧붙인 번호 없는 거둔 줄로 유효 상태와 취소 시각을 모은다(r4 A1 · A3 · GA1 · GA7).
+        // 다른 작업 번호가 적힌 뒤쪽 줄의 지움 · 취소 시각은 앞선 작업에 옮기지 않는다. 취소 전에 읽은 캐시로 예약을 되살리지 않는다.
+        const acctRows = (result.판 || []).filter((r) => r && r.계정 === p.계정);
+        const laterMs = (a, b) => (Number.isFinite(a) && (!Number.isFinite(b) || a > b) ? a : b);
+        // r5 GA1 · GA2 · GA3 · GA6 · GA7 · GA9: 같은 작업의 마지막 활성(비철회) 줄(anchorIdx, 없으면 첫 줄)부터 본다.
+        //   ① 그 뒤의 자기 줄과 번호 없는 거둔 줄 가운데 지움이 하나라도 있으면 지움을 지킨다(뒤의 번호 없는 취소 · 보류가 지움을 약하게 만들지 않는다).
+        //   ② 마지막 자기 줄보다 앞에 끼어든 번호 없는 거둔 줄의 상태 · 취소 시각도 센다. 다시 건 뒤에는 옛 취소 시각을 쓰지 않는다.
+        //   ③ 같은 작업 줄을 앞에서부터 합쳐(빈 값은 덮지 않음) 앞선 줄에만 적힌 주소 · 게시물ID · 시각 · 지문 · 게시글을 잃지 않는다.
+        const jobInfoCache = new Map();
+        const jobInfo = (id) => {
+          if (jobInfoCache.has(id)) return jobInfoCache.get(id);
+          const own = [];
+          acctRows.forEach((r, j) => { if (r.작업 === id) own.push(j); });
+          if (!own.length) { jobInfoCache.set(id, null); return null; }
+          const firstIdx = own[0];
+          const lastIdx = own[own.length - 1];
+          const activeIdx = own.filter((j) => !QUEUE_WITHDRAWN.has(acctRows[j].상태));
+          const anchorIdx = activeIdx.length ? activeIdx[activeIdx.length - 1] : firstIdx;
+          const mergedRow = {};
+          for (const j of own) {
+            for (const [k, v] of Object.entries(acctRows[j])) if (v !== undefined && v !== null && v !== '') mergedRow[k] = v;
+          }
+          let effCancelMs = NaN;
+          let lastStatusIdx = anchorIdx;
+          let deleted = false;
+          for (let j = anchorIdx; j < acctRows.length; j++) {
+            const r = acctRows[j];
+            const mine = r.작업 === id;
+            const blanket = j > anchorIdx && !r.작업 && QUEUE_WITHDRAWN.has(r.상태);
+            if (!mine && !blanket) continue;
+            effCancelMs = laterMs(Date.parse(r.취소시각 || ''), effCancelMs);
+            if (r.상태 === '지움') deleted = true;
+            lastStatusIdx = j;
+          }
+          const lastRow = acctRows[lastIdx];
+          const isStale = Number.isFinite(effCancelMs) && (!Number.isFinite(checkedMs) || checkedMs < effCancelMs);
+          const info = { lastRow, mergedRow, effStatus: deleted ? '지움' : acctRows[lastStatusIdx].상태, isStale };
+          jobInfoCache.set(id, info);
+          return info;
+        };
+        // 미래 돌림 판의 판본 무효 검사에 넣을, 서버에 예약됨 · 승인 대기로 살아 있는 작업실 줄(r5 GA4 · GA8)
+        const liveBookedRows = [];
+        const 주소없음경고 = (row, srvJob) => {
+          const publishedAt = Date.parse(srvJob.publishedAt || srvJob.updatedAt || srvJob.scheduledAt || '');
+          const w = `서버는 게시됨인데 게시결과에 주소가 없음: ${p.계정} · ${dir.name} — node tools/작업실예약.js 게시주소로 까닭을 본다`;
+          if (state === '게시됨' && !row.주소 && !row.게시물ID && Number.isFinite(publishedAt) && publishedAt + GRACE_MS < now && !warnings.includes(w)) warnings.push(w);
+        };
+        if (server && (local.방법 === '작업실' || locallyHeld || canDemoteOnHold)) {
+          // 작업 번호가 없는 거둔 줄을 덧붙인 경우에는 그 계정의 앞선 작업실 작업이 살아 있는지 본다(P3-4).
+          const before = locallyHeld && !viaWorkspace
+            ? (result.판 || []).findLast((r) => r && r.계정 === p.계정 && r !== local && r.방법 === '작업실' && r.작업)
+            : null;
+          const jobId = viaWorkspace ? local.작업 : before?.작업;
+          const job = jobId ? server.jobs.find((j) => j.id === jobId) : null;
+          // 게시물 ID까지 적힌 「게시됨」은 공개를 직접 확인한 판 — 서버가 「확인 필요」로 내려도 그대로 둔다(10-27 관용구 퀴즈 #6 유튜브: AI 표시 비교 오판으로 unknown).
+          const confirmed = local.상태 === '게시됨' && local.게시물ID;
+          // 검토 링크를 승인해도 서버는 내보내는 순간까지 reviewWaiting을 남긴다 — 게시결과에 「승인」을 적은 「예약됨」은 예약됨으로 센다(10-27 E4 · B8).
+          const approved = local.상태 === '예약됨' && local.승인;
+          if (job && !confirmed) {
+            let srv = serverState(job);
+            if (approved && srv === '승인 대기') srv = '예약됨';
+            if (srv === '취소됨') state = '보류';
+            else if (!locallyHeld) state = srv;
+            else {
+              const primary = jobInfo(jobId);
+              const effPrimaryStatus = primary ? primary.effStatus : local.상태;
+              const isPrimaryStale = primary ? primary.isStale : false;
+              if (isLiveSrv(srv, effPrimaryStatus) && !isPrimaryStale) {
+                const label = local.상태 || '보류';
+                warnings.push(`거둔 판(${label})인데 작업실 서버에는 ${srv}: ${p.계정} · ${dir.name} — 작업실에서 그 작업을 취소하거나(node tools/작업실예약.js 상태), 걸어 둘 판이면 게시결과의 ${label} 줄을 뺀다`);
+                state = srv;
+                if (before) { restoredViaWorkspace = true; restoredRow = primary?.mergedRow || before; restoredJob = job; }
+              }
+            }
+            if (viaWorkspace || state !== '보류') url = job.publicationUrl || (restoredRow ? restoredRow.주소 || null : url);
+            // 서버는 게시됨인데 게시결과에 주소가 없다(11-18 설계 검토 S1) — ③ 「작업실 게시 주소」가 막혔거나 아직 안 돈 판이다. 나간 지 2시간이
+            // 넘어도 비어 있으면 알린다(게시 성과 판정이 이 판을 편에 잇지 못한다). 막힌 까닭은 node tools/작업실예약.js 게시주소(미리 보기)가 보인다.
+            // 게시 완료를 알리는 쪽이 publishedAt을 비워 둘 때가 있다(GPT 검수 GA2) — 그때는 서버가 그 작업을 마지막으로 고친 때(updatedAt), 없으면 예약 시각으로 본다
+            if (viaWorkspace || restoredViaWorkspace) 주소없음경고(restoredRow || local, job);
+          } else if (!job && ['승인 대기', '예약됨'].includes(local.상태)) {
+            warnings.push(`예약됨인데 서버에 없음: ${p.계정} · ${dir.name}`);
+            state = '서버에 없음';
+          }
+          // r2 CA3: 거둔 대표 줄 자신의 작업이 취소됐거나 서버에 없어도, 같은 계정의 앞선 작업실 줄 작업이 서버에 살아 있으면 알린다.
+          // r3 GA1: 장부는 예약됨인데 서버가 취소로 봐 보류가 된 대표 줄도 같다. 자동등록을 멈춘 편의 실패 줄은 보류로 내리기 전에 본다.
+          if (locallyHeld || state === '보류' || (canDemoteOnHold && !ACTIVE_FINAL.has(state))) {
+            const seen = new Set(jobId ? [jobId] : []);
+            for (const row of acctRows) {
+              if (row.방법 !== '작업실' || !row.작업 || seen.has(row.작업)) continue;
+              seen.add(row.작업);
+              const info = jobInfo(row.작업);
+              const r = info.mergedRow;
+              const older = server.jobs.find((j) => j.id === row.작업);
+              const srv = older ? serverState(older) : null;
+              if (!isLiveSrv(srv, info.effStatus) || info.isStale) continue;
+              const label = local.상태 || '보류';
+              if (srv === '예약됨' || srv === '승인 대기') liveBookedRows.push(r);
+              warnings.push(`거둔 판(${label})인데 작업실 서버에는 ${srv}: ${p.계정} · ${dir.name} — 앞선 작업 ${row.작업}이 살아 있다. 작업실에서 그 작업을 취소하거나(node tools/작업실예약.js 상태), 걸어 둘 판이면 게시결과의 ${label} 줄을 뺀다`);
+              // 먼저 만난 「확인 필요」가 뒤의 확정 작업 복원과 판본 무효 검사를 막지 않게 한다(r4 GA2).
+              if (!ACTIVE_FINAL.has(state) || (state === '확인 필요' && srv !== '확인 필요')) {
+                state = srv;
+                restoredViaWorkspace = true;
+                restoredRow = r;
+                restoredJob = older;
+                url = older.publicationUrl || r.주소 || null; // 취소 · 실패한 대표 줄의 옛 주소로 돌아가지 않는다(r4 GA5 · GA8)
+                주소없음경고(r, older);
+              }
+            }
+          }
+        } else if (server && state === '예약됨' && Number.isFinite(at) && at + GRACE_MS < now) {
+          const ids = channelsFor(p.계정, accounts, server);
+          const seen = ids.length ? server.posts.find((post) => ids.includes(post.channelId) && Math.abs(Date.parse(post.publishedAt) - at) <= WINDOW_MS) : null;
+          if (seen) { state = '게시됨'; url = url || seen.url; } else if (ids.length) { unseen = true; const w = `슬롯이 지났는데 나가지 않음: ${p.계정} · ${whenText(at, accounts[p.계정])} · ${dir.name}`; UNSENT_AT.set(w, at); warnings.push(w); }
+        }
+        // 걸린(공개 전) 돌림 판의 판본이 걸린 뒤 무효가 됐거나 다시 구워졌으면 알린다(11-11) — 걸 때는 통과였어도 그 뒤 판본 글 · 영상을 고쳤거나
+        // 다시 받은 검수에서 떨어지면, 그대로 둔 예약이 검수 안 된 영상을 공개한다. 다 걸린 편은 「검사 고칠 것」에 안 잡혀 이 줄이 유일한 알림이다.
+        // 작업실 판은 서버 상태로 본다 — 「승인 대기」도 걸린 판이다(검토 링크를 승인하면 옛 영상이 나간다). 서버가 게시 · 취소로 본 판은 넘긴다.
+        // 앞선 작업실 줄로 되살린 판은 그 줄의 지문 · 게시글로 견준다(r3 GA4).
+        const effViaWorkspace = viaWorkspace || restoredViaWorkspace;
+        const bookedState = effViaWorkspace ? state : local.상태;
+        // r5 GA4 · GA8: 대표로 되살린 줄 하나만이 아니라 서버에 살아 있는 예약 줄을 모두 견준다 — 뒤의 살아 있는 예약 판본만 바뀌어도 빠짐없이 알린다.
+        if ((p.돌림 || p.두채널자동) && Number.isFinite(at) && at > now) {
+          const targets = [];
+          const addTarget = (row, ws) => { if (row && !targets.some((x) => x.row === row || (ws && x.ws && row.작업 && x.row.작업 === row.작업))) targets.push({ row, ws }); };
+          if (['예약됨', '거는 중', ...(effViaWorkspace ? ['승인 대기'] : [])].includes(bookedState)) {
+            addTarget(restoredRow || (viaWorkspace ? jobInfo(local.작업)?.mergedRow : null) || local, effViaWorkspace);
+          }
+          for (const row of liveBookedRows) addTarget(row, true);
+          const replanCmd = p.돌림 ? '「돌림표 --다시 --쓰기」' : '「준비.json 판에서 빼고 두채널편성 --쓰기」';
+          const warnOnce = (w) => { if (!warnings.includes(w)) warnings.push(w); };
+          for (const { row, ws } of targets) {
+            let stale = null;
+            try { stale = bookedVersionProblem(path.join(ROOT, dir.name), prep, p, row, { required, accounts }); } catch { /* 판본을 못 읽으면 넘긴다 */ }
+            // 게시글 · 판본 상태를 못 읽어 견줄 수 없는 것은 「바뀜」이 아니다(11-12 P1-지1) — 다른 줄로 보이고 「내려라」를 말하지 않는다(걸린 뒤 바뀜은 묻지 않고 내리는 걸음이다)
+            if (stale && stale.unreadable) warnOnce(`걸린 돌림 판의 ${stale.text ? '게시글을' : '판본 상태를'} 읽지 못함: ${p.계정} · ${dir.name} · 공개 ${whenText(at, accounts[p.계정])} — 판본 ${stale.key}: ${stale.why}. 예약은 내리지 않는다 — ${stale.file ? `${stale.file}을(를)` : '그 파일을'} 읽히게 고친 뒤 예약 큐를 다시 본다(읽힌 뒤에 「걸린 뒤 바뀜」이 뜨면 그때 내린다)`);
+            else if (stale && ws) warnOnce(`걸린 돌림 판의 판본이 걸린 뒤 바뀜: ${p.계정} · ${dir.name} · 공개 ${whenText(at, accounts[p.계정])} — 판본 ${stale.key}: ${stale.why}. 작업실 판이다 — 공개 전에 운영 사본의 「작업실예약.js 취소 <편>」로 거두고, 판의 「지문」을 새 영상 값으로 고쳐 올리기 전 검사를 받은 뒤 다시 등록한다(현장노트 브라우저_게시#rebook-root-cause)`);
+            else if (stale) warnOnce(`걸린 돌림 판의 판본이 걸린 뒤 바뀜: ${p.계정} · ${dir.name} · 공개 ${whenText(at, accounts[p.계정])} — 판본 ${stale.key}: ${stale.why}. 공개 전에 그 플랫폼 예약을 내리고 「게시장부 끝 --상태 실패 --확인」 → ${replanCmd} → 고친 판으로 다시 건다`);
+          }
+        }
+        // 게시 장부 잠금(11-10, tools/게시장부.js) — 2시간 넘은 「거는 중」은 끊긴 회차다: 그 플랫폼 예약 목록부터 읽고 닫는다
+        if (local.상태 === '거는 중' && now - Date.parse(local.거는중 || 0) > GRACE_MS) {
+          warnings.push(`거는 중이 2시간 넘음: ${p.계정} · ${dir.name} — 그 플랫폼 예약 목록부터 읽고 node tools/게시장부.js 끝 · 풀기`);
+        }
+        // 링크드인 개인 프로필 판(11-29) — 예약함(share/management)으로는 공개를 알 수 없다. 시각이 지난 판은 최근 활동의 실제 글로 닫는다.
+        // 게시결과 주소가 글 주소(feed/update/urn:li:activity:…)가 아니면 게시 성과 판정이 그 글을 편에 잇지 못한다(11-23 ~ 28 다섯 편).
+        if (linkedinTargets.has(p.계정) && DONE.has(local.상태) && Number.isFinite(at) && at + GRACE_MS < now && at > now - 링크드인.LOOKBACK_DAYS * 86400000 && !링크드인.활동번호(local)) {
+          warnings.push(`링크드인 판 시각이 지났는데 실제 글 주소가 없음: ${p.계정} · ${whenText(at, accounts[p.계정])} · ${dir.name} — node tools/링크드인공개확인.js --실행으로 닫는다`);
+        }
+        // 슬롯을 놓쳐 다른 날 손으로 올린 판은 게시결과의 실제 시각으로 센다(10-27 — 10-26 22:00 간체 판이 10-27 01:14에 나갔는데 10-26 칸에 잡혀 10-27 칸이 비어 보였다).
+        // 앞선 작업실 작업으로 되살린 판은 그 줄의 방법 · 시각으로 센다 — 대표 크롬 실패 줄의 옛 시각이 섞이지 않게(r4 GA3)
+        const effRow = restoredRow || local;
+        const effMethod = effViaWorkspace ? '작업실' : (effRow.방법 || null);
+        const posted = DONE.has(state) && !effMethod?.startsWith?.('작업실') && Number.isFinite(Date.parse(effRow.시각 || '')) ? effRow.시각 : null;
+        return { account: p.계정, platform: accounts[p.계정]?.platform || null, time: posted || p.시각 || null, state: state || null, method: effMethod, url, unseen,
+          ...(p.돌림 ? { rotation: true } : {}) };
+      });
+      // 2패스(r2 CA8 · r3 GA2 · CA3): 자동등록을 멈춘 편에서 서버 대조 뒤에도 활성인 판이 이 묶음에 하나도 없으면 「실패」만 남은 판도 거둔 빈 칸(보류)으로 센다.
+      // 활성 판이 섞여 있으면 실패 판은 실패로 남겨 사람이 다시 걸지 보게 한다. 걸 판과 지난 슬롯 경고는 그렇게 정해진 상태로 본다.
+      const groupActive = states.some((s) => ACTIVE_FINAL.has(s.state));
+      for (const [n, i] of indices.entries()) {
+        const s = states[n];
+        const p = prep.판[i];
+        if (!groupActive && demotable.has(i)) s.state = '보류';
+        if (DONE.has(s.state) || s.state === '보류') continue;
+        if (!(Date.parse(p.시각) < now)) pending.add(i);
+        // 거둔 판은 슬롯이 지나도 알리지 않는다. 실패, 서버에 없음, 미예약은 그대로 알린다.
+        const at = Date.parse(p.시각 || (done.get(p.계정) || {}).시각 || '');
+        if (Number.isFinite(at) && at + GRACE_MS < now && at > now - LOOKBACK_DAYS * 86400000) {
+          warnings.push(`슬롯이 지났는데 예약도 게시도 안 됨: ${p.계정} · ${whenText(at, accounts[p.계정])} · ${dir.name}`);
+        }
+      }
+      resolved.push({ brand, indices, states, warnings });
+    }
     const needsBooking = pending.size > 0;
     const check = checkOf(prep, needsBooking);
     const added = addedAfterCheck(prep, path.join(ROOT, dir.name), pending);
@@ -333,90 +543,10 @@ function collect(server, accounts, now) {
         return { account: p?.계정 || null, time: p?.시각 || null, blog: ['naver-blog', 'tistory'].includes(plat) };
       })
       : [];
-    const groups = { [prep.브랜드]: [], SHIFT: [] };
-    for (const p of prep.판 || []) (String(p.계정 || '').startsWith('shift-') ? groups.SHIFT : groups[prep.브랜드]).push(p);
-    for (const [brand, plates] of Object.entries(groups)) {
-      if (!plates.length) continue;
-      const warnings = [];
-      const states = plates.map((p) => {
-        const local = done.get(p.계정) || {};
-        const at = Date.parse(p.시각 || local.시각 || '');
-        // 거둔 판(보류 · 지움)은 이 표에서 모두 「보류」다 — 걸 판 · 빈 칸 · 지난 슬롯 셈이 한 가지로 본다
-        let state = WITHDRAWN.has(local.상태) ? '보류' : local.상태;
-        let url = local.주소 || null;
-        let unseen = false; // 서버 수집기가 그 채널을 보는데 슬롯 뒤 공개 게시물이 없다(업로드표 「!」)
-        if (server && local.방법 === '작업실') {
-          const job = server.jobs.find((j) => j.id === local.작업);
-          // 게시물 ID까지 적힌 「게시됨」은 공개를 직접 확인한 판 — 서버가 「확인 필요」로 내려도 그대로 둔다(10-27 관용구 퀴즈 #6 유튜브: AI 표시 비교 오판으로 unknown).
-          const confirmed = local.상태 === '게시됨' && local.게시물ID;
-          // 검토 링크를 승인해도 서버는 내보내는 순간까지 reviewWaiting을 남긴다 — 게시결과에 「승인」을 적은 「예약됨」은 예약됨으로 센다(10-27 E4 · B8).
-          const approved = local.상태 === '예약됨' && local.승인;
-          if (job && !confirmed) {
-            state = serverState(job); if (approved && state === '승인 대기') state = '예약됨'; url = job.publicationUrl || url;
-            // 서버는 게시됨인데 게시결과에 주소가 없다(11-18 설계 검토 S1) — ③ 「작업실 게시 주소」가 막혔거나 아직 안 돈 판이다. 나간 지 2시간이
-            // 넘어도 비어 있으면 알린다(게시 성과 판정이 이 판을 편에 잇지 못한다). 막힌 까닭은 node tools/작업실예약.js 게시주소(미리 보기)가 보인다.
-            // 게시 완료를 알리는 쪽이 publishedAt을 비워 둘 때가 있다(GPT 검수 GA2) — 그때는 서버가 그 작업을 마지막으로 고친 때(updatedAt), 없으면 예약 시각으로 본다
-            const publishedAt = Date.parse(job.publishedAt || job.updatedAt || job.scheduledAt || '');
-            if (state === '게시됨' && !local.주소 && !local.게시물ID && Number.isFinite(publishedAt) && publishedAt + GRACE_MS < now) {
-              warnings.push(`서버는 게시됨인데 게시결과에 주소가 없음: ${p.계정} · ${dir.name} — node tools/작업실예약.js 게시주소로 까닭을 본다`);
-            }
-          }
-          else if (!job && ['승인 대기', '예약됨'].includes(local.상태)) {
-            warnings.push(`예약됨인데 서버에 없음: ${p.계정} · ${dir.name}`);
-            state = '서버에 없음';
-          }
-        } else if (server && state === '예약됨' && Number.isFinite(at) && at + GRACE_MS < now) {
-          const ids = channelsFor(p.계정, accounts, server);
-          const seen = ids.length ? server.posts.find((post) => ids.includes(post.channelId) && Math.abs(Date.parse(post.publishedAt) - at) <= WINDOW_MS) : null;
-          if (seen) { state = '게시됨'; url = url || seen.url; } else if (ids.length) { unseen = true; const w = `슬롯이 지났는데 나가지 않음: ${p.계정} · ${whenText(at, accounts[p.계정])} · ${dir.name}`; UNSENT_AT.set(w, at); warnings.push(w); }
-        }
-        // 작업실 줄 뒤에 거둔 줄을 덧붙인 판(11-11 P3-4) — 거둔 줄에는 「방법: 작업실」이 없어 위 서버 대조를 건너뛴다. 그 계정의 앞선 작업실
-        // 줄의 작업이 서버에 살아 있으면(예약 · 승인 대기 · 게시됨) 장부는 거뒀는데 글은 나간다 — 서버 상태로 보이고 알린다.
-        if (server && WITHDRAWN.has(local.상태)) {
-          const before = (result.판 || []).filter((r) => r && r.계정 === p.계정 && r !== local && r.방법 === '작업실' && r.작업).pop();
-          const job = before ? server.jobs.find((j) => j.id === before.작업) : null;
-          const alive = job ? serverState(job) : null;
-          if (alive && ['승인 대기', '예약됨', '게시됨'].includes(alive)) {
-            warnings.push(`거둔 판(${local.상태})인데 작업실 서버에는 ${alive}: ${p.계정} · ${dir.name} — 작업실에서 그 작업을 취소하거나(node tools/작업실예약.js 상태), 걸어 둘 판이면 게시결과의 ${local.상태} 줄을 뺀다`);
-            state = alive;
-            url = job.publicationUrl || url;
-          }
-        }
-        // 걸린(공개 전) 돌림 판의 판본이 걸린 뒤 무효가 됐거나 다시 구워졌으면 알린다(11-11) — 걸 때는 통과였어도 그 뒤 판본 글 · 영상을 고쳤거나
-        // 다시 받은 검수에서 떨어지면, 그대로 둔 예약이 검수 안 된 영상을 공개한다. 다 걸린 편은 「검사 고칠 것」에 안 잡혀 이 줄이 유일한 알림이다.
-        // 작업실 판은 서버 상태로 본다 — 「승인 대기」도 걸린 판이다(검토 링크를 승인하면 옛 영상이 나간다). 서버가 게시 · 취소로 본 판은 넘긴다.
-        const viaWorkspace = local.방법 === '작업실' && Boolean(local.작업);
-        const bookedState = viaWorkspace ? state : local.상태;
-        if ((p.돌림 || p.두채널자동) && ['예약됨', '거는 중', ...(viaWorkspace ? ['승인 대기'] : [])].includes(bookedState) && Number.isFinite(at) && at > now) {
-          let stale = null;
-          try { stale = bookedVersionProblem(path.join(ROOT, dir.name), prep, p, local, { required, accounts }); } catch { /* 판본을 못 읽으면 넘긴다 */ }
-          // 게시글 · 판본 상태를 못 읽어 견줄 수 없는 것은 「바뀜」이 아니다(11-12 P1-지1) — 다른 줄로 보이고 「내려라」를 말하지 않는다(걸린 뒤 바뀜은 묻지 않고 내리는 걸음이다)
-          const replanCmd = p.돌림 ? '「돌림표 --다시 --쓰기」' : '「준비.json 판에서 빼고 두채널편성 --쓰기」';
-          if (stale && stale.unreadable) warnings.push(`걸린 돌림 판의 ${stale.text ? '게시글을' : '판본 상태를'} 읽지 못함: ${p.계정} · ${dir.name} · 공개 ${whenText(at, accounts[p.계정])} — 판본 ${stale.key}: ${stale.why}. 예약은 내리지 않는다 — ${stale.file ? `${stale.file}을(를)` : '그 파일을'} 읽히게 고친 뒤 예약 큐를 다시 본다(읽힌 뒤에 「걸린 뒤 바뀜」이 뜨면 그때 내린다)`);
-          else if (stale && viaWorkspace) warnings.push(`걸린 돌림 판의 판본이 걸린 뒤 바뀜: ${p.계정} · ${dir.name} · 공개 ${whenText(at, accounts[p.계정])} — 판본 ${stale.key}: ${stale.why}. 작업실 판이다 — 공개 전에 운영 사본의 「작업실예약.js 취소 <편>」로 거두고, 판의 「지문」을 새 영상 값으로 고쳐 올리기 전 검사를 받은 뒤 다시 등록한다(현장노트 브라우저_게시#rebook-root-cause)`);
-          else if (stale) warnings.push(`걸린 돌림 판의 판본이 걸린 뒤 바뀜: ${p.계정} · ${dir.name} · 공개 ${whenText(at, accounts[p.계정])} — 판본 ${stale.key}: ${stale.why}. 공개 전에 그 플랫폼 예약을 내리고 「게시장부 끝 --상태 실패 --확인」 → ${replanCmd} → 고친 판으로 다시 건다`);
-        }
-        // 게시 장부 잠금(11-10, tools/게시장부.js) — 2시간 넘은 「거는 중」은 끊긴 회차다: 그 플랫폼 예약 목록부터 읽고 닫는다
-        if (local.상태 === '거는 중' && now - Date.parse(local.거는중 || 0) > GRACE_MS) {
-          warnings.push(`거는 중이 2시간 넘음: ${p.계정} · ${dir.name} — 그 플랫폼 예약 목록부터 읽고 node tools/게시장부.js 끝 · 풀기`);
-        }
-        // 보류 · 취소됨은 일부러 거둔 판이라 나가지 않는 게 맞다(12-13 거둔 녹틴괜찮아 편이 슬롯 2시간 뒤 매일 경고로 뜸). 실패 · 서버에 없음 · 미예약은 그대로 알린다.
-        if (Number.isFinite(at) && at + GRACE_MS < now && at > now - LOOKBACK_DAYS * 86400000 && !DONE.has(state) && state !== '보류' && state !== '취소됨') {
-          warnings.push(`슬롯이 지났는데 예약도 게시도 안 됨: ${p.계정} · ${whenText(at, accounts[p.계정])} · ${dir.name}`);
-        }
-        // 링크드인 개인 프로필 판(11-29) — 예약함(share/management)으로는 공개를 알 수 없다. 시각이 지난 판은 최근 활동의 실제 글로 닫는다.
-        // 게시결과 주소가 글 주소(feed/update/urn:li:activity:…)가 아니면 게시 성과 판정이 그 글을 편에 잇지 못한다(11-23 ~ 28 다섯 편).
-        if (linkedinTargets.has(p.계정) && DONE.has(local.상태) && Number.isFinite(at) && at + GRACE_MS < now && at > now - 링크드인.LOOKBACK_DAYS * 86400000 && !링크드인.활동번호(local)) {
-          warnings.push(`링크드인 판 시각이 지났는데 실제 글 주소가 없음: ${p.계정} · ${whenText(at, accounts[p.계정])} · ${dir.name} — node tools/링크드인공개확인.js --실행으로 닫는다`);
-        }
-        // 슬롯을 놓쳐 다른 날 손으로 올린 판은 게시결과의 실제 시각으로 센다(10-27 — 10-26 22:00 간체 판이 10-27 01:14에 나갔는데 10-26 칸에 잡혀 10-27 칸이 비어 보였다).
-        const posted = DONE.has(state) && !local.방법?.startsWith?.('작업실') && Number.isFinite(Date.parse(local.시각 || '')) ? local.시각 : null;
-        return { account: p.계정, platform: accounts[p.계정]?.platform || null, time: posted || p.시각 || null, state: state || null, method: local.방법 || null, url, unseen,
-          ...(p.돌림 ? { rotation: true } : {}) };
-      });
+    for (const { brand, indices, states, warnings } of resolved) {
       // 검사 뒤 판이 더해진 편은 「다시 검사」 — 까닭에 그 판 계정을 적는다(검사 뒤 영상이 바뀐 것과 함께면 둘 다)
-      const plus = added.filter((a) => plates.some((p) => p.계정 === a));
-      const groupPendingRaw = plates.filter((p) => p && !DONE.has(done.get(p.계정)?.상태) && !WITHDRAWN.has(done.get(p.계정)?.상태) && !(Date.parse(p.시각) < now));
+      const plus = added.filter((a) => states.some((p) => p.account === a));
+      const groupPendingRaw = indices.filter((i) => pending.has(i)).map((i) => prep.판[i]);
       let aiBlock = null;
       let groupAiError = null;
       if (aiBundle && groupPendingRaw.length) {
@@ -646,8 +776,8 @@ function trialAccounts(items, accounts, now) {
   });
 }
 
-// 취소된 원고도 칸에는 「만듦」으로 남기되, 거둔 판은 중복 경고에서만 뺀다.
-const NOT_BOOKED = new Set([...WITHDRAWN, '취소됨', '취소', '삭제됨']);
+// 취소됨을 포함한 거둔 판은 모두 보류 칸이다. 옛 취소, 삭제됨 표기도 중복 경고에서 뺀다.
+const NOT_BOOKED = new Set([...QUEUE_WITHDRAWN, '취소', '삭제됨']);
 function doubleBookings(accountList) {
   const out = [];
   for (const row of accountList) {
@@ -842,7 +972,7 @@ function print(report) {
       + (waiting.length ? ` · 아직 못 엶: ${count(waiting.flatMap((p) => p.why.map((w) => ({ w }))), (x) => `${x.w} 확인 전`)}(node tools/돌림표.js가 계정마다 보인다)` : ''));
   }
   if (report.trial?.length) console.log(`  ${trialText(report.trial)}`);
-  console.log(`예약 큐 · 오늘 ${report.today} · ● 채움  ◐ 일부  ○ 승인 대기  ✗ 고칠 것(검사)  × 보류(게시결과 「보류」)  · 빔`);
+  console.log(`예약 큐 · 오늘 ${report.today} · ● 채움  ◐ 일부  ○ 승인 대기  ✗ 고칠 것(검사)  × 보류(새 편 칸)  · 빔`);
   console.log('브랜드'.padEnd(12) + range.map((d) => d.slice(5)).join('  ') + '  비축');
   for (const brand of BRANDS) {
     const b = report.brands[brand];

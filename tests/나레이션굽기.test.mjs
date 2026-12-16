@@ -1,4 +1,4 @@
-// 나레이션 굽기(tools/나레이션굽기.mjs) — 이 컴퓨터의 가짜 Typecast(127.0.0.1)로만 돈다. 진짜 Typecast·크레딧·실제 키 파일 없음.
+// 나레이션 굽기(tools/나레이션굽기.mjs) — 이 컴퓨터의 가짜 Typecast와 ElevenLabs(127.0.0.1)로만 돈다.
 //   미리보기는 아무것도 부르지 않고, --굽기는 캐시에 없는 줄만 산다(같은 요청은 한 번), 다시 굽기는 0줄, 키는 어떤 파일·출력에도 남지 않는다.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,15 +7,21 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import T from '../tools/lib/타입캐스트.cjs';
-import { onsetSeconds, shiftWords, filterFor, loadPlan, readWavMono16, clippedSamples, topPitch, REQUEST_LUFS, PITCH_WARN, SLOW_TEMPO } from '../tools/나레이션굽기.mjs';
+import { onsetSeconds, shiftWords, filterFor, loadPlan, readWavMono16, clippedSamples, topPitch, readElevenKey, REQUEST_LUFS, PITCH_WARN, SLOW_TEMPO } from '../tools/나레이션굽기.mjs';
 
 const run = promisify(execFile);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOOL = path.join(REPO, 'tools', '나레이션굽기.mjs');
+const require = createRequire(import.meta.url);
+const localAssets = require('../tools/lib/마스코트자산.js');
+const assets = fs.existsSync(path.join(REPO, localAssets.오리지널시트)) ? localAssets
+  : require(path.join(require('../tools/lib/공용작업본.js').공용작업본(REPO), 'tools/lib/마스코트자산.js'));
+const EL_KEY = 'test-eleven-' + crypto.randomBytes(12).toString('hex');
 const KEY = 'test-key-' + crypto.randomBytes(12).toString('hex');
 const VOICE = 'tc_5c3c52cb5827e00008dd7f3b';
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); execFileSync('ffprobe', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
@@ -24,8 +30,8 @@ after(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true 
 
 // 가짜 Typecast: 잔량은 보낸 글자만큼 줄고, 말소리 대신 0.25초 무음 + 글 길이만큼 떨리는 소리(44.1kHz 16비트 wav)를 돌려준다.
 // amp가 1을 넘으면 진짜 Typecast처럼 16비트 끝에서 잘라 보낸다.
-function toneWav(text, amp = 0.3) {
-  const rate = 44100, speech = Math.min(3, Math.max(0.6, [...text].length * 0.08)), seconds = speech + 0.6;
+function toneWav(text, amp = 0.3, rate = 44100) {
+  const speech = Math.min(3, Math.max(0.6, [...text].length * 0.08)), seconds = speech + 0.6;
   const n = Math.round(rate * seconds), data = Buffer.alloc(n * 2);
   for (let i = 0; i < n; i++) {
     const t = i / rate, on = t > 0.25 && t < 0.25 + speech ? 1 : 0;
@@ -55,6 +61,35 @@ function mockTypecast() {
   });
   return new Promise((r) => m.server.listen(0, '127.0.0.1', () => { m.origin = 'http://127.0.0.1:' + m.server.address().port; r(m); }));
 }
+function mockEleven() {
+  const m = { requests: [], status: 200 };
+  m.server = http.createServer(async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw);
+    m.requests.push({ url: req.url, method: req.method, type: req.headers['content-type'], body });
+    if (m.delay) await new Promise((r) => setTimeout(r, m.delay));
+    if (m.failAfter && m.requests.length > m.failAfter) m.status = 500;
+    res.writeHead(req.headers['xi-api-key'] === EL_KEY ? m.status : 401, { 'content-type': 'application/json' });
+    if (res.statusCode !== 200) return res.end(JSON.stringify({ message: EL_KEY }));
+    const characters = [...body.text];
+    const wav = Buffer.from(toneWav(body.text, 0.3, 48000).audio, 'base64');
+    const audio = m.requests.length % 2 ? wav.subarray(44) : wav;
+    res.end(JSON.stringify({ audio_base64: audio.toString('base64'), alignment: {
+      characters, character_start_times_seconds: characters.map((_, i) => 0.25 + i / 10),
+      character_end_times_seconds: characters.map((_, i) => 0.25 + (i + 1) / 10),
+    } }));
+  });
+  return new Promise((resolve) => m.server.listen(0, '127.0.0.1', () => {
+    m.origin = 'http://127.0.0.1:' + m.server.address().port;
+    resolve(m);
+  }));
+}
+function fakeEnv(w, tc, el) {
+  return { SYNK_TYPECAST_API: tc.origin, SYNK_TYPECAST_CACHE: w.cache, SYNK_TYPECAST_KEY_FILE: '',
+    SYNK_ELEVENLABS_API: el.origin + '/', SYNK_ELEVENLABS_CACHE: path.join(w.dir, 'eleven'),
+    SYNK_ELEVENLABS_KEY_FILE: '', ELEVENLABS_API_KEY: '' };
+}
 function workspace(planBody) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-narration-test-'));
   dirs.push(dir);
@@ -82,6 +117,309 @@ async function tool(args, env) {
   } catch (e) { return { code: e.code, out: String(e.stdout) + String(e.stderr) }; }
 }
 const filesUnder = (dir) => fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? filesUnder(path.join(dir, e.name)) : [path.join(dir, e.name)]) : [];
+
+test('오리지널 다섯 목소리와 한글 배역은 정본의 합성 설정을 그대로 쓴다', () => {
+  const names = ['몽글', '솔리오', '노야', '유주', '비토'];
+  const ids = ['mongle', 'solio', 'noya', 'yuzu', 'bito'];
+  const w = workspace({ voice: VOICE, lines: ids.flatMap((id, i) => [
+    { id, voice: id, text: '첫 인사' }, { id: names[i], role: names[i], text: '첫 인사' },
+  ]) });
+  const plan = loadPlan(w.planFile);
+  assert.deepEqual(plan.problems, []);
+  const lines = plan.versions[0].lines;
+  for (const [i, id] of ids.entries()) {
+    const { voice, 이름 } = assets.오리지널목소리정보(id), p = voice.params;
+    const line = lines[2 * i], role = lines[2 * i + 1];
+    assert.deepEqual(line.voice, { id: voice.voiceId, name: 이름, character: id, provider: voice.provider, canonVoice: voice });
+    assert.equal(role.character, id);
+    assert.deepEqual(role.req, line.req);
+    assert.equal(line.key, crypto.createHash('sha256').update(JSON.stringify(line.req)).digest('hex').slice(0, 32));
+    assert.equal(line.settings.model, voice.model);
+    if (voice.provider === 'elevenlabs') {
+      assert.equal(line.legacyKey, null);
+      assert.deepEqual(line.req, { provider: 'elevenlabs', model_id: voice.model, voice_id: voice.voiceId, text: '첫 인사',
+        language_code: 'ko', output_format: 'pcm_48000',
+        voice_settings: { stability: p.stability, similarity_boost: p.similarityBoost, style: p.style, speed: p.speed } });
+    } else {
+      assert.equal(line.req.voice_id, voice.voiceId);
+      assert.equal(line.req.model, voice.model);
+      assert.equal(line.req.output.target_lufs, -26);
+      assert.equal(line.req.output.audio_tempo, p.tempo);
+      assert.equal(line.settings.intensity, p.emotionIntensity ?? 1);
+      assert.equal(line.settings.emotion, p.emotionType === 'smart' ? 'smart' : p.emotionPreset);
+      assert.equal(line.req.prompt.emotion_type, p.emotionType);
+    }
+  }
+});
+
+test('강제 목소리, 줄 캐릭터, 목소리, 배역과 기본값 순서로 고르고 판과 줄의 설정을 우선한다', () => {
+  const w = workspace({ voice: VOICE, voices: { 솔리오: { 캐릭터: '유주' } }, requestLufs: -30,
+    versions: { test: { defaults: { model: 'ssfm-v30', tempo: 1.1, style: 0.3 }, lines: [
+      { id: 'a', text: 'a', 캐릭터: '비토', voice: 'solio', role: '솔리오', smart: false, intensity: 0.8 },
+      { id: 'b', text: 'b', voice: { character: 'solio', 이름: '목소리' }, role: '솔리오', lang: 'en-US', emotion: 'calm',
+        tempo: 0.9, similarity_boost: 0.7, stability: 0, style: 0 },
+      { id: 'c', text: 'c', role: '솔리오' }, { id: 'd', text: 'd', role: '해설' },
+      { id: 'e', text: 'e', voice: { id: 'noya' }, model: 'custom' },
+    ] } } });
+  const plan = loadPlan(w.planFile);
+  assert.deepEqual(plan.problems, []);
+  const [a, b, c, d, e] = plan.versions[0].lines;
+  assert.deepEqual([a.character, b.character, c.character, d.character, e.character], ['bito', 'solio', 'yuzu', null, 'noya']);
+  assert.deepEqual([a.req.prompt.emotion_preset, a.req.prompt.emotion_intensity, a.req.output.target_lufs], ['normal', 0.8, -26]);
+  assert.deepEqual([b.voice.name, b.req.language_code, b.req.model_id], ['목소리', 'en-US', 'eleven_v4']);
+  assert.deepEqual(b.req.voice_settings, { stability: 0, similarity_boost: 0.7, style: 0, speed: 0.9 });
+  assert.deepEqual([c.settings.tempo, d.req.output.target_lufs, e.settings.model, e.settings.style], [1.1, -30, 'custom', 0.3]);
+  for (const l of loadPlan(w.planFile, { voice: VOICE + ':강제' }).versions[0].lines) {
+    assert.deepEqual(l.voice, { id: VOICE, name: '강제', provider: 'typecast', character: null });
+    assert.equal(l.character, null);
+  }
+  assert.throws(() => loadPlan(w.planFile, { voice: '미등록' }), /목소리 id 모양이 아닙니다.*오리지널 5종/);
+  const bad = workspace({ voice: '노야', lines: [{ id: 'x', text: 'x', lang: ' ', tempo: 3, speed: 0.9, smart: true }] });
+  const errors = loadPlan(bad.planFile).problems.join('\n');
+  for (const pattern of [/lang/, /tempo/, /speed 감속/]) assert.match(errors, pattern);
+  assert.doesNotMatch(errors, /smart 감정|모르는 언어/);
+});
+
+test('r2 CA4·CA6: ElevenLabs 줄은 tempo 0.7~1.2만 받고, 오리지널 목소리 이름은 대소문자·공백을 가리지 않는다', () => {
+  const ids = ['mongle', 'solio', 'noya', 'yuzu', 'bito'];
+  const elevenId = ids.find((id) => assets.오리지널목소리정보(id).voice.provider === 'elevenlabs');
+  assert.ok(elevenId, 'ElevenLabs 오리지널 목소리가 하나는 있다');
+  const tempoErrors = (tempo) => loadPlan(workspace({ voice: elevenId, lines: [{ id: 'x', text: '가', tempo }] }).planFile).problems.join('\n');
+  for (const tempo of [0.69, 1.21, 1.5, 0.5]) assert.match(tempoErrors(tempo), /ElevenLabs tempo\(speed\)는 0\.7~1\.2/, String(tempo));
+  for (const tempo of [0.7, 1, 1.2]) assert.doesNotMatch(tempoErrors(tempo), /tempo/, String(tempo));
+
+  const plan = loadPlan(workspace({ voice: VOICE, lines: [{ id: 'a', voice: ' Solio ', text: '가' }, { id: 'b', voice: 'solio', text: '가' }] }).planFile);
+  assert.deepEqual(plan.problems, []);
+  const [a, b] = plan.versions[0].lines;
+  assert.equal(a.character, 'solio');
+  assert.deepEqual(a.voice, b.voice);
+});
+
+test('r3 GA7 · CA9: 숫자가 아닌 tempo는 계획에서, 숫자가 아닌 --최대는 사기 전에 막는다', async () => {
+  for (const voice of [VOICE, 'solio']) for (const tempo of [true, [1], '1', null]) {
+    const { problems } = loadPlan(workspace({ voice, lines: [{ id: 'x', text: '가', tempo }] }).planFile);
+    // ElevenLabs 정본 줄의 null은 「정하지 않음」이라 정본 속도를 쓴다
+    if (tempo === null && voice === 'solio') assert.deepEqual(problems, []);
+    else assert.match(problems.join('\n'), /tempo는 숫자여야 함/, `${voice} ${JSON.stringify(tempo)}`);
+  }
+  const w = workspace({ voice: VOICE, lines: [{ id: 'x', text: '가' }] });
+  for (const max of ['', ' ', 'abc', 'NaN', '-5', 'Infinity']) {
+    const r = await tool([w.planFile, '--굽기', '--최대', max], { SYNK_TYPECAST_API: 'http://127.0.0.1:9', SYNK_TYPECAST_CACHE: w.cache, SYNK_TYPECAST_KEY_FILE: '' });
+    assert.equal(r.code, 1, max);
+    assert.match(r.out, /--최대/, JSON.stringify(max));
+  }
+});
+
+test('r3 GA6: 같은 ElevenLabs 줄을 두 실행이 함께 구워도 한 번만 사고 캐시를 같이 쓴다',
+  { skip: !hasFfmpeg && 'ffmpeg 없음', timeout: 120000 }, async (t) => {
+    const tc = await mockTypecast(), el = await mockEleven();
+    t.after(() => { tc.server.close(); el.server.close(); });
+    el.delay = 2500; // 두 실행이 모두 「캐시 없음」으로 본 뒤 겹치게 한다
+    const w = workspace({ voice: 'solio', dsp: false, lines: [{ id: 'one', text: '한 줄' }] });
+    const env = { ...fakeEnv(w, tc, el), ELEVENLABS_API_KEY: EL_KEY };
+    const both = await Promise.all(['a', 'b'].map((out) => tool([w.planFile, '--굽기', '--json', '--출력', out], env)));
+    for (const r of both) assert.equal(r.code, 0, r.out);
+    assert.equal(el.requests.length, 1);
+    assert.deepEqual(both.map((r) => JSON.parse(r.out).purchase.bought).sort(), [0, 1]);
+    const [line] = loadPlan(w.planFile).versions[0].lines;
+    const file = path.join(env.SYNK_ELEVENLABS_CACHE, line.voice.id, line.key);
+    assert.ok(readWavMono16(file + '.wav').x.length > 0);
+    assert.equal(JSON.parse(fs.readFileSync(file + '.json', 'utf8')).key, line.key);
+    assert.deepEqual(filesUnder(env.SYNK_ELEVENLABS_CACHE).filter((f) => /\.(part|lock|stale)$/.test(f)), []);
+    assert.equal(fs.readFileSync(path.join(env.SYNK_ELEVENLABS_CACHE, '구매기록.jsonl'), 'utf8').trim().split('\n').length, 1);
+  });
+
+test('r4 GA4 · GA9: 살아 있는 pid의 묵은 잠금은 지우지 않고 기다리며, 죽은 pid의 묵은 잠금은 바로 치우고 산다',
+  { skip: !hasFfmpeg && 'ffmpeg 없음', timeout: 120000 }, async (t) => {
+    const tc = await mockTypecast(), el = await mockEleven();
+    t.after(() => { tc.server.close(); el.server.close(); });
+    const w = workspace({ voice: 'solio', dsp: false, lines: [{ id: 'one', text: '한 줄' }] });
+    const env = { ...fakeEnv(w, tc, el), ELEVENLABS_API_KEY: EL_KEY };
+    const [line] = loadPlan(w.planFile).versions[0].lines;
+    const file = path.join(env.SYNK_ELEVENLABS_CACHE, line.voice.id, line.key);
+    const lockPath = file + '.wav.lock';
+    fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+    const old = new Date(Date.now() - 300000);
+    const writeLock = (pid) => {
+      const body = JSON.stringify({ token: 'someone-else', pid, at: old.getTime() });
+      fs.writeFileSync(lockPath, body);
+      fs.utimesSync(lockPath, old, old);
+      return body;
+    };
+
+    // 살아 있는 소유자(이 시험 프로세스)의 잠금은 200초가 지나도 지우지 않는다
+    const liveBody = writeLock(process.pid);
+    const running = tool([w.planFile, '--굽기', '--json'], env);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.equal(fs.readFileSync(lockPath, 'utf8'), liveBody, '살아 있는 실행의 잠금은 그대로다');
+    assert.equal(el.requests.length, 0, '잠금을 잡지 못한 동안은 사지 않는다');
+    fs.rmSync(lockPath, { force: true }); // 소유자가 끝내고 풀면 그때 산다
+    const first = await running;
+    assert.equal(first.code, 0, first.out);
+    assert.equal(el.requests.length, 1);
+    assert.ok(!fs.existsSync(lockPath));
+
+    // 죽은 pid의 묵은 잠금은 기다리지 않고 치운 뒤 산다
+    for (const ext of ['.wav', '.json']) fs.rmSync(file + ext, { force: true });
+    writeLock(99999999);
+    const started = Date.now();
+    const second = await tool([w.planFile, '--굽기', '--json'], env);
+    assert.equal(second.code, 0, second.out);
+    assert.equal(JSON.parse(second.out).purchase.bought, 1);
+    assert.equal(el.requests.length, 2);
+    assert.ok(Date.now() - started < 60000, '죽은 실행의 잠금을 190초 기다리지 않는다');
+    assert.deepEqual(filesUnder(env.SYNK_ELEVENLABS_CACHE).filter((f) => /\.(part|lock|stale)$/.test(f)), []);
+  });
+
+test('r3 CA5 · CA6: 섞은 계획은 없는 캐시 폴더를 모두 알리고, ElevenLabs 실패는 줄 id를 말하며 앞서 산 줄은 남긴다', async (t) => {
+  const tc = await mockTypecast(), el = await mockEleven();
+  t.after(() => { tc.server.close(); el.server.close(); });
+  const w = workspace({ lines: [{ id: 'm', voice: VOICE, text: '하나' }, { id: 's', voice: 'solio', text: '둘' }] });
+  const env = { ...fakeEnv(w, tc, el), ELEVENLABS_API_KEY: EL_KEY };
+  const preview = await tool([w.planFile], env);
+  assert.ok(preview.out.includes(`없습니다: ${w.cache}`) && preview.out.includes(`없습니다: ${env.SYNK_ELEVENLABS_CACHE}`), preview.out);
+  fs.writeFileSync(w.planFile, JSON.stringify({ voice: 'solio', lines: [{ id: 'ok1', text: '하나' }, { id: 'bad2', text: '둘' }] }));
+  el.failAfter = 1;
+  const r = await tool([w.planFile, '--굽기'], env);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /ElevenLabs 줄 bad2: ElevenLabs 합성 실패\(HTTP 500\)/);
+  assert.equal(filesUnder(env.SYNK_ELEVENLABS_CACHE).filter((f) => f.endsWith('.wav')).length, 1);
+  assert.deepEqual(filesUnder(env.SYNK_ELEVENLABS_CACHE).filter((f) => /\.(part|lock)$/.test(f)), []);
+});
+
+test('r2 CA2: --일레븐키파일을 명시하면 ELEVENLABS_API_KEY가 함께 있어도 파일 키를 쓴다', () => {
+  const w = workspace({ lines: [] });
+  const file = path.join(w.dir, 'eleven.txt');
+  fs.writeFileSync(file, '# 주석\nfile-key-123\n');
+  const env = { ELEVENLABS_API_KEY: 'env-key-456', SYNK_ELEVENLABS_API: 'https://api.elevenlabs.io' };
+  assert.equal(readElevenKey({ explicit: file, env }), 'file-key-123');
+  assert.equal(readElevenKey({ env: { ...env, SYNK_ELEVENLABS_KEY_FILE: file } }), 'file-key-123', '환경변수로 지정한 키 파일도 먼저다');
+  assert.equal(readElevenKey({ env }), 'env-key-456', '파일을 지정하지 않았을 때만 환경변수 키');
+  assert.throws(() => readElevenKey({ explicit: path.join(w.dir, 'missing.txt'), env }), /키 파일이 없습니다/);
+});
+
+test('두 가짜 서버에서 다섯 목소리를 굽고 기동음과 낱말을 확인한 뒤 키 없이 캐시만으로 다시 굽는다',
+  { skip: !hasFfmpeg && 'ffmpeg 없음', timeout: 180000 }, async (t) => {
+    const tc = await mockTypecast(), el = await mockEleven();
+    t.after(() => { tc.server.close(); el.server.close(); });
+    const w = workspace({ lines: [
+      { id: 'm', character: 'mongle', text: '시작해 볼까', speed: 1.1, cut: 0.45 },
+      { id: 's1', role: '솔리오', text: '첫  인사' },
+      { id: 's2', voice: { character: 'solio' }, text: '둘째 인사' },
+      { id: 'n', 캐릭터: '노야', text: '노야 차례', speed: 1.2 },
+      { id: 'y', voice: { 캐릭터: '유주' }, text: '유주 차례' },
+      { id: 'b1', role: 'bito', text: '첫 인사' },
+      { id: 'b2', role: '비토', text: '둘째 인사' },
+    ] });
+    const env = fakeEnv(w, tc, el);
+    const elKey = path.join(w.dir, 'eleven-key.txt');
+    fs.writeFileSync(elKey, '# 주석\nold-key\n\n' + EL_KEY + '\n  # 끝\n');
+    const lines = loadPlan(w.planFile).versions[0].lines;
+    const tcLines = [lines[0], lines[4], lines[5], lines[6]], elLines = lines.slice(1, 4);
+    tc.plan = 1000 + tcLines.reduce((sum, l) => sum + l.chars, 0);
+    const total = lines.reduce((sum, l) => sum + l.chars, 0);
+    const capped = await tool([w.planFile, '--굽기', '--최대', String(total - 1)], env);
+    assert.match(capped.out, /상한/);
+    assert.deepEqual([tc.subs, tc.tts, el.requests.length], [0, 0, 0]);
+    const first = await tool([w.planFile, '--굽기', '--키파일', w.key, '--일레븐키파일', elKey, '--json'], env);
+    assert.equal(first.code, 0, first.out);
+    const { purchase } = JSON.parse(first.out);
+    assert.deepEqual([purchase.bought, purchase.chars, tc.subs], [7, total, 2]);
+    assert.deepEqual(tc.bodies, tcLines.map((l) => l.req));
+    assert.deepEqual(el.requests, elLines.map(({ req }) => ({
+      url: '/v1/text-to-speech/' + req.voice_id + '/with-timestamps?output_format=pcm_48000',
+      method: 'POST', type: 'application/json',
+      body: { text: req.text, language_code: req.language_code, model_id: req.model_id, voice_settings: req.voice_settings },
+    })));
+    const elCache = env.SYNK_ELEVENLABS_CACHE;
+    const purchases = fs.readFileSync(path.join(elCache, '구매기록.jsonl'), 'utf8').trim().split('\n').map((s) => JSON.parse(s));
+    assert.deepEqual(purchases.map((p) => [p.provider, p.character, p.key, p.id, p.chars]),
+      elLines.map((l) => ['elevenlabs', l.character, l.key, l.id, l.chars]));
+    const cached = path.join(elCache, lines[1].voice.id, lines[1].key);
+    assert.deepEqual(JSON.parse(fs.readFileSync(cached + '.json', 'utf8')).words, [
+      { text: '첫', start: 0.25, end: 0.35 }, { text: '인사', start: 0.55, end: 0.75 },
+    ]);
+    for (const l of elLines) {
+      const wav = path.join(elCache, l.voice.id, l.key + '.wav');
+      assert.deepEqual(fs.readFileSync(wav), Buffer.from(toneWav(l.text, 0.3, 48000).audio, 'base64'));
+    }
+    const profiles = ['typecast_clean', 'glass_jarvis', 'glass_jarvis', 'noya_velvet', 'typecast_clean', 'helmet_visor', 'helmet_visor'];
+    for (const [i, l] of lines.entries()) {
+      const output = path.join(w.dir, 'vo', l.id);
+      const meta = JSON.parse(fs.readFileSync(output + '.json', 'utf8'));
+      const ping = ['s1', 'b1'].includes(l.id);
+      assert.deepEqual(meta.dsp, { profile: profiles[i], character: l.character, ping });
+      assert.deepEqual([meta.source.provider, meta.source.character], [l.voice.provider, l.character]);
+      const buf = fs.readFileSync(output + '.wav'), fmt = buf.indexOf('fmt ') + 8;
+      assert.deepEqual([buf.readUInt16LE(fmt), buf.readUInt16LE(fmt + 2), buf.readUInt32LE(fmt + 4), buf.readUInt16LE(fmt + 14)], [1, 1, 48000, 16]);
+      assert.deepEqual(meta.words.map((word) => word.text), l.text.split(/\s+/));
+      if (ping) {
+        assert.equal(onsetSeconds(readWavMono16(output + '.wav')), 0);
+        assert.ok(Math.abs(meta.words[0].start - (l.id === 's1' ? 0.4 : 0.43)) <= 0.02);
+      }
+      if (l.id === 'm') assert.equal(meta.dur, 0.45);
+      if (l.id === 'n') assert.ok(meta.dur > 0.5 && meta.dur < 0.64, String(meta.dur));
+    }
+    fs.unlinkSync(w.key);
+    fs.unlinkSync(elKey);
+    const second = await tool([w.planFile, '--굽기', '--json'], env);
+    assert.equal(second.code, 0, second.out);
+    assert.equal(JSON.parse(second.out).purchase.bought, 0);
+    assert.deepEqual([tc.subs, tc.tts, el.requests.length], [2, 4, 3]);
+    for (const secret of [KEY, EL_KEY]) {
+      assert.ok(!(first.out + second.out + capped.out).includes(secret));
+      for (const f of filesUnder(w.dir)) assert.ok(!fs.readFileSync(f).includes(secret), f);
+    }
+    assert.equal(filesUnder(w.dir).filter((f) => f.endsWith('.part')).length, 0);
+  });
+
+test('같은 원음의 기동음과 DSP를 줄마다 바꾸고 계획 전체의 DSP도 끌 수 있다',
+  { skip: !hasFfmpeg && 'ffmpeg 없음', timeout: 120000 }, async (t) => {
+    const tc = await mockTypecast(), el = await mockEleven();
+    t.after(() => { tc.server.close(); el.server.close(); });
+    const plan = { voice: '솔리오', lines: [
+      { id: 'a', text: '같은 원음', 기동음: false },
+      { id: 'b', text: '같은 원음', ping: true },
+      { id: 'c', text: '같은 원음', dsp: false },
+      { id: 'd', text: '다른 원음', character: 'noya', speed: 1.8 },
+    ] };
+    const w = workspace(plan);
+    const env = fakeEnv(w, tc, el);
+    env.SYNK_ELEVENLABS_CACHE = ''; // 부모 환경에 실제 캐시가 지정돼 있어도 시험 폴더 안의 기본 경로만 쓴다.
+    const read = (id) => JSON.parse(fs.readFileSync(path.join(w.dir, 'vo', id + '.json'), 'utf8'));
+    const baked = await tool([w.planFile, '--굽기'], { ...env, ELEVENLABS_API_KEY: EL_KEY });
+    assert.equal(baked.code, 0, baked.out);
+    assert.ok(!baked.out.includes(EL_KEY));
+    assert.deepEqual([read('a').dsp.ping, read('b').dsp.ping, read('c').dsp], [false, true, undefined]);
+    assert.ok(read('d').dur > 0.32 && read('d').dur < 0.46, String(read('d').dur));
+    assert.ok(fs.existsSync(path.join(w.dir, 'elevenlabs-cache', '구매기록.jsonl')));
+    fs.writeFileSync(w.planFile, JSON.stringify({ ...plan, dsp: false }));
+    const edited = await tool([w.planFile, '--다듬기'], { ...env, SYNK_PYTHON_EXE: path.join(w.dir, 'no-python') });
+    assert.equal(edited.code, 0, edited.out);
+    for (const { id } of plan.lines) assert.equal(read(id).dsp, undefined);
+    assert.deepEqual([tc.subs, tc.tts, el.requests.length], [0, 0, 2]);
+  });
+
+test('ElevenLabs 단독 계획은 기본 키를 보호하고 401 응답 본문을 감추며 Typecast를 부르지 않는다', async (t) => {
+  const tc = await mockTypecast(), el = await mockEleven();
+  t.after(() => { tc.server.close(); el.server.close(); });
+  const w = workspace({ voice: 'solio', lines: [{ id: 'one', text: '한 줄' }] });
+  const env = fakeEnv(w, tc, el), args = [w.planFile, '--굽기'];
+  const noKey = await tool(args, env);
+  assert.equal(noKey.code, 1);
+  assert.match(noKey.out, /가짜 ElevenLabs 주소에서는 실제 키 파일을 읽지 않습니다/);
+  const missing = await tool([...args, '--일레븐키파일', path.join(w.dir, 'missing.txt')], env);
+  assert.equal(missing.code, 2);
+  assert.match(missing.out, /ElevenLabs 키 파일이 없습니다/);
+  assert.equal(el.requests.length, 0);
+  el.status = 401;
+  const denied = await tool(args, { ...env, ELEVENLABS_API_KEY: EL_KEY });
+  assert.equal(denied.code, 1);
+  assert.match(denied.out, /ElevenLabs가 키를 거절했습니다\(401\)/);
+  assert.ok(!denied.out.includes(EL_KEY));
+  assert.deepEqual([tc.subs, tc.tts, el.requests.length], [0, 0, 1]);
+  assert.deepEqual(filesUnder(env.SYNK_ELEVENLABS_CACHE), []);
+});
 
 test('요청 본문·캐시 열쇠는 옛 도구(LAB 관용구 나레이션.cjs·미니게임 목소리)와 같은 셈이다', () => {
   // 옛 나레이션.cjs의 request()·hash()를 그대로 옮겨 견준다 — 이 셈이 같아야 옛 원본을 다시 사지 않는다.

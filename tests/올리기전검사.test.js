@@ -2221,3 +2221,142 @@ test('12-09 핵심 등급 GD1 — 형식 미기재 일반 편(LAB_겨울_mn_2026
   assert.deepEqual(짚음('LAB_리벳인사_mn_20261215', '2026-12-15T14:00:00+09:00', { 형식: '오팔린실사' }), []);
   assert.deepEqual(짚음('LAB_리벳인사_mn_20261215', '2026-12-15T14:00:00+09:00', { 형식: 'PULSE실사' }), []);
 });
+
+test('기존 수요일 09시 손글씨 예약은 같은 날 울란바토르 12시 손글씨 칸으로 센다', () => {
+  const T = require('../tools/lib/계정시간.js');
+  const { accounts: 원장 } = require('../docs/마케팅/sns-계정.json');
+  const 계정들 = ['lab-instagram', 'lab-facebook', 'lab-tiktok', 'lab-youtube'];
+  // 원장 배포 시점과 무관하게 개편 시간표에서 예전 예약을 검사한다. 실제 계정의 현지 시간대는 그대로 쓴다.
+  const accounts = Object.fromEntries(계정들.map((계정) => [계정, {
+    timeZone: 원장[계정].timeZone, dailyTimes: ['12:00', '20:00'], dailyFormats: ['이야기', '이야기'],
+    dailyWeekdayFormats: { wed: ['손글씨이름', '이야기'] },
+  }]));
+  for (const [name, day] of [['LAB_손글씨이름_테눈_mn_20261209', '2026-12-16'], ['LAB_손글씨이름_미셸_mn_20261212', '2026-12-23']]) {
+    const time = day + 'T09:00:00+09:00';
+    const plates = 계정들.map((account) => ({ account, time }));
+    for (const { account } of plates) {
+      // 원장에 개편 전 세 칸이 남은 경우에도 기존 예약의 날짜와 형식은 같아야 한다.
+      const 실제 = T.slotAt(time, 원장[account], { 돌아서: true, 열린칸만: true });
+      const 옛시간표 = T.allSlots(원장[account], day).length === 3;
+      assert.equal(실제.day, day);
+      assert.deepEqual(실제.slot, { time: 옛시간표 ? '08:00' : '12:00', format: '손글씨이름' });
+      const 칸 = T.slotAt(time, accounts[account], { 돌아서: true, 열린칸만: true });
+      assert.equal(칸.day, day);
+      assert.deepEqual(칸.slot, { time: '12:00', format: '손글씨이름' });
+    }
+    const 결과 = 검사.slotTimeFindings({ name, accounts, prep: { 브랜드: 'LAB' } }, plates);
+    assert.deepEqual(결과.filter((f) => f.code === 'slot-format-mismatch'), []);
+    assert.equal(결과.length, plates.length);
+    assert.deepEqual(결과.map((f) => f.where).sort(), plates.map((p) => p.account).sort());
+    assert.ok(결과.every((f) => f.level === '확인할 것' && f.code === 'slot-time'));
+  }
+});
+
+test('12-15 LAB 이야기 원본은 이해 시험 정형 기록이 필요하고 「이야기판단」 사유로 넘기지 못한다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audience-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, '게시'));
+  const 검사결과 = (prep = {}, name = 'LAB_가게_mn_20261215') => codes(검사.audienceTestFindings({ name, dir, prep: { 브랜드: 'LAB', ...prep } }));
+  const code = 'lab-story-missing-audience-test';
+  const 없음 = ['고칠 것:' + code];
+  assert.deepEqual(검사결과(), 없음);
+  assert.deepEqual(검사결과({}, 'LAB_가게_mn_20261214'), []);
+  assert.deepEqual(검사결과({}, 'LAB_가게_mn_20261214b'), []);
+  assert.deepEqual(검사결과({}, 'LAB_가게_mn_20261215b'), 없음);
+  assert.deepEqual(검사결과({}, 'LAB_가게_mn_20261215B'), 없음);
+  for (const 계정 of ['lab-instagram', 'lab-facebook', 'lab-tiktok', 'lab-youtube', 'lab-us-youtube']) {
+    assert.deepEqual(검사결과({ 판: [{ 계정: 'lab-jp-instagram', 두채널자동: true }, { 계정, 돌림: true }] }), 없음, 계정);
+    assert.deepEqual(검사결과({ 판: [{ 계정, 두채널자동: true }] }), 없음, 계정);
+  }
+  assert.deepEqual(검사결과({ 원본편: 'LAB_원본', 판: [{ 계정: 'lab-youtube', 돌림: true }] }), []);
+  assert.deepEqual(검사결과({ 판: [{ 계정: 'lab-vn-youtube', 돌림: true }] }), []);
+  for (const 형식 of ['노래', '퀴즈', '손글씨이름', '참여그래픽', '댓글참여', 'PULSE실사', '오팔린실사']) assert.deepEqual(검사결과({ 형식 }), [], 형식);
+  for (const prep of [{ 브랜드: 'PULSE' }, { 나라판본: true }, { 판: [{ 돌림: true }, { 두채널자동: true }] }]) assert.deepEqual(검사결과(prep), [], JSON.stringify(prep));
+  assert.deepEqual(검사결과({ 돌림: { 형식: '이야기', 판본: { US: {} } } }), 없음);
+  assert.deepEqual(검사결과({ 판: [{ 돌림: true }, { 계정: 'lab-instagram' }] }), 없음);
+  // 12-16 r2 GA1: 「이야기판단」 사유가 있어도 확인할 것으로 낮추지 않는다.
+  assert.deepEqual(검사결과({ 이야기판단: { [code]: '짧은사유', 전체: '공통으로 넘기지 않음' } }), 없음);
+  assert.deepEqual(검사결과({ 이야기판단: { [code]: '시험을 생략함' } }), 없음);
+  const [막힘] = 검사.audienceTestFindings({ name: 'LAB_가게_mn_20261215', dir, prep: { 브랜드: 'LAB', 이야기판단: { [code]: '시험을 생략함' } } });
+  assert.equal(막힘.where, '게시/이해시험.json');
+  assert.doesNotMatch(막힘.message, /이야기판단/);
+});
+
+test('이해 시험은 게시/이해시험.json의 1~5 숫자 점수만 인정하고 명단·자유 문장·기준·미실행은 막는다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audience-record-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, '게시'));
+  const 기록파일 = path.join(dir, '게시', '이해시험.json');
+  const 기획파일 = path.join(dir, '기획.md');
+  const 판정 = () => codes(검사.audienceTestFindings({ name: 'LAB_가게_mn_20261215', dir, prep: { 브랜드: 'LAB', 형식: '이야기' } }));
+  const 파일 = (내용) => {
+    fs.rmSync(기획파일, { force: true });
+    fs.writeFileSync(기록파일, typeof 내용 === 'string' ? 내용 : JSON.stringify(내용));
+    return 판정();
+  };
+  const 없음 = ['고칠 것:lab-story-missing-audience-test'];
+
+  // 기획.md 자유 문장만 있고 JSON이 없으면 막는다.
+  fs.rmSync(기록파일, { force: true });
+  for (const 글 of ['## 이해 시험\n- 시험관: sonnet×2, haiku×2', '## 이해 시험\n- 재미 4점', '## 이해 시험\n- 재미: 4\n- 이해: 5', '낯선이시험 결과: 끝까지 시청']) {
+    fs.writeFileSync(기획파일, 글);
+    assert.deepEqual(판정(), 없음, 글);
+  }
+
+  for (const 내용 of [
+    '', '{', 'null', '{}', '[]', '"x"', '"재미 4점"', '[{"재미":4,"이해":4}]', '4',
+    // 명단·문자열 감상·문자열 점수·범위 밖
+    { 시험관: 'sonnet×2, haiku×2' }, { sonnet: { 재미: 4, 이해: 4 } }, { 재미: '4', 이해: '4.5점' },
+    { 재미: 0, 이해: 4 }, { 재미: 6, 이해: 4 }, { 재미: 4, 이해: -1 }, '{"재미":NaN,"이해":4}', { 재미: null, 이해: 4 }, { 재미: true, 이해: 4 },
+    // 한쪽 점수만
+    { 재미: 5 }, { 이해: 4 }, { 평균: 4.3 },
+    // A1·GA2~GA5: 허용 밖 키가 하나라도 있으면 막는다
+    { 실행: false, 재미: 4, 이해: 4 }, { 예시: true, 재미: 4, 이해: 4 }, { 구분: '미실행', 재미: 4, 이해: 4 },
+    { 상태: '예시', 재미: 4, 이해: 4 }, { '재미(미실시)': 4, 이해: 4 }, { '결과 샘플': { 재미: 4, 이해: 4 } },
+    { 판정: '통과', 재미: 4, 이해: 4 }, { status: 'done', 재미: 4, 이해: 4 }, { type: 'real', 재미: 4, 이해: 4 },
+    { 시험관: 'sonnet', 재미: 4, 이해: 4 }, { todo: true, 재미: 4, 이해: 4 }, { 기준: { 재미: 4 }, 재미: 4, 이해: 4 },
+    // 메타 타입
+    { 편: true, 재미: 4, 이해: 4 }, { 메모: { 상태: '예시' }, 재미: 4, 이해: 4 }, { 날짜: 20261215, 재미: 4, 이해: 4 },
+    { 넘김초: -1, 재미: 4, 이해: 4 }, { 넘김초: '끝까지', 재미: 4, 이해: 4 },
+    // 결과 배열 모양
+    { 결과: [] }, { 결과: { 재미: 4, 이해: 4 } }, { 결과: [{ 재미: 4 }] }, { 결과: [{ 재미: 4, 이해: 5 }, { 재미: 4 }] },
+    { 결과: [{ 모델: 'sonnet', 재미: 4, 이해: 5 }] }, { 결과: [{ 예시: true, 재미: 4, 이해: 5 }] }, { 결과: [{ 상태: '대기', 재미: 4, 이해: 5 }] },
+    { 결과: [{ 재미: 4, 이해: 5, 넘김초: -2 }] }, { 결과: [{ 재미: 4, 이해: 5, 한줄: 3 }] }, { 결과: [null] }, { 결과: [[{ 재미: 4, 이해: 5 }]] },
+    { 결과: [{ 재미: 4, 이해: 5 }], 재미: 7 }, { 결과: [{ 재미: 4, 이해: 5 }], 상태: '예시' },
+  ]) assert.deepEqual(파일(내용), 없음, typeof 내용 === 'string' ? 내용 : JSON.stringify(내용));
+
+  for (const 기록 of [
+    { 재미: 4, 이해: 5 }, { 재미: 1, 이해: 4.5, 넘김초: 3.2 }, { 재미: 4, 이해: 4, 넘김초: null },
+    { 편: 'LAB_가게_mn_20261215', 영상: 'out/ig.mp4', 시각: '2026-12-15T10:00:00+09:00', 날짜: '2026-12-15', 메모: '시험 전 줄거리를 설명하지 않음', 재미: 4, 이해: 5 },
+    // A2·GA6: 「시험 전 …하지 않음」 같은 메모 문장은 오탐하지 않는다
+    { 결과: [{ 재미: 4, 이해: 5, 한줄: '반전이 명확함' }], 메모: '시험 전 줄거리를 설명하지 않음, 시험 완료 게시 대기' },
+    { 결과: [{ 재미: 4, 이해: 5, 넘김초: null }, { 재미: 3.5, 이해: 4, 넘김초: 2, 메모: '끝까지 봄' }], 재미: 3.8, 이해: 4.5 },
+  ]) assert.deepEqual(파일(기록), [], JSON.stringify(기록));
+});
+
+test('run()은 LAB 이야기 원본의 이해 시험 기록이 없거나 허용 밖이면 고칠 것, 유효하면 통과시킨다', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'audience-run-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'tools'));
+  const mkt = path.join(root, 'docs', '마케팅');
+  fs.mkdirSync(mkt, { recursive: true });
+  fs.writeFileSync(path.join(mkt, 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': { platform: 'instagram' } } }));
+  const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
+  const code = 'lab-story-missing-audience-test';
+  const 판정 = async (name, 기록, extra = {}) => {
+    const dir = 편만들기(root, name, {
+      브랜드: 'LAB', 슬롯: '2026-12-16', 형식: '이야기', ...extra,
+      판: [{ 계정: 'lab-instagram', 파일: '게시/01/video.mp4', 시각: '2026-12-16T14:00:00+09:00', 게시글: '게시/01/캡션.txt' }],
+    }, { '게시/01/캡션.txt': '가게 이야기', ...(기록 === undefined ? {} : { '게시/이해시험.json': JSON.stringify(기록) }) });
+    const { findings } = await 검사.run(dir, opts);
+    return findings.filter((f) => f.code === code).map((f) => f.level);
+  };
+  assert.deepEqual(await 판정('LAB_없음_20261215', undefined), [규칙.FIX]);
+  assert.deepEqual(await 판정('LAB_사유_20261215', undefined, { 이야기판단: { [code]: '시험을 생략함' } }), [규칙.FIX], 'GA1');
+  for (const [i, 기록] of [
+    { 실행: false, 재미: 4, 이해: 4 }, { 예시: true, 재미: 4, 이해: 4 }, { 구분: '미실행', 재미: 4, 이해: 4 },
+    { 상태: '예시', 재미: 4, 이해: 4 }, { '재미(미실시)': 4, 이해: 4 }, { '결과 샘플': { 재미: 4, 이해: 4 } },
+  ].entries()) assert.deepEqual(await 판정(`LAB_우회${i}_20261215`, 기록), [규칙.FIX], JSON.stringify(기록));
+  assert.deepEqual(await 판정('LAB_점수_20261215', { 재미: 4, 이해: 5 }), []);
+  assert.deepEqual(await 판정('LAB_결과_20261215', { 결과: [{ 재미: 4, 이해: 5, 한줄: '반전이 명확함' }], 메모: '시험 전 줄거리를 설명하지 않음, 시험 완료 게시 대기' }), [], 'A2·GA6·GA7');
+});

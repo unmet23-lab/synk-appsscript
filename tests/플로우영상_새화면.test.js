@@ -59,9 +59,9 @@ test('12-15 Flow 새 화면 — clip.mjs는 /animate일 때만 동영상 · 프�
   const 폴더 = path.join(__dirname, '..', 'tools', '플로우영상');
   const clip = fs.readFileSync(path.join(폴더, 'clip.mjs'), 'utf8');
   assert.match(clip, /panelSel: \(direct \|\| \(selected\(pi, "동영상"\) && selected\(pi, "프레임"\)\)\) && selected\(pi, RATIO\)/);
-  assert.match(clip, /\/720p\/\.test\(chip\) \|\| \(direct && selected\(pi, "720p"\)\)/);
+  assert.match(clip, /\/\(\?<!\[A-Za-z0-9\]\)720p\(\?:\\d\{2,3\}\)\?\(\?:fps\)\?\(\?!\[A-Za-z0-9\]\)\/i\.test\(chip\) \|\| \(direct && selected\(pi, "720p"\)\)/);
   // r3 GB3: 칩에 다른 해상도가 적혀 있으면 창의 720p 선택과 관계없이 내지 않는다 — clip.mjs의 식을 그대로 떼어 돌린다
-  const 식 = /\(plan\.model === L\.OMNI \? (\(\/720p\/.+?\)) : !\/1080p\|4K\/i\.test\(chip\)\)/.exec(clip) || /plan\.model === L\.OMNI \? (\(\/720p\/.+?) : !\/1080p/.exec(clip);
+  const 식 = /plan\.model === L\.OMNI \? (\(\/\(\?<!\[A-Za-z0-9\]\)720p.+?) : !\/\(\?<!\[A-Za-z0-9\]\)\(\?:1080p/.exec(clip);
   assert.ok(식, '해상도 식');
   const 통과 = new Function('chip', 'direct', 'selected', 'pi', `return Boolean(${식[1]});`);
   const 고름 = () => true, 안고름 = () => false;
@@ -69,6 +69,29 @@ test('12-15 Flow 새 화면 — clip.mjs는 /animate일 때만 동영상 · 프�
   assert.equal(통과('Omni 9:16', true, 고름, {}), true, '/animate 칩에 해상도가 없으면 창 선택으로 본다');
   assert.equal(통과('Omni 9:16', false, 고름, {}), false);
   for (const 칩 of ['Omni 1080p', 'Omni 4K', 'Omni 4k', 'Omni 360p']) assert.equal(통과(칩, true, 고름, {}), false, 칩);
+  // r4 GA12: 720p가 아닌 어떤 명시적 해상도 토큰(480p · 1440p · 2K · 8K)이 칩에 있어도 내지 않는다
+  for (const 칩 of ['Omni 9:16 480p', 'Omni 9:16 1440p', 'Omni 9:16 2K', 'Omni 9:16 8k', 'Omni 720p 2K']) {
+    assert.equal(통과(칩, true, 고름, {}), false, 칩);
+    assert.equal(통과(칩, false, 안고름, {}), false, 칩);
+  }
+  assert.equal(통과('Omni 9:16 720p x1', false, 안고름, {}), true);
+  // r5 GA5 · GA10: 해상도 바로 뒤에 프레임률이 붙어도(1080p60 · 4K60 · 480p30) 내지 않고, 720p · 720p60은 그대로 통과한다
+  for (const 칩 of ['Omni 9:16 1080p60', 'Omni 9:16 4K60', 'Omni 9:16 480p30', 'Omni 9:16 1440p60', 'Omni 9:16 720p 4k30']) {
+    assert.equal(통과(칩, true, 고름, {}), false, 칩);
+    assert.equal(통과(칩, false, 안고름, {}), false, 칩);
+  }
+  for (const 칩 of ['Omni 9:16 720p', 'Omni 9:16 720p60', 'Omni 9:16 720p30 x1']) assert.equal(통과(칩, false, 안고름, {}), true, 칩);
+  // r6 GA1~GA3: fps 단위가 붙은 해상도(1080p60fps, 4K60fps, 480p30fps)와 720p로 끝나는 다른 숫자(1720p)도 내지 않고, 720p60fps는 통과한다
+  for (const 칩 of ['Omni 9:16 1080p60fps', 'Omni 9:16 4K60fps', 'Omni 9:16 480p30fps', 'Omni 9:16 1720p']) {
+    assert.equal(통과(칩, true, 고름, {}), false, 칩);
+    assert.equal(통과(칩, false, 안고름, {}), false, 칩);
+  }
+  assert.equal(통과('Omni 9:16 720p60fps', false, 안고름, {}), true);
+  const veo = /: (!\/\(\?<!\[A-Za-z0-9\]\)\(\?:1080p\|1440p\|2160p\|\[248\]k\)\S*?\/i\.test\(chip\))\),/.exec(clip);
+  assert.ok(veo, 'Veo 해상도 식');
+  const veo통과 = new Function('chip', `return ${veo[1]};`);
+  for (const 칩 of ['Veo 9:16 1080p', 'Veo 4K', 'Veo 2k', 'Veo 8K', 'Veo 9:16 1080p60', 'Veo 9:16 4K60', 'Veo 9:16 1080p60fps', 'Veo 9:16 4K60fps', 'Veo 9:16 1440p', 'Veo 9:16 2160p']) assert.equal(veo통과(칩), false, 칩);
+  assert.equal(veo통과('Veo 9:16 720p 8s'), true);
   const up = fs.readFileSync(path.join(폴더, 'up.mjs'), 'utf8');
   assert.match(up, /if \(agent \|\| \(plus\.n !== 1 && \(await L\.directMode\(page\)\)\)\) \{[\s\S]{0,900}미디어 업로드/);
 });
@@ -126,7 +149,7 @@ test('12-15 Flow 새 화면 — 프로젝트 주소는 늘 뿌리로 열고, cli
 
   // 기접수 복구: 첫 rowState 바로 뒤, 「이미 낸 줄?」 판단과 접수 블록보다 앞에 있고, 생성 시작을 누르지 않는다
   const 첫줄 = clip.indexOf('let st = await L.rowState(page, KEY);');
-  const 복구 = clip.indexOf('if (rec.submittedAt && !rec.accepted && st.found === 1 && sameOrigin) {');
+  const 복구 = clip.indexOf('if (rec.submittedAt && !rec.accepted && st.found === 1 && canRecoverPrev) {');
   const 이미 = clip.indexOf('const already = st.found > 0');
   const 접수블록 = clip.indexOf('if (!already) {');
   assert.ok(첫줄 > 0 && 첫줄 < 복구 && 복구 < 이미 && 이미 < 접수블록, '복구 위치');
@@ -136,17 +159,26 @@ test('12-15 Flow 새 화면 — 프로젝트 주소는 늘 뿌리로 열고, cli
   assert.match(복구몸, /save\(\);/);
   assert.doesNotMatch(복구몸, /생성 시작|page\.click/);
 
-  // r3 GB2: 덮어쓰기 전에 앞 계정 · 프로젝트를 잡고, 다른 곳의 미확정 기록은 복구하지 않는다 — 진짜 식을 떼어 돌린다
-  const 앞계정 = clip.indexOf('const prevAccount = rec.account || null;');
-  assert.ok(앞계정 > 0 && 앞계정 < clip.indexOf('Object.assign(rec, here);'), '덮어쓰기 전에 잡음');
-  const 같은곳식 = /const sameOrigin = (.+);/.exec(clip)[1];
-  const 같은곳 = new Function('prevAccount', 'prevProjectUrl', 'L', 'PROJ', `return ${같은곳식};`);
+  // r3 GB2 · r4 GA11: 첫 기록(KEY · 지시문 덮기) 전에 앞 계정 · 프로젝트 · KEY를 잡고, 출처가 다르거나 모르는 미확정 기록은 복구하지 않는다 — 진짜 식을 떼어 돌린다
+  const 첫덮기 = clip.indexOf('Object.assign(rec, { id, run, model: plan.model');
+  for (const 줄 of ['const prevKey = rec.key || null;', 'const prevAccount = rec.account || null;', 'const prevProjectUrl = rec.projectUrl || null;']) {
+    const at = clip.indexOf(줄);
+    assert.ok(at > 0 && at < 첫덮기, `${줄}는 덮어쓰기 전에 잡음`);
+  }
+  assert.match(clip, /\.\.\.\(pendingPrev \? \{\} : mine\)/, '미확정 기록의 KEY · 지시문은 바로 덮지 않는다');
+  assert.match(clip, /if \(canRecoverPrev \|\| !pendingPrev\) \{\s*Object\.assign\(rec, here\);/);
+  assert.match(clip, /const here = \{ account: L\.ACCOUNT, projectUrl: PROJ, \.\.\.mine \};/, '새로 내거나 받을 때 KEY · 지시문도 고쳐 적는다');
+  const 같은곳식 = /const canRecoverPrev = (.+);/.exec(clip)[1];
+  const 같은곳 = new Function('prevAccount', 'prevProjectUrl', 'prevKey', 'KEY', 'L', 'PROJ', `return ${같은곳식};`);
   const P = 'https://flow.google.com/project/P';
   const L = { ACCOUNT: 'unmet25', sameProjectRoot: (a, b) => a.split('?')[0] === b.split('?')[0] };
-  assert.equal(같은곳(null, null, L, P), true, '옛 기록(계정 · 주소 없음)');
-  assert.equal(같은곳('unmet25', P + '?authuser=0', L, P), true);
-  assert.equal(같은곳('unmet29', P, L, P), false, '다른 계정');
-  assert.equal(같은곳('unmet25', 'https://flow.google.com/project/Q', L, P), false, '다른 프로젝트');
+  assert.equal(같은곳('unmet25', P + '?authuser=0', 'K1', 'K1', L, P), true);
+  assert.equal(같은곳(null, null, 'K1', 'K1', L, P), false, '옛 기록(계정 · 주소 없음)은 출처 미상');
+  assert.equal(같은곳('unmet25', null, 'K1', 'K1', L, P), false, '프로젝트 미상');
+  assert.equal(같은곳('unmet25', P, null, 'K1', L, P), false, 'KEY 미상');
+  assert.equal(같은곳('unmet25', P, 'K0', 'K1', L, P), false, '다른 KEY');
+  assert.equal(같은곳('unmet29', P, 'K1', 'K1', L, P), false, '다른 계정');
+  assert.equal(같은곳('unmet25', 'https://flow.google.com/project/Q', 'K1', 'K1', L, P), false, '다른 프로젝트');
 
   // 접수 직후: 6초 기다림 → /chat이면 PROJ로 goto + 4초 → 그 뒤에 rowState. 못 봐서 10초 더 기다린 뒤에도 다시 본다(r3 GB4 · B1)
   const 누름 = clip.indexOf("page.click('loc=css:button[aria-label=\"생성 시작\"]'");

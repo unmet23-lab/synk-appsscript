@@ -866,10 +866,10 @@ test('같은 칸의 취소와 삭제 기록은 중복에서 빼고 실제 예약
   const r = 매일큐(base, ['--오늘', '2026-10-21']);
   assert.deepEqual(r.warnings.filter((w) => w.includes('두 편:')), ['같은 날 두 편: lab-youtube · 2026-10-23 · live-a, live-b']);
   const line = r.lines.find((l) => l.line === 'LAB 영어');
-  assert.equal(line.byDay['2026-10-24'].cells[account], '만듦');
+  assert.equal(line.byDay['2026-10-24'].cells[account], '보류');
 });
 
-test('작업실 서버가 cancelled · canceled로 본 작업은 실패가 아니라 취소됨 — 실패 셈과 같은 칸 두 편 경고에서 빠진다(12-13 거둔 몽골 아이돌 편 4편)', () => {
+test('작업실 서버가 cancelled 또는 canceled로 본 작업은 보류 칸으로 남고 실패 셈과 같은 칸 두 편 경고에서 빠진다', () => {
   const account = 'lab-youtube';
   const ws = (상태, 작업) => ({ 판: [{ 계정: account, 상태, 방법: '작업실', 작업 }] });
   const base = 매일판('서버취소', [
@@ -892,15 +892,313 @@ test('작업실 서버가 cancelled · canceled로 본 작업은 실패가 아�
   for (const folder of ['old-cancelled', 'old-canceled']) {
     const x = pieces.find((p) => p.folder === folder);
     assert.ok(x, folder);
-    assert.equal(x.plates[0].state, '취소됨', folder);
+    assert.equal(x.plates[0].state, '보류', folder);
+    assert.equal(x.state, '보류', folder);
     assert.equal(x.failed, 0, `${folder}는 실패로 세지 않는다`);
   }
   assert.deepEqual(r.warnings.filter((w) => w.includes('두 편:')), [], r.warnings.join('\n'));
   const row = r.accounts.find((x) => x.account === account);
-  assert.deepEqual(row.byDay['2026-10-22'].map((p) => p.state).sort(), ['예약됨', '취소됨']);
+  for (const day of ['2026-10-22', '2026-10-23']) {
+    assert.deepEqual(row.byDay[day].map((p) => p.state).sort(), ['보류', '예약됨']);
+  }
   // 새 편이 칸을 채운다
   const line = r.lines.find((l) => l.line === 'LAB 영어');
   assert.deepEqual(['2026-10-22', '2026-10-23'].map((d) => line.byDay[d].cells[account]), ['채움', '채움']);
+});
+
+test('몽골 네 채널의 취소됨과 지움은 서버 캐시 유무에 관계없이 모두 보류 칸으로 남고 옛 영상을 재검사하지 않는다', () => {
+  const base = 매일판('몽골거둠', []);
+  const day = '2026-12-15';
+  const channels = ['instagram', 'youtube', 'tiktok', 'facebook'].map((platform) => ({ id: 'lab-' + platform, platform }));
+  const keys = channels.map((c) => c.id);
+  const accounts = Object.fromEntries(channels.map(({ id, platform }) => [id, { brand: 'LAB', platform, dailyLine: 'LAB 몽골', timeZone: 'Asia/Ulaanbaatar' }]));
+  fs.writeFileSync(path.join(base, 'sns-계정.json'), JSON.stringify({ accounts }));
+  const prep = { ...한편('LAB', day, keys), 상태: '보류', 검사: { 결과: '통과', 파일: [{ 경로: '거둔편/없는영상.mp4' }] } };
+  const rows = keys.map((계정, i) => ({ 계정, 상태: i < 2 ? '취소됨' : '지움', 방법: '작업실', 작업: 'job-' + i }));
+  편('거둔편', prep, { 판: rows }, base, null);
+  fs.writeFileSync(path.join(base, '거둔편', '게시', '작업실_자동등록중지.json'), '{"중지":true}');
+  const cache = path.join(base, '서버.json');
+  const jobs = rows.map((row, i) => ({ id: row.작업, channelId: row.계정, status: i % 2 ? 'canceled' : 'cancelled', scheduledAt: prep.판[i].시각 }));
+  fs.writeFileSync(cache, JSON.stringify({ checkedAt: '2026-12-15T02:00:00Z', channels, posts: [], jobs }));
+  for (const args of [[], ['--서버캐시', cache]]) {
+    const r = 매일큐(base, ['--오늘', day, ...args], { SYNK_미학관문: '막음' });
+    assert.equal(Boolean(r.server), args.length > 0);
+    const [item] = r.brands.LAB.byDay[day];
+    assert.deepEqual(item.plates.map((p) => p.state), keys.map(() => '보류'));
+    assert.equal(item.state, '보류');
+    assert.equal(item.check, '통과');
+    assert.deepEqual(r.fix, []);
+    assert.deepEqual(r.warnings, []);
+    assert.equal(r.lines[0].byDay[day].mark, '×');
+    assert.deepEqual(r.todayGaps.map((g) => g.why), keys.map(() => '보류 — 나가지 않아 새 편 칸'));
+  }
+});
+
+test('편 보류는 진행 중인 판을 살리고 자동등록 중지는 미예약 판만 보류한다. 중지 파일은 명시적인 false만 해제한다', () => {
+  const base = 매일판('편보류', []);
+  const day = '2026-10-22';
+  const prep = 한편('LAB', day, ['lab-instagram', 'lab-tiktok']);
+  const held = { ...prep, 상태: ' 보류 ' };
+  편('준비만', held, null, base, null);
+  for (const [name, raw] of [['중지', '{"중지":true}'], ['해제', '{"중지":false}'], ['깨짐', '{'], ['빈객체', '{}']]) {
+    편(name, prep, null, base, null);
+    fs.writeFileSync(path.join(base, name, '게시', '작업실_자동등록중지.json'), raw);
+  }
+  const chrome = { 계정: 'lab-instagram', 방법: '크롬', 상태: '예약됨' };
+  const failed = { 계정: 'lab-tiktok', 방법: '크롬', 상태: '실패' };
+  편('일부예약', held, { 판: [chrome, failed] }, base);
+  편('일부미예약', held, { 판: [chrome] }, base);
+  편('보류중실패만', held, { 판: [{ ...chrome, 상태: '실패' }, failed] }, base);
+  편('중지중실패', prep, { 판: [chrome, failed] }, base);
+  fs.writeFileSync(path.join(base, '중지중실패', '게시', '작업실_자동등록중지.json'), '{"중지":true}');
+  const r = 매일큐(base, ['--오늘', day], { SYNK_미학관문: '막음' });
+  const items = Object.fromEntries(r.brands.LAB.byDay[day].map((x) => [x.folder, x]));
+  for (const name of ['준비만', '중지', '깨짐', '빈객체']) {
+    assert.equal(items[name].state, '보류', name);
+    assert.equal(items[name].check, '검사 전', name);
+  }
+  assert.equal(items.해제.state, '승인 대기');
+  // r4 A2 · GA6: 편 보류도 자동등록 중지와 같이 혼합 실패는 숨기지 않고, 미시도 빈 판과 활성 판 없는 실패만 보류로 내린다.
+  assert.deepEqual(items.일부예약.plates.map((p) => p.state), ['예약됨', '실패']);
+  assert.deepEqual(items.일부미예약.plates.map((p) => p.state), ['예약됨', '보류']);
+  assert.equal(items.일부미예약.state, '일부');
+  assert.deepEqual(items.보류중실패만.plates.map((p) => p.state), ['보류', '보류']);
+  assert.equal(items.보류중실패만.state, '보류');
+  assert.deepEqual(items.중지중실패.plates.map((p) => p.state), ['예약됨', '실패']);
+  // 보류 · 중지 편은 실패가 보여도 자동으로 다시 걸 「고칠 것」에는 오르지 않는다.
+  assert.deepEqual(r.fix.map((x) => x.folder), ['해제']);
+});
+
+test('취소 전 캐시는 무시하고 취소 시각부터 살아 있는 작업은 직접 적은 줄과 앞선 작업실 줄 모두 경고한다', () => {
+  const 계정 = 'lab-youtube';
+  const 취소시각 = '2026-10-21T02:00:00Z';
+  const job = (작업, 상태) => ({ 계정, 방법: '작업실', 작업, 상태 });
+  const base = 매일판('취소시각', [
+    ['직접', 한편('LAB', '2026-10-22', [계정]), { 판: [{ ...job('a', '취소됨'), 취소시각 }] }],
+    ['덧붙임', 한편('LAB', '2026-10-23', [계정]), { 판: [job('b', '예약됨'), { 계정, 상태: '지움', 취소시각 }] }],
+    ['시각없음', 한편('LAB', '2026-10-20', [계정]), { 판: [job('c', '보류')] }],
+  ]);
+  const cache = path.join(base, '서버.json');
+  const jobs = ['a', 'b', 'c'].map((id) => ({ id, channelId: 'x', status: 'scheduled', scheduledAt: '2026-10-22T12:00:00Z' }));
+  Object.assign(jobs[2], { status: 'published', publishedAt: '2026-10-20T12:00:00Z', publicationUrl: 'https://example.org/c' });
+  for (const [checkedAt, alive] of [[null, false], ['2026-10-21T01:59:59Z', false], [취소시각, true], ['2026-10-21T02:01:00Z', true]]) {
+    fs.writeFileSync(cache, JSON.stringify({ checkedAt, channels: [{ id: 'x', platform: 'youtube' }], posts: [], jobs }));
+    const r = 매일큐(base, ['--오늘', '2026-10-20', '--지금', '2026-10-21T12:00:00+09:00', '--서버캐시', cache]);
+    const byDay = r.brands.LAB.byDay;
+    for (const [day, label] of [['2026-10-22', '취소됨'], ['2026-10-23', '지움']]) {
+      const [item] = byDay[day];
+      assert.equal(item.plates[0].state, alive ? '예약됨' : '보류');
+      assert.equal(item.warnings.some((w) => w.startsWith(`거둔 판(${label})인데 작업실 서버에는 예약됨`)), alive);
+    }
+    const [published] = byDay['2026-10-20'];
+    assert.equal(published.plates[0].state, '게시됨');
+    assert.equal(published.plates[0].url, jobs[2].publicationUrl);
+    assert.ok(published.warnings.some((w) => w.startsWith('거둔 판(보류)인데 작업실 서버에는 게시됨')));
+    assert.ok(published.warnings.some((w) => w.startsWith('서버는 게시됨인데 게시결과에 주소가 없음')));
+  }
+});
+
+test('r2 CA3: 거둔 대표 줄의 작업이 취소됐거나 서버에 없어도 앞선 작업실 줄의 살아 있는 작업은 경고한다', () => {
+  const 계정 = 'lab-youtube';
+  const base = 매일판('앞선작업', [
+    ['취소된대표', 한편('LAB', '2026-10-22', [계정]), { 판: [
+      { 계정, 방법: '작업실', 작업: 'old-a', 상태: '예약됨' }, { 계정, 방법: '작업실', 작업: 'new-a', 상태: '지움' },
+    ] }],
+    ['없는대표', 한편('LAB', '2026-10-23', [계정]), { 판: [
+      { 계정, 방법: '작업실', 작업: 'old-b', 상태: '예약됨' }, { 계정, 방법: '작업실', 작업: 'new-b', 상태: '지움' },
+    ] }],
+    ['모두취소', 한편('LAB', '2026-10-24', [계정]), { 판: [
+      { 계정, 방법: '작업실', 작업: 'old-c', 상태: '예약됨' }, { 계정, 방법: '작업실', 작업: 'new-c', 상태: '지움' },
+    ] }],
+  ]);
+  const cache = path.join(base, '서버.json');
+  const at = '2026-10-24T12:00:00Z';
+  fs.writeFileSync(cache, JSON.stringify({ checkedAt: '2026-10-21T02:00:00Z', channels: [{ id: 'x', platform: 'youtube' }], posts: [], jobs: [
+    { id: 'old-a', channelId: 'x', status: 'scheduled', scheduledAt: at }, { id: 'new-a', channelId: 'x', status: 'cancelled', scheduledAt: at },
+    { id: 'old-b', channelId: 'x', status: 'scheduled', reviewWaiting: true, scheduledAt: at },
+    { id: 'old-c', channelId: 'x', status: 'canceled', scheduledAt: at }, { id: 'new-c', channelId: 'x', status: 'cancelled', scheduledAt: at },
+  ] }));
+  const r = 매일큐(base, ['--오늘', '2026-10-22', '--지금', '2026-10-21T12:00:00+09:00', '--서버캐시', cache]);
+  const byDay = r.brands.LAB.byDay;
+  const [a] = byDay['2026-10-22'], [b] = byDay['2026-10-23'], [c] = byDay['2026-10-24'];
+  assert.equal(a.plates[0].state, '예약됨');
+  assert.ok(a.warnings.some((w) => w.startsWith('거둔 판(지움)인데 작업실 서버에는 예약됨') && w.includes('old-a')), a.warnings.join('\n'));
+  assert.equal(b.plates[0].state, '승인 대기');
+  assert.ok(b.warnings.some((w) => w.startsWith('거둔 판(지움)인데 작업실 서버에는 승인 대기') && w.includes('old-b')), b.warnings.join('\n'));
+  assert.equal(c.plates[0].state, '보류');
+  assert.ok(!c.warnings.some((w) => w.startsWith('거둔 판')), c.warnings.join('\n'));
+});
+
+test('r2 CA8: 자동등록을 멈춘 편에 걸린 줄 없이 실패만 남으면 승인 대기가 아니라 보류(×) 빈 칸이다', () => {
+  const base = 매일판('중지실패만', []);
+  const day = '2026-10-22';
+  const prep = 한편('LAB', day, ['lab-instagram', 'lab-tiktok']);
+  const failed = [{ 계정: 'lab-instagram', 방법: '작업실', 상태: '실패' }, { 계정: 'lab-tiktok', 방법: '크롬', 상태: '실패' }];
+  편('실패만중지', prep, { 판: failed }, base);
+  fs.writeFileSync(path.join(base, '실패만중지', '게시', '작업실_자동등록중지.json'), '{"중지":true}');
+  편('실패만', prep, { 판: failed }, base);
+  const r = 매일큐(base, ['--오늘', day], { SYNK_미학관문: '막음' });
+  const items = Object.fromEntries(r.brands.LAB.byDay[day].map((x) => [x.folder, x]));
+  assert.deepEqual(items.실패만중지.plates.map((p) => p.state), ['보류', '보류']);
+  assert.equal(items.실패만중지.state, '보류');
+  assert.notEqual(items.실패만중지.state, '승인 대기');
+  assert.ok(!r.fix.some((x) => x.folder === '실패만중지'));
+  // 중지 파일이 없으면 실패는 실패로 남는다.
+  assert.deepEqual(items.실패만.plates.map((p) => p.state), ['실패', '실패']);
+});
+
+// r3 시험 공용: 작업실 줄과 서버 작업
+const 작업실줄 = (계정, 작업, 상태, 더 = {}) => ({ 계정, 방법: '작업실', 작업, 상태, ...더 });
+const 서버캐시쓰기 = (file, checkedAt, jobs) => fs.writeFileSync(file, JSON.stringify({ checkedAt, channels: [{ id: 'x', platform: 'youtube' }], posts: [],
+  jobs: Object.entries(jobs).map(([id, j]) => ({ id, channelId: 'x', scheduledAt: '2026-10-24T12:00:00Z', ...(typeof j === 'string' ? { status: j } : j) })) }));
+
+test('r3 GA1 · GA3 · GA5 · CA1 · CA8: 앞선 작업실 작업은 대표 줄이 서버 취소여도 되살리고 그 주소를 쓰며, 줄마다 제 취소 시각으로 낡은 캐시를 가린다', () => {
+  const 계정 = 'lab-youtube';
+  const 줄 = (작업, 상태, 더) => 작업실줄(계정, 작업, 상태, 더);
+  const base = 매일판('r3앞선', [
+    ['서버취소대표', 한편('LAB', '2026-10-22', [계정]), { 판: [줄('a1', '예약됨'), 줄('a2', '예약됨', { 주소: 'https://example.org/old-b' })] }],
+    ['낡은앞줄', 한편('LAB', '2026-10-23', [계정]), { 판: [줄('b1', '취소됨', { 취소시각: '2026-10-21T03:00:00Z' }), 줄('b2', '취소됨')] }],
+    ['게시된앞줄', 한편('LAB', '2026-10-24', [계정]), { 판: [줄('c1', '예약됨'), 줄('c2', '예약됨')] }],
+    ['확인필요', 한편('LAB', '2026-10-25', [계정]), { 판: [줄('d1', '취소됨')] }],
+    ['지운글', 한편('LAB', '2026-10-26', [계정]), { 판: [줄('e1', '게시됨'), 줄('e1', '지움')] }],
+  ]);
+  const cache = path.join(base, '서버.json');
+  서버캐시쓰기(cache, '2026-10-21T02:00:00Z', { a1: 'scheduled', a2: { status: 'cancelled', publicationUrl: 'https://example.org/b' }, b1: 'scheduled', b2: 'cancelled',
+    c1: { status: 'published', publishedAt: '2026-10-21T01:00:00Z', publicationUrl: 'https://example.org/c1' }, c2: { status: 'cancelled', publicationUrl: 'https://example.org/c2' },
+    d1: 'unknown', e1: { status: 'published', publishedAt: '2026-10-21T01:00:00Z' } });
+  const r = 매일큐(base, ['--오늘', '2026-10-22', '--일수', '6', '--지금', '2026-10-21T12:00:00+09:00', '--서버캐시', cache]);
+  const 편들 = Object.fromEntries(Object.values(r.brands.LAB.byDay).flat().map((x) => [x.folder, x]));
+  const 거둔경고 = (name) => 편들[name].warnings.filter((w) => w.startsWith('거둔 판'));
+  assert.equal(편들.서버취소대표.plates[0].state, '예약됨');
+  assert.ok(거둔경고('서버취소대표').some((w) => w.includes('a1')), 편들.서버취소대표.warnings.join('\n'));
+  assert.equal(편들.서버취소대표.plates[0].url, null, '취소된 대표 줄의 로컬·서버 주소는 모두 남지 않는다');
+  assert.equal(편들.낡은앞줄.plates[0].state, '보류');
+  assert.deepEqual(거둔경고('낡은앞줄'), []);
+  assert.deepEqual([편들.게시된앞줄.plates[0].state, 편들.게시된앞줄.plates[0].url], ['게시됨', 'https://example.org/c1']);
+  assert.equal(편들.확인필요.plates[0].state, '확인 필요');
+  assert.equal(거둔경고('확인필요').length, 1);
+  assert.equal(편들.지운글.plates[0].state, '보류');
+  assert.deepEqual(거둔경고('지운글'), []);
+});
+
+test('r3 GA2 · CA3: 자동등록을 멈춘 편의 실패 판은 서버와 대조한 뒤 활성 판이 남았을 때만 실패로 남는다', () => {
+  const day = '2026-10-22';
+  const prep = 한편('LAB', day, ['lab-instagram', 'lab-tiktok']);
+  const 실패 = { 계정: 'lab-tiktok', 방법: '크롬', 상태: '실패' };
+  const base = 매일판('r3중지', [
+    ['서버복원', prep, { 판: [작업실줄('lab-instagram', 'a', '보류'), 실패] }],
+    ['서버취소', prep, { 판: [작업실줄('lab-instagram', 'b', '예약됨'), 실패] }],
+    ['실패속예약', prep, { 판: [작업실줄('lab-instagram', 'c1', '실패'), { 계정: 'lab-instagram', 방법: '크롬', 상태: '실패' }, 실패] }],
+  ]);
+  for (const name of ['서버복원', '서버취소', '실패속예약']) fs.writeFileSync(path.join(base, name, '게시', '작업실_자동등록중지.json'), '{"중지":true}');
+  const cache = path.join(base, '서버.json');
+  서버캐시쓰기(cache, '2026-10-23T02:00:00Z', { a: 'scheduled', b: 'cancelled', c1: 'scheduled' });
+  const r = 매일큐(base, ['--오늘', day, '--지금', '2026-10-23T12:00:00+09:00', '--서버캐시', cache]);
+  const items = Object.fromEntries(r.brands.LAB.byDay[day].map((x) => [x.folder, x]));
+  const states = (name) => items[name].plates.map((p) => p.state);
+  const 지남 = (name) => items[name].warnings.filter((w) => w.startsWith('슬롯이 지났는데 예약도 게시도 안 됨')).length;
+  assert.deepEqual(states('서버복원'), ['예약됨', '실패']);
+  assert.equal(지남('서버복원'), 1, '혼합 실패는 지난 슬롯으로 알린다');
+  assert.deepEqual(states('서버취소'), ['보류', '보류']);
+  assert.equal(items.서버취소.state, '보류');
+  assert.equal(지남('서버취소'), 0);
+  assert.deepEqual(states('실패속예약'), ['예약됨', '실패'], '실패 줄 앞의 작업이 서버에 살아 있으면 숨기지 않는다');
+});
+
+test('r4 A1 · A3 · GA1 · GA2 · GA3 · GA7 · GA8: 같은 작업의 후속 줄은 합쳐 읽고 다른 작업의 지움 · 취소 시각은 옮기지 않으며, 되살린 판은 그 줄의 주소 · 방법으로 센다', () => {
+  const 계정 = 'lab-youtube';
+  const 줄 = (작업, 상태, 더) => 작업실줄(계정, 작업, 상태, 더);
+  const 취소시각 = '2026-10-21T03:00:00Z';
+  const base = 매일판('r4합침', [
+    // A1: 앞 작업 e1의 마지막 줄이 지움이면 서버 게시됨을 되살리지 않는다
+    ['지운뒤취소', 한편('LAB', '2026-10-22', [계정]), { 판: [줄('e1', '게시됨'), 줄('e1', '지움'), 줄('e2', '취소됨')] }],
+    // A3 · GA7: a1의 후속 취소 시각(03:00)이 02:00 캐시를 가린다
+    ['후속취소', 한편('LAB', '2026-10-23', [계정]), { 판: [줄('a1', '예약됨'), 줄('a1', '취소됨', { 취소시각 }), 줄('a2', '예약됨')] }],
+    // A3: 다른 작업 b2의 취소 시각은 앞선 b1에 옮기지 않는다
+    ['남의취소시각', 한편('LAB', '2026-10-24', [계정]), { 판: [줄('b1', '예약됨'), 줄('b2', '지움', { 취소시각 })] }],
+    // GA1 · GA8: a2의 지움이 a1의 서버 게시됨을 가리지 않고, 주소 없는 게시됨은 한 번 알린다
+    ['남의지움', 한편('LAB', '2026-10-25', [계정]), { 판: [줄('g1', '취소됨'), 줄('g2', '지움')] }],
+    // GA2: 먼저 만난 확인 필요(x1)보다 뒤의 확정 예약(x2)을 채택한다
+    ['확인뒤확정', 한편('LAB', '2026-10-26', [계정]), { 판: [줄('x1', '취소됨'), 줄('x2', '취소됨'), 줄('x3', '지움')] }],
+    // GA3: 대표 크롬 실패 줄의 시각 · 방법이 되살린 작업실 판에 섞이지 않는다
+    ['크롬실패대표', 한편('LAB', '2026-10-27', [계정]), { 판: [줄('k1', '실패'), { 계정, 방법: '크롬', 상태: '실패', 시각: '2026-10-21T05:00:00Z', 주소: 'https://example.org/chrome-old' }] }],
+  ]);
+  fs.writeFileSync(path.join(base, '크롬실패대표', '게시', '작업실_자동등록중지.json'), '{"중지":true}');
+  const cache = path.join(base, '서버.json');
+  const 게시 = (url) => ({ status: 'published', publishedAt: '2026-10-21T00:00:00Z', ...(url ? { publicationUrl: url } : {}) });
+  서버캐시쓰기(cache, '2026-10-21T02:00:00Z', {
+    e1: 게시(), e2: 'cancelled',
+    a1: 'scheduled', a2: 'cancelled',
+    b1: 'scheduled', b2: 'cancelled',
+    g1: 게시('https://example.org/g1'), g2: 게시('https://example.org/g2'),
+    x1: 'unknown', x2: 'scheduled', x3: 'cancelled',
+    k1: 게시('https://example.org/k1'),
+  });
+  const r = 매일큐(base, ['--오늘', '2026-10-22', '--일수', '6', '--지금', '2026-10-21T12:00:00+09:00', '--서버캐시', cache]);
+  const 편들 = Object.fromEntries(Object.values(r.brands.LAB.byDay).flat().map((x) => [x.folder, x]));
+  const 거둔경고 = (name) => 편들[name].warnings.filter((w) => w.startsWith('거둔 판'));
+  const 주소경고 = (name) => 편들[name].warnings.filter((w) => w.startsWith('서버는 게시됨인데 게시결과에 주소가 없음'));
+  const 판 = (name) => 편들[name].plates[0];
+
+  assert.equal(판('지운뒤취소').state, '보류');
+  assert.deepEqual(거둔경고('지운뒤취소'), []);
+
+  assert.equal(판('후속취소').state, '보류');
+  assert.deepEqual(거둔경고('후속취소'), []);
+
+  assert.equal(판('남의취소시각').state, '예약됨');
+  assert.ok(거둔경고('남의취소시각').some((w) => w.includes('b1')), 편들.남의취소시각.warnings.join('\n'));
+
+  assert.deepEqual([판('남의지움').state, 판('남의지움').url], ['게시됨', 'https://example.org/g1']);
+  assert.ok(거둔경고('남의지움').some((w) => w.includes('g1')), 편들.남의지움.warnings.join('\n'));
+  assert.equal(주소경고('남의지움').length, 1);
+
+  assert.equal(판('확인뒤확정').state, '예약됨');
+  assert.equal(거둔경고('확인뒤확정').length, 2, '살아 있는 선행 작업은 모두 알린다');
+
+  assert.deepEqual([판('크롬실패대표').state, 판('크롬실패대표').method, 판('크롬실패대표').url], ['게시됨', '작업실', 'https://example.org/k1']);
+  assert.equal(판('크롬실패대표').time, '2026-10-27T21:00+09:00', '대표 크롬 실패 줄의 옛 시각을 쓰지 않는다');
+  assert.equal(주소경고('크롬실패대표').length, 1);
+});
+
+test('r5 GA1 · GA2 · GA3 · GA6 · GA7 · GA9: 번호 없는 후속 취소가 지움을 약하게 만들지 않고, 같은 작업 줄 사이에 끼어든 취소 시각을 세며, 앞선 줄의 주소를 지킨다', () => {
+  const 계정 = 'lab-youtube';
+  const 줄 = (작업, 상태, 더) => 작업실줄(계정, 작업, 상태, 더);
+  const base = 매일판('r5합침', [
+    // GA1 · GA6: e1 게시됨 → e1 지움 → e2 예약됨 → 번호 없는 취소됨 — 지운 e1을 게시됨으로 되살리지 않는다
+    ['지움뒤번호없는취소', 한편('LAB', '2026-10-22', [계정]), { 판: [줄('e1', '게시됨'), 줄('e1', '지움'), 줄('e2', '예약됨'), { 계정, 상태: '취소됨' }] }],
+    // GA2 · GA7: a1 예약됨 → 번호 없는 취소됨(03:00) → a1 취소됨(시각 없음) → a2 예약됨 — 02:00 캐시로 a1을 되살리지 않는다
+    ['끼어든취소', 한편('LAB', '2026-10-23', [계정]), { 판: [줄('a1', '예약됨'), { 계정, 상태: '취소됨', 취소시각: '2026-10-21T03:00:00Z' }, 줄('a1', '취소됨'), 줄('a2', '예약됨')] }],
+    // 다시 건 뒤에는 옛 취소 시각을 쓰지 않는다: r1 취소됨(03:00) → r1 예약됨 → r2 지움
+    ['다시건작업', 한편('LAB', '2026-10-24', [계정]), { 판: [줄('r1', '취소됨', { 취소시각: '2026-10-21T03:00:00Z' }), 줄('r1', '예약됨'), 줄('r2', '지움')] }],
+    // GA3 · GA9: m1의 첫 줄에만 주소가 있고 뒤의 취소 줄에는 없다 — 게시된 m1을 되살릴 때 그 주소를 쓰고 누락 경고를 내지 않는다
+    ['앞줄주소', 한편('LAB', '2026-10-25', [계정]), { 판: [줄('m1', '예약됨', { 주소: 'https://example.org/m1-old', 지문: 'm1-sha' }), 줄('m1', '취소됨'), 줄('m2', '예약됨')] }],
+  ]);
+  const cache = path.join(base, '서버.json');
+  서버캐시쓰기(cache, '2026-10-21T02:00:00Z', {
+    e1: { status: 'published', publishedAt: '2026-10-21T00:00:00Z' }, e2: 'cancelled',
+    a1: 'scheduled', a2: 'cancelled',
+    r1: 'scheduled', r2: 'cancelled',
+    m1: { status: 'published', publishedAt: '2026-10-21T00:00:00Z' }, m2: 'cancelled',
+  });
+  const r = 매일큐(base, ['--오늘', '2026-10-22', '--일수', '6', '--지금', '2026-10-21T12:00:00+09:00', '--서버캐시', cache]);
+  const 편들 = Object.fromEntries(Object.values(r.brands.LAB.byDay).flat().map((x) => [x.folder, x]));
+  const 거둔경고 = (name) => 편들[name].warnings.filter((w) => w.startsWith('거둔 판'));
+  const 주소경고 = (name) => 편들[name].warnings.filter((w) => w.startsWith('서버는 게시됨인데 게시결과에 주소가 없음'));
+  const 판 = (name) => 편들[name].plates[0];
+
+  assert.equal(판('지움뒤번호없는취소').state, '보류', '번호 없는 취소됨이 e1의 지움을 덮지 않는다');
+  assert.deepEqual(거둔경고('지움뒤번호없는취소'), []);
+
+  assert.equal(판('끼어든취소').state, '보류', '마지막 a1 줄보다 앞의 번호 없는 취소 시각(03:00)이 02:00 캐시를 가린다');
+  assert.deepEqual(거둔경고('끼어든취소'), []);
+
+  assert.equal(판('다시건작업').state, '예약됨', '다시 건 작업에 옛 취소 시각을 옮기지 않는다');
+  assert.ok(거둔경고('다시건작업').some((w) => w.includes('r1')), 편들.다시건작업.warnings.join('\n'));
+
+  assert.deepEqual([판('앞줄주소').state, 판('앞줄주소').url], ['게시됨', 'https://example.org/m1-old']);
+  assert.ok(거둔경고('앞줄주소').some((w) => w.includes('m1')), 편들.앞줄주소.warnings.join('\n'));
+  assert.deepEqual(주소경고('앞줄주소'), [], '앞선 줄에 주소가 있으면 누락 경고를 내지 않는다');
 });
 
 test('거둔(취소됨) 판은 슬롯 2시간이 지나도 「예약도 게시도 안 됨」 경고가 없고, 실패 · 미예약 · 서버에 없는 판은 그대로 경고한다(12-13 녹틴괜찮아 편)', () => {
@@ -919,9 +1217,9 @@ test('거둔(취소됨) 판은 슬롯 2시간이 지나도 「예약도 게시�
   ] }));
   // 표는 슬롯 날(10-20)부터 뽑아 지난 편의 판 상태까지 보고, 지금 시각은 슬롯이 지난 10-22 정오로 둔다
   const r = 매일큐(base, ['--오늘', '2026-10-20', '--지금', '2026-10-22T12:00:00+09:00', '--서버캐시', cache]);
-  // 경고가 없는 까닭이 게시결과의 「예약됨」이 아니라 서버 cancelled를 「취소됨」으로 읽어서인지 판 상태로 확인한다
+  // 장부에 예약됨이 남아 있어도 서버에서 취소한 판은 보류로 보인다.
   const states = Object.fromEntries(r.brands.LAB.byDay['2026-10-20'].map((x) => [x.folder, x.plates[0].state]));
-  assert.deepEqual(states, { 'past-cancelled': '취소됨', 'past-withdrawn': '취소됨', 'past-failed': '실패', 'past-unbooked': null, 'past-missing': '서버에 없음' });
+  assert.deepEqual(states, { 'past-cancelled': '보류', 'past-withdrawn': '보류', 'past-failed': '실패', 'past-unbooked': null, 'past-missing': '서버에 없음' });
   const late = r.warnings.filter((w) => w.startsWith('슬롯이 지났는데 예약도 게시도 안 됨:'));
   assert.deepEqual(late.filter((w) => /past-(cancelled|withdrawn)$/.test(w)), [], late.join('\n'));
   assert.deepEqual(late.sort(), [
@@ -939,7 +1237,7 @@ test('한 계정에 줄이 여럿이면 걸려 있는 줄로 읽는다 — 예�
   ]);
   const r = 매일큐(base, ['--오늘', '2026-10-21']);
   const line = r.lines.find((l) => l.line === 'LAB 영어');
-  assert.deepEqual(['2026-10-22', '2026-10-23', '2026-10-24'].map((d) => line.byDay[d].cells['lab-youtube']), ['채움', '채움', '만듦']);
+  assert.deepEqual(['2026-10-22', '2026-10-23', '2026-10-24'].map((d) => line.byDay[d].cells['lab-youtube']), ['채움', '채움', '보류']);
   assert.equal(line.reserve, 2);
 });
 
@@ -1265,9 +1563,60 @@ test('작업실로 건 돌림 판도 판본을 다시 구우면 「걸린 뒤 �
   assert.match(큐('--서버캐시', cache).out, /걸린 돌림 판의 판본이 걸린 뒤 바뀜: lab-mx-youtube/);
   서버({ status: 'published', publicationUrl: 'https://www.youtube.com/shorts/abc' });
   assert.doesNotMatch(큐('--서버캐시', cache).out, /걸린 돌림 판/);
+  // r3 GA4: 대표 줄은 서버에서 취소됐고 앞선 작업실 줄이 옛 영상으로 걸려 있다 — 되살린 그 줄의 지문으로 견줘 알린다
+  const 앞선 = (지문) => {
+    쓰기({});
+    const f = path.join(dir, '게시결과.json'), 결과 = JSON.parse(fs.readFileSync(f, 'utf8'));
+    결과.판.unshift({ ...결과.판[0], 상태: '예약됨', 작업: 'job-old', 지문 });
+    Object.assign(결과.판[1], { 상태: '예약됨', 지문: sha(video) });
+    fs.writeFileSync(f, JSON.stringify(결과));
+    const at = { channelId: 'x', scheduledAt: '2026-11-12T19:00:00Z' };
+    fs.writeFileSync(cache, JSON.stringify({ checkedAt: '2026-11-11T02:00:00Z', channels: [{ id: 'x', platform: 'youtube' }], posts: [],
+      jobs: [{ id: 'job-old', status: 'scheduled', ...at }, { id: 'job-mx', status: 'cancelled', ...at }] }));
+    return 큐('--서버캐시', cache).out;
+  };
+  assert.match(앞선(booked), /걸린 돌림 판의 판본이 걸린 뒤 바뀜: lab-mx-youtube[^\n]*작업실 판이다/);
+  assert.doesNotMatch(앞선(sha(video)), /걸린 돌림 판/);
   // 라) 새 등록이 줄에 올린 영상 지문을 적었으면 그것이 먼저다 — 지금 판본과 같으면 조용하다(판의 옛 지문은 보지 않는다)
   쓰기({ 지문: sha(video) });
   assert.doesNotMatch(큐().out, /걸린 돌림 판/);
+});
+
+test('r5 GA4 · GA8: 미래 돌림 판에서 앞선 작업실 예약이 여럿 살아 있으면 대표로 되살린 줄만이 아니라 살아 있는 모든 예약의 판본을 견준다', (t) => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), '예약큐-여러예약-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const base = path.join(repo, 'docs', '마케팅');
+  const dir = path.join(base, 'LAB_여러예약', '게시');
+  fs.mkdirSync(path.join(dir, '판본', 'MX'), { recursive: true });
+  fs.mkdirSync(path.join(repo, 'tools'), { recursive: true });
+  const video = path.join(dir, '판본', 'MX', 'video.mp4'), text = path.join(dir, '판본', 'MX', '글.json');
+  fs.writeFileSync(video, 'mx-1');
+  fs.writeFileSync(text, '{"줄":[]}');
+  const sha = (f) => require('node:crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+  fs.writeFileSync(path.join(base, 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-mx-youtube': 나라계정('America/Mexico_City', { countryCode: 'MX' }) } }));
+  const old = sha(video);
+  fs.writeFileSync(video, 'mx-2');
+  const now = sha(video);
+  const 통과 = { 뜻: { 결과: '통과', 지문: sha(text) }, 글자: { 결과: '통과', 지문: now } };
+  const 줄 = (작업, 상태, 지문) => ({ 계정: 'lab-mx-youtube', 방법: '작업실', 작업, 상태, 시각: '2026-11-12T19:00:00.000Z', ...(지문 ? { 지문 } : {}) });
+  const 쓰기 = (bSha, cSha) => 편('LAB_여러예약', { 브랜드: 'LAB', 슬롯: '2026-11-02', 성격: '상시', 제목: '여러 예약',
+    돌림: { 형식: '이야기', 판본: { MX: { 언어: 'es', 파일: '게시/판본/MX/video.mp4', 글: '게시/판본/MX/글.json', 검수: 통과 } } },
+    판: [{ 계정: 'lab-mx-youtube', 시각: '2026-11-12T13:00:00-06:00', 파일: '판본/MX/video.mp4', 돌림: true, 지문: now }] },
+  { 판: [줄('job-a', '예약됨', now), 줄('job-b', '예약됨', bSha), 줄('job-c', '예약됨', cSha), 줄('job-d', '보류', now)] }, base);
+  const cache = path.join(repo, '서버.json');
+  const at = { channelId: 'x', scheduledAt: '2026-11-12T19:00:00Z' };
+  fs.writeFileSync(cache, JSON.stringify({ checkedAt: '2026-11-11T02:00:00Z', channels: [{ id: 'x', platform: 'youtube' }], posts: [],
+    jobs: [{ id: 'job-a', status: 'unknown', ...at }, { id: 'job-b', status: 'scheduled', ...at }, { id: 'job-c', status: 'scheduled', ...at }, { id: 'job-d', status: 'cancelled', ...at }] }));
+  const 바뀜 = () => (돌림큐(base, ['--오늘', '2026-11-11', '--일수', '6', '--알림', '--서버캐시', cache]).out.match(/걸린 돌림 판의 판본이 걸린 뒤 바뀜: lab-mx-youtube/g) || []).length;
+  // 대표로 되살린 B는 지금 판본이고, 뒤에 살아 있는 C만 옛 영상으로 걸려 있다 — C도 견줘 알린다
+  쓰기(now, old);
+  assert.equal(바뀜(), 1);
+  // 둘 다 지금 판본이면 조용하다
+  쓰기(now, now);
+  assert.equal(바뀜(), 0);
+  // 둘 다 옛 판본이어도 같은 경고는 한 번만 적는다
+  쓰기(old, old);
+  assert.equal(바뀜(), 1);
 });
 
 test('걸린(공개 전) 돌림 판의 게시글만 건 뒤에 고쳤으면 판본 검수가 다시 서도 경고가 남는다 — 걸 때 줄에 적은 게시글 지문과 견준다(11-11 밤 P1-팔1)', (t) => {
@@ -1522,7 +1871,26 @@ test('⑦ 예약큐 AI 표시 재차단(r2 A1 · A3 · CA1 · GA3 · GA4): 구�
     판: [{ 계정: 'lab-tiktok', 시각: '2026-12-09T14:00:00+09:00', 파일: '게시/01/video.mp4', 원고: '게시/01/broken_tt.json', AI표시: true }],
   }, null, { '게시/01/broken_tt.json': '{broken' });
 
-  const r = 돌리기(base, '--오늘', '2026-12-08', '--일수', '5', '--json');
+  // 6. 같은 편에서 서버가 취소한 판의 깨진 원고는 건너뛰고, 예약이 승인 대기로 바뀐 판의 AI 표시는 다시 검사한다.
+  const 시각 = '2026-12-09T14:00:00+09:00';
+  makeEp('LAB_서버대조_20261209', {
+    브랜드: 'LAB', 슬롯: '2026-12-09', 판: [
+      { 계정: 'lab-youtube', 시각, 파일: '게시/01/video.mp4', 원고: '게시/01/broken_yt.json' },
+      { 계정: 'lab-facebook', 시각, 파일: '게시/01/video.mp4' },
+    ],
+  }, { 판: [
+    { 계정: 'lab-youtube', 상태: '승인 대기', 방법: '작업실', 작업: 'withdrawn' },
+    { 계정: 'lab-facebook', 상태: '예약됨', 방법: '작업실', 작업: 'waiting' },
+  ] }, { '게시/01/broken_yt.json': '{broken' });
+  const cache = path.join(base, '서버.json');
+  fs.writeFileSync(cache, JSON.stringify({
+    checkedAt: '2026-12-08T02:00:00Z', posts: [], channels: [{ id: 'yt', platform: 'youtube' }, { id: 'fb', platform: 'facebook' }],
+    jobs: [
+      { id: 'withdrawn', channelId: 'yt', status: 'cancelled', scheduledAt: 시각 },
+      { id: 'waiting', channelId: 'fb', status: 'scheduled', reviewWaiting: true, scheduledAt: 시각 },
+    ],
+  }));
+  const r = 돌리기(base, '--오늘', '2026-12-08', '--일수', '5', '--서버캐시', cache, '--json');
   assert.equal(r.status, 0, r.stderr);
   const byFolder = Object.fromEntries(JSON.parse(r.stdout).fix.map((x) => [x.folder, { check: x.check, why: x.checkWhy }]));
   assert.equal(byFolder.LAB_구판페북누락_20261208?.check, '고칠 것');
@@ -1537,6 +1905,10 @@ test('⑦ 예약큐 AI 표시 재차단(r2 A1 · A3 · CA1 · GA3 · GA4): 구�
   assert.match(byFolder.LAB_기게시원고깨짐_20261209?.why || '', /lab-facebook/);
   assert.equal(byFolder.LAB_대기원고깨짐_20261209?.check, '다시 검사');
   assert.match(byFolder.LAB_대기원고깨짐_20261209?.why || '', /AI 표시 재검사 실패/);
+  assert.equal(byFolder.LAB_서버대조_20261209?.check, '고칠 것');
+  assert.match(byFolder.LAB_서버대조_20261209?.why || '', /lab-facebook/);
+  // r2 CA5: 서버가 취소한 lab-youtube 판은 관문 대상에서 실제로 빠졌다.
+  assert.doesNotMatch(byFolder.LAB_서버대조_20261209?.why || '', /lab-youtube/);
 });
 
 test('12-09 핵심 등급 GF8 · GF9 — 일부 칸만 빈 날은 그날 요일의 실제 형식 이름을, --계정표는 요일별 형식 목록을 보인다', () => {
