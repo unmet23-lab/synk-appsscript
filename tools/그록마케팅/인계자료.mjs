@@ -129,12 +129,17 @@ export function handoff(root,day,seen=new Set(),index=null,foreignDir=null){
   return {received,counts,ranked};
 }
 
+// 문의답장/실행.mjs는 점검용 카드에만 meta.test=true를 넣는다. 이전 카드의 표시 누락은 실제 대기로 남긴다.
+export function isPendingReply(x){
+  return x?.kind==='inquiry-reply'&&x.status==='pending'&&x.meta?.test!==true;
+}
+
 // 아침 점검과 같은 승인함을 읽되 문의 원문, 발신자, 승인 키는 반환하지 않는다.
 export function pendingReplies(file){
   try{
     const {items}=readJson(file);
     if(!items||typeof items!=='object'||Array.isArray(items))return null;
-    return Object.values(items).filter(x=>x?.kind==='inquiry-reply'&&x.status==='pending').length;
+    return Object.values(items).filter(isPendingReply).length;
   }catch{return null;}
 }
 

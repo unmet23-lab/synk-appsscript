@@ -63,7 +63,8 @@ test('문의 답장 대기만 센다. 스레드 계정 누적 조회는 최근 �
   const dir=temporary(t),f=path.join(dir,'상태.json');
   assert.equal(pendingReplies(f),null);
   write(dir,'상태.json',{items:{a:{kind:'inquiry-reply',status:'pending',body:'비공개'},
-    b:{kind:'inquiry-reply',status:'sent'},c:{kind:'other',status:'pending'}}});
+    b:{kind:'inquiry-reply',status:'sent'},c:{kind:'other',status:'pending'},
+    d:{kind:'inquiry-reply',status:'pending',meta:{test:true}}}});
   assert.equal(pendingReplies(f),1);
   const item={kind:'account',source:'company-server',account:'one',date:day,postViews:120};
   const rows=[item,{...item,account:'two'},{...item,date:'2026-12-15',postViews:100}];

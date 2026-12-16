@@ -131,6 +131,13 @@ test('승인 지연은 실제 승인함의 대기 상태와 보낸 시각만 보
     {대기:2,하루경과:1,최장시간:24,시각미확인:1});
   assert.equal(approvalAge(null,start),null);
 });
+test('점검 카드는 승인 대기 건수와 가장 긴 시간에서 빼되 표시가 없거나 거짓인 실제 문의는 남긴다',()=>{
+  const x={kind:'inquiry-reply',status:'pending',sentAt:start-55*3600000,meta:{test:true}};
+  assert.deepEqual(approvalAge({x},start),{대기:0,하루경과:0,최장시간:null,시각미확인:0});
+  const old={...x,sentAt:start-DAY,meta:undefined},real={...x,sentAt:start-3600000,meta:{test:false}};
+  assert.deepEqual(approvalAge({x,old,real,broken:{...x,sentAt:undefined}},start),{대기:2,하루경과:1,최장시간:24,시각미확인:0});
+  assert.equal(x.status,'pending');
+});
 test('발송 원장과 일치하는 견적만 후속으로 세고 사전예약 또는 상담 완료 건과 분리한다',()=>{
   const a={id:'a',status:'replied',classification:{category:'inquiry'},salesPurpose:{decision:'product',eligible:true},createdAt:start-8*DAY};
   const cards={a:{state:'sent',rowIds:['a'],quote:{},sentQuoteBody:'private',sendRowId:'a',sentAt:start-3*DAY}};

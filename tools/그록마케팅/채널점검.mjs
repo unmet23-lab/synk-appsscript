@@ -6,7 +6,7 @@ import {원장읽기} from '../문의답장/원장.mjs';
 import {시각읽기,권리행인가} from '../문의답장/핵심.mjs';
 import {접수집계} from '../lib/실적판정.mjs';
 import {DAY,seoul} from './선별.mjs';
-import {offset} from './인계자료.mjs';
+import {offset,isPendingReply} from './인계자료.mjs';
 
 const intents={
   견적:/견적|제안서|quotation|request (?:a )?quote|үнийн санал|見積|báo giá/i,
@@ -57,7 +57,7 @@ export function socialSignals(rows,now){
 
 export function approvalAge(items,now){
   if(!items||typeof items!=='object'||Array.isArray(items))return null;
-  const waiting=Object.values(items).filter(x=>x?.kind==='inquiry-reply'&&x.status==='pending');
+  const waiting=Object.values(items).filter(isPendingReply);
   const hours=waiting.map(x=>ageHours(시각읽기(x.sentAt),now)).filter(Number.isFinite);
   return {대기:waiting.length,하루경과:hours.filter(h=>h>=24).length,최장시간:hours.length?Math.max(...hours):null,시각미확인:waiting.length-hours.length};
 }
