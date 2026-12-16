@@ -8,9 +8,9 @@ import { isSyllable, split } from './lib/compose.mjs';
 import { itemOf } from './lib/record.mjs';
 import { PARTS, groupsOf, readOrder, sameItems } from './lib/order.mjs';
 import { STREET_COPY } from './street-copy.mjs';
-import { GLUE, OB, cardSay, joinTiles, meanOf, priceLine, saysOf, sayPrice, sino, totalOf, unitsFor, wordsMet } from './street-days.mjs';
+import { GLUE, OB, POSE, cardSay, joinTiles, meanOf, priceLine, saysOf, sayPrice, sino, totalOf, unitsFor, wordsMet } from './street-days.mjs';
 import { PEOPLE, STAND_IN } from './street-3.mjs';
-import { PICS, WORDS, signOf, wordsUpTo } from './week-days.mjs';
+import { PICS, WORDS, recallWords, signOf, wordsUpTo } from './week-days.mjs';
 
 const letters = (s) => [...s].filter(isSyllable).join('');
 // 엔진의 이름 칸은 120자까지다(Atlas 이름 꼴). 넘는 긴 말은 빈칸과 문장부호를 빼고 적고, 그래도 넘으면 앞부분에 짧은 표를 붙인다
@@ -136,7 +136,6 @@ export function streetSteps(K) {
     return things(list.map((x) => [x, 1]), { at: list.map((_, i) => P.spots?.[i] ?? 50 + (i - (n - 1) / 2) * (n > 3 ? 22 : 27)), base: P.shelf, tall: P.small ?? .62, drop: false, mark: 'onshelf' });
   }
   // 몽글: 카운터 끝에 서서 함께 기다린다. 말이 통하면 깡충 뛰고, 점원이 되물으면 갸웃한다
-  const POSE = { look: 'mgside', hop: 'mghop', puzzled: 'mgtilt', front: 'mgfront', back: 'mgback', sleep: 'mgsleep' };
   // 자세 그림을 처음 설 때 모두 받아 둔다. 받는 중에 자세가 바뀌거나 사진이 바뀌어도 받던 그림이 끊기지 않는다
   const warm = [];
   const mate = {
@@ -1082,7 +1081,7 @@ export function streetSteps(K) {
   /* ── 아침 길: 어제까지의 말을 뜻으로 만난다. 무엇을 낼지는 새 엔진이 고른다 ── */
   const PLACES = ['cafe', 'shop', 'board', 'tv', 'taxi', 'office', 'ticket', 'bunsik', 'wifi', 'restroom'];
   async function recall({ n: turns = 8, order = 'morning', onTurn = null }, ctx) {
-    const day = ctx.day, met = [...new Set([...saysOf(day - 1), ...wordsMet(day - 1)])], known = wordsUpTo(Math.min(7, day - 1), lang()).filter((w) => WORDS[w]?.[lang()][1] ?? mean(w));
+    const { met, known } = recallWords(ctx.day, lang());
     // 거리에서 아직 다시 만나지 않은 첫 주 낱말은 첫 주에 배운 뜻으로 묻는다(「개」는 첫 주에 нохой로 배웠고, ширхэг은 Day 10의 세는 말이다)
     const metSet = new Set(met), meanBy = (ko) => (metSet.has(ko) ? mean(ko) : WORDS[ko]?.[lang()][1] ?? mean(ko));
     const pool = [...met, ...shuffle(known)].slice(0, 120), items = new Map();

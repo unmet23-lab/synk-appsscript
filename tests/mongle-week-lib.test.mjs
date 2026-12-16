@@ -139,7 +139,7 @@ test('엔진이 한 번도 서지 않은 기기는 엔진 없이도 진도와 �
   C.save(st, never);
   assert.equal(C.load(st).engine, false);
   // 화면은 엔진이 서면 표시를 적고, 엔진이 선 적이 있는데 못 비웠을 때만 다시 열라는 말을 쓴다
-  const week = fs.readFileSync(new URL('../experiences/mongle-app/week.mjs', import.meta.url), 'utf8');
+  const week = fs.readFileSync(new URL('../experiences/mongle-app/week.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n'); // 윈도우 작업 사본은 줄끝이 CRLF로 풀린다
   assert.match(week, /function linkCoach\(c\) \{\n  coach = c;\n  if \(c && !state\.engine\) \{ state = C\.markEngine\(state\); save\(\); \}/);
   assert.match(week, /toast\(r\.why === 'no-engine' \? t\(\)\.wipeOffline : t\(\)\.wipeFail\)/);
   // 이 안내는 길어 한 줄 알림에서 잘리지 않게 줄을 바꾸고, 글 길이만큼 더 오래 보인다

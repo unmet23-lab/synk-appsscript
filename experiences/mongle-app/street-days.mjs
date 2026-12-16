@@ -72,6 +72,8 @@ export const STREET_SIGNS = {
 };
 
 /* ── 물건 ── */
+// 길에 함께 선 몽글의 몸짓(street-steps.mjs의 mate) → 물건 그림 이름
+export const POSE = { look: 'mgside', hop: 'mghop', puzzled: 'mgtilt', front: 'mgfront', back: 'mgback', sleep: 'mgsleep' };
 // h: 그림 높이의 몇 %로 서는지, r: 너비 ÷ 높이, name: 화면을 귀로 읽는 사람에게 들려줄 이름
 export const OB = {
   hotame: { h: 17.5, r: .949, name: ['халуун американо', 'hot americano'] },

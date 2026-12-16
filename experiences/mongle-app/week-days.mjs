@@ -21,9 +21,11 @@
 //   rest    하루의 가운데. 쉬었다 이어도 된다
 //   name    내 이름을 한글로 쓴 간판. 배운 글자만큼 불이 켜진다
 //   close   하루 끝
-import { isSyllable, join, split } from './lib/compose.mjs';
+import { isSyllable, join, split, strokesOf, typedAt } from './lib/compose.mjs';
+import { KEYS } from './keys.mjs';
+import { readOrder } from './lib/order.mjs';
 import { OWN } from './week-copy.mjs';
-import { OB, STREET_DAYS, STREET_PICS, STREET_SAID, STREET_SIGNS, linesIn, meanOf } from './street-days.mjs';
+import { OB, POSE, STREET_DAYS, STREET_PICS, STREET_SAID, STREET_SIGNS, cardSay, joinTiles, linesIn, meanOf, ordersFrom, priceLine, sayPrice, saysOf, sino, totalsOf, wordsMet } from './street-days.mjs';
 import { fileOf } from './sound.mjs';
 import { fileOfLine } from './lib/voice-key.mjs';
 
@@ -378,21 +380,158 @@ export const wordsOf = (day, lang) => [...new Set(stepsOf(day, lang).flatMap(wor
 // 골목 읽기에 나오는 낱말: 그날까지 읽은 낱말과, 고르기에서 곁에 섰던 낱말
 export const wordsUpTo = (day, lang) => [...new Set(Array.from({ length: day }, (_, i) => stepsOf(i + 1, lang).flatMap((s) => [...wordsIn(s), ...(['what', 'hear'].includes(s[0]) ? s[1].options : []), ...(s[0] === 'morning' ? Object.keys(s[1].fresh) : [])])).flat())].filter((w) => WORDS[w]);
 
+// 낱말을 어떤 차례로 풀지: 모르는 낱자 → 지금까지 모인 글자 소리 내기 → … 아는 낱자로만 된 글자는 낱말 전체를 읽을 때 스스로 읽는다
+export function planOf(word, known) {
+  const seen = new Set(known), out = [];
+  [...word].forEach((ch, i) => {
+    const ps = split(ch);
+    let fresh = 0;
+    ps.forEach((j, p) => {
+      const u = unitOf(j, p);
+      if (!seen.has(u)) { seen.add(u); fresh += 1; out.push({ kind: 'letter', i, p, u, j }); }
+      if (p === 1 && ps[2] && fresh) out.push({ kind: 'blend', i, upto: 1 });
+      if (p === ps.length - 1 && fresh) out.push({ kind: 'blend', i, upto: p });
+    });
+  });
+  return out;
+}
+// 거리 날의 아침 길(street-steps.mjs recall)이 고를 말: 어제까지 만난 말(met)과 첫 주 낱말(known). 모두 나의 말로 들려준다
+export const recallWords = (day, lang) => ({ met: [...new Set([...saysOf(day - 1), ...wordsMet(day - 1)])], known: wordsUpTo(Math.min(WEEK, day - 1), lang).filter((w) => meaningOf(w, lang)) });
+
+/* ── 걸음이 부르는 소리: 굽기 도구(build/bake_lines.mjs)와 미리 받기(아래 assetsOf)가 함께 쓴다 ── */
+// 지금 걸음(street-steps.mjs)이 부르는 말: sayMine(말)은 나의 말(hana), sayAs(누구, 말)은 그 사람의 말이다(누구가 없으면 나의 말).
+// 누르는 조각, 새 낱말, 표지, 메뉴 줄, 숫자는 sayWord가 글 그대로(끝의 쉼표만 빼고) 나의 말로 읽는다. 말을 지으면 지은 말을 읽고 점원이 「네!」나 「네?」로 받는다.
+// 지은 주문은 묶음 하나짜리 주문만 모은다. 두 가지 넘게 잇는 주문은 통째로 굽지 않는다. 걸음(sayOrder)이 묶음마다 끊은 토막(lib/order.mjs groupsOf)과 「그리고」를 차례로 읽고,
+// 그 토막은 자료(street-days.mjs linesIn의 free)가 모은다. 내 상(table)은 지은 주문이 없을 때 자료의 주문을 통째로 읽는다.
+// 걸음이 소리를 부르는 자리가 바뀌면 여기도 함께 고친다(빠진 것은 걷기 도구의 404로 드러난다)
+// 손님의 이름(조각 '@')이 든 말은 소리가 없다(걸음이 부르지 않는다). 이름이 든 말을 틀리게 지으면 놓은 조각을 하나씩 읽는다
+export function linesCalled([kind, d], day, lang) {
+  const out = [], mine = (t) => { if (!String(t).includes('@')) out.push(['hana', t]); }, by = (who, t) => out.push([who || 'hana', t]), word = (t) => mine(String(t).replace(/,$/, ''));
+  if (kind === 'say') by(d.who, d.text);
+  if (kind === 'sign') word(d.word);
+  if (kind === 'meet') d.words.forEach(([w]) => word(w));
+  if (kind === 'count') [...(d.first ?? []), ...d.then].forEach(word);
+  if (kind === 'digits') [...d.keys, ...(d.old ?? [])].forEach((k) => word(sino(k)));
+  if (kind === 'menu') d.rows.forEach(([w]) => word(w));
+  // 말이 오가는 차례는 걸음과 같은 차례로 읽는다. who가 오면 다음 손님이 말하고, total은 앞에서 시킨 것의 값을 점원이 말한다
+  if (kind === 'talk') {
+    let who = d.who, last = null;
+    for (const t of d.turns) {
+      if (t.s) by(who, t.s);
+      else if (t.put || t.clear || t.tell) continue;
+      else if (t.total) { if (last) totalsOf(last).forEach((n) => n && by(who, priceLine(n))); }
+      else if (t.tap) mine(t.word ?? '이거');
+      else if (t.yn) { by(who, '이거요?'); by(who, '네!'); word('네'); word('아니요'); }
+      else if (t.order || t.free) {
+        t.tiles.forEach(word); last = t.tiles; by(who, '네?'); by(who, '네!');
+        if (typeof t.order === 'string') mine(t.order);
+        if (t.free) ordersFrom(t.tiles).forEach((x) => mine(joinTiles(x)));
+      } else if (t.build) { t.tiles.forEach(word); [t.build, ...(t.also ?? [])].forEach(mine); if (who) by(who, '네?'); }
+      else if (t.pick) { t.pick.forEach(mine); if (who) by(who, '네?'); }
+      else if (t.who) who = t.who;
+    }
+  }
+  if (kind === 'serve') d.rounds.forEach(([who, t]) => by(who, t));
+  if (kind === 'cards') d.cards.forEach((n) => mine(sayPrice(n)));
+  if (kind === 'asks') { mine('이거 얼마예요?'); ['이거', '얼마예요?', '네', '주세요'].forEach(word); by(d.who, '네?'); d.prices.forEach((n) => by(d.who, priceLine(n))); }
+  // 말의 뼈대: 바꿀 자리마다 고른 낱말이 남아 겹친다(자리가 둘이면 두 자리의 모든 짝)
+  if (kind === 'frame') {
+    d.chunks.forEach(word);
+    // 바꿔 끼울 낱말도 하나씩 누르면 읽는다(street-steps.mjs의 frame이 sayWord로 부른다)
+    [d.swap].flat().filter(Boolean).forEach((s) => s.words.forEach(word));
+    const slots = [d.swap].flat().filter(Boolean).map((s) => ({ at: s.at ?? 0, words: [d.chunks[s.at ?? 0], ...s.words] }));
+    let all = [[...d.chunks]];
+    for (const { at, words } of slots) all = all.flatMap((x) => words.map((w) => x.map((c, i) => (i === at ? w : c))));
+    all.forEach((x) => mine(joinTiles(x)));
+  }
+  if (kind === 'listen') d.talk.forEach(({ w, t }) => by(w, t));
+  // 문자 답: free면 말이 되는 주문은 무엇이든 보낸다
+  // 답이 여럿이면(Day 20) 하나씩 짓는다
+  if (kind === 'chat' && d.reply) for (const r of [d.reply].flat()) { r.tiles.forEach(word); [r.build, ...(r.also ?? [])].forEach(mine); if (r.free) ordersFrom(r.tiles).forEach((x) => mine(joinTiles(x))); }
+  if (kind === 'ending') [...d.rule.show, ...d.items].forEach(([w, e]) => mine(w + e + (d.after ?? '')));
+  // 이름표, 꼬리표, 번호판: 누르면 그 칸을 읽고(번호는 「십이 번」), 듣는 차례에는 그 사람의 말
+  if (kind === 'tags') { d.cards.forEach((c) => word(cardSay(c))); (d.rounds ?? []).forEach((r) => by(r.who, r.say)); }
+  // 확인 문항: 듣기 문항의 대화. 보기는 소리를 내지 않는다
+  if (kind === 'quiz') d.items.forEach((it) => (it.talk ?? []).forEach(({ w, t }) => by(w, t)));
+  if (kind === 'call') d.rounds.forEach((r) => r.calls.forEach((c) => by(d.who, c.say)));
+  if (kind === 'voice') d.talk.forEach(({ me, t }) => by(me ? 'hana' : d.who, t));
+  // 아침 길과 밤 정리는 뜻 고르기마다 그 말을 나의 말로 들려준다. 아침 길은 어제까지의 말과 첫 주 낱말에서 고른다
+  if (kind === 'recall') Object.values(recallWords(day, lang)).flat().forEach(mine);
+  if (kind === 'night') d.list.forEach(mine);
+  if (kind === 'finish') d.says.forEach(mine);
+  if (kind === 'table' && d.or) mine(d.or);
+  return out;
+}
+// sound.mjs는 한글만 든 열쇠를 낱말 소리 assets/voice/<글자마다 유니코드 번호(36진)>.mp3로 찾는다. 한글 한 주의 걸음은 모두 이 폴더를 부르고(known은 그 걸음 앞까지 배운 낱자), Day 8부터는 셋이다.
+//   받아쓰기(week.mjs write): 듣기와 다 친 뒤에 그 낱말을 빈칸마다 나눠 읽고(speak), 치는 동안 글자가 하나 설 때마다 그 글자를 낸다. 마지막 글쇠는 글자 대신 낱말 전체를 낸다.
+//   글쇠: 치는 동안 아직 글자가 아니거나 틀린 글쇠를 누르면 그 글쇠 소리(week-days.mjs SOUND)를 낸다.
+//   대체: 지은 주문의 문장 소리가 없으면(틀리게 지은 주문) sayMine이 빈칸마다 나눠 낱말 소리로 읽는다. 주문을 짓는 조각과 문자 답의 조각을 빈칸마다 나눈 낱말을 모은다.
+//     말 짓기(talk의 build)는 틀리게 지은 말을 통째로 부르지 않고 놓은 조각을 하나씩 문장 소리로 읽으므로(street-steps.mjs readTiles) 여기서 모으지 않는다.
+//   간판: 하루를 마치고 집에 돌아오면 그날 간판이 켜지며 간판 낱말을 낱말 소리로 읽고(week.mjs speak), 한 주를 돌아보는 한 장도 간판을 누르면 그렇게 읽는다.
+// 누르는 조각, 표지, 메뉴, 숫자처럼 sayWord로 읽는 것은 문장 소리(하나)로 구워 두었으므로 낱말 소리를 부르지 않는다.
+// 두 가지 넘게 잇는 주문은 걸음이 묶음마다 끊은 토막(lib/order.mjs groupsOf)의 문장 소리로 읽는다(낱말 소리로 모으지 않는다).
+export function wordsCalled(step, known = new Set()) {
+  const [kind, d] = step, out = [], put = (group, w) => { if (w) out.push([group, w]); };
+  // 한글 한 주: 낱말(말이면 낱말마다)과, 풀어 읽는 동안 새로 만나는 낱자와 붙여 읽는 글자(week.mjs decode, swap). 사다리에서 다른 글쇠로 지은 글자도 소리를 낸다
+  if (['decode', 'swap', 'link', 'read'].includes(kind)) wordsIn(step).forEach((w) => put('읽기', w));
+  if (kind === 'decode') for (const s of planOf(d.word, known)) { const ch = [...d.word][s.i]; put('읽기', s.kind === 'letter' ? SOUND[s.u] : s.upto === 1 ? join(...split(ch).slice(0, 2)) : ch); }
+  if (kind === 'swap') [...d.to].forEach((ch, i) => { if (ch === [...d.from][i]) return; put('읽기', ch); split(ch).forEach((j, p) => put('읽기', SOUND[unitOf(j, p)])); });
+  if (kind === 'ladder') { let cur = split(d.from); d.to.forEach((to, i) => { const next = split(to), slot = next.findIndex((j, p) => j !== cur[p]); d.pieces[i].forEach((j) => { const ps = [...cur]; ps[slot] = j; put('읽기', join(...ps)); }); cur = next; }); }
+  if (kind === 'turn') d.cells.flat().forEach((x) => put('읽기', isSyllable(x) ? x : SOUND[x]));
+  if (kind === 'called') put('읽기', '씨');
+  if (d.friend) bare(d.friend).forEach((w) => put('읽기', w));
+  if (kind === 'write' || kind === 'reply') {
+    for (const W of [d.words ?? d.word].flat().filter((x) => typeof x === 'string')) {
+      bare(W).forEach((w) => put('받아쓰기', w));
+      const keys = strokesOf(W);
+      for (let done = 1; done < keys.length; done += 1) {
+        const j = keys[done - 1];
+        if (j === '⇧') continue;
+        const now = typedAt(W, done).filter((x) => /[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(x)).at(-1);
+        if (/[가-힣]/.test(now)) put('받아쓰기', now); else put('글쇠', SOUND[j]);
+      }
+    }
+    KEYS.forEach((j) => { if (j !== '⇧') put('글쇠', SOUND[j]); }); // 틀린 글쇠
+  }
+  const tiles = (list) => list.filter((x) => x !== '@').flatMap(bare).forEach((w) => put('대체', w));
+  if (kind === 'talk') d.turns.forEach((t) => { if (t.order || t.free) tiles(t.tiles); });
+  // 문자 답은 받는 말(build, also)과 말이 되는 주문(free, goal)만 보내고 그 문장 소리를 굽는다. 주문을 받는 답만 낱말로 나눠 읽을 일이 있다
+  if (kind === 'chat' && d.reply) [d.reply].flat().forEach((r) => { if (r.free || r.goal) tiles(r.tiles); });
+  if (kind === 'sign') bare(d.word).forEach((w) => put('간판', w));
+  if (kind === 'asks') tiles(['이거', '얼마예요?', '네', '주세요']);
+  return out;
+}
+
 /* ── 연결이 끊겨도 나오게 미리 넣어 둘 소리와 그림 (lib/offline.mjs, sw.js) ── */
-// 그날 걸음 자료에 이름이 적힌 것을 모은다: 낱말과 글자의 소리, 낱말 그림, 장면 그림(아침 길의 장면 포함), 물건 그림, 거리 날의 대사 소리.
-// 걸음이 실제로 부른 것은 서비스 워커가 그때그때 넣어 두니, 이 목록은 아직 걷지 않은 다음 Day와 아침 길에 처음 나오는 장면을 위한 것이다.
+// 자료에 이름을 적지 않고 걸음의 코드가 부르는 장면과 그림
+const STAGE = { turn: ['board'], swap: ['board'], count: ['board'], quiz: ['board'], puff: ['puffbg'], called: ['phone'], street: ['street'], chat: ['chat'], night: ['windows'] };
+// 그날 걸음 자료에 이름이 적힌 것(낱말과 글자의 소리, 낱말 그림, 장면 그림, 물건 그림, 친구의 얼굴과 이름, 거리 날의 대사)과 걸음의 코드가 부르는 소리(위 linesCalled, wordsCalled)와 그림(STAGE, 몽글의 몸짓)을 모은다.
+// 걸음이 실제로 부른 것은 서비스 워커가 그때그때 넣어 두니, 이 목록은 아직 걷지 않은 다음 Day와 아침 길에 처음 나오는 말과 장면을 위한 것이다.
 // 주소는 쪽 기준 상대 주소이고, 모두 실제 파일이 있다(tests/mongle-offline.test.mjs)
 export function assetsOf(day, lang) {
   const out = new Set(), voice = (f) => f && out.add(`assets/voice/${f}`), pic = (src) => src && out.add(`assets/img/${src}.webp`);
   const seen = (x) => {
     if (typeof x === 'string') {
-      pic(PICS[x]?.src); if (ART[x]) pic(`art-${ART[x]}`); if (OB[x]) pic(`ob-${x}`);
+      pic(PICS[x]?.src); if (ART[x]) pic(`art-${ART[x]}`); if (OB[x]) pic(`ob-${x}`); if (FRIENDS[x]) { pic(`f-${x}`); voice(fileOf(FRIENDS[x])); }
       if (SOUND[x]) voice(fileOf(SOUND[x])); else if (WORDS[x]) voice(fileOf(x));
     } else if (Array.isArray(x)) x.forEach(seen);
     else if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) { seen(k); seen(v); }
   };
-  stepsOf(day, lang).forEach(seen);
-  for (const step of STREET_DAYS[day]?.steps ?? []) for (const [who, text] of linesIn(step)) voice(fileOfLine(`${who}:${text}`));
+  const known = knownBefore(day, 0, lang);
+  for (const step of stepsOf(day, lang)) {
+    seen(step); seen(STAGE[step[0]]); if (step[0] === 'puff') pic('tissue');
+    for (const [, w] of wordsCalled(step, known)) voice(fileOf(w));
+    teaches(step).forEach((u) => known.add(u));
+    if (STREET_DAYS[day]) for (const [who, text] of [...linesIn(step), ...linesCalled(step, day, lang)]) voice(fileOfLine(`${who}:${text}`));
+    // 조각으로 지을 수 있는 주문마다 카운터에 놓이는 물건(케이크 두 잔처럼 시켜야 보이는 것까지)
+    if (step[0] === 'talk') for (const t of step[1].turns) if (t.tiles) for (const x of ordersFrom(t.tiles)) (readOrder(x).items ?? []).forEach(({ ob }) => pic(`ob-${ob}`));
+  }
+  if (STREET_DAYS[day]) Object.values(POSE).forEach((x) => pic(`ob-${x}`));
+  // 걸음 밖의 화면(week.mjs): 집의 거리 사진과 튜터 얼굴, 오늘 간판, 하루 끝이 보이는 내일 간판. 골목 읽기는 첫날을 마치면 한 주의 간판을 모두 쓴다
+  const st = streetOf(day);
+  pic(PICS[st === 1 ? 'street' : `street${st}`]?.src);
+  ['yuzu', 'noya', 'both'].forEach((x) => pic(`f-${x}`));
+  for (let n = 1; n <= (day === 1 ? 2 : WEEK); n += 1) pic(PICS[`sign${n}`]?.src);
   pic(PICS[`sign${day}`]?.src);
   return [...out];
 }

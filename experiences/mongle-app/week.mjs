@@ -18,7 +18,7 @@ import { keepLoadLog, readyOffline, startOffline, warmUrls } from './lib/offline
 import { pickTutorLine } from './lib/tutor-pick.mjs';
 import { COPY, OWN } from './week-copy.mjs';
 import { STREET_COPY } from './street-copy.mjs';
-import { ART, BUILT, DAYS, FRIENDS, PICS, SOUND, STOPS, WEEK, WORDS, assetsUpTo, atlasUnits, knownBefore, letterOf, meaningOf, nearSounds, partsOf, signOf, signsOf, soundOf, stepsOf, streetOf, unitOf, wordsOf, wordsUpTo } from './week-days.mjs';
+import { ART, BUILT, DAYS, FRIENDS, PICS, SOUND, STOPS, WEEK, WORDS, assetsUpTo, atlasUnits, knownBefore, letterOf, meaningOf, nearSounds, partsOf, planOf, signOf, signsOf, soundOf, stepsOf, streetOf, unitOf, wordsOf, wordsUpTo } from './week-days.mjs';
 import { moreSteps } from './week-steps.mjs';
 import { streetSteps } from './street-steps.mjs';
 
@@ -324,21 +324,6 @@ const ask = (kind, text, format) => askItem(itemOf({ kind, text, units: atlasUni
 
 /* ── 걸음: 간판을 낱자부터 풀어 읽기 ── */
 const SH = 356; // 풀기와 짓기가 쓰는 아래 판의 높이
-// 낱말을 어떤 차례로 풀지: 모르는 낱자 → 지금까지 모인 글자 소리 내기 → … 아는 낱자로만 된 글자는 낱말 전체를 읽을 때 스스로 읽는다
-function planOf(word, known) {
-  const seen = new Set(known), out = [];
-  [...word].forEach((ch, i) => {
-    const ps = split(ch);
-    let fresh = 0;
-    ps.forEach((j, p) => {
-      const u = unitOf(j, p);
-      if (!seen.has(u)) { seen.add(u); fresh += 1; out.push({ kind: 'letter', i, p, u, j }); }
-      if (p === 1 && ps[2] && fresh) out.push({ kind: 'blend', i, upto: 1 });
-      if (p === ps.length - 1 && fresh) out.push({ kind: 'blend', i, upto: p });
-    });
-  });
-  return out;
-}
 const foundRow = (word, seen, bold = () => false) => `<div class="found" aria-hidden="true">${[...word].map((ch, i) => split(ch).map((j, p) => { if (!seen.has(unitOf(j, p))) return '<b class="no"></b>'; const x = letterOf(lang(), ch, p); return x ? `<b class="${bold(i, p) ? 'on' : ''}">${esc(x)}</b>` : ''; }).join('')).join('<span class="gap"></span>')}</div>`;
 
 async function decode({ pic, word, say, who, done, first }, ctx) {

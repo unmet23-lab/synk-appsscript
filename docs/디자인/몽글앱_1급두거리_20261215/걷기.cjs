@@ -10,6 +10,7 @@
 //        [--움직임줄임]                    기기가 움직임 줄이기를 켠 것으로 걷는다
 //        [--건너뜀]                        한글 주를 걷지 않고 「이미 읽을 줄 알아요」로 들어온 사람으로 걷는다(이름 카드가 없다)
 //        [--이름 자르갈/Жаргал]             기기의 이름 카드(한글/제 글자)를 이것으로 둔다
+//        [--끊김]                          그날 자료를 미리 받게 한 뒤 연결을 끊고 걷는다(sw.js, week-days.mjs assetsOf). 빠진 소리와 그림은 문제로 센다
 //
 // 이 사본은 셋째 거리(Day 15~21)를 걸으려고 넓혔다(2026-12-16): 이름표와 번호판(tags), 확인 문항(quiz), 손님 이름 조각(@), 여러 줄 문자 답, 꼬리 뒷말(after).
 // 문장 소리(s/)가 없는 것도 문제로 센다(셋째 거리 소리는 다 구웠다).
@@ -44,6 +45,31 @@ const wordOf = (u) => { const id = new URL(u).pathname.split('/').at(-1).replace
 const 흠들 = [];
 let 다걸음 = false, 남은마이크 = 0;
 
+// 그날 앞까지 마친 사람의 기기로 만든다. 앱이 열린 뒤에 심으면 앱이 제 기록을 저장하며 덮어쓸 수 있어, 첫 쪽의 코드가 돌기 전에 한 번만 심는다
+const seed = (page) => page.addInitScript(([l, day, from, skipped, name]) => {
+  if (location.protocol === 'about:' || sessionStorage.getItem('walk.seed')) return;
+  sessionStorage.setItem('walk.seed', '1');
+  const days = {};
+  for (let i = skipped ? 8 : 1; i < day; i += 1) days[i] = { step: 0, doneAt: Date.now() - 1000 * (day - i) };
+  if (from) days[day] = { step: from, doneAt: null };
+  const d = new Date(Date.now() - 4 * 3600000), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  localStorage.setItem('synk.miri-week.v1', JSON.stringify({ v: 1, prefs: { language: l, reduceMotion: 'system', tutor: 'yuzu' }, days, dates: [today], alley: [], name: skipped ? null : name, first: skipped ? null : 192, said: [], shown: ['hand:tiles', 'hand:shelf', 'hand:meet', 'hand:serve', 'hand:price', 'hand:count', 'hand:bones', 'hand:menu'], from: skipped ? 7 : 0 }));
+}, [L, DAY, FROM, SKIPPED, NAME]);
+// 그날 자료를 워커가 다 받고 화면 코드를 지금 판으로 옮길 때까지 기다린 뒤 연결을 끊는다
+async function cutOff(page) {
+  await page.addInitScript(() => { window.__sw = []; navigator.serviceWorker?.addEventListener('message', (e) => window.__sw.push(e.data)); });
+  await page.goto(`${URL_}/?sw`);
+  await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 30000 });
+  await page.reload();
+  const need = await page.evaluate(async ([day, l]) => (await import('/week-days.mjs')).assetsUpTo(day, l).length, [DAY, L]); // 앞 쪽이 부탁한 것의 답이 먼저 올 수 있다
+  await page.waitForFunction((n) => window.__sw.some((m) => m?.type === 'promoted') && window.__sw.some((m) => m?.type === 'warmed' && m.asked >= n), need, { timeout: 240000 });
+  console.log(`미리 받기 ${need}개를 다 받았다. 연결을 끊고 걷는다`);
+  await page.context().setOffline(true);
+  // 쪽뿐 아니라 워커가 새로 받는 길도 끊겼는지 본다
+  const cut = await page.context().serviceWorkers()[0]?.evaluate(() => fetch('week.css?cut').then(() => false, () => true));
+  if (cut !== true) throw new Error('워커의 연결이 끊기지 않았다');
+}
+
 async function walk(page, shot) {
   await page.addInitScript(() => {
     window.__ask = null; window.__mics = [];
@@ -53,14 +79,6 @@ async function walk(page, shot) {
     if (get) md.getUserMedia = async (o) => { const s = await get(o); window.__mics.push(...s.getTracks()); return s; };
   });
   await page.goto(`${URL_}/`);
-  await page.evaluate(([l, day, from, skipped, name]) => {
-    const days = {};
-    for (let i = skipped ? 8 : 1; i < day; i += 1) days[i] = { step: 0, doneAt: Date.now() - 1000 * (day - i) };
-    if (from) days[day] = { step: from, doneAt: null };
-    const d = new Date(Date.now() - 4 * 3600000), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    localStorage.setItem('synk.miri-week.v1', JSON.stringify({ v: 1, prefs: { language: l, reduceMotion: 'system', tutor: 'yuzu' }, days, dates: [today], alley: [], name: skipped ? null : name, first: skipped ? null : 192, said: [], shown: ['hand:tiles', 'hand:shelf', 'hand:meet', 'hand:serve', 'hand:price', 'hand:count', 'hand:bones', 'hand:menu'], from: skipped ? 7 : 0 }));
-  }, [L, DAY, FROM, SKIPPED, NAME]);
-  await page.reload();
   await page.waitForSelector('#sheet [data-go]');
   await wait(1100);
 
@@ -289,7 +307,7 @@ async function walk(page, shot) {
     page.on('response', (r) => { if (r.status() < 400) return; if (r.status() === 404 && voiceOf(r.url())) { lack[voiceOf(r.url())].add(r.url()); return; } errs.push(`http ${r.status()}: ${decodeURIComponent(r.url())}`); });
     const shot = async (name) => { await page.screenshot({ path: `${out}-${name}.png` }); console.log('찍음', `${out}-${name}.png`); };
     let fell = null;
-    try { await walk(page, shot); } catch (e) { fell = e; }
+    try { await seed(page); if (has('끊김')) await cutOff(page); await walk(page, shot); } catch (e) { fell = e; }
     const 가로 = await page.evaluate(() => ({ 보임: visualViewport.width, 쪽: document.documentElement.scrollWidth }));
     console.log('가로', JSON.stringify(가로));
     console.log('밖으로 나간 요청', away.size ? [...away].join(', ') : '없음');
