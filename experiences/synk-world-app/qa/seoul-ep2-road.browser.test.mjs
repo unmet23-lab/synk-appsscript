@@ -55,10 +55,19 @@ const look=frame=>frame.evaluate(async()=>{
  for(const el of road.querySelectorAll('.node,.txt,.txt *,.ex-card,.ex-txt,.ex-txt *,.goal-copy *,.start *')){const r=el.getBoundingClientRect();if(!r.width||getComputedStyle(el).visibility==='hidden'||el.closest('svg'))continue;
   if(r.left<-.5||r.right>view+.5)bad.push('화면 밖 '+name(el));if(el.scrollWidth>el.clientWidth+1&&getComputedStyle(el).display!=='inline')bad.push('잘림 '+name(el));}
  for(const img of road.querySelectorAll('img'))if(img.complete&&!img.naturalWidth)bad.push('깨진 그림 '+img.src);
- const keep=road.scrollTop;
+ // 단추를 하나씩 화면 가운데로 옮기기 전에, 처음 열린 자리에서 아래 묶음 전체를 잰다.
+ const keep=road.scrollTop,edge=road.getBoundingClientRect(),bottom=road.scrollHeight-road.clientHeight-keep;
+ const controls=[...road.querySelectorAll('.start>*')].map(el=>el.getBoundingClientRect()).filter(r=>r.height);
+ const gap=edge.bottom-Math.max(...controls.map(r=>r.bottom)),first=Math.min(...controls.map(r=>r.top))-edge.top;
+ const padding=parseFloat(getComputedStyle(road).paddingBottom);
+ // 위쪽 16px 흐림에 글이나 칸이 걸릴 때만 바닥에서 물러날 수 있다. 끝 4px 이하는 가려진 것으로 본다.
+ const atBottomClipped=[...road.querySelectorAll('.goal,.txt>*,.dot,.ex-card,.start>*')].some(el=>{
+  const r=el.getBoundingClientRect();
+  return r.height>0&&r.top-edge.top-bottom<16&&r.bottom-edge.top-bottom>4;
+ });
  for(const el of road.querySelectorAll('button')){el.scrollIntoView({block:'center',behavior:'instant'});const r=el.getBoundingClientRect(),at=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);if(!at||!el.contains(at))bad.push('가려짐 '+name(el));if(r.height<44)bad.push(`작은 단추 ${name(el)} ${r.height}`);}
  road.scrollTop=keep;
- return {bad,one:words(steps[0].querySelector('.txt')),two:words(steps[1].querySelector('.txt')),exam:words(steps[2].querySelector('.ex-txt')),three:words(steps[3].querySelector('.txt')),lock:steps.slice(0,4).map(el=>el.classList.contains('locked')),now:steps.findIndex(el=>el.classList.contains('now')),foot:words(road.querySelector('.start')),bottom:Math.round(road.scrollHeight-road.clientHeight-road.scrollTop)};
+ return {bad,one:words(steps[0].querySelector('.txt')),two:words(steps[1].querySelector('.txt')),exam:words(steps[2].querySelector('.ex-txt')),three:words(steps[3].querySelector('.txt')),lock:steps.slice(0,4).map(el=>el.classList.contains('locked')),now:steps.findIndex(el=>el.classList.contains('now')),foot:words(road.querySelector('.start')),bottom,gap,first,padding,atBottomClipped};
 });
 const ROWS=[
  ['1화전',{cell:IS('locked'),arrival:CARD},['1화를 마치면 열려요'],['1화 시작','한 장면 5분 남짓 · 상대가 먼저 말을 걸어요','우리 동네 먼저 둘러보기'],0,true],
@@ -77,7 +86,9 @@ for(const width of [390,1440])test(`열림 표가 ${width} 너비에서 표대�
   const f=await road(t,{...how,width}),seen=await look(f.frame);
   if(shots){fs.mkdirSync(shots,{recursive:true});await f.page.screenshot({path:path.join(shots,`틀-${name}-${width}.png`)});}
   assert.deepEqual(seen.bad,[],name);
-  assert.deepEqual(seen.two.slice(-two.length),two,name);assert.deepEqual(seen.foot,foot,name);assert.equal(seen.now,now,name);assert.equal(seen.lock[1],lock,name);assert.equal(seen.bottom,0,'내 길은 맨 아래에서 열린다');
+  assert.deepEqual(seen.two.slice(-two.length),two,name);assert.deepEqual(seen.foot,foot,name);assert.equal(seen.now,now,name);assert.equal(seen.lock[1],lock,name);
+  assert.ok(seen.first>=16&&seen.gap>=11&&seen.gap<=seen.padding+1,name+' 아래 묶음이 흐림 밖이고 바닥에 12px 이상 남는다(반올림 1px 허용): '+seen.gap);
+  assert.ok(Math.abs(seen.bottom)<=1||seen.atBottomClipped,name+' 위쪽에 걸리는 칸이 없으면 맨 아래에서 열린다: '+seen.bottom);
   assert.equal(seen.three.at(-2),'곧 열려요',name);assert.equal(seen.exam.at(-1),['이어하기','2화끝'].includes(name)?L('자기소개 하기'):'2화에서 만나요',name);
  }
 });
