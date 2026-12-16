@@ -14,7 +14,7 @@ const WIRE_SERVICES=Object.freeze({s1:'claude',s2:'higgsfield',s3:'typecast',s4:
 const WIRE_SOURCES=Object.freeze({'s1-plans':'claude-plans','s2-pricing':'higgsfield-pricing','s2-annual':'higgsfield-annual','s3-api':'typecast-api-pricing','s4-credits':'gpt-api-credits','s5-plans':'gemini-plans'});
 const swap=o=>Object.freeze(Object.fromEntries(Object.entries(o).map(([k,v])=>[v,k])));
 const SERVICE_WIRE=swap(WIRE_SERVICES),SOURCE_WIRE=swap(WIRE_SOURCES);
-// 앱 안 기본 사본(10-19 공식 요금표를 앱 안 브라우저로 직접 확인). month: 월 결제 한 달, year: 연간 결제 1년 치(없으면 연간 결제가 없다), credits: 한 달 크레딧.
+// 앱 안 기본 사본(10-19 공식 요금표를 앱 안 브라우저로 직접 확인, 12-17 공식 안내를 다시 읽어 금액이 그대로인 서비스는 확인한 날만 고쳤다). month: 월 결제 한 달, year: 연간 결제 1년 치(없으면 연간 결제가 없다), credits: 한 달 크레딧.
 // 금액은 공식 기본값(세전)이고, krVat는 한국 결제에 붙는 부가세율이다 — 화면은 한국 결제 값(기본값 × (1 + krVat))을 「한국 결제 · 부가세 포함」으로 보인다(3차 시안 검수 P2-4).
 const DEFAULT_PRICES=Object.freeze({
   schemaVersion:1,kind:'synk-ai-prices',
@@ -23,17 +23,23 @@ const DEFAULT_PRICES=Object.freeze({
     // Max 20x $200은 Anthropic 도움말 11049741(「Max 20x: $200 per month」, 같은 날 2차 검수 확인). 한국에서 열면 페이지가 「Prices include 10% VAT」와 함께 $22 · $220 · $110부터로 덧씌워 보인다(카드 원래 값 `data-original-text` $20 · $200 · $100부터).
     // apiCredit(10-28): Max 요금제에 매달 딸려 Console 조직에 들어오는 API 크레딧(달러) — 공식 안내 「API credits for Max and Team plans」(HELP_LINKS claude-api-credits)를
     // 10-28에 확인했다(Max 5x $100 · Max 20x $200, 결제 주기마다 들어와 그 끝에 사라짐, Pro는 없음). 요금과 같은 요금제 사실이라 같은 60일 문을 따른다.
-    claude:{checked:'2026-10-19',source:'claude-plans',currency:'USD',tax:'excluded',krVat:0.1,plans:{pro:{month:20,year:200},max5x:{month:100,apiCredit:100},max20x:{month:200,apiCredit:200}}},
+    // 12-17 다시 확인: claude.com/pricing은 Free · Pro · Max · Ultra 네 카드로 Pro 월 $20 · 연간 $200(한 달 $17), Max 월 $100, Ultra 월 $200(가입 주소 plan=max_20x)이고
+    // Max · Ultra는 월간만, 「Prices shown don't include applicable tax」다. API 크레딧 안내도 Max $100 · Ultra $200 · Pro 없음 그대로다.
+    claude:{checked:'2026-12-17',source:'claude-plans',currency:'USD',tax:'excluded',krVat:0.1,plans:{pro:{month:20,year:200},max5x:{month:100,apiCredit:100},max20x:{month:200,apiCredit:200}}},
     // GPT(10-29): Pro 요금제에 결제 주기마다 딸려 API 조직에 들어오는 API 크레딧(달러)만 둔다 — 공식 안내 「API credits benefit for eligible ChatGPT subscriptions」
     // (HELP_LINKS gpt-api-credits, 10-29 확인: Pro 100 · 200 · 500이 $100 · $200 · $500, 결제 주기 끝에 사라짐, Plus는 없음). ChatGPT 구독은 한국에서 원화 현지 가격으로
     // 결제돼(공식 「다중 통화 요금 청구」) 달러 월 요금(month)은 두지 않는다 — 그래서 GPT 줄은 지금처럼 공식 요금으로 셈하지 않는다.
     // 요금제 열쇠는 Codex가 주는 이름이다: pro = Pro 200(이 PC의 Pro 200 두 계정이 pro로 읽힘), prolite · promax = 그 아래 · 위 등급(Codex 0.165 요금제 목록, Codex 화면 이름 Pro Standard · Pro Max).
-    gpt:{checked:'2026-10-29',source:'gpt-api-credits',currency:'USD',tax:null,plans:{prolite:{apiCredit:100},pro:{apiCredit:200},promax:{apiCredit:500}}},
+    // 12-17 다시 확인: 같은 안내가 Pro 100 · 200 · 500에 결제 주기마다 $100 · $200 · $500, 주기 끝에 사라짐, Plus 없음 그대로다.
+    gpt:{checked:'2026-12-17',source:'gpt-api-credits',currency:'USD',tax:null,plans:{prolite:{apiCredit:100},pro:{apiCredit:200},promax:{apiCredit:500}}},
     // higgsfield.ai 요금표(세금 별도): 월 결제 Starter $19 · Plus $59 · Ultra $129, 연간 결제는 한 달 $19 · $47 · $99(Starter는 차이 없음), 한 달 크레딧 270 · 1,200 · 3,000(Ultra는 6,000 · 9,000 등급도 있다).
     // 도움말 「Can I switch between monthly and annual billing?」: 연간 결제에서 월 결제로는 못 돌아온다(annualLock).
+    // 12-17 다시 볼 때 공식 pricing.md(12-16 갱신)는 월 결제 $19 · $59 · $129와 크레딧은 같지만 Plus · Ultra에 첫 달 할인가와 연간 할인가(1년 치 $360 · $540)를 붙였다.
+    // 할인이 언제 끝나는지 안내가 없어 확인한 날을 그대로 둔다(12-15부터 Higgsfield는 결제하지 않는다) — 60일 문이 지나면 금액을 말하지 않는다.
     higgsfield:{checked:'2026-10-19',source:'higgsfield-pricing',currency:'USD',tax:'excluded',annualLock:true,plans:{starter:{month:19,year:228,credits:270},plus:{month:59,year:564,credits:1200},ultra:{month:129,year:1188,credits:3000}}},
     // typecast.ai API 요금표(계정판은 API 키로 읽는다): 무료 $0 · 라이트 $15 · 플러스 $280, 한 달 크레딧 15,000 · 200,000 · 4,000,000. API 요금제에는 연간 결제가 없다(연간 10% 할인은 스튜디오 요금제).
-    typecast:{checked:'2026-10-19',source:'typecast-api-pricing',currency:'USD',tax:null,plans:{free:{month:0,credits:15000},lite:{month:15,credits:200000},plus:{month:280,credits:4000000}}},
+    // 12-17 다시 확인: 같은 쪽이 무료 $0 · 라이트 $15 · 플러스 $280, 한 달 15,000 · 200,000 · 4,000,000 크레딧 그대로이고 API 요금제의 연간 결제 안내는 없다.
+    typecast:{checked:'2026-12-17',source:'typecast-api-pricing',currency:'USD',tax:null,plans:{free:{month:0,credits:15000},lite:{month:15,credits:200000},plus:{month:280,credits:4000000}}},
     // Gemini(11-02): 한국 요금표(gemini.google/kr/subscriptions, 앱 안 브라우저로 한국에서 확인) — Plus ₩7,500 · Ultra 5x ₩119,000 · Ultra 20x ₩300,000(월, 부가세 포함 원화).
     // Pro는 로그인 계정이 이미 Pro라 그 쪽에 금액이 보이지 않아 월 요금을 두지 않는다(크레딧만). 열쇠는 계정판 요금제 이름(회원이 고른다 — agy는 등급을 알려 주지 않는다).
     // flowCredits: 매달 딸려 오는 Google Flow 크레딧(같은 쪽 · Flow 도움말 16526234 — 결제 주기 시작에 다시 차고 이월 없음, 날마다 주는 50개는 빼고 센다).
@@ -41,7 +47,9 @@ const DEFAULT_PRICES=Object.freeze({
     // Pro $10 · Ultra 5x $40 · Ultra 20x $100, 받은 날부터 12개월(쌓인다), Plus는 없다. 쓰려면 AI Studio 선불 결제와 개발자 프로그램 혜택에서 붙여야 한다.
     // family: 가족 공유로 받는 계정(관리자가 내서 따로 내지 않는다 — 한 달 구독료에 두 번 세지 않게, 설계 검토 P1-2). Cloud 크레딧은 가족과 나누지 않고(Ultra 혜택 안내),
     // Flow 크레딧을 가족이 어떻게 나누는지는 확인하지 못해 두지 않는다.
-    gemini:{checked:'2026-11-02',source:'gemini-plans',currency:'KRW',tax:'included',plans:{plus:{month:7500,flowCredits:200},pro:{apiCredit:10,flowCredits:1000},ultra5x:{month:119000,apiCredit:40,flowCredits:10000},ultra20x:{month:300000,apiCredit:100,flowCredits:25000},family:{month:0}}},
+    // 12-17 다시 확인: 한국 쪽 Plus ₩7,500 · Ultra ₩119,000 · ₩300,000과 Flow 200 · 1,000 · 10,000 · 25,000, AI Studio 안내의 Pro $10 · Ultra 5x $40 · Ultra 20x $100(12개월),
+    // Flow 도움말의 결제 주기 시작에 다시 차고 이월 없음이 그대로다. Pro 금액은 이번에도 쪽에 없었다.
+    gemini:{checked:'2026-12-17',source:'gemini-plans',currency:'KRW',tax:'included',plans:{plus:{month:7500,flowCredits:200},pro:{apiCredit:10,flowCredits:1000},ultra5x:{month:119000,apiCredit:40,flowCredits:10000},ultra20x:{month:300000,apiCredit:100,flowCredits:25000},family:{month:0}}},
   },
   // 할인 시기: 공식 공지로 날짜를 확인한 할인만 synk.im 갱신본에 넣는다(앱 기본 사본에는 없다).
   deals:[],

@@ -1731,19 +1731,22 @@ test('keeps the chosen tip goal and the tips-off switch, and refuses anything el
 });
 
 /* ---------- 3차(10-19): 요금표 · 결제 주기 · 한 달 요약 끄기 ---------- */
-const {PRICES_URL,DEFAULT_PRICES,validatePrices,mergePrices,toWire}=require('../src/ai-prices.cjs');
+const {PRICES_URL,DEFAULT_PRICES,validatePrices,mergePrices,toWire,dayStamp}=require('../src/ai-prices.cjs');
+// 날짜 차례를 보는 시험은 기본 사본을 처음 확인한 날(10-19 · 10-29 · 11-02)에 묶는다. 공식 요금을 다시 확인해 기본 사본의 날짜만 바뀌어도(12-17) 같은 차례를 본다. 금액과 크레딧은 기본 사본 그대로다.
+const FIRST_CHECKED={claude:'2026-10-19',gpt:'2026-10-29',higgsfield:'2026-10-19',typecast:'2026-10-19',gemini:'2026-11-02'};
+const FIRST_PRICES={...DEFAULT_PRICES,services:Object.fromEntries(Object.entries(DEFAULT_PRICES.services).map(([k,v])=>[k,{...v,checked:FIRST_CHECKED[k]}]))};
 const priceDoc=(services,deals=[])=>({schemaVersion:1,kind:'synk-ai-prices',services,deals});
 const claudeEntry=(checked,pro=22)=>({checked,source:'claude-plans',currency:'USD',tax:'included',plans:{pro:{month:pro,year:220},max5x:{month:110},max20x:{month:220}}});
 
 test('the price table keeps only checked, known values and the newer check wins per service',()=>{
   const at=new Date(2026,9,19,12,0).getTime();
-  const base=validatePrices(DEFAULT_PRICES,at);
+  const base=validatePrices(FIRST_PRICES,at);
   // 앱 기본 사본: Claude는 공식 기본값(세전)과 한국 부가세율 10%(화면이 한국 결제 값으로 보인다), Higgsfield(세금 별도, 연간에서 월간으로 못 돌아옴), Typecast API(연간 없음).
   // Max에는 매달 딸려 오는 API 크레딧(달러, 10-28 공식 안내)도 같은 요금제 칸에 둔다. 모양이 틀린 API 크레딧이면 그 요금제를 통째로 버린다.
   assert.deepEqual(base.services.claude.plans,{pro:{month:20,year:200},max5x:{month:100,apiCredit:100},max20x:{month:200,apiCredit:200}});
   assert.deepEqual(validatePrices(priceDoc({claude:{...claudeEntry('2026-10-19'),plans:{max5x:{month:110,apiCredit:-100},max20x:{month:220,apiCredit:200.5}}}}),at),null);
   // GPT(10-29): 한국은 원화 현지 가격이라 월 요금 없이 Pro 세 등급의 API 크레딧만(공식 Pro 100 · 200 · 500). 월 요금도 API 크레딧도 없는 요금제, 모양이 틀린 크레딧, 틀린 월 요금은 버린다.
-  const gptAt=new Date(2026,9,29,12,0).getTime(),gptBase=validatePrices(DEFAULT_PRICES,gptAt);
+  const gptAt=new Date(2026,9,29,12,0).getTime(),gptBase=validatePrices(FIRST_PRICES,gptAt);
   assert.deepEqual(gptBase.services.gpt,{checked:'2026-10-29',source:'gpt-api-credits',currency:'USD',tax:null,plans:{prolite:{apiCredit:100},pro:{apiCredit:200},promax:{apiCredit:500}}});
   const gptEntry=plans=>({checked:'2026-10-29',source:'gpt-api-credits',currency:'USD',tax:null,plans});
   assert.deepEqual(validatePrices(priceDoc({gpt:gptEntry({prolite:{},pro:{apiCredit:'200'},promax:{month:-1,apiCredit:500},plus:{apiCredit:20}})}),gptAt),null);
@@ -1752,7 +1755,7 @@ test('the price table keeps only checked, known values and the newer check wins 
   assert.equal(validatePrices(priceDoc({gpt:{...gptEntry({pro:{apiCredit:200}}),source:'claude-plans'}}),gptAt),null);
   // Gemini(11-02): 한국 원화 요금(부가세 포함) — Ultra 20x ₩300,000은 달러 상한(100,000)에 걸리지 않고 받는다. 요금제마다 매달 딸려 오는
   // Flow 크레딧(개수)과 Google Cloud 크레딧(apiCredit, 달러). Pro는 금액을 확인하지 못해 크레딧만, 모양이 틀린 Flow 크레딧이면 그 요금제를 버린다.
-  const gemAt=new Date(2026,10,2,12,0).getTime(),gemBase=validatePrices(DEFAULT_PRICES,gemAt);
+  const gemAt=new Date(2026,10,2,12,0).getTime(),gemBase=validatePrices(FIRST_PRICES,gemAt);
   // 가족 공유로 받는 계정(family)은 따로 내지 않아 ₩0 — 한 달 구독료에 두 번 세지 않는다(Fable 설계 검토 P1-2).
   assert.deepEqual(gemBase.services.gemini,{checked:'2026-11-02',source:'gemini-plans',currency:'KRW',tax:'included',plans:{plus:{month:7500,flowCredits:200},pro:{apiCredit:10,flowCredits:1000},ultra5x:{month:119000,apiCredit:40,flowCredits:10000},ultra20x:{month:300000,apiCredit:100,flowCredits:25000},family:{month:0}}});
   const gemEntry=plans=>({checked:'2026-11-02',source:'gemini-plans',currency:'KRW',tax:'included',plans});
@@ -1772,7 +1775,7 @@ test('the price table keeps only checked, known values and the newer check wins 
   for(const bad of [null,[],{...priceDoc({claude:claudeEntry('2026-10-19')}),schemaVersion:2},{...priceDoc({claude:claudeEntry('2026-10-19')}),kind:'other'}])assert.equal(validatePrices(bad,at),null);
   // 서비스 한 줄이 틀리면 그 서비스만 버린다: 앞날짜·2026년 전·없는 날짜·모르는 출처(받은 파일이 새 주소를 못 열게)·모르는 통화.
   for(const entry of [claudeEntry('2026-10-25'),claudeEntry('2025-12-31'),claudeEntry('2026-02-30'),{...claudeEntry('2026-10-19'),source:'https://evil.example/'},{...claudeEntry('2026-10-19'),currency:'EUR'}])
-    assert.equal(validatePrices(priceDoc({claude:entry,typecast:DEFAULT_PRICES.services.typecast}),at).services.claude,undefined);
+    assert.equal(validatePrices(priceDoc({claude:entry,typecast:FIRST_PRICES.services.typecast}),at).services.claude,undefined);
   // 요금제 하나가 틀리면 그 요금제만 버리고, 모르는 서비스·요금제·칸은 버린다.
   const odd=validatePrices(priceDoc({claude:{...claudeEntry('2026-10-19'),plans:{pro:{month:-1},max5x:{month:110,year:'x'},max20x:{month:220,note:'<b>'},team:{month:30}}},openai:claudeEntry('2026-10-19')}),at);
   assert.deepEqual(odd.services,{claude:{checked:'2026-10-19',source:'claude-plans',currency:'USD',tax:'included',plans:{max20x:{month:220}}}});
@@ -1781,14 +1784,17 @@ test('the price table keeps only checked, known values and the newer check wins 
   const deals=validatePrices(priceDoc({},[deal,{...deal,until:'2027-02-01'},{...deal,until:'2026-11-26'},{...deal,cycle:'month'},{...deal,source:'claude-plans'},{...deal,plans:['team']},{...deal,off:95},{...deal,service:'gpt'}]),at).deals;
   assert.deepEqual(deals,[deal]);
   // synk.im 공개본은 서비스·출처를 부호로 적는다(배포 점검이 공개 파일의 도구 이름을 막는다). 풀면 앱 기본 사본과 같고, 모르는 부호는 버린다.
-  const wireText=JSON.stringify(toWire(DEFAULT_PRICES));
+  const wireText=JSON.stringify(toWire(DEFAULT_PRICES)),firstWire=JSON.parse(JSON.stringify(toWire(FIRST_PRICES)));
   assert.doesNotMatch(wireText,/claude|higgsfield|typecast|gpt|openai|chatgpt/i);
-  assert.deepEqual(validatePrices(JSON.parse(wireText),at),base);
+  assert.deepEqual(validatePrices(firstWire,at),base);
   // GPT 줄은 s4 · s4-credits로 오고 풀면 같은 값이다(10-29 확인한 줄이라 그날 뒤에 받는다). Gemini 줄은 s5 · s5-plans(11-02 확인).
   assert.deepEqual(Object.keys(JSON.parse(wireText).services).sort(),['s1','s2','s3','s4','s5']);
-  assert.deepEqual(validatePrices(JSON.parse(wireText),gptAt).services.gpt,gptBase.services.gpt);
+  assert.deepEqual(validatePrices(firstWire,gptAt).services.gpt,gptBase.services.gpt);
   assert.doesNotMatch(wireText,/gemini/i);
-  assert.deepEqual(validatePrices(JSON.parse(wireText),gemAt).services.gemini,gemBase.services.gemini);
+  assert.deepEqual(validatePrices(firstWire,gemAt).services.gemini,gemBase.services.gemini);
+  // 지금 기본 사본의 공개본도 가장 늦게 확인한 날 뒤에 받으면 풀어서 기본 사본과 같다(공개 도구 ai-prices-public.cjs가 올리기 전에 하는 대조와 같다).
+  const wireAt=Math.max(...Object.values(DEFAULT_PRICES.services).map(s=>dayStamp(s.checked)))+12*3600e3;
+  assert.deepEqual(validatePrices(JSON.parse(wireText),wireAt),validatePrices(DEFAULT_PRICES,wireAt,{trusted:true}));
   const wireDeal={...deal,service:'s2',source:'s2-pricing'};
   assert.deepEqual(toWire(priceDoc({},[deal])).deals,[wireDeal]);
   assert.deepEqual(validatePrices(priceDoc({s9:claudeEntry('2026-10-19')},[wireDeal,{...wireDeal,service:'s9'},{...wireDeal,source:'s1-plans'}]),at),{services:{},deals:[deal]});
@@ -1813,14 +1819,17 @@ test('the price table keeps only checked, known values and the newer check wins 
 
 test('the price table comes from synk.im at most once a day, is checked before it is kept and asks for nothing else',async()=>{
   const root=makeTmp('synk-prices-'),data=path.join(root,'data');
-  let clock=new Date(2026,9,20,9,0).getTime(),reply=null;const asked=[],changes=[];
+  // 시계는 기본 사본의 Claude 줄을 확인한 다음 날 아침이다. 그날 확인한 갱신본이 기본 사본을 덮는 차례를 본다(기본 사본 날짜가 바뀌어도 같은 차례).
+  const [cy,cm,cd]=DEFAULT_PRICES.services.claude.checked.split('-').map(Number),nextDay=new Date(cy,cm-1,cd+1);
+  const nextText=`${nextDay.getFullYear()}-${String(nextDay.getMonth()+1).padStart(2,'0')}-${String(nextDay.getDate()).padStart(2,'0')}`;
+  let clock=new Date(cy,cm-1,cd+1,9,0).getTime(),reply=null;const asked=[],changes=[];
   const body=text=>({status:200,headers:{get:name=>(name==='content-length'?String(Buffer.byteLength(text)):null)},text:async()=>text});
   const priceFetch=async(url,options)=>{asked.push({url,options});return reply();};
   const make=()=>createAiSubscriptions({root:data,platform:'win32',env:{},home:path.join(root,'home'),spawn:()=>{throw new Error('no spawn');},now:()=>clock,priceFetch,onChange:s=>changes.push(s)});
   let service=make();
   // 처음 열면 앱 기본 사본을 바로 보이고, 뒤에서 고정 주소에 한 번 묻는다(로그인 정보·기록 없이 Accept 하나, 넘겨주기 없이).
   // synk.im이 내는 판은 부호로 적힌 공개본이다.
-  reply=()=>body(JSON.stringify(toWire(priceDoc({claude:claudeEntry('2026-10-20',25)}))));
+  reply=()=>body(JSON.stringify(toWire(priceDoc({claude:claudeEntry(nextText,25)}))));
   let snap=await service.snapshot();assert.equal(snap.prices.services.claude.plans.pro.month,20);
   await service.refreshPrices();
   assert.equal(asked.length,1);assert.equal(asked[0].url,PRICES_URL);assert.equal(asked[0].url,'https://synk.im/desktop/ai-prices.json');

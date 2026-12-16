@@ -54,6 +54,14 @@ test('the price table is trusted for 60 days, adds Korean VAT to the cent and pr
   assert.equal(officialPrice(priceBook(NOW-61*D),max5,NOW),null);
 });
 
+// 앱 기본 사본 자체도 본다(12-17 GPT 검수 GA2): 12-17에 다시 확인한 네 서비스는 10-19 확인이 문 밖으로 나가던 12-18에도 금액과 크레딧을 말한다.
+// Higgsfield는 이번에 날짜를 그대로 두어 12-18부터 말하지 않지만, 뒤에 다시 확인하면 살아나는 줄이라 여기서는 묶지 않는다.
+test('the built-in price table re-checked on 12-17 still speaks on 12-18 for the four services whose prices did not change',async()=>{
+  const {priceTable}=await model;
+  const at=new Date(2026,11,18,9,0).getTime();
+  for(const service of ['claude','gpt','typecast','gemini'])assert.ok(priceTable(DEFAULT_PRICES,service,at),service);
+});
+
 test('bills: month-end days clamp to the last day, yearly rows never count as a monthly bill, and the list keeps undated rows last',async()=>{
   const {nextBill,nextMonthlyBill,billList,monthlyBill}=await model;
   const nov20=new Date(2026,10,20,10,0).getTime(),nov30=new Date(2026,10,30,23,0).getTime(),feb28=new Date(2027,1,28,0,20).getTime();
