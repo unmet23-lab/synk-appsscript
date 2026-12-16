@@ -1110,6 +1110,8 @@ function 판짜기(t) {
   return { 폴더, dir, 액션상태, actionEnv };
 }
 const 상태읽기 = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+// 항목이 둘 이상일 때 먼저 만든 것 — 열쇠(무작위 10자리)가 숫자로만 나오면 객체 맨 앞에 서서 Object.values(...)[0]이 나중 항목을 집는다(12-17 CI)
+const 첫항목 = (s) => Object.values(s.items).sort((a, b) => a.seq - b.seq)[0];
 function 액션고치기(f, refId, status) {
   const s = 상태읽기(f);
   // GC6: 새 refId는 <vaultId>/<id>/<stage>/e<세대> — 시험은 「id:stage」로도 고른다
@@ -1645,7 +1647,7 @@ test('팔로업 CB3 · GA2 · CC3: 승인 뒤 일시 실패(PDF)는 재시도 �
   const 답 = 망.텔레그램().map((c) => JSON.parse(c.body).text || '').filter((x) => /FINGERPRINT_CHANGED/.test(x)).at(-1);
   assert.match(답, /원인을 확인한 뒤 CLI로 다시 준비해 주세요\./);
   assert.doesNotMatch(답, /다음 확인 때 다시 여쭐게요/);
-  assert.equal(Object.values(상태읽기(판2.액션상태).items)[0].status, 'failed');
+  assert.equal(첫항목(상태읽기(판2.액션상태)).status, 'failed');
 });
 
 test('팔로업 GB5 · CB1: --명단동기화는 이번 회차 변화만이 아니라 원장 전체와 지금 명단을 견줘 다른 LAB · PATH 행을 모두 올린다(실패하면 다음 회차에 다시)', async (t) => {
@@ -2569,7 +2571,7 @@ test('기둥 C GC5 · GC6: refId는 보관함 · 세대를 담아 두 보관함�
   옛꼴로(판3, (it) => { it.status = 'approved'; });
   // 기본 보관함이 아니고 허용도 없으면 건드리지 않는다
   assert.deepEqual((await f.동기화({ ...판3.공통, now: 판3.T0 + 4 * 일 })).executed, []);
-  assert.equal(Object.values(상태읽기(판3.판.액션상태).items)[0].status, 'approved');
+  assert.equal(첫항목(상태읽기(판3.판.액션상태)).status, 'approved');
   // 허용하면 1회 호환 처리
   const r3 = await f.동기화({ ...판3.공통, allowLegacyNoVaultId: true, now: 판3.T0 + 4 * 일 });
   assert.deepEqual(r3.executed.map((x) => [x.status, x.draftId]), [['done', 'r-1']]);
