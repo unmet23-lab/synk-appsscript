@@ -1,0 +1,67 @@
+// 개인 일정은 오늘 자정부터의 분 단위로 PC 메모리에서만 계산한다.
+// 제목, 상세 시각, 참석자, 계정, 메일 제목, 수신자는 결과에 넣지 않는다.
+import fs from 'node:fs';
+import path from 'node:path';
+import {mailStats,offset} from './인계자료.mjs';
+import {DAY} from './선별.mjs';
+
+const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=99999;
+export function calendarRisk(values,after=0){
+  if(values==null)return null;
+  if(!Array.isArray(values)||values.length>2000||values.some(x=>!Array.isArray(x)||x.length!==2||
+    !x.every(count)||x[0]>=x[1]||x[1]>2880))throw Error('일정 구간 확인');
+  let end=null,conflicts=0,short=0;
+  for(const [a,b] of values.filter(x=>x[1]>after).sort((a,b)=>a[0]-b[0])){
+    if(end!==null&&a<end)conflicts++;
+    else if(end!==null&&a-end<15)short++;
+    end=Math.max(b,end??0);
+  }
+  return {겹침:conflicts,준비부족:short};
+}
+
+export function personalCheck(dir,day,calendar,extra,now=Date.now()){
+  if(!extra||typeof extra!=='object'||Array.isArray(extra)||Object.keys(extra).some(k=>!['busy','waiting24h'].includes(k)))throw Error('개인 입력 확인');
+  if(extra.waiting24h!=null&&!count(extra.waiting24h))throw Error('답장 수 확인');
+  const start=Date.parse(day+'T00:00:00+09:00');
+  const known=calendar&&count(calendar.today)&&count(calendar.tomorrow);
+  const total=known?calendar.today+calendar.tomorrow:null;
+  const intervals=calendarRisk(extra.busy,Math.max(0,(now-start)/60000));
+  if(intervals&&known&&extra.busy.length>total)throw Error('일정 수 확인');
+  // 기존 건수 입력도 유지한다. 두 날을 모두 확인해 일정이 한 건 이하라면 서로 겹칠 두 일정이 없다.
+  const risk=!known?null:intervals??(total<=1?{겹침:0,준비부족:0}:null);
+  // 과거 초안은 보낸 편지함과 대조하지 않았으므로 답장 지연으로 분류하지 않는다.
+  let old=0,seen=0;
+  for(let i=1;i<=3;i++){
+    const d=offset(day,i),f=path.join(dir,d+'.md');
+    try{
+      const st=fs.statSync(f);
+      if(!st.isFile()||st.size>1024*1024||now-st.mtimeMs<DAY)continue;
+      const md=fs.readFileSync(f,'utf8');
+      if(!md.startsWith('# 메일 요약 '+d))continue;
+      const data=mailStats(md);if(!data)continue;
+      seen++;old+=data.답장초안;
+    }catch{}
+  }
+  return {일정점검:risk,답장지연:extra.waiting24h??null,이전초안:seen?old:null};
+}
+
+export function privateLines(data){
+  const r=data.일정점검;
+  return [
+    r?'남은 일정 중 겹치는 일정 '+r.겹침+'건, 다음 일정까지 준비 시간이 15분 미만인 경우 '+r.준비부족+'건입니다.':
+      data.일정수?'일정 건수만 확인했습니다. 시작과 종료 시각이 없어 겹침과 준비 간격은 미확인입니다.':'일정 간격을 확인하지 못했습니다.',
+    data.답장지연==null?'24시간 이상 답장을 기다리는 메일 수는 확인하지 못했습니다.':'확인된 24시간 이상 답장 대기 '+data.답장지연+'건입니다.',
+    ...(data.이전초안?['지난 사흘 요약 중 24시간이 지난 초안이 '+data.이전초안+'건입니다. 이미 회신했을 수 있으니 발송 여부를 확인하세요.']:[])
+  ];
+}
+
+export function privateFallback(d){
+  const items=[];
+  if(d.일정점검?.겹침)items.push('겹치는 일정 먼저 확인');
+  if(d.일정점검?.준비부족)items.push('연달아 있는 일정의 준비 자료 확인');
+  if(d.답장지연)items.push('오래 기다린 답장 확인');
+  if(d.메일?.중요알림)items.push('중요 메일 확인');
+  if(d.메일?.답장초안||d.이전초안)items.push('초안과 실제 발송 여부 대조');
+  if(!d.일정점검||!d.메일)items.push('조회하지 못한 항목 확인');
+  return items.join(' → ')||'내일 일정을 확인하고 준비 자료를 챙기세요.';
+}

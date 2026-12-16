@@ -34,15 +34,24 @@ export function previous(root,day) {
    });
 }
 
-const stages=['제외','보류','제출','회신','상담','계약','거절'];
-export function record(root,id,stage,at=seoul()) {
+const stages=['제외','보류','제출','문의','회신','상담','계약','거절'];
+// 늦게 입력한 접수증은 입력 시각 대신 실제 한국 시각을 쓴다. 날짜만으로는 48시간을 셀 수 없다.
+export function eventTime(confirmed,now=Date.now()){
+  if(confirmed===undefined)return now;
+  if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+09:00$/.test(confirmed))throw Error('한국 시각 확인');
+  const ms=Date.parse(confirmed);
+  if(!Number.isFinite(ms)||ms>now||new Date(ms+9*3600000).toISOString().slice(0,19)!==confirmed.slice(0,19))throw Error('시각 확인');
+  return ms;
+}
+export function record(root,id,stage,at=seoul(),confirmedAt) {
   if(!stages.includes(stage)||!/^[a-f0-9]{16}$/.test(id))throw Error('결과입력');
+  if(confirmedAt!=null&&(!Number.isFinite(confirmedAt)||confirmedAt>Date.now()||at!==seoul(confirmedAt)))throw Error('시각 확인');
   const day=fs.readdirSync(root).sort().reverse().find(d=>{
     const f=path.join(root,d,'결과.json');
-    return /^\d{4}-\d\d-\d\d$/.test(d)&&fs.existsSync(f)&&readJson(f).cards.some(c=>c.id===id);
+    return /^\d{4}-\d\d-\d\d$/.test(d)&&(confirmedAt==null||d<=at)&&fs.existsSync(f)&&readJson(f).cards.some(c=>c.id===id);
   });
   if(!day)throw Error('후보없음');
-  const time=new Date().toISOString();
+  const time=new Date(confirmedAt??Date.now()).toISOString();
   fs.appendFileSync(path.join(root,'확인기록.jsonl'),JSON.stringify({at,id,stage,...(seoul(Date.parse(time))===at?{time}:{})})+'\n');
 }
 export function feedback(root,day) {
@@ -57,7 +66,7 @@ export function learn(history,events,day) {
   const stats={};
   const blocked=new Set();
   for (const {id,stage,at} of events) {
-    if(['거절','제외','제출','회신','계약','상담','보류'].includes(stage))blocked.add(id);
+    if(stages.includes(stage))blocked.add(id);
     const card=byId.get(id);
     if(!card||Date.parse(day)-Date.parse(at)>=14*DAY)continue;
     const k=card.product+'/'+card.role;

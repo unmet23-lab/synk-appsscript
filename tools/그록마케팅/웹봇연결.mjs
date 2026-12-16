@@ -9,7 +9,7 @@ import {readJson,feedback,learn,previous} from './성과.mjs';
 import {seoul} from './선별.mjs';
 import {sources} from './웹봇읽기.mjs';
 import {readWeb} from './웹봇호출.mjs';
-import {compose,inspect,sanitize} from './웹봇검증.mjs';
+import {compose,checkSource,validateBatch} from './웹봇검증.mjs';
 import {report} from './웹봇보고.mjs';
 import {plans,screen} from './기획대조.mjs';
 
@@ -25,7 +25,7 @@ function save(file,data) {
 function exclusions(root,day,run,existing){
   const manual=path.dirname(root);
   const older=[...previous(root,day),...previous(manual,day)];
-  const events=[...feedback(root,day),...feedback(manual,day)];
+  const events=[...feedback(root,day),...feedback(manual,day),...feedback(path.join(manual,'뮤즈'),day)];
   const {blocked}=learn(older,events,day);
   for(const id of existing)blocked.add(id);
   // 시험본은 일일 실적과 중복 이력에 섞지 않는다. 실제 제외 및 연락 기록은 양쪽에 적용한다.
@@ -60,18 +60,18 @@ export async function connect({root=home,day=seoul(),run='daily',receive=readWeb
       const r=reports?.[desk];
       if(r?.schema!=='synk-brief-v1'||r.run!==run||r.day!==day||r.desk!==desk||
         !Array.isArray(r.items)||r.items.length>sources[desk].limit)continue;
-      const cards=r.items.map(x=>sanitize(x,desk,day)).filter(Boolean);
-      cache.input[desk]={count:r.items.length,cards};
+      cache.input[desk]=validateBatch(r.items,desk,day);
     }
     save(cacheFile,cache);
   }
-  const received={},invalid={},checked=[];
+  const received={},invalid={},checks={},checked=[];
   for(const desk of desks){
     const item=cache.input[desk];
     if(!item)continue;
     received[desk]=item.count;
     invalid[desk]=item.count-item.cards.length;
-    for(const c of item.cards)checked.push(await inspect(c,day,read));
+    checks[desk]={corrected:item.corrected??0,reasons:item.reasons??{}};
+    for(const c of item.cards)checked.push(await checkSource(c,day,read));
   }
   const repo=shared.공용작업본(fileURLToPath(new URL('../../',import.meta.url)));
   const cards=screen(checked,planIndex??(root===home?plans(repo):null));
@@ -80,11 +80,50 @@ export async function connect({root=home,day=seoul(),run='daily',receive=readWeb
   save(cacheFile,cache);
   for(const d of needs())issues.push(sources[d].name+' 보고서 미수신');
   const clean=rows=>rows.map(({excerpt,...c})=>c);
-  const result={day,run,checkedAt:new Date().toISOString(),received,invalid,cards:clean(cards),top:clean(top),drafts,issues,done:!issues.length};
+  const result={day,run,checkedAt:new Date().toISOString(),received,invalid,checks,cards:clean(cards),top:clean(top),drafts,issues,done:!issues.length};
   publish(result);
   save(resultFile,result);
   if(result.done)fs.unlinkSync(cacheFile);
   return result;
+}
+
+// 이미 끝난 날의 같은 보고서만 다시 검증한다. 기존 초안, 승인 상태, 첫 검증 시각은 손대지 않는다.
+export async function recoverDay({root=home,day=seoul(),reports,read,now=Date.now(),planIndex}){
+  const folder=path.join(root,day),file=path.join(folder,'결과.json');
+  if(seoul(now)!==day)throw Error('당일 보고서만 복구합니다.');
+  const before=fs.readFileSync(file,'utf8'),v=JSON.parse(before);
+  if(v.run!=='daily'||!v.done||v.day!==day)throw Error('완료한 당일 보고서가 아닙니다.');
+  const index=planIndex??plans(shared.공용작업본(fileURLToPath(new URL('../../',import.meta.url))));
+  const restored=[];
+  for(const desk of desks){
+    const src=reports[desk];
+    if(!src||src.day!==day||src.desk!==desk||src.run!=='daily'||src.schema!=='synk-brief-v1'||!Array.isArray(src.items)||
+       src.items.length!==v.received[desk]||src.items.length>sources[desk].limit)continue;
+    const batch=validateBatch(src.items,desk,day);
+    const prior=v.cards.filter(c=>c.desk===desk);
+    const beforeCount=restored.length;
+    if(prior.some(c=>!batch.cards.some(b=>c.id===b.id&&c.evidence===b.evidence)))throw Error('다른 보고서와 합칠 수 없습니다.');
+    for(const c of batch.cards){
+      const prev=prior.find(x=>x.id===c.id);
+      if(prev&&prev.status!=='원문 미확인'||!prev&&!(v.invalid[desk]>0)||v.cards.some(x=>x!==prev&&x.id===c.id))continue;
+      const checked=await checkSource(c,day,read);
+      if(checked.status!=='근거 일치')continue;
+      const {excerpt,...clean}=checked;
+      const [safe]=screen([{...clean,watch:true,recoveredAt:new Date(now).toISOString()}],index);
+      if(prev)v.cards[v.cards.indexOf(prev)]=safe;
+      else{v.cards.push(safe);v.invalid[desk]--;}
+      restored.push(safe.id);
+    }
+    if(restored.length>beforeCount){
+      v.checks??={};
+      v.checks[desk]={corrected:batch.corrected??0,reasons:batch.reasons??{}};
+    }
+  }
+  if(!restored.length)return [];
+  const md=report(v);
+  if(before!==fs.readFileSync(file,'utf8'))throw Error('다른 회차가 검증 자료를 갱신했습니다.');
+  save(file,v);save(path.join(folder,'콜드메일 초안.md'),md);save(path.join(root,'오늘.md'),md);
+  return restored;
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){

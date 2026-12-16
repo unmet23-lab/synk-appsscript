@@ -2,6 +2,7 @@ import page from '../lib/공개쪽읽기.js';
 import {dedupe,eligibleDraft,key,prepare,publicUrl,verify} from './선별.mjs';
 import {review,shortlist,quickDrafts,writeDrafts} from './검토.mjs';
 import {sources} from './웹봇읽기.mjs';
+import {noticeUrl,noticeEvidence} from './공고원문.mjs';
 
 const validDate=s=>s===''||(/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s);
 const mask=s=>s.replace(/\S+@\S+|https?:\/\/\S+|(?:\+?\d[\s.()-]*){10,}/gi,'…').replace(/\s+/g,' ').trim();
@@ -25,9 +26,35 @@ export function sanitize(item,desk,day) {
   if(c)return {...c,desk,route:item.route,deadline:item.deadline};
 }
 
+// 보고서에 남길 것은 오류 종류뿐이다. 날짜 표기가 분명할 때와 공개 주소 끝 공백만 바로잡는다.
+export function validateBatch(items,desk,day){
+  const cards=[],reasons={};
+  let corrected=0;
+  const date=v=>typeof v==='string'?v.trim().replace(/^(\d{4})[.\/-]\s*(\d{1,2})[.\/-]\s*(\d{1,2})\.?$/,(s,y,m,d)=>y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0')):v;
+  for(const raw of items){
+    const x={...raw,date:date(raw?.date),deadline:date(raw?.deadline),url:typeof raw?.url==='string'?raw.url.trim():''};
+    const card=sanitize(x,desk,day);
+    if(card){
+      if(x.date!==raw.date||x.deadline!==raw.deadline||x.url!==raw.url)corrected++;
+      cards.push(card);continue;
+    }
+    const reason=!publicUrl(x.url)?'공개 원문 주소 조건':!validDate(x.date)||!validDate(x.deadline)||x.date>day?'날짜 조건':
+      !['email','form','info'].includes(x.route)?'접수 방식 미확인':typeof x.evidence!=='string'||x.evidence.length<12||x.evidence.length>90?'인용 형식':'시점 또는 필수 항목 확인';
+    reasons[reason]=(reasons[reason]||0)+1;
+  }
+  return {cards,count:items.length,corrected,reasons};
+}
+
+export async function checkSource(card,day,read){
+  const r=await inspect(card,day,read);
+  if(r.status!=='원문 미확인')return r;
+  return {...await inspect(card,day,read),retried:true};
+}
+
 export async function inspect(c,day,read=page.읽기) {
   const hold=status=>({...c,status,watch:true});
   if(c.deadline&&c.deadline<day)return hold('기한 지남');
+  if(noticeUrl(c.url))return noticeEvidence(c,read);
   let doc;
   try{
     doc=await read(c.url,{전체시한:12000,시한:9000});

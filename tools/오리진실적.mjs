@@ -13,6 +13,7 @@ import { 한국날, 접수집계, 채널집계, 매출집계, 지출집계 } fro
 import 판정 from './오리진반응판정.js';
 import { 운영보고, 담당표, 운영뿌리 } from './오리진성과보고.mjs';
 import marketing from './그록마케팅/아침요약.cjs';
+import {charges} from './그록마케팅/구독점검.mjs';
 
 const hour=3600000;
 function 확인(ok) { if (!ok) throw Error('원본을 확인해야 합니다'); }
@@ -38,6 +39,18 @@ function 자료(file,read) {
     db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=1500; BEGIN');
     return read(db);
   } finally { db.close(); }
+}
+
+// 등록된 AI 서비스 비용만 읽는다. 수집이 늦을 때는 집계가 최신이라는 표시를 하지 않는다.
+export function 구독읽기(root,now) {
+  let current=false;
+  try{current=증빙읽기(root,now).정상===true;}catch{}
+  const report=자료(path.join(root,'근거','영수증등록.sqlite'),db=>{
+    const rows=db.prepare('SELECT id,row FROM receipt LIMIT 100001').all();
+    확인(rows.length<=100000);
+    return charges(rows,한국날(now));
+  });
+  return {...report,current};
 }
 
 export function 매출읽기(root,now) {

@@ -4,6 +4,7 @@ import path from 'node:path';
 import page from '../lib/공개쪽읽기.js';
 import {스크래핑출처차단검사,첫메일본문검사} from '../영업자동화/lib/해외콜드메일가드.mjs';
 import {cardFields,desks,products} from './역할.mjs';
+import {noticeUrl} from './공고원문.mjs';
 
 export const DAY=86400000;
 export const seoul=(ms=Date.now())=>new Date(ms+9*3600000).toISOString().slice(0,10);
@@ -14,6 +15,7 @@ export function publicUrl(raw) {
   try {
     if (typeof raw!=='string'||raw.length>700||!스크래핑출처차단검사(raw).ok) return '';
     const u=new URL(raw);
+    if(u.hostname==='www.g2b.go.kr'&&/UntyAtchFile/i.test(u.pathname))return noticeUrl(raw);
     if(u.protocol!=='https:'||u.port||u.username||u.password||!/\.[a-z]{2,}$/i.test(u.hostname)||
        /@|(?:^|\/)(?:unsubscribe|logout|invite|reset|confirm|delete|account|profile|users?)(?:\/|$)/i.test(decodeURIComponent(u.pathname)))return '';
     for (const k of [...u.searchParams.keys()]) {

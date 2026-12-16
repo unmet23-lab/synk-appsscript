@@ -5,14 +5,20 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import shared from '../lib/공용작업본.js';
 import locks from '../lib/backup-primitives.cjs';
-import {companyData,customerCounts,personalData,offset,category} from './인계자료.mjs';
-import {businessPrompt,privatePrompt,muse,redTeam,available,compact} from './역할호출.mjs';
+import {companyData,personalData,offset,category} from './인계자료.mjs';
+import {businessPrompt,privatePrompt,muse,redTeam,available,compact,usage,opinion} from './역할호출.mjs';
+import {signals,channelReport} from './채널점검.mjs';
+import {market,trends} from './동향.mjs';
+import {subscriptionView} from './구독점검.mjs';
+import {pipeline,appendOutcome,foreignPage,recordTime} from './기회분석.mjs';
+import {saveAnalysis} from './제안점검.mjs';
+import {personalCheck,privateLines,privateFallback} from './개인점검.mjs';
 import {comparePlan} from './기획대조.mjs';
 import {tracking} from './재평가.mjs';
 import {supplement} from './해외보충.mjs';
 import {runExperiment} from './실험.mjs';
 import morning from './아침요약.cjs';
-import {readJson,record} from './성과.mjs';
+import {readJson,record,eventTime} from './성과.mjs';
 import {seoul,key} from './선별.mjs';
 
 const repo=shared.공용작업본(fileURLToPath(new URL('../../',import.meta.url)));
@@ -26,11 +32,12 @@ function save(file,value){
   fs.renameSync(tmp,file);
 }
 
-export function businessReport(day,{data,ranked,followup,labels={},links={}},result,advice){
+export function businessReport(day,{data,ranked,followup,labels={},links={},flow,marketTrend,subscription,analysis},result,advice){
   const pending=followup?.문의답장승인대기;
   const out=['# '+day+' 공식 채널과 후속 업무','',
     pending==null?'문의 답장 승인 대기 건수는 미확인입니다.':'**문의 답장 승인 대기 '+pending+'건**  [문의함 열기](https://workspace.synk.im/?tab=crm&section=inquiries)',
     '',advice||'뮤즈 응답 대기 중입니다. 아래는 기존 기록에서 확인한 내용입니다.','',
+    ...(flow?[channelReport(data)]:[]),
     '## 브랜드와 계정별 성과','',offset(day,8)+'부터 '+offset(day,2)+'까지 게시한 콘텐츠의 첫 24시간을 직전 7일과 비교합니다.','',
     '| 브랜드 | 계정 | 채널 | 게시물 | 조회 | 댓글 | 이전 주 댓글 |','|---|---|---|---:|---:|---:|---:|'];
   const metric=(x,k)=>!x||x[k]===null?'미측정':x[k]+(x[k+'집계수']<x.게시물?' ('+x[k+'집계수']+'개 집계)':'');
@@ -54,10 +61,11 @@ export function businessReport(day,{data,ranked,followup,labels={},links={}},res
     '오늘 받은 보고서 '+(data.오늘웹봇수??missing)+' / 4. 지난 30일 동안 출처가 일치한 후보입니다. 외부 연락 전에는 접수 조건과 승인을 확인하세요.','');
   if(!ranked.length)out.push('현재 검토할 후보가 없습니다.');
   ranked.forEach(({id,day:d,row:r},i)=>out.push((i+1)+'. '+r.제품+' '+describe[r.구분]+' / '+r.방식+' / '+r.상태+
-    (r.서버와중복?' (해외 조사와 중복, 추가 작성 제외)':'')+(r.마감까지===null?'':' (마감까지 '+r.마감까지+'일)')+
+    (r.공고첨부?' (나라장터 첨부, 자격과 제출 시각 확인 필요)':'')+(r.서버와중복?' (해외 조사와 중복, 추가 작성 제외)':'')+(r.마감까지===null?'':' (마감까지 '+r.마감까지+'일)')+
     '  [자료 보기](../웹봇/'+d+'/콜드메일%20초안.md) \x60'+id+'\x60'));
   for(const x of ranked)if(x.plan)out.push('- '+x.id+' 기획 보류  '+x.plan);
   out.push('','## 해외 조사','');
+  if(analysis?.assessment.check)out.push(analysis.assessment.check.trend,'');
   for(const [name,x] of Object.entries(data.해외조사))out.push('- '+name+'  30일간 보고서 '+x.최근30일보고서+'개, 오늘 새로 확인한 출처 '+(x.오늘새출처??missing));
   for(const [name,urls] of Object.entries(links)){
     out.push('- '+name+'은 그록이 보충했습니다. 원문 대조 '+urls.length+'건');
@@ -65,11 +73,17 @@ export function businessReport(day,{data,ranked,followup,labels={},links={}},res
   }
   out.push('','## 48시간 재평가','');
   if(!data.재평가?.length)out.push('오늘 판정할 실험이 없습니다.');
-  for(const r of data.재평가||[])out.push('- '+r.기준일+' '+r.제품+' '+r.방식+'  **'+r.판정+'**  '+r.근거);
+  for(const t of data.제출후관찰||[])out.push('- '+t.제품+' '+t.방식+'  실제 제출 기준 '+t.기한+'까지 관찰');
+  for(const r of data.재평가||[])out.push('- '+r.기준일+' '+(r.구분??'')+' '+r.제품+' '+r.방식+'  **'+r.판정+'**  '+r.근거);
   out.push('','## 그록의 반론과 48시간 실험','',result?.analysis||'그록 응답 대기 중입니다.','');
   const t=data.실험대상;
   if(result&&t)out.push('**'+t.제품+' '+t.방식+'**  '+t.기한+' 판정 예정  '+t.기준,'');
   if(result)out.push(result.choice,'',result.result,'');
+  if(analysis)out.push(...analysis.work.lines);
+  if(marketTrend)out.push(...marketTrend.lines);
+  if(flow)out.push(...flow.lines);
+  if(subscription)out.push(...subscription.lines);
+  if(analysis)out.push(...analysis.pair.lines);
   out.push('발송과 게시를 실행하지 않는 내부 보고서입니다.','','[그록 원문 확인](../웹봇/오늘.md)','');
   return out.join('\n');
 }
@@ -79,6 +93,7 @@ export function personalReport(day,data,advice){
   return ['# '+day+' 개인 비서 메모','',advice||'뮤즈 응답 대기 중입니다.','',
     m?'메일 요약 기준일은 '+data.메일기준일+'입니다. 중요 알림 '+m.중요알림+'건과 답장 초안 '+m.답장초안+'건이 있습니다.'+(m.일부누락?' 요약에서 빠진 계정이 있습니다.':''):'최근 이틀간의 메일 요약을 확인하지 못했습니다.',
     s?'캘린더에 표시된 일정은 오늘 '+s.오늘+'건, 내일 '+s.내일+'건입니다.':'일정을 확인하지 못했습니다.',
+    ...privateLines(data),
     '','[캘린더 열기](https://calendar.google.com/calendar/u/0/r/day)',''].join('\n');
 }
 
@@ -92,37 +107,51 @@ export async function daily({dir,day,kind,load,ask=muse,challenge=redTeam,ready=
     const {data}=context;
     const file=path.join(dir,day+'.json'),cache=fs.existsSync(file)?readJson(file):{};
     const failures=[];
-    async function once(name,input,fn){
-      const hash=key(JSON.stringify(input));
-      if(cache[name]?.hash===hash&&cache[name].answer)return cache[name].answer;
+    async function once(name,input,fn,valid=Boolean){
+      const hash=key((name==='그록'?'v3:':'')+JSON.stringify(input));
+      if(cache[name]?.hash===hash&&valid(cache[name].answer))return cache[name].answer;
       try{
+        const start=Date.now();
         const answer=await fn(input);
-        cache[name]={hash,answer};
+        if(!valid(answer)){failures.push(name+' 검토 형식');return null;}
+        cache[name]={hash,answer,elapsed:Date.now()-start};
         save(file,JSON.stringify(cache,null,2)+'\n');
         return answer;
       }catch(e){failures.push(e.message==='시간 초과'||e.code==='TIMEOUT'?name+' 시간 초과':name);return null;}
     }
     const business=kind==='회사';
     const {채널별24시간성과:overall,...scoped}=data;
+    // 경과 시간은 보고서에서만 갱신한다. 모델은 24시간 경계를 넘거나 건수가 바뀔 때 다시 부른다.
+    if(scoped.승인){
+      const {최장시간,...fixed}=scoped.승인;
+      scoped.승인=fixed;
+    }
     let result=business?await once('그록',scoped,challenge):null;
     if(business&&!result&&data.실험대상){
       // 그록 장애 중에도 정해진 관찰 구간은 지킨다. 그록이 쓴 문장이나 완료 실적으로 표시하지 않는다.
       result={local:true,choice:'댓글 변화',analysis:'그록의 응답을 받지 못해 PC에서 아래의 기본 기준으로 관찰합니다.',
         result:runExperiment('댓글 변화',scoped)};
     }
-    const prompt=business?businessPrompt({...compact(scoped),...context.followup,실험결과:result?.result??null}):privatePrompt(data);
+    const prompt=business?businessPrompt({...compact(scoped),...context.followup,실험결과:result?.result??null,
+      그록제안:result?.idea??null,이번제안중복:result?.idea?comparePlan({idea:result.idea.실험안},context.index)?.level??'없음':'대상없음',
+      그록반론:result?.critique??null}):privatePrompt(data);
     let usable=false;
     try{usable=await ready();}catch{}
-    const answer=usable?await once('뮤즈',prompt,ask):null;
+    const answer=usable?await once('뮤즈',prompt,ask,business&&context.flow?opinion:Boolean):null;
     const fallback=!answer;
     let advice=answer;
+    if(business&&context.flow){
+      context.analysis=saveAnalysis({day,dir,result,answer,context,elapsed:answer?cache.뮤즈?.elapsed:null,save});
+      save(path.join(dir,day+'.해외자료.md'),foreignPage(day,context.flow));
+      if(answer)advice=context.analysis.assessment.check.advice;
+    }
     if(fallback){
       const pending=context.followup?.문의답장승인대기;
       const text=business?(pending?'승인함의 답장을 먼저 확인하세요. ':'')+
         (data.재평가?.length?'48시간 실험 결과를 먼저 확인하세요.':'계정별 반응과 기획 보류 사유를 확인하세요.'):
         (data.메일?.중요알림?'중요 메일 알림을 먼저 확인하세요. ':'')+
         (data.일정수?.내일?'내일 일정을 확인한 뒤 필요한 자료를 준비하세요.':'일정 수와 답장 초안을 확인하세요.');
-      advice='**PC 대체 보고**  뮤즈의 구독 또는 응답을 확인하지 못했습니다. '+text;
+      advice='**PC 대체 보고**  뮤즈의 구독 또는 응답을 확인하지 못했습니다. '+(business?context.analysis?.assessment.advice??text:privateFallback(data));
     }
     const md=business?businessReport(day,context,result,advice):personalReport(day,data,advice);
     save(path.join(dir,day+'.md'),md);
@@ -133,41 +162,76 @@ export async function daily({dir,day,kind,load,ask=muse,challenge=redTeam,ready=
       if(!data.채널별24시간성과)failures.push('게시 성과');
       if(data.장부누락)failures.push('기획 장부');
       if(data.공식문의60일===null)failures.push('공식 문의');
+      if(data.댓글7일===null)failures.push('소셜 수신함');
+      if(data.후속===null)failures.push('문의 후속');
+      if(context.marketReady===false)failures.push('경쟁 제품 조사');
       if(Object.values(data.해외조사).some(x=>x.오늘새출처===null))failures.push('해외 조사');
       save(path.join(dir,day+'.요약.json'),JSON.stringify(morning.snapshot(day,context,fallback,!!failures.length))+'\n');
     }else{
       if(!data.일정수)failures.push('캘린더');
+      else if(data.일정점검===null)failures.push('일정 간격 미확인 (두 건 이상은 익명 시간 구간 필요)');
       if(data.메일기준일!==day)failures.push('당일 메일 요약');
     }
     return {결과:failures.length?'미완료':'받음',까닭:failures.join(', '),담당:fallback?'PC 대체':'뮤즈'};
   }finally{unlock();}
 }
+const companyDir=path.join(vault,'홍보마케팅','뮤즈');
+export async function companyContext(day,dir=companyDir,remaining=null){
+  const now=Date.now();
+  const [sources,observation,check]=await Promise.all([
+    supplement({repo,dir,day,save}),market({root,dir,day,save}),signals(now)
+  ]);
+  const links={};
+  for(const [name,x] of Object.entries(sources.result))if(x.그록보충){
+    links[name]=x.그록보충;delete x.그록보충;x.보충=true;
+  }
+  const c=companyData(repo,root,day,sources,dir);
+  const trials=tracking({dir,day,root,ranked:c.ranked,category,index:card=>comparePlan(card,c.index),now});
+  const flow=pipeline({repo,dir,root,day,events:trials.events});
+  const marketTrend=trends({dir,day});
+  const {구독읽기}=await import('../오리진실적.mjs');
+  const subscription=subscriptionView({repo,vault,now,read:구독읽기,usage:remaining});
+  Object.assign(c.data,check,{실험대상:trials.active,재평가:trials.done,제출후관찰:trials.waiting,최근판정:trials.recent,
+    후보별14일반응:trials.counts,검증결과:flow.today,실패집계:flow.failures,경쟁제품:marketTrend.summary,해외변화:flow.foreign});
+  if(check.승인)c.followup.문의답장승인대기=check.승인.대기;
+  return {...c,links,trials,flow,marketTrend,marketReady:observation.complete,subscription};
+}
+
+// 접수 당시의 후보 목록에서 찾는다. 늦게 붙은 웹봇 카드가 앞선 해외 접수증을 가리지 않는다.
+export function recordOutcome({repo,dir,root},id,stage,ms){
+  const at=seoul(ms),flow=pipeline({repo,dir,root,day:at});
+  if(flow.tracking.some(x=>x.id===id))appendOutcome(dir,at,id,stage,flow,ms);
+  else record(root,id,stage,at,ms);
+}
+
 export async function main(args){
   const day=seoul();
-  if(args.length===3&&args[0]==='결과'){
-    record(root,args[1],args[2],day);
+  if([3,4].includes(args.length)&&args[0]==='결과'){
+    if(seoul()!==day)throw Error('기준일 변경');
+    if(args[1]&&/^[a-f0-9]{16}$/.test(args[1])){
+      recordOutcome({repo,dir:companyDir,root},args[1],args[2],eventTime(args[3]));
+    }else throw Error('식별자 확인');
+    return {결과:'기록'};
+  }
+  if(args.length===5&&args[0]==='시간'){
+    recordTime(companyDir,args[2],args[1],args[3],args[4],save);
     return {결과:'기록'};
   }
   if(!['--회사','--개인'].includes(args[0])||(args[0]==='--회사'&&args.length!==1))throw Error('실행 구분');
   if(args[0]==='--회사'){
-    const dir=path.join(vault,'홍보마케팅','뮤즈');
-    return daily({kind:'회사',day,dir,load:async()=>{
-      const feeds=await supplement({repo,dir,day,save});
-      const links={};
-      for(const [name,x] of Object.entries(feeds.result))if(x.그록보충){
-        links[name]=x.그록보충;delete x.그록보충;x.보충=true;
-      }
-      const c=companyData(repo,root,day,feeds);
-      const t=tracking({dir,day,root,ranked:c.ranked,category,index:card=>comparePlan(card,c.index)});
-      Object.assign(c.data,{실험대상:t.active,재평가:t.done,최근판정:t.recent,후보별14일반응:t.counts,공식문의60일:await customerCounts(Date.now())});
-      return {...c,links,trials:t};
+    let remaining;
+    return daily({kind:'회사',day,dir:companyDir,ready:()=>!!remaining?.available,load:()=>{
+      remaining=usage();
+      return companyContext(day,companyDir,remaining);
     }});
   }
-  // 캘린더 연결은 Codex 앱에만 있다. 실행 인자로 건수 외의 문자열을 받지 않는다.
-  if(args.length!==4||args[1]!==day||!args.slice(2).every(x=>/^(?:0|[1-9]\d{0,4}|미확인)$/.test(x)))throw Error('일정 건수 확인');
+  const timed=args.length===5&&args[4]==='--시간표';
+  if((!timed&&args.length!==4)||args[1]!==day||!args.slice(2,4).every(x=>/^(?:0|[1-9]\d{0,4}|미확인)$/.test(x)))throw Error('일정 건수 확인');
   const calendar={today:Number(args[2]),tomorrow:Number(args[3])};
+  const mail=path.join(process.env.LOCALAPPDATA,'synk','mail-sweep');
+  const extra=timed?JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,'')):{};
   return daily({kind:'개인',day,dir:path.join(vault,'개인비서','뮤즈'),load:async()=>({
-    data:personalData(path.join(process.env.LOCALAPPDATA,'synk','mail-sweep'),day,calendar)
+    data:{...personalData(mail,day,calendar),...personalCheck(mail,day,calendar,extra)}
   })});
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){

@@ -93,10 +93,11 @@ export function radar(repo,day,dir){
   return {seen,result};
 }
 
-export function handoff(root,day,seen=new Set(),index=null){
+export function handoff(root,day,seen=new Set(),index=null,foreignDir=null){
   const events=new Map();
-  for(const dir of [root,path.dirname(root)])for(const e of feedback(dir,day)){
-    if(!events.has(e.id)||events.get(e.id).at<=e.at)events.set(e.id,e);
+  const when=e=>Date.parse(e.time)||Date.parse(e.at+'T00:00:00+09:00');
+  for(const dir of [foreignDir,root,path.dirname(root)].filter(Boolean))for(const e of feedback(dir,day)){
+    if(!events.has(e.id)||when(events.get(e.id))<=when(e))events.set(e.id,e);
   }
   const items=new Map(),counts={};
   let received=null;
@@ -118,11 +119,12 @@ export function handoff(root,day,seen=new Set(),index=null){
       const row={구분:c.desk,제품:c.product,방식:category(c.idea),경과일:i,상태:state,서버와중복:seen.has(c.id),
         마감까지:c.deadline?Math.round((Date.parse(c.deadline)-Date.parse(day))/DAY):null};
       if(plan)row.장부대조=plan.level;
+      if(c.attachment)row.공고첨부=true;
       items.set(c.id,{id:c.id,day:r.day,row,plan:planText(plan),site:key(new URL(url).hostname.replace(/^www\./,''))});
       counts[state]=(counts[state]||0)+1;
     }
   }
-  const priority=x=>['회신','상담'].includes(x.row.상태)?0:x.row.상태==='초안 검토'?1:x.row.상태==='제출'?2:3;
+  const priority=x=>['문의','회신','상담'].includes(x.row.상태)?0:x.row.상태==='초안 검토'?1:x.row.상태==='제출'?2:3;
   const ranked=[...items.values()].sort((a,b)=>priority(a)-priority(b)||(a.row.마감까지??999)-(b.row.마감까지??999)||a.row.경과일-b.row.경과일);
   return {received,counts,ranked};
 }
@@ -149,9 +151,9 @@ export function threadsSnapshot(rows,accounts,day){
     ...(accounts[x.account].brand&&/^[a-z0-9_-]+$/i.test(x.account)?{계정:x.account,브랜드:accounts[x.account].brand}:{})}));
 }
 
-export function companyData(repo,root,day,feeds=radar(repo,day)){
+export function companyData(repo,root,day,feeds=radar(repo,day),foreignDir=null){
   const index=plans(repo);
-  const {received,counts,ranked}=handoff(root,day,feeds.seen,index);
+  const {received,counts,ranked}=handoff(root,day,feeds.seen,index,foreignDir);
   let meta=null,accounts={},scope=[];
   try{
     accounts=readJson(path.join(repo,'docs/마케팅/sns-계정.json')).accounts;

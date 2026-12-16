@@ -15,9 +15,38 @@ function morning(day, dir=path.join(os.homedir(),'Documents','SYNK-보관함','�
       v.received>4||v.positive+v.stopped>v.reviews||!['뮤즈','PC'].includes(v.owner))throw Error();
     const focus=v.top&&/^[a-z0-9_-]{1,62}$/i.test(v.top.id)&&valid(v.top.comments)
       ?' / '+v.top.id+' 7일 댓글 '+v.top.comments:'';
+    const notes=[];
+    const add=(n,label)=>{if(valid(n)&&n)notes.push(label+' '+n+'건');};
+    add(v.recovered,'복구');add(v.excluded,'검증 보류');add(v.aged,'승인 대기 24시간 경과');
+    add(v.open,'남은 구매 질문');add(v.human,'댓글 직접 확인');add(v.alert,'평판 확인');
+    add(v.pendingQuote,'견적 후속');add(v.pendingConsult,'상담 후속');add(v.staleReply,'미발송 24시간 경과');
+    add(v.submitted,'실제 제출 판정');add(v.observed,'조사 전용 판정');
+    if(v.brand==='수정'||v.brand==='보류')notes.push('홍보안 '+v.brand);
+    // v.days는 전날 회사 보고 기준이다. 지난 날짜를 오늘의 만료일로 표시하지 않는다.
+    if(valid(v.days)&&v.days<=8){
+      const left=v.days-1;
+      notes.push(left>0?'뮤즈 만료 예정까지 '+left+'일':left===0?'뮤즈 만료 예정일':'뮤즈 만료 예정일 경과, 현재 이용 상태 확인');
+      if(valid(v.paired))notes.push('PC와 비교 '+v.paired+'일');
+      const c=v.compare;
+      if(c&&['reviews','diff','required','missing'].every(k=>valid(c[k]))&&c.diff<=c.reviews&&c.missing<=c.required){
+        if(c.reviews)notes.push('제안 판정 차이 '+c.diff+'/'+c.reviews+'건');
+        if(c.missing)notes.push('요약에서 재확인할 항목 '+c.missing+'/'+c.required+'개');
+        if(v.paired<3)notes.push('비교 기간이 짧아 재구독 판단 보류');
+      }
+    }
+    if(new Date(day+'T00:00:00Z').getUTCDay()===1){
+      for(const k of ['그록','뮤즈','공통']){
+        const s=v.week?.[k];
+        if(!s||!['기회','문의','회신','상담','계약','기록일수'].every(j=>valid(s[j])))continue;
+        const measured=Number.isSafeInteger(s.절약초);
+        if((!s.기록일수||k==='공통')&&!(s.기회+s.문의+s.회신+s.상담+s.계약)&&!measured)continue;
+        const time=!measured?'절약 시간 미측정':s.절약초<0?'추가 소요 '+(-s.절약초)+'초':'절약 '+s.절약초+'초';
+        notes.push(k+' 주간 '+s.기록일수+'일 기록, 새 기회 '+(s.기록일수?s.기회:'미확인')+', 연결된 문의 '+s.문의+', 회신 '+s.회신+', 상담 '+s.상담+', 계약 '+s.계약+', '+time);
+      }
+    }
     return '그록 '+v.received+'/4, 당일 출처 확인 '+v.newItems+'건(조사 전용 '+v.research+'), 기획 보류 '+v.held+', 48시간 재평가 '+v.reviews+'건(추가 검토 '+v.positive+', 중단 '+v.stopped+')'+
       ' / '+(v.owner==='뮤즈'?'뮤즈':'뮤즈 대신 PC')+' '+(valid(v.pending)?'답장 대기 '+v.pending+'건':'승인함 미확인')+
-      focus+(v.sources?' / 해외 조사 보충 '+v.sources+'종':'')+(v.incomplete===true?' / 일부 미확인':'');
+      focus+(v.sources?' / 해외 조사 보충 '+v.sources+'종':'')+(notes.length?' / '+notes.join(', '):'')+(v.incomplete===true?' / 일부 미확인':'');
   }catch{return '전날 홍보 집계 확인 필요';}
 }
 function snapshot(date,context,fallback,incomplete){
@@ -29,6 +58,12 @@ function snapshot(date,context,fallback,incomplete){
     newItems:ranked.filter(x=>x.day===date).length,research:ranked.filter(x=>x.day===date&&x.row.상태==='조사 전용').length,
     pending:followup?.문의답장승인대기??null,reviews:list.length,positive:list.filter(x=>['추가 조사','후속 검토'].includes(x.판정)).length,
     stopped:list.filter(x=>x.판정==='중단').length,sources:Object.values(data.해외조사).filter(x=>x.보충).length,
-    top:top?{id:top.계정,comments:top.기간[0].댓글}:null,incomplete};
+    top:top?{id:top.계정,comments:top.기간[0].댓글}:null,incomplete,
+    recovered:context.flow?.today?.복구,excluded:context.flow?.today?.검증보류,aged:data.승인?.하루경과,
+    open:data.댓글7일?.미처리질문,human:data.댓글7일?.사람확인,alert:data.댓글7일?.미처리주의,
+    pendingQuote:data.후속?.견적후확인,pendingConsult:data.후속?.상담후확인,staleReply:data.후속?.답장하루경과,
+    submitted:list.filter(x=>x.구분==='제출').length,observed:list.filter(x=>x.구분==='조사').length,
+    paired:context.analysis?.pair.summary.paired,compare:context.analysis?.pair.summary,brand:context.analysis?.assessment.verdict,
+    days:context.subscription?.summary.days,week:context.flow?.weeks[0]?.담당};
 }
 module.exports={morning,snapshot};

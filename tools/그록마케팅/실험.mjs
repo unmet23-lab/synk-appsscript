@@ -22,16 +22,45 @@ export function measure(choice,data){
   }).join('\n');
 }
 
-export function runExperiment(choice,data){
-  if(!choices.includes(choice))throw Error('허용되지 않은 실험');
+export const pilots=['의뢰 정리표','견적 준비표','작업량 계산기'];
+// 바깥 요청·파일 쓰기 없이 가상 자료로 한 번 실행해 볼 수 있는 업무 세 가지.
+export function prototype(tool,input){
+  if(!pilots.includes(tool))throw Error('허용되지 않은 도구');
+  const value=(n,max=999)=>{if(!Number.isSafeInteger(n)||n<0||n>max)throw Error('가상 자료 범위');return n;};
+  const numbers=input.map(n=>value(n));
+  if(tool==='작업량 계산기'){
+    if(numbers.length!==3)throw Error('작업 수, 한 건의 분, 묶음 처리 분');
+    const [n,m,b]=numbers;
+    return {건수:n,건별처리분:n*m,묶음처리분:b,가정한차이분:n*m-b};
+  }
+  if(tool==='견적 준비표'){
+    if(numbers.length!==4)throw Error('범위, 기한, 수량, 사용처');
+    const required=['범위','희망일','수량','사용처'];
+    return {추가확인:required.filter((_,i)=>!value(numbers[i],1)),입력완료:numbers.every(Boolean)};
+  }
+  if(!numbers.length||numbers.length>100)throw Error('가상 의뢰 수');
+  const unique=[...new Set(numbers)];
+  return {가상의뢰:numbers.length,중복제외:numbers.length-unique.length,처리순서:unique};
+}
+
+function sandbox(args){
   const file=fileURLToPath(import.meta.url);
   const r=spawnSync(process.execPath,['--permission','--allow-fs-read='+file,file],{
-    windowsHide:true,timeout:12000,cwd:tmpdir(),encoding:'utf8',env:{},input:JSON.stringify({choice,data})
+    windowsHide:true,timeout:12000,cwd:tmpdir(),encoding:'utf8',env:{},input:JSON.stringify(args)
   });
   if(r.status!==0||!r.stdout.trim())throw Error('실험 실행 확인');
   return r.stdout.trim();
 }
+export function runExperiment(choice,data){
+  if(!choices.includes(choice))throw Error('허용되지 않은 실험');
+  return sandbox({choice,data});
+}
+export function runPrototype(tool,input){
+  if(!pilots.includes(tool))throw Error('허용되지 않은 도구');
+  const sample=input??[[1,2,1,3,3,4],[1,0,1,0],[12,4,15]][pilots.indexOf(tool)];
+  return {도구:tool,가상입력:sample,실행결과:JSON.parse(sandbox({tool,input:sample}))};
+}
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
-  const {choice,data}=JSON.parse(readFileSync(0,'utf8'));
-  console.log(measure(choice,data));
+  const {choice,data,tool,input}=JSON.parse(readFileSync(0,'utf8'));
+  console.log(tool?JSON.stringify(prototype(tool,input)):measure(choice,data));
 }
