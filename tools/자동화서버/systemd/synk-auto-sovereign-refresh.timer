@@ -1,0 +1,12 @@
+# 고유 엔진 정책팩과 재학습 기한 확인: KST 매일 00:25, 06:25, 12:25, 18:25
+[Unit]
+Description=SYNK auto sovereign-refresh timer
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:25:00 Asia/Seoul
+AccuracySec=1min
+Persistent=true
+Unit=synk-auto-sovereign-refresh.service
+
+[Install]
+WantedBy=timers.target

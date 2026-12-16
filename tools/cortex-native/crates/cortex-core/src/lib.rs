@@ -133,7 +133,7 @@ pub fn check_chain(root: &Path, target: &Path) -> io::Result<()> {
         match fs::symlink_metadata(&at) {
             Ok(meta) if is_link(&meta) => return Err(io::Error::other("SYMLINK_REJECTED")),
             Ok(meta) if at != target && !meta.is_dir() => {
-                return Err(io::ErrorKind::NotADirectory.into())
+                return Err(io::ErrorKind::NotADirectory.into());
             }
             Ok(_) => (),
             Err(e) if e.kind() == io::ErrorKind::NotFound => break,
@@ -144,9 +144,26 @@ pub fn check_chain(root: &Path, target: &Path) -> io::Result<()> {
 }
 
 pub fn replace_atomic(root: &Path, target: &Path, bytes: &[u8]) -> io::Result<()> {
+    replace_atomic_with_mode(root, target, bytes, 0o600)
+}
+
+pub fn replace_atomic_with_mode(
+    root: &Path,
+    target: &Path,
+    bytes: &[u8],
+    _mode: u32,
+) -> io::Result<()> {
     check_chain(root, target)?;
     let parent = target.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if file.as_file().metadata()?.permissions().mode() & 0o777 != _mode {
+            file.as_file()
+                .set_permissions(fs::Permissions::from_mode(_mode))?;
+        }
+    }
     file.write_all(bytes)?;
     file.as_file().sync_all()?;
     check_chain(root, target)?;

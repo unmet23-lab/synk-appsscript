@@ -271,15 +271,27 @@ function tasteCapture(key, match, vote) {
     const winnerId = match[vote.winnerSymbol];
     const loserId = match[vote.winnerSymbol === 'A' ? 'B' : 'A'];
     const bracketId = key.bracketId ?? null;
+    const candidates = Array.isArray(key.candidates) ? key.candidates : [];
+    const candA = candidates.find(c => c.id === match.A);
+    const candB = candidates.find(c => c.id === match.B);
+    const benchmark = Boolean(candA?.isReference) !== Boolean(candB?.isReference);
+    const winnerIsRef = vote.winnerSymbol === 'A' ? Boolean(candA?.isReference) : Boolean(candB?.isReference);
+    const verdict = winnerIsRef ? 'reject' : 'accept';
+    // 짧은 대진 해시가 번호처럼 보이면 스크럽이 인식하는 전체 해시를 쓴다.
+    const bracket = /\d{8}/.test(bracketId) ? crypto.createHash('sha256').update(bracketId).digest('hex') : bracketId;
     createRequire(import.meta.url)('./lib/고유학습포집.js').captureTasteDiff({
       source: 'pairwise_tournament', businessUnit: 'CONTENTS', taskSignature: 'taste.pairwise.vote',
-      stateSnapshot: { bracketId, matchId: vote.matchId, candidates: [match.A, match.B] },
-      aiDraftPayload: { candidateId: loserId, bracketId, matchId: vote.matchId, judge: vote.judge },
-      humanFinalPayload: { candidateId: winnerId, axisWinners: vote.axisWinners, weakestMoment: vote.weakestMoment,
+      stateSnapshot: {
+        bracketId: bracket, matchId: vote.matchId, candidates: [match.A, match.B], round: match.round ?? 1,
+        category: candA?.isReference || candB?.isReference ? 'benchmark' : 'quality',
+        itemCount: Math.min(999, Array.isArray(key.candidates) ? candidates.length : 2),
+        pairCount: Math.min(999, Array.isArray(key.matches) ? key.matches.length : 1),
+      },
+      aiDraftPayload: { candidateId: loserId, bracketId: bracket, matchId: vote.matchId, judge: vote.judge },
+      humanFinalPayload: { ...(benchmark ? { choice: verdict } : {}), candidateId: winnerId, axisWinners: vote.axisWinners, weakestMoment: vote.weakestMoment,
         preserveStrength: vote.preserveStrength, singleNextUpgrade: vote.singleNextUpgrade },
-      rejectedAlternatives: [loserId],
-      // 결정 당시 대결한 두 후보 식별자(심사평 제외)
-      candidateActions: [match.A, match.B],
+      rejectedAlternatives: benchmark ? [winnerIsRef ? 'accept' : 'reject'] : [loserId],
+      candidateActions: benchmark ? ['accept', 'reject'] : [match.A, match.B],
       tags: [isOwner(vote.judge) ? 'owner_vote' : 'ai_judge_vote', ...Object.keys(vote.axisWinners)],
       // 대결 후보 쌍 · 투표 시각까지 넣는다 — bracketId 없는 두 토너먼트의 같은 matchId도 후보가 다르면 다른 id.
       // 투표 시각까지 넣는다 — 같은 오너가 나중에 선택을 바꿔 다시 투표하면 새 trace_id · diff_id(같은 투표 객체 재처리는 멱등)

@@ -150,6 +150,9 @@ async function L1문법선필터(줄들, { 언어코드, decide, env = process.e
     if (r.통과) 지남.push(z); else L0불합격.push({ 줄: z, 사유: r.사유 });
   }
   const 기본 = { L0불합격, 점수: {} };
+  const task = 'fluency.locale_prefilter.verdict';
+  const stateSnapshot = { lang: 언어코드정리(언어코드) || 'unknown', totalLines: 목록.length, l0FailedCount: L0불합격.length };
+  const choices = ['all_confident', 'mixed_route', 'all_system2'];
   const 모두System2 = (reason) => ({ ok: false, fallback: true, reason, ...기본, 확신: [], System2: [...L0불합격.map((x) => x.줄), ...지남] });
   async function 완료(result) {
     if (!목록.length) return result;
@@ -159,19 +162,33 @@ async function L1문법선필터(줄들, { 언어코드, decide, env = process.e
       const confidentCount = result.확신.length;
       const route = confidentCount === 목록.length ? 'all_confident' : confidentCount ? 'mixed_route' : 'all_system2';
       await require('./고유학습포집.js').captureDecisionTrace({
-        spoolDir, source: 'locale_grammar_prefilter', businessUnit: 'ACADEMY', taskSignature: 'fluency.locale_prefilter.verdict',
+        spoolDir, source: 'locale_grammar_prefilter', businessUnit: 'ACADEMY', taskSignature: task,
         executionLayer: !지남.length ? 'L0_CODE' : !result.ok ? 'L2_SYSTEM2_LLM'
           : result.provider === 'synk-sovereign' ? 'L1_SOVEREIGN_MODEL' : 'L1_EXTERNAL_DECISION',
         provider: !지남.length ? 'l0-locale-rule' : result.provider || 'system2-fallback',
-        stateSnapshot: { lang: 언어코드정리(언어코드) || 'unknown', totalLines: 목록.length, l0FailedCount: L0불합격.length },
-        candidateActions: ['all_confident', 'mixed_route', 'all_system2'],
+        stateSnapshot, candidateActions: choices,
         chosenAction: { route, confidentCount, system2Count: result.System2.length },
-        seed: 'fluency:prefilter:' + sha256Hex(JSON.stringify([언어코드, 줄해시, route, confidentCount, result.System2.length])),
+        seed: 'fluency:prefilter:' + sha256Hex(JSON.stringify([언어코드, 줄해시, route, confidentCount, result.System2.length,
+          ...(result.reason === 'sovereign_all_system2' ? ['synk-sovereign'] : [])])),
       });
     } catch { /* 포집 실패는 문법 판정에 영향을 주지 않는다. */ }
     return result;
   }
   if (!지남.length) return 완료({ ok: true, fallback: false, ...기본, 확신: [], System2: L0불합격.map((x) => x.줄) });
+  // 집계만으로 줄을 통과시키지 않는다. 전부 정밀 검사하는 경우에만 외부 L1을 생략한다.
+  try {
+    // 호출자가 명시한 채점기는 기존 판단모델 연결과 같이 우선한다.
+    const 답 = typeof decide === 'function' ? null : await 연결.tryDecideChoice?.({
+      provider: 'synk-sovereign', dataClass: 'public_non_pii', env, choices,
+      sovereignState: { task, ...stateSnapshot }, question: '선필터 경로 판정',
+    });
+    if (답?.ok === true && 답.choice === 'all_system2') {
+      return 완료({ ok: true, fallback: false, provider: 'synk-sovereign', reason: 'sovereign_all_system2',
+        ...기본, 확신: [], System2: [...목록],
+        적용: true, 공급자: 'synk-sovereign', 통과: false, L2전환필요: true, 사유: 'sovereign_all_system2',
+        불합격: [], 모호: [...목록] });
+    }
+  } catch { /* 고유 판정이 없으면 기존 줄별 채점을 계속한다. */ }
   const 코드 = 언어코드정리(언어코드) || String(언어코드 ?? '').slice(0, 20);
   const 확신 = [], System2 = L0불합격.map((x) => x.줄);
   let provider = null;

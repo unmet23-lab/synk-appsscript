@@ -8,6 +8,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { exportWal } from '../jobs/nightly-qa.mjs';
+import { shareSegments } from '../jobs/agent-spool.mjs';
 import { 실행 } from '../lib/작업.mjs';
 import {
   경로, 가리기, 가린끝, 남은잠금치우기, 목록읽기, 꺼짐, 잠그기, 무거운잠금, 상태기록, 원자복사, JSON읽기, 리포맞추기, 돌리기, 자식환경, 서울날,
@@ -26,6 +28,7 @@ export const 야간QA칸 = /^(latest|\d{4}-\d{2}-\d{2})\.json$/;
  */
 export async function 야간QA작업(c) {
   const sync = c.sync();
+  try { await exportWal(c); } catch { c.log('WAL_PROBE_OR_EXPORT_FAILED'); }
   const 시작 = c.now();
   const 방 = path.join(c.p.exports, 'qa');
   const 날파일 = path.join(방, `${서울날(시작)}.json`);
@@ -111,7 +114,10 @@ if (직접실행인가()) {
   if (ids.length !== 1 || argv.some((a) => a !== ids[0] && a !== '--강제' && a !== '--정리') || (argv.includes('--강제') && argv.includes('--정리'))) {
     console.error('쓰는 법: node tools/자동화서버/bin/실행.mjs <작업id> [--강제 | --정리]');
     process.exitCode = 2;
-  } else if (argv.includes('--정리')) 남은잠금치우기(경로(), ids[0]);
+  } else if (argv.includes('--정리')) {
+    남은잠금치우기(경로(), ids[0]);
+    if (ids[0] === 'tip-judge') shareSegments(경로().data);
+  }
   else {
     (ids[0] === 야간QAid ? 야간QA실행({ force: argv.includes('--강제') }) : 실행(ids[0], { force: argv.includes('--강제') })).then(
       (r) => { process.exitCode = r.끝코드; },

@@ -10,6 +10,30 @@ import { 스풀기록_통과패치, 통과패치포집거리, 경로줄이기 } 
 
 const require = createRequire(import.meta.url);
 const 포집 = require('../tools/lib/고유학습포집.js');
+const { sovereignInput, sovereignFeatureKeys } = require('../tools/lib/판단모델연결.js');
+import { inspectCanonicalPayload } from '../tools/원장스크럽검증.mjs';
+const 풀린P1 = [{ 아이디: 'G1', 번호: 'A-1', 출처: 'GPT', 등급: 'P1', 풀림: true }];
+/** 결정론 리허설이 읽는 모양 — 닫힌 특징 · 표준 선택지 · verdict 라벨 */
+function 리허설모양(rec, { findingCount = 1, truncated = false } = {}) {
+  assert.deepEqual(rec.candidateActions, ['resolved', 'unresolved']);
+  assert.equal(rec.chosenAction.verdict, 'resolved');
+  assert.equal(rec.stateSnapshot.category, 'safety');
+  assert.equal(rec.stateSnapshot.enforce, true);
+  assert.equal(rec.stateSnapshot.findingCount, findingCount);
+  assert.equal(rec.stateSnapshot.truncated, truncated);
+  assert.equal(rec.stateSnapshot.truncated, rec.chosenAction.잘림);
+  assert.equal(rec.stateSnapshot.passed, true);
+  assert.ok(['category', 'enforce', 'findingCount', 'truncated', 'passed'].every(k => sovereignFeatureKeys.includes(k)));
+  const 키 = sovereignInput(rec.taskSignature, rec.stateSnapshot, 'choice', rec.candidateActions);
+  assert.ok(키, 'SYNK-Guard-1 입력 키가 나온다');
+  assert.equal(키.engine, 'SYNK-Guard-1');
+  assert.equal(키.questionType, 'choice');
+  assert.ok(키.choices.includes(rec.chosenAction.verdict));
+  const 특징 = JSON.parse(키.featureKey);
+  assert.deepEqual({ ...특징, findingCount: undefined }, { category: 'safety', enforce: true, truncated, passed: true, findingCount: undefined });
+  assert.ok(Number.isInteger(특징.findingCount) && 특징.findingCount >= 1, '풀린 지적 수가 구간 특징으로 들어간다');
+  assert.ok(Buffer.byteLength(JSON.stringify(rec.chosenAction)) <= 16_384, '서버 chosen_action 한도 안');
+}
 
 const 임시 = (t, 이름 = 'spool') => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `synk-t4b-${이름}-`));
@@ -80,7 +104,8 @@ test('통과 + P1 풀림 사슬은 결정론 trace_id의 decision_trace(L2)로 �
     assert.deepEqual(rec.tags, ['백엔드', '핵심', 'P1']);
     // 풀린 P0·P1만 — P2와 안 풀린 P0는 싣지 않는다
     // 자유 글 메모는 싣지 않는다 — 구조 정보만
-    assert.deepEqual(rec.candidateActions, [{ 아이디: 'G1', 번호: 'A-1', 출처: 'GPT', 등급: 'P1', 풀림: true }]);
+    assert.deepEqual(rec.chosenAction.풀린지적, 풀린P1);
+    리허설모양(rec);
     assert.deepEqual(rec.stateSnapshot.앞고리들, [{ 이름: '처음검수', 검토입력해시: 'a'.repeat(64) }]);
     assert.equal(rec.chosenAction.끝고리, '다시1');
     assert.equal(rec.chosenAction.검토입력해시, 'b'.repeat(64));
@@ -107,7 +132,9 @@ test('GA5 · GA15 · GA16: 메모 원문 없음 · 200파일도 chosen_action 16
   const 거리 = 통과패치포집거리(결과, 고리들);
   assert.equal(거리.taskSignature, 'guard.review.p0_resolved');
   assert.ok(!JSON.stringify(거리).includes('인용'), '메모 원문이 없다');
-  assert.ok(거리.candidateActions.every(x => !('메모' in x) && x.풀림 === true));
+  assert.ok(거리.chosenAction.풀린지적.every(x => !('메모' in x) && x.풀림 === true));
+  assert.deepEqual(거리.chosenAction.풀린지적.map(x => x.아이디), ['G9', 'G8'], '풀린 P0 · P1을 모두 그대로 싣는다');
+  리허설모양(거리, { findingCount: 2, truncated: true });
   assert.equal(거리.chosenAction.총파일수, 200);
   assert.equal(거리.chosenAction.잘림, true);
   assert.ok(거리.chosenAction.최종파일.length <= 40);
@@ -217,8 +244,11 @@ test('GA1(r3): 통과 패치 드레인은 system_ingest_internal_trace 1건만 �
   assert.equal(calls[0].body.p_execution_layer, 'L2_SYSTEM2_LLM');
   assert.equal(calls[0].body.p_model_provider_id, 'internal-review-capture');
   assert.notEqual(calls[0].body.p_execution_layer, 'L3_HUMAN');
-  assert.deepEqual(calls[0].body.p_candidate_actions, [{ 아이디: 'G1', 번호: 'A-1', 출처: 'GPT', 등급: 'P1', 풀림: true }]);
+  assert.deepEqual(calls[0].body.p_candidate_actions, ['resolved', 'unresolved']);
+  assert.equal(calls[0].body.p_chosen_action.verdict, 'resolved');
+  assert.deepEqual(calls[0].body.p_chosen_action.풀린지적, 풀린P1);
   assert.equal(calls[0].body.p_chosen_action.verifiedByReview, true);
+  assert.equal(calls[0].body.p_state_snapshot.category, 'safety');
 });
 
 test('GA3(r3): 300자를 넘고 끝 파일명만 다른 두 경로는 줄여도 겹치지 않고, 앞 · 해시 · 끝 파일명이 남는다', async t => {
@@ -260,4 +290,40 @@ test('GA4 · GA8(r4): 12KB 예산 안의 350자 경로는 줄이지 않고 원�
   assert.equal(큰.chosenAction.최종파일.length, 1);
   assert.match(큰.chosenAction.최종파일[0].경로, /…#[0-9a-f]{12}…/);
   assert.equal(큰.chosenAction.잘림, true);
+});
+
+test('리허설 정합: TRACE 정규화 문자열은 스크럽 검증을 통과하고, 풀린지적이 많아도 chosen_action 16KiB 안이다', async t => {
+  스위치비우기(t);
+  const { 결과, 고리들 } = 통과결과();
+  const spool = 임시(t);
+  assert.deepEqual(await 스풀기록_통과패치(결과, 고리들, { spoolDir: spool }), { ok: true });
+  const [rec] = 레코드들(spool);
+  const 드레인 = await import('../tools/원장드레인.mjs');
+  const [호출] = 드레인.recordToRpcCalls(rec);
+  const a = 호출.args;
+  const 정규화 = `${JSON.stringify(a.p_state_snapshot)}:${JSON.stringify(a.p_candidate_actions)}:${JSON.stringify(a.p_chosen_action)}:`;
+  assert.equal(inspectCanonicalPayload(정규화, 'TRACE'), 'SCRUBBED_VERIFIED');
+  assert.ok(sovereignInput(rec.taskSignature, a.p_state_snapshot, 'choice', a.p_candidate_actions));
+
+  // 풀린 P1 500건 + 긴 파일 40개 — 풀린지적이 파일 예산을 먼저 차지해도 한도를 넘지 않는다
+  const 많은 = 통과결과({ 대상: Array.from({ length: 500 }, (_, i) => ({ 아이디: `G${i}`, 번호: `A-${i}`, 출처: 'GPT', 등급: 'P1', 풀림: true })) });
+  많은.결과.증명.최종파일 = Array.from({ length: 40 }, (_, i) => ({ 경로: `experiences/${'가'.repeat(120)}_${i}.js`, sha256: 'd'.repeat(64), 역할: '소스' }));
+  const 큰 = 통과패치포집거리(많은.결과, 많은.고리들);
+  assert.ok(Buffer.byteLength(JSON.stringify(큰.chosenAction)) <= 16_384);
+  assert.equal(큰.stateSnapshot.findingCount, 500);
+  assert.ok(큰.chosenAction.풀린지적.length > 0);
+  assert.equal(큰.chosenAction.잘림, true);
+  assert.equal(큰.stateSnapshot.truncated, true);
+
+  // 비정상적으로 긴 지적 아이디도 한도 안으로 덜어 내고, 하나도 못 실으면 스풀에 쓰지 않는다
+  const 긴 = 통과결과({ 대상: [{ 아이디: 'x'.repeat(20_000), 번호: 'A-1', 출처: 'GPT', 등급: 'P1', 풀림: true }] });
+  assert.equal(통과패치포집거리(긴.결과, 긴.고리들), null);
+
+  // 일반 등급 정책이면 quality · enforce false
+  const 일반 = 통과결과();
+  일반.결과.증명.정책.등급 = '일반';
+  const r일반 = 통과패치포집거리(일반.결과, 일반.고리들);
+  assert.equal(r일반.stateSnapshot.category, 'quality');
+  assert.equal(r일반.stateSnapshot.enforce, false);
+  assert.ok(sovereignInput(r일반.taskSignature, r일반.stateSnapshot, 'choice', r일반.candidateActions));
 });

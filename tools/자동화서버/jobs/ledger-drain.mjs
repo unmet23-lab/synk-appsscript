@@ -1,7 +1,8 @@
+import { takeSegments, pendingFiles } from './agent-spool.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { HERE, 가린끝, JSON읽기 } from '../lib/공통.mjs';
-import { 결과로, JSON풀기, 시한, 꺼짐값, 링크오류, 링크없는폴더, 보통파일들 } from './shared.mjs';
+import { 결과로, JSON풀기, 시한, 꺼짐값, 링크오류, 링크없는폴더 } from './shared.mjs';
 
 // 원장 드레인 도구는 root만 고치는 앱 묶음의 것만 쓴다. 공용 리포(synk-auto가 쓸 수 있는 자리)의 스크립트는 드레인 자격과 함께 실행하지 않는다(GA2).
 export const 원장드레인도구 = path.resolve(HERE, '../../원장드레인.mjs');
@@ -22,9 +23,15 @@ export function 드레인자격(c) {
 async function ledgerDrain(c) {
   if (꺼짐값(c.env.SYNK_TIER4_TRACE_V1)) return { status: 'ok', code: 'MANUAL_PAUSED', detail: { pausedByEnv: true } };
   const primarySpool = path.join(c.p.data, 'ledger-spool');
-  const candidates = [primarySpool];
+  const agentSpool = path.join(c.p.data, 'ledger-spool-agent');
+  const candidates = [primarySpool, agentSpool];
+  const spools = [];
+  let segments = 0;
   try {
     링크없는폴더(c.p.data, primarySpool);
+    링크없는폴더(c.p.data, agentSpool);
+    const inbox = takeSegments(c.p.data, agentSpool, primarySpool);
+    if (링크없는폴더(c.p.data, inbox) === 'ok') candidates.push(inbox);
     // origin-autonomy는 GA1 격리로 기본 스풀에 쓸 수 없다. 명시된 서비스 홈만 확인한다.
     const homeRoot = String(c.p.home || c.env.HOME || '').trim();
     const home = homeRoot ? fs.lstatSync(homeRoot, { throwIfNoEntry: false }) : null;
@@ -36,16 +43,16 @@ async function ledgerDrain(c) {
         candidates.push(homeSpool);
       }
     }
+    for (const dir of new Set(candidates)) {
+      const agent = dir === agentSpool && fs.lstatSync(dir, { throwIfNoEntry: false });
+      if (agent && process.getuid && agent.uid !== process.getuid()) continue;
+      const count = pendingFiles(dir);
+      segments += count;
+      if (count) spools.push(dir);
+    }
   } catch (e) {
     if (e instanceof 링크오류) return { status: 'failed', code: e.code, error: e.message };
     throw e;
-  }
-  let segments = 0;
-  const spools = [];
-  for (const dir of candidates) {
-    const count = 보통파일들(dir, n => /^seg-.*\.jsonl$/.test(n)).length;
-    segments += count;
-    if (count) spools.push(dir);
   }
   if (!segments) return { status: 'ok', code: 'EMPTY_SPOOL', detail: { segments: 0 } };
   const 자격값 = 드레인자격(c);

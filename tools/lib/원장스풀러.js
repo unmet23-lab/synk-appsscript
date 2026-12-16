@@ -152,14 +152,14 @@ function lstat(file) {
   return fs.lstatSync(file, { throwIfNoEntry: false });
 }
 
-function safeDirectory(dir, create = false) {
+function safeDirectory(dir, create = false, mode = 0o700) {
   const absolute = path.resolve(dir);
   const parent = path.dirname(absolute);
   if (absolute !== parent && !safeDirectory(parent, create)) return false;
   let stat = lstat(absolute);
   if (!stat && create) {
     try {
-      fs.mkdirSync(absolute, { mode: 0o700 });
+      fs.mkdirSync(absolute, { mode });
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
     }
@@ -171,9 +171,36 @@ function safeDirectory(dir, create = false) {
   return true;
 }
 
-function privateDirectory(dir) {
-  safeDirectory(dir, true);
-  if (process.platform !== 'win32' && (fs.statSync(dir).mode & 0o077)) fs.chmodSync(dir, 0o700);
+const sharedMode = mode => (mode & 0o077) === 0o070;
+const sharedDirectory = dir => process.platform !== 'win32' && sharedMode(fs.statSync(dir).mode);
+
+function privateDirectory(dir, root = dir) {
+  const inherit = dir !== root && sharedDirectory(root);
+  safeDirectory(dir, true, inherit ? 0o770 : 0o700);
+  if (process.platform === 'win32') return;
+  const { mode } = fs.statSync(dir);
+  const wanted = inherit || sharedMode(mode) ? 0o770 : 0o700;
+  if ((mode & 0o777) === wanted) return;
+  // 공유 폴더에서 상속받은 setgid만 보존한다. RestrictSUIDSGID가 거부할 때만 다시 시도한다.
+  if (inherit && (mode & 0o2000)) {
+    try { return fs.chmodSync(dir, wanted | 0o2000); }
+    catch (e) { if (e.code !== 'EPERM') throw e; }
+  }
+  fs.chmodSync(dir, wanted);
+}
+
+function openSpoolFile(file) {
+  const mode = sharedDirectory(path.dirname(file)) ? 0o660 : 0o600;
+  const fd = fs.openSync(file, 'wx', mode);
+  try {
+    // umask가 지운 그룹 권한을 공개 전에 복구한다.
+    if (process.platform !== 'win32' && (fs.fstatSync(fd).mode & 0o777) !== mode) fs.fchmodSync(fd, mode);
+    return fd;
+  } catch (error) {
+    fs.closeSync(fd);
+    unlinkIfPresent(file);
+    throw error;
+  }
 }
 
 function regularFile(file) {
@@ -185,10 +212,18 @@ function regularFile(file) {
 
 function atomicWrite(file, contents) {
   regularFile(file);
+  const dir = path.dirname(path.resolve(file));
+  const tempName = `.spool-tmp-${process.pid}-${randomUUID()}`;
+  const segment = SEGMENT.test(path.basename(file));
+  const mode = segment && sharedDirectory(dir) ? 0o660 : 0o600;
   try {
     writeFileAtomicSync(file, contents, {
-      rootDir: path.dirname(path.resolve(file)),
-      tempName: `.spool-tmp-${process.pid}-${randomUUID()}`,
+      rootDir: dir, tempName, mode,
+      commit: segment && process.platform !== 'win32' ? rename => {
+        const tmp = path.join(dir, tempName);
+        if ((regularFile(tmp).mode & 0o777) !== mode) fs.chmodSync(tmp, mode);
+        rename();
+      } : undefined,
     });
   } catch (error) {
     if (error.code === 'SYMLINK_REJECTED') throw fail('SPOOL_SYMLINK_REJECTED');
@@ -213,7 +248,7 @@ function acquireLock(root, name) {
     try {
       pid = Number(fs.readFileSync(file, 'utf8'));
     } catch (error) {
-      if (error.code === 'ENOENT') throw fail('SPOOL_BUSY');
+      if (['ENOENT', 'EACCES'].includes(error.code)) throw fail('SPOOL_BUSY');
       throw error;
     }
     // An owner may have just opened the lock file and still be about to write its PID.
@@ -225,7 +260,7 @@ function acquireLock(root, name) {
   }
   let fd;
   try {
-    fd = fs.openSync(file, 'wx', 0o600);
+    fd = openSpoolFile(file);
   } catch (error) {
     if (error.code === 'EEXIST') throw fail('SPOOL_BUSY');
     throw error;
@@ -241,9 +276,9 @@ function acquireLock(root, name) {
   return () => fs.unlinkSync(file);
 }
 
-function withStorageLock(root, operation) {
+function withStorageLock(root, operation, waitMs = LOCK_WAIT_MS) {
   safeDirectory(root);
-  const deadline = createDeadline(LOCK_WAIT_MS);
+  const deadline = createDeadline(waitMs);
   let release;
   while (!release) {
     try {
@@ -275,7 +310,7 @@ function segments(root, folder = '') {
 
 function newSegment(root, folder, nowMs) {
   const dir = path.join(root, folder);
-  privateDirectory(dir);
+  privateDirectory(dir, root);
   let timestamp = nowMs;
   let file = path.join(dir, `seg-${timestamp}-${process.pid}.jsonl`);
   while (lstat(file)) {
@@ -512,7 +547,7 @@ async function appendSpoolRecord(record, { spoolDir = DEFAULT_SPOOL_DIR, nowMs =
       const resumable = stored.schema === 'synk-learning-capture/v1' && stored.recordKind === 'decision_trace' &&
         !Object.hasOwn(stored, 'rpcName') && !Object.hasOwn(stored, 'rpcArgs');
       const tmp = path.join(root, resumable ? pendingName(nowMs, sha256Hex(line)) : `.spool-tmp-${process.pid}-${randomUUID()}`);
-      const fd = fs.openSync(tmp, 'wx', 0o600);
+      const fd = openSpoolFile(tmp);
       try {
         try { fs.writeFileSync(fd, line); fs.fsyncSync(fd); }
         finally { fs.closeSync(fd); }
@@ -564,7 +599,7 @@ function completeMove(root, segment, contents, move, reserveAtMs = null) {
     throw fail('SPOOL_CORRUPT_SEGMENT');
   }
   const dir = path.join(root, folder);
-  privateDirectory(dir);
+  privateDirectory(dir, root);
   const destination = path.join(dir, name);
   const target = segmentText([contents.lines[index]], hold);
   if (!regularFile(destination)) {
@@ -614,6 +649,7 @@ async function drainSpoolSegments({ spoolDir = DEFAULT_SPOOL_DIR, transport, now
     const root = path.resolve(spoolDir);
     if (!safeDirectory(root)) return summary;
     if (typeof transport !== 'function') throw fail('INVALID_SPOOL_TRANSPORT');
+    privateDirectory(root);
     release = acquireLock(root, '.drain.lock');
     const entries = withStorageLock(root, () => [
       ...segments(root), ...segments(root, 'deferred'), ...segments(root, 'quarantine'),
@@ -750,7 +786,7 @@ async function syncSovereignManifest({ fetchModelsFn, manifestPath, nowMs = Date
 }
 
 module.exports = {
-  pendingAppends, recoverAppends,
+  pendingAppends, recoverAppends, withStorageLock,
   appendSpoolFile,
   appendSpoolRecord,
   enqueueSpoolRecord: appendSpoolRecord,

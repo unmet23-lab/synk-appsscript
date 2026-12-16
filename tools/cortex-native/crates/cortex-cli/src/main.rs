@@ -5,13 +5,11 @@ use std::{
     time::Instant,
 };
 
-#[cfg(windows)]
 mod solio;
 
 fn main() {
     let start = Instant::now();
     let args: Vec<_> = env::args().skip(1).collect();
-    #[cfg(windows)]
     if args == ["solio-isolation", "--stdio-json-stream"] {
         if solio::serve().is_err() {
             std::process::exit(EXIT_VIOLATION);
@@ -19,8 +17,7 @@ fn main() {
         return;
     }
     if args == ["--optional-commands"] {
-        #[cfg(windows)]
-        println!("solio-isolation-stream");
+        println!("solio-isolation-stream diff-test-weakening ledger-scrub");
         println!(
             "vault-encrypt vault-decrypt vault-hash-md5-sha256 secret-token-scan git-diff-classify retired-paths"
         );
@@ -54,7 +51,10 @@ fn main() {
             .and_then(|_| {
                 serde_json::from_str::<RequestFrame>(&line).map_err(|_| "VAULT_REQUEST".into())
             })
-    } else if matches!(args[0].as_str(), "retired-paths" | "import-graph") {
+    } else if matches!(
+        args[0].as_str(),
+        "retired-paths" | "import-graph" | "ledger-scrub" | "diff-test-weakening"
+    ) {
         // The full index can contain hundreds of MB of JSON strings.
         let mut bytes = Vec::new();
         std::io::Read::read_to_end(&mut input, &mut bytes)
@@ -77,10 +77,10 @@ fn main() {
         let out = match request.cmd.as_str() {
             "wal-commit" | "wal-recover" => return cortex_wal::execute(&request),
             "worker-memory" => cortex_memory::execute(&request, deadline)?,
-            "comprehension-gate" | "ast-weakening" | "import-graph" => {
+            "comprehension-gate" | "ast-weakening" | "import-graph" | "diff-test-weakening" => {
                 cortex_lex::execute(&request, deadline)?
             }
-            "ledger-append" | "spool-append" | "spool-scan" | "distill-pack" => {
+            "ledger-append" | "spool-append" | "spool-scan" | "distill-pack" | "ledger-scrub" => {
                 return cortex_ledger::execute(&request, deadline)
             }
             "ledger-drain" => return cortex_net::execute(&request, deadline),

@@ -55,15 +55,17 @@ if ($Uninstall) {
     exit 0
 }
 
+$evidenceScript = 'tools\폴백관측집계.mjs'
 if (-not $RepoRoot) {
     $ops = Join-Path $env:LOCALAPPDATA 'synk\ops\SYNK-appsscript'
-    if (-not ($Tasks | Where-Object { -not (Test-Path -LiteralPath (Join-Path $ops $_.Script) -PathType Leaf) })) { $RepoRoot = $ops }
+    if ((Test-Path -LiteralPath (Join-Path $ops $evidenceScript) -PathType Leaf) -and -not ($Tasks | Where-Object { -not (Test-Path -LiteralPath (Join-Path $ops $_.Script) -PathType Leaf) })) { $RepoRoot = $ops }
     else { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path }
 } else { $RepoRoot = [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($RepoRoot)) }
 $hidden = Join-Path $RepoRoot 'tools\숨김실행.py'
 
 # 등록 전에 모든 대상 도구를 한 번에 확인한다 — 하나라도 없으면 어떤 예약도 건드리지 않고 멈춘다
 $missing = @($Tasks | Where-Object { -not (Test-Path -LiteralPath (Join-Path $RepoRoot $_.Script) -PathType Leaf) } | ForEach-Object { $_.Script })
+if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot $evidenceScript) -PathType Leaf)) { $missing += $evidenceScript }
 if ($missing.Count -gt 0) { throw ("도구가 없다(예약을 하나도 등록하지 않음): " + ($missing -join ', ')) }
 
 # Microsoft\WindowsApps 아래의 앱 실행 별칭(0바이트 스텁)은 진짜 Python이 아니므로 채택하지 않는다
@@ -104,10 +106,16 @@ foreach ($t in $Tasks) {
         $arguments = '--headless "{0}" "{1}" --json' -f $node, $script
     }
     if ($t.Name -eq 'SYNK 코텍스 원장스크럽') { $arguments += ' --서버동기화' }
+    # 같은 예약에서 별도 프로세스로 실행한다. 스크럽의 관리 자격을 서버로 보내지 않는다.
+    $actions = @($arguments)
+    if ($t.Kind -eq 'TwiceDaily') {
+        $collector = Join-Path $RepoRoot $evidenceScript
+        $actions += $arguments.Replace($script, $collector).Replace(' --서버동기화', '')
+    }
     $when = if ($t.Kind -eq 'Hourly') { "hourly at :55" }
         elseif ($t.Kind -eq 'TwiceDaily') { "every 12 hours from $($t.At)" }
         else { "weekly Sunday $($t.At)" }
-    if (-not $PSCmdlet.ShouldProcess("$($t.Name) ($when): `"$exe`" $arguments", 'Register-ScheduledTask')) { continue }
+    if (-not $PSCmdlet.ShouldProcess("$($t.Name) ($when): `"$exe`" $($actions -join ' | ')", 'Register-ScheduledTask')) { continue }
     if (-not (Test-Path -LiteralPath $exe)) { throw "실행 파일이 없다: $exe" }
     if (-not $python -and -not (Test-Path -LiteralPath $node)) { throw "node.exe가 없다: $node" }
     if (-not (Test-Path -LiteralPath $script)) { throw "도구가 없다: $script" }
@@ -119,7 +127,9 @@ foreach ($t in $Tasks) {
     } else {
         $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At $at
     }
-    $action = New-ScheduledTaskAction -Execute $exe -Argument $arguments -WorkingDirectory $RepoRoot
+    $action = foreach ($commandArgs in $actions) {
+        New-ScheduledTaskAction -Execute $exe -Argument $commandArgs -WorkingDirectory $RepoRoot
+    }
     $principal = New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
     $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -Priority 7 -ExecutionTimeLimit (New-TimeSpan -Minutes $t.Minutes)
     $task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description $t.Description

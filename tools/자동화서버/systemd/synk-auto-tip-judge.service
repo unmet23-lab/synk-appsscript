@@ -11,7 +11,7 @@ ConditionFileIsExecutable=/opt/synk-auto/bin/node
 Type=oneshot
 User=synk-auto-agent
 Group=synk-auto-agent
-SupplementaryGroups=synk-auto-shared
+SupplementaryGroups=synk-auto-shared synk-auto-spool
 WorkingDirectory=/srv/synk-auto
 Environment=TZ=Asia/Seoul
 Environment=LANG=C.UTF-8
@@ -48,7 +48,7 @@ RestrictSUIDSGID=yes
 RestrictRealtime=yes
 LockPersonality=yes
 CapabilityBoundingSet=
-ReadWritePaths=/srv/synk-auto/state /srv/synk-auto/work /srv/synk-auto/data/tip-cache /srv/synk-auto/data/tip-sync-state /srv/synk-auto/exports/patches
+ReadWritePaths=/srv/synk-auto/state /srv/synk-auto/work /srv/synk-auto/data/ledger-spool-agent /srv/synk-auto/data/tip-cache /srv/synk-auto/data/tip-sync-state /srv/synk-auto/exports/patches
 ReadWritePaths=-/var/lib/synk-auto-agent
 InaccessiblePaths=-/etc/synk-auto/secrets
 InaccessiblePaths=/srv/synk-auto/exports/mail-sweep /srv/synk-auto/state/mail

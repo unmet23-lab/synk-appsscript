@@ -163,6 +163,28 @@ const 선택지표 = new Map([
   ['이미지', new Map([['일러스트','illustration'],['사진','photo']])],
   ['글자', new Map([['자막','caption'],['제목','headline']])],
 ]);
+function 후보읽기(x) {
+  const i = x.indexOf('=');
+  return i < 0 ? { 이름: x.trim(), 설명: '' } : { 이름: x.slice(0, i).trim(), 설명: x.slice(i + 1).trim() };
+}
+
+// 표준 메뉴 이외의 후보나 설명은 판단모델로 보내지 않는다. 추천은 표준 토큰으로 돌려준다.
+async function 고유추천({ 단계, 후보, env = process.env, nowMs } = {}) {
+  try {
+    const 표 = 선택지표.get(단계);
+    if (!표 || !Array.isArray(후보) || 후보.length !== 표.size) return null;
+    const choices = [...표.values()];
+    if (!choices.every(c => 후보.includes(c)) &&
+        !표준선택지(단계, 후보.map(c => typeof c === 'string' ? 후보읽기(c) : c))) return null;
+    const slug = require('./lib/고유학습포집.js').signatureSlug(단계);
+    const 답 = await require('./lib/판단모델연결.js').tryDecideChoice({
+      provider: 'synk-sovereign', dataClass: 'public_non_pii', sovereignState: { task: 'taste.goreusim.' + slug },
+      choices, question: '고르심 기본 추천', env, nowMs,
+    });
+    return 답?.ok && choices.includes(답.choice) ? 답.choice : null;
+  } catch { return null; }
+}
+
 function 표준선택지(단계, 후보) {
   const 표 = 선택지표.get(단계);
   if (!표 || 후보.length !== 표.size) return null;
@@ -176,7 +198,7 @@ function 표준선택지(단계, 후보) {
 
 function 예측안(o, 장부) {
   const 사건들 = 읽기(장부); const 지금 = 묶음들(사건들).get(o.묶음);
-  let 후보 = o.후보.map((x) => { const i = x.indexOf('='); return i < 0 ? { 이름: x.trim(), 설명: '' } : { 이름: x.slice(0, i).trim(), 설명: x.slice(i + 1).trim() }; });
+  let 후보 = o.후보.map(후보읽기);
   if (후보.some((c) => !c.이름) || new Set(후보.map((c) => c.이름)).size !== 후보.length) throw new 받지않음('--후보의 이름이 비었거나 겹친다');
   if (지금 && 지금.후보.length) {
     if (후보.length && JSON.stringify(후보.map((c) => c.이름)) !== JSON.stringify(지금.후보.map((c) => c.이름))) throw new 받지않음(`이 묶음의 후보는 이미 ${지금.후보.map((c) => c.이름).join(', ')}로 적혀 있다 — 후보가 바뀌었으면 새 묶음 id로 적는다`);
@@ -380,5 +402,5 @@ async function main(argv) {
   }
 }
 
-module.exports = { 읽기, 묶음들, 맞힘표, 집계, 맹검읽기, 단계들, 예측, 고르심, 닫기, 기본장부, 예측사건복원, 고르심멱등, 장부잠그기, 장부잠금경로, 받지않음 };
+module.exports = { 고유추천, 읽기, 묶음들, 맞힘표, 집계, 맹검읽기, 단계들, 예측, 고르심, 닫기, 기본장부, 예측사건복원, 고르심멱등, 장부잠그기, 장부잠금경로, 받지않음 };
 if (require.main === module) main(process.argv.slice(2)).then((코드) => { process.exitCode = 코드; }, (e) => { console.error(e); process.exitCode = 1; });

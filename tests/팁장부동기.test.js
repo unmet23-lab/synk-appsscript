@@ -140,6 +140,39 @@ function 가짜(t0, { 요청들 = [], 장부상태 = '새로', 열쇠 = 'K' } = 
   return { 옵션, 보낸, 장부호출, 장부, 자리 };
 }
 
+test('사람이 반영한 카드 상태만 확정하고 식별자와 원문은 스풀에 쓰지 않는다', async t0 => {
+  const 요청들 = ['적용 중', '적용함', '버림', '새로'].map((to, i) => ({
+    id: 'id-' + i, row: 52, postId: 'AbC', from: '새로', to,
+  }));
+  const f = 가짜(t0, { 요청들 });
+  const spoolDir = path.join(f.자리, 'spool');
+  const result = await t.한번({ ...f.옵션, spoolDir });
+  assert.equal(result.옮김, 4);
+  const rows = fs.readdirSync(spoolDir).map(n => JSON.parse(fs.readFileSync(path.join(spoolDir, n), 'utf8')));
+  assert.deepEqual(rows.map(r => r.humanFinalPayload.choice).sort(), ['draft', 'draft', 'reject']);
+  assert.equal(new Set(rows.map(r => r.trace_id)).size, 2, '같은 카드 채택을 중복 학습하지 않는다');
+  for (const row of rows) {
+    assert.equal(row.recordKind, 'taste_human_diff');
+    assert.equal(row.taskSignature, 'motif.tip_triage.verdict');
+    assert.equal(row.actorRole, 'FOUNDER_DIRECTOR');
+    assert.equal(row.verifiedByTest, true);
+    assert.deepEqual(row.aiDraftPayload, { choice: 'draft' });
+    assert.deepEqual(row.candidateActions, ['draft', 'record', 'reject']);
+    assert.deepEqual(row.rejectedAlternatives, row.candidateActions.filter(c => c !== row.humanFinalPayload.choice));
+    assert.doesNotMatch(JSON.stringify(row), /AbC|요약|instagram|claude\.ai/);
+  }
+  const helper = require('../tools/크레딧작업/팁적용안.js').포집팁사람확정;
+  const skipped = await helper({ 게시물ID: 'AbC', 장부줄: 장부줄(), 카드: 카드(), 사람상태: '버림' });
+  assert.equal(skipped.reason, 'test_context');
+  const conflict = 가짜(t0, { 요청들: [요청들[0]] });
+  const original = conflict.옵션.fetchImpl;
+  conflict.옵션.fetchImpl = (url, opts) => JSON.parse(opts.body).action === 'status'
+    ? { status: 200, text: async () => JSON.stringify({ ok: false, error: '상태가 바뀜', 현재: '버림' }) }
+    : original(url, opts);
+  assert.equal((await t.한번({ ...conflict.옵션, spoolDir })).어긋남, 1);
+  assert.equal(fs.readdirSync(spoolDir).length, 3);
+});
+
 test('one run claims requests, writes the ledger, re-reads it and uploads rows with the results', async (t0) => {
   const 요청 = { id: '00000000-0000-4000-8000-000000000001', row: 52, postId: 'AbC', from: '새로', to: '적용 중', requestedAt: '2026-11-16T02:00:00Z' };
   const f = 가짜(t0, { 요청들: [요청] });

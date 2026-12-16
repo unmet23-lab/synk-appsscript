@@ -13,7 +13,7 @@ import { createSyntheticPhase0Study, evaluatePhase0Study } from '../packages/mot
 import { L1문법선필터, 포집현지어판정 } from '../tools/lib/현지어선검사.js';
 import { 대조하기 } from '../tools/현지어대조.js';
 import { tier4Reader } from '../tools/lib/tier4-read.mjs';
-import { example, extractionSql, multiEngineExtractionSql } from '../tools/결정론리허설.mjs';
+import { example, extractionSql, multiEngineExtractionSql, rehearseMultiEngine } from '../tools/결정론리허설.mjs';
 import { 적재 } from '../tools/SHIFT적재분류.js';
 import { main as autonomy } from '../tools/오리진자율엔진.mjs';
 import capture from '../tools/lib/고유학습포집.js';
@@ -25,11 +25,13 @@ import { 포집미학맹검판정 } from '../tools/미학맹검.js';
 import comments from '../tools/sns댓글소통/실행.js';
 import { inspectBoardCard } from '../tools/lib/이해도연결.js';
 import { inspectTestWeakening } from '../tools/lib/시험약화점검.js';
-import { verifyPinnedBinary } from '../tools/lib/cortex-native-bridge.mjs';
+import { getNativeUsageStats, verifyPinnedBinary } from '../tools/lib/cortex-native-bridge.mjs';
 import { ALLOWED_RPCS, recordToRpcCalls } from '../tools/원장드레인.mjs';
 import * as weekly from '../tools/고유엔진주간증류.mjs';
-import { inspectCanonicalPayload, inspectRawTextFragment, runScrubVerification, main as scrub } from '../tools/원장스크럽검증.mjs';
+import { inspectCanonicalPayload, inspectCanonicalRows, inspectRawTextFragment, runScrubVerification, main as scrub } from '../tools/원장스크럽검증.mjs';
 
+const cargoEnv = () => ({ ...process.env,
+  CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR || path.join(os.tmpdir(), 'synk-cortex-w1-target') });
 const sha = text => createHash('sha256').update(text, 'utf8').digest('hex');
 function privateTraceId(seed, row) {
   const payload = { t: row.taskSignature, l: row.executionLayer, p: row.provider,
@@ -109,12 +111,64 @@ test('팁 장부는 성공한 행만 포집하고 제목, 사유, 외부 ID와 �
   ]);
   for (const [i, row] of rows.entries()) {
     assert.deepEqual([row.source, row.businessUnit, row.taskSignature, row.executionLayer, row.provider],
-      ['tip_triage', 'SHIFT', 'motif.tip_triage.verdict', 'L2_SYSTEM2_LLM', 'claude-tip-judge']);
+      ['tip_triage', 'SHIFT', 'motif.tip_triage.verdict',
+        ...(i === 2 ? ['L0_CODE', 'shift-deterministic-triage'] : ['L2_SYSTEM2_LLM', 'claude-tip-judge'])]);
     assert.deepEqual(row.candidateActions, ['draft', 'record', 'reject']);
     assert.equal(row.trace_id, privateTraceId('tip_triage:' + 줄[i].게시물ID, row));
     assert.equal(recordToRpcCalls(row).length, 1);
   }
   assert.doesNotMatch(read(), /private|비공개|로봇|사유|메모|링크/i);
+  const rehearsal = rehearseMultiEngine(rows.map((r, i) => ({
+    task: r.taskSignature, provider: r.provider, execution_layer: r.executionLayer, epoch: i+1,
+    features: r.stateSnapshot, choices: r.candidateActions, label: r.chosenAction.choice,
+  })));
+  assert.equal(rehearsal.eligible, 1, '동결 규칙으로 기각한 한 건만 자체 정답');
+  assert.equal(rehearsal.skipped, 2, '사람이 확정하지 않은 Claude 출력은 제외');
+  assert.equal(힌트[3].L0.결정판단, '기각');
+  assert.equal(힌트[1].L0.결정판단, null);
+  힌트[3].L0.결정판단 = null;
+  await tip.사후({ 글: JSON.stringify({ 줄: [줄[2]] }) }, { 줄: [원본[2]], 재료, 트리아지힌트: 힌트 }, {
+    루트: dir, spoolDir, 알림() {}, 실행: () => ({ code: 0, stdout: '[]' }),
+  });
+  assert.equal(records().length, 4);
+  assert.equal(records().at(-1).executionLayer, 'L2_SYSTEM2_LLM');
+});
+
+test('구형 사내 검수만 닫힌 항목으로 복원하고 새 판정과 특징을 우선한다', () => {
+  const row = { task_signature: 'guard.review.p1_resolved', model_provider_id: 'internal-review-capture',
+    execution_layer: 'L2_SYSTEM2_LLM', state_snapshot: { note: '비공개 원문' },
+    candidate_actions: [{ text: '비공개 지적' }], chosen_action: { verifiedByReview: true, 잘림: true } };
+  const fresh = { ...row, state_snapshot: { category: 'test' }, candidate_actions: ['resolved', 'unresolved'],
+    chosen_action: { verdict: 'unresolved', verifiedByReview: true } };
+  const result = rehearseMultiEngine([
+    ...[row, fresh].flatMap(r => Array.from({ length: 25 }, (_, i) => ({ ...r, epoch: i+1 }))),
+    { ...row, epoch: 26, model_provider_id: 'claude-tip-judge' },
+    { ...row, epoch: 27, candidate_actions: [{}, 'resolved'] },
+  ]);
+  assert.equal(result.eligible, 50);
+  assert.equal(result.skipped, 2);
+  assert.equal(result.canary.length, 2);
+  assert.deepEqual(JSON.parse(result.canary.find(r => r.label === 'resolved').featureKey),
+    { category: 'quality', findingCount: 1, truncated: true });
+  assert.deepEqual(JSON.parse(result.canary.find(r => r.label === 'unresolved').featureKey), { category: 'test' });
+  assert.doesNotMatch(JSON.stringify(result), /비공개/);
+  assert.match(multiEngineExtractionSql, /old_review and closed_features = '\{\}'::jsonb/);
+  assert.match(multiEngineExtractionSql, /old_review and not has_human and not \(action \? 'verdict'\)/);
+});
+
+test('빈 발의도 한국 시각 오전과 오후가 서로 다른 원장 행으로 남는다', async t => {
+  const { dir, spoolDir, records } = fixture(t);
+  const env = { SYNK_ORIGIN_AUTONOMY_LEDGER: path.join(dir, 'ledger.json') };
+  for (const hour of ['06', '18']) {
+    assert.equal(await autonomy(['돌리기', '--json'], {
+      repo: dir, spoolDir, env, now: Date.parse(day + 'T' + hour + ':00:00+09:00'), log() {},
+    }), 0);
+  }
+  const rows = records();
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map(r => r.seed).sort(), ['am', 'pm'].map(slot => `motif:origin_autonomy:${day}:${slot}:${sha('[]')}`));
+  assert.ok(rows.every(r => r.chosenAction.route === 'idle_no_proposal'));
+  assert.equal(new Set(rows.map(r => recordToRpcCalls(r)[0].args.p_trace_id)).size, 2);
 });
 
 test('공모 판정과 수동 제외는 닫힌 범주와 결과만 남기고 제목에서 만든 시드도 감춘다', async t => {
@@ -230,7 +284,7 @@ test('네 포집기의 원문 비노출, 드레인 변환, 네 엔진의 정식 
   const inputSha256 = sha(fs.readFileSync(path.join(dir, 'study.json'), 'utf8'));
   assert.equal(bySource.motif_phase0_eval.seed, 'motif:phase0_eval:' + sha(JSON.stringify({ inputSha256, pass: true, failed: [] })));
   assert.deepEqual(bySource.origin_autonomy_v3.chosenAction, { route: 'require_owner_approval', admittedCount: 0, approvalRequiredCount: 1 });
-  assert.equal(bySource.origin_autonomy_v3.seed, 'motif:origin_autonomy:' + day + ':' + sha(JSON.stringify(
+  assert.equal(bySource.origin_autonomy_v3.seed, 'motif:origin_autonomy:' + day + ':pm:' + sha(JSON.stringify(
     cycle.decisions.map(d => [d.cycle, d.status, d.ledger_key || '']))));
   function checkTrace(args, row) {
     assert.equal(args.p_task_signature, row.taskSignature);
@@ -602,12 +656,12 @@ test('c22 내부 변환의 역할과 태그 한도, JS와 Rust가 보내는 RPC 
   if (required) assert.ok(pin.available, pin.reason);
   const hasCargoWorkspace = fs.existsSync(path.join(repo, 'tools', 'Cargo.toml')) &&
     fs.existsSync(path.join(repo, 'tools', 'cortex-native', 'crates', 'cortex-cli', 'Cargo.toml'));
-  const cargoMissing = !hasCargoWorkspace || spawnSync('cargo', ['--version'], { windowsHide: true }).error?.code === 'ENOENT';
+  const cargoMissing = !hasCargoWorkspace || spawnSync('cargo', ['--version'], { env: cargoEnv(), windowsHide: true }).error?.code === 'ENOENT';
   const pinned = required || (pin.available && cargoMissing);
   if (!pinned && cargoMissing) return t.skip('희소 사본 또는 cargo 미설치 환경에 봉인 실행 파일이 없음');
   const child = spawn(pinned ? pin.binPath : 'cargo', pinned ? args :
     ['run', '--locked', '--quiet', '--release', '--manifest-path', 'tools/Cargo.toml', '--bin', 'synk-cortex', '--', ...args],
-    { cwd: repo, windowsHide: true, timeout: 300000 });
+    { cwd: repo, env: cargoEnv(), windowsHide: true, timeout: 300000 });
   let stdout = '', stderr = '';
   child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
   child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
@@ -1001,6 +1055,216 @@ const rowCases = [
 const rows = rowCases.map(([kind, canonical_payload], i) => ({
   kind, id: '00000000-0000-4000-8000-' + String(i).padStart(12, '0'), canonical_payload,
 }));
+
+test('auto는 단건을 JS에서 검사하고 스크럽 500행과 시험 변경 묶음마다 한 번만 브리지를 호출한다', async t => {
+  const previous = process.env.SYNK_CORTEX_NATIVE;
+  t.after(() => {
+    if (previous == null) delete process.env.SYNK_CORTEX_NATIVE;
+    else process.env.SYNK_CORTEX_NATIVE = previous;
+  });
+  process.env.SYNK_CORTEX_NATIVE = 'auto';
+  const { analyzeDiff, analyzeNewFile } = createRequire(import.meta.url)('../tools/lib/시험약화점검.js');
+  const count = () => {
+    const { native, fallback } = getNativeUsageStats();
+    return native + fallback;
+  };
+  const diff = 'diff --git a/t.js b/t.js\n--- a/t.js\n+++ b/t.js\n@@ -0,0 +1 @@\n+it.only("title", fn);';
+  const before = count();
+  assert.equal(inspectCanonicalPayload('{}:[]:{}:', 'TRACE'), verified);
+  assert.equal(inspectRawTextFragment('test@example.invalid'), excluded);
+  assert.equal(analyzeDiff(diff)[0].kind, 'only_added');
+  assert.equal(analyzeNewFile('t.js', 'it.skip("title", fn);')[0].kind, 'skip_added');
+  assert.equal(count(), before);
+  const rows = Array.from({ length: 501 }, (_, id) => ({ kind: 'TRACE', id: String(id), canonical_payload: '{}:[]:{}:' }));
+  const summary = await runScrubVerification({ queryRows: () => rows, dryRun: true, limit: 500 });
+  assert.deepEqual(summary, { ok: true, dryRun: true, scanned: 500, verified: 500, excluded: 0, failed: 0 });
+  assert.equal(count(), before + 1);
+  const inspection = inspectTestWeakening({
+    workDir: process.cwd(), spawnSyncImpl: (_, args) => ({ status: 0, stdout: args.includes('diff') ? diff : '' }),
+  });
+  assert.equal(inspection.findings[0].kind, 'only_added');
+  assert.equal(count(), before + 2);
+});
+
+function zeroContextChanges(t) {
+  const { dir, spoolDir } = fixture(t);
+  const env = { ...process.env, SYNK_CORTEX_NATIVE: 'off' };
+  const git = (...args) => {
+    const r = spawnSync('git', ['-C', dir, '-c', 'core.autocrlf=false', ...args], { env, encoding: 'utf8', windowsHide: true });
+    assert.ifError(r.error);
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const source = "test('x', () => {\n  assert.equal(a, 1);\n});\n";
+  const old = "it.only('existing', fn);\n", hidden = "it.only('recovered', fn);\n";
+  const long = "const s = '" + 'x'.repeat(205) + "'; it.only('current', fn);";
+  const pairs = [
+    { rel: 'tests/a 감싸기.js', before: source, after: '/*\n' + source + '*/\n' },
+    { rel: 'tests/b.ts', before: old + '/*\n' + hidden + '*/\n', after: old + hidden },
+    { rel: 'tests/c.mjs', before: "it.skip('a', fn);\nit('b', fn);\n", after: "it('a', fn);\nit.skip('b', fn);\n" },
+    { rel: 'tests/d.tsx', before: old + '/*\nexample\n*/\n', after: old + '/*\n' + hidden + '*/\n' },
+    { rel: 'tests/e.jsx', before: long + '\n', after: long + " it.only('more', fn);\n" },
+  ];
+  git('init', '-q');
+  fs.mkdirSync(path.join(dir, 'tests'));
+  for (const { rel, before } of pairs) fs.writeFileSync(path.join(dir, rel), before);
+  git('add', '--', 'tests');
+  const baseRef = git('write-tree');
+  for (const { rel, after } of pairs) fs.writeFileSync(path.join(dir, rel), after);
+  let diffText;
+  const shown = [];
+  const result = inspectTestWeakening({ workDir: dir, baseRef, env, spoolDir, spawnSyncImpl(cmd, args, opts) {
+    const r = spawnSync(cmd, args, opts);
+    if (args.includes('--unified=0')) diffText = r.stdout;
+    if (args.includes('show')) shown.push(args.at(-1));
+    return r;
+  } });
+  assert.equal(result.ran, true);
+  assert.equal(result.truncated, false);
+  assert.deepEqual(shown, pairs.map(p => baseRef + ':' + p.rel));
+  assert.match(diffText, /\+\/\*\r?\n@@ [^\n]+\n\+\*\//);
+  assert.match(diffText, /-\/\*\r?\n@@ [^\n]+\n-\*\//);
+  assert.deepEqual(result.findings.map(r => [r.file, r.kind]), [
+    [pairs[0].rel, 'assert_decreased'], [pairs[0].rel, 'test_case_removed'],
+    [pairs[1].rel, 'only_added'], [pairs[2].rel, 'skip_added'],
+    [pairs[4].rel, 'only_added'],
+  ]);
+  assert.equal(result.findings[2].detail, hidden.trim());
+  return { diffText, pairs, findings: result.findings };
+}
+
+test('실제 Git 문맥 0줄에서 떨어진 두 주석 기호의 추가와 삭제를 파일 전체로 판정한다', async t => {
+  zeroContextChanges(t);
+  await capture.flushLearningCaptures();
+});
+
+test('128KB 초과, 읽기 실패, 링크는 해당 파일만 헝크로 검사하고 나머지 두 판은 계속 비교한다', async t => {
+  const { dir, spoolDir } = fixture(t);
+  const tests = path.join(dir, 'tests');
+  fs.mkdirSync(tests);
+  fs.mkdirSync(path.join(dir, 'elsewhere'));
+  fs.symlinkSync(path.join(dir, 'elsewhere'), path.join(tests, 'link'), process.platform === 'win32' ? 'junction' : 'dir');
+  const large = 'x'.repeat(128 * 1024 + 1);
+  const files = ['big.js', 'old.jsx', 'error.tsx', 'link/a.ts', 'good.cjs'].map(s => 'tests/' + s);
+  for (const rel of files) fs.writeFileSync(path.join(dir, rel), rel === files[0] ? large : '');
+  const shown = [];
+  const r = inspectTestWeakening({ workDir: dir, baseRef: 'base', spoolDir, env: { SYNK_CORTEX_NATIVE: 'off' },
+    spawnSyncImpl(_, args) {
+      if (args.includes('ls-files')) return { status: 0, stdout: '' };
+      if (args.includes('--name-status')) return { status: 0, stdout: files.map(f => 'M\0' + f + '\0').join('') };
+      if (args.includes('show')) {
+        shown.push(args.at(-1));
+        if (args.at(-1).endsWith('error.tsx')) return { status: 1 };
+        return { status: 0, stdout: args.at(-1).endsWith('old.jsx') ? large : "it('active', fn);" };
+      }
+      return { status: 0, stdout: files.map(f =>
+        `diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n@@\n-assert.ok(true);\n`).join('') };
+    } });
+  assert.equal(r.truncated, true);
+  assert.deepEqual(shown, ['base:tests/old.jsx', 'base:tests/error.tsx', 'base:tests/good.cjs']);
+  assert.deepEqual(r.findings.map(f => f.kind), [...Array(4).fill('assert_decreased'), 'test_case_removed']);
+  await capture.flushLearningCaptures();
+});
+
+test('수정된 코드 시험 50개까지는 128KB 두 판도 받고 나머지는 헝크로 판정한다', async t => {
+  const { dir, spoolDir } = fixture(t);
+  fs.mkdirSync(path.join(dir, 'tests'));
+  const limit = ' '.repeat(128 * 1024);
+  const names = Array.from({ length: 51 }, (_, i) => 'tests/test' + i + '.js');
+  for (const [i, rel] of names.entries()) fs.writeFileSync(path.join(dir, rel), i === 0 ? limit : '');
+  const calls = [];
+  const r = inspectTestWeakening({ workDir: dir, baseRef: 'base', spoolDir, env: { SYNK_CORTEX_NATIVE: 'off' },
+    spawnSyncImpl(_, args) {
+      if (args.includes('ls-files')) return { status: 0, stdout: '' };
+      if (args.includes('--name-status')) return { status: 0,
+        stdout: 'A\0tests/new.js\0D\0tests/gone.js\0M\0tests/readme.md\0' + names.map(f => 'M\0' + f + '\0').join('') };
+      if (args.includes('show')) {
+        calls.push(args.at(-1));
+        return { status: 0, stdout: calls.length === 1 ? limit : '' };
+      }
+      return { status: 0, stdout: names.map(f =>
+        `diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n@@\n-assert.ok(true);\n`).join('') };
+    } });
+  assert.deepEqual(calls, names.slice(0, 50).map(f => 'base:' + f));
+  assert.equal(r.truncated, true);
+  assert.deepEqual(r.findings.map(f => [f.file, f.kind]), [[names[50], 'assert_decreased']]);
+  await capture.flushLearningCaptures();
+});
+
+test('현재 작업본의 Rust가 스크럽 500건의 순서, 판정, 원문 해시와 시험 diff를 그대로 반환한다', async t => {
+  const repo = fileURLToPath(new URL('../', import.meta.url));
+  if (!fs.existsSync(path.join(repo, 'tools/cortex-native/crates/cortex-cli/Cargo.toml')) ||
+      spawnSync('cargo', ['--version'], { env: cargoEnv(), windowsHide: true }).error?.code === 'ENOENT') return t.skip('Rust 작업본과 cargo 필요');
+  const run = (cmd, payload) => {
+    const child = spawnSync('cargo', ['run', '--locked', '--quiet', '--release', '--manifest-path', 'tools/Cargo.toml',
+      '--bin', 'synk-cortex', '--', cmd, '--stdio-json'], {
+      cwd: repo, env: cargoEnv(), windowsHide: true, timeout: 300000, encoding: 'utf8',
+      input: JSON.stringify({ requestId: 'parity', cmd, workspaceRoot: repo, timeoutMs: 30000, payload }) + '\n',
+    });
+    assert.ifError(child.error);
+    assert.equal(child.status, 0, child.stderr || child.stdout);
+    const response = JSON.parse(child.stdout);
+    assert.equal(response.meta.engine, 'rust');
+    assert.equal(response.ok, true, response.error);
+    return response.result;
+  };
+  const samples = [...sensitive, ...safeFragments];
+  const batch = Array.from({ length: 500 }, (_, i) => {
+    const [kind, canonical_payload] = fragmentCases(samples[i % samples.length])[i % 3];
+    return { kind, id: String(i), canonical_payload };
+  });
+  batch[0].canonical_payload = '{"a":"01012345678","a":"ok"}:[]:{}:';
+  batch[1].canonical_payload = 'TEXT:{"ts":[1801151234567]}';
+  const diffText = ['diff --git a/x.ts b/x.ts', '--- a/x.ts', '+++ b/x.ts', '@@ -1 +1 @@',
+    "-test.skip('a', fn); assert.ok(1);", "+test('a', fn);", '@@ -20 +20 @@', "-test('b', fn);", "+test.skip('b', fn);"].join('\n');
+  const newFiles = [{ rel: 'tests/new.ts', text: '/*\ntest.skip("no", fn);\n*/\nit.only("yes", fn);' }];
+  const { analyzeDiff, analyzeNewFile } = createRequire(import.meta.url)('../tools/lib/시험약화점검.js');
+  const previous = process.env.SYNK_CORTEX_NATIVE;
+  try {
+    process.env.SYNK_CORTEX_NATIVE = 'off';
+    const baseline = inspectCanonicalRows(batch, { nowMs });
+    assert.equal(baseline[0].verdict, excluded);
+    assert.equal(baseline[1].verdict, verified);
+    assert.deepEqual(run('ledger-scrub', { rows: batch, nowMs }).rows, baseline);
+    for (const rawText of ['０１０ー２３４５ㆍ６７８９', '상태 확인 2026-12-14T12:34:56Z']) {
+      assert.equal(run('ledger-scrub', { rawText }).verdict, inspectRawTextFragment(rawText));
+    }
+    assert.deepEqual(run('diff-test-weakening', { diffText, newFiles }).findings,
+      [...analyzeDiff(diffText), ...analyzeNewFile(newFiles[0].rel, newFiles[0].text)]);
+    const patches = [], expected = [];
+    for (const [body, kinds] of [
+      ["+const fixture = `\n+  rm -f \"$dir\"/*\n+`;\n+it.only('x', fn);\n+/** ok */", ['only_added']],
+      ["-  rm -f \"$dir\"/*\n-  assert.equal(a, 1);", ['assert_decreased']],
+      ["+/*\n+it.skip('x', fn);\n+/** ok */", ['skip_added']],
+      ["+const cmd = `\n+  ls build/*\n+`;\n+it.only('x', fn);\n+assert.match(out, /done.*/);", ['only_added']],
+      ["+const cmd = `\n+  ls build/*\n+`;\n+it.only('x', fn);\n+const pattern = '**/*.js';", ['only_added']],
+      ["+/*\n+it.only('x', fn);\n+assert.match(out, /done.*/);", ['only_added']],
+      ["+/*\n+it.only('x', fn);\n+const pattern = '**/*.js';", ['only_added']],
+      ["+/*\n+// glob: dist/*\n+it.only('x', fn)\n+*/", []],
+      ["+/*\n+// /*\n+it.only('x', fn)\n+*/", []],
+      ["+/*\n test('x', () => {\n   assert.equal(a, 1);\n });\n+*/", ['assert_decreased', 'test_case_removed']],
+      ["-it.only('b', fn);\n+it('b', fn);\n@@\n-/*\n it.only('x', fn);\n-*/", ['only_added']],
+      ["-it.only('old', fn);\n-/*\n it.only('new', fn);\n-*/", ['only_added']],
+      ["-test('x', fn);\n-assert.ok(1);\n+/**\n+test('x', fn);\n+assert.ok(1);\n+**/", ['assert_decreased', 'test_case_removed']],
+      ["+/*\n assert.ok(1);\n+*/ // TODO", ['assert_decreased']],
+      ["+const r = 1; /*\n it('x', fn);\n+*/", ['test_case_removed']],
+    ]) {
+      const file = 'x' + patches.length + '.ts';
+      const diff = `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@\n${body}\n`;
+      const findings = analyzeDiff(diff);
+      assert.deepEqual(findings.map(r => r.kind), kinds, body);
+      patches.push(diff);
+      expected.push(...findings);
+    }
+    assert.deepEqual(run('diff-test-weakening', { diffText: patches.join(''), newFiles: [] }).findings, expected);
+    const actual = zeroContextChanges(t);
+    assert.deepEqual(run('diff-test-weakening', { diffText: actual.diffText, pairs: actual.pairs }).findings, actual.findings);
+    await capture.flushLearningCaptures();
+  } finally {
+    if (previous == null) delete process.env.SYNK_CORTEX_NATIVE;
+    else process.env.SYNK_CORTEX_NATIVE = previous;
+  }
+});
 
 test('c20 원문 UTF-8 해시와 판정만 RPC에 보내고 세 원장을 순번별로 조회한다', async () => {
   assert.doesNotMatch(runScrubVerification.toString(), /\binspectRawTextFragment\b/);
@@ -1396,4 +1660,54 @@ test('주간증류는 실전 드레인 직후만 검증하고 자식 실패나 �
     { ran: false, ok: true, verified: 0, excluded: 0, skippedReason: 'no_management_token' });
   assert.equal(report(() => ({ code: 1, json: { ok: false, reason: sensitive[0], verified: sensitive[0] } })).ok, false);
   assert.equal(report(() => { throw new Error(sensitive[0]); }).ok, false);
+});
+
+test('이해도 포집이 예외를 던져도 금지선 차단을 그대로 돌려준다', t => {
+  const { dir, spoolDir } = fixture(t);
+  const cardId = 'test-card';
+  const board = path.join(dir, 'docs', '오리진', '판');
+  fs.mkdirSync(board, { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tools'));
+  fs.writeFileSync(path.join(dir, 'tools', '이해도검문.mjs'), '');
+  fs.writeFileSync(path.join(board, cardId + '.md'), 'card');
+  const require = createRequire(import.meta.url);
+  const id = require.resolve('../tools/lib/이해도연결.js');
+  const cached = require.cache[id];
+  const fail = t.mock.method(capture, 'capturePrivateDecision', () => { throw Error('capture failed'); });
+  delete require.cache[id];
+  try {
+    const result = require(id).inspectBoardCard({ mainRepo: dir, cardId, spoolDir, enforce: true,
+      spawnSyncImpl: () => ({ status: 2, stdout: JSON.stringify({ pass: false,
+        comprehension_preflight_score: 0.3, blocked: ['forbidden'] }) }) });
+    assert.equal(fail.mock.callCount(), 1);
+    assert.ok(result.ran && result.hardBlocked);
+    assert.deepEqual(result.forbiddenHits, ['forbidden']);
+  } finally { require.cache[id] = cached; }
+});
+
+test('기준안이 하나일 때만 채택과 기각을 기록하고 순수 대결에는 승패 ID만 남긴다', async t => {
+  const { dir } = fixture(t);
+  const { recordVote, KEY_FILE } = await import('../tools/맞대결심사.mjs');
+  const seen = [];
+  t.mock.method(capture, 'captureTasteDiff', row => seen.push(row));
+  for (const [a, b, winnerSymbol, choice] of [[true, false, 'A', 'reject'], [false, true, 'A', 'accept'],
+    [false, true, 'B', 'reject'], [false, false, 'A'], [true, true, 'B']]) {
+    const match = { matchId: 'M01', A: 'left', B: 'right' };
+    fs.writeFileSync(path.join(dir, KEY_FILE), JSON.stringify({ matches: [match],
+      candidates: [{ id: 'left', isReference: a }, { id: 'right', isReference: b }] }));
+    recordVote({ outDir: dir, matchId: 'M01', judge: '유호님', winnerSymbol,
+      axisWinners: { scrollStop: 'B', opticalRealism: 'A', impactRecall: 'B' },
+      weakestMoment: '0:04 둘째 컷 정적', preserveStrength: '0:00 첫 프레임 역광', singleNextUpgrade: '0:06 타격음 맞추기' });
+    const r = seen.pop();
+    assert.ok(!Object.hasOwn(r.stateSnapshot, 'passed') && !Object.hasOwn(r.aiDraftPayload, 'choice'));
+    assert.equal(r.humanFinalPayload.choice, choice);
+    assert.equal(r.humanFinalPayload.candidateId, match[winnerSymbol]);
+    if (choice) {
+      assert.deepEqual(r.candidateActions, ['accept', 'reject']);
+      assert.deepEqual(r.rejectedAlternatives, [choice === 'accept' ? 'reject' : 'accept']);
+    } else {
+      assert.ok(!Object.hasOwn(r.humanFinalPayload, 'choice'));
+      assert.deepEqual(r.candidateActions, ['left', 'right']);
+    }
+  }
 });

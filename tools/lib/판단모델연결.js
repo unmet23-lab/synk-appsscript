@@ -229,7 +229,7 @@ const 범주 = {
   bucket: new Set('low medium mid high small large short long new active inactive cold warm hot unknown other'.split(' ')),
   horizon: new Set(('immediate motif_zero_edit d1_retention d3_drama_transfer d7_unassisted_transfer d14_feature_outcome ' +
     'level_audition offline_speech_success funnel_conversion ad_watch_72h automation_zero_fault 24h 72h 7d d1 d3 d7 d14').split(' ')),
-  eye: new Set(['opus', 'gpt', 'gemini', 'claude']),
+  eye: new Set(['opus', 'gpt', 'gemini', 'claude', 'carbon']),
 };
 const 여부칸 = ['urgent', 'isChildReply', 'enforce', 'structured', 'truncated', 'passed'];
 const 수량칸 = ['defectCount', 'findingCount', 'forbiddenCount', 'totalLines', 'l0FailedCount', 'failedGateCount',
@@ -376,7 +376,17 @@ function 고유파일(kind, override, name) {
   return entry;
 }
 
-async function 고유판정(함수이름, input, params, env) {
+// 수집 서버 묶음에 원장 모듈을 넣지 않도록 assertSovereignModelEligible과 같은 시각 조건을 여기서 검사한다.
+function 고유모델기한유효한가(model, manifest, nowMs) {
+  const due = model?.effective_retrain_due_at;
+  const dueMs = due === null ? Infinity : (typeof due === 'string' ? Date.parse(due) : NaN);
+  const syncedMs = typeof manifest?.syncedAt === 'number' && Number.isFinite(manifest.syncedAt) ? manifest.syncedAt : NaN;
+  if (!Number.isSafeInteger(nowMs) || Number.isNaN(dueMs) || dueMs <= nowMs || !Number.isSafeInteger(syncedMs) ||
+      syncedMs > nowMs + 60_000 || nowMs - syncedMs > 86_400_000) return false;
+  return true;
+}
+
+function 고유판정(함수이름, input, params, env) {
   const { sovereignState, sovereignQuestions, sovereignChoices, sovereignChoiceMap } = input;
   const task = (sovereignState && typeof sovereignState === 'object' ? sovereignState.task : undefined) ?? params.state?.task;
   if (typeof task !== 'string') return null;
@@ -404,6 +414,18 @@ async function 고유판정(함수이름, input, params, env) {
     artifact = { value: JSON.parse(bytes), hash: require('./cortex-common.cjs').sha256Hex(bytes) };
   }
   if (!artifact || artifact.hash !== model.artifact_sha256) return null;
+  // 예약 시작 검문은 동기 API다. 파일 두 개를 이미 대조했으므로 이 한 경로만
+  // 같은 유효 기간과 학습 조건을 확인하고 메모리에서 닫힌 규칙을 직접 읽는다.
+  if (input.syncPreflight === true && 함수이름 === 'decideChoice' && task === 'guard.comprehension.preflight') {
+    const { nowMs = Date.now() } = input;
+    if (!고유모델기한유효한가(model, manifest, nowMs)) return null;
+    if (model.missing_training_batch === true || typeof model.model_id !== 'string' ||
+        !/^[A-Za-z0-9_.:-]{1,100}$/.test(model.model_id)) return null;
+    const criteria = Object.fromEntries(input.choices.map(c => [c, c]));
+    const result = evaluateSovereignPack(artifact.value, { sovereignState, questions: { decision: { type: 'choice', criteria } } });
+    if (!result) return null;
+    return { ok: true, provider: 'synk-sovereign', ...result, choice: result.answers.decision.choice };
+  }
   return 판단모델()[함수이름]({ ...params, provider: 'synk-sovereign', role: params.role === '안전게이트' ? params.role : role,
     modelId: model.model_id, manifest, nowMs: input.nowMs,
     inProcessRunner: req => req.model.artifact_sha256 === artifact.hash && (sovereignState?.task ?? req.state?.task) === task
@@ -450,7 +472,17 @@ async function 시도(함수이름, input = {}) {
 
 const sovereignChoiceTokens = Object.freeze([...고유선택지, ...고름메뉴.flat()]);
 const sovereignFeatureTokens = Object.freeze(Object.fromEntries(Object.entries(범주).map(([k, values]) => [k, Object.freeze([...values])])));
-const tryDecideChoice = (input = {}) => 시도('decideChoice', input);
+function tryDecideChoice(input = {}) {
+  if (input?.provider !== 'synk-sovereign' || input.syncPreflight !== true) return 시도('decideChoice', input);
+  const unavailable = 물러남('SOVEREIGN_UNAVAILABLE_LOCAL_FALLBACK');
+  try {
+    const env = input.env ?? process.env;
+    if (input.sovereignState?.task !== 'guard.comprehension.preflight' || input.dataClass !== PUBLIC ||
+        !스위치켜짐(env) || env.SYNK_SOVEREIGN_ENGINE === 'off' || process.env.SYNK_SOVEREIGN_ENGINE === 'off' ||
+        입력민감한가(input)) return unavailable;
+    return 고유판정('decideChoice', input, input, env) ?? unavailable;
+  } catch { return unavailable; }
+}
 const tryDecideYesNoBatch = (input = {}) => 시도('decideYesNoBatch', input);
 const tryDecideScore = (input = {}) => 시도('decideScore', input);
 

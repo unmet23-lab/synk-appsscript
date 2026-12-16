@@ -845,3 +845,49 @@ with tempfile.TemporaryDirectory(suffix='-w7br2') as tmp:
 print('true')
 `),true);
 });
+
+test('실제 resolve가 고른 실행기만 기록하고 관측 실패나 핀 거절로 가짜 횟수를 만들지 않는다', () => {
+  const r = spawnSync(python, ['-I', '-B', '-X', 'utf8', '-c', setup + `
+bridge = load('company-dr-rs/bridge.py')
+with tempfile.TemporaryDirectory() as folder:
+    root = P(folder)
+    os.environ['SYNK_DR_TELEMETRY_DIR'] = folder
+    with patch.object(bridge, 'HERE', root), patch.object(bridge, 'roots', return_value=[root]):
+        assert bridge.resolve('auto', RuntimeError) is None
+        try:
+            bridge.resolve('require', RuntimeError)
+        except RuntimeError as exc:
+            assert str(exc) == 'COMPANY_DR_NATIVE_REQUIRED'
+        else:
+            raise AssertionError()
+        binary = b'fixture'
+        digest = hashlib.sha256(binary).hexdigest()
+        key = sys.platform + '-' + {'amd64':'x64','x86_64':'x64','aarch64':'arm64'}.get(
+            bridge.platform.machine().lower(), bridge.platform.machine().lower())
+        (root / 'pins.json').write_text(json.dumps({'version':1,'targets':{key:{'sha256':digest,'bytes':len(binary)}}}))
+        (root / digest).mkdir()
+        target = root / digest / ('synk-company-dr.exe' if bridge.WINDOWS else 'synk-company-dr')
+        target.write_bytes(binary)
+        target.chmod(0o700)
+        assert bridge.resolve('require', RuntimeError).path == target
+        os.environ['SYNK_DR_TELEMETRY_DIR'] = str(target)
+        assert bridge.resolve('require', RuntimeError).path == target
+        os.environ['SYNK_DR_TELEMETRY_DIR'] = folder
+        target.write_bytes(b'tamper!')
+        try:
+            bridge.resolve('auto', RuntimeError)
+        except RuntimeError as exc:
+            assert str(exc) == 'COMPANY_DR_PIN_MISMATCH'
+        else:
+            raise AssertionError()
+        rows = bridge.read_evidence()
+        assert sum(r['native'] for r in rows) == sum(r['fallback'] for r in rows) == 1
+    del os.environ['SYNK_DR_TELEMETRY_DIR']
+    with patch.object(bridge.sys, 'platform', 'win32'), patch.object(P, 'mkdir', side_effect=AssertionError) as mkdir:
+        bridge.record_usage('native')
+        assert not mkdir.called and bridge.read_evidence() == []
+`, deploy, binary], {env, encoding:'utf8', windowsHide:true});
+  assert.ifError(r.error);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr + r.stdout, '');
+});

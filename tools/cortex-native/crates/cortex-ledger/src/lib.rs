@@ -1,6 +1,7 @@
 mod pack;
 pub mod rpc;
 mod scan;
+mod scrub;
 mod spool;
 
 use cortex_core::{Deadline, RequestFrame, check_chain, is_link};
@@ -71,6 +72,7 @@ fn segment_time(name: &str) -> Option<u64> {
 pub fn execute(r: &RequestFrame, d: Deadline) -> Result<Value> {
     let root = Path::new(&r.workspace_root);
     match r.cmd.as_str() {
+        "ledger-scrub" => scrub::run(&r.payload, d),
         "spool-scan" => scan::scan(root, &r.payload, d),
         "distill-pack" => pack::pack(root, &r.payload, d),
         "ledger-append" | "spool-append" => Ok(match spool::append(root, &r.payload, d) {

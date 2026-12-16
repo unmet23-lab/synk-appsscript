@@ -1,4 +1,4 @@
-// 자동화 서버의 15개 작업(bin/실행.mjs가 부른다. nightly-qa는 실행.mjs가 바로 잇는다). 작업마다 { status, code, detail, error }를 돌려준다.
+// 자동화 서버의 16개 작업(bin/실행.mjs가 부른다. nightly-qa는 실행.mjs가 바로 잇는다). 작업마다 { status, code, detail, error }를 돌려준다.
 // 돈이 드는 일(Claude)은 「할 일이 있나 → 이미 했나 → 대기 패치가 있나」를 AI 없이 먼저 본다.
 // 시험은 맥락(c)의 run · runSync · sync · send · claude · 만들기 등을 바꿔 끼운다.
 
@@ -27,6 +27,7 @@ import { snsCommentAuto } from '../jobs/sns-comment-auto.mjs';
 import { 기계상태, health } from '../jobs/health.mjs';
 import { originAutonomy } from '../jobs/origin-autonomy.mjs';
 import { frontierRadar } from '../jobs/frontier-radar.mjs';
+import { sovereignRefresh } from '../jobs/sovereign-refresh.mjs';
 import { 원장드레인도구, ledgerDrain } from '../jobs/ledger-drain.mjs';
 
 export { 결과로, 바이트자르기, 보관줄기최대, 보관이름, 보관하기 } from '../jobs/shared.mjs';
@@ -89,7 +90,7 @@ export async function 텔레그램보내기(c, text) {
 export const 작업표 = Object.freeze({
   'tip-sync': tipSync, 'tip-judge': tipJudge, 'design-ref': designRef, 'rsi-health': rsiHealth, 'seoul-day': seoulDay,
   'origin-plan': originPlan, 'origin-chief': originChief, 'origin-build': originBuild, 'path-refresh': pathRefresh, 'mail-sweep': mailSweep, 'sns-comment-auto': snsCommentAuto, health,
-  'origin-autonomy': originAutonomy, 'frontier-radar': frontierRadar, 'ledger-drain': ledgerDrain,
+  'origin-autonomy': originAutonomy, 'frontier-radar': frontierRadar, 'ledger-drain': ledgerDrain, 'sovereign-refresh': sovereignRefresh,
 });
 
 /**

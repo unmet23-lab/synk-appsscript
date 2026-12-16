@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
-const { assertNoSymlinkChain, nowMonotonicMs, readJsonSafeSync, sha256FileSync } = require('./cortex-common.cjs');
+const { assertNoSymlinkChain, nowMonotonicMs, readJsonSafeSync, sha256FileSync, writeJsonAtomicSync } = require('./cortex-common.cjs');
 
 const DEFAULT_PINS = path.join(__dirname, '..', 'cortex-native', 'pins.json');
 const PIN_SCHEMA = 'synk-cortex-native-pins/v1';
@@ -17,6 +17,74 @@ const usage = { native: 0, fallback: 0 };
 
 function getNativeUsageStats() {
   return { ...usage };
+}
+
+function resolveWalTelemetryDir(env = process.env) {
+  if (env.SYNK_CORTEX_TELEMETRY_DIR) return path.resolve(env.SYNK_CORTEX_TELEMETRY_DIR);
+  if (process.platform === 'win32') {
+    const local = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    return path.join(local, 'SYNK', 'cortex-native', 'telemetry', 'wal');
+  }
+  const server = '/srv/synk-auto/state/telemetry/wal';
+  if (process.platform === 'linux') {
+    try {
+      let parent = server;
+      while (parent !== '/srv/synk-auto' && !fs.existsSync(parent)) parent = path.dirname(parent);
+      if (fs.statSync(parent).isDirectory()) {
+        fs.accessSync(parent, fs.constants.W_OK | fs.constants.X_OK);
+        return server;
+      }
+    } catch { /* 개인 실행은 XDG 상태 경로를 쓴다. */ }
+  }
+  return path.join(env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state'), 'synk', 'cortex-native', 'telemetry', 'wal');
+}
+
+// 같은 날의 여러 워커가 동시에 읽고 쓰더라도 카운터를 잃지 않게 짧게 직렬화한다.
+// 통계 기록은 WAL 실행 결과나 재시도 여부를 바꾸지 않는다.
+function recordWalTelemetry({ engine, nowMs = Date.now(), env = process.env, source = 'wal' } = {}) {
+  let lock, fd;
+  try {
+    if ((env.NODE_TEST_CONTEXT || process.env.NODE_TEST_CONTEXT) && !env.SYNK_CORTEX_TELEMETRY_DIR) return;
+    if (!['rust', 'native', 'js', 'fallback'].includes(engine)) return;
+    const dir = resolveWalTelemetryDir(env);
+    const date = new Date(nowMs).toISOString().slice(0, 10);
+    const file = path.join(dir, `wal-${date}.json`);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    lock = file + '.lock';
+    const end = nowMonotonicMs() + 150;
+    while (fd === undefined) {
+      try { fd = fs.openSync(lock, 'wx', 0o600); } catch (e) {
+        if (e.code !== 'EEXIST' || nowMonotonicMs() >= end) return;
+        const st = fs.lstatSync(lock, { throwIfNoEntry: false });
+        if (st?.isFile() && Date.now() - st.mtimeMs > 60_000) fs.unlinkSync(lock);
+        else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+      }
+    }
+    let prev = {};
+    try { prev = readJsonSafeSync(file); } catch (e) { if (e.code !== 'ENOENT') return; }
+    const native = engine === 'rust' || engine === 'native';
+    const last = Math.max(prev.lastObservedAtMs ?? nowMs, nowMs);
+    const data = {
+      source, date, native: (prev.native ?? 0) + Number(native), fallback: (prev.fallback ?? 0) + Number(!native),
+      firstObservedAtMs: Math.min(prev.firstObservedAtMs ?? nowMs, nowMs), lastObservedAtMs: last,
+      updatedAt: new Date(last).toISOString(),
+    };
+    writeJsonAtomicSync(file, data, { rootDir: dir });
+    return data;
+  } catch { /* 읽기 전용 경로 등 관측 실패는 무시한다. */ }
+  finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch {}
+      try { fs.unlinkSync(lock); } catch {}
+    }
+  }
+}
+
+function observeWal(options, frame) {
+  if (options?.cmd === 'wal-commit' || options?.cmd === 'wal-recover') {
+    recordWalTelemetry({ engine: frame.meta.engine, env: options.env });
+  }
+  return frame;
 }
 
 function remember(cache, key, value) {
@@ -322,7 +390,11 @@ function decodeFrame(bytes, request, code) {
 
 // The synchronous API shares verification and frame validation with exchange().
 // A failed command may have already mutated the worktree. Only replay reads.
-function runNativeCommandSync({
+function runNativeCommandSync(options) {
+  return observeWal(options, executeSync(options));
+}
+
+function executeSync({
   cmd, payload = {}, workspaceRoot = process.cwd(), isMutating = false, timeoutMs = 15_000,
   jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawnSync, onWarn, checkCommand = false,
 } = {}) {
@@ -374,7 +446,11 @@ function runNativeCommandSync({
   }
 }
 
-async function runNativeCommand({
+async function runNativeCommand(options) {
+  return observeWal(options, await executeAsync(options));
+}
+
+async function executeAsync({
   cmd, payload = {}, workspaceRoot = process.cwd(), isMutating = false, timeoutMs = DEFAULT_TIMEOUT_MS,
   jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawn, onWarn, vaultStream, checkCommand = false,
 } = {}) {
@@ -510,7 +586,7 @@ function openIsolationStream({ env = process.env, pinsPath, binDir = defaultNati
 }
 
 module.exports = {
-  openIsolationStream, getNativeUsageStats, verifyForCommand,
+  openIsolationStream, getNativeUsageStats, verifyForCommand, resolveWalTelemetryDir, recordWalTelemetry,
   parseNativeMode, platformKey, defaultNativeBinDir, hashedBinaryName, verifyPinnedBinary,
   pruneOldNativeBinaries, runNativeCommand, runNativeCommandSync, normalizeParityOutput, nativeResult,
 };

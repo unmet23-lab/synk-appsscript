@@ -5,7 +5,7 @@ const {
 } = require('./sanctuary.cjs');
 const {
   recoverOrRollbackWal,
-} = require('./win32-wal-legacy.cjs');
+} = require('./wal-bridge.cjs');
 const {
   runWorkerReviewLoop, runShell,
 } = require('./runner.cjs');

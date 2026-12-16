@@ -1,3 +1,4 @@
+import { shareSegments } from './agent-spool.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -82,12 +83,18 @@ async function tipJudge(c) {
     const mod = c.팁모듈(w.dir, modEnv);
     const 알림들 = [];
     const ctx = {
+      spoolDir: path.join(c.p.data, 'ledger-spool-agent'),
       루트: w.dir, 방: path.join(c.p.state, 'tip-judge'), 지금: new Date(c.now()), 경로: '크레딧',
       실행: (cmd, args = [], o = {}) => c.runSync(cmd, args, { cwd: w.dir, timeout: 10 * 분, env: c.childEnv(modEnv), ...o }),
       알림: (t) => { 알림들.push(t); return { code: 0 }; },
     };
     const 사후 = async (글, 자료, 내보내기) => {
-      const r = await mod.사후({ 글, 비용: 0, 오류: false }, 자료, { ...ctx, 패치내보내기: 내보내기 });
+      let r;
+      try { r = await mod.사후({ 글, 비용: 0, 오류: false }, 자료, { ...ctx, 패치내보내기: 내보내기 }); }
+      finally {
+        try { shareSegments(c.p.data); }
+        catch { /* 스풀 공유 실패는 기록된 판정을 되돌리지 않는다 */ }
+      }
       const 못적음 = (r.문제 || []).some((x) => /장부 기록 실패/.test(x));
       // 시트에 다 적었을 때만 이어받기 표시를 지운다.
       if (!못적음) fs.rmSync(팁이어받기(c), { force: true });

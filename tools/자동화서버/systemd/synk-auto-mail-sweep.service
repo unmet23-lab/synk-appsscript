@@ -50,4 +50,5 @@ LockPersonality=yes
 CapabilityBoundingSet=
 ReadWritePaths=/srv/synk-auto/state /srv/synk-auto/exports/mail-sweep
 ReadWritePaths=-/var/lib/synk-auto-mail
+InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-agent
 InaccessiblePaths=-/etc/synk-auto/secrets

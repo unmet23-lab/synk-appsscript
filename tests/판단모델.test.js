@@ -623,6 +623,13 @@ test('모티프 안전게이트는 외부와 명시된 로컬 소켓을 물리 �
   assert.equal((await decision.decideYesNoBatch(local())).fallback, 'L0_RULE_ONLY');
 });
 
+test('미학 맹검의 carbon은 등록된 눈이고 임의 모델명은 허용하지 않는다', () => {
+  const { sovereignInput } = require('../tools/lib/판단모델연결.js');
+  const key = eye => sovereignInput('taste.blind_aesthetic.verdict', { eye }, 'choice', ['accept', 'reject']);
+  assert.deepEqual(JSON.parse(key('carbon').featureKey), { eye: 'carbon' });
+  assert.equal(key('unregistered'), null);
+});
+
 test('이해도 규칙은 빈 특징을 생략하고 세 밀리 점수를 0부터 1000까지 100점 단위로 대조한다', () => {
   const { sovereignInput, evaluateSovereignPack } = require('../tools/lib/판단모델연결.js');
   const task = 'guard.comprehension.preflight';

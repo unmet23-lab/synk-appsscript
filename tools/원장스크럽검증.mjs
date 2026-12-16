@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, parseEnv } from 'node:util';
 import { readJsonSafeSync, sha256Hex } from './lib/cortex-common.mjs';
+import { parseNativeMode, runNativeCommandSync, nativeResult } from './lib/cortex-native-bridge.mjs';
 import { sovereignSyncError } from './lib/고유엔진동기화오류.mjs';
 import { 공용작업본 } from './lib/공용작업본.js';
 import { assertSupabaseUrl, loadSupabaseConfig, resolveAllowedSupabaseRefs } from './원장드레인.mjs';
@@ -106,7 +107,13 @@ function isSensitiveFragment({ text }) {
 /** 단위 시험에서 평문 한 조각만 검사한다. */
 export function inspectRawTextFragment(text) {
   if (typeof text !== 'string') throw new TypeError('INVALID_PAYLOAD');
-  return isSensitiveFragment({ text, isPlainSlot: true }) ? 'EXCLUDED_SENSITIVE' : 'SCRUBBED_VERIFIED';
+  const inspect = () => isSensitiveFragment({ text }) ? 'EXCLUDED_SENSITIVE' : 'SCRUBBED_VERIFIED';
+  if (parseNativeMode() !== 'require') return inspect();
+  const { verdict } = nativeResult(runNativeCommandSync({
+    cmd: 'ledger-scrub', checkCommand: true, payload: { rawText: text }, jsFallback: () => ({ verdict: inspect() }),
+  }));
+  if (!['SCRUBBED_VERIFIED', 'EXCLUDED_SENSITIVE'].includes(verdict)) throw new Error('INVALID_SCRUB_RESPONSE');
+  return verdict;
 }
 
 function padDecimalRrn(s) {
@@ -244,13 +251,46 @@ function scanCanonicalPayload(text, kind, nowMs, fragments) {
     && jsonSlot('[') && take(':') && jsonSlot('[') && pos === text.length;
 }
 
-export function inspectCanonicalPayload(text, kind, { nowMs = Date.now() } = {}) {
+function validatePayload(text, kind) {
   if (typeof text !== 'string') throw new TypeError('INVALID_PAYLOAD');
   if (!TARGETS.has(kind)) throw new RangeError('INVALID_KIND');
+}
+
+function inspectCanonicalJs(text, kind, nowMs) {
   if (text.length > MAX_PAYLOAD_LENGTH) return 'EXCLUDED_SENSITIVE';
   const fragments = [];
   if (!scanCanonicalPayload(text, kind, nowMs, fragments)) return 'EXCLUDED_SENSITIVE';
   return fragments.some(isSensitiveFragment) ? 'EXCLUDED_SENSITIVE' : 'SCRUBBED_VERIFIED';
+}
+
+// DB가 돌려준 다른 칸은 프로세스 경계로 보내지 않는다. 순서와 대상이 다르면 RPC 호출 전에 중단한다.
+export function inspectCanonicalRows(rows, { nowMs = Date.now() } = {}) {
+  const input = rows.map(({ id, kind, canonical_payload }) => {
+    validatePayload(canonical_payload, kind);
+    return { id, kind, canonical_payload };
+  });
+  if (!input.length) return [];
+  const jsFallback = () => ({ rows: input.map(({ id, kind, canonical_payload }) => ({
+    id, kind, verdict: inspectCanonicalJs(canonical_payload, kind, nowMs), sha256: sha256Hex(canonical_payload),
+  })) });
+  const { rows: results } = nativeResult(runNativeCommandSync({
+    cmd: 'ledger-scrub', checkCommand: true, payload: { rows: input, nowMs }, jsFallback,
+  }));
+  if (!Array.isArray(results) || results.length !== input.length ||
+      results.some((r, i) => r?.kind !== input[i].kind || r.id !== input[i].id ||
+        !['SCRUBBED_VERIFIED', 'EXCLUDED_SENSITIVE'].includes(r.verdict) || !/^[a-f0-9]{64}$/.test(r.sha256))) {
+    throw new Error('INVALID_SCRUB_RESPONSE');
+  }
+  return results;
+}
+
+export function inspectCanonicalPayload(text, kind, { nowMs = Date.now() } = {}) {
+  // 단건에는 Windows 프로세스 시작 비용을 부과하지 않는다. 배치는 행 수와 무관하게 한 번 호출한다.
+  if (parseNativeMode() !== 'require') {
+    validatePayload(text, kind);
+    return inspectCanonicalJs(text, kind, nowMs);
+  }
+  return inspectCanonicalRows([{ id: 'single', kind, canonical_payload: text }], { nowMs })[0].verdict;
 }
 
 const validLimit = n => Number.isInteger(n) && n >= 1 && n <= 500;
@@ -289,17 +329,17 @@ export async function runScrubVerification({ queryRows, callEdgeRpc, limit = 200
   const counts = { scanned: 0, verified: 0, excluded: 0, failed: 0 };
   const workers = Math.max(1, Math.min(16, Number.isSafeInteger(concurrency) ? concurrency : 8));
   // 워커들이 하나의 반복자를 공유한다. RPC가 끝난 워커가 남은 행을 하나씩 가져간다.
-  const pending = rows.slice(0, limit).values();
-  async function verify(row) {
-    counts.scanned++;
+  const selected = rows.slice(0, limit);
+  const valid = selected.filter(r => r && typeof r.id === 'string' && r.id && TARGETS.has(r.kind) && typeof r.canonical_payload === 'string');
+  counts.scanned = selected.length;
+  counts.failed = selected.length - valid.length;
+  const pending = inspectCanonicalRows(valid).values();
+  async function verify({ kind, id, verdict, sha256 }) {
     try {
-      const { kind, id, canonical_payload } = row;
-      if (typeof id !== 'string' || !id) throw new Error('INVALID_TARGET');
-      const verdict = inspectCanonicalPayload(canonical_payload, kind);
       if (!dryRun) {
         const response = await callEdgeRpc(RPC, {
           p_target_kind: kind, p_target_id: id,
-          p_expected_payload_sha256: '\\x' + sha256Hex(canonical_payload),
+          p_expected_payload_sha256: '\\x' + sha256,
           p_scrub_status: verdict,
         });
         if (response === false || response?.ok === false || response?.error) throw new Error('RPC_FAILED');

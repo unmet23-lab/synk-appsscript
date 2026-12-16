@@ -1,7 +1,7 @@
 //! Compatible with the JS lock names and two-phase _spoolHold journal.
 //! Lines stay byte strings throughout a move. Only headers are regenerated.
 use super::*;
-use cortex_core::{replace_atomic, sha256_reader};
+use cortex_core::{replace_atomic_with_mode, sha256_reader};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use std::{
@@ -16,21 +16,75 @@ const FULL: &str = "SPOOL_CAPACITY_EXCEEDED";
 const TOO_BIG: &str = "SPOOL_LINE_TOO_LARGE";
 const FOLDERS: [&str; 3] = ["", "deferred", "quarantine"];
 
-fn directory(path: &Path) -> Result<()> {
+#[cfg(any(unix, test))]
+fn shared(mode: u32) -> bool {
+    mode & 0o077 == 0o070
+}
+
+#[cfg(any(unix, test))]
+fn directory_change(current: u32, inherit: bool) -> Option<u32> {
+    let wanted = if inherit || shared(current) {
+        0o770
+    } else {
+        0o700
+    };
+    (current & 0o777 != wanted).then_some(if inherit {
+        wanted | (current & 0o2000)
+    } else {
+        wanted
+    })
+}
+
+#[cfg(unix)]
+fn mode(path: &Path) -> io::Result<u32> {
+    use std::os::unix::fs::PermissionsExt;
+    Ok(fs::metadata(path)?.permissions().mode())
+}
+
+fn file_mode(_dir: &Path) -> io::Result<u32> {
+    #[cfg(unix)]
+    if shared(mode(_dir)?) {
+        return Ok(0o660);
+    }
+    Ok(0o600)
+}
+
+fn replace_atomic(root: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let dir = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    replace_atomic_with_mode(root, path, bytes, file_mode(dir)?)
+}
+
+fn directory(_root: &Path, path: &Path) -> Result<()> {
+    #[cfg(unix)]
+    let inherit = path != _root && shared(mode(_root).map_err(err)?);
     chain(path)?;
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
+        builder.mode(if inherit { 0o770 } else { 0o700 });
     }
     builder.recursive(true).create(path).map_err(err)?;
     chain(path)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if fs::metadata(path).map_err(err)?.permissions().mode() & 0o077 != 0 {
-            fs::set_permissions(path, fs::Permissions::from_mode(0o700)).map_err(err)?;
+        let current = mode(path).map_err(err)?;
+        if let Some(wanted) = directory_change(current, inherit) {
+            let chmod = |bits| fs::set_permissions(path, fs::Permissions::from_mode(bits));
+            // PermissionDenied also covers EACCES. Only EPERM can be a setgid restriction.
+            const EPERM: i32 = 1;
+            match chmod(wanted) {
+                Err(e)
+                    if wanted == 0o2770
+                        && e.kind() == io::ErrorKind::PermissionDenied
+                        && e.raw_os_error() == Some(EPERM) =>
+                {
+                    chmod(0o770)
+                }
+                result => result,
+            }
+            .map_err(err)?;
         }
     }
     Ok(())
@@ -60,12 +114,29 @@ fn lock(root: &Path, drain: bool) -> Result<Lock> {
     } else {
         ".storage.lock"
     });
+    let mut options = File::options();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    let wanted = {
+        use std::os::unix::fs::OpenOptionsExt;
+        let wanted = file_mode(root).map_err(err)?;
+        options.mode(wanted);
+        wanted
+    };
     let start = Instant::now();
     loop {
         chain(&path)?;
-        match File::create_new(&path) {
+        match options.open(&path) {
             Ok(mut file) => {
                 let guard = Lock(path, cortex_wal::file_id(&file).map_err(err)?);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    if file.metadata().map_err(err)?.permissions().mode() & 0o777 != wanted {
+                        file.set_permissions(fs::Permissions::from_mode(wanted))
+                            .map_err(err)?;
+                    }
+                }
                 write!(file, "{}", std::process::id()).map_err(err)?;
                 return Ok(guard);
             }
@@ -165,7 +236,7 @@ fn segments(root: &Path) -> Result<Vec<Segment>> {
 }
 fn fresh(root: &Path, folder: &str, mut at: u64) -> Result<PathBuf> {
     let dir = root.join(folder);
-    directory(&dir)?;
+    directory(root, &dir)?;
     loop {
         let p = dir.join(format!("seg-{at}-{}.jsonl", std::process::id()));
         if !p.try_exists().map_err(err)? {
@@ -292,7 +363,7 @@ impl Contents {
         let line = self.lines.get(mv.index).ok_or(CORRUPT)?;
         let target = format!("{{\"_spoolHold\":{}}}\n{line}\n", mv.hold);
         let dir = root.join(&mv.folder);
-        directory(&dir)?;
+        directory(root, &dir)?;
         let dst = dir.join(&mv.name);
         chain(&dst)?;
         if dst == seg.path {
@@ -386,7 +457,7 @@ pub fn append(root: &Path, p: &Value, d: Deadline) -> Result<()> {
     if fields.contains_key("_spoolHold") || raw.contains(['\r', '\n']) {
         return Err(INVALID.into());
     }
-    directory(root)?;
+    directory(root, root)?;
     // An existing JS producer already owns the storage lock and fsynced
     // its .spool-tmp file. It publishes by rename before releasing the lock.
     if let Some(pid) = p["producerPid"].as_u64() {
@@ -436,6 +507,7 @@ pub fn drain(
         if !root.try_exists().map_err(err)? {
             return Ok(());
         }
+        directory(root, root)?;
         let _drain = lock(root, true)?;
         let entries = {
             let _guard = lock(root, false)?;
@@ -547,6 +619,73 @@ pub fn drain(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn normal_dropboxes_never_need_chmod() {
+        for current in [0o2770, 0o770, 0o700, 0o2700] {
+            assert_eq!(directory_change(current, false), None);
+        }
+        assert!(!shared(0o2700));
+        for current in [0o755, 0o777, 0o750, 0o2777, 0o2755] {
+            assert!(!shared(current));
+            assert_eq!(directory_change(current, false), Some(0o700));
+        }
+        assert_eq!(directory_change(0o2700, true), Some(0o2770));
+        assert_eq!(directory_change(0o700, true), Some(0o770));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn permissions_survive_append_drain_and_move() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = Deadline::new(Instant::now(), 30_000);
+        for initial in [
+            0o700, 0o2700, 0o750, 0o755, 0o777, 0o770, 0o2770, 0o2777, 0o2755,
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            fs::set_permissions(root, fs::Permissions::from_mode(initial)).unwrap();
+            let (dir_mode, file_mode) = if matches!(initial, 0o770 | 0o2770) {
+                (0o770, 0o660)
+            } else {
+                (0o700, 0o600)
+            };
+            let src = root.join("input");
+            fs::write(&src, "{}").unwrap();
+            let p = json!({"nowMs":123, "inputPath":src});
+            append(root, &p, d).unwrap();
+            append(root, &p, d).unwrap();
+            let perms = |p: &Path| mode(p).unwrap() & 0o777;
+            assert_eq!(perms(root), dir_mode);
+            if initial == 0o2770 {
+                assert_ne!(mode(root).unwrap() & 0o2000, 0);
+            }
+            for seg in segments(root).unwrap() {
+                assert_eq!(perms(&seg.path), file_mode);
+            }
+            {
+                let _lock = lock(root, false).unwrap();
+                assert_eq!(perms(&root.join(".storage.lock")), file_mode);
+            }
+            let mut states = [Disposition::Deferred, Disposition::Quarantine].into_iter();
+            let result = drain(root, &p, d, |_| {
+                assert_eq!(perms(&root.join(".drain.lock")), file_mode);
+                states.next().unwrap()
+            });
+            assert_eq!(result["deferred"], 1);
+            assert_eq!(result["quarantined"], 1);
+            if initial == 0o2770 {
+                for folder in ["deferred", "quarantine"] {
+                    assert_eq!(mode(&root.join(folder)).unwrap() & 0o2777, 0o2770);
+                }
+            }
+            for seg in segments(root).unwrap() {
+                assert_eq!(perms(&seg.path), file_mode);
+                assert_eq!(perms(seg.path.parent().unwrap()), dir_mode);
+                assert!(!Contents::load(&seg).unwrap().header.hold.is_null());
+            }
+        }
+    }
+
     #[test]
     fn only_one_reclaimer_owns_a_stale_lock() {
         let dir = tempfile::tempdir().unwrap();

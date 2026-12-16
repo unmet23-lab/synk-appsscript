@@ -206,7 +206,7 @@ const featureSql = sovereignFeatureKeys.map(k => `'${k}', t.state_snapshot->'${k
 const featureTokenSql = Object.entries(sovereignFeatureTokens)
   .map(([k, values]) => `when '${k}' then lower(v#>>'{}') in (${literals(values)})`).join('\n          ');
 const choiceTokenSql = literals(sovereignChoiceTokens);
-export const multiEngineExtractionSql = `with eligible as (
+export const multiEngineExtractionSql = `with candidates as (
   select t.task_signature as task, t.trace_id,
     coalesce(h.created_at, case when t.model_provider_id in (${internalRewardProviderSql}) then r.observed_at end, t.created_at) as observed_at,
     case when h.trace_id is not null or t.execution_layer='L3_HUMAN' then 'human_verified'
@@ -214,7 +214,11 @@ export const multiEngineExtractionSql = `with eligible as (
          when t.frontier_assimilation_id is null and r.trace_id is not null and ${rewardSql} then 'delayed_reward'
          when t.frontier_assimilation_id is null and ${ruleSql} then 'internal_rule'
          else 'external_model' end as source,
-    jsonb_strip_nulls(jsonb_build_object(${featureSql})) as features,
+    jsonb_strip_nulls(jsonb_build_object(${featureSql})) as closed_features,
+    case when t.model_provider_id = 'internal-review-capture'
+          and jsonb_typeof(t.candidate_actions) = 'array' and jsonb_typeof(t.candidate_actions->0) = 'object'
+         then true else false end as old_review,
+    t.chosen_action->'잘림' as truncated_flag, h.trace_id is not null as has_human,
     case when ${legacyPostSql} then '["poor","fair","good"]'::jsonb
          when jsonb_typeof(t.candidate_actions)='array' then t.candidate_actions else '[]'::jsonb end as choices,
     case when h.trace_id is not null then h.human_final_payload
@@ -255,8 +259,22 @@ export const multiEngineExtractionSql = `with eligible as (
     and (t.task_signature not like 'taste.goreusim.%' or (h.trace_id is not null and
       case when jsonb_typeof(h.human_final_payload->'고름')='array'
         then jsonb_array_length(h.human_final_payload->'고름')=1 else false end))
+), eligible as (
+  select task, source, observed_at, trace_id,
+    case when old_review and closed_features = '{}'::jsonb then jsonb_build_object(
+           'category', 'quality', 'findingCount', case when jsonb_array_length(choices) > 999 then 999 else jsonb_array_length(choices) end,
+           'truncated', coalesce(truncated_flag = 'true'::jsonb, false))
+         else closed_features end as features,
+    case when old_review then '["resolved","unresolved"]'::jsonb else choices end as choices,
+    case when old_review and not has_human and not (action ? 'verdict') and jsonb_typeof(action->'verifiedByReview') = 'boolean'
+         then jsonb_build_object('verdict', case when action->'verifiedByReview' = 'true'::jsonb
+              then 'resolved' else 'unresolved' end) else action end as action,
+    not exists (select 1 from jsonb_array_elements(choices) c(v)
+      where case when old_review then jsonb_typeof(v)<>'object'
+                 else jsonb_typeof(v)<>'string' or v#>>'{}' not in (${choiceTokenSql}) end) as valid_choices
+  from candidates
 ), decisions as (
-  select task, source, features, choices, observed_at, trace_id,
+  select task, source, features, choices, observed_at, trace_id, valid_choices,
     case when action ?| array['고름','choice','verdict','route'] then 'choice'
          when action ? 'yes_no' then 'yes_no' when action ? 'score' then 'score' end as kind,
     coalesce(action->'고름'->0, action->'choice', action->'verdict', action->'route', action->'yes_no', action->'score') as label
@@ -264,9 +282,7 @@ export const multiEngineExtractionSql = `with eligible as (
 ), projected as (
   select task, source, features, choices, kind, label, trace_id, dense_rank() over(order by observed_at) as epoch
   from decisions
-  where jsonb_array_length(choices) <= 10
-    and not exists (select 1 from jsonb_array_elements(choices) c(v)
-      where jsonb_typeof(v)<>'string' or v#>>'{}' not in (${choiceTokenSql}))
+  where valid_choices and jsonb_array_length(choices) <= 10
     and not exists (select 1 from jsonb_each(features) f(k,v)
       where jsonb_typeof(v) not in ('boolean','number','string') or v#>>'{}' !~ '^[A-Za-z0-9_.:-]{1,64}$' or v#>>'{}' ~ '[0-9]{7}'
         or (jsonb_typeof(v)='string' and not case k ${featureTokenSql} else false end))
@@ -361,8 +377,21 @@ function observationOf(row) {
   const rewardScore = row.clean_reward_score ?? row.reward_score;
   if (source === 'delayed_reward' && ((row.reward_count !== undefined && row.reward_count !== 1) ||
       [rewardScore, row.penalty_score].some(v => v !== undefined && (!Number.isFinite(v) || v < 0 || v > 10)))) return null;
-  const action = human ?? row.chosen_action ?? row.chosenAction ?? {};
+  const chosen = row.chosen_action ?? row.chosenAction ?? {};
+  let action = human ?? chosen;
   let choices = row.choices ?? row.candidate_actions ?? row.candidateActions ?? [];
+  let state = row.features ?? row.state ?? row.state_snapshot ?? row.stateSnapshot ?? {};
+  // 파일로 받은 원시 행에도 SQL과 같은 좁은 구형 포집 조건을 적용한다.
+  if ((row.provider ?? row.model_provider_id) === 'internal-review-capture' && Array.isArray(choices) &&
+      choices.length && choices.every(v => v && typeof v === 'object' && !Array.isArray(v))) {
+    if (!sovereignFeatureKeys.some(k => state[k] != null)) {
+      state = { category: 'quality', findingCount: Math.min(999, choices.length),
+        truncated: chosen.잘림 === true };
+    }
+    choices = ['resolved', 'unresolved'];
+    if (!human && !Object.hasOwn(action, 'verdict') && typeof action.verifiedByReview === 'boolean')
+      action = { verdict: action.verifiedByReview ? 'resolved' : 'unresolved' };
+  }
   const postReward = task.startsWith('marketing.post_perf.') && rewardScore !== undefined;
   if (postReward && (!Array.isArray(choices) || !choices.length)) choices = ['poor', 'fair', 'good'];
   let label;
@@ -378,7 +407,6 @@ function observationOf(row) {
     ? 'yes_no' : typeof label === 'number' ? 'score' : 'choice';
   if (type === 'verdict') type = 'choice';
   if (type === 'yes_no' && (label === 'yes' || label === 'no')) label = label === 'yes';
-  const state = row.features ?? row.state ?? row.state_snapshot ?? row.stateSnapshot ?? {};
   const key = sovereignInput(task, state, type, choices);
   if (!key || (row.engine !== undefined && row.engine !== key.engine)) return null;
   const verified = { scope: 'SYSTEM_INTERNAL', privacyScrubStatus: 'SCRUBBED_VERIFIED', source };
@@ -465,7 +493,8 @@ function publishableRules({ graduatedRules, verifiedByEngine }) {
         !Number.isSafeInteger(r.matches) || r.matches > r.holdout || (r.holdout - r.matches) / r.holdout > GOLDEN_MAX_FN_RATE) {
       throw Error('INVALID_GRADUATED_RULE');
     }
-    rules.push({ ...key, label: r.label, confidence: Number((r.matches / r.holdout).toFixed(4)), outcome: 'GRADUATED', promotable: true });
+    rules.push({ ...key, label: r.label, training: r.training, holdout: r.holdout,
+      confidence: Number((r.matches / r.holdout).toFixed(4)), outcome: 'GRADUATED', promotable: true });
   }
   return rules;
 }

@@ -1,3 +1,4 @@
+mod diff;
 mod gate;
 mod graph;
 mod weakening;
@@ -22,6 +23,7 @@ pub fn execute(r: &RequestFrame, d: Deadline) -> Result<Value> {
     let p = &r.payload;
     match r.cmd.as_str() {
         "comprehension-gate" => gate::check(root, p, d),
+        "diff-test-weakening" => diff::check(p, d),
         "ast-weakening" => weakening::check(root, p, d),
         "import-graph" => graph::graph(root, p, d),
         _ => Err(INVALID.into()),

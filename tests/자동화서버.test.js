@@ -139,26 +139,37 @@ const EXPECTED_CREDS = {
   'frontier-radar': [],
   // 트랙 3(12-12): 원장 드레인 자격(없으면 서버준비.sh가 빈 객체 {}를 두고 작업은 NO_DRAIN_CREDENTIALS로 건너뛴다)
   'ledger-drain': ['tier4-drain.json'],
+  'sovereign-refresh': [],
   health: ['telegram.env'],
 };
 const 성공 = { code: 0, out: '', err: '', ms: 1, timedOut: false };
 
 // ---------- 단위 ----------
 
-test('단위: 30파일(일시정지 넷은 타이머 없음)이 목록과 같고, 자격은 LoadCredential 한 파일씩이며, 세 사용자로 나뉘고, 에이전트는 메일을 볼 수 없다', async (t) => {
+test('단위: 32파일(일시정지 넷은 타이머 없음)이 목록과 같고, 자격은 LoadCredential 한 파일씩이며, 네 사용자로 나뉘고, 에이전트는 메일을 볼 수 없다', async (t) => {
   const r = spawnSync(process.execPath, [path.join(AUTO, '단위만들기.mjs'), '--검사'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /단위 30개 같음/);
+  assert.match(r.stdout, /단위 32개 같음/);
   const { 단위들, 잉여단위, 쓰기자리 } = await imp('단위만들기.mjs');
   const files = 단위들();
   const 목록 = JSON.parse(읽(path.join(AUTO, '목록.json'))).units;
-  assert.equal(목록.length, 16);
+  assert.equal(목록.length, 17);
   assert.deepEqual(fs.readdirSync(path.join(AUTO, 'systemd')).sort(), Object.keys(files).sort());
   assert.deepEqual(목록.map((u) => u.id).sort(), Object.keys(EXPECTED_CREDS).sort());
-  const 사용자 = { 'tip-sync': 'synk-auto', 'design-ref': 'synk-auto', 'nightly-qa': 'synk-auto', 'sns-comment-auto': 'synk-auto', 'origin-autonomy': 'synk-auto', 'frontier-radar': 'synk-auto', 'ledger-drain': 'synk-auto', health: 'synk-auto', 'mail-sweep': 'synk-auto-mail' };
+  const 사용자 = { 'tip-sync': 'synk-auto', 'design-ref': 'synk-auto', 'nightly-qa': 'synk-auto', 'sns-comment-auto': 'synk-auto', 'origin-autonomy': 'synk-auto', 'frontier-radar': 'synk-auto', 'ledger-drain': 'synk-auto', 'sovereign-refresh': 'synk-auto-sovereign', health: 'synk-auto', 'mail-sweep': 'synk-auto-mail' };
   for (const u of 목록) {
     const s = files[`${u.unit}.service`];
     assert.doesNotMatch(s, /LoadCredentialDirectory/);
+    const spool = ['tip-judge', 'ledger-drain'].includes(u.id);
+    assert.equal(s.match(/^SupplementaryGroups=(.*)$/m)[1], spool ? 'synk-auto-shared synk-auto-spool' : 'synk-auto-shared');
+    assert.equal(쓰기자리[u.id].includes('data/ledger-spool-agent'), spool);
+    assert.equal(s.includes('InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-agent'), !spool);
+    assert.equal(쓰기자리[u.id].includes('sovereign'), u.id === 'sovereign-refresh');
+    if (u.id === 'sovereign-refresh') {
+      assert.deepEqual(쓰기자리[u.id], ['sovereign']);
+      assert.match(s, /^PrivateNetwork=yes$/m);
+      assert.equal(u.memoryMax, '256M');
+    }
     assert.deepEqual([...s.matchAll(/^LoadCredential=(.+)$/gm)].map((m) => m[1]), EXPECTED_CREDS[u.id].map((c) => `${c}:/etc/synk-auto/secrets/${c}`));
     assert.match(s, new RegExp(`^User=${사용자[u.id] || 'synk-auto-agent'}$`, 'm'), u.id);
     assert.equal(/^InaccessiblePaths=\/srv\/synk-auto\/exports\/mail-sweep \/srv\/synk-auto\/state\/mail$/m.test(s), u.user === 'synk-auto-agent', u.id);
@@ -185,6 +196,7 @@ test('단위 목록은 설계 표 그대로다(시각 · 시한 · 자격 · 기
     'seoul-day': ['*-*-* 10:30:00', 60, 2, 36], 'origin-plan': ['*-*-* 05:20:00', 75, 2, 36], 'origin-chief': ['*-*-* 21:10:00', 45, 2, 36], 'origin-build': ['*-*-* 02,10,18:40:00', 90, 2, 36],
     'path-refresh': ['*-*-* 04,16:30:00', 75, 2, 24], 'mail-sweep': ['*-*-* 18:30:00', 20, 3, 36], 'nightly-qa': ['*-*-* 03:30:00', 15, 0, 36], 'sns-comment-auto': ['*:00/5:00', 10, 3, 2], health: ['*-*-* 09:10:00', 5, 1, 36],
     'origin-autonomy': ['*-*-* 06,18:00:00', 10, 0, 24], 'frontier-radar': ['*-*-* 06:15:00', 10, 0, 36], 'ledger-drain': ['*:50:00', 10, 1, 4],
+    'sovereign-refresh': ['*-*-* 00,06,12,18:25:00', 5, 0, 12],
   };
   for (const [id, [cal, min, creds, age]] of Object.entries(표)) assert.deepEqual([u[id].calendar[0], u[id].timeoutMin, u[id].credentials.length, u[id].maxAgeHours], [`${cal} Asia/Seoul`, min, creds, age], id);
   for (const x of Object.values(u)) assert.deepEqual(x.credentials, EXPECTED_CREDS[x.id], x.id);
@@ -622,7 +634,10 @@ test('tip-sync: 서버 자리와 자격 파일을 환경변수로 넘기고, 무
   const { 실행 } = await imp('lib/작업.mjs');
   const w = await 세상(t);
   let env = null, args = null;
-  const deps = { run: async (c, a, o) => { env = o.env; args = a; return 성공; } };
+  // 이 시험은 서버 기본 경로를 확인한다. PC 시험용 Python 경로는 물려주지 않는다.
+  const deps = { env: { ...process.env, CREDENTIALS_DIRECTORY: w.p.cred } };
+  delete deps.env.SYNK_TIP_PYTHON;
+  deps.run = async (c, a, o) => { env = o.env; args = a; return 성공; };
   assert.equal((await 실행('tip-sync', {}, 맥(w, { deps }).deps)).결과.status, 'ok');
   assert.ok(args[0].endsWith('팁장부동기.js') && args[1] === '--실행');
   assert.deepEqual([env.SYNK_TIP_CACHE, env.SYNK_TIP_SYNC_STATE, env.SYNK_TIP_TRIGGER_FILE, env.SYNK_WHISPER_MODELS, env.SYNK_YTDLP_BIN, env.SYNK_WHISPER_BIN, env.SYNK_TIP_PYTHON],
@@ -1641,7 +1656,7 @@ test('설치: 서버 몫만 묶고(PC 도구 · 일꾼 밖 코드 없음), sha25
   const d = tmp(t, 'app');
   for (const f of b.files) write(path.join(d, ...f.path.split('/')), Buffer.from(f.b64, 'base64'));
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(pathToFileURL(path.join(d, 'tools', '자동화서버', 'lib', '작업.mjs')).href)}); console.log(Object.keys(m.작업표).length)`], { encoding: 'utf8' });
-  assert.equal(r.stdout.trim(), '15', r.stderr);
+  assert.equal(r.stdout.trim(), '16', r.stderr);
   // CD3: 텔레그램 도구는 앱 묶음의 것이고, 묶음만으로 돈다
   const { 텔레그램도구, 텔레그램보내기 } = await imp('lib/작업.mjs');
   assert.equal(텔레그램도구, path.join(REPO, 'tools', 'lib', '텔레그램보내기.js'));
@@ -2668,6 +2683,7 @@ async function sovereignInstaller(t) {
   const run = payload => 셸(d, scriptWithVars(`
 ROOT='${길(root)}'
 OPT='${길(d)}'
+SOVEREIGN_USER=synk-auto-sovereign
 install() { mkdir -p "\${!#}"; }
 ${셸함수('ensure_sovereign_dir')}
 ${셸함수('install_sovereign')}
@@ -6143,3 +6159,267 @@ test('2026-12-10 r2 GG4 · GG6 — 같은 파일의 같은 키는 앞 줄이 거
   assert.deepEqual(r2.요약.미룸, ['name-queue/requests.json(QUEUE_FILE_INVALID)']);
   assert.equal(올려진.length, 1);
 });
+
+test('팁 판단의 실제 포집분을 공유 스풀에서 찾아 기본 스풀과 함께 드레인한다', t => 팁판(async () => {
+  const { 실행 } = await imp('lib/작업.mjs');
+  const w = await 세상(t);
+  const a = 팁세상(w);
+  const shared = path.join(w.p.data, 'ledger-spool-agent');
+  const primary = path.join(w.p.data, 'ledger-spool');
+  const m = 맥(w, { 모델: a.모델, deps: a.deps });
+  const r = await 실행('tip-judge', {}, m.deps);
+  assert.equal(r.결과.status, 'ok', JSON.stringify(r.결과));
+  const files = fs.readdirSync(shared).filter(x => /^seg-.*\.jsonl$/.test(x));
+  assert.equal(files.length, 1);
+  const trace = path.join(shared, files[0]);
+  assert.match(읽(trace), /motif.tip_triage.verdict/);
+  if (process.platform === 'linux') {
+    assert.equal(fs.statSync(shared).mode & 0o7777, 0o2770);
+    assert.equal(fs.statSync(trace).mode & 0o777, 0o660);
+  }
+  write(path.join(primary, 'deferred', 'seg-1-1.jsonl'), '{}\n');
+  const called = [];
+  const d = await 실행('ledger-drain', {}, { ...m.deps,
+    env: { ...m.deps.env, SYNK_SUPABASE_URL: 'https://local.invalid', SYNK_SUPABASE_SERVICE_ROLE_KEY: 'dummy' },
+    run: async (_, args) => {
+      assert.equal(args[1], '--스풀');
+      called.push(args[2]);
+      return { ...성공, out: '{"sent":1}' };
+    } });
+  assert.deepEqual(called, [primary, shared]);
+  assert.deepEqual(d.결과.detail, { segments: 2, drained: 2, tail: '{"sent":1}' });
+}));
+
+test('전용 사용자와 스풀 이관은 링크를 따르지 않고 두 계정에만 쓰기를 연다', () => {
+  const script = 읽(path.join(AUTO, '서버준비.sh'));
+  for (const dir of ['', '/deferred', '/quarantine']) {
+    assert.ok(script.includes('d $ROOT/data/ledger-spool-agent' + dir + ' 2770 $AGENT $SPOOL_GROUP -'));
+  }
+  assert.match(script, /groupadd --system "\$SPOOL_GROUP"/);
+  assert.match(script, /d \$ROOT\/sovereign 0755 \$SOVEREIGN_USER root -/);
+  const migration = 셸함수('migrate_agent_spool');
+  assert.match(migration, /not stat\.S_ISREG\(info\.st_mode\) or info\.st_nlink != 1 or info\.st_uid != os\.geteuid\(\)/);
+  assert.match(migration, /os\.link\(file, target, follow_symlinks=False\)\s+except FileExistsError:/);
+});
+
+test('리허설 발행물을 서버가 갱신하면 신선도가 만료됐던 규칙으로 인프로세스 판정이 된다', async t => {
+  const { rehearseMultiEngine, publishSovereignArtifacts } = await import('../tools/결정론리허설.mjs');
+  const { sovereignRefresh } = await imp('jobs/sovereign-refresh.mjs');
+  const { tryDecideChoice } = require('../tools/lib/판단모델연결.js');
+  const root = tmp(t, 'rehearsal');
+  const manifestPath = path.join(root, 'sovereign', '고유엔진_매니페스트.json');
+  const packPath = path.join(root, 'sovereign', '고유엔진_정책팩.json');
+  const task = 'taste.goreusim.image';
+  const choices = ['photo', 'illustration'];
+  const rows = Array.from({ length: 100 }, (_, i) => ({ task, choices, label: 'photo', epoch: i + 1 }));
+  const result = rehearseMultiEngine(rows, { nowMs: 지금ms });
+  publishSovereignArtifacts(result, { manifestPath, packPath, nowMs: 지금ms });
+
+  // 발행 이틀 뒤에는 24시간 신선도만 만료되고 재학습 기한은 남아 있다.
+  const nowMs = 지금ms + 2 * 86400000;
+  const decide = () => tryDecideChoice({ state: { task }, choices, question: 'choose', nowMs,
+    provider: 'synk-sovereign', env: {}, dataClass: 'public_non_pii',
+    sovereignManifest: JSON.parse(읽(manifestPath)), sovereignPack: fs.readFileSync(packPath) });
+  assert.equal((await decide()).fallback, true);
+  const { status, code } = sovereignRefresh({ p: { root }, now: () => nowMs });
+  assert.deepEqual({ status, code }, { status: 'ok', code: 'SOVEREIGN_VERIFIED' });
+  const manifest = JSON.parse(읽(manifestPath));
+  assert.equal(manifest.syncedAt, nowMs);
+  assert.equal(manifest.lastServerVerifiedAt, new Date(nowMs).toISOString());
+  const hit = await decide();
+  assert.deepEqual([hit.ok, hit.choice, hit.provider, hit.fallback], [true, 'photo', 'synk-sovereign', false]);
+});
+
+test('서버가 졸업 팩의 바이트와 표본 수를 확인하고 재학습 시한을 연장하지 않는다', async t => {
+  const { sovereignRefresh } = await imp('jobs/sovereign-refresh.mjs');
+  const root = tmp(t, 'verify');
+  const dir = path.join(root, 'sovereign');
+  const mf = path.join(dir, '고유엔진_매니페스트.json');
+  const pf = path.join(dir, '고유엔진_정책팩.json');
+  let now = 지금ms + 2 * 86400000;
+  const run = () => sovereignRefresh({ p: { root }, now: () => now });
+  assert.deepEqual(run(), { status: 'skipped', code: 'NO_SOVEREIGN_ARTIFACTS' });
+  const due = 지금ms + 8 * 86400000;
+  const rules = ['one', 'two'].map(engine => ({ engine, outcome: 'GRADUATED', promotable: true, training: 20, holdout: 5 }));
+  function install(patch = {}, pack = {}) {
+    const bytes = JSON.stringify({ schema: 'synk-sovereign-pack/v1', mode: 'ACTIVE', promotable: true, generatedAt: new Date(지금ms).toISOString(),
+      rules: rules.map(r => ({ ...r, ...patch })), ...pack });
+    write(pf, bytes);
+    write(mf, JSON.stringify({ schema: 'synk-sovereign-manifest/v1', syncedAt: 지금ms, models: rules.map((r, i) => ({
+      role: r.engine, artifact_sha256: sha(bytes), effective_retrain_due_at: new Date(i ? now : due).toISOString(),
+    })) }));
+  }
+  function rejectUnchanged(code) {
+    const before = fs.readFileSync(mf);
+    assert.deepEqual(run(), { status: 'failed', code });
+    assert.deepEqual(fs.readFileSync(mf), before);
+  }
+  install();
+  fs.unlinkSync(mf);
+  assert.equal(run().code, 'SOVEREIGN_READ_FAILED');
+  assert.ok(!fs.existsSync(mf));
+  install();
+  fs.unlinkSync(pf);
+  rejectUnchanged('SOVEREIGN_READ_FAILED');
+  write(pf, '{');
+  rejectUnchanged('SOVEREIGN_READ_FAILED');
+  install();
+  write(mf, '{');
+  rejectUnchanged('SOVEREIGN_READ_FAILED');
+  for (const patch of [{ generatedAt: undefined }, { generatedAt: 0 }, { generatedAt: 'bad' },
+    { promotable: undefined }, { promotable: 1 }]) {
+    install({}, patch);
+    rejectUnchanged('SOVEREIGN_PACK_INVALID');
+  }
+  install({}, { generatedAt: new Date(now + 60_001).toISOString() });
+  rejectUnchanged('SOVEREIGN_CLOCK_SKEW');
+  install({}, { generatedAt: new Date(now + 60_000).toISOString() });
+  assert.equal(run().status, 'ok');
+  const skewed = JSON.parse(읽(mf));
+  skewed.models[0].effective_retrain_due_at = new Date(now).toISOString();
+  write(mf, JSON.stringify(skewed));
+  rejectUnchanged('SOVEREIGN_CLOCK_SKEW');
+  for (const affected of [1, 2]) {
+    for (const value of ['invalid', new Date(due + 1).toISOString()]) {
+      install();
+      const data = JSON.parse(읽(mf));
+      for (const model of data.models.slice(-affected)) model.effective_retrain_due_at = value;
+      write(mf, JSON.stringify(data));
+      rejectUnchanged('SOVEREIGN_RETRAIN_CAP_EXCEEDED');
+    }
+  }
+  for (const patch of [{ training: 19 }, { training: undefined }, { holdout: 4 }, { outcome: 'CANDIDATE' }, { promotable: false }]) {
+    install(patch);
+    assert.equal(run().status, 'failed');
+    assert.equal(JSON.parse(읽(mf)).syncedAt, 지금ms);
+  }
+  install();
+  fs.appendFileSync(pf, ' ');
+  assert.equal(run().code, 'SOVEREIGN_HASH_MISMATCH');
+  assert.equal(JSON.parse(읽(mf)).syncedAt, 지금ms);
+  install();
+  assert.equal(run().status, 'ok');
+  const m = JSON.parse(읽(mf));
+  assert.equal(m.syncedAt, now);
+  assert.equal(m.lastServerVerifiedAt, new Date(now).toISOString());
+  assert.deepEqual(m.models.map(x => x.role), ['one']);
+  assert.equal(Date.parse(m.models[0].effective_retrain_due_at), due);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(mf).mode & 0o777, 0o644);
+  now = due;
+  assert.equal(run().code, 'SOVEREIGN_RETRAIN_DUE');
+  assert.deepEqual(JSON.parse(읽(mf)).models, []);
+  assert.equal(JSON.parse(읽(mf)).syncedAt, m.syncedAt);
+  const link = path.join(root, 'link');
+  fs.symlinkSync(dir, link, process.platform === 'win32' ? 'junction' : 'dir');
+  assert.equal(sovereignRefresh({ p: { sovereign: link }, now: () => now }).code, 'SYMLINK_REJECTED');
+});
+
+test('스풀 이관은 기존 파일과 링크를 보존하고 세 폴더의 일반 분할 파일만 한 번 옮긴다', { skip: !gitBash() }, t => {
+  const dir = tmp(t, 'migrate');
+  const src = path.join(dir, 'old', 'SYNK_보안', '원장스풀');
+  const dst = path.join(dir, 'data', 'ledger-spool-agent');
+  for (const sub of ['', 'deferred', 'quarantine']) {
+    write(path.join(src, sub, 'seg-1-1.jsonl'), sub + 'record');
+    fs.mkdirSync(path.join(dst, sub), { recursive: true });
+  }
+  write(path.join(src, 'seg-2-2.jsonl'), 'old');
+  write(path.join(dst, 'seg-2-2.jsonl'), 'existing');
+  write(path.join(src, 'other.jsonl'), 'other');
+  fs.linkSync(path.join(src, 'other.jsonl'), path.join(src, 'seg-hard.jsonl'));
+  const migrate = 셸함수('migrate_agent_spool');
+  assert.doesNotMatch(migrate, /chmod 0660|chown -h/);
+  assert.match(migrate, /runuser -u "\$AGENT" -g "\$SPOOL_GROUP" -- python3 -I -B -/);
+  assert.match(migrate, /os\.O_NOFOLLOW \| os\.O_NONBLOCK/);
+  assert.match(migrate, /os\.fchmod\(fd, 0o660\)/);
+  if (process.platform !== 'win32') fs.symlinkSync(path.join(src, 'other.jsonl'), path.join(src, 'seg-link.jsonl'));
+  const s = 셸(dir, `ROOT='${길(dir)}'
+AGENT=synk-auto-agent
+SPOOL_GROUP=synk-auto-spool
+runuser() {
+  echo "$2:$4"
+  shift 5
+  ${process.platform === 'win32' ? `shift
+  python -I -B -X utf8 -c 'import sys, os
+os.O_NOFOLLOW = os.O_NONBLOCK = 0
+os.geteuid = os.getegid = lambda: 0
+os.fchmod = lambda fd, mode: None
+exec(sys.stdin.read())' "$4" "$5"` : '"$@"'}
+}
+${migrate.replace('/var/lib/$AGENT', '$ROOT/old')}
+migrate_agent_spool
+migrate_agent_spool`);
+  assert.equal(s.status, 0, s.stderr);
+  assert.deepEqual(s.stdout.trim().split(/\r?\n/), Array(2).fill('synk-auto-agent:synk-auto-spool'));
+  for (const sub of ['', 'deferred', 'quarantine']) {
+    const file = path.join(dst, sub, 'seg-1-1.jsonl');
+    assert.equal(읽(file), sub + 'record');
+    assert.ok(!fs.existsSync(path.join(src, sub, 'seg-1-1.jsonl')));
+    if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o660);
+  }
+  assert.equal(읽(path.join(src, 'seg-2-2.jsonl')), 'old');
+  assert.equal(읽(path.join(dst, 'seg-2-2.jsonl')), 'existing');
+  assert.equal(읽(path.join(src, 'other.jsonl')), 'other');
+  assert.equal(읽(path.join(src, 'seg-hard.jsonl')), 'other');
+  assert.ok(!fs.existsSync(path.join(dst, 'seg-hard.jsonl')));
+  assert.equal(fs.lstatSync(path.join(dst, 'seg-link.jsonl'), { throwIfNoEntry: false }), undefined);
+});
+
+test('생산자 저장 잠금이 풀려야 인수하고 이동 도중 생긴 하드 링크는 드레인에서 제거한다', async t => {
+  const { takeSegments } = await imp('jobs/agent-spool.mjs');
+  const { withStorageLock } = require('../tools/lib/원장스풀러.js');
+  const data = tmp(t, 'agent-lock');
+  const box = path.join(data, 'agent'), primary = path.join(data, 'primary');
+  const src = write(path.join(box, 'seg-1-1.jsonl'), 'good');
+  const bad = write(path.join(box, 'seg-1-2.jsonl'), 'bad');
+  const inbox = path.join(primary, 'agent-inbox');
+  const lock = path.join(box, '.storage.lock');
+  const original = Object.getOwnPropertyDescriptor(process, 'getuid');
+  Object.defineProperty(process, 'getuid', { configurable: true, value: () => -1 });
+  t.after(() => {
+    if (original) Object.defineProperty(process, 'getuid', original);
+    else delete process.getuid;
+  });
+  const lstat = fs.lstatSync;
+  t.mock.method(fs, 'lstatSync', (file, ...args) => {
+    const st = lstat(file, ...args);
+    if (st && file === box) st.mode = 0o42770;
+    if (st && (file === src || file === bad)) st.mode = 0o100660;
+    return st;
+  });
+  const rename = fs.renameSync;
+  t.mock.method(fs, 'renameSync', (file, dest) => {
+    assert.ok(fs.existsSync(lock));
+    if (file === bad) fs.linkSync(file, path.join(data, 'other'));
+    rename(file, dest);
+  });
+  withStorageLock(box, () => {
+    assert.equal(takeSegments(data, box, primary), inbox);
+    assert.ok(fs.existsSync(src) && !fs.existsSync(inbox));
+  });
+  assert.equal(takeSegments(data, box, primary), inbox);
+  assert.deepEqual(fs.readdirSync(inbox), ['seg-1-1.jsonl']);
+  assert.equal(읽(path.join(inbox, 'seg-1-1.jsonl')), 'good');
+  assert.equal(읽(path.join(data, 'other')), 'bad');
+  assert.ok(!fs.existsSync(lock));
+});
+
+test('팁 판단이 저장된 뒤 공유에 실패해도 사후 결과와 시트 기록은 남는다', t => 팁판(async () => {
+  const { 실행 } = await imp('lib/작업.mjs');
+  const w = await 세상(t);
+  const a = 팁세상(w);
+  const shared = path.join(w.p.data, 'ledger-spool-agent');
+  const m = 맥(w, { 모델: a.모델, deps: a.deps });
+  const stat = fs.statSync;
+  let failed = false;
+  t.mock.method(fs, 'statSync', (file, ...args) => {
+    if (file === shared && fs.readdirSync(shared).some(f => f.endsWith('.jsonl'))) {
+      failed = true;
+      throw Error('SHARE_FAILED');
+    }
+    return stat(file, ...args);
+  });
+  const result = await 실행('tip-judge', {}, m.deps);
+  assert.equal(result.결과.status, 'ok');
+  assert.ok(a.시트.length > 0);
+  if (process.platform === 'linux') assert.ok(failed);
+}));

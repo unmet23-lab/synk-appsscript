@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import wal from '../tools/worker-loop/wal-bridge.cjs';
+import acl from '../tools/worker-loop/win32-acl.cjs';
 import model from '../tools/lib/판단모델.js';
 import decision from '../tools/lib/판단모델연결.js';
 import { collectLedgerSnapshot } from '../tools/원장스크럽검증.mjs';
@@ -14,6 +16,29 @@ import { example, INTERNAL_L2_RULE_PROVIDERS, INTERNAL_L0_RULE_PROVIDERS, INTERN
   publishSovereignArtifacts, evaluateSovereignPack } from '../tools/결정론리허설.mjs';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
 import { fallbackStatus, sources } from '../tools/은퇴판정.mjs';
+
+test('ACL 도우미는 WAL 폴백 없이 실행되고 PowerShell 일시 오류만 다시 탐지한다', async () => {
+  for (const key of Object.keys(acl)) assert.equal(wal[key], acl[key], key);
+  assert.deepEqual(wal.protectRunDir('.', 'linux'), { status: 'skipped' });
+  for (const failure of [{ status: 0, stdout: '7', error: { code: 'ETIMEDOUT' } },
+    { status: null, signal: 'SIGTERM' }, { status: 1 }, { status: 0, stdout: 'invalid' }]) {
+    let calls = 0;
+    const find = wal.createPowerShellFinder(() => ++calls === 1 ? failure : { status: 0, stdout: '7\n' });
+    assert.throws(find);
+    assert.deepEqual(find(), { exe: 'pwsh', major: '7' });
+    assert.equal(find(), find());
+    assert.equal(calls, 2);
+  }
+  for (const missing of [{ error: { code: 'ENOENT' } }, { status: 0, stdout: '5' }]) {
+    let calls = 0;
+    const find = wal.createPowerShellFinder(() => { calls++; return missing; });
+    assert.equal(find(), false);
+    assert.equal(find(), false);
+    assert.equal(calls, 1);
+  }
+  const { default: legacy } = await import('../tools/worker-loop/win32-wal-legacy.cjs');
+  for (const key of Object.keys(acl)) assert.equal(legacy[key], acl[key], key);
+});
 
 test('프로세스의 호출 횟수만으로 하루 또는 14일의 관측 완료를 선언하지 않는다', () => {
   const now = Date.UTC(2026, 11, 15);
@@ -384,6 +409,8 @@ test('정책 원문 바이트와 매니페스트를 원자 교체하며 강등�
   const { pack, manifest } = publishSovereignArtifacts(result, opts);
   const bytes = fs.readFileSync(opts.packPath);
   assert.deepEqual(JSON.parse(bytes), pack);
+  const sampleCounts = ({ engine, training, holdout }) => ({ engine, training, holdout });
+  assert.deepEqual(pack.rules.map(sampleCounts), result.graduatedRules.map(sampleCounts));
   assert.deepEqual(JSON.parse(fs.readFileSync(opts.manifestPath)), manifest);
   assert.deepEqual(fs.readdirSync(path.dirname(opts.packPath)).sort(), ['manifest.json', 'pack.json']);
   assert.equal(manifest.models.length, 4);

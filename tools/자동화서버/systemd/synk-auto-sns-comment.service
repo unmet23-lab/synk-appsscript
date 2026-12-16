@@ -50,4 +50,5 @@ LockPersonality=yes
 CapabilityBoundingSet=
 ReadWritePaths=/srv/synk-auto/state /srv/synk-auto/repo /srv/synk-auto/exports/name-queue
 ReadWritePaths=-/var/lib/synk-auto
+InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-agent
 InaccessiblePaths=-/etc/synk-auto/secrets

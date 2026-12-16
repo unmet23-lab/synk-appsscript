@@ -8,6 +8,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as 드레인 from '../tools/원장드레인.mjs';
+import { inspectCanonicalPayload } from '../tools/원장스크럽검증.mjs';
+import { sovereignInput } from '../tools/lib/판단모델연결.js';
 import * as 맞대결 from '../tools/맞대결심사.mjs';
 
 const require = createRequire(import.meta.url);
@@ -63,6 +65,39 @@ async function 고르심하나(장부, 묶음 = 'b1') {
   return 고르심장부.고르심({ 묶음, 고름: 'A', 말씀: 'A 창가 빛이 더 따뜻하다', 때: '2026-12-12T02:00:00.000Z' }, 장부);
 }
 
+test('개인 및 그룹 스풀은 잠금, 보류, 격리까지 계정별 권한을 유지한다', { skip: process.platform === 'win32' }, async t => {
+  const { appendSpoolRecord, drainSpoolSegments } = require('../tools/lib/원장스풀러.js');
+  const mode = file => fs.statSync(file).mode & 0o2777;
+  for (const initial of [0o700, 0o2700, 0o750, 0o755, 0o777, 0o770, 0o2770, 0o2777, 0o2755]) {
+    const spoolDir = 임시(t);
+    const shared = initial === 0o2770 || initial === 0o770;
+    const fileMode = shared ? 0o660 : 0o600;
+    const dirMode = shared ? 0o770 : 0o700;
+    fs.chmodSync(spoolDir, initial);
+    const umask = process.umask(0o077);
+    try {
+      for (const code of ['AGE_CONSENT_UNVERIFIED_DEFERRED', 'IDEMPOTENCY_PAYLOAD_MISMATCH']) {
+        assert.ok((await appendSpoolRecord({ code }, { spoolDir })).ok);
+      }
+      assert.equal(mode(spoolDir), [0o2700, 0o2770].includes(initial) ? initial : dirMode);
+      for (const file of 세그먼트(spoolDir)) assert.equal(mode(file), fileMode);
+      const locks = [];
+      const out = await drainSpoolSegments({ spoolDir, transport: async row => {
+        locks.push(mode(path.join(spoolDir, '.drain.lock')));
+        return { code: row.code };
+      } });
+      assert.deepEqual(locks, [fileMode, fileMode]);
+      assert.ok(out.ok && out.deferred === 1 && out.quarantined === 1);
+      for (const name of ['deferred', 'quarantine']) {
+        const dir = path.join(spoolDir, name);
+        assert.equal(mode(dir) & 0o777, dirMode);
+        if (initial === 0o2770) assert.equal(mode(dir), 0o2770);
+        assert.equal(mode(세그먼트(dir)[0]), fileMode);
+      }
+    } finally { process.umask(umask); }
+  }
+});
+
 // ── 1. 고르심장부 ─────────────────────────────────────────────────────────
 test('고르심장부: 고르심이 taste_human_diff를 스풀에 남기고, 같은 사건은 같은 trace_id · diff_id를 받는다', async (t) => {
   const spool = 임시(t); 스풀켜기(t, spool);
@@ -106,6 +141,18 @@ test('고르심장부: 스풀 자리가 망가져도(파일 · 스위치 꺼짐 
   assert.deepEqual(await 포집.captureDelayedReward({ seed: 's', rewardHorizon: 'AD_WATCH_72H', spoolDir: 막힌 }), { ok: true, skipped: true, reason: 'switch_off' });
 });
 
+function 검증취향(row, choice) {
+  assert.equal(row.humanFinalPayload.choice, choice);
+  assert.deepEqual(row.candidateActions, ['accept', 'reject']);
+  assert.deepEqual(row.rejectedAlternatives, [choice === 'accept' ? 'reject' : 'accept']);
+  const [trace, diff] = 드레인.recordToRpcCalls(row).map(x => x.args);
+  assert.ok(sovereignInput(trace.p_task_signature, trace.p_state_snapshot, 'choice', trace.p_candidate_actions));
+  const canonical = parts => parts.map(p => JSON.stringify(p)).join(':');
+  assert.equal(inspectCanonicalPayload(canonical([trace.p_state_snapshot, trace.p_candidate_actions, trace.p_chosen_action]) + ':', 'TRACE'), 'SCRUBBED_VERIFIED');
+  assert.equal(inspectCanonicalPayload(canonical([diff.p_ai_draft_payload, diff.p_human_final_payload,
+    diff.p_rejected_alternatives, diff.p_taste_or_error_tags]), 'DIFF'), 'SCRUBBED_VERIFIED');
+}
+
 // ── 2. 맞대결심사 ─────────────────────────────────────────────────────────
 test('맞대결심사: recordVote가 이긴 안 · 진 안 · 보호 3줄을 taste_human_diff로 남긴다', async (t) => {
   const spool = 임시(t); 스풀켜기(t, spool);
@@ -114,6 +161,7 @@ test('맞대결심사: recordVote가 이긴 안 · 진 안 · 보호 3줄을 tas
   fs.mkdirSync(media);
   const candidates = ['cand-a', 'cand-b'].map((id) => { const f = path.join(media, `${id}.mp4`); fs.writeFileSync(f, id); return { id, label: id, file: f }; });
   const out = path.join(dir, '토너먼트');
+  candidates[0].isReference = true;
   const { matches, bracketId } = 맞대결.createTournament({ candidates, seed: 't4', outDir: out });
   const key = JSON.parse(fs.readFileSync(path.join(out, 맞대결.KEY_FILE), 'utf8'));
   const m = key.matches[0];
@@ -128,8 +176,12 @@ test('맞대결심사: recordVote가 이긴 안 · 진 안 · 보호 3줄을 tas
   assert.equal(r.taskSignature, 'taste.pairwise.vote');
   assert.equal(r.humanFinalPayload.candidateId, m.B);
   assert.equal(r.aiDraftPayload.candidateId, m.A);
-  assert.deepEqual(r.rejectedAlternatives, [m.A]);
-  assert.deepEqual(r.candidateActions, [m.A, m.B], 'GA11: 대결한 두 후보 ID만');
+  검증취향(r, m.B === 'cand-a' ? 'reject' : 'accept');
+  assert.ok(!Object.hasOwn(r.aiDraftPayload, 'choice'));
+  assert.ok(!Object.hasOwn(r.stateSnapshot, 'passed'));
+  assert.equal(r.stateSnapshot.category, 'benchmark');
+  assert.equal(r.stateSnapshot.itemCount, 2);
+  assert.equal(r.stateSnapshot.pairCount, 1);
   assert.equal(r.humanFinalPayload.weakestMoment.text, '0:04 둘째 컷 정적');
   assert.deepEqual(r.tags, ['owner_vote', 'scrollStop', 'opticalRealism', 'impactRecall']);
   assert.equal(r.seed, `pairwise:${bracketId}:${matches[0].matchId}:${m.A}:${m.B}:유호:${vote.at}`);
@@ -141,18 +193,23 @@ test('탈락컷보관: 추가 저장 뒤 taste_human_diff를 남긴다', async (
   const spool = 임시(t); 스풀켜기(t, spool);
   const bank = path.join(임시(t, 'bank'), '소재은행.json');
   const out = [];
-  const code = 탈락컷.main(['추가', '--편', '시험편', '--이전', 'a/전.png', '--이후', 'a/후.png', '--결함', '손', '--연출메모', '손가락을 소매로 가린다',
+  const code = 탈락컷.main(['추가', '--편', '시험편41', '--이전', 'a/전.png', '--이후', 'a/후.png', '--결함', '손', '--연출메모', '손가락을 소매로 가린다',
     '--자체작', '--은행', bank, '--경로확인생략'], { out: (s) => out.push(s), err: (s) => out.push(s) });
   assert.equal(code, 0, out.join('\n'));
   const item = 탈락컷.readBank(bank).항목[0];
   await 포집.flushLearningCaptures();
   const [r] = 레코드들(spool);
   assert.equal(r.source, 'rejected_cut_bank');
+  assert.match(item.id, /^C\d{8}$/, '시험편41은 숫자 여덟 자리가 이어지는 ID를 만든다');
+  assert.match(r.stateSnapshot.id, /^[a-f0-9]{64}$/);
   assert.equal(r.taskSignature, 'taste.rejected_cut.hand');
-  assert.deepEqual(r.aiDraftPayload, { beforePath: 'a/전.png', defect: '손', piece: '시험편' });
-  assert.deepEqual(r.humanFinalPayload, { afterPath: 'a/후.png', directionNote: '손가락을 소매로 가린다', purpose: 'pulse' });
-  assert.deepEqual(r.rejectedAlternatives, ['a/전.png']);
-  assert.deepEqual(r.candidateActions, ['a/전.png', 'a/후.png']);
+  assert.deepEqual(r.aiDraftPayload, { choice: 'accept', beforePath: 'a/전.png', defect: '손', piece: '시험편41' });
+  assert.deepEqual(r.humanFinalPayload, { choice: 'reject', afterPath: 'a/후.png', directionNote: '손가락을 소매로 가린다', purpose: 'pulse' });
+  검증취향(r, 'reject');
+  assert.equal(r.stateSnapshot.passed, false);
+  assert.equal(r.stateSnapshot.category, 'content');
+  assert.equal(r.stateSnapshot.enforce, true);
+  assert.equal(r.stateSnapshot.defectCount, 1);
   assert.deepEqual(r.tags, ['손', 'pulse', '자체작']);
   assert.equal(r.seed, `rejected_cut:${item.id}`);
 });
@@ -676,7 +733,7 @@ test('GA9(r3): 같은 오너가 같은 매치에서 다시 투표하면 새 trac
   assert.notEqual(rs[0].diff_id, rs[1].diff_id);
   // 같은 투표 객체(같은 at)는 같은 시드 → 멱등
   const [cA, cB] = rs[0].stateSnapshot.candidates;
-  const seed = (v) => `pairwise:${rs[0].stateSnapshot.bracketId}:${v.matchId}:${cA}:${cB}:${v.judge}:${v.at}`;
+  const seed = (v) => `pairwise:${v.bracketId}:${v.matchId}:${cA}:${cB}:${v.judge}:${v.at}`;
   assert.equal(rs[0].trace_id, 포집.deterministicUuid(`trace:${seed(v1)}`));
   assert.equal(rs[1].trace_id, 포집.deterministicUuid(`trace:${seed(v2)}`));
 });

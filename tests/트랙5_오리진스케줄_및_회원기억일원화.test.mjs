@@ -18,19 +18,19 @@ const NEW = ['origin-autonomy', 'frontier-radar', 'ledger-drain'];
 
 // ---------- 1. 단위 · 격리 ----------
 
-test('목록.json 16단위와 systemd 파일이 같고, 새 단위 3종은 무자격 · 격리 설정을 갖춘다', async () => {
+test('목록.json 17단위와 systemd 파일이 같고, 새 단위 3종은 무자격 · 격리 설정을 갖춘다', async () => {
   const r = spawnSync(process.execPath, [path.join(AUTO, '단위만들기.mjs'), '--검사'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /단위 30개 같음/);
+  assert.match(r.stdout, /단위 32개 같음/);
   const 목록 = JSON.parse(fs.readFileSync(path.join(AUTO, '목록.json'), 'utf8'));
-  assert.equal(목록.units.length, 16);
-  assert.match(목록.about, /16개 단위/);
+  assert.equal(목록.units.length, 17);
+  assert.match(목록.about, /17개 단위/);
   const { 단위들, 쓰기자리 } = await imp('tools/자동화서버/단위만들기.mjs');
   const files = 단위들();
   const 기대 = {
     'origin-autonomy': ['*-*-* 06,18:00:00 Asia/Seoul', 24, ['repo', 'data/autonomy', 'exports/autonomy']],
     'frontier-radar': ['*-*-* 06:15:00 Asia/Seoul', 36, ['repo', 'data/frontier', 'exports/frontier']],
-    'ledger-drain': ['*:50:00 Asia/Seoul', 4, ['data/ledger-spool']],
+    'ledger-drain': ['*:50:00 Asia/Seoul', 4, ['data/ledger-spool', 'data/ledger-spool-agent']],
   };
   // GA1: 셋은 서로의 data 칸을 읽지 못한다
   const 막음 = {
@@ -60,10 +60,10 @@ test('목록.json 16단위와 systemd 파일이 같고, 새 단위 3종은 무�
   }
   // GA2: 드레인 서비스는 쓰기 가능한 공용 리포를 열지 않는다
   const drain = files['synk-auto-ledger-drain.service'];
-  assert.equal(drain.match(/^ReadWritePaths=\/srv.*$/m)[0], 'ReadWritePaths=/srv/synk-auto/state /srv/synk-auto/data/ledger-spool');
+  assert.equal(drain.match(/^ReadWritePaths=\/srv.*$/m)[0], 'ReadWritePaths=/srv/synk-auto/state /srv/synk-auto/data/ledger-spool /srv/synk-auto/data/ledger-spool-agent');
   assert.doesNotMatch(drain, /\/srv\/synk-auto\/repo/);
-  // 다른 단위에는 서로 막기 줄이 없다
-  for (const u of 목록.units.filter((x) => !NEW.includes(x.id))) assert.doesNotMatch(files[`${u.unit}.service`], /data\/(autonomy|frontier|ledger-spool)/, u.id);
+  // 다른 단위에는 공유 스풀(ledger-spool-agent)을 제외한 세 경로가 없어야 한다
+  for (const u of 목록.units.filter((x) => !NEW.includes(x.id))) assert.doesNotMatch(files[`${u.unit}.service`], /data\/(autonomy|frontier|ledger-spool(?!-agent))/, u.id);
 });
 
 test('서버준비.sh는 새 칸 5줄을 tmpfiles에 두고(226/NAMESPACE 방지), 내보내기읽기.py는 autonomy · frontier의 날짜 · latest 파일만 낸다', () => {
@@ -72,8 +72,8 @@ test('서버준비.sh는 새 칸 5줄을 tmpfiles에 두고(226/NAMESPACE 방지
   assert.ok(!sh.includes('\r'), '서버준비.sh는 LF');
   const py = ['python3', 'python'].find((x) => spawnSync(x, ['--version']).status === 0);
   const src = fs.readFileSync(path.join(AUTO, 'bin', '내보내기읽기.py'), 'utf8');
-  assert.match(src, /'autonomy': 1, 'frontier': 1\}/);
-  assert.match(src, /'autonomy': qa_name, 'frontier': qa_name\}/);
+  assert.match(src, /'autonomy': 1, 'frontier': 1, 'telemetry': 1\}/);
+  assert.match(src, /'autonomy': qa_name, 'frontier': qa_name,\s+'telemetry': lambda name: name == 'synk-auto-1-wal\.json'\}/);
   if (!py) return;
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'track5-exp-'));
   try {
@@ -90,7 +90,7 @@ test('서버준비.sh는 새 칸 5줄을 tmpfiles에 두고(226/NAMESPACE 방지
 test('설치 묶음만으로 새 작업 셋이 작업표에 올라 있고, 핸들러는 tools/자동화서버 · tools/lib 밖을 정적으로 부르지 않는다', async () => {
   const { 작업표 } = await imp('tools/자동화서버/lib/작업.mjs');
   for (const id of NEW) assert.equal(typeof 작업표[id], 'function', id);
-  assert.equal(Object.keys(작업표).length, 15);
+  assert.equal(Object.keys(작업표).length, 16);
   for (const file of ['lib/작업.mjs', ...NEW.map((id) => 'jobs/' + id + '.mjs')]) {
     const src = fs.readFileSync(path.join(AUTO, file), 'utf8');
     const imports = /^\s*(?:import\s+(?:[^'";]+?\s+from\s+)?|export\s+(?:\{[^}]*\}|\*)\s+from\s+)['"]([^'"]+)['"]/gm;

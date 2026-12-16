@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// node tools/은퇴판정.mjs [--관측 <두 폴백의 일별 집계.json>]
+// node tools/은퇴판정.mjs [--관측 <세 경로의 일별 집계.json>]
 // 읽기 전용. 0 = 별도 삭제 검토 가능, 1 = 보류, 2 = 조회/입력 실패. 삭제·권한 복원은 하지 않는다.
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { tier4Reader, failRead } from './lib/tier4-read.mjs';
 
 const HOUR = 3600_000;
@@ -11,6 +13,8 @@ export const targets = [
   'engine.synk_academy_towns', 'engine.synk_academy_town_memberships', 'engine.synk_academy_town_activity',
   'ops.synkbrief_drive_sync_state',
 ];
+export const retiredTargets = targets.slice(0, 6);
+export const conditionalTargets = ['ops.synkbrief_drive_sync_state'];
 // 읽기 전용 관리 역할은 상태 함수를 실행하지 못하므로 c21 상태 함수의 SELECT만 사용한다.
 // 원본 행을 읽지 않고 관측 당시 통계와 권한을 대조한다.
 export const statusSql = `with sample as (
@@ -65,22 +69,54 @@ export const logSql = `select count() as events, uniqExact(toStartOfHour(timesta
   from logs where source='postgres_logs'`;
 
 const count = x => Number.isSafeInteger(x) && x >= 0;
-export async function checkLogs(logs, start, end) {
-  const report = { windows: 0, gaps: 0, pending: 0, errors: 0, denied: 0 };
-  // 관리 API는 최대 24시간. 보존 기한으로 사라진 자료와 빈 시간대를 구분한다.
+const epoch = value => typeof value === 'string' ? Date.parse(value) : value;
+const validLog = (r, duration) => [r?.events, r?.hours, r?.errors, r?.denied].every(count)
+  && r.events >= r.hours && r.hours <= Math.ceil(duration / HOUR);
+
+export function logReceipt(row) {
+  const from = epoch(row?.from), to = epoch(row?.to);
+  if (!count(from) || !count(to) || from >= to || to - from > DAY ||
+      !validLog(row, to - from)) throw Error('TIER4_EVIDENCE_INVALID');
+  const { events, hours, errors, denied } = row;
+  return { from, to, events, hours, errors, denied };
+}
+
+// 시작·끝이 모두 일치하는 영수증만 이어 붙인다. 조회 실패나 실측 오류는 보관본으로 지우지 않는다.
+function archivedLog(windows, from, to) {
+  const total = { events: 0, hours: 0, errors: 0, denied: 0 };
+  let cursor = from;
+  for (const w of windows) {
+    if (w.from < from || w.to > to) continue;
+    if (w.from !== cursor || !w.hours) return null;
+    for (const key of Object.keys(total)) total[key] += w[key];
+    cursor = w.to;
+  }
+  return cursor === to && validLog(total, to - from) ? total : null;
+}
+
+export async function checkLogs(logs, start, end, archivedWindows = []) {
+  const report = { windows: 0, gaps: 0, pending: 0, errors: 0, denied: 0, quietHours: 0, restored: 0 };
+  const archive = archivedWindows.map(logReceipt).sort((a, b) => a.from - b.from);
   for (let i = Math.floor(start / HOUR) * HOUR; i < end; i += DAY) {
     const until = Math.min(i + DAY, end);
     report.windows++;
     const r = await logs(logSql, i, until);
-    if (![r?.events, r?.hours, r?.errors, r?.denied].every(count) || r.events < r.hours)
-      throw Error('TIER4_LOGS_INCOMPLETE');
-    report.errors += r.errors;
-    report.denied += r.denied;
     const hours = (until - i) / HOUR;
-    if (r.hours !== Math.ceil(hours)) {
-      if (!Number.isInteger(hours) && r.hours === Math.floor(hours)) report.pending++;
-      else report.gaps++;
-    }
+    if (!validLog(r, until - i)) throw Error('TIER4_LOGS_INCOMPLETE');
+    const saved = archivedLog(archive, i, until);
+    // 전체를 복원하기 부족한 영수증이라도 이미 확인한 오류를 지울 수 없다.
+    const overlap = archive.filter(w => w.to > i && w.from < until);
+    report.errors += Math.max(r.errors, overlap.reduce((n, w) => n + w.errors, 0));
+    report.denied += Math.max(r.denied, overlap.reduce((n, w) => n + w.denied, 0));
+    if (r.hours === Math.ceil(hours)) continue;
+    // 24시간 밖의 잘린 조회를 유휴 시간으로 처리하면 보존 만료가 가려진다.
+    if (i < end - DAY && saved && (r.hours > 0 || r.events === 0)) {
+      report.restored++;
+      report.quietHours += Math.ceil(hours) - saved.hours;
+    } else if (r.hours > 0 && i >= end - DAY) {
+      report.quietHours += Math.ceil(hours) - r.hours;
+    } else if (!r.hours && !Number.isInteger(hours) && Math.floor(hours) === 0) report.pending++;
+    else report.gaps++;
   }
   return report;
 }
@@ -113,7 +149,8 @@ export function walDependency() {
 
 export function exitFor(report) { return report.decision === 'REVIEW' ? 0 : 1; }
 
-export async function retirement({ query, logs }, evidence = [], isImported = walDependency) {
+export async function retirement({ query, logs }, evidence = [], isImported = walDependency, archivedWindows = []) {
+  if (!Array.isArray(evidence)) ({ evidence, logWindows: archivedWindows } = parseEvidence(evidence));
   const [{ status } = {}] = await query(statusSql);
   const now = Date.parse(status?.checked_at);
   const rows = status?.tables;
@@ -123,23 +160,54 @@ export async function retirement({ query, logs }, evidence = [], isImported = wa
   const due = rows.map(r => Date.parse(r.due_at));
   if (times.some((t, i) => !(t <= now && due[i] - t === 168 * HOUR)) || Math.max(...times) - Math.min(...times) > HOUR)
     throw Error('TIER4_WATCH_INTERVAL_INVALID');
-  const tables = rows.map((r, i) => ({
-    table: r.table_reg, reads: r.read_delta, writes: r.write_delta, grants: r.non_owner_grant_leaks,
-    statsValid: r.track_counts_on === true && r.stats_reset_valid === true,
-    active: r.quarantine_active === true, due: r.due_at,
-    ok: r.drop_eligible === true && now >= due[i] && r.quarantine_active === true &&
-      r.track_counts_on === true && r.stats_reset_valid === true &&
-      r.read_delta === 0 && r.write_delta === 0 && r.non_owner_grant_leaks === 0,
-  }));
-  const log = await checkLogs(logs, Math.min(...times), now);
+  const tables = rows.map((r, i) => {
+    const active = r.quarantine_active === true;
+    const statsValid = r.track_counts_on === true && r.stats_reset_valid === true;
+    const intact = now >= due[i] && active && statsValid && r.non_owner_grant_leaks === 0;
+    const ok = r.drop_eligible === true && intact && r.read_delta === 0 && r.write_delta === 0;
+    const isConditional = conditionalTargets.includes(r.table_reg);
+    return {
+      table: r.table_reg, reads: r.read_delta, writes: r.write_delta, grants: r.non_owner_grant_leaks,
+      group: retiredTargets.includes(r.table_reg) ? 'retired_genie_town' : 'conditional_drive_sync',
+      statsValid, active, due: r.due_at, ok,
+      retainedActive: isConditional && !ok && intact && count(r.read_delta) && count(r.write_delta),
+    };
+  });
+  const log = await checkLogs(logs, Math.min(...times), now, archivedWindows);
   const fallbacks = fallbackStatus(evidence, now);
-  const database = status.all_drop_eligible === true && tables.every(x => x.ok) &&
-    log.windows > 0 && log.gaps === 0 && log.pending === 0 && log.errors === 0 && log.denied === 0;
+  const logsClear = log.windows > 0 && log.gaps === 0 && log.pending === 0 && log.errors === 0 && log.denied === 0;
+  const database = status.all_drop_eligible === true && tables.every(x => x.ok) && logsClear;
+  const retiredDatabase = logsClear && tables.every(x => x.ok || x.retainedActive);
+  const dropEligibleTables = tables.filter(x => x.ok).map(x => x.table);
+  const retainActiveTables = tables.filter(x => x.retainedActive).map(x => x.table);
   const usageClear = fallbacks.every(x => x.complete && x.uses === 0);
-  // 폴백 파일에 네이티브 배분과 복구 진입점도 함께 있다. 실제 import가 남았으면 통째로 없앨 수 없다.
   const walStillImported = isImported() !== false;
-  return { checkedAt: status.checked_at, reviewOnly: true, database, tables, log, fallbacks, usageClear, walStillImported,
-    decision: database && usageClear && !walStillImported ? 'REVIEW' : 'HOLD' };
+  return { checkedAt: status.checked_at, reviewOnly: true, database, retiredDatabase, dropEligibleTables,
+    retainActiveTables, tables, log, fallbacks, usageClear, walStillImported,
+    decision: (database || retiredDatabase) && usageClear && !walStillImported ? 'REVIEW' : 'HOLD' };
+}
+
+export const evidenceFile = path.join(os.homedir(), 'SYNK_보안', '폴백관측_일별집계.json');
+export const evidenceSchema = 'synk-fallback-evidence/v1';
+
+export function parseEvidence(input) {
+  const data = Array.isArray(input) ? { evidence: input, logWindows: [] } : input;
+  if ((data?.schema !== undefined && data.schema !== evidenceSchema) || !Array.isArray(data?.evidence)
+      || !Array.isArray(data.logWindows)) throw Error('TIER4_EVIDENCE_INVALID');
+  for (const r of data.evidence) {
+    const day = Date.parse(r?.date + 'T00:00:00Z');
+    if (!sources.includes(r?.source) || !Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== r.date ||
+        ![r.native, r.fallback, r.coveredSeconds].every(count) || r.coveredSeconds > 86400) throw Error('TIER4_EVIDENCE_INVALID');
+  }
+  return { evidence: data.evidence, logWindows: data.logWindows.map(logReceipt) };
+}
+
+export function readEvidence(file = evidenceFile, optional = false) {
+  try { return parseEvidence(JSON.parse(fs.readFileSync(file, 'utf8'))); }
+  catch (e) {
+    if (optional && e.code === 'ENOENT') return { evidence: [], logWindows: [] };
+    throw Error('TIER4_EVIDENCE_INVALID');
+  }
 }
 
 if (typeof import.meta.main !== 'boolean') throw Error('TIER4_NODE_RUNTIME_UNSUPPORTED');
@@ -147,9 +215,8 @@ if (import.meta.main) {
   try {
     const args = process.argv.slice(2);
     if (args.length && (args.length !== 2 || args[0] !== '--관측')) throw Error('TIER4_BAD_ARGS');
-    const evidence = args.length ? JSON.parse(fs.readFileSync(args[1], 'utf8')) : [];
-    if (!Array.isArray(evidence)) throw Error('TIER4_EVIDENCE_INVALID');
-    const report = await retirement(tier4Reader(), evidence);
+    const { evidence, logWindows } = readEvidence(args[1], !args.length);
+    const report = await retirement(tier4Reader(), evidence, walDependency, logWindows);
     console.log(JSON.stringify(report, null, 2));
     process.exitCode = exitFor(report);
   } catch (e) { failRead(e); }

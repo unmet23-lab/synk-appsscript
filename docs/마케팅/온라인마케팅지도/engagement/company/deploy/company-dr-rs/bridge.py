@@ -1,5 +1,6 @@
 """Shared launcher. No PATH search, inherited credentials or retry after a native rejection."""
 from contextlib import contextmanager
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -9,6 +10,8 @@ import re
 import stat
 import subprocess
 import sys
+import tempfile
+import time
 
 SYSTEM = Path('/opt/synk/company-dr')
 HERE = Path(__file__).resolve().parent
@@ -122,7 +125,111 @@ class Native:
             return self.finish(proc, timeout)
 
 
+SOURCE = 'company/dr-python'
+DAY_MS = 86_400_000
+
+
+def _telemetry_dir():
+    override = os.environ.get('SYNK_DR_TELEMETRY_DIR')
+    if override:
+        return Path(override)
+    ops = Path('/var/lib/synk-company-ops')
+    if sys.platform == 'linux' and os.geteuid() == 0 and ops.is_dir():
+        return ops / 'dr-telemetry'
+    return None
+
+
+def _date(ms):
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).date().isoformat()
+
+
+def _read_day(root, date):
+    target = root / ('dr-' + date + '.json')
+    try:
+        info = checked(target)
+    except FileNotFoundError:
+        return None
+    if info.st_nlink != 1 or info.st_size > 4096:
+        raise ValueError('INVALID_DR_TELEMETRY')
+    row = json.loads(target.read_text(encoding='utf8'))
+    if (row['source'] != SOURCE or row['date'] != date or
+            any(type(row[k]) is not int or row[k] < 0 for k in
+                ('native', 'fallback', 'firstObservedAtMs', 'lastObservedAtMs')) or
+            row['firstObservedAtMs'] > row['lastObservedAtMs'] or
+            any(_date(row[k]) != date for k in ('firstObservedAtMs', 'lastObservedAtMs'))):
+        raise ValueError('INVALID_DR_TELEMETRY')
+    return row
+
+
+def record_usage(engine, now_ms=None):
+    """Count real dispatches only. Telemetry must never change the outcome of DR."""
+    try:
+        root = _telemetry_dir()
+        if root is None or engine not in ('native', 'fallback'):
+            return
+        now = time.time_ns() // 1_000_000 if now_ms is None else now_ms
+        date = _date(now)
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        checked(root, directory=True)
+        flags = os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+        with os.fdopen(os.open(root / '.lock', flags, 0o600), 'r+b') as lock:
+            info = os.fstat(lock.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                return
+            if WINDOWS:
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            row = _read_day(root, date) or {
+                'date': date, 'source': SOURCE, 'native': 0, 'fallback': 0,
+                'firstObservedAtMs': now, 'lastObservedAtMs': now,
+            }
+            row[engine] += 1
+            row['firstObservedAtMs'] = min(row['firstObservedAtMs'], now)
+            row['lastObservedAtMs'] = max(row['lastObservedAtMs'], now)
+            fd, temp = tempfile.mkstemp(dir=root)
+            try:
+                with os.fdopen(fd, 'w', encoding='utf8') as out:
+                    json.dump(row, out)
+                    out.flush()
+                    os.fsync(out.fileno())
+                os.replace(temp, root / ('dr-' + date + '.json'))
+            finally:
+                Path(temp).unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
+def read_evidence(now_ms=None):
+    """Read UTC days without creating files or dispatching a backup."""
+    root = _telemetry_dir()
+    if root is None or not root.exists():
+        return []
+    checked(root, directory=True)
+    now = time.time_ns() // 1_000_000 if now_ms is None else now_ms
+    uptime = float(Path('/proc/uptime').read_text().split()[0]) if sys.platform == 'linux' else time.monotonic()
+    boot = now - int(uptime * 1000)
+    evidence = []
+    for i in range(20, -1, -1):
+        start = (now // DAY_MS - i) * DAY_MS
+        row = _read_day(root, _date(start))
+        if not row or row['lastObservedAtMs'] > now or not (row['native'] or row['fallback']):
+            continue
+        seconds = max(0, (min(now, start + DAY_MS) - max(boot, start)) // 1000)
+        evidence.append({k: row[k] for k in ('source', 'date', 'native', 'fallback')} |
+                        {'coveredSeconds': seconds})
+    return evidence
+
+
 def resolve(mode, error):
+    native = _resolve(mode, error)
+    record_usage('native' if native is not None else 'fallback')
+    return native
+
+
+def _resolve(mode, error):
     machine = platform.machine().lower()
     arch = {'amd64': 'x64', 'x86_64': 'x64', 'aarch64': 'arm64'}.get(machine, machine)
     key = sys.platform + '-' + arch

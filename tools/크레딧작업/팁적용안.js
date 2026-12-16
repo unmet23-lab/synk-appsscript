@@ -191,7 +191,7 @@ function L0팁분류(row, 재료) {
   else if (AI팁낱말.test(글)) 종류 = 'AI 작업 팁';
   else if (도구낱말.test(글)) 종류 = '도구·서비스';
   const 동결 = 동결낱말.test(글);
-  return { row: 줄.row, 게시물ID: 줄.게시물ID, 종류, 동결, 표시: 동결 ? '기각 후보(동결 영역)' : '', 호스트 };
+  return { row: 줄.row, 게시물ID: 줄.게시물ID, 종류, 동결, 결정판단: 동결 ? '기각' : null, 표시: 동결 ? '기각 후보(동결 영역)' : '', 호스트 };
 }
 
 const L1팁선택지 = Object.freeze({ 시안: '확실히 좋아 시안까지 만들 만함', 기록: '적당히 좋아 카드로만 남길 만함', 기각: 'SYNK에 맞지 않거나 이미 더 나은 방식이 있음' });
@@ -263,7 +263,28 @@ function 트리아지힌트글(힌트) {
   return 줄.length ? `사전 분류 힌트(규칙 · 1차 판단모델 추정이다. 최종 판단은 직접 한다):\n${줄.join('\n')}` : '';
 }
 
+// 시트에 반영한 사람의 선택만 정답으로 쓴다. 카드 내용이나 게시물 식별자는 보내지 않는다.
+async function 포집팁사람확정({ 게시물ID, 장부줄, 카드, 사람상태, spoolDir } = {}) {
+  try {
+    const humanToken = 사람상태 === '버림' ? 'reject' : ['적용 중', '적용함'].includes(사람상태) ? 'draft' : null;
+    if (!humanToken || !게시물ID || !장부줄 || (장부줄.게시물ID && 장부줄.게시물ID !== 게시물ID)) return;
+    const 판단 = require('../팁장부동기.js').줄만들기(장부줄, 카드).verdict || 장부줄.판단;
+    if (!Object.hasOwn(팁선택토큰, 판단)) return;
+    const aiToken = 팁선택토큰[판단];
+    const { 특징 } = 팁입력({ ...장부줄, 제목: 장부줄.제목 || 장부줄.요약 });
+    const candidateActions = Object.values(팁선택토큰);
+    return await require('../lib/고유학습포집.js').captureTasteDiff({
+      spoolDir, source: 'tip_triage', businessUnit: 'SHIFT', taskSignature: 'motif.tip_triage.verdict',
+      actorRole: 'FOUNDER_DIRECTOR', verifiedByTest: true, stateSnapshot: 특징, candidateActions,
+      aiDraftPayload: { choice: aiToken }, humanFinalPayload: { choice: humanToken },
+      rejectedAlternatives: candidateActions.filter(c => c !== humanToken),
+      privateSeed: true, seed: JSON.stringify(['tip_human', 게시물ID, 특징, aiToken, humanToken]),
+    });
+  } catch { return { ok: false, reason: 'CAPTURE_FAILED' }; }
+}
+
 module.exports = {
+  포집팁사람확정,
   설명: '팁 장부 새 줄 → 시안 · 기록 · 기각 판단과 참고 카드',
   모델: 'claude-opus-5-5',
   // 11-16 유호님 「지금 high로」 — 10-16부터 max였다. 지도 · 장면 판으로 읽을 양을 줄인 뒤 생각 깊이도 한 단 낮춘다(모델은 Opus 5.5 그대로).
@@ -439,10 +460,13 @@ ${자료.트리아지힌트 && 트리아지힌트글(자료.트리아지힌트) 
       기록한.push(줄);
       try {
         await require('../lib/고유학습포집.js').capturePrivateDecision(() => {
-          const { 특징 } = 팁입력(요청한.get(행), 재료표.get(행), 자료.트리아지힌트?.[행]?.L0);
+          const l0 = 자료.트리아지힌트?.[행]?.L0;
+          const 동결기각 = l0?.동결 === true && l0?.결정판단 === '기각' && 줄.판단 === '기각';
+          const { 특징 } = 팁입력(요청한.get(행), 재료표.get(행), l0);
           return {
             source: 'tip_triage', businessUnit: 'SHIFT', taskSignature: 'motif.tip_triage.verdict',
-            executionLayer: 'L2_SYSTEM2_LLM', provider: 'claude-tip-judge', seed: 'tip_triage:' + 게시물ID,
+            executionLayer: 동결기각 ? 'L0_CODE' : 'L2_SYSTEM2_LLM',
+            provider: 동결기각 ? 'shift-deterministic-triage' : 'claude-tip-judge', seed: 'tip_triage:' + 게시물ID,
             stateSnapshot: 특징,
             candidateActions: Object.values(팁선택토큰), chosenAction: { choice: 팁선택토큰[줄.판단] },
           };

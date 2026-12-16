@@ -255,6 +255,7 @@ dependencies = [
  "chrono",
  "cortex-core",
  "cortex-wal",
+ "icu_normalizer",
  "regex",
  "serde",
  "serde_json",

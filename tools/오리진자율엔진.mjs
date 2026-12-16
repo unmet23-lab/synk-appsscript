@@ -842,6 +842,7 @@ export async function main(argv, { log = console.log, env = process.env, now = D
       const admittedCount = r.decisions.filter(d => d.status === 'ADMITTED').length;
       const approvalRequiredCount = r.decisions.filter(d => d.status === 'APPROVAL_REQUIRED' || d.status === 'APPROVAL_REQUIRED_DEFERRED').length;
       const route = approvalRequiredCount ? 'require_owner_approval' : admittedCount ? 'admit_autonomous' : 'idle_no_proposal';
+      const slot = new Date(new Date(now).getTime() + 9 * 3600_000).getUTCHours() < 12 ? 'am' : 'pm';
       const digest = sha256Hex(JSON.stringify(r.decisions.map(d => [d.cycle, d.status, d.ledger_key || ''])));
       capture.captureDecisionTrace({
         spoolDir, source: 'origin_autonomy_v3', businessUnit: 'CORE_OPS', taskSignature: 'motif.origin_autonomy.cycle',
@@ -849,7 +850,7 @@ export async function main(argv, { log = console.log, env = process.env, now = D
         stateSnapshot: { day: r.day, totalDecisions: r.decisions.length, droppedCount: r.dropped.length },
         candidateActions: ['admit_autonomous', 'require_owner_approval', 'idle_no_proposal'],
         chosenAction: { route, admittedCount, approvalRequiredCount },
-        seed: `motif:origin_autonomy:${r.day}:${digest}`,
+        seed: `motif:origin_autonomy:${r.day}:${slot}:${digest}`,
       });
       await capture.flushLearningCaptures();
     } catch { /* 결정 로그는 이미 기록했다. */ }

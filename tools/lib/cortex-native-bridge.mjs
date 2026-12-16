@@ -3,5 +3,5 @@ import bridge from './cortex-native-bridge.cjs';
 export const {
   parseNativeMode, platformKey, defaultNativeBinDir, hashedBinaryName, verifyPinnedBinary,
   pruneOldNativeBinaries, runNativeCommand, runNativeCommandSync, normalizeParityOutput, nativeResult,
-  openIsolationStream, getNativeUsageStats, verifyForCommand,
+  openIsolationStream, getNativeUsageStats, verifyForCommand, resolveWalTelemetryDir, recordWalTelemetry,
 } = bridge;

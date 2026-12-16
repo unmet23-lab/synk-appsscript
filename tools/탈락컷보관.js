@@ -200,12 +200,15 @@ function 취향포집(item, opts = {}) {
   try {
     return require('./lib/고유학습포집.js').captureTasteDiff({
       source: 'rejected_cut_bank', businessUnit: 'CONTENTS', taskSignature: `taste.rejected_cut.${item.결함}`,
-      stateSnapshot: { id: item.id, 편: item.편, 결함: item.결함, 목적: item.목적, 출처: item.출처 },
-      aiDraftPayload: { beforePath: item.이전, defect: item.결함, piece: item.편 },
-      humanFinalPayload: { afterPath: item.이후, directionNote: item.연출메모, purpose: item.목적 },
-      rejectedAlternatives: [item.이전],
-      // 결정 당시 후보 컷 — 탈락 컷과 살린 컷의 경로
-      candidateActions: [item.이전, item.이후].filter(Boolean),
+      stateSnapshot: {
+        id: /^C\d{8}$/.test(item.id) ? crypto.createHash('sha256').update(item.id).digest('hex') : item.id,
+        편: item.편, 결함: item.결함, 목적: item.목적, 출처: item.출처,
+        category: item.목적 === 'pulse' ? 'content' : 'quality', enforce: item.출처 === '자체작', defectCount: 1, passed: false,
+      },
+      aiDraftPayload: { choice: 'accept', beforePath: item.이전, defect: item.결함, piece: item.편 },
+      humanFinalPayload: { choice: 'reject', afterPath: item.이후, directionNote: item.연출메모, purpose: item.목적 },
+      rejectedAlternatives: ['accept'],
+      candidateActions: ['accept', 'reject'],
       tags: [item.결함, item.목적, item.출처],
       seed: `rejected_cut:${item.id}`,
       ...(opts.spoolDir ? { spoolDir: opts.spoolDir } : {}),

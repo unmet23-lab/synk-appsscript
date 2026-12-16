@@ -34,7 +34,7 @@ const {
   isolateFile, applyInheritedDacl, acquireWalLock, releaseWalLock, protectRunDir,
   daclOnlyOwner, fsyncDir, commitWithWal, recoverOrRollbackWal, bridgeSpec, bridgeManifestOk,
   compileBridgeBytes,
-} = require('./worker-loop/win32-wal-legacy.cjs');
+} = require('./worker-loop/wal-bridge.cjs');
 const {
   childEnv, runWorkerReviewLoop, safeCleanupOwnedDir,
 } = require('./worker-loop/runner.cjs');

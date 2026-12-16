@@ -1069,7 +1069,15 @@ async function 한번(옵션 = {}) {
           }
           if (답.남김) { 결과.남김++; 결과.장부오류 = 답.남김; continue; }
           results.push(답);
-          if (답.outcome === 'applied') 결과.옮김++; else 결과.어긋남++;
+          if (답.outcome === 'applied') {
+            결과.옮김++;
+            try {
+              const 장부줄 = 장부줄들.find(r => Number(r.row) === Number(요청.row) && r.게시물ID === 요청.postId);
+              if (장부줄) await require('./크레딧작업/팁적용안.js').포집팁사람확정({
+                게시물ID: 요청.postId, 장부줄, 카드: 카드찾기(합친, 장부줄.카드), 사람상태: 요청.to, spoolDir: 옵션.spoolDir,
+              });
+            } catch { /* 포집 오류와 장부 정산은 분리한다. */ }
+          } else 결과.어긋남++;
           if (results.length >= 10 && i < requests.length - 1) await 결정정산하기();
         }
         // 열쇠가 틀렸으면 5(열쇠 문제), 그 밖에 장부가 쓰지 못했으면 1. 줄은 그대로 올린다.

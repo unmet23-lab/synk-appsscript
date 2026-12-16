@@ -1054,7 +1054,7 @@ async function serve(options, errors) {
         result = inspect(options, ['check 한 줄만 입력하세요.']);
       } else {
         try {
-          if (process.platform === 'win32' && stream === undefined) stream = bridge.openIsolationStream();
+          if (stream === undefined) stream = bridge.openIsolationStream();
           result = stream ? checkedReport(await stream.scan(payload)) : inspect(options, []);
         } catch (e) {
           // No second native submission. Only a read-only auto check may run

@@ -267,15 +267,15 @@ test('야간QA점검: 기본 경로는 %LOCALAPPDATA%\\synk\\nightly-qa\\latest.
 
 /* ── 서버 단위 ─────────────────────────────────────────────────────── */
 
-test('목록 · 단위: nightly-qa는 synk-auto로 매일 03:30 KST, 자격 없이 exports/qa만 쓰고 Playwright 자리를 받는다', async () => {
+test('목록 · 단위: nightly-qa는 synk-auto로 매일 03:30 KST, 자격 없이 exports/qa와 exports/telemetry에 쓰고 Playwright 자리를 받는다', async () => {
   const u = JSON.parse(읽(path.join(AUTO, '목록.json'))).units.find((x) => x.id === 'nightly-qa');
-  assert.deepEqual(u, { id: 'nightly-qa', unit: 'synk-auto-nightly-qa', title: '클라우드 야간 공개 화면 QA', user: 'synk-auto', kst: '매일 03:30', calendar: ['*-*-* 03:30:00 Asia/Seoul'], timeoutMin: 15, memoryMax: '2G', credentials: [], maxAgeHours: 36, exports: ['qa/'], replaces: [] });
+  assert.deepEqual(u, { id: 'nightly-qa', unit: 'synk-auto-nightly-qa', title: '클라우드 야간 공개 화면 QA', user: 'synk-auto', kst: '매일 03:30', calendar: ['*-*-* 03:30:00 Asia/Seoul'], timeoutMin: 15, memoryMax: '2G', credentials: [], maxAgeHours: 36, exports: ['qa/', 'telemetry/'], replaces: [] });
   const { 단위들 } = await import(new URL('../tools/자동화서버/단위만들기.mjs', import.meta.url).href);
   const files = 단위들();
   const s = files['synk-auto-nightly-qa.service'];
   assert.match(s, /^User=synk-auto$/m);
   assert.match(s, /^ExecStart=\/opt\/synk-auto\/bin\/node \/opt\/synk-auto\/app\/tools\/자동화서버\/bin\/실행\.mjs nightly-qa$/m);
-  assert.match(s, /^ReadWritePaths=\/srv\/synk-auto\/state \/srv\/synk-auto\/repo \/srv\/synk-auto\/exports\/qa$/m);
+  assert.match(s, /^ReadWritePaths=\/srv\/synk-auto\/state \/srv\/synk-auto\/repo \/srv\/synk-auto\/exports\/qa \/srv\/synk-auto\/exports\/telemetry$/m);
   assert.match(s, /^Environment=PLAYWRIGHT_BROWSERS_PATH=\/opt\/synk-auto\/playwright$/m);
   assert.doesNotMatch(s, /LoadCredential/);
   assert.match(files['synk-auto-nightly-qa.timer'], /^OnCalendar=\*-\*-\* 03:30:00 Asia\/Seoul$/m);

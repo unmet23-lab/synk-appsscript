@@ -14,6 +14,8 @@ BASE=synk-auto
 AGENT=synk-auto-agent
 MAIL=synk-auto-mail
 SHARED=synk-auto-shared
+SPOOL_GROUP=synk-auto-spool
+SOVEREIGN_USER=synk-auto-sovereign
 EXPORT_GROUP=synk-auto-export
 PULL_USER=synk-auto-pull
 PULL_HOME=/var/lib/synk-auto-pull
@@ -34,12 +36,13 @@ cmd=${1:-}
 
 timers() { find "$UNITS" -maxdepth 1 \( -name 'synk-auto-*.timer' -o -name 'synk-auto-*.path' \) -printf '%f\n' 2>/dev/null | sort || true; }
 
-# 세 사용자를 나눈다(GA2): 가벼운 일 synk-auto, Claude가 도는 synk-auto-agent, 메일만 보는 synk-auto-mail. sudo · docker 그룹에는 넣지 않는다.
+# 일반 작업, Claude, 메일, 정책 검증 계정을 나눈다. sudo와 docker 그룹에는 넣지 않는다.
 # 공유 그룹은 단위의 SupplementaryGroups로만 준다. 내보내기 읽기 그룹에는 PC 받기만 하는 synk-auto-pull 하나만 넣는다(GC2).
 ensure_users() {
   local g u
   for g in "$SHARED" "$EXPORT_GROUP"; do getent group "$g" >/dev/null || groupadd --system "$g"; done
-  for u in "$BASE" "$AGENT" "$MAIL"; do
+  getent group "$SPOOL_GROUP" >/dev/null || groupadd --system "$SPOOL_GROUP"
+  for u in "$BASE" "$AGENT" "$MAIL" "$SOVEREIGN_USER"; do
     id -u "$u" >/dev/null 2>&1 || useradd --system --user-group --home-dir "/var/lib/$u" --create-home --shell /usr/sbin/nologin "$u"
     install -d -o "$u" -g "$u" -m 0700 "/var/lib/$u"
   done
@@ -93,7 +96,52 @@ ensure_native_bin() {
 ensure_sovereign_dir() {
   [ -L "$ROOT" ] && die "SOVEREIGN_ROOT_LINK"
   [ -L "$ROOT/sovereign" ] && die "SOVEREIGN_DIR_LINK"
-  install -d -o root -g root -m 0755 "$ROOT/sovereign"
+  install -d -o "$SOVEREIGN_USER" -g root -m 0755 "$ROOT/sovereign"
+}
+
+# 이전 서비스 홈은 그대로 잠가 둔다. 기존 이름과 충돌하면 어느 쪽도 덮지 않는다.
+migrate_agent_spool() {
+  local home="/var/lib/$AGENT" box="$ROOT/data/ledger-spool-agent"
+  runuser -u "$AGENT" -g "$SPOOL_GROUP" -- python3 -I -B - "$home" "$box" <<'PY'
+import os, stat, sys
+from pathlib import Path
+
+home, box = map(Path, sys.argv[1:])
+old = home / 'SYNK_보안' / '원장스풀'
+for sub in ('', 'deferred', 'quarantine'):
+    src, dest = old / sub, box / sub
+    if box.is_symlink() or dest.is_symlink() or not dest.is_dir():
+        raise SystemExit('SPOOL_DIR_INVALID')
+    if any(p.is_symlink() for p in (home, old.parent, old, src)) or not src.is_dir():
+        continue
+    for file in src.glob('seg-*.jsonl'):
+        target = dest / file.name
+        if os.path.lexists(target) or not stat.S_ISREG(file.lstat().st_mode):
+            continue
+        try:
+            fd = os.open(file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            continue
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid():
+                continue
+            if info.st_gid != os.getegid():
+                os.fchown(fd, -1, os.getegid())
+            os.fchmod(fd, 0o660)
+            # link는 경합 중에도 기존 목적지를 덮지 않는다. 열린 파일과 같을 때만 원본을 뗀다.
+            try:
+                os.link(file, target, follow_symlinks=False)
+            except FileExistsError:
+                continue
+            if not os.path.samestat(info, target.lstat()):
+                target.unlink()
+                continue
+        finally:
+            os.close(fd)
+        if os.path.samestat(info, file.lstat()):
+            file.unlink()
+PY
 }
 
 # 폴더는 tmpfiles 한 장으로 정한다. 부모는 root 것으로 두어 한 서비스 사용자가 다른 사용자의 칸을 바꿔치지 못하게 한다.
@@ -109,7 +157,7 @@ ensure_dirs() {
 # SYNK 자동화 서버(tools/자동화서버/서버준비.sh가 쓴다). 고치지 말고 설치.mjs --실행으로 다시 쓴다.
 d $ROOT 0751 root $SHARED -
 d $ROOT/bin 0755 root root -
-d $ROOT/sovereign 0755 root root -
+d $ROOT/sovereign 0755 $SOVEREIGN_USER root -
 d $ROOT/repo 2750 $BASE $SHARED -
 d $ROOT/state 2770 root $SHARED -
 d $ROOT/state/runs 2770 root $SHARED -
@@ -125,6 +173,12 @@ d $ROOT/data/path-refresh 0750 $AGENT $AGENT -
 d $ROOT/data/autonomy 0750 $BASE $BASE -
 d $ROOT/data/frontier 0750 $BASE $BASE -
 d $ROOT/data/ledger-spool 0750 $BASE $BASE -
+d $ROOT/data/ledger-spool-agent 2770 $AGENT $SPOOL_GROUP -
+d $ROOT/data/ledger-spool-agent/deferred 2770 $AGENT $SPOOL_GROUP -
+d $ROOT/data/ledger-spool-agent/quarantine 2770 $AGENT $SPOOL_GROUP -
+d $ROOT/state/telemetry 0700 $BASE $BASE -
+d $ROOT/state/telemetry/wal 0700 $BASE $BASE -
+d $ROOT/exports/telemetry 2750 $BASE $EXPORT_GROUP -
 d $ROOT/work 0700 $AGENT $AGENT -
 d $ROOT/exports 0751 root $EXPORT_GROUP -
 d $ROOT/exports/patches 2750 $AGENT $EXPORT_GROUP 60d
@@ -143,7 +197,8 @@ r! $ROOT/state/*.lock.reap
 EOF
   mv -f /etc/tmpfiles.d/synk-auto.conf.new /etc/tmpfiles.d/synk-auto.conf
   systemd-tmpfiles --create /etc/tmpfiles.d/synk-auto.conf
-  # 세 사용자가 함께 덧붙이는 기록. 먼저 만들어 두어 누가 처음 쓰든 막히지 않게 한다(CC4).
+  migrate_agent_spool
+  # 서비스 계정들이 함께 덧붙이는 기록. 먼저 만들어 두어 누가 처음 쓰든 막히지 않게 한다(CC4).
   [ -L "$ROOT/state/history.jsonl" ] && die "고리가 끼어 있다: $ROOT/state/history.jsonl"
   if [ ! -e "$ROOT/state/history.jsonl" ]; then install -o root -g "$SHARED" -m 0660 /dev/null "$ROOT/state/history.jsonl"; else chown -h "root:$SHARED" "$ROOT/state/history.jsonl"; chmod 0660 "$ROOT/state/history.jsonl"; fi
   if [ -d "$ROOT/repo/.git" ]; then
@@ -1282,7 +1337,7 @@ run_now() {
 status_all() {
   local u n f
   say "== 사용자"
-  for u in "$BASE" "$AGENT" "$MAIL" "$PULL_USER"; do printf '%s: %s\n' "$u" "$(id "$u" 2>/dev/null || echo 없음)"; done
+  for u in "$BASE" "$AGENT" "$MAIL" "$SOVEREIGN_USER" "$PULL_USER"; do printf '%s: %s\n' "$u" "$(id "$u" 2>/dev/null || echo 없음)"; done
   printf '%s: %s\n' "$EXPORT_GROUP" "$(getent group "$EXPORT_GROUP" | cut -d: -f3,4 || echo 없음)"
   if [ -s "$PULL_HOME/.ssh/authorized_keys" ]; then say "받기 열쇠: 있음 $(stat -c '%a %U:%G' "$PULL_HOME/.ssh/authorized_keys")"; else say "받기 열쇠: 없음(--받기열쇠)"; fi
   say "== 폴더"
@@ -1343,7 +1398,7 @@ install_sovereign() {
       try {
         try {
           fs.writeFileSync(fd, bytes);
-          if (process.getuid?.() === 0) fs.fchownSync(fd, 0, 0);
+          if (process.getuid?.() === 0) fs.fchownSync(fd, fs.lstatSync(dir).uid, 0);
           if (process.platform !== "win32") fs.fchmodSync(fd, 0o644);
           fs.fsyncSync(fd);
         } finally { fs.closeSync(fd); }
@@ -1415,7 +1470,7 @@ deploy_all() {
 case "$cmd" in
   deploy)         install_lock; deploy_all "$@" ;;
   install-native) install_lock; install_native "$@" ;;
-  install-sovereign) exec 8>/run/synk-auto-sovereign.lock; flock -w 30 8 || die "SOVEREIGN_LOCKED"; install_sovereign ;;
+  install-sovereign) exec 8>/run/synk-auto-sovereign.lock; flock -w 30 8 || die "SOVEREIGN_LOCKED"; ensure_sovereign_dir; exec 9<"$ROOT/sovereign"; flock -w 30 9 || die "SOVEREIGN_LOCKED"; install_sovereign ;;
   install-creds)  install_lock; install_creds ;;
   install-pull-key) install_lock; install_pull_key ;;
   host-key)       host_key ;;

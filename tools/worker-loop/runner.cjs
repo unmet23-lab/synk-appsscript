@@ -14,7 +14,7 @@ const {
 const {
   labelLowIntegrity, win32Isolate, DEFAULT_BRIDGE_ROOT, lowIntegrityHelper, walDirFor,
   acquireWalLock, releaseWalLock, writeJsonSync, protectRunDir, commitWithWal, SimulatedCrash,
-} = require('./win32-wal-legacy.cjs');
+} = require('./wal-bridge.cjs');
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');

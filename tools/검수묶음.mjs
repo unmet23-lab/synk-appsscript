@@ -3495,7 +3495,10 @@ export function 검수확인(folderOrId, { 저장소 = null } = {}) {
 // Fail-Open: 어떤 실패도 던지지 않고 판정 결과 · 종료 코드 · 증명을 바꾸지 않는다. 파일 원문은 싣지 않고 경로와 SHA256만 싣는다.
 const 고리이름 = g => (typeof g === 'string' ? g : g?.이름 ?? null);
 const 최종파일상한 = 40;
-const 최종파일바이트예산 = 12_000;   // chosen_action 16,384바이트 한도에서 끝고리 · 해시 · 요약 몫을 남긴다
+const 최종파일바이트예산 = 12_000;   // 최종파일 몫의 윗선 — 실제 예산은 풀린지적 · 끝고리 · 해시를 뺀 남은 바이트와 둘 중 작은 값
+const 고른행동한도 = 16_384;          // 서버 chosen_action 한도(바이트)
+const 고른행동여유 = 32;              // 잘림 true/false 글자 차와 직렬화 차를 덮는 여유
+const JSON크기 = v => 바이트(JSON.stringify(v));
 const 경로상한 = 300;
 /** 긴 경로는 앞 130자 + 전체 해시 12자리 + 끝 130자로 줄인다 — 끝 파일명만 다른 두 경로가 같은 값으로 겹치지 않는다 */
 export function 경로줄이기(경로) {
@@ -3522,41 +3525,64 @@ export function 통과패치포집거리(결과, 고리들) {
     const 정책 = 증명.정책 || {};
     const 고유등급들 = [...new Set(풀린.map(t => t.등급))];
     const 전체파일 = Array.isArray(증명.최종파일) ? 증명.최종파일 : [];
-    // 앞 40개까지, 그리고 바이트 예산 안에서만 싣는다. 원본 경로가 예산에 들어가면 그대로 싣고,
+    // chosen_action 16KiB 한도를 먼저 나눈다. 파일을 뺀 뼈대(판정 · 풀린지적 · 끝고리 · 해시)의 실제 바이트를 재고,
+    // 남은 몫과 12,000바이트 중 작은 값을 최종파일 예산으로 쓴다. 풀린지적은 그대로 싣되, 뼈대만으로 한도를 넘는
+    // 비정상 입력이면 뒤 지적부터 덜어 내고 잘림: true로 남긴다(지적이 하나도 안 들어가면 싣지 않는다).
+    const 뼈대 = 풀린지적 => ({ verdict: 'resolved', 풀린지적, 끝고리: 끝고리이름, 검토입력해시: 증명.검토입력해시,
+      최종파일: [], 총파일수: 전체파일.length, 잘림: false, verifiedByReview: true });
+    const 풀린지적 = [];
+    let 손실 = false;
+    let 뼈대바이트 = JSON크기(뼈대([]));
+    for (const t of 풀린) {
+      const 크기 = JSON크기(t) + 1;   // 배열 안 쉼표 몫
+      if (뼈대바이트 + 크기 + 고른행동여유 > 고른행동한도) { 손실 = true; break; }
+      풀린지적.push(t);
+      뼈대바이트 += 크기;
+    }
+    if (!풀린지적.length) return null;
+    const 파일예산 = Math.min(최종파일바이트예산, 고른행동한도 - 고른행동여유 - JSON크기(뼈대(풀린지적)));
+    // 앞 40개까지, 그리고 파일예산 안에서만 싣는다. 원본 경로가 예산에 들어가면 그대로 싣고,
     // 그 한 항목만으로 예산을 넘을 때만 경로줄이기로 줄인다. 줄였거나 빠진 파일이 있으면 잘림: true
-    // (잘림이 false면 모든 파일의 원본 경로가 손실 없이 실려 있다)
+    // (잘림이 false면 모든 파일의 원본 경로와 풀린지적 전부가 손실 없이 실려 있다)
     const 실을파일 = [];
-    let 바이트 = 0;
-    let 손실 = 전체파일.length > 최종파일상한;
+    let 쓴바이트 = 0;
+    if (전체파일.length > 최종파일상한) 손실 = true;
     const 항목만들기 = (f, 경로) => ({ 경로, sha256: typeof f?.sha256 === 'string' ? f.sha256.slice(0, 64) : null, 역할: typeof f?.역할 === 'string' ? f.역할.slice(0, 40) : null });
-    const 크기재기 = 항목 => Buffer.byteLength(JSON.stringify(항목)) + 1;
+    const 크기재기 = 항목 => JSON크기(항목) + 1;
     for (const f of 전체파일.slice(0, 최종파일상한)) {
       let 항목 = 항목만들기(f, String(f?.경로 ?? ''));
-      if (바이트 + 크기재기(항목) > 최종파일바이트예산) {
+      if (쓴바이트 + 크기재기(항목) > 파일예산) {
         손실 = true;
         // 앞 파일들로 예산이 찼으면 멈춘다 — 원본 한 항목이 예산 전체를 넘을 때만 줄여 싣는다
-        if (크기재기(항목) <= 최종파일바이트예산) break;
+        if (크기재기(항목) <= 파일예산) break;
         항목 = 항목만들기(f, 경로줄이기(f?.경로));
-        if (바이트 + 크기재기(항목) > 최종파일바이트예산) break;
+        if (쓴바이트 + 크기재기(항목) > 파일예산) break;
       }
       실을파일.push(항목);
-      바이트 += 크기재기(항목);
+      쓴바이트 += 크기재기(항목);
     }
+    const 잘림 = 손실 || 실을파일.length < 전체파일.length;
+    const chosenAction = {
+      verdict: 'resolved', 풀린지적, 끝고리: 끝고리이름, 검토입력해시: 증명.검토입력해시,
+      최종파일: 실을파일, 총파일수: 전체파일.length, 잘림, verifiedByReview: true,
+    };
+    if (JSON크기(chosenAction) > 고른행동한도) return null;   // 위 예산으로 닿지 않는 자리지만 한도는 마지막에 한 번 더 막는다
     return {
       source: 'review_patch_resolved',
       businessUnit: 'CORE_OPS',
       taskSignature: 고유등급들.includes('P0') ? 'guard.review.p0_resolved' : 'guard.review.p1_resolved',
-      stateSnapshot: { 앞고리들: 고리들.slice(0, -1).map(g => ({ 이름: 고리이름(g), 검토입력해시: 고리입력해시(g) })) },
-      // 결정 당시 후보 — 이번 사슬에서 풀려 닫힌 P0·P1 지적들(구조 정보만)
-      candidateActions: 풀린,
-      chosenAction: {
-        끝고리: 끝고리이름, 검토입력해시: 증명.검토입력해시,
-        // chosen_action 16KiB 한도 — 파일은 앞 40개만 싣고 전체 수와 잘림 여부를 함께 남긴다
-        최종파일: 실을파일,
-        총파일수: 전체파일.length,
-        잘림: 손실 || 실을파일.length < 전체파일.length,
-        verifiedByReview: true,
+      // 판단모델연결.js의 닫힌 sovereignFeatureKeys만 특징으로 쓰인다 — 앞고리들은 사슬 메타데이터로 곁들인다
+      stateSnapshot: {
+        category: 정책.등급 === '핵심' ? 'safety' : 'quality',
+        enforce: 정책.등급 === '핵심',
+        findingCount: Math.min(999, 풀린.length),
+        truncated: 잘림,
+        passed: true,
+        앞고리들: 고리들.slice(0, -1).map(g => ({ 이름: 고리이름(g), 검토입력해시: 고리입력해시(g) })),
       },
+      // 닫힌 표준 선택지 — 결정론 리허설 projected CTE가 choice 문항으로 읽는다
+      candidateActions: ['resolved', 'unresolved'],
+      chosenAction,
       tags: [정책.종류, 정책.등급, ...고유등급들].filter(Boolean),
       seed: `review_resolved:${끝고리이름}:${증명.검토입력해시}`,
     };

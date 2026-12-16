@@ -85,8 +85,9 @@ test('14일 관측은 PC, 자동화 서버, 회사 DR 각각의 빠짐없는 집
   const ready = await retirement(reader(), evidence, () => false);
   assert.equal(ready.decision, 'REVIEW');
   assert.equal(exitFor(ready), 0);
-  assert.equal(walDependency(), true);
-  const report = await retirement(reader(), evidence);
+  assert.equal(walDependency(), false);
+  assert.equal((await retirement(reader(), evidence)).decision, 'REVIEW');
+  const report = await retirement(reader(), evidence, () => true);
   assert.equal(exitFor(report), 1);
   assert.equal(report.usageClear, true);
   assert.equal(report.walStillImported, true);
@@ -210,4 +211,22 @@ test('원문, 낯선 후보, 표본 부족, 동시각, 훈련 모순과 보류 �
   }
   for (const rows of [example().slice(0,9),example().map(x => ({ ...x, epoch:1 }))])
     assert.equal(rehearse(rows,'EXAMPLE').pack.rules.length, 0);
+});
+
+test('구형 검수의 검증 성공과 실패는 같은 특징에서 서로 다른 라벨로 투영한다', async () => {
+  const { rehearseMultiEngine, multiEngineExtractionSql } = await import('../tools/결정론리허설.mjs');
+  for (const verifiedByReview of [false, true]) {
+    const rows = Array.from({ length: 25 }, (_, i) => ({
+      task_signature: 'guard.review.p1_resolved', model_provider_id: 'internal-review-capture',
+      execution_layer: 'L2_SYSTEM2_LLM', state_snapshot: {}, epoch: i + 1,
+      candidate_actions: [{ text: 'finding' }], chosen_action: { verifiedByReview },
+    }));
+    const result = rehearseMultiEngine(rows);
+    assert.equal(result.eligible, 25);
+    assert.equal(result.canary[0].label, verifiedByReview ? 'resolved' : 'unresolved');
+    assert.deepEqual(JSON.parse(result.canary[0].featureKey), { category: 'quality', findingCount: 1, truncated: false });
+  }
+  const legacy = multiEngineExtractionSql.split('), eligible as (')[1].split('), decisions as (')[0];
+  assert.doesNotMatch(legacy, /'passed', true/);
+  assert.match(legacy, /then 'resolved' else 'unresolved'/);
 });

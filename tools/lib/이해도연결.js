@@ -210,25 +210,38 @@ function inspectBoardCard({ mainRepo, cardId, nodeBin = process.execPath, env = 
   try {
     const enforced = enforceOf(enforce, env);
     const result = assessGate(parseGateJson(r.stdout), { cardId, structured, enforced });
-    if (result.ran) capturePrivateDecision(() => {
+    if (!result.ran) return result;
+    try {
       const { details, forbiddenHits, hardBlocked, ok, score } = result;
       const milli = value => Math.max(0, Math.min(1000, Math.round((num(value) ?? 0) * 1000)));
-      return {
-        source: 'comprehension_gate', businessUnit: 'CORE_OPS', taskSignature: 'guard.comprehension.preflight',
-        executionLayer: 'L0_CODE', provider: 'internal-comprehension-gate',
-        stateSnapshot: {
-          cardDigest: sha256Hex(cardId), structured, enforce: enforced,
-          existenceMilli: milli(details.parts?.existence), verificationMilli: milli(details.parts?.verification),
-          clarityMilli: milli(details.parts?.clarity), forbiddenCount: Math.min(99, forbiddenHits.length),
-        },
-        candidateActions: ['pass', 'advisory', 'hard_block'],
-        chosenAction: {
-          verdict: hardBlocked ? 'hard_block' : ok ? 'pass' : 'advisory', scoreMilli: milli(score),
-          reasonCode: safeAsciiToken(details.blockKind || (ok ? 'pass' : 'below_threshold')),
-        },
-        seed: `comprehension_gate:${cardId}:${sha256Hex(cardContent)}:${enforced ? 'enforce' : 'default'}`,
+      const features = {
+        structured, enforce: enforced,
+        existenceMilli: milli(details.parts?.existence), verificationMilli: milli(details.parts?.verification),
+        clarityMilli: milli(details.parts?.clarity), forbiddenCount: Math.min(99, forbiddenHits.length),
       };
-    }, spoolDir);
+      const choices = ['pass', 'advisory', 'hard_block'];
+      capturePrivateDecision(() => {
+        return {
+          source: 'comprehension_gate', businessUnit: 'CORE_OPS', taskSignature: 'guard.comprehension.preflight',
+          executionLayer: 'L0_CODE', provider: 'internal-comprehension-gate',
+          stateSnapshot: { cardDigest: sha256Hex(cardId), ...features },
+          candidateActions: choices,
+          chosenAction: {
+            verdict: hardBlocked ? 'hard_block' : ok ? 'pass' : 'advisory', scoreMilli: milli(score),
+            reasonCode: safeAsciiToken(details.blockKind || (ok ? 'pass' : 'below_threshold')),
+          },
+          seed: `comprehension_gate:${cardId}:${sha256Hex(cardContent)}:${enforced ? 'enforce' : 'default'}`,
+        };
+      }, spoolDir);
+      const answer = require('./판단모델연결.js').tryDecideChoice({
+        provider: 'synk-sovereign', dataClass: 'public_non_pii', syncPreflight: true, env,
+        sovereignState: { task: 'guard.comprehension.preflight', ...features }, choices, question: '착수 전 이해도 판정',
+      });
+      if (ok && !hardBlocked && !result.advisory && answer?.ok && ['advisory', 'hard_block'].includes(answer.choice)) {
+        result.advisory = true;
+        details.sovereignVerdict = answer.choice;
+      }
+    } catch { /* 포집이나 규칙 조회 실패는 원래 검문 결과를 유지한다. */ }
     return result;
   } catch (e) {
     return openFail(`gate_assess_error:${String((e && e.message) || e).slice(0, 60)}`);

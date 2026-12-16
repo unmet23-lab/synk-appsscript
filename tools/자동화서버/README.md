@@ -31,8 +31,10 @@ PC 쪽 받기까지 멈추려면 `powershell -File tools/자동화서버/받기�
 | `sns-comment-auto` | 5분마다(:00~:55, 12-08) | synk-auto | 전 채널 SNS 댓글 자동 소통(`tools/sns댓글소통/실행.js`, 12-07). 기본은 섀도 `--초안만`(답글은 워크스페이스 초안에만), 실제 게시 스위치는 root만 쓸 수 있는 `/etc/synk-auto/sns-comment-mode`=`run` 또는 환경변수 `SYNK_SNS_COMMENT_MODE=run`(상태 폴더의 옛 `mode` 파일은 더 이상 읽지 않는다 — 다른 서비스 사용자가 공개 답글을 켜지 못하게)일 때만 `--실행`(UTC 72시간 이내 댓글만). 무료 크레딧 키 순수 API만 쓰고, 킬 스위치는 `SYNK_SNS_COMMENT_AUTO=off`(명백한 스팸 · 광고 자동 삭제만 끄려면 `SYNK_SNS_SPAM_DELETE=off`). 수동 실행은 `설치.mjs --지금실행 sns-comment-auto`(단위 파일 `synk-auto-sns-comment`) | 워크스페이스 수신함. 사람 판단이 필요한 댓글만 텔레그램(일반은 무음 하루 5통 · 초과분은 `card_suppressed`로 수신함에만, 긴급은 소리 · 상한 우회) |
 | `origin-autonomy` | 매일 06:00 · 18:00 (12-12) | synk-auto | ORIGIN v3 자율 엔진 판정(`tools/오리진자율엔진.mjs`). `data/autonomy/input.json`(집계만)이 있으면 `돌리기`, 없으면 `상태`만 본다. 엔진을 부르기 전에 입력을 `processing/<고유 이름>`으로 선점해 그 파일만 넘기고(실행 중 새로 온 `input.json`은 다음 회차 몫으로 남는다), 판정을 내보낸 뒤 `processed/`로 옮긴다. 엔진이 실패하면 입력을 제자리로 되돌리고(새 입력이 있으면 `failed/`), 끝 코드 0인데 `mode` · `decisions`가 없는 판정은 `INVALID_ORIGIN_OUTPUT`으로 `failed/`에 격리한다. `<날짜>.json`은 그날 모든 회차를 `runs`로 쌓고 `latest.json`은 가장 최신 회차만 가리킨다. 원장은 `data/autonomy/`에 둔다. 엔진 도구가 없으면 조용히 건너뛴다. 끄기 `SYNK_ORIGIN_AUTONOMY_V3=off`(MANUAL_PAUSED) | `exports/autonomy/<날짜>.json` · `latest.json` |
 | `frontier-radar` | 매일 06:15 (12-12) | synk-auto | 기술 흡수 관문(`tools/기술흡수관문.mjs`)으로 `data/frontier/candidates/*.json`(한 번에 20건, 링크 제외)을 판정한다. 후보마다 실행 직전에 링크를 다시 보고 `processing/<고유 이름>`으로 선점해 그 파일만 관문에 넘긴다(도중에 `candidates`가 링크로 바뀌면 `SYMLINK_REJECTED`로 멈춘다). 끝 코드 0은 통과 계열, 3은 거절 · 보류 계열 판정만 정상이고 어긋나면 `EXIT_VERDICT_MISMATCH` 오류다. 내보내기(`<날짜>.json`의 `runs` 누적과 `latest.json`)가 끝난 뒤에야 판정이 난 후보를 `done/`으로 옮기고, 오류 후보는 `candidates/`로 되돌려 `errors.json`에 횟수를 적다가 3번이면 `failed/`로 옮긴다. 보관 이름은 `<이름>-<시각>-<랜덤>.json`이라 겹치지 않는다. 후보가 없으면 리포도 맞추지 않고 끝난다. 일부만 실패하면 `PARTIAL_ERRORS` | `exports/frontier/<날짜>.json` · `latest.json` |
-| `ledger-drain` | 매시 :50 (12-12) | synk-auto | `data/ledger-spool/seg-*.jsonl`을 root 소유 앱 묶음의 `tools/원장드레인.mjs`로만 DB에 비운다(공용 리포는 맞추지도 실행하지도 쓰지도 않는다). 스풀이 비었거나 자격(`SYNK_SUPABASE_URL` + `SYNK_SUPABASE_SERVICE_ROLE_KEY` 또는 LoadCredential `tier4-drain.json`)이나 드레인 도구가 없으면 조용히 건너뛴다. 끄기 `SYNK_TIER4_TRACE_V1=off` | 없음 |
-| `health` | 매일 09:10 | synk-auto | 위 열 가지와 디스크 · 스왑 · Claude 키 점검 | 문제 있을 때만 텔레그램 한 통 |
+| `ledger-drain` | 매시 :50 (12-12) | synk-auto | `data/ledger-spool`과 서비스 홈, 팁 판단용 `data/ledger-spool-agent`의 미전송 기록을 root 소유 앱 묶음의 `tools/원장드레인.mjs`로만 DB에 비운다(공용 리포는 맞추지도 실행하지도 쓰지도 않는다). 스풀이 비었거나 자격(`SYNK_SUPABASE_URL` + `SYNK_SUPABASE_SERVICE_ROLE_KEY` 또는 LoadCredential `tier4-drain.json`)이나 드레인 도구가 없으면 조용히 건너뛴다. 끄기 `SYNK_TIER4_TRACE_V1=off` | 없음 |
+| `sovereign-refresh` | 매일 00:25, 06:25, 12:25, 18:25 | synk-auto-sovereign | 정책팩 원본 해시와 규칙별 학습 20건 이상, 검증 5건 이상을 확인한다. 재학습 기한을 넘긴 모델은 제외한다. | `sovereign/고유엔진_매니페스트.json` |
+| `nightly-qa` | 매일 03:30 | synk-auto | 화면 점검과 별도로 임시 파일 한 개를 WAL로 반입하고 즉시 정리한다. 최근 21일의 UTC 날짜별 실행 횟수와 가동 시간을 내보낸다. | `exports/qa/`, `exports/telemetry/synk-auto-1-wal.json` |
+| `health` | 매일 09:10 | synk-auto | 각 작업과 디스크, 스왑, Claude 키 점검 | 문제 있을 때만 텔레그램 한 통 |
 
 할 일이 없거나, 오늘 이미 했거나, 같은 일의 패치가 아직 PC로 오지 않았으면 Claude를 부르지 않는다. 그래서 비용이 들지 않는다.
 Claude는 결제 수단이 없는 조직의 무료 크레딧 키로만 돈다. 카드가 붙은 조직의 키(「한도키」)는 서버로 보내지 않고, 섞여 있으면 거절한다.
@@ -111,7 +113,7 @@ node tools/자동화서버/받기.cjs --패치보기 <patchId>
 
 같은 일의 패치가 아직 반영되지 않았으면 서버는 그 일을 다시 하지 않는다. `origin/master`에 들어갔거나 7일이 지나면 다시 할 수 있다.
 
-## 사용자 셋을 나눈 까닭
+## 서비스 계정을 나눈 까닭
 
 Claude가 읽는 웹 글에 나쁜 지시가 들어 있어도 피해가 번지지 않게 사용자(리눅스 계정)를 나눴다.
 
@@ -120,8 +122,13 @@ Claude가 읽는 웹 글에 나쁜 지시가 들어 있어도 피해가 번지�
 | `synk-auto` | 공용 리포 갱신, 팁 동기, 디자인 수집 | 메일 |
 | `synk-auto-agent` | 자기 작업 사본에서 Claude 실행, 패치 내보내기 | 공용 리포 고치기, 메일(`InaccessiblePaths`로도 막음) |
 | `synk-auto-mail` | 메일 읽기와 요약 | 공용 리포 고치기, 패치 |
+| `synk-auto-sovereign` | 설치된 정책팩 검증과 매니페스트 갱신 | 외부 통신, 공용 리포 고치기, 드레인 자격 읽기 |
 
-셋 다 sudo와 docker를 쓸 수 없다. PC 받기는 `synk-auto-pull` 계정과 따로 만든 열쇠(`~/.ssh/synk_auto_pull`)로 `exports/`를 읽기만 한다. 이 열쇠로 붙으면 root 소유의 `bin/내보내기읽기.py`만 돌고, 그 프로그램은 JSON 요청만 받는다. 설치에 쓰는 관리 열쇠(`synk_auto`)는 받기에 쓰지 않는다. 열쇠만 다시 심으려면 `설치.mjs --받기열쇠`.
+팁 판단과 드레인에만 `synk-auto-spool` 보조 그룹을 준다. 배포할 때 기존 팁 판단 계정의 홈에서 일반 분할 파일만 옮긴다. 드레인은 소유자가 다른 기록을 `data/ledger-spool/agent-inbox`로 인수한 뒤 처리한다. 도중에 멈추면 다음 회차가 이 폴더도 확인한다.
+
+고유 엔진 검증에는 관리 토큰이 필요 없다. 새 팩에 `training`이나 `holdout`이 빠지면 `SOVEREIGN_PACK_INVALID`로 멈춘다. PC는 원장 스크럽 예약에서 `tools/폴백관측집계.mjs`를 이어서 실행한다. 서버에 직접 연결할 수 없는 환경에서는 `SYNK_AUTO_WAL_EXPORT`와 `SYNK_COMPANY_DR_EXPORT`로 각 서버가 내보낸 로컬 JSON 파일 경로를 지정할 수 있다.
+
+서비스 계정은 모두 sudo와 docker를 쓸 수 없다. PC 받기는 `synk-auto-pull` 계정과 따로 만든 열쇠(`~/.ssh/synk_auto_pull`)로 `exports/`를 읽기만 한다. 이 열쇠로 붙으면 root 소유의 `bin/내보내기읽기.py`만 돌고, 그 프로그램은 JSON 요청만 받는다. 설치에 쓰는 관리 열쇠(`synk_auto`)는 받기에 쓰지 않는다. 열쇠만 다시 심으려면 `설치.mjs --받기열쇠`.
 `/etc/synk-auto/secrets`는 어느 단위에서도 보이지 않는다. Claude 키는 잠깐 펼쳤다가 모델을 띄우기 전에 지운다.
 Claude와 Claude가 고친 코드의 시험은 bwrap(프로그램을 작은 방에 가두는 리눅스 도구) 안에서만 돈다. 방 안에서는 자격, 상태, 내보내기 폴더가 보이지 않고 이번 작업 사본만 고칠 수 있다. 작업 사본의 `.git`은 늘 읽기 전용이다. 시험은 작업 사본의 복제에서 돌고 인터넷도 쓸 수 없다. bwrap이 없으면 `SANDBOX_MISSING`으로 멈춘다.
 에이전트 단위에는 `ProtectKernelTunables`와 `ProtectKernelLogs`가 없다. 둘이 있으면 리눅스가 bwrap의 새 /proc을 막기 때문이다.

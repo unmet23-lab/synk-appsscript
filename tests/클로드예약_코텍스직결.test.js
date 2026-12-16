@@ -665,6 +665,20 @@ test('inspectTestWeakening(GA3): 정규식 리터럴 안 따옴표 뒤의 단언
   assert.equal(S('f(// 주석 assert.ok(1)'), 'f(');
 });
 
+test('여러 줄 주석과 템플릿 속 표시는 무시하고 정규식 뒤의 실제 표시만 센다', () => {
+  const source = [
+    '/* 시작', "test.only('comment', fn);", '*/',
+    'const s = `처음', "it.skip('template', fn);", '끝`;',
+    'const re = /["\'/]test.skip(foo)/; it.only("real", fn);',
+  ];
+  const rel = 'tests/새글.ts';
+  const expected = [{ file: rel, kind: 'only_added', detail: source.at(-1) }];
+  assert.deepEqual(시험약화점검.analyzeNewFile(rel, source.join('\n')), expected);
+  const diff = ['diff --git a/x b/x', '--- /dev/null', '+++ b/' + rel, '@@ -0,0 +1,7 @@',
+    ...source.map(line => '+' + line)].join('\r\n');
+  assert.deepEqual(시험약화점검.analyzeDiff(diff), expected);
+});
+
 test('inspectTestWeakening(GA4): tests/ 안 문서 삭제는 무오탐, 코드 시험 파일 삭제만 test_file_deleted', () => {
   assert.deepEqual(kindsOfChange('# 안내\nassert.ok(1)\n', null, 'README.md'), []);
   for (const file of ['plain.test.js', 'p.test.cjs', 'p.test.mjs', 'p.test.ts', 'p.test.tsx', 'p.test.jsx']) {
@@ -706,8 +720,10 @@ test('inspectTestWeakening: git 실패 · 시간 초과 · 예외 · 잘못된 �
   const head = "diff --git a/tests/z.js b/tests/z.js\n--- a/tests/z.js\n+++ b/tests/z.js\n@@ -1 +1 @@\n+test.only('z', () => {});\n";
   const big = head + '+// pad\n'.repeat(80_000) + '+test.skip("late", () => {});\n';
   let lsSeen = null;
+  let nameStatusSeen = null;
   const r = 시험약화점검.inspectTestWeakening({ workDir: 'W', baseRef: 'B', timeoutMs: 77, spawnSyncImpl: (cmd, args, opts) => {
     if (args.includes('ls-files')) { lsSeen = { cmd, args, opts }; return { status: 0, stdout: '' }; }
+    if (args.includes('--name-status')) { nameStatusSeen = { cmd, args, opts }; return { status: 0, stdout: '' }; }
     seen = { cmd, args, opts }; return { status: 0, stdout: big };
   } });
   assert.deepEqual(lsSeen.args.slice(-7), ['ls-files', '--others', '--exclude-standard', '-z', '--', 'tests/', 'desktop/tests/']);
@@ -720,6 +736,9 @@ test('inspectTestWeakening: git 실패 · 시간 초과 · 예외 · 잘못된 �
   assert.ok(seen.args.includes('-C') && seen.args.includes('W'));
   assert.equal(seen.opts.timeout, 77);
   assert.equal(seen.opts.shell, false);
+  assert.deepEqual(nameStatusSeen.args.slice(-9), ['diff', '--name-status', '--no-renames', '-z', '--no-ext-diff', 'B', '--', 'tests/', 'desktop/tests/']);
+  assert.equal(nameStatusSeen.opts.shell, false);
+  assert.equal(nameStatusSeen.opts.timeout, 77);
 });
 
 // ───────────────────────── 공통.buildAdapterPrompt ─────────────────────────
