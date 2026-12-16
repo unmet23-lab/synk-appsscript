@@ -805,6 +805,12 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 고침: 막다른 길 기록. 이번 진단에서는 도구를 변경하지 않았다. 미추적 디렉터리만 허용하면서 절대·상위 경로 거절을 유지하고 파일/디렉터리 집계를 구분할 후속이다. 파일을 지워 진단을 통과시키지 않는다.
 - 다시 확인: 정상 중첩 저장소를 가진 격리 Git fixture에서 parseStatus를 호출하고, 실제 공용 집계가 incomplete로 남는지 확인한다. [상세](../_ops/코드구조_전수조사_20261023/재점검_20261113.md).
 
+### 바로올리기가 「git read-tree … index.lock write error. Out of diskspace」로 멈춘다 — C:가 0바이트였다 (2026-12-17 Claude)
+- 증상: 12-17 04:25쯤 코드 올리기가 시험을 다 돈 뒤 `[실패] git read-tree … synk-mycommit-….index.lock write error. Out of diskspace`로 끝났다. 아무것도 올라가지 않았다. 그때 C: 남은 공간이 0이었고, 몇 분 뒤 4GB가 생겼다가 5초에 100MB씩 다시 줄었다.
+- 원인: `%TEMP%\claude\s\<세션>\scratchpad`에 세션마다 저장소나 desktop 사본을 통째로 떠 둔 것이 45GB(큰 둘이 17GB, 15GB)였고, 같은 시각에 04:21 예약 회차가 `새워크트리가볍게.js --만들기`로 새 사본을 풀고 있었다. 프로세스별 쓰기량(`Win32_Process`의 WriteTransferCount를 8초 간격으로 두 번 잰 차이)으로 그 `git checkout -q HEAD`를 찾았다.
+- 고침: 내 세션 스크래치의 지난 작업 사본(0.66GB)만 지우고 다시 올렸다. 남의 스크래치는 오늘도 쓰는 중이었고 안에 공용 `node_modules`로 가는 junction이 있어 건드리지 않았다. 지우기 전에는 `Get-ChildItem -Recurse -Attributes ReparsePoint`로 연결부터 본다([junction](#junction이-든-워크트리를-통째로-지우면-공용-node_modules가-지워질-수-있다)). 비교용 사본은 일이 끝나면 그 세션이 지운다.
+- 다시 확인: `(Get-PSDrive C).Free`를 5초 간격으로 두세 번 재어 줄어드는 속도를 본다. 올리기 전 2GB 아래면 내 스크래치부터 비운다.
+
 ## 이력 훑기
 
 ### 큰 blob을 거른 클론에서 `git log -S`·`--find-object`가 「could not fetch」로 끝난다
