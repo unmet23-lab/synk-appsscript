@@ -89,12 +89,16 @@ if(CAND){let served=0;
  process.on('exit',()=>console.log('후보에서 내준 파일',served));
 }else await page.route(/\/drama\//,async route=>{
  const u=new URL(route.request().url());let rel=decodeURIComponent(u.pathname.replace(/^.*\/drama\//,''));if(!rel||rel.endsWith('/'))rel+='index.html';
- const inMedia=rel.startsWith('media/'),file=inMedia?path.join(MAIN,'experiences/drama/pilot',rel):path.join(PILOT,rel);
+ const inMedia=rel.startsWith('media/'),inS1=rel.startsWith('s1/'),file=inMedia?path.join(MAIN,'experiences/drama/pilot',rel):inS1?path.join(ROOT,'experiences/drama',rel):path.join(PILOT,rel);   // 진도 기록 같은 시즌 모듈(s1)은 시범판 폴더 밖에 있다(12-10)
  if(!fs.existsSync(file))return route.fulfill({status:404,body:''});
  let body=fs.readFileSync(file);
  if(rel==='index.html')body=Buffer.from(body.toString('utf8').replace('<html lang="ko">','<html lang="ko" data-drama="world">'));
  return route.fulfill({status:200,headers:{'content-type':TYPES[path.extname(file)]||'application/octet-stream','accept-ranges':'bytes'},body});
 });
+if(!CAND){
+ const films=new Map([...fs.readFileSync(path.join(ROOT,'experiences/brand-opening/opening.mjs'),'utf8').matchAll(/'(world-title-[\w-]+)':'(https:\/\/cdn\.synk\.im\/[^']+)'/g)].map(m=>[m[1]+'.mp4',m[2]]));
+ await page.route(/\/brand-opening\/assets\/world-title-[\w-]+\.mp4/,route=>{const name=path.basename(new URL(route.request().url()).pathname);return fs.existsSync(path.join(ROOT,'experiences/brand-opening/assets',name))||!films.has(name)?route.continue():route.fulfill({status:302,headers:{location:films.get(name)}});});   // 첫 화면 필름은 git 밖이라, 사본이 없으면 공개판과 같은 CDN 주소로 넘긴다
+}
 const shot=async name=>{if(SHOTS)await page.screenshot({path:path.join(OUT,name+'.png')});};
 const frameEl=()=>page.frames().find(f=>f.url().includes('/seoul-arrival/'));
 const F=()=>frameEl();
@@ -141,8 +145,16 @@ if(PICKER){
 }
 await until('타이틀이 닫힘',()=>page.evaluate(()=>!document.querySelector('.synk-opening')));
 check(await page.evaluate(()=>document.querySelector('#seoul-layer')?.matches(':modal')),'서울행 층이 모달로 올라옴');
-await until('내 방으로',()=>inF(()=>document.querySelector('#roomStage')?.classList.contains('on')));
-await sleep(600);await shot('02-내방');
+// 누른 바로 뒤에는 첫 화면의 필름이 화면 가득 이어지고(full), 카메라가 물러나면 그 필름이 내 방 휴대폰 속이다(app.mjs film · begin)
+await until('누른 뒤 필름이 화면 가득',()=>inF(()=>{const s=document.querySelector('#roomStage');return s?.classList.contains('on')&&s.classList.contains('full');}));
+{const r=await until('필름이 돈다',()=>inF(()=>{const v=document.querySelector('#roomFilm'),b=document.querySelector('#roomStage .screen-in').getBoundingClientRect(),a=document.querySelector('#app').getBoundingClientRect(),t=document.querySelector('#s-title');
+  return v.currentTime>0&&!v.paused&&{rolling:v.parentNode.classList.contains('rolling'),muted:v.muted,cover:b.left<=a.left+.5&&b.top<=a.top+.5&&b.right>=a.right-.5&&b.bottom>=a.bottom-.5,title:t.classList.contains('on')};}),8000);
+ check(r.rolling&&r.muted&&r.cover&&!r.title,'필름이 소리 없이 화면을 다 덮음',JSON.stringify(r));}
+await shot('02a-필름');
+await until('내 방으로',()=>inF(()=>{const s=document.querySelector('#roomStage');return s.classList.contains('on')&&!s.classList.contains('full');}));
+// 해설 「몇 번을 돌려 봤는지 몰라요」 동안 휴대폰은 넷이 다리에 서고 달리는 대목만 되돌려 본다
+{let back=0,last=0,far=0;for(let i=0;i<30;i++){const t=await inF(()=>{const v=document.querySelector('#roomFilm');return v.getAttribute('src')&&!document.querySelector('#roomStage').classList.contains('drama')?v.currentTime:null;});if(t===null)break;if(t<last-.8)back++;if(back)far=Math.max(far,t);last=t;if(i===20)await shot('02-내방');await sleep(100);}
+ check(back>0&&far<5.05,'내 방 휴대폰이 같은 대목을 되돌려 봄',JSON.stringify({back,far}));}
 // 배경 고리는 파일 앞뒤 덧댐(app.mjs AMB_PAD)을 건너 돈다 — 방 소리가 그 자리로 돌고 있는지
 await until('방 소리가 덧댐을 건너 돈다',()=>inF(()=>{const L=window.__seoulQA?.SND?.loops?.amb_room,s=L?.s;return !!(s&&s.loop&&s.buffer&&Math.abs(s.loopStart-.1)<1e-6&&Math.abs(s.loopEnd-(s.buffer.duration-.1))<1e-6);}),10000);
 await until('건너뛰기 단추',()=>inF(()=>!document.querySelector('#skipBtn').hidden),8000);
@@ -247,7 +259,7 @@ await until('다시 들어오면 오프닝 타이틀',()=>page.evaluate(()=>wind
 await until('틀이 타이틀 아래에 미리 뜸(다시 들어옴)',()=>page.evaluate(()=>!!document.querySelector('.seoul-frame')?.contentWindow?.__seoulFrame));
 await sleep(400);await shot('15a-다시-타이틀');
 await page.mouse.click(W/2,H*.55);
-await until('다시 들어와 내 방부터',()=>inF(()=>document.querySelector('#roomStage')?.classList.contains('on')));
+await until('다시 들어와 내 방부터',()=>inF(()=>{const s=document.querySelector('#roomStage');return s?.classList.contains('on')&&!s.classList.contains('full');}));
 check(await inF(()=>!window.__seoulQA.state.name&&!window.__seoulQA.state.dreamPicked&&!window.__seoulQA.state.issuedAt),'다시 들어오면 빈 학생으로 처음부터');
 check(await guestStage()==='card','첫 저장 전에는 손님 사본이 그대로');
 await sleep(400);await shot('15b-다시-내방');

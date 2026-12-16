@@ -43,17 +43,32 @@ p{text-wrap:pretty}
 /* ── 0 입구 ── */
 #s-title{background:#000}
 #s-title img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;transform-origin:50% 50%}
-#s-title .tflash{position:absolute;inset:0;z-index:3;background:#fff;opacity:0;pointer-events:none}
-#s-title.hit .tflash{animation:flash .55s ease-out}
-/* 방: 그림과 같은 비율의 판을 화면에 덮어 깔고, 휴대폰 화면 자리에 입구 그림을 얹는다(매치컷) */
+/* 방: 그림과 같은 비율의 판을 화면에 덮어 깔고, 휴대폰 화면 자리에 첫 화면의 필름을 얹는다. 처음 2.65초는 그 자리를 크게 키워 필름만 보이고(full), 카메라가 물러나면 방이 드러난다 */
 .stage{position:absolute;display:none;will-change:transform}
 .stage.on{display:block}
 .stage>img{position:absolute;inset:0;width:100%;height:100%}
-.screen-in{position:absolute;left:33.37%;top:29.19%;width:33.58%;height:37.32%;border-radius:7.6%/3.9%;overflow:hidden;background:#000}
-.screen-in img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;transition:opacity 1.4s ease}
+/* 휴대폰 화면이 켜져 손과 이불에 빛이 닿은 판. 꺼진 판(room) 위에 겹치고, 세기(--lit)는 필름의 밝기를 따른다(app.mjs film) */
+.stage .room-lit{opacity:var(--lit,.85);transition:opacity .12s linear}
+.stage.drama .room-lit{opacity:.13;transition-duration:1.4s}
+.stage.dark .room-lit{opacity:0;transition-duration:.35s}
+.screen-in{position:absolute;left:33.37%;top:29.19%;width:33.58%;height:37.32%;border-radius:7.6%/3.9%;overflow:hidden;background:#000;transition:border-radius .6s ease}
+.stage.full .screen-in{border-radius:0;transition:none}
+.screen-in img,.screen-in video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%}
+.screen-in img{transition:opacity 1.4s ease}
+.screen-in video{opacity:0}
+.screen-in.rolling video{opacity:1}
+/* 방이 드러나면 휴대폰 화면은 유리 너머에 앉는다: 위쪽에 옅은 유리 결, 가장자리는 조금 어둡게. 화면 가득일 때는 필름만 보인다 */
+.screen-in::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(118deg,rgba(214,226,244,.075) 0,rgba(214,226,244,.028) 22%,rgba(214,226,244,0) 52%),linear-gradient(rgba(5,7,13,.08),rgba(5,7,13,.15));box-shadow:inset 0 0 0 1px rgba(0,0,0,.5),inset 0 0 14px rgba(3,5,10,.42);transition:opacity 1.5s ease}
+.stage.full .screen-in::after{opacity:0;transition:none}
+/* 휴대폰 속 동영상의 진행 줄: 같은 대목으로 되돌아갈 때마다 줄도 함께 돌아간다 */
+.seek{position:absolute;left:7%;right:7%;bottom:3.4%;height:2px;border-radius:1px;overflow:hidden;background:rgba(255,255,255,.34);transition:opacity .9s ease .7s}
+.seek b{display:block;width:100%;height:100%;background:#fff;transform:scaleX(0);transform-origin:0 50%}
+.stage.full .seek,.stage.drama .seek,.stage.dark .seek,.screen-in:not(.rolling) .seek{opacity:0;transition:opacity .3s ease}
 .screen-in .drama{opacity:0}
 .stage.drama .screen-in .drama{opacity:1}
 .stage.dark .screen-in img,.stage.dark.drama .screen-in .drama{opacity:0;transition-duration:.35s}
+/* 드라마 장면이 다 덮으면 아래 필름 자리는 비운다(휴대폰을 끌 때 밝은 첫 장이 비치지 않게) */
+.stage.gone #roomStill{visibility:hidden}
 @keyframes drift{from{transform:scale(1.02) translate3d(0,0,0)}to{transform:scale(1.08) translate3d(-1%,-1.4%,0)}}
 #s-title::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 40%,transparent 40%,rgba(0,0,0,.55) 100%),linear-gradient(180deg,rgba(0,0,0,.25) 0,transparent 25%,transparent 70%,rgba(0,0,0,.7) 100%)}
 .title-foot{animation:cueIn .6s ease-out .8s backwards;position:absolute;z-index:2;left:0;right:0;bottom:max(46px,calc(var(--sab,env(safe-area-inset-bottom,0px)) + 30px));text-align:center}
@@ -63,10 +78,6 @@ p{text-wrap:pretty}
 .title-foot>span i{font-style:normal}
 @keyframes cueIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes beat{0%,100%{opacity:1}50%{opacity:.55}}
-#s-title .pulse{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(70% 45% at 50% 62%,rgba(190,140,255,.0),rgba(0,0,0,0));opacity:0}
-#s-title.hit .pulse{animation:club .47s ease-out infinite;background:radial-gradient(70% 45% at 50% 62%,rgba(200,160,255,.38),rgba(0,0,0,0) 70%)}
-@keyframes club{0%{opacity:1}100%{opacity:0}}
-#s-title:not(.on) .pulse{animation:none}
 #s-title.go .title-foot{opacity:0;transition:opacity .2s}
 
 /* ── 컷씬 ── */
@@ -265,6 +276,8 @@ p{text-wrap:pretty}
 @media (max-height:640px){.trace.nt{top:10px;width:min(88%,330px,calc(100dvh - 296px),calc(100% - 124px));transform:translate(-50%,0) scale(.96)}.trace.nt.on{transform:translate(-50%,0)}.trace.nt .nt-hd{display:none}.nt .trace-hint{min-height:50px;padding:8px 2px 4px}.nt .trace-btns{padding:8px 0 9px}.nt .trace-skip.nt-skip{margin-top:4px}.nt-card{padding:10px 13px 2px}.nt-nb{padding:3px 0 4px}.nt .trace-btns{padding:6px 0 7px}.nt.cmp .trace-hint{padding-top:6px}.nt-say{padding:7px 10px 8px}.nt-line small{font-size:11.5px;line-height:1.3}}
 /* 넓고 낮은 창(폭 700 이상 · 높이 560~640 · 1280×600 노트북 등 — 그보다 낮으면 몽골어 비교판이 넘쳐 좁힌 배치를 쓴다): 앱 칸이 화면 높이의 9/16로 좁아, 폭을 줄여 소리 단추를 비키면 쓰는 칸이 200px 아래로 준다. 그 대신 카드를 소리 단추 아래로 내리고 폭은 높이로 정한다(다시 검수 d 지적 2) */
 @media (max-height:640px) and (min-height:560px) and (min-width:700px){.trace.nt{top:calc(max(14px,var(--sat,env(safe-area-inset-top,0px))) + 52px);width:min(88%,330px,calc(100dvh - 350px))}}
+/* 좁고 짧은 화면(폭 349 이하 · 높이 560~640 · 320×568): 소리 단추를 양옆으로 비키면 쓰는 칸이 170px, 비교판 글자 칸이 26px까지 준다. 카드를 소리 단추 아래로 내리고 폭은 높이로 정한다. 다섯 글자 이름도 성명 줄이 한 줄이게 칸을 조금 줄여, 가장 긴 몽골어 말풍선까지 화면 안에 든다 */
+@media (max-height:640px) and (min-height:560px) and (max-width:349px){.trace.nt{top:calc(max(14px,var(--sat,env(safe-area-inset-top,0px))) + 52px);width:min(88%,calc(100dvh - 326px))}.nt-nb{gap:8px}.nt-cell{width:27px;height:27px}}
 /* 아주 낮은 화면(높이 540 아래 · 목표 최소 548보다 낮은 드문 화면): 비교판 말풍선까지 다 넣을 수 없어 카드 안을 스크롤로 둔다. 비교판이 뜨면 name-trace.mjs가 「학생증에 넣을게요」가 보이게 내려 준다(다시 검수 c 지적 2). 찍히기 전 직인이 카드 오른쪽 밖으로 나가 있어 가로는 막는다(d 지적 3). 스크롤이 있으니 폭을 높이로 줄이지 않는다 — 카드를 소리 단추 아래에서 시작하고 폭에 바닥값 200px을 둔다. 휴대폰 가로 화면(844×390)에서 카드가 94px까지 좁아지던 것을 막는다(공개 2단계 카본 A2) */
 @media (max-height:539px){.trace.nt{top:calc(max(14px,var(--sat,env(safe-area-inset-top,0px))) + 52px);width:min(88%,330px,max(200px,calc(100dvh - 312px)));max-height:calc(100dvh - max(14px,var(--sat,env(safe-area-inset-top,0px))) - 60px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}.nt .trace-btns .trace-skip{max-width:100%;white-space:normal;line-height:1.2;text-align:left}}
 /* 높이 641~699(아이폰 사파리 390×664 · 375×667): 머리줄은 두고 성명 줄 · 말풍선 · 단추 줄의 안쪽 여백만 줄여 몽골어 비교판의 가장 긴 말풍선까지 화면 안에 둔다 */
@@ -421,7 +434,9 @@ p{text-wrap:pretty}
 .gstage .bg{position:absolute;inset:0;width:100%;height:100%}
 #s-gate.focus .gstage{transform:var(--ft)}
 #s-gate.ask .gstage{transform:translateY(-13%) scale(1.02)}
-#s-gate .gate-shade,#s-cut .cut-scrim{transition:background .5s}
+#s-gate .gate-shade,#s-cut .cut-scrim{transition:background .5s,opacity 1.6s ease}
+/* 필름이 화면 가득인 동안은 글이 없으니 글 그늘도 없다. 카메라가 물러나면 함께 내려온다 */
+#s-cut.film .cut-scrim{opacity:0;transition:none}
 #s-gate.ask .gate-shade,#s-cut.ask .cut-scrim{background:linear-gradient(180deg,rgba(5,9,20,.3) 0,rgba(5,9,20,0) 14%,rgba(5,9,20,.1) 34%,rgba(5,9,20,.72) 52%,rgba(5,9,20,.94) 100%)}
 .sign{position:absolute;left:35%;top:61.2%;width:27%;padding:1.6cqw 1.4cqw 1.8cqw;background:#FBFAF6;color:#1d2a4a;text-align:center;font-weight:680;font-size:max(3.6cqw,13px);line-height:1.25;letter-spacing:-.03em;transform:perspective(600px) rotateX(6deg) rotate(-1.2deg);box-shadow:0 2px 6px rgba(0,0,0,.25);transition:opacity .4s}
 .sign small{display:block;margin-top:.6cqw;font-size:2.1cqw;font-weight:550;color:#5a6278}
@@ -826,12 +841,12 @@ body.no-cine #s-crowd #cinema{display:none}
 .next b{font-size:15.5px;font-weight:650;color:var(--dream2)}
 
 @media (prefers-reduced-motion:reduce){
-  .dream img,#s-title img,.node.now .dot::after,.title-foot b,#s-title.hit .pulse,#s-gate .bg,#s-gate .bg0{animation:none!important}
+  .dream img,#s-title img,.node.now .dot::after,.title-foot b,#s-gate .bg,#s-gate .bg0{animation:none!important}
   .card-head b span,.cf-in,.go-btn,.opt,.dream,.hud button,.back-btn,.close-dream,.sheetpad .ok,.sheetpad .quick button,.sheetpad .later,.lk-later,.who button{transition:none!important}
   .gstage,.banner,.pa,.trace,.note,.place,.vn,.panel,.crowd-copy .plus,.crowd-foot,.lk-th,.look,.look.on{transition-duration:.01s!important}
   .stamp.hit .stamp-ink,#s-scene.on .ep,.title-foot{animation-duration:.01s!important;animation-delay:0s!important}
   .vn.wait .vn-next{animation:none!important}
-  .dream,.screen,.sheet,.cut-img,.big-title,.veil,.mirror,.mr-stage,.mr-dim,.screen-in img{transition-duration:.01s!important}
+  .dream,.screen,.sheet,.cut-img,.big-title,.veil,.mirror,.mr-stage,.mr-dim,.screen-in,.screen-in img,.screen-in::after,.seek,.stage .room-lit,#s-cut .cut-scrim,.ambient img{transition-duration:.01s!important}
   .mr-pick::before{animation:none!important}
   .big-title .w>span{transform:none!important;transition:none!important}
 }
@@ -840,13 +855,15 @@ body.no-cine #s-crowd #cinema{display:none}
 /* 넓은 화면: 세로 칸은 그대로 두고, 양옆을 지금 그림의 흐린 판으로 채운다 */
 html,body{overflow:hidden}
 .ambient{position:fixed;inset:0;display:none;background:#000;overflow:hidden}
-.ambient img{position:absolute;inset:-8%;width:116%;height:116%;object-fit:cover;filter:blur(38px) saturate(1.1) brightness(.42)}
+.ambient img{position:absolute;inset:-8%;width:116%;height:116%;object-fit:cover;filter:blur(38px) saturate(1.1) brightness(.42);transition:opacity 1.6s ease}
+/* 시작 화면부터 밤의 내 방까지는 양옆을 검게 비우고, 거울 장면에서 서서히 켠다 */
+.ambient.dim img{opacity:0}
 @media (min-width:700px){:root{--appw:min(460px,calc(100dvh*.5625))}.ambient{display:block}#app{width:var(--appw);box-shadow:0 0 0 1px rgba(255,255,255,.06),0 0 80px rgba(0,0,0,.55)}}
 /* 타이틀에서 넘어올 때는 아래 글이 없다(타이틀이 이미 말했다) */
 body.handoff .title-foot{display:none}
 /* 화면 언어 번역 줄(한국어 화면에는 없다) */
 .narr-sub,.vn-sub,.pa-sub,.big-sub,.bn-sub,.mom-sub,.crowd-aside-sub{font-family:var(--sans);font-weight:450;letter-spacing:0;word-break:break-word}
-.narr-sub{margin-top:6px;text-align:center;font-size:14px;line-height:1.45;color:rgba(250,250,249,.82);text-shadow:0 1px 8px rgba(0,0,0,.7);transition:opacity .35s}
+.narr-sub{margin-top:6px;text-align:center;font-size:14px;line-height:1.45;text-wrap:balance;color:rgba(250,250,249,.82);text-shadow:0 1px 8px rgba(0,0,0,.7);transition:opacity .35s}
 .narr-sub.out{opacity:0}
 .vn-sub{margin-top:5px;font-size:14px;line-height:1.45;color:var(--ink2)}
 .pa-sub{margin-top:6px;font-size:13.5px;line-height:1.45;color:var(--ink2)}

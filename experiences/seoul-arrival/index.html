@@ -6,7 +6,8 @@
 <meta name="synk-visit-scope" content="excluded">
 <meta name="robots" content="noindex">
 <!-- img-src의 supabase 주소: 「내 사진으로」 칸이 쓰는 기준 사진(제2의 나 사진 시범)의 5분 서명 주소. 운영 talk 저장소 한 곳만 연다. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://qiwxeddwwnzkwalpsuty.supabase.co; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<!-- media-src의 cdn.synk.im: 누른 뒤 이어지는 첫 화면 필름(app.mjs film). 첫 화면이 받은 것과 같은 주소다. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://qiwxeddwwnzkwalpsuty.supabase.co; media-src 'self' blob: https://cdn.synk.im; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#050b1a">
 <link rel="icon" href="data:,">
 <title>나의 서울 드라마</title>
@@ -14,7 +15,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-dream="idol">
-<div class="ambient" aria-hidden="true"><img id="ambientImg" alt=""></div>
+<div class="ambient dim" aria-hidden="true"><img id="ambientImg" alt=""></div>
 <main id="app">
 
   <div class="hud">
@@ -23,15 +24,14 @@
   </div>
 
   <section id="s-title" class="screen on" tabindex="0" data-l-aria="시작" aria-label="시작">
-    <img src="../brand-opening/assets/world-title-concert-port-v3.webp" alt="" id="titleImg">
-    <div class="pulse"></div><div class="tflash"></div>
+    <img src="../brand-opening/assets/world-title-rivet-poster.webp" alt="" id="titleImg">
     <div class="title-foot"><b data-l="화면을 눌러 시작">화면을 눌러 시작</b><button type="button" class="title-skip" id="titleSkip" hidden data-l="이야기 건너뛰고 정문부터">이야기 건너뛰고 정문부터</button><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg><i data-l="소리를 켜고 보세요">소리를 켜고 보세요</i></span></div>
   </section>
 
   <section id="s-cut" class="screen" aria-live="polite">
     <div class="cut-img" id="cutA"><img alt=""></div>
     <div class="cut-img" id="cutB"><img alt=""></div>
-    <div class="stage" id="roomStage"><img data-k="ROOM" src="assets/img/room.webp" alt=""><div class="screen-in"><img id="roomConcert" src="../brand-opening/assets/world-title-concert-port-v3.webp" alt=""><img class="drama" src="assets/img/drama.webp" alt=""></div></div>
+    <div class="stage" id="roomStage"><img data-k="ROOM" src="assets/img/room.webp" alt=""><img class="room-lit" src="assets/img/room-lit.webp" alt=""><div class="screen-in"><img id="roomStill" src="../brand-opening/assets/world-title-rivet-poster.webp" alt=""><video id="roomFilm" aria-hidden="true" tabindex="-1" muted playsinline disablepictureinpicture disableremoteplayback preload="none"></video><img class="drama" src="assets/img/drama.webp" alt=""><i class="seek" aria-hidden="true"><b id="roomSeek"></b></i></div></div>
     <div class="cut-scrim"></div>
     <div class="banner" id="banner" aria-hidden="true">
       <i id="bnIcon"></i>

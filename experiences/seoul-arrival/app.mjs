@@ -12,8 +12,10 @@ import {fanLine} from './fan-lines.mjs';
 import {내길이름,꿈바꾸기,꿈바꾸기닫힘,꿈잠김글,부스고정,부스부르는말} from '../drama/s1/진도기록.mjs';
 const HOST=(()=>{try{if(window.parent!==window&&window.parent.location.origin===location.origin)return window.parent.SYNKSeoulHost||null;}catch{}return null;})();
 const A=name=>new URL(`./assets/img/${name}.webp`,import.meta.url).href;
-const CONCERT=new URL('../brand-opening/assets/world-title-concert-port-v3.webp',import.meta.url).href;
-const IMG={note1:A('note1'),mirror:A('mirror'),desk_idol:A('desk-idol'),desk_actor:A('desk-actor'),note:A('note0'),mom:A('mom'),airport:A('airport'),immigration:A('immigration'),concert:CONCERT,room:A('room'),drama:A('drama'),bag_idol:A('bag-idol'),bag_actor:A('bag-actor'),plane:A('plane'),train:A('train'),gate:A('gate'),booth:A('booth'),idol:A('idol'),actor:A('actor'),idolGoal:CONCERT,actorGoal:A('premiere'),theaterBase:A('theater-base'),theaterSeats:A('theater-seats'),arenaBase:A('arena-base'),arenaSeats:A('arena-seats'),tmoney:A('tmoney'),bus:A('bus')};
+const CONCERT=new URL('../brand-opening/assets/world-title-concert-port-v3.webp',import.meta.url).href;   // 아이돌 꿈의 목표 칸 「데뷔 무대」에만 쓴다
+// 첫 화면 필름(리벳)에서 넷이 다 보이는 장. 첫 화면과 같은 파일이다
+const FILM_FOUR=new URL('../brand-opening/assets/world-title-rivet-still.webp',import.meta.url).href;
+const IMG={note1:A('note1'),mirror:A('mirror'),desk_idol:A('desk-idol'),desk_actor:A('desk-actor'),note:A('note0'),mom:A('mom'),airport:A('airport'),immigration:A('immigration'),room:A('room'),roomLit:A('room-lit'),drama:A('drama'),bag_idol:A('bag-idol'),bag_actor:A('bag-actor'),plane:A('plane'),train:A('train'),gate:A('gate'),booth:A('booth'),idol:A('idol'),actor:A('actor'),idolGoal:CONCERT,actorGoal:A('premiere'),theaterBase:A('theater-base'),theaterSeats:A('theater-seats'),arenaBase:A('arena-base'),arenaSeats:A('arena-seats'),tmoney:A('tmoney'),bus:A('bus')};
 const AUD=Object.fromEntries(['amb_airport','amb_cabin','amb_campus','amb_canteen','amb_clock','amb_dawn','amb_hall','amb_room','amb_train','bgm_anthem','bgm_campus','bgm_journey','pix_impact_bass_1','pix_notification','pix_riser','pix_sparkle','pix_whoosh_cinematic','pix_whoosh_short','sfx_applause','sfx_crowd','sfx_imo','sfx_print','sfx_stamp','sfx_walk','sfx_zip'].map(name=>[name,new URL(`./assets/snd/${name}.mp3`,import.meta.url).href]));
 /* 곡 안 박 시각(초) */
 const ANTHEM_DROP=[3.05,48.16,102.51];
@@ -27,11 +29,13 @@ function pre(name){const src=IMG[name];if(!src)return Promise.resolve(null);if(!
 const warm=names=>names.forEach(n=>pre(n));
 // 화면에 박힌 그림은 차례가 올 때 받는다(타이틀이 떠 있는 동안 받을 양을 줄인다)
 const fillLazy=(attr='data-src')=>document.querySelectorAll(`img[${attr}]`).forEach(i=>{i.src=i.getAttribute(attr);i.removeAttribute(attr);});
-const WARM={first:['room','drama','mirror'],story:d=>['desk_'+d,'bag_'+d,'mom','airport','note','plane','immigration','train','tmoney','bus','gate','booth'],road:d=>[d+'Goal',d==='actor'?'theaterBase':'arenaBase',d==='actor'?'theaterSeats':'arenaSeats','note1']};
+const WARM={first:['room','roomLit','drama','mirror'],story:d=>['desk_'+d,'bag_'+d,'mom','airport','note','plane','immigration','train','tmoney','bus','gate','booth'],road:d=>[d+'Goal',d==='actor'?'theaterBase':'arenaBase',d==='actor'?'theaterSeats':'arenaSeats','note1']};
 const ready=name=>Promise.race([pre(name),new Promise(r=>setTimeout(r,3000))]);
 /* 양옆 흐린 판(넓은 화면): 지금 그림을 칸 밖에도 깐다 */
 const ambientImg=document.getElementById('ambientImg');
-function ambient(src){if(!ambientImg||!src||ambientImg.dataset.src===src)return;ambientImg.dataset.src=src;ambientImg.src=src;}
+function ambient(src){if(!ambientImg||!src)return;ambientImg.parentNode.classList.remove('dim');if(ambientImg.dataset.src===src)return;ambientImg.dataset.src=src;ambientImg.src=src;}
+// 시작 화면부터 밤의 내 방까지는 양옆을 검게 비운다. 거울 장면(cut)이 양옆을 다시 켠다
+const ambientOff=()=>ambientImg?.parentNode.classList.add('dim');
 /* 저장: 부모 통로로 넘기고 기다리지 않는다(저장이 늦어도 이야기는 간다) */
 function save(patch){if(state.replayOf)return;try{Promise.resolve(HOST?.save?.(patch)).catch(()=>{});}catch{}}
 
@@ -41,17 +45,17 @@ const SND=(()=>{
   let ctx=null,master,musicBus,ambBus,sfxBus,voBus,on=true;
   try{on=localStorage.getItem('synk.world.seoul.sound')!=='off';}catch{}
   const tracks={},bufs={},loops={},asked=new Set();
-  // 짧은 소리는 풀어 둔다. 첫 탭에 쓰는 넷만 미리, 나머지는 시작한 뒤에(warmAll)
+  // 짧은 소리는 풀어 둔다. 첫 장면에 쓰는 셋만 미리, 나머지는 시작한 뒤에(warmAll)
   function load(k){if(asked.has(k)||!ctx)return;asked.add(k);fetch(AUD[k]).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer();}).then(a=>ctx.decodeAudioData(a)).then(b=>{bufs[k]=b;}).catch(()=>{asked.delete(k);});}
   function warmAll(){ensure();for(const k of Object.keys(AUD))if(/^(sfx|pix|amb)_/.test(k))load(k);}
-  // 페이지를 열 때 미리 만든다(멈춘 AudioContext로도 풀기는 된다) — 첫 탭의 함성이 버퍼를 기다리다 빠지지 않게
+  // 페이지를 열 때 미리 만든다(멈춘 AudioContext로도 풀기는 된다) — 첫 장면의 방 소리가 버퍼를 기다리다 빠지지 않게
   function ensure(){
     if(ctx)return ctx;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
     ctx=new AC({latencyHint:'interactive'});master=ctx.createGain();master.gain.value=on?1:0;master.connect(ctx.destination);
     musicBus=ctx.createGain();ambBus=ctx.createGain();sfxBus=ctx.createGain();musicBus.gain.value=.78;ambBus.gain.value=1;sfxBus.gain.value=.9;
     voBus=ctx.createGain();voBus.gain.value=1;
     [musicBus,ambBus,sfxBus,voBus].forEach(b=>b.connect(master));
-    for(const k of ['sfx_crowd','amb_room','amb_clock','pix_whoosh_short'])load(k);
+    for(const k of ['amb_room','amb_clock','pix_whoosh_short'])load(k);
     track('bgm_anthem');
     return ctx;
   }
@@ -217,39 +221,86 @@ const state={dream:'idol',lights:0,best:{},scenes:[],replayOf:null,prologue:fals
 const held=()=>state.held||{};
 function show(id){if(id==='s-path')ambient(IMG[state.dream+'Goal']);else if(id==='s-gate')ambient(IMG.booth);document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));$('#skipBtn').hidden=!(id==='s-cut'&&!state.prologue);if($('#skipAsk').classList.contains('on'))$('#skipStay').click();}
 
-/* 0 → 1: 입구를 누르면 콘서트가 터지고, 그 화면이 내 방 휴대폰 속이었음이 드러난다 */
+/* ══ 휴대폰 속 필름 ══
+ * 첫 화면에서 돌던 리벳의 첫 공개 필름이 누른 뒤에도 화면 가득 이어지고, 카메라가 물러나면 그 필름이 내 방 휴대폰 속이었음이 드러난다
+ * (12-16 유호님 「우리 아이돌 뮤비 준비되어있는거로 … 전부 다 재구성」). 새로 만든 장면은 없다.
+ * 앞 세 컷은 한 사람씩이고 남산타워가 보이는 다리에 넷이 서는 컷이 2.9초라, 2.65초에 물러나기 시작하는 카메라와 맞는다.
+ * 주소는 첫 화면이 이미 받은 것을 그대로 쓴다(세로는 두 필름을 이은 한 편, 가로는 리벳 한 편. 둘 다 리벳이 맨 앞이다). 첫 화면 없이 시작했거나 그 주소가 안 열리면 리벳 한 편을 받는다.
+ * 밑에 깐 사진이 필름의 첫 장이라 영상이 늦게 와도 사진이 움직이기 시작한 것처럼 이어진다. 움직임 줄이기, 데이터 절약, 영상이 안 열릴 때는 넷이 다 보이는 사진이 선다. */
+const film=(()=>{
+  const CDN='https://cdn.synk.im/site/v1/world-title/',st=$('#roomStage'),box=st.querySelector('.screen-in'),v=$('#roomFilm'),seek=$('#roomSeek'),net=navigator.connection,calm=reduce||net?.saveData===true;
+  // 필름의 컷(1.04초, 2.04초, 2.92초)이 곡의 박(0.47초)에 앉게 아주 조금 빠르게 돌린다
+  const RATE=1.04;
+  // 방이 드러난 뒤 휴대폰이 되돌려 보는 대목: 남산타워가 보이는 다리에 넷이 서고 함께 달리는 두 컷, 곡의 네 박이다. 해설 「몇 번을 돌려 봤는지 몰라요」가 그대로 눈에 보인다
+  const AGAIN=[2.93,4.87];
+  // [필름 시각, 손과 이불에 닿는 빛]: 장마다 잰 필름의 밝기다. 컷이 바뀌면 방의 빛도 함께 바뀐다(리벳은 7.92초까지, 그 뒤는 이은 한 편의 녹틴)
+  const RIVET_END=7.92,LIGHT=[[0,.83],[2.5,.76],[2.92,1],[4.21,.88],[5,.68],[5.6,.36],[6.17,.95],[6.67,.56],[7.12,.65],[7.92,.37],[9.25,.2],[10.6,.3],[11.6,.55]];
+  let live=false,spare=false,next=0,replay=false;
+  // 영상은 첫 화면과 같은 규칙으로 고른다: 크게 늘려야 하는 화면은 1080 판, 느린 망은 720 판. 이름에 확장자를 붙여 적지 않는 까닭도 첫 화면과 같다(공개판 빌드)
+  const rivet=()=>CDN+($('#app').clientHeight*(devicePixelRatio||1)>1600&&!/(?:^|-)(?:2g|3g)$/.test(net?.effectiveType||'')?'88cadf1fe5370d3b/world-title-rivet-1080':'767c84171ff14645/world-title-rivet')+'.mp4';
+  const fromTitle=()=>{try{return window.parent!==window&&window.parent.document.querySelector('.synk-opening [data-team="rivet"] video')?.currentSrc||'';}catch{return '';}};
+  const four=()=>{const i=new Image();i.onload=()=>{$('#roomStill').src=FILM_FOUR;};i.src=FILM_FOUR;};
+  const light=()=>{let n=LIGHT[0][1];for(const [at,lv] of LIGHT)if(v.currentTime>=at)n=lv;st.style.setProperty('--lit',n);seek.style.transform=`scaleX(${Math.min(1,v.currentTime/RIVET_END).toFixed(4)})`;};
+  const each=!!v.requestVideoFrameCallback,ask=f=>each?v.requestVideoFrameCallback(f):requestAnimationFrame(f),drop=n=>each?v.cancelVideoFrameCallback(n):cancelAnimationFrame(n);
+  const follow=()=>{if(!live)return;if(replay&&!v.seeking&&v.currentTime>=AGAIN[1])v.currentTime=AGAIN[0];light();drop(next);next=ask(follow);};
+  const open=src=>{v.src=src;Promise.resolve(v.play()).catch(e=>{if(live&&e?.name==='NotAllowedError')fail();});};
+  const release=()=>{live=false;box.classList.remove('rolling');v.pause();v.removeAttribute('src');v.load();};
+  function fail(){release();four();}
+  // 곡과 필름은 따로 열려 조금씩 어긋난다. 컷이 가장 가까운 박에 앉도록 0.6초 동안 빠르기를 바꿔 맞춘다(어긋남은 늘 반 박 안이다)
+  function sync(el){
+    if(!live||!el||el.paused||v.paused)return;
+    const late=(el.currentTime-ANTHEM_DROP[0]+.04)*RATE-v.currentTime,beat=.47*RATE,off=late-Math.round(late/beat)*beat;if(Math.abs(off)<.03)return;
+    v.playbackRate=RATE+off/.6;setTimeout(()=>{if(live)v.playbackRate=RATE;},600);
+  }
+  function start(el){
+    st.classList.remove('gone');light();if(calm)return;
+    live=true;spare=false;replay=false;v.loop=true;v.muted=true;v.defaultPlaybackRate=v.playbackRate=RATE;
+    v.addEventListener('playing',()=>{if(!live)return;box.classList.add('rolling');follow();setTimeout(()=>sync(el),200);},{once:true});
+    open(fromTitle()||rivet());
+  }
+  // 드라마 장면이 다 덮었거나 이야기를 건너뛰면 영상을 놓아준다
+  function stop(){st.classList.add('gone');if(live)release();}
+  // 카메라가 물러나기 시작하면 부른다. 그 대목의 끝에 닿을 때마다 앞으로 되돌린다
+  const again=()=>{replay=true;};
+  v.addEventListener('error',()=>{if(!live||!v.getAttribute('src'))return;if(spare){fail();return;}spare=true;box.classList.remove('rolling');open(rivet());v.addEventListener('playing',()=>{if(live){box.classList.add('rolling');follow();}},{once:true});});
+  document.addEventListener('visibilitychange',()=>{if(live&&!document.hidden&&v.paused)Promise.resolve(v.play()).catch(()=>{});});
+  if(calm){four();$('#titleImg').src=FILM_FOUR;}
+  return {start,stop,again,get live(){return live;}};
+})();
+const roomOff=()=>{$('#roomStage').classList.remove('on','full');$('#s-cut').classList.remove('film');film.stop();};
+
+/* 0 → 1: 누르면 곡이 터지면서 필름이 화면 가득 이어지고, 그 화면이 내 방 휴대폰 속이었음이 드러난다 */
 async function begin(){
   const t=$('#s-title');if(t.classList.contains('go'))return;t.classList.add('go');
   SND.unlock();SND.warmAll();warm(WARM.first);const el=SND.play('bgm_anthem',{at:ANTHEM_DROP[0]-.04,vol:.95,fade:.05});
-  // 번쩍 · 함성 · 박자 깜빡임은 곡이 실제로 울리기 시작한 순간에 맞춘다
-  let hit=false;const go=()=>{if(hit)return;hit=true;t.classList.add('hit');SND.sfx('sfx_crowd',.55);};
-  if(el){el.addEventListener('playing',go,{once:true});}setTimeout(go,400);
-  if(!reduce)$('#titleImg').animate([{transform:'scale(1)'},{transform:`scale(${stageFit().push})`}],{duration:2700,easing:'cubic-bezier(.3,0,.2,1)',fill:'forwards'});
-  const r=++RUN;await sleep(2650);if(r!==RUN)return;
+  const r=++RUN,st=$('#roomStage'),f=stageFit();
+  st.classList.remove('drama','dark');st.classList.add('on','full');$('#s-cut').classList.add('film');$('#cutA').classList.remove('on');$('#cutB').classList.remove('on');
+  st.style.transform=f.full;ambientOff();film.start(el);
+  // 입구에서 필름으로는 전환 없이 바로 자른다 — 번쩍임도 번짐도 없이 곡의 첫 박에 첫 컷이 온다
+  for(const id of ['s-title','s-cut'])$('#'+id).style.transition='none';
+  show('s-cut');$('#skipBtn').hidden=true;void st.offsetWidth;
+  for(const id of ['s-title','s-cut'])$('#'+id).style.transition='';
+  if(!reduce)st.animate([{transform:f.full},{transform:f.zoom}],{duration:2650,easing:'cubic-bezier(.3,0,.2,1)',fill:'forwards'});
+  await sleep(2650);if(r!==RUN)return;
   try{await prologue(r);}catch(e){if(e!==SKIP)throw e;}
 }
 $('#s-title').addEventListener('click',begin);
 // 키보드 · 스위치 입력으로도 시작한다(안의 「정문부터」 단추는 제 일을 한다)
 $('#s-title').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target===e.currentTarget){e.preventDefault();begin();}});
 /* 방 판 자리: 그림(941×1672)을 화면에 덮어 깔고, 휴대폰 화면 사각형이 화면을 꼭 채우는 배율 · 이동을 잰다 */
-const RS={l:.3337,t:.2919,w:.3358,h:.3732,ar:941/1672,over:1.06};
+const RS={l:.3337,t:.2919,w:.3358,h:.3732,ar:941/1672,snug:1.004,over:1.06};
 function stageFit(){
   const app=$('#app').getBoundingClientRect(),vw=app.width,vh=app.height;let w,h;
   if(vw/vh>RS.ar){w=vw;h=vw/RS.ar;}else{h=vh;w=vh*RS.ar;}
   const st=$('#roomStage'),L=(vw-w)/2,T=(vh-h)/2;Object.assign(st.style,{width:w+'px',height:h+'px',left:L+'px',top:T+'px'});
   const ox=w*(RS.l+RS.w/2),oy=h*(RS.t+RS.h/2);st.style.transformOrigin=`${ox}px ${oy}px`;
-  // 휴대폰 화면 사각형이 화면을 덮는 배율(fit)과, 그때 화면 속 그림의 크기에 입구 그림이 닿는 푸시인 배율(push)
-  const rw=w*RS.w,rh=h*RS.h,fit=Math.max(vh/rh,vw/rw),title0=Math.max(vw/941,vh/1672),inner0=Math.max(rw/941,rh/1672);
-  return {zoom:`translate(${vw/2-(L+ox)}px,${vh/2-(T+oy)}px) scale(${fit*RS.over})`,push:inner0*fit*RS.over/title0};
+  // 휴대폰 화면 사각형이 화면을 덮는 배율(fit). full은 꼭 맞게(세로 화면에서는 첫 화면 필름과 같은 크기), zoom은 조금 더 들어간 자리로 둥근 모서리까지 화면 밖이다
+  const rw=w*RS.w,rh=h*RS.h,fit=Math.max(vh/rh,vw/rw),to=`translate(${vw/2-(L+ox)}px,${vh/2-(T+oy)}px)`;
+  return {full:`${to} scale(${fit*RS.snug})`,zoom:`${to} scale(${fit*RS.over})`};
 }
 async function prologue(r){
-  const st=$('#roomStage'),f=stageFit(),inner=st.querySelector('.screen-in img');
-  st.classList.remove('drama','dark');st.classList.add('on');$('#cutA').classList.remove('on');$('#cutB').classList.remove('on');
-  st.style.transform=reduce?'none':f.zoom;
-  // 입구에서 방으로는 전환 없이 바로 바꾼다 — 같은 그림이 같은 자리에 있어서 이음매가 안 보인다
-  for(const id of ['s-title','s-cut'])$('#'+id).style.transition='none';
-  show('s-cut');$('#skipBtn').hidden=true;void st.offsetWidth;
-  for(const id of ['s-title','s-cut'])$('#'+id).style.transition='';
+  const st=$('#roomStage'),f=stageFit();
+  st.style.transform=reduce?'none':f.zoom;st.classList.remove('full');$('#s-cut').classList.remove('film');film.again();
   // 카메라가 휴대폰에서 멀어지는 동안 곡도 휴대폰 스피커 소리로 바뀐다
   SND.muffle('bgm_anthem',true,2.2);SND.level('bgm_anthem',.55,2.2);SND.play('amb_room',{vol:.8,fade:2.4,bus:'amb'});
   if(!reduce){
@@ -259,17 +310,17 @@ async function prologue(r){
   if(!reduce)st.animate([{transform:'translate(0,0) scale(1)'},{transform:'translate(0,0) scale(1.05)'}],{duration:14000,easing:'ease-out',fill:'forwards'});
   await sleep(500);
   await narrate(r,'몇 번을 돌려 봤는지 몰라요.');
-  // 둘째 줄과 함께 휴대폰 화면이 무대에서 드라마 한 장면(한강 · 우산)으로 — 배우 갈래의 씨앗
-  st.classList.add('drama');
-  await narrate(r,'무대 위 노래도, 드라마 속 한 장면도.');
+  // 둘째 줄과 함께 휴대폰 화면이 뮤직비디오에서 드라마 한 장면(한강 · 우산)으로 — 배우 갈래의 씨앗
+  st.classList.add('drama');setTimeout(()=>{if(st.classList.contains('drama'))film.stop();},1500);
+  await narrate(r,'이 뮤직비디오도, 드라마 속 그 장면도.');
   await narrate(r,'언젠가 꼭, 저 도시에 가 보고 싶었어요.');
   // 휴대폰을 끄고 — 다들 잠든 밤, 거울 앞
-  st.classList.add('dark');SND.felt('tap');SND.stop('bgm_anthem',1.4);SND.play('amb_room',{vol:.55,fade:2,bus:'amb'});
+  film.stop();st.classList.add('dark');SND.felt('tap');SND.stop('bgm_anthem',1.4);SND.play('amb_room',{vol:.55,fade:2,bus:'amb'});
   // 다들 잠든 방 — 벽시계 초침이 아주 작게 시작해 9초에 걸쳐 들어온다
   SND.play('amb_clock',{vol:.4,fade:9,bus:'amb'});
   await sleep(reduce?300:1100);guard(r);
   await veil(true,{ms:700});guard(r);
-  st.classList.remove('on');await cut('mirror',{kb:'still',instant:true});guard(r);
+  roomOff();await cut('mirror',{kb:'still',instant:true});guard(r);
   await sleep(300);await veil(false,{ms:1100});guard(r);
   await mirrorPart(r);
   await journey(r);
@@ -418,7 +469,7 @@ async function seoulMorning(r,el,t0){
 }
 /* 2: 유학 준비 · 한국어 → 합격 → 짐 → 기내 방송 → 한강의 「안녕」 → 정문 */
 async function journey(r){
-  const D=DREAM[state.dream];$('#roomStage').classList.remove('on');
+  const D=DREAM[state.dream];roomOff();
   SND.stop('bgm_anthem',1.6);SND.stop('amb_room',1.6);SND.stop('amb_clock',1.6);SND.sfx('pix_whoosh_cinematic',.4);
   await veil(true,{ms:700});guard(r);setTimeout(unpick,300);
   $('#narr').innerHTML='';$('#narrSub').hidden=true;await cut('desk_'+state.dream,{kb:'in',instant:true});guard(r);show('s-cut');
@@ -728,9 +779,9 @@ $('#skipBtn').onclick=async e=>{
   ['amb_dawn','amb_cabin','amb_train','amb_airport','amb_hall','amb_clock'].forEach(n=>SND.stop(n,.4));
   ['banner','pa','place','bigTitle','trace','note','stamp','mrSheet','mrHint'].forEach(id=>$('#'+id).classList.remove('on'));spotOff();$('#mirror').classList.remove('on','lit','done','ask');$('#s-cut').classList.remove('mr-up');$('#vn').className='vn';closePanel();$('#narr').innerHTML='';$('#narrSub').hidden=true;$('#tapHint').classList.remove('on');
   if(!$('#s-dream').classList.contains('picked')&&$('#s-dream').classList.contains('on'))return;
-  if(!state.dreamPicked){SND.stop('bgm_journey',.4);SND.stop('bgm_anthem',.6);SND.play('amb_room',{vol:.55,fade:.6,bus:'amb'});SND.play('amb_clock',{vol:.4,fade:4,bus:'amb'});await veil(true,{ms:200});if(r!==RUN)return;$('#roomStage').classList.remove('on');await cut('mirror',{kb:'still',instant:true});if(r!==RUN)return;show('s-cut');
+  if(!state.dreamPicked){SND.stop('bgm_journey',.4);SND.stop('bgm_anthem',.6);SND.play('amb_room',{vol:.55,fade:.6,bus:'amb'});SND.play('amb_clock',{vol:.4,fade:4,bus:'amb'});await veil(true,{ms:200});if(r!==RUN)return;roomOff();await cut('mirror',{kb:'still',instant:true});if(r!==RUN)return;show('s-cut');
     try{await veil(false,{ms:400});guard(r);await mirrorPart(r,{intro:false});await journey(r);}catch(err){if(err!==SKIP)throw err;}return;}
-  SND.stop('amb_room',.4);SND.stop('amb_clock',.4);$('#roomStage').classList.remove('on');SND.stop('bgm_anthem',.4);SND.stop('bgm_journey',.4);SND.play('bgm_campus',{at:0,vol:.5,fade:1});SND.play('amb_campus',{vol:.8,fade:1,bus:'amb'});
+  SND.stop('amb_room',.4);SND.stop('amb_clock',.4);roomOff();SND.stop('bgm_anthem',.4);SND.stop('bgm_journey',.4);SND.play('bgm_campus',{at:0,vol:.5,fade:1});SND.play('amb_campus',{vol:.8,fade:1,bus:'amb'});
   try{await gate(r);}catch(err){if(err!==SKIP)throw err;}
 };
 document.querySelectorAll('.dream').forEach(b=>b.addEventListener('click',()=>{state.dreamPicked=true;}));
@@ -1853,7 +1904,7 @@ window.__seoulFrame=Object.freeze({
     if(!arrival&&kept)state.held=kept;
     loadState(arrival);insets();if(replay)state.replayOf=arrival;paintRoadName();
     if(at==='road'){state.prologue=true;warm(WARM.road(state.dream));buildRoad();$('#s-title').classList.remove('on');show('s-path');const r=$('#road');r.scrollTop=roadRest(r);ambient(IMG[state.dream+'Goal']);if(SND.ctx?.state==='running'){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});}else{const go=()=>{document.removeEventListener('pointerdown',go);if($('#s-path').classList.contains('on')){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});}};document.addEventListener('pointerdown',go);}if(part==='mom'&&episodeDone())setTimeout(()=>momNote({force:true}),reduce?50:250);else momMaybe();return;}
-    warm(WARM.first);ambient(IMG.concert);
+    warm(WARM.first);ambientOff();
     document.body.classList.toggle('handoff',handoff);
     $('#titleSkip').hidden=!state.dreamPicked;
   },

@@ -219,6 +219,36 @@ test('내 사진 칸: 손님 · 다른 주인은 서버에 묻지 않고, 사진
  assert.match(csp,/connect-src 'self';/);
 });
 
+test('누른 뒤 첫 장면: 첫 화면의 필름이 화면 가득 이어지고 옛 무대 사진은 남지 않는다', () => {
+ const html=read('experiences/seoul-arrival/index.html').replace(/\r\n/g,'\n'),app=read('experiences/seoul-arrival/app.mjs').replace(/\r\n/g,'\n'),css=read('experiences/seoul-arrival/style.css').replace(/\r\n/g,'\n');
+ const csp=html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
+ assert.match(csp,/media-src 'self' blob: https:\/\/cdn\.synk\.im;/);
+ // 틀은 첫 화면과 같은 첫 장을 쓴다. 입구 그림 · 방 휴대폰 어디에도 옛 무대 사진이 없다
+ assert.doesNotMatch(html,/world-title-concert/);
+ assert.match(html,/<img src="\.\.\/brand-opening\/assets\/world-title-rivet-poster\.webp" alt="" id="titleImg">/);
+ assert.match(html,/<video id="roomFilm"[^>]*\bmuted\b[^>]*\bplaysinline\b/);
+ for(const f of ['world-title-rivet-poster.webp','world-title-rivet-still.webp'])assert.ok(fs.existsSync(new URL('../experiences/brand-opening/assets/'+f,import.meta.url)),f);
+ for(const f of ['room','room-lit','drama'])assert.match(html,new RegExp(`src="assets/img/${f}\\.webp"`));
+ // 필름은 첫 화면이 쓰는 그 파일이다(주소의 앞 열여섯 자가 같다)
+ const opening=read('experiences/brand-opening/opening.mjs');
+ for(const [,id] of app.matchAll(/'([0-9a-f]{16})\/world-title-rivet/g))assert.ok(opening.includes(id),id);
+ assert.equal([...app.matchAll(/'([0-9a-f]{16})\/world-title-rivet/g)].length,2);
+ // 움직임 줄이기 · 데이터 절약에는 영상을 틀지 않는다
+ assert.match(app,/calm=reduce\|\|net\?\.saveData===true/);
+ assert.match(app,/if\(calm\)return;\n    live=true/);
+ // 방이 드러나면 다리에 넷이 서는 컷의 첫 장(70번째)부터 달리는 컷이 끝나기 전까지만 되돌려 본다
+ const [from,to]=app.match(/const AGAIN=\[([\d.]+),([\d.]+)\]/).slice(1).map(Number);
+ assert.ok(from>=70/24&&from<71/24&&to>4.21&&to<5,`${from} ~ ${to}`);
+ assert.match(app,/classList\.remove\('film'\);film\.again\(\);/);
+ assert.match(html,/<i class="seek" aria-hidden="true"><b id="roomSeek"><\/b><\/i>/);
+ // 영상이 막혀 사진으로 물러날 때도 주소를 놓아준다
+ assert.match(app,/function fail\(\)\{release\(\);four\(\);\}/);
+ // 방을 떠나는 길은 모두 영상을 놓아준다
+ assert.equal((app.match(/\$\('#roomStage'\)\.classList\.remove\('on'/g)||[]).length,1);
+ assert.match(css,/\.screen-in\.rolling video\{opacity:1\}/);
+ assert.doesNotMatch(css,/tflash|\.pulse\{/);
+});
+
 function memoryStorage(){const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),key:i=>[...m.keys()][i]??null,get length(){return m.size;}};}
 test('생활 기록의 칸: 쓰고 읽고, 옛 칸은 지키고, 옛 판 기록을 거절하지 않는다', () => {
  const storage=memoryStorage();

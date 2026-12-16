@@ -649,7 +649,7 @@
     "cdn": "docs/_ops/cdn-media-manifest.json (site/v1/world-title)",
     "sizes": "720 판(720×1280, 이름 그대로)과 1080 판(1080×1920, 이름 끝 -1080)을 둔다. 필름을 깔려면 720 판을 1.25배 넘게 늘려야 하는 화면은 1080 판을 부르고, 데이터 절약과 느린 망은 720 판을 부른다(12-16 미학 맹검 「확대해 흐리다」 반영). 1080 판은 x264 crf 21(이은 한 편은 22), aq-mode 3으로 어두운 면의 얼룩을 줄였다",
     "stills": "네 사람 사진(still)은 원본 1080 장 그대로, 첫 장(poster)은 720 판 영상의 첫 장이다(첫 화면을 빨리 띄우려고 가볍게 둔다)",
-    "previous": "concertTitle v2(오팔린 한강 무대 사진)는 첫 화면에서 내렸다. 서울행(seoul-arrival)의 무대 사진으로는 그대로 쓴다",
+    "previous": "concertTitle v2(오팔린 한강 무대 사진)는 첫 화면에서 내렸다. 서울행(seoul-arrival)에서는 아이돌 꿈의 목표 칸 「데뷔 무대」 그림으로만 쓴다",
     "card": "docs/오리진/판/261216-LIFE-world-title-pulse-film.md"
   }
 }
