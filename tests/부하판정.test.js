@@ -1,0 +1,121 @@
+'use strict';
+// tests/_부하판정.cjs — 시간 목표를 못 채운 판은 측정 앞, 측정하는 동안, 측정 뒤가 모두 한가할 때만 실패로 판정하고, 어느 때든 바빴으면 건너뛴다.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+const { machineLoad, cpuWindow, loaded, loadText, loadWatch } = require('./_부하판정.cjs');
+
+const 한가 = { cpu: 12, fsync: 1.5 };
+const CPU바쁨 = { cpu: 50, fsync: 1.5 };
+const 디스크바쁨 = { cpu: 12, fsync: 20 };
+const 동안한가 = { cpu: 12, fsync: null };
+const 동안바쁨 = { cpu: 50, fsync: null };
+
+/** 잰 차례대로 값을 내주는 가짜 부하 — 몇 번 쟀는지도 센다. */
+function 차례로(...값들) {
+  const 잼 = () => { 잼.수 += 1; return 값들[Math.min(잼.수 - 1, 값들.length - 1)]; };
+  잼.수 = 0;
+  return 잼;
+}
+/** 측정하는 동안의 가짜 CPU 몫 — 재기 시작한 수와 끊은 수를 센다. */
+function 동안(값) {
+  const 시작 = () => { 시작.수 += 1; return () => { 시작.끊음 += 1; return 값; }; };
+  시작.수 = 0;
+  시작.끊음 = 0;
+  return 시작;
+}
+/** t.skip과 t.diagnostic만 받아 적는 가짜 시험 문맥. */
+function 가짜t() {
+  return { 건너뜀: [], 진단: [], skip(글) { this.건너뜀.push(글); }, diagnostic(글) { this.진단.push(글); } };
+}
+
+test('CPU 50% 이상이나 fsync 20ms 이상이면 바쁘다고 보고, 못 잰 값은 바쁘다고 치지 않는다', () => {
+  assert.equal(loaded(한가), false);
+  assert.equal(loaded({ cpu: 49, fsync: 19.9 }), false);
+  assert.equal(loaded(CPU바쁨), true);
+  assert.equal(loaded(디스크바쁨), true);
+  assert.equal(loaded({ cpu: null, fsync: 3 }), false);
+  assert.equal(loaded({ cpu: null, fsync: 25 }), true);
+  assert.equal(loadText({ cpu: null, fsync: 3 }), 'cpu ?%, fsync 3.0 ms');
+  assert.equal(loaded({ cpu: 12, fsync: null }), false);
+  assert.equal(loaded({ cpu: 80, fsync: null }), true);
+  assert.equal(loaded({ cpu: null, fsync: null }), false);
+  assert.equal(loadText({ cpu: 12, fsync: null }), 'cpu 12%, fsync ? ms');
+});
+
+test('임시 폴더를 못 쓰면 fsync를 null로 두고 던지지 않는다', () => {
+  const 옛 = { TMPDIR: process.env.TMPDIR, TMP: process.env.TMP, TEMP: process.env.TEMP };
+  const 없는곳 = path.join(os.tmpdir(), 'synk-load-missing-' + process.pid, 'inner');
+  try {
+    for (const 이름 of Object.keys(옛)) process.env[이름] = 없는곳;
+    const 잰것 = machineLoad();
+    assert.equal(잰것.fsync, null);
+    assert.equal(loaded({ ...잰것, cpu: 0 }), false);
+  } finally {
+    for (const [이름, 값] of Object.entries(옛)) { if (값 === undefined) delete process.env[이름]; else process.env[이름] = 값; }
+  }
+});
+
+test('앞, 동안, 뒤가 모두 한가하면 건너뛰지 않고 false를 돌려 부른 쪽이 실패로 판정하게 한다', () => {
+  const 잼 = 차례로(한가, 한가), 잼동안 = 동안(동안한가), t = 가짜t();
+  const 부하 = loadWatch({ sample: 잼, meter: 잼동안 });
+  assert.equal(부하.skipIfLoaded(t, '목표'), false);
+  assert.deepEqual(t.건너뜀, []);
+  assert.match(t.진단[0], /^목표 missed; standalone, before cpu 12%, fsync 1\.5 ms, during cpu 12%, after cpu 12%, fsync 1\.5 ms$/);
+  assert.equal(잼.수, 2);
+  assert.deepEqual([잼동안.수, 잼동안.끊음], [1, 1]);
+});
+
+test('앞, 동안, 뒤 가운데 한때만 바빠도 건너뛰고 true를 돌려준다', () => {
+  for (const [앞, 사이, 뒤] of [[CPU바쁨, 동안한가, 한가], [한가, 동안한가, CPU바쁨], [한가, 동안한가, 디스크바쁨], [한가, 동안바쁨, 한가]]) {
+    const t = 가짜t();
+    assert.equal(loadWatch({ sample: 차례로(앞, 뒤), meter: 동안(사이) }).skipIfLoaded(t, '목표'), true);
+    assert.equal(t.건너뜀.length, 1);
+    assert.match(t.건너뜀[0], /^목표 not judged in a loaded run: loaded, before .+, during cpu \d+%, after /);
+  }
+});
+
+test('앞뒤 1초가 한가한 틈에 걸려도 측정하는 동안 다른 프로세스가 CPU 절반 이상을 썼으면 건너뛴다(12-17 관문의 S390)', () => {
+  for (const [사이, 바쁨] of [[{ cpu: 50, fsync: null }, true], [{ cpu: 49, fsync: null }, false], [{ cpu: null, fsync: null }, false]]) {
+    const t = 가짜t();
+    assert.equal(loadWatch({ sample: 차례로(한가, 한가), meter: 동안(사이) }).skipIfLoaded(t, '목표'), 바쁨, JSON.stringify(사이));
+    assert.match(t.진단[0], new RegExp(', during cpu ' + (사이.cpu ?? '\\?') + '%, '));
+  }
+});
+
+test('missed()는 못 채운 그 자리에서 동안의 몫을 끊고 뒤를 한 번만 재며, 끝의 판정은 그 값을 쓴다', () => {
+  // 못 채울 때는 바빴고 끝에서 판정할 때는 한가해졌다 — 끝에서 다시 재면 실패로 잘못 판정한다.
+  const 잼 = 차례로(한가, CPU바쁨, 한가), 잼동안 = 동안(동안한가), t = 가짜t();
+  const 부하 = loadWatch({ sample: 잼, meter: 잼동안 });
+  assert.deepEqual([잼.수, 잼동안.수, 잼동안.끊음], [1, 1, 0]);
+  부하.missed();
+  부하.missed();
+  assert.deepEqual([잼.수, 잼동안.끊음], [2, 1]);
+  assert.equal(부하.skipIfLoaded(t, '목표'), true);
+  assert.deepEqual([잼.수, 잼동안.끊음], [2, 1]);
+});
+
+test('측정하는 동안의 몫은 모든 코어의 바쁜 시간에서 이 프로세스의 CPU 시간을 뺀 비율이다', () => {
+  const 셈 = (앞, 뒤, 내앞, 내뒤) => {
+    const 시각 = 차례로(앞, 뒤), 내것 = 차례로(내앞, 내뒤);
+    return cpuWindow({ times: 시각, own: 내것 })();
+  };
+  // 1000ms 가운데 600ms 바빴고 이 프로세스가 100ms(µs로 60000 + 40000)를 썼다 → 다른 프로세스 50%
+  assert.deepEqual(셈({ idle: 0, all: 0 }, { idle: 400, all: 1000 }, { user: 0, system: 0 }, { user: 60000, system: 40000 }), { cpu: 50, fsync: null });
+  // 이 프로세스가 바쁜 시간보다 더 쓴 것으로 읽혀도 0 아래로 내려가지 않는다.
+  assert.deepEqual(셈({ idle: 0, all: 0 }, { idle: 900, all: 1000 }, { user: 0, system: 0 }, { user: 200000, system: 0 }), { cpu: 0, fsync: null });
+  // 흐른 시간이 없으면 재지 못한 것으로 둔다.
+  assert.deepEqual(셈({ idle: 5, all: 10 }, { idle: 5, all: 10 }, { user: 0, system: 0 }, { user: 0, system: 0 }), { cpu: null, fsync: null });
+});
+
+test('실제 부하 재기는 0~100의 CPU와 0 이상의 fsync를 돌려준다', () => {
+  const 값 = machineLoad();
+  assert.ok(값.cpu === null || (Number.isInteger(값.cpu) && 값.cpu >= 0 && 값.cpu <= 100), JSON.stringify(값));
+  assert.ok(Number.isFinite(값.fsync) && 값.fsync >= 0, JSON.stringify(값));
+  const 끊기 = cpuWindow();
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+  const 사이 = 끊기();
+  assert.ok(사이.cpu === null || (Number.isInteger(사이.cpu) && 사이.cpu >= 0 && 사이.cpu <= 100), JSON.stringify(사이));
+  assert.equal(사이.fsync, null);
+});

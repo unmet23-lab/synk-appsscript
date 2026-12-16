@@ -15,6 +15,7 @@ import weak from '../tools/worker-loop/ast-weakening.cjs';
 import related from '../tools/관련시험.js';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
 import { native } from './_cortex-native.cjs';
+import { loadWatch } from './_부하판정.cjs';
 import { buildBundle, collectFiles, installSteps, verifyNativeUpload } from '../tools/자동화서버/설치.mjs';
 import spool from '../tools/lib/원장스풀러.js';
 import { drain, recordToRpcCalls, ALLOWED_RPCS } from '../tools/원장드레인.mjs';
@@ -163,6 +164,9 @@ test('Wave 4 comprehension checks scores, blocks, paths and JS/TS/Python symbols
   assert.deepEqual(b.detail.existence.filter(x => !x.ok).map(x => x.target), missing);
   const wall = [];
   const core = [];
+  // A missed latency target is judged only when the machine was quiet before, during and after, as S390 (tests/_부하판정.cjs).
+  // The checks below still run either way, so the miss is only recorded here and judged at the end.
+  const watch = loadWatch();
   for (let i = 0; i < 9; i++) {
     const start = performance.now();
     const r = await run('require', {});
@@ -173,8 +177,8 @@ test('Wave 4 comprehension checks scores, blocks, paths and JS/TS/Python symbols
   }
   const median = xs => xs.sort((a, b) => a - b)[4];
   t.diagnostic('gate median ' + median(core).toFixed(2) + ' ms, with verification and spawn ' + median(wall).toFixed(2) + ' ms');
-  assert.ok(median(core) < 30, JSON.stringify(core));
-  assert.ok(median(wall) < 250, JSON.stringify(wall));
+  const fast = median(core) < 30 && median(wall) < 250;
+  if (!fast) watch.missed();
   for (const file of ['broken.ts', 'broken.js']) {
     put(file, 'export function valid() {} const = ;');
     const bad = await run('require', { targetFiles: [file], requiredSymbols: [] });
@@ -190,6 +194,9 @@ test('Wave 4 comprehension checks scores, blocks, paths and JS/TS/Python symbols
   const escape = await preflight({ targetFiles: ['alias/a.js'], newFiles: ['alias/new.js'] },
     { repo: path.join(root, 'inside'), env: env('require'), isSanctuaryPath: () => false });
   assert.ok(escape.detail.existence.every(x => !x.ok && x.how.includes('링크')));
+  if (!fast && watch.skipIfLoaded(t, 'gate latency (median < 30 ms, with verification and spawn < 250 ms)')) return;
+  assert.ok(median(core) < 30, JSON.stringify(core));
+  assert.ok(median(wall) < 250, JSON.stringify(wall));
 });
 
 test('Wave 4 missing parsers stay distinct from syntax errors', t => {

@@ -11,6 +11,7 @@ import wal from '../tools/worker-loop/win32-wal-legacy.cjs';
 import memory from '../tools/lib/워커기억주입.js';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
 import { pin, native } from './_cortex-native.cjs';
+import { loadText, loadWatch } from './_부하판정.cjs';
 import { CORPORATE_INTERNAL_MODULES, isHardForbiddenPath, checkSolioIsolation, MAX_ARCHIVE_ENTRY_BYTES } from '../tools/check-solio-isolation.mjs';
 import { asar, zip } from './fixtures/cortex-archives.mjs';
 import cargo from '../tools/lib/cargo-artifact.cjs';
@@ -311,33 +312,13 @@ test('A partial group rolls back in reverse and preserves edits made after publi
 });
 
 // The WAL targets hold for a standalone run. The design (v4, build and run checks 3) keeps standalone and
-// loaded results apart and never counts an unjudged run as a pass. Others' CPU is sampled while this process
-// sleeps, and a small fsync on the same temporary volume shows disk contention.
-function machineLoad(t) {
-  const total = () => os.cpus().reduce((sum, { times: x }) =>
-    ({ idle: sum.idle + x.idle, all: sum.all + x.user + x.nice + x.sys + x.idle + x.irq }), { idle: 0, all: 0 });
-  const a = total();
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
-  const b = total();
-  const cpu = b.all > a.all ? Math.round(100 * (1 - (b.idle - a.idle) / (b.all - a.all))) : null;
-  const dir = temp(t);
-  const flushes = Array.from({ length: 5 }, (_, i) => {
-    const fd = fs.openSync(path.join(dir, 'probe-' + i), 'wx');
-    try {
-      fs.writeSync(fd, 'probe');
-      const start = performance.now();
-      fs.fsyncSync(fd);
-      return performance.now() - start;
-    } finally { fs.closeSync(fd); }
-  });
-  return { cpu, fsync: median(flushes) };
-}
-const loaded = load => load.cpu >= 50 || load.fsync >= 20;
-const loadText = load => 'cpu ' + (load.cpu ?? '?') + '%, fsync ' + load.fsync.toFixed(1) + ' ms';
-
+// loaded results apart and never counts an unjudged run as a pass. A miss is judged only when the machine was quiet
+// before, during and after the measurement: others' CPU while this process sleeps a second before and after, a small
+// fsync on the same temporary volume for disk contention, and others' share of all CPU time while it measures
+// (tests/_부하판정.cjs).
 test('Native WAL with PowerShell unavailable measures real single-file and batch wall time', native, t => {
   mode('require');
-  const before = machineLoad(t);
+  const watch = loadWatch();
   const measure = count => {
     const f = fixture(t, count);
     const oldPath = process.env.PATH;
@@ -360,19 +341,12 @@ test('Native WAL with PowerShell unavailable measures real single-file and batch
   const middle = [...batches].sort((a, b) => a - b).slice(1, -1);
   const avg = middle.reduce((sum, x) => sum + x, 0) / middle.length;
   const met = single < 100 && avg < 5;
-  // A miss is judged only when the machine was quiet before and after the measurement.
-  // Every commit above was still checked byte for byte.
-  const after = met ? null : machineLoad(t);
-  const busy = loaded(before) || (after !== null && loaded(after));
-  const load = (busy ? 'loaded' : 'standalone') + ', before ' + loadText(before) + (after ? ', after ' + loadText(after) : '');
   t.diagnostic('single ' + single.toFixed(2) + ' ms median, 5 x 96 MODIFY ms/file ['
-    + batches.map(x => x.toFixed(2)).join(', ') + '], trimmed mean ' + avg.toFixed(2) + '; ' + load);
-  if (!met && busy) {
-    t.skip('standalone targets (single < 100 ms, batch < 5 ms/file) not judged in a loaded run: ' + load);
-    return;
-  }
-  assert.ok(single < 100, single + ' ms (' + load + ')');
-  assert.ok(avg < 5, avg + ' ms/file (' + load + ')');
+    + batches.map(x => x.toFixed(2)).join(', ') + '], trimmed mean ' + avg.toFixed(2) + '; before ' + loadText(watch.before));
+  // Every commit above was still checked byte for byte, so only the targets are left to judge.
+  if (!met && watch.skipIfLoaded(t, 'standalone targets (single < 100 ms, batch < 5 ms/file)')) return;
+  assert.ok(single < 100, single + ' ms in a quiet run');
+  assert.ok(avg < 5, avg + ' ms/file in a quiet run');
 });
 
 function ledger(t) {
@@ -397,7 +371,60 @@ function ledger(t) {
   return cardsRoot;
 }
 
+// Both engines answer worker-memory within a 180 ms budget that includes starting the process or worker thread
+// (MAX_TIMEOUT_MS in tools/lib/워커기억주입.js). On a busy machine a reply can miss it (12-15, 12-16): require mode
+// rejects with CORTEX_NATIVE_TIMEOUT, while off, auto and prepareWorkerPrompt resolve with timedOut and the prompt
+// unchanged. reply() makes one injectWorkerMemory call and takes a late reply as a miss only in the shape its mode
+// promises, returning null so the test leaves out just the checks that need that answer and still runs the rest.
+// Any other error or answer fails as before. answer() asks again after a late reply, so the content checks still run
+// when the machine is busy for a moment; every late try stays a miss. Misses are judged last, like the WAL targets
+// above: skipped when the machine was busy before, during or after, failed when it was quiet throughout.
+const budgetWatch = what => {
+  const watch = loadWatch();
+  const misses = [];
+  const miss = label => { misses.push(label); watch.missed(); };
+  /** engine: the SYNK_CORTEX_NATIVE mode to call injectWorkerMemory(options) in. */
+  const reply = async (engine, label, options) => {
+    const where = engine + ' ' + label;
+    mode(engine);
+    let result;
+    try {
+      result = await memory.injectWorkerMemory(options);
+    } catch (error) {
+      if (engine !== 'require' || error?.message !== 'CORTEX_NATIVE_TIMEOUT') throw error;
+      miss(where);
+      return null;
+    }
+    if (typeof result?.prompt !== 'string') assert.fail(where + ' answers with a prompt: ' + JSON.stringify(result));
+    if (result.timedOut !== true) return result;
+    assert.notEqual(engine, 'require', where + ' must reject a late reply, not answer it with timedOut');
+    assert.equal(result.prompt, options.prompt, where + ' keeps the original prompt after a late reply');
+    assert.equal(result.injected, false, where + ' injects nothing after a late reply');
+    miss(where);
+    return null;
+  };
+  return {
+    miss,
+    reply,
+    /** Up to three tries for a test whose checks need the answer more than one timing. */
+    async answer(engine, label, options) {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        const result = await reply(engine, attempt === 1 ? label : label + ' (try ' + attempt + ')', options);
+        if (result) return result;
+      }
+      return null;
+    },
+    /** Call after every other check: a check that fails after t.skip is reported as skipped, not failed. */
+    judge(t) {
+      if (!misses.length) return;
+      t.diagnostic('late: ' + misses.join(', '));
+      if (!watch.skipIfLoaded(t, what)) assert.fail(what + ' missed in a quiet run: ' + misses.join(', '));
+    },
+  };
+};
+
 test('worker-memory matches JS card order, prompt, budget and masking for command and file rules', native, async t => {
+  const budget = budgetWatch('worker-memory reply within the 180 ms budget');
   const cardsRoot = ledger(t);
   const prompt = '원본 그대로\npassword=unchanged';
   for (const input of [
@@ -407,41 +434,46 @@ test('worker-memory matches JS card order, prompt, budget and masking for comman
     { command: 'ffmpeg', files: ['Film.tsx'], expected: ['VIDEO'] },
     { command: 'unknown', files: ['src/plain.txt'], expected: [] },
   ]) {
-    mode('off');
-    const js = await memory.injectWorkerMemory({ prompt, cardsRoot, ...input });
-    mode('require');
-    const rust = await memory.injectWorkerMemory({ prompt, cardsRoot, ...input });
-    assert.deepEqual(rust.cardIds, js.cardIds);
-    assert.equal(rust.prompt, js.prompt);
-    assert.equal(rust.injected, js.injected);
-    assert.ok(rust.prompt.endsWith(prompt));
-    if (input.expected) {
-      assert.deepEqual(rust.cardIds, input.expected);
-      assert.equal(rust.injected, input.expected.length > 0);
-      if (input.expected.includes('CHECK')) {
-        assert.match(rust.prompt, /한\[전화\]글 한Bearer \[지움\]글/);
-        assert.ok(rust.prompt.includes(crashCode));
-        assert.ok(rust.prompt.includes('tests/cortex-wave3b-workspace-and-scan.test.mjs'));
-        for (const result of [js, rust]) {
+    const label = input.command ?? input.files.join(' ');
+    const js = await budget.answer('off', label, { prompt, cardsRoot, ...input });
+    const rust = await budget.answer('require', label, { prompt, cardsRoot, ...input });
+    if (js && rust) {
+      assert.deepEqual(rust.cardIds, js.cardIds);
+      assert.equal(rust.prompt, js.prompt);
+      assert.equal(rust.injected, js.injected);
+    }
+    // Each engine that answered in time meets the expectations on its own.
+    for (const result of [js, rust].filter(Boolean)) {
+      assert.ok(result.prompt.endsWith(prompt));
+      if (input.expected) {
+        assert.deepEqual(result.cardIds, input.expected);
+        assert.equal(result.injected, input.expected.length > 0);
+        if (input.expected.includes('CHECK')) {
+          assert.match(result.prompt, /한\[전화\]글 한Bearer \[지움\]글/);
+          assert.ok(result.prompt.includes(crashCode));
+          assert.ok(result.prompt.includes('tests/cortex-wave3b-workspace-and-scan.test.mjs'));
           assert.match(result.prompt, /\.test\.mjs \[지움\] \[지움\]/);
           assert.doesNotMatch(result.prompt, /ab12cd34|deadbeef/);
         }
       }
-    }
-    if (input.maxCards === 9) {
-      assert.deepEqual(rust.cardIds.slice(0, 2), ['G-01', 'G-02']);
-      assert.ok(rust.cardIds.length > 5 && rust.cardIds.length < 9);
-      assert.doesNotMatch(rust.prompt, /fake value|example\.invalid|FORBIDDEN|RETIRED|STALE|UNUSED/);
-      assert.match(rust.prompt, /token=\[지움\] \[메일\]/);
+      if (input.maxCards === 9) {
+        assert.deepEqual(result.cardIds.slice(0, 2), ['G-01', 'G-02']);
+        assert.ok(result.cardIds.length > 5 && result.cardIds.length < 9);
+        assert.doesNotMatch(result.prompt, /fake value|example\.invalid|FORBIDDEN|RETIRED|STALE|UNUSED/);
+        assert.match(result.prompt, /token=\[지움\] \[메일\]/);
+      }
     }
   }
+  budget.judge(t);
 });
 
 test('worker-memory cold and warm native selection, plus end-to-end worker latency', native, async t => {
+  const budget = budgetWatch('worker-memory reply and latency targets');
   mode('require');
   const cardsRoot = ledger(t);
   const payload = { command: 'git commit', files: ['lib/one'], prompt: '본문' };
-  assert.ok((await memory.injectWorkerMemory({ ...payload, cardsRoot })).injected);
+  const first = await budget.reply('require', 'first', { ...payload, cardsRoot });
+  if (first) assert.ok(first.injected);
   // First and second reads on independent ledgers, excluding process startup.
   const cold = [], warm = [];
   for (let n = 0; n < 5; n++) {
@@ -458,29 +490,35 @@ test('worker-memory cold and warm native selection, plus end-to-end worker laten
   for (let n = 0; n < 7; n++) {
     // The CLI consumes one frame per process. Start a reader without sending
     // any payload, then measure the normal spawn-inclusive path separately.
+    // A late reply below still feeds and awaits this reader, so it never outlives the test.
     const reader = launch(pin.binPath, ['worker-memory', '--stdio-json'], { windowsHide: true, timeout: 5000 });
     const start = performance.now();
-    const result = await memory.injectWorkerMemory({ ...payload, cardsRoot });
+    const result = await budget.reply('require', 'run ' + n, { ...payload, cardsRoot });
     times.push(performance.now()-start);
-    assert.equal(result.injected, true);
+    if (result) assert.equal(result.injected, true);
     const sent = performance.now();
     reader.child.stdin.end(JSON.stringify({ cmd: 'worker-memory', requestId: String(n),
       workspaceRoot: cardsRoot, timeoutMs: 2000, payload }) + '\n');
     const frame = JSON.parse((await reader).stdout);
     ready.push(performance.now() - sent);
     assert.equal(frame.requestId, String(n));
-    assert.equal(frame.result.prompt, result.prompt);
-    assert.deepEqual(frame.result.cardIds, result.cardIds);
+    if (result) {
+      assert.equal(frame.result.prompt, result.prompt);
+      assert.deepEqual(frame.result.cardIds, result.cardIds);
+    }
   }
   const medianCold = median(cold), medianWarm = median(warm);
   t.diagnostic('memory ms median, native cold ' + medianCold.toFixed(2) + ', warm ' + medianWarm.toFixed(2)
     + ', prestarted request to exit ' + median(ready).toFixed(2) + ', including startup ' + median(times).toFixed(2));
-  assert.ok(medianCold < 15 && medianWarm < 15, JSON.stringify({ cold, warm }));
-  assert.ok(median(ready) < 15, JSON.stringify(ready));
-  assert.ok(median(times) < 50, JSON.stringify(times)); // Additional guard for launching a new process.
+  if (!(medianCold < 15 && medianWarm < 15)) budget.miss('cold and warm < 15 ms ' + JSON.stringify({ cold, warm }));
+  if (!(median(ready) < 15)) budget.miss('prestarted < 15 ms ' + JSON.stringify(ready));
+  // Additional guard for launching a new process.
+  if (!(median(times) < 50)) budget.miss('with startup < 50 ms ' + JSON.stringify(times));
+  budget.judge(t);
 });
 
 test('auto returns the original prompt after timeout or invalid ledger, require reports the failure', native, async t => {
+  const budget = budgetWatch('worker-memory reply within the 180 ms budget');
   const cardsRoot = ledger(t);
   const prompt = 'unchanged';
   const options = { prompt, command: 'git push', cardsRoot, timeoutMs: 1 };
@@ -493,11 +531,23 @@ test('auto returns the original prompt after timeout or invalid ledger, require 
   await assert.rejects(memory.prepareWorkerPrompt({ ...options, force: true }), /CORTEX_NATIVE_TIMEOUT/);
   write(cardsRoot, 'docs/현장카드/null.json', 'null');
   const args = { ...options, timeoutMs: 2000, force: true };
-  await assert.rejects(memory.prepareWorkerPrompt(args), /CARD_LEDGER_INVALID/);
+  // The ledger error needs the native reply inside the budget. A later reply lets the worker start with the original
+  // prompt, so it resolves as timedOut instead (the production rule in prepareWorkerPrompt).
+  const invalid = await memory.prepareWorkerPrompt(args).then(result => ({ result }), error => ({ error }));
+  if (invalid.result?.timedOut === true) {
+    assert.equal(invalid.result.prompt, prompt);
+    assert.equal(invalid.result.injected, false);
+    budget.miss('require invalid ledger');
+  } else {
+    assert.ok(invalid.error, 'require reports the invalid ledger: ' + JSON.stringify(invalid.result));
+    assert.match(String(invalid.error), /CARD_LEDGER_INVALID/);
+  }
   mode('auto');
   assert.equal((await memory.prepareWorkerPrompt(args)).prompt, prompt);
+  budget.judge(t);
 });
 test('malformed UTF-8 in a valid ledger yields the same cards as Node', native, async t => {
+  const budget = budgetWatch('worker-memory reply within the 180 ms budget');
   const cardsRoot = ledger(t);
   const file = path.join(cardsRoot, 'docs/현장카드/cards.json');
   const bytes = fs.readFileSync(file);
@@ -507,13 +557,14 @@ test('malformed UTF-8 in a valid ledger yields the same cards as Node', native, 
   fs.writeFileSync(file, bytes);
   const results = [];
   for (const engine of ['off', 'require']) {
-    mode(engine);
-    const r = await memory.injectWorkerMemory({ cardsRoot, command: 'git push', prompt: '본문', maxCards: 1 });
+    const r = await budget.answer(engine, 'git push', { cardsRoot, command: 'git push', prompt: '본문', maxCards: 1 });
+    if (!r) continue;
     assert.deepEqual(r.cardIds, ['G-01']);
     assert.match(r.prompt, /�ools\/file/);
     results.push(r.prompt);
   }
-  assert.equal(results[0], results[1]);
+  if (results.length === 2) assert.equal(results[0], results[1]);
+  budget.judge(t);
 });
 
 test('wal rejects conflicting names before staging', native, t => {
