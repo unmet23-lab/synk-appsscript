@@ -240,6 +240,17 @@ test('legacy alias rows remain unchanged until explicit re-registration and stil
   assert.deepEqual(fs.readFileSync(path.join(f.state,'blobs',row.sha256)),bytes);
 });
 
+// A volume can retain aliases assigned before new 8.3 names were disabled.
+// Only the newly created directory can tell us about newly created fixtures.
+function hasNewAlias(tmp, alias) {
+  return path.win32.basename(tmp).toLowerCase() !== path.win32.basename(alias).toLowerCase();
+}
+test('an inherited short parent does not promise short names for new fixtures', () => {
+  const tmp = 'D:/long-ancestor/long-child-directory';
+  assert.equal(hasNewAlias(tmp, 'D:/LONG-A~1/long-child-directory'), false);
+  assert.equal(hasNewAlias(tmp, 'D:/LONG-A~1/LONG-CHILD-DIRECTORY'), false);
+  assert.equal(hasNewAlias(tmp, 'D:/LONG-A~1/LONG-C~1'), true);
+});
 test('canonical fixtures and cleanup work under a child temporary root, including Windows short paths', t => {
   const f=fixture(t),tmp=path.join(f.dir,'long-child-temporary-directory');fs.mkdirSync(tmp);
   const alias=process.platform==='win32'?shortPath(tmp):tmp,env={...process.env,TEMP:alias,TMP:alias,TMPDIR:alias};
@@ -247,7 +258,11 @@ test('canonical fixtures and cleanup work under a child temporary root, includin
   delete env.NODE_TEST_CONTEXT;
   const child=cp.spawnSync(process.execPath,['--test','--test-timeout=120000','--test-reporter=tap','--test-name-pattern=^(new inputs require|native canonical paths)',__filename],{encoding:'utf8',windowsHide:true,timeout:120000,env});
   assert.equal(child.status,0,child.stdout+'\n'+child.stderr);assert.match(child.stdout,/# pass 2\b/);
-  if(process.platform==='win32'&&alias.toLowerCase()!==tmp.toLowerCase())assert.match(child.stdout,/Actual 8\.3 file and directory aliases rejected/);
+  if(process.platform==='win32'){
+    assert.equal(fs.realpathSync.native(alias),tmp);
+    if(hasNewAlias(tmp, alias))assert.match(child.stdout,/Actual 8\.3 file and directory aliases rejected/);
+    else assert.match(child.stdout,/Actual 8\.3 file and directory aliases rejected|native link equivalence was checked/);
+  }
   assert.deepEqual(fs.readdirSync(tmp),[],'child after hooks remove all canonical fixture directories');
 });
 

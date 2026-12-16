@@ -195,7 +195,8 @@ test('D0 comes back only when every file and folder is the same, and a sealed ki
 // symbolic link, and both kinds are listed the same.
 test('D0 special entries: a restore must leave out links and names ending in a dot, and say so', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swb-d0s-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const src = path.join(dir, 'src'), back = path.join(dir, 'back');
+  // The restored tree can start more than a path component deeper than the source.
+  const src = path.join(dir, 'src'), back = path.join(dir, 'restored-in-another-folder');
   data.make(src, 1); data.make(back, 1);
   // The two that need no right to make: the runner's administrator makes the symbolic links too (specials).
   fs.symlinkSync(path.join(src, '문서'), path.join(src, data.SPECIALS.junction), 'junction');

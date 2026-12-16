@@ -9,7 +9,7 @@
  *   자동으로 꽂아 주고, 스택 변경·유통기한 만료·미사용 카드를 자동으로 걸러낸다.
  *
  * 쓰는 법:
- *   node tools/현장주입.js 뽑기 [--단계 시댄스,영상지시문] [--도구 시드림그림.py] [--명령 "..."] [--파일 "..."] [--최대 5] [--json]
+ *   node tools/현장주입.js 뽑기 [--단계 시댄스,영상지시문] [--도구 시드림그림.py] [--명령 "..."] [--파일 "..."] [--최대 5] [--최대글자 1500] [--json]
  *   node tools/현장주입.js 훅                                 Claude Code PreToolUse 훅(stdin JSON) — 끝 코드 늘 0
  *   node tools/현장주입.js 점검 [--기준일 YYYY-MM-DD] [--노트제외] [--json]
  *   node tools/현장주입.js 훅설치 [--실행] [--설정 <경로>] [--운영사본 <경로>] [--json]
@@ -1290,6 +1290,7 @@ function 인자풀기(argv) {
     else if (a === '--명령') o.대상명령 = argv[++i] || '';
     else if (a === '--파일') o.파일 = argv[++i] || '';
     else if (a === '--최대') { o.최대 = Number(argv[++i]) || 기본최대; o.최대지정 = true; }
+    else if (a === '--최대글자') o.최대글자 = Number(argv[++i]);
     else if (a === '--시간') o.시간 = Number(argv[++i]) || 기본수확시간;
     else if (a === '--기록폴더') o.기록폴더 = argv[++i] || '';
     else if (a === '--기준일') o.기준일 = argv[++i] || '';
@@ -1319,7 +1320,7 @@ function main(argv = process.argv.slice(2)) {
     return 0;
   }
   if (o.명령 === '뽑기') {
-    const 카드들 = 뽑기({ 단계: o.단계, 도구: o.도구, 명령: o.대상명령, 파일: o.파일, 최대: o.최대, 기준일: o.기준일 || undefined });
+    const 카드들 = 뽑기({ 단계: o.단계, 도구: o.도구, 명령: o.대상명령, 파일: o.파일, 최대: o.최대, 최대글자: o.최대글자, 기준일: o.기준일 || undefined });
     if (o.json) { console.log(JSON.stringify(카드들, null, 2)); return 0; }
     const 글 = 줄글(카드들);
     if (글) console.log(글);
@@ -1397,6 +1398,6 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exitCode = main();
 module.exports = {
-  뽑기, 줄글, 도구안내, 훅처리, 점검, 훅설치, 수확, 문맥추론, 원장읽기, 스택판정, 만료판정, MARK,
+  뽑기, 줄글, 도구안내, 훅처리, 점검, 훅설치, 수확, 문맥추론, 원장읽기, 스택판정, 만료판정, MARK, 기본최대글자,
   명령머리, 비밀지우기, 요약하기, 지적문장, 프로젝트폴더이름,
 };

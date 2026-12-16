@@ -34,12 +34,14 @@ function make(root, mb = 100) {
   add('빈 파일.txt', Buffer.alloc(0));
   fs.mkdirSync(path.join(root, '빈 폴더'), { recursive: true });
   add(`측정/${LEAK_MARKER}-고객이름.txt`, bytes('marker', 4096));
-  // A path well over MAX_PATH (Node prefixes long absolute paths itself).
+  // Keep the relative fixture identical even when the restore root is longer.
+  // The relative path alone must exceed MAX_PATH.
   let deep = '긴 경로';
-  while (path.join(root, deep).length < 300) deep += '/폴더이름이꽤긴편인한글폴더';
-  add(`${deep}/끝에 있는 파일.txt`, bytes('deep', 2048));
+  while (deep.length < 300) deep += '/폴더이름이꽤긴편인한글폴더';
+  const deepFile = `${deep}/끝에 있는 파일.txt`;
+  add(deepFile, bytes('deep', 2048));
   add('잠글 문서/계약서.docx', bytes('locked', 256 * 1024));
-  return { files, bytes: total, longestPath: path.join(root, deep).length + 12 };
+  return { files, bytes: total, longestPath: path.join(root, deepFile).length };
 }
 
 // The four special entries (7장): a junction to a folder of the data (the backup must not go through it), a file and a

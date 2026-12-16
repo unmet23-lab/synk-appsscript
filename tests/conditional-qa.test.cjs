@@ -1675,3 +1675,161 @@ test('a checkout left half-written is repaired and recorded, and a clean one is 
   assert.equal(fs.readFileSync(path.join(repo, 'fixture.bin'), 'utf8'), 'pinned', 'a pinned input outside git stays');
   assert.match(JSON.parse(fs.readFileSync(log, 'utf8')).files[0], /tracked\.txt/);
 });
+test('a fixed manual list uses the registered pool without advancing the scheduled queue or covering earlier entries', async t => {
+  const commits = tickCommits(6), [earlier, b, c, other, untouched, head] = commits;
+  const f = tickFixture(t, commits), queueFile = path.join(f.state, 'queue.json');
+  const initial = JSON.parse(fs.readFileSync(queueFile)), order = [c, head, b], seen = [], woken = [];
+  initial.items[3].status = 'not-run-pending'; initial.items[3].notRun = { reason: 'untouched' };
+  initial.items[4].status = 'failed'; initial.items[4].resumePending = true;
+  initial.items[5].fullRun = initial.fullRunSlot = '2026-12-01T12:00:00.000Z';
+  write(queueFile, initial);
+  const deps = { ...f.deps, fullRunEveryMs: 1000, requestedCommits: order, waitForRoom: true };
+  deps.hub.resumeWaitingWorkflow = commit => { woken.push(commit); return true; };
+  const busy = new Set();
+  let second;
+  const concurrent = new Promise(resolve => { second = resolve; });
+  const result = await tick(f.state, { ...deps, verifyCommit: async (config, commit, output) => {
+    seen.push(commit); busy.add(config.state);
+    if (seen.length === 2) second();
+    write(path.join(output, 'result.json'), f.receiptFor(commit)); await concurrent;
+    return { count: selected.length, digest: manifest.digest };
+  } });
+  assert.equal(busy.size, 2); assert.deepEqual(seen, order);
+  assert.deepEqual(result.batch, order.map(commit => ({ commit, status: 'passed', attempted: true })));
+  assert.deepEqual(woken.sort(), [...order].sort());
+  assert.deepEqual(f.published.filter(row => row[1] === 'success').map(row => row[0]).sort(), [...order].sort());
+  const saved = JSON.parse(fs.readFileSync(queueFile));
+  assert.equal(saved.nextTurn, initial.nextTurn); assert.equal(saved.fullRunSlot, initial.fullRunSlot);
+  for (const commit of [earlier, other, untouched]) {
+    assert.deepEqual(saved.items.find(x => x.commit === commit), initial.items.find(x => x.commit === commit));
+    assert.ok(!f.published.some(row => row[0] === commit));
+  }
+  const again = await tick(f.state, { ...deps, verifyCommit: () => assert.fail('already passed') });
+  assert.ok(again.batch.every(row => !row.attempted && row.status === 'passed'));
+  const first = saved.items.find(row => row.commit === c);
+  write(path.join(first.output, 'result.json'), f.receiptFor(b));
+  const { batchExit } = require('../tools/conditional-qa/worker.cjs');
+  const broken = await tick(f.state, { ...deps, hub: { ...deps.hub, cancelledRuns: () => new Map([[c, 42]]) } });
+  assert.equal(broken.batch[0].status, 'invalid-receipt');
+  assert.match(broken.batch[0].error, /Saved local proof is incomplete/);
+  assert.equal(batchExit(broken.batch), 1); assert.equal(batchExit(again.batch), 0);
+  assert.equal(f.queue().find(row => row.commit === c).status, 'passed');
+  assert.equal(woken.filter(commit => commit === c).length, 1);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.state, 'last-run.json'))).batch, broken.batch);
+});
+test('a manual list rejects ambiguous, missing, repeated and not-run targets before publication', async t => {
+  const commits = tickCommits(3), f = tickFixture(t, commits);
+  const items = f.queue(); items[1].status = 'not-run';
+  write(path.join(f.state, 'queue.json'), { version: 1, seen: commits.at(-1), nextTurn: 'recent', items });
+  const tooMany = Array.from({ length: 301 }, (_, i) => i.toString(16).padStart(40, '0'));
+  for (const [requestedCommits, reason] of [
+    [[], /1-300/], [tooMany, /1-300/], [[commits[0], commits[0]], /distinct/],
+    [[commits[0], 'invalid'], /full commit/], [[commits[0], 'f'.repeat(40)], /already registered/], [commits, /not-run entry/],
+  ]) await assert.rejects(tick(f.state, { ...f.deps, requestedCommits }), reason);
+  await assert.rejects(tick(f.state, { ...f.deps, requestedCommit: commits[0], requestedCommits: [commits[0]] }), /without a single target/);
+  assert.deepEqual(f.published, []); assert.deepEqual(f.queue(), items);
+});
+test('a manual list respects load, preserves failures and resumes only the outstanding work', async t => {
+  const commits = tickCommits(3), f = tickFixture(t, commits);
+  const deps = { ...f.deps, requestedCommits: commits, room: () => false, waitForRoom: true };
+  const blocked = await tick(f.state, { ...deps, statfs: () => ({ bsize: 1n, bavail: 1n }) });
+  const { batchExit } = require('../tools/conditional-qa/worker.cjs');
+  assert.ok(blocked.diskWait); assert.ok(blocked.batch.every(x => !x.attempted)); assert.equal(batchExit(blocked.batch), 2);
+  const seen = [], out = await tick(f.state, { ...deps, verifyCommit: async (config, commit, output) => {
+    seen.push(commit);
+    if (commit === commits[1]) throw Object.assign(Error('local test failed'), { code: 'TEST_FAILURE' });
+    write(path.join(output, 'result.json'), f.receiptFor(commit));
+    return { count: selected.length, digest: manifest.digest };
+  } });
+  assert.deepEqual(seen, commits); assert.deepEqual(out.batch.map(x => x.status), ['passed', 'failed', 'passed']);
+  const again = await tick(f.state, { ...deps, verifyCommit: () => assert.fail('no automatic retry') });
+  assert.equal(batchExit(again.batch), 1); assert.equal(again.batch[1].attempted, false); assert.equal(again.batch[1].status, 'failed');
+  assert.deepEqual(f.published.filter(([c]) => c === commits[1]).map(x => x[1]), ['pending', 'failure']);
+});
+
+test('manual resumption keeps the lock rule, retries interrupted work after release and ignores new arrivals', async t => {
+  const [interrupted, other, arrival] = tickCommits(3), f = tickFixture(t, [interrupted, other]);
+  const lock = path.join(f.state, 'worker.lock'), file = path.join(f.state, 'queue.json');
+  const queue = JSON.parse(fs.readFileSync(file)); queue.items[0].status = 'running'; write(file, queue);
+  const deps = { ...f.deps, requestedCommits: [interrupted] };
+  write(lock, { pid: 2147483646, createdAt: new Date().toISOString() });
+  await assert.rejects(tick(f.state, deps), /already running/);
+  assert.equal(JSON.parse(fs.readFileSync(lock)).pid, 2147483646);
+  fs.unlinkSync(lock); // fixture owner released it
+  let done = false;
+  const result = await tick(f.state, { ...deps, runGit: (cwd, args) => {
+    if (done && args[0] === 'rev-parse') return arrival;
+    if (done && args[0] === 'rev-list') return arrival;
+    return f.deps.runGit(cwd, args);
+  }, verifyCommit: async (config, commit, output) => {
+    assert.equal(commit, interrupted); done = true;
+    write(path.join(output, 'result.json'), f.receiptFor(commit));
+    return { count: selected.length, digest: manifest.digest };
+  } });
+  assert.deepEqual(result.batch, [{ commit: interrupted, attempted: true, status: 'passed' }]);
+  assert.deepEqual(f.queue().slice(1), [other, arrival].map(commit => ({ commit, status: 'queued' })));
+});
+test('the manual CLI reads the list before touching state and refuses mixed modes', t => {
+  const dir = scratch(t), list = path.join(dir, 'batch.txt');
+  fs.writeFileSync(list, tickCommits(2).join('\r\n') + '\r\n' + tickCommits(1)[0]);
+  const invoke = (...args) => require('node:child_process').spawnSync(process.execPath,
+    [path.join(root, 'tools/conditional-qa/worker.cjs'), '--state', dir, ...args], { windowsHide: true, encoding: 'utf8' });
+  for (const [args, expected, code = 1] of [
+    [['--registered-list', list], /distinct/, 3],
+    [['--registered-list', list, '--registered-commit', commit], /without other targets/],
+    [['--registered-list', list, '--initialize'], /without other targets/],
+    [['--registered-list', list, '--wait-for-room'], /always waits/],
+    [['--registered-list'], /Missing registered list/],
+    [['--registered-list=' + list], /followed by a file/]
+  ]) {
+    const result = invoke(...args); assert.equal(result.status, code); assert.match(result.stderr, expected);
+  }
+  assert.deepEqual(fs.readdirSync(dir), ['batch.txt']);
+});
+
+test('a failed workflow wake stays visible separately from the saved PC pass until resumption succeeds', async t => {
+  const { batchExit } = require('../tools/conditional-qa/worker.cjs');
+  const requestedCommits = tickCommits(1), f = tickFixture(t, requestedCommits);
+  let attempts = 0;
+  const deps = { ...f.deps, requestedCommits, verifyCommit: async (config, commit, output) => {
+    attempts++;
+    write(path.join(output, 'result.json'), f.receiptFor(commit));
+    return { count: selected.length, digest: manifest.digest };
+  } };
+  f.deps.hub.resumeWaitingWorkflow = () => { throw Error('workflow unreachable'); };
+  const down = await tick(f.state, deps);
+  assert.equal(down.batch[0].status, 'passed'); assert.equal(batchExit(down.batch), 2);
+  assert.equal(down.batch[0].resumePending, true); assert.match(down.batch[0].resumeError, /unreachable/);
+  f.deps.hub.resumeWaitingWorkflow = () => false;
+  assert.equal(batchExit((await tick(f.state, deps)).batch), 2);
+  f.deps.hub.resumeWaitingWorkflow = () => true;
+  assert.equal(batchExit((await tick(f.state, deps)).batch), 0);
+  assert.equal(attempts, 1);
+});
+
+test('a manual batch isolates corrupt pending receipts and keeps fresh commits ahead of retries', async t => {
+  const { batchExit } = require('../tools/conditional-qa/worker.cjs');
+  const requestedCommits = tickCommits(3), [retry, broken, fresh] = requestedCommits;
+  const f = tickFixture(t, requestedCommits, { slot: false }), file = path.join(f.state, 'queue.json');
+  const queue = JSON.parse(fs.readFileSync(file));
+  Object.assign(queue.items[0], { status: 'retry', retryAt: 0 });
+  const output = path.join(f.state, 'runs', broken + '-1');
+  Object.assign(queue.items[1], { status: 'publish-pending', output, count: selected.length, digest: manifest.digest });
+  write(path.join(output, 'result.json'), f.receiptFor(fresh)); write(file, queue);
+  const attempts = [];
+  const result = await tick(f.state, { ...f.deps, requestedCommits, verifyCommit: async (_, commit, folder) => {
+    attempts.push(commit);
+    write(path.join(folder, 'result.json'), { ...f.receiptFor(commit), inputsUnchanged: commit !== retry });
+    return { count: selected.length, digest: manifest.digest };
+  } });
+  assert.deepEqual(attempts, [fresh, retry]);
+  assert.deepEqual(result.batch.map(row => row.status), ['invalid-receipt', 'invalid-receipt', 'passed']);
+  assert.equal(batchExit(result.batch), 1);
+  assert.equal(batchExit([...result.batch, { status: 'queued' }]), 2);
+  assert.equal(batchExit([{ status: 'passed', resumePending: true }]), 2);
+  assert.equal(batchExit([{ status: 'failed', publicationError: 'outage' }]), 2);
+  assert.deepEqual(f.published.filter(([id]) => id !== fresh), [[retry, 'pending', 'Running the registered local conditional tests']]);
+  const again = await tick(f.state, { ...f.deps, requestedCommits });
+  assert.ok(again.batch.every(row => !row.attempted));
+  assert.equal(again.batchDigest, c.sha256(JSON.stringify(requestedCommits)));
+});

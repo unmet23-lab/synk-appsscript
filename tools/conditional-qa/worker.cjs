@@ -121,7 +121,7 @@ function extendQueue(state, head, commits) {
 function acquire(state, { reclaimDead = true } = {}) {
   const file = path.join(state, 'worker.lock');
   if (fs.existsSync(file)) {
-    if (!reclaimDead) throw Error('Local verifier is already running; the scheduled worker recovers an abandoned lock');
+    if (!reclaimDead) throw Error('Local verifier is already running or the lock was abandoned. Check its owner before resuming.');
     const owner = read(file); let alive = true;
     try { process.kill(owner.pid, 0); } catch (error) { if (error.code === 'ESRCH') alive = false; else throw error; }
     if (alive) throw Error('Local verifier is already running');
@@ -336,11 +336,37 @@ async function runPool({ slots, pick, run, mayOpenFirst = () => true, mayOpenAno
   }
   if (fatal) throw fatal;
 }
-async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, requestedCommit = null, waitForRoom = false, fullRunEveryMs = null, notRunPerRound = NOT_RUN_PER_ROUND, hub = github, runGit = git, cloneRoot = clone, verifyCommit = verify, first = roomForFirst, room = roomForAnother, meter = cpuMeter(), recheckMs = ROOM_RECHECK_MS, warmUpMs = ROOM_WARM_UP_MS, calmMs = CALM_MS, holdTickMs = HOLD_TICK_MS, statfs = fs.statfsSync } = {}) {
+// A manual list is a fixed subset of the registered queue. Its entries are the
+// queue's own rows, so each checkout still writes and validates its own proof.
+function selectBatch(queue, commits) {
+  const bySha = new Map(commits.map(commit => [commit, null]));
+  for (const row of queue.items) {
+    if (!bySha.has(row.commit)) continue;
+    if (bySha.get(row.commit)) throw Error('Duplicate registered commit');
+    bySha.set(row.commit, row);
+  }
+  const items = [...bySha.values()];
+  if (items.some(row => !row)) throw Error('Choose commits already registered in the local queue');
+  if (items.some(notRunYet)) throw Error('A not-run entry is not queued for a manual batch');
+  return items;
+}
+function batchExit(rows) {
+  if (rows.some(row => ['queued', 'retry', 'running', 'publish-pending'].includes(row.status) ||
+    row.resumePending || row.publicationError)) return 2;
+  return rows.every(row => row.status === 'passed') ? 0 : 1;
+}
+async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, requestedCommit = null, requestedCommits = null, waitForRoom = false, fullRunEveryMs = null, notRunPerRound = NOT_RUN_PER_ROUND, hub = github, runGit = git, cloneRoot = clone, verifyCommit = verify, first = roomForFirst, room = roomForAnother, meter = cpuMeter(), recheckMs = ROOM_RECHECK_MS, warmUpMs = ROOM_WARM_UP_MS, calmMs = CALM_MS, holdTickMs = HOLD_TICK_MS, statfs = fs.statfsSync } = {}) {
   if (requestedCommit !== null) github.validCommit(requestedCommit);
+  const scheduled = requestedCommit === null && requestedCommits === null;
+  if (requestedCommits !== null) {
+    if (requestedCommit !== null || !Array.isArray(requestedCommits) || !requestedCommits.length ||
+        requestedCommits.length > 300 || new Set(requestedCommits).size !== requestedCommits.length)
+      throw Error('Choose 1-300 distinct registered commits without a single target');
+    requestedCommits.forEach(github.validCommit);
+  }
   // The receipts, the run folders and the disk check follow the state to its real folder, like the checkouts (inputs.cjs realFolder).
   stateDir = realFolder(stateDir);
-  const config = loadConfig(stateDir), release = acquire(stateDir, { reclaimDead: requestedCommit === null }), queueFile = path.join(stateDir, 'queue.json'), started = Date.now();
+  const config = loadConfig(stateDir), release = acquire(stateDir, { reclaimDead: scheduled }), queueFile = path.join(stateDir, 'queue.json'), started = Date.now();
   try {
     const root = cloneRoot(config), queue = read(queueFile); let head, notRunPublished = 0;
     if (queue.version !== 1 || !Array.isArray(queue.items)) throw Error('Invalid local queue');
@@ -358,7 +384,7 @@ async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, reque
       github.validCommit(queue.seen); runGit(root, ['merge-base', '--is-ancestor', queue.seen, head]);
       const commits = runGit(root, ['rev-list', '--reverse', '--first-parent', `${queue.seen}..${head}`]).split(/\r?\n/).filter(Boolean);
       extendQueue(queue, head, commits);
-      if (requestedCommit === null) {
+      if (scheduled) {
         markUntouched(queue, root, head, { runGit });
         // Off unless the scheduled entry asks for it (main below), so a requested verification never moves the schedule.
         if (fullRunEveryMs) scheduleFullRun(queue, head, Date.now(), fullRunEveryMs);
@@ -366,19 +392,38 @@ async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, reque
       save();
     };
     // Between verifications too: one tick can last two hours while a finished commit's run stays unresolved.
-    const settle = () => { republishFailures(queue, hub.publish); resumeFinished(queue, hub.resumeWaitingWorkflow); notRunPublished += publishNotRun(queue, hub.publish, notRunPerRound); save(); };
     refresh();
-    try { markCancelledRuns(queue, hub.cancelledRuns()); } catch (error) { console.error(`Cancelled runs were not listed: ${error.message}`); }
+    const batch = requestedCommits === null ? null : selectBatch(queue, requestedCommits);
+    // Check a saved pass before it can wake a cancelled workflow. Never rewrite
+    // the historical queue status on a missing or damaged receipt.
+    const invalid = new Map();
+    for (const item of batch || []) {
+      if (!['passed', 'publish-pending'].includes(item.status)) continue;
+      try { checkSavedReceipt(root, item, runGit); }
+      catch (error) { invalid.set(item.commit, error.message.slice(0, 300)); }
+    }
+    const scope = batch ? { items: batch.filter(item => !invalid.has(item.commit)) } : queue;
+    const settle = () => { republishFailures(scope, hub.publish); resumeFinished(scope, hub.resumeWaitingWorkflow); notRunPublished += publishNotRun(scope, hub.publish, notRunPerRound); save(); };
+    try { markCancelledRuns(scope, hub.cancelledRuns()); } catch (error) { console.error(`Cancelled runs were not listed: ${error.message}`); }
     settle();
     // An interrupted process or network publication is resumed; a failed test stays explicitly failed.
     // Each commit is attempted once per tick, so an unavailable API cannot spin on the same publication.
     const attempted = new Set(), calmFirst = calmGate(first, { calmMs }), calmAnother = calmGate(room, { calmMs });
     let diskWait = null, busy = null, held = 0, holdingSince = null;
     const spent = () => Date.now() - started >= budgetMs || (holdingSince !== null && Date.now() - holdingSince >= holdTickMs);
+    const next = () => {
+      const now = Date.now();
+      if (requestedCommits === null) return nextItem(queue, head, attempted, now, requestedCommit);
+      // Failed tests still need an explicit retry.cjs request. A full-run target
+      // checked here must not supersede a single older commit.
+      const ready = scope.items.filter(row => !attempted.has(row.commit) && due(row, now));
+      return ready.find(row => row.status === 'publish-pending') ||
+        ready.find(row => row.status !== 'retry') || ready[0];
+    };
     const pick = () => {
       diskWait = null;
       if (spent()) return undefined;
-      const item = nextItem(queue, head, attempted, Date.now(), requestedCommit);
+      const item = next();
       if (!item) return undefined;
       diskWait = diskWaitFor(item, stateDir, statfs);
       if (diskWait) return undefined;
@@ -389,7 +434,7 @@ async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, reque
       runGit(root, ['merge-base', '--is-ancestor', item.commit, head]);
       try {
         if (item.status !== 'publish-pending') {
-          if (requestedCommit === null) advanceTurn(queue);
+          if (scheduled) advanceTurn(queue);
           calmFirst.reset(); calmAnother.reset();
           item.status = 'running'; item.startedAt = new Date().toISOString(); item.slot = checkout === config ? 1 : Number(path.basename(checkout.state)); item.cpuAtStart = busy;
           delete item.resumePending; delete item.traceReceiptSha256; save();
@@ -399,12 +444,17 @@ async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, reque
           item.count = result.count; item.digest = result.digest; item.status = 'publish-pending'; save();
         }
         // Re-read the receipt after a process restart, rather than trusting queue.json's success flag.
-        checkSavedReceipt(root, item, runGit);
+        try { checkSavedReceipt(root, item, runGit); }
+        catch (error) {
+          if (!batch) throw error;
+          invalid.set(item.commit, error.message.slice(0, 300));
+          return {};
+        }
         // A timed-out call says nothing about the tests (11-05: gh at 100% CPU put a failure on a commit that had passed, and local-status alerted). The result stays saved for the next tick.
         try { hub.publish(item.commit, 'success', github.description(item.count, item.digest)); }
         catch (error) { item.error = `Not published yet: ${error.message}`.slice(0, 1000); save(); return {}; }
         item.status = 'passed'; item.endedAt = new Date().toISOString(); item.resumePending = true; delete item.error; delete item.publicationError;
-        if (item.fullRun && requestedCommit === null) supersede(queue, item);
+        if (item.fullRun && scheduled) supersede(queue, item);
         save();
       } catch (error) {
         item.error = error.message.slice(0, 1000);
@@ -437,7 +487,7 @@ async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, reque
     // An unattended request waits only for its own verification. Publishing a saved receipt needs no spare checkout.
     const nothingToHold = () => {
       if (spent() || (requestedCommit !== null && !waitForRoom)) return true;
-      const item = nextItem(queue, head, attempted, Date.now(), requestedCommit);
+      const item = next();
       return !item || item.status === 'publish-pending';
     };
     const gated = allowedNow => sinceOpened => {
@@ -450,7 +500,7 @@ async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, reque
     const mayOpenFirst = gated(() => { const calm = calmFirst.calm(); holdingSince = calm ? null : holdingSince ?? Date.now(); return calm; });
     const mayOpenAnother = gated(sinceOpened => sinceOpened >= warmUpMs && calmAnother.calm());
     await runPool({ slots: checkouts, pick, run, recheckMs, watch, finished: () => { refresh(); settle(); }, mayOpenFirst, mayOpenAnother });
-    if (requestedCommit === null && holdingSince !== null && Date.now() - (queue.heldNoticeAt || 0) >= HOLD_NOTICE_MS) {
+    if (scheduled && holdingSince !== null && Date.now() - (queue.heldNoticeAt || 0) >= HOLD_NOTICE_MS) {
       // On a commit nothing has verified yet, so it replaces no result. Pending is never a pass.
       const newest = queue.items.findLast(row => row.status === 'queued');
       try { if (newest) { hub.publish(newest.commit, 'pending', HOLDING); queue.heldNoticeAt = Date.now(); save(); } }
@@ -468,6 +518,14 @@ async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, reque
       if (selected.status === 'passed' && !attempted.has(requestedCommit)) checkSavedReceipt(root, selected, runGit);
       summary.requested = { commit: requestedCommit, status: selected.status, attempted: attempted.has(requestedCommit) };
     }
+    if (batch) {
+      summary.batchDigest = sha256(JSON.stringify(requestedCommits));
+      summary.batch = batch.map(({ commit, status, resumePending, resumeError, error, publicationError }) => invalid.has(commit)
+        ? { commit, status: 'invalid-receipt', attempted: attempted.has(commit), error: invalid.get(commit) }
+        : { commit, status, attempted: attempted.has(commit),
+            ...(error && { error }), ...(publicationError && { publicationError }),
+            ...(resumePending && { resumePending: true, ...(resumeError && { resumeError }) }) });
+    }
     write(path.join(stateDir, 'last-run.json'), summary); console.log(JSON.stringify(summary)); return summary;
   } finally { release(); }
 }
@@ -479,11 +537,18 @@ if (require.main === module) {
   const targetIndex = args.indexOf('--registered-commit');
   if (targetIndex >= 0 && (args.includes('--initialize') || targetIndex !== args.lastIndexOf('--registered-commit'))) throw Error('Choose one registered commit per verification');
   const requestedCommit = targetIndex >= 0 ? args[targetIndex + 1] || '' : null;
+  if (args.some(arg => arg.startsWith('--registered-list='))) throw Error('Use --registered-list followed by a file');
+  const list = args.indexOf('--registered-list');
+  if (list >= 0 && (args.includes('--initialize') || targetIndex >= 0 || list !== args.lastIndexOf('--registered-list')))
+    throw Error('Choose one registered list without other targets');
+  if (list >= 0 && (!args[list + 1] || args[list + 1].startsWith('--'))) throw Error('Missing registered list file');
+  const requestedCommits = list < 0 ? null : fs.readFileSync(args[list + 1], 'utf8').trim().split(/\s+/);
   const waitForRoom = args.includes('--wait-for-room');
-  if (waitForRoom && requestedCommit === null) throw Error('--wait-for-room requires --registered-commit');
-  const promise = args.includes('--initialize') ? Promise.resolve(initialize(stateDir, args[args.indexOf('--initialize') + 1])) : tick(stateDir, { requestedCommit, waitForRoom, fullRunEveryMs: FULL_RUN_EVERY_MS });
+  if (waitForRoom && requestedCommit === null) throw Error('--wait-for-room requires --registered-commit. A list always waits for room.');
+  const promise = args.includes('--initialize') ? Promise.resolve(initialize(stateDir, args[args.indexOf('--initialize') + 1])) : tick(stateDir, { requestedCommit, requestedCommits, waitForRoom, fullRunEveryMs: FULL_RUN_EVERY_MS });
   promise.then(summary => {
+    if (requestedCommits !== null) process.exitCode = batchExit(summary.batch);
     if (requestedCommit !== null && summary.requested.status !== 'passed') process.exitCode = summary.requested.status === 'failed' ? 1 : 2;
-  }).catch(error => { console.error(error.message); process.exitCode = 1; });
+  }).catch(error => { console.error(error.message); process.exitCode = requestedCommits === null ? 1 : 3; });
 }
-module.exports = { extendQueue, nextItem, advanceTurn, acquire, initialize, verify, tick, defaultState, sleptDuring, failureDisposition, failureText, due, resumeFinished, markCancelledRuns, republishFailures, diskWaitFor, browserProfileDiskFull, runPool, cpuMeter, roomForFirst, roomForAnother, calmGate, trimPassedRun, markUntouched, supersede, scheduleFullRun, publishNotRun, notRunText, NOT_RUN, FULL_RUN_EVERY_MS };
+module.exports = { batchExit, extendQueue, nextItem, advanceTurn, acquire, initialize, verify, tick, defaultState, sleptDuring, failureDisposition, failureText, due, resumeFinished, markCancelledRuns, republishFailures, diskWaitFor, browserProfileDiskFull, runPool, cpuMeter, roomForFirst, roomForAnother, calmGate, trimPassedRun, markUntouched, supersede, scheduleFullRun, publishNotRun, notRunText, NOT_RUN, FULL_RUN_EVERY_MS };

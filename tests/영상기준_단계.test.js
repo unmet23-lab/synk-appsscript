@@ -593,6 +593,30 @@ test('막는 단계 — 실제 저장소의 편집 · 마감은 기계가 못 �
   assert.match(글, new RegExp(`^\\(\\+ 외 ${요약.잘린줄.length}줄: ${요약.잘린줄.map(n => '#' + n).join(', ')} — 전체는 --단계 없이 확인\\)$`, 'm'));
 });
 
+test('긴 현장 카드는 만드는 단계에서 온전한 줄만 싣고 안내한 명령으로 빠진 번호까지 읽는다', t => {
+  카드끄기풀기(t);
+  const d = 임시(t);
+  const 카드 = Array.from({ length: 7 }, (_, i) => ({
+    id: `TST-LNG-0${i + 1}`, 단계: ['영상지시문', '편집'], 도구: ['시험도구.js'], 스택: '시험', 상태: '활성',
+    중요도: '높음', 확인일: 한국오늘(), 유통일: 30, 제목: `시험 카드 ${i + 1}`, 행동: '가'.repeat(220) + ` 끝 ${i + 1}`,
+  }));
+  쓰기(path.join(d, 'docs', '현장카드', '영상.json'), { 기본유통일: 45, 카드 });
+  const r = { ...실제기준(), 공용작업본: d };
+  const { 글, 요약 } = 단계자료(r, '콘티');
+  assert.deepEqual(요약.탈락카드, 카드.slice(2).map(c => c.id));
+  for (const c of 카드.slice(0, 2)) assert.ok(글.includes(c.행동));
+  assert.ok(!글.includes(카드[2].행동));
+  const 명령 = 글.match(/전체는 node tools\/현장주입\.js ([^\n)]+)\)/);
+  assert.ok(명령);
+  const 조회 = spawnSync(process.execPath, [path.join(뿌리, 'tools', '현장주입.js'), ...명령[1].split(' '), '--json'], {
+    cwd: 뿌리, encoding: 'utf8', windowsHide: true, timeout: 240000,
+    env: { ...process.env, SYNK_FIELD_CARDS: 'on', SYNK_FIELD_CARDS_ROOT: d },
+  });
+  assert.equal(조회.status, 0, 조회.stderr);
+  assert.deepEqual(JSON.parse(조회.stdout).map(c => c.id), 카드.map(c => c.id));
+  assert.deepEqual(단계자료(r, '편집').요약.탈락카드, 카드.slice(5).map(c => c.id));
+});
+
 test('현장 카드 — 실제 영상 원장은 단계마다 활성 카드가 7장 이하이고, 넘치는 단계는 다섯 장만 싣고 빠진 카드 번호를 밝힌다', t => {
   const 원장 = JSON.parse(fs.readFileSync(path.join(뿌리, 'docs', '현장카드', '영상.json'), 'utf8'));
   const 활성 = 원장.카드.filter(c => c.상태 === '활성');
