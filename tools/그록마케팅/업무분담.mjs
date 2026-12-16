@@ -98,7 +98,7 @@ export function personalReport(day,data,advice){
 }
 
 // 같은 입력은 한 번만 처리한다. 한쪽이 실패하면 다음 회차는 실패한 호출만 다시 시도한다.
-export async function daily({dir,day,kind,load,ask=muse,challenge=redTeam,ready=ask===muse?available:()=>true}){
+export async function daily({dir,day,kind,load,diagnosis,ask=muse,challenge=redTeam,ready=ask===muse?available:()=>true}){
   fs.mkdirSync(dir,{recursive:true});
   const unlock=locks.acquireLock(path.join(dir,'.brief.lock'));
   if(!unlock)throw Error('실행 중');
@@ -153,6 +153,7 @@ export async function daily({dir,day,kind,load,ask=muse,challenge=redTeam,ready=
         (data.일정수?.내일?'내일 일정을 확인한 뒤 필요한 자료를 준비하세요.':'일정 수와 답장 초안을 확인하세요.');
       advice='**PC 대체 보고**  뮤즈의 구독 또는 응답을 확인하지 못했습니다. '+(business?context.analysis?.assessment.advice??text:privateFallback(data));
     }
+    if(fallback&&diagnosis?.note)advice+='\n\n'+diagnosis.note;
     const md=business?businessReport(day,context,result,advice):personalReport(day,data,advice);
     save(path.join(dir,day+'.md'),md);
     save(path.join(dir,'오늘.md'),md);
@@ -204,6 +205,40 @@ export function recordOutcome({repo,dir,root},id,stage,ms){
   else record(root,id,stage,at,ms);
 }
 
+// 회사와 개인 보고마다 하루 한 번만, 만료 전이라고 확인한 Power 구독에서만 첫 사용을 점검한다.
+// 별도 호출이 없는 단순 사용량 조회와 다른 오류에서는 이 경로를 쓰지 않는다.
+export function reportUsage(dir,day,{read,probe=muse,now=Date.now,diagnosis={},book=path.join(repo,'docs','AI_계정과_크레딧.md')}={}){
+  let note='구독 사용량을 조회하지 못했습니다.';
+  const result=usage({read,firstUse(){
+    note='보고 날짜가 바뀌어 연결 점검을 중단했습니다.';
+    if(day!==seoul(now()))return false;
+    note='계정 장부를 읽지 못해 연결 점검을 건너뛰었습니다.';
+    const rows=fs.readFileSync(book,'utf8').split(/\r?\n/).filter(s=>s.startsWith('| Muse Code(Meta) Power Usage 구독 |'));
+    note='계정 장부에서 유효한 구독 만료일을 확인하지 못했습니다.';
+    if(rows.length!==1)return false;
+    // 보고용 임박 일정과 별도로, 만료일과 '확인'으로 끝나는 확인 문장 한 개만 인정한다.
+    const field=rows[0].split('|')[2].trim();
+    const until=/\b(20\d\d-\d\d-\d\d) 만료(?:\*\*)? 확인(?:\(\d\d-\d\d\))?(?:\. |\.?$)/.exec(field)?.[1];
+    if(!until||field.match(/만료/g)?.length!==1||!Number.isFinite(Date.parse(until))||
+       new Date(until).toISOString().slice(0,10)!==until)return false;
+    note='구독 만료 예정일이 되어 별도 연결 점검을 하지 않았습니다.';
+    if(day>=until)return false;
+    try{fs.writeFileSync(path.join(dir,day+'.구독점검'),'1\n',{flag:'wx',mode:0o600});}
+    catch(e){
+      note=e.code==='EEXIST'?'오늘 이 보고의 연결 점검을 이미 시도했습니다.':'점검 기록을 남길 수 없어 연결을 시도하지 않았습니다.';
+      return false;
+    }
+    note='새 사용 구간의 연결 점검에 실패했습니다.';
+    probe('구독 연결 점검입니다. 도구 없이 확인 두 글자만 출력하세요.');
+    note='보고 날짜가 바뀌어 연결 점검을 중단했습니다.';
+    if(day!==seoul(now()))return false;
+    note='연결 점검 후에도 유료 한도를 확인하지 못했습니다.';
+    return true;
+  }});
+  diagnosis.note=result?(result.available?'':'구독 사용량 한도에 도달했습니다.'):note;
+  return result;
+}
+
 export async function main(args){
   const day=seoul();
   if([3,4].includes(args.length)&&args[0]==='결과'){
@@ -218,10 +253,11 @@ export async function main(args){
     return {결과:'기록'};
   }
   if(!['--회사','--개인'].includes(args[0])||(args[0]==='--회사'&&args.length!==1))throw Error('실행 구분');
+  const diagnosis={};
   if(args[0]==='--회사'){
     let remaining;
-    return daily({kind:'회사',day,dir:companyDir,ready:()=>!!remaining?.available,load:()=>{
-      remaining=usage();
+    return daily({kind:'회사',day,dir:companyDir,diagnosis,ready:()=>!!remaining?.available,load:()=>{
+      remaining=reportUsage(companyDir,day,{diagnosis});
       return companyContext(day,companyDir,remaining);
     }});
   }
@@ -230,7 +266,8 @@ export async function main(args){
   const calendar={today:Number(args[2]),tomorrow:Number(args[3])};
   const mail=path.join(process.env.LOCALAPPDATA,'synk','mail-sweep');
   const extra=timed?JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,'')):{};
-  return daily({kind:'개인',day,dir:path.join(vault,'개인비서','뮤즈'),load:async()=>({
+  const dir=path.join(vault,'개인비서','뮤즈');
+  return daily({kind:'개인',day,dir,diagnosis,ready:()=>!!reportUsage(dir,day,{diagnosis})?.available,load:async()=>({
     data:{...personalData(mail,day,calendar),...personalCheck(mail,day,calendar,extra)}
   })});
 }

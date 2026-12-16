@@ -19,7 +19,7 @@ import {verifiedComplaints,market,trends,complaint} from '../tools/그록마케�
 import {charges,expirations,subscriptionView} from '../tools/그록마케팅/구독점검.mjs';
 import {pipeline,appendOutcome,recordTime} from '../tools/그록마케팅/기회분석.mjs';
 import {assess,evaluatePair} from '../tools/그록마케팅/제안점검.mjs';
-import {daily,recordOutcome} from '../tools/그록마케팅/업무분담.mjs';
+import {daily,recordOutcome,reportUsage} from '../tools/그록마케팅/업무분담.mjs';
 import morning from '../tools/그록마케팅/아침요약.cjs';
 
 const day='2026-12-16',start=Date.parse(day+'T12:30:00+09:00'),end=start+2*DAY,hour=3600000;
@@ -251,6 +251,64 @@ test('주간 기록은 봇별 첫 출처와 연결된 문의만 세며 같은 �
   recordTime(x.dir,'2020-01-02','그록','90','120',save);
   assert.equal(pipeline({...x,day:'2020-01-02'}).weeks[0].담당.그록.절약초,-30);
 });
+const emptyWindow={reason:'server_sent_no_usage',allowance:null};
+const power=(pct=5)=>({reason:null,allowance:{tier:'Muse Code Power Usage',window:{usedPercent:0},weekly:{usedPercent:pct}}});
+const confirmed='| Muse Code(Meta) Power Usage 구독 | **2026-12-22 만료** 확인 |';
+test('새 구간만 회사와 개인 보고별로 한 번씩 고정 문구를 쓰고 한도를 다시 조회한다',t=>{
+  const x=tmp(t),book=path.join(x.repo,'book');
+  save(book,confirmed);
+  for(const dir of [x.root,x.dir]){
+    const calls=[],values=[emptyWindow,power(),emptyWindow,power(100)];
+    const run=()=>reportUsage(dir,day,{book,now:()=>start,read:()=>values.shift(),probe:s=>calls.push(s)});
+    assert.deepEqual(run(),{window:0,weekly:5,available:true});
+    assert.equal(run(),null);
+    assert.equal(run().available,false);
+    assert.deepEqual(calls,['구독 연결 점검입니다. 도구 없이 확인 두 글자만 출력하세요.']);
+    assert.equal(values.length,0);
+  }
+});
+test('만료 당일과 이후, 소진, 미확인, 조회 실패에는 구독 점검용 모델을 부르지 않는다',t=>{
+  const x=tmp(t),book=path.join(x.repo,'book');
+  let count=0;
+  const run=(row,value=emptyWindow)=>{save(book,row);return reportUsage(x.dir,day,{
+    book,now:()=>start,read:()=>value,probe:()=>count++
+  });};
+  for(const row of ['',confirmed.replace('22','16'),confirmed.replace('22','15'),confirmed.replace('확인','예상'),
+    ...['확인 필요','확인 중','확인 안 됨','확인(예정)'].map(v=>confirmed.replace('확인',v)),
+    confirmed.replace('12-22','02-30'),confirmed.replace('확인','확인. 새 만료일 확인 중'),
+    confirmed.replace('Power','Free'),confirmed+'\n'+confirmed,confirmed.replace('12-22','01-01')])
+    assert.equal(run(row),null);
+  for(const v of [null,{}, {...emptyWindow,reason:'no_subscription'}, {...emptyWindow,allowance:{}},power(100),
+    {...emptyWindow,allowance:power(100).allowance}])assert.ok(!run(confirmed,v)?.available);
+  assert.equal(count,0);
+  assert.deepEqual(run(confirmed,{...power(100),reason:'exhausted'}),{window:0,weekly:100,available:false});
+  assert.equal(run(confirmed,{...power(12),reason:'error'}),null);
+});
+test('구독의 만료 확인은 임박 알림 기간과 분리하고 사유만 비공개 메모에 표시한다',async t=>{
+  const x=tmp(t),book=path.join(x.repo,'book'),diagnosis={};
+  save(book,confirmed.replace('2026-12-22','2027-03-05').replace('확인','확인(12-16). 서버 CLI'));
+  let probes=0;
+  const ready=()=>!!reportUsage(x.dir,day,{read:()=>emptyWindow,book,diagnosis,now:()=>start,
+    probe:()=>{probes++;throw Error('민감한 내부 오류');}})?.available;
+  const run=()=>daily({kind:'개인',day,dir:x.dir,ready,diagnosis,load:()=>({data:{날짜:day,일정수:null,메일:null}})});
+  assert.equal((await run()).담당,'PC 대체');
+  const memo=()=>fs.readFileSync(path.join(x.dir,'오늘.md'),'utf8');
+  assert.match(memo(),/연결 점검에 실패/);assert.doesNotMatch(memo(),/민감한 내부 오류/);
+  await run();assert.match(memo(),/이미 시도/);assert.equal(probes,1);
+  reportUsage(x.root,day,{book:book+'.missing',diagnosis,now:()=>start,read:()=>emptyWindow,probe:()=>{probes++;}});
+  assert.match(diagnosis.note,/장부를 읽지 못/);assert.equal(probes,1);
+});
+test('점검 응답만으로 구독을 인정하지 않으며 조회나 호출이 실패해도 PC가 이어간다',t=>{
+  const x=tmp(t),book=path.join(x.repo,'book');save(book,confirmed);
+  let probes=0;
+  for(const dir of [x.root,x.dir]){
+    const run=()=>reportUsage(dir,day,{book,now:()=>start,read:()=>emptyWindow,
+      probe:()=>{probes++;if(dir===x.root)throw Error('응답 실패');return '확인';}});
+    assert.equal(run(),null);assert.equal(run(),null);
+  }
+  assert.equal(probes,2);
+});
+
 test('구독은 서비스별 통화를 분리하고 동액 반복을 결제 확정이나 환불로 지우지 않는다',()=>{
   const r=(id,amount='9.90',type='청구',currency='USD')=>({id,row:JSON.stringify({거래일:day,종류:type,서비스:'Grok',통화:currency,금액:amount,주문번호:'private'})});
   const v=charges([r('a'),r('b'),r('c','2','환불'),r('d','4000','청구','KRW'),r('e','0')],day);

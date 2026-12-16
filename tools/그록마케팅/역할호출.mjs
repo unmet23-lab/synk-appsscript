@@ -22,14 +22,22 @@ export function allowance(v){
   if(!a||!/^Muse Code Power Usage$/i.test(a.tier||''))return false;
   return [a.window,a.weekly].every(x=>Number.isFinite(x?.usedPercent)&&x.usedPercent>=0&&x.usedPercent<100);
 }
-export function usage(){
+function readAllowance(){
+  const r=spawnSync(museExe(),['usage','--json'],{env:subEnv(),cwd:os.tmpdir(),windowsHide:true,encoding:'utf8',timeout:18000});
+  if(r.status!==0)return null;
+  return JSON.parse(r.stdout);
+}
+export function usage({read=readAllowance,firstUse}={}){
   try{
-    const r=spawnSync(museExe(),['usage','--json'],{env:subEnv(),cwd:os.tmpdir(),windowsHide:true,encoding:'utf8',timeout:18000});
-    if(r.status!==0)return null;
-    const x=JSON.parse(r.stdout);
+    let x=read();
+    // 새 구간에 한 번도 쓰지 않은 구독은 첫 사용 전까지 한도 숫자가 오지 않을 수 있다.
+    // 점검 응답으로 이용 가능 여부를 판단하지 않고 공식 한도를 한 번 더 읽는다.
+    if(x?.reason==='server_sent_no_usage'&&x.allowance===null&&firstUse?.()===true)x=read();
+    if(!x)return null;
     if(!/^Muse Code Power Usage$/i.test(x.allowance?.tier||''))return null;
     const window=x.allowance.window?.usedPercent,weekly=x.allowance.weekly?.usedPercent;
     if(![window,weekly].every(n=>Number.isFinite(n)&&n>=0&&n<=100))return null;
+    if(x.reason&&window<100&&weekly<100)return null;
     return {window,weekly,available:allowance(x)};
   }catch{return null;}
 }
