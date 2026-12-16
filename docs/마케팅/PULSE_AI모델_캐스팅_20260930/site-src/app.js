@@ -435,7 +435,7 @@
     stageCut(0);
     const noct = id === 'NOCTIN' ? ' noctin' : '';
     const safeTeaser = /^https:\/\//.test(String(g.teaserUrl || '')) ? g.teaserUrl : '';
-    const teaserAria = EN ? `Watch debut teaser: ${g.name} (opens in a new tab)` : `데뷔 티저 보기: ${g.nameKo} (새 탭)`;
+    const teaserAria = EN ? `Watch debut film: ${g.name} (opens in a new tab)` : `데뷔 필름 보기: ${g.nameKo} (새 탭)`;
     $('#stage-cap').innerHTML = `<div class="cap-id">
         ${g.logo ? `<img class="cap-logo${noct}" src="${E(P(g.logo))}" alt="${E(g.name)}">` : ''}
         <p class="cap-word${g.logo ? '' : ' solo'}">${E(g.name)}</p>
@@ -445,7 +445,7 @@
       <div class="cap-acts">
         <button type="button" class="cap-btn" data-act="team-add">팀 4명 한 번에 담기</button>
         <button type="button" class="cap-btn" data-act="team-inq">이 팀으로 문의 <span aria-hidden="true">→</span></button>
-        ${safeTeaser ? `<a class="cap-btn cap-teaser" href="${E(safeTeaser)}" target="_blank" rel="noopener noreferrer" aria-label="${E(teaserAria)}">${E(tx('teamTeaser', '데뷔 티저 보기'))} <span aria-hidden="true">↗</span></a>` : ''}
+        ${safeTeaser ? `<a class="cap-btn cap-teaser" href="${E(safeTeaser)}" target="_blank" rel="noopener noreferrer" aria-label="${E(teaserAria)}">${E(tx('teamTeaser', '데뷔 필름 보기'))} <span aria-hidden="true">↗</span></a>` : ''}
       </div>`;
     // 영문판: 팀 단추 두 개는 고정 문구표로(화살표는 그대로)
     if (EN) { const ta = $('#stage-cap [data-act="team-add"]'), ti = $('#stage-cap [data-act="team-inq"]'); if (ta) ta.textContent = tx('teamAdd', ''); if (ti) ti.firstChild.textContent = tx('teamInq', '') + ' '; }
