@@ -599,3 +599,5 @@ details[open] summary::before { content: "− "; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+/* 첫 화면 미리 그림(index.html)의 풀 영역 칸. 앱이 뜨면 같은 값을 style로 다시 준다. */
+.pick[data-pre] { --n: 4; --i: 0; }
