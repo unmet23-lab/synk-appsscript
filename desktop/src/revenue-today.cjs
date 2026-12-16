@@ -48,20 +48,25 @@ function vatSeason(today,kind){
 }
 
 /* ① 기한이 지났거나 곧 오는 받을 돈. 받거나 돌려준 거래가 겹쳐 적혔거나(twin) 돌려준 돈을
-   깎아 준 것인지 정하지 않았으면(reopened) 남은 돈이 틀릴 수 있어 확인이 먼저다(doubt). 견적에 묶인 건은 「견적에서 수금까지」의 표(token)로만 입금을 적을 수 있다 */
+   깎아 준 것인지 정하지 않았으면(reopened) 남은 돈이 틀릴 수 있어 확인이 먼저다(doubt). 그때 left는 정하지 않은 몫까지 든 장부의 남은 돈이다. 견적에 묶인 건은 「견적에서 수금까지」의 표(token)로만 입금을 적을 수 있다 */
 function dues(result){
-  const deals=new Map((result.business?.deals||[]).map(d=>[d.ref,d])),unsure=new Map();
+  const deals=new Map((result.business?.deals||[]).map(d=>[d.ref,d])),unsure=new Map(),back=new Map();
   for(const i of result.issues){
-    if(i.kind==='reopened')unsure.set(i.ref,'reopened');
+    if(i.kind==='reopened'){unsure.set(i.ref,'reopened');if(i.left&&i.due)back.set(i.ref,i);}
     else if(i.kind==='duplicate'&&i.types.some(t=>t==='입금'||ADJUST.includes(t)))unsure.set(i.ref,'twin');
   }
   // 같은 날 같은 금액의 입금은 장부가 겹친 것으로 본다. 오늘 이미 있으면 여기서 또 적지 않는다
   const twice=i=>result.entries.some(e=>e.ref===i.ref&&e.type==='입금'&&e.date===result.today&&e.currency===i.currency&&minor(e.amount,e.currency)===minor(i.amount,i.currency));
-  return result.issues.filter(i=>['overdue','due'].includes(i.kind)&&i.amount&&i.due).map(i=>{
+  const listed=result.issues.filter(i=>['overdue','due'].includes(i.kind)&&i.amount&&i.due),have=new Set(listed.map(i=>i.ref));
+  // 받은 돈을 돌려주고 남은 돈 전부를 아직 정하지 않은 건에는 장부가 기한 줄을 내지 않는다. 같은 알림 날수(leadDays) 안이면 확인할 줄로 함께 세운다
+  const lead=Number.isInteger(result.leadDays)?result.leadDays:Infinity;
+  for(const [ref,i] of back)if(!have.has(ref)&&(Date.parse(i.due)-Date.parse(result.today))/86400000<=lead)
+    listed.push({ref,dept:i.dept,currency:i.currency,amount:i.left,due:i.due,kind:i.due<result.today?'overdue':'due'});
+  return listed.map(i=>{
     const deal=deals.get(i.ref);
     return {ref:i.ref,dept:i.dept,currency:i.currency,amount:i.amount,due:i.due,late:i.kind==='overdue',
       days:Math.round((Date.parse(result.today)-Date.parse(i.due))/86400000),
-      ...(unsure.has(i.ref)?{doubt:unsure.get(i.ref)}:{}),...(twice(i)?{twice:true}:{}),deal:deal?{token:deal.token,canReceive:deal.canReceive&&deal.remaining===i.amount&&!twice(i)&&!unsure.has(i.ref)}:null};
+      ...(unsure.has(i.ref)?{doubt:unsure.get(i.ref)}:{}),...(back.has(i.ref)?{left:back.get(i.ref).left}:{}),...(twice(i)?{twice:true}:{}),deal:deal?{token:deal.token,canReceive:deal.canReceive&&deal.remaining===i.amount&&!twice(i)&&!unsure.has(i.ref)}:null};
   }).sort((a,b)=>a.due.localeCompare(b.due)||a.ref.localeCompare(b.ref));
 }
 /* 장부에 다 받은 것으로 적힌 건. 사업 점검의 정산 카드는 장부를 모르므로, 이미 낸 손님께 잔금을 재촉하지 않게 함께 준다 */
@@ -234,7 +239,7 @@ function packVat(run,root,{key}){
   fs.mkdirSync(making,{recursive:true,mode:0o700});
   try{
     fs.writeFileSync(path.join(making,files[0]),exportText(entries),{flag:'wx',mode:0o600});
-    fs.writeFileSync(path.join(making,files[1]),'﻿'+cells.map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n',{flag:'wx',mode:0o600});
+    fs.writeFileSync(path.join(making,files[1]),'\uFEFF'+cells.map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n',{flag:'wx',mode:0o600});
     fs.renameSync(making,dir);
   }catch(e){
     try{fs.rmSync(making,{recursive:true,force:true});}catch{}

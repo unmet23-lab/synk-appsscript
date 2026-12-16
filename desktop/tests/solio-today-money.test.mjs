@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { readMoney, moneyOf, balanceCards } from '../renderer/solio-today-money.mjs';
 import { fromMoney, fromOps, joinStates, validateItem, buildTodayModel, ITEM_ID } from '../renderer/solio-today-list.mjs';
-import { createTodayListCtl } from '../renderer/solio-today-list-ctl.mjs';
+import { createTodayListCtl, LIST_LEDGER_KEY } from '../renderer/solio-today-list-ctl.mjs';
 
 const require = createRequire(import.meta.url);
 const { createRevenue } = require('../src/revenue-desktop.cjs');
@@ -124,7 +124,7 @@ test('다음 달 챙길 돈은 나갈 돈이 더 많을 때만, 지난달 정리
   assert.deepEqual(acts(v), ['pack:do:go', 'copy:copy', 'sent:mark', 'simple:do']);
   assert.match(v.detail.note, /정하지 않은 영수증 3건은 파일에/);
   assert.equal(v.meta, '2027년 1월 25일까지');
-  assert.match(v.detail.draft.text, /매출은 24건 24,600,000원이고, 가게에 쓴 결제 영수증은 61건입니다\. 개인으로 쓴 결제 9건은 뺐습니다\. 확인이 필요한 영수증 3건은 표에 적어 두었습니다\./);
+  assert.match(v.detail.draft.text, /매출은 24건 24,600,000원이고, 가게에 쓴 결제 영수증은 58건입니다\. 개인으로 쓴 결제 9건은 뺐습니다\. 확인이 필요한 영수증 3건은 표에 적어 두었습니다\./);
 });
 
 test('겹쳐 보이는 영수증이 남아 남은 돈을 모르면 0원이라고 하지 않는다', () => {
@@ -156,10 +156,10 @@ test('사업 점검을 쓰지 않아도 매출 장부만으로 돈 줄이 서고
 function desk(t) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'money-ui-'));
   t.after(() => fs.rmSync(userData, { recursive: true, force: true }));
-  const h = { now: Date.parse('2026-12-16T09:00:00+09:00'), snap: null, finished: 0, timers: [] };
+  const h = { now: Date.parse('2026-12-16T09:00:00+09:00'), snap: null, finished: 0, timers: [], saved: new Map() };
   const api = createRevenue({ userData, clock: () => new Date(h.now), getAuthState: () => ({ signedIn: true, sessionGeneration: 1, account: { synk_user_id: 'a1' } }), openPath: async () => '', readQuotes: async () => null });
   h.call = (action, input = {}) => api.request(action, 'a1', input, () => true);
-  h.ctl = createTodayListCtl({ now: () => h.now, store: { get: () => null, set: () => true }, account: () => 'a1', setTimer: fn => h.timers.push(fn), clearTimer: () => {}, render: () => h.draw(),
+  h.ctl = createTodayListCtl({ now: () => h.now, store: { get: k => h.saved.get(k) ?? null, set: (k, v) => { h.saved.set(k, v); return true; } }, account: () => 'a1', setTimer: fn => h.timers.push(fn), clearTimer: () => {}, render: () => h.draw(),
     run: { finished: () => { h.finished += 1; }, ops: async (o, still) => {
       const { row: _row, say, ...input } = o.money, r = await h.call('today', input);
       if (!still()) return { stale: true };
@@ -169,6 +169,7 @@ function desk(t) {
     } } });
   h.draw = () => { h.scene = h.ctl.scene({ ops: { data: null, money: h.snap, state: 'ready' }, now: h.now }); return h.scene; };
   h.rows = () => [...h.scene.bands.now.rows, ...h.scene.bands.week.rows].map(r => r.id);
+  h.marks = () => Object.keys(JSON.parse(h.saved.get(LIST_LEDGER_KEY + 'a1') || '{"v":1,"rows":{}}').rows).sort();
   h.press = async id => { assert.equal(h.ctl.handle({ act: 'c', id }), true, id); for (let i = 0; i < 6; i++) await tick(); };
   return h;
 }
@@ -197,7 +198,7 @@ test('그사이 장부가 바뀌었으면 적지 않고 까닭을 그 줄에 말
 });
 
 test('사업 점검 카드와 합쳐진 줄에서 받았어요를 누르면 장부에 적고 그 줄도 접으며, 되돌리면 둘 다 돌아온다', async t => {
-  const h = desk(t), saved = new Map();
+  const h = desk(t);
   assert.ok((await h.call('add', { entry: { id: 'S01', ref: 'K01', type: '매출', amount: '300000', date: '2026-12-01', due: '2026-12-13', dept: '촬영', currency: 'KRW' } })).ok);
   h.snap = await h.call('today');
   h.draw = () => { h.scene = h.ctl.scene({ ops: { data: { cards: [CARD()] }, money: h.snap, state: 'ready' }, now: h.now }); return h.scene; };
@@ -211,12 +212,11 @@ test('사업 점검 카드와 합쳐진 줄에서 받았어요를 누르면 장�
   await h.press('undo');
   assert.deepEqual([h.rows(), h.scene.sel], [[id], id]);
   assert.equal((await h.call('snapshot')).entries.filter(e => e.type === '입금').length, 0);
-  assert.equal(saved.size, 0);
+  assert.deepEqual(h.marks(), [], '되돌리면 끝낸 표시도 남기지 않는다');
 });
 
 test('잔금이 다섯 건이면 오래된 셋부터 서고, 셋을 보내면 나머지가 올라와 다 끝났다고 하지 않는다', async t => {
   const h = desk(t);
-  let saved = '';
   for (const [n, day] of [[1, '13'], [2, '12'], [3, '03'], [4, '02'], [5, '01']]) await h.call('add', { entry: { id: 'S0' + n, ref: 'K0' + n, type: '매출', amount: '100000', date: '2026-11-30', due: '2026-12-' + day, dept: '촬영', currency: 'KRW' } });
   h.snap = await h.call('today'); h.draw();
   const id = n => 'ops:money-due-K0' + n;
@@ -226,7 +226,7 @@ test('잔금이 다섯 건이면 오래된 셋부터 서고, 셋을 보내면 �
   assert.match(h.scene.detail.facts.join(''), /다른 잔금이 2건 더 있습니다/);
   for (const n of [5, 4, 3]) { await h.press('row:' + id(n)); await h.press(`act:${id(n)}:sent`); }
   assert.deepEqual(h.rows(), [id(2), id(1)]);
-  assert.equal(saved, '');
+  assert.deepEqual(h.marks(), [id(3), id(4), id(5)], '보낸 셋만 끝낸 표시로 남아 앱을 다시 켜도 서지 않는다');
 });
 
 test('입금 기록을 모르거나 더 받은 것으로 나오는 사업 점검 카드도 같은 건이라 두 줄로 서지 않는다', () => {
@@ -288,6 +288,32 @@ test('거래가 겹쳐 적힌 잔금은 재촉 글과 받았어요 없이 매출
   assert.ok(!acts(items[0]).some(a => /^(received|copy|sent)/.test(a)));
   assert.deepEqual(validateItem(items[0]), []);
   assert.match(fromMoney(money({ due: [due({ doubt: 'reopened' })] })).rows[0].line, /깎아 준 것인지/);
+});
+
+test('돌려준 돈을 정하지 않은 잔금은 장부에 남은 돈 전부를 보이고, 여기서 적을 수 없는 건은 사업 점검에 다 받았다고 나와도 장부에 적으라고 하지 않는다', () => {
+  const [row] = fromMoney(money({ due: [due({ doubt: 'reopened', amount: '200000', left: '300000' })] })).rows;
+  assert.deepEqual(row.detail.table[0], ['장부에 남은 돈', '300,000원']);
+  const paid = CARD({ title: '박지훈님 정산 확인', blocked: true, draft: '', detail: '건번호 K01\n확정 합계 600,000원\n환불과 취소를 뺀 입금액 600,000원 (1건 대조)\n잔금 0원' });
+  for (const d of [due({ doubt: 'reopened', left: '300000' }), due({ doubt: 'twin' }), due({ twice: true }), due({ deal: { token: 'x', canReceive: false } })]) {
+    const [r] = listed(money({ due: [d] }), [paid]).rows;
+    assert.ok(!acts(r).some(a => a.startsWith('received')), JSON.stringify(d));
+    assert.doesNotMatch(r.detail.lead, /장부에도 적어/, JSON.stringify(d));
+    assert.ok(r.detail.note, JSON.stringify(d));
+  }
+  assert.match(listed(money({ due: [due()] }), [paid]).rows[0].detail.lead, /받은 것이 맞으면 장부에도 적어 주세요/);
+});
+
+test('다른 통화의 돈 뒤 조사는 끝 숫자를 읽는 소리에 맞춘다', () => {
+  const say = (amount, currency) => fromMoney(money({ due: [due({ amount, currency })] })).rows[0].detail.acts.find(a => a.id === 'received').run.ops.money.say;
+  assert.deepEqual([say('300000', 'KRW'), say('9.99', 'USD'), say('20.01', 'USD'), say('15', 'USD'), say('13', 'USD')],
+    ['300,000원을 오늘 받은 돈으로 적었습니다.', 'USD 9.99를 오늘 받은 돈으로 적었습니다.', 'USD 20.01을 오늘 받은 돈으로 적었습니다.', 'USD 15를 오늘 받은 돈으로 적었습니다.', 'USD 13을 오늘 받은 돈으로 적었습니다.']);
+  const note = amount => listed(money({ due: [due({ amount, currency: 'USD' })] }), [CARD({ detail: '건번호 K01\n이 건의 입금 기록을 확인하지 못했습니다.', draft: '' })]).items[0].detail.note;
+  assert.match(note('20.01'), /USD 20\.01로 적혀/); assert.match(note('9.99'), /USD 9\.99로 적혀/); assert.match(note('30'), /USD 30으로 적혀/);
+});
+
+test('부가세 보낼 글은 가게 일로 정한 영수증만 가게 영수증으로 세고, 정하지 않은 것은 확인할 것으로만 센다', () => {
+  const [row] = fromMoney(money({ today: '2027-01-04', vat: { ...FULL.vat, receiptCount: 1, unsorted: 1, personal: 1 } })).rows;
+  assert.match(row.detail.draft.text, /가게에 쓴 결제 영수증은 0건입니다\. 개인으로 쓴 결제 1건은 뺐습니다\. 확인이 필요한 영수증 1건은 표에 적어 두었습니다\./);
 });
 
 test('읽지 못한 매출 파일이 있으면 그 줄 하나만 서서 무엇을 고칠지 말한다', () => {

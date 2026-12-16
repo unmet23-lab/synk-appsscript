@@ -140,6 +140,8 @@ test('부가세 자료는 신고 기간에만 여섯 달을 더하고, 개인 �
   assert.match(receipts,/"2026-08-09","OpenAI","결제","KRW","29000","확인 필요"/);
   assert.doesNotMatch(receipts,/Notion/);
   assert.match(fs.readFileSync(path.join(dir,made.files[0]),'utf8'),/"2000000"/);
+  // 두 파일 모두 BOM으로 시작해 한글 Excel에서 바로 열린다
+  for(const f of made.files)assert.equal(fs.readFileSync(path.join(dir,f),'utf8').charCodeAt(0),0xfeff,f);
   await today({do:'packVat',key:'2026H2'});
   assert.equal(path.basename(state.opened[1]),'부가세_2026_하반기_2');
   // 둘째 파일을 쓰다 막히면 반만 든 폴더를 남기지 않는다
@@ -299,6 +301,19 @@ test('입금이 겹쳐 적힌 건은 남은 돈이 틀릴 수 있어 확인이 �
   assert.equal(back.doubt,'reopened');
   assert.match((await today({do:'received',ref:'K03',amount:back.amount,due:back.due})).message,/깎아 준 것인지/);
   assert.match((await today({do:'received',ref:'K01',amount:'100000',due:'2026-12-13'})).message,/겹쳐 있습니다/);
+});
+
+test('받은 돈을 돌려주고 깎아 준 것인지 정하지 않은 건은 남은 돈 전부가 그 몫이어도 확인 줄로 서고, 장부에 남은 돈 전부를 함께 준다',async t=>{
+  const {today,add}=fixture(t);
+  // 다 받은 뒤 일부를 돌려준 건. 남은 돈 전부가 정하지 않은 몫이라 장부는 기한 줄을 내지 않는다
+  await add('S01','매출','1000000','2026-12-01',{due:'2026-12-10'});await add('P01','입금','1000000','2026-12-02');await add('R01','반환','100000','2026-12-05');
+  // 일부만 받고 돌려준 건. 정한 몫(200,000원)과 정하지 않은 몫(100,000원)이 함께 있다
+  await add('S02','매출','500000','2026-12-01',{due:'2026-12-11'});await add('P02','입금','300000','2026-12-02');await add('R02','반환','100000','2026-12-05');
+  // 기한이 멀리 남은 건은 알림 날수 안에 들 때까지 서지 않는다
+  await add('S03','매출','400000','2026-12-01',{due:'2027-02-01'});await add('P03','입금','400000','2026-12-02');await add('R03','반환','50000','2026-12-05');
+  const r=await today();
+  assert.deepEqual(r.due.map(d=>[d.ref,d.amount,d.left,d.doubt,d.late]),[['K01','100000','100000','reopened',true],['K02','200000','300000','reopened',true]]);
+  assert.match((await today({do:'received',ref:'K01',amount:'100000',due:'2026-12-10'})).message,/깎아 준 것인지/);
 });
 
 test('매출 폴더에 읽지 못한 파일이 있으면 금액 대신 그 파일만 알리고, 고쳐 다시 점검하면 줄이 돌아온다',async t=>{

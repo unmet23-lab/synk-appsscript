@@ -7,6 +7,16 @@ const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = v => (typeof v === 'string' ? v : v == null ? '' : String(v));
 const flat = v => str(v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
 const num = v => Number(str(v) || 0);
+/* 돈 뒤의 조사는 끝 글자의 받침으로 고른다. 숫자는 읽는 소리(영 일 이 삼 사 오 육 칠 팔 구)로 본다. 「USD 9.99를」, 「USD 20.01로」 */
+const DIGIT_END = ['ㅇ', 'ㄹ', '', 'ㅁ', '', '', 'ㄱ', 'ㄹ', 'ㄹ', ''];
+function endOf(w) {
+  const c = str(w).trim().slice(-1), k = c.charCodeAt(0) - 0xac00;
+  if (/\d/.test(c)) return DIGIT_END[Number(c)];
+  if (!(k >= 0 && k <= 11171) || k % 28 === 0) return '';
+  return k % 28 === 8 ? 'ㄹ' : 'ㄴ';
+}
+const eul = w => `${w}${endOf(w) ? '을' : '를'}`;
+const euro = w => `${w}${endOf(w) && endOf(w) !== 'ㄹ' ? '으로' : '로'}`;
 
 /* 원은 쉼표와 「원」, 그 밖의 통화는 통화 이름을 앞에 둔다 */
 export function moneyOf(amount, currency = 'KRW') {
@@ -30,7 +40,7 @@ const weekOf = days => Math.max(0, Math.floor(days / 7));
 
 /* 받은 돈을 적는 동작. 누를 때 본 금액과 기한을 함께 보내고, 본체가 지금 장부와 같은지 다시 본다 */
 const receivedAct = d => ({ id: 'received', label: '받았어요', kind: 'do', ends: true,
-  run: { do: 'received', ref: d.ref, amount: d.amount, due: d.due }, say: `${moneyOf(d.amount, d.currency)}을 오늘 받은 돈으로 적었습니다.` });
+  run: { do: 'received', ref: d.ref, amount: d.amount, due: d.due }, say: `${eul(moneyOf(d.amount, d.currency))} 오늘 받은 돈으로 적었습니다.` });
 
 const receivable = d => !d.doubt && d.twice !== true && (!d.deal || d.deal.canReceive === true);
 const CANT_RECEIVE = d => (d.doubt === 'reopened' ? '돌려준 돈이 있는 건이라 받을 돈이 다를 수 있습니다. 깎아 준 것인지 매출 관리에서 먼저 정해 주세요.' : d.doubt ? '같은 날 같은 금액의 거래가 겹쳐 적혀 있어 받을 돈이 다를 수 있습니다. 매출 관리에서 먼저 확인해 주세요.' : d.twice === true ? '오늘 같은 금액을 이미 받은 것으로 적었습니다. 두 번 받은 것이 맞으면 매출 관리에서 적어 주세요.' : '견적과 이어진 건입니다. 받은 돈은 매출 관리의 「견적에서 수금까지」에서 적어 주세요.');
@@ -48,8 +58,9 @@ function dueRow(d, { today, shop, paid, at = 0 }) {
   const receive = canReceive ? [{ ...receivedAct(d), go: paid }] : [];
   return { key: ['money-due', d.ref], band: d.late || days === 0 ? 'now' : 'week', rank: (d.late || days === 0 ? 198 : 790) + at / 1000,
     title: d.doubt ? `${flat(d.ref)} 잔금 확인하기` : `${flat(d.ref)} 잔금 ${won} 받기`, line: d.doubt ? doubtLine(d) : line, meta: '', fp: [d.ref, d.amount, d.due, d.late ? weekOf(days) : 'soon', paid ? 'paid' : '', d.doubt || ''],
-    lead: paid ? '사업 점검의 입금 기록에는 다 받은 것으로 나옵니다. 받은 것이 맞으면 장부에도 적어 주세요.' : line,
-    table: [[d.doubt ? '장부에 남은 돈' : '받을 돈', won], ['입금 기한', when], ...(flat(d.dept) ? [['맡은 곳', flat(d.dept)]] : [])],
+    // 여기서 적을 수 없는 건이면 장부에 적으라고 하지 않는다. 무엇을 먼저 할지는 note가 말한다
+    lead: paid ? `사업 점검의 입금 기록에는 다 받은 것으로 나옵니다.${canReceive ? ' 받은 것이 맞으면 장부에도 적어 주세요.' : ''}` : line,
+    table: [[d.doubt ? '장부에 남은 돈' : '받을 돈', d.doubt && d.left ? moneyOf(d.left, d.currency) : won], ['입금 기한', when], ...(flat(d.dept) ? [['맡은 곳', flat(d.dept)]] : [])],
     draft: draft ? { text: draft, label: '안내문 초안' } : null, facts: [],
     note: canReceive ? '' : CANT_RECEIVE(d),
     acts: [...(draft ? [{ id: 'copy', label: '안내문 복사', kind: 'copy', run: { copy: draft }, go: true }, { id: 'sent', label: '보냈어요', kind: 'mark', mark: 'sent' }] : []), ...receive, d.doubt ? { ...openAct, go: true } : openAct] };
@@ -74,8 +85,8 @@ function receiptsRow(r, { today }) {
     lead: rest ? '이 결제가 가게 일인지 골라 주세요. 고르면 다음 영수증이 나옵니다.' : '이 결제가 가게 일인지 골라 주세요. 마지막 한 건입니다.',
     table: [['결제한 곳', shop], ['날짜', when], [f.refund ? '환불받은 돈' : '금액', won]], draft: null, facts: [], note: '',
     preview: next.length ? { label: '다음에 나올 영수증', text: [...next, ...(rest > next.length ? [`그 밖에 ${rest - next.length}건`] : [])].join('\n') } : null,
-    acts: [{ id: 'biz', label: '가게 일이에요', kind: 'do', go: true, run: sort('사업'), say: `${shop} ${won}을 가게 일로 정했습니다.` },
-      { id: 'own', label: '개인 결제예요', kind: 'do', run: sort('개인'), say: `${shop} ${won}을 개인 결제로 정했습니다.` },
+    acts: [{ id: 'biz', label: '가게 일이에요', kind: 'do', go: true, run: sort('사업'), say: `${shop} ${eul(won)} 가게 일로 정했습니다.` },
+      { id: 'own', label: '개인 결제예요', kind: 'do', run: sort('개인'), say: `${shop} ${eul(won)} 개인 결제로 정했습니다.` },
       ...(f.rule ? [{ id: 'always', label: '이곳은 늘 가게 일이에요', kind: 'do', run: sort('사업', true), say: `${shop} 결제는 앞으로도 가게 일로 셉니다.` }] : []), openAct] };
 }
 
@@ -114,8 +125,9 @@ function vatRow(v, { today, shop }) {
   if (v.rest === true) return { key: ['money-vat', str(v.deadline).slice(0, 7)], band: 'week', rank: 330, title: '7월 부가세 신고 확인하기', line: '간이과세자는 보통 1월에 한 번만 신고합니다.', meta: '', fp: [v.key, 'rest'],
     lead: '간이과세자로 적어 두어 이번에는 자료를 묶지 않았습니다. 1월에 지난해 열두 달을 한 번에 묶습니다.', table: [], draft: null, facts: [], note: '', acts: [seenAct, normalAct, openAct] };
   const half = halfWord(v.key), simple = v.kind === 'simple', year = str(v.key).slice(0, 4), until = dayWord(v.deadline, today);
-  const open = v.unsorted + v.conflicts + (v.foreignOpen || 0), first = v.conflicts > 0 || v.doubts > 0;
-  const draft = `${hello(shop)} ${year}년 ${half} 부가세 신고 자료를 보내 드립니다. 장부에 적은 매출은 ${v.salesCount}건${v.sales == null ? '' : ` ${moneyOf(v.sales)}`}이고, 가게에 쓴 결제 영수증은 ${v.receiptCount}건입니다.${v.personal ? ` 개인으로 쓴 결제 ${v.personal}건은 뺐습니다.` : ''}${open ? ` 확인이 필요한 영수증 ${open}건은 표에 적어 두었습니다.` : ''}${v.foreign ? ` 다른 통화로 적은 ${v.foreign}건은 이 금액에 넣지 않고 표에만 적었습니다.` : ''}${v.doubts ? ` 매출 합계는 확인하고 있는 거래 ${v.doubts}건을 정한 뒤 알려 드리겠습니다.` : ''} 확인 부탁드립니다.`;
+  // 본체의 receiptCount에는 가게 일인지 정하지 않은 영수증도 들어 있다. 보낼 글에는 정한 것만 가게 영수증으로 세고, 정하지 않은 것은 확인이 필요한 쪽에서만 센다
+  const open = v.unsorted + v.conflicts + (v.foreignOpen || 0), first = v.conflicts > 0 || v.doubts > 0, biz = Math.max(0, num(v.receiptCount) - num(v.unsorted));
+  const draft = `${hello(shop)} ${year}년 ${half} 부가세 신고 자료를 보내 드립니다. 장부에 적은 매출은 ${v.salesCount}건${v.sales == null ? '' : ` ${moneyOf(v.sales)}`}이고, 가게에 쓴 결제 영수증은 ${biz}건입니다.${v.personal ? ` 개인으로 쓴 결제 ${v.personal}건은 뺐습니다.` : ''}${open ? ` 확인이 필요한 영수증 ${open}건은 표에 적어 두었습니다.` : ''}${v.foreign ? ` 다른 통화로 적은 ${v.foreign}건은 이 금액에 넣지 않고 표에만 적었습니다.` : ''}${v.doubts ? ` 매출 합계는 확인하고 있는 거래 ${v.doubts}건을 정한 뒤 알려 드리겠습니다.` : ''} 확인 부탁드립니다.`;
   return { key: ['money-vat', str(v.deadline).slice(0, 7)], band: 'now', rank: 330, title: '부가세 신고 자료 보내기', line: `${simple ? `${year}년` : half} 부가세는 ${until}까지 신고합니다.`, meta: `${until}까지`, fp: [v.key],
     lead: '세무사께 보낼 파일 둘과 글입니다. 낼 세금이 얼마인지는 계산하지 않습니다.',
     table: [['기간', `${year}년 ${monthWord(v.from)}부터 ${monthWord(v.to)}까지`], ['매출', `${v.sales == null ? '계산하지 못함' : moneyOf(v.sales)} (${v.salesCount}건)`], ['가게에 쓴 돈', v.spend == null ? '계산하지 못함' : moneyOf(v.spend)], ...(v.personal ? [['뺀 개인 결제', `${v.personal}건`]] : [])],
@@ -157,9 +169,9 @@ function joinOf(d, card, { today }) {
   const won = moneyOf(d.amount, d.currency), same = d.currency === 'KRW' && card.left != null && num(card.left) === num(d.amount);
   return { hold: d.doubt ? { act: { ...openAct, go: true }, title: `${card.name} 잔금 확인하기`, line: doubtLine(d) } : null, table: ['입금 기한', dayWord(d.due, today)], week: d.late ? weekOf(Math.abs(Number(d.days) || 0)) : 0,
     act: !card.over && (same || card.left == null) && receivable(d) ? receivedAct(d) : null,
-    note: d.doubt ? CANT_RECEIVE(d) : card.over ? `매출 관리에는 아직 받을 돈이 ${won}으로 적혀 있습니다. 더 받은 것이 맞는지 확인해 주세요.`
-      : card.left == null ? `매출 관리에는 받을 돈이 ${won}으로 적혀 있습니다.`
-        : same ? (receivable(d) ? '' : CANT_RECEIVE(d)) : `매출 관리에는 받을 돈이 ${won}으로 적혀 있습니다. 금액이 달라 확인이 필요합니다.` };
+    note: d.doubt ? CANT_RECEIVE(d) : card.over ? `매출 관리에는 아직 받을 돈이 ${euro(won)} 적혀 있습니다. 더 받은 것이 맞는지 확인해 주세요.`
+      : card.left == null ? `매출 관리에는 받을 돈이 ${euro(won)} 적혀 있습니다.`
+        : same ? (receivable(d) ? '' : CANT_RECEIVE(d)) : `매출 관리에는 받을 돈이 ${euro(won)} 적혀 있습니다. 금액이 달라 확인이 필요합니다.` };
 }
 
 /* 돈 줄의 글과 동작. shown은 이미 줄로 선 사업 점검 카드의 열쇠다.
@@ -181,7 +193,7 @@ export function readMoney(money, { cards = [], shop = '', shown = null } = {}) {
     const card = known.get(str(p.ref).trim());
     if (!card || card.left === '0' || card.over) continue;
     if (card.plain && card.total != null && num(card.total) === num(p.amount)) gone.add(card.id);
-    else joins.set(card.id, { hold: null, table: null, week: 0, act: null, note: `매출 관리에는 ${moneyOf(p.amount, 'KRW')}을 다 받은 것으로 적혀 있습니다. 보내기 전에 금액을 확인해 주세요.` });
+    else joins.set(card.id, { hold: null, table: null, week: 0, act: null, note: `매출 관리에는 ${eul(moneyOf(p.amount, 'KRW'))} 다 받은 것으로 적혀 있습니다. 보내기 전에 금액을 확인해 주세요.` });
   }
   if (isObj(money.receipts) && isObj(money.receipts.first)) rows.push(receiptsRow(money.receipts, ctx));
   if (isObj(money.ahead)) { const r = aheadRow(money.ahead); if (r) rows.push(r); }
