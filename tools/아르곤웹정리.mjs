@@ -11,6 +11,7 @@
 // 12-09 권한 창 — 줄 공간이 사람 몫이 되면 보내기 · 읽기는 이름만 바꾼 새 공간(<space>~2 …)에 선다(tools/아르곤웹.js 공간고르기). 그래서 같은 줄의
 // 이름 식구(<space>, <space>~N)를 모두 본다. 사람 몫인 공간은 두고(창은 누르지 않는다), 바꾼 공간은 원래 공간과 같은 잣대로 치운다 — 원래 공간이
 // 돌아온 뒤에도 바꾼 공간이 창째 남지 않게. 바꾼 공간의 탭 기록은 탭기록 파일 이름에 ~N을 붙여 따로 둔다.
+// 12-16 새 화면 — 입력창 · 보낸 글 · 답은 data-test-id로, 첨부는 「첨부된 파일」 목록으로 적혀 있다(tools/아르곤웹.mjs와 같은 이름). 옛 이름과 함께 본다.
 // JOB = { space, 탭기록, 탭수명분 }
 const fs = await import("node:fs/promises");
 const J = globalThis.JOB || {};
@@ -19,10 +20,10 @@ const 수명 = (Number(J.탭수명분) || 120) * 60_000;
 const log = (o) => console.log(JSON.stringify({ ...o, t: new Date().toISOString().slice(11, 23) }));
 // 같은 계정의 새 채팅이 비었나(tools/아르곤웹.mjs 빈탭인가와 같은 잣대) — 대화 · 초안 · 첨부 · 보내기/중지 단추 · 보이는 진행 표시가 모두 없을 때만
 const 빈화면 = () => {
-  const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]');
-  if (!ed || document.querySelectorAll("user-query, model-response").length) return false;
+  const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]') || document.querySelector('[data-test-id="prompt-input"]');
+  if (!ed || document.querySelectorAll("user-query, model-response").length || document.querySelectorAll('[data-test-id="user-query"], [data-test-id="model-response"]').length) return false;
   if ([...document.querySelectorAll('[contenteditable="true"], textarea')].some((e) => String(e.innerText || e.value || "").trim())) return false;
-  if (document.querySelectorAll("uploader-file-preview").length) return false;
+  if (document.querySelectorAll("uploader-file-preview").length || document.querySelectorAll('ul[aria-label="첨부된 파일"] > *').length) return false;
   if ([...document.querySelectorAll("button")].some((b) => { const l = b.getAttribute("aria-label") || ""; return !/옵션 더보기$/.test(l) && /메시지 보내기|대답 생성 중지|생성 중지|Stop|Send message/i.test(l); })) return false;
   return ![...document.querySelectorAll('[role="progressbar"], mat-spinner, mat-progress-spinner')].some((e) => {
     const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0;
@@ -31,7 +32,8 @@ const 빈화면 = () => {
 // 보내다 멈춘 새 채팅인가 — 대화가 없고 중지 단추(사이드바 「옵션 더보기」 빼고) · 보이는 진행 표시도 없을 때(초안 · 첨부 · 보내기 단추는 남아도 된다).
 // 공간은 줄을 쥔 이 실행기만 쓰니 남이 쓰는 초안이 아니고, 사라진 글의 대화는 다음 「읽기」가 사이드바로 찾으니 닫아도 잃는 것이 없다
 const 멈춘초안 = () => {
-  if (!document.querySelector('[aria-label="Gemini 프롬프트 입력"]') || document.querySelectorAll("user-query, model-response").length) return false;
+  if (!document.querySelector('[aria-label="Gemini 프롬프트 입력"]') && !document.querySelector('[data-test-id="prompt-input"]')) return false;
+  if (document.querySelectorAll("user-query, model-response").length || document.querySelectorAll('[data-test-id="user-query"], [data-test-id="model-response"]').length) return false;
   if ([...document.querySelectorAll("button")].some((b) => { const l = b.getAttribute("aria-label") || ""; return !/옵션 더보기$/.test(l) && /대답 생성 중지|생성 중지|Stop/i.test(l); })) return false;
   return ![...document.querySelectorAll('[role="progressbar"], mat-spinner, mat-progress-spinner')].some((e) => {
     const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0;
@@ -39,7 +41,11 @@ const 멈춘초안 = () => {
 };
 // 대화가 있고 답이 다 끝났나 — 보낸 글 · 답이 있고 중지 단추(사이드바 「옵션 더보기」 빼고) · 보이는 진행 표시가 없을 때
 const 끝난대화 = () => {
-  if (!document.querySelectorAll("user-query").length || !document.querySelectorAll("model-response").length) return false;
+  if (!document.querySelectorAll("user-query").length && !document.querySelectorAll('[data-test-id="user-query"]').length) return false;
+  if (!document.querySelectorAll("model-response").length && !document.querySelectorAll('[data-test-id="model-response"]').length) return false;
+  // 새 화면은 생각하는 동안 멈춤 단추가 안 보일 때가 있다 — 마지막 답의 상태도 본다(tools/아르곤웹.mjs answerNow와 같은 잣대, 12-17). 이때 닫으면 답을 잃는다
+  const 끝답 = [...document.querySelectorAll('[data-test-id="model-response"]')].pop();
+  if (끝답 && /^(streaming|pending)$/.test(끝답.getAttribute("data-turn-status") || "")) return false;
   if ([...document.querySelectorAll("button")].some((b) => { const l = b.getAttribute("aria-label") || ""; return !/옵션 더보기$/.test(l) && /대답 생성 중지|생성 중지|Stop/i.test(l); })) return false;
   return ![...document.querySelectorAll('[role="progressbar"], mat-spinner, mat-progress-spinner')].some((e) => {
     const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0;

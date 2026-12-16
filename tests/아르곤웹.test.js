@@ -10,6 +10,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const 웹 = require('../tools/아르곤웹.js');
 const 오마주 = require('../tools/오마주.js');
+const { 새화면, h: 칸, 그림 } = require('./lib/제미나이새화면.js');
 
 const 임시 = () => fs.mkdtempSync(path.join(os.tmpdir(), 'argonweb-'));
 const 쓰기 = (dir, name, body = 'x') => { const f = path.join(dir, name); fs.writeFileSync(f, body); return f; };
@@ -1743,6 +1744,101 @@ test('페이지 스크립트(카본 고르기) — 모드 칸에 고른 단계�
   assert.ok(!steps.some((x) => x.step === 'done'));
 });
 
+test('답 기다림(12-16) — 보내기는 20분, 읽기 · 확인은 12분, 작업이 answerMin을 주면 그 값', () => {
+  // 12-11~12-16 기록: 보낸 1,162건 가운데 132건이 12분에 「늦음」으로 끝났고 83건은 끝내 답을 받지 못했다(몇 분 뒤 답이 와 있어도 부르는 쪽은 이미 다른 길로 갔다)
+  const dir = 임시();
+  const j = 웹.작업만들기({ prompt: '질문', out: '답.md' }, dir, 't');
+  const JOB = (job, mode) => JSON.parse(웹.페이지글(job, 1, mode, 'acct').split('\n')[0].replace(/^globalThis\.JOB = /, '').replace(/;$/, ''));
+  assert.deepEqual(['보내기', '읽기', '확인'].map((m) => JOB(j, m).answerMin), [20, 12, 12]);
+  assert.deepEqual(['보내기', '읽기'].map((m) => JOB({ ...j, answerMin: 7 }, m).answerMin), [7, 7]);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'tools', '아르곤웹.js'), 'utf8'), /const 상한 = \(mode === '확인' \? 5 : 답기다림분\(job, mode\) \+ 18\) \* 60_000;/, '실행기를 끄는 상한도 답 기다림을 따라 늘어난다');
+});
+
+// ── 새 화면(12-16 밤 a · e 줄) — 실물에서 뜬 구조를 옮긴 가짜 화면(tests/lib/제미나이새화면.js)에서 페이지 스크립트를 처음부터 끝까지 돌린다
+const 새화면돌리기 = async (화면, job, mode) => {
+  const steps = [];
+  const old = { taskSpace: globalThis.taskSpace, listTaskSpaces: globalThis.listTaskSpaces, JOB: globalThis.JOB, log: console.log };
+  globalThis.listTaskSpaces = async () => [{ name: 웹.기본공간, profileId: 웹.기본프로필 }];
+  globalThis.taskSpace = async () => ({ pages: async () => [], newPage: async () => 화면.page });
+  console.log = (s) => steps.push(JSON.parse(s));
+  try {
+    let 오류 = null;
+    try { await new ((async () => {}).constructor)(웹.페이지글(job, 9, mode, 'acct'))(); } catch (e) { 오류 = e; }
+    return { steps, 오류 };
+  } finally { globalThis.taskSpace = old.taskSpace; globalThis.listTaskSpaces = old.listTaskSpaces; globalThis.JOB = old.JOB; console.log = old.log; }
+};
+const 새화면답 = () => [칸('p', {}, '첫 문장입니다.'), 칸('div', {}, 칸('div', {}, 칸('span', {}, 'JSON'), 칸('button', { 'aria-label': '코드 다운로드' }, 그림('arrow_circle_down')), 칸('button', { 'aria-label': '코드 복사' }, 그림('content_copy'))), 칸('pre', {}, '{"판정":"통과"}'))];
+
+test('새 화면(12-16) 보내기 — 「+」 메뉴로 사진 · 글 · 영상을 올리고 지시문을 보내, 단추 그림 글자가 섞이지 않은 답을 받는다', async () => {
+  const dir = 임시();
+  const 화면 = 새화면({ 답: 새화면답() });
+  const job = 웹.작업만들기({ files: [쓰기(dir, '컷.jpg'), 쓰기(dir, '자료.txt'), 쓰기(dir, '영상.mp4')], prompt: '# 물음\n\n첨부를 보고 답한다.', out: '답.md' }, dir, '새화면');
+  const { steps, 오류 } = await 새화면돌리기(화면, job, '보내기');
+  assert.equal(오류, null, 오류 && 오류.message);
+  assert.deepEqual([화면.화.모델, 화면.화.수준], ['카본', '높음'], '모델 · 사고 수준도 새 메뉴에서 고른다');
+  const 올림 = steps.find((x) => x.step === 'uploaded');
+  assert.deepEqual([올림.사진영상, 올림.글], [2, 1], '사진은 미리보기로, 미리보기가 없는 영상은 칸의 단추 이름으로, 글 파일은 이름으로');
+  assert.equal(steps.find((x) => x.step === 'upload-wait').빙글, 0, '「… 업로드 중」 표시가 없어진 뒤에 누른다');
+  assert.match(화면.화.보낸글, /첨부를 보고 답한다\.$/);
+  const 글 = fs.readFileSync(job.out, 'utf8');
+  assert.match(글, /첫 문장입니다\.\n+JSON\n+\{"판정":"통과"\}/);
+  assert.doesNotMatch(글, /thumb_up|thumb_down|content_copy|refresh|more_horiz|arrow_circle_down/, '단추 그림 글자는 답이 아니다');
+  assert.equal(화면.doc.querySelectorAll('[data-test-id="model-response"] [aria-hidden="true"]').every((e) => e.style.display === ''), true, '감춘 그림 글자를 되돌렸다');
+  assert.ok(steps.some((x) => x.step === 'done'));
+  assert.equal(fs.existsSync(웹.표시경로(job.out)), false, '받으면 보냄 표시를 지운다');
+  assert.equal(화면.화.닫힘, true);
+});
+
+test('새 화면(12-17) 답 상태 — 생각하는 동안의 「생각하는 중…」은 멈춤 단추가 안 보여도 답이 아니고, 끝났는데 글이 없으면 2분 만에 빈 답으로 끝낸다', async () => {
+  const dir = 임시();
+  const job = (n) => 웹.작업만들기({ files: [쓰기(dir, `컷${n}.jpg`)], prompt: '첨부를 보고 답한다.', out: `답${n}.md` }, dir, `상태${n}`);
+  // 멈춤 단추가 없는 채 60초 넘게 「생각하는 중…」이다가 답이 온다(기다림 40번째) — 그 글을 답으로 저장하지 않는다
+  const 생각 = 새화면({ 답: 새화면답(), 답늦음: 40, 중지숨김: true });
+  const 받음 = await 새화면돌리기(생각, job(1), '보내기');
+  assert.equal(받음.오류, null, 받음.오류 && 받음.오류.message);
+  assert.match(fs.readFileSync(path.join(dir, '답1.md'), 'utf8'), /첫 문장입니다/);
+  assert.ok(받음.steps.some((x) => x.step === 'busy-label' && x.label === '답 상태 pending'), '무엇을 보고 기다렸는지 남긴다');
+  const 빈 = 새화면({ 답: [] });
+  const 비었다 = await 새화면돌리기(빈, job(2), '보내기');
+  assert.match(비었다.오류.message, /^답 몸이 비었다/);
+  assert.equal(비었다.steps.find((x) => x.step === 'fail').kind, '빈답');
+  assert.equal(fs.existsSync(path.join(dir, '답2.md')), false);
+  assert.equal(fs.existsSync(웹.표시경로(path.join(dir, '답2.md'))), true, '보냄 표시는 두어 20분 뒤 읽기가 본다');
+});
+
+test('새 화면(12-16) 읽기 — 보냄 표시의 대화를 사이드바에서 열어 답을 받고, 지시문이 다른 대화는 집지 않는다', async () => {
+  const dir = 임시();
+  const job = 웹.작업만들기({ files: [쓰기(dir, '컷.jpg')], prompt: '첨부를 보고 어느 쪽이 나은지 답한다.', out: '답.md' }, dir, '새화면읽기');
+  const 대화들 = [{ id: 'aa11', 제목: '남의 대화', 물음: '첨부를 보고 다른 것을 답한다.', 파일: ['컷.jpg'], 답: [칸('p', {}, '남의 답')] }, { id: 'bb22', 제목: '이 작업', 물음: job.prompt, 파일: ['컷.jpg'], 답: 새화면답() }];
+  쓰기(dir, '답.md.보냄.json', JSON.stringify({ 시각: '2026-12-16 23:00:00', 공간: job.space, 계정: 9, 계정이름: 'acct', 대화: null }));
+  const 화면 = 새화면({ 대화들 });
+  const { steps, 오류 } = await 새화면돌리기(화면, job, '읽기');
+  assert.equal(오류, null, 오류 && 오류.message);
+  assert.deepEqual(steps.filter((x) => x.step === 'sidebar').map((x) => x.판정), ['다름', '맞음']);
+  assert.match(fs.readFileSync(job.out, 'utf8'), /첫 문장입니다/);
+  assert.equal(화면.화.보낸글, '', '읽기는 보내지 않는다');
+});
+
+test('새 화면(12-16) 다음 개편 — 입력창이나 「+」 이름이 또 바뀌면 보내지 않고 끝내며, 다음에 고칠 수 있게 보이는 단추 이름을 남긴다', async () => {
+  const dir = 임시();
+  const job = (n) => 웹.작업만들기({ files: [쓰기(dir, `컷${n}.jpg`)], prompt: '첨부를 보고 답한다.', out: `답${n}.md` }, dir, `개편${n}`);
+  const 입력 = 새화면({ 이름바꿈: { 입력창: '무엇이든 말하기' } });
+  const 입력됨 = await 새화면돌리기(입력, job(1), '보내기');
+  assert.match(입력됨.오류.message, /^입력창을 못 찾음/);
+  const 더하기 = 새화면({ 이름바꿈: { 더하기: '추가' } });
+  const 더하기됨 = await 새화면돌리기(더하기, job(2), '보내기');
+  assert.match(더하기됨.오류.message, /^누를 수 있는 「파일 업로드」 메뉴 항목을 하나로 찾지 못함/);
+  for (const [{ steps }, 화면, n] of [[입력됨, 입력, 1], [더하기됨, 더하기, 2]]) {
+    const 줄 = steps.find((x) => x.step === 'fail');
+    assert.ok(줄.단추들.some((x) => /^선택한 모델/.test(x)), JSON.stringify(줄));
+    assert.ok(줄.단추들.every((x) => !/옵션 더보기$/.test(x)), '사이드바 대화 제목은 남기지 않는다');
+    assert.equal(웹.쉼까닭(웹.결과가르기(steps.map((x) => JSON.stringify(x)).join('\n'), false)), '화면다름', '그 줄은 쉬고 다른 줄로');
+    assert.equal(화면.화.보낸글, '');
+    assert.equal(fs.existsSync(웹.표시경로(path.join(dir, `답${n}.md`))), false);
+  }
+  assert.ok(더하기됨.steps.find((x) => x.step === 'fail').단추들.some((x) => /^추가/.test(x)), '바뀐 이름이 기록에 남는다');
+});
+
 test('페이지 스크립트(새 모델 단추 12-16) — 「선택한 모델: …」 단추도 모드 단추로 보고 카본 · 가장 높은 단계까지 고르며, 그 화면에서 처음 연 메뉴 항목을 남긴다', async () => {
   // 12-16 e 줄(unmet22)은 모드 단추 이름이 「선택한 모델: Neon」으로 바뀌어 「모드 단추가 없음」으로 멈췄다
   const 화면 = 카본화면({ 칸: (화) => `선택한 모델: ${화.모델} ${화.단계}` });
@@ -1998,6 +2094,8 @@ process.stdin.on('end', () => {
   if (process.env.FAKE_LIMIT === J.account && J.mode === '보내기') { console.error(JSON.stringify({ step: 'fail', kind: '멈춤', why: '사용량 한도 문구가 보임(가짜 — 첫 화면, 보내지 않음)' })); process.exit(1); }
   // 모드 단추 없음(12-16) — FAKE_NOMODE=<계정 이름>이면 보내기 전에 모드 단추를 못 찾아 「실패」로 끝난다(표시를 쓰지 않는다)
   if (process.env.FAKE_NOMODE === J.account && J.mode === '보내기') { console.error(JSON.stringify({ step: 'fail', kind: '실패', why: '모드 단추가 없음(도구 판을 열어도)', 단추들: ['Neon'] })); process.exit(1); }
+  // 새 화면(12-16 밤) — FAKE_NOUPLOAD=<계정 이름>이면 모드는 골랐는데 파일 올리기 자리를 못 찾아 「실패」로 끝난다(표시를 쓰지 않는다)
+  if (process.env.FAKE_NOUPLOAD === J.account && J.mode === '보내기') { console.error(JSON.stringify({ step: 'fail', kind: '실패', why: '누를 수 있는 「파일 업로드」 메뉴 항목을 하나로 찾지 못함', 단추들: ['입력 메뉴'] })); process.exit(1); }
   // 브라우저 권한 창(12-09) — FAKE_PERMISSION=<계정 이름>(*이면 모든 계정)이면 보내기 전에 ego가 공간을 사람에게 넘겨 「권한창」으로 끝난다(표시를 쓰지 않는다)
   if ((process.env.FAKE_PERMISSION === J.account || process.env.FAKE_PERMISSION === '*') && J.mode === '보내기') {
     console.error(JSON.stringify({ step: 'fail', kind: '권한창', 권한: 'notifications', 공간: J.space, 누름: false, why: '브라우저 권한 창(notifications)이 떠 ego가 공간 「' + J.space + '」을 사람에게 넘겼다 — 창은 누르지 않는다(보내기 전)' }));
@@ -2019,7 +2117,7 @@ process.stdin.on('end', () => {
   console.error(JSON.stringify({ step: 'done', url, chars: 300 }));
 });
 `;
-const 가짜환경 = ['FAKE_DIR', 'FAKE_LANE', 'FAKE_EGO_LANE', 'FAKE_WRONG_ACCOUNT', 'FAKE_SORRY', 'FAKE_NO_CONNECT', 'FAKE_LATE', 'FAKE_PLAIN_UNTIL', 'FAKE_WAIT_WRITE', 'FAKE_UNSENT_ONCE', 'FAKE_VANISH_OUTS', 'FAKE_GEMINI_ERROR_OUTS', 'FAKE_LIMIT', 'FAKE_PERMISSION', 'FAKE_NOMODE'];
+const 가짜환경 = ['FAKE_DIR', 'FAKE_LANE', 'FAKE_EGO_LANE', 'FAKE_WRONG_ACCOUNT', 'FAKE_SORRY', 'FAKE_NO_CONNECT', 'FAKE_LATE', 'FAKE_PLAIN_UNTIL', 'FAKE_WAIT_WRITE', 'FAKE_UNSENT_ONCE', 'FAKE_VANISH_OUTS', 'FAKE_GEMINI_ERROR_OUTS', 'FAKE_LIMIT', 'FAKE_PERMISSION', 'FAKE_NOMODE', 'FAKE_NOUPLOAD'];
 const 여러줄시험 = async (fn, { 서버됨 = true, 환경 = {} } = {}) => {
   const dir = 임시();
   const 앞설정 = { ...웹.설정 };
@@ -2713,7 +2811,10 @@ test('줄 쉼(12-07) — 한도 · 서버 오류 · 사라짐 · 빈 답만 쉬�
     assert.equal(웹.쉼까닭({ 결과: '보냄', 사라짐: true, 까닭: '보낸 글이 화면에서 사라지고 새 채팅으로 돌아갔다' }), '사라짐');
     assert.equal(웹.쉼까닭({ 결과: '보냄', 까닭: '답 몸이 비었다 — 생각 펼침만 있다' }), '빈답');
     assert.equal(웹.쉼까닭({ 결과: '실패', 까닭: '모드 단추가 없음(도구 판을 열어도)' }), '모드없음', '12-16 e 줄 — 모드 단추를 못 찾은 줄은 쉬고 다른 줄로');
-    assert.equal(웹.쉼까닭({ 결과: '실패', 까닭: '입력창을 못 찾음' }), '', '다른 보내기 전 실패는 줄을 쉬게 하지 않는다');
+    assert.equal(웹.쉼까닭({ 결과: '실패', 까닭: '입력창을 못 찾음 — 화면 이름이 바뀐 듯하다' }), '화면다름', '12-16 밤 a · e 줄 — 새 화면이 된 줄도 쉬고 다른 줄로');
+    assert.equal(웹.쉼까닭({ 결과: '실패', 까닭: '누를 수 있는 「파일 업로드」 메뉴 항목을 하나로 찾지 못함' }), '화면다름');
+    for (const 까닭 of ['첨부 칸의 사진 · 영상이 0/2개', '글 파일 칩이 안 보임: 자료', '지시문 길이가 다름 10/200', '업로드 실패 표시 — 멈춤(보안 확인 신호일 수 있음)'])
+      assert.equal(웹.쉼까닭({ 결과: '실패', 까닭 }), '', `올린 파일 탓일 수 있는 실패는 줄을 쉬게 하지 않는다 — ${까닭}`);
     for (const r of [{ 결과: '받음' }, { 결과: '보냄', 늦음: true, 까닭: '답이 12분 안에 안 끝남' }, { 결과: '멈춤', 까닭: '로봇 확인 화면(sorry) — 멈춤, 유호님 손' },
       { 결과: '멈춤', 까닭: '계정이 77yuhbs가 아님' }, { 결과: '안 보내짐', 까닭: '사이드바 최근 대화 15개에 없다' }, null]) assert.equal(웹.쉼까닭(r), '', JSON.stringify(r));
     const 지금 = Date.now();
@@ -2849,6 +2950,17 @@ test('모드 단추 없음(12-16) — 보내기 전 그 줄의 모드 단추를 
     assert.doesNotMatch(찍힘.join('\n'), /멈춤: /);
     assert.ok(fs.existsSync(j.out));
   }, { 환경: { FAKE_NOMODE: '77yuhbs' } });
+  // 같은 날 밤 a · e 줄은 화면이 통째로 바뀌어 모드는 고르고 파일 올리기에서 멈췄다 — 같은 길로 다른 줄에 선다
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const j = 줄작업(dir, 1);
+    assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'noupload-a' }, '보내기'), 0, 찍힘.join('\n'));
+    assert.deepEqual(본.쓰임().map((x) => [x.줄, x.결과]), [['gemini-a', '실패'], ['gemini-c', '받음']]);
+    const 쉼 = JSON.parse(fs.readFileSync(path.join(dir, 'gemini-a.쉼'), 'utf8'));
+    assert.equal(쉼.꼴, '화면다름');
+    assert.ok(Math.abs(Number(쉼.까지) - Date.now() - 120 * 60_000) < 60_000, '두 시간');
+    assert.match(찍힘.join('\n'), /작업1: gemini-a\(77yuhbs\) 화면이 바뀌어 누를 자리를 못 찾았다 — 보내지 않았다\. 다른 줄\(gemini-b · gemini-c · gemini-d · gemini-e\)로 다시 선다/);
+    assert.ok(fs.existsSync(j.out));
+  }, { 환경: { FAKE_NOUPLOAD: '77yuhbs' } });
 });
 
 test('권한 창(12-09) — 보내기 전 권한 창이면 그 줄을 30분 쉬게 하고(끄지 않음) 묶음을 멈추지 않고 다른 줄로 다시 서서 보낸다 · 다른 줄에서도 이어 뜨면 멈춘다', async () => {
@@ -3042,6 +3154,17 @@ test('공간 정리 스크립트 — 보내다 멈춘 새 채팅(초안 · 첨�
   const 남은쪽 = [정리쪽('p2', 'https://gemini.google.com/u/2/app', { 초안: '아래 화면을 미학 기준으로 본다', 첨부: 2, 단추: ['메시지 보내기'] })];
   const 끝 = await 정리돌려({ spaces: 공간, pages: 남은쪽 });
   assert.deepEqual([끝.단계.step, 끝.부름.finish], ['space-finished', [{ keep: [] }]], '멈춘 초안 탭뿐이면 공간째 닫는다');
+});
+
+test('공간 정리 스크립트(새 화면 12-16) — 빈 새 채팅 · 끝난 대화 · 멈춘 초안은 닫고, 답하는 중인 대화는 멈춤 단추가 안 보여도 둔다', async () => {
+  const 쪽 = async (label, 한일 = async () => {}, 더 = {}) => { const 화면 = 새화면({ 답: 새화면답(), 대화들: [{ id: 'cc33', 제목: 'Stop 대화', 물음: '물음', 답: 새화면답() }], ...더 }); 화면.page.label = label; await 화면.page.goto('https://gemini.google.com/u/9/app'); await 한일(화면); return 화면; };
+  const 초안 = async (화면) => { await 화면.page.click('loc=css:[data-test-id="prompt-input"]'); await 화면.page.keyboard.insertText('쓰다 만 글'); };
+  const 보냄 = async (화면) => { await 초안(화면); await 화면.page.click('loc=css:[aria-label="메시지 보내기"]'); };
+  const 화면들 = [await 쪽('빈'), await 쪽('끝', (화면) => 화면.page.goto('https://gemini.google.com/u/9/app/cc33')), await 쪽('초안', 초안),
+    await 쪽('중', 보냄), await 쪽('숨은중', 보냄, { 중지숨김: true })];
+  const r = await 정리돌려({ spaces: [{ id: 175, name: 'synk-argon-web-p7-b', ownership: 'agent' }], pages: 화면들.map((x) => { Object.defineProperty(x.page, '닫힘', { get: () => x.화.닫힘 }); return x.page; }) });
+  assert.deepEqual(화면들.map((x) => x.화.닫힘), [true, true, true, false, false], JSON.stringify(r.단계));
+  assert.deepEqual(r.단계.탭.map((x) => x.label), ['중', '숨은중']);
 });
 
 test('공간 정리 스크립트(권한 창 12-09) — 같은 줄의 이름 식구(<공간>, <공간>~N)를 모두 본다: 사람 몫인 공간은 두고, 이름을 바꾼 공간은 같은 잣대로 치우고 탭 기록은 따로', async () => {

@@ -19,7 +19,11 @@ let page = null, 누름 = false;
 const shot = async (n) => { if (!page) return; try { await Promise.race([page.screenshot({ path: `${SHOT}/${J.piece}_보내기_${n}.png` }), new Promise((_, j) => setTimeout(() => j(new Error("4초 넘음")), 4000))]); } catch (e) { log({ step: "찍기 실패", n, e: String(e).slice(0, 100) }); } };
 const fail = async (why, kind = "실패", more = {}) => { await shot("실패"); log({ step: "실패", kind, why, ...more }); const e = new Error(why); e.done = true; throw e; };
 const front = () => (page ? page.cdp("Page.bringToFront", {}).catch(() => {}) : null);
-const 시작흔적 = /연구를 진행하는 동안|조사 시작 중|조사하는 중|웹사이트 \d+개|Researching/;
+// 12-16 밤부터 a · e 줄에 먼저 온 새 화면은 입력창 · 「+」 · 모드 단추 · 질문과 답 요소의 이름이 모두 다르다 — 옛 이름과 새 이름을 함께 찾는다(아르곤웹.mjs와 같은 이름)
+const 입력창자리 = 'loc=css:[aria-label="Gemini 프롬프트 입력"], [data-test-id="prompt-input"][contenteditable="true"]';
+const 더하기자리 = 'loc=css:button[aria-label="업로드 및 도구"], button[aria-label^="입력 메뉴를 열고"]';
+const 모드자리 = 'loc=css:button[aria-label^="모드 선택 도구 열기"], button[aria-label^="선택한 모델"]';
+const 시작흔적 = /연구를 진행하는 동안|조사 시작 중|조사하는 중|웹사이트 \d+개|Researching|연구가 완료되면 알려/;
 // 「연구 시작」 단추를 화면 가운데로 끌어온 뒤 누른다(12-06 입력창에 가려 눌리지 않던 일). 표식이 없으면 false
 const 가운데로누름 = async () => {
   const 있음 = await page.evaluate(() => { const el = document.querySelector('[data-synk="go"]'); if (el) el.scrollIntoView({ block: 'center', inline: 'center' }); return !!el; }).catch(() => false);
@@ -29,7 +33,7 @@ const 가운데로누름 = async () => {
   return page.click('loc=css:[data-synk="go"]', { timeout: 5000, label: "start research" }).then(() => true).catch(() => false);
 };
 // 마지막 답(model-response) 글
-const 마지막답 = () => page.evaluate(() => { const r = [...document.querySelectorAll("model-response")].pop(); return r ? r.innerText.slice(0, 2000) : ""; }).catch(() => "");
+const 마지막답 = () => page.evaluate(() => { const r = [...document.querySelectorAll('model-response, [data-test-id="model-response"]')].pop(); return r ? r.innerText.slice(0, 2000) : ""; }).catch(() => "");
 // 누른 뒤 진행 표시가 뜨는지 본다(최대 ~15초). 그 사이 마지막 답이 오류 · 한도 · 거절 꼴이면 「보냄모름」이 아니라 그 상태로 바로 멈춘다
 // (12-06 GPT 검수 GA6: 「연구 시작」을 누른 뒤 「서버 용량이 부족합니다」가 떠도 진행 표시가 없다는 보냄모름으로 적혀 조기 중단이 안 걸렸다)
 const 시작확인 = async (url) => {
@@ -40,7 +44,8 @@ const 시작확인 = async (url) => {
     if (!진행답 && 오류답(답)) await fail(`「연구 시작」 뒤 Gemini 오류 답 — ${오류답(답)}`, "Gemini오류", { url });
     if (한도꼴.test(답)) await fail(`「연구 시작」 뒤 한도 문구: ${답.replace(/\s+/g, " ").slice(0, 120)}`, "한도", { url });
     if (거절꼴.test(답)) await fail("「연구 시작」 뒤 딥리서치 거절(언어 모델 · 도울 수 없음)", "거절", { url });
-    if (await page.evaluate((src) => new RegExp(src).test(document.body.innerText), 시작흔적.source).catch(() => false)) return true;
+    // 새 화면(12-17)은 시작하면 마지막 답에 조사 카드(canvas-artifact-card)가 붙는다
+    if (await page.evaluate((src) => !!document.querySelector('[data-test-id="canvas-artifact-card"]') || new RegExp(src).test(document.body.innerText), 시작흔적.source).catch(() => false)) return true;
   }
   return false;
 };
@@ -56,14 +61,14 @@ const 수준건너뜀 = J.level === "기본";
 const state = () => page.evaluate(() => {
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const labs = [...document.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") || "");
-  const mode = labs.find((t) => t.startsWith("모드 선택 도구 열기")) || "";
-  const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]') || document.querySelector('rich-textarea [contenteditable="true"]');
+  const mode = labs.find((t) => t.startsWith("모드 선택 도구 열기") || t.startsWith("선택한 모델")) || "";
+  const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]') || document.querySelector('rich-textarea [contenteditable="true"]') || document.querySelector('[data-test-id="prompt-input"][contenteditable="true"]');
   const len = ed ? ed.innerText.replace(/\s+/g, "").length : -1;
   const sb = document.querySelector('[aria-label="메시지 보내기"]');
   const send = sb ? (sb.disabled || sb.getAttribute("aria-disabled") === "true" ? "off" : "on") : "none";
   // 딥리서치 칩 — 입력창을 품은 상자(모드 단추가 함께 든 가장 가까운 조상) 안에서만 본다(사이드바 대화 제목 · 메뉴 항목을 칩으로 읽지 않게)
   let 상자 = ed;
-  for (let i = 0; i < 12 && 상자 && !상자.querySelector('button[aria-label^="모드 선택 도구 열기"]'); i++) 상자 = 상자.parentElement;
+  for (let i = 0; i < 12 && 상자 && !상자.querySelector('button[aria-label^="모드 선택 도구 열기"], button[aria-label^="선택한 모델"]'); i++) 상자 = 상자.parentElement;
   const 칩글 = 상자 ? [...상자.querySelectorAll("button, [role=button], mat-chip, [class*=chip]")].filter((b) => vis(b) && !(ed && ed.contains(b)))
     .map((b) => `${b.innerText || ""} ${b.getAttribute("aria-label") || ""}`.replace(/\s+/g, " ").trim()).filter(Boolean) : [];
   const dr = 칩글.some((t) => /Deep Research|딥 ?리서치/i.test(t));
@@ -121,7 +126,7 @@ try {
   // 빈 입력창에서는 모드 단추가 숨는다 — 「.」을 먼저 넣는다(아르곤웹 10-31). 지시문을 넣을 때 지운다
   if (!s.mode && s.len >= 0) {
     await front();
-    await page.click('loc=css:[aria-label="Gemini 프롬프트 입력"]', { timeout: 15000, label: "focus prompt box" }).catch(() => {});
+    await page.click(입력창자리, { timeout: 15000, label: "focus prompt box" }).catch(() => {});
     await page.waitForTimeout(400);
     await page.keyboard.insertText(".");
     for (let i = 0; i < 15; i++) { await page.waitForTimeout(2000); s = await state().catch(() => s); if (s.mode) break; }
@@ -141,7 +146,7 @@ try {
       await page.keyboard.press("Escape").catch(() => {});
       await page.waitForTimeout(500);
       await front();
-      await page.click('loc=css:button[aria-label="업로드 및 도구"]', { timeout: 15000, label: "open tools panel" }).catch(() => {});
+      await page.click(더하기자리, { timeout: 15000, label: "open tools panel" }).catch(() => {});
       for (let k = 0; k < 8; k++) { await page.waitForTimeout(1500); s = await state(); if (s.mode) return; }
     }
     s = await state();
@@ -149,7 +154,7 @@ try {
   };
   const 모드단추누르기 = async () => {
     for (let i = 0; ; i += 1) {
-      try { await front(); await page.click('loc=css:button[aria-label^="모드 선택 도구 열기"]', { timeout: 15000, label: "open mode menu" }); return; } catch (e) {
+      try { await front(); await page.click(모드자리, { timeout: 15000, label: "open mode menu" }); return; } catch (e) {
         if (i >= 2) throw e;
         await 위치창닫기();
         await page.keyboard.press("Escape").catch(() => {});
@@ -246,7 +251,7 @@ try {
     await page.keyboard.press("Escape").catch(() => {});
     await page.waitForTimeout(600);
     await front();
-    await page.click('loc=css:button[aria-label="업로드 및 도구"]', { timeout: 15000, label: "open tools menu" }).catch(() => {});
+    await page.click(더하기자리, { timeout: 15000, label: "open tools menu" }).catch(() => {});
     for (let k = 0; k < 6 && !/Deep Research|딥 ?리서치|도구 더보기/.test(mt); k++) { await page.waitForTimeout(1000); mt = await menuText(); }
   }
   if (!/Deep Research|딥 ?리서치/.test(mt) && /도구 더보기/.test(mt)) {
@@ -275,7 +280,7 @@ try {
 
   // 지시문 — 한 줄(부르는 쪽이 이음). 공백을 뺀 길이끼리 견준다(현장 노트 10-22)
   await front();
-  await page.click('loc=css:[aria-label="Gemini 프롬프트 입력"]', { timeout: 15000, label: "focus prompt box" }).catch(async () => {
+  await page.click(입력창자리, { timeout: 15000, label: "focus prompt box" }).catch(async () => {
     await page.click('loc=css:rich-textarea [contenteditable="true"]', { timeout: 15000, label: "focus prompt box" });
   });
   await page.waitForTimeout(500);
@@ -307,7 +312,7 @@ try {
   // 까닭 글이 남지 않았다. 누르기 전에 있던 글은 빼고, 한도 문구가 보이면 「한도」로 멈춘다(누른 뒤라 다시 보내지 않는 것은 같다)
   const 화면글 = () => page.evaluate(() => {
     const t = (sel) => [...document.querySelectorAll(sel)].map((e) => (e.innerText || "").replace(/\s+/g, " ").trim()).filter(Boolean);
-    return [...t('simple-snack-bar, mat-snack-bar-container, .mat-mdc-snack-bar-label, [role="alert"], [role="status"]'), ...t("model-response").map((x) => `답: ${x.slice(0, 200)}`)];
+    return [...t('simple-snack-bar, mat-snack-bar-container, .mat-mdc-snack-bar-label, [role="alert"], [role="status"]'), ...t('model-response, [data-test-id="model-response"]').map((x) => `답: ${x.slice(0, 200)}`)];
   }).catch(() => []);
   const 앞글 = new Set(await 화면글());
   const 뒤글 = [];
@@ -322,7 +327,7 @@ try {
   for (let i = 0; i < 40 && !/\/app\/[0-9a-f]+/.test(url) && !멈출글(); i++) { await page.waitForTimeout(1500); await 뒤보기(); url = await page.url(); }
   if (!/\/app\/[0-9a-f]+/.test(url) && !멈출글()) {
     // 주소가 늦게 붙는 때가 있다(10-27 10번) — 보낸 글이 보이면 3분 더
-    const q0 = await page.evaluate(() => { const q = [...document.querySelectorAll("user-query")].pop(); return q ? q.innerText.replace(/\s+/g, "").length : 0; }).catch(() => 0);
+    const q0 = await page.evaluate(() => { const q = [...document.querySelectorAll('user-query, [data-test-id="user-query"]')].pop(); return q ? q.innerText.replace(/\s+/g, "").length : 0; }).catch(() => 0);
     log({ step: "주소기다림", q0, want });
     if (q0 >= want * 0.9) for (let i = 0; i < 120 && !/\/app\/[0-9a-f]+/.test(url) && !멈출글(); i++) { await page.waitForTimeout(1500); await 뒤보기(); url = await page.url(); }
   }
@@ -336,12 +341,14 @@ try {
   }
   await 표시쓰기(url);
   let qlen = 0;
-  for (let i = 0; i < 10 && qlen < want * 0.9; i++) { await page.waitForTimeout(1500); qlen = await page.evaluate(() => { const q = [...document.querySelectorAll("user-query")].pop(); return q ? q.innerText.replace(/\s+/g, "").length : 0; }).catch(() => 0); }
+  for (let i = 0; i < 10 && qlen < want * 0.9; i++) { await page.waitForTimeout(1500); qlen = await page.evaluate(() => { const q = [...document.querySelectorAll('user-query, [data-test-id="user-query"]')].pop(); return q ? q.innerText.replace(/\s+/g, "").length : 0; }).catch(() => 0); }
   log({ step: "보냄", url, qlen, want });
   if (qlen < want * 0.9) await fail(`보낸 글자가 모자람 ${qlen}/${want} — 다시 보내지 않음`, "보냄모름", { url });
 
   // 연구 계획 → 「연구 시작」(3분). 거절 · 한도 · sorry면 바로 멈춘다
   const 계획제목 = () => page.evaluate(() => {
+    const 새 = document.querySelector('[data-test-id="deep-research-confirmation"] [data-test-id="title"]'); // 새 화면의 계획 카드는 제목 자리에 이름이 있다
+    if (새 && (새.innerText || "").trim()) return 새.innerText.trim();
     const b = [...document.querySelectorAll("button, [role=button]")].find((x) => /^(연구 시작|조사 시작|Start research)$/.test((x.innerText || "").trim()));
     let e = b;
     for (let i = 0; i < 12 && e; i++) {

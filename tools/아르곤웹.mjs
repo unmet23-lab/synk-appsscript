@@ -23,6 +23,9 @@
 // - 권한 창(12-09): Gemini가 보낸 직후 알림 권한을 묻자 ego가 공간을 사람 몫으로 넘겨 그 뒤 모든 실행이 막혔다. Gemini로 가기 전 · 누르기 직전 · 기다리는
 //   동안 이 프로필의 gemini.google.com 알림을 「거부」로 덮고(아래 알림막기 — 허용은 하지 않는다), 이미 사람 몫인 공간은 두고 이름만 바꾼 새 공간에 선다
 //   (공간고르기). 그래도 권한 창이 뜨면 누르지 않고 「권한창」으로 끝낸다 — 부르는 쪽이 그 줄을 쉬게 하고 다른 줄로 보낸다.
+// - 새 화면(12-16 a · e 줄, 계정마다 바뀌는 때가 다르다): 입력창 · 보낸 글 · 답이 맞춤 요소(rich-textarea · user-query · model-response)가 아니라
+//   data-test-id(prompt-input · user-query · model-response)로 적혀 있고, 「업로드 및 도구」는 「입력 메뉴를 열고 …」(+) 단추로, 첨부 칩은 「첨부된 파일」
+//   목록의 한 칸으로 바뀌었다. 옛 이름부터 찾고 없을 때만 새 이름으로 찾는다 — 옛 화면인 줄은 그대로다. 누를 자리를 못 찾으면 보이는 단추 이름을 남긴다.
 const fs = await import("node:fs/promises");
 const J = globalThis.JOB;
 if (typeof 대화견주기 !== "function" || typeof 표시풀까 !== "function" || typeof 공간고르기 !== "function") throw new Error("판단 함수가 없다 — tools/아르곤웹.js 페이지글()로 붙여 부른다");
@@ -46,6 +49,9 @@ const base = (f) => f.split(/[\\/]/).pop();
 const kind = (f) => (/\.(jpe?g|png|webp|gif|heic)$/i.test(f) ? "사진" : /\.(mp4|mov|webm|mkv|m4v|avi)$/i.test(f) ? "영상" : "글");
 const chipN = files.filter((f) => kind(f) !== "글").length;
 const docNames = files.filter((f) => kind(f) === "글").map((f) => base(f).replace(/\.[^.]+$/, ""));
+// 누를 자리 — 옛 화면 이름, 새 화면(12-16) 이름 차례. 한 화면에는 둘 가운데 하나만 있다
+const 입력창자리 = 'loc=css:[aria-label="Gemini 프롬프트 입력"], [data-test-id="prompt-input"][contenteditable="true"]';
+const 더하기자리 = 'loc=css:button[aria-label="업로드 및 도구"], button[aria-label^="입력 메뉴를 열고"]';
 // page.evaluate에서 실행한다. Gemini는 닫힌 메뉴와 현재 열린 메뉴를 동시에 DOM에 둔다.
 const 업로드항목표시 = () => {
   document.querySelectorAll('[data-synk="upl"]').forEach(e => e.removeAttribute("data-synk"));
@@ -114,15 +120,20 @@ const state = () => page.evaluate(() => {
   const mode = labs.find((t) => t.startsWith("모드 선택 도구 열기") || t.startsWith("선택한 모델")) || "";
   // 첨부 칩 — 파일마다 uploader-file-preview가 하나 생긴다. 사진 · 영상 칩에는 미리보기 그림이, 글 파일 칩에는 종류 아이콘만 있다(글 파일은 이름으로 따로 본다).
   // 칩의 닫기 단추로 세지 않는다 — 12-02 낮에 단추 이름이 「첨부파일 닫기」에서 「첨부파일 삭제」로 바뀌자 붙은 그림이 0개로 읽혀 그림 보내기가 모두 멈췄다(12-04 실측)
-  const chips = [...document.querySelectorAll("uploader-file-preview")].filter((c) => c.querySelector('gem-media-attachment, img[src^="blob:"], img[src^="data:"]')).length;
+  // 새 화면(12-16)은 「첨부된 파일」 목록의 한 칸씩이다 — 사진 · 영상은 미리보기 그림이나 칸 안 단추 이름(「숫자판.png 삭제」)의 확장자로 가린다
+  const 옛칩 = [...document.querySelectorAll("uploader-file-preview")];
+  const chips = 옛칩.length ? 옛칩.filter((c) => c.querySelector('gem-media-attachment, img[src^="blob:"], img[src^="data:"]')).length
+    : [...document.querySelectorAll('ul[aria-label="첨부된 파일"] > *')].filter((c) => c.querySelector('img[src^="blob:"], img[src^="data:"], video')
+      || [...c.querySelectorAll("button")].some((b) => /\.(jpe?g|png|webp|gif|heic|mp4|mov|webm|mkv|m4v|avi)( |$)/i.test(b.getAttribute("aria-label") || ""))).length;
   // 멈춤 단추 — 사이드바 대화마다 「<제목> 옵션 더보기」 단추가 있어, 제목에 Stop · 생성 중지가 든 대화(11-16 밤 「Stop-Motion End Card Creation」)가
   // 목록에 있으면 화면이 늘 「답하는 중」으로 보였다(11-16 22시~11-19 — 사라짐을 12분 「늦음」으로 보고, 200자 아래 답은 끝내지 못함). 그 단추는 빼고 본다
   const 중지 = labs.filter((t) => /대답 생성 중지|생성 중지|Stop/.test(t) && !/옵션 더보기$/.test(t));
   const busy = 중지.length > 0;
-  const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]');
+  const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]') || document.querySelector('[data-test-id="prompt-input"]');
   const len = ed ? ed.innerText.replace(/\s+/g, "").length : -1;
   const text = document.body.innerText;
-  const uqs = [...document.querySelectorAll("user-query")];
+  const 옛질문 = [...document.querySelectorAll("user-query")];
+  const uqs = 옛질문.length ? 옛질문 : [...document.querySelectorAll('[data-test-id="user-query"]')];
   return {
     mode, chips, busy, busyLabel: 중지[0] || "", len, path: location.pathname, uqN: uqs.length,
     uq: uqs.length ? uqs[uqs.length - 1].innerText.slice(0, 3000) : "",
@@ -131,6 +142,15 @@ const state = () => page.evaluate(() => {
     consent: /동영상 제작에 관한 알림|필요한 권리가 있는지 확인/.test(text) && /동의/.test(text),
   };
 });
+// 누를 자리를 못 찾았을 때 — 다음에 화면이 또 바뀌면 이 기록만 보고 새 이름을 안다(보이는 단추 · 메뉴 항목, 사이드바 대화 단추는 뺀다)
+const 보이는자리 = () => page.evaluate(() => {
+  const 보임 = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const 이름 = (e) => [(e.getAttribute("aria-label") || "").trim(), (e.innerText || "").trim().replace(/\s+/g, " ")].filter(Boolean).join(" | ").slice(0, 80);
+  return {
+    단추들: [...document.querySelectorAll("button")].filter(보임).map(이름).filter((t) => t && !/옵션 더보기$/.test(t)).slice(0, 30),
+    항목들: [...document.querySelectorAll("[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], gem-menu-item")].filter(보임).map(이름).filter(Boolean).slice(0, 20),
+  };
+}).catch(() => ({}));
 // 허락이 있으면 「동영상 제작에 관한 알림」 창 안의 「동의」만 찾아 누른다. 창이 없거나 단추가 하나로 안 잡히면 false.
 let 동의누름 = 0;
 const 동의누르기 = async () => {
@@ -152,14 +172,26 @@ const 동의누르기 = async () => {
   return true;
 };
 const answerNow = (p) => p.evaluate(() => {
-  const resp = [...document.querySelectorAll("model-response")];
+  const 옛답 = [...document.querySelectorAll("model-response")];
+  const resp = 옛답.length ? 옛답 : [...document.querySelectorAll('[data-test-id="model-response"]')];
   const el = resp[resp.length - 1];
+  // 새 화면(12-16)은 단추 그림이 글꼴 글자(content_copy · thumb_up …)라 답 글에 그대로 섞인다 — 읽는 동안만 감추고 곧바로 되돌린다(수식은 뺀다)
+  const 그림글자 = el && !옛답.length
+    ? [...el.querySelectorAll('[aria-hidden="true"]')].filter((x) => /^[a-z][a-z0-9_]*$/.test((x.textContent || "").trim()) && !x.closest(".katex")).map((x) => [x, x.style.display]) : [];
+  for (const [x] of 그림글자) x.style.display = "none";
+  const text = el ? el.innerText : "";
+  for (const [x, 앞] of 그림글자) x.style.display = 앞;
+  const 옛질문수 = document.querySelectorAll("user-query").length;
   // 사이드바 「<제목> 옵션 더보기」 단추는 뺀다(state()와 같은 까닭 — 11-16 밤부터 제목의 Stop이 멈춤 단추로 잡혔다)
   const 중지 = [...document.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") || "").filter((t) => /대답 생성 중지|생성 중지|Stop/.test(t) && !/옵션 더보기$/.test(t));
-  return { text: el ? el.innerText : "", busy: 중지.length > 0, busyLabel: 중지[0] || "", uqN: document.querySelectorAll("user-query").length, path: location.pathname };
+  // 새 화면의 답 요소는 생각하는 동안 streaming · pending, 끝나면 settled다(12-17 실측). 생각하는 동안 답 자리에는 「생각하는 중…」이 들어 있다 —
+  // 멈춤 단추가 안 보이는 사이 그 글을 답으로 읽지 않게 상태도 함께 본다. 처음 보는 상태는 단추만 믿는다
+  const 답상태 = el && !옛답.length ? el.getAttribute("data-turn-status") || "" : "";
+  const 답중 = /^(streaming|pending)$/.test(답상태);
+  return { text, busy: 중지.length > 0 || 답중, busyLabel: 중지[0] || (답중 ? `답 상태 ${답상태}` : ""), uqN: 옛질문수 || document.querySelectorAll('[data-test-id="user-query"]').length, 끝남: 답상태 === "settled", path: location.pathname };
 });
 // 보낸 글마다 글 전체와 보이는 그림 수(썸네일 크기만 — 작은 아이콘은 뺀다)
-const 보낸글읽기 = (p) => p.evaluate(() => [...document.querySelectorAll("user-query")].map((q) => ({
+const 보낸글읽기 = (p) => p.evaluate(() => [...(document.querySelectorAll("user-query").length ? document.querySelectorAll("user-query") : document.querySelectorAll('[data-test-id="user-query"]'))].map((q) => ({
   글: q.innerText || "",
   그림: [...q.querySelectorAll("img")].filter((im) => { const r = im.getBoundingClientRect(); return (r.width >= 40 && r.height >= 40) || im.naturalWidth >= 80; }).length,
 })));
@@ -187,7 +219,7 @@ const writeMark = (url, more = {}) => {
 // 사라짐진단 — 보내기에서 부를 때(11-13): 사라짐이면 실패 앞에 진단(요청 상태 · 누를 때 올리는 중이던 수 · 화면 알림)을 단계 기록 vanished로 남긴다.
 // 표시는 그대로 두고 옛 길대로 20분 뒤 읽기 — 화면이 새 채팅으로 튕겨도 대화가 생겼고 사이드바가 늦게 바뀐 일이 있다(10-19 지유 세트 셋 · GPT 검수 11-13)
 const waitAnswer = async (url, 빈답마감 = 0, 사라짐진단 = false) => {
-  let last = "", same = 0, 고정 = 0, text = "", busy = true, 사라짐 = 0;
+  let last = "", same = 0, 고정 = 0, text = "", busy = true, 사라짐 = 0, 빈끝 = 0;
   // 화면 읽기가 실패하면 「답 없음 · 답하는 중」으로 놓고 기다린다 — 그때 까닭과 멈춤으로 잡힌 단추 이름을 단계 기록에 남긴다(11-19: 0자 「늦음」이
   // 읽기 실패인지 멈춤 단추 오판인지 기록만으로 못 갈랐다)
   let 읽기오류 = "", 오류수 = 0;
@@ -218,6 +250,9 @@ const waitAnswer = async (url, 빈답마감 = 0, 사라짐진단 = false) => {
       if (/\/app\/[0-9a-f]+/.test(nu)) { url = nu; await writeMark(url); log({ step: "url", url }); }
     }
     if ((same >= 6 && text.length > 200) || same >= 12) return { text, url };
+    // 새 화면은 끝난 답을 settled로 적는다 — 끝났다는데 글이 2분 동안 비어 있으면 빈 답이다(기다림 끝까지 ego 자리를 쥐고 있지 않는다, 12-17)
+    빈끝 = r.끝남 && !busy && !text.trim() ? 빈끝 + 1 : 0;
+    if (빈끝 >= 24) await fail("답 몸이 비었다(답이 끝났다고 적혀 있는데 글이 없다) — 다시 보내지 말고 보낸 지 20분 뒤 「읽기」(대화가 없으면 표시를 푼다)", "빈답", { url });
     if (빈답마감 && !text && !busy && Date.now() - t0 > 빈답마감) await fail(`대화는 있는데 답 글이 ${Math.round(빈답마감 / 1000)}초 동안 안 뜬다 — 다시 보내지 말고 손으로 본다: ${url}`, "없음");
   }
   if (busy || text.length > 200) await fail(`답이 ${J.answerMin || 12}분 안에 안 끝남(${text.length}자) — 다시 보내지 말고 나중에 「읽기」`, "늦음", { 읽기오류수: 오류수, 중지단추: [...본중지] });
@@ -438,10 +473,10 @@ const 빈탭인지 = async (p) => {
   const pu = await p.url().catch(() => "x");
   let 비었음 = pu === "about:blank" || /^chrome:\/\/new-?tab/.test(pu);
   if (!비었음 && (pu === `https://gemini.google.com/u/${u}/app` || pu === `https://gemini.google.com/u/${u}/app/`)) 비었음 = await p.evaluate(() => {
-    const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]');
-    if (!ed || document.querySelectorAll('user-query, model-response').length) return false;
+    const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]') || document.querySelector('[data-test-id="prompt-input"]');
+    if (!ed || document.querySelectorAll('user-query, model-response').length || document.querySelectorAll('[data-test-id="user-query"], [data-test-id="model-response"]').length) return false;
     if ([...document.querySelectorAll('[contenteditable="true"], textarea')].some(e => String(e.innerText || e.value || '').trim())) return false;
-    if (document.querySelectorAll('uploader-file-preview').length) return false; // 남은 첨부 칩
+    if (document.querySelectorAll('uploader-file-preview').length || document.querySelectorAll('ul[aria-label="첨부된 파일"] > *').length) return false; // 남은 첨부 칩
     if ([...document.querySelectorAll('button')].some(b => { const l = b.getAttribute('aria-label') || ''; return !/옵션 더보기$/.test(l) && /메시지 보내기|대답 생성 중지|생성 중지|Stop|Send message/i.test(l); })) return false; // 사이드바 「<제목> 옵션 더보기」는 뺀다(11-19)
     return ![...document.querySelectorAll('[role="progressbar"], mat-spinner, mat-progress-spinner')].some(e => {
       const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0;
@@ -720,9 +755,12 @@ if (mode === "읽기") {
   await 마감확인();
   let s = await 첫화면();
   await 마감확인();
+  // 입력창을 옛 이름 · 새 이름으로 다 못 찾으면 올리기까지 가 봐야 보내지 못한다 — 여기서 끝내 부르는 쪽이 다른 줄로 다시 세우게 한다(12-16 새 화면에서 본 일)
+  for (let i = 0; i < 10 && s.len < 0; i++) { await page.waitForTimeout(1500); s = await state().catch(() => s); }
+  if (s.len < 0) await fail("입력창을 못 찾음 — 화면 이름이 바뀐 듯하다", "실패", await 보이는자리());
   // 빈 입력창에서는 모드 단추를 숨긴다(10-31) — 「.」을 먼저 넣고, 모드 단추는 사이드바가 다 뜬 뒤에 나오니 30초까지 기다린다(10-25).
   if (!s.mode && s.len >= 0) {
-    await page.click('loc=css:[aria-label="Gemini 프롬프트 입력"]', { timeout: 15000, label: "focus prompt box" }).catch(() => {});
+    await page.click(입력창자리, { timeout: 15000, label: "focus prompt box" }).catch(() => {});
     await page.waitForTimeout(400);
     await page.keyboard.insertText(".");
     for (let i = 0; i < 15; i++) { await page.waitForTimeout(2000); s = await state().catch(() => s); if (s.mode) break; }
@@ -742,7 +780,7 @@ if (mode === "읽기") {
       if (s.mode) return;
       await page.keyboard.press("Escape").catch(() => {});
       await page.waitForTimeout(500);
-      await page.click('loc=css:button[aria-label="업로드 및 도구"]', { timeout: 15000, label: "open tools panel" }).catch(() => {});
+      await page.click(더하기자리, { timeout: 15000, label: "open tools panel" }).catch(() => {});
       for (let k = 0; k < 8; k++) { await page.waitForTimeout(1500); s = await state(); if (s.mode) return; }
     }
     s = await state();
@@ -821,7 +859,7 @@ if (mode === "읽기") {
   log({ step: "mode", mode: s.mode, level: 고른수준.글, rank: 고른수준.순위 });
   if (mode === "확인") {
     // 넣은 「.」만 지우고 닫는다 — 보내기 · 올리기 없음
-    await page.click('loc=css:[aria-label="Gemini 프롬프트 입력"]', { timeout: 15000, label: "focus prompt box" }).catch(() => {});
+    await page.click(입력창자리, { timeout: 15000, label: "focus prompt box" }).catch(() => {});
     await page.keyboard.press("ControlOrMeta+a").catch(() => {});
     await page.keyboard.press("Backspace").catch(() => {});
     log({ step: "done", url: await page.url().catch(() => ""), chars: 0, out: null });
@@ -838,10 +876,10 @@ if (mode === "읽기") {
       for (let i = 0; i < 3 && !업로드찾음; i++) {
         await page.keyboard.press("Escape").catch(() => {});
         await page.waitForTimeout(600);
-        await page.click('loc=css:button[aria-label="업로드 및 도구"]', { timeout: 15000, label: "open upload menu" }).catch(() => {});
+        await page.click(더하기자리, { timeout: 15000, label: "open upload menu" }).catch(() => {});
         for (let k = 0; k < 6 && !업로드찾음; k++) { await page.waitForTimeout(1000); 업로드찾음 = await page.evaluate(업로드항목표시); }
       }
-      if (!업로드찾음) await fail("누를 수 있는 「파일 업로드」 메뉴 항목을 하나로 찾지 못함");
+      if (!업로드찾음) await fail("누를 수 있는 「파일 업로드」 메뉴 항목을 하나로 찾지 못함", "실패", await 보이는자리());
       const chooserP = page.waitForFileChooser({ timeout: 15000 });
       await page.click('loc=css:[data-synk="upl"]', { timeout: 15000, label: "choose file upload" }).catch((e) => fail("파일 업로드 누르기 실패: " + e.message));
       const chooser = await chooserP.catch((e) => fail("파일 선택 창이 안 뜸(동의 창일 수 있다 — 누르지 않는다): " + e.message, "멈춤"));
@@ -855,7 +893,9 @@ if (mode === "읽기") {
       // 글 파일 칩은 「TXT」 + 확장자 없는 이름으로 보인다 — 보낸 글 · 사이드바 대화 이름은 빼고 찾는다(10-25)
       const seen = () => page.evaluate((names) => {
         let t = document.body.innerText;
-        for (const el of document.querySelectorAll('user-query, a[href*="/app/"]')) { const x = el.innerText; if (x) t = t.split(x).join(" "); }
+        for (const el of document.querySelectorAll('user-query, [data-test-id="user-query"], a[href*="/app/"]')) { const x = el.innerText; if (x) t = t.split(x).join(" "); }
+        // 새 화면(12-16)은 긴 이름을 줄여 보일 수 있어 칸 안 단추 이름(「낱말표.txt 삭제」)도 함께 본다
+        t += " " + [...document.querySelectorAll('ul[aria-label="첨부된 파일"] button')].map((b) => b.getAttribute("aria-label") || "").join(" ");
         return names.filter((n) => t.includes(n));
       }, docNames);
       let got = [];
@@ -869,7 +909,7 @@ if (mode === "읽기") {
     }
 
     // 지시문 → 보내기
-    await page.click('loc=css:[aria-label="Gemini 프롬프트 입력"]', { timeout: 15000, label: "focus prompt box" }).catch((e) => fail("입력창 누르기 실패: " + e.message));
+    await page.click(입력창자리, { timeout: 15000, label: "focus prompt box" }).catch((e) => fail("입력창 누르기 실패: " + e.message));
     await page.waitForTimeout(500);
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.press("Backspace");
@@ -888,7 +928,7 @@ if (mode === "읽기") {
       let 초 = 0, 본 = { 빙글: 0, 꺼짐: false };
       for (; 초 <= 상한초 && !넘김; 초 += 1) {
         본 = await page.evaluate(() => {
-          const 미리보기 = [...document.querySelectorAll("uploader-file-preview, .file-preview-container, [class*='file-preview']")];
+          const 미리보기 = [...document.querySelectorAll("uploader-file-preview, .file-preview-container, [class*='file-preview'], ul[aria-label='첨부된 파일'] > *")]; // 끝은 새 화면(12-16) — 칸 안 progressbar 「… 업로드 중」
           const 빙글 = 미리보기.filter((c) => c.querySelector("svg circle, [role=progressbar], mat-progress-spinner, mat-spinner, [class*='spinner'], [class*='progress'], [class*='loading'], [aria-busy=true]")).length;
           const b = document.querySelector('[aria-label="메시지 보내기"]');
           const 올리는중 = window.__synkUp ? window.__synkUp.시작 - window.__synkUp.끝 : -1; // 진단 고리가 센 끝나지 않은 올리기 요청(없으면 -1)
@@ -954,9 +994,9 @@ if (mode === "읽기") {
   // 보내기 누르기 전에 끝난 보내기 · 확인은 입력창에 넣은 「.」 · 지시문을 지운다(11-12 synk.yuh 확인이 실패하며 「.」을 남겼다 — 다음 빈 탭 찾기도
   // 초안이 있는 탭은 안 쓴다). 누른 뒤 · 읽기는 건드리지 않는다
   else if (page && !누름 && (mode === "보내기" || mode === "확인")) {
-    const 남은글 = await page.evaluate(() => { const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]'); return ed ? ed.innerText.trim().length : 0; }).catch(() => 0);
+    const 남은글 = await page.evaluate(() => { const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]') || document.querySelector('[data-test-id="prompt-input"]'); return ed ? ed.innerText.trim().length : 0; }).catch(() => 0);
     if (남은글) {
-      await page.click('loc=css:[aria-label="Gemini 프롬프트 입력"]', { timeout: 5000, label: "focus prompt box" }).catch(() => {});
+      await page.click(입력창자리, { timeout: 5000, label: "focus prompt box" }).catch(() => {});
       await page.keyboard.press("ControlOrMeta+a").catch(() => {});
       await page.keyboard.press("Backspace").catch(() => {});
       log({ step: "cleared", 글자: 남은글 });

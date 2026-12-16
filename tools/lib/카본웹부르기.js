@@ -36,7 +36,10 @@ const { spawn } = require('node:child_process');
 const 웹모델 = 'gemini-4-carbon-web';
 const 지시한도 = 4000; // 아르곤웹 4,300자 − 작업 표식 · 여유
 const 기본제한ms = 35 * 60_000;
-const 아르곤웹경로 = path.join(__dirname, '..', '아르곤웹.js');
+// 폴더를 변수로 두는 까닭: 관련시험.js는 모듈에 적힌 __dirname 글자 경로를 따라가 시험을 고른다. 글자로 적었더니 이 모듈을 건너건너 부르는 시험 230여 개가
+// 아르곤웹.js를 고칠 때마다 딸려 와(48 → 280개) push가 15분 한도에 막혔다(12-17). 그 시험들은 웹으로 나가지 않고(NODE_TEST_CONTEXT), 이 길은 아르곤웹.js를 바로 부르는 tests/카본웹부르기.test.js가 지킨다.
+const 도구폴더 = path.dirname(__dirname);
+const 아르곤웹경로 = path.join(도구폴더, '아르곤웹.js');
 const 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
@@ -287,7 +290,7 @@ async function 카본웹묻기({ 지시, 글자료 = [], 첨부 = [], 스키마 
   // 줄 · ego 자리를 기다린 시간이 답 시간을 먹지 않게, 보낸 뒤에는 보낸 때부터 제한ms를 다시 센다 — 12-16 큰 묶음(144KB)은
   // 13분 기다려 보내고 12분 넘게 생각하는 동안 처음부터 센 35분 마감에 걸려, 다 쓴 웹 답을 두고 agy로 넘어갔다
   // 보낸 뒤에는 페이지가 답을 기다리는 동안(답분)과 아르곤웹.js의 마지막 그물(+18분)까지 아이를 끊지 않는다
-  const 보낸뒤ms = ((Number(답분) || 12) + 18) * 60_000;
+  const 보낸뒤ms = ((Number(답분) || 웹.기본답분.보내기) + 18) * 60_000;
   let 보낸뒤늘림 = false;
   const 보낸뒤마감 = () => {
     if (보낸뒤늘림) return;

@@ -18,8 +18,19 @@ const fail = async (why, kind = "실패", more = {}) => { await shot("실패"); 
 const front = () => (page ? page.cdp("Page.bringToFront", {}).catch(() => {}) : null);
 // 딥리서치 답이 오류 한두 문장뿐인 꼴(보내기.mjs와 같은 꼴, 12-01 「서버 용량이 부족합니다. 나중에 다시 시도해 보세요.」)
 const 오류답 = (글) => { const t = String(글 || "").replace(/^답:\s*/, "").replace(/Gemini의 응답/g, "").replace(/\s+/g, " ").trim(); return t.length > 0 && t.length < 160 && /오류가 발생|문제가 발생했습니다|서버 용량이 부족|Something went wrong|An error occurred|at capacity/i.test(t) ? t : ""; };
-const 마지막답 = () => page.evaluate(() => { const r = [...document.querySelectorAll("model-response")].pop(); return r ? r.innerText.slice(0, 2000) : ""; }).catch(() => "");
-const 시작흔적 = /연구를 진행하는 동안|조사 시작 중|조사하는 중|웹사이트 \d+개|보고서를 조사하는 동안|Researching|조사를 완료|completed your research/;
+// 12-16 밤부터 a · e 줄에 먼저 온 새 화면은 질문과 답 요소의 이름이 다르다 — 옛 이름과 새 이름을 함께 찾는다(아르곤웹.mjs와 같은 이름)
+const 마지막답 = () => page.evaluate(() => { const r = [...document.querySelectorAll('model-response, [data-test-id="model-response"]')].pop(); return r ? r.innerText.slice(0, 2000) : ""; }).catch(() => "");
+const 시작흔적 = /연구를 진행하는 동안|조사 시작 중|조사하는 중|웹사이트 \d+개|보고서를 조사하는 동안|Researching|조사를 완료|completed your research|연구가 완료되면 알려/;
+// 새 화면의 조사 자리(12-17 a · e 줄에서 조사 중 · 끝난 뒤를 떠서 확인): 조사 카드는 마지막 답 안의 canvas-artifact-card다 — 판이 닫혀 있으면 눌리는 단추(「열기」),
+// 열려 있으면 눌리지 않는 칸, 조사 중이면 aria-busy="true". 보고서 글은 오른쪽 판 side-panel-deep-research-content 안의 data-inline-copy-host에만 있고,
+// 그 밖은 판 제목 · 진행 띠 · 연구 과정 · 출처 목록이다.
+// 계획이 아직 안 나왔나 — 옛 화면은 「조사 계획 생성 중」 글, 새 화면은 조사 카드 없이 마지막 답이 「생각하는 중…」(pending)으로 남은 것
+const 계획중인가 = () => page.evaluate(() => {
+  if ([...document.querySelectorAll("button, [role=button]")].some((b) => /^(연구 시작|조사 시작|Start research)$/.test((b.innerText || "").trim()))) return false;
+  const 답 = [...document.querySelectorAll('[data-test-id="model-response"]')].pop();
+  const 새생각중 = !!답 && /^(streaming|pending)$/.test(답.getAttribute("data-turn-status") || "") && !document.querySelector('[data-test-id="canvas-artifact-card"]');
+  return 새생각중 || /조사 계획 생성 중/.test(document.body.innerText);
+});
 
 // 큰 글 덩이 — 자식 하나가 글의 90% 넘게 품으면 그 자식으로 내려간다. 보고서가 들 만한 요소(이름)도 따로 모은다(10-27 9번). 덩이마다 data-synk-blk 번호
 const survey = () => page.evaluate(() => {
@@ -27,7 +38,7 @@ const survey = () => page.evaluate(() => {
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const out = [];
   const seen = new Set();
-  const add = (e) => {
+  const add = (e, 본문 = false) => {
     const t = e.innerText || "";
     const key = t.length + ":" + t.slice(0, 120);
     if (seen.has(key)) return;
@@ -35,7 +46,7 @@ const survey = () => page.evaluate(() => {
     e.setAttribute("data-synk-blk", String(out.length));
     out.push({ i: out.length, tag: e.tagName.toLowerCase(), cls: String(e.className || "").slice(0, 80), n: t.length,
       tables: e.querySelectorAll("table").length, heads: e.querySelectorAll("h1,h2,h3").length,
-      newwin: (t.match(/새 창에서 열기/g) || []).length, head: t.slice(0, 120).replace(/\s+/g, " "), text: t });
+      newwin: (t.match(/새 창에서 열기/g) || []).length, head: t.slice(0, 120).replace(/\s+/g, " "), ...(본문 ? { 본문 } : {}), text: t });
   };
   const walk = (e, depth) => {
     const n = (e.innerText || "").length;
@@ -46,9 +57,14 @@ const survey = () => page.evaluate(() => {
     add(e);
     for (const k of kids) if ((k.innerText || "").length >= 2500 && (k.innerText || "").length <= n * 0.9) walk(k, depth + 1);
   };
-  walk(document.body, 0);
-  for (const e of document.querySelectorAll("[class*=markdown], [class*=immersive], [class*=report], [class*=document], message-content, response-container")) {
-    if (vis(e) && (e.innerText || "").length >= 2500) add(e);
+  // 새 화면은 보고서 본문 자리가 따로 있다 — 판 전체를 잡으면 연구 과정과 출처 목록이 보고서에 섞이니, 그 자리가 있으면 그것만 덩이로 본다
+  const 새본문 = [...document.querySelectorAll('[data-testid="side-panel-deep-research-content"] [data-inline-copy-host]')].filter(vis).sort((a, b) => (b.innerText || "").length - (a.innerText || "").length)[0];
+  if (새본문) add(새본문, true);
+  else {
+    walk(document.body, 0);
+    for (const e of document.querySelectorAll("[class*=markdown], [class*=immersive], [class*=report], [class*=document], message-content, response-container")) {
+      if (vis(e) && (e.innerText || "").length >= 2500) add(e);
+    }
   }
   const labs = [...document.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") || "");
   const 멈춤 = labs.some((t) => /대답 생성 중지|생성 중지|Stop/.test(t) && !/옵션 더보기$/.test(t));
@@ -60,9 +76,16 @@ const survey = () => page.evaluate(() => {
   // 거짓이라 20분 버림에 걸리지 않는다(2차 교차 검수 GB1).
   const 시작중만 = /조사 시작 중|조사 계획 생성 중/.test(body) && !/웹사이트 \d+개|사이트 \d+개|Researching websites|조사를 완료|completed your research|조사하는 중\.\.\.|연구 중\.\.\.|Researching|심층 분석하고 정리하고 있습니다|분석하고 정리하고 있습니다|보고서를 (작성하|작성|만들)고 있습니다/.test(body);
   // 마지막 답이 오류 한두 문장뿐이면 그 글(12-01 「오류가 발생한 것 같습니다. 다른 작업을 도와드릴까요?」 — 연구가 시작되지 않은 대화 · 「서버 용량이 부족합니다. 나중에 다시 시도해 보세요.」)
-  const 끝답 = ([...document.querySelectorAll("model-response")].pop() || {}).innerText || "";
+  const 끝답 = ([...document.querySelectorAll('model-response, [data-test-id="model-response"]')].pop() || {}).innerText || "";
   const 오류글 = 끝답.replace(/Gemini의 응답/g, "").replace(/\s+/g, " ").trim();
   const 오류 = 오류글.length > 0 && 오류글.length < 160 && /오류가 발생|문제가 발생했습니다|서버 용량이 부족|Something went wrong|An error occurred|at capacity/i.test(오류글) ? 오류글 : "";
+  // 새 화면은 조사하는 동안 멈춤 단추가 안 보인다 — 마지막 답의 상태(pending) · 카드의 aria-busy · 판의 진행 띠가 그 일을 한다. 카드도 없이 pending이면 계획 생성 중이다
+  const 끝답칸 = [...document.querySelectorAll('[data-test-id="model-response"]')].pop();
+  const 답중 = !!끝답칸 && /^(streaming|pending)$/.test(끝답칸.getAttribute("data-turn-status") || "");
+  const 조사중 = 답중 || !!document.querySelector('[data-test-id="canvas-artifact-card"][aria-busy="true"], [data-testid="deep-research-in-progress-banner"]');
+  const 계획중 = 답중 && !document.querySelector('[data-test-id="canvas-artifact-card"]');
+  // 새 화면에서는 이 표시만 본다 — 끝난 뒤에도 판 아래 연구 과정에 「… 정리하고 있습니다」 같은 진행 문구가 그대로 남아 글로는 가를 수 없다
+  if (끝답칸) return { 덩이들: out, 멈춤: 멈춤 || 조사중, 진행: 조사중, 시작중만: 계획중, 오류 };
   return { 덩이들: out, 멈춤, 진행, 시작중만, 오류 };
 });
 
@@ -72,21 +95,25 @@ const 마크다운 = (i) => page.evaluate((i) => {
   if (!root) return { md: "", 링크: [] };
   const 링크 = new Set();
   const 뺌 = /^(button|mat-icon|svg|sup|source-footnote|sources-carousel|sources-carousel-inline|script|style)$/;
-  const inline = (n) => {
+  // 새 화면은 글이 아닌 것(인용 단추 · 목록 번호 · 표 칸막이)에 「복사에서 뺀다」는 표시를 붙여 둔다
+  const 뺄것 = (n) => 뺌.test(n.tagName.toLowerCase()) || n.getAttribute("data-hide-from-message-actions") !== null;
+  // 목록뺌 = 목록 한 줄의 글만 뽑을 때. 안쪽 목록은 아래 block이 들여쓰기로 따로 옮긴다
+  const inline = (n, 목록뺌 = false) => {
     if (n.nodeType === 3) return n.textContent;
     if (n.nodeType !== 1) return "";
     const tag = n.tagName.toLowerCase();
-    if (뺌.test(tag)) return "";
+    if (뺄것(n) || (목록뺌 && /^(ul|ol)$/.test(tag))) return "";
     if (tag === "br") return " ";
+    const 속 = () => [...n.childNodes].map((c) => inline(c, 목록뺌)).join("");
     if (tag === "a") {
-      const t = [...n.childNodes].map(inline).join("").replace(/\s+/g, " ").trim();
+      const t = 속().replace(/\s+/g, " ").trim();
       const h = n.href || "";
       if (/^https?:/.test(h) && !/gemini\.google|accounts\.google|support\.google|policies\.google/.test(h)) { 링크.add(h); return `[${t || h}](${h})`; }
       return t;
     }
-    if (tag === "b" || tag === "strong") { const t = [...n.childNodes].map(inline).join("").trim(); return t ? `**${t}**` : ""; }
+    if (tag === "b" || tag === "strong") { const t = 속().trim(); return t ? `**${t}**` : ""; }
     if (tag === "code") return "`" + n.textContent + "`";
-    return [...n.childNodes].map(inline).join("");
+    return 속() + (tag === "p" ? " " : ""); // 표 칸 하나에 문단이 둘이면 붙어 버린다
   };
   const cell = (c) => inline(c).replace(/\s+/g, " ").replace(/\|/g, "\\|").trim();
   const out = [];
@@ -95,7 +122,7 @@ const 마크다운 = (i) => page.evaluate((i) => {
       if (c.nodeType === 3) { const t = c.textContent.replace(/\s+/g, " ").trim(); if (t) out.push(t); continue; }
       if (c.nodeType !== 1) continue;
       const tag = c.tagName.toLowerCase();
-      if (뺌.test(tag)) continue;
+      if (뺄것(c)) continue;
       const st = getComputedStyle(c);
       if (st.display === "none" || st.visibility === "hidden") continue;
       if (/^h[1-6]$/.test(tag)) out.push("", "#".repeat(Number(tag[1])) + " " + inline(c).replace(/\s+/g, " ").trim(), "");
@@ -112,9 +139,9 @@ const 마크다운 = (i) => page.evaluate((i) => {
         for (const li of c.children) {
           if (li.tagName.toLowerCase() !== "li") continue;
           k += 1;
-          const t = [...li.childNodes].filter((x) => !(x.nodeType === 1 && /^(ul|ol)$/i.test(x.tagName))).map(inline).join("").replace(/\s+/g, " ").trim();
+          const t = [...li.childNodes].map((x) => inline(x, true)).join("").replace(/\s+/g, " ").trim();
           out.push("  ".repeat(depth) + (tag === "ol" ? `${k}. ` : "- ") + t);
-          for (const x of li.children) if (/^(ul|ol)$/i.test(x.tagName)) block({ childNodes: [x] }, depth + 1);
+          for (const x of li.querySelectorAll("ul, ol")) if (x.parentElement.closest("li") === li) block({ childNodes: [x] }, depth + 1);
         }
         out.push("");
       } else if (tag === "pre") out.push("```", c.innerText, "```", "");
@@ -138,7 +165,7 @@ try {
   // 생성 중이면 옛 탭은 건드리지 않고(옮기거나 새로 고치지 않음) 새 탭으로 대화를 따로 열어 서버 쪽 상태를 본다
   let 옛탭 = null;
   if (page && J.보낸때 && Date.now() - J.보낸때 > 10 * 60_000) {
-    const 멈춘계획 = await page.evaluate(() => /조사 계획 생성 중/.test(document.body.innerText) && ![...document.querySelectorAll("button, [role=button]")].some((b) => /^(연구 시작|조사 시작|Start research)$/.test((b.innerText || "").trim()))).catch(() => false);
+    const 멈춘계획 = await 계획중인가().catch(() => false);
     if (멈춘계획) { 옛탭 = page; page = null; log({ step: "옛 탭 계획 생성 중 — 새 탭으로 따로 엶" }); }
   }
   if (!page) {
@@ -151,20 +178,20 @@ try {
       for (let i = 0; i < 20 && !뜸; i++) {
         await page.waitForTimeout(1500);
         if (/sorry/.test(await page.url().catch(() => ""))) break;
-        뜸 = await page.evaluate(() => document.querySelectorAll("user-query, model-response").length > 0).catch(() => false);
+        뜸 = await page.evaluate(() => document.querySelectorAll('user-query, [data-test-id="user-query"], model-response, [data-test-id="model-response"]').length > 0).catch(() => false);
       }
       if (뜸 || /sorry/.test(await page.url().catch(() => ""))) break;
     }
   }
   log({ step: "열림", url: await page.url(), 새탭, label: page.label });
   if (/sorry/.test(await page.url())) await fail("로봇 확인 화면(sorry) — 멈춤, 유호님 손", "sorry");
-  const 뜸 = await page.evaluate(() => document.querySelectorAll("user-query, model-response").length > 0).catch(() => false);
+  const 뜸 = await page.evaluate(() => document.querySelectorAll('user-query, [data-test-id="user-query"], model-response, [data-test-id="model-response"]').length > 0).catch(() => false);
   if (!뜸) await fail("대화가 안 뜸(빈 화면 · 새 채팅) — 다음에 다시 읽는다", "빈화면");
   const who = await page.evaluate(() => [...document.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label")).filter((t) => /@/.test(t)).join(" | ")).catch(() => "");
   if (J.account && who && !who.includes(`${J.account}@`)) await fail(`계정이 ${J.account}가 아님: ${who.replace(/\s+/g, " ").slice(0, 100)}`, "멈춤");
   await page.waitForTimeout(6000); // 대화 기록 · 보고서 카드가 늦게 찬다
   if (옛탭) {
-    const 새것도멈춤 = await page.evaluate(() => /조사 계획 생성 중/.test(document.body.innerText) && ![...document.querySelectorAll("button, [role=button]")].some((b) => /^(연구 시작|조사 시작|Start research)$/.test((b.innerText || "").trim()))).catch(() => true);
+    const 새것도멈춤 = await 계획중인가().catch(() => true);
     log({ step: "새 탭 상태", 계획생성중: 새것도멈춤 });
     if (!새것도멈춤) await 옛탭.close().catch(() => {}); // 서버에서는 계획이 나왔다 — 멈춘 옛 탭은 닫는다
   }
@@ -172,7 +199,7 @@ try {
   // ② 계획만 뜬 대화 — 시작 흔적이 없고 눌리는 단추일 때만 누른다(이미 시작한 대화의 카드 단추는 기록으로 남아 있다, 10-27 10번)
   const go = await page.evaluate((시작) => {
     document.querySelectorAll('[data-synk="go"]').forEach((e) => e.removeAttribute("data-synk"));
-    if (new RegExp(시작).test(document.body.innerText)) return null;
+    if (document.querySelector('[data-test-id="canvas-artifact-card"]') || new RegExp(시작).test(document.body.innerText)) return null;
     const vis = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
     const el = [...document.querySelectorAll("button, [role=button]")].filter(vis).find((b) => /^(연구 시작|조사 시작|Start research)$/.test((b.innerText || "").trim()) && !b.disabled && b.getAttribute("aria-disabled") !== "true");
     if (el) el.setAttribute("data-synk", "go");
@@ -200,7 +227,7 @@ try {
           if (새탭) await page.close().catch(() => {});
           const e = new Error(오류); e.done = true; throw e;
         }
-        if (await page.evaluate((시작) => new RegExp(시작).test(document.body.innerText), 시작흔적.source).catch(() => false)) return true;
+        if (await page.evaluate((시작) => !!document.querySelector('[data-test-id="canvas-artifact-card"]') || new RegExp(시작).test(document.body.innerText), 시작흔적.source).catch(() => false)) return true;
       }
       return false;
     };
@@ -235,6 +262,9 @@ try {
     log({ step: "덩이", 멈춤: S.멈춤, 진행: S.진행, 시작중만: S.시작중만, 상태: 판.상태, blocks: 덩이요약(S) });
     // 보고서 카드 제목 — 보낼 때 못 읽었으면(계획이 늦게 뜬 대화) 「웹사이트 N개」 줄이 붙은 카드의 첫 줄에서(11-27 「AI 초보용 최신 활용법과 신기능」)
     const 카드제목 = await page.evaluate(() => {
+      // 새 화면은 제목 자리에 이름이 있다. 아래 옛 방식을 새 화면에 쓰면 그림 글자(progress_activity)가 제목으로 잡힌다(12-17)
+      const 새 = [...document.querySelectorAll('[data-test-id="canvas-artifact-title"]')].pop() || document.querySelector('[data-test-id="deep-research-confirmation"] [data-test-id="title"]');
+      if (새) return (새.innerText || "").trim();
       const els = [...document.querySelectorAll("button, [role=button], a, div")].filter((e) => { const t = (e.innerText || "").trim(); return t.length < 200 && /\n\s*웹사이트 \d+개/.test(t); });
       const e = els.sort((a, b) => a.innerText.length - b.innerText.length)[0];
       return e ? e.innerText.trim().split(/\n/)[0].trim() : "";
@@ -244,6 +274,8 @@ try {
       const opened = await page.evaluate((제목) => {
         document.querySelectorAll('[data-synk="open"]').forEach((e) => e.removeAttribute("data-synk"));
         const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+        const 새카드 = [...document.querySelectorAll('button[data-test-id="canvas-artifact-card"]')].filter(vis).pop();
+        if (새카드) { 새카드.setAttribute("data-synk", "open"); 새카드.scrollIntoView({ block: "center" }); return (새카드.getAttribute("aria-label") || "").slice(0, 80); }
         const 머리 = 제목.slice(0, 12);
         const cands = [...document.querySelectorAll("button, [role=button], a, [class*=card], [class*=chip], immersive-entry-chip, deep-research-entry-chip-content")].filter(vis)
           .filter((x) => { const s = (x.innerText || x.getAttribute("aria-label") || "").trim(); return (머리 && s.startsWith(머리) && s.length < 300) || /^(보고서 열기|열기|Open|보고서)$/.test(s); })
@@ -256,6 +288,14 @@ try {
         await front();
         await page.click('loc=css:[data-synk="open"]', { timeout: 15000, label: "open research report" }).catch(() => {});
         await page.waitForTimeout(6000);
+        // 새 화면은 판이 먼저 열리고 본문이 늦게 찬다 — 조사 중(진행 띠)이 아니면 본문 길이가 두 번 이어 같아질 때까지 18초 안에서 더 본다(덜 찬 글을 보고서로 받지 않게)
+        const 본문길이 = () => page.evaluate(() => {
+          const 판 = document.querySelector('[data-testid="side-panel-deep-research-content"]');
+          if (!판 || 판.querySelector('[data-testid="deep-research-in-progress-banner"]')) return -1;
+          const 본문 = 판.querySelector("[data-inline-copy-host]");
+          return 본문 ? (본문.innerText || "").length : 0;
+        }).catch(() => -1);
+        for (let i = 0, 앞 = await 본문길이(); i < 12 && 앞 !== -1; i++) { await page.waitForTimeout(1500); const 지금 = await 본문길이(); if (지금 > 0 && 지금 === 앞) break; 앞 = 지금; }
         S = await survey();
         판 = 끝남판정(S, J.보낸때, Date.now(), J.지시문앞);
         log({ step: "카드 엶", opened, 멈춤: S.멈춤, 진행: S.진행, 상태: 판.상태, blocks: 덩이요약(S) });

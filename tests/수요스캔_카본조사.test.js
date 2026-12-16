@@ -345,3 +345,83 @@ test('끝남 판정 — 실제 조사 진행 문구가 보이면 시작중만이
   const 글 = fs.readFileSync(path.resolve(__dirname, '..', 'tools', '수요스캔', '카본조사.js'), 'utf8');
   assert.match(글, /시작때: 결과\.상태 === '보냄' \? new Date\(\)\.toISOString\(\) : null/, '보내기가 보냄이면 시작때를 적고 그 밖이면 앞 시작때를 비운다(r2 GA1)');
 });
+
+// ── 새 화면(12-17 a · e 줄)의 딥리서치 대화 ──
+const { 새조사화면, h: 칸, 그림 } = require('./lib/제미나이새화면.js');
+// 실물에서 뜬 구조를 옮긴 가짜 화면에서 읽기.mjs를 처음부터 끝까지 돌린다 — 화면에 없는 자리를 누르면 실물처럼 시간 초과로 던진다
+async function 새조사읽기(화면, { 분 = 40, 제목 = '' } = {}) {
+  const 폴더 = fs.mkdtempSync(path.join(require('node:os').tmpdir(), '카본조사_새화면_'));
+  const JOB = { u: 2, account: 'acct', space: 's', profile: 'p', url: 'https://gemini.google.com/u/2/app/ab12', id: 'ab12', 제목, 지시문앞: '오늘조사할것을적은지시문', 보낸때: Date.now() - 분 * 60_000,
+    받을곳: path.join(폴더, '본문.md'), 덩이폴더: path.join(폴더, '덩이'), shots: path.join(폴더, '그림'), piece: '시험', 계획기다림: false };
+  const steps = [];
+  const old = { taskSpace: globalThis.taskSpace, listTaskSpaces: globalThis.listTaskSpaces, JOB: globalThis.JOB, log: console.log };
+  globalThis.listTaskSpaces = async () => [{ name: 's', profileId: 'p' }];
+  globalThis.taskSpace = async () => ({ pages: async () => [], newPage: async () => 화면.page });
+  console.log = (s) => steps.push(JSON.parse(s));
+  try { await new ((async () => {}).constructor)(카.페이지글(카.읽기글, JOB))(); } finally { globalThis.taskSpace = old.taskSpace; globalThis.listTaskSpaces = old.listTaskSpaces; globalThis.JOB = old.JOB; console.log = old.log; }
+  const 글 = fs.existsSync(JOB.받을곳) ? fs.readFileSync(JOB.받을곳, 'utf8') : null;
+  fs.rmSync(폴더, { recursive: true, force: true });
+  return { steps, 끝: steps.filter((s) => ['판정', '실패', '연구시작'].includes(s.step)).pop(), 글 };
+}
+const 인용 = (곳) => 칸('span', { 'data-hide-from-message-actions': '' }, 칸('button', { 'aria-label': `${곳}의 인용에 대한 소스 세부정보를 봅니다.` }, `${곳} + 8`));
+const 새조사본문 = () => [
+  칸('div', { id: 'section-0' }, 칸('h1', {}, 칸('span', {}, '오늘 따라 할 거리'))),
+  칸('p', {}, 칸('span', {}, '막 가입한 사람도 ', 칸('b', {}, '돈 없이'), ' 쓸 수 있습니다. ', '긴 설명입니다. '.repeat(700)), 인용('help.openai.com')),
+  칸('div', { id: 'section-1' }, 칸('h2', {}, '표 1. 인기 게시물')),
+  칸('table', {}, 칸('thead', {}, 칸('tr', {}, ...['주제', '주소'].map((x) => 칸('th', {}, 칸('div', {}, 칸('p', {}, x)), 칸('span', { 'data-hide-from-message-actions': '' }, '칸막이'))))),
+    칸('tbody', {}, 칸('tr', {}, 칸('td', {}, 칸('div', {}, 칸('p', {}, '첫째 문단'), 칸('p', {}, '둘째 문단', 인용('youtube.com')))), 칸('td', {}, 칸('a', { href: 'https://x.example/1' }, '원문'))))),
+  칸('div', { 'data-hide-from-message-actions': '' }, 칸('button', { 'aria-label': '옵션 더보기' }, 그림('more_horiz'))),
+  칸('h2', {}, '주제 둘'), 칸('h2', {}, '덧붙임'),
+  칸('ol', {}, ...['카카오톡으로 시작하기', '사진 정리'].map((x, i) => 칸('li', {}, 칸('div', { 'data-hide-from-message-actions': '' }, 칸('span', {}, `${i + 1}.`)), 칸('p', {}, x), ...(i ? [] : [칸('div', {}, 칸('ul', {}, 칸('li', {}, 칸('p', {}, '문자로도 됩니다'))))])))),
+];
+
+test('새 화면(12-17) 읽기 — 끝난 조사는 카드를 눌러 판을 열고, 본문만 옛 화면과 같은 글로 받는다', async () => {
+  const 화면 = 새조사화면({ 제목: 'AI 초보자 실습 주제 조사', 본문: 새조사본문(), 판늦음: 4 });
+  const { 끝, 글 } = await 새조사읽기(화면);
+  assert.deepEqual([끝.step, 끝.상태, 끝.표, 끝.제목], ['판정', '받음', 1, 'AI 초보자 실습 주제 조사'], JSON.stringify(끝));
+  assert.deepEqual(화면.화.누름, ['Canvas에서 AI 초보자 실습 주제 조사 열기'], '카드만 누른다 — 꺼진 「연구 시작」은 건드리지 않는다');
+  assert.match(글, /^# 오늘 따라 할 거리\n\n막 가입한 사람도 \*\*돈 없이\*\* 쓸 수 있습니다\. 긴 설명입니다\./);
+  assert.match(글, /\| 주제 \| 주소 \|\n\|---\|---\|\n\| 첫째 문단 둘째 문단 \| \[원문\]\(https:\/\/x\.example\/1\) \|/);
+  assert.match(글, /\n1\. 카카오톡으로 시작하기\n {2}- 문자로도 됩니다\n+2\. 사진 정리$/, '목록 번호는 한 번만, 안쪽 목록은 들여쓴다');
+  assert.doesNotMatch(글, /help\.openai|youtube\.com|칸막이|more_horiz|소스 및 참조|Research Process|정리하고 있습니다|보고서 생성/, '인용 단추 · 칸막이 · 연구 과정 · 출처 목록은 보고서가 아니다');
+  assert.deepEqual(끝.링크들, ['https://x.example/1']);
+  assert.equal(화면.화.닫힘, true);
+  // 짧은 보고서도 본문 자리에 든 것이면 받는다. 본문에 「Researching」 같은 진행 문구가 들어 있거나, 판 아래 연구 과정에 남은 「정리하고 있습니다」는 조사 중이라는 뜻이 아니다
+  const 짧은 = 새조사화면({ 본문: [칸('h1', {}, '도서관 셋'), 칸('p', {}, 'Researching 도구를 썼습니다. ' + '짧은 설명입니다. '.repeat(120))] });
+  const 짧 = await 새조사읽기(짧은);
+  assert.deepEqual([짧.끝.상태, /^# 도서관 셋\n\nResearching 도구를 썼습니다/.test(짧.글)], ['받음', true], JSON.stringify(짧.끝));
+  // 본문 자리를 끝내 못 찾으면(구글이 이름을 또 바꾼 때) 받았다고 하지 않는다. 연구 과정에 남은 진행 문구에 속아 「도는 중」으로 묻히지도 않고, 까닭이 남는 「불완전」이 되어 다음 회차가 다시 읽는다
+  const 빈판 = await 새조사읽기(새조사화면({ 판늦음: 1000 }));
+  assert.deepEqual([빈판.끝.상태, 빈판.끝.까닭], ['불완전', '진행 표시가 없는데 표 · 제목이 있는 보고서 덩이가 없다'], JSON.stringify(빈판.끝));
+});
+
+test('새 화면(12-17) 읽기 — 조사 중이면 카드도 단추도 누르지 않고 기다리고, 계획만 떴으면 「연구 시작」을 눌러 시작을 확인한다', async () => {
+  const 도는 = 새조사화면({ 때: '조사중', 제목: '새 조사', 본문: 새조사본문() });
+  const a = await 새조사읽기(도는, { 분: 90 });
+  assert.deepEqual([a.끝.step, a.끝.상태, a.글, a.끝.제목], ['판정', '도는중', null, '새 조사'], '90분째 조사해도 버리지 않고, 제목은 그림 글자(progress_activity)가 아니다');
+  assert.deepEqual(도는.화.누름, []);
+  const 켜짐 = 새조사화면({ 때: '조사중', 단추켜짐: true });
+  assert.equal((await 새조사읽기(켜짐, { 분: 5 })).끝.상태, '도는중');
+  assert.deepEqual(켜짐.화.누름, [], '조사 카드가 있으면 단추가 눌리는 채 남아 있어도 다시 시작하지 않는다');
+  const 계획 = 새조사화면({ 때: '계획' });
+  const b = await 새조사읽기(계획, { 분: 15 });
+  assert.equal(b.끝.step, '연구시작', JSON.stringify(b.끝));
+  assert.deepEqual([계획.화.누름, 계획.화.때], [['연구 시작'], '조사중']);
+});
+
+test('새 화면(12-17) 읽기 — 계획이 안 나온 채 「생각하는 중…」이면 20분까지 기다리고, 넘으면 버린다', async () => {
+  assert.equal((await 새조사읽기(새조사화면({ 때: '계획중' }), { 분: 8 })).끝.상태, '도는중');
+  assert.equal((await 새조사읽기(새조사화면({ 때: '계획중' }), { 분: 25 })).끝.상태, '버림');
+});
+
+test('새 화면(12-17) — 시작 흔적은 보내기 · 읽기 모두 조사 카드와 새 문구를 본다', () => {
+  for (const 파일 of [카.보내기글, 카.읽기글]) {
+    const { 시작흔적 } = 정의꺼내기(파일, ['시작흔적']);
+    assert.ok(시작흔적.test('착수할게요. 연구가 완료되면 알려 드릴게요. 그러는 동안 이 대화에서 나가셔도 됩니다.'), path.basename(파일));
+    const 글 = fs.readFileSync(파일, 'utf8');
+    const 몸 = 글.slice(글.indexOf('const 시작확인'));
+    assert.match(몸, /!!document\.querySelector\('\[data-test-id="canvas-artifact-card"\]'\) \|\| new RegExp\(/, `${path.basename(파일)}: 시작확인`);
+  }
+  assert.match(fs.readFileSync(카.보내기글, 'utf8'), /deep-research-confirmation"\] \[data-test-id="title"\]/, '계획 제목은 새 화면의 제목 자리부터 본다');
+  assert.equal(카.보고서인가({ n: 9000, tables: 2, heads: 6, newwin: 0, text: '웹사이트 183개 조사 중...' }), false, '조사 중인 판은 보고서가 아니다');
+});

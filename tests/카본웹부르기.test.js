@@ -132,8 +132,8 @@ test('카본웹묻기: 줄 · 자리를 기다린 시간은 답 시간에서 빼
   const { r, n } = await 돌리기(35);
   assert.equal(n, 2, '보낸 때(13분째)부터 35분 안이라 다시 읽는다');
   assert.deepEqual(r.값, { findings: [], endMarker: 'E' });
-  // 보낸 뒤에는 페이지 답 기다림(기본 12분)과 마지막 그물(18분)을 합친 30분까지 기다리고, 그것도 지나면 던진다(부르는 쪽이 agy로 넘긴다)
-  await assert.rejects(돌리기(10, 40), /답이 보낸 뒤 30분 안에 오지 않았다/);
+  // 보낸 뒤에는 페이지 답 기다림(기본 20분)과 마지막 그물(18분)을 합친 38분까지 기다리고, 그것도 지나면 던진다(부르는 쪽이 agy로 넘긴다)
+  await assert.rejects(돌리기(10, 40), /답이 보낸 뒤 38분 안에 오지 않았다/);
 });
 
 test('카본웹묻기: 두 번 못 보내면 던진다(부르는 쪽이 agy로 넘긴다)', async () => {
@@ -265,4 +265,10 @@ test('글블록뽑기: ``` 울타리가 있으면 가장 긴 블록 안, 없으�
   assert.equal(웹부르기.글블록뽑기('Gemini의 응답\nPlain text\n텍스트로 시작하는 본문\n'), '텍스트로 시작하는 본문', '머리 줄은 그 낱말 하나뿐인 줄만 뗀다');
   assert.equal(웹부르기.글블록뽑기('그냥 글\n둘째'), '그냥 글\n둘째');
   assert.equal(웹부르기.글블록뽑기(''), '');
+});
+
+test('아르곤웹.js 경로는 관련시험이 따라가지 않는 꼴로 적는다 — 글자로 적으면 이 모듈을 건너 부르는 시험 230여 개가 아르곤웹.js를 고칠 때마다 딸려 온다(12-17)', () => {
+  const 글 = fs.readFileSync(require.resolve('../tools/lib/카본웹부르기.js'), 'utf8');
+  assert.doesNotMatch(글, /(?:join|resolve)\(\s*__dirname\s*,[^()]*아르곤웹\.js/);
+  assert.doesNotMatch(글, /require\(\s*['"`][^'"`]*아르곤웹/);
 });
