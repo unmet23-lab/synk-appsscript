@@ -1590,3 +1590,31 @@ test('CLI 파서 카나리: 정상이면 조용하고, 형식 변경은 맨 앞�
     환경.지우기();
   }
 });
+
+test('AI 인용 측정(12-16): 받아 온 요약에 막힌 서비스가 있으면 본문에 한 줄을 싣는다', async () => {
+  const t = 임시장환경();
+  try {
+    const r = await 아침점검.실행({
+      dryRun: true,
+      now: t.now,
+      점검방: t.점검방,
+      backupHealthFile: t.backupFile,
+      opsStatusFile: t.opsFile,
+      gitLockLogFile: t.gitLockFile,
+      readSnsRemote: t.healthySns,
+      uptimeSeconds: 7200,
+      skipFieldNoteArchive: true,
+      staleWorktreesCheck: () => [],
+      fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }),
+      docHealthCheck: () => [],
+      aiMeasureCheck: () => ['AI 인용 측정 2026-12-14 회차에서 Claude가 한 문항도 답하지 못했습니다(Claude API 무료 크레딧 키가 모두 소진)'],
+      실행: () => ({ code: 0, stdout: '[]', stderr: '' }),
+      sender: async () => ({ ok: true, message_id: '9' }),
+    });
+    assert.equal(r.status, 'dryrun');
+    assert.ok(r.attentionIds.includes('ai-search-measure'), r.attentionIds.join(','));
+    assert.match(r.text, /AI 인용 측정 손볼 곳 1건/);
+  } finally {
+    t.지우기();
+  }
+});

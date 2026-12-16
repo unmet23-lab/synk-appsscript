@@ -42,6 +42,7 @@ const cli파서카나리 = require('./lib/CLI파서카나리.js');
 const { 상태유효검사: 클로드갱신상태유효검사 } = require('./클로드로그인갱신.js');
 const { 야간QA점검 } = require('./lib/야간QA점검.js');
 const { GCS백업점검 } = require('./lib/GCS백업점검.js');
+const { AI측정점검 } = require('./lib/AI측정점검.js');
 const 레이더후속 = require('./레이더후속처리.js');
 
 const 대상 = 'telegram:6017495834';
@@ -1102,6 +1103,9 @@ async function 실행(옵션 = {}) {
     { 끔: 옵션.skipClaudeRenewCheck, 함수: 옵션.claudeRenewCheck, 파일: 옵션.claudeRenewStateFile, 기본: 클로드로그인갱신건강점검, id: 'claude-login-renew-health', kind: 'claude_login_renew', 이름: '클로드 로그인 자동 갱신' },
     { 끔: 옵션.skipTistoryKeepaliveCheck, 함수: 옵션.tistoryKeepaliveCheck, 파일: 옵션.tistoryKeepaliveStateFile, 기본: 티스토리세션건강점검, id: 'tistory-keepalive-health', kind: 'tistory_keepalive', 이름: '티스토리 세션 유지' },
     { 끔: 옵션.skipNightlyQaCheck, 함수: 옵션.nightlyQaCheck, 파일: 옵션.nightlyQaFile, 기본: ({ 상태파일, 지금 }) => 야간QA점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'nightly-qa-health', kind: 'nightly_qa', 이름: '클라우드 야간 QA' },
+    // 12-16 — 서버 주간 AI 인용 측정(site-visits-ai)은 한쪽 서비스만 막혀도 성공으로 끝나 12-14 Claude 키 소진을 아무도 몰랐다. 받아 온 방문 요약의 AI 칸을 본다.
+    { 끔: 옵션.skipAiMeasureCheck, 함수: 옵션.aiMeasureCheck, 파일: 옵션.aiMeasureFile, 기본: ({ 상태파일, 지금 }) => AI측정점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'ai-search-measure', kind: 'ai_search_measure', 이름: 'AI 인용 측정',
+      제목: (문제) => `AI 인용 측정 손볼 곳 ${문제.length}건` },
     { 끔: 옵션.skipGcsBackupCheck, 함수: 옵션.gcsBackupCheck, 파일: 옵션.gcsBackupFile, 기본: ({ 상태파일, 지금 }) => GCS백업점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'gcs-backup-health', kind: 'gcs_backup', 이름: '2차 GCS 암호 백업' },
     // 12-12 — 회차마다 실패하는 Windows 예약(작업 스케줄러는 마지막 결과만 남긴다). 「SYNK 예약 결과 기록」이 30분마다 남긴 이력에 지금 결과를 더해 연속 실패만 본다(tools/예약결과.js).
     { 끔: 옵션.skipSchedTaskCheck, 함수: 옵션.schedTaskCheck, 파일: 옵션.schedTaskHistoryFile, 기본: ({ 상태파일, 지금 }) => require('./예약결과.js').점검({ 상태파일, 지금 }).map(s => s

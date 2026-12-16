@@ -19,6 +19,7 @@
  *   --공개전점검건너뜀 "<까닭>"(아래 4-1을 재지 않고 넘긴다 — 까닭은 --실행 커밋 메시지 끝에 남는다)
  *   공통: --json · --사본 <bare 폴더> · --새사본 · --원격주소 <url> · --주소 <사이트> · --기다림 <분> · --점검기다림 <분> · --간격 <초>
  *   올린 뒤 · 확인: --점검안함(배포 점검을 기다리지 않는다) · --다시걸기안함(Pages 실행을 보지도, 빈 커밋을 걸지도 않는다)
+ *                  --색인알림안함(올린 뒤 바뀐 HTML 쪽을 네이버 · 빙에 IndexNow로 알리지 않는다 — 기본은 바이트 대조가 통과하면 알린다, 2026-12-16)
  *                  --유실간격 <분>(다시 건 배포까지 사라졌을 때 그 유실이 끝난 뒤 이만큼 지나야 또 건다 — 기본 15, 0이면 바로)
  *
  * 올리기
@@ -2089,6 +2090,12 @@ async function 올리기(옵션 = {}) {
         r.확인 = { 통과: false, 오류: e.이유 || e.message };
       }
       if (!r.확인.통과) r.결과 = '올림·확인 덜 됨';
+      // 바이트 대조가 통과했으면 쪽이 이미 나가 있다 — 바뀐 HTML 쪽을 네이버와 빙에 알린다(2026-12-16). 무슨 일이 나도 결과는 그대로다
+      // 그사이 남의 커밋이 다시 바꾼 경로(뒤바뀜)는 내 판이 아니므로 넘기지 않는다 — 그 공개가 알린다
+      if (r.확인.대조 && r.확인.대조.통과) {
+        const 남의판 = new Set(r.확인.대조.뒤바뀜 || []);
+        r.색인알림 = await 색인알리기(후보.항목.filter((x) => !남의판.has(x.경로)), 옵션);
+      }
       return r;
     }
     return { 결과: '멈춤', 이유: 'origin/main이 계속 움직여 세 번 모두 올리지 못했다' };
@@ -2098,6 +2105,56 @@ async function 올리기(옵션 = {}) {
   } finally {
     if (사본) 사본.치우기();
   }
+}
+
+/** 바깥으로 알리지 않는 까닭. 보내도 되면 null. 환경은 시험이 끼운다. */
+function 색인건너뜀(옵션, 환경 = process.env) {
+  if (옵션.색인알림안함) return '--색인알림안함';
+  if ((옵션.주소 || 기본주소) !== 기본주소) return '진짜 synk.im 공개가 아니다(--주소)';
+  if (옵션.받기) return '진짜 synk.im 공개가 아니다(받기를 끼운 시험)';
+  if (환경.NODE_TEST_CONTEXT) return '진짜 synk.im 공개가 아니다(node --test)';
+  return null;
+}
+
+/**
+ * 올린 뒤 내 판으로 바뀌거나 새로 생긴 HTML 쪽을 IndexNow로 네이버와 빙에 알린다(2026-12-16, tools/seo/indexnow.mjs의 자동 판).
+ * 200이 아니거나 noindex이거나 정규 주소가 다른 쪽은 조용히 빼고, 실패해도 공개를 막거나 되돌리지 않는다(결과에 적기만 한다).
+ * 진짜 synk.im에 올릴 때만 보낸다 — --주소로 다른 곳을 대조하거나 받기를 끼운 시험, node --test 안이면 건너뛴다. --색인알림안함으로 끈다.
+ */
+async function 색인알리기(항목, 옵션) {
+  // ?v= 꼬리표만 바뀐 쪽(종류 「토큰」)은 글이 그대로라 알리지 않는다 — 공용 css 하나에 쪽 수십 개가 따라 바뀌기 때문이다
+  const 쪽들 = (항목 || []).filter((x) => x.후 && x.종류 !== '토큰').map((x) => x.경로);
+  if (옵션._색인알리기) return 옵션._색인알리기(쪽들);
+  const 건너뜀 = 색인건너뜀(옵션);
+  if (건너뜀) return { 건너뜀 };
+  // 90초가 지나면 신호로 요청까지 끊는다 — 기다리기만 그만두면 뒤늦게 보내면서 결과에는 「못 보냄」으로 남는다
+  const signal = AbortSignal.timeout(90000);
+  try {
+    const 색인 = await import(require('url').pathToFileURL(path.join(__dirname, 'seo', 'indexnow.mjs')).href);
+    const 경로들 = 색인.publishedPages(쪽들);
+    if (!경로들.length) return { 건너뜀: '바뀐 HTML 쪽이 없다' };
+    return 색인결과(await 색인.notify({ site: 기본주소, urls: 경로들.map((p) => 색인.toUrl(기본주소, p)), run: true, auto: true, signal }));
+  } catch (e) {
+    return { 오류: signal.aborted ? '90초 안에 끝나지 않았다' : e.message };
+  }
+}
+
+const 색인받음 = (x) => x.status === 200 || x.status === 202;
+/** notify의 답 → 공개 결과에 남길 칸. 한 곳도 받지 않았으면 알린 쪽은 없다. */
+function 색인결과(r) {
+  return { 알린쪽: r.결과.some(색인받음) ? r.알릴쪽 : [], 뺀쪽: r.뺀쪽, 문제: r.문제, 결과: r.결과 };
+}
+
+function 색인알림글(s) {
+  const 손으로 = 'node tools/seo/indexnow.mjs <쪽…> --실행';
+  if (s.건너뜀) return `검색엔진 알림: 건너뜀(${s.건너뜀})`;
+  if (s.오류) return `검색엔진 알림: 못 보냄 — ${s.오류}. 공개는 그대로다(손으로: ${손으로})`;
+  const 뺌 = s.뺀쪽 && s.뺀쪽.length ? ` · 뺀 쪽 ${s.뺀쪽.length}개(${s.뺀쪽.slice(0, 3).join(', ')}${s.뺀쪽.length > 3 ? ' …' : ''})` : '';
+  if (s.문제 && s.문제.length) return `검색엔진 알림: 안 보냄 — ${s.문제.join(' / ')}${뺌}`;
+  const 받음 = (s.결과 || []).map((x) => `${x.name} ${x.status}`).join(' · ');
+  if (!s.알린쪽 || !s.알린쪽.length) return 받음 ? `검색엔진 알림: 못 보냄 — ${받음}${뺌}. 공개는 그대로다(손으로: ${손으로})` : `검색엔진 알림: 알릴 쪽 없음${뺌}`;
+  const 실패 = (s.결과 || []).some((x) => !색인받음(x));
+  return `검색엔진 알림: ${s.알린쪽.length}쪽 — ${받음}${뺌}${실패 ? ` (받지 않은 곳은 손으로: ${손으로})` : ''}`;
 }
 
 /**
@@ -2499,6 +2556,7 @@ function 인자읽기(argv) {
     else if (a === '--재실행') 옵션.재실행 = true;
     else if (a === '--점검안함') 옵션.점검안함 = true;
     else if (a === '--다시걸기안함') 옵션.다시걸기안함 = true;
+    else if (a === '--색인알림안함') 옵션.색인알림안함 = true;
     else if (a.startsWith('-')) throw new 사용법오류(`모르는 인자: ${a}`);
     else 옵션.항목.push(a);
   }
@@ -2568,6 +2626,7 @@ function 올리기글(r, argv) {
     줄.push(`  git diff --quiet origin/master -- tools/공개.js && node tools/공개.js ${남길.map(인용).join(' ')} -m '<메시지>'${남길.includes('--검수') || 남길.includes('--검수없이') ? '' : ' --검수 <이름>'} --실행 --계획 ${r.계획}`);
   }
   if (r.확인) 줄.push(...확인글(r.확인));
+  if (r.색인알림) 줄.push(색인알림글(r.색인알림));
   if (r.주의) 줄.push(`주의: ${r.주의}`);
   return 줄.join('\n');
 }
@@ -2765,3 +2824,4 @@ module.exports = {
   올리기, 확인, 채우기, 기준, 인자읽기, main,
   _시험: { 포털복귀승인, PC피드읽기, 판번호맞춤, 토큰맞춤, 토큰고치기, 토큰값, 참조풀기, 점검규칙읽기, 검사하기, 더한줄, 계획해시, 바이트대조, 점검기다리기, 줄끝만다름, 공개경로, 올리기글, 확인결과글, 기준글, 점검결과받기, 쪽되살리기, glob식, git도구, 차례읽개, 관문모듈, 관문모듈다름, 항목모으기, 배포로그꼴, 배포살핌글 },
 };
+Object.assign(module.exports._시험, { 색인알리기, 색인건너뜀, 색인결과, 색인알림글, 단계명령 });
