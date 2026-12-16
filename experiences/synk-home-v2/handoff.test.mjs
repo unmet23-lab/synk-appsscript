@@ -672,8 +672,13 @@ test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으�
     const films = page(pre + '/founder/').match(/<ul class="films"[^>]*>([\s\S]*?)<\/ul>/)?.[1] || '';
     assert.deepEqual([...films.matchAll(/<b><a href="([^"]+)"/g)].map((m) => m[1]), ['bridge', ...ids].map((id) => pre + '/studio/#work-' + id));
     for (const m of (list + films).matchAll(/<img\b[^>]*src="(\/assets\/v13\/[^"]+)"/g)) exists(m[1]);
-    // 2027년 공개 전인 선정작은 영상 대신 이력 한 줄로만 적는다
-    for (const html of [studio, pulse]) assert.match(html, pre ? /<p class="ps-after">"At the Door"[^<]*2027[^<]*<\/p>/ : /<p class="ps-after">[^<]*「문 밖에 서서」[^<]*2027년[^<]*<\/p>/);
+    // 공개 전인 선정작의 이력 뒤에 한국어 스튜디오만 견적 진단 링크를 둔다.
+    if (pre) {
+      for (const html of [studio, pulse]) assert.match(html, /<p class="ps-after">"At the Door"[^<]*2027[^<]*<\/p>/);
+    } else {
+      assert.match(pulse, /<p class="ps-after">[^<]*「문 밖에 서서」[^<]*2027년[^<]*<\/p>/);
+      assert.match(studio, /<p class="ps-after">[^<]*「문 밖에 서서」[^<]*2027년[^<]*<a class="tlink" href="\/studio\/fit\/">내 영상 60초 견적 진단하기<\/a><\/p>/);
+    }
     const reel = pulse.match(/<figure class="d-reel"[^>]*>/)?.[0] || '';
     assert.match(reel, new RegExp('data-src="' + seoullo(pre) + '"'));
     // 12-08에 만들었다 내린 23초 영상(성수 옥상 인사)을 RIVET 데뷔 필름으로 소개하지 않는다
