@@ -1677,7 +1677,7 @@ class DomNode {
   * walk() { yield this; for (const c of this.childNodes) yield* c.walk(); }
   addEventListener(type, fn, capture = false) { this.handlers.push({ type, fn, capture }); }
   removeEventListener(type, fn, capture = false) { this.handlers = this.handlers.filter((x) => x.type !== type || x.fn !== fn || x.capture !== capture); }
-  dispatchEvent(init) {
+  dispatchEvent(init, pending) {
     let stopped = false;
     const e = { target: this, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { stopped = true; }, ...init };
     const up = []; for (let n = this; n; n = n.parentNode) up.push(n);
@@ -1685,7 +1685,10 @@ class DomNode {
     if (doc && up.at(-1) !== doc) up.push(doc);
     for (const [nodes, capture] of [[[...up].reverse(), true], [up, false]]) for (const n of nodes) {
       if (stopped) return e;
-      for (const x of n.handlers.filter((y) => y.type === e.type && y.capture === capture)) x.fn(e);
+      for (const x of n.handlers.filter((y) => y.type === e.type && y.capture === capture)) {
+        const result = x.fn(e);
+        if (pending && typeof result?.then === 'function') pending.push(result);
+      }
     }
     return e;
   }
@@ -1711,11 +1714,11 @@ class DomElement extends DomNode {
   get checked() { return this.ticked ?? this.hasAttribute('checked'); }
   set checked(v) { this.ticked = v; }
   focus() { this.ownerDocument.activeElement = this; }
-  click() {
+  click(pending) {
     if (this.disabled) return;
     if (this.getAttribute('type') === 'checkbox') this.checked = !this.checked;
     if (this.getAttribute('type') === 'radio') this.checked = true;
-    this.dispatchEvent({ type: 'click' });
+    this.dispatchEvent({ type: 'click' }, pending);
     if (['checkbox', 'radio'].includes(this.getAttribute('type'))) this.dispatchEvent({ type: 'change' });
   }
   play() { this.paused = false; return Promise.resolve(); }
@@ -1791,7 +1794,7 @@ function openPage(url, search, { clock, navigator = {} }) {
   page.flush = () => { for (const [id, t] of [...page.timers]) if (!t.repeat) { page.timers.delete(id); t.fn(); } };
   page.see = (text) => until(() => { page.tick(); return doc.body.textContent.includes(text); }, { timeoutMs: 4000 }).catch(() => assert.fail(`화면에 없음: ${text}\n${doc.body.textContent.slice(0, 1500)}`));
   page.el = (id) => doc.getElementById(id) ?? assert.fail(`${id} 없음`);
-  page.click = (id) => { assert.equal(page.el(id).disabled, false, `${id} 잠김`); page.el(id).click(); page.collect(); };
+  page.click = (id, pending) => { assert.equal(page.el(id).disabled, false, `${id} 잠김`); page.el(id).click(pending); page.collect(); };
   page.change = (id, value, type = 'change') => { const n = page.el(id); n.value = value; n.dispatchEvent({ type }); page.collect(); };
   page.key = (init) => { (doc.activeElement ?? doc.body).dispatchEvent({ type: 'keydown', ...init }); page.collect(); };
   page.close = () => { page.collect(); page.alive = false; page.timers.clear(); for (const s of page.sockets) { s.onopen = s.onmessage = s.onclose = null; s.close(); } };
@@ -1921,8 +1924,10 @@ test('r4 4 5: 실제 app.mjs로 그린 진행자, 좌석, TV, 몰입 보기의 �
     await host.see('이번 회차 참가 인원');
     host.click('sv-add-session');
     await host.see('누적 참가 인원 12명');
-    for (let i = 0; i < 5; i++) app.survey.submit(withId(okCard));
+    // 참가 인원 저장 알림 뒤에 집계가 갱신된다. 기준 미달 화면을 확인한 뒤 응답을 넣는다.
     await host.see('합산해 판정합니다');
+    await host.see('0장 / 전체 0장');
+    for (let i = 0; i < 5; i++) app.survey.submit(withId(okCard));
     host.click('sv-shred');
     host.click('sv-add');
     await host.see('세 문항 모두 골라 주세요');
@@ -1930,6 +1935,7 @@ test('r4 4 5: 실제 app.mjs로 그린 진행자, 좌석, TV, 몰입 보기의 �
     answer('answeredBefore60d', 0); answer('comfortAfter', 1); answer('discomfort', 0);
     host.click('sv-add');
     await host.see('6장 / 전체 6장');
+    assert.ok(!host.doc.body.textContent.includes('합산해 판정합니다'));
     host.click('act-reset');
     await host.see('다음 조를 맞을 준비가 됐습니다. 안전 사전 점검을 다시 확인해 주세요');
     // 점검을 되돌리면 점검 칸이 열리고 시작 단추도 그 자리에서 잠긴다
@@ -1967,11 +1973,18 @@ test('r4 4 5: 실제 app.mjs로 그린 진행자, 좌석, TV, 몰입 보기의 �
     await host.see('전체 즉시 중단됨');
     await everyone(E.COPY.stopTitle);
     await wantDrawn(E.COPY.stopTitle);
-    host.click('act-resume');
+    const resuming = [];
+    host.click('act-resume', resuming);
     app.safety.raise({ source: 'survey', reasons: ['discomfort:조금 있었다'] });
     host.click('ask-ok');
     await host.see('그사이 새 안전 잠금이 걸렸습니다');
     assert.equal(live.phase, 'halted');
+    // 문구가 먼저 바뀌고 설문 집계가 돌아와야 진행자의 중복 클릭 방지가 풀린다.
+    assert.equal(resuming.length, 1);
+    await Promise.race([
+      resuming[0],
+      sleep(2000, null, { ref: false }).then(() => assert.fail('대기 복귀 처리 시간 초과')),
+    ]);
     await until(() => { host.tick(); return host.el('act-resume').disabled === false; });
     host.click('act-resume');
     host.click('ask-ok');
