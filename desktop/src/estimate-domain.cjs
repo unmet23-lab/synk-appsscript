@@ -133,6 +133,129 @@ const SUPPORTING = /^(?:(?:참고(?:용(?:으로(?:만)?)?)?|추가(?:로)?)\s*)
 const AUTOMATIC = /^(?:out of office|automatic reply|자동\s*회신|부재중\s*안내|배송\s*알림|로그인\s*알림|verification code|인증\s*코드)(?:\s*[.!。！])?$/i;
 const AUTO_REFERRAL = /^(?:(?:안녕하세요|부재중입니다|휴가 중입니다)[,.\s]+)*(?:(?:급한|긴급한|일반)\s*(?:문의|용무)(?:가\s*있으면|는|의\s*경우)\s*[^.!?。\n]{1,70}(?:에|에게|으로|로)\s*(?:연락|문의)(?:해|하여)\s*주세요|(?:for (?:urgent matters|assistance)[, ]+)?please contact [^.!?\n]{1,80})[.!。\s]*$/iu;
 const ORDER_CHANGE = /(?:주문|발주|요청|작업|제작|납기|일정|진행|계약|결제)(?:을|를|은|는|이|가)?\s*(?:취소|철회|보류|변경|연기|중단)|(?:cancel|withdraw|postpone|reschedule)\b/iu;
+// 견적이라는 말 없이 일을 맡기거나 값을 묻는 손님 편지도 견적 문의로 본다(「키링 300개 제작 문의드립니다」, 「얼마예요?」,
+// 「혹시 통역도 하시나요?」). 잘못 보면 엉뚱한 견적 초안이 나가니, 증거는 한 문장 안에서 손님이 지금 일을 맡기거나 값을 묻는 말로만 찾는다.
+// 이미 맡긴 일을 가리키거나 때와 진행을 묻는 문장, 주문한 뒤의 문의, 진행 중인 수정, 영업 제안, 구직, 예약, 우리가 맡긴 일에 온 답장은 빼고,
+// 꼴을 모르는 편지는 예전처럼 일반 메일로 둔다. 놓치면 예전처럼 일반 메일로 남을 뿐이라 잘못 잡지 않는 쪽을 먼저 지킨다.
+const WORK_SERVICE = String.raw`(?:주문\s*제작|맞춤\s*제작|제작|촬영|번역|통역|인쇄|출력|디자인|편집|시공|공사|수선|수리|보수|청소|출강|강의|강연|특강|교육|레슨|과외|섭외|이사|설치|각인|케이터링|리모델링|인테리어|철거|도배|컨설팅|제본|보정|녹음|더빙|작곡|외주|개발|장식|사회|축가|공연|연주)`;
+const WORK_THING = String.raw`(?:영상|동영상|사진|스냅|로고|명함|현수막|배너|포스터|전단지?|리플릿|브로슈어|책자|카탈로그|도록|초대장|청첩장|스티커|라벨|굿즈|키링|열쇠고리|에코백|텀블러|단체티|단체복|티셔츠|후드티|유니폼|앞치마|간판|입간판|네온사인|홈페이지|웹사이트|쇼핑몰|앱|상세\s*페이지|썸네일|PPT|피피티|케이크|떡|도시락|꽃다발|꽃바구니|화환|답례품|기념품|판촉물|가구|책상|식탁|선반|책장|캐리커처|일러스트|삽화|캘리그라피|캔들|메뉴판|앨범|액자|식권|자막|교안)`;
+const WORK_COUNT = String.raw`(?:\s*(?:\d[\d,.]*\s*[가-힣a-zA-Z]{0,3}|하나|한\s*[가-힣]{1,2}|두\s*[가-힣]{1,2}|세\s*[가-힣]{1,2})(?:\s*(?:정도|쯤|가량|만|씩))?)?(?:\s*더)?`;
+const WORK_PARTICLE = String.raw`(?:을|를|이|가|도|은|는|만|까지)?`;
+// 본문의 문의, 의뢰, 요청, 부탁은 손님이 지금 하는 말로 끝맺을 때만 맡기는 말이다(「제작 문의드립니다」, 「인쇄 부탁해요」, 「촬영 문의요」).
+// 「제작 의뢰 건 접수되었습니다」, 「디자인 의뢰서 양식」, 「문의하시면」, 「의뢰 주셔서 감사합니다」처럼 이름씨나 상대에게 하는 말로 쓰이면
+// 업체의 안내일 수 있다. 업체 안내(「가능합니다」, 「진행 가능합니다」)를 하나씩 빼는 대신 손님 쪽 끝맺음이 있어야 받는다.
+// 뜻과 되묻는 꼴도 끝맺은 꼴만 받는다(「문의하려고 합니다」, 「의뢰해도 될까요」, 「의뢰할 수 있나요」). 「문의하려면」, 「문의하면 답해 드립니다」,
+// 「문의해 보세요」, 「의뢰할 수 있습니다」, 「의뢰하고 싶으시면」은 업체가 손님에게 하는 말이다.
+// 알려 달라, 말해 달라는 부탁은 끝맺은 꼴만 받는다(알려 주세요, 알려 주시겠어요, 알려 주실 수 있나요, 알려 주시면 감사하겠습니다, 알려줘요).
+// 「알려 주시면 바로 진행하겠습니다」, 「알려 주실 때 사진도 보내 주세요」는 업체가 손님에게 하는 말이기도 하다.
+const WORK_PLEASE = String.raw`(?:주(?:세요|십시오|시겠(?:어요|습니까|나요)|실\s*수\s*(?:있(?:나요|을까요|으신가요|으실까요|습니까|으십니까|겠습니까|어요\s*[?？])|없(?:나요|을까요|습니까))|실래요|시(?:길|기)\s*(?:바랍|부탁)|시면\s*(?:(?:정말|너무|진짜|참|매우|대단히|무척|더욱|많이)\s*)?(?:감사|좋겠|고맙))|줘(?:요)?(?![가-힣])|줄래)`;
+const WORK_ASKING_CORE = String.raw`궁금(?:합|해|한데|하네|하여)|알고\s*싶(?:습|어|은데|네)|여쭙(?:니다|고|습니다|자)|여쭤\s*(?:요|봅|보고|봐도|봐요)|알려\s*`+WORK_PLEASE;
+const WORK_ASK_SAID = String.raw`\s*(?:좀\s*)?(?:드(?:리|립|려|릴)|합|해요|해\s*(?:봅니다|봐요|보려(?:고|구|는데)|보고\s*싶(?!으시|으신)|보겠)|해도\s*(?:될까요|되나요|되죠|괜찮(?:을까요|나요|은가요))|하고\s*싶(?!으시|으신)|하고자(?!\s*하시)|하려(?:고(?!\s*하시)|구|는데|\s*(?:합니다|해요|하는데))|하겠|하면\s*[^.!?\n]{0,25}?(?:나요|까요|가요|[?？])|할(?:게|까|\s*수\s*있(?:나요|을까요|으신가요|으실까요|습니까|으십니까|겠습니까|어요\s*[?？]|는지\s*(?:좀\s*)?(?:`+WORK_ASKING_CORE+String.raw`))|\s*예정(?:입니다|이에요|인데)|\s*생각(?:입니다|이에요|인데))|입니|이에요|이요|예요|요(?![가-힣]))`;
+const WORK_ASK_END = String.raw`(?:`+WORK_ASK_SAID+String.raw`|\s*[.!?。？！~]*$)`;
+// 「드는지」, 「별도인지」, 「있는지」 같은 묻는 마디는 「궁금합니다」, 「알려 주세요」처럼 손님이 묻는 말로 끝맺을 때만 받는다.
+// 「출장비가 드는지 확인해 드리겠습니다」, 「알려 주셔서 감사합니다」, 「궁금하시면 연락 주세요」는 업체도 쓰는 말이다.
+const WORK_WONDER_WORDS = String.raw`\s*(?:좀\s*|혹시\s*|꼭\s*)?(?:`+WORK_ASKING_CORE+String.raw`|(?:문의|요청)`+WORK_ASK_END+String.raw`|(?:안내|확인|회신|답변|연락)\s*(?:부탁(?:드|합|해)|해\s*`+WORK_PLEASE+String.raw`)|(?:회신|답변|말씀|연락)\s*(?:해\s*)?`+WORK_PLEASE+')';
+// 얼마나 값 이름에서 사이를 두고 이어지는 묻는 말은 말하는 사람이 스스로 묻는 꼴만 받는다(얼마인지 궁금합니다, 출장비 좀 알려줘요, 촬영비 말씀해 주세요).
+// 「연락 주세요」, 「문의 부탁드립니다」, 「확인 부탁드립니다」는 업체가 손님에게 거는 말이기도 해서 묻는 마디 바로 뒤(WORK_WONDER)에서만 받는다.
+const WORK_ASKING_WORDS = String.raw`\s*(?:좀\s*|혹시\s*|꼭\s*)?(?:`+WORK_ASKING_CORE+String.raw`|(?:문의|요청)`+WORK_ASK_SAID+String.raw`|(?:안내|회신|답변)\s*(?:부탁(?:드|합|해)|해\s*`+WORK_PLEASE+String.raw`)|(?:회신|답변|말씀)\s*(?:해\s*)?`+WORK_PLEASE+')';
+// 업체가 손님에게 거는 말: 손님의 궁금함, 필요, 바람을 높여 가리키는 말(궁금하시면, 필요하신, 원하시는, 알고 싶으시면, 문의하시면)과
+// 해 드리겠다는 말(알려 드릴까요, 확인해 드릴게요, 알아봐 드릴까요), 어디로 언제 말해 달라는 길 안내(담당자에게, 팀장님께, 현장에서, 상담 때, 예약하실 때, 결제 전에, 문의는).
+// 얼마나 값 이름 뒤 사이에 이 말이 끼면 묻는 말로 받지 않는다. 「얼마 드릴까요」, 「출장비 카톡으로 알려 주세요」는 손님의 말이다.
+const WORK_TO_YOU = String.raw`(?:궁금하|필요하|원하|희망하|관심\s*(?:이\s*)?있으|의향\s*(?:이\s*)?있으|생각\s*(?:이\s*)?있으|알고\s*싶으|(?:문의|주문|의뢰|상담|예약|신청)\s*하)(?:시|신)|(?:[아어여해봐와줘워려내]|러|게)\s*드(?:릴까|릴게|릴\s*수|리겠|립니다|려요|리죠|릴지|리는|렸)|(?:에게|한테|(?:님|자|장)께)(?![가-힣])|현장에서|(?:현장|상담|방문|예약|결제|주문|계약|입금|접수)\s*(?:하실\s*)?(?:때|시|전에|후에|당일)(?![가-힣])|(?:문의|질문|궁금한\s*(?:점|사항))\s*(?:사항)?(?:은|는)(?![가-힣])`;
+// 묻는 마디가 문장 끝에서 끝나면(「통역도 되는지..」, 「얼마쯤 하는지…」) 그 자체로 묻는 말이다.
+const WORK_WONDER = String.raw`(?:요(?![가-힣])|(?=\s*(?:\.{2,}|…|~|[?？]|\.?\s*$))|`+WORK_WONDER_WORDS+')';
+// 있느냐, 되느냐고 묻는 끝맺음은 높임과 예사 높임을 함께 받는다(있나요, 있습니까, 있으신가요, 있어요?, 되나요, 됩니까, 돼요?).
+const WORK_HAVE_Q = String.raw`있(?:나요|을까요|으신가요|으실까요|습니까|으십니까|겠습니까|을는지요|으세요\s*[?？]|어요\s*[?？]|겠어요\s*[?？]|(?:는지|을지)`+WORK_WONDER+')';
+const WORK_GOES = String.raw`(?:되나요|될까요|됩니까|되겠습니까|되겠어요\s*[?？]|돼요\s*[?？]|되는지`+WORK_WONDER+')';
+// 뜻과 바람은 끝맺은 꼴만 받는다. 「하려고 합니다」, 「하고 싶어요」, 「알아보고 있어요」는 손님의 말이고, 「하려면 파일이 필요합니다」,
+// 「하고 싶으시면 연락 주세요」, 「알아보시는 분께」, 「해 주실 때」는 업체가 손님에게 하는 말이다.
+const WORK_INTENT = String.raw`려(?:고(?!\s*하시)|구|는데|\s*(?:합니다|해요|하는데))`;
+const WORK_LOOKING = String.raw`알아보(?:고\s*(?:있|싶(?!으시|으신)|자)|는\s*(?:중|데))`;
+// 「해 주실 수 있나요」, 「만들어 줄 분을 찾고 있어요」처럼 되묻거나 찾는 말로 끝맺어야 손님의 말이다. 「직접 만들어 주실 수도 있습니다」,
+// 「파일을 만들어 주실 분은 아래 규격을 보세요」, 「믿고 맡길 곳」, 「로고 만들어 주는 곳」은 업체도 쓰는 말이다.
+const WORK_CAN_YOU = String.raw`수\s*(?:`+WORK_HAVE_Q+String.raw`|없(?:을까요|나요|습니까|겠습니까|으신가요))`;
+const WORK_SEEK = String.raw`(?:을|를|이|가|은|는)?\s*(?:찾(?:고\s*있(?!으시|으신)|습니다|아요|는\s*중|는데)|구(?:합니다|해요|하고\s*있(?!으시|으신)|하는\s*중|하는데)|`+WORK_HAVE_Q+String.raw`|계(?:신가요|실까요|시나요|십니까|신지`+WORK_WONDER+String.raw`)|없(?:나요|을까요|습니까|으신가요)|추천(?:해\s*`+WORK_PLEASE+String.raw`|\s*부탁(?:드|합|해)))`;
+// 「분, 곳, 업체」는 「있나요」, 「계신가요」로 물어도 손님의 말이고, 다른 이름씨(「스튜디오를 찾고 있습니다」)는 찾거나 구하는 말일 때만 받는다.
+// 「찍어 주실 사진이 있나요」, 「맡길 짐이 있으신가요」는 업체가 묻는 말이다.
+const WORK_LOOK_FOR = String.raw`(?:을|를|이|가|은|는)?\s*(?:찾(?:고\s*있(?!으시|으신)|습니다|아요|는\s*중|는데)|구(?:합니다|해요|하고\s*있(?!으시|으신)|하는\s*중|하는데)|추천(?:해\s*`+WORK_PLEASE+String.raw`|\s*부탁(?:드|합|해)))`;
+const WORK_WHO_SEEK = String.raw`(?:(?:분|곳|업체|사람)`+WORK_SEEK+String.raw`|[가-힣]{1,8}(?=을|를|이|가|은|는)`+WORK_LOOK_FOR+')';
+const WORK_DO_FOR = String.raw`해\s*(?:주(?:실(?:\s*`+WORK_CAN_YOU+String.raw`|래|\s*`+WORK_WHO_SEEK+String.raw`|지`+WORK_WONDER+String.raw`)|시나요|세요|십시오|시는지`+WORK_WONDER+String.raw`|셨으면|시면\s*(?:(?:정말|너무|진짜|참|매우|대단히|무척|더욱|많이)\s*)?(?:좋|감사|고맙)|시겠)|줘요|줘(?![가-힣])|줄\s*`+WORK_CAN_YOU+String.raw`|줄래)`;
+// 「소량 제작 가능합니다」 같은 안내문은 빼고, 되는지 묻는 꼴만 본다. 「제작 가능한 날짜는 화요일입니다」, 「가능 여부 문의 주셔서 감사합니다」처럼
+// 업체도 쓰는 이름씨 꼴은 「있나요」, 「알려 주세요」, 「문의드립니다」처럼 손님이 묻는 말이 뒤따를 때만 받는다.
+const WORK_CAN = String.raw`가능(?:할까요|한가요|하신가요|합니까|하십니까|하겠습니까|하겠어요\s*[?？]|할는지요|(?:하신지|한지|할지|하실지)(?:`+WORK_WONDER+String.raw`|\s*[?？])|하실까요|하세요|해요\s*[?？]|(?:하신|한)\s*`+WORK_WHO_SEEK+String.raw`|(?:(?:하신|한)\s*(?:날|날짜|일정|시간|때)|\s*여부)(?:가|를|이|은|는|도)?\s*(?:`+WORK_HAVE_Q+'|확인\\s*(?:부탁'+WORK_ASK_END+String.raw`|해\s*`+WORK_PLEASE+String.raw`)|`+WORK_WONDER+String.raw`)|할\s*까|할\s*지`+WORK_WONDER+String.raw`|할\s*`+WORK_CAN_YOU+String.raw`|\s*[?？])`;
+const WORK_FEE = String.raw`(?:강사|강의|강연|출강|촬영|디자인|번역|통역|출장|인쇄|시공|설치|대관|작업|외주|편집|제작|레슨|수강|과외|교육|공연|섭외|철거|수선|수리|청소|이사|용역|자문|컨설팅|대여|렌탈|보정|교정|감수|녹음|공사|인건)(?:료|비)`;
+// 한 문장 안에 이미 맡긴 일을 가리키는 말(「의뢰드린」, 「주문한」, 「맡긴」)이나 때와 진행을 묻는 말(「언제 발송」, 「언제쯤 입금」, 「아직 안 들어온」)이
+// 있으면 그 문장은 어느 갈래에서도 새 일을 맡기는 증거가 되지 못한다. 막음을 갈래마다 따로 달면 다른 갈래로 같은 편지가 지나가서 이 한 자리에 모은다.
+// 「지난번처럼」, 「배송비 포함」, 「방문 수령」 같은 홑낱말은 재주문과 새 주문에도 흔해서 막지 않는다.
+const WORK_EVENT = String.raw`(?:발송|출고|배송|도착|입금|지급|정산|송금|이체|들어(?:오|왔|온)|나오|나와|받을|받나|완성|마무리|끝나|되어\s*가|돼\s*가)`;
+const WORK_WHEN = new RegExp(String.raw`(?:언제|며칠|몇\s*일|어디쯤|아직)[^.!?\n]{0,30}`+WORK_EVENT+'|'+WORK_EVENT+String.raw`[^.!?\n]{0,14}(?:언제|아직|안\s*(?:됐|되|왔|들어)|됐나|되었나|확인)|(?:료|비|금|값|돈)(?:이|가|은|는|도)?\s*(?:아직\s*)?(?:안\s*)?들어(?:왔|온|오)|언제까지\s*(?:드리|드려|보내|입금|결제|송금|이체)|(?<![가-힣])왜(?![가-힣])`,'u');
+const WORK_DONE = /(?:주문|의뢰|부탁|요청|문의|발주|예약|신청)(?:(?:을|를)?\s*(?:했던|했었|했는데|했습니다만|드린|드렸|해\s*(?:둔|놓은|놨))|(?:을|를)?한(?![가-힣])|(?:을|를)\s+한(?![가-힣]))|맡긴|맡겼/u;
+// 얼마 뒤에는 값을 묻는 끝맺음이 와야 한다(「얼마예요」, 「얼마 정도 드나요」, 「얼마면 될까요」, 「얼마인지 궁금합니다」).
+// 「얼마 정도인지 확인해 드릴게요」, 「얼마나 드는지는 파일을 보고 말씀드릴게요」, 「얼마에 가능한지 연락드리겠습니다」는 업체의 말이다.
+const WORK_HOW_MUCH_NOW = String.raw`(?:예요|에요|인가요|일까요|입니까|이에요|이죠|죠|요(?![가-힣])|야|냐|하나요|해요|합니까|할까요|받으세요|받으시나요|드나요|들까요|들어요|인데요|이요)`;
+const WORK_HOW_MUCH = new RegExp(String.raw`얼마(?:\s*(?:정도|쯤|가량|부터|씩))?\s*`+WORK_HOW_MUCH_NOW+String.raw`|얼마(?:\s*(?:정도|쯤|가량|부터|씩))?\s*(?:인지|일지)`+WORK_WONDER+String.raw`|얼마(?:\s*(?:정도|쯤|가량|부터|씩))?(?:\s*(?:인지|일지|인데|이면|면|에)|나\s*(?=들|드|하|할|나오|받)|\s+(?=[가-힣]))(?:(?!`+WORK_TO_YOU+String.raw`)[^.!?\n]){0,25}?(?:는|은|인|일|한|할|될|된|올|들|날|걸|갈|칠|줄|낼|볼)지`+WORK_WONDER+String.raw`|얼마(?:\s*(?:정도|쯤|가량|부터|씩))?(?:\s*(?:인지|일지|인데|이면|면|에)|나\s*(?=들|드|하|할|나오|받)|\s+(?=[가-힣]))(?:(?!`+WORK_TO_YOU+String.raw`)[^.!?\n]){0,25}?(?:나요|까요|가요|[입됩합듭습]니까|지요(?![가-힣])|지(?=\s*(?:\.{2,}|…|~|\.?\s*$))|(?:들어|나와|돼)요(?![가-힣])|되죠(?![가-힣])|죠\s*[?？]|요\s*[?？]|[?？]|`+WORK_ASKING_WORDS+')','u');
+// 값 이름 뒤에는 값을 묻는 말이 와야 한다. 「번역료 아직인가요?」, 「통역료 받으셨나요?」, 「디자인비는 다음 주에 보내도 될까요?」는 값이 아니라
+// 때나 사정을 묻고, 「출장비를 별도로 받습니다」, 「촬영비 문의 주셔서 감사합니다」는 업체의 안내라서 묻는 꼴로 끝맺는 말만 받는다.
+// 「출장비가 들어가나요?」는 값이 따로 드는지 묻는 말이고, 「촬영비는요?」 꼴은 값 이름 바로 뒤에서만 받는다. 「얼마예요」 꼴은 WORK_HOW_MUCH가 본다.
+const WORK_FEE_ASK = new RegExp(WORK_FEE+String.raw`(?:(?:은|는)요\s*[?？]|\s*(?:관련\s*)?(?:문의|요청)\s*[.!?。？！~]*$|(?:(?!`+WORK_EVENT+'|'+WORK_TO_YOU+String.raw`)[^.!?\n]){0,40}?(?:얼마\s*[?？]|어느\s*정도(?:인가요|일까요|(?:예요|이에요)\s*[?？]|인지`+WORK_WONDER+String.raw`|\s*(?:되나요|될까요|드나요|들까요|나오나요|나올까요|하나요|할까요|받으시나요|받으세요\s*[?？]))|어떻게\s*(?:(?:책정|정해지|정하)\s*)?(?:되나요|될까요|됩니까|(?:돼요|되죠|되세요)\s*[?？]|되시나요|되는지`+WORK_WONDER+String.raw`|하나요|하시나요|하시는지`+WORK_WONDER+String.raw`|나요|는지`+WORK_WONDER+String.raw`)|어떻게\s*받으(?:세요\s*[?？]|시나요|시는지`+WORK_WONDER+String.raw`)|`+WORK_ASKING_WORDS+String.raw`|(?:따로|별도|추가)(?:로)?\s*(?:있(?:나요|을까요|습니까|으신가요|어요\s*[?？]|는지`+WORK_WONDER+String.raw`)|인가요|인지`+WORK_WONDER+String.raw`|(?:예요|이에요|이죠|죠)\s*[?？])|드나요|들까요|듭니까|드는지`+WORK_WONDER+String.raw`|들어가나요|들어갈까요|들어가는지`+WORK_WONDER+String.raw`|붙나요|붙을까요|붙는지`+WORK_WONDER+String.raw`|받나요|받으시나요|받으세요\s*[?？]|받는지`+WORK_WONDER+String.raw`|받으시는지`+WORK_WONDER+String.raw`|포함(?:인가요|이에요\s*[?？]|되나요|될까요|된\s*건가요|인지`+WORK_WONDER+String.raw`|(?:이죠|돼요)\s*[?？]|되어\s*있나요|돼\s*있나요)))`,'u');
+// 「얼마나 걸리나요」, 「얼마쯤 더 기다려야」, 「작업 기간은 얼마 정도로」, 「얼마 전에」는 값을 묻지 않는다. 「2시간 얼마예요」, 「1시간은 얼마예요」, 「열두 시간은 얼마예요」는 값을 묻는다.
+const WORK_TIME = /얼마(?:나|\s*정도|\s*쯤)?\s*(?:더\s*)?(?:걸|소요|기다|남|지나|전에|전부터|후에|동안|간|만에|든지|안\s*(?:됐|된|되었)|오래|빨리|늦|자주|되)|(?<![0-9]\s*)(?<!(?<![가-힣])(?:(?:열|스물|서른|마흔|쉰)\s*(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉)|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무|스물|서른|마흔|쉰)\s*)(?:기간|시간|일정|며칠|기일|일수)(?:은|는|이|가)\s*(?:보통\s*|대략\s*|대충\s*)?얼마(?:나|\s*정도|\s*쯤)?/gu;
+// 이름씨 뒤에 붙는 손님 쪽 술어: 부탁, 요청, 문의, 의뢰의 지금 꼴 끝맺음, 되는지 묻는 꼴(「주문 제작하고 방문 수령 가능할까요?」), 바람.
+const WORK_AND_CAN = String.raw`(?:하고|하면|해서)\s*[^.!?\n]{0,20}?가능(?:할까요|한가요|하신가요|하실까요|(?:할지|한지|하신지)(?:`+WORK_WONDER+String.raw`|\s*[?？]))`;
+const WORK_WANT = String.raw`(?:으로|을|를|이|가|도|은|는)?\s*(?:(?:문의|의뢰|요청|부탁)`+WORK_ASK_END+'|'+WORK_CAN+'|'+WORK_AND_CAN+String.raw`|`+WORK_GOES+String.raw`|하고\s*싶(?!으시|으신)|하`+WORK_INTENT+String.raw`|하고자(?!\s*하시)|원(?:합|해|하는데)|희망(?:합|해|하는데)|`+WORK_LOOKING+'|'+WORK_DO_FOR+')';
+const WORK_CONSULT = String.raw`상담(?:을|를|이)?\s*(?:받고\s*싶(?!으시|으신)|받으`+WORK_INTENT+String.raw`|받을\s*`+WORK_CAN_YOU+String.raw`|받아\s*(?:보고\s*싶(?!으시|으신)|볼\s*`+WORK_CAN_YOU+String.raw`)|원(?:합|해)|희망(?:합|해|하는데|드립)|신청(?:합|드|하고\s*싶(?!으시|으신)|하`+WORK_INTENT+String.raw`)|(?:문의|부탁|요청)`+WORK_ASK_END+'|'+WORK_CAN+')';
+// 「현수막 만들 때 해상도는」, 「키링 만들려면 파일이 필요합니다」처럼 업체가 일을 설명하는 말과 가르려고, 물건 뒤 움직씨도 바람이나 부탁으로 끝맺을 때만 본다.
+const WORK_VERB_END = String.raw`(?:고\s*싶(?!으시|으신)|고자(?!\s*하시)|`+WORK_INTENT+String.raw`|(?:을)?\s*`+WORK_CAN_YOU+String.raw`|(?:어|아|여)?\s*(?:주실(?:\s*`+WORK_CAN_YOU+String.raw`|래|\s*`+WORK_WHO_SEEK+String.raw`|지`+WORK_WONDER+String.raw`)|주시나요|주시는지`+WORK_WONDER+String.raw`|주시겠|주세요|주십시오|줘요|줘(?![가-힣])|주셨으면|주시면\s*(?:(?:정말|너무|진짜|참|매우|대단히|무척|더욱|많이)\s*)?(?:좋|감사|고맙)|줄\s*`+WORK_CAN_YOU+String.raw`|주시길|주시기|줄래))`;
+// 대화를 여는 받은 편지의 제목은 이름씨만으로도 맡기는 말로 본다(「키링 300개 주문 제작」, 「현수막 제작 의뢰 건」, 「가구 문의 급합니다」).
+// 이름씨 뒤에는 수량, 「건」, 괄호, 문장 부호, 「 - 가게 이름」 같은 나눔표, 「급합니다」만 오고, 문의, 의뢰, 요청, 부탁, 상담 뒤에는 「드립니다」,
+// 「부탁드립니다」, 「있습니다」 같은 손님의 끝맺음도 온다. 「가능합니다」, 「의뢰 받습니다」, 「상담해 드립니다」, 「문의 주셔서 감사합니다」,
+// 「주문 제작합니다」처럼 업체도 쓰는 말이 이어지면 이름씨 제목이 아니고, 그때는 본문과 같은 규칙(WORK_ASKS)으로 본다.
+// 머리에 [문의], (의뢰) 같은 표시를 단 제목도 뒤에는 일 이름과 이 제목 끝만 와야 한다(「[문의] 돌잔치 스냅 촬영」, 「[의뢰] 로고 디자인」).
+const WORK_TITLE_END = String.raw`(?:\s*\d[\d,.]*\s*[가-힣a-zA-Z]{0,3})?(?:\s*(?:의\s*)?(?:건|관련)(?:\s*(?:입니다|이에요|이요|요(?![가-힣])|으로\s*(?:연락|메일|글)\s*(?:드립니다|드려요|드림|드립)))?)?(?:\s*[(\[【<（［][^)\]】>）］\n]{0,30}[)\]】>）］])*\s*(?:[.!?。？！~]*\s*$|[-–—_/|:·](?![^\n]*(?:답변|답장|회신|안내|공지|접수|완료|발송|처리\s*결과|견적서))|(?:급|긴급)(?:합니다|해요|함|히|하게|요)?(?![가-힣]))`;
+const WORK_TITLE = new RegExp(String.raw`^\s*[(\[【<（［]\s*(?:문의|의뢰|요청|상담|주문)\s*[)\]】>）］]\s*(?:(?!(?:지난|저번|이전|기존|예전))[가-힣A-Za-z0-9]{1,8}\s+){0,2}(?:`+WORK_SERVICE+'|'+WORK_THING+String.raw`)(?:\s*(?:`+WORK_SERVICE+'|'+WORK_THING+String.raw`))*`+WORK_COUNT+String.raw`(?:\s*`+WORK_SERVICE+String.raw`)?(?:\s*가능(?:\s*여부)?)?`+WORK_TITLE_END+'|'+String.raw`(?:`+WORK_SERVICE+'|'+WORK_THING+String.raw`)`+WORK_PARTICLE+WORK_COUNT+String.raw`(?:\s*관련)?\s*(?:(?:문의|의뢰|요청|부탁|상담)\s*(?:좀\s*)?(?:드(?:리|립|려|릴|림)|합니다|해요|요(?![가-힣])|입니다|이요|있(?:습니다|어요|어서|는데)|(?:부탁|요청)\s*(?:드(?:리|립|려|릴|림)|합니다|해요))|(?:문의|의뢰|요청|부탁|상담|(?:주문|맞춤)\s*제작)`+WORK_TITLE_END+')','u');
+const WORK_ASKS = [
+  new RegExp(String.raw`맡기(?:고\s*싶(?!으시|으신)|`+WORK_INTENT+String.raw`)|맡길\s*`+WORK_CAN_YOU+String.raw`|맡길\s*(?:(?:곳|업체|분|데|사람|만한\s*(?:곳|업체|분|데|사람))`+WORK_SEEK+String.raw`|[가-힣]{1,6}(?=을|를|이|가|은|는)`+WORK_LOOK_FOR+String.raw`)|(?:편집자|디자이너|작가|강사|번역가|통역사|사진사|촬영\s*기사|사회자|업체)(?:를|을)?\s*(?:구합니다|구해요|구하고\s*있(?!으시|으신)|찾습니다|찾아요|찾고\s*있(?!으시|으신))|맡아\s*(?:주(?:세요|십시오|실(?:\s*`+WORK_CAN_YOU+String.raw`|래|\s*`+WORK_WHO_SEEK+String.raw`)|시겠|시면\s*(?:(?:정말|너무|진짜|참|매우|대단히|무척|더욱|많이)\s*)?(?:좋|감사|고맙)|셨으면|시길|시기|시나요)|줄\s*(?:`+WORK_CAN_YOU+String.raw`|`+WORK_WHO_SEEK+String.raw`))|맡겨\s*(?:보고\s*싶(?!으시|으신)|볼\s*`+WORK_CAN_YOU+')','u'),
+  new RegExp(String.raw`의뢰(?:를|을|도)?(?:`+WORK_ASK_END+String.raw`|\s*(?:(?:문의|부탁|요청)`+WORK_ASK_END+'|'+WORK_CAN+'))','u'),
+  new RegExp(String.raw`(?:(?:주문|맞춤)\s*제작|맞춤\s*주문)`+WORK_WANT+String.raw`|맞춤\s*으로\s*(?:만들|제작하|짜|맞추|주문하)`+WORK_VERB_END,'u'),
+  new RegExp(String.raw`(?:만들어|찍어|그려|짜|제작해|인쇄해|촬영해|번역해|통역해|편집해|디자인(?:을|도|까지)?\s*해|시공해|수선해|수리해|보수해|청소해|각인해|출력해|강의해|사회(?:를|도)?\s*(?:봐|맡아))\s*(?:주실\s*(?:`+WORK_CAN_YOU+String.raw`|`+WORK_WHO_SEEK+String.raw`)|주시나요|(?:주시는지|주실지)`+WORK_WONDER+String.raw`|주실래요|주시겠|주세요|주십시오|주셨으면|주시면\s*(?:(?:정말|너무|진짜|참|매우|대단히|무척|더욱|많이)\s*)?(?:좋겠|감사|고맙)|(?:주시는|주는|줄)\s*`+WORK_WHO_SEEK+String.raw`|(?:주시는|주는)\s*(?:것|거)[^.!?\n]{0,15}?(?:나요|까요|가요|죠\s*[?？]|[?？])|줄\s*`+WORK_CAN_YOU+String.raw`|주시기\s*(?:를\s*)?(?:바랍|부탁)|주시길|줘요)`,'u'),
+  new RegExp(String.raw`(?:만들|제작하|인쇄하|촬영하|짜|주문하|번역하|편집하|시공하|수선하|수리하|보수하|디자인하|새로\s*(?:하|달|만들|파|맞추|짜))(?:고\s*싶(?!으시|으신)|`+WORK_INTENT+String.raw`)|찍(?:고\s*싶(?!으시|으신)|으`+WORK_INTENT+')','u'),
+  new RegExp(WORK_SERVICE+WORK_PARTICLE+WORK_COUNT+String.raw`(?:\s*관련(?:하여|해서)?)?\s*(?:좀\s*)?(?:(?:문의|의뢰|요청|부탁)`+WORK_ASK_END+'|'+WORK_CONSULT+'|'+WORK_CAN+'|'+WORK_AND_CAN+String.raw`|진행(?:하`+WORK_INTENT+String.raw`|하고\s*싶(?!으시|으신)|`+WORK_DO_FOR+String.raw`|을\s*부탁`+WORK_ASK_END+String.raw`)|`+WORK_DO_FOR+String.raw`|하고\s*싶(?!으시|으신)|`+WORK_LOOKING+String.raw`|원(?:합|해)|희망(?:합|해|하는데|드립)|`+WORK_GOES+String.raw`|하`+WORK_INTENT+String.raw`|필요(?:합니다|해요|한데|해서|하고|하여))`,'u'),
+  new RegExp(WORK_THING+WORK_PARTICLE+WORK_COUNT+String.raw`(?:\s*관련(?:하여|해서)?)?\s*(?:좀\s*)?(?:(?:의뢰|문의|요청)`+WORK_ASK_END+String.raw`|(?:의뢰|(?:주문|맞춤)\s*제작)`+WORK_WANT+String.raw`|(?:만들|맞추|짜|찍|달|고치|바꾸|새로\s*(?:하|달|만들|파|맞추|짜)|맞춰|고쳐|바꿔)`+WORK_VERB_END+String.raw`|주문\s*(?:`+WORK_CAN+String.raw`|하고\s*싶(?!으시|으신)|하`+WORK_INTENT+String.raw`|할\s*`+WORK_CAN_YOU+String.raw`|드립니다|드려요|합니다|할게요|(?:문의|부탁)`+WORK_ASK_END+String.raw`)|부탁`+WORK_ASK_END+String.raw`|필요(?:합니다|해요|한데|해서|하고)|`+WORK_CAN+String.raw`|해\s*주(?:실\s*`+WORK_CAN_YOU+String.raw`|시나요|시는지`+WORK_WONDER+String.raw`)|`+WORK_GOES+String.raw`|하고\s*싶(?!으시|으신)|원합|원해|구합|찾고\s*있(?!으시|으신)|찾습니다|`+WORK_LOOKING+')','u'),
+  new RegExp(String.raw`(?:`+WORK_SERVICE+'|'+WORK_THING+String.raw`|수업|클래스|행사|작업|단체\s*주문|대량\s*주문|소량|대량|출장|대행)(?:도|까지)\s*(?:하시나요|하세요\s*[?？]|(?:하시는지|되는지)`+WORK_WONDER+String.raw`|하나요|해\s*주시나요|해주시나요|진행해\s*주시나요|되나요|가능한가요|가능하신가요|가능하실까요|받으세요\s*[?？]|받으시나요|만드시나요|제작하시나요|수선하시나요|수리하시나요|그려\s*주시나요|그리시나요|찍으시나요|시공하시나요|맞추시나요)|도\s*(?:수선|수리|제작|인쇄|촬영|번역|통역|시공|각인|보수|청소|코팅|주문\s*제작)(?:하시나요|하세요\s*[?？]|하시는지`+WORK_WONDER+String.raw`|해\s*주시나요|해주시나요)|도\s*(?:만드|그리|찍으|맞추|고치)(?:시나요|세요\s*[?？]|시는지`+WORK_WONDER+')','u'),
+  // 「올해도 같은 양으로 부탁드려요」처럼 지난 일을 다시 맡기는 말. 「이번에도 잘 부탁드립니다」 같은 인사와 「한 번 더 확인 부탁」은 뺀다.
+  new RegExp(String.raw`(?:이번에도|올해도|이번\s*(?:학기|달|해|주)\s*에?도|이번엔|이번에는|다음\s*(?:주|달|번)\s*에도|하나\s*더|한\s*(?:번|개|장|편|권|벌|대|부)\s*더|같은\s*(?:사양|구성|방식|양|분|곳|분께|마감|범위|콘셉트|날짜|조건|디자인|크기|모양|내용))[^.!?\n]{0,25}?(?<!(?:확인|검토|회신|연락|답변|수정|안내|발행|전달|변경|교환|환불|취소|처리|협조|양해|이해|잘)\s?)(?:(?:부탁|주문|의뢰)`+WORK_ASK_END+String.raw`|맡기(?:고\s*싶(?!으시|으신)|`+WORK_INTENT+String.raw`|겠습니다)|맡길(?:게요|까\s*합니다|까요|\s*`+WORK_CAN_YOU+String.raw`)|(?:(?:`+WORK_SERVICE+String.raw`|진행|똑같이|같게|그대로|동일하게|같이|으로|로)\s*(?:을|를)?\s*|(?<=(?:이번에도|올해도|이번엔|이번에는|하나\s*더|한\s*(?:번|개|장|편|권|벌|대|부)\s*더)\s*))하고\s*싶(?!으시|으신)|(?:만들|찍)(?:고\s*싶(?!으시|으신)|어\s*주(?:세요|십시오|실(?:\s*`+WORK_CAN_YOU+String.raw`|래)|시겠|시면\s*(?:(?:정말|너무|진짜|참|매우|대단히|무척|더욱|많이)\s*)?(?:좋|감사|고맙)|셨으면|시길|시기))|만들`+WORK_INTENT+String.raw`|찍으`+WORK_INTENT+String.raw`|(?:(?:`+WORK_SERVICE+String.raw`|진행|똑같이|같게|그대로|동일하게|같이|으로|로)\s*(?:을|를)?\s*|(?<=(?:이번에도|올해도|이번엔|이번에는|하나\s*더|한\s*(?:번|개|장|편|권|벌|대|부)\s*더)\s*))해\s*주(?:세요|십시오|실(?:\s*`+WORK_CAN_YOU+String.raw`|래)|시겠|시면\s*(?:(?:정말|너무|진짜|참|매우|대단히|무척|더욱|많이)\s*)?(?:좋|감사|고맙)|셨으면|시길|시기)|가능(?:할까요|한가요|하신가요|하신지(?:`+WORK_WONDER+String.raw`|\s*[?？])))`,'u'),
+];
+// 거래가 끝난 뒤의 문의, 영업 제안, 구직, 우리가 맡긴 일에 온 답장, 취재와 안내문은 값을 물어도 견적 문의가 아니다.
+const WORK_BLOCKS = [
+  /(?:주문|구매|구입|예약)(?:한(?![가-힣])|했|하고\s*(?:입금|결제)|드린|드렸|해\s*(?:놓|둔))|(?<![가-힣])받은\s|납품\s*받|잘\s*받았|받았(?:는데|어요|습니다)|도착(?:한|했)|안\s*(?:와|왔|옵)|배송(?:지|\s*조회|\s*상태|\s*지연|\s*중|\s*완료|됐|되었|이\s*(?:안|아직|늦))|송장|환불|반품|교환(?!학생)|불량|파손|하자(?:가|\s*보수|\s*있|\s*발생)|A\/?S|취소|위약금|현금\s*영수증|세금\s*계산서|계산서|영수증|정산|잔금|통장\s*사본|원천\s*징수|사업자\s*번호|날인(?:본|해|한(?![가-힣])|된|\s*후)|입금(?:했|한|드렸|완료|됐|되었|\s*확인|자|해|하실|(?:일|날)?(?:은|는|이)?\s*(?:언제|예정|날짜|일정|기한))|언제\s*입금|결제(?:했|한(?![가-힣])|드렸|완료|됐|되었)|송금|이체|지급|지불(?:했|한|일)/u,
+  /(?:(?:제작|인쇄|촬영|디자인|번역|설치|관리|운영|연결|소개|대행|작성|제공|할인|계약)(?:해|을\s*해|를\s*해)?|도와|대신|만들어|늘려|(?:을|를)\s*해)\s*드(?:립니다|려요|리고\s*있|리는|릴게요|리며|리오니)|제안(?:드립니다|드려요|합니다|을\s*드|드리고|드리려|서를?\s*(?:보내|첨부|드리|드립))|\[(?:제안|광고|홍보|협력\s*제안|안내)\]|\((?:광고|홍보)\)|협업\s*제안|제휴|입점|대행\s*(?:사|업체)|수수료|체험단|(?:작가|회원|판매자|파트너|강사|업체)(?:를|을)?\s*모집|문의\s*환영|주문\s*받습니다|주문받습니다|카탈로그를?\s*(?:첨부|보내)|샘플북|단가표|구독료|수신\s*거부|무료\s*(?:상담|체험|이벤트|제작|디자인|설치)|할인해\s*드/u,
+  /지원(?:합니다|하고|해\s*봅|하려|서|자|드립니다)|이력서(?:를|와)?\s*(?:첨부|보내|드립|제출)|이력서와|경력\s*(?:기술서|직)|공고를?\s*보고|면접|알바|아르바이트|(?<![가-힣])일하고\s*싶|일해\s*보고|저를\s*(?:써|떠올)|저\s*써\s*주|일감|인력\s*풀|인력풀|구인|(?:사람|직원|일손|팀원|인력)(?:을|를|이)?\s*(?:구하시|필요하시)/u,
+  /(?:문의|요청|의뢰|주문|말씀|부탁)하신/u,
+  /인터뷰(?:에|를)?\s*(?:응해|요청|해\s*주실|하고\s*싶|부탁)|모시고\s*싶|취재|설문|출연(?!료)|심사\s*위원|위촉|별세|부고|약관|보안\s*확인|로그인\s*시도|본인\s*확인|(?:결과|일정|변경|정책|개정)\s*안내|안내\s*(?:드립니다|해\s*드립니다)|선정되(?:었|셨)|공지|납부/u,
+];
+// 진행 중인 일의 수정과 예약은 일을 맡기는 말과 꼴이 같다. 값을 묻는 말만 견적으로 본다.
+const WORK_STAGES = [
+  /(?:보내|전달해|주)\s*(?:주신|신)\s*(?:시안|파일|원고|영상|사진|자료|초안|디자인)|시안(?:에서|\s*중|을\s*(?:보|확인)|\s*확인|\s*잘|은\s*(?:좋|괜찮)|\s*(?:하나|한\s*개|\d\s*개)?\s*더)|\d\s*번\s*(?:시안|안으로)|수정\s*(?:본|사항)|교정(?:지|\s*본)|원고(?:를)?\s*(?:보내|전달|드립|첨부)|(?:제작|진행|작업)\s*중인|오타|피드백|컨펌|최종\s*(?:본|파일)|확정(?:입니다|했|됐)|(?:바꿔|넓혀|줄여|늘려|빼|고쳐)\s*(?:주세요|줘|주시면\s*(?:됩|돼|좋겠))/u,
+  /예약(?!\s*(?:페이지|기능|시스템|앱|프로그램|사이트|버튼|관리))|영업\s*시간|휴무|쉬는\s*날|문\s*(?:여|열)(?:시|었|나|어)|수강\s*신청|수강권|준비물/u,
+];
+// 마침표, 물음표, 느낌표(숫자 사이의 점은 빼고)와 빈 줄에서 문장을 나누고 홑줄바꿈은 빈칸으로 잇는다. 메일은 70자쯤에서 줄을 꺾으니
+// 「키링 300개 제작⏎문의드립니다」도 한 문장이다. 나눔이 틀리면 막는 범위가 넓어지는 쪽(놓침)으로만 틀린다.
+const workSentences = text => String(text || '').split(/\n[^\S\n]*\n/u)
+  .flatMap(block => block.replace(/\s*\n\s*/gu, ' ').split(/(?<=[!?。？！]|(?<!\d)\.|\.(?!\d))/u))
+  .map(sentence => sentence.trim()).filter(Boolean);
+const workMarked = sentence => WORK_DONE.test(sentence) || WORK_WHEN.test(sentence);
+const workBlocked = text => WORK_BLOCKS.some(rule => rule.test(String(text || '').normalize('NFKC')));
+function workRequest(subject, text) {
+  const title=String(subject || '').normalize('NFKC').trim(), body=String(text || '').normalize('NFKC'), value=title+'\n'+body;
+  if (workBlocked(value)) return false;
+  const sentences=[...(title ? [title] : []), ...workSentences(body)];
+  const clean=sentences.filter(sentence => !workMarked(sentence));
+  if (clean.some(sentence => WORK_HOW_MUCH.test(sentence.replace(WORK_TIME,' ')))) return true;
+  // 값 이름 길은 증거가 가장 약해서 편지 어느 문장에든 막는 표시가 있으면 쓰지 않는다.
+  if (clean.length===sentences.length && clean.some(sentence => WORK_FEE_ASK.test(sentence.replace(WORK_TIME,' ')))) return true;
+  if (WORK_STAGES.some(rule => rule.test(value))) return false;
+  return clean.some(sentence => WORK_ASKS.some(rule => rule.test(sentence))) || Boolean(title) && !workMarked(title) && WORK_TITLE.test(title);
+}
 
 function submissionFlags(value, replyHeader=false) {
   const token=String(value || '').split(';')[0].trim().toLowerCase();
@@ -631,7 +754,10 @@ function compactMessage(message, digest) {
     thanks:complete&&(message.outgoing ? envelope?.kind==='plain' : acknowledgement),checkReceipt,
     generalReceipt:Boolean(complete && message.outgoing && (acknowledgement || looseName && generalReceiptName(looseName))),
     supporting:complete&&SUPPORTING.test(politeBody),
-    referenceOnly:complete&&/^참고용(?:으로(?:만)?)?\s*(?:자료|파일)/u.test(politeBody), asks:ASK.test(meaningful), quote:QUOTE.test(meaningful), promise:PROMISE.test(meaningful), empty:!body,
+    referenceOnly:complete&&/^참고용(?:으로(?:만)?)?\s*(?:자료|파일)/u.test(politeBody), asks:ASK.test(meaningful), quote:QUOTE.test(meaningful),
+    work:!message.outgoing&&!message.draft&&workRequest('',meaningful), workTitled:!message.outgoing&&!message.draft&&workRequest(subject,meaningful),
+    askedWork:Boolean(message.outgoing)&&!message.draft&&workRequest('',meaningful),
+    promise:PROMISE.test(meaningful), empty:!body,
     referral:AUTO_REFERRAL.test(meaningful.trim()), orderChange:ORDER_CHANGE.test(meaningful)
   }};
 }
@@ -661,7 +787,7 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
   const ordered = [...messages].sort((a, b) => a.at - b.at || compareTied?.(a,b) || String(a.id).localeCompare(String(b.id)));
   let {active = null, customer = null, hasQuote = false, draftAt = null,
     customerAddresses = [], customerOrigin = null, passive = null, directionReview = '',
-    lastSubject = '', answeredRequestId = null, sentPriceOrQuote = false, replied = false, said = []} = continuation;
+    lastSubject = '', answeredRequestId = null, sentPriceOrQuote = false, replied = false, said = [], weAsked = false} = continuation;
   // 손님이 말한 조건을 여러 통에 걸쳐 모으고, 한 번 들은 조건은 버리지 않는다. 같은 대화에서 다른 일을 맡기는 말은 이 일에 덧붙이는 말과 꼴이 같아
   // 가리기 어렵고(「명함도 같이 해 주세요」), 이미 적어 준 것을 되묻는 쪽이 새 일의 조건을 덜 묻는 쪽보다 나쁘다.
   function hear(m, facts, part) {
@@ -734,9 +860,18 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
       (ASK.test(plainSubject.replace(/문\s*의|inquiry/gi,'')) || hasQuote && !genericSubject));
     const supportingOnly=!m.uncertain&&!m.outgoing&&facts.supporting&&!facts.asks&&!changedSubject;
     if(active && supportingOnly && (!m.hasAttachments || facts.referenceOnly))continue;
+    // 견적 낱말 없이 일을 맡기거나 값을 묻는 받은 편지. 여러 사람에게 보낸 편지는 영업 안내일 수 있어 보지 않는다.
+    // 제목은 대화를 여는 편지에서만 본다. 우리가 「현수막 제작 문의」로 먼저 보낸 대화에 업체가 단 답장은 사이에 다른 제목이 끼어도
+    // 일을 맡기는 편지가 아니다. 그 뒤의 편지는 본문으로 보되, 제목에 「배송 지연」 같은 주문 뒤 문의나 영업 표시가 있으면 뺀다.
+    // 우리가 일을 맡기려고 먼저 연 대화(「현수막 2개 제작 가능할까요?」)에 온 편지는 업체의 답이라 맡기는 편지로 보지 않는다.
+    // 우리 편지는 본문으로만 가른다. 제목은 손님 문의 제목(「현수막 제작 문의」)을 그대로 쓰는 일이 많다.
+    // 예전에 읽어 둔 편지에는 이 표시가 없어 함께 둔 발췌로 다시 본다.
+    const work = !m.outgoing && !m.bulk && !weAsked && (!lastSubject
+      ? facts.workTitled ?? workRequest(subject, part.evidence)
+      : (facts.work ?? workRequest('', part.evidence)) && !workBlocked(subject));
     // A real incoming file may change what the customer wants, even when a mailing system sent it.
-    if ((active || (QUOTE.test(subject) || facts.quote) && (facts.thanks || facts.empty)) && !m.outgoing && !m.uncertain && m.hasAttachments) {
-      hasQuote ||= QUOTE.test(subject) || facts.quote;
+    if ((active || (QUOTE.test(subject) || facts.quote || work) && (facts.thanks || facts.empty)) && !m.outgoing && !m.uncertain && m.hasAttachments) {
+      hasQuote ||= QUOTE.test(subject) || facts.quote || work;
       part.kind = hasQuote ? 'quote' : 'general';
       const terms=facts.quoteRequest;
       part.quoteRequest = facts.complete && terms && (terms.deadline || Number.isInteger(terms.revisions))
@@ -812,10 +947,11 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
     if((changedSubject || subjectRequest && facts.thanks) && !facts.asks){
       part.request = part.evidence = textValue(plainSubject+(!facts.empty?' — '+part.evidence:''),280);
     }
-    if (QUOTE.test(subject) || facts.quote) hasQuote = true;
+    if (QUOTE.test(subject) || facts.quote || work) hasQuote = true;
     part.kind = hasQuote ? 'quote' : 'general';
     if (!hasQuote) part.quoteRequest = null;
     if (!customer || !m.outgoing) lastSubject=comparison;
+    if (m.outgoing && !customer && (facts.askedWork ?? workRequest('', part.evidence))) weAsked = true;
     if (!m.outgoing) {
       // Only a new customer request releases the existing duplicate guard.
       if (sameAnsweredRequest && (!asks || !facts.complete || m.uncertain || m.bulk || m.copied)) answeredRequestId=part.evidenceId;
@@ -851,7 +987,7 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
   }
   // A later batch starts before the display-only draft and promise adjustments below.
   Object.assign(continuation,{active,customer,hasQuote,draftAt,customerAddresses,customerOrigin,
-    passive,directionReview,lastSubject,answeredRequestId,sentPriceOrQuote,replied,said});
+    passive,directionReview,lastSubject,answeredRequestId,sentPriceOrQuote,replied,said,weAsked});
   // 보낸 사람을 확인하지 못한 편지가 마지막이면, 손님이 그 안에 조건을 적었을 수 있다.
   if (directionReview) said=[...new Set([...said,'rest'])];
   if (!active && !passive) return null;
