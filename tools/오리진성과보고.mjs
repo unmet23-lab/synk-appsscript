@@ -5,6 +5,8 @@ import { 비교하기 } from './lib/성과비교.mjs';
 import { 비교읽기 } from './lib/업무효과.mjs';
 import { 개선점검, 상세글 } from './lib/개선점검.mjs';
 import { 사례모음, 사례추천 } from './lib/부서사례.mjs';
+import { 관련점검, 판단중지 } from './lib/오리진엔진대조.mjs';
+import { 엔진현황, 엔진이력, 엔진글 } from './lib/오리진엔진기록.mjs';
 import { 기록조회, 작업판단 } from './lib/오리진판단기록.mjs';
 import { 작업제안, 사전점검, 협업추천 } from './lib/개선기획.mjs';
 import 판 from './오리진판.js';
@@ -269,14 +271,15 @@ export function 글로(v) {
     + '개 포함, 중복 ' + 반복.중복 + '개 제외, 확인하지 못한 보관 위치 ' + 반복.보관오류 + '곳');
   for (const x of 반복.첫시험) 줄.push('  ' + x.유형 + ' 관련 작업 ' + x.작업수 + '건  ' + x.시험);
   줄.push('방문과 행동은 횟수입니다. 집계 시험은 외부 송신을 확인하지 않습니다. 실제 재사용과 절감은 승인된 집계로만 표시합니다.');
-  if (v.개선) 줄.push(...상세글(v.개선));
+  if (v.개선) 줄.push(...상세글(v.개선), ...엔진글(v.개선.엔진));
   return 줄.join('\n');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === '--판단기록') {
-    if (운영뿌리()) console.log(JSON.stringify(기록조회(Date.now()),null,2));
+    const ms=Date.now();
+    if (운영뿌리()) console.log(JSON.stringify({...기록조회(ms),엔진일별:await 엔진이력(ms)},null,2));
     else { console.log(JSON.stringify({상태:'기준 자료 확인 필요'})); process.exitCode=1; }
   } else if (args.length === 2 && args[0] === '--비교' && !args[1].startsWith('--')) {
     // 시험은 운영 판과 장부에 접근하지 않는 별도 읽기 경로다.
@@ -301,17 +304,27 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const 결과 = 장 ? 작업제안(장, 반복.첫시험, 모음) :
         { ...사전점검(args[1], '미정', 반복.첫시험), 협업: 협업추천(args[1]), 사례: 사례추천(모음, args[1]) };
       const 판단 = 장 ? await 작업판단(장, 결과, 개선?.분석, 현재ms) : undefined;
-      console.log(JSON.stringify({ 지적자료: 반복.상태, ...결과, 판단 }, null, 2));
+      const 엔진점검 = 장 && 운영뿌리() ? 관련점검(장,await 엔진현황(현재ms)) : undefined;
+      console.log(JSON.stringify({ 지적자료: 반복.상태, ...결과, 판단, 엔진점검 }, null, 2));
     }
   } else if (args.length && !(args.length === 1 && ['--json','--판단갱신'].includes(args[0]))) {
     console.error('사용법  node tools/오리진성과보고.mjs [--json | --판단갱신 | --판단기록 | --비교 집계.json | --대조 비교.json | --작업 id | --기획 "고객 목표"]'); process.exitCode = 2;
   } else {
     const 현재ms = Date.now();
     const 갱신 = args[0] === '--판단갱신';
+    if (갱신 && 판단중지(process.env)) {
+      console.log(JSON.stringify({상태:'중지'}));
+      process.exit(0);
+    }
     const 값 = await 운영보고(반응.판정하기({ 장부미갱신: true, 성과: true, 현재ms, 보고근거: true }), 현재ms, 담당표(), 운영뿌리(), 갱신 ? async()=>null : undefined, 갱신);
+    // 이 명령의 무료 판단만 활성화한다. 03:50 장부, 함수로 불러온 보고와 일반 조회는 호출하지 않는다.
+    if (갱신 && 운영뿌리()) process.env.SYNK_ENABLE_GEMINI_DECISION ??= '1';
+    const 엔진 = 운영뿌리() ? await 엔진현황(현재ms,갱신) : undefined;
+    if (값.개선 && 엔진) 값.개선.엔진=엔진;
     if (갱신) {
       const 판단 = 값.개선?.판단;
-      console.log(JSON.stringify(판단 ?? { 상태:'기준 자료 확인 필요' },null,2));
+      console.log(JSON.stringify({...(판단 ?? { 상태:'기준 자료 확인 필요' }),엔진},null,2));
+      if (!['성공','로컬 점검','중지'].includes(엔진?.상태)) process.exitCode=1;
       if (!판단 || (판단.문항수 && !['성공','일부 변경'].includes(판단.상태))) process.exitCode=1;
     } else console.log(args.includes('--json') ? JSON.stringify(값, null, 2) : 글로(값));
   }

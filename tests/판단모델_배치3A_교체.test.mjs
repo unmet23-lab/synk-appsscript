@@ -777,11 +777,12 @@ test('서버 묶음: 수집과 자동화 모두 판단기와 예산, 민감도 �
     const env = { ...제미나이만, SYNK_GEMINI_FREE_EXPIRES_KST: '2099-01-01', SUBQ_API_KEY: 'test-key-expired', SYNK_SNAP_PROMOTION_EXPIRES_KST: '2026-12-13' };
     const input = { env, nowMs, stateDir, dataClass: bridge.PUBLIC, state: '공개 자료', questions: {
       c0: { instructions: '유익한가?', criteria: { pass: '맞음', filtered: '아님' } },
-    }, fetchImpl: async () => {
+    }, fetchImpl: async (url,opts) => {
       sends++;
-      const text = JSON.stringify({ answers: { c0: { choice: 'pass', confidence: 0.9 } } });
-      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }],
-        usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 40 } }));
+      assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/decisions');
+      assert.equal(JSON.parse(opts.body).model,'gemini-decision-2');
+      return Response.json({ answers: { q0: { type:'choice', choice:'v0', confidence:0.9, probabilities:{v0:0.9,v1:0.1} } },
+        usage: { total_input_tokens: 100 } });
     } };
     const noLease = await bridge.tryDecideChoice(input);
     assert.deepEqual([noLease.fallback, noLease.reason, sends], [true, 'DECISION_UNREGISTERED_HOST', 0]);

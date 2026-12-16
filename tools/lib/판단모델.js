@@ -17,6 +17,48 @@ const PROVIDERS = Object.freeze({
   'gemini-decision': { host: 'generativelanguage.googleapis.com', endpoint: '/v1beta/models/gemini-3.5-flash-lite:generateContent',
     model: 'gemini-3.5-flash-lite', key: 'GEMINI_API_KEY', inputRate: 0.3, outputRate: 2.5 },
 });
+// 공급자 선택기가 무료로 확인한 Gemini 요청만 전용 API로 보낸다. 유료로 지정된 기존 호출은 그대로 둔다.
+const DECISION2 = Object.freeze({ host: 'generativelanguage.googleapis.com', endpoint: '/v1beta/decisions',
+  model: 'gemini-decision-2', inputRate: 0.10, outputRate: 0 });
+
+// 키에는 점, 한글 등이 있을 수 있다. 전송할 때만 번호를 붙이고 계약상의 원래 키로 돌려준다.
+function decision2Request({ state, questions }) {
+  const input = typeof state === 'string' && state.trim() ? state : JSON.stringify(state);
+  const entries = Object.values(questions).map((q,i) => {
+    if (q.type === 'score') requireThat(q.criteria.every(s => s.trim()));
+    if (q.type !== 'choice') return ['q'+i, q];
+    const entries = Object.entries(q.criteria);
+    requireThat(entries.length <= 255 && entries.every(([,s]) => s.trim()));
+    // 기존 목록은 선택지 키와 설명을 함께 써서 구분한다.
+    return ['q'+i, { ...q, criteria: Object.fromEntries(entries.map(([key,s],j) => ['v'+j, key === s ? s : key + ' / ' + s])) }];
+  });
+  return { model: DECISION2.model, input, questions: Object.fromEntries(entries) };
+}
+
+function decision2Answers(payload, sent, original) {
+  const valid = ok => requireThat(ok, 'DECISION_INVALID_RESPONSE');
+  const answers = payload?.answers;
+  valid(!payload?.error && (!Object.hasOwn(payload,'status') || payload.status === 'completed') && plain(answers)
+    && Object.keys(answers).length === Object.keys(sent).length);
+  return Object.fromEntries(Object.keys(original).map((id,i) => {
+    const key = 'q'+i, q = sent[key], a = answers[key];
+    valid(Object.hasOwn(answers,key) && plain(a) && a.type === q.type && probability(a.confidence));
+    if (q.type === 'noul') {
+      valid(probability(a.noul));
+      return [id, a];
+    }
+    const keys = Object.keys(q.criteria), p = a.probabilities;
+    valid(plain(p) && Object.keys(p).length === keys.length && keys.every(k => Object.hasOwn(p,k) && probability(p[k]))
+      && Math.abs(Object.values(p).reduce((sum,v) => sum+v,0)-1) <= 0.02);
+    if (q.type === 'score') {
+      valid(Number.isFinite(a.score) && a.score >= 0 && a.score <= keys.length-1
+        && Math.abs(keys.reduce((sum,k) => sum + Number(k)*p[k],0)-a.score) <= 0.05);
+      return [id,a];
+    }
+    valid(typeof a.choice === 'string' && Object.hasOwn(q.criteria,a.choice) && keys.every(k => p[k] <= p[a.choice]));
+    return [id, { ...a, choice: Object.keys(original[id].criteria)[keys.indexOf(a.choice)] }];
+  }));
+}
 // Bind approval to Snap's paid contract and its own host. The default is closed for sensitive data.
 const defaultFetch = (...args) => globalThis.fetch(...args);
 const fallback = () => ({ ok: false, fallback: 'L0_RULE_ONLY', code: 'SOVEREIGN_UNAVAILABLE_LOCAL_FALLBACK' });
@@ -247,14 +289,15 @@ function providerUsage(body, gemini) {
 
 async function external(input, request, name, now, reqId) {
   requireThat(Object.hasOwn(PROVIDERS, name), 'DECISION_HOST_FORBIDDEN');
-  const provider = PROVIDERS[name];
-  const url = externalUrl(input.url ?? ('https://' + provider.host + provider.endpoint), provider);
+  const meta = providerMeta(input, name);
   const gemini = name === 'gemini-decision';
+  const v2 = gemini && meta.무료프로모션 === true;
+  const provider = v2 ? DECISION2 : PROVIDERS[name];
+  const url = externalUrl(input.url ?? ('https://' + provider.host + provider.endpoint), provider);
   requireThat(!gemini || process.env.SYNK_ENABLE_GEMINI_DECISION === '1', 'GEMINI_DECISION_DISABLED');
   const fetchImpl = input.fetchImpl ?? defaultFetch;
   const realFetch = fetchImpl === defaultFetch || fetchImpl === globalThis.fetch;
   if (realFetch) now = Date.now;
-  const meta = providerMeta(input, name);
   const paidSnapKey = name === 'snap' && request.dataClass !== PUBLIC ? process.env.SYNK_SNAP_PAID_API_KEY : undefined;
   // 무료 SUBQ_API_KEY의 만료는 별도 유료 키의 승인으로 연장할 수 없다.
   if (name === 'snap' && meta.paid === undefined && meta.무료프로모션 === undefined &&
@@ -262,7 +305,8 @@ async function external(input, request, name, now, reqId) {
   const free = promotion(meta);
   requireThat(request.dataClass === PUBLIC || (name === 'snap' && !free && meta.비학습약관확인 === true), 'DECISION_DATA_CLASS_FORBIDDEN');
   if (free) assertPromotionActive(meta, now());
-  const apiKey = input.apiKey ?? (!free && name === 'snap' ? process.env.SYNK_SNAP_PAID_API_KEY : process.env[provider.key]);
+  // 무료 전용 키는 연결기가 확인해 넘긴 값만 허용한다. 일반 Gemini 키를 대신 읽지 않는다.
+  const apiKey = v2 ? input.apiKey : input.apiKey ?? (!free && name === 'snap' ? process.env.SYNK_SNAP_PAID_API_KEY : process.env[provider.key]);
   if (!free && name === 'snap' && apiKey) requireThat(apiKey !== process.env.SUBQ_API_KEY, 'DECISION_PROMOTION_KEY_NOT_PAID');
   requireThat(typeof apiKey === 'string' && /^[\x21-\x7e]+$/.test(apiKey), 'DECISION_API_KEY_REQUIRED');
   requireThat(!realFetch || !/^test-key-/i.test(apiKey), 'DECISION_TEST_KEY_FORBIDDEN');
@@ -278,7 +322,8 @@ async function external(input, request, name, now, reqId) {
   requireThat(Number.isFinite(inputRate) && inputRate >= provider.inputRate &&
     Number.isFinite(outputRate) && outputRate >= provider.outputRate);
   const worstCaseUsd = Math.max(inputRate, outputRate) * request.worstCaseTokens / 1_000_000;
-  const body = JSON.stringify(wireRequest(request, provider, gemini));
+  const wire = v2 ? decision2Request(request) : wireRequest(request, provider, gemini);
+  const body = JSON.stringify(wire);
   // 프로모션 중에도 공급자 측 과금 전환에 대비해 정상 요율로 한도를 잡는다.
   const reservation = ledger.reserveDecisionBudget({ ...ledgerOptions(), reqId, provider: name,
     machineUuid, leaseVersion: input.leaseVersion, expectedPrevSeq: input.expectedPrevSeq, worstCaseUsd });
@@ -307,7 +352,9 @@ async function external(input, request, name, now, reqId) {
     checkResponse(response, url, 'DECISION_HOST_FORBIDDEN');
     requireThat(response.ok, 'DECISION_HTTP_' + response.status);
     payload = await response.json();
-    const usage = providerUsage(payload, gemini);
+    const usage = v2 ? { input: payload?.usage?.total_input_tokens ?? payload?.usage?.totalInputTokens, output: 0 }
+      : providerUsage(payload, gemini);
+    if (v2) requireThat(Number.isSafeInteger(usage.input) && usage.input > 0, 'DECISION_INVALID_USAGE');
     if (usage) {
       actualUsd = Math.max(0, (usage.input * inputRate + usage.output * outputRate) / 1_000_000);
       if (usage.input + usage.output > request.worstCaseTokens) {
@@ -319,6 +366,11 @@ async function external(input, request, name, now, reqId) {
   } finally {
     const settlement = ledger.settleDecisionBudget({ ...transition(), actualUsd });
     if (settlement.halted) throw error('DECISION_COST_ESTIMATE_EXCEEDED');
+  }
+  if (v2) {
+    const answers = decision2Answers(payload, wire.questions, request.questions);
+    return { ...result({ answers }, request, name, reqId), model: DECISION2.model,
+      inputTokens: payload.usage.total_input_tokens ?? payload.usage.totalInputTokens };
   }
   if (gemini) {
     try {

@@ -811,15 +811,20 @@ test('공모 자격은 실제 판단기와 격리 장부, 합성 Gemini 응답�
   env(t, 'SYNK_ENABLE_GEMINI_DECISION', '1');
   let sent;
   const decide = x => decision.decideYesNoBatch({ ...x, ...s.opts, nowMs, machineUuid: A, fetchImpl: async (url, options) => {
-    sent = JSON.parse(JSON.parse(options.body).contents[0].parts[0].text);
-    const answers = Object.fromEntries(Object.keys(sent.questions).map((k, i) => [k, { noul: [0.9, 0.1, 0.5, 0.05, 0.12][i] }]));
-    return response({ candidates: [{ content: { parts: [{ text: JSON.stringify({ answers }) }] } }],
-      usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 40 } });
+    assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/decisions');
+    sent = JSON.parse(options.body);
+    assert.equal(sent.model,'gemini-decision-2');
+    assert.deepEqual(x.questions.map(q=>q.id), ['slot_0', 'slot_1', 'slot_2', 'slot_3', 'slot_4']);
+    const answers = Object.fromEntries(Object.keys(sent.questions).map((k, i) => {
+      const noul = [0.9, 0.1, 0.5, 0.05, 0.12][i];
+      return [k, { type:'noul', noul, confidence:Math.max(noul,1-noul) }];
+    }));
+    return response({ answers, usage: { total_input_tokens: 100 } });
   } });
   const r = await L1자격보조판정({ text: '지역에 상관없이 개인 또는 팀이 접수합니다' }, { env: settings, decide });
   assert.equal(r.ok, true, r.reason);
   assert.equal(r.provider, 'gemini-decision');
-  assert.deepEqual(Object.keys(sent.questions), ['slot_0', 'slot_1', 'slot_2', 'slot_3', 'slot_4']);
+  assert.deepEqual(Object.keys(sent.questions), ['q0','q1','q2','q3','q4']);
   assert.deepEqual(r.확정, { 누구나: true, 학생만: false, 단체만: false, 유료툴필수: false });
   assert.deepEqual(r.불확실, ['직장인만']);
   assert.equal(s.audit().filter(x => x.type === 'settle').length, 1);
