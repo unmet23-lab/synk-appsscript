@@ -806,7 +806,7 @@ async function bootStory() {
  panel(h('div', { class: 'wait' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), tx('loading')));
  try {
   const story = await import('./story/screen.mjs');
-  await story.start({ S, W, ui, h, tx, anim, panel, cardIn, subs, stageMode, slate, hideSlate, hideMic, orbMode, newScope, live, sleep, choose, setProg, playUrl, followCues, soundBtn, mineBtn, takeById,
+  await story.start({ S, W, ui, h, tx, anim, panel, cardIn, subs, stageMode, slate, hideSlate, hideMic, orbMode, newScope, isScopeActive: live, sleep, choose, setProg, playUrl, followCues, soundBtn, mineBtn, takeById,
    line, meaningOf, meaningLang, syncDock, studentTurn, retakeResult, runTransfer, pickNote, coachSay, endingFix, planRevisit, newAttemptState, findDramaHost, openTrail, worldAnalysis, updateChip, reduceMotion });
  } catch (error) {
   if (S.story) throw error; // 이야기가 이미 돌고 있었으면 불러오기 실패가 아니다
