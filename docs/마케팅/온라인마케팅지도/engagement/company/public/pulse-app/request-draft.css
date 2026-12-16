@@ -544,6 +544,8 @@
 .pq .pe .lgimg{height:30px;width:auto;max-width:140px;object-fit:contain}
 .pq .pe .url{display:flex;gap:14px;align-items:center}
 .pq .pe .url button{white-space:nowrap;font-size:12.5px;font-weight:700}
+.pq .pe .recap{display:grid;justify-items:start;gap:10px;font-size:13px;line-height:1.6;color:var(--soft)}
+.pq .pe .recap .up{color:var(--ink)}
 .pq .pe .hint2{grid-column:2;font-size:12px;color:var(--soft);line-height:1.5}
 .pq .pe .up{height:34px;padding:0 12px;font-size:12.5px}
 .pq .ch-empty{display:grid;place-items:center;align-content:center;gap:16px;aspect-ratio:3/4;height:calc(100vh - 290px);max-height:700px;min-height:380px;padding:28px;background:#f5f5f5;font-size:14px;line-height:1.6;color:#555;text-align:center}

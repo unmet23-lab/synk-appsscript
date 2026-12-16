@@ -28,7 +28,7 @@ const lines=list=>list.map(text=>`<span class="sx-ln"><span>${esc(t(text))}</spa
 
 // 끝 쪽 제목은 현장 경력을 앞에 둔 세 줄이다. 12-14부터 「엔터테인먼트와 제작사에서 10년」이고, 옛 「카메라 앞에서 10년, 배우가」는 쓰지 않는다. 옛 제목 「모든 컷을 먼저 보여 드리는 AI 광고」는 첫 화면에 쓰지 않는다.
 const HERO_TITLE=[k('엔터테인먼트와 제작사에서 10년,'),k('그 눈으로 AI 모델을'),k('연출합니다')];
-const CHECK_LEAD=k('방향과 콘티부터 모든 컷의 장면 이미지까지 미리 보고 고친 뒤에 영상을 만들어요. 완성본을 받고 다시 손보느라 시간과 비용을 버릴 일이 없어요.');
+const CHECK_LEAD=k('방향과 콘티부터 모든 컷의 장면 이미지까지 미리 보고 고친 뒤에 영상을 만들어요. 차례로 맞춰 두니 완성본을 받고 크게 손볼 일이 줄어요.');
 const HERO_NOTE=k('상세페이지 주소 하나면 광고 초안부터 보여 드려요.');
 // 1/3은 11-07부터 「방향과 모델」 — 제작사가 방향 두 안과 모델을 함께 내밀고 손님이 고른다(docs/마케팅/PULSE_의뢰흐름_20261104/판1_설계.md).
 // 세 줄은 시험(pulse-direction-client)이 이 줄의 원문을 그대로 대조해 k로 감싸지 않았다 — 그리는 자리에서 t(text)로 옮긴다(사전 키는 있다).
@@ -49,7 +49,7 @@ const DOOR_NO_URL=k('주소가 없나요? 캡처나 제품 이름으로 시작�
 const SERVICES=[k('필요한 일만 골라 맡겨요'),k('15초 광고부터 브랜드 전속 모델 제작, 납품 뒤 판매 추적까지 가게 상황에 맞춰 이어 갈 수 있어요.')];
 const SVC_FILM=[k('광고 영상과 제품 사진'),k('15초 한 편부터 30초와 15초, 6초 편집본, 60초 브랜드 필름과 시리즈 3편까지 만들어요. 기업 캠페인과 모델이 제품을 든 사진 다섯 장도 함께 맡길 수 있어요.')];
 const SVC_CUSTOM=[k('전속 모델과 마스코트 제작'),k('우리 브랜드 전용 AI 모델과 가게 마스코트를 새로 만들어요. 내 광고 방에 보관해 두고 다음 편에도 그대로 이어 쓸 수 있어요.')];
-const SVC_MARKET=[k('판매 추적과 후속 마케팅'),k('내 광고 방에서 바로 신청하며, 한 달 뒤 판매 숫자를 함께 보는 추적 세팅은 무료예요. 상세페이지 전환 보강, 매달 앞 3초 변형, 인플루언서 확산과 다국어 현지화도 협의해 진행해요.')];
+const SVC_MARKET=[k('판매 추적과 후속 마케팅'),k('내 광고 방에서 필요한 일을 골라 신청할 수 있어요. 판매 추적은 무료로 달아 드리고, 한 달 뒤 판매 숫자를 함께 봐요. 상세페이지 전환 보강, 매달 앞 3초 변형, 인플루언서 확산, 다국어 현지화는 상의해서 이어 가요.')];
 const SVC_FIT=[k('내 가게 60초 광고 진단'),k('로그인 없이 네 가지만 고르면 맞춤 광고 구성과 예상 정가, 의뢰 전 확인할 것과 준비 메모가 나와요.'),k('무료로 60초 진단하기')];
 const FIT_URL='https://synk.im/studio/fit/';
 // 만드는 사람 쪽 그림(12-16): 아이돌 사진 대신 수상작 「잠깐」의 한 장면이다.
@@ -136,6 +136,26 @@ export function mountClips(cards,{lean=leanData}={}){
     suspend(){on=false;dropWait();for(const item of items){rest(item);if(item.video.getAttribute('src')&&!whole(item.video))release(item);}},
     stop(){on=false;dropWait();for(const item of items){rest(item);if(item.video.getAttribute('src'))release(item);}},
   };
+}
+
+// 1쪽 초안 예시의 컷 그림(12-16): 다음 그림은 보이는 그림이 온 뒤에 한 장씩 부르고, 다 받은 그림으로만 넘긴다.
+// 느린 연결에서는 보던 그림과 그 장면 글이 그대로 서 있고, 받지 못한 그림은 건너뛴다.
+export function mountShots(shots,{onShow=()=>{},every=2800}={}){
+  let at=0,timer=0,off=false;
+  const attach=img=>{if(off||!img.dataset.src)return;img.src=img.dataset.src;img.removeAttribute('data-src');};
+  const ahead=()=>{
+    const now=shots[at],next=shots[(at+1)%shots.length];if(!next?.dataset.src)return;
+    if(now.complete)attach(next);else for(const kind of ['load','error'])now.addEventListener(kind,()=>attach(next),{once:true});
+  };
+  const step=()=>{
+    if(!shots[at].complete)return;
+    for(let n=1;n<shots.length;n++){
+      const i=(at+n)%shots.length,img=shots[i];attach(img);if(!img.complete)return;
+      if(img.naturalWidth){at=i;shots.forEach((shot,k)=>shot.classList.toggle('is-on',k===i));onShow(i);ahead();return;}
+    }
+  };
+  const pause=()=>{clearInterval(timer);timer=0;};
+  return {play(){if(timer||off||shots.length<2)return;ahead();timer=setInterval(step,every);},pause,stop(){off=true;pause();}};
 }
 
 // 열린 창 안에서만 Tab이 돈다.
@@ -297,7 +317,7 @@ const doorUrl=({paused,resume,hasTrust})=>{const off=!!paused||!!resume;return `
         <form class="sx-door-form" data-entry-start novalidate><p class="sx-door-ask" data-door-ask data-start-note${paused?' hidden':''}>${esc(doorAsk(resume))}</p><div class="sx-door-url" data-door-url${off?' hidden':''}><label class="sx-door-url-label" for="door-url">${esc(t('상세페이지 주소'))}</label><input id="door-url" type="url" inputmode="url" autocomplete="url" placeholder="https://" maxlength="1000" aria-describedby="door-url-err"><p class="sx-door-url-err" id="door-url-err" data-door-url-err role="alert" hidden></p></div><button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"${paused?' hidden':''}><span data-door-start-label>${esc(doorStart(resume))}</span>${arrow}</button>${pausedSlot(paused,false,true)}<button type="button" class="sx-door-link sx-small sx-door-nourl" data-entry="start-nourl"${off?' hidden':''}>${esc(t(DOOR_NO_URL))}</button></form>
         <ul class="sx-door-checks">${DOOR_CHECKS.map(text=>`<li>${CHECK_MARK}<span>${esc(t(text))}</span></li>`).join('')}</ul>${hasTrust?`\n        <button type="button" class="sx-door-link sx-small sx-trust-open" data-trust-open aria-haspopup="dialog">${esc(t('권리와 안전 안내 보기'))}</button>`:''}`;};
 // 1쪽 오른쪽 검은 면(12-16): 주소 하나로 차는 초안의 예시. 컷 그림 넷이 글 콘티 줄과 함께 천천히 바뀌고(1쪽에 있는 동안만, 움직임 줄이기면 멈춤),
-// 칸 이름과 값은 의뢰서 초안과 같은 말이다. 그림 위에는 글을 얹지 않는다. 첫 그림만 바로 받고 나머지는 1쪽이 열린 뒤에 붙인다.
+// 칸 이름과 값은 의뢰서 초안과 같은 말이다. 그림 위에는 글을 얹지 않는다. 첫 그림만 바로 받고 나머지는 보이는 그림이 온 뒤에 한 장씩 부른다(mountShots).
 const draftRow=(label,value,cls='')=>`<div class="sx-draft-row${cls}"><dt>${esc(label)}</dt><dd>${value}</dd></div>`;
 const doorDraft=()=>`<figure class="sx-door-draft" aria-labelledby="door-draft-cap">
       <ol class="sx-draft-steps" data-in>${DOOR_STEPS.map((text,i)=>`<li><span class="sx-draft-no">${pad(i+1)}</span><span>${esc(t(text))}</span></li>`).join('')}</ol>
@@ -402,7 +422,7 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
   // 다음 쪽 그림은 문서가 다 불러진 뒤부터 붙여 첫 쪽의 글 · 글꼴과 대역을 나누지 않는다. 덮개(의뢰서 · 예시) 뒤에서는 붙이지 않는다.
   // 느리지 않은 연결이면 문서 load 뒤 쉴 때 남은 그림을 다 붙여 둔다(쪽 번호로 건너뛰어도 비지 않게). 느린 연결은 지금 쪽 둘레만 붙인다.
   let gone=false,idleTimer=0,onLoad=null;
-  const hydrate=node=>{if(!node||gone)return;for(const img of node.querySelectorAll('img[data-src]')){if(img.dataset.srcset){img.srcset=img.dataset.srcset;img.removeAttribute('data-srcset');}img.src=img.dataset.src;img.removeAttribute('data-src');}};
+  const hydrate=node=>{if(!node||gone)return;for(const img of node.querySelectorAll('img[data-src]')){if(img.closest?.('[data-draft-shot]'))continue;if(img.dataset.srcset){img.srcset=img.dataset.srcset;img.removeAttribute('data-srcset');}img.src=img.dataset.src;img.removeAttribute('data-src');}};
   const warm=i=>{if(hold||i<0)return;for(let k=i;k<=i+2&&k<list.length;k++)hydrate(layers.get(list[k].layer));hydrate(sections[i]);if(pageLoaded())hydrate(sections[i+1]);};
   const warmAll=()=>{if(hold)return;if(slowData())warm(current);else hydrate(host);};
   const later=()=>{clearTimeout(idleTimer);idleTimer=setTimeout(()=>{if(typeof requestIdleCallback==='function')requestIdleCallback(warmAll,{timeout:4000});else warmAll();},1200);};
@@ -414,11 +434,10 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
   const autoCheck=on=>{clearInterval(checkTimer);if(on&&!reduced())checkTimer=setInterval(()=>setCheck((checkAt+1)%panes.length),3400);};
   rows.forEach(row=>{const pick=()=>{autoCheck(false);setCheck(Number(row.dataset.check));};row.addEventListener('pointerenter',pick);row.addEventListener('focus',pick);row.addEventListener('click',pick);});
   setCheck(0);
-  // 1쪽 초안 예시(12-16): 컷 그림과 장면 줄이 함께 바뀐다. 1쪽에 있는 동안만 돌고, 움직임 줄이기 · 덮개 · 상영 중에는 첫 컷에 선다.
-  const draftShots=$$('[data-draft-shot] img'),draftAt=$('[data-draft-at]'),draftScene=$('[data-draft-scene]');
-  let draftI=0,draftTimer=0;
-  const setDraft=at=>{draftI=at;const img=draftShots[at];if(img?.dataset.src){img.src=img.dataset.src;img.removeAttribute('data-src');}draftShots.forEach((shot,i)=>shot.classList.toggle('is-on',i===at));const row=CHECK_WORD.rows[at];if(row){if(draftAt)draftAt.textContent=row[0];if(draftScene)draftScene.textContent=t(row[1]);}};
-  const runDraft=on=>{clearInterval(draftTimer);draftTimer=0;if(on&&draftShots.length>1&&!reduced())draftTimer=setInterval(()=>setDraft((draftI+1)%draftShots.length),2800);};
+  // 1쪽 초안 예시(12-16): 컷 그림과 장면 줄이 함께 바뀐다. 1쪽에 있는 동안만 돌고, 움직임 줄이기에서는 첫 컷에, 덮개와 상영 중에는 보던 컷에 선다.
+  const draftAt=$('[data-draft-at]'),draftScene=$('[data-draft-scene]');
+  const draft=mountShots($$('[data-draft-shot] img'),{onShow(i){const row=CHECK_WORD.rows[i];if(!row)return;if(draftAt)draftAt.textContent=row[0];if(draftScene)draftScene.textContent=t(row[1]);}});
+  const runDraft=on=>{if(on&&!reduced())draft.play();else draft.pause();};
   const runClips=()=>{const here=screening||hold?'':list[current]?.cls;for(const [set,cls] of [[doorClip,'is-door'],[clips,'is-works'],[pair,'is-promise']]){if(cls===here)set.play();else set.pause();}runDraft(here==='is-door');};
   function activate(i){
     if(i===current)return;current=i;
@@ -669,7 +688,7 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
     unmount(){
       document.documentElement.classList.remove('view-entry');
       gone=true;clearTimeout(idleTimer);if(onLoad)removeEventListener('load',onLoad);
-      observer?.disconnect();clearInterval(checkTimer);clearInterval(draftTimer);clearTimeout(wheelIdle);reel.removeEventListener('scroll',markScroll);
+      observer?.disconnect();clearInterval(checkTimer);draft.stop();clearTimeout(wheelIdle);reel.removeEventListener('scroll',markScroll);
       removeEventListener('keydown',onKey);
       trustDialog?.removeEventListener('close',onTrustClose);closeTrust();trustDialog?.removeEventListener('click',onTrustClick);trustOpen?.removeEventListener('click',openTrust);
       screening?.close();doorClip.stop();clips.stop();pair.stop();

@@ -990,3 +990,39 @@ test('늘 막는 쇼핑몰 주소는 읽어 보지 않고 곧장 캡처로 가�
     one.flow.unmount();
   });
 });
+
+// 12-16 최종 검수: 만들던 초안에서 주소를 늘 막는 쇼핑몰로 바꿔 다시 읽을 때도 기다리게 하지 않고, 초안을 지킨 채 그 자리에서 캡처를 받는다.
+test('초안에서 늘 막는 쇼핑몰 주소로 바꿔 읽으면 제품 칸에 캡처 입구가 서고, 돌아가거나 막혀도 초안은 그대로다',async()=>{
+  const SHOP='https://smartstore.naver.com/ondo/products/1';
+  await withCapture(async({stage,open})=>{
+    const asked=[];let answer=async body=>({read:{...structuredClone(READ),url:body.url||'',name:'온도 핸드크림 30ml'}});
+    const one=open(async(body,options)=>{asked.push({body,capture:options.capture});return answer(body);});
+    one.press('toask');one.fields['#pq-url']=flowNode({value:'shop.example.com/ondo'});answer=async()=>({read:structuredClone(READ)});one.submit('[data-ask]');await settled();
+    assert.equal(one.answers.name,'온도 향수 50ml');assert.equal(one.answers.pageUrl,READ.url);asked.length=0;
+    const kept=()=>{assert.equal(one.answers.name,'온도 향수 50ml');assert.equal(one.answers.pageUrl,READ.url);assert.match(one.view.innerHTML,/class="rail-b"/,'초안 화면이다');};
+    const product=()=>one.press('open',{open:'product'}),retype=value=>one.host.dispatchEvent({type:'input',target:flowNode({dataset:{pf:'url'},value})});
+    product();assert.doesNotMatch(one.view.innerHTML,/data-recap/,'처음 여는 제품 칸에는 캡처 줄이 없다');
+    retype('smartstore.naver.com/ondo/products/1');one.press('reread');await settled();
+    assert.equal(asked.length,0,'기다리게 하지 않는다');kept();
+    assert.match(one.view.innerHTML,/<b>상세페이지 캡처<\/b><span class="recap" data-recap><span>이 페이지는 바깥에서 읽는 것을 막아 두었습니다\. 화면을 캡처해 올려 주시면[^<]*<span class="cap-pc"> 컴퓨터에서는 캡처한 뒤 Ctrl V로[^<]*<\/span><\/span><label class="up"><span>캡처 올리기<\/span>/);
+    assert.match(one.told.textContent,/^이 페이지는 바깥에서 읽는 것을 막아 두었습니다\. 화면을 캡처해 올려 주시면/);
+    // 캡처를 고르면 먼저 보이고, 돌아가면 보던 제품 칸과 캡처 줄이 그대로 있다.
+    one.choose({width:1000,height:1500});await settled();assert.match(one.view.innerHTML,/data-capgo/);
+    one.press('capback');kept();assert.match(one.view.innerHTML,/data-recap/);assert.doesNotMatch(one.view.innerHTML,/data-name/);assert.equal(stage.freed,1);
+    // 막히면 까닭만 알리고 초안으로 돌아간다. 주소도 바뀌지 않는다.
+    for(const [error,why] of [[Object.assign(new Error('늦음'),{name:'AbortError'}),/캡처를 읽는 데 너무 오래 걸렸습니다\. 초안은 그대로입니다\./],[Object.assign(new Error('화면을 새로 고친 뒤 다시 시도해 주세요.'),{status:409}),/화면을 새로 고친 뒤 다시 시도해 주세요\. 초안은 그대로입니다\./],[null,/캡처에서 제품 이름을 찾지 못했습니다\. 초안은 그대로입니다\./]]){
+      answer=async()=>{if(error)throw error;return {read:{...structuredClone(READ),ok:false,name:'',reason:'empty'}};};
+      product();retype('smartstore.naver.com/ondo/products/1');one.press('reread');one.choose({width:1000,height:1500});await settled();one.press('capgo');await settled();
+      assert.equal(asked.at(-1).body.url,SHOP);assert.ok(asked.at(-1).capture);kept();assert.match(one.said(),why);assert.doesNotMatch(one.view.innerHTML,/data-recap/);
+    }
+    // 그림이 열리기 전에 제품 칸을 닫았으면 초안을 덮지 않는다.
+    const slow=later();product();retype('smartstore.naver.com/ondo/products/1');one.press('reread');one.choose({width:900,height:900,wait:slow.wait});one.press('close');slow.open();await settled();kept();assert.doesNotMatch(one.view.innerHTML,/data-capgo/);
+    // 읽히면 새로 읽은 이름과 주소로 바뀐다. 컴퓨터에서는 붙여 넣기로도 된다.
+    answer=async body=>({read:{...structuredClone(READ),url:body.url||'',name:'온도 핸드크림 30ml'}});
+    const paste=()=>document.dispatchEvent({type:'paste',preventDefault(){},clipboardData:{types:['Files'],files:[{type:'image/png',width:800,height:900}]}});
+    paste();await settled();assert.doesNotMatch(one.view.innerHTML,/data-capgo/,'초안을 보는 동안의 붙여 넣기는 건드리지 않는다');
+    product();retype('smartstore.naver.com/ondo/products/1');one.press('reread');paste();await settled();one.press('capgo');await settled();
+    assert.equal(one.answers.name,'온도 핸드크림 30ml');assert.equal(one.answers.pageUrl,SHOP);assert.match(one.view.innerHTML,/class="rail-b"/);
+    one.flow.unmount();
+  });
+});

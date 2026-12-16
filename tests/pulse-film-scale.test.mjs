@@ -45,6 +45,10 @@ test('the cast photos of the three checks fill a panel no wider than 520px, so a
   const book=entryView({});
   assert.doesNotMatch(book,/sx-pane-cast|model-scene-/,'the white lookbook home shows no model scene on the check page');
   assert.match(book,/<div class="sx-pane sx-pane-dirs is-on">/,'the white lookbook check page opens on the two directions');
+  // 두 방향은 사진 줄과 글 줄을 함께 쓴다 — 설명이 한쪽만 두 줄이어도 사진 끝이 어긋나지 않는다(12-16 검수).
+  assert.match(css,/\.sx-pane-dirs\{[^}]*grid-template-rows:auto minmax\(0,1fr\) auto;/,'the two directions stand on shared rows');
+  assert.match(css,/\.sx-pane-dirs figure\{grid-row:span 2;[^}]*grid-template-rows:subgrid;/,'both pictures end on the same line');
+  assert.match(css,/\.sx-home\.is-book\{text-wrap:pretty\}/,'the last line never holds a single word');
   const pane=entryView({look:'sky'}).match(/<div class="sx-pane sx-pane-cast[^"]*">([\s\S]*?)<\/div>/)[1];
   const photos=[...pane.matchAll(/data-src="[^"]*\/(model-scene-[a-z]\d+\.webp)"/g)].map(found=>found[1]);
   assert.equal(photos.length,4,'four people take turns on the panel');

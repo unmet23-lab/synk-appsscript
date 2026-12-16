@@ -76,6 +76,7 @@ const BASE=[4,4,4,3];
 const READ_LIMIT_MS=35000,CAPTURE_LIMIT_MS=60000; // 캡처는 올리는 시간이 더 든다
 // 12-16 스마트스토어 · 쿠팡처럼 바깥 읽기를 늘 막는 쇼핑몰은 읽기를 기다리지 않고 바로 캡처 올리기로 잇는다(전에는 최대 35초를 기다린 뒤에야 캡처 입구가 나왔다).
 const CAPTURE_FIRST=/(^|\.)(smartstore\.naver\.com|brand\.naver\.com|coupang\.com)$/i;
+const CAPTURE_HOW=k('화면을 캡처해 올려 주시면 그림 속 이름과 값, 특징을 읽어 초안을 만듭니다. 휴대폰 캡처도 됩니다.'),CAPTURE_PASTE=k('컴퓨터에서는 캡처한 뒤 Ctrl V로 바로 붙여 넣으셔도 됩니다.');
 export const captureFirst=url=>{try{return CAPTURE_FIRST.test(new URL(url).hostname);}catch{return false;}};
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/,PHONE=/^[0-9+\-(). ]{7,30}$/;
 const COLOR=/^#[0-9a-f]{6}$/i;
@@ -118,7 +119,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   const view={
     phase:read?.name||(backend.step==='draft'&&a.name)?'draft':read&&!read.ok&&read.url?'name':'ask',
     open:null,pick:null,sheet:false,sent:null,miss:false,playing:true,sending:false,sendError:'',contactBad:false,
-    save:'',url:'',askError:'',reUrl:null,contact:a.email||a.phone||'',nameMiss:false,
+    save:'',url:'',askError:'',reUrl:null,recap:'',contact:a.email||a.phone||'',nameMiss:false,
     failed:read&&!read.ok&&read.url&&!read.name?{url:read.url,reason:read.reason||'error'}:null,
     reading:null,capture:null,uploads:{},lineCustom:'',nameDraft:{name:a.name||'',note:backend.fitApplied?a.oneThing||'':''},
   };
@@ -351,6 +352,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
       `<li><b>${esc(t('로고'))}</b><span class="ths">${lgFile?`<span class="ph"><img class="lgimg" src="${esc(lgFile.preview)}" alt=""><button type="button" data-rm="${esc(lgFile.id)}" aria-label="${esc(t('로고 빼기'))}">${esc(t('빼기'))}</button></span>`:''}${upBtn('logo',lgFile?t('로고 바꾸기'):t('로고 올리기'),{multiple:false})}</span></li>`,
       c?`<li><b>${esc(t('색'))}</b><span class="sw"><i data-color="${c}"></i></span></li>`:'',
       `<li><b>${esc(t('주소'))}</b><span class="url"><input data-pf="url" value="${esc(url)}" inputmode="url" placeholder="https://" maxlength="1000" aria-label="${esc(t('상세페이지 주소'))}"><button type="button" data-reread>${esc(read?.url?t('다시 읽기'):t('읽어 오기'))}</button></span></li>`,
+      view.recap?`<li><b>${esc(t('상세페이지 캡처'))}</b><span class="recap" data-recap><span>${esc(`${t('이 페이지는 바깥에서 읽는 것을 막아 두었습니다.')} ${t(CAPTURE_HOW)}`)}<span class="cap-pc"> ${esc(t(CAPTURE_PASTE))}</span></span>${captureBtn(t('캡처 올리기'),'up')}</span></li>`:'',
     ].join('');
     const heading=read?.ok?t('읽어 온 것'):t('적어 주신 것');
     return `<div class="ch" role="dialog" aria-label="${esc(heading)}"><div class="ch-top"><button data-close>${esc(t('초안으로 돌아가기'))}</button><span>Esc</span></div><div class="ch-stage" data-kind="photo">${stage}<div class="ch-info"><p class="k">${esc(partLabel('product'))}</p><h3 class="sm" data-pname>${esc(a.name||t('이름을 적어 주세요'))}</h3><p class="fit">${esc(read?.ok?t('상세페이지에서 읽은 그대로입니다. 틀린 곳은 목록에서 바로 고치시면 됩니다.'):t('적어 주신 그대로입니다. 틀린 곳은 목록에서 바로 고치시면 됩니다.'))}</p></div></div><div class="ch-list"><div class="ch-h"><h3>${esc(heading)}</h3><button data-close>${esc(t('닫기'))}</button></div><ul class="read-list pe">${rows}</ul></div><div class="ch-act"><button class="apply" data-close>${esc(t('맞습니다'))}</button><small>Esc</small></div></div>`;
@@ -427,7 +429,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   // 상세페이지 캡처로 읽기(12-15): 스마트스토어나 쿠팡처럼 바깥 읽기를 막는 쪽도 손님 화면의 캡처 한 장이면 같은 초안을 짓는다.
   const captureBtn=(label,cls)=>`<label class="${cls}"><span>${esc(label)}</span><input type="file" accept="image/*" data-capture aria-label="${esc(label)}"></label>`;
   function captureRow(){
-    return `<div class="cap"><p class="cap-t"><b>${esc(t('상세페이지 캡처로 읽기'))}</b><span>${esc(t('화면을 캡처해 올려 주시면 그림 속 이름과 값, 특징을 읽어 초안을 만듭니다. 휴대폰 캡처도 됩니다.'))}</span><span class="cap-pc">${esc(t('컴퓨터에서는 캡처한 뒤 Ctrl V로 바로 붙여 넣으셔도 됩니다.'))}</span></p>${captureBtn(t('캡처 올리기'),'up')}</div>`;
+    return `<div class="cap"><p class="cap-t"><b>${esc(t('상세페이지 캡처로 읽기'))}</b><span>${esc(t(CAPTURE_HOW))}</span><span class="cap-pc">${esc(t(CAPTURE_PASTE))}</span></p>${captureBtn(t('캡처 올리기'),'up')}</div>`;
   }
   // 고른 캡처는 바로 보내지 않고 먼저 보인다. 성함이나 배송지가 찍힌 줄은 눌러서 가리고, 여기 보이는 그대로의 그림만 보낸다.
   function captureHTML(){
@@ -510,7 +512,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
 
   // ── 읽기 ──
   async function startRead(url,{name='',note='',captures=null}={}){
-    const mode=captures?'capture':name?'name':'url',ctrl=new AbortController(),fromDraft=view.phase==='draft'&&!!a.name;
+    const mode=captures?'capture':name?'name':'url',ctrl=new AbortController(),fromDraft=(view.phase==='draft'||!!view.recap)&&!!a.name;view.recap='';
     view.reading={mode,url,name,started:Date.now(),ctrl,stopped:false};view.phase='reading';view.askError='';view.open=null;render();
     say(mode==='name'?t('초안을 짜고 있습니다.'):mode==='capture'?t('캡처를 읽고 있습니다.'):t('주소를 읽고 있습니다.'));
     clearInterval(readTimer);readTimer=setInterval(paintReading,400);
@@ -521,16 +523,18 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     if(closed||view.reading?.ctrl!==ctrl)return;
     const stopped=view.reading.stopped;view.reading=null;
     const reason=stopped?'stopped':got?.read?.reason||(error?.name==='AbortError'?'timeout':error?.status===429?'busy':error&&(!error.status||error.status>=500)?'unreachable':'error');
+    // 캡처를 못 읽은 까닭: 붐빔 · 시간 넘김 · 연결 말고는 모두 「캡처에서 이름을 못 찾음」으로 알리고, 서버가 그림을 돌려보냈으면 서버가 준 말을 그대로 적는다(shotSay).
+    const shotReason=reason==='timeout'?'capture-late':['busy','unreachable'].includes(reason)?reason:'capture',shotSay=[400,409,413].includes(error?.status)?error.message:'';
     // 만들던 초안에서 다시 읽다 막히면 초안으로 돌아가 까닭만 알린다(서버도 앞서 읽은 것을 지우지 않는다).
-    if(fromDraft&&!(got&&(got.read?.ok||mode==='name'&&got.read))){view.phase='draft';render();toast(stopped?t('읽기를 멈췄습니다.'):t('{why} 초안은 그대로입니다.',{why:reasonText(reason,true)}));return;}
+    if(fromDraft&&!(got&&(got.read?.ok||mode==='name'&&got.read))){view.phase='draft';render();toast(stopped?t('읽기를 멈췄습니다.'):t('{why} 초안은 그대로입니다.',{why:mode==='capture'?shotSay||reasonText(shotReason,true):reasonText(reason,true)}));return;}
     // 이름 적기로 잇는다. 왜 못 읽었는지는 화면에 남기고, 화면 읽기로도 한 번 읽어 준다.
     // 화면 읽기는 새로 막힌 까닭만 읽어 준다. 이름 읽기를 멈춰 돌아올 때(failed 없음) 앞서 막힌 주소를 다시 읽어 주면 방금 멈춘 일과 섞인다(12-15 끝판 검수).
      const toName=failed=>{if(failed)view.failed=failed;view.phase='name';render();if(failed&&failHead(failed))say(`${failHead(failed)}. ${failWhy(failed)}`);$('#pq-pn')?.focus();};
     if(stopped){toName(mode!=='name'&&{url:url||'',reason,capture:!!captures});return;}
     if(got&&(got.read?.ok||mode==='name'&&got.read)){finishRead(got.read,got.files);return;}
     if(mode==='url'){a.pageUrl=url;toName({url,reason});return;}
-    // 캡처를 못 읽었으면 이름 적기로 잇는다. 붐빔 · 시간 넘김 · 연결 말고는 모두 「캡처에서 이름을 못 찾음」으로 알리고, 서버가 그림을 돌려보냈으면 서버가 준 까닭을 그 자리에 적는다(say).
-    if(mode==='capture'){toName({url:url||'',reason:reason==='timeout'?'capture-late':['busy','unreachable'].includes(reason)?reason:'capture',say:[400,409,413].includes(error?.status)?error.message:'',capture:true});return;}
+    // 캡처를 못 읽었으면 이름 적기로 잇고, 까닭은 그 자리에 적는다.
+    if(mode==='capture'){toName({url:url||'',reason:shotReason,say:shotSay,capture:true});return;}
     // 이름 길에서 서버 읽기가 막혔으면(429 · 5xx · 시간 넘김) 이 화면이 정해진 추천으로 초안을 짠다. 담당자는 적어 주신 글을 그대로 본다.
     const guess=KIND_OF_GROUP[guessGroup(`${name} ${note}`)]||'living';
     const local={at:new Date().toISOString(),url:url||'',ok:false,name:clip(name,120),short:'',brand:'',price:'',description:clip(note,400),feats:String(note||'').split(/[.\n]+/).map(item=>clip(item,60)).filter(item=>item.length>=4).slice(0,3),lines:[{t:clip(name,40),why:''}],color:'',rec:{kind:guess,model:(MODEL_PICKS[guess]||MODEL_PICKS.beauty)[0],modelWhy:'',scene:'',sceneWhy:'',music:'',musicWhy:'',end:'product',endLine:'',action:ACTION_OF[groupOf(guess)?.id||'product']},ai:false};
@@ -575,7 +579,8 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     if(!file||view.phase==='reading')return;
     const turn=++shotTurn;if(view.capture)view.capture.sending=false;
     let bitmap=null;try{bitmap=await createImageBitmap(file);}catch{/* 아래에서 알린다 */}
-    if(closed||turn!==shotTurn){bitmap?.close?.();return;}
+    // 초안의 제품 칸에서 고르고 그림이 열리기 전에 그 칸을 닫았으면(recap이 걷힘) 초안을 덮지 않는다.
+    if(closed||turn!==shotTurn||view.phase==='draft'&&!view.recap){bitmap?.close?.();return;}
     if(!bitmap){captureBad();return;}
     const W=bitmap.width,H=bitmap.height;
     // 제품 이름 한 줄만 오려 찍은 캡처도 받는다. 글을 읽을 수 없을 만큼 작은 것만 까닭을 알려 돌려보낸다.
@@ -587,7 +592,8 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     const shown=parts.at(-1).y+parts.at(-1).h;
     view.capture={bitmap,scale,parts,shown,cut:shown<H,wide:W>shown||W>=1500,hide:[],sending:false};
     // 초점은 보내는 단추가 아니라 제목에 둔다. 파일 창에서 누르고 있던 Enter가 그림을 보기도 전에 보내지 않게.
-    view.askError='';view.phase='capture';render();$('[data-caphead]')?.focus({preventScroll:true});
+    // 초안의 제품 칸에서 골랐으면(recap) 그 칸은 접어 두고, 돌아올 때 다시 편다(leaveCapture).
+    view.open=null;view.askError='';view.phase='capture';render();$('[data-caphead]')?.focus({preventScroll:true});
   }
   // 캡처의 y부터 h만큼을 캔버스에 옮기고 가린 줄을 검게 덮는다. 보여 주는 그림도 보내는 그림도 이 함수가 그린다.
   // 가린 줄은 보여 준 그림의 점에 맞춰 적어 두고(bandAt) 여기서는 바깥쪽으로 반올림한다. 화면에서 검은 자리는 배율이 다른 보내는 그림에서도 빠짐없이 검다.
@@ -630,7 +636,11 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     }else if(!held)hideRow(canvas,c.line);
     return true;
   }
-  function leaveCapture(){dropCapture();view.phase='name';render();$('#pq-pn')?.focus();}
+  function leaveCapture(){
+    dropCapture();
+    if(view.recap){view.phase='draft';view.open='product';render();$('[data-recap] input')?.focus();return;}
+    view.phase='name';render();$('#pq-pn')?.focus();
+  }
   async function sendCapture(){
     const c=view.capture;if(!c||c.sending)return;
     // 만드는 사이에 닫았거나, 다른 캡처를 골랐거나, 이름 적기로 돌아갔으면 보내지 않는다(번호가 넘어간다).
@@ -645,7 +655,8 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
       }
     }catch{/* 그림을 만들지 못했다(메모리 부족 같은 것). 보던 캡처는 그대로 두고 다시 누를 수 있게 한다 */if(mine()){c.sending=false;captureBad();}return;}
     // 의뢰서의 주소를 보내는 주소와 맞춘다. 막힌 주소를 버리고(「주소가 없어요」) 캡처로 읽으면 버린 주소가 접수되지 않게(12-15 설계 검토).
-    dropCapture();const url=view.failed?.url||'';a.pageUrl=url;startRead(url,{captures});
+    // 초안에서 다시 읽는 캡처는 읽기가 된 뒤에만 주소를 바꾼다(finishRead). 막히면 초안이 그대로여야 한다.
+    dropCapture();const url=view.recap||view.failed?.url||'';if(!view.recap)a.pageUrl=url;startRead(url,{captures});
   }
 
   // ── 파일 ──
@@ -701,10 +712,10 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   }
   function openPart(id){
     if(view.phase!=='draft'||!parts().includes(id))return;
-    stopListen();view.sheet=false;view.open=id;view.pick=id==='product'?null:value[id]();view.reUrl=null;view.lineCustom=lineFromAnswer();view.endDraft=id==='end'?clip(a.endLine,40):null;render();
+    stopListen();view.sheet=false;view.open=id;view.pick=id==='product'?null:value[id]();view.reUrl=null;view.recap='';view.lineCustom=lineFromAnswer();view.endDraft=id==='end'?clip(a.endLine,40):null;render();
     const on=$('.ch .it.on')||$('.ch [data-close]');on?.focus({preventScroll:false});on?.scrollIntoView?.({block:'nearest'});
   }
-  function closePart(){const id=view.open;view.open=null;view.pick=null;view.lineCustom=lineFromAnswer();view.endDraft=null;stopListen();render();$(`.rail [data-open="${id}"]`)?.focus({preventScroll:true});}
+  function closePart(){const id=view.open;view.open=null;view.pick=null;view.recap='';view.lineCustom=lineFromAnswer();view.endDraft=null;stopListen();render();$(`.rail [data-open="${id}"]`)?.focus({preventScroll:true});}
   function applyPick(){
     const id=view.open;if(!id||id==='product'){closePart();return;}
     let v=view.pick;if(id==='line'&&v!=='custom')v=+v;
@@ -730,7 +741,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     saveSoon();render();
   }
   const firstEmpty=()=>{const m=missing();return m[0]==='name'?'#pq-nm':m[0]==='contact'?'#pq-ct':m[0]==='rights'?'#pq-rt':m[0]==='consent'?'#pq-ok':'.sh-send';};
-  function openSheet(){if(view.open){view.open=null;view.pick=null;stopListen();}view.sheet=true;view.miss=false;view.contactBad=false;view.sendError='';render();$(firstEmpty())?.focus({preventScroll:true});}
+  function openSheet(){if(view.open){view.open=null;view.pick=null;view.recap='';stopListen();}view.sheet=true;view.miss=false;view.contactBad=false;view.sendError='';render();$(firstEmpty())?.focus({preventScroll:true});}
   function closeSheet(){if(view.sending)return;view.sheet=false;view.miss=false;render();$('.rail .send')?.focus({preventScroll:true});}
   function refreshNeed(){
     if(!view.miss)return;const ms=missing();
@@ -811,7 +822,10 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     if(d.noaddr!==undefined){view.failed=null;view.askError='';view.phase='name';render();$('#pq-pn')?.focus();return;}
     if(d.toask!==undefined){view.failed=null;view.askError='';view.nameMiss=false;view.phase='ask';render();$('#pq-url')?.focus();return;}
     if(d.stopread!==undefined){if(view.reading){view.reading.stopped=true;view.reading.ctrl.abort();}return;}
-    if(d.reread!==undefined){const raw=String(view.reUrl??a.pageUrl??'').trim(),url=startUrlOf(raw);if(!url){toast(t('주소를 확인해 주세요. 예) https://smartstore.naver.com/…'));$('[data-pf="url"]')?.focus();return;}view.open=null;startRead(url);return;}
+    if(d.reread!==undefined){const raw=String(view.reUrl??a.pageUrl??'').trim(),url=startUrlOf(raw);if(!url){toast(t('주소를 확인해 주세요. 예) https://smartstore.naver.com/…'));$('[data-pf="url"]')?.focus();return;}
+      // 늘 막는 쇼핑몰(captureFirst)은 초안에서도 읽기를 기다리지 않는다. 초안은 그대로 두고 주소 줄 바로 아래에 캡처 입구를 세운다.
+      if(captureFirst(url)){view.reUrl=raw;view.recap=url;render();say(`${t('이 페이지는 바깥에서 읽는 것을 막아 두었습니다.')} ${t(CAPTURE_HOW)}`);$('[data-recap] input')?.focus();return;}
+      view.open=null;startRead(url);return;}
     if(d.rm!==undefined)return removeFile(d.rm);
     if(d.capview!==undefined)return hideLine(el,event.clientY);
     if(d.capgo!==undefined)return sendCapture();
@@ -863,7 +877,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   host.addEventListener('contextmenu',event=>{const el=event.target.closest('.row[data-open]');if(!el)return;event.preventDefault();openCtx(event.clientX,event.clientY,el.dataset.open);});
   // 컴퓨터에서는 캡처한 그림을 바로 붙여 넣는다. 글이 함께 든 붙여 넣기(엑셀 칸 같은 것)는 글 칸의 일이라 건드리지 않는다.
   function onPaste(event){
-    if(closed||!['ask','name','capture'].includes(view.phase))return;
+    if(closed||!['ask','name','capture'].includes(view.phase)&&!(view.phase==='draft'&&view.open==='product'&&view.recap))return;
     const data=event.clipboardData,file=[...(data?.files||[])].find(item=>item.type.startsWith('image/'));
     if(!file||[...data.types].includes('text/plain'))return;
     event.preventDefault();pickCapture(file);

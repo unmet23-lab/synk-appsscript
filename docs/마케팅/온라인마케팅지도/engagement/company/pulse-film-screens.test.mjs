@@ -564,9 +564,18 @@ test('photo order: hidden parts leave only on send, and the photo draft promises
   const draft=read('request-draft.mjs'),backend=read('request-backend.mjs');
   assert.ok(draft.includes("const parts=()=>isPhoto()?PARTS.filter(id=>id!=='sound'&&id!=='end'):PARTS;"),'photo drafts have no sound or end-screen part');
   assert.ok(draft.includes("t('담당자가 이 초안을 보고 첫 장과 확정 금액을 연락받을 곳으로 보내 드립니다."),'the photo send sheet promises the first photo, not two directions');
-  assert.ok(draft.includes("t('{why} 초안은 그대로입니다.',{why:reasonText(reason,true)})"),'a failed re-read inside a draft does not ask to start over with the name');
+  assert.ok(draft.includes("t('{why} 초안은 그대로입니다.',{why:mode==='capture'?shotSay||reasonText(shotReason,true):reasonText(reason,true)})"),'a failed re-read inside a draft does not ask to start over with the name');
   assert.ok(backend.includes('body:{answers:answersForServer(values,{draft:true}),step}'),'the public draft save keeps hidden parts');
   assert.ok(backend.includes("async save(values){await act('request_save',{answers:answersForServer(values)});}"),'the room save writes the answers staff read, so it follows the send rules');
   assert.equal((backend.match(/answersForServer\(values,\{draft:true\}\)/g)||[]).length,1,'only the public draft keeps hidden parts');
   assert.equal((backend.match(/answersForServer\(values\)/g)||[]).length,3,'the room save and both submits use the send rules');
+});
+
+// 195 핵심 검수: 마우스를 올린 단추의 글자가 바탕에 묻히지 않는다. 흰 알약의 밝은 바탕 규칙이 흰 글자 단추(공유하기, 이미 받은 뒤의 단추)에 닿지 않아야 한다.
+test('the light hover of the white pills never reaches a button with white letters',()=>{
+  const css=read('film.css'),hover=[...css.matchAll(/([^{}]+):hover\{background:(#F2F6FB|#EEF3FA)\}/g)].map(([,selector])=>selector.split(',').at(-1).trim());
+  assert.ok(hover.length>=4,'밝은 hover 규칙이 있다');
+  assert.ok(hover.includes('.sx-watch:not([data-got]) .sx-gets .sx-go:not(.sx-share-btn)'),'납품 칸의 공유하기 단추는 빠져 있다');
+  assert.match(css,/\.sx-watch\[data-got\] \.sx-gets \.sx-go:not\(\.is-gap\):hover/);
+  assert.match(css,/:is\(\.sx-room-media,\.sx-watch-film\)>\.empty-visual \.button\{background:#fff;border-color:transparent;color:var\(--sky-navy\)\}/,'링크로만 준 파일의 판은 방과 영상 화면에서 같은 단추다');
 });

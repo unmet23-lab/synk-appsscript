@@ -142,6 +142,35 @@ test('first-screen pictures behind later pages are attached only when the visito
   assert.ok(home.includes('const warmAll=()=>{if(hold)return;if(slowData())warm(current);else hydrate(host);};'),'느리지 않은 연결은 load 뒤 쉴 때 다 붙이고, 느린 연결은 지금 쪽 둘레만 붙인다');
 });
 
+// 12-16 1쪽 초안 예시: 첫 그림과 대역을 나누지 않고, 받지 못한 그림을 빈칸으로 보여 주지 않는다.
+test('1쪽 예시는 보이는 그림이 온 뒤에 다음 그림을 한 장씩 부르고, 다 받은 그림으로만 넘긴다',async t=>{
+  const {mountShots,entryView}=await import('./public/pulse-app/film-home.mjs');
+  t.mock.timers.enable({apis:['setInterval']});
+  // 브라우저처럼: src를 붙이면 complete가 내려가고, 다 오거나(load) 깨지면(error) 다시 선다.
+  const shot=i=>{const on=new Set(i?[]:['is-on']),handlers={},img={dataset:i?{src:`./${i}.webp`}:{},complete:!!i,naturalWidth:0,asked:!i,
+      set src(_value){img.asked=true;img.complete=false;},removeAttribute(name){if(name==='data-src')delete img.dataset.src;},
+      classList:{toggle:(name,state)=>state?on.add(name):on.delete(name)},addEventListener(type,fn){(handlers[type]??=[]).push(fn);},
+      done(width=540){img.complete=true;img.naturalWidth=width;for(const fn of handlers[width?'load':'error']||[])fn();},get on(){return on.has('is-on');}};return img;};
+  const make=()=>{const shots=[0,1,2,3].map(shot),said=[];return {shots,said,set:mountShots(shots,{onShow:i=>said.push(i)}),asked:()=>shots.map(img=>img.asked?1:0).join(''),now:()=>shots.findIndex(img=>img.on)};};
+  const one=make();one.set.play();
+  assert.equal(one.asked(),'1000','첫 그림이 오는 동안에는 다른 그림을 부르지 않는다');
+  t.mock.timers.tick(5600);assert.equal(one.asked(),'1000');assert.equal(one.now(),0);
+  one.shots[0].done();assert.equal(one.asked(),'1100','첫 그림이 오면 다음 한 장만 부른다');
+  t.mock.timers.tick(5600);assert.equal(one.now(),0,'아직 오지 않은 그림으로 넘기지 않는다');assert.deepEqual(one.said,[],'장면 글도 보던 그림의 것 그대로다');
+  one.shots[1].done();t.mock.timers.tick(2800);assert.equal(one.now(),1);assert.deepEqual(one.said,[1]);assert.equal(one.asked(),'1110','넘어간 뒤에 그다음 한 장을 부른다');
+  // 셋째 그림이 깨졌으면 그 자리를 건너 넷째 그림으로 간다.
+  one.shots[2].done(0);t.mock.timers.tick(2800);assert.equal(one.now(),1);assert.equal(one.asked(),'1111');
+  one.shots[3].done();t.mock.timers.tick(2800);assert.equal(one.now(),3);t.mock.timers.tick(2800);assert.equal(one.now(),0);assert.deepEqual(one.said,[1,3,0]);
+  assert.equal(one.shots.filter(img=>img.on).length,1,'보이는 그림은 늘 한 장이다');
+  one.set.pause();t.mock.timers.tick(28000);assert.equal(one.now(),0,'쪽을 떠나면 멈춘다');
+  // 화면이 사라진 뒤에 첫 그림이 와도 더 부르지 않는다.
+  const gone=make();gone.set.play();gone.set.stop();gone.shots[0].done();t.mock.timers.tick(5600);assert.equal(gone.asked(),'1000');gone.set.play();t.mock.timers.tick(5600);assert.equal(gone.now(),0);
+  mountShots([]).play();
+  // 가까이 온 쪽의 그림을 한꺼번에 붙이는 길(hydrate)은 이 네 장을 건너뛴다.
+  assert.ok(read('film-home.mjs').includes("if(img.closest?.('[data-draft-shot]'))continue;"));
+  assert.match(entryView({}),/<div class="sx-draft-shot" data-draft-shot><img src="[^"]+"[^>]* class="is-on">(?:<img data-src="[^"]+"[^>]*>){3}<\/div>/);
+});
+
 // 브라우저처럼: src를 붙이면 readyState 0. 창의 load를 흉내 낸다.
 const fakeVideo=()=>{const attrs=new Map(),handlers={};let src='';
   return {muted:false,playsInline:false,loop:false,preload:'',poster:'',paused:true,currentTime:0,readyState:0,duration:12.33,seeking:false,buffered:{length:0,start:()=>0,end:()=>0},

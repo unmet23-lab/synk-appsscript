@@ -1801,7 +1801,10 @@ html.has-dp-sheet{overflow:hidden}
 .sx-watch-film:not(.is-other)>video{object-fit:cover}
 .sx-watch-film video{cursor:pointer}
 .sx-watch-film>.sx-dr-zoom{display:block;width:100%;height:100%;cursor:zoom-in}
-.sx-watch-film>.empty-visual{display:grid;place-items:center;height:100%;padding:24px;background:none;text-align:center;color:#fff}
+/* 링크로만 준 파일: 방과 영상 화면이 같은 모습이다(옛 앱의 베이지 카드가 하늘 방에 서지 않게) */
+:is(.sx-room-media,.sx-watch-film)>.empty-visual{display:grid;place-items:center;height:100%;min-height:0;padding:24px;border-radius:0;background:none;text-align:center;font-size:15px;color:#fff}
+:is(.sx-room-media,.sx-watch-film)>.empty-visual .small{color:rgba(255,255,255,.82)}
+:is(.sx-room-media,.sx-watch-film)>.empty-visual .button{background:#fff;border-color:transparent;color:var(--sky-navy)}
 .sx-watch-film>.sx-watch-still{position:absolute;inset:0;object-fit:cover;pointer-events:none;transition:opacity .45s ease,visibility 0s}
 .sx-watch-film.has-frame>.sx-watch-still{opacity:0;visibility:hidden;transition:opacity .45s ease,visibility 0s .45s}
 .sx-watch-tag{position:absolute;z-index:2;left:14px;top:14px;max-width:calc(100% - 28px);padding:5px 12px;border-radius:999px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#fff;font-size:13px;font-weight:800;line-height:1.4;color:var(--sky-navy);pointer-events:none}
@@ -1927,10 +1930,12 @@ html.is-dr-idle .sx-watch-film video{cursor:none}
 .sx-watch[data-got] .sx-gets .sx-go{background:var(--sky-sec);color:#fff;box-shadow:inset 0 0 0 1px var(--sky-line)}
 .sx-watch:not([data-got]) .sx-room-side-foot .sx-go.sx-receipt{background:var(--sky-sec);color:#fff;box-shadow:inset 0 0 0 1px var(--sky-line)}
 /* 다시 납품한 뒤의 앞 파일: 접어 두고, 펼쳐도 흰 단추는 지금 묶음에만 있다 */
-.sx-gets-old>:is(ul,.sx-deliver-guide){margin-top:12px}
+.sx-gets-old>:is(ul,.sx-deliver-guide,[data-deliver-guide]){margin-top:12px}
+/* 옛 납품 방의 파일 줄은 휴대폰에서도 이름 왼쪽, 받기 오른쪽이다(가운데로 쌓이면 줄마다 두 칸이 된다). */
+.sx-delivery .sx-files li.delivery{flex-direction:row;align-items:center}
 .sx-watch .sx-gets .sx-gets-old .sx-go{background:var(--sky-sec);color:#fff;box-shadow:inset 0 0 0 1px var(--sky-line)}
 /* 마우스를 올렸을 때: 흰 단추는 옅은 흰빛, 어두운 단추는 짙은 남색이다 — 방의 공통 hover가 흰 글자 단추를 흰 바탕으로 바꾸거나 남색 글자 단추를 남색 바탕으로 바꾸지 않게(12-05 검수). */
-@media (hover:hover){.sx-watch:not([data-got]) .sx-gets .sx-go:hover{background:#F2F6FB}.sx-watch:not([data-got]) .sx-gets .sx-gets-old .sx-go:hover,.sx-watch[data-got] .sx-gets .sx-go:hover,.sx-watch:not([data-got]) .sx-room-side-foot .sx-go.sx-receipt:hover{background:rgba(8,30,62,.6)}}
+@media (hover:hover){.sx-watch:not([data-got]) .sx-gets .sx-go:not(.sx-share-btn):hover{background:#F2F6FB}.sx-watch:not([data-got]) .sx-gets .sx-gets-old .sx-go:hover,.sx-watch[data-got] .sx-gets .sx-go:not(.is-gap):hover,.sx-watch:not([data-got]) .sx-room-side-foot .sx-go.sx-receipt:hover{background:rgba(8,30,62,.6)}}
 .sx-watch .sx-deliver-foot{margin:0;font-size:15px;line-height:1.55;color:var(--sx-dim)}
 .sx-watch .sx-deliver-links{display:flex;flex-wrap:wrap;gap:4px 22px;margin:-6px 0 0}
 .sx-watch .sx-deliver-links .sx-quiet{min-height:40px;font-size:15px}
@@ -3092,6 +3097,8 @@ html.view-share #main .sx-share-pill,html.view-share #main .sx-share-media-meta 
    움직임은 글이 살짝 떠오르는 것과 작품이 도는 것뿐이다.
    하늘 겉 규칙(.sx-home …)은 ?look=sky 비교용으로 남아 있어, 이 묶음은 모두 .sx-home.is-book으로 한 단계 높게 덮는다. */
 .sx-home.is-book{--bk-ink:#0a0a0a;--bk-soft:#6b6b6b;--bk-line:rgba(10,10,10,.14);--bk-pad:clamp(20px,5vw,72px);--bk-bar:64px;--bk-top:clamp(36px,7vh,80px);--bk-foot:clamp(48px,8vh,88px);--bk-solid:#0a0a0a;--bk-on-solid:#fff;--bk-mix:'SX Latin','SYNK Sans',system-ui,sans-serif;--bk-serif:'Noto Serif KR','SX Name',serif;--sx-ink:#0a0a0a;--sx-dim:#4b4b4b;--sx-faint:#8a8a8a;--sx-rule:rgba(10,10,10,.14);--d-ok:#0a0a0a;--d-warn:#b42318;--d-line:rgba(10,10,10,.24);--d-fill:transparent;--d-sec:#f3f3f3;color:#0a0a0a;color-scheme:light}
+/* 글줄 끝(12-16): 마지막 줄에 한 낱말만 떨어지지 않게 고르게 꺾는다. 물려받는 값이라 한 줄로 서는 이름(white-space:nowrap)과 제목(balance)은 제 규칙 그대로다. */
+.sx-home.is-book{text-wrap:pretty}
 .sx-home.is-book .sx-reel{background:#fff}
 /* 머리: 흰 띠에 먹색 로고, 아래 1px 줄. 쪽이 그 밑으로 지나간다. */
 .sx-home.is-book .sx-top{left:0;right:0;top:0;justify-content:flex-start;gap:clamp(28px,3.2vw,52px);height:var(--bk-bar);padding:0 var(--bk-pad);background:#fff;box-shadow:inset 0 -1px 0 rgba(10,10,10,.14);color:#0a0a0a;transition:background-color .35s cubic-bezier(.22,1,.36,1),color .35s cubic-bezier(.22,1,.36,1),box-shadow .35s}
@@ -3624,11 +3631,12 @@ html:lang(en) .sx-home.is-book .sx-end .sx-ln:last-child{display:block}
 .sx-home.is-book .sx-svc-faces img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 14%}
 .sx-home.is-book .sx-svc-cast .sx-promise-link{font-size:13px}
 /* 3쪽 세 번 확인의 첫 판: 방향 두 안(같은 ONDO 예시의 리넨 · 바 컷). 그림 아래에 안 이름과 한 줄. */
-.sx-home.is-book .sx-pane-dirs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto minmax(0,1fr);gap:14px 16px;padding:clamp(24px,3vw,44px);background:#fff;box-shadow:inset 0 0 0 1px var(--bk-line)}
+.sx-home.is-book .sx-pane-dirs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto minmax(0,1fr) auto;gap:14px 16px;padding:clamp(24px,3vw,44px);background:#fff;box-shadow:inset 0 0 0 1px var(--bk-line)}
 .sx-home.is-book .sx-pane-dirs .sx-pane-tag{grid-column:1/-1}
-.sx-home.is-book .sx-pane-dirs figure{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:12px;min-height:0;margin:0}
+/* 두 안이 사진 줄과 글 줄을 함께 쓴다(subgrid). 한쪽 설명이 한 줄 길어도 사진 끝과 이름이 나란히 선다. subgrid를 모르는 브라우저는 앞 선언대로 제 칸 안에서 나눈다. */
+.sx-home.is-book .sx-pane-dirs figure{grid-row:span 2;display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-rows:subgrid;gap:12px;min-height:0;margin:0}
 .sx-home.is-book .sx-pane-dirs img{display:block;width:100%;height:100%;min-height:0;object-fit:cover;background:#ececec}
-.sx-home.is-book .sx-pane-dirs figcaption{display:grid;gap:3px;font-size:13px;line-height:1.55;color:var(--sx-dim)}
+.sx-home.is-book .sx-pane-dirs figcaption{display:grid;align-content:start;gap:3px;font-size:13px;line-height:1.55;color:var(--sx-dim)}
 .sx-home.is-book .sx-pane-dirs figcaption b{font-size:16px;font-weight:700;letter-spacing:-.02em;color:var(--bk-ink)}
 .sx-home.is-book .sx-pane-dirs .sx-pane-at{font-size:13px}
 /* 넓은 창: 2쪽은 왼쪽에 제목과 짧은 글, 얼굴 한 줄만 서서 목록 칸을 넓혀 줄이 덜 꺾이게 한다(영어와 낮은 노트북에서 쪽이 창을 넘었다). 진행 여섯 줄은 줄 간격을 줄인다. */

@@ -131,7 +131,8 @@ test('the first screen’s third page fetches the model scenes with their large 
   }
   // 12-04 하늘 2판: 3쪽 판의 폭은 520px, 높이는 창 높이에서 위아래 여백을 뺀 값이다.
   assert.equal(HOME_SCENE_SIZES,'(max-width:820px) max(68.1vw,22.4vh), (max-aspect-ratio:1/1) max(68.1vw,22.4vh), max(354px,50.9vh)');
-  assert.ok(read('film-home.mjs').includes("for(const img of node.querySelectorAll('img[data-src]')){if(img.dataset.srcset){img.srcset=img.dataset.srcset;img.removeAttribute('data-srcset');}img.src=img.dataset.src;img.removeAttribute('data-src');}"),'the set goes on before the src, so a high-density screen fetches only the large cut');
+  // 예시 장면 그림은 제 차례에 mountShots가 싣는다(건너뛰는 조건 한 줄). 여기서 지키는 것은 차례다 — 큰 그림 주소(srcset)가 src보다 먼저 붙는다.
+  assert.match(read('film-home.mjs'),/for\(const img of node\.querySelectorAll\('img\[data-src\]'\)\)\{(?:if\([^{}]*\)continue;)?if\(img\.dataset\.srcset\)\{img\.srcset=img\.dataset\.srcset;img\.removeAttribute\('data-srcset'\);\}img\.src=img\.dataset\.src;img\.removeAttribute\('data-src'\);\}/,'the set goes on before the src, so a high-density screen fetches only the large cut');
 });
 
 test('the request form: customer photos, my-model pictures and the example pictures before a business is chosen keep to their pixels',()=>{
