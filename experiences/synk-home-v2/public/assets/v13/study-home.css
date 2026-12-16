@@ -240,5 +240,11 @@ html[lang="en"] .sh-dues .u{white-space:normal;line-height:1.35}
   .sh-tbl thead th,.sh-tbl th.r,.sh-tbl td.r{white-space:normal}
   .sh-tbl tbody th a{overflow-wrap:anywhere}
   .sh-tbl thead th:last-child,.sh-tbl td:last-child{padding-left:10px}
+  /* 영어는 「Wonkwan/g」처럼 낱말 한가운데가 끊기지 않게, 글자와 칸 여백을 조금 줄여 가장 긴 낱말(Undergraduate)이 통째로 들어가게 한다(320에서 표 최소 폭 268px) */
+  html[lang="en"] .sh-tbl tbody th a{overflow-wrap:break-word;font-size:14px}
+  html[lang="en"] .sh-tbl td.r{font-size:14px}
+  html[lang="en"] .sh-tbl .d{font-size:13px}
+  html[lang="en"] .sh-tbl tbody th,html[lang="en"] .sh-tbl td,html[lang="en"] .sh-tbl thead th{padding-right:6px}
+  html[lang="en"] .sh-tbl thead th:last-child,html[lang="en"] .sh-tbl td:last-child{padding-left:8px;padding-right:0}
 }
 @media (prefers-reduced-motion:reduce){.sh-steps img,.sh-stage img{transition:none}}
