@@ -84,6 +84,73 @@
       "삭제시각": "2026-12-16T05:27:36+09:00",
       "삭제확인": "oEmbed 404, 답글 2132510529025613886도 삭제(404)",
       "삭제승인": "유호님 2026-12-16 「리벳은 지금 올려 · 그리고 전 버전은 전부 삭제해도 좋아」"
+    },
+    {
+      "계정": "pulse-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-16T11:01:24+09:00",
+      "주소": "https://www.youtube.com/shorts/PoSKroHaNH0",
+      "게시물ID": "PoSKroHaNH0",
+      "방법": "ego-browser · Profile 7(SYNK PULSE @synkpulse · UCvCOJtdC-JgotRgAsbdNFBg) · 게시/11-ep01-jaydenB-master/video.mp4(제이든 B 정본판 11, 30.00s) · 공식게시_문구표_글로벌영문.json 문구 그대로 · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200(SYNK PULSE), Studio 수정 화면에서 AI 사용 예와 공개 재확인",
+      "승인": "유호님 2026-12-16 「오케이 추천안대로 가자」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "lab-ca-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-16T11:06:40+09:00",
+      "주소": "https://www.youtube.com/shorts/fDB0m2jKcf0",
+      "게시물ID": "fDB0m2jKcf0",
+      "방법": "ego-browser · Profile 7(NOCTIN @noctin_synk · UCtw3xrupij61YVBR_IgBVUQ) · 게시/11-ep01-jaydenB-master/video.mp4(제이든 B 정본판 11, 30.00s) · 공식게시_문구표_글로벌영문.json 문구 그대로 · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200(NOCTIN), Studio 수정 화면에서 AI 사용 예와 공개 재확인",
+      "승인": "유호님 2026-12-16 「오케이 추천안대로 가자」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "pulse-instagram",
+      "상태": "게시됨",
+      "시각": "2026-12-16T11:10:57+09:00",
+      "주소": "https://www.instagram.com/synkpulse/reel/Dg_f--CBapn/",
+      "게시물ID": "Dg_f--CBapn",
+      "방법": "ego-browser · Profile 21(@synkpulse) · 게시/11-ep01-jaydenB-master/video.mp4(제이든 B 정본판 11, 30.00s) · 공식게시_문구표_글로벌영문.json 문구 그대로 · 9:16 Original 릴스 · 커스텀 커버 · Add AI label 켬 · Facebook 교차 공유 끔",
+      "확인": "@synkpulse/reels/ 맨 앞 노출, 게시물 화면에 AI content 표시 확인",
+      "승인": "유호님 2026-12-16 「오케이 추천안대로 가자」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "pulse-tiktok",
+      "상태": "게시됨",
+      "시각": "2026-12-16T11:17:17+09:00",
+      "주소": "https://www.tiktok.com/@synkpulse/video/7719720175964048641",
+      "게시물ID": "7719720175964048641",
+      "방법": "ego-browser · Profile 7(@synkpulse TikTok Studio) · 게시/11-ep01-jaydenB-master/video.mp4(제이든 B 정본판 11, 30.00s) · 공식게시_문구표_글로벌영문.json 문구 그대로 · AI 생성 콘텐츠 라벨 켬 · 전체 공개(모두) · 표지는 자동 첫 장면",
+      "확인": "Studio 목록 00:30 · 모두, 공개 영상 쪽 statusCode 0 · privateItem false · aigcLabelType 1",
+      "승인": "유호님 2026-12-16 「오케이 추천안대로 가자」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "pulse-facebook",
+      "상태": "게시됨",
+      "시각": "2026-12-16T11:10:09+09:00",
+      "주소": "https://www.facebook.com/reel/1729576745414363/",
+      "게시물ID": "1729576745414363",
+      "방법": "ego-browser · Profile 5(SYNK PULSE Business Suite asset_id=1376159468922910) · 게시/11-ep01-jaydenB-master/video.mp4(제이든 B 정본판 11, 30.00s) · 공식게시_문구표_글로벌영문.json 문구 그대로 · Facebook 단독 릴스 · 커스텀 커버 · Instagram 교차 공유 없음 · AI 레이블 켬",
+      "확인": "Business Suite 게시됨 목록(0:30)과 릴스 주소 확인. AI 레이블은 게시 뒤 릴스 수정에서 켜 저장했고 새로 고친 뒤 스위치 켬 재확인",
+      "승인": "유호님 2026-12-16 「오케이 추천안대로 가자」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "pulse-x",
+      "실계정": "yuhobuilds-x",
+      "상태": "게시됨",
+      "시각": "2026-12-16T11:22:29+09:00",
+      "주소": "https://x.com/synk_pulse/status/2133024909396000884",
+      "게시물ID": "2133024909396000884",
+      "방법": "ego-browser · Profile 7(@synk_pulse) · 게시/11-ep01-jaydenB-master/video.mp4(제이든 B 정본판 11, 30.00s) · 공식게시_문구표_글로벌영문.json 문구 그대로 · Made with AI 켬 · 캐스팅북 답글(커버 첨부) 2133025431502921769",
+      "확인": "본문과 답글 모두 비로그인 oEmbed HTTP 200, 타임라인 노출과 본문 Made with AI 표시 확인",
+      "승인": "유호님 2026-12-16 「오케이 추천안대로 가자」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
     }
   ]
 }
