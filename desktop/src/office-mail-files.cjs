@@ -136,11 +136,39 @@ function extract(bytes,options={}){
   queue=next.catch(()=>{});
   return next;
 }
-async function read(bytes,{mime,signal}){
+// Worker receives just the attachment, never the mailbox credentials.
+// The parser loads no external resources or Office applications.
+async function documentText(bytes,kind,signal){
+  if(signal.aborted||!['hwp','hwpx','doc','docx','xls','xlsx'].includes(kind))return miss();
+  const {Worker}=require('node:worker_threads');
+  const worker=new Worker(require.resolve('./office-mail-document-reader.cjs'),{
+    workerData:{bytes:Uint8Array.from(bytes),kind},env:{},execArgv:[],stdout:true,stderr:true,
+    resourceLimits:{maxOldGenerationSizeMb:96,maxYoungGenerationSizeMb:16,stackSizeMb:3}
+  });
+  const stop=AbortSignal.any([signal,AbortSignal.timeout(5000)]);
+  return new Promise(resolve=>{
+    let closed=false;
+    const finish=result=>{
+      if(closed)return;
+      closed=true;
+      stop.removeEventListener('abort',abort);
+      worker.terminate().catch(()=>{});
+      resolve(result);
+    };
+    const abort=()=>finish(miss());
+    worker.once('message',result=>finish(stop.aborted?miss():result));
+    worker.once('error',abort);
+    worker.once('exit',abort);
+    stop.addEventListener('abort',abort,{once:true});
+    if(stop.aborted)abort();
+  });
+}
+async function read(bytes,{mime,signal,kind}){
   if(signal?.aborted||!Buffer.isBuffer(bytes)||bytes.length<8||bytes.length>4*1024*1024)return miss();
   try{
     const timeout=AbortSignal.timeout(19000);
     const stop=signal?AbortSignal.any([signal,timeout]):timeout;
+    if(kind)return await documentText(bytes,kind,stop);
     const pdf=mime==='application/pdf';
     const valid=pdf?bytes.subarray(0,5).toString('latin1')==='%PDF-'&&bytes.subarray(-1024).includes('%%EOF'):
       mime==='image/png'?bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a'&&images.singlePng(bytes):

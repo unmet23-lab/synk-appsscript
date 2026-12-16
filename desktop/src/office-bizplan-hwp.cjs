@@ -284,4 +284,4 @@ function hwpDocument(buf,{maxChars=200000}={}){
   for(let i=0;i<count;i++)readSection(unpack(sections.get('section'+i)),budget,paragraphs);
   return {paragraphs,guides:[]};
 }
-module.exports={hwpDocument};
+module.exports={hwpDocument,compound};

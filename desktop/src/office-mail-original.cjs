@@ -175,15 +175,15 @@ async function originals({groups,provider,access,fetch,signal,check:active,plan,
     row.files={total:list.length,read:0,review:list.length,texts:[]};
     const parts=[];
     let remaining=6*1024*1024;
-    for(const {mime,body} of list){
+    for(const {mime,body,kind,filename} of list){
       if(!slots||parts.length===3)break;
-      if(!body||!['application/pdf','image/png','image/jpeg'].includes(mime)||
+      if(!body||(!kind&&!['application/pdf','image/png','image/jpeg'].includes(mime))||
         !Number.isSafeInteger(body.size)||body.size<8||body.size>4194304)continue;
       const n=typeof body.data==='string'?body.data.length:0;
       if(n>inlineLeft||body.size>bytes||body.size>remaining)continue;
       remaining-=body.size;bytes-=body.size;
       inlineLeft-=n;slots--;
-      parts.push({mimeType:mime,body,headers:[{name:'Content-Disposition',value:'attachment'}]});
+      parts.push({mimeType:mime,body,filename,headers:[{name:'Content-Disposition',value:'attachment'}]});
     }
     if(parts.length)queued.push({row,payload:{mimeType:'multipart/mixed',parts}});
   }

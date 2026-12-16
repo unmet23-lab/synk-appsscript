@@ -119,7 +119,12 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
         if(operation.controller.signal.aborted||all[p]?.id!==old?.id)throw fail('MAIL_CHANGED');
         if(old&&(old.subject!==result.subject||old.address.toLowerCase()!==result.address.toLowerCase()))throw fail('MAIL_CHANGED');
         // A successful reconnection replaces the generation. Old queued tasks cannot read a fresh grant.
-        all[p]={...result,clientId:client.id,id:randomUUID(),lineage:old?.lineage||old?.id||randomUUID(),reconnect:false};
+        const id=randomUUID();
+        // The verified mailbox is unchanged. Keep its existing report namespace
+        // in this same vault write, never an id used to authorize a request.
+        const reportId=old?.reportId??old?.id??id;
+        if(!goodId(reportId))throw fail('MAIL_STORAGE');
+        all[p]={...result,clientId:client.id,id,reportId,lineage:old?.lineage||old?.id||randomUUID(),reconnect:false};
         return ()=>{advanceBindings(member(a));if(old)invalidate(old.id);};
       });
       return {ok:true};
@@ -133,10 +138,11 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
       return {ok:true};
     }catch(e){return problem(e);}
   }
-  async function bindings(a){
+  async function bindings(a,forReport=false){
     await guard(a);
     const all=await serialize(()=>links(a));await guard(a);
-    return providers.filter(p=>all[p]).map(provider=>({provider,id:all[provider].id,lineage:all[provider].lineage||all[provider].id}));
+    return providers.filter(p=>all[p]).map(provider=>({provider,id:all[provider].id,lineage:all[provider].lineage||all[provider].id,
+      ...(forReport===true?{reportId:all[provider].reportId??all[provider].id}:{})}));
   }
   async function getGrant(a,b,conf) {
     await guard(a);const g=(await serialize(()=>links(a)))[b.provider];
@@ -416,11 +422,12 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
   // 보고는 답장용 recentInbox와 달리 자동 메일과 보낸 편지도 읽는다.
   // 이 손잡이는 본체 안에서만 쓰며 연결이 바뀌면 새 계정으로 넘어가지 않는다.
   async function briefScope(a){
-    const version=bindingState(member(a)), selected=await bindings(a);
+    const version=bindingState(member(a)), selected=await bindings(a,true);
     const current=()=>present(a)&&!version.controller.signal.aborted&&selected.every(b=>!revoked.has(b.id));
     const check=()=>{if(!current())throw fail('MAIL_CHANGED');};
     check();
-    const key=JSON.stringify(selected.map(b=>[b.provider,b.id]));
+    if(selected.some(b=>!goodId(b.reportId)))throw fail('MAIL_STORAGE');
+    const key=JSON.stringify(selected.map(b=>[b.provider,b.reportId]));
     async function collect({after,before,asOf,mode,since,files=false}){
       if(!selected.length)throw fail('MAIL_CONNECT');
       const conf=await clients();
@@ -434,7 +441,11 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
           if(['NOT_ALLOWED','AUTH_CHANGED','MAIL_CHANGED'].includes(e.code))throw e;
           return [{provider,folder:'all',items:[],error:problem(e).code}];
         }
+        const history=mode==='history'&&provider==='gmail'&&!!before;
         const pair=await Promise.all(['inbox','sent'].map(async folder=>{
+          // Only seed old outgoing messages. Read replies (including archived
+          // ones) by following those conversations through the report time.
+          if(history&&folder==='inbox')return {provider,folder,items:[]};
           const items=[];
           let cursor=null;
           const plan={terms:[],from:'',after,before,folder,provider:'all',attachment:''};
@@ -472,12 +483,12 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
           const threads=new Set(pair[0].items.filter(m=>Date.parse(m.date)>=since).map(m=>m.thread));
           for(const g of pair)g.items=g.items.filter(m=>threads.has(m.thread));
         }
-        if(!before && ['all','urgent','reply'].includes(mode)){
+        if(history||!before && ['all','urgent','reply'].includes(mode)){
           await getGrant(a,b,conf[provider]);check();
           const bodyMs=provider==='gmail'?inboxMs+90_000:inboxMs;
           const bodyStop=AbortSignal.any([version.controller.signal,AbortSignal.timeout(bodyMs)]);
           const recheck=async()=>{await guard(a);check();await getGrant(a,b,conf[provider]);check();};
-          await readOriginals({groups:pair,provider,access:login.access,fetch,check,recheck,signal:bodyStop,plan:{after,before,asOf,...(mode==='urgent'&&Number.isSafeInteger(since)?{since}:{})},
+          await readOriginals({groups:pair,provider,access:login.access,fetch,check,recheck,signal:bodyStop,plan:{after,before:history?'':before,asOf,...(mode==='urgent'&&Number.isSafeInteger(since)?{since}:{})},
             ...(files&&provider==='gmail'&&(mode==='all'||mode==='urgent'&&Number.isSafeInteger(since))?{files:true}:{})});
           await getGrant(a,b,conf[provider]);check();
         }
@@ -496,7 +507,7 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
       if(!url)throw fail('MAIL_NOT_FOUND');
       await guard(a);check();await openExternal(url);
     }
-    return {key,connected:selected.length>0,current,collect,open};
+    return {key,connected:selected.length>0,current,collect,open,singleGmail:selected.length===1&&selected[0].provider==='gmail'};
   }
   async function openResult(a,taskId,itemId){
     try{

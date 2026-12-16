@@ -5,6 +5,7 @@ const {prohibited}=require('./solio-chief-planner.cjs');
 const work=require('./solio-chief-mail.cjs');
 const insights=require('./office-mail-insights.cjs');
 const progress=require('./office-mail-progress.cjs');
+const desk=()=>require('./office-mail-desk.cjs');
 const working=new Set();
 const allowed=ctx=>!!ctx.mailBrief && ctx.dept.compartment!=='personal' && !prohibited(ctx.dept,'auto-reply','mail-brief');
 const owns=(ctx,scope,value)=>value?.member===ctx.member && value?.department===ctx.dept.id && value?.key===scope.key;
@@ -48,13 +49,14 @@ async function view(ctx,list,all,toInput) {
     if(!error)progress.recommend(state,items);
     if(error)for(const task of followups)delete task.completion;
     const agenda=work.agenda(followups,ctx.now());
+    const extras=ctx.mailDesk?desk().view(state,items,ctx.dept):{};
     const projection=insights.decorate(state,{items,followups});
     const week=insights.week(state,projection);
     const {weekScope,hiddenCorrections,...visible}=report;
     if(weekScope&&!report.partial&&hiddenCorrections?.length){
       visible.restorable=hiddenCorrections.map(({id,subject,date,correction})=>({id,subject,date,correction}));
     }
-    return {connected:scope.connected,on,error,report:{...visible,items,followups,agenda,...(week?{week}:{})}};
+    return {connected:scope.connected,on,error,report:{...visible,...extras,items,followups,agenda,...(week?{week}:{})}};
   } catch(e) {
     if(['NOT_ALLOWED','AUTH_CHANGED'].includes(e.code))throw e;
     return {connected:false,on:false,error:'MAIL_STORAGE',report:null};
@@ -65,6 +67,8 @@ function validate(action,args) {
   if(action==='mail-brief' && (!keys.length || keys.length===1 && keys[0]==='query' && typeof args.query==='string'))return;
   if(action==='mail-brief-clear' && !keys.length)return;
   const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+  if(action==='mail-brief-delegate'&&keys.length===2&&keys.includes('id')&&keys.includes('target')&&uuid(args.id)&&['quote','order'].includes(args.target))return;
+  if(action==='mail-brief-coach'&&keys.length===1&&keys[0]==='on'&&typeof args.on==='boolean')return;
   if(action==='mail-brief-plan'&&keys.length===3&&['id','field','date'].every(k=>keys.includes(k))&&
     uuid(args.id)&&['due','wake'].includes(args.field)&&(args.date===''||work.dayValid(args.date)))return;
   if(action==='mail-brief-skip'&&keys.length===2&&keys.includes('id')&&keys.includes('token')&&uuid(args.id)&&uuid(args.token))return;
@@ -107,6 +111,15 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
       fn(state);
       await save(ctx,scope,repo,list,state);
     });
+    if(action==='mail-brief-delegate'||action==='mail-brief-coach'){
+      if(!ctx.mailDesk||!scope.connected)throw fail('NOT_ALLOWED');
+      const dept=await ctx.mailDesk();check();
+      await change(s=>{
+        if(action==='mail-brief-delegate')desk().delegate(s,dept,args,at);
+        else {s.coachOn=args.on;if(!args.on)delete s.replyProfile;}
+      });
+      return {ok:true};
+    }
     if(action==='mail-brief-plan'||action==='mail-brief-skip'){
       if(!scope.connected)throw fail('MAIL_CONNECT');
       await change(s=>work.plan(s,args,at));
@@ -138,7 +151,8 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
       return {ok:true};
     }
     if(action==='mail-brief-open'||action==='mail-brief-draft'){
-      const row=state.report?.items.find(r=>r.id===args.id)||state.work.find(r=>r.id===args.id);
+      const row=state.report?.items.find(r=>r.id===args.id)||state.work.find(r=>r.id===args.id)||
+        (ctx.mailDesk&&action==='mail-brief-open'&&desk().findOld(state,args.id));
       if(!row)throw fail('MAIL_NOT_FOUND');
       if(action==='mail-brief-open'){await scope.open(row.source);return {ok:true};}
       if(work.trial(row.subject)||!row.inquiry || prohibited(ctx.dept,'auto-reply','draft-create'))throw fail('NOT_ALLOWED');
@@ -153,7 +167,7 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
       if(!target?.correction||!state.report.weekScope||state.report.partial||work.trial(target.subject))throw fail('MAIL_NOT_FOUND');
       progress.change(state,target,args.value,at);
     }
-    let report,items;
+    let report,items,local;
     const captured=new Map();
     try {
       const groups=await scope.collect(plan);
@@ -178,6 +192,7 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
           hidden.push({id,source:{provider,sourceId,graphId},subject:(subject||'제목 없음').slice(0,320),date,correction});
         }
         if(hidden.length)report.hiddenCorrections=hidden;
+        if(ctx.mailDesk)local=await desk().analyze(scope,state,report,groups,at,check);
       }
       if(correcting){
         if(report.partial||!report.originals)throw fail('MAIL_NETWORK');
@@ -204,6 +219,7 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
         progress.change(s,target,args.value,at);
       }
       work.update(s,report,captured,report.weekScope);
+      if(ctx.mailDesk)desk().apply(s,local);
       progress.remember(s,at,correcting);
       items=work.project(s,at).items.filter(i=>i.status!=='시험 메일');
       s.error=null;s.retry=0;

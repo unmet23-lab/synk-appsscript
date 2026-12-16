@@ -17,10 +17,11 @@ async function setup(t){
     app=createPackagedMail({userData,office,current:()=>state.user,now:()=>state.ms,secrets,
       notify(partial,alerts){if(alerts)(state.alerts??=[]).push(alerts);else state.notify++;},openExternal:url=>{state.opened=url;},makeClock:opts=>(clock=createFeatureClock({...opts,schedule:()=>null})),
       makeMail:opts=>createOfficeMail({...opts,clients:async()=>({gmail:{id:'client'}}),
-        authorize:async()=>({subject:'fixture',address:'sender@example.test',refreshToken:'fixture',scope:'test'}),
+        authorize:async()=>({subject:'fixture',address:'sender@example.test',refreshToken:'fixture',scope:'test',...state.identity}),
         refresh:async()=>({access:'fixture',refreshToken:'fixture',scope:'test'}),
         fetch:async(url,opts)=>{
           assert.equal(opts.method,'GET');
+          if(state.extraFetch)return state.extraFetch(url);
           if(state.files&&url.pathname.endsWith('attachments/part')){
             state.downloads=(state.downloads||0)+1;
             return Response.json({size:10,data:Buffer.alloc(10).toString('base64url')});
@@ -43,6 +44,7 @@ async function setup(t){
         search:async({brief,plan})=>{
           assert.ok(brief);if(plan.since)state.pollReads=(state.pollReads||0)+1;else state.reads++;await state.wait;
           if(state.failure||state.partial&&plan.folder==='sent')throw Error('offline');
+          if(state.extraSearch)return state.extraSearch(plan);
           if(state.none)return {items:[]};
           const sent=plan.folder==='sent';
           return {items:[...(!sent&&state.two?[{id:state.two,sourceId:'ab33',thread:'aa11',date:new Date(time(7,10)).toISOString(),subject:'Product details',from:'buyer@example.test',snippet:'감사합니다.'}]:[]),{id:sent?'send':state.receive||'receive',sourceId:sent?'ab11':'ab22',thread:'aa11',subject:state.title||'Product details',
@@ -396,4 +398,171 @@ test('설치판 빠른 검사는 같은 부서의 연결이 확인된 경우만 
     start();await tick(8,11);
     assert.deepEqual(state.alerts,mode==='paired'?[{urgent:1}]:undefined,mode);
   }
+});
+
+test('같은 계정을 다시 인증하면 예약과 완료를 이어 쓰고 별도 계정이나 명시 해제는 섞이지 않는다',async t=>{
+  const {a,state,app,read,action,start}=await setup(t);
+  const connect=()=>app().mail.connect(a,'gmail');
+  assert.ok((await connect()).ok);
+  assert.ok((await action('mail-brief-schedule',{on:true})).ok);
+  assert.ok((await action('mail-brief')).ok);
+  const task=(await read()).brief.report.followups[0];
+  assert.ok((await action('mail-brief-done',{id:task.id})).ok);
+  state.identity={subject:'changed'};
+  assert.equal((await connect()).code,'MAIL_CHANGED');
+  state.identity={address:'other@example.test'};
+  assert.equal((await connect()).code,'MAIL_CHANGED');
+  state.identity={address:'SENDER@example.test'};
+  for(let i=0;i<2;i++){
+    assert.ok((await connect()).ok);
+    start();
+    const {brief}=await read();
+    assert.equal(brief.on,true);
+    assert.equal(brief.report.followups.find(f=>f.id===task.id)?.done,true);
+  }
+  assert.ok((await app().mail.disconnect(a,'gmail')).ok);
+  assert.ok((await connect()).ok);
+  const next=await read();
+  assert.equal(next.brief.on,false);assert.equal(next.brief.report,null);
+});
+test('인증 도중 시작했던 조회는 같은 계정 인증 후에도 커밋할 수 없다',async t=>{
+  const {a,state,app,read,action}=await setup(t);
+  await app().mail.connect(a,'gmail');
+  assert.ok((await action('mail-brief')).ok);
+  const at=(await read()).brief.report.at;
+  let go;
+  state.ms+=1000;state.wait=new Promise(r=>{go=r;});
+  state.reads=0;
+  const run=action('mail-brief');
+  for(let i=0;!state.reads&&i<250;++i)await new Promise(r=>setTimeout(r,5));
+  assert.ok(state.reads);
+  assert.ok((await app().mail.connect(a,'gmail')).ok);
+  go();assert.equal((await run).ok,false);
+  assert.equal((await read()).brief.report.at,at);
+});
+
+test('설치판 메일의 원본 한 건을 같은 부서의 두 비서에서 각각 검토하고 외부 발송과 중복 등록은 하지 않는다',async t=>{
+  const {a,state,app,read,action,start}=await setup(t);
+  state.receive='12345678-1234-4234-8234-123456789abc';
+  state.title='주문 문의';
+  state.incoming='딸기 케이크 1호 2개 주문 가능할까요? 답장 부탁드립니다.';
+  await app().mail.connect(a,'gmail');
+  assert.ok((await action('mail-brief')).ok);
+  const fresh=async()=>(await read()).brief.report;
+  const item=(await fresh()).items[0];
+  assert.ok(item.delegate);
+  const args={id:item.id,target:'order'};
+  const send=opts=>action('mail-brief-delegate',{...args,...opts});
+  assert.equal((await send({target:'wrong'})).code,'VALUE');
+  assert.equal((await send({body:'주입'})).code,'VALUE');
+  assert.equal((await action('mail-brief-delegate',args,{departmentId:'room02'})).code,'NOT_ALLOWED');
+  assert.ok((await send()).ok);
+  const r=(await fresh()).items[0];
+  assert.equal(r.handoff.target,'order');
+  assert.match(r.handoff.facts.join(' '),/딸기.*2개/);
+  assert.ok((await send()).ok);start();
+  assert.deepEqual((await fresh()).items[0].handoff,r.handoff);
+  assert.ok((await action('mail-brief',{query:'지난달'})).ok);
+  state.partial=true;
+  assert.ok((await action('mail-brief')).ok);
+  assert.equal((await fresh()).partial,true);
+  state.partial=false;
+  const freshId=require('node:crypto').randomUUID();
+  state.receive=freshId;
+  assert.ok((await action('mail-brief')).ok);
+  args.id=(await fresh()).items[0].id;
+  assert.equal(args.id,freshId);
+  assert.deepEqual((await fresh()).items[0].handoff,r.handoff);
+  state.dept.prohibitions=['금지: order'];
+  assert.equal((await send()).code,'NOT_ALLOWED');
+  assert.equal((await fresh()).items[0].handoff,undefined);
+  assert.deepEqual((await fresh()).items[0].targets,['quote']);
+  assert.ok((await send({target:'quote'})).ok);
+  assert.equal((await fresh()).items[0].handoff.target,'quote');
+  state.incoming=state.incoming.replace('2개','3개');
+  assert.ok((await action('mail-brief')).ok);
+  assert.equal((await fresh()).items[0].handoff,undefined);
+  state.dept.prohibitions=[];
+  assert.ok((await action('mail-brief-coach',{on:true})).ok);
+  assert.equal((await fresh()).coach.on,true);
+  assert.ok((await action('mail-brief-coach',{on:false})).ok);
+  assert.deepEqual((await fresh()).coach,{on:false,samples:0,summary:''});
+  assert.ok(!JSON.stringify(await fresh()).includes('sourceId'));
+  assert.equal(state.opened,undefined);
+  await app().mail.disconnect(a,'gmail');
+  assert.equal((await send()).ok,false);
+});
+
+test('등록한 설치판은 같은 계정 재인증 뒤에도 지난 제안의 보관 답장을 대조하며 개인 설정과 본문은 전송하지 않는다',async t=>{
+  const {a,state,app,read,action,userData}=await setup(t);
+  const {digest}=require('../src/office-mail-insights.cjs');
+  const {createFeatureStore}=require('../src/office-features.cjs');
+  const uuid=require('node:crypto').randomUUID;
+  await app().mail.connect(a,'gmail');
+  await action('mail-brief-schedule',{on:true});
+  const folder=createFeatureStore(userData).dir(a.synk_user_id,'auto-reply',state.dept.id);
+  const local=async()=>JSON.parse(Buffer.from(JSON.parse(await fs.readFile(path.join(folder,'list.json'),'utf8')).brief,'base64'));
+  const {key,member,department}=await local();
+  await fs.writeFile(path.join(folder,'mail-pairing.bin'),JSON.stringify({secret:digest('sample'),mail:digest('sender@example.test'),key,member,department}));
+  const day=86400000,mail='sender@example.test',other='buyer@example.test',archive=[];
+  const add=(thread,sourceId,ago,out,body)=>{
+    const when=time(7)-ago*day,from=out?mail:other,to=out?other:mail;
+    const subject=ago>7?'Business proposal':'거래 문의';
+    const meta={id:sourceId,threadId:thread,labelIds:out?['SENT']:[],internalDate:String(when)};
+    const headers=Object.entries({from,to,subject}).map(([name,value])=>({name,value}));
+    archive.push({meta,ago,out,view:{id:uuid(),sourceId,thread,subject,from,to,date:new Date(when).toISOString(),snippet:body},
+      payload:{mimeType:'text/plain',headers,body:{size:Buffer.byteLength(body),data:Buffer.from(body).toString('base64url')}}});
+  };
+  add('aaaa','a111',15,true,'Please review the attached proposal and reply with any questions.');
+  for(let i=0;i<3;i++){
+    add('ccc'+i,'b11'+i,4,false,'제작 가능할까요?');
+    add('ccc'+i,'c11'+i,3,true,'문의하신 일정과 수량을 확인해 드릴게요.');
+  }
+  add('ddd1','b121',2,false,'딸기 케이크 1호 2개 주문 가능할까요? 답장 부탁드립니다.');
+  const queries=[];
+  state.extraSearch=plan=>{
+    if(plan.before)queries.push(plan.folder);
+    return {items:archive.filter(x=>!!plan.before===(x.ago>7)&&x.out===(plan.folder==='sent')&&!x.hidden).map(x=>x.view),more:false};
+  };
+  state.extraFetch=url=>{
+    const id=url.pathname.split('/').at(-1);
+    if(url.pathname.includes('/threads/'))return Response.json({id,messages:archive.filter(x=>x.meta.threadId===id).map(x=>x.meta)});
+    const x=archive.find(x=>x.meta.id===id);
+    return Response.json({...x.meta,payload:x.payload});
+  };
+  const scan=async()=>{assert.ok((await action('mail-brief')).ok);return (await read()).brief.report;};
+  const report=await scan();
+  assert.equal(report.fileCheck,true);
+  assert.deepEqual(queries,['sent']);
+  assert.equal(report.coach.samples,3);
+  assert.equal(report.longWait.items.length,1);
+  const id=report.longWait.items[0].id;
+  assert.ok((await action('mail-brief-open',{id})).ok);
+  assert.match(state.opened,/a111/);
+  const item=report.items.find(x=>x.delegate);
+  assert.ok(item);
+  assert.ok((await action('mail-brief-delegate',{id:item.id,target:'order'})).ok);
+  const saved=await local();
+  assert.ok(saved.desk.input[item.id].handoff);
+  assert.match(saved.desk.input[item.id].body,/딸기/);
+  assert.equal(saved.replyProfile.samples,3);
+  assert.doesNotMatch(JSON.stringify(require('../src/office-mail-outbox.cjs').packet('a'.repeat(64),'b'.repeat(64),saved,state.ms)),/딸기|구매|proposal|example\.test|replyProfile|handoff|longWait|짧게 답하기/);
+  add('aaaa','e112',1,false,'다른 경로로 처리했습니다.');
+  archive.at(-1).hidden=true;
+  assert.ok((await app().mail.connect(a,'gmail')).ok);
+  const latest=await scan();
+  assert.equal(latest.fileCheck,true);
+  assert.equal(latest.longWait.partial,false);
+  assert.equal(latest.longWait.items.length,0);
+  assert.equal((await action('mail-brief-open',{id})).ok,false);
+  assert.ok((await action('mail-brief-coach',{on:false})).ok);
+  assert.equal((await local()).replyProfile,undefined);
+  assert.equal((await scan()).coach.on,false);
+  state.identity={subject:'other',address:'different@example.test'};
+  assert.equal((await app().mail.connect(a,'gmail')).code,'MAIL_CHANGED');
+  assert.ok((await app().mail.disconnect(a,'gmail')).ok);
+  assert.ok((await app().mail.connect(a,'gmail')).ok);
+  assert.equal((await read()).brief.report,null);
+  const isolated=await scan();
+  assert.equal(isolated.fileCheck,false);assert.equal(isolated.longWait,undefined);
 });
