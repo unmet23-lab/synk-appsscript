@@ -376,6 +376,16 @@ test('핵심 검수 GB9: 최종본이 있으면 단계 이름이 아니라 지�
   // 방에 걸리는 그림도 같은 판정이다.
   const stage=html=>part(html,'data-room-stage','class="sx-room-side"');
   assert.match(stage(projectView(state(project(made,{stage:'producing',versions:bundle()})))),/media\/f1/);assert.match(stage(projectView(state(project(made,{stage:'delivered',versions:[...bundle(),fresh]})))),/media\/v2/);
+
+  // 새 시안을 링크로만 주어 방이 그 링크를 걸 때도 같다: 단계 이름이 납품이어도 앞 납품의 본편 영상을 다시 걸지 않는다(views.mjs 방 그림).
+  const linked=stage(projectView(state(project(made,{stage:'delivered',versions:[...bundle(),{id:'v2',kind:'preview',label:'3차 시안',createdAt:at,url:'https://example.test/v2'}]}))));
+  assert.match(linked,/data-version="v2"/);assert.doesNotMatch(linked,/media\/f1/);
+});
+
+test('핵심 검수 GA3: 본편 칸에 그림만 담겼으면 묶음의 다른 영상을, 링크로만 준 본편은 그 그림보다 먼저 본편으로 연다',()=>{
+  const still=picture('p1','본편 칸 그림',{requirementId:'video'}),cut=video('c1','15초 편집본','final',{approvedPreviewId:'v1',requirementId:'cutdown'}),link={id:'l1',kind:'final',label:'30초 본편 원본',createdAt:at,url:'https://example.test/main',requirementId:'video',approvedPreviewId:'v1'};
+  assert.equal(mainFinal(delivered({versions:[approved,still,cut]})).id,'c1');
+  assert.equal(mainFinal(delivered({versions:[approved,still,link,cut]})).id,'l1');
 });
 
 test('방에서 본편이나 최신 시안을 열면 그 판을 적어 두지 않는다: 뒤에 새 시안이 오면 단계 줄이 새 시안을 연다',()=>{

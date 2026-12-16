@@ -54,9 +54,10 @@ test('되묻기 답 파일(P1-2): 기타로 들어온 답 파일은 물은 칸�
   assert.equal(studio.request.files.find(item=>item.id==='f-logo').slot,'logo');assert.equal(studio.assets.find(item=>item.id==='f-logo').slot,'logo');assert.equal(row.intake.files.find(item=>item.id==='f-logo').slot,'logo');
   assert.equal(studio.request.files.find(item=>item.id==='f-front').slot,'front','다른 파일은 그대로');
   assert.doesNotMatch(got(),/로고 파일/);assert.ok(deskChecks(room()).some(check=>check.ok&&check.label==='로고 파일 1개를 받았어요'));
-  // 이미 칸을 달고 온 답 파일(새 화면은 물은 칸을 함께 보낸다)은 옮기지 않는다.
-  applyRequestAction({studio,row,input:{action:'request_answer',askId:plain.id,text:'',fileId:'f-front'},staff:false,stamp:customerStamp});
-  assert.equal(studio.request.files.find(item=>item.id==='f-front').slot,'front');
+  // 이미 칸을 달고 온 답 파일(새 화면은 물은 칸을 함께 보낸다)은 칸을 묻는 물음의 답이어도 옮기지 않는다. 칸이 없는 물음의 답도 그대로다.
+  applyRequestAction({studio,row,input:{action:'request_ask',items:[{label:'로고 파일 원본',why:'흰 끝 화면에 얹어요'}]},staff:true,stamp:staffStamp});
+  const again=studio.request.asks.at(-1);assert.equal(again.slot,'logo');
+  for(const askId of [again.id,plain.id]){applyRequestAction({studio,row,input:{action:'request_answer',askId,text:'',fileId:'f-front'},staff:false,stamp:customerStamp});assert.equal(studio.request.files.find(item=>item.id==='f-front').slot,'front',askId);assert.equal(studio.assets.find(item=>item.id==='f-front').slot,'front',askId);}
   // 담당자가 「그 밖에 보낼 자료」를 골라 물은 것의 답은 그 칸에 그대로 둔다: 물음 글에 「로고」가 있어도 로고를 받은 것이 되지 않는다(195 핵심 검수 GD2).
   studio.request={...studio.request,files:[...studio.request.files,{...file,id:'f-extra',fileName:'extra.png'}]};studio.assets.push({...file,id:'f-extra',author:'customer'});row.intake.files.push({...file,id:'f-extra'});
   applyRequestAction({studio,row,input:{action:'request_ask',items:[{label:'로고가 들어간 매장 간판 사진',slot:'etc'}]},staff:true,stamp:staffStamp});const extra=studio.request.asks.at(-1);assert.equal(extra.slot,'etc');
