@@ -74,7 +74,7 @@ test('화면이 부르는 그림과 소리 파일이 모두 있다', () => {
     for (const m of src.matchAll(/img: \['([\w-]+)', '([\w-]+)'\]/g)) { names.add(m[1]); names.add(m[2]); }
     for (const m of src.matchAll(/(?:pic|img|obj|thing|on|glow): '([\w-]+)'/g)) names.add(m[1]);
   }
-  for (const n of ['dayend', 'dayend2', 'dayend3', 'tutor-kkamong', 'tutor-marin', 'bloom1', 'bloom2', 'bloom3']) names.add(n);
+  for (const n of ['dayend', 'dayend2', 'dayend3', 'f-noya', 'f-yuzu', 'bloom1', 'bloom2', 'bloom3']) names.add(n);
   const gone = [...names].filter((n) => !listed.has(`assets/img/${n}.webp`));
   assert.deepEqual(gone, []);
 });

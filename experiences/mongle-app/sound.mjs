@@ -3,6 +3,8 @@
 // 목소리와 효과음을 미리 풀어 두고 누른 그 자리에서 낸다. 첫 누름에서 소리 길을 연다(휴대폰 브라우저는 손이 닿기 전에는 소리를 막는다).
 // play()는 소리가 끝까지 났으면 true, 나지 못했으면 false, 다음 소리에 자리를 내줬으면 null로 끝난다. 엔진에 「들렸는지」를 적을 때 쓴다.
 
+import { fileOfLine } from './lib/voice-key.mjs';
+
 const V = 'assets/voice/';
 const FILES = {
   a: '12ys.mp3', g: 'yd4.mp3', n: 'z9s.mp3', ga: 'xz4.mp3', na: 'yvs.mp3', gabang: 'xz41161.mp3', garodeung: 'xz410f0zqp.mp3',
@@ -15,6 +17,10 @@ const EFFECTS = new Set(['achieve', 'earn', 'mii', 'miyu']);
 export const SOUND_KEYS = Object.freeze(Object.keys(FILES));
 export const SOUND_FILES = Object.freeze({ ...FILES });
 
+// 열쇠가 한글이면 그 낱말의 소리 파일을 바로 찾는다(파일 이름 = 글자마다 유니코드 번호의 36진수). 새 한글 주(week.mjs)는 낱말을 그대로 넘긴다
+// 「목소리:말」이면 그 목소리가 읽은 말을 찾는다(Day 8부터의 점원과 친구, 나의 말)
+export const fileOf = (key) => (typeof key !== 'string' || !key ? null : FILES[key] ?? (/^[가-힣]+$/.test(key) ? `${[...key].map((ch) => ch.codePointAt(0).toString(36)).join('')}.mp3` : fileOfLine(key)));
+
 export function createSound(win = window) {
   let ctx = null;
   let voice = null;
@@ -22,7 +28,7 @@ export function createSound(win = window) {
   const ready = new Map();
 
   const fetchRaw = (key) => {
-    if (!raw.has(key)) raw.set(key, fetch(V + FILES[key]).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))).catch(() => { raw.delete(key); return null; }));
+    if (!raw.has(key)) raw.set(key, fetch(V + fileOf(key)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))).catch(() => { raw.delete(key); return null; }));
     return raw.get(key);
   };
   async function bufferOf(key) {
@@ -45,7 +51,7 @@ export function createSound(win = window) {
     } catch { ctx = null; }
   }
   async function play(key) {
-    if (!FILES[key]) return false;
+    if (!fileOf(key)) return false;
     unlock();
     if (!ctx) return false;
     const effect = EFFECTS.has(key);
@@ -77,6 +83,6 @@ export function createSound(win = window) {
     play,
     stop() { voice?.stop(); voice = null; },
     // 곧 쓸 소리를 미리 받아 둔다
-    warm(keys) { for (const k of keys) if (FILES[k]) fetchRaw(k); },
+    warm(keys) { for (const k of keys) if (fileOf(k)) fetchRaw(k); },
   };
 }

@@ -1,0 +1,304 @@
+'use strict';
+// 미리 서울 Day 8부터: 하루를 처음부터 끝까지 사람처럼 눌러 걸으며 화면을 찍는다.
+// 글이 판을 넘치거나 잘리거나 겹친 자리를 「흠」으로 알리고, 콘솔 오류와 실패한 요청, 저장소 밖으로 나간 요청, 끄지 않은 마이크를 끝에 모아 보인다.
+//
+//   node docs/디자인/몽글앱_1급두거리_20261215/걷기.cjs <나갈 앞이름> [--날 8] [--말 mn|en] [--너비 390] [--높이 844] [--포트 5419]
+//        [--부터 <걸음>] [--까지 <걸음>]  그 걸음에서 시작하거나 그 앞에서 멈춘다
+//        [--첫화면만]                      걸음마다 첫 화면만 찍는다
+//        [--틀리게]                        고를 때마다 한 번은 다른 것을 고르고, 말도 한 번은 차례를 어긋나게 짓는다
+//        [--목소리]                        내 목소리 녹음까지 걷는다(가짜 마이크를 쓴다)
+//        [--움직임줄임]                    기기가 움직임 줄이기를 켠 것으로 걷는다
+//        [--건너뜀]                        한글 주를 걷지 않고 「이미 읽을 줄 알아요」로 들어온 사람으로 걷는다(이름 카드가 없다)
+//        [--이름 자르갈/Жаргал]             기기의 이름 카드(한글/제 글자)를 이것으로 둔다
+//
+// 이 사본은 셋째 거리(Day 15~21)를 걸으려고 넓혔다(2026-12-16): 이름표와 번호판(tags), 확인 문항(quiz), 손님 이름 조각(@), 여러 줄 문자 답, 꼬리 뒷말(after).
+// 문장 소리(s/)가 없는 것도 문제로 센다(셋째 거리 소리는 다 구웠다).
+// 무엇을 묻는지는 화면이 보내는 「miri:ask」 알림으로 안다. 찍은 그림은 저장소 밖에 둔다(만든 도구의 표식이 들어 있다).
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const ROOT = process.env.SYNK_ROOT || path.resolve(__dirname, '..', '..', '..'); // playwright와 화면시험 도구를 찾는 저장소 사본(이 파일이 든 사본, 읽기만 한다)
+const SHARED = path.dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8' }).trim());
+const { chromium } = require(require.resolve('playwright', { paths: [ROOT, SHARED] }));
+const { 화면시험, 닫기 } = require(path.join(ROOT, 'tools/lib/화면시험.cjs'));
+
+const argv = process.argv.slice(2), has = (k) => argv.includes(`--${k}`), val = (k, d) => (has(k) ? argv[argv.indexOf(`--${k}`) + 1] : d);
+const out = argv[0];
+if (!out || out.startsWith('--')) { console.error('쓰는 법: node 걷기.cjs <나갈 앞이름> [--날 8] [--말 mn|en] …(파일 첫머리)'); process.exit(2); }
+const DAY = Number(val('날', 8)), L = val('말', 'mn'), W = Number(val('너비', 390)), H = Number(val('높이', 844)), URL_ = `http://localhost:${val('포트', 5419)}`;
+const FROM = Number(val('부터', 0)), UNTIL = Number(val('까지', 999)), QUIET = has('첫화면만'), WRONG = has('틀리게'), CALM = has('움직임줄임'), SPEAK = has('목소리'), SKIPPED = has('건너뜀');
+const NAME = SKIPPED ? null : val('이름', null) ? (([ko, own]) => ({ ko, own: own ?? ko }))(val('이름').split('/')) : L === 'mn' ? { ko: '볼로르마', own: 'Болормаа' } : { ko: '사르도르', own: 'Sardor' };
+const MYNAME = NAME?.ko ?? '사라'; // 이름 카드가 없으면 앱이 연습 이름 「사라」를 쓴다
+const tailOf = (w) => { const c = w.codePointAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 === 0 ? '예요' : '이에요'; };
+const named = (x) => String(x).replace('@이에요', MYNAME + tailOf(MYNAME)).replace('@', MYNAME);
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const letters = (s) => [...s].filter((c) => c >= '가' && c <= '힣').join('');
+// 앞말에 빈칸 없이 붙는 조각(앱 street-days.mjs의 GLUE와 같다): 「삼천 원이에요」, 「한강 카페예요」
+const GLUE = new Set(['이에요', '예요', '은', '는', '이', '가', '도', '이 아니에요', '가 아니에요']);
+// 화면이 알린 말과 자료의 말이 같은가. 엔진 이름 칸(120자)을 넘는 긴 말은 빈칸 없이, 더 길면 앞부분과 표(~)로 알린다
+const same = (a, b) => Boolean(a && b) && (letters(a) === letters(b) || (b.includes('~') && letters(a).startsWith(letters(b.split('~')[0]))));
+// 소리 파일: 문장 소리(s/)와 낱말 소리는 다 구웠으니 없으면 문제로 센다. 낱말 소리는 무슨 낱말인지 풀어 보인다
+const voiceOf = (u) => { let p = ''; try { p = decodeURIComponent(new URL(u).pathname); } catch { return null; } return p.startsWith('/assets/voice/s/') ? 'line' : /^\/assets\/voice\/[0-9a-z]+\.mp3$/.test(p) ? 'word' : null; };
+const wordOf = (u) => { const id = new URL(u).pathname.split('/').at(-1).replace('.mp3', ''); let out = ''; for (let i = 0; i < id.length;) { const n = id[i] === '1' ? 4 : 3; out += String.fromCodePoint(parseInt(id.slice(i, i + n), 36)); i += n; } return out; };
+
+// 끝 요약과 종료 코드에 넣을 것: 흠이 난 화면, 끝까지(집이나 --까지) 걸었는지, 켜진 채 남은 마이크
+const 흠들 = [];
+let 다걸음 = false, 남은마이크 = 0;
+
+async function walk(page, shot) {
+  await page.addInitScript(() => {
+    window.__ask = null; window.__mics = [];
+    window.__keys = [];
+    document.addEventListener('miri:ask', (e) => { window.__ask = { key: e.detail.itemKey, n: (window.__ask?.n ?? 0) + 1 }; window.__keys.push(e.detail.itemKey); });
+    const md = navigator.mediaDevices, get = md?.getUserMedia?.bind(md);
+    if (get) md.getUserMedia = async (o) => { const s = await get(o); window.__mics.push(...s.getTracks()); return s; };
+  });
+  await page.goto(`${URL_}/`);
+  await page.evaluate(([l, day, from, skipped, name]) => {
+    const days = {};
+    for (let i = skipped ? 8 : 1; i < day; i += 1) days[i] = { step: 0, doneAt: Date.now() - 1000 * (day - i) };
+    if (from) days[day] = { step: from, doneAt: null };
+    const d = new Date(Date.now() - 4 * 3600000), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    localStorage.setItem('synk.miri-week.v1', JSON.stringify({ v: 1, prefs: { language: l, reduceMotion: 'system', tutor: 'yuzu' }, days, dates: [today], alley: [], name: skipped ? null : name, first: skipped ? null : 192, said: [], shown: ['hand:tiles', 'hand:shelf', 'hand:meet', 'hand:serve', 'hand:price', 'hand:count', 'hand:bones', 'hand:menu'], from: skipped ? 7 : 0 }));
+  }, [L, DAY, FROM, SKIPPED, NAME]);
+  await page.reload();
+  await page.waitForSelector('#sheet [data-go]');
+  await wait(1100);
+
+  const spill = () => page.evaluate(() => {
+    const bad = [], q = (x) => [...document.querySelectorAll(x)], app = document.querySelector('#app')?.getBoundingClientRect();
+    for (const n of q('#sheet .in')) {
+      const kids = [...n.children].filter((c) => c.offsetHeight), e = kids.at(-1);
+      if (e && e.offsetTop + e.offsetHeight > n.clientHeight + 1) bad.push(`판 넘침 ${e.offsetTop + e.offsetHeight - n.clientHeight}`);
+      for (let i = 1; i < kids.length; i += 1) {
+        const a = kids[i - 1], b = kids[i], gap = b.offsetTop - a.offsetTop - a.offsetHeight;
+        if (gap < -1) bad.push(`겹침 ${a.className}/${b.className} ${-gap}`);
+        if (b.matches('.go,.dual') && gap < 6 && !a.matches('.push')) bad.push(`붙음 ${a.className}/${b.className} ${gap}`);
+      }
+    }
+    for (const n of q('#sheet .go,#sheet .txt,#sheet .four button,#sheet .say,#sheet .body,#sheet small,#sheet .gloss p,#over .say,#over .body,.cols span')) if (n.offsetWidth && n.scrollWidth > n.clientWidth + 1) bad.push(`잘림 ${n.className || n.tagName} 「${n.textContent.slice(0, 24)}」 ${n.scrollWidth - n.clientWidth}`);
+    // 벽의 말이 판 밖으로 나가거나, 물건이 화면 밖으로 나간 자리
+    const board = document.querySelector('.board')?.getBoundingClientRect(), box = document.querySelector('.board .lines')?.getBoundingClientRect();
+    if (board && box && (box.width > board.width + 1 || box.height > board.height + 1)) bad.push(`벽 넘침 ${Math.round(box.width - board.width)} ${Math.round(box.height - board.height)}`);
+    if (app) for (const n of q('.cam>img.ob,.cam>img.mate')) { const r = n.getBoundingClientRect(); if (r.width && (r.left < app.left - 3 || r.right > app.right + 3)) bad.push(`물건 밖 ${n.dataset.ob ?? '몽글'} ${Math.round(Math.max(app.left - r.left, r.right - app.right))}`); }
+    return bad;
+  });
+  let count = 0;
+  const pic = async (name) => { count += 1; await shot(`${String(count).padStart(2, '0')}-${name}`); const bad = await spill(); if (bad.length) { 흠들.push(name); console.log('흠', name, bad.join(' / ')); } };
+  const click = (q) => page.locator(q).first().click({ force: true, timeout: 2500 }).catch(() => {});
+  const nth = (q, i) => page.locator(q).nth(i).click({ force: true, timeout: 2500 }).catch(() => {});
+  const go = () => click('#sheet [data-go]');
+  const strokes = (w) => page.evaluate(async (a) => (await import('/lib/compose.mjs')).strokesOf(a), w);
+  // 말을 조각으로 짓는다
+  const compose = async (text, wrong = false) => {
+    const labels = await page.locator('#sheet .tiles .tl').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+    const cut = []; let rest = text;
+    const glued = (r) => labels.some((g) => GLUE.has(g) && r.startsWith(g));
+    while (rest) { const hit = [...labels].sort((a, b) => b.length - a.length).find((x) => rest === x || rest.startsWith(`${x} `) || (rest.startsWith(x) && glued(rest.slice(x.length)))); if (!hit) throw new Error(`조각으로 지을 수 없다: ${text} / ${labels.join(', ')}`); cut.push(hit); rest = rest.slice(hit.length).trimStart(); }
+    const used = new Set(), seq = wrong ? [...cut].reverse() : cut;
+    for (const w of seq) { const i = labels.findIndex((x, j) => x === w && !used.has(j)); used.add(i); await nth('#sheet .tiles .tl', i); await wait(240); }
+    if (!QUIET) await pic('조각');
+    await go();
+  };
+  const unmake = async () => { for (let i = 0; i < 12 && await page.locator('#sheet .line .tl').count(); i += 1) { await click('#sheet .line .tl'); await wait(90); } };
+
+  await pic('집');
+  const t0 = Date.now();
+  await go();
+  let last = '', stuck = 0, wrongAt = new Set(), marks = {}, phase = '';
+  for (let guard = 0; guard < 2600; guard += 1) {
+    await wait(300);
+    const s = await page.evaluate(async ([day, l]) => {
+      const q = (x) => document.querySelector(x), all = (x) => [...document.querySelectorAll(x)], label = (b) => b.getAttribute('aria-label') ?? b.textContent.trim();
+      const st = JSON.parse(localStorage.getItem('synk.miri-week.v1')), m = await import('/week-days.mjs'), sd = await import('/street-days.mjs'), rc = await import('/lib/record.mjs');
+      const step = st.days?.[day]?.step ?? 0, k = window.__ask, was = k ? rc.parseKey(k.key) : null, text = was?.text ?? '', meaning = text ? m.meaningOf(text, l) : '';
+      return {
+        step, done: Boolean(st.days?.[day]?.doneAt), now: m.stepsOf(day, l)[step] ?? null, ask: k ? { n: k.n, kind: was.kind, text, meaning } : null,
+        txt: (q('#sheet .say')?.textContent || '').slice(0, 70), over: (q('#over .say')?.textContent || '').slice(0, 40), wall: label(q('.board') ?? document.createElement('i')),
+        home: Boolean(q('#sheet .week')), page: Boolean(q('.page')), field: Boolean(q('.field')),
+        keys: all('#sheet .key:not([disabled])').map((b) => b.dataset.k), four: all('#sheet .four button').map((b) => ({ t: label(b), ob: [...b.querySelectorAll('img')].map((i) => i.src.split('/').at(-1).replace('.webp', '')).join(), off: b.disabled })),
+        picks: all('#sheet .picks button').map((b) => ({ t: label(b), off: b.disabled })), tiles: all('#sheet .tiles .tl').map(label), line: all('#sheet .line .tl').map(label), say: q('#sheet .say-go') ? !q('#sheet .say-go').disabled : null,
+        goods: all('#sheet .goods button').length, duo: all('#sheet .duo [data-w]').map((b) => ({ t: b.dataset.w, off: b.disabled })), words: all('#sheet .words button').length,
+        live: all('.ob.onshelf.live').length, picked: q('.ob.onshelf.picked')?.dataset.ob ?? null, want: all('#sheet .want .pics img').map((i) => i.src.split('/').at(-1).replace('ob-', '').replace('.webp', '')),
+        chunks: all('.chunk').length, cards: all('.pcard:not([disabled])').map((b) => b.getAttribute('aria-label')), rows: all('button.rowb').map(label), pads: all('#sheet .pad button:not([disabled])').map(label),
+        go: q('#sheet [data-go]') ? { off: q('#sheet [data-go]').disabled, t: q('#sheet [data-go]').textContent.trim() } : null, skip: Boolean(q('#sheet [data-skip]')), next: q('#sheet [data-next]') ? getComputedStyle(q('#sheet [data-next]')).visibility === 'visible' : false, play: Boolean(q('#sheet [data-play]')), rec: Boolean(q('#sheet .go.on')), ear: Boolean(q('#sheet [data-ear]')),
+      };
+    }, [DAY, L]);
+    if (s.home && s.done) { await wait(1500); await pic('집-마친뒤'); console.log('집까지', ((Date.now() - t0) / 1000).toFixed(0), '초'); 다걸음 = true; break; }
+    if (s.step >= UNTIL) { 다걸음 = true; break; }
+    const kind = s.now?.[0], d = s.now?.[1] ?? {}, ask = s.ask ?? { text: '', kind: '', n: 0 };
+    if (phase !== `${s.step}`) { phase = `${s.step}`; marks = {}; }
+    const sig = JSON.stringify([s.step, ask.n, s.txt, s.go?.t, s.four.map((x) => x.t + x.ob).join(), s.picks.map((x) => x.t).join(), s.tiles.join(), s.want.join(), s.goods, s.duo.length, s.words, s.live, s.chunks, s.cards.length, s.rows.length, s.keys.length, s.field, s.page]);
+    stuck = sig === last ? stuck + 1 : 0;
+    if (stuck > 90) { await pic('멈춤'); throw new Error(`멈춤 ${kind} ${JSON.stringify(s).slice(0, 900)}`); }
+    if (sig !== last && !(QUIET && JSON.parse(last || '[null]')[0] === s.step)) { await wait(620); await pic(`${s.step}-${kind}`); }
+    last = sig;
+    const first = (key) => { if (marks[key]) return false; marks[key] = true; return true; };
+    const slip = WRONG && !wrongAt.has(ask.n);
+    const L2 = (p) => (p == null ? '' : typeof p === 'string' ? p : p[L === 'mn' ? 0 : 1]);
+
+    if (s.field) { await page.locator('.field').fill(L === 'mn' ? 'Болормаа' : 'Sardor'); await wait(400); await click('.nameline .go'); await wait(2400); continue; }
+    // 거리 하나를 다 걸은 날(7의 배수)의 한 주 돌아보기 판: 다음을 누르면 집으로 간다
+    if (s.page && s.done && (await page.locator('#over .page [data-go]').count())) { await wait(900); await click('#over .page [data-go]'); await wait(1200); continue; }
+    // 글자판
+    if (s.keys.length && kind === 'write') {
+      if (!first('친다')) { if (stuck && stuck % 14 === 0) marks = {}; continue; }
+      for (const k of await strokes(d.word)) { if (!(await page.locator(`#sheet .key[data-k="${k}"]`).count())) { await click('#sheet .key[data-k="⇧"]'); await wait(160); } await click(`#sheet .key[data-k="${k}"]`); await wait(240); }
+      await wait(600); continue;
+    }
+    // 네 칸
+    if (s.four.length) {
+      if (s.four.some((x) => x.off) && s.four.filter((x) => !x.off).length < 2) continue;
+      let i = -1;
+      if (ask.kind === 'said' || ask.kind === 'word') {
+        i = s.four.findIndex((x) => x.t.toLowerCase() === ask.meaning.toLowerCase() && x.t);
+        if (i < 0) { const say = await page.evaluate(async (ts) => { const sd = await import('/street-days.mjs'); return ts.map((x) => (/^[\d,]+$/.test(x) ? sd.sayPrice(Number(x.replace(/,/g, ''))) : '')); }, s.four.map((x) => x.t)); i = say.indexOf(ask.text); }
+      }
+      if (i < 0) {
+        const src = kind === 'chat' ? (d.asks ?? []).find((x) => x.id === ask.text) : kind === 'quiz' ? (d.items ?? []).find((x) => x.id === ask.text) : d, right = src?.opts?.[src.right];
+        if (right !== undefined) i = Array.isArray(right?.[0]) ? s.four.findIndex((x) => x.ob === right.flatMap(([ob, n = 1]) => Array(n).fill(`ob-${ob}`)).join()) : s.four.findIndex((x) => x.t === (right?.ko ?? L2(right)) || (typeof right === 'string' && x.ob.includes(right)));
+      }
+      if (i < 0) { if (stuck > 8) throw new Error(`답을 찾지 못했다 ${kind} ${JSON.stringify(ask)} ${JSON.stringify(s.four)}`); continue; }
+      if (slip) { wrongAt.add(ask.n); await nth('#sheet .four button', (i + 1) % 4); await wait(500); await pic('틀림'); await wait(600); continue; }
+      await nth('#sheet .four button', i); await wait(700); continue;
+    }
+    // 확인 문항: 화면이 알린 문항(id)의 바른 보기를 고른다
+    if (s.picks.length && kind === 'quiz') {
+      const it = (d.items ?? []).find((x) => x.id === ask.text), open = s.picks.map((x, i) => ({ ...x, i })).filter((x) => !x.off);
+      if (!it || !open.length || !first(`문항${ask.n}`)) { if (stuck > 12) marks = {}; continue; }
+      const right = open.find((x) => x.t === it.opts[it.right]);
+      if (!right) throw new Error(`문항 ${it.id}의 답 보기가 없다 ${JSON.stringify(s.picks)}`);
+      if (slip) { wrongAt.add(ask.n); await nth('#sheet .picks button', open.find((x) => x !== right).i); await wait(900); await pic('문항-틀림'); continue; }
+      await nth('#sheet .picks button', right.i); await wait(900); continue;
+    }
+    // 할 말 고르기
+    if (s.picks.length) {
+      const open = s.picks.map((x, i) => ({ ...x, i })).filter((x) => !x.off);
+      const best = open.filter((x) => !ask.text || letters(ask.text).endsWith(letters(x.t))).sort((a, b) => b.t.length - a.t.length)[0] ?? open[0];
+      if (!best) continue;
+      if (slip && open.length > 1) { wrongAt.add(ask.n); await nth('#sheet .picks button', open.find((x) => x !== best).i); await wait(1900); await pic('틀림'); continue; }
+      await nth('#sheet .picks button', best.i); await wait(900); continue;
+    }
+    // 말 짓기
+    if (s.tiles.length && s.say !== null) {
+      if (s.line.length) { if (stuck > 10) { await unmake(); } else { if (s.say) await go(); } continue; }
+      // 자료에서 같은 조각을 쓰는 차례를 찾아 그 말을 짓는다. 같은 조각 묶음이 여럿이면 화면이 알린 말과 같은 차례다.
+      // 마음대로 시키는 차례면 자료가 정한 말(walk)이나 본보기(build), 없으면 첫 물건을 시킨다
+      // 손님 이름 조각(@)은 화면에서 이름으로 보인다. 문자 답이 여럿이면(Day 20) 지금 화면의 조각 묶음과 같은 답이다
+      const bag = (xs) => [...(xs ?? [])].map(named).sort().join(), cand = [...(d.turns ?? []), ...[d.reply ?? []].flat()].filter((x) => x && bag(x.tiles) === bag(s.tiles));
+      const turn = cand.find((x) => [x.order, x.build, x.hidden].some((y) => typeof y === 'string' && same(y, ask.text))) ?? cand[0];
+      const text = turn?.free ? (turn.walk ?? turn.build ?? `${s.tiles.find((x) => x !== '주세요' && !/^(아이스|따뜻한|한|두|세|네|잔|개|그리고|아니요)$/.test(x))} 주세요`) : turn?.order ?? (turn?.build ? named(turn.build) : null) ?? (kind === 'asks' ? '이거 얼마예요?' : ask.text);
+      if (slip && ask.kind === 'line' && text.includes(' ')) { wrongAt.add(ask.n); await compose(text, true); await wait(2300); await pic('틀림'); await unmake(); continue; }
+      await compose(text); await wait(1500); continue;
+    }
+    if (s.goods) {
+      const round = (d.rounds ?? []).find(([, said]) => same(said, ask.text));
+      if (!round || !first(`내어줌${ask.n}`)) { if (stuck > 12) marks = {}; continue; }
+      if (slip) { wrongAt.add(ask.n); const k = d.shelf.findIndex((ob) => !round[2].some(([x]) => x === ob)); await nth('#sheet .goods button', k); await wait(260); await go(); await wait(2600); await pic('틀림'); }
+      for (const [ob, n = 1] of round[2]) for (let i = 0; i < n; i += 1) { await nth('#sheet .goods button', d.shelf.indexOf(ob)); await wait(260); }
+      if (!QUIET) await pic('내어줌');
+      await go(); await wait(900); continue;
+    }
+    if (s.duo.length) {
+      const open = s.duo.filter((x) => !x.off);
+      let right = null;
+      const base = d.after && ask.text.endsWith(d.after) ? ask.text.slice(0, -d.after.length) : ask.text; // 꼬리 뒤에 늘 붙는 말(after)을 떼고 본다
+      if (kind === 'ending') right = [...s.duo].sort((a, b) => b.t.length - a.t.length).find((x) => base.endsWith(x.t))?.t; else if (s.picked && s.want.length) right = s.picked === s.want[0] ? '네' : '아니요';
+      else right = (d.turns ?? d.items ?? []).map((x) => x.right).find((x) => s.duo.some((y) => y.t === x)) ?? s.duo[0].t;
+      if (!right || open.length < 2) continue;
+      if (slip) { wrongAt.add(ask.n); await click(`#sheet .duo [data-w]:not([data-w="${right}"])`); await wait(500); await pic('틀림'); }
+      await click(`#sheet .duo [data-w="${right}"]`); await wait(700); continue;
+    }
+    if (s.words && s.go?.off) { for (let i = 0; i < s.words; i += 1) { await nth('#sheet .words button', i); await wait(620); if (i === 1) await pic('새말'); } continue; }
+    if (s.live) { await nth('.ob.onshelf.live', Math.min(1, s.live - 1)); await wait(700); continue; }
+    if (s.pads.length) {
+      // 숫자판: 듣기 단추가 없으면 글쇠마다 한 번씩 눌러 듣는 차례, 있으면 들은 숫자를 누르는 차례다
+      if (kind === 'digits' && !s.go && !s.ear) { if (first('숫자읽기')) { for (let i = 0; i < s.pads.length; i += 1) { await nth('#sheet .pad button:not([disabled])', i); await wait(320); } } else if (stuck > 20) marks = {}; continue; }
+      if (kind === 'digits' && ask.kind === 'said' && !s.go) { const names = await page.evaluate(async (xs) => { const sd = await import('/street-days.mjs'); return xs.map((x) => sd.sino(Number(x))); }, s.pads), at = names.findIndex((x) => same(x, ask.text)); if (at >= 0) await nth('#sheet .pad button:not([disabled])', at); else await nth('#sheet .pad button:not([disabled])', stuck % s.pads.length); await wait(420); continue; }
+      if (s.go?.off) { for (let i = 0; i < s.pads.length; i += 1) { await nth('#sheet .pad button:not([disabled])', i); await wait(300); } continue; }
+    }
+    if (kind === 'frame' && s.chunks && s.go?.off) {
+      // 바꿀 자리가 둘이면 두 줄이다. 모든 조각을 한 번씩 눌러 두 자리를 다 바꿔 본다
+      if (s.tiles.length) { for (let i = 0; i < s.tiles.length; i += 1) { await nth('#sheet .tiles .tl', i); await wait(700); if (i === 1) await pic('바꿈'); } } else for (let i = 0; i < s.chunks; i += 1) { await nth('.chunk', i); await wait(480); }
+      continue;
+    }
+    // 이름표, 꼬리표, 번호판: 읽는 차례에는 다음 단추가 있고 모두 누르면 켜진다. 듣는 차례에는 들은 말(rounds의 say)의 칸(right)을 누른다
+    if (kind === 'tags' && s.cards.length && !s.go) {
+      const r = (d.rounds ?? []).find((x) => same(x.say, ask.text));
+      if (!r || !first(`표${ask.n}`)) { if (stuck > 12) marks = {}; continue; }
+      if (slip) { wrongAt.add(ask.n); await nth('.pcard:not([disabled])', (r.right + 1) % s.cards.length); await wait(700); await pic('표-틀림'); }
+      await nth('.pcard:not([disabled])', r.right); await wait(1300); continue;
+    }
+    if (s.cards.length) {
+      if (s.go) { if (s.go.off) { for (let i = 0; i < s.cards.length; i += 1) { await nth('.pcard', i); await wait(520); } await pic('값읽음'); } else await go(); continue; }
+      const say = await page.evaluate(async (xs) => { const sd = await import('/street-days.mjs'); return xs.map((x) => sd.sayPrice(Number(x.replace(/,/g, '')))); }, s.cards), i = say.indexOf(ask.text);
+      if (i < 0) { await nth('.pcard:not([disabled])', 0); await wait(500); continue; }
+      if (slip) { wrongAt.add(ask.n); await nth('.pcard:not([disabled])', (i + 1) % s.cards.length); await wait(500); continue; }
+      await nth('.pcard:not([disabled])', i); await wait(1000); continue;
+    }
+    if (s.rows.length && (!s.go || s.go.off)) {
+      if (s.go?.off) { for (let i = 0; i < s.rows.length; i += 1) { await nth('button.rowb', i); await wait(420); } await pic('줄읽음'); continue; }
+      const i = kind === 'reading' ? d.right : s.rows.findIndex((x) => x === ask.text || x.startsWith(`${ask.text} `));
+      if (i < 0) continue;
+      if (slip) { wrongAt.add(ask.n); await nth('button.rowb', (i + 1) % s.rows.length); await wait(500); await pic('틀림'); continue; }
+      await nth('button.rowb', i); await wait(1000); continue;
+    }
+    if (kind === 'voice' && s.skip) { if (!SPEAK) { await click('#sheet [data-skip]'); await wait(400); continue; } await go(); await wait(800); continue; }
+    if (kind === 'voice' && SPEAK && s.go && !s.play) {
+      if (s.next) { await click('#sheet [data-next]'); await wait(500); continue; }
+      if (!s.rec) { await go(); await wait(1200); await pic('녹음'); await go(); await wait(500); } continue;
+    }
+    if (kind === 'voice' && s.play) { await wait(2600); await pic('이어듣기'); await go(); await wait(500); continue; }
+    if (kind === 'call' && s.go) { await go(); await wait(900); continue; }
+    if (s.go && !s.go.off) { await go(); await wait(220); }
+  }
+  // 손님의 이름이 이름 카드(state.name) 밖의 기기 저장에 남았는지, 기록 열쇠에 이름이나 지은 소개 말이 들어갔는지 본다
+  const kept = await page.evaluate(([ko, own]) => {
+    const hits = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i), v = localStorage.getItem(k) ?? '';
+      let rest = v;
+      if (k === 'synk.miri-week.v1') { try { const o = JSON.parse(v); delete o.name; rest = JSON.stringify(o); } catch { /* 깨진 저장은 그대로 본다 */ } }
+      for (const x of [ko, own].filter(Boolean)) if (rest.includes(x)) hits.push(`${k}에 ${x}`);
+    }
+    return hits;
+  }, [NAME?.ko, NAME?.own]);
+  console.log('이름 카드 밖에 남은 이름', kept.length ? kept.join(', ') : '없음');
+  if (kept.length) 흠들.push(`이름 카드 밖에 남은 이름(${kept.join(', ')})`);
+  const keys = await page.evaluate(async (ko) => { const rc = await import('/lib/record.mjs'); return window.__keys.map((k) => rc.parseKey(k)?.text ?? k).filter((x) => (ko && x.includes(ko)) || /○○/.test(x)); }, NAME?.ko ?? '');
+  console.log('기록 열쇠 가운데 이름 자리', keys.length ? [...new Set(keys)].join(' | ') : '없음');
+  const realNames = NAME?.ko ? [...new Set(keys.filter((x) => x.includes(NAME.ko)))] : [];
+  if (realNames.length) 흠들.push(`기록 열쇠에 든 이름(${realNames.join(' | ')})`); // ○○ 자리는 맞는 꼴이고, 실제 이름이 든 열쇠만 흠이다
+  const live = await page.evaluate(() => window.__mics.filter((x) => x.readyState === 'live').length);
+  console.log('켜진 채 남은 마이크', live);
+  남은마이크 = live;
+}
+
+화면시험({ 분: 12 }, async () => {
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--font-render-hinting=none', '--force-color-profile=srgb', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  try {
+    const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, hasTouch: W < 768, isMobile: W < 768, reducedMotion: CALM ? 'reduce' : 'no-preference', permissions: ['microphone'] });
+    const page = await ctx.newPage(), errs = [], away = new Set(), lack = { line: new Set(), word: new Set() };
+    page.setDefaultTimeout(15000);
+    // --긴오류: 엔진이 거절한 사건을 160자에서 자르지 않고 다 보인다(받은 엔진 파일의 오류 문구만 바꾸고, 동작은 그대로다)
+    if (has('긴오류')) await page.route(/\/atlas\/[^/]+\/atlas\.mjs$/, async (route) => { const r = await route.fetch(); const body = (await r.text()).replace('JSON.stringify(t)?.slice(0,160)', 'JSON.stringify(t)'); await route.fulfill({ response: r, body }); });
+    // 없는 소리 파일을 불러 생긴 「Failed to load resource」는 그 파일 자리로 가린다
+    page.on('console', (m) => { if (m.type() !== 'error' && m.type() !== 'warning') return; const u = m.location()?.url ?? ''; if (/Failed to load resource/.test(m.text()) && voiceOf(u)) { lack[voiceOf(u)].add(u); return; } errs.push(`${m.type()}: ${m.text()}${/Failed to load resource/.test(m.text()) && u ? ` ← ${decodeURIComponent(u)}` : ''}`); });
+    page.on('pageerror', (e) => errs.push(`pageerror: ${String(e.stack ?? e.message).split('\n').slice(0, 6).map((x) => x.trim()).join(' ← ')}`));
+    page.on('requestfailed', (r) => { if (voiceOf(r.url())) { lack[voiceOf(r.url())].add(r.url()); return; } errs.push(`requestfailed: ${r.url()} ${r.failure()?.errorText ?? ''}`); });
+    page.on('request', (r) => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && u.hostname !== 'localhost') away.add(u.hostname); });
+    page.on('response', (r) => { if (r.status() < 400) return; if (r.status() === 404 && voiceOf(r.url())) { lack[voiceOf(r.url())].add(r.url()); return; } errs.push(`http ${r.status()}: ${decodeURIComponent(r.url())}`); });
+    const shot = async (name) => { await page.screenshot({ path: `${out}-${name}.png` }); console.log('찍음', `${out}-${name}.png`); };
+    let fell = null;
+    try { await walk(page, shot); } catch (e) { fell = e; }
+    const 가로 = await page.evaluate(() => ({ 보임: visualViewport.width, 쪽: document.documentElement.scrollWidth }));
+    console.log('가로', JSON.stringify(가로));
+    console.log('밖으로 나간 요청', away.size ? [...away].join(', ') : '없음');
+    console.log(lack.line.size ? `문장 소리(s/) 없음 ${lack.line.size}개: ${[...lack.line].map((u) => u.split('/').slice(-2).join('/')).join(', ')}` : '문장 소리(s/) 없음 0개');
+    console.log(lack.word.size ? `낱말 소리 없음 ${lack.word.size}개: ${[...lack.word].map((u) => `${wordOf(u)}(${u.split('/').at(-1)})`).join(', ')}` : '낱말 소리 없음 0개');
+    console.log(errs.length ? `콘솔과 요청 문제 ${errs.length}건\n${[...new Set(errs)].join('\n')}` : '콘솔과 요청 문제 0건');
+    const 문제 = [흠들.length && `흠 ${흠들.length}곳(${흠들.join(', ')})`, 남은마이크 && `켜진 마이크 ${남은마이크}`, away.size && '밖으로 나간 요청', 가로.쪽 > 가로.보임 && '가로 넘침',
+      lack.line.size && '문장 소리 없음', lack.word.size && '낱말 소리 없음', errs.length && '콘솔과 요청 문제', !fell && !다걸음 && '끝까지 못 걸음'].filter(Boolean);
+    console.log(문제.length ? `문제: ${문제.join(' / ')}` : '문제 없음');
+    if (fell) { console.log(String(fell.stack ?? fell)); process.exitCode = 1; } else if (문제.length) process.exitCode = 1;
+  } finally { await 닫기(browser); }
+});

@@ -27,7 +27,8 @@ export const MORE = 'more';
 // Day가 닫히는 데 꼭 마쳐야 하는 차례(장 흐름 2: 오늘 장면과 꼭 할 숙제)
 export const REQUIRED = Object.freeze(['scene', 'homework']);
 
-export const ACCOUNT_INVITE_DAYS = Object.freeze([3, 7, 21]);
+// 계정 권유: Day 1, 7, 21을 닫을 때 한 번씩(장 흐름 5, 2026-12-16 장에 맞춤). 새 판 lib/course.mjs의 INVITE_DAYS와 같다(시험이 지킨다)
+export const ACCOUNT_INVITE_DAYS = Object.freeze([1, 7, 21]);
 export const WEEK_CARD_DAYS = Object.freeze([7, 14, 21]);
 
 export class ProgressError extends Error {
@@ -107,7 +108,7 @@ export function nextDayStart(now, opts = {}) {
 // 출시분에 두는 열둘. 기본값은 1년 설계 표 그대로다.
 export const PREF_CHOICES = Object.freeze({
   restDays: 'weekdays',                                         // 없음 | 주 하루 | 주 이틀(요일 고르기)
-  tutor: Object.freeze([null, 'kkamong', 'marin']),             // Day 1 뒤에 고른다. 언제든 바꾼다
+  tutor: Object.freeze([null, 'noya', 'yuzu']),                // Day 1 뒤에 고른다. 언제든 바꾼다
   tutorTalk: Object.freeze(['morning_night', 'night', 'weekly']),
   reminders: Object.freeze(['up_to_twice_weekly', 'weekly', 'off']),
   reminderTime: 'time',                                         // null이면 내가 주로 하는 시각

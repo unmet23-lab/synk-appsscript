@@ -23,7 +23,7 @@ const EXTRA_WORDS = 5;
 const MORNING_REASONS = ['unit.retry', 'unit.shaky', 'unit.due', 'pace.breather'];
 const MIN_HEIGHT = 744; // 이보다 낮은 화면은 통째로 줄이고 양옆으로 그림을 넓힌다
 const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M9 4.8v6.4M15 12.8v6.4" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
-const NAME = { kkamong: '까몽', marin: '마린' };
+const NAME = { noya: '노야', yuzu: '유주' };
 
 const app = document.querySelector('#app');
 const el = document.querySelector('#phone');
@@ -176,7 +176,7 @@ function tutorSay(reason, { slots = {}, sticky = false, advise = false, key = st
     return line.text;
   } catch (e) { console.warn(e); return null; }
 }
-const tutorRow = (text, label = NAME[state.prefs.tutor], cls = '') => (text ? `<div class="tut ${cls}"><img src="${img(`tutor-${state.prefs.tutor}`)}" alt=""><p>${label ? `<b>${esc(label)}</b>` : ''}${esc(text)}</p></div>` : '');
+const tutorRow = (text, label = NAME[state.prefs.tutor], cls = '') => (text ? `<div class="tut ${cls}"><img src="${img(`f-${state.prefs.tutor}`)}" alt=""><p>${label ? `<b>${esc(label)}</b>` : ''}${esc(text)}</p></div>` : '');
 const morningTalk = () => state.prefs.tutorTalk === 'morning_night';
 
 const ctx = { el, t, img, play, later, rm, guide, next: () => next(), ask, hear, top, local, toast, sound: (k) => SOUND_TEXT[lang()][k] ?? k, size: () => dim, onFit: (f) => fits.push(f) };
@@ -301,7 +301,7 @@ async function runChosen(order, { day, words, n, lead = null, speak = false }) {
 const endPic = (day) => (day === 1 ? 'dayend' : `dayend${day}`);
 async function runNight(day) {
   // 다음 화면의 사진과 튜터 얼굴을 미리 받아 둔다(느린 전화에서 빈 카드가 먼저 보였다)
-  [endPic(day), 'day1', 'tutor-kkamong', 'tutor-marin'].forEach((k) => { new Image().src = img(k); });
+  [endPic(day), 'day1', 'f-noya', 'f-yuzu'].forEach((k) => { new Image().src = img(k); });
   // 새벽 4시를 넘겨 들어와도 방금 닫은 Day를 하던 날의 것을 본다
   const key = state.closed.findLast?.((c) => c.day === day)?.key ?? status().today;
   const since = P.dayStart(key);
@@ -322,7 +322,7 @@ async function runNight(day) {
 const tutorPick = () => ({
   html: `<div class="scr tpick"><div class="pic-top"><img src="${img('day1')}" alt=""></div>
     <div class="head"><div class="lbl">${esc(t().dayDone(1))}</div><p class="say">${esc(t().tutorAsk)}</p></div>
-    <div class="foot"><div class="cards">${['kkamong', 'marin'].map((k) => `<button class="card" data-t="${k}"><img src="${img(`tutor-${k}`)}" alt=""><span class="nm" lang="ko">${NAME[k]}</span><p class="who">${esc(t().tutors[k][0])}</p><p class="line">${esc(t().tutors[k][1])}</p></button>`).join('')}</div>
+    <div class="foot"><div class="cards">${['noya', 'yuzu'].map((k) => `<button class="card" data-t="${k}"><img src="${img(`f-${k}`)}" alt=""><span class="nm" lang="ko">${NAME[k]}</span><p class="who">${esc(t().tutors[k][0])}</p><p class="line">${esc(t().tutors[k][1])}</p></button>`).join('')}</div>
     <p class="nt">${esc(t().tutorReads)}</p><p class="nt sub">${esc(t().tutorChange)}</p></div></div>`,
   mount(r) {
     let done = false;
@@ -554,14 +554,14 @@ function openCard(d) {
 /* ── 설정 ── */
 function settings() {
   let asking = false;
-  const seg = (name, opts, title) => `<div class="seg" role="group" aria-label="${esc(title)}">${opts.map(([v, text, face]) => `<button data-k="${name}" data-v="${v}" aria-pressed="${String(name === 'language' ? lang() : state.prefs[name]) === v}">${face ? `<img src="${img(`tutor-${face}`)}" alt="">` : ''}<span>${esc(text)}</span></button>`).join('')}</div>`;
+  const seg = (name, opts, title) => `<div class="seg" role="group" aria-label="${esc(title)}">${opts.map(([v, text, face]) => `<button data-k="${name}" data-v="${v}" aria-pressed="${String(name === 'language' ? lang() : state.prefs[name]) === v}">${face ? `<img src="${img(`f-${face}`)}" alt="">` : ''}<span>${esc(text)}</span></button>`).join('')}</div>`;
   const make = () => {
     const s = t().set;
     const row = (name, body) => `<div class="srow"><p class="nm">${esc(name)}</p>${body}</div>`;
     return {
       html: `<div class="scr"><button class="x" data-x aria-label="${esc(t().close)}">${XI}</button><div class="setb"><h1>${esc(t().settings)}</h1>
         ${row(s.language, seg('language', [['mn', 'Монгол'], ['en', 'English']], s.language))}
-        ${state.closed.length ? row(s.tutor, seg('tutor', [['kkamong', '까몽', 'kkamong'], ['marin', '마린', 'marin']], s.tutor)) + row(s.talk, seg('tutorTalk', [['morning_night', s.talkBoth], ['night', s.talkNight]], s.talk)) : ''}
+        ${state.closed.length ? row(s.tutor, seg('tutor', [['noya', '노야', 'noya'], ['yuzu', '유주', 'yuzu']], s.tutor)) + row(s.talk, seg('tutorTalk', [['morning_night', s.talkBoth], ['night', s.talkNight]], s.talk)) : ''}
         ${row(s.finger, seg('fingerGuide', [['once_per_new_frame', s.on], ['off', s.off]], s.finger))}
         ${row(s.motion, seg('reduceMotion', [['system', s.motionDevice], ['on', s.motionLess]], s.motion))}
         ${row(s.calendar, seg('calendar', [['shown', s.show], ['hidden', s.hide]], s.calendar))}

@@ -3,12 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  loadTutorLines, validateTutorLines, pickTutorLine, toMonologueRows, TutorLineError,
+  loadTutorLines, validateTutorLines, pickTutorLine, TutorLineError,
   REASONS, ENGINE_REASONS, PRODUCT_REASONS, LANGS, TUTORS, floorOf, TUTOR_LINES_PATH,
 } from '../experiences/mongle-app/lib/tutor-lines.mjs';
 
@@ -17,20 +15,6 @@ const table = loadTutorLines();
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const slotsFor = (reason, name = '가방') => (table.reasons[reason].slots.includes('name') ? { name } : {});
 const isLineError = (e) => e instanceof TutorLineError;
-
-// 혼잣말검사를 실제로 부른다: 정본 511줄에 튜터 줄을 더한 사본을 env로 넘긴다(검사기가 시험용으로 열어 둔 길).
-function runMonologueCheck(rows) {
-  const canon = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/캐릭터/혼잣말_정본.json'), 'utf8'));
-  canon.문구.push(...rows);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mongle-tutor-'));
-  const file = path.join(dir, '정본.json');
-  fs.writeFileSync(file, JSON.stringify(canon));
-  const r = spawnSync(process.execPath, [path.join(ROOT, 'tools/혼잣말검사.js')], {
-    env: { ...process.env, SYNK_혼잣말_정본: file }, encoding: 'utf8',
-  });
-  fs.rmSync(dir, { recursive: true, force: true });
-  return { code: r.status, out: `${r.stdout}\n${r.stderr}`, total: canon.문구.length };
-}
 
 test('표가 모든 규칙을 지난다', () => {
   assert.deepEqual(validateTutorLines(table), []);
@@ -60,40 +44,51 @@ test('모든 까닭 × 화면 언어 × 튜터 칸이 차 있고 바닥(날마�
   assert.equal(floorOf('idle'), 5);
 });
 
-test('표 검사가 실제로 거른다: 바닥 아래 · 빈 언어 줄 · 근거 자리 어긋남 · 마린의 느낌표 · 자기를 말하지 않는 까몽 · 숫자와 재촉', () => {
+// 휴대폰 길 화면의 말 줄은 세 줄까지 들어간다. 12-16에 320, 360, 390 너비에 끼워 재 보니 몽골어는 89자까지 들어가고
+// 96자부터 판을 23px 넘쳤다. 영어는 98자까지 세 줄 안이었다. 근거 자리는 흔한 길이의 낱말로 채워 잰다.
+test('튜터 말이 휴대폰 말 줄에 들어가는 길이다: 몽골어 89자, 영어 98자까지', () => {
+  const LIMIT = { mn: 89, en: 98 };
+  for (const reason of REASONS)
+    for (const tutor of TUTORS)
+      for (const l of table.lines[reason][tutor])
+        for (const lang of LANGS) {
+          const text = l[lang].replaceAll('{name}', '가방');
+          assert.ok(text.length <= LIMIT[lang], `${l.id} · ${lang}: ${text.length}자`);
+        }
+});
+
+test('표 검사가 실제로 거른다: 바닥 아래 · 빈 언어 줄 · 근거 자리 어긋남 · 느낌표 · 숫자와 재촉 · 같은 줄', () => {
   const t = clone(table);
-  t.lines['day.open'].kkamong.pop();
-  t.lines['idle'].marin[0].mn = '';
-  t.lines['unit.due'].kkamong[0].en = 'Back again.';
-  t.lines['unit.due'].marin[1].en = 'Report. ‘{name}’ is back!';
-  t.lines['day.close'].marin[0].mn = 'Хурдан унт.';
-  t.lines['week.card'].kkamong[0].en = 'You kept your 7 day streak.';
+  t.lines['day.open'].noya.pop();
+  t.lines['idle'].yuzu[0].mn = '';
+  t.lines['unit.due'].noya[0].en = 'Back again.';
+  t.lines['unit.due'].yuzu[1].en = 'Look, ‘{name}’ is back!';
+  t.lines['day.close'].yuzu[0].mn = 'Хурдан унт.';
+  t.lines['week.card'].noya[0].en = 'You kept your 7 day streak.';
+  t.lines['week.card'].yuzu[1].en = t.lines['week.card'].yuzu[2].en;
   const e = validateTutorLines(t).join('\n');
-  assert.match(e, /day\.open · kkamong · ko: 14줄, 바닥 15줄보다 적다/);
-  assert.match(e, /idle · marin · idle\.m01 · mn: 줄이 비었다/);
-  assert.match(e, /due\.k01 · en: 근거 자리/);
-  assert.match(e, /due\.k01 · en: 까몽은 자기를 말한다/);
-  assert.match(e, /due\.m02 · en: 마린은 물음표/);
-  assert.match(e, /close\.m01 · mn: 쓰지 않는 말/);
-  assert.match(e, /week\.k01 · en: 쓰지 않는 말/);
+  assert.match(e, /day\.open · noya · ko: 14줄, 바닥 15줄보다 적다/);
+  assert.match(e, /idle · yuzu · idle\.y01 · mn: 줄이 비었다/);
+  assert.match(e, /due\.n01 · en: 근거 자리/);
+  assert.match(e, /due\.y02 · en: 두 튜터는 느낌표를 쓰지 않는다/);
+  assert.match(e, /close\.y01 · mn: 쓰지 않는 말/);
+  assert.match(e, /week\.n01 · en: 쓰지 않는 말/);
+  assert.match(e, /week\.y03 · en: week\.y02와 같은 줄이다/);
 });
 
-test('한국어 원문 모든 줄이 tools/혼잣말검사.js(세 줄 규칙 포함)를 실제로 지난다', () => {
-  const rows = toMonologueRows(table);
-  assert.equal(rows.length, (15 * 2 + 5 * 8) * 2);
-  const r = runMonologueCheck(rows);
-  assert.equal(r.code, 0, r.out);
-  assert.match(r.out, new RegExp(`정합 OK \\(${r.total}문구 · 위반 0\\)`));
-});
-
-test('혼잣말검사는 어긴 튜터 줄을 실제로 잡는다(마린의 물음표 · 자기를 말하지 않는 까몽)', () => {
-  const rows = toMonologueRows(table);
-  rows.find((x) => x.id === '튜터.open.m01').문구 = '좋은 아침이야?';
-  rows.find((x) => x.id === '튜터.open.k01').문구 = '왔구나. 오늘도 간판 읽자.';
-  const r = runMonologueCheck(rows);
-  assert.equal(r.code, 1);
-  assert.match(r.out, /튜터\.open\.m01 마린\/아침: 세 줄 규칙/);
-  assert.match(r.out, /튜터\.open\.k01 까몽\/아침: 세 줄 규칙/);
+test('두 튜터의 말투가 섞이면 실제로 잡는다: 노야의 해요체와 та, 유주의 반말과 чи, 쉼표 없는 유주', () => {
+  const t = clone(table);
+  t.lines['day.open'].noya[0].ko = '어머, 왔네요. 오늘 간판은 볼 만해.';
+  t.lines['day.open'].noya[1].mn = 'Та ирсэн үү.';
+  t.lines['day.open'].yuzu[0].ko = '어서 와. 여기, 앉아요.';
+  t.lines['day.open'].yuzu[1].mn = 'Чи аажуухан яв.';
+  t.lines['day.open'].yuzu[2].ko = '천천히 가요.';
+  const e = validateTutorLines(t).join('\n');
+  assert.match(e, /open\.n01 · ko: 노야는 반말이다/);
+  assert.match(e, /open\.n02 · mn: 노야는 손님을 чи로 부른다/);
+  assert.match(e, /open\.y01 · ko: 유주는 해요체다/);
+  assert.match(e, /open\.y02 · mn: 유주는 손님을 та로 부른다/);
+  assert.match(e, /open\.y03 · ko: 유주의 말에는 숨 고르는 쉼표가 있다/);
 });
 
 test('한 바퀴 안에 같은 줄이 다시 나오지 않고, 다 쓴 뒤에야 처음 줄로 돌아온다', () => {
@@ -114,34 +109,34 @@ test('한 바퀴 안에 같은 줄이 다시 나오지 않고, 다 쓴 뒤에야
 });
 
 test('기록에 섞인 다른 까닭 · 다른 튜터 · 표에 없는 id는 바퀴를 흔들지 않고, 화면 언어를 바꿔도 바퀴가 이어진다', () => {
-  const used = ['open.m01', 'close.k01', 'gone.k99', 'open.k01', 'open.m02'];
-  assert.equal(pickTutorLine({ reason: 'day.open', lang: 'mn', tutor: 'kkamong', used }).id, 'open.k02');
-  const a = pickTutorLine({ reason: 'day.close', lang: 'en', tutor: 'marin', used: [] });
-  const b = pickTutorLine({ reason: 'day.close', lang: 'mn', tutor: 'marin', used: [a.id] });
+  const used = ['open.y01', 'close.n01', 'gone.n99', 'open.n01', 'open.y02'];
+  assert.equal(pickTutorLine({ reason: 'day.open', lang: 'mn', tutor: 'noya', used }).id, 'open.n02');
+  const a = pickTutorLine({ reason: 'day.close', lang: 'en', tutor: 'yuzu', used: [] });
+  const b = pickTutorLine({ reason: 'day.close', lang: 'mn', tutor: 'yuzu', used: [a.id] });
   assert.notEqual(a.id, b.id);
 });
 
 test('빈 기록이나 null 기록은 첫 줄을 낸다', () => {
-  assert.equal(pickTutorLine({ reason: 'idle', lang: 'en', tutor: 'marin', used: [] }).id, 'idle.m01');
-  assert.equal(pickTutorLine({ reason: 'idle', lang: 'en', tutor: 'marin', used: null }).id, 'idle.m01');
-  assert.equal(pickTutorLine({ reason: 'idle', lang: 'en', tutor: 'marin' }).id, 'idle.m01');
+  assert.equal(pickTutorLine({ reason: 'idle', lang: 'en', tutor: 'yuzu', used: [] }).id, 'idle.y01');
+  assert.equal(pickTutorLine({ reason: 'idle', lang: 'en', tutor: 'yuzu', used: null }).id, 'idle.y01');
+  assert.equal(pickTutorLine({ reason: 'idle', lang: 'en', tutor: 'yuzu' }).id, 'idle.y01');
 });
 
 test('빈 칸이면 기본 줄로 물러서지 않고 오류다', () => {
   const t = clone(table);
-  t.lines.idle.marin = [];
-  assert.throws(() => pickTutorLine({ reason: 'idle', lang: 'mn', tutor: 'marin' }, t), (e) => isLineError(e) && /빈 칸: idle · marin/.test(e.message));
+  t.lines.idle.yuzu = [];
+  assert.throws(() => pickTutorLine({ reason: 'idle', lang: 'mn', tutor: 'yuzu' }, t), (e) => isLineError(e) && /빈 칸: idle · yuzu/.test(e.message));
   delete t.lines['day.return'];
-  assert.throws(() => pickTutorLine({ reason: 'day.return', lang: 'en', tutor: 'kkamong' }, t), /빈 칸/);
+  assert.throws(() => pickTutorLine({ reason: 'day.return', lang: 'en', tutor: 'noya' }, t), /빈 칸/);
   const u = clone(table);
-  u.lines['unit.new'].kkamong[0].mn = '';
-  assert.throws(() => pickTutorLine({ reason: 'unit.new', lang: 'mn', tutor: 'kkamong', slots: { name: '가' } }, u), /빈 칸: unit\.new · kkamong · mn/);
+  u.lines['unit.new'].noya[0].mn = '';
+  assert.throws(() => pickTutorLine({ reason: 'unit.new', lang: 'mn', tutor: 'noya', slots: { name: '가' } }, u), /빈 칸: unit\.new · noya · mn/);
   // 영어 줄은 그대로라 영어는 나온다(언어끼리도 물러서지 않는다)
-  assert.match(pickTutorLine({ reason: 'unit.new', lang: 'en', tutor: 'kkamong', slots: { name: '가' } }, u).text, /‘가’/);
+  assert.match(pickTutorLine({ reason: 'unit.new', lang: 'en', tutor: 'noya', slots: { name: '가' } }, u).text, /‘가’/);
 });
 
 test('없는 까닭 · 없는 언어 · 없는 튜터 · 배열이 아닌 기록은 오류다', () => {
-  const base = { reason: 'day.open', lang: 'mn', tutor: 'marin' };
+  const base = { reason: 'day.open', lang: 'mn', tutor: 'yuzu' };
   assert.throws(() => pickTutorLine({ ...base, reason: 'day.capped' }), /없는 까닭/);
   assert.throws(() => pickTutorLine({ ...base, reason: 'constructor' }), /없는 까닭/);
   assert.throws(() => pickTutorLine({ ...base, reason: undefined }), /없는 까닭/);
@@ -149,7 +144,8 @@ test('없는 까닭 · 없는 언어 · 없는 튜터 · 배열이 아닌 기록
   assert.throws(() => pickTutorLine({ ...base, lang: 'vi' }), /없는 화면 언어/);
   assert.throws(() => pickTutorLine({ ...base, tutor: 'mongle' }), /없는 튜터/);
   assert.throws(() => pickTutorLine({ ...base, tutor: 'default' }), /없는 튜터/);
-  assert.throws(() => pickTutorLine({ ...base, used: 'open.m01' }), /배열/);
+  assert.throws(() => pickTutorLine({ ...base, tutor: 'kkamong' }), /없는 튜터/);
+  assert.throws(() => pickTutorLine({ ...base, used: 'open.y01' }), /배열/);
   assert.throws(() => pickTutorLine(), /없는 까닭/);
 });
 
@@ -168,7 +164,7 @@ test('근거 자리 표시가 다 채워진다(모든 줄 · 모든 언어)', ()
 });
 
 test('근거 값이 없거나 비면 오류이고, 아주 긴 값 · 이모지 섞인 값 · 중괄호 든 값은 그대로 한 번만 끼운다', () => {
-  const base = { reason: 'unit.retry', lang: 'mn', tutor: 'kkamong' };
+  const base = { reason: 'unit.retry', lang: 'mn', tutor: 'noya' };
   assert.throws(() => pickTutorLine({ ...base }), /근거 칸 「name」가 비었다/);
   assert.throws(() => pickTutorLine({ ...base, slots: { name: '   ' } }), /비었다/);
   assert.throws(() => pickTutorLine({ ...base, slots: { name: 7 } }), /비었다/);
@@ -182,16 +178,16 @@ test('근거 값이 없거나 비면 오류이고, 아주 긴 값 · 이모지 �
   assert.equal(out.split('{name}').length, 2);
   // 표가 선언하지 않은 자리 표시가 줄에 섞여도 빈 글로 끼우지 않고 오류다
   const t2 = clone(table);
-  t2.lines['day.open'].marin[0].en = 'Wake-up confirmed. Target: ‘{name}’.';
-  assert.throws(() => pickTutorLine({ reason: 'day.open', lang: 'en', tutor: 'marin' }, t2), /근거 칸 「name」가 비었다/);
+  t2.lines['day.open'].yuzu[0].en = 'Welcome. Here is ‘{name}’.';
+  assert.throws(() => pickTutorLine({ reason: 'day.open', lang: 'en', tutor: 'yuzu' }, t2), /근거 칸 「name」가 비었다/);
   // 근거 칸이 없는 까닭은 칸 없이도 나오고, 엔진이 더 실은 칸(날 수 · 놓친 수)은 문장에 나오지 않는다
-  assert.ok(pickTutorLine({ reason: 'idle', lang: 'en', tutor: 'kkamong' }).text);
-  const t = pickTutorLine({ reason: 'unit.shaky', lang: 'en', tutor: 'marin', slots: { name: '방', days: 8, misses: 3, reviews: 4 } }).text;
+  assert.ok(pickTutorLine({ reason: 'idle', lang: 'en', tutor: 'noya' }).text);
+  const t = pickTutorLine({ reason: 'unit.shaky', lang: 'en', tutor: 'yuzu', slots: { name: '방', days: 8, misses: 3, reviews: 4 } }).text;
   assert.doesNotMatch(t, /[0-9]/);
 });
 
 test('손님 기록에 따라 말투가 바뀌는 분기가 없다: 같은 다섯 입력이면 다른 칸을 더해도 같은 줄이다', () => {
-  const args = { reason: 'day.open', lang: 'en', tutor: 'kkamong', used: ['open.k01'] };
+  const args = { reason: 'day.open', lang: 'en', tutor: 'noya', used: ['open.n01'] };
   const plain = pickTutorLine(args);
   for (const extra of [{ record: { misses: 99 } }, { progress: { day: 20 } }, { streak: 0 }, { style: 'night-owl' }])
     assert.deepEqual(pickTutorLine({ ...args, ...extra }), plain);

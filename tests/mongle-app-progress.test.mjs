@@ -155,25 +155,25 @@ test('닫은 뒤 다음 새벽 4시 전에는 다음 Day가 열리지 않고 「
 });
 
 test('같은 순간 두 번 닫아도 한 번만 닫히고 알림도 한 번이다', () => {
-  let s = closeDays(2).state;
-  const now = at(addDays(START, 2), 20);
+  let s = closeDays(6).state;
+  const now = at(addDays(START, 6), 20);
   s = completeOrder(s, 'scene', now, UB).state;
   const a = completeOrder(s, 'homework', now, UB);
-  assert.equal(a.closedDay, 3);
+  assert.equal(a.closedDay, 7);
   assert.equal(a.notices.accountInvite, true);
   const b = completeOrder(a.state, 'homework', now, UB);
   assert.equal(b.closedDay, null);
   assert.equal(b.notices.accountInvite, false);
-  assert.equal(b.state.closed.length, 3);
-  assert.equal(b.state.day, 4);
+  assert.equal(b.state.closed.length, 7);
+  assert.equal(b.state.day, 8);
   // 아직 닫지 않은 Day에서 같은 차례를 두 번 해도 done이 겹치지 않는다
   let t = completeOrder(freshState(), 'scene', at(START), UB).state;
   t = completeOrder(t, 'scene', at(START), UB).state;
   assert.deepEqual(t.done[1], ['scene']);
   // 이미 보인 표가 남아 있으면(옮겨 온 기록 등) 다시 보이지 않는다
-  const pre = { ...closeDays(2).state, shown: ['tutor:pick', 'invite:3'] };
-  const c = playToday(pre, at(addDays(START, 2), 20)).closes[0];
-  assert.equal(c.closedDay, 3);
+  const pre = { ...closeDays(6).state, shown: ['tutor:pick', 'invite:7'] };
+  const c = playToday(pre, at(addDays(START, 6), 20)).closes[0];
+  assert.equal(c.closedDay, 7);
   assert.equal(c.notices.accountInvite, false);
 });
 
@@ -200,7 +200,7 @@ test('쉬지 않은 가상 손님은 21일째에 Day 21을 닫고, Day 21은 확
   assert.equal(progressStatus(r.state, at(addDays(START, 40)), UB).open, 'end');
 });
 
-test('계정 권유는 Day 3 · 7 · 21에서만, 주에 한 장은 7 · 14 · 21에서만, 튜터 고르기는 Day 1 뒤', () => {
+test('계정 권유는 Day 1 · 7 · 21에서만, 주에 한 장은 7 · 14 · 21에서만, 튜터 고르기는 Day 1 뒤', () => {
   let s = freshState(); const invites = []; const weeks = []; const picks = [];
   for (let i = 0; i < 21; i++) {
     const played = playToday(s, at(addDays(START, i), 20));
@@ -211,10 +211,10 @@ test('계정 권유는 Day 3 · 7 · 21에서만, 주에 한 장은 7 · 14 · 2
     }
     s = played.state;
   }
-  assert.deepEqual(invites, [3, 7, 21]);
+  assert.deepEqual(invites, [1, 7, 21]);
   assert.deepEqual(weeks, [7, 14, 21]);
   assert.deepEqual(picks, [1]);
-  assert.deepEqual(s.shown.filter((x) => x.startsWith('invite:')).sort(), ['invite:21', 'invite:3', 'invite:7']);
+  assert.deepEqual(s.shown.filter((x) => x.startsWith('invite:')).sort(), ['invite:1', 'invite:21', 'invite:7']);
 });
 
 test('이틀 쉰 손님은 다음 Day, 꼭 사흘과 나흘 쉰 손님은 돌아온 날', () => {
@@ -295,11 +295,11 @@ test('선언: 출시분 열둘과 기본값이 1년 설계 표 그대로다', ()
   });
   // 1급 장 이후의 설정(길, 빠른 걸음, 시험 회차, 모의 시간 제한, 낱말 담기)은 두지 않는다
   for (const k of Object.keys(DEFAULT_PREFS)) assert.ok(!/route|pace|fast|exam|mock|collect/i.test(k), k);
-  let s = setPrefs(freshState(), { tutor: 'marin', restDays: [6, 0], language: 'mn', reminderTime: '07:30' });
-  assert.equal(s.prefs.tutor, 'marin');
+  let s = setPrefs(freshState(), { tutor: 'yuzu', restDays: [6, 0], language: 'mn', reminderTime: '07:30' });
+  assert.equal(s.prefs.tutor, 'yuzu');
   assert.deepEqual(s.prefs.restDays, [0, 6]);
-  s = setPrefs(s, { tutor: 'kkamong' });
-  assert.equal(s.prefs.tutor, 'kkamong');
+  s = setPrefs(s, { tutor: 'noya' });
+  assert.equal(s.prefs.tutor, 'noya');
   for (const bad of [{ tutor: 'gpt' }, { restDays: [0, 1, 2] }, { restDays: [7] }, { restDays: [1, 1] }, { restDays: 'sun' },
     { reminderTime: '25:00' }, { streak: true }, { language: 'ko' }, null, []]) {
     assert.throws(() => setPrefs(freshState(), bad), ProgressError, JSON.stringify(bad));
@@ -307,7 +307,7 @@ test('선언: 출시분 열둘과 기본값이 1년 설계 표 그대로다', ()
   // 튜터를 아직 안 고른 채 Day 1을 닫으면 고를 차례가 보인다
   const one = closeDays(1).state;
   assert.equal(progressStatus(one, at(addDays(START, 1)), UB).pickTutor, true);
-  assert.equal(progressStatus(setPrefs(one, { tutor: 'marin' }), at(addDays(START, 1)), UB).pickTutor, false);
+  assert.equal(progressStatus(setPrefs(one, { tutor: 'yuzu' }), at(addDays(START, 1)), UB).pickTutor, false);
 });
 
 test('쉬는 요일을 고르면 Day 21에 닿는 날이 며칠 늦어지는지 센다', () => {
@@ -342,7 +342,7 @@ test('저장: 칸은 하나이고, 읽고 쓴 뒤 그대로 돌아온다', () =>
   const store = memoryStorage();
   let rec = loadRecord(store);
   assert.deepEqual(rec, freshRecord());
-  const s = setPrefs(closeDays(8).state, { tutor: 'marin', restDays: [0] });
+  const s = setPrefs(closeDays(8).state, { tutor: 'yuzu', restDays: [0] });
   saveRecord(store, { ...rec, state: s });
   rec = loadRecord(store);
   assert.deepEqual(rec.state, s);
@@ -428,7 +428,7 @@ test('저장 중간에 실패하면 앞 값이 그대로 남고 이름 붙은 �
 
 test('연습 기록 비우기: 진도 · 선언 · 권함이 함께 지워지고 처음 온 사람과 같다', () => {
   const store = memoryStorage();
-  saveRecord(store, { state: setPrefs(closeDays(9).state, { tutor: 'kkamong', restDays: [3] }), recs: { seq: 2, list: [{ id: 'a' }, { id: 'b' }] } });
+  saveRecord(store, { state: setPrefs(closeDays(9).state, { tutor: 'noya', restDays: [3] }), recs: { seq: 2, list: [{ id: 'a' }, { id: 'b' }] } });
   const fresh = clearPracticeRecords(store);
   assert.equal(store.data.size, 0);
   assert.deepEqual(fresh, freshRecord());

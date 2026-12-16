@@ -1,6 +1,6 @@
 {
   "schema": "mongle-tutor-lines/1",
-  "status": "몽골어(mn)는 12-09 맞춤법, Opus 역번역 대조와 교정(Fable 주간 한도로 Opus 대체), 카본 문법 채점을 마쳤다. 영어(en)는 검수 전 초안. 한국어(ko)는 말투의 원문이고 화면에 내지 않는다.",
+  "status": "몽골어(mn)는 원문을 보지 않은 역번역, Fable 교정, 원문 없이 읽는 카본 문법 채점과 그 지적의 Fable 교정을 거쳤다. 몽골 사람의 확인은 출시 전 사람 시험에서 한다. 영어(en)는 Fable이 다듬었다. 한국어(ko)는 말투의 원문이고 화면에 내지 않는다.",
   "reasons": {
     "day.open": {"from":"product","slots":[],"place":"아침","meaning":"하루를 엶"},
     "day.close": {"from":"product","slots":[],"place":"밤","meaning":"하루를 닫음"},
@@ -15,203 +15,203 @@
   },
   "lines": {
     "day.open": {
-      "kkamong": [
-        {"id":"open.k01","ko":"훗, 왔군. 이 몸은 벌써 깨어 있었지. …진짜야.","en":"Heh, you’re here. I was already awake. …Really.","mn":"Хэх, ирчихжээ. Би аль хэдийн сэрчихсэн байсан. …Үнэхээр шүү."},
-        {"id":"open.k02","ko":"아침은 별로지만, 이 몸이 오늘 길을 먼저 봐 뒀어.","en":"I’m not a morning dragon, but I already looked over today’s street.","mn":"Би өглөөнд дургүй ч өнөөдрийн гудамжийг урьдчилж харчихсан."},
-        {"id":"open.k03","ko":"오늘 간판들, 이 몸이 다 읽어 봤지. …거의 다.","en":"I’ve read all of today’s signs. …Almost all.","mn":"Өнөөдрийн хаяг самбаруудыг би бүгдийг нь уншчихсан. …Бараг бүгдийг."},
-        {"id":"open.k04","ko":"용의 아침 인사다. 크앙. …콧김만 나왔네. 자, 가자.","en":"A dragon’s morning greeting. Rawr. …Just a puff of air. Anyway, let’s go.","mn":"Луугийн өглөөний мэнд. Храаа. …Хамраас минь уур л гарлаа. За, явъя."},
-        {"id":"open.k05","ko":"나 안 졸려. 하품은 용의 준비 운동이야.","en":"I’m not sleepy. Yawning is a dragon’s warm-up.","mn":"Би нойрмог биш. Эвшээх бол луугийн халаалт."},
-        {"id":"open.k06","ko":"오늘도 이 몸이 옆에 있어 주지. 특별히.","en":"I’ll stick around today too. As a special favor.","mn":"Өнөөдөр ч би хажууд чинь байж өгье. Зөвхөн чамд л шүү."},
-        {"id":"open.k07","ko":"지난번 글자들, 이 몸은 안 잊었어. 너도 그렇지.","en":"I didn’t forget the letters from last time. Neither did you, I bet.","mn":"Өмнөх үсгүүдийг би мартаагүй. Чи ч мартаагүй биз."},
-        {"id":"open.k08","ko":"서울 거리는 이 몸 손바닥 안이지. …지도는 그냥 들고 있는 거야.","en":"Seoul’s streets? I know them by heart. …The map is just for holding.","mn":"Сөүлийн гудамжийг би цээжээр мэднэ. …Газрын зургийг зүгээр л барьж байгаа юм."},
-        {"id":"open.k09","ko":"준비됐어. 이 몸은 원래 늘 준비돼 있거든.","en":"Ready. I’m always ready. Naturally.","mn":"Бэлэн. Би угаасаа үргэлж бэлэн байдаг."},
-        {"id":"open.k10","ko":"오늘 거리, 내가 앞장선다. …아니, 반 걸음 뒤에서.","en":"I’ll lead the way today. …Well, half a step behind you.","mn":"Өнөөдөр би түрүүлж явна. …Үгүй ээ, чамаас хагас алхам ард."},
-        {"id":"open.k11","ko":"문 열렸다. 이 몸이 먼저 들어간다. 무, 무섭진 않아.","en":"The door’s open. I’ll go in first. N-not scared.","mn":"Хаалга нээгдлээ. Би түрүүлж орно. Ай, айгаагүй шүү."},
-        {"id":"open.k12","ko":"커흠. 전설의 용이 오늘의 길을 알려 주지.","en":"Ahem. The legendary dragon will show you today’s way.","mn":"Эхэм. Домогт луу би өнөөдрийн замыг зааж өгье."},
-        {"id":"open.k13","ko":"오늘은 간판이 더 잘 읽히는 날이야. 이 몸이 그렇게 정했어.","en":"Today the signs get easier to read. I decided so.","mn":"Өнөөдөр хаяг самбарууд илүү амархан уншигдана. Би тэгж шийдсэн."},
-        {"id":"open.k14","ko":"아침밥 먹고 왔지. 이 몸은 든든해. 너도 든든하게 가자.","en":"I had breakfast. I’m all set. Let’s go in strong.","mn":"Би өглөөний цайгаа уучихсан. Бэлэн байна. Хүчтэй эхэлцгээе."},
-        {"id":"open.k15","ko":"또 왔구나. 이 몸은 그냥 여기 서 있었을 뿐이야.","en":"Oh, you came. I just happened to be standing here.","mn":"Дахиад ирчихжээ. Би зүгээр л энд зогсож байсан юм."}
+      "noya": [
+        {"id":"open.n01","ko":"어머, 왔네. 오늘 간판은 꽤 볼 만해.","en":"Oh, there you are. Today’s signs are worth a look.","mn":"Өө, ирчхэж. Өнөөдрийн хаягийн самбарууд үзүүштэй шүү."},
+        {"id":"open.n02","ko":"음… 오늘 글자들은 선이 예쁘더라. 가까이서 볼까?","en":"Hmm… today’s letters have lovely lines. Shall we go closer?","mn":"Ммм… өнөөдрийн үсгүүдийн зурлага гоё юм билээ. Ойртож харах уу?"},
+        {"id":"open.n03","ko":"나는 벌써 한 바퀴 돌고 왔어. 발소리? 안 나지.","en":"I’ve already been around the block. Footsteps? I don’t make any.","mn":"Би аль хэдийн нэг тойроод ирчихсэн. Хөлийн чимээ юү? Гардаггүй ээ."},
+        {"id":"open.n04","ko":"거리 간판은 내가 다 채점해 뒀어. 너한테는 합격한 것만 보여 줄게.","en":"I’ve graded every sign on this street. You only get to see the ones that passed.","mn":"Гудамжны бүх хаягийн самбарт би дүн тавьчихсан. Чамд зөвхөн тэнцсэнийг нь үзүүлнэ."},
+        {"id":"open.n05","ko":"어머, 문 앞에서 뭐 해? 읽을 게 이렇게 많은데.","en":"Oh, why stand at the door? There’s so much to read.","mn":"Өө, хаалганы дэргэд юу хийж байгаа юм бэ? Унших юм зөндөө байна."},
+        {"id":"open.n06","ko":"급할 거 없어. 좋은 글자는 천천히 봐야 보이거든.","en":"There’s no rush. Good letters only show themselves when you look slowly.","mn":"Сандрах хэрэггүй. Сайхан үсэг удаан харахад л харагддаг."},
+        {"id":"open.n07","ko":"내 꼬리가 방금 움직였다고? 잘못 봤겠지. …오늘 거리가 마음에 들긴 해.","en":"My tail moved just now? You must be seeing things. …I do like today’s street.","mn":"Сүүл минь хөдөлсөн гэж үү? Андуурсан биз. …Гэхдээ өнөөдөр энэ гудамж таалагдаж байна."},
+        {"id":"open.n08","ko":"제일 좋은 자리는 내가 맡아 뒀어. 너는 간판만 읽어.","en":"I’ve already taken the best seat. You just read the signs.","mn":"Хамгийн сайхан суудлыг би эзэлчихсэн. Чи хаягийн самбар л унш."},
+        {"id":"open.n09","ko":"음, 어디서 커피 향이 나네. 좋은 골목이라는 뜻이야.","en":"Hmm, I smell coffee somewhere. That means it’s a good street.","mn":"Ммм, хаанаас ч юм кофе үнэртэж байна. Сайхан гудамж гэсэн үг."},
+        {"id":"open.n10","ko":"지난번 글자들, 오늘 또 만날 거야. 모르는 척하진 말고.","en":"You’ll meet last time’s letters again today. Don’t pretend you’ve never seen them.","mn":"Өнгөрсөн удаагийн үсгүүд өнөөдөр бас гарч ирнэ. Танихгүй царайлж болохгүй шүү."},
+        {"id":"open.n11","ko":"요란한 간판은 그냥 지나가. 진짜 볼 만한 건 내가 골라 줄게.","en":"Walk past the loud signs. I’ll point out the ones worth reading.","mn":"Сүржин самбаруудыг тоолгүй өнгөр. Үзүүштэйг нь би сонгож өгье."},
+        {"id":"open.n12","ko":"후후, 오늘은 앞서가지 않을게. 네가 읽는 걸 구경할래.","en":"Heh, I won’t walk ahead today. I’d rather watch you read.","mn":"Хэхэ, өнөөдөр би түрүүлж явахгүй. Чамайг уншихыг харж сууя."},
+        {"id":"open.n13","ko":"길 건너에서 보면 글자는 그림이야. 가까이 가면 말이 되지.","en":"From across the street, letters are pictures. Up close, they turn into words.","mn":"Замын нөгөө талаас харвал үсэг зураг шиг л харагддаг. Ойртвол үг болдог."},
+        {"id":"open.n14","ko":"음, 오늘 거리는 빛이 괜찮네. 글자 보기 딱 좋아.","en":"Hmm, the light is good on this street today. Just right for reading.","mn":"Ммм, өнөөдөр гудамжинд гэрэл дажгүй тусаж байна. Үсэг харахад яг таарна."},
+        {"id":"open.n15","ko":"어머, 또 보네. 이 정도면 단골이라고 불러도 되겠어.","en":"Oh, you again. I suppose I can call you a regular now.","mn":"Өө, дахиад л уулзлаа. Одоо чамайг манай байнгын зочин гэж хэлж болох юм байна."}
       ],
-      "marin": [
-        {"id":"open.m01","ko":"기상 확인. 오늘의 임무, 거리 하나. …좋은 아침.","en":"Wake-up confirmed. Today’s mission: one street. …Good morning.","mn":"Чамайг сэрснийг баталгаажууллаа. Өнөөдрийн даалгавар: нэг гудамж. …Өглөөний мэнд."},
-        {"id":"open.m02","ko":"아침 점검. 지난 글자, 전원 제자리. 출발한다.","en":"Morning check. Earlier letters, all in place. Moving out.","mn":"Өглөөний үзлэг. Өмнөх үсгүүд бүгд байрандаа. Хөдөлнө."},
-        {"id":"open.m03","ko":"보고. 오늘 거리에 새 간판이 있다. …같이 간다.","en":"Report. There are new signs on today’s street. …We go together.","mn":"Мэдээлэл. Өнөөдрийн гудамжинд шинэ хаяг самбар бий. …Хамт явна."},
-        {"id":"open.m04","ko":"작전 시작. 먼저 아침 길, 그다음 장면. 순서 확인.","en":"Operation start. Morning walk first, then the scene. Order confirmed.","mn":"Ажиллагаа эхэллээ. Эхлээд өглөөний зам, дараа нь үзэгдэл. Дараалал батлагдлаа."},
-        {"id":"open.m05","ko":"수칙 제일조. 아침 길은 천천히 걷는다. …네 걸음에 맞춘다.","en":"Rule one. Walk the morning street slowly. …I match your pace.","mn":"Нэгдүгээр дүрэм. Өглөөний замаар аажуухан алхана. …Чиний алхаанд тааруулна."},
-        {"id":"open.m06","ko":"날씨 확인. 거리, 맑음. 간판, 잘 보임.","en":"Weather check. Street: clear. Signs: visible.","mn":"Цаг агаар шалгалаа. Гудамж: цэлмэг. Хаяг самбарууд: тод харагдана."},
-        {"id":"open.m07","ko":"오늘의 경로, 접수. …내가 앞에 선다.","en":"Today’s route, received. …I’ll stand in front.","mn":"Өнөөдрийн маршрутыг хүлээн авлаа. …Би түрүүлж явна."},
-        {"id":"open.m08","ko":"출석 확인. …기다리지 않았다. 대기 중이었을 뿐이다.","en":"Attendance confirmed. …I wasn’t waiting. I was on standby.","mn":"Ирцийг баталгаажууллаа. …Хүлээгээгүй. Зүгээр л бэлэн байдалд байсан."},
-        {"id":"open.m09","ko":"임무 브리핑. 읽는다, 듣는다, 고른다. 이상.","en":"Mission briefing. Read, listen, choose. That is all.","mn":"Даалгаврын товч мэдээлэл. Уншина, сонсоно, сонгоно. Тэгээд л болоо."},
-        {"id":"open.m10","ko":"아침 보급. 물, 지도, 지난 글자. 지급 완료.","en":"Morning supplies. Water, map, earlier letters. Issued.","mn":"Өглөөний хангамж. Ус, газрын зураг, өмнөх үсгүүд. Олгож дууслаа."},
-        {"id":"open.m11","ko":"관측 보고. 몽글, 이미 거리에 나가 있음. 우리도 출발.","en":"Observation report. Mongle is already out on the street. We move too.","mn":"Ажиглалтын мэдээ. Монгль аль хэдийн гудамжинд гарчихсан. Бид ч хөдөлье."},
-        {"id":"open.m12","ko":"오늘 거리, 점검 완료. 위험 없음. …안심해도 된다.","en":"Today’s street, inspected. No hazards. …You can relax.","mn":"Өнөөдрийн гудамжийг шалгаж дууслаа. Аюул алга. …Тайван байж болно."},
-        {"id":"open.m13","ko":"준비 상태 확인. 너, 준비됨. 나도, 준비됨.","en":"Readiness check. You: ready. Me: ready.","mn":"Бэлэн байдлыг шалгалаа. Чи бэлэн. Би ч бэлэн."},
-        {"id":"open.m14","ko":"아침 점호. 몽글, 까몽, 그리고 너. 전원 확인.","en":"Morning roll call. Mongle, Kkamong, and you. All present.","mn":"Өглөөний жагсаалт. Монгль, Камон, бас чи. Бүгд байна."},
-        {"id":"open.m15","ko":"기록 시작. 오늘의 첫 줄을 적는다. …같이 쓴다.","en":"Log open. Writing today’s first line. …We write it together.","mn":"Тэмдэглэл нээлээ. Өнөөдрийн эхний мөрийг бичнэ. …Хамтдаа бичнэ."}
+      "yuzu": [
+        {"id":"open.y01","ko":"어서 와요. 여기, 따뜻한 자리 비워 두었어요.","en":"Welcome. I kept a warm seat for you here.","mn":"Тавтай морил. Энд танд дулаахан суудал үлдээсэн."},
+        {"id":"open.y02","ko":"오늘은, 천천히 시작해요. 차가 아직 따뜻하거든요.","en":"Let’s start slowly today. The tea is still warm.","mn":"Өнөөдөр аажуухан эхэлцгээе. Цай халуун хэвээрээ байна."},
+        {"id":"open.y03","ko":"자, 숨 한 번 고르고, 같이 걸어 볼까요?","en":"Now, one deep breath, and shall we walk together?","mn":"За, нэг гүнзгий амьсгаа аваад, хамт алхах уу?"},
+        {"id":"open.y04","ko":"오늘 거리는, 걷기 참 좋네요. 가 볼까요?","en":"It’s a lovely street for a walk today. Shall we go?","mn":"Өнөөдөр гудамжаар алхахад аятайхан байна. Явах уу?"},
+        {"id":"open.y05","ko":"하나씩만 읽어도 괜찮아요. 간판은, 기다려 줘요.","en":"One sign at a time is fine. Signs are patient.","mn":"Нэг нэгээр нь уншихад болно. Хаягийн самбар таныг хүлээнэ ээ."},
+        {"id":"open.y06","ko":"어라, 오늘은 제가 먼저 왔네요. 자, 천천히 가요.","en":"Oh, I’m here first today. Now, let’s go slowly.","mn":"Хүүе, өнөөдөр би түрүүлж ирчхэж. За, аажуухан явцгаая."},
+        {"id":"open.y07","ko":"모르는 글자가 나와도, 괜찮아요. 제가 옆에 있을게요.","en":"If you meet a letter you don’t know, that’s all right. I’ll be beside you.","mn":"Мэдэхгүй үсэг гарсан ч зүгээр ээ. Би хажууд тань байна."},
+        {"id":"open.y08","ko":"오늘, 많이 바빠요? 여기서는 천천히 해도 돼요.","en":"Busy day? You can take your time here.","mn":"Өнөөдөр завгүй байна уу? Энд бол аажуу тайван байж болно."},
+        {"id":"open.y09","ko":"지난번에 읽은 글자들, 푹 쉬었을 거예요. 만나러 가요.","en":"The letters you read last time are well rested. Let’s go and see them.","mn":"Өмнө уншсан үсгүүд тань сайхан амарсан байх аа. Очиж уулзацгаая."},
+        {"id":"open.y10","ko":"차 한 잔 옆에 두고, 편하게 읽어요.","en":"Put a cup of tea beside you, and read in comfort.","mn":"Хажуудаа нэг аяга цай тавиад, тухтайхан уншаарай."},
+        {"id":"open.y11","ko":"자, 반가워요. 어깨 힘은, 조금 풀고요.","en":"It’s good to see you. Let your shoulders relax a little.","mn":"За, уулзсандаа баяртай байна. Мөрөө жаахан суллаарай."},
+        {"id":"open.y12","ko":"아이고, 먼 길 왔네요. 잠깐 앉았다가, 같이 가요.","en":"My, you’ve come a long way. Sit a moment, and then we’ll go together.","mn":"Өө, та холоос иржээ. Жаахан суугаад, хамт явъя."},
+        {"id":"open.y13","ko":"오늘 몫은, 무리 없을 만큼만 준비했어요.","en":"I prepared just enough for today, and not too much.","mn":"Өнөөдрийнхийг хэтрүүлэлгүй, яг тааруулж бэлдсэн."},
+        {"id":"open.y14","ko":"간판 하나에, 숨 한 번. 그 정도면 충분해요.","en":"One sign, one breath. That’s enough.","mn":"Нэг самбар, нэг амьсгаа. Тэгээд л хангалттай."},
+        {"id":"open.y15","ko":"또 만나네요. 이 시간이, 저는 참 좋아요.","en":"Here we are again. I really like this time together.","mn":"Бид дахиад уулзлаа. Энэ цаг надад үнэхээр таалагддаг."}
       ]
     },
     "day.close": {
-      "kkamong": [
-        {"id":"close.k01","ko":"훗, 오늘도 끝. 이 몸이 가르친 덕이지. …너도 좀 했고.","en":"Heh, done for today. Thanks to my teaching. …You did a bit too.","mn":"Хэх, өнөөдрийнх дууслаа. Миний заасны ачаар шүү. …Чи ч бас жаахан хичээсэн."},
-        {"id":"close.k02","ko":"나 안 졸려. 그냥 눈이 좀 감길 뿐이야. 내일 보자.","en":"I’m not sleepy. My eyes are just closing a little. See you tomorrow.","mn":"Би нойрмог биш. Нүд жаахан анигдаад байгаа юм. Маргааш уулзъя."},
-        {"id":"close.k03","ko":"오늘 읽은 간판들, 이 몸 꿈에 나올 거야. …좋은 꿈으로.","en":"Today’s signs will show up in my dreams. …Good dreams.","mn":"Өнөөдөр уншсан хаяг самбарууд миний зүүдэнд орно. …Сайхан зүүдэнд."},
-        {"id":"close.k04","ko":"가게 불 켜졌네. 이 몸이 켠 거야. …너랑 같이.","en":"The shop lights are on. I lit them. …With you.","mn":"Дэлгүүрийн гэрэл асчихлаа. Би асаасан юм. …Чамтай хамт."},
-        {"id":"close.k05","ko":"내일 거리도 이 몸이 먼저 가 볼게. 무섭지 않은지… 아니, 그냥 구경.","en":"I’ll scout tomorrow’s street first. To see if it’s scary… I mean, just to look.","mn":"Маргаашийн гудамжийг би урьдчилж очоод харъя. Аймаар эсэхийг… үгүй ээ, зүгээр л үзэх гэж."},
-        {"id":"close.k06","ko":"오늘 놓친 것? 이 몸이 기억해 뒀어. 내일 아침에 꺼내 주지.","en":"What you missed today? I’ve got it memorized. I’ll bring it out tomorrow morning.","mn":"Өнөөдөр алдсан зүйл үү? Би тогтоож авсан. Маргааш өглөө гаргаж өгье."},
-        {"id":"close.k07","ko":"잘 자. 이 몸은 안 자. 지키는 거야. 쿨…","en":"Good night. I’m not sleeping. I’m on guard. Zzz…","mn":"Сайхан нойрсоорой. Би унтахгүй. Харуул хийнэ. Хрр…"},
-        {"id":"close.k08","ko":"커흠. 오늘 수업은 이 몸 기준으로도 괜찮았어.","en":"Ahem. Today’s lesson was fine, even by my standards.","mn":"Эхэм. Өнөөдрийн хичээл миний шалгуураар ч дажгүй байлаа."},
-        {"id":"close.k09","ko":"내 꼬리가 흔들리는 건 바람 때문이야. 기뻐서 아니고.","en":"My tail is wagging because of the wind. Not because I’m happy.","mn":"Миний сүүл салхинаас болж л найгаж байгаа юм. Баярласандаа биш."},
-        {"id":"close.k10","ko":"오늘은 여기까지. 이 몸도 쉬어야 전설이 유지되거든.","en":"That’s it for today. Even legends like me need rest.","mn":"Өнөөдөр ингээд болъё. Домгоо хадгалахын тулд би ч бас амрах хэрэгтэй."},
-        {"id":"close.k11","ko":"용은 밤에 더 멋있지. …그러니까 일찍 자는 거야.","en":"Dragons look cooler at night. …That’s why I go to bed early.","mn":"Луу шөнө илүү гоё харагддаг. …Тиймээс би эрт унтдаг юм."},
-        {"id":"close.k12","ko":"내일 할 거, 이 몸 머릿속에 다 있어. 너는 푹 자.","en":"Tomorrow’s plan is all in my head. You get some sleep.","mn":"Маргаашийн төлөвлөгөө бүгд миний толгойд байгаа. Чи сайхан унт."},
-        {"id":"close.k13","ko":"오늘 읽게 된 글자, 이 몸이 먼저 알아봤어. …너 다음으로.","en":"I spotted today’s new letters first. …Right after you.","mn":"Өнөөдөр уншиж сурсан үсгийг би түрүүлж таньсан. …Чиний дараа."},
-        {"id":"close.k14","ko":"하암. 이건 하품이 아니라 용의 숨 고르기야.","en":"Yawn. That’s not a yawn, it’s a dragon catching its breath.","mn":"Ааах. Би эвшээгээгүй. Луу амьсгаагаа засаж байгаа юм."},
-        {"id":"close.k15","ko":"내일 거리에서 또 보자. 이 몸이 심심해서 그러는 거 아니야.","en":"See you on the street tomorrow. Not because I’d be bored.","mn":"Маргааш гудамжинд уулзъя. Би уйдсандаа хэлж байгаа юм биш шүү."}
+      "noya": [
+        {"id":"close.n01","ko":"음… 오늘은 합격. 꼬리가 두 번 움직였거든.","en":"Hmm… today passes. My tail tapped twice.","mn":"Ммм… өнөөдөр тэнцлээ. Сүүл минь хоёр удаа хөдөлсөн."},
+        {"id":"close.n02","ko":"불 켜진 간판들 봤지? 저건 네가 읽은 거야.","en":"See those lit signs? You read those.","mn":"Гэрэлтэж байгаа самбаруудыг харж байна уу? Тэр бүгдийг чи уншсан шүү дээ."},
+        {"id":"close.n03","ko":"오늘은 여기까지. 여운은 남겨 둬야 매력적이지.","en":"That’s all for today. It’s more charming to leave a little for later.","mn":"Өнөөдөртөө ингээд болъё. Жаахныг үлдээвэл илүү сонирхолтой байдаг."},
+        {"id":"close.n04","ko":"어머, 벌써 끝? 나는 이제 좀 재밌어지려던 참인데.","en":"Oh, finished already? It was just getting interesting.","mn":"Өө, дуусчхав уу? Би дөнгөж сонирхож эхэлж байсан юм."},
+        {"id":"close.n05","ko":"놓친 글자는 내가 봐 뒀어. 다음에 길에 슬쩍 놓아 둘게.","en":"I saw which letters slipped away. I’ll leave them on your way next time.","mn":"Алдсан үсгүүдийг чинь би харсан. Дараагийн удаа замд чинь тавьж өгье."},
+        {"id":"close.n06","ko":"나는 이제 높은 자리로 올라갈래. 너도 좀 쉬어.","en":"I’m going up to my high shelf. You should rest, too.","mn":"Би одоо өндөр тавиур дээрээ гарна. Чи ч бас амар."},
+        {"id":"close.n07","ko":"오늘 읽은 간판 중에 어디가 제일 마음에 들어? 나는 정했는데, 비밀이야.","en":"Which sign did you like best today? I’ve chosen mine. It’s a secret.","mn":"Өнөөдөр уншсан самбаруудаас аль нь хамгийн их таалагдсан бэ? Би сонгочихсон, гэхдээ нууц."},
+        {"id":"close.n08","ko":"칭찬은 아껴 쓰는 편이야. 그러니까 이건 진짜야. 좋았어.","en":"I’m careful with compliments, so this one is real. That was good.","mn":"Би хүнийг амархан магтдаггүй. Тиймээс энэ үнэн шүү. Сайн байлаа."},
+        {"id":"close.n09","ko":"길은 그대로 둘게. 다음에 오면 어디서부터인지 바로 알 거야.","en":"I’ll leave the street just as it is. You’ll know where you stopped.","mn":"Гудамжийг яг энэ чигээр нь үлдээе. Дараа ирэхдээ хаанаас эхлэхээ шууд мэднэ."},
+        {"id":"close.n10","ko":"후후, 처음 봤을 땐 그림 같던 글자였는데. 이제는 말을 걸지?","en":"Heh, at first those letters were only pictures. Now they talk to you, don’t they?","mn":"Хэхэ, эхэндээ зураг шиг л байсан үсгүүд. Одоо чамтай ярьж байгаа биз?"},
+        {"id":"close.n11","ko":"이 거리 간판, 읽을 줄 알고 보니 더 예쁘지? 또 보러 와.","en":"These signs look better now that you can read them, don’t they? Come and see them again.","mn":"Чи уншиж чаддаг болохоор эндхийн самбарууд чамд бүр гоё харагддаг биз? Дахиад ир."},
+        {"id":"close.n12","ko":"요란하게 굴지 않아도 돼. 꼬리로 조용히 박수 쳐 줄게.","en":"No need for a fuss. I’ll clap quietly, with my tail.","mn":"Шуугиан хэрэггүй. Би сүүлээрээ чимээгүйхэн алга ташаад өгье."},
+        {"id":"close.n13","ko":"오늘 읽은 낱말은 네 거야. 아무도 못 가져가.","en":"The words you read today are yours. Nobody can take them away.","mn":"Өнөөдөр уншсан үгс чинийх. Хэн ч булааж авч чадахгүй."},
+        {"id":"close.n14","ko":"멈출 때를 아는 것도 안목이야. 쉬고 온 눈이 더 잘 보거든.","en":"Knowing when to stop is good taste. Rested eyes see better.","mn":"Хэзээ зогсохоо мэдэх нь ч бас мэдрэмж юм. Амарсан нүд илүү сайн хардаг."},
+        {"id":"close.n15","ko":"또 올 거지? 내 옆자리는 비워 둘게.","en":"You’ll be back, won’t you? I’ll keep the seat next to mine free.","mn":"Дахиад ирнэ биз дээ? Хажуугийнхаа суудлыг чамд үлдээе."}
       ],
-      "marin": [
-        {"id":"close.m01","ko":"오늘의 임무 종료. …수고했다.","en":"Today’s mission complete. …Good work.","mn":"Өнөөдрийн даалгавар дууслаа. …Сайн ажилласан."},
-        {"id":"close.m02","ko":"기록 완료. 오늘 읽은 간판, 저장. 소등.","en":"Log complete. Today’s signs, saved. Lights out.","mn":"Тэмдэглэл дууслаа. Өнөөдөр уншсан хаяг самбарууд хадгалагдлаа. Гэрэл унтраана."},
-        {"id":"close.m03","ko":"취침 시간. …잘 자라.","en":"Bedtime. …Sleep well.","mn":"Унтах цаг. …Сайхан нойрсоорой."},
-        {"id":"close.m04","ko":"결과 보고. 거리에 불 하나 더 켜짐. …보기 좋다.","en":"Result report. One more light on the street. …It looks good.","mn":"Үр дүнгийн мэдээ. Гудамжинд дахиад нэг гэрэл асав. …Сайхан харагдаж байна."},
-        {"id":"close.m05","ko":"내일 경로 확인. 아침 길부터. 대기한다.","en":"Tomorrow’s route confirmed. Starting with the morning walk. Standing by.","mn":"Маргаашийн маршрут батлагдлаа. Өглөөний замаас эхэлнэ. Бэлэн байдалд хүлээнэ."},
-        {"id":"close.m06","ko":"오늘 기록, 이상 없음. …내일도 여기 있다.","en":"Today’s log: nothing unusual. …I’ll be here tomorrow too.","mn":"Өнөөдрийн тэмдэглэл: хэвийн. …Маргааш ч би энд байна."},
-        {"id":"close.m07","ko":"놓친 것, 내일 아침에 다시 배치. 걱정 불필요.","en":"What was missed: redeployed to tomorrow morning. No need to worry.","mn":"Алдсан зүйлийг маргааш өглөө дахин байрлуулна. Санаа зовох хэрэггүй."},
-        {"id":"close.m08","ko":"관측 보고. 오늘 너는 끝까지 왔다. …인정한다.","en":"Observation report. You made it to the end today. …Acknowledged.","mn":"Ажиглалтын мэдээ. Өнөөдөр чи эцсээ хүртэл ирлээ. …Хүлээн зөвшөөрч байна."},
-        {"id":"close.m09","ko":"수칙. 잠은 배운 것을 지킨다. 취침 권장.","en":"Regulation. Sleep keeps what you learned. Bedtime recommended.","mn":"Дүрэм. Нойр сурсан зүйлийг хадгалдаг. Унтахыг зөвлөж байна."},
-        {"id":"close.m10","ko":"오늘의 글자, 보관 완료. 분실 없음.","en":"Today’s letters, stored. Nothing lost.","mn":"Өнөөдрийн үсгүүдийг хадгалж дууслаа. Юу ч гээгдээгүй."},
-        {"id":"close.m11","ko":"하루 종료. 몽글은 이미 잠듦. …너도 쉬어라.","en":"Day ended. Mongle is already asleep. …You rest too.","mn":"Өдөр дууслаа. Монгль аль хэдийн унтчихсан. …Чи ч амраарай."},
-        {"id":"close.m12","ko":"임무 완수. 렌즈 밝기, 조금 올라감. …이유는 기록하지 않는다.","en":"Mission accomplished. Lens brightness up slightly. …Reason not recorded.","mn":"Даалгавар биелэв. Линзний гэрэл бага зэрэг тодорлоо. …Шалтгааныг тэмдэглэхгүй."},
-        {"id":"close.m13","ko":"거리 순찰 끝. 간판들, 전원 제자리.","en":"Street patrol done. Signs: all in place.","mn":"Гудамжны эргүүл дууслаа. Хаяг самбарууд бүгд байрандаа."},
-        {"id":"close.m14","ko":"내일 임무, 접수 완료. 지금은 휴식이 임무다.","en":"Tomorrow’s mission received. Right now, rest is the mission.","mn":"Маргаашийн даалгаврыг хүлээн авлаа. Одоо амрах нь даалгавар."},
-        {"id":"close.m15","ko":"소등 준비. 오늘의 마지막 보고. …좋은 하루였다.","en":"Preparing lights out. Final report of the day. …It was a good day.","mn":"Гэрэл унтраахад бэлдэж байна. Өдрийн сүүлчийн мэдээ. …Сайхан өдөр байлаа."}
+      "yuzu": [
+        {"id":"close.y01","ko":"고생했어요. 오늘은, 여기까지예요.","en":"Well done. That’s all for today.","mn":"Сайн хичээлээ. Өнөөдөртөө ингээд болъё."},
+        {"id":"close.y02","ko":"자, 이제 따뜻한 차 한 모금 해요. 글자들도 쉬러 갔어요.","en":"Now have a sip of warm tea. The letters have gone to rest, too.","mn":"За, одоо халуун цайнаас нэг балгаарай. Үсгүүд ч амрахаар явсан."},
+        {"id":"close.y03","ko":"오늘 읽은 간판은, 다음에 올 때까지 켜 둘게요.","en":"I’ll keep today’s signs lit until you come back.","mn":"Өнөөдөр таны уншсан самбаруудыг дараа ирэх хүртэл тань асаалттай байлгая."},
+        {"id":"close.y04","ko":"놓친 글자는, 제가 따뜻하게 덮어 둘게요. 다음에 같이 깨워요.","en":"I’ll tuck in the letters you missed. We can wake them together next time.","mn":"Алдсан үсгүүдийг тань би дулаахан хучаад өгье. Дараагийн удаа хамт сэрээцгээе."},
+        {"id":"close.y05","ko":"쉬어 가야, 오래 걸을 수 있어요. 잠깐 앉았다 가요.","en":"Rest is how we walk far. Sit with me for a moment.","mn":"Амарч байж л хол явдаг. Жаахан суугаад яваарай."},
+        {"id":"close.y06","ko":"아이고, 정성껏 했네요. 어깨 힘, 조금 풀어요.","en":"My, you took such care. Let your shoulders drop a little.","mn":"Өө, та их хичээнгүй байлаа. Мөрөө жаахан суллаарай."},
+        {"id":"close.y07","ko":"후우~, 저도 숨 좀 고를게요. 같이 쉬어 가요.","en":"One deep breath… I’ll rest a little, too. Let’s rest together.","mn":"Нэг гүнзгий амьсгаа… Би ч бас амсхийе. Хамт амарцгаая."},
+        {"id":"close.y08","ko":"오늘 배운 건, 이불처럼 덮어 두면 돼요. 저절로 따뜻해져요.","en":"Let today’s words rest under a blanket. They warm up by themselves.","mn":"Өнөөдөр сурснаа хөнжлөөр хучаад үлдээгээрэй. Өөрөө л дулаацдаг."},
+        {"id":"close.y09","ko":"자, 찻잔은 제가 치울게요. 편히 쉬어요.","en":"I’ll clear the teacups. You rest well.","mn":"За, аягыг нь би хураая. Та сайхан амраарай."},
+        {"id":"close.y10","ko":"괜찮아요, 다 기억하지 않아도. 다음에 또 만나니까요.","en":"You don’t have to remember everything. You’ll meet it all again.","mn":"Бүгдийг санах албагүй ээ. Дараа дахин уулзана шүү дээ."},
+        {"id":"close.y11","ko":"오늘 거리, 참 따뜻했어요. 고마워요.","en":"It was a warm walk today. Thank you.","mn":"Өнөөдөр гудамж үнэхээр дулаахан байлаа. Баярлалаа."},
+        {"id":"close.y12","ko":"눈이 피곤하면, 오늘은 여기까지 해요. 아직 괜찮으면, 조금 더 있다 가도 돼요.","en":"If your eyes are tired, let’s stop here for today. If not, you’re welcome to stay a little longer.","mn":"Нүд тань ядарсан бол, өнөөдөртөө ингээд болъё. Зүгээр бол, жаахан сууж болно."},
+        {"id":"close.y13","ko":"천천히 읽은 글자는, 오래 남아요.","en":"Letters you read slowly stay with you for a long time.","mn":"Аажуухан уншсан үсэг удаан үлддэг."},
+        {"id":"close.y14","ko":"여기까지예요. 다음 거리는, 제가 먼저 데워 둘게요.","en":"This is as far as we go. I’ll warm up the next street for you.","mn":"Ингээд боллоо. Дараагийн гудамжийг би урьдчилаад дулаацуулж байя."},
+        {"id":"close.y15","ko":"조심히 가요. 따뜻한 자리는, 또 비워 둘게요.","en":"Goodbye for now. I’ll keep your warm seat free.","mn":"Сайн яваарай. Танд дулаахан суудал дахиад үлдээе."}
       ]
     },
     "unit.retry": {
-      "kkamong": [
-        {"id":"retry.k01","ko":"「{name}」? 이 몸도 가끔 헷갈… 아니, 일부러 남겨 둔 거야. 다시 가자.","en":"‘{name}’? I mix it up sometimes too… I mean, I left it for you on purpose. Again.","mn":"«{name}»? Би ч заримдаа андуур… үгүй ээ, чамд зориуд үлдээсэн юм. Дахин оролдъё."},
-        {"id":"retry.k02","ko":"「{name}」, 이 몸이 다시 꺼내 주지. 이번엔 같이 본다.","en":"‘{name}’: I’ll bring it out again. This time we look together.","mn":"«{name}»: би дахин гаргаж өгье. Энэ удаа хамт харъя."},
-        {"id":"retry.k03","ko":"「{name}」, 놓칠 수도 있지. 나도 처음엔… 커흠. 다시.","en":"‘{name}’. Anyone can miss it. Even I, at first… ahem. Again.","mn":"«{name}». Хэн ч алдаж болно. Би ч анх… эхэм. Дахиад."},
-        {"id":"retry.k04","ko":"「{name}」 다시 왔다. 이 몸이 불러온 거야. 천천히.","en":"‘{name}’ is back. I called it back. Take it slow.","mn":"«{name}» буцаж ирлээ. Би дуудаж авчирсан. Аажуухан."},
-        {"id":"retry.k05","ko":"「{name}」, 용은 같은 걸 또 봐도 안 부끄러워. 다시 보자.","en":"‘{name}’. A dragon isn’t embarrassed to look twice. Let’s look again.","mn":"«{name}». Луу дахин харахаас ичдэггүй. Дахин харъя."}
+      "noya": [
+        {"id":"retry.n01","ko":"「{name}」? 어머, 살짝 비껴갔네. 다시 볼까?","en":"‘{name}’? Oh, that one slipped past. Shall we look again?","mn":"«{name}»? Өө, жаахан зөрчихлөө. Дахиад харах уу?"},
+        {"id":"retry.n02","ko":"「{name}」, 각도만 살짝 바꿔서 다시 보자.","en":"‘{name}’. Let’s look again from a slightly different angle.","mn":"«{name}». Өнцгөө жаахан өөрчлөөд дахин харъя."},
+        {"id":"retry.n03","ko":"「{name}」, 헷갈릴 만해. 나도 처음엔 지나쳤거든. …비밀이야.","en":"‘{name}’ is easy to mix up. I walked past it once myself. …That’s a secret.","mn":"«{name}» андуурмаар л даа. Би ч анх анзааралгүй өнгөрсөн. …Нууц шүү."},
+        {"id":"retry.n04","ko":"「{name}」, 천천히 봐. 글자는 도망 안 가.","en":"‘{name}’. Take your time. Letters don’t run away.","mn":"«{name}». Тогтож хар. Үсэг зугтахгүй."},
+        {"id":"retry.n05","ko":"음… 「{name}」. 첫인상에 속지 말고, 다시.","en":"Hmm… ‘{name}’. Don’t trust the first impression. Once more.","mn":"Ммм… «{name}». Анхны сэтгэгдэлдээ бүү хуурт. Дахиад нэг удаа."}
       ],
-      "marin": [
-        {"id":"retry.m01","ko":"재도전. 「{name}」. 진 것이 아니다. …다시 준비한다.","en":"Retry. ‘{name}’. This is not a loss. …Preparing again.","mn":"Дахин оролдлого. «{name}». Энэ ялагдал биш. …Дахин бэлдэнэ."},
-        {"id":"retry.m02","ko":"「{name}」 재배치. 지금 다시 확인한다.","en":"‘{name}’ redeployed. Checking it again now.","mn":"Дахин байрлуулав: «{name}». Одоо дахин шалгана."},
-        {"id":"retry.m03","ko":"기록. 「{name}」 놓침. 문책 없음. 다시 간다.","en":"Log: ‘{name}’ missed. No blame. Going again.","mn":"Тэмдэглэл: алдсан зүйл «{name}». Буруутгах зүйлгүй. Дахин явна."},
-        {"id":"retry.m04","ko":"「{name}」, 재확인 작전. …가까이 있다.","en":"‘{name}’, recheck operation. …It’s close.","mn":"«{name}», дахин шалгах ажиллагаа. …Ойрхон байна."},
-        {"id":"retry.m05","ko":"보고. 「{name}」, 다시 듣는다. …천천히 해도 된다.","en":"Report. ‘{name}’, listening again. …Slow is fine.","mn":"Мэдээлэл. «{name}»: дахин сонсоно. …Аажуухан байсан ч болно."}
+      "yuzu": [
+        {"id":"retry.y01","ko":"「{name}」, 괜찮아요. 숨 한 번 쉬고, 다시 봐요.","en":"‘{name}’. It’s all right. One breath, and we’ll look again.","mn":"«{name}». Зүгээр ээ. Нэг амьсгаа аваад, дахин харцгаая."},
+        {"id":"retry.y02","ko":"「{name}」, 누구나 한 번은 놓쳐요. 같이 볼까요?","en":"‘{name}’. Everyone misses it once. Shall we look together?","mn":"«{name}». Хэн ч гэсэн нэг удаа алддаг л юм. Хамт харах уу?"},
+        {"id":"retry.y03","ko":"천천히요. 「{name}」, 아직 여기 있어요.","en":"Slowly. ‘{name}’ is still here.","mn":"Аажуухан. «{name}» энд л байна."},
+        {"id":"retry.y04","ko":"「{name}」, 아직 조금 낯설죠? 다시 보면, 편해져요.","en":"‘{name}’ still feels a little new, doesn’t it? One more look and it gets easier.","mn":"«{name}» хараахан танил болоогүй байна, тийм ээ? Дахиад нэг харвал амар болно."},
+        {"id":"retry.y05","ko":"아이고, 「{name}」, 미끄러졌네요. 제가 잡아 줄게요.","en":"Oh dear, ‘{name}’ slipped. I’ll hold it for you.","mn":"Ээ дээ, «{name}» халтирчихлаа. Би барьж өгье."}
       ]
     },
     "unit.shaky": {
-      "kkamong": [
-        {"id":"shaky.k01","ko":"「{name}」, 좀 흔들리지. 이 몸이 꽉 잡아 줄게.","en":"‘{name}’ is a bit wobbly. I’ll hold it steady.","mn":"«{name}» жаахан ганхаж байна. Би чанга барьж өгье."},
-        {"id":"shaky.k02","ko":"「{name}」? 이 몸은 안 흔들려. …조금만. 같이 다시 보자.","en":"‘{name}’? I’m not wobbly about it. …Only a little. Let’s look again together.","mn":"«{name}»? Би огт ганхдаггүй. …Жаахан л. Хамт дахин харъя."},
-        {"id":"shaky.k03","ko":"「{name}」? 나는 헷갈리는 척만 하는 거야. 다시 간다.","en":"‘{name}’? I’m only pretending to be confused. Here we go again.","mn":"«{name}»? Би зүгээр л андуурсан дүр үзүүлж байгаа юм. Дахиад явъя."},
-        {"id":"shaky.k04","ko":"「{name}」 다시 꺼냈다. 이 몸의 특별 복습이야.","en":"‘{name}’ is out again. My special review.","mn":"Дахин гаргалаа: «{name}». Миний тусгай давтлага шүү."},
-        {"id":"shaky.k05","ko":"「{name}」, 오늘 확실히 해 두자. 이 몸 체면이 걸렸거든.","en":"‘{name}’, let’s nail it down today. My pride is on the line.","mn":"«{name}», өнөөдөр сайн бататгая. Энэ бол миний нэр хүндийн асуудал."}
+      "noya": [
+        {"id":"shaky.n01","ko":"「{name}」, 자꾸 흐려지지? 오늘은 선을 또렷하게 그려 보자.","en":"‘{name}’ keeps going blurry, doesn’t it? Let’s make its lines clear today.","mn":"«{name}» байнга бүдгэрээд байна уу? Өнөөдөр зураасыг нь тод болгоё."},
+        {"id":"shaky.n02","ko":"「{name}」, 밀고 당기는 게 취미인가 봐. 다시 만나 보자.","en":"‘{name}’ likes to play hard to get. Let’s meet it again.","mn":"«{name}» жаахан аашилдаг юм байна. Дахиад уулзъя."},
+        {"id":"shaky.n03","ko":"「{name}」, 마감이 덜 됐어. 조금만 더 다듬자.","en":"‘{name}’ isn’t quite finished yet. Let’s polish it a little.","mn":"«{name}» хараахан гүйцээгүй байна. Жаахан өнгөлье."},
+        {"id":"shaky.n04","ko":"「{name}」, 아직 낯을 가리네. 오늘 친해지자.","en":"‘{name}’ is still shy with you. Let’s become friends today.","mn":"«{name}» чамаас ичсээр байна. Өнөөдөр дотносъё."},
+        {"id":"shaky.n05","ko":"「{name}」? 어머, 또 너구나. 이번엔 나도 같이 볼게.","en":"‘{name}’? Oh, you again. This time I’ll look at it with you.","mn":"«{name}»? Өө, дахиад л чи юү? Энэ удаа хоёулаа хамт харъя."}
       ],
-      "marin": [
-        {"id":"shaky.m01","ko":"관측 보고. 「{name}」, 흔들림 감지. 보강한다.","en":"Observation report. ‘{name}’: wobble detected. Reinforcing.","mn":"Ажиглалтын мэдээ. «{name}»: ганхалт илэрлээ. Бэхжүүлнэ."},
-        {"id":"shaky.m02","ko":"「{name}」, 점검 대상. …같이 고정한다.","en":"‘{name}’, up for inspection. …We secure it together.","mn":"«{name}» шалгах жагсаалтад. …Хамт бэхжүүлнэ."},
-        {"id":"shaky.m03","ko":"경보 아님. 「{name}」, 조금 흔들릴 뿐이다. 다시 본다.","en":"Not an alarm. ‘{name}’ is only a little shaky. Reviewing.","mn":"Түгшүүрийн дохио биш. «{name}» жаахан л ганхаж байна. Дахин үзнэ."},
-        {"id":"shaky.m04","ko":"보강 훈련. 대상, 「{name}」. 시작.","en":"Reinforcement drill. Target: ‘{name}’. Begin.","mn":"Бэхжүүлэх дасгал. Зорилт: «{name}». Эхэлье."},
-        {"id":"shaky.m05","ko":"「{name}」 기록 확인. 다시 보면 단단해진다. …내가 옆에 있다.","en":"‘{name}’ log checked. Another look makes it solid. …I’m right here.","mn":"Тэмдэглэл шалгалаа: «{name}». Дахин харвал бат болно. …Би хажууд чинь байна."}
+      "yuzu": [
+        {"id":"shaky.y01","ko":"「{name}」, 조금 흔들려도 괜찮아요. 오늘, 포근하게 잡아 봐요.","en":"‘{name}’ still wobbles a little. That’s fine. Let’s hold it gently today.","mn":"«{name}» хараахан санаанд сайн тогтоогүй байна. Зүгээр ээ. Өнөөдөр хамт бататгая."},
+        {"id":"shaky.y02","ko":"「{name}」, 자주 만나면 정이 들어요. 또 봐요, 우리.","en":"See ‘{name}’ often and you’ll grow fond of it. Let’s meet it again.","mn":"«{name}»: олон уулзвал дасдаг юм. Дахиад уулзъя."},
+        {"id":"shaky.y03","ko":"차처럼, 천천히 우려야 하는 게 있어요. 「{name}」부터요.","en":"Some things need to steep slowly, like tea. ‘{name}’ first.","mn":"Цай шиг аажуухан хандлах зүйл бий. Эхлээд «{name}»."},
+        {"id":"shaky.y04","ko":"「{name}」, 잘 안 외워지죠? 외우지 말고, 그냥 같이 걸어요.","en":"‘{name}’ won’t stay, will it? Don’t force it. Just walk with it.","mn":"«{name}» тогтохгүй байна уу? Хүчлэх хэрэггүй. Зүгээр л хамт алхъя."},
+        {"id":"shaky.y05","ko":"오늘은 「{name}」 옆에, 조금 더 앉아 있어요.","en":"Let’s sit beside ‘{name}’ a little longer today.","mn":"Өнөөдөр «{name}» дээр жаахан удаан сууцгаая."}
       ]
     },
     "unit.due": {
-      "kkamong": [
-        {"id":"due.k01","ko":"「{name}」 돌아왔다. 이 몸은 안 잊었어. …아마.","en":"‘{name}’ is back. I didn’t forget it. …Probably.","mn":"«{name}» эргэж ирлээ. Би мартаагүй. …Магадгүй."},
-        {"id":"due.k02","ko":"「{name}」, 잊기 전에 이 몸이 데려왔지.","en":"‘{name}’: I brought it back before it could fade.","mn":"«{name}»: мартагдахаас нь өмнө би буцааж авчирлаа."},
-        {"id":"due.k03","ko":"「{name}」, 길가 간판에 다시 나왔어. 이 몸이 걸어 둔 거야.","en":"‘{name}’ is up on a sign again. I hung it there.","mn":"«{name}» гудамжны хаяг самбар дээр дахин гарч ирлээ. Би өлгөчихсөн юм."},
-        {"id":"due.k04","ko":"「{name}」 볼 때가 됐어. 이 몸 달력은 정확하거든.","en":"Time to see ‘{name}’ again. My calendar is never wrong.","mn":"Дахин харах цаг боллоо: «{name}». Миний хуанли хэзээ ч алддаггүй."},
-        {"id":"due.k05","ko":"「{name}」, 반가운 얼굴이지. 나는 안 반가운 척할게.","en":"‘{name}’, a familiar face. I’ll pretend I’m not glad to see it.","mn":"«{name}», танил царай. Би баярлаагүй дүр үзүүлье."}
+      "noya": [
+        {"id":"due.n01","ko":"「{name}」, 잊을 때쯤 나타나는 게 매력이지.","en":"‘{name}’ turns up just before you forget it. That’s its charm.","mn":"«{name}» мартагдах дөхөхөөрөө гарч ирдэг. Тэр нь л сэтгэл татдаг."},
+        {"id":"due.n02","ko":"「{name}」, 오랜만이네. 알아보겠어?","en":"‘{name}’. It’s been a while. Do you recognise it?","mn":"«{name}». Уулзалгүй удлаа. Таньж байна уу?"},
+        {"id":"due.n03","ko":"어머, 「{name}」. 저쪽 간판에서 먼저 인사하던데?","en":"Oh, ‘{name}’. It’s waving at you from that sign over there.","mn":"Өө, «{name}». Цаад самбар дээрээс чамтай түрүүлж мэндэлж байна лээ."},
+        {"id":"due.n04","ko":"「{name}」, 다시 볼 때가 됐어. 좋은 건 두 번째가 더 좋거든.","en":"Time for ‘{name}’ again. Good things are better the second time.","mn":"«{name}»: дахин харах цаг нь болжээ. Сайхан зүйл хоёр дахь удаадаа илүү гоё байдаг."},
+        {"id":"due.n05","ko":"음, 「{name}」. 기억하는지 슬쩍 볼까?","en":"Hmm, ‘{name}’. Shall we see if you remember?","mn":"Ммм, «{name}». Санаж байгаа эсэхийг чинь нэг үзэх үү?"}
       ],
-      "marin": [
-        {"id":"due.m01","ko":"「{name}」, 귀환 시각. 잊기 전에 확인한다.","en":"‘{name}’: return time. Checking before it fades.","mn":"«{name}»: эргэж ирэх цаг. Мартагдахаас өмнө шалгана."},
-        {"id":"due.m02","ko":"보고. 「{name}」, 다시 볼 때. …아직 기억에 있다.","en":"Report. ‘{name}’, due again. …Still in memory.","mn":"Мэдээлэл. «{name}»: дахин үзэх цаг. …Одоо ч санаанд байна."},
-        {"id":"due.m03","ko":"정기 점검. 대상, 「{name}」.","en":"Routine inspection. Target: ‘{name}’.","mn":"Ээлжит үзлэг. Зорилт: «{name}»."},
-        {"id":"due.m04","ko":"「{name}」 복귀 확인. 거리에서 다시 만난다.","en":"‘{name}’ return confirmed. Meeting it again on the street.","mn":"«{name}» эргэж ирснийг баталлаа. Гудамжинд дахин уулзана."},
-        {"id":"due.m05","ko":"기록상 다음 차례, 「{name}」. …지키는 방법이다.","en":"Per the log: ‘{name}’ is next. …This is how we keep it.","mn":"Тэмдэглэлийн дагуу дараагийнх нь «{name}». …Ингэж л хадгална."}
+      "yuzu": [
+        {"id":"due.y01","ko":"「{name}」, 식기 전에 다시 데워 볼까요?","en":"‘{name}’. Shall we warm it up again before it cools?","mn":"«{name}». Хөрөхөөс нь өмнө дахин халаах уу?"},
+        {"id":"due.y02","ko":"「{name}」, 잘 지냈대요. 인사하러 가요.","en":"‘{name}’ says it’s been well. Let’s go and say hello.","mn":"«{name}» сайн байгаа гэнэ. Очоод мэндэлцгээе."},
+        {"id":"due.y03","ko":"어라, 「{name}」. 마침 보고 싶던 참이에요.","en":"Oh, ‘{name}’. I was just thinking of it.","mn":"Хүүе, «{name}». Яг санаж байсан юм."},
+        {"id":"due.y04","ko":"「{name}」, 다시 볼 시간이에요. 제 시계는, 정확하거든요.","en":"It’s time for ‘{name}’. My clock keeps good time.","mn":"«{name}»: дахин харах цаг боллоо. Миний цаг их зөв явдаг юм."},
+        {"id":"due.y05","ko":"「{name}」, 오랜만이죠? 천천히 떠올려 봐요.","en":"‘{name}’. It’s been a while, hasn’t it? Let it come back slowly.","mn":"«{name}». Уулзалгүй удлаа, тийм ээ? Тайван эргэн санаад үзээрэй."}
       ]
     },
     "unit.new": {
-      "kkamong": [
-        {"id":"new.k01","ko":"「{name}」 시작이다. 이 몸이 소개해 주지.","en":"Starting ‘{name}’. Let me introduce it.","mn":"Эхэлье: «{name}». Би танилцуулъя."},
-        {"id":"new.k02","ko":"「{name}」, 오늘의 주인공. 이 몸 다음으로.","en":"‘{name}’, today’s star. Right after me.","mn":"«{name}», өнөөдрийн гол дүр. Миний дараа."},
-        {"id":"new.k03","ko":"「{name}」? 무, 무서운 글자 아니야. 이 몸이 먼저 봤어.","en":"‘{name}’? N-not a scary one. I checked it first.","mn":"«{name}»? Ай, аймаар биш. Би түрүүлж харсан."},
-        {"id":"new.k04","ko":"「{name}」 들어온다. 이 몸이 문 열어 둘게.","en":"‘{name}’ is coming in. I’ll hold the door.","mn":"«{name}» орж ирж байна. Би хаалгыг нь бариад байя."},
-        {"id":"new.k05","ko":"「{name}」, 간판에서 만나게 될 거야. 이 몸이 미리 찜했지.","en":"You’ll meet ‘{name}’ on a sign. I called dibs on it already.","mn":"Хаяг самбар дээр уулзана: «{name}». Би урьдчилаад тэмдэглэчихсэн."}
+      "noya": [
+        {"id":"new.n01","ko":"「{name}」, 소개할게. 첫인상이 꽤 좋아.","en":"Meet ‘{name}’. It makes a good first impression.","mn":"Танилц: «{name}». Анхны сэтгэгдэл нь дажгүй шүү."},
+        {"id":"new.n02","ko":"어머, 「{name}」. 오늘 거리에서 제일 눈에 띄네.","en":"Oh, ‘{name}’. It stands out the most on this street today.","mn":"Өө, «{name}». Өнөөдөр гудамжинд хамгийн их нүдэнд тусаж байна."},
+        {"id":"new.n03","ko":"「{name}」, 가까이서 봐. 선이 단순해서 오래 남아.","en":"‘{name}’. Come closer. Simple lines stay with you.","mn":"«{name}». Ойртоод хар. Энгийн зураас санаанд удаан үлддэг."},
+        {"id":"new.n04","ko":"이번엔 「{name}」. 내가 고른 거니까 볼 만할 거야.","en":"Next, ‘{name}’. I picked it, so it’s worth a look.","mn":"Одоо «{name}». Би сонгосон болохоор үзүүштэй."},
+        {"id":"new.n05","ko":"「{name}」, 시작해 볼까? 어렵게 생긴 건 겉모습뿐이야.","en":"‘{name}’. Shall we start? It only looks difficult.","mn":"«{name}». Эхлэх үү? Гаднаасаа л хэцүү харагддаг юм."}
       ],
-      "marin": [
-        {"id":"new.m01","ko":"접수. 「{name}」. 기록 시작.","en":"Received: ‘{name}’. Log started.","mn":"Хүлээн авлаа: «{name}». Тэмдэглэл эхэллээ."},
-        {"id":"new.m02","ko":"오늘의 대상, 「{name}」. 천천히 관측한다.","en":"Today’s subject: ‘{name}’. Observing slowly.","mn":"Өнөөдрийн зорилт: «{name}». Аажуухан ажиглана."},
-        {"id":"new.m03","ko":"브리핑. 「{name}」 등장. …처음은 누구나 같다.","en":"Briefing. ‘{name}’ enters. …Every start looks the same.","mn":"Товч мэдээ. «{name}» гарч ирлээ. …Эхлэл хүн бүрд адилхан."},
-        {"id":"new.m04","ko":"「{name}」, 지도에 표시 완료. 같이 간다.","en":"‘{name}’ marked on the map. We go together.","mn":"«{name}» газрын зураг дээр тэмдэглэгдлээ. Хамт явна."},
-        {"id":"new.m05","ko":"임무 추가. 「{name}」 읽기. …할 수 있다.","en":"Mission added: read ‘{name}’. …You can do it.","mn":"Даалгавар нэмэгдлээ: «{name}» унших. …Чи чадна."}
+      "yuzu": [
+        {"id":"new.y01","ko":"「{name}」, 제가 소개할게요. 순한 친구예요.","en":"Let me introduce ‘{name}’. It’s a gentle one.","mn":"Би танилцуулъя: «{name}». Их номхон шүү."},
+        {"id":"new.y02","ko":"자, 「{name}」 차례예요. 따뜻할 때, 만나 봐요.","en":"Now it’s ‘{name}’. Let’s meet it while it’s warm.","mn":"За, одоо «{name}». Халуун дээр нь танилцацгаая."},
+        {"id":"new.y03","ko":"「{name}」, 들어와요. 옆에 앉혀 줄까요?","en":"‘{name}’ is coming in. Shall we let it sit beside us?","mn":"«{name}» орж ирж байна. Хажуудаа суулгах уу?"},
+        {"id":"new.y04","ko":"오늘 같이 앉을 친구, 「{name}」. 천천히 인사해요.","en":"Here is ‘{name}’, joining us today. Say hello slowly.","mn":"Өнөөдөр бидэнтэй «{name}» хамт сууна. Аажуухан мэндлээрэй."},
+        {"id":"new.y05","ko":"「{name}」, 한눈에 안 들어와도 괜찮아요. 시간은, 많아요.","en":"‘{name}’. It’s fine if you don’t get it at once. We have time.","mn":"«{name}». Шууд ойлгохгүй байсан ч зүгээр ээ. Цаг их бий."}
       ]
     },
     "pace.breather": {
-      "kkamong": [
-        {"id":"breather.k01","ko":"잠깐 쉬어 가자. 잘 아는 「{name}」, 이 몸이 골랐어.","en":"Let’s take a breather. ‘{name}’, one you know. I picked it.","mn":"Түр амсхийе. Сайн мэддэг «{name}». Би сонгосон."},
-        {"id":"breather.k02","ko":"용은 안 숨차. …조금 숨차. 「{name}」, 쉬운 걸로 가자.","en":"Dragons don’t get winded. …Maybe a little. ‘{name}’, an easy one.","mn":"Луу амьсгаадахгүй. …Жаахан л. «{name}», амархан нэгийг авъя."},
-        {"id":"breather.k03","ko":"「{name}」, 손에 익은 거지. 이 몸이랑 가볍게 가자.","en":"‘{name}’, you know this one. Let’s go easy, with me.","mn":"«{name}». Энэ чамд танил шүү дээ. Надтай хамт хөнгөхөн явъя."},
-        {"id":"breather.k04","ko":"쉬어 가는 것도 이 몸 작전이야. 「{name}」부터.","en":"Pausing is part of my plan. Starting with ‘{name}’.","mn":"Амсхийх нь миний төлөвлөгөөнд бий. Эхлээд «{name}»."},
-        {"id":"breather.k05","ko":"「{name}」, 이건 이 몸도 눈 감고 읽어. 너도 그렇지.","en":"‘{name}’: I could read it with my eyes closed. So could you.","mn":"«{name}»: би нүдээ аниад ч уншина. Чи ч бас."}
+      "noya": [
+        {"id":"breather.n01","ko":"잠깐 숨 돌리자. 「{name}」, 이건 눈 감고도 알지?","en":"Let’s catch our breath. ‘{name}’. You know this one with your eyes closed.","mn":"Түр амсхийе. «{name}». Үүнийг чи нүдээ аниад ч мэднэ."},
+        {"id":"breather.n02","ko":"「{name}」, 아는 얼굴 하나 보고 가자.","en":"‘{name}’. Let’s stop by a familiar face.","mn":"«{name}». Нэг танил царай хараад явъя."},
+        {"id":"breather.n03","ko":"급할 거 없어. 나는 여기 좀 앉을래. 너는 「{name}」.","en":"There’s no rush. I’ll sit here for a bit. You take ‘{name}’.","mn":"Сандрах юм алга. Би энд жаахан сууя. Чи харин үүнийг хар: «{name}»."},
+        {"id":"breather.n04","ko":"「{name}」, 쉬운 거라고 얕보진 마. 기본이 제일 멋있거든.","en":"‘{name}’. Easy, yes. But the basics are the most stylish.","mn":"«{name}». Амархан ч гэсэн суурь л хамгийн гоё нь байдаг."},
+        {"id":"breather.n05","ko":"음, 분위기를 바꿔 볼까? 잘 아는 「{name}」부터.","en":"Hmm, shall we change the mood? Start with ‘{name}’. You know it well.","mn":"Ммм, уур амьсгалаа өөрчлөх үү? Эхлээд чиний сайн мэддэг «{name}»."}
       ],
-      "marin": [
-        {"id":"breather.m01","ko":"속도 조정. 아는 것, 「{name}」. 숨 고르기.","en":"Pace adjusted. A known one: ‘{name}’. Breathing room.","mn":"Хэмнэл тохируулав. Сайн мэддэг нь: «{name}». Амсхийнэ."},
-        {"id":"breather.m02","ko":"휴식 명령. 다음은 「{name}」. …쉬운 것도 훈련이다.","en":"Rest order. Next: ‘{name}’. …Easy ones are training too.","mn":"Амрах тушаал. Дараагийнх: «{name}». …Амархан нь ч бас дасгал."},
-        {"id":"breather.m03","ko":"보고. 잠깐 숨을 고른다. 대상, 「{name}」.","en":"Report. Catching our breath. Target: ‘{name}’.","mn":"Мэдээлэл. Түр амсхийнэ. Зорилт: «{name}»."},
-        {"id":"breather.m04","ko":"「{name}」, 확실한 것부터. 수칙대로다.","en":"‘{name}’: sure things first. By the rules.","mn":"«{name}»: эхлээд итгэлтэй зүйлээс. Дүрмийн дагуу."},
-        {"id":"breather.m05","ko":"전열 정비. 「{name}」 확인. …잘 버텼다.","en":"Regrouping. ‘{name}’ check. …You held on well.","mn":"Эгнээгээ засъя. Шалгах зүйл: «{name}». …Сайн тэсэж гарлаа."}
+      "yuzu": [
+        {"id":"breather.y01","ko":"후우~, 잠깐 쉬어 가요. 「{name}」, 이건 편하죠?","en":"Let’s rest a moment. ‘{name}’. This one is easy on you, isn’t it?","mn":"Түр амарцгаая. «{name}». Энэ танд амархан, тийм ээ?"},
+        {"id":"breather.y02","ko":"자, 여기 앉아요. 잘 아는 「{name}」, 같이 봐요.","en":"Come, sit here. Let’s look at ‘{name}’. You know it well.","mn":"За, энд суугаарай. Таны сайн мэддэг «{name}». Хамт харцгаая."},
+        {"id":"breather.y03","ko":"쉬었다 가는 것도, 걷는 거예요. 「{name}」부터요.","en":"Resting is part of walking. ‘{name}’ first.","mn":"Амрах ч бас алхахын нэг хэсэг. Эхлээд «{name}»."},
+        {"id":"breather.y04","ko":"「{name}」, 따뜻한 걸로 하나 골랐어요.","en":"‘{name}’. I picked a warm one for you.","mn":"«{name}». Танд зориулж дулаахныг нь сонголоо."},
+        {"id":"breather.y05","ko":"괜찮아요, 잘하고 있어요. 「{name}」 보면서, 숨 골라요.","en":"You’re doing fine. Catch your breath with ‘{name}’.","mn":"Зүгээр ээ, та сайн явж байна. Амьсгаагаа дараад үүнийг хараарай: «{name}»."}
       ]
     },
     "idle": {
-      "kkamong": [
-        {"id":"idle.k01","ko":"돌아온 건 다 만났어. 이 몸이 확인했지.","en":"We’ve met everything that came back. I checked.","mn":"Эргэж ирсэн бүгдтэй уулзлаа. Би шалгасан."},
-        {"id":"idle.k02","ko":"할 거 끝. 이 몸은 이제 낮잠… 아니, 순찰이야.","en":"Nothing left. Time for my nap… I mean, my patrol.","mn":"Хийх зүйл дууслаа. Одоо миний үдийн нойр… үгүй ээ, эргүүл."},
-        {"id":"idle.k03","ko":"복습할 건 여기까지. 이 몸 계획대로야. 가볍게 둘러볼래?","en":"No more review for now. Right on my plan. Want to look around lightly?","mn":"Давтах зүйл одоохондоо дууслаа. Миний төлөвлөгөөний дагуу. Хөнгөхөн тойрч үзэх үү?"},
-        {"id":"idle.k04","ko":"이번엔 여기까지야. 이 몸도 꼬리 좀 쉬어야지.","en":"That’s all for this round. My tail needs a rest too.","mn":"Энэ удаад ингээд боллоо. Миний сүүл ч амрах хэрэгтэй."},
-        {"id":"idle.k05","ko":"지금 꺼낼 건 없어. 이 몸 주머니가 텅… 아니, 정리된 거야.","en":"Nothing to pull out right now. My pockets are empty… I mean, tidy.","mn":"Одоо гаргах зүйл алга. Миний халаас хоосон… үгүй ээ, цэгцтэй байгаа юм."}
+      "noya": [
+        {"id":"idle.n01","ko":"지금은 더 볼 게 없어. 나는 창밖 간판이나 채점할래.","en":"Nothing more for now. I’ll go and grade the signs outside.","mn":"Одоохондоо үзэх юм алга. Би цонхны цаадах самбаруудад дүн тавьж сууя."},
+        {"id":"idle.n02","ko":"다 만났어. 이렇게 깔끔한 마무리, 나 좋아해.","en":"You’ve met them all. I like a clean finish.","mn":"Бүгдтэй нь уулзчихлаа. Ингэж цэгцтэй дуусахад би дуртай."},
+        {"id":"idle.n03","ko":"어머, 남은 게 없네. 편한 자리 찾아서 좀 앉아 있어.","en":"Oh, nothing left. Find a comfortable seat and stay a while.","mn":"Өө, юу ч үлдсэнгүй. Тухтай газар олоод жаахан суу."},
+        {"id":"idle.n04","ko":"여기까지야. 더 걷고 싶으면 같이 가 줄게.","en":"That’s everything. If you want to walk on, I’ll come along.","mn":"Ингээд л боллоо. Цааш алхмаар байвал би хамт явъя."},
+        {"id":"idle.n05","ko":"쉬는 데도 취향이 있어. 제대로 즐겨.","en":"Resting is a matter of taste, too. Enjoy it properly.","mn":"Амрахад ч бас мэдрэмж хэрэгтэй. Сайхан тухал."}
       ],
-      "marin": [
-        {"id":"idle.m01","ko":"점검 완료. 지금 대상 없음. 대기.","en":"Inspection complete. No targets right now. Standing by.","mn":"Шалгаж дууслаа. Одоохондоо зорилт алга. Бэлэн байдалд хүлээнэ."},
-        {"id":"idle.m02","ko":"보고. 이번 회차, 여기까지. …가볍게 이어가도 된다.","en":"Report. This round ends here. …You may continue lightly.","mn":"Мэдээлэл. Энэ удаад ингээд боллоо. …Хүсвэл хөнгөхөн үргэлжлүүлж болно."},
-        {"id":"idle.m03","ko":"임무 목록, 비었음. 휴식 허가.","en":"Mission list: empty. Rest permitted.","mn":"Даалгаврын жагсаалт хоосон. Амрахыг зөвшөөрлөө."},
-        {"id":"idle.m04","ko":"이번 판, 전원 확인. …조용하다.","en":"This round: all checked. …Quiet.","mn":"Энэ удаад бүгдийг шалгалаа. …Нам гүм."},
-        {"id":"idle.m05","ko":"관측 보고. 할 일 없음. 몽글, 구름 구경 중.","en":"Observation report. Nothing to do. Mongle is watching clouds.","mn":"Ажиглалтын мэдээ. Хийх ажил алга. Монгль үүл ширтэж байна."}
+      "yuzu": [
+        {"id":"idle.y01","ko":"다 만났어요. 이제, 차 마실 시간이에요.","en":"You’ve met them all. Now it’s time for tea.","mn":"Бүгдтэй нь уулзлаа. Одоо цай уух цаг."},
+        {"id":"idle.y02","ko":"지금은 비어 있어요. 빈자리도, 참 좋죠?","en":"There’s nothing right now. An empty moment is nice, isn’t it?","mn":"Одоо хийх зүйл алга. Чөлөөт цаг ч бас сайхан, тийм ээ?"},
+        {"id":"idle.y03","ko":"지금은 여기까지예요. 조금 둘러보다, 쉬어요.","en":"That’s it for now. Look around a little, then rest.","mn":"Одоохондоо ингээд боллоо. Жаахан тойрч үзээд, амраарай."},
+        {"id":"idle.y04","ko":"다 했어요, 고생했어요. 창밖도, 한번 봐요.","en":"All done. Good work. Take a look out of the window.","mn":"Бүгдийг хийчихлээ. Сайн хичээлээ. Цонхоор нэг хараарай."},
+        {"id":"idle.y05","ko":"글자들이 낮잠 자요. 우리도, 조용히 쉬어요.","en":"The letters are taking a nap. Let’s rest quietly, too.","mn":"Үсгүүд дуг хийж байна. Бид ч чимээгүйхэн амарцгаая."}
       ]
     },
     "day.return": {
-      "kkamong": [
-        {"id":"return.k01","ko":"왔네. 이 몸은 하나도 안 기다렸어. …문 앞에 좀 서 있었을 뿐이야.","en":"You’re here. I wasn’t waiting at all. …I was just standing by the door.","mn":"Ирчихжээ. Би огт хүлээгээгүй. …Зүгээр л хаалганы дэргэд жаахан зогсож байсан."},
-        {"id":"return.k02","ko":"어서 와. 이 몸이 거리 불을 켜 두고 있었지.","en":"Welcome back. I kept the street lights on.","mn":"Тавтай морил. Би гудамжны гэрлийг асаалттай байлгасан."},
-        {"id":"return.k03","ko":"다시 왔구나. 이 몸이 쉬운 것부터 골라 놨어.","en":"You’re back. I picked out the easy ones first.","mn":"Чи буцаж ирлээ. Би амархнаас нь эхлээд сонгочихсон."},
-        {"id":"return.k04","ko":"흥, 반가운 거 아니야. …조금 반가워. 아는 것부터 가자.","en":"Hmph, I’m not glad. …A little glad. Let’s start with what you know.","mn":"Хм, би баярлаагүй. …Жаахан баярласан. Мэддэг зүйлээсээ эхэлье."},
-        {"id":"return.k05","ko":"왔어? 이 몸은 그동안 간판 닦고 있었어.","en":"Hey, you’re back. I was polishing the signs meanwhile.","mn":"Ирсэн үү? Би энэ хооронд хаяг самбаруудыг арчиж байсан."}
+      "noya": [
+        {"id":"return.n01","ko":"어머, 왔네. 네 자리에는 아무도 안 앉혔어.","en":"Oh, you’re back. I didn’t let anyone take your seat.","mn":"Өө, ирчхэж. Чиний суудалд би хэнийг ч суулгаагүй."},
+        {"id":"return.n02","ko":"음… 안 기다렸어. 그냥 문 쪽 자리가 편해서 앉아 있던 거야.","en":"Hmm… I wasn’t waiting. The seat by the door just happens to be comfortable.","mn":"Ммм… би хүлээгээгүй. Хаалганы дэргэдэх суудал тухтай болохоор л сууж байсан юм."},
+        {"id":"return.n03","ko":"간판 불은 그대로야. 하나도 안 꺼졌어. 천천히 걸어 볼까?","en":"The signs are still lit, every one of them. Shall we take a slow walk?","mn":"Самбарууд бүгд гэрэлтсэн хэвээрээ. Аажуухан алхах уу?"},
+        {"id":"return.n04","ko":"쉬고 온 눈이 제일 정확해. 아는 것부터 보자.","en":"Rested eyes are the sharpest. Let’s start with what you know.","mn":"Амарсан нүд хамгийн сайн хардаг. Мэддэг зүйлээсээ эхэлье."},
+        {"id":"return.n05","ko":"후후, 반가운 얼굴이네. …꼬리는 못 본 걸로 해.","en":"Heh, a welcome face. …You didn’t see my tail move.","mn":"Хэхэ, танил царай байна. …Сүүл минь хөдөлснийг хараагүй гэж бод."}
       ],
-      "marin": [
-        {"id":"return.m01","ko":"복귀 확인. 문책 없음. 아는 것부터. …잘 왔다.","en":"Return confirmed. No blame. Known items first. …Good to have you back.","mn":"Буцаж ирснийг баталгаажууллаа. Буруутгах зүйл алга. Мэддэг зүйлээсээ эхэлнэ. …Ирсэн чинь сайн боллоо."},
-        {"id":"return.m02","ko":"귀환 보고 접수. 오늘은 짧은 경로. 이상.","en":"Return report received. Short route today. That is all.","mn":"Буцаж ирсэн мэдээг хүлээн авлаа. Өнөөдөр богино маршрут. Тэгээд л болоо."},
-        {"id":"return.m03","ko":"자리 확인. 너의 자리, 그대로 있다.","en":"Position check. Your spot is still here.","mn":"Суудал шалгалаа. Чиний суудал хэвээрээ байна."},
-        {"id":"return.m04","ko":"기록 보관 중이었다. 하나도 잃지 않았다. …어서 와라.","en":"Records were kept safe. Nothing lost. …Come in.","mn":"Тэмдэглэлийг хадгалж байсан. Юу ч гээгдээгүй. …Ороод ир."},
-        {"id":"return.m05","ko":"전원 재집결. 몽글, 까몽, 그리고 너. …완료.","en":"Everyone regrouped. Mongle, Kkamong, and you. …Complete.","mn":"Бүгд дахин цугларлаа. Монгль, Камон, бас чи. …Бүрэн."}
+      "yuzu": [
+        {"id":"return.y01","ko":"왔어요? 잘 쉬었으면, 그걸로 됐어요.","en":"You’re here. If you rested well, that’s all that matters.","mn":"Ирсэн үү? Сайхан амарсан бол тэр л чухал."},
+        {"id":"return.y02","ko":"어서 와요. 차를, 새로 데워 두었어요.","en":"Welcome back. I’ve made fresh, warm tea.","mn":"Тавтай морил. Цайгаа дахин халаагаад тавьчихсан."},
+        {"id":"return.y03","ko":"괜찮아요, 언제 와도 좋아요. 아는 글자부터, 천천히 봐요.","en":"It’s all right, you’re welcome any time. Let’s begin slowly, with letters you know.","mn":"Зүгээр ээ, хэзээ ирсэн ч болно. Мэддэг үсгүүдээсээ аажуухан эхэлцгээе."},
+        {"id":"return.y04","ko":"간판 불은, 그대로 켜 두었어요. 걱정 말아요.","en":"I kept the signs lit. Don’t worry.","mn":"Самбаруудын гэрлийг асаалттай байлгасан. Санаа зоволтгүй."},
+        {"id":"return.y05","ko":"오랜만이에요. 자, 따뜻한 자리로 와요.","en":"It’s been a while. Come to the warm seat.","mn":"Уулзалгүй удлаа. За, дулаахан суудалд суугаарай."}
       ]
     },
     "week.card": {
-      "kkamong": [
-        {"id":"week.k01","ko":"이번 주 정리다. 이 몸이 본 것, 다음 주에 바꿀 것. 잘 들어.","en":"Weekly wrap-up. What I saw, and what I’ll change next week. Listen up.","mn":"Энэ долоо хоногийн тойм. Миний харсан зүйл, ирэх долоо хоногт өөрчлөх зүйл. Сайн сонс."},
-        {"id":"week.k02","ko":"한 주 끝. 이 몸 공책을 보여 주지. …특별히.","en":"The week is done. I’ll show you my notebook. …As a special favor.","mn":"Долоо хоног дууслаа. Миний дэвтрийг үзүүлье. …Зөвхөн чамд л шүү."},
-        {"id":"week.k03","ko":"이번 주 거리, 이 몸이 다 기억해. 다음 주 계획도 세웠지.","en":"I remember this whole week’s street. I’ve planned next week too.","mn":"Энэ долоо хоногийн гудамжийг би бүгдийг нь санаж байна. Ирэх долоо хоногийн төлөвлөгөөг ч гаргачихсан."},
-        {"id":"week.k04","ko":"주간 회고. 이 몸 기준으로 쓴 거라 좀 멋있어.","en":"Weekly look back. Written by my standards, so it’s a bit cool.","mn":"Долоо хоногийн тойм. Би өөрийнхөөрөө бичсэн болохоор жаахан гоё."},
-        {"id":"week.k05","ko":"이번 주에 읽게 된 간판들이야. 이 몸 덕… 아니, 우리 덕.","en":"These are the signs you can read now. Thanks to me… I mean, to us.","mn":"Энэ долоо хоногт уншдаг болсон хаяг самбарууд. Миний ачаар… үгүй ээ, бидний ачаар."}
+      "noya": [
+        {"id":"week.n01","ko":"이번 주 내 공책이야. 네가 읽은 간판, 그리고 다시 볼 글자.","en":"My notes for this week: the signs you read, and the letters to see again.","mn":"Энэ долоо хоногийн миний тэмдэглэл: чиний уншсан самбарууд, дахин харах үсгүүд."},
+        {"id":"week.n02","ko":"음… 처음엔 이 거리가 그림이었지? 이젠 읽히네.","en":"Hmm… at first this street was just a picture, wasn’t it? Now you can read it.","mn":"Ммм… эхэндээ энэ гудамж зураг л байсан биз? Одоо уншигдаж байна."},
+        {"id":"week.n03","ko":"한 주가 끝났네. 에스프레소 한 잔 내려서 같이 볼까?","en":"The week is done. Shall we look back over an espresso?","mn":"Долоо хоног дууслаа. Эспрессо уунгаа хамт эргээд харах уу?"},
+        {"id":"week.n04","ko":"후후, 이번 주는 볼 만했어. 어디가 좋았는지 적어 뒀지.","en":"Heh, this week was worth watching. I wrote down the good parts.","mn":"Хэхэ, энэ долоо хоног сонирхолтой байлаа. Сайхан хэсгийг нь би тэмдэглэчихсэн."},
+        {"id":"week.n05","ko":"다음 주는 조금 다르게 걸어 보자. 같은 길만 걸으면 지루하거든.","en":"Let’s walk a little differently next week. The same path gets dull.","mn":"Ирэх долоо хоногт жаахан өөрөөр алхъя. Нэг л замаар явбал уйтгартай."}
       ],
-      "marin": [
-        {"id":"week.m01","ko":"주간 보고. 이번 주 본 것, 다음 주 바꿀 것. 이상.","en":"Weekly report. What we saw this week, what we change next week. That is all.","mn":"Долоо хоногийн мэдээ. Энэ долоо хоногт харсан зүйл, ирэх долоо хоногт өөрчлөх зүйл. Тэгээд л болоо."},
-        {"id":"week.m02","ko":"한 주 기록, 정리 완료. …읽어 봐라.","en":"The week’s log, organized. …Have a read.","mn":"Долоо хоногийн тэмдэглэлийг цэгцэлж дууслаа. …Уншаад үз."},
-        {"id":"week.m03","ko":"주간 점검 결과. 다음 주 경로, 조정함.","en":"Weekly inspection result. Next week’s route, adjusted.","mn":"Долоо хоногийн үзлэг дууслаа. Ирэх долоо хоногийн маршрутыг тохируулав."},
-        {"id":"week.m04","ko":"관측 일지, 한 주 분량. …잘 걸어왔다.","en":"Observation journal: one week’s worth. …You’ve walked well.","mn":"Долоо хоногийн ажиглалтын тэмдэглэл. …Сайн алхаж ирлээ."},
-        {"id":"week.m05","ko":"보고서 한 장. 이번 주의 거리, 다음 주의 거리.","en":"One-page report. This week’s street, next week’s street.","mn":"Нэг хуудас мэдээ. Энэ долоо хоногийн гудамж, ирэх долоо хоногийн гудамж."}
+      "yuzu": [
+        {"id":"week.y01","ko":"한 주 동안 고생했어요. 잠깐 앉아서, 같이 돌아봐요.","en":"You worked hard this week. Sit down, and let’s look back together.","mn":"Энэ долоо хоногт сайн хичээлээ. Жаахан суугаад, өнгөрснөө хамт эргэн харцгаая."},
+        {"id":"week.y02","ko":"이번 주에 켠 간판들이에요. 하나하나, 따뜻하네요.","en":"These are the signs you lit this week. Every one feels warm.","mn":"Энэ бол таны энэ долоо хоногт гэрлийг нь асаасан самбарууд. Нэг бүр нь дулаахан байна."},
+        {"id":"week.y03","ko":"한 주, 같이 걸었네요. 발은 안 아파요?","en":"We’ve walked together all week. Are your feet all right?","mn":"Бид долоо хоног хамт алхлаа. Хөл тань зүгээр үү?"},
+        {"id":"week.y04","ko":"다음 주도, 천천히 가요. 다시 볼 글자만 챙겨 갈게요.","en":"We’ll go slowly next week, too. I’ll bring only the letters to see again.","mn":"Ирэх долоо хоногт ч тайван үргэлжлүүлье. Давтах үсгүүдийг л би бэлдээд ирье."},
+        {"id":"week.y05","ko":"한 주가, 찻잔처럼 가득 찼어요.","en":"The week is full, like a cup of tea.","mn":"Долоо хоног маань дүүрэн цайтай аяга шиг сайхан өнгөрлөө."}
       ]
     }
   }

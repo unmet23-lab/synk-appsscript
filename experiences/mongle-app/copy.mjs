@@ -70,7 +70,7 @@ const en = {
   canReadNow: 'You can read now', closedDays: n => (n === 1 ? 'Day done' : 'Days done'), week: ['S', 'M', 'T', 'W', 'T', 'F', 'S'], studied: 'studied',
   // 튜터 고르기
   tutorAsk: 'Who will help you from tomorrow?', tutorReads: 'Your tutor reads your practice record and suggests what to do today.', tutorChange: 'You can change your tutor any time in Settings.',
-  tutors: { kkamong: ['The coolest dragon in the world. In his own words.', '“Tomorrow: 방, 빵. I already know them. …Let’s read together.”'], marin: ['Always serious. Counts and notes everything.', '“Tomorrow’s mission: 방, 빵. Two words. …I’ll be here.”'] },
+  tutors: { noya: ['A cat who grades every sign on the street.', '“Tomorrow: 방, 빵. One stroke apart. …You’ll like them.”'], yuzu: ['A tea maker who never rushes you.', '“Tomorrow: 방, 빵. Two words, slowly. I’ll be beside you.”'] },
   // 돌아온 날
   backSay: 'About 10 minutes today', backSteps: n => ['A quick look at the story so far', 'Start with the words you know', `Then Day ${n} opens`], begin: 'Start', storySay: 'The story so far',
   // 설정
@@ -130,7 +130,7 @@ const mn = {
   preview: { 2: 'Маргааш талхны дэлгүүр. 빵.', 3: 'Маргааш цэцгийн дэлгүүр. 꽃.', 4: 'Дараа нь кофе шоп. 커피.' },
   canReadNow: 'Одоо та уншиж чадна', closedDays: () => 'Дуусгасан өдөр', week: ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'], studied: 'хичээллэсэн',
   tutorAsk: 'Маргаашаас хэн танд туслах вэ?', tutorReads: 'Багш таны дасгалын тэмдэглэлийг уншаад өнөөдөр юу хийхийг санал болгоно.', tutorChange: 'Тохиргоо хэсгээс хүссэн үедээ сольж болно.',
-  tutors: { kkamong: ['Дэлхийн хамгийн гоё луу. Өөрийнх нь хэлснээр.', '«Маргааш 방, 빵. Би аль хэдийн мэднэ. …Хамт уншъя.»'], marin: ['Үргэлж нухацтай. Бүгдийг тоолж тэмдэглэдэг.', '«Маргаашийн даалгавар. 방, 빵. Хоёр үг. …Би энд байна.»'] },
+  tutors: { noya: ['Гудамжны хаягийн самбар бүрд дүн тавьдаг муур.', '«Маргааш “방”, “빵” хоёрыг үзнэ. Ганц зураасаар л ялгаатай. …Чамд таалагдана.»'], yuzu: ['Цай чанадаг, хэзээ ч шавдуулдаггүй.', '«Маргааш “방”, “빵” гэсэн хоёр үгийг аажуухан уншъя. Би хажууд тань байна.»'] },
   backSay: 'Өнөөдөр 10 орчим минут', backSteps: n => ['Өмнөх түүхийг товчхон харна', 'Мэддэг үгсээсээ эхэлнэ', `Дараа нь ${n}-р өдөр нээгдэнэ`], begin: 'Эхлэх', storySay: 'Өмнөх түүх',
   set: { language: 'Хэл', tutor: 'Багш', talk: 'Багш хэзээ ярих вэ', talkBoth: 'Өглөө, орой', talkNight: 'Зөвхөн орой', finger: 'Хуруугаар заах', on: 'Асаах', off: 'Унтраах', motion: 'Хөдөлгөөн', motionDevice: 'Төхөөрөмжийн тохиргоогоор', motionLess: 'Багасгах', calendar: 'Долоо хоногийн хуанли', show: 'Харуулах', hide: 'Нуух', clear: 'Дасгалын тэмдэглэл арилгах', clearAsk: 'Энэ төхөөрөмж дээрх ахиц болон дасгалын тэмдэглэл арилна. 1-р өдрөөс дахин эхэлнэ.', clearYes: 'Арилгах', keep: 'Үлдээх', clearFail: 'Бүгдийг арилгаж чадсангүй. Дахин оролдоорой.' },
 };

@@ -479,7 +479,7 @@ test('60초 진단은 측정 목록에 들어간 뒤 boss_diagnosis_copy만 세�
   assert.deepEqual(Object.keys(require('../tools/사이트방문/핵심행동목록.json')),
     [관용구, 업무, '/studio/fit/', '/study-abroad/check/', 맞춤진단, '/en/diagnosis/', '/en/studio/fit/',
       '/entertainment/artist/', '/en/entertainment/artist/', '/entertainment/contents/', '/en/entertainment/contents/', '/world/', '/korean/topik-mock/',
-      '/shift/solio/', '/en/shift/']);
+      '/shift/solio/', '/en/shift/', '/korean/mongle/']);
   const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
   const 진단방문 = { ...방문, 쪽: 맞춤진단 };
   const 진단복사 = { 판: 'action-v1', 쪽: 맞춤진단, 행동: 'boss_diagnosis_copy' };
@@ -519,7 +519,7 @@ test('영문 광고 견적과 Artist·Contents 허브 네 쪽은 측정 목록�
   const 쌍 = { '/en/studio/fit/': 'studio_fit_en_brief_copy', '/entertainment/artist/': 'artist_hub_outbound', '/en/entertainment/artist/': 'artist_hub_en_outbound',
     '/entertainment/contents/': 'contents_hub_outbound', '/en/entertainment/contents/': 'contents_hub_en_outbound' };
   const 쪽들 = Object.keys(쌍), 목록 = require('../tools/사이트방문/핵심행동목록.json');
-  assert.equal(Object.keys(목록).length, 15); // 허브·영문 광고 견적 다섯 + 기존 여섯 + WORLD + 모의시험 + 솔리오 두 쪽
+  assert.equal(Object.keys(목록).length, 16); // 허브·영문 광고 견적 다섯 + 기존 여섯 + WORLD + 모의시험 + 솔리오 두 쪽 + 미리 서울
   const 범위 = { version: 1, measured: ['/', 관용구, ...쪽들], excluded: [] };
   const 예 = 'private-value';
   const 행들 = [];

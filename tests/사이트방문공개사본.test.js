@@ -445,7 +445,7 @@ test('화면 등록표는 허브 네 쪽과 따로 싣는 화면을 뺀 행동 �
   const { 화면규칙, 따로싣는화면 } = await 공개도구;
   const 행동목록 = require('../tools/사이트방문/핵심행동목록.json');
   // WORLD는 제 공개 빌드가 싣는다(송신 시험은 tests/world-core-action.test.mjs)
-  assert.deepEqual([...따로싣는화면], ['/world/', '/shift/solio/', '/en/shift/']);
+  assert.deepEqual([...따로싣는화면], ['/world/', '/shift/solio/', '/en/shift/', '/korean/mongle/']);
   assert.deepEqual([...화면규칙.keys(), ...허브들, ...따로싣는화면].sort(), Object.keys(행동목록).sort());
   for (const [쪽, 화면] of 화면규칙) assert.deepEqual(행동목록[쪽], [화면.행동], 쪽);
   assert.deepEqual(행동목록[유학], ['path_study_check_copy']);

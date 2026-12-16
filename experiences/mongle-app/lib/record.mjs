@@ -35,11 +35,20 @@ const KINDS = Object.freeze({
   read: { skillId: 'ko.hangul.read', modality: 'reading' },      // 간판을 보고 맞는 소리를 고른다
   hear: { skillId: 'ko.hangul.sound', modality: 'listening' },   // 소리를 듣고 맞는 글자를 고른다
   build: { skillId: 'ko.hangul.read', modality: 'reading' },     // 빈자리에 맞는 조각을 고른다
+  // Day 8부터는 글자가 아니라 뜻과 말을 묻는다
+  word: { skillId: 'ko.reading.vocabulary', modality: 'reading' },   // 낱말이나 말을 읽고 뜻을 고른다
+  said: { skillId: 'ko.listening.word', modality: 'listening' },     // 낱말이나 말을 듣고 뜻을 고른다
+  line: { skillId: 'ko.reading.grammar', modality: 'reading' },      // 조각을 놓아 말을 짓는다
+  turn: { skillId: 'ko.listening.response', modality: 'listening' }, // 상대의 말을 듣고 할 말을 고른다
+  page: { skillId: 'ko.reading.detail', modality: 'reading' },       // 안내문, 메뉴판, 영수증에서 찾는다
+  talk: { skillId: 'ko.listening.detail', modality: 'listening' },   // 두 사람의 말을 듣고 무슨 일인지 고른다
 });
-const KEY_RE = /^mongle-app\.(read|hear|build)\.([a-z0-9-]+)$/;
+const HEARD = Object.freeze(['read', 'hear', 'said', 'turn', 'talk']); // 소리가 나야 답으로 세는 꼴
+const KEY_RE = /^mongle-app\.(read|hear|build|word|said|line|turn|page|talk)\.([a-z0-9-]+)$/;
 
 // 글자나 낱말 하나 → 엔진 문항. 같은 꼴의 같은 글자는 어느 장면에서 만나도 같은 문항이다.
-export function itemOf({ kind = 'read', text, units = [] } = {}) {
+// format은 답하는 꼴의 엔진 이름이다(둘 중 하나 binary-choice, 여럿 중 하나 single-choice, 조각으로 짓기 cup-compose).
+export function itemOf({ kind = 'read', text, units = [], format = 'binary-choice' } = {}) {
   const spec = KINDS[kind];
   if (!spec) throw new RecordError(`없는 문항 꼴: ${String(kind)}`);
   if (typeof text !== 'string' || !text) throw new RecordError('문항의 글자가 비었다');
@@ -48,7 +57,7 @@ export function itemOf({ kind = 'read', text, units = [] } = {}) {
   return {
     itemKey: key, familyKey: key, skillId: spec.skillId, modality: spec.modality,
     difficulty: n < 2 ? 1 : n < 4 ? 2 : 3,
-    responseFormat: 'binary-choice', audioRequired: kind !== 'build', confounded: false,
+    responseFormat: format, audioRequired: HEARD.includes(kind), confounded: false,
     units: [...units],
   };
 }

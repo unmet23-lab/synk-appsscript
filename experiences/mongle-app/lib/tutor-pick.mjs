@@ -1,10 +1,10 @@
 // 미리 서울 튜터 문장 표(tutor/lines.json)에서 줄 하나를 고르는 길 (2026-12-08, 12-10에 화면이 함께 쓰도록 나눔)
 //
 // 브라우저에서도 돌도록 node: 모듈을 가져오지 않는다. 표를 읽고 검사하는 것은 tutor-lines.mjs에 있다.
-// 화면 언어. ko는 말투의 원문(혼잣말검사가 읽는 줄)이고 화면에는 내지 않는다.
+// 화면 언어. ko는 말투의 원문이고 화면에는 내지 않는다.
 export const LANGS = Object.freeze(['mn', 'en']);
 export const SOURCE_LANG = 'ko';
-export const TUTORS = Object.freeze(['kkamong', 'marin']);
+export const TUTORS = Object.freeze(['noya', 'yuzu']);
 // 엔진(packages/atlas/src/reason/index.mjs)이 이미 내는 까닭의 이름 그대로.
 export const ENGINE_REASONS = Object.freeze(['unit.retry', 'unit.shaky', 'unit.due', 'unit.new', 'pace.breather', 'idle']);
 // 제품의 진도에서 고르는 넷.

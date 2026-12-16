@@ -24,18 +24,19 @@ export const loadFelt=url=>new Promise(res=>{const im=new Image();im.onload=()=>
   const d=g.getImageData(0,0,c.width,c.height),a=d.data;for(let i=0;i<a.length;i+=4){a[i+3]=Math.max(0,Math.min(255,(a[i]-138)*5));a[i]=a[i+1]=a[i+2]=0}
   g.putImageData(d,0,0);FUZZ=c;res()};im.onerror=()=>res();im.src=url});
 /* 획의 바깥 모서리를 둥글린다(글꼴을 그대로 오려 얹은 것처럼 날카로웠다, 셋째 날 미학 맹검, 12-05). 곧은 변의 자리는 그대로다 */
-const felS=c=>Math.max(.42,Math.min(1,c.width/(260*DPR)));
-function soften(c){const W=c.width,H=c.height,m=document.createElement('canvas');m.width=W;m.height=H;const g=m.getContext('2d');
-  g.filter=`blur(${(2.3*DPR*felS(c)).toFixed(2)}px)`;g.drawImage(c,0,0);g.filter='none';
+// 결의 세기 s는 캔버스 너비로 잰다. 한 줄 글자는 ink.mjs가 글자 크기에 맞춘 s를 따로 준다(긴 줄의 작은 글자에서 가로획이 사라지지 않게, 12-16)
+export const felS=c=>Math.max(.42,Math.min(1,c.width/(260*DPR)));
+function soften(c,s=felS(c)){const W=c.width,H=c.height,m=document.createElement('canvas');m.width=W;m.height=H;const g=m.getContext('2d');
+  g.filter=`blur(${(2.3*DPR*s).toFixed(2)}px)`;g.drawImage(c,0,0);g.filter='none';
   const d=g.getImageData(0,0,W,H),a=d.data;for(let i=3;i<a.length;i+=4)a[i]=a[i]<100?0:a[i]>156?255:(a[i]-100)*4.55;g.putImageData(d,0,0);
   const q=c.getContext('2d');q.save();q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='destination-in';q.drawImage(m,0,0);q.restore();return c}
 /* 가장자리 안쪽에 위는 밝고 아래는 어두운 결을 주어 도톰하게 보인다 */
-function plump(c){const W=c.width,H=c.height,s=felS(c),q=c.getContext('2d');
+function plump(c,s=felS(c)){const W=c.width,H=c.height,q=c.getContext('2d');
   for(const[col,x,y,o]of[['#ffd9b4',1,1.5,.17],['#1a0603',-1,-1.6,.34]]){const e=document.createElement('canvas');e.width=W;e.height=H;const g=e.getContext('2d');
     g.filter=`blur(${(1.1*DPR*s).toFixed(2)}px)`;g.fillStyle=col;g.fillRect(-9,-9,W+18,H+18);g.globalCompositeOperation='destination-out';g.drawImage(c,x*DPR*s,y*DPR*s);
     q.save();q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='source-atop';q.globalAlpha=o;q.drawImage(e,0,0);q.restore()}
   return c}
-export function felted(c,k=.62){if(!FELT)return c;const W=c.width,H=c.height,s=felS(c);soften(c);
+export function felted(c,k=.62,s=felS(c)){if(!FELT)return c;const W=c.width,H=c.height;soften(c,s);
   const pat=(g,src)=>{const p=g.createPattern(src,'repeat');p.setTransform(new DOMMatrix().scale(s));return p};
   const t=document.createElement('canvas');t.width=W;t.height=H;const g=t.getContext('2d');
   g.fillStyle=pat(g,FELT);g.fillRect(0,0,W,H);g.globalCompositeOperation='destination-in';g.drawImage(c,0,0);
@@ -43,7 +44,7 @@ export function felted(c,k=.62){if(!FELT)return c;const W=c.width,H=c.height,s=f
   fg.filter=`blur(${(.9*DPR*s).toFixed(2)}px)`;fg.drawImage(c,0,0);fg.filter='none';
   if(FUZZ){fg.globalCompositeOperation='destination-in';fg.fillStyle=pat(fg,FUZZ);fg.fillRect(0,0,W,H)}
   const cg=c.getContext('2d');cg.save();cg.setTransform(1,0,0,1,0,0);
-  cg.globalAlpha=k*(.65+.35*s);cg.globalCompositeOperation='overlay';cg.drawImage(t,0,0);plump(c);
+  cg.globalAlpha=k*(.65+.35*s);cg.globalCompositeOperation='overlay';cg.drawImage(t,0,0);plump(c,s);
   cg.globalAlpha=1;cg.globalCompositeOperation='destination-over';cg.drawImage(f,0,0);cg.restore();return c}
 /* 잉크 위의 한 점(무게중심에서 가장 가까운 획의 가운데): 손가락 시범이 빈 곳이 아니라 조각 위를 누르게 */
 export function inkPoint(c){const W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data,A=(x,y)=>d[(y*W+x)*4+3];let sx=0,sy=0,n=0;

@@ -284,7 +284,7 @@ img{-webkit-user-drag:none}
 
 /* 튜터의 한 줄: 작은 얼굴과 한 줄 */
 .tut{display:flex;gap:10px;align-items:flex-start}
-.tut img{flex:none;width:40px;height:40px;object-fit:contain}
+.tut img{flex:none;width:40px;height:40px;border-radius:14px;object-fit:cover}
 .tut p{margin:0;font:500 14.5px/1.42 'Inter Tight','SUIT Variable',sans-serif;color:#1d1d1d;text-wrap:pretty}
 .tut p b{display:block;font:650 12.5px/1.2 'Inter Tight','SUIT Variable',sans-serif;color:var(--g5);margin-bottom:3px}
 .rs .tut{margin-top:14px;flex:none}
@@ -333,7 +333,7 @@ img{-webkit-user-drag:none}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .card{appearance:none;text-align:left;border:1.5px solid var(--g2);border-radius:20px;background:#F3F0EB;padding:12px 12px 14px;color:#000;font:inherit;display:flex;flex-direction:column;gap:6px;min-height:280px;cursor:pointer;transition:border-color .15s,background .15s}
 .card.on{border-color:#000;background:#fff}
-.card img{width:100%;height:112px;object-fit:contain}
+.card img{width:100%;height:132px;object-fit:cover;object-position:50% 40%;border-radius:12px}
 .card .nm{font:800 22px/1 'SUIT Variable',sans-serif}
 .card .who{font:500 13.5px/1.38 'Inter Tight','SUIT Variable',sans-serif;color:#333;margin:0}
 .card .line{font:600 13.5px/1.38 'Inter Tight','SUIT Strong','SUIT Variable',sans-serif;margin:0;color:#000;border-top:1px solid #dcd7cf;padding-top:7px}
@@ -371,7 +371,7 @@ img{-webkit-user-drag:none}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
 .seg button,.wipe{appearance:none;min-height:46px;border:1.5px solid var(--g2);border-radius:14px;background:#F3F0EB;font:600 14.5px/1.2 'Inter Tight','SUIT Variable',sans-serif;cursor:pointer;padding:6px 8px;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center}
 .seg button[aria-pressed=true]{background:#fff;border-color:#000}
-.seg img{width:30px;height:30px;object-fit:contain}
+.seg img{width:30px;height:30px;border-radius:10px;object-fit:cover}
 .wipe{width:100%;background:#fff}
 .ask{margin:0 0 10px;font:500 14.5px/1.45 'Inter Tight','SUIT Variable',sans-serif}
 /* 브라우저 막대가 있는 낮은 휴대폰 */

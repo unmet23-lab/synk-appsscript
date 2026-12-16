@@ -18,7 +18,7 @@ export const SCENE_KINDS = ['sign_tap', 'meet', 'build', 'trace', 'listen_pick',
 // 소리만으로 묻는 꼴(받아쓰기와 듣고 고르기). cue가 'sound'면 그림이나 글 단서가 없다
 const BY_EAR_KINDS = new Set(['dictation', 'listen_pick']);
 
-// 부록_52주_차례.md 「49글자 첫 등장 대조표」. 글자마다 처음 나오는 Day
+// 12-07 설계(한글 3주)의 글자 차례. 옛 Day 1~3(index.html)만 이 표를 쓴다. 한글 한 주(week.html)의 차례는 week-days.mjs에 있다
 export const FIRST_DAY = {
   1: ['v-a', 'c-g', 'c-n'],
   2: ['c-b', 'c-pp', 'f-ng'],

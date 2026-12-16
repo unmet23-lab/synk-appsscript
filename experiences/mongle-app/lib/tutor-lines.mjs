@@ -9,6 +9,7 @@
 //   - 칸이 비었거나 그 언어 줄이 없으면 기본 줄로 물러서지 않고 TutorLineError를 던진다.
 //   - 손님 기록(성향, 진도, 틀린 수)에 따라 말투를 바꾸는 분기는 없다. 받는 것은 위 다섯뿐이다.
 //   - LLM을 부르지 않는다. 문장은 미리 쓰고 근거 칸만 끼운다.
+// 튜터는 노야와 유주다(2026-12-15, 오리지널 5종으로 갱신. 그 전에는 까몽과 마린이었다).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +19,7 @@ export const TUTOR_LINES_PATH = path.resolve(HERE, '../tutor/lines.json');
 export const SCHEMA = 'mongle-tutor-lines/1';
 
 import {
-  LANGS, REASONS, SOURCE_LANG, TUTORS, fillSlots, floorOf, pickTutorLine as pickFrom, placeholdersOf,
+  LANGS, REASONS, SOURCE_LANG, TUTORS, floorOf, pickTutorLine as pickFrom, placeholdersOf,
 } from './tutor-pick.mjs';
 
 export * from './tutor-pick.mjs';
@@ -36,12 +37,23 @@ export const pickTutorLine = (input, table = defaultTable()) => pickFrom(input, 
 const own = (o, k) => (o != null && typeof o === 'object' && typeof k === 'string' && Object.hasOwn(o, k) ? o[k] : undefined);
 const PLACEHOLDER = /\{([a-z]+)\}/g;
 
-// 말투의 거울 검사(영어 · 몽골어). 한국어 원문은 tools/혼잣말검사.js가 직접 본다.
-//   까몽은 자기를 말한다: 영어 I · me · my · dragon, 몽골어 би · миний · над · намайг · луу로 시작하는 낱말.
-//   마린은 보고한다: 물음표 · 느낌표 · 물결 0.
-const KKAMONG_SELF = {
-  en: /\b(?:I|I’m|I’ll|I’ve|I’d|me|Me|my|My|myself|dragon|dragons|Dragon|Dragons)\b/,
-  mn: /(?:^|[^\p{L}])(?:би|миний|над|намайг|луу)/iu,
+// 말투의 거울 검사. 정본: docs/캐릭터/오리지널5종_화보_20261208/캐릭터바이블_상세.md의 「말투 문법과 감정 흐름」
+//   노야는 나른한 반말이다: 한국어에 해요체가 없고, 몽골어에서는 손님을 чи로 부른다.
+//   유주는 쉼표로 숨을 고르는 해요체다: 한국어에 반말로 끝나는 문장이 없고, 몽골어에서는 손님을 та로 부른다.
+//   둘 다 호들갑이 없다: 느낌표 0.
+const VOICE = {
+  noya: {
+    ko: (t) => (/요(?=[.,?…]|$)/.test(t) ? '노야는 반말이다' : ''),
+    mn: (t) => (/(?:^|[^\p{L}])(?:та|таны|танд|таныг|танаас|тантай|тань)(?!\p{L})/iu.test(t) ? '노야는 손님을 чи로 부른다' : ''),
+  },
+  yuzu: {
+    ko: (t) => {
+      const parts = t.split(/(?<=[.?])\s+/), polite = (s) => /[요죠]/.test(s);
+      if (!polite(parts.at(-1)) || parts.some((s) => !polite(s) && /[어아야지네래해자까니와가봐게데든][.?]$/.test(s))) return '유주는 해요체다';
+      return /[,~…]/.test(t) ? '' : '유주의 말에는 숨 고르는 쉼표가 있다';
+    },
+    mn: (t) => (/(?:^|[^\p{L}])(?:чи|чиний|чамд|чамайг|чамаас|чамтай|чинь)(?!\p{L})/iu.test(t) ? '유주는 손님을 та로 부른다' : ''),
+  },
 };
 // 칭찬 과잉 · 재촉 · 끊긴 기록 · 밀린 개수. 숫자는 어느 언어에도 두지 않는다(혼잣말검사 ③과 같다).
 const BANNED = {
@@ -57,7 +69,7 @@ export function validateTutorLines(table) {
   const reasons = own(table, 'reasons') ?? {};
   const lines = own(table, 'lines') ?? {};
   for (const r of Object.keys(lines)) if (!REASONS.includes(r)) errors.push(`표에 모르는 까닭 ${r}`);
-  const allIds = new Set();
+  const allIds = new Set(), said = new Map();
   for (const reason of REASONS) {
     const meta = own(reasons, reason);
     if (!meta) { errors.push(`${reason}: reasons 칸이 없다`); continue; }
@@ -81,26 +93,16 @@ export function validateTutorLines(table) {
           if (got.join() !== want.join()) errors.push(`${tag} · ${lang}: 근거 자리 ${JSON.stringify(got)}가 ${JSON.stringify(want)}와 다르다`);
           if (BANNED[lang].test(t)) errors.push(`${tag} · ${lang}: 쓰지 않는 말(숫자 · 재촉 · 칭찬 과잉 · 끊긴 기록 · 밀린 개수) 「${t}」`);
           if (EMOJI.test(t)) errors.push(`${tag} · ${lang}: 이모지 「${t}」`);
+          if (t.includes('!')) errors.push(`${tag} · ${lang}: 두 튜터는 느낌표를 쓰지 않는다 「${t}」`);
+          const off = VOICE[tutor][lang]?.(t);
+          if (off) errors.push(`${tag} · ${lang}: ${off} 「${t}」`);
+          if (said.has(`${lang}|${t}`)) errors.push(`${tag} · ${lang}: ${said.get(`${lang}|${t}`)}와 같은 줄이다`);
+          said.set(`${lang}|${t}`, l.id);
           if (lang === SOURCE_LANG) continue;
-          if (tutor === 'marin' && /[!?~]/.test(t)) errors.push(`${tag} · ${lang}: 마린은 물음표 · 느낌표 없이 보고한다 「${t}」`);
-          if (tutor === 'kkamong' && !KKAMONG_SELF[lang].test(t)) errors.push(`${tag} · ${lang}: 까몽은 자기를 말한다 「${t}」`);
           if (/[가-힣]/.test(t.replace(PLACEHOLDER, ''))) errors.push(`${tag} · ${lang}: 화면 언어 줄에 한글이 섞였다 「${t}」`);
         }
       }
     }
   }
   return errors;
-}
-
-// 혼잣말검사(tools/혼잣말검사.js)의 정본 꼴로 한국어 원문을 옮긴다. sample은 근거 칸에 끼울 보기 값.
-const CHARACTER = { kkamong: '까몽', marin: '마린' };
-export function toMonologueRows(table, sample = { name: '가방' }) {
-  const rows = [];
-  for (const reason of REASONS) {
-    const meta = table.reasons[reason];
-    for (const tutor of TUTORS)
-      for (const l of table.lines[reason]?.[tutor] ?? [])
-        rows.push({ id: `튜터.${l.id}`, 캐릭터: CHARACTER[tutor], 자리: meta.place, 소재: ['공부'], 급수: 1, 갈래: '긴', 문구: fillSlots(l.ko, sample, reason) });
-  }
-  return rows;
 }

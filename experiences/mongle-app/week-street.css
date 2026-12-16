@@ -1,0 +1,116 @@
+/* 미리 서울 Day 8부터의 겉모습 (2026-12-15). 글자 색과 선, 단추는 week.css의 것을 그대로 쓴다 */
+
+/* 벽의 판에 선 말: 한 줄부터 세 줄까지 */
+.lines{display:grid;justify-items:center;align-content:center}
+/* 카운터와 진열장의 물건 */
+.cam>img.ob,.cam>img.mate{position:absolute;height:auto;filter:drop-shadow(0 5px 5px rgba(45,22,6,.34));pointer-events:none;transition:opacity .25s ease}
+.cam>img.ob.live{pointer-events:auto;cursor:pointer}
+.cam>img.ob.faded{opacity:.34}
+.cam>img.ob.taken{opacity:0}
+.cam.dim>img.ob,.cam.dim>img.mate{filter:brightness(.62) saturate(.86) drop-shadow(0 5px 5px rgba(0,0,0,.4))}
+.cam>img.mate{transform-origin:50% 100%}
+/* 무엇을 말할지: 글과 물건 그림 */
+.want{min-height:54px;justify-content:space-between}
+.want .say{flex:1}
+.pics{display:inline-flex;align-items:flex-end;gap:5px;flex:none}
+.pics img{display:block;width:auto}
+/* 말 짓기: 놓은 조각의 줄과 조각 자리 */
+.line{display:flex;align-items:center;gap:5px;margin-top:8px;border-bottom:1px solid var(--line)}
+.tiles{display:flex;flex-wrap:wrap;gap:8px}
+.tl{flex:none;display:block;transition:opacity .16s ease}
+.tl canvas{display:block;pointer-events:none}
+.tl[disabled],.tl.used{opacity:.16}
+.tl.want{outline:3px solid #F2674F;outline-offset:2px;border-radius:9px}
+.say-go{margin-top:12px}
+.in.tight{padding-top:20px;padding-bottom:calc(14px + var(--sb))}
+.in.tight .go{height:52px}
+.in.tight .say-go{margin-top:10px}
+.in.tight .four button{height:80px}
+/* 한국말로 된 답 고르기: 얇은 선으로만 나눈다 */
+.picks{margin:0 -24px;border-top:1px solid var(--line)}
+.picks button{display:flex;align-items:center;width:100%;height:66px;padding:0 24px;border-bottom:1px solid var(--line);transition:opacity .2s ease}
+.picks button:last-child{border-bottom:0}
+.picks button.no{opacity:.3}
+.in.tight .picks button{height:60px}
+/* 듣고 내어 주는 물건 여섯 */
+.goods{display:grid;grid-template-columns:repeat(3,1fr);margin:0 -24px;border-top:1px solid var(--line)}
+.goods button{display:grid;place-items:center;height:80px;border-bottom:1px solid var(--line)}
+.goods button:not(:nth-child(3n)){border-right:1px solid var(--line)}
+.goods button:active img{transform:scale(.94)}
+.goods img{display:block;width:auto;transition:transform .12s ease}
+.in.tight .goods button{height:68px}
+/* 숫자판 */
+.pad{display:grid;grid-template-columns:repeat(3,1fr);margin:0 -24px;border-top:1px solid var(--line)}
+.pad button{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;height:72px;font-size:33px;border-bottom:1px solid var(--line);transition:background-color .18s ease,color .18s ease,opacity .2s ease}
+.pad button:not(:nth-child(3n)){border-right:1px solid var(--line)}
+.pad b{font-weight:640;letter-spacing:-.02em}
+.pad small{display:block}
+.pad small:empty{display:none}
+.pad button[disabled]{opacity:.2}
+.pad button.ok{background:var(--butter);color:#000}
+.in.tight .pad button{height:64px}
+/* 새 낱말 */
+.words{display:grid;grid-template-columns:1fr 1fr;margin:0 -24px 14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.words button{display:grid;place-items:center;align-content:center;gap:4px;height:104px}
+.words button:nth-child(even){border-left:1px solid var(--line)}
+.words.w3{grid-template-columns:1fr}
+.words.w3 button{display:flex;align-items:center;justify-content:space-between;height:54px;padding:0 24px;border-left:0}
+.words.w3 button+button,.words.w4 button:nth-child(n+3){border-top:1px solid var(--line)}
+.words small{font-size:17px;line-height:22px;min-height:22px;font-weight:560;color:var(--soft)}
+/* 조각의 뜻 */
+.gloss{display:grid;margin-top:14px;text-align:center}
+.gloss.n2{grid-template-columns:1fr 1fr}
+.gloss.n3{grid-template-columns:repeat(3,1fr)}
+.gloss.n4{grid-template-columns:repeat(4,1fr)}
+.gloss p{min-height:40px;font-size:21px;line-height:1.2;font-weight:640;letter-spacing:-.015em;padding:0 4px}
+.chunks{display:flex;align-items:center;justify-content:center}
+.chunks.col{flex-direction:column;gap:22px}
+.chunk{display:block}
+.hole{display:grid;place-items:center;border-bottom:3px solid rgba(244,234,216,.4)}
+.hole.on{border-color:transparent}
+/* 귀 단추와 큰 단추를 나란히 */
+.in.tight .dual .ear{width:52px;height:52px}
+/* 글로 보는 말: 한국말 한 줄과 뜻 한 줄 */
+.script{margin:4px -24px 0;border-top:1px solid var(--line)}
+.script button{display:block;width:100%;padding:7px 24px 8px;border-bottom:1px solid var(--line);text-align:left}
+.script small{display:block;margin-top:2px;font-size:15px;line-height:1.25;font-weight:540;color:var(--soft)}
+.script .still{display:block;padding:7px 24px 8px;border-bottom:1px solid var(--line)}
+.day .script{margin-top:12px}
+/* 문자 */
+.thread{position:absolute;inset:7% 5.5%;display:flex;flex-direction:column;justify-content:flex-end;gap:9px;overflow:hidden}
+.msg{display:flex;align-items:flex-end;gap:7px;flex:none}
+.msg img,.msg canvas.init{flex:none;object-fit:contain}
+.msg.me{justify-content:flex-end}
+.bub{position:relative;display:grid;place-items:center;filter:drop-shadow(0 1.5px 2px rgba(80,50,20,.28))}
+.bub>*{grid-area:1/1}
+.bub .txts{display:grid}
+.facecell{display:flex;align-items:center;gap:10px}
+.facecell img{width:52px;height:52px;object-fit:contain}
+/* 값 카드와 번호표 */
+.pcard,.slipno{position:absolute;display:grid;place-items:center}
+.pcard[disabled]{cursor:default}
+.pcard:not([disabled])::after{content:'';position:absolute;inset:-18px -4px}
+.pcard.tagc:not([disabled])::after{inset:-6px}
+/* 확인하는 날의 결과 한 장: 문항마다 한 줄, 점수 없이 맞은 자리와 바른 답 */
+.qres{margin:6px -24px 0;border-top:1px solid var(--line)}
+.qres>div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:62px;padding:6px 24px;border-bottom:1px solid var(--line)}
+.qres p b{display:block;font-size:19px;line-height:1.25;font-weight:700}
+.qres p small,.qres .ans small{display:block;font-size:14px;line-height:1.3;font-weight:540;color:var(--soft)}
+.qres .ok{font-size:17px;font-weight:700}
+.qres .ans{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}
+.rowb.mid{justify-content:center}
+/* 밤의 창: 하나씩 불이 꺼진다 */
+.shade1{position:absolute;background:#0A1020;opacity:0;transition:opacity .7s ease;pointer-events:none}
+.shade1.off{opacity:.88}
+/* 누를 때마다 하나씩 */
+.go .plus{font-size:34px;line-height:1;font-weight:400}
+.go.on{background:#F2674F!important;color:#0b0b0b!important}
+/* 길 이름과 앞뒤 길 */
+.hud .way{display:flex;align-items:center;gap:2px;font-size:17px;font-weight:740;letter-spacing:-.015em}
+.hud .way b{font-weight:740;padding:0 2px}
+.hud .way .ic[disabled]{opacity:.28}
+.hud .way .ic{width:40px}
+@media (hover:hover){
+.picks button:hover:not([disabled]),.pad button:hover:not([disabled]):not(.ok),.goods button:hover,.words button:hover,.script button:hover{background:rgba(127,127,127,.14)}
+.tl:hover:not([disabled]){opacity:.88}
+}
