@@ -1,0 +1,9 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — the KEY STAGE PLATE of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, warm winter-evening interior light.
+
+Attached images in order: (1) MONGLE reference — a coral wool-felt bell-shaped dome with a cream stitched hem and two glossy black bead eyes, NO nose, NO mouth, NO arms, NO legs. (2) NOYA reference — a slim seated midnight-indigo velvet cat spirit with half-closed amber glass eyes and a cream tail tip.
+
+SCENE (WIDE SHOT, fixed camera, eye level): a small cozy Korean stew restaurant made entirely of felt and wood miniatures. In the middle foreground, a round wooden table; MONGLE sits on a little cushion at it, facing slightly left. On the table in front of MONGLE: a black earthenware ttukbaegi pot of bubbling RED kimchi stew with gentle steam, a thick striped straw standing in it, a small bowl of rice and two little side dishes. Directly behind MONGLE on the cream wall: a white felt water dispenser with a stack of small paper cups beside it, and ABOVE the dispenser a BLANK red rectangular wooden sign board (completely empty, no writing). To the right, a second small table where NOYA sits calmly, tail curled. Far back on the left: a wooden counter with a hanging lamp (no person yet). Warm golden lamps, small wooden menu boards on the wall that are BLANK.
+
+LAYOUT & RULES: keep the TOP 22% calm and uncluttered (plain upper wall). Keep faces away from the bottom 15%. The blank red sign and the water dispenser must be clearly visible behind MONGLE. Absolutely NO text, letters, numbers, signs with writing, speech bubbles, emoji or watermarks anywhere. Keep MONGLE and NOYA identical to the references.

@@ -1,0 +1,109 @@
+{
+  "_예산": 300,
+  "_배우는말": [
+    {
+      "말": "물은 셀프",
+      "한글": "물은 셀프!",
+      "읽기": "мурын сэлпү",
+      "뜻": "Усаа өөрөө аваарай!",
+      "초": 2.2,
+      "칸": [
+        "s7"
+      ],
+      "음성": [
+        "s7"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "gently slides the striped straw into the stew"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "a big red felt-wool puff bursts up from the top of his dome"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "tilts his whole dome hopefully toward the far counter"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4v3",
+    "end": "s4v3e",
+    "key": "gradually shrivels and shrinks, smoothly and steadily"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "lifts its long tail so the cream tip points up at the red sign"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "hugs the dispenser with his whole little body to press the lever"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "pops back to his full plump fluffy size with a springy bounce"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "his visor eyes switch to glowing red flame pixels"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "a tiny dot-matrix picture of a blob hugging a dispenser glows on the visor"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s10",
+    "key": "proudly carries the whole water dispenser in both arms"
+  }
+}

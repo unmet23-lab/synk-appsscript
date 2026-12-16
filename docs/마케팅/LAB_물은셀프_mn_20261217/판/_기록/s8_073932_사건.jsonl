@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"01a28102-cfb9-7610-b059-c74d22cdc651"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one image matching the wide restaurant scene, with BITO reacting to the spicy stew.\n","phase":"commentary"}}
+{"type":"item.started","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28102-cfb9-7610-b059-c74d22cdc651","receiver_thread_ids":["01a28103-15b5-7750-81fc-951aa69ecbdf"],"prompt":null,"agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28102-cfb9-7610-b059-c74d22cdc651","receiver_thread_ids":["01a28103-15b5-7750-81fc-951aa69ecbdf"],"prompt":null,"agents_states":{},"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"BITO’s eyes flare red after tasting the stew as MONGLE watches and NOYA sits calmly nearby.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":108726,"cached_input_tokens":86898,"cache_write_input_tokens":0,"output_tokens":1522,"reasoning_output_tokens":287}}

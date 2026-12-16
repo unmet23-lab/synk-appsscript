@@ -1,0 +1,46 @@
+{
+  "모델": "Omni 1.2 Flash",
+  "공통": "One continuous shot, no cuts. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the exact handmade needle-felt miniature diorama look of the start frame in every frame: fine wool felt fibres, visible craft textures, matte felt and velvet surfaces. MONGLE is the coral wool-felt dome with ONLY two glossy black bead eyes: NO nose, NO mouth, NO arms, NO legs, NO hands and NO feet, ever; it moves only by tilting, squashing, stretching and bouncing its whole dome body. NOYA is the slim seated midnight-indigo velvet cat spirit with half-closed amber glass eyes and a cream tail tip; it barely moves except a slow tail flick. BITO is the steel-blue spacesuit astronaut with coral backpack and curved black helmet visor showing ONLY glowing retro dot-matrix LCD eyes (no human face, no mouth). THE OWNER keeps the exact felted doll face, short dark permed hair, cream T-shirt and light-green apron from the start frame. No text, no letters, no numbers, no logos, no writing on the red sign, no smoke, no cartoon speed lines. No sound.",
+  "클립": [
+    {
+      "id": "s1",
+      "prompt": "Warm opening beat: THE OWNER sets the bubbling red stew pot down in front of MONGLE and gently slides the striped straw into the stew, smiling kindly, then steps back. MONGLE bounces once happily on his cushion, bead eyes shining. Soft bubbles rise in the stew. NOYA stays calm at the right table."
+    },
+    {
+      "id": "s2",
+      "prompt": "Comedy beat: MONGLE jolts — a big red felt-wool puff bursts up from the top of his dome like a tiny volcano and his coral body flushes brighter red; his bead eyes go wide and he squashes down then springs up once in shock. The straw stays in the pot and never touches MONGLE."
+    },
+    {
+      "id": "s3",
+      "prompt": "MONGLE sits politely and tilts his whole dome hopefully toward the far counter, waiting; the little thought cloud with the felt glass of water above his head bobs gently. At the back counter THE OWNER keeps stirring her big pot with her back turned, not noticing. MONGLE blinks twice, still waiting."
+    },
+    {
+      "id": "s4",
+      "prompt": "Comedy time-lapse beat in one continuous shot: MONGLE sits waiting patiently for water with the big white water dispenser right behind his back. As a dry wind blows, the warm restaurant light slowly turns hot desert-yellow and MONGLE gradually shrivels and shrinks, smoothly and steadily, from his full plump size down to a tiny wrinkled dried-apricot dome, his bead eyes drooping wearily. Fine sand drifts onto the table, a tiny felt cactus pops up beside the stew pot and one small felt tumbleweed rolls in from the right and stops on the table. The water dispenser, paper cups and the blank red sign stay perfectly still and unchanged the whole time. Smooth gradual shrinking, no sudden jumps, no extra objects."
+    },
+    {
+      "id": "s5",
+      "prompt": "Calm reveal: NOYA slowly turns its half-closed amber eyes, then lifts its long tail so the cream tip points up at the red sign and the water dispenser, flicking the tip twice. The tiny shriveled MONGLE at the left edge slowly turns his whole body to look where the tail points and his bead eyes widen."
+    },
+    {
+      "id": "s6",
+      "prompt": "Action beat: MONGLE, having no arms, hugs the dispenser with his whole little body to press the lever; clear water pours into the paper cup and the cup fills up. MONGLE then leans to the straw in the cup. Outside the glass door BITO watches with curious blinking ice-blue LCD eyes, tilting his helmet."
+    },
+    {
+      "id": "s7",
+      "prompt": "Payoff: MONGLE pops back to his full plump fluffy size with a springy bounce, his cream hem fluttering, small felt sparkles twinkling around him. He stretches tall proudly and looks up at the red sign with bright happy bead eyes."
+    },
+    {
+      "id": "s8",
+      "prompt": "BITO has just tasted MONGLE's stew with his little spoon: his visor eyes switch to glowing red flame pixels, a small puff of felt steam rises from the top of his helmet, and he stiffens and fans his visor with one gloved hand. MONGLE beside him watches, blinking. NOYA stays calm."
+    },
+    {
+      "id": "s9",
+      "prompt": "MONGLE leans his whole body eagerly toward the water dispenser like a proud little teacher. Behind him BITO turns toward the dispenser; a tiny dot-matrix picture of a blob hugging a dispenser glows on the visor and blinks once, then BITO nods firmly."
+    },
+    {
+      "id": "s10",
+      "prompt": "Punchline: BITO proudly carries the whole water dispenser in both arms, the big water jug on top sloshing, and sets it down beside the round table with a solid thud. MONGLE stares with huge round shocked bead eyes and squashes back. At the back counter THE OWNER freezes with her ladle raised, eyes wide. NOYA calmly lowers its gaze."
+    }
+  ]
+}
