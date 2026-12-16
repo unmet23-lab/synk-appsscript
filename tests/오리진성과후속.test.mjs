@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { 담당표, 보고하기, 글로 } from '../tools/오리진성과보고.mjs';
 import { 사업집계, 고객집계, 반복확인, 운영근거, 수신진단 } from '../tools/lib/성과후속.mjs';
@@ -103,6 +104,73 @@ function 임시(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
+test('운영근거는 Windows 공용 사본에만 두 정리 대기 위치를 연결한다', t => {
+  const dir = 임시(t);
+  for (const 폴더 of ['main', 'other']) fs.mkdirSync(path.join(dir, 폴더, '.tmp'), { recursive: true });
+  for (const id of ['a', 'b']) {
+    const 이름 = 'origin-' + id, 위치 = path.join(dir, id, '20261215', '검수', 이름 + '__1');
+    fs.mkdirSync(위치, { recursive: true });
+    fs.writeFileSync(path.join(위치, '묶음.json'), JSON.stringify({ 이름, 만든때: new Date(now).toISOString(), 도구: 'tools/검수묶음.mjs' }));
+    fs.writeFileSync(path.join(위치, '지적표.json'), JSON.stringify({ 이름, 지적: [] }));
+  }
+  // 시험 프로세스의 공용 설정은 건드리지 않는다. 자식만 가상의 운영 위치를 가리킨다.
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const script = `
+    import path from 'node:path';
+    import 정리 from './tools/tmp자동정리.js';
+    import { 운영근거 } from './tools/lib/성과후속.mjs';
+    const dir = process.argv[1];
+    Object.assign(정리.기본, { 임시: path.join(dir, 'main', '.tmp'), 대기: path.join(dir, 'a'), 먼대기: path.join(dir, 'b') });
+    const 읽기 = 이름 => 운영근거(path.join(dir, 이름), [], ['a','b'], '2026-12-02', ${now}).반복.보관묶음;
+    console.log(JSON.stringify([읽기('main'), 읽기('other'), 읽기('MAIN')]));
+  `;
+  const r = execFileSync(process.execPath, ['--input-type=module', '-e', script, dir], {
+    cwd: new URL('../', import.meta.url), encoding: 'utf8', env, windowsHide: true });
+  assert.deepEqual(JSON.parse(r), process.platform === 'win32' ? [2, 0, 2] : [0, 0, 0]);
+});
+
+test('자동 정리된 검수를 원래 작업과 시각으로 합치고, 이동 중 사본과 번호가 붙은 중복은 한 번만 센다', t => {
+  const dir = 임시(t);
+  const 원본 = path.join(dir, '검수'), 대기 = ['C', 'D'].map(v => path.join(dir, v));
+  const 창고 = (n, 날 = '20261215') => path.join(대기[n], 날, '검수');
+  const 넣기 = (root, 이름, 만든때, 꼬리 = '', 문제 = '심볼릭 링크') => {
+    const 위치 = path.join(root, 이름 + 꼬리);
+    fs.mkdirSync(위치, { recursive: true });
+    fs.writeFileSync(path.join(위치, '묶음.json'), JSON.stringify({ 이름, 만든때, 도구: 'tools/검수묶음.mjs' }));
+    const 지적 = [{ 처리: '반영', 등급: 'P2', 문제 }];
+    fs.writeFileSync(path.join(위치, '지적표.json'), JSON.stringify({ 이름, 지적 }));
+  };
+  const 이력 = new Map(), 시작 = '2026-12-02', 처음 = '2026-12-02T00:00:00+09:00';
+  const 읽기 = () => 반복확인(원본, ['a', 'b', 'c'], 시작, now, 이력, 대기);
+  넣기(원본, 'origin-a-x', new Date(now - 1000).toISOString());
+  넣기(창고(0), 'origin-a-x', 처음, '', '자정');
+  넣기(창고(1), 'origin-b-x', 처음, '__1__2');
+  넣기(창고(0, '20261214'), 'origin-b-x', 처음);
+  넣기(창고(0), 'origin-b-old', '2026-12-01T23:59:59+09:00');
+  넣기(창고(1), 'origin-b-future', '2026-12-15T00:01:01+09:00');
+  넣기(창고(0, '20261216'), 'origin-c-later', 처음);
+  넣기(창고(0), 'origin-c-copy', 처음, '.옮기는중');
+  넣기(창고(1), 'origin-unknown-x', 처음);
+  const r = 읽기();
+  assert.deepEqual([r.상태, r.읽은묶음, r.보관묶음, r.중복, r.작업수], ['정상', 2, 1, 2, 2]);
+  assert.deepEqual(r.첫시험.map(x => [x.유형, x.작업수]), [['파일 경로', 2]]);
+  assert.equal(이력.get('b').최초, Date.parse(처음));
+  assert.equal(이력.get('a').최초, now - 1000);
+  assert.equal(이력.get('a').유형.has('날짜와 시각'), false);
+  assert.equal(반복확인(원본, ['a', 'b'], 시작, now).읽은묶음, 1);
+  fs.renameSync(원본, path.join(dir, '바깥'));
+  assert.equal(읽기().보관묶음, 2);
+  fs.symlinkSync(path.join(dir, '바깥'), path.join(창고(0), 'origin-c-link'), 'junction');
+  fs.symlinkSync(path.join(dir, '바깥'), path.join(대기[1], '20261213'), 'junction');
+  넣기(창고(1), 'origin-c-invalid', 처음, '__oops');
+  const 제외 = 읽기();
+  assert.equal(제외.상태, '일부 제외');
+  assert.equal(제외.작업수, 2);
+  assert.ok(제외.제외 >= 2 && 제외.보관오류 > 0);
+  assert.doesNotMatch(JSON.stringify(제외), /origin-[abc]|심볼릭 링크/);
+});
+
 test('한 작업 여러 차례 검수는 한 번, 실제 반영과 다른 작업만 유형별로 묶는다', async t => {
   const { 검수자지적넣기, 처리하기 } = await import('../tools/검수묶음.mjs');
   const dir = 임시(t), ids = ['261211-LIFE-a','261211-LIFE-b','261211-LIFE-a-etc'];
@@ -149,6 +217,12 @@ test('한 작업 여러 차례 검수는 한 번, 실제 반영과 다른 작업
   }
   const 최근 = 반복확인(별도, ids, '2026-12-02', now);
   assert.deepEqual([최근.읽은묶음, 최근.제외, 최근.작업수, 최근.첫시험], [160, 1, 1, []]);
+  const 대기 = path.join(dir, '대기'), 보관 = path.join(대기, '20261214', '검수');
+  fs.mkdirSync(보관, { recursive: true });
+  const 마지막 = 'origin-' + ids[0] + '-sample-160';
+  fs.renameSync(path.join(별도, 마지막), path.join(보관, 마지막));
+  const 합침 = 반복확인(별도, ids, '2026-12-02', now, null, [대기]);
+  assert.deepEqual([합침.읽은묶음, 합침.제외, 합침.보관묶음, 합침.첫시험], [160, 1, 1, []]);
 });
 
 test('임시 판을 실제로 읽은 진단과 매일 동기화가 같고 별도 자료에는 운영 집계가 없다', async t => {

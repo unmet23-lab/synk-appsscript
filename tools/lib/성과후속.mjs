@@ -1,6 +1,7 @@
 // PC 일일 보고 전용이다. 원장·웹·서버에 쓰지 않고 입력의 자유 문구는 내보내지 않는다.
 import fs from 'node:fs';
 import path from 'node:path';
+import 정리 from '../tmp자동정리.js';
 import { 같은과제비교 } from './성과비교.mjs';
 import 셈 from '../사이트방문/방문셈.js';
 import 범위도구 from '../사이트방문/측정범위.js';
@@ -124,35 +125,83 @@ function 작은파일(파일, 한도) {
   확인(st.isFile() && st.size <= 한도);
   return JSON.parse(fs.readFileSync(파일, 'utf8').replace(/^\uFEFF/, ''));
 }
-const 빈검수 = 상태 => ({ 상태, 읽은묶음: 0, 작업수: 0, 제외: 0, 첫시험: [] });
+const 빈검수 = 상태 => ({ 상태, 읽은묶음: 0, 보관묶음: 0, 중복: 0, 보관오류: 0, 작업수: 0, 제외: 0, 첫시험: [] });
 
-export function 반복확인(폴더, 장목록, 시작, 지금ms, 이력) {
-  const 결과 = 빈검수('정상'), 작업 = new Set(), 기록 = 기준들.map(() => new Map());
-  확인(fs.lstatSync(폴더).isDirectory());
-  const 목록 = fs.readdirSync(폴더, { withFileTypes: true })
-    .filter(d => !d.isFile() && d.name.startsWith('origin-')).sort((a, b) => b.name.localeCompare(a.name));
-  const 정렬 = [...장목록].sort((a, b) => b.length - a.length);
-  const 후보 = [];
-  for (const d of 목록) {
-    const id = 정렬.find(k => d.name === 'origin-' + k || d.name.startsWith('origin-' + k + '-'));
-    if (!id) continue;
-    if (!d.isDirectory()) { 결과.제외++; continue; }
+// 자동 정리의 날짜는 이동일이다. 기간 판정에는 아래에서 묶음의 실제 생성 시각을 쓴다.
+function 검수자리(폴더, 대기, 시작, 지금ms, 결과) {
+  const 원본 = fs.lstatSync(폴더, { throwIfNoEntry: false });
+  if (원본) 확인(원본.isDirectory());
+  const 목록 = [];
+  for (const 곳 of 대기) {
     try {
-      const 위치 = path.join(폴더, d.name);
-      const 묶음 = 작은파일(path.join(위치, '묶음.json'), 1024 * 1024);
-      const ms = Date.parse(묶음.만든때);
-      확인(묶음.도구 === 'tools/검수묶음.mjs' && 묶음.이름 === d.name && Number.isFinite(ms));
-      if (ms > 지금ms || 셈.한국날(ms) < 시작) continue;
-      후보.push({ d, id, 위치, ms });
-    } catch { 결과.제외++; }
+      const st = fs.lstatSync(곳, { throwIfNoEntry: false });
+      if (!st) {
+        // 한 번도 사용하지 않은 폴더는 비어 있을 수 있지만, 드라이브 자체가 없으면 누락을 알린다.
+        확인(fs.existsSync(path.parse(곳).root));
+        continue;
+      }
+      확인(st.isDirectory());
+      // 최근 날짜부터 확인한다. 날짜, 검수, 묶음, 파일 중 어느 단계에서도 링크를 따르지 않는다.
+      for (let ms = 지금ms, i = 0; i < 14 && 셈.한국날(ms) >= 시작; i++, ms -= 하루) {
+        const 날 = path.join(곳, 셈.한국날(ms).replaceAll('-', ''));
+        try {
+          const 날짜 = fs.lstatSync(날, { throwIfNoEntry: false });
+          if (!날짜) continue;
+          확인(날짜.isDirectory());
+          const 위치 = path.join(날, '검수');
+          const 방 = fs.lstatSync(위치, { throwIfNoEntry: false });
+          if (!방) continue;
+          확인(방.isDirectory());
+          목록.push({ 폴더: 위치, 보관: true, ms });
+        } catch { 결과.보관오류++; }
+      }
+    } catch { 결과.보관오류++; }
   }
-  후보.sort((a, b) => b.ms - a.ms || b.d.name.localeCompare(a.d.name));
-  결과.제외 += Math.max(0, 후보.length - 160);
-  for (const { d, id, 위치, ms } of 후보.slice(0, 160)) {
+  목록.sort((a, b) => b.ms - a.ms);
+  if (원본) 목록.unshift({ 폴더, 보관: false });
+  return 목록;
+}
+
+export function 반복확인(폴더, 장목록, 시작, 지금ms, 이력, 대기 = []) {
+  const 결과 = 빈검수('정상'), 작업 = new Set(), 기록 = 기준들.map(() => new Map());
+  const 정렬 = [...장목록].sort((a, b) => b.length - a.length);
+  const 후보 = new Map();
+  const 작업찾기 = 이름 => 정렬.find(k => 이름 === 'origin-' + k || 이름.startsWith('origin-' + k + '-'));
+  for (const 자리 of 검수자리(폴더, 대기, 시작, 지금ms, 결과)) {
+    let 목록;
+    try {
+      목록 = fs.readdirSync(자리.폴더, { withFileTypes: true });
+    } catch (e) {
+      if (!자리.보관) throw e;
+      결과.보관오류++; continue;
+    }
+    for (const d of 목록) {
+      if (d.isFile() || !d.name.startsWith('origin-') || d.name.endsWith('.옮기는중')) continue;
+      if (!작업찾기(d.name) && !(자리.보관 && 작업찾기(d.name.replace(/(?:__\d+)+$/, '')))) continue;
+      try {
+        const 위치 = path.join(자리.폴더, d.name);
+        확인(d.isDirectory() && fs.lstatSync(위치).isDirectory());
+        const 묶음 = 작은파일(path.join(위치, '묶음.json'), 1024 * 1024);
+        const ms = Date.parse(묶음.만든때), 이름 = 묶음.이름;
+        확인(묶음.도구 === 'tools/검수묶음.mjs' && typeof 이름 === 'string' && Number.isFinite(ms));
+        확인(이름 === d.name || (자리.보관 && d.name.startsWith(이름) && /^(?:__\d+)+$/.test(d.name.slice(이름.length))));
+        const id = 작업찾기(이름);
+        확인(id);
+        if (ms > 지금ms || 셈.한국날(ms) < 시작) continue;
+        // 공용 원본부터 넣어 보관 사본이 최신 처리 결과를 덮거나 읽기 한도를 차지하지 않게 한다.
+        if (후보.has(이름)) { 결과.중복++; continue; }
+        후보.set(이름, { 이름, id, 위치, ms, 보관: 자리.보관 });
+      } catch { 결과.제외++; }
+    }
+  }
+  const 최신 = [...후보.values()].sort((a, b) => b.ms - a.ms || b.이름.localeCompare(a.이름));
+  결과.제외 += Math.max(0, 최신.length - 160);
+  for (const { 이름, id, 위치, ms, 보관 } of 최신.slice(0, 160)) {
     try {
       const 표 = 작은파일(path.join(위치, '지적표.json'), 512 * 1024);
-      확인(표.이름 === d.name && Array.isArray(표.지적) && 표.지적.every(i => i && typeof i.문제 === 'string'));
+      확인(표.이름 === 이름 && Array.isArray(표.지적) && 표.지적.every(i => i && typeof i.문제 === 'string'));
       결과.읽은묶음++;
+      if (보관) 결과.보관묶음++;
       작업.add(id);
       // 판별에 쓴 유형과 시각만 같은 실행의 사전 점검에 넘긴다. 지적 원문은 저장하지 않는다.
       if (이력 && !이력.has(id)) 이력.set(id, { 최초: ms, 유형: new Map() });
@@ -171,7 +220,7 @@ export function 반복확인(폴더, 장목록, 시작, 지금ms, 이력) {
     } catch { 결과.제외++; }
   }
   결과.작업수 = 작업.size;
-  if (결과.제외) 결과.상태 = '일부 제외';
+  if (결과.제외 || 결과.보관오류) 결과.상태 = '일부 제외';
   else if (!결과.읽은묶음) 결과.상태 = '자료 없음';
   기준들.forEach(([유형, , 시험], n) => {
     const 집합 = 기록[n];
@@ -295,7 +344,10 @@ export function 운영근거(뿌리, 표, 장목록, 시작, 지금ms, 이력) {
   let 반복, 관측 = [], 집계상태 = '승인 집계 없음';
   try {
     확인(fs.lstatSync(tmp).isDirectory());
-    반복 = 반복확인(path.join(tmp, '검수'), 장목록, 시작, 지금ms, 이력);
+    const 대기 = process.platform === 'win32' && !process.env.NODE_TEST_CONTEXT
+      && fs.existsSync(정리.기본.임시) && fs.realpathSync.native(tmp) === fs.realpathSync.native(정리.기본.임시)
+      ? [정리.기본.대기, 정리.기본.먼대기] : [];
+    반복 = 반복확인(path.join(tmp, '검수'), 장목록, 시작, 지금ms, 이력, 대기);
   } catch (e) { 반복 = 빈검수(e.code === 'ENOENT' ? '자료 없음' : '읽기 확인'); }
   try {
     const 기본 = path.join(tmp, '오리진'), 위치 = path.join(기본, '승인성과');
