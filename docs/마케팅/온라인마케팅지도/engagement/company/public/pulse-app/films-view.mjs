@@ -40,6 +40,13 @@ export const FINISHED_FILMS=Object.freeze([
     cast:'RIVET',origin:k('버추얼 걸그룹'),finished:'2026년 12월', // i18n-skip
   },
   {
+    id:'noctin-ep01',kind:'short',title:k('NOCTIN EP.01'),orientation:'portrait',featured:true,line:k('숏폼 · 30초'),
+    poster:'./assets/films/noctin-ep01-poster-v1.webp',
+    full:{src:'./assets/films/noctin-ep01-v1.mp4',duration:k('30초')},
+    description:'비 젖은 서울의 밤거리와 콘크리트 회랑을 35mm 필름 질감으로 담아냈어요. 버추얼 보이그룹 NOCTIN의 네 멤버가 빗속에 서는 클라이맥스와 단조 금속 로고로 끝나요.', // i18n-skip
+    cast:'NOCTIN',origin:k('버추얼 보이그룹'),finished:'2026년 12월', // i18n-skip
+  },
+  {
     id:'opalin-seethrough',kind:'music-video',title:k('시스루'),featured:true,line:k('오팔린 · 3분 27초'),
     poster:'./assets/films/opalin-seethrough-poster-v1.webp',
     full:{src:'./assets/films/opalin-seethrough-v1.mp4',duration:k('3분 27초')},

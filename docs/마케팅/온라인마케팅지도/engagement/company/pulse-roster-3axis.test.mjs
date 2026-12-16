@@ -11,12 +11,11 @@ import {join,dirname,resolve} from 'node:path';
 
 globalThis.location??=new URL('http://localhost/pulse-app/');
 const appDir=new URL('./public/pulse-app/',import.meta.url);
-// PULSE 채널에 공개 중인 데뷔 필름. 12-16 옛 데뷔 티저 두 편을 채널에서 내려 RIVET은 EP.01 데뷔 필름으로 잇고, NOCTIN은 새 필름이 나올 때까지 단추를 두지 않는다.
+// PULSE 채널에 공개 중인 데뷔 필름. 12-16 옛 데뷔 티저 두 편을 채널에서 내려 RIVET은 EP.01 데뷔 필름으로 잇고, NOCTIN은 12-17 공개한 EP.01로 잇는다.
 function checkTeasers(html,section){
-  const expected={RIVET:'https://www.youtube.com/shorts/Slki-jECk4I'};
+  const expected={RIVET:'https://www.youtube.com/shorts/Slki-jECk4I',NOCTIN:'https://www.youtube.com/shorts/PoSKroHaNH0'};
   const links=[...html.matchAll(/<a class="sx-team-teaser" [^>]+>/g)].map(m=>m[0]);
-  assert.equal(links.length,1,section);
-  assert.equal(IDOL_TEAMS.find(item=>item.id==='NOCTIN').teaserUrl,'',`${section} teaser NOCTIN`);
+  assert.equal(links.length,2,section);
   assert.ok(!html.includes('AQSesHhCqWU')&&!html.includes('nc0wngklxjw'),`${section} 내린 옛 티저 주소가 남지 않는다`);
   for(const [team,url] of Object.entries(expected)){
     assert.equal(IDOL_TEAMS.find(item=>item.id===team).teaserUrl,url,`${section} teaser ${team}`);
@@ -25,7 +24,7 @@ function checkTeasers(html,section){
     assert.match(link,/target="_blank" rel="noopener noreferrer"/);
   }
 }
-// 첫 화면의 「필름 보기」(12-15): 유튜브로 나가지 않고 앱 안 상영 창이 열린다. 목록에 제 영상이 있는 팀만 단추가 서고(12-16 NOCTIN 데뷔 필름을 내려 지금은 RIVET), 들리는 이름에 보이는 글이 들어 있다.
+// 첫 화면의 「필름 보기」(12-15): 유튜브로 나가지 않고 앱 안 상영 창이 열린다. 목록에 제 영상이 있는 팀만 단추가 서고(12-17부터 RIVET과 NOCTIN 둘 다), 들리는 이름에 보이는 글이 들어 있다.
 function checkTeamFilms(html){
   const buttons=[...html.matchAll(/<button type="button" class="sx-team-teaser" data-work="([^"]+)" aria-label="([^"]+)">(?:<svg[\s\S]*?<\/svg>)?([^<]+)<\/button>/g)].map(m=>m.slice(1));
   const withFilm=IDOL_TEAMS.filter(team=>FINISHED_FILMS.some(film=>film.cast===team.name));

@@ -56,6 +56,18 @@
       "tags": ["버추얼 아이돌", "RIVET"]
     },
     {
+      "key": "noctin-ep01", "appId": "noctin-ep01", "pcId": "noctin-ep01",
+      "title": "NOCTIN EP.01", "en": "NOCTIN EP.01",
+      "kicker": "IDOL FILM", "length": "30초", "enLength": "30 s", "seconds": 30, "tall": true,
+      "final": "pulse-idols-20261216/noctin-ep01.mp4",
+      "poster": { "src": "final", "t": 24.4 }, "clip": { "in": 4.3, "dur": 9.9, "still": 14.2 },
+      "text": "비 젖은 서울의 밤거리와 지하 콘크리트 공간을 35mm 필름 질감과 134 BPM 리듬으로 담아낸 버추얼 보이그룹 NOCTIN의 첫 공식 필름입니다. 네 멤버가 빗속에 서는 클라이맥스와 단조 티타늄 로고로 끝납니다. 2026년 12월 16일 공식 채널에 공개했습니다.",
+      "enText": "A 35mm night-film look moves across rain-drenched Seoul streets and concrete halls at 134 BPM in the first official film for virtual boy group NOCTIN. It closes with a rain-lit quartet climax and a brushed-titanium logo. Released on official channels on December 16, 2026.",
+      "alt": "빗속 콘크리트 회랑의 헤드라이트 역광 앞에 NOCTIN 네 멤버가 나란히 선 장면",
+      "enAlt": "The four NOCTIN members standing together before headlights in a rain-drenched concrete hall",
+      "tags": ["버추얼 아이돌", "NOCTIN"]
+    },
+    {
       "key": "opalin", "appId": "opalin-seethrough", "pcId": "opalin",
       "title": "오팔린 「시스루」", "en": "OPALIN, \"See-Through\"",
       "kicker": "MUSIC VIDEO", "length": "3분 27초", "enLength": "3 min 27 s", "seconds": 207.0, "tall": false,

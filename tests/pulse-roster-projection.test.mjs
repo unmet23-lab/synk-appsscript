@@ -14,9 +14,9 @@ test('10명만 새로 고를 수 있고 과거의 17개 ID와 영상 링크를 �
   assert.equal(CASTING_MODELS.length,data.roster.models.length);
   assert.deepEqual(CASTING_MODELS.map(m=>m.id).sort(),
     ['F08','F09','F10','F11','F12','F13','F14','F15','M03','M07','M08','M09','M10','M11','M12','M13','M14']);
-  // 12-16 옛 데뷔 티저 두 편을 채널에서 내렸다: RIVET은 공개 중인 EP.01 데뷔 필름, NOCTIN은 새 필름이 나올 때까지 비운다.
+  // 12-16 옛 데뷔 티저 두 편을 채널에서 내렸다: RIVET은 공개 중인 EP.01 데뷔 필름, NOCTIN은 12-17 공개한 EP.01로 잇는다.
   assert.deepEqual(IDOL_TEAMS.map(t=>t.teaserUrl),
-    ['https://www.youtube.com/shorts/Slki-jECk4I','']);
+    ['https://www.youtube.com/shorts/Slki-jECk4I','https://www.youtube.com/shorts/PoSKroHaNH0']);
   assert.equal(project(source,data),source);
   const old=source.replace("['M07', 'M08']","['F08', 'M07', 'M08']").replace("'F14', 'F08']","'F14', 'F15']");
   assert.notEqual(old,source);

@@ -84,6 +84,16 @@
       "cdnVerified": 3,
       "cdnFailed": 0,
       "note": "상세쪽 콘텐츠 숏폼 선반(2026-12-13)"
+    },
+    "ep01-idols-20261217": {
+      "count": 3,
+      "totalMB": 33.61,
+      "uploaded": 3,
+      "kept": 0,
+      "verified": 3,
+      "cdnVerified": 3,
+      "cdnFailed": 0,
+      "note": "NOCTIN(제이든 B 11판) 및 RIVET(11판) EP.01 30초 정본과 홈 무음 10초 루프(2026-12-17)"
     }
   },
   "liveMedia": {
@@ -445,6 +455,30 @@
       "bytes": 5048191,
       "sha256": "d620ace8ac7196489c99b074b85148d1d85ba54cb3790b2816ffa686128f13e3",
       "note": "12-16 WORLD 첫 화면 가로판 오른쪽 1080 판(1080×1920). 녹틴 MIDNIGHT MONOLITH EP.01 19.958~28.25초"
+    },
+    "assets/v13/video/noctin-loop-20261217.mp4": {
+      "group": "home-ep01",
+      "object": "site/v1/home/14b717be0d54f223/noctin-loop-20261217.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/14b717be0d54f223/noctin-loop-20261217.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/14b717be0d54f223/noctin-loop-20261217.mp4",
+      "bytes": 3154600,
+      "sha256": "14b717be0d54f2237202b56d2a04b9df96a93c6e37cef2759b0ffe0cad2e7b10"
+    },
+    "assets/v13/video/works-noctin-ep01-20261217.mp4": {
+      "group": "studio-ep01",
+      "object": "site/v1/studio/ffb817c38b0f9506/works-noctin-ep01-20261217.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/studio/ffb817c38b0f9506/works-noctin-ep01-20261217.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/studio/ffb817c38b0f9506/works-noctin-ep01-20261217.mp4",
+      "bytes": 17256519,
+      "sha256": "ffb817c38b0f95062b07560d4c7ffd343bcb83dd65094d6992101577d03d385e"
+    },
+    "assets/v13/video/works-rivet-ep01-20261217.mp4": {
+      "group": "studio-ep01",
+      "object": "site/v1/studio/2e6a53ccd5115db2/works-rivet-ep01-20261217.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/studio/2e6a53ccd5115db2/works-rivet-ep01-20261217.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/studio/2e6a53ccd5115db2/works-rivet-ep01-20261217.mp4",
+      "bytes": 14836527,
+      "sha256": "2e6a53ccd5115db2cf0493d365b48e9256bfcf92930d6fb9a9fab74f75e8d6ca"
     }
   },
   "archivedOrphans": [

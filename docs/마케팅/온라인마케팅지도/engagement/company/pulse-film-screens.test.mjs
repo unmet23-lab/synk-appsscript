@@ -41,7 +41,7 @@ test('the first screen reads only the new stylesheet; the old sheets stay served
 test('the server serves every new file and the service worker caches the shell but not the films',()=>{
   const server=readFileSync(new URL('./server.mjs',import.meta.url),'utf8'),sw=read('sw.js');
   for(const name of ['film-home.mjs','film-review.mjs','hall.mjs'])assert.ok(server.includes(`'${name}'`),name);
-  for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-jamkkan','film-rivet-ep01'","'jamkkan','rivet-ep01'","'film-opalin-seethrough','film-opalin-seethrough-v','film-rivet-ep01','how-still-rivet','how-ondo-pack','how-ondo-scene','check-ondo-linen','check-ondo-gallery','check-ondo-bar','check-ondo-box'","'reel-wide','reel-tall','how-film-rivet'","'film-opalin-seethrough','film-opalin-seethrough-s','film-opalin-seethrough-v','film-opalin-seethrough-v-s','door-opalin'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
+  for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-jamkkan','film-rivet-ep01','film-noctin-ep01'","'jamkkan','rivet-ep01','noctin-ep01'","'film-opalin-seethrough','film-opalin-seethrough-v','film-rivet-ep01','film-noctin-ep01','how-still-rivet','how-ondo-pack','how-ondo-scene','check-ondo-linen','check-ondo-gallery','check-ondo-bar','check-ondo-box'","'reel-wide','reel-tall','how-film-rivet'","'film-opalin-seethrough','film-opalin-seethrough-s','film-opalin-seethrough-v','film-opalin-seethrough-v-s','door-opalin'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
   assert.match(sw,/const CACHE = 'synk-pulse-shell-v104-delivery-addons-20261216';/);
@@ -71,7 +71,7 @@ test('words stand beside the pictures, never on a face: the maker page, the exam
   assert.match(page('is-works'),/<span class="sx-work-shot"><img[^>]*><video[^>]*><\/video><\/span><span class="sx-work-name"><b>/);
   assert.match(entryView({look:'sky'}),/<button type="button" class="sx-door-play"[^>]*><img[^>]*><span class="sx-play-tag">/);
   assert.doesNotMatch(page('is-works'),/<img[^>]*><h|<img[^>]*><p/,'a work card names the film under its picture');
-  assert.equal((page('is-works').match(/<button type="button" class="sx-work" data-work="/g)||[]).length,4,'the works page lists the four kept works');
+  assert.equal((page('is-works').match(/<button type="button" class="sx-work" data-work="/g)||[]).length,5,'the works page lists the five kept works');
   assert.doesNotMatch(read('film.css'),/\.sx-maker-credits\{[^}]*display:none/);
 });
 test('customer screens name no tool and promise nothing the rules forbid',()=>{
@@ -88,20 +88,20 @@ test('customer screens name no tool and promise nothing the rules forbid',()=>{
   assert.match(text,/장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있고, 제품과 로고, 글자는 합성이라 달라지지 않아요\./);
 });
 test('the home page credits every film it shows: own films as virtual brands, the contest film as a contest entry',()=>{
-  // 12-15 대표 자리는 공모전 수상작과 저희 아이돌의 최근 영상이다: 「잠깐」(숏츠 부문 대상) · 「다리가 기억하는 것」(당선) · 12-16부터 RIVET EP.01(두 데뷔 필름은 내렸다).
+  // 12-15 대표 자리는 공모전 수상작과 저희 아이돌의 최근 영상이다: 「잠깐」(숏츠 부문 대상) · 「다리가 기억하는 것」(당선) · 12-16부터 RIVET EP.01(두 데뷔 필름은 내렸다), 12-17부터 NOCTIN EP.01.
   // 「시스루」는 새 뮤직비디오가 나올 때까지 작품 쪽에 세로로 선다(12-16 1쪽에서 옮김). 도담중공업 · 깨노니는 목록에서 내렸다(작품.json down).
-  assert.deepEqual(FINISHED_FILMS.map(film=>film.id),['jamkkan','seoullo-bridge','rivet-ep01','opalin-seethrough']);
+  assert.deepEqual(FINISHED_FILMS.map(film=>film.id),['jamkkan','seoullo-bridge','rivet-ep01','noctin-ep01','opalin-seethrough']);
   for(const film of FINISHED_FILMS){assert.ok(filmLine(film),film.id);assert.ok(filmNote(film),film.id);}
-  assert.deepEqual(FINISHED_FILMS.map(filmNote),['숏츠 부문 대상작','공모전 당선작','버추얼 걸그룹','AI 아이돌 뮤직비디오']);
-  assert.deepEqual(FINISHED_FILMS.map(filmFine),['','','','']);
+  assert.deepEqual(FINISHED_FILMS.map(filmNote),['숏츠 부문 대상작','공모전 당선작','버추얼 걸그룹','버추얼 보이그룹','AI 아이돌 뮤직비디오']);
+  assert.deepEqual(FINISHED_FILMS.map(filmFine),['','','','','']);
   assert.equal(filmNote({entry:'공모전'}),'공모전 출품작');
-  // 3쪽 완성 작품 네 편(세로 「시스루」 포함)만 작품을 연다. 1쪽 예시와 출연진 쪽 「필름 보기」는 12-16에 걷었다. 모두 남긴 작품 가운데서만 고른다.
-  assert.equal(entryView({}).split('data-work="').length-1,4);
+  // 3쪽 완성 작품 다섯 편(세로 「시스루」 포함)만 작품을 연다. 1쪽 예시와 출연진 쪽 「필름 보기」는 12-16에 걷었다. 모두 남긴 작품 가운데서만 고른다.
+  assert.equal(entryView({}).split('data-work="').length-1,5);
   for(const [,id] of entryView({}).matchAll(/data-work="([^"]+)"/g))assert.ok(FINISHED_FILMS.some(film=>film.id===id&&film.featured),id);
   assert.doesNotMatch(entryView({}),/is-contest/,'the entry list is the reel films');
   // 3쪽의 도는 장면도 남긴 작품만 가리키고, 저마다 누르면 본편이 열린다(「시스루」는 세로 장면으로 돈다).
   assert.deepEqual(WORKS.map(([id])=>id).sort(),FINISHED_FILMS.map(film=>film.id).sort());
-  for(const [id,,,,clip] of WORKS){assert.ok(FINISHED_FILMS.find(film=>film.id===id).full?.src,id);assert.match(clip,/^\.\/assets\/request\/(film-jamkkan|film-rivet-ep01|film-opalin-seethrough-v|film-seoullo)\.mp4$/,id);}
+  for(const [id,,,,clip] of WORKS){assert.ok(FINISHED_FILMS.find(film=>film.id===id).full?.src,id);assert.match(clip,/^\.\/assets\/request\/(film-jamkkan|film-rivet-ep01|film-noctin-ep01|film-opalin-seethrough-v|film-seoullo)\.mp4$/,id);}
 });
 test('changed places are marked only when one stretch clearly stands out; otherwise nothing is claimed',()=>{
   const quiet=Array(15).fill(3);

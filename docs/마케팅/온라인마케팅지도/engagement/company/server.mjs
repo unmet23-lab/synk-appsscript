@@ -3666,7 +3666,7 @@ export function createCompanyApp(options={}) {
     // 12-16 기능 중심 첫 화면: 1쪽은 상영 면 대신 같은 향수의 초안 예시(check-ondo-* 네 장)를 돌리고, 「시스루」는 3쪽 작품 칸의 세로 판(film-opalin-seethrough-v, 첫 프레임)으로 옮겼다.
     // 하늘 겉(?look=sky)은 1쪽 상영 면(film-opalin-seethrough)을 그대로 쓴다. 3쪽은 RIVET EP.01 세로 장면(film-rivet-ep01)이 두 데뷔 필름 장면을 대신하고, 만드는 사람 쪽 그림은
     // 「잠깐」 포스터(films 폴더)로 바뀌어 film-noctin-debut · film-rivet-debut · still-noctin은 이 목록에서만 뺐다(파일은 저장소에 남는다).
-    for(const name of ['film-opalin-seethrough','film-opalin-seethrough-v','film-rivet-ep01','how-still-rivet','how-ondo-pack','how-ondo-scene','check-ondo-linen','check-ondo-gallery','check-ondo-bar','check-ondo-box','cast-ip01','cast-ip02','cast-ip03','cast-ip04','cast-ip05'])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
+    for(const name of ['film-opalin-seethrough','film-opalin-seethrough-v','film-rivet-ep01','film-noctin-ep01','how-still-rivet','how-ondo-pack','how-ondo-scene','check-ondo-linen','check-ondo-gallery','check-ondo-bar','check-ondo-box','cast-ip01','cast-ip02','cast-ip03','cast-ip04','cast-ip05'])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
     for(const name of ['reel-wide-poster','reel-tall-poster','shard','end','file-dodam-cover','file-dodam-hall','still-opalin',...Array.from({length:11},(_,index)=>'sheet-dodam-'+String(index+1).padStart(2,'0')),...CASTING_MODELS.map(model=>'model-scene-'+model.id.toLowerCase()),...CASTING_MODELS.map(model=>'model-scene-'+model.id.toLowerCase()+'-l')])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
     // how-film-rivet(12-15): RIVET 데뷔 필름 첫 컷의 받은 판 — 장면 이미지가 움직인 4초, 소리 없음.
     for(const name of ['reel-wide','reel-tall','how-film-rivet'])files['/pulse-app/assets/request/'+name+'.mp4']=['public/pulse-app/assets/request/'+name+'.mp4','video/mp4'];
@@ -3681,7 +3681,7 @@ export function createCompanyApp(options={}) {
     // film-opalin-seethrough(1280 × 1024 · 12초 · 무음, 휴대폰은 720 × 576의 -s)는 1쪽 상영 면을 채우는 「시스루」 여섯 컷이고, 같은 이름의 webp가 그 첫 프레임이다. 느린 연결과 데이터 아끼기에서는 받지 않고 포스터로 선다.
     // film-dodam은 옛 의뢰서 예시(request-data.mjs)가 아직 읽는다.
     // 12-16: 3쪽의 RIVET EP.01 세로 장면(film-rivet-ep01, 540 × 960)과 「시스루」 세로 판(film-opalin-seethrough-v, 540 × 960 · 휴대폰은 -v-s)도 같은 길이다. 두 데뷔 필름 장면은 뺐다.
-    for(const name of ['film-dodam','film-seoullo','film-jamkkan','film-rivet-ep01','film-opalin-seethrough','film-opalin-seethrough-s','film-opalin-seethrough-v','film-opalin-seethrough-v-s','door-opalin'])files['/pulse-app/assets/request/'+name+'.mp4']=['public/pulse-app/assets/request/'+name+'.mp4','video/mp4'];
+    for(const name of ['film-dodam','film-seoullo','film-jamkkan','film-rivet-ep01','film-noctin-ep01','film-opalin-seethrough','film-opalin-seethrough-s','film-opalin-seethrough-v','film-opalin-seethrough-v-s','door-opalin'])files['/pulse-app/assets/request/'+name+'.mp4']=['public/pulse-app/assets/request/'+name+'.mp4','video/mp4'];
     // 예시 방 · 옛 체험(12-05부터 도담중공업): 1차 시안 영상만 여기 있고, 그림은 assets/request의 도담 장면, 2차 시안은 완성 광고 본편이다.
     // 반려견 구명조끼 예시의 그림 · 영상(reference-* · scene-* · preview-v1 · v2, 요청 그림의 *-vest-*)은 저장소에 그대로 두고 이 목록에서만 뺐다.
     for(const file of ['dodam-v1.mp4'])files['/pulse-app/demo-assets/'+file]=['public/pulse-app/demo-assets/'+file,file.endsWith('.mp4')?'video/mp4':'image/png'];
@@ -3706,7 +3706,7 @@ export function createCompanyApp(options={}) {
     // 도담 「이 아이를 보냅니다」는 목록에서 내렸지만 예시 체험(?demo=film)과 옛 의뢰서 예시가 아직 읽어 주소를 남긴다. 「시스루」는 새 뮤직비디오가 나올 때까지 1쪽 뮤직비디오 칸에 선다.
     // 12-16 RIVET의 첫 공식 필름 「EP.01」(30초, 12-16 공개)이 두 데뷔 필름(NOCTIN · RIVET)을 대신한다. 두 편의 포스터 · 영상은 저장소와 판에 남고 이 목록에서만 뺐다.
     // 같은 날 「시스루」는 1쪽에서 3쪽 작품 칸으로 옮겼다(새 뮤직비디오가 나올 때까지 그 칸을 지킨다).
-    for(const name of ['dodam-heavy','seoullo-bridge','opalin-seethrough','jamkkan','rivet-ep01'])for(const [file,mime] of [[name+'-poster-v1.webp','image/webp'],[name+'-v1.mp4','video/mp4']])files['/pulse-app/assets/films/'+file]=['public/pulse-app/assets/films/'+file,mime];
+    for(const name of ['dodam-heavy','seoullo-bridge','opalin-seethrough','jamkkan','rivet-ep01','noctin-ep01'])for(const [file,mime] of [[name+'-poster-v1.webp','image/webp'],[name+'-v1.mp4','video/mp4']])files['/pulse-app/assets/films/'+file]=['public/pulse-app/assets/films/'+file,mime];
     // 12-17 지금 열려 있는 첫 화면이 부르는 옛 목록 세 줄(데뷔 필름 두 편과 그 장면). 새 첫 화면(위의 12-16 목록)이 서버에 나간 뒤에 지운다.
     for(const name of ['film-opalin-seethrough','film-noctin-debut','film-rivet-debut','still-noctin','how-still-rivet','how-ondo-pack','how-ondo-scene','check-ondo-linen','check-ondo-gallery','check-ondo-bar','check-ondo-box','cast-ip01','cast-ip02','cast-ip03','cast-ip04','cast-ip05'])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
     for(const name of ['film-dodam','film-seoullo','film-jamkkan','film-noctin-debut','film-rivet-debut','film-opalin-seethrough','film-opalin-seethrough-s','door-opalin'])files['/pulse-app/assets/request/'+name+'.mp4']=['public/pulse-app/assets/request/'+name+'.mp4','video/mp4'];

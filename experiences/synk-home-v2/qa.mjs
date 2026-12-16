@@ -651,7 +651,7 @@ try {
         if (!film?.poster) return { film: false };
         still.src = film.poster;
         return {
-          film: film.muted && film.loop && film.playsInline && film.src.includes('/site/v1/home/') && film.src.endsWith('/noctin-loop-20261215.mp4') &&
+          film: film.muted && film.loop && film.playsInline && film.src.includes('/site/v1/home/') && film.src.endsWith('/noctin-loop-20261217.mp4') &&
             film.poster.includes('/img/home-noctin.webp') && await still.decode().then(() => true, () => false),
           schedule: !!hall?.querySelector('.hall-logo') && /\d{2}:\d{2}/.test(hall.innerText) &&
             !!document.querySelector('#hall-agenda')?.textContent.match(/\d{2}:\d{2}/) &&

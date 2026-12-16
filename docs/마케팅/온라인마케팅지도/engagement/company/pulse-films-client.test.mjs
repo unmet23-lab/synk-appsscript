@@ -18,6 +18,7 @@ const OWN=[
   ['jamkkan','short','잠깐','jamkkan','40초','portrait',true,undefined,'숏츠 부문 대상작','5e2f34c44a7ce2e61d2da6e3138afbc41c456b3a3f98a6929a7f8bbfd6f38a4e','ccfde528ea204d8fd896e9fa8be303b629a436222ccafa4e9f40ecb721da7065','2026 한국지속가능발전학회 제1회 유스업(Youth UP!) SDGs 공모전','2026년 10월'],
   ['seoullo-bridge','animation','다리가 기억하는 것','seoullo-bridge','2분 58초','pano',true,undefined,'공모전 당선작','9df19497755b40e1486572c21b6148c2b9cfa5abcc785837e3814039db2027f3','bd35b07c195f5f426bfc79c8d914da262dec3e787fd21956a340cef8c7d4a4ee','2026 서울로미디어캔버스 단편 애니메이션 공모'],
   ['rivet-ep01','short','RIVET EP.01','rivet-ep01','30초','portrait',true,'RIVET','버추얼 걸그룹','a710b78df559ce1e85aa428ac9891bbf4cd1874f1aa9244abb426ae746f55459','a57ff28bab18035162380a0913aba2e4d6694430cfc43d3a26456820512d3ada',undefined,'2026년 12월'],
+  ['noctin-ep01','short','NOCTIN EP.01','noctin-ep01','30초','portrait',true,'NOCTIN','버추얼 보이그룹','46f725798c881ae0d493436cfa3a051b872508e27acfe0ca50d3e8861d62cc33','5359c2aa55b29c7873d9f9dbdc76e1ccc9644629743a06f00312098eec0bed71',undefined,'2026년 12월'],
   ['opalin-seethrough','music-video','시스루','opalin-seethrough','3분 27초',undefined,true,'오팔린','AI 아이돌 뮤직비디오','44528f136ebd3db6078c20991e89962bbc6e6d541220b58e969034b210e844d9','dd79178733a0b8e0da1f7dbaab707e3c1440640631c5e5dc0d9446f843f0e3e6'],
 ];
 // 카드가 그리는 꼴(세로 · 넓은 판 · 발췌와 본편 · 출처 줄)을 모두 가진 지은 예. 남긴 네 편 가운데 세로는 「잠깐」과 RIVET EP.01이고, 발췌 · 출처는 없다.
@@ -55,14 +56,15 @@ test('short films play in full inside their card and only a long one keeps an ex
   ]);
   // 세로 작품은 세로 카드로, 아주 넓은 작품은 넓은 카드로 그린다.
   assert.deepEqual(Array.from(html.matchAll(/<article class="([^"]+)" aria-labelledby="([^"]+)">/g),match=>[match[2],match[1]]),[
-    ['film-jamkkan','film-card film-card--portrait'],['film-seoullo-bridge','film-card film-card--pano'],['film-rivet-ep01','film-card film-card--portrait'],['film-opalin-seethrough','film-card'],['film-sample-portrait','film-card film-card--portrait'],['film-sample-mv','film-card'],
+    ['film-jamkkan','film-card film-card--portrait'],['film-seoullo-bridge','film-card film-card--pano'],['film-rivet-ep01','film-card film-card--portrait'],['film-noctin-ep01','film-card film-card--portrait'],['film-opalin-seethrough','film-card'],['film-sample-portrait','film-card film-card--portrait'],['film-sample-mv','film-card'],
   ]);
   assert.deepEqual(Array.from(html.matchAll(/<span class="eyebrow ko">([^<]+)<\/span><h2 id="([^"]+)">([^<]+)<\/h2>/g),match=>match.slice(1)),[
-    ['숏폼','film-jamkkan','잠깐'],['단편 애니메이션','film-seoullo-bridge','다리가 기억하는 것'],['숏폼','film-rivet-ep01','RIVET EP.01'],['뮤직비디오','film-opalin-seethrough','시스루'],['숏폼','film-sample-portrait','세로 예시'],['뮤직비디오','film-sample-mv','Sample MV'],
+    ['숏폼','film-jamkkan','잠깐'],['단편 애니메이션','film-seoullo-bridge','다리가 기억하는 것'],['숏폼','film-rivet-ep01','RIVET EP.01'],['숏폼','film-noctin-ep01','NOCTIN EP.01'],['뮤직비디오','film-opalin-seethrough','시스루'],['숏폼','film-sample-portrait','세로 예시'],['뮤직비디오','film-sample-mv','Sample MV'],
   ]);
   for(const film of films)assert.ok(html.includes(`<p>${film.description}</p>`),film.id);
   assert.ok(html.includes('<dl class="film-facts"><div><dt>길이</dt><dd>40초</dd></div><div><dt>구분</dt><dd>숏츠 부문 대상작</dd></div><div><dt>출품</dt><dd>2026 한국지속가능발전학회 제1회 유스업(Youth UP!) SDGs 공모전</dd></div><div><dt>완성</dt><dd>2026년 10월</dd></div></dl>'));
   assert.ok(html.includes('<dl class="film-facts"><div><dt>길이</dt><dd>30초</dd></div><div><dt>출연</dt><dd>RIVET</dd></div><div><dt>구분</dt><dd>버추얼 걸그룹</dd></div><div><dt>완성</dt><dd>2026년 12월</dd></div></dl>'));
+  assert.ok(html.includes('<dl class="film-facts"><div><dt>길이</dt><dd>30초</dd></div><div><dt>출연</dt><dd>NOCTIN</dd></div><div><dt>구분</dt><dd>버추얼 보이그룹</dd></div><div><dt>완성</dt><dd>2026년 12월</dd></div></dl>'));
   assert.ok(html.includes('<dl class="film-facts"><div><dt>길이</dt><dd>2분 58초</dd></div><div><dt>구분</dt><dd>공모전 당선작</dd></div><div><dt>출품</dt><dd>2026 서울로미디어캔버스 단편 애니메이션 공모</dd></div><div><dt>완성</dt><dd>2026년 11월</dd></div></dl>'));
   assert.ok(html.includes('<dl class="film-facts"><div><dt>길이</dt><dd>15초</dd></div><div><dt>출품</dt><dd>예시 공모전</dd></div><div><dt>완성</dt><dd>2026년 10월</dd></div></dl>'));
   assert.ok(html.includes('<div class="film-credits"><span>출처</span><ul><li>예시 출처 하나</li><li>예시 출처 둘</li></ul></div>'));
@@ -86,6 +88,7 @@ test('the entry page shows only the four kept films, playing in place with no au
     ['welcome-work welcome-work--portrait','./assets/films/jamkkan-poster-v1.webp','./assets/films/jamkkan-v1.mp4','잠깐 · 40초','잠깐'],
     ['welcome-work welcome-work--pano','./assets/films/seoullo-bridge-poster-v1.webp','./assets/films/seoullo-bridge-v1.mp4','다리가 기억하는 것 · 2분 58초','다리가 기억하는 것'],
     ['welcome-work welcome-work--portrait','./assets/films/rivet-ep01-poster-v1.webp','./assets/films/rivet-ep01-v1.mp4','RIVET EP.01 · 30초','RIVET EP.01'],
+    ['welcome-work welcome-work--portrait','./assets/films/noctin-ep01-poster-v1.webp','./assets/films/noctin-ep01-v1.mp4','NOCTIN EP.01 · 30초','NOCTIN EP.01'],
     ['welcome-work','./assets/films/opalin-seethrough-poster-v1.webp','./assets/films/opalin-seethrough-v1.mp4','시스루 · 3분 27초','시스루'],
   ]);
   assert.doesNotMatch(html,/autoplay|\bloop\b|preload="auto"|hwaseong|gangster/i);

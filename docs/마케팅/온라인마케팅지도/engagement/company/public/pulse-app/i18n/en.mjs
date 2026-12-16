@@ -2993,6 +2993,7 @@ export default {
   "제1회 유스업 SDGs 공모전 숏츠 부문 대상작 「잠깐」의 한 장면이에요.":"A still from \"Just a Moment,\" Shorts Grand Prize winner at the 1st Youth UP! SDGs Contest.",
   "맡길 수 있는 일":"Services",
   "RIVET EP.01":"RIVET EP.01",
+  "NOCTIN EP.01":"NOCTIN EP.01",
   "숏폼 · 30초":"Short-form · 30 sec",
   // 12-16 스마트스토어 · 쿠팡 주소는 기다리지 않고 바로 캡처로
   "캡처로 시작합니다":"Starting with a screenshot",
