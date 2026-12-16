@@ -3,6 +3,7 @@
 // --꺼짐: 스위치를 끈 판(seoul-entry.mjs의 SEOUL_AUTO만 false로 바꿔 내줌)에서 새 손님 길이 서울행 전과 같은지만 본다(틀을 받지 않는다). 켠 뒤에도 끄면 돌아가는 길을 지킨다.
 // --후보 <폴더>: synk.im/world의 후보 파일만 그 폴더에서 내주고 나머지는 지금 공개본을 받는다(공개본은 안 바꾼다). 라이브(계정 모드) 손님으로 1화를 끝까지 하고(받아쓰기 없이 녹음 · 스스로 확인, talk를 부르지 않는다) 끝 띠의 사전예약 단추 · 객석 · 쪽지까지 본다(11-23).
 // --언어판: 언어를 고른 적 없는 한국어 밖 기기 — 타이틀을 누르면 지금의 언어 판이 먼저 뜨고, 고르면 이야기가 이어진다.
+// --로그인안내: 2화가 열린 판에서 1화를 마친 손님의 2화 칸이 로그인 안내인지, 누르면 그 말을 단 로그인 판이 뜨는지 보고 거기서 마친다.
 // --완주: 프롤로그를 건너뛰지 않는다. 「가」는 실제 획으로 쓰고, 입국심사는 일부러 한 번 틀리고, 첫 아침의 누를 자리는 개찰구만 누른다.
 // · 로컬 WORLD 서버(리허설)를 직접 띄운다. /drama/는 공개 빌드처럼 data-drama="world"를 단 실제 시범판 파일을 내주고, 드라마 통로는 talk와 같은 판정기로 흉내 낸다(틀시험.mjs와 같다).
 // · 첫날 끝 · 맞춤 앞면(world-front-entry.mjs)은 스위치를 끈 판으로 내준다 — 이 시험은 서울행과 그 뒤 지금 길(관문 · 튜터 · 동네)을 본다. 앞면은 experiences/world-front/qa/흐름.mjs가 본다.
@@ -277,6 +278,7 @@ for(;;){
   const dlg=document.querySelector('dialog[open]');if(dlg){const b=[...dlg.querySelectorAll('button')].filter(vis).pop();if(b){b.click();return 'dialog:'+b.textContent.slice(0,20);}}
   const end=[...document.querySelectorAll('button')].filter(vis).find(b=>/^(마치기|Finish|Дуусгах)/.test(b.textContent.trim()));if(end){end.click();return 'finish';}
   const orb=document.querySelector('#orbBtn');if(vis(orb)&&!document.querySelector('#mic')?.hidden){orb.click();return 'orb';}
+  const held=document.querySelector('.transfer .notice.quiet .fine');const later=held&&[...document.querySelectorAll('.transfer button.ghost')].filter(vis)[0];if(later){later.click();return 'held-later:'+later.textContent.slice(0,24);}
   const pill=[...document.querySelectorAll('button.pill,button.big')].filter(vis)[0];if(pill){pill.click();return 'pill:'+pill.textContent.slice(0,24);}
   return 'wait';
  }).catch(()=>null);
@@ -321,6 +323,22 @@ await sleep(800);await shot('23-내길끝');
 const rec=await page.evaluate(()=>JSON.parse(localStorage.getItem('synk.world.arrival.v1:guest')||'null'));
 check(rec?.momAnswer==='fix'&&!!rec?.momAt,'쪽지 답 저장');
 check(await inF(()=>!!document.querySelector('#goHome')&&document.querySelector('#goHome').classList.contains('go-btn')),'1화 끝난 뒤 첫 단추는 우리 동네로');
+if(has('--로그인안내')){
+ // 2화가 열린 판: 1화를 마친 손님의 2화 칸은 로그인 안내이고, 누르면 그 말을 머리에 단 로그인 판이 뜬다
+ // 고른 언어의 문장 하나만 맞는 것으로 본다(seoul-arrival/strings.mjs, synk-world-app/seoul-entry.mjs와 같은 글)
+ const SIGNIN_EP2={ko:'로그인하면 2화가 이어져요',en:'Sign in to go on to Ep. 2',mn:'Нэвтэрвэл 2‑р анги үргэлжилнэ'}[LANG]||'로그인하면 2화가 이어져요';
+ const ep2=await inF(()=>{const b=document.querySelector('#ep2Go');return b?{text:b.textContent.trim(),seen:b.getClientRects().length>0}:null;});
+ check(!!ep2&&ep2.seen&&ep2.text.includes(SIGNIN_EP2),'손님 2화 칸에 로그인 안내',JSON.stringify(ep2));
+ if(ep2){
+  await F().click('#ep2Go');
+  const opened=await until('로그인 판',()=>page.evaluate(()=>{const d=document.querySelector('#world-panel');return !!d?.open&&!!document.querySelector('#panel-content .ws-signin-head, #panel-content .ws-signin');}),15000).then(()=>true,()=>false);
+  await sleep(600);await shot('23b-로그인판');
+  // 안내 문장이 숨어 있으면 읽을 수 없으니, 보이는 때만 그 글을 받는다
+  const lead=await page.evaluate(()=>{const el=document.querySelector('#panel-content .ws-lead');if(!el||el.closest('[hidden]')||!el.getClientRects().length)return null;const st=getComputedStyle(el);return st.visibility==='hidden'||Number(st.opacity)===0?null:el.textContent.trim();});
+  check(opened&&!!lead&&lead.includes(SIGNIN_EP2),'로그인 안내를 누르면 그 말을 단 로그인 판이 뜸',String(lead));
+ }
+ await finish();
+}
 if(CAND){
  // 라이브 손님은 여기까지 본다. 동네로 가면 서울행이 닫히고 지금의 입장 관문이 이어진다(관문 뒤는 계정 모드 손님 길이라 이 시험 몫이 아니다)
  await F().click('#goHome');

@@ -1262,7 +1262,7 @@ function flyToSlit(from,yIn){
 }
 
 let rolling=false;
-$('#toPath').onclick=()=>{if(rolling)return;const viewing=$('#s-card').classList.contains('view');CardFX.stop();if(state.replayOf){const a=state.replayOf;state.replayOf=null;loadState(a);}SND.sfx('pix_whoosh_short',.5);buildRoad();show('s-path');if(viewing){$('#s-card').classList.remove('view');const r=$('#road');r.scrollTop=r.scrollHeight;momMaybe();return;}rolling=true;setTimeout(()=>{rolling=false;},2700);rollRoad();};
+$('#toPath').onclick=()=>{if(rolling)return;const viewing=$('#s-card').classList.contains('view');CardFX.stop();if(state.replayOf){const a=state.replayOf;state.replayOf=null;loadState(a);}SND.sfx('pix_whoosh_short',.5);buildRoad();show('s-path');if(viewing){$('#s-card').classList.remove('view');const r=$('#road');r.scrollTop=roadRest(r);momMaybe();return;}rolling=true;setTimeout(()=>{rolling=false;},2700);rollRoad();};
 // 5화 최종 심사에 붙은 뒤(door)에는 꿈 바꾸기가 닫힌다. 누르면 고르는 화면 대신 「시즌 2에서 다시 고를 수 있어요」를 보인다(그룹 합류 설계 3-8).
 function dreamLocked(){const n=$('#dreamLock');if(!n)return;n.textContent=L(꿈잠김글);n.hidden=false;requestAnimationFrame(()=>n.classList.add('on'));}
 $('#changeDream').onclick=()=>{if(꿈바꾸기닫힘(held())){dreamLocked();return;}fillLazy('data-dream-src');unpick();$('#s-dream').classList.add('change');show('s-dream');};
@@ -1408,10 +1408,11 @@ function paintEp2(){
 // 부모 창이 「기록의 상태가 바뀌었다」고 알렸다(__seoulFrame.refresh): 값이 달라졌을 때만 2화 칸을 다시 그리고, 보던 자리와 자판 초점은 그대로 둔다.
 function ep2Refresh(){
   const road=$('#road');if(!road.querySelector('.steps')||ep2Same(ep2Shown,ep2Now()))return;
-  const held=road.contains(document.activeElement)?document.activeElement.id:'',top=road.scrollTop,rest=road.scrollHeight-top;
-  // 2화 칸이 보이거나 그 아래를 보고 있으면 바닥에서, 그보다 위를 보고 있으면 위에서 잰 자리를 지킨다
+  const held=road.contains(document.activeElement)?document.activeElement.id:'',top=road.scrollTop,rest=road.scrollHeight-top,still=Math.abs(top-restAt)<2;
+  // 굴러 내려가는 중이면 멈출 자리만 새 칸 높이로 다시 고른다(굴림이 그 자리로 간다). 멈춘 자리 그대로면 다시 고른 자리로 옮기고,
+  // 움직였으면 2화 칸이 보이거나 그 아래를 볼 때는 바닥에서, 그보다 위를 볼 때는 위에서 잰 자리를 지킨다
   const low=(road.querySelector('.ep2')?.getBoundingClientRect().top??0)<road.getBoundingClientRect().bottom;
-  paintEp2();road.scrollTop=low?road.scrollHeight-rest:top;
+  paintEp2();if(roadRolling)roadRest(road);else road.scrollTop=still?roadRest(road):low?road.scrollHeight-rest:top;
   if(held&&!road.contains(document.activeElement))['#'+held,'#ep2Go','#startEp2','#goHome','#startEp'].map(id=>$(id)).find(Boolean)?.focus({preventScroll:true});
 }
 // 누르는 순간 칸 값을 다시 묻는다. 그사이 기록이 달라졌으면 움직이지 않고 지금 답을 보인다(여는 세 값끼리는 그대로 연다).
@@ -1436,10 +1437,36 @@ function leave(){if(leaving2)return;leaving2=true;SND.stopAll(.5);save({stage:'l
 function keep4Line(){return typeof HOST?.keep4==='function'?`<button class="keep4-line" id="keep4Line" type="button"><span>${L('내 4급')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`:'';}
 function openKeep4(){if(leaving2)return;const open=HOST?.keep4;if(typeof open!=='function')return;leaving2=true;let ok=false;try{ok=open()!==false;}catch{}if(ok)SND.stopAll(.5);else leaving2=false;}
 let leaving2=false;
+// 길이 멈출 자리. 맨 아래가 기본이고, 위 가장자리 흐림(style.css .road의 16px)에 글 줄이나 칸이 걸려 반쯤 보이면
+// 조금 올리거나(맨 아래 글이 바닥에서 12px 안쪽에 남는 만큼까지), 길과 시작 칸 사이를 80px까지 벌려 길만 조금 올려서
+// (시작 단추는 바닥 자리에 그대로 둔다) 아무것도 걸리지 않는 가장 가까운 자리에 둔다. 그런 자리가 없으면 걸린 몫이 가장 적은 자리에 둔다.
+let restAt=NaN;   // 아직 멈춘 적이 없으면 NaN이라 ep2Refresh가 「멈춘 자리 그대로」로 보지 않는다
+function roadRest(r){
+  const foot=r.querySelector('.start');if(foot)foot.style.paddingTop='';   // 바깥 여백은 위 칸의 여백과 겹쳐 사라지니 안쪽 여백으로 벌린다
+  const max=Math.max(0,r.scrollHeight-r.clientHeight);if(!max)return restAt=0;
+  const FADE=16,o=r.getBoundingClientRect().top-r.scrollTop;
+  // [위, 아래, 시작 칸 안인가]. 시작 칸을 벌리면(at>max) 그 안의 단추도 벌린 만큼 함께 내려간다
+  const box=[...r.querySelectorAll('.goal,.txt>*,.dot,.ex-card,.start>*')].map(e=>{const b=e.getBoundingClientRect();return b.height?[b.top-o,b.bottom-o,e.parentElement===foot]:null;}).filter(Boolean);
+  if(!box.length)return restAt=max;
+  const least=Math.max(0,Math.max(...box.map(b=>b[1]))+12-r.clientHeight);
+  // 걸린 몫: 칸마다 숨기려면 내려야 할 만큼과 다 보이려면 올려야 할 만큼 가운데 작은 쪽(맨 위 4px 안에 남은 끝은 숨은 것으로 본다)
+  const cut=at=>{const c=box.reduce((s,[a0,b0,inFoot])=>{const d=inFoot?Math.max(0,at-max):0,a=a0+d,b=b0+d;return s+(a<at+FADE&&b>at+4?Math.min(b-at-4,at+FADE-a):0);},0);return c<=2?0:c;};
+  // 후보는 칸마다 숨는 자리와 다 보이는 자리, 그리고 움직일 수 있는 범위의 두 끝이다(칸의 자리가 범위 밖이면 끝이 가장 덜 걸린다)
+  const hi=foot?max+80:max;
+  const [at]=[max,least,hi,...box.flatMap(([a,b])=>[Math.floor(a-FADE),Math.ceil(b-4)])].filter(t=>t>=least&&t<=hi)
+    .map(t=>[t,cut(t)]).sort((x,y)=>x[1]-y[1]||Math.abs(x[0]-max)-Math.abs(y[0]-max))[0]||[max];
+  if(at>max)foot.style.paddingTop=`${at-max}px`;
+  return restAt=at;
+}
+// 굴러 내려가는 중에 2화 칸이 다시 그려지면(ep2Refresh) 멈출 자리(restAt)가 바뀌니, 굴림은 장마다 그때의 멈출 자리로 간다.
+// 굴림을 다시 시작하면 앞 굴림은 그 자리에서 멈춘다.
+let roadRoll=0,roadRolling=false;
 function rollRoad(){
-  const r=$('#road');r.scrollTop=0;if(reduce){r.scrollTop=r.scrollHeight;return;}
-  setTimeout(()=>{const from=0,to=r.scrollHeight-r.clientHeight,t0=performance.now(),dur=2100;
-    (function f(t){const k=Math.min(1,(t-t0)/dur),e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;r.scrollTop=from+(to-from)*e;if(k<1)requestAnimationFrame(f);else SND.felt('select');})(t0);},400);
+  const r=$('#road'),run=++roadRoll;r.scrollTop=0;if(reduce){roadRolling=false;r.scrollTop=roadRest(r);return;}
+  roadRolling=true;
+  setTimeout(()=>{if(run!==roadRoll)return;roadRest(r);const t0=performance.now(),dur=2100;
+    (function f(t){if(run!==roadRoll)return;const k=Math.min(1,(t-t0)/dur),e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;r.scrollTop=restAt*e;
+      if(k<1)requestAnimationFrame(f);else{roadRolling=false;SND.felt('select');}})(t0);},400);
 }
 
 /* ══ 장면 → 객석 ══
@@ -1483,7 +1510,7 @@ async function playEp2(cell){
 }
 // 장면 기록은 1화 장면 id(s1e01.로 시작)만 받는다 — 2화~8화와 승급 오디션은 진도 기록(drama/s1/진도기록.mjs)에 적고, 여기에 줄을 더해 1화 마침을 밀어내지 않는다(그룹 합류 설계 4절).
 function noteScene(s){if(typeof s?.id!=='string'||!s.id.startsWith(EP+'.')||state.scenes.some(x=>x.id===s.id&&s.id!==EP+'.wrap'))return;state.scenes=[...state.scenes,{id:s.id,at:Date.now(),...(s.lines!=null?{lines:s.lines}:{})}].slice(-200);save({scenes:state.scenes});}
-function backToRoad(){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});buildRoad();show('s-path');const r=$('#road');r.scrollTop=r.scrollHeight;momMaybe();}
+function backToRoad(){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});buildRoad();show('s-path');const r=$('#road');r.scrollTop=roadRest(r);momMaybe();}
 let crowdRun=0;
 // 이번 회까지 켜진 자리: 사람은 말한 줄 수만큼, 친구는 테이크 2 · 새 상황을 한 판에 한 마리(지어내지 않는다).
 // 2화는 1화 사람들 다음 자리부터 이어 앉는다. 친구는 셋뿐이라 2화의 한 번 더가 셋째 친구이고, 마지막 두 줄은 사람 한 자리다.
@@ -1643,7 +1670,7 @@ function drawCinema(seated,freshSeats,keep,gap=650){
   for(let i=0;i<gain;i++)crowdLater(()=>{if(fresh[i]){sat.push({s:fresh[i],t0:performance.now()});kick();}$('#plus').classList.add('on');SND.felt('ok');if(i===0)SND.sfx(H.sfx[0],H.sfx[1]);},reduce?0:900+i*gap);
 }
 function hexA(h,a){const n=parseInt(h.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`;}
-$('#backPath').onclick=()=>{crowdRun++;crowdStop();ccReset();SND.stop('bgm_anthem',1);SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});SND.felt('page');buildRoad();show('s-path');const r=$('#road');r.scrollTop=r.scrollHeight;momMaybe();};
+$('#backPath').onclick=()=>{crowdRun++;crowdStop();ccReset();SND.stop('bgm_anthem',1);SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});SND.felt('page');buildRoad();show('s-path');const r=$('#road');r.scrollTop=roadRest(r);momMaybe();};
 /* ══ 내 팬(팬설계.md 12절, 밤 7판) ══
  * 말하는 팬은 켜진 사람 자리에서만(fans.mjs), 문장은 Vellum이 지은 생성 파일(fan-lines.mjs)에서. 대사는 한국어 그대로 두고, 화면 언어가 한국어가
  * 아니면 아래 작은 줄에 그 언어의 같은 문장을 둔다(결정 10-19 「한 자리에는 한 언어」). 새 타이머는 모두 crowdLater로 걸고 crowdRun으로 멈춘다. */
@@ -1825,7 +1852,7 @@ window.__seoulFrame=Object.freeze({
     // 새로 여는 판(arrival 없음)은 앞 기록의 진도만 held로 받는다. 지원서를 냈으면 부스가, 5화에 붙었으면 꿈 바꾸기가 그 기록대로 잠긴다.
     if(!arrival&&kept)state.held=kept;
     loadState(arrival);insets();if(replay)state.replayOf=arrival;paintRoadName();
-    if(at==='road'){state.prologue=true;warm(WARM.road(state.dream));buildRoad();$('#s-title').classList.remove('on');show('s-path');const r=$('#road');r.scrollTop=r.scrollHeight;ambient(IMG[state.dream+'Goal']);if(SND.ctx?.state==='running'){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});}else{const go=()=>{document.removeEventListener('pointerdown',go);if($('#s-path').classList.contains('on')){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});}};document.addEventListener('pointerdown',go);}if(part==='mom'&&episodeDone())setTimeout(()=>momNote({force:true}),reduce?50:250);else momMaybe();return;}
+    if(at==='road'){state.prologue=true;warm(WARM.road(state.dream));buildRoad();$('#s-title').classList.remove('on');show('s-path');const r=$('#road');r.scrollTop=roadRest(r);ambient(IMG[state.dream+'Goal']);if(SND.ctx?.state==='running'){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});}else{const go=()=>{document.removeEventListener('pointerdown',go);if($('#s-path').classList.contains('on')){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});}};document.addEventListener('pointerdown',go);}if(part==='mom'&&episodeDone())setTimeout(()=>momNote({force:true}),reduce?50:250);else momMaybe();return;}
     warm(WARM.first);ambient(IMG.concert);
     document.body.classList.toggle('handoff',handoff);
     $('#titleSkip').hidden=!state.dreamPicked;

@@ -133,7 +133,7 @@ export function createLifeSession({identity,openPort,createProgress,prepareHost=
   get epoch(){return epoch;},get ready(){return ready;},get refreshing(){return refreshing;},get closed(){return closed;},
   get owner(){return current?.owner??null;},get mounted(){return !!current?.mounted;},
   // 기록을 세우는 중(아직 서지 않았고 실패로 끝나지도 않았다). 창으로 돌아와 계정 진도를 다시 읽는 몇 초 동안 progress가 비는데,
-  // 그것을 「읽지 못함」과 가르는 값이다(내 4급이 적던 날짜를 지우지 않게, Fable 12-15).
+  // 그것을 「읽지 못함」과 가르는 값이다(내 4급이 적던 날짜를 지우지 않게).
   get loading(){return !!current?.building;},
   get port(){return current?.port??null;},get progress(){return current?.progress??null;},get answers(){return current?.answers??null;},
   get ui(){return part('ui');},get education(){return part('education');},get trail(){return part('trail');},get reminders(){return part('reminders');},

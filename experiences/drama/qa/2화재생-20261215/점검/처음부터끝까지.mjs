@@ -4,7 +4,7 @@
 // 재생기 안은 재생기 갈래의 손과 눈(story/qa/stage.mjs)을 쓴다. 이 대본은 앱, 내 길, 객석, 학교와 계정 기록까지 이어서 본다.
 import fs from 'node:fs';
 import path from 'node:path';
-import { A, LIFE_KEY, ep1Student, lifeRecord, openLab } from './점검판.mjs';
+import { A, B, LIFE_KEY, ep1Student, lifeRecord, openLab } from './점검판.mjs';
 import { openSpeaking } from './말하기서버.mjs';
 import { flaws, hands, walk } from '../../../pilot/story/qa/stage.mjs';
 
@@ -143,6 +143,8 @@ async function firstEpisode(page, road, { limit = 420e3 } = {}) {
       const dialog = document.querySelector('dialog[open]'); if (dialog) { const last = [...dialog.querySelectorAll('button')].filter(seen).pop(); if (last) { last.click(); return 'dialog'; } }
       const finish = [...document.querySelectorAll('button')].filter(seen).find((b) => /^(마치기|Finish|Дуусгах)/u.test(b.textContent.trim())); if (finish) { finish.click(); return 'finish'; }
       const orb = document.querySelector('#orbBtn'); if (seen(orb) && !document.querySelector('#mic')?.hidden) { orb.click(); return 'orb'; }
+      // 받아쓰기가 쉬어 대사를 들고 있는 판이면 「나중에 다시」로 넘긴다(큰 단추보다 먼저 본다)
+      const held = document.querySelector('.transfer .notice.quiet .fine'), later = held && [...document.querySelectorAll('.transfer button.ghost')].filter(seen)[0]; if (later) { later.click(); return 'held'; }
       const pill = [...document.querySelectorAll('button.pill,button.big')].filter(seen)[0]; if (pill) { pill.click(); return 'pill'; }
       return 'wait';
     }).catch(() => null);

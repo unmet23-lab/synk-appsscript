@@ -26,12 +26,19 @@ function record({storage=memory(),phase='synced',rejected=0,now=9000,owner='acc-
  return {progress,storage,state,store:createSeason1Store({progress:()=>progress}),saved:()=>JSON.parse(storage.getItem(LIFE_PROGRESS_KEY)??'null')};
 }
 
+test('스위치: 12-16에 2화를 열어 어느 주소에서나 열린다',()=>{
+ assert.deepEqual([...열린화],['s1e02'],'말하기 서버(운영 v54)와 진도 기록 회차 번호 재검수가 끝나 2화만 연다');
+ assert.ok(Object.isFrozen(열린화));
+ for(const at of [{},{hostname:'synk.im'},{hostname:'synk.im',search:'?ep2=0'},{hostname:'localhost'}])assert.equal(ep2Open(at),true,JSON.stringify(at));
+});
+
 test('스위치: 열린 화가 비어 있으면 이 PC 주소에 ep2=1을 붙인 때만 열린다',()=>{
- assert.deepEqual([...열린화],[],'재검수와 말하기 서버가 끝나기 전에는 아무 화도 열지 않는다');
- assert.equal(ep2Open(),false);assert.equal(ep2Open({hostname:'localhost'}),false);
- for(const hostname of ['127.0.0.1','localhost'])assert.equal(ep2Open({search:'?ep2=1',hostname}),true,hostname);
- for(const hostname of ['synk.im','world.example.test','localhost.example.test',''])assert.equal(ep2Open({search:'?ep2=1',hostname}),false,hostname);
- assert.equal(ep2Open({search:'?ep2=0',hostname:'localhost'}),false);
+ const 열린=[];
+ assert.equal(ep2Open({열린}),false);assert.equal(ep2Open({hostname:'localhost',열린}),false);
+ for(const hostname of ['127.0.0.1','localhost'])assert.equal(ep2Open({search:'?ep2=1',hostname,열린}),true,hostname);
+ for(const hostname of ['synk.im','world.example.test','localhost.example.test',''])assert.equal(ep2Open({search:'?ep2=1',hostname,열린}),false,hostname);
+ assert.equal(ep2Open({search:'?ep2=0',hostname:'localhost',열린}),false);
+ assert.equal(ep2Open({hostname:'synk.im',열린:['s1e03']}),false,'다른 화만 열렸으면 2화는 닫혀 있다');
 });
 
 test('readSeason1: 없거나 깨진 값은 빈 칸이고 모르는 칸은 남는다',()=>{

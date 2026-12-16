@@ -11,7 +11,8 @@
 import {PROGRESS_FIELDS,readArrival,readProgress} from './seoul-record.mjs';
 
 // 학생에게 연 화. 's1e02'가 들어 있을 때만 내 길의 2화 칸과 단추, 로그인 안내, 객석 글이 새 모양이 된다. 켜는 것은 재검수와 말하기 서버가 끝난 뒤의 공개 한 번이다.
-export const 열린화=Object.freeze([]);
+// 12-16에 2화를 열었다: 1화 앞 판과 2화 대사를 함께 받는 말하기 서버(운영 v54)가 먼저 올라갔고, 진도 기록의 회차 번호는 무작위 발급으로 바꿔 재검수(진도기록-회차뽑기-1215)를 닫았다.
+export const 열린화=Object.freeze(['s1e02']);
 export const GUEST_SEASON1_KEY='synk.world.season1.v1:guest';
 const EP1_WRAP='s1e01.wrap',DREAMS=new Set(['idol','actor']),OVER_MAX=40;
 // seoul-entry.mjs의 GUEST_ARRIVAL_KEY와 같은 글자다(시험이 대조한다). 이 칸이 생기기 전에 1화를 마친 손님은 그 사본에만 1화 마침이 있다.
@@ -21,9 +22,9 @@ const time=value=>Number.isSafeInteger(value)&&value>=0;
 const copy=value=>JSON.parse(JSON.stringify(value));
 const blank=value=>value==null||(typeof value==='object'&&!Object.keys(value).length);
 
-/** 2화를 여나. 이 PC 주소에서는 ep2=1로 열어 볼 수 있고, 다른 주소에서는 그 글을 보지 않는다. */
-export function ep2Open({search='',hostname=''}={}){
- if(열린화.includes('s1e02'))return true;
+/** 2화를 여나. 열린 화에 있으면 어디서나 열고, 없으면 이 PC 주소에서만 ep2=1로 열어 볼 수 있다(다른 주소에서는 그 글을 보지 않는다). 열린은 시험이 닫힌 때를 볼 때만 준다. */
+export function ep2Open({search='',hostname='',열린=열린화}={}){
+ if(열린.includes('s1e02'))return true;
  return ['127.0.0.1','localhost'].includes(hostname)&&new URLSearchParams(search).get('ep2')==='1';
 }
 

@@ -1,5 +1,6 @@
 // 2화 점검판(장 261215-LIFE-seoul-drama-ep2-play). 진짜 WORLD 서버(계정 모드)와 가짜 계정 서버 하나를 띄우고 기기와 창을 여럿 붙인다.
 // 공개판으로 보려면 환경값 SYNK_WORLD_PUBLIC_PAYLOAD에 빌드한 world 폴더를 준다. 밖으로 나가는 요청은 모두 막고 센다.
+// 공개판이 사이트 뿌리에서 부르는 /atlas/와 /assets/ 파일은 SYNK_SITE_ROOT에 빌드한 사이트 폴더를 주면 그 폴더 안에서만 내준다.
 // 가짜 계정 서버는 실제 synk-play처럼 견줄 앞값이 다르면 409를 주고, 같은 요청 번호로 다시 오면 처음 답을 그대로 준다.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -71,6 +72,15 @@ export async function openLab({ out, channel = 'msedge', say = console.log } = {
       if (u.pathname === '/health') { res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"mode":"account"}'); return; }
       if (u.pathname === '/assets/launch-notice.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }).end(''); return; }
       let rel = u.pathname.startsWith('/world/') ? decodeURIComponent(u.pathname.slice(7)) : null;
+      const site = process.env.SYNK_SITE_ROOT ? path.resolve(process.env.SYNK_SITE_ROOT) : null;
+      if (rel === null && site && /^\/(atlas|assets)\//.test(u.pathname)) {
+        const file = path.resolve(site, decodeURIComponent(u.pathname.slice(1))), within = path.relative(site, file);
+        if (!within.startsWith('..') && !path.isAbsolute(within) && fs.existsSync(file) && fs.statSync(file).isFile()) {
+          res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+          if (req.method === 'HEAD') res.end(); else fs.createReadStream(file).pipe(res);
+          return;
+        }
+      }
       if (rel === null) { res.writeHead(404).end(); return; }
       if (!rel || rel.endsWith('/')) rel += 'index.html';
       const file = path.resolve(payload, rel), within = path.relative(payload, file);
