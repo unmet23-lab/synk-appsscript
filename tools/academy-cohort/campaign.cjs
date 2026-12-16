@@ -24,13 +24,37 @@ function read(folder){
   });
 }
 
+// 실제 게시 여부와 접수 수만으로 할 일을 고른다. 방문자 수나 신청 원인은 추정하지 않는다.
+function nextStep(group,places,count,target,day){
+  const has=state=>places.some(p=>p.focus===group&&p.state===state);
+  const prep=group==='강사'?'첫 교안과 수정 교안, 132만 원 수강료와 무료 10분 시연':
+    group==='3회반'?'1월 두 날짜 필수 참석과 2월 선택일, 가상 주문표 검산':
+    '공고 하나를 직접 고르는 실습과 날짜별 세 자리, 첫 참여 조건';
+  const channel=group==='강사'?'실무 강사 모임':group==='3회반'?'1인 창조기업 지원센터':'업종별 지부와 지역 상인회';
+  const stage=day<20?'초기 준비':day<=23?'중간 점검':'마감 전 점검';
+  let action;
+  if(!has('게시')){
+    action=has('허용')?'허용된 곳의 게시 범위와 링크 조건을 확인하세요.':
+      '대장에 게시 기록이 없습니다. '+channel+'의 외부 공지 기준을 먼저 확인하세요.';
+  }else if(count===0){
+    action='게시 기록이 있습니다. 신청 링크의 과정 선택과 휴대폰 제출 안내를 먼저 대조하세요.';
+  }else if(count*2<target){
+    action=channel+'의 새 후보와 첫 문장을 검토하세요.';
+  }else{
+    action='추가 노출 전에 기존 신청의 일정과 참여 조건을 대조하세요.';
+  }
+  const special=group==='강사'&&day>=20&&count*2<target?' 무료 공개수업은 일시와 진행자가 확정된 경우에만 안내를 검토하세요.':'';
+  return '  '+stage+'   '+action+' 안내문에서 '+prep+'을 확인하세요.'+special;
+}
+
 function venues(places,summary,now){
   const today=kst(now), d=Number(today.slice(-2));
   const result=['모집처 검토   공지 허락과 무관한 내부 추천입니다. 연락과 게시는 하지 않습니다.'];
   assert(summary.length===3&&summary.every((s,i)=>s.kind===kinds[i]));
   result.push(states.map(s=>s+' '+places.filter(p=>p.state===s).length+'곳').join('   '));
   summary.forEach(({kind,count,target,gap,registered},i)=>{
-    const closed=now>=Date.parse('2026-12-'+(i?30:27)+'T18:00+09:00');
+    const timeLeft=Date.parse('2026-12-'+(i?30:27)+'T18:00+09:00')-now;
+    const closed=timeLeft<=0;
     const need=Math.max(0,[4,6,12][i]-registered);
     const line=kind+'   '+(closed?'등록 '+registered:'신청 '+count)+'/'+target+'명, 등록까지 '+need+'명. ';
     if(closed||!need||!gap){
@@ -39,9 +63,14 @@ function venues(places,summary,now){
     const candidates=places.filter(p=>p.focus===groups[i]&&!p.paid&&p.state==='미접촉'&&p.day<=d);
     // 검토일 당일 후보부터, 이후 날짜에는 미검토 후보를 순환한다. 같은 날은 같은 순서다.
     const fresh=candidates.filter(p=>p.day===d), prior=candidates.filter(p=>p.day!==d);
+    if(timeLeft<=48*3600000){
+      result.push(line+'마감 48시간 이내입니다. 기존 신청과 빈자리 확인을 우선하세요.');
+      return;
+    }
     const offset=(2*(d-16))%Math.max(prior.length,1);
     const picks=[...fresh,...prior.slice(offset),...prior.slice(0,offset)].slice(0,Math.min(2,gap));
     result.push(line+'현재 신청 목표까지 '+gap+'명. '+(picks.length?'검토 후보  '+picks.map(p=>p.id+' '+p.name).join(' / '):'오늘까지 검토할 새 창구가 없습니다.'));
+    result.push(nextStep(groups[i],places,count,target,d));
   });
   return result;
 }

@@ -18,9 +18,9 @@ test('오늘의 새 창구와 세 반의 목표를 구분한다',()=>{
   ok.doesNotMatch(see('17T10:00',summary.map(r=>({...r,registered:12}))),/채널/);
 });
 test('한국 시각 18시 두 마감을 나눠 반영한다',()=>{
-  ok.match(see('27T17:59'),/T01 채널/);
+  ok.match(see('27T17:59'),/강사1기.*마감 48시간 이내/);
   ok.doesNotMatch(see('27T18:00'),/T01 채널/);
-  ok.match(see('30T17:59'),/O02 채널/);
+  ok.match(see('30T17:59'),/사장님1회.*마감 48시간 이내/);
   ok.doesNotMatch(see('30T18:00'),/채널/);
 });
 function batch(changes={},rec={}){
@@ -88,4 +88,26 @@ with zipfile.ZipFile(p/'모집대장.xlsx','w') as z:
   fs.writeFileSync(fn,JSON.stringify(names));
   fixture('formula');ok.throws(()=>reader(folder));
   fixture('missing');ok.throws(()=>reader(folder));
+});
+
+test('모집 점검은 과정마다 게시 근거와 신청 부족 정도를 따로 본다',()=>{
+  const list=venues(cases,summary,at('2026-12-20T10:00')).join('\n');
+  ok.match(list,/중간 점검.*실무 강사 모임.*공개수업은 일시와 진행자가 확정/);
+  ok.match(list,/대장에 게시 기록이 없습니다.*1인 창조기업 지원센터/);
+  ok.match(list,/업종별 지부와 지역 상인회.*공고 하나/);
+  ok.match(venues(cases.filter(p=>p.state!=='게시'),summary,at('2026-12-20T10:00')).join('\n'),/허용된 곳의 게시 범위와 링크 조건/);
+  ok.match(see('20T10:00',summary.map(r=>({...r,count:0,gap:6}))),/휴대폰 제출 안내/);
+  ok.match(see('24T10:00',summary.map(r=>({...r,count:3,gap:3}))),/마감 전 점검.*추가 노출 전에/);
+  ok.doesNotMatch(see('19T10:00'),/공개수업/);
+  ok.doesNotMatch(see('20T10:00',summary.map(r=>({...r,gap:0}))),/중간 점검/);
+});
+test('각 마감 48시간 경계에서 문구를 바꾸고 마감 후에는 추가 제안을 중지한다',()=>{
+  const heads=t=>(see(t).match(/마감 48시간 이내/g)||[]).length;
+  ok.equal(heads('25T17:59'),0);ok.equal(heads('25T18:00'),1);
+  ok.match(see('25T17:59'),/T01 채널/);
+  ok.doesNotMatch(see('25T18:00'),/T01 채널|새 후보와 첫 문장|공개수업/);
+  ok.match(see('25T18:00'),/O02 채널/);
+  ok.doesNotMatch(see('28T18:00'),/검토 후보|안내문에서/);
+  ok.equal(heads('27T18:00'),0);ok.equal(heads('28T18:00'),2);
+  ok.equal(heads('30T18:00'),0);ok.doesNotMatch(see('30T18:00'),/안내문에서|검토 후보|공개수업/);
 });
