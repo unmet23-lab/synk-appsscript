@@ -1,0 +1,12 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one still for a Korean-learning phone app that lives in the same world as our short videos: a needle-felt miniature diorama photographed with a macro lens, portrait 2:3, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults who are about to move to Korea).
+
+PLACE: the front of a small neighbourhood grocery mart in a quiet Seoul side street on a bright morning. On the pavement in the middle stands one A-frame chalkboard sign, right next to low wooden crates of fresh vegetables at its sides: green napa cabbages, long green onions, carrots and a couple of ochre pumpkins, all real produce made in felt. The sign faces the camera perfectly straight on (no tilt, no perspective): a simple honey-brown wooden frame around one big, completely EMPTY, flat, deep green felt chalkboard face. The board is wide and tall enough for three lines of item names with a price at the right end of each line, but it is perfectly plain: no lines, no chalk marks, no drawings, no writing, no smudges. Behind, the mart's open front with shelves of goods and a plain blank awning, softly out of focus. Everything is a real, everyday street scene for grown-ups, not a toy shop.
+LIGHT: soft morning light from the upper left.
+There is NO mascot, no person, no animal, no character and no face anywhere in this image.
+LAYOUT: the empty green board fills from about 27% to 62% of the image height and about 70% of the image width, centred; the vegetable crates sit low at both sides; keep the bottom 30% calm (the plain pavement in front of the sign) — buttons sit there. The app will lay felt words on the empty board, so keep it perfectly plain.
+
+Attached images in order: (1) and (2) two stills from our app — match ONLY their needle-felt miniature craft, wool textures, macro lens, warm light and the way one big blank board faces the camera; do not copy their places or objects.
+
+Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, clocks with digits, symbols, question marks, speech bubbles, emoji or watermarks anywhere (every sign, window, board and tag is blank). No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no perforated panels, no bubbles). Keep open bead eyes plain glossy black with no whites.
