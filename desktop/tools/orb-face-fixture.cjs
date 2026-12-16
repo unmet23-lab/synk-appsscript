@@ -196,6 +196,8 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     compare:owner=>ipcRenderer.invoke('orb-qa-cards','compare',owner),
     clear:owner=>ipcRenderer.invoke('orb-qa-cards','clear',owner)
   })} : {}),
+  // 매출 장부 다리(preload.cjs billingAssistant.revenue)는 --orb-qa-revenue로 연 창에만 둔다. 시험의 본체가 임시 폴더의 실제 장부로 답한다(solio-money-browser-qa.cjs)
+  ...(process.argv.includes('--orb-qa-revenue') ? {billingAssistant:Object.freeze({revenue:(action,owner,input={})=>ipcRenderer.invoke('orb-qa-revenue',action,owner,input)})} : {}),
   openEstimate:async()=>{calls.push('openEstimate');return {ok:true};},
   // SYNK Calm 창 다리(main.cjs openCalm)는 --orb-qa-calm으로 연 창에만 둔다. 커스텀 목록 「휴식」과 Ctrl+K가 이 다리를 부르는지 본다
   ...(process.argv.includes('--orb-qa-calm') ? {openCalm:async()=>{calls.push('openCalm');return {ok:true};}} : {}),

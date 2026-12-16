@@ -127,7 +127,7 @@ function classify(db,selected,change){
     const rule=rules.get(merchant),entry=entries.get(item);
     const token=hash(['purpose',item,p.key,entry?.revision,rule?.revision]);
     if(change && token===change.token)selectedTarget=change.scope==='entry'?item:merchant;
-    p.classification={token,tag:merchant?(p.service?p.service+' ':'')+merchant.slice(0,12):'',
+    p.classification={token,tag:merchant?(p.service?p.service+' ':'')+merchant.slice(0,12):'',service:p.service||'',
       use:entry?.purpose??rule?.purpose??'미분류',source:entry?'entry':rule?'rule':'none',
       rule:rule?.purpose??'미분류'};
   }

@@ -10,6 +10,7 @@ import { whyLine, whyWord, whyBits } from './solio-oneclick-hub.mjs';
 import { SOLIO_SEAT } from './solio-places.mjs';
 import { collectSourceArgs } from './solio-collect-model.mjs';
 import { dayWords, opsTask, opsDataError, readOps, OPS_DRAFT } from './solio-today-ops.mjs';
+import { readMoney, trimDues } from './solio-today-money.mjs';
 export { dayWords };
 
 /* ── 계약 ── */
@@ -453,6 +454,47 @@ export function fromOps(data, at = Date.now()) {
   return { items, asks };
 }
 
+/* 돈 줄(2026-12-16, docs/디자인/솔리오_돈줄_20261216): 매출 장부의 요약에서 선다. 원천은 사업 점검(ops) 그대로이고 열쇠는 ops:money-로 시작한다.
+   같은 건의 정산 카드가 이미 줄로 섰으면 새 줄을 세우지 않고 그 줄에 기한과 「받았어요」를 더한다(items를 고쳐 준다) */
+export function fromMoney(money, { cards = [], shop = '', items = [] } = {}) {
+  const standing = new Set(items.map(i => i.id));
+  const shown = new Set((Array.isArray(cards) ? cards : []).filter(c => isObj(c) && standing.has('ops:' + safeKey(c.id))).map(c => c.id));
+  const { rows, joins, gone } = readMoney(money, { cards, shop, shown });
+  // 사업 점검 카드는 매출 장부에 적힌 입금을 모른다. 그 줄에서 받았다고 적으면 목록 장부에도 그 카드의 지문으로 끝냄을 적어 줄을 접는다(done)
+  const actOf = (a, id, done = '') => act(a.id, a.label, a.kind, a.mark ? { ends: true, undo: true, run: { ops: { mark: a.mark } } } : { ends: a.ends === true, run: { ops: { money: { ...a.run, ...(a.say ? { row: id, say: a.say } : {}) } }, ...(done ? { done } : {}) } });
+  const left = new Set([...gone].map(id => 'ops:' + safeKey(id)));
+  const joined = items.filter(it => !left.has(it.id)).map(it => {
+    const j = [...joins].find(([id]) => 'ops:' + safeKey(id) === it.id)?.[1];
+    if (!j) return it;
+    if (j.hold) {
+      const rest = it.detail.acts.filter(a => a.kind !== 'copy' && a.kind !== 'mark').slice(0, ACTS_MAX - 1);
+      const title = cutTitle(j.hold.title);
+      return { ...it, fp: weekFp(it.fp, j.week), title, line: j.hold.line, meta: '', detail: { ...it.detail, head: title, lead: j.hold.line, draft: null, table: [...it.detail.table, j.table], note: j.note, acts: goOne([actOf(j.hold.act, it.id), ...rest], a => a.id === j.hold.act.id) } };
+    }
+    const acts = [...it.detail.acts];
+    if (j.act && acts.length < ACTS_MAX) acts.splice(Math.max(1, acts.length - 1), 0, actOf(j.act, it.id, weekFp(it.fp, j.week)));
+    return { ...it, fp: weekFp(it.fp, j.week), detail: { ...it.detail, table: j.table ? [...it.detail.table, j.table] : it.detail.table, note: it.detail.note || j.note, acts } };
+  });
+  return { items: joined, rows: rows.map(r => {
+    const [head, sub] = r.key, id = `ops:${head}-${safeKey(sub)}`, title = cutTitle(r.title);
+    return { id, src: 'ops', band: r.band, rank: r.rank, title, line: r.line, meta: r.meta, fp: fpOf(head, ...r.fp), group: null, row: null,
+      detail: { kind: 'card', head: title, lead: r.lead, table: r.table, draft: r.draft, facts: r.facts, preview: r.preview || null, note: r.note, acts: goOne(r.acts.map(a => actOf(a, id)), a => r.acts.find(x => x.go === true)?.id === a.id) } };
+  }) };
+}
+/* 안내문에 쓸 가게 이름: 내 가게 정보의 이름, 없으면 짧은 하는 일(「망원동 1인 사진관」). 문장으로 적은 긴 글은 쓰지 않는다 */
+function shopName(canon) {
+  const doc = isObj(canon?.canon) ? canon.canon : null, name = flat(doc?.identity?.brandName), one = flat(doc?.identity?.oneLiner);
+  return name || (one.length <= 24 && !/[.!?다요]$/.test(one) ? one : '');
+}
+/* 한 원천의 두 판(사업 점검과 매출 장부)의 읽은 상태를 하나로. 하나만 읽었으면 partial이라 읽은 줄은 서고 읽지 못한 곳으로 센다 */
+export function joinStates(a, b) {
+  const both = [a, b].filter(s => s && s !== 'none');
+  if (!both.length) return 'none';
+  if (both.includes('loading')) return 'loading';
+  if (both.every(s => s === 'failed')) return 'failed';
+  return both.some(s => s === 'failed' || s === 'partial') ? 'partial' : 'ready';
+}
+
 /* ── ④ 모은 자료(collect): 마감 7일 안 공모전만 ── */
 export const collectFp = c => fpOf(c?.id, c?.deadline);
 export function fromCollect(snap, now = Date.now()) {
@@ -554,7 +596,15 @@ export function ledgerPrune(ledger, now = Date.now()) {
 }
 export const ledgerMark = (ledger, id, fp, how, now = Date.now()) => ledgerPrune({ v: 1, rows: { ...ledgerOf(ledger).rows, [id]: { fp: str(fp), at: now, how: str(how) } } }, now);
 export const ledgerDrop = (ledger, id) => { const rows = { ...ledgerOf(ledger).rows }; delete rows[id]; return { v: 1, rows }; };
-const ledgerHides = (ledger, id, fp) => { const r = ledger?.rows?.[id]; return isObj(r) && r.fp === fp; };
+/* 합친 잔금 줄의 지문에는 기한이 지나고 흐른 주차가 붙는다. 끝낸 주차가 지나야 다시 서고, 매출 장부를 읽지 못해 주차를 모르는 동안에는 숨은 채로 있다 */
+const weekFp = (fp, week) => (week ? `${fp}~w${week}` : fp);
+const weekOfFp = fp => { const m = /^(.*)~w(\d+)$/.exec(str(fp)); return m ? [m[1], Number(m[2])] : [str(fp), 0]; };
+const ledgerHides = (ledger, id, fp) => {
+  const r = ledger?.rows?.[id];
+  if (!isObj(r)) return false;
+  const [was, seen] = weekOfFp(r.fp), [now, week] = weekOfFp(fp);
+  return was === now && week <= seen;
+};
 
 /* ── 머리(3-1의 표 하나) ──
    first, next: 매일 점검 모듈의 몫 말 { kind: 'soon' | 'at' | 'off', words } */
@@ -604,7 +654,7 @@ function runOf(check) {
 const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => str(v[k]));
 
 /* ── 목록 장면 ──
-   check: { checkup, office, run, fixes, memory, officeTrust, unread, state }   queue: { queue, later, state }   ops: { data, state }
+   check: { checkup, office, run, fixes, memory, officeTrust, unread, state }   queue: { queue, later, state }   ops: { data, money, state }(money는 매출 장부의 오늘 요약)
    collect: { snap, state }   setup: { canon, form, opsNoFolder, firstrunDue, firstrunOpen, state }
    ledger: 목록 장부. sched: { ask, askSay, line, lineKind, ranOnce, first, next }(조정기가 매일 점검 모듈의 scheduleLine, askWords, nextSlotWords로 채운다)
    ui: { sel, week, open, narrow, menu, ask, toast: { text, undo }, busy: { '<임자>#<동작>': true }, notes: { '<임자>': { text, fail } }, copied: { '<임자>': 때 }, storeNote }
@@ -642,17 +692,18 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const c = ok('check') ? fromCheck({ ...(check || {}), running, queue, collectRows: { live: kLive, skipped: k.length - kLive, state: states.collect } }) : { items: [], setups: [], rows: [] };
   const q = ok('queue') ? fromQueue(queue, now) : [];
   const o = ok('ops') && isObj(ops?.data) ? fromOps(ops.data, now) : { items: [], asks: [] };
+  const m = fromMoney(ok('ops') ? ops?.money : null, { cards: ops?.data?.cards, shop: shopName(setup?.canon), items: o.items });
   // 처음 할 일 원천(정본, 업무 폴더, 처음 안내)을 읽지 못하면 그 줄은 빠지고, 점검 줄이 넘긴 설정은 점검 원천의 것이라 남는다
   const planHeld = setup?.planHeld === true || [...(Array.isArray(queue?.queue) ? queue.queue : []), ...(Array.isArray(queue?.later) ? queue.later : [])].some(x => x?.key === FIRSTRUN_PLAN_KEY || x?.key === FIRSTRUN_ASK_KEY);
   const s = fromSetup({ ...(ok('setup') ? setup || {} : {}), setups: c.setups, fixes: check?.fixes || null, planHeld });
 
-  const all = [...c.items, ...q, ...o.items, ...k, ...s];
+  const all = [...c.items, ...q, ...m.items, ...m.rows, ...k, ...s];
   // 문의 묶음(3-3): 일감의 답장 초안과 견적 비서 문의를 한 줄로. 같은 원천 안에서는 열쇠로 겹침을 지운다
   const replyAsks = [...all.filter(i => i.group === 'reply').map(i => ({ id: i.id, key: i.id, who: i.ask?.who || i.title, when: '', said: i.ask?.said || i.line, draft: i.detail.draft?.text || '', note: i.detail.note, fp: i.fp, acts: i.detail.acts })), ...o.asks]
     .filter((a, i, arr) => arr.findIndex(b => b.id === a.id) === i)
     .filter(a => !ledgerHides(ledger, a.id, a.fp));
   const checked = [];
-  for (const it of all.filter(i => i.group !== 'reply').filter(i => !ledgerHides(ledger, i.id, i.fp))) checked.push(validateItem(it).length ? degradeItem(it) : it);
+  for (const it of trimDues(all.filter(i => i.group !== 'reply').filter(i => !ledgerHides(ledger, i.id, i.fp)), Number(ops?.money?.dueMore) || 0)) checked.push(validateItem(it).length ? degradeItem(it) : it);
   if (replyAsks.length) {
     const cur = replyAsks.find(a => a.key === u.ask) || replyAsks[0];
     checked.push({ id: 'queue:replies', src: 'queue', band: 'now', rank: 100, title: `문의 ${replyAsks.length}건에 답하기`, line: replyAsks.map(a => a.who).slice(0, 2).join(', '),

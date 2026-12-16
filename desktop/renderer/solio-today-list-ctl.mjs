@@ -39,7 +39,8 @@ const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow
    finished(): 사람이 줄 하나를 끝냈다(넘기기와 나중에 하기는 아니다). 본체가 끝냈을 때의 소리와 표정을 낸다
    fix({ key, id, step }, tell) → 불리언: 점검 줄과 처음 설정의 그 자리 단추(todayFixAct). 잘 끝나면 화면을 다시 그린 뒤 tell(결과 한 줄)을 부른다. 참이면 알림으로 말한 것이다
    open(open) → 불리언: 줄의 여는 곳
-   ops(run, still) → { ok, note, copied, say }: 사업 점검의 고르기, 초안 복사, 견적 비서, 사업 점검 창, 폴더 고르기
+   ops(run, still) → { ok, note, copied, say, gone, undo }: 사업 점검의 고르기, 초안 복사, 견적 비서, 사업 점검 창, 폴더 고르기와 매출 장부의 돈 줄.
+     undo는 되돌릴 때 ops에 다시 건넬 부탁이다
    collect({ readId, contestId }, still) → { ok, note }: 모은 공고의 원문 열기(본체가 출처 목록의 도메인일 때만 기본 브라우저로 연다)
    canonSave({ canon, expectedVersion, sessionStamp }, still) → 정본 다리의 답
    firstrun() → 불리언: 처음 안내 겹창 열기
@@ -166,12 +167,26 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     st.undo = undoRec ? { ...undoRec, item, ask: asks ? owner : null } : null;
     render();
   }
+  /* 원천이 준 되돌리기(받았다고 적은 돈, 가른 영수증): 장부 표시가 아니라 원천에 다시 부탁한다. 되돌리지 못하면 까닭을 알림으로 말한다 */
+  function undoCall(u) {
+    const mine = st, acct = st.account;
+    const still = () => !disposed && st === mine && account() === acct;
+    toast('');
+    void Promise.resolve().then(() => h('ops', u.call, still)).catch(() => null).then(r => {
+      if (!still() || r?.stale === true) return;
+      if (r?.ok === true) { if (u.mark) unmark(u.mark); st.ui.sel = u.item; } else toast(str(r?.note) || LIST_TEXT.cant);
+      render();
+    });
+    render();
+    return true;
+  }
+  const unmark = ({ owner, prevRow }) => ledgerWrite(prevRow ? ledgerOf({ v: 1, rows: { ...ledger().rows, [owner]: prevRow } }) : ledgerDrop(ledger(), owner));
   function undo() {
     const u = st.undo;
     if (!u || !st.ui.toast?.undo || account() !== st.account) return false;
     st.undo = null;
-    const rows = ledger().rows;
-    ledgerWrite(u.prevRow ? ledgerOf({ v: 1, rows: { ...rows, [u.owner]: u.prevRow } }) : ledgerDrop(ledger(), u.owner));
+    if (u.call) return undoCall(u);
+    unmark(u);
     if (u.queue) { const r = h('queueDone', u.queue, false); if (r?.saved === false) warnStore(); }
     st.ui.sel = u.item;
     if (u.ask) st.ui.ask = u.ask;
@@ -223,7 +238,17 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
       if (r.copied === true) { mine.ui.copied[owner] = now(); after(COPY_GUARD_MS + 30, () => {}); }
       if (r.ok === false) mine.ui.notes[owner] = { text: str(r.note) || LIST_TEXT.cant, fail: true };
       else if (str(r.note)) mine.ui.notes[owner] = { text: r.note, fail: false };
-      if (r.ok !== false && (ends || r.gone === true)) { endRow(rec, str(r.say)); return; }
+      const back = r.ok !== false && isObj(r.undo) ? { call: r.undo } : null;
+      // 이 줄의 원천이 끝냄을 모르는 일(사업 점검 카드의 받았어요)은 목록 장부에도 적는다. 되돌리면 그 표시도 함께 지운다
+      if (r.ok !== false && ends && str(a.run?.done)) {
+        const prevRow = ledger().rows[owner] || null;
+        if (back) back.mark = { owner, prevRow };
+        ledgerWrite(ledgerMark(ledger(), owner, a.run.done, 'done', now()));
+      }
+      if (r.ok !== false && (ends || r.gone === true)) { endRow(rec, str(r.say), back); return; }
+      // 줄은 남고 다음 것이 나오는 일(영수증 가르기)도 방금 한 것을 되돌릴 수 있다
+      // 같은 자리의 단추가 다음 것의 단추로 바뀌므로, 잇달아 누른 것이 아직 보지 못한 것을 가르지 않게 0.6초 동안 받지 않는다
+      if (back && str(r.say)) { toast(r.say, true); st.undo = { ...back, item: rec.item }; mine.turned = { owner, at: now() }; }
       render();
     });
     return true;
@@ -245,7 +270,11 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     if (!isObj(a) || !owner) return false;
     const ui = st.ui;
     if (ui.busy[busyKey(owner, a.id)] === true) return true;
+    const passed = st.turned?.owner === owner && a.kind === 'do' ? now() - st.turned.at : -1;
+    if (passed >= 0 && passed < COPY_GUARD_MS) return true;
     const r = isObj(a.run) ? a.run : {};
+    // 장부에 적는 일이 도는 동안에는 같은 줄의 다른 적는 단추도 받지 않는다
+    if (isObj(r.ops?.money) && a.kind === 'do' && Object.keys(ui.busy).some(k => ui.busy[k] === true && k.startsWith(busyKey(owner, '')))) return true;
     ui.menu = null;
     // 그 자리 단추(점검 줄, 자료 모으기 켜기)는 본체의 todayFixAct가 상태(하는 중, 동의 글, 결과 한 줄)를 쥔다
     if (isObj(r.fix)) return h('fix', { key: r.fix.key, id: r.fix.id, step: step === 'press' ? '' : step }, fixEnd(rec)) === true;

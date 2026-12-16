@@ -75,7 +75,7 @@ if(!process.versions.electron){
     const ONLY=String(process.env.ORB_QA_ONLY||'').split(',').map(s=>s.trim()).filter(Boolean);const only=id=>!ONLY.length||ONLY.includes(id);
     Menu.setApplicationMenu(null);
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
-    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false}={}){
+    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false}={}){
       const ses=session.fromPartition(partition||('orb-qa-'+Date.now()+Math.random()));
       ses.setPermissionRequestHandler((_c,_p,cb)=>cb(false));ses.setPermissionCheckHandler(()=>false);
       if(!ses.__orbQa){ses.__orbQa=true;ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(details,cb)=>{blockedRequests.push(details.url);cb({cancel:true});});ses.protocol.handle('synk-desktop',createNativeContent({appRoot:root}));}
@@ -85,6 +85,7 @@ if(!process.versions.electron){
       if(calm)args.push('--orb-qa-calm');
       if(shortform)args.push('--orb-qa-shortform');
       if(audit)args.push('--orb-qa-audit');
+      if(revenue)args.push('--orb-qa-revenue');
       const win=new BrowserWindow({width,height,useContentSize:true,show:false,frame:false,backgroundColor:'#000000',webPreferences:{...preferences(path.join(__dirname,'orb-face-fixture.cjs')),session:ses,backgroundThrottling:false,additionalArguments:args}});
       // 화면 없는 Linux(ozone headless)의 숨은 창은 1×1로 시작한다. 만든 크기를 한 번 더 준다(Windows · macOS에서는 이미 그 크기라 바뀌는 것이 없다)
       if(win.getContentSize().join('x')!==width+'x'+height)win.setContentSize(width,height);
@@ -240,6 +241,10 @@ if(!process.versions.electron){
         // 솔리오 「오늘」 첫 화면과 다섯 자리(메뉴 정리 1단계, solio-today-browser-check.cjs)
         if(only('today')&&mode==='main'){
           await require('./solio-today-browser-check.cjs')({open,boot,until,wait,capture,check,key,state,signedIn,subsReady,subsRich,subsNone,reachable,poll,consoleErrors,blockedRequests});
+        }
+        // 「오늘」의 돈 줄(docs/디자인/솔리오_돈줄_20261216/README.md). 실제 매출 장부를 임시 폴더에 두고 누른다
+        if(only('money')&&mode==='main'){
+          await require('./solio-money-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests});
         }
         // 1. 처음 켬(로그아웃)
         if(only('estimate')&&mode==='main'){

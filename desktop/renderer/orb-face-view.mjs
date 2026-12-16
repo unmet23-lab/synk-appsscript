@@ -4122,6 +4122,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
         return c.writeText(String(text)).then(() => true, () => false);
       } catch { return Promise.resolve(false); }
     },
+    openRevenue: () => billingView.openRevenue?.() === true,
     prefersReducedMotion: reduced,
     emitState(detail) {
       if (typeof win.CustomEvent === 'function') root.dispatchEvent(new win.CustomEvent(PORTAL_STATE_EVENT, { bubbles: true, detail }));

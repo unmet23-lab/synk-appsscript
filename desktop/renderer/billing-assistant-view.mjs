@@ -431,6 +431,12 @@ export function mountBillingAssistant(host, api) {
       checkForUpdates();
       return loaded;
     },
+    /* 오늘 목록의 돈 줄에서 매출 관리 창을 바로 연다. 이 방이 이 회원에게 서 있을 때만 열린다 */
+    openRevenue() {
+      if (disposed || host.hidden || !activeOwner || typeof revenueView?.open !== 'function') return false;
+      void revenueView.open();
+      return true;
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
