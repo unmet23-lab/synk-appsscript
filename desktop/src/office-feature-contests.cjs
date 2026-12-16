@@ -344,8 +344,15 @@ function pageCandidates(source, base) {
   return out.sort((a, b) => (a.general ? 1 : 0) - (b.general ? 1 : 0)).slice(0, 200);
 }
 /* 출처에서 후보를 읽는다. 출처마다 실패해도 다음으로 간다 */
+/* 출처를 읽다 다른 도메인으로 넘어갔으면 그 이름을 돌려준다. 공고 후보는 넘어간 도메인에서 모으므로 원문 열기가 그 회차에 허락한다 */
+function reachHost(finalUrl, from) {
+  try {
+    const a = new URL(finalUrl), b = new URL(from);
+    return a.protocol === 'https:' && a.hostname !== b.hostname && a.hostname.length <= 253 ? a.hostname : '';
+  } catch { return ''; }
+}
 async function collectFromSources(sources, {fetcher, signal, current}) {
-  const got = [], missed = [];
+  const got = [], missed = [], reach = [];
   let okSources = 0;
   const run = fetcher.newRun ? fetcher.newRun() : fetcher;
   for (const s of sources) {
@@ -358,10 +365,12 @@ async function collectFromSources(sources, {fetcher, signal, current}) {
     if (!rows) { missed.push({id: s.id, reason: 'not_feed'}); continue; }
     okSources++;
     got.push(...rows);
+    const moved = reachHost(r.finalUrl, s.url);
+    if (moved && !reach.includes(moved)) reach.push(moved);
   }
   // 앞 출처의 메뉴 같은 일반 링크가 뒤 출처의 공고 자리를 차지하지 않게 한다
   got.sort((a, b) => (a.general ? 1 : 0) - (b.general ? 1 : 0));
-  return {rows: got, missed, okSources, run};
+  return {rows: got, missed, okSources, run, reach};
 }
 /* 공고 페이지의 글만(꼬리표 · 스크립트 없이) */
 function plainText(html) {
@@ -553,14 +562,14 @@ async function scanNow(o) {
     if (!injected && !list.sources.length) return {ok: false, code: 'NO_SOURCES'};
     const level = list.level, provider = ['claude', 'codex'].includes(o.provider) ? o.provider : 'claude';
     o.progress?.({part: 1, total: 3, title: '공고를 모으는 중'});
-    let rows, missed = [], okSources = null, run = null;
+    let rows, missed = [], okSources = null, run = null, reach = [];
     if (injected) {
       try { rows = await o.fetchContests({level, about: {...about}, plan: {industry: [...plan.industry], targetCustomers: [...plan.targetCustomers], differentiators: [...plan.differentiators], products: [...plan.products]},
         sources: list.sources.map(s => s.url), signal: o.signal}); }
       catch (e) { check(); if (STOP.has(e?.code)) throw e; rows = null; }
     } else {
       if (!o.fetcher) return {ok: false, code: 'NOT_AVAILABLE'};
-      ({rows, missed, okSources, run} = await collectFromSources(list.sources, {fetcher: o.fetcher, signal: o.signal, current}));
+      ({rows, missed, okSources, run, reach} = await collectFromSources(list.sources, {fetcher: o.fetcher, signal: o.signal, current}));
     }
     check();
     const hidden = new Set(list.hidden), today = seoulDay(clock()), byId = new Map();
@@ -572,7 +581,8 @@ async function scanNow(o) {
     }
     const at = nextAt(clock(), await readsOf(store, f, io)), readId = stamp(at) + '-' + (o.taskId || randomUUID());
     check();
-    const base = {v: 1, id: readId, at, level, provider, trigger: o.trigger || 'manual', sources: list.sources.length, missed};
+    const base = {v: 1, id: readId, at, level, provider, trigger: o.trigger || 'manual', sources: list.sources.length, missed,
+      ...(reach.length ? {reach: reach.slice(0, LIMIT.sources)} : {})};
     const save = async record => {
       check();
       await store.line(member, async () => {
@@ -773,6 +783,28 @@ async function act(ctx) {
       if (!pick || !url || hash(url.href).slice(0, 16) !== pick.id) return {ok: false, code: 'NOT_FOUND'};
       return {ok: true, draft: {readId: read.id, contestId: pick.id, title: pick.title, url: url.href, deadline: pick.deadline || null, level: read.level, text: draftText(pick)},
         draftToken: draftTokenOf(member, dept.id, read.id, pick.id)};
+    }
+    // 공고 원문 열기(12-16): 화면은 번호만 보낸다. 주소는 남은 기록에서 꺼내 준비 초안과 같은 규칙으로 다시 보고,
+    // 공고 출처 목록(넣어 둔 출처와 추천 꾸러미)의 도메인일 때만 본체의 공고 열기 길(notice-link.cjs)로 기본 브라우저에 넘긴다
+    case 'open': {
+      if (!only(args, ['readId', 'contestId']) || typeof args.readId !== 'string' || !READ_ID.test(args.readId) ||
+          typeof args.contestId !== 'string' || !CONTEST_ID.test(args.contestId)) return {ok: false, code: 'VALUE'};
+      if (typeof ctx.openNotice !== 'function') return {ok: false, code: 'NOT_AVAILABLE'};
+      const read = await readRecord(store, f, io, args.readId);
+      if (!current()) throw fail('AUTH_CHANGED');
+      const pick = read?.status === 'ok' ? read.picks.find(p => p.id === args.contestId) : null;
+      const url = pick ? sourceUrl(pick.url) : null;
+      if (!pick || !url || hash(url.href).slice(0, 16) !== pick.id) return {ok: false, code: 'NOT_FOUND'};
+      // 목록이 깨졌으면 넣어 둔 출처를 알 수 없으니 추천 꾸러미의 도메인만 연다
+      let list;
+      try { list = await store.line(member, () => loadList(store, f)); } catch (e) { if (e?.code !== 'BROKEN') throw e; list = emptyList(); }
+      if (!current()) throw fail('AUTH_CHANGED');
+      // 이 회차에서 출처가 넘어간 도메인(reach)도 그 회차의 공고에만 허락한다(Opus 대체 최종 검수 F2)
+      const reach = Array.isArray(read.reach) ? read.reach.filter(h => typeof h === 'string' && /^[a-z0-9.-]{1,253}$/i.test(h)).slice(0, LIMIT.sources) : [];
+      const sources = [...list.sources.map(s => s.url), ...[...PRESET_SOURCES.values()].map(s => s.url), ...reach.map(h => `https://${h}/`)];
+      try { await ctx.openNotice(url.href, sources); }
+      catch (e) { return {ok: false, code: e?.code === 'BLOCKED' ? 'OFF_SOURCE' : 'OPEN_FAILED'}; }
+      return {ok: true};
     }
     default:
       return {ok: false, code: 'VALUE'};

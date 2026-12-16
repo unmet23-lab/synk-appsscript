@@ -186,7 +186,8 @@ function officeContestsArgs(action,a){
   if(action==='scan')return only(['provider'])&&(a.provider===undefined||['claude','codex'].includes(a.provider))?(a.provider===undefined?{}:{provider:a.provider}):null;
   if(action==='hide'||action==='unhide')return keys.length===1&&typeof a.contestId==='string'&&OFFICE_CONTEST_ID.test(a.contestId)?{contestId:a.contestId}:null;
   if(action==='seen')return keys.length===1&&typeof a.readId==='string'&&OFFICE_CONTEST_READ.test(a.readId)?{readId:a.readId}:null;
-  if(action==='prepare')return keys.length===2&&typeof a.readId==='string'&&OFFICE_CONTEST_READ.test(a.readId)&&typeof a.contestId==='string'&&OFFICE_CONTEST_ID.test(a.contestId)?{readId:a.readId,contestId:a.contestId}:null;
+  // 공고 원문 열기(open)도 번호 둘만 건너간다. 주소는 본체가 기록에서 꺼내 출처 목록의 도메인인지 보고 연다(notice-link.cjs)
+  if(action==='prepare'||action==='open')return keys.length===2&&typeof a.readId==='string'&&OFFICE_CONTEST_READ.test(a.readId)&&typeof a.contestId==='string'&&OFFICE_CONTEST_ID.test(a.contestId)?{readId:a.readId,contestId:a.contestId}:null;
   return null;
 }
 // 「자동 답장 비서」(12-04): 동작마다 정해진 칸만, 길이(글자 수)와 제어 글자를 보고 새 객체로 건너간다. 본체가 비밀값까지 다시 본다

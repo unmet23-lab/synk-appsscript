@@ -18,8 +18,8 @@ const quote = (id, who, draft = `안녕하세요, ${who}님`) => ({ key: 'quote:
 const work = (key, say, kind = 'do') => ({ key, since: NOW - 36e5, say, then: '이 자리에서 끝낼 수 있습니다.', done: '그 일을 마쳤습니다.', acts: [{ id: 'run', label: '다시 시작', kind, run: { task: { id: key, kind: 'resume' } } }, { id: 'done', label: '확인했어요', kind: 'mark' }] });
 
 /* 본체 흉내: 원천 자료와 일감 기록(done)을 쥐고, render가 불릴 때마다 장면을 다시 짓는다 */
-function rig({ cards = [], opsCards = null, canon = null, setup = {}, store = memStore(), run = {}, states = {}, sched = null, check = null } = {}) {
-  const h = { now: NOW, account: 'a1', renders: 0, timers: new Map(), seq: 0, store, done: {}, cards, opsCards, canon, setup, states, sched, check, calls: [], finished: 0, scene: null };
+function rig({ cards = [], opsCards = null, canon = null, setup = {}, store = memStore(), run = {}, states = {}, sched = null, check = null, collect = null } = {}) {
+  const h = { now: NOW, account: 'a1', renders: 0, timers: new Map(), seq: 0, store, done: {}, cards, opsCards, canon, setup, states, sched, check, collect, calls: [], finished: 0, scene: null };
   const log = (name, fn) => (...a) => { h.calls.push([name, ...a.filter(x => typeof x !== 'function')]); return fn?.(...a); };
   h.ctl = createTodayListCtl({
     now: () => h.now, store,
@@ -29,14 +29,14 @@ function rig({ cards = [], opsCards = null, canon = null, setup = {}, store = me
     render: () => { h.renders += 1; h.draw(); },
     run: {
       queue: log('queue', run.queue), queueDone: log('queueDone', (key, on) => { if (on) h.done[key] = h.now; else delete h.done[key]; return { saved: run.doneSaved !== false }; }),
-      fix: log('fix', run.fix || (() => true)), open: log('open', run.open || (() => true)), ops: log('ops', run.ops), canonSave: log('canonSave', run.canonSave),
+      fix: log('fix', run.fix || (() => true)), open: log('open', run.open || (() => true)), ops: log('ops', run.ops), canonSave: log('canonSave', run.canonSave), collect: log('collect', run.collect),
       finished: () => { h.finished += 1; }, firstrun: log('firstrun', () => true), sweep: log('sweep', () => true), reread: log('reread', () => true), time: log('time', () => true), ask: log('ask', run.ask || (() => ({ ok: true }))),
     },
   });
   h.draw = () => {
     const q = solioQueue(h.cards, h.now, { done: doneForQueue(h.done, h.ctl.ledgerFor(h.account), h.cards) });
     h.scene = h.ctl.scene({ check: h.check, queue: { ...q, state: h.states.queue || 'ready' }, ops: h.opsCards ? { data: { cards: h.opsCards }, state: h.states.ops || 'ready' } : { state: h.states.ops || 'none' },
-      setup: { ...h.setup, canon: h.canon, state: h.states.setup || 'ready' }, sched: h.sched, now: h.now });
+      setup: { ...h.setup, canon: h.canon, state: h.states.setup || 'ready' }, sched: h.sched, now: h.now, ...(h.collect ? { collect: { snap: h.collect, state: 'ready' } } : {}) });
     return h.scene;
   };
   h.c = id => h.ctl.handle({ act: 'c', id });
@@ -472,4 +472,30 @@ test('앱을 다시 켜도 어젯밤에 찾은 경고와 괜찮은 것이 남고
   store.m.set(LIST_SEEN_KEY + 'a1', '{깨짐');
   assert.equal(rig({ store, check: cold }).scene.fine.label, '괜찮은 것 0가지, 확인하지 못한 것 2가지');
   assert.deepEqual(rig({ store: memStore(true), check: check(pc('warn'), tool('ok')) }).rows(), ['check:pc']);
+});
+
+/* ── 모은 자료: 공고 원문 열기(12-16) ── */
+test('공고 줄의 원문 열기는 번호 둘을 처리기에 넘기고, 줄을 남긴 채 결과 한 줄을 그 줄에 세운다', async () => {
+  const RC = '20261215T010000Z-00000000-0000-4000-8000-0000000000c1', cid = 'aaaaaaaaaaaaaaa1';
+  const day = n => new Date(NOW + n * 864e5 + 9 * 3600e3).toISOString().slice(0, 10);
+  const snap = { ok: true, read: { id: RC, picks: [{ id: cid, title: '청년 창업 지원', url: 'https://www.k-startup.go.kr/a1', fit: 80, deadline: day(2), organizer: '창업진흥원' }] } };
+  const d = defer();
+  let answer = { ok: false, note: '공고 출처 목록에 없는 사이트의 공고라 열지 않았습니다.' };
+  const h = rig({ collect: snap, run: { collect: async () => { await d.p; return answer; } } });
+  h.c('week');
+  const row = 'collect:' + cid;
+  h.c('row:' + row);
+  assert.deepEqual(h.acts(), [row + ':look', row + ':source', row + ':skip']);
+  h.c('act:' + row + ':source');
+  assert.deepEqual(h.calls.at(-1), ['collect', { readId: RC, contestId: cid }]);
+  assert.deepEqual(h.acts(), [row + ':look', row + ':source:off:busy', row + ':skip'], '답을 기다리는 동안 그 단추만 흐리고 바쁘다');
+  d.resolve(); await tick(); await tick();
+  assert.deepEqual([h.rows().includes(row), h.scene.detail.note, h.scene.detail.fail], [true, '공고 출처 목록에 없는 사이트의 공고라 열지 않았습니다.', true]);
+  answer = { ok: true, note: '공고 원문을 브라우저에서 열었습니다.' };
+  h.c('act:' + row + ':source'); await tick(); await tick();
+  assert.deepEqual([h.rows().includes(row), h.scene.detail.note, h.scene.detail.fail, h.scene.toast], [true, '공고 원문을 브라우저에서 열었습니다.', false, null], '열어도 줄은 남고 알림 대신 그 줄에 한 줄');
+  // 처리기가 없으면 줄을 남기고 쉬운 말로 알린다
+  const none = rig({ collect: snap });
+  none.c('week'); none.c('row:' + row); none.c('act:' + row + ':source'); await tick(); await tick();
+  assert.deepEqual([none.rows().includes(row), none.scene.detail.note, none.scene.detail.fail], [true, LIST_TEXT.cant, true]);
 });

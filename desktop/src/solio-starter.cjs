@@ -46,9 +46,10 @@ function handoff(canon,days){
     '', '스스로 점검할 일정',...days.map((d,i)=>[d.date,d.done?'확인함':'□',checklist[i]].join('  ')),
   ].join('\n');
 }
-function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,userData,reader,now,chooseFolder,chooseFile,fetcher=globalThis.fetch}){
+/* openNotice: 기회 판의 공고 원문을 여는 본체의 길(notice-link.cjs, 기업마당 도메인만). 본체는 늘 건넨다. 없으면(시험) openExternal이다 */
+function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,openNotice=null,userData,reader,now,chooseFolder,chooseFile,fetcher=globalThis.fetch}){
   const working=new Set();
-  const work=require('./solio-opportunity.cjs').createWork({userData,openExternal,reader,now,chooseFolder,chooseFile});
+  const work=require('./solio-opportunity.cjs').createWork({userData,openExternal:openNotice||openExternal,reader,now,chooseFolder,chooseFile});
   async function run(input,deskState=false){
     const who=loginOf(getAuthState);
     if(!who)return bad('SIGN_IN_REQUIRED');

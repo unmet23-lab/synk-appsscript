@@ -2,7 +2,7 @@
    api: window.synkDesktop.office(featureSnapshot, featureAction, submitTask). 동작 이름과 값은 preload의 officeContestsArgs와 같다.
    한 번에 한 동작만 보낸다. 방을 열고 닫을 때마다 세대(gen)가, 보낸 동작마다 요청 번호(reqSeq)가 올라 늦게 온 답이 지금 화면을 덮지 못한다.
    「기획부에 지원 준비 맡기기」: prepare로 받은 준비 초안을 펼쳐 손님이 확인하고 고친 뒤 기획부 일감(submitTask)으로 넘긴다 */
-import { CONTESTS_FEATURE, CONTEST_LEVELS, contestLevel, contestItems, contestCounts, contestHasAbout, contestsStage, contestsHeadline, contestsCodeSay, contestSourceOk, contestsRefused, contestsRecentFail, contestPresets, contestPresetSay } from './office-contests-model.mjs';
+import { CONTESTS_FEATURE, CONTEST_LEVELS, CONTEST_OPENED, contestLevel, contestItems, contestCounts, contestHasAbout, contestsStage, contestsHeadline, contestsCodeSay, contestSourceOk, contestsRefused, contestsRecentFail, contestPresets, contestPresetSay } from './office-contests-model.mjs';
 import { safeCall } from './office-feature-kit.mjs';
 
 const uuid = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : '00000000-0000-4000-8000-' + String(Date.now()).padStart(12, '0').slice(-12));
@@ -172,6 +172,12 @@ export function createContestsRoom({ api = null, changed = () => {}, hidden = ()
           changed();
           return true;
         }
+        // 공고 원문: 번호만 보내고, 본체가 기록의 주소를 출처 목록의 도메인인지 본 뒤 기본 브라우저로 연다(notice-link.cjs)
+        case 'ct-open': {
+          const readId = st.snap?.read?.id;
+          if (readId && CONTEST_ID.test(arg)) await act('open', { readId, contestId: arg }, CONTEST_OPENED);
+          return true;
+        }
         case 'ct-draft-close': clearDraft(); changed(); return true;
         // 확인한 초안을 기획부 일감으로 넘긴다
         case 'ct-handoff': {
@@ -212,7 +218,9 @@ export function createContestsRoom({ api = null, changed = () => {}, hidden = ()
         recentFail: stage === 'list' || stage === 'empty' ? contestsRecentFail(s) : '',
         running: stage === 'running', canScan: !!s.sourcesReady && stage !== 'about' && stage !== 'running',
         items: list.map(i => ({ id: i.id, title: i.title, fit: i.fit, dday: i.dday.label, tone: i.dday.tone, scale: i.scale, current: !!pick && pick.id === i.id })) };
-      if (pick && stage === 'list') out.detail = { ...pick, dday: pick.dday.label, tone: pick.dday.tone, level: s.read?.level ?? level, draftSummary: pick.draft, handoff: st.draft && st.draft.id === pick.id ? { text: st.draft.text } : null };
+      if (pick && stage === 'list') out.detail = { ...pick, dday: pick.dday.label, tone: pick.dday.tone, level: s.read?.level ?? level, draftSummary: pick.draft, handoff: st.draft && st.draft.id === pick.id ? { text: st.draft.text } : null,
+        // 원문 단추는 누르면 실제로 보낼 수 있을 때만 선다: 회차 번호, 공고 번호 꼴, https 주소(본체가 다시 본다)
+        open: !!s.read?.id && CONTEST_ID.test(pick.id) && /^https:\/\//i.test(pick.url || '') };
       if (settingsOpen) {
         const eff = s.list?.effective || {}, mine = s.list?.about || {}, plan = s.plan || {};
         out.settings = { first: stage === 'start' || stage === 'about', go: !out.hasResults && stage !== 'running' && stage !== 'broken', needAbout: stage === 'about', needBoth: stage === 'start' && !contestHasAbout(s), presets: contestPresets(s), sources: (s.list?.sources || []).map(x => ({ id: x.id, label: x.label, url: x.url })),

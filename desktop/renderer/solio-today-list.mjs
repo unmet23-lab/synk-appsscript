@@ -8,6 +8,7 @@ import { contestItems } from './office-contests-model.mjs';
 import { FIRSTRUN_PLAN_KEY, FIRSTRUN_ASK_KEY } from './solio-firstrun.mjs';
 import { whyLine, whyWord, whyBits } from './solio-oneclick-hub.mjs';
 import { SOLIO_SEAT } from './solio-places.mjs';
+import { collectSourceArgs } from './solio-collect-model.mjs';
 import { dayWords, opsTask, opsDataError, readOps, OPS_DRAFT } from './solio-today-ops.mjs';
 export { dayWords };
 
@@ -424,9 +425,12 @@ export function fromCollect(snap, now = Date.now()) {
   try { list = contestItems(snap, 'fit', now); } catch { list = []; }
   return list.filter(i => Number.isInteger(i?.dday?.days) && i.dday.days >= 0 && i.dday.days <= 7).sort((a, b) => a.dday.days - b.dday.days).map(i => {
     const d = i.dday.days, title = cutTitle(i.title);
-    // 노란 단추는 모은 자료의 그 공고다. 앱 창은 바깥 주소를 SYNK 주소만 열어(externalDestination) 공고 원문은 지금 어느 방에서도 열리지 않는다.
-    // 모은 자료를 펼치면 그 방이 본 표시(seen)를 보낸다(3-3 ④)
+    // 노란 단추는 모은 자료의 그 공고다. 둘째 단추는 공고 원문이다. 앱 창은 SYNK 주소만 열어 링크로는 열리지 않으므로,
+    // 번호 둘만 들고 가 본체가 기록의 주소를 출처 목록의 도메인인지 본 뒤 기본 브라우저로 연다(notice-link.cjs, 10절에서 푼 일).
+    // 원문을 열거나 모은 자료를 펼치면 본 표시(seen)를 보낸다(3-3 ④, 3-4)
+    const source = collectSourceArgs(snap, i.id);
     const acts = [act('look', '모은 자료에서 보기', 'open', { run: { open: { kind: 'collect' } } }),
+      ...(source ? [act('source', '원문 열기', 'open', { run: { collect: source } })] : []),
       act('skip', '이번 공고는 넘기기', 'skip', { ends: true, undo: true, said: '이번 공고는 넘겼습니다.', run: { ledger: 'skip' } })];
     const table = [['마감', d === 0 ? `${i.deadlineText}, 오늘` : `${i.deadlineText}, ${d}일 남음`], ...(i.scale ? [['지원 규모', i.scale]] : []), ...(i.why ? [['맞는 까닭', i.why]] : [])];
     return { id: 'collect:' + safeKey(i.id), src: 'collect', band: 'week', rank: 400 + d, title, line: flat(i.organizer), meta: d === 0 ? '오늘 마감' : `${d}일 남음`,

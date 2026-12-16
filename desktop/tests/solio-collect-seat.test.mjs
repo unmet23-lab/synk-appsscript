@@ -37,9 +37,11 @@ function fakeView() {
 }
 function memoryStorage(seed = {}) { const m = new Map(Object.entries(seed)); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; }
 
-/* 솔리오 자리에 모은 판(엔진 판 그대로). 공모전 둘은 마감 사흘 앞, 오픈소스 하나는 안 봤고, 경쟁사 값 하나가 바뀌었다 */
+/* 솔리오 자리에 모은 판(엔진 판 그대로). 공모전 둘은 마감 사흘 앞, 오픈소스 하나는 안 봤고, 경쟁사 값 하나가 바뀌었다.
+   공모전의 회차와 공고 번호는 본체가 짓는 꼴과 같다(원문 열기는 이 꼴의 번호만 다리를 건넌다) */
+const RC = '20261215T010000Z-00000000-0000-4000-8000-0000000000c1', PID = i => 'aaaaaaaaaaaaaaa' + i;
 const contestsSnap = deptId => ({ ok: true, departmentId: deptId, unseen: true, sourcesReady: true, list: { effective: { work: '도자기 구독' } },
-  read: { id: 'r-contest', picks: [0, 1].map(i => ({ id: 'p' + i, title: `예비창업 지원 ${i + 1}`, url: `https://www.k-startup.go.kr/p${i}`, fit: 90 - i, deadline: ymd(NOW + 3 * D), organizer: '창업진흥원' })) } });
+  read: { id: RC, picks: [0, 1].map(i => ({ id: PID(i), title: `예비창업 지원 ${i + 1}`, url: `https://www.k-startup.go.kr/p${i}`, fit: 90 - i, deadline: ymd(NOW + 3 * D), organizer: '창업진흥원' })) } });
 const ossSnap = deptId => ({ ok: true, departmentId: deptId, unseen: true, list: { hidden: [], about: { work: '도자기 구독' } },
   read: { id: 'r-oss', at: NOW - 3600e3, fit: [{ id: 'gh:o/booking', name: 'booking', url: 'https://github.com/o/booking', where: '예약 관리에 씁니다', plan: 'ok' }] } });
 const competitorsSnap = deptId => ({ ok: true, departmentId: deptId, reads: ['ref-1'], state: { unseen: ['ref-1'] },
@@ -59,7 +61,7 @@ function officeApi(answer, calls, snaps = SEAT_SNAPS) {
   return {
     snapshot: async () => answer(), watch: async () => ({ ok: true }), seen: async () => ({ ok: true }), onChanged: () => () => {},
     featureSnapshot: async (feature, deptId) => { calls.push(`feature:${feature}/${deptId}`); const f = snaps[feature]; return f ? f(deptId) : { ok: true, departmentId: deptId }; },
-    featureAction: async (feature, deptId, action) => { calls.push(`action:${feature}/${deptId}/${action}`); return { ok: true }; },
+    featureAction: async (feature, deptId, action, args) => { calls.push(`action:${feature}/${deptId}/${action}` + (action === 'open' ? ':' + JSON.stringify(args) : '')); return { ok: true }; },
     collectSnapshot: async () => { calls.push('collect.snapshot'); return { ok: true, on: true, consent: { needed: false, fields: [] }, provider: { last: 'claude', reason: null }, engines: [] }; },
     collectAct: async (action, args) => { calls.push(`collect.${action}:${args?.accountKey || ''}`); return { ok: true }; },
   };
@@ -138,10 +140,20 @@ test('부서가 0개인 계정: 사업 줄이 솔리오 자리의 판을 지금 
   assert.deepEqual(rowsOf(h).filter(x => x.id.startsWith('queue:')).map(x => x.title), ['경쟁 가게에서 바뀐 것 확인하기', '쓸 만한 오픈소스 읽어 보기']);
   assert.deepEqual([h.room().today.bands.week.n, h.room().today.bands.week.rows.length, rowsOf(h).some(x => x.id === 'check:biz')], [2, 0, false]);
   assert.equal(tap(h, 'week'), true);
-  assert.deepEqual(h.room().today.bands.week.rows.map(x => [x.id, x.title, x.line, x.meta]), [0, 1].map(i => ['collect:p' + i, `예비창업 지원 ${i + 1}`, '창업진흥원', '3일 남음']));
-  assert.equal(tap(h, 'row:collect:p0'), true);
-  assert.deepEqual(h.room().today.detail.acts.map(a => [a.id, a.label, a.go]), [['collect:p0:look', '모은 자료에서 보기', true], ['collect:p0:skip', '이번 공고는 넘기기', false]]);
-  assert.equal(tap(h, 'act:collect:p0:look'), true);
+  const row0 = 'collect:' + PID(0);
+  assert.deepEqual(h.room().today.bands.week.rows.map(x => [x.id, x.title, x.line, x.meta]), [0, 1].map(i => ['collect:' + PID(i), `예비창업 지원 ${i + 1}`, '창업진흥원', '3일 남음']));
+  assert.equal(tap(h, 'row:' + row0), true);
+  // 노란 단추는 모은 자료, 둘째 단추는 공고 원문이다(본체가 출처 목록의 도메인일 때만 기본 브라우저로 연다, 12-16)
+  assert.deepEqual(h.room().today.detail.acts.map(a => [a.id, a.label, a.go]), [[row0 + ':look', '모은 자료에서 보기', true], [row0 + ':source', '원문 열기', false], [row0 + ':skip', '이번 공고는 넘기기', false]]);
+  const prog = h.room().prog;
+  assert.equal(tap(h, 'act:' + row0 + ':source'), true);
+  await settle(10);
+  assert.ok(h.calls.includes('action:contests/solio/open:' + JSON.stringify({ readId: RC, contestId: PID(0) })), '번호 둘만 솔리오 자리로 보낸다');
+  assert.ok(h.calls.includes('action:contests/solio/seen'), '열었으면 본 표시를 보낸다');
+  assert.equal(h.room().prog, prog, '원문을 열어도 방을 옮기지 않는다');
+  assert.equal(h.room().today.detail.acts.find(a => a.id === row0 + ':source')?.label, '원문 열기');
+  assert.ok(rowsOf(h).some(x => x.id === row0), '원문을 열어도 줄은 남는다');
+  assert.equal(tap(h, 'act:' + row0 + ':look'), true);
   await settle(10);
   const r = h.room();
   assert.equal(r.prog, 'design-canon', '내 가게 정보 방이 열린다');

@@ -434,7 +434,7 @@ test('모은 자료: 마감 7일 안 공고만, 가운뎃점 든 이름은 그�
   // 남은 날은 오른쪽 값에만 둔다. 제목에 되풀이하지 않는다
   assert.ok(today.title.endsWith('…') && today.title.length <= TITLE_MAX && !today.title.includes('마감'));
   assert.equal(today.meta, '오늘 마감');
-  assert.deepEqual(acts(today), ['look:open:go', 'skip:skip'], '노란 단추는 모은 자료의 그 공고다(원문 주소는 앱 창이 열지 않는다)');
+  assert.deepEqual(acts(today), ['look:open:go', 'skip:skip'], '노란 단추는 모은 자료의 그 공고다. 본체가 짓는 꼴의 번호가 없는 판에는 원문 단추가 서지 않는다');
   assert.deepEqual(today.detail.acts[0].run, { open: { kind: 'collect' } });
   assert.equal(soon.title, '2027 소상공인·청년 창업 지원사업');
   assert.deepEqual([soon.band, soon.rank, soon.meta, soon.line], ['week', 403, '3일 남음', '중소벤처기업부']);
@@ -446,6 +446,21 @@ test('모은 자료: 마감 7일 안 공고만, 가운뎃점 든 이름은 그�
   for (const it of out) assert.deepEqual(validateItem(it), [], it.id);
   assert.deepEqual(fromCollect({ ok: false }, NOW), []);
   assert.deepEqual(fromCollect(null, NOW), []);
+});
+
+test('모은 자료: 본체가 짓는 꼴의 번호와 https 주소가 있는 공고에는 둘째 단추로 원문 열기가 선다(12-16)', () => {
+  const RC = '20261215T010000Z-00000000-0000-4000-8000-0000000000c1';
+  const snap = { ok: true, read: { id: RC, picks: [
+    { id: 'aaaaaaaaaaaaaaa1', title: '청년 창업 지원', url: 'https://www.k-startup.go.kr/a1', fit: 80, deadline: day(2), organizer: '창업진흥원' },
+    { id: 'aaaaaaaaaaaaaaa2', title: '평문 주소 공고', url: 'http://plain.example/a2', fit: 80, deadline: day(3) },
+  ] } };
+  const [https, http] = fromCollect(snap, NOW);
+  assert.deepEqual(acts(https), ['look:open:go', 'source:open', 'skip:skip'], '노란 단추는 그대로 모은 자료, 둘째가 원문');
+  assert.equal(https.detail.acts[1].label, '원문 열기');
+  assert.deepEqual(https.detail.acts[1].run, { collect: { readId: RC, contestId: 'aaaaaaaaaaaaaaa1' } }, '주소 대신 번호 둘만 든다');
+  assert.equal(https.detail.acts[1].ends, false, '원문을 열어도 줄은 끝나지 않는다');
+  assert.deepEqual(acts(http), ['look:open:go', 'skip:skip'], 'https가 아닌 공고는 원문 단추가 서지 않는다');
+  for (const it of [https, http]) assert.deepEqual(validateItem(it), [], it.id);
 });
 
 /* ── ⑤ 처음 할 일 ── */

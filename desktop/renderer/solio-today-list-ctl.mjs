@@ -40,6 +40,7 @@ const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow
    fix({ key, id, step }, tell) → 불리언: 점검 줄과 처음 설정의 그 자리 단추(todayFixAct). 잘 끝나면 화면을 다시 그린 뒤 tell(결과 한 줄)을 부른다. 참이면 알림으로 말한 것이다
    open(open) → 불리언: 줄의 여는 곳
    ops(run, still) → { ok, note, copied, say }: 사업 점검의 고르기, 초안 복사, 견적 비서, 사업 점검 창, 폴더 고르기
+   collect({ readId, contestId }, still) → { ok, note }: 모은 공고의 원문 열기(본체가 출처 목록의 도메인일 때만 기본 브라우저로 연다)
    canonSave({ canon, expectedVersion, sessionStamp }, still) → 정본 다리의 답
    firstrun() → 불리언: 처음 안내 겹창 열기
    sweep(), reread(), time() → 불리언: 점검 단추, 다시 읽기, 시각 바꾸기
@@ -260,6 +261,8 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
       if (r.ops.mark === 'sent' || r.ops.mark === 'seen') return endWith(rec, r.ops.mark, doneSay(rec, r.ops.mark));
       return call(rec, still => h('ops', { ...r.ops }, still), { ends: a.ends === true });
     }
+    // 모은 공고의 원문: 줄은 남고 결과 한 줄(열었음, 열지 않은 까닭)이 그 줄에 선다
+    if (isObj(r.collect)) return call(rec, still => h('collect', { ...r.collect }, still));
     return false;
   }
 

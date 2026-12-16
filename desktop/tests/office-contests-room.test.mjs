@@ -161,6 +161,36 @@ test('방: 「기획부에 지원 준비 맡기기」는 prepare 초안을 펼�
   assert.match(sc.live, /기획부에 지원 준비를 맡겼습니다/);
 });
 
+test('방: 「공고 원문 열기」는 번호 둘만 보내고, 본체가 연 결과와 열지 않은 까닭을 한 줄로 알린다(12-16)', async () => {
+  const h = harness({ open: args => (args.contestId === ID('b') ? { ok: false, code: 'OFF_SOURCE' } : { ok: true }) });
+  h.room.open('plan01'); await flush();
+  await h.room.handle({ act: 'ct-open', arg: ID('a') });
+  assert.deepEqual(h.calls.find(c => c[0] === 'open'), ['open', { readId: READ_ID, contestId: ID('a') }], '주소는 건너가지 않는다');
+  assert.equal(h.room.scene(null).live, '공고 원문을 브라우저에서 열었습니다.');
+  await h.room.handle({ act: 'ct-open', arg: ID('b') });
+  assert.equal(h.room.scene(null).live, '공고 출처 목록에 없는 사이트의 공고라 열지 않았습니다. 공고 이름으로 찾아 주세요.');
+  await h.room.handle({ act: 'ct-open', arg: 'not-an-id' });
+  assert.equal(h.calls.filter(c => c[0] === 'open').length, 2, '번호 꼴이 아니면 보내지 않는다');
+});
+
+test('방: 「공고 원문 열기」 단추는 회차 번호, 공고 번호 꼴, https 주소가 모두 맞을 때만 선다(검수 GA1)', async () => {
+  const h = harness();
+  h.room.open('plan01'); await flush();
+  assert.equal(h.room.scene(null).detail.open, true);
+  const base = SNAP();
+  for (const [why, snap] of [
+    ['https가 아닌 주소', SNAP({ read: { ...base.read, picks: base.read.picks.map(p => ({ ...p, url: p.url.replace('https:', 'http:') })) } })],
+    ['본체가 짓는 꼴이 아닌 공고 번호', SNAP({ read: { ...base.read, picks: base.read.picks.map((p, i) => ({ ...p, id: 'pick-' + i })) } })],
+    ['회차 번호가 없는 기록', SNAP({ read: { ...base.read, id: '' } })],
+  ]) {
+    const g = harness({}, snap);
+    g.room.open('plan01'); await flush();
+    const sc = g.room.scene(null);
+    assert.ok(sc.detail, why + ': 상세는 선다');
+    assert.equal(sc.detail.open, false, why);
+  }
+});
+
 test('방: 출처 없음(NO_SOURCES)과 결과 없음은 평범한 말로 알리고 찾아보기를 보낸다', async () => {
   const h = harness({ scan: { ok: false, code: 'NO_SOURCES' } }, SNAP({ read: null }));
   h.room.open('plan01'); await flush();

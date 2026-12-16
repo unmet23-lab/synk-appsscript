@@ -10,6 +10,7 @@ const createSolioByokProviders=(...args)=>require('./solio-byok-providers.cjs').
 
 const {CLIENTS,DEV_URLS,PLATFORM_ENTRY,identity,sourceScope}=require('./catalog.cjs');
 const {safeEntry,assertSender,trustedEntry,worldNotificationAllowed,preferences,allowedNavigation,externalDestination,contentSecurityPolicy,nativeContentSecurityPolicy}=require('./security.cjs');
+const {createNoticeOpener,BIZINFO_SOURCES}=require('./notice-link.cjs');
 const {createClientLifecycle}=require('./client-lifecycle.cjs');
 const {resolveProgramRoot,ownsNativeNotifications}=require('./program-root.cjs');
 const {loadDevelopmentReleases}=require('./local-releases.cjs');
@@ -115,6 +116,9 @@ const localServer=createLocalServerGate({entry:runtime.entry});
 const publicApps=createPublicApps({clientId:runtime.clientId,mode:runtime.mode,openExternal:url=>shell.openExternal(url),accountStatus:()=>accountStatus()});
 // The entry portal's visit purpose (SHIFT) opens one fixed public page by ID; no URL comes from the window.
 const portalNavigation=createPortalNavigation({clientId:runtime.clientId,smoke,openExternal:url=>shell.openExternal(url)});
+// 모은 공고의 원문은 창의 링크로 열리지 않는다(externalDestination은 SYNK 주소만 연다). 본체가 기록에서 꺼낸 공고 주소만
+// 출처 목록의 도메인인지 다시 보고 이 길로 기본 브라우저에 넘긴다(notice-link.cjs, 공고 보관함 · 기회 판 · 공모전 조사관)
+const noticeOpener=createNoticeOpener({openExternal:url=>shell.openExternal(url)});
 const teacherPreview=createTeacherPreview({packaged,mode:runtime.mode,clientId:runtime.clientId,executable:process.execPath,appRoot:app.getAppPath(),spawn,authConfigPath:developmentAuthConfigPath});
 const smokeArtifacts=smoke?(packaged?path.join(app.getPath('temp'),'SYNK Desktop Smoke',current.sessionScope):path.join(__dirname,'..','artifacts')):null;
 const authConfig=configuration(runtime.mode==='development'&&!runtime.auth?.clients?.[runtime.clientId]?null:runtime.auth,runtime.clientId,runtime.mode);
@@ -705,7 +709,7 @@ function officeQuota(provider,at){
 function officeTasks(){
   if(!officeTaskSource)return null;
   if(!officeEmployeeTasks)officeEmployeeTasks=writeGuard.outside(()=>createTaskRuntime({userData:app.getPath('userData'),current:()=>officeLoginOf(accountStatus()),office,model:loadOfficeModel,changed:()=>sendDesktop('synk:office-changed'),mailOptions:{secrets:subscriptionSecrets,openExternal:url=>shell.openExternal(url),bundledSendClients:runtime.mailSend||null,
-    briefReady:mailReportReady},featureOptions:{localeCountry:()=>app.getLocaleCountryCode(),designCatalog:runtime.clientId==='platform'&&!smoke?designCatalog():null,pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile,readCountry:createMarketDemandReader(),openExternal:url=>smoke?Promise.reject(new Error('SMOKE')):shell.openExternal(url),workflowModel:(account,nodeId)=>solioWorkflow().assignedModel(account,nodeId)},getUserPolicy:account=>solioUserPrefs().executionPolicy(account)}));
+    briefReady:mailReportReady},featureOptions:{localeCountry:()=>app.getLocaleCountryCode(),designCatalog:runtime.clientId==='platform'&&!smoke?designCatalog():null,pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile,readCountry:createMarketDemandReader(),openExternal:url=>smoke?Promise.reject(new Error('SMOKE')):shell.openExternal(url),openNotice:(url,sources)=>smoke?Promise.reject(new Error('SMOKE')):noticeOpener(url,sources),workflowModel:(account,nodeId)=>solioWorkflow().assignedModel(account,nodeId)},getUserPolicy:account=>solioUserPrefs().executionPolicy(account)}));
   return officeEmployeeTasks;
 }
 // 기능(사업계획서 등)의 파일은 본체가 고르기 창으로 받는다. 화면은 경로를 보내지 않는다(사업계획서_설계.md 2절)
@@ -748,7 +752,7 @@ function solioStarterRun(input){
   solioStarterService??=require('./solio-starter.cjs').createSolioStarter({
     chooseFolder:officeChooseFeatureFolder,chooseFile:async()=>(await officePickFiles())[0]||null,
     userData:app.getPath('userData'),
-    getAuthState:accountStatus,getAccessToken:()=>auth.getAccessToken(),openExternal:url=>shell.openExternal(url),
+    getAuthState:accountStatus,getAccessToken:()=>auth.getAccessToken(),openExternal:url=>shell.openExternal(url),openNotice:url=>noticeOpener(url,BIZINFO_SOURCES),
     canon:{snapshot:()=>solioCanon().snapshot(),save:value=>solioCanon().save(value)}
   });
   return trackSolioServiceResult('starter',solioErrorOwnerKey(),solioStarterService.run(input));
@@ -874,7 +878,7 @@ function checkSolioDeadlines(){
   try{if(accountStatus()?.signedIn===true)void solioCanon().checkNoticeDeadlines().catch(()=>{});}catch{}
 }
 function solioCanon(){return solioCanonService??=require('./solio-canon.cjs').createSolioCanon({userData:app.getPath('userData'),getAuthState:accountStatus,getLlm:solioDesignAi,saveFile:officeSaveFeatureFile,
-  openNotice:url=>shell.openExternal(url),notifyDeadline:()=>{
+  openNotice:url=>noticeOpener(url,BIZINFO_SOURCES),notifyDeadline:()=>{
     if(!noticeInstallOwner()||!Notification.isSupported())return false;
     new Notification({title:'솔리오',body:'마감이 가까운 공고가 있습니다. 저장한 준비 목록을 확인하세요.',silent:true}).show();
     return true;

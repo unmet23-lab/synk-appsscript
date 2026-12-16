@@ -19,7 +19,7 @@ import { TODAY_CHECKUP_STEPS, TODAY_GROUPS, TODAY_ROW_NAME, todayOfficeSteps, op
 import { TODAY_SCHEDULE_KEY, TODAY_SCHEDULE_TIMING, normalizeSchedule, shouldAutoRun, noteAutoStart, noteRunDone, justSaid, scheduleLine, clockWords, saveSettings, answerAsk, askWords, nextSlotWords, neverRan, slotOf as todaySlotOf } from './solio-today-schedule.mjs';
 import { safeKey, doneForQueue } from './solio-today-list.mjs';
 import { createTodayListCtl } from './solio-today-list-ctl.mjs';
-import { collectTodoItems, collectSetup, collectConsent, COLLECT_TEXT, COLLECT_FEATURES } from './solio-collect-model.mjs';
+import { collectTodoItems, collectSetup, collectConsent, collectSourceSay, COLLECT_TEXT, COLLECT_FEATURES } from './solio-collect-model.mjs';
 import { solioBrief } from './solio-brief.mjs';
 import { booksNotice } from './solio-books.mjs';
 import { siteVisitsView, SITE_VISITS_NAME } from './site-visits-model.mjs';
@@ -436,7 +436,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     store: { get: key => readStorage(storage, key), set: (key, value) => writeStorage(storage, key, value) },
     run: {
       queue: (key, id, still) => queueAct(key, id, still), queueDone: (key, on) => listQueueDone(key, on), finished: () => { todo.flash += 1; },
-      fix: (p, tell) => todayFixAct(p, tell), open: run => todayRunAct(run), ops: (run, still) => opsListAct(run, still),
+      fix: (p, tell) => todayFixAct(p, tell), open: run => todayRunAct(run), ops: (run, still) => opsListAct(run, still), collect: (args, still) => collectSourceAct(args, still),
       canonSave: (p, still) => canonSaveAct(p, still), firstrun: () => firstrunShow(), sweep: () => runTodaySweep(),
       reread: () => listReread(), time: () => oneclickRun({ kind: 'aside', key: 'settings', focus: 'today' }), ask: choice => todaySchedule.ask(choice),
     },
@@ -1553,6 +1553,21 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       if (res?.code === 'CANCELLED') return { stale: true };
       if (res?.code === 'STALE') { requestOpsSnapshot(true); return { ok: false, note: OPS_NOTE.stale }; }
       return { ok: false, note: OPS_NOTE.fail };
+    });
+  }
+  /* 오늘 목록 공고 줄의 「원문 열기」(한 목록 설계 3-3 ④). 번호 둘만 보내고, 본체가 기록의 주소를 출처 목록의 도메인인지 본 뒤 기본 브라우저로 연다(notice-link.cjs).
+     열었으면 그 공고 판에 본 표시를 보낸다(3-4). 공고가 바뀌어 찾지 못했으면 공고 판을 다시 읽는다 */
+  function collectSourceAct(args, still) {
+    const api = readApi.office;
+    if (typeof api?.featureAction !== 'function') return { ok: false, note: COLLECT_TEXT.sourceFailed };
+    return Promise.resolve().then(() => api.featureAction(CONTESTS_FEATURE, SOLIO_SEAT, 'open', args)).catch(() => null).then(res => {
+      if (!still()) return { stale: true };
+      if (res?.ok === true) {
+        void Promise.resolve().then(() => api.featureAction(CONTESTS_FEATURE, SOLIO_SEAT, 'seen', { readId: args.readId })).catch(() => null);
+        return { ok: true, note: COLLECT_TEXT.sourceOpened };
+      }
+      if (res?.code === 'NOT_FOUND') void deskRead({ again: true });
+      return { ok: false, note: collectSourceSay(res) };
     });
   }
   /* 내 가게 정보 저장. 고친 칸만 보내면 본체가 지금 정본에 합친다. 저장했거나 판이 어긋났으면 새 판을 다시 읽는다 */

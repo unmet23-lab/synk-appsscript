@@ -33,7 +33,11 @@ const CODE_SAY = Object.freeze({
   COLLECT: '공고를 모으지 못했습니다. 출처 주소를 확인해 주세요.',
   AI: '조사관이 답하지 못했습니다. 잠시 뒤 다시 찾아봐 주세요.',
   STORAGE: '저장하지 못했습니다. 잠시 뒤 다시 해 주세요.',
+  OFF_SOURCE: '공고 출처 목록에 없는 사이트의 공고라 열지 않았습니다. 공고 이름으로 찾아 주세요.',
+  OPEN_FAILED: '공고 원문을 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
 });
+/* 공고 원문을 기본 브라우저로 넘겼을 때의 한 줄 */
+export const CONTEST_OPENED = '공고 원문을 브라우저에서 열었습니다.';
 export const contestsCodeSay = code => (code && Object.hasOwn(CODE_SAY, code) ? CODE_SAY[code] : '하지 못했습니다. 잠시 뒤 다시 해 주세요.');
 
 /* 로그인이나 권한이 거절됐다는 답. 앞 결과를 곧바로 비운다 */

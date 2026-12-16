@@ -46,6 +46,9 @@ export const COLLECT_TEXT = Object.freeze({
   loading: '모은 자료를 불러오는 중입니다.', failed: '모은 자료를 불러오지 못했습니다.', retry: '다시 불러오기',
   turnedOn: '켰습니다. 언제 모을지는 줄마다 적혀 있습니다.', turnedOnToday: '자료 모으기를 켰습니다.', turnedOff: '껐습니다. 이제 새로 모으지 않습니다.', countrySaved: '나라를 넣었습니다. 곧 시장 수요를 모읍니다.',
   actFailed: '하지 못했습니다. 잠시 뒤 다시 해 주세요.', accountChanged: '계정이 바뀌어 하지 않았습니다. 화면을 다시 불러와 주세요.',
+  // 공고 원문 열기의 답(본체가 출처 목록의 도메인인지 보고 기본 브라우저로 연다)
+  sourceOpened: '공고 원문을 브라우저에서 열었습니다.', sourceOff: '공고 출처 목록에 없는 사이트의 공고라 열지 않았습니다.',
+  sourceGone: '그 공고를 찾지 못했습니다. 모은 자료를 다시 불러옵니다.', sourceFailed: '공고 원문을 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
 });
 
 /* 보내는 칸의 이름. 본체가 동의 때 남긴 칸 목록(consent.fields)을 이 이름으로 보인다. 모르는 칸도 숨기지 않는다 */
@@ -145,7 +148,8 @@ export function collectItems(feature, snap, now = Date.now()) {
       const live = contestItems(snap, 'fit', now).filter(i => !(Number.isInteger(i.dday?.days) && i.dday.days < 0));
       const left = i => (!Number.isInteger(i.dday?.days) ? '' : i.dday.days === 0 ? '오늘 마감' : `${i.dday.days}일 남음`);
       return {
-        items: live.map(i => ({ key: 'c:' + i.id, title: i.title, line: [i.organizer, i.deadline && i.dday?.days !== 0 ? `${i.deadlineText} 마감` : '', left(i)].filter(Boolean).join(', '), url: i.url })),
+        // source: 원문을 열 수 있는 공고면 그 번호(collectSourceArgs). 주소는 본체가 기록에서 꺼낸다
+        items: live.map(i => ({ key: 'c:' + i.id, source: collectSourceArgs(snap, i.id) ? i.id : '', title: i.title, line: [i.organizer, i.deadline && i.dday?.days !== 0 ? `${i.deadlineText} 마감` : '', left(i)].filter(Boolean).join(', '), url: i.url })),
         total: live.length, unseen: snap.unseen === true,
       };
     }
@@ -181,6 +185,23 @@ export function collectItems(feature, snap, now = Date.now()) {
 const safeUrl = u => (/^https:\/\/[^\s]+$/i.test(str(u)) && str(u).length <= 2048 ? str(u) : '');
 
 /* 펼칠 때 보낼 본 표시의 인자. 보낼 것이 없으면 null(설계 3-8 「펼치면 그 엔진의 본 표시를 부른다」) */
+/* 공고 원문 열기(공모전 조사관의 open) 인자. 창은 SYNK 주소만 열어 공고 링크가 듣지 않으므로, 번호 둘만 보내고
+   본체가 기록의 주소를 출처 목록의 도메인인지 본 뒤 기본 브라우저로 연다(desktop/src/notice-link.cjs). 맞지 않으면 null */
+const CONTEST_ID = /^[a-f0-9]{16}$/, CONTEST_READ = /^\d{8}T\d{6}Z-[0-9a-f-]{36}$/;
+export function collectSourceArgs(snap, contestId) {
+  if (!isObj(snap) || snap.ok === false || !CONTEST_READ.test(str(snap.read?.id)) || !CONTEST_ID.test(str(contestId))) return null;
+  // 기록에 그 공고가 있고 주소가 https일 때만(다리와 본체가 받는 번호의 꼴과 같다)
+  const pick = Array.isArray(snap.read.picks) ? snap.read.picks.find(p => isObj(p) && p.id === contestId) : null;
+  return pick && safeUrl(pick.url) ? { readId: snap.read.id, contestId } : null;
+}
+/* 공고 원문 열기의 답을 한 줄로 */
+export function collectSourceSay(r) {
+  if (isObj(r) && r.ok === true) return COLLECT_TEXT.sourceOpened;
+  const code = isObj(r) ? r.code : '';
+  return code === 'AUTH_CHANGED' ? COLLECT_TEXT.accountChanged : code === 'OFF_SOURCE' ? COLLECT_TEXT.sourceOff
+    : code === 'NOT_FOUND' ? COLLECT_TEXT.sourceGone : COLLECT_TEXT.sourceFailed;
+}
+
 export function collectSeenArgs(feature, snap) {
   if (!COLLECT_SEEN.includes(feature) || !isObj(snap) || snap.ok === false) return null;
   if (feature === 'contests') return snap.unseen === true && typeof snap.read?.id === 'string' ? { readId: snap.read.id } : null;

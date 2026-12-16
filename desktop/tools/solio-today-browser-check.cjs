@@ -72,8 +72,10 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
   const QUOTE = task({ id: 'qa-quote', prompt: '견적 답장 쓰기', quoteOutcome: 'draft', quoteSource: { parentId: 'm', subject: '1월 워크숍 접시 30장 견적', from: '최민아 <mina@example.com>', date: iso(5 * H) },
     answer: '최민아님, 안녕하세요. 달빛 공방입니다.\n1월 워크숍에 쓰실 접시 30장은 1월 10일까지 준비할 수 있습니다. 한 장에 18,000원이고, 30장이면 배송비를 포함해 540,000원입니다.\n색은 흰색과 연한 흙색 가운데 골라 주세요.' });
   const FAILED = task({ id: 'qa-failed', status: 'failed', reason: 'PROVIDER', prompt: '주간 보고 쓰기', updatedAt: iso(25 * MIN) });
-  const contests = { unseen: true, sourcesReady: true, list: { effective: { work: '생활 도자기 정기 구독' } }, read: { id: 'r-qa', picks: [
-    { id: 'c-qa-1', title: '2027 소상공인 온라인 판로 지원사업', url: 'https://www.k-startup.go.kr/qa1', fit: 88, deadline: ymd(3), organizer: '소상공인시장진흥공단', scale: '최대 500만 원', why: '온라인 판매를 시작한 1인 공방이 대상입니다' }] } };
+  // 회차와 공고 번호는 본체가 짓는 꼴 그대로다(공고 원문 열기는 이 꼴의 번호만 다리를 건넌다, 12-16)
+  const CT_READ = '20261215T000000Z-00000000-0000-4000-8000-0000000000aa', CT_ID = 'c0ffee00c0ffee01';
+  const contests = { unseen: true, sourcesReady: true, list: { effective: { work: '생활 도자기 정기 구독' } }, read: { id: CT_READ, picks: [
+    { id: CT_ID, title: '2027 소상공인 온라인 판로 지원사업', url: 'https://www.k-startup.go.kr/qa1', fit: 88, deadline: ymd(3), organizer: '소상공인시장진흥공단', scale: '최대 500만 원', why: '온라인 판매를 시작한 1인 공방이 대상입니다' }] } };
   const officeOf = (tasks, { seat = true } = {}) => ({ available: true, departments: [{ id: 'qd-quote', name: '견적부', folder: 'C:\\qa\\견적' }], assignments: {}, sessions: [], settings: { view: 'tilted', manualCap: 6 },
     tasking: { tasks, used: seat ? ['contests/solio'] : [] }, features: seat ? { contests: { solio: contests } } : {} });
   // 사업 점검 카드의 글은 실제 엔진(src/solio-ops-*.cjs)이 내는 꼴 그대로다(시험: tests/solio-today-ops.test.mjs). 할 일이 아닌 결과 카드도 함께 내어 목록에 서지 않는지 본다
@@ -281,6 +283,13 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     if (ctRow) await press(w, C('row:' + ctRow.id));
     const w2 = await look(w);
     check('today a contest that closes in three days stands there with its deadline, and its yellow button opens 모은 자료', !!ctRow && ctRow.meta === '3일 남음' && w2.detail?.table.includes('마감') && w2.yellow.length === 1 && w2.detail.btns[0]?.text === '모은 자료에서 보기', { ctRow, detail: w2.detail });
+    // 둘째 단추는 공고 원문이다. 번호 둘만 솔리오 자리로 보내고, 본체가 연 결과 한 줄이 그 줄에 선다(본체가 출처 목록의 도메인일 때만 기본 브라우저로 연다, 12-16)
+    const srcId = w2.detail?.btns.find(b => b.text === '원문 열기')?.id;
+    const srcPressed = !!srcId && await press(w, C(srcId));
+    const w3 = await poll(() => look(w), v => /브라우저에서 열었습니다/.test(v.detail?.note || ''), { timeout: 4000 });
+    const opens = await callsOf(w, /^office-feature-action:contests:open:/);
+    check('today the second button of the contest row, 원문 열기, sends only the two numbers and the row says it opened', JSON.stringify(w2.detail?.btns.map(b => b.text)) === JSON.stringify(['모은 자료에서 보기', '원문 열기', '이번 공고는 넘기기']) && srcPressed &&
+      JSON.stringify(opens) === JSON.stringify(['office-feature-action:contests:open:' + JSON.stringify({ readId: CT_READ, contestId: CT_ID })]) && w3.rows.some(r => r.id === ctRow?.id) && /브라우저에서 열었습니다/.test(w3.detail?.note || ''), { btns: w2.detail?.btns, opens, note: w3.detail?.note });
     await shots(w, 'week', { sizes: [[1440, 940], [960, 680]] });
     // 만들어 둔 파일은 그 자리에서 업무 폴더에 저장하고, 저장한 폴더 이름을 그 줄이 말한다
     const work = w1.rows.find(r => r.id === 'ops:work-0');

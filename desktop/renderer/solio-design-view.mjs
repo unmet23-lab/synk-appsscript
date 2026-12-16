@@ -12,7 +12,7 @@ import {
   mcpScene, bridgeState, failText, MICRO, CANON_TEXT, STUDIO_TEXT, BRAND_TEXT, REFS_TEXT, MCP_TEXT, studioDrafts,
   packScene, packUpdateRequest, packModuleOf, packChoiceOf, PACK_UI, PACK_TEXT,
 } from './solio-design-model.mjs';
-import { collectScene, collectSeenArgs, collectHidden, collectItems, COLLECT_FEATURES, COLLECT_SHOW, SOLIO_SEAT, COLLECT_TEXT } from './solio-collect-model.mjs';
+import { collectScene, collectSeenArgs, collectSourceArgs, collectSourceSay, collectHidden, collectItems, COLLECT_FEATURES, COLLECT_SHOW, SOLIO_SEAT, COLLECT_TEXT } from './solio-collect-model.mjs';
 import { createSolioNoticeView } from './solio-notice-view.mjs';
 import { createStarter } from './solio-starter-view.mjs';
 
@@ -447,7 +447,9 @@ export function mountSolioDesign(host, {
       r.country ? picker(r.country) : null,
       r.items.length ? h(doc, 'ol', { class: 'sdz-col-items' }, r.items.map(it => h(doc, 'li', { 'data-k': it.key },
         h(doc, 'div', { class: 'sdz-col-item' }, h(doc, 'p', { class: 'sdz-col-item-t' }, it.title), it.line ? h(doc, 'p', { class: 'sdz-fine' }, it.line) : null),
-        it.url ? h(doc, 'a', { class: 'sdz-text sdz-col-open', href: it.url, target: '_blank', rel: 'noopener noreferrer', 'data-act': 'collect-open', 'data-arg': r.feature }, COLLECT_TEXT.openSource) : null))) : null,
+        // 공고는 번호를 보내 본체가 기본 브라우저로 연다(앱 창은 SYNK 주소만 열어 공고 링크가 듣지 않는다, notice-link.cjs)
+        r.feature === 'contests' ? (it.source ? btn(COLLECT_TEXT.openSource, 'collect-source', it.source, { cls: 'sdz-text sdz-col-open', disabled: sc.busy }) : null)
+          : it.url ? h(doc, 'a', { class: 'sdz-text sdz-col-open', href: it.url, target: '_blank', rel: 'noopener noreferrer', 'data-act': 'collect-open', 'data-arg': r.feature }, COLLECT_TEXT.openSource) : null))) : null,
       r.empty ? h(doc, 'p', { class: 'sdz-fine' }, r.empty) : null,
       r.more ? btn(r.more.label, 'collect-more', r.feature, { cls: 'sdz-text', extra: { 'aria-expanded': r.more.open ? 'true' : 'false' } }) : null))));
     return [h(doc, 'section', { class: 'sdz-sec sdz-col', 'data-collect': '', 'aria-label': sc.title }, ...parts)];
@@ -1068,6 +1070,22 @@ export function mountSolioDesign(host, {
       }
       // 원문을 열면 그 줄을 본 것이다. 링크의 기본 동작(새 창)은 그대로 둔다
       case 'collect-open': collectSeen(arg); return;
+      // 공고 원문: 본체가 출처 목록의 도메인인지 보고 기본 브라우저로 연다. 열었으면 그 줄을 본 것이다(설계 3-4)
+      case 'collect-source': {
+        const args = collectSourceArgs(col.feeds.contests, arg);
+        if (!args || col.ui.busy || typeof collectApi?.featureAction !== 'function') return;
+        col.ui = { ...col.ui, busy: true, note: '' };
+        paint();
+        const my = gen, ep = memberEpoch;
+        const r = await Promise.resolve().then(() => collectApi.featureAction('contests', SOLIO_SEAT, 'open', args)).catch(() => null);
+        // 기다리는 사이 계정이 바뀌었으면 앞 계정의 결과 문구와 본 표시를 남기지 않는다. 비운 상태는 바뀐 계정의 판으로 다시 그린다
+        if (disposed || my !== gen || ep !== memberEpoch) return;
+        col.ui = { ...col.ui, busy: false, note: collectSourceSay(r) };
+        if (isObj(r) && r.ok === true) collectSeen('contests');
+        paint();
+        if (r?.code === 'NOT_FOUND') void loadCollect();
+        return;
+      }
       case 'collect-more': {
         const opened = col.ui.open[arg] === true;
         col.ui = { ...col.ui, open: { ...col.ui.open, [arg]: !opened } };

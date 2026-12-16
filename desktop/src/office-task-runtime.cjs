@@ -226,7 +226,7 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
       remind:alerts=>{if(isCurrent(a))mailOptions.briefReady?.(null,alerts);},
       ready:partial=>{if(isCurrent(a)){changed?.();mailOptions.briefReady?.(partial);}}}):null,
     mailConnected:async a=>{const s=await mail?.snapshot(a);return !!s?.providers?.some(p=>p.connected&&!p.reconnect);},authorized,isCurrent,quota,
-    openExternal:featureOptions.openExternal,inquiryChannels:['mail'],mailSend,
+    openExternal:featureOptions.openExternal,openNotice:featureOptions.openNotice||null,inquiryChannels:['mail'],mailSend,
     // 자동 답장 비서가 새 문의를 읽는 길. 메일은 연결된 받은편지함을 읽기만 하고, SNS 댓글을 읽는 연결은 아직 없어 null이다
     fetchInquiries:async(a,channel,{knownIds=[],deprioritizeIds=[]}={})=>channel==='mail'&&mail?
       mail.recentInbox(a,{after:new Date(Date.now()-3*86_400_000).toISOString().slice(0,10),limit:10,knownIds,deprioritizeIds,signal:AbortSignal.timeout(60_000)}):null,

@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   COLLECT_ROWS, COLLECT_TEXT, SENT_DEFAULT, aheadWords, collectItems, collectScene, collectSeenArgs, collectWord, sentLabels, collectHidden,
+  collectSourceArgs, collectSourceSay,
 } from '../renderer/solio-collect-model.mjs';
 import { emptyCanon } from '../renderer/solio-design-model.mjs';
 
@@ -17,8 +18,10 @@ const strings = v => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap
 const BANNED = /[·—]|Claude Code/;
 
 /* 합성 엔진 판 */
-const contests = (n = 4) => ({ ok: true, unseen: true, read: { id: 'r-contest', picks: [
-  ...Array.from({ length: n }, (_, i) => ({ id: 'p' + i, title: `예비창업 지원 ${i + 1}`, url: `https://www.k-startup.go.kr/p${i}`, fit: 90 - i, deadline: ymd(NOW + (i + 2) * D), organizer: '중소벤처기업부' })),
+/* 공모전 판의 회차와 공고 번호는 본체가 짓는 꼴과 같다(원문 열기는 이 꼴의 번호만 다리를 건넌다) */
+const RC = '20261215T010000Z-00000000-0000-4000-8000-0000000000c1', PID = i => 'aaaaaaaaaaaaaaa' + i;
+const contests = (n = 4) => ({ ok: true, unseen: true, read: { id: RC, picks: [
+  ...Array.from({ length: n }, (_, i) => ({ id: PID(i), title: `예비창업 지원 ${i + 1}`, url: `https://www.k-startup.go.kr/p${i}`, fit: 90 - i, deadline: ymd(NOW + (i + 2) * D), organizer: '중소벤처기업부' })),
   { id: 'old', title: '지난 공고', url: 'https://www.k-startup.go.kr/old', fit: 99, deadline: ymd(NOW - 3 * D), organizer: '창업진흥원' },
   { id: 'http', title: '주소가 http인 공고', url: 'http://plain.example/x', fit: 70, deadline: ymd(NOW + 30 * D), organizer: '' },
 ] } });
@@ -142,11 +145,13 @@ test('의미 있는 것 세 개: 공모전은 지난 마감을 빼고 맞는 차
   assert.deepEqual(c.items.map(i => i.title), ['예비창업 지원 1', '예비창업 지원 2', '예비창업 지원 3']);
   assert.match(c.items[0].line, /^중소벤처기업부, \d+월 \d+일 마감, 2일 남음$/);
   assert.equal(c.items[0].url, 'https://www.k-startup.go.kr/p0');
+  assert.equal(c.items[0].source, PID(0), '원문은 공고 번호로 연다');
   assert.deepEqual(c.more, { label: '더 보기', open: false });
   const opened = collectScene({ snap: snap(), feeds: feeds(), ui: { open: { contests: true } }, now: NOW }).rows.find(r => r.feature === 'contests');
   assert.deepEqual(opened.items.map(i => i.title), ['예비창업 지원 1', '예비창업 지원 2', '예비창업 지원 3', '예비창업 지원 4', '주소가 http인 공고']);
   assert.ok(!opened.items.some(i => i.title === '지난 공고'), '마감이 지난 공고는 빠진다');
   assert.equal(opened.items.at(-1).url, '', 'https가 아닌 원문은 열기 단추를 세우지 않는다');
+  assert.equal(opened.items.at(-1).source, '');
   assert.deepEqual(opened.more, { label: '접기', open: true });
 });
 
@@ -171,7 +176,7 @@ test('경쟁사, 시장 수요, 오픈소스의 항목과 아직 모은 것이 �
 });
 
 test('펼칠 때 보낼 본 표시: 공모전과 오픈소스는 읽은 번호, 경쟁사는 빈 인자, 시장 수요와 이미 본 판은 없음', () => {
-  assert.deepEqual(collectSeenArgs('contests', contests()), { readId: 'r-contest' });
+  assert.deepEqual(collectSeenArgs('contests', contests()), { readId: RC });
   assert.deepEqual(collectSeenArgs('oss', oss()), { id: 'r-oss' });
   assert.deepEqual(collectSeenArgs('competitors', competitors()), {});
   assert.equal(collectSeenArgs('market-demand', market()), null);
@@ -203,7 +208,7 @@ function canonSnap() {
   // 실제 본체의 정본 판(solio-canon.cjs snapshot)처럼 계정 열쇠가 없다. 계정은 화면을 세울 때 넘겨받는다(Fable 화면 검수 F5)
   return { ok: true, canon, readiness: { score: 46, axes: [], missingFields: [] }, history: [], bizplanAvailable: true, weakCriteria: [], running: false, lastError: null };
 }
-async function mounted(t, { collect = snap(), feed = feeds(), office = true, accountKey = 'acct-1' } = {}) {
+async function mounted(t, { collect = snap(), feed = feeds(), office = true, accountKey = 'acct-1', answer = () => ({ ok: true }) } = {}) {
   const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
   const { window, document } = createMiniWindow();
   const { mountSolioDesign } = await import('../renderer/solio-design-view.mjs');
@@ -218,7 +223,7 @@ async function mounted(t, { collect = snap(), feed = feeds(), office = true, acc
     collectSnapshot: async () => { calls.push(['collectSnapshot']); return JSON.parse(JSON.stringify(cs)); },
     collectAct: async (action, args) => { calls.push(['collectAct', action, args]); if (action === 'on') cs = { ...cs, on: true }; if (action === 'off') cs = { ...cs, on: false }; return { ok: true }; },
     featureSnapshot: async (feature, dept) => { calls.push(['featureSnapshot', feature, dept]); return JSON.parse(JSON.stringify(feed[feature] || { ok: true })); },
-    featureAction: async (feature, dept, action, args) => { calls.push(['featureAction', feature, dept, action, args]); return { ok: true }; },
+    featureAction: async (feature, dept, action, args) => { calls.push(['featureAction', feature, dept, action, args]); return answer(feature, dept, action, args); },
     onChanged: cb => { changed = cb; return () => { changed = null; }; },
   } : null;
   const view = mountSolioDesign(host, { canonApi, designApi, collectApi, doc: document, accountKey });
@@ -239,8 +244,11 @@ test('정본 방 아래 「모은 자료」가 서고, 네 엔진의 solio 자�
   assert.deepEqual(m.calls.filter(c => c[0] === 'featureSnapshot').map(c => c.slice(1)), [['contests', 'solio'], ['competitors', 'solio'], ['market-demand', 'solio'], ['oss', 'solio']]);
   assert.deepEqual(m.qa('.sdz-col-row').map(r => r.dataset.feature), ['contests', 'competitors', 'market-demand', 'oss']);
   assert.equal(m.qa('.sdz-col-row[data-feature="contests"] .sdz-col-items li').length, 3);
-  const link = m.q('.sdz-col-row[data-feature="contests"] .sdz-col-open');
-  assert.deepEqual([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')], ['https://www.k-startup.go.kr/p0', '_blank', 'noopener noreferrer']);
+  // 공고 원문은 링크가 아니라 단추다(앱 창은 SYNK 주소만 연다). 다른 줄은 링크 그대로다
+  const open = m.q('.sdz-col-row[data-feature="contests"] .sdz-col-open');
+  assert.deepEqual([open.tagName.toLowerCase(), open.dataset.act, open.dataset.arg, open.getAttribute('href'), text(open)], ['button', 'collect-source', PID(0), null, '원문 열기']);
+  const rival = m.q('.sdz-col-row[data-feature="competitors"] .sdz-col-open');
+  assert.deepEqual([rival.tagName.toLowerCase(), rival.getAttribute('target')], ['a', '_blank']);
   assert.equal(text(m.q('[data-act="collect-off"]')), '끄기');
 });
 
@@ -288,7 +296,7 @@ test('더 보기는 그 자리에서 펼치고 본 표시를 한 번만 보낸�
   await settle();
   m.click(m.q('[data-act="collect-more"][data-arg="contests"]'));
   await settle();
-  assert.deepEqual(m.calls.filter(c => c[0] === 'featureAction'), [['featureAction', 'contests', 'solio', 'seen', { readId: 'r-contest' }]], '같은 결과는 한 번만');
+  assert.deepEqual(m.calls.filter(c => c[0] === 'featureAction'), [['featureAction', 'contests', 'solio', 'seen', { readId: RC }]], '같은 결과는 한 번만');
 });
 
 test('시장 수요의 더 보기는 펼치기만 하고 본 표시를 보내지 않는다(GPT 화면 검수 GG3)', async t => {
@@ -348,13 +356,13 @@ test('AI 직원 판이 바뀌었다는 알림이 오면 정본 방에서 모은 
 /* 계정이 바뀌는 사이의 답(카본 화면 검수 D1). 본체는 부른 때의 계정으로 답하고, 엔진 판 답은 문을 열 때까지 붙잡아 둘 수 있다 */
 async function raceMount(t) {
   const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
-  const { document } = createMiniWindow();
+  const { window, document } = createMiniWindow();
   const { mountSolioDesign } = await import('../renderer/solio-design-view.mjs');
   const host = document.createElement('section');
   document.body.append(host);
   const who = { account: 'acct-1' };
   const data = { 'acct-1': { cs: snap(), feed: feeds() }, 'acct-2': { cs: snap(), feed: {} } };
-  let gate = null, canonChanged = null, collectChanged = null;
+  let gate = null, actGate = null, canonChanged = null, collectChanged = null;
   const calls = [];
   const mine = () => (who.account ? data[who.account] : null);
   const copy = v => JSON.parse(JSON.stringify(v));
@@ -367,13 +375,16 @@ async function raceMount(t) {
       const d = mine(), out = d?.feed[feature] ? copy(d.feed[feature]) : { ok: false, code: d ? 'FAILED' : 'SIGNED_OUT' };
       return gate ? gate.then(() => out) : Promise.resolve(out);
     },
-    featureAction: async (...a) => { calls.push(a); return { ok: true }; },
+    featureAction: async (...a) => { calls.push(a); if (actGate) await actGate; return { ok: true }; },
     onChanged: cb => { collectChanged = cb; return () => {}; },
   };
   const view = mountSolioDesign(host, { canonApi, designApi, collectApi, doc: document });
   t.after(() => view.dispose());
   const hold = () => { let open; gate = new Promise(resolve => { open = resolve; }); return () => { gate = null; open(); }; };
-  return { host, view, who, data, hold, calls, fireCanon: () => canonChanged?.(), fireCollect: () => collectChanged?.() };
+  // 엔진 동작(원문 열기 따위)의 답을 문을 열 때까지 붙잡는다
+  const holdAct = () => { let open; actGate = new Promise(resolve => { open = resolve; }); return () => { actGate = null; open(); }; };
+  const click = el => { assert.ok(el, 'button exists'); el.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); };
+  return { host, view, who, data, hold, holdAct, click, calls, fireCanon: () => canonChanged?.(), fireCollect: () => collectChanged?.() };
 }
 test('오늘이 연 모은 자료의 본 표시는 그 방문에서만 보낸다. 판이 오기 전에 다른 방으로 옮기거나 접었으면 뒤의 그냥 열기에서 보내지 않는다(카본 화면 검수 C3)', async t => {
   const seenOf = m => m.calls.filter(a => a[2] === 'seen').map(a => a[0]).sort();
@@ -465,6 +476,26 @@ test('엔진 판을 읽는 사이 로그인이 풀렸다가 다른 계정이 들
   assert.ok(m.host.textContent.includes('청년 창업 바우처'), '들어온 계정의 판을 다시 읽어 그린다');
 });
 
+test('모은 자료에서 공고 원문을 여는 사이 다른 계정으로 바뀌면 앞 계정의 결과 문구와 본 표시를 남기지 않는다(Opus 대체 최종 검수 F1)', async t => {
+  const m = await raceMount(t);
+  m.data['acct-2'].feed = { contests: contestOnly('청년 창업 바우처') };
+  m.view.show('design-canon');
+  await settle(30);
+  const open = m.holdAct();
+  m.click(m.host.querySelector('.sdz-col-row[data-feature="contests"] .sdz-col-open'));
+  await settle(30);
+  // 원문을 여는 답이 붙잡혀 있는 사이 본체가 다른 계정으로 바뀌었고, 바뀐 계정의 판까지 읽었다
+  m.who.account = 'acct-2';
+  m.fireCanon();
+  await settle(40);
+  assert.ok(m.host.textContent.includes('청년 창업 바우처'), '바뀐 계정의 판이 선다');
+  open();
+  await settle(40);
+  assert.deepEqual(m.calls.filter(a => a[2] === 'open').length, 1);
+  assert.deepEqual(m.calls.filter(a => a[2] === 'seen'), [], '앞 계정의 답으로 바뀐 계정의 공고에 본 표시를 보내지 않는다');
+  assert.ok(!m.host.textContent.includes(COLLECT_TEXT.sourceOpened), '앞 계정의 결과 문구가 남지 않는다');
+});
+
 // Fable 화면 검수 F1, F5: 실제 본체의 정본 판에는 계정 열쇠가 없다. 넘겨받은 계정으로 켜고 끄고 나라를 넣는다
 test('정본 판에 계정 열쇠가 없어도 화면을 세울 때 넘겨받은 계정으로 끄고 다시 켠다(Fable 화면 검수 F1)', async t => {
   const m = await mounted(t);
@@ -497,4 +528,40 @@ test('한 번 열었다 접은 정본 방을 오늘이 다시 열면 옛 판이 
   m.view.show('design-canon', { focus: 'collect:1' });
   await settle(30);
   assert.deepEqual(seenOss(), [{ id: 'r-oss-2' }]);
+});
+
+/* 공고 원문 열기(12-16, desktop/src/notice-link.cjs): 번호 둘만 보내고, 본체가 출처 목록의 도메인인지 본 뒤 기본 브라우저로 연다 */
+test('공고 원문 열기 인자: 본체가 짓는 꼴의 회차와 기록에 있는 https 공고의 번호만 낸다', () => {
+  assert.deepEqual(collectSourceArgs(contests(), PID(0)), { readId: RC, contestId: PID(0) });
+  assert.equal(collectSourceArgs(contests(), 'ffffffffffffffff'), null, '기록에 없는 번호');
+  assert.equal(collectSourceArgs(contests(), 'old'), null, '꼴이 다른 번호');
+  assert.equal(collectSourceArgs({ ...contests(), read: { ...contests().read, id: 'r-contest' } }, PID(0)), null, '꼴이 다른 회차');
+  assert.equal(collectSourceArgs({ ok: true, read: { id: RC, picks: [{ id: PID(9), url: 'http://plain.example/x' }] } }, PID(9)), null, 'https가 아닌 공고');
+  assert.equal(collectSourceArgs({ ok: false, code: 'FAILED' }, PID(0)), null);
+  assert.equal(collectSourceArgs(null, PID(0)), null);
+  assert.equal(collectSourceSay({ ok: true }), COLLECT_TEXT.sourceOpened);
+  assert.equal(collectSourceSay({ ok: false, code: 'OFF_SOURCE' }), COLLECT_TEXT.sourceOff);
+  assert.equal(collectSourceSay({ ok: false, code: 'NOT_FOUND' }), COLLECT_TEXT.sourceGone);
+  assert.equal(collectSourceSay({ ok: false, code: 'AUTH_CHANGED' }), COLLECT_TEXT.accountChanged);
+  for (const r of [{ ok: false, code: 'OPEN_FAILED' }, { ok: false, code: 'NOT_ALLOWED' }, null, 'x']) assert.equal(collectSourceSay(r), COLLECT_TEXT.sourceFailed, JSON.stringify(r));
+  for (const v of [COLLECT_TEXT.sourceOpened, COLLECT_TEXT.sourceOff, COLLECT_TEXT.sourceGone, COLLECT_TEXT.sourceFailed]) assert.ok(!/[·—]/.test(v), v);
+});
+
+test('모은 자료의 공고 원문 열기는 번호 둘을 솔리오 자리로 보내고, 열었으면 결과 한 줄과 본 표시를, 막혔으면 까닭만 남긴다', async t => {
+  const m = await mounted(t);
+  m.view.show('design-canon');
+  await settle(30);
+  m.click(m.q('.sdz-col-row[data-feature="contests"] .sdz-col-open'));
+  await settle(30);
+  const acts = m.calls.filter(c => c[0] === 'featureAction');
+  assert.deepEqual(acts, [['featureAction', 'contests', 'solio', 'open', { readId: RC, contestId: PID(0) }], ['featureAction', 'contests', 'solio', 'seen', { readId: RC }]]);
+  assert.ok(m.qa('.sdz-note').some(n => text(n) === COLLECT_TEXT.sourceOpened), '연 뒤 결과 한 줄');
+
+  const off = await mounted(t, { answer: (f, d, action) => (action === 'open' ? { ok: false, code: 'OFF_SOURCE' } : { ok: true }) });
+  off.view.show('design-canon');
+  await settle(30);
+  off.click(off.q('.sdz-col-row[data-feature="contests"] .sdz-col-open'));
+  await settle(30);
+  assert.deepEqual(off.calls.filter(c => c[0] === 'featureAction').map(c => c[3]), ['open'], '열지 못했으면 본 표시를 보내지 않는다');
+  assert.ok(off.qa('.sdz-note').some(n => text(n) === COLLECT_TEXT.sourceOff));
 });

@@ -8,7 +8,7 @@ export function createContestsView(host, send, doc = host.ownerDocument) {
   const K = createFeatureKit(host, send, doc, {
     keys: (k, sc) => (sc.stage !== 'list' || sc.settingsOpen || !sc.items?.length ? null : k === 'j' ? ['ct-next'] : k === 'k' ? ['ct-prev'] : null),
   });
-  const { el, btn, num, jelly, say, top, link, liveSpot, outLink } = K;
+  const { el, btn, num, jelly, say, top, link, liveSpot } = K;
 
   function header(sc) {
     const right = sc.stage === 'loading' || sc.stage === 'error' ? [] : [
@@ -79,7 +79,8 @@ export function createContestsView(host, send, doc = host.ownerDocument) {
       if (d.draftSummary) s.append(el('p', 'oss-note ct-draftsum', '지원서 초안 요약: ' + d.draftSummary));
       sec.append(s);
     }
-    if (d.url) { const o = el('p', 'ct-out'); o.append(outLink('공고 원문 열기 ›', d.url, 'oss-link')); sec.append(o); }
+    // 원문은 창의 링크로 열리지 않는다(앱 창은 SYNK 주소만 연다). 번호를 보내 본체가 기본 브라우저로 연다
+    if (d.open) { const o = el('p', 'ct-out'); o.append(link('공고 원문 열기', 'ct-open', d.id, !!sc.busy)); sec.append(o); }
     const acts = el('div', 'oss-acts ct-acts');
     if (!d.handoff && sc.tab !== 'hidden') acts.append(btn(`${sc.deptName}에 지원 준비 맡기기`, 'ct-prepare', d.id, 'oss-pill', !!sc.busy));
     acts.append(btn(d.hidden ? '다시 보이기' : '관심 없음', d.hidden ? 'ct-unhide' : 'ct-hide', d.id, 'oss-ghost', !!sc.busy));
