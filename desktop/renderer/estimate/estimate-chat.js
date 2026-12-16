@@ -1200,7 +1200,15 @@ function createShopBook(host) {
   // 단골 메모는 정해진 가벼운 항목만 고른다. 자유 글은 받지 않는다.
   const MEMO = { prefs: ['간단한 안내', '자세한 안내', '포장 최소화', '선물용 포장'], cauts: ['문구 재확인', '시간 재확인', '옵션 재확인', '수량 재확인'] };
   const PAGE = 20;
-  const READS = ['read', 'calc', 'backup', 'inspect', 'quotePdf', 'pricePreview'];
+  const READS = ['read', 'calc', 'backup', 'inspect', 'quotePdf', 'pricePreview', 'trySlot', 'stockNeeds', 'confirmPreview', 'confirmFile'];
+  // 주문 확인서 전용 안내. 여기에 없는 PDF 오류는 견적서와 같은 안내를 쓴다.
+  const CONFIRM_OPS = ['confirmPreview', 'confirmFile'];
+  const CONFIRM_ERR = {
+    QUOTE: '최신 발송 견적 없음 또는 장부 불일치',
+    CONSENT: '대조 확인 체크 필요',
+    PDF_SAVE: '저장 실패 경로와 권한 확인, 파일 열림 또는 공간 부족',
+    PDF_CANCEL: '저장 취소'
+  };
   const gid = 'sbo' + Math.random().toString(36).slice(2, 8);
   let cid = 0;
   let view = null, busy = false, autoTried = false, epoch = 0, backTo = 0;
@@ -1412,7 +1420,7 @@ function createShopBook(host) {
     root.querySelectorAll('button, input, select, textarea').forEach((n) => { n.disabled = true; });
   }
   function freeText() { lockedText.forEach((was, n) => { n.disabled = was; }); lockedText.clear(); }
-  function clean(d, withNote, withPrice) {
+  function clean(d, withNote, withPrice, op) {
     if (!d || typeof d !== 'object' || typeof d.revision !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(String(d.today))) return null;
     // 단골 메모는 메모 보기 응답에서만 받고, 정해진 항목이 아니거나 겹치면 버린다.
     const memoList = (v, list) => (Array.isArray(v) && v.length <= list.length && new Set(v).size === v.length && v.every((x) => list.includes(x)) ? v.slice() : null);
@@ -1440,6 +1448,44 @@ function createShopBook(host) {
       skipped: zero(pp.skipped),
       rows: arr(pp.rows, (r) => obj(r) && Number.isSafeInteger(r.line) && str(r.flavor) && str(r.size) && wonOk(r.base) && Array.isArray(r.extras) && r.extras.every((x) => obj(x) && str(x.name) && wonOk(x.price)))
     } : null;
+    // 영업 시간과 보유 재고는 하나라도 형식이 어긋나면 일부만 쓰지 않고 통째로 막는다. 장부는 그대로 보여 준다.
+    const every = (v, f) => Array.isArray(v) && v.every((x) => f(x));
+    const amountOk = (x) => Number.isFinite(x) && x >= 0;
+    const plan = obj(d.planning), ph = plan ? obj(plan.hours) : null;
+    const hoursOk = !!plan && (plan.hours === null || (!!ph && isTime(ph.open) && isTime(ph.close) && ph.open < ph.close
+      && Number.isInteger(ph.limit) && ph.limit >= 1 && ph.limit <= 9999
+      && every(ph.closed, (x) => Number.isInteger(x) && x >= 0 && x <= 6) && every(ph.holidays, realDate)));
+    const lotsOk = !!plan && every(plan.lots, (l) => obj(l) && str(l.id) && str(l.name) && str(l.unit) && Number.isSafeInteger(l.amount) && l.amount > 0 && (l.expiry === '' || realDate(l.expiry)));
+    const planOk = !!plan && plan.bad === false && hoursOk && lotsOk;
+    const planning = {
+      hours: planOk && ph ? { open: ph.open, close: ph.close, limit: ph.limit, closed: ph.closed.slice(), holidays: ph.holidays.slice() } : null,
+      lots: planOk ? plan.lots.map((l) => ({ id: l.id, name: l.name, unit: l.unit, amount: l.amount, expiry: l.expiry })) : [],
+      bad: !planOk
+    };
+    // 일정 확인, 재료 계산, 확인서 미리보기는 각각 그 요청의 응답에서만 받는다.
+    const sl = op === 'trySlot' ? obj(d.slot) : null;
+    const slot = sl && typeof sl.ok === 'boolean' && every(sl.reasons, str) && every(sl.clashes, Number.isSafeInteger) && every(sl.overdue, Number.isSafeInteger) ? {
+      ok: sl.ok, reasons: sl.reasons.slice(), clashes: sl.clashes.slice(), overdue: sl.overdue.slice(),
+      choices: arr(sl.choices, (c) => obj(c) && realDate(c.day) && isTime(c.time) && isTime(c.startTime)),
+      used: zero(sl.used), limit: zero(sl.limit)
+    } : null;
+    const st = op === 'stockNeeds' ? obj(d.stockPlan) : null;
+    const stockPlan = st && every(st.rows, (r) => obj(r) && str(r.name) && str(r.unit) && [r.need, r.stock, r.used, r.short, r.expired].every(amountOk) && (r.firstShort === '' || realDate(r.firstShort)))
+      && every(st.missing, Number.isSafeInteger) && every(st.overdue, Number.isSafeInteger) && every(st.expiredIds, str) && every(st.unknownIds, str) ? {
+      rows: st.rows.slice(), missing: st.missing.slice(), overdue: st.overdue.slice(), expiredIds: st.expiredIds.slice(), unknownIds: st.unknownIds.slice()
+    } : null;
+    const cs = op === 'confirmPreview' ? obj(d.confirmSheet) : null, cf = cs ? obj(cs.fields) : null;
+    const confirmSheet = cs && cf && Number.isSafeInteger(cs.number) && Number.isSafeInteger(cs.seq) && realDate(cs.day) && isTime(cs.time)
+      && str(cs.flavor) && str(cs.size) && Number.isSafeInteger(cs.count) && every(cs.extras, str) && typeof cs.lettering === 'boolean'
+      && [cf.place, cf.design, cf.policy, cf.letter].every(str) && wonOk(cs.total)
+      && (cs.received === null || Number.isSafeInteger(cs.received)) && (cs.balance === null || Number.isSafeInteger(cs.balance))
+      && every(cs.diff, (x) => obj(x) && str(x.key)) ? {
+      number: cs.number, seq: cs.seq, day: cs.day, time: cs.time, flavor: cs.flavor, size: cs.size, count: cs.count,
+      extras: cs.extras.slice(), lettering: cs.lettering,
+      fields: { place: cf.place, design: cf.design, policy: cf.policy, letter: cf.letter },
+      total: cs.total, received: cs.received, balance: cs.balance,
+      diff: cs.diff.map((x) => ({ key: x.key, before: x.before, after: x.after }))
+    } : null;
     // 공방 작업 계산이 실패하면 work는 null로 오고, 기존 화면은 그대로 쓴다.
     const w = obj(d.work);
     const work = w ? {
@@ -1466,7 +1512,7 @@ function createShopBook(host) {
       custom: Object.fromEntries(['menus', 'addons', 'menuFirst', 'menuLast', 'addonFirst', 'addonLast'].map((k) => [k, arr(custom[k], str)])),
       empty: d.empty === true, estimate: obj(d.estimate), recovery: obj(d.recovery), work,
       serviceNote: sp && sc ? { preferences: sp, cautions: sc } : null,
-      growth, pricePreview
+      growth, pricePreview, planning, slot, stockPlan, confirmSheet
     };
   }
   function wipe() {
@@ -1538,7 +1584,7 @@ function createShopBook(host) {
   }
   function fail(res, op) {
     const code = res && res.code;
-    const msg = (op === 'quotePdf' && priceDesk.pdfErr[code]) || (OP_ERR[op] && OP_ERR[op][code]) || ERR[code] || (res && typeof res.message === 'string' && res.message) || ERR.STORE;
+    const msg = (CONFIRM_OPS.includes(op) && CONFIRM_ERR[code]) || ((op === 'quotePdf' || CONFIRM_OPS.includes(op)) && priceDesk.pdfErr[code]) || (OP_ERR[op] && OP_ERR[op][code]) || ERR[code] || (res && typeof res.message === 'string' && res.message) || ERR.STORE;
     // 끊긴 세션은 전부 비우고 자동 재조회를 막는다. 새로 읽기는 새로고침 버튼으로만 한다.
     if (code === 'AUTH_CHANGED') { wipe(); autoTried = true; }
     // 실패한 요청의 확인창은 서버와 어긋난 값일 수 있으니 닫고, 다시 열 때 최신 값으로 확인받는다.
@@ -1554,6 +1600,8 @@ function createShopBook(host) {
     // 입력이나 파일 문제는 다시 읽어도 풀리지 않으므로 새로고침을 권하지 않는다. 스스로 취소한 백업은 오류로 강조하지 않는다.
     say(msg, code !== 'BACKUP_CANCEL' && code !== 'PDF_CANCEL', !['VALUE', 'CONSENT', 'FULL', 'RATE', 'NO_PRICE', 'OPTION', 'QUOTE', 'BACKUP_OPEN', 'BACKUP_SAVE', 'BACKUP_CANCEL', 'EXPIRED', 'PDF_CANCEL', 'PDF_LOGO', 'PDF_INPUT', 'PDF_SAVE'].includes(code) || (['starter', 'priceBatch'].includes(op) && code === 'RATE'));
   }
+  // 장부 조회가 성공할 때마다 올라가며, 확인서 미리보기와 대조 동의를 새로 받게 하는 기준이다.
+  let readTurn = 0;
   async function run(input, done, auto) {
     if (disposed) { dispose(); return; }
     if (busy) { say(T.busy); return; }
@@ -1568,13 +1616,15 @@ function createShopBook(host) {
     try { res = await call('shopBook', input); } catch (e) { res = null; }
     busy = false; root.removeAttribute('aria-busy'); holdSource(false); freeText();
     if (disposed) { dispose(); return; }
-    const data = res && res.ok === true ? clean(res.data, input.op === 'recall', input.op === 'pricePreview') : null;
+    const data = res && res.ok === true ? clean(res.data, input.op === 'recall', input.op === 'pricePreview', input.op) : null;
+    // 같은 판을 다시 읽었거나 자동으로 읽은 경우도 모두 센다.
+    if (data && input.op === 'read') readTurn += 1;
     if (ep !== epoch) {
       // reset·invalidate 뒤 늦은 응답은 성공 안내·발급 코드·실패 처리를 모두 버린다. 계정이 바뀐 응답만은 epoch와 무관하게 개인 내용을 모두 비운다.
       if (res && res.ok === false && res.code === 'AUTH_CHANGED') { fail(res); renderAll(); return; }
       // 비워지지 않은 같은 회원 화면이면 최신 보기만 조용히 받고, 무효화된 첫 자동 조회는 자동 조회 기회를 한 번 되살려 다시 읽는다.
       // 늦게 온 견적 결과와 복구 토큰은 화면에 남기지 않는다.
-      if (view && data) { followToday(data); view = { ...data, estimate: null, recovery: null, serviceNote: null, pricePreview: null }; pendDel = pendForget = pendSample = ask = null; if (preview && preview.rev !== view.revision) preview = null; dropStaleEdit(); }
+      if (view && data) { followToday(data); view = { ...data, estimate: null, recovery: null, serviceNote: null, pricePreview: null, slot: null, stockPlan: null, confirmSheet: null }; pendDel = pendForget = pendSample = ask = null; if (preview && preview.rev !== view.revision) preview = null; dropStaleEdit(); }
       else if (auto && !view) autoTried = false;
       renderAll(); reload(); return;
     }
@@ -1583,8 +1633,8 @@ function createShopBook(host) {
     if (preview && preview.rev !== view.revision) preview = null;
     if (!READS.includes(input.op)) dropCode();
     if (done) done();
-    // 가격표 미리보기는 성공 콜백에서만 쓰고 화면 값에는 남기지 않는다.
-    if (view) view.pricePreview = null;
+    // 가격표 미리보기, 일정 확인, 재료 계산, 확인서 미리보기는 성공 콜백에서만 쓰고 화면 값에는 남기지 않는다.
+    if (view) { view.pricePreview = null; view.slot = null; view.stockPlan = null; view.confirmSheet = null; }
     const lost = dropStaleEdit();
     renderAll();
     if (lost) { dropCode(); say(ERR.STALE, true, true); focusStatus(); }
@@ -6456,13 +6506,1014 @@ function createCloseDesk() {
     });
   });
 
+  function createSlotDesk() {
+    const BAD = '데이터 오류로 저장과 계산을 멈췄습니다 기존 장부는 유지됩니다';
+    const NEED = '영업 시간과 최대 수량을 설정해 주세요';
+    const MOVED = '내용이 바뀌었습니다 다시 시도해 주세요';
+    const WEEK = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+    const WHY = {
+      closed: '휴무일',
+      hours: '제작이나 픽업이 영업 밖',
+      past: '제작 시작 경과',
+      limit: '하루 최대 초과',
+      busy: '기존 미완료와 겹침',
+      overdue: '이전 미완료로 보류',
+      missing: '영업 설정 없음',
+      uncertain: '당일 기존 일정 겹침이나 영업 밖 또는 제작 시작 건이 있어 현황 확인 필요'
+    };
+    const WHY_KEYS = Object.keys(WHY);
+    let base = null, offDays = [], result = null, drawn = null, later = null;
+
+    const [sec, pane] = section('sptime', '제작 일정 확인');
+    sec.classList.add('sptime');
+    root.insertBefore(sec, secBook);
+
+    function live(cls) {
+      const p = note('', 'sbo-note sptime-msg' + (cls ? ' ' + cls : ''));
+      p.setAttribute('role', 'status');
+      p.setAttribute('aria-live', 'polite');
+      p.tabIndex = -1;
+      return p;
+    }
+    function group(title, ...kids) {
+      const f = mk('fieldset', 'sptime-set');
+      f.append(mk('legend', 'sptime-legend', title), ...kids);
+      return f;
+    }
+    function onEnter(n, fn) {
+      on(n, 'keydown', (e) => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        fn();
+      });
+    }
+
+    const gate = live('sptime-gate');
+    const fold = mk('details', 'sptime-fold');
+    const foldSum = mk('summary', 'sptime-sum');
+    const foldState = mk('span', 'sptime-state');
+    foldSum.append(mk('span', 'sptime-name', '영업 시간과 휴무'), foldState);
+
+    const openIn = field('input', 'time'), closeIn = field('input', 'time'), limitIn = num(1, 9999);
+    const weekChecks = WEEK.map((name) => check(name));
+    const weekBoxes = weekChecks.map((c) => c[1]);
+    const weekGrid = mk('div', 'sptime-week');
+    weekGrid.append(...weekChecks.map((c) => c[0]));
+    const holIn = field('input', 'date');
+    holIn.min = '2000-01-01';
+    holIn.max = '2099-12-31';
+    const addBtn = mkBtn('휴무일 추가');
+    const addRow = mk('div', 'sptime-add');
+    addRow.append(lab('날짜 선택', holIn), addBtn);
+    const holList = mk('ul', 'sptime-days');
+    const saveBtn = mkBtn('영업 설정 저장'), undoBtn = mkBtn('취소');
+
+    const times = mk('div', 'sptime-pair');
+    times.append(lab('영업 시작', openIn), lab('영업 종료', closeIn));
+    const colA = mk('div', 'sptime-col'), colB = mk('div', 'sptime-col');
+    colA.append(
+      times,
+      note('같은 날 단일 영업 시간만 설정합니다'),
+      lab('하루 최대 수량', limitIn),
+      note('최대 수량은 픽업일 기준 완료 포함 취소 제외입니다')
+    );
+    colB.append(
+      group('정기 휴무', weekGrid),
+      group('임시 휴무일', addRow, holList, note('임시 휴무일은 최대 90일입니다'))
+    );
+    const setGrid = mk('div', 'sptime-two');
+    setGrid.append(colA, colB);
+    const setBody = mk('div', 'sptime-body');
+    setBody.append(setGrid, note('이 PC 전용이며 백업과 타 계정에는 빠집니다'), acts(saveBtn, undoBtn));
+    fold.append(foldSum, setBody);
+    const hMsg = live();
+
+    const qDay = field('input', 'date'), qTime = field('input', 'time'), qCount = num(1, 999), qMin = num(1, 1440);
+    qDay.max = '2099-12-31';
+    const askForm = mk('div', 'sptime-form');
+    askForm.append(lab('픽업 날짜', qDay), lab('픽업 시각', qTime), lab('주문 수량', qCount), lab('총 제작 시간(분)', qMin));
+    const askBtn = mkBtn('일정 확인', 'sbo-primary');
+    const holdNote = note('', 'sbo-note sptime-msg');
+    holdNote.id = `${gid}-sptime-hold`;
+    askBtn.setAttribute('aria-describedby', holdNote.id);
+    const qMsg = live();
+
+    const verdict = mk('h4', 'sptime-verdict');
+    const pickupAt = (day, time) => { const s = mk('span', 'sptime-at'); s.append(mk('span', 'sptime-date', shortDay(day)), ' ', mk('span', 'sptime-hour', time), ' 픽업'); return s; };
+    verdict.tabIndex = -1;
+    const askLine = mk('p', 'sptime-ask'), usedLine = mk('p', 'sptime-used');
+    const facts = mk('div', 'sptime-facts'), alts = mk('div', 'sptime-alts');
+    const left = mk('div', 'sptime-col'), right = mk('div', 'sptime-col');
+    left.append(verdict, askLine, usedLine, facts, alts);
+    const out = field('textarea');
+    out.readOnly = true;
+    out.classList.add('sptime-out');
+    const copyBtn = mkBtn('답장 문구 복사'), copyMsg = live();
+    out.setAttribute('aria-label', '답장 문구');
+    const outFold = mk('details', 'sptime-more');
+    outFold.append(mk('summary', '', '답장 문구'), out);
+    right.append(outFold, acts(copyBtn), copyMsg);
+    const outBox = mk('div', 'sptime-two sptime-result');
+    outBox.hidden = true;
+    outBox.append(left, right);
+
+    pane.append(
+      gate, fold, hMsg, askForm,
+      note('제작 시간은 개당이 아닌 주문 전체 분 기준입니다'),
+      acts(askBtn), holdNote, qMsg, outBox,
+      note('참고용이며 자동 예약과 발송은 안 합니다')
+    );
+
+    function shortDay(day) {
+      const [, m, d] = String(day).split('-').map(Number);
+      return `${m}월 ${d}일`;
+    }
+    function longDay(day) {
+      const [y, m, d] = String(day).split('-').map(Number);
+      return `${y}년 ${m}월 ${d}일 ${WEEK[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}`;
+    }
+    function numbers(list) {
+      const more = list.length > PAGE ? ` 외 ${list.length - PAGE}건` : '';
+      return list.slice(0, PAGE).join(', ') + more;
+    }
+    function keyOf(h) {
+      return JSON.stringify(h
+        ? [h.open, h.close, String(h.limit), [...h.closed].sort(), [...h.holidays].sort()]
+        : ['', '', '', [], []]);
+    }
+    const closedDays = () => weekBoxes.map((b, i) => (b.checked ? i : -1)).filter((i) => i >= 0);
+    const draftKey = () => JSON.stringify([openIn.value, closeIn.value, limitIn.value.trim(), closedDays(), offDays]);
+    const isDirty = () => base !== null && (draftKey() !== base || holIn.value !== '' || !!holIn.validity?.badInput);
+    function savedHours() {
+      const p = view && view.planning;
+      return p && p.bad !== true && p.hours ? p.hours : null;
+    }
+    function putHours(h) {
+      openIn.value = h ? h.open : '';
+      closeIn.value = h ? h.close : '';
+      limitIn.value = h ? String(h.limit) : '';
+      weekBoxes.forEach((b, i) => { b.checked = !!h && h.closed.includes(i); });
+      offDays = h ? [...h.holidays].sort() : [];
+      holIn.value = '';
+      base = keyOf(h);
+    }
+    function refuse(box, text, target) {
+      box.textContent = text;
+      if (target && !target.disabled) target.focus();
+      return false;
+    }
+    const idle = () => !busy && !disposed && !!view;
+
+    function addDay() {
+      if (!idle()) return false;
+      const day = holIn.value;
+      if (!realDate(day)) return refuse(hMsg, '올바른 날짜를 입력해 주세요', holIn);
+      if (offDays.includes(day)) return refuse(hMsg, '중복된 날짜입니다', holIn);
+      if (offDays.length >= 90) return refuse(hMsg, '임시 휴무일 90일 초과', holIn);
+      offDays = [...offDays, day].sort();
+      holIn.value = '';
+      hMsg.textContent = '';
+      paint();
+      holIn.focus();
+      return true;
+    }
+    function dropDay(day) {
+      if (!idle()) return;
+      const at = offDays.indexOf(day);
+      offDays = offDays.filter((d) => d !== day);
+      hMsg.textContent = '';
+      paint();
+      const rest = holList.querySelectorAll('button');
+      const next = rest[Math.min(at, rest.length - 1)] || holIn;
+      if (!next.disabled) next.focus();
+    }
+    function saveHours() {
+      if (!idle() || !isDirty()) return;
+      if (holIn.validity?.badInput) { refuse(hMsg, '올바른 날짜를 입력해 주세요', holIn); return; }
+      if (holIn.value && !addDay()) return;
+      const open = openIn.value, close = closeIn.value, limit = intIn(limitIn.value, 1, 9999);
+      if (!isTime(open)) { refuse(hMsg, NEED, openIn); return; }
+      if (!isTime(close)) { refuse(hMsg, NEED, closeIn); return; }
+      if (close <= open) { refuse(hMsg, '종료는 시작보다 늦어야 합니다', closeIn); return; }
+      if (limit === null) { refuse(hMsg, '최대 수량은 1부터 9999 정수입니다', limitIn); return; }
+      hMsg.textContent = '';
+      const hours = { open, close, limit, closed: closedDays(), holidays: offDays.slice() };
+      run({ op: 'setHours', revision: view.revision, hours }, () => {
+        const h = savedHours();
+        putHours(h);
+        if (!h) return;
+        hMsg.textContent = '영업 설정을 저장했습니다';
+        fold.open = false;
+        later = () => hMsg.focus();
+      });
+    }
+    function undoHours() {
+      if (!idle()) return;
+      putHours(savedHours());
+      hMsg.textContent = '';
+      paint();
+      foldSum.focus();
+    }
+
+    function readSlot(req) {
+      const s = view && view.slot;
+      if (!s || typeof s.ok !== 'boolean' || !Array.isArray(s.reasons)) return null;
+      if (!s.reasons.every((r) => WHY_KEYS.includes(r)) || s.ok !== (s.reasons.length === 0)) return null;
+      const ints = (v) => (Array.isArray(v) ? v.filter(Number.isInteger) : []);
+      const amount = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
+      const slot = {
+        ok: s.ok,
+        reasons: s.reasons.slice(),
+        clashes: ints(s.clashes),
+        overdue: ints(s.overdue),
+        used: amount(s.used),
+        limit: amount(s.limit),
+        choices: (Array.isArray(s.choices) ? s.choices : [])
+          .filter((c) => c && realDate(c.day) && isTime(c.time) && isTime(c.startTime))
+          .slice(0, 3)
+          .map((c) => ({ day: c.day, time: c.time, startTime: c.startTime }))
+      };
+      return { req, slot, turn: readTurn, rev: view.revision, today: view.today, sig: JSON.stringify([req, slot, view.today]) };
+    }
+    const onHold = (s) => s.reasons.includes('overdue') || s.reasons.includes('uncertain');
+    // 문의 수량만으로 하루 최대를 넘으면 어느 날짜로도 받을 수 없다.
+    const overMax = ({ req, slot }) => slot.limit > 0 && req.count > slot.limit;
+    function replyOf({ req, slot }) {
+      const head = `문의하신 ${shortDay(req.day)} ${req.time} 픽업은`;
+      if (slot.ok) return `${head} 제작 가능합니다\n확정을 원하시면 답장해 주세요`;
+      if (onHold(slot) || slot.reasons.includes('missing')) return '';
+      if (overMax({ req, slot })) return `${head} 주문 수량 ${req.count}개가 하루 최대 수량 ${slot.limit}개를 초과하여 접수가 어렵습니다\n수량을 조정해 다시 문의해 주세요`;
+      if (!slot.choices.length) return `${head} 접수가 어렵고 일주일 안에 대체 시간이 없습니다\n다른 날짜로 문의해 주세요`;
+      const lines = slot.choices.map((c) => `${shortDay(c.day)} ${c.time} 픽업`);
+      return `${head} 접수가 어렵습니다\n아래 가능 시간 중 선택해 답장해 주세요\n\n${lines.join('\n')}`;
+    }
+    function askSlot() {
+      if (!idle() || !savedHours() || isDirty()) return;
+      const day = qDay.value, time = qTime.value;
+      const count = intIn(qCount.value, 1, 999), minutes = intIn(qMin.value, 1, 1440);
+      if (!realDate(day)) { refuse(qMsg, '날짜와 시각을 입력해 주세요', qDay); return; }
+      if (!isTime(time)) { refuse(qMsg, '날짜와 시각을 입력해 주세요', qTime); return; }
+      if (count === null) { refuse(qMsg, '수량은 1부터 999 정수입니다', qCount); return; }
+      if (minutes === null) { refuse(qMsg, '제작 시간은 1분부터 1440분입니다', qMin); return; }
+      const req = { day, time, count, minutes };
+      outFold.open = false;
+      result = null;
+      qMsg.textContent = '';
+      paint();
+      run({ op: 'trySlot', revision: view.revision, ...req }, () => {
+        result = readSlot(req);
+        if (!result) qMsg.textContent = MOVED;
+        later = () => (result ? verdict : qMsg).focus();
+      });
+    }
+    function copyReply() {
+      if (!idle() || !result || !out.value || isDirty()) return;
+      const old = result;
+      qMsg.textContent = '';
+      copyMsg.textContent = '';
+      run({ op: 'trySlot', revision: view.revision, ...old.req }, () => {
+        const fresh = readSlot(old.req);
+        result = fresh;
+        if (fresh && fresh.sig === old.sig) { later = () => sendOut(fresh); return; }
+        qMsg.textContent = MOVED;
+        later = () => (result ? verdict : qMsg).focus();
+      });
+    }
+    function sendOut(mark) {
+      if (result !== mark || !out.value) return;
+      const text = out.value;
+      const current = () => !disposed && result === mark;
+      const done = () => { if (current()) copyMsg.textContent = '답장 문구를 복사했습니다 직접 붙여넣어 보내 주세요'; };
+      const manual = () => {
+        if (!current()) return;
+        let copied = false;
+        outFold.open = true;
+        out.focus();
+        out.select();
+        try { copied = document.execCommand('copy') === true; } catch (e) { copied = false; }
+        if (copied) done(); else copyMsg.textContent = '답장 문구를 직접 복사해 주세요';
+      };
+      if (!copyBtn.disabled) copyBtn.focus();
+      const clip = navigator.clipboard;
+      if (!clip || typeof clip.writeText !== 'function') { manual(); return; }
+      try { clip.writeText(text).then(done, manual); } catch (e) { manual(); }
+    }
+
+    function drawDays(off) {
+      const key = offDays.join();
+      if (holList.dataset.key !== key) {
+        holList.dataset.key = key;
+        holList.replaceChildren(...offDays.map((day) => {
+          const li = mk('li', 'sptime-day'), b = mkBtn('휴무일 빼기');
+          b.setAttribute('aria-label', `${longDay(day)} 휴무일 빼기`);
+          tap(b, () => dropDay(day));
+          li.append(mk('span', '', longDay(day)), b);
+          return li;
+        }));
+      }
+      holList.hidden = !offDays.length;
+      holList.querySelectorAll('button').forEach((b) => { b.disabled = off; });
+    }
+    function drawResult(off) {
+      outBox.hidden = !result;
+      if (drawn !== result) {
+        drawn = result;
+        [verdict, askLine, usedLine, copyMsg].forEach((n) => { n.textContent = ''; });
+        facts.replaceChildren();
+        alts.replaceChildren();
+        out.value = '';
+        if (result) {
+          const { req, slot } = result;
+          verdict.textContent = slot.ok ? '접수 가능' : onHold(slot) ? '현황 확인' : '접수 불가';
+          outBox.classList.toggle('sptime-no', !slot.ok && !onHold(slot));
+          if (askForm.parentNode && askForm.previousElementSibling !== outBox) askForm.before?.(outBox);
+          for (const m of fold.parentNode?.querySelectorAll?.('.sptime-msg') || []) {
+            if (m !== gate && m !== holdNote && !outBox.contains(m) && /저장/.test(m.textContent) && !/못|실패|오류/.test(m.textContent)) m.textContent = '';
+          }
+          globalThis.requestAnimationFrame?.(() => { if (!askForm.contains(document.activeElement)) outBox.scrollIntoView?.({ block: 'nearest' }); });
+          askLine.replaceChildren(pickupAt(req.day, req.time), ' ', mk('span', 'sptime-load', `${req.count}개 ${req.minutes}분`));
+          usedLine.textContent = `당일 ${slot.used}개 (최대 ${slot.limit}개)`;
+          if (slot.reasons.length) {
+            const ul = mk('ul', 'sptime-why');
+            ul.append(...slot.reasons.map((r) => mk('li', '', WHY[r])));
+            facts.append(ul);
+          }
+          if (slot.clashes.length) facts.append(mk('p', 'sptime-fact', `겹치는 주문 ${numbers(slot.clashes)}`));
+          if (slot.overdue.length) facts.append(mk('p', 'sptime-fact', `이전 미완료 ${numbers(slot.overdue)}`));
+          if (slot.choices.length) {
+            const ol = mk('ol', 'sptime-choices');
+            ol.append(...slot.choices.map((c, i) => {
+              const li = mk('li', ''), same = i > 0 && slot.choices[i - 1].day === c.day;
+              li.append(mk('span', 'sptime-date', same ? '' : shortDay(c.day)), ' ', mk('span', 'sptime-hour', c.time), ' ', mk('span', 'sptime-start', `시작 ${c.startTime}`));
+              return li;
+            }));
+            alts.append(mk('h5', 'sptime-sub', '대체 가능 시간'), ol);
+          } else if (!slot.ok && !onHold(slot) && !slot.reasons.includes('missing')) {
+            if (overMax(result)) alts.append(mk('p', 'sptime-fact', '주문 수량이 하루 최대 수량을 초과합니다 수량을 조정해 주세요'));
+            else alts.append(mk('h5', 'sptime-sub', '대체 가능 시간'), mk('p', 'sptime-fact', '7일 안에 빈 시간이 없습니다'));
+          }
+          const text = replyOf(result);
+          out.value = text;
+          out.rows = Math.max(3, text.split('\n').length + 1);
+        }
+        facts.hidden = !facts.childNodes.length;
+        alts.hidden = !alts.childNodes.length;
+        right.hidden = !out.value;
+      }
+      copyBtn.disabled = off || !out.value;
+    }
+    function paint() {
+      const plan = view ? view.planning : null;
+      const broken = !!view && (!plan || plan.bad === true);
+      const saved = savedHours();
+      if (view && keyOf(saved) !== base) {
+        const lost = isDirty();
+        putHours(saved);
+        if (lost) hMsg.textContent = MOVED;
+      }
+      const dirty = isDirty();
+      if (result && (!saved || dirty || result.turn !== readTurn || result.rev !== view.revision || result.today !== view.today)) {
+        result = null;
+        qMsg.textContent = view && !dirty ? MOVED : '';
+      }
+      const off = !view || broken || !!busy || disposed;
+      [openIn, closeIn, limitIn, holIn, addBtn, undoBtn, qDay, qTime, qCount, qMin, ...weekBoxes].forEach((n) => { n.disabled = off; });
+      saveBtn.disabled = off || !dirty;
+      undoBtn.hidden = !dirty;
+      askBtn.disabled = off || !saved || dirty;
+      qDay.min = view ? view.today : '2000-01-01';
+      gate.textContent = broken ? BAD : view && !saved ? NEED : '';
+      foldState.textContent = saved ? `${saved.open}부터 ${saved.close}까지 최대 ${saved.limit}개` : view && !broken ? WHY.missing : '';
+      holdNote.textContent = view && !broken && dirty ? '영업 설정 저장 후 다시 시도해 주세요' : '';
+      drawDays(off);
+      drawResult(off);
+    }
+    function render() {
+      paint();
+      if (!later || busy || disposed) return;
+      const next = later;
+      later = null;
+      next();
+    }
+    function wipe() {
+      later = null;
+      result = null;
+      putHours(null);
+      base = null;
+      [qDay, qTime, qCount, qMin].forEach((n) => { n.value = ''; });
+      [gate, hMsg, holdNote, qMsg, copyMsg].forEach((n) => { n.textContent = ''; });
+      fold.open = false;
+      paint();
+    }
+
+    const onDraft = () => { hMsg.textContent = ''; paint(); };
+    const onAsk = () => { qMsg.textContent = ''; result = null; paint(); };
+    [openIn, closeIn, limitIn, holIn].forEach((n) => on(n, 'input', onDraft));
+    weekBoxes.forEach((n) => on(n, 'change', onDraft));
+    [qDay, qTime, qCount, qMin].forEach((n) => { on(n, 'input', onAsk); onEnter(n, askSlot); });
+    [openIn, closeIn, limitIn].forEach((n) => onEnter(n, saveHours));
+    onEnter(holIn, addDay);
+    on(addBtn, 'click', addDay);
+    on(saveBtn, 'click', saveHours);
+    on(undoBtn, 'click', undoHours);
+    on(askBtn, 'click', askSlot);
+    on(copyBtn, 'click', copyReply);
+
+    return {render,wipe,open:()=>sec.open};
+  }
+
+  function createStockDesk() {
+    const [sec, pane] = section('splots', '보유 재고 관리');
+    sec.classList.add('splots');
+    root.insertBefore(sec, secBook);
+    const MAXLOT = 300;
+    let editId = '', editSig = '', okRev = '', pendGone = '', goneRev = '', sheet = null, wantFocus = '';
+    const localDay = () => { const t = new Date(); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; };
+    const fmt = (n) => n.toLocaleString('ko-KR');
+    const nums = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => Number.isSafeInteger(x) && x > 0))].sort((a, b) => a - b) : []);
+    const strs = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x) : []);
+    const sigOfLot = (l) => [l.name, l.unit, l.amount, l.expiry].join('\n');
+    function dayText(s) {
+      const [y, m, d] = String(s).split('-').map(Number);
+      return `${view && y !== Number(view.today.slice(0, 4)) ? `${y}년 ` : ''}${m}월 ${d}일`;
+    }
+    function planning() {
+      const p = view && view.planning && typeof view.planning === 'object' && !Array.isArray(view.planning) ? view.planning : null;
+      if (!p) return null;
+      const raw = Array.isArray(p.lots) ? p.lots : [];
+      const lots = raw.filter((l) => l && typeof l.id === 'string' && l.id && typeof l.name === 'string' && typeof l.unit === 'string' && Number.isSafeInteger(l.amount) && l.amount > 0 && l.amount <= 99999999 && (l.expiry === '' || realDate(l.expiry)));
+      return { bad: p.bad === true || !Array.isArray(p.lots) || lots.length !== raw.length, lots };
+    }
+    const usable = () => { const p = planning(); return view && p && !p.bad ? p : null; };
+    function clashOf(lots, rows) {
+      const m = new Map();
+      [...lots, ...rows].forEach((x) => { if (!m.has(x.name)) m.set(x.name, new Set()); m.get(x.name).add(x.unit); });
+      return new Map([...m].filter(([, u]) => u.size > 1).map(([n, u]) => [n, [...u].sort()]));
+    }
+    const clashText = (c) => [...c].map(([n, u]) => `${n} 단위 ${u.join(', ')} 불일치 확인 필요`);
+    function warnsOf(s, clash) {
+      const w = [];
+      if (s.missing.length) w.push(`배합 누락 주문 ${s.missing.join(', ')}`);
+      if (s.overdue.length) w.push(`오늘 전 미완료 주문 ${s.overdue.join(', ')} 계산 제외`);
+      if (s.expired) w.push(`만료 재고 ${s.expired}건`);
+      if (s.unknown) w.push(`기한 미입력 제외 ${s.unknown}건`);
+      return w.concat(clashText(clash));
+    }
+    const live = (s) => !!s && !!view && s.turn === readTurn && s.rev === view.revision && s.today === view.today && s.local === localDay() && s.day === needDay.value;
+    function cell(tag, label, text, cls) { const c = mk(tag, cls || '', text); if (label) c.dataset.label = label; if (tag === 'th') c.scope = 'row'; return c; }
+    function table(cols, body, right) {
+      const t = mk('table', 'splots-tbl'), h = mk('thead'), r = mk('tr');
+      cols.forEach((c, i) => { const th = mk('th', right.includes(i) ? 'splots-n' : '', c); th.scope = 'col'; r.append(th); });
+      h.append(r); t.append(h, body);
+      return t;
+    }
+    function opts(sel, list) {
+      const key = JSON.stringify(list);
+      if (sel.dataset.key === key) return;
+      const keep = sel.value;
+      sel.replaceChildren(mk('option', '', ''), ...list.map((x) => { const o = mk('option', '', x); o.value = x; return o; }));
+      sel.dataset.key = key;
+      sel.value = list.includes(keep) ? keep : '';
+    }
+
+    const msg = mk('p', 'splots-msg');
+    msg.setAttribute('role', 'status'); msg.setAttribute('aria-live', 'polite'); msg.tabIndex = -1;
+    function tell(text, err) { msg.textContent = text || ''; msg.classList.toggle('splots-err', !!err && !!text); }
+    const badNote = note('데이터 오류로 저장과 계산을 멈췄습니다 기존 장부는 유지됩니다', 'sbo-note splots-bad');
+    badNote.setAttribute('role', 'alert'); badNote.hidden = true;
+    const lead = mk('div', 'splots-lead');
+    lead.append(note('이 PC 전용이며 백업과 타 계정에는 빠집니다'), note('자동 발송과 발주는 없으며 복사해 전달합니다'));
+
+    const hLots = mk('h3', 'splots-h', '보유 재고 목록'); hLots.tabIndex = -1;
+    const lotWarn = mk('ul', 'splots-warn'), lotBox = mk('div', 'splots-table');
+    const nameIn = field('select'), unitIn = field('select'), amtIn = field('input', 'text'), expIn = field('input', 'date');
+    amtIn.inputMode = 'numeric'; amtIn.autocomplete = 'off'; amtIn.spellcheck = false;
+    expIn.min = '2000-01-01'; expIn.max = '2099-12-31';
+    const [okLab, okBox] = check('현재 재고를 확인했습니다');
+    const saveBtn = mkBtn('재고 추가', 'sbo-primary'), stopBtn = mkBtn('취소');
+    const fullNote = note('최대 300개 초과', 'sbo-note splots-warnline'); fullNote.hidden = true;
+    const fields = mk('div', 'splots-fields');
+    fields.append(lab('재료', nameIn), lab('수량', amtIn), lab('단위', unitIn), lab('소비기한', expIn));
+    const lotHelp = mk('details', 'splots-more');
+    lotHelp.append(mk('summary', '', '더보기'), note('항목별 수동 관리 최대 300개입니다'), note('기한을 비우면 보관량에 남고 부족 계산에서 빠집니다'));
+    const form = mk('div', 'splots-form');
+    form.append(fields, okLab, fullNote, acts(saveBtn, stopBtn), lotHelp);
+    const [goneLab, goneChk] = check('선택한 재고 삭제를 확인했습니다 복구 불가합니다');
+    const goneYes = mkBtn('재고 삭제', 'sbo-danger'), goneNo = mkBtn('취소');
+    const gonePanel = mk('div', 'sbo-confirm splots-gone');
+    gonePanel.setAttribute('role', 'group'); gonePanel.setAttribute('aria-label', '재고 삭제');
+    gonePanel.append(goneLab, acts(goneNo, goneYes));
+
+    const needBox = mk('details', 'splots-need'), needSum = mk('summary', 'splots-h', '재료 필요량과 발주'), needBody = mk('div', 'splots-body');
+    needBox.open = true;
+    const needDay = field('input', 'date'), calcBtn = mkBtn('재료 계산', 'sbo-primary');
+    let dayInit = false;
+    const pick = mk('div', 'splots-pick'); pick.append(lab('기준 제작일', needDay), calcBtn);
+    const needHelp = mk('details', 'splots-more');
+    needHelp.append(mk('summary', '', '더보기'), note('오늘부터 기준일 누적 필요량입니다'), note('단위 변환 없고 기한 당일까지 사용합니다'), note('등록 재고는 만료와 미입력 포함입니다'), note('자동 발주 없이 복사해 주문합니다'));
+    const planWrap = mk('div', 'splots-plan'), planHead = mk('h4', 'splots-sub', '기간별 재료 필요량');
+    planHead.tabIndex = -1; planWrap.hidden = true;
+    const planWarn = mk('ul', 'splots-warn'), planBox = mk('div', 'splots-table'), planEnd = mk('p', 'splots-empty');
+    const copyBtn = mkBtn('부족분 발주 문구 복사'), copyOut = field('textarea');
+    copyOut.classList.add('splots-out'); copyOut.readOnly = true; copyOut.rows = 7; copyOut.hidden = true; copyOut.setAttribute('aria-label', '발주 문구');
+    planWrap.append(planHead, planWarn, planBox, planEnd, acts(copyBtn), copyOut);
+    needBody.append(pick, needHelp, planWrap);
+    needBox.append(needSum, needBody);
+
+    const colA = mk('div', 'splots-col'), colB = mk('div', 'splots-col'), grid = mk('div', 'splots-grid');
+    colA.append(hLots, lotWarn, lotBox, form); colB.append(needBox); grid.append(colA, colB);
+    pane.append(lead, badNote, msg, grid);
+
+    function clearForm() { editId = ''; editSig = ''; okRev = ''; nameIn.value = ''; unitIn.value = ''; amtIn.value = ''; expIn.value = ''; okBox.checked = false; }
+    function rowBtn(id, i) {
+      const tr = [...lotBox.querySelectorAll('tr[data-lot]')].find((t) => t.dataset.lot === id);
+      return tr ? tr.querySelectorAll('button')[i] : null;
+    }
+    function focusRow(id, i) { const b = rowBtn(id, i); (b && !b.disabled ? b : hLots).focus(); }
+    function startEdit(id) {
+      const p = usable(), l = p && p.lots.find((x) => x.id === id);
+      if (!l || busy) return;
+      editId = id; editSig = sigOfLot(l); pendGone = ''; goneChk.checked = false; tell('');
+      nameIn.value = view.ingredients.includes(l.name) ? l.name : '';
+      unitIn.value = view.units.includes(l.unit) ? l.unit : '';
+      amtIn.value = String(l.amount); expIn.value = l.expiry; okBox.checked = false;
+      render(); nameIn.focus();
+    }
+    function stopEdit() { const id = editId; clearForm(); tell(''); render(); focusRow(id, 0); }
+    function askGone(id) { if (busy) return; pendGone = id; goneChk.checked = false; tell(''); render(); goneNo.focus(); }
+    function closeGone() { const id = pendGone; pendGone = ''; goneChk.checked = false; render(); focusRow(id, 1); }
+    function readLot() {
+      const name = nameIn.value, unit = unitIn.value, a = amtIn.value.trim(), ex = expIn.value;
+      if (!view.ingredients.includes(name) || !view.units.includes(unit)) return [null, '허용된 재료와 단위를 선택해 주세요', view.ingredients.includes(name) ? unitIn : nameIn];
+      if (!/^\d{1,8}$/.test(a) || Number(a) < 1) return [null, '수량은 1부터 99999999 정수입니다', amtIn];
+      if ((expIn.validity && expIn.validity.badInput) || (ex && !realDate(ex))) return [null, '올바른 날짜를 입력해 주세요', expIn];
+      return [{ id: editId, name, unit, amount: Number(a), expiry: ex }];
+    }
+    function saveLot() {
+      const p = usable();
+      if (!p || busy) return;
+      if (!editId && p.lots.length >= MAXLOT) { tell('최대 300개 초과', true); return; }
+      const [lot, err, at] = readLot();
+      if (!lot) { tell(err, true); at.focus(); return; }
+      if (!okBox.checked || okRev !== view.revision) { okBox.checked = false; syncSave(); okBox.focus(); return; }
+      tell('');
+      run({ op: 'saveLot', revision: view.revision, lot }, () => { clearForm(); tell('재고를 저장했습니다'); wantFocus = 'msg'; });
+    }
+    function removeLot() {
+      const id = pendGone;
+      if (!usable() || busy || !id || !goneChk.checked || goneRev !== view.revision) return;
+      run({ op: 'removeLot', revision: view.revision, id, confirmed: true }, () => {
+        if (editId === id) clearForm();
+        pendGone = ''; goneChk.checked = false; tell('재고를 삭제했습니다'); wantFocus = 'msg';
+      });
+    }
+    function takePlan(d) {
+      const s = view && view.stockPlan && typeof view.stockPlan === 'object' ? view.stockPlan : null;
+      if (!s || !Array.isArray(s.rows)) return null;
+      const n0 = (x) => Number.isSafeInteger(x) && x >= 0;
+      const rows = s.rows.filter((r) => r && typeof r.name === 'string' && typeof r.unit === 'string' && ['need', 'stock', 'used', 'short', 'expired'].every((k) => n0(r[k])) && (r.firstShort === '' || realDate(r.firstShort)));
+      if (rows.length !== s.rows.length) return null;
+      return { turn: readTurn, rev: view.revision, today: view.today, local: localDay(), day: d, rows, missing: nums(s.missing), overdue: nums(s.overdue), expired: strs(s.expiredIds).length, unknown: strs(s.unknownIds).length };
+    }
+    function calc() {
+      if (!usable() || busy) return;
+      const d = needDay.value;
+      if (!realDate(d) || d < view.today || d > shiftDay(view.today, 365)) { tell('기준일은 오늘부터 365일 이내로 선택해 주세요', true); needDay.focus(); return; }
+      sheet = null; tell('');
+      run({ op: 'stockNeeds', revision: view.revision, day: d }, () => { sheet = takePlan(d); if (sheet) wantFocus = 'plan'; else tell(ERR.STORE, true); });
+    }
+    // 거래처에 보내는 글이라 부족한 재료의 수량과 단위만 담고, 내부 경고는 화면에만 둔다.
+    function draft(s) {
+      const lines = ['재료 발주 요청'];
+      s.rows.filter((r) => r.short > 0).forEach((r) => lines.push(`- ${r.name} ${r.short}${r.unit}`));
+      lines.push('', '위 부족 수량 확인 부탁드립니다');
+      return lines.join('\n');
+    }
+    async function copyDraft() {
+      const p = usable(), s = live(sheet) ? sheet : null;
+      if (!p || !s || busy || !s.rows.some((r) => r.short > 0)) return;
+      const text = draft(s);
+      copyOut.value = text;
+      let done = false;
+      try { if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext !== false) { await navigator.clipboard.writeText(text); done = true; } } catch (e) { done = false; }
+      if (disposed || sheet !== s || !live(s)) return;
+      if (done) { copyOut.hidden = true; tell('부족한 재료만 담아 발주 문구를 복사했습니다'); msg.focus(); return; }
+      copyOut.hidden = false; copyOut.focus(); copyOut.select();
+    }
+    function syncSave() {
+      const p = usable(), full = !!p && !editId && p.lots.length >= MAXLOT;
+      if (okBox.checked && (!view || okRev !== view.revision)) okBox.checked = false;
+      fullNote.hidden = !full;
+      saveBtn.disabled = !p || full || !okBox.checked;
+    }
+    function drawLots(lots, ok) {
+      if (!view) { lotWarn.replaceChildren(); lotBox.replaceChildren(); return; }
+      const old = lots.filter((l) => l.expiry && l.expiry < view.today).length, blank = lots.filter((l) => !l.expiry).length;
+      const w = clashText(clashOf(lots, []));
+      if (old) w.push(`만료 재고 ${old}건`);
+      if (blank) w.push(`기한 미입력 제외 ${blank}건`);
+      lotWarn.replaceChildren(...w.map((t) => mk('li', '', t)));
+      if (!lots.length) { lotBox.replaceChildren(mk('p', 'splots-empty', '등록된 재고가 없습니다')); return; }
+      const body = mk('tbody');
+      lots.slice().sort((a, b) => a.name.localeCompare(b.name, 'ko') || a.unit.localeCompare(b.unit) || (a.expiry || '9999').localeCompare(b.expiry || '9999')).forEach((l) => {
+        const tr = mk('tr', 'splots-row'), gone = !!l.expiry && l.expiry < view.today;
+        tr.dataset.lot = l.id;
+        tr.classList.toggle('splots-old', gone); tr.classList.toggle('splots-on', l.id === editId);
+        const ex = cell('td', '소비기한', l.expiry ? dayText(l.expiry) : '');
+        if (gone || !l.expiry) ex.append(mk('span', 'splots-tag', gone ? '기한 경과' : '기한 미입력'));
+        const ed = mkBtn('수정'), rm = mkBtn('삭제', 'sbo-danger'), tag = `${l.name} ${fmt(l.amount)}${l.unit}`;
+        ed.setAttribute('aria-label', `${tag} 수정`); rm.setAttribute('aria-label', `${tag} 삭제`);
+        ed.disabled = !ok; rm.disabled = !ok;
+        tap(ed, () => startEdit(l.id)); tap(rm, () => askGone(l.id));
+        const act = cell('td', '', null, 'splots-do'); act.append(acts(ed, rm));
+        tr.append(cell('th', '', l.name), cell('td', '수량', fmt(l.amount), 'splots-n'), cell('td', '단위', l.unit), ex, act);
+        body.append(tr);
+        if (pendGone === l.id) { const askRow = mk('tr', 'splots-ask'), td = mk('td'); td.colSpan = 5; td.append(gonePanel); askRow.append(td); body.append(askRow); }
+      });
+      lotBox.replaceChildren(table(['재료', '수량', '단위', '소비기한', '관리'], body, [1]));
+    }
+    function drawPlan(lots) {
+      planWrap.hidden = !sheet; planWarn.replaceChildren(); planBox.replaceChildren(); planEnd.textContent = '';
+      if (!sheet) return;
+      const s = sheet, clash = clashOf(lots, s.rows), sure = !s.missing.length && !s.overdue.length && !clash.size;
+      planWarn.replaceChildren(...warnsOf(s, clash).map((t) => mk('li', '', t)));
+      if (!s.rows.length) { if (sure) planEnd.textContent = '필요한 재료가 없습니다'; return; }
+      const body = mk('tbody');
+      s.rows.slice().sort((a, b) => (b.short > 0) - (a.short > 0) || (a.firstShort || '9').localeCompare(b.firstShort || '9') || a.name.localeCompare(b.name, 'ko')).forEach((r) => {
+        const unsure = !sure && r.short === 0 && (s.missing.length > 0 || clash.has(r.name));
+        const tr = mk('tr', r.short > 0 ? 'splots-short' : '');
+        tr.append(cell('th', '', r.name), cell('td', '단위', r.unit), cell('td', '필요량', fmt(r.need), 'splots-n'), cell('td', '등록 재고', fmt(r.stock), 'splots-n'), cell('td', '사용 예정', fmt(r.used), 'splots-n'), cell('td', '구매 필요', unsure ? '확인 필요' : `${fmt(r.short)} ${r.unit}`, 'splots-n splots-buy'), cell('td', '기한 경과', fmt(r.expired), 'splots-n'), cell('td', '첫 부족일', r.firstShort ? dayText(r.firstShort) : ''));
+        const need = Number(r.need), used = Number(r.used);
+        if (!unsure && need > 0) {
+          const bar = mk('meter', 'splots-meter');
+          bar.min = 0;
+          bar.max = need;
+          bar.value = Math.min(used, need);
+          bar.setAttribute('aria-label', `${r.name} 사용 예정 ${fmt(r.used)}${r.unit} 부족 ${fmt(r.short)}${r.unit}`);
+          tr.querySelector('.splots-buy').append(bar);
+        }
+        body.append(tr);
+      });
+      planBox.replaceChildren(table(['재료', '단위', '필요량', '등록 재고', '사용 예정', '구매 필요', '기한 경과', '첫 부족일'], body, [2, 3, 4, 5, 6]));
+      if (sure && !s.rows.some((r) => r.short > 0)) planEnd.textContent = '부족한 재료가 없습니다';
+    }
+    function render() {
+      const p = planning(), ready = !!view, ok = ready && !!p && !p.bad;
+      badNote.hidden = !ready || ok;
+      opts(nameIn, ready ? view.ingredients : []); opts(unitIn, ready ? view.units : []);
+      const lots = p ? p.lots : [];
+      if (editId) { const cur = lots.find((l) => l.id === editId); if (!cur || sigOfLot(cur) !== editSig) clearForm(); }
+      if (pendGone && (!ok || !lots.some((l) => l.id === pendGone))) { pendGone = ''; goneChk.checked = false; }
+      // 장부 판이 바뀌면 삭제 확인을 다시 받는다.
+      if (goneChk.checked && (!ready || goneRev !== view.revision)) goneChk.checked = false;
+      drawLots(lots, ok);
+      [nameIn, amtIn, unitIn, expIn, okBox, needDay, calcBtn, goneChk].forEach((n) => { n.disabled = !ok; });
+      goneNo.disabled = false; goneYes.disabled = !ok || !goneChk.checked;
+      form.classList.toggle('splots-edit', !!editId);
+      saveBtn.textContent = editId ? '재고 저장' : '재고 추가';
+      stopBtn.hidden = !editId; stopBtn.disabled = false;
+      syncSave();
+      if (ready) { needDay.min = view.today; needDay.max = shiftDay(view.today, 365); if (!dayInit) { dayInit = true; if (!needDay.value) needDay.value = view.today; } }
+      if (sheet && (!ok || !live(sheet))) sheet = null;
+      drawPlan(lots);
+      if (!sheet) { copyOut.value = ''; copyOut.hidden = true; }
+      copyOut.disabled = false;
+      copyBtn.disabled = !ok || !sheet || !sheet.rows.some((r) => r.short > 0);
+      if (wantFocus && !busy) { const w = wantFocus; wantFocus = ''; (w === 'plan' && sheet ? planHead : msg).focus(); }
+    }
+    function wipe() {
+      clearForm(); pendGone = ''; goneChk.checked = false; sheet = null; wantFocus = '';
+      needDay.value = ''; dayInit = false; copyOut.value = ''; copyOut.hidden = true; tell('');
+      [nameIn, unitIn].forEach((s) => { s.replaceChildren(); delete s.dataset.key; });
+      [lotWarn, lotBox, planWarn, planBox].forEach((n) => n.replaceChildren());
+      planEnd.textContent = ''; planWrap.hidden = true; badNote.hidden = true;
+    }
+
+    const touch = (e) => {
+      if (e.target === okBox) okRev = okBox.checked && view ? view.revision : '';
+      else okBox.checked = false;
+      syncSave();
+    };
+    on(form, 'input', touch); on(form, 'change', touch);
+    on(form, 'keydown', (e) => {
+      if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || e.target.type === 'checkbox') return;
+      e.preventDefault();
+      if (!saveBtn.disabled) saveLot(); else if (!okBox.disabled) okBox.focus();
+    });
+    on(goneChk, 'change', () => { goneRev = goneChk.checked && view ? view.revision : ''; goneYes.disabled = !goneChk.checked || !usable(); });
+    const dropSheet = () => { if (sheet || !copyOut.hidden) { sheet = null; render(); } };
+    on(needDay, 'input', dropSheet); on(needDay, 'change', dropSheet);
+    on(needDay, 'keydown', (e) => { if (e.key === 'Enter' && !calcBtn.disabled) { e.preventDefault(); calc(); } });
+    on(lotBox, 'keydown', (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const b = e.target.closest ? e.target.closest('tr[data-lot] button') : null;
+      if (!b) return;
+      const rows = [...lotBox.querySelectorAll('tr[data-lot]')], tr = b.closest('tr'), i = [...tr.querySelectorAll('button')].indexOf(b);
+      const next = rows[rows.indexOf(tr) + (e.key === 'ArrowDown' ? 1 : -1)], t = next ? next.querySelectorAll('button')[i] : null;
+      if (t && !t.disabled) { e.preventDefault(); t.focus(); }
+    });
+    on(pane, 'keydown', (e) => {
+      if (e.key !== 'Escape' || busy) return;
+      if (pendGone) { e.preventDefault(); e.stopPropagation(); closeGone(); }
+      else if (editId && form.contains(e.target)) { e.preventDefault(); e.stopPropagation(); stopEdit(); }
+    });
+    tap(saveBtn, saveLot); tap(stopBtn, stopEdit);
+    tap(goneYes, removeLot); tap(goneNo, closeGone);
+    tap(calcBtn, calc); tap(copyBtn, copyDraft);
+    return { render, wipe, open: () => sec.open };
+  }
+
+  function createConfirmDesk() {
+    const [sec, pane] = section('spcard', '주문 확인서 발급');
+    root.insertBefore(sec, secBook);
+    const M = {
+      bad: '데이터 오류로 저장과 계산을 멈췄습니다 기존 장부는 유지됩니다',
+      lost: '변경으로 미리보기 무효 재확인 필요',
+      noQuote: '최신 발송 견적 없음 또는 장부 불일치',
+      gone: '취소 무효 주문 발급 불가',
+      agree: '대조 확인 체크 필요',
+      done: '확인서를 저장했습니다 고객에게 직접 전달해 주세요',
+      need: '한 줄 입력 필수',
+      noLet: '레터링 없음 입력 불가'
+    };
+    const CK = [['day', '픽업 날짜'], ['time', '픽업 시각'], ['flavor', '맛'], ['size', '크기'], ['count', '수량'], ['lettering', '레터링']];
+    const FOOT = ['날짜와 시각, 디자인과 레터링을 다시 확인해 주세요', '수정은 주문하신 대화창으로 알려 주세요', '변경과 취소는 위 기준에 따릅니다'];
+    let sheet = null, wantFocus = '', sheetHead = null, owner = '';
+
+    const wrap = mk('div', 'spcard'), form = mk('div', 'spcard-col'), side = mk('div', 'spcard-col spcard-side');
+    const sel = field('select');
+    const line = () => { const n = field('input', 'text'); n.autocomplete = 'off'; n.spellcheck = false; n.enterKeyHint = 'done'; return n; };
+    const fPlace = line(), fDesign = line(), fPolicy = line(), fLetter = line();
+    const FL = [
+      ['place', fPlace, 48, '픽업 장소', '장소'],
+      ['design', fDesign, 80, '디자인 안내', '디자인'],
+      ['policy', fPolicy, 100, '변경 취소 기준', '기준'],
+      ['letter', fLetter, 40, '레터링 문구', '레터링']
+    ];
+    const info = mk('p', 'spcard-info'), guide = mk('p', 'spcard-guide'), errs = mk('ul', 'spcard-errs');
+    errs.setAttribute('aria-live', 'polite');
+    guide.id = `${gid}-spcard-guide`; fLetter.setAttribute('aria-describedby', guide.id);
+    const prevBtn = mkBtn('미리보기'), saveBtn = mkBtn('확인서 저장', 'sbo-primary');
+    const help = mk('details', 'spcard-help'), helpList = mk('ul', 'spcard-helplist');
+    help.append(mk('summary', '', '더보기'), helpList);
+    ['최신 발송 견적만 발급합니다', '수정 시 미리보기를 다시 확인합니다', '확인서에는 현재 내용만 들어가고 비교와 민감 정보는 빠집니다'].forEach((t) => helpList.append(mk('li', '', t)));
+    form.append(
+      (() => { const n = note('', 'sbo-note spcard-lead'); n.append(mk('span', '', '안내 항목은 한 줄 필수며'), ' ', mk('span', '', '기준은 예외 없어도 직접 적습니다')); return n; })(),
+      lab('주문 선택', sel), info,
+      ...FL.map((f) => lab(f[3], f[1])), guide, errs,
+      acts(prevBtn), help
+    );
+
+    const fmt = mk('fieldset', 'spcard-fmt');
+    fmt.append(mk('legend', '', '저장 형식'));
+    const radios = [['pdf', 'PDF 문서'], ['png', 'PNG 이미지']].map(([v, t], i) => {
+      const r = mk('input', 'spcard-radio');
+      r.type = 'radio'; r.name = `${gid}-spcard-fmt`; r.value = v; r.checked = i === 0;
+      const l = mk('label', 'spcard-opt'); l.append(r, mk('span', '', t)); fmt.append(l);
+      on(r, 'change', () => { agree.checked = false; if (msg.textContent === M.done) setMsg(''); render(); });
+      return r;
+    });
+    const [agreeLab, agree] = check('미리보기와 장부 내용을 대조했으며 확인서를 저장합니다');
+    agreeLab.classList.add('spcard-agree');
+    const msg = mk('p', 'spcard-msg'); msg.setAttribute('role', 'status'); msg.tabIndex = -1;
+    const sheetBox = mk('div', 'spcard-sheet'), diffBox = mk('details', 'spcard-diff'), diffList = mk('ul', 'spcard-difflist');
+    diffBox.append(mk('summary', '', '최근 장부 수정 비교 (확인서 제외)'), diffList);
+    side.append(sheetBox, diffBox, fmt, agreeLab, acts(saveBtn), msg);
+    wrap.append(form, side); pane.append(wrap);
+
+    // 서버 판정과 같게 공백도 한 글자로 센다.
+    const cnt = (s) => [...String(s)].length;
+    const wonOf = (n) => `${n.toLocaleString('ko-KR')}원`;
+    const dv = (k, v) => (k === 'lettering' ? (v ? '포함' : '미포함') : k === 'count' ? `${v}개` : String(v));
+    const setMsg = (t, bad) => { msg.textContent = t || ''; msg.classList.toggle('spcard-bad', !!bad); };
+    function quoteOf(o) {
+      const a = view && o ? view.accounts.find((x) => x.number === o.number) : null;
+      // 장부와 어긋났거나 무효인 최신 견적은 이전 회차로 대신하지 않고 발급 대상에서 뺀다.
+      const q = a && !a.stale ? a.last : null;
+      if (!q || typeof q !== 'object' || !Number.isSafeInteger(q.seq) || q.seq < 1 || q.voidAt) return null;
+      return q.estimate && Number.isSafeInteger(q.estimate.letters) && q.estimate.letters >= 0 ? q : null;
+    }
+    const lettersOf = (q) => (q ? q.estimate.letters : null);
+    const chosen = () => { const o = view && sel.value ? byId(sel.value) : null; return o && quoteOf(o) ? o : null; };
+    function keyNow() {
+      const o = chosen(), q = o && quoteOf(o);
+      return JSON.stringify([o ? [o.id, o.number, o.day, o.time, o.flavor, o.size, o.count, !!o.lettering] : null, q ? q.seq : 0, fPlace.value, fDesign.value, fPolicy.value, fLetter.value]);
+    }
+    const planBad = () => !!view && (!view.planning || view.planning.bad === true);
+    const sheetOk = () => !!(sheet && view && !planBad() && sheet.turn === readTurn && sheet.rev === view.revision && sheet.today === view.today && sheet.key === keyNow());
+    // 레터링은 앞뒤 공백까지 원문 그대로 보낸다.
+    const fieldsOf = (o) => ({ place: fPlace.value.trim(), design: fDesign.value.trim(), policy: fPolicy.value.trim(), letter: o && o.lettering ? fLetter.value : '' });
+
+    function takeSheet(cs, number, seq) {
+      const str = (x) => typeof x === 'string', won = (x) => Number.isSafeInteger(x) && x >= 0, prim = (x) => ['string', 'number', 'boolean'].includes(typeof x);
+      if (!cs || typeof cs !== 'object' || cs.number !== number || cs.seq !== seq) return null;
+      const f = cs.fields && typeof cs.fields === 'object' ? cs.fields : null;
+      if (!realDate(cs.day) || !isTime(cs.time) || !str(cs.flavor) || !str(cs.size) || !Number.isSafeInteger(cs.count) || cs.count < 1) return null;
+      if (typeof cs.lettering !== 'boolean' || !Array.isArray(cs.extras) || !cs.extras.every(str) || !f || !['place', 'design', 'policy', 'letter'].every((k) => str(f[k]))) return null;
+      if (!won(cs.total) || !(cs.received === null || won(cs.received)) || !(cs.balance === null || Number.isSafeInteger(cs.balance))) return null;
+      const diff = Array.isArray(cs.diff) ? cs.diff.filter((d) => d && CK.some(([k]) => k === d.key) && prim(d.before) && prim(d.after)).map((d) => ({ key: d.key, before: d.before, after: d.after })) : [];
+      return {
+        number, seq, day: cs.day, time: cs.time, flavor: cs.flavor, size: cs.size, count: cs.count,
+        extras: cs.extras.slice(), lettering: cs.lettering,
+        fields: { place: f.place, design: f.design, policy: f.policy, letter: f.letter },
+        total: cs.total, received: cs.received, balance: cs.received === null ? null : cs.balance, diff
+      };
+    }
+
+    function fillOrders() {
+      const list = view ? view.orders.map((o) => [o, quoteOf(o)]).filter((x) => x[1]).sort((a, b) =>
+        (!!a[0].done - !!b[0].done) || `${a[0].day} ${a[0].time}`.localeCompare(`${b[0].day} ${b[0].time}`) || a[0].number - b[0].number) : [];
+      if (view && owner && !list.some(([o]) => o.id === owner)) clearFields();
+      const sig = JSON.stringify(list.map(([o, q]) => [o.id, o.number, o.day, o.time, !!o.done, q.seq]));
+      if (sel.dataset.sig === sig) return list.length;
+      const keep = sel.value, first = mk('option', '', '주문 선택');
+      first.value = '';
+      sel.replaceChildren(first, ...list.map(([o, q]) => {
+        const n = mk('option', '', `${o.number}번  견적 회차 ${q.seq}   ${String(o.day).slice(5).replace('-', '/')} ${o.time}${o.done ? ' 완료' : ''}`);
+        n.title = `주문 번호 ${o.number} 견적 회차 ${q.seq} (${o.day} ${o.time} 픽업)${o.done ? ' 완료' : ''}`;
+        n.value = o.id; return n;
+      }));
+      sel.dataset.sig = sig;
+      sel.value = list.some(([o]) => o.id === keep) ? keep : '';
+      if (view && keep && !sel.value) setMsg(cancelledOf(keep) ? M.gone : M.noQuote, true);
+      return list.length;
+    }
+
+    function validate(o) {
+      errs.replaceChildren();
+      let first = null;
+      FL.forEach(([k, n, max, name, short]) => {
+        const v = k === 'letter' ? n.value : n.value.trim();
+        let e = '';
+        if (k === 'letter' && !o.lettering) e = v ? M.noLet : '';
+        else if (!v.trim() || /[\r\n]/.test(n.value)) e = M.need;
+        else if ([...v].length > max) e = `글자 초과 (${short} ${max})`;
+        else if (k === 'letter' && lettersOf(quoteOf(o)) !== cnt(v)) e = `공백 포함 견적 ${lettersOf(quoteOf(o))}자와 입력 ${cnt(v)}자 불일치 확인 필요`;
+        if (e) n.setAttribute('aria-invalid', 'true'); else n.removeAttribute('aria-invalid');
+        if (!e) return;
+        const li = mk('li', '', e === M.noLet ? e : `${name} ${e}`);
+        li.dataset.key = k; errs.append(li);
+        if (!first) first = n;
+      });
+      if (first && !first.disabled) first.focus();
+      return !first;
+    }
+
+    function onEdit(e) {
+      const had = !!sheet;
+      if (e && e.target && e.target !== sel && e.target.removeAttribute) e.target.removeAttribute('aria-invalid');
+      // 고친 칸의 지난 오류만 지워 옛 글자 수 안내가 남지 않게 한다.
+      const hit = e ? FL.find((f) => f[1] === e.target) : null;
+      if (hit) [...errs.children].forEach((x) => { if (x.dataset.key === hit[0]) x.remove(); });
+      sheet = null; agree.checked = false;
+      setMsg(had ? M.lost : '', had);
+      render();
+    }
+    FL.forEach(([, n]) => {
+      on(n, 'input', onEdit);
+      on(n, 'keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); doPreview(); } });
+    });
+    // 입력값은 마지막으로 고른 주문의 것이라 다른 주문으로 넘기지 않는다.
+    function clearFields() {
+      owner = '';
+      FL.forEach(([, n]) => { n.value = ''; n.removeAttribute('aria-invalid'); });
+      errs.replaceChildren();
+    }
+    on(sel, 'change', (e) => {
+      if (sel.value && sel.value !== owner) {
+        if (owner) clearFields();
+        owner = sel.value;
+      }
+      errs.replaceChildren();
+      FL.forEach(([, n]) => n.removeAttribute('aria-invalid'));
+      onEdit(e);
+    });
+    on(agree, 'change', () => { if (msg.textContent === M.agree) setMsg(''); });
+
+    function doPreview() {
+      if (!view || disposed) return;
+      if (planBad()) { setMsg(M.bad, true); return; }
+      if (busy) { say(T.busy); return; }
+      const o = chosen(), q = o && quoteOf(o);
+      if (!o) { setMsg(sel.value && cancelledOf(sel.value) ? M.gone : M.noQuote, true); if (!sel.disabled) sel.focus(); return; }
+      setMsg('');
+      if (!validate(o)) return;
+      const key = keyNow(), seq = q.seq, number = o.number;
+      sheet = null; agree.checked = false;
+      run({ op: 'confirmPreview', revision: view.revision, id: o.id, seq, fields: fieldsOf(o) }, () => {
+        const got = view ? takeSheet(view.confirmSheet, number, seq) : null;
+        if (!got) { setMsg(M.noQuote, true); wantFocus = 'msg'; return; }
+        sheet = { ...got, key, turn: readTurn, rev: view.revision, today: view.today };
+        wantFocus = 'sheet';
+      });
+    }
+
+    function doSave() {
+      if (!view || disposed) return;
+      if (planBad()) { setMsg(M.bad, true); return; }
+      if (busy) { say(T.busy); return; }
+      if (!sheetOk()) { sheet = null; agree.checked = false; setMsg(M.lost, true); render(); if (!prevBtn.disabled) prevBtn.focus(); return; }
+      if (!agree.checked) { setMsg(M.agree, true); agree.focus(); return; }
+      const o = chosen(), format = radios[1].checked ? 'png' : 'pdf';
+      setMsg('');
+      run({ op: 'confirmFile', revision: view.revision, id: o.id, seq: sheet.seq, fields: fieldsOf(o), format, confirmed: true }, () => {
+        agree.checked = false;
+        if (sheet && view && sheet.rev !== view.revision) sheet = null;
+        setMsg(M.done); wantFocus = 'msg';
+      });
+    }
+    tap(prevBtn, doPreview);
+    tap(saveBtn, doSave);
+
+    function renderGuide(o) {
+      const want = o ? lettersOf(quoteOf(o)) : null, got = cnt(fLetter.value);
+      guide.classList.remove('spcard-warn');
+      if (!o) guide.textContent = '';
+      else if (!o.lettering) guide.textContent = '레터링 없음은 비움';
+      else if (want === null) guide.textContent = '';
+      else if (got && !fLetter.value.trim()) { guide.textContent = `레터링 문구 ${M.need}`; guide.classList.add('spcard-warn'); }
+      else if (want === got) guide.textContent = `공백 포함 견적 ${want}자와 입력 ${got}자 일치`;
+      else { guide.textContent = `공백 포함 견적 ${want}자와 입력 ${got}자 불일치 확인 필요`; guide.classList.add('spcard-warn'); }
+    }
+
+    function renderSheet() {
+      sheetBox.replaceChildren(); diffList.replaceChildren(); sheetHead = null;
+      diffBox.hidden = !sheet;
+      if (!sheet) { sheetBox.append(mk('p', 'spcard-empty', '확인서에는 현재 내용만 들어가고 비교와 민감 정보는 빠집니다')); return; }
+      const c = sheet, doc = mk('div', 'spcard-doc');
+      sheetHead = mk('h3', 'spcard-title', '주문 확인서');
+      sheetHead.tabIndex = -1; sheetHead.id = `${gid}-spcard-doc`;
+      doc.setAttribute('role', 'group'); doc.setAttribute('aria-labelledby', sheetHead.id);
+      const grp = (rows) => {
+        const dl = mk('dl', 'spcard-dl');
+        rows.forEach(([t, v, x]) => { const r = mk('div', x || ''); r.append(mk('dt', '', t), mk('dd', '', v)); dl.append(r); });
+        return dl;
+      };
+      const bal = c.balance === null ? '미확인' : c.balance < 0 ? `${wonOf(-c.balance)} 초과` : wonOf(c.balance);
+      doc.append(
+        sheetHead,
+        grp([['주문 번호', c.number], ['견적 회차', c.seq], ['픽업 날짜', c.day], ['픽업 시각', c.time]]),
+        grp([['맛', c.flavor], ['크기', c.size], ['수량', `${c.count}개`], ['추가 구성', c.extras.length ? c.extras.join(', ') : '추가 구성 없음'],
+          ['레터링', c.lettering ? '포함' : '미포함'], ...(c.lettering ? [['레터링 문구', c.fields.letter, 'spcard-let']] : [])]),
+        grp([['픽업 장소', c.fields.place], ['디자인 안내', c.fields.design], ['변경 취소 기준', c.fields.policy]]),
+        grp([['총 금액', wonOf(c.total), 'spcard-sum'], ['입금 확인액', c.received === null ? '미확인' : wonOf(c.received)], ['잔액', bal, 'spcard-sum']])
+      );
+      const foot = mk('div', 'spcard-foot');
+      foot.append(mk('h4', '', '이용 안내'), ...FOOT.map((t) => mk('p', '', t)));
+      doc.append(foot); sheetBox.append(doc);
+      if (!c.diff.length) diffList.append(mk('li', 'spcard-none', '수정 없음'));
+      c.diff.forEach((d) => {
+        const li = mk('li', '');
+        li.append(mk('span', 'spcard-dk', CK.find(([k]) => k === d.key)[1]), mk('span', '', `이전 ${dv(d.key, d.before)}`), mk('span', '', `현재 ${dv(d.key, d.after)}`));
+        diffList.append(li);
+      });
+      if (wantFocus === 'sheet') diffBox.open = c.diff.length > 0;
+    }
+
+    function render() {
+      const ready = !!view, bad = planBad(), n = fillOrders();
+      if (sheet && !sheetOk()) { sheet = null; agree.checked = false; if (ready) setMsg(M.lost, true); }
+      if (bad) { if (msg.textContent !== M.bad) setMsg(M.bad, true); } else if (msg.textContent === M.bad) setMsg('');
+      const o = chosen();
+      info.replaceChildren(...(!ready || !o ? (ready && !n ? [M.noQuote] : []) : [['맛', o.flavor], ['크기', o.size], ['수량', `${o.count}개`], ['레터링', o.lettering ? '포함' : '미포함']].flatMap(([t, v], i) => { const s = mk('span', 'spcard-kv'); s.append(mk('span', 'spcard-k', t), ` ${v}`); return i ? [' ', s] : [s]; })));
+      sel.disabled = !ready;
+      [fPlace, fDesign, fPolicy].forEach((x) => { x.disabled = !ready; });
+      fLetter.disabled = !ready || !!(o && !o.lettering && !fLetter.value && document.activeElement !== fLetter);
+      radios.forEach((r) => { r.disabled = !ready; });
+      prevBtn.disabled = !ready || bad || !o;
+      if (!sheet) agree.checked = false;
+      agree.disabled = !sheet; saveBtn.disabled = !sheet;
+      if (!ready) errs.replaceChildren();
+      renderGuide(o); renderSheet();
+      if (wantFocus && !busy) {
+        const t = wantFocus === 'sheet' ? sheetHead : msg;
+        wantFocus = '';
+        if (t && t.isConnected && !t.hidden) t.focus();
+      }
+    }
+
+    function wipe() {
+      sheet = null; wantFocus = ''; sheetHead = null; owner = '';
+      sel.replaceChildren(); delete sel.dataset.sig; sel.value = '';
+      FL.forEach(([, n]) => { n.value = ''; n.removeAttribute('aria-invalid'); });
+      radios[0].checked = true; radios[1].checked = false; agree.checked = false;
+      errs.replaceChildren(); setMsg(''); info.textContent = ''; guide.textContent = '';
+      sheetBox.replaceChildren(); diffList.replaceChildren(); diffBox.hidden = true; diffBox.open = false;
+    }
+    /* 누락 보고
+     - 확정 문구에 없는 표기는 기존 어휘 조합으로만 썼습니다: 주문 선택 항목 '주문 번호 N 견적 회차 S (날짜 시각 픽업)'와 끝의 '완료', 선택 주문 요약 '맛 크기 수량 N개 레터링 포함/미포함', 금액 단위 '원', 초과 입금 잔액 'N원 초과', 글자 초과 '(장소 48)'처럼 해당 칸만 표기.
+     - 미리보기 빈 자리와 최신 발송 견적이 하나도 없을 때는 확정 도움말과 오류 문구를 그대로 다시 썼습니다.
+     - 최신 회차와 레터링 글자수는 view.accounts[].last의 seq와 estimate.letters에서 읽습니다. last가 없거나 voidAt이 있거나 계정이 stale이면 발급 대상에서 뺍니다. 글자수는 앞뒤 공백까지 포함한 입력 원문 그대로 세고, 공백뿐이거나 견적과 다르면 미리보기를 막습니다. 최종 판정은 서버가 합니다. */
+    return {render,wipe,open:()=>sec.open};
+  }
+
   const priceDesk = createPriceDesk();
   const dayDesk = createDayDesk();
   const moneyDesk = createMoneyDesk();
   const closeDesk = createCloseDesk();
   const workDesk = createWorkDesk();
   const learnDesk = createLearnDesk();
-  const growDesks = [createFollowDesk(),createIntakeDesk(),createWebDesk(),createVoiceDesk()];
+  const growDesks = [createFollowDesk(),createIntakeDesk(),createWebDesk(),createVoiceDesk(),createSlotDesk(),createStockDesk(),createConfirmDesk()];
   // 자정을 넘기거나 창으로 돌아오면 기준 날짜와 시각을 확인하고, 작업 중이 아닐 때만 조용히 다시 읽는다.
   let autoAt = 0, autoDay = '', backTimer = 0;
   // 손으로 바꾼 칸은 같은 장부 기준에서 값이 남아 있는 동안 자동으로 다시 읽지 않는다.

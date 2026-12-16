@@ -11,7 +11,11 @@ const math=require('./estimate-shop-math.cjs');
 const ledger=require('./estimate-shop-ledger.cjs');
 const intake = require('./estimate-shop-intake.cjs');
 const followup = require('./estimate-shop-followup.cjs');
+const planning = require('./estimate-shop-planning.cjs');
 const commands = {
+  setHours:['hours'], saveLot:['lot'], removeLot:['id','confirmed'],
+  trySlot:['day','time','count','minutes'], stockNeeds:['day'],
+  confirmPreview:['id','seq','fields'],
   priceBatch:['rows','checked'], voice:['hello','end','ask'],
   billPlan:['id','seq','deposit','first','final'], billClear:['id'],
   returnPlan:['id','day','same','consent'], returnClear:['id'],
@@ -202,6 +206,8 @@ function modify(db,state,x,at) {
   }
   if(['edit','done','cancel'].includes(x.op)&&cancelled.some(o=>o.id===x.id))throw problem('CANCELLED');
   switch(x.op){
+    case 'setHours': case 'saveLot': case 'removeLot':
+      planning.modify(db,x);break;
     case 'billPlan': case 'billClear': case 'voice': case 'returnPlan': case 'returnClear':
       followup.modify(db,state,x);break;
     case 'priceBatch': {
@@ -339,7 +345,8 @@ function report({data,revision},at,db){
     const m=totals(s.day);m.pairs++;m.before+=s.before;m.after+=s.after;m.saved+=s.before-s.after;
   }
   const ctx=context(data);
-  const view={...ledger.report(data),growth:followup.report(db,data),custom:{...choices,menus:data.menus,addons:data.addons},
+  const view={...ledger.report(data),growth:followup.report(db,data),planning:planning.load(db),
+    custom:{...choices,menus:data.menus,addons:data.addons},
     revision,today,now:at.slice(11),flavors:ctx.flavors,sizes,orders,samples:data.samples.slice().reverse(),
     months:[...byMonth.values()].sort((a,b)=>b.month.localeCompare(a.month)),
     changes:data.changes.slice().reverse(),cancelled:data.cancelled.map(dated).reverse(),catalog:data.catalog,
@@ -401,7 +408,7 @@ function shopBook(dir,x,valid,now=new Date()){
   validate(x);
   const at=stamp(now);
   requireTrue(stampOK(at),'STORE');
-  const write=!['read','calc','recall'].includes(x.op);
+  const write=!['read','calc','recall','trySlot','stockNeeds','confirmPreview'].includes(x.op);
   return access(dir,valid,write,(state,db)=>{
     if(x.op!=='read')requireTrue(state.revision===x.revision,'STALE');
     if(x.op==='recall'||x.op==='remember'){
@@ -414,6 +421,9 @@ function shopBook(dir,x,valid,now=new Date()){
       state=persist(db,state,x.op);
     }
     const view=report(state,at,db);
+    if(x.op==='trySlot')view.slot=planning.slot(view,x);
+    if(x.op==='stockNeeds')view.stockPlan=planning.stockPlan(view,x);
+    if(x.op==='confirmPreview')view.confirmSheet=require('./estimate-shop-confirm.cjs').sheet(view,x);
     if(x.op==='recall')view.serviceNote=support.recall(db,x.code);
     if(x.op==='calc'){
       const {flavor,size,count,letters,extras}=x;

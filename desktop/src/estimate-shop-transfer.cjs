@@ -1,7 +1,7 @@
 'use strict';
 // Only a checked estimate window owns a session. File paths, decrypted data
 // and keys never make the trip back to the renderer.
-const {randomUUID}=require('node:crypto');
+const {randomUUID,createHash}=require('node:crypto');
 const {problem,shape}=require('./estimate-chat-rules.cjs');
 const {shopBook,exportCopy,reviewCopy,importCopy,keyOK}=require('./estimate-shop-book.cjs');
 const ttl=300000;
@@ -11,16 +11,38 @@ function session(dir,owner){
     pending?.signal?.removeEventListener('abort',discard);
     pending=null;clearTimeout(timer);timer=null;
   }
-  let generation=0, prices=null;
+  let generation=0, prices=null, proof=null;
+  // Bind consent to the exact customer-visible data previewed in this
+  // estimate window. Never retain addresses or lettering in the session.
+  const fingerprint=(x,sheet)=>createHash('sha256')
+    .update(JSON.stringify([x.revision,x.id,x.seq,sheet])).digest('hex');
   async function dispatch(x,valid,ui={}){
     const sameOwner=valid,signal=ui.signal,expected=generation;
     valid=()=>{
       try{return !signal?.aborted&&sameOwner()===true;}catch{return false;}
     };
-    if(!valid()){prices=null;discard();throw problem('AUTH_CHANGED');}
+    if(!valid()){prices=null;proof=null;discard();throw problem('AUTH_CHANGED');}
     if(busy)throw problem('BUSY');
     const last=pending;
     if(x?.op!=='read')discard();
+    if(x?.op==='confirmPreview'){
+      proof=null;
+      const view=shopBook(dir,x,valid);
+      proof=fingerprint(x,view.confirmSheet);
+      return view;
+    }
+    if(x?.op==='confirmFile'){
+      if(!proof)throw problem('STALE');
+      const live=()=>valid()&&expected===generation;
+      const matches=(req,sheet)=>proof===fingerprint(req,sheet);
+      busy=true;
+      try{
+        const {confirmFile}=require('./estimate-shop-pdf.cjs');
+        const view=await confirmFile(dir,x,live,ui,matches);
+        if(!live())throw problem('AUTH_CHANGED');
+        return view;
+      }finally{busy=false;}
+    }
     if(x?.op==='pricePreview'){
       prices=null;
       if(!shape(x,['op','revision','source']) || !(x.revision==='0'||keyOK(x.revision)))throw problem('VALUE');
@@ -90,7 +112,7 @@ function session(dir,owner){
       return result;
     }finally{busy=false;}
   }
-  dispatch.invalidate=()=>{generation++;prices=null;discard();};
+  dispatch.invalidate=()=>{generation++;prices=null;proof=null;discard();};
   return dispatch;
 }
 module.exports={session};

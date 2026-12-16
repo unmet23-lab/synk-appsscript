@@ -78,7 +78,7 @@ function currentQuote(dir, x, valid) {
   return {view, quote: {number, pickup: day + ' ' + time, estimate: account.last.estimate}};
 }
 
-function selectedPath(choice, save) {
+function selectedPath(choice, save, output = 'pdf') {
   if (choice?.canceled === true) throw problem('PDF_CANCEL');
   const files = save ? [choice?.filePath] : choice?.filePaths;
   if (!Array.isArray(files) || files.length !== 1) throw new Error();
@@ -92,7 +92,7 @@ function selectedPath(choice, save) {
     throw new Error();
   }
   const ext = path.extname(file).slice(1).toLowerCase();
-  if (save ? ext !== 'pdf' : !imageTypes.includes(ext)) throw new Error();
+  if (save ? ext !== output : !imageTypes.includes(ext)) throw new Error();
   return file;
 }
 
@@ -260,4 +260,45 @@ async function quotePdf(dir, input, valid, {dialog, parent, signal}) {
   }
 }
 
-module.exports = {quotePdf};
+async function confirmFile(dir, input, valid, {dialog, parent, signal}, matches) {
+  const auth = () => { if (!valid() || signal?.aborted) throw problem('AUTH_CHANGED'); };
+  auth();
+  if (!exact(input, ['op','revision','id','seq','fields','format','confirmed']) ||
+      input.op !== 'confirmFile' || input.confirmed !== true || !['png','pdf'].includes(input.format)) {
+    throw problem('PDF_INPUT');
+  }
+  const x = structuredClone(input);
+  const current = () => {
+    auth();
+    const view = book.shopBook(dir, {op:'read'}, valid);
+    const sheet = require('./estimate-shop-confirm.cjs').sheet(view, x);
+    if (!matches(x, sheet)) throw problem('STALE');
+    return {view, sheet};
+  };
+  const {sheet} = current();
+  const format = x.format;
+  try {
+    const bytes = await print.renderConfirmation(sheet, format, signal);
+    auth();
+    if (format === 'pdf') checkPdf(bytes);
+    else if (!Buffer.isBuffer(bytes) || bytes.length > 16*1024*1024 || !singlePng(bytes, 8192)) throw problem('PDF_SAVE');
+    current();
+    dialog ||= require('electron').dialog;
+    const choice = await dialog.showSaveDialog(parent, {
+      defaultPath: 'order-' + sheet.number + '.' + format,
+      filters: [{name: format.toUpperCase(), extensions: [format]}]
+    });
+    auth();
+    const file = selectedPath(choice, true, format);
+    const {view} = current();
+    auth();
+    writeNew(file, bytes);
+    return view;
+  } catch (err) {
+    auth();
+    if (['STALE','QUOTE','CANCELLED','NOT_FOUND','PDF_CANCEL','PDF_INPUT','AUTH_CHANGED'].includes(err?.code)) throw err;
+    throw problem('PDF_SAVE');
+  }
+}
+
+module.exports = {quotePdf, confirmFile};
