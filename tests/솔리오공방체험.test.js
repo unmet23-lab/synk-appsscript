@@ -110,7 +110,8 @@ test('수량, 토퍼, 초과 입금, 픽업일 마감, 원가 손실과 잘못�
 
 test('시간가치로 추산한 회수는 올림하고 절감이 없거나 값이 비면 기존 금액을 지운다',()=>{
   const {nodes,text,set,emit}=create();
-  assert.equal(nodes.get('fit-results').hidden,true);
+  assert.equal(nodes.get('fit-results').hidden,false);
+  assert.equal(text('fit-money'),'120,000원');
   set('fit-count',24);set('fit-before',25);set('fit-after',10);set('fit-hourly','20,000');
   assert.equal(text('fit-minutes'),'360분');
   assert.equal(text('fit-money'),'120,000원');

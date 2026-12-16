@@ -868,6 +868,24 @@
     $('h-' + (TABS.find((n) => !$(n).hidden) || 'owner')).focus();
   });
   window.addEventListener('hashchange', () => route(true));
+  // 쓰는 화면 단축키: 숫자 1~4로 칸을 옮기고, 왼쪽 목록에서는 위아래 키로 움직인다.
+  const tabLinks = Array.from(document.querySelectorAll('.tabs a'));
+  document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    const n = Number(e.key);
+    if (Number.isInteger(n) && n >= 1 && n <= tabLinks.length) {
+      e.preventDefault();
+      location.hash = tabLinks[n - 1].getAttribute('href');
+      return;
+    }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && tabLinks.includes(t)) {
+      e.preventDefault();
+      const i = tabLinks.indexOf(t) + (e.key === 'ArrowDown' ? 1 : -1);
+      tabLinks[(i + tabLinks.length) % tabLinks.length].focus();
+    }
+  });
 
   let fromCal = null;
   if (location.hash === '#impact') {

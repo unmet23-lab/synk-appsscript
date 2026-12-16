@@ -1873,6 +1873,153 @@ select:disabled {
     padding: 12px 14px;
   }
 }
+/* 2026-12-16 바닥선 맞춤: 둥근 모서리와 알약 꼬리표를 걷고, 목차는 휴대폰에서 위에 붙는 가로 줄, 넓은 화면에서 왼쪽 고정 목록으로 둔다. */
+body > .paper-surface:first-child {
+  display: contents;
+}
+main *,
+.paper-surface *,
+.site-footer * {
+  border-radius: 0 !important;
+}
+.first-card {
+  box-shadow: none;
+}
+.first-kicker,
+.compare-label,
+.sector-pill {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.first-kicker,
+.sector-pill {
+  color: var(--muted);
+}
+.compare-label {
+  color: #c4c4c4;
+}
+#ui-test.compare-label {
+  background: none;
+  color: var(--accent);
+}
+.compare-grid {
+  gap: 0 28px;
+}
+.compare-cell {
+  padding: 16px 0 4px;
+  border: 0;
+  border-top: 1px solid #3a3a3a;
+  background: transparent;
+}
+.copy-btn-inv {
+  background: transparent;
+  border-color: #6b6b6b;
+}
+.file-link {
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  padding-left: 0;
+  padding-right: 0;
+}
+.file-item:last-child .file-link {
+  border-bottom: 1px solid var(--line-soft);
+}
+.file-list {
+  gap: 0;
+}
+.toc-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+.toc-links a[aria-current] {
+  border-bottom-color: var(--ink);
+}
+@media (max-width: 1199px) {
+  .toc-inner {
+    flex-wrap: nowrap;
+  }
+  .toc-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .toc-links::-webkit-scrollbar {
+    display: none;
+  }
+  .toc-links a {
+    flex: none;
+    white-space: nowrap;
+  }
+  .doc-section,
+  .practice-zone {
+    scroll-margin-top: 52px;
+  }
+}
+@media (max-width: 640px) {
+  .toc-bar .toc-tools {
+    display: none;
+  }
+}
+@media (min-width: 1200px) {
+  body {
+    padding-left: 248px;
+  }
+  .toc-bar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 248px;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+  }
+  .toc-inner {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
+    min-height: 100%;
+    max-width: none;
+    padding: 18px 12px 16px;
+  }
+  .toc-links {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
+  .toc-links a {
+    min-height: 40px;
+    padding: 8px 12px;
+    border-bottom: 0;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .toc-links a:hover {
+    background: rgba(10, 10, 10, 0.05);
+    color: var(--ink);
+  }
+  .toc-links a[aria-current] {
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .toc-bar .toc-tools {
+    margin-top: auto;
+    padding-top: 14px;
+    border-top: 1px solid var(--line-soft);
+  }
+  .toc-bar .fold-ctrl {
+    flex: 1 1 0;
+    min-height: 38px;
+  }
+}
 </style>
 </head>
 <body>
@@ -2916,7 +3063,30 @@ select:disabled {
     }
   }
 
+  function watchToc() {
+    var links = document.querySelectorAll('.toc-links a');
+    if (!links.length || typeof IntersectionObserver !== 'function') return;
+    var map = {};
+    for (var i = 0; i < links.length; i += 1) {
+      var id = (links[i].getAttribute('href') || '').slice(1);
+      if (id && document.getElementById(id)) map[id] = links[i];
+    }
+    var current = null;
+    var io = new IntersectionObserver(function (entries) {
+      for (var j = 0; j < entries.length; j += 1) {
+        if (!entries[j].isIntersecting) continue;
+        var link = map[entries[j].target.id];
+        if (!link || link === current) continue;
+        if (current) current.removeAttribute('aria-current');
+        link.setAttribute('aria-current', 'true');
+        current = link;
+      }
+    }, { rootMargin: '-25% 0px -65% 0px' });
+    Object.keys(map).forEach(function (k) { io.observe(document.getElementById(k)); });
+  }
+
   bindStaticEvents();
+  watchToc();
 
   var ctrlIds = ['first-copy-btn', 'test-copy-btn', 'btn-open-all', 'btn-close-all'];
   var settled = false;

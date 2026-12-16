@@ -53,6 +53,18 @@
     });
     return a;
   }
+  // 칸이 놓인 자리의 바탕이 어두우면 같은 결로 보이도록 표시만 단다.
+  function toneOf(node) {
+    try {
+      for (let n = node; n && n.nodeType === 1; n = n.parentElement) {
+        const m = (getComputedStyle(n).backgroundColor || '').match(/[\d.]+/g);
+        if (m && m.length >= 3 && (m.length < 4 || Number(m[3]) > 0.5)) {
+          return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255 < 0.4 ? 'dark' : 'light';
+        }
+      }
+    } catch (_) {}
+    return 'light';
+  }
   const makeFeedback = (base) => (kind) => {
     try {
       const n = typeof window.synkReflection === 'function' ? window.synkReflection(kind || base) : null;
@@ -109,13 +121,14 @@
         if (!t.querySelector('[data-sf-jump]')) {
           const wrap = t.insertBefore(el('p', 'sf-row'), t.firstChild);
           wrap.setAttribute('data-sf-jump', '1');
-          wrap.appendChild(jumpLink('sf-btn sf-alt sf-link', kind === 'gift' ? (en ? '↑ Go to Hangul name poster and tracing card sample above' : '↑ 상단 한글 이름 포스터·따라쓰기 카드 견본 바로가기') : (en ? '↑ Go to free hotel guest service practice above' : '↑ 상단 호텔 응대 무료 실습 바로가기'), sfId, root));
+          wrap.appendChild(jumpLink('sf-btn sf-alt sf-link', kind === 'gift' ? (en ? '↑ Go to Hangul name poster and tracing card sample above' : '↑ 위에서 이름 포스터와 따라쓰기 카드 미리 보기') : (en ? '↑ Go to free hotel guest service practice above' : '↑ 위에서 호텔 응대 무료로 연습하기'), sfId, root));
         }
         Promise.resolve().then(() => {
-          if (root.children.length && !root.querySelector('a[href="#' + tid + '"]')) root.appendChild(el('p', 'sf-note')).appendChild(jumpLink('sf-link', en ? '↓ Jump to free quote' : '↓ 무료 견적 안내로 이동', tid, t));
+          if (root.children.length && !root.querySelector('a[href="#' + tid + '"]')) root.appendChild(el('p', 'sf-note')).appendChild(jumpLink('sf-link', en ? '↓ Jump to free quote' : '↓ 무료 견적 안내 보기', tid, t));
         });
         if (location.hash === '#' + tid && t.scrollIntoView) requestAnimationFrame(() => t.scrollIntoView({ block: 'start' }));
       }
+      root.setAttribute('data-tone', toneOf(root.parentElement));
       if (location.hash === '#' + sfId && root.scrollIntoView) requestAnimationFrame(() => root.scrollIntoView({ block: 'start' }));
       prepareTopReview(); if (topReview) Promise.resolve().then(() => { try { root.prepend ? root.prepend(topReview) : root.insertBefore(topReview, root.firstChild); } catch (_) {} }); mountedKind = kind; mountedRoot = root; return api(root);
     } catch (_) { return api(null); }

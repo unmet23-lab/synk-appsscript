@@ -1,5 +1,5 @@
-import { home, profile, care } from './start.js';
-import { order, leads, quote, cash } from './trade.js';
+import { home, profile, care } from './start.js?v=20261216c';
+import { order, leads, quote, cash } from './trade.js?v=20261216c';
 import { promo, site } from './create.js';
 import { grants, reviews, guide } from './study.js';
 

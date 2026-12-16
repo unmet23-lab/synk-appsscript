@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png"><link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/v13/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/v13/lando.css?v=a495bbdff76d">
-<link rel="stylesheet" href="/assets/v13/detail.css?v=ceb17b02ca60">
+<link rel="stylesheet" href="/assets/v13/detail.css?v=7535e99ae179">
 <script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>
 <script type="module" src="/shift/solio/daily.js?v=e53140aa841d"></script>
 <script type="module" src="/social-conversion.js?v=07c3d1bb5c11"></script>
@@ -63,7 +63,7 @@
           <p class="cw-turn-label">손님 문의</p>
           <p class="cw-turn-body">12월 23일 딸기 케이크 1개 주문하고 싶은데 문구는 생일 축하해로 부탁드려요.</p>
         </div>
-        <button id="trial-reply" class="cw-button cw-reply-btn" type="button" aria-expanded="false" aria-controls="trial-thread">첫 답장 예시 펼치고 접기</button>
+        <button id="trial-reply" class="cw-button cw-reply-btn" type="button" aria-expanded="false" aria-controls="trial-thread"><span class="cw-reply-open">솔리오 답장 보기</span><span class="cw-reply-close">답장 접기</span></button>
         <div id="trial-thread" class="cw-thread" hidden>
           <div class="cw-turn cw-turn-reply">
             <p class="cw-turn-label">답장 예시</p>
@@ -395,19 +395,19 @@
       <div class="cw-fields">
         <div class="cw-field">
           <label class="cw-label" for="fit-count">한 달 처리 건수 (1~10,000건)</label>
-          <input id="fit-count" class="cw-input" type="text" inputmode="numeric" autocomplete="off" aria-describedby="fit-note">
+          <input id="fit-count" class="cw-input" type="text" inputmode="numeric" autocomplete="off" value="24" aria-describedby="fit-note">
         </div>
         <div class="cw-field">
           <label class="cw-label" for="fit-before">현재 건당 걸리는 시간 (0~1,440분)</label>
-          <input id="fit-before" class="cw-input" type="text" inputmode="numeric" autocomplete="off" aria-describedby="fit-note">
+          <input id="fit-before" class="cw-input" type="text" inputmode="numeric" autocomplete="off" value="25" aria-describedby="fit-note">
         </div>
         <div class="cw-field">
           <label class="cw-label" for="fit-after">설정 후 예상 건당 시간 (0~1,440분)</label>
-          <input id="fit-after" class="cw-input" type="text" inputmode="numeric" autocomplete="off" aria-describedby="fit-note">
+          <input id="fit-after" class="cw-input" type="text" inputmode="numeric" autocomplete="off" value="10" aria-describedby="fit-note">
         </div>
         <div class="cw-field">
           <label class="cw-label" for="fit-hourly">사장님 한 시간 가치 (0~1,000,000원)</label>
-          <input id="fit-hourly" class="cw-input" type="text" inputmode="numeric" autocomplete="off" aria-describedby="fit-note">
+          <input id="fit-hourly" class="cw-input" type="text" inputmode="numeric" autocomplete="off" value="20,000" aria-describedby="fit-note">
         </div>
       </div>
       <div class="cw-actions">

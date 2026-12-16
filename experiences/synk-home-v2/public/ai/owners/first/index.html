@@ -9,11 +9,12 @@
   <meta name="description" content="SYNK SHIFT 아카데미 1기 AI 강사 양성 과정과 1인 사장님 무료 실습 과정의 일정, 참여 조건, 사전 신청 안내입니다.">
   <link rel="canonical" href="https://synk.im/ai/owners/first/">
   <link rel="icon" href="/assets/v13/img/favicon.svg">
-  <link rel="stylesheet" href="./style.css?v=20261216g">
-  <script defer src="./app.js?v=20261216g"></script>
-  <link rel="stylesheet" href="./open-day.css?v=20261216m">
+  <link rel="preload" href="/assets/v13/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css?v=20261216a1">
+  <script defer src="./app.js?v=20261216a1"></script>
+  <link rel="stylesheet" href="./open-day.css?v=20261216a1">
   <script defer src="./open-day.js?v=20261216m"></script>
-  <link rel="stylesheet" href="./prepare.css?v=20261216p">
+  <link rel="stylesheet" href="./prepare.css?v=20261216a1">
   <script defer src="./prepare.js?v=20261216p"></script>
 </head>
 <body>
@@ -21,247 +22,79 @@
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="brand-link" href="/">
-        <img src="/assets/v13/img/synk-master-dark.svg" alt="SYNK 홈" width="88" height="24">
+        <img src="/assets/v13/img/synk-master-white.svg" alt="SYNK 홈" width="109" height="27">
       </a>
       <nav class="top-nav" aria-label="상단 이동">
-        <a href="/ai/owners/">사장님 페이지로 돌아가기</a>
+        <a href="/ai/owners/">사장님 수업 안내 <span aria-hidden="true">→</span></a>
       </nav>
     </div>
   </header>
 
-  <main id="main" class="wrap main-wrap">
-    <section class="hero" aria-labelledby="page-title">
-      <p class="eyebrow">2026년 12월 사전 모집 전용</p>
-      <h1 id="page-title">SYNK SHIFT 아카데미 1기 사전 모집</h1>
-      <p class="lead">AI 강사 양성 1기 유료 과정(4명, 132만 원)과 실제 사업을 운영하는 1인 사장님 무료 실습 3회반(6명), 1회반(12명)을 사전 모집합니다. 한 사람당 한 과정만 참여할 수 있으며 모든 수업은 한국 시간 오후 2시부터 5시까지 실시간 온라인으로 진행할 예정입니다.</p>
-      <p class="sub-lead">이 화면은 2026년 12월 사전 신청 전용이며 확정자와 대기자를 먼저 배정합니다. 2027년 2월 공개 모집과 맞춤 출강 안내는 <a href="/ai/owners/">사장님 수업 안내</a>에서, 실무 참고 자료는 <a href="/ai/owners/desk/">사장님 데스크</a>에서 확인하실 수 있습니다.</p>
-      <p class="sub-lead">가상 학생과 함께 연습하는 <a href="/ai/owners/coach/#teacher">강사 모의수업</a>과 사장님이 바로 써 볼 수 있는 <a href="/ai/owners/coach/">양식 연습</a>도 준비되어 있습니다.</p>
-      <nav class="pr-jump" aria-label="과정 준비 바로가기">
-        <a href="#mentor">강사 소개와 실제 운영 사례</a>
-        <a href="#teacher-check" data-pr-ready hidden>강사 준비도 확인</a>
-        <a href="#owner-check" data-pr-ready hidden>사장님 실습 찾기</a>
-      </nav>
-    </section>
+  <main id="main" class="main-wrap">
+    <div class="dark-band">
+      <section class="wrap hero" aria-labelledby="page-title">
+        <p class="eyebrow"><span lang="en">SYNK SHIFT ACADEMY</span> 1기</p>
+        <h1 id="page-title"><span class="l1">AI 강사 1기와</span> <span class="l2">사장님 무료 실습을 모집합니다.</span></h1>
+        <p class="lead">수업은 모두 한국 시간 화요일 오후 2시부터 5시까지 실시간 온라인으로 엽니다. 한 분당 한 과정만 신청할 수 있습니다.</p>
+        <nav class="pr-jump" aria-label="먼저 둘러보기">
+          <a href="#trial" data-measure="체험 열기">30분 무료 체험</a>
+          <a href="/ai/owners/coach/">양식 연습</a>
+          <a href="/ai/owners/coach/#teacher">강사 모의수업</a>
+          <a href="#mentor">강사 소개</a>
+          <a href="#teacher-check" data-pr-ready hidden>강사 준비도 확인</a>
+          <a href="#owner-check" data-pr-ready hidden>사장님 실습 찾기</a>
+        </nav>
+      </section>
 
-    <div class="layout-grid">
-      <div class="info-col">
-        <section class="sec-block" aria-labelledby="table-heading">
-          <h2 id="table-heading">세 과정 일정과 모집 조건</h2>
-          <table class="course-table">
-            <caption class="sr-only">1기 세 과정의 대상, 정원, 수강료, 수업 일정, 마감 시각 비교</caption>
-            <thead>
-              <tr>
-                <th scope="col">과정</th>
-                <th scope="col">대상과 정원</th>
-                <th scope="col">비용</th>
-                <th scope="col">수업 일정(예정)</th>
-                <th scope="col">마감(한국 시간)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row" data-th="과정">강사 1기</th>
-                <td data-th="대상과 정원">업무 자동화 실무자 4명(시연 선발)</td>
-                <td data-th="비용">132만 원</td>
-                <td data-th="수업 일정(예정)">2027년 1월 12일부터 3월 30일까지 매주 화요일 12회(36시간, 제안 일정)</td>
-                <td data-th="마감(한국 시간)">2026년 12월 27일 일요일 오후 6시</td>
-              </tr>
-              <tr>
-                <th scope="row" data-th="과정">사장님 3회반</th>
-                <td data-th="대상과 정원">실제 사업 1인 사장님 6명</td>
-                <td data-th="비용">무료 실습</td>
-                <td data-th="수업 일정(예정)">2027년 1월 19일, 26일 필수 참석 후 2월 9일 또는 16일 택일(총 3회, 9시간)</td>
-                <td data-th="마감(한국 시간)">2026년 12월 30일 수요일 오후 6시</td>
-              </tr>
-              <tr>
-                <th scope="row" data-th="과정">사장님 1회반</th>
-                <td data-th="대상과 정원">처음 참여하는 실제 사업 1인 사장님 12명(회차별 3명)</td>
-                <td data-th="비용">무료 실습</td>
-                <td data-th="수업 일정(예정)">2027년 2월 23일, 3월 2일, 9일, 16일 중 하루 배정(1회, 3시간)</td>
-                <td data-th="마감(한국 시간)">2026년 12월 30일 수요일 오후 6시</td>
-              </tr>
-            </tbody>
-          </table>
-          <p class="table-jump"><a href="#apply-heading">신청 과정 선택으로 바로 이동</a> · 상세 안내: <a href="#detail-instructor">강사 1기</a> · <a href="#detail-owner3">사장님 3회반</a> · <a href="#detail-owner1">사장님 1회반</a></p>
-          <p class="table-jump"><a href="#trial" data-measure="체험 열기">30분 무료 체험</a> <a href="#try-shop" data-od-link hidden>업종별 짧은 체험</a> <a href="#brief" data-od-link hidden>강사 과정 온라인 설명회</a> <a href="#apply-start">1기 사전 신청</a> <a href="#instructor-terms">강사 과정 수료 후 조건</a></p>
-        </section>
-
-        <section id="mentor" class="sec-block pr-sec" aria-labelledby="mentor-title">
-          <h2 id="mentor-title" tabindex="-1">강사 소개와 실제 운영 사례</h2>
-          <div class="pr-mentor">
-            <img src="/assets/v11/d/t-yuho.webp" alt="양유호 강사 프로필 일러스트" width="560" height="560" loading="lazy" decoding="async">
-            <div>
-              <h3>양유호</h3>
-              <p class="pr-hero">직접 해본 자동화를 다른 분께 제대로 가르치도록 함께 연습합니다</p>
-              <p>SYNK 대표로서 업무 자동화와 바이브 코딩 도구 제작, 브랜드 광고 영상을 담당하고 있습니다. 실전 AI &amp; 바이브 코딩 매뉴얼의 저자이며 인천외고, 분당대진고, 수성고등학교, 한국보육원에서 특강을 진행했습니다.</p>
-              <p><a href="/ai/#instructors" target="_blank" rel="noopener noreferrer">강사진과 이력 보기 (새 창)</a></p>
-            </div>
-          </div>
-          <p>강사가 정답을 먼저 알려주려 서두르면 학습자가 혼자 문제를 풀 기회를 놓칩니다. 이 과정에서는 질문으로 기다리며 사장님이 공고와 자료에서 스스로 근거를 찾고 판단하도록 안내하는 힘을 기릅니다. 오류가 났을 때 함께 복구하는 흐름과 다른 업종으로 지식을 옮겨 적용하는 방법, 수업 뒤 후속 확인까지 실제 현장에서 쓰이는 교수법을 차근차근 연습합니다.</p>
-          <p>SYNK는 사업 운영에 필요한 도구를 직접 만들어 실제 업무에 쓰고 있습니다. 신청과 수업 관리에서는 30분마다 접수 내역을 대조하고 이미 연락한 곳을 제외한 뒤 지금 검토할 곳을 추천하는 도구를 운영합니다. 또한 사장님이 지원사업 공고를 조건에 맞춰 선별해 볼 수 있는 연습 환경과 보조 도구도 함께 만들어 활용하고 있습니다.</p>
-          <details class="pr-box">
-            <summary>교안 변화와 수업 시연 비교</summary>
-            <h3>가상 시범 수업 예시 (모의 관찰)</h3>
-            <div class="od-demo">
-              <figure class="od-fig"><figcaption>첫 교안</figcaption><p>수원 1인 식당은 직원 3명 이상 소매업 공고에 해당하지 않으니 이 공고는 바로 넘어가시고 다음 공고를 보겠습니다.</p></figure>
-              <figure class="od-fig"><figcaption>수정한 교안</figcaption><p>지금 보시는 B 공고문에서 신청 가능한 업종과 직원 수 조건이 어느 줄에 적혀 있는지 한번 짚어 보시겠어요? 그 조건을 가상 수원 1인 식당의 현재 상황과 나란히 놓고 보면 어떤 결론이 나오는지 직접 말씀해 주실 수 있을까요?</p></figure>
-            </div>
-            <figure class="od-fig pr-reply"><figcaption>사장님의 답변</figcaption><p>B 공고는 직원 3명 이상인 소매업이 대상이라서 혼자 운영하는 가상 수원 1인 식당은 업종과 인원 조건 모두 맞지 않아 제외해야겠습니다.</p></figure>
-            <h4>질문으로 기다리기</h4>
-            <div class="od-demo">
-              <figure class="od-fig"><figcaption>첫 교안</figcaption><p>사장님이 공고 조건에서 멈추자 강사가 곧바로 지원 불가라고 결론을 대신 말해 버렸습니다.</p></figure>
-              <figure class="od-fig"><figcaption>수정한 교안</figcaption><p>사장님이 공고문의 대상 조건 문장을 직접 읽고 본인 가게와 다른 점을 말할 때까지 질문을 건네고 기다렸습니다.</p></figure>
-            </div>
-            <h4>오류 복구 안내</h4>
-            <div class="od-demo">
-              <figure class="od-fig"><figcaption>첫 교안</figcaption><p>실습 중 예약 설정이나 검산에서 오류가 나자 강사가 원인 설명 없이 대신 처리했습니다.</p></figure>
-              <figure class="od-fig"><figcaption>수정한 교안</figcaption><p>오류가 난 직전 단계를 함께 되짚고 사장님이 직접 수정한 뒤 다시 실행해 정상 작동을 확인하도록 이끌었습니다.</p></figure>
-            </div>
-            <h4>다른 업종에 적용하기</h4>
-            <div class="od-demo">
-              <figure class="od-fig"><figcaption>첫 교안</figcaption><p>음식점 예시만 설명하고 끝나 카페나 미용실 사장님이 본인 업종에 어떻게 바꿀지 막막해했습니다.</p></figure>
-              <figure class="od-fig"><figcaption>수정한 교안</figcaption><p>업종별 핵심 조건을 바꾸는 기준을 함께 정리해 다른 업종 사장님도 자기 가게 사례로 옮겨 적용할 수 있게 도왔습니다.</p></figure>
-            </div>
-          </details>
-          <details class="pr-box">
-            <summary>강사 1기 132만 원 포함 범위와 수료 결과</summary>
-            <ul class="plain-list">
-              <li>강사 과정은 자동화를 해본 실무자 4명이 각 132만 원을 부담해 가르치는 역량을 기르는 12주 유료 과정입니다.</li>
-              <li>신청 마감은 한국 시간 2026년 12월 27일 오후 6시이며, 2027년 1월 12일부터 3월 30일까지 매주 화요일 14시부터 17시까지 한국 시간 기준으로 실시간 온라인 진행을 예정하고 있습니다.</li>
-              <li>2월 9일 수업은 2월 10일 대체를 검토 중이며 수강생 4명 모두 첫날 수업에 필수로 참석해야 합니다.</li>
-              <li>주당 과제 2시간과 12주 전체 총 3회의 개인 지도(회당 30분)가 포함되며, 10분 시연 뒤 보완 재시연 1회는 무료로 지원합니다.</li>
-              <li>수료 시 첫 교안과 수정 교안, 두 번의 시범 수업 평가, 실습 결과물을 가져가실 수 있습니다.</li>
-              <li>신청만으로 수강이 확정되지는 않으며 2027년 1월 5일에 최종 일정과 개강 여부를 개별 이메일로 안내해 드립니다.</li>
-              <li>개강이 확정되기 전에는 수강료를 받지 않으며, 한 분당 한 과정만 신청하실 수 있습니다.</li>
-              <li>이 과정은 채용 절차가 없으며 채용, 자격, 수입, 일감을 보장하지 않습니다.</li>
-              <li>외부 배정은 별도의 심사와 합의를 거쳐 빨라도 2028년 1월부터 검토합니다.</li>
-            </ul>
-          </details>
-        </section>
-
-        <section id="teacher-check" class="sec-block pr-sec" aria-labelledby="teacher-check-title" data-pr-ready hidden>
-          <h2 id="teacher-check-title" tabindex="-1">강사 준비도 확인</h2>
-          <details class="pr-box" data-pr-open>
-            <summary>강사 과정 사전 진단하기</summary>
-            <div id="teacher-check-body"></div>
-          </details>
-        </section>
-
-        <section id="owner-check" class="sec-block pr-sec" aria-labelledby="owner-check-title" data-pr-ready hidden>
-          <h2 id="owner-check-title" tabindex="-1">사장님 실습 찾기</h2>
-          <p>한 분당 한 과정만 신청하실 수 있으며 신청만으로 참여가 확정되지는 않습니다. 안내된 수업 일정은 모두 한국 시간 기준이며 아직 확정되지 않았습니다.</p>
-          <details class="pr-box" data-pr-open>
-            <summary>사장님 실습 사전 진단하기</summary>
-            <div id="owner-check-body"></div>
-          </details>
-        </section>
-
-        <div aria-live="polite">
-          <section id="detail-owner3" class="sec-block" aria-labelledby="h-owner3">
-            <h2 id="h-owner3">사장님 무료 3회반 상세 안내 (6명)</h2>
-            <p>같은 주문이 두 번 잡히거나 취소 건이 매출에 섞인 주간 보고서를 보면 어디부터 손대야 할지 막막합니다. 가상 주문표 오류를 직접 고쳐 보며 우리 가게 조건을 한 장에 담아 AI에게 일을 시켜 봅니다. 가게 조건표 한 장과 스스로 검산하는 기준까지 만들어 가져갑니다.</p>
-            <ul class="plain-list">
-              <li>실습 내용으로 공개 정보를 활용한 사업계획서 한 장, 공고 선별, 반복 요청문 작성, 자동 예약과 중지, 가상 주간 주문표 검산을 총 3회(9시간) 동안 진행합니다.</li>
-              <li>2027년 1월 19일(대표 강사 시범)과 1월 26일(강사 후보와 첫 결과 점검 및 첫 7일 확인) 두 번의 화요일 수업은 필수 참석입니다.</li>
-              <li>세 번째 수업은 2월 9일 또는 2월 16일 중 하루를 고르며 각 3명씩 강사 후보 두 명과 가상 주간 주문표를 검산합니다. 2월 9일 조는 설 대체공휴일로 인해 2월 10일 수요일 대체 가능성도 함께 파악합니다.</li>
-              <li>실제 사업을 운영하는 1인 사업자만 참여할 수 있으며 3회반과 1회반 중 한 반만 신청할 수 있습니다. 수업에는 멘토와 강사 후보가 함께 진행하고 참관합니다.</li>
-              <li>한 주 안에 다시 할 일 하나, 노트북, 본인 AI 계정이 필요합니다. 예약 기능이 없는 계정이어도 저장한 요청문으로 수동 연습이 가능하며 유료 가입 유도는 없습니다.</li>
-              <li>1회차와 3회차 뒤 각각 7일, 14일째에 초안 생성이나 조건 반영 여부와 걸린 시간만 간단히 회신합니다. 고객정보는 넣을 수 없고 작업 원문과 화면은 본인이 보관하며 회신에 보내지 않습니다.</li>
-            </ul>
-          </section>
-
-          <section id="detail-owner1" class="sec-block" aria-labelledby="h-owner1">
-            <h2 id="h-owner1">사장님 무료 1회반 상세 안내 (12명)</h2>
-            <p>우리 지역과 업종에 맞는 줄 알고 반갑게 열어 본 공개 모집 공고가 이미 마감되어 있으면 시간만 허비하게 됩니다. 내 가게 조건을 한 장에 정리해 두고 AI가 마감 여부와 지원 대상부터 먼저 살피도록 연습합니다. 우리 가게에 맞는 공고만 가려낼 요청문을 완성해 가져갑니다.</p>
-            <ul class="plain-list">
-              <li>공개 가능한 가게 조건을 정리해 지역과 업종에 맞는 지원사업 공고를 선별하고 마감 여부와 지원 대상을 가려내는 요청문 작성을 1회(3시간) 실습합니다.</li>
-              <li>2027년 2월 23일, 3월 2일, 3월 9일, 3월 16일 화요일 오후 2시부터 5시까지 예정된 일정 가운데 가능한 날짜를 모두 고르면 하루로 배정합니다. 회차별 3명씩 총 12명을 모집합니다.</li>
-              <li>강사 후보 1명이 수업을 진행하고 멘토와 동료 강사 후보가 참관합니다. 이 사장님 실습에 처음 참여하는 실제 사업 1인 사업자만 신청할 수 있으며 3회반과 중복 참여는 불가합니다.</li>
-              <li>한 주 안에 다시 할 일 하나, 노트북, 본인 AI 계정을 준비합니다. 예약 미지원 계정도 수동 실행으로 연습할 수 있으며 유료 가입 유도는 없습니다.</li>
-              <li>수업 7일과 14일 뒤에 실제 적용 여부와 걸린 시간만 간단히 회신합니다. 고객정보 입력은 금지되며 작업 원문과 화면은 회신에 보내지 않고 본인이 보관합니다.</li>
-            </ul>
-          </section>
-
-          <section id="detail-instructor" class="sec-block" aria-labelledby="h-instructor">
-            <h2 id="h-instructor">AI 강사 양성 1기 상세 안내 (4명, 132만 원)</h2>
-            <p>혼자 연습하다가 내 화면에는 예약 메뉴가 보이지 않는다며 막히는 학생을 만나면 당황하기 쉽습니다. 멘토와 이런 장면을 미리 연습하며 학생이 스스로 해결하도록 질문을 다듬어 다시 가르쳐 봅니다. 그 흐름을 담은 본인만의 AI 수업 교안까지 첨삭받아 가져갑니다.</p>
-            <ul class="plain-list">
-              <li>AI로 업무를 직접 자동화해 본 실무자 4명을 유료 수강생으로 선발하는 교육 과정입니다. 첫 주와 마지막 주에 같은 과제를 가르쳐 실력을 비교하고 처음 접하는 업종에도 적용합니다.</li>
-              <li>참관, 보조, 공동 진행, 멘토가 지켜보는 단독 실습의 네 단계를 거치며 첫 교안과 고친 교안, 두 차례 시범 수업 평가, 실습 결과물은 모두 본인이 가져갑니다.</li>
-              <li>2027년 1월 12일 첫 수업은 참석 필수이며 3월 30일까지 매주 화요일 오후 2시부터 5시까지 실시간 온라인으로 12회 진행하는 제안 일정입니다. 2월 9일은 설 대체공휴일이므로 2월 10일 수요일 대체 가능 여부도 확인합니다.</li>
-              <li>매주 과제 2시간, 12주 전체 총 3회의 개인 지도(회당 30분), 사장님 3명 대상 단독 실습과 수업 7일, 14일 뒤 후속 확인이 포함됩니다. 수강료는 1인 132만 원이며 선발과 개강 확정 뒤에 등록을 안내합니다.</li>
-              <li>최근 4주 안에 같은 일을 서로 다른 두 날짜에 자동 실행한 기록과 결과물, 오류 수정 사례를 확인한 뒤 무료 10분 시범 수업(보완 필요 시 무료 재시연 1회)으로 선발합니다. 시범 수업에서는 막힌 학생이 스스로 복구하도록 질문하고 안내하는 장면도 함께 살핍니다.</li>
-              <li>12주 강사 과정은 향후 별도의 외부 배정 심사와 구분됩니다. 과정 수료 자체로 강의 배정, 보수, 자격증 발급, 명칭 사용 등 어떤 것도 보장되지 않으며 채용 및 강의 중개는 과정에 포함되지 않습니다.</li>
-            </ul>
-            <div id="instructor-terms" class="terms-block" tabindex="-1">
-              <h3>강사 과정 수료 후 조건</h3>
-              <p>강사 과정을 수료하는 것만으로 어떠한 자격도 주어지지 않으며 강의 배정이나 수입, 채용도 보장하지 않습니다.</p>
-              <p>외부 강의 배정은 별도 심사와 과목별 확인, 별도 합의를 거쳐 이르면 2028년 1월부터 검토하며 2027년 2월 대표 출강과 수료자의 외부 배정은 서로 별개입니다.</p>
-              <p>과목별 인정은 최근 2개 단독반 총 6명 이상에서 각 반 2/3 이상이 7일 안에 실습 과제를 성공한 결과를 기준으로 확인하며 인정 후에도 6개월마다 재평가합니다.</p>
-              <p>회사가 수령한 강의료에 한해 안내하는 본인 교안 75%, SHIFT 교안 70%는 내부 검토 예시일 뿐이며 실제 금액과 정산 기준일은 아직 합의되지 않았습니다. 또한 개인 직접 지급, 새 과정 설계, 양성비는 해당 대상에서 제외됩니다.</p>
-            </div>
-          </section>
+      <section class="wrap board-sec" aria-labelledby="table-heading">
+        <h2 id="table-heading" class="sr-only">세 과정의 대상, 비용, 수업 일정, 마감</h2>
+        <div class="course-board">
+          <article class="cb" aria-labelledby="cb-owner3">
+            <p class="cb-tag">6명 모집</p>
+            <h3 class="cb-name" id="cb-owner3">사장님 3회반</h3>
+            <p class="cb-price">무료</p>
+            <dl class="cb-rows">
+              <div><dt>대상</dt><dd>실제 사업 중인 1인 사장님</dd></div>
+              <div><dt>수업</dt><dd><b>1월 19일, 26일</b><span>두 번은 필수, 2월 9일 또는 16일 중 하루 더. 총 3회 9시간</span></dd></div>
+              <div><dt>마감</dt><dd><b>12월 30일</b><span>수요일 오후 6시</span></dd></div>
+            </dl>
+            <a class="cb-go" href="?course=owner3#apply-start">3회반 신청하기 <span aria-hidden="true">→</span></a>
+          </article>
+          <article class="cb" aria-labelledby="cb-owner1">
+            <p class="cb-tag">12명 모집, 회차마다 3명</p>
+            <h3 class="cb-name" id="cb-owner1">사장님 1회반</h3>
+            <p class="cb-price">무료</p>
+            <dl class="cb-rows">
+              <div><dt>대상</dt><dd>처음 참여하는 1인 사장님</dd></div>
+              <div><dt>수업</dt><dd><b>네 번 중 하루</b><span>2월 23일, 3월 2일, 9일, 16일. 1회 3시간</span></dd></div>
+              <div><dt>마감</dt><dd><b>12월 30일</b><span>수요일 오후 6시</span></dd></div>
+            </dl>
+            <a class="cb-go" href="?course=owner1#apply-start">1회반 신청하기 <span aria-hidden="true">→</span></a>
+          </article>
+          <article class="cb" aria-labelledby="cb-instructor">
+            <p class="cb-tag">4명 선발</p>
+            <h3 class="cb-name" id="cb-instructor">AI 강사 1기</h3>
+            <p class="cb-price">132<small>만 원</small></p>
+            <dl class="cb-rows">
+              <div><dt>대상</dt><dd>업무 자동화를 직접 해 본 실무자, 10분 시범 수업으로 선발</dd></div>
+              <div><dt>수업</dt><dd><b>1월 12일 ~ 3월 30일</b><span>매주 화요일 12회, 36시간</span></dd></div>
+              <div><dt>마감</dt><dd><b>12월 27일</b><span>일요일 오후 6시</span></dd></div>
+            </dl>
+            <a class="cb-go" href="?course=instructor#apply-start">강사 1기 지원하기 <span aria-hidden="true">→</span></a>
+          </article>
         </div>
+        <p class="board-note">수업은 2027년, 마감은 2026년 12월 한국 시간입니다. 신청만으로 확정되지 않고 1월 5일에 개강 여부를 메일로 알려 드립니다.</p>
+        <p class="table-jump"><a href="#detail-owner3">과정별 자세한 조건</a> <a href="#try-shop" data-od-link hidden>업종별 짧은 체험</a> <a href="#brief" data-od-link hidden>강사 과정 온라인 설명회</a> <a href="#instructor-terms">강사 과정 수료 후 조건</a></p>
+      </section>
+    </div>
 
-        <section class="sec-block" aria-labelledby="rules-heading">
-          <h2 id="rules-heading">개강 확정 기준과 공통 유의사항</h2>
-          <ul class="plain-list">
-            <li>모든 실시간 온라인 진행 방식, 오후 2시부터 5시까지의 시각, 2월 9일 수업의 2월 10일 대체 일정은 예정 사항입니다.</li>
-            <li>2027년 1월 5일에 개강 여부와 최종 시간을 개별 이메일로 안내할 예정입니다. 모집 인원과 보충 일정이 확보되지 않으면 1월 5일 정오 판단으로 개강을 연기합니다.</li>
-            <li>사전 신청 확정자와 대기자를 우선 배정하며, 2월 홈페이지 공개 접수는 결원과 맞춤 출강 문의만 받습니다.</li>
-            <li>사전 신청 제출만으로 배정이나 결제, 개강이 확정되지는 않습니다. 화면의 마감 차단 시각은 이용자 기기 기준 참고용이며 실제 접수 시각과 자격 요건은 운영자가 최종 확인합니다.</li>
-            <li>문의나 신청 철회는 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 보내 주십시오.</li>
-          </ul>
-        </section>
-
-        <section id="try-shop" class="od-sec" aria-labelledby="try-shop-title" aria-live="off" hidden></section>
-        <section id="brief" class="od-sec" aria-labelledby="brief-title" aria-live="off" hidden></section>
-
-        <section id="trial" class="trial-practice" aria-labelledby="trial-title" tabindex="-1">
-          <h2 id="trial-title">가입 없이 30분 가상 지원사업 공고 선별 체험</h2>
-          <p>이 체험은 실제 지원사업 공고가 아닌 가상 예시로 점수나 등록, 실습 이력에는 반영되지 않아요. 이름, 연락처, 사업자등록번호, 계좌번호 같은 개인정보와 실제 가게 내부 자료는 입력하지 마세요.</p>
-          <ol>
-            <li>
-              <h3>0~3분 첫 실습 상황 읽기</h3>
-              <p>의왕시에서 2년째 카페를 운영하는 사장님이 되어 가상 지원사업 공고를 살펴보는 실습이에요. 지금 확인된 조건과 아직 모르는 정보를 구분해 보며 스스로 판단할 준비를 해요.</p>
-              <details><summary>코치 질문 보기</summary><p>A 공고와 B 공고에서 지금 바로 확인되는 사실과 아직 확인하지 못한 정보는 각각 무엇인가요?</p></details>
-            </li>
-            <li>
-              <h3>3~10분 첫 판단 메모하기</h3>
-              <p>의왕시에서 카페를 2년째 운영 중이라고 가정해 보세요. A 공고는 의왕시 3년 이내 사업자가 대상이지만 첨부 파일의 업종 제한은 아직 확인하지 못했어요. B 공고는 안양시 사업자만 신청할 수 있어요. A 공고와 B 공고를 각각 어떻게 판단할지 직접 정하고 이유를 짧게 메모해 보세요.</p>
-              <details><summary>코치 질문 보기</summary><p>지금 적은 메모에 아직 확인하지 않은 내용을 짐작해서 지원 가능이나 선정을 단정한 표현은 없나요?</p></details>
-              <label for="trial-first">내 공고 선별 메모</label>
-              <textarea id="trial-first" rows="6" autocomplete="off"></textarea>
-            </li>
-            <li>
-              <h3>10~17분 첫 문제 모범답과 나란히 비교하기</h3>
-              <p>예시 답과 방금 직접 적은 내용을 나란히 놓고 비교해 보세요. 확인한 조건과 아직 모르는 내용이 분명히 나뉘었는지, 판단 이유와 다음에 확인할 일이 빠지지 않았는지 점검하며 문장을 다듬어 보세요.</p>
-              <details><summary>예시 답 보기</summary><p>의왕시에서 2년째 카페를 운영하는 조건으로 보면, A 공고는 의왕시 소재와 3년 이내 조건에는 맞지만 첨부 파일의 업종 제한을 아직 확인하지 못해서 보류로 둬요. B 공고는 안양시만 신청할 수 있어 해당하지 않으므로 제외해요. 첨부를 확인하기 전에는 지원 가능이나 선정을 단정하지 않고, A 공고의 첨부 파일 확인을 다음 할 일로 남겨요.</p></details>
-              <p>직접 써 본 결과를 놓고 확인된 사실과 미확인 항목을 나누었는지, 첨부나 제출 서류를 모른 채 확정하거나 선정을 보장하는 표현을 쓰지 않았는지 스스로 점검해 보세요.</p>
-              <details><summary>코치 질문 보기</summary><p>모범답과 비교했을 때 내가 적은 근거에서 그대로 살릴 부분과 더 분명하게 고칠 부분은 어디인가요?</p></details>
-            </li>
-            <li>
-              <h3>17~24분 새 정보로 다시 판단하기</h3>
-              <p>A 공고의 첨부 파일에서 카페 업종은 제외된다는 점이 확인됐어요. 새로 찾은 C 공고는 의왕시 5년 이내 사업자이고 카페도 가능하지만 제출 서류는 아직 몰라요. 이 새 정보를 바탕으로 A 공고의 처음 메모를 어떻게 바꿀지, C 공고는 어떻게 판단할지 직접 적어 보세요.</p>
-              <details><summary>코치 질문 보기</summary><p>C 공고는 어떻게 판단하면 좋을까요? 아직 모르는 제출 서류와 선정 여부를 단정할 수 없다는 점은 어떻게 분명하게 적을 수 있을까요?</p></details>
-              <label for="trial-again">첨부 확인과 C 공고로 다시 해 보기</label>
-              <textarea id="trial-again" rows="6" autocomplete="off"></textarea>
-              <details><summary>예시 답 보기</summary><p>A 공고는 첨부 파일에서 카페 제외가 확인됐으므로 보류에서 제외로 바꿔요. C 공고는 의왕시 소재, 5년 이내, 카페 가능 조건에 맞아서 검토 후보로 둬요. 다만 제출 서류를 아직 확인하지 못했으니 서류 확인을 다음 할 일로 남기며, 검토 후보일 뿐 선정이나 통과는 보장되지 않아요.</p></details>
-            </li>
-            <li>
-              <h3 id="trial-s5">24~30분 다음 주 실제 AI 요청문과 검토 틀 남기기</h3>
-              <p>이 화면은 내용을 저장해 주지 않으니 아래 요청문과 검토 틀(판단, 확인한 근거, 미확인, 다음 할 일 네 칸)을 개인정보 없이 개인 메모에 직접 복사해 두세요. 체험 기록은 평가나 실습 이력에 남지 않아요.</p>
-              <pre class="trial-prompt">다음 기준으로 내 사업에 맞는 지원사업 공고를 선별해 줘. 내 사업 조건은 [지역], [업종], [업력]이야. 아래 공고 본문과 첨부 내용을 읽고 검토 후보, 보류, 제외 세 가지로만 나누어 정리해 줘. 1번 확인된 사실만 근거로 적고 추측하지 마. 2번 첨부 파일이나 제출 서류처럼 아직 확인하지 못한 항목은 미확인으로 따로 표시하고 다음 확인 할 일로 적어 줘. 3번 조건이 맞아 보여도 검토 후보로만 적고 선정이나 통과를 단정하거나 보장하지 마. 4번 개인정보는 넣지 않을 테니 내가 붙여 넣은 공고 문구 안에서만 판단해 줘. [여기에 공고 문구 붙여 넣기]</pre>
-              <details><summary>코치 질문 보기</summary><p>다음 주 실제 지원사업 공고를 볼 때 오늘 만든 AI 요청문과 검토 틀에 내 사업의 어떤 조건을 채워 넣으면 될까요?</p></details>
-            </li>
-          </ol>
-          <p class="trial-links"><a href="?course=owner3#apply-start">무료 3회반 신청</a> <a href="?course=owner1#apply-start">무료 1회반 신청</a> <a href="?course=instructor#apply-start">12주 강사 지원</a></p>
-        </section>
-      </div>
-
+    <div class="wrap layout-grid">
       <aside id="apply-start" class="form-col" aria-labelledby="apply-heading">
-        <h2 id="apply-heading">1기 사전 신청</h2>
-        <p class="table-jump"><a href="#instructor-terms">강사 과정 수료 후 조건</a> <a href="#trial" data-measure="체험 열기">30분 무료 체험</a></p>
+        <div class="apply-head">
+          <p class="label">신청</p>
+          <h2 id="apply-heading">1기 사전 신청</h2>
+          <p class="apply-sub">과정 하나를 고르고 아래 칸을 채워 주십시오. 5분이면 됩니다.</p>
+        </div>
         <noscript>
           <p class="status-box">브라우저에서 자바스크립트가 꺼져 있어 웹 신청서를 제출할 수 없습니다. 자바스크립트를 켜고 새로고침하거나 마감 시각 전까지 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 과정명을 제목에 적어 문의해 주십시오.</p>
         </noscript>
@@ -276,24 +109,24 @@
           <p id="deadline-notice" class="status-box" hidden></p>
 
           <fieldset class="course-picker">
-            <legend>신청할 과정을 하나 선택해 주십시오 (중복 신청 불가)</legend>
+            <legend>과정 고르기 <span>한 분당 한 과정</span></legend>
             <div class="radio-item">
               <input type="radio" id="pick-owner3" name="ui_course" value="owner3" checked>
-              <label for="pick-owner3">사장님 무료 3회반 (6명, 12월 30일 오후 6시 마감)</label>
+              <label for="pick-owner3"><b>사장님 3회반</b><span>무료, 6명, 12월 30일 수요일 오후 6시 마감</span></label>
             </div>
             <div class="radio-item">
               <input type="radio" id="pick-owner1" name="ui_course" value="owner1">
-              <label for="pick-owner1">사장님 무료 1회반 (12명, 12월 30일 오후 6시 마감)</label>
+              <label for="pick-owner1"><b>사장님 1회반</b><span>무료, 12명, 12월 30일 수요일 오후 6시 마감</span></label>
             </div>
             <div class="radio-item">
               <input type="radio" id="pick-instructor" name="ui_course" value="instructor">
-              <label for="pick-instructor" id="label-pick-instructor">강사 1기 유료 과정 (4명, 132만 원, 12월 27일 오후 6시 마감)</label>
+              <label for="pick-instructor" id="label-pick-instructor"><b>AI 강사 1기</b><span id="pick-instructor-meta">유료 132만 원, 4명, 12월 27일 일요일 오후 6시 마감</span></label>
             </div>
           </fieldset>
 
           <p id="course-summary" class="summary-box" aria-live="polite">실제 사업 1인 사장님 무료 실습(총 3회, 9시간)입니다. 2027년 1월 19일과 26일은 필수 참석이고 신청할 때 미리 2월 세 번째 수업 가능일을 선택하며, 노트북과 본인 AI 계정이 필요합니다.</p>
 
-          <p class="caution-copy">답변 칸에는 실명, 전화번호, 상세 주소, 고객 자료, 거래 원문, 비밀번호나 인증키 같은 비밀값을 적지 마십시오. 안내받을 이메일만 아래 전용 칸에 입력합니다.</p>
+          <p class="caution-copy">답변 칸에는 실명, 전화번호, 상세 주소, 고객 자료, 거래 원문, 비밀번호 같은 값을 적지 마십시오. 연락받을 이메일만 맨 아래 칸에 적습니다.</p>
 
           <form id="apply" action="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/formResponse" method="post" accept-charset="UTF-8" autocomplete="off" novalidate hidden>
             <input type="hidden" id="entry-type" name="entry.1425474537" value="SHIFT · 학교·기업·기관 AI 강의">
@@ -622,13 +455,199 @@
           </form>
         </div>
       </aside>
+
+      <div class="info-col">
+
+        <section id="mentor" class="sec-block pr-sec" aria-labelledby="mentor-title">
+          <h2 id="mentor-title" tabindex="-1">강사 소개</h2>
+          <div class="pr-mentor">
+            <img src="/assets/v11/d/t-yuho.webp" alt="양유호 강사 프로필 일러스트" width="560" height="560" loading="lazy" decoding="async">
+            <div>
+              <h3>양유호</h3>
+              <p class="pr-hero">직접 해 본 자동화를 다른 분께 제대로 가르치도록 함께 연습합니다.</p>
+              <p>SYNK 대표로 업무 자동화와 바이브 코딩 도구 제작, 브랜드 광고 영상을 맡고 있습니다. 「실전 AI &amp; 바이브 코딩 매뉴얼」을 썼고 인천외고, 분당대진고, 수성고등학교, 한국보육원에서 특강을 했습니다.</p>
+              <p><a href="/ai/#instructors" target="_blank" rel="noopener noreferrer">강사진과 이력 보기 (새 창)</a></p>
+            </div>
+          </div>
+          <p>정답을 먼저 알려 주기보다 질문으로 기다려, 사장님이 공고와 자료에서 스스로 근거를 찾게 돕는 법을 연습합니다. 오류가 났을 때 함께 복구하는 흐름과 다른 업종에 옮겨 쓰는 방법, 수업 뒤 후속 확인까지 다룹니다.</p>
+          <details class="pr-box">
+            <summary>교안이 어떻게 바뀌는지 보기</summary>
+            <h3>가상 시범 수업 예시 (모의 관찰)</h3>
+            <div class="od-demo">
+              <figure class="od-fig"><figcaption>첫 교안</figcaption><p>수원 1인 식당은 직원 3명 이상 소매업 공고에 해당하지 않으니 이 공고는 바로 넘어가시고 다음 공고를 보겠습니다.</p></figure>
+              <figure class="od-fig"><figcaption>수정한 교안</figcaption><p>지금 보시는 B 공고문에서 신청 가능한 업종과 직원 수 조건이 어느 줄에 적혀 있는지 한번 짚어 보시겠어요? 그 조건을 가상 수원 1인 식당의 현재 상황과 나란히 놓고 보면 어떤 결론이 나오는지 직접 말씀해 주실 수 있을까요?</p></figure>
+            </div>
+            <figure class="od-fig pr-reply"><figcaption>사장님의 답변</figcaption><p>B 공고는 직원 3명 이상인 소매업이 대상이라서 혼자 운영하는 가상 수원 1인 식당은 업종과 인원 조건 모두 맞지 않아 제외해야겠습니다.</p></figure>
+            <h4>질문으로 기다리기</h4>
+            <div class="od-demo">
+              <figure class="od-fig"><figcaption>첫 교안</figcaption><p>사장님이 공고 조건에서 멈추자 강사가 곧바로 지원 불가라고 결론을 대신 말해 버렸습니다.</p></figure>
+              <figure class="od-fig"><figcaption>수정한 교안</figcaption><p>사장님이 공고문의 대상 조건 문장을 직접 읽고 본인 가게와 다른 점을 말할 때까지 질문을 건네고 기다렸습니다.</p></figure>
+            </div>
+            <h4>오류 복구 안내</h4>
+            <div class="od-demo">
+              <figure class="od-fig"><figcaption>첫 교안</figcaption><p>실습 중 예약 설정이나 검산에서 오류가 나자 강사가 원인 설명 없이 대신 처리했습니다.</p></figure>
+              <figure class="od-fig"><figcaption>수정한 교안</figcaption><p>오류가 난 직전 단계를 함께 되짚고 사장님이 직접 수정한 뒤 다시 실행해 정상 작동을 확인하도록 이끌었습니다.</p></figure>
+            </div>
+            <h4>다른 업종에 적용하기</h4>
+            <div class="od-demo">
+              <figure class="od-fig"><figcaption>첫 교안</figcaption><p>음식점 예시만 설명하고 끝나 카페나 미용실 사장님이 본인 업종에 어떻게 바꿀지 막막해했습니다.</p></figure>
+              <figure class="od-fig"><figcaption>수정한 교안</figcaption><p>업종별 핵심 조건을 바꾸는 기준을 함께 정리해 다른 업종 사장님도 자기 가게 사례로 옮겨 적용할 수 있게 도왔습니다.</p></figure>
+            </div>
+          </details>
+          <details class="pr-box">
+            <summary>강사 1기 132만 원에 포함되는 것</summary>
+            <ul class="plain-list">
+              <li>자동화를 해 본 실무자 4명이 각 132만 원을 내고 가르치는 힘을 기르는 12주 과정입니다.</li>
+              <li>신청 마감은 한국 시간 2026년 12월 27일 오후 6시입니다. 2027년 1월 12일부터 3월 30일까지 매주 화요일 14시부터 17시까지 실시간 온라인으로 진행할 예정입니다.</li>
+              <li>2월 9일 수업은 2월 10일 대체를 검토 중이며, 첫날 수업은 네 분 모두 필수로 참석합니다.</li>
+              <li>매주 과제 2시간과 12주 동안 개인 지도 3회(회당 30분)가 들어 있고, 10분 시연 뒤 보완 재시연 1회는 무료입니다.</li>
+              <li>수료하면 첫 교안과 수정 교안, 두 번의 시범 수업 평가, 실습 결과물을 가져가십니다.</li>
+              <li>신청만으로 수강이 확정되지 않으며 2027년 1월 5일에 최종 일정과 개강 여부를 메일로 알려 드립니다.</li>
+              <li>개강이 확정되기 전에는 수강료를 받지 않으며, 한 분당 한 과정만 신청하실 수 있습니다.</li>
+              <li>채용 절차가 없는 과정이며 채용, 자격, 수입, 일감을 보장하지 않습니다.</li>
+              <li>외부 강의 배정은 별도 심사와 합의를 거쳐 빨라도 2028년 1월부터 검토합니다.</li>
+            </ul>
+          </details>
+        </section>
+
+        <section id="teacher-check" class="sec-block pr-sec" aria-labelledby="teacher-check-title" data-pr-ready hidden>
+          <h2 id="teacher-check-title" tabindex="-1">강사 준비도 확인</h2>
+          <details class="pr-box" data-pr-open>
+            <summary>AI 강사 1기 사전 진단하기</summary>
+            <div id="teacher-check-body"></div>
+          </details>
+        </section>
+
+        <section id="owner-check" class="sec-block pr-sec" aria-labelledby="owner-check-title" data-pr-ready hidden>
+          <h2 id="owner-check-title" tabindex="-1">사장님 실습 찾기</h2>
+          <p>질문 몇 개에 답하면 맞는 반을 알려 드립니다. 한 분당 한 과정만 신청할 수 있고, 신청만으로 참여가 확정되지는 않습니다.</p>
+          <details class="pr-box" data-pr-open>
+            <summary>사장님 실습 사전 진단하기</summary>
+            <div id="owner-check-body"></div>
+          </details>
+        </section>
+
+        <div aria-live="polite" class="detail-group">
+          <section id="detail-owner3" class="sec-block" aria-labelledby="h-owner3">
+            <h2 id="h-owner3">사장님 3회반 <span class="h-meta">무료, 6명</span></h2>
+            <p class="detail-lead">같은 주문이 두 번 잡히거나 취소 건이 매출에 섞인 주간 보고서를 직접 고쳐 보며, 우리 가게 조건 한 장과 스스로 검산하는 기준을 만들어 갑니다.</p>
+            <details class="more">
+              <summary>자세한 조건 보기</summary>
+              <ul class="plain-list">
+                <li>공개 정보로 쓰는 사업계획서 한 장, 공고 고르기, 반복 요청문 쓰기, 자동 예약과 중지, 가상 주간 주문표 검산을 3회(9시간) 동안 실습합니다.</li>
+                <li>2027년 1월 19일(대표 강사 시범)과 1월 26일(강사 후보와 첫 결과 점검, 첫 7일 확인) 두 번의 화요일 수업은 필수 참석입니다.</li>
+                <li>세 번째 수업은 2월 9일 또는 2월 16일 중 하루를 고르며, 조마다 3명이 강사 후보 두 명과 가상 주간 주문표를 검산합니다. 2월 9일 조는 설 대체공휴일 때문에 2월 10일 수요일로 바뀔 수 있습니다.</li>
+                <li>실제 사업을 운영하는 1인 사업자만 참여할 수 있고 3회반과 1회반 중 한 반만 신청할 수 있습니다. 멘토와 강사 후보가 함께 진행하고 참관합니다.</li>
+                <li>한 주 안에 다시 할 일 하나, 노트북, 본인 AI 계정이 필요합니다. 예약 기능이 없는 계정이어도 저장한 요청문으로 직접 실행하며 연습할 수 있고, 유료 가입을 권하지 않습니다.</li>
+                <li>1회차와 3회차 뒤 7일, 14일째에 초안을 만들었는지, 조건이 반영됐는지, 걸린 시간만 짧게 회신합니다. 고객정보는 넣지 않고, 작업 원문과 화면은 본인이 보관하며 회신에 보내지 않습니다.</li>
+              </ul>
+            </details>
+          </section>
+
+          <section id="detail-owner1" class="sec-block" aria-labelledby="h-owner1">
+            <h2 id="h-owner1">사장님 1회반 <span class="h-meta">무료, 12명</span></h2>
+            <p class="detail-lead">반갑게 열어 본 지원사업 공고가 이미 마감됐거나 대상이 아니면 시간만 버립니다. 내 가게 조건을 한 장에 정리하고, AI가 마감과 지원 대상부터 살피게 하는 요청문을 완성해 갑니다.</p>
+            <details class="more">
+              <summary>자세한 조건 보기</summary>
+              <ul class="plain-list">
+                <li>공개해도 되는 가게 조건으로 지역과 업종에 맞는 지원사업 공고를 고르고, 마감 여부와 지원 대상을 가려내는 요청문 쓰기를 1회(3시간) 실습합니다.</li>
+                <li>2027년 2월 23일, 3월 2일, 3월 9일, 3월 16일 화요일 오후 2시부터 5시까지 가운데 가능한 날을 모두 고르시면 하루로 배정합니다. 회차마다 3명씩 모두 12명입니다.</li>
+                <li>강사 후보 1명이 진행하고 멘토와 동료 강사 후보가 참관합니다. 이 실습에 처음 참여하는 1인 사업자만 신청할 수 있으며 3회반과 겹쳐 참여할 수 없습니다.</li>
+                <li>한 주 안에 다시 할 일 하나, 노트북, 본인 AI 계정을 준비합니다. 예약 기능이 없는 계정도 직접 실행으로 연습할 수 있고, 유료 가입을 권하지 않습니다.</li>
+                <li>수업 7일과 14일 뒤에 실제로 써 봤는지와 걸린 시간만 짧게 회신합니다. 고객정보는 넣지 않고, 작업 원문과 화면은 회신에 보내지 않고 본인이 보관합니다.</li>
+              </ul>
+            </details>
+          </section>
+
+          <section id="detail-instructor" class="sec-block" aria-labelledby="h-instructor">
+            <h2 id="h-instructor">AI 강사 1기 <span class="h-meta">132만 원, 4명</span></h2>
+            <p class="detail-lead">내 화면에는 예약 메뉴가 없다며 막힌 학생을 만나도 당황하지 않도록, 멘토와 그런 장면을 미리 연습하고 질문을 다듬어 다시 가르쳐 봅니다. 그 흐름을 담은 내 교안을 첨삭받아 갑니다.</p>
+            <details class="more">
+              <summary>자세한 조건 보기</summary>
+              <ul class="plain-list">
+                <li>AI로 업무를 직접 자동화해 본 실무자 4명을 유료 수강생으로 선발합니다. 첫 주와 마지막 주에 같은 과제를 가르쳐 실력을 비교하고, 처음 보는 업종에도 적용해 봅니다.</li>
+                <li>참관, 보조, 공동 진행, 멘토가 지켜보는 단독 실습의 네 단계를 거치며 첫 교안과 고친 교안, 두 차례 시범 수업 평가, 실습 결과물은 모두 본인이 가져갑니다.</li>
+                <li>2027년 1월 12일 첫 수업은 필수이며 3월 30일까지 매주 화요일 오후 2시부터 5시까지 실시간 온라인으로 12회 진행하는 제안 일정입니다. 2월 9일은 설 대체공휴일이라 2월 10일 수요일로 바꿀 수 있는지도 확인합니다.</li>
+                <li>매주 과제 2시간, 12주 동안 개인 지도 3회(회당 30분), 사장님 3명 대상 단독 실습, 수업 7일과 14일 뒤 후속 확인이 들어 있습니다. 수강료는 1인 132만 원이며 선발과 개강이 확정된 뒤 등록을 안내합니다.</li>
+                <li>최근 4주 안에 같은 일을 서로 다른 두 날짜에 자동 실행한 기록과 결과물, 오류를 고친 사례를 확인한 뒤 무료 10분 시범 수업(보완이 필요하면 무료 재시연 1회)으로 선발합니다. 막힌 학생이 스스로 복구하도록 질문하는 장면도 함께 봅니다.</li>
+                <li>12주 강사 과정은 이후의 외부 배정 심사와 별개입니다. 수료만으로 강의 배정, 보수, 자격증, 명칭 사용을 보장하지 않으며 채용과 강의 중개는 포함되지 않습니다.</li>
+              </ul>
+            </details>
+            <div id="instructor-terms" class="terms-block" tabindex="-1">
+              <h3>강사 과정 수료 후 조건</h3>
+              <p>수료만으로 자격이 주어지지 않으며 강의 배정, 수입, 채용을 보장하지 않습니다.</p>
+              <p>외부 강의 배정은 별도 심사와 과목별 확인, 별도 합의를 거쳐 이르면 2028년 1월부터 검토합니다. 2027년 2월 대표 출강과 수료자의 외부 배정은 서로 별개입니다.</p>
+              <p>과목별 인정은 최근 단독반 두 개, 모두 6명 이상에서 반마다 3분의 2 이상이 7일 안에 실습 과제를 해낸 결과를 기준으로 확인하며, 인정 뒤에도 6개월마다 다시 평가합니다.</p>
+              <p>회사가 받은 강의료에 한해 안내하는 본인 교안 75%, SHIFT 교안 70%는 내부 검토 예시일 뿐이며 실제 금액과 정산 기준일은 아직 정하지 않았습니다. 개인 직접 지급, 새 과정 설계, 양성비는 대상이 아닙니다.</p>
+            </div>
+          </section>
+        </div>
+
+        <section class="sec-block" aria-labelledby="rules-heading">
+          <h2 id="rules-heading">개강 확정과 공통 안내</h2>
+          <ul class="plain-list">
+            <li>실시간 온라인 진행, 오후 2시부터 5시까지의 시각, 2월 9일 수업의 2월 10일 대체는 모두 예정입니다.</li>
+            <li>2027년 1월 5일에 개강 여부와 최종 시간을 메일로 알려 드립니다. 인원과 보충 일정이 모이지 않으면 1월 5일 정오에 판단해 개강을 미룹니다.</li>
+            <li>사전 신청 확정자와 대기자를 먼저 배정하며, 2월 홈페이지 공개 접수는 빈자리와 맞춤 출강 문의만 받습니다.</li>
+            <li>신청서를 보낸 것만으로 배정, 결제, 개강이 확정되지 않습니다. 화면의 마감 시각은 내 기기 기준 참고용이며 실제 접수 시각과 자격은 담당자가 최종 확인합니다.</li>
+            <li>문의나 신청 철회는 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 보내 주십시오.</li>
+          </ul>
+        </section>
+
+      </div>
+    </div>
+
+    <div class="wrap extra-col">
+      <section id="try-shop" class="od-sec" aria-labelledby="try-shop-title" aria-live="off" hidden></section>
+      <section id="brief" class="od-sec" aria-labelledby="brief-title" aria-live="off" hidden></section>
+
+      <section id="trial" class="trial-practice" aria-labelledby="trial-title" tabindex="-1">
+        <h2 id="trial-title">가입 없이 30분, 지원사업 공고 고르기 체험</h2>
+        <p class="trial-lead">실제 공고가 아닌 가상 예시라 점수나 실습 이력에 남지 않습니다. 이름, 연락처, 사업자등록번호, 계좌번호 같은 개인정보와 실제 가게 내부 자료는 적지 마십시오.</p>
+        <ol>
+          <li>
+            <h3><span class="t-min">0~3분</span>상황 읽기</h3>
+            <p>의왕시에서 2년째 카페를 하는 사장님이 되어 가상 지원사업 공고를 봅니다. 지금 확인된 조건과 아직 모르는 정보를 나눠 보며 판단할 준비를 합니다.</p>
+            <details><summary>코치 질문 보기</summary><p>A 공고와 B 공고에서 지금 바로 확인되는 사실과 아직 확인하지 못한 정보는 각각 무엇인가요?</p></details>
+          </li>
+          <li>
+            <h3><span class="t-min">3~10분</span>첫 판단 메모하기</h3>
+            <p>A 공고는 의왕시 3년 이내 사업자가 대상이지만 첨부 파일의 업종 제한은 아직 확인하지 못했습니다. B 공고는 안양시 사업자만 신청할 수 있습니다. 두 공고를 각각 어떻게 판단할지 정하고 이유를 짧게 적어 보십시오.</p>
+            <details><summary>코치 질문 보기</summary><p>지금 적은 메모에 아직 확인하지 않은 내용을 짐작해서 지원 가능이나 선정을 단정한 표현은 없나요?</p></details>
+            <label for="trial-first">내 공고 고르기 메모</label>
+            <textarea id="trial-first" rows="6" autocomplete="off"></textarea>
+          </li>
+          <li>
+            <h3><span class="t-min">10~17분</span>예시 답과 나란히 비교하기</h3>
+            <p>예시 답과 방금 적은 내용을 나란히 놓고, 확인한 조건과 모르는 내용이 분명히 나뉘었는지, 판단 이유와 다음에 확인할 일이 빠지지 않았는지 살펴 문장을 다듬습니다.</p>
+            <details><summary>예시 답 보기</summary><p>의왕시에서 2년째 카페를 운영하는 조건으로 보면, A 공고는 의왕시 소재와 3년 이내 조건에는 맞지만 첨부 파일의 업종 제한을 아직 확인하지 못해서 보류로 둡니다. B 공고는 안양시만 신청할 수 있어 해당하지 않으므로 제외합니다. 첨부를 확인하기 전에는 지원 가능이나 선정을 단정하지 않고, A 공고의 첨부 파일 확인을 다음 할 일로 남깁니다.</p></details>
+            <p>첨부나 제출 서류를 모른 채 확정하거나 선정을 보장하는 표현을 쓰지 않았는지도 스스로 점검합니다.</p>
+            <details><summary>코치 질문 보기</summary><p>예시 답과 비교했을 때 내가 적은 근거에서 그대로 살릴 부분과 더 분명하게 고칠 부분은 어디인가요?</p></details>
+          </li>
+          <li>
+            <h3><span class="t-min">17~24분</span>새 정보로 다시 판단하기</h3>
+            <p>A 공고 첨부 파일에서 카페 업종은 제외된다는 점이 확인됐습니다. 새로 찾은 C 공고는 의왕시 5년 이내 사업자이고 카페도 되지만 제출 서류는 아직 모릅니다. A 공고의 처음 메모를 어떻게 바꿀지, C 공고는 어떻게 판단할지 적어 보십시오.</p>
+            <details><summary>코치 질문 보기</summary><p>C 공고는 어떻게 판단하면 좋을까요? 아직 모르는 제출 서류와 선정 여부를 단정할 수 없다는 점은 어떻게 분명하게 적을 수 있을까요?</p></details>
+            <label for="trial-again">첨부 확인과 C 공고로 다시 해 보기</label>
+            <textarea id="trial-again" rows="6" autocomplete="off"></textarea>
+            <details><summary>예시 답 보기</summary><p>A 공고는 첨부 파일에서 카페 제외가 확인됐으므로 보류에서 제외로 바꿉니다. C 공고는 의왕시 소재, 5년 이내, 카페 가능 조건에 맞아서 검토 후보로 둡니다. 다만 제출 서류를 아직 확인하지 못했으니 서류 확인을 다음 할 일로 남기며, 검토 후보일 뿐 선정이나 통과는 보장되지 않습니다.</p></details>
+          </li>
+          <li>
+            <h3 id="trial-s5"><span class="t-min">24~30분</span>다음 주에 쓸 요청문 남기기</h3>
+            <p>이 화면은 내용을 저장하지 않으니 아래 요청문과 검토 틀(판단, 확인한 근거, 미확인, 다음 할 일 네 칸)을 개인정보 없이 개인 메모에 직접 복사해 두십시오. 체험 기록은 평가나 실습 이력에 남지 않습니다.</p>
+            <pre class="trial-prompt">다음 기준으로 내 사업에 맞는 지원사업 공고를 선별해 줘. 내 사업 조건은 [지역], [업종], [업력]이야. 아래 공고 본문과 첨부 내용을 읽고 검토 후보, 보류, 제외 세 가지로만 나누어 정리해 줘. 1번 확인된 사실만 근거로 적고 추측하지 마. 2번 첨부 파일이나 제출 서류처럼 아직 확인하지 못한 항목은 미확인으로 따로 표시하고 다음 확인 할 일로 적어 줘. 3번 조건이 맞아 보여도 검토 후보로만 적고 선정이나 통과를 단정하거나 보장하지 마. 4번 개인정보는 넣지 않을 테니 내가 붙여 넣은 공고 문구 안에서만 판단해 줘. [여기에 공고 문구 붙여 넣기]</pre>
+            <details><summary>코치 질문 보기</summary><p>다음 주 실제 지원사업 공고를 볼 때 오늘 만든 AI 요청문과 검토 틀에 내 사업의 어떤 조건을 채워 넣으면 될까요?</p></details>
+          </li>
+        </ol>
+        <p class="trial-links"><a href="?course=owner3#apply-start">무료 3회반 신청</a> <a href="?course=owner1#apply-start">무료 1회반 신청</a> <a href="?course=instructor#apply-start">강사 1기 지원</a></p>
+      </section>
     </div>
   </main>
 
   <footer class="site-footer">
     <div class="wrap footer-inner">
       <div class="footer-brand">
-        <img src="/assets/v13/img/synk-master-dark.svg" alt="SYNK" width="88" height="24">
+        <img src="/assets/v13/img/synk-master-white.svg" alt="SYNK" width="88" height="22">
         <span>SYNK SHIFT 아카데미</span>
       </div>
       <nav class="footer-nav" aria-label="하단 링크">

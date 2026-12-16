@@ -72,11 +72,21 @@
   var selectedOrder = [];
   var primaryKey = '';
   var taskDirectAuto = false, pageReady = false;
+  var pathFirstNote = document.getElementById('path-first-note'), pathFirstGo = document.getElementById('path-first-go');
+  var FIRST_CLOSE = Date.parse('2026-12-30T18:00:00+09:00');
+  function syncFirstPath() {
+    if (!pathFirstNote || !pathFirstGo) return;
+    var closed = Date.now() >= FIRST_CLOSE;
+    var note = '1회반 3시간, 3회반 9시간. 12월 30일 오후 6시 마감';
+    if (closed && allFreeExpired) note = '1기 무료 수업은 모두 마감했습니다. 맞춤 출강은 아래 신청서에서 받습니다.';
+    else if (closed && form.hidden) note = '1기 사전 모집은 마감했습니다. 남은 무료 1회반 자리는 2027년 2월 1일부터 아래에서 받습니다.';
+    else if (closed) note = '1기 사전 모집은 마감했습니다. 2월 무료 1회반 빈자리는 아래 신청서에서 받습니다.';
+    pathFirstNote.textContent = note;
+    pathFirstGo.firstChild.nodeValue = closed ? '1기 안내 보기 ' : '1기 사전 신청 ';
+  }
 
   function endCopula(word) {
-    var code = word ? word.charCodeAt(word.length - 1) - 44032 : -1;
-    var hasBatchim = code >= 0 && code <= 11171 && (code % 28 !== 0);
-    return word + (hasBatchim ? '이에요' : '예요');
+    return word ? word + '입니다' : '';
   }
 
   function syncTaskRequirementUI() {
@@ -85,7 +95,7 @@
     taskCustom.setAttribute('aria-required', explicitDirect ? 'true' : 'false');
     if (taskLabel) {
       if (isCustom) {
-        taskLabel.textContent = selectedOrder.length > 0 ? '실습 과제 (선택)' : '실습 과제 (기능 미선택 시 필수)';
+        taskLabel.textContent = selectedOrder.length > 0 ? '실습 과제 (선택)' : '실습 과제 (배울 일을 고르지 않으면 필수)';
       } else {
         taskLabel.textContent = '실습 과제 (필수)';
       }
@@ -126,7 +136,7 @@
     if (topicPrimarySelect && topicPrimaryWrap) {
       var emptyOpt = topicPrimarySelect.options[0];
       if (emptyOpt && !emptyOpt.value) {
-        emptyOpt.textContent = (count >= 2 && !primaryKey) ? '가장 먼저 배울 기능을 다시 선택해 주세요' : '먼저 기능을 골라 주세요';
+        emptyOpt.textContent = (count >= 2 && !primaryKey) ? '가장 먼저 배울 일을 다시 골라 주세요' : '먼저 배울 일을 골라 주세요';
         emptyOpt.disabled = count > 0;
         emptyOpt.hidden = count > 0;
       }
@@ -149,42 +159,42 @@
     if (topicsSummary) {
       if (!isOpen) {
         if (count === 0) {
-          topicsSummary.textContent = '현재 선택된 기능이 없어요. 미리 골라 두시면 신청이 열릴 때 같은 탭의 맞춤 출강 신청서에 반영돼요.';
+          topicsSummary.textContent = '아직 고른 일이 없습니다. 미리 골라 두시면 신청서가 열릴 때 그대로 담깁니다.';
         } else if (count === 1) {
-          topicsSummary.textContent = '1개 고르셨어요. 가장 먼저 배울 기능은 ' + endCopula(primaryName) + '. 신청이 열릴 때 같은 탭의 맞춤 출강 신청서에 반영돼요.';
+          topicsSummary.textContent = '1개를 고르셨습니다. 가장 먼저 배울 일은 ' + endCopula(primaryName) + '. 신청서가 열리면 그대로 담깁니다.';
         } else if (!primaryName) {
-          topicsSummary.textContent = count + '개 고르셨어요. 신청이 열리면 신청서에서 가장 먼저 배울 기능 한 가지를 다시 선택해 주세요.';
+          topicsSummary.textContent = count + '개를 고르셨습니다. 신청서가 열리면 가장 먼저 배울 일 하나를 다시 골라 주세요.';
         } else {
-          topicsSummary.textContent = count + '개 고르셨어요. 가장 먼저 배울 기능은 ' + endCopula(primaryName) + '. 나머지 ' + restCount + '개 희망 기능과 함께 신청이 열릴 때 같은 탭의 맞춤 출강 신청서에 반영돼요.';
+          topicsSummary.textContent = count + '개를 고르셨습니다. 가장 먼저 배울 일은 ' + endCopula(primaryName) + '. 나머지 ' + restCount + '개와 함께 신청서에 담깁니다.';
         }
       } else if (!isCustom) {
         if (count === 0) {
-          topicsSummary.textContent = '무료 1회반 신청은 내 가게 조건에 맞춘 공고 선별 과정만 접수됩니다. 열 가지 기능 중 선택하는 구성은 별도 맞춤 출강으로 안내해 드립니다. 미리 고르신 기능은 함께 전송되지 않습니다.';
+          topicsSummary.textContent = '무료 1회반은 지원사업 공고 고르기 한 가지만 실습합니다. 고르신 일은 맞춤 출강에서 배우실 수 있고, 지금 신청서에는 담기지 않습니다.';
         } else {
-          topicsSummary.textContent = (primaryName ? count + '개 기능을 골라 두셨습니다(우선 기능 ' + primaryName + '). ' : count + '개 기능을 골라 두셨습니다. ') + '무료 1회반 신청은 내 가게 조건에 맞춘 공고 선별 과정만 접수됩니다. 열 가지 기능 중 선택하는 구성은 별도 맞춤 출강으로 안내해 드립니다. 미리 고르신 기능은 함께 전송되지 않습니다.';
+          topicsSummary.textContent = (primaryName ? count + '개를 골라 두셨습니다(먼저 배울 일 ' + primaryName + '). ' : count + '개를 골라 두셨습니다. ') + '무료 1회반은 지원사업 공고 고르기 한 가지만 실습하므로 고르신 일은 지금 신청서에 담기지 않습니다.';
         }
       } else {
         if (count === 0) {
-          topicsSummary.textContent = '현재 선택된 기능이 없어요. 위 목록이나 신청서에서 배우고 싶은 기능을 골라 보세요.';
+          topicsSummary.textContent = '아직 고른 일이 없습니다. 목록이나 신청서에서 배우고 싶은 일을 골라 주세요.';
         } else if (count === 1) {
-          topicsSummary.textContent = '1개 고르셨어요. 가장 먼저 배울 기능은 ' + endCopula(primaryName) + '. 유료 맞춤 출강 신청서에 바로 반영됐어요.';
+          topicsSummary.textContent = '1개를 고르셨습니다. 가장 먼저 배울 일은 ' + endCopula(primaryName) + '. 신청서에 바로 담았습니다.';
         } else if (!primaryName) {
-          topicsSummary.textContent = count + '개 고르셨어요. 신청서에서 가장 먼저 배우고 싶은 기능 한 가지를 다시 선택해 주세요.';
+          topicsSummary.textContent = count + '개를 고르셨습니다. 신청서에서 가장 먼저 배울 일 하나를 다시 골라 주세요.';
         } else {
-          topicsSummary.textContent = count + '개 고르셨어요. 가장 먼저 배울 기능은 ' + endCopula(primaryName) + '. 나머지 ' + restCount + '개 희망 기능까지 유료 맞춤 출강 신청서에 바로 반영됐어요.';
+          topicsSummary.textContent = count + '개를 고르셨습니다. 가장 먼저 배울 일은 ' + endCopula(primaryName) + '. 나머지 ' + restCount + '개도 신청서에 담았습니다.';
         }
       }
     }
 
     if (formTopicsStatus) {
       if (count === 0) {
-        formTopicsStatus.textContent = '현재 선택된 기능이 없어요. 기능이나 아래 실습 과제 중 하나만 있어도 신청하실 수 있어요.';
+        formTopicsStatus.textContent = '아직 고른 일이 없습니다. 아래 실습 과제만 적어도 신청하실 수 있습니다.';
       } else if (count === 1) {
-        formTopicsStatus.textContent = '1개 선택됨. 가장 먼저 배울 기능은 ' + endCopula(primaryName) + '. 두 개 이상 고르시면 우선 기능을 바꾸실 수 있어요.';
+        formTopicsStatus.textContent = '1개 고름. 가장 먼저 배울 일은 ' + endCopula(primaryName) + '.';
       } else if (!primaryName) {
-        formTopicsStatus.textContent = count + '개 선택됨. 가장 먼저 배우고 싶은 기능 한 가지를 다시 확인해 선택해 주세요.';
+        formTopicsStatus.textContent = count + '개 고름. 가장 먼저 배울 일 하나를 다시 골라 주세요.';
       } else {
-        formTopicsStatus.textContent = count + '개 선택됨. 가장 먼저 배울 기능은 ' + endCopula(primaryName) + '. 나머지 ' + restCount + '개는 희망사항으로 함께 전달돼요.';
+        formTopicsStatus.textContent = count + '개 고름. 가장 먼저 배울 일은 ' + endCopula(primaryName) + '. 나머지 ' + restCount + '개는 희망 사항으로 함께 보냅니다.';
       }
     }
 
@@ -466,7 +476,7 @@
       }
       var emptyOpt = document.createElement('option');
       emptyOpt.value = '';
-      emptyOpt.textContent = '먼저 기능을 골라 주세요';
+      emptyOpt.textContent = '먼저 배울 일을 골라 주세요';
       topicPrimarySelect.appendChild(emptyOpt);
       for (var j = 0; j < topicCatalog.length; j++) {
         var pOpt = document.createElement('option');
@@ -595,11 +605,11 @@
 
     if (isCustom) {
       activeTitle.textContent = '맞춤 출강을 신청합니다';
-      activeDesc.textContent = '열 가지 기능이나 실습 과제 중 배우고 싶은 내용을 고르세요. 수업 범위와 일정, 비용은 회신으로 협의하며 지난 날과 당일은 신청할 수 없습니다.';
-      taskLabel.textContent = selectedOrder.length > 0 ? '실습 과제 (선택)' : '실습 과제 (기능 미선택 시 필수)';
+      activeDesc.textContent = '배울 일을 고르고 희망일을 적어 주세요. 범위와 비용은 회신으로 정합니다.';
+      taskLabel.textContent = selectedOrder.length > 0 ? '실습 과제 (선택)' : '실습 과제 (배울 일을 고르지 않으면 필수)';
     } else {
       activeTitle.textContent = '1기 무료 1회반을 신청합니다';
-      activeDesc.textContent = '주간 업무용 지원사업 공고 고르기 실습입니다. 12월 사전 신청 확정자와 대기자를 우선 배정하며 남은 자리만 개별 회신합니다.';
+      activeDesc.textContent = '지원사업 공고 고르기를 3시간 실습합니다. 12월 사전 신청자를 먼저 배정하고 남은 자리만 회신으로 안내합니다.';
       taskLabel.textContent = '실습 과제 (필수)';
     }
 
@@ -705,21 +715,23 @@
       form.hidden = true;
       gate.disabled = true;
       submitBtn.disabled = true;
-      openStatus.textContent = '한국 시간 2027년 2월 1일 0시부터 신청할 수 있습니다.';
+      openStatus.textContent = '한국 시간 2027년 2월 1일 0시부터 맞춤 출강과 남은 무료 1회반 자리를 신청할 수 있습니다.';
     } else {
       preopenBox.hidden = true;
       form.hidden = false;
       gate.disabled = false;
       openStatus.textContent = allFreeExpired
-        ? '1기 무료 1회반은 마감되었고 맞춤 출강은 계속 신청 가능합니다.'
-        : '현재 신청이 열려 있으며 담당자 회신으로 최종 확정됩니다.';
+        ? '1기 무료 1회반은 마감했고, 맞춤 출강은 계속 신청하실 수 있습니다.'
+        : '지금 신청을 받고 있습니다. 담당자 회신으로 확정됩니다.';
     }
 
     var applySection = form.closest('section[aria-labelledby]') || form.closest('section');
     if (applySection) {
       applySection.setAttribute('aria-labelledby', isOpen ? 'active-title' : 'form-title');
     }
-    if (customOpenNote) customOpenNote.textContent = isOpen ? '기수 마감 없이 계속 신청할 수 있습니다.' : '2027년 2월 1일 0시 개방 뒤 상시 신청할 수 있습니다(개방 전에는 문의 창구와 메일로 상의 가능).'; if (jumpApply) jumpApply.hidden = !isOpen; syncCourseUI(isOpen);
+    if (customOpenNote) customOpenNote.textContent = isOpen ? '마감 없이 언제든 신청하실 수 있습니다.' : '2027년 2월 1일 0시부터 언제든 신청할 수 있습니다. 그 전에는 메일로 상의하실 수 있습니다.';
+    syncFirstPath();
+    if (jumpApply) jumpApply.hidden = !isOpen; syncCourseUI(isOpen);
     return today;
   }
 
@@ -775,7 +787,7 @@
       return { value: '' };
     }
 
-    return { error: '배우고 싶은 기능이나 실습 과제를 하나 이상 고르거나, 원하시는 내용을 직접 적어 주세요.', target: taskSelect };
+    return { error: '배우고 싶은 일이나 실습 과제를 하나 이상 고르거나, 원하시는 내용을 직접 적어 주세요.', target: taskSelect };
   }
 
   radioCustom.addEventListener('change', function () {

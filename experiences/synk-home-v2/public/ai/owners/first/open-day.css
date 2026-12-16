@@ -1,7 +1,7 @@
 .od-sec {
-  margin-top: 40px;
-  padding: 24px 0;
-  border-top: 2px solid #111111;
+  margin: 0 0 56px;
+  padding: 40px 0 0;
+  border-top: 2px solid #0a0a0a;
   scroll-margin-top: 16px;
 }
 
@@ -50,7 +50,7 @@
 .od-btn[aria-pressed=true] {
   background: #111111;
   color: #ffffff;
-  box-shadow: inset 0 -3px 0 #f05a00;
+  box-shadow: inset 0 -3px 0 #fed027;
 }
 
 .od-btn:disabled {
@@ -97,7 +97,7 @@
 }
 
 .od-opt[data-state=right] {
-  border-left: 4px solid #f05a00;
+  border-left: 3px solid #0a0a0a;
   font-weight: 700;
 }
 
@@ -116,7 +116,7 @@
 .od-result {
   margin: 0 0 12px;
   padding: 10px 12px;
-  border-left: 3px solid #f05a00;
+  border-left: 2px solid #0a0a0a;
 }
 
 .od-result:empty {
@@ -187,7 +187,7 @@
 .od-step[aria-current=step] {
   color: #111111;
   font-weight: 800;
-  border-bottom: 3px solid #f05a00;
+  border-bottom: 2px solid #0a0a0a;
 }
 
 .od-step:focus-visible {
@@ -202,8 +202,8 @@
 }
 
 .od-warn {
-  padding-left: 10px;
-  border-left: 3px solid #f05a00;
+  padding-left: 12px;
+  border-left: 2px solid #0a0a0a;
 }
 
 .od-demo {
@@ -265,12 +265,11 @@
   color: #ffffff;
   font-weight: 700;
   text-decoration: none;
-  border-bottom: 3px solid #f05a00;
 }
 
 .od-cta:hover {
-  background: #2b2b2b;
-  color: #ffffff;
+  background: #fed027;
+  color: #0a0a0a;
 }
 
 .od-stats {

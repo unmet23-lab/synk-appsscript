@@ -13,9 +13,9 @@
   };
 
   var COURSE_SUMMARIES = {
-    owner3: "실제 사업 1인 사장님 무료 실습(6명, 총 3회 9시간)입니다. 2027년 1월 19일과 26일은 필수 참석이고 신청할 때 미리 2월 세 번째 수업 가능일을 선택하며, 노트북과 본인 AI 계정이 필요합니다.",
-    owner1: "이 사장님 실습에 처음 참여하는 실제 사업 1인 사장님 무료 실습(12명, 1회 3시간)입니다. 2027년 2월 23일, 3월 2일, 9일, 16일 중 가능한 날짜를 모두 고르면 하루로 배정합니다.",
-    instructor: "업무 자동화 실무자 4명을 무료 10분 시범 수업과 심사로 선발하는 132만 원 유료 과정(2027년 1월 12일 첫 수업 참석 필수, 12주 제안 일정)입니다. 수료 후 채용이나 강의 배정, 자격, 명칭 사용은 보장하지 않습니다."
+    owner3: "1월 19일과 26일은 필수 참석이고, 세 번째 수업 가능일을 지금 함께 고릅니다. 노트북과 본인 AI 계정이 필요합니다.",
+    owner1: "2월 23일, 3월 2일, 9일, 16일 가운데 가능한 날을 모두 고르시면 하루로 배정합니다. 처음 참여하는 1인 사장님만 신청할 수 있습니다.",
+    instructor: "무료 10분 시범 수업으로 4명을 선발하는 유료 과정입니다. 1월 12일 첫 수업은 필수이며, 수료 뒤 채용이나 강의 배정, 자격은 보장하지 않습니다."
   };
 
   var SOURCE_HINT = "접속한 링크에 따라 이미 선택된 항목도 그대로 제출됩니다. 사실과 다르면 직접 바꾸거나 '선택하지 않음'으로 변경하시면 됩니다.";
@@ -68,7 +68,7 @@
   var submitBtn = document.getElementById("submit-btn");
   var formError = document.getElementById("form-error");
   var summaryBox = document.getElementById("course-summary");
-  var labelPickInstructor = document.getElementById("label-pick-instructor");
+  var labelPickInstructor = document.getElementById("pick-instructor-meta") || document.getElementById("label-pick-instructor");
   var o3AltOnly = document.getElementById("o3-alt-only");
   var delayHint = document.getElementById("delay-hint");
   var sourcePick = document.getElementById("source-pick");
@@ -485,11 +485,43 @@
     submitBtn.textContent = "사전 신청서 제출하기";
   }
 
+  // 위쪽 과정 판과 체험 맨 아래의 신청 링크도 신청서와 같은 때에 마감을 알린다. 마감한 과정의 링크는 글로 바꾼다
+  function refreshBoard(instClosed, ownerClosed) {
+    var links = document.querySelectorAll(".course-board a.cb-go, .trial-links a[href*='course=']");
+    for (var i = 0; i < links.length; i += 1) {
+      var course = parseCourse(links[i].search);
+      if (course === "instructor" ? instClosed : ownerClosed) {
+        var inBoard = links[i].classList.contains("cb-go");
+        var ended = document.createElement(inBoard ? "p" : "span");
+        ended.className = inBoard ? "cb-go is-closed" : "is-closed";
+        ended.textContent = inBoard ? "모집을 마감했습니다" : { owner3: "무료 3회반 마감", owner1: "무료 1회반 마감", instructor: "강사 1기 마감" }[course];
+        links[i].replaceWith(ended);
+      }
+    }
+    if (!instClosed && !ownerClosed) {
+      return;
+    }
+    var head1 = document.querySelector("#page-title .l1");
+    var head2 = document.querySelector("#page-title .l2");
+    var lead = document.querySelector(".hero .lead");
+    if (head1 && head2 && lead) {
+      if (instClosed && ownerClosed) {
+        head1.textContent = "AI 강사 1기와 사장님 무료 실습";
+        head2.textContent = "사전 모집을 마감했습니다.";
+        lead.textContent = "신청하신 분께는 2027년 1월 5일에 개강 여부를 메일로 알려 드립니다.";
+      } else if (instClosed) {
+        head1.textContent = "가게 일을 AI로 줄이는";
+        head2.textContent = "사장님 무료 실습을 모집합니다.";
+      }
+    }
+  }
+
   function checkDeadlines(isSubmitAttempt) {
     var now = Date.now();
     var instClosed = now >= DEADLINE_INSTRUCTOR;
     var ownerClosed = now >= DEADLINE_OWNER;
     refreshSlots(instClosed);
+    refreshBoard(instClosed, ownerClosed);
 
     if (instClosed && ownerClosed) {
       applyWrap.hidden = true;
@@ -506,14 +538,14 @@
     if (instClosed) {
       radios.instructor.disabled = true;
       if (labelPickInstructor) {
-        labelPickInstructor.textContent = "강사 1기 유료 과정 (12월 27일 오후 6시 마감 완료)";
+        labelPickInstructor.textContent = "12월 27일 오후 6시에 마감했습니다";
       }
       deadlineNotice.hidden = false;
       deadlineNotice.textContent = "강사 1기 사전 모집은 2026년 12월 27일 오후 6시(한국 시간)에 마감되었습니다. 현재 사장님 무료 3회반과 1회반만 신청하실 수 있습니다.";
     } else {
       radios.instructor.disabled = false;
       if (labelPickInstructor) {
-        labelPickInstructor.textContent = "강사 1기 유료 과정 (4명, 132만 원, 12월 27일 오후 6시 마감)";
+        labelPickInstructor.textContent = "유료 132만 원, 4명, 12월 27일 일요일 오후 6시 마감";
       }
       deadlineNotice.hidden = true;
       deadlineNotice.textContent = "";
@@ -1071,8 +1103,12 @@
   }
 
   var trialBox = document.querySelector(".trial-practice");
-  if (trialBox) {
-    trialBox.addEventListener("click", function (e) {
+  var courseBoard = document.querySelector(".course-board");
+  [trialBox, courseBoard].forEach(function (box) {
+    if (!box) {
+      return;
+    }
+    box.addEventListener("click", function (e) {
       if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) {
         return;
       }
@@ -1100,7 +1136,7 @@
         heading.focus();
       }
     });
-  }
+  });
 
   window.addEventListener("beforeunload", function (e) {
     if (submitting) {

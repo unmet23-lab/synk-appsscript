@@ -76,22 +76,22 @@
   const COPY = {
     ko: {
       eyebrow: '이름 기념품 한글 견본',
-      title: '이름 선물 · 한글 미리보기와 무료 견적 안내',
+      title: '몽골 이름을 한글로 미리 보기',
       lead: '몽골어 이름이 한글로 어떻게 보이는지 무료 가상 미리보기 두 장을 살펴보고, 원하시면 맞춤 한글 도안 제작을 위한 무료 견적을 문의해 보세요.',
       langGroupLabel: '표시 언어 전환',
       langBaseLabel: '한국어',
       langSwitchNote: '몽골어(Монгол)로 전환하면 한글 표기 설명과 견적 안내를 몽골어로 볼 수 있습니다. 아래 기존 양식은 몽골어가 아닙니다.',
       selectorHeading: '가상 이름과 선호 한글 표기 고르기',
-      privacyTag: '개인정보 미수집 · 실제 개인 이름은 입력받지 않습니다',
+      privacyTag: '실제 이름은 입력받지 않습니다',
       nameGroupLabel: '가상 이름 선택',
       spellingGroupLabel: '선호 한글 표기 선택',
       previewHeading: '무료 가상 미리보기 두 장',
       previewNotice: '아래 두 장은 이해를 돕기 위한 무료 가상 미리보기입니다. 표기를 고르면 두 장이 동시에 바뀝니다.',
-      posterHeader: '한글 타이포 포스터 · 무료 견본',
+      posterHeader: '한글 이름 포스터 견본',
       posterSourceLabel: '원어 이름',
       posterSyllableLabel: '음절 구성',
       posterAriaPrefix: '한글 타이포 포스터 미리보기:',
-      traceHeader: '한글 따라쓰기 카드 · 무료 견본',
+      traceHeader: '따라쓰기 카드 견본',
       traceLegendGhost: '흐린 본보기',
       traceLegendBlank: '빈칸 연습',
       traceAriaPrefix: '음절별 한글 따라쓰기 카드 미리보기:',
@@ -697,7 +697,7 @@
     }
 
     nameNoteEl.textContent = activePreview.note[state.lang] || activePreview.note[baseLang];
-    spellingGroupLabelEl.textContent = copyDict.actions.selectSpelling + ' — ' + copyDict.spellingGroupLabel;
+    spellingGroupLabelEl.textContent = copyDict.spellingGroupLabel;
 
     renderSpellingButtons();
     renderPreviewCards();

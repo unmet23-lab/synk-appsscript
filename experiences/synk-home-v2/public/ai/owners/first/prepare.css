@@ -3,21 +3,6 @@
   scroll-margin-top: 16px;
 }
 
-.pr-jump {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 20px;
-  margin-top: 14px;
-}
-
-.pr-jump a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: 0.95rem;
-  font-weight: 700;
-}
-
 .pr-mentor {
   display: grid;
   grid-template-columns: 1fr;
@@ -30,6 +15,7 @@
   width: 120px;
   height: 120px;
   object-fit: cover;
+  background: #f6f6f4;
 }
 
 .pr-sec h3,
@@ -50,19 +36,23 @@
 }
 
 .pr-sec .pr-hero {
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
   font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #0a0a0a;
 }
 
 .pr-box {
-  margin: 12px 0 0;
-  padding: 0 12px;
-  border: 1px solid #111111;
+  margin: 18px 0 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid #0a0a0a;
+  border-bottom: 1px solid rgba(10, 10, 10, 0.14);
 }
 
 .pr-box > summary {
-  min-height: 44px;
-  padding: 10px 0;
+  min-height: 56px;
+  padding: 0;
   font-weight: 700;
   cursor: pointer;
 }
@@ -73,8 +63,7 @@
 }
 
 .pr-box[open] > summary {
-  margin-bottom: 14px;
-  border-bottom: 1px solid #111111;
+  margin-bottom: 8px;
 }
 
 .pr-box > :last-child {
@@ -95,7 +84,7 @@
   margin: 0;
   padding: 14px 0 8px;
   border: 0;
-  border-top: 1px solid #d8d8d8;
+  border-top: 1px solid rgba(10, 10, 10, 0.14);
 }
 
 .pr-q legend {
@@ -155,7 +144,7 @@
 .pr-result {
   margin-top: 16px;
   padding-top: 16px;
-  border-top: 2px solid #111111;
+  border-top: 1px solid #0a0a0a;
 }
 
 .pr-result ul {
@@ -183,13 +172,13 @@
 
 @media (min-width: 480px) {
   .pr-mentor {
-    grid-template-columns: 140px minmax(0, 1fr);
-    gap: 20px;
+    grid-template-columns: 168px minmax(0, 1fr);
+    gap: 28px;
   }
 
   .pr-mentor img {
-    width: 140px;
-    height: 140px;
+    width: 168px;
+    height: 168px;
   }
 }
 

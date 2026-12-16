@@ -9,242 +9,256 @@ const CSS_TEXT = `
 }
 
 #solio-practice {
+  --sp-ink: #0a0a0a;
+  --sp-mute: #6b6b6b;
+  --sp-line: rgba(10, 10, 10, 0.14);
+  --sp-line-d: rgba(255, 255, 255, 0.14);
+  --sp-r: 8px;
   width: 100%;
   max-width: 100%;
   margin: 0;
   padding: 0;
-  font-family: inherit;
+  font-family: var(--kr, inherit);
   line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: break-word;
   -webkit-text-size-adjust: 100%;
-}
-
-#solio-practice .sp-intro {
-  background-color: #0a0a0a;
-  color: #ffffff;
-  border-top: 1px solid #262626;
-  border-bottom: 1px solid #262626;
-  padding: 64px 0 56px;
-}
-
-#solio-practice .sp-body {
-  background-color: #ffffff;
-  color: #0a0a0a;
-  border-bottom: 1px solid #d4d4d4;
-  padding: 64px 0 72px;
 }
 
 #solio-practice .sp-wrap {
   width: 100%;
-  max-width: 1160px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 clamp(20px, 3vw, 40px);
+}
+
+/* 머리: 검은 판, 큰 제목과 이용 방식 셋 */
+#solio-practice .sp-intro {
+  padding: clamp(64px, 8vw, 112px) 0 clamp(48px, 6vw, 80px);
+  border: 0;
+  background: #0b0b0b;
+  color: #fff;
 }
 
 #solio-practice .sp-eyebrow {
-  margin: 0 0 12px;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  margin: 0 0 18px;
+  color: #a8a8a8;
+  font-family: var(--mix, inherit);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #a3a3a3;
-}
-
-#solio-practice .sp-eyebrow-lt {
-  color: #525252;
 }
 
 #solio-practice .sp-title {
-  margin: 0 0 18px;
-  font-size: clamp(1.5rem, 2.8vw, 2.25rem);
+  max-width: 14em;
+  margin: 0 0 22px;
+  color: #fff;
+  font-size: clamp(32px, 2.6vw + 16px, 56px);
   font-weight: 700;
-  line-height: 1.28;
-  letter-spacing: -0.02em;
-  color: #ffffff;
-  word-break: keep-all;
-  overflow-wrap: break-word;
+  line-height: 1.12;
+  letter-spacing: -0.05em;
 }
 
 #solio-practice .sp-lead {
-  margin: 0 0 10px;
-  max-width: 820px;
-  font-size: 1rem;
-  line-height: 1.65;
+  max-width: 40em;
+  margin: 0 0 8px;
   color: #e5e5e5;
-  word-break: keep-all;
-  overflow-wrap: break-word;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.7;
+  letter-spacing: -0.02em;
 }
 
 #solio-practice .sp-lead-sub {
+  max-width: 40em;
   margin: 0;
-  max-width: 820px;
-  font-size: 0.9375rem;
-  line-height: 1.6;
-  color: #bdbdbd;
-  word-break: keep-all;
-  overflow-wrap: break-word;
+  color: #a8a8a8;
+  font-size: 14px;
+  line-height: 1.65;
+  letter-spacing: -0.02em;
 }
 
 #solio-practice .sp-compare {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: 32px;
-  border: 1px solid #333333;
-  background-color: #0a0a0a;
+  margin-top: clamp(40px, 4.5vw, 64px);
+  border-top: 1px solid var(--sp-line-d);
 }
 
 #solio-practice .sp-compare-col {
   min-width: 0;
-  padding: 22px 20px;
-  border-right: 1px solid #333333;
+  padding: 24px clamp(20px, 2.4vw, 32px) 4px;
+  border-left: 1px solid var(--sp-line-d);
 }
 
-#solio-practice .sp-compare-col:last-child {
-  border-right: 0;
-}
-
-#solio-practice .sp-compare-col-em {
-  background-color: #141414;
+#solio-practice .sp-compare-col:first-child {
+  padding-left: 0;
+  border-left: 0;
 }
 
 #solio-practice .sp-tag {
-  display: inline-block;
-  margin: 0 0 10px;
-  padding: 3px 8px;
-  border: 1px solid #525252;
-  font-size: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #a8a8a8;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 1.3;
-  color: #e5e5e5;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+#solio-practice .sp-tag::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3fb950;
 }
 
 #solio-practice .sp-compare-col-em .sp-tag {
-  border-color: #ffffff;
-  background-color: #ffffff;
-  color: #0a0a0a;
+  color: #fff;
+}
+
+#solio-practice .sp-compare-col-em .sp-tag::before {
+  background: #e3a008;
 }
 
 #solio-practice .sp-compare-h {
   margin: 0 0 8px;
-  font-size: 1.0625rem;
+  color: #fff;
+  font-size: clamp(18px, 0.6vw + 14px, 22px);
   font-weight: 700;
   line-height: 1.35;
-  color: #ffffff;
-  word-break: keep-all;
+  letter-spacing: -0.04em;
 }
 
 #solio-practice .sp-compare-p {
   margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.6;
-  color: #cfcfcf;
-  word-break: keep-all;
-  overflow-wrap: break-word;
+  color: #a8a8a8;
+  font-size: 14px;
+  line-height: 1.65;
+  letter-spacing: -0.02em;
+}
+
+/* 몸: 흰 판 위 계산기 하나 */
+#solio-practice .sp-body {
+  padding: clamp(56px, 7vw, 96px) 0 clamp(64px, 8vw, 112px);
+  border-bottom: 1px solid var(--sp-line);
+  background: #fff;
+  color: var(--sp-ink);
 }
 
 #solio-practice .sp-head-lt {
   margin-bottom: 28px;
 }
 
+#solio-practice .sp-eyebrow-lt {
+  display: none;
+}
+
 #solio-practice .sp-sub-h {
-  margin: 0 0 12px;
-  font-size: clamp(1.375rem, 2.4vw, 1.875rem);
-  font-weight: 700;
-  line-height: 1.3;
-  letter-spacing: -0.02em;
-  color: #0a0a0a;
-  word-break: keep-all;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 #solio-practice .sp-desc {
+  max-width: 44em;
   margin: 0;
-  max-width: 820px;
-  font-size: 0.9375rem;
-  line-height: 1.65;
-  color: #333333;
-  word-break: keep-all;
-  overflow-wrap: break-word;
+  color: var(--sp-mute);
+  font-size: 13px;
+  line-height: 1.6;
+  letter-spacing: -0.02em;
+}
+
+#solio-practice .sp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--sp-ink);
 }
 
 #solio-practice .sp-presets {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: 1px solid #0a0a0a;
-  background-color: #ffffff;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--sp-line);
+  border-radius: 12px;
+  background: #fff;
 }
 
 #solio-practice .sp-preset-btn {
   appearance: none;
-  min-width: 0;
-  min-height: 48px;
+  min-height: 40px;
   margin: 0;
-  padding: 12px 14px;
+  padding: 8px 16px;
   border: 0;
-  border-right: 1px solid #0a0a0a;
-  border-radius: 0;
-  background-color: #ffffff;
-  color: #0a0a0a;
+  border-radius: var(--sp-r);
+  background: transparent;
+  color: var(--sp-mute);
   font-family: inherit;
-  font-size: 0.9375rem;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   line-height: 1.3;
-  text-align: center;
+  letter-spacing: -0.02em;
   cursor: pointer;
-}
-
-#solio-practice .sp-preset-btn:last-child {
-  border-right: 0;
+  transition: background-color 0.18s, color 0.18s;
 }
 
 #solio-practice .sp-preset-btn:hover {
-  background-color: #f2f2f2;
+  color: var(--sp-ink);
 }
 
 #solio-practice .sp-preset-btn[aria-pressed="true"] {
-  background-color: #0a0a0a;
-  color: #ffffff;
+  background: var(--sp-ink);
+  color: #fff;
 }
 
 #solio-practice .sp-unit-guide {
+  flex: 1 1 18em;
   margin: 0;
-  padding: 14px 18px;
-  border-left: 1px solid #0a0a0a;
-  border-right: 1px solid #0a0a0a;
-  border-bottom: 1px solid #0a0a0a;
-  background-color: #f7f7f7;
-  color: #171717;
-  font-size: 0.875rem;
-  line-height: 1.6;
-  word-break: keep-all;
-  overflow-wrap: break-word;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sp-mute);
+  font-size: 13px;
+  line-height: 1.55;
+  letter-spacing: -0.02em;
 }
 
 #solio-practice .sp-workbench {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  border-left: 1px solid #0a0a0a;
-  border-right: 1px solid #0a0a0a;
-  border-bottom: 1px solid #0a0a0a;
-  background-color: #ffffff;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(40px, 5vw, 80px);
+  padding-top: 32px;
 }
 
 #solio-practice .sp-pane-form {
   min-width: 0;
-  padding: 24px;
-  border-right: 1px solid #0a0a0a;
-}
-
-#solio-practice .sp-pane-result {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  background-color: #ffffff;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 #solio-practice .sp-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px 16px;
+  gap: 20px 16px;
 }
 
 #solio-practice .sp-field {
@@ -255,77 +269,91 @@ const CSS_TEXT = `
 
 #solio-practice .sp-label {
   display: block;
-  margin: 0 0 6px;
-  font-size: 0.875rem;
-  font-weight: 700;
-  line-height: 1.35;
-  color: #0a0a0a;
-  word-break: keep-all;
+  margin: 0 0 8px;
+  color: var(--sp-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
 }
 
 #solio-practice .sp-input-row {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   min-width: 0;
-  border: 1px solid #0a0a0a;
-  background-color: #ffffff;
+  border: 1px solid rgba(10, 10, 10, 0.22);
+  border-radius: var(--sp-r);
+  background: #fff;
+  transition: border-color 0.15s;
 }
 
-#solio-practice .sp-input-row-err {
-  border-color: #991b1b;
-  background-color: #fffafa;
+#solio-practice .sp-input-row:hover {
+  border-color: rgba(10, 10, 10, 0.5);
+}
+
+#solio-practice .sp-input-row:focus-within {
+  border-color: var(--sp-ink);
+  box-shadow: 0 0 0 1px var(--sp-ink);
+}
+
+#solio-practice .sp-input-row-err,
+#solio-practice .sp-input-row-err:hover,
+#solio-practice .sp-input-row-err:focus-within {
+  border-color: #c62828;
+  box-shadow: 0 0 0 1px #c62828;
+}
+
+#solio-practice .sp-input-row-err:focus-within {
+  outline: 2px solid var(--sp-ink);
+  outline-offset: 3px;
 }
 
 #solio-practice .sp-input {
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  min-height: 46px;
+  min-height: 48px;
   margin: 0;
-  padding: 10px 12px;
+  padding: 10px 4px 10px 14px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--sp-r);
   background: transparent;
-  color: #0a0a0a;
-  font-family: inherit;
-  font-size: 1rem;
+  color: var(--sp-ink);
+  font-family: var(--mix, inherit);
+  font-size: 18px;
   font-weight: 600;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
+  outline: none;
 }
 
 #solio-practice .sp-unit-badge {
   flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 12px;
-  border-left: 1px solid #d4d4d4;
-  background-color: #f7f7f7;
-  color: #262626;
-  font-size: 0.875rem;
-  font-weight: 600;
+  padding: 0 14px 0 6px;
+  color: var(--sp-mute);
+  font-size: 14px;
+  font-weight: 500;
 }
 
 #solio-practice .sp-field-meta {
   margin: 6px 0 0;
   min-height: 1.35em;
-  font-size: 0.8125rem;
+  color: var(--sp-mute);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
-  color: #404040;
   overflow-wrap: anywhere;
 }
 
 #solio-practice .sp-field-meta-err {
-  color: #991b1b;
+  color: #c62828;
   font-weight: 600;
 }
 
 #solio-practice .sp-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 22px;
+  display: flex;
+  margin-top: 20px;
 }
 
 #solio-practice .sp-btn {
@@ -333,190 +361,213 @@ const CSS_TEXT = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 0;
-  min-height: 46px;
+  gap: 10px;
+  min-height: 48px;
   margin: 0;
-  padding: 11px 16px;
-  border: 1px solid #0a0a0a;
-  border-radius: 0;
+  padding: 0 20px;
+  border: 1px solid var(--sp-ink);
+  border-radius: var(--sp-r);
   font-family: inherit;
-  font-size: 0.9375rem;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1.3;
+  letter-spacing: -0.02em;
   text-align: center;
   text-decoration: none;
   cursor: pointer;
+  transition: background-color 0.2s, color 0.2s, border-color 0.2s;
 }
 
 #solio-practice .sp-btn-primary {
-  background-color: #0a0a0a;
-  color: #ffffff;
-}
-
-#solio-practice .sp-btn-primary:hover {
-  background-color: #262626;
+  background: var(--sp-ink);
+  color: #fff;
 }
 
 #solio-practice .sp-btn-ghost {
-  background-color: #ffffff;
-  color: #0a0a0a;
+  background: #fff;
+  color: var(--sp-ink);
 }
 
+#solio-practice .sp-btn-primary:hover,
 #solio-practice .sp-btn-ghost:hover {
-  background-color: #f2f2f2;
+  border-color: #fed027;
+  background: #fed027;
+  color: var(--sp-ink);
+}
+
+#solio-practice .sp-btn-quiet {
+  min-height: 40px;
+  padding: 0 14px;
+  border-color: var(--sp-line);
+  background: #fff;
+  color: var(--sp-mute);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#solio-practice .sp-btn-quiet:hover {
+  border-color: var(--sp-ink);
+  color: var(--sp-ink);
+}
+
+/* 결과: 큰 숫자 하나와 1px 선 표 */
+#solio-practice .sp-pane-result {
+  min-width: 0;
 }
 
 #solio-practice .sp-live {
   min-width: 0;
-  padding: 24px;
-}
-
-#solio-practice .sp-kpis {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border: 1px solid #0a0a0a;
-}
-
-#solio-practice .sp-kpi {
-  min-width: 0;
-  padding: 16px;
-  border-right: 1px solid #0a0a0a;
-  background-color: #ffffff;
-}
-
-#solio-practice .sp-kpi:last-child {
-  border-right: 0;
-}
-
-#solio-practice .sp-kpi-dark {
-  background-color: #0a0a0a;
-  color: #ffffff;
-}
-
-#solio-practice .sp-kpi-label {
-  display: block;
-  margin: 0 0 6px;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: #525252;
-}
-
-#solio-practice .sp-kpi-dark .sp-kpi-label {
-  color: #cfcfcf;
-}
-
-#solio-practice .sp-kpi-val {
-  display: block;
   margin: 0;
-  font-size: clamp(1.25rem, 2.2vw, 1.75rem);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.25;
-  color: #0a0a0a;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  padding: 0;
 }
 
-#solio-practice .sp-kpi-dark .sp-kpi-val {
-  color: #ffffff;
+#solio-practice .sp-hero-label {
+  display: block;
+  margin: 0 0 10px;
+  color: var(--sp-ink);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+#solio-practice .sp-hero-val {
+  display: block;
+  color: var(--sp-ink);
+  font-family: var(--mix, inherit);
+  font-size: clamp(48px, 3.6vw + 16px, 76px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.055em;
+  overflow-wrap: anywhere;
+}
+
+#solio-practice .sp-hero-val[data-tone="negative"] {
+  color: #c62828;
+}
+
+#solio-practice .sp-hero-val[data-tone="error"] {
+  color: var(--sp-mute);
+  font-size: clamp(32px, 2vw + 16px, 44px);
 }
 
 #solio-practice .sp-msg {
+  max-width: 34em;
   margin: 16px 0 0;
-  padding: 14px 16px;
-  border: 1px solid #d4d4d4;
-  border-left: 4px solid #0a0a0a;
-  background-color: #fafafa;
-  color: #0a0a0a;
-  font-size: 0.9375rem;
-  line-height: 1.6;
-  word-break: keep-all;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #3a3a3a;
+  font-size: 14px;
+  line-height: 1.65;
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 
 #solio-practice .sp-msg-neg,
 #solio-practice .sp-msg-err {
-  border-color: #d4d4d4;
-  border-left-color: #991b1b;
-  background-color: #fff8f8;
-  color: #171717;
+  padding-left: 12px;
+  border-left: 2px solid #c62828;
+  color: var(--sp-ink);
 }
 
-#solio-practice .sp-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: 14px;
-  border: 1px solid #d4d4d4;
+#solio-practice .sp-table {
+  margin: 28px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--sp-ink);
+  border-bottom: 1px solid var(--sp-line);
 }
 
-#solio-practice .sp-metric {
-  min-width: 0;
-  padding: 10px 12px;
-  border-right: 1px solid #d4d4d4;
+#solio-practice .sp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding: 13px 0;
+  border-top: 1px solid var(--sp-line);
 }
 
-#solio-practice .sp-metric:last-child {
-  border-right: 0;
+#solio-practice .sp-row:first-child {
+  border-top: 0;
 }
 
-#solio-practice .sp-metric-k {
-  display: block;
-  margin: 0 0 4px;
-  font-size: 0.75rem;
+#solio-practice .sp-row dt {
+  margin: 0;
+  color: #3a3a3a;
+  font-size: 14px;
+  letter-spacing: -0.02em;
+}
+
+#solio-practice .sp-row dd {
+  margin: 0 0 0 auto;
+  color: var(--sp-ink);
+  font-family: var(--mix, inherit);
+  font-size: 16px;
   font-weight: 600;
-  color: #525252;
-}
-
-#solio-practice .sp-metric-v {
-  display: block;
-  font-size: 0.875rem;
-  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: #0a0a0a;
-  overflow-wrap: anywhere;
+  letter-spacing: -0.02em;
+  text-align: right;
 }
 
-#solio-practice .sp-order-box {
-  padding: 20px 24px 24px;
-  border-top: 1px solid #0a0a0a;
-  background-color: #f7f7f7;
+#solio-practice .sp-row-key dt {
+  color: var(--sp-ink);
+  font-weight: 600;
+}
+
+#solio-practice .sp-row-key dd {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* 아래: 결제 안내 한 줄과 단추 둘 */
+#solio-practice .sp-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 32px;
+  margin-top: clamp(40px, 5vw, 64px);
+  padding-top: 24px;
+  border-top: 1px solid var(--sp-line);
+}
+
+#solio-practice .sp-order-text {
+  flex: 1 1 22em;
+  min-width: 0;
 }
 
 #solio-practice .sp-order-h {
-  margin: 0 0 6px;
-  font-size: 0.875rem;
+  margin: 0 0 4px;
+  color: var(--sp-ink);
+  font-size: 15px;
   font-weight: 700;
-  color: #0a0a0a;
+  letter-spacing: -0.03em;
 }
 
 #solio-practice .sp-order-p {
-  margin: 0 0 16px;
-  font-size: 0.84375rem;
+  max-width: 40em;
+  margin: 0;
+  color: var(--sp-mute);
+  font-size: 13px;
   line-height: 1.6;
-  color: #262626;
-  word-break: keep-all;
-  overflow-wrap: break-word;
+  letter-spacing: -0.02em;
 }
 
 #solio-practice .sp-links {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
 #solio-practice .sp-preset-btn:focus-visible,
-#solio-practice .sp-btn:focus-visible,
-#solio-practice .sp-input:focus-visible {
-  outline: 3px solid #0a0a0a;
-  outline-offset: 2px;
-  position: relative;
-  z-index: 2;
+#solio-practice .sp-btn:focus-visible {
+  outline: 2px solid var(--sp-ink);
+  outline-offset: 3px;
 }
 
-#solio-practice .sp-preset-btn[aria-pressed="true"]:focus-visible,
-#solio-practice .sp-btn-primary:focus-visible {
-  outline: 3px solid #0a0a0a;
-  outline-offset: 3px;
+#solio-practice .sp-intro .sp-btn:focus-visible {
+  outline-color: #fff;
 }
 
 @media (max-width: 960px) {
@@ -524,83 +575,66 @@ const CSS_TEXT = `
     grid-template-columns: minmax(0, 1fr);
   }
 
-  #solio-practice .sp-compare-col {
-    border-right: 0;
-    border-bottom: 1px solid #333333;
+  #solio-practice .sp-compare-col,
+  #solio-practice .sp-compare-col:first-child {
+    padding: 20px 0;
+    border-left: 0;
+    border-top: 1px solid var(--sp-line-d);
   }
 
-  #solio-practice .sp-compare-col:last-child {
-    border-bottom: 0;
+  #solio-practice .sp-compare-col:first-child {
+    border-top: 0;
   }
 
   #solio-practice .sp-workbench {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  #solio-practice .sp-pane-form {
-    border-right: 0;
-    border-bottom: 1px solid #0a0a0a;
+  #solio-practice .sp-pane-result {
+    padding-top: 32px;
+    border-top: 1px solid var(--sp-line);
   }
 }
 
 @media (max-width: 600px) {
-  #solio-practice .sp-intro {
-    padding: 44px 0 40px;
-  }
-
-  #solio-practice .sp-body {
-    padding: 44px 0 52px;
-  }
-
   #solio-practice .sp-wrap {
     padding: 0 16px;
   }
 
   #solio-practice .sp-presets {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    width: 100%;
   }
 
   #solio-practice .sp-preset-btn {
-    border-right: 0;
-    border-bottom: 1px solid #0a0a0a;
-    text-align: left;
-    padding: 12px 16px;
+    flex: 1 1 0;
+    padding: 8px 6px;
   }
 
-  #solio-practice .sp-preset-btn:last-child {
-    border-bottom: 0;
+  #solio-practice .sp-fields {
+    gap: 14px 12px;
   }
 
-  #solio-practice .sp-pane-form,
-  #solio-practice .sp-live,
-  #solio-practice .sp-order-box {
-    padding: 16px;
+  #solio-practice .sp-input {
+    padding-left: 12px;
+    font-size: 17px;
   }
 
-  #solio-practice .sp-fields,
-  #solio-practice .sp-kpis,
-  #solio-practice .sp-metrics,
-  #solio-practice .sp-actions,
-  #solio-practice .sp-links {
-    grid-template-columns: minmax(0, 1fr);
+  #solio-practice .sp-unit-badge {
+    padding-right: 12px;
   }
 
-  #solio-practice .sp-kpi {
-    border-right: 0;
-    border-bottom: 1px solid #0a0a0a;
+  #solio-practice .sp-links,
+  #solio-practice .sp-links .sp-btn {
+    width: 100%;
   }
+}
 
-  #solio-practice .sp-kpi:last-child {
-    border-bottom: 0;
-  }
-
-  #solio-practice .sp-metric {
-    border-right: 0;
-    border-bottom: 1px solid #d4d4d4;
-  }
-
-  #solio-practice .sp-metric:last-child {
-    border-bottom: 0;
+@media (prefers-reduced-motion: reduce) {
+  #solio-practice .sp-preset-btn,
+  #solio-practice .sp-btn,
+  #solio-practice .sp-input-row {
+    transition: none;
   }
 }
 `;
@@ -610,7 +644,7 @@ const PRESETS = [
     id: 'cake',
     name: '케이크 공방',
     unit: '개',
-    guide: '케이크 공방 기준입니다. 개당 판매 가격 원, 월 판매 수량 개, 개당 재료와 포장비 원, 월 고정비 원을 입력해 보세요.',
+    guide: '케이크 한 개를 기준으로 채운 예시 값입니다. 숫자를 바꾸면 바로 다시 계산합니다.',
     labels: {
       price: '개당 판매 가격',
       qty: '월 판매 수량',
@@ -628,7 +662,7 @@ const PRESETS = [
     id: 'class',
     name: '소규모 수업',
     unit: '명',
-    guide: '소규모 수업 기준입니다. 1인 수강료 원, 월 수강 인원 명, 인당 재료와 진행비 원, 월 고정비 원을 입력해 보세요.',
+    guide: '수강생 한 명을 기준으로 채운 예시 값입니다. 숫자를 바꾸면 바로 다시 계산합니다.',
     labels: {
       price: '1인 수강료',
       qty: '월 수강 인원',
@@ -646,7 +680,7 @@ const PRESETS = [
     id: 'video',
     name: '영상 제작 대행',
     unit: '편',
-    guide: '영상 제작 대행 기준입니다. 편당 제작비 원, 월 제작 수량 편, 편당 외주와 진행비 원, 월 고정비 원을 입력해 보세요.',
+    guide: '영상 한 편을 기준으로 채운 예시 값입니다. 숫자를 바꾸면 바로 다시 계산합니다.',
     labels: {
       price: '편당 제작비',
       qty: '월 제작 수량',
@@ -696,8 +730,8 @@ const COPY = {
   invalidDigits: '숫자만 입력할 수 있습니다. 0 이상의 올바른 숫자로 다시 적어 주세요.',
   invalidRange: '숫자만 입력할 수 있습니다. 0 이상의 올바른 숫자로 다시 적어 주세요. 단가는 1원부터 10억 원까지, 수량은 0부터 100만까지, 원가와 고정비는 0원부터 10억 원까지 입력해 주세요.',
   noBep: '판매 단가가 건당 원가보다 낮거나 같아 손익분기 수량을 구할 수 없습니다. 단가를 높이거나 건당 원가를 낮춘 뒤 다시 계산해 주세요.',
-  orderHeading: '주문과 결제 진행 방식',
-  orderNotice: '웹에서는 사업 정보를 받지 않습니다. 판매가 열리면 로그인한 PC 앱에서 동의한 주문에 한해 15분 동안 열리는 전용 결제창으로 진행합니다. 시간이 지나면 앱에서 다시 열어 주세요.'
+  orderHeading: '결제는 PC 앱에서만 합니다',
+  orderNotice: '웹에서는 사업 정보를 받지 않습니다. 판매가 열리면 로그인한 PC 앱에서 동의한 주문만 15분 동안 열리는 결제창으로 진행합니다.'
 };
 
 const numFormatter = new Intl.NumberFormat('ko-KR');
@@ -1055,16 +1089,10 @@ export function initSolioPractice(sectionEl) {
     fieldRefs[key] = { labelEl, inputEl, unitEl, rowEl, metaEl };
   }
 
-  const calcBtn = el('button', {
-    type: 'submit',
-    className: 'sp-btn sp-btn-primary',
-    text: '계산하기'
-  });
-
   const resetBtn = el('button', {
     type: 'button',
-    className: 'sp-btn sp-btn-ghost',
-    text: '기본값 되돌리기'
+    className: 'sp-btn sp-btn-quiet',
+    text: '예시 값으로 되돌리기'
   });
 
   resetBtn.addEventListener('click', () => {
@@ -1072,55 +1100,48 @@ export function initSolioPractice(sectionEl) {
     renderCalculation(false);
   });
 
-  const actionsRow = el('div', { className: 'sp-actions' }, [calcBtn, resetBtn]);
+  const actionsRow = el('div', { className: 'sp-actions' }, [resetBtn]);
 
   const formEl = el('form', {
     className: 'sp-pane-form',
     novalidate: 'novalidate'
   }, [fieldsGrid, actionsRow]);
 
+  // 결과는 칸을 바꿀 때마다 다시 그린다. 계산하기 단추 대신 Enter를 누르면 틀린 칸으로 옮겨 간다.
   formEl.addEventListener('submit', (event) => {
     event.preventDefault();
     renderCalculation(true);
   });
+  for (let i = 0; i < FIELD_ORDER.length; i += 1) {
+    fieldRefs[FIELD_ORDER[i]].inputEl.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      renderCalculation(true);
+    });
+  }
 
-  const netValEl = el('strong', { className: 'sp-kpi-val' });
-  const bepValEl = el('strong', { className: 'sp-kpi-val' });
+  const netValEl = el('strong', { className: 'sp-hero-val' });
+  const bepValEl = el('dd');
 
-  const kpiNet = el('div', { className: 'sp-kpi sp-kpi-dark' }, [
-    el('span', { className: 'sp-kpi-label', text: '이번 달 예상 남는 돈' }),
+  const heroBlock = el('div', { className: 'sp-hero' }, [
+    el('span', { className: 'sp-hero-label', text: '이번 달 예상 남는 돈' }),
     netValEl
   ]);
-
-  const kpiBep = el('div', { className: 'sp-kpi' }, [
-    el('span', { className: 'sp-kpi-label', text: '손익분기 기준' }),
-    bepValEl
-  ]);
-
-  const kpisGrid = el('div', { className: 'sp-kpis' }, [kpiNet, kpiBep]);
 
   const msgEl = el('p', {
     id: 'sp-result-message',
     className: 'sp-msg'
   });
 
-  const marginMetricVal = el('strong', { className: 'sp-metric-v' });
-  const gapMetricVal = el('strong', { className: 'sp-metric-v' });
-  const shortfallMetricVal = el('strong', { className: 'sp-metric-v' });
+  const marginMetricVal = el('dd');
+  const gapMetricVal = el('dd');
+  const shortfallMetricVal = el('dd');
 
-  const metricsGrid = el('div', { className: 'sp-metrics' }, [
-    el('div', { className: 'sp-metric' }, [
-      el('span', { className: 'sp-metric-k', text: '건당 남는 금액' }),
-      marginMetricVal
-    ]),
-    el('div', { className: 'sp-metric' }, [
-      el('span', { className: 'sp-metric-k', text: '손익분기 대비' }),
-      gapMetricVal
-    ]),
-    el('div', { className: 'sp-metric' }, [
-      el('span', { className: 'sp-metric-k', text: '적자 부족 금액' }),
-      shortfallMetricVal
-    ])
+  const metricsTable = el('dl', { className: 'sp-table' }, [
+    el('div', { className: 'sp-row sp-row-key' }, [el('dt', { text: '손익분기 기준' }), bepValEl]),
+    el('div', { className: 'sp-row' }, [el('dt', { text: '건당 남는 금액' }), marginMetricVal]),
+    el('div', { className: 'sp-row' }, [el('dt', { text: '손익분기 대비' }), gapMetricVal]),
+    el('div', { className: 'sp-row' }, [el('dt', { text: '적자 부족 금액' }), shortfallMetricVal])
   ]);
 
   const liveRegion = el('div', {
@@ -1129,7 +1150,7 @@ export function initSolioPractice(sectionEl) {
     role: 'status',
     'aria-live': 'polite',
     'aria-atomic': 'true'
-  }, [kpisGrid, msgEl, metricsGrid]);
+  }, [heroBlock, msgEl, metricsTable]);
 
   const appLink = el('a', {
     className: 'sp-btn sp-btn-primary',
@@ -1143,16 +1164,19 @@ export function initSolioPractice(sectionEl) {
     text: '사람 상담 보기'
   });
 
-  const orderBox = el('div', { className: 'sp-order-box' }, [
-    el('h4', { className: 'sp-order-h', text: COPY.orderHeading }),
-    el('p', { className: 'sp-order-p', text: COPY.orderNotice }),
+  const orderBox = el('div', { className: 'sp-order' }, [
+    el('div', { className: 'sp-order-text' }, [
+      el('h4', { className: 'sp-order-h', text: COPY.orderHeading }),
+      el('p', { className: 'sp-order-p', text: COPY.orderNotice })
+    ]),
     el('div', { className: 'sp-links' }, [appLink, consultLink])
   ]);
 
-  const resultPane = el('div', { className: 'sp-pane-result' }, [liveRegion, orderBox]);
+  const resultPane = el('div', { className: 'sp-pane-result' }, [liveRegion]);
   const workbench = el('div', { className: 'sp-workbench' }, [formEl, resultPane]);
+  const toolbar = el('div', { className: 'sp-toolbar' }, [presetBar, unitGuide]);
 
-  mount.replaceChildren(presetBar, unitGuide, workbench);
+  mount.replaceChildren(toolbar, workbench, orderBox);
 
   function applyDefaults(preset) {
     for (let i = 0; i < FIELD_ORDER.length; i += 1) {
@@ -1211,6 +1235,7 @@ export function initSolioPractice(sectionEl) {
     }
 
     netValEl.textContent = outcome.netText;
+    netValEl.setAttribute('data-tone', outcome.tone || 'positive');
     bepValEl.textContent = outcome.bepText;
     marginMetricVal.textContent = outcome.marginText;
     gapMetricVal.textContent = outcome.gapText;

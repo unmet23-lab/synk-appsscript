@@ -215,11 +215,11 @@
           controlsNav: "이야기 시선 및 장면 선택",
           flowNav: "이야기 이어 읽기"
         },
-        memberHint: "궁금한 멤버를 고르면 그 시선만 따라 읽고, 1·2화 함께 보기로 두 장면을 나란히 볼 수 있어요.",
+        memberHint: "궁금한 멤버를 고르면 그 시선만 따라 읽고, 1, 2화 함께 보기로 두 장면을 나란히 볼 수 있어요.",
         badgeComplete: "2화 완결",
         statusEpisode1: "1화 읽는 중",
         statusEpisode2: "2화(완결) 읽는 중",
-        statusBoth: "1·2화 이어 읽는 중",
+        statusBoth: "1, 2화 이어 읽는 중",
         statusAllMembers: "멤버 전체 대사를 보고 있습니다",
         statusOneMember: function (name) {
           return name + "의 시선을 따라가고 있습니다";
@@ -227,25 +227,25 @@
         btnAllMembers: "멤버 전체",
         btnEp1: "1화",
         btnEp2: "2화",
-        btnBothEps: "1·2화 함께 보기",
+        btnBothEps: "1, 2화 함께 보기",
         followInline: function (name) {
           return name + " 시선으로 보기";
         },
         followArcInline: function (name) {
-          return name + "의 1·2화 이어 보기";
+          return name + "의 1, 2화 이어 보기";
         },
-        nextEpAll: "2화 · 다음 장면 이어 읽기",
+        nextEpAll: "2화 이어 읽기",
         nextEpMember: function (name) {
           return name + "의 시선으로 2화 결말 보기";
         },
         viewMemberBoth: function (name) {
-          return name + "의 1·2화 나란히 보기";
+          return name + "의 1, 2화 나란히 보기";
         },
-        viewAllBoth: "1·2화 한눈에 보기",
+        viewAllBoth: "1, 2화 한눈에 보기",
         backToEp1: "1화 장면 다시 보기",
         peerPromptEp1: "같은 1화 상황, 동료의 시선으로 보기",
         peerPromptEp2: "같은 2화 결말, 동료의 시선으로 보기",
-        peerPromptBoth: "동료의 시선으로 1·2화 이어 보기",
+        peerPromptBoth: "동료의 시선으로 1, 2화 이어 보기",
         peerBtn: function (name) {
           return name + "의 반응";
         },
@@ -254,24 +254,24 @@
           return otherGroupName + " 이야기 이어 읽기";
         },
         restartBtn: "처음부터 다시 읽기",
-        endingHeading: "2화 결말 · 남겨진 온기",
+        endingHeading: "2화 결말, 남겨진 온기",
         copyBtn: "인상 깊은 장면 복사",
         groups: [
           {
             id: "rivet",
             name: "리벳",
             seriesTitle: "비 오는 합주실 문 앞에 모인 작은 온기",
-            ending: "앰프 옆에 챙겨 둔 핫팩과 목캔디, 미리 터 둔 복도와 어깨 위의 겉옷, 다 함께 나누는 따끈한 어묵탕, 그리고 빗소리 속에 담긴 짧은 미소까지—네 사람이 각자 꺼내 놓은 작은 배려가 비 오는 밤의 첫 장면을 따뜻하게 완성합니다.",
+            ending: "앰프 옆에 챙겨 둔 핫팩과 목캔디, 미리 터 둔 복도와 어깨 위의 겉옷, 다 함께 나누는 따끈한 어묵탕, 그리고 빗소리 속에 담긴 짧은 미소까지. 네 사람이 각자 꺼내 놓은 작은 배려가 비 오는 밤의 첫 장면을 따뜻하게 완성합니다.",
             members: [
-              { key: "Karin", name: "카린", role: "리더 · 비주얼 · 퍼포머" },
-              { key: "Rea", name: "레아", role: "메인보컬 · 센터" },
-              { key: "Rui", name: "루이", role: "메인래퍼 · 메인댄서" },
-              { key: "Yunseul", name: "윤슬", role: "비주얼 · 리드보컬" }
+              { key: "Karin", name: "카린", role: "리더, 비주얼, 퍼포머" },
+              { key: "Rea", name: "레아", role: "메인보컬, 센터" },
+              { key: "Rui", name: "루이", role: "메인래퍼, 메인댄서" },
+              { key: "Yunseul", name: "윤슬", role: "비주얼, 리드보컬" }
             ],
             episodes: [
               {
                 num: "1",
-                title: "1화 · 비 오는 밤의 연습실",
+                title: "1화 비 오는 밤의 연습실",
                 situation: "소나기가 쏟아지는 밤, 새 릴스 촬영을 앞두고 연습실에 모인 네 멤버가 각자 작은 물건과 이야기를 꺼내 놓습니다.",
                 lines: [
                   {
@@ -298,7 +298,7 @@
               },
               {
                 num: "2",
-                title: "2화 · 처마 밑 뜻밖의 손님",
+                title: "2화 처마 밑 뜻밖의 손님",
                 situation: "잠시 뒤 현관문을 열자 심부름을 다녀온 스태프가 비에 젖어 서 있고, 처마 밑에는 견주와 함께 비를 피하는 작은 강아지가 웅크리고 있습니다.",
                 lines: [
                   {
@@ -331,15 +331,15 @@
             seriesTitle: "새벽 작업실, 92도 커피와 유자차가 모인 책상",
             ending: "92도로 천천히 내린 커피 네 잔, 유리잔 빛 곁에 아껴 둔 달콤한 타르트, 말없이 건넨 따뜻한 유자차 한 잔이 꼬인 선을 모두 풀어낸 도하의 책상 위에 나란히 모이며 긴 새벽이 고요한 휴식으로 바뀝니다.",
             members: [
-              { key: "Taehyuk", name: "태혁", role: "리더 · 메인보컬" },
+              { key: "Taehyuk", name: "태혁", role: "리더, 메인보컬" },
               { key: "Kyle", name: "카일", role: "비주얼 센터" },
-              { key: "Jayden", name: "제이든", role: "메인래퍼 · 퍼포머" },
-              { key: "Doha", name: "도하", role: "리드보컬 · 프로듀서" }
+              { key: "Jayden", name: "제이든", role: "메인래퍼, 퍼포머" },
+              { key: "Doha", name: "도하", role: "리드보컬, 프로듀서" }
             ],
             episodes: [
               {
                 num: "1",
-                title: "1화 · 마감 직전의 새벽 작업실",
+                title: "1화 마감 직전의 새벽 작업실",
                 situation: "마지막 녹음을 앞둔 새벽, 작업실 공기가 팽팽하게 가라앉은 가운데 네 멤버가 조용히 자기 몫을 준비합니다.",
                 lines: [
                   {
@@ -366,7 +366,7 @@
               },
               {
                 num: "2",
-                title: "2화 · 녹음 불이 꺼진 뒤의 선물",
+                title: "2화 녹음 불이 꺼진 뒤의 선물",
                 situation: "마지막 소절이 깔끔하게 끝나고 부스 불이 부드럽게 내려앉자, 각자 준비해 둔 작은 마음들이 도하의 책상 위에 나란히 모입니다.",
                 lines: [
                   {
@@ -503,7 +503,7 @@
           }
         }
       } else {
-        linesOut.push(ep.title + " — " + ep.situation);
+        linesOut.push(ep.title + ": " + ep.situation);
         for (let m = 0; m < ep.lines.length; m += 1) {
           const memberMatch = getMemberInfo(groupData, ep.lines[m].memberKey);
           const speakerName = memberMatch ? memberMatch.info.name : ep.lines[m].memberKey;
@@ -808,7 +808,7 @@
       ? COPY.statusOneMember(activeMemberObj.info.name)
       : COPY.statusAllMembers;
     statusText.textContent =
-      groupData.name + " · " + epStatus + " · " + memberStatus;
+      groupData.name + ", " + epStatus + ". " + memberStatus;
 
     const hadFocusInStage = stagePanel.contains(document.activeElement);
     while (stagePanel.firstChild) {

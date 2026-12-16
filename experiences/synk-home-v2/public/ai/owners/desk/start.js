@@ -563,17 +563,17 @@ function buildLunchboxSvg(confirmed, limit, newQty) {
   const fitQty = Math.min(Math.max(newQty, 0), remain);
   const fitW = Math.round((fitQty / limit) * totalW);
   const overQty = Math.max(0, newQty - remain);
-  const newColor = overQty > 0 ? '#dc2626' : '#2563eb';
+  const newColor = overQty > 0 ? '#ff5d4f' : '#fed027';
   const freeW = Math.max(0, totalW - confW - fitW);
   return `
-    <svg viewBox="0 0 360 54" width="100%" height="54" role="img" aria-label="하루 30개 기준 도시락 주문 잔량 그래프">
-      <rect x="0" y="10" width="${totalW}" height="22" rx="6" fill="#e5e7eb"></rect>
-      <rect x="0" y="10" width="${confW}" height="22" rx="6" fill="#1f2937"></rect>
-      ${fitW > 0 ? `<rect x="${confW}" y="10" width="${fitW}" height="22" fill="${newColor}"></rect>` : ''}
-      ${overQty > 0 ? `<rect x="${totalW - 6}" y="6" width="6" height="30" rx="3" fill="#dc2626"></rect>` : ''}
-      <text x="4" y="48" font-size="11" fill="#374151">확정 ${confirmed}개</text>
-      <text x="180" y="48" font-size="11" text-anchor="middle" fill="${overQty > 0 ? '#b91c1c' : '#1d4ed8'}">${overQty > 0 ? `남은 ${remain}개보다 ${overQty}개 많음` : `새 주문 ${newQty}개`}</text>
-      <text x="356" y="48" font-size="11" text-anchor="end" fill="#374151">${overQty > 0 ? `준비 ${limit}개` : `잔량 ${Math.round((freeW / totalW) * limit)}개`}</text>
+    <svg viewBox="0 0 360 40" width="100%" height="40" role="img" aria-label="하루 30개 기준 도시락 주문 잔량 그래프">
+      <rect x="0" y="4" width="${totalW}" height="12" fill="#262626"></rect>
+      <rect x="0" y="4" width="${confW}" height="12" fill="#8a8a8a"></rect>
+      ${fitW > 0 ? `<rect x="${confW}" y="4" width="${fitW}" height="12" fill="${newColor}"></rect>` : ''}
+      ${overQty > 0 ? `<rect x="${totalW - 3}" y="0" width="3" height="20" fill="#ff5d4f"></rect>` : ''}
+      <text x="0" y="36" font-size="11" fill="#a3a3a3">확정 ${confirmed}개</text>
+      <text x="180" y="36" font-size="11" text-anchor="middle" fill="${overQty > 0 ? '#ff5d4f' : '#f2f2f2'}">${overQty > 0 ? `남은 ${remain}개보다 ${overQty}개 많음` : `손님 주문 ${newQty}개`}</text>
+      <text x="360" y="36" font-size="11" text-anchor="end" fill="#a3a3a3">${overQty > 0 ? `준비 ${limit}개` : `잔량 ${Math.round((freeW / totalW) * limit)}개`}</text>
     </svg>
   `;
 }
@@ -635,12 +635,15 @@ export function home(ctx) {
   `;
 
   root.innerHTML = `
-    <h2>내 가게에 바로 쓸 업무 세 가지 찾기</h2>
-    <p class="lead">다섯 가지 질문에 답하면 지금 먼저 쓸 업무 순서와 복사해 보낼 응대 초안을 정리해 드립니다.</p>
-    <div class="split home-split">
-      <section class="stack home-diag">
+    <div class="home-board">
+      <section class="result home-today" id="home-right" tabindex="-1" aria-label="오늘 할 일"></section>
+      <section class="stack home-diag" aria-labelledby="home-diag-title">
+        <div class="home-diag-head">
+          <h2 id="home-diag-title">내 가게에 맞는 업무 찾기</h2>
+          <p class="lead">다섯 가지에 답하면 먼저 쓸 업무 세 가지를 골라 드립니다.</p>
+        </div>
         <div id="home-sample-note" class="note" hidden>
-          예시 선택이 채워진 화면입니다. 실제 자료와 섞이지 않도록 저장은 잠겨 있으며 새로 쓰기를 누르면 직접 고를 수 있습니다.
+          예시로 채운 답입니다. 저장되지 않으며 새로 쓰기를 누르면 직접 고를 수 있습니다.
         </div>
         <form id="home-form" class="stack home-form" novalidate>
           <div class="home-q-list">
@@ -653,16 +656,7 @@ export function home(ctx) {
             <button type="button" id="home-clear" hidden>새로 쓰기</button>
           </div>
         </form>
-        <div class="home-overview" aria-label="업무실 주요 결과물">
-          <p class="home-overview-title">진단 뒤 바로 얻는 결과</p>
-          <ul class="home-overview-list">
-            <li><strong>우선 업무 세 가지</strong><span>가게 업무 중 지금 가게에 급한 순서만 골라 바로 이어 줍니다</span></li>
-            <li><strong>손님 응대와 수량 계산</strong><span>문의 답장부터 추가 주문 가능 수량, 견적서까지 검토하고 복사할 수 있습니다</span></li>
-            <li><strong>사진 홍보와 하루 결산</strong><span>홍보 글 작성과 리뷰 분석, 하루 마감 정산을 한곳에서 처리합니다</span></li>
-          </ul>
-        </div>
       </section>
-      <section class="result stack home-right-pane" id="home-right" tabindex="-1"></section>
     </div>
   `;
 
@@ -697,50 +691,42 @@ export function home(ctx) {
   function renderDemoPanel() {
     const info = calcLunchboxDemo(demoQty);
     rightEl.innerHTML = `
-      <div class="stack home-demo">
-        <div class="home-demo-head" style="padding:12px 16px;">
-          <div class="row home-demo-title" style="display:flex;flex-flow:row wrap;justify-content:space-between;align-items:center;gap:6px 12px;">
-            <div style="display:grid;gap:2px;">
-              <strong>도시락집 주문 연습</strong>
-              <span class="muted" style="color:#e5e5e5;">하루 30개 중 22개 확정</span>
-            </div>
-            <strong style="color:#fff;font-size:25px;font-weight:800;line-height:1.1;">8개 남음</strong>
-          </div>
-        </div>
-        <details id="try-order">
-          <summary style="background:#fff;color:#111;border:2px solid #111;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer;">주문 넣고 답장 보기</summary>
-        <div class="home-demo-controls">
-          <div class="home-demo-input-row">
-            <label for="home-demo-qty">새 주문 개수</label>
-            <input id="home-demo-qty" type="number" min="0" max="99" step="1" inputmode="numeric" value="${esc(String(demoQty))}">
-          </div>
-          <div class="home-demo-quick">
-            <span class="muted">빠른 입력</span>
-            <div class="actions home-quick-links">
-              <button type="button" class="demo-quick-btn" data-demo-qty="0">현재 잔량</button>
-              <button type="button" class="demo-quick-btn" data-demo-qty="5">5개 주문</button>
-              <button type="button" class="demo-quick-btn" data-demo-qty="8">8개 주문</button>
-              <button type="button" class="demo-quick-btn" data-demo-qty="12">12개 주문</button>
+      <div class="today home-demo">
+        <figure class="today-photo">
+          <img src="/assets/v13/img/path-cafe-vr.webp" alt="카운터에서 손님 주문을 받는 가게" width="1920" height="1080" decoding="async">
+        </figure>
+        <div class="today-body">
+          <p class="today-kicker"><span class="today-dot" aria-hidden="true"></span>오늘 할 일 예시, 도시락집</p>
+          <h2 class="today-title">손님이 도시락을 더 주문할 수 있는지 묻습니다.<b>몇 개를 더 받을 수 있을까요?</b></h2>
+          <div class="today-ask home-demo-controls">
+            <label for="home-demo-qty">손님이 원하는 개수</label>
+            <div class="today-ask-row">
+              <input id="home-demo-qty" type="number" min="0" max="99" step="1" inputmode="numeric" value="${esc(String(demoQty))}">
+              <div class="today-quick" role="group" aria-label="빠른 입력">
+                <button type="button" class="demo-quick-btn" data-demo-qty="0">0개</button>
+                <button type="button" class="demo-quick-btn" data-demo-qty="5">5개</button>
+                <button type="button" class="demo-quick-btn" data-demo-qty="8">8개</button>
+                <button type="button" class="demo-quick-btn" data-demo-qty="12">12개</button>
+              </div>
             </div>
           </div>
+          <p id="home-demo-err" class="error" hidden></p>
+          <div id="home-demo-live" class="today-live">
+            <div class="today-answer">
+              <div class="big" id="home-demo-big">${esc(info.headline)}</div>
+              <p id="home-demo-detail">${esc(info.detail)}</p>
+            </div>
+            <div id="home-demo-svg" class="today-meter">${info.svg}</div>
+            <div class="today-reply">
+              <p class="today-reply-label">손님께 보낼 답장</p>
+              <div class="output" id="home-demo-reply">${esc(info.reply)}</div>
+            </div>
+            <div class="today-actions">
+              <button type="button" class="primary today-go" id="home-demo-copy">답장 복사</button>
+              <button type="button" class="today-sub" id="home-demo-open">내 가게 숫자로 계산하기</button>
+            </div>
+          </div>
         </div>
-        <p id="home-demo-err" class="error" hidden></p>
-        <div id="home-demo-live" class="stack home-demo-live">
-          <div class="home-demo-status">
-            <div class="big" id="home-demo-big">${esc(info.headline)}</div>
-            <p id="home-demo-detail">${esc(info.detail)}</p>
-          </div>
-          <div id="home-demo-svg">${info.svg}</div>
-          <div class="home-demo-reply-box">
-            <strong class="home-demo-reply-label">손님께 보낼 답장 초안</strong>
-            <div class="output" id="home-demo-reply">${esc(info.reply)}</div>
-          </div>
-          <div class="actions home-demo-actions">
-            <button type="button" class="demo-copy-btn" id="home-demo-copy">답장 복사</button>
-            <button type="button" class="demo-open-btn" id="home-demo-open">주문 가능 수량 열기</button>
-          </div>
-        </div>
-        </details>
       </div>
     `;
 
@@ -753,15 +739,23 @@ export function home(ctx) {
     const replyEl = rightEl.querySelector('#home-demo-reply');
     const copyBtn = rightEl.querySelector('#home-demo-copy');
 
+    const markQuick = () => {
+      rightEl.querySelectorAll('[data-demo-qty]').forEach((btn) => {
+        btn.setAttribute('aria-pressed', btn.getAttribute('data-demo-qty') === String(demoQty) ? 'true' : 'false');
+      });
+    };
+    markQuick();
+
     const updateDemo = (raw) => {
       guard.seq++;
       const parsed = parseSafeInt(raw, 0, 99);
       if (parsed === null) {
         liveBox.hidden = true;
-        showMsg(demoErr, '새 주문 개수는 0에서 99 사이의 정수로 입력해 주세요.');
+        showMsg(demoErr, '손님이 원하는 개수는 0에서 99 사이의 정수로 입력해 주세요.');
         return;
       }
       demoQty = parsed;
+      markQuick();
       showMsg(demoErr, '');
       liveBox.hidden = false;
       const next = calcLunchboxDemo(parsed);
@@ -788,40 +782,45 @@ export function home(ctx) {
   function renderDiagnosisPanel(ans, scrollMobile) {
     const recs = scoreHomeRecommendations(ans);
     const summaryText = buildClassTaskSummary(ans);
+    const [first, ...rest] = recs;
     rightEl.innerHTML = `
-      <div class="stack">
-        <div class="row">
-          <strong>맞춤 추천 업무 3가지</strong>
-          <span class="muted">${isSample ? '예시 진단 결과' : '선택한 다섯 가지 기준 반영'}</span>
-        </div>
-        <div class="stack">
-          ${recs
-            .map(
-              (r) => `
-            <div class="item stack">
-              <div class="row">
-                <strong>${r.rank}순위 ${esc(r.title)}</strong>
-                <button type="button" class="primary" data-go-task="${esc(r.id)}">이 업무 바로 시작</button>
-              </div>
-              <p>${esc(r.reason)}</p>
-              <p class="muted">${esc(r.example)}</p>
+      <div class="today today-plan">
+        <div class="today-body">
+          <p class="today-kicker"><span class="today-dot" aria-hidden="true"></span>${isSample ? '예시 답으로 고른 첫 업무' : '오늘 먼저 할 일'}</p>
+          <h2 class="today-title"><b>${esc(first.title)}</b></h2>
+          <p class="today-why">${esc(first.reason)}</p>
+          <p class="today-example">${esc(first.example)}</p>
+          <div class="today-actions">
+            <button type="button" class="primary today-go" data-go-task="${esc(first.id)}">이 업무 바로 시작</button>
+          </div>
+          <ol class="today-next" aria-label="다음 업무">
+            ${rest
+              .map(
+                (r) => `
+              <li class="today-next-row">
+                <span class="today-next-rank">${r.rank}</span>
+                <span class="today-next-text"><strong>${esc(r.title)}</strong><span>${esc(r.reason)}</span></span>
+                <button type="button" class="today-sub" data-go-task="${esc(r.id)}">열기</button>
+              </li>
+            `
+              )
+              .join('')}
+          </ol>
+          <div class="today-class">
+            <p class="today-reply-label">수업 신청서에 붙일 한 문장 <span class="today-count">${summaryText.length}자</span></p>
+            <div class="output" id="home-summary-out">${esc(summaryText)}</div>
+            <p class="today-note">2027년 2월 1일부터 무료 수업 신청을 받습니다.</p>
+            <p id="home-res-err" class="error" hidden></p>
+            <div class="today-actions">
+              <button type="button" class="today-sub is-strong" id="home-copy-summary">한 문장 복사</button>
+              <a class="today-link" href="/ai/owners/#apply">수업 신청 열기</a>
             </div>
-          `
-            )
-            .join('')}
-        </div>
-        <div class="item stack">
-          <strong>수업 신청용 원하는 과제 한 문장 (${summaryText.length}자)</strong>
-          <div class="output" id="home-summary-out">${esc(summaryText)}</div>
-          <p class="note">지원사업 주제로 운영되며 2027년 2월 1일에 무료 수업 접수가 시작됩니다.</p>
-          <p id="home-res-err" class="error" hidden></p>
-          <div class="actions">
-            <button type="button" class="primary" id="home-copy-summary">수업 과제 요약 복사</button>
-            <a class="link" href="/ai/owners/#apply">수업 신청 페이지 열기</a>
+          </div>
+          <div class="today-tools">
             <button type="button" id="home-save-ans">진단 저장</button>
             <button type="button" id="home-reset-ans">다시 진단</button>
             <button type="button" id="home-clear-saved" ${Object.keys(ctx.state?.answers || {}).length > 0 ? '' : 'hidden'}>저장된 진단 삭제</button>
-            <button type="button" id="home-show-demo">도시락집 체험 보기</button>
+            <button type="button" id="home-show-demo">도시락집 예시 보기</button>
           </div>
         </div>
       </div>

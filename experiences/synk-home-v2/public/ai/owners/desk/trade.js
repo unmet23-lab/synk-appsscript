@@ -273,6 +273,7 @@ export function order(ctx) {
   const itemHint = profile.service || (profile.industry ? `${profile.industry} 주문` : '예 하루 도시락');
 
   root.innerHTML = `
+    <h2>오늘 주문 더 받아도 될까요</h2>
     <p class="lead">당일 생산량과 마감 시각을 기준으로 신규 주문 접수 가능 여부를 계산하고 고객 답장을 준비합니다.</p>
     <div class="actions">
       <button type="button" data-action="fill-sample">예시 채우기</button>
@@ -282,7 +283,7 @@ export function order(ctx) {
     ${renderProfileHint(ctx, profile)}
     <div class="split">
       <section class="stack">
-        <h2>수량 및 시각 확인</h2>
+        <h2>수량과 시각</h2>
         <label for="ord-item">품목 이름 (선택)
           <input id="ord-item" type="text" maxlength="40" placeholder="${ctx.esc(itemHint)}">
         </label>
@@ -312,7 +313,7 @@ export function order(ctx) {
         </div>
       </section>
       <section class="result stack">
-        <h2>판정 결과 및 고객 답장</h2>
+        <h2>판정과 답장</h2>
         <p class="muted" data-role="empty-guide">수량과 시각을 입력한 뒤 가능 여부 확인을 누르면 계산 결과와 예약 미확정 안내 문구가 표시됩니다.</p>
         <div class="stack" data-role="result-box" hidden>
           <p class="big" data-role="verdict"></p>
@@ -538,6 +539,7 @@ export function leads(ctx) {
   let activeDraftText = '';
 
   root.innerHTML = `
+    <h2>다시 연락할 손님 챙기기</h2>
     <p class="lead">미회신 견적과 미응답 문의, 재주문 예정 건을 날짜순으로 챙겨 놓친 매출을 다시 연결합니다.</p>
     <div class="actions">
       <button type="button" data-action="show-sample">예시 보기</button>
@@ -548,7 +550,7 @@ export function leads(ctx) {
     ${renderProfileHint(ctx, profile)}
     <div class="split">
       <section class="stack">
-        <h2>확인할 내역 등록</h2>
+        <h2>확인할 손님 등록</h2>
         <label for="ld-alias">연락처 없는 고객 별칭
           <input id="ld-alias" type="text" maxlength="40" placeholder="예 단체 도시락 김님, 3층 학원 간식 문의">
         </label>
@@ -603,7 +605,7 @@ export function leads(ctx) {
       </section>
 
       <section class="result stack">
-        <h2>재확인 일정 및 안부 초안</h2>
+        <h2>연락할 날과 안부 글</h2>
         <div class="note" data-role="summary-bar"></div>
         <div class="stack" data-role="draft-panel" hidden>
           <h3 data-role="draft-title">선택한 내역 안내 초안</h3>
@@ -1407,6 +1409,7 @@ export function quote(ctx) {
   let currentCalc = null;
 
   root.innerHTML = `
+    <h2>견적서와 답장 만들기</h2>
     <p class="lead">품목별 수량과 단가로 원화 단순 합계를 안전하게 계산하고 견적서 파일과 고객 답장을 만듭니다.</p>
     <div class="actions">
       <button type="button" data-action="fill-sample">예시 채우기</button>
@@ -1416,7 +1419,7 @@ export function quote(ctx) {
     ${renderProfileHint(ctx, profile)}
     <div class="split">
       <section class="stack">
-        <h2>문의 내용 및 품목 입력</h2>
+        <h2>문의와 품목</h2>
         <label for="qt-inquiry">고객 문의 문장 (선택, 보관하지 않음)
           <textarea id="qt-inquiry" rows="3" maxlength="2000" placeholder="단가(원)와 수량(개, 박스 등)이 함께 적힌 문장을 붙여넣으면 품목으로 추출할 수 있습니다."></textarea>
         </label>
@@ -1455,7 +1458,7 @@ export function quote(ctx) {
       </section>
 
       <section class="result stack">
-        <h2>견적서 및 고객 안내</h2>
+        <h2>견적서와 안내</h2>
         <p class="muted" data-role="empty-guide">품목 수량과 단가를 입력하고 견적 계산하기를 누르면 합계와 견적서 내려받기, 답장 초안이 준비됩니다.</p>
         <div class="stack" data-role="result-box" hidden>
           <p class="big" data-role="final-total"></p>
@@ -2071,6 +2074,7 @@ export function cash(ctx) {
   let showAllMonthsList = false;
 
   root.innerHTML = `
+    <h2>하루 매출과 지출 정리</h2>
     <p class="lead">날짜별 일매출과 지출을 기록해 매출에서 입력한 지출을 뺀 금액과 월별 흐름을 비교합니다.</p>
     <div class="actions">
       <button type="button" data-action="show-sample">예시 보기</button>
@@ -2080,7 +2084,7 @@ export function cash(ctx) {
     ${renderProfileHint(ctx, profile)}
     <div class="split">
       <section class="stack">
-        <h2>일일 매출 및 지출 기록</h2>
+        <h2>오늘 매출과 지출</h2>
         <label for="cs-date">날짜
           <input id="cs-date" type="date">
         </label>
@@ -2117,7 +2121,7 @@ export function cash(ctx) {
       </section>
 
       <section class="result stack">
-        <h2>합계 및 월별 비교</h2>
+        <h2>합계와 달별 비교</h2>
         <div class="pair">
           <label for="cs-base-month">기준 월 선택
             <select id="cs-base-month"></select>
