@@ -1306,3 +1306,82 @@ test('a Gemini account signed in elsewhere or never read keeps its plan price an
   assert.equal(officialPrice(PRICES, claude, NOW), null);
   assert.ok(officialPrice(PRICES, { ...claude, state: 'ok' }, NOW));
 });
+
+/* 12-16 Claude 계정 둘이 사용량 조회 429로 몇 시간 읽히지 않았다. 마지막으로 읽은 주간 값이 아직 유효하면 흐린 막대로 두되 「못 읽음」으로 센다 */
+test('board: an account that failed to read keeps its last weekly share dim with when it was read, and is still counted as unread', () => {
+  const ok = weekly('claude', 30, NOW + 4 * D, { email: 'kai@example.com' });
+  const todayRead = new Date(2026, 10, 20, 0, 30).getTime();
+  const lab = row({ email: 'lab@example.com', state: 'error', errorKind: 'transient', live: { email: 'lab@example.com', readAt: todayRead, weekly: { usedPercent: 58, resetsAt: NOW + 3 * D } } });
+  const old = row({ email: 'old@example.com', state: 'error', errorKind: 'transient', live: { email: 'old@example.com', readAt: NOW - 5 * D, weekly: { usedPercent: 56, resetsAt: NOW + 2 * D } } });
+  const gone = row({ email: 'gone@example.com', state: 'error', errorKind: 'transient', live: { email: 'gone@example.com', readAt: NOW - 6 * D, weekly: { usedPercent: 40, resetsAt: NOW - H } } });
+  const s = snap([ok, lab, old, gone]), c = briefBoard(s, briefGroups(s, NOW), NOW).cols[0];
+  assert.deepEqual(c.rows.map(r => [r.name, r.tone, r.bar, r.pct, r.note, Boolean(r.unread), Boolean(r.pace)]), [
+    ['kai', 'open', 30, '30%', '화요일 03:00 초기화', false, true],
+    ['lab', 'away', 58, '주간 58%', '읽지 못함 · 오늘 00:30 값', true, false],
+    ['old', 'away', 56, '주간 56%', '읽지 못함 · 11월 15일 값', true, false],
+    ['gone', 'fix', null, '', '읽지 못했습니다', false, false]]);
+  // 흐린 값이 있어도 쓸 수 있는 계정은 kai 하나다. 쓸 계정이 있는 칸의 붉은 말은 원래 비어 있다
+  assert.equal(c.say, '계정 4개 가운데 1개를 지금 쓸 수 있습니다. 합쳐서 30%를 사용했습니다.');
+  assert.equal(c.alarm, '');
+  assert.ok(c.rows.every(r => !r.away), 'not mistaken for an account signed in elsewhere');
+  // 쓸 계정이 없으면 붉은 말이 흐린 값을 둔 계정까지 「못 읽음」으로 센다
+  const shut = weekly('claude', 100, NOW + 4 * D, { email: 'shut@example.com' });
+  const s2 = snap([shut, lab, old, gone]), c2 = briefBoard(s2, briefGroups(s2, NOW), NOW).cols[0];
+  assert.deepEqual([c2.say, c2.alarm], ['지금 쓸 수 있는 계정이 없습니다.', '1개 다 씀 · 3개 못 읽음']);
+});
+
+test('board: a single unread account with a last weekly value still says it could not be read, in red', () => {
+  const todayRead = new Date(2026, 10, 20, 0, 30).getTime();
+  const lab = row({ email: 'lab@example.com', state: 'error', live: { email: 'lab@example.com', readAt: todayRead, weekly: { usedPercent: 58, resetsAt: NOW + 3 * D } } });
+  const s = snap([lab]), c = briefBoard(s, briefGroups(s, NOW), NOW).cols[0];
+  assert.deepEqual([c.say, c.hot, c.alarm], ['읽지 못했습니다.', true, '']);
+  assert.deepEqual([c.rows[0].tone, c.rows[0].bar, c.rows[0].pct, c.rows[0].note], ['away', 58, '주간 58%', '읽지 못함 · 오늘 00:30 값']);
+  assert.match(c.label, /^Claude 읽지 못함 · 오늘 00:30 값, 주간 58%\. /);
+  // 초기화가 지나 값이 없으면 지금처럼 「읽지 못했습니다」
+  const gone = row({ email: 'gone@example.com', state: 'error', live: { email: 'gone@example.com', readAt: NOW - 6 * D, weekly: { usedPercent: 40, resetsAt: NOW - H } } });
+  const s2 = snap([gone]), c2 = briefBoard(s2, briefGroups(s2, NOW), NOW).cols[0];
+  assert.deepEqual([c2.say, c2.hot, c2.rows[0].tone, c2.rows[0].bar, c2.rows[0].note], ['읽지 못했습니다.', true, 'fix', null, '읽지 못했습니다']);
+});
+
+/* 12-16 GPT 6.3 검수 P1-2: 「읽지 못함 · 마지막 값」은 실제로 읽은 주간 값만 쓴다. 다 쓴 때(usedUpAt)나 앞 초기화 일정으로 보충한 게이지,
+   초기화 때가 없거나 일주일보다 먼 값, 범위를 벗어난 값은 「읽지 못했습니다」로 둔다 */
+test('board: an unread account shows only a weekly value that was actually read, never one filled in from earlier', () => {
+  const todayRead = new Date(2026, 10, 20, 0, 30).getTime();
+  const one = live => {
+    const r = row({ email: 'lab@example.com', state: 'error', live: { email: 'lab@example.com', readAt: todayRead, ...live }, usedUpAt: NOW - 2 * D, resetDay: 2, resetHour: 3, resetMinute: 0 });
+    const s = snap([r]), x = briefBoard(s, briefGroups(s, NOW), NOW).cols[0].rows[0];
+    return [x.tone, x.bar, x.pct, x.note, Boolean(x.unread)];
+  };
+  const unread = ['fix', null, '', '읽지 못했습니다', false];
+  // 주간을 다 쓴 뒤 5시간 창만 읽히고 다음 조회가 실패: 다 쓴 때로 복원한 「주간 100%」를 보이지 않는다
+  assert.deepEqual(one({ session: { usedPercent: 20, resetsAt: NOW + 2 * H }, weekly: null }), unread);
+  // 초기화 때 없이 읽힌 주간 값을 앞 일정으로 보충하지 않는다
+  assert.deepEqual(one({ weekly: { usedPercent: 40, resetsAt: null } }), unread);
+  // 일주일보다 먼 초기화 때, 범위 밖이나 수가 아닌 값
+  assert.deepEqual(one({ weekly: { usedPercent: 40, resetsAt: NOW + 8 * D } }), unread);
+  assert.deepEqual(one({ weekly: { usedPercent: 140, resetsAt: NOW + 3 * D } }), unread);
+  assert.deepEqual(one({ weekly: { usedPercent: '40', resetsAt: NOW + 3 * D } }), unread);
+  // 실제로 읽은 값은 그대로(보충할 다 쓴 때가 있어도 읽은 58%를 쓴다)
+  assert.deepEqual(one({ weekly: { usedPercent: 58, resetsAt: NOW + 3 * D } }), ['away', 58, '주간 58%', '읽지 못함 · 오늘 00:30 값', true]);
+  // 읽은 때가 없으면 쓰지 않는다
+  const noAt = row({ email: 'lab@example.com', state: 'error', live: { email: 'lab@example.com', weekly: { usedPercent: 58, resetsAt: NOW + 3 * D } } });
+  const s = snap([noAt]);
+  assert.equal(briefBoard(s, briefGroups(s, NOW), NOW).cols[0].rows[0].note, '읽지 못했습니다');
+});
+
+/* 12-16 GPT 6.3 재검수 P1-1: 마지막 값은 그 값을 읽은 계정(live.email)이 지금 줄의 계정과 같을 때만 보인다.
+   메일 없이 읽혔거나 옛 판에서 저장된 값(live에 메일이 없다), 다른 계정에서 읽힌 값은 「읽지 못했습니다」로 둔다 */
+test('board: an unread account shows its last weekly value only when that value was read from the same account', () => {
+  const todayRead = new Date(2026, 10, 20, 0, 30).getTime(), wk = { usedPercent: 58, resetsAt: NOW + 3 * D };
+  const one = (email, by) => {
+    const r = row({ email, state: 'error', live: { ...(by === undefined ? {} : { email: by }), readAt: todayRead, weekly: wk } });
+    const s = snap([r]), x = briefBoard(s, briefGroups(s, NOW), NOW).cols[0].rows[0];
+    return [x.tone, x.pct, x.note];
+  };
+  const unread = ['fix', '', '읽지 못했습니다'];
+  assert.deepEqual(one('b@example.com', undefined), unread);
+  assert.deepEqual(one('b@example.com', 'a@example.com'), unread);
+  assert.deepEqual(one('b@example.com', ''), unread);
+  assert.deepEqual(one(null, 'b@example.com'), unread);
+  assert.deepEqual(one('B@Example.com', 'b@example.com'), ['away', '주간 58%', '읽지 못함 · 오늘 00:30 값']);
+});

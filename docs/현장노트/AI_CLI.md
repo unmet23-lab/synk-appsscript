@@ -1394,6 +1394,12 @@ Claude Code의 입력 대기 알림은 사용자가 키를 누르면 늦어진�
 
 11월 23일 09:30 예약은 웹 지도를 게시한 뒤 임시 폴더 삭제 단계에서 `EPERM`으로 종료했다. Claude Code가 결과를 출력한 시점에 프로세스는 아직 작업 폴더를 사용하고 있었다. 종료까지 기다린 뒤 폴더를 정리하고, 정리에 실패하면 로그에 남긴다. 실제 게시 결과는 소유 계정의 원문으로 확인한다. 시험에서 결과 출력과 종료 사이에 작업 파일이 남아 있음을 확인했다.
 
+### 솔리오의 Claude 줄이 로그인은 멀쩡한데 몇 시간째 「읽지 못했습니다」다: 사용량 조회만 429로 막혔고, Claude Code는 이를 오류 없이 한도 줄만 빼고 보여 준다 (2026-12-16 네온)
+- 증상: 12-16 13시쯤 계정판 Claude 8줄 가운데 founder와 unmet29 두 줄만 「읽지 못했습니다」였다. 본체 줄은 `state: "error"`, `errorKind: "transient"`, 「Claude Code의 사용량 화면을 읽지 못했습니다.」였고, 마지막 정상값(오전 8시 30분, 주간 58%와 56%)은 `live`에 남아 있었다.
+- 원인: 두 계정 모두 `claude auth status`는 `loggedIn: true`, Max 20x로 멀쩡했다. 그런데 `CLAUDE_CONFIG_DIR=<계정 폴더> claude -p /usage`가 첫 줄 「You are currently using your subscription…」과 아래쪽 「What's contributing to your usage?」만 내고 `Current week …` 한도 줄은 빼 버렸다(2.1.346, 종료 코드 0). 같은 토큰으로 `GET https://api.anthropic.com/api/oauth/usage`(머리 `anthropic-beta: oauth-2025-04-20`)를 물으니 `429 rate_limit_error`가 돌아왔다. 즉 사용량 조회 쪽만 계정 단위로 막혔고, CLI는 그 실패를 글로 알리지 않는다. 두 계정은 그날 24시간 요청이 929번, 452번으로 많았지만 막힌 정확한 까닭은 서버가 알려 주지 않았다.
+- 고침: 따로 고칠 것은 없다. 1분 간격으로 12분을 다시 물어도 계속 429였고, 18시 21분에는 저절로 풀려 두 계정 모두 읽혔다(founder 96%, unmet29 64%, 둘 다 Fable 100%). 솔리오의 Claude 읽기(`desktop/src/subscription-adapters/claude.cjs`)는 이 경우를 일시 실패(transient)로 바르게 가른다. 다만 계정판이 막대 없이 「읽지 못했습니다」만 보여 판단이 안 되어서, 같은 날 마지막 정상값을 흐리게 함께 보이도록 고쳤다(`desktop/renderer/solio-brief.mjs`의 `boardRow`).
+- 다시 확인: 「읽지 못했습니다」가 오래가면 먼저 `claude auth status`로 로그인을 보고, 로그인이 멀쩡하면 위 주소를 그 계정 토큰으로 한 번만 물어 429인지 본다. 429면 기다리는 것 말고는 길이 없으니 짧은 간격으로 계속 두드리지 않는다. PowerShell에서 `claude -p /usage`를 부를 때는 `$null |`로 표준입력을 닫아야 3초 대기 경고가 나지 않는다.
+
 ## OpenAI 실시간 음성(GPT-Live · Realtime)
 
 판: `gpt-live-1`(`wss://api.openai.com/v1/live/sessions`) · `gpt-realtime-2.1`(`wss://api.openai.com/v1/realtime?model=…`) · Node 24 내장 WebSocket(`new WebSocket(주소, { headers })`로 Authorization을 실을 수 있어 `ws` 패키지가 필요 없다). 쓰는 곳: [듣기 시험 녹음 도구](../../experiences/synk-world-app/qa/realtime-roleplay-20261029/듣기시험/녹음.mjs).

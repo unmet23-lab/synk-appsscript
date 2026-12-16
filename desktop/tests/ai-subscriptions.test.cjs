@@ -205,7 +205,8 @@ function fakeSystem({claudeLoggedIn=true,geminiLoggedIn=true,fetch=null,secrets=
       child.onInput=text=>{for(const line of text.split('\n').filter(Boolean)){const m=JSON.parse(line);
         const send=v=>setImmediate(()=>child.stdout.emit('data',JSON.stringify(v)+'\n'));
         if(m.method==='initialize')send({id:m.id,result:{}});
-        else if(m.method==='account/read')send({id:m.id,result:state.codexNoAccountTimes>0?(state.codexNoAccountTimes--,{account:null,requiresOpenaiAuth:true}):{account:{type:'chatgpt',email:'synk@example.com',planType:'pro'},...(state.codexWorkspace?{workspaceRouting:{chatgptAccountId:state.codexWorkspace}}:{})}});
+        else if(m.method==='account/read')send({id:m.id,result:state.codexNoAccountTimes>0?(state.codexNoAccountTimes--,{account:null,requiresOpenaiAuth:true}):{account:{type:'chatgpt',email:state.codexEmail||'synk@example.com',planType:'pro'},...(state.codexWorkspace?{workspaceRouting:{chatgptAccountId:state.codexWorkspace}}:{})}});
+        else if(m.method==='account/rateLimits/read'&&state.codexLimitsError)send({id:m.id,error:{code:-32000,message:'rate limits unavailable'}});
         else if(m.method==='account/rateLimits/read')send({id:m.id,result:{rateLimits:state.codexEmptyLimits?{planType:'pro',primary:null,secondary:null}:{planType:'pro',primary:{usedPercent:100,windowDurationMins:10080,resetsAt:Math.floor(NOW/1000)+86400},secondary:null},...(state.codexResetCredits!==undefined?{rateLimitResetCredits:state.codexResetCredits}:{})}});}};
     }
     else if(joined.includes('auth login')&&command.endsWith('higgsfield.exe')){
@@ -2700,4 +2701,64 @@ test('GA2: a byok pre-check auth status that timed out with loggedIn:false is a 
   const late=claudeAdapter(args=>args.includes('/usage')?{code:0,out:'Total cost: $0\n',err:''}:{code:-2,out:'{"loggedIn":false}',err:''});
   const l=await late.read({service:'claude',folder:null});
   assert.deepEqual([l.state,l.errorKind],['error','timeout']);
+});
+
+/* 12-16 GPT 6.3 검수 P1-1: 줄의 로그인이 다른 계정으로 바뀐 채 한도 조회가 실패하면, 앞 계정의 사용량(live · usedUpAt · 초기화 일정)이
+   새 계정의 「읽지 못함 · 마지막 값」으로 보이지 않게 비운다. 같은 계정의 실패는 마지막 값을 지킨다 */
+test('a failed read after the row switched to another account drops the previous account usage',async()=>{
+  const f=fakeSystem();
+  assert.equal((await f.service.useExisting('gpt')).ok,true);
+  let snap=await f.service.check();
+  const id=snap.rows.find(r=>r.service==='gpt').id,get=()=>snap.rows.find(r=>r.id===id);
+  assert.deepEqual([get().state,get().email,get().live.weekly.usedPercent,get().usedUpAt],['ok','synk@example.com',100,NOW]);
+  // 같은 계정의 실패: 마지막 값은 그대로 둔다
+  f.state.codexLimitsError=true;snap=await f.service.check([id]);
+  assert.deepEqual([get().state,get().email,get().live?.weekly?.usedPercent,get().usedUpAt],['error','synk@example.com',100,NOW]);
+  // 다른 계정으로 바뀐 채 실패: 앞 계정의 값은 남지 않는다
+  f.state.codexEmail='other@example.com';snap=await f.service.check([id]);
+  assert.deepEqual([get().state,get().email,get().live,get().usedUpAt,get().resetDay,get().resetHour],['error','other@example.com',null,null,null,null]);
+  // 그 계정을 다시 읽으면 새 값이 선다
+  f.state.codexLimitsError=false;snap=await f.service.check([id]);
+  assert.deepEqual([get().state,get().email,get().live.weekly.usedPercent],['ok','other@example.com',100]);
+});
+
+/* 12-16 GPT 6.3 재검수 P1-1: 「읽지 못함 · 마지막 값」은 그 값을 읽은 계정(live.email)이 지금 줄의 계정과 같을 때만 보인다.
+   (1) 메일 없이 주간 값을 읽은 줄을 다른 계정이 이어받은 뒤 조회가 실패하거나 (2) 옛 판이 앞 계정의 live를 남긴 채 메일만 바꿔 저장한 줄은
+   새 계정 줄에 앞 값을 보이지 않는다. 같은 계정의 정상 읽기 뒤 실패는 마지막 값을 그대로 보인다 */
+test('the last weekly value shows only for the account it was read from',async()=>{
+  const {briefBoard,briefGroups}=await import('../renderer/solio-brief.mjs');
+  const shown=(snap,email)=>{const cols=briefBoard(snap,briefGroups(snap,NOW),NOW).cols,r=cols.flatMap(c=>c.rows).find(x=>x.id===snap.rows.find(y=>String(y.email).toLowerCase()===email.toLowerCase()).id);return [r.tone,r.pct,r.note];};
+  const unread=['fix','','읽지 못했습니다'];
+  // 주간 초기화가 사흘 뒤인 답(기본 답은 일주일 넘게 남아 「읽지 못함 · 값」 자체가 서지 않는다)
+  const usage=left=>agyUsage(left).replace('2026-10-24T03:06:00Z','2026-10-20T03:06:00Z');
+  // (1) 메일 없이 읽힌 주간 42%(남은 0.58) → 다른 계정이 로그인한 채 사용량 조회 실패
+  const one=fakeSystem();
+  writeBoard(one,[{id:'r-gem00001',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'ok'}]);
+  one.state.geminiEmail=null;one.state.geminiUsage=usage(0.58);
+  let snap=await one.service.check();
+  assert.deepEqual(geminiRows(snap).map(r=>[r.email,r.state,r.live?.weekly?.usedPercent,r.live?.email]),[[null,'ok',42,undefined]]);
+  one.state.geminiEmail='b@example.com';one.state.geminiUsage='{"status":"ERROR"}';
+  snap=await one.service.check();
+  assert.deepEqual(geminiRows(snap).map(r=>[r.email,r.state]),[['b@example.com','error']]);
+  assert.deepEqual(shown(snap,'b@example.com'),unread);
+  await settleChecks(one.service);one.service.dispose();
+  // (2) 옛 판이 A의 live를 남긴 채 B로 바꿔 저장한 줄(live에 메일이 없다)
+  const old=fakeSystem();
+  writeBoard(old,[{id:'r-gem00002',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'error',email:'b@example.com',
+    live:{readAt:NOW-60e3,weekly:{usedPercent:58,resetsAt:NOW+3*864e5}}}]);
+  snap=await old.service.snapshot();
+  assert.deepEqual(shown(snap,'b@example.com'),unread);
+  old.service.dispose();
+  // 같은 계정의 정상 읽기 뒤 실패: 마지막 값이 보인다(메일은 대소문자를 가리지 않는다)
+  const same=fakeSystem();
+  writeBoard(same,[{id:'r-gem00003',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'ok',email:'C@Example.com'}]);
+  same.state.geminiEmail='c@example.com';same.state.geminiUsage=usage(0.58);
+  snap=await same.service.check();
+  assert.deepEqual(geminiRows(snap).map(r=>[r.state,r.live.weekly.usedPercent,r.live.email]),[['ok',42,'c@example.com']]);
+  same.state.geminiUsage='{"status":"ERROR"}';
+  snap=await same.service.check();
+  const [tone,pct,note]=shown(snap,'C@Example.com');
+  assert.deepEqual([tone,pct],['away','주간 42%']);
+  assert.match(note,/^읽지 못함 · .+ 값$/);
+  await settleChecks(same.service);same.service.dispose();
 });

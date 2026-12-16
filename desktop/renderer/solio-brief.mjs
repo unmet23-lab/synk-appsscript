@@ -1,7 +1,7 @@
 // 솔리오 구독 방의 비서 판(2026-11-20, docs/디자인/솔리오_구독비서_20261120/설계.md 3절과 7절 설계 검토 반영). DOM이 없다.
 // 유호님 11-20 「딱 하나만 봤으면 좋겠어」, 「급한것 중요한것 위주로 맨 위로」, 「토큰 출력량이 실시간으로」, 「하루에 한번씩 총 사용량 진단」.
 // 맨 위 한 가지(briefHead), 다가오는 일(briefSoon), 지금 출력(briefLive), 오늘 진단(briefDiag), 줄 안쪽 결론(poolSay)을 만든다.
-import { serviceGroups, upcoming, costOf, monthPrice, monthCredits, ultraGuess, weightOf, planKey, planName, passTip, nextRefill, balance, poolTimeline, poolRunout, serviceFacts, shareOf, flowCreditOf, apiCreditOf, apiCreditPlan, nameOf, num, DAY_MS } from './subscriptions-model.mjs';
+import { serviceGroups, upcoming, costOf, monthPrice, monthCredits, ultraGuess, weightOf, planKey, planName, passTip, nextRefill, balance, poolTimeline, poolRunout, serviceFacts, shareOf, flowCreditOf, apiCreditOf, apiCreditPlan, nameOf, num, usedShown, DAY_MS } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, whenWords, josa, joinNames, benefitInfo } from './solio-today.mjs';
 import { tokenDay, tokenText } from './subscriptions-tokens.mjs';
 /* 풀 모의와 계정 사실은 subscriptions-model.mjs 한 곳에 있다(구조 다시 보기 5절). 시험과 옛 호출을 위해 이름을 그대로 내보낸다 */
@@ -526,7 +526,7 @@ function boardRow(a, g, prices, now) {
   const base = { id: a.row.id, name: a.name || '이름 없는 계정' }; // 접힌 줄 · 솔리오 보고와 같은 이름(PC 0.5.10 공개 후보 카본 F6)
   const week = a.g?.weekly && !a.g.weekly.guess ? a.g.weekly : null;
   if (a.state === 'login') return { ...base, tone: 'fix', bar: null, pct: '', note: '다시 로그인해야 합니다' };
-  if (a.state === 'error') return { ...base, tone: 'fix', bar: null, pct: '', note: '읽지 못했습니다' };
+  if (a.state === 'error') return staleRow(a, base, now) || { ...base, tone: 'fix', bar: null, pct: '', note: '읽지 못했습니다' };
   if (a.state === 'unknown') return { ...base, tone: 'idle', bar: null, pct: '', note: '아직 읽지 않았습니다' };
   if (a.state === 'out') {
     const when = a.unblock ? soonWhen(a.unblock, now) : '';
@@ -551,6 +551,22 @@ function boardRow(a, g, prices, now) {
   // 막대가 어느 한도에서 쓴 양인지: 주간 창을 못 읽은 계정은 shareOf가 5시간 창으로 떨어지니 「주간」이라고 못 박지 않는다(검수 P2)
   const scope = week || (a.projected && a.g?.weekly?.guess) ? '주간 한도' : a.g?.session && !a.g.session.guess ? '5시간 한도' : '한도';
   return { ...base, tone: 'open', bar: 100 - v, pct: (100 - v) + '%', note, first, scope, pace: paceOf(week, now) };
+}
+/* 읽지 못한 계정(본체 state 'error', 12-16 Anthropic 사용량 조회 429)도 마지막으로 읽은 주간 값이 아직 유효하면 흐린 막대와 「주간 n%」로 둔다.
+   그 계정에 일을 맡겨도 되는지 볼 수 있게 하되, 다른 계정 로그인 중인 줄(awayRow)처럼 흐린 'away' 모양으로 그려 쓸 수 있는 계정으로 읽히지 않게 한다.
+   계정은 여전히 「못 읽음」으로 센다(unread). 실제로 읽은 주간 값이 없거나 주간 초기화 때가 지났거나 일주일보다 멀면 null을 돌려 「읽지 못했습니다」로 둔다 */
+function staleRow(a, base, now) {
+  // 원본 live.weekly만 쓴다. lastGauge는 다 쓴 때(usedUpAt)나 앞 초기화 일정으로 보충될 수 있어, 읽지 않은 「주간 100%」나 어림 초기화 때가 섞인다(12-16 GPT 6.3 검수 P1-2)
+  // 그 값을 읽은 계정(live.email)이 지금 줄의 계정과 같을 때만 쓴다. 메일 없이 읽혔거나 옛 판에서 저장된 값, 다른 계정의 값은
+  // 새 계정의 사용량으로 보이면 안 된다(12-16 GPT 6.3 재검수 P1-1)
+  const by = a.row.live?.email, mail = a.row.email;
+  if (typeof by !== 'string' || !by || typeof mail !== 'string' || by.toLowerCase() !== mail.toLowerCase()) return null;
+  const at = num(a.row.live?.readAt), week = a.row.live?.weekly, p = week?.usedPercent, end = week?.resetsAt;
+  if (!at || typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 100) return null;
+  if (typeof end !== 'number' || !Number.isFinite(end) || end <= now || end - now > 7 * DAY_MS) return null;
+  const used = usedShown(p);
+  const when = daysBetween(at, now) === 0 ? '오늘 ' + pad(new Date(at).getHours()) + ':' + pad(new Date(at).getMinutes()) : monthDay(at);
+  return { ...base, unread: true, tone: 'away', bar: used, pct: '주간 ' + used + '%', note: '읽지 못함 · ' + when + ' 값' };
 }
 /* 지금 이 PC의 Antigravity에 다른 계정이 로그인되어 있는 Gemini 계정(본체 state 'elsewhere'). Antigravity는 한 번에 한 계정만 로그인된다.
    마지막으로 읽은 주간 남은 양을 흐린 막대와 흐린 %로 두고 읽은 날을 쓴다. 금색으로 쓰지 않고 쓸 수 있는 계정으로 세지 않는다 */
@@ -671,13 +687,15 @@ export function briefBoard(snapshot, groups, now, focus = null) {
       else if (r.tone === 'held') { say = '5시간 한도로 잠깐 막혔습니다.'; hot = true; }
       else if (r.tone === 'out') { say = '이번 주 한도를 다 썼습니다.'; hot = true; }
       // 다시 로그인 · 못 읽음은 손볼 일이라 붉게 쓴다. 계정이 여럿일 때 붉은 「다시 로그인」과 같은 색이다(검수 P3)
+      // 마지막 값을 흐리게 둔 못 읽은 줄(unread)도 머리 문장은 「읽지 못했습니다.」 그대로 붉게 쓴다
+      else if (r.unread) { say = '읽지 못했습니다.'; hot = true; }
       else { say = r.away ? '다른 계정이 로그인되어 있습니다.' : r.note ? r.note + '.' : ''; hot = r.tone === 'fix'; }
       // 읽기 전 · 다른 계정 로그인 중인 계정은 손볼 일이 아니라 붉게 쓰지 않는다. 상태 말과 줄 글이 같은 말로 시작하면 줄 글만 읽는다(「다 씀, 다 씀 · …」가 되지 않게, Fable 최종 F6)
       const word = r.tone === 'held' ? '막힘' : r.tone === 'out' ? '다 씀' : '';
       const dup = !word || String(r.note || '').startsWith(word);
       // 화면 읽기에도 「현재: 7일 중 n일째」를 읽힌다. 막대와 눈금은 aria-hidden이라 이름표가 대신 말한다(검수 P3)
       const pace = r.pace ? '7일 중 ' + r.pace.day + '일째' : '';
-      label = name + ' ' + [r.tone === 'open' ? r.scope + '의 ' + r.pct + ' 사용' : dup ? '' : word, r.note, pace].filter(Boolean).join(', ') + '.';
+      label = name + ' ' + [r.tone === 'open' ? r.scope + '의 ' + r.pct + ' 사용' : dup ? '' : word, r.note, r.unread ? r.pct : '', pace].filter(Boolean).join(', ') + '.';
     } else {
       // 계정 여럿: 지금 쓸 수 있는 계정 수가 먼저다. 모두 막혔으면 그 말을 붉게 쓰고, 손볼 계정이 섞였으면 붉은 말이 까닭을 잇는다(설계 검토 4)
       if (open.length) say = '계정 ' + all.length + '개 가운데 ' + open.length + '개를 지금 쓸 수 있습니다.' + (pooledUsed === null ? '' : ' 합쳐서 ' + pooledUsed + '%를 사용했습니다.');

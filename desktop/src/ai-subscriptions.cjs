@@ -164,7 +164,10 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
       const email=cleanText(result.email,254);
       // 같은 줄에 다른 계정이 로그인됐으면(이 PC의 기본 로그인을 바꾼 경우 등) 앞 계정을 보고 넣은 초기화권·API 크레딧은 비운다(10-28 설계 검토 P3-9).
       // Flow 크레딧과 회원이 고른 요금제(Gemini, 11-02)도 그 계정의 것이라 같이 비운다.
-      if(row.email&&row.email.toLowerCase()!==email.toLowerCase())Object.assign(row,{passCount:null,passUntil:null,apiCredit:null,apiCreditUntil:null,apiCreditAt:null,apiBenefit:null,flowUsage:null,flowCredit:null,flowCreditUntil:null,flowCreditAt:null},providerPolicy(row.service)?.planChoices?{plan:null}:{});
+      // 앞 계정에서 읽은 사용량(live · 다 쓴 때 · 주간 초기화 일정 · 크레딧)도 비운다. 이번 읽기가 실패하면 그 값이 새 계정의
+      // 「읽지 못함 · 마지막 값」으로 보였다(12-16 GPT 6.3 검수 P1-1). 정상 읽기는 아래에서 새 값으로 다시 채운다
+      if(row.email&&row.email.toLowerCase()!==email.toLowerCase())Object.assign(row,{passCount:null,passUntil:null,apiCredit:null,apiCreditUntil:null,apiCreditAt:null,apiBenefit:null,flowUsage:null,flowCredit:null,flowCreditUntil:null,flowCreditAt:null,
+        live:null,usedUpAt:null,resetDay:null,resetHour:null,resetMinute:null,credits:null,creditsAt:null},providerPolicy(row.service)?.planChoices?{plan:null}:{});
       row.email=email;
     }
     // Claude Max 등급(max_5x·max_20x)을 알던 줄에 이번 읽기만 등급 없이 「max」가 오면(설정 파일을 그 순간 못 읽음) 알던 등급을 지킨다.
@@ -174,6 +177,10 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
     // 로그인 기한은 공식 프로그램이 알려 준 읽기에서만 바꾼다(결과에 칸이 없으면 알던 기한을 그대로 둔다).
     if(Object.hasOwn(result,'loginUntil'))row.loginUntil=clampNumber(result.loginUntil,0,9e15);
     if(result.state!=='ok'||!result.live)return;
+    // live에는 그 값을 읽은 계정의 메일을 적는다. 화면의 「읽지 못함 · 마지막 값」은 이 메일이 지금 줄의 메일과 같을 때만 보인다.
+    // 메일 없이 읽힌 값이나 옛 판에서 저장된 값은 어느 계정 것인지 몰라 보이지 않는다(12-16 GPT 6.3 재검수 P1-1).
+    // 같은 물건에 적는다. 공유 로그인 확인이 row.live===result.live로 이 줄이 이번 결과를 받았는지 가린다
+    if(result.email)result.live.email=cleanText(result.email,254).toLowerCase();else delete result.live.email;
     row.live=result.live;
     const weekly=result.live.weekly;
     if(weekly?.resetsAt){const d=new Date(Math.round(weekly.resetsAt/60000)*60000);row.resetDay=d.getDay();row.resetHour=d.getHours();row.resetMinute=d.getMinutes();}
