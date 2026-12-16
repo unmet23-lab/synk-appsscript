@@ -33,7 +33,7 @@ export const FINISHED_FILMS=Object.freeze([
     entry:'2026 서울로미디어캔버스 단편 애니메이션 공모',origin:k('공모전 당선작'),finished:'2026년 11월', // i18n-skip
   },
   {
-    id:'rivet-ep01',kind:'short',title:k('RIVET EP.01'),orientation:'portrait',featured:true,line:k('데뷔 필름 · 30초'),
+    id:'rivet-ep01',kind:'short',title:k('RIVET EP.01'),orientation:'portrait',featured:true,line:k('숏폼 · 30초'),
     poster:'./assets/films/rivet-ep01-poster-v1.webp',
     full:{src:'./assets/films/rivet-ep01-v1.mp4',duration:k('30초')},
     description:'한낮의 서울 현대 건축과 한강 다리를 손에 든 16mm 필름 질감으로 담아냈어요. 버추얼 걸그룹 RIVET의 네 멤버가 빠르게 스치는 컷과 은빛 금속 로고로 끝나요.', // i18n-skip

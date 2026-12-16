@@ -235,7 +235,7 @@ test('the customer films page lists every film by name and opens it in the scree
   assert.equal((customer.match(/class="sx-film-row" data-film-open="/g)||[]).length,FINISHED_FILMS.length);
   // 12-15: 첫 작품은 세로 수상작 「잠깐」이라 큰 포스터가 세로 판(data-tall)으로 선다.
   assert.match(customer,/data-film-poster data-tall src="\.\/assets\/films\/jamkkan-poster-v1\.webp"/);
-  assert.doesNotMatch(customer,/2분 58초 · 공모전 출품작/);assert.match(customer,/단편 애니메이션 · 2분 58초 · 공모전 당선작/);assert.match(customer,/숏폼 애니메이션 · 40초 · 숏츠 부문 대상작/);assert.match(customer,/데뷔 필름 · 30초 · 버추얼 걸그룹/);assert.match(customer,/오팔린 · 3분 27초 · AI 아이돌 뮤직비디오/);
+  assert.doesNotMatch(customer,/2분 58초 · 공모전 출품작/);assert.match(customer,/단편 애니메이션 · 2분 58초 · 공모전 당선작/);assert.match(customer,/숏폼 애니메이션 · 40초 · 숏츠 부문 대상작/);assert.match(customer,/숏폼 · 30초 · 버추얼 걸그룹/);assert.match(customer,/오팔린 · 3분 27초 · AI 아이돌 뮤직비디오/);
   assert.doesNotMatch(customer,/깨노니|가상 브랜드로 만든 자체 작품|이 아이를 보냅니다/,'내린 작품은 작품실에 없다');
   assert.doesNotMatch(customer,/refresh-button|staff-note|confirmation-scope|schedule-|casting-configurator|<form/);
 });

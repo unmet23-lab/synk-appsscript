@@ -110,6 +110,17 @@ test('a customer working in a project sees the board, not the introduction',asyn
   }
 });
 
+test('a radio or a checkbox in a room dialog keeps its own shape (the review form\'s consent choices did not stretch across the dialog)',()=>{
+  const css=readFileSync(new URL('./public/pulse-app/film.css',import.meta.url),'utf8');
+  // 12-16 손님 확인: 방 대화상자의 입력 칸 꼴은 고르기 단추와 확인 칸에 걸리지 않고(세기는 :where로 그대로), 옛 겉의 폭 100%와 초점 없앰은 아래 줄들이 이긴다.
+  assert.match(css,/#app-dialog \.field :is\(input:where\(:not\(\[type=radio\],\[type=checkbox\]\)\),textarea,select\)\{padding:14px 18px/);
+  assert.match(css,/#app-dialog \.field :is\(input:where\(:not\(\[type=radio\],\[type=checkbox\]\)\),textarea,select\):focus\{/);
+  assert.doesNotMatch(css,/#app-dialog \.field :is\(input,textarea,select\)/);
+  assert.match(css,/html\.sx #app-dialog \.field :is\(input\[type=radio\],input\[type=checkbox\]\)\{width:20px;height:20px;min-height:20px;padding:0;/);
+  assert.match(css,/html\.sx #app-dialog \.field input\[type=radio\]\{border-radius:50%\}/);
+  assert.match(css,/:is\(input\[type=radio\],input\[type=checkbox\]\):focus-visible\{outline:2px solid currentColor/);
+});
+
 test('someone with no project yet can start a request right here, try the example, or open a link they already have',()=>{
   assert.equal(PULSE_INQUIRY_URL,'https://synk.im/studio/');
   const html=welcome({});
@@ -118,7 +129,8 @@ test('someone with no project yet can start a request right here, try the exampl
   assert.match(html,/href="\?demo=film"/);
   assert.match(html,/<form class="sx-invite-form" id="door-invite" data-form="invite"/);
   // 12-16 맡길 수 있는 일의 무료 60초 진단만 synk.im/studio/fit/ 새 탭으로 연다. 의뢰는 여기서 시작하고 문의 쪽으로 보내지 않는다.
-  assert.equal(html.includes(`href="${PULSE_INQUIRY_URL}"`),false,'the request starts in the app, not on another site');
+  // 카본 B4(12-16): 끝 빗금이나 물음표가 붙은 문의 주소도 잡도록, synk.im/studio로 가는 링크를 모두 세어 60초 진단 하나만 남았는지 본다.
+  assert.deepEqual(html.match(/href="https:\/\/synk\.im\/studio[^"]*"/g),['href="https://synk.im/studio/fit/"'],'the request starts in the app; only the free diagnosis opens synk.im');
   assert.ok(html.includes('href="https://synk.im/studio/fit/" target="_blank" rel="noopener noreferrer"'),'the free diagnosis opens in a new tab');
   assert.match(welcome({requestResume:true}),/쓰던 의뢰서 이어 쓰기/);
 });

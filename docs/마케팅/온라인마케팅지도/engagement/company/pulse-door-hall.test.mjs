@@ -114,7 +114,7 @@ test('2쪽 맡길 수 있는 일: 광고 영상과 사진, 전속 제작, 판매
   const rows=[...svc.matchAll(/<li class="sx-svc-row"[^>]*><div class="sx-svc-text"><h3>([^<]+)<\/h3>/g)].map(match=>match[1]);
   assert.deepEqual(rows,['광고 영상과 제품 사진','전속 모델과 마스코트 제작','판매 추적과 후속 마케팅','내 가게 60초 광고 진단']);
   // 첫 줄의 단추는 1쪽과 같은 의뢰서를 연다. 값은 두지 않는다(11-05 결정, 값은 의뢰서에만).
-  assert.match(svc,/<button type="button" class="sx-svc-go" data-entry="start-svc"><span>초안 만들기<\/span>/);
+  assert.match(svc,/<button type="button" class="sx-svc-go" data-entry="start-svc"><span data-door-start-label>초안 만들기<\/span>/);
   assert.doesNotMatch(svc,/만원|sx-svc-prices/);
   // 전속 제작 줄은 공개 스위치가 켜졌을 때만 서고, 접수를 쉬는 동안에는 단추만 숨는다.
   assert.match(svc,/<li class="sx-svc-row" data-in data-door-custom>/);
@@ -148,6 +148,10 @@ test('쓰던 의뢰서가 있으면 새 광고 칸의 말이 「쓰던 의뢰서
   assert.ok(door.includes('<p class="sx-door-ask" data-door-ask data-start-note>쓰던 의뢰서가 있어요</p>'));
   // 12-16 흰 룩북: 「초안 만들기」 자리의 말이 바뀌고, 주소 칸과 「주소가 없나요?」는 이어 쓰는 동안 숨는다(누르면 쓰던 의뢰서로 바로 돌아간다).
   assert.match(door,/<button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"><span data-door-start-label>쓰던 의뢰서 이어 쓰기<\/span>/);
+  // 카본 A2(12-16): 2쪽 첫 줄의 시작 단추도 같은 말로 바뀐다. 같은 data-door-start-label이라 이미 그려진 화면도 위의 update가 따라 바꾼다.
+  const resumed=entryView({custom:true,resume:true}),at=resumed.indexOf('<section class="sx-p is-services"');
+  assert.ok(at>=0,'2쪽이 있다');
+  assert.match(resumed.slice(at,resumed.indexOf('</section>',at)),/data-entry="start-svc"><span data-door-start-label>쓰던 의뢰서 이어 쓰기<\/span>/);
   assert.ok(door.includes('<div class="sx-door-url" data-door-url hidden>'));
   assert.match(door,/data-entry="start-nourl" hidden>/);
   assert.match(doorOf(entryView({look:'sky',resume:true})),/<span data-start-label>쓰던 의뢰서 이어 쓰기<\/span>/);

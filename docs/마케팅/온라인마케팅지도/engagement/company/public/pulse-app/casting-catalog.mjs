@@ -181,8 +181,8 @@ export const ORIGINAL_CHARACTERS = Object.freeze([
   character('IP05', '비토', 'BITO', 'bito', k('스틸 블루 우주복 탐험가, IT와 가전 테크 무드')), // i18n-skip
 ]);
 export const IDOL_TEAMS = Object.freeze([
-  { id: 'RIVET', name: 'RIVET', gender: '여', featured: true, tagline: k('대표 걸그룹 4인'), teaserUrl: 'https://www.youtube.com/shorts/AQSesHhCqWU', members: ['F12', 'F13', 'F14', 'F08'] }, // i18n-skip
-  { id: 'NOCTIN', name: 'NOCTIN', gender: '남', featured: true, tagline: k('대표 보이그룹 4인'), teaserUrl: 'https://www.youtube.com/shorts/nc0wngklxjw', members: ['M11', 'M12', 'M13', 'M14'] }, // i18n-skip
+  { id: 'RIVET', name: 'RIVET', gender: '여', featured: true, tagline: k('대표 걸그룹 4인'), teaserUrl: 'https://www.youtube.com/shorts/Slki-jECk4I', members: ['F12', 'F13', 'F14', 'F08'] }, // i18n-skip
+  { id: 'NOCTIN', name: 'NOCTIN', gender: '남', featured: true, tagline: k('대표 보이그룹 4인'), teaserUrl: '', members: ['M11', 'M12', 'M13', 'M14'] }, // i18n-skip
 ]);
 export const SOLO_MODEL_IDS = Object.freeze(['M07', 'M08']);
 export const ACTIVE_SOLO_MODELS = Object.freeze(SOLO_MODEL_IDS.map(id => CASTING_MODELS.find(model => model.id === id)));

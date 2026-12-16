@@ -49,7 +49,7 @@ const DOOR_NO_URL=k('주소가 없나요? 캡처나 제품 이름으로 시작�
 const SERVICES=[k('필요한 일만 골라 맡겨요'),k('15초 광고부터 브랜드 전속 모델 제작, 납품 뒤 판매 추적까지 가게 상황에 맞춰 이어 갈 수 있어요.')];
 const SVC_FILM=[k('광고 영상과 제품 사진'),k('15초 한 편부터 30초와 15초, 6초 편집본, 60초 브랜드 필름과 시리즈 3편까지 만들어요. 기업 캠페인과 모델이 제품을 든 사진 다섯 장도 함께 맡길 수 있어요.')];
 const SVC_CUSTOM=[k('전속 모델과 마스코트 제작'),k('우리 브랜드 전용 AI 모델과 가게 마스코트를 새로 만들어요. 내 광고 방에 보관해 두고 다음 편에도 그대로 이어 쓸 수 있어요.')];
-const SVC_MARKET=[k('판매 추적과 후속 마케팅'),k('광고 방에서 바로 신청하며, 한 달 뒤 판매 숫자를 함께 보는 추적 세팅은 무료예요. 상세페이지 전환 보강, 매달 앞 3초 변형, 인플루언서 확산과 다국어 현지화도 협의해 진행해요.')];
+const SVC_MARKET=[k('판매 추적과 후속 마케팅'),k('내 광고 방에서 바로 신청하며, 한 달 뒤 판매 숫자를 함께 보는 추적 세팅은 무료예요. 상세페이지 전환 보강, 매달 앞 3초 변형, 인플루언서 확산과 다국어 현지화도 협의해 진행해요.')];
 const SVC_FIT=[k('내 가게 60초 광고 진단'),k('로그인 없이 네 가지만 고르면 맞춤 광고 구성과 예상 정가, 의뢰 전 확인할 것과 준비 메모가 나와요.'),k('무료로 60초 진단하기')];
 const FIT_URL='https://synk.im/studio/fit/';
 // 만드는 사람 쪽 그림(12-16): 아이돌 사진 대신 수상작 「잠깐」의 한 장면이다.
@@ -80,7 +80,7 @@ const STAGES=[
   [k('확인하신 컷으로 만들어요'),k('목소리와 음악을 먼저 만들고 그 박자에 컷을 맞춰요. 제품과 로고, 글자는 실제 파일을 그대로 얹어요.')],
   [k('파일을 받아요'),k('올릴 곳에 맞는 파일로 받아요. 다음 편도 같은 모델과 같은 자막 규격으로 이어요.')],
   // 12-16 납품 뒤에 이어지는 일(광고 방의 추가 서비스)도 진행 순서에 세운다.
-  [k('납품 뒤 판매 추적과 마케팅'),k('추적 링크를 무료로 세팅해 한 달 뒤 판매 숫자를 함께 봐요. 반응 좋은 영상의 앞 3초 변형이나 상세페이지 보강, 채널 확산도 광고 방에서 상의해 이어 가요.')],
+  [k('납품 뒤 판매 추적과 마케팅'),k('추적 링크를 무료로 세팅해 한 달 뒤 판매 숫자를 함께 봐요. 반응 좋은 영상의 앞 3초 변형이나 상세페이지 보강, 채널 확산도 내 광고 방에서 상의해 이어 가요.')],
 ];
 // 이력은 synk.im/pulse 「만드는 사람」과 같은 줄 · 같은 차례다 — 서울로 당선이 맨 앞(2026-11-07 공개, 11-10 앱에도).
 const MAKER_CREDITS=[k('2026 한국지속가능발전학회 제1회 유스업(Youth UP!) SDGs 공모전 숏츠 부문 대상 「잠깐」'),k('2026 CTS 국제 AI 단편영화 제작지원사업 최종 선정 「문 밖에 서서」'),k('2026 서울로미디어캔버스 단편 애니메이션 공모 당선 「다리가 기억하는 것」(2026년 12월~2027년 2월 서울로미디어캔버스 전시)'),k('넷플릭스 공개 「보라! 데보라」 1화 오프닝 시퀀스 출연'),k('tvN 「코미디빅리그」 코너 출연'),k('웹드라마 「알바왕 98과 99사이」 주연(페이스북 조회수 1,000만 회)'),k('부활 「너의 모습」 뮤직비디오 주연')];
@@ -308,8 +308,8 @@ const doorDraft=()=>`<figure class="sx-door-draft" aria-labelledby="door-draft-c
 const svcRow=([title,text],act='',{attrs='',textAttrs='',extra=''}={})=>`<li class="sx-svc-row" data-in${attrs}><div class="sx-svc-text"><h3>${esc(t(title))}</h3><p class="sx-body"${textAttrs}>${esc(t(text))}</p>${extra}</div>${act}</li>`;
 // 값은 이 쪽에도 두지 않는다. 값은 의뢰서의 길이와 구성 칸, 보내기 전 확인에만 있다(11-05 결정).
 const SVC_FACES=[...IDOL_TEAMS.flatMap(team=>team.members),...ACTIVE_SOLO_MODELS.map(m=>m?.id)];
-const services=({paused,custom,customPaused,real})=>`<header class="sx-side"><h2 class="sx-display" data-in>${esc(t(SERVICES[0]))}</h2><p class="sx-lead" data-in>${esc(t(SERVICES[1]))}</p></header>
-    <ol class="sx-svc">${svcRow(SVC_FILM,`<button type="button" class="sx-svc-go" data-entry="start-svc"${paused?' hidden':''}><span>${esc(t('초안 만들기'))}</span>${arrow}</button>`)}${svcRow([SVC_CUSTOM[0],real&&custom?DOOR_CUSTOM_REAL:SVC_CUSTOM[1]],`<button type="button" class="sx-svc-go" data-entry="start-custom"${!custom||customPaused?' hidden':''}><span>${esc(t('맞춤 전속 제작으로 의뢰하기'))}</span>${arrow}</button>`,{attrs:` data-door-custom${custom?'':' hidden'}`,textAttrs:` data-door-custom-text="svc"`})}${svcRow(SVC_MARKET)}${svcRow([SVC_FIT[0],SVC_FIT[1]],`<a class="sx-svc-go" href="${FIT_URL}" target="_blank" rel="noopener noreferrer"><span>${esc(t(SVC_FIT[2]))}</span> <span aria-hidden="true">↗</span><span class="sr"> ${esc(t('(새 탭)'))}</span></a>`)}</ol>
+const services=({paused,custom,customPaused,real,resume})=>`<header class="sx-side"><h2 class="sx-display" data-in>${esc(t(SERVICES[0]))}</h2><p class="sx-lead" data-in>${esc(t(SERVICES[1]))}</p></header>
+    <ol class="sx-svc">${svcRow(SVC_FILM,`<button type="button" class="sx-svc-go" data-entry="start-svc"${paused?' hidden':''}><span data-door-start-label>${esc(doorStart(resume))}</span>${arrow}</button>`)}${svcRow([SVC_CUSTOM[0],real&&custom?DOOR_CUSTOM_REAL:SVC_CUSTOM[1]],`<button type="button" class="sx-svc-go" data-entry="start-custom"${!custom||customPaused?' hidden':''}><span>${esc(t('맞춤 전속 제작으로 의뢰하기'))}</span>${arrow}</button>`,{attrs:` data-door-custom${custom?'':' hidden'}`,textAttrs:` data-door-custom-text="svc"`})}${svcRow(SVC_MARKET)}${svcRow([SVC_FIT[0],SVC_FIT[1]],`<a class="sx-svc-go" href="${FIT_URL}" target="_blank" rel="noopener noreferrer"><span>${esc(t(SVC_FIT[2]))}</span> <span aria-hidden="true">↗</span><span class="sr"> ${esc(t('(새 탭)'))}</span></a>`)}</ol>
     <div class="sx-svc-cast" data-in><p class="sx-small">${esc(t(SVC_CAST))}</p><ol class="sx-svc-faces" aria-hidden="true">${SVC_FACES.map(modelCard).filter(Boolean).map(m=>`<li><img data-src="${esc(m.image)}" alt="" width="540" height="720" loading="lazy" decoding="async"></li>`).join('')}</ol>${castingLink()}</div>`;
 // 흰 룩북은 「새 광고 맡기기」 탭을 두지 않는다 — 바로 아래 「광고 의뢰하기」와 같은 말이었고, 「내 광고 방」은 머리 줄에 늘 서 있다. 머리 줄을 누르면 이 자리가 내 광고 방으로 바뀌고 「새 광고 맡기기」로 돌아온다.
 const doorBook=({entryError,...rest})=>`<div class="sx-door" data-door>
@@ -333,7 +333,7 @@ const pages=({start,demoHref,paused=null,customPaused=false,resume=false,entryEr
       <div class="sx-door-panel" id="door-room" role="tabpanel" aria-labelledby="door-tab-room" data-door-panel="room"${entryError?'':' hidden'}>${doorRoom(entryError)}</div><p class="sr" role="status" data-door-say></p></div>
     ${doorFilm(true)}`},
   // 2쪽: 흰 룩북은 「맡길 수 있는 일」(12-16), 하늘 겉은 출연진 그대로다.
-  sky?{layer:paper,cls:'is-cast',html:doorCast({customPaused,custom,real:!!(custom&&real),pick:''})}:{layer:paper,cls:'is-services',html:services({paused,custom,customPaused,real:!!real})},
+  sky?{layer:paper,cls:'is-cast',html:doorCast({customPaused,custom,real:!!(custom&&real),pick:''})}:{layer:paper,cls:'is-services',html:services({paused,custom,customPaused,real:!!real,resume})},
   {layer:ink,cls:'is-works',html:`<header class="sx-side"><h2 class="sx-display" data-in>${esc(t('완성 작품'))}</h2><p class="sx-lead" data-in>${esc(t('공모전 수상작과 저희 버추얼 아이돌의 최근 영상이에요. 누르면 소리와 함께 크게 볼 수 있어요.'))}</p>${sky?'':`<p class="sx-works-act" data-in><button type="button" class="sx-go is-solid" data-entry="start-works"${paused?' hidden':''}><span data-start-label>${esc(start)}</span>${arrow}</button></p>`}</header>
     <ol class="sx-works">${WORKS.map(workCard(sky)).join('')}</ol>`},
   {layer:paper,cls:'is-check',html:`<div class="sx-side"><h2 class="sx-display" data-in>${esc(t('영상 전에 세 번 확인해요'))}</h2><p class="sx-lead" data-in>${esc(t(CHECK_LEAD))}</p>
@@ -543,8 +543,9 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
     if(what==='start'){if(event.target.closest('[data-entry-start]'))return;onStart?.();return;}
     if(what==='start-works'){if(!event.target.closest('[data-entry]').hidden)onStart?.();return;}
     // 12-16 「주소가 없나요?」는 의뢰서를 이름 적기부터 연다. 2쪽 광고 줄의 「초안 만들기」는 1쪽 주소 칸으로 올라가 초점을 둔다(주소 칸이 숨었으면 바로 의뢰서).
+    // 머리 줄로 「내 광고 방」을 열어 둔 채 누르면 1쪽이 방 칸이라 주소 칸이 숨어 있으니, 새 광고 칸으로 되돌린 뒤 올라간다(12-16 카본 A1).
     if(what==='start-nourl'){if(!event.target.closest('[data-entry]').hidden)onStart?.({startNoUrl:true});return;}
-    if(what==='start-svc'){if(event.target.closest('[data-entry]').hidden)return;if(urlBox&&!urlBox.hidden&&urlField){sections[0].scrollIntoView({behavior:smooth()});urlField.focus({preventScroll:true});}else onStart?.();return;}
+    if(what==='start-svc'){if(event.target.closest('[data-entry]').hidden)return;if(urlBox&&!urlBox.hidden&&urlField){showTab('new');sections[0].scrollIntoView({behavior:smooth()});urlField.focus({preventScroll:true});}else onStart?.();return;}
     // 브랜드 맞춤 전속 제작(12-08): 접수를 쉬는 동안(단추 숨김)은 열지 않는다. 앱이 맞춤 전속 제작을 고른 채 의뢰서를 연다.
     if(what==='start-custom'){if(event.target.closest('[data-entry]').hidden)return;(onStartCustom||onStart)?.();return;}
     if(what==='models'){onModels?.();return;}
