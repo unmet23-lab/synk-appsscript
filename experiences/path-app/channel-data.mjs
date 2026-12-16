@@ -262,7 +262,7 @@ export const POSTS = Object.freeze([
       L('법무부는 플랫폼에 한 사람당 배달 계정 하나만 허용하고, 실제 배달원이 계정 주인과 같은 사람인지 수시로 확인하라고 요청했어요. 외국인이 배달원으로 등록할 때와 체류 기간이 끝나거나 체류 자격이 바뀔 때는 그 사람이 배달 일을 할 수 있는지 플랫폼이 확인하도록 요청했어요.',
         'The ministry asked platforms to allow one delivery account per person and to check often that the rider is the account holder. For foreigners, platforms are to check whether they may do delivery work when they register and again when their stay ends or their status changes.')
     ],
-    note: L('유학 · 어학연수 학생은 시간제 취업 허가를 받아도 배달 라이더 일은 할 수 없어요(하이코리아 체류 매뉴얼 2026-11-16 판). 할 수 있는 아르바이트와 허가 받는 법은 이 채널의 「아르바이트는 허가부터」 글에 있어요.', 'Students and language trainees may not work as delivery riders even with a part-time work permit (HiKorea stay manual, Nov 16, 2026 edition). For the part-time work they may do and how to get a permit, see “Part-time work starts with a permit” in this channel.'),
+    note: L('유학생과 어학연수생은 시간제 취업 허가를 받아도 배달 라이더 일은 할 수 없어요(하이코리아 체류 매뉴얼 2026-11-16 판). 할 수 있는 아르바이트와 허가 받는 법은 이 주제의 「아르바이트는 허가부터」 글에 있어요.', 'Students and language trainees may not work as delivery riders even with a part-time work permit (HiKorea stay manual, Nov 16, 2026 edition). For the part-time work they may do and how to get a permit, see “Part-time work starts with a permit” in this topic.'),
     source: { title: L('법무부 2026-11-30 보도자료 「외국인 불법 배달라이더 근절을 위해 배달 플랫폼 업체와 간담회 개최」', 'Ministry of Justice press release, 2026-11-30: meeting with delivery platforms to stop illegal delivery work by foreigners'), url: 'https://www.moj.go.kr/bbs/moj/182/612783/artclView.do' },
     checkedAt: '2026-12-15', postedAt: '2026-11-30', dates: [], forYou: null, action: null
   }

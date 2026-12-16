@@ -99,7 +99,7 @@ test('one failed provider preserves the other provider feed and communicates unk
   assert.equal(state.status, 'ready'); assert.equal(state.jobs.length, 1);
   assert.equal(state.sources.find(s => s.board === 'coupang').status, 'error');
   const html = renderJobs({ feed: state }); assert.equal(cards(html).length, 1); assert.match(html, /일부 출처/);
-  assert.doesNotMatch(html, /현재 게시된 공고가 없습니다/);
+  assert.doesNotMatch(html, /지금 올라온 공고가 없어요/);
 });
 
 test('safe titles, source labels and search text remain escaped while job links retain strict original destinations', async t => {
@@ -121,8 +121,8 @@ test('search, board and saved filters operate before pagination and out-of-range
   assert.deepEqual(cards(renderJobs({ feed: state, board: 'coupang', query: 'SOFTWARE' })), rows.slice(13).map(j => j.id));
   const unmatched = renderJobs({ feed: state, query: 'not a real match' });
   assert.equal(cards(unmatched).length, 0);
-  assert.match(unmatched, /검색 조건에 맞는 공고가 없습니다/);
-  assert.doesNotMatch(unmatched, /현재 게시된 공고가 없습니다/);
+  assert.match(unmatched, /검색 조건에 맞는 공고가 없어요/);
+  assert.doesNotMatch(unmatched, /지금 올라온 공고가 없어요/);
   const draft = renderJobs({ feed: state, query: 'Software', queryText: 'not a real match' });
   assert.match(draft, /value="not a real match"/);
   assert.equal(cards(draft).length, 12, 'a draft search is displayed without filtering the results');
@@ -148,7 +148,7 @@ test('disabled publication clears the live feed while preserving saved jobs and 
   assert.deepEqual(session.document(), saved, 'changing feed availability must never modify personal documents');
   const html = renderJobs({ feed: state, savedJobs: saved.savedJobs });
   assert.match(html, /채용 공고 연결을 준비하고 있어요/);
-  assert.doesNotMatch(html, /현재 게시된 공고가 없습니다|공고를 불러오지 못했습니다|data-action="refreshJobs"/);
+  assert.doesNotMatch(html, /지금 올라온 공고가 없어요|공고를 불러오지 못했어요|data-action="refreshJobs"/);
   assert.deepEqual(cards(html), [row().id]);
   assert.match(html, /data-action="prepareJob"/); assert.match(html, /data-action="removeJob"/);
   const readOnly = renderJobs({ feed: state, savedJobs: saved.savedJobs, canEdit: false });
@@ -203,9 +203,9 @@ test('missing saved jobs remain visible: only fresh complete success labels abse
 
 test('fresh empty success, failed empty fetch and unavailable configuration show distinct states', async t => {
   const empty = fixture(t, { data: payload([]) }), ready = await empty.feed.load();
-  assert.match(renderJobs({ feed: ready }), /현재 게시된 공고가 없습니다/);
+  assert.match(renderJobs({ feed: ready }), /지금 올라온 공고가 없어요/);
   const failed = fixture(t, { intercept: (url, _init, fallback) => url.includes('functions/v1') ? new Response('', { status: 503 }) : fallback() });
-  const error = await failed.feed.load(); assert.equal(error.status, 'error'); assert.doesNotMatch(renderJobs({ feed: error }), /현재 게시된 공고가 없습니다/);
+  const error = await failed.feed.load(); assert.equal(error.status, 'error'); assert.doesNotMatch(renderJobs({ feed: error }), /지금 올라온 공고가 없어요/);
   const missing = fixture(t, { publicConfig: { version: 1 } });
   const unconfigured = await missing.feed.load(); assert.equal(unconfigured.status, 'unconfigured'); assert.equal(missing.calls.length, 1);
 });
@@ -253,7 +253,7 @@ test('malformed response does not turn existing jobs into a successful empty fee
   const f = fixture(t, { intercept: (url, _init, fallback) => bad && url.includes('functions/v1') ? json({ ok: true, jobs: [] }) : fallback() });
   const first = await f.feed.load(); bad = true;
   const state = await f.feed.load(); assert.equal(state.status, 'error'); assert.deepEqual(state.jobs, first.jobs);
-  assert.match(renderJobs({ feed: state }), /최신이 아닐 수 있습니다/);
+  assert.match(renderJobs({ feed: state }), /최신이 아닐 수 있어요/);
 });
 
 test('concurrent loads share one request and disposal aborts it without publishing a late result', async t => {

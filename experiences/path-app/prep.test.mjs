@@ -120,7 +120,7 @@ test('「냈어요」로 표시한 학생에게 내 길과 오늘 카드는 다�
     for (const html of [path, card]) assert.doesNotMatch(textOf(html), /접수 끝남|접수는 끝났어요|Wait for the next|round closed|Applications closed/, where);
     assert.match(path, /<button type="button" class="jb-more" data-action="nav" data-page="prepare">/, where);
     assert.match(card, /class="sx-pathcard" data-action="nav" data-page="prepare"/, where);
-    assert.match(textOf(path), lang === 'ko' ? /원서를 냈어요\. 다음 날짜는 준비 탭에서 봐요\./ : /You applied\. See your next date in Prepare\./, where);
+    assert.match(textOf(path), lang === 'ko' ? /원서를 냈어요\. 다음 날짜는 준비 일정에서 봐요\./ : /You applied\. See your next date in the schedule\./, where);
   }
 });
 

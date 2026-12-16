@@ -69,7 +69,7 @@ export const OPPORTUNITIES = [
     id: 'demo-study-a',
     goal: 'study',
     title: { ko: '예시대학A · 학부 과정', en: 'Example University A · Undergraduate' },
-    summary: { ko: '학부 과정을 가정한 데모 예시입니다. 실제 모집 요강은 학교 공식 안내에서 확인하세요.', en: 'A demo example of an undergraduate program. Check the school’s official guide for real admission details.' },
+    summary: { ko: '학부 과정을 가정한 연습 예시예요. 실제 모집 요강은 학교 공식 안내에서 확인하세요.', en: 'A demo example of an undergraduate program. Check the school’s official guide for real admission details.' },
     source: 'demo',
     requirements: [
       { ko: '지원하려는 이유를 내 말로 정리', en: 'Put your reason for applying in your own words' },
@@ -82,7 +82,7 @@ export const OPPORTUNITIES = [
     id: 'demo-study-b',
     goal: 'study',
     title: { ko: '예시대학B · 어학 과정', en: 'Example University B · Language program' },
-    summary: { ko: '한국어 어학 과정을 가정한 데모 예시입니다. 기간과 비용은 표시하지 않습니다.', en: 'A demo example of a Korean language program. Duration and costs are not shown.' },
+    summary: { ko: '한국어 어학 과정을 가정한 연습 예시예요. 기간과 비용은 표시하지 않아요.', en: 'A demo example of a Korean language program. Duration and costs are not shown.' },
     source: 'demo',
     requirements: [
       { ko: '현재 한국어 수준을 솔직하게 기록', en: 'Note your current Korean level honestly' },
@@ -94,7 +94,7 @@ export const OPPORTUNITIES = [
     id: 'demo-student-a',
     goal: 'student',
     title: { ko: '예시 졸업 준비 점검', en: 'Example graduation checklist' },
-    summary: { ko: '졸업 전에 스스로 점검할 항목을 정리하는 데모 예시입니다. 실제 요건은 소속 학교에 확인하세요.', en: 'A demo checklist for reviewing before graduation. Confirm real requirements with your school.' },
+    summary: { ko: '졸업 전에 스스로 점검할 항목을 정리하는 연습 예시예요. 실제 요건은 다니는 학교에 확인하세요.', en: 'A demo checklist for reviewing before graduation. Confirm real requirements with your school.' },
     source: 'demo',
     requirements: [
       { ko: '남은 학기와 이수 상황을 내 기록으로 정리', en: 'Record your remaining terms and credits yourself' },
@@ -106,7 +106,7 @@ export const OPPORTUNITIES = [
     id: 'demo-student-b',
     goal: 'student',
     title: { ko: '예시 진로 탐색 노트', en: 'Example career exploration note' },
-    summary: { ko: '졸업 후 진로를 생각해 보는 데모 예시입니다. 특정 기관이나 프로그램이 아닙니다.', en: 'A demo note for thinking about life after graduation. Not a specific organization or program.' },
+    summary: { ko: '졸업 후 진로를 생각해 보는 연습 예시예요. 특정 기관이나 프로그램이 아니에요.', en: 'A demo note for thinking about life after graduation. Not a specific organization or program.' },
     source: 'demo',
     requirements: [
       { ko: '관심 분야 두세 가지 적기', en: 'List two or three fields of interest' },
@@ -118,7 +118,7 @@ export const OPPORTUNITIES = [
     id: 'demo-job-a',
     goal: 'job',
     title: { ko: '예시공고A · 사무 지원 직무', en: 'Example Posting A · Office support role' },
-    summary: { ko: '사무 지원 직무를 가정한 데모 공고입니다. 급여·마감·자격 조건은 포함하지 않습니다.', en: 'A demo posting for an office support role. No pay, deadline, or eligibility conditions included.' },
+    summary: { ko: '사무 지원 직무를 가정한 연습 공고예요. 급여, 마감, 자격 조건은 포함하지 않아요.', en: 'A demo posting for an office support role. No pay, deadline, or eligibility conditions included.' },
     source: 'demo',
     requirements: [
       { ko: '직무와 관련된 경험 한 가지 구체적으로 적기', en: 'Describe one relevant experience in detail' },
@@ -130,7 +130,7 @@ export const OPPORTUNITIES = [
     id: 'demo-job-b',
     goal: 'job',
     title: { ko: '예시공고B · 돌봄 서비스 직무', en: 'Example Posting B · Care service role' },
-    summary: { ko: '돌봄 서비스 직무를 가정한 데모 공고입니다. 실제 채용 조건은 공식 공고에서 확인하세요.', en: 'A demo posting for a care service role. Check official postings for real hiring conditions.' },
+    summary: { ko: '돌봄 서비스 직무를 가정한 연습 공고예요. 실제 채용 조건은 공식 공고에서 확인하세요.', en: 'A demo posting for a care service role. Check official postings for real hiring conditions.' },
     source: 'demo',
     requirements: [
       { ko: '사람을 돕거나 돌본 경험 정리', en: 'Summarize experience helping or caring for people' },
@@ -145,7 +145,7 @@ export const OFFICIAL_LINKS = [
     id: 'study-in-korea',
     goal: 'study',
     title: { ko: 'Study in Korea', en: 'Study in Korea' },
-    summary: { ko: '한국 유학 공식 안내 사이트입니다. 세부 조건은 원문에서 직접 확인하세요.', en: 'Official guide to studying in Korea. Check details on the original site.' },
+    summary: { ko: '한국 유학 공식 안내 사이트예요. 세부 조건은 원문에서 직접 확인하세요.', en: 'Official guide to studying in Korea. Check details on the original site.' },
     source: 'official',
     url: 'https://www.studyinkorea.go.kr/',
     checkedAt: '2026-12-15',
@@ -155,7 +155,7 @@ export const OFFICIAL_LINKS = [
     id: 'work24',
     goal: 'job',
     title: { ko: '고용24', en: 'Work24' },
-    summary: { ko: '고용·채용 관련 공공 서비스입니다. PATH와 연동되어 있지 않습니다.', en: 'Public employment service. Not connected to PATH.' },
+    summary: { ko: '고용과 채용 관련 공공 서비스예요. PATH와 연동되어 있지 않아요.', en: 'Public employment service. Not connected to PATH.' },
     source: 'official',
     url: 'https://www.work24.go.kr/',
     checkedAt: '2026-12-15',
@@ -165,7 +165,7 @@ export const OFFICIAL_LINKS = [
     id: 'hikorea',
     goal: null,
     title: { ko: '하이코리아', en: 'HiKorea' },
-    summary: { ko: '외국인 체류 관련 공공 안내입니다. 본인 상황은 원문과 공식 문의로 확인하세요.', en: 'Public information on stay in Korea for foreign nationals. Confirm your case via the original source and official inquiry.' },
+    summary: { ko: '외국인 체류 관련 공공 안내예요. 본인 상황은 원문과 공식 문의로 확인하세요.', en: 'Public information on stay in Korea for foreign nationals. Confirm your case via the original source and official inquiry.' },
     source: 'official',
     url: 'https://www.hikorea.go.kr/',
     checkedAt: '2026-12-15',
@@ -174,60 +174,60 @@ export const OFFICIAL_LINKS = [
 ];
 
 // 완성된 PATH 실사 체험과 별도 페이지 목록. 모두 별도 페이지이고 이 앱의 저장 내용과 분리된다.
-const SEPARATE = { ko: '별도 페이지에서 열립니다. 이 앱의 저장 내용과 분리됩니다.', en: 'Opens as a separate page. Kept apart from this app’s saved data.' };
+const SEPARATE = { ko: '다른 페이지에서 열려요. 이 앱의 저장 내용과 분리돼요.', en: 'Opens as a separate page. Kept apart from this app’s saved data.' };
 export const EXISTING_TOOLS = [
   {
     id: 'vr-hub',
     title: { ko: '일터 실사 VR 로비와 표현 수첩', en: 'Live VR workplace lobby and phrasebook' },
-    summary: { ko: '일곱 실사 일터와 요양보호사 면접 연습, 체험 장면 음성 표현 수첩을 한곳에서 엽니다.', en: 'Open all seven live-action workplaces, care interview practice and the scene-voiced phrasebook in one lobby.' },
+    summary: { ko: '일곱 실사 일터와 요양보호사 면접 연습, 체험 장면 음성 표현 수첩을 한곳에서 열어요.', en: 'Open all seven live-action workplaces, care interview practice and the scene-voiced phrasebook in one lobby.' },
     url: 'https://synk.im/path/vr/'
   },
   {
     id: 'workday-vr',
     title: { ko: '호텔 프런트 실사 VR', en: 'Hotel front desk live VR' },
-    summary: { ko: '5성급 서울 호텔 로비에서 손님 세 분을 직접 말로 응대합니다.', en: 'Greet three guests by voice in the lobby of a five-star Seoul hotel.' },
+    summary: { ko: '5성급 서울 호텔 로비에서 손님 세 분을 직접 말로 응대해요.', en: 'Greet three guests by voice in the lobby of a five-star Seoul hotel.' },
     url: 'https://synk.im/path/workday/'
   },
   {
     id: 'trade-vr',
     title: { ko: '해외영업과 무역 실사 VR', en: 'Overseas sales and trade live VR' },
-    summary: { ko: '서울 강남 무역 사무실에서 바이어 응대와 발주 상황을 체험합니다.', en: 'Handle buyers and purchase orders in a trading office in Gangnam, Seoul.' },
+    summary: { ko: '서울 강남 무역 사무실에서 바이어 응대와 발주 상황을 체험해요.', en: 'Handle buyers and purchase orders in a trading office in Gangnam, Seoul.' },
     url: 'https://synk.im/path/trade/'
   },
   {
     id: 'medical-vr',
     title: { ko: '의료 코디네이터 실사 VR', en: 'Medical coordinator live VR' },
-    summary: { ko: '서울 강남 국제진료실에서 외국인 환자 접수와 차트 확인, 통역 연결을 체험합니다.', en: 'Check in international patients, confirm charts and coordinate interpretation at a Gangnam clinic.' },
+    summary: { ko: '서울 강남 국제진료실에서 외국인 환자 접수와 차트 확인, 통역 연결을 체험해요.', en: 'Check in international patients, confirm charts and coordinate interpretation at a Gangnam clinic.' },
     url: 'https://synk.im/path/medical/'
   },
   {
     id: 'kbeauty-vr',
     title: { ko: 'K-뷰티 어드바이저 실사 VR', en: 'K-Beauty advisor live VR' },
-    summary: { ko: '서울 성수 플래그십 스토어에서 피부 성분 상담과 면세 처리를 직접 말로 응대합니다.', en: 'Consult on skincare ingredients and handle tax-free checkout in a Seongsu flagship store.' },
+    summary: { ko: '서울 성수 플래그십 스토어에서 피부 성분 상담과 면세 처리를 직접 말로 응대해요.', en: 'Consult on skincare ingredients and handle tax-free checkout in a Seongsu flagship store.' },
     url: 'https://synk.im/path/kbeauty/'
   },
   {
     id: 'cafe-vr',
     title: { ko: '카페 바리스타 실사 VR', en: 'Cafe barista live VR' },
-    summary: { ko: '서울 연남동 스페셜티 로스터리에서 알레르기 확인과 원두 주문을 말로 응대합니다.', en: 'Handle milk allergy swaps, missing order recovery and coffee bean orders at a Yeonnam-dong roastery.' },
+    summary: { ko: '서울 연남동 스페셜티 로스터리에서 알레르기 확인과 원두 주문을 말로 응대해요.', en: 'Handle milk allergy swaps, missing order recovery and coffee bean orders at a Yeonnam-dong roastery.' },
     url: 'https://synk.im/path/cafe/'
   },
   {
     id: 'startup-vr',
     title: { ko: 'IT 스타트업 오피스 실사 VR', en: 'IT startup office live VR' },
-    summary: { ko: '서울 성수 프로덕트 스튜디오에서 스탠드업 확인과 배포 직전 오류 대응, 시연 준비를 말로 협업합니다.', en: 'Coordinate standup specs, pre-release bug holds and partner demo prep at a Seongsu tech studio.' },
+    summary: { ko: '서울 성수 프로덕트 스튜디오에서 스탠드업 확인과 배포 직전 오류 대응, 시연 준비를 말로 협업해요.', en: 'Coordinate standup specs, pre-release bug holds and partner demo prep at a Seongsu tech studio.' },
     url: 'https://synk.im/path/startup/'
   },
   {
     id: 'airport-vr',
     title: { ko: '인천공항 체크인 실사 VR', en: 'Incheon Airport check-in live VR' },
-    summary: { ko: '인천공항 제2여객터미널 카운터에서 보조배터리 안전 확인과 환승 누락 수습, VIP 탑승 수속을 말로 응대합니다.', en: 'Handle power-bank safety checks, urgent transfer fixes and VIP lounge requests at Incheon Terminal 2.' },
+    summary: { ko: '인천공항 제2여객터미널 카운터에서 보조배터리 안전 확인과 환승 누락 수습, VIP 탑승 수속을 말로 응대해요.', en: 'Handle power-bank safety checks, urgent transfer fixes and VIP lounge requests at Incheon Terminal 2.' },
     url: 'https://synk.im/path/airport/'
   },
   {
     id: 'interview-study',
     title: { ko: '대학 입학 면접 연습', en: 'University admission interview practice' },
-    summary: { ko: '실제 입학 면접 질문 여섯 가지를 면접관 앞에서 미리 연습합니다.', en: 'Rehearse six real admission interview questions in front of interviewers.' },
+    summary: { ko: '실제 입학 면접 질문 여섯 가지를 면접관 앞에서 미리 연습해요.', en: 'Rehearse six real admission interview questions in front of interviewers.' },
     url: 'https://synk.im/path/interview/study/'
   },
   {
@@ -245,13 +245,13 @@ export const EXISTING_TOOLS = [
   {
     id: 'travel',
     title: { ko: 'SYNK 여행 체험', en: 'SYNK travel experience' },
-    summary: { ko: '별도 페이지에서 열립니다. 이 앱의 저장 내용과 분리됩니다.', en: 'Opens as a separate page. Kept apart from this app’s saved data.' },
+    summary: { ko: '다른 페이지에서 열려요. 이 앱의 저장 내용과 분리돼요.', en: 'Opens as a separate page. Kept apart from this app’s saved data.' },
     url: 'https://synk.im/try/travel/'
   },
   {
     id: 'interview',
     title: { ko: '면접 리허설 (돌봄 직무 상황)', en: 'Interview rehearsal (care role scenario)' },
-    summary: { ko: '현재 돌봄 직무 상황만 다룹니다. 모든 직종을 지원하지 않으며 별도 페이지에서 열립니다.', en: 'Currently covers a care role scenario only, not every job type. Opens as a separate page.' },
+    summary: { ko: '지금은 돌봄 직무 상황만 다뤄요. 모든 직종을 지원하지 않고, 다른 페이지에서 열려요.', en: 'Currently covers a care role scenario only, not every job type. Opens as a separate page.' },
     url: 'https://synk.im/path/interview/film/rehearsal.html'
   }
 ];

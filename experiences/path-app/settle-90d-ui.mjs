@@ -192,16 +192,20 @@ export function createArrivalController(d) {
     clear() { store.clear(); ui = {}; },
     /** 「로그인 전 임시 자료 초기화」: 값의 주인이 손님일 때만 비운다(계정 확인 중에 손님으로 보여도 계정 기록은 남긴다). */
     clearGuest() { if (store.owner() === GUEST_OWNER) { store.clear(); ui = {}; } },
-    change(el) {
+    /** commit: 내 길 날짜 칸이 칸을 떠나거나 Enter로 확정할 때. 그때는 덜 친 날짜와 1000년 앞 날짜도 넣을 수 없는 날로 알린다(검수 path-c-move-1216c FA4). */
+    change(el, { commit = false } = {}) {
       if (el?.dataset?.action !== 'arrivalDate') return false;
       // 치는 도중의 값(브라우저가 못 읽은 칸, 0002년)은 받지 않는다. 칸을 비우면 입국일도 비운다.
-      const day = String(el.value || '').trim();
-      if (el.validity?.badInput || (day && day < '1000')) return true;
+      const day = String(el.value || '').trim(), partial = Boolean(el.validity?.badInput);
+      if (!commit && (partial || (day && day < '1000'))) return true;
+      // 빈 칸인데 저장된 날도 없으면 비울 것이 없다. 까닭 글만 걷고 「비웠어요」는 읽지 않는다.
+      const nothing = !day && !partial && !mine().arrivalDate;
       let next = null;
-      try { next = setArrivalDate(mine(), day || null, today()); } catch { /* 아래에서 알린다 */ }
+      if (!partial && !nothing) { try { next = setArrivalDate(mine(), day || null, today()); } catch { /* 아래에서 알린다 */ } }
       if (next && !write(next)) return true;
-      ui = next ? {} : { error: true, draft: day };
-      if (next) { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); } else { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', 's90-err'); }
+      const ok = Boolean(next) || nothing;
+      ui = ok ? {} : { error: true, draft: day };
+      if (ok) { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); } else { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', 's90-err'); }
       const box = d.root.querySelector('#sd-arr-body');
       if (box) { const v = view(); box.innerHTML = body(ctx(v), v); }
       if (next) { if (day) sayDate(next); else d.say(L('입국일을 비웠어요.', 'Arrival date cleared.')); }

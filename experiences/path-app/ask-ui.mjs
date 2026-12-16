@@ -162,7 +162,7 @@ export const M = {
   // 상태별 안내
   blocked: ['지금은 답하지 못했어요. 다시 물어봐 주세요.', 'No answer this time. Please ask again.', 'Одоогоор хариулж чадсангүй. Дахин асуугаарай.'],
   failed: ['지금은 답하지 못했어요. 다시 물어봐 주세요.', 'No answer this time. Please ask again.', 'Одоогоор хариулж чадсангүй. Дахин асуугаарай.'],
-  refused: ['이 질문에는 AI가 답하지 않아요. 물어볼 곳은 「도움」 탭에서 정리할 수 있어요.', 'The AI does not answer this question. You can draft a question for official sources in the Help tab.', 'Энэ асуултад хиймэл оюун хариулахгүй. «Тусламж» хэсэгт албан ёсны байгууллагад тавих асуултаа бэлдэж болно.'],
+  refused: ['이 질문에는 AI가 답하지 않아요. 「내 정보」의 「도움 받기」에서 질문을 정리해요.', 'The AI does not answer this question. Use Get help in Profile to draft a question for official sources.', 'Энэ асуултад хиймэл оюун хариулахгүй. «Миний мэдээлэл» дэх «Тусламж авах» хэсэгт албан ёсны байгууллагад тавих асуултаа бэлдэж болно.'],
   limit: ['오늘 물어볼 수 있는 만큼 다 물었어요. 내일 다시 물어봐 주세요.', 'You have asked as much as you can today. Please ask again tomorrow.', 'Өнөөдрийн асуух эрхээ бүгдийг ашигласан байна. Маргааш дахин асуугаарай.'],
   // 답을 받지 못한 안내 아래에 늘 붙인다(paused 글의 끝 문장과 같은 글).
   urgentHint: ['급하면 위의 「위험해요」를 눌러 주세요.', 'If it is urgent, tap “I am in danger” above.', 'Яаралтай бол дээрх «Би аюулд байна» товчийг дарна уу.'],

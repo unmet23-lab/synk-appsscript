@@ -127,7 +127,6 @@ const DICT = {
   vrPhraseBtn: ['일터 표현 수첩 음성 듣기', 'Listen to workplace phrasebook'],
   statJobsOff: ['공식 공고 안내', 'Official postings'],
   basis: ['대학 공개 모집 요강 기준', 'Based on published university admissions guides'],
-  verified: ['2026년 12월 7일 공식 원문 대조 완료', 'Checked against official sources on 7 December 2026'],
   disclaimer: ['입학과 비자, 채용 결과를 보장하지 않으며 공식 출처 확인을 돕습니다.', 'We do not guarantee admission, visas or hiring. We help you check official sources.'],
   // 확정 문구표에 없는 보조 문구(완료 보고에 따로 적는다)
   sceneMenu: ['장면 전환', 'Switch scene'], trackPick: ['목표를 고르면 첫 화면이 그 준비에 맞춰집니다.', 'Pick a goal and your first screen will match it.'],
@@ -785,7 +784,8 @@ const LOCKED_ACTIONS = ['prepareThis', 'confirm', 'body', 'prepareJob', 'saveJob
 const CHOICE_ACTIONS = ['pickGoal', 'setGoal', 'skip', 'loc', 'setLang', 'changeGoal'];
 // 깊은 화면의 사진: 그 일이 속한 걸음의 사진이다.
 const DEEP_PHOTO = { prepare: 'docs', channels: 'campus', post: 'campus', care: 'airport', univDetail: null, cond: 'campus', univCompare: null, translate: 'docs', doccheck: 'docs', settle: 'airport', detail: 'jobs', editor: 'jobs', ladder: 'jobs', askBrief: 'ask', profile: 'campus', help: 'ask', studyConsent: 'campus' };
-const DEEP_TITLE = { univDetail: 'u.detail', univCompare: 'cmp.title', channels: 'news.h', post: 'news.h', profile: 'nav.me' };
+// 소식 화면의 사진 위 제목은 메뉴 이름(소식)과 같게 둔다. 「새 소식」은 내 길 안의 칸 이름이다(검수 path-after-1217a Fable F2).
+const DEEP_TITLE = { univDetail: 'u.detail', univCompare: 'cmp.title', channels: 'nav.news', post: 'nav.news', profile: 'nav.me' };
 const WIDE = ['editor', 'post', 'channels', 'translate', 'doccheck', 'univCompare'];
 /** 화면 함수가 함께 받는 값. 자료 계산(viewCtx)에 지금 목표, 펼친 줄, 공고, 입국일, 끼울 조각을 더한다. */
 function vv() {
@@ -2023,19 +2023,26 @@ root.addEventListener('input', (e) => {
 // (연도 첫 숫자의 0002년, 연-월-일 순서에서 일 첫 숫자의 1일)로 저장하고 판을 다시 그리면 칸이 새로 만들어져 치던 날짜가
 // 지워지거나 덜 친 날짜가 저장된다(검수 path-c-move-1216b Opus 대체 F1). 확정한 날이 저장되면 판을 다시 그리고,
 // 넣을 수 없는 날짜면 칸은 그대로 두고 정착 화면과 같은 까닭 글을 칸 아래에 붙인다.
-// 다른 단추를 누르며 칸을 떠나면 날짜는 바로 저장하고 판은 그 click이 끝난 뒤에 다시 그린다(먼저 그리면 누른 단추가 바뀌어 click이 사라진다).
-let arrTyped = null, arrPointing = false, arrLater = null;
+// 칸을 떠나면 날짜는 바로 저장하고 판은 그 뒤에 다시 그린다. 다른 단추를 누르며 떠나면 그 click이 끝난 뒤에, Tab으로 떠나면
+// 초점이 다음 자리로 옮겨 간 뒤에 그린다(먼저 그리면 누른 단추가 바뀌어 click이 사라지고, 옮겨 간 초점을 잃는다).
+// 까닭 글도 같이 미룬다. 누르는 도중에 붙이면 아래 단추가 밀려 click이 빗나간다(검수 path-c-move-1216c Opus 대체 FA1, FA2).
+// arrTyped는 자판으로 친 칸, arrPick은 달력을 여는 손짓(칸 누르기, Alt+아래, F4, Space)을 한 칸이다. 달력에서 고른 날은 친 뒤라도 바로 확정한다(FA3).
+let arrTyped = null, arrPick = null, arrPointing = false, arrLater = null;
 const isTodayArrival = (el) => S.page === 'today' && el?.id === 'today-arr-date';
 function commitTodayArrival(el, later = false) {
-  arrTyped = null;
+  arrTyped = null; arrPick = null;
   const before = JSON.stringify(arrivalCtl.snapshot() ?? null);
-  if (!arrivalCtl.change(el)) return;
-  if (JSON.stringify(arrivalCtl.snapshot() ?? null) === before) { todayArrivalError(el); return; }
-  if (later) arrLater = { at: renders }; else render(false);
+  if (!arrivalCtl.change(el, { commit: true })) return;
+  const same = JSON.stringify(arrivalCtl.snapshot() ?? null) === before;
+  if (later) arrLater = { at: renders, el: same ? el : null };
+  else if (same) todayArrivalError(el);
+  else render(false);
 }
 function flushTodayArrival() {
   const w = arrLater; arrLater = null;
-  if (w && w.at === renders) render(false);
+  if (!w || w.at !== renders) return;
+  if (!w.el) render(false);
+  else if (root.contains(w.el)) todayArrivalError(w.el);
 }
 /** 내 길 날짜 칸 아래의 까닭 글을 붙이거나 뗀다. 칸은 다시 만들지 않는다. */
 function todayArrivalError(input) {
@@ -2049,7 +2056,8 @@ function todayArrivalError(input) {
   }
   p.textContent = msg;
 }
-root.addEventListener('pointerdown', () => { arrPointing = true; }, true);
+// 칸 바깥을 누르면 달력을 여는 손짓은 끝난 것이다. 남겨 두면 떠나며 온 change가 그리기를 미루지 못한다(검수 path-after-1217a 카본 A2).
+root.addEventListener('pointerdown', (e) => { arrPointing = true; arrPick = isTodayArrival(e.target) ? e.target : null; }, true);
 const arrPointerUp = () => { arrPointing = false; if (arrLater) setTimeout(flushTodayArrival, 0); };
 root.addEventListener('pointerup', arrPointerUp, true);
 globalThis.addEventListener?.('pointerup', arrPointerUp, true);
@@ -2057,9 +2065,9 @@ globalThis.addEventListener?.('pointercancel', arrPointerUp, true);
 root.addEventListener('focusout', (e) => {
   const el = e.target;
   if (!isTodayArrival(el) || arrTyped !== el) return;
-  if (arrPointing) { commitTodayArrival(el, true); return; }
-  // Tab으로 떠나면 초점이 다음 자리로 옮겨 간 뒤에 확정한다(그래야 다시 그린 뒤에도 그 자리를 지킨다).
-  setTimeout(() => { if (root.contains(el) && isTodayArrival(el) && arrTyped === el) commitTodayArrival(el); }, 0);
+  commitTodayArrival(el, true);
+  // 누르는 중이면 손을 뗄 때(pointerup) 그린다. 그 밖(Tab, 손을 먼저 떼고 초점이 나중에 옮겨 가는 터치 기기)은 타이머가 그린다.
+  if (!arrPointing) setTimeout(flushTodayArrival, 0);
 });
 root.addEventListener('change', (e) => {
   const a = e.target.dataset.action;
@@ -2083,7 +2091,16 @@ root.addEventListener('change', (e) => {
   if (askCtl.change(e.target)) return;
   if (settleCtl.change(e.target)) return;
   // 내 길 날짜 칸: 자판으로 치는 동안(칸에 초점이 있고 자판을 친 뒤)의 change는 치는 중이다. 달력에서 고른 날짜는 바로 확정한다.
-  if (isTodayArrival(e.target)) { if (arrTyped !== e.target || document.activeElement !== e.target) commitTodayArrival(e.target); return; }
+  // 칸을 떠나는 중에 온 change(글 칸처럼 떠날 때 값을 넘기는 브라우저는 누른 단추로 초점이 옮겨 간 뒤에 보낸다)는 focusout처럼 그리기만 미룬다(WebKit 실측).
+  if (isTodayArrival(e.target)) {
+    const el = e.target;
+    if (arrPick === el || arrTyped !== el || document.activeElement !== el) {
+      const leaving = arrPick !== el && document.activeElement !== el;
+      commitTodayArrival(el, leaving);
+      if (leaving && !arrPointing) setTimeout(flushTodayArrival, 0);
+    }
+    return;
+  }
   if (arrivalCtl.change(e.target)) { if (S.page === 'today') render(false); return; }
   if (ladderCtl.change(e.target)) return;
   if (careCtl.change(e.target)) return;
@@ -2129,8 +2146,16 @@ root.addEventListener('submit', (e) => {
 root.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'job-query') { e.preventDefault(); ACT.searchJobs(); return; }
   if (isTodayArrival(e.target)) {
-    if (e.key === 'Enter') { e.preventDefault(); commitTodayArrival(e.target); return; }
-    if (e.key?.length === 1 || ['ArrowUp', 'ArrowDown', 'Backspace', 'Delete'].includes(e.key)) arrTyped = e.target;
+    const el = e.target;
+    if (e.key === 'Enter') {
+      // 빈 칸이고 저장된 날도 까닭 글도 없으면 확정할 것이 없어 Enter를 가로채지 않는다(FA3).
+      // 까닭 글이 떠 있으면 빈 칸 Enter로 걷는다(검수 path-after-1217a 카본 A1).
+      if (el.value || el.validity?.badInput || arrivalCtl.snapshot()?.arrivalDate || arrivalCtl.dateError()) { e.preventDefault(); commitTodayArrival(el); }
+      return;
+    }
+    if (e.key === 'F4' || e.key === ' ' || (e.altKey && e.key === 'ArrowDown')) arrPick = el;
+    else if (e.key?.length === 1 || ['ArrowUp', 'ArrowDown', 'Backspace', 'Delete'].includes(e.key)) { arrTyped = el; arrPick = null; }
+    else if (e.key === 'Tab') arrPick = null;
   }
   if (settleCtl.key(e)) return;
   const el = e.target.closest?.('.goal-choice');

@@ -890,6 +890,7 @@ button.sx-photo:hover .sx-img{transform:scale(1.03)}
 .sx-cover.is-ink{background:#161616}
 .sx-cover.is-coral{background:#161616}
 .sx-cover span{position:absolute;left:14px;top:2px;font:800 76px/1 'Inter Tight',sans-serif;letter-spacing:-.04em;color:rgba(255,255,255,.1);white-space:nowrap}
+.sx-cover span.ko{font-family:'SUIT Variable',sans-serif;letter-spacing:-.06em}
 .sx-photo:has(.sx-cover)::after{background:linear-gradient(180deg,rgba(12,16,26,0) 30%,rgba(12,16,26,.34) 100%)}
 /* 흰 판(12-16): 나란히 보기의 학교 사진은 뒤 무대가 맡는다. 사진이 없는 과정의 도시 이름 표지는 비교 머리에서 뺀다 */
 .sx-cmp-head .sx-cover{display:none}

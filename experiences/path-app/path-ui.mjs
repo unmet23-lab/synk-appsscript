@@ -37,7 +37,7 @@ function planSummary({ plan, program }, T) {
   const post = { dates: plan.timeline.filter(d => d.basis === 'guide') };
   if (appliedRound(T.profile, program) === plan.round.start) {
     const due = nextDate({ dates: post.dates.filter(d => d.docsDue) }, T.now), sent = T.L('원서를 냈어요', 'You applied');
-    const tag = due ? `${T.pick(due.date.label)} ${T.md(due.due)}` : sent, next = `${sent}. ${T.L('다음 날짜는 준비 탭에서 봐요', 'See your next date in Prepare')}`;
+    const tag = due ? `${T.pick(due.date.label)} ${T.md(due.due)}` : sent, next = `${sent}. ${T.L('다음 날짜는 준비 일정에서 봐요', 'See your next date in the schedule')}`;
     return { tag, card: due ? `${sent}. ${tag}` : next, message: `${next}.`, applied: true };
   }
   const apply = nextDate(post, T.now, { skipDocs: true });

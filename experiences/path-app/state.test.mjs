@@ -232,7 +232,7 @@ test('demo opportunities never masquerade as live institution or hiring records'
     }
     assert.match(item.title.ko, /예시/);
     assert.match(item.title.en, /Example/);
-    assert.match(item.summary.ko, /데모/);
+    assert.match(item.summary.ko, /연습 (?:예시|공고)/, '실제가 아닌 연습용이라고 말한다');
     assert.match(item.summary.en, /demo/i);
     for (const key of ['deadline', 'salary', 'visaConditions', 'eligibilityConfirmed']) {
       assert.equal(Object.hasOwn(item, key), false, `${item.id} must not invent ${key}`);

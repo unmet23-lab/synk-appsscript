@@ -847,7 +847,7 @@ test('다가오는 날: 넣은 날은 카드와 상관없이 오늘 화면에 �
   assert.match(pageText(fresh), /새 소식/, '유학 카드에는 새 소식이 있다');
   if (!pick) { t.diagnostic('지나지 않은 날이 자료에 없어 넣기 흐름은 건너뛴다'); return; }
   openChannels(fresh);
-  assert.match(fresh.root.querySelector('h1').textContent, /채널/);
+  assert.match(fresh.root.querySelector('h1').textContent, /소식/);
   fresh.click('channelOpen', `[data-id="${pick.post.channel}"]`);
   fresh.click('postOpen', `[data-id="${pick.post.id}"]`);
   fresh.click('dateToggle', `[data-id="${pick.date.id}"]`);
@@ -911,7 +911,7 @@ test('목록 날짜가 바뀌어도 카드와 상태 안내를 유지하며 실�
   app.click('nav', '[data-page="explore"]');
   await settle();
   const status = app.root.querySelector('.jobs-status');
-  assert.match(status.textContent, /공고를 불러오지 못했습니다/);
+  assert.match(status.textContent, /공고를 불러오지 못했어요/);
   assert.equal(app.root.querySelector('.jobs-sources'), null);
   response = payload('123', at);
   app.click('refreshJobs');
@@ -935,14 +935,14 @@ test('목록 날짜가 바뀌어도 카드와 상태 안내를 유지하며 실�
   app.click('refreshJobs');
   await settle();
   assert.equal(app.root.querySelector('.jobs-status'), status);
-  assert.match(status.textContent, /공고를 불러오지 못했습니다/);
+  assert.match(status.textContent, /공고를 불러오지 못했어요/);
   assert.equal(app.root.querySelector('.jobs-results'), list, '일시 오류 동안 카드가 유지된다');
 
   response = payload('456', later);
   app.click('refreshJobs');
   await settle();
   assert.equal(app.root.querySelector('.jobs-status'), status);
-  assert.doesNotMatch(status.textContent, /공고를 불러오지 못했습니다/);
+  assert.doesNotMatch(status.textContent, /공고를 불러오지 못했어요/);
   assert.equal(app.root.querySelector('#job-link-greenhouse-moloco-123'), null);
   assert.ok(app.root.querySelector('#job-link-greenhouse-moloco-456'));
   assert.equal(app.document.activeElement, app.root.querySelector('#jobs-heading'));
@@ -984,7 +984,7 @@ test('늦게 끝난 채용 요청은 읽는 글을 보존하고 찾기와 취업
   assert.ok(app.document.activeElement === rules().querySelector('summary'));
 
   app.click('nav', '[data-page="explore"]');
-  assert.match(pageText(app), /공고를 불러오지 못했습니다/);
+  assert.match(pageText(app), /공고를 불러오지 못했어요/);
   const summary = app.root.querySelector('.practice').querySelector('summary');
   summary.focus();
   app.click('refreshJobs');
@@ -1001,7 +1001,7 @@ test('늦게 끝난 채용 요청은 읽는 글을 보존하고 찾기와 취업
   respond(new Response(null, { status: 503 }));
   await settle();
   assert.equal(app.root.querySelector('.jobs').getAttribute('aria-busy'), 'false');
-  assert.match(pageText(app), /공고를 불러오지 못했습니다/);
+  assert.match(pageText(app), /공고를 불러오지 못했어요/);
   const newQuery = app.root.querySelector('#job-query');
   assert.equal(newQuery, query, 'the original search input preserves native editing state');
   assert.equal(app.root.querySelector('#job-refresh'), refresh);
@@ -2153,11 +2153,169 @@ test('내 길 날짜 칸: 자판으로 치는 동안에는 저장하거나 칸�
   assert.equal(saved(), null);
   app.document.activeElement = app.root.querySelector('#today-arr-q0'); // Tab으로 다음 단추에 간다
   app.event('focusout', input);
-  assert.equal(saved(), null, '칸을 떠나면 초점이 옮겨 간 뒤에 확정한다');
+  assert.equal(saved(), '2026-11-15', '칸을 떠나면 친 날짜를 바로 저장한다(검수 1216c FA2)');
+  assert.ok(app.root.querySelector('#today-arr-date') === input, '판은 초점이 옮겨 간 뒤에 다시 그린다');
   app.flushTimers();
-  assert.equal(saved(), '2026-11-15');
   assert.equal(app.root.querySelector('#today-arr-date'), null, '입국일이 생기면 날짜 칸 대신 가장 가까운 기한을 보인다');
   assert.equal(app.root.querySelector('#s90-err'), null);
+});
+test('내 길 날짜 칸: 넣을 수 없는 날을 친 채 아래 단추를 누르면 까닭 글은 그 click 뒤에 붙인다(검수 path-c-move-1216c Opus 대체 FA1)', async t => {
+  const saved = a => JSON.parse(a.record(ARRIVAL_KEY) ?? 'null')?.arrivalDate ?? null;
+  const typedBad = async () => {
+    const a = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+    const input = a.root.querySelector('#today-arr-date');
+    input.focus(); a.event('keydown', input, { key: '1' }); input.value = '2010-01-01'; a.event('change', input);
+    return [a, input];
+  };
+  // 「오늘 입국」 단추를 누르며 떠난다: 누르는 동안 까닭 글이 끼어들지 않고, 단추가 제 일을 한다
+  const [app, input] = await typedBad();
+  const q0 = app.root.querySelector('#today-arr-q0');
+  app.event('pointerdown', q0); app.document.activeElement = q0; app.event('focusout', input);
+  assert.equal(app.root.querySelector('#s90-err'), null, '누르는 도중에는 까닭 글을 붙이지 않는다');
+  assert.equal(input.getAttribute('aria-invalid'), 'true');
+  app.event('pointerup', q0); app.event('click', q0); app.flushTimers();
+  assert.equal(saved(app), '2026-11-30', '누른 「오늘 입국」이 제 일을 한다');
+  assert.equal(app.root.querySelector('#s90-err'), null, '그사이 판을 다시 그렸으면 까닭 글을 붙이지 않는다');
+  // 빈 곳을 누르며 떠나면 손을 뗀 뒤 까닭 글을 붙인다
+  const [second, input2] = await typedBad();
+  const blank = second.root.querySelector('h1') ?? second.root;
+  second.event('pointerdown', blank); second.document.activeElement = null; second.event('focusout', input2);
+  assert.equal(second.root.querySelector('#s90-err'), null);
+  second.event('pointerup', blank); second.flushTimers();
+  assert.match(second.root.querySelector('#s90-err')?.textContent ?? '', /2년 전부터 1년 뒤까지/);
+  assert.ok(second.root.querySelector('#today-arr-date') === input2, '넣을 수 없는 날은 칸을 그대로 둔다');
+  assert.equal(saved(second), null);
+});
+test('내 길 날짜 칸: 손을 먼저 떼고 초점이 나중에 옮겨 가는 기기에서도 친 날짜를 click 전에 저장한다(검수 path-c-move-1216c Opus 대체 FA2)', async t => {
+  const saved = a => JSON.parse(a.record(ARRIVAL_KEY) ?? 'null')?.arrivalDate ?? null;
+  const app = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  const input = app.root.querySelector('#today-arr-date');
+  input.focus(); app.event('keydown', input, { key: '5' }); input.value = '2026-11-15'; app.event('change', input);
+  const go = app.root.querySelector('nav.nav').querySelectorAll('button').find(b => b.getAttribute('data-action') === 'nav' && b.getAttribute('data-page') !== 'today');
+  app.event('pointerdown', go); app.event('pointerup', go); // 터치: 손을 뗀 뒤에 초점이 옮겨 간다
+  app.document.activeElement = go; app.event('focusout', input);
+  assert.equal(saved(app), '2026-11-15', 'click이 화면을 바꾸기 전에 저장한다');
+  app.event('click', go); app.flushTimers();
+  assert.deepEqual(navCurrent(app), [go.getAttribute('data-page')], '누른 단추가 제 일을 한다');
+  assert.equal(saved(app), '2026-11-15');
+  // 칸을 떠날 때 값을 넘기는 브라우저(WebKit 글 칸): 누르는 순간 초점이 옮겨 간 뒤에 change가 먼저 온다
+  const late = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  const input2 = late.root.querySelector('#today-arr-date');
+  input2.focus(); late.event('keydown', input2, { key: '5' }); input2.value = '2026-11-15';
+  const go2 = late.root.querySelector('nav.nav').querySelectorAll('button').find(b => b.getAttribute('data-action') === 'nav' && b.getAttribute('data-page') !== 'today');
+  late.event('pointerdown', go2); late.document.activeElement = null; late.event('change', input2);
+  assert.equal(saved(late), '2026-11-15', '떠나며 온 change도 친 날짜를 저장한다');
+  assert.ok(late.root.contains(go2), '누르는 도중에는 판을 다시 그리지 않는다');
+  late.event('focusout', input2); late.event('pointerup', go2); late.event('click', go2); late.flushTimers();
+  assert.deepEqual(navCurrent(late), [go2.getAttribute('data-page')], '누른 단추가 제 일을 한다');
+  // 자판으로 떠나며 온 change는 초점이 옮겨 간 뒤에 그린다
+  const tab = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  const input3 = tab.root.querySelector('#today-arr-date');
+  input3.focus(); tab.event('keydown', input3, { key: '5' }); input3.value = '2026-11-15';
+  tab.document.activeElement = tab.root.querySelector('#today-arr-q0'); tab.event('change', input3);
+  assert.equal(saved(tab), '2026-11-15');
+  assert.ok(tab.root.querySelector('#today-arr-date') === input3, '판은 타이머가 그린다');
+  tab.flushTimers();
+  assert.equal(tab.root.querySelector('#today-arr-date'), null);
+  // 친 뒤 칸을 한 번 더 눌렀다가(달력을 열지 않음) 바깥 단추를 누르며 떠나도 그리기를 미룬다(검수 path-after-1217a 카본 A2)
+  const re = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  const input4 = re.root.querySelector('#today-arr-date');
+  input4.focus(); re.event('keydown', input4, { key: '5' }); input4.value = '2026-11-15';
+  re.event('pointerdown', input4); re.event('pointerup', input4);
+  const go4 = re.root.querySelector('#today-arr-q0');
+  re.event('pointerdown', go4); re.document.activeElement = go4; re.event('change', input4);
+  assert.equal(saved(re), '2026-11-15');
+  assert.ok(re.root.contains(go4), '바깥을 누르는 도중에는 판을 다시 그리지 않는다');
+  // Tab으로 떠나도 같다
+  const re2 = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  const input5 = re2.root.querySelector('#today-arr-date');
+  input5.focus(); re2.event('keydown', input5, { key: '5' }); input5.value = '2026-11-15';
+  re2.event('pointerdown', input5); re2.event('pointerup', input5); re2.event('keydown', input5, { key: 'Tab' });
+  re2.document.activeElement = re2.root.querySelector('#today-arr-q0'); re2.event('change', input5);
+  assert.equal(saved(re2), '2026-11-15');
+  assert.ok(re2.root.querySelector('#today-arr-date') === input5, 'Tab으로 떠나며 온 change도 판은 타이머가 그린다');
+});
+test('내 길 날짜 칸: 친 뒤에 달력을 열어 고른 날은 바로 확정하고, Space는 치는 키가 아니며, 빈 칸의 Enter는 가로채지 않는다(검수 path-c-move-1216c Opus 대체 FA3)', async t => {
+  const saved = a => JSON.parse(a.record(ARRIVAL_KEY) ?? 'null')?.arrivalDate ?? null;
+  const typed = async () => {
+    const a = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+    const input = a.root.querySelector('#today-arr-date');
+    input.focus(); a.event('keydown', input, { key: '5' }); input.value = '2026-11-15'; a.event('change', input);
+    assert.equal(saved(a), null);
+    return [a, input];
+  };
+  // 칸을 눌러 달력을 연다
+  const [app, input] = await typed();
+  app.event('pointerdown', input); app.event('pointerup', input);
+  input.value = '2026-11-20'; app.event('change', input);
+  assert.equal(saved(app), '2026-11-20', '칸을 눌러 달력에서 고른 날은 바로 확정한다');
+  // 자판으로 달력을 연다(Alt+아래, F4, Space)
+  for (const open of [{ key: 'ArrowDown', altKey: true }, { key: 'F4' }, { key: ' ' }]) {
+    const [a, inp] = await typed();
+    a.event('keydown', inp, open);
+    inp.value = '2026-11-21'; a.event('change', inp);
+    assert.equal(saved(a), '2026-11-21', `${open.altKey ? 'Alt+' : ''}${open.key === ' ' ? 'Space' : open.key} 뒤의 change는 달력에서 고른 날이다`);
+  }
+  // 친 날짜는 칸을 눌러도 잃지 않는다: 누른 뒤 달력을 열지 않고 Tab으로 떠나면 친 날짜를 저장한다
+  const [keep, keepInput] = await typed();
+  keep.event('pointerdown', keepInput); keep.event('pointerup', keepInput);
+  keep.document.activeElement = keep.root.querySelector('#today-arr-q0'); keep.event('focusout', keepInput);
+  assert.equal(saved(keep), '2026-11-15');
+  // 다시 치면 다시 치는 중이다
+  const [again, againInput] = await typed();
+  again.event('pointerdown', againInput); again.event('keydown', againInput, { key: '7' });
+  againInput.value = '2026-11-17'; again.event('change', againInput);
+  assert.equal(saved(again), null, '칸을 누른 뒤 다시 치면 칸을 떠날 때까지 기다린다');
+  // 빈 칸에서 Enter: 저장된 날이 없으면 가로채지도 비웠다고 읽지도 않는다
+  const empty = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  const box = empty.root.querySelector('#today-arr-date');
+  box.focus(); let prevented = false;
+  empty.event('keydown', box, { key: 'Enter', preventDefault() { prevented = true; } });
+  empty.flushTimers(100);
+  assert.equal(prevented, false, '빈 칸의 Enter는 가로채지 않는다');
+  assert.doesNotMatch(empty.announcer.textContent, /비웠어요/);
+  // 쳤다가 다 지우고 떠나도 비웠다고 읽지 않는다
+  empty.event('keydown', box, { key: '5' }); box.value = ''; empty.event('keydown', box, { key: 'Backspace' }); empty.event('change', box);
+  empty.document.activeElement = null; empty.event('focusout', box); empty.flushTimers(100);
+  assert.doesNotMatch(empty.announcer.textContent, /비웠어요/);
+  assert.equal(empty.root.querySelector('#s90-err'), null);
+  assert.equal(saved(empty), null);
+});
+test('내 길 날짜 칸: 확정할 때는 두 자리 연도(0026년)와 덜 친 날짜도 넣을 수 없는 날로 알리고, 저장된 날을 지우지 않는다(검수 path-c-move-1216c Opus 대체 FA4)', async t => {
+  const saved = a => JSON.parse(a.record(ARRIVAL_KEY) ?? 'null')?.arrivalDate ?? null;
+  const app = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  const input = app.root.querySelector('#today-arr-date');
+  input.focus(); app.event('keydown', input, { key: '6' }); input.value = '0026-11-15'; app.event('change', input);
+  assert.equal(app.root.querySelector('#s90-err'), null, '치는 동안에는 알리지 않는다');
+  app.event('keydown', input, { key: 'Enter' });
+  assert.match(app.root.querySelector('#s90-err')?.textContent ?? '', /2년 전부터 1년 뒤까지/, 'Enter로 확정하면 0026년도 까닭을 보인다');
+  assert.equal(input.getAttribute('aria-invalid'), 'true');
+  assert.equal(saved(app), null);
+  // 까닭 글이 뜬 뒤 칸을 다 지우고 Enter를 누르면 까닭 글을 걷는다(검수 path-after-1217a 카본 A1)
+  app.event('keydown', input, { key: 'Backspace' }); input.value = '';
+  let cleared = false;
+  app.event('keydown', input, { key: 'Enter', preventDefault() { cleared = true; } });
+  assert.equal(cleared, true, '까닭 글이 떠 있으면 빈 칸 Enter도 확정이다');
+  assert.equal(app.root.querySelector('#s90-err'), null);
+  assert.equal(input.getAttribute('aria-invalid'), null);
+  app.flushTimers(100);
+  assert.doesNotMatch(app.announcer.textContent, /비웠어요/, '저장된 날이 없었으니 비웠다고 읽지 않는다');
+  assert.equal(saved(app), null);
+  // 덜 친 날짜(브라우저가 읽지 못한 칸): 값은 비어 있지만 비우는 것이 아니다
+  const part = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  const box = part.root.querySelector('#today-arr-date');
+  box.focus(); part.event('keydown', box, { key: '1' }); box.value = ''; box.validity = { badInput: true }; part.event('change', box);
+  assert.equal(part.root.querySelector('#s90-err'), null);
+  let prevented = false;
+  part.event('keydown', box, { key: 'Enter', preventDefault() { prevented = true; } });
+  assert.equal(prevented, true, '덜 친 날짜의 Enter는 확정이다');
+  assert.match(part.root.querySelector('#s90-err')?.textContent ?? '', /다시 확인해 주세요/);
+  part.flushTimers(100);
+  assert.doesNotMatch(part.announcer.textContent, /비웠어요/);
+  // 칸을 떠나며 확정해도 같다
+  part.event('keydown', box, { key: '2' }); part.document.activeElement = null; part.event('focusout', box); part.flushTimers();
+  assert.equal(part.root.querySelectorAll('#s90-err').length, 1);
+  assert.equal(saved(part), null);
 });
 test('내 길 날짜 칸: 달력에서 고른 날짜는 바로 확정하고, 다른 단추를 누르며 칸을 떠나면 날짜는 바로 저장하되 판은 그 click 뒤에 다시 그린다(검수 path-c-move-1216b Opus 대체 F1)', async t => {
   const saved = a => JSON.parse(a.record(ARRIVAL_KEY) ?? 'null')?.arrivalDate ?? null;
@@ -2634,18 +2792,13 @@ test('서류 화면: 과정을 고르기 전에는 「대학 보기」 하나 �
 });
 
 test('화면 글에 없어진 화면 이름(오늘 화면, 도움 탭, Schools tab 같은)이 남지 않는다(검수 path-c-move-1216b Opus 대체 F4)', () => {
-  // 알려진 후속: 범위 밖 파일이거나 범위 밖 시험이 지금 글을 기대해 다음 사슬에서 함께 고친다.
+  // 알려진 후속(범위 밖 파일이거나 범위 밖 시험이 지금 글을 기대해 다음 사슬에서 고칠 글)을 [파일, 글 조각, 까닭]으로 둔다.
+  // 동의 화면 문장은 학생이 동의한 문장 판이라, 다시 동의 받는 길을 지을 때 함께 고친다(검수 path-after-1217a Fable F1 후속).
   const LATER = [
-    ['ask-help.mjs', '', '범위 밖 파일(다음 사슬)'],
-    ['channel-ui.mjs', '오늘 화면에 보이기', 'GH5 후속, channel.test.mjs가 기대'],
-    ['channel-ui.mjs', 'Show on Today', 'GH5 후속, channel.test.mjs가 기대'],
-    ['path-ui.mjs', '다음 날짜는 준비 탭에서 봐요', '범위 밖 prep.test.mjs가 기대(다음 사슬)'],
-    ['path-ui.mjs', 'See your next date in Prepare', '범위 밖 prep.test.mjs가 기대(다음 사슬)'],
-    ['ask-ui.mjs', '「도움」 탭에서', '확정 문구를 받는 대로'],
-    ['ask-ui.mjs', 'in the Help tab', '확정 문구를 받는 대로'],
-    ['ask-ui.mjs', '«Тусламж» хэсэгт', '확정 문구를 받는 대로'],
+    ['consent-ui.mjs', '끈 채널', '동의 문장 판(다시 동의 받는 길과 함께)'],
+    ['consent-ui.mjs', 'channels you turned off', '동의 문장 판(다시 동의 받는 길과 함께)'],
   ];
-  const STALE = /오늘 화면|대학 탭|준비 탭|탐색 탭|「도움」 탭|도움 탭|\b(?:on Today|to Today|Today screen|Today tab|Schools tab|Help tab|Prepare tab|Explore tab|in Prepare)\b|«Өнөөдөр»|«Тусламж»/;
+  const STALE = /오늘 화면|대학 탭|「대학」 탭|준비 탭|탐색 탭|「도움」 탭|도움 탭|「나」 탭|「채널」|채널 모두 보기|이 채널|끈 채널|\b(?:on Today|to Today|Today screen|Today tab|Schools tab|Help tab|Prepare tab|Explore tab|in Prepare|Me tab|this channel|channels you turned off)\b|«Өнөөдөр»|«Тусламж»/;
   const dir = new URL('.', import.meta.url), found = [];
   for (const f of readdirSync(dir).filter(n => n.endsWith('.mjs') && !n.endsWith('.test.mjs'))) {
     const src = readFileSync(new URL(f, dir), 'utf8');

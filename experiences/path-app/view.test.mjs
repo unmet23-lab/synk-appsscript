@@ -358,3 +358,14 @@ test('검수 path-c-move-1216b(카본 E5): 접수 전 과정의 숫자 칸은 �
   assert.ok(html.includes(T.t('stat.until', { what: T.t('stat.open') })), html);
   assert.ok(!html.includes(T.t('stat.until', { what: T.t('stat.close') })), html);
 });
+
+test('검수 path-c-move-1216b(카본 E5 나머지): 요강에 마감일이 없는 열린 차수는 「접수 중」 아래에 원서 마감까지를 붙이지 않는다', () => {
+  for (const lang of ['ko', 'en']) {
+    const T = ctx(P3, { lang }), V2 = { t: T.t, T };
+    const html = UI.univStats(V2, { round: { state: 'open', toClose: null, toOpen: null, many: false }, feeText: '', korean: 0 });
+    assert.ok(html.includes(T.t('due.open')), html);
+    assert.ok(html.includes(T.t('stat.noClose')), html);
+    assert.notEqual(T.t('stat.noClose'), 'stat.noClose', '문구가 있다');
+    assert.ok(!html.includes(T.t('stat.until', { what: T.t('stat.close') })), html);
+  }
+});

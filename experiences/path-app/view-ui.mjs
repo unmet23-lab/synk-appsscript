@@ -266,7 +266,8 @@ export function univStats(V, r) {
   const close = t('stat.until', { what: rd?.many ? t('stat.closeN', { n: rd.n }) : t('stat.close') });
   const first = !rd ? (r.unknown ? { v: '-', l: t('due.check') } : { v: esc(t('stat.end')), l: t('stat.endSub') })
     : rd.state === 'before' ? { v: `${rd.toOpen}<em>${esc(t('today.days', { n: rd.toOpen }))}</em>`, l: t('stat.until', { what: t('stat.open') }) }
-    : rd.toClose === null ? { v: esc(t('due.open')), l: close }
+    // 요강에 마감일이 없는 열린 차수: 「원서 마감까지」를 붙이지 않는다(검수 path-c-move-1216b E5)
+    : rd.toClose === null ? { v: esc(t('due.open')), l: t('stat.noClose') }
     : { v: `${rd.toClose}<em>${esc(t('today.days', { n: rd.toClose }))}</em>`, l: close };
   return stats([first, { v: esc(r.feeText || '-'), l: t('stat.fee') }, { v: esc(r.korean ? t('stat.levelN', { n: r.korean }) : t('stat.levelNo')), l: t('stat.level') }]);
 }

@@ -162,6 +162,7 @@ export const VIEW_TEXT = Object.freeze({
   'stat.level': ['한국어 급수', 'TOPIK level'],
   'stat.levelN': ['{n}급 이상', 'TOPIK {n}+'],
   'stat.levelNo': ['필요 없음', 'Not required'],
+  'stat.noClose': ['요강에 마감일 없음', 'No closing date in guide'],
   // 급수 한 문장과 목록
   'say.unset': ['아래에서 급수를 고르면 맞는 과정을 짚어 드려요.', 'Pick a TOPIK level below to see programs that fit.'],
   'say.all': ['TOPIK {n}급이면 {all} 과정 모두 급수가 맞아요.', 'TOPIK level {n} fits all {total} programs.'],

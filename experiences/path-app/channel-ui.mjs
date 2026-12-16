@@ -158,7 +158,8 @@ function dateRow(post, d, T, saved) {
 /* ── 채널 ── */
 
 function cover(channel, T) {
-  return `<span class="sx-cover is-${esc(channel.tone)}" aria-hidden="true"><span>${esc(channel.name.en.toUpperCase())}</span></span>`;
+  // 한국어 화면에는 한국어 주제 이름을 깐다(영문 대문자가 한국어 이름 위에 겹쳐 보였다. 검수 path-c-move-1216b H5)
+  return `<span class="sx-cover is-${esc(channel.tone)}" aria-hidden="true">${T.en ? `<span>${esc(channel.name.en.toUpperCase())}</span>` : `<span class="ko">${esc(channel.name.ko)}</span>`}</span>`;
 }
 function postTag(post, T) {
   const n = nextDate(post, T.now);
@@ -175,10 +176,10 @@ export function renderChannels(view) {
       const n = nextDate(p, T.now), fresh = isNewPost(p, T.now);
       return `<li><button type="button" class="sx-postrow" data-action="postOpen" data-id="${esc(p.id)}"><span class="sx-postrow-main"><b>${fresh ? `<span class="sx-tag is-ok">${T.L('새 글', 'New')}</span> ` : ''}${p.status === 'announced' ? `<span class="sx-tag is-check">${T.L('계획 발표', 'Announced plan')}</span> ` : ''}${esc(T.pick(p.title))}</b><small>${T.L('확인', 'Checked')} ${esc(p.checkedAt)}${n ? ` · ${esc(T.pick(n.date.label))} ${esc(leftText(n.status, T).shown)}` : ''}</small></span><span class="sx-go-s" aria-hidden="true">${NEXT}</span></button></li>`;
     }).join('');
-    return `<div class="sx"><button type="button" class="sx-back" data-action="channelOpen" data-id="">${BACK}${T.L('채널', 'News')}</button>
+    return `<div class="sx"><button type="button" class="sx-back" data-action="channelOpen" data-id="">${BACK}${T.L('소식', 'News')}</button>
 <header class="sx-head"><p class="sx-kicker"><span class="sx-ic is-${esc(one.tone)}">${ICON[one.id]}</span>${esc(T.pick(one.sub))}</p><h1 class="sx-title page-title" tabindex="-1">${esc(T.pick(one.name))}</h1></header>
 ${showButton(one, off, T)}
-${list.length ? `<ul class="sx-postlist">${rows}</ul>` : `<p class="sx-note">${T.L('이 채널에는 아직 글이 없어요.', 'No posts in this channel yet.')}</p>`}${promise(T)}</div>`;
+${list.length ? `<ul class="sx-postlist">${rows}</ul>` : `<p class="sx-note">${T.L('이 주제에는 아직 글이 없어요.', 'No posts in this topic yet.')}</p>`}${promise(T)}</div>`;
   }
   const feat = featuredPost(T.posts, T.now);
   const featCh = feat && channelOf(feat.channel);
@@ -189,9 +190,9 @@ ${list.length ? `<ul class="sx-postlist">${rows}</ul>` : `<p class="sx-note">${T
     const fresh = list.filter((p) => isNewPost(p, T.now)).length;
     return `<li class="sx-chrow"><button type="button" class="sx-ch" data-action="channelOpen" data-id="${esc(c.id)}"><span class="sx-ic is-${esc(c.tone)}">${ICON[c.id]}</span><span class="sx-ch-main"><b>${esc(T.pick(c.name))}</b><small>${esc(T.pick(c.sub))} · ${T.L(`글 ${list.length}개`, `${list.length} post${list.length === 1 ? '' : 's'}`)}${fresh ? T.L(` · 새 글 ${fresh}`, ` · ${fresh} new`) : ''}</small></span></button>${showButton(c, off, T)}</li>`;
   }).join('');
-  return `<div class="sx sx-wide"><header class="sx-head"><h1 class="sx-title page-title" tabindex="-1">${T.L('채널', 'News')}</h1><p class="sx-lead">${T.L('한국 유학 소식을 주제별로 모았어요. 모든 글에 공식 출처와 확인한 날이 붙어 있어요.', 'Study-in-Korea news by topic. Every post shows its official source and the date we checked it.')}</p>${freshLine(T.posts, T)}</header>
+  return `<div class="sx sx-wide"><header class="sx-head"><h1 class="sx-title page-title" tabindex="-1">${T.L('소식', 'News')}</h1><p class="sx-lead">${T.L('한국 유학 소식을 주제별로 모았어요. 모든 글에 공식 출처와 확인한 날이 붙어 있어요.', 'Study-in-Korea news by topic. Every post shows its official source and the date we checked it.')}</p>${freshLine(T.posts, T)}</header>
 ${hero}
-<h2 class="sx-h">${T.L('채널', 'Channels')}</h2><ul class="sx-chlist">${rows}</ul>
+<h2 class="sx-h">${T.L('주제', 'Topics')}</h2><ul class="sx-chlist">${rows}</ul>
 <p class="sx-fine">${T.L('글을 모으는 중:', 'Collecting posts:')} ${COLLECTING.filter((x) => !x.channel || !T.posts.some((p) => p.channel === x.channel)).map((x) => esc(T.pick(x))).join(', ')}</p></div>`;
 }
 
@@ -203,7 +204,7 @@ function freshLine(items, T) {
 
 function showButton(c, off, T) {
   const on = !off.includes(c.id);
-  return `<button type="button" class="sx-btn2 sm sx-show" aria-pressed="${on}" data-action="channelShow" data-id="${esc(c.id)}"><span class="sx-on">${ON}</span>${T.L('오늘 화면에 보이기', 'Show on Today')}<span class="sr-only"> ${esc(T.pick(c.name))}</span></button>`;
+  return `<button type="button" class="sx-btn2 sm sx-show" aria-pressed="${on}" data-action="channelShow" data-id="${esc(c.id)}"><span class="sx-on">${ON}</span>${T.L('내 길에 보이기', 'Show on My path')}<span class="sr-only"> ${esc(T.pick(c.name))}</span></button>`;
 }
 
 /** 글의 날 목록(제목 · 경고 · 저장 안내 · 날 줄). 채널 글과 3단계 「내 길」이 같이 쓴다. */
@@ -221,7 +222,7 @@ export function renderDates(view, post, title, options) {
 
 export function renderPost(view) {
   const T = ctx(view), profile = T.profile || {}, p = postById(T.posts, view.postId);
-  const back = (c) => `<button type="button" class="sx-back" data-action="channelOpen" data-id="${c ? esc(c.id) : ''}">${BACK}${c ? esc(T.pick(c.name)) : T.L('채널', 'News')}</button>`;
+  const back = (c) => `<button type="button" class="sx-back" data-action="channelOpen" data-id="${c ? esc(c.id) : ''}">${BACK}${c ? esc(T.pick(c.name)) : T.L('소식', 'News')}</button>`;
   if (!p) return `<div class="sx">${back(null)}<h1 class="sx-title page-title" tabindex="-1">${T.L('글을 찾지 못했어요.', 'Post not found.')}</h1></div>`;
   const c = channelOf(p.channel), saved = profile.dates || [];
   const stale = isStalePost(p, T.now) ? `<p class="sx-note is-box">${T.L('확인한 지 90일이 지났어요. 날짜는 공식 안내에서 다시 확인하세요.', 'This was checked more than 90 days ago. Check the dates in the official notice.')}</p>` : '';
@@ -262,7 +263,7 @@ export function renderNews(view) {
   const T = ctx(view), off = (T.profile && T.profile.channelsOff) || [];
   const list = latestPosts(T.posts, off, 2);
   if (!list.length) return '';
-  return `<section class="sx sx-today" aria-labelledby="sx-news-h"><div class="sx-h-row"><h2 class="sx-h" id="sx-news-h">${T.L('새 소식', 'Latest news')}</h2><button type="button" class="sx-link" data-action="nav" data-page="channels">${T.L('채널 모두 보기', 'All news')}${NEXT}</button></div>
+  return `<section class="sx sx-today" aria-labelledby="sx-news-h"><div class="sx-h-row"><h2 class="sx-h" id="sx-news-h">${T.L('새 소식', 'Latest news')}</h2><button type="button" class="sx-link" data-action="nav" data-page="channels">${T.L('소식 모두 보기', 'All news')}${NEXT}</button></div>
 <div class="sx-news">${list.map((p) => { const c = channelOf(p.channel); return `<button type="button" class="sx-newsbtn" data-action="postOpen" data-id="${esc(p.id)}"><span class="sx-ic is-${esc(c.tone)}">${ICON[c.id]}</span><small>${esc(T.pick(c.name))}</small><b>${esc(T.pick(p.title))}</b></button>`; }).join('')}</div></section>`;
 }
 

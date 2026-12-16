@@ -227,10 +227,10 @@ test('「내게 해당되나요?」: 판정 말 대신 기준과 내 값, 지방
   assert.match(textOf(renderPost(view(createProfile(), { postId: fin.id }))), /약속하지 않아요/);
 });
 
-test('채널 화면: 맨 위 글은 가장 가까운 날, 채널마다 「오늘 화면에 보이기」, 글이 없는 채널은 한 줄로', () => {
+test('소식 화면: 맨 위 글은 가장 가까운 날, 주제마다 「내 길에 보이기」, 글이 없는 주제는 한 줄로', () => {
   assert.equal(featuredPost(ALL, NOW).id, 'univ-wku-ug', '11-23에 열리는 원광대 1차가 가장 가깝다');
   const html = renderChannels(view(createProfile())), text = textOf(html);
-  assert.match(html, /aria-pressed="true" data-action="channelShow" data-id="scam"><span class="sx-on">[\s\S]*?<\/span>오늘 화면에 보이기<span class="sr-only"> 사기 주의<\/span>/);
+  assert.match(html, /aria-pressed="true" data-action="channelShow" data-id="scam"><span class="sx-on">[\s\S]*?<\/span>내 길에 보이기<span class="sr-only"> 사기 주의<\/span>/);
   // 취업 채널(2026-11-27)은 글이 생겨 채널 목록에 나오고 「글을 모으는 중」에서 빠진다
   assert.match(text, /글을 모으는 중: 한국 생활, 선배 이야기, 부모님 방/);
   assert.match(html, /data-action="channelOpen" data-id="jobs"/);
@@ -249,7 +249,7 @@ test('채널 화면: 맨 위 글은 가장 가까운 날, 채널마다 「오늘
   assert.match(textOf(renderNews(view(createProfile()))), /새 소식/);
   assert.match(renderNews(view(createProfile())), /<h2 class="sx-h" id="sx-news-h">새 소식<\/h2><button/, '제목 안에 단추를 넣지 않는다(구역 이름이 「새 소식」으로만 읽힌다)');
   assert.equal(renderNews(view({ ...createProfile(), channelsOff: CHANNELS.map((c) => c.id) })), '');
-  assert.match(textOf(renderChannels(view(createProfile(), { lang: 'en' }))), /Show on Today/);
+  assert.match(textOf(renderChannels(view(createProfile(), { lang: 'en' }))), /Show on My path/);
 });
 
 test('달력 파일: 줄끝은 CRLF, 한 줄 75바이트 안, 접수 기간은 마감 날 종일 일정', () => {
