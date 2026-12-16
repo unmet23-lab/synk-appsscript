@@ -11,6 +11,7 @@ const { DatabaseSync } = require('node:sqlite');
 
 const 도구 = path.resolve(__dirname, '../tools/GPT워커.js');
 const api = require(도구);
+const { loadWatch } = require('./_부하판정.cjs');
 
 function 임시저장소(t, files = {}, { 초기커밋 = true, 객체형식 = null } = {}) {
   const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-worker-'));
@@ -2151,6 +2152,22 @@ function 잠금쥐기(home) {
   return () => { try { db.exec('ROLLBACK;'); } catch { /* 이미 끝남 */ } db.close(); };
 }
 
+/** 자식이 아직 살아 있으면 SIGKILL로 끄고 끝난 것을 본다(10초 상한) — 본문이 깨진 길에서도 자식이 남지 않게 한다.
+ *  끝났으면 true다. 10초 안에 끝나지 않으면 관과 참조를 놓아 이 시험 파일을 붙잡지 않게 하고 false를 돌려준다. */
+async function 자식끄기(자식) {
+  if (자식.exitCode !== null || 자식.signalCode !== null) return true;
+  const 끝남 = new Promise((resolve) => 자식.once('exit', () => resolve(true)));
+  try { 자식.kill('SIGKILL'); } catch { /* 이미 끝남 */ }
+  let 시계;
+  const 끝났나 = await Promise.race([끝남, new Promise((resolve) => { 시계 = setTimeout(resolve, 10_000, false); })]);
+  clearTimeout(시계);
+  if (!끝났나) {
+    for (const 관 of [자식.stdin, 자식.stdout, 자식.stderr]) 관?.destroy();
+    자식.unref();
+  }
+  return 끝났나;
+}
+
 test('46) r2 GA4: 계정 잠금으로 직렬화하고, 되돌리기는 이번 실행이 쓴 바이트일 때만 한다', async (t) => {
   await t.test('되돌리기 직전 다른 실행이 첫 파일을 갱신했으면 지우지도 덮지도 않는다(원래 파일 있음 · 없음)', (tt) => {
     for (const 집표 of [{ [자격]: 'old-users', [표식]: 'old-marker' }, {}]) {
@@ -2313,8 +2330,12 @@ test('49) r2 GA8 · GA9: 잠긴 스테이징 폴더 ACL → 빈 임시 파일 AC
 });
 
 test('50) r3 GA1 · GA5 · GA6: SQLite OS 잠금(BEGIN IMMEDIATE)은 잠금대기ms 뒤 무한 반복 없이 끝나고, 쥔 쪽이 놓거나 강제 종료되면 바로 잡힌다', async (t) => {
+  // 시간 상한(무한 반복 없이 끝남 · 놓은 뒤 기다리지 않음)은 한가한 PC에서만 판정한다(tests/_부하판정.cjs). 바쁜 PC에서는
+  // 300ms 대기가 4,838ms, 놓은 뒤 획득이 2초를 넘겼다(12-16). 못 채운 자리에서 부하만 재어 두고 판정은 다른 확인을 다 본 끝에서 한다.
   await t.test('같은 프로세스 두 연결: 쥔 동안 시간 초과 · 놓으면 즉시 획득', (tt) => {
     const 틀 = 샌드박스틀(tt, 본자격표, { [자격]: 'old-users' });
+    // 부하는 잠금을 쥐기 전에 잰다. 쥔 뒤 놓기를 보장하는 try 앞에서 던지면 연결과 잠금이 남는다.
+    const 부하 = loadWatch();
     const 놓기 = 잠금쥐기(틀.home);
     const 전 = 폴더찍기(틀.home);
     const 시작 = Date.now();
@@ -2323,13 +2344,17 @@ test('50) r3 GA1 · GA5 · GA6: SQLite OS 잠금(BEGIN IMMEDIATE)은 잠금대�
     } finally { 놓기(); }
     const 걸림 = Date.now() - 시작;
     assert.ok(걸림 >= 250, `잠금대기ms만큼 기다렸다(${걸림}ms)`);
-    assert.ok(걸림 < 3000, `무한 반복 없이 끝났다(${걸림}ms)`);
+    if (걸림 >= 3000) 부하.missed();
     assert.deepEqual(폴더찍기(틀.home), 전, '쓰기 0건');
     // 실제 icacls 시간을 빼고 잠금 획득만 재려고 ACL 단계는 빈 함수로 둔다.
     const 다시 = Date.now();
     assert.equal(틀.준비({ 잠금대기ms: 300, acl적용함수: 아무acl }).상태, '동기화');
-    assert.ok(Date.now() - 다시 < 2000, '놓은 뒤에는 기다리지 않고 잡는다');
+    const 다시걸림 = Date.now() - 다시;
+    if (다시걸림 >= 2000) 부하.missed();
     assert.equal(잠금잡혀있나(틀.home), false);
+    if ((걸림 >= 3000 || 다시걸림 >= 2000) && 부하.skipIfLoaded(tt, `잠금 시간 상한(대기 ${걸림}ms < 3000, 놓은 뒤 ${다시걸림}ms < 2000)`)) return;
+    assert.ok(걸림 < 3000, `무한 반복 없이 끝났다(${걸림}ms)`);
+    assert.ok(다시걸림 < 2000, `놓은 뒤에는 기다리지 않고 잡는다(${다시걸림}ms)`);
   });
   await t.test('두 프로세스: 다른 프로세스가 쥐면 시간 초과, 그 프로세스를 강제 종료하면 낡은 잠금 회수 없이 바로 획득', async (tt) => {
     const 틀 = 샌드박스틀(tt, 본자격표, { [자격]: 'old-users' });
@@ -2342,23 +2367,32 @@ test('50) r3 GA1 · GA5 · GA6: SQLite OS 잠금(BEGIN IMMEDIATE)은 잠금대�
       setInterval(() => {}, 1000);
     `, 잠금DB(틀.home)], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     tt.after(() => { try { 자식.kill('SIGKILL'); } catch { /* 이미 끝남 */ } });
-    await new Promise((resolve, reject) => {
-      let 글 = '';
-      자식.stdout.on('data', (d) => { 글 += d; if (글.includes('held')) resolve(); });
-      자식.on('exit', (code) => reject(new Error(`잠금 자식이 먼저 끝남(${code})`)));
-    });
-    const 전 = 폴더찍기(틀.home);
-    const 시작 = Date.now();
-    assert.throws(() => 틀.준비({ 잠금대기ms: 300 }), /잠금을 잡지 못해 차단/);
-    const 걸림 = Date.now() - 시작;
-    assert.ok(걸림 >= 250 && 걸림 < 3000, `정해진 시간만 기다렸다(${걸림}ms)`);
-    assert.deepEqual(폴더찍기(틀.home), 전, '쓰기 0건');
-    자식.removeAllListeners('exit');
-    const 끝남 = new Promise((resolve) => 자식.once('exit', resolve));
-    자식.kill('SIGKILL');
-    await 끝남;
-    assert.equal(틀.준비({ 잠금대기ms: 300 }).상태, '동기화', '강제 종료된 프로세스의 잠금은 OS가 풀었다');
-    assert.match(fs.readFileSync(path.join(틀.home, ...자격.split('/')), 'utf8'), /new-users/);
+    // 본문이 깨져도 자식을 끄고 끝난 것을 본 뒤에 나간다. node:test는 뒷정리를 건 차례로 돌다가 하나가 던지면 나머지를 돌지 않는데,
+    // 먼저 건 폴더 지우기(샌드박스틀)가 자식이 연 SQLite 파일 때문에 EPERM으로 던져 위의 자식 끄기가 빠졌다. 자식이 살아 있는 동안
+    // 시험 파일은 끝나지 않았다(12-16, 바쁜 PC에서 시간 확인이 깨진 판).
+    try {
+      await new Promise((resolve, reject) => {
+        let 글 = '';
+        자식.stdout.on('data', (d) => { 글 += d; if (글.includes('held')) resolve(); });
+        자식.on('exit', (code) => reject(new Error(`잠금 자식이 먼저 끝남(${code})`)));
+      });
+      const 전 = 폴더찍기(틀.home);
+      const 부하 = loadWatch();
+      const 시작 = Date.now();
+      assert.throws(() => 틀.준비({ 잠금대기ms: 300 }), /잠금을 잡지 못해 차단/);
+      const 걸림 = Date.now() - 시작;
+      assert.ok(걸림 >= 250, `정해진 시간만큼 기다렸다(${걸림}ms)`);
+      if (걸림 >= 3000) 부하.missed();
+      assert.deepEqual(폴더찍기(틀.home), 전, '쓰기 0건');
+      자식.removeAllListeners('exit');
+      assert.ok(await 자식끄기(자식), '잠금을 쥔 자식이 강제 종료 뒤 10초 안에 끝나지 않았다');
+      assert.equal(틀.준비({ 잠금대기ms: 300 }).상태, '동기화', '강제 종료된 프로세스의 잠금은 OS가 풀었다');
+      assert.match(fs.readFileSync(path.join(틀.home, ...자격.split('/')), 'utf8'), /new-users/);
+      if (걸림 >= 3000 && 부하.skipIfLoaded(tt, `잠금 대기 상한(${걸림}ms < 3000)`)) return;
+      assert.ok(걸림 < 3000, `정해진 시간만 기다렸다(${걸림}ms)`);
+    } finally {
+      await 자식끄기(자식);
+    }
   });
   await t.test('잠금 DB 자체가 심볼릭 링크면 fail-closed', (tt) => {
     const 틀 = 샌드박스틀(tt, 본자격표);
