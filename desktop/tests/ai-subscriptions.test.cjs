@@ -813,6 +813,19 @@ test('a full check still reads the shared login when every Gemini row has its ow
   assert.equal(f.state.agyUsageCalls.length,3);
 });
 
+test('the shared agy login is found under the keyring name agy 1.5.30 uses (gemini:antigravity-unified) as well as the old one (12-16)',()=>{
+  // 12-16 이 PC: agy 1.5.30은 기본 로그인을 「gemini:antigravity-unified」에 둔다. 옛 이름만 찾던 판정은 살아 있는 공유 로그인을 「없다」로 읽었다
+  const fileLogin=require('../src/agy-file-login.cjs');
+  const asked=[];
+  const run=have=>(cmd,args)=>{asked.push(`${cmd} ${args[0]}`);const target=String(args[0]).replace(/^\/list:/,'');const head=`\r\nCurrently stored credentials for ${target}:\r\n\r\n`;return {status:0,stdout:have.includes(target)?`${head}    Target: ${target}\r\n    Type: Generic \r\n`:`${head}* NONE *\r\n`};};
+  assert.deepEqual([...fileLogin.KEYRING_TARGETS],['gemini:antigravity-unified','gemini:antigravity']);
+  assert.equal(fileLogin.defaultSignedIn({platform:'win32',run:run(['gemini:antigravity-unified'])}),true);
+  assert.deepEqual(asked.splice(0),['cmdkey /list:gemini:antigravity-unified']);
+  assert.equal(fileLogin.defaultSignedIn({platform:'win32',run:run(['gemini:antigravity'])}),true);
+  assert.deepEqual(asked.splice(0),['cmdkey /list:gemini:antigravity-unified','cmdkey /list:gemini:antigravity']);
+  assert.equal(fileLogin.defaultSignedIn({platform:'win32',run:run([])}),false);
+});
+
 test('a full check with only folder rows does not start agy for the shared login when this PC has none (GPT agy-unmet23-e GA7)',async t=>{
   const fileLogin=require('../src/agy-file-login.cjs'),real=fileLogin.defaultSignedIn;fileLogin.defaultSignedIn=()=>false;t.after(()=>{fileLogin.defaultSignedIn=real;});
   const f=fakeSystem();

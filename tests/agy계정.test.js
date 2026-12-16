@@ -93,9 +93,10 @@ test('고르기는 역할 차례의 첫 계정을 쓰다가 그 몫이 바닥나
   assert.equal(고름({ 지금: 지금 + 11 * 60_000 + 40 + 120_000, 확인하기: 실패확인 }).이름, '기본');
   assert.equal(고름({ 지금: 지금 + 11 * 60_000 + 50 + 120_000, 확인하기: 실패확인 }).이름, '기본');
   assert.equal(확인수, 2, '두 폴더를 한 번씩만 확인했다');
-  // 기본 로그인이 없으면 기본 계정을 돌려주지 않고 멈춘다(Fable 3)
-  assert.throws(() => 고름({ 지금: 지금 + 11 * 60_000 + 60 + 120_000, 확인하기: 실패확인, 기본있음: () => false }), /기본 로그인이 없다/);
-  assert.throws(() => 계정.고르기({ 목록: [목록[0]], 기본있음: () => false }), /기본 로그인이 없다/);
+  // 기본 로그인이 없으면 기본 계정을 돌려주지 않고 멈춘다(Fable 3). 계정 폴더를 모두 못 쓴 끝이면 그 사정도 함께 말한다(12-16)
+  assert.throws(() => 고름({ 지금: 지금 + 11 * 60_000 + 60 + 120_000, 확인하기: 실패확인, 기본있음: () => false }),
+    /: agy 계정 폴더 2개를 지금 쓸 수 없고\(로그인 확인 실패 2\) 이 PC의 agy 기본 로그인도 없다/);
+  assert.throws(() => 계정.고르기({ 목록: [목록[0]], 기본있음: () => false }), /: 이 PC의 agy 기본 로그인이 없다/);
 });
 
 test('역할마다 처음 쓰는 계정 폴더가 다르고 기본 로그인은 맨 뒤다 — 역할은 인자 · SYNK_AGY_ROLE · 기본 순, 모르는 역할은 멈춘다(12-07)', (t) => {
@@ -374,6 +375,66 @@ test('기본 계정의 Windows 자격 증명 항목이 없으면 agy를 띄우�
   assert.deepEqual(물음, ['security', 'find-generic-password', '-s', 'gemini', '-a', 'antigravity']);
   assert.equal(계정.기본로그인있음({ 플랫폼: 'darwin', 실행: () => ({ status: 0 }) }), true);
   assert.equal(계정.기본로그인있음({ 플랫폼: 'freebsd', 실행: () => ({ status: 0 }) }), false);
+});
+
+test('기본 로그인 판정은 agy 1.5.30의 새 자격 증명 이름(gemini:antigravity-unified)과 옛 이름(gemini:antigravity)을 모두 받는다(12-16)', () => {
+  // 대상 이름마다 cmdkey를 따로 부르는 가짜 — 있는 이름이면 「대상:」 줄을, 없으면 「* NONE *」를 돌려준다(12-16 이 PC의 실제 꼴)
+  const 가짜 = (있는) => {
+    const 물음 = [];
+    const 실행 = (명령, 인자) => {
+      물음.push(`${명령} ${인자.join(' ')}`);
+      const 대상 = String(인자[0]).replace(/^\/list:/, '');
+      const 머리 = `\r\n${대상}에 대해 현재 저장된 자격 증명:\r\n\r\n`;
+      return { status: 0, stdout: 있는.includes(대상) ? `${머리}    대상: ${대상}\n    유형: 일반 \r\n    사용자: ${대상.split(':')[1]}\r\n    로컬 컴퓨터 지속\r\n` : `${머리}* NONE *\r\n` };
+    };
+    return { 실행, 물음 };
+  };
+  // 새 이름만 있다(12-16 이 PC) — 옛 판정은 여기서 「없다」였다. 새 이름을 먼저 물어 한 번에 끝난다
+  let 판 = 가짜(['gemini:antigravity-unified']);
+  assert.equal(계정.키링로그인있음({ 실행: 판.실행, 플랫폼: 'win32' }), true);
+  assert.deepEqual(판.물음, ['cmdkey /list:gemini:antigravity-unified']);
+  // 옛 이름만 있다(12-01 판) — 새 이름 다음에 옛 이름을 묻는다
+  판 = 가짜(['gemini:antigravity']);
+  assert.equal(계정.기본로그인있음({ 실행: 판.실행, 플랫폼: 'win32' }), true);
+  assert.deepEqual(판.물음, ['cmdkey /list:gemini:antigravity-unified', 'cmdkey /list:gemini:antigravity']);
+  // 둘 다 없다 — 두 이름을 다 묻고 없다고 본다
+  판 = 가짜([]);
+  assert.equal(계정.키링로그인있음({ 실행: 판.실행, 플랫폼: 'win32' }), false);
+  assert.equal(판.물음.length, 2);
+  // 전체 목록 꼴(LegacyGeneric:target=)과 영어 출력의 새 이름도 받는다
+  assert.equal(계정.키링로그인있음({ 실행: () => ({ status: 0, stdout: '    Target: LegacyGeneric:target=gemini:antigravity-unified\r\n    Type: Generic \r\n' }), 플랫폼: 'win32' }), true);
+  // 두 이름 뒤에 글이 더 붙은 다른 항목은 받지 않고, cmdkey가 실패하면 없다고 본다
+  assert.equal(계정.키링로그인있음({ 실행: () => ({ status: 0, stdout: '    대상: gemini:antigravity-unified2\n    대상: gemini:antigravity-x\n' }), 플랫폼: 'win32' }), false);
+  assert.equal(계정.키링로그인있음({ 실행: () => ({ status: 1, stdout: '    대상: gemini:antigravity-unified\n' }), 플랫폼: 'win32' }), false);
+  // macOS 키체인도 새 계정 이름부터 찾는다
+  const 맥물음 = [];
+  assert.equal(계정.기본로그인있음({ 플랫폼: 'darwin', 실행: (f, a) => { 맥물음.push([f, ...a].join(' ')); return { status: a.includes('antigravity') ? 0 : 44 }; } }), true);
+  assert.deepEqual(맥물음, ['security find-generic-password -s gemini -a antigravity-unified', 'security find-generic-password -s gemini -a antigravity']);
+});
+
+test('기본 로그인도 없어 멈출 때는 계정 폴더마다 못 쓴 까닭과 찾아본 자격 증명 이름을 함께 말한다(12-16)', (t) => {
+  무대(t);
+  const 목록 = [{ 이름: '기본', 집: null }, { 이름: 'unmet25', 집: 'C:/x/gemini-um25aaaa' }, { 이름: 'unmet23', 집: 'C:/x/gemini-um23aaaa' },
+    { 이름: 'unmet29', 집: 'C:/x/gemini-um29aaaa' }, { 이름: 'yuhobuilds', 집: 'C:/x/gemini-yhbaaaaa' }];
+  // 12-16 낮과 같은 꼴 — 주간 몫이 바닥이거나(2% 이하 포함) 로그인 확인이 실패하거나 몫을 못 읽었다
+  const 몫 = new Map([['unmet25', { 주간: 0.01, 다섯시간: 0.98 }], ['unmet29', { 주간: 0, 다섯시간: 1 }], ['yuhobuilds', null]]);
+  const 확인하기 = (a) => (a.이름 === 'unmet23' ? { 확인: false, 몫: null } : { 확인: true, 몫: 몫.get(a.이름) });
+  const 지금 = 1_800_000_000_000;
+  const 고름 = (더 = {}) => 계정.고르기({ 지금, 목록, 확인하기, 기본있음: () => false, 부르는중: 안붐빔, 역할: '카본검수', ...더 });
+  const 문구 = (f) => { try { f(); } catch (e) { return e.message; } assert.fail('멈추지 않았다'); };
+  const 첫 = 문구(() => 고름());
+  assert.match(첫, /^agy 계정 폴더 4개를 지금 쓸 수 없고\(몫 바닥 2 · 로그인 확인 실패 1 · 몫 못 읽음 1\) 이 PC의 agy 기본 로그인도 없다/);
+  assert.match(첫, /계정 폴더의 몫이 풀리거나 로그인이 돌아온 뒤 다시 부른다\. 기본 로그인이 정말 없으면 터미널에서 인자 없는 agy로 로그인한 뒤 다시 부른다/);
+  // 이 요청에서 이미 막혀 뺀 폴더(넘김의 제외)도 사정에 넣는다. 나머지는 10분 기억으로 같은 까닭이 나온다
+  const 둘 = 문구(() => 고름({ 지금: 지금 + 60_000, 제외: [목록[1]] }));
+  assert.match(둘, /^agy 계정 폴더 4개를 지금 쓸 수 없고\(이번 요청에서 막힘 1 · 로그인 확인 실패 1 · 몫 바닥 1 · 몫 못 읽음 1\)/);
+  // Windows에서는 찾아본 자격 증명 이름을 적는다 — agy가 이름을 또 바꾸면 오류 글만 보고도 알아본다
+  assert.match(계정.기본없음말({ 플랫폼: 'win32' }), /^이 PC의 agy 기본 로그인이 없다\(Windows 자격 증명 gemini:antigravity-unified · gemini:antigravity를 찾지 못했다\) — 터미널에서/);
+  assert.match(계정.기본없음말({ 플랫폼: 'win32', 사정: ['몫 바닥'] }), /기본 로그인도 없다\(Windows 자격 증명 gemini:antigravity-unified · gemini:antigravity를 찾지 못했다\)/);
+  assert.doesNotMatch(계정.기본없음말({ 플랫폼: 'linux' }), /자격 증명/);
+  // 기본 로그인이 있으면 같은 꼴에서도 멈추지 않고 기본 계정을 쓴다 — 고르기 결과는 그대로다
+  const 기본 = 고름({ 지금: 지금 + 120_000, 기본있음: () => true, 읽기: () => ({ 주간: 0.22, 다섯시간: 0.3 }) });
+  assert.equal(기본.이름, '기본'); assert.equal(기본.집, null);
 });
 
 test('깨진 이름표가 있는 폴더는 쓰지 않고 덮어 쓰지도 않는다(Fable 6)', (t) => {
