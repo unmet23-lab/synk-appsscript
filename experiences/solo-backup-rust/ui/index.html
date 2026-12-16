@@ -16,16 +16,27 @@
   <header class="top">
     <div class="here">
       <button id="orb-btn" type="button" aria-label="처음 화면으로"></button>
-      <p class="here-t"><span class="here-n">SOLIO</span><span class="here-s" id="here-s">백업·복구</span><span class="seg" id="seg" aria-hidden="true"></span><span class="sr" id="seg-sr"></span></p>
+      <p class="here-t"><span class="here-n">SOLIO</span><span class="here-s" id="here-s">업무 백업</span><span class="seg" id="seg" aria-hidden="true"></span><span class="sr" id="seg-sr"></span></p>
     </div>
+    <button class="kbar" id="kbar" type="button" aria-label="찾기와 명령 열기 (Ctrl K)" aria-haspopup="dialog"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span>찾기와 명령</span><kbd>Ctrl K</kbd></button>
     <nav class="top-r" id="top-r" aria-label="창"></nav>
   </header>
+  <nav class="side" id="side" aria-label="메뉴"></nav>
   <main id="room" class="room" tabindex="-1"></main>
+  <footer class="sbar" id="sbar" aria-label="상태"></footer>
   <p id="live" class="sr" aria-live="polite"></p>
   <p id="note" class="note-bar" role="status" aria-live="polite"></p>
   <div id="drawer" class="drawer-wrap" hidden>
     <div class="drawer-dim" id="drawer-dim"></div>
     <aside class="drawer" aria-label="설정" id="drawer-panel" tabindex="-1"></aside>
+  </div>
+  <div id="cmdk" class="cmdk-wrap" hidden>
+    <div class="cmdk-dim" id="cmdk-dim"></div>
+    <div class="cmdk" role="dialog" aria-modal="true" aria-label="찾기와 명령">
+      <div class="cmdk-in"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><input id="cmdk-q" type="text" role="combobox" aria-label="찾기와 명령" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" placeholder="할 일이나 화면 이름을 적어 보세요" autocomplete="off" spellcheck="false"></div>
+      <ul id="cmdk-list" role="listbox" aria-label="찾은 것"></ul>
+      <div class="cmdk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> 고르기</span><span><kbd>Enter</kbd> 열기</span><span><kbd>Esc</kbd> 닫기</span></div>
+    </div>
   </div>
 </div>
 </body>

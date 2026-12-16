@@ -5,7 +5,7 @@
 import { createStore, failureText } from './state-store.js';
 import { homeModel, startStep, restorePlace, afterUndo, moveJob, moveOpen, moveFrom, moveTakeList, moveVolumes, pickedSources, pathKey, moveLeft, moveRows,
   appsRows, appsOutcome, APPS_MAX, movedHere, movedApps, moveBigFolders, oldFolders, oldUp, scopeFailText, restNameProblem, maskProblem, AI_TOOL_ROWS, massTooBig, leftOutOf, rangeSkipText } from './screen-model.js';
-import { renderScreen, drawer, SCREENS, FAKE } from './screen-view.js';
+import { renderScreen, drawer, heroOf, SCREENS, FAKE } from './screen-view.js';
 import { codeTabOf, vaultCandidates, vaultPicked, vaultFailureText } from './vault-view.js';
 import { createOrb } from './orb.js';
 import { visibleText } from './banned-words.js';
@@ -176,6 +176,7 @@ function paint() {
     const say = failure ? failureText(failure) : '상태를 읽는 중입니다';
     const html = `<div class="in"><p class="kick"><i class="dot" aria-hidden="true"></i>${say}</p></div>`;
     if (lastHtml !== html) { room.innerHTML = html; lastHtml = html; }
+    paintChrome(null, null, 'home');
     return;
   }
   if (screen === 'undo-3' && s?.account?.restore?.state === 'failed' && s.account.restore.jobId) acct.undoSeen = s.account.restore.jobId;
@@ -230,7 +231,163 @@ function paint() {
       if (k) drawerPanel.querySelector(k)?.focus({ preventScroll: true });
     }
   }
+  chromeModel = model; paintChrome(s, model, id);
 }
+
+/* ── 창의 틀: 왼쪽 메뉴 · 아래 상태줄 · 찾기와 명령(Ctrl K) ─────────────────────────
+   화면 안의 단추(data-act)와 겹치지 않게 메뉴와 명령창은 data-nav · data-cmd로만 움직이고, 가는 길은 화면 단추와 같은
+   run · go · openTopic · openDrawer를 그대로 부른다(엔진 호출도 같은 줄을 탄다). 솔리오 안에서는 솔리오가 틀을 그리므로 숨긴다 */
+const side = $('#side'), sbar = $('#sbar'), cmdk = $('#cmdk'), cmdkQ = $('#cmdk-q'), cmdkList = $('#cmdk-list');
+const SVG = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  home: SVG('<path d="M8 1.9 2.6 4v3.9c0 3.1 2.2 5.3 5.4 6.2 3.2-.9 5.4-3.1 5.4-6.2V4z"/><path d="m5.6 8 1.7 1.7 3.1-3.2"/>'),
+  start: SVG('<path d="M8 3v10M3 8h10"/>'),
+  restore: SVG('<path d="M2.7 8a5.3 5.3 0 1 0 1.6-3.8"/><path d="M2.6 2.4v2.9h2.9"/><path d="M8 5.1v3.1l2.1 1.3"/>'),
+  ai: SVG('<path d="M2.6 3.2h10.8v7.3H7.6l-3 2.4v-2.4h-2z"/><path d="M5.6 6.9h.1M8 6.9h.1M10.4 6.9h.1"/>'),
+  undo: SVG('<path d="M5.4 3.4 2.6 6.2 5.4 9"/><path d="M2.6 6.2h7.1a3.4 3.4 0 0 1 0 6.8H6.5"/>'),
+  move: SVG('<rect x="3" y="3" width="10" height="7" rx="1"/><path d="M1.8 12.8h12.4M6.4 6.5h3.4M8.6 5.1l1.4 1.4-1.4 1.4"/>'),
+  drawer: SVG('<path d="M2.5 4.5h6.2M11.6 4.5h1.9M2.5 11.5h1.9M7.3 11.5h6.2"/><circle cx="10.1" cy="4.5" r="1.5"/><circle cx="5.9" cy="11.5" r="1.5"/>'),
+  backup: SVG('<path d="M8 12.6V4.4M5 7.2l3-2.9 3 2.9"/><path d="M3 13.6h10"/>'),
+  folder: SVG('<path d="M2.5 4.2h4l1.3 1.4h5.7v6.9h-11z"/><path d="M8 7.6v3.2M6.4 9.2h3.2"/>'),
+  key: SVG('<circle cx="5.4" cy="10.6" r="2.6"/><path d="m7.3 8.7 5.4-5.4M10.9 5.1l1.5 1.5"/>'),
+};
+const TONE_WORD = { ok: '정상', warn: '확인 필요', bad: '문제 있음', run: '백업 중' };
+// 백업을 쉬거나 되살리기만 하는 PC의 상태 낱말. 본문과 상태줄이 같은 사실을 말하게 화면 이름마다 하나씩 둔다
+const REST_WORD = { 'home-moved': '백업 쉬는 중', 'home-move-done': '옮겨 오기 끝', 'home-continue': '이어서 백업할 차례', 'home-restore-read': '되살리기만 함', 'home-restore-only': '되살리기만 함' };
+/** 상태줄의 낱말 하나. 도는 일은 그 일의 이름으로 부른다(되살리기나 점검을 백업이라 하지 않는다) */
+function statusWord(s, model) {
+  if (!s.configured && !model?.progress) return '설정 전';
+  if (model?.tone === 'run') { const name = model.progress?.label || ''; return !name || /백업$/.test(name) ? '백업 중' : `${name} 중`; }
+  return TONE_WORD[model?.tone] || REST_WORD[model?.id] || '확인 중';
+}
+const pcRole = (s) => (!s.configured ? '아직 설정 전' : s.movedTo ? '백업을 넘긴 PC' : s.mode === 'restore' ? '되살리기만 하는 PC' : '백업하는 PC');
+const canAi = (s) => Boolean(s?.configured && s?.aiWork && (s.mode === 'backup' || s.mode === 'restore'));
+/** 메뉴 칸 — 처음 설치한 PC는 「시작하기」와 설정만 둔다. 단축키는 위에서부터 Ctrl 1, 2, 3 */
+function navItems(s) {
+  if (!s) return [];
+  if (!s.configured) return [{ k: 'home', label: '시작하기', icon: 'start' }];
+  const list = [{ k: 'home', label: '백업 상태', icon: 'home' }, { k: 'restore', label: '파일 되살리기', short: '되살리기', icon: 'restore' }];
+  if (canAi(s)) list.push({ k: 'ai-work', label: 'AI 작업', icon: 'ai' });
+  if (s.account?.connected) list.push({ k: 'undo-1', label: '사고 되돌리기', short: '되돌리기', icon: 'undo' });
+  list.push({ k: 'move', label: '새 PC로 옮겨 오기', short: '옮겨 오기', icon: 'move' });
+  return list.map((x, i) => ({ ...x, key: String(i + 1) }));
+}
+/** 지금 화면이 메뉴의 어느 칸에 속하는지 — 설정 서랍에서 여는 화면은 「설정」 */
+function navOf(id) {
+  if (!drawerWrap.hidden) return 'drawer';
+  if (id === 'restore') return 'restore';
+  if (id === 'ai-work') return 'ai-work';
+  if (/^undo-/.test(id)) return 'undo-1';
+  if (/^move-/.test(id) || id === 'restore-old') return 'move';
+  if (/^(code|code-open|vault|continuity|rest-net|ai-tools|space-free|range-edit|lost|lost-2)$/.test(id)) return 'drawer';
+  return 'home';
+}
+let lastSide = '', lastSbar = '', chromeModel = null;
+/** 서랍을 열고 닫을 때 메뉴의 고른 칸만 다시 맞춘다 */
+const rechrome = () => paintChrome(state(), chromeModel, shownId || 'home');
+function paintChrome(s, model, id) {
+  if (solioHost) return;
+  const cur = navOf(id), tone = model ? (TONE_WORD[model.tone] ? model.tone : '') : '';
+  const nav = (x) => `<button class="nav" type="button" data-nav="${x.k}"${x.key ? ` aria-keyshortcuts="Control+${x.key}"` : ''}>${ICON[x.icon]}<span class="lb">${x.short ? `<span class="lf">${x.label.slice(0, -x.short.length)}</span>${x.short}` : x.label}</span>${x.k === 'home' && tone ? `<i class="dot ${tone}" aria-hidden="true"></i>` : x.key ? `<kbd>Ctrl ${x.key}</kbd>` : ''}</button>`;
+  const who = s ? `<p class="who-s"><b>${esc(s.device || '이 PC')}</b>${pcRole(s)}</p>` : '';
+  const sideHtml = s ? `<p class="grp">업무 백업</p>${navItems(s).map(nav).join('')}<div class="end">${who}${nav({ k: 'drawer', label: '설정', icon: 'drawer' })}</div>` : '';
+  if (sideHtml !== lastSide) {
+    const a = document.activeElement, k = a && side.contains(a) ? a.dataset.nav : null;
+    side.innerHTML = sideHtml; lastSide = sideHtml;
+    if (k) side.querySelector(`[data-nav="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
+  }
+  // 고른 칸은 그 자리에서 바꾼다 — 단추를 다시 만들지 않아 서랍을 연 단추로 포커스가 돌아온다
+  for (const b of side.querySelectorAll('[data-nav]')) { if (b.dataset.nav === cur) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  // 상태줄 — 낱말 하나(statusWord), 마지막 백업, 다음 확인, 도는 일
+  const head = model?.evidence?.head || [];
+  // 본문이 큰 시각으로 「마지막 백업」을 세운 화면만 같은 이름을 쓴다 — 그 밖에는 확인서 줄과 같은 「마지막 확인」
+  const lastK = model && heroOf(model) ? '마지막 백업' : '마지막 확인', lastV = String(head[0]?.v || '').split(' · ')[0], nextV = head.find((x) => x.k === '다음 확인')?.v || '';
+  const pct = model?.progress && model.progress.percent !== null && model.progress.percent !== undefined ? Number(model.progress.percent) : null;
+  const items = s ? [
+    `<span class="it${tone === 'bad' ? ' bad' : ''}"><i class="dot ${tone}" aria-hidden="true"></i><b>${esc(statusWord(s, model))}</b></span>`,
+    lastV ? `<span class="it">${lastK} <b>${esc(lastV)}</b></span>` : '',
+    nextV ? `<span class="it nx">다음 확인 ${esc(nextV)}</span>` : '',
+    pct !== null ? `<span class="it"><span class="mini"><i data-pct="${pct}"></i></span>${pct}%</span>` : '',
+    '<span class="sp"></span>',
+    '<button type="button" data-sb="cmdk" aria-label="찾기와 명령 열기">찾기와 명령 <kbd>Ctrl K</kbd></button>',
+  ].join('') : '';
+  if (items !== lastSbar) { sbar.innerHTML = items; lastSbar = items; fillBars(sbar, false); }
+}
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+/** 메뉴 한 칸으로 간다 — 화면 단추와 같은 길(설정 서랍 · 옮겨 오기 낱말 · 열 수 없는 화면의 「준비 중」) */
+function navTo(k) {
+  if (k === 'drawer') { if (drawerWrap.hidden) openDrawer(side.querySelector('[data-nav="drawer"]')); else dismissDrawer(); return; }
+  closeDrawer();
+  if (k === 'move') { openTopic('move'); return; }
+  // 이미 되살리기 목록이면 찾던 글과 고른 파일을 지킨다. 옛 PC 판을 보고 있었거나 목록을 열지 못했을 때만 이 PC 목록을 새로 연다
+  if (k === 'restore' && screen === 'restore' && !fixture) {
+    if (catalogScope || catalog?.error) { catalogScope = null; void openCatalog(); } else room.focus({ preventScroll: true });
+    return;
+  }
+  void run({ id: k, to: k });
+}
+side.addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (b) navTo(b.dataset.nav); });
+sbar.addEventListener('click', (e) => { if (e.target.closest('[data-sb="cmdk"]')) openCmdk(); });
+$('#kbar').addEventListener('click', () => openCmdk());
+
+/** 명령창의 줄 — 메뉴 칸 전부와 자주 쓰는 할 일. 그때 쓸 수 없는 것은 넣지 않는다 */
+function cmdkItems() {
+  const s = state(); if (!s) return [];
+  const out = navItems(s).map((x) => ({ id: `nav:${x.k}`, label: x.label, icon: x.icon, grp: '이동', kbd: x.key ? `Ctrl ${x.key}` : '', go: () => navTo(x.k) }));
+  out.push({ id: 'nav:drawer', label: '설정 열기', icon: 'drawer', grp: '이동', go: () => { if (drawerWrap.hidden) openDrawer(); } });
+  if (s.configured && s.mode === 'backup' && !s.readOnly) {
+    // 「지금 백업」은 상태 화면이 그 단추를 주는 때에만 — 도는 중이거나 대량 삭제, 분실을 먼저 확인할 때는 넣지 않는다
+    const now = !s.job && chromeModel && (chromeModel.tone === 'ok' || chromeModel.actions?.some((a) => a.call === 'backupNow'));
+    if (now) out.push({ id: 'do:backup', label: '지금 백업', icon: 'backup', grp: '할 일', go: () => run({ id: 'backup', call: 'backupNow' }) });
+    out.push({ id: 'do:add', label: '지킬 폴더 더하기', icon: 'folder', grp: '할 일', go: () => run({ id: 'add', call: 'addSources' }) });
+  }
+  if (s.configured) {
+    out.push({ id: 'do:code', label: '복구 코드', icon: 'key', grp: '설정', go: () => { closeDrawer(); void run({ id: 'code', to: 'code' }); } });
+    out.push({ id: 'do:vault', label: '비밀 열쇠 금고', icon: 'key', grp: '설정', go: () => { closeDrawer(); void run({ id: 'vault', to: 'vault' }); } });
+  }
+  return out;
+}
+let cmdkSel = 0, cmdkBack = null, cmdkShown = [];
+function drawCmdk() {
+  const q = cmdkQ.value.trim().toLowerCase().replace(/\s+/g, '');
+  cmdkShown = cmdkItems().filter((x) => !q || x.label.toLowerCase().replace(/\s+/g, '').includes(q) || x.grp.replace(/\s+/g, '').includes(q));
+  cmdkSel = Math.min(cmdkSel, Math.max(0, cmdkShown.length - 1));
+  let grp = '';
+  cmdkList.innerHTML = cmdkShown.length ? cmdkShown.map((x, i) => {
+    const g = x.grp !== grp ? `<li class="grp" role="presentation">${x.grp}</li>` : ''; grp = x.grp;
+    return `${g}<li role="presentation"><button class="opt" type="button" role="option" id="cmdk-${i}" data-cmd="${i}" aria-selected="${i === cmdkSel}" tabindex="-1">${ICON[x.icon] || ''}<span class="lb">${esc(x.label)}</span>${x.kbd ? `<kbd>${x.kbd}</kbd>` : ''}</button></li>`;
+  }).join('') : '<li class="none" role="presentation">맞는 것이 없습니다. 다른 낱말로 찾아 보세요.</li>';
+  cmdkQ.setAttribute('aria-activedescendant', cmdkShown.length ? `cmdk-${cmdkSel}` : '');
+  cmdkList.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+}
+function openCmdk() {
+  if (solioHost || !cmdk.hidden || !state()) return;
+  cmdkBack = document.activeElement !== document.body ? document.activeElement : null;
+  cmdkQ.value = ''; cmdkSel = 0; drawCmdk(); cmdk.hidden = false;
+  for (const el of [$('header.top'), side, room, sbar, drawerWrap]) el.inert = true;
+  cmdkQ.focus();
+}
+function closeCmdk(refocus = true) {
+  if (cmdk.hidden) return;
+  cmdk.hidden = true;
+  drawerWrap.inert = false;
+  for (const el of behind()) el.inert = !drawerWrap.hidden;
+  const back = cmdkBack; cmdkBack = null;
+  if (refocus) (back && back.isConnected ? back : drawerWrap.hidden ? room : drawerPanel).focus({ preventScroll: true });
+}
+function runCmdk(i) {
+  const x = cmdkShown[i]; if (!x) return;
+  closeCmdk(); x.go(); // 먼저 원래 자리로 포커스를 돌려야 서랍이 숨은 입력 칸을 돌아갈 자리로 기억하지 않는다
+}
+cmdkQ.addEventListener('input', () => { cmdkSel = 0; drawCmdk(); });
+cmdkList.addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b) runCmdk(Number(b.dataset.cmd)); });
+cmdkList.addEventListener('mousemove', (e) => { const b = e.target.closest('[data-cmd]'); if (b && Number(b.dataset.cmd) !== cmdkSel) { cmdkSel = Number(b.dataset.cmd); drawCmdk(); } });
+$('#cmdk-dim').addEventListener('click', () => closeCmdk());
+cmdkQ.addEventListener('keydown', (e) => {
+  if (e.isComposing) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = cmdkShown.length; if (n) { cmdkSel = (cmdkSel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; drawCmdk(); } }
+  else if (e.key === 'Enter') { e.preventDefault(); runCmdk(cmdkSel); }
+});
 
 /** 다시 그린 뒤 같은 요소를 찾을 열쇠(id · 고른 줄 · 단추 · 고르는 칸) */
 function focusKey(el) {
@@ -1933,7 +2090,7 @@ room.addEventListener('input', (e) => {
   clearTimeout(findTimer); findTimer = setTimeout(() => void query(q, 0, false), 250);
 });
 
-const behind = () => [$('header.top'), room];
+const behind = () => [$('header.top'), side, room, sbar];
 function openDrawer(from) {
   opener = from || (document.activeElement !== document.body ? document.activeElement : null);
   // 못 읽었으면 「읽는 중」(undefined)으로 되돌리고 다시 읽는다. 읽는 중이면 앞의 읽기를 기다린다 — 다시 읽는 사이에 서랍을 닫았다 열어도
@@ -1945,12 +2102,14 @@ function openDrawer(from) {
   if (!fixture && state()?.account?.connected) { acct = { ...acct, devicesError: null }; void loadDevices(); }
   for (const el of behind()) if (el) el.inert = true;
   drawerPanel.focus();
+  rechrome();
 }
 function closeDrawer() {
   if (drawerWrap.hidden) return;
   drawerByTopic = false;
   drawerWrap.hidden = true; drawerPanel.innerHTML = ''; lastDrawer = '';
   for (const el of behind()) if (el) el.inert = false;
+  rechrome();
   // 솔리오 안에서는 구 단추가 숨어 있어 방으로 돌아간다
   const back = opener && opener.isConnected ? opener : solioHost ? room : $('#orb-btn'); opener = null;
   back.focus();
@@ -1962,7 +2121,19 @@ function dismissDrawer() {
   if (back) { try { if (typeof solioHost.close === 'function') void Promise.resolve(solioHost.close()).catch(() => {}); } catch { /* 자리가 이미 닫힘 */ } }
 }
 $('#drawer-dim').addEventListener('click', dismissDrawer);
+const IS_MAC = /Mac/i.test(navigator.platform || '');
+/** 글을 적는 칸인가 — 단추와 고르는 칸(checkbox · radio)은 아니다 */
+const typingIn = (t) => Boolean(t?.closest?.('textarea, select, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"])'));
 document.addEventListener('keydown', (e) => {
+  // 찾기와 명령(Ctrl K) — 어디서나 열고 닫는다. 열려 있는 동안 Esc는 명령창만 닫는다
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K') && !e.isComposing && !solioHost && !(IS_MAC && e.ctrlKey && cmdk.hidden && typingIn(e.target))) { e.preventDefault(); if (cmdk.hidden) openCmdk(); else closeCmdk(); return; }
+  if (!cmdk.hidden) { if (e.key === 'Escape') { e.preventDefault(); closeCmdk(); } return; }
+  // 메뉴 칸 단축키(Ctrl 1~5) — 글을 적는 중이나 솔리오 안에서는 쓰지 않는다(적던 글과 자리를 잃는다)
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[1-9]$/.test(e.key) && !e.isComposing && !solioHost && !typingIn(e.target)) {
+    const x = navItems(state())[Number(e.key) - 1];
+    if (x) { e.preventDefault(); navTo(x.k); }
+    return;
+  }
   const pk = e.target.closest?.('[data-pick]');
   if (pk && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pk.click(); return; }
   if (pk && /^Arrow(Up|Down|Left|Right)$/.test(e.key)) {

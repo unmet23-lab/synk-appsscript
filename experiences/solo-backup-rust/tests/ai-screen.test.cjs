@@ -28,7 +28,7 @@ test('partial is the result of the overall run, counts refer only to a previous 
   assert.match(body, /이번 AI 사본/);
   assert.match(body, /마지막으로 완료한 AI 사본/);
   assert.match(body, /132개/);
-  assert.match(body, /정책상 제외/);
+  assert.match(body, /제외한 항목 8개/);
   for (const html of [body, (await render(partial)).body]) {
     assert.doesNotMatch(html, /AI 작업 파일을 일부만 담았|최신 사본은|나머지만 백업했습니다/);
   }
@@ -94,6 +94,15 @@ test('AI resume offers point-in-time recovery even in a fresh profile, never aut
   const applied=await render(ai,fresh,{aiApplied:{context:'old',readyId:ready.id,added:1,failed:0}});
   assert.match(applied.body,/결과 닫기/);
   assert.doesNotMatch(applied.body,/data-act="ai-apply"/);
+  assert.match(applied.body,/AI 자료를 이 PC에 넣었습니다/);
+  // 결과의 수와 큰 문장이 같은 사실을 말한다
+  const outcome=async(added,failed)=>(await render(ai,fresh,{aiApplied:{context:'old',readyId:ready.id,added,failed}})).body;
+  const none=await outcome(0,3), part=await outcome(5,2), same=await outcome(0,0);
+  assert.match(none,/AI 자료를 넣지 못했습니다/);
+  assert.match(part,/AI 자료 2개를 넣지 못했습니다/);
+  assert.match(part,/5개는 넣었고/);
+  for(const html of [none,part])assert.doesNotMatch(html,/넣기 끝남|이 PC에 넣었습니다/);
+  assert.match(same,/새로 넣은 AI 자료가 없습니다/);
   const older=await render({...ai,context:'different'},fresh,vt);
   assert.doesNotMatch(older.body,/data-act="ai-apply"/);
   assert.match(older.body,/data-act="ai-preview"/);

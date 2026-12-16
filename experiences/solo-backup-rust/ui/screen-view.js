@@ -43,13 +43,31 @@ const steps = (list) => `<div class="steps">${list.map((s, i) => `<div class="st
 const RESTORE = { id: 'restore', label: '파일 되살리기', kind: 'main' };
 
 /* ── 기본 화면 ─────────────────────────────── */
-function homeRows(m) {
+/**
+ * 첫 1초에 볼 것 — 마지막으로 백업한 때를 가장 크게(2026-12-16 클라이언트로 다시 지음).
+ * 「어제 오후 3:00」 · 「11월 12일 화 오후 2:59」의 날짜는 작은 이름 줄로, 시각만 크게 둔다. 아직 백업이 없거나
+ * 한꺼번에 지워짐처럼 두 단추를 먼저 보여야 하는 화면에는 두지 않는다(그때는 아래 줄의 「마지막 확인」이 맡는다)
+ */
+export function heroOf(m) {
+  const ev = m.evidence, head = ev?.head?.[0];
+  if (!head || head.v === '아직 없음' || m.id === 'home-mass') return null;
+  const [when, ...rest] = String(head.v).split(' · ');
+  const t = /^(.*?)\s*(오[전후] \d{1,2}:\d{2})$/.exec(when);
+  if (!t) return null;
+  const next = ev.head.find((x) => x.k === '다음 확인');
+  return { day: t[1], time: t[2], next: next?.v || '', places: rest.join(' ') };
+}
+/** 「오후 2:02」 — 오전 · 오후는 작게, 숫자만 크게 */
+export const bigTime = (t) => { const m = /^(오[전후]) (.+)$/.exec(String(t)); return m ? `<span class="ap">${m[1]}</span>${h(m[2])}` : h(t); };
+const heroHtml = (x) => `<div class="clock rise i2"><p class="ck">마지막 백업${x.day ? ` ${h(x.day)}` : ''}${x.places ? `, ${h(x.places)}` : ''}</p><p class="cv">${bigTime(x.time)}</p>${x.next ? `<p class="cw"><b>다음 확인</b>${h(x.next)}</p>` : ''}</div>`;
+function homeRows(m, hero = null) {
   const ev = m.evidence;
   const out = [];
   if (m.progress) out.push(row(h(m.progress.label), `${gauge(m.progress.percent ?? 0)}<span class="pc">${m.progress.percent === null ? '' : `${m.progress.percent}%`}</span>`, h(m.progress.stage), 'g'));
   if (!ev) return out.length ? `<div class="rows rise i4">${out.join('')}</div>` : '';
   const next = ev.head.find((x) => x.k === '다음 확인');
-  out.push(row('마지막 확인', h(ev.head[0].v), next ? `다음은 ${h(next.v)}` : ''));
+  // 큰 시각이 이미 말한 것은 줄로 되풀이하지 않는다
+  if (!hero) out.push(row('마지막 확인', h(ev.head[0].v), next ? `다음은 ${h(next.v)}` : ''));
   const [files, bytes] = String(ev.total.v || '').split(' · ');
   const present = ev.folders.rows.filter((r) => !r.x || r.v !== '찾을 수 없음').length;
   // 지킬 폴더를 아직 모르는 연결(복구 전용, 첫 판 전)에는 「0곳」을 쓰지 않는다(Fable F4)
@@ -120,25 +138,32 @@ function aiWorkRow(st) {
 
 export function homeScreen(m, acct = null, s = null) {
   // 고리는 여럿일 수 있다(담지 못한 이름과 쓰는 중인 파일이 함께 있을 때)
-  const baseLinks = m.links || (m.link ? [m.link] : []);
-  const links = canAiWork(s) && !baseLinks.some((x) => x.to === 'ai-work')
-    ? [...baseLinks, { to: 'ai-work', label: aiHomeLabel(s) }]
-    : baseLinks;
-  const link = links.length ? `<div class="act rise i3">${links.map((x) => `<button class="lnk" type="button" data-act="${h(x.to)}">${h(x.label)} ${I.rarr}</button>`).join('')}</div>` : '';
+  const links = m.links || (m.link ? [m.link] : []);
+  // AI 작업은 기본 화면의 고리가 아니라 아래 줄 하나로 물린다 — 상태 낱말과 「열기」
+  const aiRow = canAiWork(s) && !links.some((x) => x.to === 'ai-work')
+    ? row('AI 작업', h(aiHomeLabel(s).replace(/^AI 작업 /, '')), '<button class="lnk sm" type="button" data-act="ai-work">열기</button>') : '';
+  const link = links.length ? `<div class="act quiet rise i3">${links.map((x) => `<button class="lnk" type="button" data-act="${h(x.to)}">${h(x.label)} ${I.rarr}</button>`).join('')}</div>` : '';
   const r = m.restored;
   const done = r ? `<p class="done${r.bad ? ' bad' : ''} rise i3"><i class="dot" aria-hidden="true"></i><span>${h(r.text)}</span>${r.act ? `<button class="lnk sm" type="button" data-act="${h(r.act.id)}">${h(r.act.label)}</button>` : ''}</p>` : '';
   // 분실 신고 뒤 Google 걸음 — 확인을 받아야 그 화면의 계정 단추(continueBackup · rotateReadKey)가 열린다
   const ack = !!acct?.googleAck, stepAck = m.googleStep ? stepAckOf(ack) : '';
+  // 안전한 때에도 「지금 백업」을 되살리기 옆에 둔다(엔진의 backupNow — 실패 · 늦음 · 첫 백업 화면에는 모델이 이미 주 단추로 준다)
+  const canNow = m.tone === 'ok' && !!s?.configured && s?.mode === 'backup' && !s?.readOnly && !s?.job && !m.actions.some((a) => a.call === 'backupNow');
+  const list = canNow ? [m.actions[0], { id: 'backup', label: '지금 백업', kind: 'line', call: 'backupNow' }, ...m.actions.slice(1)].filter(Boolean) : m.actions;
   // 도는 중인 단추(acct.running)와, Google 걸음을 확인하기 전의 계정 단추는 막는다
-  const actions = m.actions.map((a) => (acct?.running === a.id || (m.googleStep && !ack && a.account) ? { ...a, disabled: true } : a));
+  const actions = list.map((a) => (acct?.running === a.id || (m.googleStep && !ack && a.account) ? { ...a, disabled: true } : a));
   // 비밀 열쇠 금고의 보조 알림 줄은 확인서 아래, 금고 고리는 할 일 줄의 밑줄 글자로 둔다(vaultNotice · vaultLink)
   const vnote = m.vaultNotice ? `<div class="notes vnote rise i4"><p class="note">${h(m.vaultNotice)}</p></div>` : '';
   const vlink = m.vaultLink ? `<button class="lnk" type="button" data-act="${h(m.vaultLink.id)}">${h(m.vaultLink.label)} ${I.rarr}</button>` : '';
-  const html = `<div class="in">${kick(h(m.kick))}${say(h(m.title))}${then(h(m.sub))}${box(m.box)}${box(solioBoxOf(acct?.solioBox, s, m))}${stepAck}${notes((m.notes || []).map(h), m.id === 'home-leftout' ? ' lo' : '')}${link}${done}${homeRows(m)}${vnote}${acts(actions.map((a) => ({ ...a })), `${vlink}${hintOf(m, acct)}${gcancel(acct)}`)}</div>`;
-  const map = {}; for (const a of m.actions) map[a.id] = a; if (m.googleStep) map['google-ack'] = { id: 'google-ack' }; for (const x of links) map[x.to] = { id: x.to, to: x.to }; if (r?.act) map[r.act.id] = r.act;
+  // 차례: 상태 낱말 → 큰 문장 → 마지막 백업 시각(가장 크게) → 알림 → 할 일 → 고리 → 확인서 줄
+  const hero = heroOf(m);
+  const rows = homeRows(m, hero).replace(/<\/div>$/, `${aiRow}</div>`);
+  const html = `<div class="in">${kick(h(m.kick))}${say(h(m.title))}${hero ? heroHtml(hero) : ''}${then(h(m.sub))}${box(m.box)}${box(solioBoxOf(acct?.solioBox, s, m))}${stepAck}${notes((m.notes || []).map(h), m.id === 'home-leftout' ? ' lo' : '')}${done}${vnote}${acts(actions.map((a) => ({ ...a })), `${vlink}${hintOf(m, acct)}${gcancel(acct)}`)}${link}${rows || (aiRow ? `<div class="rows rise i4">${aiRow}</div>` : '')}</div>`;
+  const map = {}; for (const a of list) map[a.id] = a; if (m.googleStep) map['google-ack'] = { id: 'google-ack' }; for (const x of links) map[x.to] = { id: x.to, to: x.to }; if (r?.act) map[r.act.id] = r.act;
+  if (aiRow) map['ai-work'] = { id: 'ai-work', to: 'ai-work' };
   if (m.hintAct) map[m.hintAct.id] = { id: m.hintAct.id };
   if (m.vaultLink) map[m.vaultLink.id] = { id: m.vaultLink.id, to: m.vaultLink.to };
-  return { kind: 'home', tone: m.tone, here: '백업·복구', top: [{ id: 'drawer', label: '설정' }], html, acts: map };
+  return { kind: 'home', tone: m.tone, here: '백업 상태', top: [{ id: 'drawer', label: '설정' }], html, acts: map };
 }
 
 /* ── 첫 시작 ───────────────────────────────── */
@@ -208,7 +233,7 @@ function start1(s, acct, now, fake) {
     ${denied}${full || notes(['<b>SYNK도 백업 내용을 열 수 없습니다.</b> 여는 열쇠는 내 Google 계정에만 맡깁니다.', '그래서 Google 계정에 들어갈 수 있는 사람은 백업도 열 수 있습니다. <b>Google 2단계 인증을 켜 두세요.</b>'])}
     ${acts([{ id: 'google', label: signing ? '브라우저에서 계속해 주세요' : limit ? '다시 시작' : 'Google로 시작', kind: 'main', icon: 'google', disabled: signing || revoking }], `<span class="hint">${h(hint)}</span>${revoking ? '' : gcancel(acct)}<p class="alt"><span>Google 계정에 들어갈 수 없나요?</span><button class="lnk sm" type="button" data-act="code-in">복구 코드로 되살리기</button></p>`)}
     <p class="foot rise i6">${h(EX.telemetry)}</p></div>`;
-  return { kind: 'home', tone: 'setup', here: '백업·복구', top: [], html, acts: { google: { id: 'google', call: 'signInGoogle', signin: true }, 'code-in': { id: 'code-in', to: 'code-open' } } };
+  return { kind: 'home', tone: 'setup', here: '시작하기', top: [], html, acts: { google: { id: 'google', call: 'signInGoogle', signin: true }, 'code-in': { id: 'code-in', to: 'code-open' } } };
 }
 
 function start2Example() {
