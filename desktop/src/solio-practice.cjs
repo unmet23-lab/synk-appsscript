@@ -163,6 +163,60 @@ function interpret(text,unit,manual){
   const qty=conflict||mismatch?null:typed?manual:single?amounts[0].n:null;
   return {dates,changes,partialDate,monthOnly,budget,qty,mismatch,ambiguous:uncertain||amounts.length>0};
 }
+// Resolve the purpose before letting a count become a new offer. Keep policy
+// questions and an explicitly separate order distinct from a pending request.
+function intent(raw){
+  // Keep the boundary of the numeral 한. Quantity changes still need 한개,
+  // but 주문 한 개 alone must not turn into the past participle 주문한.
+  let s=raw.normalize('NFKC')
+    .replace(/(결제|예약|구매|주문|의뢰|신청|입금|접수)\s+한\s*(?=번|달|개|건|회|명|시간|주|분|장|편)/gu,'$1#한')
+    .replace(/\s+/gu,'');
+  s=s.replace(/(?:지난번|이전|예전|저번)(?:건|주문)(?:은|을)?(?:취소|환불)(?:했고|됐고|완료했고)[,.]?(?=(?:이번에)?새로)/gu,'');
+  const policy=/(?:취소|환불)(?:및|와|과|\/|·)?(?:취소|환불)?(?:가능기한|수수료|규정|정책|기준|약관|위약금|규칙|(?:하면|할경우)(?=[^.!?]{0,20}(?:규정|기한|얼마|위약금|수수료|비용|공제|기간|어떻게|언제|불이익|전액|패널티|페널티)))/gu;
+  const previousOffer=/(?:기존|지난번|이전|보내주|받은|발급한|주셨)[^?!.]{0,28}견적|견적(?:의|을)?(?:취소|환불)(?:수수료|위약금)/u.test(s);
+  const freshQuote=/견적|새로주문|신규주문/u.test(s)&&!previousOffer&&!/이미|지난번|받은|기존|발급한|보내주/u.test(s);
+  let asksPolicy=false;
+  s=s.replace(policy,(phrase,start,full)=>{
+    const rest=full.slice(start+phrase.length);
+    // Capture the speaker's request before dropping the policy phrase.
+    // "처리되나요" asks about the rule, "처리해 주실 수 있나요" asks the seller to act.
+    const action=rest.match(/^(?:대로|에?따라(?:서)?|에?맞게|에?맞춰(?:서)?|기준으로|(?:을|를)?(?:적용해(?:서)?|빼고|제외하고|공제하고|확인(?:했고|했으니|했습니다[,.]?|했어요[,.]?|하고)))(?:바로|지금|우선|그대로|즉시)?((?:결제|카드|입금)?취소|환불)?(?:처리|진행)?(?:해주|해주세요|해줘|부탁|요청|바랍니다|바랄게요)/u);
+    if(action)return action[1]||phrase.slice(0,2);
+    asksPolicy=true;
+    return '';
+  });
+  // With -게, tense belongs to the following verb. Only suppress the
+  // discrepancy signal for prospective terms, never a completed charge.
+  const termsQuestion=/(?:총액|수량|상품|가격|금액|내용)(?:이|가)?(?:달라지(?:면|나요|나|는지|는건가|는거(?:예요|에요|죠|지요|야|니|냐|겠)|죠|겠)|달라집니까|달라질|달라진다면|달라져(?:도|서도)|다르(?:면|다면|죠|나요|나|겠|거나)|다릅니까|다를|다른가|틀리(?:면|다면|나요)|틀릴|(?:다르게|달라지게)(?=(?:(?:책정|적용|산정|계산|결정|변경)?(?:되(?:나요|는지|는건가요|죠)|될까요|됩니까)|나오(?:나요|는지|는건가요|죠)|나올까요|나옵니까)))/gu;
+  const whyDifference=/(?:왜|어째서)(?:총액|수량|상품|가격|금액|내용)(?:이|가)?(?:다르|다릅|달라|틀)|(?:총액|수량|상품|가격|금액|내용)(?:이|가)?(?:왜|어째서)(?:다르|다릅|달라|틀)/u.test(s);
+  // Even a conditional price question about a previous transaction isn't
+  // permission to issue a new quote. Never preempt an explicit request.
+  const repair=/수리(?:문의|견적|의뢰|비용|가격|가능)/u.test(s)&&!/(?:수리|접수|결제|구매)(?:후|완료|했|받|맡)|다시|또고장/u.test(s);
+  const priorTerms=previousOffer||(!repair&&/구매한(?!도)/u.test(s))||/받은|이미|청구된|(?:주문|의뢰|예약|접수|신청|결제|입금)한(?!도)|기존|지난번|저번|보내주|발급한|주셨|주문했던|구매했던/u.test(s);
+  const priorQuestion=priorTerms&&termsQuestion.test(s);
+  s=s.replace(termsQuestion,'');
+  s=s.replace(/부품(?:을)?바꾸기전에|(?:작업|제작|납품)(?:후에?|뒤에?)(?:문구|내용|사진|글)(?:를|을)?(?:직접)?바꿀수있/gu,'');
+  const hits=[];
+  const add=(tag,re)=>{if(re.test(s)&&!hits.includes(tag))hits.push(tag)};
+  add('refund',/환불|환급|카드취소|결제취소|돈돌려|입금취소/u);
+  add('cancel',/취소|철회|해지|예약빼|그만둘|주문안할|없던걸로/u);
+  add('receipt',/영수증|거래명세|세금계산서|증빙|재발급|현금영수/u);
+  add('status',/진행상|진척|진행률|어디까지|현황|언제오|언제도착|언제쯤되|아직안|배송조회|배송(?:이)?(?:됐|되었|완료|시작|중|언제|출발|보내)|언제받|도착했|보내셨|이미신청|(?:주문|의뢰|예약|접수|신청|결제|입금)(?:한(?!도)|해놓|드렸|해뒀|내역)|송장|입금확인|결제했|결제완료|주문했|발송됐|왔나요|예약했|접수됐/u);
+  if(!repair)add('status',/구매한/u);
+  add('balance',/잔금|잔액|정산해|미수금|나머지금|남은(?:결제|대금|금액|돈)|(?:선입금|선금|예약금|계약금|입금)(?:은|을|만)?(?:이미|먼저)?(?:보냈|드렸|했|완료|송금)/u);
+  if(whyDifference)hits.push('issue');
+  if(!repair)add('issue',/파손|망가|불량|찌그러|깨졌|깨져|훼손|불만|불편했|문제있|오배송|누락|잘못왔|잘못됐|항의|분실|고장났|못받았|반품|교환해|(?:배송|응답|답장|발송|처리)(?:이|가)?(?:늦|지연)|(?:연락|답변|답장)(?:이|을)?(?:없|안)|(?:주문|제품|상품|수량|옵션)(?:이|가)?빠졌|(?:총액|수량|상품|가격|금액|내용)(?:이|가)?(?:다르|다릅|틀|잘못|달라)|문제가있|이상해요|불편해|불쾌|실망했|받지못/u);
+  add('product',/말고|아니라|다른(?:상|제|품|것|종류|메뉴|서비스)|다른걸로|교체해|필요없|빼고대신|대신에|(?:품목|상품|제품|메뉴)(?:을|를)?(?:바꾸|변경|교체)/u);
+  add('quantity',/(?:수량|개수|갯수|분량)(?:을|를|만)?(?:추가|변경|바꾸|늘|줄|수정)|(?:하나|한개|한번|둘|두개|[0-9]+[가-힣]{0,3})더추가|하나더|(?:하나|한개|한장|한건|한편)(?:만)?(?:빼|더|덜)|줄이고|추가요(?!금|청)|줄일|줄여|늘려|늘릴|추가할게/u);
+  if(!hits.includes('product')&&!hits.includes('quantity'))add('change',/변경|바꾸|바꿔|바꿀|바꾼|(?:일정|기한|납기|예약|날짜|시간)(?:을|를)?(?:옮|미루|조정|당기|늦추)|미뤄|연기해|재견적|정정|고쳐|추가주문/u);
+  // A policy question and a change of terms together require review.
+  // A separate price request may include a general policy question.
+  if(asksPolicy)return hits.length||previousOffer||priorQuestion?'other':freshQuote?'new':'policy';
+  if(!hits.length)return priorQuestion?'other':'new';
+  const needsStatus=/진행상|진척|진행률|어디까지|현황|언제|도착|배송조회|배송됐|발송됐|송장|입금확인|보내셨|(?<!다르게나)(?<!달라지게나)왔나요|접수됐/u.test(s);
+  const keys=hits.filter(k=>!(k==='status'&&(hits.length>1||priorQuestion)&&!needsStatus||k==='cancel'&&hits.includes('refund')&&/(?:카드|결제|입금)취소/u.test(s)));
+  return keys.length===1?keys[0]:'other';
+}
 function quote(cmd){
   exact(cmd,['op','brand','industry','product','price','qty','unit','tone','terms','inquiry']);
   const brand=line(cmd.brand,64),product=line(cmd.product,64),industry=line(cmd.industry,64);
@@ -176,6 +230,14 @@ function quote(cmd){
   const flags=[],questions=[];
   const warn=(message,prompt)=>{flags.push(message);if(prompt&&!questions.includes(prompt))questions.push(prompt)};
   const unit=chosen||type?.unit||'';
+  const kind=intent(inquiry);
+  const copy=require('./solio-journey-text.cjs');
+  const label=copy[kind];
+  if(kind!=='new'){
+    const reply=copy.reply[kind];
+    return {kind,label,industry:industry||type?.industry||'',unit,qty:null,price,total:null,date:'',revisions:null,
+      flags:[kind==='policy'?copy.policyNote:copy.guard],questions:[reply],ready:false,quote:reply,reply,intro:''};
+  }
   const {dates,changes,partialDate,monthOnly,budget,qty,mismatch,ambiguous}=interpret(inquiry,unit,cmd.qty);
   const date=!partialDate&&dates.size===1&&day([...dates][0])?[...dates][0]:'';
   const revisions=changes.size===1&&[...changes][0]<=100?[...changes][0]:null;
@@ -197,10 +259,17 @@ function quote(cmd){
   const conditions=[date?fill(t.date,data):'',revisions!==null?fill(t.revisions,data):'',ready&&terms?fill(t.neutralTerms,data):''].filter(Boolean);
   const clarification=questions.join(' ');
   const answer=ready?fill(brand?t[tone==='plain'?'reply':tone]:t.noReply,data):'';
-  return {industry:industry||type?.industry||'',unit,qty,price,total,date,revisions,questions,flags,ready,
+  return {kind,label,industry:industry||type?.industry||'',unit,qty,price,total,date,revisions,questions,flags,ready,
     quote:ready?[fill(brand?t.quote:t.unbranded,data),...conditions].join('\n'):clarification,
     reply:[answer,...conditions,clarification].filter(Boolean).join('\n'),
     intro:ready?fill(brand?t.intro:t.noIntro,data):clarification};
 }
-module.exports={parse,quote,check,exact,line,measure,one,toneOK,day};
+// A manual replacement is allowed only when an explicit count in the
+// inquiry agrees. The plain quote path still supports confirmed totals.
+function editMatches(cmd,unit){
+  const raw=line(cmd.inquiry,1200,true);
+  const auto=interpret(raw,unit,null);
+  return (!auto.ambiguous||auto.qty===cmd.qty)&&!auto.mismatch&&!auto.budget;
+}
+module.exports={parse,quote,check,exact,line,measure,one,toneOK,day,editMatches};
 

@@ -5,6 +5,7 @@ const {randomBytes}=require('node:crypto');
 const C=require('./solio-design-common.cjs');
 const {readCanonFile}=require('./solio-canon.cjs');
 const {check,exact,line,measure,one,toneOK,day}=require('./solio-practice.cjs');
+const J=require('./solio-journey.cjs');
 const key=()=>randomBytes(16).toString('hex');
 const digest=v=>C.sha256Hex(JSON.stringify(v));
 const cap=2000000;
@@ -28,7 +29,7 @@ function validate(body,owner){
   check(body.owner===owner&&identifier(body.rev)&&Array.isArray(body.orders)&&body.orders.length<=32);
   const ids=new Set();
   for(const o of body.orders){
-    exact(o,['ref','basis','preference','tasks','period']);
+    exact(o,['ref','basis','preference','tasks','period',...Object.hasOwn(o,'journey')?['journey']:[]]);
     check(hex(o.ref)&&!ids.has(o.ref)&&Array.isArray(o.tasks)&&o.tasks.length<=300);
     ids.add(o.ref);
     exact(o.period,['month','completed','samples','savedMinutes']);
@@ -43,6 +44,7 @@ function validate(body,owner){
       check(identifier(task.id)&&!ids.has(task.id)&&clean(task.title,64)&&day(task.due)&&kind(task.kind));
       ids.add(task.id);
     }
+    J.validate(o,clean);
   }
   return body;
 }
@@ -81,7 +83,7 @@ function report(o,basis,rev,today){
     .map(({id,title,kind,due})=>({id,title,kind,due,stage:due<today?'overdue':due===today?'today':
       Date.parse(due)-Date.parse(today)<=3*86400000?'soon':'later'}));
   const changed=!!o.preference&&o.basis!==basis;
-  return {rev,today,tasks,changed,preference:changed?null:o.preference,...o.period};
+  return {rev,today,tasks,changed,preference:changed?null:o.preference,...o.period,...J.report(o,today)};
 }
 function apply(o,c,today,basis){
   const fields=keys=>exact(c,['op','orderRef','rev',...keys]);
@@ -101,6 +103,7 @@ function apply(o,c,today,basis){
       const close=c.op==='finish';
       fields(close?['id','before','after']:['id']);
       const i=o.tasks.findIndex(t=>t.id===c.id);check(i!==-1,'STALE');
+      J.finish(o,c,today);
       if(!close)o.tasks.splice(i,1);
       else{
         check(minutes(c.before,c.after));
@@ -115,10 +118,35 @@ function apply(o,c,today,basis){
     default:check(false);
   }
 }
+// An erase ticket pins the first confirmation to this generation of the file.
+// Corrupt data is recoverable through explicit reset without parsing the body.
+async function eraseTicket(file,owner){
+  let fh;
+  try{
+    fh=await fs.open(file,'r');
+    const st=await fh.stat({bigint:true});
+    check(st.isFile(),'CORRUPT');
+    const tag=[st.ino,st.size,st.mtimeNs,st.ctimeNs].map(String);
+    if(st.size<=BigInt(cap)){
+      const bytes=Buffer.alloc(Number(st.size));
+      const {bytesRead}=await fh.read(bytes,0,bytes.length,0);
+      check(bytesRead===bytes.length,'STALE');
+      tag.push(C.sha256Hex(bytes.toString('base64')));
+    }
+    return digest(['erase',owner,tag]);
+  }catch(e){
+    if(e.code==='ENOENT')return digest(['erase',owner,'empty']);
+    throw e;
+  }finally{await fh?.close()}
+}
 async function deskStore({cmd,who,userData,stable,snap,verify,now=Date.now}){
   check(userData&&stable(),'ACCOUNT_CHANGED');
-  const erase=cmd.op==='erase',owner=who.subjectHash;
-  if(erase){exact(cmd,['op','confirm']);check(cmd.confirm===true,'CONSENT')}
+  const erase=cmd.op==='erase'||cmd.op==='planErase',owner=who.subjectHash;
+  if(cmd.op==='planErase')exact(cmd,['op']);
+  else if(erase){
+    exact(cmd,cmd.scope==='allCases'?['op','confirm','scope','ticket']:['op','confirm']);
+    check(cmd.confirm===true,'CONSENT');
+  }
   else{
     check(hex(cmd.orderRef)&&snap.expectedVersion>0,'NOT_READY');
     if(cmd.op==='list')exact(cmd,['op','orderRef']);
@@ -129,6 +157,13 @@ async function deskStore({cmd,who,userData,stable,snap,verify,now=Date.now}){
     if(erase){
       await C.assertNotSymlink(file,{checkParentsUpTo:root});
       check(stable(),'ACCOUNT_CHANGED');
+      if(cmd.op==='planErase')return {ticket:await eraseTicket(file,owner)};
+      if(cmd.scope==='allCases'){
+        check(hex(cmd.ticket)&&cmd.ticket===await eraseTicket(file,owner),'STALE');
+      }else{
+        const current=await read(file,root,owner);
+        check(!current.orders.some(o=>o.journey?.book.length),'CONSENT');
+      }
       const body={owner,rev:key(),orders:[]};
       await C.writeJson(file,{body,checksum:digest(body)},root,{checkpoint:stable});
       return {erased:true};
@@ -144,7 +179,11 @@ async function deskStore({cmd,who,userData,stable,snap,verify,now=Date.now}){
     if(order.period.month!==today.slice(0,7))order.period=monthFor(today);
     if(cmd.op!=='list'){
       check(cmd.rev===b.rev,'STALE');
-      check(b.orders.length<=32,'FULL');apply(order,cmd,today,basis);
+      check(b.orders.length<=32,'FULL');
+      if(cmd.op.endsWith('Case')){
+        const reply=J.apply(order,cmd,{basis,today,key,clean,owner});
+        if(reply)return reply;
+      }else apply(order,cmd,today,basis);
       b.rev=key();validate(b,owner);
       const doc={body:b,checksum:digest(b)};
       check(Buffer.byteLength(JSON.stringify(doc,null,2))+1<=cap,'FULL');

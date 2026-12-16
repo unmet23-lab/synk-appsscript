@@ -81,11 +81,12 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,user
       const O=require('./solio-practice-store.cjs');
       try{
         if(cmd.op==='parse'||cmd.op==='quote')return {ok:true,desk:P[cmd.op](cmd)};
-        if(cmd.op==='erase'){
+        if(cmd.op==='erase'||cmd.op==='planErase'){
           const desk=await O.deskStore({cmd,who,userData,stable,now});
           return stable()?{ok:true,desk}:bad('ACCOUNT_CHANGED');
         }
-        P.check(['list','learn','forget','add','finish','remove'].includes(cmd.op));
+        P.check(['list','learn','forget','add','finish','remove',
+          'planCase','saveCase','markCase','undoCase','deleteCase','exportCase','restoreCase'].includes(cmd.op));
         const verify=async()=>{
           P.check(stable(),'ACCOUNT_CHANGED');
           const state=await run({action:'state',stamp,version},true);
@@ -103,7 +104,7 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,user
       }catch(err){
         if(!stable())return bad('ACCOUNT_CHANGED');
         const known=['SIGN_IN_REQUIRED','LOGIN','ACCOUNT_CHANGED','SECRET_DETECTED','CONSENT','VERSION_CONFLICT','STALE',
-          'VALUE','CORRUPT','FULL','NOT_READY','BUSY'];
+          'VALUE','CORRUPT','FULL','NOT_READY','BUSY','DUPLICATE','MISSING','BALANCE','BACKUP'];
         return bad(known.includes(err?.code)?err.code:'UNAVAILABLE');
       }
     }

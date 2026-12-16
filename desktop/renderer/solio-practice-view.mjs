@@ -1,3 +1,5 @@
+import { mountExamples, mountJourney } from './solio-journey-view.mjs';
+
 const PRACTICE_CSS = `#solio-starter [data-desk],#portal-entry .room-design #solio-starter [data-desk]{min-width:0;max-width:100%;word-break:keep-all;overflow-wrap:anywhere}
 #solio-starter details.sst-desk-fold,#portal-entry .room-design #solio-starter details.sst-desk-fold{padding:0;background:var(--st-sub);border:1px solid var(--st-bd)}
 #solio-starter details.sst-desk-fold>summary,#portal-entry .room-design #solio-starter details.sst-desk-fold>summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;margin:0;padding:8px 10px;cursor:pointer;user-select:none;font-weight:600;list-style:none;background:var(--st-sub);color:var(--st-fg)}
@@ -1259,8 +1261,10 @@ export function createEraseDesk({ doc, api, get, onErased } = {}) {
     return { mount() {}, sync() {}, reset() {}, dispose() {} };
   }
 
+  const isEraseTicket = (v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+
   let root = null, chk1 = null, step1Btn = null, step2Wrap = null, chk2 = null, confirmBtn = null, cancelBtn = null, noteEl = null;
-  let curStamp = '', curVer, host = null, epoch = 0, reqSeq = 0, busy = false, step2Open = false;
+  let curStamp = '', curVer, host = null, epoch = 0, reqSeq = 0, busy = false, step2Open = false, eraseTicket = '';
 
   const readState = () => (typeof get === 'function' ? get() || {} : {});
 
@@ -1274,18 +1278,35 @@ export function createEraseDesk({ doc, api, get, onErased } = {}) {
 
   function closeStep2() {
     step2Open = false;
+    eraseTicket = '';
     if (chk2) chk2.checked = false;
     if (step2Wrap) step2Wrap.hidden = true;
   }
 
   function syncControls(st = readState()) {
     const dis = Boolean(!st.active || !st.stamp || !st.visible || st.locked || busy);
+    const ready2 = step2Open && isEraseTicket(eraseTicket);
     if (chk1) chk1.disabled = dis;
     if (step1Btn) step1Btn.disabled = dis;
-    if (chk2) chk2.disabled = dis || !step2Open;
-    if (confirmBtn) confirmBtn.disabled = dis || !step2Open;
-    if (cancelBtn) cancelBtn.disabled = !st.active || (!step2Open && !busy);
-    if (step2Wrap) step2Wrap.hidden = !step2Open;
+    if (chk2) chk2.disabled = dis || !ready2;
+    if (confirmBtn) confirmBtn.disabled = dis || !ready2;
+    if (cancelBtn) cancelBtn.disabled = !st.active || (!ready2 && !busy);
+    if (step2Wrap) step2Wrap.hidden = !ready2;
+  }
+
+  function failErase(res, after) {
+    closeStep2();
+    if (!res?.ok && isFatalDeskCode(res?.code)) {
+      reset();
+      return;
+    }
+    if (res?.transient || res?.ok || res?.code === 'STALE' || res?.code === 'VERSION_CONFLICT') {
+      paidReloadByApi.get(api)?.();
+    }
+    const base = mapDeskError(res?.code, 'erase');
+    const guide = '처음부터 다시 확인한 뒤 진행해 주세요.';
+    setNote('err', base ? (base.includes('처음부터') ? base : `${base} ${guide}`) : guide);
+    syncControls(after);
   }
 
   function build() {
@@ -1305,7 +1326,7 @@ export function createEraseDesk({ doc, api, get, onErased } = {}) {
         doc,
         'p',
         'sdz-note',
-        '환불 이후에도 로그인한 본인이 이 기기에 저장한 모든 주문의 기억 기준, 할 일, 월간 기록만 삭제할 수 있습니다. 사업 정보와 결제 원거래 기록은 바뀌지 않습니다.',
+        '환불 이후에도 로그인한 본인이 이 기기에 저장한 모든 주문의 기억 기준, 할 일, 고객 코드별 거래, 변경 전 사본, 완료 집계와 월간 기록만 복구할 수 없게 삭제할 수 있습니다. 지우기 전에 필요한 거래는 먼저 백업해 두시기를 권장하며 사업 정보와 결제 원거래 기록은 바뀌지 않습니다.',
       ),
     );
 
@@ -1319,7 +1340,7 @@ export function createEraseDesk({ doc, api, get, onErased } = {}) {
     chk1.setAttribute('id', c1Id);
     chk1.setAttribute('data-desk', 'erase-check-1');
     c1Row.appendChild(chk1);
-    c1Row.appendChild(el(doc, 'span', '', '이 기기에 저장된 본인 계정의 모든 주문 기준, 할 일, 월간 기록을 초기화하며 사업 정보와 원거래는 유지됨을 확인했습니다.'));
+    c1Row.appendChild(el(doc, 'span', '', '이 기기에 저장된 본인 계정의 모든 주문 기준, 할 일, 고객 코드별 거래, 변경 전 사본, 완료 집계와 월간 기록을 복구할 수 없게 초기화하며 백업 권장 안내와 사업 정보 및 원거래가 유지됨을 확인했습니다.'));
     body.appendChild(c1Row);
 
     const row1 = el(doc, 'div', 'sdz-actions');
@@ -1344,7 +1365,7 @@ export function createEraseDesk({ doc, api, get, onErased } = {}) {
     chk2.setAttribute('id', c2Id);
     chk2.setAttribute('data-desk', 'erase-check-2');
     c2Row.appendChild(chk2);
-    c2Row.appendChild(el(doc, 'span', '', '삭제한 기기 보조 기록은 되돌릴 수 없음을 두 번째로 확인했으며 지금 초기화를 실행합니다.'));
+    c2Row.appendChild(el(doc, 'span', '', '고객 코드별 거래, 변경 전 사본, 완료 집계를 포함해 삭제한 기기 보조 기록은 복구할 수 없고 되돌릴 수 없음을 두 번째로 확인했으며 지금 초기화를 실행합니다.'));
     step2Wrap.appendChild(c2Row);
 
     const row2 = el(doc, 'div', 'sdz-actions');
@@ -1373,21 +1394,70 @@ export function createEraseDesk({ doc, api, get, onErased } = {}) {
     box.appendChild(body);
 
     chk1.addEventListener('change', () => {
-      if (!chk1.checked) closeStep2();
+      if (!chk1.checked) {
+        if (busy && !step2Open) {
+          reqSeq += 1;
+          busy = false;
+        }
+        closeStep2();
+      }
       setNote('', '');
       syncControls();
     });
 
-    step1Btn.addEventListener('click', () => {
+    step1Btn.addEventListener('click', async () => {
       const st = readState();
       if (busy || !st.active || !st.stamp || !st.visible || st.locked) return;
       if (!chk1.checked) {
+        closeStep2();
         setNote('err', '먼저 첫 번째 확인 안내에 체크한 뒤 눌러 주세요.');
+        syncControls(st);
         return;
       }
-      step2Open = true;
-      setNote('', '아래 두 번째 최종 확인에 체크한 뒤 초기화 최종 실행을 눌러 주세요.');
+      closeStep2();
+      const myEpoch = epoch;
+      const mySeq = ++reqSeq;
+      const reqStamp = st.stamp;
+      const reqVer = st.version;
+      busy = true;
+      setNote('', '초기화 대상을 확인하고 있습니다.');
       syncControls(st);
+
+      const res = await callDesk(api, {
+        stamp: reqStamp,
+        version: reqVer,
+        cmd: { op: 'planErase' },
+      });
+
+      if (myEpoch !== epoch || mySeq !== reqSeq) return;
+      busy = false;
+      const after = readState();
+      if (!after.stamp || after.stamp !== reqStamp) {
+        reset();
+        return;
+      }
+      if (!after.active || !after.visible || after.version !== reqVer) {
+        closeStep2();
+        sync();
+        return;
+      }
+      if (after.locked || !chk1 || !chk1.checked) {
+        closeStep2();
+        if (!after.locked) setNote('err', '먼저 첫 번째 확인 안내에 체크한 뒤 눌러 주세요.');
+        else setNote('', '');
+        syncControls(after);
+        return;
+      }
+      const ticket = res?.desk?.ticket;
+      if (!res?.ok || !isEraseTicket(ticket)) {
+        failErase(res, after);
+        return;
+      }
+      eraseTicket = ticket;
+      step2Open = true;
+      if (chk2) chk2.checked = false;
+      setNote('', '아래 두 번째 최종 확인에 체크한 뒤 초기화 최종 실행을 눌러 주세요.');
+      syncControls(after);
     });
 
     cancelBtn.addEventListener('click', () => {
@@ -1408,10 +1478,19 @@ export function createEraseDesk({ doc, api, get, onErased } = {}) {
     confirmBtn.addEventListener('click', async () => {
       const st = readState();
       if (busy || !step2Open || !st.active || !st.stamp || !st.visible || st.locked) return;
-      if (!chk1.checked || !chk2.checked) {
-        setNote('err', '두 가지 확인 항목에 모두 체크한 뒤 초기화 최종 실행을 눌러 주세요.');
+      if (!isEraseTicket(eraseTicket)) {
+        closeStep2();
+        setNote('err', '초기화 확인 정보가 없습니다. 처음부터 다시 확인한 뒤 진행해 주세요.');
+        syncControls(st);
         return;
       }
+      if (!chk1.checked || !chk2.checked) {
+        if (!chk1.checked) closeStep2();
+        setNote('err', '두 가지 확인 항목에 모두 체크한 뒤 초기화 최종 실행을 눌러 주세요.');
+        syncControls(st);
+        return;
+      }
+      const ticket = eraseTicket;
       const myEpoch = epoch;
       const mySeq = ++reqSeq;
       const reqStamp = st.stamp;
@@ -1423,7 +1502,7 @@ export function createEraseDesk({ doc, api, get, onErased } = {}) {
       const res = await callDesk(api, {
         stamp: reqStamp,
         version: reqVer,
-        cmd: { op: 'erase', confirm: true },
+        cmd: { op: 'erase', confirm: true, scope: 'allCases', ticket },
       });
 
       if (myEpoch !== epoch || mySeq !== reqSeq) return;
@@ -1434,22 +1513,17 @@ export function createEraseDesk({ doc, api, get, onErased } = {}) {
         return;
       }
       if (!after.active || !after.visible || after.version !== reqVer) {
+        closeStep2();
         sync();
         return;
       }
-      if (!res.ok || res.desk?.erased !== true) {
-        if (!res.ok && isFatalDeskCode(res.code)) {
-          reset();
-          return;
-        }
-        if (res.transient || res.ok) paidReloadByApi.get(api)?.();
-        setNote('err', mapDeskError(res.code, 'erase'));
-        syncControls(after);
+      if (!res?.ok || res.desk?.erased !== true) {
+        failErase(res, after);
         return;
       }
-      chk1.checked = false;
+      if (chk1) chk1.checked = false;
       closeStep2();
-      setNote('ok', '이 기기에 저장된 모든 주문의 기억 기준, 할 일, 월간 기록을 삭제하고 화면을 갱신했습니다.');
+      setNote('ok', '이 기기에 저장된 모든 주문의 기억 기준, 할 일, 고객 코드별 거래, 변경 전 사본, 완료 집계와 월간 기록을 삭제하고 화면을 갱신했습니다.');
       onErased?.();
       syncControls(after);
     });
@@ -1462,6 +1536,7 @@ export function createEraseDesk({ doc, api, get, onErased } = {}) {
     reqSeq += 1;
     busy = false;
     step2Open = false;
+    eraseTicket = '';
     curStamp = '';
     curVer = undefined;
     detachNode(root);
@@ -1534,7 +1609,7 @@ export function createTrialDesk({ doc, api, get } = {}) {
   }
 
   let root = null, host = null, curStamp = '', curVer, epoch = 0, reqSeq = 0, busy = false;
-  let controls = [], runBtn = null, cancelBtn = null, guardBtn = null;
+  let controls = [], runBtn = null, cancelBtn = null, guardBtn = null, examplesCtl = null;
 
   const readState = () => (typeof get === 'function' ? get() || {} : {});
   const canShow = (st) => Boolean(st && st.stamp && (st.phase === 'closed' || st.phase === 'offer'));
@@ -1700,6 +1775,10 @@ export function createTrialDesk({ doc, api, get } = {}) {
     resultEl.setAttribute('aria-live', 'polite');
     resultEl.appendChild(el(doc, 'p', 'sdz-note sst-fb', '업종과 단위를 확인한 뒤 견적 미리보기를 눌러 결과를 확인해 주세요.'));
     box.appendChild(resultEl);
+
+    const examplesHost = el(doc, 'div');
+    examplesHost.setAttribute('data-desk', 'free-examples-host');
+    box.appendChild(examplesHost);
 
     const invalidate = () => {
       if (busy) {
@@ -1879,15 +1958,84 @@ export function createTrialDesk({ doc, api, get } = {}) {
       resultEl.appendChild(el(doc, 'p', 'sdz-note sst-fb', NEON_COPY.inquiryDraft.guide));
     });
 
-    curStamp = st.stamp;
+    const myStamp = st.stamp;
+    const myVer = st.version;
+    curStamp = myStamp;
+    curVer = myVer;
     root = box;
     controls = [fInd.sel, fMeasure.inp, fProd.inp, fPrice.inp, fQty.inp, fBrand.inp, unitFocusBtn];
+    const isTrialLive = () => {
+      const cur = readState();
+      return Boolean(
+        myEpoch === epoch &&
+        root === box &&
+        cur &&
+        cur.active &&
+        canShow(cur) &&
+        cur.stamp === myStamp &&
+        cur.version === myVer &&
+        curStamp === myStamp &&
+        curVer === myVer,
+      );
+    };
+    examplesCtl = mountExamples({
+      doc,
+      host: examplesHost,
+      live: isTrialLive,
+      sources: [fInd.sel, fMeasure.inp, fProd.inp, fPrice.inp, fQty.inp, fBrand.inp],
+      fields: () => {
+        const indChk = checkNameInput(fInd.sel.value, true, '업종');
+        const bChk = checkNameInput(fBrand.inp.value, true, '상호');
+        const pChk = checkNameInput(fProd.inp.value, false, '상품명');
+        const mChk = checkUnitInput(fMeasure.inp.value, true);
+        const uVal = parseStrictInt(fPrice.inp.value, 1000000000);
+        const rawQty = String(fQty.inp.value ?? '').trim();
+        const qVal = rawQty ? parseStrictInt(rawQty, 1000) : null;
+        if (!indChk.ok || !bChk.ok || !pChk.ok || !mChk.ok || uVal === null || (rawQty && qVal === null)) {
+          return null;
+        }
+        return {
+          op: 'quote',
+          industry: indChk.val,
+          brand: bChk.val,
+          product: pChk.val,
+          price: uVal,
+          unit: mChk.val,
+          qty: qVal,
+          terms: '',
+          tone: 'polite',
+          inquiry: '',
+        };
+      },
+      ask: async (cmd) => {
+        if (!isTrialLive()) return { ok: false, code: 'ACCOUNT_CHANGED', transient: false };
+        if (!cmd || typeof cmd !== 'object' || Array.isArray(cmd)) {
+          return { ok: false, code: 'VALUE', transient: false };
+        }
+        const res = await callDesk(api, {
+          stamp: myStamp,
+          version: myVer,
+          cmd: { ...cmd },
+        });
+        if (!isTrialLive()) {
+          sync();
+          return { ok: false, code: 'ACCOUNT_CHANGED', transient: false };
+        }
+        if (!res.ok && isFatalDeskCode(res.code)) {
+          reset();
+          return { ok: false, code: res.code, transient: false };
+        }
+        return res;
+      },
+    });
   }
 
   function reset() {
     epoch += 1;
     reqSeq += 1;
     busy = false;
+    const prevExamples = examplesCtl;
+    examplesCtl = null;
     detachNode(root);
     curStamp = '';
     root = null;
@@ -1896,6 +2044,7 @@ export function createTrialDesk({ doc, api, get } = {}) {
     cancelBtn = null;
     guardBtn = null;
     curVer = undefined;
+    prevExamples?.reset?.();
   }
 
   function mount(container) {
@@ -1922,6 +2071,7 @@ export function createTrialDesk({ doc, api, get } = {}) {
     syncControls(st);
     detachNode(root);
     container.appendChild(root);
+    examplesCtl?.update?.();
   }
 
   function sync() {
@@ -1936,6 +2086,7 @@ export function createTrialDesk({ doc, api, get } = {}) {
       return;
     }
     syncControls(st);
+    examplesCtl?.update?.();
   }
 
   return {
@@ -1959,7 +2110,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
   let quoteBusy = false, deskBusy = '';
   let quoteControls = [], copyButtons = [], boardControls = [];
   let quoteCancelBtn = null, boardCancelBtn = null;
-  let reloadFn = null, eraseHandlerFn = null, paidHost = null;
+  let reloadFn = null, eraseHandlerFn = null, paidHost = null, journeyCtl = null;
   const triggerReload = () => {
     if (reloadFn && paidRoot) reloadFn();
   };
@@ -2020,6 +2171,8 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
     draftSeq += 1;
     quoteBusy = false;
     deskBusy = '';
+    const prevJourney = journeyCtl;
+    journeyCtl = null;
     detachNode(paidRoot);
     paidKey = '';
     paidRoot = null;
@@ -2032,6 +2185,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
     reloadFn = null;
     eraseHandlerFn = null;
     if (paidReloadByApi.get(api) === triggerReload) paidReloadByApi.delete(api);
+    prevJourney?.reset?.();
   }
 
   function build(st) {
@@ -2064,6 +2218,24 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
     const box = el(doc, 'div', 'sst-box');
     box.setAttribute('data-outcome', 'paid');
     box.setAttribute('data-desk', 'paid-panel');
+    const myStamp = st.stamp;
+    const myVer = st.version;
+    const myOrder = st.orderRef;
+    const isPaidLive = () => {
+      const cur = readState();
+      return Boolean(
+        myEpoch === paidEpoch &&
+        paidRoot === box &&
+        paidKey === myKey &&
+        cur &&
+        cur.active &&
+        canShowPaid(cur) &&
+        cur.stamp === myStamp &&
+        cur.version === myVer &&
+        cur.orderRef === myOrder &&
+        makeKey(cur) === myKey,
+      );
+    };
 
     const head = el(doc, 'div', 'sst-line');
     head.appendChild(el(doc, 'strong', '', '내 사업 첫 업무 초안'));
@@ -2237,6 +2409,10 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
     resultEl.setAttribute('aria-live', 'polite');
     box.appendChild(resultEl);
 
+    const journeyHost = el(doc, 'div');
+    journeyHost.setAttribute('data-desk', 'paid-journey-host');
+    box.appendChild(journeyHost);
+
     const renderInitialPendingResult = () => {
       draftSeq += 1;
       copyButtons = [];
@@ -2278,6 +2454,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       resultEl.appendChild(sumLine);
 
       const metaBits = [];
+      if (typeof d.label === 'string' && d.label.trim()) metaBits.push(cleanServerLine(d.label, 48));
       if (unitStr) metaBits.push(`적용 단위 ${unitStr}`);
       if (typeof d.date === 'string' && d.date.trim()) {
         metaBits.push(`요청 희망일 ${cleanServerLine(d.date, 32)} (일정 확정 전 확인 필요)`);
@@ -2383,6 +2560,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
         ['intro', '상품 소개 초안', typeof d.intro === 'string' && d.intro.trim() ? stripBrokenSurrogates(d.intro.trim()) : MISSING, '소개 글 복사'],
       ];
       const unconfirmedDraft =
+        d.ready === false ||
         d.confirmed === false ||
         d.unitConfirmed === false ||
         d.qtyConfirmed === false ||
@@ -2396,6 +2574,12 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
             ? stripBrokenSurrogates(d.clarification.trim())
             : draftEntries[0][2];
         if (clarifyTxt !== MISSING) draftEntries[1][2] = clarifyTxt;
+      }
+      if (unconfirmedDraft && draftEntries[0][2] !== MISSING && draftEntries[0][2] !== draftEntries[1][2]) {
+        const quoteHoldEl = el(doc, 'p', 'sdz-note', draftEntries[0][2]);
+        quoteHoldEl.setAttribute('data-desk', 'quote-hold-note');
+        quoteHoldEl.setAttribute?.('style', 'white-space:pre-line');
+        resultEl.appendChild(quoteHoldEl);
       }
       (unconfirmedDraft ? [draftEntries[1]] : draftEntries).forEach(([kind, title, text, label]) => {
         const built = createCopyCard(doc, {
@@ -2712,6 +2896,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
         reportBadge.textContent = listLoadError ? '조회 실패' : '집계 대기';
         reportDetailEl.appendChild(el(doc, 'p', 'sdz-note sst-fb', msg));
         rebuildBoardControls();
+        if (isPaidLive()) journeyCtl?.update?.();
         return;
       }
 
@@ -2917,6 +3102,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       }
 
       rebuildBoardControls();
+      if (isPaidLive()) journeyCtl?.update?.();
     };
 
     const applyPreferenceIfSafe = (rec) => {
@@ -3058,6 +3244,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
         );
       }
       renderDeskRecordView();
+      return true;
     }
 
     async function mutateDesk(kind, extraCmd) {
@@ -3292,6 +3479,9 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
           clear();
           return;
         }
+        if (res.code === 'STALE' || res.code === 'VERSION_CONFLICT') {
+          loadList(false, true);
+        }
         draftSeq += 1;
         copyButtons = [];
         clearNode(resultEl);
@@ -3487,17 +3677,299 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       fInquiry.area,
       runBtn,
     ];
+    journeyCtl = mountJourney({
+      doc,
+      host: journeyHost,
+      live: isPaidLive,
+      sources: [
+        fInd.sel,
+        fProd.inp,
+        fPrice.inp,
+        fQty.inp,
+        fMeasure.inp,
+        fTone.sel,
+        fBrand.inp,
+        fTerms.inp,
+        fInquiry.area,
+      ],
+      state: () => (isPaidLive() ? deskRecord : null),
+      readQuote: (record) => {
+        if (!isPaidLive() || !record || typeof record !== 'object') return null;
+        const inqChk = checkInquiryInput(
+          String(fInquiry.area.value ?? '').replace(/\r\n|\r|[\u2028\u2029]/g, '\n').replace(/\p{Cf}/gu, ''),
+        );
+        if (!inqChk.ok) return null;
+        const nextProd = cleanServerLine(typeof record.product === 'string' ? record.product : '', 64);
+        const pChk = checkNameInput(nextProd, true, '상품명');
+        const uChk = checkUnitInput(typeof record.unit === 'string' ? record.unit : '', true);
+        const rawTerms = typeof record.terms === 'string' ? record.terms : '';
+        const tChk = checkTermsInput(rawTerms);
+        return {
+          op: 'quote',
+          price: parseStrictInt(record.price, 1000000000),
+          unit: uChk.ok ? uChk.val : '',
+          qty: parseStrictInt(record.qty, 1000),
+          product: pChk.ok ? pChk.val : '',
+          terms: tChk.ok ? tChk.val : '',
+          brand: '',
+          industry: '',
+          tone: 'plain',
+          inquiry: inqChk.val,
+        };
+      },
+      fields: () => {
+        const indChk = checkNameInput(fInd.sel.value, true, '업종');
+        const bChk = checkNameInput(fBrand.inp.value, true, '상호');
+        const pChk = checkNameInput(fProd.inp.value, false, '상품명');
+        const mChk = checkUnitInput(fMeasure.inp.value, true);
+        const priceVal = parseStrictInt(fPrice.inp.value, 1000000000);
+        const rawQty = String(fQty.inp.value ?? '').trim();
+        const qtyVal = rawQty ? parseStrictInt(rawQty, 1000) : null;
+        const termsChk = checkTermsInput(fTerms.inp.value);
+        const inqChk = checkInquiryInput(
+          String(fInquiry.area.value ?? '').replace(/\r\n|\r|[\u2028\u2029]/g, '\n').replace(/\p{Cf}/gu, ''),
+        );
+        const toneVal = TONE_SET.has(fTone.sel.value) ? fTone.sel.value : 'polite';
+        if (
+          !indChk.ok ||
+          !bChk.ok ||
+          !pChk.ok ||
+          !mChk.ok ||
+          priceVal === null ||
+          (rawQty && qtyVal === null) ||
+          !termsChk.ok ||
+          !inqChk.ok
+        ) {
+          return null;
+        }
+        return {
+          op: 'quote',
+          industry: indChk.val,
+          brand: bChk.val,
+          product: pChk.val,
+          price: priceVal,
+          unit: mChk.val,
+          qty: qtyVal,
+          terms: termsChk.val,
+          tone: toneVal,
+          inquiry: inqChk.val,
+        };
+      },
+      load: (record) => {
+        if (!isPaidLive() || !record || typeof record !== 'object') return;
+        const nextProd = cleanServerLine(typeof record.product === 'string' ? record.product : '', 64);
+        const pVal = parseStrictInt(record.price, 1000000000);
+        const qVal = parseStrictInt(record.qty, 1000);
+        const uChk = checkUnitInput(typeof record.unit === 'string' ? record.unit : '', true);
+        const rawTerms = typeof record.terms === 'string' ? record.terms : '';
+        const tChk = checkTermsInput(rawTerms);
+        fProd.inp.value = nextProd;
+        fPrice.inp.value = pVal !== null ? String(pVal) : '';
+        fQty.inp.value = qVal !== null ? String(qVal) : '';
+        fMeasure.inp.value = uChk.ok ? uChk.val : '';
+        fTerms.inp.value = tChk.ok ? tChk.val : cleanServerLine(rawTerms, 240);
+        dirtyFields.add('product');
+        dirtyFields.add('price');
+        dirtyFields.add('qty');
+        dirtyFields.add('unit');
+        dirtyFields.add('terms');
+        loadedRecordVals = {
+          product: String(fProd.inp.value ?? ''),
+          price: String(fPrice.inp.value ?? ''),
+          qty: String(fQty.inp.value ?? ''),
+          unit: String(fMeasure.inp.value ?? ''),
+          terms: String(fTerms.inp.value ?? ''),
+        };
+        setInvalid(fProd.inp, false);
+        setInvalid(fPrice.inp, false);
+        setInvalid(fQty.inp, false);
+        setInvalid(fMeasure.inp, false);
+        setInvalid(fTerms.inp, false);
+        if (prefApplied && fProd.inp.value.trim() !== initProd) {
+          prefApplied = false;
+        }
+        invalidatePaidDraft();
+      },
+      ...(() => {
+        const WRITE_CASE_OPS = new Set(['saveCase', 'markCase', 'undoCase', 'restoreCase', 'deleteCase']);
+        const RECEIPT_SLOT = Symbol('deskReceipt');
+        const isRevValue = (v) => (typeof v === 'number' && Number.isFinite(v)) || typeof v === 'string';
+        const isSameSession = (st, stamp, ver, order) =>
+          Boolean(
+            isPaidLive() &&
+              myEpoch === paidEpoch &&
+              myOrder &&
+              st &&
+              typeof st === 'object' &&
+              canShowPaid(st) &&
+              makeKey(st) === myKey &&
+              st.stamp === stamp &&
+              st.version === ver &&
+              st.orderRef === order &&
+              stamp === myStamp &&
+              ver === myVer &&
+              order === myOrder,
+          );
+        let journeyAskSeq = 0;
+        return {
+          ask: async (cmd) => {
+            if (!isPaidLive()) return { ok: false, code: 'ACCOUNT_CHANGED', transient: false };
+            if (!cmd || typeof cmd !== 'object' || Array.isArray(cmd)) {
+              return { ok: false, code: 'VALUE', transient: false };
+            }
+            const myAskSeq = ++journeyAskSeq;
+            const isWriteOp = WRITE_CASE_OPS.has(cmd.op);
+            const before = isWriteOp ? readState() : null;
+            const reqStamp = before && typeof before === 'object' ? before.stamp : undefined;
+            const reqVer = before && typeof before === 'object' ? before.version : undefined;
+            const reqOrder = before && typeof before === 'object' ? before.orderRef : undefined;
+            const reqDeskSeq = deskSeq;
+            const canCapture = Boolean(
+              isWriteOp &&
+                !deskBusy &&
+                listLoaded &&
+                isValidDeskRecord(deskRecord) &&
+                isRevValue(deskRecord.rev) &&
+                isSameSession(before, reqStamp, reqVer, reqOrder),
+            );
+            const prevRev = canCapture ? deskRecord.rev : undefined;
+            const res = await callDesk(api, {
+              stamp: myStamp,
+              version: myVer,
+              cmd: { ...cmd, orderRef: myOrder },
+            });
+            if (!isPaidLive()) {
+              sync();
+              return { ok: false, code: 'ACCOUNT_CHANGED', transient: false };
+            }
+            if (!res.ok) {
+              if (isFatalDeskCode(res.code)) {
+                clear();
+                return { ok: false, code: res.code, transient: false };
+              }
+              if (res.code === 'STALE' || res.code === 'VERSION_CONFLICT') {
+                await loadList(false, true);
+                if (!isPaidLive()) {
+                  sync();
+                  return { ok: false, code: 'ACCOUNT_CHANGED', transient: false };
+                }
+              }
+              return res;
+            }
+            if (
+              canCapture &&
+              myAskSeq === journeyAskSeq &&
+              deskSeq === reqDeskSeq &&
+              !deskBusy &&
+              listLoaded &&
+              isValidDeskRecord(deskRecord) &&
+              deskRecord.rev === prevRev &&
+              isSameSession(readState(), reqStamp, reqVer, reqOrder) &&
+              isValidDeskRecord(res.desk) &&
+              isRevValue(res.desk.rev) &&
+              res.desk.rev !== prevRev
+            ) {
+              const meta = {
+                used: false,
+                askSeq: myAskSeq,
+                deskSeq: reqDeskSeq,
+                prevRev,
+                stamp: reqStamp,
+                version: reqVer,
+                orderRef: reqOrder,
+                desk: res.desk,
+              };
+              if (Object.isExtensible(res)) {
+                Object.defineProperty(res, RECEIPT_SLOT, { value: meta, configurable: true });
+              } else {
+                const out = { ...res };
+                Object.defineProperty(out, RECEIPT_SLOT, { value: meta, configurable: true });
+                return out;
+              }
+            }
+            return res;
+          },
+          reload: async (receipt) => {
+            const meta = receipt && typeof receipt === 'object' ? receipt[RECEIPT_SLOT] : null;
+            if (meta) {
+              try {
+                delete receipt[RECEIPT_SLOT];
+              } catch (_) {}
+            }
+            if (meta && !meta.used) {
+              meta.used = true;
+              if (
+                isPaidLive() &&
+                meta.askSeq === journeyAskSeq &&
+                deskSeq === meta.deskSeq &&
+                !deskBusy &&
+                listLoaded &&
+                isValidDeskRecord(deskRecord) &&
+                deskRecord.rev === meta.prevRev &&
+                isSameSession(readState(), meta.stamp, meta.version, meta.orderRef) &&
+                isValidDeskRecord(meta.desk) &&
+                isRevValue(meta.desk.rev) &&
+                meta.desk.rev !== meta.prevRev
+              ) {
+                deskSeq += 1;
+                deskBusy = '';
+                deskRecord = meta.desk;
+                listLoaded = true;
+                listLoadError = '';
+                renderDeskRecordView();
+                return true;
+              }
+            }
+            if (!isPaidLive()) return false;
+            try {
+              const ok = await loadList(false, true);
+              return Boolean(ok && isPaidLive() && listLoaded && isValidDeskRecord(deskRecord) && !listLoadError);
+            } catch (_) {
+              return false;
+            }
+          },
+        };
+      })(),
+    });
+    var loadedRecordVals = null;
     reloadFn = () => reloadDeskWithCheck();
     eraseHandlerFn = () => {
+      if (!isPaidLive()) return;
       deskRecord = null;
       listLoaded = false;
       listLoadError = '';
       prefApplied = false;
       memConsentChk.checked = false;
       checkShown = false;
+      journeyCtl?.reset?.();
       invalidatePaidDraft();
       clearNode(checkResultEl);
+      if (loadedRecordVals) {
+        if (String(fProd.inp.value ?? '') === loadedRecordVals.product) {
+          dirtyFields.delete('product');
+          setInvalid(fProd.inp, false);
+        }
+        if (String(fPrice.inp.value ?? '') === loadedRecordVals.price) {
+          dirtyFields.delete('price');
+          setInvalid(fPrice.inp, false);
+        }
+        if (String(fQty.inp.value ?? '') === loadedRecordVals.qty) {
+          dirtyFields.delete('qty');
+          setInvalid(fQty.inp, false);
+        }
+        if (String(fMeasure.inp.value ?? '') === loadedRecordVals.unit) {
+          dirtyFields.delete('unit');
+          setInvalid(fMeasure.inp, false);
+        }
+        if (String(fTerms.inp.value ?? '') === loadedRecordVals.terms) {
+          dirtyFields.delete('terms');
+          setInvalid(fTerms.inp, false);
+        }
+        loadedRecordVals = null;
+      }
+      if (!dirtyFields.has('product')) fProd.inp.value = initProd;
       if (!dirtyFields.has('price')) fPrice.inp.value = autoPrice !== null ? String(autoPrice) : '';
+      if (!dirtyFields.has('qty')) fQty.inp.value = '';
       if (!dirtyFields.has('unit')) {
         const spec = matchIndustrySpec(fInd.sel.value);
         fMeasure.inp.value = dirtyFields.has('industry') ? (spec ? spec.unit : '') : initUnit;
@@ -3555,6 +4027,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
     syncAllControls(st);
     detachNode(paidRoot);
     container.appendChild(paidRoot);
+    journeyCtl?.update?.();
   }
 
   function sync() {
@@ -3572,6 +4045,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       reuseEl.textContent = formatReuseLine(st.days);
     }
     syncAllControls(st);
+    journeyCtl?.update?.();
   }
 
   function onErased() {
