@@ -506,8 +506,11 @@ html.has-demo-nav #request-root{top:var(--demo-bar);overflow-y:auto;padding-top:
 html.has-demo-nav .sx-dr{position:absolute;inset:0;min-height:0}
 html.has-demo-nav .sx-q-top-right{top:calc(var(--demo-bar) + var(--sx-m) - 6px)}
 /* 하늘 판 의뢰서(.sx-q[data-act])는 film.css가 오른쪽 위 줄을 top:22px로 더 좁게 집어 위 규칙을 이긴다(12-04).
-   예시 안에서는 「적은 내용」 · 「나중에 이어서」가 예시 막대에 가리지 않게 같은 높이를 막대만큼 내린다(12-17). */
+   예시 안에서는 「적은 내용」 · 「나중에 이어서」가 예시 막대에 가리지 않게 같은 높이를 막대만큼 내린다(12-17).
+   넓은 화면의 「적은 내용」 판(film.css top:64px)도 같은 만큼 내려 단추 줄 아래에 뜨게 한다. 좁은 화면의 판은 아래에서
+   올라오는 판(top:auto)이라, 그 규칙을 이기지 않게 넓은 화면 질의 안에만 둔다. */
 html.has-demo-nav .sx-q[data-act] .sx-q-top-right{top:calc(var(--demo-bar) + 22px)}
+@media (min-width:821px) and (min-aspect-ratio:10001/10000){html.has-demo-nav .sx-q[data-act] .sx-q-credits{top:calc(var(--demo-bar) + 64px)}}
 html.has-demo-nav .sx-q-progress{top:var(--demo-bar)}
 /* 좁은 화면 질의 (max-width:820px),(max-aspect-ratio:1/1)의 정확한 여집합: 가로세로가 딱 1:1인 넓은 창은 좁은 쪽이다.
    예시 방의 높이는 넓은 화면에서만 채운다 — 좁은 화면 방은 column-reverse라 남는 높이가 예시 막대 아래 검은 띠가 된다(검수 F2). */
@@ -558,7 +561,10 @@ p.sx-receipt{display:block}
   /* 예시 안 의뢰서: 머리 막대(로고 · 의뢰서 · 나중에 이어서)는 예시 막대 바로 아래(검수 F4). 칸들은 #request-root가 이미 막대만큼 내려 있다. */
   html.has-demo-nav .sx-q-top{top:var(--demo-bar)}
   html.has-demo-nav .sx-q-top-right{top:calc(var(--demo-bar) + 10px)}
-  html.has-demo-nav .sx-q[data-act] .sx-q-top-right{top:calc(var(--demo-bar) + 10px)}
+  /* 좁은 화면의 하늘 판 머리줄은 position:fixed이고, 내리면 흐림(backdrop-filter)이 붙어 안쪽 고정 요소의 기준이 화면에서
+     머리줄로 바뀐다. 예시에서는 머리줄이 막대만큼 내려와 있어 화면 기준 값을 주면 내린 뒤 그만큼 더 내려가 단계 글과 겹친다.
+     그래서 처음부터 머리줄 기준(absolute)으로 하늘 판과 같은 10px에 세운다. */
+  html.has-demo-nav .sx-q[data-act] .sx-q-top-right{position:absolute;top:10px}
   .sx-demo-nav>span{display:none}
   .sx-dr{--top:0px}
   .sx-dr-left{padding-top:56px}
