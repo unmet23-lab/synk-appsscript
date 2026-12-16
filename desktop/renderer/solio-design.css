@@ -333,7 +333,7 @@ html[data-motion="reduced"] #portal-entry .room-design *{transition:none !import
 }
 /* 모은 자료(정본 방 아래, 메뉴 정리 2단계 3-8절): 머리 한 줄과 켬 끔, 보내는 내용, 네 줄 */
 #portal-entry .room-design .sdz-col-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
-#portal-entry .room-design .sdz-col-top .sdz-h2{margin:0}
+#portal-entry .room-design .sdz-col-top .sdz-h2{margin:0;scroll-margin-top:24px}
 #portal-entry .room-design .sdz-col-top .sdz-h2:focus-visible{outline:2px solid var(--sdz-ink);outline-offset:4px;border-radius:4px}
 #portal-entry .room-design .sdz-col-line{margin:10px 0 0;font:500 13px/1.55 var(--orb-sans);color:var(--sdz-mute);word-break:keep-all}
 #portal-entry .room-design .sdz-col-line[data-on="true"]{color:var(--sdz-ink)}
@@ -354,6 +354,7 @@ html[data-motion="reduced"] #portal-entry .room-design *{transition:none !import
 #portal-entry .room-design .sdz-col-item{min-width:0}
 #portal-entry .room-design .sdz-col-item-t{margin:0;font:500 13.5px/1.5 var(--orb-sans);color:var(--sdz-ink);word-break:keep-all;overflow-wrap:anywhere}
 #portal-entry .room-design .sdz-col-item .sdz-fine{margin-top:2px}
+#portal-entry .room-design .sdz-col-item .sdz-col-say{margin:4px 0 0}
 #portal-entry .room-design .sdz-col-open{flex:none;text-decoration:none}
 #portal-entry .room-design .sdz-col-row > .sdz-text{margin-top:6px}
 

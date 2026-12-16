@@ -264,7 +264,8 @@ export function collectConsent(fields, needed = false) {
 export const collectHidden = snap => !isObj(snap) ? false : snap.ok === false && ['NOT_AVAILABLE', 'UNAVAILABLE', 'LAUNCHER_ONLY', 'NOT_ALLOWED'].includes(snap.code);
 
 /* 구역 장면.
-   snap: 수집기 판(없으면 불러오는 중). feeds: { [feature]: 엔진 판 }. ui: { consentOpen, open: { [feature]: true }, note, busy } */
+   snap: 수집기 판(없으면 불러오는 중). feeds: { [feature]: 엔진 판 }. ui: { consentOpen, open: { [feature]: true }, note, noteAt, busy }
+   noteAt: 결과 글을 붙일 공고 번호(원문 열기). 그 공고 줄이 보이면 줄 아래(say)에, 아니면 구역 위(note)에 둔다 */
 export function collectScene({ snap = null, feeds = {}, ui = {}, now = Date.now() } = {}) {
   if (collectHidden(snap)) return { visible: false };
   const base = { visible: true, title: COLLECT_TEXT.title, sub: COLLECT_TEXT.sub };
@@ -295,6 +296,10 @@ export function collectScene({ snap = null, feeds = {}, ui = {}, now = Date.now(
       country,
     };
   }).filter(r => on || r.items.length || r.word);
+  // 원문 열기의 결과 글은 누른 공고 줄 아래에 둔다. 구역 위에만 서면 아래쪽 공고를 눌렀을 때 까닭이 화면 밖에 남는다(판 2 최종 검수 F2)
+  const say = str(ui.note), at = str(ui.noteAt);
+  const under = say && at ? rows.flatMap(r => r.items).find(i => i.source === at) : null;
+  if (under) under.say = say;
   return {
     ...base, state: 'ready', on, needed,
     line: on ? COLLECT_TEXT.onLine : needed ? COLLECT_TEXT.consentAgain : COLLECT_TEXT.offLine,
@@ -303,6 +308,6 @@ export function collectScene({ snap = null, feeds = {}, ui = {}, now = Date.now(
       head: COLLECT_TEXT.consentHead, listTitle: COLLECT_TEXT.consentList, list: sentLabels(snap.consent?.fields), market: COLLECT_TEXT.consentMarket,
       confirm: COLLECT_TEXT.confirm, cancel: needed ? null : COLLECT_TEXT.cancel,
     } : null,
-    busy: ui.busy === true, note: str(ui.note), rows,
+    busy: ui.busy === true, note: under ? '' : say, rows,
   };
 }

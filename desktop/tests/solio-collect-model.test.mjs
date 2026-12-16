@@ -565,3 +565,91 @@ test('모은 자료의 공고 원문 열기는 번호 둘을 솔리오 자리로
   assert.deepEqual(off.calls.filter(c => c[0] === 'featureAction').map(c => c[3]), ['open'], '열지 못했으면 본 표시를 보내지 않는다');
   assert.ok(off.qa('.sdz-note').some(n => text(n) === COLLECT_TEXT.sourceOff));
 });
+
+test('원문 열기의 결과 글은 누른 공고 줄 아래(say)에 서고, 그 줄이 보이지 않으면 구역 위(note)에 선다(판 2 최종 검수 F2)', () => {
+  const at = (noteAt, ui = {}) => collectScene({ snap: snap(), feeds: feeds(), ui: { note: COLLECT_TEXT.sourceOff, noteAt, ...ui }, now: NOW });
+  const c = sc => sc.rows.find(r => r.feature === 'contests');
+  const under = at(PID(1));
+  assert.equal(under.note, '', '줄 아래에 서면 구역 위에는 서지 않는다');
+  assert.deepEqual(c(under).items.map(i => [i.source, i.say || '']), [[PID(0), ''], [PID(1), COLLECT_TEXT.sourceOff], [PID(2), '']]);
+  // 접힌 넷째 공고의 결과는 줄이 보이지 않으니 구역 위에 둔다. 펼치면 그 줄 아래로 간다
+  const folded = at(PID(3));
+  assert.equal(folded.note, COLLECT_TEXT.sourceOff);
+  assert.ok(c(folded).items.every(i => !i.say));
+  const unfolded = at(PID(3), { open: { contests: true } });
+  assert.equal(unfolded.note, '');
+  assert.equal(c(unfolded).items.find(i => i.source === PID(3)).say, COLLECT_TEXT.sourceOff);
+  // 다른 동작의 결과(붙일 공고 없음)는 전처럼 구역 위에 선다
+  const top = at('');
+  assert.equal(top.note, COLLECT_TEXT.sourceOff);
+  assert.ok(c(top).items.every(i => !i.say));
+});
+
+test('모은 자료의 공고 원문 열기는 결과 글을 누른 공고 줄 아래에 두고, 답이 오면 초점을 누른 단추로 돌려준다(판 2 최종 검수 F2)', async t => {
+  let release = null;
+  const m = await mounted(t, { answer: (f, d, action) => (action === 'open' ? new Promise(resolve => { release = () => resolve({ ok: false, code: 'OFF_SOURCE' }); }) : { ok: true }) });
+  m.view.show('design-canon');
+  await settle(30);
+  const proto = Object.getPrototypeOf(m.q('.sdz-sub'));
+  const scrolled = [], keep = proto.scrollIntoView;
+  proto.scrollIntoView = function (o) { scrolled.push([this.className, o?.block]); };
+  t.after(() => { proto.scrollIntoView = keep; });
+  const third = () => m.q(`[data-act="collect-source"][data-arg="${PID(2)}"]`);
+  third().focus();
+  m.click(third());
+  await settle(30);
+  assert.equal(third().disabled, true, '기다리는 동안 단추가 잠긴다');
+  assert.equal(m.document.activeElement, m.q('.sdz-title'), '잠긴 단추 대신 방 제목이 초점을 맡는다');
+  release();
+  await settle(30);
+  assert.equal(m.document.activeElement, third(), '답이 오면 초점이 누른 단추로 돌아온다');
+  const said = m.qa('.sdz-col-say');
+  assert.equal(said.length, 1);
+  assert.equal(text(said[0]), COLLECT_TEXT.sourceOff);
+  assert.equal(said[0].closest('li').dataset.k, 'c:' + PID(2), '결과 글은 누른 공고 줄 아래에 선다');
+  assert.ok(!m.qa('.sdz-note').some(n => !n.closest('li') && text(n) === COLLECT_TEXT.sourceOff), '구역 위에는 서지 않는다');
+  assert.deepEqual(scrolled.filter(s => /sdz-col-say/.test(s[0])), [['sdz-note sdz-col-say', 'nearest']], '줄 아래 결과 글이 보이게 한다');
+
+  // 기다리는 사이 다른 칸으로 초점을 옮겼으면 빼앗지 않는다
+  const first = () => m.q(`[data-act="collect-source"][data-arg="${PID(0)}"]`);
+  first().focus();
+  m.click(first());
+  await settle(30);
+  // 위쪽 정본 칸으로 옮겨 글을 쓰는 사람처럼 구역 제목으로 초점을 옮긴다
+  m.q('[data-collect-title]').focus();
+  release();
+  await settle(30);
+  assert.equal(m.document.activeElement, m.q('[data-collect-title]'), '사람이 옮긴 초점은 그대로 둔다');
+  assert.equal(m.q('.sdz-col-say').closest('li').dataset.k, 'c:' + PID(0), '결과 글은 새로 누른 줄로 옮겨 간다');
+  assert.equal(scrolled.filter(s => /sdz-col-say/.test(s[0])).length, 1, '사람이 다른 칸에 있으면 화면도 공고 줄로 끌어내리지 않는다(다시 검수 F1)');
+
+  // 다른 동작의 결과는 구역 위에 서고, 줄 아래 글은 지운다
+  m.click(m.q('[data-act="collect-off"]'));
+  await settle(30);
+  assert.equal(m.qa('.sdz-col-say').length, 0);
+  assert.ok(m.qa('.sdz-note').some(n => !n.closest('li') && text(n) === COLLECT_TEXT.turnedOff));
+});
+
+test('모은 자료에서 연 공고를 찾지 못해 다시 읽은 판에 그 줄이 없으면, 초점을 「모은 자료」 제목에 두고 구역 위 결과 글이 보이게 한다(다시 검수 F2)', async t => {
+  const fd = feeds();
+  const m = await mounted(t, { feed: fd, answer: (f, d, action, args) => {
+    if (action !== 'open') return { ok: true };
+    fd.contests = { ...fd.contests, read: { ...fd.contests.read, picks: fd.contests.read.picks.filter(p => p.id !== args.contestId) } };
+    return { ok: false, code: 'NOT_FOUND' };
+  } });
+  m.view.show('design-canon');
+  await settle(30);
+  const proto = Object.getPrototypeOf(m.q('.sdz-sub'));
+  const scrolled = [], keep = proto.scrollIntoView;
+  proto.scrollIntoView = function (o) { scrolled.push([this.dataset?.k || this.className, o?.block]); };
+  t.after(() => { proto.scrollIntoView = keep; });
+  const third = () => m.q(`[data-act="collect-source"][data-arg="${PID(2)}"]`);
+  third().focus();
+  m.click(third());
+  await settle(60);
+  assert.equal(third(), null, '다시 읽은 판에는 그 공고 줄이 없다');
+  assert.equal(m.document.activeElement, m.q('[data-collect-title]'), '초점은 방 제목이 아니라 「모은 자료」 제목에 선다');
+  assert.equal(m.qa('.sdz-col-say').length, 0);
+  assert.ok(m.qa('.sdz-note').some(n => !n.closest('li') && text(n) === COLLECT_TEXT.sourceGone), '까닭은 구역 위에 남는다');
+  assert.deepEqual(scrolled.filter(s => s[0] === 'collect-title'), [['collect-title', 'nearest']], '구역 위 결과 글이 보이게 제목으로 올린다');
+});

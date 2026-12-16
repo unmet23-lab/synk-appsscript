@@ -664,6 +664,23 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     const a3 = (await actsNow()).slice(n0);
     check('collect the picked country goes in only on 넣기, with the account key, and the market row stops waiting for a country',
       s4.picker && pickOnly.length === 0 && saveP && !s5.picker && JSON.stringify(a3) === JSON.stringify(['collect-act:country']) && !NO_GOOD.test(s5.note), { s4, pickOnly, saveP, s5, a3 });
+    // 공고 원문 열기의 결과 글은 누른 공고 줄 아래에 서고, 답이 오면 초점이 누른 단추로 돌아온다(판 2 최종 검수 F2).
+    // 아래 캡처 세 장에도 그 줄 아래 결과 글이 함께 찍힌다
+    const SRC = `${SEC} [data-act="collect-source"]`;
+    const SRCV = () => w.js(`(()=>{const s=document.querySelector(${JSON.stringify(SEC)}),b=s?.querySelector('[data-act="collect-source"]'),say=s?.querySelector('.sdz-col-say');
+      return {say:say?.textContent||'',under:!!say&&!!b&&say.closest('li')===b.closest('li'),top:[...(s?.querySelectorAll('.sdz-note')||[])].filter(n=>!n.closest('li')).map(n=>n.textContent),
+        focus:!!b&&document.activeElement===b,busy:!!b?.disabled,headGap:getComputedStyle(s?.querySelector('[data-collect-title]')||document.body).scrollMarginTop};})()`);
+    // 이 흐름의 사무실 판에는 공고가 없어 솔리오 자리에 공고 하나를 넣는다. 본체처럼 바뀜을 알리면 구역이 다시 읽는다
+    await w.js('window.__orbFixture.setOffice(' + JSON.stringify(officeOf([], { seat: true })) + ')');
+    await poll(() => w.js(`!!document.querySelector(${JSON.stringify(SRC)})`), v => v === true, { timeout: 5000, every: 80, hold: 0 });
+    await scrollTo(w, SRC, 160); await wait(200);
+    const o0 = (await callsOf(w, /^office-feature-action:contests:open:/)).length;
+    const srcP = await press(w, SRC);
+    const s6 = await poll(SRCV, v => v.say !== '' && !v.busy, { timeout: 5000, every: 80, hold: 0 });
+    const a4 = (await callsOf(w, /^office-feature-action:contests:open:/)).slice(o0);
+    check('collect 원문 열기 on a notice sends only the two numbers, says the result under that notice row, not above the section, and gives focus back to the button (the 모은 자료 title keeps clear of the top fade when scrolled to)',
+      srcP && s6.under && /브라우저에서 열었습니다/.test(s6.say) && s6.top.length === 0 && s6.focus && !NO_GOOD.test(s6.say) && s6.headGap === '24px'
+        && JSON.stringify(a4) === JSON.stringify(['office-feature-action:contests:open:' + JSON.stringify({ readId: CT_READ, contestId: CT_ID })]), { srcP, s6, a4 });
     const wide = [];
     for (const [W, Hh] of SIZES) {
       await resize(w, W, Hh); await settle(w);

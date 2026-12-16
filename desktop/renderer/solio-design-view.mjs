@@ -60,7 +60,7 @@ export function mountSolioDesign(host, {
   const canon = { snap: null, loading: false, queued: false, stale: false, readFailed: false, promise: null, draft: null, editBase: null, ui: { ...CANON_UI, guided: false }, busy: false };
   const design = { snap: null, loading: false, queued: false, stale: false, promise: null, sessionStamp: null };
   // 정본 방 아래 「모은 자료」. snap은 수집기 판, feeds는 네 엔진의 solio 자리 판이다. focus는 오늘 화면에서 이 구역을 열어 달라고 한 표다
-  const COLLECT_UI = () => ({ consentOpen: false, open: {}, note: '', busy: false, countryPick: '' });
+  const COLLECT_UI = () => ({ consentOpen: false, open: {}, note: '', noteAt: '', busy: false, countryPick: '' });
   const col = { snap: null, feeds: {}, loading: false, queued: false, stale: false, promise: null, ui: COLLECT_UI(), seen: new Set(), focus: null, pendingFocus: false, markSeen: false };
   // 내 가게의 「고치기」가 열어 달라고 한 정본 칸의 경로. 그 칸에 초점을 옮기면 비운다
   let fieldGo = '';
@@ -446,7 +446,8 @@ export function mountSolioDesign(host, {
       // 고르기만으로는 넣지 않는다. 닫힌 칸에서 방향키로 훑다가 첫 나라가 들어가지 않게 「넣기」로 넣는다(GPT 화면 검수 GD2)
       r.country ? picker(r.country) : null,
       r.items.length ? h(doc, 'ol', { class: 'sdz-col-items' }, r.items.map(it => h(doc, 'li', { 'data-k': it.key },
-        h(doc, 'div', { class: 'sdz-col-item' }, h(doc, 'p', { class: 'sdz-col-item-t' }, it.title), it.line ? h(doc, 'p', { class: 'sdz-fine' }, it.line) : null),
+        h(doc, 'div', { class: 'sdz-col-item' }, h(doc, 'p', { class: 'sdz-col-item-t' }, it.title), it.line ? h(doc, 'p', { class: 'sdz-fine' }, it.line) : null,
+          it.say ? note(it.say, 'sdz-note sdz-col-say') : null),
         // 공고는 번호를 보내 본체가 기본 브라우저로 연다(앱 창은 SYNK 주소만 열어 공고 링크가 듣지 않는다, notice-link.cjs)
         r.feature === 'contests' ? (it.source ? btn(COLLECT_TEXT.openSource, 'collect-source', it.source, { cls: 'sdz-text sdz-col-open', disabled: sc.busy }) : null)
           : it.url ? h(doc, 'a', { class: 'sdz-text sdz-col-open', href: it.url, target: '_blank', rel: 'noopener noreferrer', 'data-act': 'collect-open', 'data-arg': r.feature }, COLLECT_TEXT.openSource) : null))) : null,
@@ -981,7 +982,7 @@ export function mountSolioDesign(host, {
      계정 열쇠는 조정기가 넘겨준 값이 먼저다. 판에서 읽은 값은 옛 시작 화면처럼 넘겨받지 못했을 때만 쓴다(Fable 화면 검수 F1) */
   async function collectAct(action, extra = {}) {
     if (!collectApi || typeof collectApi.collectAct !== 'function' || col.ui.busy) return null;
-    col.ui = { ...col.ui, busy: true, note: '' };
+    col.ui = { ...col.ui, busy: true, note: '', noteAt: '' };
     paint();
     const my = gen, ep = memberEpoch;
     let r;
@@ -991,7 +992,7 @@ export function mountSolioDesign(host, {
     if (ep !== memberEpoch) return r;
     const ok = isObj(r) && r.ok !== false;
     const say = { on: COLLECT_TEXT.turnedOn, off: COLLECT_TEXT.turnedOff, country: COLLECT_TEXT.countrySaved };
-    col.ui = { ...col.ui, busy: false, consentOpen: ok && action === 'on' ? false : col.ui.consentOpen,
+    col.ui = { ...col.ui, busy: false, noteAt: '', consentOpen: ok && action === 'on' ? false : col.ui.consentOpen,
       note: ok ? say[action] || '' : r?.code === 'AUTH_CHANGED' ? COLLECT_TEXT.accountChanged : COLLECT_TEXT.actFailed };
     paint();
     void loadCollect();
@@ -1056,7 +1057,7 @@ export function mountSolioDesign(host, {
       case 'retry-design': design.snap = null; paint(); void loadDesign(); return;
       /* 모은 자료 */
       case 'collect-retry': col.snap = null; paint(); void loadCollect(); return;
-      case 'collect-on': col.ui = { ...col.ui, consentOpen: true, note: '' }; paint(); return;
+      case 'collect-on': col.ui = { ...col.ui, consentOpen: true, note: '', noteAt: '' }; paint(); return;
       case 'collect-cancel': col.ui = { ...col.ui, consentOpen: false }; paint(); return;
       case 'collect-confirm': await collectAct('on'); return;
       case 'collect-off': await collectAct('off'); return;
@@ -1074,16 +1075,34 @@ export function mountSolioDesign(host, {
       case 'collect-source': {
         const args = collectSourceArgs(col.feeds.contests, arg);
         if (!args || col.ui.busy || typeof collectApi?.featureAction !== 'function') return;
-        col.ui = { ...col.ui, busy: true, note: '' };
+        col.ui = { ...col.ui, busy: true, note: '', noteAt: '' };
         paint();
         const my = gen, ep = memberEpoch;
         const r = await Promise.resolve().then(() => collectApi.featureAction('contests', SOLIO_SEAT, 'open', args)).catch(() => null);
         // 기다리는 사이 계정이 바뀌었으면 앞 계정의 결과 문구와 본 표시를 남기지 않는다. 비운 상태는 바뀐 계정의 판으로 다시 그린다
         if (disposed || my !== gen || ep !== memberEpoch) return;
-        col.ui = { ...col.ui, busy: false, note: collectSourceSay(r) };
+        col.ui = { ...col.ui, busy: false, note: collectSourceSay(r), noteAt: arg };
         if (isObj(r) && r.ok === true) collectSeen('contests');
         paint();
-        if (r?.code === 'NOT_FOUND') void loadCollect();
+        // 기다리는 동안 잠긴 단추 대신 방 제목에 맡겨 둔 초점을 누른 단추로 돌려주고, 줄 아래 결과 글이 보이게 한다.
+        // 그사이 다른 칸으로 옮겼으면 초점도 화면 자리도 건드리지 않는다(판 2 최종 검수 F2, 다시 검수 F1)
+        const parked = () => { const a = doc.activeElement; return !a || a === doc.body || a === host.querySelector('.sdz-title'); };
+        const back = [...host.querySelectorAll('[data-act="collect-source"]')].find(x => x.dataset.arg === arg);
+        if (back && !back.disabled && parked()) {
+          try { back.focus({ preventScroll: true }); } catch { /* 초점을 못 받는 칸이다 */ }
+          const said = back.closest('li')?.querySelector('.sdz-col-say');
+          if (said) { try { said.scrollIntoView?.({ block: 'nearest' }); } catch { /* 스크롤하지 못하는 칸이다 */ } }
+        }
+        if (r?.code !== 'NOT_FOUND') return;
+        // 공고를 찾지 못했으면 다시 읽는다. 새 판에 그 줄이 없으면 결과 글이 구역 위로 옮겨 가고 단추도 사라지니,
+        // 초점을 「모은 자료」 제목에 두고 그 글이 보이게 한다. 그사이 다른 동작을 했거나 다른 칸으로 옮겼으면 그대로 둔다(다시 검수 F2)
+        await loadCollect();
+        if (disposed || my !== gen || ep !== memberEpoch || col.ui.busy || col.ui.noteAt !== arg) return;
+        if ([...host.querySelectorAll('[data-act="collect-source"]')].some(x => x.dataset.arg === arg) || !parked()) return;
+        const head = host.querySelector('[data-collect-title]');
+        if (!head) return;
+        try { head.focus({ preventScroll: true }); } catch { /* 초점을 못 받는 칸이다 */ }
+        try { head.scrollIntoView?.({ block: 'nearest' }); } catch { /* 스크롤하지 못하는 칸이다 */ }
         return;
       }
       case 'collect-more': {
