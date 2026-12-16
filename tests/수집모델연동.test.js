@@ -1081,6 +1081,52 @@ test('R12 P0-3 오픈소스: A의 솔리오 호출이 못 부름으로 끝난 �
   });
 });
 
+test('겹친 조사에서 시계가 같은 밀리초를 가리켜도 나중에 시작한 답을 보존한다', async t => {
+  const { 보관함, 날짜, 날폴더 } = 오픈소스보관함();
+  const 고정 = Date.now(), 경과 = performance.now();
+  t.mock.method(Date, 'now', () => 고정);
+  t.mock.method(performance, 'now', () => 경과);
+  const 대기 = Promise.withResolvers();
+  const 실행 = (모델, 지연) => 조사.명령_조사({ 보관함, 날짜, 시간분: 1 }, 'sol', {
+    선택모델: { 모델 }, 부르기: async () => {
+      if (지연) await 대기.promise;
+      return { 답글: 오픈소스답, 초: 1, 사용모델: 모델, 사용추론: 'high' };
+    },
+  });
+  const 첫 = 실행('gpt-6-luna', true);
+  const 둘 = await 실행('gpt-6.3-astra', false).finally(() => 대기.resolve());
+  const 옛답 = await 첫;
+  const 파일 = 읽기(path.join(날폴더, '답_sol.json'));
+  assert.equal(옛답.모델, 'gpt-6-luna');
+  assert.equal(파일.모델, 'gpt-6.3-astra');
+  assert.equal(파일.시작시각, 둘.시작시각);
+  assert.ok(둘.시작시각 > 옛답.시작시각);
+});
+
+test('겹친 디자인 조사에서 첫 회차의 모델 배정이 나중에 끝나도 새 답을 덮어쓰지 않는다', async t => {
+  const 서버 = await 시험서버(활성({ collectDesign: 'gpt-6.3-astra' }));
+  const { 보관함, 날짜 } = 디자인보관함();
+  const 파일 = path.join(보관함, 날짜, '답_sol.json');
+  const 원래 = 수집모델.노드모델;
+  const 대기 = Promise.withResolvers();
+  let 배정 = 0;
+  t.mock.method(수집모델, '노드모델', async (...args) => {
+    if (++배정 !== 1) return 원래(...args);
+    await 대기.promise;
+    return { ...await 원래(...args), 모델: 'gpt-6-luna' };
+  });
+  const 실행 = (모델, 답글) => 디.읽기단계({ 보관함, 날짜, 시간분: 1 }, {
+    엔드포인트: 서버.엔드포인트, 설정env: { SYNK_DESIGN_REVIEWERS: 'sol' },
+    부르기: async () => ({ 답글, 초: 1, 사용모델: 모델, 사용추론: 'high', 모델출처: 'solio', 세션ID: 세션A }),
+  });
+  const 첫 = 실행('gpt-6-luna', JSON.stringify({ sites: [{ id: 'a1', when: '옛 회차', take: '옛 모델 답', skip: '' }] }));
+  await 실행('gpt-6.3-astra', 디자인답).finally(() => 대기.resolve());
+  const 옛답 = await 첫;
+  assert.equal(옛답.sol.a1.take, '옛 모델 답');
+  assert.equal(읽기(파일).모델, 'gpt-6.3-astra');
+  assert.equal(읽기(파일).고른답.a1.take, '큰 글씨 머리');
+});
+
 test('R12 P1-4 겹친 회차: 같은 로그인에서 먼저 시작한 회차가 늦게 끝나도 나중에 시작한 회차의 새 모델 답_sol.json을 덮어쓰지 않는다', async () => {
   const 솔리오결과 = (모델, 답글) => ({ 답글, 초: 1, 사용모델: 모델, 사용추론: 'high', 모델출처: 'solio', 세션ID: 세션A });
   // 오픈소스조사

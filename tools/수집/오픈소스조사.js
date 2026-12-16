@@ -593,6 +593,14 @@ function 쓰기(파일, 값) {
   fs.writeFileSync(임시, typeof 값 === 'string' ? 값 : JSON.stringify(값, null, 1));
   fs.renameSync(임시, 파일);
 }
+// 모델 배정이나 후보 수집을 기다리기 전의 회차 순서다. 기존 파일과 같은 Unix 밀리초 단위로
+// 기록하되 같은 프로세스에서 시계의 분해능보다 빠르게 들어온 요청도 구분한다.
+let 직전시작 = 0;
+function 회차시작시각() {
+  직전시작 = Math.max(performance.timeOrigin + performance.now(), 직전시작 + 0.001);
+  return 직전시작;
+}
+
 /** 조사관 답 파일을 쓴다. 쓰기 바로 앞에서 디스크를 다시 보고, 더 나중에 시작한 회차가 이미 받은 답을 써 두었으면 덮어쓰지 않는다(WFCLI-R12 P1-4).
  *  → 썼으면 참. 쓰지 않은 옛 회차의 결과는 부른 쪽이 메모리로만 돌려준다 */
 function 답쓰기(답파일, 결과, 시작시각) {
@@ -691,6 +699,7 @@ function 추천한것(o) {
  *  오늘 받은 답은 이번에 쓸 모델 · 추론과 같을 때만 다시 쓴다. 건너뛰면 답 파일을 건드리지 않고 메모리 결과만 돌려준다.
  *  늦게 끝난 옛 회차가 새 회차의 답 파일을 지우지 않는다(WFCLI-R10 P1-1). 옛 세션 답은 보고가 세션 번호로 거른다 */
 async function 명령_조사(o, 누가, { 선택모델, 부르기: 부름 = 부르기, 엔드포인트, userData, 설정env } = {}) {
+  const 시작시각 = 회차시작시각();
   const 답파일 = path.join(날폴더(o), `답_${누가}.json`);
   const 앞 = 읽기(답파일);
   if (앞?.결과 === '받음' && !o.다시 && !o.답) {
@@ -703,8 +712,6 @@ async function 명령_조사(o, 누가, { 선택모델, 부르기: 부름 = 부�
   const 뺄것 = 안씀목록(o);
   const { 글: 요청, 실은후보 } = 지시문(모은.후보.filter((c) => !뺄것.has(c.id)), { 추천한것: 추천한것(o) });
   if (o.지시문만) { process.stdout.write(요청); return { 결과: '지시문만' }; }
-  // 이 회차가 조사관을 부르기 시작한 때. 겹친 회차끼리 누가 더 최신인지 답 파일에서 견준다(WFCLI-R12 P1-4)
-  const 시작시각 = Date.now();
   const 기록 = { 누가, 때: new Date().toISOString(), 시작시각, 실은후보, 지시문길이: 요청.length };
   const 저장 = (결과) => {
     if (답쓰기(답파일, 결과, 시작시각)) return true;
@@ -1047,4 +1054,4 @@ async function main(argv, 딸린 = {}) {
 
 if (require.main === module) main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); console.log(JSON.stringify({ 결과: '오류', 까닭: 글(e.message, 200) })); process.exitCode = 2; });
 
-module.exports = { main, 명령_올리기, 명령들, 인자, 깃허브뜨는줄, 모으기, 거르기, 시험자료, 시험자료자리, 새로쓰기, 기본보관함, 후보줄, 지시문, JSON꺼내기, 주소에서id, id찾기, 답고르기, 합치기, 보고글, 알림글, 밖확인, 답세션목록, 보고그대로인지, 인용대조, 조사관들, 보조조사관, 모든조사관, 조사관고르기, 부르기, 명령_조사, 명령_보고, 답재사용, 클로드실행파일 };
+module.exports = { main, 명령_올리기, 명령들, 인자, 깃허브뜨는줄, 모으기, 거르기, 시험자료, 시험자료자리, 새로쓰기, 기본보관함, 후보줄, 지시문, JSON꺼내기, 주소에서id, id찾기, 답고르기, 합치기, 보고글, 알림글, 밖확인, 답세션목록, 보고그대로인지, 인용대조, 조사관들, 보조조사관, 모든조사관, 조사관고르기, 부르기, 명령_조사, 명령_보고, 답재사용, 회차시작시각, 클로드실행파일 };
