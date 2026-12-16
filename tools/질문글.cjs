@@ -7,7 +7,7 @@
  *   node tools/질문글.cjs 지시 고침 <id> <지적 파일>   위 글에 지금 원고와 고칠 점을 더한다
  *   node tools/질문글.cjs 지시 네온 <id>             검수 지시 + 근거 + 작성 지시 + 지금 원고
  *     지시에 --나눔 <폴더>를 붙이면 지시문.txt와 근거.txt로 나눠 둔다(agy가 막혀 웹 카본으로 보낼 때. 웹은 지시문 글자 수가 짧아야 한다)
- *   node tools/질문글.cjs 받기 <id> <모델 출력 파일>   모델 답(JSON의 text 또는 글)을 원고.md로 두고 틀을 검사한다
+ *   node tools/질문글.cjs 받기 <id> <모델 출력 파일>   모델 답(JSON의 text, 아르곤웹 답.md, 글)을 원고.md로 두고 틀을 검사한다
  *   node tools/질문글.cjs 검사 <id>                 원고 틀만 검사한다(문제가 있으면 종료 1)
  *
  * 지시 원문은 작성지시.md의 ```text 두 덩어리다. 12-16 첫 시험에서 줄끝(CRLF) 때문에 지시가 빠진 채 모델에 넘어가 틀을 벗어난 글이 왔다.
@@ -131,10 +131,80 @@ function 지시짜기({ 역할, 줄, 지시, 근거, 앞글 = [], 원고 = '', �
   return `${앞}\n\n${자료}\n`;
 }
 
-/** 모델 출력 파일(JSON의 text 칸 또는 글 그대로)에서 원고 글만 꺼낸다. */
+/**
+ * 아르곤웹이 Gemini 웹 화면에서 긁어 온 답을 원고 틀로 되돌린다. 낱말은 바꾸지 않고 줄 모양만 바꾼다(12-17).
+ * 구독 카본이 N6, N10, N12에서 빈 답만 내 웹 카본으로 받았더니, 화면 복사에서 굵은 글씨(**제목** 등), 소제목의 「## 」,
+ * 목록 표시, 표의 | 칸이 빠지고 출처 표시 「근거.txt」가 줄마다 끼었다. 출처 표시 바로 앞 문장의 마침표는 다음 줄 맨 앞으로
+ * 밀리고, 표 마지막 줄의 끝 칸이 빈 줄 뒤로 떨어져 오기도 했다. 꼴을 알아보지 못하면 글을 그대로 돌려 틀 검사가 까닭을 말하게 한다.
+ */
+function 웹답풀기(글) {
+  let t = 글.replace(/\r\n/g, '\n')
+    .replace(/^# 아르곤 답[^\n]*\n/, '').replace(/^대화: [^\n]*\n/m, '').replace(/^올린 것: [^\n]*\n/m, '');
+  t = t.split('\n').map((줄) => 줄.replace(/[  ]+$/, ''))
+    .filter((줄) => !/^\s*근거\.txt\s*$/.test(줄) && 줄 !== 'Gemini의 응답').join('\n');
+  t = t.replace(/\n\.(\n|$)/g, '.$1').replace(/\n\. (?=\S)/g, '. ')
+    .replace(/\n\n\t\n\n/g, '\t')
+    .replace(/^(제목|본문|태그)\n(?=\S)/gm, '$1\n\n');
+  const 덩 = t.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
+  const 이름글 = (x) => /^[^:\n]{2,24}: \S/.test(x) && !x.includes('\n');
+  const 개수 = { 두: 2, 세: 3, 네: 4, 다섯: 5 };
+  const 칸 = { 제목: [], 본문: [], 태그: [] };
+  let 자리 = '';
+  for (let i = 0; i < 덩.length; i++) {
+    const d = 덩[i];
+    if (d in 칸) { 자리 = d; continue; }
+    if (자리 !== '본문') { if (자리) 칸[자리].push(d); continue; }
+    const 본문 = 칸.본문;
+    if (d.includes('\t')) {
+      const 줄들 = [];
+      while (i < 덩.length && 덩[i].includes('\t')) {
+        for (const r of 덩[i].split('\n')) 줄들.push(r.split('\t').map((x) => x.trim()));
+        i++;
+        const 끝 = 줄들[줄들.length - 1];
+        while (끝.length < 줄들[0].length) 끝.push('');
+        if (끝[끝.length - 1] === '' && i < 덩.length && !덩[i].includes('\t') && 덩[i].length <= 20) { 끝[끝.length - 1] = 덩[i]; i++; }
+      }
+      i--;
+      const n = 줄들[0].length;
+      if (줄들.some((r) => r.length !== n)) throw new Error('웹 답의 표 칸 수가 줄마다 다르다 — 답 파일을 손으로 본다');
+      본문.push([`| ${줄들[0].join(' | ')} |`, `|${'---|'.repeat(n)}`, ...줄들.slice(1).map((r) => `| ${r.join(' | ')} |`)].join('\n'));
+      continue;
+    }
+    if (/^\d+\.$/.test(d)) {
+      const 항목 = [];
+      while (i + 1 < 덩.length && /^\d+\.$/.test(덩[i])) { 항목.push(`${덩[i]} ${덩[i + 1]}`); i += 2; }
+      i--;
+      본문.push(항목.join('\n'));
+      continue;
+    }
+    if (이름글(d) && 이름글(덩[i + 1] || '')) {
+      const 항목 = [];
+      while (i < 덩.length && 이름글(덩[i])) { 항목.push(`- ${덩[i]}`); i++; }
+      i--;
+      본문.push(항목.join('\n'));
+      continue;
+    }
+    if (본문.length && !d.includes('\n') && /[?？]$/.test(d) && d.length <= 70) { 본문.push(`## ${d}`); continue; }
+    본문.push(d);
+    // 「아래 네 가지 기준」처럼 개수를 밝힌 문단 뒤의 그만큼의 한 줄 문단은 글머리 표시가 빠진 목록이다.
+    const m = d.match(/(?:아래|다음) (두|세|네|다섯) 가지/);
+    if (m) {
+      const 뒤 = 덩.slice(i + 1, i + 1 + 개수[m[1]]);
+      if (뒤.length === 개수[m[1]] && 뒤.every((x) => !/[\n\t]/.test(x) && /다\.$/.test(x) && !이름글(x) && !/^(- |\d+\. )/.test(x))) {
+        본문.push(뒤.map((x) => `- ${x}`).join('\n'));
+        i += 뒤.length;
+      }
+    }
+  }
+  if (!칸.제목.length || !칸.본문.length || !칸.태그.length) return 글;
+  return `**제목**\n${칸.제목.join(' ')}\n---\n**본문**\n${칸.본문.join('\n\n')}\n\n**태그**\n${칸.태그.join(' ')}\n`;
+}
+
+/** 모델 출력 파일(JSON의 text 칸, 아르곤웹 답.md, 글 그대로)에서 원고 글만 꺼낸다. */
 function 답꺼내기(글) {
   let t = 글.replace(/^\uFEFF/, '');
   try { const j = JSON.parse(t); if (j && typeof j.text === 'string') t = j.text; } catch { /* 글 그대로 */ }
+  if (/^# 아르곤 답/.test(t)) t = 웹답풀기(t);
   return `${t.replace(/\r\n/g, '\n').replace(/^\s*```[a-z]*\n|\n```\s*$/g, '').trim()}\n`;
 }
 
@@ -195,4 +265,4 @@ async function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.message); process.exitCode = 2; });
 
-module.exports = { 지시읽기, 본문글, 원고풀기, 틀검사, 근거받기, 지시짜기, 답꺼내기, 원고두기 };
+module.exports = { 지시읽기, 본문글, 원고풀기, 틀검사, 근거받기, 지시짜기, 웹답풀기, 답꺼내기, 원고두기 };
