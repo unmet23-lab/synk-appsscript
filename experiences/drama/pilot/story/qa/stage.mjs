@@ -19,11 +19,24 @@ const chromium = [process.env.SYNK_PLAYWRIGHT, 'playwright', path.join(SHARED, '
   .reduce((found, name) => { if (found) return found; try { return require(name).chromium; } catch { return null; } }, null);
 export const lessonFile = () => JSON.parse(fs.readFileSync(path.join(ROOT, PILOT, 'world-lesson-s1e02.json'), 'utf8'));
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const pause = (ms) => new Promise((res) => { setTimeout(res, ms); });
 // 2화의 사진과 소리는 재생 사본(media/, git 밖)을 쓰고, 아직 만들지 않은 작업 사본에서는 저장소에 든 원본을 낸다.
 const ORIGINALS = new Map([...[...storySounds()].map(([file, { source }]) => [file, `소리/${source}`]), ...STILLS.map((n) => [stillFile(n), `사진/${stillSource(n)}`]), [BACKDROP.file, `사진/${stillSource(BACKDROP.from)}`]]);
-const original = (rel) => { const name = ORIGINALS.get(path.posix.basename(rel)); return name ? path.join(ROOT, 'experiences/drama/s1', name) : null; };
+// media/를 만들지 않은 검사 사본에서는 build-drama-pilot-assets.mjs에 쓰는 원본 글꼴을 읽는다.
+const FONT_SOURCES = new Map([
+  ['SUIT-Variable.woff2', 'SUIT/SUIT-Variable.woff2'],
+  ['InterTight-Medium.woff2', 'InterTight/InterTight-Medium.ttf'],
+  ['InterTight-Bold.woff2', 'InterTight/InterTight-Bold.ttf'],
+  ['DMMono-Regular.woff2', 'DM_Mono/DMMono-Regular.ttf'],
+  ['DMMono-Medium.woff2', 'DM_Mono/DMMono-Medium.ttf'],
+]);
+const original = (rel) => {
+  const font = FONT_SOURCES.get(rel.slice(`${PILOT}media/`.length));
+  if (font) return path.join(ROOT, 'docs/브랜드_폰트', font);
+  const name = ORIGINALS.get(path.posix.basename(rel));
+  return name ? path.join(ROOT, 'experiences/drama/s1', name) : null;
+};
 // 그리지 않는 구. 구는 보이기만 하고 일은 #orbBtn이 하므로, 구의 그림을 보지 않는 시험은 이것으로 가볍게 돈다.
 const PLAIN_ORB = 'export const createOrbTheme = (x) => x;\nexport const createOrb = () => ({ setState() {}, setAudioLevel() {}, attachAudioSource: () => () => {} });\n';
 
