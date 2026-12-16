@@ -45,14 +45,15 @@
 .ip-made-row{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .ip-fig{margin:0}
 .ip-fig video,.ip-fig img{display:block;width:100%;height:auto;aspect-ratio:3/4;object-fit:cover;background:#161616}
+.ip-fig video.is-playing{object-fit:contain;background:#000}
 .ip-fig figcaption{margin-top:12px;font-family:var(--kr);font-size:14px;font-weight:500;line-height:1.55;letter-spacing:-.02em;color:var(--mute);text-wrap:balance;word-break:keep-all}
 .ip-fig figcaption b{display:block;margin-bottom:4px;font-size:15px;font-weight:700;color:#fff}
 
 .ip-act{display:flex;flex-wrap:wrap;gap:10px;margin-top:clamp(28px,3vw,40px)}
 .ip-act .btn{margin-top:0}
 /* 펼친 칸은 검은 바탕이라 앞 단추를 희게 둔다 */
-.ip-act .btn:not(.ghost){background:#fff;color:#0b0b0b}
-.ip-act .btn:not(.ghost):hover{background:var(--solio)}
+.ip-item:not(.ip-quiet) .ip-act .btn:not(.ghost){background:#fff;color:#0b0b0b}
+.ip-item:not(.ip-quiet) .ip-act .btn:not(.ghost):hover{background:var(--solio)}
 
 /* 다음 강사: 지금 강사와 같은 무게로 서지 않게 작은 줄로 낮추고, 펼쳐도 흰 바탕에 둔다 */
 .ip-quiet.is-open{background:none;color:inherit;--mute:inherit;border-bottom-color:var(--hl)}

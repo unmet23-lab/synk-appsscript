@@ -160,7 +160,7 @@ rows.forEach((r) => r.addEventListener('click', () => {
 })();
 
 // 강사진 줄: 누르면 그 자리에서 포트폴리오가 펼쳐진다. 한 번에 한 사람만 열린다.
-// 다른 줄을 열 때 위에서 닫히는 칸 때문에 누른 줄이 화면에서 튀지 않게 그 줄의 화면 위치를 그대로 지킨다.
+// 위쪽 칸이 접히거나 펼쳐져도 누른 줄이 화면에서 튀지 않게 그 줄의 화면 위치를 그대로 지킨다.
 (() => {
   if (typeof document === 'undefined') return;
   const items = [...document.querySelectorAll('.ip-item')];
@@ -173,15 +173,23 @@ rows.forEach((r) => r.addEventListener('click', () => {
     panel.hidden = !open;
     if (!open) panel.querySelectorAll('video').forEach((v) => v.pause());
   });
+  const keep = (row, change) => {
+    const before = row.getBoundingClientRect().top;
+    change();
+    const after = row.getBoundingClientRect().top;
+    if (Math.abs(after - before) > 1) window.scrollBy(0, after - before);
+  };
   items.forEach((it) => {
     const row = it.querySelector('.ip-row');
-    row.addEventListener('click', () => {
-      const before = row.getBoundingClientRect().top;
-      set(it.classList.contains('is-open') ? null : it);
-      const after = row.getBoundingClientRect().top;
-      if (Math.abs(after - before) > 1) window.scrollBy(0, after - before);
-    });
+    row.addEventListener('click', () => keep(row, () => set(it.classList.contains('is-open') ? null : it)));
   });
-  const fromHash = items.find((it) => '#' + it.id === location.hash);
-  if (fromHash) set(fromHash);
+  // 세로 영상은 재생하는 동안 위아래가 잘리지 않게 다 보인다
+  document.querySelectorAll('.ip-fig video').forEach((v) => v.addEventListener('play', () => v.classList.add('is-playing')));
+  // 주소의 #ip-… 로 들어오거나 주소가 바뀌면 그 강사를 펼친다
+  const fromHash = () => {
+    const it = items.find((x) => '#' + x.id === location.hash);
+    if (it && !it.classList.contains('is-open')) keep(it.querySelector('.ip-row'), () => set(it));
+  };
+  fromHash();
+  window.addEventListener('hashchange', fromHash);
 })();
