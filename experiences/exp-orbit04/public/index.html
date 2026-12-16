@@ -54,6 +54,8 @@
         <button type="button" data-host="send_hint" data-stage="3">3단계 힌트 보내기</button>
         <button type="button" data-host="enable_paper_fallback">종이 대체 카드 열기</button>
       </div>
+      <h2 class="sub-h">역할별 QR 코드 입장</h2>
+      <div id="host-qr"><p class="note">방에 연결되면 역할별 QR 코드 보기 단추가 여기에 뜹니다.</p></div>
     </section>
     <section class="side-sec">
       <h2>현장 도구</h2>
@@ -168,6 +170,23 @@
     </div>
   </div>
 </div>
+
+<!-- QR 확대 모달은 #app 바깥에 둔다: 열 때 #app을 inert로 잠가도 닫기와 주소 복사는 눌리고 초점을 받는다 -->
+<div class="qr-modal" id="qr-modal" hidden role="dialog" aria-modal="true" aria-labelledby="qr-title">
+  <div class="qr-modal-in">
+    <header class="qr-modal-head">
+      <h2 id="qr-title">QR 코드로 입장</h2>
+      <button type="button" class="mini" id="qr-close">닫기 <kbd>Esc</kbd></button>
+    </header>
+    <div class="qr-modal-svg" id="qr-svg"></div>
+    <p class="qr-modal-code" id="qr-code"></p>
+    <p class="qr-modal-url" id="qr-url"></p>
+    <p class="qr-modal-warn" id="qr-warn" hidden>이 화면이 이 PC 안 주소(localhost)로 열려 있어 다른 기기가 찍어도 들어오지 못합니다. 현장 런처 대시보드의 공유기 주소로 진행자 화면을 다시 열어 주세요.</p>
+    <button type="button" class="mini" id="qr-copy">주소 복사</button>
+    <p class="qr-modal-status" id="qr-status" role="status" aria-live="polite"></p>
+  </div>
+</div>
+
 <audio id="bgm" src="/shared-bgm/orbit-ambient.mp3" loop preload="none"></audio>
 <script type="module" src="/app.mjs"></script>
 </body>

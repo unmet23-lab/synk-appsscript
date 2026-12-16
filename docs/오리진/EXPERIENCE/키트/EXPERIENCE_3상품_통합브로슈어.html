@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>SYNK EXPERIENCE 3상품 통합 브로슈어</title>
+<style>
+@font-face{font-family:'SUIT';src:url('../../../../experiences/synk-park/assets/fonts/SUIT.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url('../../../../experiences/synk-park/assets/fonts/InterTight.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@page{size:A4 portrait;margin:12mm}
+:root{
+  --ink:#0a0a0a;--ink-2:#111111;--paper:#ffffff;--paper-2:#f6f6f6;
+  --line:#e2e2e2;--line-strong:#0a0a0a;--soft:#5c5c5c;
+  --kr:'SUIT','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --mix:'Inter Tight','SUIT','Apple SD Gothic Neo',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{background:var(--paper-2);color:var(--ink);font-family:var(--kr);font-size:8.8pt;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
+.sheet{width:210mm;height:297mm;margin:8mm auto;padding:12mm;background:var(--paper);border:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;break-after:page;break-inside:avoid}
+.sheet:last-child{break-after:auto}
+@media print{
+  body{background:var(--paper)}
+  .sheet{width:auto;height:273mm;margin:0;padding:0;border:0}
+}
+@media screen and (max-width:820px){
+  .sheet{width:auto;height:auto;margin:0 0 12px;border:0;padding:20px 16px}
+  .two,.safe,.flow{grid-template-columns:1fr !important}
+  .two > div,.safe > div,.flow > div{border-right:0 !important;border-bottom:1px solid var(--line)}
+  .two > div:last-child,.safe > div:last-child,.flow > div:last-child{border-bottom:0}
+  .toc li,.steps li,.feat li{grid-template-columns:1fr !important;gap:2px !important}
+  .stack,.stack tbody,.stack tr,.stack td,.stack th{display:block}
+  .stack thead{display:none}
+  .stack tr{padding:6px 0;border-bottom:1px solid var(--line)}
+  .stack td,.stack th{border:0 !important;padding:1px 0 !important;width:auto !important}
+  .status,.notice,.contact,.foot{margin-top:16px !important}
+}
+
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:4mm;padding-bottom:2.6mm;border-bottom:1px solid var(--line-strong)}
+.label{font-family:var(--mix);font-size:7.6pt;font-weight:700;letter-spacing:.02em}
+.mark{font-family:var(--mix);font-weight:800;font-size:9pt;letter-spacing:-.04em}
+h1{font-size:29pt;font-weight:800;letter-spacing:-.05em;line-height:1.22;margin-top:20mm}
+.sub{font-size:11pt;font-weight:300;letter-spacing:-.02em;color:var(--ink-2);margin-top:4mm;max-width:172mm}
+.lead{font-size:10.2pt;font-weight:300;letter-spacing:-.02em;color:var(--ink-2);margin-top:2mm}
+h2{font-family:var(--mix);font-size:8.2pt;font-weight:700;letter-spacing:.02em;color:var(--soft);margin:8.4mm 0 2.4mm}
+h2.prod{font-family:var(--kr);font-size:15pt;font-weight:800;letter-spacing:-.04em;line-height:1.3;color:var(--ink);margin:7mm 0 0}
+h2.prod.mid{font-size:20pt;letter-spacing:-.05em;margin-top:8mm}
+h2.prod .no,.toc .no,.feat .no,.flow .no{font-family:var(--mix);font-weight:300;letter-spacing:-.04em}
+
+.two{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line-strong);margin-top:16mm}
+.two > div{padding:6.4mm 6mm}
+.two > div:first-child{border-right:1px solid var(--line)}
+.two b{display:block;font-size:12.4pt;font-weight:800;letter-spacing:-.03em;margin-bottom:1.6mm}
+.two b .no{font-family:var(--mix);font-weight:300;margin-right:1.6mm}
+.two p{font-size:9.8pt;line-height:1.6;color:var(--ink-2)}
+
+.toc{list-style:none;border-top:1px solid var(--line-strong)}
+.toc li{display:grid;grid-template-columns:12mm 1fr;gap:3mm;padding:6.6mm 0;border-bottom:1px solid var(--line)}
+.toc .no{font-size:19pt;line-height:1.05}
+.toc strong{display:block;font-size:13pt;font-weight:800;letter-spacing:-.03em}
+.toc span{display:block;color:var(--soft);font-size:9.4pt;margin-top:1mm}
+.toc em{display:block;font-style:normal;font-size:9.8pt;margin-top:.6mm}
+
+.status{margin-top:auto;border:1px solid var(--line-strong);padding:4mm 4.4mm;font-size:9.6pt;font-weight:700}
+
+.steps{list-style:none;border-top:1px solid var(--line-strong);margin-top:3.4mm}
+.steps li{display:grid;grid-template-columns:56mm 1fr;gap:3.4mm;padding:2.9mm 0;border-bottom:1px solid var(--line)}
+.steps strong{font-size:9.8pt;font-weight:800;letter-spacing:-.03em;line-height:1.4}
+.steps p{font-size:9.2pt;color:var(--ink-2)}
+
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;vertical-align:top;padding:1.6mm 1.8mm 1.6mm 0;border-bottom:1px solid var(--line)}
+thead th{font-family:var(--mix);font-size:7.4pt;font-weight:700;color:var(--soft);border-bottom:1px solid var(--line-strong)}
+tbody th{font-weight:800}
+.spec{margin-top:3.4mm}
+.spec th{width:24mm;white-space:nowrap}
+.spec th,.spec td{font-size:9.2pt;padding-top:2.1mm;padding-bottom:2.1mm}
+.spec tr:first-child th,.spec tr:first-child td{border-top:1px solid var(--line-strong)}
+.won{font-family:var(--mix);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rule{height:0;border-top:1px solid var(--line-strong);margin-top:7mm}
+
+.feat{list-style:none;border-top:1px solid var(--line-strong)}
+.feat li{display:grid;grid-template-columns:12mm 56mm 1fr;gap:3mm;padding:4.6mm 0;border-bottom:1px solid var(--line)}
+.feat .no{font-size:17pt;line-height:1.1}
+.feat strong{font-size:11pt;font-weight:800;letter-spacing:-.03em;line-height:1.4}
+.feat p{font-size:9.8pt;line-height:1.6;color:var(--ink-2)}
+.price th,.price td{font-size:9.8pt;padding-top:2.8mm;padding-bottom:2.8mm}
+.price th:first-child{width:38mm}
+.price td.won{font-size:10.4pt}
+.notice{margin-top:auto;border:2px solid var(--line-strong);padding:4.6mm 5mm}
+.notice h2{margin:0 0 1.6mm;color:var(--ink)}
+.notice p{font-size:9.4pt;margin-top:2mm}
+.notice p.fixed{font-size:10.6pt;font-weight:800;line-height:1.5;margin-top:0}
+
+.compare th,.compare td{font-size:9.8pt;padding-top:4mm;padding-bottom:4mm}
+.compare tbody th{white-space:nowrap}
+.safe{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line-strong)}
+.safe > div{padding:6mm 5.6mm}
+.safe > div:nth-child(odd){border-right:1px solid var(--line)}
+.safe > div:nth-child(-n+2){border-bottom:1px solid var(--line)}
+.safe b{display:block;font-size:11pt;font-weight:800;margin-bottom:1.4mm}
+.safe p{font-size:10pt;line-height:1.62;color:var(--ink-2)}
+.flow{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line)}
+.flow > div{padding:6mm 2.6mm 6mm 0;font-size:10.8pt;font-weight:800;letter-spacing:-.03em;line-height:1.4}
+.flow > div:not(:last-child){border-right:1px solid var(--line);margin-right:2.6mm}
+.flow .no{display:block;font-size:17pt;line-height:1.1;margin-bottom:1mm}
+.contact{margin-top:auto;border:1px solid var(--line-strong);padding:5mm 5.4mm}
+.contact strong{display:block;font-size:12.4pt;font-weight:800;letter-spacing:-.03em}
+.contact p{margin-top:1.6mm;font-size:10pt}
+.contact .small{font-size:9pt;color:var(--soft)}
+
+.foot{display:flex;justify-content:space-between;gap:4mm;margin-top:3mm;padding-top:2mm;border-top:1px solid var(--line);font-size:7.6pt;color:var(--soft)}
+.page{font-family:var(--mix);white-space:nowrap}
+.foot.end{margin-top:auto}
+</style>
+</head>
+<body>
+
+<!-- 1쪽: 표지와 SYNK EXPERIENCE 소개 -->
+<section class="sheet" aria-label="1쪽 표지 및 SYNK EXPERIENCE 소개">
+  <div class="top"><span class="label">SYNK EXPERIENCE / 2026 오프라인 XR 체험 포트폴리오</span><span class="mark">SYNK</span></div>
+  <h1>함께 말하고, 몰입하고, 편안히 쉬는 세 가지 오프라인 XR 체험</h1>
+  <p class="sub">주식회사 SYNK의 오프라인 체험 부서 SYNK EXPERIENCE는 헤드셋을 혼자 쓰고 끝나는 전시가 아니라, 같은 공간에 모인 사람들이 서로 목소리를 나누고 여운을 가져가는 체험을 설계합니다.</p>
+
+  <div class="two">
+    <div><b><span class="no">01</span>함께 풀고 소통하는 체험</b><p>기업 팀 소통 워크숍과 우주 정거장 협동 팝업은 서로 다른 화면을 보며 말로 정보를 맞춰야만 다음 단계가 열리는 협동 구조를 씁니다.</p></div>
+    <div><b><span class="no">02</span>마음을 쉬고 기억을 나누는 체험</b><p>시니어 기관 방문형 VR 쉼 여행은 외출이 쉽지 않은 어르신이 의자에 편히 앉아 그리운 풍경을 보고 동년배와 따뜻한 이야기를 나누도록 돕습니다.</p></div>
+  </div>
+
+  <h2>세 가지 상품</h2>
+  <ol class="toc">
+    <li><span class="no">01</span><div><strong>기업 반나절 팀 소통 XR 워크숍</strong><span>성인 직장인 12~30명, 180분 귀사 방문형</span><em>말로 맞추는 MR 협동 미션과 VR 역할 바꾸기 면담</em></div></li>
+    <li><span class="no">02</span><div><strong>주말 우주 정거장 팝업 「궤도 04」</strong><span>친구, 연인, 가족 2~4인 팀, 25분 좌석형</span><em>20~25평 공간에 여는 4구역 협동 귀환 미션과 대기 줄 AR</em></div></li>
+    <li><span class="no">03</span><div><strong>시니어 기관 VR 쉼 여행 「기억의 소풍」</strong><span>어르신 12~24명, 90분 기관 방문형</span><em>무조작 8분 좌석 관람과 대형 TV 동시 회상 대화</em></div></li>
+  </ol>
+
+  <p class="status">현재 모든 상품은 사전 검증판(출시 전 보안 잠금) 단계이며, 실제 유료 계약과 판매는 실기 리허설 및 최종 계약 확인 뒤 개시합니다.</p>
+  <div class="foot"><span>주식회사 SYNK / SYNK EXPERIENCE 3상품 통합 브로슈어</span><span class="page">1 / 4</span></div>
+</section>
+
+<!-- 2쪽: 1호 기업 팀 소통과 2호 궤도 04 팝업 -->
+<section class="sheet" aria-label="2쪽 1호 기업 팀 소통 및 2호 궤도 04 팝업">
+  <div class="top"><span class="label">SYNK EXPERIENCE / 함께 풀고 소통하는 체험</span><span class="mark">SYNK</span></div>
+
+  <h2 class="prod"><span class="no">01</span> 기업 반나절 팀 소통 XR 워크숍</h2>
+  <p class="lead">듣고 잊는 강의 대신, 3시간 동안 직접 부딪혀 보고 다음 주 회의 말투를 바꾸는 체험형 워크숍입니다.</p>
+  <ol class="steps">
+    <li><strong>구역 1 혼합 현실(MR) 「끊긴 인수인계」</strong><p>착용자는 보드만 보고 안내자는 규칙서만 봅니다. 서로 화면이 보이지 않는 상태에서 말로 용어를 맞추고 30초 안에 우선순위를 합의합니다.</p></li>
+    <li><strong>구역 2 가상 현실(VR) 역할 바꾸기 면담 방</strong><p>팀장과 팀원, 요청 부서와 수행 부서의 자리를 바꿉니다. 동의한 참가자는 방금 내 목소리를 상대 자리에서 다시 듣고, 녹음은 교대 전 기기 안에서 즉시 삭제됩니다.</p></li>
+    <li><strong>마무리 실전 말하기와 7일 약속</strong><p>체험에서 찾은 한 문장을 실제 팀 대화에 맞춰 다듬고, 7일 뒤 익명 설문으로 현업 적용 변화를 확인합니다.</p></li>
+  </ol>
+  <table class="spec stack">
+    <tbody>
+      <tr><th>대상</th><td>성인 직장인 12~30명</td></tr>
+      <tr><th>시간</th><td>180분(안내 15분, 3회전 120분, 휴식 10분, 정리 35분)</td></tr>
+      <tr><th>장소</th><td>귀사 회의실 방문</td></tr>
+      <tr><th>예상 가견적</th><td>12~13명 1,000,000~1,040,000원, 20명 1,600,000원, 30명 2,400,000원 (부가세 별도, 헤드셋과 진행 인력 3명, 일회용 위생 커버 포함)</td></tr>
+    </tbody>
+  </table>
+
+  <div class="rule"></div>
+  <h2 class="prod"><span class="no">02</span> 주말 우주 정거장 팝업 「궤도 04: 25분의 귀환」</h2>
+  <p class="lead">주 전력이 끊긴 저궤도 우주 정거장에서 2~4명이 서로 다른 구역 계기판을 보며 25분 안에 지구로 귀환하는 좌석형 VR 체험입니다.</p>
+  <ol class="steps">
+    <li><strong>4구역 역할 분담과 3단계 협동</strong><p>전력실, 산소실, 궤도실, 통신실로 역할을 나눠 비상 전력 복구, 궤도 도킹 정렬, 4자리 암호 조합과 90초 동시 스위치를 말로 맞춰 통과합니다.</p></li>
+    <li><strong>대기 줄 휴대폰 AR과 온오프라인 연결</strong><p>매장 앞 QR을 비추면 앱 설치 없이 3D 우주 정거장 모형과 관제사 윤슬 브리핑이 뜨고, 체험 뒤 가상 공원과 공식 채널로 이어집니다.</p></li>
+    <li><strong>좌석 고정형 멀미 예방과 무인터넷 운영</strong><p>회전의자 고정, 30도 끊어 회전, 머리 이탈 시야 보호막, 자체 로컬 공유기로 기둥이나 시공 없이 20~25평에 2존 8석을 운영합니다.</p></li>
+  </ol>
+  <table class="spec stack">
+    <tbody>
+      <tr><th>대상</th><td>친구, 연인, 가족 2~4인 팀 (만 10세 이상 착용, 만 14세 미만 법정대리인 동반 필수)</td></tr>
+      <tr><th>시간</th><td>회차당 40분(체험 25분, 하루 10회)</td></tr>
+      <tr><th>권장 면적</th><td>20~25평 2존 8석</td></tr>
+      <tr><th>티켓 기준</th><td>1인 35,000원(부가세 포함)</td></tr>
+      <tr><th>관제 안내</th><td>관제사 윤슬은 SYNK 엔터테인먼트가 AI로 만든 가상 아티스트입니다.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="foot end"><span>주식회사 SYNK / SYNK EXPERIENCE 3상품 통합 브로슈어</span><span class="page">2 / 4</span></div>
+</section>
+
+<!-- 3쪽: 3호 시니어 VR 쉼 여행 기억의 소풍 -->
+<section class="sheet" aria-label="3쪽 3호 시니어 VR 쉼 여행 기억의 소풍">
+  <div class="top"><span class="label">SYNK EXPERIENCE / 마음을 쉬고 기억을 나누는 체험</span><span class="mark">SYNK</span></div>
+  <h2 class="prod mid">03 시니어 기관 방문형 좌석 VR 쉼 여행 「기억의 소풍」</h2>
+  <p class="sub">거동이 불편하거나 먼 나들이가 쉽지 않은 어르신이 복지관과 레지던스 의자에 편히 앉아, 봄날의 고궁과 한옥 풍경을 함께 둘러보고 이야기를 나누는 90분 문화 여가 프로그램입니다.</p>
+
+  <h2>핵심 특징</h2>
+  <ol class="feat">
+    <li><span class="no">01</span><strong>무조작 8분 좌석 관람과 눈 휴식</strong><p>복잡한 컨트롤러 없이 쓰기만 하면 진행자 태블릿이 전 좌석을 함께 조절합니다. 1부 3분 45초, 눈 휴식과 안부 확인 30초, 2부 3분 45초의 총 8분 상한을 엄격히 지킵니다.</p></li>
+    <li><span class="no">02</span><strong>소외 없는 대형 TV 동시 관람</strong><p>헤드셋 착용을 원하지 않거나 어지러움이 염려되는 어르신도 같은 방 대형 TV로 똑같은 고궁 풍경과 큰 글씨 회상 질문을 함께 보며 대화에 참여합니다.</p></li>
+    <li><span class="no">03</span><strong>차분한 길동무 시우의 동행</strong><p>소풍 길동무 시우가 편안한 속도로 북촌 한옥, 경복궁 경회루, 창경궁 봄꽃길을 안내하며 어르신의 기억과 대화를 자연스럽게 이끌어 냅니다.</p></li>
+  </ol>
+
+  <h2>기관 공급 기준 (부가세 별도, 수도권 기관 방문 기준)</h2>
+  <table class="price stack">
+    <thead><tr><th>구성</th><th>진행 시간과 조건</th><th>공급가</th></tr></thead>
+    <tbody>
+      <tr><th>단회 12명</th><td>90분 (3조 교대, 헤드셋 5대 및 진행 2명)</td><td class="won">850,000원</td></tr>
+      <tr><th>단회 16명</th><td>90분 (12명 초과 인당 45,000원 추가)</td><td class="won">1,030,000원</td></tr>
+      <tr><th>단회 20명</th><td>90분 (12명 초과 인당 45,000원 추가)</td><td class="won">1,210,000원</td></tr>
+      <tr><th>당일 2회 연속 24명</th><td>오전과 오후 각 90분 (12명씩 2회)</td><td class="won">1,300,000원 (회당 650,000원)</td></tr>
+    </tbody>
+  </table>
+
+  <div class="notice">
+    <h2>필수 안내 및 출처 고지</h2>
+    <p class="fixed">이 프로그램은 어르신의 여가와 정서적 쉼을 돕는 문화 체험이며, 치매 예방이나 인지 재활, 우울증 치료 등 의학적 진단이나 치료를 목적으로 하지 않습니다.</p>
+    <p>소풍 길동무 시우는 SYNK 엔터테인먼트가 AI로 만든 가상 배우입니다. 풍경 사진 출처: Basile Morin (CC BY-SA 4.0), Frank Schulenburg (CC BY-SA 4.0), Matt Kieffer (CC BY-SA 2.0), Wikimedia Commons.</p>
+    <p>기관 담당자 상시 동석을 기본으로 하며, 헤드셋 착용 제외 6항목에 해당하는 어르신은 기관 자체 판단으로 대형 TV 관람 좌석에 배정합니다.</p>
+  </div>
+  <div class="foot"><span>주식회사 SYNK / SYNK EXPERIENCE 3상품 통합 브로슈어</span><span class="page">3 / 4</span></div>
+</section>
+
+<!-- 4쪽: 3상품 비교표와 안전 기준 및 도입 절차 -->
+<section class="sheet" aria-label="4쪽 3상품 비교표와 안전 기준 및 도입 절차">
+  <div class="top"><span class="label">SYNK EXPERIENCE / 비교표와 공통 약속</span><span class="mark">SYNK</span></div>
+
+  <h2>세 가지 상품 한눈에 비교하기</h2>
+  <table class="compare stack">
+    <thead><tr><th>상품</th><th>주요 대상</th><th>시간과 인원</th><th>진행 장소</th><th>예상 비용 기준</th></tr></thead>
+    <tbody>
+      <tr><th>1호 기업 팀 소통</th><td>성인 직장인 팀</td><td>180분, 12~30명</td><td>귀사 회의실 방문</td><td>100만~240만 원 (부가세 별도)</td></tr>
+      <tr><th>2호 궤도 04 팝업</th><td>친구, 연인, 가족 (만 10세 이상)</td><td>회차 40분(체험 25분), 2~4인 팀</td><td>20~25평 팝업 공간</td><td>1인 35,000원 기준 (부가세 포함)</td></tr>
+      <tr><th>3호 기억의 소풍</th><td>시니어 복지관 및 레지던스 어르신</td><td>90분(관람 8분 상한), 12~24명</td><td>기관 강당 또는 프로그램실</td><td>85만~130만 원 (부가세 별도)</td></tr>
+    </tbody>
+  </table>
+
+  <h2>전 상품 공통 안전과 개인정보 기준</h2>
+  <div class="safe">
+    <div><b>즉시 중단과 멀미 예방</b><p>좌석 고정형 또는 제한 구역으로 운영하며, 불편을 느끼면 한 손만 들어도 진행자 태블릿에서 전체 즉시 중단합니다.</p></div>
+    <div><b>회차별 위생 관리</b><p>모든 헤드셋은 회차마다 일회용 위생 안면 커버를 새것으로 교체하고 알코올 소독을 마친 뒤 착용합니다.</p></div>
+    <div><b>개인정보 최소화</b><p>현장 설문은 동의자만 무기명으로 참여하며 이름, 연락처, 병력, 자유 메모를 받지 않습니다. 현장 확인서와 동의서 원본은 보관 사유가 없으면 당일 파쇄합니다.</p></div>
+    <div><b>투명한 취소와 환불</b><p>시작 48시간 전 100%, 24시간 이상 48시간 미만 50%, 24시간 미만 0%이며, 안전 중단이나 장비 장애, 운영 불가 등 주최 측 사유는 전액 환불합니다.</p></div>
+  </div>
+
+  <h2>도입 진행 절차</h2>
+  <div class="flow">
+    <div><span class="no">01</span>목적과 인원 공유</div>
+    <div><span class="no">02</span>맞춤 가견적과 일정 조율</div>
+    <div><span class="no">03</span>현장 공간과 안전 사전 확인</div>
+    <div><span class="no">04</span>방문 세팅과 체험 운영</div>
+  </div>
+
+  <div class="contact">
+    <strong>주식회사 SYNK / SYNK EXPERIENCE</strong>
+    <p>문의 이메일: hello@synk.im / 공식 웹사이트: synk.im</p>
+    <p class="small">현재 사전 검증판(출시 전 보안 잠금) 안내서이며 실제 유료 계약과 판매는 실기 리허설 및 최종 계약 확인 뒤 개시합니다.</p>
+  </div>
+  <div class="foot"><span>주식회사 SYNK / SYNK EXPERIENCE 3상품 통합 브로슈어</span><span class="page">4 / 4</span></div>
+</section>
+
+</body>
+</html>

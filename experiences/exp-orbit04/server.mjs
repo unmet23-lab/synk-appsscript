@@ -27,6 +27,9 @@ export const BGM_PATH = '/shared-bgm/orbit-ambient.mp3';
 // 파일이 없으면 대기 줄 화면이 4컷 미리 보기로 대신 보여 준다.
 export const DEFAULT_TEASER_FILE = process.env.ORBIT04_TEASER_FILE || 'D:\\SYNK_tools\\EXPERIENCE_궤도04_티저_20261215\\orbit04-teaser-20s.mp4';
 export const TEASER_PATH = '/shared-media/orbit04-teaser.mp4';
+// 진행자 화면의 오프라인 QR 입장 카드가 쓰는 QR 생성기(런처와 같은 원본 파일 하나를 고정 주소로 내보낸다)
+export const QR_MODULE_FILE = path.resolve(HERE, '..', 'exp-launcher', 'src', 'qr-svg.mjs');
+export const QR_MODULE_PATH = '/shared-qr/qr-svg.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -600,6 +603,10 @@ export function createOrbitServer(options = {}) {
 
       // ── 정적 파일
       if (method !== 'GET' && method !== 'HEAD') return send(res, 405, { ok: false, error: 'method' });
+      if (p.startsWith('/shared-qr/')) {
+        if (p === QR_MODULE_PATH && await serveFile(res, path.dirname(QR_MODULE_FILE), path.basename(QR_MODULE_FILE), method)) return;
+        res.writeHead(404); res.end(); return;
+      }
       if (p.startsWith('/shared-fonts/')) {
         const name = p.slice('/shared-fonts/'.length);
         if (/^[A-Za-z0-9._-]+$/.test(name) && !name.startsWith('.') && await serveFile(res, FONTS_DIR, name, method)) return;

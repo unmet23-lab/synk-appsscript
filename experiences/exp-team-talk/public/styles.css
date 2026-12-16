@@ -343,3 +343,18 @@ h1,h2,h3{font-family:var(--kr);letter-spacing:-.02em}
 .alert-dot{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--stop);color:#fff;font-family:var(--kr);font-size:11px;font-weight:var(--w-bold);line-height:1;vertical-align:middle}
 .role-btn .alert-dot{margin-left:auto;margin-right:8px}
 .tab[data-alert="true"]{color:var(--paper)}
+
+/* ── 오프라인 QR 입장: 진행자 제어판 패널과 고대비 흰 확대 화면 ── */
+.qr-panel{margin-top:var(--gap-6)}
+.qr-note{font-family:var(--kr);font-size:var(--fs-s);line-height:1.6;margin-top:var(--gap-3)}
+.qr-modal{position:fixed;inset:0;z-index:60;background:var(--paper);color:var(--ink);display:grid;place-items:center;padding:var(--gap-5);overflow:auto}
+.qr-sheet{width:min(720px,94vw);display:flex;flex-direction:column;align-items:center;gap:var(--gap-3);text-align:center}
+.qr-head{width:100%;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--ink);padding-bottom:var(--gap-3)}
+.qr-head h2{font-size:var(--fs-xl);font-weight:var(--w-heavy)}
+/* 720p, 900p 가로 화면에서도 위아래가 잘리지 않는 크기 */
+.qr-big{width:min(56vh,84vw,520px)}
+.qr-status{min-height:1.4em;font-size:var(--fs-s,13px);font-weight:700}
+.qr-status[data-tone=error]{color:var(--stop,#dc2626)}
+.qr-big svg{display:block;width:100%;height:auto}
+.qr-url{font-family:var(--mix);font-size:var(--fs-s);color:var(--soft);word-break:break-all}
+.qr-warn{font-family:var(--kr);font-size:var(--fs-s);font-weight:var(--w-bold);color:var(--stop);max-width:56ch}

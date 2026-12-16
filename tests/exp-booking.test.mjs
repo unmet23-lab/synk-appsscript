@@ -1232,7 +1232,7 @@ test('실견적 질문지 · 현장 매뉴얼: /kit/ops-manual이 200이고 A4 2
   const SERVER = readFileSync(path.join(ROOT, 'experiences', 'exp-booking', 'server.mjs'), 'utf8');
   assert.match(SERVER, /'\/kit\/ops-manual': path\.join\(KIT_DIR, '실견적_현장매뉴얼\.html'\)/);
   assert.match(APP_HTML, /<button type="button" class="kit-item" role="option" data-kit="ops-manual" aria-selected="false"><b>실견적 질문지 · 현장 매뉴얼<\/b><span>A4 2쪽 · 대관 3곳과 장비 대여 확인표, 당일 타임라인과 비상 환불<\/span><\/button>/);
-  assert.ok(APP_HTML.includes('네 문서 모두 A4 세로입니다.'));
+  assert.ok(APP_HTML.includes('여섯 문서 모두 A4 세로입니다.'));
   assert.ok(OPS.includes('시니어 쉼 여행 5대(운영 4 + 예비 1)'));
   assert.ok(OPS.includes('<link rel="icon" href="data:,">'));
   assert.match(mediaBlock(OPS, '@media screen and (max-width:820px)'), /\.rental tr\{display:grid/, '좁은 화면에서 포인트렌탈 표를 편다');
@@ -1327,14 +1327,14 @@ test('기억의 소풍 기관 키트: /kit/rest-trip이 200 text/html이고 A4 �
   const SERVER = readFileSync(path.join(ROOT, 'experiences', 'exp-booking', 'server.mjs'), 'utf8');
   assert.match(SERVER, /'\/kit\/rest-trip': path\.join\(KIT_DIR, '기억의소풍_기관키트\.html'\)/);
   assert.ok(APP_HTML.includes('<button type="button" class="kit-item" role="option" data-kit="rest-trip" aria-selected="false"><b>기억의 소풍 기관·현장 키트</b><span>A4 4쪽 · 시니어 기관 소개서, 큐시트, 큰 글씨 카드, 준비 확인서</span></button>'));
-  assert.equal((APP_HTML.match(/class="kit-item"/g) || []).length, 4);
+  assert.equal((APP_HTML.match(/class="kit-item"/g) || []).length, 6);
   assert.match(APP_JS, /'rest-trip': '\/kit\/rest-trip'/);
   assert.match(APP_JS, /'rest-trip': '기억의 소풍 기관·현장 키트 A4 4쪽'/);
   assert.match(APP_JS, /\{ id: 'open-rest-trip', title: '기억의 소풍 기관·현장 키트 새 창에서 열기', hint: 'A4 4쪽', run: \(\) => openKit\('rest-trip'\) \}/);
-  // 데스크톱 2×2 격자, 좁은 화면 1열
+  // 데스크톱 2열 3행 격자, 좁은 화면 1열
   assert.match(APP_CSS, /\.kit-list\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(APP_CSS, /\.kit-item:nth-child\(odd\)\{border-right:1px solid var\(--line\)\}/);
-  assert.match(APP_CSS, /\.kit-item:nth-child\(-n\+2\)\{border-bottom:1px solid var\(--line\)\}/);
+  assert.match(APP_CSS, /\.kit-item:nth-child\(-n\+4\)\{border-bottom:1px solid var\(--line\)\}/);
   assert.match(mediaBlock(APP_CSS, '@media (max-width:860px)'), /\.kit-list\{grid-template-columns:1fr\}/);
 });
 
@@ -1614,32 +1614,44 @@ test('5번 탭: 환불 상품 3종(기억의 소풍 포함)과 현장 앱 · 영
   ]);
 });
 
-test('4번 탭: 고른 키트마다 맞춤 인쇄 안내 4줄을 보여 주고, 키트 목록 화살표는 1열 ±1 · 2×2 격자 좌우 ±1 · 위아래 ±2다', () => {
+test('4번 탭: 고른 키트마다 맞춤 인쇄 안내 4줄을 보여 주고, 키트 목록 화살표는 1열 ±1 · 2열 3행 격자 좌우 ±1 · 위아래 ±2다', () => {
   assert.match(APP_HTML, /<ul class="promise" id="kit-guide"/);
   const guides = APP_JS.match(/^const KIT_GUIDES = \{[\s\S]*?^\};/m)?.[0];
   assert.ok(guides, 'KIT_GUIDES 정의');
   // eslint-disable-next-line no-new-func
   const KIT_GUIDES = new Function(`${guides}\nreturn KIT_GUIDES;`)();
-  assert.deepEqual(Object.keys(KIT_GUIDES), ['proposal', 'print-pack', 'ops-manual', 'rest-trip']);
+  assert.deepEqual(Object.keys(KIT_GUIDES), ['proposal', 'print-pack', 'ops-manual', 'rest-trip', 'orbit04-venue', 'brochure']);
   for (const lines of Object.values(KIT_GUIDES)) assert.equal(lines.length, 4);
   const joined = (k) => KIT_GUIDES[k].join(' ');
   for (const s of ['A4 세로 1쪽', '담당자에게 보내는 기업 워크숍 안내서', '여백 기본값', '배율 100%', '발송 전에 최종 금액을 확인']) assert.ok(joined('proposal').includes(s), s);
   for (const s of ['A4 세로 4쪽', '1~2쪽은 큐시트와 MR 지침서', '3쪽 대체 카드는 점선을 따라 절취', '4쪽 만 14세 미만 보호자 동의서는 행사 뒤 보관 사유가 없으면 즉시 파기']) assert.ok(joined('print-pack').includes(s), s);
   for (const s of ['A4 세로 2쪽', '서울 대관 3곳과 포인트렌탈 실견적 질문표', '당일 6단계 타임라인과 비상 중단·환불 기준', '전화로 확인할 때 바로 체크']) assert.ok(joined('ops-manual').includes(s), s);
   for (const s of ['A4 세로 4쪽', '1쪽은 기관 소개서, 4쪽은 사전 준비·안전 동석 확인서', '진행자 큐시트와 역할별 40% 인건비 관찰지', '3쪽 A5 큰 글씨 무기명 카드 2매', '당일 현장에서 즉시 파쇄']) assert.ok(joined('rest-trip').includes(s), s);
+  for (const s of ['A4 세로 1쪽', '대관처와 백화점, 지자체 담당자에게 보내는 궤도 04 팝업 제안서', '여백 기본값', '배율 100%']) assert.ok(joined('orbit04-venue').includes(s), s);
+  for (const s of ['A4 세로 4쪽', '1쪽은 표지, 2~3쪽은 세 가지 체험 소개', '4쪽은 비교표와 공통 안전 기준, 도입 절차']) assert.ok(joined('brochure').includes(s), s);
+  for (const k of ['orbit04-venue', 'brochure']) assert.equal(/[·—]|T2/i.test(joined(k)), false, `${k} 안내에 가운뎃점 · 줄표 · 내부 조어가 없다`);
   assert.match(extractFunction(APP_JS, 'renderKit'), /guide\.replaceChildren\(\.\.\.KIT_GUIDES\[state\.kit\]/);
-  // 키트 버튼 4개 문구는 그대로
-  assert.equal((APP_HTML.match(/class="kit-item"/g) || []).length, 4);
+  // 키트 버튼은 기존 4개 그대로에 새 2개를 더해 6개
+  assert.equal((APP_HTML.match(/class="kit-item"/g) || []).length, 6);
   // eslint-disable-next-line no-new-func
   const kitStep = new Function(`${extractFunction(APP_JS, 'kitStep')}\nreturn kitStep;`)();
   assert.deepEqual(['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].map((k) => kitStep(k, true)), [1, -1, 1, -1], '좁은 화면 1열');
-  assert.deepEqual(['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].map((k) => kitStep(k, false)), [2, -2, 1, -1], '넓은 화면 2×2');
-  const order = ['proposal', 'print-pack', 'ops-manual', 'rest-trip'];
+  assert.deepEqual(['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].map((k) => kitStep(k, false)), [2, -2, 1, -1], '넓은 화면 2열');
+  const order = ['proposal', 'print-pack', 'ops-manual', 'rest-trip', 'orbit04-venue', 'brochure'];
+  assert.deepEqual([...APP_HTML.matchAll(/class="kit-item" role="option" data-kit="([^"]+)"/g)].map((m) => m[1]), order, '화면 버튼 순서와 KIT_URLS 순서가 같다');
+  assert.match(APP_JS, /^const KIT_ORDER = Object\.keys\(KIT_URLS\);/m);
   const move = (kit, key, narrow) => order[(order.indexOf(kit) + kitStep(key, narrow) + order.length) % order.length];
   assert.equal(move('proposal', 'ArrowDown', false), 'ops-manual', '왼쪽 위에서 아래 칸');
   assert.equal(move('print-pack', 'ArrowDown', false), 'rest-trip', '오른쪽 위에서 아래 칸');
-  assert.equal(move('ops-manual', 'ArrowDown', false), 'proposal', '아래 행에서 내려가면 위 행으로 돈다');
-  assert.equal(move('proposal', 'ArrowUp', false), 'ops-manual');
+  assert.equal(move('ops-manual', 'ArrowDown', false), 'orbit04-venue', '가운데 행 왼쪽에서 아래 칸');
+  assert.equal(move('rest-trip', 'ArrowDown', false), 'brochure', '가운데 행 오른쪽에서 아래 칸');
+  assert.equal(move('orbit04-venue', 'ArrowDown', false), 'proposal', '아래 행 왼쪽에서 내려가면 같은 열 첫 행으로 돈다');
+  assert.equal(move('brochure', 'ArrowDown', false), 'print-pack', '아래 행 오른쪽에서 내려가면 같은 열 첫 행으로 돈다');
+  assert.equal(move('proposal', 'ArrowUp', false), 'orbit04-venue', '첫 행 왼쪽에서 올라가면 같은 열 마지막 행');
+  assert.equal(move('print-pack', 'ArrowUp', false), 'brochure', '첫 행 오른쪽에서 올라가면 같은 열 마지막 행');
+  assert.equal(move('orbit04-venue', 'ArrowRight', false), 'brochure');
+  assert.equal(move('brochure', 'ArrowRight', false), 'proposal', '마지막 칸에서 오른쪽은 처음으로');
+  assert.equal(move('brochure', 'ArrowDown', true), 'proposal', '1열에서 마지막 다음은 처음');
   assert.equal(move('proposal', 'ArrowDown', true), 'print-pack');
   assert.match(APP_JS, /const step = kitStep\(e\.key, isNarrow\(\)\);/);
   assert.match(APP_JS, /const isNarrow = \(\) => window\.matchMedia\('\(max-width: 860px\)'\)\.matches;/);
@@ -1967,4 +1979,243 @@ test('r3 GA6: 별도 사고·운영 중단 손실 문구를 계산 모듈과 5�
   assert.ok(APP_HTML.includes('<span class="field-label">주최 측 중단 환불액(안전·인건비 초과, 원)</span><input id="lc-incident"'));
   assert.ok(APP_HTML.includes('주최 측 안전·인건비 초과 중단 환불액은 순매출 분모에서 빼지 않고 별도 사고·운영 중단 손실로 분리 기록합니다.'));
   assert.equal(APP_HTML.includes('별도 사고 손실'), false);
+});
+
+// ───────────── 다섯째 · 여섯째 인쇄 키트: 궤도 04 공간 제휴 제안서 · 3상품 통합 브로슈어 ─────────────
+
+const ORBIT_VENUE_FILE = '궤도04_공간제휴_소개서.html';
+const BROCHURE_FILE = 'EXPERIENCE_3상품_통합브로슈어.html';
+
+/** 새 인쇄물 공통 바닥선: A4 조판, 로컬 글꼴만, 스크립트 · 외부 주소 · 가운뎃점 · 줄표 · 내부 조어 없음. */
+function assertPrintBaseline(name, html) {
+  assert.match(html, /@page\s*\{\s*size:\s*A4 portrait;\s*margin:\s*12mm;?\s*\}/, `${name}: @page A4`);
+  assert.match(html, /\.sheet\{width:210mm;height:297mm;/, `${name}: 화면 A4 크기`);
+  assert.match(mediaBlock(html, '@media print'), /\.sheet\{width:auto;height:273mm;margin:0;padding:0;border:0/, `${name}: 인쇄 273mm`);
+  assert.match(html, /@media screen and \(max-width:820px\)/, `${name}: 모바일 1열`);
+  assert.ok(html.includes("url('../../../../experiences/synk-park/assets/fonts/SUIT.woff2')"), `${name}: SUIT 로컬`);
+  assert.ok(html.includes("url('../../../../experiences/synk-park/assets/fonts/InterTight.woff2')"), `${name}: Inter Tight 로컬`);
+  assert.ok(html.includes('<link rel="icon" href="data:,">'), `${name}: 파비콘 요청 없음`);
+  const urls = [...html.matchAll(/(?:href|src)=["']([^"']+)["']|url\(\s*['"]?([^'")]+)/g)].map((m) => m[1] || m[2]);
+  assert.deepEqual([...new Set(urls)].sort(), ['../../../../experiences/synk-park/assets/fonts/InterTight.woff2', '../../../../experiences/synk-park/assets/fonts/SUIT.woff2', 'data:,'], `${name}: 로컬 글꼴과 빈 파비콘만 부른다`);
+  assert.equal(/<script\b/i.test(html), false, `${name}: 스크립트 0개`);
+  assert.equal(/https?:\/\//.test(html), false, `${name}: 외부 주소 0건`);
+  assert.equal(/[·—]/.test(html), false, `${name}: 가운뎃점과 줄표 0건`);
+  assert.equal(new RegExp('t' + '2', 'i').test(html), false, `${name}: 내부 조어 0건`);
+  assert.match(html, /--ink:#0a0a0a;--ink-2:#111111;--paper:#ffffff;--paper-2:#f6f6f6;/, `${name}: 순수 흑백 토큰`);
+  assert.match(html, /--line:#e2e2e2;--line-strong:#0a0a0a;/, `${name}: 헤어라인 토큰`);
+}
+
+test('궤도 04 공간 제휴 제안서: /kit/orbit04-venue가 200이고 A4 1쪽에 네온 확정 문구가 그대로 있다', async () => {
+  const VENUE = readFileSync(path.join(KIT, ORBIT_VENUE_FILE), 'utf8');
+  await withServer(async ({ port }) => {
+    const res = await request(port, { path: '/kit/orbit04-venue' });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers['content-type'], 'text/html; charset=utf-8');
+    assert.match(res.headers['content-security-policy'], /default-src 'self'/);
+    assert.equal(res.text, VENUE);
+    assert.equal((await request(port, { method: 'HEAD', path: '/kit/orbit04-venue' })).status, 200);
+    for (const p of ['/kit/orbit04-venue/..', '/kit/orbit04-venue/../server.mjs', `/kit/${encodeURIComponent(ORBIT_VENUE_FILE)}`]) assert.equal((await request(port, { path: p })).status, 404, p);
+    // 제안서가 부르는 상대 경로 글꼴도 서버에서 받는다
+    assert.equal((await request(port, { path: '/experiences/synk-park/assets/fonts/SUIT.woff2' })).status, 200);
+  });
+  assertPrintBaseline('공간 제휴 제안서', VENUE);
+  assert.ok(VENUE.includes('<title>SYNK EXPERIENCE 궤도 04 공간 제휴 및 팝업 제안서</title>'));
+  assert.equal((VENUE.match(/class="sheet"/g) || []).length, 1, 'A4 정확히 1쪽');
+  assert.ok(VENUE.includes('<main class="sheet" aria-label="궤도 04 공간 제휴 및 팝업 제안서 A4 1쪽">'));
+  assert.match(VENUE, /<h1>20평 남짓한 공간에 25분 몰입형 우주 정거장 팝업을 엽니다<\/h1>/);
+  for (const h of ['공간에 가져다주는 가치', '이틀 운영과 공간 요건', '협업 방식과 제휴 조건 안내', '현장 안전과 개인정보 약속']) assert.ok(VENUE.includes(`<h2>${h}</h2>`), `h2: ${h}`);
+  const phrases = [
+    'SYNK EXPERIENCE / 공간 제휴 및 팝업 제안서',
+    '걸어 다니는 대신 회전의자에 앉아 서로 말로 단서를 맞추는 2~4인 VR 협동 체험 「궤도 04」입니다. 기둥이나 복잡한 시공 없이 주말 이틀 안에 바로 운영하고 철수합니다.',
+    '<span class="no">01</span><strong>작은 면적에서 높은 시간당 회전율</strong><p>20~25평 규모에 2개 존(동시 8석)을 배치해 40분마다 새 팀이 입장합니다. 주말 이틀(순운영 14시간) 기준 최대 160명이 체험하며, 100% 정시 예약제로 대기 줄 혼잡을 줄입니다.</p>',
+    '<span class="no">02</span><strong>시공과 벽면 훼손 없는 원상 복구</strong><p>벽면 타공이나 대형 구조물 없이 회전의자, 스탠드 배너, 소형 공유기만 배치합니다. 행사 전날 2시간 세팅, 종료 뒤 2시간 철수로 바닥과 벽을 그대로 돌려드립니다.</p>',
+    '<span class="no">03</span><strong>대기 줄 휴대폰 AR과 온오프라인 연결</strong><p>매장 앞 포스터 QR을 비추면 앱 설치 없이 3D 우주 정거장 모형과 관제사 윤슬의 15초 브리핑이 뜹니다. 체험 뒤에는 가상 공원과 공식 채널로 자연스럽게 이어집니다.</p>',
+    '<th>운영 시간</th><td>토요일과 일요일 11:00~19:00 (40분 간격 하루 10회, 14:20~15:20 충전 점검)</td>',
+    '<th>권장 면적</th><td>실면적 20~25평 (1층 또는 엘리베이터 접근, 동시 체류 최대 12명)</td>',
+    '<th>전력과 통신</th><td>일반 콘센트 2구 이상, 자체 무인터넷 로컬 공유기 지참 (외부 인터넷 불필요)</td>',
+    '<th>안전과 소음</th><td>좌석 고정형이라 뛰거나 부딪힐 위험 없음, 일반 대화 수준의 말소리</td>',
+    '<th>연령 기준</th><td>만 10세 이상 착용 가능 (만 14세 미만은 법정대리인 동반 및 현장 서면 동의 필수)</td>',
+    '<th>단기 주말 대관</th><td>주말 이틀 대관 및 전날 저녁 장비 보관 협의, 운영 인력 3명(진행 1, 보조 2) 전담</td>',
+    '<th>백화점 및 복합몰</th><td>3일~2주 단위 유휴 공간 활성화, 수익 배분 또는 고정 대관료 협의</td>',
+    '<th>지자체 및 브랜드</th><td>주말 축제나 브랜드 팝업 특별관 구성, 현장 안내 배너 공동 표기 가능</td>',
+    '<th>예상 객단가</th><td>1인 35,000원 기준(부가세 포함), 2~4인 팀 단위 100% 사전 예약제</td>',
+    '<th>취소와 환불</th><td>행사 9일 전 1차 개시 판단, 주최 측 안전이나 장비 사유 중단 시 방문객 100% 전액 환불</td>',
+    '<li>전 좌석 고정 회전의자, 30도 끊어 회전, 머리 이탈 시야 보호막으로 어지러움을 줄이고 한 손만 들어도 진행자 태블릿에서 전체 즉시 중단합니다.</li>',
+    '<li>모든 헤드셋은 회차마다 일회용 위생 안면 커버를 새것으로 교체하고 알코올 소독을 마친 뒤 착용하며, 3분 이상 장비 장애 시 종이 대체 카드 진행 또는 전액 환불 중 손님이 직접 고릅니다.</li>',
+    '<li>현재 사전 검증판(출시 전 보안 잠금) 단계이며, 실제 유료 판매는 실기 리허설과 최종 계약 확인 뒤 개시합니다. 관제사 윤슬은 SYNK 엔터테인먼트가 AI로 만든 가상 아티스트입니다.</li>',
+    '<span>주식회사 SYNK / SYNK EXPERIENCE (사전 검토본, 공간 제휴 및 일정 협의용)</span>',
+    '<span>A4 1/1</span>',
+  ];
+  for (const s of phrases) assert.ok(VENUE.includes(s), `제안서 문구 누락: ${s}`);
+  for (const w of MEDICAL_BANNED) assert.equal(VENUE.includes(w), false, `의학 금지어 「${w}」가 없어야 한다`);
+});
+
+test('3상품 통합 브로슈어: /kit/brochure가 200이고 A4 정확히 4쪽, 쪽마다 네온 확정 문구와 고정 면책 고지가 있다', async () => {
+  const BRO = readFileSync(path.join(KIT, BROCHURE_FILE), 'utf8');
+  await withServer(async ({ port }) => {
+    const res = await request(port, { path: '/kit/brochure' });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers['content-type'], 'text/html; charset=utf-8');
+    assert.equal(res.text, BRO);
+    assert.equal((await request(port, { method: 'HEAD', path: '/kit/brochure' })).status, 200);
+    for (const p of ['/kit/brochure/..', '/kit/brochure/../server.mjs', `/kit/${encodeURIComponent(BROCHURE_FILE)}`]) assert.equal((await request(port, { path: p })).status, 404, p);
+  });
+  assertPrintBaseline('통합 브로슈어', BRO);
+  assert.ok(BRO.includes('<title>SYNK EXPERIENCE 3상품 통합 브로슈어</title>'));
+  assert.match(BRO, /\.sheet\{width:210mm;height:297mm;[^}]*break-after:page;break-inside:avoid\}/, '쪽마다 끊는다');
+  assert.equal((BRO.match(/<section class="sheet"/g) || []).length, 4, 'A4 정확히 4쪽');
+  const sheets = BRO.match(/<section class="sheet"[\s\S]*?<\/section>/g) || [];
+  assert.equal(sheets.length, 4, '쪽 안에 section을 겹쳐 쓰지 않는다');
+  const labels = ['1쪽 표지 및 SYNK EXPERIENCE 소개', '2쪽 1호 기업 팀 소통 및 2호 궤도 04 팝업', '3쪽 3호 시니어 VR 쉼 여행 기억의 소풍', '4쪽 3상품 비교표와 안전 기준 및 도입 절차'];
+  const tops = ['2026 오프라인 XR 체험 포트폴리오', '함께 풀고 소통하는 체험', '마음을 쉬고 기억을 나누는 체험', '비교표와 공통 약속'];
+  sheets.forEach((s, i) => {
+    assert.ok(s.startsWith(`<section class="sheet" aria-label="${labels[i]}">`), `${i + 1}쪽 이름`);
+    assert.ok(s.includes(`<span class="label">SYNK EXPERIENCE / ${tops[i]}</span><span class="mark">SYNK</span>`), `${i + 1}쪽 머리`);
+    assert.ok(s.includes(`<span>주식회사 SYNK / SYNK EXPERIENCE 3상품 통합 브로슈어</span><span class="page">${i + 1} / 4</span>`), `${i + 1}쪽 바닥글`);
+  });
+  // CA7: h1은 표지 제목 하나, 상품과 구역 제목은 모두 h2이고 h3 이하로 건너뛰지 않는다
+  assert.deepEqual(BRO.match(/<h1\b[^>]*>/g), ['<h1>'], 'h1은 1쪽 표지 제목 하나');
+  assert.ok(sheets[0].includes('<h1>'), 'h1은 1쪽에 있다');
+  assert.equal(/<h[3-6]\b/.test(BRO), false, 'h3 이하 제목 없음');
+  const page = (i, list) => { for (const s of list) assert.ok(sheets[i].includes(s), `${i + 1}쪽 문구 누락: ${s}`); };
+  page(0, [
+    '<h1>함께 말하고, 몰입하고, 편안히 쉬는 세 가지 오프라인 XR 체험</h1>',
+    '주식회사 SYNK의 오프라인 체험 부서 SYNK EXPERIENCE는 헤드셋을 혼자 쓰고 끝나는 전시가 아니라, 같은 공간에 모인 사람들이 서로 목소리를 나누고 여운을 가져가는 체험을 설계합니다.',
+    '<span class="no">01</span>함께 풀고 소통하는 체험</b><p>기업 팀 소통 워크숍과 우주 정거장 협동 팝업은 서로 다른 화면을 보며 말로 정보를 맞춰야만 다음 단계가 열리는 협동 구조를 씁니다.</p>',
+    '<span class="no">02</span>마음을 쉬고 기억을 나누는 체험</b><p>시니어 기관 방문형 VR 쉼 여행은 외출이 쉽지 않은 어르신이 의자에 편히 앉아 그리운 풍경을 보고 동년배와 따뜻한 이야기를 나누도록 돕습니다.</p>',
+    '<span class="no">01</span><div><strong>기업 반나절 팀 소통 XR 워크숍</strong><span>성인 직장인 12~30명, 180분 귀사 방문형</span><em>말로 맞추는 MR 협동 미션과 VR 역할 바꾸기 면담</em>',
+    '<span class="no">02</span><div><strong>주말 우주 정거장 팝업 「궤도 04」</strong><span>친구, 연인, 가족 2~4인 팀, 25분 좌석형</span><em>20~25평 공간에 여는 4구역 협동 귀환 미션과 대기 줄 AR</em>',
+    '<span class="no">03</span><div><strong>시니어 기관 VR 쉼 여행 「기억의 소풍」</strong><span>어르신 12~24명, 90분 기관 방문형</span><em>무조작 8분 좌석 관람과 대형 TV 동시 회상 대화</em>',
+    '현재 모든 상품은 사전 검증판(출시 전 보안 잠금) 단계이며, 실제 유료 계약과 판매는 실기 리허설 및 최종 계약 확인 뒤 개시합니다.',
+  ]);
+  page(1, [
+    '<h2 class="prod"><span class="no">01</span> 기업 반나절 팀 소통 XR 워크숍</h2>',
+    '듣고 잊는 강의 대신, 3시간 동안 직접 부딪혀 보고 다음 주 회의 말투를 바꾸는 체험형 워크숍입니다.',
+    '<strong>구역 1 혼합 현실(MR) 「끊긴 인수인계」</strong><p>착용자는 보드만 보고 안내자는 규칙서만 봅니다. 서로 화면이 보이지 않는 상태에서 말로 용어를 맞추고 30초 안에 우선순위를 합의합니다.</p>',
+    '<strong>구역 2 가상 현실(VR) 역할 바꾸기 면담 방</strong><p>팀장과 팀원, 요청 부서와 수행 부서의 자리를 바꿉니다. 동의한 참가자는 방금 내 목소리를 상대 자리에서 다시 듣고, 녹음은 교대 전 기기 안에서 즉시 삭제됩니다.</p>',
+    '<strong>마무리 실전 말하기와 7일 약속</strong><p>체험에서 찾은 한 문장을 실제 팀 대화에 맞춰 다듬고, 7일 뒤 익명 설문으로 현업 적용 변화를 확인합니다.</p>',
+    '<th>대상</th><td>성인 직장인 12~30명</td>',
+    '<th>시간</th><td>180분(안내 15분, 3회전 120분, 휴식 10분, 정리 35분)</td>',
+    '<th>장소</th><td>귀사 회의실 방문</td>',
+    '<th>예상 가견적</th><td>12~13명 1,000,000~1,040,000원, 20명 1,600,000원, 30명 2,400,000원 (부가세 별도, 헤드셋과 진행 인력 3명, 일회용 위생 커버 포함)</td>',
+    '<h2 class="prod"><span class="no">02</span> 주말 우주 정거장 팝업 「궤도 04: 25분의 귀환」</h2>',
+    '주 전력이 끊긴 저궤도 우주 정거장에서 2~4명이 서로 다른 구역 계기판을 보며 25분 안에 지구로 귀환하는 좌석형 VR 체험입니다.',
+    '<strong>4구역 역할 분담과 3단계 협동</strong><p>전력실, 산소실, 궤도실, 통신실로 역할을 나눠 비상 전력 복구, 궤도 도킹 정렬, 4자리 암호 조합과 90초 동시 스위치를 말로 맞춰 통과합니다.</p>',
+    '<strong>대기 줄 휴대폰 AR과 온오프라인 연결</strong><p>매장 앞 QR을 비추면 앱 설치 없이 3D 우주 정거장 모형과 관제사 윤슬 브리핑이 뜨고, 체험 뒤 가상 공원과 공식 채널로 이어집니다.</p>',
+    '<strong>좌석 고정형 멀미 예방과 무인터넷 운영</strong><p>회전의자 고정, 30도 끊어 회전, 머리 이탈 시야 보호막, 자체 로컬 공유기로 기둥이나 시공 없이 20~25평에 2존 8석을 운영합니다.</p>',
+    '<th>대상</th><td>친구, 연인, 가족 2~4인 팀 (만 10세 이상 착용, 만 14세 미만 법정대리인 동반 필수)</td>',
+    '<th>시간</th><td>회차당 40분(체험 25분, 하루 10회)</td>',
+    '<th>권장 면적</th><td>20~25평 2존 8석</td>',
+    '<th>티켓 기준</th><td>1인 35,000원(부가세 포함)</td>',
+    '<th>관제 안내</th><td>관제사 윤슬은 SYNK 엔터테인먼트가 AI로 만든 가상 아티스트입니다.</td>',
+  ]);
+  page(2, [
+    '<h2 class="prod mid">03 시니어 기관 방문형 좌석 VR 쉼 여행 「기억의 소풍」</h2>',
+    '거동이 불편하거나 먼 나들이가 쉽지 않은 어르신이 복지관과 레지던스 의자에 편히 앉아, 봄날의 고궁과 한옥 풍경을 함께 둘러보고 이야기를 나누는 90분 문화 여가 프로그램입니다.',
+    '<span class="no">01</span><strong>무조작 8분 좌석 관람과 눈 휴식</strong><p>복잡한 컨트롤러 없이 쓰기만 하면 진행자 태블릿이 전 좌석을 함께 조절합니다. 1부 3분 45초, 눈 휴식과 안부 확인 30초, 2부 3분 45초의 총 8분 상한을 엄격히 지킵니다.</p>',
+    '<span class="no">02</span><strong>소외 없는 대형 TV 동시 관람</strong><p>헤드셋 착용을 원하지 않거나 어지러움이 염려되는 어르신도 같은 방 대형 TV로 똑같은 고궁 풍경과 큰 글씨 회상 질문을 함께 보며 대화에 참여합니다.</p>',
+    '<span class="no">03</span><strong>차분한 길동무 시우의 동행</strong><p>소풍 길동무 시우가 편안한 속도로 북촌 한옥, 경복궁 경회루, 창경궁 봄꽃길을 안내하며 어르신의 기억과 대화를 자연스럽게 이끌어 냅니다.</p>',
+    '기관 공급 기준 (부가세 별도, 수도권 기관 방문 기준)',
+    '<th>단회 12명</th><td>90분 (3조 교대, 헤드셋 5대 및 진행 2명)</td><td class="won">850,000원</td>',
+    '<th>단회 16명</th><td>90분 (12명 초과 인당 45,000원 추가)</td><td class="won">1,030,000원</td>',
+    '<th>단회 20명</th><td>90분 (12명 초과 인당 45,000원 추가)</td><td class="won">1,210,000원</td>',
+    '<th>당일 2회 연속 24명</th><td>오전과 오후 각 90분 (12명씩 2회)</td><td class="won">1,300,000원 (회당 650,000원)</td>',
+    '<h2>필수 안내 및 출처 고지</h2>',
+    '소풍 길동무 시우는 SYNK 엔터테인먼트가 AI로 만든 가상 배우입니다. 풍경 사진 출처: Basile Morin (CC BY-SA 4.0), Frank Schulenburg (CC BY-SA 4.0), Matt Kieffer (CC BY-SA 2.0), Wikimedia Commons.',
+    '기관 담당자 상시 동석을 기본으로 하며, 헤드셋 착용 제외 6항목에 해당하는 어르신은 기관 자체 판단으로 대형 TV 관람 좌석에 배정합니다.',
+  ]);
+  page(3, [
+    '<h2>세 가지 상품 한눈에 비교하기</h2>',
+    '<th>상품</th><th>주요 대상</th><th>시간과 인원</th><th>진행 장소</th><th>예상 비용 기준</th>',
+    '<th>1호 기업 팀 소통</th><td>성인 직장인 팀</td><td>180분, 12~30명</td><td>귀사 회의실 방문</td><td>100만~240만 원 (부가세 별도)</td>',
+    '<th>2호 궤도 04 팝업</th><td>친구, 연인, 가족 (만 10세 이상)</td><td>회차 40분(체험 25분), 2~4인 팀</td><td>20~25평 팝업 공간</td><td>1인 35,000원 기준 (부가세 포함)</td>',
+    '<th>3호 기억의 소풍</th><td>시니어 복지관 및 레지던스 어르신</td><td>90분(관람 8분 상한), 12~24명</td><td>기관 강당 또는 프로그램실</td><td>85만~130만 원 (부가세 별도)</td>',
+    '<h2>전 상품 공통 안전과 개인정보 기준</h2>',
+    '<b>즉시 중단과 멀미 예방</b><p>좌석 고정형 또는 제한 구역으로 운영하며, 불편을 느끼면 한 손만 들어도 진행자 태블릿에서 전체 즉시 중단합니다.</p>',
+    '<b>회차별 위생 관리</b><p>모든 헤드셋은 회차마다 일회용 위생 안면 커버를 새것으로 교체하고 알코올 소독을 마친 뒤 착용합니다.</p>',
+    '<b>개인정보 최소화</b><p>현장 설문은 동의자만 무기명으로 참여하며 이름, 연락처, 병력, 자유 메모를 받지 않습니다. 현장 확인서와 동의서 원본은 보관 사유가 없으면 당일 파쇄합니다.</p>',
+    '<b>투명한 취소와 환불</b><p>시작 48시간 전 100%, 24시간 이상 48시간 미만 50%, 24시간 미만 0%이며, 안전 중단이나 장비 장애, 운영 불가 등 주최 측 사유는 전액 환불합니다.</p>',
+    '<h2>도입 진행 절차</h2>',
+    '<span class="no">01</span>목적과 인원 공유', '<span class="no">02</span>맞춤 가견적과 일정 조율', '<span class="no">03</span>현장 공간과 안전 사전 확인', '<span class="no">04</span>방문 세팅과 체험 운영',
+    '<strong>주식회사 SYNK / SYNK EXPERIENCE</strong>',
+    '문의 이메일: hello@synk.im / 공식 웹사이트: synk.im',
+    '현재 사전 검증판(출시 전 보안 잠금) 안내서이며 실제 유료 계약과 판매는 실기 리허설 및 최종 계약 확인 뒤 개시합니다.',
+  ]);
+  // 고정 면책 고지는 3쪽에 글자 그대로 한 번, 그 밖에는 의학 금지어 0건
+  assert.equal(BRO.split(REST_TRIP_NOTICE).length - 1, 1, '고정 면책 고지 한 번');
+  assert.ok(sheets[2].includes(`<p class="fixed">${REST_TRIP_NOTICE}</p>`), '3쪽 굵은 테두리 고지 상자 안');
+  assert.equal(REST_TRIP_NOTICE, REST_TRIP_DISCLAIMER, '엔진 고정 고지와 같은 글');
+  const rest = BRO.split(REST_TRIP_NOTICE).join('');
+  for (const w of MEDICAL_BANNED) assert.equal(rest.includes(w), false, `고정 고지 밖에 의학 금지어 「${w}」가 없어야 한다`);
+  assert.match(BRO, /\.notice\{margin-top:auto;border:2px solid var\(--line-strong\)/, '고지 상자는 굵은 테두리');
+});
+
+test('자립형 브로슈어 빌드: 상대 경로 글꼴을 걷고 SUIT Variable과 Inter Tight를 심어 외부 요청 없는 한 파일을 만든다', async () => {
+  const { buildStandalone, SOURCE, DEFAULT_OUT } = await import('../tools/exp-build-brochure.mjs');
+  const { createRequire } = await import('node:module');
+  const 브랜드폰트 = createRequire(import.meta.url)('../tools/lib/브랜드폰트.js');
+  const source = readFileSync(SOURCE, 'utf8');
+  assert.equal(SOURCE, path.join(KIT, BROCHURE_FILE));
+  // 800KB가 넘는 결과물은 저장소 밖(gitignore된 output/)에 둔다
+  assert.equal(path.relative(ROOT, DEFAULT_OUT).replace(/\\/g, '/'), 'output/pdf/EXPERIENCE_키트_20261215/SYNK_EXPERIENCE_3상품_통합브로슈어_자립형.html');
+  assert.ok(/^\/output\/\r?$/m.test(readFileSync(path.join(ROOT, '.gitignore'), 'utf8')), 'output/은 gitignore 영역');
+  assert.equal(브랜드폰트.심겼나(source), false, '저장소 원본은 가볍게 둔다');
+  const html = buildStandalone(source);
+  assert.ok(브랜드폰트.심겼나(html), 'SUIT Variable이 안에 심겼다');
+  assert.deepEqual(브랜드폰트.발행판정(html).흠, []);
+  assert.ok(html.includes('<style data-synk-폰트="SUIT">'));
+  assert.match(html, /font-family:'Inter Tight';src:url\(data:font\/woff2;base64,/);
+  assert.ok(html.includes("--kr:'SUIT Variable','SUIT',"), '심은 서체를 글꼴 목록 맨 앞에 둔다');
+  assert.equal(/url\(\s*['"]?\.\.?\//.test(html), false, '상대 경로 자원 0건');
+  assert.equal(/https?:\/\//.test(html), false);
+  assert.equal(/<script\b/i.test(html), false);
+  assert.ok(Buffer.byteLength(html) > 800 * 1024, '서체 둘을 품은 자립형 크기');
+  // 본문은 그대로: 4쪽, 고정 고지, 쪽표시
+  assert.equal((html.match(/<section class="sheet"/g) || []).length, 4);
+  assert.ok(html.includes(REST_TRIP_NOTICE));
+  for (let i = 1; i <= 4; i += 1) assert.ok(html.includes(`<span class="page">${i} / 4</span>`));
+  const body = (h) => h.slice(h.indexOf('<body>'));
+  assert.equal(body(html), body(source), '본문은 한 글자도 바뀌지 않는다');
+  assert.equal(buildStandalone(source), html, '같은 원본이면 같은 결과');
+  assert.throws(() => buildStandalone('<html><head><title>x</title></head></html>'), /SUIT 상대 경로/);
+});
+
+test('4번 탭 6종: 새 키트 두 개가 서버 경로 · 목록 · 미리 보기 주소 · 안내 · 명령창에 연결되고 2열 3행 격자 경계선이 겹치지 않는다', () => {
+  const SERVER = readFileSync(path.join(ROOT, 'experiences', 'exp-booking', 'server.mjs'), 'utf8');
+  assert.match(SERVER, /'\/kit\/orbit04-venue': path\.join\(KIT_DIR, '궤도04_공간제휴_소개서\.html'\)/);
+  assert.match(SERVER, /'\/kit\/brochure': path\.join\(KIT_DIR, 'EXPERIENCE_3상품_통합브로슈어\.html'\)/);
+  assert.ok(APP_HTML.includes('<p class="hint">여섯 문서 모두 A4 세로입니다. 브라우저 인쇄에서 여백을 기본값으로 두면 쪽수가 맞습니다.</p>'));
+  assert.equal(APP_HTML.includes('네 문서 모두'), false);
+  const buttons = [...APP_HTML.matchAll(/<button type="button" class="kit-item"[^>]*>[\s\S]*?<\/button>/g)].map((m) => m[0]);
+  assert.equal(buttons.length, 6);
+  // 기존 4개 버튼은 한 글자도 바꾸지 않는다
+  for (const old of [
+    '<button type="button" class="kit-item" role="option" data-kit="proposal" aria-selected="true"><b>기업 반나절 소개서</b><span>A4 1쪽 · 담당자에게 보내는 안내</span></button>',
+    '<button type="button" class="kit-item" role="option" data-kit="print-pack" aria-selected="false"><b>현장 인쇄 키트</b><span>A4 4쪽 · 큐시트, MR 지침서, 대체 카드, 보호자 동의서</span></button>',
+    '<button type="button" class="kit-item" role="option" data-kit="ops-manual" aria-selected="false"><b>실견적 질문지 · 현장 매뉴얼</b><span>A4 2쪽 · 대관 3곳과 장비 대여 확인표, 당일 타임라인과 비상 환불</span></button>',
+    '<button type="button" class="kit-item" role="option" data-kit="rest-trip" aria-selected="false"><b>기억의 소풍 기관·현장 키트</b><span>A4 4쪽 · 시니어 기관 소개서, 큐시트, 큰 글씨 카드, 준비 확인서</span></button>',
+  ]) assert.ok(buttons.includes(old), old);
+  const venueBtn = buttons.find((b) => b.includes('data-kit="orbit04-venue"'));
+  const broBtn = buttons.find((b) => b.includes('data-kit="brochure"'));
+  assert.ok(venueBtn.includes('aria-selected="false"><b>궤도 04 공간 제휴 제안서</b><span>A4 1쪽,'));
+  assert.ok(broBtn.includes('aria-selected="false"><b>3상품 통합 브로슈어</b><span>A4 4쪽,'));
+  for (const b of [venueBtn, broBtn]) assert.equal(/[·—]|T2/i.test(b), false, `새 버튼 문구에 가운뎃점 · 줄표 · 내부 조어 없음: ${b}`);
+  // app.mjs 연결
+  assert.match(APP_JS, /'orbit04-venue': '\/kit\/orbit04-venue', brochure: '\/kit\/brochure' \};/);
+  assert.match(APP_JS, /'orbit04-venue': '궤도 04 공간 제휴 제안서 A4 1쪽', brochure: '3상품 통합 브로슈어 A4 4쪽' \};/);
+  assert.match(APP_JS, /\{ id: 'open-orbit04-venue', title: '궤도 04 공간 제휴 제안서 새 창에서 열기', hint: 'A4 1쪽', run: \(\) => openKit\('orbit04-venue'\) \}/);
+  assert.match(APP_JS, /\{ id: 'open-brochure', title: '3상품 통합 브로슈어 새 창에서 열기', hint: 'A4 4쪽', run: \(\) => openKit\('brochure'\) \}/);
+  const urls = APP_JS.match(/^const KIT_URLS = \{[^\n]*\};/m)?.[0];
+  // eslint-disable-next-line no-new-func
+  const KIT_URLS = new Function(`${urls}\nreturn KIT_URLS;`)();
+  const SERVER_ROUTES = [...SERVER.matchAll(/'(\/kit\/[a-z0-9-]+)': path\.join/g)].map((m) => m[1]);
+  assert.deepEqual(Object.values(KIT_URLS), SERVER_ROUTES, '화면 주소와 서버 경로가 하나씩 맞는다');
+  // CSS: 2열 3행에서 아래 경계선은 1~4번, 오른쪽 경계선은 홀수 칸, 860px 이하는 1열
+  assert.match(APP_CSS, /\.kit-item:nth-child\(-n\+4\)\{border-bottom:1px solid var\(--line\)\}/);
+  assert.equal(/\.kit-item:nth-child\(-n\+2\)/.test(APP_CSS), false, '2×2 시절 규칙은 남기지 않는다');
+  assert.match(APP_CSS, /\.kit-item:nth-child\(odd\)\{border-right:1px solid var\(--line\)\}/);
+  const narrow = mediaBlock(APP_CSS, '@media (max-width:860px)');
+  assert.match(narrow, /\.kit-list\{grid-template-columns:1fr\}/);
+  assert.match(narrow, /\.kit-item,\.kit-item:nth-child\(odd\)\{border-right:0;border-bottom:1px solid var\(--line\)\}/);
+  assert.match(narrow, /\.kit-item:last-child\{border-bottom:0\}/);
 });

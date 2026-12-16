@@ -22,6 +22,9 @@ const FONT_DIR = path.resolve(HERE, '..', 'synk-park', 'assets', 'fonts');
 const BGM_FILE = path.resolve(HERE, '..', '..', 'docs', '홍보물', 'BGM', '따뜻_118.wav');
 const BGM_PREFIX = '/shared-bgm/';
 const BGM_PATH = `${BGM_PREFIX}workshop-ambient.wav`;
+// 진행자 제어판의 QR 입장 패널이 쓰는 QR 생성기(런처와 같은 원본 파일 하나를 고정 주소로 내보낸다)
+export const QR_MODULE_FILE = path.resolve(HERE, '..', 'exp-launcher', 'src', 'qr-svg.mjs');
+export const QR_MODULE_PATH = '/shared-qr/qr-svg.mjs';
 
 export const BODY_LIMIT_BYTES = 64 * 1024;
 const DRAIN_LIMIT_BYTES = 1024 * 1024;
@@ -416,6 +419,12 @@ export function createTeamTalkServer(options = {}) {
       if (pathname.startsWith(BGM_PREFIX)) {
         if (pathname !== BGM_PATH) throw new HttpError(404, 'not_found', '찾는 파일이 없습니다.');
         await serveBgm(req, res, bgmFile);
+        return;
+      }
+
+      if (pathname.startsWith('/shared-qr/')) {
+        if (pathname !== QR_MODULE_PATH) throw new HttpError(404, 'not_found', '찾는 파일이 없습니다.');
+        await serveFile(res, QR_MODULE_FILE, method);
         return;
       }
 

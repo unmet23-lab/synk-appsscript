@@ -276,6 +276,8 @@ function applyVeil(on) {
   $('#veil').hidden = !on;
   $('#veil').classList.toggle('is-host', IS_HOST);
   $('.host-resume').hidden = !IS_HOST;
+  // 안전 중단 막이 내려오면 떠 있는 QR 확대 화면부터 바로 닫는다(막 위를 가리지 않게)
+  if (on) closeQrModal();
   if (!IS_HOST) for (const sel of VEIL_BEHIND) { const el = $(sel); if (el) el.inert = on; }
   if (on && IS_HOST) syncTitleHeight();
   if (!changed) return;
@@ -301,6 +303,7 @@ function applyView(v) {
   applyVeil(v.veilActive);
   $('#t-room').textContent = v.roomId;
   $('#t-role').textContent = v.viewer === 'host' ? '진행자' : v.roleLabel;
+  renderHostQr(v);
   $('#y-stage').textContent = v.status === 'returned_success' ? '귀환 성공' : v.status === 'failed_timeout' ? '시간 초과' : STAGE_TITLE[v.stage];
   $('#sb-version').textContent = `${v.teamSize}인 방`;
   stage.setStage(v.stage);
@@ -481,7 +484,7 @@ function updateDynamic(v) {
     ? `${mmss(Math.max(0, v.sync.countdownDeadlineMs - now))} 안에 ${v.sync.pressedCount}/${v.sync.needed}명 누름${v.stage3?.pressedByMe ? ' · 나는 눌렀습니다(다시 누르면 지금 시각으로 바뀝니다)' : ''}`
     : '암호 확인 전에는 스위치가 꺼져 있습니다.';
   const ps = $('[data-dyn=presence]');
-  if (ps && v.presence) ps.innerHTML = v.roles.map((r) => `${esc(r.label)} ${v.presence[r.role] ? '●' : '○'}`).join('<br>');
+  if (ps && v.presence && Array.isArray(v.roles)) ps.innerHTML = v.roles.map((r) => `${esc(r.label)} ${v.presence[r.role] ? '●' : '○'}`).join('<br>');
   // 제목줄 25분 시계
   const timer = $('#t-timer');
   if (v.status === 'running') {
@@ -544,7 +547,75 @@ const made = JSON.parse(sessionStorage.getItem('orbit04-made') || '[]');
 function madeCards(list) {
   return list.map((m) => `<div class="made-card"><header><span>${esc(m.id)}</span><span>${m.teamSize}인</span></header>
     <a href="${esc(m.links.host)}" target="_blank" rel="noopener"><span>진행자</span><span>새 탭</span></a>
-    ${Object.entries(m.links.roles).map(([r, href]) => `<a href="${esc(href)}" target="_blank" rel="noopener"><span>${esc(ROLE_LABEL[r])}</span><span>새 탭</span></a>`).join('')}</div>`).join('');
+    ${Object.entries(m.links.roles).map(([r, href]) => `<a href="${esc(href)}" target="_blank" rel="noopener"><span>${esc(ROLE_LABEL[r])}</span><span>새 탭</span></a>`).join('')}
+    ${qrButtons(m.id, Object.entries(m.links.roles).map(([r, href]) => ({ label: ROLE_LABEL[r] || r, href })))}</div>`).join('');
+}
+
+// ───── 오프라인 QR 입장: 역할 주소를 이 서버의 QR 생성기(/shared-qr/)로 그려 헤드셋과 휴대폰이 한 번에 찍고 들어온다
+const QUEUE_AR_PATH = '/go/exp-orbit04/';
+const isLoopbackPage = () => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(location.hostname);
+let qrLib = null;
+// 불러오기에 한 번 실패해도(서버 재시작 등) 다음 누를 때 다시 불러오게 실패한 약속을 버린다
+const loadQr = () => (qrLib ||= import('/shared-qr/qr-svg.mjs').catch((e) => { qrLib = null; throw e; }));
+function qrButtons(roomId, entries) {
+  // 대기 줄 미리 보기는 방과 상관없는 입구라 방 코드를 보이지 않는다
+  const all = [...entries.map((e) => ({ ...e, code: roomId })), { label: '대기 줄 미리 보기', href: QUEUE_AR_PATH, code: '' }];
+  return `<div class="qr-row" role="group" aria-label="역할별 QR 코드 보기">${all.map((e) => `<button type="button" class="mini" data-qr="${esc(e.href)}" data-qr-label="${esc(e.label)}" data-qr-code="${esc(e.code)}">${esc(e.label)} QR</button>`).join('')}</div>`;
+}
+let qrReturnFocus = null;
+async function openQrModal(href, label, code) {
+  const url = new URL(href, location.origin).href;
+  let svg;
+  try { svg = (await loadQr()).renderQrSvg(url, { label }); }
+  catch { toast('QR 코드를 만들지 못했습니다. 주소를 직접 열어 주세요.', true); return; }
+  if (veilOn && !IS_HOST) return;
+  if ($('#qr-modal').hidden) qrReturnFocus = document.activeElement;
+  closePalette();
+  $('#qr-status').textContent = '';
+  $('#qr-title').textContent = `${label} QR 코드`;
+  $('#qr-svg').innerHTML = svg;
+  $('#qr-code').textContent = code ? `방 코드 ${code}` : '';
+  $('#qr-url').textContent = url;
+  $('#qr-warn').hidden = !isLoopbackPage();
+  $('#qr-modal').hidden = false;
+  $('#app').inert = true;
+  $('#qr-close').focus();
+}
+function closeQrModal() {
+  if ($('#qr-modal').hidden) return;
+  $('#qr-modal').hidden = true;
+  $('#qr-status').textContent = '';
+  $('#app').inert = false;
+  const back = qrReturnFocus;
+  qrReturnFocus = null;
+  if (back?.isConnected && !veilOn) back.focus?.();
+}
+// 모달이 열려 있으면 #app이 inert라 아래 알림이 읽히지 않으니 모달 안 알림 줄에 적는다
+function qrNotice(text, bad) {
+  const st = $('#qr-status');
+  st.textContent = text;
+  st.dataset.tone = bad ? 'error' : 'info';
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-qr]');
+  if (b) openQrModal(b.dataset.qr, b.dataset.qrLabel, b.dataset.qrCode);
+});
+$('#qr-close').addEventListener('click', closeQrModal);
+$('#qr-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#qr-url').textContent); qrNotice('주소를 복사했습니다.', false); }
+  catch { qrNotice('이 기기에서는 자동 복사가 막혀 있습니다. 주소를 길게 눌러 복사해 주세요.', true); }
+});
+document.addEventListener('keydown', (e) => {
+  if ($('#qr-modal').hidden) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeQrModal(); }
+  e.stopPropagation();
+}, true);
+let hostQrRoom = '';
+function renderHostQr(v) {
+  if (v.viewer !== 'host' || hostQrRoom === v.roomId) return;
+  hostQrRoom = v.roomId;
+  const roles = Array.isArray(v.roles) ? v.roles : [];
+  $('#host-qr').innerHTML = qrButtons(v.roomId, roles.map((r) => ({ label: ROLE_LABEL[r.role] || r.label, href: `/?room=${encodeURIComponent(v.roomId)}&role=${encodeURIComponent(r.role)}` })));
 }
 function renderMade() {
   $('#made').innerHTML = madeCards(made.slice(-3).reverse());

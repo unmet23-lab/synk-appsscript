@@ -442,6 +442,13 @@ function bootHost() {
     h('span', { class: 'badge', text: E.COPY.badge }),
     h('button', { class: 'cmd-hint', onclick: () => openPalette() }, '명령', h('kbd', { text: 'Ctrl' }), h('kbd', { text: 'K' })));
   el.side = h('nav', { class: 'side', 'aria-label': '방과 코스' });
+  // 좌석과 TV QR 단추(사이드바 연결 링크 옆)를 한 곳에서 받는다
+  el.side.addEventListener('click', (e) => {
+    for (let n = e.target; n && n !== el.side; n = n.parentNode) {
+      const href = n.getAttribute?.('data-qr');
+      if (href) { openQr(href, n.getAttribute('data-qr-label') || 'QR'); return; }
+    }
+  });
   el.stage = h('main', { class: 'stage' });
   el.ops = h('aside', { class: 'ops', 'aria-label': '점검칸' });
   el.status = h('footer', { class: 'statusbar' });
@@ -465,10 +472,78 @@ function bootHost() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') holdWake(); });
   const wakeNote = () => (st.wakeLimited ? h('div', { class: 'wake-note', id: 'st-wake', role: 'note' }, '이 브라우저에서는 화면 자동 꺼짐 방지가 제한됩니다. 소풍 시작 전 태블릿 설정에서 화면 자동 잠금을 꺼 주세요.') : null);
 
+  // ── 오프라인 QR 입장: 좌석과 대형 TV 주소를 이 서버의 QR 생성기로 그려, 태블릿 화면을 헤드셋 카메라에 바로 비춘다
+  let qrLib = null;
+  // 열려 있는 QR 확대 화면을 닫는 함수(없으면 null). 안전 중단, 확인창, 명령창이 먼저 이것을 부른다
+  let qrClose = null;
+  // 모달이 열려 있는 동안 잠그는 뒤 화면
+  const QR_BEHIND = ['root', 'legal'];
+  async function openQr(href, label) {
+    const url = new URL(href, location.origin).href;
+    let mod;
+    try { mod = await (qrLib ||= import('/shared-qr/qr-svg.mjs')); }
+    catch { qrLib = null; toast('QR 코드를 만들지 못했습니다. 링크를 직접 열어 주세요', true); return; }
+    // 안전 중단 중이거나 확인창이 떠 있으면 QR 화면을 띄우지 않는다
+    if (st.view?.phase === 'halted' || asking) return;
+    closePalette();
+    // 이미 떠 있는 모달은 리스너까지 정리하고, 처음 누른 단추로 돌아갈 자리는 이어 받는다
+    const prevReturn = qrClose ? qrClose({ restore: false }) : null;
+    document.getElementById('qr-back')?.remove();
+    const returnTo = prevReturn || document.activeElement;
+    // 화면을 다시 그려 단추가 바뀌어도 같은 단추를 다시 찾을 수 있게 id를 적어 둔다
+    const targetId = returnTo?.id || '';
+    const big = h('div', { class: 'qr-big' });
+    big.innerHTML = mod.renderQrSvg(url, { label });
+    const loopback = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(location.hostname);
+    const close = h('button', { id: 'qr-close', type: 'button', class: 'btn', onclick: () => done() }, '닫기');
+    const copy = h('button', { id: 'qr-copy', type: 'button', class: 'btn btn-primary', onclick: async () => {
+      try { await navigator.clipboard.writeText(url); toast('주소를 복사했습니다'); }
+      catch { toast('이 기기에서는 자동 복사가 막혀 있습니다. 주소를 길게 눌러 복사해 주세요', true); }
+    } }, '주소 복사');
+    const back = h('div', { class: 'qr-back', id: 'qr-back', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'qr-title', 'data-qr-target': targetId },
+      h('div', { class: 'qr-sheet' },
+        h('div', { class: 'qr-head' }, h('h2', { id: 'qr-title', text: `${label} QR 코드` }), close),
+        big,
+        st.room ? h('p', { class: 'qr-code', text: `방 코드 ${st.room}` }) : null,
+        h('p', { class: 'qr-url', text: url }),
+        loopback ? h('p', { class: 'qr-warn', text: '이 화면이 이 PC 안 주소(localhost)로 열려 있어 다른 기기가 찍어도 들어오지 못합니다. 현장 런처 대시보드의 공유기 주소로 진행자 화면을 다시 열어 주세요.' }) : null,
+        h('div', { class: 'ask-act' }, copy)));
+    const onKey = (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); return; }
+      if (e.key === 'Tab') {
+        // 모달 안에서만 초점이 돈다
+        const order = [close, copy], i = order.indexOf(document.activeElement);
+        e.preventDefault(); order[(i + (e.shiftKey ? order.length - 1 : 1) + order.length) % order.length].focus();
+        return;
+      }
+      // Ctrl+K 같은 화면 단축키는 모달이 열린 동안 받지 않는다(복사 Ctrl+C 같은 기본 동작은 그대로 둔다)
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) e.preventDefault();
+      e.stopPropagation();
+    };
+    function done({ restore = true } = {}) {
+      if (qrClose !== done) return null;
+      qrClose = null;
+      document.removeEventListener('keydown', onKey, true);
+      back.remove();
+      for (const id of QR_BEHIND) { const n = document.getElementById(id); if (n) n.inert = false; }
+      if (!restore) return returnTo;
+      const target = returnTo?.isConnected ? returnTo : (targetId && document.getElementById(targetId));
+      target?.focus?.({ preventScroll: true });
+      return null;
+    }
+    qrClose = done;
+    document.addEventListener('keydown', onKey, true);
+    document.body.append(back);
+    for (const id of QR_BEHIND) { const n = document.getElementById(id); if (n) n.inert = true; }
+    close.focus();
+  }
+
   // ── 페이지 안 확인 대화상자: 브라우저 확인창과 달리 열어 두어도 2초 심장박동이 멈추지 않는다
   let asking = 0; // 열려 있는 확인창 수. 그동안에는 명령창을 겹쳐 열지 않는다
   function askConfirm(message) {
     closePalette();
+    qrClose?.(); // 확인창이 뜨면 QR 확대 화면은 바로 닫는다
     asking++;
     return new Promise((resolve) => {
       const returnTo = document.activeElement;
@@ -529,7 +604,7 @@ function bootHost() {
   }
   function connect() {
     const link = new Link({ room: st.room, role: 'host', key: st.key }, {
-      state: (v) => { const prev = st.view?.phase; st.view = v; st.courses = [...v.courses]; if (prev && prev !== v.phase) announce(v); syncOnline(); renderAll(); holdWake(); },
+      state: (v) => { const prev = st.view?.phase; if (v.phase === 'halted') qrClose?.(); st.view = v; st.courses = [...v.courses]; if (prev && prev !== v.phase) announce(v); syncOnline(); renderAll(); holdWake(); },
       event: (m) => {
         if (m.type === 'survey_stop_alert') { toast('질문지에서 불편 응답이 나왔습니다. 다음 회차를 멈춥니다', true); refreshSurvey(); }
         if (m.type === 'mid_check_invalidated') toast(`좌석 ${m.seat}번이 새로 연결됐습니다. 착용 어르신 안부를 다시 확인해 주세요`, true);
@@ -605,7 +680,7 @@ function bootHost() {
       return act({ type: 'start_trip' });
     }),
     confirm: () => once('confirm', () => act({ type: 'confirm_mid_check', seats: (st.view?.seatRoster || []).map(({ seat, joinSeq }) => ({ seat, joinSeq })) })),
-    stop: () => act({ type: 'emergency_stop' }),
+    stop: () => { qrClose?.(); return act({ type: 'emergency_stop' }); },
     bgm: () => once('bgm', () => act({ type: 'set_bgm', on: !st.view?.bgmOn }, st.view?.bgmOn ? '배경음을 껐습니다' : '배경음을 켰습니다')),
     resume: () => once('resume', async () => {
       const rehearsal = st.view?.needsRehearsal === true;
@@ -657,7 +732,11 @@ function bootHost() {
       : h('section', { class: 'sec', id: 'sec-new' }, h('h2', { class: 'sec-h', text: '방' }), h('button', { id: 'side-create', class: 'btn btn-primary btn-block', onclick: cmd.create }, '방 만들기'));
     const links = v?.links;
     const pres = v?.presence;
-    const linkRow = (id, href, label, on) => h('li', {}, h('a', { id, href, target: '_blank', rel: 'noopener' }, label), h('span', { class: on ? 'presence on' : 'presence', text: on ? '연결됨' : '미연결' }));
+    // QR 단추는 주소를 속성(data-qr)에만 담는다. 화면을 다시 그려도 속성이 새 방 주소로 바뀌어 옛 방 QR이 뜨지 않는다
+    const linkRow = (id, href, label, on) => h('li', {}, h('a', { id, href, target: '_blank', rel: 'noopener' }, label),
+      h('span', { class: 'link-tail' },
+        h('button', { id: `qr-${id}`, type: 'button', class: 'btn btn-small qr-btn', 'data-qr': href, 'data-qr-label': label, 'aria-label': `${label} QR 코드 보기` }, 'QR'),
+        h('span', { class: on ? 'presence on' : 'presence', text: on ? '연결됨' : '미연결' })));
     const linkSec = links ? h('section', { class: 'sec', id: 'sec-links' }, h('h2', { class: 'sec-h', text: '기기 연결 링크 (새 탭)' }),
       h('ul', { class: 'links' },
         [1, 2, 3, 4].map((n) => linkRow(`link-${n}`, links.seats[n], `좌석 ${n}`, pres?.seats[n])),
@@ -909,7 +988,7 @@ function bootHost() {
     ];
   }
   function openPalette() {
-    if (palette || asking) return;
+    if (palette || asking || qrClose) return;
     const returnTo = document.activeElement;
     let idx = 0;
     const input = h('input', { placeholder: '할 일을 찾아 Enter', 'aria-label': '명령 찾기' });

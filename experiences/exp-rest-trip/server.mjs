@@ -25,6 +25,9 @@ export const DEFAULT_DATA_FILE = path.join(HERE, '.data', 'rest-survey.sqlite');
 export const BGM_FILE = path.join(REPO, 'docs', '홍보물', 'BGM', '따뜻_118.wav');
 export const BGM_PATH = '/shared-bgm/rest-ambient.wav';
 export const DEFAULT_PORT = 4178;
+// 진행자 화면의 좌석별 QR 입장 카드가 쓰는 QR 생성기(런처와 같은 원본 파일 하나를 고정 주소로 내보낸다)
+export const QR_MODULE_FILE = path.join(REPO, 'experiences', 'exp-launcher', 'src', 'qr-svg.mjs');
+export const QR_MODULE_PATH = '/shared-qr/qr-svg.mjs';
 
 // 저장소에 이미 있는 정본 자산을 복사하지 않고 고정 주소 하나에 파일 하나만 잇는다
 export const PARK_ASSET_MAP = Object.freeze({
@@ -516,6 +519,10 @@ export function createRestTripServer(options = {}) {
       // ── 정적 파일
       if (method !== 'GET' && method !== 'HEAD') return send(res, 405, { ok: false, error: 'method' });
       if (p === '/engine/rest-engine.mjs') { if (await sendFixedFile(res, ENGINE_FILE, method, 'no-cache')) return; return notFound(res); }
+      if (p.startsWith('/shared-qr/')) {
+        if (p === QR_MODULE_PATH && await sendFixedFile(res, QR_MODULE_FILE, method, 'no-cache')) return;
+        return notFound(res);
+      }
       if (p.startsWith('/shared-fonts/')) {
         const name = p.slice('/shared-fonts/'.length);
         if (/^[A-Za-z0-9_-]+\.woff2$/.test(name) && await serveFromDir(res, FONTS_DIR, name, method)) return;

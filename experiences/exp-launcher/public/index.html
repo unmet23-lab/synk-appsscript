@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>EXPERIENCE 현장 런처 | SYNK</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="/shared-fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<script type="module" src="/app.mjs"></script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="titlebar">
+    <div class="brand">
+      <span class="mark" aria-label="SYNK">SYNK</span>
+      <div class="brand-text">
+        <strong>EXPERIENCE 현장 런처</strong>
+        <span>인터넷 없이 공유기 하나로 체험 네 가지를 함께 엽니다</span>
+      </div>
+    </div>
+    <div class="actions">
+      <span class="ready" id="ready" data-state="checking">준비 상태 확인 중</span>
+      <button class="kbd-btn" id="open-palette" type="button" aria-keyshortcuts="Control+K"><kbd>Ctrl</kbd><kbd>K</kbd> 명령</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar" aria-label="체험 앱과 네트워크">
+      <section class="side-sec">
+        <h2 class="side-h">체험 앱</h2>
+        <ul class="apps" id="apps"><li class="muted">불러오는 중</li></ul>
+      </section>
+      <section class="side-sec">
+        <h2 class="side-h">네트워크</h2>
+        <dl class="kv" id="net"></dl>
+      </section>
+      <section class="side-sec">
+        <h2 class="side-h">무인터넷 준비 점검</h2>
+        <ul class="checks" id="checks"></ul>
+      </section>
+    </aside>
+
+    <main class="main" id="main">
+      <section class="block" aria-labelledby="quick-title">
+        <div class="block-head">
+          <h1 id="quick-title">원클릭 방 열기 및 QR 띄우기</h1>
+          <p>단추 한 번이면 방이 열리고, 역할과 좌석마다 QR 코드가 뜹니다. 헤드셋이나 휴대폰 카메라로 찍으면 바로 들어옵니다.</p>
+        </div>
+        <div class="quick" id="quick">
+          <button type="button" class="btn primary" data-quick="orbit04" data-size="2">궤도 04 2인 방</button>
+          <button type="button" class="btn primary" data-quick="orbit04" data-size="3">궤도 04 3인 방</button>
+          <button type="button" class="btn primary" data-quick="orbit04" data-size="4">궤도 04 4인 방</button>
+          <button type="button" class="btn primary" data-quick="rest_trip">기억의 소풍 방</button>
+        </div>
+        <form class="token" id="token-form" hidden>
+          <label for="token-input">운영자 키 (런처를 켠 PC의 콘솔 창에 적혀 있습니다)</label>
+          <div class="token-row">
+            <input id="token-input" type="password" autocomplete="off" spellcheck="false" minlength="16">
+            <button type="submit" class="btn">키 넣고 다시 열기</button>
+          </div>
+        </form>
+        <div class="room-head" id="room-head" hidden></div>
+        <div class="qr-grid" id="qr-grid"></div>
+      </section>
+
+      <section class="block" id="cert-guide" aria-labelledby="cert-title">
+        <div class="block-head">
+          <h2 id="cert-title" tabindex="-1">인증서 설치 안내 (Quest 3 / 휴대폰)</h2>
+          <p>처음 한 번만 하면 됩니다. 설치하면 현장 헤드셋과 진행자 기기가 경고 없이 보안 접속(HTTPS)으로 열리고, 몰입 보기와 카메라를 쓸 수 있습니다.</p>
+        </div>
+        <div class="guide">
+          <div class="guide-col">
+            <h3>1. 인증서 받기</h3>
+            <p>같은 공유기에 붙은 기기에서 아래 주소를 열거나 QR 코드를 찍어 인증서 파일을 받습니다. 받는 파일에는 공개 인증서만 들어 있습니다.</p>
+            <p class="mono" id="cert-url">인증서 주소 확인 중</p>
+            <div class="cert-qr" id="cert-qr"></div>
+            <p class="fp">지문 (SHA-256) <span class="mono" id="cert-fp">확인 중</span></p>
+          </div>
+          <div class="guide-col">
+            <h3>Meta Quest 3</h3>
+            <ol>
+              <li>헤드셋 브라우저로 인증서 주소를 열어 파일을 받습니다.</li>
+              <li>설정에서 보안, 인증서 설치 순으로 들어가 받은 파일을 고릅니다.</li>
+              <li>브라우저를 닫았다가 체험 QR 코드를 다시 찍습니다.</li>
+            </ol>
+            <h3>안드로이드 휴대폰</h3>
+            <ol>
+              <li>인증서 파일을 받은 뒤 설정에서 인증서 설치를 찾아 CA 인증서로 설치합니다.</li>
+              <li>화면 잠금이 없으면 설치를 위해 잠금을 먼저 정해 달라고 합니다.</li>
+            </ol>
+            <h3>아이폰</h3>
+            <ol>
+              <li>사파리로 인증서 주소를 열고 프로파일 다운로드를 허용합니다.</li>
+              <li>설정에서 다운로드된 프로파일을 설치합니다.</li>
+              <li>일반, 정보, 인증서 신뢰 설정에서 SYNK EXPERIENCE LAN을 켭니다.</li>
+            </ol>
+            <p class="muted">이 인증서는 현장 공유기 주소 전용이며 참가자 휴대폰이 아니라 현장 전용 헤드셋과 진행자 기기에만 설치합니다. 지문이 위 값과 같은지 확인한 뒤 설치하고, 행사가 끝나면 기기에서 반드시 삭제해 주세요.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="statusbar">
+    <span class="conn" id="conn" data-state="idle">런처 연결 확인 중</span>
+    <span id="sb-lan">공유기 주소 확인 중</span>
+    <span id="sb-time"></span>
+    <span class="toast" id="toast" role="status" aria-live="polite"></span>
+  </footer>
+</div>
+
+<div class="modal" id="qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title" hidden>
+  <div class="modal-in">
+    <div class="modal-head">
+      <h2 id="qr-modal-title">QR 코드</h2>
+      <button type="button" class="btn" id="qr-modal-close">닫기 <kbd>Esc</kbd></button>
+    </div>
+    <div class="modal-qr" id="qr-modal-svg"></div>
+    <p class="modal-code" id="qr-modal-code"></p>
+    <p class="modal-url mono" id="qr-modal-url"></p>
+    <div class="modal-act">
+      <button type="button" class="btn primary" id="qr-modal-copy">주소 복사</button>
+    </div>
+    <p id="qr-modal-status" class="modal-status" role="status" aria-live="polite"></p>
+  </div>
+</div>
+
+<div class="palette" id="palette" hidden>
+  <div class="palette-box" role="dialog" aria-modal="true" aria-label="명령">
+    <input id="palette-input" type="text" autocomplete="off" spellcheck="false" placeholder="무엇을 할까요" role="combobox" aria-label="명령 찾기" aria-autocomplete="list" aria-expanded="true" aria-controls="palette-list">
+    <ul class="palette-list" id="palette-list" role="listbox" aria-label="명령 목록"></ul>
+  </div>
+</div>
+</body>
+</html>

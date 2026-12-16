@@ -36,14 +36,16 @@ const VIEWS = {
   rest: '기억의 소풍 기관 가견적',
 };
 const VIEW_ORDER = Object.keys(VIEWS);
-const KIT_URLS = { proposal: '/kit/proposal', 'print-pack': '/kit/print-pack', 'ops-manual': '/kit/ops-manual', 'rest-trip': '/kit/rest-trip' };
+const KIT_URLS = { proposal: '/kit/proposal', 'print-pack': '/kit/print-pack', 'ops-manual': '/kit/ops-manual', 'rest-trip': '/kit/rest-trip', 'orbit04-venue': '/kit/orbit04-venue', brochure: '/kit/brochure' };
 const KIT_ORDER = Object.keys(KIT_URLS);
-const KIT_LINES = { proposal: '소개서 A4 1쪽', 'print-pack': '현장 인쇄 키트 A4 4쪽', 'ops-manual': '실견적 질문지 · 현장 매뉴얼 A4 2쪽', 'rest-trip': '기억의 소풍 기관·현장 키트 A4 4쪽' };
+const KIT_LINES = { proposal: '소개서 A4 1쪽', 'print-pack': '현장 인쇄 키트 A4 4쪽', 'ops-manual': '실견적 질문지 · 현장 매뉴얼 A4 2쪽', 'rest-trip': '기억의 소풍 기관·현장 키트 A4 4쪽', 'orbit04-venue': '궤도 04 공간 제휴 제안서 A4 1쪽', brochure: '3상품 통합 브로슈어 A4 4쪽' };
 const KIT_GUIDES = {
   proposal: ['A4 세로 1쪽입니다.', '담당자에게 보내는 기업 워크숍 안내서입니다.', '여백 기본값, 배율 100%로 인쇄합니다.', '발송 전에 최종 금액을 확인합니다.'],
   'print-pack': ['A4 세로 4쪽입니다.', '1~2쪽은 큐시트와 MR 지침서입니다.', '3쪽 대체 카드는 점선을 따라 절취합니다.', '4쪽 만 14세 미만 보호자 동의서는 행사 뒤 보관 사유가 없으면 즉시 파기합니다.'],
   'ops-manual': ['A4 세로 2쪽입니다.', '1쪽은 서울 대관 3곳과 포인트렌탈 실견적 질문표입니다.', '2쪽은 당일 6단계 타임라인과 비상 중단·환불 기준입니다.', '전화로 확인할 때 바로 체크합니다.'],
   'rest-trip': ['A4 세로 4쪽입니다.', '1쪽은 기관 소개서, 4쪽은 사전 준비·안전 동석 확인서입니다.', '2쪽은 진행자 큐시트와 역할별 40% 인건비 관찰지입니다.', '3쪽 A5 큰 글씨 무기명 카드 2매는 점선을 따라 절취하고 당일 현장에서 즉시 파쇄합니다.'],
+  'orbit04-venue': ['A4 세로 1쪽입니다.', '대관처와 백화점, 지자체 담당자에게 보내는 궤도 04 팝업 제안서입니다.', '여백 기본값, 배율 100%로 인쇄합니다.', '보내기 전에 일정과 대관 조건을 확인합니다.'],
+  brochure: ['A4 세로 4쪽입니다.', '1쪽은 표지, 2~3쪽은 세 가지 체험 소개입니다.', '4쪽은 비교표와 공통 안전 기준, 도입 절차입니다.', '세 가지 체험을 처음 소개하는 기업과 기관에 함께 보냅니다.'],
 };
 const STORE_KEY = 'synk-exp-booking:v1';
 
@@ -616,7 +618,7 @@ function renderKit() {
   }
 }
 
-/** 키트 목록 화살표 이동 폭. 좁은 화면(1열)은 위아래 ±1, 넓은 화면(2×2 격자)은 좌우 ±1 · 위아래 ±2(행 이동). */
+/** 키트 목록 화살표 이동 폭. 좁은 화면(1열)은 위아래 ±1, 넓은 화면(2열 3행 격자)은 좌우 ±1 · 위아래 ±2(행 이동). */
 function kitStep(key, narrow) {
   const dir = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1;
   if (narrow) return dir;
@@ -1150,6 +1152,8 @@ const COMMANDS = [
   { id: 'open-print-pack', title: '현장 인쇄 키트 새 창에서 열기', hint: 'A4 4쪽', run: () => openKit('print-pack') },
   { id: 'open-ops-manual', title: '실견적 질문지 · 현장 매뉴얼 새 창에서 열기', hint: 'A4 2쪽', run: () => openKit('ops-manual') },
   { id: 'open-rest-trip', title: '기억의 소풍 기관·현장 키트 새 창에서 열기', hint: 'A4 4쪽', run: () => openKit('rest-trip') },
+  { id: 'open-orbit04-venue', title: '궤도 04 공간 제휴 제안서 새 창에서 열기', hint: 'A4 1쪽', run: () => openKit('orbit04-venue') },
+  { id: 'open-brochure', title: '3상품 통합 브로슈어 새 창에서 열기', hint: 'A4 4쪽', run: () => openKit('brochure') },
   ...[12, 14, 15, 20, 30].map((n) => ({ id: `hc-${n}`, title: `참가 인원 ${n}명으로`, hint: '가견적', run: () => { setView('team'); update({ headcount: n }); } })),
   { id: 'orbit-60', title: '팝업 판매율 60%(96명)로', hint: '손익', run: () => { setView('orbit'); update({ expectedGuests: 96 }); } },
   { id: 'orbit-80', title: '팝업 판매율 80%(128명)로', hint: '손익', run: () => { setView('orbit'); update({ expectedGuests: 128 }); } },
@@ -1369,7 +1373,7 @@ $('nav').addEventListener('keydown', (e) => {
 
 for (const item of document.querySelectorAll('.kit-item')) item.addEventListener('click', () => update({ kit: item.dataset.kit }, { undoable: false }));
 $('kit-list').addEventListener('keydown', (e) => {
-  // 넓은 화면은 2×2 격자라 좌우는 옆 칸, 위아래는 한 행(2칸) 이동이고, 좁은 화면(1열)은 위아래 한 칸씩이다.
+  // 넓은 화면은 2열 3행 격자라 좌우는 옆 칸, 위아래는 한 행(2칸) 이동이고(6칸이라 끝에서 같은 열 첫 행으로 돈다), 좁은 화면(1열)은 위아래 한 칸씩이다.
   if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return;
   e.preventDefault();
   const i = KIT_ORDER.indexOf(state.kit);

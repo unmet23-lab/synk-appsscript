@@ -316,6 +316,60 @@ function renderInspector() {
   box.replaceChildren(...parts);
 }
 
+// ── 오프라인 QR 입장: 이 서버의 QR 생성기(/shared-qr/)로 역할 주소를 그려 헤드셋과 휴대폰이 스캔 한 번으로 들어온다 ──
+const QR_ENTRIES = [
+  { id: 'wearer', label: '착용자 보드', hash: '#mr:wearer' },
+  { id: 'guide', label: '안내자 지침서', hash: '#mr:guide' },
+  { id: 'vr', label: 'VR 면담', hash: '#vr' },
+  { id: 'survey', label: '익명 질문지', hash: '#survey' },
+];
+let qrLib = null;
+let qrClose = null;
+async function openQr(entry) {
+  const url = `${location.origin}/${entry.hash}`;
+  let mod;
+  try { mod = await (qrLib ||= import('/shared-qr/qr-svg.mjs')); }
+  catch { qrLib = null; toast('QR 코드를 만들지 못했습니다. 주소를 직접 열어 주세요.'); return; }
+  qrClose?.();
+  closePalette(false);
+  const returnTo = document.activeElement;
+  const big = h('div', { class: 'qr-big' });
+  big.innerHTML = mod.renderQrSvg(url, { label: entry.label });
+  const loopback = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(location.hostname);
+  const close = h('button', { class: 'btn', type: 'button', id: 'qr-close' }, '닫기 ', h('kbd', {}, 'Esc'));
+  // 모달이 열린 동안 뒤 화면(#app)은 inert라 아래 알림이 읽히지 않으니, 복사 결과는 모달 안 알림 줄에 적는다
+  const status = h('p', { class: 'qr-status', id: 'qr-status', role: 'status', 'aria-live': 'polite' });
+  const copy = h('button', { class: 'btn primary', type: 'button', id: 'qr-copy', onclick: async () => {
+    try { await navigator.clipboard.writeText(url); status.textContent = '주소를 복사했습니다.'; status.dataset.tone = 'info'; }
+    catch { status.textContent = '이 기기에서는 자동 복사가 막혀 있습니다. 주소를 길게 눌러 복사해 주세요.'; status.dataset.tone = 'error'; }
+  } }, '주소 복사');
+  const sheet = h('div', { class: 'qr-modal', id: 'qr-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'qr-title' },
+    h('div', { class: 'qr-sheet' },
+      h('div', { class: 'qr-head' }, h('h2', { id: 'qr-title' }, `${entry.label} QR 코드`), close),
+      big,
+      h('p', { class: 'qr-url' }, url),
+      loopback ? h('p', { class: 'qr-warn' }, '이 화면이 이 PC 안 주소(localhost)로 열려 있어 다른 기기가 찍어도 들어오지 못합니다. 현장 런처 대시보드의 공유기 주소로 진행자 화면을 다시 열어 주세요.') : null,
+      h('div', { class: 'btn-row' }, copy),
+      status));
+  // 열려 있는 동안 화면 전환 숫자키와 Ctrl+K가 뒤 화면에 닿지 않게 문서 단계에서 먼저 받는다
+  const onKeyCapture = (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); qrClose?.(); }
+    event.stopPropagation();
+  };
+  qrClose = () => {
+    document.removeEventListener('keydown', onKeyCapture, true);
+    sheet.remove();
+    $('#app').inert = haltOpen();
+    qrClose = null;
+    if (returnTo && document.contains(returnTo)) returnTo.focus?.();
+  };
+  close.addEventListener('click', () => qrClose?.());
+  document.addEventListener('keydown', onKeyCapture, true);
+  document.body.append(sheet);
+  $('#app').inert = true;
+  close.focus();
+}
+
 // ── 진행자 제어판 ──
 let hostBuilt = false;
 function renderHost() {
@@ -353,6 +407,12 @@ function renderHost() {
             h('button', { class: 'btn', type: 'button', onclick: () => logObs({ prepPersonHours: Number(prep.value) }, prep) }, '기록')),
           h('div', { class: 'btn-row' },
             h('button', { class: 'btn', type: 'button', onclick: resetMrBoard }, 'MR 보드 리셋')))),
+      h('div', { class: 'panel qr-panel', id: 'host-qr' },
+        h('h2', {}, 'QR 코드 입장 (헤드셋과 휴대폰)'),
+        h('p', { class: 'qr-note' }, '단추를 누르면 큰 QR 코드가 뜹니다. 태블릿 화면을 헤드셋이나 휴대폰 카메라 앞에 대면 주소를 치지 않고 바로 들어옵니다.'),
+        h('div', { class: 'btn-row' }, ...QR_ENTRIES.map((entry) => h('button', {
+          class: 'btn', type: 'button', id: `qr-${entry.id}`, 'aria-label': `${entry.label} QR 코드 보기`, onclick: () => openQr(entry),
+        }, `${entry.label} QR`)))),
       h('p', { class: 'disclaimer' }, HOST_NOTICE),
     );
   }
@@ -492,6 +552,7 @@ function showHalt(stopped) {
   if (stopped && halt.hidden) {
     halt.hidden = false;
     closePalette(false);
+    qrClose?.(); // 크게 띄운 QR 코드도 닫아 멈춤 화면만 남긴다
     // 멈춘 동안 뒤 화면은 누르거나 초점을 옮길 수 없게 한다.
     $('#app').inert = true;
     $('#app').setAttribute('aria-hidden', 'true');
