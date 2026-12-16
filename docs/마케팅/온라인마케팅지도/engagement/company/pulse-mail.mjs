@@ -1,9 +1,9 @@
 import {createHash,createHmac,generateKeyPairSync,randomBytes,sign} from 'node:crypto';
 import {serverText} from './pulse-locale.mjs';
 import {peopleOf} from './pulse-people-requests.mjs';
-import {ROOM_PACKAGES,roomPayPhase,kmongPaidRequest} from './pulse-room-facts.mjs';
+import {ROOM_PACKAGES,roomPayPhase,roomReviewPhase,roomStateOf,kmongPaidRequest} from './pulse-room-facts.mjs';
 import {clientDeliveryIdentity,buildClientCloseout} from './client-closeout.mjs';
-import {addonsOf,addonToday,addonCheckDue,addonDay} from './pulse-addons.mjs';
+import {addonsOf,addonToday,addonCheckDue,addonCheckDate,addonStatusSince} from './pulse-addons.mjs';
 
 // PULSE 고객 메일 알림(판 2 · 설계 docs/마케팅/PULSE_의뢰흐름_20261104/판2_메일_설계.md, 판 4에서 여덟 순간으로 — 판4_판매전_설계.md 3절).
 // 손님 차례가 오는 여덟 순간(접수 확인 · 되묻기 · 방향 제안 · 글 콘티 · 결제 안내 · 장면 이미지 · 영상 확인 · 납품)에만, 고객 알림 투영을 끌어와 함을 채우고
@@ -114,13 +114,15 @@ export function pulseMailActed(row,moment,latest){
   // 지금 결제(마지막 확인) 뒤의 고침만 — 고친 뒤 3분 안에 환불 · 다시 확인했으면 그 사건은 앞 결제의 것이라 보내지 않는다(GPT 검수 GA1).
   // 날은 달력에 있는 날만(깨진 저장 값으로 조립이 던지거나 다른 날로 보정되어 나가지 않게 — GA2).
   if(moment==='due_changed'){const pay=request.payment||{};return pay.status!=='confirmed'||!pay.dueChangedAt||!currentDueChange(request)||!realDueDay(pay.dueDate)||String(latest?.createdAt||'')<String(pay.confirmedAt||'');}
-  // 결제 확인: 그사이 결제를 취소(환불)했으면 보내지 않는다.
-  if(moment==='payment_confirmed')return request.payment?.status!=='confirmed';
+  // 결제 확인: 그사이 결제를 취소(환불)했으면 보내지 않는다. 환불한 뒤 다시 확인했으면 앞 결제의 사건도 보내지 않는다(재검수 GE5 — 한도에 걸려 미뤄진 앞 줄과 새 줄이 같은 메일을 두 번 보내지 않게).
+  if(moment==='payment_confirmed')return request.payment?.status!=='confirmed'||String(latest?.createdAt||'')<String(request.payment.confirmedAt||'');
   // 추가 서비스: 그 요청이 아직 그 상태일 때만(그사이 다시 바꿨으면 뒤의 변경이 따로 알린다).
-  if(moment==='addon_updated'){const item=addonsOf(row?.studio).find(entry=>entry?.id===latest?.addonId);return !item||item.status!==latest?.addonStatus;}
+  // 견적에서 검토로 되돌렸다가 다시 견적을 보냈으면 앞 견적의 사건은 보내지 않는다(195 핵심 검수, 위 결제 확인과 같은 까닭: 한도에 걸려 미뤄진 앞 줄과 새 줄이 같은 메일을 두 번 보내지 않게).
+  if(moment==='addon_updated'){const item=addonsOf(row?.studio).find(entry=>entry?.id===latest?.addonId);return !item||item.status!==latest?.addonStatus||String(latest?.createdAt||'')<addonStatusSince(item);}
   const versionId=latest?.versionId;if(!versionId)return false;
   if(moment==='preview_ready')return !!(row.versions||[]).find(version=>version.id===versionId)?.approvedAt||(row.messages||[]).some(message=>message.author==='customer'&&message.versionId===versionId);
-  if(moment==='final_ready')return (row.deliveryReceipts||[]).some(entry=>entry.versionIds?.includes(versionId));
+  // 최종본: 이미 받으셨거나, 그사이 새 시안이 올라와 그 파일이 지금 납품 묶음이 아니면 보내지 않는다(195 핵심 검수 GC1).
+  if(moment==='final_ready')return !clientDeliveryIdentity({versions:[],...row}).finals.some(version=>version.id===versionId)||(row.deliveryReceipts||[]).some(entry=>entry.versionIds?.includes(versionId));
   return false;
 }
 // 담당자 답: 그 답이 손님 보기에서 사라졌거나(지움 · 손님에게 안 보이게 바꿈 · 댓글이 달린 카드를 숨김), 답 뒤에 손님이 앱에서 글(문의 · 의견 · 승인 · 댓글)을 남겼으면 이미 본 것으로 본다.
@@ -202,16 +204,19 @@ export function pulseReceiptNudgeReason(row,at){
   return null;
 }
 // 숫자 볼 날(P1-3): 진행 중인 판매 추적 · 월간 점검 가운데 오늘이 그 날인 요청. 메일이 「오늘은 … 살펴보는 날이에요」라고 말하니 지난 날에는 넣지 않는다(195 검수 GC3).
-export const pulseNumbersDayDue=(row,at)=>{if(!row?.studio?.request)return [];const today=addonToday(at);return addonsOf(row.studio).filter(item=>addonCheckDue(item,today)&&item.checkDate===today);};
+// 결제를 취소(환불)했거나 닫힌 의뢰에는 보내지 않는다(195 핵심 검수, 수령 확인 안내와 같은 기준).
+const refunded=row=>row?.studio?.request?.payment?.status==='cancelled'||row?.studio?.request?.status==='cancelled';
+export const pulseNumbersDayDue=(row,at)=>{if(!row?.studio?.request||refunded(row))return [];const today=addonToday(at);return addonsOf(row.studio).filter(item=>addonCheckDue(item,today)&&addonCheckDate(item)===today);};
 // 넣을 때와 보낼 때 같은 판정: 그사이 받았다고 했거나 새 납품 묶음이 붙었거나(수령 확인 안내), 요청을 끝냈거나 날을 바꿨으면(숫자 볼 날) 보내지 않는다.
 // 숫자 볼 날은 프로젝트 · 날마다 한 통이다(GC2): 그 날이 오늘인 진행 중 요청이 하나라도 남아 있으면 보낸다. 함에 넣을 때 본 요청(addonIds, 옛 줄은 addonId)으로 까닭을 가린다.
 export function pulseNoticeReason(row,item,at){
   if(item?.moment==='receipt_nudge'){const why=pulseReceiptNudgeReason(row,at);return why||(clientDeliveryIdentity(row).deliveryKey===item.deliveryKey?null:'changed');}
   if(item?.moment==='numbers_day'){
-    if(pulseNumbersDayDue(row,at).some(entry=>entry.checkDate===item.checkDate))return null;
+    if(refunded(row))return 'cancelled';
+    if(pulseNumbersDayDue(row,at).some(entry=>addonCheckDate(entry)===item.checkDate))return null;
     const ids=Array.isArray(item.addonIds)&&item.addonIds.length?item.addonIds:[item.addonId],mine=addonsOf(row?.studio).filter(entry=>ids.includes(entry?.id)&&entry.status==='active');
     if(!mine.length)return 'acted';
-    return mine.some(entry=>entry.checkDate===item.checkDate)?'late':'changed';
+    return mine.some(entry=>addonCheckDate(entry)===item.checkDate)?'late':'changed';
   }
   return 'moment';
 }
@@ -225,6 +230,8 @@ const revisedRound=(row,entry)=>!!entry&&(row?.studio?.request?.rounds||[]).some
 const dueOf=request=>request?.payment?.status==='confirmed'&&request.payment.dueDate||request?.directionProposal?.dueDate||'';
 const dayText=(day,loc)=>new Intl.DateTimeFormat(loc==='ko'?'ko-KR':'en-US',{month:'long',day:'numeric',timeZone:'UTC'}).format(new Date(day+'T00:00:00Z'));
 const won=(amount,loc)=>loc==='ko'?(amount%10000===0?`${amount/10000}만 원`:`${amount.toLocaleString('ko-KR')}원`):`KRW ${amount.toLocaleString('en-US')}`;
+// 결제 확인 메일이 빌려 쓰는 문장(재검수 GE2): 손님 방의 지금 상태(roomStateOf) → 그 일을 알리는 순간.
+const PAID_TURN=Object.freeze({ask:'request_asked',direction:'direction_proposed',script:'draft_ready',images:'images_ready',review:'preview_ready',deliver:'final_ready'});
 const WAITING=new Set(['request_asked','direction_proposed','draft_ready','payment_requested','images_ready','preview_ready']);
 // 받으실 날 고침 메일의 까닭 문장(pulse-requests.mjs DUE_REASONS와 같은 넷). 결제 이력의 마지막 고침 줄에서 읽고, 모르는 값이면 문장 없이 보낸다.
 const DUE_DAY=/^\d{4}-\d{2}-\d{2}$/;
@@ -236,7 +243,8 @@ const lastDueReason=request=>{const entry=currentDueChange(request);return Objec
 // loc: 프로젝트 소통 언어(다국어 판 2, pulse-locale.mjs). 문장은 통째로 서버 사전 키이고 한국어는 지금 글자 그대로다.
 // latest: 그 메일의 마지막 알림 사건(판 순간에서 어느 판인지 본다). 접수 확인에는 없다.
 // 크몽 주문: 잎 모듈 pulse-room-facts.mjs의 단일 공용 판정(kmongPaidRequest)을 그대로 쓴다(Fable 설계 검토 12-07).
-export function pulseMailCompose(row,moment,loc='ko',latest=null,sender=null){
+// sentAt: 보내는 때. 미뤄졌다가 나가는 메일이 이미 지난 날을 앞으로의 날처럼 말하지 않게 한다(195 핵심 검수 GC4).
+export function pulseMailCompose(row,moment,loc='ko',latest=null,sender=null,sentAt=null){
   if(AD_MOMENTS.has(moment)&&!(sender?.phone&&sender?.address))throw fail('광고성 메일 보낸 곳 전화번호와 주소가 비어 있어요.',409);
   const request=row?.studio?.request||{},a=request.answers||{},product=clean(a.name,40),who=clean(a.contactName,40),photo=a.package==='photo';
   const tx=(text,vars)=>serverText(loc,text,vars);
@@ -250,9 +258,11 @@ export function pulseMailCompose(row,moment,loc='ko',latest=null,sender=null){
   const entry=moment==='draft_ready'||moment==='images_ready'?roundOf(row,latest):null,revised=revisedRound(row,entry);
   const amount=Number.isSafeInteger(request.payment?.amount)?request.payment.amount:null;
   const person=moment==='people_quoted'||moment==='people_posted'?peopleOf(row?.studio).find(entry=>entry?.id===latest?.peopleId&&typeof entry.channel?.name==='string')||null:null;
-  // 고친 시안(P2-7): 이 시안 앞의 시안에 손님이 의견을 남긴 적이 있으면 「고친」 시안이다(한꺼번에 올린 두 비율 파일은 고친 것이 아니다).
+  // 고친 시안(P2-7): 이 시안을 올리기 전에 손님이 앞 시안에 수정 의견(feedback)을 남겼을 때만 「고친」 시안이다(한꺼번에 올린 두 비율 파일은 고친 것이 아니다).
+  // 승인이나 문의만 남은 시안 뒤에 올린 파일, 올린 뒤나 같은 시각에 남긴 의견은 세지 않는다(재검수 GE3, 셋째 검수 GA10). 시각이 없는 옛 의견은 그대로 센다.
   const previews=(row?.versions||[]).filter(version=>version?.kind==='preview'),here=previews.findIndex(version=>version.id===latest?.versionId),earlier=here<0?previews.slice(0,-1):previews.slice(0,here);
-  const revisedPreview=moment==='preview_ready'&&earlier.some(version=>(row?.messages||[]).some(message=>message?.author==='customer'&&message.versionId===version.id));
+  const shownPreview=here<0?previews.at(-1):previews[here],askedBefore=message=>message?.author==='customer'&&message.action==='feedback'&&!(Date.parse(message.at)>=Date.parse(shownPreview?.createdAt));
+  const revisedPreview=moment==='preview_ready'&&earlier.some(version=>(row?.messages||[]).some(message=>message?.versionId===version.id&&askedBefore(message)));
   // 자막 없는 판(195 검수 GC6): 상품 이름이 아니라 이 메일의 납품 묶음(알림이 가리킨 최종본과 같은 승인 시안)에 납품 준비의 자막 없는 판 종류(-clean)가 실제로 있을 때만 말한다.
   const sentFinal=moment==='final_ready'?(row?.versions||[]).find(version=>version?.kind==='final'&&version.id===latest?.versionId)||clientDeliveryIdentity({versions:[],...row}).finals[0]||null:null;
   const cleanSent=!!sentFinal&&(row?.versions||[]).some(version=>version?.kind==='final'&&version.approvedPreviewId===sentFinal.approvedPreviewId&&/-clean$/.test(String(version.requirementId||'')));
@@ -260,10 +270,10 @@ export function pulseMailCompose(row,moment,loc='ko',latest=null,sender=null){
   const addon=moment==='addon_updated'?addonsOf(row?.studio).find(entry=>entry?.id===latest?.addonId)||null:null,addonStatus=moment==='addon_updated'?latest?.addonStatus||addon?.status||'':'';
   const addonCopy=moment!=='addon_updated'?null:{
     quoted:[tx('{title}, 추가 서비스 안내를 확인해 주세요',{title}),Number.isSafeInteger(addon?.amount)&&addon.amount>0?tx('요청하신 추가 서비스의 견적({amount})과 진행 안내를 보내 드렸어요.',{amount:won(addon.amount,loc)}):tx('요청하신 추가 서비스의 진행 안내를 보내 드렸어요.'),tx('다음 할 일: 앱의 「내 광고 방」에서 안내를 보시고 진행할지 담당자에게 알려 주세요.')],
-    active:[tx('{title}, 추가 서비스를 시작했어요',{title}),[tx('요청하신 추가 서비스를 시작했어요.'),...(addonDay(addon?.checkDate)?[tx('판매 숫자는 {date}에 함께 살펴볼게요.',{date:dayText(addon.checkDate,loc)})]:[])].join(' '),tx('다음 할 일: 따로 하실 일은 없어요. 진행 소식은 앱의 「내 광고 방」에서 보실 수 있어요.')],
+    active:[tx('{title}, 추가 서비스를 시작했어요',{title}),[tx('요청하신 추가 서비스를 시작했어요.'),...(addonCheckDate(addon)&&(!sentAt||addonCheckDate(addon)>=addonToday(sentAt))?[tx('판매 숫자는 {date}에 함께 살펴볼게요.',{date:dayText(addonCheckDate(addon),loc)})]:[])].join(' '),tx('다음 할 일: 따로 하실 일은 없어요. 진행 소식은 앱의 「내 광고 방」에서 보실 수 있어요.')],
     done:[tx('{title}, 추가 서비스를 마쳤어요',{title}),tx('요청하신 추가 서비스를 마치고 결과와 안내를 앱에 올려 두었어요.'),tx('다음 할 일: 앱의 「내 광고 방」에서 결과를 확인하시고, 더 필요한 것이 있으면 담당자에게 남겨 주세요.')],
   }[addonStatus]||[tx('{title}, 추가 서비스 안내를 확인해 주세요',{title}),tx('요청하신 추가 서비스의 진행 안내를 앱에 올려 두었어요.'),tx('다음 할 일: 앱의 「내 광고 방」에서 안내를 확인해 주세요.')];
-  const copy={
+  const copies={
     request_asked:[tx('{title}, 몇 가지만 더 여쭐게요',{title}),tx('의뢰서를 확인했어요. 빠진 몇 칸만 알려 주시면 바로 다음 단계로 넘어가요.'),tx('다음 할 일: 앱의 「이것만 더 알려 주세요」 칸에 글이나 파일로 답해 주세요.')],
     direction_proposed:[tx('{title}, 방향을 골라 주세요',{title}),tx('요청하신 내용은 그대로 두고, 무엇으로 기억에 남길지만 방향을 나눠 보내 드렸어요. 하나를 고르시면 글 콘티를 만들어 드려요.'),tx('다음 할 일: 마음에 드는 방향 하나를 골라 주세요. 둘 다 아니면 「둘 다 아니에요」에 한 줄 남겨 주세요.')],
     draft_ready:[tx(revised?'{title} 고친 글 콘티가 왔어요':'{title} 글 콘티가 왔어요',{title}),tx(revised?'보내 주신 의견을 반영해 글 콘티를 고쳤어요. 컷마다 다시 보시고 의견을 남기시거나, 괜찮으면 다음 단계로 넘겨 주세요.':'장면마다 무엇을 보여 주고 어떤 말을 할지 글로 먼저 정리했어요. 컷마다 의견을 남기시거나, 괜찮으면 다음 단계로 넘겨 주세요.'),tx('다음 할 일: 컷마다 좋아요 · 고칠 곳을 남기고 「의견 보내기」나 「이대로 장면 이미지 만들기」를 눌러 주세요.')],
@@ -273,7 +283,7 @@ export function pulseMailCompose(row,moment,loc='ko',latest=null,sender=null){
     preview_ready:[tx(revisedPreview?(photo?'{title}, 고친 사진을 확인해 주세요':'{title}, 고친 영상을 확인해 주세요'):photo?'{title} 사진을 확인해 주세요':'{title} 영상을 확인해 주세요',{title}),tx(revisedPreview?(photo?'보내 주신 의견을 반영해 사진을 고쳤어요. 바뀐 곳을 확인해 보시고, 더 고칠 곳이 있으면 의견을 남기시거나 마음에 드시면 승인해 주세요.':'보내 주신 의견을 반영해 영상을 고쳤어요. 바뀐 장면을 확인해 보시고, 더 고칠 곳이 있으면 의견을 남기시거나 마음에 드시면 승인해 주세요.'):photo?'사진을 보시고, 바꾸고 싶은 곳에 의견을 남기시거나 승인해 주세요.':'영상을 재생해 보시고, 바꾸고 싶은 장면에 의견을 남기시거나 승인해 주세요.'),tx(photo?'다음 할 일: 사진을 보시고 「이 시안 최종 승인」을 누르시거나 바꿀 곳에 의견을 남겨 주세요.':'다음 할 일: 영상을 보시고 「이 시안 최종 승인」을 누르시거나 바꿀 장면에 의견을 남겨 주세요.')],
     // 납품 메일(12-07): 매체별로 어느 파일을 올리면 되는지 한 줄을 더한다.
     // 사진 상품은 사진 말, 영상은 패키지에 없는 비율 파일을 지칭하지 않는 한 줄(GC7 · CC1). 자막 없는 판은 그 판을 약속한 15 · 30 · 60초 구성에만 있다고 말한다(조건문 대신 — P2-7).
-    final_ready:[tx('{title} 최종 파일이 준비됐어요',{title}),[tx('최종 파일을 받아 보시고 사용 안내를 확인한 뒤 수령 확인을 남겨 주세요.'),photo?tx('상세페이지와 배너에 바로 쓰실 수 있는 원본 사진 파일이에요. 받아 보시고 따로 보관해 주세요.'):cleanSent?tx('각 매체의 화면 비율에 맞춰 바로 올리실 수 있어요. 자막 없는 판도 함께 드렸으니 상세페이지에 넣거나 다시 편집할 때 써 보세요.'):tx('각 매체의 화면 비율에 맞춰 바로 올리실 수 있어요.')].join(' '),tx('다음 할 일: 파일을 받아 보시고 「수령 확인 남기기」를 눌러 주세요.')],
+    final_ready:[tx('{title} 최종 파일이 준비됐어요',{title}),[tx('최종 파일을 받아 보시고 사용 안내를 확인한 뒤 수령 확인을 남겨 주세요.'),photo?tx('상세페이지와 배너에 바로 쓰실 수 있는 원본 사진 파일이에요. 받아 보시고 따로 보관해 주세요.'):cleanSent?tx('각 매체의 화면 비율에 맞춰 바로 올리실 수 있어요. 자막 없는 판도 함께 드렸으니 상세페이지에 넣거나 다시 편집할 때 써 보세요.'):tx('각 매체의 화면 비율에 맞춰 바로 올리실 수 있어요.')].join(' '),tx('다음 할 일: 파일을 받아 보시고 「파일과 안내 확인했어요」를 눌러 주세요.')],
     // 후속 제안(12-07 Track 1): 수령 확인 3일 뒤 안부 · 14일 뒤 새로 보여 줄 때. 크몽 주문은 크몽 안전결제로, 직접 건은 작업방으로 다시 이어 간다.
     followup_3d:[tx('{title}, 광고는 잘 올리셨나요?',{title}),tx('받으신 광고를 올리시면서 막힌 곳은 없으셨나요? 궁금한 점이 있으면 이 메일에 답장으로 알려 주세요.'),tx('소비자가 댓글이나 문의로 가장 자주 물어본 질문 하나가 있다면 알려 주세요. 기존 모델 그대로 답하는 짧은 후속편으로 바로 이어 만들 수 있어요.')],
     followup_14d:[tx('{title}, 첫 3초를 바꿔 새로 보여 줄 때예요',{title}),tx('같은 광고를 두 주쯤 보여 주면 보는 분들이 익숙해져 반응이 줄기 쉬워요. 이미 만들어 둔 모델과 제품 자료를 재사용해 첫 3초 도입부만 바꾸거나 단골 질문에 답하는 후속 편집팩을 부담 없는 구성으로 이어 갈 수 있어요.'),kmongPaidRequest(request)?tx('크몽에서 안전결제로 편하게 재주문하실 수 있어요. 주문 메시지에 접수 번호를 적어 주시면 같은 자료로 바로 시작해요.'):tx('이어 만들고 싶으시면 앱의 「내 광고 방」에서 담당자에게 한 줄 남겨 주세요.')],
@@ -284,14 +294,18 @@ export function pulseMailCompose(row,moment,loc='ko',latest=null,sender=null){
     people_quoted:[tx('{title}, 인플루언서 광고 값이 나왔어요',{title}),!person?tx('담당자가 채널과 확인한 값과 일정을 보내 드렸어요.'):Number.isSafeInteger(person.quote?.amount)?tx('「{channel}」 채널과 확인한 값({amount})과 일정을 보내 드렸어요.',{channel:person.channel.name,amount:won(person.quote.amount,loc)}):tx('「{channel}」 채널과 확인한 값과 일정을 보내 드렸어요.',{channel:person.channel.name}),tx('다음 할 일: 앱의 「인플루언서 광고」에서 값을 보시고 진행할지 골라 주세요.')],
     people_posted:[tx('{title}, 채널에 광고가 올라갔어요',{title}),person?tx('「{channel}」 채널에 광고가 올라갔어요.',{channel:person.channel.name}):tx('채널에 광고가 올라갔어요.'),tx('다음 할 일: 앱의 「인플루언서 광고」에서 게시물을 확인해 주세요.')],
     // 결제 확인(P2-8): 받으실 날이 정해졌으면 그 날을 함께 적는다.
-    // 크몽 선결제는 열린 되묻기가 남은 채로도 확인된다(195 검수 GC5). 그때 다음 할 일은 되묻기에 답하는 것이라 되묻기 메일의 문장을 그대로 쓴다.
-    payment_confirmed:[tx('{title}, 결제를 확인했어요',{title}),[tx('결제가 확인되어 바로 이어서 제작을 진행할게요.'),...(realDueDay(request.payment?.dueDate)?[tx('결과물은 {date}에 받아 보실 수 있어요.',{date:dayText(request.payment.dueDate,loc)})]:[])].join(' '),(request.asks||[]).some(ask=>ask?.status==='open')?tx('다음 할 일: 앱의 「이것만 더 알려 주세요」 칸에 글이나 파일로 답해 주세요.'):tx('다음 할 일: 따로 하실 일은 없어요. 진행 소식은 앱의 「내 광고 방」에서 보실 수 있어요.')],
+    // 다음 할 일은 아래 paidTurn이 보낼 때의 차례로 바꾼다(195 검수 GC5 · 재검수 GE2).
+    payment_confirmed:[tx('{title}, 결제를 확인했어요',{title}),[tx('결제가 확인되어 바로 이어서 제작을 진행할게요.'),...(realDueDay(request.payment?.dueDate)?[tx('결과물은 {date}에 받아 보실 수 있어요.',{date:dayText(request.payment.dueDate,loc)})]:[])].join(' '),tx('다음 할 일: 따로 하실 일은 없어요. 진행 소식은 앱의 「내 광고 방」에서 보실 수 있어요.')],
     addon_updated:addonCopy,
     // 때로 생기는 진행 알림(P1-3 · P2-8): 수령 확인 안내와 숫자 볼 날.
-    receipt_nudge:[tx('{title}, 받으신 파일을 확인해 주세요',{title}),tx('최종 파일과 사용 안내를 보내 드렸는데 아직 수령 확인이 남지 않아, 잘 받아 보셨는지 확인차 연락드렸어요. 파일이 모두 문제없이 열리는지 살펴봐 주세요.'),tx('다음 할 일: 앱의 「내 광고 방」에서 파일을 받아 보시고 이상이 없으면 「수령 확인 남기기」를 눌러 주세요. 빠진 파일이 있거나 잘 열리지 않으면 담당자에게 알려 주세요.')],
+    receipt_nudge:[tx('{title}, 받으신 파일을 확인해 주세요',{title}),tx('최종 파일과 사용 안내를 보내 드렸는데 아직 수령 확인이 남지 않아, 잘 받아 보셨는지 확인차 연락드렸어요. 파일이 모두 문제없이 열리는지 살펴봐 주세요.'),tx('다음 할 일: 앱의 「내 광고 방」에서 파일을 받아 보시고 이상이 없으면 「파일과 안내 확인했어요」를 눌러 주세요. 빠진 파일이 있거나 잘 열리지 않으면 담당자에게 알려 주세요.')],
     numbers_day:[tx('{title}, 판매 숫자를 함께 볼 날이에요',{title}),tx('오늘은 요청하신 추가 서비스 일정에 맞춰 판매 숫자를 함께 살펴보는 날이에요. 담당자가 숫자를 정리해 앱의 「내 광고 방」에 올려 드릴게요.'),tx('다음 할 일: 캡처해 두신 가게 판매 통계 화면이 있다면 앱의 「내 광고 방」에서 담당자에게 보내 주세요. 없으시면 따로 하실 일은 없어요.')],
     due_changed:[tx('{title}, 받으실 날이 바뀌었어요',{title}),[realDueDay(request.payment?.dueDate)?tx('받으실 날을 {date}로 다시 정했어요.',{date:dayText(request.payment.dueDate,loc)}):tx('담당자가 받으실 날을 다시 정했어요. 바뀐 날은 앱에서 보실 수 있어요.'),...(lastDueReason(request)?[tx(DUE_REASON_TEXT[lastDueReason(request)])]:[])].join(' '),tx('다음 할 일: 따로 하실 일은 없어요.')],
-  }[moment];
+  };
+  // 결제 확인 메일의 다음 할 일: 보낼 때 손님 차례인 일(되묻기 · 방향 · 모델 · 글 콘티 · 장면 이미지 · 시안 · 최종본)이 있으면 그 일의 메일과 같은 문장을 쓴다. 크몽 선결제는 이런 일이 남은 채로도 확인된다.
+  // 차례는 손님 방과 같은 판정(roomStateOf)이라 메일과 방이 다른 말을 하지 않는다. 모델 제안은 따로 나가는 메일이 없어 앱의 안내를 보시라고 한다.
+  const turn=moment==='payment_confirmed'?roomStateOf({...row,closeout:buildClientCloseout({versions:[],...row})}):'',paidTurn=turn==='model'?tx('다음 할 일: 앱의 「내 광고 방」에서 안내를 확인해 주세요.'):turn==='review'&&roomReviewPhase(row)!=='open'?'':copies[PAID_TURN[turn]]?.[2]||'';
+  const copy=paidTurn?[...copies[moment].slice(0,2),paidTurn]:copies[moment];
   if(!copy)throw fail('메일 순간을 확인해 주세요.',500);
   const due=WAITING.has(moment)?dueOf(request):'';
   // 결제 안내 메일(12-03 서버 검수 GA5): 결제 전이고 기간이 정해진 구성이면 방(pulse-room-facts.mjs dueOf)과 같은 「결제한 날부터 N일」 — 방향 제안에 적힌 날은
@@ -428,8 +442,8 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
       const noticeKey=`${row.id}|${moment}|${scope}`;if(noticeSent(noticeKey))return;
       const eventId=`${moment}:${row.id}:${scope}`,id=`${row.id}:${moment}:${createHash('sha256').update(eventId).digest('hex').slice(0,12)}`;
       // 보내지 않고 닫힌 줄(skipped)은 다시 그 날이 되면 새로 넣는다(GC4): 넣은 뒤 담당자가 기다리는 기간을 늘려 early로 닫혔어도 바뀐 날의 안내가 빠지지 않게.
-      // 보낸 줄은 보낸 기록(noticeSent)이 막고, 아직 보내는 중이거나 실패한 줄은 그대로 둔다.
-      const held=store.get(PULSE_MAIL_OUTBOX,id);if(held&&held.state!=='skipped')return;
+      // 보낸 줄은 보낸 기록(noticeSent)이 막고, 아직 보내는 중이거나 실패한 줄은 그대로 둔다. 이틀이 지나 만료로 닫힌 줄도 다시 넣지 않는다(195 핵심 검수 GC2): 같은 안내가 이틀마다 되살아난다.
+      const held=store.get(PULSE_MAIL_OUTBOX,id);if(held&&(held.state!=='skipped'||held.reason==='expired'))return;
       store.put(PULSE_MAIL_OUTBOX,id,{id,projectId:row.id,moment,...extra,noticeKey,eventIds:[eventId],firstEventAt:at,lastEventAt:at,dueAt,nextAttemptAt:dueAt,state:'pending',reason:null,attempts:0,sendingAt:null,sentAt:null,recipientHash:null,createdAt:held?.createdAt||at,updatedAt:at});added++;
     };
     for(const row of store.all('clientProjects')){
@@ -437,7 +451,7 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
       if(!pulseReceiptNudgeReason(row,at)){const {deliveryKey,deliveredAt}=clientDeliveryIdentity(row);if(deliveredAt>c.enabledAt&&!(since.receipt_nudge&&deliveredAt<=since.receipt_nudge))put(row,'receipt_nudge',deliveryKey,{deliveryKey});}
       // 숫자 볼 날은 프로젝트 · 날마다 한 줄(GC2): 판매 추적과 월간 점검이 같은 날이면 한 통으로 보낸다(메일은 서비스 이름 없이 같은 글이다).
       const due=pulseNumbersDayDue(row,at);
-      for(const checkDate of new Set(due.map(addon=>addon.checkDate))){const ids=due.filter(addon=>addon.checkDate===checkDate).map(addon=>addon.id);put(row,'numbers_day',checkDate,{addonId:ids[0],addonIds:ids,checkDate});}
+      for(const checkDate of new Set(due.map(addonCheckDate))){const ids=due.filter(addon=>addonCheckDate(addon)===checkDate).map(addon=>addon.id);put(row,'numbers_day',checkDate,{addonId:ids[0],addonIds:ids,checkDate});}
     }
     return added;
   }
@@ -454,6 +468,8 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     // 지금 묶음의 수령 확인이 함에 넣을 때와 다르면(새 최종 파일) 보내지 않는다. 받는 주소는 의뢰서에서 동의한 주소만.
     // 때로 생기는 진행 알림도 보내기 직전에 한 번 더 본다(그사이 받았다고 함 · 새 납품 묶음 · 요청을 끝냄 · 날을 바꿈 · 이미 보냄).
     if(NOTICE_MOMENTS.has(item.moment)){const why=noticeSent(item.noticeKey)?'already_sent':pulseNoticeReason(row,item,at);if(why)return put({state:'skipped',reason:why});}
+    // 다시 보내는 때도 한국 시각 아침 10시 뒤다(재검수 GE4): 밤에 하루 한도에 걸려 한 시간 미룬 줄이 자정을 넘기면 새벽에 나갈 수 있다.
+    if(NOTICE_MOMENTS.has(item.moment)){const morning=Date.parse(addonToday(at)+'T10:00:00+09:00');if(Date.parse(at)<morning)return put({state:'pending',nextAttemptAt:iso(morning)});}
     if(PULSE_FOLLOWUP_MOMENTS[item.moment]){const why=pulseFollowupReason(row,item.moment,at,{sent:followupSent,sender:pulseMailSender(store)});if(why)return put({state:'skipped',reason:why});if(item.receiptAt&&pulseFollowupReceiptAt(row)!==item.receiptAt)return put({state:'skipped',reason:'no_receipt'});if(!pulseFollowupRecipient(row).email)return put({state:'skipped',reason:'not_consented_address'});}
     let latest=null;
     if(!DIRECT_MOMENTS.has(item.moment)){
@@ -472,7 +488,7 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     }
     // 조립이 던지면(이 서버가 모르는 순간 — 새 순간이 함에 남은 채 서버를 한 판 되돌렸을 때 등) 그 줄만 failed로 닫는다.
     // 닫지 않으면 같은 줄이 회차마다 맨 먼저 집혀 던지고, 그 줄이 만료될 때까지(48시간) 뒤의 모든 손님 메일이 선다.
-    let mail;try{mail=pulseMailCompose(row,item.moment,localeOf(row),latest,pulseMailSender(store));}catch{return put({state:'failed',reason:'compose'});}
+    let mail;try{mail=pulseMailCompose(row,item.moment,localeOf(row),latest,pulseMailSender(store),at);}catch{return put({state:'failed',reason:'compose'});}
     const {subject,body}=mail,ts=now().ms;
     /* 광고 메일 · 영어 제목은 판 2 중계만 받는다(GC2): 1이 배포돼 있으면 버리지 않고 미뤄 두었다가 다시 배포한 뒤 보낸다. */ if(relayNeeds(item.moment,subject).some(need=>!relayCan(c,need)))return put({state:'pending',reason:'relay_upgrade_needed',nextAttemptAt:iso(Date.parse(at)+CAP_RETRY_MS)}); item=put({state:'sending',sendingAt:at,attempts:item.attempts+1,recipientHash:recipientHash(email,key.salt),reason:null});
     let result=null;

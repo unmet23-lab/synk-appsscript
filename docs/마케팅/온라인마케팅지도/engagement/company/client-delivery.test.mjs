@@ -145,5 +145,11 @@ test('failure saving the delivery draft marker rolls back already-added finals a
 });
 
 test('bounded item history preserves removed upload references and generated guidance stays within the final-version limit',async t=>{
-  const f=await fixture(t),project=f.approved();let view;for(let i=0;i<40;i++)view=f.act(project,'add_link',{requirementId:'video',label:'파일'.repeat(50)+i,url:'https://files.example.test/'+i});assert.ok(view.guide.length<=3000);view=f.act(project,'remove_item',{itemId:view.items[0].id});assert.equal(view.items.length,39);throwsStatus(()=>f.act(project,'add_link',{requirementId:'video',label:'초과',url:'https://files.example.test/40'}),409);assert.equal(f.store.all('clientDeliveryDrafts')[0].items.length,40);
+  const f=await fixture(t),project=f.approved(),link=(i,label='파일'.repeat(50)+i)=>f.act(project,'add_link',{requirementId:'video',label,url:'https://files.example.test/'+i});let view;for(let i=0;i<40;i++)view=link(i);assert.ok(view.guide.length<=3000);throwsStatus(()=>link(40,'초과'),409);
+  // 195 핵심 검수 GA4: 잘못 담아 뺀 파일은 자리를 차지하지 않는다. 뺀 기록은 그대로 남는다.
+  view=f.act(project,'remove_item',{itemId:view.items[0].id});assert.equal(view.items.length,39);assert.equal(link(40,'바꿔 담은 파일').items.length,40);throwsStatus(()=>link(41,'초과'),409);
+  const draft=f.store.all('clientDeliveryDrafts')[0];assert.deepEqual([draft.items.length,draft.items.filter(item=>item.removed).length],[41,1]);
+  // 담고 뺀 기록도 끝없이 늘지는 않고, 막힐 때는 나갈 길을 말한다.
+  const gone=Array.from({length:199},(_,i)=>({...draft.items.find(item=>item.removed),id:randomUUID(),url:'https://files.example.test/gone-'+i}));f.store.put('clientDeliveryDrafts',`${project.id}:${draft.approvedPreviewId}`,{...draft,items:gone});
+  assert.equal(link(50,'마지막 자리').items.length,1);assert.throws(()=>link(51,'초과'),error=>error.status===409&&/담고 뺀 파일이 200개예요\. 시안을 새로 올려/.test(error.message));
 });

@@ -694,7 +694,7 @@ html.is-staff .staff-studio-fold-body{margin-top:18px;padding-top:18px;border-to
 html.is-staff .desk-kakao-pills{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
 html.is-staff .desk-pill{min-height:32px;padding:0 10px;background:var(--st-sheet);border:1px solid var(--st-line);color:var(--st-ink-70);font:600 12px/1 var(--st-sans);cursor:pointer}
 html.is-staff .desk-pill.is-on{background:var(--st-black);border-color:var(--st-black);color:var(--st-cream)}
-html.is-staff .desk-kakao-text{width:100%;padding:10px 12px;background:#fff;border:1px solid var(--st-line);color:var(--st-ink);font:400 13px/1.55 var(--st-sans);resize:vertical}
+html.is-staff .desk-kakao-text{width:100%;min-height:104px;padding:10px 12px;background:#fff;border:1px solid var(--st-line);color:var(--st-ink);font:400 13px/1.55 var(--st-sans);resize:vertical;field-sizing:content}
 html.is-staff .desk-access-box{padding:12px 0;border-top:1px solid var(--st-line-soft)}
 html.is-staff .desk-access-box:first-of-type{border-top:0;padding-top:4px}
 html.is-staff .desk-url-input{width:100%;min-height:36px;padding:0 10px;margin:6px 0;background:#fff;border:1px solid var(--st-line);font:400 12px var(--st-mono);color:var(--st-ink)}
@@ -795,6 +795,7 @@ html.is-staff .admin-switch span{display:grid;gap:2px}
 html.is-staff .admin-switch b{font-size:14px;font-weight:700}
 html.is-staff .admin-switch small{font-size:13px;color:var(--st-ink-56)}
 html.is-staff .admin-kakao-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+html.is-staff .admin-kakao-grid textarea{field-sizing:content}
 html.is-staff .admin-held-form{display:grid;grid-template-columns:180px minmax(0,1fr);gap:12px 16px;align-items:end}
 
 @media (max-width:820px){

@@ -119,6 +119,19 @@ test('newly overdue internal schedule target restores an item even without a pro
   const changed=service.project(user,{...context,today:'2026-10-13'});assert.equal(changed.rechecks[item.id].state,'overdue');assert.equal(changed.todayItems.length,1);
 });
 
+test('a deferred PULSE request comes back when the customer answers, edits or sends more, not on unrelated saves',()=>{
+  const data=new Map(),store={get:(kind,id)=>data.get(kind+id),put:(kind,id,value)=>data.set(kind+id,value),remove:(kind,id)=>data.delete(kind+id)},service=createClientTaskRechecksService({store}),user={id:'u',role:'member'},at='2026-10-10T01:00:00.000Z';
+  // 되묻고 답이 오면 단계가 다시 「확인」으로 돌아와 일감의 id와 상태가 그대로다. 그래도 새로 온 답은 놓치지 않는다.
+  const request={status:'submitted',submittedAt:at,answers:{name:'합성 제품'},files:[{id:'f1'}],asks:[],rounds:[],notes:[]},item={id:'client:p:request',kind:'client_request',group:'reply',status:'check',projectId:'p',dueDate:''};
+  const addon={id:'ad1',status:'reviewing',note:'상단 보강',staffNote:'',amount:0,updatedAt:at},work={id:'client:p:addon:ad1',kind:'client_addon',group:'next',status:'reviewing',projectId:'p',dueDate:''};
+  const context=(nextRequest=request,nextAddon=addon)=>({items:[item,work],projects:[{id:'p',revision:3,studio:{request:nextRequest,addons:{requests:[nextAddon]}}}],today:'2026-10-12'});
+  for(const row of [item,work])service.update(user,{action:'defer',itemId:row.id,date:'2026-10-19',fingerprint:service.project(user,context()).rechecks[row.id].fingerprint},context());
+  const state=(...args)=>{const value=service.project(user,context(...args)).rechecks;return [value[item.id].state,value[work.id].state];};
+  assert.deepEqual(state(),['deferred','deferred']);
+  assert.deepEqual(state({...request,notes:[{id:'n1',summary:'담당자가 적은 확인 메모'}],updatedAt:'2026-10-11T01:00:00.000Z'},{...addon,updatedAt:'2026-10-11T01:00:00.000Z'}),['deferred','deferred'],'담당자 메모나 저장 시각만 바뀐 것');
+  for(const changed of [{...request,asks:[{id:'a1',status:'answered',answeredAt:at}]},{...request,answers:{name:'고친 제품'}},{...request,files:[{id:'f1'},{id:'f2'}]},{...request,directionProposal:{round:1,status:'declined',answeredAt:at}},{...request,rounds:[{round:1,kind:'script',feedbackAt:at}]},{...request,payment:{status:'cancelled',cancelledAt:at}}])assert.deepEqual(state(changed),['changed','deferred']);
+  assert.deepEqual(state(request,{...addon,note:'고객이 고친 요청'}),['deferred','changed']);
+});
 test('project deadline changes and newly overdue agreements resurface tasks whose own due date is empty',()=>{
   for(const kind of ['client_changes','scene_request']){
     const data=new Map(),store={get:(kind,id)=>data.get(kind+id),put:(kind,id,value)=>data.set(kind+id,value),remove:(kind,id)=>data.delete(kind+id)},service=createClientTaskRechecksService({store}),user={id:'u',role:'member'},item={id:'client:p:'+kind,kind,group:'next',status:'pending',projectId:'p',dueDate:''},row={id:'p',dueDate:'2026-10-13'},context={items:[item],projects:[row],today:'2026-10-12'};

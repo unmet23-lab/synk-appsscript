@@ -6,6 +6,9 @@ import {join,dirname,resolve} from 'node:path';
 import {Store} from './store.mjs';
 import {createClientProjectsService} from './client-projects.mjs';
 import {createClientWorkflowService} from './client-workflow.mjs';
+import {buildNextAction,safeNextActionHref} from './assistant-next-action.mjs';
+import {emptyPulseStudio} from './pulse-studio.mjs';
+import {roomStateOf} from './pulse-room-facts.mjs';
 
 const draft={title:'왕복 검증 프로젝트',customerName:'합성 고객',summary:'시안 수정',internalNotes:'staff-secret'};
 const rejects=(run,status)=>assert.throws(run,error=>error.status===status);
@@ -165,4 +168,124 @@ test('workflow item ownerName: the project owner name on every item, for the own
   assert.equal(reviewed.length,1);assert.equal(reviewed[0].ownerName,'owner','검토자에게도 담당자 이름');
   const current=f.read();f.projects.save(f.users.manager,{...draft,revision:current.revision,ownerId:f.users.peer.id,reviewerId:f.users.reviewer.id},current.id);
   const moved=f.workflow.workspace(f.users.peer).items;assert.ok(moved.length>=1);assert.ok(moved.every(item=>item.ownerName==='peer'));
+});
+
+// 195판 연동 점검: 새 의뢰가 들어와도 고객 관리의 「지금 할 일」이 비어 있던 것을 막는다. 의뢰서가 들어온 뒤 시안을 올리기 전까지
+// 의뢰마다 담당자 일감 하나가 고객 방과 같은 단계로 서고, 주소는 다른 일감처럼 고객 관리, 앱에서 할 일은 appHref로 따로 준다.
+const SENT='2026-10-08T02:00:00.000Z',SEEN='2026-10-08T02:30:00.000Z';
+const script=(extra={})=>({round:1,kind:'script',oneLine:'한 문장',note:'',sentAt:SEEN,by:'담당',scenes:[],...extra}),images=extra=>script({kind:'images',...extra});
+function putRequest(f,request,extra={}){const row=f.store.get('clientProjects',f.read().id),{answers,...rest}=request;f.store.put('clientProjects',row.id,{...row,...extra,studio:{...emptyPulseStudio(),...row.studio,request:{schemaVersion:1,number:'P-1008-ABCD',status:'confirmed',submittedAt:SENT,confirmedAt:SEEN,answers:{name:'합성 제품',kind:'food',package:'s15',...answers},files:[],asks:[],notes:[],rounds:[],...rest}}});return f.store.get('clientProjects',row.id);}
+const requestItems=f=>f.workflow.workspace(f.users.owner).items.filter(item=>item.kind==='client_request');
+
+test('a PULSE request is one owner task whose step, wording and app tab follow the customer room',async t=>{
+  const f=await fixture(t),paid={status:'confirmed',confirmedAt:SEEN,dueDate:'2026-10-20'},direction=(status,round=1)=>({round,status,at:SEEN,answeredAt:SEEN,options:[]}),chosen=direction('chosen');
+  const steps=[
+    ['write',{status:'writing',submittedAt:'',confirmedAt:''},'waiting','waiting_customer','고객이 의뢰서를 쓰고 있어요','고객 차례','desk'],
+    ['check',{status:'submitted',confirmedAt:''},'reply','check','새 의뢰가 왔어요','새 의뢰','desk'],
+    ['ask',{status:'submitted',confirmedAt:'',asks:[{id:'a1',label:'로고',status:'open',at:SEEN}]},'waiting','waiting_customer','고객 답을 기다려요','고객 차례','desk'],
+    ['check',{status:'submitted',confirmedAt:'',asks:[{id:'a1',label:'로고',status:'answered',at:SEEN,answeredAt:SEEN}]},'reply','check','고객 답이 왔어요','답 확인 전','desk'],
+    ['prepare',{},'next','prepare','방향 두 안을 보낼 차례예요','방향 제안 전','desk'],
+    ['direction',{directionProposal:direction('open')},'waiting','waiting_customer','고객이 방향을 고르고 있어요','고객 차례','desk'],
+    ['redirect',{directionProposal:direction('declined')},'next','redirect','두 번째 방향을 보낼 차례예요','방향 다시 제안 전','desk'],
+    ['redirect',{directionProposal:direction('declined',2)},'next','redirect','고객에게 연락해 방향을 정해 주세요','직접 연락 필요','desk'],
+    ['model',{directionProposal:chosen,modelProposal:{status:'open',at:SEEN}},'waiting','waiting_customer','고객이 모델을 고르고 있어요','고객 차례','desk'],
+    ['prepare',{directionProposal:chosen},'next','prepare','글 콘티를 보낼 차례예요','글 콘티 준비 중','desk'],
+    ['script',{directionProposal:chosen,rounds:[script()]},'waiting','waiting_customer','고객이 글 콘티를 보고 있어요','고객 차례','desk'],
+    ['revise',{directionProposal:chosen,rounds:[script({feedbackAt:SEEN,changes:1})]},'next','revise','고객 의견을 반영할 차례예요','의견 반영 중','desk'],
+    ['pay',{directionProposal:chosen,scriptApprovedAt:SEEN,rounds:[script({approvedAt:SEEN})]},'next','pay','결제 안내를 보낼 차례예요','결제 안내 전','desk'],
+    ['pay',{directionProposal:chosen,scriptApprovedAt:SEEN,rounds:[script({approvedAt:SEEN})],payment:{status:'requested',requestedAt:SEEN}},'next','pay','결제 안내를 다시 보낼 차례예요','결제 안내 다시 보내기 전','desk'],
+    ['pay',{directionProposal:chosen,scriptApprovedAt:SEEN,rounds:[script({approvedAt:SEEN})],payment:{status:'requested',requestedAt:SEEN,guide:'합성 은행 000'}},'waiting','waiting_customer','고객이 결제 안내를 보고 있어요','고객 차례','desk'],
+    ['pay',{directionProposal:chosen,scriptApprovedAt:SEEN,rounds:[script({approvedAt:SEEN})],payment:{status:'cancelled',cancelledAt:SEEN}},'waiting','waiting_customer','결제가 취소됐어요','고객 차례','desk'],
+    ['prepare-images',{directionProposal:chosen,scriptApprovedAt:SEEN,rounds:[script({approvedAt:SEEN})],payment:paid},'next','prepare-images','장면 이미지를 보낼 차례예요','장면 이미지 준비 중','desk'],
+    ['images',{directionProposal:chosen,scriptApprovedAt:SEEN,rounds:[script({approvedAt:SEEN}),images({round:2})],payment:paid},'waiting','waiting_customer','고객이 장면 이미지를 보고 있어요','고객 차례','desk'],
+    ['make',{directionProposal:chosen,scriptApprovedAt:SEEN,approvedAt:SEEN,rounds:[script({approvedAt:SEEN}),images({round:2,approvedAt:SEEN})],payment:paid},'next','make','시안 영상을 올릴 차례예요','제작 중','review'],
+    ['prepare',{answers:{package:'photo'}},'next','prepare','첫 장을 보낼 차례예요','첫 장 준비 중','desk'],
+    ['images',{answers:{package:'photo'},rounds:[images()]},'waiting','waiting_customer','고객이 첫 장을 보고 있어요','고객 차례','desk'],
+    ['make',{answers:{package:'photo'},approvedAt:SEEN,rounds:[images({approvedAt:SEEN})],payment:paid},'next','make','나머지 사진을 올릴 차례예요','제작 중','review'],
+  ];
+  for(const [state,request,group,status,title,statusLabel,tab]of steps){
+    const row=putRequest(f,request),list=requestItems(f),label=state+' '+title;assert.equal(roomStateOf(row),state,label);
+    assert.equal(list.length,1,label);const item=list[0],app=new URL(item.appHref,'https://company.example');
+    assert.deepEqual([item.group,item.status,item.title,item.statusLabel],[group,status,title+' · '+row.title,statusLabel]);
+    assert.equal(item.id,'client:'+row.id+':request');assert.ok(item.guide&&!/undefined|NaN/.test(item.guide),label);
+    // 홈, 비서 추천, 주간 요약, 운영 점검은 고객 관리 주소만 받는다. 앱 주소를 href에 넣으면 단추가 눌리지 않고 비서 추천에서 고객 일 전체가 빠진다.
+    assert.equal(safeNextActionHref(item.href),item.href,label);assert.equal(new URL(item.href,'https://company.example').searchParams.get('project'),row.id);
+    assert.equal(app.pathname,'/pulse-app/');assert.deepEqual([...app.searchParams],[['mode','staff'],['project',row.id],['tab',tab]],label);
+    assert.ok(typeof item.updatedAt==='string'&&Number.isFinite(Date.parse(item.createdAt)),label);
+  }
+  // 기한은 일정 칸과 프로젝트 요약이 보이는 합의한 전달일 하나다: 프로젝트에 적은 날이 먼저고, 없으면 결제를 확인하며 정한 받으실 날이다.
+  putRequest(f,{directionProposal:chosen,scriptApprovedAt:SEEN,rounds:[script({approvedAt:SEEN})],payment:paid},{dueDate:'2026-10-30'});assert.equal(requestItems(f)[0].dueDate,'2026-10-30');
+  const agreed=()=>f.projects.workspace(f.users.owner).projects.find(row=>row.id===f.read().id).schedule.agreedDueDate;assert.equal(agreed(),'2026-10-30');
+  putRequest(f,{directionProposal:chosen,scriptApprovedAt:SEEN,rounds:[script({approvedAt:SEEN})],payment:paid},{dueDate:''});assert.equal(requestItems(f)[0].dueDate,'2026-10-20');assert.equal(agreed(),'2026-10-20');
+  putRequest(f,{},{dueDate:''});assert.equal(requestItems(f)[0].dueDate,'','정한 날이 없으면 기한도 없다');
+});
+
+test('the answer shown on the task is the one that arrived last, not the last one asked',async t=>{
+  const f=await fixture(t),early='2026-10-08T01:00:00.000Z',late='2026-10-08T05:00:00.000Z',ask=(id,answeredAt,answer)=>({id,label:id,status:'answered',at:SENT,answeredAt,answer});
+  for(const asks of [[ask('a1',late,'나중에 온 답'),ask('a2',early,'먼저 온 답')],[ask('a1',early,'먼저 온 답'),ask('a2',late,'나중에 온 답')]]){
+    putRequest(f,{status:'submitted',confirmedAt:'',asks});const item=requestItems(f)[0];
+    assert.deepEqual([item.statusLabel,item.text,item.createdAt],['답 확인 전','나중에 온 답',late]);
+  }
+});
+
+// 사무실(홈)은 일감의 text를 고객 이름 아래 고객이 한 말로 보인다. 담당자에게 하는 설명이 그 칸에 들어가면 고객이 한 말처럼 읽힌다.
+test('a request or add-on task puts only the customer own words in text and keeps staff guidance apart',async t=>{
+  const f=await fixture(t),declined=(round,answer)=>({round,status:'declined',at:SEEN,answeredAt:SEEN,options:[],answer}),read=request=>{putRequest(f,request);const item=requestItems(f)[0];assert.ok(item.guide&&item.guide!==item.text);return item.text;};
+  assert.equal(read({status:'submitted',confirmedAt:'',answers:{oneThing:'  한 캔에 맛이 다섯 번 바뀐다 '}}),'한 캔에 맛이 다섯 번 바뀐다');
+  assert.equal(read({status:'submitted',confirmedAt:'',answers:{}}),'','적은 말이 없으면 비운다');
+  assert.equal(read({status:'submitted',confirmedAt:'',answers:{oneThing:'처음 말'},asks:[{id:'a1',label:'로고',status:'answered',at:SEEN,answeredAt:SEEN,answer:'로고는 흰색만 써 주세요'}]}),'로고는 흰색만 써 주세요');
+  assert.equal(read({directionProposal:declined(1,'조금 더 밝게')}),'조금 더 밝게');assert.equal(read({directionProposal:declined(2,'전화로 이야기해요')}),'전화로 이야기해요');
+  assert.equal(read({answers:{oneThing:'처음 말'}}),'','우리가 만들 차례에는 고객 말을 지어 붙이지 않는다');
+  // 방향이나 모델을 고르며 남긴 말은 다음 일감에 이어진다. 늦게 온 말을 쓰고, 담당자가 정리한 글(settled)은 고객 말로 싣지 않는다.
+  const later='2026-10-08T05:00:00.000Z',picked=(status,answer)=>({round:1,status,at:SEEN,answeredAt:SEEN,options:[],answer}),model=(status,answer,answeredAt=SEEN)=>({status,at:SEEN,answeredAt,answer});
+  assert.equal(read({directionProposal:picked('chosen','밤 장면이 좋아요')}),'밤 장면이 좋아요');assert.equal(read({directionProposal:picked('settled','통화로 1안으로 정함')}),'');
+  assert.equal(read({directionProposal:picked('chosen','밤 장면이 좋아요'),modelProposal:model('accepted','머리는 묶어 주세요',later)}),'머리는 묶어 주세요');
+  assert.equal(read({answers:{package:'photo'},modelProposal:model('declined','조금 더 어린 분이면 좋겠어요')}),'조금 더 어린 분이면 좋겠어요');assert.equal(read({answers:{package:'photo'},modelProposal:model('replaced','옛 답')}),'');
+  // 장면 이미지를 준비하는 차례에도 이어진다. 확인을 마치기 전에 모델을 답했으면 의뢰서의 한마디보다 그 말이 먼저다.
+  const approved={directionProposal:picked('chosen','밤 장면이 좋아요'),scriptApprovedAt:SEEN,rounds:[script({approvedAt:SEEN})],payment:{status:'confirmed',confirmedAt:SEEN}};
+  assert.equal(read(approved),'밤 장면이 좋아요');assert.equal(read({...approved,modelProposal:model('accepted','머리는 묶어 주세요',later)}),'머리는 묶어 주세요');assert.equal(requestItems(f)[0].status,'prepare-images');
+  assert.equal(read({status:'submitted',confirmedAt:'',answers:{oneThing:'처음 말'},modelProposal:model('accepted','머리는 묶어 주세요')}),'머리는 묶어 주세요');
+  assert.equal(read({status:'submitted',confirmedAt:'',asks:[{id:'a1',label:'로고',status:'answered',at:SEEN,answeredAt:SEEN,answer:'로고는 흰색만'}],modelProposal:model('accepted','머리는 묶어 주세요',later)}),'머리는 묶어 주세요');
+  // 컷마다 남긴 의견은 지금 판의 것만 모은다.
+  const scene=(id,round,text,extra={})=>({id,sceneId:id,sceneRevision:1,title:'컷',status:'changes',author:'customer',round,text,at:SEEN,...extra}),say=reviews=>{const row=putRequest(f,{directionProposal:picked('chosen',''),rounds:[script({round:2,feedbackAt:SEEN,changes:reviews.length})]});f.store.put('clientProjects',row.id,{...row,studio:{...row.studio,sceneReviews:reviews}});return requestItems(f)[0];};
+  const one=say([scene('s0',1,'지난 판 의견'),scene('s1',2,' 손을 더 가까이 '),scene('s2',2,'좋아요',{status:'approved'})]);assert.deepEqual([one.status,one.text],['revise','손을 더 가까이']);assert.doesNotMatch(one.guide,/가지/);
+  const two=say([scene('s1',2,'손을 더 가까이'),scene('s2',2,'자막은 빼 주세요')]);assert.equal(two.text,'손을 더 가까이 / 자막은 빼 주세요');assert.match(two.guide,/고객이 남긴 의견 2가지/);
+  const many=say(Array.from({length:8},(_,i)=>scene('s'+i,2,'가'.repeat(200)+i)));assert.ok(many.text.length<=606);assert.ok(many.text.split(' / ').every(text=>text.length===201),'잘린 의견이 없다');assert.match(many.guide,/8가지/);
+  // 컷 의견을 보낸 뒤 모델을 고르며 남긴 말이 있으면 함께 싣는다. 그 전에 남긴 말은 이미 지난 판에 담겼다.
+  const both=when=>{const row=putRequest(f,{directionProposal:picked('chosen',''),modelProposal:model('accepted','머리는 묶어 주세요',when),rounds:[script({round:2,feedbackAt:'2026-10-08T04:00:00.000Z',changes:1})]});f.store.put('clientProjects',row.id,{...row,studio:{...row.studio,sceneReviews:[scene('s1',2,'손을 더 가까이')]}});return requestItems(f)[0];};
+  const joined=both(later);assert.deepEqual([joined.status,joined.text],['revise','머리는 묶어 주세요 / 손을 더 가까이']);assert.match(joined.guide,/의견 2가지/);assert.equal(both(SEEN).text,'손을 더 가까이');
+  putRequest(f,{});const row0=f.store.get('clientProjects',f.read().id);f.store.put('clientProjects',row0.id,{...row0,studio:{...row0.studio,sceneReviews:[]}});
+  const addon=(status,extra={})=>{const row=f.store.get('clientProjects',f.read().id);f.store.put('clientProjects',row.id,{...row,studio:{...row.studio,addons:{schemaVersion:1,requests:[{id:'ad1',addonId:'sales-tracking',name:'무료 판매 추적 세팅',status,note:'스마트스토어에 붙여 주세요',amount:0,staffNote:'사흘 안에 붙여 드릴게요',at:SENT,updatedAt:SENT,trail:[],...extra}]}}});const item=f.workflow.workspace(f.users.owner).items.find(value=>value.kind==='client_addon');assert.ok(item.guide&&item.guide!==item.text,status);return item.text;};
+  assert.equal(addon('sent'),'스마트스토어에 붙여 주세요');assert.equal(addon('sent',{note:''}),'');assert.equal(addon('reviewing'),'스마트스토어에 붙여 주세요');
+  for(const status of ['quoted','active'])assert.equal(addon(status),'','담당자가 쓴 안내를 고객 말 칸에 넣지 않는다 '+status);
+});
+
+test('the request task belongs to its owner and leaves once a version, delivery or withdrawal takes over',async t=>{
+  const f=await fixture(t);putRequest(f,{});
+  assert.equal(requestItems(f).length,1);assert.equal(f.workflow.workspace(f.users.reviewer).items.length,0,'검토자의 일이 아니다');
+  f.restart();assert.equal(requestItems(f).length,1,'다시 읽어도 하나다');
+  putRequest(f,{status:'retired'});assert.equal(requestItems(f).length,0,'거둔 의뢰');
+  putRequest(f,{approvedAt:SEEN,payment:{status:'confirmed',confirmedAt:SEEN}});assert.equal(requestItems(f)[0].status,'make');f.version('v1');const items=f.workflow.workspace(f.users.owner).items;
+  assert.deepEqual(items.map(item=>item.kind),['customer_review'],'시안을 올린 뒤는 시안 확인이 맡는다');
+  const row=f.store.get('clientProjects',f.read().id);f.store.put('clientProjects',row.id,{...row,versions:[],stage:'delivered'});assert.equal(requestItems(f).length,0,'납품한 뒤');
+  f.store.put('clientProjects',row.id,{...row,versions:[],stage:'archived'});assert.equal(f.workflow.workspace(f.users.owner).items.length,0,'보관한 뒤');
+  f.store.put('clientProjects',row.id,{...row,versions:[],studio:{...row.studio,request:null}});assert.equal(requestItems(f).length,0,'의뢰서가 없는 프로젝트');
+});
+
+test('a request waiting for a production seat is neither my task nor the customer turn',async t=>{
+  const f=await fixture(t);f.store.put('pulseCapacity','main',{seats:{video:0,photo:0,queue:6}});
+  putRequest(f,{directionProposal:{round:1,status:'chosen',answeredAt:SEEN},scriptApprovedAt:SEEN,rounds:[script({approvedAt:SEEN})]});
+  const item=requestItems(f)[0],group=f.workflow.workspace(f.users.owner).projectGroups[0];
+  assert.deepEqual([item.group,item.status,item.statusLabel],['waiting','seat','제작 자리 대기']);
+  assert.equal(group.primary,null);assert.equal(group.reason,'때가 되면 할 일이 1건 있어요. 지금 내가 할 일은 없어요.');
+  f.store.put('pulseCapacity','main',{seats:{video:3,photo:5,queue:6}});assert.equal(requestItems(f)[0].title.split(' · ')[0],'결제 안내를 보낼 차례예요','자리가 나면 할 일로 올라온다');
+});
+
+test('the assistant keeps recommending customer work while a request and an add-on are open',async t=>{
+  const f=await fixture(t);putRequest(f,{status:'submitted',confirmedAt:''});
+  const row=f.store.get('clientProjects',f.read().id);f.store.put('clientProjects',row.id,{...row,studio:{...row.studio,addons:{schemaVersion:1,requests:[{id:'ad1',addonId:'sales-tracking',name:'무료 판매 추적 세팅',status:'sent',note:'',amount:0,staffNote:'',at:SENT,updatedAt:SENT,trail:[]}]}}});
+  const value=f.workflow.workspace(f.users.owner),day={date:'2026-10-08',today:{groups:{reply:[],due:[],review:[],recovery:[]}},remaining:{groups:{upcoming:[],undated:[],waiting:[]}}};
+  assert.deepEqual(value.items.map(item=>item.kind).sort(),['client_addon','client_request']);for(const item of value.items)assert.equal(safeNextActionHref(item.href),item.href,item.kind);
+  const result=buildNextAction({now:'2026-10-08T03:00:00.000Z',sources:{messenger:{ok:true,value:day},client:{ok:true,value},publication:{ok:true,value:{items:[]}}}});
+  assert.equal(result.status,'ready');assert.deepEqual([result.coverage.client.status,result.coverage.client.count],['ok',2]);assert.equal(result.next.source,'client');
 });

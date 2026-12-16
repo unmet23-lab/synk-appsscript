@@ -1,9 +1,10 @@
 // PULSE 직원 통합 작업실(2026-12-07): 3탭 머리 · 프로젝트 3탭 · 카톡 1클릭 · 방향 자동 채우기 · 휴면 안부 · CRM · 운영 설정 · 추가 서비스 · CSV 적용 테스트.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 
 globalThis.location??=new URL('http://localhost/pulse-app/?mode=staff');
-const {renderKakaoMessage,autoDraftDirection,autoDraftAskItems,applySalesUploadToDraft,recommendedKakaoStage}=await import('./public/pulse-app/staff-helpers.mjs');
+const {renderKakaoMessage,autoDraftDirection,autoDraftAskItems,applySalesUploadToDraft,recommendedKakaoStage,KAKAO_STAGES,DEFAULT_KAKAO_TEMPLATES}=await import('./public/pulse-app/staff-helpers.mjs');
 const {staffCrmView}=await import('./public/pulse-app/staff-crm-view.mjs');
 const {staffAdminView}=await import('./public/pulse-app/staff-admin-view.mjs');
 const {deskView,resultsDeskView,newSalesDraft}=await import('./public/pulse-app/desk-view.mjs');
@@ -52,9 +53,13 @@ test('staff-helpers: 카톡 1클릭 치환 · 방향 2안 자동 채우기 · CS
   assert.match(msg,/김사장님/);
   assert.match(msg,/P-2026-077/);
   assert.match(msg,/https:\/\/workspace\.synk\.im\/pulse-app\/#invite=tok123/);
-  assert.equal(recommendedKakaoStage('review'),'preview');
+  assert.equal(recommendedKakaoStage('review'),'preview');assert.equal(recommendedKakaoStage('review',{reviewPhase:'open'}),'preview');
+  // 고객이 의견을 보냈거나 승인한 뒤에는 시안을 다시 봐 달라고 하지 않는다.
+  for(const reviewPhase of ['revising','checking','approved'])assert.equal(recommendedKakaoStage('review',{reviewPhase}),'progress',reviewPhase);
   assert.equal(recommendedKakaoStage('pay',{payPhase:'open'}),'payment');
-  assert.equal(recommendedKakaoStage('pay',{payPhase:'preparing'}),'draft');
+  // 계좌가 아직 비었거나(preparing) 안내를 보내기 전이면 결제도 1차안도 권하지 않는다. 고객은 이미 1차안을 확인했고, 할 일이 없다.
+  for(const payPhase of ['preparing','waiting','seat',''])assert.equal(recommendedKakaoStage('pay',{payPhase}),'progress',payPhase);
+  assert.equal(recommendedKakaoStage('pay',{payPhase:'legacy'}),'payment');assert.equal(recommendedKakaoStage('pay',{payPhase:'cancelled'}),'nudge');
 
   const dir=autoDraftDirection(p);
   assert.equal(dir.options.length,2);
@@ -259,4 +264,28 @@ test('고객 CRM · 브랜드 킷 및 통합 관리 허브 화면이 XSS 없이 
   assert.equal(askDraft.priceBlank,true);
   assert.match(askDraft.lead,/수제 그릭요거트/,'의뢰서 a.name을 제품명으로 사용한다');
   assert.match(askDraft.options[0].flow[1].text,/48시간 유청 분리/,'의뢰서 a.facts를 신뢰 근거로 사용한다');
+});
+
+// 195판 연동 점검: 새 의뢰와 제작 중인 방에 「안부 리마인드」(확인하실 시간이 있으실까요)가 먼저 떠 있던 것을 막는다.
+test('카톡 안내는 지금 방의 차례에 맞는 문구를 권한다: 받았을 때 접수 확인, 우리가 만드는 동안 진행 소식, 고객 차례에만 확인을 청한다',()=>{
+  assert.equal(recommendedKakaoStage('check'),'received');
+  for(const state of ['redirect','prepare','prepare-images','revise','make'])assert.equal(recommendedKakaoStage(state),'progress',state);
+  assert.equal(recommendedKakaoStage('direction'),'direction');for(const state of ['script','images'])assert.equal(recommendedKakaoStage(state),'draft',state);
+  for(const state of ['write','ask','model',''])assert.equal(recommendedKakaoStage(state),'nudge',state);
+  for(const state of ['deliver','done'])assert.equal(recommendedKakaoStage(state),'final',state);
+  for(const stage of ['received','progress']){
+    const message=renderKakaoMessage(stage,reqProject(),{inviteUrl:'https://workspace.synk.im/pulse-app/#invite=tok123'});
+    assert.match(message,/^안녕하세요 김사장님/);assert.match(message,/\nhttps:\/\/workspace\.synk\.im\/pulse-app\/#invite=tok123$/);assert.doesNotMatch(message,/[{}·—!]|도착했|확인하실 시간/,stage);
+  }
+});
+
+test('카톡 안내 단계는 서버 · 화면 · 관리자 저장 목록이 같다',async()=>{
+  const server=await import('./pulse-ops-settings.mjs'),keys=KAKAO_STAGES.map(stage=>stage.key);
+  assert.deepEqual(keys,[...server.KAKAO_TEMPLATE_KEYS]);assert.deepEqual(Object.keys(DEFAULT_KAKAO_TEMPLATES),keys);
+  assert.deepEqual({...DEFAULT_KAKAO_TEMPLATES},{...server.DEFAULT_KAKAO_TEMPLATES},'기본 문구도 한 글자까지 같다');
+  const source=await readFile(new URL('./public/pulse-app/app.mjs',import.meta.url),'utf8'),saved=source.match(/kakaoTemplates:Object\.fromEntries\(\[([^\]]+)\]/);
+  assert.ok(saved);assert.deepEqual(saved[1].split(',').map(key=>key.trim().slice(1,-1)),keys,'관리자 화면이 저장할 때 보내는 칸');
+  for(const text of Object.values(DEFAULT_KAKAO_TEMPLATES))assert.ok(text.length<=500&&text.endsWith('\n{link}'));
+  // 같은 문구를 영상 주문과 사진 주문에 함께 쓴다. 글 콘티 이야기는 방향 두 안을 고르는 영상 주문에만 나간다.
+  for(const [key,text] of Object.entries(DEFAULT_KAKAO_TEMPLATES))if(key!=='direction')assert.doesNotMatch(text,/영상|재생|콘티|장면|컷/,key);
 });

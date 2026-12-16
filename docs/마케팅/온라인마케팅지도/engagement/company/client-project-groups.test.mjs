@@ -46,13 +46,25 @@ test('customer and internal waits never become primary even when their dates are
   const rows=[item('customer',{kind:'customer_review',group:'waiting',status:'waiting_customer',dueDate:'2020-01-01'}),item('staff',{group:'waiting',status:'review',dueDate:'2020-01-02'}),item('mine',{group:'review',status:'review',dueDate:today})];
   let result=groups(rows)[0];
   assert.equal(result.primary.id,'mine');assert.equal(result.urgency,'today');
-  assert.deepEqual(result.counts,{total:3,actionable:1,waiting:2,customerWaiting:1,staffWaiting:1});
+  assert.deepEqual(result.counts,{total:3,actionable:1,waiting:2,customerWaiting:1,staffWaiting:1,laterWaiting:0});
   assert.match(result.reason,/오늘\(2026-10-12\).*내 검토 차례/);
   result=groups(rows.slice(0,2))[0];
   assert.equal(result.primary,null);assert.equal(result.urgency,'waiting');assert.equal(result.dueDate,'');
   assert.match(result.reason,/고객 차례 1건 · 검토자 차례 1건/);
   assert.match(result.reason,/지금 내가 할 일은 없어요/);
   assert.equal(groups([item('mixed',{group:'next',status:'waiting_customer'})])[0].primary,null);
+});
+
+test('work that only waits for its day is neither the customer turn nor the reviewer turn',()=>{
+  const later=item('addon',{kind:'client_addon',group:'waiting',status:'active',dueDate:'2026-10-20'}),customer=item('request',{kind:'client_request',group:'waiting',status:'waiting_customer'});
+  let result=groups([later])[0];
+  assert.deepEqual(result.counts,{total:1,actionable:0,waiting:1,customerWaiting:0,staffWaiting:0,laterWaiting:1});
+  assert.equal(result.reason,'때가 되면 할 일이 1건 있어요. 지금 내가 할 일은 없어요.');
+  result=groups([later,customer])[0];
+  assert.equal(result.reason,'고객 차례 1건을 기다리고 있어요. 때가 되면 할 일이 1건 있어요. 지금 내가 할 일은 없어요.');
+  // 같은 급한 정도면 고객 요청과 문의가 먼저고, 새 의뢰와 추가 서비스는 납품 준비보다 먼저다.
+  const order=['client_addon','delivery','support','client_request','scene_request'].map(kind=>item(kind,{kind}));
+  assert.deepEqual(groups(order)[0].items.map(row=>row.kind),['scene_request','support','client_request','client_addon','delivery']);
 });
 
 test('closed, archived, resolved and malformed projections are absent',()=>{

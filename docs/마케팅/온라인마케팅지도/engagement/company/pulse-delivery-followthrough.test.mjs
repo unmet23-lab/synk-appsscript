@@ -11,8 +11,8 @@ import {createClientWorkflowService} from './client-workflow.mjs';
 import {buildClientCloseout,clientDeliveryIdentity} from './client-closeout.mjs';
 import {appendClientNotificationEvents} from './client-notifications.mjs';
 import {askSlot,applyRequestAction} from './pulse-requests.mjs';
-import {applyAddonAction,addonEvents,addonToday,addonCheckDue,ADDON_CHECK_DAYS} from './pulse-addons.mjs';
-import {buildSceneRequests,closeSceneRequestsByRound} from './client-scene-requests.mjs';
+import {applyAddonAction,addonEvents,addonToday,addonCheckDue,addonCheckDate,addonRequestsView,ADDON_CHECK_DAYS} from './pulse-addons.mjs';
+import {buildSceneRequests,closeSceneRequestsByRound,applySceneRequestAction} from './client-scene-requests.mjs';
 import {pulseMailMoment} from './pulse-mail.mjs';
 import {emptyPulseStudio} from './pulse-studio.mjs';
 import {deskChecks,deskModel,roomModel} from './public/pulse-app/room-view.mjs';
@@ -33,8 +33,12 @@ test('되묻기가 물은 칸(P1-2): 칸 이름이 든 물음은 그 칸으로, 
   assert.equal(askSlot({label:'매장 대표 메뉴 사진'},{kind:'place'}),'menu');
   assert.equal(askSlot({label:'영수증 사진'},{kind:'food'}),'');
   assert.equal(askSlot({label:'아무 말',slot:'label'},{kind:'food'}),'label','담당자가 고른 칸');
-  assert.equal(askSlot({label:'로고 파일',slot:'etc'},{kind:'food'}),'logo','기타는 고른 칸으로 치지 않는다');
+  assert.equal(askSlot({label:'로고 파일',slot:'etc'},{kind:'food'}),'etc','담당자가 기타를 골랐으면 기타다(195 핵심 검수 GD2)');
   assert.equal(askSlot({label:'로고 파일',slot:'없는 칸'},{kind:'food'}),'logo');
+  // 195 핵심 검수 GD1: 칸 이름의 한 갈래가 다른 칸에도 나오면 그 갈래로 고르지 않는다. 패션의 「로고」는 「원단 · 로고 · 디테일 사진」이 아니라 로고 칸이다.
+  for(const [kind,label,slot] of [['fashion','브랜드 로고 원본(.ai)을 보내 주세요','logo'],['fashion','로고 소리','sound'],['fashion','원단 사진','detail'],['place','로고 파일','logo'],['place','서비스 사진',''],['app','로고 원본','logo'],['brand','로고','logo']])assert.equal(askSlot({label},{kind}),slot,kind+' '+label);
+  // 두 칸을 함께 물으면 어느 칸의 파일이 올지 모른다.
+  for(const [kind,label] of [['food','로고와 라벨 파일'],['food','제품 정면 사진과 로고 파일'],['brand','브랜드 가이드와 로고']])assert.equal(askSlot({label},{kind}),'',kind+' '+label);
 });
 
 test('되묻기 답 파일(P1-2): 기타로 들어온 답 파일은 물은 칸으로 옮기고, 방의 「받은 자료」와 직원 점검이 그 칸을 찬 것으로 본다',()=>{
@@ -53,6 +57,11 @@ test('되묻기 답 파일(P1-2): 기타로 들어온 답 파일은 물은 칸�
   // 이미 칸을 달고 온 답 파일(새 화면은 물은 칸을 함께 보낸다)은 옮기지 않는다.
   applyRequestAction({studio,row,input:{action:'request_answer',askId:plain.id,text:'',fileId:'f-front'},staff:false,stamp:customerStamp});
   assert.equal(studio.request.files.find(item=>item.id==='f-front').slot,'front');
+  // 담당자가 「그 밖에 보낼 자료」를 골라 물은 것의 답은 그 칸에 그대로 둔다: 물음 글에 「로고」가 있어도 로고를 받은 것이 되지 않는다(195 핵심 검수 GD2).
+  studio.request={...studio.request,files:[...studio.request.files,{...file,id:'f-extra',fileName:'extra.png'}]};studio.assets.push({...file,id:'f-extra',author:'customer'});row.intake.files.push({...file,id:'f-extra'});
+  applyRequestAction({studio,row,input:{action:'request_ask',items:[{label:'로고가 들어간 매장 간판 사진',slot:'etc'}]},staff:true,stamp:staffStamp});const extra=studio.request.asks.at(-1);assert.equal(extra.slot,'etc');
+  applyRequestAction({studio,row,input:{action:'request_answer',askId:extra.id,text:'',fileId:'f-extra'},staff:false,stamp:customerStamp});
+  for(const list of [studio.request.files,studio.assets,row.intake.files])assert.equal(list.find(item=>item.id==='f-extra').slot,'etc');
 });
 
 test('직원 보기 자료(P1-2): 손님이 올린 그림은 「받은 자료」로, 저희가 올린 그림은 따로 둔다',()=>{
@@ -69,6 +78,8 @@ test('판 전체 승인(P2-5): 그 판에 든 장면의 열린 수정 요청이 
   const row=f.put({studio:{...emptyPulseStudio(),scenes,sceneReviews:[review('ra','sa'),review('rb','sb')],request:{schemaVersion:1,number:'P-1201-ABCD',status:'confirmed',confirmedAt:'2026-12-01T00:00:00.000Z',answers:{kind:'food',name:'오미톡'},files:[],asks:[],notes:[],rounds}}});
   const sceneItems=()=>f.workflow.workspace(f.owner).items.filter(item=>item.kind==='scene_request').map(item=>item.id.split(':').at(-1)).sort();
   assert.deepEqual(sceneItems(),['ra','rb']);
+  // 담당자 홈은 text를 손님 말로 보인다. 손님이 쓴 글은 text에, 지금 할 일을 설명하는 글은 guide에 둔다.
+  const asked=f.workflow.workspace(f.owner).items.find(item=>item.id.endsWith(':ra'));assert.deepEqual([asked.text,asked.guide],['손을 더 가까이','고객이 장면에 남긴 수정 요청이에요.']);
   const stored=f.store.get('clientProjects',row.id),studio=structuredClone(stored.studio),next={...stored};
   applyRequestAction({studio,row:next,input:{action:'approve_draft',round:2},staff:false,stamp:{...customerStamp,at:'2026-12-02T03:00:00.000Z'}});
   f.store.put('clientProjects',row.id,{...next,studio});
@@ -115,13 +126,13 @@ test('판 전체 승인(GA8): 기록이 100줄인 열린 요청도 판 승인으
   const review={id:'ra',sceneId:'sa',sceneRevision:1,title:'컷',status:'changes',text:'손을 더 가까이',author:'customer',at:'2026-12-01T01:00:00.000Z',round:1};
   const history=Array.from({length:100},(_,index)=>({action:index%2?'reopen':'start',actor:'u1',at:'2026-12-01T02:00:00.000Z',note:String(index)}));
   const row={id:'p1',ownerId:'u1',stage:'producing',studio:{scenes,sceneReviews:[review]},sceneRequestWorkflows:{ra:{status:'in_progress',action:'start',actor:'u1',updatedAt:'2026-12-01T02:00:00.000Z',note:'',history}}};
-  assert.equal(buildSceneRequests(row,{canEdit:true}).items[0].status,'in_progress');
+  assert.equal(buildSceneRequests(row,{canEdit:true}).items[0].status,'in_progress');const before=structuredClone(row);
   const closed=closeSceneRequestsByRound(row,{round:2,sentAt:'2026-12-02T00:00:00.000Z',scenes:[{id:'sa',revision:2}]},{at:'2026-12-02T03:00:00.000Z'});
   assert.equal(closed?.ra?.status,'done','승인으로 닫힌다');
   assert.equal(closed.ra.history.length,100,'기록은 100줄을 넘지 않는다');
   assert.deepEqual([closed.ra.history[0].note,closed.ra.history.at(-1).action],['1','customer_round_approval'],'가장 오래된 한 줄을 덜고 닫힌 기록을 남긴다');
   assert.equal(buildSceneRequests({...row,sceneRequestWorkflows:closed},{canEdit:true}).items[0].status,'done');
-  assert.equal(row.sceneRequestWorkflows.ra.history.length,100,'넘겨받은 기록은 바꾸지 않는다');
+  assert.deepEqual(row,before,'넘겨받은 프로젝트는 한 글자도 바꾸지 않는다');
 });
 
 test('숫자 볼 날(P1-3): 판매 추적 · 월간 점검을 진행으로 바꾸면 한 달 뒤가 잡히고, 담당자가 고칠 수 있으며, 다른 추가 서비스에는 잡지 않는다',()=>{
@@ -202,10 +213,12 @@ test('추가 서비스 일감과 마감(P1-3): 요청 · 검토 · 견적 · 진
     a1:['reply','추가 서비스 요청이 왔어요','새 요청',''],
     a2:['next','추가 서비스를 검토하고 있어요','검토 중',''],
     a3:['waiting','추가 서비스 안내에 고객 답을 기다려요','고객 차례',''],
-    a4:['next','판매 숫자를 볼 날이에요','오늘 숫자 보기','2026-12-08'],
+    a4:['next','판매 숫자를 볼 날이에요','숫자 볼 날','2026-12-08'],
     a5:['waiting','추가 서비스 진행 중','진행 중','2026-12-20'],
   },'끝난 요청에는 일감이 없다');
-  const a5=items().find(item=>item.id.endsWith(':a5'));assert.equal(a5.text,'다음에 숫자 볼 날은 12월 20일이에요.');assert.equal(new URL(a5.href,'https://company.example').searchParams.get('tab'),'results');
+  const a5=items().find(item=>item.id.endsWith(':a5'));assert.equal(a5.guide,'다음에 숫자 볼 날은 12월 20일이에요.');const open=new URL(a5.appHref,'https://company.example'),room=new URL(a5.href,'https://company.example');
+  assert.deepEqual([open.pathname,open.searchParams.get('project'),open.searchParams.get('tab')],['/pulse-app/',row.id,'results'],'앱에서 여는 화면');
+  assert.deepEqual([room.pathname,room.searchParams.get('section'),room.searchParams.get('project')],['/','clients',row.id],'홈과 비서 추천이 받는 고객 관리 주소');
   assert.equal(items().find(item=>item.id.endsWith(':a1')).text,'상단 보강 부탁해요');
   f.at('2026-12-09T03:00:00.000Z');assert.equal(addons().a4[2],'숫자 볼 날 지남');
   // 마감: 받았다고 했어도 열린 추가 서비스가 있으면 「마감할 차례」가 아니다.
@@ -252,6 +265,7 @@ test('서버 끝까지(P1-2 · P1-3): 답 파일이 물은 칸에 들고 직원 
   assert.equal(asset.author,'customer');assert.equal(asset.slot,'logo');
   assert.equal(deskModel(view).files.some(item=>item.src.includes(asset.id)),true,'직원 화면은 손님 로고를 받은 자료에 둔다');
   const customerAssets=(await room.call('/pulse/api/project')).data.project.studio.assets||[];
+  assert.ok(customerAssets.some(item=>item.id===asset.id),'손님이 올린 파일은 손님 보기에도 있다');
   assert.ok(customerAssets.every(item=>!Object.hasOwn(item,'author')),'손님 보기에는 올린 사람 칸을 내리지 않는다');
 
   // P1-3 · P2-8: 손님이 판매 추적을 요청하고 담당자가 진행으로 바꾼다.
@@ -260,13 +274,15 @@ test('서버 끝까지(P1-2 · P1-3): 답 파일이 물은 칸에 들고 직원 
   const requested=await buyer.call('/pulse/api/studio',{body:{action:'addon_request',revision:state.project.revision,addonId:'sales-tracking',note:'',storeUrl:'https://smartstore.naver.com/synth-shop'},csrf:buyer.csrf});assert.equal(requested.status,200,JSON.stringify(requested.data));
   const requestId=requested.data.project.studio.addons.requests[0].id;
   const started=await staff(`/api/client-projects/${shop.id}/studio`,{action:'addon_update',revision:requested.data.project.revision,requestId,status:'active',staffNote:'세팅을 시작했어요.',amount:0});assert.equal(started.status,200,JSON.stringify(started.data));
-  const checkDate=started.data.project.studio.addons.requests[0].checkDate;assert.equal(checkDate,later(addonToday(new Date().toISOString()),ADDON_CHECK_DAYS));
+  const begun=started.data.project.studio.addons.requests[0],checkDate=begun.checkDate;assert.ok(Number.isFinite(Date.parse(begun.startedAt)));assert.equal(checkDate,later(addonToday(begun.startedAt),ADDON_CHECK_DAYS),'서버가 적은 시작 시각부터 센다');
+  const addonNotes=async()=>((await buyer.call('/pulse/api/live')).data.notifications||[]).filter(item=>item.type==='addon_updated');
+  const first=await addonNotes();assert.equal(first.length,1,JSON.stringify(first));assert.deepEqual([first[0].addonStatus,pulseMailMoment(null,first[0])],['active','addon_updated'],'시작 알림은 메일 순간이다');
   const bad=await staff(`/api/client-projects/${shop.id}/studio`,{action:'addon_update',revision:started.data.project.revision,requestId,status:'active',checkDate:'2026-13-01'});assert.equal(bad.status,400);assert.match(bad.data.error||bad.data.message||JSON.stringify(bad.data),/달력에 있는 날/);
   const moved=await staff(`/api/client-projects/${shop.id}/studio`,{action:'addon_update',revision:started.data.project.revision,requestId,status:'active',checkDate:later(checkDate,7)});assert.equal(moved.status,200,JSON.stringify(moved.data));
-  const live=(await buyer.call('/pulse/api/live')).data,notes=(live.notifications||[]).filter(item=>item.type==='addon_updated');
-  assert.equal(notes.length,2,JSON.stringify(live.notifications));
-  assert.deepEqual(notes.map(item=>item.addonStatus??null).sort(),['active',null]);
-  assert.deepEqual(notes.map(item=>pulseMailMoment(null,item)).sort(),['addon_updated',null],'상태가 바뀐 저장만 메일 순간');
+  const notes=await addonNotes();assert.equal(notes.length,2,JSON.stringify(notes));
+  const still=notes.find(item=>item.id===first[0].id),dated=notes.find(item=>item.id!==first[0].id);
+  assert.deepEqual([still.addonStatus,pulseMailMoment(null,still)],['active','addon_updated'],'시작 알림은 그대로다');
+  assert.deepEqual([dated.addonStatus??null,pulseMailMoment(null,dated)],[null,null],'날만 고친 저장은 앱 알림만이고 메일 순간이 아니다');
   const room2=(await buyer.call('/pulse/api/project')).data.project.studio.addons.requests[0];assert.equal(room2.checkDate,later(checkDate,7),'손님 방에도 숫자 볼 날이 내려간다');
 });
 
@@ -281,3 +297,58 @@ async function storeFixture(t,start){
   const delivered=patch=>{const preview={id:randomUUID(),kind:'preview',label:'시안',url:'https://example.test/p.mp4',createdAt:'2026-12-01T00:00:00.000Z',approvedAt:'2026-12-01T01:00:00.000Z'},final={id:randomUUID(),kind:'final',label:'최종본',url:'https://example.test/f.mp4',createdAt:'2026-12-02T00:00:00.000Z',approvedPreviewId:preview.id,guide:'안내'};return {stage:'delivered',versions:[preview,final],messages:[],...patch};};
   return {store,owner,projects,workflow,put,delivered,at:value=>{now=value;},now:()=>now};
 }
+
+// 195 재검수 GB4: 담당자가 남긴 메모는 손님이 판을 승인한 기록의 글로 옮겨 적히지 않는다(손님은 여기에 메모를 쓰지 않는다).
+// 195 재검수 GB3: 기록이 100줄로 꽉 찬 요청에는 눌러도 늘 막히는 단추를 내놓지 않고 까닭을 적는다.
+test('판 전체 승인(재검수 GB3 · GB4): 손님의 승인 기록에 담당자 메모가 붙지 않고, 기록이 꽉 찬 요청은 단추 대신 까닭을 보인다',()=>{
+  const scenes=[{id:'sa',revision:2,title:'첫 컷',description:'캔을 딴다',visibility:'customer'}],round={round:2,sentAt:'2026-12-02T00:00:00.000Z',scenes:[{id:'sa',revision:2}]},at='2026-12-02T03:00:00.000Z';
+  const review={id:'ra',sceneId:'sa',sceneRevision:1,title:'컷',status:'changes',text:'손을 더 가까이',author:'customer',at:'2026-12-01T01:00:00.000Z',round:1};
+  const row=lines=>({id:'p1',ownerId:'u1',stage:'producing',studio:{scenes,sceneReviews:[review]},sceneRequestWorkflows:{ra:{status:'in_progress',action:'start',actor:'u1',updatedAt:'2026-12-01T02:00:00.000Z',note:'검토자 확인 필요',history:Array.from({length:lines},()=>({action:'start',actor:'u1',at:'2026-12-01T02:00:00.000Z',note:'검토자 확인 필요'}))}}});
+  const closed=lines=>{const before=row(lines);return {...before,sceneRequestWorkflows:closeSceneRequestsByRound(before,round,{at})};},seen=value=>buildSceneRequests(value,{userId:'u1',canEdit:true}).items[0];
+  const reopen=value=>applySceneRequestAction(value,{action:'reopen',revision:1,requestId:'ra'},{actor:'u1',at,canEdit:true});
+  const short=closed(3),last=short.sceneRequestWorkflows.ra.history.at(-1);
+  assert.deepEqual([last.action,last.actor,last.note],['customer_round_approval','customer','']);assert.equal(short.sceneRequestWorkflows.ra.history[0].note,'검토자 확인 필요','담당자 줄의 메모는 그대로다');
+  assert.deepEqual(seen(short).actions.map(action=>action.action),['reopen']);assert.equal(reopen(short).ra.status,'open');
+  // 99줄이던 요청은 승인으로 100줄이 된다. 다시 열 자리가 없으니 단추를 내놓지 않는다.
+  for(const lines of [99,100]){
+    const full=closed(lines),item=seen(full);assert.equal(full.sceneRequestWorkflows.ra.history.length,100);assert.equal(item.status,'done');
+    assert.deepEqual(item.actions,[],lines+'줄');assert.equal(item.reason,'고객이 2판 전체를 승인해 닫혔어요. 이 요청의 기록이 100개예요. 새 요청으로 이어 주세요.');
+    refuses(()=>reopen(full),/기록이 100개/,409);
+  }
+  assert.deepEqual(seen(closed(98)).actions.map(action=>action.action),['reopen'],'한 줄이라도 남으면 다시 열 수 있다');
+  // 고치는 중에 기록이 꽉 찬 요청도 같다: 단추가 없으면 제출할 수 있다고도 하지 않는다(195 핵심 검수 아르곤 A2).
+  assert.deepEqual([seen(row(99)).canSubmit,seen(row(99)).actions.map(action=>action.action)],[true,['submit']]);assert.deepEqual([seen(row(100)).canSubmit,seen(row(100)).actions],[false,[]]);
+  refuses(()=>applySceneRequestAction(row(100),{action:'submit',revision:1,requestId:'ra',sceneRevision:2,confirmed:true},{actor:'u1',at,canEdit:true}),/기록이 100개/,409);
+  // 검토만 하는 사람(195 셋째 검수 GA2): 기록이 꽉 차 통과와 되돌리기 단추가 사라진 까닭이 검토자에게도 보인다.
+  const reviewed=lines=>{const base={...row(lines),reviewerId:'u2'};return {...base,sceneRequestWorkflows:applySceneRequestAction(base,{action:'submit',revision:1,requestId:'ra',sceneRevision:2,confirmed:true},{actor:'u1',at,canEdit:true})};},asReviewer=value=>buildSceneRequests(value,{userId:'u2',canReview:true}).items[0];
+  assert.deepEqual(asReviewer(reviewed(98)).actions.map(action=>action.action),['accept','request_changes']);
+  const fullReview=asReviewer(reviewed(99));assert.equal(fullReview.status,'review');assert.deepEqual(fullReview.actions,[]);assert.equal(fullReview.reason,'검토자가 고친 장면을 봐야 해요. 이 요청의 기록이 100개예요. 새 요청으로 이어 주세요.');
+  assert.equal(buildSceneRequests(reviewed(99),{userId:'u3'}).items[0].reason,'검토자가 고친 장면을 봐야 해요.','보기만 하는 사람에게는 할 일을 말하지 않는다');
+});
+
+// 195 재검수 GC4: 숫자 볼 날이라는 칸이 생기기 전에 시작한 판매 추적 · 월간 점검에는 날이 없다. 시작한 날부터 한 달 뒤로 보고, 조회와 저장이 같은 날을 쓴다.
+test('숫자 볼 날(재검수 GC4): 날이 없는 옛 진행 요청은 시작한 날부터 한 달 뒤로 보고, 메모만 고쳐 저장해도 오늘부터 다시 세지 않는다',async t=>{
+  const old=(extra={})=>({id:randomUUID(),addonId:'sales-tracking',name:'무료 판매 추적 세팅',status:'active',note:'',storeUrl:'',amount:0,staffNote:'',at:'2026-12-01T03:00:00.000Z',updatedAt:'2026-12-07T03:00:00.000Z',startedAt:'2026-12-07T03:00:00.000Z',trail:[{kind:'sent',at:'2026-12-01T03:00:00.000Z',by:'customer'},{kind:'active',at:'2026-12-07T03:00:00.000Z',by:'staff'}],...extra});
+  const item=old();assert.equal(addonCheckDate(item),'2027-01-06');assert.equal(addonCheckDue(item,'2027-01-05'),false);assert.equal(addonCheckDue(item,'2027-01-06'),true);
+  assert.equal(addonCheckDate(old({startedAt:undefined})),'2027-01-06','시작한 때가 없으면 기록의 첫 진행 줄');
+  // 옛 기록은 진행 줄이 kind가 아니라 status에만 적혀 있기도 하다(195 핵심 검수 GB1).
+  assert.equal(addonCheckDate(old({startedAt:undefined,trail:[{status:'sent',at:'2026-12-01T03:00:00.000Z'},{status:'active',at:'2026-12-07T03:00:00.000Z'}]})),'2027-01-06');
+  assert.equal(addonCheckDate(old({checkDate:'2026-12-20'})),'2026-12-20','잡아 둔 날이 먼저다');
+  for(const other of [old({startedAt:undefined,trail:[]}),old({addonId:'detail-boost'}),old({status:'quoted'}),old({status:'done'}),null])assert.equal(addonCheckDate(other),'');
+  // 직원 칸과 손님 방에도 같은 날이 선다.
+  const studio={addons:{schemaVersion:1,requests:[item]}};
+  for(const staff of [true,false])assert.equal(addonRequestsView(studio,{staff}).requests[0].checkDate,'2027-01-06',staff?'직원':'손님');
+  assert.equal(Object.hasOwn(item,'checkDate'),false,'보기만으로 저장 기록을 바꾸지 않는다');
+  // 12월 16일에 메모만 고쳐 저장해도 저장한 날부터 다시 세지 않고, 날이 바뀐 것으로 알리지 않는다.
+  const before=structuredClone(studio),row={stage:'delivered',versions:[{id:'v1',kind:'final'}]},save=input=>applyAddonAction({studio,row,input:{action:'addon_update',requestId:item.id,status:'active',...input},staff:true,stamp:{...staffStamp,at:'2026-12-16T03:00:00.000Z'}});
+  save({});assert.equal(studio.addons.requests[0].checkDate,'2027-01-06');assert.deepEqual(addonEvents(before,studio),[],'아무것도 바뀌지 않은 저장');
+  save({staffNote:'숫자 정리 중이에요.'});assert.equal(studio.addons.requests[0].checkDate,'2027-01-06');
+  // 시작한 때를 적지 않은 옛 요청은 저장할 때 저장한 날이 아니라 기록의 첫 진행 시각을 시작한 때로 적는다.
+  const bare=old({startedAt:undefined,trail:[{status:'sent',at:'2026-12-01T03:00:00.000Z'},{status:'active',at:'2026-12-07T03:00:00.000Z'}]});studio.addons.requests=[bare];
+  applyAddonAction({studio,row,input:{action:'addon_update',requestId:bare.id,status:'active',staffNote:'메모만 고침'},staff:true,stamp:{...staffStamp,at:'2026-12-16T03:00:00.000Z'}});
+  assert.deepEqual([studio.addons.requests[0].startedAt,studio.addons.requests[0].checkDate],['2026-12-07T03:00:00.000Z','2027-01-06']);
+  // 담당자 일감도 그 날에 올라온다.
+  const f=await storeFixture(t,'2027-01-05T03:00:00.000Z'),project=f.put(f.delivered({studio:{...emptyPulseStudio(),addons:{schemaVersion:1,requests:[old()]}}}));
+  const task=()=>f.workflow.workspace(f.owner).items.find(entry=>entry.projectId===project.id&&entry.kind==='client_addon');
+  assert.deepEqual([task().group,task().dueDate],['waiting','2027-01-06']);f.at('2027-01-06T03:00:00.000Z');assert.deepEqual([task().group,task().statusLabel],['next','숫자 볼 날']);
+});

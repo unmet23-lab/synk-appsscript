@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {emptyAnswers} from './public/pulse-app/request-data.mjs';
-import {roomModel,journalModel,deskModel,deskQueue} from './public/pulse-app/room-view.mjs';
+import {roomModel,journalModel,deskModel,deskQueue,mainFinal} from './public/pulse-app/room-view.mjs';
 import {projectView,dialogContent} from './public/pulse-app/views.mjs';
 import {roomView,journalView} from './public/pulse-app/film-views.mjs';
 import {installationEnvironment,installationGuide} from './public/pulse-app/install.mjs';
@@ -84,16 +84,21 @@ test('an earlier photo says it is the version before the changes without speakin
 
 test('the room hangs the arrived photos where a film order plays its film, and the closing card speaks of the next photos',()=>{
   const review=project('photo',{versions:[shot('v1','1차 사진'),shot('v2','2차 사진')]}),info=roomModel(review);
-  assert.equal(info.state,'review');assert.deepEqual(info.shots,[{src:'/pulse/api/media/v2',label:'2차 사진'}],'the latest preview only');assert.equal(info.film,null);
+  assert.equal(info.state,'review');assert.deepEqual(info.shots,[{src:'/pulse/api/media/v2',label:'2차 사진',version:'v2'}],'the latest preview only');assert.equal(info.film,null);
   const room=roomView(info);
   // 한 장은 다른 그림처럼 제 비율 그대로 건다 — 격자 칸을 채우면 세로 사진의 제품이 잘려 나간다(12-05 하늘 2판).
-  assert.match(room,/<img class="sx-q-fill" src="http:\/\/localhost\/pulse\/api\/media\/v2" data-cap alt="2차 사진" decoding="async"><button type="button" class="sx-room-play" data-room-go="review"><span class="sr">사진 보기<\/span><\/button><p class="sx-small sx-room-cap">2차 사진<\/p>/);
+  assert.match(room,/<img class="sx-q-fill" src="http:\/\/localhost\/pulse\/api\/media\/v2" data-cap alt="2차 사진" decoding="async"><button type="button" class="sx-room-play" data-room-go="review" data-version="v2"><span class="sr">사진 보기<\/span><\/button><p class="sx-small sx-room-cap">2차 사진<\/p>/);
   assert.doesNotMatch(room,/sx-room-files/);
   assert.doesNotMatch(room,/저희가 만든 광고의 한 장면이에요|[wt]-vest/);
   const finals=[shot('v1','1차 사진','preview',{approvedAt:at}),...[1,2,3,4,5].map(n=>shot('f'+n,'완성 사진 '+n,'final',{guide:'안내',approvedPreviewId:'v1'}))];
   const delivered=project('photo',{stage:'delivered',versions:finals,extra:{closeout:{deliveryKey:'k1',canConfirm:true,files:[]}}});
   const got=roomModel(delivered);assert.equal(got.state,'deliver');assert.equal(got.shots.length,5);
   assert.match(roomView(got),/<div class="sx-room-files is-shots" data-count="5">(<img src="http:\/\/localhost\/pulse\/api\/media\/f\d" data-cap alt="완성 사진 \d" decoding="async">){5}<\/div>/);assert.match(roomView(got),/<p class="sx-small sx-room-cap">완성 사진 5장<\/p>/);
+  // 링크로 준 파일이 먼저 있어도 「사진 보기」는 걸려 있는 사진을 연다: 단추가 그 판을 적고, 그 판으로 연 확인 화면에 같은 사진이 선다(적지 않으면 첫 파일인 링크가 열린다).
+  const mixed=project('photo',{stage:'delivered',versions:[finals[0],{id:'l1',kind:'final',label:'원본 폴더',createdAt:at,url:'https://example.test/folder',guide:'안내',approvedPreviewId:'v1'},...finals.slice(1)],extra:{closeout:{deliveryKey:'k1',canConfirm:true,files:[]}}});
+  const hung=roomView(roomModel(mixed)),opens=hung.match(/class="sx-room-play" data-room-go="review" data-version="([^"]+)"/)?.[1],watched=versionId=>projectView(state(mixed,{versionId})).match(/data-film-box>[\s\S]*?<\/div>/)?.[0]||'';
+  assert.match(hung,/<img src="http:\/\/localhost\/pulse\/api\/media\/f1" data-cap alt="완성 사진 1"/);assert.equal(opens,'f1');assert.equal(mainFinal(mixed).id,'l1');
+  assert.match(watched(opens),/\/pulse\/api\/media\/f1"/);assert.match(watched(''),/링크로 전달된 자료예요[\s\S]*href="https:\/\/example\.test\/folder"/);assert.doesNotMatch(watched(''),/\/pulse\/api\/media\//);
   const closed=roomView(roomModel({...delivered,closeout:{deliveryKey:'k1',receipt:{confirmedAt:at},files:[]}}));
   assert.match(closed,/data-state="done"/);assert.match(closed,/같은 모델로 다음 사진을 이어 만들 수 있어요\. 담당자에게 알려 주세요/);assert.match(closed,/완성 사진 5장/);assert.doesNotMatch(closed,/자막 규격|다음 편/);
   // 그림이 아닌 묶음 파일은 예시 사진으로 대체하지 않고, 실제 파일을 확인할 수 있는 동작을 유지한다.

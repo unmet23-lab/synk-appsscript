@@ -35,7 +35,9 @@ export function buildSceneRequests(row,{userId=null,canEdit=false,canReview=fals
     if(writable&&canEdit&&state.canSubmit)actions.push({action:'submit',label:reviewerId?'고친 장면 검토 요청':'고친 장면을 고객에게'});
     if(writable&&canReview&&state.status==='review'&&userId!==workflow?.submittedBy)actions.push({action:'accept',label:'검토 통과'},{action:'request_changes',label:'더 고치기'});
     if(writable&&canEdit&&(['review','waiting_customer','done'].includes(state.status)||state.status==='unavailable'&&workflow&&workflow.status!=='open'))actions.push({action:'reopen',label:'다시 열기'});
-    return {id:request.id,sceneId:request.sceneId,title:state.scene?.title||request.title||'장면 볼 것',text:request.text||'',requestedRevision:request.sceneRevision,currentRevision:state.scene?.revision||null,resultRevision:workflow?.resultSceneRevision||null,status:state.status,statusLabel:labels[state.status],reason:state.reason,createdAt:request.at,updatedAt:workflow?.updatedAt||request.at,canSubmit:writable&&!!canEdit&&state.canSubmit,actions,note:workflow?.note||'',history:rows(workflow?.history).map(({action,at,note})=>({action,at,note:note||''}))};
+    // 기록이 100줄로 꽉 찬 요청은 무엇을 눌러도 append가 막는다(재검수 GB3). 늘 막히는 단추를 내놓지 않고 까닭을 적는다.
+    const full=rows(workflow?.history).length>=100;if(full)actions.length=0;
+    return {id:request.id,sceneId:request.sceneId,title:state.scene?.title||request.title||'장면 볼 것',text:request.text||'',requestedRevision:request.sceneRevision,currentRevision:state.scene?.revision||null,resultRevision:workflow?.resultSceneRevision||null,status:state.status,statusLabel:labels[state.status],reason:full&&writable&&(canEdit||canReview)?`${state.reason} 이 요청의 기록이 100개예요. 새 요청으로 이어 주세요.`:state.reason,createdAt:request.at,updatedAt:workflow?.updatedAt||request.at,canSubmit:!full&&writable&&!!canEdit&&state.canSubmit,actions,note:workflow?.note||'',history:rows(workflow?.history).map(({action,at,note})=>({action,at,note:note||''}))};
   });
   return {items,pendingCount:items.filter(item=>item.status!=='done').length,doneCount:items.filter(item=>item.status==='done').length,canEdit:writable&&!!canEdit,canReview:writable&&!!canReview,reviewerId};
 }
@@ -62,7 +64,8 @@ export function closeSceneRequestsByRound(row,round,{at,reviewerId=row.reviewerI
   }
   return changed?workflows:row.sceneRequestWorkflows;
 }
-function append(workflow,event){const history=rows(workflow?.history);if(history.length>=100)throw fail('이 요청의 기록이 100개예요. 새 요청으로 이어 주세요.',409);return {...workflow,...event,history:[...history,{action:event.action,actor:event.actor,at:event.updatedAt,note:event.note||'',...(event.customerReviewId?{customerReviewId:event.customerReviewId}:{})}]};}
+// 손님은 여기에 메모를 적지 않는다(재검수 GB4): 담당자가 남겨 둔 메모가 손님이 확인한 기록의 글로 옮겨 적히지 않게 손님 줄의 메모는 비운다.
+function append(workflow,event){const history=rows(workflow?.history);if(history.length>=100)throw fail('이 요청의 기록이 100개예요. 새 요청으로 이어 주세요.',409);return {...workflow,...event,history:[...history,{action:event.action,actor:event.actor,at:event.updatedAt,note:event.actor==='customer'?'':event.note||'',...(event.customerReviewId?{customerReviewId:event.customerReviewId}:{})}]};}
 export function applySceneRequestAction(row,input,{actor,at,canEdit=false,canReview=false,reviewerId=row.reviewerId||null}={}){
   const fields={start:['note'],submit:['sceneRevision','note','confirmed'],accept:['note','confirmed'],request_changes:['note'],reopen:['note']};
   if(!input||typeof input!=='object'||Array.isArray(input)||!Object.hasOwn(fields,input.action)||Object.keys(input).some(key=>!['action','revision','requestId',...fields[input.action]].includes(key)))throw fail('요청 내용이 비어 있어요.');

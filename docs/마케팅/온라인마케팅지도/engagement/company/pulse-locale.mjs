@@ -145,7 +145,7 @@ const EN=Object.freeze({
   '다음 할 일: 컷마다 보시고 「이대로 제작 시작」이나 「의견 보내기」를 눌러 주세요.':'Next: look through each shot, then press “Start production” or “Send feedback”.',
   '다음 할 일: 사진을 보시고 「이 시안 최종 승인」을 누르시거나 바꿀 곳에 의견을 남겨 주세요.':'Next: look at the photos and press “Approve this preview”, or leave notes on what to change.',
   '다음 할 일: 영상을 보시고 「이 시안 최종 승인」을 누르시거나 바꿀 장면에 의견을 남겨 주세요.':'Next: watch the film and press “Approve this preview”, or leave notes on the scenes to change.',
-  '다음 할 일: 파일을 받아 보시고 「수령 확인 남기기」를 눌러 주세요.':'Next: download the files and press “Confirm receipt”.',
+  '다음 할 일: 파일을 받아 보시고 「파일과 안내 확인했어요」를 눌러 주세요.':'Next: download the files and press “I’ve checked the files and usage notes”.',
   '받으실 날({date})은 확인을 기다리는 날만큼 늦어져요.':'Your delivery date ({date}) moves by the days we wait for your reply.',
   // 12-03 서버 검수 GA5 · GA6: 사진 접수 메일, 결제 안내 메일의 받으실 날.
   /* GD6: 크몽에서 먼저 결제한 주문의 접수 메일. */ "평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 크몽에서 먼저 결제하신 주문이라 글 콘티를 확인하신 뒤 바로 장면 이미지를 만들어요.":"We review briefs on weekdays, 10:00–19:00 Korea time, and only ask again about anything missing. You already paid on Kmong, so once you approve the script we go straight to the still images.", "평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 크몽에서 먼저 결제하신 주문이라 첫 장을 확인하신 뒤 바로 나머지 사진을 만들어요.":"We review briefs on weekdays, 10:00–19:00 Korea time, and only ask again about anything missing. You already paid on Kmong, so once you approve the first photo we go straight to the rest.", '받으실 날은 결제한 날부터 {days}일이에요.':'You will receive it {days} days after the day you pay.',
@@ -218,7 +218,7 @@ const EN=Object.freeze({
   '다음 할 일: 앱의 「내 광고 방」에서 안내를 확인해 주세요.':'Next: check the update in “My ad room” in the app.',
   '{title}, 받으신 파일을 확인해 주세요':'{title}: please check the files you received',
   '최종 파일과 사용 안내를 보내 드렸는데 아직 수령 확인이 남지 않아, 잘 받아 보셨는지 확인차 연락드렸어요. 파일이 모두 문제없이 열리는지 살펴봐 주세요.':'We sent your final files and usage notes earlier and wanted to check that everything arrived safely, since we haven’t received your confirmation yet. Please make sure all files open properly.',
-  '다음 할 일: 앱의 「내 광고 방」에서 파일을 받아 보시고 이상이 없으면 「수령 확인 남기기」를 눌러 주세요. 빠진 파일이 있거나 잘 열리지 않으면 담당자에게 알려 주세요.':'Next: download your files in “My ad room” in the app and press “Confirm receipt” if everything looks good. If anything is missing or won’t open, let your producer know there.',
+  '다음 할 일: 앱의 「내 광고 방」에서 파일을 받아 보시고 이상이 없으면 「파일과 안내 확인했어요」를 눌러 주세요. 빠진 파일이 있거나 잘 열리지 않으면 담당자에게 알려 주세요.':'Next: download your files in “My ad room” in the app and press “I’ve checked the files and usage notes” if everything looks good. If anything is missing or won’t open, let your producer know there.',
   '{title}, 판매 숫자를 함께 볼 날이에요':'{title}: time to look at your sales numbers together',
   '오늘은 요청하신 추가 서비스 일정에 맞춰 판매 숫자를 함께 살펴보는 날이에요. 담당자가 숫자를 정리해 앱의 「내 광고 방」에 올려 드릴게요.':'Today is the day we scheduled to look at your sales numbers together for your add-on service. Your producer will put them together and post them in “My ad room” in the app.',
   '다음 할 일: 캡처해 두신 가게 판매 통계 화면이 있다면 앱의 「내 광고 방」에서 담당자에게 보내 주세요. 없으시면 따로 하실 일은 없어요.':'Next: if you have a screenshot of your store’s sales statistics, send it to your producer in “My ad room” in the app. Otherwise, there’s nothing you need to do.',

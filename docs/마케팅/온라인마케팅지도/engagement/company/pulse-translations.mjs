@@ -67,6 +67,16 @@ export function freshTranslation(map,key,source,locale){
   const entry=object(map)?map[key]:null;
   return entry&&entry.targetLocale===locale&&entry.status==='reviewed'&&entry.sourceHash===sourceHash(source)&&has(entry.text)?entry.text:null;
 }
+// 손님이 받는 파일 이름 「작품_판.확장자」(손님 화면 views.mjs downloadName과 같은 규칙, 영어 방은 번역한 이름).
+// 영상과 그림은 서버가 이름을 싣지 않아 화면의 이름이 쓰인다(studio-media.mjs). 자막은 첨부로 내려가 서버 이름이 화면보다 앞서므로 여기서 같은 이름을 짓는다. 직원이 붙인 원래 파일 이름은 내리지 않는다.
+export function customerFileName(row,version,locale=DEFAULT_LOCALE){
+  const pick=(key,value)=>locale===DEFAULT_LOCALE?value:freshTranslation(row?.studio?.translations,key,value,locale)??value;
+  const title=pick('project:title',row?.title)||'PULSE',label=pick(`version:${version?.id}:label`,version?.label)||'파일';
+  const extension=(/\.([A-Za-z0-9]{2,5})$/.exec(String(version?.media?.fileName||''))?.[1]||{'video/mp4':'mp4','video/webm':'webm','image/png':'png','image/jpeg':'jpg'}[version?.media?.mimeType]||'bin').toLowerCase();
+  // 합쳐 120자를 넘으면 작품 이름을 줄인다. 판 이름이 잘리면 받은 파일 둘을 구별할 수 없다.
+  const part=(value,max)=>String(value).replace(/(\d)\s*[:：]\s*(\d)/g,'$1x$2').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,max).replace(/\p{Surrogate}/gu,'').trim(),tail=part(label,80);
+  return `${part(title,119-tail.length)}_${tail}.${extension}`;
+}
 // 보내는 액션에 함께 온 번역(직원이 적은 것 → reviewed). 한국어 프로젝트면 받은 번역을 쓰지 않는다.
 // pairs: [{key,source,max,text}] — 원문이 있는 칸마다 번역이 있어야 한다.
 export function applyInlineTranslations(studio,pairs,{locale,stamp}){

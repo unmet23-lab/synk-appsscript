@@ -91,7 +91,8 @@ function awaitsNewFinal(p){
 // 고객 방의 지금 상태(room-view.mjs roomState).
 export function roomStateOf(p){
   const r=requestOf(p),round=lastRound(r);
-  if(p?.stage==='delivered'||versionsOf(p,'final').length&&!awaitsNewFinal(p))return p?.closeout?.receipt?'done':'deliver';
+  // 최종본이 있으면 지금 시안의 최종본이 왔는지만 본다. 단계 이름은 최종본이 없을 때만 본다(195 핵심 검수 GB9).
+  if(versionsOf(p,'final').length?!awaitsNewFinal(p):p?.stage==='delivered')return p?.closeout?.receipt?'done':'deliver';
   if(versionsOf(p,'preview').length)return 'review';
   if(r?.approvedAt||p?.stage==='producing')return 'make';
   if(!r||r.status==='writing')return 'write';

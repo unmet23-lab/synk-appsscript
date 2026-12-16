@@ -250,11 +250,14 @@ test('한 번에 하나 · 5분 넘은 sending 되돌림 · 비상 정지 · 90�
 });
 
 test('이미 행동함: 글 콘티 의견 · 확인, 영상 승인 · 의견, 수령 확인, 방향 답',()=>{
-  const row={studio:{request:{rounds:[{round:1,kind:'script',feedbackAt:'x'},{round:2,kind:'script'},{round:3,kind:'script',approvedAt:'y'}],directionProposal:{status:'open'}}},versions:[{id:'v1',approvedAt:'z'},{id:'v2'},{id:'v3'}],messages:[{author:'customer',versionId:'v3'}],deliveryReceipts:[{versionIds:['f1']}]};
+  const row={studio:{request:{rounds:[{round:1,kind:'script',feedbackAt:'x'},{round:2,kind:'script'},{round:3,kind:'script',approvedAt:'y'}],directionProposal:{status:'open'}}},versions:[{id:'v1',approvedAt:'z'},{id:'v2'},{id:'v3'}],messages:[{author:'customer',versionId:'v3'}]};
   const draft=round=>pulseMailActed(row,'draft_ready',{id:'client:p:1:draft_ready:'+round});
   assert.deepEqual([draft(1),draft(2),draft(3)],[true,false,true]);
   assert.deepEqual(['v1','v2','v3'].map(versionId=>pulseMailActed(row,'preview_ready',{versionId})),[true,false,true]);
-  assert.deepEqual(['f1','f2'].map(versionId=>pulseMailActed(row,'final_ready',{versionId})),[true,false]);
+  // 최종본: 받으신 파일의 알림은 닫고, 그사이 새 시안이 올라와 지금 납품 묶음이 아니게 된 파일의 알림도 닫는다(195 핵심 검수 GC1).
+  const delivery={versions:[{id:'p1',kind:'preview',approvedAt:'z'},{id:'f1',kind:'final',approvedPreviewId:'p1'},{id:'f2',kind:'final',approvedPreviewId:'p1'}],deliveryReceipts:[{versionIds:['f1']}]},finals=value=>['f1','f2'].map(versionId=>pulseMailActed(value,'final_ready',{versionId}));
+  assert.deepEqual(finals(delivery),[true,false]);
+  for(const extra of [{id:'p2',kind:'preview'},{id:'p2',kind:'preview',approvedAt:'z'}])assert.deepEqual(finals({...delivery,versions:[...delivery.versions,extra]}),[true,true],extra.approvedAt?'새 시안을 승인한 때':'새 시안이 막 올라온 때');
   assert.equal(pulseMailActed(row,'direction_proposed',{}),false);row.studio.request.directionProposal.status='chosen';assert.equal(pulseMailActed(row,'direction_proposed',{}),true);
 });
 
@@ -845,6 +848,15 @@ test('고친 영상 메일(P2-7): 앞 시안에 손님 의견이 있으면 「�
   assert.equal(pulseMailCompose(row(),'preview_ready','ko',{versionId:'p2'}).subject,'〔SYNK PULSE〕 오미톡 광고 영상을 확인해 주세요','의견 없이 함께 올린 두 파일은 고친 것이 아니다');
   assert.equal(pulseMailCompose(row(asked,'photo'),'preview_ready','ko',{versionId:'p2'}).subject,'〔SYNK PULSE〕 오미톡 광고, 고친 사진을 확인해 주세요');
   const en=pulseMailCompose(row(asked),'preview_ready','en',{versionId:'p2'});assert.match(en.subject,/your revised film is ready for review/);assert.doesNotMatch((en.subject+en.body).replace(/오미톡/g,''),/[가-힣]/u);
+  // 195 재검수 GE3: 세로 · 가로 두 파일을 올린 뒤 첫 파일에 의견을 남겨도, 이미 올라가 있던 둘째 파일은 고친 영상이 아니다. 그 의견 뒤에 올린 파일만 고친 것이다.
+  const timed=askedAt=>({studio:{request:{answers:{name:'오미톡',package:'s15'}}},versions:[{...first,createdAt:'2026-11-08T03:00:00.000Z'},{...second,createdAt:'2026-11-08T03:00:20.000Z'}],messages:[{...asked[0],at:askedAt}]});
+  assert.equal(pulseMailCompose(timed('2026-11-08T03:01:00.000Z'),'preview_ready','ko',{versionId:'p2'}).subject,'〔SYNK PULSE〕 오미톡 광고 영상을 확인해 주세요');
+  assert.equal(pulseMailCompose(timed('2026-11-08T03:00:10.000Z'),'preview_ready','ko',{versionId:'p2'}).subject,'〔SYNK PULSE〕 오미톡 광고, 고친 영상을 확인해 주세요');
+  // 195 셋째 검수 GA10: 올린 시각과 같은 때의 의견도 이 파일에 들어갔을 수 없다. 1밀리초라도 먼저면 센다.
+  assert.equal(pulseMailCompose(timed('2026-11-08T03:00:20.000Z'),'preview_ready','ko',{versionId:'p2'}).subject,'〔SYNK PULSE〕 오미톡 광고 영상을 확인해 주세요');
+  assert.equal(pulseMailCompose(timed('2026-11-08T03:00:19.999Z'),'preview_ready','ko',{versionId:'p2'}).subject,'〔SYNK PULSE〕 오미톡 광고, 고친 영상을 확인해 주세요');
+  // 앞 시안을 승인만 하셨거나 물어보기만 하셨으면 다음 파일은 고친 영상이 아니다(시리즈 둘째 편 등).
+  for(const action of ['approve','support'])assert.equal(pulseMailCompose(row([{...asked[0],action}]),'preview_ready','ko',{versionId:'p2'}).subject,'〔SYNK PULSE〕 오미톡 광고 영상을 확인해 주세요',action);
 });
 
 test('결제 확인 · 추가 서비스 메일(P2-8): 결제 확인과 견적 · 시작 · 마침은 한 통씩, 메모만 고친 저장과 그사이 바뀐 상태는 보내지 않는다',async t=>{
@@ -854,25 +866,31 @@ test('결제 확인 · 추가 서비스 메일(P2-8): 결제 확인과 견적 ·
   assert.equal(f.outbox().find(item=>item.projectId===paid.id&&item.moment==='payment_confirmed')?.state,'sent');
   const pay=f.relay.sent.find(mail=>/결제를 확인했어요$/.test(mail.subject));
   assert.equal(pay.subject,'〔SYNK PULSE〕 오미톡 광고, 결제를 확인했어요');assert.match(pay.body,/결제가 확인되어 바로 이어서 제작을 진행할게요\. 결과물은 11월 20일에 받아 보실 수 있어요\./);assert.doesNotMatch(pay.subject,/\(광고\)/,'거래 안내라 광고 표시가 없다');
-  // 결제가 그사이 취소됐으면 결제 확인 메일은 나가지 않는다.
-  const cancelled=f.project({studio:{request:paidRequest(f,{payment:{status:'cancelled',confirmedAt:f.now,cancelledAt:f.now}})}});
-  f.event(cancelled,'payment_confirmed');await f.service.tick();f.advance(4);await sendAll(f);
-  assert.ok(!f.outbox().some(item=>item.projectId===cancelled.id&&item.state==='sent'));
+  // 함에 들어간 뒤 3분 안에 환불했으면 결제 확인 메일은 나가지 않는다(195 핵심 검수 GD3: 처음부터 취소된 결제로는 이 길을 지나지 않는다).
+  const line=(row,addonId)=>f.outbox().find(item=>item.projectId===row.id&&(!addonId||item.addonId===addonId)),change=(row,edit)=>{const stored=f.store.get('clientProjects',row.id);f.store.put('clientProjects',row.id,{...stored,studio:edit(structuredClone(stored.studio))});},turn=(row,id,status)=>change(row,studio=>({...studio,addons:{schemaVersion:1,requests:studio.addons.requests.map(item=>item.id===id?{...item,status}:item)}}));
+  const cancelled=f.project({studio:{request:paidRequest(f)}}),soFar=f.relay.sent.length;
+  f.event(cancelled,'payment_confirmed');await f.service.tick();assert.equal(line(cancelled)?.state,'pending','먼저 함에 들어간다');
+  change(cancelled,studio=>({...studio,request:{...studio.request,payment:{...studio.request.payment,status:'cancelled',cancelledAt:f.now}}}));f.advance(4);await sendAll(f);
+  assert.deepEqual([line(cancelled).state,line(cancelled).reason],['skipped','acted']);assert.equal(f.relay.sent.length,soFar);
 
-  const shop=f.project({stage:'delivered',studio:{request:paidRequest(f),addons:{schemaVersion:1,requests:[addonItem('ad-1','sales-tracking','active',{checkDate:'2026-12-08'}),addonItem('ad-2','monthly-hooks','quoted'),addonItem('ad-3','monthly-hooks','active')]}}});
+  const shop=f.project({stage:'delivered',studio:{request:paidRequest(f),addons:{schemaVersion:1,requests:[addonItem('ad-1','sales-tracking','active',{checkDate:'2026-12-08'}),addonItem('ad-2','monthly-hooks','quoted'),addonItem('ad-3','monthly-hooks','quoted')]}}});
   f.event(shop,'addon_updated',{resource:'ad-1:2',addonId:'ad-1',addonStatus:'active'});
   f.event(shop,'addon_updated',{resource:'ad-2:2',addonId:'ad-2',addonStatus:'quoted'});
   f.event(shop,'addon_updated',{resource:'ad-1:3',addonId:'ad-1'});   // 메모나 날만 고친 저장: 앱 알림만
-  f.event(shop,'addon_updated',{resource:'ad-3:2',addonId:'ad-3',addonStatus:'quoted'});   // 견적 뒤 바로 진행으로 바뀜: 견적 메일은 늦은 소식
-  await f.service.tick();f.advance(4);await sendAll(f);
+  f.event(shop,'addon_updated',{resource:'ad-3:2',addonId:'ad-3',addonStatus:'quoted'});
+  await f.service.tick();assert.equal(line(shop,'ad-3')?.state,'pending');turn(shop,'ad-3','active');   // 견적 뒤 바로 진행으로 바뀜: 함에 든 견적 메일은 늦은 소식
+  f.advance(4);await sendAll(f);
   const rows=f.outbox().filter(item=>item.projectId===shop.id&&item.moment==='addon_updated');
   assert.deepEqual(rows.filter(item=>item.state==='sent').map(item=>item.addonId).sort(),['ad-1','ad-2']);
-  assert.ok(!rows.some(item=>item.addonId==='ad-3'&&item.state==='sent'),'지금 상태와 다른 사건은 보내지 않는다');
+  assert.deepEqual([line(shop,'ad-3').state,line(shop,'ad-3').reason],['skipped','acted'],'지금 상태와 다른 사건은 보내지 않는다');
   const started=f.relay.sent.find(mail=>/추가 서비스를 시작했어요$/.test(mail.subject)),quoted=f.relay.sent.find(mail=>/추가 서비스 안내를 확인해 주세요$/.test(mail.subject));
   assert.equal(started.subject,'〔SYNK PULSE〕 오미톡 광고, 추가 서비스를 시작했어요');assert.match(started.body,/요청하신 추가 서비스를 시작했어요\. 판매 숫자는 12월 8일에 함께 살펴볼게요\./);
   assert.match(quoted.body,/요청하신 추가 서비스의 견적\(39만 원\)과 진행 안내를 보내 드렸어요\./);
   const done=pulseMailCompose({studio:{request:paidRequest(f),addons:{requests:[addonItem('ad-1','sales-tracking','done')]}}},'addon_updated','ko',{addonId:'ad-1',addonStatus:'done'});
   assert.equal(done.subject,'〔SYNK PULSE〕 오미톡 광고, 추가 서비스를 마쳤어요');
+  // 마침도 실제 사건으로 한 통만 나간다(195 핵심 검수 GD4).
+  turn(shop,'ad-1','done');f.event(shop,'addon_updated',{resource:'ad-1:4',addonId:'ad-1',addonStatus:'done'});await f.service.tick();f.advance(4);await sendAll(f);f.advance(60);await sendAll(f);
+  assert.equal(f.relay.sent.filter(mail=>/추가 서비스를 마쳤어요$/.test(mail.subject)).length,1);
   const en=pulseMailCompose({studio:{request:paidRequest(f),addons:{requests:[addonItem('ad-1','sales-tracking','active',{checkDate:'2026-12-08'})]}}},'addon_updated','en',{addonId:'ad-1',addonStatus:'active'});
   assert.doesNotMatch((en.subject+en.body).replace(/오미톡|김손님/g,''),/[가-힣]/u,'영어 메일에 한국어가 새지 않는다');assert.match(en.body,/December 8/);
 });
@@ -1023,4 +1041,121 @@ test('납품 메일(GC6): 자막 없는 판은 이번 납품에 실제로 담겼
   assert.match(pulseMailCompose(later,'final_ready','ko',{versionId:'f1'}).body,/자막 없는 판도 함께 드렸으니/,'그 앞 납품의 메일은 그대로');
   // 영어도 같은 판정이다.
   assert.doesNotMatch(pulseMailCompose(order('s30',[approved,{id:'f1',kind:'final',label:'Final',approvedPreviewId:'v1',requirementId:'video'}]),'final_ready','en',{versionId:'f1'}).body,/without captions|clean/i);
+});
+
+// 195 재검수 GE2: 크몽 선결제는 방향 제안이나 글 콘티가 손님을 기다리는 채로도 확인된다. 다음 할 일은 손님 방의 차례와 같아야 하고, 문장은 그 일의 메일과 같다.
+test('결제 확인 메일(재검수 GE2): 손님이 할 일이 남아 있으면 그 일을, 저희 차례면 따로 하실 일이 없다고 적는다',()=>{
+  const at='2026-11-08T03:00:00.000Z',base={status:'confirmed',confirmedAt:at,number:'P-1108-ABCD',answers:{name:'오미톡',contactName:'김손님',email:'client@example.com',package:'s30'},rounds:[],asks:[],payment:{status:'confirmed',channel:'kmong',prepaid:true,kmongOrderNo:'K-1',confirmedAt:at}};
+  const mail=(request={},row={},loc='ko')=>pulseMailCompose({id:'p1',stage:'planning',versions:[],messages:[],...row,studio:{request:{...base,...request,answers:{...base.answers,...(request.answers||{})}}}},'payment_confirmed',loc),next=(...args)=>mail(...args).body.split('\n').find(line=>/^(?:다음 할 일|Next)/.test(line))||'';
+  const script={round:1,kind:'script',oneLine:'한 문장',sentAt:at},images={round:2,kind:'images',oneLine:'한 문장',sentAt:at};
+  const preview={id:'v1',kind:'preview',label:'1차 시안',createdAt:at},approved={...preview,approvedAt:at},final={id:'f1',kind:'final',label:'최종본',createdAt:at,approvedPreviewId:'v1',guide:'안내'},made={approvedAt:at,rounds:[{...script,approvedAt:at},{...images,approvedAt:at}]};
+  const open={directionProposal:{status:'open',round:1,options:[{id:'a'},{id:'b'}]}};
+  for(const [name,line,want] of [
+    ['방향',next(open),/마음에 드는 방향 하나를 골라 주세요/],
+    ['모델',next({modelProposal:{status:'open'}}),/앱의 「내 광고 방」에서 안내를 확인해 주세요/],
+    ['글 콘티',next({rounds:[script]}),/「이대로 장면 이미지 만들기」를 눌러 주세요/],
+    ['장면 이미지',next({rounds:[{...script,approvedAt:at},images]}),/「이대로 제작 시작」/],
+    ['첫 장',next({answers:{package:'photo'},rounds:[{...images,round:1}]}),/첫 장을 보시고 괜찮으면 승인을/],
+    ['시안',next(made,{stage:'review',versions:[preview]}),/영상을 보시고 「이 시안 최종 승인」/],
+    ['최종본',next(made,{stage:'delivered',versions:[approved,final]}),/「파일과 안내 확인했어요」를 눌러 주세요/],
+  ]){assert.match(line,want,name);assert.doesNotMatch(line,/따로 하실 일은 없어요/,name);}
+  const received={id:'p1',stage:'delivered',versions:[approved,final],messages:[]};received.deliveryReceipts=[{id:'r1',actor:'customer',deliveryKey:clientDeliveryIdentity(received).deliveryKey,confirmedAt:at}];
+  for(const [name,line] of [
+    ['방향 제안 전',next()],['의견 반영 중',next({rounds:[{...script,feedbackAt:at}]})],['제작 중',next(made)],
+    ['시안 고치는 중',next(made,{stage:'review',versions:[preview],messages:[{id:'m1',author:'customer',action:'feedback',versionId:'v1',text:'더 밝게',at,resolved:false}]})],
+    ['승인 뒤 최종본 준비',next(made,{versions:[approved]})],['받으신 뒤',next(made,received)],
+  ])assert.match(line,/^다음 할 일: 따로 하실 일은 없어요\. 진행 소식은/,name);
+  // 영어 프로젝트도 같은 판정이고 한국어가 새지 않는다.
+  for(const request of [open,{modelProposal:{status:'open'}},{rounds:[script]},made]){const en=mail(request,{},'en');assert.match(en.body,/\nNext: /);assert.doesNotMatch((en.subject+en.body).replace(/오미톡|김손님/g,''),/[가-힣]/u);}
+});
+
+// 195 재검수 GE5: 중계 한도에 걸려 미뤄진 사이 환불하고 다시 확인하면, 앞 결제의 줄과 새 줄이 같은 메일을 두 번 보낸다.
+test('결제 확인 메일(재검수 GE5): 미뤄진 사이 다시 확인한 결제는 지금 결제의 메일 한 통만 나간다',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const row=f.project({studio:{request:paidRequest(f)}});f.event(row,'payment_confirmed');f.advance(4);
+  f.override=()=>answer({ok:false,status:'busy',code:'cap',version:1});await f.service.tick();
+  const held=f.outbox().find(item=>item.projectId===row.id);assert.deepEqual([held.state,held.reason],['pending','cap']);
+  f.advance(20);const stored=f.store.get('clientProjects',row.id);
+  f.store.put('clientProjects',row.id,{...stored,studio:{request:{...stored.studio.request,payment:{...stored.studio.request.payment,confirmedAt:f.now}}}});f.event(row,'payment_confirmed');
+  f.override=null;f.advance(60);await sendAll(f);
+  const lines=f.outbox().filter(item=>item.projectId===row.id);assert.equal(lines.length,2);
+  assert.deepEqual(lines.map(item=>[item.id===held.id,item.state,item.reason]),[[true,'skipped','acted'],[false,'sent',null]]);
+  assert.equal(f.relay.sent.filter(mail=>/결제를 확인했어요$/.test(mail.subject)).length,1);
+});
+
+// 195 재검수 GE4: 다시 보내는 때도 한국 시각 아침 10시 뒤다.
+test('수령 확인 안내(재검수 GE4): 밤에 하루 한도에 걸려 자정을 넘긴 안내는 새벽이 아니라 아침 10시에 나간다',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const row=f.project({stage:'delivered',versions:deliveredVersions(f.now),studio:{request:paidRequest(f)}}),line=()=>f.outbox().find(item=>item.projectId===row.id&&item.moment==='receipt_nudge'),korea=value=>new Date(Date.parse(value)+9*3600000).toISOString().slice(0,16);
+  f.advance(60*24*3+60*11+20);assert.equal(korea(f.now),'2026-11-11T23:21');
+  f.override=()=>answer({ok:false,status:'busy',code:'cap',version:1});await f.service.tick();assert.deepEqual([line().state,line().reason],['pending','cap']);
+  f.override=null;f.advance(61);assert.equal(korea(f.now),'2026-11-12T00:22');await sendAll(f);
+  assert.equal(f.relay.sent.length,0,'새벽에는 보내지 않는다');assert.equal(line().state,'pending');assert.equal(korea(line().nextAttemptAt),'2026-11-12T10:00');
+  f.advance(60*9+38);await sendAll(f);assert.equal(line().state,'sent');assert.equal(f.relay.sent.filter(mail=>/받으신 파일을 확인해 주세요$/.test(mail.subject)).length,1);
+});
+
+// 195 재검수 GC4: 숫자 볼 날이라는 칸이 생기기 전에 시작한 요청도 시작한 날부터 한 달 뒤 그날에 한 통 나간다.
+test('숫자 볼 날(재검수 GC4): 날이 없는 옛 진행 요청도 시작한 날부터 한 달 뒤에 한 통, 지난 날은 보내지 않는다',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const ago=days=>new Date(Date.parse(f.now)-days*86400000).toISOString(),shop=startedAt=>f.project({stage:'delivered',studio:{request:paidRequest(f),addons:{schemaVersion:1,requests:[addonItem('ad-1','sales-tracking','active',{startedAt})]}}});
+  const tomorrow=shop(ago(29)),past=shop(ago(40)),of=row=>f.outbox().filter(item=>item.projectId===row.id&&item.moment==='numbers_day');
+  await sendAll(f);assert.deepEqual([of(tomorrow).length,of(past).length],[0,0]);
+  f.advance(60*24);await sendAll(f);f.advance(60);await sendAll(f);
+  assert.deepEqual(of(tomorrow).map(item=>[item.checkDate,item.state]),[['2026-11-09','sent']]);assert.equal(of(past).length,0);
+});
+
+// 195 핵심 검수 GC1: 최종본을 올린 뒤 3분 안에 고친 시안을 올리면, 앞 납품의 「최종 파일이 준비됐어요」는 나가지 않는다.
+test('최종 파일 메일(핵심 검수 GC1): 기다리는 사이 새 시안이 올라온 납품의 메일은 보내지 않고, 그대로인 납품은 한 통 보낸다',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const make=()=>{const versions=deliveredVersions(f.now),row=f.project({stage:'delivered',versions,studio:{request:paidRequest(f)}});f.event(row,'final_ready',{versionId:versions[1].id});return row;},replaced=make(),kept=make(),line=row=>f.outbox().find(item=>item.projectId===row.id);
+  await f.service.tick();assert.deepEqual([line(replaced).state,line(kept).state],['pending','pending']);
+  f.advance(1);f.store.put('clientProjects',replaced.id,{...replaced,stage:'review',versions:[...replaced.versions,{id:randomUUID(),kind:'preview',label:'고친 시안',url:'https://example.test/p2.mp4',createdAt:f.now}]});
+  f.advance(4);await sendAll(f);
+  assert.deepEqual([line(replaced).state,line(replaced).reason],['skipped','acted']);assert.equal(line(kept).state,'sent');assert.equal(f.relay.sent.length,1);
+});
+
+// 195 핵심 검수 GC2: 중계가 이틀 동안 끊겨 만료로 닫힌 안내를 다시 넣으면, 같은 줄이 이틀마다 되살아난다.
+test('수령 확인 안내(핵심 검수 GC2): 이틀이 지나 만료로 닫힌 안내는 다시 넣지 않는다',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const row=f.project({stage:'delivered',versions:deliveredVersions(f.now),studio:{request:paidRequest(f)}}),line=()=>f.outbox().find(item=>item.projectId===row.id&&item.moment==='receipt_nudge');
+  f.advance(60*24*3);f.override=()=>{throw new Error('offline');};await f.service.tick();assert.equal(line()?.state,'pending');
+  f.override=null;f.advance(60*49);await f.service.tick();assert.deepEqual([line().state,line().reason],['skipped','expired']);
+  for(let i=0;i<3;i++){f.advance(60*24);await sendAll(f);assert.deepEqual([line().state,line().reason],['skipped','expired']);}
+  assert.equal(f.relay.sent.length,0);
+});
+
+// 195 핵심 검수 GC4: 한도에 걸려 미뤄진 시작 메일이 숫자 볼 날을 지나 나가면, 지난 날을 앞으로의 약속처럼 말하지 않는다.
+test('추가 서비스 시작 메일(핵심 검수 GC4): 보내는 때 이미 지난 숫자 볼 날은 적지 않는다',async t=>{
+  const started=(sentAt,loc='ko')=>pulseMailCompose({studio:{request:{answers:{name:'오미톡',package:'s15'}},addons:{requests:[addonItem('ad-1','sales-tracking','active',{checkDate:'2026-12-08'})]}}},'addon_updated',loc,{addonId:'ad-1',addonStatus:'active'},null,sentAt).body;
+  for(const sentAt of [null,'2026-12-01T03:00:00.000Z','2026-12-08T14:59:00.000Z'])assert.match(started(sentAt),/판매 숫자는 12월 8일에 함께 살펴볼게요\./,String(sentAt));
+  for(const loc of ['ko','en'])assert.doesNotMatch(started('2026-12-08T15:00:00.000Z',loc),/12월 8일|December 8/,'한국 시각으로 다음 날');
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const row=f.project({stage:'delivered',studio:{request:paidRequest(f),addons:{schemaVersion:1,requests:[addonItem('ad-1','sales-tracking','active',{checkDate:'2026-11-09'})]}}});f.event(row,'addon_updated',{resource:'ad-1:2',addonId:'ad-1',addonStatus:'active'});f.advance(4);
+  f.override=()=>answer({ok:false,status:'busy',code:'cap',version:1});await f.service.tick();f.override=null;f.advance(60*40);await sendAll(f);
+  const mail=f.relay.sent.find(entry=>/추가 서비스를 시작했어요$/.test(entry.subject));assert.ok(mail,'미뤄진 메일은 나간다');assert.doesNotMatch(mail.body,/11월 9일|함께 살펴볼게요/);
+});
+
+// 195 핵심 검수: 견적을 보낸 메일이 하루 한도에 걸려 미뤄진 사이 검토로 되돌렸다가 다시 견적을 보내면, 앞 줄과 새 줄이 같은 메일을 두 번 보냈다.
+test('추가 서비스 메일(핵심 검수): 같은 상태로 되돌아온 요청은 새 사건으로 한 통만 보내고, 메모만 고친 저장은 앞 메일을 막지 않는다',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const step=(row,status,event=true)=>{const stored=f.store.get('clientProjects',row.id),item=stored.studio.addons.requests[0],next={...item,status,amount:390000,trail:[...item.trail,{kind:status,at:f.now,by:'staff'}]};f.store.put('clientProjects',row.id,{...stored,studio:{...stored.studio,addons:{schemaVersion:1,requests:[next]}}});if(event)f.event(row,'addon_updated',{resource:'ad-1:'+next.trail.length,addonId:'ad-1',addonStatus:status});};
+  const make=()=>f.project({stage:'delivered',studio:{request:paidRequest(f),addons:{schemaVersion:1,requests:[addonItem('ad-1','monthly-hooks','sent',{trail:[{kind:'sent',at:f.now,by:'customer'}]})]}}}),lines=row=>f.outbox().filter(item=>item.projectId===row.id).sort((a,b)=>a.firstEventAt.localeCompare(b.firstEventAt)).map(item=>[item.state,item.reason]);
+  const back=make(),noted=make();f.advance(1);step(back,'quoted');step(noted,'quoted');f.advance(4);
+  f.override=()=>answer({ok:false,status:'busy',code:'cap',version:1});await f.service.tick();f.override=null;assert.deepEqual([lines(back),lines(noted)],[[['pending','cap']],[['pending','cap']]]);
+  // 하나는 검토로 되돌렸다가 다시 견적을 보냈고, 하나는 안내 메모만 고쳤다.
+  f.advance(15);step(back,'reviewing',false);step(noted,'quoted',false);f.advance(1);step(back,'quoted');f.advance(90);await sendAll(f);
+  assert.deepEqual(lines(back),[['skipped','acted'],['sent',null]]);assert.deepEqual(lines(noted),[['sent',null]]);
+  assert.equal(f.relay.sent.filter(mail=>/추가 서비스/.test(mail.subject)).length,2,'프로젝트마다 한 통');
+});
+
+// 195 핵심 검수: 환불한 프로젝트에 「오늘은 판매 숫자를 함께 살펴보는 날이에요」가 나가지 않는다.
+test('숫자 볼 날(핵심 검수): 결제를 취소한 프로젝트에는 넣지 않고, 넣은 뒤 취소해도 보내지 않는다',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const day=new Date(Date.parse(f.now)+9*3600000+86400000).toISOString().slice(0,10),make=payment=>f.project({stage:'delivered',studio:{request:paidRequest(f,payment?{payment}:{}),addons:{schemaVersion:1,requests:[addonItem('ad-1','sales-tracking','active',{checkDate:day})]}}}),refund={status:'cancelled',confirmedAt:f.now,cancelledAt:f.now};
+  const gone=make(refund),later=make(),kept=make(),line=row=>f.outbox().find(item=>item.projectId===row.id&&item.moment==='numbers_day');
+  f.advance(60*24);assert.deepEqual([gone,later,kept].map(row=>pulseNumbersDayDue(f.store.get('clientProjects',row.id),f.now).length),[0,1,1]);
+  f.service.fill();assert.deepEqual([line(gone),line(later).state,line(kept).state],[undefined,'pending','pending']);
+  const stored=f.store.get('clientProjects',later.id);f.store.put('clientProjects',later.id,{...stored,studio:{...stored.studio,request:{...stored.studio.request,payment:refund}}});await sendAll(f);
+  assert.deepEqual([line(later).state,line(later).reason,line(kept).state],['skipped','cancelled','sent']);assert.equal(line(gone),undefined);
+  assert.equal(f.relay.sent.length,1);
 });

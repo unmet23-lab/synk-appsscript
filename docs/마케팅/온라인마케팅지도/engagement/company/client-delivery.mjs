@@ -3,7 +3,7 @@ import {sourceHash} from './pulse-translations.mjs';
 import {buildDeliveryCheck,deliveryCheckFingerprint,deliveryCheckMedia,deliveryItemConfirmationKey,deliveryItemConfirmed} from './client-delivery-check.mjs';
 
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
-const DOCUMENT_KIND='clientDeliveryDrafts',ITEM_LIMIT=40;
+const DOCUMENT_KIND='clientDeliveryDrafts',ITEM_LIMIT=40,HISTORY_LIMIT=200;
 const MIME_KINDS={'video/mp4':'video','video/webm':'video','image/png':'image','image/jpeg':'image','application/x-subrip':'subtitle','text/vtt':'subtitle'};
 const MIME_EXTENSIONS={'video/mp4':'mp4','video/webm':'webm','image/png':'png','image/jpeg':'jpg','application/x-subrip':'srt','text/vtt':'vtt'};
 const STATUS={no_preview:'시안 없음',waiting_approval:'고객 승인 전',feedback_pending:'남은 수정 요청 있음',archived:'보관됨',delivered:'고객에게 보임',preparing:'준비 중',ready:'보일 수 있음'};
@@ -31,10 +31,15 @@ const needCount=requirement=>Number.isSafeInteger(requirement?.count)&&requireme
 // 초안에 이미 있는 약속만 지킨다. 상품 약속 전에 만든 옛 초안(그 종류가 아직 없는 초안)은 예전처럼 저장된다.
 // 60초 상품의 시리즈 칸 넷은 모두 두거나 모두 뺀다(한 편으로 정함). 몇 칸만 빼면 세 편 가운데 하나가 조용히 빠진다.
 const promised=row=>Object.hasOwn(PACKAGE_FILES,packageOf(row)||'')?PACKAGE_FILES[packageOf(row)]().filter(entry=>entry.required):[];
+// 그 목록이 이 약속 가운데 몇 개를 보장하는지(같은 형식이고 꼭 줌일 때만, 약속한 수까지만 센다).
+const promisedCount=(list,entry)=>{const item=list.find(value=>value.id===entry.id);return item&&item.kind===entry.kind&&item.required===true?Math.min(needCount(item),needCount(entry)):0;};
 function promiseError(row,before,next){
-  const broken=promised(row).filter(entry=>{if(!before.some(item=>item.id===entry.id))return false;const after=next.find(item=>item.id===entry.id);return !after||after.kind!==entry.kind||!after.required||needCount(after)<needCount(entry);});
-  if(broken.some(entry=>!isSeries(entry)))return '손님이 고른 상품이 약속한 파일은 빼거나 줄일 수 없어요.';
-  return broken.length&&next.some(isSeries)?'시리즈 세 편이면 시리즈 칸을 모두 두고, 60초 한 편이면 넷을 모두 빼 주세요.':'';
+  const list=promised(row),series=list.filter(isSeries);
+  // 지금 초안이 보장하던 수를 줄이는 저장만 막는다(재검수 GA4, 셋째 검수 GA1): 예전에 약속보다 적게 저장해 둔 칸은 그대로 두거나 늘릴 수 있고, 더 줄이지는 못한다.
+  if(list.some(entry=>!isSeries(entry)&&promisedCount(next,entry)<promisedCount(before,entry)))return '손님이 고른 상품이 약속한 파일은 빼거나 줄일 수 없어요.';
+  // 시리즈 칸은 직전 초안이 아니라 저장하려는 목록으로 본다(재검수 GA3): 넷을 모두 뺀 뒤 한 칸만 되살리면 나머지 세 칸이 조용히 빠진 채 공개된다. 시리즈 칸을 건드리지 않은 저장은 그대로 둔다.
+  const seats=source=>JSON.stringify(series.map(entry=>{const item=source.find(value=>value.id===entry.id);return item?[item.kind,item.required,needCount(item)]:null;}));
+  return series.length&&next.some(isSeries)&&!series.every(entry=>promisedCount(next,entry)===needCount(entry))&&seats(before)!==seats(next)?'시리즈 세 편이면 시리즈 칸을 모두 두고, 60초 한 편이면 넷을 모두 빼 주세요.':'';
 }
 // 약속한 파일이 둘 이상인 상품인지(195 검수 GA5): 승인한 시안마다 첫 최종본은 하나씩 바로 올리지 않고 이 납품 준비에서 모두 담아 한 번에 보낸다(client-projects addVersion).
 export const promisesBundle=row=>promised(row).reduce((sum,entry)=>sum+needCount(entry),0)>1;
@@ -76,8 +81,11 @@ export function createClientDeliveryService({store,clientProjects,clock=()=>new 
       {id:'project',label:'보낼 수 있는 상태',status:status==='preparing'?'ready':'missing',text:status==='preparing'?'남은 수정 요청이 없고, 이 시안으로 보낸 적이 없어요.':STATUS[status]},
       {id:'files',label:'줄 파일',status:items.length?'ready':'missing',text:items.length?`${items.length}개를 담았어요.`:'파일이나 링크를 하나 이상 담아 주세요.'}];
     // 꼭 주는 종류는 맞는 형식의 파일이 약속한 수(사진 다섯 장 등)만큼 있어야 보일 수 있다 — 상품이 약속한 파일이 빠진 채 공개되지 않게.
-    for(const requirement of draft.requirements){const selected=items.filter(item=>item.requirementId===requirement.id),fit=selected.filter(item=>typeMatches(item,requirement)).length,count=needCount(requirement),valid=fit>=count;checks.push({id:'requirement:'+requirement.id,label:requirement.label,status:!requirement.required||valid?'ready':'missing',text:!selected.length?(requirement.required?(count>1?`꼭 주는 파일이에요. ${count}개를 담아 주세요.`:'꼭 주는 파일을 담아 주세요.'):'안 줘도 되는 파일이에요.'):valid?'담았어요.':fit&&count>1?`${count}개 가운데 ${fit}개를 담았어요. 나머지도 담아 주세요.`:'파일 형식이 이 항목과 달라요.'});}
-    for(const item of items){const requirement=draft.requirements.find(entry=>entry.id===item.requirementId),matches=!!requirement&&typeMatches(item,requirement),confirmed=deliveryItemConfirmed(row,draft,item,inspection);checks.push({id:'item:'+item.id,label:item.label,status:!matches?'missing':confirmed?'ready':'manual',text:!matches?'파일 형식과 항목을 맞춰 주세요.':confirmed?'담당자가 열어 보고 확인했어요.':item.media?'파일을 열어 승인한 시안과 맞는지 봐 주세요.':'링크가 열리는지, 내용이 맞는지 직접 봐 주세요.'});}
+    // 같은 파일 하나로 꼭 주는 종류 둘을 채우지 않는다(재검수 GA2): 승인한 시안이나 같은 링크를 자막 있는 판과 없는 판에 함께 담으면, 한 판만 주고 두 판을 준 것으로 남는다. 앞 종류가 그 파일을 갖고 뒤 종류는 따로 담아야 하며, 잘못 담은 줄은 빼야 보일 수 있다(빼지 않으면 손님이 같은 파일을 다른 이름으로 받는다).
+    const used=new Set(),twice=new Set(),fileKey=item=>item.media?'media:'+item.media.id:item.url?'url:'+item.url:'';
+    for(const requirement of draft.requirements.filter(entry=>entry.required))for(const item of items.filter(entry=>entry.requirementId===requirement.id&&typeMatches(entry,requirement))){const key=fileKey(item);if(key&&used.has(key))twice.add(item.id);else if(key)used.add(key);}
+    for(const requirement of draft.requirements){const selected=items.filter(item=>item.requirementId===requirement.id),matched=selected.filter(item=>typeMatches(item,requirement)),fit=matched.filter(item=>!twice.has(item.id)).length,count=needCount(requirement),valid=fit>=count;checks.push({id:'requirement:'+requirement.id,label:requirement.label,status:!requirement.required||valid?'ready':'missing',text:!selected.length?(requirement.required?(count>1?`꼭 주는 파일이에요. ${count}개를 담아 주세요.`:'꼭 주는 파일을 담아 주세요.'):'안 줘도 되는 파일이에요.'):valid?'담았어요.':matched.length>fit?'이미 담은 것과 같은 파일이에요. 이 종류의 파일을 따로 담아 주세요.':fit&&count>1?`${count}개 가운데 ${fit}개를 담았어요. 나머지도 담아 주세요.`:'파일 형식이 이 항목과 달라요.'});}
+    for(const item of items){const requirement=draft.requirements.find(entry=>entry.id===item.requirementId),matches=!!requirement&&typeMatches(item,requirement),confirmed=deliveryItemConfirmed(row,draft,item,inspection);checks.push({id:'item:'+item.id,label:item.label,status:!matches||twice.has(item.id)?'missing':confirmed?'ready':'manual',text:!matches?'파일 형식과 항목을 맞춰 주세요.':twice.has(item.id)?'이미 담은 것과 같은 파일이에요. 빼고 다른 파일을 담아 주세요.':confirmed?'담당자가 열어 보고 확인했어요.':item.media?'파일을 열어 승인한 시안과 맞는지 봐 주세요.':'링크가 열리는지, 내용이 맞는지 직접 봐 주세요.'});}
     checks.push({id:'capacity',label:'파일 자리',status:row.versions.length+items.length<=100?'ready':'missing',text:row.versions.length+items.length<=100?'담을 자리가 있어요.':'한 프로젝트에 파일은 100개까지예요. 줄 파일 수를 줄여 주세요.'});
     checks.push({id:'guide',label:'사용 안내',status:guide?.trim()?'ready':'missing',text:guide?.trim()?'사용 안내를 적었어요.':'사용 안내를 적어 주세요.'});
     // 영어 프로젝트(다국어 판 2): 손님에게는 사용 안내의 번역이 보인다. 지금 안내와 같은 원문으로 저장한 번역이 있어야 보일 수 있다(최종본도 이 번역을 받아야 올라간다).
@@ -98,7 +106,12 @@ export function createClientDeliveryService({store,clientProjects,clock=()=>new 
   }
   function requirement(draft,id){const found=draft.requirements.find(entry=>entry.id===id);if(!found)throw fail('어떤 파일인지 골라 주세요.');return found;}
   function deliverable(row,value){if(value===undefined||value==='')return '';if(typeof value!=='string'||!row.studio?.deliverables?.items?.some(item=>item.id===value))throw fail('납품 규격에 있는 항목을 골라 주세요.',400);return value;}
-  function capacity(draft){if(draft.items.length>=ITEM_LIMIT)throw fail('담을 수 있는 파일은 40개까지예요.',409);}
+  // 뺀 파일은 기록에만 남으므로 세지 않는다(195 핵심 검수 GA4).
+  function capacity(draft){
+    if(activeItems(draft).length>=ITEM_LIMIT)throw fail('담을 수 있는 파일은 40개까지예요.',409);
+    // 뺀 파일의 기록은 원본을 지우지 않으려고 남겨 둔다. 담고 빼기를 되풀이해도 끝없이 늘지는 않게 한다.
+    if(draft.items.length>=HISTORY_LIMIT)throw fail(`이 납품에서 담고 뺀 파일이 ${HISTORY_LIMIT}개예요. 시안을 새로 올려 승인받으면 새로 담을 수 있어요.`,409);
+  }
   function persist(state,draft){const at=clock(),updated={...draft,draftRevision:state.draft.draftRevision+1,createdAt:draft.createdAt||at,updatedAt:at,updatedBy:state.user.id};store.put(DOCUMENT_KIND,key(state.row.id,state.approved.id),updated);return get(state.user,state.row.id);}
   // count(한 종류에 담을 수)는 담당자 화면이 보내지 않아도 같은 id의 앞 값을 이어 쓴다.
   function requirements(value,before=[]){if(!Array.isArray(value)||!value.length||value.length>12)throw fail('줄 파일 종류는 1~12개로 적어 주세요.');const ids=new Set();return value.map(entry=>{exact(entry,['id','kind','label','required','note','count']);if(typeof entry.id!=='string'||!/^[a-z][a-z0-9_-]{0,39}$/.test(entry.id)||ids.has(entry.id))throw fail('파일 종류 정보가 이상해요.');ids.add(entry.id);if(!['video','subtitle','image'].includes(entry.kind)||typeof entry.required!=='boolean')throw fail('파일 종류와 꼭 주는지 여부를 다시 봐 주세요.');if(entry.count!==undefined&&!(Number.isSafeInteger(entry.count)&&entry.count>=1&&entry.count<=ITEM_LIMIT))throw fail('담을 수를 다시 봐 주세요.');const count=entry.count??before.find(item=>item.id===entry.id)?.count;return {id:entry.id,kind:entry.kind,label:text(entry.label,80,'파일 종류',true),required:entry.required,note:text(entry.note??'',500,'규격 메모'),...(count>1?{count}:{})};});}
@@ -108,7 +121,10 @@ export function createClientDeliveryService({store,clientProjects,clock=()=>new 
     return store.transaction(()=>{
       const state=changing(user,projectId,input,fields),draft=structuredClone(state.draft);
       if(input.action==='save_requirements'){
-        const next=requirements(input.requirements,draft.requirements),broken=promiseError(state.row,draft.requirements,next);if(broken)throw fail(broken);if(activeItems(draft).some(item=>!next.some(entry=>entry.id===item.requirementId)))throw fail('이 종류에 담은 파일을 먼저 빼 주세요.',409);
+        const next=requirements(input.requirements,draft.requirements),broken=promiseError(state.row,draft.requirements,next);if(broken)throw fail(broken);
+        // 꼭 주는 수를 모두 더한 값이 담을 수 있는 수를 넘으면 그 목록은 끝내 채울 수 없다(재검수 GA5).
+        if(next.reduce((sum,entry)=>sum+(entry.required?needCount(entry):0),0)>ITEM_LIMIT)throw fail(`꼭 주는 파일은 모두 더해 ${ITEM_LIMIT}개까지예요.`);
+        if(activeItems(draft).some(item=>!next.some(entry=>entry.id===item.requirementId)))throw fail('이 종류에 담은 파일을 먼저 빼 주세요.',409);
         draft.items=draft.items.map(item=>{const before=draft.requirements.find(entry=>entry.id===item.requirementId),after=next.find(entry=>entry.id===item.requirementId);return !item.removed&&JSON.stringify(before)!==JSON.stringify(after)?{...item,confirmed:false}:item;});draft.requirements=next;
       }else if(input.action==='use_approved'||input.action==='add_link'){
         requirement(draft,input.requirementId);capacity(draft);const label=text(input.label,120,'파일 이름',true);

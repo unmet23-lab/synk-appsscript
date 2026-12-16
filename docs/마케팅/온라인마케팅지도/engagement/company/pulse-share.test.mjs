@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
 import {createCompanyApp} from './server.mjs';
@@ -126,6 +126,16 @@ test('공유 링크는 최종본과 공개 성과만 보여 주고 연락처·�
   app.store.put('pulseMarketingReports',`${pid}:memo:a-new`,{projectId:pid,kind:'memo',runId:'a-new',report:{kind:'memo',runId:'a-new',title:'신 메모',measuredAt:{from:'2026-11-01T00:00:00Z',to:'2026-11-30T14:59:59Z'},headline:'최신 메모',body:['새'],nextActions:[]}});
   const openedNewest=await fetch(base+'/pulse/api/shared/open',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({token:issued.data.token})}).then(r=>r.json());
   assert.equal(openedNewest.project.memo.headline,'최신 메모','같은 측정 종료일이면 uploadedAt 최신 메모 우선(GA8)');
+
+  // 공유로 받는 자막도 「작품_판」 이름으로 내려가고 직원이 붙인 원래 이름은 나가지 않는다(12-16). 영어 프로젝트라 작품 이름은 번역문이다.
+  const subtitle=Buffer.from('1\n00:00:00,000 --> 00:00:02,800\n공유 자막\n'),subtitleId='44444444-4444-4444-8444-444444444444',rowSubtitle=app.store.get('clientProjects',pid);
+  await writeFile(join(directory,'server','studio-media',subtitleId+'.srt'),subtitle);
+  app.store.put('clientProjects',pid,{...rowSubtitle,versions:rowSubtitle.versions.map(v=>v.id===final2Id?{...v,media:{id:subtitleId,diskName:subtitleId+'.srt',mimeType:'application/x-subrip',fileName:'final_v3.srt',byteSize:subtitle.length}}:v)});
+  const subtitleFile=await fetch(base+`/pulse/api/shared/media/${pid}/${final2Id}`,{headers:{Cookie:shareCookie}});
+  assert.equal(subtitleFile.status,200);assert.deepEqual(Buffer.from(await subtitleFile.arrayBuffer()),subtitle);
+  assert.equal(decodeURIComponent(/filename\*=UTF-8''([^;]+)/.exec(subtitleFile.headers.get('content-disposition'))?.[1]||''),'Synthetic Brand Film_2차 최종본.srt');
+  const shared=await fetch(base+'/pulse/api/shared/open',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({token:issued.data.token})}).then(r=>r.text());
+  assert.doesNotMatch(shared,/final_v3/,'공유 화면이 받는 자료에도 직원이 붙인 이름이 없다');assert.ok(JSON.parse(shared).project.finals.some(v=>v.fileName==='Synthetic Brand Film_2차 최종본.srt'));
 
   // 프로젝트 초대 해지 -> 현재 공유 대상인 활성 최종본 미디어와 공유 열기 모두 즉시 무효화(404, GC1)
   const rowActiveFile=app.store.get('clientProjects',pid);

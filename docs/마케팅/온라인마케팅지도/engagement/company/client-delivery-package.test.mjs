@@ -19,7 +19,7 @@ async function fixture(t,pack,previewType='video/mp4'){
   const user=store.createUser({name:'owner',email:'owner@delivery-package.test',role:'member',teamId:'team-a'});
   const clock=()=>new Date().toISOString(),clientProjects=createClientProjectsService({store,clock}),service=createClientDeliveryService({store,clientProjects,clock});
   const created=clientProjects.save(user,input).project,stored=store.get('clientProjects',created.id);
-  if(pack)store.put('clientProjects',created.id,{...stored,studio:{request:{status:'submitted',answers:{package:pack}}}});
+  if(pack)store.put('clientProjects',created.id,{...stored,studio:{request:{status:'confirmed',answers:{package:pack},payment:{status:'confirmed'}}}});
   const id=created.id,invite=clientProjects.invite(user,id,{revision:store.get('clientProjects',id).revision}),session=clientProjects.open(invite.invite);
   let row=clientProjects.project(user,id);clientProjects.addVersion(user,id,{revision:row.revision,kind:'preview',label:'고객 확인 시안'},metadata(previewType));
   row=clientProjects.project(user,id);clientProjects.customerAction(session.session,session.csrf,{revision:row.revision,action:'approve',versionId:row.versions.at(-1).id});
@@ -100,6 +100,16 @@ test('the final_ready notice opens the first video even when the saved kinds put
   f.act('publish',{confirmed:true});
   const finals=f.finals();assert.deepEqual(finals.map(version=>version.label),['한국어 자막','최종 영상'],'공개는 저장한 종류 순서대로');
   const events=f.finalEvents();assert.equal(events.length,1);assert.equal(events[0].versionId,finals[1].id,'자막이 아니라 영상으로 연다');
+});
+
+test('a main film handed over as a link is still the file the notice opens, not the clean cut uploaded after it',async t=>{
+  const f=await fixture(t,'s15');
+  f.act('add_link',{requirementId:'video',label:'15초 본편',url:'https://example.test/main'});f.upload('video-clean','15초 본편 자막 없는 판');f.confirmAll();f.act('publish',{confirmed:true});
+  const finals=f.finals();assert.deepEqual(finals.map(version=>[version.requirementId,!!version.media]),[['video',false],['video-clean',true]],'본편은 링크, 자막 없는 판은 올린 파일');
+  const events=f.finalEvents();assert.equal(events.length,1);assert.equal(events[0].versionId,finals[0].id);
+  // 본편 칸에 링크와 파일이 함께 있으면 바로 재생되는 파일로 연다.
+  const both=await fixture(t,'s15');both.act('add_link',{requirementId:'video',label:'15초 본편 링크',url:'https://example.test/main'});both.upload('video','15초 본편');both.upload('video-clean','15초 본편 자막 없는 판');both.confirmAll();both.act('publish',{confirmed:true});
+  assert.equal(both.finalEvents()[0].versionId,both.finals().find(version=>version.requirementId==='video'&&version.media).id);
 });
 
 // 195 검수 GA4: 손님이 고른 상품이 약속한 파일은 종류 저장으로 빼거나, 꼭 주지 않음으로 바꾸거나, 다른 형식으로 바꾸거나, 약속한 수보다 줄일 수 없다.
@@ -184,4 +194,120 @@ test('a product that promises several files is delivered as one checked bundle f
   deliver('고친 15초 본편');direct(f,'고친 매장 화면용 16:9');assert.deepEqual(f.finals().slice(3).map(version=>version.label),['고친 15초 본편','고친 15초 본편 클린','고친 매장 화면용 16:9']);
   // 구성을 협의하는 기업 상품과 상품이 없는 프로젝트는 지금처럼 바로 올린다.
   for(const pack of ['corp',null]){const one=await fixture(t,pack);direct(one,'최종 영상');assert.equal(one.finals().length,1,String(pack));assert.equal(one.store.get('clientProjects',one.id).stage,'delivered');}
+});
+
+// 195 재검수 GA2: 승인한 시안 하나나 링크 하나를 자막 있는 판과 없는 판에 함께 담으면 한 판만 주고 두 판을 준 것으로 남는다.
+test('one file or one link cannot stand for two promised files',async t=>{
+  const check=(view,id)=>view.checks.find(item=>item.id===id);
+  const f=await fixture(t,'s15');
+  f.act('use_approved',{requirementId:'video',label:'15초 본편'});f.act('use_approved',{requirementId:'video-clean',label:'15초 본편 자막 없는 판'});
+  let view=f.confirmAll();const wrong=view.items.find(item=>item.requirementId==='video-clean');
+  assert.equal(check(view,'requirement:video').status,'ready','앞 종류가 그 파일을 갖는다');
+  assert.equal(check(view,'requirement:video-clean').status,'missing');assert.match(check(view,'requirement:video-clean').text,/이미 담은 것과 같은 파일이에요/);
+  assert.equal(view.canPublish,false);throwsStatus(()=>f.act('publish',{confirmed:true}),409);assert.equal(f.finals().length,0);
+  // 자막 없는 판을 따로 담아도 잘못 담은 줄이 남아 있으면 손님이 같은 영상을 두 이름으로 받는다. 빼야 보일 수 있다.
+  f.upload('video-clean','15초 본편 클린');view=f.confirmAll();
+  assert.equal(check(view,'requirement:video-clean').status,'ready');assert.equal(check(view,'item:'+wrong.id).status,'missing');assert.equal(view.canPublish,false);
+  f.act('remove_item',{itemId:wrong.id});view=f.confirmAll();assert.equal(view.canPublish,true);f.act('publish',{confirmed:true});
+  assert.deepEqual(f.finals().map(version=>version.label),['15초 본편','15초 본편 클린']);
+  // 링크도 같다. 다른 주소면 된다.
+  const link=await fixture(t,'s15');
+  link.act('add_link',{requirementId:'video',label:'본편',url:'https://example.test/main'});link.act('add_link',{requirementId:'video-clean',label:'클린',url:'https://example.test/main'});
+  view=link.confirmAll();assert.equal(check(view,'requirement:video-clean').status,'missing');assert.equal(view.canPublish,false);
+  link.act('remove_item',{itemId:view.items.find(item=>item.requirementId==='video-clean').id});link.act('add_link',{requirementId:'video-clean',label:'클린',url:'https://example.test/clean'});
+  assert.equal(link.confirmAll().canPublish,true);
+  // 꼭 주지 않는 종류에 같은 링크(자료를 모은 폴더 등)를 함께 적는 것은 막지 않는다.
+  const folder=await fixture(t,null);folder.act('add_link',{requirementId:'video',label:'최종 영상',url:'https://example.test/folder'});folder.act('add_link',{requirementId:'subtitle',label:'자막',url:'https://example.test/folder'});
+  assert.equal(folder.confirmAll().canPublish,true);
+});
+
+// 195 재검수 GA3: 시리즈 칸 넷을 모두 뺀 뒤(한 편으로 정함) 한 칸만 되살리면 나머지 세 칸이 빠진 채 공개될 수 있다.
+test('bringing a series back means all four series files, not one of them',async t=>{
+  const f=await fixture(t,'s60'),list=f.service.get(f.user,f.id).requirements,single=list.filter(item=>!item.id.startsWith('series')),save=rows=>f.act('save_requirements',{requirements:kinds(rows)});
+  save(single);
+  for(const back of [['series2'],['series2','series2-clean'],['series2','series2-clean','series3']])assert.throws(()=>save(list.filter(item=>!item.id.startsWith('series')||back.includes(item.id))),error=>error.status===400&&/시리즈 칸을 모두 두고/.test(error.message),back.join());
+  throwsStatus(()=>save(list.map(item=>item.id==='series3-clean'?{...item,required:false}:item)),400);
+  assert.deepEqual(f.service.get(f.user,f.id).requirements,single,'거절한 저장은 아무것도 바꾸지 않는다');
+  assert.equal(save(list).requirements.filter(item=>item.id.startsWith('series')).length,4,'넷을 함께 되살리는 것은 된다');
+  assert.equal(save(single).requirements.some(item=>item.id.startsWith('series')),false,'다시 모두 빼는 것도 된다');
+});
+
+// 195 재검수 GA4: 이 규칙이 생기기 전에 약속한 칸을 꼭 주지 않음으로 저장해 둔 초안도 상관없는 변경은 저장된다. 지금 지키는 약속은 그대로 막는다.
+test('a draft with an already loosened promise still saves unrelated changes',async t=>{
+  const loosened=async(pack,ids)=>{
+    const f=await fixture(t,pack),view=f.service.get(f.user,f.id),requirements=kinds(view.requirements).map(item=>ids.includes(item.id)?{...item,required:false}:item);
+    f.store.put('clientDeliveryDrafts',`${f.id}:${view.approvedPreview.id}`,{schema:1,projectId:f.id,approvedPreviewId:view.approvedPreview.id,draftRevision:3,requirements,items:[],guide:null,guideEdited:false,deliveredVersionIds:[]});
+    return {f,requirements,save:rows=>f.act('save_requirements',{requirements:rows}).requirements};
+  };
+  const film=await loosened('s15',['video-clean']),rename=rows=>rows.map(item=>item.id==='subtitle'?{...item,label:'한국어 자막'}:item);
+  assert.equal(film.save(rename(film.requirements)).find(item=>item.id==='subtitle').label,'한국어 자막');
+  throwsStatus(()=>film.save(film.requirements.map(item=>item.id==='video'?{...item,required:false}:item)),400);
+  assert.equal(film.save(film.requirements.map(item=>({...item,required:item.id.startsWith('video')}))).find(item=>item.id==='video-clean').required,true,'약속대로 되돌리는 것은 된다');
+  throwsStatus(()=>film.save(film.requirements),400);
+  const series=await loosened('s60',['series3','series3-clean']);
+  assert.equal(series.save(rename(series.requirements)).find(item=>item.id==='subtitle').label,'한국어 자막','시리즈 칸을 건드리지 않은 저장');
+  throwsStatus(()=>series.save(series.requirements.map(item=>item.id==='series2'?{...item,required:false}:item)),400);
+});
+
+// 195 재검수 GA5: 꼭 주는 수를 모두 더한 값이 담을 수 있는 40개를 넘으면 그 목록은 끝내 채울 수 없다.
+test('promised counts cannot add up to more files than one delivery can hold',async t=>{
+  const f=await fixture(t,'photo','image/png'),photos={...kinds(f.service.get(f.user,f.id).requirements)[0],count:30},detail=extra=>({id:'detail',kind:'image',label:'상세 사진',required:true,note:'',count:11,...extra});
+  assert.throws(()=>f.act('save_requirements',{requirements:[photos,detail()]}),error=>error.status===400&&/모두 더해 40개까지/.test(error.message));
+  assert.equal(f.service.get(f.user,f.id).requirements[0].count,5);
+  assert.equal(f.act('save_requirements',{requirements:[photos,detail({required:false})]}).requirements.length,2,'꼭 주지 않는 종류는 더하지 않는다');
+  assert.equal(f.act('save_requirements',{requirements:[photos,detail({count:10})]}).requirements[1].count,10,'딱 40개까지');
+});
+
+// 195 셋째 검수 GA1: 약속보다 적게 저장해 둔 초안에서 남은 수를 더 줄이지 못한다. 앞뒤 목록의 모든 짝을 돌려, 막히는 저장은 보장하던 수가 줄어드는 저장과 정확히 같은지 본다.
+test('a save is refused exactly when it lowers what the draft already guaranteed',async t=>{
+  const f=await fixture(t,'photo','image/png'),view=f.service.get(f.user,f.id),photos=kinds(view.requirements)[0],key=`${f.id}:${view.approvedPreview.id}`,other={id:'detail',kind:'image',label:'상세 사진',required:false,note:''};
+  // 칸이 없음, 다른 형식, 꼭 주지 않음(5장), 꼭 줌 1장부터 6장까지. 괄호 안은 약속 다섯 장 가운데 보장하는 수다.
+  const states=[[null,0],[{...photos,kind:'video'},0],[{...photos,required:false,count:5},0],...[1,2,3,4,5,6].map(count=>[{...photos,count},Math.min(count,5)])];let refused=0;
+  for(const [before,had] of states)for(const [next,keeps] of states){
+    const list=item=>item?[item,other]:[other];
+    f.store.put('clientDeliveryDrafts',key,{schema:1,projectId:f.id,approvedPreviewId:view.approvedPreview.id,draftRevision:3,requirements:list(before),items:[],guide:null,guideEdited:false,deliveredVersionIds:[]});
+    const save=()=>f.act('save_requirements',{requirements:list(next).map(item=>({...item,note:'메모만 고침'}))}),name=JSON.stringify([before&&[before.kind,before.required,before.count],next&&[next.kind,next.required,next.count]]);
+    if(keeps<had){refused++;assert.throws(save,error=>error.status===400&&/빼거나 줄일 수 없어요/.test(error.message),name);}
+    else assert.equal(save().requirements.at(-1).note,'메모만 고침',name);
+  }
+  assert.equal(refused,states.flatMap(([,had])=>states.filter(([,keeps])=>keeps<had)).length);assert.ok(refused>20);
+});
+
+// 195 핵심 검수 GA1: 결제 문은 확정한 의뢰만이 아니라 접수했거나 되묻는 중인 의뢰에도 선다. 결제를 확인하기 전에는 시안도 최종본도 나가지 않고, 크몽 선결제처럼 먼저 확인된 결제는 그대로 지난다.
+test('no preview or final goes out before the payment of a sent request is confirmed',async t=>{
+  const f=await fixture(t,'corp'),stored=()=>f.store.get('clientProjects',f.id),put=request=>{const row=stored();f.store.put('clientProjects',f.id,{...row,studio:{...row.studio,request:{...row.studio.request,...request}}});};
+  const send=kind=>f.clientProjects.addVersion(f.user,f.id,{revision:stored().revision,kind,label:'새 파일',...(kind==='final'?{guide:'안내'}:{})},metadata()).project;
+  // 납품 준비를 다 해 둔 뒤 환불한 때도 같다.
+  f.act('use_approved',{requirementId:'video',label:'최종 영상'});assert.equal(f.confirmAll().canPublish,true);
+  for(const status of ['submitted','asking','confirmed'])for(const payment of [undefined,{status:'requested'},{status:'cancelled'}]){
+    put({status,payment});const before=stored(),name=[status,payment?.status||'결제 기록 없음'].join(' · '),refused=error=>error.status===409&&(status==='confirmed'?/^결제를 확인한 뒤에 시안을/:/^의뢰서와 결제를 확인한 뒤에 시안을/).test(error.message);
+    for(const kind of ['preview','final'])assert.throws(()=>send(kind),refused,name+' · '+kind);
+    assert.throws(()=>f.act('publish',{confirmed:true}),refused,name+' · 납품');
+    assert.deepEqual(stored(),before,name+': 아무것도 저장되지 않는다');
+  }
+  assert.equal(f.finalEvents().length,0,'손님 알림도 없다');
+  for(const status of ['submitted','asking','confirmed']){put({status,payment:{status:'confirmed'}});assert.equal(send('preview').versions.at(-1).kind,'preview',status);}
+  // 손님이 아직 쓰는 중인 프로젝트와 의뢰서가 없는 프로젝트는 지금처럼 올린다.
+  put({status:'writing',payment:undefined});assert.equal(send('preview').versions.at(-1).label,'새 파일');
+  const plain=await fixture(t,null);assert.equal(plain.clientProjects.addVersion(plain.user,plain.id,{revision:plain.store.get('clientProjects',plain.id).revision,kind:'preview',label:'둘째 시안'},metadata()).project.versions.length,2);
+});
+
+// 195 핵심 검수 GA2: 승인한 시안을 그대로 본편으로 담으면 시안과 최종본이 같은 파일을 쓴다. 손님이 받는 이름은 최종본의 이름이다.
+test('an approved preview delivered as the final downloads under the final name',async t=>{
+  const f=await fixture(t,'s15'),name=id=>f.clientProjects.customerMedia(f.session.session,id).fileName,preview=f.store.get('clientProjects',f.id).versions[0];
+  assert.equal(name(preview.media.id),'합성 상품 납품_고객 확인 시안.mp4');
+  f.act('use_approved',{requirementId:'video',label:'15초 본편'});f.upload('video-clean','15초 본편 자막 없는 판');f.confirmAll();f.act('publish',{confirmed:true});
+  assert.equal(f.finals()[0].media.id,preview.media.id,'같은 파일이다');
+  assert.deepEqual(f.finals().map(version=>name(version.media.id)),['합성 상품 납품_15초 본편.mp4','합성 상품 납품_15초 본편 자막 없는 판.mp4']);
+  // 화면이 보여 주는 이름과 받는 이름이 같다.
+  const shown=f.clientProjects.read(f.session.session).project.versions.filter(version=>version.kind==='final').map(version=>version.media.fileName);assert.deepEqual(shown,f.finals().map(version=>name(version.media.id)));
+});
+
+// 195 핵심 검수 GA3: 본편 칸에 그림만 담고 영상을 다른 칸에 담은 묶음은 그림이 아니라 영상으로 연다.
+test('the notice opens the film when only a picture sits in the main file kind',async t=>{
+  const f=await fixture(t,null,'image/png');
+  f.act('save_requirements',{requirements:[{id:'video',kind:'image',label:'대표 그림',required:true,note:''},{id:'film',kind:'video',label:'영상',required:true,note:''}]});
+  f.act('use_approved',{requirementId:'video',label:'대표 그림'});f.upload('film','매장 영상');f.confirmAll();f.act('publish',{confirmed:true});
+  const finals=f.finals();assert.deepEqual(finals.map(version=>[version.requirementId,version.media.mimeType]),[['video','image/png'],['film','video/mp4']]);
+  assert.deepEqual(f.finalEvents().map(event=>event.versionId),[finals[1].id]);
 });

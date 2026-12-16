@@ -4,7 +4,9 @@ import {buildClientProjectGroups} from './client-project-groups.mjs';
 import {createClientTaskRechecksService} from './client-task-rechecks.mjs';
 import {buildClientDeadlineOverlaps} from './client-deadline-overlaps.mjs';
 import {clientRightsSourceVisible} from './client-rights-reminders.mjs';
-import {openAddonRequests,addonCheckDue,addonDay} from './pulse-addons.mjs';
+import {openAddonRequests,addonCheckDue,addonCheckDate} from './pulse-addons.mjs';
+import {createPulseCapacity} from './pulse-capacity.mjs';
+import {roomPayPhase,roomStateOf} from './pulse-room-facts.mjs';
 
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const latestPreview=row=>row.versions.filter(version=>version.kind==='preview').at(-1);
@@ -61,11 +63,72 @@ export function clientWorkflowHref(projectId,versionId=null,messageId=null,secon
   if(Number.isFinite(seconds)&&seconds>=0)query.set('seconds',String(seconds));
   return '/?'+query;
 }
+// PULSE 작업실(직원 앱) 주소. 할 일의 href는 종류와 상관없이 고객 관리 주소로 둔다 — 홈 · 비서 추천 · 주간 요약 · 운영 점검이 그 주소만 받아서,
+// 앱 주소를 href에 넣으면 단추가 눌리지 않고 비서 추천에서는 고객 일 전체가 빠진다. 앱에서 바로 할 일은 appHref에 따로 싣는다(고객 관리 「지금 할 일」이 새 창으로 연다).
+export const pulseStaffHref=(projectId,tab)=>'/pulse-app/?'+new URLSearchParams({mode:'staff',project:projectId,tab});
+
+// 의뢰서가 들어온 뒤 시안을 올리기 전까지: 의뢰마다 담당자 일감 하나. 단계는 고객 방과 같은 판정(roomStateOf · roomPayPhase)이라 방에 뜬 차례와 어긋나지 않는다.
+// 시안을 올린 뒤는 고객 의견 · 시안 확인 · 납품 · 마감 일감이 맡는다. 제작 자리를 기다리는 건은 자리가 나야 움직이니 기다림으로 둔다.
+const timeOf=(...values)=>values.find(value=>typeof value==='string'&&Number.isFinite(Date.parse(value)))||'';
+const REPLY_NEWS='답이 오면 새 소식으로 알려 드려요.';
+// text는 고객이 남긴 말만 담는다(사무실이 고객 이름 아래 그대로 보인다). 담당자가 할 일의 설명은 guide에 따로 싣고 고객 관리 「지금 할 일」이 보인다.
+const saidOf=value=>typeof value==='string'?value.trim():'';
+// 여러 컷에 남긴 의견은 한 줄로 잇는다. 첫 의견은 통째로, 다음 것은 600자 안에서 통째로만 담는다(컷마다의 전문은 장면 요청 일감에 있다).
+const saidList=values=>values.map(saidOf).filter(Boolean).reduce((all,value)=>!all?value:all.length+value.length+3<=600?all+' / '+value:all,'');
+// 두 답 가운데 늦게 온 것. 되물은 순서와 답한 순서는 다를 수 있다.
+const laterAnswer=(a,b)=>!a?b:!b?a:timeOf(a.answeredAt)>timeOf(b.answeredAt)?a:b;
+function requestTask(row,seatFor){
+  const request=row.studio?.request;
+  if(!request||typeof request!=='object'||request.status==='retired')return null;
+  const state=roomStateOf(row),photo=request.answers?.package==='photo',direction=request.directionProposal,pay=request.payment;
+  const rounds=Array.isArray(request.rounds)?request.rounds:[],round=rounds.at(-1),asks=Array.isArray(request.asks)?request.asks:[],open=asks.filter(ask=>ask?.status==='open');
+  const answered=asks.filter(ask=>ask?.status==='answered').reduce(laterAnswer,null);
+  const changes=(Array.isArray(row.studio?.sceneReviews)?row.studio.sceneReviews:[]).filter(review=>review?.author==='customer'&&review.status==='changes'&&review.round===round?.round);
+  // 방향이나 모델을 정하며 함께 남긴 말 가운데 늦게 온 것. 담당자가 정리한 방향(settled)의 글은 고객 말이 아니다.
+  const noted=[direction?.status==='chosen'?direction:null,['accepted','declined'].includes(request.modelProposal?.status)?request.modelProposal:null].filter(value=>saidOf(value?.answer)).reduce(laterAnswer,null);
+  // 고칠 말: 지금 판의 컷 의견에, 그 의견을 보낸 뒤 모델을 고르며 남긴 말이 있으면 앞에 붙인다.
+  const revise=[...(noted&&timeOf(noted.answeredAt)>timeOf(round?.feedbackAt)?[noted.answer]:[]),...changes.map(review=>review.text)];
+  const mine=(title,guide,statusLabel,since,{group='next',tab='desk',said=''}={})=>({group,status:state,title,text:saidOf(said),guide,statusLabel,since,tab});
+  const theirs=(title,guide,since)=>({group:'waiting',status:'waiting_customer',title,text:'',guide,statusLabel:'고객 차례',since,tab:'desk'});
+  switch(state){
+    case 'write':return theirs('고객이 의뢰서를 쓰고 있어요','의뢰서를 보내면 새 소식으로 알려 드려요.',request.updatedAt);
+    case 'check':return answered
+      ?mine('고객 답이 왔어요','되물은 내용의 답을 보고, 다 갖춰졌으면 확인을 마쳐 주세요.','답 확인 전',answered.answeredAt,{group:'reply',said:laterAnswer(answered,noted).answer})
+      :mine('새 의뢰가 왔어요','의뢰서와 사진을 보고 빠진 것이 있으면 되묻고, 다 있으면 확인을 마쳐 주세요.','새 의뢰',request.submittedAt,{group:'reply',said:noted?.answer||request.answers?.oneThing});
+    case 'ask':return theirs('고객 답을 기다려요',`되물은 내용 ${open.length}가지를 기다려요. ${REPLY_NEWS}`,open.at(-1)?.at);
+    case 'direction':return theirs('고객이 방향을 고르고 있어요',REPLY_NEWS,direction?.at);
+    case 'redirect':return direction?.round>=2
+      ?mine('고객에게 연락해 방향을 정해 주세요','두 번째 방향도 맞지 않는다고 했어요. 연락해서 정한 안으로 정리해 주세요.','직접 연락 필요',direction.answeredAt,{said:direction.answer})
+      :mine('두 번째 방향을 보낼 차례예요','고객이 남긴 말을 보고 새 방향을 보내 주세요.','방향 다시 제안 전',direction?.answeredAt,{said:direction?.answer});
+    case 'model':return theirs('고객이 모델을 고르고 있어요',REPLY_NEWS,request.modelProposal?.at);
+    case 'script':return theirs('고객이 글 콘티를 보고 있어요',REPLY_NEWS,round?.sentAt);
+    case 'images':return theirs(photo?'고객이 첫 장을 보고 있어요':'고객이 장면 이미지를 보고 있어요',REPLY_NEWS,round?.sentAt);
+    case 'revise':return mine('고객 의견을 반영할 차례예요',revise.length>1?`고객이 남긴 의견 ${revise.length}가지대로 고친 새 판을 보내 주세요.`:'고객이 남긴 의견대로 고친 새 판을 보내 주세요.','의견 반영 중',round?.feedbackAt,{said:saidList(revise)});
+    case 'prepare':return photo
+      ?mine('첫 장을 보낼 차례예요','보내 준 사진과 의뢰서대로 첫 장을 만들어 보내 주세요.','첫 장 준비 중',request.confirmedAt,{said:noted?.answer})
+      :!direction&&!rounds.length
+      ?mine('방향 두 안을 보낼 차례예요','의뢰서 확인을 마쳤어요. 방향 두 안을 골라 보내 주세요.','방향 제안 전',request.confirmedAt,{said:noted?.answer})
+      :mine('글 콘티를 보낼 차례예요','정한 방향으로 광고가 남길 한 문장과 컷마다 들어갈 내용을 써서 보내 주세요.','글 콘티 준비 중',timeOf(direction?.answeredAt,request.confirmedAt),{said:noted?.answer});
+    case 'prepare-images':return mine('장면 이미지를 보낼 차례예요','확인받은 글 콘티대로 컷마다 장면 이미지를 만들어 보내 주세요.','장면 이미지 준비 중',timeOf(pay?.confirmedAt,round?.approvedAt),{said:noted?.answer});
+    case 'pay':{
+      const phase=roomPayPhase(request,seatFor(row)),done=photo?'고객이 첫 장을 확인했어요.':'고객이 글 콘티를 확인했어요.',since=timeOf(request.scriptApprovedAt,round?.approvedAt);
+      if(phase==='open')return theirs('고객이 결제 안내를 보고 있어요','입금을 확인하면 결제 확인을 적어 주세요.',pay?.requestedAt);
+      if(phase==='cancelled')return theirs('결제가 취소됐어요','고객이 다시 진행한다고 하면 결제 안내를 새로 보내 주세요.',pay?.cancelledAt);
+      if(phase==='seat')return {...mine('제작 자리가 나면 결제 안내를 보내요',`${done} 지금은 제작 자리가 차 있어 자리가 나면 할 일로 올라와요.`,'제작 자리 대기',since,{group:'waiting'}),status:'seat'};
+      if(phase==='preparing')return mine('결제 안내를 다시 보낼 차례예요','받는 계좌가 비어 있어 고객이 아직 결제하지 못해요. 계좌를 적어 다시 보내 주세요.','결제 안내 다시 보내기 전',pay?.requestedAt);
+      return mine('결제 안내를 보낼 차례예요',`${done} 금액과 받는 계좌를 적어 결제 안내를 보내 주세요.`,'결제 안내 전',since);
+    }
+    case 'make':return photo
+      ?mine('나머지 사진을 올릴 차례예요','확인받은 첫 장과 같은 결로 나머지 장을 만들어 올려 주세요.','제작 중',request.approvedAt,{tab:'review'})
+      :mine('시안 영상을 올릴 차례예요','확인받은 장면대로 영상을 만들어 올려 주세요.','제작 중',request.approvedAt,{tab:'review'});
+    default:return null;
+  }
+}
 
 // Requests are projected from their authoritative project records. Repeated reads,
 // server restarts and reassignment therefore never create duplicate messenger tasks.
 export function createClientWorkflowService({store,clientProjects,clientDelivery=null,clientRights=null,clock=()=>new Date().toISOString()}){
-  const taskRechecks=createClientTaskRechecksService({store});
+  const taskRechecks=createClientTaskRechecksService({store}),capacity=createPulseCapacity({store,clock});
   function current(user){const live=store.get('users',user?.id);if(!live?.active)throw fail('먼저 로그인해 주세요.',401);return live;}
   function participants(row){
     const owner=store.get('users',row.ownerId),reviewer=store.get('users',row.reviewerId);
@@ -120,18 +183,24 @@ export function createClientWorkflowService({store,clientProjects,clientDelivery
     for(const request of row.sceneRequests?.items||[]){
       if(request.status==='done'||request.status==='archived'||!isOwner&&!(isReviewer&&request.status==='review'))continue;
       const group=request.status==='review'?(isReviewer?'review':'waiting'):request.status==='waiting_customer'?'waiting':'next';
-      items.push({id:`client:${row.id}:scene-request:${request.id}`,kind:'scene_request',group,projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:null,seconds:null,href:clientWorkflowHref(row.id)+'&requests=1',title:'장면을 고쳐 달래요 · '+row.title+' · '+request.title,text:request.reason||request.text,ownerId:row.ownerId,reviewerId:reviewer?.id||null,status:request.status,statusLabel:request.statusLabel,dueDate:row.dueDate||'',createdAt:request.createdAt,updatedAt:request.updatedAt,actionLabel:'장면 요청 열기',actions:[]});
+      items.push({id:`client:${row.id}:scene-request:${request.id}`,kind:'scene_request',group,projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:null,seconds:null,href:clientWorkflowHref(row.id)+'&requests=1',title:'장면을 고쳐 달래요 · '+row.title+' · '+request.title,text:request.text||request.reason,guide:request.reason,ownerId:row.ownerId,reviewerId:reviewer?.id||null,status:request.status,statusLabel:request.statusLabel,dueDate:row.dueDate||'',createdAt:request.createdAt,updatedAt:request.updatedAt,actionLabel:'장면 요청 열기',actions:[]});
+    }
+    // 의뢰 단계(requestTask): 새 의뢰 · 방향 · 글 콘티 · 결제 안내 · 장면 이미지 · 제작. 기한은 일정 칸 · 프로젝트 요약과 같은 합의한 전달일(client-schedule.mjs agreedDueDate: 프로젝트에 적은 날, 없으면 결제를 확인하며 정한 받으실 날)이다.
+    const task=isOwner?requestTask(row,value=>capacity.seatFor(value)):null;
+    if(task){
+      const request=row.studio.request;
+      items.push({id:`client:${row.id}:request`,kind:'client_request',group:task.group,projectId:row.id,projectTitle:row.title,customerName:row.customerName,revision:row.revision,messageId:null,versionId:null,seconds:null,href:clientWorkflowHref(row.id),appHref:pulseStaffHref(row.id,task.tab),title:`${task.title} · ${row.title}`,text:task.text,guide:task.guide,ownerId:row.ownerId,reviewerId:null,status:task.status,statusLabel:task.statusLabel,dueDate:schedule?.agreedDueDate||'',createdAt:timeOf(task.since,request.submittedAt,row.createdAt)||row.updatedAt,updatedAt:row.updatedAt,actionLabel:'의뢰 열기',actions:[]});
     }
     // 납품 뒤 추가 서비스(P1-3): 열린 요청마다 담당자 일감 하나. 요청 도착은 답할 차례, 검토 중은 다음 할 일, 견적을 보낸 뒤와 진행 중은 기다림이고,
     // 판매 추적 · 월간 점검의 숫자 볼 날이 되면 다음 할 일로 올라온다(그 날이 기한). 사람이 날을 기억하지 않아도 그날 일감이 선다.
     if(isOwner)for(const addon of openAddonRequests(row.studio)){
-      const name=String(addon.name||'추가 서비스'),due=addonCheckDue(addon,today),checkDate=addonDay(addon.checkDate);
-      const view=addon.status==='sent'?{group:'reply',title:'추가 서비스 요청이 왔어요',text:addon.note||'고객이 요청한 추가 서비스를 보고 진행할지 안내해 주세요.',statusLabel:'새 요청'}
-        :addon.status==='reviewing'?{group:'next',title:'추가 서비스를 검토하고 있어요',text:'검토가 끝나면 견적이나 진행 안내를 고객에게 보내 주세요.',statusLabel:'검토 중'}
-        :addon.status==='quoted'?{group:'waiting',title:'추가 서비스 안내에 고객 답을 기다려요',text:addon.staffNote||'고객이 진행할지 알려 주면 진행 중으로 바꿔 주세요.',statusLabel:'고객 차례'}
-        :due?{group:'next',title:'판매 숫자를 볼 날이에요',text:'고객과 약속한 판매 숫자를 확인해 방에 올려 주세요. 다음 날을 새로 잡거나 완료로 바꿔 주세요.',statusLabel:checkDate<today?'숫자 볼 날 지남':'오늘 숫자 보기'}
-        :{group:'waiting',title:'추가 서비스 진행 중',text:checkDate?`다음에 숫자 볼 날은 ${Number(checkDate.slice(5,7))}월 ${Number(checkDate.slice(8,10))}일이에요.`:addon.staffNote||'진행을 마치면 완료로 바꿔 주세요.',statusLabel:'진행 중'};
-      items.push({id:`client:${row.id}:addon:${addon.id}`,kind:'client_addon',group:view.group,projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:null,seconds:null,href:'/pulse-app/?'+new URLSearchParams({mode:'staff',project:row.id,tab:'results'}),title:`${view.title} · ${row.title} · ${name}`,text:view.text,ownerId:row.ownerId,reviewerId:null,status:due?(checkDate<today?'overdue':'due'):addon.status,statusLabel:view.statusLabel,dueDate:addon.status==='active'?checkDate:'',createdAt:addon.at||row.createdAt,updatedAt:addon.updatedAt||addon.at||row.updatedAt,actionLabel:'추가 서비스 열기',actions:[]});
+      const name=String(addon.name||'추가 서비스'),due=addonCheckDue(addon,today),checkDate=addonCheckDate(addon);
+      const view=addon.status==='sent'?{group:'reply',title:'추가 서비스 요청이 왔어요',text:saidOf(addon.note),guide:'고객이 요청한 추가 서비스를 보고 진행할지 안내해 주세요.',statusLabel:'새 요청'}
+        :addon.status==='reviewing'?{group:'next',title:'추가 서비스를 검토하고 있어요',text:saidOf(addon.note),guide:'검토가 끝나면 견적이나 진행 안내를 고객에게 보내 주세요.',statusLabel:'검토 중'}
+        :addon.status==='quoted'?{group:'waiting',title:'추가 서비스 안내에 고객 답을 기다려요',text:'',guide:'고객이 진행할지 알려 주면 진행 중으로 바꿔 주세요.',statusLabel:'고객 차례'}
+        :due?{group:'next',title:'판매 숫자를 볼 날이에요',text:'',guide:'고객과 약속한 판매 숫자를 확인해 방에 올려 주세요. 다음 날을 새로 잡거나 완료로 바꿔 주세요.',statusLabel:checkDate<today?'숫자 볼 날 지남':'숫자 볼 날'}
+        :{group:'waiting',title:'추가 서비스 진행 중',text:'',guide:checkDate?`다음에 숫자 볼 날은 ${Number(checkDate.slice(5,7))}월 ${Number(checkDate.slice(8,10))}일이에요.`:'진행을 마치면 완료로 바꿔 주세요.',statusLabel:'진행 중'};
+      items.push({id:`client:${row.id}:addon:${addon.id}`,kind:'client_addon',group:view.group,projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:null,seconds:null,href:clientWorkflowHref(row.id),appHref:pulseStaffHref(row.id,'results'),title:`${view.title} · ${row.title} · ${name}`,text:view.text,guide:view.guide,ownerId:row.ownerId,reviewerId:null,status:due?(checkDate<today?'overdue':'due'):addon.status==='quoted'?'waiting_customer':addon.status,statusLabel:view.statusLabel,dueDate:addon.status==='active'?checkDate:'',createdAt:addon.at||row.createdAt,updatedAt:addon.updatedAt||addon.at||row.updatedAt,actionLabel:'추가 서비스 열기',actions:[]});
     }
     if(isOwner&&changes?.enabled&&['pending','reviewed'].includes(changes.status)){
       items.push({id:`client:${row.id}:changes`,kind:'client_changes',group:'next',projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:null,seconds:null,href:clientWorkflowHref(row.id)+'&changes=1',title:'확정한 뒤 바뀐 게 있어요 · '+row.title,text:changes.status==='reviewed'?'바뀐 것을 다 봤어요. 지금 내용을 새 기준으로 잡아 주세요.':'확정한 뒤 바뀐 내용이 장면·일정·조건에 닿는지 봐 주세요.',ownerId:row.ownerId,reviewerId:null,status:changes.status,statusLabel:changes.statusLabel,dueDate:'',createdAt:row.createdAt,updatedAt:row.updatedAt,actionLabel:'바뀐 것 보기',actions:[]});

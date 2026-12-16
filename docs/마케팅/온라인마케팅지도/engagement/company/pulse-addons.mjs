@@ -88,8 +88,19 @@ export const addonToday=at=>new Date(Date.parse(at)+9*3600000).toISOString().sli
 const laterDay=(day,days)=>new Date(Date.parse(day+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
 // 「오늘부터 1년 안」의 끝 날(195 검수 GB5): 날 수가 아니라 달력으로 다음 해 같은 날을 센다. 2월 29일의 1년 뒤는 2월 28일이다.
 const yearLater=day=>{const [y,m,d]=day.split('-').map(Number),next=new Date(Date.UTC(y+1,m-1,d));return (next.getUTCMonth()===m-1?next:new Date(Date.UTC(y+1,m,0))).toISOString().slice(0,10);};
+// 이 요청의 숫자 볼 날: 잡아 둔 날이 있으면 그 날이고, 이 칸이 생기기 전에 시작한 요청은 시작한 날(없으면 기록의 첫 진행 줄)부터 한 달 뒤다(재검수 GC4).
+// 담당자 일감, 손님 메일, 손님 방, 담당자 칸이 모두 이 값을 읽는다. 메모만 고쳐 저장해도 오늘부터 다시 세지 않는다.
+// 시작한 때: 적어 둔 시각이 먼저이고, 없으면 기록의 첫 진행 줄이다. 옛 기록은 그 줄의 kind나 status 가운데 한쪽에만 적혀 있다(195 핵심 검수 GB1).
+const startedFrom=item=>item?.startedAt||(Array.isArray(item?.trail)?item.trail:[]).find(entry=>(entry?.kind==='active'||entry?.status==='active')&&Number.isFinite(Date.parse(entry.at)))?.at||'';
+export function addonCheckDate(item){
+  const day=addonDay(item?.checkDate);if(day||item?.status!=='active'||!ADDON_CHECKED.includes(item.addonId))return day;
+  const from=startedFrom(item);
+  return typeof from==='string'&&Number.isFinite(Date.parse(from))?laterDay(addonToday(from),ADDON_CHECK_DAYS):'';
+}
 // 지금 숫자 볼 날이 된 진행 중 요청(날이 지났어도 담당자가 새 날을 잡거나 끝낼 때까지 남는다).
-export const addonCheckDue=(item,today)=>item?.status==='active'&&ADDON_CHECKED.includes(item.addonId)&&!!addonDay(item.checkDate)&&item.checkDate<=today;
+// 지금 상태로 바뀐 때: 기록 끝에서 거슬러 같은 상태가 이어진 첫 줄이다(메모만 고친 저장도 같은 상태의 줄을 남긴다). 그 앞에 다른 상태의 줄이 없으면 모르는 것으로 본다.
+export const addonStatusSince=item=>{let since='';for(const entry of [...(Array.isArray(item?.trail)?item.trail:[])].reverse()){if((entry?.kind||entry?.status)!==item.status)return since;since=String(entry?.at||'');}return '';};
+export const addonCheckDue=(item,today)=>{const day=item?.status==='active'&&ADDON_CHECKED.includes(item.addonId)?addonCheckDate(item):'';return !!day&&day<=today;};
 
 const FIELDS={
   addon_request:['addonId','note','storeUrl'],
@@ -200,7 +211,7 @@ export function applyAddonAction({studio,row,input,staff,stamp,locale='ko'}){
     if(item.addonId==='sales-tracking'&&parsedAmount!==undefined&&parsedAmount!==null&&parsedAmount!==0)throw fail('무료 판매 추적 세팅은 금액을 0원으로만 둘 수 있어요.');
     const amount=item.addonId==='sales-tracking'?0:(parsedAmount===undefined?(item.amount??null):parsedAmount);
     // 숫자 볼 날: 적어 보냈으면 그 날(바꾼 날은 오늘부터 1년 안), 판매 추적 · 월간 점검을 진행으로 바꿀 때 날이 없으면 한 달 뒤.
-    let checkDate=addonDay(item.checkDate);
+    let checkDate=addonCheckDate(item);
     if(input.checkDate!==undefined&&input.checkDate!==null&&input.checkDate!==''){
       if(!ADDON_CHECKED.includes(item.addonId))throw fail('숫자 볼 날은 판매 추적과 월간 점검에만 잡을 수 있어요.');
       const day=addonDay(input.checkDate),today=addonToday(now);
@@ -215,7 +226,7 @@ export function applyAddonAction({studio,row,input,staff,stamp,locale='ko'}){
     const next={
       ...item,
       status:input.status,
-      ...(input.status==='active'&&!item.startedAt?{startedAt:now}:{}),
+      ...(input.status==='active'&&!item.startedAt?{startedAt:startedFrom(item)||now}:{}),
       staffNote,
       amount,
       ...(checkDate?{checkDate}:{}),
@@ -233,9 +244,10 @@ export function addonRequestsView(studio,{staff=false}={}){
   // 카탈로그 밖 저장 요청(GA1·GA3)도 직원·고객 보기 모두 유지해 서버의 동시 4건·누적 20건 집계와 고객 화면 카운트가 어긋나지 않게 한다(고객 화면 카드는 ADDON_CATALOG 9종만 렌더).
   const list=addonsOf(studio).filter(item=>object(item)&&typeof item.id==='string'&&typeof item.addonId==='string'&&ADDON_STATUSES.includes(item.status));
   if(!list.length)return undefined;
-  if(staff)return {requests:list.map(item=>structuredClone(item))};
+  const shown=item=>{const day=addonCheckDate(item);return {...structuredClone(item),...(day?{checkDate:day}:{})};};
+  if(staff)return {requests:list.map(shown)};
   return {requests:list.map(item=>{
-    const {updatedBy,...safe}=structuredClone(item);
+    const {updatedBy,...safe}=shown(item);
     return safe;
   })};
 }
@@ -246,7 +258,7 @@ export function addonEvents(before,after){
     if(!object(item))continue;
     const prev=old.get(item.id);
     if(!prev){if(item.status==='sent')out.push({kind:'sent',item});continue;}
-    if(prev.status===item.status&&prev.staffNote===item.staffNote&&prev.amount===item.amount&&(prev.checkDate||'')===(item.checkDate||''))continue;
+    if(prev.status===item.status&&prev.staffNote===item.staffNote&&prev.amount===item.amount&&addonCheckDate(prev)===addonCheckDate(item))continue;
     // statusChanged: 진행 상태가 바뀐 때만 손님 메일(견적 · 시작 · 마침)의 근거가 된다 — 안내 메모나 날만 고친 저장은 앱 알림만.
     out.push({kind:item.status,item,statusChanged:prev.status!==item.status});
   }

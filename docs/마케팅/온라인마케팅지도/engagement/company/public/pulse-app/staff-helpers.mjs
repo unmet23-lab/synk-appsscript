@@ -4,22 +4,26 @@ import {PACKAGES,MODEL_LINES,KINDS} from './request-data.mjs';
 import {CASTING_MODELS} from './casting-catalog.mjs';
 
 export const KAKAO_STAGES=Object.freeze([
+  {key:'received',label:'접수 확인',hint:'의뢰서를 받고 검토하기 전'},
   {key:'direction',label:'방향 제안',hint:'방향 두 안을 보낸 뒤'},
-  {key:'payment',label:'결제 안내',hint:'글 콘티 확인 뒤 계좌 안내'},
-  {key:'draft',label:'1차안 도착',hint:'글 콘티 · 장면 이미지 전송 뒤'},
-  {key:'preview',label:'시안 도착',hint:'영상 시안을 올린 뒤'},
+  {key:'progress',label:'진행 소식',hint:'만들거나 고치는 동안'},
+  {key:'payment',label:'결제 안내',hint:'1차안 확인 뒤 계좌 안내'},
+  {key:'draft',label:'1차안 도착',hint:'1차안을 보낸 뒤'},
+  {key:'preview',label:'시안 도착',hint:'시안을 올린 뒤'},
   {key:'final',label:'최종 전달',hint:'완성본 납품 + 판매 추적 안내'},
   {key:'results',label:'월간 성과',hint:'판매 결과 리포트 올린 뒤'},
   {key:'nudge',label:'안부 리마인드',hint:'손님 확인이 3일 넘게 멈췄을 때'},
 ]);
 
 export const DEFAULT_KAKAO_TEMPLATES=Object.freeze({
+  received:'안녕하세요 {customer}님, SYNK PULSE입니다. 보내 주신 의뢰서 잘 받았어요. 평일 10시부터 19시 사이에 내용을 살펴보고, 혹시 빠진 것이 있으면 그 칸만 다시 여쭐게요. 아래 전용 링크에서 지금 어디까지 왔는지 편하게 보실 수 있어요.\n{link}',
   direction:'안녕하세요 {customer}님, SYNK PULSE입니다. 보내 주신 의뢰서를 바탕으로 방향 두 안을 준비해 두었어요. 아래 전용 링크에서 편한 쪽을 골라 주시면 바로 글 콘티를 써서 보내 드릴게요.\n{link}',
-  payment:'안녕하세요 {customer}님, SYNK PULSE입니다. 글 콘티 확인 감사해요. 방 안에 결제 안내(금액과 계좌)를 적어 두었어요. 입금 시 접수 번호({number})를 함께 적어 주시면 확인 후 바로 제작에 들어갈게요.\n{link}',
-  draft:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 1차안(장면 확인)을 올려 두었어요. 컷마다 보시고 고칠 곳이 있으면 편하게 남겨 주세요.\n{link}',
-  preview:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 시안 영상이 도착했어요. 재생해 보시다가 바꿀 장면에 의견을 남겨 주시거나, 괜찮으면 승인 버튼을 눌러 주세요.\n{link}',
+  progress:'안녕하세요 {customer}님, SYNK PULSE입니다. 현재 {title} 작업을 차분히 이어 가고 있어요. 따로 챙기실 부분은 없으니, 다음 확인하실 내용이 준비되면 다시 말씀드릴게요. 아래 전용 링크에서 지금 어디까지 왔는지도 편하게 보실 수 있어요.\n{link}',
+  payment:'안녕하세요 {customer}님, SYNK PULSE입니다. 1차안 확인 감사해요. 방 안에 결제 안내(금액과 계좌)를 적어 두었어요. 입금 시 접수 번호({number})를 함께 적어 주시면 확인 후 바로 제작에 들어갈게요.\n{link}',
+  draft:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 1차안을 올려 두었어요. 보시고 고칠 곳이 있으면 편하게 남겨 주세요.\n{link}',
+  preview:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 시안이 도착했어요. 보시다가 바꿀 곳에 의견을 남겨 주시거나, 괜찮으면 승인 버튼을 눌러 주세요.\n{link}',
   final:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 최종 완성본을 올려 두었어요. 바로 내려받으실 수 있고, 원하시면 무료 판매 추적 링크도 바로 세팅해 드릴게요.\n{link}',
-  results:'안녕하세요 {customer}님, SYNK PULSE입니다. 이번 달 영상 판매 결과 리포트를 방에 올려 두었어요. 영상 링크로 들어와 결제한 손님 숫자를 한눈에 보실 수 있어요.\n{link}',
+  results:'안녕하세요 {customer}님, SYNK PULSE입니다. 이번 달 판매 결과 리포트를 방에 올려 두었어요. 링크로 들어와 결제한 손님 숫자를 한눈에 보실 수 있어요.\n{link}',
   nudge:'안녕하세요 {customer}님, SYNK PULSE입니다. 바쁘실 텐데 혹시 {title} 확인하실 시간이 있으실까요? 애매하거나 고민되는 부분이 있으면 톡으로 편하게 말씀해 주세요.\n{link}',
 });
 
@@ -62,11 +66,16 @@ export const ADDON_STATUS_LABEL=Object.freeze({
   closed:'닫힘',
 });
 
-export function recommendedKakaoStage(state='',{payPhase=''}={}){
-  if(state==='direction'||state==='redirect')return 'direction';
-  if(state==='pay')return ['open','legacy'].includes(payPhase)?'payment':'draft';
+// 우리가 만들거나 고치는 동안에는 「진행 소식」을 권한다. 아직 보내지 않은 것을 도착했다고 하거나, 고객이 할 일이 없는데 확인을 재촉하지 않는다.
+const OUR_TURN=['redirect','prepare','prepare-images','revise','make'];
+export function recommendedKakaoStage(state='',{payPhase='',reviewPhase=''}={}){
+  if(state==='check')return 'received';
+  if(OUR_TURN.includes(state))return 'progress';
+  if(state==='direction')return 'direction';
+  if(state==='pay')return ['open','legacy'].includes(payPhase)?'payment':payPhase==='cancelled'?'nudge':'progress';
   if(state==='script'||state==='images')return 'draft';
-  if(state==='review')return 'preview';
+  // 의견을 고치거나 확인하는 동안, 그리고 승인 뒤 최종본을 만드는 동안에는 다시 봐 달라고 하지 않는다.
+  if(state==='review')return ['revising','checking','approved'].includes(reviewPhase)?'progress':'preview';
   if(state==='deliver'||state==='done')return 'final';
   return 'nudge';
 }

@@ -50,6 +50,20 @@ test('a schedule link identifies one company tab and one exact work record', () 
   }
 });
 
+test('a PULSE request and an add-on are recommended by name with the date they actually mean', () => {
+  const href='/?tab=workroom&section=clients&project=p';
+  const data=sources({clients:[
+    customer('request',{kind:'client_request',title:'결제 안내를 보낼 차례예요 · 고객 프로젝트',status:'pay',statusLabel:'결제 안내 전',actionLabel:'의뢰 열기',href}),
+    customer('addon',{kind:'client_addon',title:'판매 숫자를 볼 날이에요 · 고객 프로젝트',status:'due',statusLabel:'숫자 볼 날',actionLabel:'추가 서비스 열기',dueDate:'2026-11-10',href}),
+  ]});
+  const result=build(data),rows=[result.next,...result.alternatives];
+  assert.equal(result.status,'ready');assert.deepEqual([result.coverage.client.status,result.coverage.client.count],['ok',2]);
+  assert.deepEqual(rows.map(row=>[row.title,row.action.label,row.reasons.map(reason=>reason.text)]),[
+    ['결제 안내를 보낼 차례예요 · 고객 프로젝트','의뢰 열기',['고객이 받을 날이 오늘이에요.','결제 안내 전 상태로 기록되어 있어요.']],
+    ['판매 숫자를 볼 날이에요 · 고객 프로젝트','추가 서비스 열기',['2026-11-10 숫자 볼 날이 있어요.','숫자 볼 날 상태로 기록되어 있어요.']],
+  ]);
+});
+
 test('skipping a lecture keeps both it and the same-day consultation on the daily list', () => {
   const data=sources(), records=[
     ['lectures','SHIFT','81e4d066-60f9-4b50-96cd-564c61da7deb'],

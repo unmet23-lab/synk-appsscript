@@ -83,13 +83,18 @@ const NOTICE_LABEL={'health-food':'건강기능식품',alcohol:'주류','functio
 const NOTICES=[...Object.keys(NOTICE_LABEL),'none','unsure'];
 const POINTS=['전개 · 구성','색감 · 빛','카메라 · 속도','모델 연기','소리 · 음악'];
 export const REQUEST_SLOTS=['front','side','logo','label','use','detail','screens','space','menu','guide','scene','sound','etc'];
-// 되묻기가 묻는 자료 칸(P1-2): 담당자가 고른 칸, 없으면 물음 글에 든 칸 이름(그 업종의 칸 이름이나 「 · 」로 나눈 한 갈래, 가장 긴 것). 기타는 고르지 않는다.
+// 되묻기가 묻는 자료 칸(P1-2): 담당자가 고른 칸(기타를 골랐으면 기타), 없으면 물음 글에 든 칸 이름(그 업종의 칸 이름이나 「 · 」로 나눈 한 갈래, 가장 긴 것). 글에서는 기타를 고르지 않는다.
+// 다른 칸의 이름에도 나오는 갈래(패션의 「로고」, 가게의 「서비스 사진」)로는 고르지 않는다. 로고 칸이 있는 업종에서 로고를 물으면 로고 칸이다(195 핵심 검수 GD1 · GD2).
 // 답으로 올린 파일이 기타로 들어와도 이 칸으로 옮겨, 손님 방 「받은 자료」와 직원 자동 점검이 그 칸을 채운 것으로 본다.
 export function askSlot(ask,answers){
-  if(REQUEST_SLOTS.includes(ask?.slot)&&ask.slot!=='etc')return ask.slot;
+  if(REQUEST_SLOTS.includes(ask?.slot))return ask.slot;
   const said=String(ask?.label||'').replace(/\s+/g,' ');if(!said)return '';
-  const hits=slotsFor(answers?.kind).filter(slot=>slot.id!=='etc'&&REQUEST_SLOTS.includes(slot.id)).flatMap(slot=>[String(slot.label),...String(slot.label).split(' · ')].filter(name=>name.length>=2&&said.includes(name)).map(name=>({id:slot.id,size:name.length})));
-  return hits.sort((a,b)=>b.size-a.size)[0]?.id||'';
+  const slots=slotsFor(answers?.kind).filter(slot=>slot.id!=='etc'&&REQUEST_SLOTS.includes(slot.id)),shared=(piece,own)=>slots.some(slot=>slot!==own&&String(slot.label).includes(piece));
+  const names=slots.flatMap(slot=>[String(slot.label),...String(slot.label).split(' · ').filter(piece=>piece.length>=2&&!shared(piece,slot))].map(name=>({id:slot.id,name})));
+  if(slots.some(slot=>slot.id==='logo'))names.push({id:'logo',name:'로고'});
+  // 두 칸을 함께 물으면(「로고와 라벨 파일」) 어느 칸의 파일이 올지 모르므로 칸을 정하지 않는다.
+  const longest=words=>names.filter(({name})=>words.includes(name)).sort((a,b)=>b.name.length-a.name.length)[0],first=longest(said),other=first&&longest(said.replaceAll(first.name,' '));
+  return first&&(!other||other.id===first.id)?first.id:'';
 }
 // 초안만 받는 인물 사진 칸(판 3): 접수 뒤 프로젝트 길(receiveProjectFile)은 이 칸을 받지 않는다 — 인물 사진이 프로젝트 자료(초대 링크로 열림)로 가면 안 된다.
 const DRAFT_SLOTS=[...REQUEST_SLOTS,...PERSONA_SLOTS];
@@ -891,7 +896,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(!value&&!fileId)throw fail('답이나 파일을 보내 주세요.');
     const asks=request.asks.map(item=>item.id===ask.id?{...item,status:'answered',answer:value,fileId,fileName:file?.fileName||'',answeredAt:now}:item);
     // 답 파일이 기타 칸으로 들어왔으면 물은 칸으로 옮긴다(옛 화면 · 칸 없이 올린 답). 의뢰서 파일 줄, 자료함, 내려받기 자료가 같은 칸을 가리킨다.
-    const slot=file&&file.slot==='etc'?askSlot(ask,request.answers):'',moved=item=>item.id===file?.id?{...item,slot}:item;
+    const wanted=file&&file.slot==='etc'?askSlot(ask,request.answers):'',slot=wanted==='etc'?'':wanted,moved=item=>item.id===file?.id?{...item,slot}:item;
     if(slot){studio.assets=(studio.assets||[]).map(moved);if(Array.isArray(row?.intake?.files))row.intake={...row.intake,files:row.intake.files.map(moved)};}
     studio.request={...request,asks,...(slot?{files:(request.files||[]).map(moved)}:{}),status:request.confirmedAt?request.status:asks.some(item=>item.status==='open')?'asking':'submitted'};
     return;

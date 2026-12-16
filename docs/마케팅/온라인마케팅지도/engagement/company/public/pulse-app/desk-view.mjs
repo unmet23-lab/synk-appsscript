@@ -232,7 +232,7 @@ function actions(r){
 }
 function kakaoBlock(r){
   if(!r.showHelpers||r.status==='retired')return '';
-  const stage=r.kakaoStage||recommendedKakaoStage(r.roomState||'',{payPhase:r.payPhase||''});
+  const stage=r.kakaoStage||recommendedKakaoStage(r.roomState||'',{payPhase:r.payPhase||'',reviewPhase:r.reviewPhase||''});
   const hasInvite=!!(r.inviteUrl||r.inviteActive);
   const message=renderKakaoMessage(stage,r.projectRef||{title:r.title,customerName:'',studio:{request:{number:r.number}}},{templates:r.opsSettings?.kakaoTemplates,inviteUrl:r.inviteUrl||''});
   return `<section class="desk-kakao" data-desk-kakao>

@@ -56,6 +56,8 @@ test('journalModel: an earlier direction answer with no time sits right before t
   const timed=journalModel(roomProject({status:'confirmed',directionProposal:{...direction,round:2,at:T(9),prior:{round:1,names:['가','나'],answer:'더 고급스럽게',at:T(5),by:'박담당',answeredAt:T(7)}},asks:[{id:'q1',label:'로고',status:'answered',answer:'네',at:T(6),answeredAt:T(8)}]}));
   assert.deepEqual(timed.items.map(item=>item.id),['d:2','a:q1','d:1:no','d:1','q:sent']);
   assert.deepEqual([timed.items[2].at,timed.items[3].who,timed.items[3].name,timed.items[3].what],[T(7),'staff','박담당','방향 제안 1판을 보냈어요']);
+  // 195 핵심 검수 GB5: 담당자가 글을 쓰지 않은 방향 제안은 보냈다는 사실만 적는다. 우리가 만든 문장이 담당자의 말로 인용되지 않는다.
+  for(const [round,what] of [[1,'2가지 방향을 보내 드렸어요'],[2,'방향 제안 2판을 보냈어요']]){const line=journalModel(roomProject({status:'confirmed',directionProposal:{...direction,round,lead:''}})).items.find(item=>item.id==='d:'+round);assert.deepEqual([line.kind,line.who,line.what,line.text,line.go],['event','staff',what,'',{tab:'pick'}]);}
   // 1b 전(방향 제안 없음 · 열린 모델 제안) · 판 2 전(mail 없음) · closeout 없음 · 빈 프로젝트
   const old=journalModel(roomProject({status:'confirmed',modelProposal:{modelId:'M03',status:'open',note:'',at:T(5)}}));
   assert.deepEqual(old.items.map(item=>item.what),['모델 유호를 제안했어요','의뢰서를 보냈어요']);

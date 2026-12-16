@@ -15,7 +15,7 @@ import {mountEntry,mountRoom,mountDraft,mountDirection,JOURNAL_SHOWN,JOURNAL_SHE
 import {sweepHalls} from './hall.mjs';
 import {mountFilmList,leanData} from './film-home.mjs';
 import {mountReview,mountFinal} from './film-review.mjs';
-import {draftModel,deskModel,roomState,roomStage,directionModel,usesRoom,roomTab,roomRoute,journalModel,journalShownIds,journalSeenUpTo,marketingHeads,peopleRequests,openRequest} from './room-view.mjs';
+import {draftModel,deskModel,roomState,roomStage,directionModel,mainFinal,usesRoom,roomTab,roomRoute,journalModel,journalShownIds,journalSeenUpTo,marketingHeads,peopleRequests,openRequest} from './room-view.mjs';
 import {PACKAGES,MODEL_LINES,parseFitPrefill} from './request-data.mjs';
 import {MODEL_OPTIONAL_CHOICES,personaRefOf,castingOf} from './casting-choice.mjs';
 import {PERSONA_DONE} from './persona-view.mjs';
@@ -222,7 +222,8 @@ function goRoom(stage,{versionId=''}={}){
   // 단계 id · 옛 탭 이름은 roomTab이 방 화면 하나로 옮긴다. 다른 화면에서 「영상 · 납품」으로 오면 최종본이 있을 때 최종본부터 보인다.
   const view=roomTab(stage);
   if(view==='review'&&!['review','history'].includes(s.tab)&&s.project?.versions?.some(v=>v.kind==='final'))s.versionId='';
-  if(versionId)s.versionId=versionId;
+  // 누른 파일이 영상 화면이 원래 여는 판(지금 납품의 본편, 없으면 최신 시안)이면 적어 두지 않는다: 적어 두면 그 뒤에 올라온 새 시안 대신 지난 판이 열린다.
+  if(versionId)s.versionId=versionId===(mainFinal(s.project)||latestPreview())?.id?'':versionId;
   s.tab=view;s.error='';s.journalOpen=false;journalOpener=null;s.briefOpen=false;s.briefAt='';briefOpener=null;render();
   if(typeof window.scrollTo==='function')window.scrollTo(0,0);
 }
@@ -1824,7 +1825,7 @@ document.addEventListener('submit',async event=>{
           ?{bankGuide:{bank:String(values.bank||'').trim(),account:String(values.account||'').trim(),holder:String(values.holder||'').trim(),note:String(values.note||'').trim()}}
           :type==='ops-features'
           ?{features:Object.fromEntries(['marketing','people','myModels','personaRequest','personaReal'].map(k=>[k,fd.get(k)==='on']))}
-          :{kakaoTemplates:Object.fromEntries(['direction','payment','draft','preview','final','results','nudge'].map(k=>[k,String(values[k]||'').trim()]))}),
+          :{kakaoTemplates:Object.fromEntries(['received','direction','progress','payment','draft','preview','final','results','nudge'].map(k=>[k,String(values[k]||'').trim()]))}),
       };
       const result=await request('/api/pulse/ops-settings',{...options(),body});
       clearDraft(key,rev);

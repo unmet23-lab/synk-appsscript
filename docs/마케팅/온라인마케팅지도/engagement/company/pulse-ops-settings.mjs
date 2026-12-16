@@ -7,15 +7,17 @@ const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const BLOCKED=new RegExp('['+[[0x00,0x09],[0x0b,0x1f],[0x7f,0x9f],[0x2028,0x2029],[0x202a,0x202e],[0x2066,0x2069]].map(([from,to])=>String.fromCharCode(from)+'-'+String.fromCharCode(to)).join('')+']');
 
-export const KAKAO_TEMPLATE_KEYS=Object.freeze(['direction','payment','draft','preview','final','results','nudge']);
+export const KAKAO_TEMPLATE_KEYS=Object.freeze(['received','direction','progress','payment','draft','preview','final','results','nudge']);
 
 export const DEFAULT_KAKAO_TEMPLATES=Object.freeze({
+  received:'안녕하세요 {customer}님, SYNK PULSE입니다. 보내 주신 의뢰서 잘 받았어요. 평일 10시부터 19시 사이에 내용을 살펴보고, 혹시 빠진 것이 있으면 그 칸만 다시 여쭐게요. 아래 전용 링크에서 지금 어디까지 왔는지 편하게 보실 수 있어요.\n{link}',
   direction:'안녕하세요 {customer}님, SYNK PULSE입니다. 보내 주신 의뢰서를 바탕으로 방향 두 안을 준비해 두었어요. 아래 전용 링크에서 편한 쪽을 골라 주시면 바로 글 콘티를 써서 보내 드릴게요.\n{link}',
-  payment:'안녕하세요 {customer}님, SYNK PULSE입니다. 글 콘티 확인 감사해요. 방 안에 결제 안내(금액과 계좌)를 적어 두었어요. 입금 시 접수 번호({number})를 함께 적어 주시면 확인 후 바로 제작에 들어갈게요.\n{link}',
-  draft:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 1차안(장면 확인)을 올려 두었어요. 컷마다 보시고 고칠 곳이 있으면 편하게 남겨 주세요.\n{link}',
-  preview:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 시안 영상이 도착했어요. 재생해 보시다가 바꿀 장면에 의견을 남겨 주시거나, 괜찮으면 승인 버튼을 눌러 주세요.\n{link}',
+  progress:'안녕하세요 {customer}님, SYNK PULSE입니다. 현재 {title} 작업을 차분히 이어 가고 있어요. 따로 챙기실 부분은 없으니, 다음 확인하실 내용이 준비되면 다시 말씀드릴게요. 아래 전용 링크에서 지금 어디까지 왔는지도 편하게 보실 수 있어요.\n{link}',
+  payment:'안녕하세요 {customer}님, SYNK PULSE입니다. 1차안 확인 감사해요. 방 안에 결제 안내(금액과 계좌)를 적어 두었어요. 입금 시 접수 번호({number})를 함께 적어 주시면 확인 후 바로 제작에 들어갈게요.\n{link}',
+  draft:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 1차안을 올려 두었어요. 보시고 고칠 곳이 있으면 편하게 남겨 주세요.\n{link}',
+  preview:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 시안이 도착했어요. 보시다가 바꿀 곳에 의견을 남겨 주시거나, 괜찮으면 승인 버튼을 눌러 주세요.\n{link}',
   final:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 최종 완성본을 올려 두었어요. 바로 내려받으실 수 있고, 원하시면 무료 판매 추적 링크도 바로 세팅해 드릴게요.\n{link}',
-  results:'안녕하세요 {customer}님, SYNK PULSE입니다. 이번 달 영상 판매 결과 리포트를 방에 올려 두었어요. 영상 링크로 들어와 결제한 손님 숫자를 한눈에 보실 수 있어요.\n{link}',
+  results:'안녕하세요 {customer}님, SYNK PULSE입니다. 이번 달 판매 결과 리포트를 방에 올려 두었어요. 링크로 들어와 결제한 손님 숫자를 한눈에 보실 수 있어요.\n{link}',
   nudge:'안녕하세요 {customer}님, SYNK PULSE입니다. 바쁘실 텐데 혹시 {title} 확인하실 시간이 있으실까요? 애매하거나 고민되는 부분이 있으면 톡으로 편하게 말씀해 주세요.\n{link}',
 });
 

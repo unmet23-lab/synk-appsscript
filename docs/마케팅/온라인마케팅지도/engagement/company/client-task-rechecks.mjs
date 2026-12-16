@@ -17,7 +17,14 @@ function overdueDates(item,row,today){
   if(item.kind==='client_schedule')for(const value of [...records(row.schedule?.milestones).filter(value=>!['complete','not_required'].includes(value.status)),...records(row.schedule?.waiting)])dates.push(value.targetDate||value.dueDate);
   return [...new Set(dates.filter(date=>validRecheckDate(date)&&date<today))].sort();
 }
+// 의뢰 일감은 프로젝트마다 하나라 같은 단계로 돌아올 수 있다(되묻고 답이 오면 다시 「확인」). 고객이 남긴 것이 바뀌면 미뤄 둔 날을 풀고 다시 올린다.
+function requestSource(request){
+  if(!object(request))return null;
+  return {...pick(request,['status','submittedAt','confirmedAt','scriptApprovedAt','approvedAt','answers']),files:records(request.files).map(file=>file?.id||''),asks:records(request.asks).map(ask=>pick(ask,['id','status','answeredAt'])),direction:pick(request.directionProposal,['round','status','answeredAt']),model:pick(request.modelProposal,['status','answeredAt']),round:pick(records(request.rounds).at(-1),['round','kind','approvedAt','feedbackAt']),payment:pick(request.payment,['status','requestedAt','cancelledAt'])};
+}
 function sourceFor(item,row,extra){
+  if(item.kind==='client_request')return requestSource(row.studio?.request);
+  if(item.kind==='client_addon')return pick(records(row.studio?.addons?.requests).find(value=>item.id.endsWith(':addon:'+value?.id)),['status','note','staffNote','amount','checkDate']);
   if(item.kind==='client_kickoff')return {requirements:row.kickoff?.requirements,checks:row.kickoff?.checks};
   if(item.kind==='client_changes')return pick(row.changes,['changeKey','currentStrategyRevision','currentStrategyConfirmed','impacts']);
   if(item.kind==='client_schedule')return {plan:pick(row.schedule,['targets','remainingWorkDays','customerWaitDays','internalReviewDays','calendar']),milestones:records(row.schedule?.milestones).map(value=>pick(value,['id','targetDate','status'])),waiting:records(row.schedule?.waiting).map(value=>pick(value,['id','since','dueDate','overdue','due']))};

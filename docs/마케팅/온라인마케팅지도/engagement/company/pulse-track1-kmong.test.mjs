@@ -173,8 +173,10 @@ test('납품 완료 카드: 크몽 주문은 구매확정 안내가 맨 앞, 매
   assert.doesNotMatch(dialogContent('delivery-confirm',{deliveryKey:'k1',revision:9,files:[],portfolio:null}),/receipt-portfolio/);
   // 받은 파일 · 패키지에 맞는 매체별 안내(GA5).
   const guide=(pkg,labels,payment={status:'confirmed',channel:'direct'},ids=[])=>{const p=done(payment,{portfolioConsent:''});p.studio.request.answers.package=pkg;p.versions=[p.versions[0],...labels.map((label,i)=>({id:'f'+i,kind:'final',label,createdAt:at,approvedPreviewId:'v1',...(ids[i]?{requirementId:ids[i]}:{})}))];const html=unescape(roomView(roomModel(p),{bar:false}));const start=html.indexOf('<section class="sx-done"');return html.slice(start,html.indexOf('</section>',start));};
-  const all=guide('s30',['세로 9:16','가로 16:9','클린본(자막 없음)']);
+  const all=guide('s30',['세로 9:16','가로 16:9','편집용'],undefined,['video','cut15','video-clean']);
   assert.match(all,/릴스 · 쇼츠: 9:16 세로/);assert.match(all,/유튜브: 16:9 가로/);assert.match(all,/상세페이지: 자막 없는 클린본/);
+  // 이름에 클린본이라고 적혀 있어도 납품 준비가 남긴 종류가 아니면 말하지 않는다(195 셋째 검수 GA6).
+  assert.doesNotMatch(guide('s30',['세로 9:16','가로 16:9','클린본(자막 없음)']),/상세페이지: 자막 없는 클린본/);
   const plain=guide('s30',['최종본']);
   assert.doesNotMatch(plain,/9:16 세로 파일을 그대로|16:9 가로 파일을 올리고|자막 없는 클린본을 넣고/);
   // 자막 없는 판은 이번 납품에 실제로 담긴 때만 말한다(195 검수 GC6: 상품 이름만으로 단정하지 않는다). 「있다면」으로 미루지도 않는다(195판 P2-7).
@@ -338,7 +340,11 @@ test('v2 접수 메일 · 의뢰서 다시 보내기 · 후속 안내 끄기 · 
   // 영어 방: 접수 직후 서버가 만든 한국어 판은 그리지 않고, 손님 언어로 올린 분석판부터 보인다. 한국어 방은 처음부터 보인다.
   const instant={strengths:['먹는 순간의 소리'],risks:[],hooks:[],source:'auto'},analysed={strengths:['The crunch you can hear'],risks:[],hooks:[],source:'ai'};
   assert.match(room(instant),/data-audit/);
-  try{await setLocale('en');assert.doesNotMatch(room(instant),/data-audit|먹는 순간/);assert.match(room(analysed),/My product ad check · first analysis/);}finally{await setLocale('ko');}
+  try{await setLocale('en');assert.doesNotMatch(room(instant),/data-audit|먹는 순간/);const shown=room(analysed);assert.match(shown,/My product ad check · first analysis/);assert.match(shown,/The crunch you can hear/,'제목만 남고 분석 글이 사라지지 않는다');
+    // 담당자가 한국어로 확인한 판은 영어 손님이 읽을 수 없으니 그리지 않는다. 영어 분석에 한국어 낱말이 하나 든 것은 보인다(195 핵심 검수 GB10).
+    const korean={strengths:['바삭한 소리가 살아 있어요'],risks:[{word:'다이어트',why:'일반 식품이라 조심해요',suggest:'가볍게 한 끼'}],hooks:[],source:'ai'};for(const source of ['ai','staff'])assert.doesNotMatch(room({...korean,source}),/data-audit|바삭한/,source);
+    assert.match(room({...analysed,risks:[{word:'다이어트',why:'Weight loss claims need approval',suggest:'A light snack'}]}),/data-audit/);}finally{await setLocale('ko');}
+  assert.match(room({strengths:['바삭한 소리가 살아 있어요'],risks:[],hooks:[],source:'ai'}),/바삭한 소리가 살아 있어요/,'한국어 방에는 그대로 보인다');
   // GD8: 담당자 화면의 후속 안내만 끄기(동의했고 거두지 않았을 때) · 꺼짐 표시.
   const at='2026-12-07T05:00:00.000Z';
   const p=contact=>({id:'p1',title:'바삭칩',stage:'planning',revision:3,versions:[],messages:[],mail:{connection:'on',recipient:'set',moments:{}},studio:{assets:[],scenes:[],comments:[],request:{schemaVersion:1,number:'P-1207-ABCD',status:'confirmed',submittedAt:at,answers:{...emptyAnswers(),name:'바삭칩',kind:'food',package:'s15',marketingConsent:true},files:[],asks:[],notes:[],rounds:[],...(contact?{contact}:{})}}});
@@ -496,10 +502,15 @@ test('v4 의뢰서 선결제 문구 · 올리기 안내 · 크몽 한 줄 · 화
   assert.match(photo,/크몽에서 먼저 결제하신 주문이라 첫 장을 확인하신 뒤 나머지 사진을 만들어요\./);assert.doesNotMatch(photo,/결제는 첫 장을 보신 뒤에 해요/);
   assert.match(review({package:'s15'},{}),/결제는 방향과 글 콘티를 보신 뒤에 해서/,'선결제가 아니면 그대로');
   for(const key of ['크몽 결제가 확인됐어요. 받으실 날은 {day}이에요.','크몽 결제가 확인됐어요. 받으실 날은 결제와 필수 자료 확인이 모두 끝난 날부터 {days}일이에요(주말 · 공휴일 포함).','크몽 결제가 확인됐어요. 받으실 날과 수정 횟수는 구성에 맞춰 함께 정해요.','크몽에서 먼저 결제하신 주문이라 첫 장을 확인하신 뒤 나머지 사진을 만들어요.','이미 수령 확인이 끝나 작품 소개 고름은 바뀌지 않았어요. 방에서 다시 골라 주세요.'])assert.ok(en[key],key);
-  // GB5 · CB1: 1:1만 받은 15초 상품에는 세로 안내가 없고, 제품 이름 속 clean · 클린은 클린본이 아니다.
+  // GB5: 1:1만 받은 15초 상품에는 세로 안내가 없다.
   assert.deepEqual(doneGuideLines({finals:['최종본 1:1'],pkg:'s15'}),[]);
-  for(const label of ['Daily Cleanser 16x9','클린뷰티 세럼 9:16','Deep Clean 샴푸 15초'])assert.ok(!doneGuideLines({finals:[label],pkg:'s30'}).some(line=>/클린본/.test(line)),label);
-  for(const label of ['최종본 클린본','ad_clean.mp4','final (clean)','자막 없는 버전'])assert.ok(doneGuideLines({finals:[label],pkg:'s30'}).some(line=>/클린본/.test(line)),label);
+  // CB1 · 195 셋째 검수 GA6: 자막 없는 판은 이름으로 짐작하지 않는다. 이름에 무엇이 적혀 있든 실제로 드렸을 때(방 모델의 clean)만 한 줄을 더한다.
+  const upright='릴스 · 쇼츠: 9:16 세로 파일을 그대로 올려 주세요',cleanLine='상세페이지: 자막 없는 클린본을 넣고, 꼭 남길 문구는 페이지 글로 적어 주세요';
+  for(const label of ['본편 9:16','클린뷰티 세럼 9:16','Deep Clean 샴푸 9:16','ad_clean 9:16','최종본 클린본 9:16','9:16 본편 (클린본 제외)','9:16 본편 (클린본 미제공)','최종본 9:16 자막 없는 판 없음','본편 9:16 (무자막은 별도)','Main film 9:16, no captions']){
+    for(const clean of [false,undefined])assert.deepEqual(doneGuideLines({finals:[label],clean,pkg:'s30'}),[upright],label);
+    assert.deepEqual(doneGuideLines({finals:[label],clean:true,pkg:'s30'}),[upright,cleanLine],label);
+  }
+  for(const clean of [false,true])assert.deepEqual(doneGuideLines({finals:['최종본 클린본'],clean,pkg:'s30'}),[],'비율을 모르면 줄을 내지 않고 한 문장으로 말한다');
   // GA5: 거절된 방향 제안은 크몽 한 줄을 복사할 수 없다.
   const ready=(d,photo=false)=>kmongLines({number:'P-1',direction:d,rounds:[],photo}).find(line=>line.id==='direction').ready;
   assert.equal(ready({status:'open'}),true);assert.equal(ready({status:'declined'}),false);assert.equal(ready({status:'declined'},true),false);

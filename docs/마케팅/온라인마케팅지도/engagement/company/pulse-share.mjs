@@ -4,7 +4,7 @@
 // 토큰은 해시만 저장하고 프로젝트의 inviteRevision에 묶어 초대 해지/재발급/보관 시 자동 무효화된다.
 // 선택 기능(pulse-marketing.mjs) 파일이 빠진 배포에서도 서버가 정상 기동하도록 저장소 kind 상수만 로컬에 둔다.
 import {createHash,randomBytes} from 'node:crypto';
-import {freshTranslation} from './pulse-translations.mjs';
+import {freshTranslation,customerFileName} from './pulse-translations.mjs';
 import {staffDisplayName} from './pulse-locale.mjs';
 import {clientDeliveryIdentity} from './client-closeout.mjs';
 
@@ -185,7 +185,7 @@ export function createPulseShare({store,features=null,localeOf=null,clock=()=>ne
         ...(projectLocale==='en'&&guideKo?{guideKo}:{}),
         ...(labelEn?{labelEn}:{}),
         ...(guideEn?{guideEn}:{}),
-        fileName:hasFile?(v.media?.fileName||''):'',
+        fileName:hasFile?customerFileName(row,v,projectLocale):'',
         mimeType:hasFile?(v.media?.mimeType||''):'',
         mediaUrl:hasFile?`/pulse/api/shared/media/${encodeURIComponent(row.id)}/${encodeURIComponent(v.id)}`:'',
         ...(extUrl?{externalUrl:extUrl}:{}),
@@ -222,7 +222,7 @@ export function createPulseShare({store,features=null,localeOf=null,clock=()=>ne
     const allowed=[...finals,...(latestPreview?[latestPreview]:[])];
     const match=allowed.find(v=>v.id===versionId);
     if(!match?.media)throw fail('파일을 찾지 못했어요.',404);
-    return match.media;
+    return {...match.media,fileName:customerFileName(row,match,typeof localeOf==='function'?localeOf(row):'ko')};
   }
 
   return {status,issue,revoke,verify,publicView,mediaDoc};

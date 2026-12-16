@@ -12,13 +12,15 @@ const requestOf=p=>p?.studio?.request||null;
 const previews=p=>(p?.versions||[]).filter(v=>v.kind==='preview');
 const finals=p=>(p?.versions||[]).filter(v=>v.kind==='final');
 /* 지금 납품 묶음의 최종본(GA4 · GB2): 서버 마감 판정(client-closeout.mjs clientDeliveryIdentity)과 같이 가장 최근 시안에 묶인 최종본만 — 묶음 표시가 없는 옛 기록은 그 시안 뒤에 올린 최종본. */ const currentFinals=p=>{const vs=Array.isArray(p?.versions)?p.versions:[],at=vs.findLastIndex(v=>v?.kind==='preview'),preview=vs[at];return preview?vs.filter((v,i)=>v?.kind==='final'&&(v.approvedPreviewId?v.approvedPreviewId===preview.id:i>at)):[];}; const lastRound=r=>(r?.rounds||[]).at(-1)||null;
-// 납품 묶음을 여는 파일(P2-3): 지금 묶음에서 처음 올린 영상(공개는 본편부터 올린다), 영상이 없으면 그 묶음의 첫 파일 — 마지막 파일(편집본 · 썸네일)로 열지 않는다.
+// 납품 묶음을 여는 파일(P2-3): 본편 칸(requirementId video)에 담은 것이 먼저이고(그 안에서는 바로 재생되는 영상 파일, 없으면 링크) 링크로만 준 본편도 그렇다. 본편 칸에 그림만 담겼으면 묶음의 다른 영상이 먼저다(핵심 검수 GA3). 칸 표시가 없는 옛 기록은 지금 묶음에서 처음 올린 영상, 영상이 없으면 그 묶음의 첫 파일 — 마지막 파일(편집본 · 썸네일)로 열지 않는다. 알림 짝은 client-notifications.mjs.
 // 최종본마다 어느 납품 묶음인지(GB6 · GB7): 승인한 시안 id, 묶음 표시가 없는 옛 기록은 그 앞에 올린 시안 id(currentFinals와 같은 규칙), 시안 없이 올린 최종본은 빈 값.
 export const finalGroups=p=>{const groups=new Map();let last='';for(const v of Array.isArray(p?.versions)?p.versions:[]){if(v?.kind==='preview')last=v.id;else if(v?.kind==='final')groups.set(v.id,v.approvedPreviewId||last);}return groups;};
 // 새 시안의 최종본이 아직 없으면 없다(GB4): 앞 묶음의 파일을 지금 최종본으로 열지 않는다. 시안 없이 최종본만 올린 옛 프로젝트만 마지막 최종본을 연다.
-export const mainFinal=p=>{const group=currentFinals(p),list=group.length?group:previews(p).length?[]:finals(p).slice(-1);return list.find(v=>v?.media?.mimeType?.startsWith('video/'))||list[0]||null;};
+export const mainFinal=p=>{const group=currentFinals(p),list=group.length?group:previews(p).length?[]:finals(p).slice(-1);const isVideo=v=>!!v?.media?.mimeType?.startsWith('video/'),mains=list.filter(v=>v?.requirementId==='video');return mains.find(isVideo)||mains.find(v=>!v?.media&&!!v?.url)||list.find(isVideo)||mains[0]||list[0]||null;};
 // 지금 납품 묶음의 파일인가: 다시 납품한 뒤에는 앞 묶음의 파일이 아니라고 한다. 시안 없이 최종본만 올린 옛 프로젝트는 모두 한 묶음이다.
 export const inCurrentBundle=(p,v)=>{const main=mainFinal(p),groups=main?finalGroups(p):null;return !!groups&&groups.get(main.id)===groups.get(v?.id);};
+// 지금 보일 최종본: 시안이 있는 프로젝트는 지금 묶음만, 시안 없이 최종본만 올린 옛 프로젝트는 모두(재검수 GC3 — 사진을 두 번 납품하면 앞 다섯 장까지 열 장이 완성 사진으로 걸렸다).
+const shownFinals=p=>previews(p).length?currentFinals(p):finals(p);
 // 납품한 뒤 고친 시안이 새로 올라오면 그 시안의 최종본이 올 때까지 다시 「영상 확인」이다(GB4): 앞 납품 파일을 받으라고 하지 않는다. 서버 짝은 pulse-room-facts.mjs roomStateOf.
 export const awaitsNewFinal=p=>previews(p).length>0&&finals(p).length>0&&!currentFinals(p).length;
 
@@ -64,8 +66,8 @@ export const kmongPrepaid=r=>kmongPaid(r)&&r.payment.prepaid===true;
 export const turnOf=(p,state=roomState(p))=>state==='pay'?PAY_TURN[payPhase(requestOf(p),seatOf(p))]||'us':ROOM_COPY[state]?.turn;
 export function roomState(p){
   const r=requestOf(p),round=lastRound(r);
-  // 수령 확인을 남긴 뒤에는 누구의 차례도 아니다(끝맺음 — 판 4 B4).
-  if(p?.stage==='delivered'||finals(p).length&&!awaitsNewFinal(p))return p?.closeout?.receipt?'done':'deliver';
+  // 수령 확인을 남긴 뒤에는 누구의 차례도 아니다(끝맺음 — 판 4 B4). 최종본이 있으면 지금 시안의 최종본이 왔는지만 보고, 단계 이름은 최종본이 없을 때만 본다(195 핵심 검수 GB9).
+  if(finals(p).length?!awaitsNewFinal(p):p?.stage==='delivered')return p?.closeout?.receipt?'done':'deliver';
   if(previews(p).length)return 'review';
   if(r?.approvedAt||p?.stage==='producing')return 'make';
   if(!r||r.status==='writing')return 'write';
@@ -191,7 +193,7 @@ const filled=r=>({...emptyAnswers(),...(r?.answers||{}),slots:slotsWithFiles(r?.
 // 영상이 도착한 상태면 고객 방 스크린에 그 영상을 소리 없이 튼다.
 const screenFilm=(p,state)=>{const version=state==='deliver'||state==='done'?mainFinal(p):state==='review'?previews(p).at(-1):null,src=version?.media?.mimeType?.startsWith('video/')?version.media.url:'';return src?{src,label:version.label,go:'review'}:null;};
 // 사진 상품(2026-11-12): 도착한 사진을 고객 방 큰 그림 칸에 건다 — 확인 차례에는 최신 시안 한 장, 납품 뒤에는 완성 사진(그림 파일로 올린 판만).
-const screenShots=(p,state)=>(state==='review'?previews(p).slice(-1):state==='deliver'||state==='done'?finals(p):[]).filter(version=>version.media?.mimeType?.startsWith('image/')&&version.media.url).map(version=>({src:version.media.url,label:version.label}));
+const screenShots=(p,state)=>(state==='review'?previews(p).slice(-1):state==='deliver'||state==='done'?shownFinals(p):[]).filter(version=>version.media?.mimeType?.startsWith('image/')&&version.media.url).map(version=>({src:version.media.url,label:version.label,version:version.id}));
 // 보내 주신 의뢰서: 길이 · 구성 다음에 받으실 날(접수일 + 기간, 달력 기준 — 결정 11-07)을 둔다.
 // 「길이 · 구성」은 briefRows의 줄 이름과 견주는 값이라 번역하지 않는다(보일 때는 의뢰서 서랍 briefView가 옮긴다).
 // waiting: 이 건이 지금도 제작 자리 차례를 기다리는지(서버가 실은 project.seat) — 날 없이 굳힌 제안이어도 자리가 났으면 「결제 안내는 자리가 나는 대로」를 붙이지 않는다(6-B 카본 A1).
@@ -449,7 +451,8 @@ export function journalModel(p){
     }
     const pickable=['open','chosen'].includes(d.status)&&!lastRound(r);
     // 인용 줄의 이름(「방향 제안」)은 다른 언어에서 「보냈다」는 말이 된다 — 일지 문맥으로 따로 옮긴다.
-    add({id:'d:'+d.round,at:d.at,who:'staff',name:d.by||owner,kind:'quote',what:d.round>1?t('방향 제안 {round}판',{round:String(d.round)},'journal'):t('방향 제안',null,'journal'),text:d.lead||t('{count}가지 방향을 보내 드렸어요',{count}),go:pickable?{tab:'pick'}:null});
+    // 담당자가 쓴 글이 있을 때만 그 글을 인용한다. 없으면 보냈다는 사실만 적는다: 우리가 만든 문장이 담당자의 말로 보이지 않게(195 핵심 검수 GB5).
+    add({id:'d:'+d.round,at:d.at,who:'staff',name:d.by||owner,...(d.lead?{kind:'quote',what:d.round>1?t('방향 제안 {round}판',{round:String(d.round)},'journal'):t('방향 제안',null,'journal'),text:d.lead}:{kind:'event',what:d.round>1?t('방향 제안 {round}판을 보냈어요',{round:String(d.round)}):t('{count}가지 방향을 보내 드렸어요',{count})}),go:pickable?{tab:'pick'}:null});
     const chosen=d.options?.find(option=>option.id===d.chosenId);
     // 옷 · 머리를 하나라도 골랐으면 고른 줄 끝에 함께 적는다(proposal.look — 그때 고른 값). 다 맡겼으면 전처럼 이름만.
     const look=chosen&&d.modelId&&d.look?lookOf(d.modelId,d.look):null,lookText=look&&(look.outfit||look.hair)?lookLine(look):'';
@@ -703,7 +706,7 @@ export function deskModel(p){
     people:peopleRequests(p),
     // 추가 서비스 요청(2026-12-07) · 현재 방 상태(카톡 안내 추천 단계) · 통계 대기 수.
     addons:Array.isArray(p?.studio?.addons?.requests)?p.studio.addons.requests:[],
-    roomState:roomState(p),
+    roomState:roomState(p),...(roomState(p)==='review'?{reviewPhase:reviewPhase(p)}:{}),
     pendingSalesUploads:Number(p?.pendingSalesUploads||0),
     // 사진 상품: 내부 확인 화면이 판 이름 · 단계 이름 · 결제 안내를 사진 말로 쓴다(영상 상품은 키가 없다).
     ...(a.package==='photo'?{photo:true}:{})};

@@ -51,7 +51,8 @@ test('one table sends every customer notification to its place in the room (D10)
     // 판 3b: 대화는 화면을 옮기지 않고 지금 화면 일지의 그 줄로.
     [{tab:'review',messageId:'staff-reply'},roomProject(),{tab:'',versionId:'',journal:'m:staff-reply'}],
     [{tab:'review',commentId:'project-reply'},roomProject(),{tab:'',versionId:'',journal:'c:project-reply'}],
-    [{tab:'history',versionId:'f1'},done,{tab:'review',versionId:'f1',focus:'delivery'}],
+    // 파일을 짚은 알림은 기본으로 여는 본편(f1)이 아니라 그 파일로 간다(195 재검수 GF2).
+    [{tab:'history',versionId:'f2'},done,{tab:'review',versionId:'f2',focus:'delivery'}],
     [{tab:'history'},done,{tab:'review',versionId:'f1',focus:'delivery'}],
     [{tab:'desk'},roomProject(),{tab:'overview',versionId:''}],
     [{},roomProject(),{tab:'overview',versionId:''}],
@@ -131,7 +132,7 @@ test('video and delivery are one screen: one player, the final first, files and 
     assert.match(html,/<h1 class="sx-display" data-room-title>완성본을 받으세요<\/h1>/);assert.ok(html.indexOf('<b>15초 최종본</b>')>0&&html.indexOf('<b>15초 최종본</b>')<html.indexOf('<b>세로 30초</b>'),'files in the same order as the version picker');
     assert.match(html,/data-action="confirm-delivery"/);
   }
-  const picked=projectView(state(delivered(),{tab:'review',versionId:'f2'}));assert.match(picked,/data-version="f2"/,'a picked file opens as it is');
+  const picked=projectView(state(delivered(),{tab:'review',versionId:'f2'}));assert.match(picked,/<video id="review-video"[^>]*src="[^"]*\/pulse\/api\/media\/f2" data-version="f2"/,'a picked file opens as it is');
   const looking=projectView(state(delivered(),{tab:'review',versionId:'v1'}));
   assert.match(looking,/최종본이 도착했어요[\s\S]*data-action="version-pick" data-id="f1"><span>최종본 보기/);assert.doesNotMatch(looking,/>파일 받기</,'the approved preview is not offered as the deliverable');
   const waiting=projectView(state(roomProject({status:'confirmed',approvedAt:at,rounds:[round('images')]},{stage:'review',versions:[approved]}),{tab:'review'}));

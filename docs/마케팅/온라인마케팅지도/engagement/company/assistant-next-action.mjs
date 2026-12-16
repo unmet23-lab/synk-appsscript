@@ -141,7 +141,7 @@ function clientCandidates(data) {
     const recheck = data.rechecks[row.id];
     demand(object(recheck) && typeof recheck.fingerprint === 'string' && ['active', 'changed', 'due', 'overdue'].includes(recheck.state));
     const href = safeNextActionHref(row.href); demand(href);
-    const dateLabels = { follow_up: '고객 연락일', client_rights_expiry: '사용 조건 기한', client_kickoff: '자료 확인일', delivery_receipt: '수령 확인일', client_closeout: '마감 확인일' };
+    const dateLabels = { follow_up: '고객 연락일', client_rights_expiry: '사용 조건 기한', client_kickoff: '자료 확인일', delivery_receipt: '수령 확인일', client_closeout: '마감 확인일', client_request: '고객이 받을 날', client_addon: '숫자 볼 날' };
     items.push(candidate('client', row, {
       context: text(row.projectTitle, 180) || '고객 업무', action: { type: 'workspace', label: text(row.actionLabel, 80) || (row.group === 'review' ? '검토할 결과 열기' : '고객 업무 열기'), href },
       reason: { code: 'client_' + row.group, text: row.group === 'review' ? '지금 내가 고객 작업의 결과를 검토할 차례예요.' : row.group === 'reply' ? '내가 처리할 고객 요청이 있어요.' : (text(row.statusLabel, 100) || '고객 업무 확인 필요') + ' 상태로 기록되어 있어요.' },

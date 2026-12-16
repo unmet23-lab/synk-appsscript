@@ -242,7 +242,11 @@ test('서버: 장면 번역은 보낸 칸만 · 파일 시안의 번역 머리�
   // 파일로 올린 시안: 번역 머리글(이름) — 손님 보기에 영어 이름. 머리글이 깨지면 400.
   const upload=extra=>staff('/api/client-projects/'+id+'/media',undefined,{raw:png,headers:{'Content-Type':'image/png','X-File-Name':'cut.png','X-Version-Label':encodeURIComponent('1차 시안'),'X-Version-Kind':'preview','X-Version-Guide':'','X-Project-Revision':String(state.revision),...extra}});
   assert.equal((await upload({'X-Version-Translation':'%E0%A4%A'})).status,400);
-  const uploaded=await upload({'X-Version-Translation':encodeURIComponent(JSON.stringify({label:'First cut'}))});
+  // 결제를 확인하기 전에는 시안도 최종본도 나가지 않는다: 접수한 의뢰도, 의뢰서만 확인한 의뢰도 저마다의 까닭으로 막히고, 결제까지 확인하면 그대로 올라간다(195 핵심 검수 GA1. 되묻는 중까지 세 상태는 client-delivery-package.test.mjs).
+  const named={'X-Version-Translation':encodeURIComponent(JSON.stringify({label:'First cut'}))},refused=async why=>{for(const kind of ['preview','final']){const early=await upload({...named,'X-Version-Kind':kind});assert.equal(early.status,409,kind);assert.ok(early.data.error.startsWith(why),early.data.error);}};
+  await refused('의뢰서와 결제를 확인한 뒤에 시안을 올릴 수 있어요.');await act({action:'request_confirm'});await refused('결제를 확인한 뒤에 시안을 올릴 수 있어요.');
+  await act({action:'payment_confirm',amount:990000});
+  const uploaded=await upload(named);
   assert.equal(uploaded.status,201,JSON.stringify(uploaded.data));
   state=(await staff(studioPath)).data.project;
   const preview=state.versions.at(-1);

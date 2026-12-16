@@ -63,10 +63,10 @@ const askForm=ask=>`<form class="sx-ask-reply" data-form="ask" data-id="${esc(as
 // attach(운영 조각 8-B): 이 서버가 문의 사진을 받을 때만(messagePhotos) 묻기 칸에 「사진 붙이기」와 미리 보기 칸을 그린다. 고른 사진은 app.mjs가 메모리에 두고 칸을 채운다(sayPhotoChips).
 // pin(2판 ①): 답할 되묻기를 맨 위에 둘지. 방은 되묻기 차례에 답 칸을 왼쪽 판(askList)에 두므로 서랍에는 다시 두지 않는다(같은 칸이 두 벌 서지 않게).
 export function journalView(j,{place='column',here=null,video=false,photo=false,open=false,all=false,talk=false,owner=t('담당자'),attach=false,pin=true}={}){
-  const overlay=place!=='column',isHere=go=>!!go&&!!here&&go.tab===here.tab&&(!go.versionId||go.versionId===here.versionId||!!go.final&&!!here.finals);
+  const overlay=place!=='column',isHere=go=>!!go&&!!here&&go.tab===here.tab&&(!go.versionId||go.versionId===here.versionId||!!go.final&&Array.isArray(here.finals)&&here.finals.includes(go.versionId));
   const when=at=>at&&stamp(at)?` · <time datetime="${esc(at)}">${esc(stamp(at))}</time>`:'';
   // 「열기」 · 「이 화면」은 머리 줄 끝에. 지금 화면의 일감을 가리키는 인용은 그 글이 바로 옆에 있으니 머리 줄만 둔다(같은 말이 한 화면에 두 번 서지 않게).
-  // 최종본을 볼 때는 납품 칸이 최종본 모두와 안내를 보이므로 최종본 줄은 모두 「지금 화면」. 서랍은 일감을 덮으므로 인용 글을 그대로 둔다.
+  // 최종본을 볼 때는 납품 칸이 그 묶음의 파일과 안내를 모두 보이므로 같은 묶음(here.finals)의 최종본 줄은 모두 「지금 화면」이고, 앞 납품의 줄은 「열기」다(195 핵심 검수 GB4). 서랍은 일감을 덮으므로 인용 글을 그대로 둔다.
   const row=item=>{
     const here=isHere(item.go),tail=item.go?(here?`<span class="sx-j-here">${esc(t('지금 화면'))}</span>`:`<button type="button" class="sx-quiet" data-journal-go="${esc(item.go.tab)}"${item.go.versionId?` data-version="${esc(item.go.versionId)}"`:''}>${esc(t('열기',null,'open'))}</button>`):'';
     const meta=`<p class="sx-j-meta"><b>${esc(item.name)}</b>${item.what?` ${esc(item.what)}`:''}${item.kind==='progress'&&stageName(item.stage)?` · ${esc(stageName(item.stage,j.photo))}`:''}${when(item.at)}</p>`;
@@ -152,13 +152,16 @@ function roomPreviewScreen(p){
   const filmSrc=safeUrl(p.film?.src,{media:true});
   if(filmSrc)return `<video class="sx-q-fill" src="${esc(filmSrc)}" muted loop playsinline preload="metadata" data-room-film aria-label="${esc(p.film.label)}"></video><button type="button" class="sx-room-play" data-room-go="${esc(p.film.go||'review')}"><span class="sr">${esc(t('{label} 보기',{label:p.film.label}))}</span></button><p class="sx-small sx-room-cap">${esc(p.film.label)}</p>`;
   const shots=Array.isArray(p.shots)?p.shots.map(shot=>({...shot,src:safeUrl(shot?.src,{media:true})})).filter(shot=>shot.src):[];
+  // 누르면 걸려 있는 그 사진(여러 장이면 첫 장)을 연다: 적지 않으면 링크로 준 다른 파일이 열릴 수 있다(195 핵심 검수 GB3).
+  const shotGo=`data-room-go="review"${shots[0]?.version?` data-version="${esc(shots[0].version)}"`:''}`;
   // 한 장이면 다른 그림처럼 제 비율 그대로 건다(세로 사진을 가로 칸에 채우면 제품이 잘려 나간다, 12-05). 여러 장만 격자로 모은다.
-  if(shots.length===1)return `<img class="sx-q-fill" src="${esc(shots[0].src)}" data-cap alt="${esc(shots[0].label)}" decoding="async"><button type="button" class="sx-room-play" data-room-go="review"><span class="sr">${esc(t('사진 보기'))}</span></button><p class="sx-small sx-room-cap">${esc(shots[0].label)}</p>`;
-  if(shots.length)return `<div class="sx-room-files is-shots" data-count="${Math.min(shots.length,6)}">${shots.slice(0,6).map(shot=>`<img src="${esc(shot.src)}" data-cap alt="${esc(shot.label)}" decoding="async">`).join('')}</div><button type="button" class="sx-room-play" data-room-go="review"><span class="sr">${esc(t('사진 보기'))}</span></button><p class="sx-small sx-room-cap">${esc(t('완성 사진 {count}장',{count:shots.length}))}</p>`;
-  const pv=p.preview,pvSrc=safeUrl(pv?.src,{media:true});
-  if(pv?.kind==='video'&&pvSrc)return `<video class="sx-q-fill" src="${esc(pvSrc)}" muted loop playsinline preload="metadata" data-room-film aria-label="${esc(pv.label)}"></video><button type="button" class="sx-room-play" data-room-go="${esc(pv.go||'review')}"><span class="sr">${esc(t('{label} 보기',{label:pv.label}))}</span></button><p class="sx-small sx-room-cap">${esc(pv.label)}</p>`;
-  if(pv?.kind==='image'&&pvSrc)return `<img class="sx-q-fill" src="${esc(pvSrc)}" data-cap alt="${esc(pv.label)}" decoding="async"><button type="button" class="sx-room-play" data-room-go="${esc(pv.go||'review')}"><span class="sr">${esc(t('{label} 보기',{label:pv.label}))}</span></button><p class="sx-small sx-room-cap">${esc(pv.label)}</p>`;
-  if(pv?.kind==='media'&&pv.html)return `<div class="sx-room-media">${pv.html}</div><p class="sx-small sx-room-cap"><button type="button" class="sx-link" data-room-go="${esc(pv.go||'review')}">${esc(pv.label)} · ${esc(t('열기',null,'open'))}</button></p>`;
+  if(shots.length===1)return `<img class="sx-q-fill" src="${esc(shots[0].src)}" data-cap alt="${esc(shots[0].label)}" decoding="async"><button type="button" class="sx-room-play" ${shotGo}><span class="sr">${esc(t('사진 보기'))}</span></button><p class="sx-small sx-room-cap">${esc(shots[0].label)}</p>`;
+  if(shots.length)return `<div class="sx-room-files is-shots" data-count="${Math.min(shots.length,6)}">${shots.slice(0,6).map(shot=>`<img src="${esc(shot.src)}" data-cap alt="${esc(shot.label)}" decoding="async">`).join('')}</div><button type="button" class="sx-room-play" ${shotGo}><span class="sr">${esc(t('사진 보기'))}</span></button><p class="sx-small sx-room-cap">${esc(t('완성 사진 {count}장',{count:shots.length}))}</p>`;
+  // 대신 건 판(본편이 링크라 방에서 틀 수 없을 때 등)은 누르면 그 판을 연다. 판을 적지 않으면 영상 화면이 본편부터 연다.
+  const pv=p.preview,pvSrc=safeUrl(pv?.src,{media:true}),pvGo=`data-room-go="${esc(pv?.go||'review')}"${pv?.version?` data-version="${esc(pv.version)}"`:''}`;
+  if(pv?.kind==='video'&&pvSrc)return `<video class="sx-q-fill" src="${esc(pvSrc)}" muted loop playsinline preload="metadata" data-room-film aria-label="${esc(pv.label)}"></video><button type="button" class="sx-room-play" ${pvGo}><span class="sr">${esc(t('{label} 보기',{label:pv.label}))}</span></button><p class="sx-small sx-room-cap">${esc(pv.label)}</p>`;
+  if(pv?.kind==='image'&&pvSrc)return `<img class="sx-q-fill" src="${esc(pvSrc)}" data-cap alt="${esc(pv.label)}" decoding="async"><button type="button" class="sx-room-play" ${pvGo}><span class="sr">${esc(t('{label} 보기',{label:pv.label}))}</span></button><p class="sx-small sx-room-cap">${esc(pv.label)}</p>`;
+  if(pv?.kind==='media'&&pv.html)return `<div class="sx-room-media">${pv.html}</div><p class="sx-small sx-room-cap"><button type="button" class="sx-link" ${pvGo}>${esc(pv.label)} · ${esc(t('열기',null,'open'))}</button></p>`;
   return '';
 }
 // ── 방 무대(2판 ①, 설계 「무대」 · 「무대 대체 순서」) ──
@@ -704,15 +707,17 @@ function payCard(p){
 // 12-07 Track 1: 크몽 주문은 맨 앞에 크몽 구매확정 안내(후기는 바라는 말만 — 대가를 내걸지 않는다), 매체별 올리기 세 줄, 다음 주문(같은 자료로 이어 만들기 — 크몽 주문은 크몽 안전결제로),
 // 그다음에 고르면 여는 무료 1분 실습(홍보 문구 쓰기) 한 줄. 실습 링크는 값 · 결제가 없는 무료 도구라 크몽 직거래로 보이지 않는다(외부 유료 결제 · 가격표 링크는 두지 않는다).
 export const DONE_PRACTICE_URL='https://synk.im/shift/ai-one-task/?role=shop&task=adCopy';
-// 매체별 올리기 안내(GA5): 실제로 받은 최종 파일(이름에 적힌 비율 · 클린본)과 패키지에 맞는 줄만 낸다. 15초 패키지는 세로 9:16이 기준이다.
+// 매체별 올리기 안내(GA5): 실제로 받은 최종 파일(이름에 적힌 비율)과 패키지에 맞는 줄만 낸다. 15초 패키지는 세로 9:16이 기준이다.
 // 비율을 알 수 없으면 받은 파일의 비율에 맞춰 올리라는 한 문장으로 쓴다(받지 않은 세로 · 가로 · 클린본을 지칭하지 않는다).
+// 자막 없는 판은 파일 이름으로 짐작하지 않는다(195 셋째 검수 GA6): 「클린본 미제공」이나 제품 이름의 clean을 클린본으로 잘못 읽고 영어 이름은 놓친다. 납품 준비가 남긴 종류로 본 값(방 모델의 clean) 하나로만 말한다.
 export function doneGuideLines(p){
   const labels=(Array.isArray(p?.finals)?p.finals:[]).map(label=>String(label||''));
-  /* 세로를 먼저 가른다(GB5): 「유튜브 쇼츠 9:16」은 세로이고, 가로는 세로가 아닌 파일에서만 「16:9 · 가로」로 읽는다(「유튜브」만으로는 가로라 하지 않는다). */ /* GA8(v3): 숫자 경계를 보고 x · × 꼴도 읽는다 — 「최종본 16x9」는 가로, 「19:16」 같은 다른 숫자는 세로로 읽지 않는다. */ const isVertical=label=>/(?:^|[^\d])9\s*[:x×]\s*16(?!\d)|세로|릴스|쇼츠|shorts|reels|vertical/i.test(label); /* GA17(v4-r2): 「Cleanser」처럼 clean 뒤에 글자가 붙은 이름은 클린본이 아니다. */ const isHorizontal=label=>!isVertical(label)&&/(?:^|[^\d])16\s*[:x×]\s*9(?!\d)|가로|horizontal|landscape/i.test(label); const vertical=labels.some(isVertical),horizontal=labels.some(isHorizontal),/* CB1(v4): 「클린뷰티」 · 「Cleanser」 같은 제품 이름은 클린본이 아니다. */clean=labels.some(label=>/(?:^|[\s_(\[-])(?:클린본|클린\s*버전|무자막|자막\s*없)|(?:[_(\[-]\s*clean(?=$|[\s_)\].-])|clean\s*(?:ver(?:sion)?|cut|본)|(?:^|[\s_(\[-])clean(?=\.[a-z0-9]{2,5}$|$))/i.test(label));
+  /* 세로를 먼저 가른다(GB5): 「유튜브 쇼츠 9:16」은 세로이고, 가로는 세로가 아닌 파일에서만 「16:9 · 가로」로 읽는다(「유튜브」만으로는 가로라 하지 않는다). */ /* GA8(v3): 숫자 경계를 보고 x · × 꼴도 읽는다 — 「최종본 16x9」는 가로, 「19:16」 같은 다른 숫자는 세로로 읽지 않는다. */ const isVertical=label=>/(?:^|[^\d])9\s*[:x×]\s*16(?!\d)|세로|릴스|쇼츠|shorts|reels|vertical/i.test(label); const isHorizontal=label=>!isVertical(label)&&/(?:^|[^\d])16\s*[:x×]\s*9(?!\d)|가로|horizontal|landscape/i.test(label); const vertical=labels.some(isVertical),horizontal=labels.some(isHorizontal);
   const lines=[];
   /* GA17(v4-r2): 비율을 모르는 파일 이름에는 9:16을 미루어 말하지 않는다 — 파일 이름이 아직 없는 15초 안내만 세로로 본다. */ if(vertical||p?.pkg==='s15'&&!labels.length)lines.push(t('릴스 · 쇼츠: 9:16 세로 파일을 그대로 올려 주세요'));
   if(horizontal)lines.push(t('유튜브: 16:9 가로 파일을 올리고, 첫 3초 장면을 썸네일로 써 보세요'));
-  if(clean)lines.push(t('상세페이지: 자막 없는 클린본을 넣고, 꼭 남길 문구는 페이지 글로 적어 주세요'));
+  // 비율을 하나도 모를 때는 아래 doneGuide의 한 문장이 자막 없는 판까지 함께 말한다.
+  if(p?.clean===true&&lines.length)lines.push(t('상세페이지: 자막 없는 클린본을 넣고, 꼭 남길 문구는 페이지 글로 적어 주세요'));
   return lines;
 }
 function doneGuide(p){
@@ -735,8 +740,10 @@ function doneCard(p){
 // 강점 · 주의 표현 · 첫 3초 글은 서버가 만든 글(저장값)이라 그대로 보이고, 칸 이름 · 면책 고지만 번역한다.
 const HOOK_LABEL={empathy:()=>t('공감형'),visual:()=>t('시각 임팩트형'),twist:()=>t('호기심 반전형')};
 // 접수 직후 서버가 즉석에서 만든 판은 한국어 글뿐이라 다른 언어의 방에는 그리지 않는다. 손님 언어로 쓴 1차 분석판이나 담당자 확인판이 올라오면 그때 보인다.
+// 담당자가 한국어로 확인한 판도 그 손님이 읽을 수 없으니 그리지 않는다(195 핵심 검수 GB10). 조심할 낱말(word)은 손님 글에서 딴 말이라 세지 않는다.
+const auditInKorean=a=>{const said=[...a.strengths,...a.risks.flatMap(item=>[item.why,item.suggest]),...a.hooks.map(item=>item.line)].filter(Boolean).join(' ');return (said.match(/[가-힣]/g)||[]).length>(said.match(/[A-Za-z]/g)||[]).length;}; // i18n-skip
 function auditCard(a){
-  if(locale()!=='ko'&&!a.ai)return '';
+  if(locale()!=='ko'&&(!a.ai||auditInKorean(a)))return '';
   const summary=a.risks.length?t('살릴 강점 {strong}가지 · 조심할 표현 {risk}가지 · 첫 3초 {hook}가지',{strong:a.strengths.length,risk:a.risks.length,hook:a.hooks.length}):t('살릴 강점 {strong}가지 · 첫 3초 {hook}가지',{strong:a.strengths.length,hook:a.hooks.length});
   return `<details class="sx-audit" data-room-in data-audit><summary><span class="sx-small">${esc(a.ai?(a.manual?t('내 제품 광고 진단서 · 담당자 확인판'):t('내 제품 광고 진단서 · 1차 분석판')):t('내 제품 광고 진단서'))}</span><b class="sx-body">${esc(summary)}</b></summary>
     ${a.strengths.length?`<h3 class="sx-small">${esc(t('살릴 강점'))}</h3><ol class="sx-body">${a.strengths.map(item=>`<li>${esc(item)}</li>`).join('')}</ol>`:''}
@@ -819,8 +826,9 @@ export function addonsCard(p,{openAddon='',compact=false}={}){
   };
   // 펼쳐 둘 것(P3-8): 무료 판매 추적과 이 가게에 맞는 두 가지(room-view addonPicks), 그리고 이미 요청한 적이 있는 서비스. 나머지는 「더 보기」에 접어 둔다.
   // 고르는 목록을 모르는 옛 방 모델이면 아홉 가지를 모두 펼친다. 접힌 서비스의 요청 칸을 연 동안에는 접힌 칸도 열어 둔다.
-  const picks=Array.isArray(p.addonPicks)&&p.addonPicks.length?new Set(p.addonPicks):null;
-  const shown=ADDON_CATALOG.filter(item=>!picks||picks.has(item.id)||latestOf(item.id)),folded=ADDON_CATALOG.filter(item=>!shown.includes(item));
+  // 펼친 카드는 방이 고른 차례 그대로 세우고, 그 밖에 요청한 서비스가 뒤를 잇는다(195 핵심 검수 GB7).
+  const picks=Array.isArray(p.addonPicks)&&p.addonPicks.length?[...new Set(p.addonPicks)].map(id=>ADDON_CATALOG.find(item=>item.id===id)).filter(Boolean):null;
+  const shown=picks?[...picks,...ADDON_CATALOG.filter(item=>!picks.includes(item)&&latestOf(item.id))]:[...ADDON_CATALOG],folded=ADDON_CATALOG.filter(item=>!shown.includes(item));
   const more=folded.length?`<details class="sx-pay-more" data-addon-more${folded.some(item=>item.id===openAddon)?' open':''}><summary class="sx-small sx-link">${esc(t('다른 추가 서비스 {count}가지 더 보기',{count:folded.length}))}</summary><div class="sx-addon-grid">${folded.map(card).join('')}</div></details>`:'';
   const limitNote=atTotalLimit?t('이 방의 추가 서비스 요청 20건이 모두 찼어요. 담당자에게 알려 주세요.'):atOpenLimit?t('진행 중인 추가 서비스 요청 4건이 모두 찼어요. 기존 요청이 마무리되면 새 서비스를 요청하실 수 있어요.'):'';
   return `<section class="sx-addons${compact?' is-compact':''}" data-addons data-room-in aria-labelledby="room-addons-h">
@@ -925,7 +933,7 @@ export function mountRoom(root,{animate=true,onGo,onEdit,onContact,onModel,onFil
   lookBoxEl?.querySelectorAll('.sx-dp-pic img').forEach(img=>img.addEventListener('error',()=>{img.hidden=true;},{once:true}));
   host.addEventListener('click',event=>{
     if(event.target.closest('[data-journal],.sx-j-scrim'))return;
-    const go=event.target.closest('[data-room-go]');if(go){if(!go.disabled)onGo?.(go.dataset.roomGo);return;}
+    const go=event.target.closest('[data-room-go]');if(go){if(!go.disabled)onGo?.(go.dataset.roomGo,{versionId:go.dataset.version||''});return;}
     const lookPick=lookBoxEl&&event.target.closest('[data-room-look-pick]');
     if(lookPick){const key=lookPick.dataset.roomLookPick;ui[key]=ui[key]===lookPick.dataset.value?'':lookPick.dataset.value;syncRoomLooks();return;}
     const model=event.target.closest('[data-room-model]')?.dataset.roomModel;if(model){onModel?.({modelId:model});return;}

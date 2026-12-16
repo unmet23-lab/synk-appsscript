@@ -2,11 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {emptyAnswers} from './public/pulse-app/request-data.mjs';
-import {roomModel,mainFinal,journalModel,journalNew,journalSpoken,addonPicks,ADDON_FOLDED,ADDON_CATALOG} from './public/pulse-app/room-view.mjs';
-import {projectView,sharedGuide,downloadName,dialogContent} from './public/pulse-app/views.mjs';
+import {roomModel,roomState,mainFinal,journalModel,journalNew,journalSpoken,addonPicks,ADDON_FOLDED,ADDON_CATALOG} from './public/pulse-app/room-view.mjs';
+import {projectView,guideParts,downloadName,dialogContent} from './public/pulse-app/views.mjs';
 import {roomView,addonsCard,directionView} from './public/pulse-app/film-views.mjs';
 import {resultsDeskView} from './public/pulse-app/desk-view.mjs';
 import {promisesBundle} from './client-delivery.mjs';
+import {customerFileName,withTranslation} from './pulse-translations.mjs';
+import {roomStateOf} from './pulse-room-facts.mjs';
+import {pulseMailCompose} from './pulse-mail.mjs';
+import {setLocale} from './public/pulse-app/i18n.mjs';
 
 // 195판: 손님 한 명을 의뢰부터 추가 서비스까지 걸어 본 점검에서 나온 손님 방 · 직원 화면의 흠(P1-2 · P1-3 · P2-2~P2-12 · P3-8)을 막는다.
 globalThis.location??=new URL('http://localhost/pulse-app/');
@@ -24,8 +28,8 @@ const state=(p,extra={})=>({mode:'customer',tab:'overview',live:{},versionId:'',
 const count=(html,needle)=>html.split(needle).length-1;
 
 test('P2-2 사용 안내는 묶음 위에 한 번: 파일마다 같은 안내면 한 번만 쓰고, 다른 안내는 그 파일 줄에 남긴다 · 일지도 한 줄만 인용한다',()=>{
-  assert.equal(sharedGuide(bundle().slice(1)),GUIDE);
-  assert.equal(sharedGuide([{guide:'가'},{guide:'나'}]),'');assert.equal(sharedGuide([{guide:'가'},{}]),'');assert.equal(sharedGuide([]),'');
+  const parts=list=>guideParts(list).map(({guide,files})=>[guide,files.length]);
+  assert.deepEqual(parts(bundle().slice(1)),[[GUIDE,4]]);assert.deepEqual(parts([{guide:'가'},{guide:'나'}]),[['',2]]);assert.deepEqual(parts([{guide:'가'},{}]),[['',2]]);assert.deepEqual(parts([{guide:'가'}]),[['가',1]]);assert.deepEqual(parts([]),[]);
   for(const tab of ['review','history']){
     const html=projectView(state(delivered(),{tab}));
     const gets=html.slice(html.indexOf('<section class="sx-gets"'),html.indexOf('</section>',html.indexOf('<section class="sx-gets"')));
@@ -55,6 +59,15 @@ test('P2-3 본편을 먼저 연다: 지금 묶음에서 처음 올린 영상이 
   const photos=delivered({versions:[approved,picture('p1','완성 사진 1'),picture('p2','완성 사진 2')]});assert.equal(mainFinal(photos).id,'p1');
   const again=delivered({versions:[...bundle(),video('v2','3차 시안','preview',{approvedAt:at}),video('g1','새 본편','final',{approvedPreviewId:'v2'}),video('g2','새 편집본','final',{approvedPreviewId:'v2'})]});
   assert.equal(mainFinal(again).id,'g1');
+  // 본편을 링크로 주고 자막 없는 판을 파일로 올렸어도 방이 여는 것은 본편이다. 본편 칸을 뒤에 올려도 같다(알림 짝은 client-notifications.mjs).
+  const link={id:'l1',kind:'final',label:'15초 본편',createdAt:at,url:'https://example.test/main',requirementId:'video',approvedPreviewId:'v1'},clean=video('l2','15초 본편 자막 없는 판','final',{requirementId:'video-clean',approvedPreviewId:'v1'});
+  for(const versions of [[approved,link,clean],[approved,clean,link]])assert.equal(mainFinal(delivered({versions})).id,'l1');
+  assert.equal(mainFinal(delivered({versions:[approved,link,clean,video('l3','15초 본편','final',{requirementId:'video',approvedPreviewId:'v1'})]})).id,'l3','본편 칸에 파일도 있으면 바로 재생되는 파일');
+  // 본편이 링크라 방에서 틀 수 없으면 함께 준 영상을 걸고, 누르면 그 영상을 그대로 연다. 본편이 파일이면 판을 적지 않는다(영상 화면이 본편부터 연다).
+  const roomLinked=projectView(state(delivered({versions:[approved,link,clean]})));
+  assert.match(roomLinked,/class="sx-room-play" data-room-go="review" data-version="l2"/);
+  assert.match(projectView(state(delivered())),/class="sx-room-play" data-room-go="review"><span/);
+  assert.match(read('film-views.mjs'),/onGo\?\.\(go\.dataset\.roomGo,\{versionId:go\.dataset\.version\|\|''\}\)/);
   assert.equal(mainFinal(project()),null);
 });
 
@@ -90,9 +103,10 @@ test('P2-4 수령 확인 뒤 「방이 닫혀요」라고 하지 않는다(마�
 });
 
 test('P2-6 손님 차례에 할 일 카드(되묻기 · 결제 안내)가 있으면 무대가 그 뒤로 간다. 다른 때는 무대가 먼저다',()=>{
-  const order=html=>html.indexOf('data-room-stage')<html.indexOf('class="sx-room-side"')?'stage-first':'task-first';
+  // 둘 가운데 하나가 통째로 사라져도 차례가 맞는 것으로 읽지 않는다(195 재검수 GD5).
+  const order=html=>{const stage=html.indexOf('data-room-stage'),side=html.indexOf('class="sx-room-side"');assert.ok(stage>=0,'무대가 있다');assert.ok(side>=0,'할 일 판이 있다');return stage<side?'stage-first':'task-first';};
   const ask=project({asks:[{id:'a1',label:'로고 파일',why:'끝 화면에 얹어요',status:'open',at,slot:'logo'}]});
-  assert.equal(order(roomView(roomModel(ask))),'task-first');
+  assert.equal(order(roomView(roomModel(ask))),'task-first');assert.match(roomView(roomModel(ask)),/data-form="ask" data-id="a1"/,'되묻기 카드가 실제로 있다');
   const pay=project({payment:{status:'requested',amount:390000,requestedAt:at},rounds:[{round:1,kind:'script',oneLine:'한 문장',scenes:[{id:'s1',revision:1}],sentAt:at,approvedAt:at}],scriptApprovedAt:at});
   assert.equal(roomModel(pay).state,'pay');assert.equal(order(roomView(roomModel(pay))),'task-first');
   assert.equal(order(roomView(roomModel(project({rounds:[{round:1,kind:'script',oneLine:'한 문장',scenes:[{id:'s1',revision:1}],sentAt:at}]})))),'stage-first','글 콘티를 보는 차례는 그림이 먼저');
@@ -109,10 +123,14 @@ test('P1-2 되묻기 답 칸은 물은 자료 칸을 달고, 앱은 답 파일�
 });
 
 test('P2-7 끝맺음 안내: 영상 상품은 약속한 자막 없는 판을 「있다면」 없이 말하고, 약속이 없는 상품은 그 말을 하지 않는다',()=>{
-  const done=(pkg,finals=['최종본'],clean=false)=>roomView({...roomModel(delivered({closeout:{deliveryKey:'k1',approvedPreviewId:'v1',receipt:{confirmedAt:at},files:[]}})),pkg,finals,clean});
-  for(const pkg of ['s15','s30','s60']){const html=done(pkg,['최종본'],true);assert.match(html,/자막 없는 판은 상세페이지에 넣거나 다시 편집할 때 쓰실 수 있어요\./,pkg);assert.doesNotMatch(html,/있다면/,pkg);}
+  // 방의 판정(roomModel)을 덮어쓰지 않고 실제 파일 줄로 본다 — 자막 없는 판은 납품 준비가 최종본에 남긴 종류(-clean)로만 안다.
+  const final=(id,requirementId,preview='v1')=>video(id,'최종본','final',{approvedPreviewId:preview,requirementId}),first=[approved,final('f1','video'),final('f2','video-clean')];
+  const done=(pkg,versions=[approved,final('f1','video')])=>{const row=delivered({versions,closeout:{deliveryKey:'k1',approvedPreviewId:versions.findLast(v=>v.kind==='preview').id,receipt:{confirmedAt:at},files:[]}});row.studio.request.answers={...row.studio.request.answers,package:pkg};return roomView(roomModel(row));};
+  for(const pkg of ['s15','s30','s60']){const html=done(pkg,first);assert.match(html,/자막 없는 판은 상세페이지에 넣거나 다시 편집할 때 쓰실 수 있어요\./,pkg);assert.doesNotMatch(html,/있다면/,pkg);}
   // 195 검수 GC6: 이번 납품에 자막 없는 판이 실제로 없으면(clean 아님) 영상 상품이라도 그 말을 하지 않는다.
   for(const pkg of ['s15','s30','s60','corp','']){const html=done(pkg);assert.match(html,/릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요\./,pkg);assert.doesNotMatch(html,/자막 없는 판은|있다면/,pkg||'옛 방');}
+  // 앞 납품에 있던 자막 없는 판은 이번 납품의 것이 아니다.
+  const second=[...first,video('v2','3차 시안','preview',{approvedAt:at}),final('f3','video','v2')];assert.equal(roomModel(delivered({versions:second})).clean,false);assert.doesNotMatch(done('s15',second),/자막 없는 판은/);
 });
 
 test('P2-9 방향 고르기의 모델 띠: 이어 붙인 복제본은 화면 읽기에서 감추고 가운데 한 벌만 읽힌다',()=>{
@@ -140,6 +158,21 @@ test('P2-11 내려받는 파일 이름의 화면 비율은 「9x16」으로 적�
   assert.equal(downloadName({title:'달빛 보리 수분 크림 50ml'},{label:'30초 본편 9:16',media:{fileName:'a.mp4',mimeType:'video/mp4'}}),'달빛 보리 수분 크림 50ml_30초 본편 9x16.mp4');
   assert.equal(downloadName({title:'오미톡'},{label:'가로 16 ： 9',media:{mimeType:'video/mp4'}}),'오미톡_가로 16x9.mp4');
   assert.equal(downloadName({title:'오미톡'},{label:'썸네일: 첫 장',media:{fileName:'t.PNG'}}),'오미톡_썸네일 첫 장.png','숫자 사이가 아닌 「:」는 여전히 빈칸');
+});
+
+test('서버가 싣는 자막 이름은 화면의 이름과 같고 영어 방에서는 번역한 이름을 쓴다',()=>{
+  const row={title:'달빛 보리 수분 크림 50ml'},subtitle={id:'v-sub',label:'한국어 자막 9:16',media:{fileName:'final_진짜최종_v3.srt',mimeType:'application/x-subrip'}};
+  assert.equal(customerFileName(row,subtitle),'달빛 보리 수분 크림 50ml_한국어 자막 9x16.srt');
+  for(const version of [subtitle,{...subtitle,label:'썸네일: 첫 장',media:{fileName:'t.PNG',mimeType:'image/png'}},{...subtitle,label:'본편',media:{mimeType:'video/mp4'}},{...subtitle,label:'가'.repeat(130),media:{fileName:'a.vtt'}}])assert.equal(customerFileName(row,version),downloadName(row,version));
+  // 작품 이름이 아주 길어도 판 이름은 남는다. 본편과 자막 없는 판을 이름으로 구별할 수 있어야 한다.
+  const long={title:'가나다라마바사아자차'.repeat(16)},names=['30초 본편(자막 있는 판) 9:16','30초 본편(자막 없는 판) 9:16'].map(label=>customerFileName(long,{...subtitle,label}));
+  assert.notEqual(names[0],names[1]);for(const name of names){assert.match(name,/_30초 본편\(자막 (있는|없는) 판\) 9x16\.srt$/);assert.ok(name.length<=124,name);}
+  for(const label of ['30초 본편(자막 있는 판) 9:16','나'.repeat(120),'본편'])assert.equal(customerFileName(long,{...subtitle,label}),downloadName(long,{...subtitle,label}));
+  const translations=withTranslation(withTranslation({},{key:'project:title',source:row.title,max:160,text:'Moonlight Barley Cream 50ml',locale:'en'}),{key:'version:v-sub:label',source:subtitle.label,max:120,text:'Korean subtitles 9:16',locale:'en'}),english={...row,studio:{translations}};
+  assert.equal(customerFileName(english,subtitle,'en'),'Moonlight Barley Cream 50ml_Korean subtitles 9x16.srt');
+  assert.equal(customerFileName(english,subtitle,'en'),downloadName({title:'Moonlight Barley Cream 50ml'},{...subtitle,label:'Korean subtitles 9:16'}));
+  assert.equal(customerFileName(english,{...subtitle,label:'새로 고친 자막'},'en'),'Moonlight Barley Cream 50ml_새로 고친 자막.srt','원문이 바뀌어 낡은 번역은 쓰지 않는다');
+  const cut=customerFileName({title:'가'.repeat(39)+'😀'},{...subtitle,label:'나'.repeat(79)+'😀 자막'});assert.equal(cut,'가'.repeat(39)+'_'+'나'.repeat(79)+'.srt');assert.doesNotThrow(()=>encodeURIComponent(cut),'긴 이름을 자르다 이모지가 반으로 갈려도 머리글에 실을 수 있다');
 });
 
 test('P2-12 직원 화면의 받은 자료 그림은 칸 안에 통째로 담는다(로고를 자르지 않는다)',()=>{
@@ -181,7 +214,7 @@ test('P1-3 숫자 볼 날: 진행 중인 판매 추적에는 손님 방에 그�
   const form=id=>desk.split('data-addon-card="').find(part=>part.startsWith(id))||'';
   assert.match(form('r-sales-tracking'),/<input type="date" name="checkDate" value="2027-01-07">/);assert.match(form('r-sales-tracking'),/data-addon-check>다음에 숫자 볼 날 2027-01-07/);
   assert.match(form('r-monthly-hooks'),/<input type="date" name="checkDate" value="">/);
-  assert.doesNotMatch(form('r-detail-boost'),/name="checkDate"/);
+  assert.match(form('r-detail-boost'),/name="staffNote"/,'상세페이지 보강 카드가 실제로 있다');assert.doesNotMatch(form('r-detail-boost'),/name="checkDate"/);
   assert.match(read('app.mjs'),/\.\.\.\(checkDate\?\{checkDate\}:\{\}\)/,'비운 칸은 보내지 않아(서버가 한 달 뒤로 잡는다)');
 });
 
@@ -220,10 +253,11 @@ test('두 번째 납품: 새 파일이 맨 위에 있고 앞 파일은 접혀 �
   // 「나눈 말」에서 앞 파일을 열었을 때: 완성본을 받으라고도, 수령을 확인하라고도 하지 않는다.
   const back=projectView(state(twice,{tab:'review',versionId:'f1'})),backGets=part(back,'<section class="sx-gets"','</section>');
   assert.match(back,/지금 보고 계신 판은 수정 전이에요\./);assert.doesNotMatch(back,/완성본을 받으세요|data-action="confirm-delivery"/);assert.match(back,/data-state="watch"/);
-  assert.match(back,/data-action="version-pick" data-id="g1"><span>최종본 보기/);assert.deepEqual(picks(back),['v1','f1','v2','g1','g2']);assert.match(backGets,/<details class="sx-pay-more sx-gets-old" data-gets-old open>/);
-  // 고친 시안을 보는 중이라 새 최종본이 아직 없으면 앞 파일을 열어도 최신 시안으로 데려가고, 그 파일은 받을 수 있게 펼쳐 둔다.
+  assert.match(back,/data-action="version-pick" data-id="g1"><span>최종본 보기/);assert.deepEqual(picks(back),['v1','v2','g1','g2'],'앞 파일을 열어도 같은 이름의 단추가 두 개 서지 않는다(재검수 GC6)');assert.match(backGets,/<details class="sx-pay-more sx-gets-old" data-gets-old open>/);
+  // 고친 시안을 보는 중이라 새 최종본이 아직 없으면 앞 파일을 열어도 최신 시안으로 데려가고, 그 파일은 「이전 파일」로 펼쳐 둔다. 지금 납품인 것처럼 맨 위에 두거나 수령 확인을 켜지 않는다(재검수 GC5).
   const waiting=delivered({stage:'review',closeout:null,versions:[...bundle(),video('v2','3차 시안','preview')]}),oldOpen=projectView(state(waiting,{tab:'review',versionId:'f1'}));
-  assert.match(oldOpen,/지금 보고 계신 판은 수정 전이에요\./);assert.match(oldOpen,/data-action="latest-version"/);assert.doesNotMatch(oldOpen,/data-gets-old/);assert.match(part(oldOpen,'<section class="sx-gets"','</section>'),/media\/f1"/);
+  assert.match(oldOpen,/지금 보고 계신 판은 수정 전이에요\./);assert.match(oldOpen,/data-action="latest-version"/);
+  const oldGets=part(oldOpen,'<section class="sx-gets"','</section>');assert.match(oldGets,/<details class="sx-pay-more sx-gets-old" data-gets-old open><summary[^>]*>이전 파일 4개<\/summary>/);assert.match(oldGets.slice(oldGets.indexOf('<details')),/media\/f1"/);assert.doesNotMatch(oldGets.slice(0,oldGets.indexOf('<details')),/media\//);assert.doesNotMatch(oldGets,/data-get[> ]/);
   assert.deepEqual(picks(projectView(state(waiting,{tab:'review'}))),['v1','v2']);
   // 한 번만 납품한 방은 지금과 같다: 접힌 줄이 없고 모든 최종본이 판 고르기에 있다.
   const once=projectView(state(delivered(),{tab:'review'}));assert.doesNotMatch(once,/data-gets-old/);assert.deepEqual(picks(once),['v1','f1','f2','f3','f4']);
@@ -242,7 +276,7 @@ test('GA5 직원 올리기 양식: 약속한 파일이 여럿인 상품은 승�
     const later=form(pkg,bundle());assert.ok(!closed(later),pkg+': 그 시안의 납품 뒤에는 더 줄 파일을 바로 올린다');assert.match(later,/<option value="final">최종 납품 파일<\/option>/);assert.doesNotMatch(later,link);
     const again=form(pkg,[...bundle(),video('v2','3차 시안','preview',{approvedAt:at})]);assert.ok(closed(again),pkg+': 고친 시안을 다시 승인하면 그 시안의 납품부터 보낸다');assert.match(again,link,pkg);
   }
-  for(const pkg of ['corp','']){const html=form(pkg);assert.ok(!closed(html),pkg);assert.doesNotMatch(html,link);}
+  for(const pkg of ['corp','']){const html=form(pkg);assert.match(html,/<option value="final">최종 납품 파일<\/option>/,pkg||'상품 없음');assert.ok(!closed(html),pkg);assert.doesNotMatch(html,link);}
   // 화면의 목록과 서버가 막는 상품이 어긋나지 않는다.
   for(const pkg of ['s15','s30','s60','corp','photo',''])assert.equal(closed(form(pkg)),promisesBundle({studio:{request:{answers:{package:pkg}}}}),pkg||'상품 없음');
 });
@@ -254,4 +288,106 @@ test('손님 방의 마감: 영상이 온 방은 하지 않고 지나온 단계�
   assert.match(folds(making),/<small>글 콘티<\/small><span>(?:다음|쓰는 중)<\/span>/);
   for(const [name,p] of [['시안',review],['납품',delivered()]]){assert.match(folds(p),/<small>의뢰서<\/small>/,name);assert.doesNotMatch(folds(p),/<span>다음<\/span>/,name);}
   assert.match(read('film.css'),/\.sx-done-portfolio \.sx-done-next\{display:flex;flex-wrap:wrap;gap:4px 20px\}/);
+});
+
+// 195 재검수 GC2: 방 첫 화면은 지금 것부터 건다. 앞 납품이나 앞 시안의 재생되는 파일이 링크로만 준 새 것을 밀어내지 않는다.
+test('재검수 GC2 · GC3: 다시 납품한 본편이 링크뿐이거나 새 시안이 링크뿐이어도 방 첫 화면은 새 것을 걸고, 사진을 두 번 납품해도 이번 다섯 장만 건다',()=>{
+  const link=(id,label,kind,extra={})=>({id,kind,label,createdAt:at,url:'https://example.test/'+id,...extra}),stage=html=>html.slice(html.indexOf('data-room-stage'),html.indexOf('class="sx-room-side"'));
+  const twice=delivered({versions:[...bundle(),video('v2','3차 시안','preview',{approvedAt:at}),link('g1','고친 본편','final',{requirementId:'video',approvedPreviewId:'v2',guide:'새 안내예요.'})],closeout:{deliveryKey:'k2',approvedPreviewId:'v2',canConfirm:true,files:[]}});
+  const again=stage(projectView(state(twice)));assert.match(again,/data-version="g1">고친 본편/);assert.match(again,/https:\/\/example\.test\/g1/);assert.doesNotMatch(again,/media\/f\d/,'앞 납품의 영상이 아니다');
+  // 본편 칸을 뒤에 저장한 묶음도 자막 없는 판이나 편집본이 아니라 본편을 건다. 시안 없이 최종본만 올린 옛 프로젝트는 가장 최근에 올린 영상이다.
+  const mixed=delivered({versions:[approved,video('c1','클린','final',{requirementId:'video-clean',approvedPreviewId:'v1'}),video('m1','본편','final',{requirementId:'video',approvedPreviewId:'v1'}),video('e1','편집본','final',{requirementId:'cut15',approvedPreviewId:'v1'})]});assert.match(stage(projectView(state(mixed))),/media\/m1/);
+  const bareFinals=project({approvedAt:at},{stage:'delivered',versions:[video('o1','첫 납품','final'),video('o2','고친 납품','final'),link('o3','사용 안내','final')]});assert.match(stage(projectView(state(bareFinals))),/media\/o2/);
+  // 확인 차례도 같다: 앞 시안이 파일이고 새 시안이 링크여도 새 시안을 건다.
+  const review=project({approvedAt:at},{stage:'review',versions:[video('v1','1차 시안'),link('v2','2차 시안','preview')]}),shown=stage(projectView(state(review)));
+  assert.match(shown,/data-version="v2">2차 시안/);assert.doesNotMatch(shown,/media\/v1/);
+  // 지금 묶음에 열 것이 하나도 없을 때만 앞의 것을 최근 순으로 건다.
+  const bare=delivered({versions:[...bundle(),video('v2','3차 시안','preview',{approvedAt:at}),{id:'g1',kind:'final',label:'비어 있는 줄',createdAt:at,approvedPreviewId:'v2'}]});assert.match(stage(projectView(state(bare))),/media\/f3/);
+  // 사진 상품: 앞 납품 다섯 장과 이번 다섯 장이 함께 걸려 열 장이 완성 사진으로 보이지 않는다.
+  const five=(name,preview)=>Array.from({length:5},(_,i)=>picture(`${name}${i+1}`,`완성 사진 ${i+1}`,{approvedPreviewId:preview})),shot=id=>({...picture(id,id+' 시안'),kind:'preview',approvedPreviewId:undefined,approvedAt:at});
+  const photos=project({approvedAt:at,answers:{package:'photo',name:'오미톡'}},{stage:'delivered',versions:[shot('p1'),...five('a','p1'),shot('p2'),...five('b','p2')],closeout:{deliveryKey:'k2',approvedPreviewId:'p2',canConfirm:true,files:[]}}),wall=stage(projectView(state(photos)));
+  assert.match(wall,/완성 사진 5장/);assert.equal([...wall.matchAll(/media\/b\d/g)].length,5);assert.doesNotMatch(wall,/media\/a\d/);
+  // 시안 없이 최종본만 올린 옛 프로젝트는 올린 사진을 모두 건다.
+  const old=project({approvedAt:at,answers:{package:'photo',name:'오미톡'}},{stage:'delivered',versions:five('a',undefined)});assert.match(stage(projectView(state(old))),/완성 사진 5장/);
+});
+
+// 195 재검수 GB2: 받으신 뒤의 매체별 안내도 이번 납품에 자막 없는 판이 실제로 있는지로 말한다. 파일 이름에 그 말이 없어도, 거꾸로 「제외」라고 적혀 있어도 맞게 말한다.
+test('재검수 GB2: 받으신 뒤 매체별 안내는 자막 없는 판을 실제로 드렸을 때만 클린본을 말한다',()=>{
+  const file=(id,label,requirementId)=>video(id,label,'final',{approvedPreviewId:'v1',requirementId});
+  const done=files=>roomView(roomModel(delivered({versions:[approved,...files],closeout:{deliveryKey:'k1',approvedPreviewId:'v1',receipt:{confirmedAt:at},files:[]}})));
+  assert.match(done([file('f1','본편 9:16','video'),file('f2','편집용 9:16','video-clean')]),/자막 없는 클린본을 넣고/);
+  for(const label of ['본편 9:16 (클린본 제외)','본편 9:16 (클린본 미제공)']){const none=done([file('f1',label,'video')]);assert.match(none,/9:16 세로 파일을 그대로/);assert.doesNotMatch(none,/클린본을 넣고|자막 없는 판은/,label);}
+  // 비율을 모르는 이름은 한 문장으로 말하고, 그 문장도 같은 기준이다.
+  assert.match(done([file('f1','본편','video'),file('f2','편집용','video-clean')]),/자막 없는 판은 상세페이지에 넣거나/);assert.doesNotMatch(done([file('f1','본편 클린본 미제공','video')]),/클린본을 넣고|자막 없는 판은/);
+});
+
+// ── 195 핵심 검수 ──
+const twiceDelivered=(extra={})=>{const day=hour=>`2026-12-${hour}T03:00:00.000Z`,dated=(list,when)=>list.map(v=>({...v,createdAt:day(when)}));return delivered({versions:[...dated(bundle(),'08'),...dated([video('v2','3차 시안','preview',{approvedAt:day(10)})],'09'),...dated([video('g1','30초 본편 9:16','final',{guide:'새 안내예요.',approvedPreviewId:'v2'}),video('g2','30초 본편 자막 없는 판','final',{guide:'새 안내예요.',approvedPreviewId:'v2'})],'10')],closeout:{deliveryKey:'k2',approvedPreviewId:'v2',canConfirm:true,files:[]},...extra});};
+const part=(html,from,to)=>{const start=html.indexOf(from);return start<0?'':html.slice(start,html.indexOf(to,start));};
+
+test('핵심 검수 GB2: 옛 프로젝트의 납품 방도 다시 납품하면 새 파일만 위에 두고 앞 파일은 접으며, 오른쪽에는 새 본편을 건다',()=>{
+  const old=p=>({...p,requestFlow:false,studio:{...p.studio,request:undefined}}),room=p=>projectView(state(old(p),{tab:'history'}));
+  const html=room(twiceDelivered()),folded=part(html,'<details','</details>'),now=html.slice(0,html.indexOf('<details'));
+  assert.match(html,/data-state="deliver"/);assert.match(html,/<h1 class="sx-display">완성본을 받으세요<\/h1>/);
+  assert.match(now,/media\/g1"/);assert.match(now,/media\/g2"/);assert.doesNotMatch(now,/media\/f\d/,'맨 위에는 새 묶음만');
+  assert.match(folded,/^<details class="sx-pay-more sx-gets-old" data-gets-old><summary[^>]*>이전 파일 4개<\/summary>/);for(const id of ['f1','f2','f3','f4'])assert.match(folded,new RegExp(`media/${id}"`));
+  assert.doesNotMatch(folded,/is-solid/,'앞 파일의 단추는 새 파일의 단추보다 앞서 보이지 않는다');assert.equal(count(now,'is-solid download'),2);
+  assert.match(html,/<video class="sx-q-fill" src="[^"]*\/media\/g1"/);assert.equal(count(html,'새 안내예요.'),1,'같은 안내는 한 번');
+  // 고친 시안의 최종본을 기다리는 동안: 받으시라고 하지 않고, 앞 파일은 펼쳐 둔다.
+  const waiting=room(delivered({stage:'review',closeout:null,versions:[...bundle(),video('v2','3차 시안','preview')]}));
+  assert.match(waiting,/최종 파일이 준비되면 여기에 올라와요/);assert.match(waiting,/<details class="sx-pay-more sx-gets-old" data-gets-old open>/);assert.doesNotMatch(waiting,/data-final/);
+  // 한 번만 납품한 방은 접힌 줄이 없다.
+  const once=room(delivered());assert.doesNotMatch(once,/data-gets-old/);assert.match(once,/media\/f1"/);
+});
+
+test('핵심 검수 GB3: 사진 상품의 방에서 누르는 「사진 보기」는 걸려 있는 그 사진을 연다(링크로 준 파일이 먼저 있어도)',()=>{
+  const link={id:'l1',kind:'final',label:'원본 폴더',createdAt:at,url:'https://example.test/folder',approvedPreviewId:'v1'},first={...picture('v1','1차 사진'),kind:'preview',approvedPreviewId:undefined,approvedAt:at};
+  const room=finals=>projectView(state(project({approvedAt:at,answers:{package:'photo',name:'오미톡'}},{stage:'delivered',versions:[first,...finals],closeout:{deliveryKey:'k1',approvedPreviewId:'v1',canConfirm:true,files:[]}})));
+  const play=html=>html.match(/<button type="button" class="sx-room-play"[^>]*>/)?.[0];
+  assert.equal(play(room([link,picture('p1','완성 사진 1')])),'<button type="button" class="sx-room-play" data-room-go="review" data-version="p1">');
+  const many=room([link,picture('p1','완성 사진 1'),picture('p2','완성 사진 2')]);assert.equal(play(many),'<button type="button" class="sx-room-play" data-room-go="review" data-version="p1">');assert.match(many,/완성 사진 2장/);
+});
+
+test('핵심 검수 GB4: 「나눈 말」의 「지금 화면」은 지금 보는 파일과 같은 묶음의 줄에만 붙고, 다른 납품의 줄은 「열기」다',()=>{
+  const rows=versionId=>Object.fromEntries([...projectView(state(twiceDelivered(),{tab:'review',versionId,journalAll:true})).matchAll(/<li class="sx-j-row[^>]*data-journal-id="v:([a-z]\d)"[^>]*>([\s\S]*?)<\/li>/g)].map(([,id,body])=>[id,/sx-j-here/.test(body)?'지금 화면':/data-journal-go="review" data-version="[^"]+"/.test(body)?'열기':'']));
+  const old={f1:'열기',f2:'열기',f3:'열기',f4:'열기'},here={f1:'지금 화면',f2:'지금 화면',f3:'지금 화면',f4:'지금 화면'};
+  assert.deepEqual(rows(''),{v1:'열기',...old,v2:'열기',g1:'지금 화면',g2:'지금 화면'});
+  assert.deepEqual(rows('f1'),{v1:'열기',...here,v2:'열기',g1:'열기',g2:'열기'},'앞 파일을 보는 동안 새 최종본으로 갈 길이 있다');
+});
+
+test('핵심 검수 GB7 · GB8: 펼친 추가 서비스는 방이 고른 차례로 서고, 안내가 같은 파일만 모아 그 글을 한 번 쓴다',()=>{
+  const order=card=>[...card.split('data-addon-more')[0].matchAll(/data-addon="([^"]+)"/g)].map(hit=>hit[1]),abroad=roomModel(delivered({studio:{request:{...delivered().studio.request,answers:{...delivered().studio.request.answers,targetMarket:['US']}}}}));
+  assert.deepEqual(abroad.addonPicks,['sales-tracking','global-localization-pack','detail-boost']);assert.deepEqual(order(addonsCard(abroad)),abroad.addonPicks,'해외로 내보내는 의뢰의 다국어 팩이 둘째 칸에 선다');
+  const asked=addonsCard({...abroad,addons:[{id:'r1',addonId:'cs-sticker-pack',name:'스티커',status:'sent',at,trail:[]}]}).split('data-addon-more')[0];assert.deepEqual(order(asked),abroad.addonPicks);assert.ok(asked.indexOf(ADDON_CATALOG.find(item=>item.id==='cs-sticker-pack').name)>asked.lastIndexOf('data-addon="detail-boost"'),'요청한 서비스는 그 뒤에');
+  // 본편 두 판은 같은 안내, 썸네일만 다른 안내: 같은 글을 두 번 쓰지 않고 다른 글도 빠지지 않는다.
+  const versions=[approved,video('f1','본편','final',{guide:GUIDE,approvedPreviewId:'v1'}),picture('f2','썸네일',{guide:'첫 화면에 쓰세요.'}),video('f3','자막 없는 판','final',{guide:GUIDE,approvedPreviewId:'v1'})],mixed=delivered({versions});
+  assert.deepEqual(guideParts(versions.slice(1)).map(({guide,files})=>[guide,files.map(v=>v.id)]),[[GUIDE,['f1','f3']],['',['f2']]]);
+  const files=versions.slice(1).map(v=>({id:v.id,label:v.label,guide:v.guide}));
+  for(const [name,html] of [['납품 칸',part(projectView(state(mixed,{tab:'review'})),'<section class="sx-gets"','</section>')],['수령 확인 창',dialogContent('delivery-confirm',{deliveryKey:'k1',revision:9,files})]]){assert.equal(count(html,GUIDE),1,name);assert.equal(count(html,'첫 화면에 쓰세요.'),1,name);assert.equal(count(html,'data-deliver-guide'),1,name);}
+});
+
+test('핵심 검수 GB9: 최종본이 있으면 단계 이름이 아니라 지금 시안의 최종본이 왔는지로 방의 차례를 정하고, 손님 방과 서버의 판정이 같다',()=>{
+  const made={approvedAt:at,rounds:[{round:1,kind:'script',oneLine:'한 문장',scenes:[],sentAt:at,approvedAt:at},{round:2,kind:'images',oneLine:'한 문장',scenes:[],sentAt:at,approvedAt:at}]},fresh=video('v2','3차 시안','preview');
+  for(const [name,stage,versions,want] of [
+    ['납품','delivered',bundle(),'deliver'],['최종본이 왔는데 단계 이름이 늦은 때','producing',bundle(),'deliver'],
+    ['단계 이름은 납품인데 새 시안이 온 때','delivered',[...bundle(),fresh],'review'],['그 시안을 승인한 때','delivered',[...bundle(),{...fresh,approvedAt:at}],'review'],
+    ['최종본 기록이 없는 옛 납품','delivered',[],'deliver'],
+  ]){const p=project(made,{stage,versions});assert.deepEqual([roomState(p),roomStateOf(p),roomModel(p).state],[want,want,want],name);}
+  // 방에 걸리는 그림도 같은 판정이다.
+  const stage=html=>part(html,'data-room-stage','class="sx-room-side"');
+  assert.match(stage(projectView(state(project(made,{stage:'producing',versions:bundle()})))),/media\/f1/);assert.match(stage(projectView(state(project(made,{stage:'delivered',versions:[...bundle(),fresh]})))),/media\/v2/);
+});
+
+test('방에서 본편이나 최신 시안을 열면 그 판을 적어 두지 않는다: 뒤에 새 시안이 오면 단계 줄이 새 시안을 연다',()=>{
+  assert.match(read('app.mjs'),/if\(versionId\)s\.versionId=versionId===\(mainFinal\(s\.project\)\|\|latestPreview\(\)\)\?\.id\?'':versionId;/);
+  // 적어 둔 판이 없으면 영상 화면은 늘 지금 것(지금 납품의 본편, 없으면 최신 시안)을 연다.
+  const shown=p=>projectView(state(p,{tab:'review'})).match(/<video id="review-video"[^>]*data-version="([^"]+)"/)?.[1];
+  assert.equal(shown(delivered({stage:'review',closeout:null,versions:[approved]})),'v1');assert.equal(shown(delivered({stage:'review',closeout:null,versions:[approved,video('v2','3차 시안','preview')]})),'v2');assert.equal(shown(twiceDelivered()),'g1');
+});
+
+test('납품 메일이 누르라고 하는 단추는 방에 실제로 있는 단추다(한국어와 영어)',async()=>{
+  const row={...delivered(),studio:{...delivered().studio,request:{...delivered().studio.request,answers:{...delivered().studio.request.answers,contactName:'김손님',email:'client@example.com'}}}};
+  const button=()=>projectView(state(delivered(),{tab:'review'})).match(/data-action="confirm-delivery"><span>([^<]+)<\/span>/)?.[1],next=(moment,loc)=>pulseMailCompose(row,moment,loc,{versionId:'f1'}).body.split('\n').find(line=>/^(?:다음 할 일|Next)/.test(line));
+  assert.equal(button(),'파일과 안내 확인했어요');for(const moment of ['final_ready','receipt_nudge'])assert.ok(next(moment,'ko').includes(`「${button()}」`),moment+': '+next(moment,'ko'));
+  try{await setLocale('en');const label=button();assert.doesNotMatch(label,/[가-힣]/);for(const moment of ['final_ready','receipt_nudge'])assert.ok(next(moment,'en').includes(`“${label}”`),moment+': '+next(moment,'en'));}finally{await setLocale('ko');}
 });

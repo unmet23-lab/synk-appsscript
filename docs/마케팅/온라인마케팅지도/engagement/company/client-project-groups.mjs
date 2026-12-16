@@ -1,6 +1,6 @@
 const activeGroups=new Set(['reply','review','next','waiting']);
 const finishedStatuses=new Set(['done','complete','completed','archived']);
-const kindOrder=new Map(['client_kickoff','client_changes','feedback','scene_request','support','follow_up','client_schedule','client_delivery_check','delivery','delivery_receipt','client_closeout'].map((kind,index)=>[kind,index]));
+const kindOrder=new Map(['client_kickoff','client_changes','feedback','scene_request','support','client_request','client_addon','follow_up','client_schedule','client_delivery_check','delivery','delivery_receipt','client_closeout'].map((kind,index)=>[kind,index]));
 const urgencyOrder={overdue:0,today:1,upcoming:2,undated:3,waiting:4};
 const compareText=(a,b)=>a<b?-1:a>b?1:0;
 
@@ -10,6 +10,8 @@ function validDate(value){
   return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===value?value:'';
 }
 const customerWaiting=item=>item.status==='waiting_customer'||item.kind==='customer_review';
+// 기다리는 일 셋: 고객 차례, 검토자 차례(status review), 날이 되거나 제작 자리가 나야 움직이는 일(다음에 숫자 볼 날 · 자리 대기).
+const reviewerWaiting=item=>!customerWaiting(item)&&item.status==='review';
 const actionable=item=>['reply','review','next'].includes(item.group)&&!customerWaiting(item);
 function urgency(item,today){
   if(!actionable(item))return 'waiting';
@@ -25,7 +27,7 @@ function compareItems(a,b,today){
 function reasonFor(primary,groupUrgency,counts){
   if(!primary){
     const waiting=[counts.customerWaiting?`고객 차례 ${counts.customerWaiting}건`:'',counts.staffWaiting?`검토자 차례 ${counts.staffWaiting}건`:''].filter(Boolean).join(' · ');
-    return `${waiting}을 기다리고 있어요. 지금 내가 할 일은 없어요.`;
+    return `${waiting?waiting+'을 기다리고 있어요. ':''}${counts.laterWaiting?`때가 되면 할 일이 ${counts.laterWaiting}건 있어요. `:''}지금 내가 할 일은 없어요.`;
   }
   const due=validDate(primary.dueDate),turn=primary.group==='review'?'내 검토 차례':'내 차례';
   if(groupUrgency==='overdue')return `${due} 기한이 지났고 ${turn}예요.`;
@@ -50,8 +52,8 @@ export function buildClientProjectGroups(items,{today=new Date(Date.now()+9*60*6
     const sortedItems=sourceItems.slice().sort((a,b)=>compareItems(a,b,today));
     const primary=sortedItems.find(actionable)||null;
     const waiting=sortedItems.filter(item=>!actionable(item));
-    const customerCount=waiting.filter(customerWaiting).length;
-    const counts={total:sortedItems.length,actionable:sortedItems.length-waiting.length,waiting:waiting.length,customerWaiting:customerCount,staffWaiting:waiting.length-customerCount};
+    const customerCount=waiting.filter(customerWaiting).length,staffCount=waiting.filter(reviewerWaiting).length;
+    const counts={total:sortedItems.length,actionable:sortedItems.length-waiting.length,waiting:waiting.length,customerWaiting:customerCount,staffWaiting:staffCount,laterWaiting:waiting.length-customerCount-staffCount};
     const groupUrgency=primary?urgency(primary,today):'waiting';
     const first=primary||sortedItems[0];
     groups.push({projectId,projectTitle:first.projectTitle||'',href:'/?'+new URLSearchParams({tab:'workroom',section:'clients',project:projectId}),primary,reason:reasonFor(primary,groupUrgency,counts),urgency:groupUrgency,dueDate:primary?validDate(primary.dueDate):'',counts,items:sortedItems});
