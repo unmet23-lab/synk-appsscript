@@ -33,7 +33,7 @@ export function createOssView(host, send, doc = host.ownerDocument) {
   const body = el('div', 'oss'), liveEl = el('p', 'oss-live sr');
   body.tabIndex = -1;
   /* 안내와 거절 말을 보이는 자리. 읽어 주기는 liveEl이 하고 이 자리는 눈으로만 본다(Fable F1) */
-  const liveSpot = () => { const p = el('p', 'oss-tell'); p.dataset.ossLive = ''; p.setAttribute('aria-hidden', 'true'); p.hidden = true; return p; };
+  const liveSpot = (near = false) => { const p = el('p', 'oss-tell'); p.dataset.ossLive = near ? 'near' : ''; p.setAttribute('aria-hidden', 'true'); p.hidden = true; return p; };
   liveEl.setAttribute('role', 'status'); liveEl.setAttribute('aria-live', 'polite');
   let cur = null, lastSig = '', focusCurrent = false;
   // 화면 글의 부서 이름. 이름을 바꾼 부서도 이 화면을 쓴다(Fable 최종 F1, oss-used-screen)
@@ -198,9 +198,12 @@ export function createOssView(host, send, doc = host.ownerDocument) {
       if (c.planned) { const d = el('span', 'oss-done'); const m = el('span', 'oss-mini'); m.setAttribute('aria-hidden', 'true'); d.append(m, doc.createTextNode(`${deptOf(cur)}에 계획을 맡겼습니다 · 업무 카드에서 봅니다`)); acts.append(d); }
       else if (c.plan === 'ok') acts.append(kbd(btn(`${deptOf(cur)}에 계획 맡기기`, 'oss-plan-open', c.id, 'oss-pill'), 'P'));
       else acts.append(el('span', 'oss-why-not', c.planWhy));
-      if (c.url) { const a = el('a', 'oss-ghost', '원문 열기 ›'); a.href = c.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; acts.append(a); }
+      // 원문은 링크가 아니라 단추다. 앱 창은 SYNK 주소만 열어, 본체가 GitHub · 허깅페이스 페이지인지 보고 기본 브라우저로 연다
+      if (c.canOpen) { const b = btn('원문 열기', 'oss-open', c.id, 'oss-ghost', !!cur?.busy); b.append(el('span', 'oss-ch', '›')); acts.append(b); }
       acts.append(kbd(btn('관심 없음', 'oss-hide', c.id, 'oss-link'), 'X'));
       sec.append(acts);
+      // 원문 열기의 결과는 누른 단추 줄 바로 아래에 보인다(장면의 liveAt이 이 카드일 때만)
+      if (cur?.liveAt === c.id) sec.append(liveSpot(true));
     }
     if (c.quote) { const slip = el('div', 'oss-slip'); slip.append(el('q', '', c.quote), el('div', 'oss-said', '이 구절이 README에 있습니다')); sec.append(slip); }
     else sec.append(el('div', 'oss-slip none', '가볍게 단계는 README를 읽지 않았습니다.'));
@@ -308,10 +311,11 @@ export function createOssView(host, send, doc = host.ownerDocument) {
     if (wasIn && !host.contains(doc.activeElement)) (host.querySelector('.oss-item[aria-current="true"]') || host.querySelector('[data-oss-head]'))?.focus();
     focusCurrent = false;
   }
-  // 보이는 자리는 맨 나중 것 하나에만 쓴다. 맡기기 칸이 열려 있으면 칸 안, 아니면 화면의 자리다
+  // 보이는 자리는 하나에만 쓴다. 원문을 연 카드의 자리(near)가 있으면 그곳, 아니면 맨 나중 것(맡기기 칸이 열려 있으면 칸 안, 아니면 화면의 자리)이다
   function showLive(text) {
     const spots = [...host.querySelectorAll('[data-oss-live]')];
-    spots.forEach((p, i) => { const t = i === spots.length - 1 ? text || '' : ''; if (p.textContent !== t) p.textContent = t; p.hidden = !t; });
+    const at = spots.find(p => p.dataset.ossLive === 'near') || spots[spots.length - 1];
+    spots.forEach(p => { const t = p === at ? text || '' : ''; if (p.textContent !== t) p.textContent = t; p.hidden = !t; });
   }
   const keyOf = n => {
     if (n.dataset?.ossHead != null) return '[data-oss-head]';

@@ -10,12 +10,15 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {extractProfile} = require('./bizplan-profile-extractor.cjs');
 const {createMarketDemand, sourceForGap} = require('./office-feature-market-demand.cjs');
+const {PAGE_ORIGIN} = require('./office-market-demand-reader.cjs');
 
 const id = 'market-demand';
 const fail = code => Object.assign(new Error(code), {code});
 const running = new Set();
 const COUNTRY_TEXT = /^[\p{L}\p{N} .'-]{2,64}$/u;
 const SLOT_KEYS = ['placeholder', 'field', 'n', 'country', 'seriesId', 'kind', 'year', 'value', 'unit', 'label', 'startYear', 'displayDecimals'];
+/* 원문 열기(12-16)가 열어도 되는 곳: 조사 어댑터(office-market-demand-reader.cjs)가 출처로 적는 세계은행 지표 페이지의 사이트뿐이다 */
+const OPEN_SOURCES = Object.freeze([PAGE_ORIGIN + '/']);
 
 /* 같은 회원의 사업계획서 읽기 가운데 가장 최근 것을 프로필로 바꾼다(P1-4).
    첫 부서에서 멈추지 않고 모든 부서의 사업계획서 판을 읽어, 분석 시각(read.analyzedAt · read.updatedAt · read.at)이 가장 늦은 유효한 읽기를 고른다.
@@ -158,6 +161,23 @@ async function act(ctx) {
     try { attachment = sourceForGap(snap, {...slot, member: ctx.member, revision: snap.revision}); }
     catch (e) { if (e.code !== 'SNAPSHOT_INVALID') throw e; }
     return {ok: true, revision: snap.revision, attachment};
+  }
+  /* 원문 열기(12-16): 화면은 조사 회차 · 나라 · 지표 번호와 산식의 몇째 원문인지(operand)만 보낸다.
+     주소는 본체가 저장된 최신 조사에서 그 줄의 출처를 다시 꺼내고, 세계은행 지표 페이지일 때만 기본 브라우저로 넘긴다.
+     그사이 다시 조사해 회차가 바뀌었으면 열지 않는다 */
+  if (action === 'open') {
+    only(a, ['revision', 'country', 'seriesId', 'operand']);
+    if (!Number.isSafeInteger(a.revision) || a.revision < 1 || typeof a.country !== 'string' || !/^[A-Z]{2}$/.test(a.country) ||
+        typeof a.seriesId !== 'string' || !/^[a-z0-9_-]{1,48}$/.test(a.seriesId) ||
+        (a.operand !== undefined && (!Number.isSafeInteger(a.operand) || a.operand < 0 || a.operand > 99))) throw fail('VALUE');
+    if (typeof ctx.openNotice !== 'function') return {ok: false, code: 'NOT_AVAILABLE'};
+    const snap = await engineOf(ctx).latest({member: ctx.member, current: ctx.current});
+    const row = snap?.revision === a.revision ? snap.rows.find(r => r.country === a.country && r.seriesId === a.seriesId) : null;
+    const url = a.operand === undefined ? row?.evidence?.sourceUrl : row?.evidence?.calculation?.operands?.[a.operand]?.sourceUrl;
+    if (typeof url !== 'string' || !url) return {ok: false, code: 'NOT_FOUND'};
+    try { await ctx.openNotice(url, OPEN_SOURCES); }
+    catch (e) { return {ok: false, code: e?.code === 'BLOCKED' ? 'OFF_SOURCE' : 'OPEN_FAILED'}; }
+    return {ok: true};
   }
   throw fail('VALUE');
 }

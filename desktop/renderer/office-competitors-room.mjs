@@ -3,6 +3,7 @@
    한 번에 한 동작만 보낸다. 방을 닫거나 계정이 바뀌면 늦게 온 답을 버린다(오픈소스 방과 같은 틀). DOM이 없다 */
 import { COMPETITORS_FEATURE, cmpChangeItems, cmpCodeSay, cmpCycleOf, cmpHeadline, cmpLevels, cmpSchedule, cmpShopItems, cmpWhen, competitorsStage, particle, places } from './office-competitors-model.mjs';
 import { safeCall } from './office-feature-kit.mjs';
+import { LINK_WAIT_SAY } from './source-link-model.mjs';
 
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const uuid = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : '00000000-0000-4000-8000-' + String(Date.now()).padStart(12, '0').slice(-12));
@@ -11,7 +12,7 @@ const OWNER = /^[a-z0-9_-]{1,64}$/i;
 
 export function createCompetitorsRoom({ api = null, changed = () => {}, hidden = () => false, makeId = uuid, setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout } = {}) {
   const fresh = () => ({ departmentId: null, snap: null, busy: null, live: '', tab: 'changed', cur: null, settings: false, cycle: null, dayWant: null, daysWant: null, hourWant: null, levelWant: null,
-    plan: null, draft: null, seenSent: null, fieldSeq: 0, focusCurrent: false, misses: 0, stale: false, savedSchedule: null });
+    plan: null, draft: null, seenSent: null, fieldSeq: 0, focusCurrent: false, misses: 0, stale: false, savedSchedule: null, near: null, opening: '' });
   // gen: 방을 열고 닫을 때마다 오른다. reqSeq: 보낸 동작마다 오른다. 늦게 온 답은 지금 세대 · 지금 요청일 때만 화면을 바꾼다(B2-P1-5)
   // draftSeq: 대응 초안을 열거나 다른 항목으로 옮길 때마다 오른다. 늦게 온 앞 항목의 초안 답이 지금 항목의 초안을 덮거나 닫지 않는다(R2B2-P1-3)
   let st = fresh(), gen = 0, timer = null, loadSeq = 0, reqSeq = 0, draftSeq = 0;
@@ -46,10 +47,16 @@ export function createCompetitorsRoom({ api = null, changed = () => {}, hidden =
     if ((next.reads?.[0] ?? null) !== before || (next.read?.readAt ?? null) !== beforeAt) { st.cur = null; st.draft = null; }
     changed();
   }
-  async function act(action, args = {}, okText = '') {
-    if (st.busy) { st.live = '앞의 일을 하는 중입니다.'; changed(); return null; }
+  /* near: 결과를 그 줄 바로 아래에 보일 단추(동작|번호). 원문 열기(open)는 기록을 바꾸지 않아 장면의 busy에 싣지 않는다.
+     화면이 다시 지어지지 않아 누른 단추의 초점과 보던 자리가 그대로다. 같은 열기를 거듭 누르면 앞의 답을 기다린다 */
+  async function act(action, args = {}, okText = '', near = '') {
+    if (st.busy) {
+      // 원문을 여는 중에 같은 원문을 거듭 누르면 앞의 답을 기다린다. 다른 원문은 보내지 않고 그 줄에 기다려 달라는 글을 둔다(Fable 다시 검수 FA1)
+      if (st.busy === 'open' && action === 'open') { if (near && near !== st.opening) { st.live = LINK_WAIT_SAY; st.near = { at: near, text: st.live }; changed(); } return null; }
+      st.live = '앞의 일을 하는 중입니다.'; changed(); return null;
+    }
     const my = gen, dept = st.departmentId, seq = ++reqSeq;
-    st.busy = action; st.live = ''; changed();
+    st.busy = action; st.opening = action === 'open' ? near : ''; st.live = ''; changed();
     const res = await call('featureAction', COMPETITORS_FEATURE, dept, action, args);
     if (my !== gen || st.departmentId !== dept) return null;
     if (refused(res)) { refuse(res.code); return res; }
@@ -58,9 +65,10 @@ export function createCompetitorsRoom({ api = null, changed = () => {}, hidden =
       st.stale = true;
       st.savedSchedule = { on: args.on, intervalDays: action === 'weekly' ? 7 : args.intervalDays, hour: args.hour, ...(args.day === undefined ? {} : { day: args.day }) };
     }
-    st.busy = null;
+    st.busy = null; st.opening = '';
     if (!res || res.ok === false) st.live = cmpCodeSay(res?.code);
     else if (okText) st.live = typeof okText === 'function' ? okText(res) : okText;
+    st.near = near && st.live ? { at: near, text: st.live } : null;
     await load();
     if (my !== gen || st.departmentId !== dept || seq !== reqSeq) return null;
     return res || { ok: false };
@@ -228,6 +236,18 @@ export function createCompetitorsRoom({ api = null, changed = () => {}, hidden =
           if (okNow(res, my) && typeof res.text === 'string' && cmpChangeItems(st.snap).some(i => i.key === it.key)) { st.draft = { key: it.key, text: res.text.slice(0, 2000) }; st.fieldSeq += 1; changed(); }
           return true;
         }
+        // 원문 열기: 읽기 번호와 바뀐 것의 차례, 또는 가게와 페이지 번호만 보낸다. 주소는 본체가 목록과 읽기 기록에서 다시 찾아
+        // 등록한 가게 페이지의 사이트일 때만 기본 브라우저로 연다(notice-link.cjs)
+        case 'cmp-open': {
+          const it = cmpChangeItems(st.snap).find(i => i.key === arg), ref = st.snap?.reads?.[0];
+          if (it?.canOpen && ref) await act('open', { ref, index: it.index }, '원문을 브라우저에서 열었습니다.', 'cmp-open|' + arg);
+          return true;
+        }
+        case 'cmp-open-page': {
+          const [owner, page] = arg.split('|');
+          if (OWNER.test(owner || '') && OWNER.test(page || '')) await act('open', { owner, page }, '원문을 브라우저에서 열었습니다.', 'cmp-open-page|' + arg);
+          return true;
+        }
         case 'cmp-respond-close': st.draft = null; draftSeq += 1; changed(); return true;
         case 'cmp-respond-send': {
           if (!st.draft) return true;
@@ -246,7 +266,7 @@ export function createCompetitorsRoom({ api = null, changed = () => {}, hidden =
     /* 장면. task는 이 부서의 가장 새 경쟁사 업무 */
     scene(task, { deptName = '' } = {}) {
       const s = latest();
-      const base = { kind: COMPETITORS_FEATURE, departmentId: st.departmentId, deptName, busy: st.busy, live: st.live, fieldSeq: st.fieldSeq };
+      const base = { kind: COMPETITORS_FEATURE, departmentId: st.departmentId, deptName, busy: st.busy === 'open' ? null : st.busy, live: st.live, liveAt: st.live && st.near?.text === st.live ? st.near.at : '', fieldSeq: st.fieldSeq };
       const focusCurrent = st.focusCurrent; st.focusCurrent = false;
       if (!s) { schedule(false); return { ...base, stage: 'loading', say: ['읽는 중입니다.', ''] }; }
       if (s.ok === false) { schedule(false); return { ...base, stage: 'error', say: ['경쟁사 화면을 읽지 못했습니다.', '잠시 뒤 다시 열어 주세요.'] }; }

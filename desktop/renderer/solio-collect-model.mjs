@@ -3,8 +3,9 @@
    내 AI 세팅 정본 방 아래 구역을 짓는다. 글은 여기서 짓고, 보기(solio-design-view.mjs)는 그리기와 본체 부르기만 한다.
    엔진 판은 각 엔진 화면 모델(공모전, 경쟁사, 시장 수요)을 그대로 다시 쓴다 */
 import { contestItems } from './office-contests-model.mjs';
-import { cmpChangeItems } from './office-competitors-model.mjs';
-import { marketGroups, MARKET_COUNTRIES } from './office-market-demand-model.mjs';
+import { cmpChangeItems, CMP_CODE_SAY } from './office-competitors-model.mjs';
+import { marketGroups, marketOpenArgs, MARKET_CODE_SAY, MARKET_COUNTRIES } from './office-market-demand-model.mjs';
+import { ossOpenable, OSS_CODE_SAY } from './office-oss-model.mjs';
 import { clockWords } from './solio-today-schedule.mjs';
 import { countWord } from './office-model.mjs';
 import { SOLIO_SEAT, COLLECT_NAME } from './solio-places.mjs';
@@ -49,6 +50,9 @@ export const COLLECT_TEXT = Object.freeze({
   // 공고 원문 열기의 답(본체가 출처 목록의 도메인인지 보고 기본 브라우저로 연다)
   sourceOpened: '공고 원문을 브라우저에서 열었습니다.', sourceOff: '공고 출처 목록에 없는 사이트의 공고라 열지 않았습니다.',
   sourceGone: '그 공고를 찾지 못했습니다. 모은 자료를 다시 불러옵니다.', sourceFailed: '공고 원문을 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
+  // 경쟁사, 시장 수요, 오픈소스 원문 열기의 답(본체가 그 기능이 주소를 얻은 출처의 도메인인지 보고 기본 브라우저로 연다).
+  // 열지 않은 까닭은 그 기능 화면과 같은 글이다(collectSourceSay)
+  openOpened: '원문을 브라우저에서 열었습니다.', openGone: '그 자료를 찾지 못했습니다. 모은 자료를 다시 불러옵니다.', openFailed: '원문을 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
 });
 
 /* 보내는 칸의 이름. 본체가 동의 때 남긴 칸 목록(consent.fields)을 이 이름으로 보인다. 모르는 칸도 숨기지 않는다 */
@@ -138,7 +142,9 @@ export function collectWord(engine, row, now = Date.now()) {
   }
 }
 
-/* 엔진 판에서 의미 있는 것. { items: [{ key, title, line, url }], total, unseen } */
+/* 엔진 판에서 의미 있는 것. { items: [{ key, source, open, title, line, url }], total, unseen }
+   source: 원문을 열 수 있는 줄의 번호(공고는 공고 번호, 경쟁사 m:, 시장 수요 d:, 오픈소스 o:). open: 그 기능의 open에 보낼 번호들(collectOpenArgs).
+   주소(url)는 보내지 않는다. 본체가 자기 기록에서 주소를 다시 꺼낸다 */
 export function collectItems(feature, snap, now = Date.now()) {
   const none = { items: [], total: 0, unseen: false };
   if (!isObj(snap) || snap.ok === false) return none;
@@ -154,18 +160,24 @@ export function collectItems(feature, snap, now = Date.now()) {
       };
     }
     if (feature === 'competitors') {
-      const list = cmpChangeItems(snap);
+      const list = cmpChangeItems(snap), ref = Array.isArray(snap.reads) ? str(snap.reads[0]) : '';
       return {
-        items: list.map(c => ({ key: 'm:' + c.key, title: `${c.shop} ${c.label}`.trim(), line: c.short || c.sentence, url: c.url })),
+        // 바뀐 것의 원문은 읽기 번호와 차례만 보낸다(경쟁사 화면의 원문 열기와 같다)
+        items: list.map(c => {
+          const open = c.canOpen && READ_ID.test(ref) ? { ref, index: c.index } : null;
+          return { key: 'm:' + c.key, source: open ? 'm:' + c.key : '', open, title: `${c.shop} ${c.label}`.trim(), line: c.short || c.sentence, url: c.url };
+        }),
         total: list.length, unseen: Array.isArray(snap.state?.unseen) && snap.state.unseen.length > 0,
       };
     }
     if (feature === 'market-demand') {
-      const groups = marketGroups(snap).filter(g => g.rows.some(r => r.status === 'accepted'));
+      const groups = marketGroups(snap).filter(g => g.rows.some(r => r.status === 'accepted')), revision = snap.latest?.snapshot?.revision;
       return {
         items: groups.map(g => {
           const rows = g.rows.filter(r => r.status === 'accepted');
-          return { key: 'd:' + g.country, title: g.name, line: rows.slice(0, 2).map(r => `${r.kind} ${r.value}${r.unit ? ' ' + r.unit : ''}${r.year ? `(${r.year}년)` : ''}`).join(', '), url: rows[0]?.url || '' };
+          // 원문은 줄에 적은 두 수치 가운데 세계은행 페이지에서 읽은 것의 출처다. 조사 판 번호와 나라, 지표만 보낸다(시장 수요 화면과 같다)
+          const src = rows.slice(0, 2).find(r => r.canOpen), open = src ? marketOpenArgs(src.key, revision) : null;
+          return { key: 'd:' + g.country, source: open ? 'd:' + src.key : '', open, title: g.name, line: rows.slice(0, 2).map(r => `${r.kind} ${r.value}${r.unit ? ' ' + r.unit : ''}${r.year ? `(${r.year}년)` : ''}`).join(', '), url: rows[0]?.url || '' };
         }),
         total: groups.length, unseen: false,
       };
@@ -173,8 +185,13 @@ export function collectItems(feature, snap, now = Date.now()) {
     if (feature === 'oss') {
       const hidden = new Set(Array.isArray(snap.list?.hidden) ? snap.list.hidden : []);
       const fit = (Array.isArray(snap.read?.fit) ? snap.read.fit : []).filter(c => isObj(c) && typeof c.id === 'string' && !hidden.has(c.id) && c.hidden !== true);
+      const readId = str(snap.read?.id);
       return {
-        items: fit.map(c => ({ key: 'o:' + c.id, title: str(c.name) || c.id.replace(/^(?:gh|hf:model|hf:space):/, ''), line: str(c.where) || str(c.reason), url: str(c.url) })),
+        // GitHub와 허깅페이스 카드의 원문은 결과 번호와 카드 번호만 보낸다(오픈소스 화면과 같다)
+        items: fit.map(c => {
+          const open = READ_ID.test(readId) && ossOpenable(str(c.url)) ? { id: readId, repo: c.id } : null;
+          return { key: 'o:' + c.id, source: open ? 'o:' + c.id : '', open, title: str(c.name) || c.id.replace(/^(?:gh|hf:model|hf:space):/, ''), line: str(c.where) || str(c.reason), url: str(c.url) };
+        }),
         total: fit.length, unseen: snap.unseen === true,
       };
     }
@@ -187,17 +204,34 @@ const safeUrl = u => (/^https:\/\/[^\s]+$/i.test(str(u)) && str(u).length <= 204
 /* 펼칠 때 보낼 본 표시의 인자. 보낼 것이 없으면 null(설계 3-8 「펼치면 그 엔진의 본 표시를 부른다」) */
 /* 공고 원문 열기(공모전 조사관의 open) 인자. 창은 SYNK 주소만 열어 공고 링크가 듣지 않으므로, 번호 둘만 보내고
    본체가 기록의 주소를 출처 목록의 도메인인지 본 뒤 기본 브라우저로 연다(desktop/src/notice-link.cjs). 맞지 않으면 null */
-const CONTEST_ID = /^[a-f0-9]{16}$/, CONTEST_READ = /^\d{8}T\d{6}Z-[0-9a-f-]{36}$/;
+/* 회차 번호의 꼴은 네 기능이 같다(본체가 짓는 꼴, 다리가 받는 꼴) */
+const CONTEST_ID = /^[a-f0-9]{16}$/, READ_ID = /^\d{8}T\d{6}Z-[0-9a-f-]{36}$/;
 export function collectSourceArgs(snap, contestId) {
-  if (!isObj(snap) || snap.ok === false || !CONTEST_READ.test(str(snap.read?.id)) || !CONTEST_ID.test(str(contestId))) return null;
+  if (!isObj(snap) || snap.ok === false || !READ_ID.test(str(snap.read?.id)) || !CONTEST_ID.test(str(contestId))) return null;
   // 기록에 그 공고가 있고 주소가 https일 때만(다리와 본체가 받는 번호의 꼴과 같다)
   const pick = Array.isArray(snap.read.picks) ? snap.read.picks.find(p => isObj(p) && p.id === contestId) : null;
   return pick && safeUrl(pick.url) ? { readId: snap.read.id, contestId } : null;
 }
-/* 공고 원문 열기의 답을 한 줄로 */
-export function collectSourceSay(r) {
-  if (isObj(r) && r.ok === true) return COLLECT_TEXT.sourceOpened;
+/* 줄의 원문 열기: { feature, args }. 공고는 공고 번호(collectSourceArgs), 다른 줄은 source로 그 기능의 판에서 줄을 다시 찾아 그 번호들만 보낸다.
+   본체가 기록에서 주소를 다시 꺼내 그 기능이 주소를 얻은 출처의 도메인일 때만 기본 브라우저로 연다(desktop/src/notice-link.cjs). 맞지 않으면 null */
+const OPEN_FEATURE = Object.freeze({ 'm:': 'competitors', 'd:': 'market-demand', 'o:': 'oss' });
+export function collectOpenArgs(feeds, source) {
+  const s = str(source);
+  if (CONTEST_ID.test(s)) { const args = collectSourceArgs(feeds?.contests, s); return args ? { feature: 'contests', args } : null; }
+  const feature = Object.hasOwn(OPEN_FEATURE, s.slice(0, 2)) ? OPEN_FEATURE[s.slice(0, 2)] : '';
+  const it = feature ? collectItems(feature, feeds?.[feature]).items.find(i => i.source === s) : null;
+  return it?.open ? { feature, args: { ...it.open } } : null;
+}
+/* 원문 열기의 답을 한 줄로. 열지 않은 까닭은 그 기능 화면과 같은 글이다 */
+const OPEN_OFF = Object.freeze({ competitors: CMP_CODE_SAY.OFF_SOURCE, 'market-demand': MARKET_CODE_SAY.OFF_SOURCE, oss: OSS_CODE_SAY.OFF_SOURCE });
+export function collectSourceSay(r, feature = 'contests') {
   const code = isObj(r) ? r.code : '';
+  if (feature !== 'contests') {
+    if (isObj(r) && r.ok === true) return COLLECT_TEXT.openOpened;
+    return code === 'AUTH_CHANGED' ? COLLECT_TEXT.accountChanged : code === 'OFF_SOURCE' && Object.hasOwn(OPEN_OFF, feature) ? OPEN_OFF[feature]
+      : code === 'NOT_FOUND' ? COLLECT_TEXT.openGone : COLLECT_TEXT.openFailed;
+  }
+  if (isObj(r) && r.ok === true) return COLLECT_TEXT.sourceOpened;
   return code === 'AUTH_CHANGED' ? COLLECT_TEXT.accountChanged : code === 'OFF_SOURCE' ? COLLECT_TEXT.sourceOff
     : code === 'NOT_FOUND' ? COLLECT_TEXT.sourceGone : COLLECT_TEXT.sourceFailed;
 }
@@ -265,7 +299,7 @@ export const collectHidden = snap => !isObj(snap) ? false : snap.ok === false &&
 
 /* 구역 장면.
    snap: 수집기 판(없으면 불러오는 중). feeds: { [feature]: 엔진 판 }. ui: { consentOpen, open: { [feature]: true }, note, noteAt, busy }
-   noteAt: 결과 글을 붙일 공고 번호(원문 열기). 그 공고 줄이 보이면 줄 아래(say)에, 아니면 구역 위(note)에 둔다 */
+   noteAt: 결과 글을 붙일 줄의 source(원문 열기). 그 줄이 보이면 줄 아래(say)에, 아니면 구역 위(note)에 둔다 */
 export function collectScene({ snap = null, feeds = {}, ui = {}, now = Date.now() } = {}) {
   if (collectHidden(snap)) return { visible: false };
   const base = { visible: true, title: COLLECT_TEXT.title, sub: COLLECT_TEXT.sub };

@@ -551,3 +551,122 @@ test('REM-R3-UI P1-4: 봤음을 적지 못했으면 다음 조회에서 다시 �
   h.room.open('dmkt'); await flush(); h.room.scene(null, {}); await flush();
   assert.equal(h.room.scene(null, {}).stage, 'error');
 });
+
+/* ── 12-16 원문 열기: 화면은 번호만 보내고, 본체가 등록한 가게 사이트인지 보고 기본 브라우저로 연다 ── */
+test('원문 열기: 바뀐 것과 가게 페이지는 번호만 보내 본체가 연다. 앱 창이 열지 않는 바깥 링크(a)는 두지 않는다', async () => {
+  const h = harness({ open: args => (args.owner === 'r2' ? { ok: false, code: 'OFF_SOURCE' } : { ok: true }) });
+  h.room.open('dmkt'); await flush();
+  const v = await cmpView(h); v.draw();
+  assert.equal(v.host.querySelectorAll('a').length, 0, '바깥 링크가 없다');
+  const first = v.host.querySelector('[data-fx-act="cmp-open"]');
+  assert.ok(first, '바뀐 것 상세에 원문 열기 단추가 선다');
+  await h.room.handle({ act: 'cmp-open', arg: first.getAttribute('data-fx-arg') });
+  assert.deepEqual(h.calls.filter(c => c[0] === 'open'), [['open', { ref: REF, index: 0 }]], '읽기 번호와 차례만 간다');
+  assert.equal(h.room.scene(null, {}).live, '원문을 브라우저에서 열었습니다.');
+  await h.room.handle({ act: 'cmp-tab', arg: 'all' }); v.draw();
+  assert.deepEqual([...v.host.querySelectorAll('[data-fx-act="cmp-open-page"]')].map(b => b.getAttribute('data-fx-arg')), ['own|op1'], '가게 페이지는 가게와 페이지 번호만');
+  await h.room.handle({ act: 'cmp-open-page', arg: 'r2|p2' });
+  assert.deepEqual(h.calls.filter(c => c[0] === 'open').at(-1), ['open', { owner: 'r2', page: 'p2' }]);
+  assert.equal(h.room.scene(null, {}).live, R.cmpCodeSay('OFF_SOURCE'));
+  // 꼴이 아닌 값과 없는 항목은 보내지 않는다
+  await h.room.handle({ act: 'cmp-open-page', arg: '../x|p1' });
+  await h.room.handle({ act: 'cmp-open', arg: 'nope' });
+  assert.equal(h.calls.filter(c => c[0] === 'open').length, 2);
+  for (const code of ['OFF_SOURCE', 'OPEN_FAILED']) assert.doesNotMatch(R.cmpCodeSay(code), /[·—]/);
+});
+
+test('원문 열기: 단추는 본체가 열 주소가 이름 있는 https 주소일 때만 선다. 마지막 주소가 다른 사이트면 등록한 주소를 연다', () => {
+  const list = { ...LIST, rivals: [{ id: 'r1', name: '꽃집A', pages: [{ id: 'p1', url: 'http://a.example/item', kind: 'product', label: '장미' }] },
+    { id: 'r2', name: '꽃집B', pages: [{ id: 'p2', url: 'https://1.2.3.4/notice', kind: 'posts', label: '공지' }] }] };
+  const read = { ...READ, pages: [{ owner: 'r1', page: 'p1', status: 'ok', finalUrl: 'https://www.a.example/item' }, { owner: 'r2', page: 'p2', status: 'ok', finalUrl: 'https://1.2.3.4/notice' }] };
+  assert.deepEqual(R.cmpChangeItems(SNAP({ list, read })).map(i => i.canOpen), [true, false], 'http로 넣었어도 같은 사이트의 https 마지막 주소는 연다. IP 주소는 열지 않는다');
+  assert.deepEqual(R.cmpShopItems(SNAP({ list, read })).flatMap(s => s.pages.map(p => p.canOpen)), [true, false, false], 'http 페이지와 IP 주소에는 단추가 없다');
+  const plain = { ...LIST, rivals: [{ id: 'r1', name: '꽃집A', pages: [{ id: 'p1', url: 'http://a.example/item', kind: 'product', label: '장미' }] }] };
+  const moved = { ...READ, pages: [{ owner: 'r1', page: 'p1', status: 'ok', finalUrl: 'https://elsewhere.example/item' }] };
+  assert.equal(R.cmpChangeItems(SNAP({ list: plain, read: moved }))[0].canOpen, false, '다른 사이트로 넘어간 http 페이지는 열 주소가 http라 단추가 없다');
+  assert.equal(R.cmpChangeItems(SNAP({ read: moved }))[0].canOpen, true, 'https로 넣은 페이지는 넘어갔어도 등록한 주소를 연다');
+  const gone = { ...LIST, rivals: [] };
+  assert.ok(R.cmpChangeItems(SNAP({ list: gone })).every(i => !i.canOpen), '목록에서 뺀 페이지는 열지 않는다');
+});
+
+test('원문 열기(카본 A2): 포트가 든 주소에는 단추를 세우지 않고, 마지막 주소에 포트가 붙었으면 등록한 주소를 연다', () => {
+  const list = { ...LIST, rivals: [{ id: 'r1', name: '꽃집A', pages: [{ id: 'p1', url: 'https://a.example/item', kind: 'product', label: '장미' }] },
+    { id: 'r2', name: '꽃집B', pages: [{ id: 'p2', url: 'https://b.example:80/notice', kind: 'posts', label: '공지' }] }] };
+  const read = { ...READ, pages: [{ owner: 'r1', page: 'p1', status: 'ok', finalUrl: 'https://a.example:8443/item' }, { owner: 'r2', page: 'p2', status: 'ok', finalUrl: 'https://b.example:80/notice' }] };
+  assert.deepEqual(R.cmpChangeItems(SNAP({ list, read })).map(i => i.canOpen), [true, false], '마지막 주소에 포트가 붙었으면 등록한 https 주소를 열고, 등록한 주소에 포트가 있으면 단추가 없다');
+  assert.deepEqual(R.cmpShopItems(SNAP({ list, read })).flatMap(s => s.pages.map(p => p.canOpen)), [true, true, false], '포트가 든 가게 페이지에는 단추가 없다');
+  assert.equal(R.cmpCodeSay('OFF_SOURCE'), '이 페이지는 열지 않았습니다. 앱에서는 https로 시작하는 일반 웹 주소만 브라우저로 엽니다.');
+});
+
+test('원문 열기(Opus 대체 검수 F1, Fable 다시 검수 FA1): 여는 동안 화면을 잠그지 않아 누른 단추에 초점이 남고, 결과는 누른 자리 바로 아래에 보인다. 여는 중에 누른 다른 원문은 보내지 않고 그 자리에 기다려 달라고 알린다', async () => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { createCompetitorsView } = await import('../renderer/office-competitors-view.mjs');
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  const calls = [], waits = [];
+  let view = null, room = null, mid = null;
+  const scene = () => room.scene(null, { deptName: '마케팅부' });
+  const api = { featureSnapshot: () => Promise.resolve(SNAP()), featureAction: (f, d, action, args) => {
+    calls.push([action, args]);
+    if (action !== 'open') return Promise.resolve({ ok: true });
+    const b = document.activeElement;
+    mid = { busy: scene().busy, focus: b?.getAttribute?.('data-fx-act') || null, off: !!b?.disabled };
+    return new Promise(r => waits.push(r));
+  } };
+  room = createCompetitorsRoom({ api, changed: () => view?.render(scene()), makeId: () => '11111111-2222-4333-8444-555555555555', setTimer: () => 0, clearTimer: () => {} });
+  view = createCompetitorsView(host, p => room.handle(p), document);
+  room.open('dmkt'); await flush();
+  const b = host.querySelector('[data-fx-act="cmp-open"]');
+  b.focus(); b.click(); await flush();
+  assert.deepEqual(mid, { busy: null, focus: 'cmp-open', off: false }, '여는 동안 장면이 잠기지 않아 단추와 초점이 그대로다');
+  b.click(); await flush();
+  assert.equal(calls.filter(c => c[0] === 'open').length, 1, '거듭 누르면 앞의 답을 기다린다');
+  assert.equal(scene().live, '');
+  waits.shift()({ ok: false, code: 'OPEN_FAILED' }); await flush(); await flush();
+  const near = host.querySelector('[data-fx-live="near"]');
+  assert.ok(near && !near.hidden);
+  assert.equal(near.textContent, R.cmpCodeSay('OPEN_FAILED'));
+  assert.equal(near.previousElementSibling, host.querySelector('.cmp-quote'), '인용과 원문 열기 바로 아래다');
+  assert.equal([...host.querySelectorAll('[data-fx-live]')].filter(p => !p.hidden).length, 1);
+  assert.equal(document.activeElement, host.querySelector('[data-fx-act="cmp-open"]'), '답이 온 뒤에도 누른 단추에 초점이 남는다');
+  // 가게 페이지의 원문은 그 페이지 목록 바로 아래에 결과를 보인다
+  await room.handle({ act: 'cmp-tab', arg: 'all' }); await flush();
+  const page = host.querySelector('[data-fx-act="cmp-open-page"]');
+  page.focus(); page.click(); await flush();
+  assert.equal(mid.focus, 'cmp-open-page');
+  // 여는 중에 다른 가게의 원문을 누르면 보내지 않고 그 가게 페이지 목록 아래에 기다려 달라는 글을 둔다.
+  // 여는 중인 원문을 거듭 누른 것은 글을 바꾸지 않는다(Fable 다시 검수 FA1)
+  const { LINK_WAIT_SAY } = await import('../renderer/source-link-model.mjs');
+  const pageBtn = a => `[data-fx-act="cmp-open-page"][data-fx-arg="${a}"]`;
+  const firstArg = page.getAttribute('data-fx-arg'), firstOwner = firstArg.split('|')[0];
+  // 「전체 가게」는 고른 가게 하나의 페이지 목록을 보인다. 여는 중에 다른 가게로 옮겨 그 원문을 누른다
+  const otherOwner = ['own', 'r1', 'r2'].find(o => o !== firstOwner);
+  await room.handle({ act: 'cmp-pick', arg: 's:' + otherOwner }); await flush();
+  const secondArg = host.querySelector('[data-fx-act="cmp-open-page"]')?.getAttribute('data-fx-arg') || '';
+  assert.equal(secondArg.split('|')[0], otherOwner, '다른 가게의 원문 단추가 있다');
+  const P1 = pageBtn(firstArg), P2 = pageBtn(secondArg);
+  host.querySelector(P2).focus(); host.querySelector(P2).click(); await flush();
+  assert.equal(calls.filter(c => c[0] === 'open').length, 2, '다른 원문은 앞의 답 전에는 보내지 않는다');
+  const hold = host.querySelector('[data-fx-live="near"]');
+  assert.equal(hold?.textContent, LINK_WAIT_SAY);
+  assert.equal(hold.previousElementSibling, host.querySelector(P2).closest('.cmp-pages'), '누른 가게의 페이지 목록 바로 아래다');
+  assert.equal(document.activeElement, host.querySelector(P2));
+  // 앞의 가게로 돌아와 여는 중인 원문을 거듭 누른 것은 글을 바꾸지 않는다
+  await room.handle({ act: 'cmp-pick', arg: 's:' + firstOwner }); await flush();
+  host.querySelector(P1).focus(); host.querySelector(P1).click(); await flush();
+  assert.equal(calls.filter(c => c[0] === 'open').length, 2);
+  assert.equal(scene().live, LINK_WAIT_SAY, '여는 중인 원문을 거듭 누른 것은 글을 바꾸지 않는다');
+  waits.shift()({ ok: true }); await flush(); await flush();
+  const near2 = host.querySelector('[data-fx-live="near"]');
+  assert.equal(near2?.textContent, '원문을 브라우저에서 열었습니다.');
+  assert.equal(near2.previousElementSibling, host.querySelector(P1).closest('.cmp-pages'), '앞서 누른 가게의 목록 아래다');
+  assert.equal([...host.querySelectorAll('[data-fx-live]')].filter(p => !p.hidden).length, 1);
+  assert.equal(document.activeElement, host.querySelector(P1));
+  // 답이 온 뒤에 다른 가게로 옮겨 다시 누르면 그 원문을 연다
+  await room.handle({ act: 'cmp-pick', arg: 's:' + otherOwner }); await flush();
+  host.querySelector(P2).focus(); host.querySelector(P2).click(); await flush();
+  const [owner, pg] = secondArg.split('|');
+  assert.deepEqual(calls.filter(c => c[0] === 'open').at(-1), ['open', { owner, page: pg }]);
+  waits.shift()({ ok: true }); await flush(); await flush();
+  assert.equal(host.querySelector('[data-fx-live="near"]').previousElementSibling, host.querySelector(P2).closest('.cmp-pages'));
+});

@@ -1,5 +1,6 @@
 /* 마케팅부 「경쟁사 조사관」 화면의 한국어 문구와 줄 자료. 위쪽 절반은 본체 문구(desktop/src/office-competitors-model.mjs)를 그대로 옮긴 것이다.
    렌더러는 desktop/src를 읽지 못하므로 같은 글을 여기에 둔다. 두 판이 같은 글을 내는지는 desktop/tests/office-competitors-room.test.mjs가 본다. DOM이 없다 */
+import { linkOpenable, linkSameSite } from './source-link-model.mjs';
 const days = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 const counts = ['영', '하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
 export const count = n => counts[n] ?? String(n);
@@ -195,6 +196,8 @@ export const CMP_CODE_SAY = Object.freeze({
   NOT_AVAILABLE: '이 판에서는 쓸 수 없습니다.', VALUE: '적은 값을 확인해 주세요.', BROKEN: '목록 파일을 읽지 못했습니다.',
   DRAFT_STALE: '그사이 사업계획서나 목록이 바뀌었습니다. 새로 찾은 경쟁사를 다시 확인해 주세요.',
   SECRET_DETECTED: '비밀번호나 로그인 키로 보이는 주소나 글자가 있어 저장하지 않았습니다. 그 부분을 지운 뒤 다시 해 주세요.',
+  // 원문 열기(본체가 등록한 가게 페이지의 사이트인지 보고 기본 브라우저로 연다)
+  OFF_SOURCE: '이 페이지는 열지 않았습니다. 앱에서는 https로 시작하는 일반 웹 주소만 브라우저로 엽니다.', OPEN_FAILED: '원문을 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
 });
 /* 조사 깊이 1 · 2 · 3단계(본체 LEVELS와 같은 이름). use는 AI 한도를 얼마나 쓰는지 한마디다 */
 export const CMP_LEVELS = Object.freeze([
@@ -286,9 +289,14 @@ export function cmpChangeItems(view) {
       posts: c.field === 'posts' ? (Array.isArray(c.items) ? c.items : []).slice(0, 3).map(p => String(p?.title || '').slice(0, 120)).filter(Boolean) : [],
       count: c.field === 'posts' ? c.count || 0 : 0,
       own: competitorsOwnValue(view, c), quote: typeof c.quote === 'string' ? c.quote.slice(0, 400) : '',
-      url: read?.finalUrl || page?.url || '' };
+      url: read?.finalUrl || page?.url || '',
+      // 원문 열기 단추: 목록에 남은 페이지이고, 본체 open이 고를 주소가 본체가 여는 꼴일 때만 선다
+      canOpen: !!page && linkOpenable(cmpOpenUrl(read?.finalUrl, page?.url)) };
   });
 }
+/* 본체 open이 바뀐 것의 원문으로 고르는 주소(office-feature-competitors.cjs openTarget과 같은 규칙).
+   마지막 주소(finalUrl)가 등록한 페이지와 같은 사이트이고 본체가 여는 꼴(source-link-model.mjs)이면 그것을, 아니면 등록한 주소를 연다 */
+const cmpOpenUrl = (seen, url) => (linkOpenable(seen) && linkSameSite(seen, url) ? seen : url);
 /* 「전체 가게」 목록: 우리 가게와 경쟁 가게마다 한 줄. 페이지마다 마지막 읽기 상태 */
 export function cmpShopItems(view) {
   const list = view?.list || {}, pages = Array.isArray(view?.read?.pages) ? view.read.pages : [];
@@ -297,7 +305,7 @@ export function cmpShopItems(view) {
     pages: (s.pages || []).map(p => {
       const r = pages.find(x => x.page === p.id && x.owner === s.id);
       const price = r?.status === 'ok' && Number.isFinite(r.fields?.price?.value) ? won(r.fields.price.value) : '';
-      return { id: p.id, label: p.label || '페이지', url: p.url || '', ok: r?.status === 'ok', price,
+      return { id: p.id, label: p.label || '페이지', url: p.url || '', canOpen: linkOpenable(p.url), ok: r?.status === 'ok', price,
         status: !r ? '아직 읽지 않았습니다' : r.status === 'ok' ? (price ? '지금 ' + price : '읽었습니다') : r.reason === 'SECRET_DETECTED' ? '비밀번호나 로그인 키로 보이는 글자가 있어 읽지 않았습니다' : statusText(r.status, view?.departmentName || '마케팅부') };
     }) }));
 }

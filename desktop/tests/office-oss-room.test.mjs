@@ -475,3 +475,94 @@ test('둘째 판 할 일: 하나만 골랐으면 「가운데 · 모두 · 맨 �
   assert.equal(cannot.say, '조사관이 우리 일에 쓸 만한 오픈소스를 하나 골랐습니다.');
   assert.equal(cannot.then, '읽어 보세요. 이번에는 바로 맡길 수 없습니다.');
 });
+
+/* ── 12-16 원문 열기: 결과 번호와 카드 번호만 보내고, 본체가 GitHub와 허깅페이스 페이지인지 보고 기본 브라우저로 연다 ── */
+test('원문 열기: 결과 번호와 카드 번호만 보내고, 단추는 GitHub와 허깅페이스의 https 주소에만 선다', async () => {
+  const { api, room } = await opened(snapWith());
+  assert.equal(room.scene(null, { deptName: '개발부' }).card.canOpen, true);
+  await room.handle({ act: 'oss-open', arg: 'gh:a/one' });
+  assert.deepEqual(api.calls.filter(c => c[0] === 'open'), [['open', { id: READ_ID, repo: 'gh:a/one' }]]);
+  assert.equal(room.scene(null, {}).live, '원문을 브라우저에서 열었습니다.');
+  await room.handle({ act: 'oss-open', arg: 'gh:none/such' });
+  assert.equal(api.calls.filter(c => c[0] === 'open').length, 1, '결과에 없는 카드는 보내지 않는다');
+  // 다른 곳의 주소와 http 주소에는 단추를 세우지 않는다(본체가 열지 않는다)
+  for (const url of ['https://gitlab.com/a/one', 'http://github.com/a/one', 'https://github.com.evil.example/a', 'javascript:alert(1)']) {
+    const other = await opened(snapWith({ read: { ...snapWith().read, fit: [card('gh:a/one', { url })] } }));
+    assert.equal(other.room.scene(null, { deptName: '개발부' }).card.canOpen, false, url);
+    await other.room.handle({ act: 'oss-open', arg: 'gh:a/one' });
+    assert.equal(other.api.calls.filter(c => c[0] === 'open').length, 0, url);
+  }
+  const hf = await opened(snapWith({ read: { ...snapWith().read, fit: [card('hf:space:lab/voice-demo', { url: 'https://huggingface.co/spaces/lab/voice-demo' })] } }));
+  assert.equal(hf.room.scene(null, { deptName: '개발부' }).card.canOpen, true);
+});
+
+test('원문 열기: 화면에는 바깥 링크(a) 대신 원문 열기 단추가 서고, 누르면 그 카드 번호를 보낸다', async () => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { createOssView } = await import('../renderer/office-oss-view.mjs');
+  const { OSS_CODE_SAY } = await import('../renderer/office-oss-model.mjs');
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  const { room } = await opened(snapWith());
+  const sent = [];
+  const view = createOssView(host, p => sent.push(p), document);
+  view.render(room.scene(null, { deptName: '개발부' }));
+  assert.equal(host.querySelectorAll('a').length, 0, '앱 창이 열지 않는 바깥 링크가 없다');
+  const b = host.querySelector('[data-oss-act="oss-open"]');
+  assert.ok(b, '원문 열기 단추');
+  assert.equal(b.getAttribute('data-oss-arg'), 'gh:a/one');
+  b.click();
+  assert.deepEqual(sent.map(p => [p.act, p.arg]), [['oss-open', 'gh:a/one']]);
+  for (const code of ['OFF_SOURCE', 'OPEN_FAILED']) assert.ok(OSS_CODE_SAY[code] && !/[·—]/.test(OSS_CODE_SAY[code]), code);
+});
+
+test('원문 열기(Opus 대체 검수 F1, Fable 다시 검수 FA1): 여는 동안 화면을 잠그지 않아 누른 단추에 초점이 남고, 결과는 카드의 단추 줄 바로 아래에 보인다. 여는 중에 누른 다른 원문은 보내지 않고 그 자리에 기다려 달라고 알린다', async () => {
+  // 실제 창(Chromium)에는 CSS.escape가 있다. 다시 지을 때 초점 자리를 찾는 데 쓰므로 이 시험 안에서만 같은 꼴을 두고 되돌린다
+  const hadCss = Object.hasOwn(globalThis, 'CSS'), oldCss = globalThis.CSS;
+  globalThis.CSS = { escape: v => String(v).replace(/["\\]/g, '\\$&') };
+  try {
+    const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+    const { createOssView } = await import('../renderer/office-oss-view.mjs');
+    const { OSS_CODE_SAY } = await import('../renderer/office-oss-model.mjs');
+    const { document } = createMiniWindow(), host = document.createElement('div');
+    document.body.append(host);
+    const calls = [], waits = [];
+    let view = null, room = null, mid = null;
+    const scene = () => room.scene(null, { deptName: '개발부' });
+    const api = { featureSnapshot: async () => JSON.parse(JSON.stringify(snapWith())), featureAction: (f, d, action, args) => {
+      calls.push([action, args]);
+      if (action !== 'open') return Promise.resolve({ ok: true });
+      const b = document.activeElement;
+      mid = { busy: scene().busy, focus: b?.getAttribute?.('data-oss-act') || null, off: !!b?.disabled };
+      return new Promise(r => waits.push(r));
+    } };
+    room = createOssRoom({ api, changed: () => view?.render(scene()), setTimer: () => 0, clearTimer: () => {} });
+    view = createOssView(host, p => room.handle(p), document);
+    room.open('dev01'); await tick(); await tick();
+    const b = host.querySelector('[data-oss-act="oss-open"]');
+    b.focus(); b.click(); await tick();
+    assert.deepEqual(mid, { busy: null, focus: 'oss-open', off: false }, '여는 동안 장면이 잠기지 않아 단추와 초점이 그대로다');
+    b.click(); await tick();
+    assert.equal(calls.filter(c => c[0] === 'open').length, 1, '거듭 누르면 앞의 답을 기다린다');
+    // 여는 중에 다른 카드로 옮겨 그 원문을 누르면 보내지 않고 그 카드의 단추 줄 아래에 기다려 달라는 글을 둔다(Fable 다시 검수 FA1)
+    const { LINK_WAIT_SAY } = await import('../renderer/source-link-model.mjs');
+    const first = b.getAttribute('data-oss-arg'), second = snapWith().read.fit.map(c => c.id).find(id => id !== first);
+    const openBtn = id => `[data-oss-act="oss-open"][data-oss-arg="${id}"]`;
+    await room.handle({ act: 'oss-pick', arg: second }); await tick();
+    host.querySelector(openBtn(second)).focus(); host.querySelector(openBtn(second)).click(); await tick();
+    assert.equal(calls.filter(c => c[0] === 'open').length, 1, '다른 원문은 앞의 답 전에는 보내지 않는다');
+    const hold = host.querySelector('[data-oss-live="near"]');
+    assert.equal(hold?.textContent, LINK_WAIT_SAY);
+    assert.equal(hold.previousElementSibling, host.querySelector('.oss-detail .oss-acts'), '누른 카드의 단추 줄 바로 아래다');
+    assert.equal(document.activeElement, host.querySelector(openBtn(second)));
+    // 앞의 카드로 돌아온 뒤 답이 온다
+    await room.handle({ act: 'oss-pick', arg: first }); await tick();
+    host.querySelector(openBtn(first)).focus();
+    waits.shift()({ ok: false, code: 'OPEN_FAILED' }); await tick(); await tick();
+    const near = host.querySelector('[data-oss-live="near"]');
+    assert.ok(near && !near.hidden);
+    assert.equal(near.textContent, OSS_CODE_SAY.OPEN_FAILED);
+    assert.equal(near.previousElementSibling, host.querySelector('.oss-detail .oss-acts'), '카드의 단추 줄 바로 아래다');
+    assert.equal([...host.querySelectorAll('[data-oss-live]')].filter(p => !p.hidden).length, 1);
+    assert.equal(document.activeElement, host.querySelector('[data-oss-act="oss-open"]'), '답이 온 뒤에도 누른 단추에 초점이 남는다');
+  } finally { if (hadCss) globalThis.CSS = oldCss; else delete globalThis.CSS; }
+});

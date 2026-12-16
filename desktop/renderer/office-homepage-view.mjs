@@ -11,7 +11,7 @@ import { PICK_COPY } from './solio-pick-model.mjs';
 
 export function createHomepageView(host, send, doc = host.ownerDocument) {
   const K = createFeatureKit(host, send, doc);
-  const { el, btn, num, jelly, say, top, link, outLink, liveSpot } = K;
+  const { el, btn, num, jelly, say, top, link, liveSpot } = K;
 
   /* 빠른 제안은 화면을 다시 그리지 않고 칸에만 채운다(미리보기가 다시 열리지 않게) */
   host.addEventListener('click', e => {
@@ -93,8 +93,16 @@ export function createHomepageView(host, send, doc = host.ownerDocument) {
     b.append(h, el('p', 'hp-note', HOME_COPY.auxNote));
     if (s.own.length) {
       const ul = el('ul', 'hp-refs hp-own');
-      for (const x of s.own) { const li = ref(x, busy), rm = btn('빼기', 'hp-source-remove', x.key, 'oss-link', busy); rm.setAttribute('aria-label', x.label + ' 빼기'); li.append(outLink(x.url, x.url, 'oss-link hp-url'), rm); ul.append(li); }
+      // 주소는 링크가 아니라 단추다. 앱 창은 SYNK 주소만 열어, 본체가 등록한 참고 사이트인지 보고 기본 브라우저로 연다
+      for (const x of s.own) {
+        const li = ref(x, busy), rm = btn('빼기', 'hp-source-remove', x.key, 'oss-link', busy); rm.setAttribute('aria-label', x.label + ' 빼기');
+        const go = x.canOpen ? btn(x.url, 'hp-source-open', x.key, 'oss-link hp-url', busy) : el('span', 'fx-url hp-url', x.url);
+        if (x.canOpen) go.setAttribute('aria-label', x.label + ' 브라우저에서 열기');
+        li.append(go, rm); ul.append(li);
+      }
       b.append(ul);
+      // 주소를 연 결과는 목록 바로 아래에 보인다. 만들기 단추 밑까지 내려가 찾지 않아도 된다
+      if (s.own.some(x => x.key === sc.liveAt)) b.append(liveSpot(true));
     }
     const add = el('div', 'hp-add');
     add.append(field('직접 넣을 홈페이지 주소', 'hp-url', s.url, { max: 2048, hint: 'https://', locked: adding }), field('이름', 'hp-label', s.label, { max: HOME_LIMIT.label * 2, hint: '비워도 됩니다', locked: adding }), btn('참고 사이트 넣기', 'hp-source-add', '', 'oss-ghost', busy));

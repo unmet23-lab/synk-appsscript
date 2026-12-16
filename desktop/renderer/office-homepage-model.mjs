@@ -3,6 +3,7 @@
    공동 템플릿 화면 문구는 설계_솔리오_디자인부_공동템플릿_20261208.md 8.2절 확정 문구표(HOME_COPY)를 한 글자도 바꾸지 않고 쓴다.
    초안의 HTML은 글로만 들고 있다가 화면이 sandbox를 건 자리에만 넣는다. 화면 글에는 가운뎃점과 줄표, 개발자 말을 쓰지 않는다. 시험: desktop/tests/office-homepage-room.test.mjs */
 import { MAKER_SAY, arr, makerRefused, makerStage, sayOf, str, texts } from './office-maker-kit.mjs';
+import { linkOpenable } from './source-link-model.mjs';
 
 export const HOMEPAGE_FEATURE = 'homepage';
 export const HOMEPAGE_NAME = '홈페이지 제작';
@@ -42,6 +43,8 @@ export const homeIsTemplate = id => typeof id === 'string' && TPL.test(id);
 
 const SAY = Object.freeze({ ...MAKER_SAY,
   DUPLICATE: '이미 있는 참고 사이트입니다.',
+  // 참고 사이트 열기(본체가 등록한 참고 사이트인지 보고 기본 브라우저로 연다)
+  OFF_SOURCE: '이 참고 사이트는 열지 않았습니다. 앱에서는 https로 시작하는 일반 웹 주소만 브라우저로 엽니다.', OPEN_FAILED: '참고 사이트를 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
   ABOUT_EMPTY: '홈페이지의 목적을 먼저 적어 주세요. 사업계획서나 확정한 브랜드가 있으면 저절로 이어집니다.',
   NO_REFERENCES: '템플릿이나 참고 사이트를 하나 이상 골라 주세요. 참고 디자인 없이 만들 수도 있습니다.',
   REFERENCES_FAILED: '참고 사이트를 한 곳도 읽지 못했습니다. 다른 곳을 고르거나 참고 사이트 없이 만들 수 있습니다.',
@@ -65,7 +68,10 @@ export const homeSourceOk = url => typeof url === 'string' && url.length <= 2048
 export const homeSelected = snap => [...new Set(texts(snap?.list?.referenceIds).filter(k => TPL.test(k) || OWN.test(k)))].slice(0, 8);
 export function homeSources(snap) {
   const on = new Set(homeSelected(snap));
-  const own = arr(snap?.list?.sources).filter(s => s && typeof s.id === 'string').map(s => ({ key: s.id, label: str(s.label), url: str(s.url), on: on.has(s.id) }));
+  // canOpen: 본체 source-open이 같은 번호의 주소를 다시 꺼내 여는 꼴(source-link-model.mjs)일 때만 주소를 단추로 둔다.
+  // IP 주소로 넣은 곳처럼 본체 notice-link.cjs가 열지 않는 곳은 단추 대신 글로 둔다
+  const own = arr(snap?.list?.sources).filter(s => s && typeof s.id === 'string').map(s => ({ key: s.id, label: str(s.label), url: str(s.url), on: on.has(s.id),
+    canOpen: OWN.test(s.id) && linkOpenable(str(s.url)) }));
   return { own, count: on.size, templates: [...on].filter(k => TPL.test(k)).length, owned: own.filter(s => s.on).length };
 }
 const card = t => ({ id: str(t.id), title: str(t.title), summary: str(t.summary), tags: texts(t.moodTags).slice(0, 6), siteTypes: texts(t.siteTypes), pinned: t.pinned === true, builtin: t.builtin === true,

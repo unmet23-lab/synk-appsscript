@@ -35,12 +35,10 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
     return t;
   };
   const link = (text, act, arg = '', disabled = false) => { const b = btn(text, act, arg, 'oss-link', disabled); b.append(el('span', 'oss-ch', '›')); return b; };
-  const liveSpot = () => { const p = el('p', 'oss-tell'); p.dataset.fxLive = ''; p.setAttribute('aria-hidden', 'true'); p.hidden = true; return p; };
-  /* 바깥 주소는 http(s)만 연다. 그 밖은 글로만 둔다 */
-  const outLink = (text, url, cls = 'oss-link') => {
-    if (!/^https?:\/\//i.test(String(url || ''))) return el('span', 'fx-url', text);
-    const a = el('a', cls, text); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a;
-  };
+  /* 결과 글 자리. near는 원문 열기처럼 한 줄에서 끝나는 일의 결과를 그 줄 바로 아래에 두는 자리로, 화면이 장면의 liveAt이 가리키는 줄에만 그린다 */
+  const liveSpot = (near = false) => { const p = el('p', 'oss-tell'); p.dataset.fxLive = near ? 'near' : ''; p.setAttribute('aria-hidden', 'true'); p.hidden = true; return p; };
+  /* 바깥 주소로 가는 링크(target=_blank)는 두지 않는다. 앱 창은 SYNK 주소만 열어 링크가 듣지 않는다.
+     원문은 link()로 그 기능의 open 동작을 부르고, 본체가 주소를 다시 찾아 출처의 도메인일 때만 기본 브라우저로 연다(notice-link.cjs) */
 
   const body = el('div', 'oss'), liveEl = el('p', 'oss-live sr');
   body.tabIndex = -1;
@@ -76,7 +74,9 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
   };
   function showLive(text) {
     const spots = [...host.querySelectorAll('[data-fx-live]')];
-    spots.forEach((p, i) => { const t = i === spots.length - 1 ? text || '' : ''; if (p.textContent !== t) p.textContent = t; p.hidden = !t; });
+    // 누른 줄 바로 아래 자리(near)가 있으면 그곳에, 없으면 마지막 자리에 쓴다. 보던 자리에서 결과가 보인다
+    const at = spots.find(p => p.dataset.fxLive === 'near') || spots[spots.length - 1];
+    spots.forEach(p => { const t = p === at ? text || '' : ''; if (p.textContent !== t) p.textContent = t; p.hidden = !t; });
   }
   /* build(sc): 몸통 안을 짓는 함수. sc.fieldSeq가 바뀌면 칸의 글을 지키지 않는다(보낸 뒤 비우기 등).
      sc.clear({ seq, names })의 seq가 바뀌면 그 이름의 칸만 비우고 나머지 칸에 쓰던 글은 지킨다 */
@@ -107,7 +107,7 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
     if (sc.focusCurrent) host.querySelector('[data-fx-current="true"]')?.focus();
     if (wasIn && !host.contains(doc.activeElement)) (host.querySelector('[data-fx-current="true"]') || host.querySelector('[data-fx-head]'))?.focus();
   }
-  return { el, btn, num, jelly, say, top, link, mini, liveSpot, outLink, render, focusHead: () => host.querySelector('[data-fx-head]')?.focus() };
+  return { el, btn, num, jelly, say, top, link, mini, liveSpot, render, focusHead: () => host.querySelector('[data-fx-head]')?.focus() };
 }
 
 const cssEscape = v => (globalThis.CSS?.escape ? globalThis.CSS.escape(v) : String(v).replace(/["\\]/g, '\\$&'));

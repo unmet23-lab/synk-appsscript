@@ -6,6 +6,7 @@
    앞 요청의 답과 화면 반영 전에 만들기가 같은 정리를 두 번 알리지 않게 한다. 화면이 보던 고른 번호(expectedReferenceIds)를 만들기와 함께 보낸다 */
 import { HOMEPAGE_FEATURE, HOME_COPY, HOME_DEVICES, HOME_FILTERS, HOME_LIMIT, HOME_STEPS, HOME_TYPES, homeCatalog, homeCodeSay, homeCrawl, homeCrawlLine, homeDoing, homeDrafts, homeFirstView, homeGoLabel, homeHeadline, homeIsTemplate, homeRevision, homeRevisions, homeRunning, homeSelected, homeSourceOk, homeSources, homeViewOk } from './office-homepage-model.mjs';
 import { count, createMakerCore, looksSecret, makerStage, oneLine, str } from './office-maker-kit.mjs';
+import { LINK_WAIT_SAY } from './source-link-model.mjs';
 import { candidatesFromHomepage } from './solio-pick-model.mjs';
 import { launchBlindPick, pickBridge } from './solio-pick-arena.mjs';
 
@@ -240,6 +241,18 @@ export function createHomepageRoom(opts = {}) {
           return true;
         }
         case 'hp-source-remove': if (homeSources(st.snap).own.some(s => s.key === arg)) await core.act('source-remove', { id: arg }, withCleaned('참고 사이트를 뺐습니다.')); return true;
+        // 참고 사이트 열기: 번호만 보낸다. 주소는 본체가 목록에서 다시 꺼내 등록한 참고 사이트일 때만 기본 브라우저로 연다(notice-link.cjs)
+        // 주소 열기는 기록을 바꾸지 않아 장면의 busy에 싣지 않는다(초점과 보던 자리가 그대로다). 결과는 목록 바로 아래에 보이고, 거듭 누르면 앞의 답을 기다린다
+        case 'hp-source-open': {
+          if (!homeSources(st.snap).own.some(s => s.key === arg && s.canOpen)) return true;
+          // 여는 중에 다른 사이트를 누르면 보내지 않고 목록 아래에 기다려 달라는 글을 둔다(Fable 다시 검수 FA1)
+          if (st.busy === 'source-open') { if (arg !== st.opening) { st.live = LINK_WAIT_SAY; st.near = { at: arg, text: st.live }; changed(); } return true; }
+          st.opening = arg;
+          await core.act('source-open', { id: arg }, '참고 사이트를 브라우저에서 열었습니다.');
+          st.opening = '';
+          if (my === core.gen) { st.near = st.live ? { at: arg, text: st.live } : null; changed(); }
+          return true;
+        }
         case 'hp-generate': await generate(my, false); return true;
         case 'hp-generate-plain': await generate(my, true); return true;
         // 2단계: 초안 비교와 선택
@@ -296,7 +309,7 @@ export function createHomepageRoom(opts = {}) {
       schedule(homeRunning(s, task) || (st.sent !== null && !st.busy));
       const code = !doing && s.lastError?.code ? s.lastError.code : '';
       // 읽는 셈은 만들기를 누를 수 있을 때만 장면에 싣는다. 만드는 동안에는 이미 잠겨 있어 실으면 1.5초 다시 보기마다 미리보기와 칸을 다시 짓는다
-      const out = { ...base, stage, view, doing, syncing: !doing && st.syncing > 0, say: homeHeadline(s, { view, doing, plain: st.plain }), error: code ? homeCodeSay(code) : s.broken ? homeCodeSay('BROKEN') : '',
+      const out = { ...base, busy: base.busy === 'source-open' ? null : base.busy, liveAt: st.live && st.near?.text === st.live ? st.near.at : '', stage, view, doing, syncing: !doing && st.syncing > 0, say: homeHeadline(s, { view, doing, plain: st.plain }), error: code ? homeCodeSay(code) : s.broken ? homeCodeSay('BROKEN') : '',
         steps: HOME_STEPS.map(([key, label], i) => ({ key, no: String(i + 1).padStart(2, '0'), label, now: key === view, off: !homeViewOk(s, key) })), hasDrafts: drafts.length === 2 };
       if (view === 'start') {
         const mine = s.list?.about || {}, refs = homeSources(s), b = s.brand, crawl = homeCrawl(s.lastCrawl?.crawled);

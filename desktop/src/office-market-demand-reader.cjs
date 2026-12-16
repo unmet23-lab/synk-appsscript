@@ -407,4 +407,4 @@ function createMarketDemandReader({ fetchImpl = null, timeoutMs = 12000, maxByte
 }
 
 module.exports = { createMarketDemandReader, selectIndicators, parseWorldBankResponse, normalizeCanonical, COUNTRY_CURRENCY, INDICATORS,
-  INDUSTRY_RULES, TARGET_RULES };
+  INDUSTRY_RULES, TARGET_RULES, PAGE_ORIGIN };

@@ -187,15 +187,20 @@ test('공모전 조사관 open: 번호 꼴, 지어낸 번호, 바꿔 쓴 기록,
   assert.deepEqual(await broken.act('open', {readId: r3, contestId: cid}), {ok: false, code: 'OPEN_FAILED'});
 });
 
-test('솔리오 자리: 화면은 공모전의 본 표시와 원문 열기만 부를 수 있다', async () => {
+test('솔리오 자리: 화면은 모은 자료의 본 표시와 원문 열기만 부를 수 있다', async () => {
   const o = fixture();
   const missing = {readId: '20261204T000000Z-00000000-0000-4000-8000-000000000009', contestId: 'aaaaaaaaaaaaaaaa'};
   assert.deepEqual(await o.act('open', missing, 'solio'), {ok: false, code: 'NOT_FOUND'}, '원문 열기는 자리를 지나 기록을 찾는다');
   assert.deepEqual(await o.act('seen', {readId: missing.readId}, 'solio'), {ok: false, code: 'NOT_FOUND'});
   assert.deepEqual(await o.act('hide', {contestId: 'aaaaaaaaaaaaaaaa'}, 'solio'), {ok: false, code: 'NOT_ALLOWED'});
   assert.deepEqual(await o.act('scan', {}, 'solio'), {ok: false, code: 'NOT_ALLOWED'});
-  assert.deepEqual(await o.act('open', {}, 'solio', 'competitors'), {ok: false, code: 'NOT_ALLOWED'});
+  // 경쟁사 · 시장 수요 · 오픈소스의 원문 열기(12-16 후속)도 자리를 지나 그 기능이 번호를 본다. 그 밖의 동작과 홈페이지 제작은 막는다
+  assert.deepEqual(await o.act('open', {}, 'solio', 'competitors'), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await o.act('open', {}, 'solio', 'market-demand'), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await o.act('open', {}, 'solio', 'oss'), {ok: false, code: 'VALUE'});
   assert.deepEqual(await o.act('seen', {}, 'solio', 'market-demand'), {ok: false, code: 'NOT_ALLOWED'});
+  assert.deepEqual(await o.act('read', {requestId: '11111111-2222-4333-8444-555555555555'}, 'solio', 'competitors'), {ok: false, code: 'NOT_ALLOWED'});
+  assert.deepEqual(await o.act('source-open', {id: 'aaaaaaaaaaaa'}, 'solio', 'homepage'), {ok: false, code: 'NOT_ALLOWED'});
   assert.equal(o.opened.length, 0);
 });
 

@@ -8,7 +8,7 @@ export function createCompetitorsView(host, send, doc = host.ownerDocument) {
   const K = createFeatureKit(host, send, doc, {
     keys: (k, sc) => (sc.stage === 'loading' || sc.settingsOpen || !sc.items?.length ? null : k === 'j' ? ['cmp-next'] : k === 'k' ? ['cmp-prev'] : null),
   });
-  const { el, btn, num, jelly, say, top, link, liveSpot, outLink } = K;
+  const { el, btn, num, jelly, say, top, link, liveSpot } = K;
   const dept = sc => sc.deptName || '마케팅부';
 
   function header(sc) {
@@ -55,11 +55,14 @@ export function createCompetitorsView(host, send, doc = host.ownerDocument) {
     }
     sec.append(el('p', 'cmp-sentence', c.sentence));
     sec.append(el('p', 'cmp-own', c.own ? '우리 가게는 ' + c.own + '입니다.' : '우리 가게 페이지를 넣으면 나란히 견줄 수 있습니다.'));
-    if (c.quote || c.url) {
+    // 원문은 링크가 아니라 단추다. 앱 창은 SYNK 주소만 열어, 본체가 등록한 가게 페이지인지 보고 기본 브라우저로 연다
+    if (c.quote || c.canOpen) {
       const slip = el('div', 'cmp-quote');
       if (c.quote) slip.append(el('q', '', c.quote));
-      if (c.url) slip.append(outLink('원문 열기 ›', c.url, 'oss-link'));
+      if (c.canOpen) slip.append(link('원문 열기', 'cmp-open', c.key, !!sc.busy));
       sec.append(slip);
+      // 원문 열기의 결과는 누른 자리 바로 아래에 보인다(장면의 liveAt이 이 항목일 때만)
+      if (sc.liveAt === 'cmp-open|' + c.key) sec.append(liveSpot(true));
     }
     const acts = el('div', 'oss-acts');
     if (!draft) acts.append(btn(`${dept(sc)}에 대응 맡기기`, 'cmp-respond', c.key, 'oss-pill', !!sc.busy));
@@ -82,11 +85,12 @@ export function createCompetitorsView(host, send, doc = host.ownerDocument) {
     for (const p of s.pages) {
       const li = el('li');
       li.append(el('span', 'cmp-pl', p.label), el('span', 'cmp-ps' + (p.ok ? '' : ' off'), p.status));
-      if (p.url) li.append(outLink('원문 ›', p.url, 'oss-link'));
+      if (p.canOpen) li.append(link('원문', 'cmp-open-page', s.owner + '|' + p.id, !!sc.busy));
       ul.append(li);
     }
     if (!s.pages.length) ul.append(el('li', 'fx-empty', '넣은 페이지가 없습니다.'));
     sec.append(ul);
+    if (String(sc.liveAt || '').startsWith('cmp-open-page|' + s.owner + '|')) sec.append(liveSpot(true));
     return sec;
   }
   function settings(sc) {

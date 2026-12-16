@@ -47,6 +47,8 @@
 #portal-entry .hp .hp-own{margin-top:16px}
 #portal-entry .hp .hp-own li{display:grid;grid-template-columns:minmax(120px,220px) minmax(0,1fr) auto;align-items:center;gap:14px}
 #portal-entry .hp .hp-url{min-width:0;font-family:var(--num);font-weight:400;overflow-wrap:anywhere}
+/* 주소는 본체가 여는 단추다(앱 창은 바깥 링크를 열지 않는다). 긴 주소가 접혀도 왼쪽에 붙고 줄 사이가 붙지 않게 한다 */
+#portal-entry .hp button.hp-url{justify-content:flex-start;text-align:left;line-height:1.45;padding:6px 0}
 #portal-entry .hp .hp-add{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;align-items:end;gap:14px;margin-top:16px}
 #portal-entry .hp .hp-add .oss-ghost{height:40px}
 /* 1단계: 디자인부 공동 템플릿(추천 카드 · 불러오는 중 카드 · 고른 기본 제공 카드). 금빛은 추천과 고른 것, 꽉 찬 흰 알약은 만들기 단추 하나뿐이다 */

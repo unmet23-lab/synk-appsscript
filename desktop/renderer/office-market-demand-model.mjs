@@ -2,6 +2,8 @@
    본체 판(office-feature-market-demand-host.cjs snapshot): { countries, plan:{ready, industries, targets}, latest:{snapshot, diff, recovery?}|null, broken, readerReady, running }.
    숫자는 본체가 받아들인(accepted) 값만 쓴다. 읽지 못한 페이지는 「미확인」과 그 까닭을, 받아들이지 않은 값은 「보류」와 그 까닭을 그대로 보인다(거짓 숫자 0) */
 
+import { linkOpenable } from './source-link-model.mjs';
+
 export const MARKET_FEATURE = 'market-demand';
 export const attachesMarketDemand = dept => String(dept?.name || '') === '기획부';
 /* 나라 고르기(1~5개). 이름은 본체의 나라 별칭(office-market-demand-plan.cjs ALIASES)에 있는 한국어 이름이다 */
@@ -37,7 +39,11 @@ export const MARKET_CODE_SAY = Object.freeze({
   SNAPSHOT_TOO_LARGE: '자료가 너무 많아 저장하지 못했습니다. 나라를 줄여 다시 조사해 주세요.', INVALID_COUNTRY: '고른 나라를 확인할 수 없습니다.',
   COUNTRY_LIMIT: '한 번에 다섯 나라까지 조사할 수 있습니다.', NOT_FOUND: '아직 조사한 기록이 없습니다.', AUTH_CHANGED: '계정이 바뀌어 멈췄습니다.',
   NOT_ALLOWED: '이 계정에서는 쓸 수 없습니다.', NOT_AVAILABLE: '이 판에서는 쓸 수 없습니다.', VALUE: '고른 값을 확인해 주세요.',
+  // 출처 페이지 열기(본체가 세계은행 지표 페이지인지 보고 기본 브라우저로 연다)
+  OFF_SOURCE: '세계은행 통계 페이지가 아니라 열지 않았습니다.', OPEN_FAILED: '출처 페이지를 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
 });
+/* 출처 페이지 열기에서 줄을 찾지 못한 때(그사이 다시 조사해 회차가 바뀜). 「아직 조사한 기록이 없습니다」와 나눠 말한다 */
+export const MARKET_SOURCE_GONE = '그사이 다시 조사해 자료가 바뀌었습니다. 새 결과에서 다시 눌러 주세요.';
 export const marketCodeSay = code => (code && Object.hasOwn(MARKET_CODE_SAY, code) ? MARKET_CODE_SAY[code] : '하지 못했습니다. 잠시 뒤 다시 해 주세요.');
 
 /* 저장된 나라(한국어 이름)를 화면의 고르기 값(나라 코드)으로 바꾼다. 모르는 이름은 버린다 */
@@ -72,6 +78,16 @@ export function marketStage(snap) {
 }
 
 /* 결과 표: 나라별 묶음. 줄마다 지표 · 값 · 기준 연도 · 원문/추정 · 변화 · 미확인 사유 */
+/* 출처 페이지 열기 단추를 세울 주소. 본체 open은 세계은행 지표 페이지(조사기가 실제로 읽은 곳, office-market-demand-reader.cjs PAGE_ORIGIN)를
+   본체가 여는 꼴(source-link-model.mjs)일 때만 기본 브라우저로 연다. 다른 곳의 주소는 눌러도 열리지 않으니 단추를 세우지 않는다 */
+export const MARKET_OPEN_HOSTS = Object.freeze(['data.worldbank.org']);
+const marketOpenable = u => linkOpenable(u, MARKET_OPEN_HOSTS);
+/* 출처 페이지 열기 단추의 값(줄 열쇠 「나라/지표」, 산식 원문이면 「#차례」)을 본체 open의 칸으로. 꼴이 맞지 않으면 null */
+export function marketOpenArgs(arg, revision) {
+  const m = /^([A-Z]{2})\/([a-z0-9_-]{1,48})(?:#(\d{1,2}))?$/.exec(String(arg || ''));
+  if (!m || !Number.isSafeInteger(revision) || revision < 1) return null;
+  return { revision, country: m[1], seriesId: m[2], ...(m[3] === undefined ? {} : { operand: Number(m[3]) }) };
+}
 export function marketGroups(snap) {
   const s = snap?.latest?.snapshot, diff = snap?.latest?.diff;
   if (!s || !Array.isArray(s.rows)) return [];
@@ -80,15 +96,16 @@ export function marketGroups(snap) {
   return order.map(country => ({ country, name: countryName(country), rows: s.rows.filter(r => r.country === country).map(r => {
     const e = r.evidence || {}, c = changes.get(country + '/' + r.seriesId);
     const key = country + '/' + r.seriesId;
+    // canOpen: 출처 페이지 열기 단추를 세울 https 주소인가(본체 open이 같은 줄의 주소를 다시 꺼내 연다)
     if (e.status !== 'accepted') {
       return { key, status: e.status === 'unverified' ? 'unverified' : 'held', kind: KIND_WORD[e.kind] || '자료', year: e.year || null,
-        tag: e.status === 'unverified' ? '미확인' : '보류', reason: marketReason(e), url: e.sourceUrl || '' };
+        tag: e.status === 'unverified' ? '미확인' : '보류', reason: marketReason(e), url: e.sourceUrl || '', canOpen: marketOpenable(e.sourceUrl) };
     }
     const estimate = e.label === '추정';
     return { key, status: 'accepted', kind: KIND_WORD[e.kind] || '자료', value: marketNumber(String(e.value)), unit: unitWord(e.unit), year: e.year,
-      tag: estimate ? '추정' : '원문', estimate, url: e.sourceUrl || '',
+      tag: estimate ? '추정' : '원문', estimate, url: e.sourceUrl || '', canOpen: marketOpenable(e.sourceUrl),
       formula: estimate ? String(e.calculation?.formula || '') : '',
-      operands: estimate ? (e.calculation?.operands || []).map(o => ({ year: o.year, value: marketNumber(String(o.value)), unit: unitWord(o.unit), url: o.sourceUrl || '' })) : [],
+      operands: estimate ? (e.calculation?.operands || []).map(o => ({ year: o.year, value: marketNumber(String(o.value)), unit: unitWord(o.unit), url: o.sourceUrl || '', canOpen: marketOpenable(o.sourceUrl) })) : [],
       delta: c?.type === 'changed' ? marketDelta(c.delta) : c?.type === 'added' ? '새로 찾음' : '',
       // 계획서 출처 칸 대조에 쓸 이 줄의 실제 값. 어느 칸(field · n)에 붙일지는 계획서의 빈 칸(plan.gaps)에서 방이 고른다
       slot: { country, seriesId: r.seriesId, kind: e.kind, year: e.year, value: e.value, unit: e.unit, label: e.label,

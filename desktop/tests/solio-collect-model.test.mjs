@@ -4,8 +4,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   COLLECT_ROWS, COLLECT_TEXT, SENT_DEFAULT, aheadWords, collectItems, collectScene, collectSeenArgs, collectWord, sentLabels, collectHidden,
-  collectSourceArgs, collectSourceSay,
+  collectSourceArgs, collectSourceSay, collectOpenArgs,
 } from '../renderer/solio-collect-model.mjs';
+import { CMP_CODE_SAY } from '../renderer/office-competitors-model.mjs';
+import { MARKET_CODE_SAY } from '../renderer/office-market-demand-model.mjs';
+import { OSS_CODE_SAY } from '../renderer/office-oss-model.mjs';
 import { emptyCanon } from '../renderer/solio-design-model.mjs';
 
 const D = 864e5;
@@ -20,19 +23,21 @@ const BANNED = /[·—]|Claude Code/;
 /* 합성 엔진 판 */
 /* 공모전 판의 회차와 공고 번호는 본체가 짓는 꼴과 같다(원문 열기는 이 꼴의 번호만 다리를 건넌다) */
 const RC = '20261215T010000Z-00000000-0000-4000-8000-0000000000c1', PID = i => 'aaaaaaaaaaaaaaa' + i;
+/* 경쟁사 읽기 번호와 오픈소스 결과 번호도 본체가 짓는 꼴이다(원문 열기는 이 꼴의 번호만 다리를 건넌다) */
+const RM = '20261215T010000Z-00000000-0000-4000-8000-0000000000d1', RO = '20261215T020000Z-00000000-0000-4000-8000-0000000000e1', RO2 = '20261215T030000Z-00000000-0000-4000-8000-0000000000e2';
 const contests = (n = 4) => ({ ok: true, unseen: true, read: { id: RC, picks: [
   ...Array.from({ length: n }, (_, i) => ({ id: PID(i), title: `예비창업 지원 ${i + 1}`, url: `https://www.k-startup.go.kr/p${i}`, fit: 90 - i, deadline: ymd(NOW + (i + 2) * D), organizer: '중소벤처기업부' })),
   { id: 'old', title: '지난 공고', url: 'https://www.k-startup.go.kr/old', fit: 99, deadline: ymd(NOW - 3 * D), organizer: '창업진흥원' },
   { id: 'http', title: '주소가 http인 공고', url: 'http://plain.example/x', fit: 70, deadline: ymd(NOW + 30 * D), organizer: '' },
 ] } });
-const competitors = () => ({ ok: true, departmentId: 'solio', reads: ['ref-1'], state: { unseen: ['ref-1'] },
+const competitors = () => ({ ok: true, departmentId: 'solio', reads: [RM], state: { unseen: [RM] },
   list: { rivals: [{ id: 'r1', name: '라이벌 공방', pages: [{ id: 'p1', label: '가격표', url: 'https://rival.example/price' }] }] },
   read: { readAt: new Date(NOW - 3600e3).toISOString(), changes: [{ owner: 'r1', page: 'p1', field: 'price', was: 30000, now: 25000 }], pages: [{ owner: 'r1', page: 'p1', finalUrl: 'https://rival.example/price', status: 'ok' }] } });
-const market = () => ({ ok: true, latest: { snapshot: { plan: { countries: ['KR'] }, rows: [
+const market = () => ({ ok: true, latest: { snapshot: { revision: 3, plan: { countries: ['KR'] }, rows: [
   { country: 'KR', seriesId: 's1', evidence: { status: 'accepted', kind: 'marketSize', value: 123, unit: 'USD', year: 2024, sourceUrl: 'https://data.worldbank.org/kr' } },
   { country: 'KR', seriesId: 's2', evidence: { status: 'unverified', kind: 'demand', year: 2024 } },
 ] }, diff: { status: 'first' } } });
-const oss = () => ({ ok: true, unseen: true, list: { hidden: ['gh:x/hidden'] }, read: { id: 'r-oss', fit: [
+const oss = () => ({ ok: true, unseen: true, list: { hidden: ['gh:x/hidden'] }, read: { id: RO, fit: [
   { id: 'gh:owner/booking', name: 'booking', url: 'https://github.com/owner/booking', where: '예약 관리에 바로 씁니다' },
   { id: 'gh:x/hidden', name: 'hidden', url: 'https://github.com/x/hidden', where: '접은 것' },
 ] } });
@@ -177,7 +182,7 @@ test('경쟁사, 시장 수요, 오픈소스의 항목과 아직 모은 것이 �
 
 test('펼칠 때 보낼 본 표시: 공모전과 오픈소스는 읽은 번호, 경쟁사는 빈 인자, 시장 수요와 이미 본 판은 없음', () => {
   assert.deepEqual(collectSeenArgs('contests', contests()), { readId: RC });
-  assert.deepEqual(collectSeenArgs('oss', oss()), { id: 'r-oss' });
+  assert.deepEqual(collectSeenArgs('oss', oss()), { id: RO });
   assert.deepEqual(collectSeenArgs('competitors', competitors()), {});
   assert.equal(collectSeenArgs('market-demand', market()), null);
   assert.equal(collectSeenArgs('contests', { ...contests(), unseen: false }), null);
@@ -244,11 +249,14 @@ test('정본 방 아래 「모은 자료」가 서고, 네 엔진의 solio 자�
   assert.deepEqual(m.calls.filter(c => c[0] === 'featureSnapshot').map(c => c.slice(1)), [['contests', 'solio'], ['competitors', 'solio'], ['market-demand', 'solio'], ['oss', 'solio']]);
   assert.deepEqual(m.qa('.sdz-col-row').map(r => r.dataset.feature), ['contests', 'competitors', 'market-demand', 'oss']);
   assert.equal(m.qa('.sdz-col-row[data-feature="contests"] .sdz-col-items li').length, 3);
-  // 공고 원문은 링크가 아니라 단추다(앱 창은 SYNK 주소만 연다). 다른 줄은 링크 그대로다
+  // 원문은 링크가 아니라 단추다(앱 창은 SYNK 주소만 연다). 공고도 다른 줄도 줄의 번호만 단다
   const open = m.q('.sdz-col-row[data-feature="contests"] .sdz-col-open');
   assert.deepEqual([open.tagName.toLowerCase(), open.dataset.act, open.dataset.arg, open.getAttribute('href'), text(open)], ['button', 'collect-source', PID(0), null, '원문 열기']);
-  const rival = m.q('.sdz-col-row[data-feature="competitors"] .sdz-col-open');
-  assert.deepEqual([rival.tagName.toLowerCase(), rival.getAttribute('target')], ['a', '_blank']);
+  const others = ['competitors', 'market-demand', 'oss'].map(f => m.q(`.sdz-col-row[data-feature="${f}"] .sdz-col-open`));
+  assert.deepEqual(others.map(b => [b.tagName.toLowerCase(), b.dataset.act, b.dataset.arg, b.getAttribute('href'), b.getAttribute('target'), text(b)]),
+    [['button', 'collect-source', collectItems('competitors', competitors()).items[0].source, null, null, '원문 열기'],
+      ['button', 'collect-source', 'd:KR/s1', null, null, '원문 열기'], ['button', 'collect-source', 'o:gh:owner/booking', null, null, '원문 열기']]);
+  assert.equal(m.qa('[data-collect] a').length, 0, '모은 자료에는 바깥 링크가 없다');
   assert.equal(text(m.q('[data-act="collect-off"]')), '끄기');
 });
 
@@ -523,11 +531,11 @@ test('한 번 열었다 접은 정본 방을 오늘이 다시 열면 옛 판이 
   m.view.show('design-canon');
   await settle(30);
   m.view.hide();
-  fd.oss = { ...oss(), read: { ...oss().read, id: 'r-oss-2' } };
+  fd.oss = { ...oss(), read: { ...oss().read, id: RO2 } };
   m.fire();
   m.view.show('design-canon', { focus: 'collect:1' });
   await settle(30);
-  assert.deepEqual(seenOss(), [{ id: 'r-oss-2' }]);
+  assert.deepEqual(seenOss(), [{ id: RO2 }]);
 });
 
 /* 공고 원문 열기(12-16, desktop/src/notice-link.cjs): 번호 둘만 보내고, 본체가 출처 목록의 도메인인지 본 뒤 기본 브라우저로 연다 */
@@ -564,6 +572,74 @@ test('모은 자료의 공고 원문 열기는 번호 둘을 솔리오 자리로
   await settle(30);
   assert.deepEqual(off.calls.filter(c => c[0] === 'featureAction').map(c => c[3]), ['open'], '열지 못했으면 본 표시를 보내지 않는다');
   assert.ok(off.qa('.sdz-note').some(n => text(n) === COLLECT_TEXT.sourceOff));
+});
+
+test('경쟁사, 시장 수요, 오픈소스 줄의 원문 열기는 그 기능의 open에 번호만 보내고, 본체가 열지 않을 주소에는 단추를 달지 않는다', () => {
+  const fd = feeds(), src = f => collectItems(f, fd[f]).items.map(i => i.source);
+  const cm = collectItems('competitors', fd.competitors).items[0];
+  assert.ok(cm.source.startsWith('m:'));
+  assert.deepEqual(collectOpenArgs(fd, cm.source), { feature: 'competitors', args: { ref: RM, index: 0 } });
+  assert.deepEqual(collectOpenArgs(fd, 'd:KR/s1'), { feature: 'market-demand', args: { revision: 3, country: 'KR', seriesId: 's1' } });
+  assert.deepEqual(collectOpenArgs(fd, 'o:gh:owner/booking'), { feature: 'oss', args: { id: RO, repo: 'gh:owner/booking' } });
+  assert.deepEqual(collectOpenArgs(fd, PID(0)), { feature: 'contests', args: { readId: RC, contestId: PID(0) } });
+  // 주소는 어느 인자에도 없다
+  for (const s of [cm.source, 'd:KR/s1', 'o:gh:owner/booking', PID(0)]) assert.ok(!/https?:/.test(JSON.stringify(collectOpenArgs(fd, s))), s);
+  // 모르는 번호, 꼴이 다른 번호, 접은 카드는 보내지 않는다
+  for (const s of ['', 'm:', 'm:nope', 'd:KR/s2', 'd:JP/s1', 'o:gh:x/hidden', 'o:gh:nobody/x', 'x:1', 'ffffffffffffffff', null, 7]) assert.equal(collectOpenArgs(fd, s), null, String(s));
+  assert.equal(collectOpenArgs({}, cm.source), null, '판이 없으면');
+  // 경쟁사: 읽기 번호의 꼴이 다르거나 등록한 페이지가 http면 단추가 없다
+  assert.deepEqual(src('competitors'), [cm.source]);
+  const badRef = { ...fd.competitors, reads: ['ref-1'] };
+  assert.deepEqual(collectItems('competitors', badRef).items.map(i => i.source), ['']);
+  const http = competitors(); http.list.rivals[0].pages[0].url = 'http://rival.example/price'; http.read.pages[0].finalUrl = 'http://rival.example/price';
+  assert.deepEqual(collectItems('competitors', http).items.map(i => i.source), ['']);
+  // 시장 수요: 세계은행이 아닌 출처나 판 번호가 없으면 단추가 없다
+  const other = market(); other.latest.snapshot.rows[0].evidence.sourceUrl = 'https://stat.example/kr';
+  assert.deepEqual(collectItems('market-demand', other).items.map(i => i.source), ['']);
+  const noRev = market(); delete noRev.latest.snapshot.revision;
+  assert.deepEqual(collectItems('market-demand', noRev).items.map(i => i.source), ['']);
+  // 오픈소스: GitHub와 허깅페이스의 https 주소가 아니거나 결과 번호의 꼴이 다르면 단추가 없다
+  for (const url of ['https://gitlab.com/owner/booking', 'http://github.com/owner/booking', 'https://github.com.evil.example/x', 'javascript:alert(1)']) {
+    const o = oss(); o.read.fit[0].url = url;
+    assert.deepEqual(collectItems('oss', o).items.map(i => i.source), [''], url);
+  }
+  assert.deepEqual(collectItems('oss', { ...oss(), read: { ...oss().read, id: 'r-oss' } }).items.map(i => i.source), ['']);
+});
+
+test('경쟁사, 시장 수요, 오픈소스 원문 열기의 답은 그 기능 화면과 같은 까닭을 한 줄로 말하고, 공고의 글은 그대로다', () => {
+  for (const f of ['competitors', 'market-demand', 'oss']) {
+    assert.equal(collectSourceSay({ ok: true }, f), COLLECT_TEXT.openOpened);
+    assert.equal(collectSourceSay({ ok: false, code: 'NOT_FOUND' }, f), COLLECT_TEXT.openGone);
+    assert.equal(collectSourceSay({ ok: false, code: 'AUTH_CHANGED' }, f), COLLECT_TEXT.accountChanged);
+    for (const r of [{ ok: false, code: 'OPEN_FAILED' }, { ok: false, code: 'NOT_ALLOWED' }, null, 'x']) assert.equal(collectSourceSay(r, f), COLLECT_TEXT.openFailed, f + JSON.stringify(r));
+  }
+  assert.equal(collectSourceSay({ ok: false, code: 'OFF_SOURCE' }, 'competitors'), CMP_CODE_SAY.OFF_SOURCE);
+  assert.equal(collectSourceSay({ ok: false, code: 'OFF_SOURCE' }, 'market-demand'), MARKET_CODE_SAY.OFF_SOURCE);
+  assert.equal(collectSourceSay({ ok: false, code: 'OFF_SOURCE' }, 'oss'), OSS_CODE_SAY.OFF_SOURCE);
+  assert.equal(collectSourceSay({ ok: false, code: 'OFF_SOURCE' }), COLLECT_TEXT.sourceOff, '공고는 공고 글');
+  for (const v of [COLLECT_TEXT.openOpened, COLLECT_TEXT.openGone, COLLECT_TEXT.openFailed, CMP_CODE_SAY.OFF_SOURCE, MARKET_CODE_SAY.OFF_SOURCE, OSS_CODE_SAY.OFF_SOURCE]) assert.ok(!/[·—]/.test(v), v);
+});
+
+test('모은 자료의 경쟁사, 시장 수요, 오픈소스 원문 열기는 번호만 솔리오 자리로 보내고, 결과를 그 줄 아래에 두며 열었을 때만 본 표시를 보낸다', async t => {
+  const m = await mounted(t);
+  m.view.show('design-canon');
+  await settle(30);
+  const press = async f => { m.calls.length = 0; m.click(m.q(`.sdz-col-row[data-feature="${f}"] .sdz-col-open`)); await settle(30); return m.calls.filter(c => c[0] === 'featureAction').map(c => c.slice(1)); };
+  const cm = collectItems('competitors', competitors()).items[0];
+  assert.deepEqual(await press('competitors'), [['competitors', 'solio', 'open', { ref: RM, index: 0 }], ['competitors', 'solio', 'seen', {}]]);
+  assert.equal(text(m.q(`[data-act="collect-source"][data-arg="${cm.source}"]`).closest('li').querySelector('.sdz-col-say')), COLLECT_TEXT.openOpened, '연 줄 아래에 결과 한 줄');
+  // 시장 수요는 본 표시가 없다
+  assert.deepEqual(await press('market-demand'), [['market-demand', 'solio', 'open', { revision: 3, country: 'KR', seriesId: 's1' }]]);
+  assert.equal(text(m.q('[data-act="collect-source"][data-arg="d:KR/s1"]').closest('li').querySelector('.sdz-col-say')), COLLECT_TEXT.openOpened);
+  assert.deepEqual(await press('oss'), [['oss', 'solio', 'open', { id: RO, repo: 'gh:owner/booking' }], ['oss', 'solio', 'seen', { id: RO }]]);
+  // 막혔으면 그 기능의 까닭을 줄 아래에 두고 본 표시는 보내지 않는다
+  const off = await mounted(t, { answer: (f, d, action) => (action === 'open' ? { ok: false, code: 'OFF_SOURCE' } : { ok: true }) });
+  off.view.show('design-canon');
+  await settle(30);
+  off.click(off.q('.sdz-col-row[data-feature="oss"] .sdz-col-open'));
+  await settle(30);
+  assert.deepEqual(off.calls.filter(c => c[0] === 'featureAction').map(c => [c[1], c[3]]), [['oss', 'open']], '열지 못했으면 본 표시를 보내지 않는다');
+  assert.equal(text(off.q('[data-act="collect-source"][data-arg="o:gh:owner/booking"]').closest('li').querySelector('.sdz-col-say')), OSS_CODE_SAY.OFF_SOURCE);
 });
 
 test('원문 열기의 결과 글은 누른 공고 줄 아래(say)에 서고, 그 줄이 보이지 않으면 구역 위(note)에 선다(판 2 최종 검수 F2)', () => {

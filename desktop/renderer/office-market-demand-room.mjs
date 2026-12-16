@@ -1,17 +1,19 @@
 /* 기획부 「시장 수요 조사관」 작업 화면의 상태와 동작(화면 연결 12-03).
    api: window.synkDesktop.office(featureSnapshot, featureAction). 동작은 preload의 officeMarketDemandArgs가 받는 것만 보낸다:
-   set-countries {countries(0~5개)}, run {recoverCorrupt?}, recover {}, gap-check {slot, planFingerprint?}. 한 번에 한 동작만 보내고, 방을 닫거나 계정이 바뀌면 늦은 답을 버린다.
+   set-countries {countries(0~5개)}, run {recoverCorrupt?}, recover {}, gap-check {slot, planFingerprint?}, open {revision, country, seriesId, operand?}.
+   한 번에 한 동작만 보내고, 방을 닫거나 계정이 바뀌면 늦은 답을 버린다.
    - 손상(broken) 단계의 조사는 늘 recoverCorrupt:true로 보낸다. 복구 없이 손상 기록 위에 조사하는 길은 없다(B2-P1-8).
    - 나라 저장 중에 손님이 또 고른 나라는 저장 답이 와도 덮지 않는다(B2-P2-1).
    - 「지금 조사」를 누르면 답을 기다리는 동안 곧바로 조사 중으로 보인다(B2-P2-2).
    - 출처 칸 대조는 그 줄의 실제 값과 계획서의 실제 빈 칸(plan.gaps)으로만 보낸다. 빈 칸이 없으면 보내지 않고 그렇다고 말한다(B2-P1-7).
      빈 칸이 여럿이면 맞는 칸이 나올 때까지 차례로 대조한다(R2B2-P1-6). 답이 오는 사이 조사 판(revision)이 바뀌었으면 그 답은 버린다(R2B2-P1-7).
    - 통계 연결이 준비 중(readerReady:false)이면 나라를 고르는 즉시 저장한다. 닫았다 열어도 고른 나라가 남는다(R2B2-P1-8) */
-import { MARKET_FEATURE, MARKET_MAX, MARKET_COUNTRIES, marketCodeSay, marketDiffLine, marketGaps, marketGroups, marketNames, marketPicked, marketStage, marketTitle } from './office-market-demand-model.mjs';
+import { MARKET_FEATURE, MARKET_MAX, MARKET_COUNTRIES, MARKET_SOURCE_GONE, marketCodeSay, marketDiffLine, marketGaps, marketGroups, marketNames, marketOpenArgs, marketPicked, marketStage, marketTitle } from './office-market-demand-model.mjs';
 import { safeCall } from './office-feature-kit.mjs';
+import { LINK_WAIT_SAY } from './source-link-model.mjs';
 
 export function createMarketDemandRoom({ api = null, changed = () => {}, hidden = () => false, setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout } = {}) {
-  const fresh = () => ({ departmentId: null, snap: null, busy: null, live: '', picked: null, open: new Set(), gaps: new Map(), misses: 0, running: false, saving: false, saveAgain: false });
+  const fresh = () => ({ departmentId: null, snap: null, busy: null, live: '', picked: null, open: new Set(), gaps: new Map(), misses: 0, running: false, saving: false, saveAgain: false, near: null, opening: '' });
   let st = fresh(), gen = 0, timer = null, loadSeq = 0;
   const call = (name, ...a) => safeCall(api, name, ...a);
 
@@ -30,15 +32,22 @@ export function createMarketDemandRoom({ api = null, changed = () => {}, hidden 
     else if ((next.plan?.planFingerprint ?? null) !== beforePlan) st.gaps = new Map();
     changed();
   }
-  async function act(action, args = {}, okText = '') {
-    if (st.busy) { st.live = '앞의 일을 하는 중입니다.'; changed(); return null; }
+  /* near: 결과를 그 줄 바로 아래에 보일 단추(동작|번호). 원문 열기(open)는 기록을 바꾸지 않아 장면의 busy에 싣지 않는다.
+     화면이 다시 지어지지 않아 누른 단추의 초점과 보던 자리가 그대로다. 같은 열기를 거듭 누르면 앞의 답을 기다린다 */
+  async function act(action, args = {}, okText = '', near = '') {
+    if (st.busy) {
+      // 원문을 여는 중에 같은 원문을 거듭 누르면 앞의 답을 기다린다. 다른 원문은 보내지 않고 그 줄에 기다려 달라는 글을 둔다(Fable 다시 검수 FA1)
+      if (st.busy === 'open' && action === 'open') { if (near && near !== st.opening) { st.live = LINK_WAIT_SAY; st.near = { at: near, text: st.live }; changed(); } return null; }
+      st.live = '앞의 일을 하는 중입니다.'; changed(); return null;
+    }
     const my = gen, dept = st.departmentId;
-    st.busy = action; st.live = ''; changed();
+    st.busy = action; st.opening = action === 'open' ? near : ''; st.live = ''; changed();
     const res = await call('featureAction', MARKET_FEATURE, dept, action, args);
     if (my !== gen || st.departmentId !== dept) return null;
-    st.busy = null;
+    st.busy = null; st.opening = '';
     if (!res || res.ok === false) st.live = marketCodeSay(res?.code);
     else if (okText) st.live = typeof okText === 'function' ? okText(res) : okText;
+    st.near = near && st.live ? { at: near, text: st.live } : null;
     await load();
     if (my !== gen || st.departmentId !== dept) return null;
     return res || { ok: false };
@@ -123,6 +132,16 @@ export function createMarketDemandRoom({ api = null, changed = () => {}, hidden 
         case 'mkt-recover': await act('recover', {}, r => (r.recovered ? '손상된 기록을 옮겨 두었습니다. 새로 조사할 수 있습니다.' : '옮길 손상 기록이 없었습니다.')); return true;
         case 'mkt-run-recover': await run(true); return true;
         case 'mkt-open': { const o = new Set(st.open); if (o.has(arg)) o.delete(arg); else o.add(arg); st.open = o; changed(); return true; }
+        // 출처 페이지 열기: 조사 회차 · 나라 · 지표 번호와 산식의 몇째 원문인지만 보낸다. 주소는 본체가 저장된 조사에서 다시 꺼내
+        // 세계은행 지표 페이지일 때만 기본 브라우저로 연다(notice-link.cjs)
+        case 'mkt-src': {
+          const args = marketOpenArgs(arg, revisionNow());
+          const row = args && marketGroups(st.snap).flatMap(g => g.rows).find(r => r.key === args.country + '/' + args.seriesId);
+          if (!args || !(args.operand === undefined ? row?.canOpen : row?.operands?.[args.operand]?.canOpen)) return true;
+          const res = await act('open', args, '출처 페이지를 브라우저에서 열었습니다.', arg);
+          if (res?.code === 'NOT_FOUND') { st.live = MARKET_SOURCE_GONE; st.near = { at: arg, text: st.live }; changed(); }
+          return true;
+        }
         // 사업계획서의 빈 [출처] 칸에 이 수치를 붙일 수 있는지 본다(본체 sourceForGap)
         case 'mkt-gap': {
           const row = marketGroups(st.snap).flatMap(g => g.rows).find(r => r.key === arg);
@@ -153,14 +172,14 @@ export function createMarketDemandRoom({ api = null, changed = () => {}, hidden 
       const s = st.snap, base0 = marketStage(s);
       const stage = st.running && base0 !== 'loading' && base0 !== 'error' ? 'run' : base0;
       schedule(stage === 'run');
-      const base = { kind: MARKET_FEATURE, departmentId: st.departmentId, deptName, busy: st.busy, live: st.live, stage };
+      const base = { kind: MARKET_FEATURE, departmentId: st.departmentId, deptName, busy: st.busy === 'open' ? null : st.busy, live: st.live, liveAt: st.live && st.near?.text === st.live ? st.near.at : '', stage };
       if (stage === 'loading') return { ...base, say: ['읽는 중입니다.', ''] };
       if (stage === 'error') return { ...base, say: ['시장 수요 화면을 읽지 못했습니다.', '잠시 뒤 다시 열어 주세요.'] };
       const plan = s.plan || {}, codes = picked(), ready = s.readerReady === true, gaps = marketGaps(plan);
       const out = { ...base, ready,
         plan: { ready: !!plan.ready, industries: (plan.industries || []).slice(0, 6), targets: (plan.targets || []).slice(0, 6) },
         countries: MARKET_COUNTRIES.map(([name, code]) => ({ name, code, on: codes.includes(code) })), picked: codes.length,
-        canRun: ready && !!plan.ready && codes.length > 0 && !st.busy && !st.running };
+        canRun: ready && !!plan.ready && codes.length > 0 && (!st.busy || st.busy === 'open') && !st.running };
       if (stage === 'run') return { ...out, say: [`${deptName || '기획부'} 조사관이 나라별 자료를 읽고 있습니다.`, '끝나면 원문 숫자와 추정을 나누어 이 자리에 내려놓습니다.'] };
       if (stage === 'broken') return { ...out, say: ['저장된 조사 기록이 손상되었습니다.', '새로 시작하거나, 손상 기록을 옆에 둔 채 다시 조사할 수 있습니다.'] };
       if (stage === 'start') {

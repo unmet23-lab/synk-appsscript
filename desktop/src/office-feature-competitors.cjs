@@ -7,6 +7,7 @@ const {compareRead} = require('./office-competitors-compare.cjs');
 const schema = require('./office-competitors.schema.json');
 const {hasProxy} = require('./office-page-fetch.cjs');
 const {privateText,privateUrl,privateEvidence} = require('./office-page-privacy.cjs');
+const {noticeLink} = require('./notice-link.cjs');
 
 const id='competitors';
 const providerOf = dept => dept.tool === 'codex' ? 'codex' : 'claude';
@@ -85,8 +86,32 @@ function responseText(list,read,index){
 
 const actionKeys={
   read:['requestId'], seen:[], clear:['confirm'], 'response-draft':['ref','index'], 'response-submit':['text','confirm'],
-  'plan-draft':[], 'plan-fill':['confirm','draftToken'],
+  'plan-draft':[], 'plan-fill':['confirm','draftToken'], open:['ref','index','owner','page'],
 };
+/* 원문 열기(12-16): 화면은 읽기 번호와 바뀐 것의 차례({ref,index}), 또는 가게와 페이지 번호({owner,page})만 보낸다.
+   주소는 본체가 지금 목록과 그 읽기 기록에서 다시 찾는다. 열어도 되는 곳은 손님이 목록에 등록한 페이지의 사이트뿐이다(http로 넣었어도 그 사이트의 https 페이지는 연다).
+   읽기 기록의 마지막 주소(finalUrl)는 등록한 페이지와 같은 사이트이고 notice-link.cjs가 여는 꼴(https, 계정 정보와 포트 없음)일 때만 쓰고, 아니면 등록한 주소를 연다.
+   기록에서 나온 주소로 허락을 넓히지 않는다. 목록에서 뺀 페이지는 열지 않는다 */
+function openArgsOK(a){
+  const keys=Object.keys(a).sort().join(',');
+  if(keys==='index,ref')return typeof a.ref==='string'&&REF.test(a.ref)&&Number.isSafeInteger(a.index)&&a.index>=0&&a.index<=99;
+  return keys==='owner,page'&&typeof a.owner==='string'&&typeof a.page==='string';
+}
+const siteOf=u=>{try{return new URL(u).hostname.toLowerCase().replace(/\.$/,'').replace(/^www\./,'');}catch{return '';}};
+const httpsSite=u=>{try{const x=new URL(u);return x.protocol==='https:'||x.protocol==='http:'?'https://'+x.hostname+'/':null;}catch{return null;}};
+async function openTarget(list,a,readResult){
+  const listed=pagesOf(list), sources=[...new Set(listed.map(p=>httpsSite(p.url)).filter(Boolean))];
+  if(a.ref!==undefined){
+    const read=await readResult(a.ref), change=read?.changes?.[a.index];
+    const page=change&&listed.find(p=>p.owner===change.owner&&p.id===change.page);
+    if(!page)return null;
+    const seen=(Array.isArray(read.pages)?read.pages:[]).find(p=>p?.owner===change.owner&&p?.page===change.page)?.finalUrl;
+    const same=typeof seen==='string'&&siteOf(seen)!==''&&siteOf(seen)===siteOf(page.url)&&noticeLink(seen,sources)!==null;
+    return {url:same?seen:page.url,sources};
+  }
+  const page=listed.find(p=>p.owner===a.owner&&p.id===a.page);
+  return page?{url:page.url,sources}:null;
+}
 /* 초안 지문(P1-3, R2A-P0-8): 회원 · 부서 · 지금 목록의 지문과 넣을 줄(이름 · 주소 · 종류)을 함께 SHA-256으로 묶는다.
    다른 계정이나 다른 부서, 바뀐 목록에서는 앞서 받은 지문이 맞지 않는다. 화면이 본 초안과 넣을 때의 초안이 같아야 넣는다 */
 function draftTokenOf(actions,{member,deptId,list}={}){
@@ -107,6 +132,17 @@ async function act(ctx){
   const {dept,args:a,action}=ctx, repo=currentRepo(ctx), now=ctx.now||Date.now;
   if(Object.hasOwn(actionKeys,action)&&Object.keys(a).some(k=>!actionKeys[action].includes(k)))throw fail('VALUE');
   if(action==='plan-fill'&&(a.confirm!==true||typeof a.draftToken!=='string'||!/^[a-f0-9]{64}$/.test(a.draftToken)))throw fail('VALUE');
+  if(action==='open'){
+    if(!openArgsOK(a))throw fail('VALUE');
+    if(typeof ctx.openNotice!=='function')return {ok:false,code:'NOT_AVAILABLE'};
+    // 주소는 차례 안에서 찾고, 브라우저로 넘기는 일은 차례를 놓은 뒤에 한다
+    const target=await repo.transaction(async()=>openTarget(await repo.list(),a,ref=>repo.readResult(ref)));
+    if(!target)return {ok:false,code:'NOT_FOUND'};
+    if(ctx.current&&!ctx.current())throw fail('AUTH_CHANGED');
+    try{await ctx.openNotice(target.url,target.sources);}
+    catch(e){return {ok:false,code:e?.code==='BLOCKED'?'OFF_SOURCE':'OPEN_FAILED'};}
+    return ok;
+  }
   const profile=action==='plan-draft'||action==='plan-fill'?await planProfile(ctx):null;
   return repo.transaction(async()=>{
     const list=await repo.list();

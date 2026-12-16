@@ -2,7 +2,7 @@
 // 숫자는 본체가 받아들인 값만 보이고, 읽지 못한 페이지는 「미확인」과 까닭만 보인다(거짓 숫자 0).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MARKET_COUNTRIES, marketGroups, marketPicked, marketDelta, marketStage, marketReason, marketDiffLine, marketTitle, MARKET_CODE_SAY } from '../renderer/office-market-demand-model.mjs';
+import { MARKET_COUNTRIES, marketGroups, marketPicked, marketDelta, marketStage, marketReason, marketDiffLine, marketTitle, MARKET_CODE_SAY, MARKET_SOURCE_GONE } from '../renderer/office-market-demand-model.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { createMarketDemandRoom } from '../renderer/office-market-demand-room.mjs';
@@ -271,12 +271,22 @@ test('R2B2-P2-1 · 미학: 손상 화면에서 저장된 나라가 없어도 나
   assert.equal(host.querySelector('[data-fx-act="mkt-recover"]').disabled, false);
   await h.room.handle({ act: 'mkt-country', arg: 'KR' });
   assert.equal(h.room.scene(null, {}).canRun, true, '나라를 고르면 손상 기록 두고 다시 조사를 누를 수 있다');
-  // 결과 화면의 바깥 링크는 「출처 페이지 열기」다(오른쪽 「원문」 배지와 겹치지 않는다)
-  const done = harness();
+  // 결과 화면의 출처는 「출처 페이지 열기」 단추다(오른쪽 「원문」 배지와 겹치지 않는다). 바깥 링크(a)는 두지 않는다.
+  // 단추는 본체가 여는 세계은행 지표 페이지에만 선다(12-16 원문 열기)
+  const WB = 'https://data.worldbank.org/indicator/NY.GDP.MKTP.CD?locations=';
+  const wb = r => ({ ...r, evidence: { ...r.evidence, sourceUrl: WB + r.country,
+    calculation: r.evidence.calculation && { ...r.evidence.calculation, operands: r.evidence.calculation.operands.map(o => ({ ...o, sourceUrl: WB + r.country + '&year=' + o.year })) } } });
+  const done = harness({}, SNAP({ latest: { ...LATEST, snapshot: { ...LATEST.snapshot, rows: ROWS.map(wb) } } }));
   done.room.open('dplan'); await flush();
   view.render(done.room.scene(null, {}));
-  const links = [...host.querySelectorAll('a')].map(a => a.textContent);
-  assert.ok(links.length && links.every(t => t === '출처 페이지 열기 ›'), links.join('|'));
+  assert.equal(host.querySelectorAll('a').length, 0, '앱 창이 열지 않는 바깥 링크는 없다');
+  const links = [...host.querySelectorAll('[data-fx-act="mkt-src"]')].map(a => a.textContent);
+  assert.ok(links.length && links.every(t => t === '출처 페이지 열기›'), links.join('|'));
+  // 세계은행이 아닌 주소에는 눌러도 열리지 않을 단추를 세우지 않는다
+  const other = harness();
+  other.room.open('dplan'); await flush();
+  view.render(other.room.scene(null, {}));
+  assert.equal(host.querySelectorAll('[data-fx-act="mkt-src"]').length, 0);
   const css = fs.readFileSync(new URL('../renderer/office-market-demand.css', import.meta.url), 'utf8');
   assert.match(css, /\.mkt-pick \.oss-track button\[aria-pressed="true"\]\{color:var\(--paper\);background:rgba\(243,241,236,\.18\);border-color:rgba\(243,241,236,\.55\)/);
 });
@@ -320,4 +330,78 @@ test('3차 P1-8: 마지막 나라를 빼 0개가 되어도 저장하고, 닫았�
   const scene = room.scene(null, {});
   assert.equal(scene.picked, 0);
   assert.deepEqual(scene.countries.filter(c => c.on), []);
+});
+
+/* ── 12-16 출처 페이지 열기(카본 A4): 번호만 보낸다. 그사이 다시 조사해 회차가 바뀌었으면 까닭을 말하고, 새 조사를 다시 읽어 새 결과에서 다시 누를 수 있다 ── */
+test('출처 페이지 열기: 회차와 나라, 지표 번호만 보내고, NOT_FOUND 뒤에는 새 조사를 다시 읽어 다음 누름이 새 회차로 간다', async () => {
+  const WB = 'https://data.worldbank.org/indicator/SP.POP.TOTL?locations=';
+  const at = revision => SNAP({ latest: { ...LATEST, snapshot: { ...LATEST.snapshot, revision, rows: ROWS.map(r => ({ ...r, evidence: { ...r.evidence, sourceUrl: WB + r.country } })) } } });
+  let n = 0;
+  const h = harness({ open: () => (++n === 1 ? { ok: false, code: 'NOT_FOUND' } : { ok: true }) }, at(3));
+  h.room.open('dplan'); await flush();
+  h.set(at(4)); // 그사이 뒤에서 다시 조사해 회차가 4가 됐다
+  await h.room.handle({ act: 'mkt-src', arg: 'KR/kr-size' });
+  assert.deepEqual(h.calls.filter(c => c[0] === 'open'), [['open', { revision: 3, country: 'KR', seriesId: 'kr-size' }]], '주소는 보내지 않는다');
+  assert.equal(h.room.scene(null, {}).live, MARKET_SOURCE_GONE);
+  await h.room.handle({ act: 'mkt-src', arg: 'KR/kr-size' });
+  assert.deepEqual(h.calls.filter(c => c[0] === 'open').at(-1), ['open', { revision: 4, country: 'KR', seriesId: 'kr-size' }], 'act가 실패 뒤에도 최신 조사를 다시 읽어 새 회차로 간다');
+  assert.equal(h.room.scene(null, {}).live, '출처 페이지를 브라우저에서 열었습니다.');
+  // 꼴이 아닌 값은 보내지 않고, 세계은행 페이지가 아닌 줄(기본 줄의 stat.example)에도 보내지 않는다
+  await h.room.handle({ act: 'mkt-src', arg: 'KR/kr-size#x' });
+  await h.room.handle({ act: 'mkt-src', arg: '../x' });
+  assert.equal(h.calls.filter(c => c[0] === 'open').length, 2);
+  const other = harness();
+  other.room.open('dplan'); await flush();
+  await other.room.handle({ act: 'mkt-src', arg: 'KR/kr-size' });
+  assert.equal(other.calls.filter(c => c[0] === 'open').length, 0);
+});
+
+test('출처 페이지 열기(Opus 대체 검수 F1, Fable 다시 검수 FA1 · FA2): 여는 동안 화면을 잠그지 않아 누른 단추에 초점이 남고, 결과는 그 지표 줄 안에 다른 화면과 같은 글로 보인다. 여는 중에 누른 다른 출처는 보내지 않고 그 줄에 기다려 달라고 알린다', async () => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { createMarketDemandView } = await import('../renderer/office-market-demand-view.mjs');
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  const WB = 'https://data.worldbank.org/indicator/SP.POP.TOTL?locations=';
+  const snap = SNAP({ latest: { ...LATEST, snapshot: { ...LATEST.snapshot, revision: 3, rows: ROWS.map(r => ({ ...r, evidence: { ...r.evidence, sourceUrl: WB + r.country } })) } } });
+  const calls = [], waits = [];
+  let view = null, room = null, mid = null;
+  const scene = () => room.scene(null, {});
+  const api = { featureSnapshot: () => Promise.resolve(snap), featureAction: (f, d, action, args) => {
+    calls.push([action, args]);
+    if (action !== 'open') return Promise.resolve({ ok: true });
+    const b = document.activeElement;
+    mid = { busy: scene().busy, canRun: scene().canRun, focus: b?.getAttribute?.('data-fx-arg') || null, off: !!b?.disabled };
+    return new Promise(r => waits.push(r));
+  } };
+  room = createMarketDemandRoom({ api, changed: () => view?.render(scene()), setTimer: () => 0, clearTimer: () => {} });
+  view = createMarketDemandView(host, p => room.handle(p), document);
+  room.open('dplan'); await flush();
+  const sel = '[data-fx-act="mkt-src"][data-fx-arg="KR/kr-size"]', b = host.querySelector(sel);
+  const before = scene().canRun;
+  b.focus(); b.click(); await flush();
+  assert.deepEqual(mid, { busy: null, canRun: before, focus: 'KR/kr-size', off: false }, '여는 동안 장면이 그대로다');
+  b.click(); await flush();
+  assert.equal(calls.filter(c => c[0] === 'open').length, 1, '거듭 누르면 앞의 답을 기다린다');
+  // 여는 중에 다른 지표의 출처를 누르면 보내지 않고 그 지표 줄 안에 기다려 달라는 글을 둔다(Fable 다시 검수 FA1)
+  const { LINK_WAIT_SAY } = await import('../renderer/source-link-model.mjs');
+  const other = [...host.querySelectorAll('[data-fx-act="mkt-src"]')].find(x => { const a = x.getAttribute('data-fx-arg'); return !a.startsWith('KR/kr-size') && !a.includes('#'); });
+  assert.ok(other, '다른 지표의 출처 단추가 있다');
+  const sel2 = `[data-fx-act="mkt-src"][data-fx-arg="${other.getAttribute('data-fx-arg')}"]`;
+  other.focus(); other.click(); await flush();
+  assert.equal(calls.filter(c => c[0] === 'open').length, 1, '다른 출처는 앞의 답 전에는 보내지 않는다');
+  const hold = host.querySelector('[data-fx-live="near"]');
+  assert.equal(hold?.textContent, LINK_WAIT_SAY);
+  assert.equal(hold.parentElement, host.querySelector(sel2).closest('.mkt-row'), '누른 지표 줄 안이다');
+  assert.equal(document.activeElement, host.querySelector(sel2));
+  host.querySelector(sel).focus();
+  waits.shift()({ ok: false, code: 'OPEN_FAILED' }); await flush(); await flush();
+  const near = host.querySelector('[data-fx-live="near"]');
+  assert.ok(near && !near.hidden);
+  assert.equal(near.textContent, MARKET_CODE_SAY.OPEN_FAILED);
+  assert.equal(near.parentElement, host.querySelector(sel).closest('.mkt-row'), '누른 지표 줄 안이다');
+  // 글 모양은 다른 화면의 결과 글과 같고, 자리는 줄 전체 폭이다(Fable 다시 검수 FA2)
+  assert.ok(near.classList.contains('oss-tell') && !near.classList.contains('mkt-gapline'), '흐린 보조 안내 글 모양이 아니다');
+  assert.equal(near.style.getPropertyValue('grid-column'), '1 / -1', '줄 전체 폭 자리');
+  assert.equal([...host.querySelectorAll('[data-fx-live]')].filter(p => !p.hidden).length, 1);
+  assert.equal(document.activeElement, host.querySelector(sel), '답이 온 뒤에도 누른 단추에 초점이 남는다');
 });

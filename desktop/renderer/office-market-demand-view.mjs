@@ -7,7 +7,7 @@ import { createFeatureKit } from './office-feature-kit.mjs';
 
 export function createMarketDemandView(host, send, doc = host.ownerDocument) {
   const K = createFeatureKit(host, send, doc);
-  const { el, btn, num, jelly, say, top, link, liveSpot, outLink } = K;
+  const { el, btn, num, jelly, say, top, link, liveSpot } = K;
   const stamp = t => { const d = new Date(t); return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
   function header(sc) {
@@ -41,14 +41,23 @@ export function createMarketDemandView(host, send, doc = host.ownerDocument) {
     const row = el('div', 'oss-row'); row.append(btn('지금 조사', 'mkt-run', '', 'oss-pill', !sc.canRun)); box.append(row);
     return box;
   }
-  let gapsReady = false;
+  let gapsReady = false, busy = false, nearAt = '';
+  // 출처 열기의 결과는 그 지표 줄 안에 줄 전체 폭으로 둔다(계획서 출처 칸 줄과 같은 자리). 산식 원문이면 산식 아래다.
+  // 글 모양은 다른 화면의 결과 글과 같게 두어, 열지 못한 까닭이 흐린 보조 안내처럼 묻히지 않는다(Fable 다시 검수 FA2)
+  const near = (li, r) => {
+    if (!nearAt || (nearAt !== r.key && !nearAt.startsWith(r.key + '#'))) return;
+    const p = liveSpot(true); p.style.setProperty('grid-column', '1 / -1'); li.append(p);
+  };
+  // 출처 페이지는 링크가 아니라 단추다. 앱 창은 SYNK 주소만 열어, 본체가 세계은행 지표 페이지인지 보고 기본 브라우저로 연다
+  const source = arg => link('출처 페이지 열기', 'mkt-src', arg, busy);
   function rowOf(r) {
     const li = el('li', 'mkt-row ' + r.status);
     const kind = el('span', 'mkt-kind', r.kind);
     if (r.status !== 'accepted') {
       li.append(kind, el('span', 'mkt-miss', r.tag), el('span', 'mkt-why', r.reason));
       if (r.year) li.append(num(r.year + '년', 'mkt-year'));
-      if (r.url) li.append(outLink('출처 페이지 열기 ›', r.url));
+      if (r.canOpen) li.append(source(r.key));
+      near(li, r);
       return li;
     }
     const value = el('span', 'mkt-val'); value.append(num(r.value, 'mkt-big'), el('span', 'mkt-unit', r.unit));
@@ -57,7 +66,7 @@ export function createMarketDemandView(host, send, doc = host.ownerDocument) {
     if (r.delta) li.append(num(r.delta, 'mkt-delta'));
     const acts = el('span', 'mkt-acts');
     if (r.estimate) { const b = btn(r.open ? '산식 접기' : '산식 보기', 'mkt-open', r.key, 'oss-link'); b.setAttribute('aria-expanded', String(r.open)); acts.append(b); }
-    else if (r.url) acts.append(outLink('출처 페이지 열기 ›', r.url));
+    else if (r.canOpen) acts.append(source(r.key));
     // 계획서에 빈 출처 칸이 있을 때만 대조 단추를 둔다. 없으면 그 상태를 글로 둔다
     if (gapsReady) acts.append(btn('계획서 출처 칸 확인', 'mkt-gap', r.key, 'oss-link'));
     li.append(acts);
@@ -65,16 +74,17 @@ export function createMarketDemandView(host, send, doc = host.ownerDocument) {
       const f = el('div', 'mkt-formula');
       f.append(el('p', 'mkt-calc fx-num', r.formula));
       const ul = el('ul');
-      for (const o of r.operands) { const x = el('li'); x.append(num(`${o.year}년 ${o.value}${o.unit}`), outLink('출처 페이지 열기 ›', o.url)); ul.append(x); }
+      r.operands.forEach((o, i) => { const x = el('li'); x.append(num(`${o.year}년 ${o.value}${o.unit}`)); if (o.canOpen) x.append(source(r.key + '#' + i)); ul.append(x); });
       f.append(ul);
       li.append(f);
     }
+    near(li, r);
     if (r.gap) li.append(el('p', 'mkt-gapline' + (r.gap.ok ? '' : ' off'), r.gap.ok ? `계획서 출처 칸에 붙일 수 있습니다. ${r.gap.quote}` : r.gap.none ? '계획서에 출처를 붙일 빈칸이 없습니다.' : '이 수치는 계획서 출처 칸에 그대로 붙일 수 없습니다.'));
     return li;
   }
   function results(sc) {
     const out = el('div', 'mkt-results');
-    gapsReady = !!sc.gapsReady;
+    gapsReady = !!sc.gapsReady; busy = !!sc.busy; nearAt = String(sc.liveAt || '');
     if (sc.diffLine) out.append(el('p', 'oss-note', sc.diffLine));
     if (!gapsReady) out.append(el('p', 'oss-note mkt-nogap', '계획서에 출처를 붙일 빈칸이 없습니다. 계획서를 다시 지으면 이 숫자를 출처 칸과 대조할 수 있습니다.'));
     for (const g of sc.groups) {

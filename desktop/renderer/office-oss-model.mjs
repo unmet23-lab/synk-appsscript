@@ -1,6 +1,7 @@
 /* 개발부 「오픈소스」 작업 화면의 줄 자료(조사관_오픈소스_설계.md 9절, 시안 「나 받은편지함」 유호님 12-01).
    DOM이 없다. 본체 스냅숏(office-feature-oss.cjs snapshot)과 기능 업무 하나를 받아 화면이 그릴 꼴을 만든다.
    숫자 · 라이선스 꼬리표 · 「이 구절이 README에 있습니다」는 코드가 모은 칸에서만 온다. 조사관의 글은 where · how · gain · what · why뿐이다 */
+import { linkOpenable } from './source-link-model.mjs';
 
 export const OSS_FEATURE = 'oss';
 export const attachesOss = dept => /개발/.test(String(dept?.name || ''));
@@ -28,8 +29,14 @@ export const OSS_CODE_SAY = Object.freeze({
   ABOUT_EMPTY: '우리 일을 한 칸 이상 적어 주세요.', NOTICE: '보내기 안내를 확인한 뒤 다시 눌러 주세요.', NOT_FOUND: '그 카드를 찾지 못했습니다. 화면을 다시 읽었습니다.',
   PLAN_BLOCKED: '이 카드는 계획을 맡길 수 없습니다.', HIDDEN_FULL: '관심 없음이 가득 찼습니다. 되돌릴 것을 먼저 골라 주세요.', NOT_BROKEN: '설정 파일이 멀쩡해 지우지 않았습니다.',
   BUSY: '이미 조사하고 있습니다.', AUTH_CHANGED: '계정이 바뀌어 멈췄습니다.', NOT_AVAILABLE: '이 판에서는 쓸 수 없습니다.', STORAGE_FULL: '업무 기록이 가득 찼습니다.', VALUE: '적은 값을 확인해 주세요.',
+  // 원문 열기(본체가 GitHub · 허깅페이스 페이지인지 보고 기본 브라우저로 연다)
+  OFF_SOURCE: 'GitHub나 허깅페이스 주소가 아니라 열지 않았습니다.', OPEN_FAILED: '원문을 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
 });
 export const ossCodeSay = code => (code && Object.hasOwn(OSS_CODE_SAY, code) ? OSS_CODE_SAY[code] : '하지 못했습니다. 잠시 뒤 다시 해 주세요.');
+/* 원문 열기 단추를 세울 주소. 본체 open은 이 기능이 모으는 곳(GitHub와 허깅페이스, office-feature-oss.cjs OPEN_SOURCES)의 페이지를
+   본체가 여는 꼴(source-link-model.mjs)일 때만 기본 브라우저로 연다. 다른 곳의 주소는 눌러도 열리지 않으니 단추를 세우지 않는다 */
+export const OSS_OPEN_HOSTS = Object.freeze(['github.com', 'huggingface.co']);
+export const ossOpenable = u => linkOpenable(u, OSS_OPEN_HOSTS);
 
 const hm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const md = t => { const d = new Date(t); return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

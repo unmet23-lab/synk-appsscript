@@ -21,6 +21,8 @@ const FULL = { claude: {}, codex: { effort: 'medium' } };
 const STOP = new Set(['LIMIT', 'LOGIN', 'NO_CLI', 'CANCELLED', 'AUTH_CHANGED', 'NATIVE']);
 const READ_NAME = /^\d{8}T\d{6}Z-[0-9a-f-]{36}\.json$/;
 const READ_ID = /^\d{8}T\d{6}Z-[0-9a-f-]{36}$/;
+// 원문 열기가 열어도 되는 곳: 카드 주소를 얻는 GitHub와 허깅페이스의 사람이 보는 페이지뿐이다(API · 원본 파일 주소는 열지 않는다)
+const OPEN_SOURCES = Object.freeze(['https://github.com/', 'https://huggingface.co/']);
 const stamp = t => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 const seoulDay = t => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
 const COUNT = ['', '하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
@@ -306,6 +308,20 @@ async function act(ctx) {
       if (card.plan !== 'ok') return { ok: false, code: 'PLAN_BLOCKED' };
       // 메일과 견적 판정으로 새지 않게 mailSearch:false(검토 지적 6)
       return ctx.submitTask({ provider: args.provider, departmentId: dept.id, prompt: planPrompt(card, where), previousId: null, mailSearch: false });
+    }
+    // 원문 열기(12-16): 화면은 결과 번호(id)와 카드 번호(repo)만 보낸다. 주소는 본체가 그 결과 기록의 추천 카드에서 다시 꺼내고,
+    // 오픈소스를 모으는 곳(GitHub와 허깅페이스)의 페이지일 때만 기본 브라우저로 넘긴다(notice-link.cjs)
+    case 'open': {
+      if (Object.keys(args).length !== 2 || typeof args.id !== 'string' || !READ_ID.test(args.id) || typeof args.repo !== 'string' || !C.ID.test(args.repo)) return { ok: false, code: 'VALUE' };
+      if (typeof ctx.openNotice !== 'function') return { ok: false, code: 'NOT_AVAILABLE' };
+      let read = null;
+      try { read = await store.readJson(path.join(f.reads, args.id + '.json')); } catch (e) { if (e.code !== 'BROKEN') throw e; }
+      if (!current()) throw fail('AUTH_CHANGED');
+      const card = read?.id === args.id && read.status === 'ok' && Array.isArray(read.fit) ? read.fit.find(c => c?.id === args.repo) : null;
+      if (!card || typeof card.url !== 'string' || !card.url) return { ok: false, code: 'NOT_FOUND' };
+      try { await ctx.openNotice(card.url, OPEN_SOURCES); }
+      catch (e) { return { ok: false, code: e?.code === 'BLOCKED' ? 'OFF_SOURCE' : 'OPEN_FAILED' }; }
+      return { ok: true };
     }
     default:
       return { ok: false, code: 'VALUE' };

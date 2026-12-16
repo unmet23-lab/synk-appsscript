@@ -16,7 +16,9 @@ const fail=code=>Object.assign(new Error(code),{code});
 const FEATURE_ID=/^[a-z][a-z0-9-]{1,31}$/;
 const DEPT_ID=/^[A-Za-z0-9_-]{4,32}$/;
 const SOLIO_DEPT_ID='solio';
-const SOLIO_SCREEN_ACTS=Object.freeze({contests:Object.freeze(['seen','open']),competitors:Object.freeze(['seen']),oss:Object.freeze(['seen'])});
+const SOLIO_SCREEN_ACTS=Object.freeze({contests:Object.freeze(['seen','open']),competitors:Object.freeze(['seen','open']),oss:Object.freeze(['seen','open']),'market-demand':Object.freeze(['open'])});
+/* 원문 열기 길(openNotice)을 건네받는 기능. 열어도 되는 출처는 기능마다 스스로 정한다(그 기능이 실제로 주소를 얻은 곳) */
+const OPEN_FEATURES=new Set(['contests','competitors','market-demand','oss','homepage']);
 const COLLECT_FEATURES=Object.freeze(['contests','market-demand','competitors','oss']);
 const MAX_JSON=40*1024*1024;
 
@@ -101,7 +103,8 @@ const LIGHT_MODELS=Object.freeze({claude:{model:'claude-haiku-5-5'},codex:{model
    fetchContests는 공모전 조사관의 공고 수집 어댑터, fetchPage는 그 어댑터의 후보 상세 공고를 읽는 함수(url, {signal}) → {status, text, finalUrl}, contestsTurn은 업무 줄을 거치지 않고 바로 부르는 조사관 차례다(시험 · 확장용). 없으면 출처 읽기와 업무 줄을 쓴다.
    replyTurn은 자동 답장의 바로 부르는 AI 차례(없으면 업무 줄), mailConnected(a)는 메일함 연결 여부, fetchInquiries(a, channel)는 새 문의를 읽는 어댑터다(없으면 자동으로 읽지 않는다. null을 돌려주면 그 통로는 읽는 연결이 없는 것이다).
    inquiryChannels는 fetchInquiries가 실제로 읽는 통로, openExternal은 손님의 메일 프로그램을 여는 본체 함수다.
-   openNotice(url, sources)는 모은 공고의 원문을 출처 목록의 도메인일 때만 기본 브라우저로 여는 본체의 길(notice-link.cjs)이다. 공모전 조사관에만 건넨다.
+   openNotice(url, sources)는 모은 자료의 원문을 출처 목록의 도메인일 때만 기본 브라우저로 여는 본체의 길(notice-link.cjs)이다. 공모전 · 경쟁사 · 시장 수요 · 오픈소스 · 홈페이지 제작에만 건네고,
+   출처 목록은 기능마다 주소를 얻은 곳으로 정한다(공고 출처, 등록한 가게 페이지, 세계은행 통계 페이지, GitHub와 허깅페이스, 등록한 참고 사이트).
    mailSend는 자동 답장의 공식 메일 발송 본체(office-auto-reply-mail-send.cjs)다. 기능에는 로그인을 묶은 status · connect · disconnect · send만 건넨다. 없으면 초안만 쓴다.
    brandingTurn · homepageTurn은 브랜딩과 홈페이지 제작의 바로 부르는 AI 차례다(시험 · 확장용). 없으면 업무 줄을 쓴다.
    designCatalog는 디자인부 공동 템플릿 카탈로그(solio-design-catalog.cjs createDesignCatalog)다. 홈페이지 제작에만 회원에 묶어 건넨다. 없으면 내장 설계도 6종만 쓴다 */
@@ -126,7 +129,7 @@ function createOfficeFeatures({userData,io=fs,tasks=null,collectTick=null,pick=n
     return {store,member,dept,io,now,confirmations,current:()=>isCurrent(a)&&(!current||current()),pick,reveal,chooseFolder,saveFile,readCountry,fetchContests,fetchPage,contestsTurn:collection?null:contestsTurn,workflowModel:nodeId=>workflowModel?workflowModel(a,nodeId):null,
       mailBrief:feature==='auto-reply'&&mailBrief?()=>mailBrief(a):null,
       replyTurn,mailConnected:async()=>{try{return !!mailConnected&&await mailConnected(a)===true;}catch{return false;}},fetchInquiries:fetchInquiries?(channel,options)=>fetchInquiries(a,channel,options):null,inquiryChannels,openExternal:openExternal?url=>openExternal(url):null,
-      openNotice:feature==='contests'&&openNotice?(url,sources)=>openNotice(url,sources):null,
+      openNotice:OPEN_FEATURES.has(feature)&&openNotice?(url,sources)=>openNotice(url,sources):null,
       mailSend:feature==='auto-reply'&&mailSend?Object.freeze({status:()=>mailSend.status(a),connect:p=>mailSend.connect(a,p),disconnect:p=>mailSend.disconnect(a,p),send:input=>mailSend.sendMessage(a,input)}):null,
       brandingTurn,homepageTurn,designCatalog:feature==='homepage'?catalogFor(member):null,
       pageFetcher:feature==='homepage'&&!fetchPage?(fetcher??=require('./office-page-fetch.cjs').createPageFetcher()):null,
@@ -173,7 +176,7 @@ function createOfficeFeatures({userData,io=fs,tasks=null,collectTick=null,pick=n
     const f=featureOf(feature);
     if(!f||!DEPT_ID.test(departmentId||'')||typeof action!=='string')return {ok:false,code:'VALUE'};
     if(!await authorized(a)||!isCurrent(a))return {ok:false,code:'NOT_ALLOWED'};
-    // 솔리오 자리에서 화면이 부를 수 있는 것은 본 표시와 공고 원문 열기(notice-link.cjs)뿐이다
+    // 솔리오 자리에서 화면이 부를 수 있는 것은 본 표시와 모은 자료의 원문 열기(notice-link.cjs)뿐이다
     if(departmentId===SOLIO_DEPT_ID&&!collection&&!(Object.hasOwn(SOLIO_SCREEN_ACTS,feature)&&SOLIO_SCREEN_ACTS[feature].includes(action)))return {ok:false,code:'NOT_ALLOWED'};
     const dept=await deptOf(a,departmentId,feature,collection?.provider);
     if(!dept)return {ok:false,code:'NOT_FOUND'};

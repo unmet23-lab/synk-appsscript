@@ -936,3 +936,92 @@ test('F5: 옛 이름을 참고 디자인으로 통일한다', async () => {
   const view = fs.readFileSync(new URL('../renderer/office-homepage-view.mjs', import.meta.url), 'utf8');
   assert.ok(!view.includes('참고 사이트와 목적 설정'));
 });
+
+/* ── 12-16 참고 사이트 열기: 주소는 바깥 링크가 아니라 단추다. 번호만 보내고, 본체가 등록한 참고 사이트인지 보고 기본 브라우저로 연다 ── */
+test('참고 사이트 열기: 주소 단추는 번호만 보내고, 앱 창이 열지 않는 바깥 링크(a)는 두지 않는다', async () => {
+  const h = await opened({ 'source-open': { ok: false, code: 'OFF_SOURCE' } }, SNAP({ list: { referenceIds: [TA, OWN], sources: [OWN_SRC] } }));
+  assert.equal(h.host.querySelectorAll('a').length, 0);
+  const b = h.q('[data-fx-act="hp-source-open"]');
+  assert.ok(b, '주소 단추');
+  assert.deepEqual([b.textContent, b.getAttribute('data-fx-arg'), b.getAttribute('aria-label')], ['https://shop.example/', OWN, 'shop.example 브라우저에서 열기']);
+  b.click(); await flush(); await flush(); h.draw();
+  assert.deepEqual(h.of('source-open').map(c => c[1]), [{ id: OWN }]);
+  assert.equal(h.scene().live, '이 참고 사이트는 열지 않았습니다. 앱에서는 https로 시작하는 일반 웹 주소만 브라우저로 엽니다.');
+  await h.go('hp-source-open', 'aaaaaaaaaaaa');
+  assert.equal(h.of('source-open').length, 1, '목록에 없는 번호는 보내지 않는다');
+  const ok = await opened({}, SNAP({ list: { referenceIds: [TA, OWN], sources: [OWN_SRC] } }));
+  await ok.go('hp-source-open', OWN);
+  assert.equal(ok.scene().live, '참고 사이트를 브라우저에서 열었습니다.');
+  // 본체가 열다 실패하면(OPEN_FAILED) 그 까닭을 그대로 말한다
+  const bad = await opened({ 'source-open': { ok: false, code: 'OPEN_FAILED' } }, SNAP({ list: { referenceIds: [TA, OWN], sources: [OWN_SRC] } }));
+  await bad.go('hp-source-open', OWN);
+  assert.deepEqual(bad.of('source-open').map(c => c[1]), [{ id: OWN }]);
+  assert.equal(bad.scene().live, '참고 사이트를 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+  // IP 주소로 넣은 곳은 본체가 열지 않으니 단추 대신 글로 둔다
+  const ip = await opened({}, SNAP({ list: { referenceIds: [TA], sources: [{ id: 'bbbbbbbbbbbb', url: 'https://1.2.3.4/', label: '1.2.3.4' }] } }));
+  assert.equal(ip.q('[data-fx-act="hp-source-open"]'), null);
+  assert.equal(ip.q('.hp-own .hp-url').textContent, 'https://1.2.3.4/');
+  // 금지 기호는 모델이 실제로 내는 글과 방이 실제로 보인 글에서 본다(카본 B1)
+  for (const t of [M.homeCodeSay('OFF_SOURCE', 'source-open'), M.homeCodeSay('OPEN_FAILED', 'source-open'), h.scene().live, ok.scene().live, bad.scene().live]) assert.doesNotMatch(t, /[·—]/);
+});
+
+test('참고 사이트 열기(Opus 대체 검수 F1): 여는 동안 화면을 잠그지 않아 누른 단추에 초점이 남고, 결과는 목록 바로 아래에 보인다', async () => {
+  let h = null, release = null, mid = null;
+  // 본체에 닿은 순간에 화면을 다시 그려(앱의 changed와 같은 때) 그 자리의 초점과 잠김을 적는다
+  h = await opened({ 'source-open': () => {
+    h.draw();
+    const b = h.q('[data-fx-act="hp-source-open"]');
+    mid = { busy: h.scene().busy, focus: h.host.ownerDocument.activeElement === b, off: b.disabled };
+    return new Promise(r => { release = r; });
+  } }, SNAP({ list: { referenceIds: [TA, OWN], sources: [OWN_SRC] } }));
+  const doc = h.host.ownerDocument;
+  h.q('[data-fx-act="hp-source-open"]').focus();
+  const pressing = h.room.handle({ act: 'hp-source-open', arg: OWN });
+  await flush();
+  assert.deepEqual(mid, { busy: null, focus: true, off: false }, '여는 동안 장면이 잠기지 않아 단추와 초점이 그대로다');
+  // 거듭 누르면 앞의 답을 기다린다. 두 번 보내지 않고, 앞의 일을 하는 중이라는 말도 띄우지 않는다
+  await h.room.handle({ act: 'hp-source-open', arg: OWN });
+  assert.equal(h.of('source-open').length, 1);
+  assert.equal(h.scene().live, '');
+  release({ ok: false, code: 'OPEN_FAILED' });
+  await pressing; await flush(); h.draw();
+  const near = h.q('[data-fx-live="near"]');
+  assert.ok(near && !near.hidden, '결과 글 자리가 보인다');
+  assert.equal(near.textContent, '참고 사이트를 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+  assert.equal(near.previousElementSibling, h.q('.hp-own'), '직접 넣은 참고 사이트 목록 바로 다음이다(만들기 단추 밑이 아니다)');
+  assert.equal([...h.host.querySelectorAll('[data-fx-live]')].filter(p => !p.hidden).length, 1, '보이는 결과 글은 하나다');
+  assert.equal(doc.activeElement, h.q('[data-fx-act="hp-source-open"]'), '답이 온 뒤에도 누른 단추에 초점이 남는다');
+  // 다른 일의 말은 원래 자리로 돌아간다
+  await h.go('hp-about-save');
+  assert.equal(h.scene().live, '바뀐 내용이 없습니다.');
+  assert.equal(h.q('[data-fx-live="near"]'), null);
+  assert.equal([...h.host.querySelectorAll('[data-fx-live]')].filter(p => !p.hidden).map(p => p.textContent).join('|'), '바뀐 내용이 없습니다.');
+});
+
+test('참고 사이트 열기(Fable 다시 검수 FA1): 여는 중에 다른 사이트를 누르면 보내지 않고 목록 아래에 기다려 달라는 글을 두며, 같은 사이트를 거듭 누른 것은 글을 바꾸지 않는다', async () => {
+  const { LINK_WAIT_SAY } = await import('../renderer/source-link-model.mjs');
+  const OWN2 = 'bcdef0123456', OWN2_SRC = { id: OWN2, url: 'https://maker.example/', label: 'maker.example' };
+  const releases = [];
+  const h = await opened({ 'source-open': () => new Promise(r => releases.push(r)) }, SNAP({ list: { referenceIds: [TA, OWN, OWN2], sources: [OWN_SRC, OWN2_SRC] } }));
+  const doc = h.host.ownerDocument, B = k => h.q(`[data-fx-act="hp-source-open"][data-fx-arg="${k}"]`);
+  assert.ok(B(OWN) && B(OWN2), '두 참고 사이트에 여는 단추가 있다');
+  const pressing = h.room.handle({ act: 'hp-source-open', arg: OWN });
+  await flush();
+  B(OWN2).focus();
+  await h.room.handle({ act: 'hp-source-open', arg: OWN2 }); h.draw();
+  assert.equal(h.of('source-open').length, 1, '다른 사이트는 앞의 답 전에는 보내지 않는다');
+  const hold = h.q('[data-fx-live="near"]');
+  assert.equal(hold?.textContent, LINK_WAIT_SAY);
+  assert.equal(hold.previousElementSibling, h.q('.hp-own'), '참고 사이트 목록 바로 아래다');
+  assert.equal(doc.activeElement, B(OWN2), '누른 단추에 초점이 남는다');
+  await h.room.handle({ act: 'hp-source-open', arg: OWN });
+  assert.equal(h.of('source-open').length, 1);
+  assert.equal(h.scene().live, LINK_WAIT_SAY, '여는 중인 사이트를 거듭 누른 것은 글을 바꾸지 않는다');
+  releases.shift()({ ok: true }); await pressing; await flush(); h.draw();
+  assert.deepEqual([h.scene().live, h.scene().liveAt], ['참고 사이트를 브라우저에서 열었습니다.', OWN]);
+  // 답이 온 뒤에 다시 누르면 그 사이트를 연다
+  const again = h.room.handle({ act: 'hp-source-open', arg: OWN2 }); await flush();
+  assert.equal(h.of('source-open').length, 2);
+  releases.shift()({ ok: true }); await again;
+  assert.deepEqual([h.scene().live, h.scene().liveAt], ['참고 사이트를 브라우저에서 열었습니다.', OWN2]);
+});

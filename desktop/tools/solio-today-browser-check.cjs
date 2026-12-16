@@ -681,6 +681,33 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     check('collect 원문 열기 on a notice sends only the two numbers, says the result under that notice row, not above the section, and gives focus back to the button (the 모은 자료 title keeps clear of the top fade when scrolled to)',
       srcP && s6.under && /브라우저에서 열었습니다/.test(s6.say) && s6.top.length === 0 && s6.focus && !NO_GOOD.test(s6.say) && s6.headGap === '24px'
         && JSON.stringify(a4) === JSON.stringify(['office-feature-action:contests:open:' + JSON.stringify({ readId: CT_READ, contestId: CT_ID })]), { srcP, s6, a4 });
+    // 경쟁사, 시장 수요, 오픈소스 줄의 원문 열기도 링크가 아니라 단추다. 그 기능의 번호만 솔리오 자리로 보내고 결과 글을 그 줄 아래에 둔다.
+    // 솔리오 자리에 세 기능의 판을 넣는다(본체가 짓는 번호 꼴). 아래 캡처 세 장에도 네 줄의 단추가 함께 찍힌다
+    const CM_READ = '20261215T010000Z-00000000-0000-4000-8000-0000000000ab', OS_READ = '20261215T020000Z-00000000-0000-4000-8000-0000000000ac';
+    const seatMore = officeOf([], { seat: true });
+    seatMore.features = { ...seatMore.features,
+      competitors: { solio: { reads: [CM_READ], state: { unseen: [CM_READ] }, list: { rivals: [{ id: 'r1', name: '달빛 공방', pages: [{ id: 'p1', label: '머그 세트', url: 'https://rival-shop.example.kr/mug' }] }] },
+        read: { readAt: new Date(Date.now() - 3600e3).toISOString(), changes: [{ owner: 'r1', page: 'p1', field: 'price', was: 32000, now: 28000 }], pages: [{ owner: 'r1', page: 'p1', finalUrl: 'https://rival-shop.example.kr/mug', status: 'ok' }] } } },
+      'market-demand': { solio: { latest: { snapshot: { revision: 2, plan: { countries: ['KR'] }, rows: [{ country: 'KR', seriesId: 'buyers',
+        evidence: { status: 'accepted', kind: 'demand', value: 120, unit: 'households', year: 2025, sourceUrl: 'https://data.worldbank.org/indicator/SP.POP.TOTL?locations=KR' } }] }, diff: { status: 'first' } } } },
+      oss: { solio: { unseen: true, list: { hidden: [] }, read: { id: OS_READ, fit: [{ id: 'gh:kaji/ffmpeg-skill', name: 'kaji/ffmpeg-skill', url: 'https://github.com/kaji/ffmpeg-skill', where: '상품 영상에 자막을 붙이는 일' }] } } } };
+    await w.js('window.__orbFixture.setOffice(' + JSON.stringify(seatMore) + ')');
+    const OTHER = f => `${SEC} .sdz-col-row[data-feature="${f}"] [data-act="collect-source"]`, OTHERS = ['competitors', 'market-demand', 'oss'];
+    await poll(() => w.js(`${JSON.stringify(OTHERS.map(OTHER))}.every(q=>!!document.querySelector(q))`), v => v === true, { timeout: 5000, every: 80, hold: 0 });
+    const others = [];
+    for (const f of OTHERS) {
+      await scrollTo(w, OTHER(f), 160); await wait(150);
+      const re = new RegExp('^office-feature-action:' + f + ':open:'), c0 = (await callsOf(w, re)).length;
+      const p = await press(w, OTHER(f));
+      const v = await poll(() => w.js(`(()=>{const b=document.querySelector(${JSON.stringify(OTHER(f))}),li=b?.closest('li');return {say:li?.querySelector('.sdz-col-say')?.textContent||'',busy:!!b?.disabled,focus:!!b&&document.activeElement===b};})()`),
+        x => x.say !== '' && !x.busy, { timeout: 5000, every: 80, hold: 0 });
+      others.push({ f, p, v, sent: (await callsOf(w, re)).slice(c0) });
+    }
+    const outside = await w.js(`document.querySelectorAll(${JSON.stringify(SEC + ' a')}).length`);
+    const want = { competitors: { ref: CM_READ, index: 0 }, 'market-demand': { revision: 2, country: 'KR', seriesId: 'buyers' }, oss: { id: OS_READ, repo: 'gh:kaji/ffmpeg-skill' } };
+    check('collect 원문 열기 on a competitor change, a market row and an open-source card sends only that feature\'s numbers to the solio seat, says the result under that row, gives focus back, and the section has no outside link',
+      outside === 0 && others.length === 3 && others.every(o => o.p && /브라우저에서 열었습니다/.test(o.v.say) && o.v.focus && !NO_GOOD.test(o.v.say)
+        && JSON.stringify(o.sent) === JSON.stringify(['office-feature-action:' + o.f + ':open:' + JSON.stringify(want[o.f])])), { outside, others });
     const wide = [];
     for (const [W, Hh] of SIZES) {
       await resize(w, W, Hh); await settle(w);

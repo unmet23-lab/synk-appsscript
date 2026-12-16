@@ -647,6 +647,19 @@ async function perform(ctx) {
         assertLimit(list, P.live);
         await save(list); return {ok: true, ...cleaned(r.removedNow)};
       });
+    // 참고 사이트 열기(12-16): 화면은 등록한 참고 사이트의 번호만 보낸다. 주소는 본체가 목록에서 다시 꺼내 넣을 때와 같은 규칙(refUrl)과 번호로 맞춰 보고,
+    // 손님이 등록한 참고 사이트의 도메인일 때만 기본 브라우저로 넘긴다(notice-link.cjs)
+    case 'source-open': {
+      if (!only(args, ['id']) || typeof args.id !== 'string' || !HEX_ID.test(args.id)) return BAD;
+      if (typeof ctx.openNotice !== 'function') return {ok: false, code: 'NOT_AVAILABLE'};
+      const list = await repo.line(() => readList(repo));
+      const source = list.sources.find(s => s.id === args.id), url = source ? refUrl(source.url) : null;
+      if (!url || createHash('sha256').update(url.href).digest('hex').slice(0, 12) !== source.id) return {ok: false, code: 'NOT_FOUND'};
+      repo.check();
+      try { await ctx.openNotice(url.href, list.sources.map(s => s.url)); }
+      catch (e) { return {ok: false, code: e?.code === 'BLOCKED' ? 'OFF_SOURCE' : 'OPEN_FAILED'}; }
+      return {ok: true};
+    }
     case 'generate': {
       const exp = args.expectedReferenceIds;
       if (!only(args, ['provider', 'proceedWithoutReferences', 'expectedReferenceIds']) || !providerOK || (args.proceedWithoutReferences !== undefined && typeof args.proceedWithoutReferences !== 'boolean') || (exp !== undefined && !refIdsOK(exp))) return BAD;
