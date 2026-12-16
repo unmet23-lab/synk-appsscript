@@ -107,4 +107,3 @@ export async function 게시학습(reader, ms) {
     return 형식분석(결과);
   } catch { return {상태:'분류 확인 필요',사유:단계}; }
 }
-

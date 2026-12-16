@@ -246,4 +246,3 @@ test('별도 작업판에서 운영 판단효과를 노출하지 않는다',t0=>
   assert.equal(r.status,1);
   assert.deepEqual(JSON.parse(r.stdout),{상태:'기준 자료 확인 필요'});
 });
-
