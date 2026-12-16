@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import {targetFor} from '../../learning-hub/server.mjs';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
@@ -11,7 +12,7 @@ import {randomUUID} from 'node:crypto';
 // · 교사 화면은 계정 모드(/teacher-world/?account=1) iframe이고, 부모 쪽 수업 호스트는 실제 계정 포털 통로(synk-account/src/classroom-client.mjs)다.
 // · 과제 서버는 SYNK-talk 가지 claude/class-homework-20261020의 실제 synk-classroom 서비스 + lib/synk-classroom-homework.js를
 //   PGlite(메모리 PostgreSQL)에 실제 마이그레이션을 부어 돌린다. 운영 서버·DB·계정은 쓰지 않는다. 학생은 모두 합성(이름 끝 「(합성)」), 글도 합성이다.
-// · 정적 파일은 회사 워크스페이스 server.mjs의 교사 화면 목록을 그대로 읽어 같은 주소·같은 CSP로 내보낸다(목록에 빠진 파일을 여기서 잡는다).
+// · 교사 화면의 정적 파일은 실제 학습 허브에서 허용하는 경로만 같은 출처의 시험용 iframe으로 보낸다.
 // · 시계는 Date만 옮긴다(2027-03-26 금요일 10시 = 3주차 첨삭 날, 마지막에 5주차). 캡처·result.json은 SYNK_HOMEWORK_REVIEW_QA_OUT(기본 qa/homework-review-20261020/), 캡처는 git 밖.
 const root=fileURLToPath(new URL('../../../',import.meta.url)),require=createRequire(import.meta.url);
 let playwright;try{playwright=require('playwright');}catch{try{playwright=require(path.join(os.homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'));}catch{playwright=null;}}
@@ -21,7 +22,6 @@ const out=path.resolve(process.env.SYNK_HOMEWORK_REVIEW_QA_OUT||path.join(root,'
 const content=JSON.parse(fs.readFileSync(path.join(root,'experiences/synk-world-app/topik4-homework.json'),'utf8'));
 const KST=text=>Date.parse(text+'+09:00'),START='2027-03-06',VERSION=content.version;
 const VIEWPORTS=[{tag:'1280',viewport:{width:1280,height:800}},{tag:'390',viewport:{width:390,height:844}}];
-const COMPANY='docs/마케팅/온라인마케팅지도/engagement/company/';
 
 // ── 합성 글: 53번(3주차)에서 흔한 실수(문체 섞기 · %와 %포인트 · 자료에 없는 원인)를 일부러 넣었다. 실제 학생 글이 아니다. ──
 const W3={
@@ -38,17 +38,18 @@ const W2_ANSWERS={'W2-1.1':'공부한 만큼 기억하지 못할 수 있다.','W
 const W5_ANSWERS={'W5-1.1':[['조별 과제가 흔하다 → 부담이 있지만 함께 일하는 법을 배운다','-지만, -다는 점에서'],['의견을 조정하는 힘','우선, -는 반면에'],['일이 몇 사람에게 몰린다','그러나'],['역할과 마감을 정한다','-(으)려면'],['함께 일하는 연습이다','이처럼']],
  'W5-1.2':'요즘 대학에서는 조별 과제가 많다. 조별 과제는 힘들지만 사회에 나가기 전에 다른 사람과 같이 일하는 방법을 배울수 있다. 그러면 조별 과제를 어떻게 해야 할까?'};
 
-function companyTeacherFiles(){
- const source=fs.readFileSync(path.join(root,COMPANY+'server.mjs'),'utf8'),files=new Map(),names=list=>[...list.matchAll(/'([^']+)'/g)].map(m=>m[1]);
- const type=file=>({'.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.html':'text/html; charset=utf-8','.woff2':'font/woff2','.ttf':'font/ttf','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'})[path.extname(file)]||'application/octet-stream';
- for(const m of source.matchAll(/for\(const file of \[([^\]]*)\]\)files\['\/teacher-world\/'\+file\]=\['\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/experiences\/([a-z-]+)\/'\+file/g))for(const file of names(m[1]))files.set('/teacher-world/'+file,{file:path.join(root,'experiences',m[2],file),type:type(file)});
- for(const m of source.matchAll(/files\['(\/teacher-world\/[^']+)'\]=\['\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/(experiences\/[^']+)'/g))files.set(m[1],{file:path.join(root,m[2]),type:type(m[2])});
- for(const file of names(/const teacherAssets=\[([^\]]*)\]/.exec(source)[1]))files.set('/teacher-world/assets/'+file,{file:path.join(root,'experiences/teacher-world/assets',file),type:type(file)});
- for(const file of names(/for\(const file of \[([^\]]*)\]\)files\['\/assets\/'\+file\]/.exec(source)[1]))files.set('/assets/'+file,{file:path.join(root,'experiences/teacher-world/assets',file),type:type(file)});
- files.set('/teacher-world/',{file:path.join(root,'experiences/teacher-world/index.html'),type:type('index.html')});
- return files;
+// 회사 워크스페이스에서는 교사 화면 제공을 종료했다. 시험에서도 허브의 교사 경로만 허용한다.
+function teacherFile(url){
+ if(!url.startsWith('/teacher-world/'))return null;
+ const file=targetFor(url);
+ if(!file||!fs.existsSync(file))return null;
+ const real=fs.realpathSync.native(file);
+ const teacher=fs.realpathSync.native(path.join(root,'experiences/teacher-world'));
+ if(!real.startsWith(teacher+path.sep)&&real!==fs.realpathSync.native(path.join(root,'experiences/synk-world-app/topik4-homework.json')))return null;
+ const type=file=>({'.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.html':'text/html; charset=utf-8','.woff2':'font/woff2','.ttf':'font/ttf','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'})[path.extname(file)]||'application/octet-stream';
+ return {file:real,type:type(file)};
 }
-// 회사 서버 responseHeaders()의 CSP(교사 화면은 같은 출처 iframe만 허용).
+// 허브의 파일 허용 목록에 더해, 이 시험에서는 기존의 같은 출처 iframe과 CSP 제약도 유지한다.
 const CSP="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'";
 const HOST_HTML=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>내 수업 QA</title><link rel="stylesheet" href="/qa/host.css"></head><body><iframe id="frame" title="합성 검증 수업 · 학생별 기록과 과제"></iframe><script type="module" src="/qa/host.mjs"></script></body></html>`;
 const HOST_CSS='html,body{margin:0;background:#fff}iframe{display:block;width:100%;height:100vh;border:0}';
@@ -62,7 +63,7 @@ window.SYNKClassroomHost=Object.freeze({mode:'account-linked',classId,focusWorks
 window.SYNKClassroomSelection={classId,learnerId:null};
 document.getElementById('frame').src='/teacher-world/?account=1';`;
 
-async function createWorld(){
+async function createWorld(cleanup,served){
  const {createFixture}=require(path.join(talkRoot,'tools/qa-synk-classroom-fixture.cjs'));
  const {createClassroomStore}=require(path.join(talkRoot,'lib/synk-classroom-store.js'));
  const {createClassroomService}=require(path.join(talkRoot,'lib/synk-classroom-server.js'));
@@ -70,6 +71,12 @@ async function createWorld(){
  const {createPgStore}=require(path.join(talkRoot,'lib/synk-store.js'));
  const {model}=require(path.join(talkRoot,'supabase/functions/_shared/synk-classroom-runtime.js'));
  const f=await createFixture();
+ let server;
+ cleanup.push(async()=>{
+  try{
+   if(server?.listening)await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
+  }finally{await f.close();}
+ });
  await f.db.exec(fs.readFileSync(path.join(talkRoot,'supabase/migrations/20261020150000_synk_classroom_homework_c18.sql'),'utf8'));
  let clock=KST('2027-03-01T09:00:00'),unavailable=false;
  const store=createClassroomStore(f.sql,model);store.homework=createClassroomHomework({sql:f.sql,now:()=>clock});
@@ -92,8 +99,7 @@ async function createWorld(){
  }
  const studentList=async who=>{const url=new URL('http://127.0.0.1/functions/v1/synk-classroom/api/world/homework');const r=await handler(new Request(url,{headers:{Authorization:'Bearer synthetic-'+who,'X-SYNK-Product':'world','X-SYNK-Contract':'1'}}));return r.json();};
  const submit=(who,at,body)=>{clock=KST(at);return api(who,'world/homework',{requestId:randomUUID(),expectedRevision:0,contentVersion:VERSION,...body});};
- const files=companyTeacherFiles();
- const server=http.createServer(async(req,res)=>{try{
+ server=http.createServer(async(req,res)=>{try{
   const u=new URL(req.url,'http://127.0.0.1');
   if(u.pathname.startsWith('/functions/v1/synk-classroom/')){
    if(unavailable&&u.pathname.endsWith('/api/teacher/homework')){res.writeHead(404,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:false,code:'HOMEWORK_UNAVAILABLE',message:'HOMEWORK_UNAVAILABLE',error:{code:'HOMEWORK_UNAVAILABLE',message:'HOMEWORK_UNAVAILABLE'}}));return;}
@@ -106,11 +112,14 @@ async function createWorld(){
   if(u.pathname==='/qa/host.css'){res.writeHead(200,{'Content-Type':'text/css'});res.end(HOST_CSS);return;}
   if(u.pathname==='/qa/host.mjs'){res.writeHead(200,{'Content-Type':'text/javascript'});res.end(HOST_MJS);return;}
   if(/^\/synk-account\/src\/[a-z-]+\.mjs$/.test(u.pathname)){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});res.end(fs.readFileSync(path.join(root,'experiences',u.pathname)));return;}
-  const entry=files.get(u.pathname);
-  if(entry&&fs.existsSync(entry.file)){res.writeHead(200,{'Content-Type':entry.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Content-Security-Policy':CSP});res.end(fs.readFileSync(entry.file));return;}
-  res.writeHead(404,{'Content-Type':'text/plain'});res.end('not served by the company workspace: '+u.pathname);
+  const entry=teacherFile(u.pathname);
+  if(entry){const body=fs.readFileSync(entry.file);served.add(u.pathname);res.writeHead(200,{'Content-Type':entry.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Content-Security-Policy':CSP});res.end(body);return;}
+  res.writeHead(404,{'Content-Type':'text/plain'});res.end('not served by the learning hub: '+u.pathname);
  }catch(e){res.writeHead(500);res.end(String(e.stack||e));}});
- await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ await new Promise((resolve,reject)=>{
+  server.once('error',reject);
+  server.listen(0,'127.0.0.1',()=>{server.off('error',reject);resolve();});
+ });
  // 명부 줄의 계정을 다른 합성 계정으로 바꾼다(관리자 정정·다시 연결). 앞 계정이 낸 글은 교사 목록에서 빠지고, 그 글에 첨삭하면 403이다.
  async function relink(key){
   const identity={id:randomUUID(),sessionId:randomUUID(),issuedAt:Math.floor(Date.now()/1000)-1,providers:['synthetic']};
@@ -119,8 +128,7 @@ async function createWorld(){
   await createPgStore(f.sql).withAccount(identity,'world',tx=>tx.setLearning(false));
   tokens.set('synthetic-'+key,identity);learners[key].identity=identity;
  }
- return {f,learners,api,studentList,submit,relink,files,base:'http://127.0.0.1:'+server.address().port,setClock:at=>{clock=KST(at);},setUnavailable:v=>{unavailable=v;},
-  close:async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));await f.close();}};
+ return {f,learners,api,studentList,submit,relink,base:'http://127.0.0.1:'+server.address().port,setClock:at=>{clock=KST(at);},setUnavailable:v=>{unavailable=v;}};
 }
 
 // 1~3주차 합성 기록: 지난주 첨삭(돌려줌)과 「다시 써 볼 곳」, 3주차의 새로 냄·늦게 냄·고쳐 냄·첨삭 중·돌려줌·안 냄·계정 연결 전.
@@ -179,12 +187,34 @@ const selectScript=({field,quote,nth=0})=>{
 
 test('과제 첨삭: 계획 → 주별 목록 → 기호·판정·한마디 → 임시 저장·돌려주기 → 학생이 받는 첨삭, 판 겹침, 390·1280',{skip:!talkRoot&&'SYNK-talk 과제 가지(lib/synk-classroom-homework.js·tools/qa-synk-classroom-fixture.cjs)가 없다'||!playwright&&'playwright가 없다',timeout:600000},async t=>{
  fs.mkdirSync(out,{recursive:true});
- const w=await createWorld();t.after(()=>w.close());
+ const result={startedAt:new Date().toISOString(),talk:path.basename(talkRoot),served:[],measures:{},checks:[],console:[]};
+ // Invalidate an older successful report before opening any resources.
+ fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({startedAt:result.startedAt})+'\n');
+ const served=new Set(),cleanup=[];
+ let finished=false;
+ // node:test stops running later after hooks if an earlier hook throws.
+ // Close every resource in reverse order, even if the report cannot be written.
+ t.after(async()=>{
+  const errors=[];
+  for(const close of cleanup.reverse()){
+   try{await close();}catch(error){errors.push(error);}
+  }
+  result[finished&&!errors.length?'finishedAt':'failedAt']=new Date().toISOString();
+  result.served=[...served].filter(k=>/homework|topik4/.test(k)).sort();
+  try{fs.writeFileSync(path.join(out,'result.json'),JSON.stringify(result,null,1)+'\n');}
+  catch(error){errors.push(error);}
+  if(errors.length)throw new AggregateError(errors,'과제 첨삭 시험의 정리 또는 결과 저장 실패',{cause:errors[0]});
+ });
+ const w=await createWorld(cleanup,served);
+ for(const name of ['topik4-homework-key.json','server.mjs','qa/homework-review-browser.test.mjs']){
+  assert.equal(targetFor('/teacher-world/'+name),null,name);
+  const response=await fetch(w.base+'/teacher-world/'+name);
+  assert.equal(response.status,404,name);
+  await response.text();
+ }
  // 교사 화면은 서버 답의 serverTime으로 시계를 고친다(학생 화면과 같다). 서버 시계도 브라우저와 같은 3주차 금요일에서 시작한다.
  w.setClock('2027-03-26T10:00:00');
- const browser=await playwright.chromium.launch({channel:'chrome',headless:true});t.after(()=>browser.close());
- const result={startedAt:new Date().toISOString(),talk:path.basename(talkRoot),served:[...w.files.keys()].filter(k=>/homework|topik4/.test(k)),measures:{},checks:[],console:[]};
- t.after(()=>{if(!result.finishedAt){result.failedAt=new Date().toISOString();fs.writeFileSync(path.join(out,'result.json'),JSON.stringify(result,null,1)+'\n');}});
+ const browser=await playwright.chromium.launch({channel:'chrome',headless:true});cleanup.push(()=>browser.close());
  const check=(name,ok,detail)=>{result.checks.push({name,ok:!!ok,...(detail===undefined?{}:{detail})});assert.ok(ok,name+(detail===undefined?'':' '+JSON.stringify(detail)));};
  async function open({viewport,tag},fixed){
   const context=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:false,hasTouch:viewport.width<600,locale:'ko-KR',timezoneId:'Asia/Seoul'});
@@ -216,7 +246,7 @@ test('과제 첨삭: 계획 → 주별 목록 → 기호·판정·한마디 → 
 
  // ① 계획 없음 → 과제 열기(계정 모드에서만 메뉴가 보인다)
  const fixed=KST('2027-03-26T10:00:00'),pages={};
- for(const v of VIEWPORTS){pages[v.tag]=await open(v,fixed);t.after(()=>pages[v.tag].context.close());}
+ for(const v of VIEWPORTS){pages[v.tag]=await open(v,fixed);cleanup.push(()=>pages[v.tag].context.close());}
  for(const v of VIEWPORTS){const s=pages[v.tag];check(`${v.tag} 계정 모드 메뉴에 「과제 첨삭」`,await s.frame.isVisible('#homework-nav'));await openHomework(s);await settle(s.frame,()=>!!document.querySelector('.hr-plan.is-form'));await shoot(s,'01-plan-none');}
  const desk=pages['1280'],phone=pages['390'];
  check('정답은 인증된 교사 경로로 읽는다',await desk.page.evaluate(()=>window.qaRequests.some(r=>r.path==='/api/teacher/homework/key')));
@@ -402,7 +432,7 @@ test('과제 첨삭: 계획 → 주별 목록 → 기호·판정·한마디 → 
 
  // ⑨ 5주차(개요 표 + 서론): 시계를 5주차 금요일로
  w.setClock('2027-04-08T22:00:00');await w.submit('l1','2027-04-08T22:00:00',{week:5,kind:'writing',answers:W5_ANSWERS});w.setClock('2027-04-09T10:00:00');
- for(const v of VIEWPORTS){const s=await open(v,KST('2027-04-09T10:00:00'));t.after(()=>s.context.close());await openHomework(s);
+ for(const v of VIEWPORTS){const s=await open(v,KST('2027-04-09T10:00:00'));cleanup.push(()=>s.context.close());await openHomework(s);
   await settle(s.frame,()=>document.querySelector('.hr-week.is-selected')?.textContent.startsWith('5주'));
   await s.frame.click('[data-hr-key="row:'+w.learners.l1.id+'"]').catch(()=>{});await settle(s.frame,()=>!!document.querySelector('.hr-field .hr-table'));
   check(`${v.tag} 5주차 개요 표와 서론`,/서론/.test(await s.frame.textContent('.hr-editor'))&&(await s.frame.$$eval('.hr-field .hr-table tbody tr',r=>r.length))===5);
@@ -414,6 +444,8 @@ test('과제 첨삭: 계획 → 주별 목록 → 기호·판정·한마디 → 
  const expected=result.console.filter(homeworkHttp).map(c=>c.text.slice(0,3)).sort().join(',');
  check('예상한 응답만: 409 네 번 · 403 한 번 · 404 두 번',expected==='403,404,404,409,409,409,409'&&result.console.filter(failedLoad).length===7,result.console.filter(c=>homeworkHttp(c)||failedLoad(c)));
  check('콘솔 오류·CSP 위반 0',!result.console.filter(c=>c.type!=='warning'&&!homeworkHttp(c)&&!failedLoad(c)).length,result.console);
- result.finishedAt=new Date().toISOString();
- fs.writeFileSync(path.join(out,'result.json'),JSON.stringify(result,null,1)+'\n');
+ for(const name of ['homework-review.mjs','homework-review.css','topik4-homework.json']){
+  assert.ok(served.has('/teacher-world/'+name),name);
+ }
+ finished=true;
 });
