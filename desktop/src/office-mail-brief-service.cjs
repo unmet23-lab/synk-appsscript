@@ -6,6 +6,7 @@ const work=require('./solio-chief-mail.cjs');
 const insights=require('./office-mail-insights.cjs');
 const progress=require('./office-mail-progress.cjs');
 const desk=()=>require('./office-mail-desk.cjs');
+const pc=()=>require('./office-mail-local.cjs');
 const working=new Set();
 const allowed=ctx=>!!ctx.mailBrief && ctx.dept.compartment!=='personal' && !prohibited(ctx.dept,'auto-reply','mail-brief');
 const owns=(ctx,scope,value)=>value?.member===ctx.member && value?.department===ctx.dept.id && value?.key===scope.key;
@@ -52,6 +53,7 @@ async function view(ctx,list,all,toInput) {
     const extras=ctx.mailDesk?desk().view(state,items,ctx.dept):{};
     const projection=insights.decorate(state,{items,followups});
     const week=insights.week(state,projection);
+    if(ctx.mailDesk)Object.assign(extras,pc().view(ctx,scope,state,{items,followups,longWait:extras.longWait},ctx.now()));
     const {weekScope,hiddenCorrections,...visible}=report;
     if(weekScope&&!report.partial&&hiddenCorrections?.length){
       visible.restorable=hiddenCorrections.map(({id,subject,date,correction})=>({id,subject,date,correction}));
@@ -83,13 +85,19 @@ function validate(action,args) {
 
 async function perform(ctx,repo,{action,args,draft,clock=false}) {
   if(!allowed(ctx))return {ok:false,code:'NOT_ALLOWED'};
-  validate(action,args);
+  const pcAction=!!ctx.mailDesk&&pc().actions.has(action);
+  if(pcAction){
+    if(!pc().valid(action,args))throw fail('VALUE');
+  }else validate(action,args);
   const at=ctx.now(), key=ctx.member+'/'+ctx.dept.id;
   const correcting=action==='mail-brief-classify';
   const plan=action==='mail-brief'||correcting?briefPlan(args.query??'',at):null;
   const mark=action==='mail-brief-done'||action==='mail-brief-reopen';
-  if(!mark&&working.has(key))return {ok:false,code:'BUSY'};
-  if(!mark)working.add(key);
+  // Saving a draft should not wait for a long network read. All writes
+  // including the read's commit are serialized against the latest encrypted brief.
+  const exclusive=!mark&&!pcAction;
+  if(exclusive&&working.has(key))return {ok:false,code:'BUSY'};
+  if(exclusive)working.add(key);
   try {
     if(action==='mail-brief-clear'){
       // 연결 저장소가 손상돼도 이 회원과 부서의 로컬 기록은 직접 지울 수 있다.
@@ -105,6 +113,17 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
     }
     const scope=await ctx.mailBrief();
     const check=()=>checked(ctx,scope);
+    if(pcAction)return await repo.line(async()=>{
+      const list=await repo.list();check();
+      const state=read(ctx,scope,list);
+      const dept=await ctx.mailDesk();check();
+      const result=pc().apply(ctx,scope,state,dept,action,args,ctx.now());
+      if(action!=='mail-brief-event-check'){
+        await save(ctx,scope,repo,list,state,action==='mail-brief-verified');
+      }
+      check();
+      return result;
+    });
     const change=fn=>repo.line(async()=>{
       const list=await repo.list();check();
       const state=read(ctx,scope,list);
@@ -133,6 +152,10 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
     if(mark){
       await change(s=>{
         work.setDone(s,args.id,action==='mail-brief-done');
+        if(ctx.mailDesk){
+          pc().results.clearMark(s,args.id);
+          pc().notes.prune(s,at);
+        }
         if(s.report)progress.remember(s,at,true);
       });
       return {ok:true};
@@ -153,6 +176,10 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
     if(action==='mail-brief-open'||action==='mail-brief-draft'){
       const row=state.report?.items.find(r=>r.id===args.id)||state.work.find(r=>r.id===args.id)||
         (ctx.mailDesk&&action==='mail-brief-open'&&desk().findOld(state,args.id));
+      if(!row&&ctx.mailDesk&&action==='mail-brief-open'&&scope.connected){
+        const source=pc().results.resolve(state,args.id);
+        if(source){await scope.open(source);return {ok:true};}
+      }
       if(!row)throw fail('MAIL_NOT_FOUND');
       if(action==='mail-brief-open'){await scope.open(row.source);return {ok:true};}
       if(work.trial(row.subject)||!row.inquiry || prohibited(ctx.dept,'auto-reply','draft-create'))throw fail('NOT_ALLOWED');
@@ -167,10 +194,10 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
       if(!target?.correction||!state.report.weekScope||state.report.partial||work.trial(target.subject))throw fail('MAIL_NOT_FOUND');
       progress.change(state,target,args.value,at);
     }
-    let report,items,local;
+    let report,items,local,groups;
     const captured=new Map();
     try {
-      const groups=await scope.collect(plan);
+      groups=await scope.collect(plan);
       check();
       const classify=progress.rules(state);
       report=buildReport(plan,groups,at,captured,classify);
@@ -219,7 +246,12 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
         progress.change(s,target,args.value,at);
       }
       work.update(s,report,captured,report.weekScope);
-      if(ctx.mailDesk)desk().apply(s,local);
+      if(ctx.mailDesk){
+        desk().apply(s,local);
+        s.error=null;
+        pc().notes.capture(s,groups);
+        if(report.weekScope)pc().capture(s,groups,at);
+      }
       progress.remember(s,at,correcting);
       items=work.project(s,at).items.filter(i=>i.status!=='시험 메일');
       s.error=null;s.retry=0;
@@ -229,15 +261,15 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
     const count=s=>items.filter(r=>r.status===s||r.tags?.includes(s)).length;
     return {ok:true,total:items.length,urgent:count('긴급'),replies:count('답장 필요'),
       ...(report.originals?{direct:count('직접 처리'),optional:count('회신 선택')}:{}),partial:report.partial};
-  }finally{if(!mark)working.delete(key);}
+  }finally{if(exclusive)working.delete(key);}
 }
-async function save(ctx,scope,repo,list,state){
+async function save(ctx,scope,repo,list,state,publish=true){
   checked(ctx,scope);
   const next={...list,brief:seal(ctx,scope,state)};
   if(Buffer.byteLength(JSON.stringify(next))>40*1024*1024)throw fail('MAIL_STORAGE');
-  await repo.saveList(next,scope.current);
+  await repo.saveList(next,()=>ctx.current()&&scope.current());
   checked(ctx,scope);
-  ctx.publish?.(state);
+  if(publish)ctx.publish?.(state);
 }
 async function counts(ctx,repo){
   if(!allowed(ctx))return null;
@@ -259,8 +291,10 @@ async function remind(ctx,repo){
     const state=read(ctx,scope,list);
     const at=ctx.now();
     if(!state.on||new Date(at).getHours()<9)return;
-    const alerts=work.reminders(state,at);
-    if(!alerts)return;
+    const alerts=work.reminders(state,at)||{};
+    const today=ctx.mailDesk?pc().events.reminders(state,at):0;
+    if(today)alerts.agenda=today;
+    if(!Object.keys(alerts).length)return;
     await save(ctx,scope,repo,list,state);
     scope.remind(alerts);
   });

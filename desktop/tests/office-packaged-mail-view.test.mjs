@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createAutoReplyRoom} from '../renderer/office-auto-reply-room.mjs';
 import {createOfficeRoom} from '../renderer/office-room.mjs';
 
-import {createMiniWindow} from './fixtures/mini-dom.mjs';
+import {createMiniWindow,MiniEvent} from './fixtures/mini-dom.mjs';
 import {createFeatureKit} from '../renderer/office-feature-kit.mjs';
 import {mailBriefParts} from '../renderer/office-mail-brief-view.mjs';
 
@@ -25,7 +25,11 @@ async function panel(t) {
       return {ok:true,address:target.address};
     },
     async disconnectMail(id){calls.push(id);return {ok:true};},
-    async featureAction(_feature,_dept,action,args){calls.push([action,args]);return {ok:true};}
+    async featureAction(_feature,_dept,action,args){
+      calls.push([action,args]);
+      if(action==='mail-brief-note'&&state.save)return state.save(args);
+      return {ok:true};
+    }
   }});
   t.after(()=>room.dispose());
   room.open('oper01');
@@ -401,4 +405,198 @@ test('같은 계정 확인을 거쳐 재연결하면 보고와 완료가 유지�
   assert.ok(scene.brief.on);
   assert.ok(scene.brief.report.followups[0].done);
   assert.match(scene.briefNotice||scene.live||'',/유지/);
+});
+
+test('초안을 연속으로 고치면 앞선 저장의 결과를 기다린 뒤 마지막 문장만 다시 저장한다',async t=>{
+  const {brief,room,calls,state}=await panel(t);
+  const id='0b123456-1234-4234-8234-123456789abc';
+  const note={id,kind:'longwait',token:'3'.repeat(64),version:0,text:'저장된 수정본'};
+  brief.report={at:15,period:'최근 7일',items:[],localKey:'a'.repeat(64),notes:[note],
+    calendar:{zone:'Asia/Seoul',events:[],proposals:[]},
+    longWait:{partial:false,items:[{id,party:'가상 서점',subject:'도서 견적',suggestion:'처음 제안한 글'}]}};
+  const win=createMiniWindow(),doc=win.document,host=doc.createElement('section');
+  doc.body.append(host);
+  const kit=createFeatureKit(host,()=>{},doc);
+  const show=()=>host.replaceChildren(...mailBriefParts(kit,room.scene(null,{deptName:'영업부'})));
+  let release;
+  const first=new Promise(resolve=>{release=resolve;});
+  state.save=async args=>{
+    if(!args.version)await first;
+    assert.equal(args.version,note.version);
+    if(args.text===null)delete note.text;
+    else note.text=args.text;
+    return {ok:true,version:++note.version};
+  };
+  await room.reload();show();
+  const draft=()=>host.querySelector('.ar-brief-longwait textarea');
+  assert.equal(draft()?.value,'저장된 수정본');
+  const type=value=>{const box=draft();box.value=value;box.dispatchEvent(new MiniEvent('input',{bubbles:true}));};
+  type('첫 문장');type('두 번째 문장');type('세 번째 문장');
+  await new Promise(r=>setImmediate(r));
+  assert.equal(calls.length,1);
+  release();await new Promise(r=>setImmediate(r));
+  assert.deepEqual(calls.map(([op,u])=>[op,u.version,u.text]),[
+    ['mail-brief-note',0,'첫 문장'],['mail-brief-note',1,'세 번째 문장']]);
+  assert.ok(calls.every(([,u])=>u.session===brief.report.localKey&&u.token===note.token));
+  await room.reload();show();
+  assert.equal(draft().value,'세 번째 문장');
+  host.querySelector('.ar-brief-note-clear').click();
+  await new Promise(r=>setImmediate(r));
+  assert.equal(note.version,3);
+  assert.equal(draft().value,'처음 제안한 글');
+});
+
+
+test('답장 목록과 치프 업무가 같은 초안을 가리킬 때 편집본과 저장 순서를 함께 유지한다',async t=>{
+  const {brief,room,calls,state}=await panel(t);
+  const u='bb123456-1234-4234-8234-123456789abc',v='cc123456-1234-4234-8234-123456789abc';
+  const common={subject:'견적 회신 요청',party:'다온',suggestion:'기본 답장입니다.',date:'2026-12-15T00:00:00Z'};
+  const notes=[u,v].map(id=>({id,kind:'suggestion',version:0,token:'3'.repeat(64)}));
+  brief.report={at:45,period:'최근 7일',localKey:'a'.repeat(64),notes,
+    items:[{...common,id:u,status:'답장 필요',tags:[]}],
+    followups:[{...common,id:v,status:'치프 할 일',kind:'답장 필요',done:false}]};
+  state.save=async args=>{
+    if(args.version!==notes[0].version)return {ok:false,code:'MAIL_CHANGED'};
+    for(const note of notes){note.version++;note.text=args.text;}
+    return {ok:true,version:notes[0].version};
+  };
+  const win=createMiniWindow(),doc=win.document,host=doc.createElement('section');
+  doc.body.append(host);
+  const kit=createFeatureKit(host,()=>{},doc);
+  const open=async arg=>{
+    await room.handle({act:'ar-brief-filter',arg});
+    host.replaceChildren(...mailBriefParts(kit,room.scene(null,{deptName:'영업부'})));
+    const area=host.querySelector('.ar-brief-suggest textarea');
+    assert.ok(area,arg);
+    return area;
+  };
+  const input=async(area,value)=>{
+    area.value=value;
+    area.dispatchEvent(new MiniEvent('input',{bubbles:true}));
+    await new Promise(r=>setImmediate(r));
+  };
+  await room.reload();
+  const first=await open('답장 필요');
+  await input(first,'수량을 확인했어요.');
+  const other=await open('치프 할 일');
+  assert.equal(other.value,'수량을 확인했어요.');
+  await input(other,'수량과 날짜를 확인했어요.');
+  assert.equal((await open('답장 필요')).value,'수량과 날짜를 확인했어요.');
+  assert.deepEqual(calls.map(([,args])=>args.version),[0,1]);
+});
+
+test('저장 중 보고를 전환해도 다른 세션에는 초안이 넘어가지 않고 원 보고에 돌아오면 마지막 문장을 복원한다',async t=>{
+  const {brief,room,calls,state}=await panel(t);
+  const id='0b123456-1234-4234-8234-123456789abc';
+  const original={at:15,period:'최근 7일',items:[],localKey:'a'.repeat(64),
+    notes:[{id,kind:'longwait',token:'3'.repeat(64),version:0}],
+    longWait:{partial:false,items:[{id,party:'가상 서점',subject:'도서 견적',suggestion:'처음 제안한 글'}]}};
+  const other={...structuredClone(original),at:16,localKey:'b'.repeat(64)};
+  other.notes[0].token='4'.repeat(64);
+  const {document:doc}=createMiniWindow(),host=doc.createElement('section');
+  doc.body.append(host);
+  const kit=createFeatureKit(host,()=>{},doc);
+  const box=()=>host.querySelector('.ar-brief-longwait textarea');
+  const open=async report=>{
+    brief.report=report;await room.reload();
+    host.replaceChildren(...mailBriefParts(kit,room.scene(null,{deptName:'영업부'})));
+    await new Promise(r=>setImmediate(r));
+    assert.ok(box());
+  };
+  let release;
+  const pending=new Promise(r=>{release=r;});
+  state.save=async args=>{
+    await pending;
+    const note=original.notes[0];
+    if(args.session!==original.localKey||args.version!==note.version)return {ok:false,code:'MAIL_CHANGED'};
+    note.text=args.text;
+    return {ok:true,version:++note.version};
+  };
+  await open(original);
+  for(const v of ['편집 중','주문 수량은 백 권입니다.']){
+    box().value=v;box().dispatchEvent(new MiniEvent('input',{bubbles:true}));
+  }
+  await new Promise(r=>setImmediate(r));
+  assert.equal(calls.length,1);
+  await open(other);
+  release();await new Promise(r=>setImmediate(r));
+  assert.equal(box().value,'처음 제안한 글');
+  await open(original);
+  assert.equal(box().value,'주문 수량은 백 권입니다.');
+  assert.ok(calls.every(([,a])=>a.session===original.localKey&&a.token===original.notes[0].token));
+});
+
+test('고객별 대화는 새벽 메일의 날짜를 PC 현지 기준으로 보여 준다',async t=>{
+  const {brief,room}=await panel(t);
+  const ids=['aa123456-1234-4234-8234-123456789abc','bb123456-1234-4234-8234-123456789abc'];
+  const sample='2026-12-14T23:30:00.000Z',date=new Date(sample);
+  const day=[date.getFullYear(),date.getMonth()+1,date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+  const items=ids.map((id,i)=>({id,subject:'가상 견적 '+i,party:'테스트상사',status:'답장 필요',date:sample}));
+  brief.report={at:45,period:'최근 7일',localKey:'a'.repeat(64),items,contacts:[{party:'테스트상사',ids}]};
+  await room.reload();
+  const {document}=createMiniWindow(),host=document.createElement('div'),kit=createFeatureKit(host,()=>{},document);
+  host.replaceChildren(...mailBriefParts(kit,room.scene(null,{deptName:'운영부'})));
+  const group=host.querySelector('.ar-brief-contacts');
+  assert.ok(group);
+  assert.ok(group.textContent.includes(day),group.textContent);
+});
+
+test('기록 지우기와 연결 변경은 메일 일정과 초안, 실측 삭제 및 회사 일정 보존을 알린다',async t=>{
+  const {room,brief,calls}=await panel(t);
+  brief.report={at:1,items:[],followups:[]};
+  Object.assign(brief.providers[1],{connected:false,address:''});
+  await room.reload();
+  const {document}=createMiniWindow(),host=document.createElement('div'),kit=createFeatureKit(host,()=>{},document);
+  for(const [act,arg] of [['ar-brief-clear','ask'],['ar-brief-disconnect','ask:gmail'],['ar-brief-connect','outlook']]){
+    await room.handle({act,arg});
+    host.replaceChildren(...mailBriefParts(kit,room.scene(null,{deptName:'운영부'})));
+    const message=host.querySelector('.ar-brief-cleartext')?.textContent||'';
+    for(const part of ['메일 일정','당일 알림','고친 초안','실측 시간','회사 일정 비서에 따로 추가한 일정은 남습니다'])assert.ok(message.includes(part),act+' '+part+' / '+message);
+    await room.handle({act,arg:'no'});
+  }
+  assert.deepEqual(calls,[]);
+});
+
+test('초안 자동 저장 뒤 같은 화면을 그릴 때 한글 조합과 초점, 선택 범위를 유지한다',async t=>{
+  const {brief,room,state}=await panel(t);
+  const id='4b123456-1234-4234-8234-123456789abc';
+  const note={id,kind:'longwait',token:'7'.repeat(64),version:0};
+  brief.report={at:35,period:'최근 7일',items:[],localKey:'b'.repeat(64),notes:[note],
+    longWait:{partial:false,items:[{id,party:'종이 가게',subject:'인쇄 확인',suggestion:'처음 제안'}]}};
+  const {document:doc}=createMiniWindow(),host=doc.createElement('section');
+  doc.body.append(host);
+  const create=doc.createElement.bind(doc);
+  doc.createElement=tag=>{
+    const node=create(tag);
+    if(tag==='textarea')node.setSelectionRange=(start,end,dir)=>Object.assign(node,{selectionStart:start,selectionEnd:end,selectionDirection:dir});
+    return node;
+  };
+  const kit=createFeatureKit(host,()=>{},doc);
+  const render=async(extra={})=>{
+    kit.render({...room.scene(null,{deptName:'영업부'}),...extra},sc=>mailBriefParts(kit,sc),'fx ar');
+    await new Promise(r=>setImmediate(r));
+    return host.querySelector('.ar-brief-longwait textarea');
+  };
+  state.save=async args=>{note.text=args.text;return {ok:true,version:++note.version};};
+  await room.reload();
+  const area=await render();
+  host.querySelector('.ar-brief-longwait').setAttribute('open','');
+  area.focus();
+  area.value='인쇄 수량 확인';
+  area.dispatchEvent(new MiniEvent('input',{bubbles:true}));
+  await new Promise(r=>setImmediate(r));
+  assert.equal(note.text,'인쇄 수량 확인');
+  area.setSelectionRange(3,5,'backward');
+  area.dispatchEvent(new MiniEvent('compositionstart',{bubbles:true}));
+  const tick=await render();
+  assert.ok(tick===area,'자동 저장만으로 조합 중인 입력칸을 바꾸지 않는다');
+  assert.ok(doc.activeElement===area);
+  area.dispatchEvent(new MiniEvent('compositionend',{bubbles:true}));
+  await new Promise(r=>setImmediate(r));
+  area.setSelectionRange(3,5,'backward');
+  const fresh=await render({tickReason:'changed'});
+  assert.ok(fresh!==area);
+  assert.ok(doc.activeElement===fresh);
+  assert.equal(fresh.value,'인쇄 수량 확인');
+  assert.deepEqual([fresh.selectionStart,fresh.selectionEnd,fresh.selectionDirection],[3,5,'backward']);
 });

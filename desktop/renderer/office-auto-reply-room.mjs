@@ -238,6 +238,17 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
     form: { mail: {}, sns: {} }, edits: new Map(), page: {}, fieldSeq: 0, clearSeq: 0, clearNames: [], focusCurrent: false, misses: 0, stale: false, send: new Map(), via: new Map(), confirm: null,
     briefOpen: null, briefId: null, briefFilter: '', briefQuery: '', briefClear: false, briefOnly: false, briefDisconnect: null, briefConnect: null, briefWeek: {}, briefWeekDept: null, briefHold: null, briefCoachConfirm: false, briefDraftLife: {}, briefDraftScope: '' });
   let st = fresh(), gen = 0, timer = null, loadSeq = 0, reqSeq = 0, briefConnKey = '';
+  const briefReportIds = new WeakMap();
+  let briefReportSeq = 0, briefSceneRev = 0, briefSceneKey = '';
+  const briefReportId = rep => {
+    if (!rep || typeof rep !== 'object') return 0;
+    let id = briefReportIds.get(rep);
+    if (!id) {
+      id = ++briefReportSeq;
+      briefReportIds.set(rep, id);
+    }
+    return id;
+  };
   const briefHasConn = b => Boolean(b && (b.connected || b.providers.some(p => p.connected || p.reconnect || p.address)));
   const briefUnreadable = () => st.misses > 0 || !st.snap || st.snap.ok === false || Boolean(st.snap?.brief?.reportError || st.snap?.brief?.reportLoadFailed || st.snap?.brief?.reportUnreadable || st.snap?.brief?.error || st.snap?.brief?.report?.error);
   const BRIEF_BLOCKING_ERRS = new Set(['MAIL_CONNECT', 'MAIL_RECONNECT', 'MAIL_CONFIG', 'MAIL_STORAGE']);
@@ -332,12 +343,83 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
     if (lw) nextRep.longWait = lw;
     const coach = normBriefCoach(b.report.coach !== undefined ? b.report.coach : rawRep?.coach);
     if (coach) nextRep.coach = coach;
+    delete nextRep.localKey;
+    delete nextRep.notes;
+    const VALID_BRIEF_NOTE_KINDS = new Set(['suggestion', 'personal', 'longwait', 'handoff:quote', 'handoff:order']);
+    const rawLocalKey = b.report.localKey !== undefined ? b.report.localKey : rawRep?.localKey;
+    const rawNotes = b.report.notes !== undefined ? b.report.notes : rawRep?.notes;
+    if (typeof rawLocalKey === 'string' && /^[0-9a-f]{64}$/i.test(rawLocalKey) && Array.isArray(rawNotes)) {
+      const clampNote = raw => {
+        let t = raw.replace(/\r\n?/g, '\n');
+        if (t.length > 4000) {
+          t = t.slice(0, 4000);
+          const lastCode = t.charCodeAt(3999);
+          if (lastCode >= 0xd800 && lastCode <= 0xdbff) t = t.slice(0, 3999);
+        }
+        return t;
+      };
+      const prevBrief = st.snap?.brief;
+      const prevRep = prevBrief?.report;
+      let sameDept = true;
+      if (typeof st.briefDraftScope === 'string' && st.briefDraftScope) {
+        try {
+          const parsed = JSON.parse(st.briefDraftScope);
+          if (Array.isArray(parsed) && parsed.length > 0) sameDept = parsed[0] === String(st.departmentId ?? '');
+        } catch {}
+      }
+      const bestByToken = new Map();
+      if (
+        sameDept && prevBrief && prevRep && prevRep.localKey === rawLocalKey && Array.isArray(prevRep.notes)
+        && briefConnSig(prevBrief) === briefConnSig(b)
+        && (Number(prevRep.at) || 0) === (Number(b.report.at) || 0)
+        && String(prevRep.period ?? '') === String(b.report.period ?? '')
+        && String(prevRep.title ?? '') === String(b.report.title ?? '')
+      ) {
+        for (const pn of prevRep.notes) {
+          if (!pn || typeof pn !== 'object' || !VALID_BRIEF_NOTE_KINDS.has(pn.kind)) continue;
+          if (typeof pn.token !== 'string' || !/^[0-9a-f]{64}$/i.test(pn.token)) continue;
+          if (typeof pn.version !== 'number' || !Number.isSafeInteger(pn.version) || pn.version < 0) continue;
+          if (pn.text !== undefined && pn.text !== null && typeof pn.text !== 'string') continue;
+          const tk = JSON.stringify([pn.kind, pn.token]);
+          const cur = bestByToken.get(tk);
+          if (!cur || pn.version > cur.version) {
+            bestByToken.set(tk, { version: pn.version, hasText: typeof pn.text === 'string', text: typeof pn.text === 'string' ? clampNote(pn.text) : undefined, fromPrev: true });
+          }
+        }
+      }
+      const seenNotes = new Set();
+      const rawList = [];
+      for (const n of rawNotes) {
+        if (!n || typeof n !== 'object' || Array.isArray(n)) continue;
+        if (typeof n.id !== 'string' || !n.id || !VALID_BRIEF_NOTE_KINDS.has(n.kind)) continue;
+        if (typeof n.token !== 'string' || !/^[0-9a-f]{64}$/i.test(n.token)) continue;
+        if (typeof n.version !== 'number' || !Number.isSafeInteger(n.version) || n.version < 0) continue;
+        if (n.text !== undefined && n.text !== null && typeof n.text !== 'string') continue;
+        const nk = JSON.stringify([n.kind, n.id]);
+        if (seenNotes.has(nk)) continue;
+        seenNotes.add(nk);
+        const tk = JSON.stringify([n.kind, n.token]);
+        const cur = bestByToken.get(tk);
+        if (!cur || n.version > cur.version || (n.version === cur.version && (cur.fromPrev || (typeof n.text === 'string' && !cur.hasText)))) {
+          bestByToken.set(tk, { version: n.version, hasText: typeof n.text === 'string', text: typeof n.text === 'string' ? clampNote(n.text) : undefined, fromPrev: false });
+        }
+        rawList.push({ id: n.id, kind: n.kind, token: n.token, tk });
+      }
+      nextRep.localKey = rawLocalKey;
+      nextRep.notes = rawList.map(item => {
+        const best = bestByToken.get(item.tk);
+        const entry = { id: item.id, kind: item.kind, token: item.token, version: best.version };
+        if (best.hasText) entry.text = best.text;
+        return entry;
+      });
+    }
     const nextDraftScope = JSON.stringify([
       String(st.departmentId ?? ''),
       briefConnSig(b),
       Number(b.report.at) || 0,
       String(b.report.period ?? ''),
       String(b.report.title ?? ''),
+      nextRep.localKey || '',
     ]);
     if ((st.briefDraftScope && st.briefDraftScope !== nextDraftScope) || (st.snap && !st.snap.brief?.report && st.briefDraftScope)) {
       st.briefDraftLife = {};
@@ -348,6 +430,103 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
       st.briefCoachConfirm = false;
     }
     st.briefDraftLife.coachConfirm = st.briefCoachConfirm;
+    if (nextRep.localKey && Array.isArray(nextRep.notes)) {
+      const capGen = gen;
+      const capDept = st.departmentId;
+      const capScope = nextDraftScope;
+      const capSession = nextRep.localKey;
+      st.briefDraftLife.saveNote = async req => {
+        if (!req || typeof req !== 'object') return { ok: false, code: 'INVALID_ARGS' };
+        const { session, id, kind, token, version, text } = req;
+        if (
+          capGen !== gen
+          || capDept !== st.departmentId
+          || capScope !== st.briefDraftScope
+          || session !== capSession
+        ) {
+          return { ok: false, code: 'STALE_SCOPE', stale: true };
+        }
+        if (
+          typeof id !== 'string'
+          || !id
+          || !VALID_BRIEF_NOTE_KINDS.has(kind)
+          || typeof token !== 'string'
+          || !/^[0-9a-f]{64}$/i.test(token)
+          || typeof version !== 'number'
+          || !Number.isSafeInteger(version)
+          || version < 0
+          || (text !== null && (typeof text !== 'string' || text.length > 4000))
+        ) {
+          return { ok: false, code: 'INVALID_ARGS' };
+        }
+        const repBefore = st.snap?.brief?.report;
+        if (repBefore) {
+          if (repBefore.localKey !== capSession || !Array.isArray(repBefore.notes)) {
+            return { ok: false, code: 'STALE_SCOPE', stale: true };
+          }
+          if (!repBefore.notes.some(n => n && n.id === id && n.kind === kind && n.token === token)) {
+            return { ok: false, code: 'STALE_TOKEN', stale: true };
+          }
+        }
+        let res;
+        try {
+          res = await call('featureAction', REPLY_FEATURE, capDept, 'mail-brief-note', {
+            session: capSession,
+            id,
+            kind,
+            token,
+            version,
+            text,
+          });
+        } catch {
+          return { ok: false, code: 'CALL_FAILED' };
+        }
+        const repAfter = st.snap?.brief?.report;
+        if (
+          capGen !== gen
+          || capDept !== st.departmentId
+          || capScope !== st.briefDraftScope
+          || !repAfter
+          || repAfter.localKey !== capSession
+          || !Array.isArray(repAfter.notes)
+        ) {
+          return { ok: false, code: 'STALE_SCOPE', stale: true };
+        }
+        const targetNote = repAfter.notes.find(n => n && n.id === id && n.kind === kind && n.token === token);
+        if (!targetNote) {
+          return { ok: false, code: 'STALE_TOKEN', stale: true };
+        }
+        if (
+          !res
+          || typeof res !== 'object'
+          || res.ok !== true
+          || typeof res.version !== 'number'
+          || !Number.isSafeInteger(res.version)
+          || res.version < 0
+        ) {
+          return {
+            ok: false,
+            code: typeof res?.code === 'string' && res.code ? res.code : 'SAVE_FAILED',
+          };
+        }
+        const maxNoteVer = repAfter.notes.reduce((mx, n) => (n && n.kind === kind && n.token === token && typeof n.version === 'number' && n.version > mx ? n.version : mx), targetNote.version);
+        if (res.version > maxNoteVer || (res.version === maxNoteVer && version === maxNoteVer)) {
+          const syncedText = typeof text === 'string' ? text.replace(/\r\n?/g, '\n') : null;
+          for (const peer of repAfter.notes) {
+            if (!peer || peer.kind !== kind || peer.token !== token) continue;
+            peer.version = res.version;
+            if (syncedText === null) delete peer.text;
+            else peer.text = syncedText;
+          }
+          targetNote.version = res.version;
+          if (text === null) delete targetNote.text;
+          else targetNote.text = text;
+        }
+        return { ok: true, version: res.version };
+      };
+    } else {
+      delete st.briefDraftLife.saveNote;
+    }
     if (Array.isArray(b.report.items)) {
       nextRep.items = b.report.items.map((it, idx) => {
         if (!it || typeof it !== 'object') return it;
@@ -398,6 +577,671 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
         if (rev === true) copy.attachmentReview = true;
         return copy;
       });
+    }
+    {
+      const calHex64Re = /^[0-9a-f]{64}$/i;
+      const calUuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const calDayRe = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+      const calTimeRe = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+      const calKindTitles = { meeting: '미팅', submit: '제출 마감', pay: '결제 예정' };
+      const isCalDay = v => {
+        if (typeof v !== 'string' || !calDayRe.test(v)) return false;
+        const [y, m, d] = v.split('-').map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, d));
+        return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+      };
+      const normCalFromRep = (repSrc, fallbackSrc) => {
+        const rawKey = repSrc?.localKey !== undefined ? repSrc.localKey : fallbackSrc?.localKey;
+        const localKey = typeof rawKey === 'string' && calHex64Re.test(rawKey.trim()) ? rawKey.trim() : '';
+        if (!localKey) return { localKey: '', calendar: null };
+        const rawCal = repSrc?.calendar !== undefined ? repSrc.calendar : fallbackSrc?.calendar;
+        if (!rawCal || typeof rawCal !== 'object' || Array.isArray(rawCal)) {
+          return { localKey, calendar: null };
+        }
+        const zone = rawCal.zone === undefined ? 'Asia/Seoul' : (typeof rawCal.zone === 'string' ? rawCal.zone.trim() : '');
+        if (zone !== 'Asia/Seoul' || (!Array.isArray(rawCal.proposals) && !Array.isArray(rawCal.events))) {
+          return { localKey, calendar: null };
+        }
+        const events = [];
+        const seenEv = new Set();
+        if (Array.isArray(rawCal.events)) {
+          for (const ev of rawCal.events) {
+            if (!ev || typeof ev !== 'object' || Array.isArray(ev)) continue;
+            const id = typeof ev.id === 'string' ? ev.id.trim() : '';
+            const kind = typeof ev.kind === 'string' ? ev.kind.trim() : '';
+            const day = typeof ev.day === 'string' ? ev.day.trim() : '';
+            const rawTime = ev.time === undefined || ev.time === null ? '' : (typeof ev.time === 'string' ? ev.time.trim() : null);
+            if (!calUuidRe.test(id) || seenEv.has(id) || !Object.hasOwn(calKindTitles, kind) || !isCalDay(day)) continue;
+            if (rawTime === null || (rawTime !== '' && !calTimeRe.test(rawTime))) continue;
+            if (typeof ev.subject !== 'string') continue;
+            const evCopy = { id, kind, day, time: rawTime, subject: ev.subject.trim() };
+            const mailId = typeof ev.mailId === 'string' ? ev.mailId.trim() : '';
+            if (mailId) evCopy.mailId = mailId;
+            seenEv.add(id);
+            events.push(evCopy);
+          }
+        }
+        const proposals = [];
+        const seenProp = new Set();
+        if (Array.isArray(rawCal.proposals)) {
+          for (const p of rawCal.proposals) {
+            if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
+            const id = typeof p.id === 'string' ? p.id.trim() : '';
+            const mailId = typeof p.mailId === 'string' ? p.mailId.trim() : '';
+            const kind = typeof p.kind === 'string' ? p.kind.trim() : '';
+            if (!calUuidRe.test(id) || seenProp.has(id) || !mailId || !Object.hasOwn(calKindTitles, kind)) continue;
+            const rawDay = p.day === undefined || p.day === null ? '' : (typeof p.day === 'string' ? p.day.trim() : null);
+            const rawTime = p.time === undefined || p.time === null ? '' : (typeof p.time === 'string' ? p.time.trim() : null);
+            if (rawDay === null || rawTime === null) continue;
+            if (typeof p.reason !== 'string' || !p.reason.trim()) continue;
+            seenProp.add(id);
+            proposals.push({
+              id,
+              mailId,
+              kind,
+              day: isCalDay(rawDay) ? rawDay : '',
+              time: calTimeRe.test(rawTime) ? rawTime : '',
+              reason: p.reason.trim(),
+            });
+          }
+        }
+        return {
+          localKey,
+          calendar: { zone: 'Asia/Seoul', proposals, events },
+        };
+      };
+
+      const calErrMessage = (code, fallback) => {
+        const c = typeof code === 'string' ? code.trim().toUpperCase() : '';
+        if (c === 'DATE' || c === 'INVALID_DATE' || c === 'BAD_DATE') {
+          return '날짜 또는 시각 형식이 올바르지 않습니다. 서울 기준 날짜(YYYY-MM-DD)와 시각(HH:mm)을 다시 확인해 주세요.';
+        }
+        if (c === 'MAIL_CHANGED' || c === 'REPORT_CHANGED' || c === 'STALE' || c === 'SESSION' || c === 'SESSION_MISMATCH') {
+          return '메일 보고 내용이 바뀌었습니다. 최신 보고를 새로 조회한 뒤 다시 진행해 주세요.';
+        }
+        if (c === 'VALUE' || c === 'INVALID_VALUE' || c === 'BAD_VALUE' || c === 'NOT_FOUND') {
+          return '일정 입력값 또는 대상 항목을 확인할 수 없습니다. 내용을 확인한 뒤 다시 시도해 주세요.';
+        }
+        if (c === 'DUPLICATE' || c === 'CONFLICT' || c === 'ALREADY_EXISTS') {
+          return '이미 같은 일시에 등록된 일정이 있습니다.';
+        }
+        if (c === 'BUSY') {
+          return '다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.';
+        }
+        if (c === 'MAIL_CONNECT' || c === 'MAIL_RECONNECT' || c === 'MAIL_CONFIG' || c === 'MAIL_STORAGE') {
+          return '메일 보고 상태를 확인할 수 없습니다. 연결 상태를 확인한 뒤 다시 조회해 주세요.';
+        }
+        return fallback || '일정 요청을 처리하지 못했습니다. 내용을 확인한 뒤 다시 시도해 주세요.';
+      };
+
+      const { localKey: curLocalKey, calendar: curCalendar } = normCalFromRep(b.report, rawRep);
+      if (curLocalKey) {
+        nextRep.localKey = curLocalKey;
+      }
+      if (curLocalKey && curCalendar) {
+        nextRep.calendar = curCalendar;
+        tagBriefLife(nextRep.calendar, st.briefDraftLife);
+
+        const lifeRef = st.briefDraftLife;
+        let calState = lifeRef.mailCalState;
+        if (!calState || calState.localKey !== curLocalKey) {
+          const carry = typeof lifeRef.mailCalCarryNotice === 'string' ? lifeRef.mailCalCarryNotice : '';
+          lifeRef.mailCalCarryNotice = '';
+          calState = {
+            localKey: curLocalKey,
+            inFlight: false,
+            notice: carry,
+            confirmCancelId: '',
+            chiefPreview: null,
+            chiefSaved: calState?.chiefSaved instanceof Set ? calState.chiefSaved : new Set(),
+            propErrors: new Map(),
+            eventNotices: new Map(),
+            clearedProps: new Set(),
+          };
+          lifeRef.mailCalState = calState;
+        } else if (typeof lifeRef.mailCalCarryNotice === 'string' && lifeRef.mailCalCarryNotice) {
+          calState.notice = lifeRef.mailCalCarryNotice;
+          lifeRef.mailCalCarryNotice = '';
+        }
+
+        const capturedSt = st;
+        const capturedGen = gen;
+        const capturedDept = st.departmentId;
+        const capturedRole = st.snap?.role;
+        const capturedKey = curLocalKey;
+        const capturedLife = lifeRef;
+
+        const readLiveSnapCal = () => normCalFromRep(capturedSt.snap?.brief?.report, null);
+        const checkContext = reqSession => {
+          if (
+            st !== capturedSt ||
+            gen !== capturedGen ||
+            st.departmentId !== capturedDept ||
+            st.snap?.role !== capturedRole ||
+            st.briefDraftLife !== capturedLife
+          ) {
+            return 'SESSION';
+          }
+          if (briefUnreadable() || st.briefDisconnect || st.briefConnect) {
+            return 'MAIL_CHANGED';
+          }
+          const { localKey: liveKey, calendar: liveCal } = readLiveSnapCal();
+          if (!reqSession || reqSession !== capturedKey || liveKey !== capturedKey || !liveCal) {
+            return 'MAIL_CHANGED';
+          }
+          return '';
+        };
+        const findLiveEvent = id => {
+          const { calendar: liveCal } = readLiveSnapCal();
+          if (!liveCal || !Array.isArray(liveCal.events)) return null;
+          return liveCal.events.find(e => e && e.id === id) || null;
+        };
+        const sameLiveEvent = (id, kind, day, time) => {
+          const ev = findLiveEvent(id);
+          return Boolean(ev && ev.kind === kind && ev.day === day && ev.time === time);
+        };
+        const notifyUi = () => {
+          if (st === capturedSt && gen === capturedGen && st.departmentId === capturedDept) {
+            changed();
+          }
+        };
+
+        lifeRef.mailCal = {
+          setPropError(id, msg) {
+            if (!id) return;
+            if (msg) calState.propErrors.set(id, String(msg));
+            else calState.propErrors.delete(id);
+          },
+          setCancelConfirm(id) {
+            if (st.busy || calState.inFlight) return;
+            calState.confirmCancelId = typeof id === 'string' ? id.trim() : '';
+            notifyUi();
+          },
+          clearChiefPreview(id) {
+            if (calState.chiefPreview && (!id || calState.chiefPreview.eventId === id)) {
+              calState.chiefPreview = null;
+              notifyUi();
+            }
+          },
+          async registerEvent(payload) {
+            if (st.busy || calState.inFlight) {
+              const msg = calErrMessage('BUSY');
+              return { ok: false, code: 'BUSY', message: msg };
+            }
+            const reqSession = typeof payload?.session === 'string' ? payload.session.trim() : '';
+            const id = typeof payload?.id === 'string' ? payload.id.trim() : '';
+            const cleanDay = typeof payload?.day === 'string' ? payload.day.trim() : '';
+            const cleanTime = typeof payload?.time === 'string' ? payload.time.trim() : '';
+            const ctxErr = checkContext(reqSession);
+            if (ctxErr) {
+              const msg = calErrMessage(ctxErr);
+              calState.notice = msg;
+              if (id) calState.propErrors.set(id, msg);
+              notifyUi();
+              return { ok: false, code: ctxErr, message: msg };
+            }
+            if (!calUuidRe.test(id)) {
+              const msg = calErrMessage('VALUE');
+              calState.notice = msg;
+              notifyUi();
+              return { ok: false, code: 'VALUE', message: msg };
+            }
+            const { calendar: liveCal } = readLiveSnapCal();
+            const prop = Array.isArray(liveCal?.proposals)
+              ? liveCal.proposals.find(p => p && p.id === id)
+              : null;
+            if (!prop) {
+              const msg = calErrMessage('MAIL_CHANGED');
+              calState.propErrors.set(id, msg);
+              calState.notice = msg;
+              notifyUi();
+              return { ok: false, code: 'MAIL_CHANGED', message: msg };
+            }
+            if (!isCalDay(cleanDay)) {
+              const msg = calErrMessage('DATE');
+              calState.propErrors.set(id, msg);
+              notifyUi();
+              return { ok: false, code: 'DATE', message: msg };
+            }
+            if (prop.kind === 'meeting' && !cleanTime) {
+              const msg = '미팅 일정은 서울 기준 시작 시각(HH:mm)을 입력해 주세요.';
+              calState.propErrors.set(id, msg);
+              notifyUi();
+              return { ok: false, code: 'DATE', message: msg };
+            }
+            if (cleanTime !== '' && !calTimeRe.test(cleanTime)) {
+              const msg = calErrMessage('DATE');
+              calState.propErrors.set(id, msg);
+              notifyUi();
+              return { ok: false, code: 'DATE', message: msg };
+            }
+            const liveEvents = Array.isArray(liveCal?.events) ? liveCal.events : [];
+            const isDup = liveEvents.some(ev => {
+              if (ev.id === id) return true;
+              if (cleanTime !== '' && ev.day === cleanDay && ev.time === cleanTime) return true;
+              if (cleanTime === '' && ev.time === '' && ev.day === cleanDay && ev.kind === prop.kind && (!ev.mailId || ev.mailId === prop.mailId)) return true;
+              return false;
+            });
+            if (isDup) {
+              const msg = calErrMessage('DUPLICATE');
+              calState.propErrors.set(id, msg);
+              notifyUi();
+              return { ok: false, code: 'DUPLICATE', message: msg };
+            }
+
+            calState.inFlight = true;
+            calState.propErrors.delete(id);
+            calState.notice = '';
+            st.briefCoachConfirm = false;
+            if (st.briefDraftLife) st.briefDraftLife.coachConfirm = false;
+            st.briefClear = false;
+            st.briefDisconnect = null;
+            st.briefConnect = null;
+            let res = null;
+            try {
+              res = await act(
+                'mail-brief-event',
+                { session: capturedKey, id, day: cleanDay, time: cleanTime },
+                '메일 일정에 등록했습니다.'
+              );
+            } finally {
+              calState.inFlight = false;
+            }
+            if (st !== capturedSt || gen !== capturedGen || st.departmentId !== capturedDept) {
+              return { ok: false, code: 'SESSION' };
+            }
+            if (!res || res.ok === false || refused(res)) {
+              const msg = calErrMessage(res?.code);
+              if (st.briefDraftLife?.mailCalState) {
+                st.briefDraftLife.mailCalState.propErrors.set(id, msg);
+                st.briefDraftLife.mailCalState.notice = msg;
+              } else {
+                calState.propErrors.set(id, msg);
+                calState.notice = msg;
+              }
+              st.live = msg;
+              changed();
+              return { ok: false, code: res?.code || 'ERROR', message: msg };
+            }
+            const okNotice = '메일 일정에 등록했습니다.';
+            calState.clearedProps.add(id);
+            calState.confirmCancelId = '';
+            calState.notice = okNotice;
+            if (st.briefDraftLife && st.briefDraftLife !== capturedLife) {
+              st.briefDraftLife.mailCalCarryNotice = okNotice;
+            } else if (st.briefDraftLife?.mailCalState) {
+              st.briefDraftLife.mailCalState.clearedProps.add(id);
+              st.briefDraftLife.mailCalState.notice = okNotice;
+            }
+            changed();
+            return { ok: true };
+          },
+
+          async cancelEvent(payload) {
+            if (st.busy || calState.inFlight) {
+              const msg = calErrMessage('BUSY');
+              return { ok: false, code: 'BUSY', message: msg };
+            }
+            const reqSession = typeof payload?.session === 'string' ? payload.session.trim() : '';
+            const id = typeof payload?.id === 'string' ? payload.id.trim() : '';
+            const ctxErr = checkContext(reqSession);
+            if (ctxErr) {
+              const msg = calErrMessage(ctxErr);
+              if (id) calState.eventNotices.set(id, msg);
+              calState.notice = msg;
+              notifyUi();
+              return { ok: false, code: ctxErr, message: msg };
+            }
+            if (!calUuidRe.test(id) || !findLiveEvent(id)) {
+              const msg = calErrMessage('MAIL_CHANGED');
+              if (id) calState.eventNotices.set(id, msg);
+              calState.notice = msg;
+              notifyUi();
+              return { ok: false, code: 'MAIL_CHANGED', message: msg };
+            }
+
+            calState.inFlight = true;
+            calState.eventNotices.delete(id);
+            calState.notice = '';
+            st.briefCoachConfirm = false;
+            if (st.briefDraftLife) st.briefDraftLife.coachConfirm = false;
+            st.briefClear = false;
+            st.briefDisconnect = null;
+            st.briefConnect = null;
+            let res = null;
+            try {
+              res = await act(
+                'mail-brief-cancel-event',
+                { session: capturedKey, id },
+                '메일 일정을 취소했습니다.'
+              );
+            } finally {
+              calState.inFlight = false;
+            }
+            if (st !== capturedSt || gen !== capturedGen || st.departmentId !== capturedDept) {
+              return { ok: false, code: 'SESSION' };
+            }
+            if (!res || res.ok === false || refused(res)) {
+              const msg = calErrMessage(res?.code);
+              if (st.briefDraftLife?.mailCalState) {
+                st.briefDraftLife.mailCalState.eventNotices.set(id, msg);
+                st.briefDraftLife.mailCalState.notice = msg;
+              } else {
+                calState.eventNotices.set(id, msg);
+                calState.notice = msg;
+              }
+              st.live = msg;
+              changed();
+              return { ok: false, code: res?.code || 'ERROR', message: msg };
+            }
+            const okNotice = '메일 일정을 취소했습니다.';
+            calState.confirmCancelId = '';
+            if (calState.chiefPreview?.eventId === id) calState.chiefPreview = null;
+            calState.eventNotices.delete(id);
+            calState.notice = okNotice;
+            if (st.briefDraftLife && st.briefDraftLife !== capturedLife) {
+              st.briefDraftLife.mailCalCarryNotice = okNotice;
+            } else if (st.briefDraftLife?.mailCalState) {
+              st.briefDraftLife.mailCalState.confirmCancelId = '';
+              if (st.briefDraftLife.mailCalState.chiefPreview?.eventId === id) {
+                st.briefDraftLife.mailCalState.chiefPreview = null;
+              }
+              st.briefDraftLife.mailCalState.notice = okNotice;
+            }
+            changed();
+            return { ok: true };
+          },
+
+          async previewChief(payload) {
+            if (st.busy || calState.inFlight) {
+              const msg = calErrMessage('BUSY');
+              return { ok: false, code: 'BUSY', message: msg };
+            }
+            const reqSession = typeof payload?.session === 'string' ? payload.session.trim() : '';
+            const id = typeof payload?.id === 'string' ? payload.id.trim() : '';
+            const ctxErr = checkContext(reqSession);
+            if (ctxErr) {
+              const msg = calErrMessage(ctxErr);
+              if (id) calState.eventNotices.set(id, msg);
+              calState.chiefPreview = null;
+              notifyUi();
+              return { ok: false, code: ctxErr, message: msg };
+            }
+            const chiefApi = globalThis.synkDesktop?.solioChief;
+            if (!chiefApi || typeof chiefApi.agenda !== 'function') {
+              const msg = '이 PC의 메일 일정에만 등록됩니다.';
+              if (id) calState.eventNotices.set(id, msg);
+              calState.chiefPreview = null;
+              notifyUi();
+              return { ok: false, code: 'NO_CHIEF', message: msg };
+            }
+            const ev = calUuidRe.test(id) ? findLiveEvent(id) : null;
+            if (!ev) {
+              const msg = calErrMessage('MAIL_CHANGED');
+              if (id) calState.eventNotices.set(id, msg);
+              calState.chiefPreview = null;
+              notifyUi();
+              return { ok: false, code: 'MAIL_CHANGED', message: msg };
+            }
+            if (!isCalDay(ev.day) || !calTimeRe.test(ev.time)) {
+              const msg = '시각이 없는 일정은 이 PC의 메일 일정에만 등록됩니다.';
+              calState.eventNotices.set(id, msg);
+              calState.chiefPreview = null;
+              notifyUi();
+              return { ok: false, code: 'NO_TIME', message: msg };
+            }
+            const title = calKindTitles[ev.kind] || '';
+            const start = Date.parse(`${ev.day}T${ev.time}:00+09:00`);
+            if (!title || !Number.isFinite(start)) {
+              const msg = calErrMessage('DATE');
+              calState.eventNotices.set(id, msg);
+              calState.chiefPreview = null;
+              notifyUi();
+              return { ok: false, code: 'DATE', message: msg };
+            }
+
+            const busyTok = 'mail-brief-chief-preview';
+            calState.inFlight = true;
+            calState.chiefPreview = null;
+            calState.eventNotices.delete(id);
+            st.busy = busyTok;
+            changed();
+            try {
+              const listRes = await chiefApi.agenda({ action: 'list', compartment: 'company' });
+              if (checkContext(reqSession) || !sameLiveEvent(id, ev.kind, ev.day, ev.time)) {
+                calState.chiefPreview = null;
+                const msg = '보고 세션이 변경되어 회사 일정 확인을 중단했습니다.';
+                calState.eventNotices.set(id, msg);
+                return { ok: false, code: 'SESSION', message: msg };
+              }
+              const validSess = listRes && typeof listRes.session === 'string' && listRes.session.trim().length > 0;
+              const validRev = listRes && listRes.revision !== undefined && listRes.revision !== null &&
+                (typeof listRes.revision === 'number' ? Number.isFinite(listRes.revision) : String(listRes.revision).trim().length > 0);
+              if (!listRes || listRes.ok !== true || !validSess || !validRev || !Array.isArray(listRes.events)) {
+                const msg = '회사 일정 비서 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+                calState.eventNotices.set(id, msg);
+                return { ok: false, code: 'LIST_FAILED', message: msg };
+              }
+              const dupInChief = listRes.events.some(ce => {
+                if (!ce || typeof ce !== 'object') return false;
+                if (ce.cancelled === true || ce.canceled === true || ce.deleted === true || ce.active === false) return false;
+                const stTxt = typeof ce.status === 'string' ? ce.status.trim().toLowerCase() : '';
+                if (stTxt === 'cancelled' || stTxt === 'canceled' || stTxt === 'deleted') return false;
+                const ceStart = typeof ce.start === 'number' ? ce.start : (typeof ce.start === 'string' ? Date.parse(ce.start) : NaN);
+                return ceStart === start;
+              });
+              if (dupInChief) {
+                const msg = '회사 일정 비서에 이미 같은 시각의 일정이 등록되어 있습니다.';
+                calState.eventNotices.set(id, msg);
+                return { ok: false, code: 'DUPLICATE', message: msg };
+              }
+              calState.chiefSaved.delete(`${id}:${start}`);
+
+              const curChiefApi = globalThis.synkDesktop?.solioChief;
+              if (!curChiefApi || typeof curChiefApi.agenda !== 'function') {
+                const msg = '이 PC의 메일 일정에만 등록됩니다.';
+                calState.eventNotices.set(id, msg);
+                return { ok: false, code: 'NO_CHIEF', message: msg };
+              }
+
+              const previewRes = await curChiefApi.agenda({
+                action: 'preview',
+                compartment: 'company',
+                session: listRes.session,
+                revision: listRes.revision,
+                title,
+                start,
+                minutes: 30,
+                before: 0,
+                after: 0,
+                notes: '',
+              });
+              if (checkContext(reqSession) || !sameLiveEvent(id, ev.kind, ev.day, ev.time)) {
+                calState.chiefPreview = null;
+                const msg = '보고 세션이 변경되어 회사 일정 확인을 중단했습니다.';
+                calState.eventNotices.set(id, msg);
+                return { ok: false, code: 'SESSION', message: msg };
+              }
+              const previewData = (
+                previewRes && previewRes.ok === true &&
+                previewRes.session === listRes.session && previewRes.revision === listRes.revision &&
+                previewRes.preview && typeof previewRes.preview === 'object' && !Array.isArray(previewRes.preview)
+              ) ? previewRes.preview : null;
+              if (!previewData || previewData.conflict || !Array.isArray(previewData.slots) || previewData.slots[0] !== start) {
+                calState.chiefPreview = null;
+                const msg = previewData?.conflict || (Array.isArray(previewData?.slots) && previewData.slots.length > 0 && previewData.slots[0] !== start)
+                  ? '해당 시각에 다른 회사 일정이 있어 추가할 수 없습니다. 일정 비서에서 시간을 확인해 주세요.'
+                  : '회사 일정 비서에서 일정 가능 여부를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+                calState.eventNotices.set(id, msg);
+                return { ok: false, code: previewData?.conflict ? 'CONFLICT' : 'PREVIEW_FAILED', message: msg };
+              }
+
+              calState.chiefPreview = {
+                eventId: id,
+                localKey: capturedKey,
+                chiefSession: listRes.session,
+                chiefRevision: listRes.revision,
+                title,
+                start,
+                day: ev.day,
+                time: ev.time,
+                kind: ev.kind,
+              };
+              calState.eventNotices.delete(id);
+              return { ok: true };
+            } catch {
+              calState.chiefPreview = null;
+              const msg = '회사 일정 비서 확인 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
+              if (st === capturedSt && gen === capturedGen) {
+                calState.eventNotices.set(id, msg);
+              }
+              return { ok: false, code: 'ERROR', message: msg };
+            } finally {
+              calState.inFlight = false;
+              if (st === capturedSt && gen === capturedGen && st.departmentId === capturedDept && st.busy === busyTok) {
+                st.busy = null;
+              }
+              notifyUi();
+            }
+          },
+
+          async saveChief(payload) {
+            if (st.busy || calState.inFlight) {
+              const msg = calErrMessage('BUSY');
+              return { ok: false, code: 'BUSY', message: msg };
+            }
+            const reqSession = typeof payload?.session === 'string' ? payload.session.trim() : '';
+            const id = typeof payload?.id === 'string' ? payload.id.trim() : '';
+            const pv = calState.chiefPreview;
+            if (!pv || pv.eventId !== id || pv.localKey !== reqSession || pv.localKey !== capturedKey) {
+              calState.chiefPreview = null;
+              const msg = '일정 비서 확인 상태가 만료되었습니다. 일정 비서에서 다시 확인해 주세요.';
+              if (id) calState.eventNotices.set(id, msg);
+              notifyUi();
+              return { ok: false, code: 'NO_PREVIEW', message: msg };
+            }
+            if (checkContext(reqSession) || !sameLiveEvent(id, pv.kind, pv.day, pv.time)) {
+              calState.chiefPreview = null;
+              const msg = '세션 또는 메일 일정이 변경되어 회사 일정에 저장하지 않았습니다.';
+              calState.eventNotices.set(id, msg);
+              notifyUi();
+              return { ok: false, code: 'SESSION', message: msg };
+            }
+            if (calState.chiefSaved.has(`${id}:${pv.start}`)) {
+              calState.chiefPreview = null;
+              const msg = '이미 회사 일정 비서에 추가한 일정입니다.';
+              calState.eventNotices.set(id, msg);
+              notifyUi();
+              return { ok: false, code: 'DUPLICATE', message: msg };
+            }
+            const chiefApi = globalThis.synkDesktop?.solioChief;
+            if (!chiefApi || typeof chiefApi.agenda !== 'function') {
+              calState.chiefPreview = null;
+              const msg = '이 PC의 메일 일정에만 등록됩니다.';
+              calState.eventNotices.set(id, msg);
+              notifyUi();
+              return { ok: false, code: 'NO_CHIEF', message: msg };
+            }
+
+            const busyTok = 'mail-brief-chief-save';
+            calState.inFlight = true;
+            st.busy = busyTok;
+            changed();
+            try {
+              const checkRes = await call(
+                'featureAction',
+                REPLY_FEATURE,
+                capturedDept,
+                'mail-brief-event-check',
+                { session: pv.localKey, id: pv.eventId }
+              );
+              if (
+                st !== capturedSt ||
+                gen !== capturedGen ||
+                st.departmentId !== capturedDept ||
+                st.snap?.role !== capturedRole ||
+                st.briefDraftLife !== capturedLife
+              ) {
+                calState.chiefPreview = null;
+                return { ok: false, code: 'SESSION' };
+              }
+              if (!checkRes || checkRes.ok !== true || refused(checkRes)) {
+                calState.chiefPreview = null;
+                const msg = calErrMessage(
+                  checkRes?.code,
+                  '현재 부서 권한 또는 메일 일정 상태를 확인할 수 없어 회사 일정에 저장하지 않았습니다.'
+                );
+                calState.eventNotices.set(id, msg);
+                st.live = msg;
+                return { ok: false, code: checkRes?.code || 'CHECK_FAILED', message: msg };
+              }
+              if (checkContext(reqSession) || !sameLiveEvent(id, pv.kind, pv.day, pv.time) || calState.chiefPreview !== pv) {
+                calState.chiefPreview = null;
+                const msg = '세션 또는 보고 상태가 변경되어 회사 일정 저장을 중단했습니다.';
+                calState.eventNotices.set(id, msg);
+                st.live = msg;
+                return { ok: false, code: 'SESSION', message: msg };
+              }
+              const curChiefApi = globalThis.synkDesktop?.solioChief;
+              if (!curChiefApi || typeof curChiefApi.agenda !== 'function') {
+                calState.chiefPreview = null;
+                const msg = '이 PC의 메일 일정에만 등록됩니다.';
+                calState.eventNotices.set(id, msg);
+                return { ok: false, code: 'NO_CHIEF', message: msg };
+              }
+
+              const saveRes = await curChiefApi.agenda({
+                action: 'save',
+                compartment: 'company',
+                session: pv.chiefSession,
+                revision: pv.chiefRevision,
+                title: pv.title,
+                start: pv.start,
+                minutes: 30,
+                before: 0,
+                after: 0,
+                notes: '',
+              });
+              calState.chiefPreview = null;
+              if (!saveRes || saveRes.ok !== true || saveRes.conflict) {
+                const msg = saveRes?.conflict
+                  ? '그사이 같은 시간에 다른 회사 일정이 생겨 저장하지 못했습니다. 일정 비서에서 다시 확인해 주세요.'
+                  : '회사 일정 비서에 저장하지 못했습니다. 일정 비서에서 다시 확인해 주세요.';
+                if (st === capturedSt && gen === capturedGen && st.departmentId === capturedDept) {
+                  calState.eventNotices.set(id, msg);
+                  st.live = msg;
+                }
+                return { ok: false, code: saveRes?.conflict ? 'CONFLICT' : 'SAVE_FAILED', message: msg };
+              }
+
+              calState.chiefSaved.add(`${id}:${pv.start}`);
+              const okMsg = '회사 일정 비서에 일정을 추가했습니다. 회사 일정은 따로 관리되며 구글 등 외부로 전송되지 않습니다.';
+              if (st === capturedSt && gen === capturedGen && st.departmentId === capturedDept) {
+                calState.eventNotices.set(id, okMsg);
+                st.live = okMsg;
+              }
+              return { ok: true, message: okMsg };
+            } catch {
+              calState.chiefPreview = null;
+              const msg = '회사 일정 비서에 저장하는 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
+              if (st === capturedSt && gen === capturedGen && st.departmentId === capturedDept) {
+                calState.eventNotices.set(id, msg);
+                st.live = msg;
+              }
+              return { ok: false, code: 'ERROR', message: msg };
+            } finally {
+              calState.inFlight = false;
+              if (st === capturedSt && gen === capturedGen && st.departmentId === capturedDept && st.busy === busyTok) {
+                st.busy = null;
+              }
+              notifyUi();
+            }
+          },
+        };
+      } else {
+        st.briefDraftLife.mailCal = null;
+        st.briefDraftLife.mailCalState = null;
+      }
     }
     tagBriefLife(b, st.briefDraftLife);
     tagBriefLife(nextRep, st.briefDraftLife);
@@ -915,7 +1759,7 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
               }
               st.briefId = null;
               st.briefFilter = '';
-              return `${name} 메일함을 연결했습니다. 이전 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 초기화되었습니다. 새 기록은 같은 메일 연결을 유지하는 동안에만 남습니다. 발신자 설정도 함께 지워졌습니다. 분류 수정도 함께 지워졌습니다.`;
+              return `${name} 메일함을 연결했습니다. 이전 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 초기화되었습니다. 새 기록은 같은 메일 연결을 유지하는 동안에만 남습니다. 발신자 설정도 함께 지워졌습니다. 분류 수정도 함께 지워졌습니다. 등록한 메일 일정과 당일 알림, 고친 초안, 입력한 실측 시간도 함께 지워졌습니다. 회사 일정 비서에 따로 추가한 일정은 남습니다.`;
             });
             if (my === gen) {
               st.briefConnect = null;
@@ -950,7 +1794,7 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
               if (info && (info.reset === true || info.preserved === false)) {
                 st.briefId = null;
                 st.briefFilter = '';
-                return `${name} 메일함을 연결했습니다. 이전 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 초기화되었습니다. 새 기록은 같은 메일 연결을 유지하는 동안에만 남습니다. 발신자 설정도 함께 지워졌습니다. 분류 수정도 함께 지워졌습니다.`;
+                return `${name} 메일함을 연결했습니다. 이전 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 초기화되었습니다. 새 기록은 같은 메일 연결을 유지하는 동안에만 남습니다. 발신자 설정도 함께 지워졌습니다. 분류 수정도 함께 지워졌습니다. 등록한 메일 일정과 당일 알림, 고친 초안, 입력한 실측 시간도 함께 지워졌습니다. 회사 일정 비서에 따로 추가한 일정은 남습니다.`;
               }
               if (info && info.preserved === true) {
                 if (!st.snap?.brief?.report) {
@@ -998,7 +1842,7 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
           if (!pid || pid !== st.briefDisconnect || !Object.hasOwn(REPLY_SEND_NAMES, pid)) return true;
           const target = normBrief(st.snap?.brief)?.providers.find(x => x.id === pid);
           if (!target || (!target.connected && !target.reconnect && !target.address)) return true;
-          const res = await act('ar-brief-disconnect', { provider: pid }, `${REPLY_SEND_NAMES[pid]} 연결을 해제했습니다. 저장된 보고서와 정기 보고 예약이 초기화되었습니다. 발신자 설정도 함께 지워졌습니다. 분류 수정도 함께 지워졌습니다.`);
+          const res = await act('ar-brief-disconnect', { provider: pid }, `${REPLY_SEND_NAMES[pid]} 연결을 해제했습니다. 저장된 보고서와 정기 보고 예약이 초기화되었습니다. 발신자 설정도 함께 지워졌습니다. 분류 수정도 함께 지워졌습니다. 등록한 메일 일정과 당일 알림, 고친 초안, 입력한 실측 시간도 함께 지워졌습니다. 회사 일정 비서에 따로 추가한 일정은 남습니다.`);
           if (okNow(res, my)) {
             st.briefDisconnect = null;
             st.briefClear = false;
@@ -1008,15 +1852,149 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
           }
           return true;
         }
+        case 'ar-brief-contact': {
+          const targetId = typeof arg === 'string' ? arg.trim() : '';
+          if (!targetId) return true;
+          const curBrief = keepBriefExtras(normBrief(st.snap?.brief), st.snap?.brief);
+          const repItems = Array.isArray(curBrief?.report?.items) ? curBrief.report.items : (Array.isArray(st.snap?.brief?.report?.items) ? st.snap.brief.report.items : []);
+          const hit = repItems.find(i => i && i.test !== true && String(i.id ?? '').trim() === targetId);
+          if (!hit) return true;
+          if (!st.busy) { st.briefClear = false; st.briefDisconnect = null; st.briefHold = null; }
+          const rootNode = f?.getRootNode?.() || null, chain = [];
+          for (let p = f; p; p = p.parentElement) chain.push(p);
+          st.briefFilter = '';
+          st.briefId = String(hit.id);
+          st.live = '';
+          changed();
+          const fn = typeof focusBriefDetail === 'function' ? focusBriefDetail : typeof focusBriefItem === 'function' ? focusBriefItem : typeof focusBrief === 'function' ? focusBrief : typeof focusDetail === 'function' ? focusDetail : null;
+          if (fn) { try { fn.length ? fn(st.briefId) : fn(); } catch { try { fn(f); } catch {} } }
+          else {
+            const scope = (rootNode && chain.find(p => p.getRootNode?.() === rootNode)) || f?.ownerDocument || globalThis.document || null;
+            const det = scope?.querySelector?.('.ar-brief-detail');
+            if (det) { if (!det.hasAttribute?.('tabindex')) det.tabIndex = -1; det.focus?.(); det.scrollIntoView?.({ block: 'nearest' }); }
+          }
+          return true;
+        }
+        case 'ar-brief-measure':
+        case 'ar-brief-measure-clear': {
+          if (st.busy) return true;
+          const curRep = keepBriefExtras(normBrief(st.snap?.brief), st.snap?.brief)?.report || st.snap?.brief?.report, rawRep = st.snap?.brief?.report;
+          const rawKey = curRep?.localKey ?? rawRep?.localKey, curKey = typeof rawKey === 'string' && /^[0-9a-f]{64}$/.test(rawKey) ? rawKey : '';
+          if (!curKey || curRep?.partial || rawRep?.partial || curRep?.evaluation?.partial || rawRep?.evaluation?.partial) return true;
+          const rawArg = typeof arg === 'string' ? arg : '';
+          if (a === 'ar-brief-measure-clear') {
+            if (rawArg.trim() !== curKey) { tell('보고가 갱신되었습니다. 최신 보고에서 다시 시도해 주세요.'); return true; }
+            st.briefClear = false; st.briefDisconnect = null;
+            await act('mail-brief-measure', { session: curKey, manual: null, assisted: null }, '저장된 실측 시간을 지웠습니다.');
+            return true;
+          }
+          const [reqKey = '', rawM = '', rawA = ''] = rawArg.split('|');
+          if (reqKey.trim() !== curKey) { tell('보고가 갱신되었습니다. 최신 보고에서 다시 입력해 주세요.'); return true; }
+          const toMin = v => { const s = String(v ?? '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).trim(), n = /^[0-9]+$/.test(s) ? Number(s) : NaN; return Number.isSafeInteger(n) && n >= 1 && n <= 1440 ? n : null; };
+          const manual = toMin(rawM), assisted = toMin(rawA);
+          if (manual === null || assisted === null) { tell('수동 시간과 솔리오 사용 시간을 모두 1분에서 1440분 사이의 정수로 입력해 주세요.'); return true; }
+          st.briefClear = false; st.briefDisconnect = null;
+          await act('mail-brief-measure', { session: curKey, manual, assisted }, '실측 시간을 저장했습니다.');
+          return true;
+        }
         case 'ar-brief-open':
           if (arg) { if (!st.busy) { st.briefClear = false; st.briefDisconnect = null; } await act('mail-brief-open', { id: arg }, '메일 원문을 열었습니다.'); }
           return true;
         case 'ar-brief-done':
-          if (arg) { if (!st.busy) { st.briefClear = false; st.briefDisconnect = null; } await act('mail-brief-done', { id: arg }, '완료로 표시했습니다.'); }
+          if (arg) {
+            if (!st.busy) { st.briefClear = false; st.briefDisconnect = null; }
+            const res = await act('mail-brief-done', { id: arg }, '완료로 표시했습니다.');
+            if (okNow(res, my)) {
+              const cleanId = String(arg).trim();
+              if (st.briefDraftLife?.verifyMethods) {
+                delete st.briefDraftLife.verifyMethods[arg];
+                if (cleanId) delete st.briefDraftLife.verifyMethods[cleanId];
+              }
+              if (cleanId && typeof st.briefDraftLife?.verifyFocus === 'string' && st.briefDraftLife.verifyFocus.startsWith(`${cleanId}|`)) {
+                delete st.briefDraftLife.verifyFocus;
+              }
+            }
+          }
           return true;
         case 'ar-brief-reopen':
-          if (arg) { if (!st.busy) { st.briefClear = false; st.briefDisconnect = null; } await act('mail-brief-reopen', { id: arg }, '다시 할 일에 넣었습니다.'); }
+          if (arg) {
+            if (!st.busy) { st.briefClear = false; st.briefDisconnect = null; }
+            const res = await act('mail-brief-reopen', { id: arg }, '다시 할 일에 넣었습니다.');
+            if (okNow(res, my)) {
+              const cleanId = String(arg).trim();
+              let cleared = false;
+              if (st.briefDraftLife?.verifyMethods) {
+                if (Object.hasOwn(st.briefDraftLife.verifyMethods, arg)) {
+                  delete st.briefDraftLife.verifyMethods[arg];
+                  cleared = true;
+                }
+                if (cleanId && Object.hasOwn(st.briefDraftLife.verifyMethods, cleanId)) {
+                  delete st.briefDraftLife.verifyMethods[cleanId];
+                  cleared = true;
+                }
+              }
+              if (cleanId && typeof st.briefDraftLife?.verifyFocus === 'string' && st.briefDraftLife.verifyFocus.startsWith(`${cleanId}|`)) {
+                delete st.briefDraftLife.verifyFocus;
+              }
+              if (cleared) changed();
+            }
+          }
           return true;
+        case 'ar-brief-verify-method': {
+          if (st.busy) return true;
+          const rawArg = typeof arg === 'string' ? arg : '';
+          const sep = rawArg.lastIndexOf('|');
+          const targetId = (sep >= 0 ? rawArg.slice(0, sep) : '').trim();
+          const method = (sep >= 0 ? rawArg.slice(sep + 1) : '').trim();
+          if (!targetId || (method !== 'site' && method !== 'app' && method !== 'phone' && method !== 'elsewhere')) return true;
+          const curBrief = keepBriefExtras(normBrief(st.snap?.brief), st.snap?.brief);
+          const rawLocalKey = curBrief?.report?.localKey !== undefined ? curBrief.report.localKey : st.snap?.brief?.report?.localKey;
+          const sessionKey = typeof rawLocalKey === 'string' ? rawLocalKey : '';
+          if (!st.briefDraftLife || typeof st.briefDraftLife !== 'object') st.briefDraftLife = {};
+          if (!st.briefDraftLife.verifyMethods || typeof st.briefDraftLife.verifyMethods !== 'object') st.briefDraftLife.verifyMethods = {};
+          st.briefDraftLife.verifyMethods[targetId] = { session: sessionKey, method };
+          st.briefDraftLife.verifyFocus = `${targetId}|${method}`;
+          st.briefClear = false;
+          st.briefDisconnect = null;
+          st.live = '';
+          changed();
+          return true;
+        }
+        case 'ar-brief-verified': {
+          if (st.busy) return true;
+          const methodNames = { site: '사이트', app: '앱', phone: '전화', elsewhere: '기타' };
+          const curBrief = keepBriefExtras(normBrief(st.snap?.brief), st.snap?.brief);
+          const rawLocalKey = curBrief?.report?.localKey !== undefined ? curBrief.report.localKey : st.snap?.brief?.report?.localKey;
+          const sessionKey = typeof rawLocalKey === 'string' ? rawLocalKey : '';
+          const rawArg = typeof arg === 'string' ? arg : '';
+          const sep = rawArg.lastIndexOf('|');
+          const targetId = (sep >= 0 ? rawArg.slice(0, sep) : rawArg).trim();
+          let method = (sep >= 0 ? rawArg.slice(sep + 1) : '').trim();
+          if (!method && targetId) {
+            const saved = st.briefDraftLife?.verifyMethods?.[targetId];
+            if (saved && typeof saved === 'object' && (!sessionKey || !saved.session || saved.session === sessionKey)) method = String(saved.method || '');
+          }
+          if (!targetId || !Object.hasOwn(methodNames, method)) {
+            if (targetId) tell('외부에서 처리한 방법을 먼저 선택해 주세요.');
+            return true;
+          }
+          st.briefClear = false;
+          st.briefDisconnect = null;
+          const res = await act(
+            'mail-brief-verified',
+            { session: rawLocalKey, id: targetId, method },
+            r => r?.ok === true ? `${methodNames[method]} 처리 기록과 함께 완료로 표시했습니다.` : (briefSayCode(r?.code, 'mail-brief-verified', onlyMode) || '완료 기록을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+          );
+          if (okNow(res, my)) {
+            if (st.briefDraftLife?.verifyMethods) delete st.briefDraftLife.verifyMethods[targetId];
+            if (typeof st.briefDraftLife?.verifyFocus === 'string' && st.briefDraftLife.verifyFocus.startsWith(`${targetId}|`)) {
+              delete st.briefDraftLife.verifyFocus;
+            }
+          } else if (my === gen && res && res.ok !== true && !st.live) {
+            tell('완료 기록을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+          }
+          return true;
+        }
         case 'ar-brief-coach': {
           if (st.busy || (arg !== 'on' && arg !== 'off' && arg !== 'confirm' && arg !== 'cancel')) return true;
           if (arg === 'off') {
@@ -1321,7 +2299,7 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
           if (arg === 'ask') { if (!st.busy) { st.briefClear = true; st.live = ''; changed(); } return true; }
           if (arg === 'no') { if (!st.busy) { st.briefClear = false; st.live = ''; changed(); } return true; }
           if (arg === 'yes') {
-            const res = await act('mail-brief-clear', {}, '저장한 보고와 정기 보고 설정을 지웠습니다.');
+            const res = await act('mail-brief-clear', {}, '저장한 보고와 정기 보고 설정을 지웠습니다. 등록한 메일 일정과 당일 알림, 고친 초안, 입력한 실측 시간도 함께 지워졌습니다. 회사 일정 비서에 따로 추가한 일정은 남습니다.');
             if (okNow(res, my)) { st.briefClear = false; st.briefOpen = null; st.briefId = null; st.briefFilter = ''; changed(); }
           }
           return true;
@@ -1622,7 +2600,21 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
         const connOk = briefOnly && st.briefConnect && Object.hasOwn(REPLY_SEND_NAMES, st.briefConnect)
           && !safeBrief.providers.some(p => p.id === st.briefConnect && !p.configured)
           && briefNeedsConnAsk(safeBrief) && makeBriefConnKey(safeBrief) === briefConnKey;
+        if (safeBrief?.report && Object.hasOwn(safeBrief.report, 'notes')) {
+          Object.defineProperty(safeBrief.report, 'notes', {
+            value: safeBrief.report.notes,
+            enumerable: false,
+            configurable: true,
+            writable: true,
+          });
+        }
+        const nextBriefSceneKey = `${gen}:${briefReportId(st.snap?.brief?.report)}:${st.briefDraftScope || ''}:${safeBrief?.report?.localKey || ''}`;
+        if (nextBriefSceneKey !== briefSceneKey) {
+          briefSceneKey = nextBriefSceneKey;
+          briefSceneRev += 1;
+        }
         out.brief = safeBrief;
+        out.briefSceneRev = briefSceneRev;
         out.briefOpen = briefOnly ? true : (st.briefOpen ?? Boolean(brief.report));
         out.briefId = bPick ? bPick.id : null;
         out.briefFilter = st.briefFilter;

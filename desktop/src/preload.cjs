@@ -223,6 +223,26 @@ function officeAutoReplyArgs(action,a){
   else if(action==='draft-status')ok=shape(['draftId','status'])&&officeTaskId(a.draftId)&&['pending','failed','approved','sent','dismissed'].includes(a.status);
   else if(action==='draft-remove'||action==='draft-mailto')ok=shape(['draftId'])&&officeTaskId(a.draftId);
   else if(action==='mail-brief')ok=shape([],['query'])&&(!keys.includes('query')||typeof a.query==='string'&&a.query.length<=120);
+  else if(['mail-brief-note','mail-brief-verified','mail-brief-measure','mail-brief-event',
+           'mail-brief-cancel-event','mail-brief-event-check'].includes(action)){
+    const hex=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
+    const minutes=v=>Number.isInteger(v)&&v>=1&&v<=1440;
+    if(!hex(a.session))return null;
+    if(action==='mail-brief-measure'){
+      ok=shape(['session','manual','assisted'])&&
+        ((a.manual===null&&a.assisted===null)||(minutes(a.manual)&&minutes(a.assisted)));
+    }else if(officeTaskId(a.id)){
+      if(action==='mail-brief-note')ok=shape(['session','id','kind','token','version','text'])&&
+        ['suggestion','personal','handoff:quote','handoff:order','longwait'].includes(a.kind)&&
+        hex(a.token)&&Number.isSafeInteger(a.version)&&a.version>=0&&a.version<Number.MAX_SAFE_INTEGER&&
+        (a.text===null||typeof a.text==='string'&&a.text.length<=4000&&!a.text.includes('\0'));
+      else if(action==='mail-brief-verified')ok=shape(['session','id','method'])&&['site','app','phone','elsewhere'].includes(a.method);
+      else if(action==='mail-brief-event')ok=shape(['session','id','day','time'])&&
+        typeof a.day==='string'&&/^20\d\d-\d\d-\d\d$/.test(a.day)&&
+        typeof a.time==='string'&&(!a.time||/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(a.time));
+      else ok=shape(['session','id']);
+    }
+  }
   else if(action==='mail-brief-delegate')ok=shape(['id','target'])&&officeTaskId(a.id)&&['quote','order'].includes(a.target);
   else if(action==='mail-brief-coach')ok=shape(['on'])&&typeof a.on==='boolean';
   else if(action==='mail-brief-plan')ok=shape(['id','field','date'])&&officeTaskId(a.id)&&

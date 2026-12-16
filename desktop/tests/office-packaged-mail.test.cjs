@@ -566,3 +566,244 @@ test('등록한 설치판은 같은 계정 재인증 뒤에도 지난 제안의 
   const isolated=await scan();
   assert.equal(isolated.fileCheck,false);assert.equal(isolated.longWait,undefined);
 });
+
+test('편집한 주문 초안만 복원하고 이전 세션, 부서, 원문과 늦은 쓰기는 분리한다',async t=>{
+  const {a,state,app,read,action,start}=await setup(t);
+  const id=state.receive=require('node:crypto').randomUUID();
+  state.title='주문 문의';
+  state.incoming='딸기 케이크 1호 2개 주문 가능할까요? 답장 부탁드립니다.';
+  await app().mail.connect(a,'gmail');
+  const report=async()=>(await read()).brief.report;
+  const save=(info,session,text='예약 가능 여부를 확인하겠습니다.',opt={})=>{
+    const {token,id,kind,version}=info;
+    return action('mail-brief-note',{token,id,kind,version,text,session},opt);
+  };
+  const note=r=>r.notes.find(n=>n.kind==='handoff:order');
+  assert.ok((await action('mail-brief')).ok);
+  assert.ok((await action('mail-brief-delegate',{id,target:'order'})).ok);
+  const r=await report(), n=note(r);
+  assert.ok(n);
+  assert.equal((await save(n,r.localKey,'x'.repeat(4001))).code,'VALUE');
+  assert.equal((await save(n,r.localKey,'글',{departmentId:'room02'})).code,'NOT_ALLOWED');
+  const [first,second]=await Promise.all([save(n,r.localKey),save(n,r.localKey,'늦은 편집')]);
+  assert.ok(first.ok);
+  assert.equal(second.ok,false);
+  assert.equal(note(await report()).version,first.version);
+  start();
+  const stored=await report();
+  assert.equal(note(stored).text,'예약 가능 여부를 확인하겠습니다.');
+  assert.notEqual(stored.localKey,r.localKey);
+  assert.equal((await save(note(stored),r.localKey)).code,'MAIL_CHANGED');
+  state.receive=require('node:crypto').randomUUID();
+  state.ms+=300000;
+  assert.ok((await action('mail-brief')).ok);
+  const next=await report();
+  assert.equal(note(next).text,note(stored).text);
+  assert.equal((await save(note(stored),stored.localKey)).ok,false);
+  const discarded=await save(note(next),next.localKey,null);
+  assert.ok(discarded.ok);
+  assert.equal((await save(note(next),next.localKey)).ok,false);
+  start();
+  const again=await report();
+  assert.equal(note(again).text,undefined);
+  assert.equal(note(again).version,discarded.version);
+  assert.ok((await save(note(again),again.localKey)).ok);
+  state.dept.prohibitions=['금지: order'];
+  assert.equal(note(await report()),undefined);
+  state.dept.prohibitions=[];
+  state.incoming=state.incoming.replace('2개','3개');
+  assert.ok((await action('mail-brief')).ok);
+  assert.doesNotMatch(JSON.stringify(await report()),/예약 가능 여부를 확인하겠습니다/);
+});
+
+test('외부에서 처리한 직접 업무는 답장과 분리하고, 취소와 실측 기록을 다시 여는 부서에만 복구한다',async t=>{
+  const {a,state,app,read,action,start}=await setup(t);
+  state.receive=require('node:crypto').randomUUID();
+  state.incoming='자료를 포털에 업로드하고 회신해 주세요.';
+  await app().mail.connect(a,'gmail');
+  assert.ok((await action('mail-brief')).ok);
+  const readBrief=async()=>(await read()).brief.report;
+  const r=await readBrief(), session=r.localKey;
+  const id=r.followups.find(i=>i.kind==='직접 처리').id;
+  const reply=r.followups.find(i=>i.kind==='답장 필요').id;
+  const mark=over=>action('mail-brief-verified',{session,id,method:'site',...over});
+  assert.equal((await mark({method:'unknown'})).code,'VALUE');
+  assert.equal((await mark({memo:'memo'})).code,'VALUE');
+  assert.equal((await mark({id:reply})).ok,false);
+  assert.ok((await mark()).ok);
+  const measure=(manual,assisted)=>action('mail-brief-measure',{session,manual,assisted});
+  assert.equal((await measure(10,null)).code,'VALUE');
+  assert.equal((await measure(-1,5)).code,'VALUE');
+  assert.ok((await measure(10,15)).ok);
+  start();
+  const saved=await readBrief();
+  assert.equal(saved.checks.find(i=>i.id===id).method,'site');
+  assert.ok(saved.followups.find(i=>i.id===id).done);
+  assert.equal(saved.followups.find(i=>i.id===reply).done,false);
+  assert.equal(saved.evaluation.manual,10);
+  assert.equal(saved.evaluation.assisted,15);
+  assert.equal((await measure(20,15)).code,'MAIL_CHANGED');
+  assert.ok((await action('mail-brief-measure',{session:saved.localKey,manual:null,assisted:null})).ok);
+  assert.ok((await action('mail-brief-reopen',{id})).ok);
+  const open=await readBrief();
+  assert.equal(open.checks.find(i=>i.id===id)?.method,undefined);
+  assert.equal(open.followups.find(i=>i.id===id).done,false);
+  assert.equal(open.evaluation.manual,null);
+  state.partial=true;
+  assert.ok((await action('mail-brief')).ok);
+  assert.equal((await readBrief()).evaluation.partial,true);
+});
+
+
+test('메일 일정을 직접 확인하고 다시 열어도 보존한다. 업무를 자동 완료하거나 일정과 초안을 동기화하지 않는다',async t=>{
+  const {a,state,app,read,action,start,userData}=await setup(t);
+  const {digest}=require('../src/office-mail-insights.cjs');
+  const {verify}=require('../src/office-mail-outbox.cjs');
+  const {createFeatureStore}=require('../src/office-features.cjs');
+  state.receive=require('node:crypto').randomUUID();
+  state.title='소책자 미팅 일정';
+  state.incoming='2026년 12월 18일 오후 3시에 미팅이 가능할까요? 답장 부탁드립니다.';
+  await app().mail.connect(a,'gmail');
+  assert.ok((await action('mail-brief-schedule',{on:true})).ok);
+  const folder=createFeatureStore(userData).dir(a.synk_user_id,'auto-reply',state.dept.id);
+  const payload=JSON.parse(Buffer.from(JSON.parse(await fs.readFile(path.join(folder,'list.json'),'utf8')).brief,'base64'));
+  const secret=digest('sample'),mail=digest('sender@example.test');
+  await fs.writeFile(path.join(folder,'mail-pairing.bin'),JSON.stringify({secret,mail,key:payload.key,member:payload.member,department:payload.department}));
+  const snap=async()=>verify(secret,mail,JSON.parse(await fs.readFile(path.join(folder,'mail-state.json'),'utf8')));
+  assert.ok((await action('mail-brief')).ok);
+  const r=async()=>(await read()).brief.report;
+  const first=await r(),session=first.localKey,p=first.calendar.proposals[0];
+  assert.equal(p.kind,'meeting');
+  assert.equal(p.day,'2026-12-18');
+  assert.equal(p.time,'15:00');
+  const before=await snap();
+  const add=opt=>action('mail-brief-event',{session,id:p.id,day:p.day,time:'16:30',...opt});
+  for(const opt of [{time:'24:01'},{day:'2026-02-31'},{dd:'phone'}])assert.equal((await add(opt)).code,'VALUE');
+  const both=await Promise.all([add(),add()]);
+  assert.equal(both.filter(i=>i.ok).length,1);
+  assert.deepEqual(await snap(),before);
+  start();
+  const second=await r(),event=second.calendar.events[0];
+  assert.equal(second.calendar.events.length,1);
+  assert.equal(event.time,'16:30');
+  assert.equal(second.followups.filter(i=>!i.done).length,first.followups.filter(i=>!i.done).length);
+  const args={session:second.localKey,id:event.id};
+  assert.ok((await action('mail-brief-event-check',args)).ok);
+  assert.ok((await action('mail-brief-cancel-event',args)).ok);
+  assert.equal((await action('mail-brief-event-check',args)).ok,false);
+  assert.equal((await r()).calendar.events.length,0);
+  assert.ok((await action('mail-brief-clear')).ok);
+  assert.equal((await read()).brief.report,null);
+  assert.equal((await add()).ok,false);
+});
+
+
+test('설치판에서 다섯 기능의 입력 규칙은 화면과 본체가 각각 검사한다',async()=>{
+  const bridge=[],sent=[];
+  require('node:vm').runInNewContext(await fs.readFile(path.resolve(__dirname,'../src/preload.cjs'),'utf8'),{
+    process:{argv:[]},require:()=>({contextBridge:{exposeInMainWorld:(_n,v)=>bridge.push(v)},webUtils:{},
+      ipcRenderer:{invoke:async(...args)=>{sent.push(args);return {ok:true};},send(){},on(){},removeListener(){}}})});
+  const session='f'.repeat(64),id=require('node:crypto').randomUUID(),token='8'.repeat(64);
+  const valid=require('../src/office-mail-local.cjs').valid;
+  const run=async(action,args,allowed)=>{
+    const prev=sent.length;
+    await bridge[0].office.featureAction('auto-reply','dops01',action,args);
+    assert.equal(prev<sent.length,allowed,action);
+    assert.equal(valid(action,args),allowed);
+  };
+  const examples=[
+    ['note',{id,kind:'suggestion',token,version:0,text:''}],
+    ['note',{id,kind:'handoff:quote',token,version:4,text:null}],
+    ['verified',{id,method:'phone'}],
+    ['event',{id,day:'2026-12-17',time:'12:45'}],
+    ['cancel-event',{id}],['event-check',{id}],['measure',{manual:12,assisted:20}]
+  ];
+  for(const [kind,args] of examples){
+    const action='mail-brief-'+kind;
+    await run(action,{...args,session},true);
+    await run(action,args,false);
+    await run(action,{...args,session,recipient:'friend@example.test'},false);
+    await run(action,{...args,session:session.slice(1)},false);
+  }
+  for(const over of [{token:''},{text:'a'.repeat(4001)},{kind:'send'},{version:-1},{text:{secret:'s'}}])
+    await run('mail-brief-note',{...examples[0][1],session,...over},false);
+});
+
+
+test('조회 중에 바뀐 처리 방법과 초안, 당일 일정이 남고 재시작해도 일정 알림은 한 번만 온다',async t=>{
+  // This scenario runs the PC's 09:00 slot in Seoul, before a 15:00 KST
+  // deadline. A UTC runner's 08:00 is already 17:00 in Seoul.
+  const zone=process.env.TZ;
+  t.after(()=>{if(zone===undefined)delete process.env.TZ;else process.env.TZ=zone;});
+  process.env.TZ='Asia/Seoul';
+  assert.equal(time(8),Date.parse('2026-12-14T08:00:00+09:00'));
+  const {a,state,app,read,action,start,tick}=await setup(t);
+  state.receive=require('node:crypto').randomUUID();
+  state.incoming='오늘 오후 3시까지 포털에 자료를 제출하고 회신해 주세요.';
+  await app().mail.connect(a,'gmail');
+  await action('mail-brief-schedule',{on:true});
+  assert.ok((await action('mail-brief')).ok);
+  const r=(await read()).brief.report,session=r.localKey;
+  const p=r.calendar.proposals[0],task=r.followups.find(t=>t.kind==='직접 처리');
+  assert.ok(p);assert.ok(task);
+  const n=r.notes.find(n=>n.kind==='suggestion');
+  assert.ok(n);
+  let release;
+  state.wait=new Promise(resolve=>{release=resolve;});
+  const initial=state.reads;
+  state.ms+=500;
+  const scanning=action('mail-brief');
+  try{
+    for(let i=0;i<300&&initial===state.reads;i++)await new Promise(r=>setTimeout(r,10));
+    assert.ok(state.reads>initial);
+    assert.ok((await action('mail-brief-note',{...n,session,text:'조회 도중 편집'})).ok);
+    assert.ok((await action('mail-brief-verified',{session,id:task.id,method:'app'})).ok);
+    assert.ok((await action('mail-brief-event',{session,id:p.id,day:p.day,time:p.time})).ok);
+  }finally{release();await scanning;}
+  assert.ok((await scanning).ok);
+  start();
+  const after=(await read()).brief.report;
+  assert.ok(after.notes.some(n=>n.text==='조회 도중 편집'));
+  assert.equal(after.calendar.events.length,1);
+  assert.equal(after.checks.find(c=>c.id===task.id)?.method,'app');
+  await tick(9,1);
+  assert.equal(state.alerts.length,1);
+  assert.equal(after.followups.filter(t=>!t.done&&t.kind==='답장 필요').length,1);
+  assert.equal(state.alerts[0].today,1);
+  assert.equal(state.alerts[0].agenda,1);
+  start();await tick(9,5);
+  assert.equal(state.alerts.length,1);
+});
+test('신청 번호가 같은 후속 메일만 근거 원문으로 열고 직접 처리한 뒤에는 다시 열지 않는다',async t=>{
+  const {a,state,app,action,read}=await setup(t);
+  const rows=[];
+  const add=(sourceId,body)=>{
+    const when=time(7,rows.length*5),from='buyer@example.test',to='sender@example.test',thread='cc11',subject='신청번호 ABC123';
+    const headers=Object.entries({from,to,subject}).map(([name,value])=>({name,value}));
+    rows.push({view:{id:require('node:crypto').randomUUID(),sourceId,thread,subject,from,to,date:new Date(when).toISOString(),snippet:body},
+      meta:{id:sourceId,threadId:thread,labelIds:['INBOX'],internalDate:String(when)},
+      payload:{mimeType:'text/plain',headers,body:{size:Buffer.byteLength(body),data:Buffer.from(body).toString('base64url')}}});
+  };
+  state.extraSearch=plan=>({items:plan.folder==='inbox'?rows.map(r=>r.view):[],more:false});
+  state.extraFetch=url=>{
+    const id=url.pathname.split('/').at(-1);
+    if(url.pathname.includes('/threads/'))return Response.json({id,messages:rows.map(r=>r.meta)});
+    const r=rows.find(r=>r.meta.id===id);
+    return Response.json({...r.meta,payload:r.payload});
+  };
+  add('aa31','포털에 서류를 업로드해 주세요.');
+  await app().mail.connect(a,'gmail');
+  assert.ok((await action('mail-brief')).ok);
+  add('aa32','정상적으로 접수되었습니다.');
+  state.ms+=500;
+  assert.ok((await action('mail-brief')).ok);
+  const r=(await read()).brief.report;
+  const check=r.checks.find(c=>c.proof);
+  assert.ok(check);
+  assert.equal(r.followups.find(t=>t.id===check.id).done,false);
+  const open=()=>action('mail-brief-open',{id:check.proof.id});
+  assert.ok((await open()).ok);
+  assert.match(state.opened,/aa32/);
+  assert.ok((await action('mail-brief-verified',{session:r.localKey,id:check.id,method:'phone'})).ok);
+  assert.equal((await open()).ok,false);
+});

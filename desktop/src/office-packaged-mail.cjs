@@ -9,7 +9,7 @@ const brief=require('./office-mail-brief-service.cjs');
 const {prohibited}=require('./solio-chief-planner.cjs');
 const {fail}=require('./office-mail-http.cjs');
 const outbox=require('./office-mail-outbox.cjs');
-const actions=new Set(['mail-brief-delegate','mail-brief-coach','mail-brief-plan','mail-brief-skip','mail-brief-classify','mail-brief-priority','mail-brief','mail-brief-open','mail-brief-clear','mail-brief-schedule','mail-brief-done','mail-brief-reopen']);
+const actions=new Set([...require('./office-mail-local.cjs').actions,'mail-brief-delegate','mail-brief-coach','mail-brief-plan','mail-brief-skip','mail-brief-classify','mail-brief-priority','mail-brief','mail-brief-open','mail-brief-clear','mail-brief-schedule','mail-brief-done','mail-brief-reopen']);
 const eligible=d=>typeof d?.id==='string' && DEPT_ID.test(d.id) && d.compartment!=='personal'
   && reply.attach(d) && !prohibited(d,reply.id,'mail-brief');
 
@@ -41,7 +41,8 @@ function createPackagedMail({userData,current,office,changed,secrets,openExterna
     const dept=await find();
     const publish=state=>outbox.publish({folder:store.dir(a.synk_user_id,reply.id,id),io:guard.fs,
       secrets,member:a.synk_user_id,department:id,state,current:check,now});
-    return {member:a.synk_user_id,store,now,current:check,dept,publish,mailDesk:find,mailBrief:async()=>{
+    return {member:a.synk_user_id,store,now,current:check,dept,publish,mailDesk:find,
+      mailEpoch:[a.sessionGeneration,mail.generation(a)],mailBrief:async()=>{
       const s=await mail.briefScope(a);
       return {...s,secrets,async collect(plan){
         const files=(plan.mode==='all'||plan.mode==='urgent'&&Number.isSafeInteger(plan.since))&&

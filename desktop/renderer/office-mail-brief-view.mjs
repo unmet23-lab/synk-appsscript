@@ -249,6 +249,85 @@ function tallyItems(items) {
 
 const BRIEF_LIFE_SYM = Symbol.for('solio.briefDraftLife');
 const briefDraftStore = new WeakMap();
+const BRIEF_PENDING_MAX = 20;
+const BRIEF_PENDING_TTL_MS = 15 * 60 * 1000;
+const briefPendingNotes = new Map();
+const isBriefHex64 = v => typeof v === 'string' && /^[0-9a-f]{64}$/i.test(v);
+const clampBriefNoteText = v => {
+  let s = String(v ?? '').replace(/\r\n?/g, '\n');
+  if (s.length > 4000) {
+    s = s.slice(0, 4000);
+    const lastCode = s.charCodeAt(3999);
+    if (lastCode >= 0xd800 && lastCode <= 0xdbff) s = s.slice(0, 3999);
+  }
+  return s;
+};
+
+function briefPendingKey(session, kind, token) {
+  if (!isBriefHex64(session) || typeof kind !== 'string' || !kind || typeof token !== 'string' || !token) return '';
+  return JSON.stringify([session, kind, token]);
+}
+
+function pruneBriefPending(now = Date.now()) {
+  for (const [k, v] of briefPendingNotes) {
+    if (!v || typeof v.at !== 'number' || !Number.isFinite(v.at) || now - v.at >= BRIEF_PENDING_TTL_MS) {
+      briefPendingNotes.delete(k);
+    }
+  }
+  while (briefPendingNotes.size > BRIEF_PENDING_MAX) {
+    const oldest = briefPendingNotes.keys().next().value;
+    if (oldest === undefined) break;
+    briefPendingNotes.delete(oldest);
+  }
+}
+
+function readBriefPending(session, kind, token) {
+  const key = briefPendingKey(session, kind, token);
+  if (!key) return null;
+  pruneBriefPending();
+  return briefPendingNotes.get(key) || null;
+}
+
+function clearBriefPending(session, kind, token) {
+  const key = briefPendingKey(session, kind, token);
+  if (key) briefPendingNotes.delete(key);
+}
+
+function writeBriefPending(state, baseText, sent) {
+  if (!state) return;
+  const key = briefPendingKey(state.session, state.kind, state.token);
+  if (!key) return;
+  const now = Date.now();
+  pruneBriefPending(now);
+  const prev = briefPendingNotes.get(key);
+  const targetText = state.composing
+    ? clampBriefNoteText(state.curText)
+    : (state.targetText === null ? null : String(state.targetText));
+  const forceNull = state.composing ? false : Boolean(state.forceNull);
+  if (!state.inFlight && !forceNull && (targetText === state.serverText || (state.serverText === null && targetText === baseText))) {
+    briefPendingNotes.delete(key);
+    return;
+  }
+  const keepSent = sent === undefined && state.inFlight && prev && prev.hasSent === true;
+  const hasSent = Boolean(sent) || Boolean(keepSent);
+  const sentVersion = sent ? Number(sent.version) : (keepSent ? prev.sentVersion : -1);
+  const sentText = sent
+    ? (sent.text === null ? null : String(sent.text))
+    : (keepSent ? prev.sentText : null);
+  briefPendingNotes.delete(key);
+  briefPendingNotes.set(key, {
+    curText: forceNull && targetText === null ? '' : clampBriefNoteText(state.curText),
+    targetText,
+    forceNull,
+    baseVersion: Number(state.version),
+    serverText: state.serverText === null ? null : String(state.serverText),
+    hasSent,
+    sentVersion,
+    sentText,
+    at: now,
+  });
+  pruneBriefPending(now);
+}
 
 function findBriefLife(sc, rep) {
   if (sc && typeof sc.briefDraftLife === 'object' && sc.briefDraftLife) return sc.briefDraftLife;
@@ -276,22 +355,18 @@ export function mailBriefParts(K, sc) {
   const rep = brief.report || null;
   const busy = !!sc.busy;
   const attachedLife = findBriefLife(sc, rep);
-  const fallbackKey = !attachedLife && K && (typeof K === 'object' || typeof K === 'function') ? K : null;
+  const rawFallbackKey = K && (typeof K === 'object' || typeof K === 'function') ? K : null;
+  const fallbackKey = !attachedLife ? rawFallbackKey : null;
   const draftStoreKey = attachedLife || fallbackKey;
   let draftScope = '';
   let draftMap = null;
   if (!rep) {
     if (attachedLife) briefDraftStore.delete(attachedLife);
-    else if (fallbackKey) briefDraftStore.delete(fallbackKey);
+    if (rawFallbackKey) briefDraftStore.delete(rawFallbackKey);
   } else if (draftStoreKey) {
-    const connSig = `${Boolean(only)}:${Boolean(brief.connected)}:${Boolean(brief.reconnect)}:${brief.address || ''}:${providers.map(p => p && typeof p === 'object' ? `${p.id || ''}:${p.address || ''}:${Boolean(p.connected)}:${Boolean(p.reconnect)}` : '').join('|')}`;
-    draftScope = JSON.stringify([
-      String(sc.departmentId ?? ''),
-      connSig,
-      Number(rep.at) || 0,
-      String(rep.period ?? ''),
-      String(rep.title ?? ''),
-    ]);
+    if (attachedLife && rawFallbackKey && rawFallbackKey !== attachedLife) briefDraftStore.delete(rawFallbackKey);
+    const connSig = `${Boolean(only)}:${Boolean(brief.connected)}:${Boolean(brief.reconnect)}:${brief.provider || ''}:${brief.accountId || ''}:${brief.address || ''}:${providers.map(p => p && typeof p === 'object' ? `${p.id || ''}:${p.address || ''}:${Boolean(p.connected)}:${Boolean(p.reconnect)}` : '').join('|')}`;
+    draftScope = JSON.stringify([String(sc.departmentId ?? ''), connSig, String(rep.localKey ?? ''), Number(rep.at) || 0, String(rep.period ?? ''), String(rep.title ?? '')]);
     let rec = briefDraftStore.get(draftStoreKey);
     if (!rec || rec.scope !== draftScope) {
       rec = { scope: draftScope, map: new Map() };
@@ -438,7 +513,7 @@ export function mailBriefParts(K, sc) {
       : ' 현재 메일 보고를 불러올 수 없어 저장된 업무 기록을 확인할 수 없습니다.';
     const connBodySay = hasTargetConn
       ? ' 같은 계정으로 다시 연결하면 저장된 보고서와 정기 보고 예약, 일정, 분류 수정, 치프 할 일과 완료한 일, 발신자 설정이 유지됩니다. 다른 주소의 계정이면 새 연결이 차단됩니다.'
-      : ' 새 메일함을 추가하면 저장된 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 모두 초기화됩니다. 기록은 같은 메일 연결을 유지하는 동안에만 남습니다. 발신자 설정도 함께 지워집니다. 분류 수정도 함께 지워집니다.';
+      : ' 새 메일함을 추가하면 저장된 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 모두 초기화됩니다. 기록은 같은 메일 연결을 유지하는 동안에만 남습니다. 발신자 설정도 함께 지워집니다. 분류 수정도 함께 지워집니다. 등록한 메일 일정과 당일 알림, 고친 초안, 입력한 실측 시간도 함께 지워집니다. 회사 일정 비서에 따로 추가한 일정은 남습니다.';
     const connText = el(
       'p',
       'ar-brief-cleartext',
@@ -469,7 +544,7 @@ export function mailBriefParts(K, sc) {
     const discText = el(
       'p',
       'ar-brief-cleartext',
-      `${pLabel}${discTarget.address ? ` (${discTarget.address})` : ''} 연결을 해제할까요? 연결을 해제하면 저장된 보고서와 정기 보고 예약이 초기화됩니다. 치프 할 일과 완료 기록도 함께 지워집니다. 발신자 설정도 함께 지워집니다. 분류 수정도 함께 지워집니다.`
+      `${pLabel}${discTarget.address ? ` (${discTarget.address})` : ''} 연결을 해제할까요? 연결을 해제하면 저장된 보고서와 정기 보고 예약이 초기화됩니다. 치프 할 일과 완료 기록도 함께 지워집니다. 발신자 설정도 함께 지워집니다. 분류 수정도 함께 지워집니다. 등록한 메일 일정과 당일 알림, 고친 초안, 입력한 실측 시간도 함께 지워집니다. 회사 일정 비서에 따로 추가한 일정은 남습니다.`
     );
     discText.style.overflowWrap = 'anywhere';
     discText.style.wordBreak = 'break-all';
@@ -568,7 +643,7 @@ export function mailBriefParts(K, sc) {
     for (const box of sec.querySelectorAll('.ar-brief-clearbox')) {
       if (!box.classList.contains('ar-brief-discbox')) {
         const p = box.querySelector('p');
-        if (p) p.textContent = (p.textContent || '').trim() + ' 치프 할 일과 완료 기록도 함께 지워집니다.';
+        if (p) p.textContent = (p.textContent || '').trim() + ' 치프 할 일과 완료 기록도 함께 지워집니다. 등록한 메일 일정과 당일 알림, 고친 초안, 입력한 실측 시간도 함께 지워집니다. 회사 일정 비서에 따로 추가한 일정은 남습니다.';
       }
     }
   }
@@ -583,14 +658,245 @@ export function mailBriefParts(K, sc) {
     return [sec];
   }
 
+  const VALID_BRIEF_NOTE_KINDS = new Set(['suggestion', 'personal', 'longwait', 'handoff:quote', 'handoff:order']);
+  const briefNoteMap = (() => {
+    if (!isBriefHex64(rep.localKey) || !Array.isArray(rep.notes)) return null;
+    const map = new Map();
+    for (const n of rep.notes) {
+      if (!n || typeof n !== 'object' || Array.isArray(n)) continue;
+      if (typeof n.id !== 'string' || !n.id || !VALID_BRIEF_NOTE_KINDS.has(n.kind)) continue;
+      if (!isBriefHex64(n.token)) continue;
+      if (typeof n.version !== 'number' || !Number.isSafeInteger(n.version) || n.version < 0) continue;
+      if (n.text !== undefined && n.text !== null && typeof n.text !== 'string') continue;
+      const key = JSON.stringify([n.kind, n.id]);
+      if (map.has(key)) continue;
+      map.set(key, {
+        id: n.id,
+        kind: n.kind,
+        token: n.token,
+        version: n.version,
+        hasText: typeof n.text === 'string',
+        text: typeof n.text === 'string' ? clampBriefNoteText(n.text) : null,
+      });
+    }
+    return map;
+  })();
+  const findBriefNote = (kind, id) => {
+    if (!briefNoteMap || !kind || !id) return null;
+    return briefNoteMap.get(JSON.stringify([String(kind), String(id)])) || null;
+  };
+
+  const resolveBriefDraftSession = curRep => {
+    const lk = typeof curRep?.localKey === 'string' ? curRep.localKey.trim() : '';
+    if (lk) return lk;
+    const scope = typeof draftScope === 'string' ? draftScope.trim() : String(draftScope ?? '').trim();
+    return scope || 'brief-local';
+  };
+  const setDraftDataAttr = (node, prop, attr, val) => {
+    if (!node) return;
+    if (node.dataset) node.dataset[prop] = val;
+    if (typeof node.setAttribute === 'function') node.setAttribute(attr, val);
+  };
+  const getDraftDataAttr = (node, prop, attr) => {
+    if (!node) return '';
+    if (node.dataset && node.dataset[prop] !== undefined && node.dataset[prop] !== null) {
+      return String(node.dataset[prop]);
+    }
+    if (typeof node.getAttribute === 'function') {
+      const v = node.getAttribute(attr);
+      return v === null || v === undefined ? '' : String(v);
+    }
+    return '';
+  };
+  const openDraftDetailsParents = node => {
+    for (let p = node && (node.parentElement || node.parentNode); p; p = p.parentElement || p.parentNode) {
+      if (String(p.tagName || p.nodeName || '').toUpperCase() === 'DETAILS') {
+        if (!p.open) p.open = true;
+        if (typeof p.setAttribute === 'function' && (typeof p.hasAttribute !== 'function' || !p.hasAttribute('open'))) {
+          p.setAttribute('open', '');
+        }
+      }
+    }
+  };
+  const readActiveBriefDraft = docRef => {
+    const act = docRef && docRef.activeElement ? docRef.activeElement : null;
+    if (!act || String(act.tagName || act.nodeName || '').toUpperCase() !== 'TEXTAREA') return null;
+    const prevSession = getDraftDataAttr(act, 'briefSession', 'data-brief-session');
+    const prevKind = getDraftDataAttr(act, 'briefKind', 'data-brief-kind');
+    const prevId = getDraftDataAttr(act, 'briefId', 'data-brief-id');
+    if (!prevSession || !prevKind || !prevId) return null;
+    const prevFxKey = getDraftDataAttr(act, 'fxF', 'data-fx-f');
+    if (act.__briefFocusSnap && typeof act.__briefFocusSnap === 'object') {
+      return {
+        session: prevSession,
+        kind: prevKind,
+        id: prevId,
+        fxKey: prevFxKey,
+        ...act.__briefFocusSnap,
+      };
+    }
+    let selStart = null;
+    let selEnd = null;
+    let selDir = 'none';
+    let scrollTop = null;
+    try {
+      if (typeof act.selectionStart === 'number' && Number.isFinite(act.selectionStart)) selStart = act.selectionStart;
+      if (typeof act.selectionEnd === 'number' && Number.isFinite(act.selectionEnd)) selEnd = act.selectionEnd;
+      if (act.selectionDirection === 'forward' || act.selectionDirection === 'backward' || act.selectionDirection === 'none') {
+        selDir = act.selectionDirection;
+      }
+    } catch {}
+    try {
+      if (typeof act.scrollTop === 'number' && Number.isFinite(act.scrollTop)) scrollTop = act.scrollTop;
+    } catch {}
+    return {
+      session: prevSession,
+      kind: prevKind,
+      id: prevId,
+      fxKey: prevFxKey,
+      selStart,
+      selEnd,
+      selDir,
+      scrollTop,
+    };
+  };
+  let checkedDraftDoc = typeof document !== 'undefined' && document ? document : null;
+  let prevDraftFocus = checkedDraftDoc ? readActiveBriefDraft(checkedDraftDoc) : null;
+  let prevDraftClaimed = false;
+  const bindBriefDraftFocus = (area, draftKind, itemId) => {
+    if (!area) return;
+    if (!prevDraftFocus && area.ownerDocument && area.ownerDocument !== checkedDraftDoc) {
+      checkedDraftDoc = area.ownerDocument;
+      prevDraftFocus = readActiveBriefDraft(checkedDraftDoc);
+    }
+    const sessionStr = resolveBriefDraftSession(sc?.brief?.report || rep);
+    const kindStr = draftKind === undefined || draftKind === null ? '' : String(draftKind);
+    const idStr = itemId === undefined || itemId === null ? '' : String(itemId);
+    if (!sessionStr || !kindStr || !idStr) return;
+    const fxKey = `brief-draft:${encodeURIComponent(sessionStr)}:${encodeURIComponent(kindStr)}:${encodeURIComponent(idStr)}`;
+    setDraftDataAttr(area, 'fxFresh', 'data-fx-fresh', '1');
+    setDraftDataAttr(area, 'fxF', 'data-fx-f', fxKey);
+    setDraftDataAttr(area, 'briefSession', 'data-brief-session', sessionStr);
+    setDraftDataAttr(area, 'briefKind', 'data-brief-kind', kindStr);
+    setDraftDataAttr(area, 'briefId', 'data-brief-id', idStr);
+    if (
+      prevDraftClaimed ||
+      !prevDraftFocus ||
+      prevDraftFocus.session !== sessionStr ||
+      prevDraftFocus.kind !== kindStr ||
+      prevDraftFocus.id !== idStr ||
+      (prevDraftFocus.fxKey && prevDraftFocus.fxKey !== fxKey)
+    ) {
+      return;
+    }
+    prevDraftClaimed = true;
+    const snap = {
+      selStart: prevDraftFocus.selStart,
+      selEnd: prevDraftFocus.selEnd,
+      selDir: prevDraftFocus.selDir,
+      scrollTop: prevDraftFocus.scrollTop,
+    };
+    try {
+      Object.defineProperty(area, '__briefFocusSnap', {
+        value: snap,
+        configurable: true,
+        writable: true,
+      });
+    } catch {}
+    const hadOwnFocus = Object.prototype.hasOwnProperty.call(area, 'focus') && typeof area.focus === 'function';
+    const ownFocusFn = hadOwnFocus ? area.focus : null;
+    let wrappedFocus = false;
+    try {
+      Object.defineProperty(area, 'focus', {
+        configurable: true,
+        writable: true,
+        value(...args) {
+          openDraftDetailsParents(area);
+          if (ownFocusFn) return ownFocusFn.apply(this, args);
+          for (let p = Object.getPrototypeOf(area); p; p = Object.getPrototypeOf(p)) {
+            const d = Object.getOwnPropertyDescriptor(p, 'focus');
+            if (d && typeof d.value === 'function') return d.value.apply(this, args);
+          }
+          return undefined;
+        },
+      });
+      wrappedFocus = true;
+    } catch {}
+    queueMicrotask(() => {
+      try { delete area.__briefFocusSnap; } catch {}
+      if (wrappedFocus) {
+        try {
+          if (hadOwnFocus && ownFocusFn) area.focus = ownFocusFn;
+          else delete area.focus;
+        } catch {}
+      }
+      if (area.isConnected === false) return;
+      if (resolveBriefDraftSession(sc?.brief?.report || rep) !== sessionStr) return;
+      const docRef = area.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      const curAct = docRef && docRef.activeElement ? docRef.activeElement : null;
+      if (curAct && curAct !== area && curAct.isConnected !== false) {
+        const isDocRoot = curAct === docRef.body || curAct === docRef.documentElement;
+        const isHeadFallback = (curAct.dataset && curAct.dataset.fxHead != null) ||
+          (typeof curAct.hasAttribute === 'function' && curAct.hasAttribute('data-fx-head'));
+        const isSameKey = getDraftDataAttr(curAct, 'fxF', 'data-fx-f') === fxKey;
+        if (!isDocRoot && !isHeadFallback && !isSameKey) return;
+      }
+      openDraftDetailsParents(area);
+      if (typeof area.focus === 'function') {
+        try {
+          area.focus({ preventScroll: true });
+        } catch {
+          try { area.focus(); } catch {}
+        }
+      }
+      const curVal = typeof area.value === 'string' ? area.value : '';
+      const maxPos = curVal.length;
+      if (snap.selStart !== null || snap.selEnd !== null) {
+        const rawStart = typeof snap.selStart === 'number' && Number.isFinite(snap.selStart)
+          ? snap.selStart
+          : (typeof snap.selEnd === 'number' && Number.isFinite(snap.selEnd) ? snap.selEnd : maxPos);
+        const rawEnd = typeof snap.selEnd === 'number' && Number.isFinite(snap.selEnd) ? snap.selEnd : rawStart;
+        const start = Math.max(0, Math.min(maxPos, Math.trunc(rawStart)));
+        const end = Math.max(start, Math.min(maxPos, Math.trunc(rawEnd)));
+        const dir = snap.selDir === 'forward' || snap.selDir === 'backward' || snap.selDir === 'none'
+          ? snap.selDir
+          : 'none';
+        if (typeof area.setSelectionRange === 'function') {
+          try {
+            area.setSelectionRange(start, end, dir);
+          } catch {
+            try { area.setSelectionRange(start, end); } catch {}
+          }
+        } else {
+          try {
+            area.selectionStart = start;
+            area.selectionEnd = end;
+            area.selectionDirection = dir;
+          } catch {}
+        }
+      }
+      if (typeof snap.scrollTop === 'number' && Number.isFinite(snap.scrollTop) && snap.scrollTop >= 0) {
+        try { area.scrollTop = snap.scrollTop; } catch {}
+      }
+    });
+  };
+
   const makeEditableDraft = (labelText, valText, draftKind = '', itemId = '') => {
+    const baseText = String(valText ?? '');
+    const noteSlot = findBriefNote(draftKind, itemId);
+    const wrap = el('div', 'ar-brief-draft-wrap');
+    wrap.style.width = '100%';
+    wrap.style.maxWidth = '100%';
+    wrap.style.minWidth = '0';
+    wrap.style.boxSizing = 'border-box';
+
     const draftKey = draftMap
-      ? JSON.stringify([draftScope, String(draftKind), String(itemId), valText])
+      ? JSON.stringify([draftScope, String(draftKind), String(itemId), baseText])
       : '';
-    const savedVal = draftMap && draftKey && draftMap.has(draftKey) ? draftMap.get(draftKey) : valText;
+    const savedVal = draftMap && draftKey && draftMap.has(draftKey) ? draftMap.get(draftKey) : baseText;
     const area = el('textarea', 'fx-in ar-brief-suggest-in');
     area.setAttribute('aria-label', labelText);
-    area.rows = Math.min(10, Math.max(4, savedVal.split('\n').length));
+    bindBriefDraftFocus(area, draftKind, itemId);
     area.wrap = 'soft';
     area.style.display = 'block';
     area.style.width = '100%';
@@ -609,11 +915,424 @@ export function mailBriefParts(K, sc) {
     for (let p = Object.getPrototypeOf(area); p && !protoDesc; p = Object.getPrototypeOf(p)) {
       protoDesc = Object.getOwnPropertyDescriptor(p, 'value');
     }
+
+    if (noteSlot) {
+      let slotVer = noteSlot.version;
+      let slotHasText = noteSlot.hasText;
+      let slotText = noteSlot.text;
+      if (Array.isArray(rep.notes)) {
+        for (const peer of rep.notes) {
+          if (!peer || typeof peer !== 'object' || Array.isArray(peer)) continue;
+          if (peer.kind !== noteSlot.kind || peer.token !== noteSlot.token || typeof peer.id !== 'string' || !peer.id) continue;
+          if (typeof peer.version !== 'number' || !Number.isSafeInteger(peer.version) || peer.version <= slotVer) continue;
+          if (peer.text !== undefined && peer.text !== null && typeof peer.text !== 'string') continue;
+          slotVer = peer.version;
+          slotHasText = typeof peer.text === 'string';
+          slotText = slotHasText ? clampBriefNoteText(peer.text) : null;
+        }
+      }
+      const noteStateKey = JSON.stringify(['note', draftScope, String(rep.localKey), noteSlot.kind, noteSlot.token, baseText]);
+      let state = draftMap ? draftMap.get(noteStateKey) : null;
+      if (!state) {
+        const sessionKey = String(rep.localKey);
+        const initServerText = slotHasText ? slotText : null;
+        let initVer = slotVer;
+        let initTarget = initServerText;
+        let initCur = slotHasText ? slotText : baseText;
+        let initForceNull = false;
+        let initError = false;
+        const pending = readBriefPending(sessionKey, noteSlot.kind, noteSlot.token);
+        if (pending) {
+          const differs = pending.forceNull
+            ? initServerText !== null
+            : (pending.targetText !== null && pending.targetText !== initServerText && !(initServerText === null && pending.targetText === baseText));
+          if (differs) {
+            const canAdvance = (slotVer === pending.baseVersion && initServerText === pending.serverText)
+              || (pending.hasSent && slotVer > pending.baseVersion && initServerText === pending.sentText);
+            initVer = canAdvance ? slotVer : pending.baseVersion;
+            initTarget = pending.forceNull ? null : pending.targetText;
+            initCur = pending.forceNull && pending.targetText === null ? baseText : pending.curText;
+            initForceNull = Boolean(pending.forceNull);
+            initError = true;
+          } else {
+            clearBriefPending(sessionKey, noteSlot.kind, noteSlot.token);
+          }
+        }
+        state = {
+          session: sessionKey, id: noteSlot.id, kind: noteSlot.kind, token: noteSlot.token, version: initVer,
+          serverText: initServerText, targetText: initTarget, curText: initCur,
+          forceNull: initForceNull, inFlight: false, composing: false, error: initError, everSaved: slotHasText,
+          ui: null, views: new Set(), saveFn: null, latestRep: rep,
+        };
+        if (draftMap) draftMap.set(noteStateKey, state);
+      } else {
+        state.id = noteSlot.id;
+        state.latestRep = rep;
+        const hasFocused = state.views && [...state.views].some(v => v.area && v.area.isConnected !== false && typeof document !== 'undefined' && document.activeElement === v.area);
+        if (state.composing && !hasFocused) state.composing = false;
+        if (slotVer > state.version && !state.inFlight && !state.forceNull && state.targetText === state.serverText) {
+          const nextSrv = slotHasText ? slotText : null;
+          state.version = slotVer;
+          state.serverText = nextSrv;
+          state.targetText = nextSrv;
+          state.curText = slotHasText ? slotText : baseText;
+          state.error = false;
+          if (slotHasText) state.everSaved = true;
+        } else if (!state.inFlight && !state.composing) {
+          const pending = readBriefPending(state.session, state.kind, state.token);
+          if (pending) {
+            const nextSrv = slotHasText ? slotText : null;
+            if (pending.hasSent && slotVer > state.version && nextSrv === pending.sentText) {
+              state.version = slotVer;
+              state.serverText = nextSrv;
+              if (slotHasText) state.everSaved = true;
+            }
+            state.targetText = pending.forceNull ? null : pending.targetText;
+            state.curText = pending.forceNull && pending.targetText === null ? baseText : pending.curText;
+            state.forceNull = Boolean(pending.forceNull);
+            if (state.forceNull ? nextSrv !== null : (state.targetText !== null && state.targetText !== nextSrv && !(nextSrv === null && state.targetText === baseText))) {
+              state.error = true;
+            } else {
+              state.targetText = nextSrv;
+              state.curText = slotHasText ? slotText : baseText;
+              state.forceNull = false;
+              state.error = false;
+              clearBriefPending(state.session, state.kind, state.token);
+            }
+          }
+        }
+      }
+
+      const displayVal = state.curText;
+      area.maxLength = 4000;
+      area.setAttribute('maxlength', '4000');
+      area.rows = Math.min(10, Math.max(4, displayVal.split('\n').length));
+
+      let internalWrite = false;
+      let fallbackVal = displayVal;
+      const rawGetVal = () => (
+        protoDesc && typeof protoDesc.get === 'function'
+          ? String(protoDesc.get.call(area) ?? '')
+          : fallbackVal
+      );
+      const rawSetVal = v => {
+        const s = String(v ?? '');
+        fallbackVal = s;
+        internalWrite = true;
+        try {
+          if (protoDesc && typeof protoDesc.set === 'function') protoDesc.set.call(area, s);
+          else area.value = s;
+        } finally {
+          internalWrite = false;
+        }
+      };
+      rawSetVal(displayVal);
+      try {
+        Object.defineProperty(area, 'value', {
+          configurable: true,
+          enumerable: true,
+          get() { return rawGetVal(); },
+          set(v) {
+            const s = String(v ?? '');
+            fallbackVal = s;
+            if (protoDesc && typeof protoDesc.set === 'function') protoDesc.set.call(this, s);
+            if (!internalWrite) {
+              state.curText = state.composing ? s : clampBriefNoteText(s);
+            }
+          },
+        });
+      } catch {}
+
+      const foot = el('div', 'ar-brief-note-bar');
+      foot.style.display = 'flex';
+      foot.style.flexWrap = 'wrap';
+      foot.style.alignItems = 'center';
+      foot.style.justifyContent = 'space-between';
+      foot.style.gap = '6px 12px';
+      foot.style.marginTop = '6px';
+      foot.style.width = '100%';
+      foot.style.maxWidth = '100%';
+      foot.style.minWidth = '0';
+      foot.style.boxSizing = 'border-box';
+
+      const infoWrap = el('div', 'ar-brief-note-info');
+      infoWrap.style.display = 'flex';
+      infoWrap.style.flexWrap = 'wrap';
+      infoWrap.style.alignItems = 'center';
+      infoWrap.style.gap = '4px 10px';
+      infoWrap.style.minWidth = '0';
+      infoWrap.style.maxWidth = '100%';
+
+      const hintEl = el('span', 'ar-brief-privacy ar-brief-draft-hint', '수정한 초안은 이 컴퓨터에 자동 임시저장됩니다.');
+      hintEl.style.margin = '0';
+      hintEl.style.maxWidth = '100%';
+      hintEl.style.overflowWrap = 'anywhere';
+
+      const statusEl = el('span', 'ar-brief-privacy ar-brief-note-status');
+      statusEl.setAttribute('aria-live', 'polite');
+      statusEl.setAttribute('aria-atomic', 'true');
+      statusEl.style.margin = '0';
+      statusEl.style.fontWeight = '600';
+      statusEl.style.maxWidth = '100%';
+      statusEl.style.overflowWrap = 'anywhere';
+
+      infoWrap.append(hintEl, statusEl);
+
+      const actWrap = el('div', 'ar-brief-note-actions');
+      actWrap.style.display = 'flex';
+      actWrap.style.flexWrap = 'wrap';
+      actWrap.style.alignItems = 'center';
+      actWrap.style.gap = '6px';
+      actWrap.style.minWidth = '0';
+      actWrap.style.maxWidth = '100%';
+
+      const styleNoteBtn = b => {
+        b.type = 'button';
+        b.style.font = 'inherit';
+        b.style.fontSize = '0.8125rem';
+        b.style.lineHeight = '1.4';
+        b.style.padding = '3px 8px';
+        b.style.border = '1px solid currentColor';
+        b.style.borderRadius = '0';
+        b.style.background = 'transparent';
+        b.style.color = 'inherit';
+        b.style.maxWidth = '100%';
+        b.style.overflowWrap = 'anywhere';
+      };
+
+      const retryBtn = el('button', 'oss-ghost ar-brief-note-retry', '다시 시도');
+      styleNoteBtn(retryBtn);
+      retryBtn.hidden = true;
+      retryBtn.style.display = 'none';
+
+      const clearBtn = el('button', 'oss-ghost ar-brief-note-clear', '수정한 초안 지우기');
+      styleNoteBtn(clearBtn);
+
+      actWrap.append(retryBtn, clearBtn);
+      foot.append(infoWrap, actWrap);
+
+      const hasPendingOrSaved = () => (
+        state.serverText !== null
+        || state.targetText !== null
+        || state.forceNull
+        || state.curText !== baseText
+        || state.inFlight
+        || state.error
+      );
+
+      const syncUI = () => {
+        if (state.inFlight) {
+          statusEl.textContent = '저장 중...';
+        } else if (state.error) {
+          statusEl.textContent = '자동 저장에 실패했습니다. 작성한 내용을 복사해 두고 다시 시도해 주세요.';
+        } else if (state.everSaved || state.serverText !== null) {
+          statusEl.textContent = '저장됨';
+        } else {
+          statusEl.textContent = '';
+        }
+        if (state.error && !state.inFlight) {
+          retryBtn.hidden = false;
+          retryBtn.style.display = 'inline-block';
+          retryBtn.style.cursor = 'pointer';
+        } else {
+          retryBtn.hidden = true;
+          retryBtn.style.display = 'none';
+        }
+        const canClear = hasPendingOrSaved();
+        clearBtn.disabled = !canClear;
+        if (!canClear) clearBtn.setAttribute('disabled', '');
+        else clearBtn.removeAttribute('disabled');
+        clearBtn.style.opacity = canClear ? '1' : '0.42';
+        clearBtn.style.cursor = canClear ? 'pointer' : 'default';
+      };
+      if (attachedLife && typeof attachedLife.saveNote === 'function') state.saveFn = attachedLife.saveNote;
+      const syncView = () => {
+        if (!state.composing && rawGetVal() !== state.curText) {
+          internalWrite = true;
+          try {
+            fallbackVal = state.curText;
+            if (protoDesc && typeof protoDesc.set === 'function') protoDesc.set.call(area, state.curText);
+            else area.value = state.curText;
+          } finally {
+            internalWrite = false;
+          }
+          area.rows = Math.min(10, Math.max(4, state.curText.split('\n').length));
+        }
+        syncUI();
+      };
+      if (state.views) {
+        for (const v of [...state.views]) {
+          if (v.area === area || v.area.isConnected === false) state.views.delete(v);
+        }
+        state.views.add({ area, sync: syncView });
+      }
+      state.ui = () => {
+        if (!state.views) return syncUI();
+        for (const v of [...state.views]) {
+          if (v.area.isConnected === false) state.views.delete(v);
+          else v.sync();
+        }
+      };
+      syncUI();
+
+      const needsWrite = () => state.forceNull || state.targetText !== state.serverText;
+
+      const runSaveLoop = async () => {
+        if (state.inFlight || state.composing || !needsWrite()) {
+          if (state.ui) state.ui();
+          return;
+        }
+        const saveFn = (attachedLife && typeof attachedLife.saveNote === 'function' ? attachedLife.saveNote : null) || state.saveFn;
+        if (!saveFn) {
+          state.error = true;
+          if (state.ui) state.ui();
+          return;
+        }
+        state.inFlight = true;
+        state.error = false;
+        if (state.ui) state.ui();
+        try {
+          while (!state.composing && needsWrite()) {
+            const liveRep = sc?.brief?.report || state.latestRep || rep;
+            if (liveRep && isBriefHex64(liveRep.localKey) && liveRep.localKey !== state.session) {
+              state.inFlight = false;
+              return;
+            }
+            let sendId = state.id;
+            if (liveRep && liveRep.localKey === state.session && Array.isArray(liveRep.notes)) {
+              if (!liveRep.notes.some(n => n && typeof n.id === 'string' && n.id === sendId && n.kind === state.kind && n.token === state.token)) {
+                const alt = liveRep.notes.find(n => n && typeof n.id === 'string' && n.id && n.kind === state.kind && n.token === state.token);
+                if (alt) sendId = state.id = alt.id;
+              }
+            }
+            const sendingNull = state.forceNull && state.targetText === null;
+            const sendText = sendingNull ? null : state.targetText;
+            const sendVersion = state.version;
+            writeBriefPending(state, baseText, { version: sendVersion, text: sendText });
+            let res;
+            try {
+              res = await saveFn({ session: state.session, id: sendId, kind: state.kind, token: state.token, version: sendVersion, text: sendText });
+            } catch {
+              res = { ok: false, code: 'CALL_FAILED' };
+            }
+            const postRep = sc?.brief?.report;
+            if ((res && res.stale === true) || (postRep && isBriefHex64(postRep.localKey) && postRep.localKey !== state.session)) {
+              state.inFlight = false;
+              return;
+            }
+            if (res && res.ok === true && typeof res.version === 'number' && Number.isSafeInteger(res.version) && res.version >= 0) {
+              if (res.version < state.version) {
+                writeBriefPending(state, baseText, false);
+                break;
+              }
+              state.version = res.version;
+              state.serverText = sendText;
+              if (sendText === null && state.targetText === null) state.forceNull = false;
+              state.everSaved = true;
+              state.error = false;
+              const settledText = state.serverText !== null ? state.serverText : baseText;
+              if (!state.composing && !needsWrite() && state.curText === settledText) {
+                clearBriefPending(state.session, state.kind, state.token);
+              } else {
+                writeBriefPending(state, baseText, false);
+              }
+            } else {
+              writeBriefPending(state, baseText, false);
+              state.error = true;
+              break;
+            }
+          }
+        } finally {
+          state.inFlight = false;
+          if (state.ui) state.ui();
+        }
+      };
+
+      const applyUserEdit = (rawStr, isComp) => {
+        state.composing = Boolean(isComp);
+        if (state.composing) {
+          state.curText = rawStr;
+          writeBriefPending(state, baseText);
+          if (state.ui) state.ui();
+          return;
+        }
+        const nextStr = clampBriefNoteText(rawStr);
+        if (rawStr !== nextStr) rawSetVal(nextStr);
+        state.curText = nextStr;
+        state.forceNull = false;
+        if (state.serverText === null && !state.inFlight && nextStr === baseText) {
+          state.targetText = null;
+          state.error = false;
+        } else {
+          state.targetText = nextStr;
+          if (state.targetText !== state.serverText || !state.inFlight) state.error = false;
+        }
+        writeBriefPending(state, baseText);
+        area.rows = Math.min(10, Math.max(4, nextStr.split('\n').length));
+        runSaveLoop();
+      };
+
+      if (typeof area.addEventListener === 'function') {
+        area.addEventListener('compositionstart', () => {
+          state.composing = true;
+        });
+        area.addEventListener('compositionend', e => {
+          const v = e && e.target && typeof e.target.value === 'string' ? e.target.value : rawGetVal();
+          applyUserEdit(String(v ?? ''), false);
+        });
+        area.addEventListener('input', e => {
+          const v = e && e.target && typeof e.target.value === 'string' ? e.target.value : rawGetVal();
+          const isComp = Boolean(
+            state.composing
+            || (e && (e.isComposing === true || e.inputType === 'insertCompositionText'))
+          );
+          applyUserEdit(String(v ?? ''), isComp);
+        });
+        area.addEventListener('change', e => {
+          const v = e && e.target && typeof e.target.value === 'string' ? e.target.value : rawGetVal();
+          applyUserEdit(String(v ?? ''), false);
+        });
+        area.addEventListener('blur', () => {
+          if (state.composing) applyUserEdit(rawGetVal(), false);
+        });
+      }
+      if (typeof retryBtn.addEventListener === 'function') {
+        retryBtn.addEventListener('click', e => {
+          if (e && typeof e.preventDefault === 'function') e.preventDefault();
+          if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+          state.error = false;
+          if (typeof area.focus === 'function') area.focus();
+          runSaveLoop();
+        });
+      }
+      if (typeof clearBtn.addEventListener === 'function') {
+        clearBtn.addEventListener('click', e => {
+          if (e && typeof e.preventDefault === 'function') e.preventDefault();
+          if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+          if (!hasPendingOrSaved()) return;
+          state.composing = false;
+          state.error = false;
+          state.curText = baseText;
+          state.targetText = null;
+          state.forceNull = true;
+          writeBriefPending(state, baseText);
+          rawSetVal(baseText);
+          area.rows = Math.min(10, Math.max(4, baseText.split('\n').length));
+          if (typeof area.focus === 'function') area.focus();
+          runSaveLoop();
+        });
+      }
+
+      wrap.append(area, foot);
+      return wrap;
+    }
+
+    area.rows = Math.min(10, Math.max(4, savedVal.split('\n').length));
     area.value = savedVal;
     if (draftMap && draftKey) {
       const syncDraft = nextVal => {
         const str = String(nextVal ?? '');
-        if (str === valText) draftMap.delete(draftKey);
+        if (str === baseText) draftMap.delete(draftKey);
         else draftMap.set(draftKey, str);
       };
       let curVal = savedVal;
@@ -650,7 +1369,16 @@ export function mailBriefParts(K, sc) {
         area.addEventListener('change', onEdit);
       }
     }
-    return area;
+    const keepHint = el(
+      'p',
+      'ar-brief-privacy ar-brief-draft-hint',
+      '편집한 글은 이 보고를 보는 동안만 유지됩니다. 새로 조회하거나 나가기 전에 복사해 주세요.'
+    );
+    keepHint.style.margin = '6px 0 0';
+    keepHint.style.maxWidth = '100%';
+    keepHint.style.overflowWrap = 'anywhere';
+    wrap.append(area, keepHint);
+    return wrap;
   };
 
   let coachBlock = null;
@@ -980,15 +1708,6 @@ export function mailBriefParts(K, sc) {
     fcLine.style.overflowWrap = 'anywhere';
     metaBox.append(fcLine);
   }
-  const draftKeepLine = el(
-    'p',
-    'ar-brief-privacy',
-    '편집한 글은 이 보고를 보는 동안만 유지됩니다. 새로 조회하거나 나가기 전에 복사해 주세요.'
-  );
-  draftKeepLine.style.margin = '4px 0 0';
-  draftKeepLine.style.maxWidth = '100%';
-  draftKeepLine.style.overflowWrap = 'anywhere';
-  metaBox.append(draftKeepLine);
   sec.append(metaBox);
 
   const isIsoDayStr = v => {
@@ -997,6 +1716,789 @@ export function mailBriefParts(K, sc) {
     const dt = new Date(Date.UTC(y, m - 1, d));
     return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
   };
+  {
+    const calHex64Re = /^[0-9a-f]{64}$/i;
+    const calUuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const calDayRe = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+    const calTimeRe = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+    const calKindNames = { meeting: '미팅', submit: '제출 마감', pay: '결제 예정' };
+    const isValidCalDay = v => {
+      if (typeof v !== 'string' || !calDayRe.test(v)) return false;
+      const [y, m, d] = v.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+    };
+    const readInpVal = node => {
+      if (!node) return '';
+      if (typeof node.value === 'string') return node.value.trim();
+      if (typeof node.getAttribute === 'function') return String(node.getAttribute('value') || '').trim();
+      return '';
+    };
+    const rawLocalKey = typeof rep.localKey === 'string' ? rep.localKey.trim() : '';
+    const validLocalKey = calHex64Re.test(rawLocalKey) ? rawLocalKey : '';
+    const rawCal = validLocalKey && rep.calendar && typeof rep.calendar === 'object' && !Array.isArray(rep.calendar)
+      ? rep.calendar
+      : null;
+    const calZone = rawCal
+      ? (rawCal.zone === undefined ? 'Asia/Seoul' : (typeof rawCal.zone === 'string' ? rawCal.zone.trim() : ''))
+      : '';
+    if (rawCal && calZone === 'Asia/Seoul' && (Array.isArray(rawCal.proposals) || Array.isArray(rawCal.events))) {
+      const testIdSet = new Set(
+        testItems
+          .map(it => (typeof it?.id === 'string' ? it.id.trim() : ''))
+          .filter(Boolean)
+      );
+      const itemById = new Map();
+      for (const it of items) {
+        const iid = typeof it?.id === 'string' ? it.id.trim() : '';
+        if (iid && !itemById.has(iid)) itemById.set(iid, it);
+      }
+      const calEvents = [];
+      const seenEventIds = new Set();
+      if (Array.isArray(rawCal.events)) {
+        for (const ev of rawCal.events) {
+          if (!ev || typeof ev !== 'object' || Array.isArray(ev)) continue;
+          const id = typeof ev.id === 'string' ? ev.id.trim() : '';
+          const kind = typeof ev.kind === 'string' ? ev.kind.trim() : '';
+          const day = typeof ev.day === 'string' ? ev.day.trim() : '';
+          const rawTime = ev.time === undefined || ev.time === null ? '' : (typeof ev.time === 'string' ? ev.time.trim() : null);
+          if (!calUuidRe.test(id) || seenEventIds.has(id) || !Object.hasOwn(calKindNames, kind) || !isValidCalDay(day)) continue;
+          if (rawTime === null || (rawTime !== '' && !calTimeRe.test(rawTime))) continue;
+          if (typeof ev.subject !== 'string') continue;
+          const mailId = typeof ev.mailId === 'string' ? ev.mailId.trim() : '';
+          if (mailId && testIdSet.has(mailId)) continue;
+          seenEventIds.add(id);
+          calEvents.push({ id, kind, day, time: rawTime, subject: ev.subject.trim(), mailId });
+        }
+      }
+      const calProposals = [];
+      const seenPropIds = new Set();
+      if (Array.isArray(rawCal.proposals)) {
+        for (const p of rawCal.proposals) {
+          if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
+          const id = typeof p.id === 'string' ? p.id.trim() : '';
+          const mailId = typeof p.mailId === 'string' ? p.mailId.trim() : '';
+          const kind = typeof p.kind === 'string' ? p.kind.trim() : '';
+          if (!calUuidRe.test(id) || seenPropIds.has(id) || seenEventIds.has(id)) continue;
+          if (!mailId || testIdSet.has(mailId) || !Object.hasOwn(calKindNames, kind)) continue;
+          const rawDay = p.day === undefined || p.day === null ? '' : (typeof p.day === 'string' ? p.day.trim() : null);
+          const rawTime = p.time === undefined || p.time === null ? '' : (typeof p.time === 'string' ? p.time.trim() : null);
+          if (rawDay === null || rawTime === null) continue;
+          const day = isValidCalDay(rawDay) ? rawDay : '';
+          const time = calTimeRe.test(rawTime) ? rawTime : '';
+          if (typeof p.reason !== 'string' || !p.reason.trim()) continue;
+          seenPropIds.add(id);
+          calProposals.push({ id, mailId, kind, day, time, reason: p.reason.trim() });
+        }
+      }
+
+      const calOps = attachedLife && typeof attachedLife === 'object' ? (attachedLife.mailCal || null) : null;
+      const calState = attachedLife && typeof attachedLife === 'object' && attachedLife.mailCalState && attachedLife.mailCalState.localKey === validLocalKey
+        ? attachedLife.mailCalState
+        : null;
+      const calReportStale = Boolean(
+        brief.error ||
+        brief.reportError ||
+        brief.reportLoadFailed ||
+        brief.reportUnreadable ||
+        rep.error ||
+        sc.misses > 0
+      );
+      const calBlocked = Boolean(
+        busy ||
+        calState?.inFlight ||
+        calReportStale ||
+        sc.briefDisconnect ||
+        sc.briefConnect
+      );
+      const hasChiefAgenda = typeof globalThis.synkDesktop?.solioChief?.agenda === 'function';
+
+      const makeActionBtn = (label, variant, disabled, onClick) => {
+        const node = btn(label, '', '', variant, disabled);
+        if (node) {
+          node.type = 'button';
+          node.setAttribute?.('type', 'button');
+          if (typeof node.addEventListener === 'function') {
+            node.addEventListener('click', e => {
+              e?.preventDefault?.();
+              e?.stopPropagation?.();
+              if (node.disabled || calBlocked) return;
+              onClick();
+            });
+          }
+        }
+        return node;
+      };
+
+      const calBox = el('details', 'ar-brief-calendar');
+      const savedOpen = draftMap ? draftMap.get('__cal_open__') : undefined;
+      if (savedOpen !== false) {
+        calBox.setAttribute?.('open', '');
+        calBox.open = true;
+      }
+      calBox.style.boxSizing = 'border-box';
+      calBox.style.width = '100%';
+      calBox.style.maxWidth = '100%';
+      calBox.style.margin = '10px 0';
+      calBox.style.padding = '8px 12px';
+      calBox.style.border = '1px solid rgba(127, 127, 127, 0.28)';
+      if (typeof calBox.addEventListener === 'function') {
+        calBox.addEventListener('toggle', () => {
+          draftMap?.set('__cal_open__', Boolean(calBox.open));
+        });
+      }
+
+      const calSum = el('summary', 'ar-brief-calsum');
+      calSum.style.cursor = 'pointer';
+      calSum.style.userSelect = 'none';
+      calSum.style.display = 'flex';
+      calSum.style.flexWrap = 'wrap';
+      calSum.style.alignItems = 'center';
+      calSum.style.gap = '4px 8px';
+      if (typeof calSum.addEventListener === 'function') {
+        calSum.addEventListener('focus', () => {
+          calSum.style.outline = '2px solid CanvasText';
+          calSum.style.outlineOffset = '2px';
+        });
+        calSum.addEventListener('blur', () => {
+          calSum.style.outline = '';
+          calSum.style.outlineOffset = '';
+        });
+        calSum.addEventListener('keydown', e => {
+          if (!e || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+          if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            if (e.repeat) return;
+            const isOpen = calBox.open === true || (typeof calBox.hasAttribute === 'function' && calBox.hasAttribute('open'));
+            if (!isOpen) {
+              calBox.setAttribute?.('open', '');
+              calBox.open = true;
+              draftMap?.set('__cal_open__', true);
+            } else {
+              calBox.removeAttribute?.('open');
+              calBox.open = false;
+              draftMap?.set('__cal_open__', false);
+            }
+          }
+        });
+      }
+      const propCntSpan = el('span', 'ar-brief-privacy', '제안 ');
+      propCntSpan.append(num(calProposals.length + '건'));
+      const evCntSpan = el('span', 'ar-brief-privacy', '등록 ');
+      evCntSpan.append(num(calEvents.length + '건'));
+      calSum.append(
+        el('strong', 'ar-brief-kicker', '메일 일정'),
+        propCntSpan,
+        evCntSpan,
+        el('span', 'ar-brief-privacy', '서울 시간 (Asia/Seoul)')
+      );
+      calBox.append(calSum);
+
+      const calBody = el('div', 'ar-brief-calbody');
+      calBody.style.boxSizing = 'border-box';
+      calBody.style.width = '100%';
+      calBody.style.maxWidth = '100%';
+      calBody.style.marginTop = '8px';
+
+      if (!hasChiefAgenda) {
+        const localOnlyLine = el('p', 'ar-brief-privacy ar-brief-cal-localonly', '이 PC의 메일 일정에만 등록됩니다.');
+        localOnlyLine.style.margin = '0 0 4px';
+        localOnlyLine.style.overflowWrap = 'anywhere';
+        calBody.append(localOnlyLine);
+      }
+      const guideLine = el(
+        'p',
+        'ar-brief-privacy',
+        hasChiefAgenda
+          ? '일정은 서울 시간을 기준으로 사용자가 직접 확인해 등록하며 자동으로 등록하거나 메일 원문·개인정보를 외부로 보내지 않습니다. 시각이 있는 등록 일정만 일정 비서에서 확인해 회사 일정으로 따로 추가할 수 있습니다.'
+          : '일정은 서울 시간을 기준으로 사용자가 직접 확인해 등록하며 자동으로 등록하거나 메일 원문·개인정보를 외부로 보내지 않습니다.'
+      );
+      guideLine.style.margin = '0 0 6px';
+      guideLine.style.overflowWrap = 'anywhere';
+      calBody.append(guideLine);
+
+      if (calReportStale) {
+        const staleLine = el('p', 'ar-brief-privacy ar-brief-cal-stale', '지난 결과에서는 일정을 등록하거나 취소할 수 없습니다. 메일 보고를 새로 조회한 뒤 진행해 주세요.');
+        staleLine.style.margin = '0 0 6px';
+        staleLine.style.overflowWrap = 'anywhere';
+        calBody.append(staleLine);
+      }
+
+      const calNoticeEl = el('p', 'ar-brief-privacy ar-brief-cal-notice', calState?.notice || '');
+      calNoticeEl.setAttribute?.('role', 'status');
+      calNoticeEl.setAttribute?.('aria-live', 'polite');
+      calNoticeEl.style.margin = calState?.notice ? '0 0 8px' : '0';
+      calNoticeEl.style.overflowWrap = 'anywhere';
+      if (!calState?.notice) calNoticeEl.style.display = 'none';
+      const showCalNotice = text => {
+        calNoticeEl.textContent = text || '';
+        calNoticeEl.style.display = text ? 'block' : 'none';
+        calNoticeEl.style.margin = text ? '0 0 8px' : '0';
+      };
+      calBody.append(calNoticeEl);
+
+      const evSection = el('div', 'ar-brief-cal-events');
+      evSection.setAttribute?.('role', 'region');
+      evSection.setAttribute?.('aria-label', '등록한 메일 일정');
+      evSection.style.boxSizing = 'border-box';
+      evSection.style.width = '100%';
+      evSection.style.maxWidth = '100%';
+      const evHead = el('div', 'ar-brief-cal-subhead');
+      evHead.style.display = 'flex';
+      evHead.style.flexWrap = 'wrap';
+      evHead.style.alignItems = 'center';
+      evHead.style.gap = '4px 8px';
+      evHead.style.marginBottom = '6px';
+      const evHeadCnt = el('span', 'ar-brief-privacy');
+      evHeadCnt.append(num(calEvents.length + '건'));
+      evHead.append(el('strong', 'ar-brief-kicker', '등록한 메일 일정'), evHeadCnt);
+      evSection.append(evHead);
+
+      if (!calEvents.length) {
+        const emptyEv = el('p', 'ar-brief-privacy', '등록한 메일 일정이 없습니다.');
+        emptyEv.style.margin = '0 0 8px';
+        evSection.append(emptyEv);
+      } else {
+        const evUl = el('ul', 'ar-brief-cal-list');
+        evUl.style.listStyle = 'none';
+        evUl.style.margin = '0 0 8px';
+        evUl.style.padding = '0';
+        for (const ev of calEvents) {
+          const li = el('li', 'ar-brief-cal-item ar-brief-cal-event');
+          li.style.boxSizing = 'border-box';
+          li.style.width = '100%';
+          li.style.maxWidth = '100%';
+          li.style.padding = '8px 0';
+          li.style.borderTop = '1px solid rgba(127, 127, 127, 0.22)';
+
+          const kindTitle = calKindNames[ev.kind] || '일정';
+          const durPart = ev.kind === 'meeting' ? ' · 30분' : '';
+          const whenLabel = ev.time
+            ? `${kindTitle}${durPart} · ${ev.day} ${ev.time} (서울 시간)`
+            : `${kindTitle} · ${ev.day} (서울 기준 · 시각 없음)`;
+          const metaLine = el('span', 'ar-brief-privacy', whenLabel);
+          metaLine.style.display = 'block';
+          metaLine.style.overflowWrap = 'anywhere';
+          li.append(metaLine);
+
+          const subjLine = el('strong', 'ar-brief-cal-subj', ev.subject || kindTitle);
+          subjLine.style.display = 'block';
+          subjLine.style.maxWidth = '100%';
+          subjLine.style.overflowWrap = 'anywhere';
+          subjLine.style.wordBreak = 'break-word';
+          subjLine.style.margin = '2px 0 4px';
+          li.append(subjLine);
+
+          if (!ev.time) {
+            const noTimeLine = el('span', 'ar-brief-privacy ar-brief-cal-notime', '시각이 없는 일정은 이 PC의 메일 일정에만 등록됩니다.');
+            noTimeLine.style.display = 'block';
+            noTimeLine.style.margin = '0 0 4px';
+            noTimeLine.style.overflowWrap = 'anywhere';
+            li.append(noTimeLine);
+          }
+
+          const evStartMs = ev.time ? Date.parse(`${ev.day}T${ev.time}:00+09:00`) : NaN;
+          const chiefSavedKey = Number.isFinite(evStartMs) ? `${ev.id}:${evStartMs}` : '';
+          const alreadyChiefSaved = Boolean(chiefSavedKey && calState?.chiefSaved?.has(chiefSavedKey));
+
+          const actRow = el('div', 'ar-brief-cal-actions');
+          actRow.style.display = 'flex';
+          actRow.style.flexWrap = 'wrap';
+          actRow.style.alignItems = 'center';
+          actRow.style.gap = '6px';
+          actRow.style.marginTop = '4px';
+
+          if (ev.mailId) {
+            const openMailBtn = btn('원문 보기', 'ar-brief-open', ev.mailId, 'oss-ghost', calBlocked);
+            if (openMailBtn) actRow.append(openMailBtn);
+          }
+
+          const evNoticeText = calState?.eventNotices?.get(ev.id) || '';
+          const evMsgEl = el('p', 'ar-brief-privacy ar-brief-cal-evmsg', evNoticeText);
+          evMsgEl.setAttribute?.('role', 'status');
+          evMsgEl.setAttribute?.('aria-live', 'polite');
+          evMsgEl.style.margin = evNoticeText ? '6px 0 0' : '0';
+          evMsgEl.style.overflowWrap = 'anywhere';
+          if (!evNoticeText) evMsgEl.style.display = 'none';
+          const setEvMsg = text => {
+            evMsgEl.textContent = text || '';
+            evMsgEl.style.display = text ? 'block' : 'none';
+            evMsgEl.style.margin = text ? '6px 0 0' : '0';
+          };
+
+          if (ev.time && hasChiefAgenda) {
+            if (alreadyChiefSaved) {
+              actRow.append(el('span', 'ar-brief-privacy', '회사 일정 비서에 추가됨'));
+            }
+            const chiefBtn = makeActionBtn(
+              alreadyChiefSaved ? '일정 비서에서 다시 확인' : '일정 비서에서 확인',
+              'oss-ghost',
+              calBlocked,
+              async () => {
+                if (!calOps || typeof calOps.previewChief !== 'function') {
+                  setEvMsg('현재 화면에서 일정 비서 연결을 확인할 수 없습니다. 다시 조회해 주세요.');
+                  return;
+                }
+                const r = await calOps.previewChief({ session: validLocalKey, id: ev.id });
+                if (r && r.ok === false && r.message) setEvMsg(r.message);
+              }
+            );
+            if (chiefBtn) actRow.append(chiefBtn);
+          }
+
+          const confirmWrap = el('div', 'ar-brief-cal-confirm');
+          confirmWrap.style.boxSizing = 'border-box';
+          confirmWrap.style.width = '100%';
+          confirmWrap.style.maxWidth = '100%';
+          confirmWrap.style.marginTop = '6px';
+          confirmWrap.style.padding = '6px 8px';
+          confirmWrap.style.border = '1px solid rgba(127, 127, 127, 0.28)';
+          const isConfirmOpen = calState?.confirmCancelId === ev.id;
+          confirmWrap.style.display = isConfirmOpen ? 'block' : 'none';
+
+          const confirmTxt = el(
+            'p',
+            'ar-brief-privacy',
+            hasChiefAgenda
+              ? '이 메일 일정을 취소할까요? 회사 일정 비서에 추가한 일정은 따로 관리되며 메일 일정 취소와 별개입니다.'
+              : '이 메일 일정을 취소할까요?'
+          );
+          confirmTxt.style.margin = '0 0 6px';
+          confirmTxt.style.overflowWrap = 'anywhere';
+          const confirmBtns = el('div', 'ar-brief-cal-confirmbtns');
+          confirmBtns.style.display = 'flex';
+          confirmBtns.style.flexWrap = 'wrap';
+          confirmBtns.style.gap = '6px';
+
+          const cancelTrigBtn = makeActionBtn('일정 취소', 'oss-ghost', calBlocked, () => {
+            confirmWrap.style.display = 'block';
+            calOps?.setCancelConfirm?.(ev.id);
+          });
+          if (cancelTrigBtn) actRow.append(cancelTrigBtn);
+
+          const doCancelBtn = makeActionBtn('일정 취소 확인', 'oss-ghost ar-brief-danger', calBlocked, async () => {
+            if (!calOps || typeof calOps.cancelEvent !== 'function') {
+              setEvMsg('일정 취소 요청을 처리할 수 없습니다. 보고를 다시 조회해 주세요.');
+              return;
+            }
+            const r = await calOps.cancelEvent({ session: validLocalKey, id: ev.id });
+            if (r && r.ok === false && r.message) setEvMsg(r.message);
+          });
+          const keepEvBtn = makeActionBtn('유지', 'oss-ghost', calBlocked, () => {
+            confirmWrap.style.display = 'none';
+            calOps?.setCancelConfirm?.('');
+          });
+          if (doCancelBtn) confirmBtns.append(doCancelBtn);
+          if (keepEvBtn) confirmBtns.append(keepEvBtn);
+          confirmWrap.append(confirmTxt, confirmBtns);
+
+          li.append(actRow, confirmWrap);
+
+          const activePv = hasChiefAgenda && ev.time && calState?.chiefPreview &&
+            calState.chiefPreview.eventId === ev.id &&
+            calState.chiefPreview.localKey === validLocalKey &&
+            calState.chiefPreview.day === ev.day &&
+            calState.chiefPreview.time === ev.time &&
+            calState.chiefPreview.kind === ev.kind
+            ? calState.chiefPreview
+            : null;
+          if (activePv) {
+            const pvBox = el('div', 'ar-brief-cal-chiefpreview');
+            pvBox.setAttribute?.('role', 'region');
+            pvBox.setAttribute?.('aria-label', '회사 일정 비서 추가 확인');
+            pvBox.style.boxSizing = 'border-box';
+            pvBox.style.width = '100%';
+            pvBox.style.maxWidth = '100%';
+            pvBox.style.marginTop = '6px';
+            pvBox.style.padding = '8px 10px';
+            pvBox.style.border = '1px solid rgba(127, 127, 127, 0.28)';
+
+            const pvTitleLine = el(
+              'p',
+              'ar-brief-privacy',
+              `전달 제목: ${activePv.title} (메일 제목·본문·주소는 보내지 않고 종류 제목만 전달합니다)`
+            );
+            pvTitleLine.style.margin = '0 0 4px';
+            pvTitleLine.style.overflowWrap = 'anywhere';
+
+            const pvTimeLine = el(
+              'p',
+              'ar-brief-privacy',
+              `서울 일시 및 길이: ${activePv.day} ${activePv.time} (서울 시간 · 30분)`
+            );
+            pvTimeLine.style.margin = '0 0 4px';
+            pvTimeLine.style.overflowWrap = 'anywhere';
+
+            const pvPolicyLine = el(
+              'p',
+              'ar-brief-privacy',
+              '회사 일정은 일정 비서에서 따로 관리되며 메일 일정 취소와 별개입니다. 구글 등 외부 캘린더로 전송하지 않습니다.'
+            );
+            pvPolicyLine.style.margin = '0 0 6px';
+            pvPolicyLine.style.overflowWrap = 'anywhere';
+
+            const pvBtnRow = el('div', 'ar-brief-cal-pvbtns');
+            pvBtnRow.style.display = 'flex';
+            pvBtnRow.style.flexWrap = 'wrap';
+            pvBtnRow.style.gap = '6px';
+            const confirmChiefBtn = makeActionBtn('회사 일정에 추가 확정', 'oss-ghost ar-brief-accent', calBlocked, async () => {
+              if (!calOps || typeof calOps.saveChief !== 'function') {
+                setEvMsg('회사 일정 저장을 진행할 수 없습니다. 다시 확인해 주세요.');
+                return;
+              }
+              const r = await calOps.saveChief({ session: validLocalKey, id: ev.id });
+              if (r && r.message) setEvMsg(r.message);
+            });
+            const closePvBtn = makeActionBtn('닫기', 'oss-ghost', calBlocked, () => {
+              pvBox.style.display = 'none';
+              calOps?.clearChiefPreview?.(ev.id);
+            });
+            if (confirmChiefBtn) pvBtnRow.append(confirmChiefBtn);
+            if (closePvBtn) pvBtnRow.append(closePvBtn);
+
+            pvBox.append(pvTitleLine, pvTimeLine, pvPolicyLine, pvBtnRow);
+            li.append(pvBox);
+          }
+
+          li.append(evMsgEl);
+          evUl.append(li);
+        }
+        evSection.append(evUl);
+      }
+      calBody.append(evSection);
+
+      const propSection = el('div', 'ar-brief-cal-proposals');
+      propSection.setAttribute?.('role', 'region');
+      propSection.setAttribute?.('aria-label', '일정 제안');
+      propSection.style.boxSizing = 'border-box';
+      propSection.style.width = '100%';
+      propSection.style.maxWidth = '100%';
+      propSection.style.paddingTop = '8px';
+      propSection.style.borderTop = '1px solid rgba(127, 127, 127, 0.28)';
+      const propHead = el('div', 'ar-brief-cal-subhead');
+      propHead.style.display = 'flex';
+      propHead.style.flexWrap = 'wrap';
+      propHead.style.alignItems = 'center';
+      propHead.style.gap = '4px 8px';
+      propHead.style.marginBottom = '6px';
+      const propHeadCnt = el('span', 'ar-brief-privacy');
+      propHeadCnt.append(num(calProposals.length + '건'));
+      propHead.append(el('strong', 'ar-brief-kicker', '일정 제안'), propHeadCnt);
+      propSection.append(propHead);
+
+      if (!calProposals.length) {
+        const emptyProp = el('p', 'ar-brief-privacy', '확인할 메일 일정 제안이 없습니다.');
+        emptyProp.style.margin = '0';
+        propSection.append(emptyProp);
+      } else {
+        const propUl = el('ul', 'ar-brief-cal-list');
+        propUl.style.listStyle = 'none';
+        propUl.style.margin = '0';
+        propUl.style.padding = '0';
+        for (const prop of calProposals) {
+          const li = el('li', 'ar-brief-cal-item ar-brief-cal-proposal');
+          li.style.boxSizing = 'border-box';
+          li.style.width = '100%';
+          li.style.maxWidth = '100%';
+          li.style.padding = '8px 0';
+          li.style.borderTop = '1px solid rgba(127, 127, 127, 0.22)';
+
+          const draftKey = `__cal_prop__:${validLocalKey}:${prop.id}`;
+          if (calState?.clearedProps?.has(prop.id)) {
+            draftMap?.delete(draftKey);
+            calState.clearedProps.delete(prop.id);
+          }
+          const savedEdit = draftMap?.get(draftKey);
+          const initDay = savedEdit && typeof savedEdit.day === 'string' ? savedEdit.day : prop.day;
+          const initTime = savedEdit && typeof savedEdit.time === 'string' ? savedEdit.time : prop.time;
+
+          const kindTitle = calKindNames[prop.kind] || '일정';
+          const kindBadgeText = prop.kind === 'meeting'
+            ? '미팅 · 30분 · 서울 시간'
+            : `${kindTitle} · 서울 시간`;
+          const sugWhen = prop.day
+            ? (prop.time
+              ? `제안 일시 ${prop.day} ${prop.time}`
+              : (prop.kind === 'meeting' ? `제안 날짜 ${prop.day} (시작 시각 입력 필요)` : `제안 날짜 ${prop.day} (시각 생략 가능)`))
+            : (prop.kind === 'meeting' ? '날짜·시각 입력 필요' : '날짜 입력 필요 (시각 생략 가능)');
+          const topMeta = el('span', 'ar-brief-privacy', `${kindBadgeText} · ${sugWhen}`);
+          topMeta.style.display = 'block';
+          topMeta.style.overflowWrap = 'anywhere';
+          li.append(topMeta);
+
+          const matchedItem = itemById.get(prop.mailId);
+          const mailTitle = matchedItem && typeof (matchedItem.subject ?? matchedItem.title) === 'string'
+            ? String(matchedItem.subject ?? matchedItem.title).trim()
+            : '';
+          if (mailTitle) {
+            const mailSubjEl = el('strong', 'ar-brief-cal-mailsubj', mailTitle);
+            mailSubjEl.style.display = 'block';
+            mailSubjEl.style.maxWidth = '100%';
+            mailSubjEl.style.overflowWrap = 'anywhere';
+            mailSubjEl.style.wordBreak = 'break-word';
+            mailSubjEl.style.margin = '2px 0';
+            li.append(mailSubjEl);
+          }
+
+          const reasonLine = el('p', 'ar-brief-privacy ar-brief-cal-reason');
+          reasonLine.style.margin = '2px 0 6px';
+          reasonLine.style.maxWidth = '100%';
+          reasonLine.style.overflowWrap = 'anywhere';
+          reasonLine.style.wordBreak = 'break-word';
+          reasonLine.append(
+            el('span', 'ar-brief-kicker', '근거 '),
+            el('span', 'ar-brief-cal-reasontext', prop.reason)
+          );
+          li.append(reasonLine);
+
+          const fieldRow = el('div', 'ar-brief-cal-fields');
+          fieldRow.style.display = 'flex';
+          fieldRow.style.flexWrap = 'wrap';
+          fieldRow.style.alignItems = 'flex-end';
+          fieldRow.style.gap = '6px 10px';
+          fieldRow.style.maxWidth = '100%';
+
+          const dayId = `ar-cal-day-${prop.id}`;
+          const dayLabel = el('label', 'ar-brief-cal-label');
+          dayLabel.htmlFor = dayId;
+          dayLabel.setAttribute?.('for', dayId);
+          dayLabel.style.display = 'flex';
+          dayLabel.style.flexDirection = 'column';
+          dayLabel.style.gap = '2px';
+          dayLabel.style.minWidth = '0';
+          dayLabel.style.maxWidth = '100%';
+          dayLabel.append(el('span', 'ar-brief-privacy', '날짜 (서울 기준)'));
+
+          const dayInput = el('input', 'oss-input ar-brief-cal-day');
+          dayInput.type = 'date';
+          dayInput.setAttribute?.('type', 'date');
+          dayInput.id = dayId;
+          dayInput.setAttribute?.('id', dayId);
+          dayInput.value = initDay;
+          if (initDay) dayInput.setAttribute?.('value', initDay);
+          dayInput.setAttribute?.('aria-label', `${kindTitle} 날짜`);
+          dayInput.style.boxSizing = 'border-box';
+          dayInput.style.maxWidth = '100%';
+          dayInput.style.minWidth = '0';
+          if (calBlocked) {
+            dayInput.disabled = true;
+            dayInput.setAttribute?.('disabled', '');
+          }
+          dayLabel.append(dayInput);
+
+          const timeId = `ar-cal-time-${prop.id}`;
+          const timeLabel = el('label', 'ar-brief-cal-label');
+          timeLabel.htmlFor = timeId;
+          timeLabel.setAttribute?.('for', timeId);
+          timeLabel.style.display = 'flex';
+          timeLabel.style.flexDirection = 'column';
+          timeLabel.style.gap = '2px';
+          timeLabel.style.minWidth = '0';
+          timeLabel.style.maxWidth = '100%';
+          timeLabel.append(
+            el(
+              'span',
+              'ar-brief-privacy',
+              prop.kind === 'meeting' ? '시각 (서울 시간 · 30분)' : '시각 (서울 시간 · 생략 가능)'
+            )
+          );
+
+          const timeInput = el('input', 'oss-input ar-brief-cal-time');
+          timeInput.type = 'time';
+          timeInput.setAttribute?.('type', 'time');
+          timeInput.id = timeId;
+          timeInput.setAttribute?.('id', timeId);
+          timeInput.value = initTime;
+          if (initTime) timeInput.setAttribute?.('value', initTime);
+          timeInput.setAttribute?.('aria-label', prop.kind === 'meeting' ? `${kindTitle} 시각` : `${kindTitle} 시각 (선택)`);
+          timeInput.style.boxSizing = 'border-box';
+          timeInput.style.maxWidth = '100%';
+          timeInput.style.minWidth = '0';
+          if (calBlocked) {
+            timeInput.disabled = true;
+            timeInput.setAttribute?.('disabled', '');
+          }
+          timeLabel.append(timeInput);
+
+          const savedPropErr = calState?.propErrors?.get(prop.id) || '';
+          const propErrEl = el('p', 'ar-brief-privacy ar-brief-cal-properr', savedPropErr);
+          propErrEl.setAttribute?.('role', 'status');
+          propErrEl.setAttribute?.('aria-live', 'polite');
+          propErrEl.style.margin = savedPropErr ? '6px 0 0' : '0';
+          propErrEl.style.overflowWrap = 'anywhere';
+          if (!savedPropErr) propErrEl.style.display = 'none';
+          const setPropErr = text => {
+            propErrEl.textContent = text || '';
+            propErrEl.style.display = text ? 'block' : 'none';
+            propErrEl.style.margin = text ? '6px 0 0' : '0';
+          };
+
+          const syncDraftInputs = e => {
+            if (e && (e.isComposing || e.keyCode === 229)) return;
+            const prevDraft = draftMap?.get(draftKey);
+            const keepTime = prevDraft && typeof prevDraft.time === 'string' ? prevDraft.time : initTime;
+            draftMap?.set(draftKey, {
+              day: readInpVal(dayInput),
+              time: timeInput?.validity?.badInput ? keepTime : readInpVal(timeInput),
+            });
+          };
+          const preventAutoEnter = e => {
+            if (!e || e.isComposing || e.keyCode === 229) return;
+            if (e.key === 'Enter') e.preventDefault?.();
+          };
+          dayInput.addEventListener?.('input', syncDraftInputs);
+          dayInput.addEventListener?.('change', syncDraftInputs);
+          dayInput.addEventListener?.('keydown', preventAutoEnter);
+          timeInput.addEventListener?.('input', syncDraftInputs);
+          timeInput.addEventListener?.('change', syncDraftInputs);
+          timeInput.addEventListener?.('keydown', preventAutoEnter);
+
+          fieldRow.append(dayLabel, timeLabel);
+          if (prop.kind !== 'meeting' && !calBlocked) {
+            const clearTimeBtn = makeActionBtn('시각 비우기', 'oss-ghost', false, () => {
+              timeInput.value = '';
+              timeInput.setAttribute?.('value', '');
+              if (timeInput.validity && typeof timeInput.validity === 'object' && timeInput.validity.badInput) {
+                try { timeInput.validity.badInput = false; } catch {}
+              }
+              draftMap?.set(draftKey, { day: readInpVal(dayInput), time: '' });
+              setPropErr('');
+              calOps?.setPropError?.(prop.id, '');
+              calState?.propErrors?.delete?.(prop.id);
+            });
+            if (clearTimeBtn) fieldRow.append(clearTimeBtn);
+          }
+          li.append(fieldRow);
+
+          const btnRow = el('div', 'ar-brief-cal-actions');
+          btnRow.style.display = 'flex';
+          btnRow.style.flexWrap = 'wrap';
+          btnRow.style.alignItems = 'center';
+          btnRow.style.gap = '6px';
+          btnRow.style.marginTop = '6px';
+
+          const openOrigBtn = btn('원문 보기', 'ar-brief-open', prop.mailId, 'oss-ghost', calBlocked);
+          if (openOrigBtn) btnRow.append(openOrigBtn);
+
+          const regBtn = makeActionBtn('메일 일정에 등록', 'oss-ghost ar-brief-accent', calBlocked, async () => {
+            const curDay = readInpVal(dayInput);
+            const badTimeInput = Boolean(timeInput?.validity?.badInput);
+            const curTime = readInpVal(timeInput);
+            const prevDraft = draftMap?.get(draftKey);
+            const keepTime = prevDraft && typeof prevDraft.time === 'string' ? prevDraft.time : initTime;
+            draftMap?.set(draftKey, { day: curDay, time: badTimeInput ? keepTime : curTime });
+            if (dayInput?.validity?.badInput || !isValidCalDay(curDay)) {
+              const msg = '유효한 날짜(YYYY-MM-DD)를 입력해 주세요.';
+              setPropErr(msg);
+              calOps?.setPropError?.(prop.id, msg);
+              return;
+            }
+            if (badTimeInput) {
+              const msg = prop.kind === 'meeting'
+                ? '시각 형식이 올바르지 않습니다. 서울 기준 시각(HH:mm)을 입력해 주세요.'
+                : '시각은 HH:mm 형식으로 입력하거나 비워 두세요.';
+              setPropErr(msg);
+              calOps?.setPropError?.(prop.id, msg);
+              return;
+            }
+            if (prop.kind === 'meeting' && !curTime) {
+              const msg = '미팅 일정은 서울 기준 시작 시각(HH:mm)을 입력해 주세요.';
+              setPropErr(msg);
+              calOps?.setPropError?.(prop.id, msg);
+              return;
+            }
+            if (curTime !== '' && !calTimeRe.test(curTime)) {
+              const msg = prop.kind === 'meeting'
+                ? '시각 형식이 올바르지 않습니다. 서울 기준 시각(HH:mm)을 입력해 주세요.'
+                : '시각은 HH:mm 형식으로 입력하거나 비워 두세요.';
+              setPropErr(msg);
+              calOps?.setPropError?.(prop.id, msg);
+              return;
+            }
+            const dupExisting = calEvents.some(ev => {
+              if (ev.id === prop.id) return true;
+              if (curTime !== '' && ev.day === curDay && ev.time === curTime) return true;
+              if (curTime === '' && ev.time === '' && ev.day === curDay && ev.kind === prop.kind && (!ev.mailId || ev.mailId === prop.mailId)) return true;
+              return false;
+            });
+            if (dupExisting) {
+              const msg = '이미 같은 조건으로 등록된 메일 일정이 있습니다.';
+              setPropErr(msg);
+              calOps?.setPropError?.(prop.id, msg);
+              return;
+            }
+            const seoulOffsetMs = 9 * 60 * 60 * 1000;
+            const toSeoulStartMs = (dayStr, timeStr) => {
+              const [y, m, d] = dayStr.split('-').map(Number);
+              const [hh, mm] = timeStr.split(':').map(Number);
+              return Date.UTC(y, m - 1, d, hh, mm) - seoulOffsetMs;
+            };
+            const nowMs = Date.now();
+            const seoulToday = new Date(nowMs + seoulOffsetMs).toISOString().slice(0, 10);
+            if (curDay < seoulToday) {
+              const msg = '서울 기준 오늘보다 이전 날짜는 등록할 수 없습니다. 오늘 이후 날짜를 입력해 주세요.';
+              setPropErr(msg);
+              calOps?.setPropError?.(prop.id, msg);
+              return;
+            }
+            if (curTime !== '') {
+              const targetStartMs = toSeoulStartMs(curDay, curTime);
+              if (targetStartMs <= nowMs) {
+                const msg = '서울 기준 이미 지난 시각은 등록할 수 없습니다. 현재 시각 이후로 입력해 주세요.';
+                setPropErr(msg);
+                calOps?.setPropError?.(prop.id, msg);
+                return;
+              }
+              const minGapMs = 30 * 60 * 1000;
+              const conflictEv = calEvents.find(ev => {
+                if (!ev || ev.id === prop.id) return false;
+                const evDay = typeof ev.day === 'string' ? ev.day.trim() : '';
+                const evTime = typeof ev.time === 'string' ? ev.time.trim() : '';
+                if (!isValidCalDay(evDay) || !calTimeRe.test(evTime)) return false;
+                return Math.abs(targetStartMs - toSeoulStartMs(evDay, evTime)) < minGapMs;
+              });
+              if (conflictEv) {
+                const evDay = conflictEv.day.trim();
+                const evTime = conflictEv.time.trim();
+                const conflictAt = evDay === curDay ? evTime : `${evDay} ${evTime}`;
+                const msg = targetStartMs === toSeoulStartMs(evDay, evTime)
+                  ? '이미 같은 조건으로 등록된 메일 일정이 있습니다.'
+                  : `기존 일정(${conflictAt})과 시작 시각 차이가 30분 미만이라 시간이 겹칩니다. 30분 이상 간격을 두고 입력해 주세요.`;
+                setPropErr(msg);
+                calOps?.setPropError?.(prop.id, msg);
+                return;
+              }
+            }
+            setPropErr('');
+            calOps?.setPropError?.(prop.id, '');
+            if (!calOps || typeof calOps.registerEvent !== 'function') {
+              const msg = '일정 등록 기능을 연결할 수 없습니다. 메일 보고를 다시 조회해 주세요.';
+              setPropErr(msg);
+              showCalNotice(msg);
+              return;
+            }
+            const r = await calOps.registerEvent({
+              session: validLocalKey,
+              id: prop.id,
+              day: curDay,
+              time: curTime,
+            });
+            if (r && r.ok === false && r.message) {
+              setPropErr(r.message);
+            }
+          });
+          if (regBtn) btnRow.append(regBtn);
+
+          li.append(btnRow, propErrEl);
+          propUl.append(li);
+        }
+        propSection.append(propUl);
+      }
+      calBody.append(propSection);
+      calBox.append(calBody);
+      sec.append(calBox);
+    }
+  }
   const rawAgenda = rep.agenda;
   const agendaDay = rawAgenda && typeof rawAgenda === 'object' && !Array.isArray(rawAgenda) && typeof rawAgenda.day === 'string'
     ? rawAgenda.day.trim()
@@ -1489,11 +2991,169 @@ export function mailBriefParts(K, sc) {
     );
     weekNote.style.margin = '6px 0 0';
     weekBox.append(weekSum, weekDl, weekNote);
+    const rawEval = rep && typeof rep.evaluation === 'object' && rep.evaluation && !Array.isArray(rep.evaluation) ? rep.evaluation : null;
+    if (rawEval) {
+      const toCnt = v => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : 0);
+      const validMin = v => typeof v === 'number' && Number.isSafeInteger(v) && v >= 1 && v <= 1440;
+      const evalBox = el('div', 'ar-brief-eval'), evalDl = el('dl', 'ar-brief-eval-stats');
+      if (evalBox.style) Object.assign(evalBox.style, { marginTop: '10px', paddingTop: '10px', borderTop: '1px solid rgba(128,128,128,0.25)' });
+      if (evalDl.style) Object.assign(evalDl.style, { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(108px, 1fr))', gap: '8px', margin: '6px 0 0' });
+      const addStat = (label, cnt) => {
+        const cell = el('div', 'ar-brief-eval-stat'), dd = el('dd', '');
+        dd.append(num(cnt + '건'));
+        cell.append(el('dt', '', label), dd);
+        evalDl.append(cell);
+      };
+      if (rep.partial || rawEval.partial) {
+        const pMsg = el('p', 'ar-brief-privacy', '일부 메일만 확인된 불완전한 보고이므로 보완·교정 집계와 소요 시간 비교는 표시하지 않습니다.');
+        if (pMsg.style) pMsg.style.margin = '0';
+        addStat('읽기 누락', toCnt(rawEval.unread));
+        evalBox.append(pMsg, evalDl);
+      } else {
+        for (const [lbl, cnt] of [['보완한 누락', toCnt(rawEval.missed)], ['그 밖의 교정', toCnt(rawEval.corrected)], ['읽기 누락', toCnt(rawEval.unread)]]) addStat(lbl, cnt);
+        evalBox.append(evalDl);
+        const advice = typeof rawEval.advice === 'string' ? rawEval.advice.trim() : '';
+        if (advice) {
+          const advP = el('p', 'ar-brief-privacy', `추천: ${advice}`);
+          if (advP.style) Object.assign(advP.style, { margin: '6px 0 0', overflowWrap: 'anywhere' });
+          evalBox.append(advP);
+        }
+        const savedM = validMin(rawEval.manual) ? rawEval.manual : null, savedA = validMin(rawEval.assisted) ? rawEval.assisted : null;
+        const cmpText = savedM !== null && savedA !== null
+          ? (savedM > savedA ? `실측 비교: 수동 ${savedM}분 → 솔리오 사용 ${savedA}분 (${savedM - savedA}분 단축)`
+            : savedA > savedM ? `실측 비교: 수동 ${savedM}분 → 솔리오 사용 ${savedA}분 (${savedA - savedM}분 늘어남)`
+            : `실측 비교: 수동 ${savedM}분 · 솔리오 사용 ${savedA}분 (차이 0분)`)
+          : '같은 범위(최근 7일 대화, 치프 할 일 제외)의 수동 및 솔리오 사용 실측 시간을 1~1440분 정수로 입력해 비교할 수 있습니다.';
+        const cmpP = el('p', 'ar-brief-privacy', cmpText);
+        if (cmpP.style) Object.assign(cmpP.style, { margin: '6px 0 0', overflowWrap: 'anywhere' });
+        const localKey = typeof rep.localKey === 'string' && /^[0-9a-f]{64}$/.test(rep.localKey) ? rep.localKey : '';
+        const mSig = `${localKey}:${savedM ?? ''}:${savedA ?? ''}`;
+        let mMem = weekHolder._measureMem;
+        if (!mMem || mMem.sig !== mSig) {
+          mMem = { sig: mSig, m: savedM !== null ? String(savedM) : '', a: savedA !== null ? String(savedA) : '' };
+          try { Object.defineProperty(weekHolder, '_measureMem', { value: mMem, configurable: true, writable: true }); } catch {}
+        }
+        const idSuf = localKey ? localKey.slice(0, 10) : 'none';
+        const mkIn = (lbl, fid, val) => {
+          const w = el('label', ''), inp = el('input', 'oss-input');
+          w.htmlFor = fid; w.setAttribute?.('for', fid);
+          if (w.style) Object.assign(w.style, { display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' });
+          Object.assign(inp, { id: fid, type: 'number', inputMode: 'numeric', min: '1', max: '1440', step: '1', value: val, disabled: busy || !localKey });
+          if (inp.style) inp.style.width = '84px';
+          w.append(el('span', '', lbl), inp);
+          return [w, inp];
+        };
+        const [mWrap, mIn] = mkIn('수동 실측 (분)', `ar-brief-man-${idSuf}`, mMem.m);
+        const [aWrap, aIn] = mkIn('솔리오 사용 실측 (분)', `ar-brief-ast-${idSuf}`, mMem.a);
+        let curMark = '__ar_m_arg__';
+        const saveBtn = btn('실측 저장', 'ar-brief-measure', curMark, 'oss-ghost ar-brief-accent', busy || !localKey);
+        const argAttr = (saveBtn.attributes && Array.from(saveBtn.attributes).find(a => a.value === curMark)?.name) || '';
+        const sync = () => {
+          mMem.m = mIn.value; mMem.a = aIn.value;
+          const next = `${localKey}|${mIn.validity?.badInput ? '!' : String(mIn.value ?? '').trim()}|${aIn.validity?.badInput ? '!' : String(aIn.value ?? '').trim()}`;
+          if (argAttr) saveBtn.setAttribute?.(argAttr, next);
+          else {
+            if (saveBtn.dataset) for (const k of Object.keys(saveBtn.dataset)) if (saveBtn.dataset[k] === curMark) saveBtn.dataset[k] = next;
+            saveBtn.setAttribute?.('data-arg', next);
+          }
+          curMark = next;
+        };
+        sync();
+        for (const inp of [mIn, aIn]) {
+          inp.addEventListener?.('input', e => { if (!e?.isComposing) sync(); });
+          inp.addEventListener?.('compositionend', sync);
+          inp.addEventListener?.('change', sync);
+          inp.addEventListener?.('keydown', e => { if (!e?.isComposing && e?.keyCode !== 229 && e?.key === 'Enter') { e.preventDefault?.(); sync(); if (!saveBtn.disabled) saveBtn.click?.(); } });
+        }
+        saveBtn.addEventListener?.('click', sync, true);
+        const clrBtn = btn('실측 지우기', 'ar-brief-measure-clear', localKey, 'oss-ghost', busy || !localKey || (rawEval.manual == null && rawEval.assisted == null));
+        const formRow = el('div', 'ar-brief-measure-row');
+        if (formRow.style) Object.assign(formRow.style, { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', marginTop: '8px' });
+        formRow.append(mWrap, aWrap, saveBtn, clrBtn);
+        evalBox.append(cmpP, formRow);
+      }
+      weekBox.append(evalBox);
+    }
     sec.append(weekBox);
   } else {
     weekMem.key = '';
     weekMem.open = false;
     weekMem.el = null;
+    const rawEval = rep && typeof rep.evaluation === 'object' && rep.evaluation && !Array.isArray(rep.evaluation) ? rep.evaluation : null;
+    if (rawEval && (rep.partial || rawEval.partial)) {
+      const unread = typeof rawEval.unread === 'number' && Number.isSafeInteger(rawEval.unread) && rawEval.unread >= 0 ? rawEval.unread : 0;
+      const pBox = el('div', 'ar-brief-eval is-partial'), pDl = el('dl', 'ar-brief-eval-stats'), cell = el('div', 'ar-brief-eval-stat'), dd = el('dd', '');
+      if (pBox.style) Object.assign(pBox.style, { marginTop: '8px', padding: '10px 12px', border: '1px solid rgba(128,128,128,0.25)' });
+      if (pDl.style) pDl.style.margin = '6px 0 0';
+      dd.append(num(unread + '건'));
+      cell.append(el('dt', '', '읽기 누락'), dd);
+      pDl.append(cell);
+      pBox.append(el('p', 'ar-brief-estline', '일부 메일만 확인된 불완전한 보고이므로 보완·교정 집계와 소요 시간 비교는 표시하지 않습니다.'), pDl);
+      sec.append(pBox);
+    }
+  }
+
+  const rawContacts = Array.isArray(rep?.contacts) ? rep.contacts : [];
+  if (rawContacts.length) {
+    const itemById = new Map();
+    for (const it of (Array.isArray(items) ? items : (Array.isArray(rep?.items) ? rep.items : []))) {
+      const id = it && typeof it === 'object' && !isTestMail(it) ? String(it.id ?? '').trim() : '';
+      if (id && !itemById.has(id)) itemById.set(id, it);
+    }
+    const contactGroups = [], usedIds = new Set(), usedParties = new Set();
+    for (const entry of rawContacts) {
+      const party = entry && typeof entry === 'object' && typeof entry.party === 'string' ? entry.party.trim() : '';
+      if (!party || usedParties.has(party) || !Array.isArray(entry.ids)) continue;
+      const rows = [], localIds = new Set();
+      for (const rawId of entry.ids) {
+        const id = String(rawId ?? '').trim();
+        if (!id || localIds.has(id) || usedIds.has(id) || !itemById.has(id)) continue;
+        localIds.add(id);
+        rows.push(itemById.get(id));
+      }
+      if (rows.length >= 2) {
+        usedParties.add(party);
+        for (const id of localIds) usedIds.add(id);
+        contactGroups.push([party, rows]);
+      }
+    }
+    if (contactGroups.length) {
+      const cKey = contactGroups.map(([p, rs]) => `${p}:${rs.map(r => String(r.id)).join(',')}`).join('|');
+      let cMem = weekHolder._contactMem;
+      if (!cMem) { cMem = { key: '', open: false }; try { Object.defineProperty(weekHolder, '_contactMem', { value: cMem, configurable: true }); } catch {} }
+      if (cMem.key !== cKey) { cMem.key = cKey; cMem.open = false; }
+      const cBox = el('details', 'ar-brief-contacts'), cSum = el('summary', 'ar-brief-week-sum');
+      if (cBox.style) Object.assign(cBox.style, { marginTop: '8px', paddingTop: '8px', borderTop: '1px solid rgba(128,128,128,0.25)' });
+      if (cMem.open) { cBox.open = true; cBox.setAttribute?.('open', ''); }
+      cBox.addEventListener?.('toggle', () => { cMem.open = Boolean(typeof cBox.open === 'boolean' ? cBox.open : cBox.hasAttribute?.('open')); });
+      cSum.append(el('span', '', '고객별 대화'));
+      cBox.append(cSum);
+      for (const [party, rows] of contactGroups) {
+        const grp = el('div', 'ar-brief-contact-group'), head = el('strong', 'ar-brief-gname', party), ul = el('ul', 'ar-brief-contact-list');
+        if (grp.style) Object.assign(grp.style, { marginTop: '8px', paddingTop: '6px', borderTop: '1px solid rgba(128,128,128,0.18)' });
+        if (head.style) Object.assign(head.style, { display: 'block', overflowWrap: 'anywhere' });
+        if (ul.style) Object.assign(ul.style, { listStyle: 'none', margin: '6px 0 0', padding: '0' });
+        for (const it of rows) {
+          const itemId = String(it.id).trim(), rawD = it.date ?? it.receivedAt ?? it.sentAt ?? it.at ?? it.when ?? it.time ?? '';
+          const fmtYmd = dt => Number.isFinite(dt.getTime()) ? `${String(dt.getFullYear()).padStart(4, '0')}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}` : '';
+          const ds = rawD instanceof Date ? fmtYmd(rawD) : typeof rawD === 'number' ? (Number.isFinite(rawD) ? fmtYmd(new Date(rawD)) : '') : String(rawD).trim();
+          const dm = /^([0-9]{4})[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12][0-9]|3[01])[.]?$/.exec(ds);
+          const dateTxt = (dm ? `${dm[1]}-${dm[2].padStart(2, '0')}-${dm[3].padStart(2, '0')}` : /[0-9]{4}/.test(ds) && /[0-9]{1,2}:[0-9]{2}/.test(ds) ? (fmtYmd(new Date(ds)) || ds) : ds) || '날짜 미상';
+          const subj = String(it.subject ?? it.title ?? '').replace(/[ \t\r\n]+/g, ' ').trim() || '(제목 없음)';
+          const stat = String(it.status ?? it.state ?? '').replace(/[ \t\r\n]+/g, ' ').trim() || '확인';
+          const isCur = !sc.briefFilter && String(sc.briefId ?? '') === itemId, li = el('li', '');
+          if (li.style) li.style.marginTop = '4px';
+          const jBtn = btn(`${dateTxt} · ${subj} · ${stat}`, 'ar-brief-contact', itemId, 'oss-ghost' + (isCur ? ' ar-brief-accent' : ''), busy);
+          if (isCur) jBtn.setAttribute?.('aria-current', 'true');
+          if (jBtn.style) Object.assign(jBtn.style, { display: 'block', width: '100%', maxWidth: '100%', height: 'auto', minHeight: '34px', paddingTop: '6px', paddingBottom: '6px', lineHeight: '1.4', textAlign: 'left', whiteSpace: 'normal', overflowWrap: 'anywhere' });
+          li.append(jBtn);
+          ul.append(li);
+        }
+        grp.append(head, ul);
+        cBox.append(grp);
+      }
+      sec.append(cBox);
+    }
   }
 
   /* 원문 확인 또는 구버전 미리보기 기반 요약 및 일부 조회 안내 */
@@ -1816,38 +3476,46 @@ export function mailBriefParts(K, sc) {
       && !isHoldItem(active)
     ) {
       const draftLabel = active.chase === true || curFilter === '후속 연락' ? '후속 연락 초안' : '답장 초안';
+      const suggestionDraftId = String(active.id || JSON.stringify([active.date ?? '', active.party ?? '', active.subject ?? '']));
       const draftBox = el('div', 'ar-brief-suggest');
       draftBox.style.width = '100%';
       draftBox.style.maxWidth = '42rem';
       draftBox.style.boxSizing = 'border-box';
       draftBox.append(el('strong', 'ar-brief-kicker', draftLabel));
-      const draftArea = el('textarea', 'fx-in ar-brief-suggest-in');
-      draftArea.readOnly = true;
-      draftArea.setAttribute('readonly', '');
-      draftArea.setAttribute('aria-label', draftLabel);
-      draftArea.rows = Math.min(10, Math.max(4, suggestionText.split('\n').length));
-      draftArea.wrap = 'soft';
-      draftArea.style.display = 'block';
-      draftArea.style.width = '100%';
-      draftArea.style.maxWidth = '100%';
-      draftArea.style.height = 'auto';
-      draftArea.style.minHeight = '6.5rem';
-      draftArea.style.boxSizing = 'border-box';
-      draftArea.style.marginTop = '6px';
-      draftArea.style.whiteSpace = 'pre-wrap';
-      draftArea.style.overflowWrap = 'anywhere';
-      draftArea.style.font = 'inherit';
-      draftArea.style.lineHeight = '1.5';
-      draftArea.style.padding = '10px 12px';
-      draftArea.style.resize = 'vertical';
-      draftArea.value = suggestionText;
-      draftArea.addEventListener('focus', () => {
-        if (typeof draftArea.select === 'function') draftArea.select();
-      });
-      draftBox.append(
-        draftArea,
-        el('p', 'ar-brief-privacy', '이 컴퓨터에서 작성한 초안입니다. 원문을 확인한 뒤 직접 보내세요.')
-      );
+      if (findBriefNote('suggestion', suggestionDraftId)) {
+        draftBox.append(
+          makeEditableDraft(draftLabel, suggestionText, 'suggestion', suggestionDraftId),
+          el('p', 'ar-brief-privacy', '이 컴퓨터에서 작성한 초안입니다. 원문을 확인한 뒤 직접 보내세요.')
+        );
+      } else {
+        const draftArea = el('textarea', 'fx-in ar-brief-suggest-in');
+        draftArea.readOnly = true;
+        draftArea.setAttribute('readonly', '');
+        draftArea.setAttribute('aria-label', draftLabel);
+        draftArea.rows = Math.min(10, Math.max(4, suggestionText.split('\n').length));
+        draftArea.wrap = 'soft';
+        draftArea.style.display = 'block';
+        draftArea.style.width = '100%';
+        draftArea.style.maxWidth = '100%';
+        draftArea.style.height = 'auto';
+        draftArea.style.minHeight = '6.5rem';
+        draftArea.style.boxSizing = 'border-box';
+        draftArea.style.marginTop = '6px';
+        draftArea.style.whiteSpace = 'pre-wrap';
+        draftArea.style.overflowWrap = 'anywhere';
+        draftArea.style.font = 'inherit';
+        draftArea.style.lineHeight = '1.5';
+        draftArea.style.padding = '10px 12px';
+        draftArea.style.resize = 'vertical';
+        draftArea.value = suggestionText;
+        draftArea.addEventListener('focus', () => {
+          if (typeof draftArea.select === 'function') draftArea.select();
+        });
+        draftBox.append(
+          draftArea,
+          el('p', 'ar-brief-privacy', '이 컴퓨터에서 작성한 초안입니다. 원문을 확인한 뒤 직접 보내세요.')
+        );
+      }
       detail.append(draftBox);
     }
 
@@ -2416,6 +4084,140 @@ export function mailBriefParts(K, sc) {
           !dateIn.disabled ? ok(dateIn) && dateIn.focus?.() : ok(planBox) && planBox.scrollIntoView?.({ block: 'nearest' });
         }, 0);
       }
+    }
+    const verifyTaskId = typeof active?.id === 'string' ? active.id.trim() : '';
+    const verifyDone = isFollowupDone(active);
+    let activeCheck = null;
+    if (isFollowupFilter && verifyTaskId && Array.isArray(rep?.checks)) {
+      for (const c of rep.checks) {
+        if (c && typeof c === 'object' && !Array.isArray(c) && String(c.id ?? '').trim() === verifyTaskId) activeCheck = c;
+      }
+    }
+    const verifyMethodEntries = [['site', '사이트'], ['app', '앱'], ['phone', '전화'], ['elsewhere', '기타']];
+    const verifyMethodNames = { site: '사이트', app: '앱', phone: '전화', elsewhere: '기타' };
+    const fmtVerifyTime = rawAt => {
+      if (typeof rawAt === 'number' && Number.isFinite(rawAt) && rawAt > 0) {
+        const d = new Date(rawAt < 1e11 ? rawAt * 1000 : rawAt);
+        if (!Number.isNaN(d.getTime())) {
+          const s = String(fmtDateTime(d.toISOString()) || '').trim();
+          if (s) return s;
+          const p = n => String(n).padStart(2, '0');
+          return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+        }
+      } else if (typeof rawAt === 'string' && rawAt.trim()) {
+        return String(fmtDateTime(rawAt.trim()) || '').trim() || rawAt.trim();
+      }
+      return '';
+    };
+    if (verifyDone && verifyTaskId && attachedLife && typeof attachedLife === 'object') {
+      if (attachedLife.verifyMethods && typeof attachedLife.verifyMethods === 'object') {
+        delete attachedLife.verifyMethods[verifyTaskId];
+      }
+      if (typeof attachedLife.verifyFocus === 'string' && attachedLife.verifyFocus.startsWith(`${verifyTaskId}|`)) {
+        delete attachedLife.verifyFocus;
+      }
+    }
+    if (isFollowupFilter && !verifyDone && active.kind === '직접 처리') {
+      const verifyBox = el('div', 'ar-brief-verify');
+      verifyBox.setAttribute('role', 'region');
+      verifyBox.setAttribute('aria-label', '직접 처리 확인');
+      verifyBox.style.margin = '10px 0 0';
+      const rawProof = activeCheck?.proof && typeof activeCheck.proof === 'object' && !Array.isArray(activeCheck.proof) ? activeCheck.proof : null;
+      const proofId = typeof rawProof?.id === 'string' ? rawProof.id.trim() : '';
+      const proofAtText = fmtVerifyTime(rawProof?.at);
+      const proofReasonText = typeof rawProof?.reason === 'string' ? rawProof.reason.trim() : '';
+      if (rawProof && (proofId || proofAtText || proofReasonText)) {
+        const proofBox = el('div', 'ar-brief-proof');
+        proofBox.style.margin = '0 0 10px';
+        const proofTop = el('div', 'ar-brief-dettop');
+        proofTop.append(el('span', 'ar-brief-st', '아직 확인 필요'), el('span', 'ar-brief-cat', '후속 확인 메일 후보'));
+        if (proofAtText) proofTop.append(num(proofAtText, 'ar-brief-date'));
+        const proofReasonEl = el('p', 'ar-brief-privacy', proofReasonText || '관련 확인 메일 후보가 있으나 아직 완료로 확정되지 않았습니다.');
+        proofReasonEl.style.margin = '6px 0 0';
+        proofReasonEl.style.overflowWrap = 'anywhere';
+        const proofActs = el('div', 'ar-brief-detacts');
+        proofActs.style.margin = '6px 0 0';
+        proofActs.append(btn('확인 메일 원문 보기', 'ar-brief-open', proofId, 'oss-ghost', !proofId || busy));
+        proofBox.append(proofTop, proofReasonEl, proofActs);
+        verifyBox.append(proofBox);
+      }
+      const sessionKey = typeof rep?.localKey === 'string' ? rep.localKey : '';
+      const savedLife = attachedLife && typeof attachedLife === 'object' && attachedLife.verifyMethods && typeof attachedLife.verifyMethods === 'object' ? attachedLife.verifyMethods[verifyTaskId] : null;
+      const fromLife = savedLife && typeof savedLife === 'object' && (!sessionKey || !savedLife.session || savedLife.session === sessionKey) ? savedLife.method : '';
+      const candMethod = String(fromLife || '');
+      let selectedMethod = verifyTaskId && Object.hasOwn(verifyMethodNames, candMethod) ? candMethod : '';
+      const makeVerifyBtn = m => btn('확인한 방법과 함께 완료', 'ar-brief-verified', verifyTaskId && m ? `${verifyTaskId}|${m}` : '', 'oss-ghost ar-brief-accent', !verifyTaskId || !m || busy);
+      const submitBtn = makeVerifyBtn(selectedMethod);
+      const methodGuide = el('p', 'ar-brief-privacy', '외부에서 처리한 방법을 선택한 뒤 완료해 주세요.');
+      methodGuide.style.margin = '0 0 6px';
+      methodGuide.style.overflowWrap = 'anywhere';
+      const methodRow = el('div', 'ar-brief-detacts');
+      methodRow.setAttribute('role', 'group');
+      methodRow.setAttribute('aria-label', '외부에서 처리한 방법 선택');
+      const methodBtns = [];
+      const syncVerifyUi = nextMethod => {
+        selectedMethod = nextMethod;
+        if (attachedLife && typeof attachedLife === 'object') {
+          if (!attachedLife.verifyMethods || typeof attachedLife.verifyMethods !== 'object') attachedLife.verifyMethods = {};
+          attachedLife.verifyMethods[verifyTaskId] = { session: sessionKey, method: nextMethod };
+        }
+        for (const [mKey, mNode] of methodBtns) {
+          const on = mKey === nextMethod;
+          mNode.className = on ? 'oss-ghost ar-brief-accent is-selected' : 'oss-ghost';
+          mNode.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+        const probe = makeVerifyBtn(nextMethod);
+        submitBtn.disabled = Boolean(probe.disabled);
+        if (probe.attributes && typeof submitBtn.setAttribute === 'function') {
+          for (const attr of probe.attributes) submitBtn.setAttribute(attr.name, attr.value);
+        }
+        if (probe.dataset && submitBtn.dataset) {
+          for (const k of Object.keys(probe.dataset)) submitBtn.dataset[k] = probe.dataset[k];
+        }
+        for (const k of Object.keys(probe)) {
+          if (!['parentNode', 'children', 'childNodes', 'style', 'dataset', 'attributes', 'listeners', '_listeners', 'events', '_events'].includes(k)) {
+            try { submitBtn[k] = probe[k]; } catch {}
+          }
+        }
+      };
+      for (const [mKey, mLabel] of verifyMethodEntries) {
+        const on = selectedMethod === mKey;
+        const mBtn = btn(mLabel, 'ar-brief-verify-method', verifyTaskId ? `${verifyTaskId}|${mKey}` : '', on ? 'oss-ghost ar-brief-accent is-selected' : 'oss-ghost', !verifyTaskId || busy);
+        mBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        mBtn.addEventListener?.('click', () => { if (verifyTaskId && !busy) syncVerifyUi(mKey); });
+        if (attachedLife && typeof attachedLife === 'object' && attachedLife.verifyFocus === `${verifyTaskId}|${mKey}`) {
+          delete attachedLife.verifyFocus;
+          globalThis.setTimeout?.(() => { const ok = n => n?.isConnected ?? n?.parentNode; if (ok(mBtn)) mBtn.focus?.(); }, 0);
+        }
+        methodBtns.push([mKey, mBtn]);
+        methodRow.append(mBtn);
+      }
+      const verifyActs = el('div', 'ar-brief-detacts');
+      verifyActs.style.margin = '6px 0 0';
+      verifyActs.append(submitBtn);
+      verifyBox.append(methodGuide, methodRow, verifyActs);
+      detail.append(verifyBox);
+    } else if (isFollowupFilter && verifyDone && (active.kind === '직접 처리' || activeCheck)) {
+      const doneMethodKey = typeof activeCheck?.method === 'string' && Object.hasOwn(verifyMethodNames, activeCheck.method) ? activeCheck.method : '';
+      const doneMethodText = doneMethodKey ? verifyMethodNames[doneMethodKey] : '';
+      const doneAtText = fmtVerifyTime(activeCheck?.at ?? active?.doneAt ?? active?.completedAt);
+      const doneBox = el('div', 'ar-brief-verify is-done');
+      doneBox.style.margin = '10px 0 0';
+      const doneDl = el('dl', 'ar-brief-dl');
+      const addVerifyRow = (dtLabel, ddValue, muted = false) => {
+        const r = el('div', 'ar-brief-dlrow');
+        const ddEl = el('dd', muted ? 'is-muted' : '', ddValue);
+        ddEl.style.overflowWrap = 'anywhere';
+        r.append(el('dt', '', dtLabel), ddEl);
+        doneDl.append(r);
+      };
+      addVerifyRow('처리 방법', doneMethodText || '완료로 표시 (방법 미선택)', !doneMethodText);
+      addVerifyRow('완료 일시', doneAtText || '일시 기록 없음', !doneAtText);
+      const doneNote = el('p', 'ar-brief-privacy', doneMethodText ? '사용자가 선택한 처리 방법과 함께 기록된 완료 내역입니다.' : '처리 방법 선택 없이 완료로 표시된 항목입니다.');
+      doneNote.style.margin = '6px 0 0';
+      doneNote.style.overflowWrap = 'anywhere';
+      doneBox.append(doneDl, doneNote);
+      detail.append(doneBox);
     }
     const acts = el('div', 'ar-brief-detacts');
     if (isFollowupFilter) {
