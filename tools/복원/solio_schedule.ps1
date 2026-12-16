@@ -19,20 +19,27 @@ if (!(Test-Path -LiteralPath "$env:LOCALAPPDATA\SYNK\SolioWork\device.dpapi") -a
     & $python -X utf8 -B $entry init
     if ($LASTEXITCODE -ne 0) { throw 'Solio setup failed.' }
 }
+$anchor = [DateTimeOffset]::Now.AddMinutes(1).ToUnixTimeSeconds()
+$first = [DateTimeOffset]::FromUnixTimeSeconds($anchor).LocalDateTime
 foreach ($mode in 'backup','sync','check') {
     $name = "SYNK Solio Work $mode"
-    $task = New-ScheduledTaskAction -Execute $pythonw -Argument ('-X utf8 -B "{0}" {1}' -f $entry,$mode) -WorkingDirectory $PSScriptRoot
+    $command = $mode
+    $options = @{}
+    $retry = @{}
     if ($mode -eq 'check') {
-        $triggers = @(New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At '08:15')
-    } else {
-        $delay = if ($mode -eq 'backup') { 1 } else { 3 }
-        $triggers = @(
-            New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes($delay) -RepetitionInterval (New-TimeSpan -Minutes 5)
+        $options.Trigger = @(New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At '08:15')
+    } elseif ($mode -eq 'backup') {
+        $command = "scheduled --anchor $anchor"
+        $options.Trigger = @(
+            New-ScheduledTaskTrigger -Once -At $first -RepetitionInterval (New-TimeSpan -Hours 12)
             New-ScheduledTaskTrigger -AtLogOn -User $me
         )
+        $retry = @{ RestartInterval = (New-TimeSpan -Minutes 30); RestartCount = 3 }
     }
-    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 4)
+    # Keep sync available on demand, with no independent timer or logon trigger.
+    $task = New-ScheduledTaskAction -Execute $pythonw -Argument ('-X utf8 -B "{0}" {1}' -f $entry,$command) -WorkingDirectory $PSScriptRoot
+    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 4) @retry
     # Use the same normal priority as the workstation's scheduled work-method backup.
     $settings.Priority = 5
-    Register-ScheduledTask -TaskName $name -TaskPath '\' -Description $origin -Trigger $triggers -Action $task -Principal $owner -Settings $settings -Force | Select-Object TaskName,State
+    Register-ScheduledTask -TaskName $name -TaskPath '\' -Description $origin -Action $task -Principal $owner -Settings $settings @options -Force | Select-Object TaskName,State
 }

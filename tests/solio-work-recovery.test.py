@@ -12,7 +12,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "복원"))
 import solio_work as work
@@ -50,6 +50,56 @@ class Tests(unittest.TestCase):
         self.d = Path(self.temp.name).resolve()
         self.assertEqual(self.d.parent, Path(tempfile.gettempdir()).resolve())
         self.addCleanup(self.temp.cleanup)
+
+    def test_half_day_logon_and_missed_slots(self):
+        start = 1797400000
+        stamp = {"ok": True, "key": "test", "time": (start + 70) * 10**9}
+        with patch.object(entry, "STATE", self.d), patch.object(entry, "run", return_value=0) as run, \
+                patch.object(entry.time, "time") as clock:
+            clock.return_value = start
+            self.assertEqual(entry.scheduled(start), 0)
+            self.assertEqual(run.call_args_list, [call("backup"), call("sync")])
+            for name in ("backup", "sync"):
+                (self.d / (name + ".json")).write_text(json.dumps(stamp))
+            run.reset_mock()
+            clock.return_value = start + 12 * 3600 - 1
+            self.assertEqual(entry.scheduled(start), 0)
+            run.assert_not_called()
+            for elapsed in (12 * 3600, 49 * 3600):
+                clock.return_value = start + elapsed
+                self.assertEqual(entry.scheduled(start), 0)
+                self.assertEqual(run.call_args_list, [call("backup"), call("sync")])
+                run.reset_mock()
+
+    def test_half_day_retry_only_unfinished_work(self):
+        start = 1797400000
+        stamp = {"ok": True, "key": "test", "time": (start + 70) * 10**9}
+        with patch.object(entry, "STATE", self.d), patch.object(entry, "run", return_value=1) as run, \
+                patch.object(entry.time, "time", return_value=start + 1800):
+            self.assertEqual(entry.scheduled(start), 1)
+            run.assert_called_once_with("backup")
+            (self.d / "backup.json").write_text(json.dumps(stamp))
+            for report in ({}, dict(stamp, ok=False), dict(stamp, key="old"), dict(stamp, time=1)):
+                (self.d / "sync.json").write_text(json.dumps(report))
+                run.reset_mock()
+                self.assertEqual(entry.scheduled(start), 1)
+                run.assert_called_once_with("sync")
+
+    def test_half_day_status(self):
+        start = 1797400000
+        for name in ("backup", "sync", "check"):
+            (self.d / (name + ".json")).write_text(json.dumps({
+                "ok": True, "time": start * 10**9, "completed": start}))
+        with patch.object(entry, "STATE", self.d), patch.object(entry, "protected", return_value=True), \
+                patch.object(entry.time, "time") as clock, patch("sys.stdout", new=io.StringIO()):
+            clock.return_value = start + 12 * 3600
+            self.assertEqual(entry.summary(), 0)
+            clock.return_value += 20 * 60
+            self.assertEqual(entry.summary(), 1)
+            (self.d / "backup.json").write_text(json.dumps({"ok": True, "time": int(clock.return_value * 1e9)}))
+            self.assertEqual(entry.summary(), 0)
+            clock.return_value += 10 * 60
+            self.assertEqual(entry.summary(), 1)
 
     def test_unsafe(self):
         for bad in ["../bad", "D:/bad", "a/b:c", "d/../x", "x\\y", "//bad", "con.txt", "NUL"]:

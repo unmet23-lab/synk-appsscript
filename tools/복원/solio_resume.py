@@ -60,6 +60,9 @@ def recovery_id(requested):
 
 ROOT = Path(__file__).resolve().parent
 DAY = 86400
+PERIOD = 12 * 3600
+BACKUP_LIMIT = PERIOD + 20 * 60
+SYNC_LIMIT = PERIOD + 30 * 60
 
 
 def load(file):
@@ -160,7 +163,7 @@ def run(name):
                 data.update(completed=time.time(), ok=True, key=kid)
                 if name == "sync":
                     data["solioActive"] = bool(protected())
-                    data["delayed"] = time.time() - data["time"] / 1e9 > 1800
+                    data["delayed"] = time.time() - data["time"] / 1e9 >= SYNC_LIMIT
                     if not data["solioActive"] or data["delayed"]:
                         data["notified"] = notify(name)
                 atomic(report, canonical(data))
@@ -183,13 +186,30 @@ def run(name):
         return 2
 
 
+def scheduled(anchor):
+    # The timer, missed runs and logons share the same 12-hour slots.
+    now = time.time()
+    start = anchor + ((int(now) - anchor) // PERIOD) * PERIOD
+    backup = load(STATE / "backup.json")
+    if not (backup.get("ok") and start <= backup.get("time", 0) / 1e9 <= now):
+        result = run("backup")
+        if result:
+            return result
+        return run("sync")
+    # A retry after a network failure must not capture the same slot again.
+    sync = load(STATE / "sync.json")
+    if sync.get("ok") and sync.get("key") == backup.get("key") and sync.get("time") == backup["time"]:
+        return 0
+    return run("sync")
+
+
 def date(ns):
     return datetime.fromtimestamp(ns / 1e9).strftime("%Y-%m-%d %H:%M:%S") if ns else "없음"
 
 
 def summary():
     bad = False
-    for key, label, limit in (("backup", "PC에 저장한 작업", 1200), ("sync", "Drive에서 확인한 작업", 1800),
+    for key, label, limit in (("backup", "PC에 저장한 작업", BACKUP_LIMIT), ("sync", "Drive에서 확인한 작업", SYNC_LIMIT),
                               ("check", "전체 복구 시험", 8 * DAY)):
         data = load(STATE / (key + ".json"))
         at = data.get("time", 0)
@@ -267,7 +287,8 @@ def restore_work(args, parent, stack):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["init", "backup", "sync", "check", "status", "recover"])
+    parser.add_argument("action", choices=["init", "backup", "sync", "check", "status", "recover", "scheduled"])
+    parser.add_argument("--anchor", type=int)
     parser.add_argument("--source", type=Path)
     parser.add_argument("--target", type=Path)
     parser.add_argument("--list", action="store_true")
@@ -275,6 +296,10 @@ def main():
     parser.add_argument("--snapshot")
     parser.add_argument("--key-id")
     args = parser.parse_args()
+    if args.action == "scheduled":
+        if args.anchor is None:
+            parser.error("scheduled requires --anchor")
+        return scheduled(args.anchor)
     if args.action == "status":
         return summary()
     if args.action == "recover":
