@@ -10,6 +10,10 @@ const 알림관문 = require('../tools/lib/알림고침관문.js');
 const 자기관문 = require('../tools/lib/자기개선관문.js');
 const 자기개선 = require('../tools/크레딧작업/자기개선.js');
 
+// 건강 재기는 이 PC의 개인 메모(저장소 밖)에 적힌 저장소 길까지 있는지 확인한다. 메모 한 줄에 미디어 길이 적히면 CI가 받지 않는 파일을
+// 이 시험이 읽은 것으로 기록돼 올리기가 막힌다(12-15 PATH 면접 그림). CI처럼 메모 폴더가 없는 조건으로 돌린다.
+process.env.SYNK_MEMORY_DIR = path.join(os.tmpdir(), `synk-rsi-no-memory-${process.pid}`);
+
 const 깨끗한Git환경 = (() => {
   const e = { ...process.env };
   for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CEILING_DIRECTORIES']) {
