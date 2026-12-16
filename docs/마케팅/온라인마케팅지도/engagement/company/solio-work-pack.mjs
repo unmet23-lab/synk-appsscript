@@ -1,0 +1,120 @@
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { SOLIO_PLANS } from './solio-plans.mjs';
+import { MODELS } from './solio-work-models.mjs';
+
+const ALG = 'aes-256-gcm', AAD = Buffer.from('solio-work-pack/v1');
+const object = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const only = (x, keys) => object(x) && Object.keys(x).every(k => keys.includes(k));
+const positive = x => Number.isSafeInteger(x) && x > 0;
+const text = x => typeof x === 'string' && !!x.trim();
+const names = xs => Array.isArray(xs) && xs.every(text) && new Set(xs).size === xs.length;
+const types = ['object', 'array', 'string', 'number', 'integer', 'boolean', 'null'];
+
+function schemaOk(s) {
+  if (!object(s) || (s.type !== undefined && ![s.type].flat().every(t => types.includes(t)))) return false;
+  if (s.properties !== undefined && (!object(s.properties) || !Object.values(s.properties).every(schemaOk))) return false;
+  if (s.required !== undefined && !names(s.required)) return false;
+  if (s.enum !== undefined && (!Array.isArray(s.enum) || !s.enum.length)) return false;
+  return s.items === undefined || schemaOk(s.items);
+}
+
+// 세 모델 모두 엄격한 답 꼴로 부르므로 모든 객체가 다른 칸을 막고 모든 칸을 꼭 쓰게 한다.
+function strictOk(s) {
+  if ([s.type].flat().includes('object')) {
+    const keys = Object.keys(s.properties ?? {});
+    if (s.additionalProperties !== false || !Array.isArray(s.required) || s.required.length !== keys.length
+      || !keys.every(k => s.required.includes(k))) return false;
+  }
+  return Object.values(s.properties ?? {}).every(strictOk) && (s.items === undefined || strictOk(s.items));
+}
+
+function checkOk(c, rows) {
+  if (c?.kind === 'rows') {
+    return rows && only(c, ['kind', 'list', 'index', 'max']) && text(c.list) && text(c.index) && positive(c.max);
+  }
+  if (c?.kind !== 'text' || !only(c, ['kind', 'facts', 'both', 'plain', 'must', 'unless', 'lens'])) return false;
+  const { facts = [], both = [], plain = [], must = [], unless, lens = {} } = c;
+  if (![facts, both, plain, must].every(names) || !object(lens) || !Object.values(lens).every(positive)) return false;
+  const fields = [...facts, ...both, ...plain];
+  if (!names(fields) || fields.includes('__proto__') || !must.every(k => fields.includes(k))) return false;
+  return unless === undefined || (only(unless, ['field', 'is']) && text(unless.field) && Object.hasOwn(unless, 'is'));
+}
+
+export function validatePack(pack) {
+  if (!only(pack, ['v', 'jobs']) || pack.v !== 1 || !object(pack.jobs) || !Object.keys(pack.jobs).length) {
+    throw new Error('꾸러미의 판과 일 목록을 확인해 주세요.');
+  }
+  for (const [name, job] of Object.entries(pack.jobs)) {
+    if (!/^[a-z][a-z0-9]{0,15}$/.test(name) || !only(job, ['quota', 'models', 'system', 'user', 'input', 'out', 'effort', 'schema', 'check'])) {
+      throw new Error('일 이름과 항목을 확인해 주세요.');
+    }
+    const { quota, models, system, user, input, out, effort = {}, schema, check } = job;
+    if (typeof quota !== 'string' || !Object.hasOwn(SOLIO_PLANS.ultra.quotas, quota)
+      || !names(models) || !models.length || !models.every(m => MODELS.includes(m))) throw new Error('몫과 모델을 확인해 주세요.');
+    if (!text(system) || !text(user) || !positive(out) || !only(effort, ['luna', 'haiku'])
+      || !Object.values(effort).every(text) || models.some(m => m !== 'deepseek' && !text(effort[m]))) {
+      throw new Error('질문문과 답 설정을 확인해 주세요.');
+    }
+    const rows = object(input) && Object.hasOwn(input, 'rows');
+    if (!only(input, ['store', 'rows', 'doc']) || !positive(input.store) || rows === Object.hasOwn(input, 'doc')
+      || !(rows ? only(input.rows, ['max', 'chars']) && positive(input.rows.max) && positive(input.rows.chars) : positive(input.doc))) {
+      throw new Error('재료의 종류와 길이를 확인해 주세요.');
+    }
+    if (schema?.type !== 'object' || !schemaOk(schema) || !strictOk(schema) || !checkOk(check, rows)) throw new Error('답의 꼴과 확인할 칸을 살펴봐 주세요.');
+  }
+  return pack;
+}
+
+function decode(value, size) {
+  if (typeof value === 'string' && value.length) {
+    const bytes = Buffer.from(value, 'base64');
+    if ((!size || bytes.length === size) && bytes.toString('base64') === value) return bytes;
+  }
+  throw new Error('열쇠나 암호문의 형식을 확인해 주세요.');
+}
+
+export function sealPack(pack, key) {
+  validatePack(pack);
+  const iv = randomBytes(12), cipher = createCipheriv(ALG, decode(key, 32), iv);
+  cipher.setAAD(AAD);
+  const data = Buffer.concat([cipher.update(JSON.stringify(pack)), cipher.final()]);
+  return { v: 1, alg: ALG, iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'), data: data.toString('base64') };
+}
+
+export function openPack(sealed, key) {
+  try {
+    if (!only(sealed, ['v', 'alg', 'iv', 'tag', 'data']) || sealed.v !== 1 || sealed.alg !== ALG) return null;
+    const cipher = createDecipheriv(ALG, decode(key, 32), decode(sealed.iv, 12));
+    cipher.setAAD(AAD);
+    cipher.setAuthTag(decode(sealed.tag, 16));
+    const data = Buffer.concat([cipher.update(decode(sealed.data)), cipher.final()]);
+    return validatePack(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data)));
+  } catch { return null; }
+}
+
+export function renderJob(job, input, today) {
+  const invalid = () => { throw Object.assign(new Error('INVALID_INPUT'), { status: 400 }); };
+  const long = () => { throw Object.assign(new Error('TOO_LONG'), { status: 413 }); };
+  function read(value, max) {
+    if (!text(value)) invalid();
+    if (value.length > max) long();
+    return value;
+  }
+  const spec = job.input;
+  const values = { today, store: read(input.store, spec.store), rows: '', doc: '' };
+  if (spec.rows) {
+    if (Object.hasOwn(input, 'doc') || !Array.isArray(input.rows) || !input.rows.length) invalid();
+    if (input.rows.length > spec.rows.max) long();
+    values.rows = input.rows.map((row, i) => {
+      const line = read(row, spec.rows.chars).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
+      if (!line.trim()) invalid();
+      return (i + 1) + '. ' + line;
+    }).join('\n');
+  } else {
+    if (Object.hasOwn(input, 'rows')) invalid();
+    values.doc = read(input.doc, spec.doc);
+  }
+  // 치환 함수로 한 번만 지나가야 재료 안의 달러 기호와 중괄호가 그대로 남는다.
+  const fill = template => template.replace(/\{\{(today|store|rows|doc)\}\}/g, (_, k) => values[k]);
+  return { ...job, system: fill(job.system), user: fill(job.user) };
+}

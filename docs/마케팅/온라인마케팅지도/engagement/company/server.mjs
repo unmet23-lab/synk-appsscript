@@ -160,6 +160,8 @@ import { createQuoteResponseRoutes } from './inquiry-acceptance-routes.mjs';
 import { listQuoteAcceptances } from './inquiry-acceptance.mjs';
 import { createCakeInbox } from './solio-cake-inbox.mjs';
 import { createSolioBizplanReview, SOLIO_BIZPLAN_REVIEW_PATH } from './solio-bizplan-review.mjs';
+import { createSolioWork, SOLIO_WORK_PATH } from './solio-work.mjs';
+import sealedWorkPack from './solio-work-pack-data.mjs';
 import { createSolioFeedback, SOLIO_FEEDBACK_PATH } from './solio-feedback.mjs';
 import { createSolioMotifSync, isSolioMotifPath } from './solio-motif-sync.mjs';
 import { createBookStore } from './book-store.mjs';
@@ -956,6 +958,10 @@ export function createCompanyApp(options={}) {
   const solioBizplanReview=createSolioBizplanReview({store,env:options.solioBizplanEnv??process.env,fetchImpl:options.solioBizplanFetch??globalThis.fetch,
     identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
     now:()=>Date.parse(clock()),body,send:writeResponse,stopping:()=>stopRequested,clientAddress});
+  const solioWork = createSolioWork({ store, env: options.solioWorkEnv ?? process.env, fetchImpl: options.solioWorkFetch ?? globalThis.fetch,
+    pack: options.solioWorkPack === undefined ? sealedWorkPack : options.solioWorkPack,
+    identity: createNativeBearerIdentity({ customerConfig, fetch: options.synkEntryIdentityFetch, now: options.synkCustomerIdentityNow, stopping: () => stopRequested }),
+    now: () => Date.parse(clock()), body, send: writeResponse, stopping: () => stopRequested, clientAddress, log: event => console.warn(JSON.stringify(event)) });
   // 솔리오 PC 앱의 「피드백 · 문의」. 같은 로그인 토큰 확인을 쓰고, 글은 홈페이지 문의 접수함에 줄로 들어간다(solio-feedback.mjs).
   const solioFeedback=createSolioFeedback({receive:input=>websiteInquiries.receiveSolio(input),
     identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
@@ -1657,6 +1663,7 @@ export function createCompanyApp(options={}) {
     if(path.startsWith('/quote/')||path.startsWith('/api/quote/'))return await quoteResponse(req,res,url);
     if((path.startsWith('/solio-cake/')||path.endsWith('/solio/cake-inbox'))&&await cakeInbox.handle(req,res,url))return;
     if(path===SOLIO_BIZPLAN_REVIEW_PATH&&await solioBizplanReview(req,res,url))return;
+    if (path === SOLIO_WORK_PATH && await solioWork(req, res, url)) return;
     if(path===SOLIO_FEEDBACK_PATH&&await solioFeedback(req,res,url))return;
     if(isSolioMotifPath(path)&&await solioMotif(req,res,url))return;
     if(solioMotifPhase3&&isSolioMotifPhase3Path(path)&&path.startsWith('/api/native/')&&await solioMotifPhase3(req,res,url))return;
