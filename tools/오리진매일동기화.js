@@ -220,11 +220,11 @@ async function 반응단계(o, 지금ms, 자리) {
     const 기본 = { 날: r.날, 요약읽음: r.요약읽음, 급증: r.급증, 장부줄: r.장부줄, 운영장부보호: 자리.운영장부보호, 깨진줄: r.깨진줄, 판정별건수, 장수: r.결과.length };
     let 단계 = '도구 불러오기';
     try {
-      const { 보고하기, 담당표, 운영뿌리 } = await import('./오리진성과보고.mjs');
+      const { 운영보고, 담당표, 운영뿌리 } = await import('./오리진성과보고.mjs');
       단계 = '본질의 담당 표 읽기';
       const 표 = 담당표();
       단계 = '후속 판정과 보고 계산';
-      return { ...기본, 상태: '정상', 성과: 보고하기(r, 지금ms, 표, 자리.자료줌 || o.상태 ? null : 운영뿌리()) };
+      return { ...기본, 상태: '정상', 성과: await 운영보고(r, 지금ms, 표, 자리.자료줌 || o.상태 ? null : 운영뿌리()) };
     } catch (e) {
       // 장부 반영은 이미 끝났다. 재실행으로 덮지 않고 갱신 건수와 원래 판정을 남긴다.
       const 종류 = ['ENOENT', 'EACCES', 'ERR_MODULE_NOT_FOUND'].includes(e?.code) ? e.code

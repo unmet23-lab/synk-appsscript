@@ -2,6 +2,10 @@
 // 읽기 전용. PC의 반응 판정 한 번으로 기획과 총괄이 함께 볼 근거를 만든다.
 import { createHash } from 'node:crypto';
 import { 비교하기 } from './lib/성과비교.mjs';
+import { 비교읽기 } from './lib/업무효과.mjs';
+import { 개선점검, 상세글 } from './lib/개선점검.mjs';
+import { 작업제안, 사전점검, 협업추천 } from './lib/개선기획.mjs';
+import 판 from './오리진판.js';
 import fs from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import 공용 from './lib/공용작업본.js';
@@ -142,9 +146,18 @@ function 사업글(x) {
     ', 7일 재사용 ' + 후속(x.일주일) + ', 30일 반복 ' + 후속(x.한달) + (x.예정 ? ', ' + x.예정 + (x.확인필요 ? ' 집계 확인 필요' : ' 확인 예정') : '');
 }
 
-export function 보고하기(r, 지금ms, 표 = 담당표(), 뿌리 = null) {
+// 운영 PC의 기존 세 보고만 보강한다. 별도 자료, 시험과 과거 재생에는 현재 문의를 섞지 않는다.
+export async function 운영보고(r, 지금ms, 표, 뿌리, 조회) {
+  const 이력 = new Map();
+  const 보고 = 보고하기(r, 지금ms, 표, 뿌리, 이력);
+  if (!뿌리 || (process.env.NODE_TEST_CONTEXT && !조회) || !Number.isFinite(지금ms) || Math.abs(Date.now() - 지금ms) > 600000) return 보고;
+  try { return await 개선점검(보고, 뿌리, 지금ms, r.진단자료?.장목록, 이력, 조회); }
+  catch { 보고.요점.push('업무 개선 자료를 대조하지 못했습니다.'); return 보고; }
+}
+
+export function 보고하기(r, 지금ms, 표 = 담당표(), 뿌리 = null, 이력) {
   const { 요약, 행동목록, 장목록 } = r.진단자료 ?? {};
-  const 근거 = 운영근거(뿌리, 표, 장목록 ?? [], r.검수?.시작, 지금ms);
+  const 근거 = 운영근거(뿌리, 표, 장목록 ?? [], r.검수?.시작, 지금ms, 이력);
   let 시험 = new Map();
   if (행동목록) {
     try { 시험 = 수신진단(요약, 행동목록, 지금ms); }
@@ -252,6 +265,7 @@ export function 글로(v) {
   줄.push('첫 시안 점검  ' + 반복.상태 + '  검수 묶음 ' + 반복.읽은묶음 + '개, 작업 ' + 반복.작업수 + '건, 제외 ' + 반복.제외 + '개');
   for (const x of 반복.첫시험) 줄.push('  ' + x.유형 + ' 관련 작업 ' + x.작업수 + '건  ' + x.시험);
   줄.push('방문과 행동은 횟수입니다. 집계 시험은 외부 송신을 확인하지 않습니다. 실제 재사용과 절감은 승인된 집계로만 표시합니다.');
+  if (v.개선) 줄.push(...상세글(v.개선));
   return 줄.join('\n');
 }
 
@@ -263,11 +277,26 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const 입력 = JSON.parse(fs.readFileSync(args[1], 'utf8').replace(/^\uFEFF/, ''));
       console.log(JSON.stringify({ 별도비교: 비교하기(입력) }, null, 2));
     } catch { console.error('비교용 집계 파일과 숫자를 확인하세요.'); process.exitCode = 2; }
+  } else if (args.length === 2 && args[0] === '--대조' && !args[1].startsWith('--')) {
+    try { console.log(JSON.stringify(비교읽기(args[1], Date.now()), null, 2)); }
+    catch { console.error('업무 비교 파일과 평가 기준을 확인하세요.'); process.exitCode = 2; }
+  } else if (args.length === 2 && ['--작업', '--기획'].includes(args[0]) && args[1].trim() && !args[1].startsWith('--')) {
+    const 현재ms = Date.now();
+    const 원본 = 반응.판정하기({ 장부미갱신: true, 성과: true, 현재ms, 보고근거: true });
+    const { 반복 } = 보고하기(원본, 현재ms, 담당표(), 운영뿌리());
+    const 장 = args[0] === '--작업' && 판.판읽기().find(x => x.id === args[1]);
+    if (args[0] === '--작업' && !장) {
+      console.error('판에 있는 작업 번호를 확인하세요.'); process.exitCode = 2;
+    } else {
+      const 결과 = 장 ? 작업제안(장, 반복.첫시험) :
+        { ...사전점검(args[1], '미정', 반복.첫시험), 협업: 협업추천(args[1]) };
+      console.log(JSON.stringify({ 지적자료: 반복.상태, ...결과 }, null, 2));
+    }
   } else if (args.length && !(args.length === 1 && args[0] === '--json')) {
-    console.error('사용법  node tools/오리진성과보고.mjs [--json | --비교 집계.json]'); process.exitCode = 2;
+    console.error('사용법  node tools/오리진성과보고.mjs [--json | --비교 집계.json | --대조 비교.json | --작업 id | --기획 "고객 목표"]'); process.exitCode = 2;
   } else {
     const 현재ms = Date.now();
-    const 값 = 보고하기(반응.판정하기({ 장부미갱신: true, 성과: true, 현재ms, 보고근거: true }), 현재ms, 담당표(), 운영뿌리());
+    const 값 = await 운영보고(반응.판정하기({ 장부미갱신: true, 성과: true, 현재ms, 보고근거: true }), 현재ms, 담당표(), 운영뿌리());
     console.log(process.argv.includes('--json') ? JSON.stringify(값, null, 2) : 글로(값));
   }
 }

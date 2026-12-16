@@ -11,7 +11,7 @@ import ws from './작업실예약.js';
 import { 문의목록, 발송기록 } from './문의답장/실행.mjs';
 import { 한국날, 접수집계, 채널집계, 매출집계, 지출집계 } from './lib/실적판정.mjs';
 import 판정 from './오리진반응판정.js';
-import { 보고하기, 담당표, 운영뿌리 } from './오리진성과보고.mjs';
+import { 운영보고, 담당표, 운영뿌리 } from './오리진성과보고.mjs';
 
 const hour=3600000;
 function 확인(ok) { if (!ok) throw Error('원본을 확인해야 합니다'); }
@@ -88,10 +88,10 @@ export function 증빙읽기(root,now) {
 export async function 실적읽기({now,시계=()=>now??Date.now(),root=path.join(os.homedir(),'Documents','SYNK-보관함','돈장부'),
   연결=()=>ws.connect(),접수,채널,
   매출=()=>매출읽기(root,시계()),증빙=()=>증빙읽기(root,시계()),재시도ms=1200,
-  성과=()=>{
+  성과=async()=>{
     const now=시계();
     const base=운영뿌리();확인(base);
-    const v=보고하기(판정.판정하기({장부미갱신:true,성과:true,보고근거:true,현재ms:now}),now,담당표(),base);
+    const v=await 운영보고(판정.판정하기({장부미갱신:true,성과:true,보고근거:true,현재ms:now}),now,담당표(),base);
     return {요점:v.요점,검수:v.검수.전체,확인:v.점검.length,집계:v.집계상태,
       실적:v.실적,행동:v.화면.map(({담당,쪽,방문,행동,상태,행동의미,기간})=>({담당,쪽,방문,행동,상태,행동의미,기간}))};
   }}={}) {

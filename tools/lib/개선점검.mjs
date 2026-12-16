@@ -1,0 +1,83 @@
+import fs from 'node:fs';
+import 판 from '../오리진판.js';
+import { 검수분석 } from './개선기획.mjs';
+import { 업무효과 } from './업무효과.mjs';
+
+// 기존 아침 점검의 읽기 전용 집계를 재사용한다. 인증 설정 누락은 미응답 0건과 다르다.
+async function 운영조회() {
+  const token = process.env.SYNK_CS_OVERDUE_TOKEN?.trim();
+  if (process.env.NODE_TEST_CONTEXT || !token || typeof globalThis.fetch !== 'function') return null;
+  const { default: 점검 } = await import('../아침점검.js');
+  // 환경에 지정된 임의 주소로 보내지 않는다. 기존 아침 점검의 5초 한도와 집계 형식을 쓴다.
+  return 점검.cs미응답점검({ token, url: 'https://workspace.synk.im/api/cs-triage/overdue',
+    fetchImpl: (url, opts) => fetch(url, { ...opts, redirect: 'error' }) });
+}
+export async function 문의대조(조회 = 운영조회, 장부읽기 = () =>
+  fs.readFileSync(new URL('../../docs/오리진/작업장부.md', import.meta.url), 'utf8')) {
+  let 이전 = null;
+  try {
+    const 문단 = 장부읽기().split(/^## 유호님께\s*$/m)[1]?.split(/^## /m)[0];
+    const m = 문단?.match(/(?:24시간 넘게 답하지 못한 고객 문의가 |24시간 미응답 고객 문의 )(\d+|하나|둘|셋|넷|다섯)(?:건|[ .])/);
+    if (m) 이전 = ({ 하나: 1, 둘: 2, 셋: 3, 넷: 4, 다섯: 5 })[m[1]] ?? Number(m[1]);
+  } catch { /* 장부의 과거 숫자가 없어도 실시간 확인은 한다. */ }
+  const 미확인 = { 상태: '조회 미확인', 건수: null, 이전 };
+  try {
+    const 결과 = await 조회();
+    if (!결과 || 결과.failed || !Number.isSafeInteger(결과.count) || 결과.count < 0
+      || 결과.unreadableCount || !Array.isArray(결과.items) || 결과.count !== 결과.items.length) return 미확인;
+    const 건수 = 결과.count;
+    return { 상태: 이전 !== null && 이전 !== 건수 ? '장부와 다름' : '확인', 건수, 이전,
+      조치: 건수 ? '문의함 확인' : '현재 경고 해제', 조회시각: new Date().toISOString() };
+  } catch { return 미확인; }
+}
+
+export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 조회) {
+  const 문의 = await 문의대조(조회);
+  const 관측 = 보고.실적.flatMap(x => Array.isArray(x.장기성과) ? x.장기성과 : []);
+  const 효과 = 업무효과(뿌리, 관측, 지금ms);
+  let 분석 = null;
+  try {
+    const 장들 = 판.판읽기();
+    const 이름 = new Set(장목록);
+    const 결과 = 검수분석(장들, 지금ms, 보고.반복, 이력);
+    if (장들.length === 이름.size && 장들.every(x => 이름.has(x.id))
+        && JSON.stringify(보고.검수) === JSON.stringify(결과.이번)) 분석 = 결과;
+  } catch { /* 판이 바뀌거나 손상됐을 때 수치를 섞지 않는다. */ }
+  const 줄 = [];
+  if (문의.건수 === null) 줄.push('24시간 넘긴 문의 수를 확인할 수 없습니다. 이전 경고의 해결 여부도 미확인입니다.');
+  else 줄.push('24시간 넘긴 문의 ' + 문의.건수 + '건. ' +
+    (문의.상태 === '장부와 다름' ? '장부의 ' + 문의.이전 + '건 대신 현재 집계를 적용합니다. ' : '') + 문의.조치 + '.');
+  if (분석) {
+    const { 집중, 집중수정, 작업수, 이번, 예정 } = 분석;
+    줄.push('검수한 작업 ' + 작업수 + '건. ' + (집중.length
+      ? '수정 ' + 이번.전체.수정횟수 + '회 중 ' + 집중수정 + '회가 ' + 집중.length + '건에 집중됐습니다. ' : '')
+      + '설계와 기획 단계 ' + 예정.length + '건 중 ' + 예정.filter(x => x.보강).length + '건은 먼저 위험을 확인하세요.');
+  } else 줄.push('판과 검수 기록의 기준이 달라 작업별 진단을 보류했습니다.');
+  줄.push('자동화별 품질 비교 ' + (효과.비교.length ? 효과.비교.length + '건, 필수 조건 미달 ' +
+    효과.비교.filter(x => x.품질.실패).length + '건' : 효과.상태) + '.');
+  보고.개선 = { 분석, 효과, 문의 };
+  보고.요점.push(...줄);
+  return 보고;
+}
+
+export function 상세글({ 분석, 효과 }) {
+  const 줄 = [];
+  if (분석) {
+    const 이전 = 분석.이전;
+    줄.push('직전 기간 ' + 이전.시작 + '부터 ' + 이전.끝 + '까지 검수 ' + 이전.전체.검수 +
+      '회. 업무 구성과 표본이 다르면 변화의 원인을 단정할 수 없습니다.');
+    for (const x of 분석.재발) 줄.push(x.유형 + ' 반복 지적 후 관련 작업 ' + x.다음작업.length +
+      '/5건 관찰, 같은 유형 ' + x.재확인.length + '건. 원인 일치 여부는 별도 대조합니다.');
+    for (const x of 분석.예정.filter(x => x.보강)) {
+      줄.push(x.id + '  ' + x.권장 + ' (' + x.이유.join(', ') + ')');
+      if (x.확인.length) 줄.push('  ' + x.확인[0].시험);
+    }
+  }
+  for (const x of 효과.비교) {
+    const { 부담, 품질 } = x;
+    줄.push(x.업무 + '  ' + x.마감 + ' 마감, ' + 품질.승 + '승 ' + 품질.무 + '무 ' + 품질.패 +
+      '패. ' + 품질.다음 + '. ' + 부담.판정 + (부담.절감초 === null ? '' :
+        ' (건당 절감 ' + 부담.절감초.toFixed(1) + '초, ' + 부담.절감원.toFixed(1) + '원)'));
+  }
+  return 줄;
+}

@@ -126,7 +126,7 @@ function 작은파일(파일, 한도) {
 }
 const 빈검수 = 상태 => ({ 상태, 읽은묶음: 0, 작업수: 0, 제외: 0, 첫시험: [] });
 
-export function 반복확인(폴더, 장목록, 시작, 지금ms) {
+export function 반복확인(폴더, 장목록, 시작, 지금ms, 이력) {
   const 결과 = 빈검수('정상'), 작업 = new Set(), 기록 = 기준들.map(() => new Map());
   확인(fs.lstatSync(폴더).isDirectory());
   const 목록 = fs.readdirSync(폴더, { withFileTypes: true })
@@ -154,10 +154,18 @@ export function 반복확인(폴더, 장목록, 시작, 지금ms) {
       확인(표.이름 === d.name && Array.isArray(표.지적) && 표.지적.every(i => i && typeof i.문제 === 'string'));
       결과.읽은묶음++;
       작업.add(id);
+      // 판별에 쓴 유형과 시각만 같은 실행의 사전 점검에 넘긴다. 지적 원문은 저장하지 않는다.
+      if (이력 && !이력.has(id)) 이력.set(id, { 최초: ms, 유형: new Map() });
+      if (이력) 이력.get(id).최초 = Math.min(ms, 이력.get(id).최초);
       for (const i of 표.지적) {
         if (i.처리 !== '반영' || !/^P[0123]$/.test(i.등급)) continue;
-        기준들.forEach(([, 패턴], n) => {
-          if (패턴.test(i.문제)) 기록[n].set(id, Math.max(ms, 기록[n].get(id) || 0));
+        기준들.forEach(([유형, 패턴], n) => {
+          if (!패턴.test(i.문제)) return;
+          기록[n].set(id, Math.max(ms, 기록[n].get(id) || 0));
+          if (이력) {
+            const 기록일 = 이력.get(id).유형;
+            기록일.set(유형, Math.min(ms, 기록일.get(유형) ?? ms));
+          }
         });
       }
     } catch { 결과.제외++; }
@@ -281,13 +289,13 @@ export function 사업확인(뿌리, 표, 지금ms) {
   }
 }
 
-export function 운영근거(뿌리, 표, 장목록, 시작, 지금ms) {
+export function 운영근거(뿌리, 표, 장목록, 시작, 지금ms, 이력) {
   if (!뿌리) return { 집계상태: '별도 실행', 관측: [], 반복: 빈검수('별도 실행') };
   const tmp = path.join(뿌리, '.tmp');
   let 반복, 관측 = [], 집계상태 = '승인 집계 없음';
   try {
     확인(fs.lstatSync(tmp).isDirectory());
-    반복 = 반복확인(path.join(tmp, '검수'), 장목록, 시작, 지금ms);
+    반복 = 반복확인(path.join(tmp, '검수'), 장목록, 시작, 지금ms, 이력);
   } catch (e) { 반복 = 빈검수(e.code === 'ENOENT' ? '자료 없음' : '읽기 확인'); }
   try {
     const 기본 = path.join(tmp, '오리진'), 위치 = path.join(기본, '승인성과');
