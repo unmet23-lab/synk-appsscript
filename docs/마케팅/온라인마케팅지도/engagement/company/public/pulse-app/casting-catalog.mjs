@@ -130,7 +130,7 @@ export const CASTING_MODELS = Object.freeze([
     id: 'M13', name: '제이든', gender: '남', description: k('시크한 · 개성 있는 · 날카로운'), // i18n-skip
     image: './assets/casting/m13.webp',
     hairLabels: [k('기본 · 칠흑 텍스처 숏컷'), k('웨트 브러시드 백 하이패션'), k('내추럴 웨이브 가르마 컷')],
-    photos: photos('m13', [k('슬레이트 스톰케이프 블레이저 코트(시그니처)'), k('차콜 테크니컬 트렌치 코트(스테이지)')], k('콘크리트 복도 · 선글라스')),
+    photos: photos('m13', [k('슬레이트 스톰케이프 블레이저 코트(시그니처)'), k('블랙 유광 가죽 집업 재킷(스테이지)')], k('콘크리트 작업실의 턴테이블')),
   },
   {
     id: 'M14', name: '도하', gender: '남', description: k('지적인 · 차분한 · 세련된'), // i18n-skip

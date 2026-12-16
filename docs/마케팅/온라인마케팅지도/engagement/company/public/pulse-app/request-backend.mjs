@@ -27,7 +27,8 @@ export const resumableDraft=draft=>!!(draft?.status==='draft'&&(draft.step||draf
 // personaPick(판 4): 「내 모델」에서 「이 모델로 의뢰」로 열 때 그 인물의 이름 · 그림(화면에만 쓴다 — 붙임은 서버가 이미 초안에 적었다).
 // customExclusive(12-08): 첫 화면 「맞춤 전속 제작으로 의뢰하기」로 열었다 — 의뢰서가 출연진 단계를 세우고, 스위치가 켜져 있으면 브랜드 맞춤 전속 제작을 고른 채 시작한다(화면에만).
 // castPick(12-15): 첫 화면 출연진에서 얼굴을 눌러 열었다 — 그 모델의 ID다. 새 의뢰서가 그 모델을 고른 채 시작하고, 쓰던 초안이면 모델 칸만 바꾼다(화면에만).
-export async function publicBackend({personaPick=null,fitPrefill=null,customExclusive=false,castPick=''}={}){
+// startUrl · startNoUrl(12-16): 첫 화면의 주소 칸에 적은 상세페이지 주소, 또는 「주소가 없어요」로 열었다. 새 의뢰서가 묻는 화면에 있을 때만 그 주소로 바로 읽거나 이름 적기부터 연다(화면에만).
+export async function publicBackend({personaPick=null,fitPrefill=null,customExclusive=false,castPick='',startUrl='',startNoUrl=false}={}){
   // features: 서버가 허락한 공개 메뉴 언어 · 전용 인물 스위치(판 1). 화면은 이 값만 믿는다.
   let {draft,features=null}=await send('/pulse/api/request'),starting=null;
   // 저장과 파일 올리기가 동시에 시작해도 초안은 하나만 만든다.
@@ -47,7 +48,7 @@ export async function publicBackend({personaPick=null,fitPrefill=null,customExcl
     // 보낸 직후 응답을 못 받은 초안(10분 재전송) · 보내는 중인 초안은 그대로 잇고, 아무것도 적지 않은 빈 초안은 쓰던 것으로 치지 않는다.
     hasDraft:!!draft&&(draft.status!=='draft'||resumableDraft(draft)),fitApplied,fitGroup:fitApplied?(fitPrefill?.group||''):'',
     // 인물 사진은 초안 길로만 받는다(접수 뒤에는 고객 방의 인물 카드에서).
-    personaPhotos:true,personaFlags:()=>personaFlagsOf(features),personaPick,customExclusive:customExclusive===true,castPick:typeof castPick==='string'?castPick:'',
+    personaPhotos:true,personaFlags:()=>personaFlagsOf(features),personaPick,customExclusive:customExclusive===true,castPick:typeof castPick==='string'?castPick:'',startUrl:typeof startUrl==='string'?startUrl.slice(0,1000):'',startNoUrl:startNoUrl===true,
     // 새 의뢰서(12-14, request-draft.mjs): 상세페이지를 먼저 읽은 결과(초안 줄의 read — 답 칸이 아니다). 다시 열어도 같은 초안이 선다.
     pageRead:draft?.read||null,
     // 주소({url}) 또는 이름과 한 줄({name, note})로 읽는다. 서버가 쪽 사진 · 로고를 받아 초안 파일(front · logo)로 두고, 화면은 그 파일 목록을 다시 받는다.

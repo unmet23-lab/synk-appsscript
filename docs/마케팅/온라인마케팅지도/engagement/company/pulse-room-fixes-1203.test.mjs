@@ -182,16 +182,16 @@ test('서버 검수 GA4: 받으실 날은 확인한 날이 아니라 입금한 �
 
 // 12-04 하늘 한 벌: 12-03의 발판 줄 옮기기(휴대폰에서 「광고 의뢰하기」 줄을 문 판 머리 앞으로)는 문 판과 함께 걷었다.
 // 이제 「광고 의뢰하기」는 처음부터 판 첫 칸에 있고, 휴대폰은 보이는 차례가 문서 차례와 같다.
-// 12-15 흰 룩북은 제목 → 예시 → 판으로 쌓아 도는 장면과 「광고 의뢰하기」가 첫 화면에 함께 선다. 하늘 겉은 제목 → 유리 판 → 예시 그대로다.
-test('휴대폰 첫 화면: 「광고 의뢰하기」가 판 첫 칸에 서고, 보이는 차례가 문서 차례와 같다(흰 룩북 제목 → 예시 → 판, 하늘 겉 제목 → 유리 판 → 예시)',async()=>{
+// 12-15 흰 룩북은 제목 → 예시 → 판으로 쌓았고, 12-16부터는 제목 → 주소 칸 판 → 초안 예시로 쌓아 주소 칸이 첫 화면에 선다. 하늘 겉은 제목 → 유리 판 → 예시 그대로다.
+test('휴대폰 첫 화면: 의뢰서를 여는 칸이 판 첫 칸에 서고, 보이는 차례가 문서 차례와 같다(흰 룩북 제목 → 판 → 초안 예시, 하늘 겉 제목 → 유리 판 → 예시)',async()=>{
   const css=read('film.css');
   assert.ok(css.includes('\n  .sx-p{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:76px 12px calc(var(--sx-m) + 56px)}'),'휴대폰은 한 줄로 쌓는다');
   assert.doesNotMatch(css,/\.sx-door-foot|\.sx-door[^{]*\{[^}]*\border:/,'1쪽 순서를 CSS로 바꾸지 않는다');
   assert.doesNotMatch(code(read('film-home.mjs')),/placeFoot|narrowDoor/,'자리를 옮기는 스크립트도 없다');
   const {entryView}=await import('./public/pulse-app/film-home.mjs');
   const marks=html=>mark=>{const i=html.indexOf(mark);assert.ok(i>=0,mark);return i;},at=marks(entryView({})),sky=marks(entryView({look:'sky'}));
-  assert.ok(at('class="sx-door-hero"')<at('class="sx-door-film"')&&at('class="sx-door-film"')<at('class="sx-door" data-door'),'흰 룩북: 제목 → 예시 → 판');
-  assert.ok(at('data-entry-start')<at('class="sx-door-checks"'),'판 안은 「광고 의뢰하기」 → 약속 세 줄');
+  assert.ok(at('class="sx-door-hero"')<at('class="sx-door" data-door')&&at('class="sx-door" data-door')<at('class="sx-door-draft"'),'흰 룩북: 제목 → 주소 칸 판 → 초안 예시');
+  assert.ok(at('data-entry-start')<at('data-door-url')&&at('data-door-url')<at('data-entry="start"')&&at('data-entry="start"')<at('class="sx-door-checks"'),'판 안은 주소 칸 → 「초안 만들기」 → 약속 세 줄');
   assert.ok(sky('class="sx-door-hero"')<sky('class="sx-door" data-door')&&sky('class="sx-door" data-door')<sky('class="sx-door-film"'),'하늘 겉: 제목 → 유리 판 → 예시');
   assert.ok(sky('data-door-tabs')<sky('data-entry-start')&&sky('data-entry-start')<sky('class="sx-door-checks"'),'하늘 겉 판 안은 두 칸 → 「광고 의뢰하기」 → 약속 세 줄');
 });

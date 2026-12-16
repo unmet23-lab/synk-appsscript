@@ -119,7 +119,9 @@ test('the room screen: the model scene takes its large cut through srcset, and e
 });
 
 test('the first screen’s third page fetches the model scenes with their large cut where a small one would stretch, and caps what is left',()=>{
-  const html=entryView({}),figures=[...html.matchAll(/<div class="sx-pane sx-pane-cast is-on">(.*?)<\/div>/g)][0][1];
+  // 12-16 흰 룩북의 세 번 확인 1/3은 방향 두 안(컷 그림)이라 모델 장면 판은 하늘 겉에만 있다.
+  const html=entryView({look:'sky'}),figures=[...html.matchAll(/<div class="sx-pane sx-pane-cast is-on">(.*?)<\/div>/g)][0][1];
+  assert.doesNotMatch(entryView({}),/sx-pane-cast/);
   const imgs=[...figures.matchAll(/<img [^>]*>/g)].map(([tag])=>tag);
   assert.ok(imgs.length>=3);
   for(const tag of imgs){

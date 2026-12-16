@@ -14,15 +14,11 @@ const appDir=new URL('./public/pulse-app/',import.meta.url);
 const read=name=>readFileSync(new URL(name,appDir),'utf8');
 const doorOf=html=>{const at=html.indexOf('<section class="sx-p is-door"');return html.slice(at,html.indexOf('</section>',at));};
 
-// 두 겉이 함께 쓰는 1쪽 알맹이: 의뢰 단추 양식과 다시 여는 양식(앱이 찾는 속성 그대로).
+// 두 겉이 함께 쓰는 1쪽 알맹이: 의뢰서를 여는 양식과 다시 여는 양식(앱이 찾는 속성 그대로). 새 광고 칸의 안은 겉마다 다르다(아래 두 시험).
 function sharedDoor(html,door,look){
-  assert.deepEqual(html.match(/<h1\b[\s\S]*?<\/h1>/g),['<h1 class="sx-door-title" data-door-title><span>사진 한 장 보내면</span> <b>광고가 돼요</b></h1>'],look);
-  // 새 광고 칸(12-05): 주소 칸 없이 「광고 의뢰하기」 하나로 바로 의뢰서에 들어간다. 제품 주소는 의뢰서 자료 단계에서 받는다.
+  assert.equal((html.match(/<h1\b/g)||[]).length,1,look);
   assert.ok(door.includes('<form class="sx-door-form" data-entry-start novalidate><p class="sx-door-ask" data-door-ask data-start-note>'),look);
-  const doorNew=door.slice(door.indexOf('id="door-new"'),door.indexOf('id="door-room"'));
-  assert.doesNotMatch(doorNew,/data-entry-url|sx-door-url|door-url-help/,'첫 화면 1쪽에 주소 칸이 없다');
-  assert.ok(!doorNew.includes('스마트스토어나 인스타그램 주소면 돼요'));
-  assert.match(door,/<button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"><span data-start-label>광고 의뢰하기<\/span>/);
+  assert.ok(!door.includes('스마트스토어나 인스타그램 주소면 돼요'),look);
   // 내 광고 방 칸: 11-24 문 판의 양식을 그대로 옮겼다(앱이 찾는 속성 그대로).
   assert.ok(door.includes('의뢰서에 적은 메일만 넣으면 열려요. 가입도 비밀번호도 없어요.'));
   assert.equal((html.match(/data-form="mail-open"/g)||[]).length,1);assert.equal((html.match(/data-form="invite"/g)||[]).length,1);
@@ -39,19 +35,27 @@ function sharedError(err){
   assert.match(err,/aria-expanded="true" aria-controls="door-invite">[^<]+<\/button><form class="sx-invite-form" id="door-invite" data-form="invite" >/);
 }
 
-test('1쪽은 흰 종이다(12-15 흰 룩북) — 제목 하나, 도는 예시 한 편, 새 광고 칸과 내 광고 방 칸, 다시 여는 양식 한 벌',()=>{
+test('1쪽은 흰 종이다(12-15 흰 룩북) — 제목 하나, 주소 한 줄로 초안을 받는 새 광고 칸과 초안 예시, 내 광고 방 칸, 다시 여는 양식 한 벌',()=>{
   const html=entryView({}),door=doorOf(html);
   assert.match(html,/<section class="sx-p is-door" data-i="0" data-layer="paper">/);
   sharedDoor(html,door,'book');
+  // 12-16 1쪽은 상세페이지 주소 한 줄로 15초 초안을 받는 칸이다. 적은 주소는 의뢰서가 묻는 화면을 건너 바로 읽고(request-draft.mjs), 주소가 없으면 캡처나 제품 이름으로 시작한다.
+  assert.deepEqual(html.match(/<h1\b[\s\S]*?<\/h1>/g),['<h1 class="sx-door-title" data-door-title><span>상세페이지 주소만 넣으면</span> <b>15초 광고 초안이 나와요</b></h1>']);
+  assert.ok(door.includes('<div class="sx-door-url" data-door-url><label class="sx-door-url-label" for="door-url">상세페이지 주소</label><input id="door-url" type="url" inputmode="url" autocomplete="url" placeholder="https://" maxlength="1000" aria-describedby="door-url-err"><p class="sx-door-url-err" id="door-url-err" data-door-url-err role="alert" hidden></p></div>'));
+  assert.match(door,/<button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"><span data-door-start-label>초안 만들기<\/span>/);
+  assert.ok(door.includes('<button type="button" class="sx-door-link sx-small sx-door-nourl" data-entry="start-nourl">주소가 없나요? 캡처나 제품 이름으로 시작하기</button></form>'));
+  // 오른쪽 예시는 주소 하나로 차는 초안이다: 컷 그림 넷과 글 콘티 줄. 그림 위에 글을 얹지 않고 첫 그림만 바로 받는다. 1쪽에 돌던 영상 예시는 작품 쪽으로 옮겼다.
+  assert.match(door,/<figure class="sx-door-draft" aria-labelledby="door-draft-cap">/);
+  assert.equal((door.match(/<img src="\.\/assets\/request\/check-ondo-[a-z]+\.webp"/g)||[]).length,1);
+  assert.equal((door.match(/<img data-src="\.\/assets\/request\/check-ondo-[a-z]+\.webp"/g)||[]).length,3);
+  assert.doesNotMatch(door,/sx-door-play|sx-door-film/);
   // 칸 고르는 탭이 없다. 「새 광고 맡기기」 탭과 「광고 의뢰하기」 단추가 같은 말이었다. 「내 광고 방」은 머리 줄에서 열고 「새 광고 맡기기」로 돌아온다.
   assert.doesNotMatch(html,/data-door-tabs|data-door-tab=|role="tab/);
   assert.match(html,/^<div class="sx-home is-book" data-door-on="new">/);
   assert.match(html,/<nav class="sx-top-nav" aria-label="바로 가기"><button type="button" data-entry="open">내 광고 방<\/button>/);
   assert.ok(door.includes('<div class="sx-door-panel" id="door-new" data-door-panel="new">'));
   assert.ok(door.includes('<div class="sx-door-panel" id="door-room" role="group" aria-labelledby="door-room-head" data-door-panel="room" hidden><div class="sx-door-room-head"><h2 class="sx-door-room-title" id="door-room-head">내 광고 방</h2><button type="button" class="sx-small sx-door-back" data-door-back>새 광고 맡기기</button></div>'));
-  // 예시는 「시스루」 한 편이고(새 뮤직비디오가 나올 때까지), 소리 없이 도는 앞쪽 장면 위를 누르면 상영 창이 열린다.
-  assert.match(door,/<figure class="sx-door-film"><button type="button" class="sx-door-play" data-work="opalin-seethrough" aria-describedby="door-film-note"><span class="sx-door-shot"><img src="\.\/assets\/request\/film-opalin-seethrough\.webp" alt="" width="1280" height="1024"[^>]*><video data-clip="\.\/assets\/request\/film-opalin-seethrough\.mp4" data-clip-s="\.\/assets\/request\/film-opalin-seethrough-s\.mp4" muted playsinline loop preload="none" tabindex="-1" aria-hidden="true"><\/video><\/span><span class="sx-door-name" data-in><b>시스루<\/b>/);
-  assert.ok(existsSync(new URL('assets/request/film-opalin-seethrough.webp',appDir)),'영상을 받기 전에 서는 첫 그림');
+  assert.ok(existsSync(new URL('assets/request/film-opalin-seethrough-v.webp',appDir)),'세로 「시스루」는 작품 쪽에 선다');
   assert.equal(FINISHED_FILMS.find(film=>film.id==='opalin-seethrough')?.featured,true);
   // 오류가 있으면 「내 광고 방」 칸이 열린 채로, 알림이 양식 위에 서고 링크 칸이 펼쳐진다.
   const broken=entryView({entryError:BROKEN}),err=doorOf(broken);
@@ -64,6 +68,10 @@ test('하늘 겉(?look=sky)은 예전 입구 그대로다 — 유리 판의 두 
   const html=entryView({look:'sky'}),door=doorOf(html);
   assert.match(html,/<section class="sx-p is-door" data-i="0" data-layer="sky">/,'의뢰서와 같은 하늘 층');
   sharedDoor(html,door,'sky');
+  assert.deepEqual(html.match(/<h1\b[\s\S]*?<\/h1>/g),['<h1 class="sx-door-title" data-door-title><span>사진 한 장 보내면</span> <b>광고가 돼요</b></h1>']);
+  // 하늘 겉의 새 광고 칸(12-05)은 주소 칸 없이 「광고 의뢰하기」 하나로 바로 의뢰서에 들어간다. 제품 주소는 의뢰서 자료 단계에서 받는다.
+  assert.doesNotMatch(door.slice(door.indexOf('id="door-new"'),door.indexOf('id="door-room"')),/data-door-url|sx-door-url|data-entry="start-nourl"/);
+  assert.match(door,/<button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"><span data-start-label>광고 의뢰하기<\/span>/);
   assert.ok(door.includes('<div class="sx-door-tabs" role="tablist" aria-label="바로 가기" data-door-tabs data-on="new"><button type="button" role="tab" id="door-tab-new" aria-controls="door-new" aria-selected="true" tabindex="0" data-door-tab="new">새 광고 맡기기</button><button type="button" role="tab" id="door-tab-room" aria-controls="door-room" aria-selected="false" tabindex="-1" data-door-tab="room">내 광고 방</button></div>'));
   assert.ok(door.includes('<div class="sx-door-panel" id="door-new" role="tabpanel" aria-labelledby="door-tab-new" data-door-panel="new">'));
   assert.ok(door.includes('<div class="sx-door-panel" id="door-room" role="tabpanel" aria-labelledby="door-tab-room" data-door-panel="room" hidden>'));
@@ -77,10 +85,10 @@ test('하늘 겉(?look=sky)은 예전 입구 그대로다 — 유리 판의 두 
 
 test('흰 룩북의 머리 줄은 쪽 이름으로 옮겨 다니고, 작품 쪽과 진행 쪽은 제 알맹이를 갖는다',()=>{
   const html=entryView({}),sections=[...html.matchAll(/<section class="sx-p (is-[a-z]+)" data-i="(\d)"/g)].map(([,cls,i])=>[cls,i]);
-  assert.deepEqual(sections.map(([cls])=>cls),['is-door','is-cast','is-works','is-check','is-promise','is-stages','is-maker','is-end']);
+  assert.deepEqual(sections.map(([cls])=>cls),['is-door','is-services','is-works','is-check','is-promise','is-stages','is-maker','is-end']);
   const from=html.indexOf('<nav class="sx-nums is-names"'),nav=html.slice(from,html.indexOf('</nav>',from));
   const names=[...nav.matchAll(/<button type="button" data-go="(\d)" data-to="(\d)">([^<]+)<\/button>/g)].map(([,go,to,name])=>[sections[Number(go)][0],sections[Number(to)][0],name]);
-  assert.deepEqual(names,[['is-cast','is-cast','출연진'],['is-works','is-works','완성 작품'],['is-check','is-stages','제작 과정'],['is-maker','is-maker','만드는 사람']],'이름을 누르면 그 묶음의 첫 쪽으로 간다');
+  assert.deepEqual(names,[['is-services','is-services','맡길 수 있는 일'],['is-works','is-works','완성 작품'],['is-check','is-stages','제작 과정'],['is-maker','is-maker','만드는 사람']],'이름을 누르면 그 묶음의 첫 쪽으로 간다');
   // 「제작 과정」은 세 번 확인 · 만드는 법 · 진행 순서 세 쪽을 묶는다. 그 사이 어느 쪽에 있어도 이름이 켜져 있다.
   assert.ok(read('film-home.mjs').includes('data-to'),'묶음의 끝 쪽');
   assert.ok(read('film-home.mjs').includes(`if(!host.classList?.contains?.('is-book'))$('.sx-top-nav [data-entry="open"]')?.after(top);`),'내 모델은 머리 줄을 늘리지 않고 내 광고 방 칸 안에서 연다');
@@ -98,37 +106,34 @@ test('흰 룩북의 머리 줄은 쪽 이름으로 옮겨 다니고, 작품 쪽�
   for(const name of ['잠깐','문 밖에 서서','다리가 기억하는 것'])assert.ok(credits.includes(`<b>「${name}」</b>`),name);
 });
 
-test('출연진 쪽: 고른 한 사람이 제품을 든 장면으로 큰 무대에 서고, 열다섯 얼굴은 무대를 바꾸는 단추이며, 의뢰는 무대의 단추 하나로 시작한다',()=>{
-  const castOf=html=>{const at=html.indexOf('<section class="sx-p is-cast"');return html.slice(at,html.indexOf('</section>',at));};
-  const all=[...ACTIVE_IDOL_MODELS,...ACTIVE_SOLO_MODELS,...ORIGINAL_CHARACTERS],open=castOf(entryView({}));
-  const faces=[...open.matchAll(/<li><button type="button" class="sx-cast-pick" data-cast="([A-Z0-9]+)" aria-pressed="(true|false)"><span class="sx-cast-face"><img/g)];
-  assert.deepEqual(faces.map(match=>match[1]),all.map(model=>model.id),'열다섯 명 모두, 화면에 선 차례대로');assert.equal(faces.length,15,'아이돌 여덟, 솔로 둘, 캐릭터 다섯');
-  assert.equal((open.match(/<li>/g)||[]).length,faces.length,'누를 수 없는 얼굴이 섞여 있지 않다');
-  assert.deepEqual(faces.filter(match=>match[2]==='true').map(match=>match[1]),['F12'],'처음에는 첫 사람이 무대에 서 있다');
-  // 무대: 사진은 가까이 왔을 때 붙이고(data-src), 화소비가 높은 화면만 큰 판을 받는다. 이름 · 소속 · 어울리는 광고 · 의뢰 단추가 그 아래에 선다.
-  assert.match(open,/<div class="sx-cast-now-shot" data-cast-now="F12"><img data-src="\.\/assets\/request\/model-scene-f12\.webp" data-srcset="\.\/assets\/request\/model-scene-f12\.webp 960w, \.\/assets\/request\/model-scene-f12-l\.webp 1600w" sizes="/);
-  assert.ok(open.includes('<b>카린</b> <span>RIVET 버추얼 걸그룹</span></p><p class="sx-cast-now-fit">패션, 뷰티 광고에 잘 맞아요.</p>'));
-  assert.match(open,/<button type="button" class="sx-go is-solid sx-cast-now-go" data-cast-go><span data-cast-go-label>이 모델로 의뢰하기<\/span>/);
-  assert.ok(open.includes('<p class="sx-cast-hint">마음에 드는 모델을 누르면 크게 보여 드려요.</p>'));
-  // 문서 차례가 휴대폰에서 보이는 차례와 같다: 무대 사진 → 얼굴 줄 → 이름과 의뢰 단추 → 맞춤 제작 띠. CSS로 자리를 바꾸지 않는다.
-  const spots=['data-cast-now=','class="sx-cast-hint"','class="sx-cast-line"','data-cast="IP05"','data-cast-say','data-cast-go>','data-door-custom'].map(mark=>{const i=open.indexOf(mark);assert.ok(i>=0,mark);return i;});
-  assert.deepEqual(spots,[...spots].sort((a,b)=>a-b));
-  // 접수를 쉬는 동안에는 의뢰 단추만 숨고 얼굴은 그대로 골라 볼 수 있다. 하늘 겉에는 무대도 단추도 없다.
-  const rest=castOf(entryView({paused:{until:'2026-12-22'}}));
-  assert.match(rest,/data-cast-go hidden>/);
-  assert.equal((rest.match(/class="sx-cast-pick" data-cast="[A-Z0-9]+" aria-pressed="(?:true|false)">/g)||[]).length,faces.length);
-  assert.doesNotMatch(entryView({look:'sky'}),/sx-cast-pick|data-cast=|sx-cast-hint|sx-cast-now|sx-cast-face/);
-  // 무대 사진은 열다섯 명 모두 있고 서버가 낸다: 사람은 의뢰서와 같은 장면, 캐릭터는 스튜디오 화보를 세로로 오린 그림.
-  const server=readFileSync(new URL('./server.mjs',import.meta.url),'utf8');
-  for(const model of all){const character=ORIGINAL_CHARACTERS.includes(model),file=(character?'cast-':'model-scene-')+model.id.toLowerCase();assert.ok(existsSync(new URL(`assets/request/${file}.webp`,appDir)),file);if(character)assert.ok(server.includes(`'${file}'`),file);}
-  const home=read('film-home.mjs');
-  assert.ok(home.includes("const face=event.target.closest('[data-cast]');if(face){showCast(face.dataset.cast);return;}"),'얼굴은 무대만 바꾼다');
-  assert.ok(home.includes("if(!castGoButton.hidden)onStart?.({castPick:castWant});return;"),'의뢰서를 여는 길은 「광고 의뢰하기」와 같고, 고른 모델만 함께 넘긴다');
-  assert.ok(home.includes('castWant=id;const seq=++castSeq;'),'무대 사진이 오는 중에 의뢰를 눌러도 마지막에 누른 얼굴로 연다');
-  // 고르는 단추 안의 사진은 모두 alt가 비어 이름만 읽힌다. 설명은 무대 사진이 맡는다.
-  const buttons=[...open.matchAll(/<button type="button" class="sx-cast-pick"[\s\S]*?<\/button>/g)].map(match=>match[0]);
-  assert.equal(buttons.length,faces.length);for(const button of buttons)assert.match(button,/<img [^>]*alt=""/);
-  assert.ok(home.includes('if(gone||seq!==castSeq)return;'),'빨리 여럿을 누르면 마지막에 누른 사람만 선다');
+test('2쪽 맡길 수 있는 일: 광고 영상과 사진, 전속 제작, 판매 추적과 후속 마케팅, 60초 진단이 서고, 모델은 작은 얼굴 한 줄과 캐스팅북 링크뿐이다',()=>{
+  const pageOf=(html,cls)=>{const at=html.indexOf(`<section class="sx-p ${cls}"`);return at<0?'':html.slice(at,html.indexOf('</section>',at));};
+  // 12-16 유호님 「모델이나 마스코트는 지금처럼 어필 할 필요 없어」: 흰 룩북은 출연진 쪽과 큰 무대를 걷었다. 하늘 겉은 예전 출연진 쪽 그대로다.
+  const html=entryView({custom:true}),svc=pageOf(html,'is-services');
+  assert.equal(pageOf(html,'is-cast'),'');assert.doesNotMatch(html,/sx-cast-pick|data-cast=|sx-cast-now|sx-cast-hint/);
+  const rows=[...svc.matchAll(/<li class="sx-svc-row"[^>]*><div class="sx-svc-text"><h3>([^<]+)<\/h3>/g)].map(match=>match[1]);
+  assert.deepEqual(rows,['광고 영상과 제품 사진','전속 모델과 마스코트 제작','판매 추적과 후속 마케팅','내 가게 60초 광고 진단']);
+  // 첫 줄의 단추는 1쪽과 같은 의뢰서를 연다. 값은 두지 않는다(11-05 결정, 값은 의뢰서에만).
+  assert.match(svc,/<button type="button" class="sx-svc-go" data-entry="start-svc"><span>초안 만들기<\/span>/);
+  assert.doesNotMatch(svc,/만원|sx-svc-prices/);
+  // 전속 제작 줄은 공개 스위치가 켜졌을 때만 서고, 접수를 쉬는 동안에는 단추만 숨는다.
+  assert.match(svc,/<li class="sx-svc-row" data-in data-door-custom>/);
+  assert.match(pageOf(entryView({custom:false}),'is-services'),/<li class="sx-svc-row" data-in data-door-custom hidden>/);
+  assert.match(pageOf(entryView({custom:true,paused:{until:'2026-12-22'}}),'is-services'),/data-entry="start-custom" hidden>/);
+  assert.match(pageOf(entryView({paused:{until:'2026-12-22'}}),'is-services'),/data-entry="start-svc" hidden>/);
+  // 60초 진단은 로그인 없는 synk.im 진단을 새 탭으로 연다.
+  assert.ok(svc.includes('<a class="sx-svc-go" href="https://synk.im/studio/fit/" target="_blank" rel="noopener noreferrer"><span>무료로 60초 진단하기</span>'));
+  // 모델은 한 줄이다: 아이돌 여덟과 솔로 둘의 작은 얼굴(화면 읽기에서 빼고, 다가올 때 붙인다)과 캐스팅북 링크.
+  const faces=[...svc.matchAll(/<li><img data-src="\.\/assets\/casting\/([a-z0-9]+)\.webp" alt="" width="540" height="720" loading="lazy" decoding="async"><\/li>/g)].map(match=>match[1].toUpperCase());
+  assert.deepEqual(faces,[...ACTIVE_IDOL_MODELS,...ACTIVE_SOLO_MODELS].map(model=>model.id));
+  assert.match(svc,/<ol class="sx-svc-faces" aria-hidden="true">/);
+  assert.ok(svc.includes('<p class="sx-small">제품과 결이 맞는다면 준비된 AI 모델과 캐릭터로도 만들 수 있어요.</p>'));
+  assert.ok(svc.includes('href="https://synk.im/pulse/casting/" target="_blank" rel="noopener noreferrer">캐스팅북 보기'));
+  assert.doesNotMatch(svc,/\sstyle=/,'style 속성 글자 없음(CSP)');
+  // 하늘 겉은 예전 출연진 쪽 그대로 얼굴과 이름만 둔다(무대와 고르는 단추는 없다).
+  const sky=entryView({look:'sky'});
+  assert.ok(pageOf(sky,'is-cast').includes('광고에 나올 출연진'));assert.equal(pageOf(sky,'is-services'),'');
+  assert.doesNotMatch(sky,/sx-cast-pick|sx-cast-now|sx-cast-hint/);
 });
 
 // 노트북의 실제 브라우저 창은 1366x633, 1280x585쯤이다. 창 높이로만 정한 칸은 그 높이에서 우표만 해지거나 사라졌다(12-15).
@@ -141,22 +146,35 @@ test('창 높이로 정하는 칸은 모두 바닥이 있다 — 낮은 노트�
 test('쓰던 의뢰서가 있으면 새 광고 칸의 말이 「쓰던 의뢰서가 있어요 · 이어 쓰기」로 바뀐다',()=>{
   const door=doorOf(entryView({resume:true}));
   assert.ok(door.includes('<p class="sx-door-ask" data-door-ask data-start-note>쓰던 의뢰서가 있어요</p>'));
-  assert.match(door,/<button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"><span data-start-label>쓰던 의뢰서 이어 쓰기<\/span>/);
-  assert.ok(read('film-home.mjs').includes("$$('[data-door-ask]').forEach(node=>{node.textContent=doorAsk(resume);});"),'이미 그려진 화면도 따라 바뀐다');
+  // 12-16 흰 룩북: 「초안 만들기」 자리의 말이 바뀌고, 주소 칸과 「주소가 없나요?」는 이어 쓰는 동안 숨는다(누르면 쓰던 의뢰서로 바로 돌아간다).
+  assert.match(door,/<button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"><span data-door-start-label>쓰던 의뢰서 이어 쓰기<\/span>/);
+  assert.ok(door.includes('<div class="sx-door-url" data-door-url hidden>'));
+  assert.match(door,/data-entry="start-nourl" hidden>/);
+  assert.match(doorOf(entryView({look:'sky',resume:true})),/<span data-start-label>쓰던 의뢰서 이어 쓰기<\/span>/);
+  const home=read('film-home.mjs');
+  assert.ok(home.includes("$$('[data-door-ask]').forEach(node=>{node.textContent=doorAsk(resume);});"),'이미 그려진 화면도 따라 바뀐다');
+  assert.ok(home.includes("$$('[data-door-start-label]').forEach(node=>{node.textContent=doorStart(resume);});"));
 });
 
-test('제품 주소 다듬기는 http(s) 주소만 받고, 첫 화면에서 의뢰서로 주소를 넘기는 길은 없다',()=>{
+test('제품 주소 다듬기는 http(s) 주소만 받고, 첫 화면 주소 칸은 다듬어지는 주소만 의뢰서로 넘긴다',()=>{
   assert.equal(startUrlOf('smartstore.naver.com/abc'),'https://smartstore.naver.com/abc');
   assert.equal(startUrlOf('  https://www.instagram.com/synk  '),'https://www.instagram.com/synk');
   for(const bad of ['','   ','javascript:alert(1)','ftp://a.com/x','a b.com','localhost','http://localhost:3000','x'.repeat(1001)+'.com','https://user:pw@a.com/x'])assert.equal(startUrlOf(bad),'',bad);
   // 적은 글자 그대로 넘긴다 — 한글을 %로 바꾸면 몇 배로 길어져 서버의 1000자 한도(pulse-requests.mjs)를 넘는다. https://를 붙여 1000자를 넘으면 넘기지 않는다.
   const korean='https://smartstore.naver.com/가게/'+'가'.repeat(400);assert.equal(startUrlOf(korean),korean);
   assert.equal(startUrlOf('a.com/'+'가'.repeat(994)),'');
-  const home=read('film-home.mjs'),flow=read('request-flow.mjs');
-  for(const [name,body] of [['film-home.mjs',home],['request-flow.mjs',flow],['request-backend.mjs',read('request-backend.mjs')],['request-data.mjs',read('request-data.mjs')]])
-    assert.doesNotMatch(body,/START_URL_KEY|pulse-start-url|handUrl|startUrl:|backend.startUrl|data-entry-url/,name);
-  assert.ok(home.includes("$('[data-entry-start]')?.addEventListener('submit',event=>{event.preventDefault();cancelTrustWait();if($('.sx-door-start')?.hidden)return;onStart?.();});"),'쉬는 동안은 열지 않고, 아니면 바로 의뢰서를 연다');
-  assert.ok(flow.includes("field({bind:'pageUrl',"),'의뢰서 자료 단계의 주소 칸은 그대로');
+  // 12-16 흰 룩북 1쪽 주소 칸: 다듬어지지 않는 주소는 넘기지 않고 칸 아래에 까닭을 적는다. 빈 칸이면 주소 없이 의뢰서를 연다.
+  // 넘긴 주소는 의뢰서가 같은 다듬기로 다시 보고 1000자에서 자른다. 예전처럼 저장소에 주소를 남겨 두는 길은 쓰지 않는다.
+  const home=read('film-home.mjs'),draft=read('request-draft.mjs'),backend=read('request-backend.mjs');
+  assert.ok(home.includes("event.preventDefault();cancelTrustWait();if($('.sx-door-start')?.hidden)return;"),'쉬는 동안은 열지 않는다');
+  assert.ok(home.includes("if(!raw){urlSay('');onStart?.();return;}"));
+  assert.ok(home.includes("if(!reqData.startUrlOf?.(raw)){urlSay(t('주소를 확인해 주세요. 예) https://smartstore.naver.com/…'));urlField.focus();return;}"));
+  assert.ok(home.includes("urlSay('');onStart?.({startUrl:raw});"));
+  assert.ok(backend.includes("startUrl:typeof startUrl==='string'?startUrl.slice(0,1000):'',startNoUrl:startNoUrl===true,"));
+  assert.ok(draft.includes("const first=startUrlOf(backend.startUrl||'');"),'의뢰서도 같은 다듬기로 다시 본다');
+  for(const [name,body] of [['film-home.mjs',home],['request-draft.mjs',draft],['request-backend.mjs',backend],['request-data.mjs',read('request-data.mjs')]])
+    assert.doesNotMatch(body,/START_URL_KEY|pulse-start-url|handUrl|data-entry-url/,name);
+  assert.ok(read('request-flow.mjs').includes("field({bind:'pageUrl',"),'의뢰서 자료 단계의 주소 칸은 그대로');
 });
 
 test('쪽 번호는 모든 쪽에서 제목 열 왼쪽 끝에 서서 오른쪽 판과 겹치지 않고, 위 줄 띠는 쪽이 창보다 길어 글이 그 밑을 지날 때만 깐다',()=>{
@@ -193,7 +211,8 @@ test('복도: 현행 출연진 15종(버추얼 아이돌 8명 · 전속 솔로 �
   assert.equal(films.length,FINISHED_FILMS.filter(film=>film.orientation==='portrait'&&!film.entry&&!film.fine).length);
   assert.ok(FINISHED_FILMS.some(film=>film.id==='jamkkan'&&film.orientation==='portrait'&&film.entry),'세로 수상작 「잠깐」이 목록에 있다');
   assert.ok(!items.some(item=>item.id==='jamkkan'),'공모전 수상작은 복도에 서지 않는다');
-  assert.deepEqual(films.map(item=>item.id),['noctin-debut','rivet-debut'],'아이돌 데뷔 필름 두 편이 복도에 선다');
+  // 12-16: 두 데뷔 필름 대신 RIVET EP.01이 복도 모델 사이에 선다.
+  assert.deepEqual(films.map(item=>item.id),['rivet-ep01'],'RIVET EP.01이 복도에 선다');
   const html=hallView(items),n=items.length;
   assert.equal((html.match(/class="sx-hall-strip /g)||[]).length,n*3);
   assert.equal((html.match(/ aria-hidden="true" aria-label=/g)||[]).length,n*2,'바깥 두 벌은 화면 읽기에서 뺀다');
@@ -238,7 +257,7 @@ test('mountEntry 실제 실행: 쉬는 동안 그려진 첫 화면은 스위치�
     classList:{add:(...a)=>a.forEach(c=>classes.add(c)),remove:(...a)=>a.forEach(c=>classes.delete(c)),toggle:(c,on)=>on===undefined?(classes.has(c)?classes.delete(c):classes.add(c)):on?classes.add(c):classes.delete(c),contains:c=>classes.has(c)},
     setAttribute(k,v){attrs.set(k,String(v));},getAttribute(k){return attrs.has(k)?attrs.get(k):null;},removeAttribute(k){attrs.delete(k);},hasAttribute(k){return attrs.has(k);},toggleAttribute(){},
     addEventListener(type,fn){(listeners.get(type)||listeners.set(type,[]).get(type)).push(fn);},removeEventListener(type,fn){const list=listeners.get(type);if(list&&list.includes(fn))list.splice(list.indexOf(fn),1);},
-    dispatchEvent(){return true;},querySelector(){return null;},querySelectorAll(){return [];},closest(){return null;},matches(){return false;},focus(){},scrollIntoView(){},remove(){},after(){},
+    dispatchEvent(){return true;},querySelector(){return null;},querySelectorAll(){return [];},closest(){return null;},matches(){return false;},contains(){return false;},focus(){},scrollIntoView(){},remove(){},after(){},
     ...extra};return self;};
   const keys=['document','addEventListener','removeEventListener','matchMedia','cancelAnimationFrame','requestAnimationFrame'],prev=Object.fromEntries(keys.map(key=>[key,globalThis[key]]));
   globalThis.addEventListener=()=>{};globalThis.removeEventListener=()=>{};globalThis.matchMedia=()=>({matches:false});globalThis.cancelAnimationFrame=()=>{};globalThis.requestAnimationFrame=()=>0;

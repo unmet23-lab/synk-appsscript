@@ -41,7 +41,11 @@ test('the cast photos of the three checks fill a panel no wider than 520px, so a
   const side=Number(sky.match(/\n {2}\.sx-p\{display:flex;[^}]*padding:\d+px (\d+)px /)?.[1]);
   assert.ok(tall>0&&side>0,'portrait windows stack the panel over the copy at the window width');
   const stageOf=({w,h})=>w>820&&w>h?[col,Math.max(least,h-clamp(topLo,topVh/100*h,topHi)-clamp(botLo,botVh/100*h,botHi))]:[w-2*side,Math.max(Math.min(w,tall/100*h),wordMost)];
-  const pane=entryView({}).match(/<div class="sx-pane sx-pane-cast[^"]*">([\s\S]*?)<\/div>/)[1];
+  // 12-16 흰 룩북(기본 겉)의 3쪽 첫 판은 모델 사진 대신 같은 제품의 두 방향(check-ondo 컷)이다. 모델 넷이 도는 판은 하늘 겉에만 남는다.
+  const book=entryView({});
+  assert.doesNotMatch(book,/sx-pane-cast|model-scene-/,'the white lookbook home shows no model scene on the check page');
+  assert.match(book,/<div class="sx-pane sx-pane-dirs is-on">/,'the white lookbook check page opens on the two directions');
+  const pane=entryView({look:'sky'}).match(/<div class="sx-pane sx-pane-cast[^"]*">([\s\S]*?)<\/div>/)[1];
   const photos=[...pane.matchAll(/data-src="[^"]*\/(model-scene-[a-z]\d+\.webp)"/g)].map(found=>found[1]);
   assert.equal(photos.length,4,'four people take turns on the panel');
   for(const name of photos){

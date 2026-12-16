@@ -663,9 +663,9 @@ test('캡처 읽기를 멈추면 이름 적기에서 멈췄다고 알린다. 앞
     const stopping=(_body,{signal})=>new Promise((_done,failed)=>signal.addEventListener('abort',()=>failed(Object.assign(new Error('멈춤'),{name:'AbortError'}))));
     let answer=async()=>({read:{...structuredClone(READ),ok:false,reason:'http_403'}});
     const one=open((...args)=>answer(...args));
-    one.press('toask');one.fields['#pq-url']={value:'smartstore.naver.com/ondo/products/1',focus(){}};one.submit('[data-ask]');await settled();
+    one.press('toask');one.fields['#pq-url']={value:'ondo-shop.co.kr/ondo/products/1',focus(){}};one.submit('[data-ask]');await settled();
     assert.match(one.view.innerHTML,/이 주소는 읽지 못했습니다/);assert.match(one.view.innerHTML,/바깥에서 읽는 것을 막아 두었습니다/);
-    assert.equal(one.told.textContent,'이 주소는 읽지 못했습니다. smartstore.naver.com: 이 페이지는 바깥에서 읽는 것을 막아 두었습니다.','읽지 못한 까닭을 화면 읽기로도 알린다');
+    assert.equal(one.told.textContent,'이 주소는 읽지 못했습니다. ondo-shop.co.kr: 이 페이지는 바깥에서 읽는 것을 막아 두었습니다.','읽지 못한 까닭을 화면 읽기로도 알린다');
     answer=stopping;one.choose({width:1000,height:1500});await settled();
     assert.equal(one.told.textContent,'','캡처를 보는 동안에는 앞 화면의 안내를 남기지 않는다');
     one.press('capgo');await settled();assert.equal(one.told.textContent,'캡처를 읽고 있습니다.');
@@ -737,7 +737,7 @@ test('막힌 주소를 버리고(「주소가 없어요」, 「다른 주소 넣
       // 휴대폰 뒤로 가기(popstate)를 직접 부르려고 이 화면이 거는 받기만 잡아 둔다.
       let pop=null;const keep=globalThis.addEventListener;globalThis.addEventListener=(type,fn)=>{if(type==='popstate')pop=fn;};
       let one;try{one=open(read);}finally{globalThis.addEventListener=keep;}
-      one.press('toask');one.fields['#pq-url']=flowNode({value:'https://smartstore.naver.com/shop/products/1'});one.submit('[data-ask]');await settled();
+      one.press('toask');one.fields['#pq-url']=flowNode({value:'https://ondo-shop.co.kr/shop/products/1'});one.submit('[data-ask]');await settled();
       assert.match(one.view.innerHTML,/이 주소는 읽지 못했습니다/);
       if(way==='noaddr'){one.press('toask');one.press('noaddr');}
       if(way==='toask')one.press('toask');
@@ -747,8 +747,8 @@ test('막힌 주소를 버리고(「주소가 없어요」, 「다른 주소 넣
       await settled();one.press('capgo');await settled();
       const sent=asked.at(-1),kept=way==='direct';
       assert.ok(sent.captures,`캡처로 읽었다(${way})`);
-      assert.equal(sent.url,kept?'https://smartstore.naver.com/shop/products/1':undefined,kept?'막힌 주소에서 바로 캡처로 가면 그 주소를 함께 보낸다':`버린 주소는 보내지 않는다(${way})`);
-      assert.equal(one.answers.pageUrl,kept?'https://smartstore.naver.com/shop/products/1':'',kept?'보낸 주소와 의뢰서 주소가 같다':`버린 주소를 의뢰서에 남기지 않는다(${way})`);
+      assert.equal(sent.url,kept?'https://ondo-shop.co.kr/shop/products/1':undefined,kept?'막힌 주소에서 바로 캡처로 가면 그 주소를 함께 보낸다':`버린 주소는 보내지 않는다(${way})`);
+      assert.equal(one.answers.pageUrl,kept?'https://ondo-shop.co.kr/shop/products/1':'',kept?'보낸 주소와 의뢰서 주소가 같다':`버린 주소를 의뢰서에 남기지 않는다(${way})`);
       one.flow.unmount();
     }
   });
@@ -759,8 +759,8 @@ test('이름 읽기를 멈추고 이름 적기로 돌아오면 앞서 막힌 주
     const stopping=(_body,{signal})=>new Promise((_done,failed)=>signal.addEventListener('abort',()=>failed(Object.assign(new Error('멈춤'),{name:'AbortError'}))));
     let answer=async()=>({read:{...structuredClone(READ),ok:false,reason:'http_403'}});
     const one=open((...args)=>answer(...args));
-    one.press('toask');one.fields['#pq-url']={value:'smartstore.naver.com/ondo/products/1',focus(){}};one.submit('[data-ask]');await settled();
-    assert.equal(one.told.textContent,'이 주소는 읽지 못했습니다. smartstore.naver.com: 이 페이지는 바깥에서 읽는 것을 막아 두었습니다.');
+    one.press('toask');one.fields['#pq-url']={value:'ondo-shop.co.kr/ondo/products/1',focus(){}};one.submit('[data-ask]');await settled();
+    assert.equal(one.told.textContent,'이 주소는 읽지 못했습니다. ondo-shop.co.kr: 이 페이지는 바깥에서 읽는 것을 막아 두었습니다.');
     answer=stopping;one.fields['#pq-pn']={value:'온도 립밤',focus(){}};one.submit('[data-name]');await settled();
     one.told.textContent='';
     one.press('stopread');await settled();
@@ -968,4 +968,25 @@ test('GA4: both request backends carry the server modelStepOpen flag only when i
   const json=body=>new Response(JSON.stringify(body),{status:200,headers:{'Content-Type':'application/json'}});
   t.mock.method(globalThis,'fetch',async()=>json({draft:{id:'d1',status:'draft',step:'model',csrf:'c',answers:{name:'오미톡',models:[]},files:[],modelStepOpen:true}}));
   assert.equal((await publicBackend()).modelStepOpen,true);
+});
+
+// 12-16 바깥 읽기를 늘 막는 쇼핑몰(스마트스토어, 브랜드스토어, 쿠팡)은 주소를 읽어 보지 않고 곧장 캡처 화면을 연다.
+// 주소는 의뢰서에 남기고 캡처와 함께 보낸다. 위 막힌 주소 시험들은 그래서 일반 쇼핑몰 주소로 막힘을 만든다.
+test('늘 막는 쇼핑몰 주소는 읽어 보지 않고 곧장 캡처로 가며, 그 주소를 의뢰서에 남기고 캡처와 함께 보낸다',async()=>{
+  const {captureFirst}=await import('./public/pulse-app/request-draft.mjs');
+  for(const url of ['https://smartstore.naver.com/ondo/products/1','https://m.smartstore.naver.com/ondo','https://brand.naver.com/ondo/products/1','https://www.coupang.com/vp/products/1'])assert.equal(captureFirst(url),true,url);
+  for(const url of ['https://ondo-shop.co.kr/products/1','https://smartstore.naver.com.example.com/x','https://notcoupang.com/x','not a url'])assert.equal(captureFirst(url),false,url);
+  await withCapture(async({open})=>{
+    const asked=[],read=async body=>{asked.push(body);return {read:{...structuredClone(READ),url:body.url||''}};};
+    const one=open(read);
+    one.press('toask');one.fields['#pq-url']=flowNode({value:'smartstore.naver.com/ondo/products/1'});one.submit('[data-ask]');await settled();
+    assert.equal(asked.length,0,'주소만으로는 읽으러 가지 않는다');
+    assert.equal(one.told.textContent,'캡처로 시작합니다. smartstore.naver.com: 상세페이지 캡처 한 장만 올려 주시면 똑같은 초안을 만듭니다. 이 쇼핑몰은 주소만으로 내용을 불러올 수 없어 바로 캡처 화면을 열었습니다.');
+    one.choose({width:1000,height:1500});await settled();one.press('capgo');await settled();
+    const sent=asked.at(-1);
+    assert.ok(sent?.captures,'캡처로 읽었다');
+    assert.equal(sent.url,'https://smartstore.naver.com/ondo/products/1','그 주소를 캡처와 함께 보낸다');
+    assert.equal(one.answers.pageUrl,'https://smartstore.naver.com/ondo/products/1','의뢰서에도 같은 주소가 남는다');
+    one.flow.unmount();
+  });
 });

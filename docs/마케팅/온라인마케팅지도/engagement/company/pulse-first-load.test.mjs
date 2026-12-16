@@ -112,22 +112,26 @@ test('first-screen pictures behind later pages are attached only when the visito
   // 하늘 겉(?look=sky)의 무대 그림 두 장도 다가올 때 붙인다. 12-15 기본 겉(흰 룩북)은 무대 그림이 없다.
   for(const [id,file] of [['sky','sky-opalin'],['end','end']])assert.match(sky,new RegExp(`<div class="sx-layer sx-layer-${id}" data-layer="${id}"><img data-src="\\./assets/request/${file}\\.webp" alt="" decoding="async">`),id);
   assert.doesNotMatch(html,/class="sx-layer /);
-  // 모델 장면: 출연진 무대에 선 한 사람과 세 번 확인 1/3의 네 사람.
-  assert.equal((html.match(/<img data-src="\.\/assets\/request\/model-scene-/g)||[]).length,5);
-  // 세 번 확인 3/3의 컷 그림 네 장(가상 향수 ONDO 예시)도 다가올 때 붙인다.
-  assert.equal((html.match(/<img data-src="\.\/assets\/request\/check-ondo-(linen|gallery|bar|box)\.webp" alt="" loading="lazy"/g)||[]).length,4);
+  // 모델 장면: 12-16 흰 룩북은 출연진 무대를 걷고 세 번 확인 1/3을 방향 두 안으로 바꿔 모델 장면을 붙이지 않는다. 하늘 겉은 1/3의 네 사람.
+  assert.equal((html.match(/<img data-src="\.\/assets\/request\/model-scene-/g)||[]).length,0);
+  assert.equal((sky.match(/<img data-src="\.\/assets\/request\/model-scene-/g)||[]).length,4);
+  // 세 번 확인의 컷 그림(가상 향수 ONDO 예시)도 다가올 때 붙인다: 흰 룩북은 방향 두 안의 두 장과 3/3의 네 장, 하늘 겉은 3/3의 네 장.
+  const ondo=/<img data-src="\.\/assets\/request\/check-ondo-(linen|gallery|bar|box)\.webp" alt="" loading="lazy"/g;
+  assert.equal((html.match(ondo)||[]).length,6);assert.equal((sky.match(ondo)||[]).length,4);
   for(const cut of ['linen','gallery','bar','box'])assert.ok(existsSync(new URL(`assets/request/check-ondo-${cut}.webp`,appDir)),cut);
   for(let i=1;i<=10;i++)assert.ok(existsSync(new URL(`assets/request/sheet-dodam-${String(i).padStart(2,'0')}.webp`,appDir)),`sheet-dodam-${i}`);
   // 서버는 도담 장면 열한 장을 그대로 낸다 — 예시 프로젝트 체험(demo.mjs · demo-film.mjs)이 쓴다. 11은 예시 방의 시험장 장면(12-05)이다.
   assert.ok(existsSync(new URL('assets/request/sheet-dodam-11.webp',appDir)),'sheet-dodam-11');
   assert.ok(readFileSync(new URL('./server.mjs',import.meta.url),'utf8').includes("...Array.from({length:11},(_,index)=>'sheet-dodam-'+String(index+1).padStart(2,'0'))"),'서버가 열한 장을 낸다');
-  // 처음 그릴 때 바로 받는 그림은 로고와 1쪽 상영 면의 한 장뿐이다. 2쪽(출연진)부터의 그림은 모두 data-src로 기다린다. 두 겉이 같다.
-  const [first,skyFirst]=[html,sky].map(view=>{
-    const at=view.indexOf('<section class="sx-p is-cast"');assert.ok(at>0&&at<view.indexOf('<section class="sx-p is-works"'),'2쪽은 출연진이다');
+  // 처음 그릴 때 바로 받는 그림은 로고와 1쪽의 한 장뿐이다(흰 룩북은 초안 예시의 첫 컷, 하늘 겉은 상영 면). 2쪽부터의 그림은 모두 data-src로 기다린다.
+  // 12-16 흰 룩북의 2쪽은 맡길 수 있는 일이고, 하늘 겉의 2쪽은 예전 출연진 그대로다.
+  const [first,skyFirst]=[[html,'is-services'],[sky,'is-cast']].map(([view,second])=>{
+    const at=view.indexOf(`<section class="sx-p ${second}"`);assert.ok(at>0&&at<view.indexOf('<section class="sx-p is-works"'),`2쪽은 ${second}`);
     assert.doesNotMatch(view.slice(at),/<img\b[^>]*\ssrc=/,'뒤쪽 그림은 처음 그릴 때 받지 않는다(속성 차례와 상관없이)');
     return view.slice(0,at);
   });
-  assert.equal((html.match(/<span class="sx-cast-face"><img[^>]* data-src=/g)||[]).length,15,'열다섯 얼굴도 기다린다');
+  assert.equal((first.match(/<img\b[^>]*\ssrc=/g)||[]).length,2,'흰 룩북 1쪽은 로고와 초안 예시의 첫 컷만 바로 받는다');
+  assert.equal((html.match(/<ol class="sx-svc-faces" aria-hidden="true">(?:<li><img [^>]*data-src="[^"]+"[^>]*><\/li>){10}<\/ol>/g)||[]).length,1,'작은 얼굴 열 장도 기다린다');
   assert.match(first,/<img src="\.\/assets\/request\/logo-ink\.webp"/,'흰 룩북의 로고는 먹색 판');
   assert.match(skyFirst,/<img src="\.\/assets\/request\/logo-white\.webp"/,'하늘 겉의 로고는 흰 판 그대로');
   assert.match(read('film.css'),/^\.sx-home img\[data-src\]\{visibility:hidden\}\r?$/m,'아직 붙이지 않은 빈 그림은 자리 그대로 숨긴다 — 판 6 점검이 「깨짐 18」로 셌다');

@@ -51,7 +51,7 @@ const END_KINDS=Object.freeze([
 // 모델마다 장면 사진을 찍은 곳(출연진 명세의 장면 이름을 짧게).
 const PLACES=Object.freeze({
   F12:k('볕 드는 하얀 벽 앞'),F13:k('서울 옥상'),F14:k('하얀 돌 테라스'),
-  M11:k('어두운 콘크리트 홀'),M12:k('빛이 비껴드는 벽 앞'),M13:k('콘크리트 복도'),M14:k('콘크리트 스튜디오'),
+  M11:k('어두운 콘크리트 홀'),M12:k('빛이 비껴드는 벽 앞'),M13:k('콘크리트 작업실'),M14:k('콘크리트 스튜디오'),
   F08:k('볕 좋은 야외 카페'),M07:k('루프탑 카페'),M08:k('햇살 드는 갤러리'),
   IP01:k('펠트 스튜디오'),IP02:k('매트 블랙 스튜디오'),IP03:k('벨벳 스튜디오'),IP04:k('니트 스튜디오'),IP05:k('스틸 블루 스튜디오'),
 });
@@ -74,6 +74,9 @@ const KIND_OF_GROUP=Object.freeze({product:'living',app:'app',place:'place',bran
 const PAY_LEAD=7;
 const BASE=[4,4,4,3];
 const READ_LIMIT_MS=35000,CAPTURE_LIMIT_MS=60000; // 캡처는 올리는 시간이 더 든다
+// 12-16 스마트스토어 · 쿠팡처럼 바깥 읽기를 늘 막는 쇼핑몰은 읽기를 기다리지 않고 바로 캡처 올리기로 잇는다(전에는 최대 35초를 기다린 뒤에야 캡처 입구가 나왔다).
+const CAPTURE_FIRST=/(^|\.)(smartstore\.naver\.com|brand\.naver\.com|coupang\.com)$/i;
+export const captureFirst=url=>{try{return CAPTURE_FIRST.test(new URL(url).hostname);}catch{return false;}};
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/,PHONE=/^[0-9+\-(). ]{7,30}$/;
 const COLOR=/^#[0-9a-f]{6}$/i;
 // 조사: 한국어 화면에서만 쓰는 값이다(영어 문장은 이 자리표를 쓰지 않는다). 끝의 문장부호는 건너뛰고, 숫자는 읽는 소리로 받침을 본다.
@@ -405,13 +408,16 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     // 스마트스토어처럼 자동 읽기를 바로 막는 곳(401 · 403 · 429)은 같은 말로 알리고 이름으로 잇는다.
     if(/^http_(40[13]|429)$/.test(code))return t('이 페이지는 바깥에서 읽는 것을 막아 두었습니다.');
     if(code==='http_404')return t('그 주소에서 페이지를 찾지 못했습니다.');
+    if(code==='capture-first')return t('상세페이지 캡처 한 장만 올려 주시면 똑같은 초안을 만듭니다. 이 쇼핑몰은 주소만으로 내용을 불러올 수 없어 바로 캡처 화면을 열었습니다.');
     if(code==='capture')return t('캡처에서 제품 이름을 찾지 못했습니다.');
     if(code==='capture-late')return t('캡처를 읽는 데 너무 오래 걸렸습니다.');
     if(['network','dns','private','redirects'].includes(code))return t('주소에 닿지 못했습니다. 주소를 한 번 더 확인해 주세요.');
     return t('이 페이지에서는 읽을 내용을 찾지 못했습니다.');
   }
   // 읽기가 막히거나 멈췄을 때 이름 적기 위에 적는 두 마디다. 화면 읽기로도 같은 말을 읽어 준다(startRead).
-  const failHead=f=>f?.capture?t('캡처는 읽지 못했습니다'):f?.url?t('이 주소는 읽지 못했습니다'):'';
+  const failHead=f=>f?.first?t('캡처로 시작합니다'):f?.capture?t('캡처는 읽지 못했습니다'):f?.url?t('이 주소는 읽지 못했습니다'):'';
+  // 바깥 읽기를 늘 막는 쇼핑몰(captureFirst): 주소는 의뢰서에 남기고 캡처 올리기와 이름 적기 화면으로 바로 간다.
+  function toCaptureFirst(url){a.pageUrl=url;view.failed={url,reason:'capture-first',first:true};view.askError='';view.phase='name';render();say(`${failHead(view.failed)}. ${failWhy(view.failed)}`);$('#pq-pn')?.focus();}
   const failWhy=f=>f?.capture?f.say||reasonText(f.reason):f?.url?t('{url}: {why}',{url:hostOf(f.url)||f.url,why:reasonText(f.reason)}):'';
   function nameHTML(){
     const f=view.failed,ph=photos();
@@ -545,7 +551,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     const raw=($('#pq-url')?.value||'').trim(),url=startUrlOf(raw);
     if(!raw){view.askError=t('주소를 적어 주세요. 주소가 없으시면 아래 「주소가 없어요」를 누르세요.');render();$('#pq-url')?.focus();return;}
     if(!url){view.askError=t('주소를 확인해 주세요. 예) https://smartstore.naver.com/…');render();$('#pq-url')?.focus();return;}
-    view.url=raw;startRead(url);
+    view.url=raw;if(captureFirst(url)){toCaptureFirst(url);return;}startRead(url);
   }
   function submitName(){
     const name=clip($('#pq-pn')?.value,120),note=clip($('#pq-pnote')?.value,300);
@@ -916,6 +922,8 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   render();
   // 쓰던 초안이 있으면 모델 칸만 바꾸고, 알림에 되돌리기를 함께 세운다.
   if(view.phase==='draft'&&castIn&&value.model()!==castIn){setPart('model',castIn);render();}
+  // 12-16 첫 화면의 주소 칸으로 들어왔으면 묻는 화면을 건너 바로 그 주소를 읽고, 「주소가 없어요」로 들어왔으면 이름 적기부터 연다. 쓰던 초안이 있으면(묻는 화면이 아니면) 그대로 둔다.
+  if(view.phase==='ask'){const first=startUrlOf(backend.startUrl||'');if(first){view.url=String(backend.startUrl).trim();if(captureFirst(first))toCaptureFirst(first);else startRead(first);}else if(backend.startNoUrl){view.phase='name';render();$('#pq-pn')?.focus();}}
   raf=requestAnimationFrame(tick);
   return {answers:a,
     unmount(){

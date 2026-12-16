@@ -7,6 +7,11 @@
  *        → pulse-film-<key>-<tag>.mp4(소리 없는 미리 보기 — 큰 줄 1280 · 720, 작은 칸 960 · 540) · .webp(포스터 — 큰 줄 1600 · 900)
  *   node 굽기.cjs app <고객 앱 public/pulse-app 폴더> [--only key,…]
  *        → assets/films/<appId>-v1.mp4(소리 있는 1080p) · <appId>-poster-v1.webp(1280 · 720)
+ *          작품.json에 clip(in · dur)이 있으면 첫 화면에서 소리 없이 도는 assets/request/film-<appId>.mp4(세로 540 × 960 · 가로 960 × 540)도 굽는다(12-15).
+ *          clip이 여러 컷(cuts: in · dur · x)이면 컷마다 x(0~1)를 가운데로 size 비율만큼 잘라 이어 굽고, 같은 첫 프레임을 film-<appId>.webp로, 휴대폰용 작은 판을 film-<appId>-s.mp4로 둔다.
+ *          clip.still(초)이 있으면 그 장면을 작품 칸의 카드 그림 film-<appId>.webp로 함께 둔다(포스터와 다른 장면을 카드에 세울 때).
+ *          --clip을 붙이면 본편과 포스터는 그대로 두고 그 소리 없는 장면만 굽는다.
+ *          clipTall(cuts)이 있으면 같은 방식으로 세로 장면 film-<appId>-v(.mp4 · -s.mp4 · .webp)도 굽는다(완성 작품 칸의 세로 칸, 12-16).
  *   node 굽기.cjs pc <desktop/assets/pulse/portfolio 폴더> [--only key,…]
  *        → <pcId>.webp(4:3 1360 × 1020로 자름 — 세로 작품은 작품.json pc.y)
  *   node 굽기.cjs reel <쇼릴 결과 폴더> → reel-wide.mp4(1920 × 1200) · reel-tall.mp4(1080 × 1920) · 포스터 · reel.json(시각표)
@@ -32,6 +37,7 @@ const outDir = args[1];
 const opt = (name, dflt) => { const i = args.indexOf(name); return i > 0 ? args[i + 1] : dflt; };
 const only = (opt('--only', '') || '').split(',').filter(Boolean);
 const tag = opt('--tag', '20261109');
+const clipOnly = args.includes('--clip');
 const pick = (w) => !only.length || only.includes(w.key);
 const vpath = (rel) => rel && path.join(VENDOR, rel);
 const CLEAN = ['-map_metadata', '-1', '-map_chapters', '-1', '-metadata', 'creation_time=', '-fflags', '+bitexact'];
@@ -86,10 +92,39 @@ function doApp() {
   for (const w of DATA.works.filter(pick)) {
     if (!w.final || w.poster.src === 'keep') { console.log('그대로', w.key); continue; }
     const mp4 = path.join(films, `${w.appId}-v1.mp4`), webp = path.join(films, `${w.appId}-poster-v1.webp`);
-    full(w, mp4);
-    stillTo(need(posterSrc(w)), w.poster.t, w.pano ? panoScale(w, 1280) : w.tall ? 'scale=720:1280:flags=lanczos' : 'scale=1280:720:flags=lanczos', webp, 80);
-    console.log(w.appId, (fs.statSync(mp4).size / 1e6).toFixed(2) + 'MB', (fs.statSync(webp).size / 1e3).toFixed(0) + 'KB');
+    if (!clipOnly) {
+      full(w, mp4);
+      stillTo(need(posterSrc(w)), w.poster.t, w.pano ? panoScale(w, 1280) : w.tall ? 'scale=720:1280:flags=lanczos' : 'scale=1280:720:flags=lanczos', webp, 80);
+      console.log(w.appId, (fs.statSync(mp4).size / 1e6).toFixed(2) + 'MB', (fs.statSync(webp).size / 1e3).toFixed(0) + 'KB');
+    }
+    // 가로 작품을 세로 칸에 세울 때(12-16 「시스루」): 컷마다 인물 자리를 다시 잡은 세로 장면을 따로 굽는다.
+    if (w.clipTall?.cuts) doClipCuts({ ...w, appId: `${w.appId}-v`, clip: w.clipTall });
+    if (w.clip?.cuts) doClipCuts(w);
+    else if (w.clip) {
+      // 첫 화면의 소리 없는 장면(12-15): 1쪽 예시 영상과 2쪽 작품 칸이 쓴다. 문서를 다 불러온 뒤에 받아 돌고, 무게는 2쪽 깨노니 칸(540 × 960 · 10초)에 맞춘다.
+      const card = path.join(outDir, 'assets', 'request', `film-${w.appId}.mp4`);
+      const scale = w.pano ? panoScale(w, 960) : w.tall ? 'scale=540:960:flags=lanczos' : 'scale=960:540:flags=lanczos';
+      run('ffmpeg', ['-v', 'error', '-y', '-ss', String(w.clip.in), '-t', String(w.clip.dur), '-i', need(vpath(w.final)), '-an', '-vf', `${scale},fps=24,format=yuv420p`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '24', '-maxrate', '2000k', '-bufsize', '4000k', '-profile:v', 'high', '-threads', '6', '-movflags', '+faststart', ...CLEAN, card]);
+      console.log(path.basename(card), (fs.statSync(card).size / 1e6).toFixed(2) + 'MB');
+      if (w.clip.still != null) {
+        const still = card.replace(/\.mp4$/, '.webp');
+        stillTo(need(vpath(w.final)), w.clip.still, w.tall ? 'scale=720:1280:flags=lanczos' : 'scale=1280:720:flags=lanczos', still, 80);
+        console.log(path.basename(still), (fs.statSync(still).size / 1e3).toFixed(0) + 'KB');
+      }
+    }
   }
+}
+// 첫 화면 1쪽의 상영 면(12-15): 면을 가득 채우는 5:4 장면. 원본 16:9를 그대로 자르면 인물이 잘려서 컷마다 인물 자리(x)를 준다. 프레임을 건너뛰지 않게 원본 빠르기 그대로 둔다.
+function doClipCuts(w) {
+  const { cuts, size: [W, H], small: [sw, sh] } = w.clip, src = need(vpath(w.final)), base = path.join(outDir, 'assets', 'request', `film-${w.appId}`);
+  const box = 1080 * W / H, left = (x) => Math.round(Math.min(Math.max(x * 1920 - box / 2, 0), 1920 - box));
+  // 컷 경계의 앞뒤 한 프레임이 섞이지 않게 0.01초 안쪽으로 자른다.
+  const part = (c, i) => `[0:v]trim=start=${(c.in + 0.01).toFixed(3)}:end=${(c.in + c.dur - 0.01).toFixed(3)},setpts=PTS-STARTPTS,crop=${box}:1080:${left(c.x)}:0,scale=${W}:${H}:flags=lanczos,setsar=1[v${i}]`;
+  const joined = `${cuts.map(part).join(';')};${cuts.map((_, i) => `[v${i}]`).join('')}concat=n=${cuts.length}:v=1:a=0`;
+  const enc = (crf, rate) => ['-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-maxrate', `${rate}k`, '-bufsize', `${rate * 2}k`, '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-threads', '6', '-movflags', '+faststart', ...CLEAN];
+  run('ffmpeg', ['-v', 'error', '-y', '-i', src, '-filter_complex', `${joined},split[a][b];[b]scale=${sw}:${sh}:flags=lanczos[s]`, '-map', '[a]', ...enc(25, 2600), `${base}.mp4`, '-map', '[s]', ...enc(26, 1100), `${base}-s.mp4`]);
+  run('ffmpeg', ['-v', 'error', '-y', '-i', src, '-filter_complex', `${part(cuts[0], 0).replace(/\[v0\]$/, '[v]')}`, '-map', '[v]', '-frames:v', '1', '-c:v', 'libwebp', '-quality', '82', ...CLEAN, `${base}.webp`]);
+  for (const f of [`${base}.mp4`, `${base}-s.mp4`, `${base}.webp`]) console.log(path.basename(f), (fs.statSync(f).size / 1e6).toFixed(2) + 'MB');
 }
 function doPc() {
   for (const w of DATA.works.filter(pick)) {
@@ -111,7 +146,8 @@ function doPc() {
 
 // 쇼릴: reel2.cjs(11-06)와 같은 방법 — 판마다 쓸 구역을 잘라 24fps로 잇는다.
 function cutSrc(c) {
-  const w = DATA.works.find((x) => x.key === c.work);
+  // 12-15 도담중공업을 down으로 옮겼지만 쇼릴은 아직 도담 컷을 쓴다 — 내린 작품에서도 찾는다.
+  const w = [...DATA.works, ...DATA.down].find((x) => x.key === c.work);
   if (c.src.startsWith('cut:')) return need(path.join(MAEJIN_CUTS, c.src.slice(4).padStart(2, '0') + '.mp4'));
   return need(c.src === 'raw' ? vpath(w.raw) : vpath(w.final));
 }
@@ -142,7 +178,7 @@ function doReel() {
     const list = [];
     cuts.forEach((c, i) => {
       const f = path.join(tmp, `${String(i).padStart(2, '0')}.mp4`);
-      const box = c.src === 'raw' ? DATA.works.find((x) => x.key === c.work).rawBox : null;
+      const box = c.src === 'raw' ? [...DATA.works, ...DATA.down].find((x) => x.key === c.work).rawBox : null;
       // 컷은 무손실로 먼저 잘라 이어 붙인 뒤 한 번만 압축한다(두 번 압축하면 그만큼 뭉개진다).
       run('ffmpeg', ['-v', 'error', '-y', '-ss', String(c[kind].in ?? c.in), '-t', String(c.dur), '-i', cutSrc(c), '-an', '-vf', frameFor(cutSrc(c), kind, c[kind], box), '-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '0', '-r', '24', f]);
       list.push(`file '${f.replaceAll('\\', '/')}'`);

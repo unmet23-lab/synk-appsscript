@@ -28,7 +28,7 @@ const lines=list=>list.map(text=>`<span class="sx-ln"><span>${esc(t(text))}</spa
 
 // 끝 쪽 제목은 현장 경력을 앞에 둔 세 줄이다. 12-14부터 「엔터테인먼트와 제작사에서 10년」이고, 옛 「카메라 앞에서 10년, 배우가」는 쓰지 않는다. 옛 제목 「모든 컷을 먼저 보여 드리는 AI 광고」는 첫 화면에 쓰지 않는다.
 const HERO_TITLE=[k('엔터테인먼트와 제작사에서 10년,'),k('그 눈으로 AI 모델을'),k('연출합니다')];
-const CHECK_LEAD=k('영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. 버추얼 아이돌, 전속 솔로 모델, 오리지널 캐릭터, 브랜드 맞춤 전속 모델 캐스팅과 제품, 로고 원본 합성을 함께 진행해요.');
+const CHECK_LEAD=k('방향과 콘티부터 모든 컷의 장면 이미지까지 미리 보고 고친 뒤에 영상을 만들어요. 완성본을 받고 다시 손보느라 시간과 비용을 버릴 일이 없어요.');
 const HERO_NOTE=k('상세페이지 주소 하나면 광고 초안부터 보여 드려요.');
 // 1/3은 11-07부터 「방향과 모델」 — 제작사가 방향 두 안과 모델을 함께 내밀고 손님이 고른다(docs/마케팅/PULSE_의뢰흐름_20261104/판1_설계.md).
 // 세 줄은 시험(pulse-direction-client)이 이 줄의 원문을 그대로 대조해 k로 감싸지 않았다 — 그리는 자리에서 t(text)로 옮긴다(사전 키는 있다).
@@ -37,6 +37,27 @@ const CHECK_THREE=['방향과 모델 고르기','광고가 남길 한 문장과 
 const CHECK_WORD={one:k('체온에 닿으면, 피어납니다.'),rows:[['0:00',k('아침 창빛이 리넨 침대 위의 병에 닿아요.')],['0:04',k('한낮의 콘크리트 갤러리, 받침대 위에 병이 홀로 서요.')],['0:08',k('밤의 바, 검은 대리석 위 병에 램프 빛이 번져요.')],['0:12',k('병과 상자 위로 ONDO 로고가 2.5초 동안 서요.')]]};
 const CHECK_CUTS=['linen','gallery','bar','box'];
 const CHECK_EXAMPLE=k('예시: 가상 향수 브랜드 ONDO의 15초 광고');
+// 12-16 기능 중심 첫 화면: 모델 얼굴보다 「주소 하나로 초안이 선다」는 기능이 먼저 보이게 한다. 흰 룩북 1쪽은 상세페이지 주소 칸과,
+// 그 주소로 차는 초안의 예시(의뢰서 초안과 같은 칸 이름 · 같은 ONDO 예시)다. 하늘 겉의 1쪽은 그대로다.
+const DOOR_TITLE=[k('상세페이지 주소만 넣으면'),k('15초 광고 초안이 나와요')];
+const DOOR_SUB=k('모델과 장면, 한마디, 소리, 끝 화면까지 채운 초안을 무료로 보고 마음에 들 때 맡기면 돼요.');
+const DOOR_STEPS=[k('상세페이지 주소를 넣어요'),k('사진과 특징을 읽어요'),k('15초 초안이 채워져요')];
+const DOOR_PRODUCT=k('ONDO 오 드 퍼퓸 체온 50ml');
+const DOOR_NO_URL=k('주소가 없나요? 캡처나 제품 이름으로 시작하기');
+// 2쪽 「맡길 수 있는 일」(12-16): 출연진 쪽을 걷고 손님이 맡길 수 있는 네 가지를 한 줄씩 세운다. 광고 한 편은 1쪽 주소 칸으로, 전속 제작은 맞춤 전속을 고른 의뢰서로 열린다.
+// 납품 뒤 마케팅은 광고 방에서 신청하는 추가 서비스(room-view.mjs ADDON_CATALOG), 진단은 synk.im의 60초 진단이다. 출연진은 맨 아래 작은 얼굴 한 줄과 캐스팅북 링크만 남긴다.
+const SERVICES=[k('필요한 일만 골라 맡겨요'),k('15초 광고부터 브랜드 전속 모델 제작, 납품 뒤 판매 추적까지 가게 상황에 맞춰 이어 갈 수 있어요.')];
+const SVC_FILM=[k('광고 영상과 제품 사진'),k('15초 한 편부터 30초와 15초, 6초 편집본, 60초 브랜드 필름과 시리즈 3편까지 만들어요. 기업 캠페인과 모델이 제품을 든 사진 다섯 장도 함께 맡길 수 있어요.')];
+const SVC_CUSTOM=[k('전속 모델과 마스코트 제작'),k('우리 브랜드 전용 AI 모델과 가게 마스코트를 새로 만들어요. 내 광고 방에 보관해 두고 다음 편에도 그대로 이어 쓸 수 있어요.')];
+const SVC_MARKET=[k('판매 추적과 후속 마케팅'),k('광고 방에서 바로 신청하며, 한 달 뒤 판매 숫자를 함께 보는 추적 세팅은 무료예요. 상세페이지 전환 보강, 매달 앞 3초 변형, 인플루언서 확산과 다국어 현지화도 협의해 진행해요.')];
+const SVC_FIT=[k('내 가게 60초 광고 진단'),k('로그인 없이 네 가지만 고르면 맞춤 광고 구성과 예상 정가, 의뢰 전 확인할 것과 준비 메모가 나와요.'),k('무료로 60초 진단하기')];
+const FIT_URL='https://synk.im/studio/fit/';
+// 만드는 사람 쪽 그림(12-16): 아이돌 사진 대신 수상작 「잠깐」의 한 장면이다.
+const MAKER_STILL={src:'./assets/films/jamkkan-poster-v1.webp',cap:k('제1회 유스업 SDGs 공모전 숏츠 부문 대상작 「잠깐」의 한 장면이에요.')};
+const SVC_CAST=k('제품과 결이 맞는다면 준비된 AI 모델과 캐릭터로도 만들 수 있어요.');
+// 3쪽 세 번 확인의 첫 판(12-16): 모델 사진 넷 대신 제작사가 내미는 방향 두 안이다(같은 ONDO 예시의 리넨 · 바 컷).
+const DIR_TAGS=[k('A안'),k('B안')];
+const CHECK_DIRS=[['linen',k('아침의 온기'),k('아침 창빛이 리넨 침대 위 병에 닿으며 포근한 결을 살려요.')],['bar',k('밤의 잔향'),k('밤의 바, 검은 대리석 위 병에 램프 빛이 번지며 여운을 남겨요.')]];
 // 세 번 확인의 모델 판: 얼굴을 늘어놓지 않고 한 사람씩 크게. 이름과 맡은 역할이 함께 간다.
 // 이름과 한 줄은 카탈로그(고객 방 모델 카드와 같은 modelCard)에서 온다. 번역도 한 곳이다.
 // 12-15: RIVET 카린 · 루이, NOCTIN 제이든, 솔로 시우(모두 장면 사진 960 · 1600 판이 있다). 대표 기반 모델 M03과 퇴역한 여섯 명은 쓰지 않는다.
@@ -46,7 +67,8 @@ const CHECK_CAST=['M13','F14','M08','F12']; // 낮은 창에서 위아래가 잘
 const castingLink=()=>`<a class="sx-link sx-promise-link" href="${CASTING_BOOK_URL}" target="_blank" rel="noopener noreferrer">${esc(t('캐스팅북 보기'))} <span aria-hidden="true">↗</span><span class="sr"> ${esc(t('(새 탭)'))}</span></a>`;
 const INTRO_PROMISES=[
   [k('컷마다 장면 먼저'),k('대표 그림 한두 장이 아니라 들어갈 모든 컷을 완성 화질로 먼저 보여 드려요. 장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있고, 제품과 로고, 글자는 합성이라 달라지지 않아요.')],
-  [k('출연자는 캐스팅'),k('버추얼 아이돌 2팀과 전속 솔로 모델 2인, 오리지널 캐릭터 5종 가운데 고르거나, 우리 브랜드만의 전속 모델과 마스코트를 새로 제작해요. 다음 편도 같은 출연진과 자막 규격으로 이어 가요.'),castingLink],
+  // 12-16 출연진을 앞세우지 않는다: 모델 수를 늘어놓지 않고 제품에 맞춰 고르거나 새로 만든다는 한 줄과 캐스팅북 링크만 둔다.
+  [k('출연자는 제품에 맞게'),k('제품과 결이 맞는 모델이나 캐릭터를 추천받거나, 브랜드 전용 모델과 마스코트를 새로 만들어요. 내 광고 방에 보관해 두고 다음 편도 같은 모델로 이어 갈 수 있어요.'),castingLink],
   [k('제품과 로고, 화면 위 글자는 진짜로'),k('다시 그리지 않고 보내 주신 사진과 파일로 합성해, 글자가 뭉개지거나 로고가 바뀌지 않아요.')],
   [k('무엇으로 남길지 먼저'),k('이야기로 여운을 남길지, 한 장면의 임팩트로 남길지, 웃음으로 퍼지게 할지 기획 첫 줄에 정해요.')],
   [k('소리부터'),k('목소리와 음악을 먼저 만들고 그 박자에 컷을 맞춰요. 못 나온 컷은 보정으로 덮지 않고 다시 만들어요.')],
@@ -57,6 +79,8 @@ const STAGES=[
   [k('영상 전에 세 번 확인해요'),k('모델, 광고가 남길 한 문장과 글 콘티, 모든 컷의 장면 이미지를 영상 전에 차례로 보여 드려요. 컷마다 의견을 남기세요. 장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있고, 제품과 로고, 글자는 합성이라 달라지지 않아요.')],
   [k('확인하신 컷으로 만들어요'),k('목소리와 음악을 먼저 만들고 그 박자에 컷을 맞춰요. 제품과 로고, 글자는 실제 파일을 그대로 얹어요.')],
   [k('파일을 받아요'),k('올릴 곳에 맞는 파일로 받아요. 다음 편도 같은 모델과 같은 자막 규격으로 이어요.')],
+  // 12-16 납품 뒤에 이어지는 일(광고 방의 추가 서비스)도 진행 순서에 세운다.
+  [k('납품 뒤 판매 추적과 마케팅'),k('추적 링크를 무료로 세팅해 한 달 뒤 판매 숫자를 함께 봐요. 반응 좋은 영상의 앞 3초 변형이나 상세페이지 보강, 채널 확산도 광고 방에서 상의해 이어 가요.')],
 ];
 // 이력은 synk.im/pulse 「만드는 사람」과 같은 줄 · 같은 차례다 — 서울로 당선이 맨 앞(2026-11-07 공개, 11-10 앱에도).
 const MAKER_CREDITS=[k('2026 한국지속가능발전학회 제1회 유스업(Youth UP!) SDGs 공모전 숏츠 부문 대상 「잠깐」'),k('2026 CTS 국제 AI 단편영화 제작지원사업 최종 선정 「문 밖에 서서」'),k('2026 서울로미디어캔버스 단편 애니메이션 공모 당선 「다리가 기억하는 것」(2026년 12월~2027년 2월 서울로미디어캔버스 전시)'),k('넷플릭스 공개 「보라! 데보라」 1화 오프닝 시퀀스 출연'),k('tvN 「코미디빅리그」 코너 출연'),k('웹드라마 「알바왕 98과 99사이」 주연(페이스북 조회수 1,000만 회)'),k('부활 「너의 모습」 뮤직비디오 주연')];
@@ -71,8 +95,10 @@ const DEMO_LABEL={top:'예시 프로젝트',after:'예시 프로젝트 체험하
 const filmOf=id=>FINISHED_FILMS.find(film=>film.id===id);
 // 「완성 작품」의 네 칸(12-15): 세로 세 편(「잠깐」 숏츠 부문 대상작 · NOCTIN · RIVET 데뷔 필름)이 한 줄로 서고, 그 아래 「다리가 기억하는 것」이 넓은 띠로 선다.
 // 저마다 [작품, 그림, 폭, 높이, 소리 없이 도는 장면]이고 누르면 본편이 소리와 함께 열린다. 그림이 비면 작품 포스터를 쓴다. 도는 장면은 굽기.cjs app이 최종본에서 굽는다(10초, 무음).
-// 「시스루」는 새 뮤직비디오가 나올 때까지 1쪽 뮤직비디오 칸에만 선다(12-15).
-export const WORKS=[['jamkkan','',720,1280,`${A}film-jamkkan.mp4`],['noctin-debut',`${A}film-noctin-debut.webp`,720,1280,`${A}film-noctin-debut.mp4`],['rivet-debut',`${A}film-rivet-debut.webp`,720,1280,`${A}film-rivet-debut.mp4`],['seoullo-bridge','',1280,352,`${A}film-seoullo.mp4`]];
+// 「시스루」는 새 뮤직비디오가 나올 때까지 뮤직비디오 칸에 선다(12-15). 12-16부터 그 칸은 1쪽이 아니라 이 목록의 셋째 세로 칸이다(1쪽은 주소 칸과 초안 예시).
+// 가로 뮤직비디오라 컷마다 인물 자리를 다시 잡은 세로 장면(film-opalin-seethrough-v, 진열/굽기.cjs clipTall)을 돌리고, 누르면 본편(16:9)이 열린다.
+// 12-16 두 팀의 옛 데뷔 티저는 공식 채널에서 내려 이 칸에서도 내렸고, 새로 공개한 RIVET EP.01이 그 자리를 잇는다. 여섯째 값은 휴대폰이 받는 작은 장면이다.
+export const WORKS=[['jamkkan','',720,1280,`${A}film-jamkkan.mp4`],['rivet-ep01',`${A}film-rivet-ep01.webp`,720,1280,`${A}film-rivet-ep01.mp4`],['opalin-seethrough',`${A}film-opalin-seethrough-v.webp`,540,960,`${A}film-opalin-seethrough-v.mp4`,`${A}film-opalin-seethrough-v-s.mp4`],['seoullo-bridge','',1280,352,`${A}film-seoullo.mp4`]];
 // 첫 방문 무게(11-11): 문서가 다 불러졌는지(그 전에 받으면 화면 모듈 · 글꼴과 대역을 나눈다), 데이터를 아껴야 하는 연결인지.
 // navigator.connection이 없는 브라우저(사파리 · 파이어폭스)는 아끼지 않는 쪽 — 저절로 받는 것은 load 뒤라 첫 그리기와 겹치지 않는다.
 export const pageLoaded=()=>typeof document!=='object'||document.readyState==='complete';
@@ -209,7 +235,7 @@ const DOOR_CHECKS=[k('글 콘티를 먼저 보고 결제해요'),k('장면을 �
 const playTag=film=>`<span class="sx-play-tag">${PLAY_MARK}<span class="sx-play-word">${esc(t('영상 보기'))}</span><span class="sx-play-time">${esc(t(film.full.duration))}</span></span>`;
 const clipVideo=(clip,small='')=>`<video data-clip="${esc(clip)}"${small?` data-clip-s="${esc(small)}"`:''} muted playsinline loop preload="none" tabindex="-1" aria-hidden="true"></video>`;
 // 재생 표시(▶ 길이)는 흰 룩북에서는 그림 아래 이름 줄의 끝에, 하늘 겉에서는 그림 위 알약으로 선다 — 흰 딱지가 어두운 장면과 얼굴을 가렸다(12-15).
-const workCard=sky=>([id,image,width,height,clip])=>{const film=filmOf(id),tag=playTag(film);return `<li class="is-${id}" data-in><button type="button" class="sx-work" data-work="${esc(id)}"><span class="sx-work-shot"><img data-src="${esc(image||film.poster)}" alt="" width="${width}" height="${height}" decoding="async">${clipVideo(clip)}${sky?tag:''}</span><span class="sx-work-name"><b>${esc(filmTitle(film))}</b> <span class="sx-small">${esc(filmNote(film))}</span>${sky?'':` ${tag}`}</span></button></li>`;};
+const workCard=sky=>([id,image,width,height,clip,small=''])=>{const film=filmOf(id),tag=playTag(film);return `<li class="is-${id}" data-in><button type="button" class="sx-work" data-work="${esc(id)}"><span class="sx-work-shot"><img data-src="${esc(image||film.poster)}" alt="" width="${width}" height="${height}" decoding="async">${clipVideo(clip,small)}${sky?tag:''}</span><span class="sx-work-name"><b>${esc(filmTitle(film))}</b> <span class="sx-small">${esc(filmNote(film))}</span>${sky?'':` ${tag}`}</span></button></li>`;};
 // 1쪽 예시의 도는 장면(12-15): 「시스루」에서 고른 여섯 컷을 상영 면 모양(5:4)으로 이은 12초다. 컷마다 인물 자리를 잡아 잘라 얼굴이 잘리지 않는다(굽기.cjs app --clip, 컷 목록은 작품.json). 첫 프레임이 그대로 그림이고, 휴대폰은 작은 판(-s)을 받는다.
 const DOOR_CLIP=`${A}film-opalin-seethrough`;
 const doorPoster=sky=>sky?`<img src="${esc(DOOR_FILM.poster)}" alt="" width="1280" height="720" decoding="async">`:`<img src="${DOOR_CLIP}.webp" alt="" width="1280" height="1024" decoding="async">`;
@@ -220,7 +246,7 @@ const TEAM_LOGOS={RIVET:{src:'./assets/casting/logo-rivet.svg',w:640,h:129},NOCT
 const TEAM_KINDS={RIVET:k('버추얼 걸그룹'),NOCTIN:k('버추얼 보이그룹')};
 const doorTeamLogo=team=>{const logo=TEAM_LOGOS[team.id];return logo?`<p class="sx-door-team-name is-branded"><img class="sx-team-logo is-${team.id.toLowerCase()}" data-src="${logo.src}" alt="" width="${logo.w}" height="${logo.h}" decoding="async"><span>${esc(team.name)}</span></p>`:`<p class="sx-door-team-name">${esc(team.name)}</p>`;};
 // 팀 이름 줄의 「필름 보기」(12-15): 유튜브로 나가지 않고 「완성 작품」과 같은 상영 창이 열린다. 목록에 그 팀 영상이 없으면 단추도 없다.
-const doorTeamTeaser=team=>{const film=FINISHED_FILMS.find(item=>item.cast===team.name);return film?`<button type="button" class="sx-team-teaser" data-work="${esc(film.id)}" aria-label="${esc(t('{film} 보기',{film:filmTitle(film)}))}">${PLAY_MARK}${esc(t('필름 보기'))}</button>`:'';};
+const doorTeamTeaser=team=>{const film=FINISHED_FILMS.find(item=>item.cast===team.name);return film?`<button type="button" class="sx-team-teaser" data-work="${esc(film.id)}" aria-label="${esc(t('필름 보기: {film}',{film:filmTitle(film)}))}">${PLAY_MARK}${esc(t('필름 보기'))}</button>`:'';};
 // 흰 룩북의 출연진(12-15): 같은 크기 얼굴을 늘어놓지 않고, 고른 한 사람이 제품을 든 장면으로 큰 무대에 서고 나머지는 작은 줄에서 고른다. 의뢰 단추는 무대에 하나이고 그 모델을 고른 채로 의뢰서가 열린다.
 // 무대 사진은 의뢰서와 같은 모델 장면(폭 960, 화소비가 높은 화면은 1600)이고, 캐릭터는 스튜디오 화보를 세로로 오린 그림이다. 하늘 겉은 그림과 이름만 둔다.
 const CAST_FIRST=IDOL_TEAMS[0].members[0];
@@ -256,39 +282,65 @@ const doorCast=({customPaused=false,custom=false,real=false,pick=''}={})=>`<div 
           ${castAsk(modelCard(CAST_FIRST),pick==='off')}`:''}
           <div class="sx-door-custom" data-door-custom${custom?'':' hidden'}><span class="sx-door-custom-badge">${esc(t('전속 제작'))}</span><p class="sx-door-custom-title">${esc(t('브랜드 맞춤 전속 제작'))}</p><p class="sx-door-custom-text" data-door-custom-text>${esc(t(real?DOOR_CUSTOM_REAL:DOOR_CUSTOM_VIRTUAL))}</p><button type="button" class="sx-door-custom-go" data-entry="start-custom"${!custom||customPaused?' hidden':''}><span>${esc(t('맞춤 전속 제작으로 의뢰하기'))}</span>${arrow}</button></div></div>`;
 // 1쪽 제목은 앞 줄을 가늘게, 뒤 줄을 굵게 둔다(흰 룩북). 하늘 겉은 한 굵기다.
-const doorHero=sky=>`<div class="sx-door-hero"><p class="sx-kicker" data-door-kicker data-in>${esc(t(sky?k('SYNK PULSE · AI 광고 제작'):k('AI 광고 제작')))}</p><h1 class="sx-door-title" data-door-title><span>${esc(t('사진 한 장 보내면'))}</span> <b>${esc(t('광고가 돼요'))}</b></h1><p class="sx-door-sub" data-in>${esc(t('모델과 목소리, 음악까지 저희가 맡아요.'))}</p></div>`;
+// 12-16 흰 룩북은 「상세페이지 주소만 넣으면 / 15초 광고 초안이 나와요」다(하늘 겉은 옛 제목 그대로).
+const doorHero=sky=>`<div class="sx-door-hero"><p class="sx-kicker" data-door-kicker data-in>${esc(t(sky?k('SYNK PULSE · AI 광고 제작'):k('AI 광고 제작')))}</p><h1 class="sx-door-title" data-door-title>${sky?`<span>${esc(t('사진 한 장 보내면'))}</span> <b>${esc(t('광고가 돼요'))}</b>`:`<span>${esc(t(DOOR_TITLE[0]))}</span> <b>${esc(t(DOOR_TITLE[1]))}</b>`}</h1><p class="sx-door-sub" data-in>${sky?esc(t('모델과 목소리, 음악까지 저희가 맡아요.')):esc(t(DOOR_SUB))}</p></div>`;
 // 새 광고 칸(의뢰 단추 · 약속 세 줄 · 권리 안내)과 내 광고 방 칸(메일로 열기 · 링크로 열기). 두 겉이 같은 알맹이를 쓴다.
 const doorNew=({start,paused,resume,hasTrust})=>`
         <form class="sx-door-form" data-entry-start novalidate><p class="sx-door-ask" data-door-ask data-start-note${paused?' hidden':''}>${esc(doorAsk(resume))}</p><button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"${paused?' hidden':''}><span data-start-label>${esc(start)}</span>${arrow}</button>${pausedSlot(paused,false,true)}</form>
         <ul class="sx-door-checks">${DOOR_CHECKS.map(text=>`<li>${CHECK_MARK}<span>${esc(t(text))}</span></li>`).join('')}</ul>${hasTrust?`\n        <button type="button" class="sx-door-link sx-small sx-trust-open" data-trust-open aria-haspopup="dialog">${esc(t('권리와 안전 안내 보기'))}</button>`:''}`;
 const doorRoom=entryError=>`<p class="sx-body sx-door-lead" data-door-lead>${esc(t('의뢰서에 적은 메일만 넣으면 열려요. 가입도 비밀번호도 없어요.'))}</p>
         ${inviteForm(entryError)}`;
+// 12-16 흰 룩북의 새 광고 칸: 상세페이지 주소 한 줄과 「초안 만들기」. 적은 주소는 의뢰서가 묻는 화면을 건너 바로 읽는다(request-draft.mjs backend.startUrl).
+// 쓰던 의뢰서가 있거나 접수를 쉬는 동안은 주소 칸과 「주소가 없나요?」를 숨기고 단추만(이어 쓰기) 또는 안내만 선다. 단추 · 안내 짝(data-entry="start" · data-paused)은 1쪽이 먼저다.
+const doorStart=resume=>resume?t('쓰던 의뢰서 이어 쓰기'):t('초안 만들기');
+const doorUrl=({paused,resume,hasTrust})=>{const off=!!paused||!!resume;return `
+        <form class="sx-door-form" data-entry-start novalidate><p class="sx-door-ask" data-door-ask data-start-note${paused?' hidden':''}>${esc(doorAsk(resume))}</p><div class="sx-door-url" data-door-url${off?' hidden':''}><label class="sx-door-url-label" for="door-url">${esc(t('상세페이지 주소'))}</label><input id="door-url" type="url" inputmode="url" autocomplete="url" placeholder="https://" maxlength="1000" aria-describedby="door-url-err"><p class="sx-door-url-err" id="door-url-err" data-door-url-err role="alert" hidden></p></div><button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"${paused?' hidden':''}><span data-door-start-label>${esc(doorStart(resume))}</span>${arrow}</button>${pausedSlot(paused,false,true)}<button type="button" class="sx-door-link sx-small sx-door-nourl" data-entry="start-nourl"${off?' hidden':''}>${esc(t(DOOR_NO_URL))}</button></form>
+        <ul class="sx-door-checks">${DOOR_CHECKS.map(text=>`<li>${CHECK_MARK}<span>${esc(t(text))}</span></li>`).join('')}</ul>${hasTrust?`\n        <button type="button" class="sx-door-link sx-small sx-trust-open" data-trust-open aria-haspopup="dialog">${esc(t('권리와 안전 안내 보기'))}</button>`:''}`;};
+// 1쪽 오른쪽 검은 면(12-16): 주소 하나로 차는 초안의 예시. 컷 그림 넷이 글 콘티 줄과 함께 천천히 바뀌고(1쪽에 있는 동안만, 움직임 줄이기면 멈춤),
+// 칸 이름과 값은 의뢰서 초안과 같은 말이다. 그림 위에는 글을 얹지 않는다. 첫 그림만 바로 받고 나머지는 1쪽이 열린 뒤에 붙인다.
+const draftRow=(label,value,cls='')=>`<div class="sx-draft-row${cls}"><dt>${esc(label)}</dt><dd>${value}</dd></div>`;
+const doorDraft=()=>`<figure class="sx-door-draft" aria-labelledby="door-draft-cap">
+      <ol class="sx-draft-steps" data-in>${DOOR_STEPS.map((text,i)=>`<li><span class="sx-draft-no">${pad(i+1)}</span><span>${esc(t(text))}</span></li>`).join('')}</ol>
+      <div class="sx-draft-body"><div class="sx-draft-shot" data-draft-shot>${CHECK_CUTS.map((cut,i)=>`<img ${i?'data-':''}src="${A}check-ondo-${cut}.webp" alt="" width="540" height="960" decoding="async"${i?'':' class="is-on"'}>`).join('')}</div>
+      <dl class="sx-draft-spec" data-in>${draftRow(t('제품',null,'part'),esc(t(DOOR_PRODUCT)))}${draftRow(t('모델',null,'part'),`RIVET ${esc(t('카린',null,'model'))}`)}${draftRow(t('장면',null,'part'),`<span class="sx-draft-at" data-draft-at>${CHECK_WORD.rows[0][0]}</span> <span data-draft-scene>${esc(t(CHECK_WORD.rows[0][1]))}</span>`,' is-scene')}${draftRow(t('한마디',null,'part'),`<span class="sx-draft-line">${esc(t(CHECK_WORD.one))}</span>`,' is-line')}${draftRow(t('길이',null,'part'),esc(t('15초')))}${draftRow(t('소리',null,'part'),esc(t('따뜻한 연주')))}${draftRow(t('끝 화면',null,'part'),esc(t('로고와 제품')))}</dl></div>
+      <figcaption class="sx-small" id="door-draft-cap">${esc(t(CHECK_EXAMPLE))}</figcaption></figure>`;
+// 2쪽 「맡길 수 있는 일」 줄(번호는 CSS 셈 — 전속 제작 줄이 숨으면 번호도 건너뛰지 않는다). 전속 제작 줄은 공개 스위치(personaRequest)가 켜졌을 때만 선다(applyCustom).
+const svcRow=([title,text],act='',{attrs='',textAttrs='',extra=''}={})=>`<li class="sx-svc-row" data-in${attrs}><div class="sx-svc-text"><h3>${esc(t(title))}</h3><p class="sx-body"${textAttrs}>${esc(t(text))}</p>${extra}</div>${act}</li>`;
+// 값은 이 쪽에도 두지 않는다. 값은 의뢰서의 길이와 구성 칸, 보내기 전 확인에만 있다(11-05 결정).
+const SVC_FACES=[...IDOL_TEAMS.flatMap(team=>team.members),...ACTIVE_SOLO_MODELS.map(m=>m?.id)];
+const services=({paused,custom,customPaused,real})=>`<header class="sx-side"><h2 class="sx-display" data-in>${esc(t(SERVICES[0]))}</h2><p class="sx-lead" data-in>${esc(t(SERVICES[1]))}</p></header>
+    <ol class="sx-svc">${svcRow(SVC_FILM,`<button type="button" class="sx-svc-go" data-entry="start-svc"${paused?' hidden':''}><span>${esc(t('초안 만들기'))}</span>${arrow}</button>`)}${svcRow([SVC_CUSTOM[0],real&&custom?DOOR_CUSTOM_REAL:SVC_CUSTOM[1]],`<button type="button" class="sx-svc-go" data-entry="start-custom"${!custom||customPaused?' hidden':''}><span>${esc(t('맞춤 전속 제작으로 의뢰하기'))}</span>${arrow}</button>`,{attrs:` data-door-custom${custom?'':' hidden'}`,textAttrs:` data-door-custom-text="svc"`})}${svcRow(SVC_MARKET)}${svcRow([SVC_FIT[0],SVC_FIT[1]],`<a class="sx-svc-go" href="${FIT_URL}" target="_blank" rel="noopener noreferrer"><span>${esc(t(SVC_FIT[2]))}</span> <span aria-hidden="true">↗</span><span class="sr"> ${esc(t('(새 탭)'))}</span></a>`)}</ol>
+    <div class="sx-svc-cast" data-in><p class="sx-small">${esc(t(SVC_CAST))}</p><ol class="sx-svc-faces" aria-hidden="true">${SVC_FACES.map(modelCard).filter(Boolean).map(m=>`<li><img data-src="${esc(m.image)}" alt="" width="540" height="720" loading="lazy" decoding="async"></li>`).join('')}</ol>${castingLink()}</div>`;
 // 흰 룩북은 「새 광고 맡기기」 탭을 두지 않는다 — 바로 아래 「광고 의뢰하기」와 같은 말이었고, 「내 광고 방」은 머리 줄에 늘 서 있다. 머리 줄을 누르면 이 자리가 내 광고 방으로 바뀌고 「새 광고 맡기기」로 돌아온다.
 const doorBook=({entryError,...rest})=>`<div class="sx-door" data-door>
-      <div class="sx-door-panel" id="door-new" data-door-panel="new"${entryError?' hidden':''}>${doorNew(rest)}</div>
+      <div class="sx-door-panel" id="door-new" data-door-panel="new"${entryError?' hidden':''}>${doorUrl(rest)}</div>
       <div class="sx-door-panel" id="door-room" role="group" aria-labelledby="door-room-head" data-door-panel="room"${entryError?'':' hidden'}><div class="sx-door-room-head"><h2 class="sx-door-room-title" id="door-room-head">${esc(t('내 광고 방'))}</h2><button type="button" class="sx-small sx-door-back" data-door-back>${esc(t('새 광고 맡기기'))}</button></div>${doorRoom(entryError)}</div><p class="sr" role="status" data-door-say></p></div>`;
+// 세 번 확인의 첫 판: 흰 룩북은 방향 두 안(12-16), 하늘 겉은 옛 모델 사진 넷이 돈다.
+const paneCast=()=>`<div class="sx-pane sx-pane-cast is-on">${CHECK_CAST.map(modelCard).filter(Boolean).map(m=>`<figure><img data-src="${A}model-scene-${m.id.toLowerCase()}.webp" data-srcset="${sceneSet(`${A}model-scene-${m.id.toLowerCase()}.webp`)}" sizes="${HOME_SCENE_SIZES}" data-cap alt="" loading="lazy" decoding="async" width="960" height="1285"><figcaption><b>${esc(t(m.name,null,'model'))}</b> ${esc(t(m.line))}</figcaption></figure>`).join('')}</div>`;
+const paneDirs=()=>`<div class="sx-pane sx-pane-dirs is-on"><p class="sx-small sx-pane-tag">${esc(t(CHECK_EXAMPLE))}</p>${CHECK_DIRS.map(([cut,title,text],i)=>`<figure><img data-src="${A}check-ondo-${cut}.webp" alt="" loading="lazy" decoding="async" width="540" height="960"><figcaption><span class="sx-pane-at">${esc(t(DIR_TAGS[i]))}</span><b>${esc(t(title))}</b><span>${esc(t(text))}</span></figcaption></figure>`).join('')}</div>`;
 const shotPair=()=>`<div class="sx-shots" data-in><figure><img data-src="${A}how-ondo-pack.webp" alt="" width="600" height="800" decoding="async"><figcaption>${esc(t('보내신 사진'))}</figcaption></figure><figure><img data-src="${A}how-ondo-scene.webp" alt="" width="960" height="1200" decoding="async"><figcaption>${esc(t('그 사진으로 만든 장면 이미지'))}</figcaption></figure><p class="sx-small">${esc(t(CHECK_EXAMPLE))}</p></div>`;
 // 「AI 모델」과 「SYNK PULSE」가 줄 끝에서 갈라지지 않게 붙임 빈칸을 쓴다.
 const glue=html=>html.replaceAll('AI ','AI\u00a0').replaceAll('SYNK PULSE','SYNK\u00a0PULSE');
 // 이력 줄은 작품 이름(「…」, 영어는 “…”)만 또렷하게 세운다.
 const credit=line=>esc(t(line)).replace(/「[^」]+」|“[^”]+”/g,name=>`<b>${name}</b>`);
 const pages=({start,demoHref,paused=null,customPaused=false,resume=false,entryError=null,real=false,custom=false,hasTrust=true,look='book'})=>{const sky=look==='sky',paper=sky?'sky':'paper',ink=sky?'sky':'ink';return [
-  // 흰 룩북의 문서 차례는 제목 → 예시 → 단추다. 휴대폰이 이 차례로 쌓여 도는 장면과 「광고 의뢰하기」가 첫 화면에 함께 선다. 하늘 겉은 제목 → 유리 판 → 예시 그대로다.
+  // 흰 룩북의 문서 차례는 제목 → 주소 칸 → 초안 예시다(12-16). 휴대폰이 이 차례로 쌓여 제목과 주소 칸이 첫 화면에 함께 선다. 하늘 겉은 제목 → 유리 판 → 예시 그대로다.
   {layer:paper,cls:'is-door',html:!sky?`${doorHero(false)}
-    ${doorFilm(false)}
-    ${doorBook({start,paused,resume,hasTrust,entryError})}`:`${doorHero(true)}
+    ${doorBook({start,paused,resume,hasTrust,entryError})}
+    ${doorDraft()}`:`${doorHero(true)}
     <div class="sx-door" data-door><div class="sx-door-tabs" role="tablist" aria-label="${esc(t('바로 가기'))}" data-door-tabs data-on="${entryError?'room':'new'}"><button type="button" role="tab" id="door-tab-new" aria-controls="door-new" aria-selected="${entryError?'false':'true'}" tabindex="${entryError?'-1':'0'}" data-door-tab="new">${esc(t('새 광고 맡기기'))}</button><button type="button" role="tab" id="door-tab-room" aria-controls="door-room" aria-selected="${entryError?'true':'false'}" tabindex="${entryError?'0':'-1'}" data-door-tab="room">${esc(t('내 광고 방'))}</button></div>
       <div class="sx-door-panel" id="door-new" role="tabpanel" aria-labelledby="door-tab-new" data-door-panel="new"${entryError?' hidden':''}>${doorNew({start,paused,resume,hasTrust})}</div>
       <div class="sx-door-panel" id="door-room" role="tabpanel" aria-labelledby="door-tab-room" data-door-panel="room"${entryError?'':' hidden'}>${doorRoom(entryError)}</div><p class="sr" role="status" data-door-say></p></div>
     ${doorFilm(true)}`},
-  {layer:paper,cls:'is-cast',html:doorCast({customPaused,custom,real:!!(custom&&real),pick:sky?'':paused?'off':'on'})},
+  // 2쪽: 흰 룩북은 「맡길 수 있는 일」(12-16), 하늘 겉은 출연진 그대로다.
+  sky?{layer:paper,cls:'is-cast',html:doorCast({customPaused,custom,real:!!(custom&&real),pick:''})}:{layer:paper,cls:'is-services',html:services({paused,custom,customPaused,real:!!real})},
   {layer:ink,cls:'is-works',html:`<header class="sx-side"><h2 class="sx-display" data-in>${esc(t('완성 작품'))}</h2><p class="sx-lead" data-in>${esc(t('공모전 수상작과 저희 버추얼 아이돌의 최근 영상이에요. 누르면 소리와 함께 크게 볼 수 있어요.'))}</p>${sky?'':`<p class="sx-works-act" data-in><button type="button" class="sx-go is-solid" data-entry="start-works"${paused?' hidden':''}><span data-start-label>${esc(start)}</span>${arrow}</button></p>`}</header>
     <ol class="sx-works">${WORKS.map(workCard(sky)).join('')}</ol>`},
   {layer:paper,cls:'is-check',html:`<div class="sx-side"><h2 class="sx-display" data-in>${esc(t('영상 전에 세 번 확인해요'))}</h2><p class="sx-lead" data-in>${esc(t(CHECK_LEAD))}</p>
       <ol class="sx-check-list" data-in>${CHECK_THREE.map((text,i)=>`<li><button type="button" data-check="${i}"><span class="sx-check-no">${i+1}/3</span><span>${esc(t(text))}</span></button></li>`).join('')}</ol>
       <p class="sx-small" data-in>${esc(t('장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있고, 제품과 로고, 글자는 합성이라 달라지지 않아요.'))}</p></div>
     <div class="sx-check-stage sx-glass" aria-hidden="true">
-      <div class="sx-pane sx-pane-cast is-on">${CHECK_CAST.map(modelCard).filter(Boolean).map(m=>`<figure><img data-src="${A}model-scene-${m.id.toLowerCase()}.webp" data-srcset="${sceneSet(`${A}model-scene-${m.id.toLowerCase()}.webp`)}" sizes="${HOME_SCENE_SIZES}" data-cap alt="" loading="lazy" decoding="async" width="960" height="1285"><figcaption><b>${esc(t(m.name,null,'model'))}</b> ${esc(t(m.line))}</figcaption></figure>`).join('')}</div>
+      ${sky?paneCast():paneDirs()}
       <div class="sx-pane sx-pane-word"><p class="sx-small sx-pane-tag">${esc(t(CHECK_EXAMPLE))}</p><p class="sx-pane-one">${esc(t(CHECK_WORD.one))}</p><ol>${CHECK_WORD.rows.map(([at,text])=>`<li><span class="sx-pane-at">${at}</span><span>${esc(t(text))}</span></li>`).join('')}</ol></div>
       <div class="sx-pane sx-pane-cuts"><p class="sx-small sx-pane-tag">${esc(t(CHECK_EXAMPLE))}</p>${CHECK_CUTS.map((cut,i)=>`<figure><img data-src="${A}check-ondo-${cut}.webp" alt="" loading="lazy" decoding="async" width="540" height="960"><figcaption class="sx-pane-at">${CHECK_WORD.rows[i][0]}</figcaption></figure>`).join('')}</div>
     </div>`},
@@ -300,7 +352,7 @@ const pages=({start,demoHref,paused=null,customPaused=false,resume=false,entryEr
   {layer:paper,cls:'is-stages',html:`<div class="sx-side"><h2 class="sx-display" data-in>${esc(t('맡기면 이렇게 진행돼요'))}</h2><p class="sx-lead" data-in>${esc(t('맡기신 뒤에는 한 방에서 시안을 보고 의견을 남기고, 최종 파일까지 받아요.'))}</p>${demoOn()?`<a class="sx-pill" href="${esc(demoHref)}" data-entry-demo data-in>${DEMO_LABEL.after}</a>`:''}${sky?'':shotPair()}</div>
     <ol class="sx-rows is-steps sx-glass">${STAGES.map(([title,text],i)=>`<li data-in><span class="sx-step-no" aria-hidden="true">${i+1}</span><h3>${esc(t(title))}</h3><p class="sx-body">${esc(t(text))}</p></li>`).join('')}</ol>`},
   {layer:ink,cls:'is-maker',html:`<div class="sx-side sx-maker"><p class="sx-kicker" data-in>${esc(t('만드는 사람'))}</p><h2 class="sx-display" data-in>${glue(esc(t('현장 10년의 눈으로 AI 모델의 연기를 연출해요')))}</h2><p class="sx-lead" data-in>${glue(esc(t('AI 광고가 어색해지는 곳은 대개 표정과 호흡, 말이 끝나는 타이밍이에요. SYNK PULSE는 엔터테인먼트와 제작사에서 10년 일한 대표 유호가 연출해요.')))}</p><ul class="sx-maker-credits">${MAKER_CREDITS.map(line=>`<li class="sx-small" data-in>${credit(line)}</li>`).join('')}</ul></div>
-    <figure class="sx-maker-shot" data-in><img data-src="${A}still-noctin.webp" alt="" width="960" height="1706" decoding="async"><figcaption>${esc(t('NOCTIN의 도하예요. 연기하는 사람도 AI 모델이에요.'))}</figcaption></figure>`},
+    <figure class="sx-maker-shot" data-in><img data-src="${esc(MAKER_STILL.src)}" alt="" width="720" height="1280" decoding="async"><figcaption>${esc(t(MAKER_STILL.cap))}</figcaption></figure>`},
   {layer:sky?'end':'ink',cls:'is-end',html:`<div class="sx-end"><p class="sx-display">${lines(HERO_TITLE)}</p><div class="sx-end-act"><button type="button" class="sx-go is-solid" data-entry="start" data-in${paused?' hidden':''}><span data-start-label>${esc(start)}</span>${arrow}</button>${pausedSlot(paused)}<p class="sx-small" data-start-note data-in${paused?' hidden':''}>${esc(t(HERO_NOTE))}</p></div>
     <footer class="sx-foot" data-in><p class="sx-small" data-entry-foot>${esc(t(real?FOOT_NOTE_REAL:FOOT_NOTE))}</p><a class="sx-small sx-foot-link" href="?mode=staff">${esc(t('제작자 공간'))}</a></footer></div>`},
 ];};
@@ -308,9 +360,9 @@ const pages=({start,demoHref,paused=null,customPaused=false,resume=false,entryEr
 const LAYERS=[{id:'sky',image:`${A}sky-opalin.webp`},{id:'end',image:`${A}end.webp`}];
 const lookOf=look=>look==='sky'?'sky':'book';
 // 쪽 종류(그린 쪽의 is-* 이름). mountEntry가 그려진 쪽에서 읽어 도는 장면 · 세 번 확인을 그 쪽에서만 켠다.
-const PAGE_KINDS=['is-door','is-cast','is-works','is-check','is-promise','is-stages','is-maker','is-end'];
+const PAGE_KINDS=['is-door','is-cast','is-services','is-works','is-check','is-promise','is-stages','is-maker','is-end'];
 // 흰 룩북의 머리 줄에 서는 쪽 이름 넷. 이름이 많으면 머리 줄이 빽빽해져서 세 번 확인 · 만드는 법 · 진행 순서는 「제작 과정」 한 이름으로 묶는다(data-go 첫 쪽 ~ data-to 끝 쪽). 1쪽은 로고가, 끝 쪽은 의뢰 단추가 맡는다. 지금 쪽은 먹색, 나머지는 회색이다(밑줄은 쓰지 않는다).
-const PAGE_NAMES=[['is-cast','is-cast',k('출연진')],['is-works','is-works',k('완성 작품')],['is-check','is-stages',k('제작 과정')],['is-maker','is-maker',k('만드는 사람')]];
+const PAGE_NAMES=[['is-services','is-services',k('맡길 수 있는 일')],['is-works','is-works',k('완성 작품')],['is-check','is-stages',k('제작 과정')],['is-maker','is-maker',k('만드는 사람')]];
 const pageNames=list=>{const at=cls=>list.findIndex(page=>page.cls===cls);return `<nav class="sx-nums is-names" aria-label="${esc(t('쪽'))}">${PAGE_NAMES.map(([from,to,name])=>`<button type="button" data-go="${at(from)}" data-to="${at(to)}">${esc(t(name))}</button>`).join('')}</nav>`;};
 const startLabel=resume=>resume?t('쓰던 의뢰서 이어 쓰기'):t('광고 의뢰하기');
 
@@ -362,7 +414,12 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
   const autoCheck=on=>{clearInterval(checkTimer);if(on&&!reduced())checkTimer=setInterval(()=>setCheck((checkAt+1)%panes.length),3400);};
   rows.forEach(row=>{const pick=()=>{autoCheck(false);setCheck(Number(row.dataset.check));};row.addEventListener('pointerenter',pick);row.addEventListener('focus',pick);row.addEventListener('click',pick);});
   setCheck(0);
-  const runClips=()=>{const here=screening||hold?'':list[current]?.cls;for(const [set,cls] of [[doorClip,'is-door'],[clips,'is-works'],[pair,'is-promise']]){if(cls===here)set.play();else set.pause();}};
+  // 1쪽 초안 예시(12-16): 컷 그림과 장면 줄이 함께 바뀐다. 1쪽에 있는 동안만 돌고, 움직임 줄이기 · 덮개 · 상영 중에는 첫 컷에 선다.
+  const draftShots=$$('[data-draft-shot] img'),draftAt=$('[data-draft-at]'),draftScene=$('[data-draft-scene]');
+  let draftI=0,draftTimer=0;
+  const setDraft=at=>{draftI=at;const img=draftShots[at];if(img?.dataset.src){img.src=img.dataset.src;img.removeAttribute('data-src');}draftShots.forEach((shot,i)=>shot.classList.toggle('is-on',i===at));const row=CHECK_WORD.rows[at];if(row){if(draftAt)draftAt.textContent=row[0];if(draftScene)draftScene.textContent=t(row[1]);}};
+  const runDraft=on=>{clearInterval(draftTimer);draftTimer=0;if(on&&draftShots.length>1&&!reduced())draftTimer=setInterval(()=>setDraft((draftI+1)%draftShots.length),2800);};
+  const runClips=()=>{const here=screening||hold?'':list[current]?.cls;for(const [set,cls] of [[doorClip,'is-door'],[clips,'is-works'],[pair,'is-promise']]){if(cls===here)set.play();else set.pause();}runDraft(here==='is-door');};
   function activate(i){
     if(i===current)return;current=i;
     warm(i);
@@ -461,8 +518,19 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
   // 흰 룩북의 「내 광고 방」에서 새 광고로 돌아오기: 사라진 단추의 초점은 의뢰 단추(쉬는 중이면 그 안내)가 받는다.
   $('[data-door-back]')?.addEventListener('click',()=>{showTab('new');const start=$('.sx-door-start');(start&&!start.hidden?start:$('[data-paused]'))?.focus({preventScroll:true});});
   doorTabs.forEach((tab,at)=>{tab.addEventListener('click',()=>showTab(tab.dataset.doorTab));tab.addEventListener('keydown',event=>{const to={ArrowLeft:at-1,ArrowRight:at+1,Home:0,End:doorTabs.length-1}[event.key];if(to===undefined)return;event.preventDefault();showTab(doorTabs[(to+doorTabs.length)%doorTabs.length].dataset.doorTab,{focus:true});});});
-  // 「광고 의뢰하기」: 접수를 쉬는 동안(버튼 숨김)은 열지 않고, 아니면 바로 의뢰서를 연다.
-  $('[data-entry-start]')?.addEventListener('submit',event=>{event.preventDefault();cancelTrustWait();if($('.sx-door-start')?.hidden)return;onStart?.();});
+  // 「광고 의뢰하기」 · 「초안 만들기」: 접수를 쉬는 동안(버튼 숨김)은 열지 않고, 아니면 바로 의뢰서를 연다.
+  // 흰 룩북 1쪽의 주소 칸(12-16)에 주소를 적었으면 의뢰서가 그 주소를 바로 읽는다. 비었으면 의뢰서의 묻는 화면으로, 주소 꼴이 아니면 칸 아래에 알린다.
+  const urlBox=$('[data-door-url]'),urlField=$('#door-url'),urlErr=$('[data-door-url-err]');
+  const urlSay=text=>{if(!urlErr)return;urlErr.textContent=text||'';urlErr.hidden=!text;urlField?.setAttribute('aria-invalid',text?'true':'false');};
+  urlField?.addEventListener('input',()=>{if(urlErr&&!urlErr.hidden)urlSay('');});
+  $('[data-entry-start]')?.addEventListener('submit',event=>{
+    event.preventDefault();cancelTrustWait();if($('.sx-door-start')?.hidden)return;
+    if(!urlBox||urlBox.hidden||!urlField){onStart?.();return;}
+    const raw=urlField.value.trim();
+    if(!raw){urlSay('');onStart?.();return;}
+    if(!reqData.startUrlOf?.(raw)){urlSay(t('주소를 확인해 주세요. 예) https://smartstore.naver.com/…'));urlField.focus();return;}
+    urlSay('');onStart?.({startUrl:raw});
+  });
   const showLink=(open,{focus=false}={})=>{linkForm.hidden=!open;linkButton.setAttribute('aria-expanded',open?'true':'false');if(open&&focus)linkForm.querySelector('input')?.focus();};
   const goDoor=()=>{cancelTrustWait();showTab('room');sections[0].scrollIntoView({behavior:smooth()});const mail=$('[data-entry-mail]');if(!mail||mail.hidden)showLink(true);const field=mail&&!mail.hidden?mail.querySelector('[data-mail-step]:not([hidden]) input'):linkForm.querySelector('input');field?.focus({preventScroll:true});};
   host.addEventListener('click',event=>{
@@ -474,6 +542,9 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
     const what=event.target.closest('[data-entry]')?.dataset.entry;
     if(what==='start'){if(event.target.closest('[data-entry-start]'))return;onStart?.();return;}
     if(what==='start-works'){if(!event.target.closest('[data-entry]').hidden)onStart?.();return;}
+    // 12-16 「주소가 없나요?」는 의뢰서를 이름 적기부터 연다. 2쪽 광고 줄의 「초안 만들기」는 1쪽 주소 칸으로 올라가 초점을 둔다(주소 칸이 숨었으면 바로 의뢰서).
+    if(what==='start-nourl'){if(!event.target.closest('[data-entry]').hidden)onStart?.({startNoUrl:true});return;}
+    if(what==='start-svc'){if(event.target.closest('[data-entry]').hidden)return;if(urlBox&&!urlBox.hidden&&urlField){sections[0].scrollIntoView({behavior:smooth()});urlField.focus({preventScroll:true});}else onStart?.();return;}
     // 브랜드 맞춤 전속 제작(12-08): 접수를 쉬는 동안(단추 숨김)은 열지 않는다. 앱이 맞춤 전속 제작을 고른 채 의뢰서를 연다.
     if(what==='start-custom'){if(event.target.closest('[data-entry]').hidden)return;(onStartCustom||onStart)?.();return;}
     if(what==='models'){onModels?.();return;}
@@ -550,12 +621,14 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
   const applyCustom=({request=false,real=false}={})=>{
     customOn=!!request;const showReal=customOn&&!!real;
     const box=$('[data-door-custom]');if(box)box.hidden=!customOn;
-    const text=$('[data-door-custom-text]');if(text)text.textContent=t(showReal?DOOR_CUSTOM_REAL:DOOR_CUSTOM_VIRTUAL);
+    const text=$('[data-door-custom-text]');if(text)text.textContent=t(showReal?DOOR_CUSTOM_REAL:text.dataset.doorCustomText==='svc'?SVC_CUSTOM[1]:DOOR_CUSTOM_VIRTUAL);
     syncCustom();
   };
   // 작품 쪽의 의뢰 단추는 안내 칸과 짝이 없다(안내는 1쪽과 끝 쪽에만 선다) — 쉬는 동안 숨기기만 하고, 초점이 거기 있었으면 첫 작품으로 옮긴다. 출연진 무대의 의뢰 단추도 같다(얼굴은 쉬는 동안에도 골라 볼 수 있다).
-  const syncWorks=()=>{const off=!!intake.paused&&!intake.resume;$$('[data-entry="start-works"]').forEach(button=>{const held=off&&!button.hidden&&document.activeElement===button;button.hidden=off;if(held)$('.sx-work')?.focus({preventScroll:true});});$$('[data-cast-go]').forEach(button=>{const held=off&&!button.hidden&&document.activeElement===button;button.hidden=off;if(held)$('[data-cast][aria-pressed="true"]')?.focus({preventScroll:true});});};
-  const syncStart=()=>{syncWorks();applyEntryIntake({starts:$$('[data-entry="start"]'),notes:$$('[data-start-note]'),slots:$$('[data-paused]'),say:$('[data-paused-say]')},intake);syncCustom();};
+  const syncWorks=()=>{const off=!!intake.paused&&!intake.resume;$$('[data-entry="start-works"],[data-entry="start-svc"]').forEach(button=>{const held=off&&!button.hidden&&document.activeElement===button;button.hidden=off;if(held)(button.dataset.entry==='start-svc'?$('.sx-svc a.sx-svc-go'):$('.sx-work'))?.focus({preventScroll:true});});$$('[data-cast-go]').forEach(button=>{const held=off&&!button.hidden&&document.activeElement===button;button.hidden=off;if(held)$('[data-cast][aria-pressed="true"]')?.focus({preventScroll:true});});};
+  // 12-16 주소 칸과 「주소가 없나요?」는 이어 쓰기나 접수 쉼에 숨는다. 숨는 순간 초점이 거기 있었으면 1쪽 단추(쉬면 안내)로 옮긴다.
+  const syncDoorUrl=()=>{const off=!!intake.resume||!!intake.paused;for(const node of [urlBox,$('[data-entry="start-nourl"]')]){if(!node)continue;const held=off&&!node.hidden&&node.contains(document.activeElement);node.hidden=off;if(held){const start=$('.sx-door-start');(start&&!start.hidden?start:$('[data-paused]'))?.focus({preventScroll:true});}}if(off)urlSay('');};
+  const syncStart=()=>{syncWorks();syncDoorUrl();applyEntryIntake({starts:$$('[data-entry="start"]'),notes:$$('[data-start-note]'),slots:$$('[data-paused]'),say:$('[data-paused-say]')},intake);syncCustom();};
   return {
     // 메일의 「?open=mail」로 왔을 때 앱이 다시 열기 판을 열어 둔다(판 4).
     openInvite(){goDoor();},
@@ -580,12 +653,12 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
     setCustomFeatures(flags){applyCustom(flags);},
     // 받은 링크 오류 · 이어 쓰기는 첫 화면을 다시 그리지 않고 글만 바꾼다.
     // 예시 · 의뢰서 덮개가 열리고 닫힐 때(app.mjs overlayState).
-    pause(){hold=true;closeTrust();doorClip.suspend();clips.suspend();pair.suspend();},
+    pause(){hold=true;closeTrust();doorClip.suspend();clips.suspend();pair.suspend();runDraft(false);},
     resume(){hold=false;warm(current);later();onTrustOpen?.();runClips();},
     update({resume,entryError,busy,paused}={}){
       if(resume!==undefined||paused!==undefined){if(resume!==undefined)intake.resume=!!resume;if(paused!==undefined){intake.paused=paused||null;customPaused=!!paused;}syncStart();}
       if(busy!==undefined){const send=$('[data-form="invite"] button[type=submit]');if(send){send.disabled=!!busy;send.querySelector('span').textContent=busy?t('확인하고 있어요'):t('열기',null,'open');}}
-      if(resume!==undefined){$$('[data-start-label]').forEach(node=>{node.textContent=startLabel(resume);});$$('[data-door-ask]').forEach(node=>{node.textContent=doorAsk(resume);});}
+      if(resume!==undefined){$$('[data-start-label]').forEach(node=>{node.textContent=startLabel(resume);});$$('[data-door-start-label]').forEach(node=>{node.textContent=doorStart(resume);});$$('[data-door-ask]').forEach(node=>{node.textContent=doorAsk(resume);});}
       if(entryError!==undefined){
         host.classList.toggle('has-entry-error',!!entryError);
         const form=$('[data-entry-invite]');form.querySelector('.sx-invite-alert')?.remove();
@@ -595,7 +668,7 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
     unmount(){
       document.documentElement.classList.remove('view-entry');
       gone=true;clearTimeout(idleTimer);if(onLoad)removeEventListener('load',onLoad);
-      observer?.disconnect();clearInterval(checkTimer);clearTimeout(wheelIdle);reel.removeEventListener('scroll',markScroll);
+      observer?.disconnect();clearInterval(checkTimer);clearInterval(draftTimer);clearTimeout(wheelIdle);reel.removeEventListener('scroll',markScroll);
       removeEventListener('keydown',onKey);
       trustDialog?.removeEventListener('close',onTrustClose);closeTrust();trustDialog?.removeEventListener('click',onTrustClick);trustOpen?.removeEventListener('click',openTrust);
       screening?.close();doorClip.stop();clips.stop();pair.stop();
