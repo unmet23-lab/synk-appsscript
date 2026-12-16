@@ -1,0 +1,123 @@
+{
+ "_예산": 170,
+ "M4": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M4",
+  "key": "lets out a long breath",
+  "ratio": "16:9"
+ },
+ "M5": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M5",
+  "key": "turns away into the shop",
+  "ratio": "16:9"
+ },
+ "M6": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M6",
+  "key": "moves the tip to the next cavity",
+  "ratio": "16:9"
+ },
+ "M7": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M7",
+  "key": "thin wisp of steam rises",
+  "ratio": "16:9"
+ },
+ "M8": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M8",
+  "key": "exits the frame at the left edge",
+  "ratio": "16:9"
+ },
+ "M10": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M10",
+  "key": "lifts her head toward the shop door",
+  "ratio": "16:9"
+ },
+ "M11": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M11",
+  "key": "breathes in deeply through his nose",
+  "ratio": "16:9"
+ },
+ "M13": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M13",
+  "key": "set the piping bag down",
+  "ratio": "16:9"
+ },
+ "M14": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M14",
+  "key": "lifts only the corners of her mouth",
+  "ratio": "16:9"
+ },
+ "M15": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M15",
+  "key": "thin grey wisp of smoke rises",
+  "ratio": "16:9"
+ },
+ "M17": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M17",
+  "key": "blinks once, slowly",
+  "ratio": "16:9"
+ },
+ "M22": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M22b",
+  "key": "nudge the lower corner of the sign",
+  "ratio": "16:9"
+ }
+}

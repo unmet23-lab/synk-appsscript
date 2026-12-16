@@ -1,0 +1,3 @@
+file 'M16_0.png'
+duration 4
+file 'M16_0.png'
