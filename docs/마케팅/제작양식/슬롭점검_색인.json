@@ -1,9 +1,9 @@
 {
   "schema": "synk-slop-index/v1",
   "source": "docs/마케팅/제작양식/광고영상_슬롭점검표.md",
-  "sourceSha256": "07f7f13863ad8988885d7a9d88d2b4e8c4fb311c7087775439a5b573573ee716",
+  "sourceSha256": "29150cf61d5b97491881452f7177f36bf06844ce127b2f59bbab55349cb1a74d",
   "generatedAt": "2026-12-16",
-  "count": 69,
+  "count": 70,
   "items": [
     {
       "id": 1,
@@ -777,6 +777,17 @@
       ],
       "owner": "reviewer",
       "rule1line": "굽기 전 전체 컷표 개연성 검문(T6·T33·T39) 걸림 0 통과와 전 컷 기준 이미지·얼굴 일관성 전수 대조를 먼저 끝낸다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 70,
+      "place": "편집 · 소리 — 한 판에 이어 녹음된 말(속말 · 내레이션 · 긴 대사)을 줄마다 잘라 얹을 때 끝을 늦게 잡아 다음 줄 첫소리가 딸려 오고, 그 줄이 곧 다시 나와 같은 낱말이 두 번 들린다",
+      "stages": [
+        "편집",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "줄 끝은 받아쓰기 시각이 아니라 소리 크기로 잰 숨 자리 바닥(다음 말 시작 0.02~0.04초 앞) 안쪽에서 끊고, 다음 줄 앞도 그 바닥에서 시작한다.",
       "isScreenOnly": false
     }
   ]
