@@ -49,15 +49,12 @@ test('세 과정의 1기 사전 신청',async t=>{
       const rel=url.pathname.slice(1)+(url.pathname.endsWith('/')?'index.html':'');
       let file=path.resolve(site||root,rel);
       if(!file.startsWith(path.resolve(site||root)+path.sep))return route.abort();
-      // 방문 모듈과 대표 사진은 공개 저장소에서 공급한다. 원고 검사에만 강의 원본을 쓴다.
+      // 방문 모듈만 공개 저장소에서 공급한다. 강사 그림은 검사 대상 사이트의 경로에서 직접 읽는다.
       // 공개판과 별도 사본은 실제 파일이 없으면 다른 자산처럼 실패해야 한다.
       if(!site && req.resourceType()==='script' && url.href===base+visitAsset && !fs.existsSync(file)){
         return route.fulfill({contentType:'text/javascript',body:'export {}'});
       }
-      if(!site && req.resourceType()==='image' && rel==='assets/v11/d/t-yuho.webp' && !fs.existsSync(file)){
-        return route.fulfill({path:path.resolve(root,'../../shift-lectures/img/t-yuho.webp')});
-      }
-      const candidate=['ai/owners/index.html','ai/owners/first/index.html','ai/owners/first/app.js','ai/owners/first/style.css','ai/owners/first/prepare.js','ai/owners/first/prepare.css'].includes(rel);
+      const candidate=['assets/v11/d/t-yuho.webp','ai/owners/index.html','ai/owners/first/index.html','ai/owners/first/app.js','ai/owners/first/style.css','ai/owners/first/prepare.js','ai/owners/first/prepare.css'].includes(rel);
       if(!fs.existsSync(file)&&!candidate)file=path.resolve(root,rel);
       if(!fs.existsSync(file)||(!file.startsWith(root)&&!file.startsWith(path.resolve(site||root)+path.sep))){
         errors.push(rel);return route.fulfill({status:404});
@@ -133,7 +130,10 @@ test('세 과정의 1기 사전 신청',async t=>{
       await p.waitForSelector('#'+id+'-show',{state:'visible'});
     };
     assert.match(await p.innerText('#mentor'),/양유호/);
-    await p.locator('#mentor img').evaluate(img=>img.decode());
+    const profile=p.locator('#mentor img');
+    await profile.scrollIntoViewIfNeeded();
+    await profile.evaluate(img=>img.decode());
+    assert.ok(await profile.isVisible(),'강사 그림이 표시되어야 합니다.');
     await goto('teacher-check');
     await click('#teacher-check-show');
     assert.equal(await p.locator('#teacher-check [data-missing]').count(),10);
