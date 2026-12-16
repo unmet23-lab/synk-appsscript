@@ -112,7 +112,7 @@ export const CASTING_MODELS = Object.freeze([
     id: 'F15', name: '보니', gender: '여', description: k('발랄한 · 개성 있는 · 친근한'), // i18n-skip
     image: './assets/casting/f15.webp',
     hairLabels: [k('기본 · 미드나잇 블루블랙 보브'), k('하프업 미니 번(보브 뿌까)'), k('실버 헤어핀 슬릭 보브')],
-    photos: photos('f15', [k('화이트 유틸리티 베스트 · 코발트 티 · 버뮤다(시그니처)'), k('오트밀 청키 집업 카디건 · 캠코더(일상)')], k('서울 인디 레코드 숍 · 유선 헤드폰')),
+    photos: photos('f15', [k('화이트 유틸리티 베스트 · 코발트 티 · 버뮤다(시그니처)'), k('오트밀 청키 집업 카디건 · 캠코더(일상)')], k('은빛 조형물 광장 · 캠코더')),
   },
   {
     id: 'M11', name: '태혁', gender: '남', description: k('시크한 · 듬직한 · 고급스러운'), // i18n-skip

@@ -44,7 +44,7 @@ const digest=value=>createHash('sha256').update(value).digest('hex');
 // 상세페이지 캡처(12-15): 화면이 JPEG나 PNG를 base64로 석 장까지 보낸다. 장마다 형식, 크기, 첫 바이트를 보고 하나라도 어긋나면 통째로 돌려보낸다.
 const CAPTURE_TYPES=['image/jpeg','image/png'],CAPTURE_BAD='캡처 그림을 확인해 주세요. PNG나 JPG로 올려 주세요.';
 function capturesOf(value){
-  if(!Array.isArray(value)||!value.length||value.length>READ_LIMITS.captures)throw fail('캡처는 석 장까지 올릴 수 있어요. 다시 올려 주세요.');
+  if(!Array.isArray(value)||!value.length||value.length>READ_LIMITS.captures)throw fail('캡처는 석 장까지 올릴 수 있습니다. 다시 올려 주세요.');
   return value.map(item=>{
     const type=object(item)&&typeof item.type==='string'?item.type:'',data=object(item)&&typeof item.data==='string'?item.data:'';
     if(!CAPTURE_TYPES.includes(type)||!data||data.length>Math.ceil(READ_LIMITS.captureBytes/3)*4||data.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))throw fail(CAPTURE_BAD);

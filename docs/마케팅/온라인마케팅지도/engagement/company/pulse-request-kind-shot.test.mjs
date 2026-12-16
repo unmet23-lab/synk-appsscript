@@ -92,7 +92,8 @@ test('the sky request stays legible: the gap button keeps its own hover, the pho
   const css=read('film.css');
   assert.ok(css.includes('@media (hover:hover){.sx-q[data-act] .sx-q-foot .sx-go.is-solid:not(.is-gap):hover{background:#F2F6FB}.sx-q[data-act] .sx-q-foot .sx-go.is-gap:hover{background:rgba(255,255,255,.24)}}'),'the white hover never lands on the white-text gap button');
   assert.doesNotMatch(css,/\.sx-go\.is-solid:hover\{background:#F2F6FB\}/);
-  assert.ok(css.includes('background:linear-gradient(180deg,rgba(6,28,60,0),rgba(6,28,60,.94) 18px,rgba(6,28,60,.97) 40px)}'),'the phone footer is 94% or more from where its buttons stand');
+  assert.equal(css.split('background:linear-gradient(180deg,rgba(6,28,60,0),#061C3C 18px)}').length-1,2,'the phone footers (request and room) are solid navy from where their buttons stand, so nothing scrolling under them shows through');
+  assert.doesNotMatch(css,/rgba\(6,28,60,\.9[47]\) (18|40)px/,'no see-through footer band is left');
   assert.ok(css.includes('.sx-q[data-act][data-step=model] .sx-q-stage{grid-template-rows:auto minmax(0,1fr) auto;padding-top:112px}'),'the model board starts 16px under the step bar (its bottom is 96px)');
   assert.ok(css.includes('  .sx-q[data-act][data-step=model] .sx-q-head{padding:104px 20px 0}'),'the phone model title keeps the 20px side of every other step');
   assert.match(css,/\.sx-row\[data-id=brand\]::before\{background-image:url\('\.\/assets\/films\/dodam-heavy-poster-v1\.webp'\);background-position:50% 50%;background-size:auto 112\.5%\}/,'the poster’s 40/720 bands fall outside the card');

@@ -107,7 +107,10 @@
 // v101(12-15): 첫 화면을 흰 룩북으로 바꾸고(film-home.mjs · film.css · views.mjs), 완성 작품을 수상작과 우리 아이돌 최근 영상으로 바꿨다(films-view.mjs · i18n/en.mjs).
 //   같은 판에 2028 로스터: RIVET에 윤슬(F08) 편입, 보니(F15) 퇴역, 전속 솔로 모델 2인(노아 · 시우), RIVET 로고와 두 팀 새 화보 · 한 줄 · 영문 사전.
 // 첫 화면 머리의 먹색 로고(logo-ink)를 셸에 두고, 이제 첫 화면이 쓰지 않는 쇼릴 포스터 둘은 뺐다.
-const CACHE = 'synk-pulse-shell-v101-home-book-20261215';
+// v102(12-16): 제작 설계의 전신 사진을 칸 안에 통째로 담고(casting.css), 첫 화면의 의뢰 안내 두 줄과 퇴역한 보니의 장면 이름을 지금 의뢰서와 사진에 맞췄다(film-home.mjs · casting-catalog.mjs · i18n/en.mjs · 글꼴 조각).
+//   같은 판에서 하늘 판 의뢰서의 「적은 내용」 판을 미리 보기 칸 밖 맨 위 층으로 옮겨 입력칸과 겹치지 않고 휴대폰에서도 열리게 했고(request-flow.mjs),
+//   휴대폰 · 세로 창의 아래 단추 줄 띠를 꽉 찬 남색으로 바꿔 밑을 지나가는 글이 비치지 않게 했다(film.css).
+const CACHE = 'synk-pulse-shell-v102-casting-copy-20261216';
 const BASE = '/pulse-app/';
 const FILES = ['production.css','preview.css','production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','index.html','app.css','casting.css','casting-view.mjs','casting-catalog.mjs','films-view.mjs','assets/casting/m03.webp','app.mjs','entry-handoff.mjs','views.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','manifest.webmanifest','assets/brand-pulse.webp','assets/InterTight.woff2','assets/SYNKLatin-Regular.woff2','assets/SYNKLatin-SemiBold.woff2','assets/SYNKLatin-Bold.woff2','assets/DMMono.ttf','assets/stage/hero-camera.webp','assets/stage/stage-strategy.webp','assets/stage/stage-direction.webp','assets/stage/stage-concepts.webp','assets/stage/stage-storyboard.webp','assets/stage/stage-review.webp','assets/stage/stage-history.webp','icons/icon-192.png','icons/icon-512.png'].map(name=>BASE+name);
 // 11-03 아이돌 두 팀 여덟 명 · 12-08 아이돌 2호 두 팀 여덟 명도 셸에 둔다.

@@ -44,7 +44,7 @@ test('the server serves every new file and the service worker caches the shell b
   for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-jamkkan','film-noctin-debut','film-rivet-debut'","'jamkkan','noctin-debut','rivet-debut'","'film-opalin-seethrough','film-noctin-debut','film-rivet-debut','still-noctin','how-still-rivet','how-ondo-pack','how-ondo-scene','check-ondo-linen','check-ondo-gallery','check-ondo-bar','check-ondo-box'","'reel-wide','reel-tall','how-film-rivet'","'film-opalin-seethrough','film-opalin-seethrough-s','door-opalin'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v101-home-book-20261215';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v102-casting-copy-20261216';/);
   // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24). 주석은 제외하고 실제 캐시 본문을 본다.
   const swCode=sw.replace(/^\s*\/\/.*$/gm,'');
   assert.doesNotMatch(swCode,/-(?:loop|wall)\.mp4|wall\.webp/,'the corridor media are not stored on the device');
@@ -322,6 +322,17 @@ test('the reopen forms live on the first page in one set, the link field unfolds
   assert.match(film,/  \.sx-q\.sheet-open \.sx-q-credits\{transform:none;visibility:visible;/,'F3 닫힌 시트는 초점 밖');assert.ok(flow.includes('sheet(){setSheet(!host.classList.contains(\'sheet-open\'));}'));
   assert.ok(legacy.includes('  html.has-demo-nav .sx-q-top{top:var(--demo-bar)}'),'F4 예시 안 의뢰서 머리 막대는 예시 막대 아래');
   assert.doesNotMatch(film,/^\.sx-q-credits:not\(:has\(\.sx-q-line\)\)\{background:none\}/m,'F5 투명 처리는 넓은 화면 크레딧에만');
+  // 12-16 유호님이 PC 앱에서 보신 겹침: 적은 내용 판이 미리 보기 칸(z-index 1) 안에 갇혀 답하는 칸(z-index 2) 밑에 깔렸고, 휴대폰에서는 칸이 숨어 열리지 않았다.
+  // 판은 칸 밖 의뢰서 맨 위 층에 서고, 어느 단계에서든 열리며, 연 동안만 눌리고, Esc나 판 밖 누름으로 닫힌다.
+  assert.match(flow,/<div class="sx-q-view" data-mon><\/div><\/aside>/,'미리 보기 칸 안에는 적은 내용 판이 없다');
+  assert.ok(flow.indexOf('<div class="sx-q-credits" data-slate>')>flow.indexOf('<footer class="sx-q-foot">'),'적은 내용 판은 무대(답하는 칸 · 아래 단추 줄) 뒤, 의뢰서 맨 위 층에 선다');
+  assert.match(film,/\.sx-q\[data-act\] \.sx-q-credits\{display:flex;position:fixed;[^}]*z-index:6;/,'하늘 판의 적은 내용 판은 어느 단계에서든 보이는 맨 위 판');
+  assert.match(film,/\.sx-q\[data-act\]\.sheet-open \.sx-q-credits\{[^}]*pointer-events:auto;/,'연 판은 누를 수 있다');
+  // Esc는 창에 건다: 판 안의 글이나 바탕을 눌러 초점이 body로 빠져도 닫힌다(12-16 교차 검수 A1 · GA1). 의뢰서를 닫으면 듣개도 뗀다.
+  assert.ok(flow.includes(`const onSheetKey=event=>{if(event.key!=='Escape'||event.defaultPrevented||!host.classList.contains('sheet-open'))return;event.preventDefault();setSheet(false);`),'Esc로 닫는다');
+  assert.ok(flow.includes(`\n  addEventListener('keydown',onSheetKey);`)&&flow.includes(`unmount(){closed=true;removeEventListener('keydown',onSheetKey);`),'Esc 듣개는 창에 걸고 의뢰서를 닫을 때 뗀다');
+  assert.doesNotMatch(flow,/host\.addEventListener\('keydown',event=>\{if\(event\.key==='Escape'/,'host에만 건 Esc 듣개는 남기지 않는다');
+  assert.ok(flow.includes(`if(host.classList.contains('sheet-open')&&!event.target.closest?.('[data-slate],.sx-q-open-credits'))setSheet(false);`),'판 밖을 누르면 닫는다');
 });
 test('on narrow screens the ratio label sits inside the frame, and the end page keeps its three-line title on every height',()=>{
   const css=read('film.css');

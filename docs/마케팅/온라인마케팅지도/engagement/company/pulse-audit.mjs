@@ -351,18 +351,14 @@ const FIELDS=['productName','industry','pageUrl','productText','email','marketin
 const fail=(message,status=400,code='')=>Object.assign(new Error(message),{status,...(code?{code}:{})});
 export const AUDIT_LEADS='pulseAuditLeads';
 const digest=value=>createHash('sha256').update(String(value)).digest('hex');
-export function auditMailText(card){
-  const lines=[`〔SYNK PULSE〕 ${card.productName?`${card.productName} `:''}광고 진단서`,'',card.summary,'','■ 살릴 강점',...card.strengths.map((item,i)=>`${i+1}. ${item}`),'','■ 조심할 표현',...(card.risks.length?card.risks.map(item=>`· ${item.word}: ${item.why} ${item.suggest}`.trim()):['· 눈에 띄는 표현은 없었어요.']),'','■ 첫 3초 도입부',...card.hooks.map(item=>`· ${HOOK_LABELS[item.type]||''}: ${item.line}`),...(card.fetchNote?['',card.fetchNote]:[]),'',card.disclaimer,'','이 메일은 진단을 요청하시며 받아 보겠다고 하신 분께 한 번 보내 드려요.'];
-  return {subject:`〔SYNK PULSE〕 ${card.productName?`${card.productName} `:''}광고 진단서 1장`,body:lines.join('\n')};
-}
 export function createPulseAuditService({store,clock=()=>new Date().toISOString(),fetchPage=fetchPublicPageText}={}){
   if(!store)throw new TypeError('진단서 설정이 이상해요.');
   const counters=new Map(),now=()=>Date.parse(clock());
   function count(key,max,windowMs){
     const stamp=now();for(const [name,row]of counters)if(row.until<=stamp)counters.delete(name);
-    if(counters.size>20000)throw fail('지금 진단 요청이 많아요. 잠시 뒤에 다시 시도해 주세요.',429,'SYNK_PULSE_AUDIT_BUSY');
+    if(counters.size>20000)throw fail('지금 진단 요청이 많습니다. 잠시 뒤에 다시 시도해 주세요.',429,'SYNK_PULSE_AUDIT_BUSY');
     const row=counters.get(key)||{until:stamp+windowMs,value:0};
-    if(row.value>=max)throw fail('진단 요청이 많았어요. 한 시간쯤 뒤에 다시 시도해 주세요.',429,'SYNK_PULSE_AUDIT_BUSY');
+    if(row.value>=max)throw fail('진단 요청이 많았습니다. 한 시간쯤 뒤에 다시 시도해 주세요.',429,'SYNK_PULSE_AUDIT_BUSY');
     row.value++;counters.set(key,row);
   }
   function pruneLeads(){

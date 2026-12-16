@@ -464,6 +464,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   // 제작 자리 한 줄은 이번에 열어 처음 서는 단계에 — 쓰던 의뢰서는 저장된 단계에서 열린다(6-B 화면 최종 검수 F2).
   const seatAt=index;
   let busy=false,saveTimer=0,saving=null,saveAgain=false,sent=null,closed=false;
+  // 12-16 적은 내용 판(data-slate)은 미리 보기 칸(.sx-q-screen) 밖, 의뢰서 맨 위 층에 둔다. 칸 안에 있을 때는 칸의 층(z-index 1)에 갇혀
+  // 답하는 칸(z-index 2)과 머리줄 밑에 깔려 글이 겹쳐 보였고, 휴대폰에서는 칸이 숨어 판이 아예 열리지 않았다.
   root.innerHTML=`<div class="sx-q" data-step="">
     <header class="sx-q-top"><a class="sx-logo" href="./" data-do="exit" aria-label="${esc(t('SYNK PULSE 처음으로'))}"><img src="./assets/request/logo-paper.webp" alt="SYNK PULSE" width="164" height="44"><img class="sx-logo-ink" src="./assets/request/logo-ink.webp" alt="" width="164" height="44"><img class="sx-logo-white" src="./assets/request/logo-white.webp" alt="" width="164" height="44"></a>
       <ol class="sx-q-parts sx-small" aria-hidden="true">${[...new Set(steps.map(step=>step.part))].map(name=>`<li data-part="${name}">${esc(t(name))}</li>`).join('')}</ol>
@@ -471,12 +473,11 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
       <i class="sx-q-progress" aria-hidden="true"><i data-progress></i></i></header>
     <div class="sx-q-stage">
       <section class="sx-q-ask"><form class="sx-q-form" data-ask novalidate></form></section>
-      <aside class="sx-q-screen" aria-label="${esc(t('미리 보기'))}">${stageMedia()}<div class="sx-q-view" data-mon></div>
-        <div class="sx-q-credits" data-slate><button type="button" class="sx-small sx-q-credits-head" data-do="sheet">${esc(t('의뢰서'))}</button><div class="sx-q-lines" data-lines></div></div>
-      </aside>
+      <aside class="sx-q-screen" aria-label="${esc(t('미리 보기'))}">${stageMedia()}<div class="sx-q-view" data-mon></div></aside>
       ${ORDER_NOTE}
       <footer class="sx-q-foot"><button type="button" class="sx-small sx-q-back" data-do="back">${esc(t('이전'))}</button><p class="sx-small sx-q-error" role="alert" data-error hidden></p><button type="button" class="sx-go is-solid" data-do="next"><span data-next-label>${esc(t('다음',null,'step'))}</span>${arrow}</button></footer>
     </div>
+    <div class="sx-q-credits" data-slate><button type="button" class="sx-small sx-q-credits-head" data-do="sheet">${esc(t('의뢰서'))}</button><div class="sx-q-lines" data-lines></div></div>
     <p class="sr" role="status" aria-live="polite" data-live></p>
   </div>`;
   // 듣개는 이 화면과 함께 사라지는 래퍼에 건다. root는 앱 전체가 다시 쓰는 칸이라 여기에 걸면 다시 그릴 때마다 겹친다.
@@ -856,6 +857,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   };
   addEventListener(LOCALE_EVENT,onLocale);
   host.addEventListener('click',event=>{
+    // 12-16 열린 적은 내용 판은 판 밖을 누르면 닫는다(누른 칸의 일은 그대로 한다). 여는 단추는 제 일(여닫기)을 한다.
+    if(host.classList.contains('sheet-open')&&!event.target.closest?.('[data-slate],.sx-q-open-credits'))setSheet(false);
     const el=event.target.closest('[data-do]');if(!el)return;
     const what=el.dataset.do;if(actions[what]){if(what==='exit')return actions.exit(event);actions[what](el);}
   });
@@ -911,6 +914,11 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     event.preventDefault();next.focus();next.click();
   });
   // 다시 올리기가 끝나 초점을 둔 상태 줄(data-status)에서 누른 Enter는 다음 단계로 넘기지 않는다 — 반응을 기다리다 다시 누른 키보드 손님이 단계를 건너뛰지 않게(최종 검수 Q1).
+  // 12-16 적은 내용 판의 Esc는 창(window)에 건다 — 판 안의 글이나 바탕을 누르면 초점이 문서(body)로 빠져, 의뢰서(host)에 건 듣개에는 키가 닿지 않았다(교차 검수 A1 · GA1).
+  // 뒤로 가기(popstate)처럼 창에 걸고 의뢰서를 닫을 때 뗀다.
+  // 초점이 판 밖(문서)으로 빠져 있었으면 판을 여는 단추로 돌려 둔다.
+  const onSheetKey=event=>{if(event.key!=='Escape'||event.defaultPrevented||!host.classList.contains('sheet-open'))return;event.preventDefault();setSheet(false);if(!host.contains(document.activeElement))$('.sx-q-open-credits')?.focus({preventScroll:true});};
+  addEventListener('keydown',onSheetKey);
   host.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing&&event.target.matches?.('[data-guess]')){event.preventDefault();actions.guessgo();return;}if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&!['TEXTAREA','BUTTON','A'].includes(event.target.tagName)&&!['file','checkbox'].includes(event.target.type)&&event.target.dataset?.status===undefined&&step().id!=='review'){event.preventDefault();actions.next();}});
   // 휴대폰 뒤로 가기는 앞 질문으로 간다. 기록에는 한 칸만 더 쌓아 두고 누를 때마다 다시 채운다.
   // 이미 그 칸 위면 더 쌓지 않는다 — 의뢰서를 다시 열어도 덫이 두 겹이 되지 않게(예시에서 의뢰서 장면을 거듭 누를 때).
@@ -928,5 +936,5 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   // 첫 화면 출연진에서 모델을 고르고 열었는데 쓰던 초안이 지금 의뢰서 몫이면(fitsDraft 거짓) 초안은 그대로 두고 까닭만 알린다(화면 검수 3회차 F1).
   if(!(hadInactiveModels||hadRemovedModels)&&backend.castPick&&!(a.models||[]).includes(backend.castPick)&&typeof host.append==='function')toast(t('쓰던 의뢰서를 먼저 열었어요. 고르신 모델은 모델 단계에서 바꿀 수 있어요.'));
   return {answers:a,goto:id=>{const to=steps.findIndex(item=>item.id===(OLD_STEPS[id]||id));if(to>=0){index=to;render(1);}},receipt:showReceipt,
-    unmount(){closed=true;removeEventListener('popstate',onPop);removeEventListener(LOCALE_EVENT,onLocale);if(saveTimer)writeNow();clearTimeout(slateTimer);clearTimeout(toastTimer);blobs.forEach(url=>URL.revokeObjectURL(url));blobs.clear();}};
+    unmount(){closed=true;removeEventListener('keydown',onSheetKey);removeEventListener('popstate',onPop);removeEventListener(LOCALE_EVENT,onLocale);if(saveTimer)writeNow();clearTimeout(slateTimer);clearTimeout(toastTimer);blobs.forEach(url=>URL.revokeObjectURL(url));blobs.clear();}};
 }
