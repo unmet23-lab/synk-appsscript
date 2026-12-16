@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 460,
+  "expectedCount": 473,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -3683,6 +3683,110 @@
       "file": "tests/공개검사_러스트가속.test.mjs",
       "name": "숫자와 식별자 경계, 메일 예외를 섞은 배치도 정규화 키까지 같다",
       "group": "CORTEX 공개검사 Rust 가속",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S461",
+      "file": "tests/cortex-wal-single-start.test.mjs",
+      "name": "ready, unused and replaced children count exactly the commits actually sent",
+      "group": "CORTEX 원장 단건 처리",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S462",
+      "file": "tests/cortex-wal-single-start.test.mjs",
+      "name": "a fresh child handles exactly one validated commit and exits before return",
+      "group": "CORTEX 원장 단건 처리",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S463",
+      "file": "tests/cortex-wal-single-start.test.mjs",
+      "name": "scope errors, unused children and changed environment do not send bytes to the prepared process",
+      "group": "CORTEX 원장 단건 처리",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S464",
+      "file": "tests/cortex-wal-single-start.test.mjs",
+      "name": "a pin no longer available at submission prevents any write in require mode",
+      "group": "CORTEX 원장 단건 처리",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S465",
+      "file": "tests/cortex-wal-single-start.test.mjs",
+      "name": "a protocol pin change alone invalidates a ready process with the same executable",
+      "group": "CORTEX 원장 단건 처리",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S466",
+      "file": "tests/cortex-wal-single-start.test.mjs",
+      "name": "discard a prepared process without sending bytes on idle timer",
+      "group": "CORTEX 원장 단건 처리",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S467",
+      "file": "tests/cortex-wal-single-start.test.mjs",
+      "name": "discard a prepared process without sending bytes on elapsed time before timer",
+      "group": "CORTEX 원장 단건 처리",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S468",
+      "file": "tests/cortex-wal-single-start.test.mjs",
+      "name": "discard a prepared process without sending bytes on cwd change",
+      "group": "CORTEX 원장 단건 처리",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S469",
+      "file": "tests/cortex-wal-single-start.test.mjs",
+      "name": "discard a prepared process without sending bytes on unsolicited output",
+      "group": "CORTEX 원장 단건 처리",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S470",
+      "file": "tests/cortex-wal-single-start.test.mjs",
+      "name": "changed original survives a prepared commit",
+      "group": "CORTEX 원장 단건 처리",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S471",
+      "file": "tests/cortex-wal-single-start.test.mjs",
+      "name": "no spawn event yet, timeout after submission and a failed kill still require close and recovery",
+      "group": "CORTEX 원장 단건 처리",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S472",
+      "file": "tests/cortex-wal-single-start.test.mjs",
+      "name": "an unrelated response after sending cannot trigger another commit",
+      "group": "CORTEX 원장 단건 처리",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S473",
+      "file": "tests/cortex-wal-single-start.test.mjs",
+      "name": "worker sends nothing before the final checkpoint, even on cancellation",
+      "group": "CORTEX 원장 단건 처리",
       "route": "local",
       "profile": "default"
     }

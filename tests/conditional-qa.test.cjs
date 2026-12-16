@@ -18,8 +18,8 @@ const good = () => ({ version: 1, commit, manifestDigest: manifest.digest, expec
 function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conditional-qa-test-')); t.after(() => { if (!c.within(os.tmpdir(), dir) || fs.lstatSync(dir).isSymbolicLink()) throw Error('Unsafe test cleanup'); fs.rmSync(dir, { recursive: true, force: true }); }); return dir; }
 
 test('all 113 original cases have one concrete route and a live source file', () => {
-  assert.equal(check(root), 460);
-  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 252, linux: 17, local: 191 });
+  assert.equal(check(root), 473);
+  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 252, linux: 17, local: 204 });
 });
 test('솔리오 미추적 파일과 강제 실행 경로는 로컬의 고정된 네이티브 검사기로 검증한다', () => {
   const rows = manifest.cases.filter(row => ['S452', 'S453', 'S454', 'S455'].includes(row.id));
@@ -36,10 +36,19 @@ test('솔리오 미추적 파일과 강제 실행 경로는 로컬의 고정된 
 function nativeTestNames(file, source = fs.readFileSync(path.join(root, file), 'utf8')) {
   const program = require('acorn').parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
   const names = [];
+  const nativeOptions = new Set(['native', 'gateNative', 'radioNative']);
   function usesNative(option) {
-    if (option?.type === 'Identifier') return ['native', 'gateNative', 'radioNative'].includes(option.name);
+    if (option?.type === 'Identifier') return nativeOptions.has(option.name);
+    if (option?.type === 'ConditionalExpression') return usesNative(option.consequent) || usesNative(option.alternate);
     return option?.type === 'ObjectExpression' &&
       option.properties.some(p => p.type === 'SpreadElement' && usesNative(p.argument));
+  }
+  // Some files name the native option after combining it with a platform check.
+  for (const stmt of program.body) {
+    if (stmt.type !== 'VariableDeclaration' || stmt.kind !== 'const') continue;
+    for (const { id, init } of stmt.declarations) {
+      if (id.type === 'Identifier' && usesNative(init)) nativeOptions.add(id.name);
+    }
   }
   // Read string expressions and constant for-of values without running the test module.
   function titleOf(node, bindings) {
@@ -85,14 +94,17 @@ test('네이티브 시험은 중첩된 선언과 옵션 펼치기도 읽고 알 
     "test('left' + 'right', { ...gateNative, timeout: 100 }, fn);",
     "describe('group', () => { test(\"radio\", radioNative, fn); });",
     "for (const [a, b] of [['x', 'y']]) for (const n of ['1', '2']) test(a + b + n, native, fn);",
+    "const windows = process.platform === 'win32' ? native : { skip: 'Windows only' };",
+    "for (const name of ['one', 'two']) test('start ' + name, windows, fn);",
+    "test('platform only', { skip: process.platform !== 'win32' }, fn);",
     "// test('comment', native, fn);",
   ].join('\n');
-  assert.deepEqual(nativeTestNames('fixture', source), ["a'b", 'leftright', 'radio', 'xy1', 'xy2']);
+  assert.deepEqual(nativeTestNames('fixture', source), ["a'b", 'leftright', 'radio', 'xy1', 'xy2', 'start one', 'start two']);
   assert.throws(() => nativeTestNames('fixture', 'test(variable, native, fn);'), /fixture/);
 });
 test('코텍스 네이티브 시험이 추가되거나 이름이 바뀌면 로컬 실행 목록도 함께 갱신한다', () => {
   // S365 only checks the Windows platform and has no native option.
-  const files = /^tests\/cortex-wave.*\.test\.mjs$/;
+  const files = /^tests\/cortex-.*\.test\.mjs$/;
   const expected = selected.filter(row => row.profile === 'default' && files.test(row.file) && row.id !== 'S365')
     .map(row => row.file + ': ' + row.name);
   const found = [];

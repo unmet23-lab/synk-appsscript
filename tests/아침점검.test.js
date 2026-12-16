@@ -287,9 +287,9 @@ test('오래된사본점검은 14일 넘은 C 사본만 잡고 주 저장소·�
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-stale-wt-'));
   const 환경 = 임시장환경('2026-12-02T00:00:00.000Z');
   try {
-    // 임시 폴더가 C:면 실제 판별식 그대로, 리눅스 CI처럼 아니면 임시 폴더의 뿌리를 「C 드라이브」로 본다(D: 줄은 어느 쪽이든 빠진다)
+    // 임시 폴더가 C:면 실제 판별식 그대로, 그 외에는 두 구분자 모두 정규화해서 시험 폴더 내부만 C 드라이브로 본다.
     const C에있음 = /^c:[/\\]/i.test(base);
-    const 드라이브식 = C에있음 ? undefined : new RegExp(`^${path.parse(base).root.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')}`);
+    const 드라이브식 = C에있음 ? undefined : { test: p => path.resolve(p).startsWith(base + path.sep) };
     const now = 환경.now;
     const 날전 = (일) => new Date(now.getTime() - 일 * 86400_000);
     const 시각맞추기 = (p, 일) => fs.utimesSync(p, 날전(일), 날전(일));
