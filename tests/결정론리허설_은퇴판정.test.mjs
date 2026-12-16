@@ -287,7 +287,13 @@ test('L0는 전체 관문 8종과 단일 실전 보상만 허용하고 사람 �
   for (const provider of INTERNAL_L0_RULE_PROVIDERS) check({ ...rule, provider }, 'internal_rule');
   check({ ...rule, reward_count: 2 }, 'internal_rule');
   check({ ...rule, reward_count: 2, reward_no_user: 0 }, undefined);
-  for (const provider of ['internal-comment-rule', 'l0-contest-rule', 'claude-comment-triage', 'gemini-4-carbon',
+  // 원문 선필터를 통과한 댓글만 L0에 남으므로 같은 특징의 일반 댓글이 분모에서 빠진다.
+  assert.doesNotMatch(multiEngineExtractionSql, /internal-comment-rule/);
+  for (const execution_layer of ['L0_CODE', 'L2_SYSTEM2_LLM']) {
+    check({ task: 'fluency.sns_comment.triage', provider: 'internal-comment-rule', execution_layer,
+      features: { platform: 'instagram', isChildReply: true }, choices: ['ignore', 'hold_review'], label: 'ignore' }, undefined);
+  }
+  for (const provider of ['l0-contest-rule', 'claude-comment-triage', 'gemini-4-carbon',
     'carbon-blind-eye', 'claude-tip-judge', 'gpt-review', 'opus-blind-eye', 'system2-locale-check', 'synk-sovereign', null]) {
     for (const execution_layer of ['L0_CODE', 'L2_SYSTEM2_LLM']) {
       check({ ...delayed, provider, execution_layer }, undefined);
@@ -399,6 +405,18 @@ test('누적 100건과 규칙 25건, 시간 경계, 추출 결격, 홀드아웃 
     assert.equal(group(rows).outcome, 'DISAGREEMENT');
     assert.equal(run(rows).graduatedRules.length, 0);
   }
+});
+
+test('정책 출력 폴더는 PC에서 소유자 전용이고 서버에서는 기존 폴더도 읽고 탐색할 수 있다', t => {
+  const opts = paths(t), result = all();
+  const dir = path.dirname(opts.packPath);
+  publishSovereignArtifacts(result, opts);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+  publishSovereignArtifacts(result, { ...opts, serverArtifacts: true });
+  if (process.platform !== 'win32') assert.equal(fs.statSync(dir).mode & 0o777, 0o755);
+  const fresh = paths(t);
+  publishSovereignArtifacts(result, { ...fresh, serverArtifacts: true });
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.dirname(fresh.packPath)).mode & 0o777, 0o755);
 });
 
 test('정책 원문 바이트와 매니페스트를 원자 교체하며 강등된 엔진만 즉시 제거한다', t => {

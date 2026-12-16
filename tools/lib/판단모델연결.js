@@ -221,7 +221,8 @@ const 고유토큰 = v => typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.tes
   !/\d{7}|^[a-f\d]{16,}$|^(?:sk-|sb_secret_|sbp_|AIza|eyJ)/i.test(v) && !민감한가(v);
 const 범주 = {
   lang: new Set('ko mn ru kk uk ja zh th ar my vi en es fr de id pt other unknown'.split(' ')),
-  platform: new Set('instagram youtube threads facebook tiktok x twitter naver blog linkedin unknown other'.split(' ')),
+  platform: new Set('instagram youtube threads facebook tiktok x twitter naver blog linkedin rutube telegram vk xiaohongshu unknown other'.split(' ')),
+  format: new Set('youtube-shorts youtube-video instagram-reels instagram-post facebook-reels tiktok-video rutube-video telegram-post threads-post vk-clip naver-blog-post xiaohongshu-note unknown other'.split(' ')),
   category: new Set(('refund_billing business_inquiry legal_copyright dispute_anger abuse_hate personal_sensitive ' +
     'politics_religion self_harm minor_safety content_error content_request needs_video_visual uncertain general ' +
     'design ai_tip tool frozen contest content info benchmark anyone student_only worker_only org_only paid_tool ' +

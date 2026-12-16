@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node tools/원장스크럽검증.mjs [--한도 1~500] [--드라이런] [--json] [--url https://<ref>.supabase.co]
+// node tools/원장스크럽검증.mjs [--원격rpc] [--한도 1~500] [--드라이런] [--json] [--url https://<ref>.supabase.co]
 // 관리 API는 읽기 전용이다. 쓰기는 검사한 행의 ID와 해시를 함께 검증하는 Edge RPC에만 맡긴다.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,7 +11,7 @@ import { readJsonSafeSync, sha256Hex } from './lib/cortex-common.mjs';
 import { parseNativeMode, runNativeCommandSync, nativeResult } from './lib/cortex-native-bridge.mjs';
 import { sovereignSyncError } from './lib/고유엔진동기화오류.mjs';
 import { 공용작업본 } from './lib/공용작업본.js';
-import { assertSupabaseUrl, loadSupabaseConfig, resolveAllowedSupabaseRefs } from './원장드레인.mjs';
+import { assertSupabaseUrl, callRpc, callTier4ReadRpc, loadSupabaseConfig, resolveAllowedSupabaseRefs } from './원장드레인.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const LIVE_PROJECT_REF = 'qiwxeddwwnzkwalpsuty';
@@ -325,6 +325,10 @@ ORDER BY rn ASC, created_at ASC, kind ASC, id ASC LIMIT ${limit}`;
 /** queryRows(sql) → 행 배열, callEdgeRpc(rpc, args) → 성공 시 반환, 실패 시 예외 또는 { ok: false }. */
 export async function runScrubVerification({ queryRows, callEdgeRpc, limit = 200, dryRun = false, concurrency = 8 }) {
   const rows = await queryRows(selectRows(limit));
+  return verifyRows(rows, { callEdgeRpc, limit, dryRun, concurrency });
+}
+
+async function verifyRows(rows, { callEdgeRpc, limit, dryRun, concurrency, nowMs }) {
   if (!Array.isArray(rows)) throw new Error('INVALID_RESULT');
   const counts = { scanned: 0, verified: 0, excluded: 0, failed: 0 };
   const workers = Math.max(1, Math.min(16, Number.isSafeInteger(concurrency) ? concurrency : 8));
@@ -333,7 +337,7 @@ export async function runScrubVerification({ queryRows, callEdgeRpc, limit = 200
   const valid = selected.filter(r => r && typeof r.id === 'string' && r.id && TARGETS.has(r.kind) && typeof r.canonical_payload === 'string');
   counts.scanned = selected.length;
   counts.failed = selected.length - valid.length;
-  const pending = inspectCanonicalRows(valid).values();
+  const pending = inspectCanonicalRows(valid, { nowMs }).values();
   async function verify({ kind, id, verdict, sha256 }) {
     try {
       if (!dryRun) {
@@ -358,9 +362,9 @@ export async function runScrubVerification({ queryRows, callEdgeRpc, limit = 200
 export async function collectLedgerSnapshot(queryRows, opts = {}) {
   const { ALLOWED_TASK_SIGNATURES, engineOf } = await import('./고유엔진주간증류.mjs');
   const { ENGINES } = await import('./고유엔진증류팩.mjs');
-  const { extractionSql, rehearse, runMultiEngineRehearsal, publishSovereignArtifacts } = await import('./결정론리허설.mjs');
+  const { extractionSql, rehearse, rehearseMultiEngine, runMultiEngineRehearsal, publishSovereignArtifacts } = await import('./결정론리허설.mjs');
   const verifiedByEngine = Object.fromEntries(ENGINES.map(id => [id, 0]));
-  const rows = await queryRows(`SELECT task_signature, count(*) filter (
+  const rows = opts.snapshot ? opts.snapshot.verified_by_task : await queryRows(`SELECT task_signature, count(*) filter (
       where sovereign_model_id is null and model_provider_id is distinct from 'synk-sovereign' and frontier_assimilation_id is null
     )::int AS verified_count
     FROM engine.synk_decision_traces
@@ -374,10 +378,10 @@ export async function collectLedgerSnapshot(queryRows, opts = {}) {
     if (!Number.isSafeInteger(count) || count < 0) throw Error('INVALID_LEDGER_COUNT');
     verifiedByEngine[engine] += count;
   }
-  const [data] = await queryRows(extractionSql);
+  const data = opts.snapshot ?? (await queryRows(extractionSql))[0];
   const env = opts.env ?? process.env;
   const testing = process.env.NODE_TEST_CONTEXT || env.NODE_TEST_CONTEXT;
-  const sync = !opts.dryRun && !testing && (opts.serverSync || env.SYNK_AUTO_SOVEREIGN_SYNC === '1');
+  const sync = !opts.snapshot && !opts.dryRun && !testing && (opts.serverSync || env.SYNK_AUTO_SOVEREIGN_SYNC === '1');
   const summary = { verifiedByEngine, ...(sync ? { serverSynced: false } : {}) };
   let legacy, multi, published = false;
   try {
@@ -388,10 +392,15 @@ export async function collectLedgerSnapshot(queryRows, opts = {}) {
   }
   if (!opts.dryRun) {
     try {
-      const result = await runMultiEngineRehearsal({ query: queryRows }, { nowMs: opts.nowMs });
+      const result = opts.snapshot ? rehearseMultiEngine(data.engine_observations, { nowMs: opts.nowMs })
+        : await runMultiEngineRehearsal({ query: queryRows }, { nowMs: opts.nowMs });
       published = publishSovereignArtifacts(result, opts).published;
+      if (opts.snapshot && !published) throw Error('SOVEREIGN_NOT_PUBLISHED');
       multi = result;
-    } catch { /* 조회나 발행 실패를 0건 강등으로 해석하지 않는다. 기존 집계는 남긴다. */ }
+    } catch (err) {
+      // PC는 기존 집계를 보존한다. 서버는 발행까지 끝나야 성공이다.
+      if (opts.snapshot) throw err;
+    }
   }
   if (published && sync) {
     // 경로를 주입한 회차도 방금 발행한 두 파일만 올린다. 실패해도 로컬 발행과 집계는 유효하다.
@@ -419,6 +428,47 @@ export async function collectLedgerSnapshot(queryRows, opts = {}) {
     scrubbedTraces: count(data.scrubbed), humanDiffs: count(data.human),
     ...(multi ? { graduatedRules: multi.graduatedRules.length, activeEngines: multi.activeEngines.length } : {}),
   } };
+}
+
+/** 드레인 전용 자격으로만 읽고 확정한다. 원문, 개별 판정과 키는 보고에 넣지 않는다. */
+export async function runAutonomousScrubAndPublish({ url, key, outDir = '/srv/synk-auto/sovereign',
+  limit = 500, dryRun = false, fetchImpl, nowMs = Date.now(), allowLocalhost = false, env = process.env,
+  allowedRefs, timeoutMs } = {}) {
+  if (!validLimit(limit)) throw new RangeError('INVALID_LIMIT');
+  const remote = { url, key, fetchImpl, allowLocalhost, env, allowedRefs, timeoutMs };
+  const batch = await callTier4ReadRpc({ ...remote, rpc: 'system_fetch_unscrubbed_tier4_batch', args: { p_limit: limit } });
+  const rows = Array.isArray(batch) ? batch : batch?.rows;
+  if (!Array.isArray(rows) || rows.length > limit) throw Error('INVALID_RESULT');
+  let retryableFailure;
+  const result = await verifyRows(rows, { limit, dryRun, nowMs, concurrency: 8,
+    async callEdgeRpc(rpc, args) {
+      // 연결이 끊겼을 때 남은 행마다 타임아웃을 반복하지 않는다.
+      if (retryableFailure) throw retryableFailure;
+      try {
+        return await callRpc({ ...remote, rpc, args, useEdge: true });
+      } catch (err) {
+        // 개별 행 거절은 verifyRows에서 집계한다. 이미 발생한 일시 장애를 덮지 않는다.
+        if (err?.retryable === true) retryableFailure ??= err;
+        throw err;
+      }
+    },
+  });
+  if (retryableFailure) throw retryableFailure;
+  if (!result.ok || dryRun) return result;
+  try {
+    const { loadRehearsalSnapshot } = await import('./결정론리허설.mjs');
+    const snapshot = await loadRehearsalSnapshot(remote);
+    if (!Array.isArray(snapshot.verified_by_task)) throw Error('INVALID_LEDGER_COUNT');
+    const ledger = await collectLedgerSnapshot(null, {
+      snapshot, env, nowMs, serverArtifacts: true,
+      manifestPath: path.join(outDir, '고유엔진_매니페스트.json'), packPath: path.join(outDir, '고유엔진_정책팩.json'),
+    });
+    return { ...result, ledger };
+  } catch (err) {
+    const { scanned, verified, excluded, failed } = result;
+    err.scrubCounts = { scanned, verified, excluded, failed };
+    throw err;
+  }
 }
 
 function managementToken(env, root) {
@@ -489,22 +539,30 @@ async function runConfigured({ url, dryRun, limit, serverSync }, { env, root, ho
 }
 
 export async function main(argv = process.argv.slice(2), {
-  env = process.env, root = ROOT, homeDir, fetchImpl = globalThis.fetch, log = console.log, manifestPath, packPath,
+  env = process.env, root = ROOT, homeDir, fetchImpl = globalThis.fetch, log = console.log, manifestPath, packPath, outDir,
 } = {}) {
   let options;
   try {
     const { values } = parseArgs({ args: argv, options: {
-      한도: { type: 'string', default: '200' }, 드라이런: { type: 'boolean', default: false },
+      한도: { type: 'string' }, 드라이런: { type: 'boolean', default: false }, 원격rpc: { type: 'boolean' },
+      출력: { type: 'string' },
       json: { type: 'boolean' }, url: { type: 'string' }, 서버동기화: { type: 'boolean', default: false },
     } });
-    const limit = Number(values.한도);
-    if (!/^\d+$/.test(values.한도) || !validLimit(limit)) return 2;
-    options = { limit, dryRun: values.드라이런, serverSync: values.서버동기화, json: values.json, url: values.url };
+    const raw = values.한도 ?? (values.원격rpc ? '500' : '200');
+    const limit = Number(raw);
+    if (!/^\d+$/.test(raw) || !validLimit(limit) || (values.출력 && !values.원격rpc)) return 2;
+    options = { limit, dryRun: values.드라이런, serverSync: values.서버동기화, json: values.json, url: values.url,
+      remote: values.원격rpc, outDir: values.출력 ?? outDir };
   } catch { return 2; }
 
   let result;
   try {
-    result = await runConfigured(options, { env, root, homeDir, fetchImpl, manifestPath, packPath });
+    if (options.remote) {
+      const config = loadSupabaseConfig(env, { homeDir });
+      if (!config?.key || config.mismatch || (options.url && assertSupabaseUrl(options.url) !== assertSupabaseUrl(config.url)))
+        throw Error('MISMATCHED_CREDENTIALS');
+      result = await runAutonomousScrubAndPublish({ ...options, env, fetchImpl, url: config.url, key: config.key });
+    } else result = await runConfigured(options, { env, root, homeDir, fetchImpl, manifestPath, packPath });
   } catch {
     // 에러 메시지나 응답 본문에 자격, 경로, 원문이 포함될 수 있다.
     result = { ok: false, scanned: 0, verified: 0, excluded: 0, failed: 1 };

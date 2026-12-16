@@ -565,7 +565,7 @@ test('게시 보상은 원래 시드로 원장 ID를 유지하고 지문과 허�
   }
   assert.equal(own.postKey, sha(postKey));
   assert.equal(own.trace_id, capture.deterministicUuid('trace:' + seed));
-  assert.deepEqual(own.meta, { platform: 'instagram', format: 'content' });
+  assert.deepEqual(own.meta, { platform: 'instagram', category: 'content' });
   const [trace, outcome] = recordToRpcCalls(own);
   const identity = { postKey: sha(postKey), horizon: reward.rewardHorizon };
   assert.deepEqual(trace.args.p_state_snapshot, { source: 'post_perf', ...identity, platform: 'instagram', category: 'content' });
@@ -623,6 +623,10 @@ test('c22 내부 변환의 역할과 태그 한도, JS와 Rust가 보내는 RPC 
   for (const rpcName of ALLOWED_RPCS) {
     const rpcArgs = { p_trace_id: trace.trace_id, value: ['직접', 1] };
     const row = { rpcName, rpcArgs };
+    if (rpcName === 'system_apply_scrub_verdict') {
+      assert.throws(() => recordToRpcCalls(row), /RPC_NOT_ALLOWED/);
+      continue;
+    }
     assert.deepEqual(recordToRpcCalls(row), [{ rpc: rpcName, args: rpcArgs }]);
     good.push(row);
   }

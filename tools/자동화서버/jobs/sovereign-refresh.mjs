@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { assertNoSymlinkChain } from '../../lib/cortex-common.mjs';
+import { 자격 } from './shared.mjs';
+import { runAutonomousScrubAndPublish } from '../../원장스크럽검증.mjs';
 
 const DAY = 86400000;
 const fail = code => ({ status: 'failed', code });
@@ -41,8 +43,49 @@ function graduated(r) {
     Number.isSafeInteger(r.holdout) && r.holdout >= 5;
 }
 
+const safeReasons = new Set(['SOVEREIGN_CREDENTIAL_INVALID', 'SUPABASE_URL_REJECTED', 'SUPABASE_KEY_MISSING',
+  'TIER4_RPC_REJECTED', 'TIER4_INVALID_RESPONSE', 'TIER4_INVALID_INPUT', 'INVALID_RESULT', 'INVALID_LEDGER_COUNT',
+  'SOVEREIGN_NOT_PUBLISHED', 'SCRUB_PARTIAL_FAILED', 'AUTONOMOUS_SCRUB_FAILED']);
+
+function failedRefresh(c, dir, reason, counts = {}) {
+  const code = reason === 'SOVEREIGN_CREDENTIAL_INVALID' ? reason : 'AUTONOMOUS_SCRUB_FAILED';
+  if (!safeReasons.has(reason) && !(typeof reason === 'string' && /^TIER4_HTTP_\d{3}$/.test(reason))) reason = code;
+  const { scanned = 0, verified = 0, excluded = 0, failed = 0 } = counts;
+  const eviction = evictExpiredOnly(c, dir);
+  return { status: 'failed', code, detail: { reason, scanned, verified, excluded, failed, ...eviction } };
+}
+
 export function sovereignRefresh(c) {
   const dir = path.resolve(c.p.sovereign ?? path.join(c.p.root, 'sovereign'));
+  let cred;
+  try {
+    cred = JSON.parse(fs.readFileSync(자격(c, 'tier4-drain.json'), 'utf8'));
+  } catch (err) {
+    if (['CREDENTIALS_DIRECTORY_MISSING', 'CREDENTIAL_MISSING', 'ENOENT'].includes(err.code)) return offline(c, dir);
+    return failedRefresh(c, dir, 'SOVEREIGN_CREDENTIAL_INVALID');
+  }
+  // 최초 설치 때 서버준비.sh가 놓은 빈 객체는 아직 자격을 올리지 않은 상태다.
+  if (cred && typeof cred === 'object' && !Array.isArray(cred) && !Object.keys(cred).length) return offline(c, dir);
+  if (typeof cred?.url !== 'string' || !cred.url || typeof cred.serviceRoleKey !== 'string' ||
+      !cred.serviceRoleKey || /\s/.test(cred.serviceRoleKey)) return failedRefresh(c, dir, 'SOVEREIGN_CREDENTIAL_INVALID');
+  return refreshOnline(c, dir, cred);
+}
+
+async function refreshOnline(c, dir, { url, serviceRoleKey }) {
+  try {
+    const result = await runAutonomousScrubAndPublish({ url, key: serviceRoleKey, outDir: dir, nowMs: c.now(),
+      env: c.env, fetchImpl: c.fetchImpl, allowLocalhost: c.allowLocalhost });
+    if (!result.ok) return failedRefresh(c, dir, 'SCRUB_PARTIAL_FAILED', result);
+    const active = result.ledger.rehearsal.activeEngines;
+    return { status: 'ok', code: active ? 'AUTONOMOUS_SCRUB_SYNCED' : 'AUTONOMOUS_NO_ACTIVE_MODELS',
+      detail: { active, scanned: result.scanned, verified: result.verified, excluded: result.excluded } };
+  } catch (err) {
+    if (err?.retryable === true) return offline(c, dir);
+    return failedRefresh(c, dir, err?.message, err?.scrubCounts);
+  }
+}
+
+function readVerifiedArtifacts(c, dir) {
   const file = path.join(dir, '고유엔진_매니페스트.json');
   const policy = path.join(dir, '고유엔진_정책팩.json');
   const now = c.now();
@@ -80,9 +123,29 @@ export function sovereignRefresh(c) {
     return fail('SOVEREIGN_RETRAIN_CAP_EXCEEDED');
   const models = manifest.models.filter((_, i) => deadlines[i] > now);
   const expired = manifest.models.length - models.length;
+  if (!models.length && expired && generated > now) return fail('SOVEREIGN_CLOCK_SKEW');
+  return { file, manifest, pack, models, expired, now };
+}
+
+// 자격 오류나 원장 거절은 재검증 성공으로 볼 수 없다. 기한이 지난 모델만 지우고 두 확인 시각은 보존한다.
+function evictExpiredOnly(c, dir) {
+  const state = readVerifiedArtifacts(c, dir);
+  if (state.status === 'skipped') return { expired: 0 };
+  if (state.status === 'failed') return { expired: 0, evictionError: state.code };
+  const { file, manifest, models, expired } = state;
+  if (expired) {
+    try { publish(file, { ...manifest, models }); }
+    catch { return { expired: 0, evictionError: 'SOVEREIGN_NOT_PUBLISHED' }; }
+  }
+  return { expired };
+}
+
+function offline(c, dir) {
+  const state = readVerifiedArtifacts(c, dir);
+  if (state.status) return state;
+  const { file, manifest, pack, models, expired, now } = state;
   if (!models.length) {
-    if (expired && generated > now) return fail('SOVEREIGN_CLOCK_SKEW');
-    if (expired) publish(file, { ...manifest, models: [] });
+    if (expired) publish(file, { ...manifest, models });
     return pack.rules.length ? fail('SOVEREIGN_RETRAIN_DUE') : { status: 'skipped', code: 'NO_ACTIVE_MODELS' };
   }
   publish(file, { ...manifest, models, syncedAt: now, lastServerVerifiedAt: new Date(now).toISOString() });

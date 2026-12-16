@@ -15,6 +15,7 @@
  *   node tools/게시성과.js --적기목록 <파일> [--실행]  한 줄에 「<게시 주소> 칸=값 …」 — 여러 칸을 한 번에 적고 한 번만 올린다(한 줄이라도 틀리면 아무것도 안 씀)
  *   node tools/게시성과.js --화면목록 [--json]  주 1회 읽을 칸 목록(요약의 「화면 필요」와 같다)
  *   node tools/게시성과.js --요약              장부만으로 요약을 다시 만든다(서버를 읽지 않는다)
+ *   node tools/게시성과.js --원장보상백필 [--장부 경로] [--기존키파일 JSON] [--스풀 경로] [--드라이런] [--json]
  *   node tools/게시성과.js --참여비교 [--폴더 경로] [--언어 mn|all] [--json]  정본 장부로 참여형 4채널 성과를 비교한다. 지정한 편 폴더에 게시성과.jsonl이 있으면 그 장부만 쓴다.
  *   node tools/게시성과.js --연결목록 <json> [--실행]  주소·편·계정·구분·근거·이유를 확인해 기존 장부/게시결과에 잇는다(게시 안 함)
  *     게시결과에 다른 번호만 적힌 판(페북 페이지 게시물 번호)에 그 게시물의 주소를 이을 때는 「같은게시물」에 그 줄의 게시물ID를 글자 그대로 적는다
@@ -35,6 +36,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { sha256Hex } = require('./lib/cortex-common.cjs');
 const 판정 = require('./lib/게시성과판정.js');
 const 편 = require('./lib/게시성과편.js');
 const 배수 = require('./lib/평소배수.js');
@@ -158,12 +160,93 @@ function 성과보상포집(line, opts = {}, seen) {
     return require('./lib/고유학습포집.js').captureDelayedReward({
       source: 'post_perf', businessUnit: 'MARKETING', rewardHorizon: 'AD_WATCH_72H',
       postKey: line.post, rawOutcomeValue: raw, baseUnhintedScore: base, penaltyScore: 0,
-      meta: { channel: line.channel ?? null, platform: line.platform ?? null, format: line.format ?? null, brand: line.brand ?? null,
-        folder: line.folder ?? null, hook: line.hook ?? null, verdict: line.verdict ?? null, multiple: line.multiple?.value ?? null },
+      meta: { platform: line.platform, format: line.format, category: line.category },
       seed,
       ...(opts.spoolDir ? { spoolDir: opts.spoolDir } : {}),
     });
   } catch { return null; }
+}
+
+// 받기와 백필이 같은 판정을 고른다. 시각이 없으면 유효한 시각보다 앞에 두고, 동률은 뒤 줄을 쓴다.
+function 최신보상판정(rows) {
+  const latest = new Map();
+  for (const row of rows) {
+    let line = row;
+    if (typeof row === 'string') {
+      try { line = JSON.parse(row); } catch { continue; }
+    }
+    if (보상배수(line) === null) continue;
+    const time = Date.parse(line.at ?? line.recordedAt ?? line.checkedAt);
+    const at = Number.isFinite(time) ? time : -Infinity;
+    const prev = latest.get(line.post);
+    if (!prev || at >= prev.at) latest.set(line.post, { at, line, text: row });
+  }
+  return latest;
+}
+
+async function existingRewardKeys({ existingPostKeys, existingKeysFile, reader }) {
+  let keys = existingPostKeys;
+  if (keys === undefined && existingKeysFile) {
+    keys = JSON.parse(fs.readFileSync(existingKeysFile, 'utf8').replace(/^\uFEFF/, ''));
+  }
+  if (keys === undefined) {
+    // 한 행에 모아 조회 행수 상한으로 키 목록이 잘리지 않게 한다. 실패를 빈 목록으로 바꾸지 않는다.
+    try {
+      const db = reader ?? (await import('./lib/tier4-read.mjs')).tier4Reader();
+      const rows = await db.query(`select coalesce(jsonb_agg(distinct state_snapshot->>'postKey'), '[]'::jsonb) as post_keys
+        from engine.synk_decision_traces
+        where task_signature = 'marketing.post_perf.ad_watch_72h' and state_snapshot->>'postKey' is not null`);
+      if (!Array.isArray(rows) || rows.length !== 1) throw Error();
+      keys = rows[0].post_keys;
+    } catch { throw Error('TIER4_POST_KEYS_UNAVAILABLE'); }
+  }
+  if (!Array.isArray(keys) && !(keys instanceof Set)) throw Error('INVALID_POST_KEYS');
+  const result = new Set();
+  for (const key of keys) {
+    if (typeof key !== 'string' || !key.trim()) throw Error('INVALID_POST_KEYS');
+    const trimmed = key.trim();
+    result.add(/^[a-f0-9]{64}$/i.test(trimmed) ? trimmed.toLowerCase() : sha256Hex(trimmed));
+  }
+  return result;
+}
+
+const captureReasons = new Set(['CAPTURE_FAILED', 'MISSING_SEED', 'SPOOL_WRITE_FAILED', 'SPOOL_BUSY',
+  'SPOOL_CAPACITY_EXCEEDED', 'SPOOL_LINE_TOO_LARGE', 'SPOOL_UNSAFE_PATH', 'INVALID_SPOOL_PAYLOAD',
+  'UNDER_14_CUE_DROPPED', 'switch_off', 'test_context']);
+
+async function backfillRewardSpool({ ledgerPath = path.join(REPO_DEFAULT, LEDGER), existingPostKeys, existingKeysFile,
+  spoolDir, dryRun = false, reader } = {}) {
+  const { postRewardFeatures, flushLearningCaptures } = require('./lib/고유학습포집.js');
+  const latest = 최신보상판정(readLedger(ledgerPath));
+  const keys = await existingRewardKeys({ existingPostKeys, existingKeysFile, reader });
+  const dir = spoolDir || process.env.SYNK_LEARNING_SPOOL_DIR ||
+    (!process.env.NODE_TEST_CONTEXT && path.join(require('node:os').homedir(), 'SYNK_보안', '원장스풀'));
+  if (dir) {
+    const { pendingPostRewards } = await import('./원장드레인.mjs');
+    for (const r of pendingPostRewards(dir)) if (r.rewardHorizon === 'AD_WATCH_72H' && r.postKey) keys.add(r.postKey);
+  }
+  const result = { ok: true, dryRun, total72h: latest.size, skippedExisting: 0, spooled: 0, failed: 0, failedReasons: {}, formats: {} };
+  const seen = new Set();
+  try {
+    for (const { line } of latest.values()) {
+      if (keys.has(sha256Hex(line.post))) { result.skippedExisting++; continue; }
+      if (!dryRun) {
+        let written;
+        try { written = await 성과보상포집(line, { spoolDir }, seen); } catch { /* 거부된 약속도 한 건만 실패한다. */ }
+        if (!written?.ok || written.skipped) {
+          const reason = captureReasons.has(written?.reason) ? written.reason : 'CAPTURE_FAILED';
+          result.ok = false;
+          result.failed++;
+          result.failedReasons[reason] = (result.failedReasons[reason] ?? 0) + 1;
+          continue;
+        }
+        result.spooled++;
+      }
+      const { format = 'unknown' } = postRewardFeatures(line, line.post);
+      result.formats[format] = (result.formats[format] ?? 0) + 1;
+    }
+  } finally { await flushLearningCaptures(); }
+  return result;
 }
 
 /** 요약을 쓴다 — 줄끝만 다르면 쓰지 않는다. 바뀌었으면 true */
@@ -652,6 +735,13 @@ function 인자(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--실행') o.실행 = true;
+    else if (a === '--원장보상백필') o.원장보상백필 = true;
+    else if (a === '--드라이런') o.드라이런 = true;
+    else if (['--장부', '--기존키파일', '--스풀'].includes(a)) {
+      const file = argv[++i];
+      if (!file || file.startsWith('--')) throw Error(a + '에 경로를 지정합니다.');
+      o[a.slice(2)] = path.resolve(file);
+    }
     else if (a === '--json') o.json = true;
     else if (a === '--캐시') o.캐시 = argv[++i];
     else if (a === '--저장소') o.저장소 = argv[++i];
@@ -681,6 +771,7 @@ function 인자(argv) {
     else throw new Error(`모르는 인자: ${a}`);
   }
   if (o.폴더 && !o.참여비교) throw new Error('--폴더는 --참여비교와 함께 사용합니다.');
+  if (!o.원장보상백필 && (o.드라이런 || o.장부 || o.기존키파일 || o.스풀)) throw Error('--원장보상백필을 함께 지정합니다.');
   return o;
 }
 
@@ -955,6 +1046,13 @@ async function main(argv) {
   const o = 인자(argv);
   if (o.도움) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 25).join('\n')); return; }
   const repo = path.resolve(o.저장소 || REPO_DEFAULT);
+  if (o.원장보상백필) {
+    const result = await backfillRewardSpool({ ledgerPath: o.장부 || path.join(repo, LEDGER),
+      existingKeysFile: o.기존키파일, spoolDir: o.스풀, dryRun: !!o.드라이런 });
+    console.log(o.json ? JSON.stringify(result) : `${result.dryRun ? '[드라이런] ' : ''}72시간 판정 ${result.total72h}건, 기존 ${result.skippedExisting}건, 스풀 기록 ${result.spooled}건, 실패 ${result.failed}건`);
+    if (!result.ok) process.exitCode = 1;
+    return;
+  }
   if (o.참여비교) {
     const root = o.폴더 ? path.resolve(o.폴더) : path.join(repo, 'docs', '마케팅');
     const local = o.폴더 && path.join(root, '게시성과.jsonl');
@@ -1045,4 +1143,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { appendLines, 성과점수, 성과보상포집, 인자, 화면값, run, 실사학습갱신, 실사학습파일, 지문분석, 지문칸, summarize, readLedger, screensOf, latestJudgments, signature, ledgerLine, metaOf, onlyMine, unregisteredOf, LEDGER, SUMMARY };
+module.exports = { appendLines, 성과점수, 성과보상포집, 최신보상판정, backfillRewardSpool, 인자, 화면값, run, 실사학습갱신, 실사학습파일, 지문분석, 지문칸, summarize, readLedger, screensOf, latestJudgments, signature, ledgerLine, metaOf, onlyMine, unregisteredOf, LEDGER, SUMMARY };

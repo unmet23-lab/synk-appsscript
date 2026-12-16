@@ -442,7 +442,9 @@ test('GA1: claim_secret은 로컬 솔트를 섞어 사건 ID만으로 역산하�
   const internal = { recordKind: 'taste_human_diff', seed, businessUnit: 'CONTENTS', taskSignature: 'taste.x',
     trace_id: 포집.deterministicUuid('trace:s'), diff_id: 포집.deterministicUuid('diff:s'), aiDraftPayload: {}, humanFinalPayload: {} };
   assert.deepEqual(드레인.recordToRpcCalls(internal), 드레인.recordToRpcCalls(internal, { salt: SALT }));
-  assert.equal(드레인.ALLOWED_RPCS.size, 9);
+  assert.equal(드레인.ALLOWED_RPCS.size, 10);
+  assert.ok(드레인.ALLOWED_RPCS.has('system_apply_scrub_verdict'));
+  assert.throws(() => 드레인.recordToRpcCalls({ rpcName: 'system_apply_scrub_verdict', rpcArgs: {} }), /RPC_NOT_ALLOWED/);
   for (const rpcName of ['ingest_anon_decision_trace', 'ingest_anon_human_diff', 'system_ingest_internal_trace', 'system_ingest_internal_human_diff']) {
     const rpcArgs = rpcName.startsWith('ingest_anon_') ? { ...a, p_trace_id: internal.trace_id } : { p_trace_id: internal.trace_id };
     assert.deepEqual(드레인.recordToRpcCalls({ rpcName, rpcArgs }), [{ rpc: rpcName, args: rpcArgs }]);

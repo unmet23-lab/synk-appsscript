@@ -21,7 +21,7 @@
 //       처분 코드는 유효한 JSON 객체 본문의 code가 P0001이고 message가 「코드」 또는 「코드:…」 · 「코드 …」일 때만 본다(평문 본문은 처분하지 않는다).
 // 시험: node --test tests/원장드레인_및_스풀배선.test.mjs
 import { randomBytes } from 'node:crypto';
-import { createDeadline, parseJsonlLines, readJsonSafeSync, sha256Hex, stripUtf8Bom } from './lib/cortex-common.mjs';
+import { assertNoSymlinkChain, createDeadline, parseJsonlLines, readJsonSafeSync, sha256Hex, stripUtf8Bom } from './lib/cortex-common.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -38,7 +38,9 @@ export const ALLOWED_RPCS = new Set([
   'ingest_anon_decision_trace', 'ingest_anon_micro_signal', 'ingest_anon_human_diff',
   'system_ingest_user_spooled_trace', 'system_ingest_user_spooled_micro_signal', 'system_ingest_user_spooled_human_diff',
   'system_ingest_delayed_reward', 'system_ingest_internal_trace', 'system_ingest_internal_human_diff',
+  'system_apply_scrub_verdict',
 ]);
+const READ_RPCS = new Set(['system_fetch_unscrubbed_tier4_batch', 'system_read_sovereign_rehearsal_snapshot']);
 const INTERNAL_DIFF_ROLES = new Set(['FOUNDER_DIRECTOR', 'INSTRUCTOR', 'MENTOR', 'COUNSELOR', 'REDTEAM_CRITIC']);
 const INTERNAL_QUARANTINE = new Set([
   'INVALID_INTERNAL_TRACE_ARGS', 'INTERNAL_TRACE_SOURCE_FORBIDDEN', 'INVALID_INTERNAL_DIFF_ARGS', 'INTERNAL_DIFF_REQUIRES_SYSTEM_TRACE',
@@ -235,7 +237,8 @@ function traceCall(record, { engineSourceTag, taskSignature, stateSnapshot, cand
 export function recordToRpcCalls(record) {
   if (!object(record)) throw quarantine('레코드가 객체가 아니다');
   if (record.rpcName !== undefined || record.rpcArgs !== undefined) {
-    if (typeof record.rpcName !== 'string' || !ALLOWED_RPCS.has(record.rpcName)) throw quarantine(`RPC_NOT_ALLOWED ${String(record.rpcName).slice(0, 80)}`);
+    // 스크럽 확정은 검사기가 직접 호출한다. 스풀에 담긴 임의의 판정으로 검증을 건너뛸 수 없다.
+    if (!ALLOWED_RPCS.has(record.rpcName) || record.rpcName === 'system_apply_scrub_verdict') throw quarantine(`RPC_NOT_ALLOWED ${String(record.rpcName).slice(0, 80)}`);
     if (!object(record.rpcArgs)) throw quarantine('rpcArgs가 객체가 아니다');
     return [{ rpc: record.rpcName, args: record.rpcArgs }];
   }
@@ -325,12 +328,59 @@ export function recordToRpcCalls(record) {
   throw quarantine(`모르는 recordKind ${String(record.recordKind).slice(0, 40)}`);
 }
 
+// 읽기와 스크럽 확정은 항상 Edge에 직결한다. 전송 예외와 응답 본문은 호출자에게 노출하지 않는다.
+async function tier4Edge({ url, key, rpc, args = {}, fetchImpl = globalThis.fetch, allowLocalhost = false,
+  timeoutMs = TIMEOUT_MS, env = process.env, allowedRefs }) {
+  const refs = resolveAllowedSupabaseRefs(env, { allowedRefs: allowedRefs ?? undefined });
+  const origin = assertSupabaseUrl(url, { allowLocalhost, allowedRefs: refs });
+  if (typeof key !== 'string' || !key || /\s/.test(key)) throw Error('SUPABASE_KEY_MISSING');
+  const signal = AbortSignal.timeout(timeoutMs);
+  const network = () => Object.assign(Error('TIER4_NETWORK'), { retryable: true });
+  let res;
+  try {
+    res = await fetchImpl(`${origin}/functions/v1/tier4-drain/${rpc}`, {
+      method: 'POST', redirect: 'error', signal,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', apikey: key, Authorization: 'Bearer ' + key },
+      body: JSON.stringify(args),
+    });
+  } catch { throw network(); }
+  if (!res.ok) {
+    cancelBody(res);
+    const status = Number(res.status);
+    throw Object.assign(Error('TIER4_HTTP_' + status), { retryable: status === 408 || status === 429 || status >= 500 });
+  }
+  const apply = rpc === 'system_apply_scrub_verdict';
+  let body;
+  try {
+    if (typeof res.text === 'function') {
+      const text = await res.text();
+      body = apply && !text.trim() ? true : JSON.parse(text);
+    } else body = await res.json();
+  } catch (err) {
+    if (signal.aborted || err instanceof TypeError) throw network();
+    throw Error('TIER4_INVALID_RESPONSE');
+  }
+  if (body == null || body === false || body.ok === false || body.error || (body.rpc && body.rpc !== rpc))
+    throw Error('TIER4_RPC_REJECTED');
+  return body.data ?? body.result ?? body;
+}
+
+export async function callTier4ReadRpc(options) {
+  if (!READ_RPCS.has(options?.rpc)) throw Error('RPC_NOT_ALLOWED');
+  return tier4Edge(options);
+}
+
 /** RPC 한 번 — 성공이면 {ok:true}, 재시도면 {ok:false, retry:true}, 처분 코드면 그 코드를 실은 오류를 던진다.
  *  useEdge면 바로 Edge Function(tier4-drain)으로, 아니면 PostgREST로 보내고 406 PGRST106(engine 스키마 비공개)일 때만 Edge로 정확히 한 번 다시 보낸다.
  *  PGRST106은 함수를 실행하기 전에 거절한 응답이라 다시 보내도 두 번 적히지 않는다. 두 길의 응답은 똑같이 판정한다 */
 export async function callRpc({ url, key, rpc, args, fetchImpl = globalThis.fetch, allowLocalhost = false,
   timeoutMs = TIMEOUT_MS, useEdge = false, onEdgeFallback, monotonicClock, env = process.env, allowedRefs }) {
   if (!ALLOWED_RPCS.has(rpc)) throw quarantine(`RPC_NOT_ALLOWED ${rpc}`);
+  if (rpc === 'system_apply_scrub_verdict') {
+    // 거절 여부는 tier4Edge가 응답 봉투를 벗기기 전에 판정한다.
+    await tier4Edge({ url, key, rpc, args, fetchImpl, allowLocalhost, timeoutMs, env, allowedRefs });
+    return { ok: true };
+  }
   const origin = assertSupabaseUrl(url, { allowLocalhost, allowedRefs: refsFor(env, allowedRefs, fetchImpl) });
   const deadline = createDeadline(timeoutMs, monotonicClock);
   const networkFailure = { ok: false, retry: true, reason: 'NETWORK' };
@@ -480,6 +530,38 @@ export function parseSpoolForReport(text) {
   return parseJsonlLines(stripUtf8Bom(text).replace(/^(?:\r?\n)*\{"_spoolHold":[^\n]*/, ''));
 }
 
+// 백필과 드레인이 같은 대기 조각을 본다. 격리된 기록은 이미 보낸 보상으로 세지 않는다.
+export function* pendingPostRewards(spoolDir) {
+  for (const folder of ['', 'deferred']) {
+    const dir = path.resolve(spoolDir, folder);
+    assertNoSymlinkChain(path.parse(dir).root, dir);
+    if (!fs.lstatSync(dir, { throwIfNoEntry: false })) continue;
+    for (const name of fs.readdirSync(dir)) {
+      if (!SEGMENT.test(name)) continue;
+      const file = path.join(dir, name);
+      const st = fs.lstatSync(file);
+      if (!st.isFile() || st.nlink !== 1 || st.size > 64 * 1024 * 1024) throw Error('INVALID_SPOOL_SEGMENT');
+      const text = fs.readFileSync(file, 'utf8');
+      if (!text.includes('delayed_reward')) continue;
+      const { items, corrupt } = parseSpoolForReport(text);
+      if (corrupt.length) throw Error('INVALID_SPOOL_SEGMENT');
+      for (const record of items) if (record?.recordKind === 'delayed_reward') yield record;
+    }
+  }
+}
+
+// 현재 봉인된 Rust 드레인은 구형 meta.format 분류만 보낸다. 새 특징이 있는 회차는
+// 같은 잠금과 처분 규칙을 쓰는 JS 전송기로 보내 원장에 불완전한 부모가 먼저 생기지 않게 한다.
+function needsPostFeatureTransport(root) {
+  try {
+    for (const r of pendingPostRewards(root)) {
+      const { platform, format } = postRewardFeatures(r.meta, r.postKey);
+      if (format || r.meta?.category || ['rutube', 'telegram', 'vk', 'xiaohongshu'].includes(platform)) return true;
+    }
+    return false;
+  } catch { return true; } // 읽기 오류는 잠금을 쥔 스풀러가 판정한다.
+}
+
 /** 드라이런 — 네트워크도 스풀 변경도 없이 변환만 검사하고 건수를 센다(quarantine/은 보내지 않으니 세지 않는다) */
 export function dryRun({ spoolDir, env = process.env }) {
   if (switchOff(env) || switchOff()) return { ok: true, skipped: true, reason: 'switch_off' };
@@ -530,7 +612,7 @@ export async function drain({ spoolDir, url, key, fetchImpl, allowLocalhost = fa
   const at = nowMs === undefined ? Date.now() : nowMs;
   const jsFallback = () => spooler.drainSpoolSegments({ spoolDir: root, transport, nowMs: at });
   // Injected JS transports and clocks must never be replaced by real HTTP.
-  if ((fetchImpl && fetchImpl !== globalThis.fetch) || monotonicClock) return jsFallback();
+  if ((fetchImpl && fetchImpl !== globalThis.fetch) || monotonicClock || needsPostFeatureTransport(root)) return jsFallback();
   const budget = Math.max(0, Math.floor(Number(timeoutMs ?? TIMEOUT_MS) || 0));
   return nativeResult(await runNativeCommand({
     cmd: 'ledger-drain', workspaceRoot: root, env: { ...process.env, ...env }, jsFallback,

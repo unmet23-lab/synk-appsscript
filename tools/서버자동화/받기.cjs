@@ -49,9 +49,10 @@ const { 공용작업본 } = require('../lib/공용작업본.js');
 const 게시장부 = require('./lib/게시장부.cjs');
 function 게시합침(file, source, delta) {
   게시장부.dataOnly(게시장부.rows(delta));
-  return 글병합(게시장부.text(file, source), delta);
+  const 기존글 = 게시장부.text(file, source);
+  return { ...글병합(기존글, delta), 기존글 };
 }
-const { 글병합 } = require('./lib/장부병합.cjs');
+const { 글병합, 줄들 } = require('./lib/장부병합.cjs');
 let 원격고속엔진 = null;
 try { 원격고속엔진 = require('../lib/원격고속엔진.cjs'); } catch { /* 부분 사본·미설치 시 기존 ssh 폴백 */ }
 
@@ -617,6 +618,38 @@ function 게시잠금(file) {
   return 잠금 ? () => 잠금.풀기() : null;
 }
 
+// 병합 직후 거부되는 약속도 즉시 관찰하고, 받기가 끝나기 전에 결과를 한 번만 집계한다.
+const 대기포집 = [];
+function 보상포집예약({ 기존글, 글 }) {
+  const { 최신보상판정, 성과보상포집 } = require('../게시성과.js');
+  const 기존 = 최신보상판정(줄들(기존글));
+  const seen = new Set(), jobs = [];
+  for (const [post, { at, line, text }] of 최신보상판정(줄들(글))) {
+    const prev = 기존.get(post);
+    if (prev && (at < prev.at || (at === prev.at && text === prev.text))) continue;
+    try { jobs.push(성과보상포집(line, {}, seen)); }
+    catch (err) { jobs.push(Promise.reject(err)); }
+  }
+  if (jobs.length) 대기포집.push(Promise.allSettled(jobs));
+}
+
+async function 포집마무리() {
+  const counts = { failed: 0, skipped: 0, rejected: 0 };
+  for (const batch of 대기포집.splice(0)) {
+    for (const result of await batch) {
+      if (result.status === 'rejected') counts.rejected++;
+      else if (result.value?.skipped) counts.skipped++;
+      else if (!result.value?.ok) counts.failed++;
+    }
+  }
+  try { await require('../lib/고유학습포집.js').flushLearningCaptures(); }
+  catch { counts.rejected++; }
+  if (counts.failed || counts.skipped || counts.rejected) {
+    console.warn(`게시 성과 보상 백필 확인 필요. 실패 ${counts.failed}건, 건너뜀 ${counts.skipped}건, 거부 ${counts.rejected}건`);
+  }
+  return counts;
+}
+
 /**
  * 장부 쓰기: 게시성과.js 잠금 안에서 다시 읽어 합친다(줄끝은 기존 파일을 따른다). → { 할일: '합침'|'그대로'|'잠김', 더함 }
  * 장부를 바꾸기 「직전에」 post-perf-pending.json에 요약 · 올리기 남음을 먼저 원자 기록한다(GPT GB4) — 장부 교체 직후 멈춰도 다음 회차가 잇는다.
@@ -624,9 +657,10 @@ function 게시잠금(file) {
 function 장부쓰기(c, 서버buf) {
   const 풀기 = 게시잠금(c.자리.게시잠금);
   if (!풀기) return { 할일: '잠김', 더함: 0 };
+  let r;
   try {
     const 기존 = 있으면(c.자리.게시장부)?.toString('utf8') || '';
-    const r = 게시합침(c.자리.게시장부, 기존, 서버buf.toString('utf8'));
+    r = 게시합침(c.자리.게시장부, 기존, 서버buf.toString('utf8'));
     if (!r.더함) return { 할일: '그대로', 더함: 0 };
     const 글 = 기존.includes('\r\n') ? r.글.replace(/\n/g, '\r\n') : r.글;
     const file = c.자리.게시대기, saved = 있으면(file), 앞 = 대기읽기(file);
@@ -643,8 +677,11 @@ function 장부쓰기(c, 서버buf) {
       }
       throw err;
     }
-    return { 할일: '합침', 더함: r.더함 };
   } finally { 풀기(); }
+  // 잠금 안에서 교체한 두 판만 비교한다. 포집 오류로 장부나 대기 표시를 되돌리지 않는다.
+  try { 보상포집예약(r); }
+  catch { console.warn('게시 성과 보상 백필 확인 필요. 포집 준비 실패 1건'); }
+  return { 할일: '합침', 더함: r.더함 };
 }
 
 /**
@@ -903,7 +940,10 @@ async function 받기(옵션 = {}) {
     // 게시 성과 쪽이 실패해도 채널 쪽 남은 일은 따로 잇는다(서로 다른 장부).
     const 채널다함 = await 채널남은일(c, 요약, 알림, 받음.채널더함);
     return 끝(Math.max(받음.코드, 다함 && 채널다함 ? 0 : 1));
-  } finally { if (풀기) 풀기(); }
+  } finally {
+    if (풀기) 풀기();
+    if (대기포집.length) await 포집마무리();
+  }
 }
 
 /** 받기의 본체: 목록 → 고르기 → 본문 → 자리마다 쓰기. → { 코드, 장부더함 } */
@@ -1032,7 +1072,7 @@ async function main(argv = process.argv.slice(2)) {
   return r.코드;
 }
 
-module.exports = { 받기, 남은일, 채널남은일, 실사학습도구변경인가, 채널장부쓰기, 채널델타온전, 대기읽기, 보존쓰기, 로컬JSON, 원격요청, ssh인자, 설정, 채널서버중복빼기, 받을칸인가, 보존자리, 수요자리, 요약판정, 방문요약합치기, 줄합치기, 자격합치기, 계획, 받을목록, 스캔상태, 스캔날쓰기, 자격잠금, 자격쓰기, 게시잠금, 게시잠금잡기, 게시성과요약, 장부쓰기, 기본, 자동화노드, 자동화노드주소, KEY, PULL_KEY, PULL_USER, KNOWN, ALIAS };
+module.exports = { 받기, 남은일, 채널남은일, 실사학습도구변경인가, 채널장부쓰기, 채널델타온전, 대기읽기, 보존쓰기, 로컬JSON, 원격요청, ssh인자, 설정, 채널서버중복빼기, 받을칸인가, 보존자리, 수요자리, 요약판정, 방문요약합치기, 줄합치기, 자격합치기, 계획, 받을목록, 스캔상태, 스캔날쓰기, 자격잠금, 자격쓰기, 게시잠금, 게시잠금잡기, 게시성과요약, 장부쓰기, 포집마무리, 기본, 자동화노드, 자동화노드주소, KEY, PULL_KEY, PULL_USER, KNOWN, ALIAS };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${String(e?.message || '').split(/\s/)[0] || 'FAILED'})`); process.exitCode = 1; });
 }

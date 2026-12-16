@@ -139,7 +139,7 @@ const EXPECTED_CREDS = {
   'frontier-radar': [],
   // 트랙 3(12-12): 원장 드레인 자격(없으면 서버준비.sh가 빈 객체 {}를 두고 작업은 NO_DRAIN_CREDENTIALS로 건너뛴다)
   'ledger-drain': ['tier4-drain.json'],
-  'sovereign-refresh': [],
+  'sovereign-refresh': ['tier4-drain.json'],
   health: ['telegram.env'],
 };
 const 성공 = { code: 0, out: '', err: '', ms: 1, timedOut: false };
@@ -167,8 +167,10 @@ test('단위: 32파일(일시정지 넷은 타이머 없음)이 목록과 같고
     assert.equal(쓰기자리[u.id].includes('sovereign'), u.id === 'sovereign-refresh');
     if (u.id === 'sovereign-refresh') {
       assert.deepEqual(쓰기자리[u.id], ['sovereign']);
-      assert.match(s, /^PrivateNetwork=yes$/m);
-      assert.equal(u.memoryMax, '256M');
+      assert.doesNotMatch(s, /^PrivateNetwork=yes$/m);
+      assert.match(s, /^Environment=SYNK_CORTEX_NATIVE=require$/m);
+      assert.deepEqual(s.match(/^ReadWritePaths=.+$/gm), ['ReadWritePaths=/srv/synk-auto/state /srv/synk-auto/sovereign']);
+      assert.equal(u.memoryMax, '512M');
     }
     assert.deepEqual([...s.matchAll(/^LoadCredential=(.+)$/gm)].map((m) => m[1]), EXPECTED_CREDS[u.id].map((c) => `${c}:/etc/synk-auto/secrets/${c}`));
     assert.match(s, new RegExp(`^User=${사용자[u.id] || 'synk-auto-agent'}$`, 'm'), u.id);
@@ -196,7 +198,7 @@ test('단위 목록은 설계 표 그대로다(시각 · 시한 · 자격 · 기
     'seoul-day': ['*-*-* 10:30:00', 60, 2, 36], 'origin-plan': ['*-*-* 05:20:00', 75, 2, 36], 'origin-chief': ['*-*-* 21:10:00', 45, 2, 36], 'origin-build': ['*-*-* 02,10,18:40:00', 90, 2, 36],
     'path-refresh': ['*-*-* 04,16:30:00', 75, 2, 24], 'mail-sweep': ['*-*-* 18:30:00', 20, 3, 36], 'nightly-qa': ['*-*-* 03:30:00', 15, 0, 36], 'sns-comment-auto': ['*:00/5:00', 10, 3, 2], health: ['*-*-* 09:10:00', 5, 1, 36],
     'origin-autonomy': ['*-*-* 06,18:00:00', 10, 0, 24], 'frontier-radar': ['*-*-* 06:15:00', 10, 0, 36], 'ledger-drain': ['*:50:00', 10, 1, 4],
-    'sovereign-refresh': ['*-*-* 00,06,12,18:25:00', 5, 0, 12],
+    'sovereign-refresh': ['*-*-* 00,06,12,18:25:00', 10, 1, 12],
   };
   for (const [id, [cal, min, creds, age]] of Object.entries(표)) assert.deepEqual([u[id].calendar[0], u[id].timeoutMin, u[id].credentials.length, u[id].maxAgeHours], [`${cal} Asia/Seoul`, min, creds, age], id);
   for (const x of Object.values(u)) assert.deepEqual(x.credentials, EXPECTED_CREDS[x.id], x.id);
@@ -1641,13 +1643,51 @@ test('설치 자격 넣기(서버 쪽 검사): 하나라도 틀리면 한 파일
   assert.notEqual(심기([{ ...씨[0], name: '../../x.json' }]).status, 0);
 });
 
+test('설치 묶음만으로 스크럽과 리허설을 불러오며 PC용 tier4-read는 수집과 설치 양쪽에서 거부한다', async t => {
+  const { collectFiles } = await imp('설치.mjs');
+  const dir = tmp(t, 'isolated-bundle');
+  const files = collectFiles();
+  const reader = 'tools/lib/tier4-read.mjs';
+  assert.ok(!files.includes(reader));
+  for (const rel of files) write(path.join(dir, rel), fs.readFileSync(path.join(REPO, rel)));
+  assert.equal(fs.existsSync(path.join(dir, reader)), false);
+  const load = rel => import(pathToFileURL(path.join(dir, 'tools', rel)).href);
+  assert.equal(typeof (await load('원장스크럽검증.mjs')).runAutonomousScrubAndPublish, 'function');
+  assert.equal(typeof (await load('결정론리허설.mjs')).loadRehearsalSnapshot, 'function');
+  assert.deepEqual(collectFiles(dir), files);
+
+  const forbidden = { message: 'TIER4_READ_FORBIDDEN_ON_SERVER' };
+  const other = write(path.join(dir, 'tools/자동화서버/probe.mjs'), "await import('../lib/tier4-read.mjs');");
+  assert.throws(() => collectFiles(dir), forbidden);
+  write(path.join(dir, reader), 'export const test = true;');
+  write(other, "require('../lib/tier4-read.mjs');");
+  assert.throws(() => collectFiles(dir), forbidden);
+  fs.unlinkSync(other);
+  fs.appendFileSync(path.join(dir, 'tools/결정론리허설.mjs'), "\nimport './lib/tier4-read.mjs';\n");
+  assert.throws(() => collectFiles(dir), forbidden);
+
+  // 셸이 올린 묶음을 푸는 실제 검사 코드를 격리해서 실행한다.
+  const source = /--input-type=module -e '([\s\S]*?)' "\$bundle"/.exec(셸함수('install_app'))[1];
+  const bundle = write(path.join(dir, 'bundle.json'), JSON.stringify({ schema: 'synk-auto-bundle/v1',
+    files: [{ path: reader, b64: '', sha256: sha('') }] }));
+  const dest = path.join(dir, 'dest');
+  const check = spawnSync(process.execPath, ['--input-type=module', '-e', source, bundle, dest], {
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  assert.notEqual(check.status, 0);
+  assert.match(check.stderr, /Error: BAD_PATH tools\/lib\/tier4-read\.mjs/);
+  assert.ok(!fs.existsSync(path.join(dest, reader)));
+});
+
 test('설치: 서버 몫만 묶고(PC 도구 · 일꾼 밖 코드 없음), sha256 · LF를 지키며, 커밋하지 않은 파일이 있으면 멈춘다', async (t) => {
   const m = await imp('설치.mjs');
   const files = m.collectFiles();
   for (const f of ['설치.mjs', '서버준비.sh', '받기.cjs', '받기예약.ps1', '메일연결.mjs', '노드.mjs', '단위만들기.mjs', 'README.md']) assert.ok(!files.includes(`tools/자동화서버/${f}`), f);
   assert.ok(files.includes('tools/자동화서버/bin/내보내기읽기.py') && files.includes('tools/lib/텔레그램보내기.js') && files.includes('tools/lib/클로드키.js') && files.includes('tools/자동화서버/bin/실행.mjs'));
-  const 추가 = ['packages/motif/src/constants.mjs', 'packages/motif/src/gate.mjs', 'tools/판단예산발급.mjs'];
-  assert.deepEqual(files.filter((f) => !/^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$|cortex-native\/pins\.json$)/.test(f)), 추가);
+  const 추가 = ['packages/motif/src/constants.mjs', 'packages/motif/src/gate.mjs', 'tools/판단예산발급.mjs',
+    'tools/원장스크럽검증.mjs', 'tools/결정론리허설.mjs', 'tools/고유엔진주간증류.mjs', 'tools/고유엔진증류팩.mjs'];
+  assert.deepEqual(files.filter((f) => !/^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$|cortex-native\/pins\.json$)/.test(f)), 추가.sort());
+  assert.ok(!files.includes('tools/lib/tier4-read.mjs'));
   assert.deepEqual(files.filter(f => f.startsWith('tools/cortex-native/')), ['tools/cortex-native/pins.json']);
   assert.ok(files.includes('tools/원장드레인.mjs') && files.includes('tools/lib/원장스풀러.js'));
   const b = JSON.parse(m.buildBundle(files, REPO, 'a'.repeat(40)));
@@ -1657,6 +1697,15 @@ test('설치: 서버 몫만 묶고(PC 도구 · 일꾼 밖 코드 없음), sha25
   for (const f of b.files) write(path.join(d, ...f.path.split('/')), Buffer.from(f.b64, 'base64'));
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(pathToFileURL(path.join(d, 'tools', '자동화서버', 'lib', '작업.mjs')).href)}); console.log(Object.keys(m.작업표).length)`], { encoding: 'utf8' });
   assert.equal(r.stdout.trim(), '16', r.stderr);
+  // 늦게 불러오는 리허설도 공용 리포나 PC의 관리 API 없이 서버 묶음 안에서 끝나야 한다.
+  const { sovereignRefresh } = await import(pathToFileURL(path.join(d, 'tools', '자동화서버', 'jobs', 'sovereign-refresh.mjs')));
+  const cred = path.join(d, 'cred');
+  write(path.join(cred, 'tier4-drain.json'), JSON.stringify({ url: 'https://qiwxeddwwnzkwalpsuty.supabase.co', serviceRoleKey: 'local-test' }));
+  const refreshed = await sovereignRefresh({ p: { root: d, cred }, env: {}, now: Date.now,
+    fetchImpl: async url => Response.json({ ok: true, result: url.endsWith('system_fetch_unscrubbed_tier4_batch')
+      ? [] : { verified_by_task: [], observations: [], engine_observations: [] } }) });
+  assert.equal(refreshed.code, 'AUTONOMOUS_NO_ACTIVE_MODELS');
+  assert.deepEqual(JSON.parse(읽(path.join(d, 'sovereign', '고유엔진_매니페스트.json'))).models, []);
   // CD3: 텔레그램 도구는 앱 묶음의 것이고, 묶음만으로 돈다
   const { 텔레그램도구, 텔레그램보내기 } = await imp('lib/작업.mjs');
   assert.equal(텔레그램도구, path.join(REPO, 'tools', 'lib', '텔레그램보내기.js'));

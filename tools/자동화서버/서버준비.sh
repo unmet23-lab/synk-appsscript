@@ -959,7 +959,7 @@ install_app() {
       if (commit && j.commit !== commit) throw Error("BUNDLE_COMMIT " + j.commit);
       for (const f of j.files) {
         const decision = ["tools/판단예산발급.mjs", "packages/motif/src/gate.mjs", "packages/motif/src/constants.mjs"].includes(f.path);
-        if (typeof f.path !== "string" || f.path.split("/").some((x) => x === ".." || x === "" || x === ".") || !decision && !/^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$|cortex-native\/pins\.json$)/.test(f.path)) throw Error("BAD_PATH " + f.path);
+        if (typeof f.path !== "string" || f.path === "tools/lib/tier4-read.mjs" || f.path.split("/").some((x) => x === ".." || x === "" || x === ".") || !decision && !/^tools\/(?:(?:자동화서버|lib)\/|(?:원장드레인|원장스크럽검증|결정론리허설|고유엔진주간증류|고유엔진증류팩)\.mjs$|cortex-native\/pins\.json$)/.test(f.path)) throw Error("BAD_PATH " + f.path);
         const buf = Buffer.from(f.b64, "base64");
         if (crypto.createHash("sha256").update(buf).digest("hex") !== f.sha256) throw Error("FILE_SHA " + f.path);
         const out = path.join(dest, f.path);

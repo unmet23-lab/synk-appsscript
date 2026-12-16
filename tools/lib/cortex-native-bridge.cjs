@@ -488,7 +488,7 @@ function runNativeCommandSync(options) {
 
 function executeSync({
   cmd, payload = {}, workspaceRoot = process.cwd(), isMutating = false, timeoutMs = 15_000,
-  jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawnSync, onWarn, checkCommand = false,
+  jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawnSync, onWarn, checkCommand = cmd === 'public-scan',
 } = {}) {
   const mode = parseNativeMode(env);
   function useJs(reason) {
@@ -541,7 +541,7 @@ async function runNativeCommand(options) {
 
 async function executeAsync({
   cmd, payload = {}, workspaceRoot = process.cwd(), isMutating = false, timeoutMs = DEFAULT_TIMEOUT_MS,
-  jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawn, onWarn, vaultStream, checkCommand = false,
+  jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawn, onWarn, vaultStream, checkCommand = cmd === 'public-scan',
 } = {}) {
   const mode = parseNativeMode(env);
   if (typeof timeoutMs === 'number' && timeoutMs <= 0) throw new RangeError('CORTEX_NATIVE_TIMEOUT_INVALID');

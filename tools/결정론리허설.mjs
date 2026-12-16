@@ -9,7 +9,8 @@ import path from 'node:path';
 import bridge from './lib/판단모델연결.js';
 import { delayedRewardVerdict } from './lib/고유학습포집.js';
 import { assertNoSymlinkChain, sha256Hex, writeFileAtomicSync, writeJsonAtomicSync } from './lib/cortex-common.mjs';
-import { tier4Reader, failRead } from './lib/tier4-read.mjs';
+import { callTier4ReadRpc } from './원장드레인.mjs';
+import { randomUUID } from 'node:crypto';
 
 const ENGINE = 'SYNK-Taste-1';
 const tasks = [...ALLOWED_TASK_SIGNATURES].filter(s => /^taste\.goreusim\.[a-z]+$/.test(s));
@@ -141,8 +142,10 @@ export function rehearse(observations, source) {
     status: pack.rules.length ? 'REHEARSAL_ONLY' : 'NO_CANDIDATE' };
 }
 
-export async function runRehearsal(reader, { allEngines = false } = {}) {
-  const [data] = await reader.query(allEngines ? allEnginesSql : extractionSql);
+export async function runRehearsal(reader, { allEngines = false, ...opts } = {}) {
+  const data = reader?.query && opts.snapshot === undefined && !opts.url
+    ? (await reader.query(allEngines ? allEnginesSql : extractionSql))[0]
+    : await loadRehearsalSnapshot({ ...reader, ...opts });
   const totals = {};
   for (const key of ['traces','system2','scrubbed','human','rewards','signals']) {
     if (!Number.isSafeInteger(data?.[key]) || data[key] < 0) throw Error('TIER4_TOTALS_INVALID');
@@ -475,7 +478,20 @@ export function rehearseMultiEngine(rows, { verifiedByEngine, nowMs = Date.now()
   return { verifiedByEngine: counts, eligible: rows.length - skipped, skipped, canary, graduatedRules, activeEngines };
 }
 
+// RPC와 직접 주입 모두 SQL과 같은 두 관측 목록을 쓴다. 빠진 다중 엔진 결과를 빈 판으로 발행하지 않는다.
+export async function loadRehearsalSnapshot(options) {
+  const snapshot = options.snapshot !== undefined ? options.snapshot : await callTier4ReadRpc({
+    ...options, rpc: 'system_read_sovereign_rehearsal_snapshot', args: {},
+  });
+  if (!Array.isArray(snapshot?.engine_observations)) throw Error('TIER4_INVALID_INPUT');
+  return snapshot;
+}
+
 export async function runMultiEngineRehearsal(reader, opts = {}) {
+  if (opts.snapshot !== undefined || opts.url || !reader?.query) {
+    const data = await loadRehearsalSnapshot({ ...reader, ...opts });
+    return rehearseMultiEngine(data.engine_observations, { nowMs: opts.nowMs ?? reader?.nowMs });
+  }
   const result = await reader.query(multiEngineExtractionSql);
   if (!Array.isArray(result) || result.length !== 1 || !Array.isArray(result[0]?.observations)) throw Error('TIER4_INVALID_INPUT');
   return rehearseMultiEngine(result[0].observations, opts);
@@ -526,14 +542,30 @@ export function publishSovereignArtifacts(multiResult, opts = {}) {
       artifact_sha256, missing_training_batch: false, effective_retrain_due_at: new Date(nowMs + 8 * 86400_000).toISOString(),
     }));
   const manifest = { schema: 'synk-sovereign-manifest/v1', syncedAt: nowMs, models };
-  for (const file of [packPath, manifestPath]) fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  writeFileAtomicSync(packPath, bytes, { mode: 0o600, rootDir: path.parse(packPath).root });
-  writeJsonAtomicSync(manifestPath, manifest, { mode: 0o600, rootDir: path.parse(manifestPath).root });
+  const server = opts.serverArtifacts && process.platform !== 'win32';
+  for (const outputDir of new Set([path.dirname(packPath), path.dirname(manifestPath)])) {
+    fs.mkdirSync(outputDir, { recursive: true, mode: server ? 0o755 : 0o700 });
+    if (server) fs.chmodSync(outputDir, 0o755);
+  }
+  function writeOptions(file) {
+    const options = { mode: 0o600, rootDir: path.parse(file).root };
+    if (!server) return options;
+    // 서비스 UMask 아래에서도 다른 서비스 계정이 읽도록 교체 직전에 완성된 임시 파일만 연다.
+    const tempName = '.' + randomUUID() + '.tmp';
+    return { ...options, tempName, commit(rename) {
+      fs.chmodSync(path.join(path.dirname(file), tempName), 0o644);
+      rename();
+    } };
+  }
+  writeFileAtomicSync(packPath, bytes, writeOptions(packPath));
+  writeJsonAtomicSync(manifestPath, manifest, writeOptions(manifestPath));
   return { published: true, pack, manifest };
 }
 
 if (typeof import.meta.main !== 'boolean') throw Error('TIER4_NODE_RUNTIME_UNSUPPORTED');
 if (import.meta.main) {
+  // 관리 API는 PC에서 이 도구를 직접 실행할 때만 불러온다.
+  const { tier4Reader, failRead } = await import('./lib/tier4-read.mjs');
   try {
     const args = process.argv.slice(2);
     if (args.length && (args.length !== 1 || !['--예제','--전체'].includes(args[0]))) throw Error('TIER4_BAD_ARGS');

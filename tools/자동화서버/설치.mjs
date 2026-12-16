@@ -37,7 +37,8 @@ const MAX_CREDS = 8 * 1024 * 1024;
 const PREP_REL = 'tools/자동화서버/서버준비.sh';
 // 상대 경로로 부르지 않지만 서버가 자식 프로세스로 돌리는 공용 도구(CD3). 원장 드레인(ledger-drain)은 앱 묶음의 tools/원장드레인.mjs만 돌린다(GA2).
 const PINS_REL = 'tools/cortex-native/pins.json';
-const EXTRA = ['tools/lib/텔레그램보내기.js', 'tools/원장드레인.mjs', PINS_REL];
+const EXTRA = ['tools/lib/텔레그램보내기.js', 'tools/원장드레인.mjs', PINS_REL,
+  'tools/원장스크럽검증.mjs', 'tools/결정론리허설.mjs', 'tools/고유엔진주간증류.mjs', 'tools/고유엔진증류팩.mjs'];
 /** Windows 공용 파일은 LF로 보내고 tools/자동화서버/ 안은 처음부터 LF만 받는다. */
 export const LF로맞춤 = (rel) => /^tools\/lib\//.test(rel) || EXTRA.includes(rel) || 판단추가경로.includes(rel);
 
@@ -53,7 +54,8 @@ function walk(dir, out) {
   return out;
 }
 
-const SPEC = /(?:require\(\s*|import\s*\(\s*|createRequire\(import\.meta\.url\)\(\s*|from\s+|import\s+)(['"])(\.{1,2}\/[^'"]+)\1/g;
+const PC_READER = 'tools/lib/tier4-read.mjs';
+const SPEC = /\b(?:require\s*\(\s*|import\s*\(\s*|createRequire\(import\.meta\.url\)\(\s*|from\s*|import\s*)(['"`])(\.{1,2}\/[^'"`]+)\1/g;
 
 /** tools/자동화서버에서 서버에 올릴 파일(PC 전용 뺌). 상대 경로로 부르는 tools/ 안의 파일도 따라 더한다. */
 export function collectFiles(repo = REPO) {
@@ -80,18 +82,25 @@ export function collectFiles(repo = REPO) {
       let target = path.resolve(path.dirname(f), m[2]);
       if (!fs.existsSync(target)) {
         const withExt = ['.js', '.cjs', '.mjs', '.json'].map((e) => target + e).find((p) => fs.existsSync(p));
-        if (!withExt) continue;
-        target = withExt;
+        if (withExt) target = withExt;
       }
-      if (fs.statSync(target).isDirectory()) continue;
-      if (!판단추가경로.includes(path.relative(repo, target).split(path.sep).join('/'))) {
+      const rel = path.relative(repo, target).split(path.sep).join('/');
+      // 서버에서 파일이 빠져 있어도 참조를 검사한다. PC 리허설 CLI의 지연 import만 예외다.
+      if (rel === PC_READER) {
+        if (f === path.join(toolsRoot, '결정론리허설.mjs') && /^import\s*\(/.test(m[0])) continue;
+        throw Error('TIER4_READ_FORBIDDEN_ON_SERVER');
+      }
+      if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) continue;
+      if (!판단추가경로.includes(rel) && !EXTRA.includes(rel)) {
         if (!target.startsWith(toolsRoot)) throw Error(`tools 밖을 부른다: ${path.relative(repo, f)} → ${m[2]}`);
         if (!target.startsWith(base + path.sep) && !target.startsWith(path.join(toolsRoot, 'lib') + path.sep)) throw Error(`서버에 올리지 않는 곳을 부른다: ${path.relative(repo, f)} → ${m[2]}`);
       }
       if (!chosen.has(target)) { chosen.add(target); queue.push(target); }
     }
   }
-  return 판단묶음확인(repo, [...chosen].map((f) => path.relative(repo, f).split(path.sep).join('/')).sort());
+  const files = 판단묶음확인(repo, [...chosen].map((f) => path.relative(repo, f).split(path.sep).join('/')).sort());
+  if (files.includes(PC_READER)) throw Error('TIER4_READ_FORBIDDEN_ON_SERVER');
+  return files;
 }
 
 /** buffers(검증을 통과한 바이트)를 주면 디스크를 다시 읽지 않고 그 바이트로만 묶는다(GC3). */

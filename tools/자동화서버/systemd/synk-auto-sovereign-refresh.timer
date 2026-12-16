@@ -1,4 +1,4 @@
-# 고유 엔진 정책팩과 재학습 기한 확인: KST 매일 00:25, 06:25, 12:25, 18:25
+# 고유 엔진 원장 스크럽과 정책팩 갱신: KST 매일 00:25, 06:25, 12:25, 18:25
 [Unit]
 Description=SYNK auto sovereign-refresh timer
 

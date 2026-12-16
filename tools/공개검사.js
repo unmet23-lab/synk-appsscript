@@ -634,6 +634,44 @@ function 공개판에서(git, 공개판, 후보들) {
 
 // ── 검사 ────────────────────────────────────────────────────────────────────
 
+// 공모작이 없을 때만 쓴다. 긴 내장 그림까지 JSON으로 복사하지 않도록 각 규칙의 필수 단서만 본다.
+// 주민번호 뒤 7자리, 국내 번호의 시작과 가운데 3자리, 국제번호 앞머리, 메일, 표지. 표는 따로 본다.
+const 줄단서 = /(?<=[\w.%+-])@|[-–]\s?\d{7}|(?<!\w)(?:(?<!\d\.)01\d[-.\s]?\d{3}|\+82|\+976)|【|청구항|claimed|대외비|한정|금지|confidential|internal|distribute/i;
+const 표경로 = /\.(?:md|markdown|csv|tsv|tab)$/i;
+
+// 배열 위치가 줄 ID다. 경로는 JS에 남기고 표를 읽을 수 있는 줄에만 형식을 붙인다.
+function 스캔입력(곳, 종류, 공모작있음) {
+  const { 글, 경로, 줄 } = 곳;
+  let table = '';
+  if (종류 === 'line' && (줄 === 1 || 글.includes('|')) && 표경로.test(경로)) {
+    table = 줄 === 1 && /\.csv$/i.test(경로) ? 'csv'
+      : 줄 === 1 && /\.(?:tsv|tab)$/i.test(경로) ? 'tsv' : 'md';
+  }
+  // Rust의 is_alphanumeric은 JS의 L, N 외에 일부 결합 부호도 포함한다.
+  // 표식이 있는 줄만 JS 런타임의 유니코드 분류를 함께 보낸다.
+  const letters = 공모작있음 && 글.includes(표식)
+    ? [...new Set(글.match(/(?![A-Za-z0-9])[\p{L}\p{N}]/gu))].join('') : '';
+  return table || letters ? { text: 글, table, letters } : 글;
+}
+
+// 잘못된 응답을 빈 결과로 받아들이거나 일부만 반영한 뒤 JS로 중복 집계하지 않는다.
+function 스캔결과확인(결과, 길이, 종류, 낱말들) {
+  if (결과?.count !== 길이 || !Number.isSafeInteger(결과.examples) || 결과.examples < 0 || !Array.isArray(결과.hits)) return false;
+  let 직전 = 0;
+  for (const x of 결과.hits) {
+    if (!Number.isSafeInteger(x?.id) || x.id < 직전 || x.id >= 길이 ||
+        typeof x.masked !== 'string' || !x.masked || typeof x.marked !== 'boolean') return false;
+    직전 = x.id;
+    if (x.rule === 미발표규칙) {
+      if (!Number.isSafeInteger(x.contest) || !낱말들[x.contest]?.some(t => t.mask === x.masked) || x.normalized !== null) return false;
+    } else if (종류 === 'contest' || x.contest !== null) return false;
+    else if (값규칙.has(x.rule)) {
+      if (typeof x.normalized !== 'string' || !x.normalized) return false;
+    } else if (종류 !== 'line' || !['특허', '비공개표시', '명단표'].includes(x.rule) || x.normalized !== null) return false;
+  }
+  return true;
+}
+
 /**
  * 옵션: 저장소 · env(GIT_INDEX_FILE이 있으면 그 인덱스) · 바탕(커밋·트리) · 머리(커밋·트리 — 없으면 인덱스를 바탕과 견준다)
  *   · 공개판(이미 공개된 값을 찾는 판 — 기본 refs/remotes/origin/master, 없으면 바탕) · 메시지들(더 훑을 커밋 메시지 글)
@@ -643,17 +681,17 @@ function 공개판에서(git, 공개판, 후보들) {
  */
 async function 범위검사(옵션 = {}) {
   const 저장소 = 옵션.저장소 || process.cwd();
-  const git = git도구(저장소, 옵션.env || 기본환경());
+  const env = 옵션.env || 기본환경();
+  const git = git도구(저장소, env);
   const 바탕 = 옵션.바탕, 머리 = 옵션.머리 || null;
   if (!바탕) throw new Error('공개 검사에 바탕 판이 없다');
   const 정책 = 옵션.정책글 != null ? 정책풀기(옵션.정책글, 옵션.정책출처 || '주어진 정책') : 정책찾기(git, 머리, 바탕);
   if (!정책) return { 켜짐: false };
   const 미발표 = 미발표목록읽기(옵션);
   const 이미공개 = 옵션.이미공개 !== false;
-  const 공개판 = 옵션.공개판 || 있는판(git, 'refs/remotes/origin/master') && 'refs/remotes/origin/master' || 바탕;
   const 허용 = { 예시: 0, 이미공개: 0, 표식: 0, 목록: 0 };
   const 훑은 = { 파일: 0, 줄: 0, 메시지: 0 };
-  const 후보 = [];
+  const 후보 = [], 메시지후보 = [];
   const 목록맞춤 = new Map();
   const 허용규칙 = (경로) => {
     if (!목록맞춤.has(경로)) {
@@ -665,32 +703,114 @@ async function 범위검사(옵션 = {}) {
   };
   const 넣기 = (곳, x) => {
     if (허용규칙(곳.경로).has(x.규칙)) { 허용.목록++; return; }
-    if (x.규칙 === 미발표규칙 ? 미발표표식(곳.글) : 곳.표식) { 허용.표식++; return; }
-    후보.push({ ...x, 경로: 곳.표시경로 || 곳.경로, 줄: 곳.줄, 글: 곳.글, 메시지: 곳.메시지 || false });
+    if (x.표식 ?? (x.규칙 === 미발표규칙 ? 미발표표식(곳.글) : 곳.표식)) { 허용.표식++; return; }
+    (곳.메시지 ? 메시지후보 : 후보).push({ ...x, 경로: 곳.표시경로 || 곳.경로, 줄: 곳.줄, 글: 곳.글, 메시지: 곳.메시지 || false });
   };
   /** 미발표 공모작: 항목의 allowPaths(파일 경로만 — 커밋 메시지에는 없다)를 먼저 보고 넣기로 넘긴다. 값은 처음부터 가린 표시다. */
   const 미발표본 = new Set();   // 끝점 diff에서 본 (항목 · 경로 · 줄 글) — 커밋마다 훑을 때 같은 것을 두 번 보고하지 않는다
-  const 미발표넣기 = (곳, 글, 커밋 = null) => {
-    for (const { 항목, 낱말 } of 미발표찾기(미발표, 글)) {
-      const 열쇠 = `${항목.순번}\0${곳.메시지 ? '' : 곳.경로}\0${곳.글 === null ? '' : String(곳.글).trim()}`;
-      if (커밋) { if (미발표본.has(열쇠)) continue; } else if (!곳.메시지) 미발표본.add(열쇠);
-      if (!곳.메시지 && 항목.허용경로.some((re) => re.test(곳.경로))) { 허용.목록++; continue; }
-      넣기(커밋 ? { ...곳, 표시경로: `${곳.경로} (커밋 ${커밋.slice(0, 9)})` } : 곳, { 규칙: 미발표규칙, 값: 미발표표시(항목, 낱말) });
-      if (커밋) 미발표본.add(열쇠);
-    }
+  const 미발표한건 = (곳, 커밋, 항목, 값, 표식) => {
+    const 열쇠 = `${항목.순번}\0${곳.메시지 ? '' : 곳.경로}\0${곳.글 === null ? '' : String(곳.글).trim()}`;
+    if (커밋) { if (미발표본.has(열쇠)) return; } else if (!곳.메시지) 미발표본.add(열쇠);
+    if (!곳.메시지 && 항목.허용경로.some((re) => re.test(곳.경로))) { 허용.목록++; return; }
+    넣기(커밋 ? { ...곳, 표시경로: `${곳.경로} (커밋 ${커밋.slice(0, 9)})` } : 곳, { 규칙: 미발표규칙, 값, 표식 });
+    if (커밋) 미발표본.add(열쇠);
   };
+  const 미발표넣기 = (곳, 글, 커밋 = null) => {
+    for (const { 항목, 낱말 } of 미발표찾기(미발표, 글)) 미발표한건(곳, 커밋, 항목, 미발표표시(항목, 낱말));
+  };
+
+  const 모드 = String(env.SYNK_CORTEX_NATIVE ?? '').trim().toLowerCase() || 'auto';
+  let JS만 = 모드 === 'off';
+  const 낱말들 = JS만 || !미발표 ? [] : 미발표.항목.map(h => h.낱말.map(t => ({ text: t.글, mask: 미발표표시(h, t) })));
+  function 묶음검사(종류, 커밋 = null) {
+    let 묶음 = [], 크기 = 0, 줄수 = 0;
+    function 한줄(곳) {
+      if (!커밋) {
+        곳.표식 = 곳.글.includes(표식);
+        for (const x of 값찾기(곳.글, 허용)) 넣기(곳, x);
+        if (종류 === 'line') for (const x of 표지찾기(곳.글, 곳.경로, 곳.줄)) 넣기(곳, x);
+      }
+      if (미발표) 미발표넣기(곳, 곳.글, 커밋);
+    }
+    function 처리(빈검사 = false) {
+      if (!줄수 && !빈검사) return;
+      const 줄들 = 묶음;
+      const 작음 = 줄수 < 16;
+      묶음 = [];
+      크기 = 줄수 = 0;
+      if (모드 === 'auto' && 작음) return 줄들.forEach(한줄);
+      let 결과;
+      try {
+        const { runNativeCommandSync } = require('./lib/cortex-native-bridge.cjs');
+        const frame = runNativeCommandSync({
+          cmd: 'public-scan', checkCommand: true, env, workspaceRoot: 저장소,
+          payload: { kind: 종류, items: 줄들.map(곳 => 스캔입력(곳, 종류, 낱말들.length > 0)), unpublishedTerms: 낱말들 },
+          jsFallback: () => null,
+        });
+        if (!frame.ok || frame.error != null || frame.meta.engine !== 'rust' || !스캔결과확인(frame.result, 줄들.length, 종류, 낱말들)) {
+          throw new Error('CORTEX_PUBLIC_SCAN_INVALID');
+        }
+        결과 = frame.result;
+      } catch (e) {
+        if (모드 !== 'auto') throw e;
+        JS만 = true;
+        return 줄들.forEach(한줄);
+      }
+      허용.예시 += 결과.examples;
+      for (const x of 결과.hits) {
+        const 곳 = 줄들[x.id];
+        if (x.rule === 미발표규칙) 미발표한건(곳, 커밋, 미발표.항목[x.contest], x.masked, x.marked);
+        else 넣기(곳, { 규칙: x.rule, 정규: x.normalized, 표식: x.marked,
+          가린값: x.rule === '비공개표시' ? x.masked.slice(0, 40) : x.masked });
+      }
+    }
+    function 받기(곳) {
+      if (JS만) return 한줄(곳);
+      줄수++;
+      if (!낱말들.length && !줄단서.test(곳.글) &&
+          !(종류 === 'line' && (곳.줄 === 1 || 곳.글.includes('|')) && 표경로.test(곳.경로))) return;
+      묶음.push(곳);
+      크기 += 곳.글.length;
+      if (묶음.length >= 32768 || 크기 >= 8 * 1024 * 1024) 처리();
+    }
+    return { 받기, 처리 };
+  }
+  function 메시지검사() {
+    const 메시지들 = (옵션.메시지들 || []).filter(Boolean).map((글) => ({ 이름: '커밋 메시지', 글 }));
+    if (머리 && 옵션.범위메시지 !== false) {
+      const 칸 = git(['log', '--format=%H%x00%B%x00', `${바탕}..${머리}`]).toString('utf8').split('\0');
+      for (let i = 0; i + 1 < 칸.length; i += 2) 메시지들.push({ 이름: `커밋 메시지 ${칸[i].trim().slice(0, 9)}`, 글: 칸[i + 1] });
+    }
+    const 메시지줄 = 묶음검사('commit');
+    for (const m of 메시지들) {
+      훑은.메시지++;
+      m.글.split('\n').forEach((글, i) => {
+        메시지줄.받기({ 경로: m.이름, 줄: i + 1, 글, 메시지: true });
+      });
+    }
+    메시지줄.처리();
+  }
+
   const 파일들 = [];
-  await 차이훑기(git, 머리 ? [바탕, 머리] : ['--cached', 바탕], {
+  const 더한줄 = 묶음검사('line');
+  const 차이 = 차이훑기(git, 머리 ? [바탕, 머리] : ['--cached', 바탕], {
     파일: (f) => { 파일들.push(f); if (!f.지움) 훑은.파일++; },
     줄: (f, 번호, 글) => {
       if (읽지않을파일.test(f.경로)) return;
       훑은.줄++;
-      const 곳 = { 경로: f.경로, 줄: 번호, 글, 표식: 글.includes(표식) };
-      for (const x of 값찾기(글, 허용)) 넣기(곳, x);
-      for (const x of 표지찾기(글, f.경로, 번호)) 넣기(곳, x);
-      if (미발표) 미발표넣기(곳, 글);
+      더한줄.받기({ 경로: f.경로, 줄: 번호, 글 });
     },
   });
+  // git이 차이를 만드는 동안 공개판과 커밋 메시지를 읽는다. 메시지 결과는 기존처럼 맨 뒤에 붙인다.
+  let 공개판;
+  try {
+    공개판 = 옵션.공개판 || 있는판(git, 'refs/remotes/origin/master') && 'refs/remotes/origin/master' || 바탕;
+    메시지검사();
+  } finally {
+    await 차이;
+  }
+  // 변경이 파일명뿐인 경우에도 require는 지원되는 바이너리를 확인한다.
+  더한줄.처리(모드 === 'require' && !훑은.줄 && !훑은.메시지);
   for (const f of 파일들) {
     if (f.지움) continue;
     const 이름 = 파일이름규칙(f.경로);
@@ -706,30 +826,20 @@ async function 범위검사(옵션 = {}) {
         const 부모들 = git.글(['rev-list', '--parents', '-n', '1', c]).split(/\s+/).slice(1);
         const 앞판 = 부모들[0] || (빈트리 = 빈트리 || git.글(['hash-object', '-t', 'tree', '--stdin'], { input: '' }));
         const 커밋파일 = [];
+        const 중간줄 = 묶음검사('contest', c);
         await 차이훑기(git, [앞판, c], {
           파일: (f) => 커밋파일.push(f),
           줄: (f, 번호, 글) => {
             if (읽지않을파일.test(f.경로)) return;
-            미발표넣기({ 경로: f.경로, 줄: 번호, 글, 표식: false }, 글, c);
+            중간줄.받기({ 경로: f.경로, 줄: 번호, 글 });
           },
         });
+        중간줄.처리();
         for (const f of 커밋파일) if (!f.지움) 미발표넣기({ 경로: f.경로, 줄: null, 글: null }, f.경로, c);
       }
     }
   }
-  const 메시지들 = (옵션.메시지들 || []).filter(Boolean).map((글) => ({ 이름: '커밋 메시지', 글 }));
-  if (머리 && 옵션.범위메시지 !== false) {
-    const 칸 = git(['log', '--format=%H%x00%B%x00', `${바탕}..${머리}`]).toString('utf8').split('\0');
-    for (let i = 0; i + 1 < 칸.length; i += 2) 메시지들.push({ 이름: `커밋 메시지 ${칸[i].trim().slice(0, 9)}`, 글: 칸[i + 1] });
-  }
-  for (const m of 메시지들) {
-    훑은.메시지++;
-    m.글.split('\n').forEach((글, i) => {
-      const 곳 = { 경로: m.이름, 줄: i + 1, 글, 표식: 글.includes(표식), 메시지: true };
-      for (const x of 값찾기(글, 허용)) 넣기(곳, x);
-      if (미발표) 미발표넣기(곳, 글);
-    });
-  }
+  for (const x of 메시지후보) 후보.push(x);
 
   // 이미 공개된 값·줄: 같은 파일의 바탕 판 → 공개판 트리
   let 남은 = 후보;
@@ -761,7 +871,7 @@ async function 범위검사(옵션 = {}) {
     }
   }
   const 걸림 = 남은.map((x) => ({
-    경로: 미발표가리기(미발표, x.경로), 줄: x.줄, 규칙: x.규칙, 설명: 규칙설명[x.규칙], 값: x.규칙 === 미발표규칙 ? x.값 : 미발표가리기(미발표, 가림(x.규칙, x.값)),
+    경로: 미발표가리기(미발표, x.경로), 줄: x.줄, 규칙: x.규칙, 설명: 규칙설명[x.규칙], 값: x.규칙 === 미발표규칙 ? x.값 : 미발표가리기(미발표, x.가린값 ?? 가림(x.규칙, x.값)),
   }));
   const 결과 = { 켜짐: true, 정책: 정책.출처, 공개판, 훑은, 걸림, 허용 };
   if (미발표) 결과.미발표 = { 출처: 미발표.출처, 항목: 미발표.항목.length, 발표됨: 미발표.건넘, 버린낱말: 미발표.경고 };

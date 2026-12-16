@@ -183,9 +183,14 @@ function capturePrivateDecision(build, spoolDir) {
   }
 }
 
-const postPlatforms = new Set(['instagram', 'youtube', 'threads', 'facebook', 'tiktok', 'x', 'twitter', 'naver', 'blog', 'linkedin']);
+const postPlatforms = new Set(['instagram', 'youtube', 'threads', 'facebook', 'tiktok', 'x', 'twitter', 'naver', 'blog', 'linkedin',
+  'rutube', 'telegram', 'vk', 'xiaohongshu']);
 const postPrefixes = Object.freeze({ __proto__: null, yt: 'youtube', ig: 'instagram', tt: 'tiktok', th: 'threads',
-  fb: 'facebook', x: 'x', nv: 'blog', blog: 'blog', in: 'linkedin' });
+  // 게시성과판정.js의 네이버 블로그 열쇠는 naver-blog: 로 시작한다. 기존 nv: 와 같은 분류다.
+  fb: 'facebook', x: 'x', nv: 'blog', blog: 'blog', 'naver-blog': 'blog', in: 'linkedin',
+  ru: 'rutube', tg: 'telegram', vk: 'vk', xhs: 'xiaohongshu' });
+const postFormatTypes = new Set(['youtube-shorts', 'youtube-video', 'instagram-reels', 'instagram-post', 'facebook-reels',
+  'tiktok-video', 'rutube-video', 'telegram-post', 'threads-post', 'vk-clip', 'naver-blog-post', 'xiaohongshu-note']);
 const postFormats = Object.freeze({ __proto__: null,
   퀴즈: 'content', quiz: 'content', 이야기: 'content', story: 'content', 노래: 'content', song: 'content',
   릴스: 'content', 쇼츠: 'content', content: 'content', 벤치마크: 'benchmark', benchmark: 'benchmark',
@@ -198,9 +203,12 @@ function postRewardFeatures(meta, postKey) {
   const fields = meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : {};
   const token = postToken(fields.platform);
   const prefix = typeof postKey === 'string' && postKey.includes(':') ? postKey.split(':', 1)[0].toLowerCase() : '';
-  const platform = postPlatforms.has(token) ? token : postPrefixes[prefix];
-  const category = postFormats[postToken(fields.format)];
-  return { ...(platform && { platform }), ...(category && { category }) };
+  const platform = postPlatforms.has(token) ? token : (postPlatforms.has(prefix) ? prefix : postPrefixes[prefix]);
+  const fmt = postToken(fields.format);
+  const format = postFormatTypes.has(fmt) && (fmt.split('-', 1)[0] === platform ||
+    (platform === 'blog' && fmt === 'naver-blog-post')) ? fmt : undefined;
+  const category = postFormats[postToken(fields.category)] ?? postFormats[fmt];
+  return { ...(platform && { platform }), ...(format && { format }), ...(category && { category }) };
 }
 
 function delayedRewardVerdict(base, penalty) {
@@ -218,7 +226,7 @@ function captureDelayedReward({ source = 'post_perf', businessUnit = 'MARKETING'
     const rewardSeed = seed || traceSeed;
     if (!rewardSeed || !rewardHorizon) return Promise.resolve({ ok: false, reason: 'MISSING_SEED' });
     const finite = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
-    const { platform, category } = postRewardFeatures(meta, postKey);
+    const features = postRewardFeatures(meta, postKey);
     // 게시 키와 시드에는 외부 ID가 들어갈 수 있어 스풀에는 지문만 남긴다.
     // 원장 UUID는 이전과 같이 원래 시드로 계산해 재전송해도 사건이 늘지 않는다.
     const record = {
@@ -230,7 +238,7 @@ function captureDelayedReward({ source = 'post_perf', businessUnit = 'MARKETING'
       // 비교 기준이 없으면 null — 0으로 채우면 「성과 0」과 「모름」이 섞인다
       rawOutcomeValue: rawOutcomeValue == null ? null : finite(rawOutcomeValue, null), baseUnhintedScore: Math.max(0, Math.min(10, finite(baseUnhintedScore, 0))),
       penaltyScore: Math.max(0, Math.min(10, finite(penaltyScore, 0))),
-      meta: { ...(platform && { platform }), ...(category && { format: category }) },
+      meta: features,
     };
     return track(append(record, target.spoolDir));
   } catch (error) {

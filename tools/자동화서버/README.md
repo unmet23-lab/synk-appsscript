@@ -32,7 +32,7 @@ PC 쪽 받기까지 멈추려면 `powershell -File tools/자동화서버/받기�
 | `origin-autonomy` | 매일 06:00 · 18:00 (12-12) | synk-auto | ORIGIN v3 자율 엔진 판정(`tools/오리진자율엔진.mjs`). `data/autonomy/input.json`(집계만)이 있으면 `돌리기`, 없으면 `상태`만 본다. 엔진을 부르기 전에 입력을 `processing/<고유 이름>`으로 선점해 그 파일만 넘기고(실행 중 새로 온 `input.json`은 다음 회차 몫으로 남는다), 판정을 내보낸 뒤 `processed/`로 옮긴다. 엔진이 실패하면 입력을 제자리로 되돌리고(새 입력이 있으면 `failed/`), 끝 코드 0인데 `mode` · `decisions`가 없는 판정은 `INVALID_ORIGIN_OUTPUT`으로 `failed/`에 격리한다. `<날짜>.json`은 그날 모든 회차를 `runs`로 쌓고 `latest.json`은 가장 최신 회차만 가리킨다. 원장은 `data/autonomy/`에 둔다. 엔진 도구가 없으면 조용히 건너뛴다. 끄기 `SYNK_ORIGIN_AUTONOMY_V3=off`(MANUAL_PAUSED) | `exports/autonomy/<날짜>.json` · `latest.json` |
 | `frontier-radar` | 매일 06:15 (12-12) | synk-auto | 기술 흡수 관문(`tools/기술흡수관문.mjs`)으로 `data/frontier/candidates/*.json`(한 번에 20건, 링크 제외)을 판정한다. 후보마다 실행 직전에 링크를 다시 보고 `processing/<고유 이름>`으로 선점해 그 파일만 관문에 넘긴다(도중에 `candidates`가 링크로 바뀌면 `SYMLINK_REJECTED`로 멈춘다). 끝 코드 0은 통과 계열, 3은 거절 · 보류 계열 판정만 정상이고 어긋나면 `EXIT_VERDICT_MISMATCH` 오류다. 내보내기(`<날짜>.json`의 `runs` 누적과 `latest.json`)가 끝난 뒤에야 판정이 난 후보를 `done/`으로 옮기고, 오류 후보는 `candidates/`로 되돌려 `errors.json`에 횟수를 적다가 3번이면 `failed/`로 옮긴다. 보관 이름은 `<이름>-<시각>-<랜덤>.json`이라 겹치지 않는다. 후보가 없으면 리포도 맞추지 않고 끝난다. 일부만 실패하면 `PARTIAL_ERRORS` | `exports/frontier/<날짜>.json` · `latest.json` |
 | `ledger-drain` | 매시 :50 (12-12) | synk-auto | `data/ledger-spool`과 서비스 홈, 팁 판단용 `data/ledger-spool-agent`의 미전송 기록을 root 소유 앱 묶음의 `tools/원장드레인.mjs`로만 DB에 비운다(공용 리포는 맞추지도 실행하지도 쓰지도 않는다). 스풀이 비었거나 자격(`SYNK_SUPABASE_URL` + `SYNK_SUPABASE_SERVICE_ROLE_KEY` 또는 LoadCredential `tier4-drain.json`)이나 드레인 도구가 없으면 조용히 건너뛴다. 끄기 `SYNK_TIER4_TRACE_V1=off` | 없음 |
-| `sovereign-refresh` | 매일 00:25, 06:25, 12:25, 18:25 | synk-auto-sovereign | 정책팩 원본 해시와 규칙별 학습 20건 이상, 검증 5건 이상을 확인한다. 재학습 기한을 넘긴 모델은 제외한다. | `sovereign/고유엔진_매니페스트.json` |
+| `sovereign-refresh` | 매일 00:25, 06:25, 12:25, 18:25 | synk-auto-sovereign | 원장 최대 500건을 스크럽한 뒤 리허설과 졸업 판정을 거쳐 승격이 없는 회차도 발행한다. 자격이 없거나 통신이 일시 중단되면 기존 정책의 해시와 8일 재학습 상한을 확인한다. 자격이 잘못됐거나 원장이 요청을 거절하면 확인 시각을 유지한 채 만료 모델만 빼고 실패 사유와 처리 건수를 남긴다. | `sovereign/고유엔진_매니페스트.json`, `sovereign/고유엔진_정책팩.json` |
 | `nightly-qa` | 매일 03:30 | synk-auto | 화면 점검과 별도로 임시 파일 한 개를 WAL로 반입하고 즉시 정리한다. 최근 21일의 UTC 날짜별 실행 횟수와 가동 시간을 내보낸다. | `exports/qa/`, `exports/telemetry/synk-auto-1-wal.json` |
 | `health` | 매일 09:10 | synk-auto | 각 작업과 디스크, 스왑, Claude 키 점검 | 문제 있을 때만 텔레그램 한 통 |
 
@@ -122,7 +122,7 @@ Claude가 읽는 웹 글에 나쁜 지시가 들어 있어도 피해가 번지�
 | `synk-auto` | 공용 리포 갱신, 팁 동기, 디자인 수집 | 메일 |
 | `synk-auto-agent` | 자기 작업 사본에서 Claude 실행, 패치 내보내기 | 공용 리포 고치기, 메일(`InaccessiblePaths`로도 막음) |
 | `synk-auto-mail` | 메일 읽기와 요약 | 공용 리포 고치기, 패치 |
-| `synk-auto-sovereign` | 설치된 정책팩 검증과 매니페스트 갱신 | 외부 통신, 공용 리포 고치기, 드레인 자격 읽기 |
+| `synk-auto-sovereign` | `tier4-drain.json` 하나로 지정된 프로젝트의 원장 조회와 스크럽 확정, 정책팩과 매니페스트 갱신 | 공용 리포 고치기, 비밀 폴더 직접 읽기, 관리 API 사용 |
 
 팁 판단과 드레인에만 `synk-auto-spool` 보조 그룹을 준다. 배포할 때 기존 팁 판단 계정의 홈에서 일반 분할 파일만 옮긴다. 드레인은 소유자가 다른 기록을 `data/ledger-spool/agent-inbox`로 인수한 뒤 처리한다. 도중에 멈추면 다음 회차가 이 폴더도 확인한다.
 

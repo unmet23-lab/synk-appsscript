@@ -1,4 +1,5 @@
 mod pack;
+mod public_scan;
 pub mod rpc;
 mod scan;
 mod scrub;
@@ -73,6 +74,7 @@ pub fn execute(r: &RequestFrame, d: Deadline) -> Result<Value> {
     let root = Path::new(&r.workspace_root);
     match r.cmd.as_str() {
         "ledger-scrub" => scrub::run(&r.payload, d),
+        "public-scan" => public_scan::run(&r.payload, d),
         "spool-scan" => scan::scan(root, &r.payload, d),
         "distill-pack" => pack::pack(root, &r.payload, d),
         "ledger-append" | "spool-append" => Ok(match spool::append(root, &r.payload, d) {

@@ -69,7 +69,7 @@ export function 서비스글(u) {
     `User=${u.user}`,
     `Group=${u.user}`,
     spool ? 'SupplementaryGroups=synk-auto-shared synk-auto-spool' : 'SupplementaryGroups=synk-auto-shared',
-    ...(refresh ? ['PrivateNetwork=yes'] : []),
+    ...(refresh ? ['Environment=SYNK_CORTEX_NATIVE=require'] : []),
     `WorkingDirectory=${R}`,
     'Environment=TZ=Asia/Seoul',
     'Environment=LANG=C.UTF-8',

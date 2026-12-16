@@ -608,13 +608,19 @@ test('원장스풀러: 나이 관문 경로는 조각으로 두어 서버 묶음
 
 // ---------- 설치.mjs ----------
 
+const 서버스크럽모듈 = [
+  'tools/결정론리허설.mjs', 'tools/고유엔진주간증류.mjs',
+  'tools/고유엔진증류팩.mjs', 'tools/원장스크럽검증.mjs',
+];
+
 test('설치: 묶음에 원장드레인.mjs와 원장스풀러.js가 들어가고 tools 밖 오류가 없으며, 둘 다 CRLF여도 LF로 묶고 같은 blob으로 본다', async (t) => {
   const m = await imp('tools/자동화서버/설치.mjs');
   const files = m.collectFiles();
   const pins = 'tools/cortex-native/pins.json';
   for (const f of ['tools/원장드레인.mjs', 'tools/lib/원장스풀러.js', 'tools/lib/텔레그램보내기.js', 'tools/lib/cortex-native-bridge.cjs', pins]) assert.ok(files.includes(f), f);
   assert.deepEqual(files.filter((f) => !/^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$|cortex-native\/pins\.json$)/.test(f)),
-    ['packages/motif/src/constants.mjs', 'packages/motif/src/gate.mjs', 'tools/판단예산발급.mjs'], '정본 두 파일과 예산 모듈만 추가');
+    ['packages/motif/src/constants.mjs', 'packages/motif/src/gate.mjs', ...서버스크럽모듈, 'tools/판단예산발급.mjs'], '판단용 파일과 서버 스크럽 모듈만 추가');
+  assert.ok(!files.includes('tools/lib/tier4-read.mjs'), '서버 묶음에서 tier4-read.mjs 제외');
   // CRLF 사본 → LF 묶음
   const d = tmp(t, 'bundle');
   write(path.join(d, 'tools', '원장드레인.mjs'), 'a\r\nb\r\n');
@@ -658,7 +664,7 @@ test('설치 자격: supabase-tier4-drain.json이 있으면 url · serviceRoleKe
 
 // ---------- 서버준비.sh · 목록.json · 단위만들기.mjs ----------
 
-test('서버준비 · 목록 · 단위: tier4-drain.json이 CRED_NAMES · 자격 검사 표 · 빈 기본값에 있고, 드레인 단위만 그 자격을 싣는다', () => {
+test('서버준비 · 목록 · 단위: tier4-drain.json이 CRED_NAMES · 자격 검사 표 · 빈 기본값에 있고, ledger-drain과 sovereign-refresh만 그 자격을 싣는다', () => {
   const sh = 읽(path.join(AUTO, '서버준비.sh'));
   const names = /^CRED_NAMES=\((.+)\)$/m.exec(sh)[1].split(' ');
   assert.ok(names.includes('tier4-drain.json'));
@@ -669,18 +675,28 @@ test('서버준비 · 목록 · 단위: tier4-drain.json이 CRED_NAMES · 자격
   assert.ok(at > 0);
   const next = lines.slice(at + 1, at + 3).join('\n');
   assert.ok(next.includes(`[ -s "$SECRETS/tier4-drain.json" ] || { printf '{}\\n' > "$SECRETS/tier4-drain.json"; chmod 0600 "$SECRETS/tier4-drain.json"; }`), next);
-  // 추가한 판단용 파일 세 개만 기존 경로 규칙의 예외로 둔다.
-  const re = /^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$|cortex-native\/pins\.json$)/;
-  const added = JSON.parse(/const decision = (\[.*\])\.includes\(f.path\)/.exec(sh)[1]);
+  // install_app에서 파일을 풀기 전에 실행하는 경로 검사를 그대로 시험한다.
+  const install = sh.match(/^install_app\(\) \{[^]*?^\}/m)[0];
+  const guard = install.match(/for \(const f of j\.files\) \{([^]*?)const buf = Buffer\.from/)[1];
+  const added = JSON.parse(/const decision = (\[.*\])\.includes\(f\.path\)/.exec(guard)[1]);
   assert.deepEqual(added, ['tools/판단예산발급.mjs', 'packages/motif/src/gate.mjs', 'packages/motif/src/constants.mjs']);
-  assert.ok(sh.includes('!decision && !' + re + '.test(f.path)) throw Error("BAD_PATH " + f.path);'));
-  assert.deepEqual(['pins.json', 'pins.json.bak', 'install.cjs', 'crates/pins.json'].map(p => re.test('tools/cortex-native/' + p)), [true, false, false, false]);
-  assert.deepEqual(['tools/원장드레인.mjs', 'tools/lib/a.js', 'tools/자동화서버/b.mjs', 'tools/원장드레인.mjs.bak', 'tools/다른.mjs', 'packages/x.mjs'].map((p) => re.test(p)), [true, true, true, false, false, false]);
+  assert.ok(guard.includes('throw Error("BAD_PATH " + f.path);'));
+  const checkPath = new Function('f', guard);
+  for (const path of [...added, ...서버스크럽모듈, 'tools/원장드레인.mjs', 'tools/lib/a.js', 'tools/자동화서버/b.mjs', 'tools/cortex-native/pins.json']) {
+    assert.doesNotThrow(() => checkPath({ path }), path);
+  }
+  for (const path of ['tools/lib/tier4-read.mjs', 'tools/원장드레인.mjs.bak', 'tools/다른.mjs', 'packages/x.mjs',
+    'tools/cortex-native/pins.json.bak', 'tools/cortex-native/install.cjs', 'tools/cortex-native/crates/pins.json']) {
+    assert.throws(() => checkPath({ path }), { message: 'BAD_PATH ' + path }, path);
+  }
   // 목록 · 단위
   const 목록 = JSON.parse(읽(path.join(AUTO, '목록.json'))).units;
-  for (const u of 목록) assert.equal(u.credentials.includes('tier4-drain.json'), u.id === 'ledger-drain', u.id);
-  const svc = 읽(path.join(AUTO, 'systemd', 'synk-auto-ledger-drain.service'));
-  assert.match(svc, /^LoadCredential=tier4-drain\.json:\/etc\/synk-auto\/secrets\/tier4-drain\.json$/m);
+  const 자격단위 = ['ledger-drain', 'sovereign-refresh'];
+  for (const u of 목록) assert.equal(u.credentials.includes('tier4-drain.json'), 자격단위.includes(u.id), u.id);
+  for (const id of 자격단위) {
+    const svc = 읽(path.join(AUTO, 'systemd', 'synk-auto-' + id + '.service'));
+    assert.match(svc, /^LoadCredential=tier4-drain\.json:\/etc\/synk-auto\/secrets\/tier4-drain\.json$/m, id);
+  }
   const r = spawnSync(process.execPath, [path.join(AUTO, '단위만들기.mjs'), '--검사'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
 });

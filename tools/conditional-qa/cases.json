@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 457,
+  "expectedCount": 460,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -3660,6 +3660,30 @@
       "name": "real restic, changed conversation and unsent project file restored with only the kit in a fresh profile",
       "group": "솔리오 고객용 AI 작업 백업과 새 PC 복구",
       "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S458",
+      "file": "tests/공개검사_러스트가속.test.mjs",
+      "name": "공개검사 배치가 줄, 파일, 메시지의 순서와 마스킹, 허용 집계를 보존한다",
+      "group": "CORTEX 공개검사 Rust 가속",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S459",
+      "file": "tests/공개검사_러스트가속.test.mjs",
+      "name": "한 줄도 require로 검사하고 국내 번호와 메일의 이미 공개 키를 대조한다",
+      "group": "CORTEX 공개검사 Rust 가속",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S460",
+      "file": "tests/공개검사_러스트가속.test.mjs",
+      "name": "숫자와 식별자 경계, 메일 예외를 섞은 배치도 정규화 키까지 같다",
+      "group": "CORTEX 공개검사 Rust 가속",
+      "route": "local",
       "profile": "default"
     }
   ]
