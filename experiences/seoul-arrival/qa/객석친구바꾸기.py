@@ -2,8 +2,8 @@
 #   python 객석친구바꾸기.py [--보기 <폴더>]      numpy · opencv-python · Pillow
 # 들어가는 것
 #   바꾸기 전 조각판과 자리표: 커밋 OLD의 arena-base · arena-seats · theater-base · theater-seats · data.mjs (git에서 꺼낸다)
-#   객석친구/극장.webp · 공연장.webp: 그 객석 조각(아래 BOX)에 두 친구를 앉혀 새로 그린 판. 원래 그림과 반 픽셀 안쪽으로 맞추고 밝기를 맞춰 두었다
-#   객석친구/극장_윤곽.webp · 공연장_윤곽.webp: 두 친구의 윤곽(빨강 = 노야, 초록 = 유주). 극장 판의 파랑은 노야가 의자에 드리운 그림자다
+#   ../art-source/객석친구/극장.webp · 공연장.webp: 그 객석 조각(아래 BOX)에 두 친구를 앉혀 새로 그린 판. 원래 그림과 반 픽셀 안쪽으로 맞추고 밝기를 맞춰 두었다
+#   ../art-source/객석친구/극장_윤곽.webp · 공연장_윤곽.webp: 두 친구의 윤곽(빨강 = 노야, 초록 = 유주). 극장 판의 파랑은 노야가 의자에 드리운 그림자다
 # 나오는 것
 #   ../assets/img/arena-base-<해시> · arena-seats-<해시> · theater-seats-<해시>.webp, ../data.mjs의 두 자리표
 #   그림 이름 끝의 해시는 그림 내용에서 나오고 자리표에 함께 적힌다. 그래서 좌표와 그림이 늘 짝이 맞고, 그림이 바뀌면 이름도 바뀐다
@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image
 
 OLD = '143ef6b4a6'
-APP = Path(__file__).resolve().parent.parent; IMG = APP / 'assets' / 'img'; SRC = Path(__file__).resolve().parent / '객석친구'
+APP = Path(__file__).resolve().parent.parent; IMG = APP / 'assets' / 'img'; SRC = APP / 'art-source' / '객석친구'
 SHOW = Path(sys.argv[sys.argv.index('--보기') + 1]) if '--보기' in sys.argv else None
 BOX = {'THEATER': (40, 800, 600), 'ARENA': (100, 620, 660)}      # 다시 그린 조각의 왼쪽 위와 너비(객석 그림 좌표)
 blob = lambda rel: subprocess.run(['git', 'cat-file', 'blob', f'{OLD}:experiences/seoul-arrival/{rel}'], cwd=APP, check=True, capture_output=True).stdout
