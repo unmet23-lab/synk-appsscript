@@ -142,7 +142,7 @@ function 웹답풀기(글) {
     .replace(/^# 아르곤 답[^\n]*\n/, '').replace(/^대화: [^\n]*\n/m, '').replace(/^올린 것: [^\n]*\n/m, '');
   t = t.split('\n').map((줄) => 줄.replace(/[  ]+$/, ''))
     .filter((줄) => !/^\s*근거\.txt\s*$/.test(줄) && 줄 !== 'Gemini의 응답').join('\n');
-  t = t.replace(/\n\.(\n|$)/g, '.$1').replace(/\n\. (?=\S)/g, '. ')
+  t = t.replace(/\n\.(\n|$)/g, '.$1').replace(/\n\. (?=\S)/g, '. ').replace(/\n (?=\S)/g, ' ')
     .replace(/\n\n\t\n\n/g, '\t')
     .replace(/^(제목|본문|태그)\n(?=\S)/gm, '$1\n\n');
   const 덩 = t.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
