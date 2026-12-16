@@ -343,7 +343,6 @@ function pageCandidates(source, base) {
   }
   return out.sort((a, b) => (a.general ? 1 : 0) - (b.general ? 1 : 0)).slice(0, 200);
 }
-/* 출처에서 후보를 읽는다. 출처마다 실패해도 다음으로 간다 */
 /* 출처를 읽다 다른 도메인으로 넘어갔으면 그 이름을 돌려준다. 공고 후보는 넘어간 도메인에서 모으므로 원문 열기가 그 회차에 허락한다 */
 function reachHost(finalUrl, from) {
   try {
@@ -351,6 +350,7 @@ function reachHost(finalUrl, from) {
     return a.protocol === 'https:' && a.hostname !== b.hostname && a.hostname.length <= 253 ? a.hostname : '';
   } catch { return ''; }
 }
+/* 출처에서 후보를 읽는다. 출처마다 실패해도 다음으로 간다 */
 async function collectFromSources(sources, {fetcher, signal, current}) {
   const got = [], missed = [], reach = [];
   let okSources = 0;
