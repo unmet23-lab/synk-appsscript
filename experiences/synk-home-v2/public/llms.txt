@@ -46,7 +46,7 @@
 사람이 아이디어와 큰 틀의 관리만 맡고, 나머지 반복 실행과 맥락 정리는 도구가 대신 처리하도록 만듭니다. 별도 전용 하드웨어는 만들지 않고, 지금 쓰는 PC와 스마트폰에서 바로 동작하는 소프트웨어에 집중합니다.
 
 - **01 PRODUCTS** 대표 제품 솔리오(SOLIO)를 개발하고 운영합니다.
-  - 솔리오는 할 일 우선순위 정리, 견적 답장 초안, 사업계획서 점검, 브랜드 팩 관리, 원클릭 백업(Windows), 구독 한도 확인, 서재(실전 AI 매뉴얼 연동), 커뮤니티를 한 화면에 모은 1인 사업자용 PC 앱입니다. 기업 맞춤 소프트웨어는 현재 상시 제공 서비스로 두지 않으며, 솔리오 운영 과정에서 반복 수요와 실제 효용이 확인될 때만 별도 검토합니다. Windows 64비트와 macOS 13 이상에서 회원 무료 미리보기판으로 이용할 수 있고 정식 출시는 2027년 2월입니다.
+  - 솔리오는 혼자 일하는 사람과 기업이 메일 정리와 견적서 작성, 사업계획서 연습 심사, 지원사업 공고 대조에 바로 쓰는 업무용 AI PC 앱입니다. 기업 맞춤 소프트웨어는 현재 상시 제공 서비스로 두지 않으며, 솔리오 운영 과정에서 반복 수요와 실제 효용이 확인될 때만 별도 검토합니다. Windows 64비트와 macOS 13 이상에서 회원 무료 미리보기판으로 이용할 수 있고 정식 출시는 2027년 2월입니다.
   - 솔리오의 가게 홍보용 짧은 영상 기능은 별도 고객 자산으로 분리된 가게 마스코트, 매장 사진, 홍보 문구 한 줄로 15초 세로 홍보 영상을 만들고 주요 숏폼 플랫폼의 AI 표시 기준을 지킵니다.
   - 솔리오 소개 및 내려받기 https://synk.im/shift/solio/#platform
   - 솔리오 가게 홍보 기능 https://synk.im/shift/shortform/
@@ -67,12 +67,12 @@
 
 ## SYNK 플랫폼 내려받기
 
-Windows 64비트와 Mac(Apple Silicon, Intel, macOS 13 이상)용 Preview 0.5.87입니다. 아직 정식 코드 서명과 Apple 공증 전인 미리보기판이라 설치할 때 보안 알림이 나올 수 있습니다.
+Windows 64비트와 Mac(Apple Silicon, Intel, macOS 13 이상)용 Preview 0.5.93입니다. 아직 정식 코드 서명과 Apple 공증 전인 미리보기판이라 설치할 때 보안 알림이 나올 수 있습니다.
 
 - [SYNK 플랫폼 열기](https://synk.im/account/platform.html#home)
-- [Windows용 다운로드](https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.87/SYNK-Platform-Preview-0.5.87-Signal-win-x64.exe)
-- [Mac용 Apple Silicon](https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.87/SYNK-Platform-Preview-0.5.87-Signal-mac-arm64.dmg)
-- [Mac용 Intel](https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.87/SYNK-Platform-Preview-0.5.87-Signal-mac-x64.dmg)
+- [Windows용 다운로드](https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.93/SYNK-Platform-Preview-0.5.93-Signal-win-x64.exe)
+- [Mac용 Apple Silicon](https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.93/SYNK-Platform-Preview-0.5.93-Signal-mac-arm64.dmg)
+- [Mac용 Intel](https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.93/SYNK-Platform-Preview-0.5.93-Signal-mac-x64.dmg)
 
 ## 아틀라스와 일하는 방식
 
@@ -146,7 +146,7 @@ SYNK operates two divisions with three departments each under one company. SYNK 
   - **LIFE** (https://synk.im/en/entertainment/life/ , https://synk.im/en/study-abroad/ , https://synk.im/path/app/ , https://synk.im/path/vr/) Study in Korea, language preparation, employment preparation (https://synk.im/en/job/), and settlement community (https://synk.im/en/community/), including a 60-second eligibility and first-year cost check (https://synk.im/study-abroad/check/), first-72-hours arrival checklist and 90-day settlement roadmap (https://synk.im/path/app/#arrival72), 7 live-action workplace VR experiences in six languages, institutional guides for universities and agencies (https://synk.im/path/partners/), and A Day in Seoul (https://synk.im/try/travel/). Does not guarantee admission, visas, jobs, or residence, and does not collect passport or alien registration numbers.
     - Language prep (https://synk.im/en/korean/) Korean learning apps from Hangul to TOPIK Level 4 including Miri Seoul (targeting February 2027 starting with the first 3-week Hangul course), My Seoul Drama web preview with official app launch in spring semester 2027 (https://synk.im/world/ , pre-order https://synk.im/reserve/), daily 3-question idioms with voice shadowing and 3-day review (https://synk.im/korean/idioms/), and TOPIK mock tests (https://synk.im/korean/topik-mock/).
 - **SYNK SHIFT** (https://synk.im/en/shift/)
-  - **PRODUCTS** (https://synk.im/shift/solio/ , https://synk.im/shift/solio/#platform , https://synk.im/solio/community/) Develops and operates the desktop app SOLIO for solo business owners. SOLIO is available as a free member preview (SYNK Platform Preview 0.5.87) for Windows 64-bit and macOS 13 or later ahead of official launch in February 2027, gathering daily priorities, quote reply drafts, business plan checks, brand packs, Windows backups, subscription limit tracking, manual library access, and community in one workspace. Custom enterprise software is not offered as a standing service and is only reviewed when repeat demand and practical utility are verified. SOLIO includes one built-in store promo feature (https://synk.im/shift/shortform/) that combines a separated client-owned store mascot, a store photo, and one line of copy into a 15-second vertical video with subtitle safe-zone alignment and AI disclosure guidance.
+  - **PRODUCTS** (https://synk.im/shift/solio/ , https://synk.im/shift/solio/#platform , https://synk.im/solio/community/) Develops and operates SOLIO, a desktop AI app for solo workers and companies to organize and review work. SOLIO is available as a free member preview (SYNK Platform Preview 0.5.93) for Windows 64-bit and macOS 13 or later ahead of official launch in February 2027, offering mail and quote assistants, business plan review, and public grant matching. Custom enterprise software is not offered as a standing service and is only reviewed when repeat demand and practical utility are verified. SOLIO includes one built-in store promo feature (https://synk.im/shift/shortform/) that combines a separated client-owned store mascot, a store photo, and one line of copy into a 15-second vertical video with subtitle safe-zone alignment and AI disclosure guidance.
   - **LABS** (https://synk.im/shift/motif/ , https://synk.im/founder/#atlas) Researches SYNK Motif personal context structures and workflow automation, testing how recorded decision criteria and separated work and personal boundaries reduce repeated explanations and manual rewrites, alongside the Atlas learning engine running in My Seoul Drama for adaptive Korean review intervals. Motif remains active research without promised standalone sales or completion dates, and only verified mechanisms are integrated into SOLIO. Dedicated hardware devices are not planned, as SYNK focuses on desktop and mobile software.
   - **ACADEMY** (https://synk.im/en/ai/ , Korean https://synk.im/ai/) Practical AI training for solo business owners and founders, corporate onsite training, and books. Participants complete a concrete business plan ready for AI workflows and carry it directly into Solio for section-by-section review. Onsite formats run from 90-minute talks to 4-week courses starting February 2027, alongside a 3-minute AI one-task web trial (https://synk.im/shift/ai-one-task/) and SYNK Book No.01 "Practical AI & Vibe Coding Manual" (https://synk.im/ai/book/en/).
     - Pre-register: AI Instructor Cohort 1, free owner workshops (KR) https://synk.im/ai/owners/first/
