@@ -44,6 +44,17 @@ test('되묻기가 물은 칸(P1-2): 칸 이름이 든 물음은 그 칸으로, 
   // 다시 검수 GA2: 다른 말 속에 든 「로고」 두 글자(가로고 · 세로고)로는 로고 칸을 고르지 않는다. 낱말로 쓴 로고는 그대로 로고 칸이다.
   for(const label of ['보내 주신 건 가로고, 세로로 된 것도 부탁드려요.','세로고 가로고 둘 다 있으면 좋아요'])assert.equal(askSlot({label},{kind:'food'}),'',label);
   for(const label of ['(로고) 원본 파일','BI로고 원본','로고만 다시 보내 주세요'])assert.equal(askSlot({label},{kind:'food'}),'logo',label);
+  // 두 번째 다시 검수 GA1 · GA2: 디테일 사진과 붙여 쓴 「브랜드로고」를 함께 물으면 두 칸이라 디테일 칸으로 정하지 않는다.
+  for(const [kind,label] of [['fashion','디테일 사진과 브랜드로고 원본(.ai)을 보내 주세요'],['fashion','원단 사진이랑 브랜드로고 파일 부탁드려요']])assert.equal(askSlot({label},{kind}),'',kind+' '+label);
+  for(const [kind,label,slot] of [['fashion','디테일 사진 다시 보내 주세요','detail'],['fashion','원단 · 로고 · 디테일 사진','detail']])assert.equal(askSlot({label},{kind}),slot,kind+' '+label);
+  // 세 번째 다시 검수 뒤 Fable 설계 검토(닫힌 목록): 칸 이름이 꾸미는 말이나 다른 낱말의 일부로 쓰였으면 정하지 않는다. 모두 기타 칸에 남아 담당자가 옮긴다.
+  for(const [kind,label] of [['food','로고가 잘 보이는 제품 사진 한 장 더 부탁드려요'],['food','로고 없는 제품 사진'],['food','라벨이 잘 보이는 제품 사진'],['food','내용물이 보이게 찍은 정면 사진'],['beauty','뚜껑 옆면에 적힌 성분표 사진'],
+    ['food','로고 색상 코드를 알려 주세요'],['food','로고송 파일'],['food','로고타입 말고 심볼만'],['food','가로고 파일'],['fashion','옷에 달린 로고를 가까이 찍은 사진 부탁드려요'],['fashion','로고 사진'],['fashion','원단 혼용률 표기 라벨 사진'],['fashion','응원단 명단을 보내 주세요'],
+    ['place','공간 도면 파일'],['place','간판 로고 사진'],['place','대표 메뉴 가격표'],['app','쓰는 순서대로 화면 캡처'],['brand','지난 광고에 쓰신 배경 음악 파일을 보내 주세요'],['brand','브랜드 로고 음악'],['food','로고 제품 사진'],['food','자사로고 원본'],['fashion','로고사진'],['food','로고도안 파일']])assert.equal(askSlot({label},{kind}),'',kind+' '+label);
+  // 이음말 없이 쉼표나 띄어쓰기로 두 칸을 함께 물어도 정하지 않는다.
+  for(const label of ['로고 파일, 라벨 파일','라벨 / 로고','옆면 사진 로고 파일'])assert.equal(askSlot({label},{kind:'food'}),'',label);
+  // 칸 이름 앞의 꾸밈말, 조사, 요청하는 말, 영문과 숫자만 남으면 그 칸이다.
+  for(const [kind,label,slot] of [['food','로고파일 좀 보내 주세요','logo'],['food','로고 파일이요','logo'],['food','로고 파일 png로','logo'],['food','라벨사진 한장 더','label'],['fashion','브랜드로고 원본만 다시 보내 주세요','logo'],['food','회사 로고 원본 파일 부탁드립니다','logo'],['food','로고 파일 2개 보내 주세요','logo'],['food','PNG 로고 파일','logo'],['food','로고 사진','logo'],['food','옆면 사진 한 장 더 부탁드려요','side']])assert.equal(askSlot({label},{kind}),slot,kind+' '+label);
 });
 
 test('되묻기 답 파일(P1-2): 기타로 들어온 답 파일은 물은 칸으로 옮기고, 방의 「받은 자료」와 직원 점검이 그 칸을 찬 것으로 본다',()=>{
