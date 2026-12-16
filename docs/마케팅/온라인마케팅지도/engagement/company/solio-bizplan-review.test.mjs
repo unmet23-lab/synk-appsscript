@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { createSolioBizplanReview, apiSchema, SOLIO_BIZPLAN_REVIEW_PATH, SOLIO_BIZPLAN_MODEL } from './solio-bizplan-review.mjs';
+import { createSolioBizplanReview, apiSchema, usedTokens, SOLIO_BIZPLAN_LIMITS, SOLIO_BIZPLAN_REVIEW_PATH, SOLIO_BIZPLAN_MODEL } from './solio-bizplan-review.mjs';
 import { createNativeBearerIdentity } from './entry-destinations.mjs';
 
 const ALICE = '11111111-1111-4111-8111-111111111111', BOB = '22222222-2222-4222-8222-222222222222';
@@ -26,24 +26,30 @@ function memoryStore() {
   return store;
 }
 const ANSWER = { notes: [{ para: 1, why: '근거가 없습니다' }] };
+const USAGE = { input_tokens: 100, output_tokens: 20 };
+// 실제 공급자처럼 이어받기를 붙인 부르기의 답에만 시도 기록이 온다(이어받지 않은 답에도 하나가 온다)
+const usageFor = (init, run = USAGE) => (JSON.parse(init.body).fallbacks ? { ...run, iterations: [{ type: 'message', model: null, ...run }] } : run);
+// 공급자의 토큰 세는 길은 값이 들지 않는 부르기라 답 부르기와 따로 답한다. 따로 정하지 않으면 지시문 글자 수만큼 읽는다고 답한다
+const counting = (fetchImpl, read = prompt => prompt.length) => async (url, init) => (url.endsWith('/count_tokens')
+  ? { ok: true, status: 200, json: async () => ({ input_tokens: read(JSON.parse(init.body).messages[0].content) }) } : fetchImpl(url, init));
 function anthropic(options = {}) {
   const fail = options.fail === true, answer = options.answer || ANSWER;
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url, init, body: JSON.parse(init.body) });
     if (fail) return { ok: false, status: 500, json: async () => ({ error: { type: 'api_error' } }) };
-    return { ok: true, status: 200, json: async () => ({ model: SOLIO_BIZPLAN_MODEL, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(answer) }] }) };
+    return { ok: true, status: 200, json: async () => ({ model: SOLIO_BIZPLAN_MODEL, stop_reason: 'end_turn', usage: usageFor(init), content: [{ type: 'text', text: JSON.stringify(answer) }] }) };
   };
   return { calls, fetchImpl };
 }
-function setup({ env = KEY, fail = false, user = ALICE, identity = null, store = memoryStore(), clock = { t: Date.parse('2026-12-02T03:00:00Z') }, fetchImpl = null, body = null, limits = undefined } = {}) {
+function setup({ env = KEY, fail = false, user = ALICE, identity = null, store = memoryStore(), clock = { t: Date.parse('2026-12-02T03:00:00Z') }, fetchImpl = null, read = undefined, raw = null, body = null, limits = undefined, stopping = () => false } = {}) {
   const api = anthropic({ fail });
   let reads = 0;
   const who = { user };
-  const handler = createSolioBizplanReview({ store, env, fetchImpl: fetchImpl || api.fetchImpl, now: () => clock.t,
+  const handler = createSolioBizplanReview({ store, env, fetchImpl: raw || counting(fetchImpl || api.fetchImpl, read), now: () => clock.t,
     identity: identity || (async req => { if (!/^Bearer \S+$/.test(req.headers.authorization || '')) { const e = new Error('AUTH'); throw e; } return who.user; }),
     body: async req => { reads++; return body ? body(req) : req.payload; }, send: (res, status, value) => { res.status = status; res.value = value; res.writableEnded = true; },
-    clientAddress: () => '127.0.0.1', limits });
+    clientAddress: () => '127.0.0.1', limits, stopping });
   const call = async (payload, { auth = true, res: watch = null } = {}) => {
     const req = { method: 'POST', headers: { 'content-type': 'application/json', ...(auth ? { authorization: 'Bearer t' } : {}) }, payload, socket: { remoteAddress: '127.0.0.1' } };
     const res = Object.assign(new EventEmitter(), { headersSent: false, writableEnded: false });
@@ -116,7 +122,7 @@ test('심사 한 번: Opus 5.5로 묻고 답을 돌려주며, 마치면 한 번�
   // 서버에 남는 것은 횟수와 시각뿐이다
   const kept = JSON.stringify([...s.store.rows.values()]);
   assert.doesNotMatch(kept, /그래놀라|가나다라|근거가 없습니다/);
-  assert.deepEqual(Object.keys(s.store.rows.get('solioBizplanUsage/' + ALICE)).sort(), ['appFaults', 'at', 'kept', 'open', 'refunds', 'shut', 'starts', 'used']);
+  assert.deepEqual(Object.keys(s.store.rows.get('solioBizplanUsage/' + ALICE)).sort(), ['appFaults', 'at', 'kept', 'open', 'refunds', 'shorts', 'shut', 'starts', 'used']);
 });
 
 test('답을 하나도 받지 못한 심사는 세지 않는다', async () => {
@@ -158,7 +164,7 @@ test('표는 연 계정만 쓰고, 새 표가 앞 표를 닫으며, 차례 수�
   assert.equal(closedA.status, 200);
   assert.equal(closedA.counted, false);
   assert.equal((await s.call({ op: 'turn', ticket: a.ticket, prompt: 'x', schema: SCHEMA })).error.code, 'TICKET_GONE');
-  for (let i = 0; i < 16; i++) assert.equal((await s.call({ op: 'turn', ticket: b.ticket, prompt: 'x', schema: SCHEMA })).status, 200);
+  for (let i = 0; i < 14; i++) assert.equal((await s.call({ op: 'turn', ticket: b.ticket, prompt: 'x', schema: SCHEMA })).status, 200);
   assert.equal((await s.call({ op: 'turn', ticket: b.ticket, prompt: 'x', schema: SCHEMA })).error.code, 'TICKET_USED_UP');
   assert.equal((await s.call({ op: 'turn', ticket: b.ticket, prompt: 'y'.repeat(150001), schema: SCHEMA })).error.code, 'TURN_TOO_LONG');
 });
@@ -191,22 +197,25 @@ test('꼴 고르기: 칸 이름이 꼴 낱말과 같아도 칸을 지우지 않�
 });
 
 // 차례마다 공급자 답을 정한다: 'ok', 숫자(그 HTTP 상태, 형 없는 빈 본문), { status, type, message }(Anthropic 오류 본문, type이 없으면 HTML 본문),
-// 'max'(길이 끊김), 'badjson'(200 봉투가 깨짐), 'net'(닿지 못함), 'hang'(멈춤 신호가 올 때까지 기다림),
+// 'max'(길이 끊김), 'refused'(답을 쓰기 전의 거절), 'nousage'(쓴 양이 빠진 정상 답), 'badjson'(200 봉투가 깨짐), 'net'(답을 기다리다 끊김), { net: 'ECONNREFUSED' }(그 까닭으로 닿지 못함), 'hang'(멈춤 신호가 올 때까지 기다림),
 // { after: Promise }(멈춤 신호를 듣지 않고 그때 'ok' — 기다리는 사이 표가 닫힌 경우)
 function scripted(plan) {
   const calls = [];
-  const okBody = () => ({ ok: true, status: 200, json: async () => ({ model: SOLIO_BIZPLAN_MODEL, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(ANSWER) }] }) });
   const fetchImpl = (url, init) => {
     const step = plan.length ? plan.shift() : 'ok';
+    const okBody = (usage = usageFor(init)) => ({ ok: true, status: 200, json: async () => ({ model: SOLIO_BIZPLAN_MODEL, stop_reason: 'end_turn', usage, content: [{ type: 'text', text: JSON.stringify(ANSWER) }] }) });
     calls.push(step);
     if (step === 'ok') return Promise.resolve(okBody());
     if (typeof step === 'number') return Promise.resolve({ ok: false, status: step, json: async () => ({}) });
     if (step === 'max') return Promise.resolve({ ok: true, status: 200, json: async () => ({ stop_reason: 'max_tokens', content: [] }) });
+    if (step === 'refused') return Promise.resolve({ ok: true, status: 200, json: async () => ({ stop_reason: 'refusal', stop_details: { category: 'bio' }, usage: usageFor(init, { input_tokens: 100, output_tokens: 0 }), content: [] }) });
+    if (step === 'nousage') return Promise.resolve(okBody(null));
+    if (step === 'norecord') return Promise.resolve(okBody(USAGE));
     if (step === 'badjson') return Promise.resolve({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected end of JSON input'); } });
-    if (step === 'net') return Promise.reject(new TypeError('fetch failed'));
+    if (step === 'net' || step.net) return Promise.reject(Object.assign(new TypeError('fetch failed'), { cause: { code: step.net || 'ECONNRESET' } }));
     if (step.status) return Promise.resolve({ ok: false, status: step.status,
       text: async () => (step.type ? JSON.stringify({ type: 'error', error: { type: step.type, message: step.message || 'x' } }) : '<html>bad gateway</html>') });
-    if (step.after) return step.after.then(okBody);
+    if (step.after) return step.after.then(() => okBody());
     return new Promise((resolve, reject) => {
       if (init.signal.aborted) return reject(init.signal.reason);
       init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
@@ -403,59 +412,519 @@ test('앱이 일으킬 수 있는 실패(지시문 · 길이 끊김 · 서버 �
   assert.equal((await timed.call({ op: 'turn', ticket: t1.ticket, prompt: 'x', schema: SCHEMA })).status, 200);
   assert.equal((await timed.call({ op: 'turn', ticket: t1.ticket, prompt: 'x', schema: SCHEMA })).error.code, 'PROVIDER');
   assert.equal((await timed.call({ op: 'finish', ticket: t1.ticket, ok: false })).counted, true);
-  const stopped = setup({ fetchImpl: scripted(['ok', 'hang']).fetchImpl });
+  let res;
+  const stopped = setup({ fetchImpl: keyed(['ok', 'hang'], n => { if (n === 2) res.emit('close'); }).fetchImpl });
   const t2 = await stopped.call({ op: 'start', chars: 10 });
   assert.equal((await stopped.call({ op: 'turn', ticket: t2.ticket, prompt: 'x', schema: SCHEMA })).status, 200);
-  const gone = await stopped.call({ op: 'turn', ticket: t2.ticket, prompt: 'x', schema: SCHEMA }, { res: res => setTimeout(() => res.emit('close'), 5) });
+  const gone = await stopped.call({ op: 'turn', ticket: t2.ticket, prompt: 'x', schema: SCHEMA }, { res: r => { res = r; } });
   assert.equal(gone.error.code, 'PROVIDER');
   assert.equal((await stopped.call({ op: 'finish', ticket: t2.ticket, ok: false })).counted, true);
 });
 
 test('첫 답 전에 멈춘 심사는 세지 않는다', async () => {
-  const s = setup({ fetchImpl: scripted(['hang']).fetchImpl });
+  let res;
+  const s = setup({ fetchImpl: keyed(['hang'], () => res.emit('close')).fetchImpl });
   const st = await s.call({ op: 'start', chars: 10 });
-  const gone = await s.call({ op: 'turn', ticket: st.ticket, prompt: 'x', schema: SCHEMA }, { res: res => setTimeout(() => res.emit('close'), 5) });
+  const gone = await s.call({ op: 'turn', ticket: st.ticket, prompt: 'x', schema: SCHEMA }, { res: r => { res = r; } });
   assert.equal(gone.status, 502);
   const done = await s.call({ op: 'finish', ticket: st.ticket, ok: false });
   assert.equal(done.counted, false);
   assert.deepEqual(done.free, { limit: 3, used: 0, left: 3 });
 });
 
-test('지시문 크기는 알린 계획서 크기와 상관없이 차례 하나 15만 자 · 표 하나 90만 자까지 받는다', async () => {
-  const s = setup();
-  const st = await s.call({ op: 'start', chars: 3191 });
-  // 양식 안내 3만 자가 붙은 DOCX의 실제 묶음 지시문(검수 GA4)
-  assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: '가'.repeat(50898), schema: SCHEMA })).status, 200);
-  assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: '가'.repeat(150001), schema: SCHEMA })).error.code, 'TURN_TOO_LONG');
-  for (let i = 0; i < 5; i++) assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: '가'.repeat(150000), schema: SCHEMA })).status, 200);
-  assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: '가'.repeat(99103), schema: SCHEMA })).error.code, 'TICKET_USED_UP');
-  assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: '가'.repeat(99102), schema: SCHEMA })).status, 200);
-  // PC 앱 본체가 4만 8,462자 계획서와 큰 회사 장부로 실제 보낸 차례 크기(12-02 잼)
-  const real = await s.call({ op: 'start', chars: 48462 });
-  for (const n of [30495, 30496, 30571, 30570, 19567, 14997, 57371, 57381]) assert.equal((await s.call({ op: 'turn', ticket: real.ticket, prompt: '가'.repeat(n), schema: SCHEMA })).status, 200);
-  const done = await s.call({ op: 'finish', ticket: real.ticket, ok: true });
-  assert.equal(done.counted, true);
-  assert.deepEqual(done.free, { limit: 3, used: 2, left: 1 });
+// 차례마다 정한 양을 읽고 쓰는 공급자. plan: [읽은 토큰, 쓴 토큰이나 scripted의 답 하나]의 배열. 'full'이면 허락한 길이까지 쓰고, 이어받기가 붙었으면 두 모델이 모두 끝까지 쓴다.
+// more: 실제로 읽은 양이 세는 길이 알려 준 값의 몇 배인가
+const LINE = { ticket: 428000, day: 1284000 };  // 지킬 선(양을 잡는 선 ticketTokens · dayTokens보다 2% 높다)
+const UNDER = 1 / 0.96;  // 공급자가 실제의 96%만 알려 준다
+function metered(plan, more = 1) {
+  const sent = [];
+  let cost = 0, read = 0;
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body), step = plan === 'full' ? null : plan[sent.length];
+    sent.push(body);
+    if (step && typeof step[1] !== 'number') return scripted([step[1]]).fetchImpl(url, init);
+    const run = { input_tokens: step ? step[0] : Math.floor(read * more), output_tokens: step ? step[1] : body.max_tokens }, both = !step && body.fallbacks;
+    cost += (run.input_tokens + run.output_tokens * 5) * (both ? 2.25 : 1);
+    const usage = both ? { ...run, iterations: [{ type: 'message', ...run }, { type: 'fallback_message', ...run }] } : usageFor(init, run);
+    return { ok: true, status: 200, json: async () => ({ model: SOLIO_BIZPLAN_MODEL, stop_reason: 'end_turn', usage, content: [{ type: 'text', text: JSON.stringify(ANSWER) }] }) };
+  };
+  return { sent, fetchImpl, cost: () => cost, read: prompt => (read = plan === 'full' ? prompt.length : plan[sent.length]?.[0] ?? prompt.length) };
+}
+
+test('가장 큰 정직한 심사도 끝까지 간다: PC 앱 본체가 실제 모델로 잰 4만 8천 자 심사와, 양식 안내 2만 자가 붙은 4만 9천 자 심사', async () => {
+  const real = [[31484, 27332, 10], [30991, 26795, 1179], [31205, 26549, 1369], [29686, 25489, 10], [22590, 21878, 1293], [63928, 57547, 1355], [63938, 57557, 1420]];
+  const guides = [[51603, 46870, 1400], [51110, 46333, 1400], [51324, 46087, 1400], [50967, 46116, 1400], [43065, 41765, 1400], [65136, 58634, 1400], [65146, 58644, 1400]];
+  for (const plan of [real, guides]) {
+    const m = metered(plan.map(([, read, out]) => [read, out])), s = setup({ fetchImpl: m.fetchImpl, read: m.read });
+    const st = await s.call({ op: 'start', chars: 48000 });
+    for (const [chars] of plan) assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: '가'.repeat(chars), schema: SCHEMA })).status, 200, String(chars));
+    assert.equal(usage(s).open.spent, plan.reduce((n, [, read, out]) => n + read + out * 5, 0), '쓴 양은 잡아 둔 양이 아니라 실제 양이다');
+    assert.equal((await s.call({ op: 'finish', ticket: st.ticket, ok: true })).counted, true);
+    // 답은 언제나 잰 길이의 네 배 넘게 쓸 수 있었다
+    assert.ok(m.sent.every(b => b.max_tokens >= 6000), JSON.stringify(m.sent.map(b => b.max_tokens)));
+  }
 });
 
-test('예약 쓰기가 실패하면 공급자를 부르지 않고, 정산 쓰기가 실패하면 답을 주지 않으며(서버 쪽 실패), 되돌림 쓰기가 실패하면 같은 표로 다시 닫는다', async () => {
-  const store = memoryStore();
-  const api = scripted(['ok', 'ok', 500]);
-  const s = setup({ store, fetchImpl: api.fetchImpl });
-  const st = await s.call({ op: 'start', chars: PLAN.length });
-  store.breakIn = 1;
-  const early = await s.call({ op: 'turn', ticket: st.ticket, prompt: PLAN, schema: SCHEMA });
-  assert.equal(early.status, 503);
-  assert.equal(api.calls.length, 0);
-  store.breakIn = 2;
-  const lost = await s.call({ op: 'turn', ticket: st.ticket, prompt: PLAN, schema: SCHEMA });
-  assert.equal(lost.status, 503);
-  assert.equal(lost.value, undefined);
-  assert.equal(api.calls.length, 1);
+test('지시문 하나는 15만 자까지 받고, 표 하나는 어떤 답이 와도 정해 둔 양을 넘겨 쓰지 않는다', async () => {
+  const long = setup(), t0 = await long.call({ op: 'start', chars: 3191 });
+  assert.equal((await long.call({ op: 'turn', ticket: t0.ticket, prompt: '가'.repeat(150000), schema: SCHEMA })).status, 200);
+  assert.equal((await long.call({ op: 'turn', ticket: t0.ticket, prompt: '가'.repeat(150001), schema: SCHEMA })).error.code, 'TURN_TOO_LONG');
+  let seed = 7;
+  const rnd = n => (seed = (seed * 48271) % 2147483647) % n;
+  for (let round = 0; round < 40; round++) {
+    // 홀수 번째 쌍에서는 공급자가 실제보다 4% 적게 센다
+    const more = round % 4 < 2 ? 1 : UNDER, m = metered('full', more), s = setup({ fetchImpl: m.fetchImpl, read: m.read });
+    const st = await s.call({ op: 'start', chars: 10 });
+    let r;
+    for (let i = 0; i < 15; i++) { r = await s.call({ op: 'turn', ticket: st.ticket, prompt: 'x'.repeat(1 + rnd(round % 2 ? 150000 : 3000)), schema: SCHEMA }); if (r.status !== 200) break; }
+    assert.deepEqual([r.status, r.error, usage(s).open.short], [502, { code: 'PROVIDER', retryable: true }, true]);
+    assert.ok(m.cost() <= (more === 1 ? SOLIO_BIZPLAN_LIMITS.ticketTokens : LINE.ticket), String(m.cost()));
+    assert.ok(Math.abs(usage(s).open.spent - m.cost()) <= m.sent.length);
+  }
+});
+
+test('공급자가 읽을 토큰을 실제보다 4% 적게 세어도 표 하나와 하루가 지킬 선을 넘지 않는다', async () => {
+  // 한 차례가 표의 몫을 통째로 쓰는 가장 큰 지시문(397,560), 이어받기가 붙는 가장 큰 지시문(152,844), 그보다 작은 것들, 들어가지 않는 것
+  for (const [est, turns] of [[397560, 1], [397561, 0], [250000, 1], [152844, 1], [152845, 2], [60000, 2], [2000, 3]]) {
+    const m = metered('full', UNDER), read = () => { m.read('x'.repeat(est)); return est; }, s = setup({ fetchImpl: m.fetchImpl, read });
+    for (let day = 0, r; day < 4; day++) {
+      const st = await s.call({ op: 'start', chars: 10 }), before = m.cost();
+      if (st.status !== 200) { assert.equal(st.error.code, 'DAILY_LIMIT'); break; }
+      let asked = 0;
+      while ((r = await turnOf(s, st.ticket)).status === 200) asked++;
+      assert.equal(asked, turns, String(est));
+      assert.ok(m.cost() - before <= LINE.ticket, est + ': ' + (m.cost() - before));
+      await s.call({ op: 'finish', ticket: st.ticket, ok: false });
+    }
+    assert.ok(m.cost() <= LINE.day, est + ': ' + m.cost());
+  }
+});
+
+test('차례마다 같은 지시문으로 읽을 토큰을 먼저 세고, 남은 몫에 맞춰 답의 길이와 이어받기를 정한다', async () => {
+  const m = metered(Array(7).fill([10000, 1000])), s = setup({ limits: { ticketTokens: 100000 }, fetchImpl: m.fetchImpl, read: m.read });
+  const st = await s.call({ op: 'start', chars: 10 }), codes = [];
+  for (let i = 0; i < 7; i++) codes.push((await turnOf(s, st.ticket)).status);
+  // 남은 몫 100,000 · 85,000 · 70,000 · 55,000 · 40,000 · 25,000 · 10,000. 읽을 양은 센 값보다 2.5% 더 잡는다
+  assert.deepEqual(codes, [200, 200, 200, 200, 200, 200, 502]);
+  assert.deepEqual(m.sent.map(b => [b.max_tokens, b.fallbacks]), [[6838, 'default'], [14950, undefined], [11950, undefined], [8950, undefined], [5950, undefined], [2950, undefined]]);
+  // 세는 부르기와 답 부르기는 같은 글이다(답의 길이와 이어받기만 다르다)
+  const calls = [];
+  const s2 = setup({ raw: async (url, init) => { calls.push([url, init]); return counting(scripted(['ok']).fetchImpl)(url, init); } });
+  const t2 = await s2.call({ op: 'start', chars: 10 });
+  assert.deepEqual((await turnOf(s2, t2.ticket)).value, ANSWER);
+  assert.deepEqual(calls.map(([url]) => url), ['https://api.anthropic.com/v1/messages/count_tokens', 'https://api.anthropic.com/v1/messages']);
+  const [count, ask] = calls.map(([, init]) => JSON.parse(init.body)), { max_tokens, fallbacks, ...same } = ask;
+  assert.deepEqual([max_tokens, fallbacks], [16000, 'default']);
+  assert.deepEqual(count, same);
+  assert.equal(calls[0][1].headers['x-api-key'], KEY.SOLIO_BIZPLAN_ANTHROPIC_API_KEY);
+});
+
+test('읽을 토큰을 세지 못하면(오류 · 닿지 못함 · 이상한 답 · 멈춤) 지시문 바이트 수로 보고 그대로 부른다', async () => {
+  const reply = (ok, value) => async () => ({ ok, status: ok ? 200 : 529, json: async () => value });
+  const hang = (url, init) => new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true }));
+  for (const bad of [reply(false, {}), async () => { throw new TypeError('fetch failed'); }, reply(true, { input_tokens: -1 }), reply(true, null), hang]) {
+    let bytes = 0, held = 0;
+    const s = setup({ limits: { countMs: 20 }, raw: async (url, init) => {
+      if (url.endsWith('/count_tokens')) { bytes = Buffer.byteLength(init.body); return bad(url, init); }
+      held = usage(s).open.spent;
+      return scripted(['ok']).fetchImpl(url, init);
+    } });
+    const st = await s.call({ op: 'start', chars: 10 });
+    assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: '가'.repeat(1000), schema: SCHEMA })).status, 200);
+    assert.ok(bytes > 3000);
+    assert.equal(held, Math.ceil((bytes + 16000 * 5) * 2.25));
+    // 어림으로 보았어도 답을 받았으면 실패가 아니다
+    assert.deepEqual([usage(s).open.spent, usage(s).open.fails, usage(s).open.short], [200, 0, false]);
+  }
+});
+
+// 세는 길과 답하는 길을 따로 정하는 공급자. counts의 값마다: 수(센 값), 그 밖은 scripted의 답 하나
+function counted(counts, plan = []) {
+  const tries = [], replies = scripted(plan);
+  const raw = async (url, init) => {
+    if (!url.endsWith('/count_tokens')) return replies.fetchImpl(url, init);
+    tries.push(init.headers['x-api-key']);
+    const step = counts.length > 1 ? counts.shift() : counts[0];
+    return typeof step === 'number' && step > 999 ? { ok: true, status: 200, json: async () => ({ input_tokens: step }) } : scripted([step]).fetchImpl(url, init);
+  };
+  return { raw, tries, calls: replies.calls };
+}
+const BAD_SCHEMA = { status: 400, type: 'invalid_request_error', message: 'output_config.format.schema: too complex' };
+
+test('읽을 토큰을 세는 길이 막히면 다음 키로 한 번 더 센다. 키가 하나면 같은 키로, 지시문 탓 오류면 다시 세지 않는다', async () => {
+  const big = '가'.repeat(140000);
+  for (const [env, steps, keys] of [[KEYS, [529, 130000], [K1, K2]], [KEYS, [{ status: 401, type: 'authentication_error' }, 130000], [K1, K2]], [KEYS, [CREDIT, 130000], [K1, K2]], [KEYS, ['hang', 130000], [K1, K2]], [KEY, ['net', 130000], Array(2).fill(KEY.SOLIO_BIZPLAN_ANTHROPIC_API_KEY)]]) {
+    const c = counted(steps), s = setup({ env, raw: c.raw, limits: { countMs: 40 } });
+    const st = await s.call({ op: 'start', chars: 48000 });
+    assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: big, schema: SCHEMA })).status, 200);
+    assert.deepEqual(c.tries, keys);
+  }
+  const c = counted([BAD_SCHEMA], [BAD_SCHEMA]), s = setup({ env: KEYS, raw: c.raw });
+  const st = await s.call({ op: 'start', chars: 10 });
+  assert.equal((await turnOf(s, st.ticket)).error.code, 'PROVIDER');
+  assert.equal(c.tries.length, 1);
+  assert.equal(usage(s).appFaults, 1);
+});
+
+test('읽을 토큰을 세는 데 쓴 시간은 답을 기다리는 시간에서 빼지 않고, 둘을 더해도 PC 앱이 기다리는 280초 안이다', async t => {
+  const c = counted([529, 2000]), order = [], s = setup({ raw: (url, init) => { order.push(url.endsWith('/count_tokens') ? '세기' : '답'); return c.raw(url, init); } });
+  const st = await s.call({ op: 'start', chars: 10 }), L = SOLIO_BIZPLAN_LIMITS;
+  t.mock.method(AbortSignal, 'timeout', ms => { order.push(ms); return new AbortController().signal; });
+  assert.equal((await turnOf(s, st.ticket)).status, 200);
+  assert.deepEqual(order, [L.ticketMs, L.countMs, '세기', L.countMs, '세기', L.turnMs, '답']);
+  assert.ok(L.countMs * 2 + L.turnMs <= 276000);
+});
+
+// 몫이 모자라 끝나지 못한 심사의 갈래. [이름, 표의 몫, 세는 길의 답, 답하는 길의 답, 앞 차례의 상태]
+const SHORTS = [
+  ['앞 차례가 몫을 다 씀', 120000, [2000, 2000, 140000], ['ok', 'ok'], [200, 200]],
+  ['세는 길이 꼴을 돌려보냄', 120000, [2000, 2000, BAD_SCHEMA], ['ok', 'ok'], [200, 200]],
+  ['쓴 양이 빠진 답이 몫을 잡아 둠', 120000, [2000], ['ok', 'nousage'], [200, 200]],
+  ['몫에 맞춰 이어받기를 뺀 차례가 거절됨', 160000, [2000, 60000], ['ok', 'refused'], [200]],
+  ['몫에 맞춰 줄인 길이에서 답이 끊김', 200000, [2000, 30000], ['ok', 'max'], [200]],
+];
+
+test('몫이 모자라 끝나지 못한 심사는 까닭을 가리지 않고 계정마다 두 번까지 되돌린다', async () => {
+  const huge = '가'.repeat(100000);
+  for (const [name, ticketTokens, counts, plan, before] of SHORTS) {
+    let c;
+    const s = setup({ raw: (url, init) => c.raw(url, init), limits: { ticketTokens, dayTokens: 9e6 } });
+    for (const [round, counted_] of [false, false, true].entries()) {
+      c = counted([...counts], [...plan]);
+      const st = await s.call({ op: 'start', chars: 10 });
+      for (const status of before) assert.equal((await turnOf(s, st.ticket)).status, status, name);
+      const r = await s.call({ op: 'turn', ticket: st.ticket, prompt: huge, schema: SCHEMA });
+      assert.deepEqual([r.status, r.error], [502, { code: 'PROVIDER', retryable: true }], name);
+      const done = await s.call({ op: 'finish', ticket: st.ticket, ok: false });
+      assert.equal(done.counted, counted_, name + round);
+      assert.equal((await s.call({ op: 'finish', ticket: st.ticket, ok: false })).counted, counted_, name + round);
+    }
+    assert.deepEqual([usage(s).used, usage(s).refunds, usage(s).shorts], [1, 2, 2], name);
+  }
+});
+
+test('몫이 모자랐어도 결과를 낸 심사(ok:true)는 세고, 서버 쪽 실패로 깨진 표는 두 번을 쓰지 않고 되돌린다', async () => {
+  const c = counted([2000, 140000]), s = setup({ raw: c.raw, limits: { ticketTokens: 120000 } });
+  const st = await s.call({ op: 'start', chars: 10 });
+  assert.equal((await turnOf(s, st.ticket)).status, 200);
+  assert.equal((await turnOf(s, st.ticket)).status, 502);
+  assert.equal((await s.call({ op: 'finish', ticket: st.ticket, ok: true })).counted, true);
+  const c2 = counted([2000, 2000, 140000], ['ok', 500]), s2 = setup({ raw: c2.raw, limits: { ticketTokens: 120000 } });
+  const t2 = await s2.call({ op: 'start', chars: 10 });
+  for (const status of [200, 502, 502]) assert.equal((await turnOf(s2, t2.ticket)).status, status);
+  assert.equal((await s2.call({ op: 'finish', ticket: t2.ticket, ok: false })).counted, false);
+  assert.deepEqual([usage(s2).refunds, usage(s2).shorts], [1, 0]);
+  // 몫이 모자란 표를 새 표가 먼저 닫았어도 나중에 온 ok:false로 되돌린다
+  const s3 = setup({ raw: counted([2000, 140000]).raw, limits: { ticketTokens: 120000 } }), t3 = await s3.call({ op: 'start', chars: 10 });
+  for (const status of [200, 502]) assert.equal((await turnOf(s3, t3.ticket)).status, status);
+  assert.equal((await s3.call({ op: 'start', chars: 10 })).status, 200);
+  assert.equal((await s3.call({ op: 'finish', ticket: t3.ticket, ok: false })).counted, false);
+});
+
+test('서버 쪽 실패를 겪은 표가 몫이 모자라 끝나지 못하면, 이미 두 번을 되돌린 계정도 되돌리고 그 수에 더하지 않는다', async () => {
+  // 실제로 잰 4만 8천 자 심사에서 둘째 차례만 답을 기다리다 끊긴다. 그 차례가 잡아 둔 양 때문에 심사위원 둘이 모두 막힌다
+  for (const cut of ['net', { status: 502 }]) {
+    const m = metered([[27332, 10], [26795, cut], [26549, 1369], [25489, 10], [21878, 1293], [57547, 1355], [57557, 1420]]);
+    const store = memoryStore(), s = setup({ store, fetchImpl: m.fetchImpl, read: m.read });
+    store.put('solioBizplanUsage', ALICE, { used: 0, refunds: 2, shorts: 2 });
+    const st = await s.call({ op: 'start', chars: 48000 });
+    for (const status of [200, 502, 200, 200, 200, 502, 502]) assert.equal((await turnOf(s, st.ticket)).status, status);
+    assert.deepEqual([m.sent.length, usage(s).open.short, usage(s).open.failed, usage(s).open.fails, usage(s).open.answers], [5, true, false, 1, 4]);
+    assert.equal((await s.call({ op: 'finish', ticket: st.ticket, ok: false })).counted, false);
+    assert.deepEqual([usage(s).used, usage(s).refunds, usage(s).shorts], [0, 3, 2]);
+  }
+});
+
+test('공급자가 토큰을 세어 주지 못해 몫이 모자란 심사도 서버 쪽 실패다: 이미 두 번을 되돌린 계정도 되돌리고 그 수에 더하지 않는다', async () => {
+  // 여덟 차례에 228,000을 쓴 뒤 심사위원 둘의 차례다. 센 값으로는 들어가고, 바이트 수로 크게 잡으면 들어가지 않는다
+  const used = { used: 0, refunds: 2, shorts: 2 }, judge = '가'.repeat(64000);
+  const run = async (steps, codes) => {
+    const m = metered([...Array(8).fill([21000, 1500]), [57600, 1400], [57600, 1400]]), c = counted([...Array(8).fill(21000), ...steps]), store = memoryStore();
+    const s = setup({ store, env: KEYS, limits: { countMs: 30 }, raw: (url, init) => (url.endsWith('/count_tokens') ? c.raw : m.fetchImpl)(url, init) });
+    store.put('solioBizplanUsage', ALICE, used);
+    const st = await s.call({ op: 'start', chars: 48000 });
+    for (let i = 0; i < 8; i++) assert.equal((await turnOf(s, st.ticket)).status, 200);
+    for (const status of codes) assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: judge, schema: SCHEMA })).status, status);
+    const { short, failed, fails } = usage(s).open, done = await s.call({ op: 'finish', ticket: st.ticket, ok: false });
+    return [short, failed, fails, done.counted, usage(s).refunds, usage(s).shorts];
+  };
+  const auth = { status: 401, type: 'authentication_error' }, busy = { status: 429, type: 'rate_limit_error' };
+  for (const step of [529, { status: 529, type: 'overloaded_error' }, busy, auth, CREDIT, 'net', 'hang', 'badjson']) assert.deepEqual(await run([step], [502, 502]), [true, true, 2, false, 3, 2], JSON.stringify(step));
+  // 한 사람만 막히고 다음 차례가 답을 받은 심사도 되돌린다. 둘째 부르기에서 셌으면 그대로 부른다
+  assert.deepEqual(await run([529, 529, 57600], [502, 200]), [true, false, 1, false, 3, 2]);
+  assert.deepEqual(await run(['net', 57600, 529, 57600], [200, 200]), [false, false, 0, true, 2, 2]);
+  // 지시문이나 꼴 탓에 세지 못한 것은 앱 탓이다. 두 번을 다 쓴 계정은 세고 끝난다
+  for (const steps of [[BAD_SCHEMA], [529, BAD_SCHEMA, BAD_SCHEMA]]) assert.deepEqual(await run(steps, [502, 502]), [true, false, 0, true, 2, 2], JSON.stringify(steps));
+});
+
+test('공급자가 토큰을 세어 주지 못해 이어받기를 빼거나 길이를 줄인 차례가 끝나지 못한 것도 서버 쪽 실패다', async () => {
+  const prompt = '가'.repeat(20000);
+  for (const [count, ticketTokens, step, want] of [[529, 160000, 'refused', [1, false]], [529, 120000, 'max', [1, false]], [60000, 160000, 'refused', [0, true]], [60000, 120000, 'max', [0, true]], [529, 420000, 'refused', [0, true]]]) {
+    const store = memoryStore(), s = setup({ store, raw: counted([2000, count], ['ok', step]).raw, limits: { ticketTokens } });
+    store.put('solioBizplanUsage', ALICE, { used: 0, refunds: 2, shorts: 2 });
+    const st = await s.call({ op: 'start', chars: 10 });
+    assert.equal((await turnOf(s, st.ticket)).status, 200);
+    assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt, schema: SCHEMA })).status, 502);
+    assert.deepEqual([usage(s).open.fails, (await s.call({ op: 'finish', ticket: st.ticket, ok: false })).counted], want, [count, ticketTokens, step].join(' '));
+  }
+});
+
+test('글자 수나 차례 수의 문에 막혀 끝나지 못한 심사도 계정마다 두 번까지 되돌린다', async () => {
+  for (const [name, limits, prompts, code] of [['차례 수', { turns: 2 }, ['x', 'x', 'x'], 'TICKET_USED_UP'], ['글자 합', { ticketChars: 10 }, ['xxxxx', 'xxxxx', 'x'], 'TICKET_USED_UP'],
+    ['지시문 하나', { promptChars: 5 }, ['x', 'x', 'xxxxxx'], 'TURN_TOO_LONG']]) {
+    const s = setup({ limits: { ...limits, dayTokens: 9e6 } });
+    for (const counted_ of [false, false, true]) {
+      const st = await s.call({ op: 'start', chars: 10 }), got = [];
+      for (const prompt of prompts) got.push((await s.call({ op: 'turn', ticket: st.ticket, prompt, schema: SCHEMA })).error?.code);
+      assert.deepEqual(got, [undefined, undefined, code], name);
+      assert.equal((await s.call({ op: 'finish', ticket: st.ticket, ok: false })).counted, counted_, name);
+    }
+    assert.deepEqual([usage(s).used, usage(s).refunds, usage(s).shorts], [1, 2, 2], name);
+  }
+});
+
+test('넉넉한 몫에서 거절되거나 길이가 끊긴 차례와, 줄인 몫에서도 답을 받은 차례는 몫 탓이 아니다', async () => {
+  for (const [ticketTokens, plan, codes] of [[420000, ['ok', 'refused'], [200, 502]], [420000, ['ok', 'max'], [200, 502]], [120000, ['ok', 'ok'], [200, 200]]]) {
+    const s = setup({ raw: counted([2000], [...plan]).raw, limits: { ticketTokens } });
+    const st = await s.call({ op: 'start', chars: 10 });
+    for (const status of codes) assert.equal((await turnOf(s, st.ticket)).status, status);
+    assert.equal((await s.call({ op: 'finish', ticket: st.ticket, ok: false })).counted, true, String(plan));
+  }
+});
+
+test('막힌 차례도 차례로 세고, 차례를 다 쓴 표는 세는 길도 부르지 않는다', async () => {
+  const c = counted([140000]), s = setup({ raw: c.raw, limits: { ticketTokens: 120000 } });
+  const st = await s.call({ op: 'start', chars: 10 }), codes = [];
+  for (let i = 0; i < 20; i++) codes.push((await turnOf(s, st.ticket)).error.code);
+  assert.deepEqual(codes, [...Array(14).fill('PROVIDER'), ...Array(6).fill('TICKET_USED_UP')]);
+  assert.equal(c.tries.length, 14);
+  assert.deepEqual([usage(s).open.spent, usage(s).open.live], [0, []]);
+});
+
+test('만료된 표와 이미 두 차례가 도는 표는 토큰을 세기 전에 돌려보낸다. 세는 사이에도 차례 자리는 잡혀 있다', async () => {
+  const c = counted([2000], ['hang', 'hang']);
+  let free = null;
+  const s = setup({ raw: async (url, init) => { if (free) await free.wait; return c.raw(url, init); } });
+  const st = await s.call({ op: 'start', chars: 10 });
+  free = {}; free.wait = new Promise(r => { free.go = r; });
+  const res = [], beat = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); };
+  const two = [0, 1].map(i => s.call({ op: 'turn', ticket: st.ticket, prompt: 'x', schema: SCHEMA }, { res: r => { res[i] = r; } }));
+  await beat();
+  // 둘 다 아직 세는 중이다: 자리와 차례 수는 적혔고 몫은 잡지 않았다
+  assert.deepEqual([usage(s).open.live.length, usage(s).open.turns, usage(s).open.spent, c.tries.length], [2, 2, 0, 0]);
+  assert.equal((await turnOf(s, st.ticket)).error.code, 'TICKET_USED_UP');
+  // 동시에 보낸 세 번째 차례를 돌려보낸 것은 몫이 모자란 것이 아니다
+  assert.equal(usage(s).open.short, false);
+  free.go(); await beat();
+  assert.equal(c.tries.length, 2);
+  assert.ok(usage(s).open.spent > 0);
+  for (const r of res) r.emit('close');
+  await Promise.all(two);
+  s.clock.t += 40 * 60000;
+  assert.equal((await turnOf(s, st.ticket)).error.code, 'TICKET_GONE');
+  assert.equal(c.tries.length, 2);
+});
+
+test('토큰을 세는 사이 앱이 끊거나 표가 닫히거나 서버가 멈추면 공급자를 부르지 않고 몫도 쓰지 않는다. 되돌리는 것은 서버가 멈춘 표뿐이다', async () => {
+  for (const [how, code, fails, kept] of [['close', 'PROVIDER', 0, true], ['stop', 'PROVIDER', 1, false], ['finish', 'TICKET_GONE', null, true], ['late', 'TICKET_GONE', null, true]]) {
+    const c = counted([2000]);
+    let res, act = null, stop = false, heard = null;
+    const s = setup({ stopping: () => stop, raw: async (url, init) => { if (act) { const go = act; act = null; await go(); heard = init.signal.aborted; } return c.raw(url, init); } });
+    const st = await s.call({ op: 'start', chars: 10 }), finish = () => s.call({ op: 'finish', ticket: st.ticket, ok: false });
+    assert.equal((await turnOf(s, st.ticket)).status, 200);
+    act = async () => { if (how === 'late') s.clock.t += 40 * 60000; else if (how === 'finish') await finish(); else { stop = how === 'stop'; res.emit('close'); } };
+    const r = await s.call({ op: 'turn', ticket: st.ticket, prompt: 'x', schema: SCHEMA }, { res: x => { res = x; } });
+    stop = false;
+    assert.equal(r.error.code, code, how);
+    assert.deepEqual(c.calls, ['ok'], how);
+    // 세는 부르기도 그 자리에서 멈춘다(만료는 실제 시계로 멈추므로 여기서는 보지 않는다)
+    if (how !== 'late') assert.equal(heard, true, how);
+    const t = usage(s).open ?? usage(s).shut.at(-1);
+    assert.equal(t.spent, 200, how);
+    if (fails !== null) assert.deepEqual([t.fails, t.live], [fails, []], how);
+    assert.equal((await finish()).counted, kept, how);
+  }
+});
+
+test('쓴 양의 셈: 앱이 끊거나 시간이 다 된 차례는 잡아 둔 만큼 남고, 공급자가 오류로 돌려보낸 차례는 남지 않는다', async () => {
+  const hold = Math.ceil((2 + 16000 * 5) * 2.25);
+  const spentAfter = async (step, options = {}) => {
+    let res;
+    const s = setup({ fetchImpl: keyed([step], () => { if (options.close) res.emit('close'); }).fetchImpl, limits: options.limits });
+    const st = await s.call({ op: 'start', chars: 10 });
+    await s.call({ op: 'turn', ticket: st.ticket, prompt: 'x', schema: SCHEMA }, { res: r => { res = r; } });
+    return usage(s).open.spent;
+  };
+  assert.equal(await spentAfter('ok'), 200);
+  assert.equal(await spentAfter('hang', { close: true }), hold);
+  assert.equal(await spentAfter('hang', { limits: { turnMs: 30 } }), hold);
+  // 답은 왔지만 쓴 양을 읽을 수 없다
+  for (const step of ['badjson', 'max', 'nousage']) assert.equal(await spentAfter(step), hold, step);
+  // 이어받기를 붙인 답에 시도 기록이 없으면 어느 모델이 답했는지 모른다. 붙이지 않은 답은 맨 위 usage가 전부다
+  assert.equal(await spentAfter('norecord'), hold);
+  assert.equal(await spentAfter('norecord', { limits: { ticketTokens: 40000 } }), 200);
+  // 답을 기다리다 끊겼거나, 오류를 공급자가 냈는지 알 수 없거나, 처리하다 시간이 다 됐으면 공급자가 이미 답을 만들었을 수 있다
+  for (const step of ['net', { net: 'UND_ERR_SOCKET' }, 500, { status: 502 }, { status: 504, type: 'timeout_error' }, { status: 500, type: 'timeout_error' }]) assert.equal(await spentAfter(step), hold, JSON.stringify(step));
+  // 요청이 나가지 못했거나 공급자가 오류로 돌려보냈다
+  for (const step of [400, 413, { status: 500, type: 'api_error' }, { status: 529, type: 'overloaded_error' }, { status: 429, type: 'rate_limit_error' }, CREDIT, { net: 'ECONNREFUSED' }, { net: 'ENOTFOUND' }, { net: 'UND_ERR_CONNECT_TIMEOUT' }]) assert.equal(await spentAfter(step), 0, JSON.stringify(step));
+});
+
+test('쓴 양의 셈: 이어받기를 붙인 차례는 시도 기록을 모두 세고, 답을 쓰기 전의 거절은 값이 나가는 갈래만 센다', () => {
+  const text = [{ type: 'text', text: '{}' }], run = (type, input_tokens, output_tokens) => ({ type, input_tokens, output_tokens });
+  const handed = category => [{ type: 'fallback', trigger: { type: 'refusal', category } }, ...text];
+  const first = run('message', 1000, 0), second = run('fallback_message', 1000, 100);
+  // 맨 위 usage는 마지막 시도(답한 시도)의 것이다
+  const used = (iterations, data = {}, relay = true) => usedTokens({ stop_reason: 'end_turn', content: text, ...data, usage: { ...iterations?.at?.(-1), iterations } }, relay);
+  const refused = stop_details => ({ stop_reason: 'refusal', stop_details, content: [] });
+  assert.equal(used([run('message', 1000, 100)]), 1500);
+  // 보안 회사의 계획서: 첫 모델이 답을 쓰기 전에 거절한 것은 값이 나가지 않는다. 생물 갈래는 읽은 값이 나간다
+  assert.equal(used([first, second], { content: handed('cyber') }), 1875);
+  assert.equal(used([first, second], { content: handed('bio') }), 2875);
+  // 쓰다가 거절한 것은 어느 갈래든 쓴 만큼 센다
+  assert.equal(used([run('message', 1000, 10), second], { content: handed('cyber') }), 2925);
+  // 거절이 이어지는 동안은 다음 모델로 바로 간다(fallback 조각 없이 시도 하나)
+  assert.equal(used([second]), 1875);
+  // 이어받을 모델이 없어 거절로 끝난 차례, 다음 모델로 바로 갔다가 거절된 차례
+  assert.deepEqual(['cyber', 'frontier_llm'].map(category => used([first], refused({ category }))), [0, 1000]);
+  assert.deepEqual(['cyber', 'bio'].map(category => used([run('fallback_message', 1000, 0)], refused({ category }))), [0, 1250]);
+  // 두 모델이 모두 거절한 차례: 마지막 거절의 갈래는 stop_details에, 앞 거절의 갈래는 fallback 조각에 있다. 조각이 없으면 앞 거절은 읽은 만큼 센다
+  const both = [first, run('fallback_message', 1000, 0)];
+  assert.equal(used(both, { ...refused({ category: 'cyber' }), content: handed('bio').slice(0, 1) }), 1000);
+  assert.equal(used(both, { ...refused({ category: 'bio' }), content: handed('cyber').slice(0, 1) }), 1250);
+  assert.equal(used(both, refused({ category: 'cyber' })), 1000);
+  // 값이 나가지 않는 갈래는 넷이다(갈래 이름이 null인 것도). 갈래가 빠졌거나 처음 보는 갈래면 읽은 만큼 센다
+  const took = trigger => used([first, second], { content: [{ type: 'fallback', trigger }, ...text] });
+  for (const category of [null, 'cyber', 'cryptanalysis', 'general_harms']) assert.deepEqual([used([first], refused({ category })), took({ category })], [0, 1875], String(category));
+  for (const why of [undefined, null, {}, { category: 'new_area' }]) assert.deepEqual([used([first], refused(why)), took(why)], [1000, 2875], JSON.stringify(why));
+  // 시도 기록이 없거나, 이어받은 답인데 두 모델 가운데 한쪽이라도 기록이 빠졌으면 쓴 양을 알 수 없다. 맨 위 usage로 대신하지 않는다
+  const top = { input_tokens: 1000, output_tokens: 100 };
+  for (const iterations of [undefined, null, [], {}]) for (const content of [text, handed('bio')]) assert.equal(usedTokens({ stop_reason: 'end_turn', content, usage: { ...top, iterations } }, true), null, JSON.stringify(iterations));
+  for (const iterations of [[first], [second], [first, first], [second, first]]) assert.equal(used(iterations, { content: handed('bio') }), null, JSON.stringify(iterations));
+  for (const broken of [{ type: 'message' }, null, { ...second, output_tokens: -1 }, { ...second, input_tokens: '1000' }]) assert.equal(used([first, broken]), null, JSON.stringify(broken));
+  // 다른 모델로 바로 간 답은 시도의 종류로만 알 수 있다. 종류가 빠졌거나 처음 보는 종류면 몇 배로 셀지 모른다
+  for (const type of [undefined, null, 'other', 'constructor']) assert.equal(used([{ ...second, type }]), null, String(type));
+  // 이어받기를 붙이지 않은 차례는 맨 위 usage가 전부다
+  const alone = data => usedTokens({ stop_reason: 'end_turn', content: text, usage: top, ...data }, false);
+  assert.equal(alone(), 1500);
+  assert.equal(alone({ stop_reason: 'max_tokens', content: [], usage: { input_tokens: 1000, output_tokens: 0 } }), 1000);
+  assert.deepEqual(['cyber', 'bio', 'new_area'].map(category => alone({ ...refused({ category }), usage: { input_tokens: 1000, output_tokens: 0 } })), [0, 1000, 1000]);
+  for (const relay of [true, false]) for (const data of [null, {}, { usage: null }, { usage: {} }, { usage: { input_tokens: 10 } }]) assert.equal(usedTokens(data, relay), null);
+});
+
+test('쓴 양의 셈: 시도 기록에서 칸 하나가 빠지거나 모르는 값이어도 실제로 쓴 양보다 적게 세지 않는다', () => {
+  const text = { type: 'text', text: '{}' }, first = (n = 0) => ({ type: 'message', input_tokens: 1000, output_tokens: n }), next = (n = 0) => ({ type: 'fallback_message', input_tokens: 1000, output_tokens: n });
+  const handed = category => ({ type: 'fallback', trigger: { type: 'refusal', category } }), answer = (iterations, ...content) => ({ stop_reason: 'end_turn', content: [...content, text], usage: { iterations } });
+  const refused = (category, iterations, ...content) => ({ stop_reason: 'refusal', stop_details: { type: 'refusal', category }, content, usage: { iterations } });
+  // 공급자가 낼 수 있는 답 모두와 실제로 쓴 양: 혼자 답함, 다른 모델로 바로 감, 이어받아 답함, 쓰다가 거절해 이어받음, 거절로 끝남 셋
+  const answers = [[answer([first(100)]), 1500], [answer([next(100)]), 1875], [answer([first(10), next(100)], handed('cyber')), 2925],
+    ...[['cyber', 0], ['bio', 1]].flatMap(([why, paid]) => [[answer([first(), next(100)], handed(why)), 1875 + 1000 * paid],
+      [refused(why, [first()]), 1000 * paid], [refused(why, [next()]), 1250 * paid], [refused(why, [first(), next()], handed(why)), 2250 * paid]])];
+  // 답의 모든 칸을 하나씩 빼거나 모르는 값으로 바꾼다
+  const spots = (x, at = []) => (x && typeof x === 'object' ? Object.keys(x).flatMap(k => [[...at, k], ...spots(x[k], [...at, k])]) : []);
+  let seen = 0;
+  for (const [data, real] of answers) {
+    assert.equal(usedTokens(data, true), real, JSON.stringify(data));
+    for (const at of spots(data)) for (const how of ['빠짐', '모르는 값']) {
+      const copy = structuredClone(data), key = at.at(-1), box = at.slice(0, -1).reduce((o, k) => o[k], copy);
+      if (how === '모르는 값') box[key] = 'other'; else if (Array.isArray(box)) box.splice(Number(key), 1); else delete box[key];
+      const got = usedTokens(copy, true);
+      seen += 1;
+      assert.ok(got === null || got >= real, `${at.join('.')} ${how}: ${got} < ${real} ${JSON.stringify(data)}`);
+    }
+  }
+  assert.ok(seen > 200, String(seen));
+});
+
+test('첫 답 전에 끊는 표를 되풀이해도 계정 하나가 하루 몫을 넘겨 쓰지 못하고, 하루가 지나면 다시 열린다', async () => {
+  let res;
+  const s = setup({ fetchImpl: keyed(Array(40).fill('hang'), () => res.emit('close')).fetchImpl });
+  let opened = 0, r;
+  for (;;) {
+    r = await s.call({ op: 'start', chars: 10 });
+    if (r.status !== 200) break;
+    opened++;
+    while ((await s.call({ op: 'turn', ticket: r.ticket, prompt: '가'.repeat(60000), schema: SCHEMA }, { res: x => { res = x; } })).status === 502);
+    assert.equal((await s.call({ op: 'finish', ticket: r.ticket, ok: false })).counted, false);
+  }
+  assert.equal(r.status, 429);
+  assert.equal(r.error.code, 'DAILY_LIMIT');
+  assert.equal(opened, 3);
+  assert.ok(usage(s).shut.reduce((n, x) => n + x.spent, 0) <= SOLIO_BIZPLAN_LIMITS.dayTokens);
   assert.deepEqual((await s.call({ op: 'status' })).free, { limit: 3, used: 0, left: 3 });
-  assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: PLAN, schema: SCHEMA })).status, 200);
-  assert.equal(usage(s).open.fails, 1, '끝을 적지 못한 차례는 서버 쪽 실패로 센다');
-  assert.equal((await s.call({ op: 'turn', ticket: st.ticket, prompt: PLAN, schema: SCHEMA })).status, 502);
+  // 표는 연 뒤 40분까지 쓸 수 있어, 하루에 40분이 더 지나야 그 표가 쓴 양이 하루 몫에서 빠진다
+  s.clock.t += 86400000 + 40 * 60000 - 1000;
+  assert.equal((await s.call({ op: 'start', chars: 10 })).error.code, 'DAILY_LIMIT');
+  s.clock.t += 2000;
+  assert.equal((await s.call({ op: 'start', chars: 10 })).status, 200);
+});
+
+test('어느 24시간을 잘라 보아도 계정 하나가 쓴 양은 하루 선을 넘지 않는다: 표마다 늦게 쓰고 하루가 지나자마자 다시 여는 계정', async () => {
+  for (const [input_tokens, line] of [[100000, SOLIO_BIZPLAN_LIMITS.dayTokens], [Math.floor(100000 * UNDER), LINE.day]]) {
+    const spends = [], s = setup({ fetchImpl: async (url, init) => {
+      const usage = { input_tokens, output_tokens: JSON.parse(init.body).max_tokens };
+      spends.push([s.clock.t, usage.input_tokens + usage.output_tokens * 5]);
+      return { ok: true, status: 200, json: async () => ({ stop_reason: 'max_tokens', usage: usageFor(init, usage), content: [] }) };
+    }, read: () => 100000 });
+    // 10분마다 새 표를 열어 보고, 열리면 만료 직전까지 기다렸다가 쓸 수 있는 만큼 쓴다
+    for (let i = 0; i < 6 * 24 * 4; i++) {
+      const st = await s.call({ op: 'start', chars: 10 });
+      s.clock.t += 10 * 60000;
+      if (st.status !== 200) { assert.equal(st.error.code, 'DAILY_LIMIT'); continue; }
+      s.clock.t += 29 * 60000;
+      while (usage(s).open && !usage(s).open.short) await turnOf(s, st.ticket);
+    }
+    assert.ok(spends.length > 12);
+    for (const [from] of spends) assert.ok(spends.reduce((n, [at, x]) => n + (at >= from && at < from + 86400000 ? x : 0), 0) <= line);
+  }
+});
+
+test('쓴 양을 적지 않던 앞 판의 표는 하루 몫을 다 쓴 것으로 본다: 오늘 연 계정은 내일 열리고, 열린 채 넘어온 표는 되돌린다', async () => {
+  const clock = { t: Date.parse('2026-12-16T12:00:00Z') }, ago = h => new Date(clock.t - h * 3600000).toISOString();
+  const id = n => `0000000${n}-0000-4000-8000-000000000000`, old = n => ({ id: id(n), charged: false, broke: false, hurt: false, counted: false, done: true });
+  const open = { id: id(9), exp: clock.t + 1800000, boot: 'before', charged: true, failed: false, failMark: 0, down: false, answers: 2, fails: 0, turns: 2, chars: 60000, live: [] };
+  const start = async row => {
+    const store = memoryStore();
+    store.put('solioBizplanUsage', ALICE, { used: 0, refunds: 0, at: [], ...row });
+    return (await setup({ store, clock }).call({ op: 'start', chars: 10 })).status;
+  };
+  assert.equal(await start({ starts: [ago(1)], shut: [old(1)] }), 429);
+  assert.equal(await start({ starts: [ago(24.6)], shut: [old(1)] }), 429);
+  assert.equal(await start({ starts: [ago(26), ago(25), ago(24.7)], shut: [old(1), old(2), old(3)] }), 200);
+  // 하루 몫에 표 하나의 몫이 통째로 남아 있어야 열린다
+  assert.equal(await start({ starts: [ago(2), ago(1)], shut: [{ ...old(1), spent: 420000 }, { ...old(2), spent: 420000 }] }), 200);
+  assert.equal(await start({ starts: [ago(2), ago(1)], shut: [{ ...old(1), spent: 420000 }, { ...old(2), spent: 420001 }] }), 429);
+  // 하루 안에 다른 표를 새 판에서 열었어도 앞 판의 표가 하루를 벗어나기 전에는 열리지 않는다
+  assert.equal(await start({ starts: [ago(5), ago(1)], shut: [old(1), { ...old(2), spent: 0 }] }), 429);
+  // 닫힌 표는 여덟 개만 남는다. 남아 있지 않은 표는 표 하나의 몫을 다 쓴 것으로 본다
+  assert.equal(await start({ starts: [ago(3), ago(2), ago(1)], shut: [] }), 429);
+  assert.equal(await start({ starts: [ago(2), ago(1)], shut: [] }), 200);
+  const store = memoryStore();
+  store.put('solioBizplanUsage', ALICE, { used: 1, refunds: 0, at: [ago(0.1)], starts: [ago(0.2)], open });
+  const api = scripted(['ok']), s = setup({ store, clock, fetchImpl: api.fetchImpl });
+  assert.equal((await turnOf(s, id(9))).error.code, 'PROVIDER');
+  assert.equal(api.calls.length, 0);
+  assert.deepEqual((await s.call({ op: 'finish', ticket: id(9), ok: false })).free, { limit: 3, used: 0, left: 3 });
+  assert.equal((await s.call({ op: 'start', chars: 10 })).error.code, 'DAILY_LIMIT');
+});
+
+test('예약이나 몫 잡기를 적지 못하면 공급자를 부르지 않고, 정산을 적지 못하면 답을 주지 않으며(서버 쪽 실패), 되돌림을 적지 못하면 같은 표로 다시 닫는다', async () => {
+  const c = counted([2000], ['ok', 'ok', 500]), store = memoryStore(), s = setup({ store, raw: c.raw });
+  const st = await s.call({ op: 'start', chars: PLAN.length });
+  // 첫 거래는 예약, 둘째는 몫 잡기, 셋째는 정산이다. 예약을 적지 못하면 세는 길도 부르지 않는다
+  for (const [nth, counts, asks, spent] of [[1, 0, 0, 0], [2, 1, 0, 0], [3, 2, 1, 0]]) {
+    store.breakIn = nth;
+    const r = await turnOf(s, st.ticket);
+    assert.deepEqual([r.status, r.value], [503, undefined], String(nth));
+    assert.deepEqual([c.tries.length, c.calls.length], [counts, asks], String(nth));
+    if (nth < 3) assert.equal(usage(s).open.spent, spent, String(nth));
+  }
+  assert.deepEqual((await s.call({ op: 'status' })).free, { limit: 3, used: 0, left: 3 });
+  // 정산을 적지 못한 차례는 잡아 둔 양을 쓴 채로 남는다
+  const held = Math.ceil((2000 * 1.025 + 16000 * 5) * 2.25);
+  assert.equal(usage(s).open.spent, held);
+  assert.equal((await turnOf(s, st.ticket)).status, 200);
+  assert.deepEqual([usage(s).open.fails, usage(s).open.spent], [2, held + 200], '끝을 적지 못한 두 차례는 서버 쪽 실패로 센다');
+  assert.equal((await turnOf(s, st.ticket)).status, 502);
   assert.deepEqual((await s.call({ op: 'status' })).free, { limit: 3, used: 1, left: 2 });
   store.breakIn = 1;
   const failed = await s.call({ op: 'finish', ticket: st.ticket, ok: false });
@@ -607,6 +1076,15 @@ test('서버가 다시 뜨면서 끊긴 차례와 표가 열린 사이의 재시
   const three = await two.call({ op: 'start', chars: 10 });
   assert.equal((await two.call({ op: 'turn', ticket: three.ticket, prompt: 'x', schema: SCHEMA })).status, 200);
   assert.equal((await two.call({ op: 'finish', ticket: three.ticket, ok: false })).counted, true);
+  // 두 차례가 함께 돌다 서버가 다시 떴으면 둘 다 실패로 센다
+  const res = [], pair = setup({ store, clock, fetchImpl: scripted(['hang', 'hang']).fetchImpl }), t4 = await pair.call({ op: 'start', chars: 10 });
+  const both = [0, 1].map(i => pair.call({ op: 'turn', ticket: t4.ticket, prompt: 'x', schema: SCHEMA }, { res: r => { res[i] = r; } }));
+  await new Promise(r => setImmediate(r));
+  const next = setup({ store, clock });
+  assert.equal((await next.call({ op: 'turn', ticket: t4.ticket, prompt: 'x', schema: SCHEMA })).status, 200);
+  assert.deepEqual([usage(next).open.fails, usage(next).open.answers, usage(next).open.live], [2, 1, []]);
+  for (const r of res) r.emit('close');
+  assert.deepEqual((await Promise.all(both)).map(r => r.error.code), ['TICKET_GONE', 'TICKET_GONE']);
 });
 
 test('표 만료: 만료 뒤에 온 답은 돌려주지도 세지도 않고, 만료 시각에 공급자 부르기를 멈추며, finish는 처음 결과를 돌려준다(검수 -c GA5)', async () => {
@@ -739,7 +1217,7 @@ test('실제 회사 서버: 로그인 없는 부르기는 401, 로그인한 PC �
     platformUrl: origin + '/platform/', schedule: false, workNotificationsEnabled: false, deviceNotificationsEnabled: false, synkIdentityConfig: null, teachingConfig: null,
     synkCustomerIdentityConfig: config, synkCustomerIdentityFetch: identityFetch, synkEntryIdentityFetch: identityFetch, synkCustomerIdentityNow: () => stamp,
     messengerIdentityLinks: [], messengerDriveStorage: { active: async () => null, status: async () => ({ provider: 'local' }) },
-    solioBizplanEnv: KEY, solioBizplanFetch: api.fetchImpl, clock: () => new Date(stamp).toISOString() });
+    solioBizplanEnv: KEY, solioBizplanFetch: counting(api.fetchImpl), clock: () => new Date(stamp).toISOString() });
   const address = await app.start(), base = `http://127.0.0.1:${address.port}`;
   const post = async (input, bearer) => {
     const r = await originalFetch(base + SOLIO_BIZPLAN_REVIEW_PATH, { method: 'POST', signal: AbortSignal.timeout(6000),
