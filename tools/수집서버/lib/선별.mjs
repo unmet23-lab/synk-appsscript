@@ -41,6 +41,25 @@ function 알림(선별, code, detail, now) {
   if (선별.alerts.length > 20) 선별.alerts.splice(0, 선별.alerts.length - 20);
 }
 
+// 대기 총수가 줄지 않아도 개별 카드의 실제 대기 시간을 본다. 재묶음 때도 pending 시각은 유지된다.
+export function 판정지연확인(선별, now, cards) {
+  let delayed = false, urgent = false;
+  for (const c of cards) {
+    if (c.decision || c.screen?.status !== 'pending') continue;
+    const waited = now - Date.parse(c.screen.at);
+    if (waited >= 시간 / 2) delayed = true;
+    if (waited >= 시간 / 4 && c.section === 'contest' && 판정.임박일(c, now)) urgent = true;
+  }
+  // 감시는 같은 코드와 시각을 한 번만 보낸다. 대기가 풀려야 다음 장애를 새로 잡는다.
+  const code = 'JUDGE_DELAYED';
+  const last = 선별.alerts?.find(a => a.code === code);
+  if (!delayed && !urgent) {
+    if (last) 선별.alerts = 선별.alerts.filter(a => a.code !== code);
+    return;
+  }
+  if (!last) 알림(선별, code, urgent ? '마감 임박 공고가 15분 이상 선별을 기다리고 있어요.' : '30분 이상 선별을 기다린 자료가 있어요.', now);
+}
+
 /**
  * 원문을 raw/<날짜>/<누가>/<일>-<HHMM>.json에 둔다(2MB, 고치지 않는다 — 같은 이름에 다른 원문이 있으면 -2, -3).
  * 같은 원문이 이미 있으면 그 파일을 그대로 둔다(처리 표를 적기 전에 멈춘 뒤 다시 처리해도 -2가 생기지 않게).
@@ -213,6 +232,7 @@ function 판정받기(뿌리, ans, stores, aliases, now) {
   if (ans.status === 'ok' && batch) {
     const 제목 = new Map([...(batch.live || []), ...batch.cards].map((c) => [c.id, c.title]));
     const 답들 = 판정.판정답맞추기(ans, batch);
+    const 담당 = ['Grok', 'Muse'].includes(ans.model) ? ans.model : 'GPT';
     const 출처 = new Map((Array.isArray(ans.results) ? ans.results : []).filter(r => r?.by === 'L0' || r?.by === 'L1').map(r => [r.id, r.by]));
     const 가리킴 = new Map(답들.map((r) => [r.id, r.dupOf]));
     // 이번 묶음의 다른 카드를 가리킨 답은 그 카드의 답 뒤에 본다 — 그 카드가 「안 씀」 카드와 같아 걸러지면 함께 거른다(여럿이 이어져도 끝에서부터).
@@ -225,13 +245,13 @@ function 판정받기(뿌리, ans, stores, aliases, now) {
       // 같은 공고로 본 카드가 사람이 「안 씀」으로 고른 카드면 이 카드도 거른다 — 제목 표기만 달리 다시 들어온 공고를 또 추천하지 않는다.
       const 안쓴 = 안쓴카드(cards, aliases, r.dupOf);
       if (안쓴 && 안쓴 !== card) {
-        card.screen = { status: 'filtered', reason: 한줄(`앞서 「안 씀」으로 고르신 공고와 같아 보여요: 「${안쓴.title}」`, 200), by: 출처.get(r.id) || 'GPT', at: iso(now) };
+        card.screen = { status: 'filtered', reason: 한줄(`앞서 「안 씀」으로 고르신 공고와 같아 보여요: 「${안쓴.title}」`, 200), by: 출처.get(r.id) || 담당, at: iso(now) };
         card.rejectedLike = 안쓴.id;
       } else {
         delete card.rejectedLike;
         const 같은 = r.dupOf ? ` (같은 공고로 보이는 카드: ${제목.get(r.dupOf) || r.dupOf})` : '';
         const 이유 = 출처.has(r.id) ? r.reason.replace(/^L[01]:\s*/, '') : r.reason;
-        card.screen = { status: r.verdict === 'pass' ? 'pass' : 'filtered', reason: 한줄((이유 || (r.verdict === 'pass' ? '조건에 맞아요.' : '조건에 맞지 않아요.')) + 같은, 200), by: 출처.get(r.id) || 'GPT', at: iso(now) };
+        card.screen = { status: r.verdict === 'pass' ? 'pass' : 'filtered', reason: 한줄((이유 || (r.verdict === 'pass' ? '조건에 맞아요.' : '조건에 맞지 않아요.')) + 같은, 200), by: 출처.get(r.id) || 담당, at: iso(now) };
       }
       card.judgedSha = card.contentSha;
       card.batch = null;
@@ -427,7 +447,8 @@ export async function 선별돌리기(옵션 = {}) {
     if (!보낼.length || !남은묶음자리) continue;
     const 예 = 잘못거른예(뿌리, 칸);
     const 기준 = 조건표(칸);
-    보낼.sort((a, b) => a.firstSeenAt.localeCompare(b.firstSeenAt));
+    const 차례 = (c) => (칸 === 'contest' && 판정.임박일(c, now)) || '9999-12-31';
+    보낼.sort((a, b) => 차례(a).localeCompare(차례(b)) || a.firstSeenAt.localeCompare(b.firstSeenAt));
     for (let i = 0; i < 보낼.length && 남은묶음자리 > 0; i += 판정.묶음크기, 남은묶음자리 -= 1) {
       const 이번 = 보낼.slice(i, i + 판정.묶음크기);
       const 이번id = new Set(이번.map((c) => c.id));
@@ -494,6 +515,7 @@ export async function 선별돌리기(옵션 = {}) {
   선별.processed = 선별.processed.filter((x) => !다시[x]);
   선별.lastRunAt = iso(now);
   선별.pendingJudge = 판정대기수;
+  판정지연확인(선별, now, Object.values(stores).flatMap(cards => Object.values(cards)));
   원자쓰기(곳.screen, 선별);
   for (const f of 지울것) { try { fs.rmSync(f, { force: true }); } catch { /* 지우지 못하면 processed 표로 다시 읽지 않는다 */ } }
   for (const b of 지울묶음) 판정.묶음지우기(뿌리, b);

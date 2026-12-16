@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  코드자리, 기본뿌리, 설정읽기, 줄들, 원자쓰기, 너그럽게읽기, 표시하기, 무작위, sha256, 폴더, 살아있나,
+  코드자리, 기본뿌리, 설정읽기, 줄들, 원자쓰기, 읽기JSON, 너그럽게읽기, 표시하기, 무작위, sha256, 폴더, 살아있나,
   iso, 서울날, 서울때, 회차표, 서울에서, 분, 시간, 하루,
 } from './바탕.mjs';
 import { 목록읽기, 최근회차, 회차들 } from './목록.mjs';
@@ -34,6 +34,7 @@ import * as muse from './부르기muse.mjs';
 import * as agy from './부르기agy.mjs';
 import * as 문서 from './문서읽기.mjs';
 import * as 판정 from './판정.mjs';
+import * as 예비 from './예비판정.mjs';
 
 export const 원문꼴 = 'synk-collect-raw/v1';
 const 늦음한도 = 12 * 시간;
@@ -97,7 +98,7 @@ function 기록(s, e) {
 }
 
 function 알림(s, code, detail, now) {
-  const 같은 = s.alerts.find((a) => a.code === code && a.detail === detail);
+  const 같은 = s.alerts.findLast((a) => a.code === code && a.detail === detail);
   if (같은 && now - Date.parse(같은.at) < 6 * 시간) return;
   s.alerts.push({ code, at: iso(now), detail: String(detail).slice(0, 200) });
   if (s.alerts.length > 10) s.alerts.splice(0, s.alerts.length - 10);
@@ -228,7 +229,7 @@ function 몫적기(s, 고름, now) {
       const 앞 = s.quota.accounts[b.이름] || {};
       const 새실패 = (앞.readFails || 0) + 1;
       s.quota.accounts[b.이름] = { ...앞, readFails: 새실패, lastReadFailAt: iso(now) };
-      if (새실패 >= 3) 반복실패계정.push(b.이름);
+      if (새실패 === 3) 반복실패계정.push(b.이름);
       continue;
     }
     if (!b.몫) continue;
@@ -327,6 +328,7 @@ async function gpt수집(ctx, s, { job, slot }) {
     }
     if (고름.읽기실패수 > 0) {
       쉬기(s, now);
+      s.judge.checkFirst = true;
       const 반복실패 = (고름.본 || []).some((b) => b.읽기실패 && (s.quota.accounts[b.이름]?.readFails || 0) >= 3);
       if (!반복실패) 알림(s, 'QUOTA_READ_FAILED', 'GPT 계정 몫을 읽지 못해 안전을 위해 이번 회차는 실행하지 않았다', now);
       상태쓰기(ctx.뿌리, ctx.줄, s);
@@ -380,7 +382,19 @@ function 다음묶음(ctx, s, now) {
   if (s.judge.failedAt && now - Date.parse(s.judge.failedAt) < 다시때) return null;
   const 기다림 = 판정.기다리는묶음(ctx.뿌리);
   s.judge.answered = s.judge.answered.filter((id) => 기다림.includes(id)).slice(-200);
-  return 기다림.find((id) => !s.judge.answered.includes(id)) || null;
+  return 판정.우선묶음(ctx.뿌리, 기다림.filter(id => !s.judge.answered.includes(id)), now);
+}
+
+const 다른줄 = ctx => lane => 상태읽기(ctx.뿌리, lane);
+
+function 예비요청(ctx, s, batch, now, code, 확정) {
+  const 보냄 = 예비.맡기기(s, batch, now, 다른줄(ctx), [], 확정);
+  if (!보냄) {
+    s.judge.failedAt = iso(now);
+    알림(s, 'JUDGE_UNAVAILABLE', '선별을 맡을 수 있는 구독이 없어 30분 뒤에 다시 시도합니다.', now);
+  }
+  상태쓰기(ctx.뿌리, ctx.줄, s);
+  return { 한일: 'judge-wait', batchId: batch.batchId, code, ...(보냄 && { provider: s.judge.request.lane }) };
 }
 
 async function gpt판정(ctx, s, batchId) {
@@ -418,6 +432,7 @@ async function gpt판정(ctx, s, batchId) {
     상태쓰기(ctx.뿌리, ctx.줄, s);
     return { 한일: 'stopped', code: 'CONFIG_INVALID' };
   }
+  if (s.state === 'stopped' && s.stopReason === 'LOGIN_EXPIRED') return 예비요청(ctx, s, batch, ctx.지금(), s.stopReason, 선.results);
   const 고름 = await 계정찾기(ctx, s, gpt.문턱.판정);
   let now = ctx.지금();
   if (!고름.계정) {
@@ -426,16 +441,12 @@ async function gpt판정(ctx, s, batchId) {
       return { 한일: 'judge-not-run', batchId, code: 'NO_TIME' };
     }
     if (고름.읽기실패수 > 0) {
-      s.judge.failedAt = iso(now);
       const 반복실패 = (고름.본 || []).some((b) => b.읽기실패 && (s.quota.accounts[b.이름]?.readFails || 0) >= 3);
       if (!반복실패) 알림(s, 'QUOTA_READ_FAILED', 'GPT 계정 몫을 읽지 못해 안전을 위해 이번 판정은 실행하지 않았다', now);
-      상태쓰기(ctx.뿌리, ctx.줄, s);
-      return { 한일: 'judge-wait', batchId, code: 'QUOTA_READ_FAILED' };
+      return 예비요청(ctx, s, batch, now, 'QUOTA_READ_FAILED', 선.results);
     }
-    s.judge.failedAt = iso(now);
-    if (!고름.로그인수 && s.state !== 'stopped') 계정없음(s, 고름, now);
-    상태쓰기(ctx.뿌리, ctx.줄, s);
-    return { 한일: 'judge-wait', batchId };
+    if (!고름.로그인수) 계정없음(s, 고름, now);
+    return 예비요청(ctx, s, batch, now, 고름.로그인수 ? 'QUOTA' : 'LOGIN_EXPIRED', 선.results);
   }
   const 쉬던 = s.state === 'stopped' ? { stopReason: s.stopReason, resumeAt: s.resumeAt, since: s.since } : null;
   const 시작 = now;
@@ -456,6 +467,15 @@ async function gpt판정(ctx, s, batchId) {
   const status = 결과.됨 && !빈답 ? 'ok' : 'failed';
   const results = status === 'ok' ? [...선.results, ...답들] : [];
   const code = 빈답 ? 'BAD_OUTPUT' : 결과.됨 ? null : 결과.code;
+  if (!결과.시간모자람 && ['QUOTA', 'LOGIN_EXPIRED', 'MODEL_UNAVAILABLE', 'CLI_FAILED', 'TIMEOUT'].includes(code)) {
+    s.judge.history.push({ batchId, at: iso(now), result: 'failed', code, account: 계정, cards: batch.cards.length, judged: 0 });
+    s.judge.history = s.judge.history.slice(-20);
+    // 수집을 잠시 쉬는 중에도 마지막 로그인이 풀렸다면 시간이 지나도 회복되지 않는다.
+    if (code === 'LOGIN_EXPIRED' && 결과.남은계정?.로그인수 === 0) 계정없음(s, 결과.남은계정, now);
+    else if (쉬던) Object.assign(s, 쉬던, { state: 'stopped', job: null, pid: null, paused: null });
+    else 쉬기(s, now);
+    return 예비요청(ctx, s, batch, now, code, 선.results);
+  }
   const body = { schema: 판정.답꼴, batchId, section: batch.section, status, code, model: gpt.GPT모델, account: 계정, finishedAt: iso(now), results };
   원자쓰기(path.join(폴더(path.join(ctx.뿌리, 'inbox', ctx.줄)), `judge-${batchId}-${무작위(4)}.json`), body, { 표: ctx.줄 });
   if (status === 'ok') { s.judge.answered.push(batchId); s.judge.failedAt = null; } else s.judge.failedAt = iso(now);
@@ -463,8 +483,6 @@ async function gpt판정(ctx, s, batchId) {
     ...(선.reason && { fallback: 선.reason }), ...(선.results.length && { prechecked: 선.results.length }) });
   if (s.judge.history.length > 20) s.judge.history.splice(0, s.judge.history.length - 20);
   if (쉬던) { s.state = 'stopped'; s.stopReason = 쉬던.stopReason; s.resumeAt = 쉬던.resumeAt; s.since = 쉬던.since; s.job = null; s.pid = null; s.paused = null; }
-  // 시간이 모자라 다음 계정을 부르지 않았으면 로그인된 계정이 남았을 수 있으니 멈추지 않는다(30분 뒤 다시 판정하며 계정을 고른다).
-  else if (code === 'LOGIN_EXPIRED' && !결과.시간모자람 && !(결과.남은계정?.로그인수)) 계정없음(s, 결과.남은계정 || { 로그인수: 0 }, now);
   else 쉬기(s, now);
   상태쓰기(ctx.뿌리, ctx.줄, s);
   표시하기(ctx.뿌리, now);
@@ -473,17 +491,99 @@ async function gpt판정(ctx, s, batchId) {
 
 async function gpt줄(ctx, s) {
   const now = ctx.지금();
+  if (s.judge.request && !gpt계정들(ctx.설정).length) {
+    delete s.judge.request;
+    멈추기(s, 'CONFIG_INVALID', now);
+    알림(s, 'CONFIG_INVALID', '예비 판정 중 GPT 수집 계정 설정이 유효하지 않아 요청을 취소했습니다.', now);
+  }
+  if (s.judge.request) {
+    const 수신 = 예비.수신(s, ctx.뿌리, now, 다른줄(ctx));
+    if (수신.status === 'ok') {
+      const { batch: { batchId, section }, rows: results, lane } = 수신;
+      const model = lane === 'muse' ? 'Muse' : 'Grok';
+      const body = { schema: 판정.답꼴, batchId, section, status: 'ok', code: null, model, account: null, finishedAt: iso(now), results };
+      원자쓰기(path.join(폴더(path.join(ctx.뿌리, 'inbox', 'gpt')), `judge-${batchId}-${무작위(4)}.json`), body, { 표: 'gpt' });
+      s.judge.answered.push(batchId);
+      s.judge.failedAt = null;
+      s.judge.history.push({ batchId, at: iso(now), result: 'ok', code: null, model, account: null, cards: results.length, judged: results.length });
+      s.judge.history = s.judge.history.slice(-20);
+      상태쓰기(ctx.뿌리, ctx.줄, s);
+      표시하기(ctx.뿌리, now);
+      return { 한일: 'judged', batchId, result: 'ok', model, judged: results.length };
+    }
+    if (수신.status === 'failed') 알림(s, 'JUDGE_UNAVAILABLE', '대체 선별도 완료하지 못해 30분 뒤에 다시 시도합니다.', now);
+    상태쓰기(ctx.뿌리, ctx.줄, s);
+    if (수신.status === 'waiting') return { 한일: 'judge-wait', provider: s.judge.request.lane };
+  }
   const 일 = 때된일(ctx, s, now);
-  const 묶음 = 다음묶음(ctx, s, now);
+  const { batchId: 묶음, deadline } = 다음묶음(ctx, s, now) || {};
   if (s.state === 'stopped') {
-    if (s.stopReason === 'QUOTA' && 묶음) return gpt판정(ctx, s, 묶음);
+    if (['QUOTA', 'LOGIN_EXPIRED'].includes(s.stopReason) && 묶음) return gpt판정(ctx, s, 묶음);
     상태쓰기(ctx.뿌리, ctx.줄, s);
     return { 한일: 'stopped', code: s.stopReason };
   }
-  if (묶음 && !(일 && now - 일.slot > 판정먼저한도)) return gpt판정(ctx, s, 묶음);
+  // 이미 밀린 정규 수집 앞에는 긴급 묶음 하나만 끼운다. 수집 자체가 막히면 다음 깸에 판정을 먼저 본다.
+  const 밀림 = 일 && now - 일.slot > 판정먼저한도;
+  const 먼저 = s.judge.checkFirst || (deadline && !s.judge.urgentFirst);
+  delete s.judge.checkFirst;
+  if (묶음 && (!밀림 || 먼저)) {
+    s.judge.urgentFirst = Boolean(밀림);
+    return gpt판정(ctx, s, 묶음);
+  }
+  delete s.judge.urgentFirst;
   if (일) return gpt수집(ctx, s, 일);
   상태쓰기(ctx.뿌리, ctx.줄, s);
   return { 한일: 'none' };
+}
+
+// 원래 수집이 없을 때만, 자신에게 온 한 건을 자기 구독으로 처리한다. 로그인과 원문은 줄 사이에 복사하지 않는다.
+async function 예비응답(ctx, s, 설정) {
+  const q = gpt계정들(ctx.설정).length ? 다른줄(ctx)('gpt').judge.request : null;
+  const batch = 예비.의뢰확인(ctx, s, q);
+  if (!batch) {
+    상태쓰기(ctx.뿌리, ctx.줄, s);
+    return { 한일: 'none' };
+  }
+  const { batchId, nonce } = q;
+  const 시작 = ctx.지금();
+  Object.assign(s, { state: 'running', job: 'judge', slot: null, since: iso(시작), pid: process.pid });
+  상태쓰기(ctx.뿌리, ctx.줄, s);
+  let r;
+  try {
+    const 공통 = { 홈: ctx.홈, 지금: ctx.지금, 프롬프트: 예비.요청문(batch, 시작), 시간ms: 예비.호출한도 };
+    if (ctx.줄 === 'grok') {
+      const 부르기 = ctx.옵션.그록부르기 || grok.그록부르기;
+      r = await 부르기({ ...공통, bin: ctx.옵션.grokBin, 스키마: 읽기JSON(판정.판정스키마파일), 턴: 4, 판정용: true });
+      if (Number.isFinite(r.비용USD)) {
+        s.quota.billedUsd = Math.round(((s.quota.billedUsd || 0) + r.비용USD) * 1e4) / 1e4;
+        s.quota.at = iso(ctx.지금());
+      }
+    } else {
+      const a = await muse계정찾기(ctx, s, 설정);
+      if (!a.계정 || !a.몫) r = { 됨: false, code: 'QUOTA_UNAVAILABLE' };
+      else {
+        const 부르기 = ctx.옵션.무스부르기 || muse.무스부르기;
+        r = await 부르기({ ...공통, bin: ctx.옵션.museBin, 계정자리: a.자리, 스키마파일: 판정.판정스키마파일,
+          모델: 설정.model, 노력: 설정.effort, 걸음: Math.min(4, 설정.maxSteps), 판정용: true });
+        muse호출적기(s, a.계정, r, 설정, ctx.지금());
+      }
+    }
+  } catch { r = { 됨: false, code: 'CLI_FAILED' }; }
+  const now = ctx.지금();
+  const results = r.됨 && now <= q.until ? 예비.답검증(batch, r.답) : null;
+  const code = results ? null : r.code || (now > q.until ? 'TIMEOUT' : 'BAD_OUTPUT');
+  s.judge.reply = { nonce, batchId, at: iso(now), code, results };
+  쉬기(s, now);
+  if (!results) {
+    s.judge.holdUntil = now + 다시때;
+    // Muse의 한 계정 문제는 그 계정에만 남겨 다음 정규 수집이 다른 계정을 고르게 한다.
+    if (code === 'BILLING' || (ctx.줄 === 'grok' && ['LOGIN_EXPIRED', 'QUOTA'].includes(code))) {
+      멈추기(s, code, now, { resumeAt: code === 'QUOTA' ? now + 6 * 시간 : null });
+      알림(s, code, '예비 선별 중 구독을 쓸 수 없어 이 줄을 멈췄습니다.', now);
+    }
+  }
+  상태쓰기(ctx.뿌리, ctx.줄, s);
+  return { 한일: 'judge-reply', batchId, code, judged: results?.length || 0 };
 }
 
 /* ── grok 줄 ──────────────────────────────────────────────── */
@@ -491,6 +591,7 @@ async function gpt줄(ctx, s) {
 async function grok줄(ctx, s) {
   const 일 = 때된일(ctx, s, ctx.지금());
   if (s.state === 'stopped' || !일) {
+    if (s.state !== 'stopped') return 예비응답(ctx, s);
     상태쓰기(ctx.뿌리, ctx.줄, s);
     return s.state === 'stopped' ? { 한일: 'stopped', code: s.stopReason } : { 한일: 'none' };
   }
@@ -531,6 +632,18 @@ function muse몫적기(s, 계정, 몫, now) {
   s.quota.accounts[계정] = { ...s.quota.accounts[계정], windowUsedPct: 몫.windowUsedPct, weeklyUsedPct: 몫.weeklyUsedPct,
     windowResetsAt: iso또는(몫.windowResetsAt), weeklyResetsAt: iso또는(몫.weeklyResetsAt), at: iso(now) };
   s.quota.windowUsedPct = 몫.windowUsedPct; s.quota.weeklyUsedPct = 몫.weeklyUsedPct; s.quota.at = iso(now);
+}
+
+function muse호출적기(s, 계정, 결과, 값, now) {
+  if (결과.몫) muse몫적기(s, 계정, 결과.몫, now);
+  if (결과.code === 'QUOTA') {
+    s.quota.accounts[계정] = { ...s.quota.accounts[계정], until: muse.막힘풀림(결과.몫, 값.stopPct, now) ?? now + muse.모름쉼, blockedAt: now, at: iso(now) };
+  } else if (결과.code === 'LOGIN_EXPIRED') {
+    s.quota.accounts[계정] = { ...s.quota.accounts[계정], login: false, blockedAt: now, at: iso(now) };
+    알림(s, 'LOGIN_EXPIRED', `Muse ${계정} 계정 로그인이 풀렸다(같은 라벨로 다시 로그인하면 저절로 다시 쓴다)`, now);
+  } else if (결과.code === 'MODEL_UNAVAILABLE') {
+    알림(s, 'MODEL_UNAVAILABLE', `Muse ${계정} 계정으로 설정의 모델(${값.model})을 쓰지 못했다`, now);
+  }
 }
 
 /** muse 몫 읽기도 이번 깸 안에서만 한다(gpt 몫묻기와 같다). 1초도 남지 않았으면 읽지 않는다(null = 모름 → 그 계정을 쓴다). */
@@ -617,16 +730,9 @@ async function muse돌리기(ctx, s, { 고름, 프롬프트, 값, 시간ms }) {
       모델: 값.model, 노력: 값.effort, 걸음: 값.maxSteps, 시간ms: 이번ms, 지금: ctx.지금 });
     결과.한도ms = 이번ms;
     const now = ctx.지금();
-    if (결과.몫) muse몫적기(s, 계정, 결과.몫, now);
-    if (결과.code === 'QUOTA') {
-      s.quota.accounts[계정] = { ...s.quota.accounts[계정], until: muse.막힘풀림(결과.몫, 값.stopPct, now) ?? now + muse.모름쉼, blockedAt: now, at: iso(now) };
-    } else if (결과.code === 'LOGIN_EXPIRED') {
-      s.quota.accounts[계정] = { ...s.quota.accounts[계정], login: false, blockedAt: now, at: iso(now) };
-      알림(s, 'LOGIN_EXPIRED', `Muse ${계정} 계정 로그인이 풀렸다(같은 라벨로 다시 로그인하면 저절로 다시 쓴다)`, now);
-    } else if (결과.code === 'MODEL_UNAVAILABLE') {
-      모델막힘 = true;
-      알림(s, 'MODEL_UNAVAILABLE', `Muse ${계정} 계정으로 설정의 모델(${값.model})을 쓰지 못했다`, now);
-    } else break;
+    muse호출적기(s, 계정, 결과, 값, now);
+    if (!muse계정막힘.has(결과.code)) break;
+    if (결과.code === 'MODEL_UNAVAILABLE') 모델막힘 = true;
     상태쓰기(ctx.뿌리, ctx.줄, s); // 다음 계정을 부르다 systemd가 끊어도 막은 계정은 남는다
     const 다음 = await muse계정찾기(ctx, s, 값, 쓴계정);
     if (!다음.계정) { 결과.남은계정 = 다음; break; }
@@ -698,8 +804,7 @@ async function muse줄(ctx, s) {
     return { 한일: 'stopped', code: 'CONFIG_INVALID' };
   }
   if (!일) {
-    상태쓰기(ctx.뿌리, ctx.줄, s);
-    return { 한일: 'none' };
+    return 예비응답(ctx, s, 설정.값);
   }
   return muse수집(ctx, s, 일, 설정.값);
 }
@@ -1213,6 +1318,8 @@ export async function 줄돌리기(줄, 옵션 = {}) {
       }
     }
     s.judge.failedAt = null;
+    delete s.judge.request;
+    delete s.judge.holdUntil;
     알림(s, 'RESUMED', '사람이 줄을 다시 켰다', now);
     상태쓰기(뿌리, 줄, s);
     return { 한일: 'resumed' };

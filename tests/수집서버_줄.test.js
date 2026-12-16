@@ -1876,23 +1876,24 @@ test('docs 줄 agy(GB1): 09:00 agy가 35분 도는 동안에도 같은 프로세
   await p.agy돌리기();
   const 앞 = p.기록('gws').length;
   p.때('2026-12-03', '09:05');
-  const 도중상태 = [];
+  const 도중상태 = [], 타이머 = 가짜곁타이머();
   const 부르기 = async () => {
-    // 혼잡한 Windows에서도 가짜 gws 자식의 기동 속도로 곁읽기 횟수를 판정하지 않는다.
-    const 한도 = Date.now() + 5000;
-    for (let i = 0; i < 4; i += 1) {
-      await 쉼(80);
-      if (i === 3) {
-        while (p.기록('gws').length - 앞 < 3 && Date.now() < 한도) await 쉼(30);
-      }
-      p.더하기(9 * 60e3);
+    // 이전 읽기가 끝나 다음 알람을 건 뒤에만 시계를 넘긴다. 자식 프로세스 시작 속도와 무관하게 10분 간격 그대로 본다.
+    for (let i = 0; i < 3; i += 1) {
+      await 기다리기(() => 타이머.걸림.length === i + 1, '곁읽기가 다음 알람을 걸었다');
+      const 알람 = 타이머.걸림[i];
+      assert.equal(알람.ms, 10 * 60e3);
+      p.더하기(알람.ms);
+      알람.fn();
+      await 기다리기(() => 타이머.걸림.length === i + 2, '곁읽기를 마쳤다');
       도중상태.push(p.상태().state);
     }
+    p.더하기(6 * 60e3);
     return { 됨: true, code: null, 답: 빈답, 원문: JSON.stringify(빈답), 토큰: null, 걸린ms: 36 * 60e3 };
   };
-  assert.deepEqual(await p.agy돌리기({ agy부르기: 부르기, 문서간격ms: 30 }), { 한일: 'ran', job: 'contest-gemini', result: 'empty', code: null });
+  assert.deepEqual(await p.agy돌리기({ agy부르기: 부르기, 곁타이머: 타이머 }), { 한일: 'ran', job: 'contest-gemini', result: 'empty', code: null });
   const 읽음 = p.기록('gws').length - 앞;
-  assert.ok(읽음 >= 3, `agy 앞 한 번 + 도는 동안 곁읽기(${읽음}번)`);
+  assert.equal(읽음, 4, '시작할 때 한 번, 이후 10분마다 세 번 읽는다');
   assert.ok(도중상태.every((x) => x === 'running'), '곁읽기는 줄 상태(running)를 덮지 않는다');
   const s = p.상태();
   assert.deepEqual([s.state, s.job, s.slot, s.agy.state], ['idle', null, null, 'idle']);

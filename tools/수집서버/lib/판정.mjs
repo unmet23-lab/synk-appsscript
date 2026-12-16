@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { 코드자리, 원자쓰기, 무작위, 회차표, iso, 한줄, 읽기JSON, 폴더, 서울날 } from './바탕.mjs';
+import { 코드자리, 원자쓰기, 무작위, 회차표, iso, 한줄, 읽기JSON, 폴더, 서울날, 하루 } from './바탕.mjs';
 import { 가리기 } from './가리기.mjs';
 import { 공식근거인가, 전날, 마감인용 } from './거르기.mjs';
 import 판단연결 from '../../lib/판단모델연결.js';
@@ -83,6 +83,27 @@ export function 묶음지우기(뿌리, batchId) {
   const 파일 = 묶음파일(뿌리, batchId);
   if (!파일) return;
   try { fs.rmSync(파일, { force: true }); } catch { /* 이미 없음 */ }
+}
+
+// 기한은 순서에만 쓴다. 출처 검증 없이 카드를 마감 처리하지 않는다.
+export function 임박일(card, now) {
+  const d = card.deadline;
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return '';
+  return d >= 서울날(now) && d <= 서울날(now + 2 * 하루) ? d : '';
+}
+
+export function 우선묶음(뿌리, ids, now) {
+  let batchId = ids[0] || null, deadline = '';
+  for (const id of ids) {
+    if (!id.startsWith('contest-')) continue;
+    let batch;
+    try { batch = 묶음읽기(뿌리, id); } catch { continue; }
+    for (const card of batch.cards) {
+      const d = 임박일(card, now);
+      if (d && (!deadline || d < deadline)) { deadline = d; batchId = id; }
+    }
+  }
+  return { batchId, deadline };
 }
 
 /**

@@ -11,10 +11,11 @@ export const 그록턴 = 40;
 
 export const grok경로 = (bin, 홈) => bin || process.env.GROK_BIN || path.join(홈, '.grok', 'bin', 'grok');
 
-export function 인자({ 프롬프트파일, 작업폴더, 턴 = 그록턴, 스키마 }) {
+export function 인자({ 프롬프트파일, 작업폴더, 턴 = 그록턴, 스키마, 판정용 }) {
   const a = ['--no-auto-update', '--prompt-file', 프롬프트파일, '--output-format', 'json', '--cwd', 작업폴더,
     '--permission-mode', 'dontAsk', '--max-turns', String(턴), '--no-subagents'];
   for (const t of 막을도구) a.push('--deny', t);
+  if (판정용) a.push('--deny', 'WebSearch');
   if (스키마) a.push('--json-schema', typeof 스키마 === 'string' ? 스키마 : JSON.stringify(스키마));
   return a;
 }
@@ -113,7 +114,7 @@ export function 오류가르기(글) {
  * 한 번 부른다 → { 됨, code, 답, 원문, usage, 비용USD, 걸린ms }.
  * code: BILLING · QUOTA · LOGIN_EXPIRED · TIMEOUT · BAD_OUTPUT · NOT_INSTALLED · CLI_FAILED.
  */
-export async function 그록부르기({ bin, 홈, 프롬프트, 스키마, 시간ms, 턴 = 그록턴, 지금 = Date.now }) {
+export async function 그록부르기({ bin, 홈, 프롬프트, 스키마, 시간ms, 턴 = 그록턴, 지금 = Date.now, 판정용 = false }) {
   const 실행파일 = grok경로(bin, 홈);
   if (!fs.existsSync(실행파일)) return { 됨: false, code: 'NOT_INSTALLED' };
   const 작업폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-collect-grok-'));
@@ -122,7 +123,7 @@ export async function 그록부르기({ bin, 홈, 프롬프트, 스키마, 시�
   fs.writeFileSync(프롬프트파일, 프롬프트, 'utf8');
   const 시작 = 지금();
   try {
-    const r = await 실행(실행파일, 인자({ 프롬프트파일, 작업폴더, 턴, 스키마 }), { env: 환경(홈), cwd: 작업폴더, 시간ms, 출력한도: 8 * 1024 * 1024 });
+    const r = await 실행(실행파일, 인자({ 프롬프트파일, 작업폴더, 턴, 스키마, 판정용 }), { env: 환경(홈), cwd: 작업폴더, 시간ms, 출력한도: 8 * 1024 * 1024 });
     const 걸린ms = 지금() - 시작;
     if (r.끊김) return { 됨: false, code: 'TIMEOUT', 걸린ms };
     if (r.오류 === 'ENOENT') return { 됨: false, code: 'NOT_INSTALLED', 걸린ms };

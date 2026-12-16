@@ -77,12 +77,12 @@ export function 환경(홈, 자리) {
 }
 
 /** 머리 없는 exec 인자(12-04 실측 muse 1.4.25 꼴 그대로). 셸 없이 넘기므로 -c 값의 따옴표는 글자 그대로 간다. */
-export function 인자({ 모델, 노력, 걸음, 스키마파일, 지시문파일 }) {
+export function 인자({ 모델, 노력, 걸음, 스키마파일, 지시문파일, 판정용 }) {
   return ['exec', '--json', '--model', 모델, '--reasoning-effort', 노력, '--contributor-mode', 'off',
     '--no-session-log', '--no-foreign-personal-context',
     '--disable-shell', '--disable-write', '--disable-request-user-input', '--disable-reminders',
     '--approval-mode', 'never', '--approval-judge', 'off',
-    '-c', 도구묶음, '-c', 원격측정끔,
+    '-c', 판정용 ? 'run.toolset=[]' : 도구묶음, '-c', 원격측정끔,
     '--max-model-steps', String(걸음), '--output-schema', 스키마파일, '--prompt-file', 지시문파일];
 }
 
@@ -234,7 +234,7 @@ function 답읽기(글) {
  * 회차마다 빈 작업 폴더를 <HOME>/work/ 아래에 새로 만들어 cwd로 쓰고, 지시문은 cwd 밖의 다른 임시 폴더에 둔다. 둘 다 끝에 지운다.
  * 가르는 글은 CLI가 낸 것뿐이다: 끝 사건이 있으면 그 까닭, 없을 때만(로그인 없음 등은 JSONL 없이 끝난다) 표준 오류다.
  */
-export async function 무스부르기({ bin, 홈, 계정자리: 자리, 프롬프트, 스키마파일, 모델, 노력, 걸음, 시간ms, 지금 = Date.now }) {
+export async function 무스부르기({ bin, 홈, 계정자리: 자리, 프롬프트, 스키마파일, 모델, 노력, 걸음, 시간ms, 지금 = Date.now, 판정용 = false }) {
   const 실행파일 = muse경로(bin);
   if (!fs.existsSync(실행파일)) return { 됨: false, code: 'NOT_INSTALLED', 걸린ms: 0 };
   const 작업뿌리 = path.join(홈, 'work');
@@ -246,7 +246,7 @@ export async function 무스부르기({ bin, 홈, 계정자리: 자리, 프롬�
     지시곳 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-collect-muse-prompt-'));
     const 지시문파일 = path.join(지시곳, 'prompt.md');
     fs.writeFileSync(지시문파일, 프롬프트, { encoding: 'utf8', mode: 0o600 });
-    const r = await 실행(실행파일, 인자({ 모델, 노력, 걸음, 스키마파일, 지시문파일 }), { env: 환경(홈, 자리), cwd: 작업폴더, 시간ms, 출력한도 });
+    const r = await 실행(실행파일, 인자({ 모델, 노력, 걸음, 스키마파일, 지시문파일, 판정용 }), { env: 환경(홈, 자리), cwd: 작업폴더, 시간ms, 출력한도 });
     const 걸린ms = 지금() - 시작;
     const { 끝, usage } = 사건읽기(r.out);
     const 기록 = { 토큰: 토큰합(usage), 몫: 몫풀기(usage?.allowance), 걸린ms };
