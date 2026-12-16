@@ -265,8 +265,14 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     await clean(lost);
   });
 
-  test('말하기를 쓸 수 없어도(통로 없음, 옛 서버 판, 마이크 거절) 끝까지 가고 저장된다', { skip }, async () => {
-    for (const options of [{ speaking: false }, { speaking: { status: { linesVersions: undefined } } }, { mic: false }, { atlas: false }]) {
+  // 한 경로마다 새 브라우저 환경에서 끝까지 간다. 앞 경로의 대기 시간이 다음 시험의 제한에 포함되지 않게 한다.
+  for (const [name, options] of [
+    ['말하기 통로 없음', { speaking: false }],
+    ['옛 서버 판', { speaking: { status: { linesVersions: undefined } } }],
+    ['마이크 거절', { mic: false }],
+    ['학습 기록 통로 없음', { atlas: false }],
+  ]) {
+    test(name + ' 상태에서도 마지막까지 진행하고 저장한다', { skip }, async () => {
       const stage = await (await stageFor({ ...options, host: { scene: 2 } })).enter();
       await go(stage, { call: '언니' });
       await stage.waitFor((now) => now.gos.includes('road'));
@@ -275,8 +281,8 @@ describe('2화 재생기', { concurrency: 3 }, () => {
       assert.equal(state.done, true);
       if (!('atlas' in options)) assert.deepEqual(stage.takes, []);
       await clean(stage);
-    }
-  });
+    });
+  }
 
   test('받아쓰기가 하루 횟수로 막힌 채 마지막 세 줄을 지나도 2화의 오늘 기록이 나온다', { skip }, async () => {
     for (const limit of [0, 1]) {                             // 처음부터 다 쓴 날과, 마지막 장면 가운데에서 다 쓴 날
@@ -336,9 +342,9 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     await clean(stage);
   });
 
-  test('막힌 줄은 이번 판, 지난 기록, 목표 줄의 차례로 하나 고른다. 말끝 안내는 그 줄이 바라는 꼴로 가른다', { skip }, async () => {
-    const want = { ko: { plain: /친구에게는/u, polite: /'요'를 붙여 말해요/u, formal: /'-요'나 '-습니다'로 끝내요/u } }.ko;
-    for (const [scene, line, wrong, kind] of [[2, 's1e02-7', '응, 나도 낼 거예요. 같이 내요!', 'plain'], [2, 's1e02-4', '아니, 카페 동아리에 가입하러 왔어.', 'polite'], [4, 's1e02-9', '응, 앞으로 꼭 확인할게.', 'formal']]) {
+  const want = { plain: /친구에게는/u, polite: /'요'를 붙여 말해요/u, formal: /'-요'나 '-습니다'로 끝내요/u };
+  for (const [scene, line, wrong, kind] of [[2, 's1e02-7', '응, 나도 낼 거예요. 같이 내요!', 'plain'], [2, 's1e02-4', '아니, 카페 동아리에 가입하러 왔어.', 'polite'], [4, 's1e02-9', '응, 앞으로 꼭 확인할게.', 'formal']]) {
+    test(line + '에서 막히면 이번 판과 지난 기록을 확인하고 말끝에 맞춰 안내한다', { skip }, async () => {
       let spoiled = 3;                                        // 되묻고 모범을 들려줘도 틀린 채 지나간 줄이 막힌 줄이다
       const stage = await (await stageFor({ host: { scene, application: scene > 2 ? APPLIED : null }, speaking: { hear: (id) => (id === line && spoiled-- > 0 ? wrong : null) } })).enter();
       await go(stage, { call: '언니', until: (now) => now.gos.includes('again-start') });
@@ -363,7 +369,10 @@ describe('2화 재생기', { concurrency: 3 }, () => {
         assert.match(past, /전에 말끝이 달랐던/u);
       }
       await clean(stage);
-    }
+    });
+  }
+
+  test('되묻자 바로 고친 줄은 막힌 줄에서 빼고 지난 기록에 남긴다', { skip }, async () => {
     // 되묻자 바로 고친 줄은 막힌 줄이 아니지만 틀린 기록은 남는다: 노트 없이 그 줄을 한 번 더 한다
     let once = 1;
     const mended = await (await stageFor({ host: { scene: 4, application: APPLIED }, speaking: { hear: (id) => (id === 's1e02-9' && once-- > 0 ? '응, 앞으로 꼭 확인할게.' : null) } })).enter();
@@ -493,16 +502,16 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     assert.deepEqual(still.paper, moved.paper);
   });
 
-  test('320, 390, 1440 너비에서 넘치거나 잘리거나 가린 글이 없다', { skip }, async () => {
-    for (const [size, lang, dream, call, team] of [[[320, 640], 'mn', 'actor', '선배', 'noctin'], [[390, 780], 'en', 'idol', '누나', null], [[1440, 900], 'ko', 'actor', '언니', null]]) {
+  for (const [size, lang, dream, call, team] of [[[320, 640], 'mn', 'actor', '선배', 'noctin'], [[390, 780], 'en', 'idol', '누나', null], [[1440, 900], 'ko', 'actor', '언니', null]]) {
+    test(size[0] + 'px ' + lang + ' 화면에서 넘치거나 잘리거나 가린 글이 없다', { skip }, async () => {
       const stage = await (await stageFor({ size, lang, orb: true, host: { dream } })).enter();
       await go(stage, { call, team });
       await stage.waitFor((now) => now.gos.includes('road'));
       await stage.look_();
       assert.deepEqual([...stage.found], [], `${size.join('x')} ${lang}`);
       await clean(stage);
-    }
-  });
+    });
+  }
 
   test('1화는 2화의 것을 받지 않고, 정한 이름이 아닌 회차는 1화다', { skip }, async () => {
     for (const query of ['', 'ep=s1e01', 'ep=s1e03', 'ep=S1E02']) {
