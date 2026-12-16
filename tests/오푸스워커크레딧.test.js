@@ -636,6 +636,9 @@ function 로컬판(t, 키들, { 폴더들 = ['claude-aaa'], 보드사용률 = 10
   if (호환임박일 != null) 키.env = { ...키.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: String(호환임박일) };
   const d = 방(t, 'local');
   const subs = path.join(d, 'subs');
+  // 기본 계정까지 가짜 프로필 안에서 찾는다. 개발 PC의 실제 로그인 상태가 구독 순서를 바꾸지 않게 한다.
+  const home = path.join(d, 'home');
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
   for (const f of 폴더들) fs.mkdirSync(path.join(subs, 'accounts', f), { recursive: true });
   // aaa를 보드 10%로 둔다 — 보드에 없는 기본 계정(50으로 셈)보다 앞에 선다.
   const 내일 = Date.now() + 하루;
@@ -647,7 +650,9 @@ function 로컬판(t, 키들, { 폴더들 = ['claude-aaa'], 보드사용률 = 10
     for (const f of [판.log, 판.fetchLog]) fs.rmSync(f, { force: true });
     const 바탕 = { ...process.env };
     for (const k of ['CLAUDE_CONFIG_DIR', 'SYNK_CLAUDE_NO_ROTATE', 'SYNK_OPUS_LOCAL', 'SYNK_OPUS_REMOTE', 'SYNK_OPUS_CREDIT_MODE', 'SYNK_OPUS_NO_CREDIT', 'SYNK_OPUS_CREDIT_EXPIRY_DAYS']) delete 바탕[k];
-    const env = { ...바탕, ...키.env, SYNK_CLAUDE_BIN: path.join(d, 'fake.js'), SYNK_CLAUDE_SUBS_DIR: subs, SYNK_OPUS_WORKER_STATE: 판.고정, SYNK_OPUS_CREDIT_CONFIG_DIR: 판.크레딧폴더,
+    const env = { ...바탕, ...키.env, HOME: home, USERPROFILE: home,
+      LOCALAPPDATA: path.join(home, 'AppData', 'Local'), APPDATA: path.join(home, 'AppData', 'Roaming'),
+      SYNK_CLAUDE_BIN: path.join(d, 'fake.js'), SYNK_CLAUDE_SUBS_DIR: subs, SYNK_OPUS_WORKER_STATE: 판.고정, SYNK_OPUS_CREDIT_CONFIG_DIR: 판.크레딧폴더,
       FAKE_PLAN: JSON.stringify(계획), FAKE_EDIT: JSON.stringify(바꿈), FAKE_INIT_EDIT: JSON.stringify(처음바꿈), FAKE_FETCH_EDIT: JSON.stringify(사전바꿈), FAKE_LOG: 판.log, FAKE_FETCH_PLAN: JSON.stringify(사전), FAKE_FETCH_LOG: 판.fetchLog,
       ANTHROPIC_API_KEY: 'sk-ant-api03-parent-should-not-pass', CLAUDE_CODE_OAUTH_TOKEN: 'oauth-should-not-pass', CLAUDE_CODE_ENTRYPOINT: 'cli', ANTHROPIC_BASE_URL: 'https://evil.invalid',
       CLAUDE_CODE_USE_BEDROCK: '1', ANTHROPIC_MODEL: 'x', CLAUDECODE: '1', ...환경 };
