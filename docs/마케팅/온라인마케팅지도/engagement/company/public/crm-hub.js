@@ -1,7 +1,8 @@
 'use strict';
 
 // SYNK Workspace 고객 통합함 (CRM Hub · 2026-12-07)
-// 통합 고객 360도 카드, 홈페이지 문의 직접 발송/전환, 유학 정착 상담 통합, 광고 프로젝트, 수강생 관리, 다국어 방치 리마인더, 문맥형 AI 도우미를 한곳에 묶는다.
+// 통합 고객 360도 카드, 홈페이지 문의 직접 발송/전환, 유학 정착 상담 통합, 광고 프로젝트, 다국어 방치 리마인더, 문맥형 AI 도우미를 한곳에 묶는다.
+// 오프라인 학원 수강생 관리 칸은 2026-12-16에 걷어 냈다(유호님 「지금 workspace에 오프라인 학원 관련 기능이나 프론트 남아있으면 전부 없애줘야해」).
 
 const crmHubState = {
   identity: '',
@@ -106,7 +107,7 @@ function crmCanAccess() {
   if (isAdmin()) return true;
   if (typeof pathCasesVisible === 'function' && pathCasesVisible()) return true;
   if (typeof waFeature === 'function') {
-    return waFeature('clients') || waFeature('path') || waFeature('teaching') || waFeature('lectures');
+    return waFeature('clients') || waFeature('path') || waFeature('lectures');
   }
   return false;
 }
@@ -118,7 +119,6 @@ function crmAvailableSections() {
   const canPath = (typeof waFeature === 'function' && waFeature('path')) || (typeof pathCasesVisible === 'function' && pathCasesVisible());
   if (canPath) list.push({ id: 'path', label: '유학 정착 상담' });
   if (typeof waFeature === 'function' && waFeature('clients')) list.push({ id: 'projects', label: '광고 프로젝트' });
-  if (typeof waFeature === 'function' && waFeature('teaching')) list.push({ id: 'students', label: '수강생 관리' });
   if (crmCanAccess()) list.push({ id: 'reminders', label: '방치 마감 리마인더' });
   return list;
 }
@@ -443,9 +443,6 @@ function crmHubEnsure() {
   if (sec === 'projects') {
     if (typeof clientDeskEnsure === 'function') clientDeskEnsure();
   }
-  if (sec === 'students' && typeof ensureStudents === 'function') {
-    ensureStudents();
-  }
   if (!crmHubState.remindersLoaded && !crmHubState.remindersLoading && sec !== 'reminders' && !crmRestAfterFail(crmHubState.remindersFailedAt)) {
     void crmLoadReminders({ quiet: true });
   }
@@ -562,7 +559,7 @@ function crmCustomersTabHtml() {
       </header>
 
       <section class="crm-section">
-        <div class="crm-section-head"><h3>SYNK 여정 단계</h3><small>문의부터 광고, 수업, 유학 상담까지의 진행 흐름이에요.</small></div>
+        <div class="crm-section-head"><h3>SYNK 여정 단계</h3><small>문의부터 AI 교육, 광고, 유학 상담까지의 진행 흐름이에요.</small></div>
         <div class="crm-journey">${stages.length ? stages.map(st => {
           const stClass = st.done === true ? 'done' : (st.state || 'todo');
           return `<span class="crm-stage is-${escape(stClass)}">${escape(st.label)}</span>`;
@@ -720,14 +717,13 @@ function crmHubPage() {
   else if (sec === 'inquiries') body = crmInquiriesTabHtml();
   else if (sec === 'path') body = crmPathTabHtml();
   else if (sec === 'projects') body = typeof clientDeskPanel === 'function' ? clientDeskPanel() : '';
-  else if (sec === 'students') body = typeof studentsPage === 'function' ? studentsPage() : '';
   else if (sec === 'reminders') body = crmRemindersTabHtml();
 
   return `<section class="crm-hub" aria-label="고객 통합함">
     <header class="crm-head">
       <div>
         <h1>고객</h1>
-        <p>홈페이지 문의, 유학 정착 상담, 광고 프로젝트, 수강생, 방치 리마인더를 한곳에서 챙겨요.</p>
+        <p>홈페이지 문의, 유학 정착 상담, 광고 프로젝트, 방치 리마인더를 한곳에서 챙겨요.</p>
       </div>
       <div class="crm-head-actions">
         <button type="button" class="btn small" data-crm-action="refresh-all">새로고침</button>

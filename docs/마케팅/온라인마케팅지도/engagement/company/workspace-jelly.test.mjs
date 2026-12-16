@@ -44,7 +44,7 @@ const selectorsOf = source => {
 };
 
 // 검정 안쪽 색 층(tools/워크스페이스검정색층.mjs가 만든다): 범위 한 줄 아래 중첩 규칙으로 들어 있다
-const LAYER_SCOPE = 'html[data-lobby-theme="night"] :is(.synk-workspace:not([data-view="home"]):not([data-view="members"]) .workspace-main,.teaching-only-shell,body:has(.synk-workspace) [id="workspace-teaching"],body:has(.teaching-only-shell) [id="workspace-teaching"],body:has(.synk-workspace) [id="overlay"]:not(:has(.org-sheet)),body:has(.teaching-only-shell) [id="overlay"])';
+const LAYER_SCOPE = 'html[data-lobby-theme="night"] :is(.synk-workspace:not([data-view="home"]):not([data-view="members"]) .workspace-main,body:has(.synk-workspace) [id="overlay"]:not(:has(.org-sheet)))';
 const nightLayer = (() => {
   const begin = plain.indexOf(LAYER_SCOPE + '{');
   assert.ok(begin >= 0, 'the night layer scope is in the file');
@@ -52,10 +52,10 @@ const nightLayer = (() => {
   for (; at < plain.length; at++) { if (plain[at] === '{') depth++; if (plain[at] === '}' && !--depth) break; }
   return { inner: plain.slice(begin + LAYER_SCOPE.length + 1, at), rest: plain.slice(0, begin) + plain.slice(at + 1) };
 })();
-// 안쪽 판 · 교사 전용 셸 · 워크스페이스 위 공용 창(업무 정보 창 밖)만 검정 안쪽 범위다. 입구(.auth-layout · 부트)와 고객 라운지는 들어오지 않는다
+// 안쪽 판과 워크스페이스 위 공용 창(업무 정보 창 밖)만 검정 안쪽 범위다. 입구(.auth-layout · 부트)와 고객 라운지는 들어오지 않는다. 교사 전용 셸은 2026-12-16에 오프라인 학원과 함께 걷어 냈다
 const INNER = '\\.synk-workspace:not\\(\\[data-view="home"\\]\\):not\\(\\[data-view="members"\\]\\) \\.workspace-main';
-const OVERLAY = 'body:is\\(:has\\(\\.synk-workspace\\),:has\\(\\.teaching-only-shell\\)\\) #overlay:not\\(:has\\(\\.org-sheet\\)\\)';
-const nightInner = new RegExp(`^html\\[data-lobby-theme="night"\\] (?:\\.teaching-only-shell\\b|body:has\\(\\.(?:synk-workspace|teaching-only-shell)\\) (?:#overlay|#workspace-teaching)\\b|${OVERLAY} |:is\\(${INNER} [^,]+,${OVERLAY}\\) )`);
+const OVERLAY = 'body:has\\(\\.synk-workspace\\) #overlay:not\\(:has\\(\\.org-sheet\\)\\)';
+const nightInner = new RegExp(`^html\\[data-lobby-theme="night"\\] (?:body:has\\(\\.synk-workspace\\) #overlay\\b|${OVERLAY} |:is\\(${INNER} [^,]+,${OVERLAY}\\) )`);
 const outsideWorkspace = /\.auth-layout|\.boot-shell|\.pulse-lounge|#app\.boot/;
 
 test('every rule stays inside the workspace; only the small celebration lives on the page itself', () => {
@@ -182,8 +182,8 @@ test('night staff-stories controls: hovered buttons and status badges keep contr
   const over = (alpha, fg, bg) => fg.map((v, i) => v * alpha + bg[i] * (1 - alpha));
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const rgba = value => { const m = /^rgba\((\d+),(\d+),(\d+),([.\d]+)\)$/.exec(value); assert.ok(m, value); return { rgb: m.slice(1, 4).map(Number), a: Number(m[4]) }; };
-  // 손으로 맞춘 몫은 안쪽 판, 공용 창, 교사 전용 셸의 공용 창에 함께 걸리고, 색 층보다 뒤에 와서 이긴다
-  const scopes = ['html[data-lobby-theme="night"] .synk-workspace:not([data-view="home"]):not([data-view="members"]) .workspace-main', 'html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay:not(:has(.org-sheet))', 'html[data-lobby-theme="night"] body:has(.teaching-only-shell) #overlay'];
+  // 손으로 맞춘 몫은 안쪽 판과 공용 창에 함께 걸리고, 색 층보다 뒤에 와서 이긴다
+  const scopes = ['html[data-lobby-theme="night"] .synk-workspace:not([data-view="home"]):not([data-view="members"]) .workspace-main', 'html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay:not(:has(.org-sheet))'];
   const layerAt = plain.indexOf(LAYER_SCOPE + '{');
   for (const [tail, body] of [
     ['.ss-btn:not(.is-primary):hover:not(:disabled)', 'background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.24);color:#F5F5F5'],
@@ -211,7 +211,7 @@ test('night staff-stories controls: hovered buttons and status badges keep contr
   assert.ok(ratio(hex('#0A0A0A'), hex('#E8E8E8')) >= 7, 'hovered primary button');
 });
 
-// 12-06 유호님 「검정을 고르면 안쪽 탭까지 모두 검정」: 안쪽 판 · 공용 창 · 교사 전용 셸이 한 토큰 묶음을 쓴다(12-13부터 클라이언트 틀의 무채색 검정)
+// 12-06 유호님 「검정을 고르면 안쪽 탭까지 모두 검정」: 안쪽 판과 공용 창이 한 토큰 묶음을 쓴다(12-13부터 클라이언트 틀의 무채색 검정)
 const lin6 = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 const lum6 = ([r, g, b]) => 0.2126 * lin6(r) + 0.7152 * lin6(g) + 0.0722 * lin6(b);
 const ratio6 = (a, b) => { const [x, y] = [lum6(a), lum6(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
@@ -224,8 +224,8 @@ const colorOf = value => {
   return { rgb: m.slice(1, 4).map(Number), a: Number(m[4]) };
 };
 const innerTokens = (() => {
-  const m = /html\[data-lobby-theme="night"\] \.synk-workspace:not\(\[data-view="home"\]\):not\(\[data-view="members"\]\) \.workspace-main,\s*html\[data-lobby-theme="night"\] \.teaching-only-shell,\s*html\[data-lobby-theme="night"\] body:has\(\.synk-workspace\) #workspace-teaching,html\[data-lobby-theme="night"\] body:has\(\.teaching-only-shell\) #workspace-teaching,\s*html\[data-lobby-theme="night"\] body:has\(\.synk-workspace\) #overlay:not\(:has\(\.org-sheet\)\),html\[data-lobby-theme="night"\] body:has\(\.teaching-only-shell\) #overlay\{([^}]*)\}/.exec(plain);
-  assert.ok(m, 'one token block covers the inner panel, the teaching shell, the floating teaching host and the shared overlay');
+  const m = /html\[data-lobby-theme="night"\] \.synk-workspace:not\(\[data-view="home"\]\):not\(\[data-view="members"\]\) \.workspace-main,\s*html\[data-lobby-theme="night"\] body:has\(\.synk-workspace\) #overlay:not\(:has\(\.org-sheet\)\)\{([^}]*)\}/.exec(plain);
+  assert.ok(m, 'one token block covers the inner panel and the shared overlay');
   return Object.fromEntries([...m[1].matchAll(/(--[\w-]+):([^;]+)/g)].map(x => [x[1], x[2].trim()]));
 })();
 
@@ -259,16 +259,16 @@ test('the night layer covers maker tools, SNS, the client desk, studio review an
   for (const lead of ['.mt', '.sw-workspace', '.client-desk']) assert.ok(nested.some(one => one === lead || one.startsWith(lead + ' ') || one.startsWith(lead + '.')), 'night rules for ' + lead);
   assert.ok(nested.some(one => /\.btn\.primary\b/.test(one)) && nested.some(one => /\.wr-desk-main-action\b/.test(one)), 'common controls and workroom primary action');
   assert.ok(nightLayer.inner.includes('.wr-desk-start .wr-desk-main-action{color:#0A0A0A;background-color:#FFFFFF;border-color:#FFFFFF}'), 'workroom start CTA is the client white button with dark ink');
-  assert.doesNotMatch(nightLayer.inner, /(?:^|\n)button,input,select,textarea\{color:inherit\}/, 'bare tag reset must not clobber component button tokens like .st-primary');
-  assert.ok(plain.includes('html[data-lobby-theme="night"] body:has(.synk-workspace) #workspace-teaching,html[data-lobby-theme="night"] body:has(.teaching-only-shell) #workspace-teaching{background:transparent;color:#F5F5F5}'), 'floating LAB teaching panel blends into the client black');
-  assert.ok(/:is\(\.synk-workspace:not\(\[data-view="home"\]\):not\(\[data-view="members"\]\) \.workspace-main \.mt,body:is\(:has\(\.synk-workspace\),:has\(\.teaching-only-shell\)\) #overlay:not\(:has\(\.org-sheet\)\)\) \.swr-text\{/.test(plain), 'studio review text keeps its id-strength in modals too');
+  assert.doesNotMatch(nightLayer.inner, /(?:^|\n)button,input,select,textarea\{color:inherit\}/, 'bare tag reset must not clobber component button tokens like .btn.primary');
+  assert.doesNotMatch(plain, /teaching|#students-root|\.st-[a-z]|\.cg-[a-z]|data-(?:view|tab)="(?:students|handbook)"/, 'the offline academy screens and their colours were removed on 2026-12-16');
+  assert.ok(/:is\(\.synk-workspace:not\(\[data-view="home"\]\):not\(\[data-view="members"\]\) \.workspace-main \.mt,body:has\(\.synk-workspace\) #overlay:not\(:has\(\.org-sheet\)\)\) \.swr-text\{/.test(plain), 'studio review text keeps its id-strength in modals too');
   assert.ok(plain.includes('html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay:not(:has(.org-sheet)) .modal:not(.org-sheet)'), 'the shared modal is dark glass');
   assert.doesNotMatch(plain, /\.pulse-lounge/, 'the customer lounge is untouched');
   // 밝은 종이 판 바탕과 먹 글이 층에 그대로 남지 않는다(var 대체값은 변수가 먼저 풀리니 빼고 본다)
   const bare = nightLayer.inner.replace(/var\((?:[^()]|\([^()]*\))*\)/g, '');
   // 흰 면은 주 단추에만 남는다(12-13 클라이언트 틀처럼 흰 면에 먹 글). 종이 판 바탕은 남지 않는다
   for (const rule of bare.split(/\r?\n/).filter(line => /background-color:(?:#FFFFFF|#F6F6F7|#EDEDEF)\b/i.test(line))) {
-    assert.match(rule, /^[^{]*(?:primary|data-client="new"|main-action|mt-pill|st-go:hover)[^{]*\{/, 'no light paper grounds: ' + rule);
+    assert.match(rule, /^[^{]*(?:primary|data-client="new"|main-action|mt-pill)[^{]*\{/, 'no light paper grounds: ' + rule);
     assert.doesNotMatch(rule, /background-color:(?:#F6F6F7|#EDEDEF)\b/i, 'the button white only: ' + rule);
     const ink = /(?:^|[;{])color:([^;}!]+)/.exec(rule.slice(rule.indexOf('{')));
     if (ink) assert.equal(ink[1].trim(), '#0A0A0A', 'dark ink on the white button: ' + rule);
@@ -276,7 +276,6 @@ test('the night layer covers maker tools, SNS, the client desk, studio review an
   assert.doesNotMatch(bare, /(?:^|[;{])color:(?:#0B0B0C|#1D1D1F|#46464A|#6B6B6E)\b/im, 'no dark paper ink');
   assert.doesNotMatch(bare, /stroke='%23(?:0B0B0C|46464A|6B6B6E)'/i, 'chevrons and arrows are redrawn light');
   // 12-06 r1 교차 검수(GA1~GA3 · GB1~GB4 · CA1~CA4 · CA6): 호박 경고 카드 먹 글자, 노랑 배지 먹 글자, color-scheme:dark, 어두운 미리보기 보존, 중첩 태그 선택자(& 접두)
-  assert.ok(nightLayer.inner.includes('--st-warn-ink:#2B1F05'), 'amber warning card ink stays dark on bright amber gradient (GA1/GB1/CA1)');
   assert.ok(nightLayer.inner.includes('.wfb .wfb-badge.is-warn{background-color:var(--wfb-yellow);color:#111111}'), 'yellow feedback badge keeps dark ink (GA3/GB2/CA2)');
   assert.ok(nightLayer.inner.includes('color-scheme:dark') && !nightLayer.inner.includes('color-scheme:light'), 'explicit light color-scheme flips to dark (GA2)');
   assert.doesNotMatch(nightLayer.inner, /\.src-art\.is-dark\{[^}]*background-color:/, 'dark logo preview stays dark (GB4)');
@@ -318,14 +317,6 @@ test('the night layer covers maker tools, SNS, the client desk, studio review an
         if (sc) checkFgBg(fg, sc, `${sel} (${fgM[1]} on gradient stop ${stop[0]})`);
       }
     }
-  }
-  // r2 GA2: 살핌 카드(.st-hc.st-t-warn)와 상세 신호 타일(.st-tile.st-l-warn)의 호박 그라데이션 양끝점(--st-warn-1 · --st-warn-2) 모두에서 --st-warn-ink가 4.5:1 이상
-  const stWarnInk = resolveColor('var(--st-warn-ink)');
-  assert.ok(stWarnInk && nightLayer.inner.includes('.st-hc.st-t-warn{') && nightLayer.inner.includes('.st-tile.st-l-warn{'), 'warn card and tile rules exist');
-  for (const endVar of ['--st-warn-1', '--st-warn-2']) {
-    const endColor = resolveColor(`var(${endVar})`);
-    assert.ok(endColor, endVar);
-    checkFgBg(stWarnInk, endColor, `students warn ${endVar}`);
   }
   // r2 GA1: 나라 지도 사업 색(--mm-lab/shift/pulse/path/synk)이 비활성 국가(--mm-land) 위에서 3:1 이상 구분된다
   const mmLand = resolveColor('var(--mm-land)');

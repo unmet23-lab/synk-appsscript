@@ -222,7 +222,8 @@ test('current work counts isolate current client access and expose no customer r
   assert.equal(ownerRow.work.PULSE.owner.review,1);
   assert.equal(ownerRow.work.PULSE.owner.archived,1);
   assert.equal(reviewRow.work.PULSE.reviewer.review,1);
-  assert.equal(ownerRow.work.LAB.available,false);
+  // 걷어 낸 오프라인 학원(LAB)의 업무 칸과 설명은 응답에 없다(12-16)
+  assert.ok(!Object.hasOwn(ownerRow.work,'LAB')&&!Object.hasOwn(result.definitions,'lab'));
   assert.ok(!JSON.stringify(result).includes('Private'));
   f.app.store.put('users',reviewer.id,{...reviewer,workspaceProfile:{memberships:[{company:'SHIFT',role:'instructor'}],duties:[]}});
   f.app.store.put('users',owner.id,{...owner,active:false});

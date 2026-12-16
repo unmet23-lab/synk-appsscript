@@ -143,14 +143,13 @@ function 기본표(root = 뿌리) {
   // 생성기와 결과물을 지워(bcf857fbbc) 거뒀다(11-20, 0.5.0 최종 화면 검수 후속 F3).
   표.push({
     // 포털은 experiences/synk-account의 의존성(@supabase)이 있어야 돈다 — 앱 워크트리에는 보통 없어 「못 돌림」(CI가 본다).
-    이름: '계정 포털·교사 연결 묶음', 단계: 계정단계, 명령: ['tools/check-account-bundles.js'], 고침: 'node tools/check-account-bundles.js --build',
+    이름: '계정 포털 묶음', 단계: 계정단계, 명령: ['tools/check-account-bundles.js'], 고침: 'node tools/check-account-bundles.js --build',
     환경: ['experiences/synk-account/node_modules/@supabase/supabase-js'],
     결과물: ['experiences/synk-account/dist/**', 'experiences/synk-account/src/generated/**', 'experiences/synk-account/assets/**',
-      'experiences/synk-account/preview.html', 'experiences/synk-account/build-manifest.json', 'experiences/synk-account/member-insight.css',
-      'docs/마케팅/온라인마케팅지도/engagement/company/public/teaching-host.js'],
+      'experiences/synk-account/preview.html', 'experiences/synk-account/build-manifest.json', 'experiences/synk-account/member-insight.css'],
     원천: ['experiences/synk-account/src/**', 'experiences/synk-account/index.html', 'experiences/synk-account/package.json',
       'experiences/mascot-render-lab/three/**', 'account/world-learning-host.js', 'desktop/renderer/member-insight.css',
-      'tools/build-synk-account.js', 'tools/build-member-activity.js', 'tools/build-messenger-teaching.cjs'],
+      'tools/build-synk-account.js', 'tools/build-member-activity.js'],
     // build-synk-account.js의 여섯 진입점: account-host 같은 외부 공유 모듈도 실제 의존 사슬로 고른다.
     모듈원천: ['app', 'client', 'preview', 'platform', 'local-world', 'teacher'].map((name) => `experiences/synk-account/src/${name}.mjs`),
     낡음: /^FAIL /m,

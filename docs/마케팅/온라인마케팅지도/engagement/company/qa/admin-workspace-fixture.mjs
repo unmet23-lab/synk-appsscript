@@ -35,6 +35,7 @@ export async function createAdminBrowserFixture(){
   const otherAdmin=person('other-admin','다른 관리자','admin');
   const shift=person('shift','검증 강의 담당','member',['SHIFT']);
   const path=person('path','검증 상담 담당','member',['PATH']);
+  // 예전 오프라인 학원(LAB) 소속이 저장된 직원. 2026-12-16부터 읽을 때 그 소속이 빠져 어느 회사 도구도 열지 않는다.
   const lab=person('lab','검증 교사','member',['LAB']);
   const manager=person('manager','검증 팀장','manager',['SHIFT']);
   const stopped=person('stopped','검증 이용 중지','member',['PULSE']);
@@ -59,7 +60,7 @@ export async function createAdminBrowserFixture(){
   const accepted=await request(null,'/api/join',{token:issued.data.code,name:'검증 겸임 직원',password});
   assert.equal(accepted.status,201);
   const dual=app.store.all('users').find(row=>row.email==='dual@example.test');
-  const pending=await request(admin,'/api/members/invite',{name:'검증 초대 대기',email:'pending@example.test',role:'member',workspaceProfile:profile(['LAB'])});
+  const pending=await request(admin,'/api/members/invite',{name:'검증 초대 대기',email:'pending@example.test',role:'member',workspaceProfile:profile(['PATH'])});
   assert.equal(pending.status,201);
   const end=today(),start=shiftDate(end,-29);
   const channel=(key,owners,extra={})=>{

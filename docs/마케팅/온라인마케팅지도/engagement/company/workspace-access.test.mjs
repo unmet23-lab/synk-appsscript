@@ -10,7 +10,7 @@ import {createClientProjectsService} from './client-projects.mjs';
 import {createWorkspaceAccessService} from './workspace-access-service.mjs';
 import {hash} from './store.mjs';
 
-const profile=(...companies)=>({memberships:companies.map(company=>({company,role:{LAB:'teacher',PATH:'counselor',SHIFT:'instructor',PULSE:'producer'}[company]})),duties:[]});
+const profile=(...companies)=>({memberships:companies.map(company=>({company,role:{PATH:'counselor',SHIFT:'instructor',PULSE:'producer'}[company]})),duties:[]});
 async function fixture(t,{clock,isolated=false}={}){
   const dir=await mkdtemp(join(tmpdir(),'synk-workspace-access-'));
   // isolated: 공통 초대 조회 시험은 바깥 의존을 모두 적는다 — 임시 자료 · 임시 메신저 자료 · 루프백 주소 · 꺼진 SYNK 신원 확인(직원 · 고객) · 기기 알림 · 업무 알림. 실제 외부 서비스를 부르지 않는다.
@@ -31,34 +31,126 @@ async function fixture(t,{clock,isolated=false}={}){
   return {app,add,client,admin,a:client(admin)};
 }
 test('company roles and concurrent memberships are validated and cannot supply capabilities',()=>{
-  const access=workspaceAccess({active:true,role:'member',workspaceProfile:{...profile('SHIFT','PULSE'),features:['teaching']}});
+  const access=workspaceAccess({active:true,role:'member',workspaceProfile:{...profile('SHIFT','PULSE'),features:['path']}});
   assert.deepEqual(access.companies,['SHIFT','PULSE']);
   assert.ok(access.features.includes('lectures')&&access.features.includes('clients'));
-  assert.ok(!access.features.includes('teaching'));
-  for(const value of [profile(),{...profile('LAB'),memberships:[{company:'LAB',role:'admin'}]},profile('SHIFT','SHIFT'),{...profile('PATH'),duties:['all']}])assert.throws(()=>normalizeWorkspaceProfile(value));
+  assert.ok(!access.features.includes('path'));
+  for(const value of [profile(),{...profile('PULSE'),memberships:[{company:'PULSE',role:'admin'}]},profile('SHIFT','SHIFT'),{...profile('PATH'),duties:['all']}])assert.throws(()=>normalizeWorkspaceProfile(value));
   assert.deepEqual(workspaceAccess({active:true,role:'member',workspaceProfile:{broken:true}}).features,[]);
   for(const malformed of [null,false,0,'']){const bad=workspaceAccess({active:true,role:'member',workspaceProfile:malformed});assert.equal(bad.legacy,false);assert.deepEqual(bad.features,[]);}
 });
 
 test('stored assignment metadata is sanitized independently of suspended effective access',()=>{
-  const stopped={active:false,role:'admin',workspaceProfile:{...profile('LAB','PULSE'),duties:['social'],revision:7,updatedBy:'private-audit-actor',updatedAt:'private-audit-time'}};
-  assert.deepEqual(workspaceProfileState(stopped),{configured:true,revision:7,memberships:profile('LAB','PULSE').memberships,duties:['social']});
+  const stopped={active:false,role:'admin',workspaceProfile:{...profile('SHIFT','PULSE'),duties:['social'],revision:7,updatedBy:'private-audit-actor',updatedAt:'private-audit-time'}};
+  assert.deepEqual(workspaceProfileState(stopped),{configured:true,revision:7,memberships:profile('SHIFT','PULSE').memberships,duties:['social']});
   assert.deepEqual(workspaceAccess(stopped),{configured:false,revision:0,memberships:[],duties:[],features:[],companies:[],admin:false,legacy:false});
-  for(const feature of ['teaching','clients','social','lectures'])assert.equal(hasWorkspaceFeature(stopped,feature),false);
+  for(const feature of ['path','clients','social','lectures'])assert.equal(hasWorkspaceFeature(stopped,feature),false);
   assert.deepEqual(workspaceProfileState({...stopped,workspaceProfile:{revision:9,memberships:[{company:'UNKNOWN',role:'admin'}],duties:['all']}}),{configured:true,revision:9,memberships:[],duties:[]});
 });
 
+// 오프라인 학원(LAB 「한국어 수업」)은 2026-12-16에 걷어 냈다. 예전에 저장한 LAB 교사 소속은 읽을 때 빠지고, 다른 소속과 담당은 그대로 남는다.
+test('a stored membership of the removed offline academy is dropped when read and never opens a tool again (2026-12-16)',()=>{
+  const both={active:true,role:'member',workspaceProfile:{memberships:[{company:'LAB',role:'teacher'},{company:'PULSE',role:'producer'}],duties:['social'],revision:3}};
+  assert.deepEqual(workspaceProfileState(both),{configured:true,revision:3,memberships:[{company:'PULSE',role:'producer'}],duties:['social']});
+  const access=workspaceAccess(both);
+  assert.deepEqual(access.companies,['PULSE']);
+  // LAB 줄은 기능을 더하지도 빼지도 않는다. PULSE 한 줄만 가진 같은 직원과 기능 목록이 똑같다(12-16 핵심 검수 GB4).
+  assert.ok(access.features.includes('clients')&&!access.features.includes('teaching'));
+  assert.deepEqual(access.features,workspaceAccess({active:true,role:'member',workspaceProfile:{memberships:[{company:'PULSE',role:'producer'}],duties:['social'],revision:3}}).features);
+  const only={active:true,role:'member',workspaceProfile:{memberships:[{company:'LAB',role:'teacher'}],duties:[],revision:2}};
+  assert.deepEqual(workspaceProfileState(only),{configured:true,revision:2,memberships:[],duties:[]});
+  assert.deepEqual(workspaceAccess(only).features,[]);
+  assert.equal(hasWorkspaceFeature(only,'teaching'),false);
+  // 걷기 전 LAB의 옛 역할 셋(teacher, operations, principal)이 모두 걸러지고 담당 업무는 남는다. 깨진 저장이면 담당까지 비므로,
+  // 담당이 남는 것으로 바르게 걸러 낸 것과 예외로 통째 무효가 된 것을 가른다(12-16 핵심 검수 카본 B2, B3).
+  const socialOnly=workspaceAccess({active:true,role:'member',workspaceProfile:{memberships:[],duties:['social'],revision:1}}).features;
+  assert.ok(socialOnly.length>0);
+  for(const role of ['teacher','operations','principal']){
+    assert.deepEqual(normalizeWorkspaceProfile({memberships:[{company:'LAB',role}],duties:['social']},{allowEmpty:true,stored:true}),{version:1,memberships:[],duties:['social']},role);
+    const alone={active:true,role:'member',workspaceProfile:{memberships:[{company:'LAB',role}],duties:['social'],revision:4}};
+    assert.deepEqual(workspaceProfileState(alone),{configured:true,revision:4,memberships:[],duties:['social']},role);
+    assert.deepEqual(workspaceAccess(alone).features,socialOnly,role);
+    const mixed={active:true,role:'member',workspaceProfile:{memberships:[{company:'LAB',role},{company:'PULSE',role:'producer'}],duties:[],revision:5}};
+    assert.deepEqual(workspaceProfileState(mixed).memberships,[{company:'PULSE',role:'producer'}],role);
+  }
+  // 학원 소속을 고른 새 저장은 거절된다
+  assert.throws(()=>normalizeWorkspaceProfile({memberships:[{company:'LAB',role:'teacher'}],duties:[]}),/더 이상 운영하지 않는 회사/);
+});
+
+// 12-16 GPT 검수 GF1 · GF2: 새 저장 · 초대에는 다른 소속과 함께여도 LAB을 받지 않는다. 읽을 때 걸러 내는 것은 걷기 전에도 맞았던 줄뿐이라,
+// 그때도 틀렸던 LAB 줄(없는 역할, 두 줄, 역할 빠짐)이 있는 프로필은 지금도 통째로 무효이고 권한이 열리지 않는다.
+test('the removed offline academy is refused on save and an academy row that was already invalid still opens nothing',()=>{
+  const write={memberships:[{company:'LAB',role:'teacher'},{company:'PULSE',role:'producer'}],duties:[]};
+  for(const options of [{},{allowEmpty:true}])assert.throws(()=>normalizeWorkspaceProfile(write,options),/더 이상 운영하지 않는 회사/);
+  assert.deepEqual(normalizeWorkspaceProfile(write,{stored:true}).memberships,[{company:'PULSE',role:'producer'}]);
+  for(const memberships of [
+    [{company:'LAB',role:'admin'},{company:'PULSE',role:'producer'}],
+    [{company:'LAB',role:'teacher'},{company:'LAB',role:'principal'},{company:'PULSE',role:'producer'}],
+    [{company:'LAB'},{company:'PULSE',role:'producer'}]
+  ]){
+    const user={active:true,role:'member',workspaceProfile:{memberships,duties:['clients'],revision:4}};
+    assert.deepEqual(workspaceProfileState(user),{configured:true,revision:4,memberships:[],duties:[]},JSON.stringify(memberships));
+    assert.deepEqual(workspaceAccess(user).features,[],JSON.stringify(memberships));
+    assert.equal(hasWorkspaceFeature(user,'clients'),false,JSON.stringify(memberships));
+  }
+});
+
+// 걷기 전에 나간 초대(3일 유효): LAB만 골랐던 초대는 쓸 수 없다고 알리고, 다른 소속이 함께인 초대는 남은 소속으로 열린다.
+// 관리자 초대 목록에도 LAB 줄은 보이지 않는다.
+test('an invitation issued before the academy removal opens only its remaining companies and the invite list hides the academy row',async t=>{
+  const {app,a,add,client,admin}=await fixture(t,{isolated:true});
+  const issueOld=(id,memberships)=>{
+    const body={id,email:id+'@example.test',name:id,role:'member',teamId:null,workspaceProfile:{version:1,memberships,duties:[]},invitedBy:admin.id};
+    const code=app.store.mint('invite',null,body,3*24*60),token=app.store.readToken(code,'invite');
+    app.store.put('workspaceInvites',id,{...body,status:'pending',tokenHash:hash(code),createdAt:new Date().toISOString(),expiresAt:token.expiresAt});
+    return code;
+  };
+  const labOnly=issueOld('old-lab-only',[{company:'LAB',role:'teacher'}]),mixed=issueOld('old-lab-mixed',[{company:'LAB',role:'teacher'},{company:'PULSE',role:'producer'}]);
+  const anon=client(),refused=await anon('/api/workspace-invite/inspect',{token:labOnly});
+  assert.equal(refused.status,403);
+  assert.match(refused.data.error,/더 이상 운영하지 않아요/);
+  const opened=await anon('/api/workspace-invite/inspect',{token:mixed});
+  assert.equal(opened.status,200);
+  assert.deepEqual(opened.data.memberships,[{company:'PULSE',role:'producer'}]);
+  const listed=(await a('/api/workspace-invites')).data.invites.filter(row=>row.id.startsWith('old-lab-'));
+  assert.equal(listed.length,2);
+  // 목록은 남은 회사만 보인다. 섞인 초대는 PULSE 한 줄, LAB뿐이던 초대는 빈 소속이다(every()만 보면 둘 다 비어도 통과한다, 12-16 GPT 검수 GA3).
+  assert.deepEqual(Object.fromEntries(listed.map(row=>[row.id,row.memberships])),{'old-lab-only':[],'old-lab-mixed':[{company:'PULSE',role:'producer'}]});
+  // LAB뿐이던 초대는 빈 소속이 「전사 공통 초대」로 보이지 않게 운영을 마친 회사의 초대로 표시하고, 기한 안이어도 대기 중이 아니라 쓸 수 없음이다(12-16 핵심 검수 GA1).
+  assert.deepEqual(Object.fromEntries(listed.map(row=>[row.id,[row.status,row.onlyRetiredCompanies===true]])),{'old-lab-only':['retired',true],'old-lab-mixed':['pending',false]});
+  // 공통 초대 조회와 가입도 같은 판정을 따른다. LAB뿐이던 초대는 다른 쓸 수 없는 초대와 같은 403이고, 섞인 초대는 직원 초대로 열려 남은 회사로만 들어온다.
+  const lookup=inviteLookup(app),unknown=await lookup({token:'A'.repeat(43)}),labLookup=await lookup({token:labOnly});
+  assert.equal(labLookup.status,403);assert.equal(labLookup.cookie,null);assert.deepEqual(labLookup.data,unknown.data);
+  assert.deepEqual((await lookup({token:mixed})).data,{version:1,kind:'employee',destination:'/'});
+  assert.equal((await client()('/api/join',{token:labOnly,password:'synthetic-password-123'})).status,403);
+  assert.ok(!app.store.all('users').some(user=>user.email==='old-lab-only@example.test'));
+  assert.equal((await client()('/api/join',{token:mixed,password:'synthetic-password-123'})).status,201);
+  const joined=app.store.all('users').find(user=>user.email==='old-lab-mixed@example.test');
+  assert.deepEqual(workspaceProfileState(joined).memberships,[{company:'PULSE',role:'producer'}]);
+  // 직원이 받는 메뉴 분류에도 걷어 낸 회사 안내와 학원 줄이 없다(12-16 검수 GA2, F2)
+  const menus=(await a('/api/workspace-access')).data.classification.flatMap(group=>group.menus).join(' ');
+  assert.doesNotMatch(menus,/회사 안내|한국어 수업|원장|교사/);assert.match(menus,/사람·조직/);
+  assert.equal((await a('/api/members/invite',{name:'New',email:'new-lab@example.test',role:'member',workspaceProfile:{memberships:[{company:'LAB',role:'teacher'},{company:'PULSE',role:'producer'}],duties:[]}})).status,400);
+  // 소속 바꾸기 API도 LAB을 새로 저장하지 않는다. 섞어 보내도, LAB만 보내도 400이고 저장된 소속은 그대로다(12-16 핵심 검수 GB3).
+  const target=add('lab-target','member',profile('PULSE'));
+  for(const memberships of [[{company:'LAB',role:'teacher'},{company:'PULSE',role:'producer'}],[{company:'LAB',role:'teacher'}]]){
+    const refusedSave=await a('/api/members/'+target.id+'/workspace-profile',{revision:1,workspaceProfile:{memberships,duties:[]}});
+    assert.equal(refusedSave.status,400,JSON.stringify(memberships));assert.match(refusedSave.data.error,/더 이상 운영하지 않는 회사/);
+  }
+  assert.deepEqual(workspaceProfileState(app.store.get('users',target.id)),{configured:true,revision:1,memberships:profile('PULSE').memberships,duties:[]});
+});
+
 test('inactive member assignments retain stored roles and monotonic revisions without restoring access',async t=>{
-  const {app,a,add,client}=await fixture(t),user=add('suspended','member',profile('LAB'));
-  app.store.put('users',user.id,{...user,active:false,workspaceProfile:{...profile('LAB'),duties:['social'],revision:7,updatedBy:'private-audit-actor'}});
+  const {app,a,add,client}=await fixture(t),user=add('suspended','member',profile('SHIFT'));
+  app.store.put('users',user.id,{...user,active:false,workspaceProfile:{...profile('SHIFT'),duties:['social'],revision:7,updatedBy:'private-audit-actor'}});
   const route='/api/members/'+user.id+'/workspace-profile';
   const member=(await a('/api/state')).data.members.find(row=>row.id===user.id);
   assert.equal(member.workspaceAccess.revision,7);
-  assert.deepEqual(member.workspaceAccess.memberships,profile('LAB').memberships);
+  assert.deepEqual(member.workspaceAccess.memberships,profile('SHIFT').memberships);
   assert.deepEqual(member.workspaceAccess.duties,['social']);
   assert.deepEqual(member.workspaceAccess.features,[]);
   assert.deepEqual(member.workspaceAccess.companies,[]);
-  assert.deepEqual(member.organization.brands,['LAB']);
+  assert.deepEqual(member.organization.brands,['SHIFT']);
   assert.ok(!Object.hasOwn(member.workspaceAccess,'updatedBy'));
   assert.equal((await a(route,{revision:0,workspaceProfile:profile('PATH')})).status,409);
   const results=await Promise.all([
@@ -74,7 +166,7 @@ test('inactive member assignments retain stored roles and monotonic revisions wi
   assert.deepEqual(app.store.get('users',user.id).workspaceProfile.memberships,saved.memberships);
   assert.equal(app.store.get('users',user.id).active,false);
   assert.equal((await client(user)('/api/state')).status,401);
-  for(const revision of [0,7])assert.equal((await a(route,{revision,workspaceProfile:profile('LAB')})).status,409);
+  for(const revision of [0,7])assert.equal((await a(route,{revision,workspaceProfile:profile('SHIFT')})).status,409);
   const refreshed=(await a('/api/state')).data.members.find(row=>row.id===user.id);
   assert.equal(refreshed.workspaceAccess.revision,8);
   assert.deepEqual(refreshed.workspaceAccess.memberships,saved.memberships);
@@ -82,13 +174,13 @@ test('inactive member assignments retain stored roles and monotonic revisions wi
   assert.equal(cleared.status,200);
   assert.equal(cleared.data.access.revision,9);
   assert.deepEqual(cleared.data.access.memberships,[]);
-  assert.equal((await a(route,{revision:8,workspaceProfile:profile('LAB')})).status,409);
+  assert.equal((await a(route,{revision:8,workspaceProfile:profile('SHIFT')})).status,409);
   const final=app.store.get('users',user.id);
   app.store.put('users',user.id,{...final,active:true});
   assert.equal((await client(user)('/api/content-workspace')).status,403,'reactivating an explicitly cleared account cannot restore legacy access');
   const otherAdmin=add('other-admin','admin',profile('PULSE'));
   app.store.put('users',otherAdmin.id,{...otherAdmin,active:false});
-  assert.equal((await a('/api/members/'+otherAdmin.id+'/workspace-profile',{revision:1,workspaceProfile:profile('LAB')})).status,403);
+  assert.equal((await a('/api/members/'+otherAdmin.id+'/workspace-profile',{revision:1,workspaceProfile:profile('SHIFT')})).status,403);
   assert.deepEqual(app.store.get('users',otherAdmin.id).workspaceProfile.memberships,profile('PULSE').memberships);
 });
 test('invitation fixes company roles, can be inspected once, accepted atomically and never replayed',async t=>{
@@ -99,7 +191,8 @@ test('invitation fixes company roles, can be inspected once, accepted atomically
   const inspected=await anon('/api/workspace-invite/inspect',{token:code});
   assert.deepEqual(inspected.data.memberships.map(row=>row.company),['SHIFT','PULSE']);
   assert.ok(!('invitation' in inspected.data));
-  const input={token:code,password:'synthetic-password-123',workspaceProfile:profile('LAB'),role:'admin'};
+  // 가입 요청이 초대 밖 회사(PATH)와 관리자 역할을 보내도 초대의 소속과 역할로만 들어온다(걷기 전에는 LAB을 보냈다, 12-16 핵심 검수 GB1).
+  const input={token:code,password:'synthetic-password-123',workspaceProfile:profile('PATH'),role:'admin'};
   const results=await Promise.all([anon('/api/join',input),client()('/api/join',input)]);
   assert.deepEqual(results.map(row=>row.status).sort(),[201,403]);
   const saved=app.store.all('users').find(row=>row.email==='concurrent@example.test');
@@ -110,7 +203,7 @@ test('invitation fixes company roles, can be inspected once, accepted atomically
 });
 test('only admin can issue or assign; pending invitations expire, revoke, and reject inactive issuer',async t=>{
   const {app,a,client,add,admin}=await fixture(t),ordinary=client(add('ordinary','member',profile('PATH')));
-  const input={name:'Invitee',email:'invitee@example.test',workspaceProfile:profile('LAB')};
+  const input={name:'Invitee',email:'invitee@example.test',workspaceProfile:profile('SHIFT')};
   const issue=async value=>{const before=Date.now(),result=await a('/api/members/invite',value);assert.equal(result.status,201);assert.equal(typeof result.data.code,'string');assert.ok(result.data.code.length>20);assert.equal(result.data.expiresInDays,3);assert.ok(Date.parse(result.data.expiresAt)>=before+3*86400000&&Date.parse(result.data.expiresAt)<=Date.now()+3*86400000);return result;};
   assert.equal((await ordinary('/api/members/invite',input)).status,403);
   assert.equal((await a('/api/members/invite',{...input,workspaceProfile:undefined})).status,400);
@@ -132,7 +225,7 @@ test('only admin can issue or assign; pending invitations expire, revoke, and re
   assert.ok(!app.store.all('users').some(user=>user.email==='different@example.test'));
   assert.equal(app.store.get('workspaceInvites',result.data.id).status,'pending');
   assert.ok([401,403].includes((await a('/api/members/invite',{...input,email:'blocked@example.test'})).status));
-  assert.ok([401,403].includes((await a('/api/members/'+target.id+'/workspace-profile',{revision:1,workspaceProfile:profile('LAB')})).status));
+  assert.ok([401,403].includes((await a('/api/members/'+target.id+'/workspace-profile',{revision:1,workspaceProfile:profile('SHIFT')})).status));
   assert.deepEqual(app.store.all('users'),usersBefore);assert.deepEqual(app.store.all('workspaceInvites'),invitesBefore);assert.deepEqual(app.store.all('audit'),auditBefore);
 });
 
@@ -141,7 +234,7 @@ test('unexpired legacy invitations block duplicate company-profile invitations w
   const code=app.store.mint('invite',null,{name:'Legacy pending',email,role:'member',teamId:null,invitedBy:admin.id},3*24*60);
   const before=app.store.readToken(code,'invite'),audits=app.store.all('audit');
   assert.equal((await client()('/api/workspace-invite/inspect',{token:code})).status,200);
-  const duplicate=await a('/api/members/invite',{name:'New assignment',email,workspaceProfile:profile('LAB')});
+  const duplicate=await a('/api/members/invite',{name:'New assignment',email,workspaceProfile:profile('SHIFT')});
   assert.equal(duplicate.status,409);
   assert.deepEqual(app.store.readToken(code,'invite'),before);
   assert.equal(app.store.all('workspaceInvites').length,0);assert.deepEqual(app.store.all('audit'),audits);
@@ -156,7 +249,7 @@ test('legacy invitations can be listed and explicitly revoked without exposing t
   assert.ok(!JSON.stringify(listing.data).includes(code));assert.ok(!JSON.stringify(listing.data).includes(hash(code)));
   assert.ok(!Object.hasOwn(entry,'tokenHash'));assert.ok(!Object.hasOwn(entry,'invitedBy'));
   assert.equal(app.store.all('workspaceInvites').length,0,'listing does not migrate or mutate existing records');
-  const ordinary=client(add('invite-reader','member',profile('LAB'))),route='/api/workspace-invites/'+entry.id+'/revoke';
+  const ordinary=client(add('invite-reader','member',profile('SHIFT'))),route='/api/workspace-invites/'+entry.id+'/revoke';
   assert.equal((await ordinary('/api/workspace-invites')).status,403);assert.equal((await ordinary(route,{})).status,403);
   assert.ok(app.store.readToken(code,'invite'));
   assert.equal((await a(route,{})).status,200);assert.equal((await a(route,{})).status,409);
@@ -166,7 +259,7 @@ test('legacy invitations can be listed and explicitly revoked without exposing t
   assert.equal(app.store.db.prepare("SELECT COUNT(*) AS count FROM tokens WHERE purpose='invite'").get().count,before-1);
   const history=(await a('/api/workspace-invites')).data.invites.find(row=>row.id===entry.id);assert.equal(history.status,'revoked');
   assert.equal(history.email,email);assert.ok(app.store.all('audit').some(row=>row.action==='workspace-invite-revoked'&&row.subject===entry.id));
-  const replacement=await a('/api/members/invite',{name:'Assigned employee',email,workspaceProfile:profile('LAB')});
+  const replacement=await a('/api/members/invite',{name:'Assigned employee',email,workspaceProfile:profile('SHIFT')});
   assert.equal(replacement.status,201);assert.equal(replacement.data.expiresInDays,3);
   assert.equal((await client()('/api/join',{token:replacement.data.code,password:'synthetic-password-123'})).status,201);
   const joined=app.store.all('users').find(row=>row.email===email);assert.equal(hasWorkspaceFeature(joined,'social'),false);assert.equal(hasWorkspaceFeature(joined,'clients'),false);
@@ -182,13 +275,13 @@ test('untouched legacy invitations keep their three-day expiry and legacy signup
   app.store.db.prepare('UPDATE tokens SET expiresAt=? WHERE hash=?').run('2000-01-01T00:00:00.000Z',hash(expired));
   assert.equal((await client()('/api/workspace-invite/inspect',{token:expired})).status,403);
   assert.ok(!(await a('/api/workspace-invites')).data.invites.some(row=>row.email===email));
-  assert.equal((await a('/api/members/invite',{name:'Replacement',email,workspaceProfile:profile('LAB')})).status,201);
+  assert.equal((await a('/api/members/invite',{name:'Replacement',email,workspaceProfile:profile('SHIFT')})).status,201);
 });
 
 test('all valid pending invitations remain visible while only closed history is limited to the newest hundred',async t=>{
   const {app,a,admin,client}=await fixture(t),service=createWorkspaceAccessService({store:app.store}),pending=[];
   for(let i=0;i<101;i++){
-    const issued=service.issue(admin,{name:'Pending '+i,email:'pending-'+i+'@example.test',workspaceProfile:profile('LAB')});pending.push(issued);
+    const issued=service.issue(admin,{name:'Pending '+i,email:'pending-'+i+'@example.test',workspaceProfile:profile('SHIFT')});pending.push(issued);
     const row=app.store.get('workspaceInvites',issued.id);app.store.put('workspaceInvites',row.id,{...row,createdAt:'2020-01-01T00:00:00.000Z'});
   }
   for(let i=0;i<105;i++)app.store.put('workspaceInvites','closed-'+i,{id:'closed-'+i,email:'closed-'+i+'@example.test',name:'Closed '+i,role:'member',teamId:null,workspaceProfile:profile('PATH'),status:i%3===0?'accepted':i%3===1?'revoked':'pending',createdAt:new Date(Date.UTC(2021,0,1,0,i)).toISOString(),expiresAt:'2021-01-01T00:00:00.000Z'});
@@ -208,16 +301,18 @@ test('direct APIs are denied by features, common tools stay available, profile e
   app.store.put('channels','shared-social',{id:'shared-social',platform:'youtube',displayName:'Synthetic shared channel',canonicalUrl:'https://www.youtube.com/@synthetic-shared',ownerIds:[path.id,legacy.id,social.id],active:true,status:'not-connected'});
   app.store.put('channels','other-social',{id:'other-social',platform:'youtube',displayName:'Synthetic other channel',canonicalUrl:'https://www.youtube.com/@synthetic-other',ownerIds:[],active:true,status:'not-connected'});
   assert.equal((await p('/api/workspace-summary')).status,200);
-  for(const route of ['/api/content-workspace','/api/client-projects','/api/social/workspace','/api/teaching/session','/api/publication-workflow','/api/trial-feedback/results']){
+  for(const route of ['/api/content-workspace','/api/client-projects','/api/social/workspace','/api/publication-workflow','/api/trial-feedback/results']){
     assert.equal((await p(route)).status,403,route);
   }
+  // 걷어 낸 수업과 회사 안내 API는 기능 판정 전에 길이 없다. 권한 없는 직원과 관리자 모두 404다(12-16 핵심 검수 GB5).
+  for(const route of ['/api/teaching/session','/api/teaching/classes','/api/company-guide']){assert.equal((await p(route)).status,404,route);assert.equal((await a(route)).status,404,route);}
   assert.equal((await p('/api/state')).data.channels.length,0);
   assert.deepEqual((await client(legacy)('/api/state')).data.channels.map(row=>row.id),['shared-social']);
   assert.deepEqual((await client(social)('/api/state')).data.channels.map(row=>row.id),['shared-social']);
   assert.equal((await p('/api/members/'+path.id+'/workspace-profile',{revision:1,workspaceProfile:profile('PULSE')})).status,403);
   const changed=await a('/api/members/'+path.id+'/workspace-profile',{revision:1,workspaceProfile:profile('SHIFT','PULSE')});assert.equal(changed.status,200);
   assert.equal((await p('/api/workspace-access')).status,401);
-  assert.equal((await a('/api/members/'+path.id+'/workspace-profile',{revision:1,workspaceProfile:profile('LAB')})).status,409);
+  assert.equal((await a('/api/members/'+path.id+'/workspace-profile',{revision:1,workspaceProfile:profile('PATH')})).status,409);
   const fresh=client(path);assert.equal((await fresh('/api/company-work/SHIFT')).status,200);
   assert.equal((await fresh('/api/company-work/PATH')).status,403);
   assert.equal((await fresh('/api/client-projects')).status,200);
@@ -251,12 +346,12 @@ test('company work is isolated by company and owner, with revision conflicts and
 });
 
 test('inactive member assignments retain their stored roles and revision without restoring access',async t=>{
-  const {app,add,a,client}=await fixture(t),user=add('stopped','member',profile('LAB'));
-  app.store.put('users',user.id,{...user,active:false,workspaceProfile:{...profile('LAB'),revision:7}});
+  const {app,add,a,client}=await fixture(t),user=add('stopped','member',profile('SHIFT'));
+  app.store.put('users',user.id,{...user,active:false,workspaceProfile:{...profile('SHIFT'),revision:7}});
   const listed=(await a('/api/state')).data.members.find(row=>row.id===user.id);
   assert.equal(listed.active,false);
   assert.equal(listed.workspaceAccess.revision,7);
-  assert.deepEqual(listed.workspaceAccess.memberships,[{company:'LAB',role:'teacher'}]);
+  assert.deepEqual(listed.workspaceAccess.memberships,[{company:'SHIFT',role:'instructor'}]);
   assert.deepEqual(listed.workspaceAccess.features,[]);
   assert.equal(listed.workspaceAccess.admin,false);
   assert.equal(listed.workspaceAccess.legacy,false);
@@ -392,7 +487,7 @@ test('production keeps team channel record access independently of SNS privilege
 
 test('invitation management retains every pending code after newer closed history and over 100 pending codes',async t=>{
   const {app,a,client}=await fixture(t);
-  const first=await a('/api/members/invite',{name:'Old pending',email:'old-pending@example.test',workspaceProfile:profile('LAB')});
+  const first=await a('/api/members/invite',{name:'Old pending',email:'old-pending@example.test',workspaceProfile:profile('SHIFT')});
   assert.equal(first.status,201);
   const existing=app.store.get('workspaceInvites',first.data.id);
   app.store.put('workspaceInvites',existing.id,{...existing,createdAt:'2026-01-01T00:00:00.000Z'});
@@ -420,7 +515,7 @@ test('service calls used by shared cards recheck assigned features even with a s
 test('client assignments require current capabilities and public requests fall back to an eligible admin',async t=>{
   const {app,add,admin,a}=await fixture(t),clients=createClientProjectsService({store:app.store});
   const producer=add('producer','member',profile('PULSE')),shift=add('shift','member',profile('SHIFT'));
-  const delegated=add('delegated','member',{...profile('LAB'),duties:['clients']}),viewer=add('viewer','viewer',profile('PULSE'));
+  const delegated=add('delegated','member',{...profile('SHIFT'),duties:['clients']}),viewer=add('viewer','viewer',profile('PULSE'));
   for(const user of [producer,shift,delegated,viewer])app.store.put('users',user.id,{...user,teamId:'synthetic-team'});
   const workspace=clients.workspace(admin);
   for(const list of [workspace.members,workspace.reviewers]){
@@ -514,7 +609,7 @@ test('common invite lookup refuses expired, revoked, archived, stopped-issuer an
   const {app,a,add,client,admin}=await fixture(t,{isolated:true}),lookup=inviteLookup(app);
   const clients=createClientProjectsService({store:app.store}),employees=createWorkspaceAccessService({store:app.store});
   const employeeKind={version:1,kind:'employee',destination:'/'},customerKind={version:1,kind:'customer',destination:'/pulse-app/'},kindOf=async token=>(await lookup({token})).data;
-  const issue=async(name,via=a)=>{const result=await via('/api/members/invite',{name,email:name+'@example.test',workspaceProfile:profile('LAB')});assert.equal(result.status,201);return result.data;};
+  const issue=async(name,via=a)=>{const result=await via('/api/members/invite',{name,email:name+'@example.test',workspaceProfile:profile('SHIFT')});assert.equal(result.status,201);return result.data;};
   const legacy=(name,extra={})=>app.store.mint('invite',null,{name,email:name+'@example.test',role:'member',teamId:null,invitedBy:admin.id,...extra},3*24*60);
   const customer=title=>{const created=clients.save(admin,{title,customerName:'합성 조회 고객'}).project;return clients.invite(admin,created.id,{revision:created.revision});};
   const stored=invited=>app.store.get('clientProjects',invited.project.id);
@@ -571,7 +666,7 @@ test('common invite lookup refuses expired, revoked, archived, stopped-issuer an
 });
 test('common invite lookup takes only a small same-origin JSON token, no query or claimed kind, and limits failed attempts',async t=>{
   const {app,a}=await fixture(t,{isolated:true}),lookup=inviteLookup(app),base='http://127.0.0.1:'+app.server.address().port;
-  const issued=await a('/api/members/invite',{name:'Lookup bounds',email:'lookup-bounds@example.test',workspaceProfile:profile('LAB')});assert.equal(issued.status,201);
+  const issued=await a('/api/members/invite',{name:'Lookup bounds',email:'lookup-bounds@example.test',workspaceProfile:profile('SHIFT')});assert.equal(issued.status,201);
   const code=issued.data.code,employeeKind={version:1,kind:'employee',destination:'/'},before=databaseState(app);
   const refusal=async(status,pending,label)=>{const result=await pending;assert.equal(result.status,status,label);assert.equal(result.cookie,null,label);assert.ok(!result.text.includes(code),label);assert.ok(!Object.hasOwn(result.data,'kind'),label);return result;};
   for(const query of ['','?token='+code]){const response=await fetch(base+'/api/invite/inspect'+query);const text=await response.text();assert.equal(response.status,405);assert.ok(!text.includes(code));}
@@ -592,7 +687,7 @@ test('common invite lookup takes only a small same-origin JSON token, no query o
 
 test('common invite lookup reports a corrupt stored employee profile as a server failure without side effects',async t=>{
   const {app,a}=await fixture(t,{isolated:true}),lookup=inviteLookup(app);
-  const issued=await a('/api/members/invite',{name:'Synthetic stored profile',email:'stored-profile@example.test',workspaceProfile:profile('LAB')});
+  const issued=await a('/api/members/invite',{name:'Synthetic stored profile',email:'stored-profile@example.test',workspaceProfile:profile('SHIFT')});
   assert.equal(issued.status,201);
   const code=issued.data.code,stored=app.store.readToken(code,'invite');
   app.store.db.prepare('UPDATE tokens SET body=? WHERE hash=?').run(JSON.stringify({...stored.body,workspaceProfile:{...stored.body.workspaceProfile,memberships:[]}}),stored.hash);
@@ -621,9 +716,27 @@ test('common invite lookup reports a corrupt stored employee profile as a server
   }finally{console.error=printError;watched.restore();}
 });
 
+// 12-16 핵심 검수 GB2: 걷기 전에도 틀렸던 LAB 줄(없는 역할, 두 줄)이 든 초대는 운영을 마친 회사의 403이 아니라 예전처럼 깨진 저장이다.
+test('an invitation whose academy rows were already invalid stays a corrupt store, not a retired company (2026-12-16)',async t=>{
+  const {app,a}=await fixture(t,{isolated:true}),lookup=inviteLookup(app),service=createWorkspaceAccessService({store:app.store});
+  const printError=console.error,logged=[];console.error=(...args)=>{logged.push(args.map(String).join(' '));};
+  try{
+    for(const [label,memberships] of [['academy admin',[{company:'LAB',role:'admin'}]],['two academy rows',[{company:'LAB',role:'teacher'},{company:'LAB',role:'principal'}]],['academy admin beside PULSE',[{company:'LAB',role:'admin'},{company:'PULSE',role:'producer'}]]]){
+      const issued=await a('/api/members/invite',{name:'Synthetic '+label,email:label.replaceAll(' ','-')+'@example.test',workspaceProfile:profile('SHIFT')});
+      assert.equal(issued.status,201,label);
+      const code=issued.data.code,stored=app.store.readToken(code,'invite');
+      app.store.db.prepare('UPDATE tokens SET body=? WHERE hash=?').run(JSON.stringify({...stored.body,workspaceProfile:{...stored.body.workspaceProfile,memberships}}),stored.hash);
+      assert.throws(()=>service.inspect(code),error=>error.status===400&&!/더 이상 운영하지/.test(error.message),label);
+      const result=await lookup({token:code});
+      assert.equal(result.status,500,label);assert.deepEqual(Object.keys(result.data),['error'],label);
+    }
+    assert.deepEqual(logged,Array(3).fill('SYNK_COMPANY_SERVER REQUEST_FAILED INTERNAL_ERROR'));
+  }finally{console.error=printError;}
+});
+
 test('common invite lookup does not promote a same-code customer validation error outside the employee check',async t=>{
   const {app,a}=await fixture(t,{isolated:true}),lookup=inviteLookup(app);
-  const issued=await a('/api/members/invite',{name:'Synthetic stage boundary',email:'stage-boundary@example.test',workspaceProfile:profile('LAB')});
+  const issued=await a('/api/members/invite',{name:'Synthetic stage boundary',email:'stage-boundary@example.test',workspaceProfile:profile('SHIFT')});
   assert.equal(issued.status,201);
   const check=app.clientProjects.checkInvite,logged=[],printError=console.error,before=databaseState(app);
   app.clientProjects.checkInvite=()=>{throw Object.assign(new Error('synthetic customer validation'),{status:400,code:'WORKSPACE_ACCESS'});};

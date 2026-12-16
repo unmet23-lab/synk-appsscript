@@ -3,11 +3,12 @@ import { normalizeWorkspaceProfile } from './workspace-access.mjs';
 
 // Company assignments come only from the invitation/access profile.
 // This document stores descriptive work information and never grants access.
-export const MEMBER_BRANDS = Object.freeze(['LAB', 'SHIFT', 'PULSE', 'PATH']);
+export const MEMBER_BRANDS = Object.freeze(['SHIFT', 'PULSE', 'PATH']);
 // 두 사업부 일곱 부서(docs/오리진/조직과_홈페이지_20261213.md). 부서는 설명 정보라 접근 권한을 열지 않는다.
 export const MEMBER_DEPARTMENTS = Object.freeze(['STUDIOS', 'PULSE', 'LIFE', 'EXPERIENCE', 'PRODUCTS', 'LABS', 'ACADEMY']);
-// 관리자가 부서를 고르기 전에는 회사 권한에서 처음 값을 채운다(2026-12-15 유호님 「응, 바꿔줘」). 옛 한국어 수업(LAB)은 12-12에 접어 ACADEMY로 둔다.
-const DEPARTMENT_FROM_BRAND = Object.freeze([['PULSE', 'PULSE'], ['PATH', 'LIFE'], ['SHIFT', 'ACADEMY'], ['LAB', 'ACADEMY']]);
+// 관리자가 부서를 고르기 전에는 회사 권한에서 처음 값을 채운다(2026-12-15 유호님 「응, 바꿔줘」). 오프라인 한국어 학원(LAB)은 12-16에 걷어 내
+// 회사 권한에서 빠졌다(workspace-access.mjs가 지난 LAB 줄을 걸러 읽는다).
+const DEPARTMENT_FROM_BRAND = Object.freeze([['PULSE', 'PULSE'], ['PATH', 'LIFE'], ['SHIFT', 'ACADEMY']]);
 // 저장된 부서는 일곱 부서 가운데 하나이거나 '부서 없음'으로 고른 빈 글이다. 칸이 없으면 아직 고르지 않은 것이다.
 const chosenDepartment = value => typeof value === 'string' && (value === '' || MEMBER_DEPARTMENTS.includes(value));
 const kind = 'memberOrganization';
@@ -16,7 +17,7 @@ const fail = (message, status = 400) => Object.assign(new Error(message), { stat
 export function memberOrganization(store, userId) {
   const saved = store.get(kind, userId);
   let brands = [];
-  try { brands = normalizeWorkspaceProfile(store.get('users', userId)?.workspaceProfile, { allowEmpty: true }).memberships.map(row => row.company); } catch { /* Unassigned or invalid profiles have no company assignment. */ }
+  try { brands = normalizeWorkspaceProfile(store.get('users', userId)?.workspaceProfile, { allowEmpty: true, stored: true }).memberships.map(row => row.company); } catch { /* Unassigned or invalid profiles have no company assignment. */ }
   const departmentChosen = chosenDepartment(saved?.department);
   return {
     brands: MEMBER_BRANDS.filter(brand => brands.includes(brand)),

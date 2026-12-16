@@ -32,7 +32,6 @@ export function createWorkspaceOpsService({
   websiteInquiries = null,
   pathCases = null,
   companyWork = null,
-  companyGuide = null,
   membersFor = () => [],
   channelsFor = () => [],
   readAutomationHealth = null,
@@ -697,26 +696,7 @@ export function createWorkspaceOpsService({
       } catch { /* 무시 */ }
     }
 
-    // 회사 안내 문서
-    if (allowKind('guide') && typeof companyGuide === 'function') {
-      try {
-        const guide = companyGuide();
-        const docs = Array.isArray(guide?.documents) ? guide.documents : [];
-        const matched = docs.filter(d =>
-          [d.title, d.description, d.scope].filter(Boolean).join(' ').toLowerCase().includes(query),
-        ).slice(0, perKind);
-        for (const d of matched) {
-          results.push({
-            kind: 'guide',
-            id: d.id,
-            title: d.title,
-            subtitle: d.description || '',
-            badge: '회사 안내',
-            href: '/?tab=handbook&doc=' + encodeURIComponent(d.id),
-          });
-        }
-      } catch { /* 무시 */ }
-    }
+    // 회사 안내(오프라인 학원 문서) 갈래는 2026-12-16에 학원과 함께 걷어 냈다.
 
     const sliced = results.slice(0, maxTotal);
     const counts = {};

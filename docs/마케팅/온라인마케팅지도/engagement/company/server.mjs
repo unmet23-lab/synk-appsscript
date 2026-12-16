@@ -85,7 +85,6 @@ import { createStaticResponder, publicScriptAndStylePaths } from './static-respo
 import { createWorkspaceBundler } from './workspace-bundle.mjs';
 import { createStaticSet } from './static-set.mjs';
 import { workroomGuide,workroomSource } from './workroom-guide.mjs';
-import { companyGuide } from './company-guide.mjs';
 import { createStudioService } from './studio-service.mjs';
 import { createPublicationPackageService } from './publication-package.mjs';
 import { createPublicationInboxService } from './publication-inbox.mjs';
@@ -136,8 +135,8 @@ import {createWorkspaceOpsService} from './workspace-ops.mjs';
 import {createAdminWorkspace} from './admin-workspace.mjs';
 import {createWorkspaceDirectory,directoryQuery} from './member-directory.mjs';
 import {isWorkspaceOwner,recordWorkspaceOwner,ensureWorkspaceOwnerAtBoot,ownerFirstAdmin} from './workspace-owner.mjs';
-import {parseGrantRequest,grantsError,grantMessage,GRANT_DAILY_LIMITS,GRANT_OP_LABELS,ENTITLEMENT_CHOICES,ENTITLEMENT_VIEW_ONLY} from './admin-grants.mjs';
-import {ACCESS_CODE_DAILY_LIMIT,hubError,parseMemberSearchRequest,parseMemberDetailRequest,parseClassroomInvitesQuery,parseAccessCodeRequest,readCompanyAdminSnapshot,readPulseInvites,enrichDirectoryRows,readLocalMemberContext} from './admin-hub.mjs';
+import {parseGrantRequest,grantsError,grantMessage,GRANT_DAILY_LIMITS,GRANT_OP_LABELS,ENTITLEMENT_CHOICES,ENTITLEMENT_VIEW_ONLY,ENTITLEMENT_REVOKE_ONLY} from './admin-grants.mjs';
+import {ACCESS_CODE_DAILY_LIMIT,hubError,parseMemberSearchRequest,parseMemberDetailRequest,parseAccessCodeRequest,readCompanyAdminSnapshot,readPulseInvites,enrichDirectoryRows,readLocalMemberContext} from './admin-hub.mjs';
 import {parseCommunityAdminRequest,communityError,buildCommunityOverdueNotice,communityNoticeDay} from './community-moderation.mjs';
 import {createAdminRoleService} from './admin-role.mjs';
 import {createOwnerAlertsService} from './owner-alerts.mjs';
@@ -169,7 +168,6 @@ import { createBookStoreRoutes, isBookStorePath } from './book-store-routes.mjs'
 import { createSolioMentorOps, createMentorGateway } from './solio-mentor-ops.mjs';
 import { createCustomerComputerDraft } from './customer-computer-draft.mjs';
 import { createCustomerRoutes } from './customer-routes.mjs';
-import { createTeachingService, teachingServiceConfig } from './teaching-service.mjs';
 
 // This service also loads Domain. Wait until the interpretation runtime has
 // observed its source through the static service dependency before sharing it.
@@ -390,7 +388,6 @@ export function createCompanyApp(options={}) {
   const staticSet=options.staticSet??createStaticSet({root:options.staticRoot??process.env.SYNK_COMPANY_STATIC_ROOT??'',repository:resolve(here,'../../../../..')});
   let messenger,clientNotifications,automationNotifications,socialPublishing,socialMarketing,ownerAlerts,pathCases;
   const synkIdentity=createSynkIdentity({store,origin,config:options.synkIdentityConfig===undefined?synkIdentityConfig():options.synkIdentityConfig,fetch:options.synkIdentityFetch,verifyIdentity:options.synkIdentityVerifier,now:options.synkIdentityNow,onRevoked:()=>messenger?.disconnectRevoked(),clientAddress});
-  const teaching=createTeachingService({store,origin,config:options.teachingConfig===undefined?teachingServiceConfig():options.teachingConfig,fetch:options.teachingFetch,now:options.teachingNow,clientAddress});
   const customerConfig=options.synkCustomerIdentityConfig===undefined?customerIdentityConfig():options.synkCustomerIdentityConfig;
   const customerIdentity=createCustomerIdentity({store,origin,config:customerConfig,fetch:options.synkCustomerIdentityFetch,now:options.synkCustomerIdentityNow,clientAddress});
   const documentChanges=createCompanyDocumentChanges(store.db);
@@ -946,7 +943,7 @@ export function createCompanyApp(options={}) {
   const crewProfiles=createCrewProfileService({store,clock});
   const crmHub=createCrmHubService({store,clientProjects,websiteInquiries,pathCases,companyWork,pulseMail,pulseMarketing,postPerformance,clock,audit});
   crmHubHook=crmHub;
-  const workspaceOps=createWorkspaceOpsService({store,crmHub,clientProjects,websiteInquiries,pathCases,companyWork,companyGuide,membersFor:user=>visibleMembers(store,user),channelsFor:user=>visibleChannels(user).map(channel=>safeChannel(channel,user)),readAutomationHealth,workflowBoardRead:workflowBoardService?user=>workflowBoardService.getSnapshot(user):null,rsiHealthRead:rsiHealthService?user=>rsiHealthService.view(user):null,clock,audit});
+  const workspaceOps=createWorkspaceOpsService({store,crmHub,clientProjects,websiteInquiries,pathCases,companyWork,membersFor:user=>visibleMembers(store,user),channelsFor:user=>visibleChannels(user).map(channel=>safeChannel(channel,user)),readAutomationHealth,workflowBoardRead:workflowBoardService?user=>workflowBoardService.getSnapshot(user):null,rsiHealthRead:rsiHealthService?user=>rsiHealthService.view(user):null,clock,audit});
   const practiceSync=createPracticeSyncService({store,clock});
   const computerInterpretation=createComputerInterpretationService({store,clock,getEnv:options.computerAIEnv,fetchImpl:options.computerAIFetch,customerAuthorized:user=>customerIdentity.isCurrentUser(user)});
   const customerDrafts=createCustomerComputerDraft({store,clock,authorized:user=>customerIdentity.isCurrentUser(user)});
@@ -1047,14 +1044,14 @@ export function createCompanyApp(options={}) {
     return seen.size;
   };
   function audit(user,action,subject,details={}) {const id=randomUUID();store.put('audit',id,{id,userId:user.id,action,subject,...details,at:clock()});}
-  // 반 · 이용 권한 쓰기의 회사 쪽 기록(관리자 직접부여 설계 4절). 하루 상한은 중앙처럼 같은 사람의 같은 op에서 실제로 바뀐(applied) 건을 요청 번호로 센다.
+  // 이용 권한 쓰기의 회사 쪽 기록(관리자 직접부여 설계 4절). 하루 상한은 중앙처럼 같은 사람의 같은 op에서 실제로 바뀐(applied) 건을 요청 번호로 센다.
   function grantWritesToday(userId,op,requestId){const since=Date.parse(clock())-86400000,seen=new Set();for(const row of store.all('audit'))if(row.action==='synk-grant'&&row.userId===userId&&row.op===op&&row.result==='ok'&&row.outcome==='applied'&&row.requestId!==requestId&&Date.parse(row.at)>since)seen.add(row.requestId);return seen.size;}
-  // 회사 주인 알림 글. 사람과 반 이름은 제어 · 방향 글자를 빼고 40자로 줄인다. 거절은 내부 코드 대신 첫 문장의 한국어 까닭을 쓴다.
+  // 회사 주인 알림 글. 사람 이름은 제어 · 방향 글자를 빼고 40자로 줄인다. 거절은 내부 코드 대신 첫 문장의 한국어 까닭을 쓴다.
   function grantAlertName(value,fallback){const text=String(value||'').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim();return !text?fallback:text.length>40?text.slice(0,39)+'…':text;}
   function grantAlertText(actor,request,code,result){
-    const label=GRANT_OP_LABELS[request.op],payload=request.payload,cls=result?.class,name=grantAlertName(actor.name,'관리자');
-    const choice=payload.capability&&ENTITLEMENT_CHOICES.find(row=>row.product===payload.product&&row.capability===payload.capability);
-    const detail=cls?' (반 '+grantAlertName(cls.displayName||cls.classKey,'이름 없는 반')+')':payload.classKey?' (반 키 '+payload.classKey+')':payload.capability?' ('+(choice?choice.label:grantAlertName(payload.product+'.'+payload.capability,'이용 권한'))+')':payload.classId?' (반 '+payload.classId.slice(0,8)+')':'';
+    const label=GRANT_OP_LABELS[request.op],payload=request.payload,name=grantAlertName(actor.name,'관리자');
+    const choice=payload.capability&&[...ENTITLEMENT_CHOICES,...ENTITLEMENT_REVOKE_ONLY].find(row=>row.product===payload.product&&row.capability===payload.capability);
+    const detail=payload.capability?' ('+(choice?choice.label:grantAlertName(payload.product+'.'+payload.capability,'이용 권한'))+')':'';
     if(code==='GRANTS_UNAVAILABLE'||code==='GRANTS_UNCONFIRMED')return name+' 님의 '+label+' 요청은 결과를 확인하지 못했어요'+detail+'. 이미 반영됐을 수도 있어요.';
     if(code!=='ok')return name+' 님의 '+label+' 요청이 거절됐어요'+detail+'. 까닭: '+(grantMessage(code,null,request.op).match(/^[^.]*\./)?.[0]||grantMessage(code,null,request.op));
     return result?.outcome==='duplicate'?name+' 님이 관리자 화면에서 '+label+'를 눌렀지만 이미 되어 있었어요'+detail+'.':name+' 님이 관리자 화면에서 '+label+'를 했어요'+detail+'.';
@@ -1063,8 +1060,8 @@ export function createCompanyApp(options={}) {
     const requestId=request.payload.requestId;
     // 한 요청 번호의 같은 결과는 한 번만 남긴다. 응답을 놓친(503) 쓰기를 같은 번호로 다시 보내 중앙이 replayed로 답하면 그때 처음 성공 줄과 알림을 남긴다.
     if(store.all('audit').some(row=>row.action==='synk-grant'&&row.requestId===requestId&&row.result===code))return;
-    const payload=request.payload,targets={synkUserId:payload.synkUserId||null,classId:payload.classId||null,learnerId:payload.learnerId||null,staffId:payload.staffId||null,entitlement:payload.capability?payload.product+'.'+payload.capability:null};
-    audit(actor,'synk-grant',targets.synkUserId||targets.classId||payload.classKey||'',{op:request.op,requestId,targets,result:code,outcome:result?.outcome||null,change:result?.change||null});
+    const payload=request.payload,targets={synkUserId:payload.synkUserId||null,entitlement:payload.capability?payload.product+'.'+payload.capability:null};
+    audit(actor,'synk-grant',targets.synkUserId||'',{op:request.op,requestId,targets,result:code,outcome:result?.outcome||null,change:result?.change||null});
     ownerAlerts.record({actorId:actor.id,action:'synk-grant',text:grantAlertText(actor,request,code,result)});
   }
   // 커뮤니티 신고 처리의 회사 쪽 기록(커뮤니티 · 사람 멘토 설계 1.3절 감사 기록). 원문 · 사유 글은 적지 않고 무엇을 어디에 했는지와 결과만 남긴다.
@@ -1716,21 +1713,6 @@ export function createCompanyApp(options={}) {
     // 업무 칸 권한은 SYNK ID 확인과 상관없이 쿠키의 직원으로 먼저 본다. 쉬던 세션은 아직 확인 전이라 session()이 비어도 칸을 건너뛰지 않는다(12-04).
     if(workspaceFeature){const current=rawSession(req);if(current)requireWorkspaceFeature(current.user,workspaceFeature);}
     if(method==='GET'&&path==='/api/creative-research/time'){if(url.search)throw httpError('현재 시각 주소를 확인해 주세요.');return writeResponse(res,200,creativeResearchTime(clock()));}
-    // WORLD teaching is a separate capability. Its cookie never creates or
-    // substitutes the employee cookie used by the company APIs below.
-    if(path.startsWith('/api/teaching/')){
-      if(method==='GET'&&path==='/api/teaching/callback'){
-        try{await teaching.callback(req,res,url);res.writeHead(302,{Location:'/?tab=teaching&teachingConnected=1','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});return res.end();}
-        catch(error){res.writeHead(302,{Location:'/?tab=teaching&teachingError='+encodeURIComponent(error.code||'TEACHING_AUTH_REQUIRED'),'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});return res.end();}
-      }
-      if(method==='GET'&&path==='/api/teaching/status')return send(res,200,await teaching.status(req,res));
-      if(method==='POST'&&['/api/teaching/start','/api/teaching/cancel','/api/teaching/logout','/api/teaching/request'].includes(path)){
-        const input=await body(req,{maxBytes:40000,maxChars:12000});
-        const operation=path.slice('/api/teaching/'.length);
-        return send(res,200,operation==='request'?await teaching.request(req,input):await teaching[operation](req,res));
-      }
-      throw httpError('수업 요청을 찾을 수 없습니다.',404);
-    }
     // Customer capabilities never create a staff session or grant workspace access.
     // 공개 의뢰서(2026-11-04): 초대 없는 손님의 초안 경로. 고객 세션과 따로 돌고, 쓰기는 같은 출처 · 초안 csrf · 문턱을 지나야 한다(pulse-requests.mjs).
     // 공개 첫 화면의 언어(다국어 판 2): 초대 · 의뢰 초안 없이 읽는다. 공개 메뉴 언어만 싣는다(스위치가 꺼져 있으면 한국어 하나).
@@ -2657,14 +2639,14 @@ export function createCompanyApp(options={}) {
           releaseSlot?.();
         }
       }
-      // 반 · 명부 · 이용 권한(관리자 직접부여 설계 4절). 관리자 + CSRF + 같은 출처 + 최신 users 행 재확인. 데모 · 쿼리 · 시작 링크 세션은 거절한다.
+      // 이용 권한(관리자 직접부여 설계 4절). 관리자 + CSRF + 같은 출처 + 최신 users 행 재확인. 데모 · 쿼리 · 시작 링크 세션은 거절한다.
       // 쓰기 op는 최근 15분 안의 SYNK ID 브라우저 로그인, 회사 하루 상한, 회사 audit 한 줄, 회사 주인 알림을 더한다.
       if(path==='/api/admin/synk-grants'){
         if(demoRequest||url.search)throw httpError('실제 관리자 화면에서 요청해 주세요.',403);
         const check=()=>{
           const latest=session(req);
           if(!latest||latest.hash!==auth.hash||latest.body.csrfToken!==req.headers['x-csrf-token'])throw httpError('로그인 상태를 확인해 주세요.',401);
-          if(latest.user.role!=='admin')throw httpError('관리자만 반과 이용 권한을 관리할 수 있어요.',403);
+          if(latest.user.role!=='admin')throw httpError('관리자만 이용 권한을 관리할 수 있어요.',403);
           return latest;
         };
         let request=null,reached=false,actor=user;
@@ -2681,7 +2663,7 @@ export function createCompanyApp(options={}) {
           const result=await synkIdentity.callAdminGrants(current,request.op,request.payload);
           if(request.write)recordGrantWrite(actor,request,'ok',result);
           check();
-          return send(res,200,request.op==='entitlements.list'?{...result,choices:ENTITLEMENT_CHOICES,viewOnly:ENTITLEMENT_VIEW_ONLY}:result);
+          return send(res,200,request.op==='entitlements.list'?{...result,choices:ENTITLEMENT_CHOICES,viewOnly:ENTITLEMENT_VIEW_ONLY,revokeOnly:ENTITLEMENT_REVOKE_ONLY}:result);
         }catch(error){
           if(!error?.grants)throw error;
           // 중앙이 2xx로 반영했는데 응답 뒤 세션 재확인에서 막힌 쓰기(GRANTS_UNCONFIRMED + applied)는 반영으로 적는다. 화면은 같은 requestId로 다시 확인한다.
@@ -2691,7 +2673,7 @@ export function createCompanyApp(options={}) {
         }
       }
       // 커뮤니티 신고(커뮤니티 · 사람 멘토 설계 1.3 · 1.4절). 관리자 + CSRF + 같은 출처(위 POST 공통 검사) + 최신 세션 재확인. 데모 · 쿼리 · 시작 링크 세션은 거절한다.
-      // 읽기는 SYNK ID 세션, 쓰기는 최근 15분 안의 SYNK ID 브라우저 로그인을 더 본다(반 · 이용 권한과 같은 정책). 운영자 함수는 관리자 본인 토큰으로만 부른다.
+      // 읽기는 SYNK ID 세션, 쓰기는 최근 15분 안의 SYNK ID 브라우저 로그인을 더 본다(이용 권한과 같은 정책). 운영자 함수는 관리자 본인 토큰으로만 부른다.
       if(path==='/api/admin/community-moderation'){
         if(demoRequest||url.search)throw httpError('실제 관리자 화면에서 요청해 주세요.',403);
         const check=()=>{
@@ -3394,21 +3376,6 @@ export function createCompanyApp(options={}) {
         if(!live?.active||live.role!=='admin')throw httpError('관리자만 PULSE 초대 현황을 볼 수 있어요.',403);
         return send(res,200,store.readScope(()=>readPulseInvites(store,clock)));
       }
-      if(path==='/api/admin/invites/classroom'){
-        if(demoRequest)throw httpError('관리자 화면은 실제 작업실에서 확인해 주세요.',403);
-        const live=store.get('users',user.id);
-        if(!live?.active||live.role!=='admin')throw httpError('관리자만 LAB 반 초대 현황을 볼 수 있어요.',403);
-        try{
-          if(!auth?.body?.synkIdentity||auth.body.via==='launch'||!synkIdentity.sessionAllowed(auth))throw hubError(403,'SYNK_LOGIN_REQUIRED');
-          const query=parseClassroomInvitesQuery(url.searchParams);
-          const result=await synkIdentity.callAdminOverview(auth,'classroom.invites',query);
-          const latest=session(req);if(!latest||latest.hash!==auth.hash||latest.user.role!=='admin')throw httpError('로그인 상태를 확인해 주세요.',401);
-          return send(res,200,result);
-        }catch(error){
-          if(!error?.hub)throw error;
-          return send(res,error.status,{error:safeError(error.message),code:error.code,...(error.retryable?{retryable:true}:{})});
-        }
-      }
       if(path==='/api/automation-health'){
         if(demoRequest)throw httpError('자동화 상태는 실제 작업실에서 확인해 주세요.');
         if(url.search)throw httpError('내 자동화 상태만 확인할 수 있습니다.');
@@ -3581,7 +3548,6 @@ export function createCompanyApp(options={}) {
         if(latest.user.role!==user.role||latest.user.teamId!==user.teamId||creativeResearch.revision(latest.user)!==result.revision)return send(res,200,workspace(latest.user));
         messenger.disconnectRevoked();res.writeHead(200,{...responseHeaders('application/json; charset=utf-8'),'Content-Length':encoded.body.length,...(encoded.encoding?{'Content-Encoding':encoded.encoding}:{})});return res.end(encoded.body);
       }
-      if(path==='/api/company-guide')return send(res,200,companyGuide());
       const workroomDocument=path.match(/^\/api\/workroom-source\/([a-z0-9-]+)$/);
       if(workroomDocument)return send(res,200,workroomSource(workroomDocument[1]));
       if(path==='/api/team-overview')return send(res,200,teamOverview(user,url.searchParams));
@@ -3650,17 +3616,6 @@ export function createCompanyApp(options={}) {
     Object.assign(files,{'/admin-workspace.js':['public/admin-workspace.js','text/javascript; charset=utf-8'],'/admin-hub.js':['public/admin-hub.js','text/javascript; charset=utf-8'],'/admin-workspace.css':['public/admin-workspace.css','text/css; charset=utf-8'],'/admin-grants.js':['public/admin-grants.js','text/javascript; charset=utf-8'],'/admin-grants.css':['public/admin-grants.css','text/css; charset=utf-8'],'/admin-community.js':['public/admin-community.js','text/javascript; charset=utf-8'],'/admin-community.css':['public/admin-community.css','text/css; charset=utf-8']});
     Object.assign(files,{'/crm-hub.js':['public/crm-hub.js','text/javascript; charset=utf-8'],'/crm-hub.css':['public/crm-hub.css','text/css; charset=utf-8'],'/workspace-command.js':['public/workspace-command.js','text/javascript; charset=utf-8'],'/workspace-command.css':['public/workspace-command.css','text/css; charset=utf-8'],'/ops-research.js':['public/ops-research.js','text/javascript; charset=utf-8'],'/ops-research.css':['public/ops-research.css','text/css; charset=utf-8']});
     Object.assign(files,{'/workspace.js':['public/workspace.js','text/javascript; charset=utf-8'],'/workspace.css':['public/workspace.css','text/css; charset=utf-8'],'/signal.css':['public/signal.css','text/css; charset=utf-8'],'/member-organization.js':['public/member-organization.js','text/javascript; charset=utf-8'],'/member-organization.css':['public/member-organization.css','text/css; charset=utf-8'],'/team-overview.js':['public/team-overview.js','text/javascript; charset=utf-8']});
-    Object.assign(files,{'/teaching.js':['public/teaching.js','text/javascript; charset=utf-8'],'/teaching.css':['public/teaching.css','text/css; charset=utf-8'],'/teaching-host.js':['public/teaching-host.js','text/javascript; charset=utf-8'],'/students-view.js':['public/students-view.js','text/javascript; charset=utf-8'],'/students.js':['public/students.js','text/javascript; charset=utf-8'],'/students.css':['public/students.css','text/css; charset=utf-8'],'/teaching/host.js':['public/teaching-host.js','text/javascript; charset=utf-8']});
-    if(path==='/teacher-world'&&['GET','HEAD'].includes(method)){res.writeHead(302,{Location:'/teacher-world/'});return res.end();}
-    files['/teacher-world/']=['../../../../../experiences/teacher-world/index.html','text/html; charset=utf-8'];
-    for(const file of ['app.mjs','personalization-ui.mjs','course-writing-ui.mjs','style.css','personalization.css','signal.css','workspace-overview.css','workspace-overview.mjs','sharing-fence.mjs','homework-review.mjs','homework-review.css','selection-session.mjs','teacher-host.mjs'])files['/teacher-world/'+file]=['../../../../../experiences/teacher-world/'+file,file.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'];
-    // Public practice material only. Answer keys require the authenticated teacher/student API.
-    files['/teacher-world/topik4-homework.json']=['../../../../../experiences/synk-world-app/topik4-homework.json','application/json; charset=utf-8'];
-    const teacherAssets=['app-world.png','synk-logo.svg','sticker-book.webp','sticker-person.webp','SUIT-Variable.woff2','InterTight-700.woff2','DMMono-Medium.ttf','slab-cream-long.webp','slab-coral-long.webp','chip-blush-long.webp','thread-shift.webp','badge-cream.webp','badge-check.webp','wide-coral.webp','wide-butter.webp'];
-    for(const file of teacherAssets){const type=file.endsWith('.woff2')?'font/woff2':file.endsWith('.ttf')?'font/ttf':file.endsWith('.svg')?'image/svg+xml':file.endsWith('.png')?'image/png':'image/webp';files['/teacher-world/assets/'+file]=['../../../../../experiences/teacher-world/assets/'+file,type];}
-    // Existing teacher CSS has these fixed absolute image paths. No directory
-    // traversal, model, data file or wider assets directory is exposed.
-    for(const file of ['wide-coral.webp','slab-cream-long.webp','chip-blush-long.webp','badge-cream.webp'])files['/assets/'+file]=['../../../../../experiences/teacher-world/assets/'+file,'image/webp'];
     if(aiMarketEnabled){
       if(path==='/ai-market'&&['GET','HEAD'].includes(method)){res.writeHead(302,{Location:'/ai-market/'});return res.end();}
       files['/ai-market/']=['../../../../../experiences/ai-market/index.html','text/html; charset=utf-8'];
@@ -3752,6 +3707,10 @@ export function createCompanyApp(options={}) {
     // 12-16 RIVET의 첫 공식 필름 「EP.01」(30초, 12-16 공개)이 두 데뷔 필름(NOCTIN · RIVET)을 대신한다. 두 편의 포스터 · 영상은 저장소와 판에 남고 이 목록에서만 뺐다.
     // 같은 날 「시스루」는 1쪽에서 3쪽 작품 칸으로 옮겼다(새 뮤직비디오가 나올 때까지 그 칸을 지킨다).
     for(const name of ['dodam-heavy','seoullo-bridge','opalin-seethrough','jamkkan','rivet-ep01'])for(const [file,mime] of [[name+'-poster-v1.webp','image/webp'],[name+'-v1.mp4','video/mp4']])files['/pulse-app/assets/films/'+file]=['public/pulse-app/assets/films/'+file,mime];
+    // 12-17 지금 열려 있는 첫 화면이 부르는 옛 목록 세 줄(데뷔 필름 두 편과 그 장면). 새 첫 화면(위의 12-16 목록)이 서버에 나간 뒤에 지운다.
+    for(const name of ['film-opalin-seethrough','film-noctin-debut','film-rivet-debut','still-noctin','how-still-rivet','how-ondo-pack','how-ondo-scene','check-ondo-linen','check-ondo-gallery','check-ondo-bar','check-ondo-box','cast-ip01','cast-ip02','cast-ip03','cast-ip04','cast-ip05'])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
+    for(const name of ['film-dodam','film-seoullo','film-jamkkan','film-noctin-debut','film-rivet-debut','film-opalin-seethrough','film-opalin-seethrough-s','door-opalin'])files['/pulse-app/assets/request/'+name+'.mp4']=['public/pulse-app/assets/request/'+name+'.mp4','video/mp4'];
+    for(const name of ['dodam-heavy','seoullo-bridge','opalin-seethrough','jamkkan','noctin-debut','rivet-debut'])for(const [file,mime] of [[name+'-poster-v1.webp','image/webp'],[name+'-v1.mp4','video/mp4']])files['/pulse-app/assets/films/'+file]=['public/pulse-app/assets/films/'+file,mime];
     files['/pulse-app/manifest.webmanifest']=['public/pulse-app/manifest.webmanifest','application/manifest+json; charset=utf-8'];
     for(const file of ['scrapbook.css','brand-pulse.webp','thread-pulse.webp','SUIT.woff2','InterTight.woff2','SYNKLatin-Regular.woff2','SYNKLatin-SemiBold.woff2','SYNKLatin-Bold.woff2','DMMono.ttf','studio-camera.webp','sticker-check.webp'])files['/pulse-app/assets/'+file]=['public/pulse-app/assets/'+file,file.endsWith('.css')?'text/css; charset=utf-8':file.endsWith('.woff2')?'font/woff2':file.endsWith('.ttf')?'font/ttf':'image/webp'];
     for(const file of ['hero-camera','stage-strategy','stage-direction','stage-concepts','stage-storyboard','stage-review','stage-history'])files['/pulse-app/assets/stage/'+file+'.webp']=['public/pulse-app/assets/stage/'+file+'.webp','image/webp'];
@@ -3800,7 +3759,6 @@ export function createCompanyApp(options={}) {
     });
     for(const file of ['publish-rules.js','publish-check.js','maker-tools.js','maker-tools.css','subtitle-lab.js','subtitle-lab.css','creator-sources.js','creator-sources.css','website-inquiries.js','website-inquiries.css','path-cases.js','path-cases.css'])files['/'+file]=['public/'+file,file.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'];
     Object.assign(files,{'/creative-research.js':['public/creative-research.js','text/javascript; charset=utf-8'],'/creative-research.css':['public/creative-research.css','text/css; charset=utf-8']});
-    Object.assign(files,{'/company-guide.js':['public/company-guide.js','text/javascript; charset=utf-8'],'/company-guide.css':['public/company-guide.css','text/css; charset=utf-8']});
     Object.assign(files,{'/synk-id.js':['public/synk-id.js','text/javascript; charset=utf-8']});
     Object.assign(files,{'/manifest.webmanifest':['public/manifest.webmanifest','application/manifest+json; charset=utf-8'],'/messenger-icon.png':['public/messenger-icon.png','image/png']});
     files['/device-notifications.js']=['public/device-notifications.js','text/javascript; charset=utf-8'];
@@ -3837,7 +3795,7 @@ export function createCompanyApp(options={}) {
       if(!entry){res.writeHead(404,{...responseHeaders('text/plain; charset=utf-8'),'Cache-Control':'no-store'});return res.end(method==='HEAD'?undefined:'묶음 버전을 찾을 수 없습니다.');}
       return await respondStatic.prepared(req,res,{entry,type,headers,versioned:true});
     }
-    if(['GET','HEAD'].includes(method)&&files[path]){const [file,type]=files[path];messenger.disconnectRevoked();const headers=responseHeaders(type);if(['/social-review','/social-review.js','/social-review.css'].includes(path))headers['Content-Security-Policy']="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";if(path==='/teacher-world/'){headers['X-Frame-Options']='SAMEORIGIN';headers['Content-Security-Policy']=headers['Content-Security-Policy'].replace("frame-ancestors 'none'","frame-ancestors 'self'");}return await respondStatic(req,res,{path:staticSet.file(join(here,file)),type,headers,versioned:companyVersionedAssets().has(path),...(path==='/'?{transformHTML:content=>workspaceBundler.transformEntryHTML(content,{entryPath:companyEntryPath(),resolveAsset:companyBundleAsset,resolveCssImport:companyBundleImport,versionHTML:html=>respondStatic.versionHTML(html,{documentPath:'/',resolveAsset:companyBundleAsset})})}:{})});}
+    if(['GET','HEAD'].includes(method)&&files[path]){const [file,type]=files[path];messenger.disconnectRevoked();const headers=responseHeaders(type);if(['/social-review','/social-review.js','/social-review.css'].includes(path))headers['Content-Security-Policy']="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";return await respondStatic(req,res,{path:staticSet.file(join(here,file)),type,headers,versioned:companyVersionedAssets().has(path),...(path==='/'?{transformHTML:content=>workspaceBundler.transformEntryHTML(content,{entryPath:companyEntryPath(),resolveAsset:companyBundleAsset,resolveCssImport:companyBundleImport,versionHTML:html=>respondStatic.versionHTML(html,{documentPath:'/',resolveAsset:companyBundleAsset})})}:{})});}
     throw httpError('페이지를 찾을 수 없습니다.',404);
   }catch(e){const failure=publicRequestError(e,{production});if(res.headersSent){res.destroy();return;}writeResponse(res,failure.status,{error:safeError(failure.message),...(typeof e.code==='string'&&(/^(?:SYNK|TEACHING)_[A-Z0-9_]{1,80}$/.test(e.code)||e.replySafe&&['EXISTING_REPLY_REQUIRES_CONFIRMATION','REPLY_HISTORY_CHANGED'].includes(e.code))?{code:e.code}:{})});}});
   function listen(listener,listenPort,listenHost){
@@ -3848,16 +3806,16 @@ export function createCompanyApp(options={}) {
     });
   }
   function shutdown(){
-    ready=false;clearInterval(timer);clearInterval(starterTimer);clearInterval(pushTimer);clearInterval(pathCaseTimer);clearInterval(communityOverdueTimer);clearInterval(researchSyncTimer);clearInterval(publicationTimer);clearInterval(publicationInboxTimer);clearInterval(publicationLinkTimer);clearInterval(weeklySummaryTimer);clearInterval(automationHealthTimer);clearInterval(deliveryCheckTimer);clearInterval(socialTimer);clearInterval(pulseAutoReplyTimer);clearInterval(pulseRequestTimer);clearInterval(pulseMailTimer);clearInterval(pulseWaitlistTimer);clearInterval(pulseAuditTimer);clearTimeout(pulseAutoReplySoonTimer);pulseAutoReplyTimer=null;socialAbort.abort();publicationAbort.abort();creativeResearchEvents.stop();pulseLiveEvents.stop();clientNotifications.close();const identityStopped=synkIdentity.close(),customerIdentityStopped=customerIdentity.close(),teachingStopped=teaching.close();
+    ready=false;clearInterval(timer);clearInterval(starterTimer);clearInterval(pushTimer);clearInterval(pathCaseTimer);clearInterval(communityOverdueTimer);clearInterval(researchSyncTimer);clearInterval(publicationTimer);clearInterval(publicationInboxTimer);clearInterval(publicationLinkTimer);clearInterval(weeklySummaryTimer);clearInterval(automationHealthTimer);clearInterval(deliveryCheckTimer);clearInterval(socialTimer);clearInterval(pulseAutoReplyTimer);clearInterval(pulseRequestTimer);clearInterval(pulseMailTimer);clearInterval(pulseWaitlistTimer);clearInterval(pulseAuditTimer);clearTimeout(pulseAutoReplySoonTimer);pulseAutoReplyTimer=null;socialAbort.abort();publicationAbort.abort();creativeResearchEvents.stop();pulseLiveEvents.stop();clientNotifications.close();const identityStopped=synkIdentity.close(),customerIdentityStopped=customerIdentity.close();
     if(shutdownTask)return shutdownTask;
     shutdownTask=(async()=>{
-      customerHandoff?.stop();await Promise.all([starterPending,dmRegistration.close(),websiteInquiries.close(),websiteInquiryTick,pathCaseTick,pathCases.stop(),pulseAutoReply.stop(),pulseMail.stop(),pulseMailOpen.stop(),pulseWaitlist.stop(),socialPublishMedia.stop(),socialPublishing.stop?.(),socialReplies.stop(),socialProvider.stopHealth?.(),socialReview.stop(),socialAi.stop(),socialInboxRecovery.stop(),socialInboxProvider.stop(),socialTick,socialExtras,socialDistribution.waitForIdle(),deliveryFileInspector.close(),deliveryCheckTick,communityOverdueTick,automationHealthTick,identityStopped,customerIdentityStopped,teachingStopped,queue,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.stop(),publicationInbox.stop(),postPerformance.stop(),publicationPackages.stop(),dailyTrends.stop(),creativeResearchSync.stop(),creativeResearch.stop(),computerInterpretation.stop(),deviceNotifications.stop()]);messenger.endConnections();
+      customerHandoff?.stop();await Promise.all([starterPending,dmRegistration.close(),websiteInquiries.close(),websiteInquiryTick,pathCaseTick,pathCases.stop(),pulseAutoReply.stop(),pulseMail.stop(),pulseMailOpen.stop(),pulseWaitlist.stop(),socialPublishMedia.stop(),socialPublishing.stop?.(),socialReplies.stop(),socialProvider.stopHealth?.(),socialReview.stop(),socialAi.stop(),socialInboxRecovery.stop(),socialInboxProvider.stop(),socialTick,socialExtras,socialDistribution.waitForIdle(),deliveryFileInspector.close(),deliveryCheckTick,communityOverdueTick,automationHealthTick,identityStopped,customerIdentityStopped,queue,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.stop(),publicationInbox.stop(),postPerformance.stop(),publicationPackages.stop(),dailyTrends.stop(),creativeResearchSync.stop(),creativeResearch.stop(),computerInterpretation.stop(),deviceNotifications.stop()]);messenger.endConnections();
       for(const listener of [redirectServer,server])if(listener?.listening)await new Promise(resolve=>{listener.close(resolve);listener.closeIdleConnections();});
       // 정상 종료: 마지막 정리 뒤 흐른 가동 시간을 지우는 중인 파일의 나이에 남긴다(명단 그림 · 늦춘 지우기 — GPT pulse-people-media-routes-20261123-b GA2).
       // 요청을 더 받지 않는 때라 한 번만 센다. 하루가 찬 파일은 다음 프로세스의 정리가 지운다.
       await pulseSweeping?.catch(()=>{});
       try{pulsePeople.sweep();}catch{}try{mediaTrash.account();}catch{}
-      try{await messenger.close();}finally{synkIdentity.dispose();customerIdentity.dispose();teaching.dispose();store.close();}
+      try{await messenger.close();}finally{synkIdentity.dispose();customerIdentity.dispose();store.close();}
     })();
     return shutdownTask;
   }

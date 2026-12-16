@@ -333,7 +333,7 @@ textarea:disabled {
   font-size: 13px;
 }
 
-.boot-shell:has(> .synk-workspace, > .auth-layout, > .teaching-only-shell) {
+.boot-shell:has(> .synk-workspace, > .auth-layout) {
   min-height: 0;
   min-width: 0;
   display: block;

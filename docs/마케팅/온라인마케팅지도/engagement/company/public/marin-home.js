@@ -261,9 +261,9 @@ function staffStoriesHomeHtml(){
 // 무리마다 권한(waFeature · isAdmin · 모듈 유무)을 먼저 보고, 권한 없는 API는 부르지 않는다. 403은 무리를 숨기고, 5xx · 통신 실패는 「못 불러왔어요 · 다시」.
 // SNS 게시물 검토는 AI가 검토 링크로 확인하는 일이라 「알아 둘 것 · AI가 확인 중」에 두고 내 차례 수에서 뺀다(설계 12절).
 // 방과 묶음 이름은 2026-12-15부터 두 사업부 일곱 부서를 따른다(회사 코드 co는 그대로)
-const WS_COMPANY_NAMES={LAB:'한국어 수업',SHIFT:'ACADEMY',PULSE:'PULSE',PATH:'LIFE'};
+const WS_COMPANY_NAMES={SHIFT:'ACADEMY',PULSE:'PULSE',PATH:'LIFE'};
+// 오프라인 한국어 학원의 「한국어 교육」 방(lab)은 12-12에 숨겼다가 2026-12-16에 걷어 냈다. 그 방에 모이던 SNS 일은 제작 책상으로 간다.
 const WS_ROOMS=[
-  {id:'lab',name:'한국어 교육',short:'한국어',job:'한국어 교육',co:'LAB',alt:'한국어 교육 공간'},
   {id:'shift',name:'ACADEMY AI 강의',short:'ACADEMY',job:'ACADEMY',co:'SHIFT',alt:'SYNK SHIFT의 AI 강의와 솔리오 공간'},
   {id:'pulse',name:'PULSE 광고 제작',short:'PULSE',job:'PULSE',co:'PULSE',alt:'PULSE 광고 제작 스튜디오'},
   {id:'path',name:'LIFE 유학 상담',short:'LIFE 유학',job:'LIFE 유학',co:'PATH',alt:'LIFE 유학 정착 상담실'},
@@ -273,7 +273,7 @@ const WS_ROOMS=[
 const WS_GROUPS={crm:'고객 긴급 대기',tips:'공유한 게시물 시안',clients:'PULSE 고객 일',messenger:'메신저 내 할 일',schedule:'ACADEMY와 LIFE 일정',sns:'SNS 게시물 검토'};
 // 11-25 유호님 「흩어져서 보여주지말고 … 순위를 파악해서 원클릭으로 중요순서대로」(설계 13절): 무리 · 때 · 방으로 나누지 않고 한 줄로 세운다.
 const WS_TURN_GROUPS=['crm','tips','clients','messenger','schedule'];
-const WS_ROOM_GROUPS={lab:['crm','sns'],shift:['crm','schedule'],pulse:['crm','clients'],path:['crm','schedule'],lounge:['messenger'],desk:['crm','tips','sns']};
+const WS_ROOM_GROUPS={shift:['crm','schedule'],pulse:['crm','clients'],path:['crm','schedule'],lounge:['messenger'],desk:['crm','tips','sns']};
 const WS_TURN_STALE=60000;
 // 사무실 카드 묶음에서 고른 방과 맨 앞으로 꺼낸 카드(이번 접속 동안 보는 순서만 바꾼다. 일의 순서는 그대로다)
 // pending: 로그인 전에 주소에서 읽은 방과 휴대폰 자세히 칸의 일. 로그인 뒤 첫 계정 맞춤이 놓는다
@@ -391,10 +391,10 @@ function workspaceTurnEnsure({force=false}={}){
 function wsKstDate(offsetDays=0){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+offsetDays*86400000));}
 
 function wsShortDate(date){const m=/^\d{4}-(\d{2})-(\d{2})/.exec(String(date||''));return m?`${Number(m[1])}월 ${Number(m[2])}일`:'';}
-// SNS 판의 계정 → 방: /api/social/simple의 accounts[](business · brand)에 판의 손잡이를 맞춘다. LAB 계정이면 LAB 교실, 아니면 제작 책상.
-function wsSnsRoom(review,accounts){
-  const lab=(review.plates||[]).some(plate=>(accounts||[]).some(account=>account.platform===plate.platform&&account.handle===plate.handle&&(account.business==='LAB'||/^LAB\b/i.test(account.brand||''))));
-  return lab?'lab':'desk';
+// SNS 판의 계정: /api/social/simple의 accounts[](business · brand)에 판의 손잡이를 맞춘다. SNS 일은 모두 제작 책상 방에 모이고,
+// 한국어 숏폼 채널(LAB 계정, 지금 STUDIOS)의 게시물만 그 채널의 산호 표시를 단다.
+function wsSnsStudios(review,accounts){
+  return (review.plates||[]).some(plate=>(accounts||[]).some(account=>account.platform===plate.platform&&account.handle===plate.handle&&(account.business==='LAB'||/^LAB\b/i.test(account.brand||''))));
 }
 // 기준일(YYYY-MM-DD)에서 n일 앞뒤 날짜. 「내일」과 「어제」도 넘겨받은 기준일로 판정해 같은 그리기 안에서 기준이 갈리지 않게 한다(카본 D)
 function wsDayShift(day,n){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day||''));return m?new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3])+n)).toISOString().slice(0,10):wsKstDate(n);}
@@ -492,7 +492,7 @@ function workspaceTurnModel(){
     const D=snsSimple.data,{waiting,late}=ssReviewSplit(D);
     for(const [list,isLate] of [[late,true],[waiting,false]])for(const review of list){
       const handles=[...new Set((review.plates||[]).map(plate=>plate.handle).filter(Boolean))];
-      notes.push({group:'sns',kind:'sns',room:wsSnsRoom(review,D.accounts),key:`sns:${review.postId}:${review.at}`,review,late:isLate,title:review.title||'제목 없는 게시물',ctx:handles.join(' · '),time:String(review.at||'').slice(11,16)});
+      notes.push({group:'sns',kind:'sns',room:'desk',studios:wsSnsStudios(review,D.accounts),key:`sns:${review.postId}:${review.at}`,review,late:isLate,title:review.title||'제목 없는 게시물',ctx:handles.join(' · '),time:String(review.at||'').slice(11,16)});
     }
   }
   const skipped=typeof workspaceInbox!=='undefined'&&Array.isArray(workspaceInbox.skipped)?workspaceInbox.skipped:[];
@@ -515,7 +515,7 @@ function wsRoomEnabled(room){
   if(isAdmin())return true;
   const access=typeof waAccess==='function'?waAccess():{companies:[]};
   if(room.id==='desk')return (typeof waFeature==='function'&&(waFeature('production')||waFeature('social')))||wsCan('tips');
-  const feature={lab:'teaching',shift:'lectures',pulse:'clients',path:'path'}[room.id];
+  const feature={shift:'lectures',pulse:'clients',path:'path'}[room.id];
   return (access.companies||[]).includes(room.co)||(typeof waFeature==='function'&&waFeature(feature));
 }
 // ── 사무실(12-13 유호님 「응, 옮겨 지어」, 설계 워크스페이스_클라이언트_설계_20261213.md 3.2) ──
@@ -540,11 +540,10 @@ function wsSourceText(item){
   if(item.kind==='schedule')return item.row?.company==='PATH'?'LIFE 정착 일정':'ACADEMY AI 강의 일정';
   return 'SNS 검토';
 }
-function wsSourceMark(item){return item.kind==='client'?workspaceCompanyMark('PULSE'):item.kind==='schedule'?workspaceCompanyMark(item.row?.company):item.kind==='sns'&&item.room==='lab'?workspaceCompanyMark('LAB'):'';}
+function wsSourceMark(item){return item.kind==='client'?workspaceCompanyMark('PULSE'):item.kind==='schedule'?workspaceCompanyMark(item.row?.company):item.kind==='sns'&&item.studios?workspaceCompanyMark('LAB'):'';}
 // 일의 종류 그림(여섯째 판): 홈페이지 문의는 창, 학생 상담은 학생, 다시 챙길 일과 일정은 달력, 영상 일은 화면과 재생 삼각
 function wsKindGlyph(item){if(item?.kind==='crm')return item.crm?.kind==='path_case'?'student':item.crm?.kind==='reminder'?'calendar':'web';return {tip:'tip',client:'film',chat:'chat',schedule:'calendar',sns:'sns'}[item?.kind]||'inbox';}
-// 사무실의 「한국어 교육」 방은 오프라인 한국어 교육 보관(12-12)으로 숨긴다. 그 방에 모이던 LAB 문의와 SNS 일은 전체 목록에 그대로 남는다.
-function wsOfficeRooms(){return WS_ROOMS.filter(room=>!(room.id==='lab'&&typeof waEntryArchived==='function'&&waEntryArchived('teaching')));}
+function wsOfficeRooms(){return WS_ROOMS;}
 function wsOfficeRoomKnown(room){return wsOfficeRooms().some(entry=>entry.id===room);}
 function wsOfficeRoom(){return wsOfficeRooms().some(room=>room.id===wsOffice.room)?wsOffice.room:'';}
 // 아직 받는 중이거나 못 받은 방은 수를 말하지 않는다(0이라는 뜻이 아니다)
@@ -1091,7 +1090,7 @@ function wsDetailBodyHtml(item,model,{meta=true,props=''}={}){
   }
   const review=item.review||{},thumb=review.thumb,plates=(review.plates||[]).map(plate=>`<span class="ws-plate"><span>${escape(typeof ssPfName==='function'?ssPfName(plate.platform):plate.platform)}</span> <span class="ws-mono">${escape(plate.handle||'')}</span></span>`).join('');
   const cover=thumb?.src?(thumb.kind==='video'?`<video class="ws-cover" src="${escape(thumb.src)}" preload="metadata" muted playsinline aria-label="${escape(item.title)} 표지 영상"></video>`:`<img class="ws-cover" src="${escape(thumb.src)}" alt="${escape(item.title)} 표지">`):'<span class="ws-cover is-empty" aria-hidden="true"></span>';
-  return `${props}<div class="ws-dpad ws-sns"><figure class="ws-cover-wrap">${cover}</figure><div class="ws-sns-info"><div class="ws-src">${item.room==='lab'?workspaceCompanyMark('LAB'):workspaceShellGlyph('sns')}SNS 검토, AI가 확인 중</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2><p class="ws-d-lead">AI가 텔레그램 검토 링크로 확인하고 승인합니다. 직접 승인하려면 검토 링크에서 해 주세요.</p>${metaHtml([['나가는 때',`<span class="ws-mono">${escape(review.at||'')}</span>${item.late?' <span class="ws-tag is-warn">시각 지남</span>':''}`],['계정',plates]])}<div class="ws-acts"><a class="ws-btn ws-btn-line" href="/?tab=social&section=today" data-action="wa-open" data-tab="social" data-section="today">SNS 화면에서 보기</a></div></div></div>`;
+  return `${props}<div class="ws-dpad ws-sns"><figure class="ws-cover-wrap">${cover}</figure><div class="ws-sns-info"><div class="ws-src">${item.studios?workspaceCompanyMark('LAB'):workspaceShellGlyph('sns')}SNS 검토, AI가 확인 중</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2><p class="ws-d-lead">AI가 텔레그램 검토 링크로 확인하고 승인합니다. 직접 승인하려면 검토 링크에서 해 주세요.</p>${metaHtml([['나가는 때',`<span class="ws-mono">${escape(review.at||'')}</span>${item.late?' <span class="ws-tag is-warn">시각 지남</span>':''}`],['계정',plates]])}<div class="ws-acts"><a class="ws-btn ws-btn-line" href="/?tab=social&section=today" data-action="wa-open" data-tab="social" data-section="today">SNS 화면에서 보기</a></div></div></div>`;
 }
 function wsOfficeDetailParts(model,qd=wsQdInfo(),rows=wsOfficeRows(model,qd),{live=false}={}){
   // 휴대폰에서 목록만 보일 때는 자세히를 비워 둔다(결재판도 넣지 않는다). 그래서 동작 글쇠가 아무것도 하지 않는다.
@@ -2159,7 +2158,7 @@ async function dispatchMarinAction(entryIndex,actionIndex){
   selectWorkspaceView(action.view,action.section,action.teamId);state.error='';state.report=null;render();window.scrollTo(0,0);if(reportTabs())await loadReport();if(state.tab==='content')await loadContentWorkspace();return true;
 }
 function marinAccountDialog(){
-  const descriptions={handbook:'직원 안내 · 학생 복지 · 수업 기준',tips:'판단 결과 확인과 시안 고르기',members:'소속 회사와 담당 업무 확인',admin:'직원 관리와 초대 및 성과 확인',settings:'회사 정보 · 초대 · 수집 설정'};
+  const descriptions={tips:'판단 결과 확인과 시안 고르기',members:'소속 회사와 담당 업무 확인',admin:'직원 관리와 초대 및 성과 확인',settings:'회사 정보 · 초대 · 수집 설정'};
   const entry=(label,description,action,view,extra='',attrs='')=>`<button type="button" class="workspace-settings-link${extra}" data-action="${action}" ${action==='command-tab'?`data-tab="${view}"`:''} ${attrs}>${workspaceFeltIcon(view)}<span><strong>${escape(label)}</strong><small>${escape(description)}</small></span>${icon('right')}</button>`;
   const company=state.data?.companyName&&state.data.companyName!=='SYNK'?` · ${state.data.companyName}`:'';
   const platform=state.platformUrl?`<a class="workspace-settings-link" href="${escape(state.platformUrl)}" rel="noreferrer" referrerpolicy="no-referrer">${workspaceFeltIcon('external')}<span><strong>SYNK 플랫폼</strong><small>플랫폼 앱으로 이동</small></span>${icon('external')}</a>`:'';

@@ -298,7 +298,7 @@ test('screens print the department name, not the saved company code, wherever a 
       .filter(m => /[가-힣]/.test(body.slice(Math.max(0, m.index - 2), m.index) + body.slice(m.index + m[0].length, m.index + m[0].length + 3)))
       .map(m => body.slice(Math.max(0, m.index - 30), m.index + 30));
   };
-  for (const name of ['admin-hub.js', 'admin-workspace.js', 'client-projects.js', 'creative-research.js', 'crm-hub.js', 'marin-home.js', 'marketing-map.js', 'member-organization.js', 'social-simple.js', 'staff-stories.js', 'students-view.js', 'workspace-access.js', 'workspace.js']) assert.deepEqual(oldNames(readPublic(name)), [], `${name}: 문장 속 옛 부서 이름`);
+  for (const name of ['admin-hub.js', 'admin-workspace.js', 'client-projects.js', 'creative-research.js', 'crm-hub.js', 'marin-home.js', 'marketing-map.js', 'member-organization.js', 'social-simple.js', 'staff-stories.js', 'workspace-access.js', 'workspace.js']) assert.deepEqual(oldNames(readPublic(name)), [], `${name}: 문장 속 옛 부서 이름`);
   for (const name of ['admin-workspace.mjs', 'member-organization.mjs', 'workspace-access.mjs', 'workspace-ops.mjs']) assert.deepEqual(oldNames(readFileSync(new URL(`./${name}`, import.meta.url), 'utf8')), [], `${name}: 문장 속 옛 부서 이름`);
   assert.equal(oldNames("note:'본 LAB 계정은 아래 LAB 목록에 따로 있고'").length, 2, '이 잣대가 고치기 전 꼴을 잡는지');
   assert.equal(oldNames("const A={LAB:'한국어 수업',PATH:'LIFE'};// LAB 교육\nt('SYNK LAB 반')").length, 0);
@@ -319,6 +319,16 @@ test('the command window still opens the renamed menus by their old names and Ko
     const words = text => text.match(new RegExp(`\\b${id}: ?'([^']*)'`))[1].split(' ');
     for (const word of words(source.slice(source.indexOf('const aliases =')))) assert.ok(words(app.slice(app.indexOf('const menuAliases='))).includes(word), `${id}: ${word}`);
   }
+});
+
+// 학생 관리를 걷은 뒤 「학생」은 고객 화면이 아니라 유학생 일을 맡는 LIFE 유학 상담을 찾는다(2026-12-16 최종 검수 F5)
+test('searching for students finds the LIFE study-abroad desk, not the customer hub', () => {
+  const { context } = makeBaseContext({ workspaceAvailableTabs: () => [['path', 'LIFE 유학 상담'], ['crm', '고객']], workspaceNavDisplayLabel: (id, label) => label, workspaceUtilityTabs: () => [] });
+  vm.runInContext(readPublic('workspace-command.js'), context);
+  assert.deepEqual([...vm.runInContext("wscmdLocalMenus('학생')", context)].map(menu => menu.id), ['path']);
+  const app = readPublic('app.js'), aliases = app.slice(app.indexOf('const menuAliases='));
+  assert.doesNotMatch(aliases.match(/\bcrm: ?'([^']*)'/)[1], /학생/);
+  assert.match(aliases.match(/\bpath: ?'([^']*)'/)[1], /유학생/);
 });
 
 test('maker-tools slims primary switch to core tools with collapsible auxiliary checks and moved-tool banner', () => {
@@ -383,20 +393,20 @@ test('workspaceToolsDrawer renders positive crmNavBadgeCount without ReferenceEr
   const { context } = makeBaseContext({
     state: {
       user: {
-        id: 'lab-1',
-        name: '교사',
+        id: 'shift-automation-1',
+        name: '자동화 담당',
         role: 'member',
         workspaceAccess: {
           configured: true,
           admin: false,
           legacy: false,
-          features: ['teaching'],
-          memberships: [{ company: 'LAB', role: 'teacher' }],
+          features: [],
+          memberships: [{ company: 'SHIFT', role: 'automation' }],
           duties: [],
-          companies: ['LAB'],
+          companies: ['SHIFT'],
         },
       },
-      data: { workspaceCatalog: { companies: [{ id: 'LAB', name: 'LAB', features: ['teaching'], roles: [['teacher', '강사']] }], duties: [], classification: [] } },
+      data: { workspaceCatalog: { companies: [{ id: 'SHIFT', name: 'ACADEMY (AI 강의)', features: ['lectures'], roles: [['automation', '자동화']] }], duties: [], classification: [] } },
       tab: 'home',
       workspaceToolsOpen: false,
       reportRequest: 0,
@@ -419,7 +429,7 @@ test('workspaceToolsDrawer renders positive crmNavBadgeCount without ReferenceEr
   assert.match(drawerHtml, /data-crm-nav-count[^>]*>5<\/b>/);
   assert.match(drawerHtml, /긴급 5건/);
 
-  // B안 일관성: 작업실 핵심 기능이 없는 LAB 강사도 로그인 상태면 waWorkroomViews()=['stories'], waViewAllowed('workroom','')=true, waViewAllowed('workroom','stories')=true
+  // B안 일관성: 작업실 핵심 기능이 없는 직원(ACADEMY 자동화)도 로그인 상태면 waWorkroomViews()=['stories'], waViewAllowed('workroom','')=true, waViewAllowed('workroom','stories')=true
   assert.deepEqual(Array.from(vm.runInContext('waWorkroomViews()', context)), ['stories']);
   assert.equal(vm.runInContext("waViewAllowed('workroom', '')", context), true);
   assert.equal(vm.runInContext("waViewAllowed('workroom', 'stories')", context), true);
@@ -475,9 +485,9 @@ test('crmNavBadgeCount honors urgentLoaded=true with zero count and crmAssistBar
 
 test('role x tab/section access matrix aligns waViewAllowed, selectWorkspaceView, and single workspaceCrmBadge across side/tabbar/drawer', () => {
   const cases = [
-    { name: 'admin', role: 'admin', demo: false, features: ['production', 'clients', 'teaching', 'path', 'lectures', 'social', 'pages'], allow: { crm: true, research: true, 'ops-health': true, tips: true, 'workroom:stories': true, 'workroom:desk': true } },
+    { name: 'admin', role: 'admin', demo: false, features: ['production', 'clients', 'path', 'lectures', 'social', 'pages'], allow: { crm: true, research: true, 'ops-health': true, tips: true, 'workroom:stories': true, 'workroom:desk': true } },
     { name: 'producer', role: 'member', demo: false, features: ['production', 'clients'], allow: { crm: true, research: true, 'ops-health': false, tips: false, 'workroom:stories': true, 'workroom:desk': true } },
-    { name: 'lab-only', role: 'member', demo: false, features: ['teaching'], allow: { crm: true, research: false, 'ops-health': false, tips: false, 'workroom:stories': true, 'workroom:desk': false } },
+    { name: 'lectures-only', role: 'member', demo: false, features: ['lectures'], allow: { crm: true, research: false, 'ops-health': false, tips: false, 'workroom:stories': true, 'workroom:desk': false } },
     { name: 'clients-only', role: 'member', demo: false, features: ['clients'], allow: { crm: true, research: false, 'ops-health': false, tips: false, 'workroom:stories': true, 'workroom:desk': false } },
     { name: 'demo-admin', role: 'admin', demo: true, features: ['production', 'clients'], allow: { crm: false, research: false, 'ops-health': false, tips: false, 'workroom:stories': false, 'workroom:desk': true } },
   ];

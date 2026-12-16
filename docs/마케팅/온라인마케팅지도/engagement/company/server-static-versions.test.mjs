@@ -74,7 +74,7 @@ test('wrong, truncated, duplicate, extra and unversioned queries retain revalida
 
 test('workers, dynamic modules, fonts, HTML, APIs, protected attachments and rejected assets never gain immutable policy',async t=>{
   const {base}=await companyFixture(t);
-  for(const path of ['/notification-sw.js','/pulse-app/sw.js','/pulse-app/push-sw.js','/teaching-host.js','/font.woff2']){const first=await wire(base,path);assert.equal(first.status,200,path);const second=await wire(base,path+'?v='+hash(first.body));assert.notEqual(second.headers['cache-control'],'public, max-age=31536000, immutable',path);}
+  for(const path of ['/notification-sw.js','/pulse-app/sw.js','/pulse-app/push-sw.js','/font.woff2']){const first=await wire(base,path);assert.equal(first.status,200,path);const second=await wire(base,path+'?v='+hash(first.body));assert.notEqual(second.headers['cache-control'],'public, max-age=31536000, immutable',path);}
   for(const path of ['/','/messenger/','/api/me','/api/state','/messenger/api/bootstrap','/messenger/api/files/private-id','/messenger/missing.css']){const response=await wire(base,path+'?v='+'a'.repeat(43));assert.equal(response.headers['cache-control'],'no-store',path);assert.equal(response.headers.etag,undefined,path);}
   const raw=await wire(base,'/messenger/app.js');const denied=await wire(base,'/messenger/app.js?v='+hash(raw.body),{headers:{'sec-fetch-site':'cross-site'}});assert.equal(denied.status,403);assert.equal(denied.headers['cache-control'],'no-store');
 });

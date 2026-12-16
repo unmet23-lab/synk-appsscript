@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
-// 계정 포털(experiences/synk-account/dist 등)과 회사 교사 연결 묶음이
-// 지금 원천과 맞는지 본다. CI 「verify account library and portal bundles」 단계가 부른다.
+// 계정 포털(experiences/synk-account/dist 등)이
+// 지금 원천과 맞는지 본다. 회사 교사 연결 묶음(teaching-host.js)은 2026-12-16에 오프라인 학원과 함께 걷어 냈다. CI 「verify account library and portal bundles」 단계가 부른다.
 // 원천(experiences/synk-account/src, 회원 화면 renderer, atlas 회원 모듈, 그림·글꼴 원본)만 고치고 생성기를 안 돌리면 여기서 멈춘다.
 //
 // 포털 생성기는 SYNK-talk 작업본의 lib 세 파일과 마스코트 그림 둘을 사본으로 옮긴다. CI·앱 워크트리에는 그 작업본이 없으니
@@ -53,14 +53,12 @@ const talkLabel = talkRoot ? 'Talk ' + talkRoot : '저장소 사본으로 만든
 try {
   if (build) {
     if (talk) results.push(run(`계정 포털 다시 만들기(${talkLabel})`, 'tools/build-synk-account.js', ['--talk-root', talk]));
-    if (portalReady) results.push(run('회사 교사 연결 묶음 다시 만들기', 'tools/build-messenger-teaching.cjs'));
   }
   if (talk) results.push(run(`계정 포털(${talkLabel})`, 'tools/build-synk-account.js', ['--check', '--talk-root', talk]));
   else {
     console.log('FAIL 계정 포털 — experiences/synk-account 의존성이 없다: (cd experiences/synk-account && npm ci --ignore-scripts --no-audit --no-fund)');
     results.push(false);
   }
-  if (portalReady) results.push(run('회사 교사 연결 묶음', 'tools/build-messenger-teaching.cjs', ['--check']));
 } finally { if (talk && !talkRoot) fs.rmSync(talk, { recursive: true, force: true }); }
 if (results.includes(false)) {
   if (!build) console.log('→ 원천을 고친 커밋에서 생성물을 다시 만들어 같이 올린다: node tools/check-account-bundles.js --build (talk 사본까지 새로 받을 때만 --talk-root <SYNK-talk 작업본>)');

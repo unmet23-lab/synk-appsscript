@@ -26,10 +26,12 @@ function fixture(search='?demo=1&persona=crew-a'){
   return{state,location,context,notifications,run,dispatch,target,handlers};
 }
 
-test('company guidance leaves the graph demo and reloads the actual account destination',()=>{
-  const f=fixture('?tab=overview&section=team&teamId=virtual-team&demo=1&persona=crew-a#view=history');
-  const event=f.dispatch('click',f.target('tab',{tab:'handbook'}));
-  assert.equal(event.defaultPrevented,true);assert.equal(event.stopped,true);assert.equal(f.location.search,'?tab=handbook');assert.equal(new URL(f.location.href).hash,'');assert.equal(f.notifications.length,0);
+// 회사 안내(오프라인 학원 문서)는 2026-12-16에 걷어 냈다. 체험에서 그 탭을 눌러도 체험을 떠나지 않는다.
+test('the removed company guidance tab has no demo exit (2026-12-16)',()=>{
+  const search='?tab=overview&section=team&teamId=virtual-team&demo=1&persona=crew-a';
+  const f=fixture(search+'#view=history');
+  f.dispatch('click',f.target('tab',{tab:'handbook'}));
+  assert.equal(f.location.search,search);assert.equal(new URL(f.location.href).hash,'#view=history');
 });
 
 test('demo routes only the exact supported GET endpoints and retains query filters with the selected persona',()=>{

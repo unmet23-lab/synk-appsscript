@@ -151,21 +151,22 @@ test('화면 글과 상한은 첨삭 기준을 따른다',()=>{
  for(const text of Object.values(R.REVIEW_TEXT))assert.doesNotMatch(text,/\b[A-Z]+_[A-Z_]+\b|undefined|null/,'화면 글에 내부 코드가 섞이지 않는다');
 });
 
-test('교사 화면·회사 워크스페이스가 과제 첨삭 파일과 교사 과제 경로를 싣는다',()=>{
+test('교사 화면이 과제 첨삭 파일과 교사 과제 경로를 싣고, 회사 서버는 교사 화면을 내주지 않는다',()=>{
  const read=file=>fs.readFileSync(path.join(root,file),'utf8');
  const html=read('experiences/teacher-world/index.html'),app=read('experiences/teacher-world/app.mjs');
  assert.match(html,/id="homework-nav" data-view="homework" hidden/);assert.match(html,/<section id="view-homework" hidden>/);assert.match(html,/href="\.\/homework-review\.css"/);
  assert.match(app,/import \{mountHomeworkReview\} from '\.\/homework-review\.mjs';/);assert.match(app,/\$\('homework-nav'\)\.hidden=!accountRequested/,'계정 모드에서만 메뉴를 연다');
  assert.match(app,/homework\.hasDraft\(\)/,'저장 안 한 첨삭이 있으면 다른 학생으로 넘어가기 전에 묻는다');
  const company='docs/마케팅/온라인마케팅지도/engagement/company/',server=read(company+'server.mjs'),docker=read(company+'Dockerfile'),ignore=read(company+'Dockerfile.dockerignore');
- for(const file of ['course-writing-ui.mjs','homework-review.mjs','homework-review.css'])assert.ok(server.includes(`'${file}'`)&&docker.includes('experiences/teacher-world/'+file)&&ignore.includes('!experiences/teacher-world/'+file),file);
- const contentFile='topik4-homework.json';assert.ok(server.includes('/teacher-world/'+contentFile)&&docker.includes('experiences/synk-world-app/'+contentFile)&&ignore.includes('!experiences/synk-world-app/'+contentFile));
+ // 회사 서버는 2026-12-16에 오프라인 학원과 함께 교사 화면을 걷어 냈다. 회사 이미지의 COPY 줄은 다음 전체 판에서 뺀다.
+ assert.doesNotMatch(server,/teacher-world|\/api\/teacher\/|\/api\/teaching\b/,'the company server no longer hands out the teacher frame or relays teacher or class routes');
+ for(const file of ['course-writing-ui.mjs','homework-review.mjs','homework-review.css'])assert.ok(docker.includes('experiences/teacher-world/'+file)&&ignore.includes('!experiences/teacher-world/'+file),file);
+ const contentFile='topik4-homework.json';assert.ok(docker.includes('experiences/synk-world-app/'+contentFile)&&ignore.includes('!experiences/synk-world-app/'+contentFile));
  const homeworkSource=read('experiences/teacher-world/homework-review.mjs');
  assert.match(homeworkSource,/loadKey=\(\)=>request\('\/api\/teacher\/homework\/key'\)/);
  assert.doesNotMatch(homeworkSource,/fetchJson\('\.\/topik4-homework-key\.json'\)/);
  assert.ok(!docker.includes('experiences/synk-world-app/topik4-homework-key.json'),'teacher image contains no static answer key');
- for(const [file,pattern] of [['experiences/synk-account/src/classroom-client.mjs',/homework:\['\/api\/teacher\/homework'\],homeworkSave:\['\/api\/teacher\/homework','POST'\]/],[company+'teaching-service.mjs',/homework:\['\/api\/teacher\/homework'\],homeworkSave:\['\/api\/teacher\/homework','POST'\]/],
-  ['experiences/synk-account/src/messenger-teacher.mjs',/'homework','homeworkSave'/],['desktop/src/classroom-requests.cjs',/homework:\['GET','teacher\/homework'\],homeworkSave:\['POST','teacher\/homework'\]/],['desktop/src/teacher-account.cjs',/'homework','homeworkSave'/]])assert.match(read(file),pattern,file);
+ for(const [file,pattern] of [['experiences/synk-account/src/classroom-client.mjs',/homework:\['\/api\/teacher\/homework'\],homeworkSave:\['\/api\/teacher\/homework','POST'\]/],  ['experiences/synk-account/src/messenger-teacher.mjs',/'homework','homeworkSave'/],['desktop/src/classroom-requests.cjs',/homework:\['GET','teacher\/homework'\],homeworkSave:\['POST','teacher\/homework'\]/],['desktop/src/teacher-account.cjs',/'homework','homeworkSave'/]])assert.match(read(file),pattern,file);
  // app.mjs가 새 모듈을 바로 부르므로, 교사 화면을 내보내는 다른 서버(데모 4290·로컬 연결 4295·개발 허브 4280)도 같은 파일을 내보내야 화면이 뜬다.
  for(const file of ['experiences/teacher-world/server.mjs','experiences/teacher-world/linked-server.mjs','experiences/learning-hub/server.mjs'])for(const name of ['sharing-fence.mjs','homework-review.mjs','homework-review.css'])assert.ok(read(file).includes(`'${name}'`),`${file} · ${name}`);
 });

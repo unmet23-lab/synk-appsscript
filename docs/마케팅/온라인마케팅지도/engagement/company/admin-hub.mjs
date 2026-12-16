@@ -14,8 +14,9 @@ export const OVERVIEW_OPS = Object.freeze({
   summary: { write: false },
   directory: { write: false },
   'member.detail': { write: false },
-  'classroom.invites': { write: false },
 });
+// 오프라인 학원의 반 초대 현황(classroom.invites)과 SYNK LAB 반 · 재학생 칸은 2026-12-16에 학원과 함께 걷어 냈다
+// (유호님 「지금 workspace에 오프라인 학원 관련 기능이나 프론트 남아있으면 전부 없애줘야해」). 중앙이 그 칸을 보내도 회사 서버가 넘기지 않는다.
 
 export const ACCESS_CODE_OPS = Object.freeze({
   'codes.list': { write: false },
@@ -71,7 +72,7 @@ export function parseMemberSearchRequest(input) {
   const page = input.page === undefined ? 1 : input.page;
   if (!isText(q, 160)
     || !['all', 'active', 'disabled', 'deletion-requested'].includes(status)
-    || !['all', 'world', 'mongle', 'solio', 'path', 'lab'].includes(service)
+    || !['all', 'world', 'mongle', 'solio', 'path'].includes(service)
     || !['all', 'subscribed', 'paid', 'vip', 'beta', 'granted', 'free'].includes(entitlement)
     || !['all', '7d', '30d'].includes(period)
     || !isInt(page, 1, 10_000)) {
@@ -85,21 +86,6 @@ export function parseMemberDetailRequest(input) {
     throw hubError(400, 'INVALID_OVERVIEW_REQUEST', { message: '조회할 회원 ID를 확인해 주세요.' });
   }
   return { synkUserId: input.synkUserId.toLowerCase() };
-}
-
-export function parseClassroomInvitesQuery(searchParams) {
-  for (const key of searchParams.keys()) {
-    if (!['status', 'page'].includes(key) || searchParams.getAll(key).length !== 1) {
-      throw hubError(400, 'INVALID_OVERVIEW_REQUEST', { message: '조회 조건을 확인해 주세요.' });
-    }
-  }
-  const status = searchParams.get('status') || 'all';
-  const pageRaw = searchParams.get('page');
-  const page = pageRaw === null ? 1 : Number(pageRaw);
-  if (!['all', 'pending', 'claimed', 'revoked', 'expired'].includes(status) || !isInt(page, 1, 1000)) {
-    throw hubError(400, 'INVALID_OVERVIEW_REQUEST', { message: '조회 조건을 확인해 주세요.' });
-  }
-  return { status, page };
 }
 
 export function parseAccessCodeRequest(input) {
@@ -209,12 +195,6 @@ export function readOverviewResponse(op, status, data) {
       throw hubError(503, 'OVERVIEW_UNAVAILABLE', { retryable: true });
     }
     const pickSvc = s => isObj(s) ? { users: safeNum(s.users), activeEntitlements: safeNum(s.activeEntitlements), recent7d: safeNum(s.recent7d) } : { users: 0, activeEntitlements: 0, recent7d: 0 };
-    const lab = isObj(data.services.lab) ? {
-      classesActive: safeNum(data.services.lab.classesActive),
-      learnersActive: safeNum(data.services.lab.learnersActive),
-      teachersActive: safeNum(data.services.lab.teachersActive),
-      pendingInvites: safeNum(data.services.lab.pendingInvites),
-    } : { classesActive: 0, learnersActive: 0, teachersActive: 0, pendingInvites: 0 };
     const rawBySource = isObj(data.entitlements.bySource) ? data.entitlements.bySource : {};
     const bySource = {
       billing: safeNum(rawBySource.billing),
@@ -244,7 +224,6 @@ export function readOverviewResponse(op, status, data) {
         mongle: pickSvc(data.services.mongle),
         solio: pickSvc(data.services.solio),
         path: pickSvc(data.services.path),
-        lab,
       },
       entitlements: {
         totalActive: safeNum(data.entitlements.totalActive),
@@ -281,10 +260,9 @@ export function readOverviewResponse(op, status, data) {
         status: safeStr(r.status, 32),
         createdAt: safeIso(r.createdAt),
         lastSeenAt: safeIso(r.lastSeenAt),
-        services: Array.isArray(r.services) ? r.services.filter(s => ['world', 'mongle', 'solio', 'path', 'lab'].includes(s)) : [],
+        services: Array.isArray(r.services) ? r.services.filter(s => ['world', 'mongle', 'solio', 'path'].includes(s)) : [],
         subscriptionState: ['paid', 'vip', 'beta', 'granted', 'free'].includes(r.subscriptionState) ? r.subscriptionState : 'free',
         activeEntitlements,
-        classCount: safeNum(r.classCount),
       });
     }
     return { total: data.total, page: safeNum(data.page || 1), pageSize: safeNum(data.pageSize || 25), rows };
@@ -294,16 +272,6 @@ export function readOverviewResponse(op, status, data) {
       throw hubError(503, 'OVERVIEW_UNAVAILABLE', { retryable: true });
     }
     const sv = data.services;
-    const lab = isObj(sv.lab) ? {
-      classes: Array.isArray(sv.lab.classes) ? sv.lab.classes.filter(isObj).map(c => ({
-        classId: safeStr(c.classId, 40), classKey: safeStr(c.classKey, 64), displayName: safeStr(c.displayName, 120),
-        studentCode: c.studentCode == null ? null : safeStr(c.studentCode, 40), active: c.active === true, enrolledAt: safeIso(c.enrolledAt),
-      })) : [],
-      teacherClasses: Array.isArray(sv.lab.teacherClasses) ? sv.lab.teacherClasses.filter(isObj).map(c => ({
-        classId: safeStr(c.classId, 40), classKey: safeStr(c.classKey, 64), displayName: safeStr(c.displayName, 120),
-        role: safeStr(c.role, 32), active: c.active === true,
-      })) : [],
-    } : { classes: [], teacherClasses: [] };
     return {
       account: {
         id: data.account.id.toLowerCase(),
@@ -319,7 +287,6 @@ export function readOverviewResponse(op, status, data) {
         mongle: isObj(sv.mongle) ? { active: sv.mongle.active === true, learningEvents: safeNum(sv.mongle.learningEvents) } : { active: false, learningEvents: 0 },
         solio: isObj(sv.solio) ? { active: sv.solio.active === true, posts: safeNum(sv.solio.posts), comments: safeNum(sv.solio.comments) } : { active: false, posts: 0, comments: 0 },
         path: isObj(sv.path) ? { active: sv.path.active === true, resources: Array.isArray(sv.path.resources) ? sv.path.resources.filter(r => typeof r === 'string').slice(0, 20) : [] } : { active: false, resources: [] },
-        lab,
       },
       entitlements: data.entitlements.filter(isObj).map(e => ({
         id: safeStr(e.id, 64), product: safeStr(e.product, 40), capability: safeStr(e.capability, 80),
@@ -335,38 +302,6 @@ export function readOverviewResponse(op, status, data) {
           entitlementRevokedAt: safeIso(r.entitlementRevokedAt),
         }))
         : [],
-    };
-  }
-  if (op === 'classroom.invites') {
-    if (!Number.isSafeInteger(data.total) || !isObj(data.counts) || !Array.isArray(data.rows)) throw hubError(503, 'OVERVIEW_UNAVAILABLE', { retryable: true });
-    const rows = data.rows.map(r => {
-      if (!isObj(r)) throw hubError(503, 'OVERVIEW_UNAVAILABLE', { retryable: true });
-      return {
-        id: safeStr(r.inviteId || r.id, 64),
-        classId: safeStr(r.classId, 64),
-        classKey: safeStr(r.classKey, 64),
-        className: safeStr(r.className, 120),
-        studentCode: safeStr(r.studentCode, 40),
-        learnerName: safeStr(r.learnerName, 120),
-        status: safeStr(r.status, 24),
-        createdAt: safeIso(r.createdAt),
-        expiresAt: safeIso(r.expiresAt),
-        claimedAt: safeIso(r.claimedAt),
-        revokedAt: safeIso(r.revokedAt),
-      };
-    });
-    return {
-      total: data.total,
-      counts: {
-        total: safeNum(data.counts.total ?? data.total),
-        pending: safeNum(data.counts.pending),
-        claimed: safeNum(data.counts.claimed),
-        revoked: safeNum(data.counts.revoked),
-        expired: safeNum(data.counts.expired),
-      },
-      page: safeNum(data.page || 1),
-      pageSize: safeNum(data.pageSize || 25),
-      rows,
     };
   }
   throw hubError(503, 'OVERVIEW_UNAVAILABLE', { retryable: true });

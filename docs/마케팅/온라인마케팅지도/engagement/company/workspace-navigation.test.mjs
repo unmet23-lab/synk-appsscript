@@ -299,9 +299,9 @@ test('resize before the app state script loads does not break workspace initiali
 });
 
 test('people remains available within the server member scope for every signed-in role',()=>{
-  // 오프라인 한국어 교육 보관(12-12): 「아카데미 한국어 수업」과 「회사 안내」는 메뉴에서 빠진다(workspace-access.js WA_ARCHIVED_ENTRIES).
+  // 오프라인 한국어 학원(수업 · 학생 관리 · 회사 안내)은 2026-12-16에 화면까지 걷어 냈다(WORKSPACE.md#offline-korean-removed-20261216).
   for(const [role,count] of [['admin',3],['manager',0],['member',0],['viewer',0]]){
-    const f=fixture(role);assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research','students']);
+    const f=fixture(role);assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research']);
     assert.equal(f.run('workspaceUtilityTabs().length'),count);
     f.run("selectWorkspaceView('members');syncWorkspaceLocation()");
     assert.equal(f.state.tab,'members');assert.equal(f.location.searchParams.get('tab'),'members');
@@ -322,42 +322,23 @@ test('the shared posts screen opens only for admins and keeps its address',()=>{
 
 test('server computed admin access includes all company tabs',()=>{
   const f=fixture('admin');f.state.user.workspaceAccess=workspaceAccess({...f.state.user,active:true});
-  assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research','path','students','lectures']);
+  assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research','path','lectures']);
   assert.deepEqual(Array.from(f.run('workspaceUtilityTabs().map(row=>row[0])')),['admin','ops-health','settings']);
-  // 보관한 탭도 열 수 있는 목록(이동 허용과 제목 찾기)에는 그대로 남는다.
-  assert.deepEqual(Array.from(f.run('workspaceOpenableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research','teaching','path','students','lectures']);
-  assert.deepEqual(Array.from(f.run('workspaceUtilityTabsAll().map(row=>row[0])')),['handbook','admin','ops-health','settings']);
+  // 보관 목록이 없어져 열 수 있는 목록(이동 허용과 제목 찾기)이 곧 메뉴다.
+  assert.deepEqual(Array.from(f.run('workspaceOpenableTabs().map(row=>row[0])')),Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')));
+  assert.deepEqual(Array.from(f.run('workspaceUtilityTabsAll().map(row=>row[0])')),['admin','ops-health','settings']);
 });
 
-test('archived offline classroom leaves the menus but still opens from student care for staff who use classes',()=>{
-  for(const role of ['admin','member']){
-    const f=fixture(role);
-    assert.equal(f.run("waEntryArchived('teaching')"),true);
-    assert.equal(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')).includes('teaching'),false);
-    assert.equal(f.run("waViewAllowed('teaching')"),true);
-    f.run("selectWorkspaceView('students');selectWorkspaceView('teaching');syncWorkspaceLocation()");
-    assert.equal(f.state.tab,'teaching');assert.equal(f.location.searchParams.get('tab'),'teaching');
-  }
-});
-
-test('teaching has a canonical direct entry without leaking marketing filters into classroom links',()=>{
-  const f=fixture('member');f.location.search='?tab=workroom&section=tools&tool=subtitles&draftId=old';
-  f.run("selectWorkspaceView('teaching');syncWorkspaceLocation()");
-  assert.equal(f.state.tab,'teaching');assert.equal(f.location.searchParams.get('tab'),'teaching');
-  for(const key of ['section','tool','draftId'])assert.equal(f.location.searchParams.has(key),false);
-  f.run("selectWorkspaceView('messenger');selectWorkspaceView('teaching');syncWorkspaceLocation()");
-  assert.equal(f.location.searchParams.get('tab'),'teaching');
-});
-
-test('archived company guidance leaves the menus for every role but keeps its direct URL without a sidebar',()=>{
-  const f=fixture('viewer');f.state.workspaceSidebarOpen=true;f.run("selectWorkspaceView('handbook');syncWorkspaceLocation()");
-  assert.equal(f.state.tab,'handbook');assert.equal(f.state.workspaceSidebarOpen,false);assert.equal(f.location.searchParams.get('tab'),'handbook');assert.equal(f.location.searchParams.has('section'),false);
-  assert.equal(f.run('workspacePrimaryView()'),'handbook');
-  assert.equal(f.run('workspaceHasContextMenu()'),false);
+test('the offline academy tabs removed on 2026-12-16 have no menu or address, and an old link leaves the person where they are',()=>{
   for(const role of ['admin','manager','member','viewer']){
-    const crew=fixture(role);assert.equal(crew.run("workspaceUtilityTabs().some(row=>row[0]==='handbook')"),false);
-    assert.ok(crew.run("workspaceUtilityTabsAll().some(row=>row[0]==='handbook')"));
-    crew.run("selectWorkspaceView('handbook')");assert.equal(crew.state.tab,'handbook');
+    const f=fixture(role);f.location.search='?tab=messenger';
+    assert.equal(f.run('typeof waEntryArchived'),'undefined','the archive switch left with the screens');
+    f.run("selectWorkspaceView('messenger');syncWorkspaceLocation()");
+    for(const id of ['teaching','students','handbook']){
+      assert.equal(f.run(`workspaceOpenableTabs().some(row=>row[0]==='${id}')||workspaceUtilityTabsAll().some(row=>row[0]==='${id}')`),false,role+' '+id);
+      f.run(`selectWorkspaceView('${id}');syncWorkspaceLocation()`);
+      assert.equal(f.state.tab,'messenger',role+' '+id);assert.equal(f.location.searchParams.get('tab'),'messenger',role+' '+id);
+    }
   }
 });
 
@@ -461,7 +442,7 @@ test('assigned company features filter navigation and reject deep links; concurr
   f.state.user.workspaceAccess=workspaceAccess({role:'member',active:true,workspaceProfile:{memberships:[{company:'SHIFT',role:'instructor'},{company:'PULSE',role:'producer'}],duties:[],revision:1}});
   f.state.data={workspaceCatalog:{companies:WORKSPACE_COMPANIES,duties:WORKSPACE_DUTIES}};
   assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','members','research','lectures']);
-  f.run("selectWorkspaceView('teaching')");assert.equal(f.state.tab,'home');
+  f.run("selectWorkspaceView('path')");assert.equal(f.state.tab,'home','an unassigned company tab is refused');
   f.run("selectWorkspaceView('social')");assert.equal(f.state.tab,'home');
   f.run("selectWorkspaceView('lectures')");assert.equal(f.state.tab,'lectures');
   f.run("wa.company='SHIFT'");assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','members','lectures']);
@@ -583,20 +564,11 @@ test('GC3: 작업실 「내 글감」도 홈과 같은 지연 로더로 스크�
   assert.match(rel129Fn(home,'getStaffStoriesPlaceholder'),/staffStoriesScreenActive\(\)/);
   assert.match(rel129Fn(home,'retryStaffStoriesAssets'),/staffStoriesScreenActive\(\)/);
 });
-test('GC4: CRM 수강생 섹션에서 다른 섹션 · 바로가기 · 상위 탭으로 떠날 때도 미저장 확인을 건다',()=>{
-  const src=rel129Source('students.js');
-  const ctx=vm.createContext({state:{tab:'crm'},crmHubState:{section:'students'}});
-  vm.runInContext(rel129Fn(src,'studentsInCrmSection')+rel129Fn(src,'studentsLeaveTarget'),ctx);
-  const ev=attrs=>({target:{closest:sel=>{for(const [key,node] of Object.entries(attrs))if(sel.includes(key))return node;return null;}}});
-  const leave=attrs=>vm.runInContext('studentsLeaveTarget',ctx)(ev(attrs));
-  assert.ok(leave({'data-crm-section':{dataset:{crmSection:'customers'}}}),'다른 CRM 섹션');
-  assert.equal(leave({'data-crm-section':{dataset:{crmSection:'students'}}}),null,'같은 섹션은 떠나는 게 아니다');
-  assert.ok(leave({'data-crm-jump':{dataset:{}}}),'CRM 안 바로가기');
-  assert.ok(leave({'data-action="tab"':{dataset:{tab:'home'}}}),'다른 상위 탭');
-  assert.equal(leave({'data-action="tab"':{dataset:{tab:'crm'}}}),null,'CRM 탭을 다시 누르면 섹션은 그대로다');
-  ctx.state.tab='home';
-  assert.equal(leave({'data-crm-section':{dataset:{crmSection:'customers'}}}),null);
-  assert.match(src,/state\.tab==='students'\|\|studentsInCrmSection\(\)\)\|\|!students\.card/);
+// GC4(CRM 수강생 섹션을 떠날 때의 미저장 확인)는 2026-12-16에 수강생 섹션과 함께 걷어 냈다.
+test('the CRM has no student section after the offline academy was removed (2026-12-16)',()=>{
+  const src=rel129Source('crm-hub.js');
+  assert.deepEqual([...rel129Fn(src,'crmAvailableSections').matchAll(/id: '([a-z]+)'/g)].map(m=>m[1]),['customers','inquiries','path','projects','reminders']);
+  assert.doesNotMatch(src.replace(/^\s*\/\/.*$/gm,''),/students|수강생|teaching/,'only the removal note mentions the student section');
 });
 test('GC7: 다른 문의를 고르거나 문의 화면을 떠나면 마지막 깊은 링크 기억을 지운다',()=>{
   const src=rel129Source('website-inquiries.js');
@@ -664,22 +636,21 @@ test('GB8 · GC11~GC16: 새 통합 탭에서도 자동 갱신과 새로고침이
   assert.match(wfb,/const ids=wfbVisibleTabs\(\)\.map/);
 });
 
-test('오프라인 한국어 교육 보관(12-12): 명령창은 회사 안내 갈래와 결과를 빼고, 보관을 풀면 돌아온다',()=>{
+test('오프라인 학원 걷기(2026-12-16): 명령창에는 회사 안내 갈래가 없고, 서버가 옛 안내 결과를 돌려줘도 보이지 않는다',()=>{
   const src=rel129Source('workspace-command.js');
-  for(const archived of [true,false]){
-    const shown=[],host={innerHTML:'',contains:()=>false,querySelectorAll:()=>[]};
-    const ctx=vm.createContext({
-      waEntryArchived:id=>archived&&id==='handbook',modal:(title,sub,html)=>shown.push({title,sub,html}),escape:value=>String(value),
-      document:{activeElement:null,addEventListener(){},querySelector:sel=>sel.includes('data-wscmd-results')?host:null},clearTimeout(){},setTimeout(){},
-    });
-    vm.runInContext(src,ctx);vm.runInContext('openWorkspaceCommand()',ctx);
-    assert.equal(/data-wscmd-kind="guide"/.test(shown[0].html),!archived,'회사 안내 갈래 단추');
-    assert.equal(shown[0].sub.includes('회사 안내'),!archived,'창 머리 안내 글');
-    vm.runInContext("wscmdState.query='안내';wscmdState.serverItems=[{kind:'guide',title:'크루 핸드북',href:'/?tab=handbook'},{kind:'member',title:'검증 동료',href:'/?tab=members'}];wscmdRenderResults()",ctx);
-    assert.equal(host.innerHTML.includes('크루 핸드북'),!archived,'서버가 돌려준 회사 안내 결과');assert.ok(host.innerHTML.includes('검증 동료'));
-    vm.runInContext("wscmdState.serverItems=[{kind:'guide',title:'크루 핸드북',href:'/?tab=handbook'}];wscmdRenderResults()",ctx);
-    assert.equal(/일치하는 고객, 프로젝트, 문의, 동료 기록이 없어요/.test(host.innerHTML),archived,'회사 안내뿐이면 결과 없음으로 보인다');
-  }
+  assert.doesNotMatch(src,/waEntryArchived|handbook/);
+  const shown=[],host={innerHTML:'',contains:()=>false,querySelectorAll:()=>[]};
+  const ctx=vm.createContext({
+    modal:(title,sub,html)=>shown.push({title,sub,html}),escape:value=>String(value),
+    document:{activeElement:null,addEventListener(){},querySelector:sel=>sel.includes('data-wscmd-results')?host:null},clearTimeout(){},setTimeout(){},
+  });
+  vm.runInContext(src,ctx);vm.runInContext('openWorkspaceCommand()',ctx);
+  assert.doesNotMatch(shown[0].html,/data-wscmd-kind="guide"/,'회사 안내 갈래 단추');
+  assert.equal(shown[0].sub.includes('회사 안내'),false,'창 머리 안내 글');
+  vm.runInContext("wscmdState.query='안내';wscmdState.serverItems=[{kind:'guide',title:'크루 핸드북',href:'/?tab=handbook'},{kind:'member',title:'검증 동료',href:'/?tab=members'}];wscmdRenderResults()",ctx);
+  assert.equal(host.innerHTML.includes('크루 핸드북'),false,'서버가 돌려준 옛 안내 결과');assert.ok(host.innerHTML.includes('검증 동료'));
+  vm.runInContext("wscmdState.serverItems=[{kind:'guide',title:'크루 핸드북',href:'/?tab=handbook'}];wscmdRenderResults()",ctx);
+  assert.match(host.innerHTML,/일치하는 고객, 프로젝트, 문의, 동료 기록이 없어요/,'옛 안내뿐이면 결과 없음으로 보인다');
 });
 
 // ── 판 129 최종 검수(ws-overhaul-rel129) GB7·GA1·GA2 / GC1·GC5·GC6·GC10 회귀 시험 ──

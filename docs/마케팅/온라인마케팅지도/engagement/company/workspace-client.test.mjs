@@ -167,7 +167,7 @@ test('the phone detail keeps at most one history entry and the next item replace
 test('every text step reads at 4.5:1 or better on every client surface in both themes, and the filled button and the yellow count at 7:1', () => {
   const block=sel=>{const at=clientCss.indexOf(sel+'{');assert.ok(at>=0,sel);return clientCss.slice(at+sel.length+1,clientCss.indexOf('}',at));};
   const tokens=src=>Object.fromEntries([...src.matchAll(/--(cl-[a-z0-9-]+):([^;]+)(?:;|$)/g)].map(m=>[m[1],m[2].trim()]));
-  const night=tokens(block('body:has(.synk-workspace),body:has(.teaching-only-shell)')),paper={...night,...tokens(block('html[data-lobby-theme="paper"] body:has(.synk-workspace),html[data-lobby-theme="paper"] body:has(.teaching-only-shell)'))};
+  const night=tokens(block('body:has(.synk-workspace)')),paper={...night,...tokens(block('html[data-lobby-theme="paper"] body:has(.synk-workspace)'))};
   const lin=c=>{c/=255;return c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4;};
   const lum=([r,g,b])=>0.2126*lin(r)+0.7152*lin(g)+0.0722*lin(b);
   const ratio=(a,b)=>{const [x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return (x+0.05)/(y+0.05);};
@@ -373,11 +373,7 @@ test('status names the screens emit get their dot colour: problems and lateness 
   const bench=read('./public/benchmark.js');
   assert.match(bench,/status-badge \$\{issue\.stale\?'warning':'good'\}/);assert.match(bench,/issue\.stale\?'다시 조사해야 함':'올린 조사 자료'/);
   check('status-badge',[['다시 조사해야 함','warning'],['올린 조사 자료','good']],'benchmark');
-  // 수업(teaching-host.js): TOPIK 표시는 BADGE 표, 연속 결석은 bad(Fable FA4)
-  const teaching=read('./public/teaching-host.js');
-  check('status-badge',Object.values(literal(teaching,/BADGE=Object\.freeze\((\{[^}]*\})\)/,'teaching BADGE')),'teaching-host');
-  assert.match(teaching,/\["미달","neutral"\]/);assert.equal(tier('status-badge','neutral'),'grey');
-  assert.match(teaching,/status-badge bad att-streak/);assert.equal(tier('status-badge','bad'),'red');
+  // 수업(teaching-host.js)의 TOPIK · 결석 표시는 2026-12-16에 오프라인 학원과 함께 걷어 냈다
   // 지우거나 끄는 단추는 글자만 빨강, 지도는 고른 사업의 색, 사원증은 위쪽 소속 색 띠
   assert.ok(seventh.includes(':is(.btn.danger,.oc-btn-caution){box-shadow:inset 0 0 0 1px var(--v6-btnline);color:var(--cl-red)}'));
   assert.ok(seventh.includes(':is(.btn.danger,.oc-btn-caution):hover:not(:disabled){color:var(--cl-red)}'),'the red stays when the pointer is on the button (Fable e note)');
@@ -505,7 +501,7 @@ test('dialogs, drawers and the work-information sheet share the page skin, and t
 });
 test('the screens the new skin had left alone use one corner, three weights and the same type steps (2026-12-15)', () => {
   const main='] .synk-workspace #main.workspace-main',page=main+'>.page-body:not(:has(.ws-inbox))';
-  const {rules,of}=skinSection('/* 24) 남은 자리','/* 숨김 표시는',[page,main+' .organization-page ','="night"'+main+' .organization-page .org-team-management',main+' :is(.org-search,.cg-search,.crm-search-box)','] .synk-workspace .ws-side .ws-side-sublink','] .synk-workspace .ws-subnav .ws-subnav-tab','] body>.teaching-workspace'],['0','4px','6px','0 0 6px 6px','50%']);
+  const {rules,of}=skinSection('/* 24) 남은 자리','/* 숨김 표시는',[page,main+' .organization-page ','="night"'+main+' .organization-page .org-team-management',main+' :is(.org-search,.crm-search-box)','] .synk-workspace .ws-side .ws-side-sublink','] .synk-workspace .ws-subnav .ws-subnav-tab'],['0','4px','6px','0 0 6px 6px','50%']);
   for(const r of rules)for(const d of r.decl)if(/^border-radius:.*6px/.test(d))assert.match(r.sel,/ \.cl-modal(?:-actions)?$/,'only the dialog drawn inside the page has the dialog corner: '+r.sel);
   const root=of(page);for(const d of ['font-family:var(--cl-font)','font-weight:400','--ws-accent:var(--v6-ink)','--ws-radius-lg:4px'])assert.ok(root.includes(d),'every page starts from the same root: '+d);
   // 안쪽 탭은 어느 화면에서나 글자 탭이고, 고른 것만 옅은 면에 700이다
@@ -544,9 +540,6 @@ test('what opens after a click wears the same clothes: forms, tools, the country
   for(const name of ['.mt-now-label i','.mt-pill-arrow'])assert.ok(of(page+' .mt '+name).includes('display:none'),name);
   // 자료는 제 바탕 위에 둔다. 밝은 바탕에 쓰는 검은 로고가 밤 화면에 묻혀 있었다
   assert.ok(of(page+' .mt .src-art').includes('background:#f0f0f0')&&of(page+' .mt .src-art.is-dark').includes('background:#0a0a0a'),'each brand file is shown on the ground it is made for');
-  // 문서를 읽는 동안 돌아가는 단추는 하나다(「계정 · 설정」이 문서 범위 글 위에 겹쳐 있었다)
-  assert.ok(of(page+'>.cg-page:has(>.cg-reader-nav)>.cg-settings-back').includes('display:none'));
-  const guide=read('./public/company-guide.js');assert.ok(guide.includes('class="cg-reader-nav"')&&guide.includes('cg-settings-back'),'both buttons still exist under these names');
   // 되돌릴 수 없는 일의 단추는 흰 채움에 빨간 글이 아니라 선 안의 빨간 글이다(흰 바탕에서 글이 안 읽혔다)
   const inDialog=cssSection('/* 23) 창','/* 24) 남은 자리','html.v6[data-lobby-theme'),danger=inDialog.find(r=>r.sel.includes(' :is(.btn.danger,'));
   for(const d of ['background:none','color:var(--cl-red)'])assert.ok(danger?.decl.includes(d),'a final button reads as a warning, not as white paint: '+d);
@@ -572,7 +565,7 @@ test('failures, stale data and loading read the same on every screen: a red or a
   const rules=cssSection('/* 24) 남은 자리','/* 숨김 표시는','html.v6[data-lobby-theme');
   const find=(start,end)=>rules.find(r=>r.sel.startsWith(page+' :is('+start)&&r.sel.endsWith(end));
   const failure=find('.hub-alert.is-error,',')');
-  for(const name of ['.wr-error','.cp-message[role="alert"]','.ss-banner.is-error','.st-notice.st-error','.oc-empty.is-error','.form-error:not(:empty)','.ss-alert','.cg-error'])assert.ok(failure.sel.includes(name),'one look for every failure line: '+name);
+  for(const name of ['.wr-error','.cp-message[role="alert"]','.ss-banner.is-error','.oc-empty.is-error','.form-error:not(:empty)','.ss-alert'])assert.ok(failure.sel.includes(name),'one look for every failure line: '+name);
   for(const d of ['padding:0 0 0 15px','border:0','background:none','color:var(--cl-red)'])assert.ok(failure.decl.includes(d),'a line, not a box: '+d);
   assert.ok(find('.hub-alert.is-error,','::before').decl.includes('background:var(--cl-red)'),'the red dot');
   assert.ok(find('.wfb-stale,','::before').decl.includes('background:var(--cl-amber)'),'stale data keeps the amber dot');

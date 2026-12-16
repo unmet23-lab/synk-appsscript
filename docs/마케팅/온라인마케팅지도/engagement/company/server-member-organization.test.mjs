@@ -43,12 +43,16 @@ test('a malformed stored brand list cannot break the entire member directory', a
 test('legacy descriptive brands cannot override company membership and membership changes appear immediately', async t => {
   const { app, a, employee } = await fixture(t), member = employee('staff');
   app.store.put('memberOrganization', member.id, { id: member.id, brands: ['PULSE'], jobTitle: '기획' });
-  const assign = company => app.store.put('users',member.id,{...app.store.get('users',member.id),workspaceProfile:{version:1,memberships:[{company,role:'operations'}],duties:[]}});
-  assign('LAB');
+  const assign = (company,role) => app.store.put('users',member.id,{...app.store.get('users',member.id),workspaceProfile:{version:1,memberships:[{company,role}],duties:[]}});
+  assign('SHIFT','automation');
   let response = await a('/api/state');
-  assert.deepEqual(response.data.members.find(row => row.id === member.id).organization.brands, ['LAB']);
+  assert.deepEqual(response.data.members.find(row => row.id === member.id).organization.brands, ['SHIFT']);
   assert.equal((await a(route(member), {...initial,brands:['PULSE']})).status,400);
-  assign('PATH');
+  // 2026-12-16에 걷어 낸 오프라인 학원(LAB) 소속은 읽을 때 빠져 소속 칸에 보이지 않는다
+  assign('LAB','teacher');
+  response = await a('/api/state');
+  assert.deepEqual(response.data.members.find(row => row.id === member.id).organization.brands, []);
+  assign('PATH','operations');
   response = await a('/api/state');
   assert.deepEqual(response.data.members.find(row => row.id === member.id).organization.brands, ['PATH']);
   assert.equal(response.data.members.find(row => row.id === member.id).organization.jobTitle,'기획');
@@ -61,7 +65,7 @@ test('directory reads canonical memberships and saving descriptions never change
   const before = app.store.get('users', member.id);
   const saved = await a(route(member), { ...initial, jobTitle: ' 영상 제작 ', responsibilities: '촬영\n최종본 확인' });
   assert.equal(saved.status, 200);
-  assert.deepEqual(saved.data.organization.brands, ['LAB', 'PULSE']);
+  assert.deepEqual(saved.data.organization.brands, ['PULSE'], 'the removed academy membership is dropped when read (2026-12-16)');
   assert.equal(saved.data.organization.jobTitle, '영상 제작');
   assert.equal(saved.data.organization.responsibilities, '촬영\n최종본 확인');
   assert.deepEqual(app.store.get('users', member.id), before);
@@ -140,8 +144,10 @@ test('departments start from company access, an administrator pick sticks, and s
   assert.deepEqual([current.department, current.departmentChosen], ['PULSE', false]);
   assign([{ company: 'PATH', role: 'counselor' }]);
   assert.equal((await org()).department, 'LIFE');
-  assign([{ company: 'LAB', role: 'teacher' }]);
+  assign([{ company: 'SHIFT', role: 'instructor' }]);
   assert.equal((await org()).department, 'ACADEMY');
+  assign([{ company: 'LAB', role: 'teacher' }]);
+  assert.equal((await org()).department, '', 'the removed academy membership gives no department (2026-12-16)');
   // 부서 칸을 보내지 않은 저장은 고르지 않은 채로 남아, 나중에 회사 권한을 주면 처음 값이 채워진다
   const other = employee('later');
   const jobOnly = await a(route(other), { ...initial, jobTitle: '유학 상담' });

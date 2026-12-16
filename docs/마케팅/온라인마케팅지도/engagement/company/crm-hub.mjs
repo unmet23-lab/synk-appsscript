@@ -209,7 +209,6 @@ export function createCrmHubService({
     return user.role === 'admin'
       || hasWorkspaceFeature(user, 'clients')
       || hasWorkspaceFeature(user, 'path')
-      || hasWorkspaceFeature(user, 'teaching')
       || hasWorkspaceFeature(user, 'lectures');
   }
 
@@ -1925,8 +1924,8 @@ export function createCrmHubService({
         ];
       } else if (hasStudentSignal) {
         track = 'student';
+        // 오프라인 학원의 「한국어 교육」 단계는 12-16에 걷었다(최종 검수 F1). 학생 여정은 LIFE 유학 상담부터 시작한다.
         stages = [
-          { id: 'korean', label: '한국어 교육', done: entry.inquiries.some(i => i.category === 'lab') },
           { id: 'path', label: 'LIFE 유학 상담', done: entry.pathCases.length > 0 || entry.inquiries.some(i => i.category === 'path-career') },
           { id: 'settle', label: '상담 답변 완료', done: entry.pathCases.some(c => c.status === 'answered' || c.status === 'closed') },
         ];

@@ -32,20 +32,21 @@ test('the demo and local-linked servers serve the whole browser import closure o
 });
 
 // 교사 frame 한 장이 쓰는 파일: index.html, 그 문서가 거는 CSS, 부모 포털이 거는 workspace-overview.css, app.mjs의 import 범위.
-// 이 frame을 내보내는 곳(데모 4290·로컬 연결 4295·개발 허브 4280·회사 서버·회사 이미지 COPY·빌드 문맥)은 모두 이 집합만 적는다 — 빠지면 frame이 안 뜨고, 늘면 공개 범위가 넓어진다.
+// 이 frame을 내보내는 곳(데모 4290·로컬 연결 4295·개발 허브 4280·회사 이미지 COPY·빌드 문맥)은 모두 이 집합만 적는다 — 빠지면 frame이 안 뜨고, 늘면 공개 범위가 넓어진다.
+// 회사 서버는 2026-12-16에 오프라인 학원과 함께 교사 frame을 걷어 내 어느 파일도 내주지 않는다. 회사 이미지의 COPY 줄은 다음 전체 판에서 뺀다.
 function frameFiles(){const css=[...read('index.html').matchAll(/<link rel="stylesheet" href="\.\/([^"]+)"/g)].map(m=>m[1]);return new Set(['index.html',...css,'workspace-overview.css',...closure()]);}
 const companyDir=new URL('../../docs/마케팅/온라인마케팅지도/engagement/company/',import.meta.url),companyText=name=>fs.readFileSync(new URL(name,companyDir),'utf8');
 const quoted=list=>[...list.matchAll(/'([^']+)'/g)].map(m=>m[1]);
 function consumerLists(){
   const only=(text,pattern,label)=>{const found=[...text.matchAll(pattern)];assert.equal(found.length,1,label+' 목록은 한 곳');return found[0][1];};
   const company=companyText('server.mjs'),docker=companyText('Dockerfile'),ignore=companyText('Dockerfile.dockerignore');
+  assert.doesNotMatch(company,/teacher-world/,'the company server no longer hands out the teacher frame (2026-12-16)');
   assert.doesNotMatch(docker,/^COPY (?!\[).*teacher-world/m,'Dockerfile의 교사 화면 COPY는 JSON 꼴 목록만 쓴다');
   const copied=[...docker.matchAll(/^COPY (\[.*\])\r?$/gm)].flatMap(m=>JSON.parse(m[1]).slice(0,-1)).filter(source=>source.startsWith('experiences/teacher-world')&&!source.startsWith('experiences/teacher-world/assets/'));
   return {
     'linked-server teacherFiles':quoted(only(read('linked-server.mjs'),/const teacherFiles=new Set\(\[([^\]]*)\]\)/g,'linked-server')),
     'demo server publicFiles':quoted(only(read('server.mjs'),/const publicFiles = new Set\(\[([^\]]*)\]\)/g,'demo server')).filter(name=>!['student.html','student.mjs'].includes(name)),
     'learning-hub classroomPublic':quoted(only(fs.readFileSync(new URL('../learning-hub/server.mjs',import.meta.url),'utf8'),/'teacher-world':new Set\(\[([^\]]*)\]\)/g,'learning-hub')),
-    'company server files':[...(company.includes("files['/teacher-world/']=['../../../../../experiences/teacher-world/index.html'")?['index.html']:[]),...quoted(only(company,/for\(const file of \[([^\]]*)\]\)files\['\/teacher-world\/'\+file\]/g,'company server'))],
     'company Dockerfile COPY':copied.map(source=>source.slice('experiences/teacher-world/'.length)),
     'company dockerignore':ignore.split(/\r?\n/).filter(line=>line.startsWith('!experiences/teacher-world/')&&!line.startsWith('!experiences/teacher-world/assets/')).map(line=>line.slice('!experiences/teacher-world/'.length)).filter(name=>name!==''),
   };
@@ -60,17 +61,20 @@ test('every server and image that hands out the teacher frame lists exactly the 
   }
 });
 
-// 기존 가짜 서버 경계 그대로: 개발 허브는 learning-hub createServer, 회사 서버는 teaching-service 시험처럼 임시 데이터 폴더의 createCompanyApp.
-test('the dev hub and the company host serve the teacher import closure byte for byte as JavaScript and keep private teacher files closed',async t=>{
+// 기존 가짜 서버 경계 그대로: 개발 허브는 learning-hub createServer, 회사 서버는 임시 데이터 폴더의 createCompanyApp.
+// 회사 서버의 교사 frame은 2026-12-16에 오프라인 학원과 함께 걷어 냈다. 개발 허브만 내보내고, 회사 서버는 frame의 어느 파일도 내주지 않는다.
+test('the dev hub serves the teacher import closure byte for byte as JavaScript, and the company host no longer hands out any teacher file',async t=>{
   const files=[...closure()].sort(),{createServer}=await import('../learning-hub/server.mjs'),{createCompanyApp}=await import(new URL('server.mjs',companyDir).href);
   const hub=createServer(),directory=fs.mkdtempSync(path.join(os.tmpdir(),'synk-teacher-boundary-'));
   const company=createCompanyApp({dataDir:directory,port:0,allowTestHost:true,schedule:false,backgroundJobsEnabled:false,teachingConfig:null,synkIdentityConfig:null,customerIdentityConfig:null,messengerDriveStorage:{active:async()=>null,status:async()=>({provider:'local'})}});
   t.after(async()=>{await company.stop();if(hub.listening)await close(hub);assert.ok(path.resolve(directory).startsWith(path.resolve(os.tmpdir())+path.sep));fs.rmSync(directory,{recursive:true,force:true});});
-  const bases=[(await listen(hub))+'/teacher-world',`http://127.0.0.1:${(await company.start()).port}/teacher-world`];
-  for(const base of bases){
-    for(const file of files){const response=await fetch(`${base}/${file}`);assert.equal(response.status,200,`${base}/${file}`);assert.match(response.headers.get('content-type'),/^text\/javascript/,`${base}/${file}`);assert.equal(await response.text(),read(file),`${base}/${file}`);}
-    for(const file of ['model.mjs','account-service.mjs','learning-runs.mjs','linked-server.mjs','server.mjs','fixtures.mjs','course-writing.mjs','topik4-course.json','teacher-boundary.test.mjs','selection-session.test.mjs','qa/homework-review-browser.test.mjs','.local/linked-state.json'])assert.equal((await fetch(`${base}/${file}`)).status,404,`${base}/${file}`);
+  const base=(await listen(hub))+'/teacher-world',companyBase=`http://127.0.0.1:${(await company.start()).port}`;
+  for(const file of files){const response=await fetch(`${base}/${file}`);assert.equal(response.status,200,`${base}/${file}`);assert.match(response.headers.get('content-type'),/^text\/javascript/,`${base}/${file}`);assert.equal(await response.text(),read(file),`${base}/${file}`);}
+  for(const file of ['model.mjs','account-service.mjs','learning-runs.mjs','linked-server.mjs','server.mjs','fixtures.mjs','course-writing.mjs','topik4-course.json','teacher-boundary.test.mjs','selection-session.test.mjs','qa/homework-review-browser.test.mjs','.local/linked-state.json']){
+    assert.equal((await fetch(`${base}/${file}`)).status,404,`${base}/${file}`);
+    assert.equal((await fetch(`${companyBase}/teacher-world/${file}`,{redirect:'manual'})).status,404,`company /teacher-world/${file}`);
   }
+  for(const route of ['/teacher-world','/teacher-world/',...[...frameFiles()].map(file=>'/teacher-world/'+file),'/teacher-world/topik4-homework.json']){const response=await fetch(companyBase+route,{redirect:'manual'});assert.equal(response.status,404,'company '+route);}
 });
 
 const reply=(body,status=200)=>({ok:status<400,status,json:async()=>body});

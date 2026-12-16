@@ -180,7 +180,7 @@ test('Docker static COPY allowlist contains the complete local server import gra
   t.diagnostic(`Pure file-read verification: ${payload.size} image files, ${visited.size} transitive runtime imports; no image build, server or database was started.`);
 });
 
-test('Docker COPY payload starts the company host and delivers SHIFT, messenger and current source documents',async t=>{
+test('Docker COPY payload starts the company host and delivers SHIFT and messenger, without the removed company guide',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'synk-company-container-'));
   try{
     const payload=join(directory,'workspace');
@@ -232,8 +232,8 @@ try{
   check('validated account save',saved.ok&&(await saved.json()).revision===1);
   const stateAfter=await fetch(base+'/api/workroom-practice/state',{headers:{Cookie:cookie}});
   check('saved draft restored',(await stateAfter.json()).state.run.draft===state.run.draft);
-  const guide=await fetch(base+'/api/company-guide',{headers:{Cookie:cookie}});check('company source API',guide.ok);
-  const documents=(await guide.json()).documents;check('all 17 source documents',documents.length===17&&documents.every(row=>row.text&&!row.error));
+  // 회사 안내(오프라인 학원 문서 17건)는 2026-12-16에 걷어 냈다. 도커 파일의 문서 복사 줄은 다음 전체 판에서 뺀다.
+  const guide=await fetch(base+'/api/company-guide',{headers:{Cookie:cookie}});check('removed company guide API',guide.status===404);
   const creator=await fetch(base+'/api/creator-sources',{headers:{Cookie:cookie}});check('creator source API',creator.ok);
   const library=await creator.json();check('all approved creator assets available',library.assets.length===15&&library.assets.every(asset=>asset.available));
   const {CREATOR_SOURCE_FILES}=await import(pathToFileURL(join(root,company,'creator-sources.mjs')));
@@ -244,9 +244,11 @@ try{
     const r=await fetch(base+'/api/workroom-source/'+encodeURIComponent(source.id),{headers:{Cookie:cookie}});
     check('workroom source '+source.id,r.ok&&(await r.json()).text.length>0);
   }
-  for(const path of ['/', '/workroom-practice.js','/workroom-practice-sync.js','/workroom-practice/model.mjs','/workroom-practice/storage-upgrade.mjs','/workroom-practice/core.js','/workroom-practice/domain.js','/workroom-practice/temper-outcomes.js','/workroom-practice/personalization.js','/messenger/','/messenger/app.js','/signal.css','/messenger/signal.css','/teacher-world/signal.css','/atlas-lab/','/atlas-lab/model-host.mjs','/learning-hub/atlas-learning.js','/learning-hub/assets/scrapbook.css','/consult/core/interpretation.js','/consult/computer/content.js','/consult/computer/rules.js','/order-rush/learning.mjs','/korean-rhythm/core.mjs','/font.woff2','/brand-logo.svg','/messenger/assets/felt-ui/chip-blush-long.webp']){
+  for(const path of ['/', '/workroom-practice.js','/workroom-practice-sync.js','/workroom-practice/model.mjs','/workroom-practice/storage-upgrade.mjs','/workroom-practice/core.js','/workroom-practice/domain.js','/workroom-practice/temper-outcomes.js','/workroom-practice/personalization.js','/messenger/','/messenger/app.js','/signal.css','/messenger/signal.css','/atlas-lab/','/atlas-lab/model-host.mjs','/learning-hub/atlas-learning.js','/learning-hub/assets/scrapbook.css','/consult/core/interpretation.js','/consult/computer/content.js','/consult/computer/rules.js','/order-rush/learning.mjs','/korean-rhythm/core.mjs','/font.woff2','/brand-logo.svg','/messenger/assets/felt-ui/chip-blush-long.webp']){
     const r=await fetch(base+path,{headers:{Cookie:cookie}});check('asset '+path,r.ok&&(await r.arrayBuffer()).byteLength>0);
   }
+  // 교사 앱은 오프라인 학원과 함께 2026-12-16에 회사 서버에서 걷어 냈다
+  for(const path of ['/teacher-world/','/teacher-world/signal.css']){const r=await fetch(base+path,{headers:{Cookie:cookie}});check('removed '+path,r.status===404);}
   const adminLogin=await fetch(base+'/api/login',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({email:admin.email,password:'packaging-fixture-password'})});
   const adminCookie=adminLogin.headers.get('set-cookie').split(';')[0];
   for(const path of ['/api/content-benchmarks/research-prompt','/api/content-benchmarks/template']){const r=await fetch(base+path,{headers:{Cookie:adminCookie}});check('admin source '+path,r.ok);}

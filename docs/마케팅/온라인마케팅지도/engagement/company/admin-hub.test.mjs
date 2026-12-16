@@ -8,6 +8,7 @@ import { join, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createCompanyApp } from './server.mjs';
 import { parseMemberSearchRequest, parseAccessCodeRequest, readOverviewResponse, readAccessCodeResponse } from './admin-hub.mjs';
+import { hash } from './store.mjs';
 
 const PASSWORD = 'fixture-hub-password-2026';
 const ADMIN_SYNK_ID = '11111111-1111-4111-8111-111111111111';
@@ -102,13 +103,6 @@ async function fixture(t, { centralResponder } = {}) {
       if (body.op === 'summary') return new Response(JSON.stringify(sampleCentralSummary()), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (body.op === 'directory') return new Response(JSON.stringify({ ok: true, op: 'directory', total: 2, page: body.page || 1, pageSize: 25, rows: sampleDirectoryRows() }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (body.op === 'member.detail') return new Response(JSON.stringify(sampleMemberDetail()), { status: 200, headers: { 'Content-Type': 'application/json' } });
-      if (body.op === 'classroom.invites') {
-        return new Response(JSON.stringify({
-          ok: true, op: 'classroom.invites', total: 1, page: 1, pageSize: 25,
-          counts: { total: 1, pending: 1, claimed: 0, revoked: 0, expired: 0 },
-          rows: [{ id: 'ci-1', classId: 'cl-1', className: '저녁반', studentCode: 'SYNK-1001', status: 'pending', createdAt: '2026-12-01T00:00:00.000Z', expiresAt: '2026-12-15T00:00:00.000Z', claimedAt: null }],
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-      }
     }
     if (body?.action === 'admin-access-codes') {
       if (body.op === 'codes.list') {
@@ -366,16 +360,16 @@ test('PULSE admin invites list, issue copyable link, revoke, and reject archived
   assert.equal(archivedRes.status, 409);
 });
 
-test('LAB classroom invites endpoint validates query and proxies central rows', async t => {
+test('the offline academy class invite route is gone and never reaches the central server', async t => {
   const f = await fixture(t);
   const c = f.client();
   await c.linkAndLoginSynk(f.admin);
 
-  assert.equal((await c.req('/api/admin/invites/classroom?bad=1')).status, 400);
+  // 오프라인 학원의 「SYNK LAB 반 초대」 칸은 2026-12-16에 학원과 함께 걷어 냈다.
+  const before = f.centralCalls.length;
   const res = await c.req('/api/admin/invites/classroom?status=pending&page=1');
-  assert.equal(res.status, 200);
-  assert.equal(res.data.counts.pending, 1);
-  assert.equal(res.data.rows[0].studentCode, 'SYNK-1001');
+  assert.equal(res.status, 404);
+  assert.equal(f.centralCalls.length, before);
 });
 
 test('access-codes enforces validation, 15-min reauth, and never stores plaintext code in company audit', async t => {
@@ -442,6 +436,26 @@ test('access-codes enforces validation, 15-min reauth, and never stores plaintex
 
   const listAfterStale = await c.req('/api/admin/access-codes', { body: { op: 'codes.list', page: 1 } });
   assert.equal(listAfterStale.status, 200);
+});
+
+// 12-16 화면 다시 고리 2 FA1: 걷어 낸 학원만 골랐던 대기 초대는 목록에서 쓸 수 없음으로 보이지만 저장은 대기 중이라 같은 사람의 새 초대를 막는다.
+// 관리자가 그 초대를 취소하면 같은 이메일로 남은 회사 초대를 다시 만들 수 있다.
+test('a pending invitation of the removed academy can be cancelled so the same person can be invited again', async t => {
+  const f = await fixture(t);
+  const c = f.client();
+  await c.loginCompany(f.admin);
+  const body = { id: 'old-lab-pending', email: 'old-lab@example.test', name: '지난 학원 초대', role: 'member', teamId: null, workspaceProfile: { version: 1, memberships: [{ company: 'LAB', role: 'teacher' }], duties: [] }, invitedBy: f.admin.id };
+  const code = f.app.store.mint('invite', null, body, 3 * 24 * 60), token = f.app.store.readToken(code, 'invite');
+  f.app.store.put('workspaceInvites', body.id, { ...body, status: 'pending', tokenHash: hash(code), createdAt: new Date().toISOString(), expiresAt: token.expiresAt });
+  const listed = (await c.req('/api/workspace-invites')).data.invites.find(row => row.id === body.id);
+  assert.equal(listed.status, 'retired'); assert.equal(listed.onlyRetiredCompanies, true);
+  const again = { email: body.email, name: '다시 초대', role: 'member', teamId: 'team-a', workspaceProfile: { memberships: [{ company: 'PULSE', role: 'producer' }], duties: [] } };
+  assert.equal((await c.req('/api/members/invite', { body: again })).status, 409, 'the stored pending invitation still holds the address');
+  assert.equal((await c.req('/api/workspace-invites/' + body.id + '/revoke', { body: {} })).status, 200);
+  assert.equal((await c.req('/api/members/invite', { body: again })).status, 201);
+  const after = (await c.req('/api/workspace-invites')).data.invites;
+  assert.equal(after.find(row => row.id === body.id).status, 'revoked');
+  assert.ok(after.some(row => row.email === body.email && row.status === 'pending'));
 });
 
 test('workspace-access list includes duties and /api/join rejects case-insensitive duplicate email with 409', async t => {
@@ -528,8 +542,18 @@ test('admin-hub screen renders all 5 tabs, 30-day SVG chart, XSS-safe drawer, in
   vm.runInContext(readFileSync(new URL('./public/admin-hub.js', here), 'utf8'), ctx);
 
   // 회사 권한 코드는 거르기 칸과 같은 이름으로 보인다(2026-12-15 부서 이름). 이름표에 없는 값은 그대로 둔다
-  assert.equal(vm.runInContext("['LAB','SHIFT','PULSE','PATH','모르는 값'].map(adminCompanyName).join(' / ')", ctx), '한국어 수업 (보관) / ACADEMY (AI 강의) / PULSE (광고 제작) / LIFE (유학 상담) / 모르는 값');
+  assert.equal(vm.runInContext("['SHIFT','PULSE','PATH','모르는 값'].map(adminCompanyName).join(' / ')", ctx), 'ACADEMY (AI 강의) / PULSE (광고 제작) / LIFE (유학 상담) / 모르는 값');
   assert.match(vm.runInContext('adminInviteMembershipSummary(state.data.workspaceInvites[0])', ctx), /<span class="admin-chip company">PULSE \(광고 제작\) producer<\/span>/);
+  // 걷어 낸 학원만 골랐던 초대는 「전사 공통 초대」가 아니라 운영을 마친 회사의 초대로, 상태는 쓸 수 없음으로 보이고,
+  // 같은 사람을 다시 초대할 수 있게 취소 단추는 남는다(12-16 핵심 검수 GA1, 화면 다시 고리 2 FA1).
+  const retiredInvite = { id: 'inv-lab', email: 'old-lab@example.test', name: '지난 학원 초대', role: 'member', teamId: null, status: 'retired', onlyRetiredCompanies: true, createdAt: '2026-12-15T00:00:00.000Z', expiresAt: '2026-12-18T00:00:00.000Z', memberships: [], duties: [] };
+  const retiredSummary = vm.runInContext(`adminInviteMembershipSummary(${JSON.stringify(retiredInvite)})`, ctx);
+  assert.match(retiredSummary, /운영을 마친 회사/); assert.doesNotMatch(retiredSummary, /전사 공통 초대/);
+  vm.runInContext(`globalThis.__adminData = adminState.data; adminState.data = { invitations: [${JSON.stringify(retiredInvite)}], invitationHistoryLimit: 100 };`, ctx);
+  const retiredPanel = vm.runInContext('adminInvitationsPanelMarkup([])', ctx);
+  vm.runInContext('adminState.data = globalThis.__adminData;', ctx);
+  assert.match(retiredPanel, /쓸 수 없음/);
+  assert.match(retiredPanel, /data-hub-action="revoke-staff-invite" data-id="inv-lab"/);
 
   // Seed overview + members + detail (with XSS payload)
   const summary = sampleCentralSummary();
@@ -548,7 +572,8 @@ test('admin-hub screen renders all 5 tabs, 30-day SVG chart, XSS-safe drawer, in
   assert.match(overviewHtml, /전체 계기판/);
   assert.match(overviewHtml, /회원 계기판/);
   assert.match(overviewHtml, /초대 · 코드 센터/);
-  assert.match(overviewHtml, /직원 · 반 관리/);
+  assert.match(overviewHtml, /직원 · 권한 관리/);
+  assert.doesNotMatch(overviewHtml, /반 관리|반 초대|SYNK LAB|재학생/);
   assert.match(overviewHtml, /운영 · 감사/);
   assert.match(overviewHtml, /<svg[^>]+hub-chart-svg/);
   assert.match(overviewHtml, /<svg[^>]+hub-bar-svg/);

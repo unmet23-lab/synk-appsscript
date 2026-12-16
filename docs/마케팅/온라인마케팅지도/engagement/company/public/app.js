@@ -187,7 +187,8 @@ async function initialize() {
     if (typeof rememberAfterLogin === 'function') rememberAfterLogin();
     const params = new URLSearchParams(location.hash.replace(/^#/, ''));
     const requestedView=new URLSearchParams(location.search).get('tab')||params.get('view');
-    if(isDemoMode()&&['messenger','home','workroom','handbook','teaching'].includes(requestedView)){location.replace(requestedView==='teaching'?demoTeachingUrl():requestedView==='home'?demoHomeUrl():requestedView==='workroom'?demoWorkroomUrl():requestedView==='handbook'?demoHandbookUrl():demoMessengerUrl());return;}
+    // 12-16에 걷어 낸 학원 수업(teaching), 학생 관리(students), 회사 안내(handbook)의 옛 데모 주소는 사무실로 보낸다.
+    if(isDemoMode()&&['messenger','home','workroom','teaching','students','handbook'].includes(requestedView)){location.replace(requestedView==='workroom'?demoWorkroomUrl():requestedView==='messenger'?demoMessengerUrl():demoHomeUrl());return;}
     state.requestedView=[requestedView,new URLSearchParams(location.search).get('section')||params.get('section')||'',new URLSearchParams(location.search).get('teamId')||params.get('teamId')||undefined,new URLSearchParams(location.search).get('draftId')||params.get('draftId')||undefined];
     selectWorkspaceView(...state.requestedView);
     if(typeof workspaceInboxFromLocation==='function')workspaceInboxFromLocation();
@@ -197,18 +198,6 @@ async function initialize() {
     const reset = params.get('reset');
     if (reset && !isDemoMode()) { history.replaceState(null, '', location.pathname + location.search); state.authMode = 'reset'; state.authToken = reset; state.resetLink = null; renderAuth(); await inspectResetLink(); return; }
     if(typeof prepareWorkspaceEntryHandoff==='function'&&await prepareWorkspaceEntryHandoff()){renderAuth();return;}
-    // A teacher-only account can enter its classroom without company membership.
-    // 오프라인 한국어 교육 보관(12-12) 중에는 교사 전용 입장을 열지 않는다. 회사 계정은 아래 일반 입장으로 들어와 수업 화면을 연다.
-    if(state.tab==='teaching'&&!isDemoMode()&&!(typeof waEntryArchived==='function'&&waEntryArchived('teaching'))){
-      let me=await api('/api/me');
-      // Native teacher entry must not expose an old company's cookie identity.
-      const native=window.synkDesktop?.teacher?await window.synkDesktop.authStatus():null;
-      const companyAllowed=!native||native.signedIn&&native.account?.synk_user_id===me.synkUserId;
-      if(native&&companyAllowed&&me.user){const checked=await prepareNativeSynkCompanyEntry();if(checked===false){renderTeachingOnly();return;}me=checked?.me||me;assertSynkPlatformIdentity(me,checked);}
-      state.csrf=companyAllowed?me.csrfToken||'':'';state.user=companyAllowed?me.user:null;state.synkUserId=companyAllowed?me.synkUserId||null:null;state.platformUrl=me.platformUrl||null;
-      if(!state.user){renderTeachingOnly();state.initialized=true;return;}
-      await loadState();state.initialized=true;startPolling();return;
-    }
     const synkEntry=!isDemoMode()&&typeof prepareSynkCompanyEntry==='function'?await prepareSynkCompanyEntry():true;
     if(synkEntry===false)return;
     const me = synkEntry?.me||await api('/api/me');
@@ -369,7 +358,6 @@ async function loadHype() {
 
 function renderAuth() {
   clearPendingInviteRecovery();
-  if(typeof resetTeachingWorkspace==='function')resetTeachingWorkspace(); if(typeof studentsReset==='function')studentsReset();
   if(typeof quickDecisionsReset==='function')quickDecisionsReset(); if(typeof originBoardReset==='function')originBoardReset(); if(typeof opsCockpitReset==='function')opsCockpitReset();
   if(typeof resetNativeSynkCompanyView==='function')resetNativeSynkCompanyView();
   if(typeof wpSyncIdentity==='function')wpSyncIdentity();
@@ -429,7 +417,6 @@ async function installAuthHelpSynk() {
   } catch (error) { if (note.isConnected) note.textContent = error.message; }
 }
 function shell(content) {
-  if(typeof teachingPrepareRender==='function')teachingPrepareRender();
   const practiceEdit=typeof wpCaptureEdit==='function'?wpCaptureEdit():null;
   if(practiceEdit?.composing){syncWorkspaceLocation();return;}
   if(state.tab==='admin'&&typeof adminIsComposing==='function'&&adminIsComposing()){adminState.deferredRender=true;syncWorkspaceLocation();return;}
@@ -446,7 +433,6 @@ function shell(content) {
     app.classList?.remove('boot-shell');
     app.innerHTML=marinHomeShell(content);renderedTab='home';state.workspaceSidebarOpen=false;syncWorkspaceToolsDrawer();syncWorkspaceLocation();mountWorkspaceModule();syncMarinHome();
     if(officeSnap&&typeof wsOfficeKeepQd==='function')wsOfficeKeepQd(officeSnap);
-    if(typeof ensureTeachingWorkspace==='function')ensureTeachingWorkspace();
     if(logTop!=null){const log=document.getElementById('marin-conversation');if(log)log.scrollTop=logTop;}
     if(sameHome&&inboxTop!=null){const list=document.getElementById('ws-inbox-body');if(list)list.scrollTop=inboxTop;const detail=document.getElementById('ws-inbox-detail-body');if(detail&&detailTop!=null&&(detail.dataset?.key||'')===detailKey){detail.scrollTop=detailTop;const props=document.getElementById('ws-inbox-props');if(props&&propsTop!=null)props.scrollTop=propsTop;}}
     if(officeSnap&&typeof wsOfficeRestore==='function')wsOfficeRestore(officeSnap);
@@ -480,17 +466,14 @@ function shell(content) {
   syncWorkspaceLocation();
   if(typeof workspaceRepaintDone==='function')workspaceRepaintDone();
   mountWorkspaceModule();
-  if(typeof ensureTeachingWorkspace==='function')ensureTeachingWorkspace();
   if(state.tab==='crm'&&typeof crmHubEnsure==='function')crmHubEnsure();
   if(state.tab==='ops-health'&&typeof opsrEnsureOps==='function')opsrEnsureOps();
   if(state.tab==='research'&&typeof opsrEnsureResearch==='function')opsrEnsureResearch();
-  if(state.tab==='students'&&typeof ensureStudents==='function')ensureStudents();
   if(state.tab==='workroom'&&typeof ensureWorkroom==='function')ensureWorkroom();
   if(state.tab==='social'&&typeof socialWorkspaceEnsure==='function')socialWorkspaceEnsure();
-  if(state.tab==='handbook'&&typeof ensureCompanyGuide==='function')ensureCompanyGuide();
   if(typeof adminWorkspaceSyncMount==='function')adminWorkspaceSyncMount();
 }
-function render() { if(typeof workspaceEntryPending!=='undefined'&&workspaceEntryPending&&state.authMode==='join'){renderAuth();return;}waNormalizeView(); if(typeof clientSearchSyncIdentity==='function')clientSearchSyncIdentity(); if(typeof wpSyncIdentity==='function')wpSyncIdentity(); const inTrends=state.tab==='workroom'||(state.tab==='research'&&typeof opsResearchState!=='undefined'&&opsResearchState.researchSection==='trends'); if(typeof wrSuspendDaily==='function'&&(!state.user||!inTrends))wrSuspendDaily(); const inStudents=state.tab==='students'||(state.tab==='crm'&&typeof crmHubState!=='undefined'&&crmHubState.section==='students'); if(typeof studentsLeave==='function'&&(!state.user||!inStudents))studentsLeave(); if (!state.user) { if(state.tab==='teaching'&&!isDemoMode()&&typeof renderTeachingOnly==='function'&&!(typeof waEntryArchived==='function'&&waEntryArchived('teaching')))renderTeachingOnly();else renderAuth();return; } if (!state.data) return; if(isDemoMode() && (!['overview','analysis','history'].includes(state.tab)||state.marketingView==='channels'))selectWorkspaceView('all'); if(['channels','collection','studio'].includes(state.tab))selectWorkspaceView(state.tab); if(isMarketingWorkspace()&&!legacyReportAssetsLoaded()){if(legacyReportAssetsState==='loaded')legacyReportAssetsState='idle';if(legacyReportAssetsState==='idle'){void ensureLegacyReportAssets().then(()=>{if(isMarketingWorkspace())render();});}if(legacyReportAssetsState==='failed'){shell('<section class="empty"><h1>성과 분석을 불러오지 못했어요</h1><p>연결 상태를 확인한 뒤 다시 불러와 주세요.</p><button type="button" class="btn primary" data-action="reload-legacy-report">다시 불러오기</button></section>');return;}if(legacyReportAssetsState==='loading'){shell('<section class="empty"><h1>성과 분석을 불러오고 있어요</h1><p>잠시만 기다려 주세요.</p></section>');return;}} if (!isAdmin() && ['settings','admin','ops-health','tips','collected','workflow-board'].includes(state.tab)) state.tab = 'home'; if (state.tab === 'ops-approvals' && (!isAdmin() || isDemoMode())) state.tab = 'home'; if (state.tab === 'origin-board' && (!isAdmin() || isDemoMode() || typeof originBoardPage!=='function')) state.tab = 'home'; if (!isAdmin() && state.tab === 'rsi') state.tab = 'home'; if(state.tab!=='admin'&&typeof adminLeaveIfNeeded==='function')adminLeaveIfNeeded(); if(isMarketingWorkspace())state.lastMarketingTab=state.tab; shell(({ crm:typeof crmHubPage==='function'?crmHubPage:()=>'', research:typeof researchHubPage==='function'?researchHubPage:()=>'', 'ops-health':typeof opsHealthPage==='function'?opsHealthPage:()=>'', lectures:waWorkPage,path:waWorkPage,students:typeof studentsPage==='function'?studentsPage:()=>'',teaching:typeof teachingWorkspacePage==='function'?teachingWorkspacePage:()=>'',home: typeof marinHomePage==='function'?marinHomePage:()=>'<section class="empty"><h1>홈을 준비하고 있어요</h1><p>잠시 뒤 다시 불러와 주세요.</p></section>', social: renderSocialWorkspace, workroom: marinWorkroomPage, handbook: companyGuidePage, overview: marketingPage, analysis: analysisPage, history: historyPage, members: membersPage, admin: typeof adminWorkspacePage==='function'?adminWorkspacePage:()=>'', tips: typeof tipSharesPage==='function'?tipSharesPage:()=>'', collected: typeof collectedPage==='function'?collectedPage:()=>'', 'workflow-board': typeof workflowBoardPage==='function'?workflowBoardPage:()=>'', 'ops-approvals': typeof opsApprovalsPage==='function'?opsApprovalsPage:()=>'', 'origin-board': typeof originBoardPage==='function'?originBoardPage:()=>'', rsi: typeof rsiHealthPage==='function'?rsiHealthPage:()=>'', settings: settingsPage, messenger: messengerWorkspacePage, content: contentPage })[state.tab]()); }
+function render() { if(typeof workspaceEntryPending!=='undefined'&&workspaceEntryPending&&state.authMode==='join'){renderAuth();return;}waNormalizeView(); if(typeof clientSearchSyncIdentity==='function')clientSearchSyncIdentity(); if(typeof wpSyncIdentity==='function')wpSyncIdentity(); const inTrends=state.tab==='workroom'||(state.tab==='research'&&typeof opsResearchState!=='undefined'&&opsResearchState.researchSection==='trends'); if(typeof wrSuspendDaily==='function'&&(!state.user||!inTrends))wrSuspendDaily(); if (!state.user) { renderAuth();return; } if (!state.data) return; if(isDemoMode() && (!['overview','analysis','history'].includes(state.tab)||state.marketingView==='channels'))selectWorkspaceView('all'); if(['channels','collection','studio'].includes(state.tab))selectWorkspaceView(state.tab); if(isMarketingWorkspace()&&!legacyReportAssetsLoaded()){if(legacyReportAssetsState==='loaded')legacyReportAssetsState='idle';if(legacyReportAssetsState==='idle'){void ensureLegacyReportAssets().then(()=>{if(isMarketingWorkspace())render();});}if(legacyReportAssetsState==='failed'){shell('<section class="empty"><h1>성과 분석을 불러오지 못했어요</h1><p>연결 상태를 확인한 뒤 다시 불러와 주세요.</p><button type="button" class="btn primary" data-action="reload-legacy-report">다시 불러오기</button></section>');return;}if(legacyReportAssetsState==='loading'){shell('<section class="empty"><h1>성과 분석을 불러오고 있어요</h1><p>잠시만 기다려 주세요.</p></section>');return;}} if (!isAdmin() && ['settings','admin','ops-health','tips','collected','workflow-board'].includes(state.tab)) state.tab = 'home'; if (state.tab === 'ops-approvals' && (!isAdmin() || isDemoMode())) state.tab = 'home'; if (state.tab === 'origin-board' && (!isAdmin() || isDemoMode() || typeof originBoardPage!=='function')) state.tab = 'home'; if (!isAdmin() && state.tab === 'rsi') state.tab = 'home'; if(state.tab!=='admin'&&typeof adminLeaveIfNeeded==='function')adminLeaveIfNeeded(); if(isMarketingWorkspace())state.lastMarketingTab=state.tab; shell(({ crm:typeof crmHubPage==='function'?crmHubPage:()=>'', research:typeof researchHubPage==='function'?researchHubPage:()=>'', 'ops-health':typeof opsHealthPage==='function'?opsHealthPage:()=>'', lectures:waWorkPage,path:waWorkPage,home: typeof marinHomePage==='function'?marinHomePage:()=>'<section class="empty"><h1>홈을 준비하고 있어요</h1><p>잠시 뒤 다시 불러와 주세요.</p></section>', social: renderSocialWorkspace, workroom: marinWorkroomPage, overview: marketingPage, analysis: analysisPage, history: historyPage, members: membersPage, admin: typeof adminWorkspacePage==='function'?adminWorkspacePage:()=>'', tips: typeof tipSharesPage==='function'?tipSharesPage:()=>'', collected: typeof collectedPage==='function'?collectedPage:()=>'', 'workflow-board': typeof workflowBoardPage==='function'?workflowBoardPage:()=>'', 'ops-approvals': typeof opsApprovalsPage==='function'?opsApprovalsPage:()=>'', 'origin-board': typeof originBoardPage==='function'?originBoardPage:()=>'', rsi: typeof rsiHealthPage==='function'?rsiHealthPage:()=>'', settings: settingsPage, messenger: messengerWorkspacePage, content: contentPage })[state.tab]()); }
 function pageHeading(kicker,title,description,actions='') { const names={'EXPLORE YOUR GROWTH':'성과 분석','CHANNEL LIBRARY':'채널','PEOPLE & TEAMS':'사람·조직','COLLECTION CENTER':'수집 센터'};return `<header class="page-heading"><div><h1>${names[kicker]||title}</h1><p>${description}</p></div>${actions?`<div class="heading-actions">${actions}</div>`:''}</header>`; }
 function marketingScopeDescription() {
   return state.scope === 'mine' ? '내가 맡은 채널의 성과예요.' : state.scope === 'team' ? '팀마다 성과를 나란히 비교해요.' : isAdmin() ? '회사 전체 채널의 성과와 수집 상태예요.' : '내가 볼 수 있는 채널을 모두 모았어요.';
@@ -622,14 +605,14 @@ function commandModal(){
 }
 function renderCommandResults(value){
   const menuAliases={
-    path:'path 패스 라이프 상담·정착 상담 정착 유학',
+    path:'path 패스 라이프 상담·정착 상담 정착 유학 유학생',
     lectures:'shift 시프트 아카데미 강의 특강',
     members:'사람·조직 사람 조직 직원',
     'ops-approvals':'운영 승인함 승인 릴스 댓글 dm 패치 영업 팔로업 시안 헤르메스 텔레그램',
     'origin-board':'오리진 현황판 판 기획 설계 구현 검수 지시 요청 대표 지시 origin board directive',
     'ops-health':'운영 현황 자동화 워크플로우 계기판 시스템 건강 자기개선 rsi',
     research:'수집함 공유한 게시물 수집 자료 트렌드 레퍼런스',
-    crm:'고객 고객관리 통합함 문의 유학 상담 프로젝트 학생',
+    crm:'고객 고객관리 통합함 문의 유학 상담 프로젝트',
     'workflow-board':'워크플로우 계기판 자동화 예약 github 허깅페이스 모델',
     rsi:'시스템 건강 자기개선 rsi 제안',
     collected:'수집 자료 공모전 지원사업 벤치마킹 오픈소스',
@@ -960,7 +943,7 @@ document.addEventListener('click', async event => {
     if (action === 'tab') { if(target.tagName==='A'&&(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey))return; event.preventDefault(); selectWorkspaceView(target.dataset.tab); state.error = ''; state.report = null; render(); if (reportTabs()) await loadReport(); if(state.tab==='content')await loadContentWorkspace(); workspaceScrollTop(); return; }
     if (action === 'social-view') { selectWorkspaceView('social',target.dataset.view); state.error=''; render(); return; }
     if (action === 'close-modal') { closeModal(); return; }
-    if (action === 'logout') { const stamp=companyAuthSnapshot();await globalThis.SynkDeviceNotifications?.beforeLogout().catch(()=>{});if(!companyAuthCurrent(stamp))return;const logoutResult=await logoutSynkCompany(); if(!logoutResult.done)return; const teachingWarning=typeof logoutTeachingForCompany==='function'?await logoutTeachingForCompany():'';if(!companyAuthCurrent(stamp))return; clearInterval(pollTimer); clearInterval(hypePollTimer); clearPendingInviteRecovery(); state.hypeRequest++; state.hype = null; state.workspaceToolsOpen = false; state.workspaceMobileMenuOpen = false; state.pendingBareLanding = false; if(typeof resetContentWorkspace==='function')resetContentWorkspace(); if(typeof resetStudioWorkspace==='function')resetStudioWorkspace(); if(typeof socialWorkspaceReset==='function')socialWorkspaceReset(); if(typeof resetAdminWorkspace==='function')resetAdminWorkspace(); state.user = null; state.csrf = ''; state.data = null; state.report = null; state.authMode = 'login'; state.tab='home'; closeModal(); renderAuth(); if(logoutResult.warning||teachingWarning)notify([logoutResult.warning,teachingWarning].filter(Boolean).join(' ')); return; }
+    if (action === 'logout') { const stamp=companyAuthSnapshot();await globalThis.SynkDeviceNotifications?.beforeLogout().catch(()=>{});if(!companyAuthCurrent(stamp))return;const logoutResult=await logoutSynkCompany(); if(!logoutResult.done)return; if(!companyAuthCurrent(stamp))return; clearInterval(pollTimer); clearInterval(hypePollTimer); clearPendingInviteRecovery(); state.hypeRequest++; state.hype = null; state.workspaceToolsOpen = false; state.workspaceMobileMenuOpen = false; state.pendingBareLanding = false; if(typeof resetContentWorkspace==='function')resetContentWorkspace(); if(typeof resetStudioWorkspace==='function')resetStudioWorkspace(); if(typeof socialWorkspaceReset==='function')socialWorkspaceReset(); if(typeof resetAdminWorkspace==='function')resetAdminWorkspace(); state.user = null; state.csrf = ''; state.data = null; state.report = null; state.authMode = 'login'; state.tab='home'; closeModal(); renderAuth(); if(logoutResult.warning)notify(logoutResult.warning); return; }
     if (action === 'refresh') { target.disabled = true; if(state.tab==='admin'&&typeof adminManualRefresh==='function'){await adminManualRefresh();notify('최신 상태로 불러왔어요.');return;} await loadState(); if (reportTabs()) await loadReport(); if(state.tab==='content')await loadContentWorkspace(); notify('최신 상태로 불러왔어요.'); return; }
     if (action === 'add-channel') { addChannelModal(); return; }
     if (action === 'day') { await dayModal(target.dataset.date); return; }
@@ -1094,5 +1077,4 @@ function moveRange(direction) {
     state.start = first.toISOString().slice(0, 10); state.end = last.toISOString().slice(0, 10) > reportToday() ? reportToday() : last.toISOString().slice(0, 10);
   } else { const length = Math.round((Date.parse(state.end) - Date.parse(state.start)) / 86400000) + 1; let start = shiftDate(state.start, length * direction), end = shiftDate(state.end, length * direction); if (end > reportToday()) { end = reportToday(); start = shiftDate(end, -(length - 1)); } state.start = start; state.end = end; }
 }
-window.synkDesktop?.onOpenView?.(view=>{if(view!=='teaching')return;selectWorkspaceView('teaching');closeModal();render();const url=new URL(location.href);url.searchParams.set('tab','teaching');history.replaceState(null,'',url.pathname+url.search+url.hash);});
 initialize();

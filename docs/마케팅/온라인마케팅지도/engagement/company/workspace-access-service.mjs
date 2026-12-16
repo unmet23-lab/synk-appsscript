@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {hash} from './store.mjs';
-import {WORKSPACE_COMPANIES,WORKSPACE_DUTIES,WORKSPACE_MENU_CLASSIFICATION,normalizeWorkspaceProfile,workspaceAccess,workspaceProfileState,hasWorkspaceFeature} from './workspace-access.mjs';
+import {WORKSPACE_COMPANIES,WORKSPACE_DUTIES,WORKSPACE_MENU_CLASSIFICATION,normalizeWorkspaceProfile,liveMemberships,workspaceAccess,workspaceProfileState,hasWorkspaceFeature} from './workspace-access.mjs';
 
 const fail=(message,status=400)=>Object.assign(new Error(message),{status,code:'WORKSPACE_ACCESS'});
 export function createWorkspaceAccessService({store,clock=()=>new Date().toISOString()}){
@@ -72,7 +72,14 @@ export function createWorkspaceAccessService({store,clock=()=>new Date().toISOSt
     if(body.workspaceProfile){
       const issuer=store.get('users',body.invitedBy),record=store.get('workspaceInvites',body.id);
       if(!issuer?.active||issuer.role!=='admin'||!record||record.status!=='pending'||record.tokenHash!==invitation.hash)return {invitation:null,reason:'이 초대는 더 이상 사용할 수 없어요.'};
-      normalizeWorkspaceProfile(body.workspaceProfile);
+      // 이미 나간 초대라 저장된 것으로 읽는다. 걷어 낸 오프라인 학원(LAB)만 골랐던 초대는 들어갈 소속이 남지 않아 쓸 수 없다고 알린다.
+      // 처음부터 소속이 비었거나 틀린 저장은 예전처럼 던진다(공통 초대 조회가 깨진 저장과 쓸 수 없는 초대를 가른다).
+      const rows=body.workspaceProfile?.memberships;
+      if(Array.isArray(rows)&&rows.length&&!liveMemberships(rows).length){
+        normalizeWorkspaceProfile(body.workspaceProfile,{allowEmpty:true,stored:true});
+        return {invitation:null,reason:'이 초대의 소속 회사는 더 이상 운영하지 않아요. 관리자에게 새 초대를 받아 주세요.'};
+      }
+      normalizeWorkspaceProfile(body.workspaceProfile,{stored:true});
     }
     if(body.teamId&&!store.get('teams',body.teamId)?.active)return {invitation:null,reason:'초대의 소속 팀이 운영을 멈췄어요. 새 초대를 받아 주세요.'};
     return {invitation,reason:null};
@@ -80,7 +87,7 @@ export function createWorkspaceAccessService({store,clock=()=>new Date().toISOSt
   function inspect(code){
     const {invitation,reason}=check(code);if(!invitation)throw fail(reason,403);
     const body=invitation.body;
-    return {invitation,name:body.name,role:body.role,memberships:body.workspaceProfile?.memberships||[],duties:body.workspaceProfile?.duties||[],expiresAt:invitation.expiresAt};
+    return {invitation,name:body.name,role:body.role,memberships:liveMemberships(body.workspaceProfile?.memberships),duties:body.workspaceProfile?.duties||[],expiresAt:invitation.expiresAt};
   }
   function accepted(invitation,userId){
     const row=isLegacyBody(invitation.body)?legacyRecord(invitation,invitation.body):store.get('workspaceInvites',invitation.body.id);
@@ -88,7 +95,14 @@ export function createWorkspaceAccessService({store,clock=()=>new Date().toISOSt
   }
   function list(actor){
     admin(actor);
-    const rows=[...store.all('workspaceInvites'),...legacyPending()].map(({tokenHash,workspaceProfile,invitedBy,...row})=>({...row,status:row.status==='pending'&&Date.parse(row.expiresAt)<=Date.parse(clock())?'expired':row.status,memberships:workspaceProfile.memberships,duties:Array.isArray(workspaceProfile?.duties)?workspaceProfile.duties:[]}));
+    // 걷어 낸 오프라인 학원(LAB)만 골랐던 초대는 남는 소속이 없다(check()의 쓸 수 없는 갈래와 같은 조건). 빈 소속이 「전사 공통 초대」로
+    // 보이지 않게 onlyRetiredCompanies를 달고, 기한이 남은 대기 초대는 쓸 수 없음(retired)으로 보인다. 저장된 상태는 바꾸지 않는다(12-16 핵심 검수 GA1).
+    const now=Date.parse(clock());
+    const rows=[...store.all('workspaceInvites'),...legacyPending()].map(({tokenHash,workspaceProfile,invitedBy,...row})=>{
+      const stored=Array.isArray(workspaceProfile?.memberships)?workspaceProfile.memberships:[],memberships=liveMemberships(stored),retiredOnly=stored.length>0&&!memberships.length;
+      const status=row.status==='pending'&&Date.parse(row.expiresAt)<=now?'expired':row.status==='pending'&&retiredOnly?'retired':row.status;
+      return {...row,status,memberships,duties:Array.isArray(workspaceProfile?.duties)?workspaceProfile.duties:[],...(retiredOnly?{onlyRetiredCompanies:true}:{})};
+    });
     const newest=(a,b)=>(b.createdAt||b.acceptedAt||b.revokedAt||'').localeCompare(a.createdAt||a.acceptedAt||a.revokedAt||'');
     return [...rows.filter(row=>row.status==='pending').sort(newest),...rows.filter(row=>row.status!=='pending').sort(newest).slice(0,100)];
   }

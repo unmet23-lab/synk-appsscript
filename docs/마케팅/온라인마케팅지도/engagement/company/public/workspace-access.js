@@ -72,7 +72,7 @@ function waFeature(feature){
   if(waCatalog().duties.some(row=>access.duties.includes(row.id)&&row.features.includes(feature)))return true;
   const company=waCatalog().companies.find(row=>row.id===wa.company),member=access.memberships.find(row=>row.company===wa.company);
   if(feature==='pages'||feature==='social')return false;
-  if(feature==='teaching'&&member?.role==='operations'||feature==='lectures'&&member?.role==='automation')return false;
+  if(feature==='lectures'&&member?.role==='automation')return false;
   return Boolean(company?.features.includes(feature));
 }
 function waStoriesAllowed(){return Boolean(state.user)&&!(typeof isDemoMode==='function'&&isDemoMode());}
@@ -87,19 +87,17 @@ function waWorkroomViewAllowed(section=''){
   return waWorkroomViews().length>0;
 }
 // 회사 코드는 지난 기록과 권한을 잇는 키라 그대로 두고, 보이는 이름은 그 권한이 여는 일을 지금 부서로 적는다(2026-12-15, 서버 workspace-access.mjs와 같은 글)
-const WA_ORG_LABELS={LAB:'한국어 수업 (보관)',PATH:'LIFE (유학 상담)',SHIFT:'ACADEMY (AI 강의)',PULSE:'PULSE (광고 제작)'};
+const WA_ORG_LABELS={PATH:'LIFE (유학 상담)',SHIFT:'ACADEMY (AI 강의)',PULSE:'PULSE (광고 제작)'};
 function waCompanyLabel(id,fallback=''){return WA_ORG_LABELS[id]||fallback||id||'';}
 function waViewAllowed(view,section=''){
   if(!state.user)return true;
   const demo=typeof isDemoMode==='function'&&isDemoMode();
-  if(view==='crm')return !demo&&(typeof crmCanAccess==='function'?crmCanAccess():(isAdmin()||(typeof pathCasesVisible==='function'&&pathCasesVisible())||waFeature('clients')||waFeature('path')||waFeature('teaching')||waFeature('lectures')));
+  if(view==='crm')return !demo&&(typeof crmCanAccess==='function'?crmCanAccess():(isAdmin()||(typeof pathCasesVisible==='function'&&pathCasesVisible())||waFeature('clients')||waFeature('path')||waFeature('lectures')));
   if(view==='research')return !demo&&(typeof opsrCanResearch==='function'?opsrCanResearch():(isAdmin()||waFeature('production')));
   if(view==='ops-health')return isAdmin()&&!(typeof isDemoMode==='function'&&isDemoMode());
   if(view==='workroom')return waWorkroomViewAllowed(section);
   if(view==='marketing'&&['mine','team','all','overview','analysis','history','content','channels'].includes(section))return waViewAllowed(section);
-  if(['teaching','lectures','path'].includes(view))return waFeature(view);
-  // 학생 관리는 「내 수업」과 같은 SYNK ID 로그인과 반 배정으로 자료를 읽는다. 메뉴도 LAB 수업을 쓰는 직원에게만 보인다.
-  if(view==='students')return waFeature('teaching');
+  if(['lectures','path'].includes(view))return waFeature(view);
   if(['content','studio'].includes(view))return waFeature('production');
   if(['social','marketing','mine','team','all','overview','analysis','history','summary','channels','collection'].includes(view))return waFeature('social');
   if(view==='admin'||view==='tips'||view==='rsi'||view==='collected'||view==='workflow-board')return isAdmin()&&!(typeof isDemoMode==='function'&&isDemoMode());
@@ -108,15 +106,10 @@ function waViewAllowed(view,section=''){
   if(view==='members')return Boolean(state.user);if(view==='settings')return isAdmin();
   return true;
 }
-// 오프라인 한국어 교육(LAB 아카데미)은 2026-12-12부터 보관한다(유호님 「원래 오프라인 한국어 교육관련한것들은 지금은 보관처리해줘」).
-// 메뉴, 명령창, 계정 창, 사무실 방, 교사 전용 입장처럼 들어가는 문만 닫고 화면과 서버 기능, 반과 출결 자료는 그대로 둔다.
-// 「회사 안내」에 남은 문서도 모두 LAB 학원 크루 핸드북과 커리큘럼, 학부모 안내라 함께 넣는다.
-// 학생 관리는 유학생 관리로 남기므로(결정 12-12) 그 화면의 「반에서 출결 찍기」는 지금처럼 수업 화면을 연다. 되살릴 때는 이 목록에서 빼면 된다.
-const WA_ARCHIVED_ENTRIES=Object.freeze(['teaching','handbook']);
-function waEntryArchived(id){return WA_ARCHIVED_ENTRIES.includes(id);}
-// 열 수 있는 탭(이동 허용과 제목 찾기)과 메뉴에 보이는 탭을 나눈다. 보관한 탭은 열 수는 있어도 메뉴에는 없다.
+// 오프라인 한국어 학원(LAB 한국어 수업, 학생 관리, 회사 안내)은 12-12에 입구만 닫았다가 2026-12-16에 화면과 서버 경로까지 걷어 냈다
+// (유호님 「지금 workspace에 오프라인 학원 관련 기능이나 프론트 남아있으면 전부 없애줘야해」). 그래서 보관 목록 없이 열 수 있는 탭이 곧 메뉴의 탭이다.
 function workspaceOpenableTabs(){return workspacePrimaryTabs.filter(([id])=>waViewAllowed(id));}
-function workspaceAvailableTabs(){return workspaceOpenableTabs().filter(([id])=>!waEntryArchived(id));}
+function workspaceAvailableTabs(){return workspaceOpenableTabs();}
 function waNavigationAllowed(view,section=''){
   if(waViewAllowed(view,section))return true;
   // A permitted source link may belong to another concurrently held company.
@@ -131,7 +124,7 @@ function waApplyBareLanding(){
   if(location.search!==''||location.hash!=='')return false;
   const access=waAccess();
   if(!access?.configured||access.admin||access.companies?.length!==1)return false;
-  const domainIds=['workroom','social','teaching','path','lectures'];
+  const domainIds=['workroom','social','path','lectures'];
   const domains=workspaceAvailableTabs().map(([id])=>id).filter(id=>domainIds.includes(id)&&(id!=='workroom'||waWorkroomCoreViews().length>0));
   if(domains.length!==1)return false;
   if(domains[0]==='workroom'){
@@ -188,7 +181,6 @@ function waHomeTools(){
   const pulse=(access.admin||access.companies.includes('PULSE'))&&['all','PULSE'].includes(wa.company);
   const explicitFeedback=!access.admin&&!access.legacy&&waFeature('feedback');
   const domains=[
-    waFeature('teaching')?entry('한국어 수업','teaching'):'',
     waFeature('path')?entry('LIFE 유학 상담','path'):'',
     waFeature('lectures')?entry('ACADEMY AI 강의 일정','lectures'):'',
     pulse&&waFeature('clients')?entry('PULSE 고객 관리','workroom','clients'):'',
@@ -223,7 +215,7 @@ function waMemberModal(id){
   const member=(state.data?.members||[]).find(row=>row.id===id);if(!member||!isAdmin())return;
   const access=member.workspaceAccess||{memberships:[],duties:[],revision:0};
   const stoppedNote=member.active===false?'<div class="note-box warn"><div><strong>현재 이용 중지된 계정이에요.</strong>배정 내용은 명부에 저장되지만, 이용을 다시 허용하기 전까지 실제 접근 권한은 열리지 않아요.</div></div>':'';
-  modal('회사·직무·담당 업무',escape(member.name),`<form data-form="wa-member" data-id="${escape(id)}" data-revision="${access.revision||0}" class="form-stack"><div class="form-error" role="alert"></div>${stoppedNote}${waFields(access)}<p class="notice">저장하면 이 직원의 다른 기기 로그인은 정리되고 새 권한이 적용돼요. 모든 소속과 담당을 해제하면 ${waEntryArchived('handbook')?'사무실, 메신저, 사람':'사무실, 메신저, 사람, 회사 안내'} 같은 전사 공통 도구만 남아요.</p><div class="modal-actions">${button('취소','close-modal')}<button type="submit" class="btn primary">배정 저장</button></div></form>`,true);
+  modal('회사·직무·담당 업무',escape(member.name),`<form data-form="wa-member" data-id="${escape(id)}" data-revision="${access.revision||0}" class="form-stack"><div class="form-error" role="alert"></div>${stoppedNote}${waFields(access)}<p class="notice">저장하면 이 직원의 다른 기기 로그인은 정리되고 새 권한이 적용돼요. 모든 소속과 담당을 해제하면 사무실, 메신저, 사람 같은 전사 공통 도구만 남아요.</p><div class="modal-actions">${button('취소','close-modal')}<button type="submit" class="btn primary">배정 저장</button></div></form>`,true);
 }
 async function waInvites(){
   if(!state.user)return;
@@ -240,7 +232,7 @@ async function waInvites(){
     const recoveredRaw=typeof takePendingInviteRecovery==='function'?takePendingInviteRecovery(stamp):null;
     const recovered=recoveredRaw&&(!recoveredRaw.id||!result.invites.some(row=>row.id===recoveredRaw.id&&row.status!=='pending'))?recoveredRaw:null;
     const recoveredHtml=recovered&&typeof inviteResultMarkup==='function'?inviteResultMarkup(recovered):'';
-    const listHtml=result.invites.length?`<div class="wa-invites-list">${result.invites.map(row=>{const statusText=({pending:'대기 중',accepted:'수락 완료',expired:'만료됨',revoked:'취소됨'})[row.status]||row.status;return `<article class="wa-invite-row"><div><strong>${escape(row.name)}</strong><span>${escape(row.email)}</span><p>${escape(row.memberships.map(item=>waCompanyLabel(item.company,item.company)).join(', ')||'전사 공통')} · ${escape(statusText)}</p><small>만료 시각: ${escape(new Date(row.expiresAt).toLocaleString('ko-KR'))}</small></div>${row.status==='pending'?button('초대 취소','wa-revoke','','small danger',`data-id="${escape(row.id)}"`):''}</article>`;}).join('')}</div>`:empty('아직 발급한 초대가 없어요','설정이나 사람·조직에서 직원을 초대하면 대기 중인 초대를 여기서 관리할 수 있어요.','',true,'users');
+    const listHtml=result.invites.length?`<div class="wa-invites-list">${result.invites.map(row=>{const statusText=({pending:'대기 중',accepted:'수락 완료',expired:'만료됨',revoked:'취소됨',retired:'쓸 수 없음'})[row.status]||row.status;return `<article class="wa-invite-row"><div><strong>${escape(row.name)}</strong><span>${escape(row.email)}</span><p>${escape(row.onlyRetiredCompanies?'운영을 마친 회사':row.memberships.map(item=>waCompanyLabel(item.company,item.company)).join(', ')||'전사 공통')} · ${escape(statusText)}</p><small>만료 시각: ${escape(new Date(row.expiresAt).toLocaleString('ko-KR'))}</small></div>${row.status==='pending'||row.status==='retired'?button('초대 취소','wa-revoke','','small danger',`data-id="${escape(row.id)}"`):''}</article>`;}).join('')}</div>`:empty('아직 발급한 초대가 없어요','설정이나 사람·조직에서 직원을 초대하면 대기 중인 초대를 여기서 관리할 수 있어요.','',true,'users');
     body.innerHTML=recoveredHtml+listHtml;
   }catch(error){
     if(error?.code==='SESSION_CHANGED')return;

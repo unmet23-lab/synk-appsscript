@@ -23,9 +23,11 @@ const port=probe.address().port;await new Promise(done=>probe.close(done));
 const app=createCompanyApp({dataDir:directory,port,allowTestHost:true,schedule:false,webPushEnabled:false});
 const report={synthetic:true,production:false,checks:[],errors:[],consoleErrors:[],assets:[],shots:[]};
 const password='workspace-access-browser-only';
-// 12-07부터 「내 글감」이 작업실 안으로 옮겨 가 로그인한 직원은 모두 작업실 탭을 본다. 12-13부터 한국어 수업(teaching) 입구는 보관해서 메뉴에 없다.
-const common=['home','messenger','members','workroom'],primary=['home','messenger','workroom','social','members','teaching','path','lectures'];
+// 12-07부터 「내 글감」이 작업실 안으로 옮겨 가 로그인한 직원은 모두 작업실 탭을 본다.
+// 오프라인 학원(수업, 학생 관리, 회사 안내)은 2026-12-16에 걷어 냈다. primary에 남긴 teaching과 students는 다시 나타나지 않는지 보려는 것이다.
+const common=['home','messenger','members','workroom'],primary=['home','messenger','workroom','social','members','teaching','students','path','lectures'];
 const cases=[
+  // 예전 오프라인 학원(LAB) 소속이 저장된 직원: 읽을 때 그 소속이 빠져 공통 탭만 본다
   ['lab',[['LAB','teacher']],[],common],
   ['labops',[['LAB','operations']],[],common],
   ['path',[['PATH','counselor']],[],[...common,'path']],
@@ -169,9 +171,14 @@ try{
   }
   {
     const {context,page}=await session(people.find(row=>row.key==='shift').user);
-    for(const suffix of ['?tab=home','?connected=1','?connectionError=qa','?teachingConnected=1','?teachingError=qa','?panel=tasks','#view=home','#unknown=qa']){
+    for(const suffix of ['?tab=home','?connected=1','?connectionError=qa','?panel=tasks','#view=home','#unknown=qa']){
       await page.goto(base+'/'+suffix);await page.locator('#ws-inbox').waitFor();
       check('explicit entry is preserved: '+suffix,await page.locator('.synk-workspace').getAttribute('data-view')==='home');
+    }
+    // 2026-12-16에 걷어 낸 오프라인 학원의 옛 주소와 수업 연결 돌아옴 주소는 사무실로 연다
+    for(const suffix of ['?tab=teaching','?tab=students','?tab=handbook','?teachingConnected=1','?teachingError=qa']){
+      await page.goto(base+'/'+suffix);await page.locator('#ws-inbox').waitFor();
+      check('a removed academy address opens the office: '+suffix,await page.locator('.synk-workspace').getAttribute('data-view')==='home'&&!/[?&]tab=(?:teaching|students|handbook)\b/.test(page.url()));
     }
     await context.close();
   }
@@ -207,8 +214,8 @@ try{
   const adminSession=await session(admin),adminPage=adminSession.page;
   await adminPage.goto(base+'/?tab=members');await adminPage.locator('.organization-page').waitFor();
   await adminPage.locator('[data-org-filter="query"]').fill('shift');
-  // SHIFT 권한 넷(shift, shiftauto, dual, viewer)에 부서가 SYNK SHIFT의 ACADEMY로 채워진 LAB 둘(lab, labops)이 더해진다(2026-12-15)
-  check('Turkish locale still finds ASCII SHIFT memberships and the SYNK SHIFT department',await adminPage.locator('.org-results .org-tag').count()===6);
+  // SHIFT 권한 넷(shift, shiftauto, dual, viewer). 예전 LAB 둘(lab, labops)은 2026-12-16부터 소속이 빠져 부서가 비어 있다
+  check('Turkish locale still finds ASCII SHIFT memberships and the SYNK SHIFT department',await adminPage.locator('.org-results .org-tag').count()===4);
   const group=adminPage.getByRole('group',{name:'부서로 직원 찾기'});check('department filter group has an accessible name',await group.count()===1);
   await adminPage.locator('[data-org-filter="query"]').fill('');
   const invite=await fillInvite(adminPage,'합성 새 겸임 직원','invited@example.test');

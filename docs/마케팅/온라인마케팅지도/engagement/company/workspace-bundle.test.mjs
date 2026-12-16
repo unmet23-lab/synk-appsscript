@@ -399,7 +399,7 @@ test('the real workspace script bundle loads to the end in one pass without a te
   const read=async path=>readFileSync(new URL('./public/'+path,import.meta.url)),inspect=async()=>({size:1,mtimeNs:1n,ctimeNs:1n});
   const realEntry=parseWorkspaceEntry(readFileSync(new URL('./public/index.html',import.meta.url)));
   const bundler=createWorkspaceBundler({read,inspect}),js=await bundler.jsBundle('index.html',{resolveAsset:urlPath=>urlPath.slice(1)});
-  assert.equal(js.paths.length,realEntry.bodyJs.length);assert.ok(js.paths.length>=69);assert.equal(js.paths.at(-1),'/app.js');
+  assert.equal(js.paths.length,realEntry.bodyJs.length);assert.ok(js.paths.length>=68,'오프라인 학원의 수업 · 학생 · 회사 안내 대본 넷은 2026-12-16에 걷어 냈다');assert.equal(js.paths.at(-1),'/app.js');
   const text=js.raw.toString();assert.match(text,/^\/\* \/benchmark\.js \*\/\n'use strict';/,'every file is strict, so the bundle keeps the strict prologue');
   assert.equal(js.mixedStrict,false,'all workspace scripts are strict, so the page uses the one bundle');
   const css=await bundler.cssBundle('index.html',{resolveAsset:urlPath=>urlPath.slice(1),resolveCssImport:urlPath=>['/pages.css','/dialogs.css'].includes(urlPath)?urlPath.slice(1):null});

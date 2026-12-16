@@ -14,7 +14,8 @@ const PUB = path.join(ROOT, 'docs/마케팅/온라인마케팅지도/engagement/
 const TARGET = path.join(PUB, 'workspace-jelly.css');
 export const BEGIN = '/* ── 검정 안쪽 색 층: tools/워크스페이스검정색층.mjs가 만든다. 손으로 고치지 않는다 ── */';
 export const END = '/* ── 검정 안쪽 색 층 끝 ── */';
-export const SCOPE = 'html[data-lobby-theme="night"] :is(.synk-workspace:not([data-view="home"]):not([data-view="members"]) .workspace-main,.teaching-only-shell,body:has(.synk-workspace) [id="workspace-teaching"],body:has(.teaching-only-shell) [id="workspace-teaching"],body:has(.synk-workspace) [id="overlay"]:not(:has(.org-sheet)),body:has(.teaching-only-shell) [id="overlay"])';
+// 오프라인 학원의 교사 전용 셸과 떠 있는 내 수업 판은 2026-12-16에 걷어 내 범위에서 뺐다
+export const SCOPE = 'html[data-lobby-theme="night"] :is(.synk-workspace:not([data-view="home"]):not([data-view="members"]) .workspace-main,body:has(.synk-workspace) [id="overlay"]:not(:has(.org-sheet)))';
 
 // 홈(사무실) · 사람 · 입구 · 메신저 겉 · 이미 검정을 따로 짠 파일은 빼고, 페이지가 싣는 순서대로 읽는다
 // 12-13: 클라이언트 틀(workspace-client.css)은 제 토큰으로 검정과 흰 판을 함께 짜서 뺀다
@@ -233,13 +234,13 @@ function colorDecls(body, ctx) {
 }
 
 // ── 선택자 옮기기 ──
-const ANCESTOR = /^(?::root|html|body|#app|\.app-shell\.synk-workspace|\.synk-workspace\.app-shell|\.app-shell|\.synk-workspace|\.workspace-body|\.workspace-main(?:\.main)?|main#main|#main|\.teaching-only-shell)(?=\s|$)/;
+const ANCESTOR = /^(?::root|html|body|#app|\.app-shell\.synk-workspace|\.synk-workspace\.app-shell|\.app-shell|\.synk-workspace|\.workspace-body|\.workspace-main(?:\.main)?|main#main|#main)(?=\s|$)/;
 const OUTSIDE = /\.auth-|\.synk-id-login|\.synk-confirm|\.boot-|\.boot-shell|\.pulse-lounge|data-lobby-theme|\.next-home|\.wj-|\.ws-side|\.ws-tab(?:bar)?\b|\.ws-tools-drawer|\.ws-subnav|#toast|\.org-sheet|\.org-|data-view="(?:home|members)"/;
 const PRIMARY = /primary|[-.]cta\b|is-main|main-action|\.st-go\b|\.mt-pill(?![-\w])|\[data-client="new"\]|submit|send-button|is-primary/i;
 // GB4 · 학생 카드/요약 판: 어두운 바탕용 로고 미리보기(.src-art.is-dark), 어두운 요약 판(.st-stat), 유채색 카드 기본 흰 글(.st-hc)은 어둠을 지킨다
 const KEEP_DARK = /media|video|player|frame|letterbox|thumb|poster|lightbox|viewer|tooltip|toast|scrim|backdrop|island|is-dark|src-art|st-stat|\.st-hc(?=$|[\s.:[])/i;
 const INNER_BASE = '.synk-workspace:not([data-view="home"]):not([data-view="members"]) .workspace-main';
-const OVERLAY_BASE = 'body:is(:has(.synk-workspace),:has(.teaching-only-shell)) #overlay:not(:has(.org-sheet))';
+const OVERLAY_BASE = 'body:has(.synk-workspace) #overlay:not(:has(.org-sheet))';
 export const OVERLAY = `html[data-lobby-theme="night"] ${OVERLAY_BASE}`;
 // CB2: #overlay 바로 뒤에 붙은 클래스·가상요소는 공백 없이 이어 붙이고, #overlay-close 같은 다른 id는 건드리지 않는다
 export function moveSelector(sel) {

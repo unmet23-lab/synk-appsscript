@@ -85,11 +85,12 @@ async function fixture(t, { mailFetch = null, extraResponses = [] } = {}) {
     teamId: team.id,
     workspaceProfile: { version: 1, revision: 1, memberships: [{ company: 'PULSE', role: 'producer' }], duties: ['clients'] },
   });
+  // 고객 화면은 열 수 있지만 이 고객들의 담당은 아닌 직원. 오프라인 학원(LAB) 교사였던 자리를 2026-12-16부터 ACADEMY(SHIFT) 강사로 둔다.
   makeUser('teacher', {
     name: '강사 소라',
     email: 'sora@synk.example.test',
     role: 'member',
-    workspaceProfile: { version: 1, revision: 1, memberships: [{ company: 'LAB', role: 'teacher' }], duties: [] },
+    workspaceProfile: { version: 1, revision: 1, memberships: [{ company: 'SHIFT', role: 'instructor' }], duties: [] },
   });
   makeUser('viewer', { name: '열람자 민수', email: 'viewer@synk.example.test', role: 'viewer' });
   const teamB = { id: 'team-pulse-b', name: '마케팅 B팀', active: true, createdAt: nowIso };
@@ -192,6 +193,10 @@ test('통합 고객 360도 프로필 병합, 메모/브랜드킷 저장, 권한 
   assert.equal(bakery.counts.inquiries, 1);
   assert.equal(bakery.counts.projects, 1);
   assert.equal(bakery.journey.track, 'business');
+  // 학생 여정은 LIFE 유학 상담부터 시작하고, 걷어 낸 「한국어 교육」 단계는 없다(2026-12-16 최종 검수 F1)
+  const student = listAdmin.data.items.find(row => row.email === 'student@ub-path.example.test');
+  assert.equal(student.journey.track, 'student');
+  assert.deepEqual(student.journey.stages.map(stage => stage.id), ['path', 'settle']);
   assert.ok(bakery.waitingHours >= 48, '미답변 문의 경과 시간이 계산되어야 함');
 
   // 4) 일반 제작 담당자(pulse)는 자기 프로젝트 고객은 보지만 홈페이지 문의 원문은 절대 볼 수 없음

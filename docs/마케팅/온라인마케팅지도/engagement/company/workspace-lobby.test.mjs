@@ -45,13 +45,13 @@ test('the panel never sets its own height, so the messenger keeps its own (Fable
   assert.ok(!read('./public/workspace.js').includes('싱ㅋ'));
 });
 
-test('every rule stays under the workspace, sign-in, loading or teaching shell', () => {
+test('every rule stays under the workspace, sign-in or loading shell', () => {
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
   const selectors = [...plain.matchAll(/(^|[{}])\s*([^{}@]+?)\s*\{/g)].map(m => m[2].trim()).filter(s => s && !/^(from|to)$/.test(s));
   // 12-13: 사이드바 · 사무실 · 탭 겉은 클라이언트 틀로 옮겨, 로비 겉에는 입구 · 바탕 · 고르기 · 부트 규칙만 남는다
   assert.ok(selectors.length >= 80, String(selectors.length));
   // 바탕 색은 <html data-lobby-theme="paper|night">를 앞에 붙인 같은 범위다. html에는 바탕 값 하나만 둔다
-  const scope = /^(\.synk-workspace\b|\.app-shell\.synk-workspace\b|\.auth-layout\b|#app\.boot-shell\b|\.teaching-only-shell\b|html:has\(|body:has\()/;
+  const scope = /^(\.synk-workspace\b|\.app-shell\.synk-workspace\b|\.auth-layout\b|#app\.boot-shell\b|html:has\(|body:has\()/;
   for (const sel of selectors) for (const one of sel.split(',')) {
     // html[data-lobby-theme="night"]:has(.synk-workspace)(쪽 전체 스크롤 손잡이)는 html:has( 범위와 같다
     // html:not([data-lobby-theme="paper"])(판 표시가 없을 때도 검정, 카본 J1)도 같은 범위다
@@ -78,7 +78,7 @@ test('the skin is the last stylesheet, the server serves it, and its fonts are f
 });
 
 test('the workspace screens no longer show the 싱ㅋ letter logo', () => {
-  for (const rel of ['./public/workspace.js', './public/app.js', './public/synk-id.js', './public/teaching.js', './public/trial-feedback.html', './public/index.html']) {
+  for (const rel of ['./public/workspace.js', './public/app.js', './public/synk-id.js', './public/trial-feedback.html', './public/index.html']) {
     const src = read(rel);
     assert.ok(!src.includes('/wordmark.svg'), rel);
     assert.ok(!src.includes('alt="싱ㅋ"'), rel);
@@ -101,21 +101,22 @@ test('the office keeps its live hooks: the list, detail and properties panes, th
 });
 
 // 바탕 색(12-06 유호님 확정, 12-13 「응, 옮겨 지어」로 고침): 입구(로그인 · 부트)는 늘 노랑이고, 워크스페이스 안은 검정(기본) · 흰 판 둘이다.
-// 안의 바탕 값은 클라이언트 틀(workspace-client.css)의 한 벌 토큰(--cl-*)을 가리킨다. 「내 수업」 단독 쪽도 같은 토큰을 받고, 토큰이 없을 때의 대체값은 기본 판(검정) 값이다(카본 J2)
-const ENTRY = ['.synk-workspace', '.auth-layout', '#app.boot-shell', '.teaching-only-shell'];
-const INSIDE = ['.synk-workspace', '.teaching-only-shell'];
+// 안의 바탕 값은 클라이언트 틀(workspace-client.css)의 한 벌 토큰(--cl-*)을 가리킨다. 토큰이 없을 때의 대체값은 기본 판(검정) 값이다(카본 J2).
+// 「내 수업」 단독 쪽(.teaching-only-shell)은 2026-12-16에 오프라인 학원과 함께 걷어 냈다
+const ENTRY = ['.synk-workspace', '.auth-layout', '#app.boot-shell'];
+const INSIDE = ['.synk-workspace'];
 const block = sel => { const i = css.indexOf(sel + '{'); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 1, css.indexOf('}', i)); };
 const nightBlock = () => block(INSIDE.map(s => `html:not([data-lobby-theme="paper"]) ${s}`).join(','));
 const client = read('./public/workspace-client.css');
 const clientBlock = sel => { const i = client.indexOf(sel + '{'); assert.ok(i >= 0, sel); return client.slice(i + sel.length + 1, client.indexOf('}', i)); };
 const clientTokens = name => {
   const out = {};
-  const layers = [clientBlock('body:has(.synk-workspace),body:has(.teaching-only-shell)')];
-  if (name === 'paper') layers.push(clientBlock('html[data-lobby-theme="paper"] body:has(.synk-workspace),html[data-lobby-theme="paper"] body:has(.teaching-only-shell)'));
+  const layers = [clientBlock('body:has(.synk-workspace)')];
+  if (name === 'paper') layers.push(clientBlock('html[data-lobby-theme="paper"] body:has(.synk-workspace)'));
   for (const src of layers) for (const m of src.matchAll(/--(cl-[a-z0-9-]+):([^;]+);?/g)) out[m[1]] = m[2].trim();
   return out;
 };
-// entry: 노란 입구, night · paper: 클라이언트 틀 안, teaching: 클라이언트 토큰이 없을 때의 대체값(기본 판인 검정과 같다)
+// entry: 노란 입구, night · paper: 클라이언트 틀 안, fallback: 클라이언트 토큰이 없을 때의 대체값(기본 판인 검정과 같다)
 const themeTokens = name => {
   const out = {};
   const layers = name === 'entry' ? [block(ENTRY.join(','))] : [block(ENTRY.join(',')), block(INSIDE.join(','))];
@@ -134,7 +135,7 @@ const color = (value, bg) => {
 };
 
 test('each background keeps the text on it readable: words 7:1, quiet words and counts 4.5:1, the current pill 7:1', () => {
-  const pages = { entry: '#FED027', night: '#0a0a0a', paper: '#fff', teaching: '#0a0a0a' };
+  const pages = { entry: '#FED027', night: '#0a0a0a', paper: '#fff', fallback: '#0a0a0a' };
   for (const name of Object.keys(pages)) {
     const t = themeTokens(name), bg = color(t['lobby-bg']);
     assert.deepEqual(bg, color(pages[name]), name + ' background');
@@ -154,7 +155,7 @@ test('each background keeps the text on it readable: words 7:1, quiet words and 
     // 지금 자리 알약은 바탕에서 떨어져 보인다(3:1)
     check('pill against page', color(t['lobby-solid']), bg, 3);
   }
-  // 입구는 고른 바탕과 상관없이 노랑이다: 검정 · 흰 판 덮어쓰기는 워크스페이스 안(.synk-workspace · .teaching-only-shell)에만 걸린다
+  // 입구는 고른 바탕과 상관없이 노랑이다: 검정 · 흰 판 덮어쓰기는 워크스페이스 안(.synk-workspace)에만 걸린다
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
   for (const m of plain.matchAll(/([^{}]*html(?::not\()?\[data-lobby-theme="(?:paper|night)"\][^{}]*)\{([^{}]*)\}/g)) {
     assert.doesNotMatch(m[1], /\.auth-layout|boot-shell/, 'entry stays yellow: ' + m[1].trim());
@@ -167,10 +168,10 @@ test('each background keeps the text on it readable: words 7:1, quiet words and 
   // 쪽 바탕(쪽 끝 · 스크롤 너머)과 틀 바탕이 같다: 검정이 기본이고 흰 판은 순백이다
   for (const rule of [
     'html:has(.auth-layout),html:has(.boot-shell){--lobby-page:#FED027;background:var(--lobby-page)}',
-    'html:has(.synk-workspace),html:has(.teaching-only-shell){--lobby-page:#0a0a0a;background:var(--lobby-page)}',
-    'html[data-lobby-theme="paper"]:has(.synk-workspace),html[data-lobby-theme="paper"]:has(.teaching-only-shell){--lobby-page:#fff}',
-    'html[data-lobby-theme="night"]:has(.synk-workspace),html[data-lobby-theme="night"]:has(.teaching-only-shell){--lobby-page:#0a0a0a}',
-    'body:has(.synk-workspace),body:has(.teaching-only-shell){background:var(--lobby-page,#0a0a0a)}',
+    'html:has(.synk-workspace){--lobby-page:#0a0a0a;background:var(--lobby-page)}',
+    'html[data-lobby-theme="paper"]:has(.synk-workspace){--lobby-page:#fff}',
+    'html[data-lobby-theme="night"]:has(.synk-workspace){--lobby-page:#0a0a0a}',
+    'body:has(.synk-workspace){background:var(--lobby-page,#0a0a0a)}',
     'body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}',
   ]) assert.ok(css.includes(rule), rule);
   assert.deepEqual(color(clientTokens('night')['cl-bg']), color('#0a0a0a'), 'the client night matches the page');
@@ -193,8 +194,8 @@ test('each background keeps the text on it readable: words 7:1, quiet words and 
   assert.ok(thumb, 'night scrollbar colour');
   const nightBg = color(themeTokens('night')['lobby-bg']);
   assert.ok(ratio(color(thumb[1], nightBg), nightBg) >= 3, 'night thumb ' + ratio(color(thumb[1], nightBg), nightBg).toFixed(2));
-  assert.ok(css.includes(`html:not([data-lobby-theme="paper"]) .synk-workspace *::-webkit-scrollbar-thumb,html:not([data-lobby-theme="paper"]) .teaching-only-shell *::-webkit-scrollbar-thumb{background:${thumb[1]}}`), 'webkit thumb matches');
-  // 검정 바탕을 까는 껍데기(html:has(…))마다 손잡이도 밝힌다 — 「내 수업」 단독 쪽이 빠졌던 일(Fable ws-lobby-20261127e P2). 노란 입구는 빠진다
+  assert.ok(css.includes(`html:not([data-lobby-theme="paper"]) .synk-workspace *::-webkit-scrollbar-thumb{background:${thumb[1]}}`), 'webkit thumb matches');
+  // 검정 바탕을 까는 껍데기(html:has(…))마다 손잡이도 밝힌다(Fable ws-lobby-20261127e P2). 노란 입구는 빠진다
   const nightRule = /html:not\(\[data-lobby-theme="paper"\]\):has\(\.synk-workspace\),[^{]*\{scrollbar-color:/.exec(css)[0];
   for (const shell of INSIDE) {
     assert.ok(nightRule.includes(`html:not([data-lobby-theme="paper"]):has(${shell})`), 'page scrollbar ' + shell);
@@ -359,7 +360,7 @@ test('the first loading card stages Mongle and Solio above the logo, keeping the
 
 test('style.css resets the entered #app grid (F1) and stops every character motion when motion is reduced', () => {
   const style = read('./public/style.css').replace(/\r\n/g, '\n');
-  const reset = /\n\.boot-shell:has\(> \.synk-workspace, > \.auth-layout, > \.teaching-only-shell\) \{([^}]*)\}/.exec(style);
+  const reset = /\n\.boot-shell:has\(> \.synk-workspace, > \.auth-layout\) \{([^}]*)\}/.exec(style);
   assert.ok(reset, 'entered shell reset');
   assert.match(reset[1], /align-content: normal;/);
   assert.match(reset[1], /gap: 0;/);
@@ -399,7 +400,7 @@ test('syncMeta paints the browser bar yellow at the entry and paper or night ins
     const doc = {
       documentElement: { getAttribute: k => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = String(v); }, style: { colorScheme: '' } },
       querySelectorAll: () => [], addEventListener: (type, fn) => { listeners[type] = fn; },
-      querySelector: sel => sel === '.synk-workspace, .teaching-only-shell' ? (doc.inside ? {} : null) : sel === 'meta[name="theme-color"]' ? theme : sel === 'meta[name="color-scheme"]' ? scheme : null,
+      querySelector: sel => sel === '.synk-workspace' ? (doc.inside ? {} : null) : sel === 'meta[name="theme-color"]' ? theme : sel === 'meta[name="color-scheme"]' ? scheme : null,
       inside,
     };
     const win = { addEventListener() {}, localStorage: { getItem: () => stored, setItem() {} } };

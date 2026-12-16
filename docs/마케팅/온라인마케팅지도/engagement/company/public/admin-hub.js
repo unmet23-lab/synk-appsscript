@@ -6,7 +6,7 @@ const HUB_SECTIONS = [
   ['overview', '전체 계기판'],
   ['members', '회원 계기판'],
   ['invites', '초대 · 코드 센터'],
-  ['org', '직원 · 반 관리'],
+  ['org', '직원 · 권한 관리'],
   ['ops', '운영 · 감사'],
 ];
 
@@ -15,15 +15,14 @@ const HUB_INVITE_TABS = [
   ['staff', 'Workspace 직원 초대'],
   ['pulse', 'PULSE 고객 초대'],
   ['books', '도서 주문 · 코드'],
-  ['classroom', 'SYNK LAB 반 초대'],
 ];
+// 오프라인 학원의 「SYNK LAB 반 초대」 칸, 반 · 재학생 수, 회원의 SYNK LAB 반 줄은 2026-12-16에 학원과 함께 걷어 냈다.
 
 const HUB_SERVICES = {
   world: { label: '나의 서울 드라마', short: '나의 서울 드라마', prefix: 'WRLD' },
   mongle: { label: '미리 서울', short: '미리 서울', prefix: 'MNGL' },
   solio: { label: 'SYNK SOLIO', short: 'SYNK SOLIO', prefix: 'SLIO' },
   path: { label: 'SYNK PATH', short: 'SYNK PATH', prefix: 'PATH' },
-  lab: { label: 'SYNK LAB', short: 'SYNK LAB', prefix: 'LAB' },
 };
 
 const HUB_SUB_LABELS = {
@@ -55,13 +54,6 @@ const HUB_BOOK_STATUS_LABELS = {
   PENDING_PAYMENT: '결제 대기',
   PAID: '결제 완료',
   REFUNDED: '환불 완료',
-};
-
-const HUB_CLASSROOM_INVITE_LABELS = {
-  pending: '대기 중',
-  claimed: '수락 완료',
-  revoked: '취소됨',
-  expired: '만료됨',
 };
 
 const HUB_PULSE_STAGE_LABELS = {
@@ -100,7 +92,6 @@ function createInitialAdminHubState() {
       codes: { service: 'all', tier: 'all', status: 'all', q: '', page: 1, data: null, loading: false, error: '', seq: 0, issuedBanner: null, lostBanner: null },
       pulse: { data: null, loading: false, error: '', seq: 0, issuedBanner: null },
       books: { status: 'all', data: null, loading: false, error: '', seq: 0 },
-      classroom: { status: 'all', page: 1, data: null, loading: false, error: '', seq: 0 },
       pendingIssue: null,
     },
     reauthNeeded: false,
@@ -408,31 +399,12 @@ async function hubLoadBooks() {
   }
 }
 
-async function hubLoadClassroomInvites() {
-  const cl = adminHub.invites.classroom, seq = ++cl.seq, stamp = hubStamp();
-  cl.loading = true; cl.error = '';
-  hubPaint();
-  try {
-    const qs = `?status=${encodeURIComponent(cl.status)}&page=${encodeURIComponent(cl.page)}`;
-    const data = await api(`/api/admin/invites/classroom${qs}`, undefined, 'GET');
-    if (seq !== cl.seq || !hubCurrent(stamp)) return;
-    cl.data = data;
-  } catch (err) {
-    if (seq !== cl.seq || !hubCurrent(stamp) || err?.code === 'SESSION_CHANGED') return;
-    cl.data = null;
-    cl.error = err?.message || 'SYNK LAB 반 초대 현황을 불러오지 못했습니다.';
-  } finally {
-    if (seq === cl.seq) { cl.loading = false; hubPaint(); }
-  }
-}
-
 function hubLoadCurrentInviteTab() {
   const tab = adminHub.invites.tab;
   if (tab === 'codes') void hubLoadCodes();
   else if (tab === 'staff') { if (!adminState.data && !adminState.loading) void loadAdminWorkspace({ reason: 'enter' }); else hubPaint(); }
   else if (tab === 'pulse') void hubLoadPulseInvites();
   else if (tab === 'books') void hubLoadBooks();
-  else if (tab === 'classroom') void hubLoadClassroomInvites();
 }
 
 function hubSwitchSection(section, opts = {}) {
@@ -655,9 +627,9 @@ function hubOverviewMarkup() {
       action: 'drill-invite', param: 'pulse',
     },
     {
-      key: 'workspace', title: 'SYNK Workspace와 SYNK LAB',
+      key: 'workspace', title: 'SYNK Workspace',
       primary: `${number(local?.staff?.active ?? 0)}명`,
-      sub: central ? `운영 반 ${number(central.services.lab.classesActive)}개 · 재학생 ${number(central.services.lab.learnersActive)}명` : `활성 직원 ${number(local?.staff?.active ?? 0)}명 · SYNK 연결 ${number(local?.staff?.synkLinked ?? 0)}명`,
+      sub: `활성 직원 ${number(local?.staff?.active ?? 0)}명 · SYNK 연결 ${number(local?.staff?.synkLinked ?? 0)}명`,
       action: 'drill-org', param: 'staff',
     },
   ];
@@ -851,7 +823,6 @@ function hubMembersMarkup() {
         <option value="mongle" ${m.service === 'mongle' ? 'selected' : ''}>미리 서울</option>
         <option value="solio" ${m.service === 'solio' ? 'selected' : ''}>SYNK SOLIO</option>
         <option value="path" ${m.service === 'path' ? 'selected' : ''}>SYNK PATH</option>
-        <option value="lab" ${m.service === 'lab' ? 'selected' : ''}>SYNK LAB</option>
       </select>
       <select name="entitlement" aria-label="구독 상태 선택">
         <option value="all" ${m.entitlement === 'all' ? 'selected' : ''}>전체 구독 상태</option>
@@ -935,7 +906,6 @@ function hubMemberDrawerMarkup() {
           <li><span>미리 서울</span><strong>${svcs.mongle?.active ? `이용 중 (학습 기록 ${number(svcs.mongle.learningEvents || 0)}건)` : '미이용'}</strong></li>
           <li><span>SYNK SOLIO</span><strong>${svcs.solio?.active ? `이용 중 (글 ${number(svcs.solio.posts || 0)} · 댓글 ${number(svcs.solio.comments || 0)})` : '미이용'}</strong></li>
           <li><span>SYNK PATH</span><strong>${svcs.path?.active ? `이용 중 (${escape((svcs.path.resources || []).join(', ') || '권한 보유')})` : '미이용'}</strong></li>
-          <li><span>SYNK LAB 반</span><strong>${(svcs.lab?.classes?.length || 0) > 0 ? `${number(svcs.lab.classes.length)}개 반` : '미소속'}</strong></li>
         </ul>
       </section>
 
@@ -988,7 +958,6 @@ function hubInvitesMarkup() {
   else if (inv.tab === 'staff') body = hubStaffInvitesTabMarkup();
   else if (inv.tab === 'pulse') body = hubPulseInvitesTabMarkup();
   else if (inv.tab === 'books') body = hubBooksTabMarkup();
-  else if (inv.tab === 'classroom') body = hubClassroomInvitesTabMarkup();
 
   return `${subNav}<div class="hub-invite-body">${body}</div>`;
 }
@@ -1199,53 +1168,6 @@ function hubBooksTabMarkup() {
         </tbody>
       </table>
     </div>`;
-}
-
-function hubClassroomInvitesTabMarkup() {
-  const cl = adminHub.invites.classroom;
-  const rows = cl.data?.rows || [];
-  const counts = cl.data?.counts || { pending: 0, claimed: 0, revoked: 0, expired: 0 };
-  const bar = `<div class="hub-toolbar-split">
-    <div class="hub-status-chips">
-      ${[['all', '전체'], ['pending', `대기 중 ${number(counts.pending)}`], ['claimed', `수락 완료 ${number(counts.claimed)}`], ['revoked', `취소됨 ${number(counts.revoked)}`], ['expired', `만료됨 ${number(counts.expired)}`]].map(([k, lbl]) => `
-        <button type="button" class="hub-chip ${cl.status === k ? 'is-active' : ''}" data-hub-classroom-status="${k}">${lbl}</button>
-      `).join('')}
-    </div>
-    <button type="button" class="btn small quiet" data-hub-action="drill-org" data-param="classes">SYNK LAB 반 관리 열기</button>
-  </div>`;
-
-  if (cl.loading && !cl.data) return `${bar}<div class="hub-loading" role="status">SYNK LAB 반 초대 현황을 불러오고 있습니다.</div>`;
-  if (cl.error) return `${bar}<div class="hub-alert is-error" role="alert"><p>${escape(cl.error)}</p><button type="button" class="btn small quiet" data-hub-action="reload-classroom">다시 시도</button></div>`;
-  if (!rows.length) return `${bar}<div class="hub-empty">표시할 SYNK LAB 반 초대가 없습니다.</div>`;
-
-  return `${bar}
-    <div class="hub-table-wrap">
-      <table class="hub-table">
-        <thead>
-          <tr>
-            <th scope="col">반</th>
-            <th scope="col">학생</th>
-            <th scope="col">상태</th>
-            <th scope="col">발급일</th>
-            <th scope="col">만료일</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows.map(r => `<tr>
-            <td data-label="반"><strong>${escape(r.className || r.classKey)}</strong></td>
-            <td data-label="학생"><div class="hub-person"><strong>${escape(r.learnerName || (r.studentCode ? `학생 ${r.studentCode}` : '미지정'))}</strong>${r.learnerName && r.studentCode ? `<span class="hub-mono-sub">${escape(r.studentCode)}</span>` : ''}</div></td>
-            <td data-label="상태"><span class="hub-status is-${escape(r.status)}">${escape(HUB_CLASSROOM_INVITE_LABELS[r.status] || r.status)}</span></td>
-            <td data-label="발급일" class="hub-num">${escape(hubFormatDate(r.createdAt))}</td>
-            <td data-label="만료일" class="hub-num">${escape(hubFormatDate(r.expiresAt))}</td>
-          </tr>`).join('')}
-        </tbody>
-      </table>
-    </div>
-    ${Math.ceil(Number(cl.data?.total || 0) / Number(cl.data?.pageSize || 25)) > 1 ? `<div class="hub-pager">
-      <button type="button" class="btn small quiet" data-hub-classroom-page="-1" ${cl.page <= 1 ? 'disabled' : ''}>이전</button>
-      <span class="hub-num">${cl.page} / ${Math.max(1, Math.ceil(Number(cl.data?.total || 0) / Number(cl.data?.pageSize || 25)))}</span>
-      <button type="button" class="btn small quiet" data-hub-classroom-page="1" ${cl.page >= Math.ceil(Number(cl.data?.total || 0) / Number(cl.data?.pageSize || 25)) ? 'disabled' : ''}>다음</button>
-    </div>` : ''}`;
 }
 
 /* ── 모달 액션: 베타·VIP 코드 발급/취소/내역, 직원 초대 인라인 취소, PULSE, 도서 ── */
@@ -1751,13 +1673,6 @@ document.addEventListener('click', async event => {
     return;
   }
 
-  const classroomPageBtn = target.closest('[data-hub-classroom-page]');
-  if (classroomPageBtn && !classroomPageBtn.disabled) {
-    adminHub.invites.classroom.page = Math.max(1, adminHub.invites.classroom.page + Number(classroomPageBtn.dataset.hubClassroomPage));
-    void hubLoadClassroomInvites();
-    return;
-  }
-
   const codeStatusBtn = target.closest('[data-hub-code-status]');
   if (codeStatusBtn) {
     adminHub.invites.codes.status = codeStatusBtn.dataset.hubCodeStatus;
@@ -1773,13 +1688,6 @@ document.addEventListener('click', async event => {
     return;
   }
 
-  const clsStatusBtn = target.closest('[data-hub-classroom-status]');
-  if (clsStatusBtn) {
-    adminHub.invites.classroom.status = clsStatusBtn.dataset.hubClassroomStatus;
-    adminHub.invites.classroom.page = 1;
-    void hubLoadClassroomInvites();
-    return;
-  }
 
   const memberRow = target.closest('tr[data-hub-member-row]');
   if (memberRow) {
@@ -1798,7 +1706,6 @@ document.addEventListener('click', async event => {
   if (act === 'reload-codes') { void hubLoadCodes(); return; }
   if (act === 'reload-pulse') { void hubLoadPulseInvites(); return; }
   if (act === 'reload-books') { void hubLoadBooks(); return; }
-  if (act === 'reload-classroom') { void hubLoadClassroomInvites(); return; }
   if (act === 'go-section') { hubSwitchSection(actBtn.dataset.section); return; }
   if (act === 'drill-service') { hubSwitchSection('members', { service: actBtn.dataset.param }); return; }
   if (act === 'drill-entitlement') { hubSwitchSection('members', { entitlement: actBtn.dataset.param }); return; }

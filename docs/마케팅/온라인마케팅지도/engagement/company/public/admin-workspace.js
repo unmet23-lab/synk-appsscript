@@ -2,7 +2,6 @@
 
 const ADMIN_COMPANY_FILTERS = [
   ['all', '전체 회사'],
-  ['LAB', '한국어 수업 (보관)'],
   ['PATH', 'LIFE (유학 상담)'],
   ['SHIFT', 'ACADEMY (AI 강의)'],
   ['PULSE', 'PULSE (광고 제작)'],
@@ -93,7 +92,8 @@ function createInitialAdminState() {
 }
 
 // 「반」과 「이용 권한」은 관리자가 SYNK ID로 로그인했을 때만 보인다(관리자 직접부여 설계 5절, public/admin-grants.js).
-const directoryModes = [['workspace','Workspace 회원'],['synk','전체 SYNK ID'],['classes','반'],['entitlements','이용 권한'],['staff','직원 상세·성과']];
+// 오프라인 학원의 「반」 칸은 2026-12-16에 학원과 함께 걷어 냈다.
+const directoryModes = [['workspace','Workspace 회원'],['synk','전체 SYNK ID'],['entitlements','이용 권한'],['staff','직원 상세·성과']];
 const directoryGrantsMode = mode => typeof adminGrantsMode === 'function' && adminGrantsMode(mode);
 const directoryGrantsVisible = () => typeof adminGrantsVisible === 'function' && adminGrantsVisible();
 const directoryStatuses = {active:'이용 중',disabled:'이용 중지','deletion-requested':'탈퇴 요청'};
@@ -127,7 +127,7 @@ function directoryToolbar() {
     <form data-directory-form class="directory-form" aria-label="회원 검색">
       <label class="directory-query"><span>이름 또는 아이디</span><input name="q" type="search" maxlength="160" autocomplete="off" value="${escape(current.draft)}" placeholder="이름, 로그인 아이디, 회원 ID"></label>
       ${local?`<label><span>회원 구분</span><select name="type">${directoryOptions([['all','전체 회원'],['staff','직원'],['customer','PULSE 고객']],current.type)}</select></label>
-      <label><span>소속 회사</span><select name="company">${directoryOptions([['all','전체 회사'],...ADMIN_COMPANY_FILTERS.filter(([key])=>['LAB','SHIFT','PULSE','PATH'].includes(key))],current.company)}</select></label>`:''}
+      <label><span>소속 회사</span><select name="company">${directoryOptions([['all','전체 회사'],...ADMIN_COMPANY_FILTERS.filter(([key])=>['SHIFT','PULSE','PATH'].includes(key))],current.company)}</select></label>`:''}
       <label><span>이용 상태</span><select name="status">${directoryOptions([['all','전체 상태'],...statusOptions],current.status)}</select></label>
       <button type="submit" class="btn primary">검색</button>
     </form>
@@ -663,7 +663,7 @@ function adminAllMembers() {
 function adminMatchesCompany(member, filter) {
   if (!filter || filter === 'all') return true;
   const memberships = adminStoredMemberships(member);
-  if (['LAB', 'PATH', 'SHIFT', 'PULSE'].includes(filter)) {
+  if (['PATH', 'SHIFT', 'PULSE'].includes(filter)) {
     return memberships.some(item => item.company === filter);
   }
   if (filter === 'legacy') return adminIsLegacyAccount(member);
@@ -1004,6 +1004,9 @@ function adminInviteMembershipSummary(invite) {
       const roleName = adminCompanyRoleLabel(row.company, row.role);
       chips.push(`<span class="admin-chip company">${escape(adminCompanyName(row.company))}${roleName ? ` ${escape(roleName)}` : ''}</span>`);
     }
+  } else if (invite?.onlyRetiredCompanies) {
+    // 걷어 낸 오프라인 학원만 골랐던 초대는 전사 공통 초대가 아니다(12-16 핵심 검수 GA1).
+    chips.push('<span class="admin-chip">운영을 마친 회사</span>');
   } else {
     chips.push('<span class="admin-chip">전사 공통 초대</span>');
   }
@@ -1013,12 +1016,19 @@ function adminInviteMembershipSummary(invite) {
   return `<div class="admin-chip-list">${chips.join('')}</div>`;
 }
 
+// 쓸 수 없는(retired) 초대도 저장은 대기 중이라 같은 사람의 새 초대를 막는다. 취소해야 다시 초대할 수 있으니 단추를 남긴다(12-16 화면 다시 고리 2 FA1).
+function adminInviteCancellable(row) {
+  return row?.status === 'pending' || row?.status === 'retired';
+}
+
 function adminInviteStatusChip(status) {
   const map = {
     pending: ['대기 중', 'warn'],
     accepted: ['수락 완료', 'active'],
     revoked: ['취소됨', 'stopped'],
-    expired: ['만료됨', '']
+    expired: ['만료됨', ''],
+    // 걷어 낸 회사만 골랐던 초대(12-16 핵심 검수 GA1)
+    retired: ['쓸 수 없음', 'stopped']
   };
   const [label, cls] = map[status] || [status || '확인 필요', ''];
   return `<span class="admin-chip ${cls}">${escape(label)}</span>`;
@@ -1126,7 +1136,7 @@ function adminInvitationsPanelMarkup(allMembers) {
                 </td>
                 <td data-label="연결 작업">
                   <div class="admin-row-actions">
-                    ${row.status === 'pending'
+                    ${adminInviteCancellable(row)
                       ? `<button type="button" class="btn small quiet danger" data-hub-action="revoke-staff-invite" data-id="${escape(row.id)}" data-name="${escape(row.name || '')}">초대 취소</button>`
                       : row.status === 'accepted'
                         ? (linkedMember
@@ -1386,13 +1396,6 @@ function adminWorkCardMarkup(extra) {
               : '<span class="admin-cell-sub">다시 지정할 검토 배정 0건</span>'}
           </div>
         </div>
-        ${typeof waEntryArchived==='function'&&waEntryArchived('teaching')?'':`<div class="admin-work-box is-wide">
-          <h4>한국어 수업 (보관)</h4>
-          <p class="admin-cell-sub">한국어 수업과 학급 수치는 아직 이 화면에 연결되지 않았습니다. 학급과 수업 진행 현황은 기존 수업 화면에서 확인해 주세요.</p>
-          <div class="admin-row-actions">
-            <button type="button" class="btn small" data-action="tab" data-tab="teaching">수업 화면으로 이동</button>
-          </div>
-        </div>`}
       </div>
     </section>
   `;

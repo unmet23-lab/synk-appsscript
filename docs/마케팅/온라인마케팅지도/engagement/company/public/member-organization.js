@@ -9,11 +9,10 @@
 
 // 2026-12-15 유호님 「응, 바꿔줘」: 거르기와 사원증 색은 회사 권한 대신 두 사업부 일곱 부서(docs/오리진/조직과_홈페이지_20261213.md)를 따른다.
 // 부서는 관리자가 업무 정보 창에서 고르고, 고르기 전에는 회사 권한에서 처음 값을 채운다. 부서는 설명 정보라 접근 권한을 열지 않는다.
-const organizationBrands = ['LAB', 'SHIFT', 'PULSE', 'PATH'];
+const organizationBrands = ['SHIFT', 'PULSE', 'PATH'];
 // 회사 권한 코드는 지난 기록과 접근 권한을 잇는 키라 그대로 두고, 화면에는 그 권한이 여는 일을 지금 부서 이름으로 적는다
 // (서버 workspace-access.mjs의 회사 이름, 권한 창의 WA_ORG_LABELS와 같은 글)
 const organizationBrandInfo = {
-  LAB: { name: '한국어 수업 (보관)', room: 'lab' },
   SHIFT: { name: 'ACADEMY (AI 강의)', room: 'shift' },
   PULSE: { name: 'PULSE (광고 제작)', room: 'pulse' },
   PATH: { name: 'LIFE (유학 상담)', room: 'path' }
@@ -25,8 +24,8 @@ const organizationDivisions = [
   { name: 'SYNK SHIFT', departments: ['PRODUCTS', 'LABS', 'ACADEMY'] }
 ];
 const organizationDepartments = organizationDivisions.flatMap(division => division.departments);
-// 서버가 부서 칸을 주지 않는 옛 응답이면 서버와 같은 표로 채운다. 옛 한국어 수업(LAB)은 12-12에 접어 ACADEMY로 둔다
-const organizationDepartmentFromBrand = [['PULSE', 'PULSE'], ['PATH', 'LIFE'], ['SHIFT', 'ACADEMY'], ['LAB', 'ACADEMY']];
+// 서버가 부서 칸을 주지 않는 옛 응답이면 서버와 같은 표로 채운다. 오프라인 한국어 학원(LAB)은 12-16에 걷어 내 회사 권한에서 빠졌다
+const organizationDepartmentFromBrand = [['PULSE', 'PULSE'], ['PATH', 'LIFE'], ['SHIFT', 'ACADEMY']];
 function organizationDivisionName(department) { return organizationDivisions.find(division => division.departments.includes(department))?.name || ''; }
 function organizationDepartmentLabel(department) { return department ? `${organizationDivisionName(department)} ${department}` : '부서 없음'; }
 // 시안 앱.js의 감쇠 스프링(맑은 유리 soft 220/24, jelly 300/16)을 미리 계산한 곡선. linear()를 못 쓰는 브라우저는 비슷한 곡선으로 움직인다

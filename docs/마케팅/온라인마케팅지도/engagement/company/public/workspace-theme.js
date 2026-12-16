@@ -21,7 +21,7 @@
   var current='night';
   function syncMeta(){
     if(typeof document==='undefined'||!document||typeof document.querySelector!=='function')return;
-    var inside=Boolean(document.querySelector('.synk-workspace, .teaching-only-shell'));
+    var inside=Boolean(document.querySelector('.synk-workspace'));
     var color='#FED027',scheme='light';
     if(inside){if(current==='night'){color='#0a0a0a';scheme='dark';}else{color='#ffffff';scheme='light';}}
     var theme=document.querySelector('meta[name="theme-color"]');

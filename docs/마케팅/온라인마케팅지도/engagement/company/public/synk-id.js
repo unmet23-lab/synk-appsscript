@@ -116,7 +116,7 @@ function maskNativeSynkCompany(mask){
     const logo=document.createElement('img');logo.className='brand-logo';logo.src='/brand-logo.svg';logo.alt='SYNK';
     const text=document.createElement('p');text.textContent='플랫폼의 SYNK ID 연결을 확인하고 있어요.';
     const line=document.createElement('span');line.className='loading-line';note.append(logo,text,line);content.before(note);
-    const nodes=['#app','#overlay','#toast','#workspace-messenger','#workspace-teaching','#workspace-call'].map(selector=>document.querySelector(selector)).filter(Boolean).map(node=>({node,hidden:Boolean(node.hidden),masked:Boolean(node.classList?.contains('synk-native-hidden')),inert:node.inert}));
+    const nodes=['#app','#overlay','#toast','#workspace-messenger','#workspace-call'].map(selector=>document.querySelector(selector)).filter(Boolean).map(node=>({node,hidden:Boolean(node.hidden),masked:Boolean(node.classList?.contains('synk-native-hidden')),inert:node.inert}));
     synkNativeMask={note,nodes,logo,help:false,failures:0,attempt:0,lastError:'',reason:null,action:null,reconnecting:false,blocked:false,reopenPending:false,retryTimer:null,helpTimer:null};for(const {node}of nodes){node.hidden=true;node.classList?.add('synk-native-hidden');node.inert=true;}
     synkNativeMask.helpTimer=synkCheckTimer(showNativeSynkHelp,SYNK_CHECK_HELP_MS);scheduleNativeSynkCheck();
   }else if(!mask&&synkNativeMask){clearTimeout(synkNativeMask.retryTimer);clearTimeout(synkNativeMask.helpTimer);for(const {node,hidden,masked,inert}of synkNativeMask.nodes){node.hidden=hidden;if(!masked)node.classList?.remove('synk-native-hidden');node.inert=inert;}synkNativeMask.note.remove();synkNativeMask=null;}

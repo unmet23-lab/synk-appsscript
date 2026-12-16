@@ -22,31 +22,25 @@ const WSCMD_KIND_LABELS = {
   lecture: '강의 일정',
   member: '사람',
   channel: '채널',
-  guide: '회사 안내',
 };
 
-// 회사 안내 문서는 모두 LAB 학원 핸드북과 커리큘럼이라 오프라인 한국어 교육 보관(2026-12-12)과 함께 명령창에서도 뺀다.
-// 주소(?tab=handbook)로는 그대로 열린다. 되살릴 때는 workspace-access.js의 보관 목록에서 handbook을 빼면 여기도 돌아온다.
+// 회사 안내 문서는 모두 LAB 학원 핸드북과 커리큘럼이라 2026-12-16에 오프라인 학원과 함께 걷어 냈다. 명령창에도 그 갈래가 없다.
 
 // 명령창 줄 앞의 종류 그림(여섯째 판, 한 줄 40px). 제목 글자로 고르지 않는다(이름에 「운영」, 「강의」가 들어 있으면 엉뚱한 그림이 붙었다).
 // 메뉴는 탭 이름으로 사이드바와 같은 그림을, 검색 결과는 종류로, 빠른 실행은 할 일 이름으로 고르고, 없으면 여는 그림이다
-const WSCMD_TAB_GLYPHS = { home: 'office', crm: 'people', messenger: 'chat', social: 'sns', workroom: 'make', members: 'person', research: 'collect', students: 'student', path: 'flag', lectures: 'lecture', admin: 'admin', 'ops-approvals': 'approvals', 'origin-board': 'board', 'ops-health': 'health', settings: 'settings', handbook: 'file' };
-const WSCMD_KIND_GLYPHS = { customer: 'people', project: 'film', inquiry: 'web', path: 'flag', lecture: 'lecture', member: 'person', channel: 'chat', guide: 'file' };
+const WSCMD_TAB_GLYPHS = { home: 'office', crm: 'people', messenger: 'chat', social: 'sns', workroom: 'make', members: 'person', research: 'collect', path: 'flag', lectures: 'lecture', admin: 'admin', 'ops-approvals': 'approvals', 'origin-board': 'board', 'ops-health': 'health', settings: 'settings' };
+const WSCMD_KIND_GLYPHS = { customer: 'people', project: 'film', inquiry: 'web', path: 'flag', lecture: 'lecture', member: 'person', channel: 'chat' };
 const WSCMD_ACTION_GLYPHS = { 'daily-wrapup': 'wrap', 'crm-customers': 'people', 'crm-reminders': 'clock', 'new-project': 'film', 'origin-directive': 'flag', 'origin-board': 'board', 'ops-health': 'health', 'research-hub': 'collect', 'my-stories': 'make', 'pulse-deep-search': 'search' };
 function wscmdGlyph(name) {
   if (typeof workspaceShellGlyph !== 'function') return '';
   return `<span class="v6-cmd-g" aria-hidden="true">${workspaceShellGlyph(name || 'open')}</span>`;
 }
 
-function wscmdGuideArchived() {
-  return typeof waEntryArchived === 'function' && waEntryArchived('handbook');
-}
-
 function wscmdQuickActions() {
   const list = [];
   list.push({ id: 'daily-wrapup', title: '오늘 하루 마감 10초 요약', subtitle: '오늘 완료한 일과 내일 최우선 3건을 한 장으로 정리해요', badge: '실행' });
   if (typeof crmCanAccess === 'function' && crmCanAccess()) {
-    list.push({ id: 'crm-customers', title: '고객 열기', subtitle: '통합 고객, 문의, 유학 상담, 광고 프로젝트, 학생 관리', badge: '이동' });
+    list.push({ id: 'crm-customers', title: '고객 열기', subtitle: '통합 고객, 문의, 유학 상담, 광고 프로젝트', badge: '이동' });
     list.push({ id: 'crm-reminders', title: '방치 및 마감 리마인더 확인', subtitle: '72시간 무응답 시안, 24시간 지연 문의, 기한 임박 건', badge: '이동' });
   }
   if (typeof waFeature === 'function' && waFeature('clients') && !(typeof isViewer === 'function' && isViewer())) {
@@ -88,10 +82,10 @@ function wscmdLocalMenus(q) {
   const lower = q.trim().toLowerCase();
   const aliases = {
     // 메뉴 이름이 부서 이름으로 바뀐 뒤에도 손에 익은 옛 이름과 한글 발음으로 찾아지게 한다(2026-12-15 부서 이름)
-    path: 'path 패스 라이프 상담 정착 유학',
+    path: 'path 패스 라이프 상담 정착 유학 유학생',
     lectures: 'shift 시프트 아카데미 강의 특강',
     members: '사람 조직 직원',
-    crm: '고객 고객관리 통합함 문의 유학 상담 프로젝트 학생',
+    crm: '고객 고객관리 통합함 문의 유학 상담 프로젝트',
     research: '수집함 공유한 게시물 수집 자료 오늘 트렌드 팁 공모전',
     'ops-health': '운영 현황 자동화 워크플로우 계기판 시스템 건강 자기개선 rsi',
     'ops-approvals': '운영 승인함 승인 릴스 댓글 dm 패치 영업 팔로업 시안 헤르메스 텔레그램',
@@ -151,7 +145,7 @@ function wscmdRenderResults() {
   }
 
   if (q.length >= 1 && kind !== 'action') {
-    const serverItems = wscmdState.serverItems.filter(item => !(item.kind === 'guide' && wscmdGuideArchived()));
+    const serverItems = wscmdState.serverItems.filter(item => item.kind !== 'guide');
     if (wscmdState.loading) {
       sections.push('<p class="wscmd-empty" role="status">워크스페이스 전체에서 찾고 있어요…</p>');
     } else if (wscmdState.error) {
@@ -230,10 +224,9 @@ function openWorkspaceCommand() {
     ['lecture', '강의 일정'],
     ['member', '사람'],
     ['channel', '채널'],
-    ['guide', '회사 안내'],
-  ].filter(([id]) => !(id === 'guide' && wscmdGuideArchived()));
+  ];
 
-  modal('통합 빠른 검색', wscmdGuideArchived() ? '고객, 프로젝트, 문의, 동료, 빠른 실행을 한 번에 찾아요.' : '고객, 프로젝트, 문의, 동료, 회사 안내, 빠른 실행을 한 번에 찾아요.', `<div class="wscmd-wrap">
+  modal('통합 빠른 검색', '고객, 프로젝트, 문의, 동료, 빠른 실행을 한 번에 찾아요.', `<div class="wscmd-wrap">
     <label class="wscmd-input">${typeof searchIcon === 'function' ? searchIcon() : ''}<input type="search" data-wscmd-input aria-label="전사 통합 검색" placeholder="고객 이름, 이메일, 프로젝트, 동료, 메뉴 검색…" autocomplete="off"></label>
     <div class="wscmd-filters" role="group" aria-label="검색 범위">${filterTabs.map(([id, label]) => `<button type="button" class="wscmd-pill${id === 'all' ? ' is-on' : ''}" aria-pressed="${id === 'all'}" data-wscmd-kind="${id}">${label}</button>`).join('')}</div>
     <div class="wscmd-results" data-wscmd-results aria-live="polite"></div>

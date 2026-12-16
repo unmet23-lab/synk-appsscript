@@ -357,8 +357,7 @@
   overflow: hidden;
 }
 
-.synk-workspace[data-view="messenger"] .workspace-main,
-.synk-workspace[data-view="teaching"] .workspace-main {
+.synk-workspace[data-view="messenger"] .workspace-main {
   flex: 1;
   min-height: 0;
   max-width: none;
@@ -367,8 +366,7 @@
   flex-direction: column;
 }
 
-.synk-workspace[data-view="messenger"] .workspace-main > .page-body,
-.synk-workspace[data-view="teaching"] .workspace-main > .page-body {
+.synk-workspace[data-view="messenger"] .workspace-main > .page-body {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -613,8 +611,7 @@
     padding: 18px 16px calc(32px + env(safe-area-inset-bottom));
   }
 
-  .synk-workspace[data-view="messenger"] .workspace-main,
-  .synk-workspace[data-view="teaching"] .workspace-main {
+  .synk-workspace[data-view="messenger"] .workspace-main {
     padding: 0;
   }
 

@@ -237,7 +237,7 @@ test('기본표 — 10-20~10-22 master 빨강을 낸 push의 경로는 골리고
 });
 
 test('기본표 — 포털 외부 계정 원천과 실제 하위 의존은 선택하고 무관한 게임 파일은 제외한다', () => {
-  const 포털 = (p) => 짝.고르기({ root: REPO, 바뀐: [p] }).some((x) => x.줄.이름 === '계정 포털·교사 연결 묶음');
+  const 포털 = (p) => 짝.고르기({ root: REPO, 바뀐: [p] }).some((x) => x.줄.이름 === '계정 포털 묶음');
   // 실제 account-view → account-host → play-data → 두 검증 모듈. 빌드된 사본의 주석에 의존하지 않는다.
   for (const p of ['experiences/play-common/account-host.mjs', 'experiences/play-common/play-data.mjs',
     'experiences/korean-racing/garage-core.js', 'experiences/hangul-stage/progress-data.mjs']) {
@@ -270,7 +270,7 @@ test('모듈 원천 — 실제 import 사슬만 따라 순환·중복·저장소
 for (const 지울 of ['experiences/play-common/account-host.mjs', 'experiences/play-common/play-data.mjs',
   'experiences/korean-racing/garage-core.js']) test(`기본표 — 실제 포털 의존 삭제도 선택한다: ${지울}`, (t) => {
   const { root } = 폴더(t, {});
-  const 줄 = 짝.기본표(REPO).find((x) => x.이름 === '계정 포털·교사 연결 묶음');
+  const 줄 = 짝.기본표(REPO).find((x) => x.이름 === '계정 포털 묶음');
   // 실제 원천을 격리 사본으로 옮긴 뒤 하나만 지운다. 작업본 원천·생성물은 건드리지 않는다.
   for (const p of 짝.보는파일(REPO, 줄).파일.keys()) {
     const 원본 = path.join(REPO, p);

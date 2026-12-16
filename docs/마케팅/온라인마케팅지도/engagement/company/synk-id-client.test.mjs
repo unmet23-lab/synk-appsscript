@@ -34,8 +34,9 @@ test('native session renewal is single-flight and uses the current company CSRF'
   assert.deepEqual(f.calls.map(row=>row.operation),['status','renew']);assert.equal(f.calls[1].params.csrfToken,'csrf-one');
 });
 
-test('native identity loss immediately masks the persistent classroom outside the company app tree',()=>{
-  const f=fixture(),nodes=new Map(['#app','#overlay','#toast','#workspace-messenger','#workspace-teaching','#workspace-call'].map(key=>[key,{hidden:false,classList:{values:new Set(),add(v){this.values.add(v);},remove(v){this.values.delete(v);},contains(v){return this.values.has(v);}},style:{display:''},inert:false,before(){}}]));
+// 오프라인 학원의 수업 창(#workspace-teaching)은 2026-12-16에 걷어 냈다. 회사 앱 밖에 남는 메신저와 통화 창을 함께 가린다.
+test('native identity loss immediately masks the persistent messenger and call frames outside the company app tree',()=>{
+  const f=fixture(),nodes=new Map(['#app','#overlay','#toast','#workspace-messenger','#workspace-call'].map(key=>[key,{hidden:false,classList:{values:new Set(),add(v){this.values.add(v);},remove(v){this.values.delete(v);},contains(v){return this.values.has(v);}},style:{display:''},inert:false,before(){}}]));
   f.document.querySelector=selector=>nodes.get(selector)||null;f.document.createElement=()=>({className:'',style:{},setAttribute(){},append(){},remove(){}});
   let changed;f.desktop.onAuthChanged=callback=>{changed=callback;};
   f.run("synkNativeVerifiedAccount='teacher-a';synkConnectionPending=true;installNativeSynkObserver()");

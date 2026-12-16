@@ -47,12 +47,13 @@ try {
   const inactive = person('inactive', '검증 이전 직원', 'member', 'production');
   const escaped = person('escaped', '검증 <img src=x onerror=alert(1)>');
   const seed = (who, brands, jobTitle, responsibilities) => {
-    const roles={LAB:'teacher',SHIFT:'instructor',PULSE:'producer',PATH:'counselor'};
+    const roles={SHIFT:'instructor',PULSE:'producer',PATH:'counselor'};
     app.store.put('users',who.id,{...app.store.get('users',who.id),workspaceProfile:{version:1,memberships:brands.map(company=>({company,role:roles[company]})),duties:[]}});
     return saveMemberOrganization(app.store, admin, who.id, { jobTitle, responsibilities, expectedRevision: null });
   };
-  seed(lab, ['LAB'], '한국어 교육', '수업 운영\n학습 자료 정리');
-  seed(manager, ['LAB', 'SHIFT'], '교육 기획', '강의 기획과 수업 운영 지원');
+  // 교육 담당 둘은 ACADEMY 강사다(오프라인 학원 LAB 소속은 2026-12-16에 걷어 냈다)
+  seed(lab, ['SHIFT'], '교육 운영', '과정 운영\n학습 자료 정리');
+  seed(manager, ['SHIFT'], '교육 기획', '강의 기획과 운영 지원');
   seed(pulse, ['PULSE'], '영상 제작', '촬영 및 편집 · 고객 수정 요청 확인');
   seed(path, ['PATH'], '여행 안내', '여행 일정과 현지 안내');
   seed(inactive, ['PULSE'], '', '현재 이용하지 않는 계정');
@@ -98,8 +99,8 @@ try {
   }
   check('direct URL opens the organization screen', await page.locator('.org-heading h1').textContent() === '사람·조직');
   check('Side menu exposes the People destination', await page.locator('.ws-side [data-tab="members"]').count() === 1);
-  check('active people are counted once despite multiple brands', await page.locator('.org-heading p strong').textContent() === '6명');
-  // 2026-12-15 부서 거르기: 부서를 고르지 않은 직원은 회사 권한에서 처음 값을 채운다(LAB과 SHIFT는 ACADEMY, PULSE는 PULSE, PATH는 LIFE)
+  check('active people are counted once', await page.locator('.org-heading p strong').textContent() === '6명');
+  // 2026-12-15 부서 거르기: 부서를 고르지 않은 직원은 회사 권한에서 처음 값을 채운다(SHIFT는 ACADEMY, PULSE는 PULSE, PATH는 LIFE)
   check('department count fills from company access for people who have not picked one', (await page.locator('[data-org-action="department"][data-department="ACADEMY"] .org-seg-n').textContent()) === '2');
   check('inactive people are excluded by default', await page.locator('.org-results .org-tag').count() === 6);
   check('employee names cannot inject markup', await page.locator('.org-results img').count() === 0 && await page.locator(`.org-results .org-tag[data-id="${escaped.id}"] img`).count() === 0 && (await page.locator(`.org-results .org-tag[data-id="${escaped.id}"] .org-tag-person`).textContent()).includes('<img'));
@@ -109,7 +110,8 @@ try {
   await page.locator('[data-org-action="department"][data-department="ACADEMY"]').click();
   check('department filter finds both ACADEMY staff', await page.locator('.org-results .org-tag').count() === 2);
   const search = page.locator('[data-org-filter="query"]');
-  await search.fill('강의');
+  // 두 사람 모두 ACADEMY (AI 강의) 소속이라, 담당 업무에만 있는 낱말로 찾는다
+  await search.fill('지원');
   check('search matches responsibilities', await page.locator('.org-results .org-tag').count() === 1);
   check('typing keeps search focus', await search.evaluate(element => element === document.activeElement));
   await search.fill('아무도 없는 검색');

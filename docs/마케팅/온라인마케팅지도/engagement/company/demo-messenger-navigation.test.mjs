@@ -41,10 +41,12 @@ test('the messenger destination preserves the app path and removes every demo/fi
   }
 });
 
-test('teaching leaves demo before any classroom or company request and removes demo identity fragments',()=>{
+// 수업 탭(오프라인 학원)은 2026-12-16에 걷어 냈다. 체험에도 그 탭으로 나가는 길이 없다.
+test('a stale classroom tab neither leaves the demo nor sends a request after the offline academy was removed (2026-12-16)',()=>{
   const f=fixture(),target=f.target();target.dataset.tab='teaching';
-  const event=f.dispatch(target);assert.equal(event.defaultPrevented,true);assert.equal(event.stopped,true);assert.equal(f.ordinaryActions(),0);
-  assert.equal(f.location.href,'http://localhost:4191/?tab=teaching');assert.equal(f.requests.length,0);
+  f.dispatch(target);
+  assert.deepEqual(f.navigations,[]);assert.equal(f.location.href,initialUrl);assert.equal(f.requests.length,0);
+  assert.doesNotMatch(demoSource,/teaching|handbook/);
 });
 
 test('demo menu and quick-search messenger actions perform full navigation before ordinary app handlers',()=>{
@@ -64,6 +66,12 @@ test('workroom entries exit demo and reload the real account before personal wor
  const f=fixture('http://localhost:4191/?tab=workroom&demo=1&persona=crew-a#launch=obsolete');f.context.api=async path=>{f.requests.push(path);throw new Error('unexpected demo request');};
  f.run(appSource.slice(appSource.indexOf('async function initialize()'),appSource.indexOf('async function loadState()')));await f.run('initialize()');
  assert.deepEqual(f.navigations,['http://localhost:4191/?tab=workroom']);assert.deepEqual(f.requests,[]);
+ // 걷어 낸 학원 수업, 학생 관리, 회사 안내의 옛 데모 주소는 home 주소와 같이 데모를 나와 사무실(?tab=home)로 보낸다(2026-12-16 최종 검수 F3, FA1)
+ for(const tab of ['teaching','students','handbook']){
+  const g=fixture(`http://localhost:4191/?tab=${tab}&demo=1&persona=crew-a`);g.context.api=async path=>{g.requests.push(path);throw new Error('unexpected demo request');};
+  g.run(appSource.slice(appSource.indexOf('async function initialize()'),appSource.indexOf('async function loadState()')));await g.run('initialize()');
+  assert.deepEqual(g.navigations,['http://localhost:4191/?tab=home'],tab);assert.deepEqual(g.requests,[],tab);
+ }
 });
 
 test('the actual demo shell exposes an enabled messenger entry with its real-account transition explained',()=>{

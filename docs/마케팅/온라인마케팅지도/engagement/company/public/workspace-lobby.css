@@ -3,14 +3,14 @@
    시안: docs/디자인/워크스페이스_다시짓기_20261124/시안2/3-사원증.html(사원증과 하루 카드, 애플 결 카드 더미).
    솔리오 노랑 바탕 위에 맑은 유리 판을 얹는다. 먹 면은 그 순간 먼저 할 일 단추 하나이고, 글자 로고는 영문 SYNK다.
    글자: 시계 · 「Workspace」 = Noto Serif Display 300(애플 잠금 화면의 세리프 시계 결) / 인사 · 카드 제목 = Noto Serif KR 300 / 본문 · 단추 = SUIT / 작은 수 · 날짜 = Inter Tight
-   index.html의 맨 끝 스타일이다. 모든 선택자는 .synk-workspace · .auth-layout · #app.boot-shell · .teaching-only-shell 아래에 둔다. */
+   index.html의 맨 끝 스타일이다. 모든 선택자는 .synk-workspace · .auth-layout · #app.boot-shell 아래에 둔다. */
 @font-face{font-family:'WS Serif';src:url('/pulse-app/assets/NotoSerifKR-300.woff2') format('woff2');font-weight:300;font-display:swap}
 @font-face{font-family:'WS Display';src:url('/pulse-app/assets/NotoSerifDisplay-Light-latin.woff2') format('woff2');font-weight:300;font-display:swap;unicode-range:U+0000-00FF}
 
-.synk-workspace,.auth-layout,#app.boot-shell,.teaching-only-shell{
+.synk-workspace,.auth-layout,#app.boot-shell{
   --lobby-y:#FED027;--lobby-ink:#141414;
   /* 입구(로그인 로비 · 부트 화면)는 언제나 SYNK 노랑이다(2026-12-06 유호님 확정). 아래 값이 입구의 바탕 · 글 · 끈 · 먹 단추이고,
-     워크스페이스 안(.synk-workspace · .teaching-only-shell)은 바로 다음 블록이 종이(기본) · 검정 두 바탕으로 덮는다 */
+     워크스페이스 안(.synk-workspace)은 바로 다음 블록이 종이(기본) · 검정 두 바탕으로 덮는다 */
   --lobby-bg:#FED027;--lobby-fg:#141414;--lobby-mute:rgba(20,20,20,.68);--lobby-fg2:rgba(20,20,20,.74);--lobby-soft:rgba(20,20,20,.07);--lobby-line:rgba(20,20,20,.12);--lobby-tagline:rgba(20,20,20,.22);
   --lobby-chip:rgba(255,255,255,.64);--lobby-rowhover:rgba(255,255,255,.48);--lobby-off:rgba(255,255,255,.42);--lobby-off-fg:rgba(20,20,20,.6);
   --lobby-solid:#141414;--lobby-solid-fg:#FED027;--lobby-logo:none;--lobby-shade:90,64,0;--lobby-sel:rgba(20,20,20,.16);
@@ -26,28 +26,28 @@
 }
 /* 워크스페이스 안 바탕(12-13 클라이언트 틀): 바탕 위의 값은 workspace-client.css의 한 벌 토큰(--cl-*, 검정 기본과 흰 판)을 가리킨다.
    판 안(유리, 종이, 판 글 색)은 두 판 모두 그대로다. 사람 화면(member-organization.css)처럼 옛 이름을 쓰는 화면도 이 값을 따라간다.
-   「내 수업」 단독 쪽(.teaching-only-shell)도 body에 걸린 같은 토큰을 받는다. var()의 대체값은 토큰이 없을 때를 위한 것이라 기본 판(검정)의 값으로 둔다(카본 J2) */
-.synk-workspace,.teaching-only-shell{
+   var()의 대체값은 토큰이 없을 때를 위한 것이라 기본 판(검정)의 값으로 둔다(카본 J2) */
+.synk-workspace{
   --lobby-bg:var(--cl-bg,#0a0a0a);--lobby-fg:var(--cl-ink,#fff);--lobby-mute:var(--cl-mute,rgba(255,255,255,.64));--lobby-fg2:var(--cl-body,rgba(255,255,255,.86));--lobby-soft:var(--cl-sel,rgba(255,255,255,.08));--lobby-line:var(--cl-line2,rgba(255,255,255,.14));--lobby-tagline:var(--cl-faint,rgba(255,255,255,.5));
   --lobby-chip:var(--cl-raise,#151515);--lobby-rowhover:var(--cl-hover,rgba(255,255,255,.04));--lobby-off:var(--cl-hover,rgba(255,255,255,.04));--lobby-off-fg:var(--cl-faint,rgba(255,255,255,.5));
   --lobby-solid:var(--cl-btn,#fff);--lobby-solid-fg:var(--cl-btnink,#0a0a0a);--lobby-logo:none;--lobby-shade:42,38,30;--lobby-sel:var(--cl-sel,rgba(255,255,255,.08));
 }
 /* 판 표시가 없을 때(테마 대본이 붙기 전)도 검정이 기본이라, 검정 보조 토큰은 흰 판이 아닐 때 건다(카본 J1) */
-html:not([data-lobby-theme="paper"]) .synk-workspace,html:not([data-lobby-theme="paper"]) .teaching-only-shell{
+html:not([data-lobby-theme="paper"]) .synk-workspace{
   --lobby-logo:invert(1);--lobby-shade:0,0,0;
   /* 유리 판이 검은 바탕을 조금 비쳐 어두워지므로 판 안의 가장 흐린 글만 한 단계 진하게 한다 */
   --lobby-label3:rgba(38,38,42,.8);
 }
 /* 쪽 바탕(쪽 끝 · 스크롤 너머)도 틀 바탕과 같다. 입구는 늘 노랑, 안은 검정(기본) · 흰 판이다(카본 A1: 고른 바탕이 기본값보다 특이도가 높아야 이긴다) */
 html:has(.auth-layout),html:has(.boot-shell){--lobby-page:#FED027;background:var(--lobby-page)}
-html:has(.synk-workspace),html:has(.teaching-only-shell){--lobby-page:#0a0a0a;background:var(--lobby-page)}
-html[data-lobby-theme="paper"]:has(.synk-workspace),html[data-lobby-theme="paper"]:has(.teaching-only-shell){--lobby-page:#fff}
-html[data-lobby-theme="night"]:has(.synk-workspace),html[data-lobby-theme="night"]:has(.teaching-only-shell){--lobby-page:#0a0a0a}
-/* 검정(판 표시가 없을 때 포함, 카본 J1)에서는 스크롤 손잡이(style.css의 검정 18%)가 검은 바탕에 묻힌다. 검은 바탕과 밝은 판 위에서 모두 보이는 중간 회색으로 둔다. 쪽 전체 스크롤은 html이 맡는다. 「내 수업」 단독 쪽(.teaching-only-shell)도 같다(Fable ws-lobby-20261127d P2 · ws-lobby-20261127e P2). 입구는 노랑이라 빠진다 */
-html:not([data-lobby-theme="paper"]):has(.synk-workspace),html:not([data-lobby-theme="paper"]):has(.teaching-only-shell),html:not([data-lobby-theme="paper"]) .synk-workspace *,html:not([data-lobby-theme="paper"]) .teaching-only-shell *{scrollbar-color:rgba(170,170,170,.6) transparent}
-html:not([data-lobby-theme="paper"]):has(.synk-workspace)::-webkit-scrollbar-thumb,html:not([data-lobby-theme="paper"]):has(.teaching-only-shell)::-webkit-scrollbar-thumb,html:not([data-lobby-theme="paper"]) .synk-workspace *::-webkit-scrollbar-thumb,html:not([data-lobby-theme="paper"]) .teaching-only-shell *::-webkit-scrollbar-thumb{background:rgba(170,170,170,.6)}
-html:not([data-lobby-theme="paper"]):has(.synk-workspace)::-webkit-scrollbar-thumb:hover,html:not([data-lobby-theme="paper"]):has(.teaching-only-shell)::-webkit-scrollbar-thumb:hover,html:not([data-lobby-theme="paper"]) .synk-workspace *::-webkit-scrollbar-thumb:hover,html:not([data-lobby-theme="paper"]) .teaching-only-shell *::-webkit-scrollbar-thumb:hover{background:rgba(200,200,200,.8)}
-body:has(.synk-workspace),body:has(.teaching-only-shell){background:var(--lobby-page,#0a0a0a)}
+html:has(.synk-workspace){--lobby-page:#0a0a0a;background:var(--lobby-page)}
+html[data-lobby-theme="paper"]:has(.synk-workspace){--lobby-page:#fff}
+html[data-lobby-theme="night"]:has(.synk-workspace){--lobby-page:#0a0a0a}
+/* 검정(판 표시가 없을 때 포함, 카본 J1)에서는 스크롤 손잡이(style.css의 검정 18%)가 검은 바탕에 묻힌다. 검은 바탕과 밝은 판 위에서 모두 보이는 중간 회색으로 둔다. 쪽 전체 스크롤은 html이 맡는다. 입구는 노랑이라 빠진다 */
+html:not([data-lobby-theme="paper"]):has(.synk-workspace),html:not([data-lobby-theme="paper"]) .synk-workspace *{scrollbar-color:rgba(170,170,170,.6) transparent}
+html:not([data-lobby-theme="paper"]):has(.synk-workspace)::-webkit-scrollbar-thumb,html:not([data-lobby-theme="paper"]) .synk-workspace *::-webkit-scrollbar-thumb{background:rgba(170,170,170,.6)}
+html:not([data-lobby-theme="paper"]):has(.synk-workspace)::-webkit-scrollbar-thumb:hover,html:not([data-lobby-theme="paper"]) .synk-workspace *::-webkit-scrollbar-thumb:hover{background:rgba(200,200,200,.8)}
+body:has(.synk-workspace){background:var(--lobby-page,#0a0a0a)}
 body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
 .synk-workspace ::selection,.auth-layout ::selection{background:var(--lobby-sel)}
 
@@ -75,8 +75,6 @@ body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
 
 /* ── 들어오기 전: 목에 거는 사원증 ── */
 #app.boot-shell{background:var(--lobby-bg)}
-/* 수업 전용 틀의 머리 줄은 흰 판이라 로고를 뒤집지 않는다(흰 바탕 위 흰 로고였다) */
-.teaching-only-shell .teaching-only-bar img{filter:none;height:22px;width:auto}
 /* 불러오기 실패 화면도 노랑 위 유리 판이다(Fable F2) */
 #app.boot-shell .initial-loading{background:transparent;min-height:0;padding:0;gap:16px}
 #app.boot-shell .initial-loading .ws-motion-stage{margin:0 auto -14px}

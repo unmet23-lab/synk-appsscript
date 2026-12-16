@@ -68,7 +68,7 @@ test('only admins manage teams and assignments; role changes revoke old employee
 
 test('invite role/team are applied from the invitation and cannot be overridden by signup input',async t=>{
   const {app,a,team,client}=await fixture(t);team('alpha');team('beta');
-  const invite=await a('/api/members/invite',{name:'Read Only',email:'readonly@example.test',role:'viewer',teamId:'alpha',workspaceProfile:{memberships:[{company:'LAB',role:'teacher'}],duties:[]}});
+  const invite=await a('/api/members/invite',{name:'Read Only',email:'readonly@example.test',role:'viewer',teamId:'alpha',workspaceProfile:{memberships:[{company:'SHIFT',role:'instructor'}],duties:[]}});
   assert.equal(invite.status,201);
   const token=new URL(invite.data.inviteUrl).hash.slice('#invite='.length),guest=client(null);
   const joined=await guest('/api/join',{token,name:'Read Only',password,role:'admin',teamId:'beta'});
@@ -81,10 +81,13 @@ test('invite role/team are applied from the invitation and cannot be overridden 
     {name:'Invalid',email:'invalid@example.test',role:'unexpected',teamId:'alpha'},
     {name:'Admin',email:'admin-invite@example.test',role:'admin',teamId:'alpha'},
   ]){
-    assert.equal((await a('/api/members/invite',{...input,workspaceProfile:{memberships:[{company:'LAB',role:'teacher'}],duties:[]}})).status,400);
+    assert.equal((await a('/api/members/invite',{...input,workspaceProfile:{memberships:[{company:'SHIFT',role:'instructor'}],duties:[]}})).status,400);
     assert.deepEqual(app.store.all('workspaceInvites'),invitations);
     assert.deepEqual(app.store.db.prepare("SELECT hash FROM tokens WHERE purpose='invite' ORDER BY hash").all(),tokens);
   }
+  // 2026-12-16에 걷어 낸 오프라인 학원(LAB) 소속으로는 초대하지 않는다
+  assert.equal((await a('/api/members/invite',{name:'Academy',email:'academy@example.test',role:'viewer',teamId:'alpha',workspaceProfile:{memberships:[{company:'LAB',role:'teacher'}],duties:[]}})).status,400);
+  assert.deepEqual(app.store.all('workspaceInvites'),invitations);
 });
 
 test('an administrator can change only their own team while keeping the current session and revoking older sessions',async t=>{
