@@ -13,10 +13,12 @@
  * 계정은 역할 차례로 고른다(12-07 — 카본검수 · 현지어대조 · 기본, tools/lib/제미나이역할.js). 고른 계정이 한도 · 서버 오류 · 로그인 · 설정으로
  * 막히면 그 계정을 잠깐 쉬게 하고 같은 요청을 다음 계정으로 보낸다(한 요청에 계정 셋까지).
  *
+ * 웹 먼저(12-16): 부르기의 웹먼저나 손잡이의 --웹을 준 카본 부름만 Gemini Ultra 웹 카본이 먼저 받고, 웹이 던지면 agy로 한 번 넘긴다(아래 「웹」 절).
+ *
  * 사용:
  *   node tools/lib/제미나이구독호출.js --model <정책 모델> [--thinking high] [--역할 카본검수]
- *     [--schema <json>] -o <출력> [--timeout <ms>]   (프롬프트 = stdin)
- *   const { 부르기 } = require('./제미나이구독호출.js');  → await 부르기({ model, prompt, schema, thinking, 역할 })
+ *     [--schema <json>] -o <출력> [--timeout <ms>] [--웹]   (프롬프트 = stdin)
+ *   const { 부르기 } = require('./제미나이구독호출.js');  → await 부르기({ model, prompt, schema, thinking, 역할, 웹먼저 })
  */
 
 const fs = require('fs');
@@ -325,7 +327,43 @@ function 비밀환경걷기(env = process.env) {
 const 도구없이 = '[이 요청은 도구 없이 답한다] 파일 읽기·명령 실행·검색 같은 도구를 쓰지 말고, '
   + '아래에 주어진 글만 보고 바로 답해라. 다른 문서를 읽어야 하는 요청이 아니다.\n\n';
 
-async function main(argv = process.argv.slice(2)) {
+/* ── 웹 ──────────────────────────────────────────────────────────
+ * 12-16 유호님 「이것도 전부 옮겨」 — 글만 주고받는 PC 예약 가운데 이 통로를 쓰는 셋(그록 콜드메일 초안 · 영업 메일 다시 쓰기 ·
+ * 티스토리 주간 검사)의 카본은 Gemini Ultra 웹 카본(tools/lib/카본웹부르기.js, 종류 「글」)이 먼저 받는다. 웹먼저(부르기) · --웹(손잡이)을
+ * 준 부름만 이렇게 돌고, 주지 않은 부름(몽골어 · 현지어 대조, 문의 답장 등)은 예전 그대로 agy다. 웹이 던지면(못 보냄 · 늦음 · 꼴 아님)
+ * 까닭 한 줄을 남기고 같은 요청을 agy로 한 번 넘긴다. 의뢰 전문은 글 파일로 붙이고, agy에 붙이던 「도구 없이」와 같은 뜻을 지시에 적는다.
+ * 웹으로 가는 때와 시간 바닥(답분 20, 의뢰가 100KB를 넘으면 30 · 제한 35분)은 tools/lib/카본웹먼저.js 한 곳에 둔다. */
+const 웹지시 = '이 대화는 SYNK의 글 의뢰다. 첨부한 글 파일 「의뢰」가 의뢰서 전문이다. 처음부터 끝까지 읽고 그 안의 지시를 그대로 따르라.\n'
+  + '검색하거나 다른 자료를 찾지 말고, 의뢰서에 주어진 글만 보고 답한다.';
+
+/** 이 부름을 웹이 먼저 받을까 — 카본(아르곤 요청은 카본으로 올린다)이고 카본웹먼저.웹먼저인가가 「예」일 때. 시험웹(웹묻기를 바꿔 끼운 시험)은 가짜 agy여도 본다. */
+function 웹으로갈까({ model, thinking = 'high', env = process.env, 플랫폼 = process.platform, 시험웹 = false } = {}) {
+  if (카본올림(model, thinking).model !== 'gemini-4-carbon') return false;
+  return require('./카본웹먼저.js').웹먼저인가({ env: 시험웹 ? { ...env, SYNK_AGY_BIN: '' } : env, 플랫폼 });
+}
+
+/** 웹 카본에 한 번 묻고 agy 기록과 같은 꼴로 돌려준다(route gemini-web · 통로 웹). 스키마가 없으면 받을꼴 「글」(웹받을꼴 json이면 JSON 하나). */
+async function 웹으로부르기({ model, thinking = 'high', prompt, schema = null, 받을꼴 = null, 역할, timeoutMs, 웹묻기 = null, 알리기 = (s) => console.error(s) }) {
+  const { 웹바닥, 웹답분 } = require('./카본웹먼저.js');
+  const 글 = String(prompt ?? '');
+  const r = await (웹묻기 || require('./카본웹부르기.js').카본웹묻기)({
+    지시: 웹지시, 글자료: [{ 이름: '의뢰', 글 }],
+    ...(schema ? { 스키마: schema } : { 받을꼴: 받을꼴 === 'json' ? 'json' : '글' }),
+    역할: 제미나이역할.역할정하기(역할), 답분: 웹답분(글), 제한ms: Math.max(웹바닥.제한ms, Number(timeoutMs) || 0), 알리기,
+  });
+  const text = String(r?.text ?? '').trim();
+  if (!text) throw new Error('카본 웹이 빈 답을 냈다');
+  const selectedModel = r.selectedModel || 'gemini-4-carbon-web';
+  return {
+    text, modelVersion: selectedModel, finishReason: 'SUCCESS', usage: null, route: 'gemini-web',
+    requestedModel: model, requestedThinking: thinking, selectedModel, 통로: '웹',
+  };
+}
+
+const 웹막힘줄 = (e) => require('./카본웹먼저.js').막힘줄(e);
+
+/* 딸린: 시험이 바꿔 끼운다(읽기 · 웹묻기 · 넘기며 · 플랫폼 · env). */
+async function main(argv = process.argv.slice(2), { 읽기 = () => fs.readFileSync(0, 'utf8'), 웹묻기 = null, 넘기며 = 넘기며부르기, 플랫폼 = process.platform, env = process.env } = {}) {
   const model = 값(argv, '--model');
   const out = 값(argv, '-o');
   if (!model || !out) throw new Error('사용: --model <정책 모델> -o <출력> 이 필요하다');
@@ -335,16 +373,31 @@ async function main(argv = process.argv.slice(2)) {
   const schema = schemaArg ? path.resolve(schemaArg) : null;
   if (schema && !fs.existsSync(schema)) throw new Error(`스키마를 못 찾았다: ${schema}`);
   // 역할 이름은 agy를 부르기 전에 확인한다 — 오타가 조용히 기본 차례로 가지 않게
-  const 역할 = 제미나이역할.역할정하기(값(argv, '--역할') ?? process.env.SYNK_AGY_ROLE);
-  const prompt = fs.readFileSync(0, 'utf8');
+  const 역할 = 제미나이역할.역할정하기(값(argv, '--역할') ?? env.SYNK_AGY_ROLE);
+  const prompt = 읽기();
   if (!prompt.trim()) throw new Error('stdin 프롬프트가 비었다');
+
+  // --웹(12-16): 웹 카본이 먼저 받고, 던지면 까닭 한 줄을 남기고 아래 agy로 한 번 넘긴다(카본이 아니거나 손 스위치가 agy면 바로 agy)
+  let 웹 = false;
+  if (argv.includes('--웹')) { try { 웹 = 웹으로갈까({ model, thinking, env, 플랫폼, 시험웹: Boolean(웹묻기) }); } catch (e) { console.error(웹막힘줄(e)); } }
+  if (웹) {
+    try {
+      const 기록 = await 웹으로부르기({ model, thinking, prompt, schema: schema ? JSON.parse(fs.readFileSync(schema, 'utf8')) : null, 역할, timeoutMs, 웹묻기 });
+      const 절대출력 = path.resolve(out);
+      fs.mkdirSync(path.dirname(절대출력), { recursive: true });
+      fs.writeFileSync(절대출력, JSON.stringify(기록), 'utf8');
+      return 기록;
+    } catch (e) {
+      console.error(웹막힘줄(e));
+    }
+  }
 
   // 「다 쓰면 교체」(12-01): 고를 때 몫을 새로 읽어 바닥나지 않은 계정을 고른다(agy계정.고르기). 호출이 실패하면 그 계정의 기억을 지워
   // 다음 고르기가 몫을 다시 읽게 한다.
   // 12-07 유호님 「계정마다 역할별로 세션 나눠서 집행하면 서버에 문제가 없을것같은데」 — 12-01의 「같은 호출을 다른 계정으로 다시 보내지
   // 않는다」를 바꿨다. 계정 탓인 막힘(한도 · 서버 오류 · 로그인 · 설정 — 넘길까닭)만 다음 계정으로 넘기고, 시간 넘김 · 빈 답 · 출력 꼴 ·
   // 모델 바뀜은 계정을 바꿔도 같아 넘기지 않는다(GPT agy-unmet23-e GA8 ~ k GA3이 걱정한 「한도가 아닌 실패의 되풀이」를 막는다).
-  return 넘기며부르기({ 역할, model, thinking, schema, timeoutMs, prompt, out });
+  return 넘기며({ 역할, model, thinking, schema, timeoutMs, prompt, out });
 }
 
 /* 막힌 호출을 다음 계정으로 넘길 까닭(12-07) → '한도' · '서버오류' · '로그인' · '설정' · null.
@@ -483,9 +536,23 @@ async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, pro
  * 같고, agy 묶음 닫기·임시방 정리가 부르는 쪽(몽골어 검문의 맞춤법 요청 등) 프로세스 밖에서 끝난다.
  * 돌려주는 값은 main의 기록 모양이다.
  * (10-17 몽골어대조.js의 「구독으로부르기」를 여기로 옮겼다 — 손잡이 --구독과 무료 몫 대체가 한 구현을 쓴다.)
- * 역할(12-07)을 주면 자식에 --역할로 넘긴다. 안 주면 자식이 SYNK_AGY_ROLE(이 프로세스의 환경)을 물려받고, 그것도 없으면 기본 차례다. */
-function 부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs, 역할 } = {}) {
+ * 역할(12-07)을 주면 자식에 --역할로 넘긴다. 안 주면 자식이 SYNK_AGY_ROLE(이 프로세스의 환경)을 물려받고, 그것도 없으면 기본 차례다.
+ * 웹먼저(12-16 「이것도 전부 옮겨」)를 주면 카본 부름은 웹 카본이 이 프로세스에서 먼저 받고, 던지면 까닭 한 줄을 남기고 아래 agy 자식으로 한 번 넘긴다.
+ * 웹받을꼴 'json'은 스키마 없는 부름에서 JSON이 아닌 웹 답을 버리고 agy로 넘기게 한다. 웹묻기 · 플랫폼은 시험이 바꿔 끼운다. */
+function 부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs, 역할, 웹먼저 = false, 웹받을꼴 = null, 웹묻기 = null, 플랫폼 = process.platform } = {}) {
   try { if (역할 != null) 제미나이역할.역할정하기(역할); } catch (e) { return Promise.reject(e); }
+  const agy로 = () => agy자식부르기({ model, prompt, schema, thinking, timeoutMs, 역할 });
+  let 웹 = false;
+  try { 웹 = Boolean(웹먼저) && 웹으로갈까({ model, thinking, 플랫폼, 시험웹: Boolean(웹묻기) }); } catch (e) { console.error(웹막힘줄(e)); }
+  if (웹) {
+    return 웹으로부르기({ model, thinking, prompt, schema, 받을꼴: 웹받을꼴, 역할: 역할 ?? process.env.SYNK_AGY_ROLE, timeoutMs, 웹묻기 })
+      .catch((e) => { console.error(웹막힘줄(e)); return agy로(); });
+  }
+  return agy로();
+}
+
+/* agy 길 — 이 파일을 자식으로 띄워 손잡이(main)와 같은 길로 부른다(웹먼저 없이). */
+function agy자식부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs, 역할 } = {}) {
   const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-mn-sub-'));
   const 출력 = path.join(방, 'answer.json');
   const args = [__filename, '--model', model, '--thinking', thinking || 'high', '-o', 출력];
@@ -521,7 +588,7 @@ function 부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs,
 
 module.exports = {
   경로표, 카본올림, 하이드로젠올림, 구독모델, 결과읽기, 기록만들기, 비밀환경걷기, 설정파일, 구독설정확인, 임시방지우기, agy받기, 부르기, main, 계정고르기,
-  넘길까닭, 넘기며부르기, 한번부르기, 넘김최대, 긴호출Ms,
+  넘길까닭, 넘기며부르기, 한번부르기, 넘김최대, 긴호출Ms, 웹으로갈까, 웹으로부르기,
 };
 
 if (require.main === module) {

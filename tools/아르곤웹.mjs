@@ -110,7 +110,8 @@ const 알림막기 = async (p = page) => {
 };
 const state = () => page.evaluate(() => {
   const labs = [...document.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") || "");
-  const mode = labs.find((t) => t.startsWith("모드 선택 도구 열기")) || "";
+  // 12-16 e 줄(unmet22)은 모드 단추가 「선택한 모델: Neon」(글자 「Neon ⌄」)으로 바뀐 새 화면이다 — 둘 다 모드 단추로 본다
+  const mode = labs.find((t) => t.startsWith("모드 선택 도구 열기") || t.startsWith("선택한 모델")) || "";
   // 첨부 칩 — 파일마다 uploader-file-preview가 하나 생긴다. 사진 · 영상 칩에는 미리보기 그림이, 글 파일 칩에는 종류 아이콘만 있다(글 파일은 이름으로 따로 본다).
   // 칩의 닫기 단추로 세지 않는다 — 12-02 낮에 단추 이름이 「첨부파일 닫기」에서 「첨부파일 삭제」로 바뀌자 붙은 그림이 0개로 읽혀 그림 보내기가 모두 멈췄다(12-04 실측)
   const chips = [...document.querySelectorAll("uploader-file-preview")].filter((c) => c.querySelector('gem-media-attachment, img[src^="blob:"], img[src^="data:"]')).length;
@@ -745,13 +746,19 @@ if (mode === "읽기") {
       for (let k = 0; k < 8; k++) { await page.waitForTimeout(1500); s = await state(); if (s.mode) return; }
     }
     s = await state();
-    if (!s.mode) await fail("모드 단추가 없음(도구 판을 열어도)");
+    if (!s.mode) {
+      // 모드 단추 이름이 바뀐 계정(12-16 e 줄 「Neon ⌄」)을 가리려고 모델 · 모드 이름이 든 단추를 남긴다
+      const 단추들 = await page.evaluate(() => [...document.querySelectorAll("button")]
+        .map((b) => [(b.getAttribute("aria-label") || "").trim(), (b.innerText || "").trim().replace(/\s+/g, " ")].filter(Boolean).join(" | ").slice(0, 100))
+        .filter((t) => /모드|모델|mode|model|Neon|네온|Carbon|카본|Argon|아르곤|Flash|Pro\b/i.test(t) && !/옵션 더보기$/.test(t)).slice(0, 12)).catch(() => []);
+      await fail("모드 단추가 없음(도구 판을 열어도)", "실패", { 단추들 });
+    }
   };
   // 모드 메뉴 단추 누르기 — 새 계정은 단추가 늦게 그려지거나 안내 창이 가려 첫 누르기가 15초 넘게 안 먹는다(11-12 synk.yuh 첫 확인, 두 번째엔 통과).
   // 위치 창을 닫고 Escape · 도구 판 다시 열기 뒤 두 번까지 다시 누른다
   const 모드단추누르기 = async () => {
     for (let i = 0; ; i += 1) {
-      try { await page.click('loc=css:button[aria-label^="모드 선택 도구 열기"]', { timeout: 15000, label: "open mode menu" }); return; } catch (e) {
+      try { await page.click('loc=css:button[aria-label^="모드 선택 도구 열기"], button[aria-label^="선택한 모델"]', { timeout: 15000, label: "open mode menu" }); return; } catch (e) {
         if (i >= 2) throw e;
         log({ step: "retry", what: "모드 단추", why: String(e.message || e).slice(0, 160) });
         await 위치창닫기();
@@ -783,6 +790,8 @@ if (mode === "읽기") {
       if (OK(s.mode)) return;
       await 모드단추누르기();
       await page.waitForTimeout(1300);
+      // 새 화면(「선택한 모델: …」) — 12-16 e 줄에서는 옛 메뉴와 같은 항목(4 카본 · 사고 수준)이었다. 바뀌면 알도록 처음 한 번 보이는 항목 글을 남긴다
+      if (i === 0 && /^선택한 모델/.test(s.mode)) log({ step: "menu", 모드: s.mode.slice(0, 80), 항목: (await 단계글들().catch(() => [])).slice(0, 15).map((g) => g.split(/\r?\n/).map((x) => x.trim()).filter(Boolean).join(" / ").slice(0, 80)) });
       // 모델 항목 글은 「Most complex work 4 카본」처럼 설명이 앞에 온다(11-11 실물) — 이름은 맨 앞이 아니라 낱말 경계로 찾는다
       if (!카본인가(s.mode) && (await mark_("(?:^|\\s)(?:\\d+(?:\\.\\d+)?\\s*)?(?:Carbon|카본)(?:\\s|$)", "carbon"))) {
         await page.click('loc=css:[data-synk="carbon"]', { timeout: 15000, label: "choose Carbon" });

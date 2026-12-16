@@ -273,7 +273,7 @@ test('5) 핵심 백엔드(--등급 핵심): GPT 작성 Fable 5.2+카본 · Claud
   r.쓰기('auth.js', 'export const ok = false;\n');
 
   // 5a) GPT 작성 핵심 백엔드: Claude(Fable 5.2 기본) + 카본 둘 다 필수, 카본 0% 생략 불가
-  const gpCore = await api.준비하기({ 이름: 'v11-gpt-core', 폴더: path.join(r.뿌리, 'v11-gpt-core'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 등급: '핵심', 바탕: r.바탕 });
+  const gpCore = await api.준비하기({ 이름: 'v11-gpt-core', 폴더: path.join(r.뿌리, 'v11-gpt-core'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 등급: '핵심', 핵심까닭: '외부발송: 시험용 핵심 묶음', 바탕: r.바탕 });
   let 부른클로드 = null;
   await api.Claude보내기(gpCore.폴더, gpCore.목록, { call: async a => { 부른클로드 = a.model; return 답하기()(a); } });
   assert.equal(부른클로드, 'claude-fable-5-2', '핵심 백엔드는 Fable 5.2를 기본 호출');
@@ -285,7 +285,7 @@ test('5) 핵심 백엔드(--등급 핵심): GPT 작성 Fable 5.2+카본 · Claud
   assert.deepEqual(api.검수확인(gpCore.폴더).사유, []);
 
   // 5b) Claude 작성 핵심 백엔드: 아스트라(Pro 전용) + 카본 둘 다 필수
-  const clCore = await api.준비하기({ 이름: 'v11-cl-core', 폴더: path.join(r.뿌리, 'v11-cl-core'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Claude', 등급: '핵심', 바탕: r.바탕 });
+  const clCore = await api.준비하기({ 이름: 'v11-cl-core', 폴더: path.join(r.뿌리, 'v11-cl-core'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Claude', 등급: '핵심', 핵심까닭: '외부발송: 시험용 핵심 묶음', 바탕: r.바탕 });
   assert.equal(clCore.목록.정책.아스트라, true);
   assert.deepEqual(clCore.목록.정책.필수, ['GPT', '아르곤']);
   await api.GPT보내기(clCore.폴더, clCore.목록, { call: 답하기([], { selectedModel: 'gpt-6.3-astra-xhigh · 본 계정(~/.codex)' }), 몫: 몫충분 });
@@ -435,7 +435,7 @@ test('8) 핵심 경로 자동 승격 · 내부도구/아주작은수정/r2 침�
     await assert.rejects(() => api.다시하기({ 이름: 'v11-r2-esc-2', 폴더: path.join(r.뿌리, 'v11-r2-esc-2'), 앞: daily.폴더 }), /핵심 승격 대상 경로.*--등급 핵심/);
 
     // 8e) 핵심 백엔드 Claude 검수는 외부 검수받기 차단
-    const core = await api.준비하기({ 이름: 'v11-core-ext', 폴더: path.join(r.뿌리, 'v11-core-ext'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 등급: '핵심', 바탕: r.바탕 });
+    const core = await api.준비하기({ 이름: 'v11-core-ext', 폴더: path.join(r.뿌리, 'v11-core-ext'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 등급: '핵심', 핵심까닭: '외부발송: 시험용 핵심 묶음', 바탕: r.바탕 });
     assert.throws(() => api.검수받기(core.폴더, 'Claude', 'A', '{}'), /핵심 백엔드 Claude 검수는 외부 검수받기로 덮어쓸 수 없다/);
 
     // 8f) Claude 일상 단발 순서(GPT→아르곤)에서 GPT가 A 일반 실패 + B 한도 막힘일 때 집계하기와 검수확인이 모두 차단으로 일치
@@ -488,7 +488,7 @@ test('9) 2026-12-12 전면 6.3 아스트라 전환: 일상(--등급 일상)은 g
   fs.writeFileSync(일상파일, 일상원본);
 
   // 9b) 핵심(--등급 핵심 → 정책.아스트라): high 하향은 호출 전에 막고, 수준을 안 주면 xhigh로 부른다
-  const core = await api.준비하기({ 이름: 'v11-astra63-core', 폴더: path.join(r.뿌리, 'v11-astra63-core'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Claude', 등급: '핵심', 바탕: r.바탕 });
+  const core = await api.준비하기({ 이름: 'v11-astra63-core', 폴더: path.join(r.뿌리, 'v11-astra63-core'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Claude', 등급: '핵심', 핵심까닭: '외부발송: 시험용 핵심 묶음', 바탕: r.바탕 });
   assert.equal(core.목록.정책.아스트라, true);
   await assert.rejects(() => api.GPT보내기(core.폴더, core.목록, { 수준: 'high', call: async () => assert.fail('호출 전 차단'), 몫: 몫충분 }), /추론 xhigh 이상만 허용/);
   const 핵심받은 = [];

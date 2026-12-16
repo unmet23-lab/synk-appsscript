@@ -677,12 +677,14 @@ test('GA7: 같은 공식 주소라도 제목이 다른 모델은 따로 두고, 
   assert.equal(레이더.단일저장소('ai.example.com/blog/launch'), false);
 });
 
-test('GA8: 목록의 주간 AI 레이더는 카본 35분 + 굽기 15분 + 알림 4분이 돌리기 한도(시간분 + 5) 안에 든다', () => {
+test('GA8: 목록의 주간 AI 레이더는 웹 카본 최대 73분 + agy 카본 35분 + 굽기 15분 + 알림 4분이 돌리기 한도(시간분 + 5) 안에 든다', () => {
   const 일 = require('../tools/수집/돌리기.js').목록읽기().find((x) => x.id === '주간AI레이더');
   const i = 일.명령.indexOf('--시간분');
   assert.equal(일.명령[i + 1], '35');
-  assert.equal(일.시간분, 60);
-  assert.ok(일.시간분 + 5 > 35 + 15 + 4);
+  assert.equal(일.시간분, 130);
+  // 12-16 「이것도 전부 옮겨」: 웹 카본이 먼저 받는다 — 웹이 끝까지 늦은 뒤 agy로 넘어가도 돌리기가 끊지 않는다
+  assert.equal(레이더.웹최대ms, 73 * 60_000);
+  assert.ok(일.시간분 + 5 > 레이더.웹최대ms / 60_000 + 35 + 15 + 4);
   assert.match(fs.readFileSync(path.join(뿌리, 'docs', '_ops', '관문_자동화.md'), 'utf8'), /주간 AI 레이더 초안 · 굽기/);
 });
 
@@ -1678,3 +1680,35 @@ test('r4 GA5: 싱할라어처럼 문자 결합에 쓰인 단독 ZWJ는 이모지
   for (const 글 of [싱할라, '가‍나']) assert.deepEqual(틀.금칙찾기(글), [], JSON.stringify(글));
   for (const 글 of ['👨‍👩‍👧‍👦', '👩‍💻', '🏳️‍🌈', `${싱할라} 👨‍👩‍👧`]) assert.deepEqual(틀.금칙찾기(글), ['이모지'], JSON.stringify(글));
 });
+
+// 12-16 유호님 「이것도 전부 옮겨」: 기본 카본은 웹 카본이 먼저 받고, 던지면 agy -p로 한 번 넘긴다. 진짜 웹 · agy는 부르지 않는다.
+test('카본부르기: 기본 카본은 웹 카본이 먼저 받고(의뢰 전문은 글 파일, search_web은 Google 검색으로), 던지면 agy -p로 한 번 넘긴다(12-16)', async (t) => {
+  const 받은 = [], 줄 = [], 띄움 = [];
+  const 알리기 = (s) => 줄.push(s);
+  const agy = async (파일, 인자들) => { 띄움.push(인자들); return { code: 0, out: JSON.stringify({ status: 'SUCCESS', response: '{"issue":2}' }), err: '', 초: 5 }; };
+  const 웹묻기 = async (r) => { 받은.push(r); return { text: '{"issue":1}', 초: 12, selectedModel: 'gemini-4-carbon-web' }; };
+  const r = await 레이더.카본부르기('웹 검색(`search_web`)만 쓴다', { 시간ms: 35 * 60_000, 실행: agy, 웹묻기, 통로: '웹', 알리기 });
+  assert.deepEqual(r, { 답글: '{"issue":1}', 초: 12, 모델: 'gemini-4-carbon-web', 통로: '웹' });
+  assert.equal(띄움.length, 0, '웹이 받으면 agy를 띄우지 않는다');
+  const [q] = 받은;
+  assert.deepEqual([q.받을꼴, q.역할, q.답분, q.제한ms], ['json', '기본', 20, 35 * 60_000]);
+  assert.deepEqual(q.글자료, [{ 이름: '레이더의뢰', 글: '웹 검색(Google 검색)만 쓴다' }]);
+  assert.ok(q.지시.length < 4000 && /Google 검색/.test(q.지시));
+  assert.deepEqual(레이더.JSON꺼내기(r.답글), { issue: 1 }, '웹 답(JSON 글)도 예전 해석이 그대로 읽는다');
+  // 웹이 던지면 까닭 한 줄을 남기고 예전 agy -p 인자(원래 지시문 그대로)로 한 번
+  const 둘째 = await 레이더.카본부르기('웹 검색(`search_web`)만 쓴다', { 시간ms: 35 * 60_000, 실행: agy, 웹묻기: async () => { throw new Error('카본 웹으로 보내지 못했다'); }, 통로: '웹', 알리기 });
+  assert.deepEqual(둘째, { 답글: '{"issue":2}', 초: 5, 모델: 'gemini-4-carbon-high' });
+  assert.equal(띄움.length, 1);
+  assert.deepEqual(띄움[0].slice(0, 4), ['-p', '웹 검색(`search_web`)만 쓴다', '--model', 'gemini-4-carbon-high']);
+  assert.ok(줄.some((s) => s.includes('카본 웹 막힘 — 같은 요청을 agy로 한 번 넘긴다(카본 웹으로 보내지 못했다)')), 줄.join('\n'));
+  // 다른 모델(--모델), 손 스위치(통로 agy), 실행만 바꿔 끼운 시험은 웹을 부르지 않는다
+  const 안씀 = async () => assert.fail('웹을 부르면 안 된다');
+  // 이 PC에서는 웹 통로가 기본으로 켜져 있으니, 바꿔 끼우지 않은 진짜 웹 함수를 가로채 부른 횟수를 센다(가드가 망가져도 진짜 웹에 가지 않게)
+  const 진짜웹 = t.mock.method(require('../tools/lib/카본웹부르기.js'), '카본웹묻기', async () => { throw new Error('진짜 웹을 불렀다'); });
+  await 레이더.카본부르기('의뢰', { 모델: 'gemini-4-neon', 시간ms: 60_000, 실행: agy, 웹묻기: 안씀, 통로: '웹' });
+  await 레이더.카본부르기('의뢰', { 시간ms: 60_000, 실행: agy, 웹묻기: 안씀, 통로: 'agy' });
+  await 레이더.카본부르기('의뢰', { 시간ms: 60_000, 실행: agy });
+  assert.equal(띄움.length, 4);
+  assert.equal(진짜웹.mock.callCount(), 0, '실행만 바꿔 끼운 시험은 진짜 웹(카본웹묻기)에 가지 않는다');
+});
+

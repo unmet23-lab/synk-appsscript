@@ -1240,3 +1240,80 @@ test('SHIFT 적재와 중복 파일 건너뛰기 모두 기본 6키의 줄 수�
     assert.equal(다시.요약.입력, 기대);
   }
 });
+
+/* ── 카본 웹 먼저(12-16 유호님 「이것도 전부 옮겨」) ──────────────────────────
+ * 카본은 웹 카본(바꿔 끼운 카본웹묻기)이 먼저 받고, 던지거나 줄이 없으면 agy(바꿔 끼운 카본agy)로 넘긴다. 진짜 웹 · agy · 바깥 주소는 부르지 않는다. */
+const 웹줄 = [줄({ 출처: 'https://w.example.com/post/1' }), 줄({ 출처: 'https://w.example.com/post/2' })].join('\n');
+
+test('카본웹먼저돌리기: 웹이 받은 JSON Lines는 agy 끝 줄과 같은 꼴로 담고, 던지거나 줄이 없으면 까닭 시도 하나를 남긴 뒤 웹이 쓴 시간만큼 늦춘 마감으로 agy를 예전처럼 돈다(12-16)', async () => {
+  const 알림 = [];
+  const 알리기 = (s) => 알림.push(s);
+  const 마감 = Date.now() + 50 * 60e3;
+  const 받은 = [];
+  const 첫 = await 수.카본웹먼저돌리기('요청문 전문', { 마감, 알리기, agy: async () => assert.fail('웹이 받으면 agy를 부르지 않는다'),
+    웹묻기: async (r) => { 받은.push(r); return { text: 웹줄, 초: 600, selectedModel: 'gemini-4-carbon-web', 방: 'C:/임시/방' }; } });
+  assert.equal(첫.length, 1, '웹이 받으면 다시 부르지 않는다');
+  assert.deepEqual([첫[0].상태, 첫[0].통로, 첫[0].초], ['받음', '웹', 600]);
+  assert.equal(수.본문꺼내기(첫[0].답), 웹줄, 'carbon.json은 agy 끝 줄과 같은 { status, response } 꼴이다');
+  assert.equal(수.객체들(첫[0].본문).length, 2);
+  const [q] = 받은;
+  assert.deepEqual([q.받을꼴, q.역할, q.답분, q.제한ms], ['글', '기본', 20, 35 * 60e3]);
+  assert.deepEqual(q.글자료, [{ 이름: '수집의뢰', 글: '요청문 전문' }]);
+  assert.ok(q.지시.length < 4000);
+  assert.match(q.지시, /Google 검색으로 찾아 실제로 연 글로만/);
+  assert.match(q.지시, /짐작한 주소는 쓰지 않는다/);
+  // 웹이 던지면 까닭 시도 + agy 담당돌리기(빈 답이면 한 번 더) — agy 마감은 웹이 쓴 시간만큼 늦는다
+  const 준 = [];
+  const 차례 = 셈부르기([{ 상태: '빈 답' }, { 상태: '받음', 답: agy답(웹줄) }]);
+  const 둘 = await 수.카본웹먼저돌리기('요청문 전문', { 마감, 알리기,
+    웹묻기: async () => { await new Promise((r) => setTimeout(r, 300)); throw new Error('카본 웹으로 보내지 못했다'); },
+    agy: async (요청문, o) => { 준.push({ 요청문, 시간ms: o.시간ms, 때: Date.now() }); return 차례(); } });
+  assert.deepEqual(둘.map((s) => s.상태), ['실패', '빈 답', '받음']);
+  assert.deepEqual([둘[0].통로, 둘[2].통로], ['웹', undefined]);
+  assert.match(둘[0].까닭, /^카본 웹 막힘 — 카본 웹으로 보내지 못했다/);
+  assert.equal(준.length, 2, '빈 답이면 agy만 한 번 더(웹은 한 회차에 한 번)');
+  assert.deepEqual(준.map((x) => x.요청문), ['요청문 전문', '요청문 전문']);
+  const 늦춤 = 준[0].때 + 준[0].시간ms - 마감;
+  assert.ok(늦춤 >= 250 && 늦춤 < 5_000, `agy 마감은 웹이 쓴 시간(약 300ms)만큼 늦는다(${늦춤}ms)`);
+  // 줄을 하나도 건지지 못한 웹 답도 agy로 넘긴다
+  const 셋 = await 수.카본웹먼저돌리기('요청문 전문', { 마감, 알리기, 웹묻기: async () => ({ text: '찾지 못했습니다.' }), agy: async () => ({ 상태: '받음', 답: agy답(웹줄) }) });
+  assert.deepEqual(셋.map((s) => s.상태), ['실패', '받음']);
+  assert.match(셋[0].까닭, /줄을 하나도 건지지 못했다\(찾지 못했습니다\.\)/);
+  assert.equal(알림.filter((s) => s.startsWith('참고: 카본 웹 막힘 — 같은 요청을 agy로 한 번 넘긴다(')).length, 2);
+});
+
+test('카본 웹 먼저 main(12-16): 웹이 받은 줄도 예전처럼 거르고 열며 담당에 통로를 남기고, 웹이 던지면 agy가 예전 몫을 받는다. SOL 몫과 agy 인자는 그대로다', async () => {
+  const 판 = 가짜문서();
+  try {
+    const sol시간 = [], agy시간 = [];
+    const SOL = async (_, o) => { sol시간.push(o.시간ms); return { 상태: '한도' }; };
+    const 돌림 = async (argv, 더) => {
+      const 찍힌 = [];
+      const 코드 = await 수.main(argv, { 문서뿌리: 판.문서뿌리, 저장뿌리: 판.저장뿌리, 지금, 찍기: (s) => 찍힌.push(s), 부르기: { SOL }, 열기: 모두열림, ...더 });
+      return { 코드, 찍힌, 끝줄: JSON.parse(찍힌.at(-1)) };
+    };
+    const 받은 = [];
+    const 첫 = await 돌림(['LAB', '--다시'], { 통로: '웹', 카본웹묻기: async (r) => { 받은.push(r); return { text: 웹줄, 초: 600 }; },
+      카본agy: async () => assert.fail('웹이 받으면 agy를 부르지 않는다') });
+    assert.deepEqual([첫.코드, 첫.끝줄.결과, 첫.끝줄.줄, 첫.끝줄.카본], [0, '받음', 2, 2]);
+    assert.deepEqual([첫.끝줄.담당.카본.상태, 첫.끝줄.담당.카본.통로, 첫.끝줄.담당.카본.부름, 첫.끝줄.담당.카본.주소확인.열림], ['받음', '웹', 1, 2]);
+    const 폴더 = path.join(판.저장뿌리, 날짜);
+    assert.equal(받은[0].글자료[0].글, fs.readFileSync(path.join(폴더, 'LAB_요청문.txt'), 'utf8'), '웹은 요청문 전문을 글 파일로 받는다');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(폴더, 'LAB_carbon.json'), 'utf8')).통로, '웹');
+    assert.ok(sol시간[0] <= 50 * 60e3 && sol시간[0] > 49 * 60e3, `SOL 몫은 예전 그대로 50분(${sol시간[0]})`);
+    const 둘 = await 돌림(['LAB', '--다시'], { 통로: '웹', 카본웹묻기: async () => { throw new Error('카본 웹으로 보내지 못했다'); },
+      카본agy: async (_, o) => { agy시간.push(o.시간ms); return { 상태: '받음', 답: agy답(웹줄) }; } });
+    assert.deepEqual([둘.코드, 둘.끝줄.줄, 둘.끝줄.담당.카본.통로, 둘.끝줄.담당.카본.부름], [0, 2, 'agy(웹 막힘)', 2]);
+    assert.ok(agy시간[0] <= 50 * 60e3 + 5_000 && agy시간[0] > 49 * 60e3, `웹이 곧바로 막히면 agy는 예전 몫(50분)을 받는다(${agy시간[0]})`);
+    assert.ok(sol시간[1] <= 50 * 60e3 && sol시간[1] > 49 * 60e3);
+    assert.match(fs.readFileSync(path.join(폴더, 'LAB_carbon.log'), 'utf8'), /=== 카본 부름 1: 실패 — 카본 웹 막힘 — 카본 웹으로 보내지 못했다/);
+    // 마른: 웹 먼저 줄을 더 찍고, agy 줄(인자 · 몫)은 예전과 같다
+    const 마른웹 = await 돌림(['LAB', '--마른'], { 통로: '웹' });
+    const 마른agy = await 돌림(['LAB', '--마른'], { 통로: 'agy' });
+    assert.ok(마른웹.찍힌.includes('카본 웹 먼저: Gemini Ultra 웹 카본(글 파일 「수집의뢰」 · 답분 20 · 제한 35분, 최대 73분) — 막히면 아래 agy'), 마른웹.찍힌.join('\n'));
+    assert.equal(마른agy.찍힌.some((s) => s.startsWith('카본 웹 먼저')), false);
+    const agy줄 = (r) => r.찍힌.find((s) => s.startsWith('카본: agy '));
+    assert.equal(agy줄(마른웹), agy줄(마른agy));
+    assert.match(agy줄(마른웹), /--print-timeout 2970s/);
+  } finally { 판.치우기(); }
+});

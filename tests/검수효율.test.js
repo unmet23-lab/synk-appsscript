@@ -493,6 +493,8 @@ test('집계는 같은 최종 후보 전체를 기본 수준 카본이 완독한
     fs.writeFileSync(file, JSON.stringify({ ...answer, ...다른답 }));
     assert.match(집계(), /끝 판 카본/);
   }
+  fs.writeFileSync(file, JSON.stringify({ ...answer, 모델: 'gemini-4-carbon-web' }));
+  assert.doesNotMatch(집계(), /끝 판 카본/, '웹 카본(사고 수준 높음, 12-16)으로 본 전체 판도 같은 확인이다 — 끝 판 카본을 또 부르지 않는다');
   fs.writeFileSync(file, JSON.stringify(answer));
   r.쓰기('lib/new.js', 'newFile()\n');
   assert.match(집계(), /끝 판 카본/, '검수 당시 없던 파일도 마지막 판에 들어간다');

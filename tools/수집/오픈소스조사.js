@@ -402,11 +402,42 @@ function 깨끗한환경() {
   return env;
 }
 
+/* 12-16 유호님 「이것도 전부 옮겨」 — 오픈소스 조사의 카본은 Gemini Ultra 웹 카본(tools/lib/카본웹부르기.js, 종류 「글」)이 먼저 받는다.
+ * 의뢰 전문은 글 파일로 붙이고 JSON 하나로 받는다. 웹이 던지면(못 보냄 · 늦음 · JSON 아님) 까닭 한 줄을 남기고 agy로 한 번 넘긴다.
+ * 웹은 짧은 일도 답이 늦어(12-16 실측) 답분 20 · 제한 35분(tools/lib/카본웹먼저.js)을 두고, 그 최대 시간(73분)을 목록.json 시간분에 더해 두었다. */
+const 오픈소스웹지시 = [
+  '이 대화는 SYNK 오픈소스 조사 의뢰다. 첨부한 글 파일 「오픈소스의뢰」가 의뢰서 전문이다. 처음부터 끝까지 읽고 그 안의 지시를 그대로 따르라.',
+  '의뢰서가 말하는 웹 검색과 웹 쪽 열기는 Google 검색과, 찾은 공식 쪽(README · 모델 카드)을 직접 여는 일이다. 열어서 확인하지 못한 주소는 의뢰서대로 unavailable에 적는다.',
+  '의뢰서의 「읽을 파일은 없다」는 이 첨부 글 밖의 파일을 말한다. 답은 의뢰서 「답의 꼴」의 JSON 하나를 아래 꼴대로 담는다.',
+].join('\n');
+
+/** 오픈소스 조사의 카본을 웹이 먼저 받을까. 웹통로를 주면(시험) 그대로 쓰고, 실행만 바꿔 끼운 시험은 진짜 웹에 가지 않는다. */
+function 오픈소스웹갈까({ 웹통로 = null, 웹묻기 = null, 실행 = 돌리기 } = {}) {
+  if (웹통로) return 웹통로 === '웹';
+  if (실행 !== 돌리기 && !웹묻기) return false;
+  try { return require('../lib/카본웹먼저.js').웹먼저인가(); } catch { return false; } // 서버 · 옛 사본은 agy
+}
+
+/** 웹 카본에 한 번 묻는다 → { 답글, 초, 통로: '웹' } 또는 null(웹이 던졌다 — 까닭 한 줄을 남기고 부르는 쪽이 agy로 넘긴다). */
+async function 오픈소스웹묻기(글내용, 웹묻기 = null) {
+  const 판 = require('../lib/카본웹먼저.js');
+  try {
+    const 묻기 = 웹묻기 || require('../lib/카본웹부르기.js').카본웹묻기;
+    const r = await 묻기({ 지시: 오픈소스웹지시, 글자료: [{ 이름: '오픈소스의뢰', 글: 글내용 }], 받을꼴: 'json', 역할: '기본',
+      답분: 판.웹답분(글내용), 제한ms: 판.웹바닥.제한ms, 알리기: (s) => console.error(s) });
+    if (!String(r?.text || '').trim()) throw new Error('카본 웹 답이 비었다');
+    return { 답글: r.text, 초: r.초 || 0, 통로: '웹' };
+  } catch (e) {
+    console.error(판.막힘줄(e));
+    return null;
+  }
+}
+
 /** 조사관을 부른다 → { 답글, 초, 사용모델, 사용추론, 모델출처 } 또는 { 막힘: '한도' | '로그인' | '설치' | '실패', 까닭, 초, … } 또는 { 건너뜀: true, 까닭, 초: 0 }
  *  노드: 솔리오 워크플로우 지도의 자리(기본 collectOss, 디자인 참고는 collectDesign). 그 자리에 고른 같은 회사 모델이 있으면 그것을 쓴다.
  *  임시 폴더 준비가 끝나고 프로세스를 띄우기 바로 직전에 배정을 다시 읽어 최신 값으로 부른다. 자동으로 더한 Claude(선택모델.자동추가)는
  *  그때 같은 세션 · 같은 모델이 아니면 부르지 않고 건너뛴다. 엔드포인트 · userData · 설정env는 데스크톱 앱 IPC 찾기, 실행은 자식 프로세스 돌리기(시험용) */
-async function 부르기(누가, 글내용, 시간ms, { 노드 = 'collectOss', 선택모델, 엔드포인트, userData, 설정env, 실행 = 돌리기 } = {}) {
+async function 부르기(누가, 글내용, 시간ms, { 노드 = 'collectOss', 선택모델, 엔드포인트, userData, 설정env, 실행 = 돌리기, 웹묻기 = null, 웹통로 = null } = {}) {
   const 바탕 = 조사관들[누가] || 보조조사관[누가];
   if (!바탕) throw new Error(`모르는 조사관: ${누가}`);
   let 쓸것 = null, 띄움 = false;
@@ -445,6 +476,12 @@ async function 부르기(누가, 글내용, 시간ms, { 노드 = 'collectOss', �
       const exe = process.env.SYNK_AGY_BIN || [path.join(os.homedir(), 'AppData', 'Local', 'agy', 'bin', 'agy.exe')].find((p) => fs.existsSync(p)) || 'agy';
       const 초 = Math.max(60, Math.floor(시간ms / 1000) - 30);
       await 직전();
+      // 12-16 유호님 「이것도 전부 옮겨」: PC의 오픈소스 조사(collectOss) 기본 카본은 Gemini Ultra 웹이 먼저 받는다. 웹이 던지면 아래 agy로 한 번 넘기고
+      // agy는 예전 몫(시간ms) 그대로 쓴다. 서버(리눅스)의 조사 carbon과 디자인 참고(collectDesign), 솔리오가 다른 모델을 고른 부름은 agy 그대로다.
+      if (노드 === 'collectOss' && 쓸것?.모델 === 조사관들.carbon.모델 && 오픈소스웹갈까({ 웹통로, 웹묻기, 실행 })) {
+        const 웹답 = await 오픈소스웹묻기(글내용, 웹묻기);
+        if (웹답) { 띄움 = true; return 웹답; }
+      }
       r = await 돌림(exe, ['-p', 글내용, '--model', 쓸것.모델, '--sandbox', '--disable-slash-commands', '--output-format', 'json', '--print-timeout', `${초}s`],
         { cwd: 방, env: { ...env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }, 시간ms });
       let j = null;
@@ -734,6 +771,7 @@ async function 명령_조사(o, 누가, { 선택모델, 부르기: 부름 = 부�
       return { 결과: '건너뜀', 까닭: r.까닭 };
     }
     기록.걸린초 = r.초 || 0;
+    if (r.통로) 기록.통로 = r.통로; // 웹 카본이 받은 답(12-16)
     // 실제로 띄운 모델 · 추론을 남긴다. 같은 날 모델을 바꾸면 이 기록이 달라 새로 부른다
     if (typeof r.사용모델 === 'string') Object.assign(기록, { 모델: r.사용모델, 추론: r.사용추론 || null });
     // 못 부름 · 꼴 아님 기록에도 출처와 세션을 남긴다. 보고 · 올리기가 받음과 똑같이 지금 세션 것만 싣는다(WFCLI-R12 P0-3)

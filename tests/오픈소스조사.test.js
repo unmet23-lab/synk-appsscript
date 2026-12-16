@@ -302,3 +302,45 @@ test('시험 자료: 임시 자리에 무엇이 있으면 따라가지 않고 �
   조사.새로쓰기(자리, { v: 1 });
   assert.deepEqual(JSON.parse(fs.readFileSync(자리, 'utf8')), { v: 1 });
 });
+
+// 12-16 유호님 「이것도 전부 옮겨」: PC 오픈소스 조사(collectOss)의 기본 카본은 웹 카본이 먼저 받고, 던지면 agy로 한 번 넘긴다.
+// 솔리오 IPC는 SOLIO_WORKFLOW_ENDPOINT를 비워 거절하게 해 기본 모델로 부른다. 진짜 웹 · agy는 부르지 않는다.
+test('부르기(carbon): 웹 카본이 먼저 받아 예전 답 꼴(사용모델 · 모델출처 포함)로 돌려주고, 던지면 같은 의뢰로 agy를 한 번 띄운다(12-16)', async (t) => {
+  const 줄 = [];
+  const 옛 = console.error;
+  console.error = (...a) => { 줄.push(a.join(' ')); };
+  t.after(() => { console.error = 옛; });
+  const 설정env = { SOLIO_WORKFLOW_ENDPOINT: '' };
+  const 띄움 = [];
+  const 실행 = async (파일, 인자들) => { 띄움.push(인자들); return { code: 0, out: JSON.stringify({ status: 'SUCCESS', response: '{"hot":[],"fit":[]}' }), err: '', 초: 4 }; };
+  const 받은 = [];
+  const 웹묻기 = async (r) => { 받은.push(r); return { text: '{"hot":[],"fit":[],"unavailable":[]}', 초: 7, selectedModel: 'gemini-4-carbon-web' }; };
+  const r = await 조사.부르기('carbon', '의뢰 전문', 60 * 60_000, { 설정env, 실행, 웹묻기, 웹통로: '웹' });
+  assert.deepEqual(r, { 답글: '{"hot":[],"fit":[],"unavailable":[]}', 초: 7, 통로: '웹', 사용모델: 'gemini-4-carbon-high', 사용추론: null, 모델출처: '기본' },
+    '같은 날 답 다시 쓰기(답재사용)가 보는 사용모델은 agy와 같다');
+  assert.equal(띄움.length, 0);
+  const [q] = 받은;
+  assert.deepEqual([q.받을꼴, q.역할, q.답분, q.제한ms], ['json', '기본', 20, 35 * 60_000]);
+  assert.deepEqual(q.글자료, [{ 이름: '오픈소스의뢰', 글: '의뢰 전문' }]);
+  assert.ok(q.지시.length < 4000 && /Google 검색/.test(q.지시) && /답의 꼴/.test(q.지시));
+  // 웹이 던지면 까닭 한 줄 → 예전 agy 인자 그대로 한 번
+  const 둘째 = await 조사.부르기('carbon', '의뢰 전문', 60 * 60_000, { 설정env, 실행, 웹묻기: async () => { throw new Error('카본 웹 답이 JSON이 아니다'); }, 웹통로: '웹' });
+  assert.deepEqual(둘째, { 답글: '{"hot":[],"fit":[]}', 초: 4, 사용모델: 'gemini-4-carbon-high', 사용추론: null, 모델출처: '기본' });
+  assert.equal(띄움.length, 1);
+  assert.deepEqual(띄움[0].slice(0, 4), ['-p', '의뢰 전문', '--model', 'gemini-4-carbon-high']);
+  assert.ok(줄.some((s) => s.includes('카본 웹 막힘 — 같은 요청을 agy로 한 번 넘긴다(카본 웹 답이 JSON이 아니다)')), 줄.join('\n'));
+});
+
+test('부르기(carbon): 디자인 참고(collectDesign) · 손 스위치(웹통로 agy) · 실행만 바꿔 끼운 시험은 웹을 부르지 않고 예전처럼 agy다(12-16)', async (t) => {
+  const 설정env = { SOLIO_WORKFLOW_ENDPOINT: '' };
+  const 띄움 = [];
+  const 실행 = async (파일, 인자들) => { 띄움.push(인자들); return { code: 0, out: JSON.stringify({ status: 'SUCCESS', response: '{"sites":[]}' }), err: '', 초: 1 }; };
+  const 안씀 = async () => assert.fail('웹을 부르면 안 된다');
+  // 이 PC에서는 웹 통로가 기본으로 켜져 있으니, 바꿔 끼우지 않은 진짜 웹 함수를 가로채 부른 횟수를 센다
+  const 진짜웹 = t.mock.method(require('../tools/lib/카본웹부르기.js'), '카본웹묻기', async () => { throw new Error('진짜 웹을 불렀다'); });
+  await 조사.부르기('carbon', '의뢰', 60_000, { 노드: 'collectDesign', 설정env, 실행, 웹묻기: 안씀, 웹통로: '웹' });
+  await 조사.부르기('carbon', '의뢰', 60_000, { 설정env, 실행, 웹묻기: 안씀, 웹통로: 'agy' });
+  await 조사.부르기('carbon', '의뢰', 60_000, { 설정env, 실행 });
+  assert.equal(띄움.length, 3);
+  assert.equal(진짜웹.mock.callCount(), 0, '실행만 바꿔 끼운 시험은 진짜 웹(카본웹묻기)에 가지 않는다');
+});

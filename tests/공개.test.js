@@ -2713,13 +2713,14 @@ test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master�
   // tools/lib/오픈AI키.mjs는 GPT 구독 몫이 다 찬 날 검수 도구가 GPT 검수자를 API 크레딧으로 부르는 통로다(12-02). 확인 · 증명 판정은 이 모듈을 쓰지 않는다.
   // tools/lib/클로드구독계정.js는 Claude 검수자의 구독 10계정 순환 · 무료 API 크레딧 호출 통로다(12-03). 확인 · 증명 판정은 이 모듈을 쓰지 않는다.
   // tools/lib/agy계정.js는 카본 검수자의 다중 agy 계정 순환 · 역할 차례 호출 통로다(12-07). 확인 · 증명 판정은 이 모듈을 쓰지 않는다.
+  // tools/lib/카본웹부르기.js는 카본 검수자를 Gemini Ultra 웹 줄로 부르는 통로다(12-16). 검수묶음.mjs의 「카본」 명령 안에서만 부르고, 확인 · 증명 판정은 이 모듈을 쓰지 않는다(웹 답의 모델 이름도 검수묶음.mjs 안 상수로 본다).
   // tools/lib/고유학습포집.js(와 그 아래 원장스풀러.js)는 검수묶음.mjs를 직접 실행한 「확인」 명령만 통과한 고침을 학습 스풀에 남기는 Fail-Open 통로다(12-12).
   // 공개.js는 검수묶음에서 검수확인 · 보이는이름만 가져오므로 확인 · 증명 판정은 이 모듈을 쓰지 않는다(관문모듈에 넣으면 이 모듈을 고치는 세션마다 공개가 멈춘다).
   // desktop/src/claude-auth-lock.cjs는 Claude 검수자를 부를 때(CLAUDE단건부르기)만 계정 폴더 격리 · 활성 세션 잠금을 거는 통로다(f98d026 12-13). 확인 · 증명 판정은 이 모듈을 쓰지 않는다.
   // desktop/tools/update-signing.cjs는 PC 앱 공개 도구가 피드에 서명할 때만 쓰는 모듈이다(12-16). 공개.js는 그 도구의 판 번호 줄 맞춤만 쓰고 서명 · 판정은 이 모듈을 거치지 않는다.
   // desktop/src/platform-update.cjs는 PC 앱 공개 도구가 판을 낼 때 피드 모양 검사(validateRelease)에만 쓴다(12-16). 공개.js의 판 번호 줄 맞춤과 피드 읽기(PC피드읽기)는 이 모듈을 거치지 않는다.
   //   그 도구는 이 모듈을 「있으면 저장소 자리, 없으면 공개 사본 자리」의 조건부 require로 부르므로 아래 따라가기가 그 꼴도 읽는다(교차 검수 GA5).
-  const 통로 = new Set(['tools/codex계정.js', 'desktop/src/ai-subscriptions.cjs', 'tools/lib/그록호출.js', 'tools/lib/제미나이구독호출.js', 'tools/lib/오픈AI키.mjs', 'tools/lib/클로드구독계정.js', 'tools/lib/agy계정.js', 'tools/현장주입.js', 'tools/lib/고유학습포집.js', 'desktop/src/claude-auth-lock.cjs', 'desktop/tools/update-signing.cjs', 'desktop/src/platform-update.cjs']);
+  const 통로 = new Set(['tools/codex계정.js', 'desktop/src/ai-subscriptions.cjs', 'tools/lib/그록호출.js', 'tools/lib/제미나이구독호출.js', 'tools/lib/오픈AI키.mjs', 'tools/lib/클로드구독계정.js', 'tools/lib/agy계정.js', 'tools/lib/카본웹부르기.js', 'tools/현장주입.js', 'tools/lib/고유학습포집.js', 'desktop/src/claude-auth-lock.cjs', 'desktop/tools/update-signing.cjs', 'desktop/src/platform-update.cjs']);
   // 검수 준비·다시에서만 도는 개발 시험의 지연 호출 두 곳이다. 모듈 자체를 통로 목록에 넣지 않는다.
   // 시험돌리기 밖에서 같은 모듈을 다시 부르면 원래의 관문 의존성 검사가 그대로 따라간다.
   const { 시험돌리기 } = await import('../tools/검수묶음.mjs');

@@ -253,8 +253,13 @@ export async function defaultWatchImpl({ request, videoPath, runAgy, 계정 = nu
 }
 
 // 단독 직시청과 블라인드 맞대결은 같은 계정 확인, 샌드박스, 정리 절차를 쓴다.
-export async function carbonWatchFiles({ request, files, runAgy, 계정, 고르기, timeoutMs = 180_000 }) {
-  if (typeof runAgy !== 'function' && process.env.NODE_TEST_CONTEXT) {
+// 12-16 유호님 「agy에 남겨야하는거 제외하고 일단 둘 다 옮겨줘」로 영상도 웹 카본 여섯 줄에 먼저 보내 봤으나, 같은 날 a · c 두 줄 모두 영상을 붙이자
+// 「동영상 제작에 관한 알림 · 동의」 창이 떠 보내기가 멈췄다. 같은 날 오후 「권리 동의 창 뜨면 동의하도록 해서 웹으로 해」로 기본을 웹으로 바꿨다 —
+// 직시청웹부르기가 그 허락 원문을 실어 페이지가 그 창의 「동의」만 누르고, 소리를 직접 듣지 못했다는 웹 답(11-05 · 11-15에 있었다)은 버린다.
+// 웹이 막히거나 소리를 못 들었으면 그때만 아래 agy로 간다. SYNK_CARBON_ROUTE=agy면 처음부터 agy다. runAgy를 주입한 부름(시험 · 손으로 고른 agy)은 웹을 건너뛴다.
+// 맞대결의 업계 최상급 레퍼런스도 같은 길이다(12-16 「래퍼런스 분석만하는거니까 이것도 카본으로 보내」).
+export async function carbonWatchFiles({ request, files, runAgy, runWeb, 계정, 고르기, timeoutMs = 180_000 }) {
+  if (typeof runAgy !== 'function' && typeof runWeb !== 'function' && process.env.NODE_TEST_CONTEXT) {
     throw new Error('시험(node --test) 안에서는 실제 agy를 부르지 않는다 — runAgy를 주입하거나 watchImpl을 쓴다');
   }
   if (!request || typeof request.prompt !== 'string' || !request.prompt) throw new Error('직시청 요청(prompt)이 없다');
@@ -262,6 +267,18 @@ export async function carbonWatchFiles({ request, files, runAgy, 계정, 고르�
     if (!/^(?:target|안[AB])\.mp4$/.test(name)) throw new Error('잘못된 익명 파일명');
     if (!videoPath || !fs.existsSync(videoPath)) throw new Error(`영상 파일이 없다: ${maskString(path.basename(String(videoPath || '')))}`);
     if (!(fs.statSync(videoPath).size > 0)) throw new Error('영상 파일이 비었다 — 빈 영상을 보내면 결함을 지어내므로 부르지 않았다');
+  }
+
+  const 카본웹 = require(path.join(HERE, 'lib', '카본웹부르기.js'));
+  const 웹먼저 = typeof runWeb === 'function' || (typeof runAgy !== 'function' && 카본웹.통로고르기({ 종류: '영상' }) === '웹');
+  if (웹먼저) {
+    for (const { videoPath, videoSha256 } of files) if (videoSha256 && sha256File(videoPath) !== videoSha256) throw new Error(VIDEO_CHANGED);
+    try {
+      return await (runWeb || 카본웹.직시청웹부르기)({ request, files, timeoutMs, 알리기: (m) => console.error(m) });
+    } catch (e) {
+      if (typeof runAgy !== 'function' && process.env.NODE_TEST_CONTEXT) throw e;
+      console.error(`카본 웹 직시청이 막혀 agy로 보낸다 — ${maskString(String(e?.message || e)).slice(0, 300)}`);
+    }
   }
 
   const 구독 = require(path.join(HERE, 'lib', '제미나이구독호출.js'));

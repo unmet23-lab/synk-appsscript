@@ -255,7 +255,7 @@
       },
       "worktree": "light",
       "concurrencyGroup": "browser-publish",
-      "timeoutMin": 90,
+      "timeoutMin": 120,
       "model": "claude-opus-5-5"
     },
     {

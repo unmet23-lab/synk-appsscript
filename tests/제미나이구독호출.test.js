@@ -611,3 +611,126 @@ test('손잡이(서버 홈, GPT GA1): 모든 서버 홈의 몫이 바닥으로 �
     부름: async () => { 부른 += 1; return {}; }, 알림: () => {} }), /RESOURCE_EXHAUSTED/);
   assert.equal(부른, 0);
 });
+
+/* ── 웹 먼저(12-16 유호님 「이것도 전부 옮겨」) ─────────────────────────────────
+ * 웹먼저(부르기) · --웹(손잡이)을 준 카본 부름만 웹 카본(바꿔 끼운 웹묻기)이 먼저 받고, 던지면 같은 요청을 agy로 한 번 넘긴다.
+ * 진짜 웹과 agy는 부르지 않는다(agy는 가짜 agy 무대, 손잡이는 넘기며를 바꿔 끼운다). */
+function 웹받이(답 = { text: '{"subject":"제목","body":"본문"}', 초: 3, selectedModel: 'gemini-4-carbon-web' }) {
+  const 받은 = [];
+  const 묻기 = async (요청) => { 받은.push(요청); if (답 instanceof Error) throw 답; return 답; };
+  return { 받은, 묻기 };
+}
+function 오류줄받기(t) {
+  const 줄 = [];
+  const 옛 = console.error;
+  console.error = (...a) => { 줄.push(a.join(' ')); };
+  t.after(() => { console.error = 옛; });
+  return 줄;
+}
+const 가짜agy환경 = (무대) => ({ SYNK_AGY_BIN: 무대.env.SYNK_AGY_BIN, SYNK_AGY_SETTINGS: 무대.env.SYNK_AGY_SETTINGS, FAKE_AGY_MODE: 'exit',
+  FAKE_AGY_LOG: 무대.env.FAKE_AGY_LOG, SYNK_CARBON_ROUTE: undefined, SYNK_AGY_ROLE: undefined });
+
+test('부르기(웹먼저): 카본은 웹이 먼저 받아 agy 기록과 같은 꼴로 돌려주고, 스키마 · 역할 · 답분 20 · 제한 35분 바닥을 웹에 넘긴다(12-16)', async (t) => {
+  환경바꾸기(t, { SYNK_CARBON_ROUTE: undefined });
+  const 웹 = 웹받이();
+  const 틀 = { type: 'object', properties: { subject: { type: 'string' }, body: { type: 'string' } }, required: ['subject', 'body'] };
+  const 기록 = await 구독.부르기({ model: 'gemini-4-carbon', thinking: 'high', 역할: '기본', timeoutMs: 6 * 60_000, schema: 틀, prompt: '고쳐 쓸 글',
+    웹먼저: true, 웹묻기: 웹.묻기, 플랫폼: 'win32' });
+  assert.deepEqual(기록, {
+    text: '{"subject":"제목","body":"본문"}', modelVersion: 'gemini-4-carbon-web', finishReason: 'SUCCESS', usage: null, route: 'gemini-web',
+    requestedModel: 'gemini-4-carbon', requestedThinking: 'high', selectedModel: 'gemini-4-carbon-web', 통로: '웹',
+  });
+  assert.equal(웹.받은.length, 1, '웹은 한 번만');
+  const [r] = 웹.받은;
+  assert.deepEqual(r.글자료, [{ 이름: '의뢰', 글: '고쳐 쓸 글' }], '의뢰 전문은 글 파일로 붙인다');
+  assert.deepEqual(r.스키마, 틀);
+  assert.equal('받을꼴' in r, false, '스키마가 있으면 받을꼴을 따로 주지 않는다');
+  assert.deepEqual([r.역할, r.답분, r.제한ms], ['기본', 20, 35 * 60_000], 'agy 6분이 아니라 웹 바닥 35분');
+  assert.ok(r.지시.length < 4000);
+  assert.match(r.지시, /첨부한 글 파일 「의뢰」/);
+  assert.match(r.지시, /검색하거나 다른 자료를 찾지 말고/, 'agy의 「도구 없이」와 같은 뜻');
+});
+
+test('부르기(웹먼저): 스키마가 없으면 받을꼴 「글」(웹받을꼴 json이면 json), 100KB 넘는 의뢰는 답분 30, 35분보다 긴 제한은 그대로 넘긴다(12-16)', async (t) => {
+  환경바꾸기(t, { SYNK_CARBON_ROUTE: undefined });
+  const 웹 = 웹받이({ text: 'id | 판정 | 까닭 | 고친 문장', 초: 1 });
+  const 글기록 = await 구독.부르기({ model: 'gemini-4-carbon', prompt: '짧은 의뢰', 웹먼저: true, 웹묻기: 웹.묻기, 플랫폼: 'win32' });
+  assert.deepEqual([글기록.text, 글기록.selectedModel, 글기록.route], ['id | 판정 | 까닭 | 고친 문장', 'gemini-4-carbon-web', 'gemini-web']);
+  await 구독.부르기({ model: 'gemini-4-carbon', prompt: '짧은 의뢰', 웹먼저: true, 웹받을꼴: 'json', 웹묻기: 웹.묻기, 플랫폼: 'win32' });
+  const 아르곤 = await 구독.부르기({ model: 'gemini-4-argon', thinking: 'low', prompt: '가'.repeat(40_000), timeoutMs: 50 * 60_000, 웹먼저: true, 웹묻기: 웹.묻기, 플랫폼: 'win32' });
+  assert.deepEqual(웹.받은.map((r) => [r.받을꼴, r.답분, r.제한ms, r.스키마 ?? null]),
+    [['글', 20, 35 * 60_000, null], ['json', 20, 35 * 60_000, null], ['글', 30, 50 * 60_000, null]]);
+  assert.deepEqual([아르곤.requestedModel, 아르곤.requestedThinking], ['gemini-4-argon', 'low'], '아르곤 요청도 카본으로 올려 웹이 받는다');
+});
+
+test('부르기(웹먼저): 웹이 던지거나 빈 답이면 까닭 한 줄을 남기고 같은 요청을 agy로 한 번 넘긴다(12-16)', { timeout: 60_000 }, async (t) => {
+  const 무대 = 무대만들기('exit');
+  t.after(() => 무대.치우기());
+  환경바꾸기(t, 가짜agy환경(무대));
+  const 줄 = 오류줄받기(t);
+  const 막힘 = 웹받이(new Error('카본 웹으로 보내지 못했다(줄이 모두 막혔거나 꺼짐)'));
+  const 기록 = await 구독.부르기({ model: 'gemini-4-carbon', thinking: 'high', prompt: '짧은 질문', 웹먼저: true, 웹묻기: 막힘.묻기, 플랫폼: 'win32' });
+  assert.equal(막힘.받은.length, 1);
+  assert.equal(기록.route, 'google-ai-subscription');
+  assert.equal(기록.selectedModel, 'gemini-4-carbon-high');
+  assert.match(기록.text, /^가짜 답 \d+$/);
+  assert.equal(무대.남긴것().length, 1, 'agy는 한 번만 띄운다');
+  assert.ok(줄.some((s) => s.includes('참고: 카본 웹 막힘 — 같은 요청을 agy로 한 번 넘긴다(카본 웹으로 보내지 못했다(줄이 모두 막혔거나 꺼짐))')), 줄.join('\n'));
+  const 빈 = 웹받이({ text: '   ' });
+  const 둘째 = await 구독.부르기({ model: 'gemini-4-carbon', prompt: '짧은 질문', 웹먼저: true, 웹묻기: 빈.묻기, 플랫폼: 'win32' });
+  assert.equal(둘째.route, 'google-ai-subscription');
+  assert.equal(무대.남긴것().length, 2);
+  assert.ok(줄.some((s) => /카본 웹이 빈 답을 냈다/.test(s)));
+});
+
+test('부르기: 웹먼저가 없거나, 카본이 아니거나, Windows가 아니거나, 손 스위치가 agy거나, 가짜 agy 시험이면 웹을 부르지 않고 예전처럼 agy다(12-16)', { timeout: 60_000 }, async (t) => {
+  const 무대 = 무대만들기('exit');
+  t.after(() => 무대.치우기());
+  환경바꾸기(t, 가짜agy환경(무대));
+  const 웹 = 웹받이();
+  // 바꿔 끼우지 않은 진짜 웹 함수는 가로채 부른 횟수만 센다(가드가 망가져도 시험이 진짜 웹에 가지 않게)
+  const 진짜웹 = t.mock.method(require('../tools/lib/카본웹부르기.js'), '카본웹묻기', async () => { throw new Error('진짜 웹을 불렀다'); });
+  const 부름 = (더) => 구독.부르기({ model: 'gemini-4-carbon', thinking: 'high', prompt: '짧은 질문', 웹묻기: 웹.묻기, 플랫폼: 'win32', ...더 });
+  assert.equal((await 부름({})).route, 'google-ai-subscription', '웹먼저를 주지 않은 부름(몽골어 · 현지어 대조, 문의 답장 등)은 agy 그대로');
+  assert.equal((await 부름({ 웹먼저: true, model: 'gemini-4-neon', thinking: 'xhigh' })).route, 'google-ai-subscription');
+  assert.equal((await 부름({ 웹먼저: true, 플랫폼: 'linux' })).route, 'google-ai-subscription');
+  assert.equal((await 구독.부르기({ model: 'gemini-4-carbon', prompt: '짧은 질문', 웹먼저: true, 플랫폼: 'win32' })).route, 'google-ai-subscription',
+    '웹묻기를 바꿔 끼우지 않은 가짜 agy 시험은 진짜 웹에 가지 않는다');
+  process.env.SYNK_CARBON_ROUTE = 'agy';
+  assert.equal((await 부름({ 웹먼저: true })).route, 'google-ai-subscription');
+  assert.equal(웹.받은.length, 0);
+  assert.equal(진짜웹.mock.callCount(), 0);
+  assert.equal(무대.남긴것().length, 5);
+});
+
+test('손잡이 --웹: 웹 카본이 받으면 -o에 웹 기록을 쓰고, 던지면 같은 글과 출력으로 agy(넘기며)에 한 번 넘기며, --웹이 없으면 웹을 부르지 않는다(12-16)', async (t) => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-web-cli-'));
+  t.after(() => fs.rmSync(방, { recursive: true, force: true }));
+  const 출력 = path.join(방, 'out', 'answer.json');
+  const 넘김 = [];
+  const 넘기며 = async (요청) => { 넘김.push(요청); return { text: 'agy 답', route: 'google-ai-subscription' }; };
+  const 줄 = 오류줄받기(t);
+  const 인자 = ['--model', 'gemini-4-carbon', '--thinking', 'high', '--timeout', '1500000', '-o', 출력];
+  const 웹 = 웹받이({ text: 'id | 판정 | 까닭 | 고친 문장\n1 | 통과 | - | -', 초: 9 });
+  const 기록 = await 구독.main([...인자, '--웹'], { 읽기: () => '14편 검사 의뢰', 웹묻기: 웹.묻기, 넘기며, 플랫폼: 'win32', env: {} });
+  assert.equal(기록.route, 'gemini-web');
+  assert.deepEqual(JSON.parse(fs.readFileSync(출력, 'utf8')), 기록);
+  assert.deepEqual([웹.받은[0].받을꼴, 웹.받은[0].제한ms, 웹.받은[0].답분, 웹.받은[0].역할], ['글', 35 * 60_000, 20, '기본'], '--timeout 25분보다 웹 바닥 35분이 길다');
+  assert.deepEqual(웹.받은[0].글자료, [{ 이름: '의뢰', 글: '14편 검사 의뢰' }]);
+  assert.equal(넘김.length, 0);
+  fs.rmSync(출력);
+  const 막힘 = 웹받이(new Error('카본 웹 답이 보낸 뒤 38분 안에 오지 않았다'));
+  const 둘째 = await 구독.main([...인자, '--웹'], { 읽기: () => '14편 검사 의뢰', 웹묻기: 막힘.묻기, 넘기며, 플랫폼: 'win32', env: {} });
+  assert.equal(둘째.text, 'agy 답');
+  assert.equal(넘김.length, 1);
+  assert.deepEqual([넘김[0].prompt, 넘김[0].out, 넘김[0].timeoutMs, 넘김[0].model, 넘김[0].역할], ['14편 검사 의뢰', 출력, 1_500_000, 'gemini-4-carbon', '기본']);
+  assert.equal(fs.existsSync(출력), false, '웹이 던지면 -o는 agy 쪽이 쓴다');
+  assert.ok(줄.some((s) => /카본 웹 막힘 — 같은 요청을 agy로 한 번 넘긴다\(카본 웹 답이 보낸 뒤 38분 안에 오지 않았다\)/.test(s)), 줄.join('\n'));
+  const 안씀 = 웹받이();
+  await 구독.main(인자, { 읽기: () => '의뢰', 웹묻기: 안씀.묻기, 넘기며, 플랫폼: 'win32', env: {} });
+  await 구독.main([...인자, '--웹'], { 읽기: () => '의뢰', 웹묻기: 안씀.묻기, 넘기며, 플랫폼: 'win32', env: { SYNK_CARBON_ROUTE: 'agy' } });
+  await 구독.main([...인자, '--웹'], { 읽기: () => '의뢰', 웹묻기: 안씀.묻기, 넘기며, 플랫폼: 'linux', env: {} });
+  await 구독.main(['--model', 'gemini-4-neon', '--thinking', 'xhigh', '-o', 출력, '--웹'], { 읽기: () => '의뢰', 웹묻기: 안씀.묻기, 넘기며, 플랫폼: 'win32', env: {} });
+  assert.equal(안씀.받은.length, 0);
+  assert.equal(넘김.length, 5);
+});

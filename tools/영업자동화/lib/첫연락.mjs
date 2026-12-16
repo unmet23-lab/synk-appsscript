@@ -318,7 +318,7 @@ export function 상한참(기록, stage, now) {
 }
 
 // ── 바깥 의존(시험이 바꿔 넣는다) ───────────────────────────────────────────
-async function 기본고쳐쓰기({ 앞제목, 앞본문, 고칠점, 갈래말, 단계말, 링크: 링크값, 서명: 서명글 }) {
+export async function 기본고쳐쓰기({ 앞제목, 앞본문, 고칠점, 갈래말, 단계말, 링크: 링크값, 서명: 서명글 }) {
   const { 부르기 } = require('../../lib/제미나이구독호출.js');
   const 틀 = { type: 'object', properties: { subject: { type: 'string' }, body: { type: 'string' } }, required: ['subject', 'body'] };
   const 지시 = [
@@ -340,7 +340,8 @@ async function 기본고쳐쓰기({ 앞제목, 앞본문, 고칠점, 갈래말, 
     '',
     'JSON {"subject": "...", "body": "..."} 하나만 답한다.',
   ].join('\n');
-  const 답 = await 부르기({ model: 'gemini-4-carbon', thinking: 'high', 역할: '기본', timeoutMs: 6 * 60_000, schema: 틀, prompt: 지시 });
+  // 12-16 유호님 「이것도 전부 옮겨」: 카본은 Gemini Ultra 웹이 먼저 받고(같은 답 꼴), 막히면 agy로 한 번 넘긴다.
+  const 답 = await 부르기({ model: 'gemini-4-carbon', thinking: 'high', 역할: '기본', timeoutMs: 6 * 60_000, schema: 틀, prompt: 지시, 웹먼저: true });
   const 글 = typeof 답?.text === 'string' ? 답.text : JSON.stringify(답 ?? null);
   const v = JSON.parse(글.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
   return { subject: String(v?.subject ?? ''), body: String(v?.body ?? '') };

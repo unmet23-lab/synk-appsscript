@@ -1016,3 +1016,17 @@ test('GPT 다시 r3 GA1 · GA2 주고받음 조회는 등록 주소만 보고 �
   const 주소없음 = await 주고받음조회({ accounts: 계정, target, contact: { domains: ['shift-a1.example.org'] }, now, fetchImpl: 부르면안됨('메일 읽기') });
   assert.deepEqual([주소없음.ok, 주소없음.errors[0].code], [false, 'NO_ADDRESS']);
 });
+
+// 12-16 유호님 「이것도 전부 옮겨」: 다시 쓰기의 카본은 웹 카본이 먼저 받는다(웹이 던지면 제미나이구독호출.js가 agy로 한 번 넘긴다). 진짜 웹 · agy는 부르지 않는다.
+test('기본고쳐쓰기는 카본을 웹 카본이 먼저 받게(웹먼저, 같은 스키마) 부르고, 답은 예전처럼 subject · body로 읽는다(12-16)', async (t) => {
+  const 구독 = require('../tools/lib/제미나이구독호출.js');
+  const 받은 = [];
+  t.mock.method(구독, '부르기', async (o) => { 받은.push(o); return { text: JSON.stringify({ subject: '고친 제목', body: '고친 본문' }), route: 'gemini-web', 통로: '웹' }; });
+  const v = await 첫.기본고쳐쓰기({ 앞제목: '앞 제목', 앞본문: '앞 본문', 고칠점: '더 짧게', 갈래말: '교육', 단계말: '첫 연락', 링크: 'https://synk.example.org/x', 서명: '시험 서명' });
+  assert.deepEqual(v, { subject: '고친 제목', body: '고친 본문' });
+  assert.equal(받은.length, 1);
+  const [o] = 받은;
+  assert.deepEqual([o.model, o.thinking, o.역할, o.timeoutMs, o.웹먼저], ['gemini-4-carbon', 'high', '기본', 6 * 60_000, true]);
+  assert.deepEqual(o.schema.required, ['subject', 'body'], '웹에도 같은 스키마를 넘긴다');
+  assert.match(o.prompt, /고칠 점: 더 짧게/);
+});

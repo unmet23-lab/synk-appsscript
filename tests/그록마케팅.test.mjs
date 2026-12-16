@@ -121,3 +121,17 @@ test('미제출 단계에서 무응답을 실패로 판단하지 않는다',asyn
   assert.doesNotMatch(r.brief,/중단/);
   assert.match(r.brief,/보류/);
 });
+// 12-16 유호님 「이것도 전부 옮겨」: 카본 보완 초안만 웹 카본이 먼저 받는다(웹이 던지면 제미나이구독호출.js가 agy로 한 번 넘긴다). 진짜 웹 · agy는 부르지 않는다.
+test('카본 보완 초안은 웹 카본이 먼저 받게(웹먼저 · JSON) 부르고 답은 예전처럼 drafts로 읽으며, 네온 초안은 그대로다(12-16)',async t=>{
+  const {writeDrafts,quickDrafts}=await import('../tools/그록마케팅/검토.mjs');
+  const {default:gemini}=await import('../tools/lib/제미나이구독호출.js');
+  const calls=[];
+  t.mock.method(gemini,'부르기',async o=>{calls.push(o);return {text:JSON.stringify({drafts:[{id:'a',...draft},{id:'x',...draft}]}),route:'gemini-web',통로:'웹'};});
+  const top=[{id:'a',org:'시험기관 1',route:'email'},{id:'b',org:'시험기관 2',route:'form'}];
+  assert.deepEqual(await writeDrafts(top),[{id:'a',subject:draft.subject,body:draft.body}],'입력에 없는 id와 빠진 id는 예전처럼 버린다');
+  assert.equal(calls.length,1);
+  assert.deepEqual([calls[0].model,calls[0].thinking,calls[0].역할,calls[0].timeoutMs,calls[0].웹먼저,calls[0].웹받을꼴],['gemini-4-carbon','high','기본',360000,true,'json']);
+  assert.match(calls[0].prompt,/"drafts"/);
+  await quickDrafts(top);
+  assert.deepEqual([calls[1].model,'웹먼저' in calls[1],'웹받을꼴' in calls[1]],['gemini-4-neon',false,false],'네온 초안은 건드리지 않는다');
+});

@@ -1743,6 +1743,19 @@ test('페이지 스크립트(카본 고르기) — 모드 칸에 고른 단계�
   assert.ok(!steps.some((x) => x.step === 'done'));
 });
 
+test('페이지 스크립트(새 모델 단추 12-16) — 「선택한 모델: …」 단추도 모드 단추로 보고 카본 · 가장 높은 단계까지 고르며, 그 화면에서 처음 연 메뉴 항목을 남긴다', async () => {
+  // 12-16 e 줄(unmet22)은 모드 단추 이름이 「선택한 모델: Neon」으로 바뀌어 「모드 단추가 없음」으로 멈췄다
+  const 화면 = 카본화면({ 칸: (화) => `선택한 모델: ${화.모델} ${화.단계}` });
+  const { steps, 오류 } = await 확인돌리기(화면);
+  assert.equal(오류, null, 오류 && 오류.message);
+  assert.deepEqual([화면.화.모델, 화면.화.단계], ['카본', 'Max']);
+  const 메뉴 = steps.find((x) => x.step === 'menu');
+  assert.ok(메뉴 && 메뉴.항목.some((g) => /카본/.test(g)), JSON.stringify(메뉴));
+  const 옛화면 = await 확인돌리기(카본화면());
+  assert.equal(옛화면.오류, null);
+  assert.equal(옛화면.steps.some((x) => x.step === 'menu'), false, '옛 화면은 메뉴 항목을 남기지 않는다');
+});
+
 test('페이지 스크립트(새 계정 11-12) — 「정확한 위치」 창은 위치를 주지 않는 「닫기」로만 닫고, 늦게 그려지는 모드 단추는 다시 누른다', async () => {
   const 화면 = 카본화면({ 위치창: true, 모드단추늦음: 1 });
   const { steps, 오류 } = await 확인돌리기(화면);
@@ -1983,6 +1996,8 @@ process.stdin.on('end', () => {
   }
   // 사용량 한도(12-07) — 첫 화면에서 한도 문구를 보고 보내지 않은 채 멈춘다(표시를 쓰지 않는다)
   if (process.env.FAKE_LIMIT === J.account && J.mode === '보내기') { console.error(JSON.stringify({ step: 'fail', kind: '멈춤', why: '사용량 한도 문구가 보임(가짜 — 첫 화면, 보내지 않음)' })); process.exit(1); }
+  // 모드 단추 없음(12-16) — FAKE_NOMODE=<계정 이름>이면 보내기 전에 모드 단추를 못 찾아 「실패」로 끝난다(표시를 쓰지 않는다)
+  if (process.env.FAKE_NOMODE === J.account && J.mode === '보내기') { console.error(JSON.stringify({ step: 'fail', kind: '실패', why: '모드 단추가 없음(도구 판을 열어도)', 단추들: ['Neon'] })); process.exit(1); }
   // 브라우저 권한 창(12-09) — FAKE_PERMISSION=<계정 이름>(*이면 모든 계정)이면 보내기 전에 ego가 공간을 사람에게 넘겨 「권한창」으로 끝난다(표시를 쓰지 않는다)
   if ((process.env.FAKE_PERMISSION === J.account || process.env.FAKE_PERMISSION === '*') && J.mode === '보내기') {
     console.error(JSON.stringify({ step: 'fail', kind: '권한창', 권한: 'notifications', 공간: J.space, 누름: false, why: '브라우저 권한 창(notifications)이 떠 ego가 공간 「' + J.space + '」을 사람에게 넘겼다 — 창은 누르지 않는다(보내기 전)' }));
@@ -2004,7 +2019,7 @@ process.stdin.on('end', () => {
   console.error(JSON.stringify({ step: 'done', url, chars: 300 }));
 });
 `;
-const 가짜환경 = ['FAKE_DIR', 'FAKE_LANE', 'FAKE_EGO_LANE', 'FAKE_WRONG_ACCOUNT', 'FAKE_SORRY', 'FAKE_NO_CONNECT', 'FAKE_LATE', 'FAKE_PLAIN_UNTIL', 'FAKE_WAIT_WRITE', 'FAKE_UNSENT_ONCE', 'FAKE_VANISH_OUTS', 'FAKE_GEMINI_ERROR_OUTS', 'FAKE_LIMIT', 'FAKE_PERMISSION'];
+const 가짜환경 = ['FAKE_DIR', 'FAKE_LANE', 'FAKE_EGO_LANE', 'FAKE_WRONG_ACCOUNT', 'FAKE_SORRY', 'FAKE_NO_CONNECT', 'FAKE_LATE', 'FAKE_PLAIN_UNTIL', 'FAKE_WAIT_WRITE', 'FAKE_UNSENT_ONCE', 'FAKE_VANISH_OUTS', 'FAKE_GEMINI_ERROR_OUTS', 'FAKE_LIMIT', 'FAKE_PERMISSION', 'FAKE_NOMODE'];
 const 여러줄시험 = async (fn, { 서버됨 = true, 환경 = {} } = {}) => {
   const dir = 임시();
   const 앞설정 = { ...웹.설정 };
@@ -2649,13 +2664,19 @@ test('Gemini 오류 뒤 다시 보내기(11-13 · 12-07) — 서버 오류 문�
   }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md*' } });
 });
 
-test('영상 권리 동의 창 — 작업에 유호님 허락 원문(동의허락)이 있을 때만 JOB에 실어 페이지가 「동의」를 누른다(11-15)', () => {
+test('영상 권리 동의 창 — 작업의 허락 원문(동의허락)을 JOB에 실어 페이지가 「동의」를 누른다(11-15) · 12-16부터 영상 작업은 적지 않아도 기본 허락', () => {
   const 허락 = '응, 눌러';
   const a = 웹.작업만들기({ files: ['C:\a\편.mp4'], prompt: '질문', out: 'C:\a\답.md', 동의허락: 허락 }, 'C:\a', 't');
   const b = 웹.작업만들기({ files: ['C:\a\편.mp4'], prompt: '질문', out: 'C:\a\답.md', 동의허락: '   ' }, 'C:\a', 't');
+  const c = 웹.작업만들기({ files: ['C:\a\컷.png'], prompt: '질문', out: 'C:\a\답.md', 동의허락: '   ' }, 'C:\a', 't');
   const JOB글 = (j) => JSON.parse(웹.페이지글(j, 2, '보내기', '77yuhbs').split('\n')[0].replace(/^globalThis\.JOB = /, '').replace(/;$/, ''));
   assert.equal(JOB글(a).동의허락, 허락);
-  assert.equal(JOB글(b).동의허락, undefined, '빈 허락은 허락이 아니다 — 창이 뜨면 전처럼 멈춘다');
+  assert.equal(JOB글(b).동의허락, 웹.기본영상동의허락, '영상 작업의 빈 허락은 기본 허락으로 채운다(12-16 「래퍼런스 분석만하는거니까 이것도 카본으로 보내」)');
+  assert.equal(JOB글(c).동의허락, undefined, '영상이 없는 작업에는 허락을 싣지 않는다');
+  // 12-16: 누른 횟수를 결과(와 쓰임 기록)에 「동의」로 남긴다 — 허락이 언제 쓰였는지 본다
+  const 누른출력 = ['{"step":"sent","url":"https://gemini.google.com/u/4/app/1"}', '{"step":"consent","허락":"x","t":"07:40:00.000"}', '{"step":"done","chars":12,"url":"https://gemini.google.com/u/4/app/1"}'].join('\n');
+  assert.equal(웹.결과가르기(누른출력, true).동의, 1);
+  assert.equal('동의' in 웹.결과가르기('{"step":"done","chars":3}', true), false, '안 눌렀으면 칸이 없다');
   const 글 = 웹.페이지글(a, 2, '보내기', '77yuhbs');
   assert.ok(/if \(!동의허락 \|\| 동의누름 >= 2\) return false/.test(글), '허락이 없으면 누르지 않는다');
   assert.ok(/st\.consent && await 동의누르기\(\)\) continue/.test(글), '보낸 뒤 동의 창에서도 허락이 있을 때만 누르고 잇는다');
@@ -2691,6 +2712,8 @@ test('줄 쉼(12-07) — 한도 · 서버 오류 · 사라짐 · 빈 답만 쉬�
     assert.equal(웹.쉼까닭({ 결과: 'Gemini 오류', 까닭: "Gemini가 답 대신 오류 · 거절 문구를 냈다(「I'm just a language model, so I can't help you with that.」)" }), '', '내용 거절은 계정 탓이 아니다');
     assert.equal(웹.쉼까닭({ 결과: '보냄', 사라짐: true, 까닭: '보낸 글이 화면에서 사라지고 새 채팅으로 돌아갔다' }), '사라짐');
     assert.equal(웹.쉼까닭({ 결과: '보냄', 까닭: '답 몸이 비었다 — 생각 펼침만 있다' }), '빈답');
+    assert.equal(웹.쉼까닭({ 결과: '실패', 까닭: '모드 단추가 없음(도구 판을 열어도)' }), '모드없음', '12-16 e 줄 — 모드 단추를 못 찾은 줄은 쉬고 다른 줄로');
+    assert.equal(웹.쉼까닭({ 결과: '실패', 까닭: '입력창을 못 찾음' }), '', '다른 보내기 전 실패는 줄을 쉬게 하지 않는다');
     for (const r of [{ 결과: '받음' }, { 결과: '보냄', 늦음: true, 까닭: '답이 12분 안에 안 끝남' }, { 결과: '멈춤', 까닭: '로봇 확인 화면(sorry) — 멈춤, 유호님 손' },
       { 결과: '멈춤', 까닭: '계정이 77yuhbs가 아님' }, { 결과: '안 보내짐', 까닭: '사이드바 최근 대화 15개에 없다' }, null]) assert.equal(웹.쉼까닭(r), '', JSON.stringify(r));
     const 지금 = Date.now();
@@ -2704,6 +2727,51 @@ test('줄 쉼(12-07) — 한도 · 서버 오류 · 사라짐 · 빈 답만 쉬�
     assert.equal(웹.줄쉬게('gemini-c', '한도', '한도', 't', 지금).까지, 지금 + 180 * 60_000, '더 긴 쉼으로는 늘린다');
     fs.writeFileSync(웹.쉼파일('gemini-d'), '{깨짐');
     assert.equal(웹.줄쉼('gemini-d', 지금), null, '깨진 쉼 파일은 쉼이 아니다');
+  } finally { if (앞 === undefined) delete process.env.SYNK_CHARYE_PY; else process.env.SYNK_CHARYE_PY = 앞; }
+});
+
+test('영상 동의 표시(12-16) — 표시가 있는 줄은 영상 보내기만 비켜 가고, 글 · 그림 · 읽기는 그 줄을 그대로 쓴다', () => {
+  const dir = 임시();
+  const 앞 = process.env.SYNK_CHARYE_PY;
+  process.env.SYNK_CHARYE_PY = path.join(dir, '차례.py');
+  try {
+    const 줄셋 = ['gemini-a', 'gemini-b', 'gemini-c'];
+    const 영상 = { 할일: '보내기', files: [path.join(dir, '컷.mp4')], out: path.join(dir, '영상답.md') };
+    const 그림 = { 할일: '보내기', files: [path.join(dir, '컷.png'), path.join(dir, '의뢰.txt')], out: path.join(dir, '그림답.md') };
+    assert.equal(웹.영상작업인가(영상), true);
+    assert.equal(웹.영상작업인가({ files: [path.join(dir, 'A.MOV')] }), true, '대문자 확장자도 영상');
+    assert.equal(웹.영상작업인가(그림), false);
+    assert.equal(웹.영상작업인가({}), false);
+    assert.equal(웹.영상동의막힘('gemini-c'), null);
+    assert.deepEqual(웹.쓸줄(영상, 줄셋), 줄셋, '표시가 없으면 모든 줄');
+    const 표 = 웹.영상동의막기('gemini-c', '77unmet: 보낸 뒤 영상 권리 동의 창', 't', Date.UTC(2026, 11, 16, 4, 47));
+    assert.equal(path.dirname(웹.영상동의파일('gemini-c')), dir, '표시는 공용 차례 폴더(차례.py 옆) — 다른 실행기도 본다');
+    assert.equal(웹.영상동의막힘('gemini-c').까닭, 표.까닭);
+    assert.equal(웹.영상동의막기('gemini-c', '다른 까닭', 'u').누가, 't', '이미 있으면 덮지 않는다');
+    assert.deepEqual(웹.쓸줄(영상, 줄셋), ['gemini-a', 'gemini-b'], '영상 보내기는 표시 줄을 뺀다');
+    assert.deepEqual(웹.쓸줄({ ...영상, 동의허락: '유호님 12-16 허락' }, 줄셋), 줄셋, '허락 원문을 실은 영상 작업은 동의를 누르니 표시 줄도 쓴다');
+    assert.deepEqual(웹.쓸줄({ ...영상, 동의허락: '  ' }, 줄셋), ['gemini-a', 'gemini-b'], '빈 허락은 허락이 아니다');
+    // 12-16 「래퍼런스 분석만하는거니까 이것도 카본으로 보내」 — 영상 작업은 허락을 적지 않아도 기본 허락이 붙는다
+    const 기본 = 웹.작업만들기({ files: ['컷.mp4'], prompt: 'p', out: '답.md' }, dir, '기본');
+    assert.equal(기본.동의허락, 웹.기본영상동의허락);
+    assert.match(웹.기본영상동의허락, /권리 동의 창 뜨면 동의하도록 해서 웹으로 해/);
+    assert.match(웹.기본영상동의허락, /래퍼런스 분석만하는거니까 이것도 카본으로 보내/);
+    assert.deepEqual(웹.쓸줄(기본, 줄셋), 줄셋, '기본 허락이 붙은 영상 작업은 표시 줄도 쓴다');
+    assert.equal('동의허락' in 웹.작업만들기({ files: ['컷.png'], prompt: 'p', out: '답.md' }, dir, '그림'), false, '글 · 그림 작업에는 붙이지 않는다');
+    assert.equal(웹.작업만들기({ files: ['컷.mp4'], prompt: 'p', out: '답.md', 동의허락: ' 따로 받은 허락 ' }, dir, '따로').동의허락, '따로 받은 허락');
+    assert.equal(웹.작업만들기({ files: ['컷.mp4'], prompt: 'p', out: '답.md', 동의허락: '  ' }, dir, '빈').동의허락, 웹.기본영상동의허락, '빈 허락은 기본 허락으로 채운다');
+    assert.deepEqual(웹.쓸줄(그림, 줄셋), 줄셋, '글 · 그림은 그 줄을 그대로 쓴다');
+    fs.writeFileSync(`${영상.out}.보냄.json`, JSON.stringify({ 줄: 'gemini-c' }));
+    assert.deepEqual(웹.쓸줄({ ...영상, 할일: '읽기' }, 줄셋), ['gemini-c'], '보낸 영상의 읽기는 보낸 줄에서 한다');
+    웹.영상동의막기('gemini-a', 'x', 't');
+    웹.영상동의막기('gemini-b', 'x', 't');
+    assert.deepEqual(웹.쓸줄(영상, 줄셋), 줄셋, '모든 줄에 표시가 있으면 옛길(창에서 멈춰 사람이 본다)');
+    fs.writeFileSync(웹.영상동의파일('gemini-b'), '{깨짐');
+    assert.ok(웹.영상동의막힘('gemini-b'), '깨진 표시도 표시로 본다(지우기 전까지 비켜 간다)');
+    assert.equal(웹.영상동의창인가({ 결과: '멈춤', 까닭: '보낸 뒤 영상 권리 동의 창 — 누르지 않고 멈춤(유호님 손)' }), true);
+    assert.equal(웹.영상동의창인가({ 결과: '멈춤', 까닭: '영상 권리 동의 창이 떴다 — 누르지 않고 멈춤(유호님 손)' }), true);
+    for (const r of [{ 결과: '멈춤', 까닭: '사용량 한도 문구가 보임' }, { 결과: '받음' }, { 결과: '실패', 까닭: '영상 권리 동의 창' }, null]) assert.equal(웹.영상동의창인가(r), false, JSON.stringify(r));
+    assert.equal(웹.쉼까닭({ 결과: '멈춤', 까닭: '보낸 뒤 영상 권리 동의 창 — 누르지 않고 멈춤(유호님 손)' }), '', '동의 창은 줄 쉼이 아니다(글 · 그림은 그 줄을 쓴다)');
   } finally { if (앞 === undefined) delete process.env.SYNK_CHARYE_PY; else process.env.SYNK_CHARYE_PY = 앞; }
 });
 
@@ -2765,6 +2833,22 @@ test('사용량 한도(12-07) — 첫 화면에서 한도로 보내지 않았으
     assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'a']], '고른 줄뿐이면 다시 서지 않는다');
     assert.match(찍힘.join('\n'), /멈춤: 사용량 한도 문구가 보임/);
   }, { 환경: { FAKE_LIMIT: '77yuhbs' } });
+});
+
+test('모드 단추 없음(12-16) — 보내기 전 그 줄의 모드 단추를 못 찾으면 그 줄을 두 시간 쉬게 하고 묶음을 멈추지 않고 다른 줄로 다시 서서 보낸다', async () => {
+  // 12-16 e 줄(unmet22)은 입력창 모드 단추가 「Neon ⌄」 꼴로 바뀌어 보내기 전에 두 번 실패하고 묶음째 멈췄다
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const j = 줄작업(dir, 1);
+    assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'nomode-a' }, '보내기'), 0, 찍힘.join('\n'));
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'c,b,a,d,e'], ['--줄', 'c,b,d,e']], '쉬는 a는 빼고 다시 선다');
+    assert.deepEqual(본.쓰임().map((x) => [x.줄, x.결과]), [['gemini-a', '실패'], ['gemini-c', '받음']]);
+    const 쉼 = JSON.parse(fs.readFileSync(path.join(dir, 'gemini-a.쉼'), 'utf8'));
+    assert.equal(쉼.꼴, '모드없음');
+    assert.ok(Math.abs(Number(쉼.까지) - Date.now() - 120 * 60_000) < 60_000, '두 시간');
+    assert.match(찍힘.join('\n'), /작업1: gemini-a\(77yuhbs\) 모드 단추가 없다 — 보내지 않았다\. 다른 줄\(gemini-b · gemini-c · gemini-d · gemini-e\)로 다시 선다/);
+    assert.doesNotMatch(찍힘.join('\n'), /멈춤: /);
+    assert.ok(fs.existsSync(j.out));
+  }, { 환경: { FAKE_NOMODE: '77yuhbs' } });
 });
 
 test('권한 창(12-09) — 보내기 전 권한 창이면 그 줄을 30분 쉬게 하고(끄지 않음) 묶음을 멈추지 않고 다른 줄로 다시 서서 보낸다 · 다른 줄에서도 이어 뜨면 멈춘다', async () => {
