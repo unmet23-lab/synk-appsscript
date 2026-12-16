@@ -670,3 +670,41 @@ test('원문 열기(Opus 대체 검수 F1, Fable 다시 검수 FA1): 여는 동�
   waits.shift()({ ok: true }); await flush(); await flush();
   assert.equal(host.querySelector('[data-fx-live="near"]').previousElementSibling, host.querySelector(P2).closest('.cmp-pages'));
 });
+
+test('일을 시키는 단추(공용 틀 초점 지킴, 12-17): 「지금 읽기」와 「이 때로 저장」은 일하는 동안 잠기고, 그동안 초점은 제목에 맡기되 보던 자리를 굴리지 않으며, 일이 끝나면 누른 단추로 돌아온다', async t => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { createCompetitorsView } = await import('../renderer/office-competitors-view.mjs');
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  // 초점 자리는 짧은 이름으로 견준다(제목, 단추의 동작 이름, 칸 이름)
+  const name = n => (n?.dataset?.fxHead != null ? '제목' : n?.dataset?.fxAct || n?.dataset?.fxF || n?.localName);
+  // 시험 DOM은 화면을 굴리지 않는다. 화면 코드가 굴리지 말라(preventScroll) 하지 않고 준 초점을 적는다
+  const proto = Object.getPrototypeOf(host), focus = proto.focus, rolled = [];
+  proto.focus = function (opts) { if (opts?.preventScroll !== true) rolled.push(name(this)); return focus.call(this, opts); };
+  t.after(() => { proto.focus = focus; });
+  const waits = [];
+  let view = null, room = null;
+  const scene = () => room.scene(null, { deptName: '마케팅부' });
+  const api = { featureSnapshot: () => Promise.resolve(SNAP()), featureAction: (f, d, action) => (['read', 'schedule'].includes(action) ? new Promise(r => waits.push(r)) : Promise.resolve({ ok: true })) };
+  room = createCompetitorsRoom({ api, changed: () => view?.render(scene()), makeId: () => '11111111-2222-4333-8444-555555555555', setTimer: () => 0, clearTimer: () => {} });
+  view = createCompetitorsView(host, p => room.handle(p), document);
+  room.open('dmkt'); await flush();
+  const q = s => host.querySelector(s), at = () => name(document.activeElement), READ = '[data-fx-act="cmp-read"]', SAVE = '[data-fx-act="cmp-schedule-save"]';
+  // 위 줄의 「지금 읽기」
+  q(READ).focus(); rolled.length = 0; q(READ).click(); await flush();
+  assert.equal(waits.length, 1, '읽기를 맡겼다');
+  assert.equal(q(READ).disabled, true, '맡기는 동안 단추가 잠긴다');
+  assert.equal(at(), '제목', '잠긴 동안 초점은 화면 밖으로 빠지지 않고 제목에 맡긴다');
+  waits.shift()({ ok: true }); await flush(); await flush();
+  assert.equal(q(READ).disabled, false);
+  assert.equal(at(), 'cmp-read', '맡긴 뒤 누른 단추로 돌아온다');
+  // 설정 맨 아래의 「이 때로 저장」
+  q('[data-fx-act="cmp-settings"]').click(); await flush();
+  q(SAVE).focus(); rolled.length = 0; q(SAVE).click(); await flush();
+  assert.equal(waits.length, 1, '주기 저장을 보냈다');
+  assert.equal(q(SAVE).disabled, true);
+  assert.equal(at(), '제목');
+  waits.shift()({ ok: true }); await flush(); await flush();
+  assert.equal(at(), 'cmp-schedule-save', '저장이 끝나면 누른 단추로 돌아온다');
+  assert.deepEqual(rolled, [], '맡기고 돌려놓는 동안 한 번도 보던 자리를 굴리지 않는다');
+});

@@ -405,3 +405,70 @@ test('출처 페이지 열기(Opus 대체 검수 F1, Fable 다시 검수 FA1 · 
   assert.equal([...host.querySelectorAll('[data-fx-live]')].filter(p => !p.hidden).length, 1);
   assert.equal(document.activeElement, host.querySelector(sel), '답이 온 뒤에도 누른 단추에 초점이 남는다');
 });
+
+test('일을 시키는 단추(공용 틀 초점 지킴, 12-17): 「지금 조사」는 조사하는 동안 화면에서 빠지고 그동안 초점은 제목에 맡기되 보던 자리를 굴리지 않으며, 조사가 끝나 다시 서면 그 단추로 돌아온다', async t => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { createMarketDemandView } = await import('../renderer/office-market-demand-view.mjs');
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  // 초점 자리는 짧은 이름으로 견주고, 화면 코드가 굴리지 말라(preventScroll) 하지 않고 준 초점을 적는다
+  const name = n => (n?.dataset?.fxHead != null ? '제목' : n?.dataset?.fxAct || n?.dataset?.fxF || n?.localName);
+  const proto = Object.getPrototypeOf(host), focus = proto.focus, rolled = [];
+  proto.focus = function (opts) { if (opts?.preventScroll !== true) rolled.push(name(this)); return focus.call(this, opts); };
+  t.after(() => { proto.focus = focus; });
+  const waits = [];
+  let view = null, room = null;
+  const scene = () => room.scene(null, {});
+  const api = { featureSnapshot: () => Promise.resolve(SNAP()), featureAction: (f, d, action) => (action === 'run' ? new Promise(r => waits.push(r)) : Promise.resolve({ ok: true })) };
+  room = createMarketDemandRoom({ api, changed: () => view?.render(scene()), setTimer: () => 0, clearTimer: () => {} });
+  view = createMarketDemandView(host, p => room.handle(p), document);
+  room.open('dplan'); await flush();
+  const RUN = '[data-fx-act="mkt-run"]', at = () => name(document.activeElement);
+  const run = host.querySelector(RUN);
+  assert.equal(run?.disabled, false, '조사할 수 있다');
+  run.focus(); rolled.length = 0; run.click(); await flush();
+  assert.equal(waits.length, 1, '조사를 맡겼다');
+  assert.equal(scene().stage, 'run');
+  assert.equal(host.querySelector(RUN), null, '조사하는 동안 단추가 화면에서 빠진다');
+  assert.equal(at(), '제목', '그동안 초점은 화면 밖으로 빠지지 않고 제목에 맡긴다');
+  waits.shift()({ ok: true, rows: 4 }); await flush(); await flush();
+  assert.equal(scene().stage, 'result');
+  assert.equal(at(), 'mkt-run', '조사가 끝나 다시 선 단추로 돌아온다');
+  assert.deepEqual(rolled, [], '맡기고 돌려놓는 동안 한 번도 보던 자리를 굴리지 않는다');
+  // 끝났다는 글은 맨 위가 아니라 누른 단추 바로 아래 한 자리에만 보인다. 맨 위에 서면 그 한 줄만큼 단추가 밀린다
+  const shown = [...host.querySelectorAll('[data-fx-live]')].filter(p => !p.hidden);
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].dataset.fxLive, 'near');
+  assert.equal(shown[0].textContent, '조사를 마쳤습니다. 자료 4줄을 모았습니다.');
+  assert.equal(shown[0].previousElementSibling?.querySelector(RUN) != null, true, '「지금 조사」 줄 바로 다음이다');
+});
+
+test('일을 시키는 단추(12-17): 손상 화면의 「손상 기록 두고 다시 조사」가 실패하면 그 까닭은 누른 단추 바로 아래에만 서고, 초점도 그 단추로 돌아온다', async () => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { createMarketDemandView } = await import('../renderer/office-market-demand-view.mjs');
+  const { marketCodeSay } = await import('../renderer/office-market-demand-model.mjs');
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  const name = n => (n?.dataset?.fxHead != null ? '제목' : n?.dataset?.fxAct || n?.localName);
+  const waits = [];
+  let view = null, room = null;
+  const api = { featureSnapshot: () => Promise.resolve(SNAP({ broken: true, latest: null, countries: ['한국'] })),
+    featureAction: (f, d, action) => (action === 'run' ? new Promise(r => waits.push(r)) : Promise.resolve({ ok: true })) };
+  room = createMarketDemandRoom({ api, changed: () => view?.render(room.scene(null, {})), setTimer: () => 0, clearTimer: () => {} });
+  view = createMarketDemandView(host, p => room.handle(p), document);
+  room.open('dplan'); await flush();
+  assert.equal(room.scene(null, {}).stage, 'broken');
+  const REC = '[data-fx-act="mkt-run-recover"]', b = host.querySelector(REC);
+  assert.equal(b?.disabled, false, '다시 조사할 수 있다');
+  b.focus(); b.click(); await flush();
+  assert.equal(waits.length, 1, '조사를 맡겼다');
+  assert.equal(name(document.activeElement), '제목', '조사하는 동안 초점은 제목에 맡긴다');
+  waits.shift()({ ok: false, code: 'QA_FAIL' }); await flush(); await flush();
+  assert.equal(room.scene(null, {}).stage, 'broken', '실패해 손상 화면이 그대로다');
+  assert.equal(name(document.activeElement), 'mkt-run-recover', '누른 단추로 돌아온다');
+  const shown = [...host.querySelectorAll('[data-fx-live]')].filter(p => !p.hidden);
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].dataset.fxLive, 'near');
+  assert.equal(shown[0].textContent, marketCodeSay('QA_FAIL'));
+  assert.equal(shown[0].previousElementSibling?.querySelector(REC) != null, true, '다시 조사 단추 줄 바로 다음이다');
+});

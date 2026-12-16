@@ -60,7 +60,8 @@ export function createMarketDemandRoom({ api = null, changed = () => {}, hidden 
   const picked = () => st.picked || marketPicked(st.snap?.countries);
   const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-  async function run(recoverCorrupt) {
+  // near: 누른 단추(지금 조사 또는 손상 기록 두고 다시 조사). 나라 저장 실패와 끝났다는 글을 그 단추 바로 아래에 둔다
+  async function run(recoverCorrupt, near = 'mkt-run') {
     if (st.busy || st.running) { st.live = '앞의 일을 하는 중입니다.'; changed(); return; }
     const codes = picked();
     if (!codes.length) { st.live = marketCodeSay('COUNTRIES_REQUIRED'); changed(); return; }
@@ -70,12 +71,13 @@ export function createMarketDemandRoom({ api = null, changed = () => {}, hidden 
     try {
       // 고른 나라가 저장된 것과 다르면 먼저 저장한다(조사 범위는 본체의 list.json이 정한다)
       if (!same(codes, marketPicked(st.snap?.countries))) {
-        const saved = await act('set-countries', { countries: marketNames(codes) });
+        const saved = await act('set-countries', { countries: marketNames(codes) }, '', near);
         if (!saved || saved.ok === false) return;
         // 저장하는 사이에 손님이 나라를 더 바꿨으면 그 고름을 둔다
         if (st.picked && same(st.picked, codes)) st.picked = null;
       }
-      await act('run', recoverCorrupt ? { recoverCorrupt: true } : {}, r => `조사를 마쳤습니다. 자료 ${r.rows ?? 0}줄을 모았습니다.`);
+      // 끝났다는 글(실패면 그 까닭)은 누른 단추 바로 아래에 둔다. 맨 위에 서면 그 한 줄만큼 단추가 밀려 보던 자리가 흔들린다(12-17)
+      await act('run', recoverCorrupt ? { recoverCorrupt: true } : {}, r => `조사를 마쳤습니다. 자료 ${r.rows ?? 0}줄을 모았습니다.`, near);
     } finally {
       if (my === gen) { st.running = false; changed(); }
     }
@@ -130,7 +132,7 @@ export function createMarketDemandRoom({ api = null, changed = () => {}, hidden 
         case 'mkt-run': await run(marketStage(st.snap) === 'broken'); return true;
         // 손상 복구: 「새로 시작」은 손상 기록을 옮겨 두고 비운다. 「두고 다시 조사」는 손상 기록 옆에 새 조사를 쓴다
         case 'mkt-recover': await act('recover', {}, r => (r.recovered ? '손상된 기록을 옮겨 두었습니다. 새로 조사할 수 있습니다.' : '옮길 손상 기록이 없었습니다.')); return true;
-        case 'mkt-run-recover': await run(true); return true;
+        case 'mkt-run-recover': await run(true, 'mkt-run-recover'); return true;
         case 'mkt-open': { const o = new Set(st.open); if (o.has(arg)) o.delete(arg); else o.add(arg); st.open = o; changed(); return true; }
         // 출처 페이지 열기: 조사 회차 · 나라 · 지표 번호와 산식의 몇째 원문인지만 보낸다. 주소는 본체가 저장된 조사에서 다시 꺼내
         // 세계은행 지표 페이지일 때만 기본 브라우저로 연다(notice-link.cjs)

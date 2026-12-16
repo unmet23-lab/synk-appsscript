@@ -566,3 +566,107 @@ test('원문 열기(Opus 대체 검수 F1, Fable 다시 검수 FA1): 여는 동�
     assert.equal(document.activeElement, host.querySelector('[data-oss-act="oss-open"]'), '답이 온 뒤에도 누른 단추에 초점이 남는다');
   } finally { if (hadCss) globalThis.CSS = oldCss; else delete globalThis.CSS; }
 });
+
+test('일을 시키는 단추(공용 틀과 같은 초점 지킴, 12-17): 「저장만」은 저장하는 동안 잠기고, 그동안 초점은 제목에 맡기되 보던 자리를 굴리지 않으며, 저장이 끝나면 누른 단추로 돌아온다', async t => {
+  // 실제 창(Chromium)에는 CSS.escape가 있다. 다시 지을 때 초점 자리를 찾는 데 쓰므로 이 시험 안에서만 같은 꼴을 두고 되돌린다
+  const hadCss = Object.hasOwn(globalThis, 'CSS'), oldCss = globalThis.CSS;
+  globalThis.CSS = { escape: v => String(v).replace(/["\\]/g, '\\$&') };
+  t.after(() => { if (hadCss) globalThis.CSS = oldCss; else delete globalThis.CSS; });
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { createOssView } = await import('../renderer/office-oss-view.mjs');
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  // 초점 자리는 짧은 이름으로 견주고, 화면 코드가 굴리지 말라(preventScroll) 하지 않고 준 초점을 적는다
+  const name = n => (n?.dataset?.ossHead != null ? '제목' : n?.dataset?.ossAct || n?.dataset?.ossF || n?.localName);
+  const proto = Object.getPrototypeOf(host), focus = proto.focus, rolled = [];
+  proto.focus = function (opts) { if (opts?.preventScroll !== true) rolled.push(name(this)); return focus.call(this, opts); };
+  t.after(() => { proto.focus = focus; });
+  const waits = [];
+  let view = null, room = null;
+  const scene = () => room.scene(null, { deptName: '개발부' });
+  const api = { featureSnapshot: async () => JSON.parse(JSON.stringify(snapWith({ read: null }))),
+    featureAction: (f, d, action) => (action === 'about-save' ? new Promise(r => waits.push(r)) : Promise.resolve({ ok: true })) };
+  room = createOssRoom({ api, changed: () => view?.render(scene()), setTimer: () => 0, clearTimer: () => {} });
+  view = createOssView(host, p => room.handle(p), document);
+  room.open('dev01'); await tick(); await tick();
+  const q = s => host.querySelector(s), at = () => name(document.activeElement), SAVE = '[data-oss-act="oss-about-save"]';
+  assert.equal(scene().stage, 'start');
+  q(SAVE).focus(); rolled.length = 0; q(SAVE).click(); await tick();
+  assert.equal(waits.length, 1, '우리 일을 저장하라고 보냈다');
+  assert.equal(q(SAVE).disabled, true, '저장하는 동안 단추가 잠긴다');
+  assert.equal(at(), '제목', '잠긴 동안 초점은 화면 밖으로 빠지지 않고 제목에 맡긴다');
+  waits.shift()({ ok: true }); await tick(); await tick();
+  assert.equal(q(SAVE).disabled, false);
+  assert.equal(at(), 'oss-about-save', '저장이 끝나면 누른 단추로 돌아온다');
+  assert.deepEqual(rolled, [], '맡기고 돌려놓는 동안 한 번도 보던 자리를 굴리지 않는다');
+});
+
+test('일을 시키는 단추(맡기기 칸, 12-17): 칸 안의 「맡기기」가 잠긴 동안 초점은 inert인 뒤 화면이 아니라 칸의 제목에 맡기고, 실패해 풀리면 그 단추로, 맡겨서 칸이 닫히면 고른 줄로 간다', async t => {
+  const hadCss = Object.hasOwn(globalThis, 'CSS'), oldCss = globalThis.CSS;
+  globalThis.CSS = { escape: v => String(v).replace(/["\\]/g, '\\$&') };
+  t.after(() => { if (hadCss) globalThis.CSS = oldCss; else delete globalThis.CSS; });
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { createOssView } = await import('../renderer/office-oss-view.mjs');
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  const name = n => (n?.dataset?.ossHead != null ? '제목' : n?.dataset?.ossAct || n?.dataset?.ossF || (n?.id ? '#' + n.id : n?.localName));
+  const proto = Object.getPrototypeOf(host), focus = proto.focus, rolled = [];
+  proto.focus = function (opts) { if (opts?.preventScroll !== true) rolled.push(name(this)); return focus.call(this, opts); };
+  t.after(() => { proto.focus = focus; });
+  const waits = [];
+  let view = null, room = null;
+  const scene = () => room.scene(null, { deptName: '개발부' });
+  const api = { featureSnapshot: async () => JSON.parse(JSON.stringify(snapWith())),
+    featureAction: (f, d, action) => (action === 'plan' ? new Promise(r => waits.push(r)) : Promise.resolve({ ok: true })) };
+  room = createOssRoom({ api, changed: () => view?.render(scene()), setTimer: () => 0, clearTimer: () => {} });
+  view = createOssView(host, p => room.handle(p), document);
+  room.open('dev01'); await tick(); await tick();
+  const q = s => host.querySelector(s), at = () => name(document.activeElement);
+  const OPEN = '[data-oss-act="oss-plan-open"][data-oss-arg="gh:a/one"]', SEND = '[data-oss-act="oss-plan-send"]';
+  q(OPEN).focus(); q(OPEN).click(); await tick();
+  assert.ok(q('.oss-dlg'), '맡기기 칸이 열렸다');
+  q(SEND).focus(); rolled.length = 0; q(SEND).click(); await tick();
+  assert.equal(waits.length, 1, '계획을 맡기라고 보냈다');
+  assert.equal(q(SEND).disabled, true, '맡기는 동안 단추가 잠긴다');
+  assert.equal(at(), '#oss-dlg-h', '뒤 화면은 inert이니 칸의 제목에 맡긴다. 초점이 화면 밖으로 빠지지 않는다');
+  waits.shift()({ ok: false }); await tick(); await tick();
+  assert.ok(q('.oss-dlg'), '실패하면 칸이 그대로다');
+  assert.equal(at(), 'oss-plan-send', '실패해 풀리면 누른 단추로 돌아온다');
+  assert.deepEqual(rolled, [], '맡기고 돌려놓는 동안 굴리지 않는다');
+  q(SEND).click(); await tick();
+  assert.equal(at(), '#oss-dlg-h');
+  waits.shift()({ ok: true }); await tick(); await tick();
+  assert.equal(q('.oss-dlg'), null, '맡기면 칸이 닫힌다');
+  assert.equal(q(OPEN), null, '맡긴 카드에는 맡기기 단추가 없다');
+  assert.equal(at(), 'oss-pick', '칸이 닫히면 원래 짜임대로 고른 줄로 간다(그 카드의 맡기기 단추가 없을 때)');
+  // 고른 줄이 보던 자리 밖(위)에 있어도 칸이 닫히며 그 줄로 화면을 굴리지 않는다(카본 A3)
+  assert.deepEqual(rolled, [], '맡겨서 칸이 닫힐 때도 보던 자리를 굴리지 않는다');
+});
+
+test('계획서 글로 되돌리기(Fable F4, 카본 A1): 실제 창처럼 CSS.escape가 있어도, 누르면 사라지는 그 단추 대신 되돌린 칸으로 초점이 가고 화면을 굴리지 않는다', async t => {
+  const hadCss = Object.hasOwn(globalThis, 'CSS'), oldCss = globalThis.CSS;
+  globalThis.CSS = { escape: v => String(v).replace(/["\\]/g, '\\$&') };
+  t.after(() => { if (hadCss) globalThis.CSS = oldCss; else delete globalThis.CSS; });
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { createOssView } = await import('../renderer/office-oss-view.mjs');
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  const name = n => (n?.dataset?.ossHead != null ? '제목' : n?.dataset?.ossAct || n?.dataset?.ossF || n?.localName);
+  const proto = Object.getPrototypeOf(host), focus = proto.focus, rolled = [];
+  proto.focus = function (opts) { if (opts?.preventScroll !== true) rolled.push(name(this)); return focus.call(this, opts); };
+  t.after(() => { proto.focus = focus; });
+  // 손님이 「무슨 일을 하시나요」 칸을 고쳐 두어 계획서 글과 다르다. 그 칸 아래에 「계획서 글로 되돌리기」가 선다
+  const api = fakeApi(startSnap(planOk(), { ...PLAN_ABOUT, work: '꽃 배달을 합니다' }, { work: true, make: false, tools: false }));
+  let view = null;
+  const room = createOssRoom({ api, changed: () => view?.render(room.scene(null, { deptName: '개발부' })), setTimer: () => 0, clearTimer: () => {} });
+  view = createOssView(host, p => room.handle(p), document);
+  room.open('dev01'); await tick(); await tick();
+  const BACK = '[data-oss-act="oss-from-plan"][data-oss-arg="work"]', WORK = '[data-oss-f="about-work"]';
+  assert.ok(host.querySelector(BACK), '고친 칸 아래에 되돌리기 단추가 선다');
+  host.querySelector(BACK).focus(); rolled.length = 0;
+  host.querySelector(BACK).click(); await tick();
+  assert.equal(host.querySelector(WORK).value, PLAN_ABOUT.work, '칸이 계획서 글로 돌아갔다');
+  assert.equal(host.querySelector(BACK), null, '되돌린 칸에는 되돌리기 단추가 없다');
+  assert.equal(name(document.activeElement), 'about-work', '초점은 맨 위 문장이 아니라 되돌린 칸이다');
+  assert.deepEqual(rolled, [], '굴리지 않는다');
+});

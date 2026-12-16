@@ -43,7 +43,9 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
   const body = el('div', 'oss'), liveEl = el('p', 'oss-live sr');
   body.tabIndex = -1;
   liveEl.setAttribute('role', 'status'); liveEl.setAttribute('aria-live', 'polite');
-  let lastSig = '', cur = null;
+  // held: 누른 단추가 일하는 동안 잠기거나(disabled) 화면에서 빠져 초점을 받지 못해 다른 자리에 초점을 맡겨 둔 동안의
+  // { key: 그 단추의 열쇠, at: 맡긴 자리, top: 누를 때의 화면 높이 }
+  let lastSig = '', cur = null, held = null;
 
   const fieldValue = n => (n.type === 'checkbox' ? (n.checked ? 'on' : '') : n.value);
   const fields = () => { const f = {}; host.querySelectorAll('[data-fx-f]').forEach(n => { f[n.dataset.fxF] = fieldValue(n); }); return f; };
@@ -78,10 +80,40 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
     const at = spots.find(p => p.dataset.fxLive === 'near') || spots[spots.length - 1];
     spots.forEach(p => { const t = p === at ? text || '' : ''; if (p.textContent !== t) p.textContent = t; p.hidden = !t; });
   }
+  /* 초점을 준다. 화면을 굴리지 않아 보던 자리가 그대로다. 받았으면 참 */
+  const put = n => { n?.focus({ preventScroll: true }); return !!n && doc.activeElement === n; };
+  /* 요소의 화면 높이. 그리지 않는 시험 DOM처럼 잴 수 없으면 null */
+  const topOf = n => { const t = n?.getBoundingClientRect?.().top; return Number.isFinite(t) ? t : null; };
+  /* 다시 지은 단추가 보던 높이(top)에서 벗어났으면 그 단추를 품은 스크롤 칸을 그만큼 굴려 제자리에 둔다. 몸통을 통째로 다시 지어
+     브라우저의 스크롤 고정이 듣지 않으니 여기서 한다. 위에 줄이 새로 서거나(참고 사이트 넣기) 일하는 동안 줄었다 다시 길어져도(지금 조사)
+     누른 단추가 보던 자리에 남는다. 대화 칸(aria-modal)은 화면에 붙박여 뒤 화면을 굴려도 소용이 없으니 건드리지 않는다 */
+  const keep = (n, top) => {
+    const now = topOf(n);
+    if (now == null || top == null || Math.abs(now - top) < 1 || n.closest('[aria-modal="true"]')) return;
+    for (let p = n.parentElement; p; p = p.parentElement) {
+      const y = doc.defaultView?.getComputedStyle?.(p)?.overflowY;
+      if ((y === 'auto' || y === 'scroll') && p.scrollHeight > p.clientHeight) { p.scrollTop += now - top; return; }
+    }
+  };
+  /* 초점을 맡길 자리. 대화 칸(aria-modal)이 열려 있으면 뒤 화면은 잠기므로 그 칸의 제목에, 아니면 지금 줄이나 화면 제목에 맡긴다.
+     잠긴 단추를 기다리는 동안에는 Enter로 눌리는 지금 줄을 건너뛴다 */
+  const park = (skipCurrent = false) => [host.querySelector('[aria-modal="true"]')?.querySelector('h1,h2,h3,h4,h5,h6'),
+    skipCurrent ? null : host.querySelector('[data-fx-current="true"]'), host.querySelector('[data-fx-head]')].find(put) || null;
+  /* 다시 지은 뒤 초점을 그 열쇠의 자리로 돌려놓고, 그 자리를 보던 높이(top)에 둔다. 그 단추가 초점을 받지 못하면 다른 자리에 맡긴다.
+     일하는 동안(그 단추가 잠겼거나 장면이 일하는 중, busy)에는 Enter로 눌리는 지금 줄을 건너뛰어 제목에 맡기고 열쇠와 높이를 기억해 둔다.
+     손님이 그사이 초점을 옮기지 않았으면 그 단추가 풀리거나 다시 서는 그리기에서 그 단추로, 보던 높이로 돌아간다.
+     일이 끝났는데 그 단추가 없으면 돌아올 단추가 아니니 지금 줄이나 제목에 맡기고 잊는다. 한참 뒤 같은 단추가 다시 서도 초점과 화면을 끌어오지 않는다 */
+  function restore(key, top, busy) {
+    const n = host.querySelector(key);
+    keep(n, top);
+    if (put(n)) return;
+    const wait = busy || !!n?.disabled, at = park(wait);
+    if (at && wait) held = { key, at, top };
+  }
   /* build(sc): 몸통 안을 짓는 함수. sc.fieldSeq가 바뀌면 칸의 글을 지키지 않는다(보낸 뒤 비우기 등).
      sc.clear({ seq, names })의 seq가 바뀌면 그 이름의 칸만 비우고 나머지 칸에 쓰던 글은 지킨다 */
   function render(sc, build, cls) {
-    if (!sc) { cur = null; lastSig = ''; host.hidden = true; host.replaceChildren(); liveEl.textContent = ''; return; }
+    if (!sc) { cur = null; lastSig = ''; held = null; host.hidden = true; host.replaceChildren(); liveEl.textContent = ''; return; }
     host.hidden = false;
     const { live, ...rest } = sc, sig = JSON.stringify(rest);
     const keepFields = cur && cur.fieldSeq === sc.fieldSeq;
@@ -89,7 +121,12 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
     cur = sc;
     if (liveEl.textContent !== (live || '')) liveEl.textContent = live || '';
     if (sig === lastSig && body.parentNode === host) { showLive(live); return; }
-    const wasIn = !!doc.activeElement && host.contains(doc.activeElement), focusKey = wasIn ? keyOf(doc.activeElement) : null;
+    const active = doc.activeElement, wasIn = !!active && host.contains(active);
+    // 맡겨 둔 자리에 초점이 그대로면 손님이 그사이 옮기지 않은 것이다. 누른 단추를 계속 기다린다. 그 단추가 잠긴 채 화면에 있으면
+    // 지금 높이를(그사이 손님이 칸을 굴렸으면 굴린 만큼), 화면에서 빠져 있으면 마지막으로 본 높이를 지킨다
+    const waiting = held && wasIn && active === held.at ? held : null;
+    const focusKey = waiting?.key || (wasIn ? keyOf(active) : null), focusTop = waiting ? (topOf(host.querySelector(waiting.key)) ?? waiting.top) : focusKey ? topOf(active) : null;
+    held = null;
     const kept = keepFields ? fields() : {};
     lastSig = sig;
     body.className = 'oss ' + cls;
@@ -103,14 +140,18 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
       else if (n.value !== v) n.value = v;
     }
     showLive(live);
-    if (focusKey) host.querySelector(focusKey)?.focus();
-    if (sc.focusCurrent) host.querySelector('[data-fx-current="true"]')?.focus();
-    if (wasIn && !host.contains(doc.activeElement)) (host.querySelector('[data-fx-current="true"]') || host.querySelector('[data-fx-head]'))?.focus();
+    if (focusKey) restore(focusKey, focusTop, working(sc));
+    // 화면이 일부러 다음 줄로 옮기는 자리는 그 줄이 보이게 옮긴다. 기다리던 단추로는 돌아가지 않는다
+    if (sc.focusCurrent) { held = null; host.querySelector('[data-fx-current="true"]')?.focus(); }
+    if (wasIn && !host.contains(doc.activeElement)) park();
   }
   return { el, btn, num, jelly, say, top, link, mini, liveSpot, render, focusHead: () => host.querySelector('[data-fx-head]')?.focus() };
 }
 
 const cssEscape = v => (globalThis.CSS?.escape ? globalThis.CSS.escape(v) : String(v).replace(/["\\]/g, '\\$&'));
+/* 장면이 일하는 중인가. 방들은 일하는 동안 busy(하는 일의 이름)를 싣고, 길게 도는 일은 running이나 단계 run으로도 알린다
+   (시장 수요의 「지금 조사」는 누르는 즉시 단계 run이 되고, 저장과 조사 사이에는 busy가 잠깐 빈다) */
+const working = sc => !!(sc?.busy || sc?.running || sc?.stage === 'run');
 
 /* 방들이 함께 쓰는 부름: 본체가 던지거나 거부해도 실패 답 하나로 받는다 */
 export function safeCall(api, name, ...a) {

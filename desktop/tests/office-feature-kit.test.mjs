@@ -1,0 +1,320 @@
+// 사무실 기능 화면이 함께 쓰는 그리기 도구(renderer/office-feature-kit.mjs)의 초점 지킴. DOM은 작은 시험 DOM(fixtures/mini-dom.mjs)이다.
+// 일을 시키는 단추(저장, 조사 시작)는 일하는 동안 잠긴다. 잠긴 단추는 초점을 받지 못해, 다시 그릴 때 초점이 맨 위 제목으로 가며 화면이 맨 위로 튀고
+// 일이 끝나도 누른 단추로 돌아오지 않던 흠(12-17)을 막는다. 시험 DOM은 화면을 굴리지 않으니, 화면 코드가 초점을 줄 때 굴리지 말라(preventScroll)고 했는지로 본다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createMiniWindow } from './fixtures/mini-dom.mjs';
+import { createFeatureKit } from '../renderer/office-feature-kit.mjs';
+
+/* 초점 자리를 짧은 이름으로: 단추는 「동작:값」, 칸은 「칸:이름」, 제목은 「제목」, 대화 칸의 제목은 「칸 제목」 */
+const who = n => (!n?.dataset ? String(n) : n.dataset.fxHead != null ? '제목' : n.dataset.fxF ? '칸:' + n.dataset.fxF : n.dataset.fxAct ? n.dataset.fxAct + ':' + (n.dataset.fxArg || '') : n.localName === 'h3' ? '칸 제목' : n.localName);
+
+/* 틀 하나를 띄운다. 장면: rows(목록 줄), cur(지금 줄), busy(저장이 잠김), running(일하는 동안 저장 단추를 그리지 않음), gone(저장 단추가 없음), then(제목 둘째 줄),
+   stage(run이면 조사하는 중. 그리는 모양은 바꾸지 않고 틀이 일하는 중으로만 읽는다),
+   modal(대화 칸: busy면 「보내기」가 잠김, note는 칸 글). 대화 칸이 열리면 커뮤니티 방처럼 틀이 그린 뒤 칸 밖의 형제를 inert로 잠근다 */
+function kit(t) {
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  const sent = [], K = createFeatureKit(host, p => sent.push(p), document);
+  const { el, btn, say, liveSpot } = K;
+  const build = sc => {
+    const nav = el('nav', 'oss-list');
+    for (const k of sc.rows || []) { const b = btn(k, 'pick', k, 'oss-item'); b.dataset.fxCurrent = String(k === sc.cur); nav.append(b); }
+    const note = el('input', 'fx-in'); note.dataset.fxF = 'note';
+    const parts = [say(['경쟁사', sc.then || '']), liveSpot(), nav, note];
+    if (sc.running) parts.push(el('p', 'fx-wait', '하는 중입니다.'));
+    else if (!sc.gone) parts.push(btn('저장', 'save', '', 'oss-ghost', !!sc.busy));
+    if (sc.modal) {
+      const m = el('div', 'fx-modal'), h = el('h3', '', '신고하기');
+      m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); h.tabIndex = -1;
+      m.append(h, el('p', '', sc.modal.note || ''), btn('보내기', 'send', '', 'oss-pill', !!sc.modal.busy), btn('닫기', 'close'));
+      parts.push(m);
+    }
+    return parts;
+  };
+  // 화면 코드가 초점을 줄 때 굴리지 말라고 했는지 적는다. 시험이 직접 준 초점은 적기 전에 비운다
+  const proto = Object.getPrototypeOf(host), focus = proto.focus, calls = [];
+  proto.focus = function (opts) { calls.push({ at: who(this), calm: opts?.preventScroll === true }); return focus.call(this, opts); };
+  t.after(() => { proto.focus = focus; });
+  const draw = sc => {
+    K.render(sc, build, 'fx');
+    for (const n of host.firstElementChild?.children || []) n.inert = !!sc?.modal && !n.matches('[aria-modal="true"]');
+  };
+  return { host, calls, q: s => host.querySelector(s), draw,
+    press(sel) { host.querySelector(sel).focus(); calls.length = 0; },
+    focus(sel) { host.querySelector(sel).focus(); calls.length = 0; },
+    // 굴린 초점(preventScroll 없이 준 초점)의 자리들
+    rolled: () => calls.filter(c => !c.calm).map(c => c.at),
+    get at() { return who(document.activeElement); } };
+}
+const SAVE = '[data-fx-act="save"]', ROW = k => `[data-fx-act="pick"][data-fx-arg="${k}"]`;
+
+test('잠긴 단추: 누른 단추가 일하는 동안 잠기면 초점은 화면 안 제목에 맡기되 화면을 굴리지 않고, 일이 끝나 풀리는 그리기에서 그 단추로 돌아온다', t => {
+  const k = kit(t);
+  k.draw({ rows: [] });
+  k.press(SAVE);
+  k.draw({ rows: [], busy: 'save' });
+  assert.equal(k.q(SAVE).disabled, true, '일하는 동안 저장 단추가 잠긴다');
+  assert.equal(k.at, '제목', '초점은 화면 밖으로 빠지지 않고 제목에 맡긴다(J, K 같은 글쇠가 계속 듣는다)');
+  // 진행 글만 바뀌는 그리기가 거듭 와도 계속 기다린다
+  k.draw({ rows: [], busy: 'save', then: '1/3' });
+  k.draw({ rows: [], busy: 'save', then: '2/3' });
+  assert.equal(k.at, '제목');
+  k.draw({ rows: [], then: '저장했습니다.' });
+  assert.equal(k.at, 'save:', '일이 끝나면 누른 단추로 돌아온다');
+  assert.ok(k.calls.length >= 2, '맡기고 돌려놓는 초점을 주었다');
+  assert.deepEqual(k.rolled(), [], '맡기고 돌려놓는 동안 한 번도 화면을 굴리지 않는다');
+});
+
+test('잠긴 단추: 목록이 있는 화면에서도 잠긴 동안은 Enter로 눌리는 지금 줄이 아니라 제목에 맡긴다', t => {
+  const k = kit(t);
+  k.draw({ rows: ['a', 'b'], cur: 'b' });
+  k.press(SAVE);
+  k.draw({ rows: ['a', 'b'], cur: 'b', busy: 'save' });
+  assert.equal(k.at, '제목', '잠긴 동안 제목에 맡긴다');
+  k.draw({ rows: ['a', 'b'], cur: 'b' });
+  assert.equal(k.at, 'save:');
+  assert.deepEqual(k.rolled(), []);
+});
+
+test('잠긴 단추: 그사이 손님이 다른 칸으로 초점을 옮겼으면 일이 끝나도 그 칸에 둔다', t => {
+  const k = kit(t);
+  k.draw({ rows: [] });
+  k.press(SAVE);
+  k.draw({ rows: [], busy: 'save' });
+  k.focus('[data-fx-f="note"]');
+  k.draw({ rows: [], busy: 'save', then: '1/3' });
+  assert.equal(k.at, '칸:note', '잠긴 동안 옮긴 칸에 그대로 둔다');
+  k.draw({ rows: [] });
+  assert.equal(k.at, '칸:note', '일이 끝나도 손님이 옮긴 칸에 둔다');
+  assert.deepEqual(k.rolled(), []);
+});
+
+test('잠긴 단추: 일하는 동안 그리지 않은 단추도 일이 끝나 다시 서면 그 단추로 돌아온다', t => {
+  const k = kit(t);
+  k.draw({ rows: [] });
+  k.press(SAVE);
+  k.draw({ rows: [], running: true });
+  assert.equal(k.q(SAVE), null);
+  assert.equal(k.at, '제목', '단추가 없는 동안은 제목에 맡긴다');
+  k.draw({ rows: [], running: true, then: '2/3' });
+  k.draw({ rows: [] });
+  assert.equal(k.at, 'save:', '다시 선 단추로 돌아온다');
+  assert.deepEqual(k.rolled(), [], '굴리지 않는다');
+});
+
+test('잠긴 단추: 단추가 끝내 사라지면 지금 줄에 맡기고 화면을 굴리지 않는다', t => {
+  const k = kit(t);
+  k.draw({ rows: ['a', 'b'], cur: 'b' });
+  k.press(SAVE);
+  k.draw({ rows: ['a', 'b'], cur: 'b', gone: true });
+  assert.equal(k.at, 'pick:b', '지금 줄에 맡긴다');
+  assert.deepEqual(k.rolled(), [], '굴리지 않는다');
+});
+
+test('잠긴 단추: 단추가 끝내 사라지고 목록도 없으면 제목에 맡기고 화면을 굴리지 않는다', t => {
+  const k = kit(t);
+  k.draw({ rows: [] });
+  k.press(SAVE);
+  k.draw({ rows: [], gone: true });
+  assert.equal(k.at, '제목', '목록이 없으면 제목에 맡긴다');
+  assert.deepEqual(k.rolled(), [], '굴리지 않는다');
+});
+
+test('잠긴 단추: 일이 끝났는데 누른 단추가 없으면 기다리지 않는다. 한참 뒤 같은 단추가 다시 서도 맡긴 자리의 초점을 끌어오지 않는다(카본 A2)', t => {
+  const k = kit(t);
+  k.draw({ rows: ['a', 'b'], cur: 'b' });
+  k.press(SAVE);
+  k.draw({ rows: ['a', 'b'], cur: 'b', busy: 'save' });
+  assert.equal(k.at, '제목');
+  // 일이 끝났고 이 단계에는 저장 단추가 없다
+  k.draw({ rows: ['a', 'b'], cur: 'b', gone: true });
+  assert.equal(k.at, 'pick:b', '일이 끝나 단추가 없으면 지금 줄에 맡긴다');
+  // 새로 읽은 판에서 같은 단추가 다시 선다. 손님은 그사이 초점을 옮기지 않았다
+  k.draw({ rows: ['a', 'b'], cur: 'b', then: '새로 읽었습니다.' });
+  assert.equal(k.at, 'pick:b', '다시 선 단추로 초점을 끌어오지 않는다');
+  assert.deepEqual(k.rolled(), []);
+});
+
+test('잠긴 단추: 일하는 동안 단추가 화면에서 빠져도 Enter로 눌리는 지금 줄이 아니라 제목에 맡긴다(카본 A2)', t => {
+  const k = kit(t);
+  k.draw({ rows: ['a', 'b'], cur: 'b' });
+  k.press(SAVE);
+  k.draw({ rows: ['a', 'b'], cur: 'b', running: true });
+  assert.equal(k.q(SAVE), null);
+  assert.equal(k.at, '제목', '일하는 동안은 지금 줄을 건너뛴다');
+  k.draw({ rows: ['a', 'b'], cur: 'b' });
+  assert.equal(k.at, 'save:', '일이 끝나 다시 선 단추로 돌아온다');
+  assert.deepEqual(k.rolled(), []);
+});
+
+test('잠긴 단추: 시장 수요의 「지금 조사」처럼 busy 없이 조사 단계(run)만 알리는 동안에도 단추를 기다린다', t => {
+  const k = kit(t);
+  k.draw({ rows: ['a', 'b'], cur: 'b' });
+  k.press(SAVE);
+  // 누르는 즉시 조사 단계가 되고, 저장과 조사 사이나 조사를 마친 뒤 기록을 다시 읽는 동안에는 busy가 비는 그리기도 온다
+  k.draw({ rows: ['a', 'b'], cur: 'b', gone: true, stage: 'run' });
+  assert.equal(k.at, '제목');
+  k.draw({ rows: ['a', 'b'], cur: 'b', gone: true, stage: 'run', busy: 'run' });
+  k.draw({ rows: ['a', 'b'], cur: 'b', gone: true, stage: 'run', then: '정리하는 중입니다.' });
+  assert.equal(k.at, '제목', '조사 단계인 동안 계속 기다린다');
+  k.draw({ rows: ['a', 'b'], cur: 'b', stage: 'result' });
+  assert.equal(k.at, 'save:', '조사가 끝나 다시 선 단추로 돌아온다');
+  assert.deepEqual(k.rolled(), []);
+});
+
+test('잠긴 단추: 화면이 일부러 다음 줄로 옮기는 자리(focusCurrent)는 그 줄이 보이게 옮기고, 기다리던 단추로 돌아가지 않는다', t => {
+  const k = kit(t);
+  k.draw({ rows: ['a', 'b'], cur: 'a' });
+  k.press(SAVE);
+  k.draw({ rows: ['a', 'b'], cur: 'a', busy: 'save' });
+  assert.equal(k.at, '제목');
+  k.calls.length = 0;
+  k.draw({ rows: ['a', 'b'], cur: 'b', busy: 'save', focusCurrent: true });
+  assert.equal(k.at, 'pick:b', '옮긴 줄에 초점이 간다');
+  assert.deepEqual(k.rolled(), ['pick:b'], '옮긴 줄은 화면에 보이게 굴린다');
+  k.draw({ rows: ['a', 'b'], cur: 'b' });
+  assert.equal(k.at, 'pick:b', '일이 끝나도 옮긴 줄에 둔다');
+});
+
+test('잠긴 단추: 화면을 닫았다 다시 열면 앞에서 기다리던 단추를 잊는다', t => {
+  const k = kit(t);
+  k.draw({ rows: [] });
+  k.press(SAVE);
+  k.draw({ rows: [], busy: 'save' });
+  k.draw(null);
+  k.draw({ rows: [], then: '다시 열었습니다.' });
+  assert.notEqual(k.at, 'save:', '다시 연 화면에서 저장 단추로 초점을 옮기지 않는다');
+});
+
+test('대화 칸: 칸 안의 단추가 잠긴 동안 초점은 잠긴 뒤 화면이 아니라 그 칸의 제목에 맡기고, 실패해 풀리면 그 단추로 돌아온다', t => {
+  const k = kit(t);
+  k.draw({ rows: ['a', 'b'], cur: 'a', modal: {} });
+  k.press('[data-fx-act="send"]');
+  k.draw({ rows: ['a', 'b'], cur: 'a', modal: { busy: true } });
+  assert.equal(k.at, '칸 제목', '뒤 화면은 잠겨 있으니 칸의 제목에 맡긴다. 초점이 칸 밖으로 빠지지 않는다');
+  k.draw({ rows: ['a', 'b'], cur: 'a', modal: { note: '보내지 못했습니다.' } });
+  assert.equal(k.at, 'send:', '실패해 풀리면 누른 단추로 돌아온다');
+  assert.deepEqual(k.rolled(), [], '굴리지 않는다');
+});
+
+test('대화 칸: 일이 끝나 칸이 닫히면 지금 줄에 맡기고 화면을 굴리지 않는다', t => {
+  const k = kit(t);
+  k.draw({ rows: ['a', 'b'], cur: 'a', modal: {} });
+  k.press('[data-fx-act="send"]');
+  k.draw({ rows: ['a', 'b'], cur: 'a', modal: { busy: true } });
+  k.draw({ rows: ['a', 'b'], cur: 'a' });
+  assert.equal(k.at, 'pick:a', '칸이 닫히면 지금 줄에 맡긴다');
+  assert.deepEqual(k.rolled(), [], '굴리지 않는다');
+});
+
+test('대화 칸: 칸의 제목에 초점이 있을 때 다시 그려도 초점이 칸 밖으로 빠지지 않는다', t => {
+  const k = kit(t);
+  k.draw({ rows: ['a', 'b'], cur: 'a', modal: {} });
+  k.focus('.fx-modal h3');
+  k.draw({ rows: ['a', 'b'], cur: 'a', modal: { note: '사유를 골랐습니다.' } });
+  assert.equal(k.at, '칸 제목', '다시 지은 칸의 제목에 둔다');
+  assert.deepEqual(k.rolled(), [], '굴리지 않는다');
+});
+
+/* 보던 높이: 시험 DOM은 배치를 하지 않으니, 줄마다 내용 안 높이(data-y)를 주고 화면 높이 = data-y - 칸의 스크롤 자리로 흉내 낸다.
+   칸(host)만 스크롤 칸(overflow-y: auto, 내용 3000 · 보이는 600)이다. 장면: rows(위의 줄), gone(넣기 단추 없음), busy(넣기가 잠김), stage(run이면 조사하는 중),
+   modal(넣기를 대화 칸 안에) */
+function laidOut(t) {
+  const { window, document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  Object.defineProperty(host, 'scrollHeight', { value: 3000, configurable: true });
+  Object.defineProperty(host, 'clientHeight', { value: 600, configurable: true });
+  window.getComputedStyle = n => ({ overflowY: n === host ? 'auto' : 'visible' });
+  const proto = Object.getPrototypeOf(host), rect = proto.getBoundingClientRect;
+  proto.getBoundingClientRect = function () { const top = Number(this.dataset?.y ?? 0) - host.scrollTop; return { x: 0, y: top, left: 0, top, right: 0, bottom: top, width: 0, height: 0 }; };
+  t.after(() => { proto.getBoundingClientRect = rect; });
+  const K = createFeatureKit(host, () => {}, document);
+  const build = sc => {
+    const parts = [K.say(['참고 사이트', ''])];
+    sc.rows.forEach((r, i) => { const p = K.el('p', '', r); p.dataset.y = String(100 + i * 56); parts.push(p); });
+    if (!sc.gone) {
+      const b = K.btn('넣기', 'add', '', 'oss-ghost', !!sc.busy); b.dataset.y = String(100 + sc.rows.length * 56);
+      if (sc.modal) { const m = K.el('div', 'fx-modal'); m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.append(b); parts.push(m); } else parts.push(b);
+    }
+    return parts;
+  };
+  const ADD = '[data-fx-act="add"]';
+  return { host, draw: sc => K.render(sc, build, 'fx'), press: () => host.querySelector(ADD).focus(), top: () => host.querySelector(ADD).getBoundingClientRect().top,
+    get focused() { return document.activeElement === host.querySelector(ADD); } };
+}
+const ROWS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+
+test('보던 높이: 일이 끝나 위에 줄이 새로 서도 누른 단추는 보던 높이에 남는다(칸을 그만큼 굴린다)', t => {
+  const k = laidOut(t);
+  k.draw({ rows: ROWS });
+  k.host.scrollTop = 300;
+  k.press();
+  const seen = k.top();
+  k.draw({ rows: ROWS, busy: true });
+  assert.equal(k.top(), seen, '잠긴 동안 그대로다');
+  k.draw({ rows: [...ROWS, '새 사이트'] });
+  assert.equal(k.focused, true, '일이 끝나면 그 단추로 돌아온다');
+  assert.equal(k.top(), seen, '위에 줄이 하나 늘어도 단추는 보던 높이다');
+  assert.equal(k.host.scrollTop, 356, '늘어난 줄 높이(56)만큼 칸을 굴렸다');
+});
+
+test('보던 높이: 일하는 동안 단추가 빠졌다가 다시 서면 누를 때의 높이로 돌아온다', t => {
+  const k = laidOut(t);
+  k.draw({ rows: ROWS });
+  k.host.scrollTop = 300;
+  k.press();
+  const seen = k.top();
+  k.draw({ rows: ['조사 중'], gone: true, stage: 'run' });
+  k.draw({ rows: [...ROWS, '결과 1', '결과 2'] });
+  assert.equal(k.focused, true);
+  assert.equal(k.top(), seen, '누를 때의 높이로 돌아온다');
+});
+
+test('보던 높이: 일하는 동안 손님이 칸을 굴렸으면 일이 끝나도 누를 때의 높이로 되감지 않고 굴린 자리를 지킨다', t => {
+  const k = laidOut(t);
+  k.draw({ rows: ROWS });
+  k.host.scrollTop = 300;
+  k.press();
+  k.draw({ rows: ROWS, busy: true });
+  k.host.scrollTop = 500;
+  const seen = k.top();
+  k.draw({ rows: [...ROWS, '새 사이트'] });
+  assert.equal(k.focused, true, '일이 끝나면 그 단추로 돌아온다');
+  assert.equal(k.top(), seen, '손님이 굴려 둔 자리에서 단추가 그대로다');
+  assert.equal(k.host.scrollTop, 556, '굴린 자리(500)에 늘어난 줄 높이(56)만 더했다');
+});
+
+test('보던 높이: 일이 끝났는데 단추가 없으면 잊는다. 한참 뒤 같은 단추가 다시 서도 칸을 누를 때의 높이로 되감지 않는다(카본 A2)', t => {
+  const k = laidOut(t);
+  k.draw({ rows: ROWS });
+  k.host.scrollTop = 300;
+  k.press();
+  k.draw({ rows: ROWS, busy: true });
+  // 일이 끝났고 단추는 없다. 손님은 초점을 그대로 둔 채 휠로 맨 위까지 굴렸다
+  k.draw({ rows: ROWS, gone: true });
+  k.host.scrollTop = 0;
+  k.draw({ rows: [...ROWS, '새 사이트'] });
+  assert.equal(k.focused, false, '다시 선 단추로 초점을 끌어오지 않는다');
+  assert.equal(k.host.scrollTop, 0, '손님이 굴린 자리 그대로다');
+});
+
+test('보던 높이: 대화 칸 안의 단추는 칸이 화면에 붙박여 있으니 뒤 칸을 굴리지 않는다', t => {
+  const k = laidOut(t);
+  k.draw({ rows: ROWS, modal: true });
+  k.host.scrollTop = 300;
+  k.press();
+  k.draw({ rows: [...ROWS, '실패 안내'], modal: true });
+  assert.equal(k.focused, true);
+  assert.equal(k.host.scrollTop, 300, '뒤 칸의 스크롤 자리는 그대로다');
+});
+
+test('잠기지 않는 단추: 누른 뒤 다시 그려도 그 단추에 초점이 남고, 돌려놓을 때 화면을 굴리지 않는다', t => {
+  const k = kit(t);
+  k.draw({ rows: ['a', 'b'], cur: 'a' });
+  k.press(ROW('b'));
+  k.draw({ rows: ['a', 'b'], cur: 'b' });
+  assert.equal(k.at, 'pick:b');
+  assert.ok(k.calls.length >= 1, '다시 지은 단추에 초점을 돌려놓았다');
+  assert.deepEqual(k.rolled(), [], '굴리지 않는다');
+});

@@ -1025,3 +1025,33 @@ test('참고 사이트 열기(Fable 다시 검수 FA1): 여는 중에 다른 사
   releases.shift()({ ok: true }); await again;
   assert.deepEqual([h.scene().live, h.scene().liveAt], ['참고 사이트를 브라우저에서 열었습니다.', OWN2]);
 });
+
+test('일을 시키는 단추(공용 틀 초점 지킴, 12-17): 「참고 사이트 넣기」는 넣는 동안 잠기고, 그동안 초점은 제목에 맡기되 보던 자리를 굴리지 않으며, 다 넣으면 누른 단추로 돌아온다', async t => {
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  // 초점 자리는 짧은 이름으로 견주고, 화면 코드가 굴리지 말라(preventScroll) 하지 않고 준 초점을 적는다
+  const name = n => (n?.dataset?.fxHead != null ? '제목' : n?.dataset?.fxAct || n?.dataset?.fxF || n?.localName);
+  const proto = Object.getPrototypeOf(host), focus = proto.focus, rolled = [];
+  proto.focus = function (opts) { if (opts?.preventScroll !== true) rolled.push(name(this)); return focus.call(this, opts); };
+  t.after(() => { proto.focus = focus; });
+  const waits = [];
+  let snap = SNAP(), view = null, room = null;
+  const scene = () => room.scene(null, { deptName: '개발부' });
+  const api = { featureSnapshot: () => Promise.resolve(snap), submitTask: () => Promise.resolve({ ok: true }),
+    featureAction: (f, d, action) => (action === 'source-add' ? new Promise(r => waits.push(r)) : Promise.resolve({ ok: true })) };
+  room = createHomepageRoom({ api, changed: () => view?.render(scene()), departments: () => DEPTS, makeId: () => 'id', setTimer: () => 0, clearTimer: () => {} });
+  view = createHomepageView(host, p => room.handle(p), document);
+  room.open('dev001'); await flush(); await flush();
+  const q = s => host.querySelector(s), at = () => name(document.activeElement), ADD = '[data-fx-act="hp-source-add"]';
+  q('[data-fx-f="hp-url"]').value = 'https://linear.app';
+  q(ADD).focus(); rolled.length = 0; q(ADD).click(); await flush();
+  assert.equal(waits.length, 1, '참고 사이트를 넣으라고 보냈다');
+  assert.equal(q(ADD).disabled, true, '넣는 동안 단추가 잠긴다');
+  assert.equal(at(), '제목', '잠긴 동안 초점은 화면 밖으로 빠지지 않고 제목에 맡긴다');
+  snap = SNAP({ list: { referenceIds: [TA, TB, OWN], sources: [{ id: OWN, url: 'https://linear.app/', label: 'linear.app' }] } });
+  waits.shift()({ ok: true, selected: true }); await flush(); await flush();
+  assert.equal(q(ADD).disabled, false);
+  assert.equal(q('[data-fx-f="hp-url"]').value, '', '넣은 주소 칸을 비운다');
+  assert.equal(at(), 'hp-source-add', '다 넣으면 누른 단추로 돌아온다');
+  assert.deepEqual(rolled, [], '맡기고 돌려놓는 동안 한 번도 보던 자리를 굴리지 않는다');
+});

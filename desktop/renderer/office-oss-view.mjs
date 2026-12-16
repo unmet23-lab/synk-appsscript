@@ -35,7 +35,9 @@ export function createOssView(host, send, doc = host.ownerDocument) {
   /* 안내와 거절 말을 보이는 자리. 읽어 주기는 liveEl이 하고 이 자리는 눈으로만 본다(Fable F1) */
   const liveSpot = (near = false) => { const p = el('p', 'oss-tell'); p.dataset.ossLive = near ? 'near' : ''; p.setAttribute('aria-hidden', 'true'); p.hidden = true; return p; };
   liveEl.setAttribute('role', 'status'); liveEl.setAttribute('aria-live', 'polite');
-  let cur = null, lastSig = '', focusCurrent = false;
+  // held: 누른 단추가 일하는 동안 잠기거나(disabled) 화면에서 빠져 초점을 받지 못해 다른 자리에 초점을 맡겨 둔 동안의
+  // { key: 그 단추의 열쇠, at: 맡긴 자리, top: 누를 때의 화면 높이 }
+  let cur = null, lastSig = '', focusCurrent = false, held = null;
   // 화면 글의 부서 이름. 이름을 바꾼 부서도 이 화면을 쓴다(Fable 최종 F1, oss-used-screen)
   const deptOf = sc => sc?.deptName || '이 부서';
 
@@ -265,7 +267,8 @@ export function createOssView(host, send, doc = host.ownerDocument) {
   function dialog(sc) {
     const back = el('div', 'oss-sheet'), d = el('div', 'oss-dlg');
     d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'oss-dlg-h');
-    const h = el('h3', '', `${sc.dialog.name} 계획 맡기기`); h.id = 'oss-dlg-h';
+    // 제목은 「맡기기」가 일하는 동안 잠겨 있을 때 초점을 맡아 두는 자리다. 뒤 화면은 inert라 초점이 칸 밖으로 빠지지 않는다
+    const h = el('h3', '', `${sc.dialog.name} 계획 맡기기`); h.id = 'oss-dlg-h'; h.tabIndex = -1;
     const lab = el('label', '', '우리 일 어디에 쓸지'); lab.htmlFor = 'oss-dlg-where';
     const t = area('plan-where', sc.dialog.where, '우리 일 어디에 쓸지', 200, 3); t.id = 'oss-dlg-where';
     const row = el('div', 'oss-row end');
@@ -277,15 +280,18 @@ export function createOssView(host, send, doc = host.ownerDocument) {
   }
 
   function render(sc) {
-    if (!sc) { cur = null; lastSig = ''; host.hidden = true; host.replaceChildren(); liveEl.textContent = ''; return; }
+    if (!sc) { cur = null; lastSig = ''; held = null; host.hidden = true; host.replaceChildren(); liveEl.textContent = ''; return; }
     host.hidden = false;
     const { live, ...rest } = sc, sig = JSON.stringify(rest);
     cur = sc;
     if (liveEl.textContent !== (live || '')) liveEl.textContent = live || '';
     if (sig === lastSig && body.parentNode === host) { showLive(live); return; }
-    const wasIn = !!doc.activeElement && host.contains(doc.activeElement);
-    const hadDialog = !!host.querySelector('.oss-dlg'), focusKey = wasIn ? keyOf(doc.activeElement) : null;
-    // 「계획서 글로 되돌리기」는 누르면 사라지므로 초점을 되돌린 칸으로 옮긴다(Fable F4)
+    const active = doc.activeElement, wasIn = !!active && host.contains(active);
+    // 맡겨 둔 자리에 초점이 그대로면 손님이 그사이 옮기지 않은 것이다. 누른 단추를 계속 기다린다. 그 단추가 잠긴 채 화면에 있으면
+    // 지금 높이를(그사이 손님이 칸을 굴렸으면 굴린 만큼), 화면에서 빠져 있으면 마지막으로 본 높이를 지킨다
+    const hadDialog = !!host.querySelector('.oss-dlg'), waiting = held && wasIn && active === held.at ? held : null;
+    const focusKey = waiting?.key || (wasIn ? keyOf(active) : null), focusTop = waiting ? (topOf(host.querySelector(waiting.key)) ?? waiting.top) : focusKey ? topOf(active) : null;
+    held = null;
     const backTo = wasIn && doc.activeElement?.dataset?.ossAct === 'oss-from-plan' ? doc.activeElement.dataset.ossArg : '';
     lastSig = sig;
     body.replaceChildren(top(sc), say(sc.say));
@@ -300,17 +306,51 @@ export function createOssView(host, send, doc = host.ownerDocument) {
     if (sc.dialog) { for (const n of body.children) n.inert = true; body.append(dialog(sc)); }
     if (body.parentNode !== host || liveEl.parentNode !== host) host.replaceChildren(body, liveEl);
     showLive(live);
+    // 「계획서 글로 되돌리기」는 누르면 사라지므로 초점을 되돌린 칸으로 옮긴다(Fable F4). 맡길 자리를 찾기 전에 본다(카본 A1)
+    const backField = /^(?:work|make|tools)$/.test(backTo) && !(focusKey && host.querySelector(focusKey)) ? host.querySelector(`[data-oss-f="about-${backTo}"]`) : null;
     // 초점: 맡기기 칸이 막 열렸으면 그 칸, 아니면 누른 단추와 같은 자리
     if (sc.dialog && !hadDialog) host.querySelector('#oss-dlg-where')?.focus();
-    // 맡기기 칸이 닫히면 카드의 맡기기 단추로, 그 단추가 없으면 고른 줄로 돌아간다. 초점이 화면 밖으로 빠지면 J K P X가 듣지 않는다
-    else if (hadDialog && !sc.dialog) (sc.card && host.querySelector(`[data-oss-act="oss-plan-open"][data-oss-arg="${CSS.escape(sc.card.id)}"]`) || host.querySelector('.oss-item[aria-current="true"]'))?.focus();
+    // 맡기기 칸이 닫히면 카드의 맡기기 단추로, 그 단추가 없으면 고른 줄로 돌아간다. 초점이 화면 밖으로 빠지면 J K P X가 듣지 않는다.
+    // 그 줄이 보던 자리 밖이어도 화면을 굴리지 않는다(카본 A3)
+    else if (hadDialog && !sc.dialog) put(sc.card && host.querySelector(`[data-oss-act="oss-plan-open"][data-oss-arg="${CSS.escape(sc.card.id)}"]`) || host.querySelector('.oss-item[aria-current="true"]'));
     else if (focusCurrent) host.querySelector('.oss-item[aria-current="true"]')?.focus();
-    else if (focusKey) host.querySelector(focusKey)?.focus();
-    if (/^(?:work|make|tools)$/.test(backTo) && !host.contains(doc.activeElement)) host.querySelector(`[data-oss-f="about-${backTo}"]`)?.focus();
-    // 초점이 있던 자리가 사라졌으면 고른 줄, 없으면 맨 위 문장으로. 키는 이 화면 안에서만 듣는다
-    if (wasIn && !host.contains(doc.activeElement)) (host.querySelector('.oss-item[aria-current="true"]') || host.querySelector('[data-oss-head]'))?.focus();
+    else if (backField) put(backField);
+    else if (focusKey) restore(focusKey, focusTop, working(sc));
+    // 초점이 있던 자리가 사라졌으면 맡기기 칸의 제목, 고른 줄, 맨 위 문장 차례로. 키는 이 화면 안에서만 듣는다
+    if (wasIn && !host.contains(doc.activeElement)) park();
     focusCurrent = false;
   }
+  /* 초점을 준다. 화면을 굴리지 않아 보던 자리가 그대로다. 받았으면 참 */
+  const put = n => { n?.focus({ preventScroll: true }); return !!n && doc.activeElement === n; };
+  /* 초점을 맡길 자리. 맡기기 칸이 열려 있으면 뒤 화면은 inert이므로 그 칸의 제목에, 아니면 고른 줄이나 맨 위 문장에 맡긴다.
+     잠긴 단추를 기다리는 동안에는 Enter로 눌리는 고른 줄을 건너뛴다 */
+  const park = (skipItem = false) => [host.querySelector('#oss-dlg-h'), skipItem ? null : host.querySelector('.oss-item[aria-current="true"]'),
+    host.querySelector('[data-oss-head]')].find(put) || null;
+  /* 요소의 화면 높이. 그리지 않는 시험 DOM처럼 잴 수 없으면 null */
+  const topOf = n => { const t = n?.getBoundingClientRect?.().top; return Number.isFinite(t) ? t : null; };
+  /* 다시 지은 단추가 보던 높이(top)에서 벗어났으면 그 단추를 품은 스크롤 칸을 그만큼 굴려 제자리에 둔다(공용 틀 office-feature-kit.mjs와 같다).
+     맡기기 칸(aria-modal)은 화면에 붙박여 뒤 화면을 굴려도 소용이 없으니 건드리지 않는다 */
+  const keep = (n, top) => {
+    const now = topOf(n);
+    if (now == null || top == null || Math.abs(now - top) < 1 || n.closest('[aria-modal="true"]')) return;
+    for (let p = n.parentElement; p; p = p.parentElement) {
+      const y = doc.defaultView?.getComputedStyle?.(p)?.overflowY;
+      if ((y === 'auto' || y === 'scroll') && p.scrollHeight > p.clientHeight) { p.scrollTop += now - top; return; }
+    }
+  };
+  /* 다시 지은 뒤 초점을 그 열쇠의 자리로 돌려놓고, 그 자리를 보던 높이(top)에 둔다(공용 틀과 같다). 그 단추가 초점을 받지 못하면 다른 자리에 맡긴다.
+     일하는 동안(그 단추가 잠겼거나 장면이 일하는 중, busy)에는 Enter로 눌리는 고른 줄을 건너뛰어 제목에 맡기고 열쇠와 높이를 기억해 둔다.
+     손님이 그사이 초점을 옮기지 않았으면 그 단추가 풀리거나 다시 서는 그리기에서 그 단추로, 보던 높이로 돌아간다.
+     일이 끝났는데 그 단추가 없으면 돌아올 단추가 아니니 고른 줄이나 제목에 맡기고 잊는다. 한참 뒤 같은 단추가 다시 서도 초점과 화면을 끌어오지 않는다 */
+  function restore(key, top, busy) {
+    const n = host.querySelector(key);
+    keep(n, top);
+    if (put(n)) return;
+    const wait = busy || !!n?.disabled, at = park(wait);
+    if (at && wait) held = { key, at, top };
+  }
+  /* 장면이 일하는 중인가. 하는 일의 이름(busy)이나 조사 단계(run)로 알린다 */
+  const working = sc => !!(sc?.busy || sc?.running || sc?.stage === 'run');
   // 보이는 자리는 하나에만 쓴다. 원문을 연 카드의 자리(near)가 있으면 그곳, 아니면 맨 나중 것(맡기기 칸이 열려 있으면 칸 안, 아니면 화면의 자리)이다
   function showLive(text) {
     const spots = [...host.querySelectorAll('[data-oss-live]')];

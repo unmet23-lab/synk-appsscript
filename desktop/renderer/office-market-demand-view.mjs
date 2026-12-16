@@ -39,6 +39,8 @@ export function createMarketDemandView(host, send, doc = host.ownerDocument) {
     if (broken) { box.append(el('p', 'oss-note', '다시 조사할 나라를 고르세요. 저장된 나라가 없어도 여기서 고를 수 있습니다.')); return box; }
     box.append(el('p', 'oss-note', '고른 나라는 조사할 때 저장합니다. 유료나 로그인이 필요한 페이지는 읽지 않고 미확인으로 남깁니다.'));
     const row = el('div', 'oss-row'); row.append(btn('지금 조사', 'mkt-run', '', 'oss-pill', !sc.canRun)); box.append(row);
+    // 조사가 끝났다는 글은 누른 단추 바로 아래에 둔다(방의 liveAt). 맨 위 글자리에 서면 단추가 한 줄 밀린다. 손상 화면의 다시 조사도 같다(build)
+    if (sc.liveAt === 'mkt-run') box.append(liveSpot(true));
     return box;
   }
   let gapsReady = false, busy = false, nearAt = '';
@@ -109,7 +111,7 @@ export function createMarketDemandView(host, send, doc = host.ownerDocument) {
     if (sc.stage === 'loading' || sc.stage === 'error') return parts;
     if (sc.stage === 'run') { const p = el('p', 'fx-wait fx-breath', '나라마다 시장 규모와 성장률, 수요를 차례로 읽고 있습니다.'); return [...parts, p]; }
     // 손상 화면에서도 나라 고르기를 열어 둔다. 저장된 나라가 없어도 새로 시작하거나 다시 조사할 수 있다(R2B2-P2-1)
-    if (sc.stage === 'broken') return [...parts, broken(sc), ...(sc.ready ? [] : [el('p', 'fx-wait mkt-ready', '숫자를 가져올 공개 통계 연결을 준비하고 있습니다. 새로 시작은 지금도 할 수 있습니다.')]), planBanner(sc), picker(sc, { broken: true })];
+    if (sc.stage === 'broken') return [...parts, broken(sc), sc.liveAt === 'mkt-run-recover' ? liveSpot(true) : null, ...(sc.ready ? [] : [el('p', 'fx-wait mkt-ready', '숫자를 가져올 공개 통계 연결을 준비하고 있습니다. 새로 시작은 지금도 할 수 있습니다.')]), planBanner(sc), picker(sc, { broken: true })];
     const grid = el('div', 'mkt-layout');
     const side = el('div', 'oss-side'); side.append(planBanner(sc), picker(sc));
     grid.append(sc.stage === 'result' ? results(sc) : el('div', 'mkt-results fx-empty', '조사하면 나라별로 원문 숫자와 추정을 나누어 여기에 둡니다.'), side);
