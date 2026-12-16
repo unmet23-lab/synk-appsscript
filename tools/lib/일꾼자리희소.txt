@@ -209,6 +209,8 @@
 # tests/*.test.js 밖의 시험(루트 .mjs · .cjs, 회사 묶음 *.test.mjs)이 읽는 미디어. 041e389e 실측에서 빠져 일꾼에서만 거짓 실패가 났다.
 # 회사 PULSE 앱 그림(model-scene-*, sheet-dodam-01~10 등)은 pulse-first-load · pulse-model-scene-* · pulse-pixel-cap-scale이 연다(약 52MB).
 /docs/마케팅/온라인마케팅지도/engagement/company/public/**
+# 옛 목소리 보관함 시험(tests/pulse-app-voice-archive.test.mjs)은 공개 폴더 밖 보관함의 M03 mp3 셋을 바이트로 확인한다(약 224KB). 12-16 mp3 제외에 걸려 일꾼에서만 거짓 실패가 났다.
+/docs/마케팅/온라인마케팅지도/engagement/company/archive/casting-voice-20261103/**
 # 맞춤도구 화면별 rules.test.js가 ../assets 그림의 존재를 확인한다(약 4MB).
 /docs/마케팅/맞춤도구/assets/**
 # 브랜드킷 정밀 SVG 두 장은 회사 자료함(creator-sources.mjs)과 그 시험이 원본으로 읽는다.
