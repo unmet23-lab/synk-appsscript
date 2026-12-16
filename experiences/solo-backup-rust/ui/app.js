@@ -982,6 +982,7 @@ function armDraftTimer() {
   }, DRAFT_MS);
 }
 function vaultLeave(id) {
+  syncAiVt();
   clearCodes();
   if (id === screen) return;
   if (vt.aiConsent || vt.aiErr) vt = { ...vt, aiConsent: null, aiErr: null };
@@ -1225,9 +1226,14 @@ function inAiFixture() {
   return Boolean(fixture);
 }
 
+let aiReqSeq = 0;
+
 function aiErrKo(code) {
   if (code === 'AI_WORK_CHANGED') return 'AI 작업 구성이 바뀌어 설정을 적용하지 못했습니다. 내용을 다시 확인한 뒤 동의해 주세요.';
   if (code === 'AI_WORK_FULL') return '일반 작업 폴더가 30개일 때는 AI 작업 백업을 켤 수 없습니다. 일반 작업 폴더를 29개 이하로 줄이면 켤 수 있습니다.';
+  if (code === 'JOB_BUSY' || code === 'RUN_ACTIVE' || code === 'BUSY') return '다른 백업이나 복구 작업이 진행 중입니다. 작업이 끝난 뒤 다시 시도해 주세요.';
+  if (code === 'POINT_NOT_FOUND' || code === 'POINT_DELETED' || code === 'SNAPSHOT_NOT_FOUND' || code === 'NOT_FOUND') return '선택한 완료 시점을 찾을 수 없거나 보관 기간이 지나 삭제되어 복구를 중단했습니다.';
+  if (code === 'INVALID_TOKEN' || code === 'TOKEN_EXPIRED' || code === 'AI_RESUME_CHANGED' || code === 'RESUME_STALE' || code === '복구한 자료를 다시 확인해 주세요.') return '미리보기 정보가 바뀌었거나 만료되었습니다. 다시 미리보기를 실행해 주세요.';
   return '요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
 }
 
@@ -1239,7 +1245,7 @@ function aiFail(msg) {
 
 function aiAsk() {
   const s = aiCurState();
-  if (!s || s.mode === 'restore' || !s.aiWork) return true;
+  if (!s || s.mode === 'restore' || !s.aiWork || vt.running || s.job) return true;
   const scope = s.aiWork.scope;
   if (!scope) {
     aiFail('동의 대상을 아직 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
@@ -1252,7 +1258,7 @@ function aiAsk() {
 
 async function aiSet(nextEnabled) {
   const s = aiCurState();
-  if (!s || s.mode === 'restore' || !s.aiWork) return;
+  if (!s || s.mode === 'restore' || !s.aiWork || vt.running || s.job) return;
   if (inAiFixture(s)) {
     aiFail('미리 보기 화면에서는 실제 설정을 바꾸거나 백업을 보내지 않습니다.');
     return;
@@ -1282,7 +1288,7 @@ async function aiSet(nextEnabled) {
 
 async function aiBackupNow() {
   const s = aiCurState();
-  if (!s || s.mode === 'restore' || !s.aiWork) return;
+  if (!s || s.mode === 'restore' || !s.aiWork || vt.running || s.job) return;
   if (inAiFixture(s)) {
     aiFail('미리 보기 화면에서는 실제 설정을 바꾸거나 백업을 보내지 않습니다.');
     return;
@@ -1304,8 +1310,261 @@ async function aiBackupNow() {
   go('home');
 }
 
+function syncAiVt(s = aiCurState()) {
+  const ai = s?.aiWork;
+  const ctx = typeof ai?.context === 'string' && ai.context ? ai.context : null;
+  const readyId = ctx && typeof ai?.ready?.id === 'string' && ai.ready.id ? ai.ready.id : null;
+  let next = vt;
+  let changed = false;
+  if (next.aiConsent && next.aiConsent !== ai?.scope) {
+    next = { ...next, aiConsent: null };
+  }
+  if (next.aiCtx !== undefined && next.aiCtx !== ctx) {
+    changed = true;
+    next = { ...next, aiConsent: null, aiErr: null, aiResume: null, aiApplied: null, aiHistory: null };
+  }
+  if (next.aiResume && (next.aiResume.context !== ctx || next.aiResume.readyId !== readyId)) {
+    changed = true;
+    next = { ...next, aiResume: null };
+  }
+  if (next.aiApplied && (next.aiApplied.context !== ctx || (readyId && next.aiApplied.readyId !== readyId))) {
+    changed = true;
+    next = { ...next, aiApplied: null };
+  }
+  if (next.aiHistory) {
+    if (next.aiHistory.context !== ctx) {
+      changed = true;
+      next = { ...next, aiHistory: null };
+    } else if (next.aiHistory.selected && next.aiHistory.readyId !== readyId) {
+      changed = true;
+      next = { ...next, aiHistory: { ...next.aiHistory, readyId, selected: null } };
+    }
+  }
+  if (next.aiCtx !== ctx || next.aiReadyId !== readyId) {
+    next = { ...next, aiCtx: ctx, aiReadyId: readyId };
+  }
+  if (changed) aiReqSeq += 1;
+  if (next !== vt) vt = next;
+}
+
+async function aiDrill() {
+  const s = aiCurState();
+  if (!s || s.mode !== 'backup' || !s.aiWork?.context || !s.aiWork?.enabled) return;
+  if (vt.running || s.job) return;
+  if (inAiFixture(s)) {
+    aiFail('미리 보기 화면에서는 실제 검사를 실행하지 않습니다.');
+    return;
+  }
+  const ctx = s.aiWork.context;
+  const reqId = ++aiReqSeq;
+  const res = await vtCall('ai-drill', 'probeRestore');
+  if (!res || quiet(res)) return;
+  const cur = aiCurState();
+  if (reqId !== aiReqSeq || !cur?.aiWork || cur.aiWork.context !== ctx) return;
+  if (!res.ok) {
+    const code = res.code || res.reason || res.error || '';
+    aiFail(aiErrKo(code));
+    return;
+  }
+  if (res.value && (res.value.canceled === true || res.value.started === false)) return;
+  vt = { ...vt, aiErr: null };
+  vaultLeave('home');
+  go('home');
+}
+
+async function aiPreview() {
+  const s = aiCurState();
+  const ai = s?.aiWork;
+  const ready = ai?.ready;
+  if (!s || !ai?.context || !ready || typeof ready.id !== 'string' || !ready.id) return;
+  if (vt.running || s.job) return;
+  if (inAiFixture(s)) {
+    aiFail('미리 보기 화면에서는 실제 미리보기를 실행하지 않습니다.');
+    return;
+  }
+  const ctx = ai.context;
+  const readyId = ready.id;
+  const reqId = ++aiReqSeq;
+  const res = await vtCall('ai-preview', 'previewAiResume', { id: readyId });
+  if (!res || quiet(res)) return;
+  const cur = aiCurState();
+  if (reqId !== aiReqSeq || !cur?.aiWork || cur.aiWork.context !== ctx || cur.aiWork.ready?.id !== readyId) return;
+  if (!res.ok || !res.value || typeof res.value !== 'object') {
+    const code = res.code || res.reason || res.error || '';
+    aiFail(aiErrKo(code));
+    return;
+  }
+  const v = res.value;
+  vt = {
+    ...vt,
+    aiCtx: ctx,
+    aiReadyId: readyId,
+    aiErr: null,
+    aiApplied: null,
+    aiResume: {
+      context: ctx,
+      readyId,
+      preview: {
+        token: typeof v.token === 'string' ? v.token : '',
+        available: Math.max(0, Number(v.available) || 0),
+        conflicts: Math.max(0, Number(v.conflicts) || 0),
+        manual: Math.max(0, Number(v.manual) || 0),
+        tools: Array.isArray(v.tools) ? v.tools.filter(Boolean).map(String) : [],
+      },
+    },
+  };
+  paint();
+}
+
+async function aiApply() {
+  const s = aiCurState();
+  const ai = s?.aiWork;
+  const ready = ai?.ready;
+  if (!s || !ai?.context || !ready || typeof ready.id !== 'string' || !ready.id) return;
+  if (vt.running || s.job) return;
+  const resume = vt.aiResume;
+  if (!resume || resume.context !== ai.context || resume.readyId !== ready.id || !resume.preview) return;
+  if (!(Number(resume.preview.available) > 0) || !resume.preview.token) return;
+  if (inAiFixture(s)) {
+    aiFail('미리 보기 화면에서는 실제 적용을 실행하지 않습니다.');
+    return;
+  }
+  const ctx = ai.context;
+  const readyId = ready.id;
+  const token = resume.preview.token;
+  const reqId = ++aiReqSeq;
+  const res = await vtCall('ai-apply', 'applyAiResume', { token });
+  if (!res || quiet(res)) return;
+  const cur = aiCurState();
+  if (reqId !== aiReqSeq || !cur?.aiWork || cur.aiWork.context !== ctx) return;
+  if (cur.aiWork.ready && cur.aiWork.ready.id !== readyId) return;
+  if (!res.ok || !res.value || typeof res.value !== 'object') {
+    const code = res.code || res.reason || res.error || '';
+    vt = { ...vt, aiResume: null };
+    const msg = (code === 'INVALID_TOKEN' || code === 'TOKEN_EXPIRED' || code === 'AI_RESUME_CHANGED' || code === 'RESUME_STALE' || code === '복구한 자료를 다시 확인해 주세요.')
+      ? aiErrKo(code)
+      : (code === 'JOB_BUSY' || code === 'RUN_ACTIVE' || code === 'BUSY')
+        ? '다른 백업이나 복구 작업이 진행 중입니다. 작업이 끝난 뒤 미리보기를 다시 열어 시도해 주세요.'
+        : '요청을 처리하지 못했습니다. 미리보기를 다시 열어 시도해 주세요.';
+    aiFail(msg);
+    return;
+  }
+  const v = res.value;
+  const curReadyId = typeof cur.aiWork.ready?.id === 'string' && cur.aiWork.ready.id ? cur.aiWork.ready.id : null;
+  vt = {
+    ...vt,
+    aiCtx: ctx,
+    aiReadyId: curReadyId,
+    aiErr: null,
+    aiResume: null,
+    aiHistory: vt.aiHistory && vt.aiHistory.context === ctx ? { ...vt.aiHistory, readyId: curReadyId } : vt.aiHistory,
+    aiApplied: {
+      context: ctx,
+      readyId,
+      added: Math.max(0, Number(v.added) || 0),
+      conflicts: Math.max(0, Number(v.conflicts) || 0),
+      failed: Math.max(0, Number(v.failed) || 0),
+      manual: Math.max(0, Number(v.manual) || 0),
+    },
+  };
+  paint();
+}
+
+async function aiLoadPoints(nextOffset = 0) {
+  const s = aiCurState();
+  const ai = s?.aiWork;
+  if (!s || !ai?.context) return;
+  if (vt.running || s.job) return;
+  if (inAiFixture(s)) {
+    aiFail('미리 보기 화면에서는 완료 시점 목록을 불러오지 않습니다.');
+    return;
+  }
+  const ctx = ai.context;
+  const readyId = typeof ai.ready?.id === 'string' && ai.ready.id ? ai.ready.id : null;
+  const offset = Math.max(0, Number(nextOffset) || 0);
+  const reqId = ++aiReqSeq;
+  const res = await vtCall('ai-history', 'listRestorePoints', { context: ctx, offset });
+  if (!res || quiet(res)) return;
+  const cur = aiCurState();
+  if (reqId !== aiReqSeq || !cur?.aiWork || cur.aiWork.context !== ctx) return;
+  const curReadyId = typeof cur.aiWork.ready?.id === 'string' && cur.aiWork.ready.id ? cur.aiWork.ready.id : null;
+  if (curReadyId !== readyId) return;
+  if (!res.ok || !res.value || typeof res.value !== 'object') {
+    const code = res.code || res.reason || res.error || '';
+    aiFail(aiErrKo(code));
+    return;
+  }
+  const rawItems = Array.isArray(res.value.items) ? res.value.items : [];
+  const items = rawItems
+    .filter((x) => x && typeof x.id === 'string' && x.id)
+    .slice(0, 5)
+    .map((x) => ({ id: x.id, at: x.at ?? null, ai: Boolean(x.ai) }));
+  vt = {
+    ...vt,
+    aiCtx: ctx,
+    aiReadyId: curReadyId,
+    aiErr: null,
+    aiHistory: {
+      context: ctx,
+      readyId: curReadyId,
+      offset,
+      items,
+      more: Boolean(res.value.more),
+      selected: null,
+    },
+  };
+  paint();
+}
+
+function aiSelectPoint(idx) {
+  const s = aiCurState();
+  if (!s?.aiWork?.context || vt.running || s.job) return true;
+  const hist = vt.aiHistory;
+  if (!hist || hist.context !== s.aiWork.context || !Array.isArray(hist.items)) return true;
+  const item = hist.items[idx];
+  if (!item) return true;
+  const same = hist.selected?.id === item.id;
+  vt = { ...vt, aiErr: null, aiHistory: { ...hist, selected: same ? null : item } };
+  paint();
+  return true;
+}
+
+async function aiRestorePoint() {
+  const s = aiCurState();
+  const ai = s?.aiWork;
+  if (!s || !ai?.context) return;
+  if (vt.running || s.job) return;
+  const hist = vt.aiHistory;
+  const sel = hist && hist.context === ai.context ? hist.selected : null;
+  if (!sel || typeof sel.id !== 'string' || !sel.id) return;
+  if (inAiFixture(s)) {
+    aiFail('미리 보기 화면에서는 실제 복구를 실행하지 않습니다.');
+    return;
+  }
+  const ctx = ai.context;
+  const pointId = sel.id;
+  const reqId = ++aiReqSeq;
+  const res = await vtCall('ai-restore', 'restoreLatest', {
+    point: { id: pointId, context: ctx },
+    place: 'pick',
+  });
+  if (!res || quiet(res)) return;
+  const cur = aiCurState();
+  if (reqId !== aiReqSeq || !cur?.aiWork || cur.aiWork.context !== ctx) return;
+  if (!res.ok) {
+    const code = res.code || res.reason || res.error || '';
+    if (res.error === '복구를 취소했습니다.' || code === 'CANCELED' || code === '복구를 취소했습니다.') return;
+    aiFail(aiErrKo(code));
+    return;
+  }
+  if (res.value && (res.value.canceled === true || res.value.started === false)) return;
+  vt = { ...vt, aiErr: null, aiHistory: vt.aiHistory ? { ...vt.aiHistory, selected: null } : null };
+  vaultLeave('home');
+  go('home');
+}
+
 function vaultAct(id, el) {
-  if (vt.aiConsent && vt.aiConsent !== aiCurState()?.aiWork?.scope) vt = { ...vt, aiConsent: null };
+  syncAiVt();
   const flip = (k) => { vt = { ...vt, [k]: !vt[k] }; paint(); };
   switch (id) {
     case 'code-draft': case 'code-redraft': void codeDraft(); return true;
@@ -1347,10 +1606,20 @@ function vaultAct(id, el) {
     }
     case 'cont-rescan': void contStart(); return true;
     case 'ai-ask': return aiAsk();
-    case 'ai-cancel': vt = { ...vt, aiConsent: null, aiErr: null }; paint(); return true;
+    case 'ai-cancel': if (!vt.running) { vt = { ...vt, aiConsent: null, aiErr: null }; paint(); } return true;
     case 'ai-accept': void aiSet(true); return true;
     case 'ai-off': void aiSet(false); return true;
     case 'ai-now': void aiBackupNow(); return true;
+    case 'ai-drill': void aiDrill(); return true;
+    case 'ai-preview': void aiPreview(); return true;
+    case 'ai-apply': void aiApply(); return true;
+    case 'ai-resume-cancel': if (!vt.running) { aiReqSeq += 1; vt = { ...vt, aiResume: null, aiApplied: null, aiErr: null }; paint(); } return true;
+    case 'ai-history': void aiLoadPoints(0); return true;
+    case 'ai-history-prev': void aiLoadPoints(Math.max(0, (Number(vt.aiHistory?.offset) || 0) - 5)); return true;
+    case 'ai-history-next': if (vt.aiHistory?.more) void aiLoadPoints((Number(vt.aiHistory?.offset) || 0) + 5); return true;
+    case 'ai-point-0': case 'ai-point-1': case 'ai-point-2': case 'ai-point-3': case 'ai-point-4': return aiSelectPoint(Number(id.slice(9)));
+    case 'ai-point-clear': if (!vt.running && vt.aiHistory) { vt = { ...vt, aiErr: null, aiHistory: { ...vt.aiHistory, selected: null } }; paint(); } return true;
+    case 'ai-restore': void aiRestorePoint(); return true;
     case 'cont-cancel': if (fixture) note(EXAMPLE_NOTE); else void store.aside('continuityCancel').then((r) => note(r?.ok ? '훑기를 그만두는 중입니다.' : failureText(r?.code))); return true;
     default: return false;
   }

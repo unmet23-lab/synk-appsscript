@@ -64,3 +64,58 @@ test('consent is bound to the current destination and busy jobs disable changes'
     }
   }
 });
+
+test('a restored folder never hides a failed backup and old drill alerts stop when protection is off', async () => {
+  const ready = { context: 'backup', ready: { id: 'restore' } };
+  for (const [issue, label] of [['failed', /백업 실패/], ['cleanup', /임시 파일 정리/]]) {
+    const { home, drawer, body } = await render({ ...ready, enabled: true, issue });
+    for (const html of [home, drawer]) assert.match(html, label);
+    assert.match(body, /data-act="ai-preview"/);
+  }
+  for (const result of ['failed', 'unavailable']) {
+    const drill = { result };
+    assert.match((await render({ enabled: true, drill })).home, /재점검 필요/);
+    assert.doesNotMatch((await render({ enabled: false, drill })).home, /재점검 필요/);
+  }
+  assert.match((await render({ ...ready, enabled: false })).home, /적용 준비됨/);
+});
+
+test('AI resume offers point-in-time recovery even in a fresh profile, never auto-enables backup', async () => {
+  const ready={id:'ready-one',at:'2026-12-16T00:30:02Z'};
+  const ai={context:'old',enabled:false,scope:null,ready};
+  const vt={aiResume:{context:'old',readyId:ready.id,preview:{token:'secret-ticket',tools:['Codex'],available:1,conflicts:3,manual:2}}};
+  const fresh={mode:'restore',readOnly:true};
+  const {body}=await render(ai,fresh,vt);
+  assert.match(body,/data-act="ai-apply"/);
+  assert.match(body,/data-act="ai-history"/);
+  assert.doesNotMatch(body,/secret-ticket|data-act="ai-(accept|ask|drill|now)"/);
+  assert.match(body,/10분 안에 한 번/);
+  assert.match(body,/계획 파일/);
+  const applied=await render(ai,fresh,{aiApplied:{context:'old',readyId:ready.id,added:1,failed:0}});
+  assert.match(applied.body,/결과 닫기/);
+  assert.doesNotMatch(applied.body,/data-act="ai-apply"/);
+  const older=await render({...ai,context:'different'},fresh,vt);
+  assert.doesNotMatch(older.body,/data-act="ai-apply"/);
+  assert.match(older.body,/data-act="ai-preview"/);
+  const zero=structuredClone(vt);
+  zero.aiResume.preview.available=0;
+  assert.doesNotMatch((await render(ai,fresh,zero)).body,/data-act="ai-apply"/);
+});
+
+test('discovery text is escaped and history requires a separate, in-context confirmation',async()=>{
+  const at='2026-12-16T00:30:02Z';
+  const ai={enabled:true,context:'home',last:{at,count:3,discovery:{tools:['Gemini CLI'],newTools:[],outside:1,folders:['<img src=x>'],excerpts:2}},
+    drill:{result:'unavailable',at,files:0}};
+  const item={id:'id-of-point',at,ai:false};
+  const vt={aiHistory:{context:'home',readyId:null,items:[item],more:true,offset:0}};
+  const {body}=await render(ai,{},vt);
+  assert.doesNotMatch(body,/<img src=x>|data-act="ai-restore"/);
+  assert.match(body,/업무 인계\.txt/);
+  assert.match(body,/검사 불가/);
+  for (const action of ['ai-history-next','ai-point-0','ai-drill']) assert.ok(body.includes('data-act="'+action+'"'));
+  vt.aiHistory.selected=item;
+  const confirm=(await render(ai,{},vt)).body;
+  assert.match(confirm,/data-act="ai-restore"/);
+  assert.match(confirm,/이후 자료는 제외/);
+  assert.doesNotMatch((await render({...ai,context:'different'},{},vt)).body,/data-act="ai-restore"/);
+});

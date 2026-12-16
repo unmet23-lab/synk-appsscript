@@ -85,24 +85,31 @@ const hintOf = (m, acct) => (m.hint || m.hintAct ? `<span class="hint">${m.hint 
 const canAiWork = (s) => Boolean(s?.configured && s?.aiWork && (s.mode === 'backup' || s.mode === 'restore'));
 const fmtAiNum = (n) => `${(Number.isFinite(Number(n)) ? Number(n) : 0).toLocaleString('ko-KR')}개`;
 function aiHomeLabel(s) {
-  if (s?.mode === 'restore') return 'AI 작업 백업 복구 안내';
   const ai = s?.aiWork;
+  const hasReady = Boolean(typeof ai?.context === 'string' && ai.context && typeof ai.ready?.id === 'string' && ai.ready.id);
+  if (s?.mode === 'restore') return hasReady ? 'AI 작업 자료 적용 준비됨' : 'AI 작업 백업 복구 안내';
   if (!ai) return 'AI 작업 백업 설정';
   if (ai.issue === 'failed') return 'AI 작업 백업 실패';
   if (ai.issue === 'cleanup') return 'AI 작업 임시 파일 정리 실패';
+  if (hasReady) return 'AI 작업 자료 적용 준비됨';
   if (!ai.enabled) return 'AI 작업 백업 설정';
+  if (ai.drill?.result === 'failed' || ai.drill?.result === 'unavailable') return 'AI 작업 백업 재점검 필요';
   if (ai.issue === 'empty') return 'AI 작업 백업에 담을 파일 없음';
   if (ai.issue === 'partial') return 'AI 사본 확인 필요';
   if (ai.issue === 'pending') return 'AI 작업 백업 대기 중';
+  const disc = ai.last?.discovery;
+  if (!ai.issue && ((Number(disc?.outside) || 0) > 0 || (Array.isArray(disc?.newTools) && disc.newTools.length > 0))) return 'AI 백업 범위 확인';
   if (ai.last && Number.isFinite(Number(ai.last.count))) return `AI 작업 파일 ${fmtAiNum(ai.last.count)} 보관 중`;
   return 'AI 작업 첫 백업 전';
 }
 function aiWorkRow(st) {
-  if (st?.mode === 'restore') return '새 PC 복구 안내';
   const ai = st?.aiWork;
+  const hasReady = Boolean(typeof ai?.context === 'string' && ai.context && typeof ai.ready?.id === 'string' && ai.ready.id);
+  if (st?.mode === 'restore') return hasReady ? '작업 이어가기에서 미리보기 후 적용' : '새 PC 복구 안내';
   if (!ai) return '꺼짐';
   if (ai.issue === 'failed') return '백업 실패';
   if (ai.issue === 'cleanup') return '임시 파일 정리 재시도 예정';
+  if (hasReady) return '작업 이어가기에서 미리보기 후 적용';
   if (!ai.enabled) return '꺼짐';
   if (ai.issue === 'empty') return '켜져 있으나 대상 파일 없음';
   if (ai.issue === 'partial') return 'AI 사본 확인 필요';
@@ -497,8 +504,14 @@ function restore(s, now, cat, ui, mv, acct) {
   const held = heldText.length ? notes([`${heldText.join(' ')} 이 목록은 가장 최근 판입니다.`]) : '';
   // 옮겨 온 PC — 옛 PC의 판에서 꺼내는 길(조율 세션 793e0d6dc). 이 목록은 이 PC의 판이다
   const oldLink = mv?.state?.from ? `<div class="act rise i3"><button class="lnk sm" type="button" data-act="old-start">옛 PC 백업에서 꺼내기 ${I.rarr}</button></div>` : '';
+  const rsCur = typeof s === 'object' && s && canAiWork(s) ? s : null;
+  const rsAi = rsCur && typeof rsCur.aiWork?.context === 'string' && rsCur.aiWork.context ? rsCur.aiWork : null;
+  const rsReady = Boolean(rsAi && typeof rsAi.ready?.id === 'string' && rsAi.ready.id);
+  const aiPointBox = rsAi
+    ? `<div class="box${rsReady ? ' warn' : ''} rise i3"><b>${rsReady ? '복구한 AI 작업 자료 적용과 이전 시점 선택' : '이전 완료 시점 선택 안내'}</b>${rsReady ? '방금 되살린 AI 작업 자료를 미리보기 후 적용하거나 이전 완료 시점을 고르려면 AI 작업 백업의 작업 이어가기를 이용해 주세요.' : '가장 최근 판이 아닌 이전 완료 시점 선택은 AI 작업 백업의 작업 이어가기에서 가능합니다.'}<div class="act"><button class="lnk sm" type="button" data-act="ai-work">${rsReady ? 'AI 작업 백업에서 적용하기' : 'AI 작업 백업 바로 가기'} ${I.rarr}</button></div></div>`
+    : '';
   const l = `${kick(last ? `가장 최근 판 · ${h(whenKo(last, now).replace(/^(오전|오후)/, '오늘 $1'))}` : '아직 백업이 없습니다')}${say('무엇을 되살릴까요?')}
-    ${then('고른 파일은 지키는 폴더 밖의 새 폴더에 되살립니다. 원래 파일은 그대로 두고, 되살린 뒤 백업과 같은지 하나하나 확인합니다.')}${held}${oldLink}
+    ${then('고른 파일은 지키는 폴더 밖의 새 폴더에 되살립니다. 원래 파일은 그대로 두고, 되살린 뒤 백업과 같은지 하나하나 확인합니다.')}${held}${oldLink}${aiPointBox}
     ${confirmBox}${confirmAll ? acts([{ id: 'restore-all-go', label: '전체 되살리기 시작', kind: 'main' }, { id: 'restore-all-no', label: '그만두기', kind: 'link' }])
       : acts([{ id: 'restore-sel', label: sel ? `고른 ${count(sel)}개 되살리기` : '고른 파일 되살리기', kind: 'main', disabled: !sel }, { id: 'restore-all', label: total ? `전체 ${count(total)}개 되살리기` : '전체 되살리기', kind: 'line' }],
       `<span class="hint">${h(placeHint)}</span>`)}`;
@@ -532,7 +545,7 @@ function restore(s, now, cat, ui, mv, acct) {
       <span>놓을 자리 ${place.mode === 'default' ? `<b>다운로드 › ${h(place.name)}</b> <button class="lnk sm" type="button" data-act="place-pick">자리 바꾸기</button>` : `<b>누를 때 고름</b>${place.guarded ? '' : ' <button class="lnk sm" type="button" data-act="place-default">다운로드에 놓기</button>'}`}</span></div>`);
   return { kind: 'flow', tone: 'ok', here: '파일 되살리기', back: 'home', top: [{ id: 'home', label: '닫기' }], html: flow(l, r),
     acts: { 'restore-sel': { id: 'restore-sel', call: 'restoreSelected' }, 'restore-all': place.mode === 'default' ? { id: 'restore-all', confirmAll: true } : { id: 'restore-all', call: 'restoreLatest' },
-      'restore-all-go': { id: 'restore-all-go', call: 'restoreLatest' }, more: { id: 'more' }, clear: { id: 'clear' } } };
+      'restore-all-go': { id: 'restore-all-go', call: 'restoreLatest' }, more: { id: 'more' }, clear: { id: 'clear' }, 'ai-work': { id: 'ai-work', to: 'ai-work' } } };
 }
 
 /**

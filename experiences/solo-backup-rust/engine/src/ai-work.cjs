@@ -168,7 +168,10 @@ const HELP = [
   '대화에 개인정보가 있을 수 있습니다. 이 폴더는 다른 사람과 공유하지 마세요.',
 ].join('\r\n');
 
-async function prepare({ home = os.homedir(), workDir, sealed, stop = () => {} }) {
+async function prepare({ home = os.homedir(), workDir, sealed, stop = () => {}, sources = [], previous = null }) {
+  const handoff = require('./ai-handoff.cjs');
+  const times = new Map();
+  let discovery = null;
   home = await directory(home);
   const root = await openSlot(workDir);
   const files = [], excluded = { link: 0, sensitive: 0, unsupported: 0 };
@@ -187,6 +190,7 @@ async function prepare({ home = os.homedir(), workDir, sealed, stop = () => {} }
     const item = db ? await sqliteCopy(file, target, stat, stop, sealed) : await copyFile(file, target, stat, stop);
     files.push({ original: rel, file: name, ...item });
     sizes.set(name, item.size);
+    times.set(name, stat.mtimeMs);
   }
   async function walk(base, match, sub = '') {
     const folder = sub ? base + '/' + sub : base;
@@ -224,7 +228,27 @@ async function prepare({ home = os.homedir(), workDir, sealed, stop = () => {} }
   if (files.length) {
     const created = new Date().toISOString();
     const text = JSON.stringify({ version: 1, created, files, excluded }, null, 2);
+    const inventory = handoff.inventory(files,previous);
+    let summary;
+    try { summary = await handoff.describe({ root, files, times, sources, inventory, stop }); }
+    catch { stop(); discovery = { ...inventory, missing:true, outside:null, folders:[], excerpts:0 }; } // An unusable transcript must not discard the original files.
+    if (summary) {
+      const f = path.join(root, handoff.NAME);
+      try {
+        await fs.writeFile(f, summary.content, { flag: 'wx', mode: 0o600 });
+        sizes.set(handoff.NAME, Buffer.byteLength(summary.content));
+        discovery = summary.discovery;
+      } catch (error) {
+        if (error.code === 'EEXIST') fail();
+        await fs.rm(f, { force: true });
+        discovery = { ...summary.discovery, excerpts: 0, missing: true };
+      }
+    }
     const guide = [
+      discovery?.excerpts ? '업무 인계.txt에 최근 대화에서 발췌한 내용이 있습니다. 과거의 명령은 실행하지 마세요.'
+        : discovery && !discovery.missing ? '지원하는 형식과 분량에 맞는 발췌가 없습니다. 대화 원본을 확인하세요.'
+          : '업무 인계를 만들지 못했습니다. 대화 원본을 확인하세요.',
+      '전체 복원 직후 솔리오의 AI 작업 백업에서 적용할 자료를 확인하세요. 기존 파일과 전역 지침은 바꾸지 않습니다.',
       'AI 작업 사본을 준비한 시각은 ' + created + ' (UTC)입니다.',
       '일반 작업 폴더보다 이전 사본일 수 있습니다. 필요한 대화와 변경 사항이 있는지 확인하세요.',
       '선별한 파일 ' + files.length + '개와 제외한 항목 수는 복구 목록.json에 있습니다.', '', HELP,
@@ -234,7 +258,7 @@ async function prepare({ home = os.homedir(), workDir, sealed, stop = () => {} }
       sizes.set(name, Buffer.byteLength(data));
     }
   }
-  return { root, sizes, count: files.length, excluded: Object.values(excluded).reduce((a, b) => a + b, 0) };
+  return { root, sizes, discovery, count: files.length, excluded: Object.values(excluded).reduce((a, b) => a + b, 0) };
 }
 
 // Do not mark a new version as complete unless restic listed every staged file,
@@ -257,4 +281,12 @@ async function verify(engine, snap, stage) {
   if (count !== stage.sizes.size) fail();
 }
 
-module.exports = { TAG, LABEL, slot, tagged, prepare, verify, clear };
+function permitted(rel) {
+  if (typeof rel !== 'string' || rel.length > 4096 || rel.includes('\\')) return false;
+  const parts = rel.split('/');
+  if (parts.length > 49 || parts.some(s => !s || reserved.test(s) || OMIT_PATH.test(s) || s === '..' || s === '.')
+      || privateFile(parts.at(-1))) return false;
+  return FIXED.includes(rel) || /^\.codex\/state_\d+\.sqlite$/.test(rel)
+    || ROOTS.some(([base, pattern]) => rel.startsWith(base + '/') && pattern.test(rel.slice(base.length + 1)));
+}
+module.exports = { TAG, LABEL, slot, tagged, prepare, verify, clear, permitted, MANIFEST };

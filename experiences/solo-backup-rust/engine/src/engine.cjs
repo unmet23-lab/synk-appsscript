@@ -14,6 +14,7 @@ const { normalizeProtection, schedule, time } = require('./protection.cjs');
 const { selectSample, consumeSample, issue: probeIssue } = require('./probe.cjs');
 const selection = require('./restore-select.cjs');
 const aiWork = require('./ai-work.cjs');
+const resume = require('./ai-resume.cjs');
 
 const APP = 'solo-work-backup-v1';
 const VERIFIED = 'complete-structure-checked';
@@ -1199,7 +1200,8 @@ class BackupEngine extends EventEmitter {
     const timing = schedule(c, this.intervalMs, this.now(), this.lastAttempt);
     return { version: require('../package.json').version, configured: !!c?.repositoryId, mode: c?.mode || 'backup', sources: c?.sources || [], repository: c?.repository || null,
       providerType: this.providerType, provider: c?.provider || null, initializing: !!c && !c.repositoryId,
-      aiWork: { enabled: this.aiWorkEnabled(), scope: this.aiWorkScope(), last: c?.aiWorkLast || null, issue: c?.aiWorkIssue || null },
+      aiWork: { enabled: this.aiWorkEnabled(), scope: this.aiWorkScope(), last: c?.aiWorkLast || null, issue: c?.aiWorkIssue || null,
+        context: resume.context(this), ready: resume.ready(this), drill: c?.aiDrill || null },
       cloudConnection: this.isCloud() && c && !c.repositoryId && this.cloudCredentials ? { endpoint: c.provider.endpoint, bucket: c.provider.bucket } : !c && this.connection ? { endpoint: this.connection.endpoint, bucket: this.connection.bucket } : null,
       credentialRequired: !!c && !this.secret, intervalMinutes: this.intervalMs / 60000, fullCheckDays: this.isCloud() ? 30 : 1, retryAfter: c?.retryAfter || null,
       recoverySaved: this.hasRecovery(), manualRecoverySaved: c?.recoverySaved || false, readOnly: !!c?.readOnly, automatic: c?.automatic || false, lastBackup: c?.lastBackup || null, lastPartial: c?.lastPartial || null, lastFill: c?.lastFill || null, leftOutNames: c?.leftOutNames || null, missingSources: c?.missingSources || [],
@@ -1212,7 +1214,8 @@ class BackupEngine extends EventEmitter {
       lastSelectedRestore: c?.lastSelectedRestore || null, lastSelectedRestoreError: c?.lastSelectedRestoreError || null,
       pausedUntil: c?.pausedUntil || null, lastAttemptAt: c?.lastAttemptAt || null, nextBackupAt: timing.nextBackupAt, clockHold: timing.clockHold,
       lastProbe: c?.lastProbe || null, probeHold: c?.probeHold || null, massHold: c?.massHold || null, protectRun: c?.protectRun || null, startupWarning: c?.startupWarning || null,
-      warning: c?.aiWorkCleanup ? [c.warning, '이 PC의 AI 작업 임시 파일을 정리하지 못했습니다. 다음 백업 때 다시 정리합니다.'].filter(Boolean).join(' ') : c?.warning || null,
+      warning: [c?.warning, c?.aiWorkCleanup && '이 PC의 AI 작업 임시 파일을 정리하지 못했습니다. 다음 백업 때 다시 정리합니다.',
+        this.aiWorkEnabled() && c.aiDrillHold && 'AI 파일 검증에 실패해 이전 백업 정리를 보류했습니다. AI 표본을 다시 검사하거나 전체 점검을 완료하세요.'].filter(Boolean).join(' ') || null,
       job: this.job ? { ...this.job } : null };
   }
   isCloud() { return this.providerType === 'b2'; }
@@ -1639,7 +1642,7 @@ class BackupEngine extends EventEmitter {
       // 이 기기의 판은 이 기기 이름(host)으로 따로 세므로, 옛 기기의 판과 달리 다시 만들 수 있는 폴더를 빼도 대량 변경 멈춤에 걸리지 않는다
       Object.assign(c, { mode: 'backup', readOnly: false, host, sources: checked, automatic: false, lastBackup: null, lastPartial: null, lastFill: null, leftOutNames: null, leftOutHeld: null, health: null, warning: null, retryAfter: null, skipRebuildable: true });
       delete c.nextSources;
-      delete c.aiWorkConsent; delete c.aiWorkLast; delete c.aiWorkIssue; delete c.aiWorkCleanup;
+      delete c.aiDrill; delete c.aiDrillHold; delete c.aiWorkConsent; delete c.aiWorkLast; delete c.aiWorkIssue; delete c.aiWorkCleanup;
       await this.save(); return this.getState();
     });
   }
@@ -1988,6 +1991,7 @@ class BackupEngine extends EventEmitter {
             this.stage('AI 작업 파일 준비 중');
             if (this.config.sources.length >= 30) throw new Error('AI_WORK_FULL');
             const stage = await aiWork.prepare({ workDir: this.workDir, sealed: await this.vaultSealedMatcher(),
+              sources: this.config.sources, previous: this.config.aiWorkLast?.discovery,
               stop: () => {
                 this.firstBackupSignal?.throwIfAborted();
                 if (this.stopping) throw new Error('프로그램을 종료해 이번 백업을 마치지 못했습니다.');
@@ -2084,7 +2088,7 @@ class BackupEngine extends EventEmitter {
         if (promoted.length !== 1) throw new Error('백업 완료 기록을 확인하지 못했습니다.');
         const s = promoted[0];
         if (ai) {
-          this.config.aiWorkLast = { at: s.time, count: ai.count, excluded: ai.excluded };
+          this.config.aiWorkLast = { at: s.time, count: ai.count, excluded: ai.excluded, discovery: ai.discovery };
         }
         confirmAi(false);
         this.noteSecretVaultExcluded(s, { applied: vaultApplied, priorLastBackupAt });
@@ -2117,7 +2121,11 @@ class BackupEngine extends EventEmitter {
       if (!busy) {
         const probeInterval = this.config.lastProbe?.reason === 'limit' ? 30 * DAY : 7 * DAY;
         if (!this.config.lastProbe || this.now() - time(this.config.lastProbe.at) >= probeInterval) await this.probeBody();
-        if (this.config.health?.status === 'ok' && !this.config.probeHold) {
+        if (this.aiWorkEnabled() && this.config.aiWorkLast && (!this.config.aiDrill ||
+          this.now() - time(this.config.aiDrill.at) >= (this.config.aiDrill.result === 'passed' ? 7 : 1) * DAY)) {
+          await this.checkAiSample();
+        }
+        if (this.config.health?.status === 'ok' && !this.config.probeHold && !(this.aiWorkEnabled() && this.config.aiDrillHold)) {
           try { await this.retain(); } catch (e) { if (this.isFirstBackupHandoff(e)) throw e; this.config.warning = `백업은 저장했습니다. 오래된 백업 정리는 보류합니다: ${this.clean(e.message)}`; }
         }
       }
@@ -2514,10 +2522,28 @@ class BackupEngine extends EventEmitter {
       throw e;
     } finally { await this.save(); }
   }
-  async checkRepository() { return this.operation('check', async () => { await this.identity(); await this.fullCheck(); this.config.probeHold = null; await this.save(); return this.getState(); }); }
+  async checkRepository() { return this.operation('check', async () => { await this.identity(); await this.fullCheck(); this.config.probeHold = null; delete this.config.aiDrillHold; await this.save(); return this.getState(); }); }
+  async checkAiSample() {
+    this.stage('AI 작업 파일을 백업에서 다시 읽어 대조하는 중');
+    try {
+      const snapshots = await this.snapshots([VERIFIED], { host: this.hostName });
+      this.config.aiDrill = await resume.drill(this, snapshots);
+      if (this.config.aiDrill.result === 'failed') this.config.aiDrillHold = true;
+      if (this.config.aiDrill.result === 'passed') delete this.config.aiDrillHold;
+    } catch (e) {
+      if (this.isFirstBackupHandoff(e)) throw e;
+      this.config.aiDrill = { at: new Date(this.now()).toISOString(), result: 'unavailable', files: 0, snapshotAt: null };
+    }
+    await this.save();
+  }
   async probeRestore() {
     this.assertBackupReady();
-    return this.operation('probe', async () => { await this.identity(); await this.probeBody(); return this.getState(); });
+    return this.operation('probe', async () => {
+      await this.identity();
+      if (this.aiWorkEnabled()) await this.checkAiSample();
+      await this.probeBody();
+      return this.getState();
+    });
   }
   async probeBody() {
     this.assertBackupReady();
@@ -3253,10 +3279,32 @@ class BackupEngine extends EventEmitter {
    *  the complete one's), and what that one could not read from its fill and the earlier ones (gatherEarlier). `host`
    *  is whose backups — a move names the old device, and its `latest` is that device's newest complete one; `readList`
    *  reads one listing. */
-  async restorePlans(latest, { base, host = this.hostName, readList = readManifest } = {}) {
+  async listRestorePoints({ context, offset = 0 } = {}) {
+    this.assertCatalogReady();
+    if (!context || context !== resume.context(this) || !Number.isSafeInteger(offset) || offset < 0) throw selection.issue('BAD_INPUT');
+    return this.hold('browse', async () => {
+      await this.identity();
+      await this.assertNoRemoteMaintenance();
+      const points = (await this.snapshots([VERIFIED], { host: this.hostName }))
+        .filter(s => sanePaths(s) && !s.tags.includes('partial') && !s.tags.includes('recommended-verified-v1'));
+      return { items: points.slice(offset, offset + 5).map(s => ({ id:s.id, at:s.time, ai:s.paths.some(p => aiWork.tagged(s,p)) })),
+        more: points.length > offset + 5 };
+    });
+  }
+  async previewAiResume({ id } = {}) {
+    this.assertCatalogReady();
+    return this.hold('browse', () => resume.preview(this, id));
+  }
+  async applyAiResume({ token } = {}) {
+    this.assertCatalogReady();
+    return this.hold('browse', () => resume.apply(this, token));
+  }
+  async restorePlans(latest, { base, host = this.hostName, readList = readManifest, historical = false } = {}) {
     latest ??= (await this.snapshots([VERIFIED])).find(s => s.hostname === host && !s.tags.includes('recommended-verified-v1'));
     if (!latest || !sanePaths(latest)) throw new Error('복구할 작업 폴더 목록을 확인하지 못했습니다.');
-    const all = (await this.snapshots()).filter(s => s.hostname === host && !s.tags.includes('recommended-verified-v1'));
+    const all = (await this.snapshots()).filter(s => s.hostname === host && !s.tags.includes('recommended-verified-v1')
+      && (!historical || (!s.tags.includes('partial') && (s.id === latest.id || Date.parse(s.time) < Date.parse(latest.time)))));
+    if (historical && !all.some(s => s.id === latest.id && s.tags.includes(VERIFIED))) throw selection.issue('NO_SNAPSHOT');
     const listed = all.filter(s => s.tags.includes('partial') && listsIn(all, s).length === 1 && sanePaths(s));
     const complete = all.filter(s => s.tags.includes(VERIFIED) && sanePaths(s));
     const listOf = s => this.cachedList(listsIn(all, s)[0]);
@@ -3316,8 +3364,10 @@ class BackupEngine extends EventEmitter {
     return plans;
   }
   // `named`: the window chose the place (its default), so the folder is 「되살린 파일 (<날짜>)」 there.
-  async restoreLatest({ parent, named = false }) {
+  async restoreLatest({ parent, named = false, point }) {
+    if (point !== undefined && (!isId(point?.id) || !point.context || point.context !== resume.context(this))) throw selection.issue('BAD_INPUT');
     return this.operation('restore', async () => {
+      resume.invalidate(this);
       await this.identity();
       if (this.config.readOnly) {
         const ids = (await this.run(['list', 'locks'], { timeoutMs: 60000 })).trim().split(/\s+/).filter(Boolean);
@@ -3329,7 +3379,8 @@ class BackupEngine extends EventEmitter {
       }
       const base = await directory(parent);
       if ([...this.forbidden(), ...this.config.sources].some(p => overlap(base, p))) throw Object.assign(new Error('작업 폴더·백업 저장소와 분리된 복구 폴더를 선택해 주세요.'), { code: 'OUTPUT_UNSAFE' });
-      const latest = (await this.snapshots([VERIFIED], { host: this.hostName }))[0];
+      const versions = await this.snapshots([VERIFIED], { host: this.hostName });
+      const latest = point ? versions.find(s => s.id === point.id && !s.tags.includes('partial') && !s.tags.includes('recommended-verified-v1')) : versions[0];
       if (!latest) throw Object.assign(new Error('완료된 백업이 없습니다.'), { code: 'NO_SNAPSHOT' });
       if (latest.tags?.includes('recommended-verified-v1')) {
         // The window's default place holds the dated folder here too (GPT workbackup-restoreplace GA1).
@@ -3337,13 +3388,15 @@ class BackupEngine extends EventEmitter {
         return this.getState();
       }
       if (!sanePaths(latest)) throw new Error('복구할 작업 폴더 목록을 확인하지 못했습니다.');
-      let target, fromEarlier = 0, inNone = 0, skippedAll = 0;
+      let target, aiPlan, fromEarlier = 0, inNone = 0, skippedAll = 0;
       try {
         this.stage('복구할 파일 목록 확인 중');
         // 「지금 상태」 (4.2): each folder from its own newest backup (restoreBases — a missing folder from the backups
         // retain() keeps for it, a newer partial one's content over the complete one's), and what that one could not
         // read from the earlier ones (gatherEarlier). 복구경로.json says from when.
-        const plans = await this.restorePlans(latest, { base });
+        const plans = await this.restorePlans(latest, { base, historical: !!point });
+        aiPlan = plans.find(p => !p.cut && !p.manifest.skipped?.count
+          && !p.extra.length && !p.notFound.length && versions.some(v => !v.tags.includes('partial') && p.selector.startsWith(v.id + ':') && aiWork.tagged(v,p.original)));
         const space = await fs.statfs(base, { bigint: true });
         const required = plans.reduce((sum, p) => sum + [...p.manifest.nodes.values(), ...p.extra].reduce((n, entry) => n + (entry.type === 'dir' ? space.bsize : ((BigInt(entry.size) + space.bsize - 1n) / space.bsize) * space.bsize), 0n), 16n * 1024n * 1024n);
         if (required > space.bavail * space.bsize) throw Object.assign(new Error('복구할 파일을 저장할 여유 공간이 부족합니다. 다른 드라이브를 선택해 주세요.'), { code: 'NO_SPACE' });
@@ -3394,7 +3447,10 @@ class BackupEngine extends EventEmitter {
         }
         throw Object.assign(new Error(`${e.message}\n${target ? `완료되지 않은 복구 폴더: ${target}` : '복구 파일을 만들기 전에 중단했습니다.'}`), { exitCode: e.exitCode, code: e.code, ...(target ? { restorePath: target } : {}) });
       }
-      this.config.lastRestore = { path: target, at: new Date(this.now()).toISOString(), fromEarlier, inNone, ...(skippedAll ? { skipped: skippedAll } : {}) }; await this.save();
+      this.config.lastRestore = { path: target, at: new Date(this.now()).toISOString(), fromEarlier, inNone,
+        ...(point ? { pointAt: latest.time } : {}), ...(skippedAll ? { skipped: skippedAll } : {}) };
+      await this.save();
+      resume.remember(this, aiPlan);
       return this.getState();
     }, { named: named === true });
   }

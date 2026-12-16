@@ -130,6 +130,9 @@
     "dialog": false,
     "allowedReadOnly": false
   },
+  "listRestorePoints": {"mutating":true,"timeoutMs":0,"dialog":false,"allowedReadOnly":true},
+  "previewAiResume": {"mutating":true,"timeoutMs":0,"dialog":false,"allowedReadOnly":true},
+  "applyAiResume": {"mutating":true,"timeoutMs":0,"dialog":false,"allowedReadOnly":true},
   "restoreLatest": {
     "mutating": true,
     "timeoutMs": 0,

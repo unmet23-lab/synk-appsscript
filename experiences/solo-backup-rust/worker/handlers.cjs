@@ -385,13 +385,25 @@ async function createApplication({ host, root, workRoot = null, resticPath, clie
       const picked = await folder(title);
       return picked ? { parent: picked[0], named: false } : null;
     }
+    function resumeInput(input, field) {
+      if (!input || typeof input !== 'object' || Array.isArray(input) || typeof input[field] !== 'string' || !input[field] || input[field].length > 128) throw badInput();
+      return input;
+    }
+    handle('listRestorePoints', ({ engine }, input) => engine.listRestorePoints(resumeInput(input,'context')), { codes:true });
+    handle('previewAiResume', ({ engine }, input) => engine.previewAiResume(resumeInput(input,'id')), { codes:true });
+    handle('applyAiResume', ({ engine }, input) => engine.applyAiResume(resumeInput(input,'token')), { codes:true });
     handle('restoreLatest', async ({ engine }, input) => {
+      if (input?.point !== undefined) {
+        const point = resumeInput(input.point, 'id');
+        if (!/^[a-f0-9]{64}$/.test(point.id) || !point.context || point.context !== engine.getState().aiWork.context) throw badInput();
+      }
       if (engine.config?.health?.status === 'attention') {
         const answer = await dialog.showMessageBox(window, { type: 'warning', message: '백업 점검을 아직 마치지 못했습니다.', detail: '복구를 시도하고 파일 내용을 검증합니다. 일부 파일은 복구되지 않을 수 있습니다.', buttons: ['취소', '복구 시도'], defaultId: 0, cancelId: 0 });
         if (answer.response !== 1) throw new Error('복구를 취소했습니다.');
       }
       const place = await restorePlace(input, '복구한 파일을 담을 별도 폴더 선택'); if (!place) throw new Error('복구를 취소했습니다.');
       profiles.assertOutput(place.parent);
+      if (input?.point !== undefined) place.point = input.point;
       return launchJob(engine, () => engine.restoreLatest(place));
     }, { codes: true });
     // 대량 삭제 · 변경 멈춤 (4.4) 「지워지기 전으로 되살리기」: the folders that changed, from the backup the hold keeps, into a

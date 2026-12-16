@@ -364,6 +364,217 @@ const aiWhenKo = (at, now) => {
     .replace(/[:;·#]/g, ' ');
 };
 const aiItemBox = (title, text) => `<div class="box"><b>${h(title)}</b>${h(text)}</div>`;
+const aiActBox = (title, text, btnList = [], warn = false, extraHtml = '') => {
+  const btns = btnList.filter(Boolean);
+  return `<div class="box${warn ? ' warn' : ''}"><b>${h(title)}</b>${h(text)}${extraHtml}${btns.length ? `<div class="act">${btns.map(act).join('')}</div>` : ''}</div>`;
+};
+const aiFullTimeKo = (at) => {
+  if (at === null || at === undefined || at === '') return '';
+  const raw = typeof at === 'string' && /^\d+$/.test(at.trim()) ? Number(at.trim()) : at;
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return String(at).replace(/[:;·#—–―-]/g, ' ');
+  const y = d.getFullYear();
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  const hr24 = d.getHours();
+  const ampm = hr24 < 12 ? '오전' : '오후';
+  const hr = hr24 % 12 || 12;
+  const min = String(d.getMinutes()).padStart(2, '0');
+  const sec = String(d.getSeconds()).padStart(2, '0');
+  return `${y}년 ${m}월 ${day}일 ${ampm} ${hr}시 ${min}분 ${sec}초`;
+};
+const AI_RUN_IDS = ['ai-accept', 'ai-off', 'ai-now', 'ai-drill', 'ai-preview', 'ai-apply', 'ai-history', 'ai-restore'];
+
+function buildAiResumePanel({ ai, isRestore, isBackup, enabled, last, where, hasRestore, runningId, running, busy, vt, ready }) {
+  const curReadyId = ready ? ready.id : null;
+  const disc = last && last.discovery && typeof last.discovery === 'object' ? last.discovery : null;
+  const showDrill = Boolean(!isRestore && isBackup && enabled);
+  const drill = showDrill && ai.drill && typeof ai.drill === 'object' ? ai.drill : null;
+  const resumePreview = ready && vt?.aiResume && vt.aiResume.context === ai.context && vt.aiResume.readyId === ready.id && vt.aiResume.preview
+    ? vt.aiResume.preview
+    : null;
+  const resumeApplied = vt?.aiApplied && vt.aiApplied.context === ai.context && (!ready || vt.aiApplied.readyId === ready.id)
+    ? vt.aiApplied
+    : null;
+  const rawHist = vt?.aiHistory && vt.aiHistory.context === ai.context ? vt.aiHistory : null;
+  const hist = rawHist
+    ? (rawHist.selected && rawHist.readyId !== curReadyId ? { ...rawHist, selected: null } : rawHist)
+    : null;
+
+  let applyBlock = '';
+  if (ready && resumePreview) {
+    const avail = Math.max(0, Number(resumePreview.available) || 0);
+    const conf = Math.max(0, Number(resumePreview.conflicts) || 0);
+    const man = Math.max(0, Number(resumePreview.manual) || 0);
+    const pTools = Array.isArray(resumePreview.tools) ? resumePreview.tools.filter(Boolean).map(String) : [];
+    const readyAtText = ready.at ? `복원 시점 ${aiFullTimeKo(ready.at)} 기준 미리보기 결과입니다. ` : '';
+    const toolPart = pTools.length ? `, 확인된 도구 ${pTools.join(', ')}` : '';
+    const emptyPart = avail > 0 ? '' : ' 현재 새로 추가할 수 있는 항목이 없어 자동 적용을 실행하지 않습니다.';
+    applyBlock = aiActBox(
+      'AI 작업 자료 적용',
+      `${readyAtText}포함 가능 ${aiCountKo(avail)}, 충돌 제외 ${aiCountKo(conf)}, 수동 확인 ${aiCountKo(man)}${toolPart}입니다. 이 미리보기는 10분 안에 한 번만 유효합니다. 기존 파일을 덮지 않고 현재 사용자 홈의 앱 원래 위치에 새 지원 대화, 기억, 메모, 계획 파일, 생성 이미지만 추가하며 예전 기억과 대화를 AI가 읽어 이후 응답과 행동에 영향을 줄 수 있습니다. 스크립트, 데이터베이스, 로그인 파일, 실행 설정 이동과 원래 계정 자동 로그인, 앱 내 세션 재개는 지원하지 않습니다. 전역 지침이나 실행 설정은 직접 확인하고 AI 작업/업무 인계.txt는 되살린 새 폴더에서 확인해 주세요.${emptyPart}`,
+      [
+        avail > 0 ? { id: 'ai-apply', label: runningId === 'ai-apply' ? '적용하는 중' : 'AI 작업 자료 적용', kind: 'main', disabled: running || busy } : null,
+        { id: 'ai-resume-cancel', label: '취소', disabled: running },
+      ],
+      true
+    );
+  } else if (resumeApplied) {
+    const added = Math.max(0, Number(resumeApplied.added) || 0);
+    const conf = Math.max(0, Number(resumeApplied.conflicts) || 0);
+    const failed = Math.max(0, Number(resumeApplied.failed) || 0);
+    const man = Math.max(0, Number(resumeApplied.manual) || 0);
+    const lead = failed > 0
+      ? '일부 항목을 적용하지 못했습니다.'
+      : added > 0
+        ? '기존 파일을 덮지 않고 새 AI 작업 자료 반영을 마쳤습니다.'
+        : '새로 추가된 파일 없이 확인을 마쳤습니다.';
+    applyBlock = aiActBox(
+      'AI 작업 자료 적용',
+      `${lead} 추가 ${aiCountKo(added)}, 충돌 건너뜀 ${aiCountKo(conf)}, 실패 ${aiCountKo(failed)}, 수동 안내 ${aiCountKo(man)}입니다. 충돌하거나 실패한 항목과 AI 작업/업무 인계.txt는 되살린 새 폴더에서 확인하고 전역 지침이나 실행 설정은 직접 확인해 주세요. 원래 계정 자동 로그인, 실행 설정 이동, 앱 내 세션 재개는 지원하지 않으므로 각 도구에 다시 로그인해 주세요.${ready ? ' 결과 닫기를 누르면 다시 미리보기 할 수 있습니다.' : ''}`,
+      [{ id: 'ai-resume-cancel', label: '결과 닫기', disabled: running }],
+      failed > 0
+    );
+  } else if (ready) {
+    const readyAtText = ready.at ? `${aiFullTimeKo(ready.at)} 기준 전체 복원 자료가 준비되었습니다. ` : '';
+    applyBlock = aiActBox(
+      'AI 작업 자료 적용',
+      `${readyAtText}복구한 지원 대화, 기억, 메모, 계획 파일, 생성 이미지의 포함, 충돌, 제외 건수를 미리보기 후 기존 파일을 덮지 않고 현재 사용자 홈의 앱 원래 위치에 추가합니다. 스크립트, 데이터베이스, 로그인 제외 원칙에 따라 원래 계정 자동 로그인, 실행 설정 이동, 앱 내 세션 재개는 지원하지 않으며 전역 지침이나 실행 설정은 직접 확인하고 AI 작업/업무 인계.txt는 새 폴더에서 확인합니다. 이 준비 상태는 이번 실행에서만 유지됩니다.`,
+      [{ id: 'ai-preview', label: runningId === 'ai-preview' ? '미리보는 중' : '미리보기 후 적용', kind: 'main', disabled: running || busy }],
+      true
+    );
+  } else {
+    applyBlock = aiActBox(
+      'AI 작업 자료 적용',
+      '전체 복원을 마친 직후 이번 실행 동안 복구한 대화, 기억, 메모, 계획 파일, 생성 이미지의 포함, 충돌, 제외 건수를 미리보기 후 기존 파일을 덮지 않고 적용합니다. 원래 계정 자동 로그인, 실행 설정 이동, 앱 내 세션 재개는 지원하지 않으며 전역 지침이나 실행 설정은 직접 확인하고 AI 작업/업무 인계.txt는 되살린 새 폴더에서 확인합니다.',
+      hasRestore ? [{ id: 'restore', label: '파일 되살리기', kind: 'link', disabled: running }] : []
+    );
+  }
+
+  let handoffCopy = '';
+  if (disc) {
+    const excerpts = Math.max(0, Number(disc.excerpts) || 0);
+    handoffCopy = excerpts > 0
+      ? `동의한 지원 형식 대화에서 최근 요청, 결정, 다음 할 일 ${aiCountKo(excerpts)}를 기기에서 발췌해 업무 인계.txt로 정리하고 선택한 백업 위치에 암호화해 담았습니다. 외부 AI 호출이나 명령 실행은 하지 않으며 민감한 내용을 모두 걸러내지 못할 수 있습니다. 전체 복원 뒤 새 폴더의 AI 작업/업무 인계.txt에서 확인합니다.`
+      : '이번 백업의 인계서 발췌는 0개입니다. 지원 형식 대화가 없거나 업무 인계.txt가 생성되지 않은 경우입니다. 지원 대화가 있으면 기기에서 발췌해 선택한 백업 위치에 암호화해 담으며 외부 AI 호출이나 명령 실행은 하지 않고 민감한 내용을 모두 걸러내지 못할 수 있습니다. 새 폴더의 AI 작업/업무 인계.txt에서 확인합니다.';
+  } else {
+    handoffCopy = '동의한 지원 형식 대화에서 최근 요청, 결정, 다음 할 일을 기기에서 발췌해 업무 인계.txt로 정리하고 선택한 백업 위치에 암호화해 담습니다. 발췌가 0개이면 지원 대화가 없거나 인계 생성이 안 된 경우입니다. 외부 AI 호출이나 명령 실행은 하지 않으며 민감한 내용을 모두 걸러내지 못할 수 있습니다. 새 폴더의 AI 작업/업무 인계.txt에서 확인합니다.';
+  }
+  const handoffBlock = aiItemBox('업무 인계서 만들기', handoffCopy);
+
+  let discBlock = '';
+  if (disc) {
+    const tools = Array.isArray(disc.tools) ? disc.tools.filter(Boolean).map(String) : [];
+    const newTools = Array.isArray(disc.newTools) ? disc.newTools.filter(Boolean).map(String) : [];
+    const outside = Math.max(0, Number(disc.outside) || 0);
+    const folders = Array.isArray(disc.folders) ? disc.folders.filter(Boolean).map(String).slice(0, 3) : [];
+    const firstTools = tools.length > 0 ? tools : newTools;
+    const toolCopy = disc.first === true && firstTools.length > 0
+      ? `최초 발견 도구는 ${firstTools.join(', ')}입니다.`
+      : newTools.length > 0 && tools.length > 0
+        ? `확인된 도구 ${tools.join(', ')} 중 새 도구는 ${newTools.join(', ')}입니다.`
+        : newTools.length > 0
+          ? `새 도구는 ${newTools.join(', ')}입니다.`
+          : tools.length > 0
+            ? `확인된 도구는 ${tools.join(', ')}입니다.`
+            : '감지된 AI 도구가 없습니다.';
+    const outsideCopy = outside > 0
+      ? `백업 밖 후보 폴더 ${aiCountKo(outside)}를 찾았습니다.${folders.length ? ` 후보는 ${folders.join(', ')}입니다.` : ''}`
+      : '백업 밖 후보 폴더는 없습니다.';
+    discBlock = aiActBox(
+      '백업 밖 폴더 알림',
+      `${toolCopy} ${outsideCopy} 기기 전체나 다른 사용자 폴더는 찾지 않으며 직접 선택하기 전에는 백업에 자동 추가하지 않습니다.`,
+      [],
+      outside > 0 || newTools.length > 0
+    );
+  } else {
+    discBlock = aiItemBox(
+      '백업 밖 폴더 알림',
+      'AI 백업 중 최초 발견, 새 도구 감지, 미선택 경고를 구별해 개수와 후보 폴더 이름 최대 3개만 로컬에 알립니다. 근거가 있는 작업 폴더 누락 후보만 찾고 기기 전체나 다른 사용자 폴더는 찾지 않으며 직접 선택하기 전에는 백업에 자동 추가하지 않습니다.'
+    );
+  }
+
+  let drillBlock = '';
+  if (showDrill) {
+    if (drill) {
+      const resKo = drill.result === 'passed' ? '성공' : drill.result === 'failed' ? '실패' : '검사 불가';
+      const snapKo = drill.snapshotAt ? aiFullTimeKo(drill.snapshotAt) : '확인 전';
+      const atKo = drill.at ? aiFullTimeKo(drill.at) : '확인 전';
+      const filesKo = aiCountKo(drill.files);
+      drillBlock = aiActBox(
+        '주간 AI 파일 표본 확인',
+        `검사 결과는 ${resKo}이며 대상 시점은 ${snapKo}, 검사 시각은 ${atKo}, 대조한 표본 파일은 ${filesKo}입니다. 일주일마다 백업할 때 백업 위치에서 AI 파일 최대 3개만 확인해 원본과 대조하며 전체 검사가 아닙니다. 검사에 실패해도 정상 백업은 유지됩니다.`,
+        [{ id: 'ai-drill', label: runningId === 'ai-drill' ? '확인 시작 중' : '지금 다시 확인', disabled: running || busy }],
+        drill.result === 'failed'
+      );
+    } else {
+      drillBlock = aiActBox(
+        '주간 AI 파일 표본 확인',
+        '아직 표본 확인 기록이 없습니다. 일주일마다 백업할 때 백업 위치에서 AI 파일 최대 3개만 확인해 원본과 대조하며 전체 검사가 아닙니다. 대상 시점, 검사 시각과 성공, 실패, 검사 불가를 따로 표시하며 검사에 실패해도 정상 백업은 유지됩니다.',
+        [{ id: 'ai-drill', label: runningId === 'ai-drill' ? '확인 시작 중' : '지금 다시 확인', disabled: running || busy }]
+      );
+    }
+  }
+
+  let historyExtra = '';
+  let historyBtns = [];
+  if (!hist) {
+    historyBtns = [{ id: 'ai-history', label: runningId === 'ai-history' ? '불러오는 중' : '완료 시점 목록 열기', disabled: running || busy }];
+  } else {
+    const items = Array.isArray(hist.items) ? hist.items.slice(0, 5) : [];
+    const itemHtml = items.length
+      ? items.map((pt, idx) => {
+        const isSel = Boolean(hist.selected && hist.selected.id === pt.id);
+        const ptTime = pt.at ? aiFullTimeKo(pt.at) : '시각 정보 없음';
+        const ptCopy = pt.ai
+          ? 'AI 작업 사본이 포함된 검증 완료 시점입니다.'
+          : 'AI 작업 사본이 없는 시점이며 AI 파일이 필요하면 그 전 완료판을 골라 쓸 수 있습니다.';
+        return aiActBox(
+          ptTime,
+          ptCopy,
+          [{ id: `ai-point-${idx}`, label: isSel ? '선택됨' : '이 시점 선택', kind: isSel ? 'main' : undefined, disabled: running || busy }],
+          isSel
+        );
+      }).join('')
+      : aiItemBox('완료 시점 없음', '보관 중인 검증된 완료 시점이 없습니다.');
+    const sel = hist.selected;
+    const selHtml = sel
+      ? aiActBox(
+        '선택한 완료 시점 확인',
+        `${sel.at ? aiFullTimeKo(sel.at) : '선택한 시점'} 기준으로 새 폴더로 되살립니다. 선택한 시점에 없던 폴더는 그보다 앞선 완료본에서 함께 복구될 수 있으며 선택한 시점 이후 자료는 제외됩니다. ${sel.ai ? '이 시점에는 AI 작업 사본이 들어 있으며 다른 시점에 AI가 없으면 그 전 완료판을 쓸 수 있습니다.' : '이 시점에는 AI 작업 사본이 없으므로 AI 파일까지 되살리려면 AI가 포함된 그 전 완료판을 골라 쓸 수 있습니다.'} 확인 후 복구를 누르면 저장할 새 폴더를 고르며 기존 원본은 그대로 유지됩니다.`,
+        [
+          { id: 'ai-restore', label: runningId === 'ai-restore' ? '복구 시작 중' : '선택한 시점 복구', kind: 'main', disabled: running || busy },
+          { id: 'ai-point-clear', label: '선택 취소', disabled: running },
+        ],
+        true
+      )
+      : '';
+    historyExtra = `${itemHtml}${selHtml}`;
+    historyBtns = [
+      hist.offset > 0 ? { id: 'ai-history-prev', label: '이전 5개', disabled: running || busy } : null,
+      hist.more ? { id: 'ai-history-next', label: '다음 5개', disabled: running || busy } : null,
+      { id: 'ai-history', label: runningId === 'ai-history' ? '불러오는 중' : '목록 새로고침', disabled: running || busy },
+    ];
+  }
+  const historyBlock = aiActBox(
+    '과거 완료 시점 복구',
+    '보관 중인 검증된 완료 시점을 골라 그 시점 기준으로 새 폴더로 되살립니다. 선택한 시점에 없던 폴더는 그보다 앞선 완료본에서 함께 복구될 수 있으며 선택한 시점 이후 자료는 제외됩니다. 기존 원본과 자동 백업 기준은 건드리지 않으며 삭제된 시점은 중단되고 복구 시점 사이의 미저장 변경은 포함되지 않습니다.',
+    historyBtns,
+    false,
+    historyExtra
+  );
+
+  const commonBlock = aiItemBox(
+    '공통 안내',
+    '기기에서 발췌해 선택한 백업 위치에 암호화해 담으며 외부 AI는 호출하지 않습니다. 기존 동의 범위 안에서만 동작하고 복구 모드에서도 과거 시점 복구와 적용을 지원합니다. 업무 인계서 발췌는 최근 기록 일부를 살핀 과거 발언이므로 현재 상황과 다를 수 있습니다. 백업 밖 후보 폴더는 최근 대화에서 찾았고 실제 존재나 사용 여부는 확인하지 않았습니다.'
+  );
+
+  return panel(
+    '작업 이어가기',
+    h(isRestore ? '복구와 적용' : where),
+    `${applyBlock}${handoffBlock}${discBlock}${drillBlock}${historyBlock}${commonBlock}`
+  );
+}
 
 export function aiWorkScreen(s, vt = {}, now = Date.now()) {
   const ai = s?.aiWork || { scope: null, enabled: false, last: null, issue: null };
@@ -376,14 +587,19 @@ export function aiWorkScreen(s, vt = {}, now = Date.now()) {
   const automatic = Boolean(s?.automatic ?? s?.schedule?.automatic);
   const mins = Number(s?.intervalMinutes) || 0;
   const hasRestore = Boolean(s?.lastBackup);
+  const hasContext = Boolean(typeof ai.context === 'string' && ai.context);
+  const ready = hasContext && ai.ready && typeof ai.ready === 'object' && typeof ai.ready.id === 'string' && ai.ready.id ? ai.ready : null;
+  const resumeApplied = vt?.aiApplied && vt.aiApplied.context === ai.context && (!ready || vt.aiApplied.readyId === ready.id)
+    ? vt.aiApplied
+    : null;
   const runningId = vt?.running || null;
-  const running = runningId === 'ai-accept' || runningId === 'ai-off' || runningId === 'ai-now';
+  const running = Boolean(runningId && AI_RUN_IDS.includes(runningId));
   const busy = Boolean(s?.job);
   const asking = Boolean(!isRestore && isBackup && !enabled && ai.scope && vt?.aiConsent && vt.aiConsent === ai.scope);
-  const errText = vt?.aiErr ? String(vt.aiErr).replace(/[:;·#]/g, ' ') : '';
+  const errText = vt?.aiErr ? String(vt.aiErr).replace(/[:;·#—–―]/g, ' ') : '';
 
   const kickText = isRestore
-    ? '새 PC 복구 전용 안내'
+    ? (ready ? 'AI 작업 자료 적용 준비됨' : '새 PC 복구 전용 안내')
     : asking
       ? 'AI 작업 백업 동의 확인'
       : running
@@ -392,20 +608,34 @@ export function aiWorkScreen(s, vt = {}, now = Date.now()) {
           ? 'AI 작업 백업 점검 필요'
           : issue === 'cleanup'
             ? 'AI 작업 임시 파일 정리 재시도'
-            : enabled
-              ? `${where}에 AI 작업 백업 켜짐`
-              : `${where} AI 작업 백업`;
+            : ready
+              ? 'AI 작업 자료 적용 준비됨'
+              : enabled
+                ? `${where}에 AI 작업 백업 켜짐`
+                : `${where} AI 작업 백업`;
 
   let head = '';
   let sub = '';
   let desc = '';
 
   if (isRestore) {
-    head = '이전 PC의 AI 사본 유무는 전체 복구 뒤 확인합니다';
-    sub = s?.readOnly ? '읽기 전용인 새 PC에서는 복구만 할 수 있습니다' : '현재 이 화면에서는 복구 안내만 보여 줍니다';
-    desc = hasRestore
-      ? `${where}의 전체 사본을 새 폴더로 되살린 뒤 AI 작업 폴더가 있다면 그 안의 먼저 읽기.txt에서 AI 사본 유무와 시각을 판단해 주세요.`
-      : '되살릴 전체 사본이 준비되면 새 폴더로 되살린 뒤 AI 작업 폴더 유무와 그 안의 먼저 읽기.txt를 확인해 주세요.';
+    if (ready) {
+      head = '복원된 AI 작업 자료 적용이 준비되었습니다';
+      sub = resumeApplied ? '작업 이어가기에서 결과 닫기를 누르면 다시 미리보기 할 수 있습니다' : '작업 이어가기에서 미리보기 후 적용할 수 있습니다';
+      desc = '전체 복원 자료가 준비되어 기존 파일을 덮지 않고 지원 대화, 기억, 메모, 계획 파일, 생성 이미지를 추가할 수 있습니다.';
+    } else {
+      head = hasContext ? '완료 시점 목록에서 해당 판의 AI 사본 유무를 확인할 수 있습니다' : '이전 PC의 AI 사본 유무는 전체 복구 뒤 확인합니다';
+      sub = hasContext
+        ? (s?.readOnly ? '읽기 전용인 새 PC에서도 과거 시점 복구와 자료 적용을 지원합니다' : '작업 이어가기에서 과거 시점 복구와 AI 작업 자료 적용을 지원합니다')
+        : (s?.readOnly ? '읽기 전용인 새 PC에서는 복구만 할 수 있습니다' : '현재 이 화면에서는 복구 안내만 보여 줍니다');
+      desc = hasContext
+        ? (hasRestore
+          ? `완료 시점 목록에서 해당 판에 AI 사본이 있는지 확인하고 ${where}의 전체 사본을 새 폴더로 되살린 뒤 AI 작업 폴더가 있다면 그 안의 먼저 읽기.txt에서 실제로 받은 파일과 시각을 확인해 주세요.`
+          : '완료 시점 목록에서 해당 판에 AI 사본이 있는지 확인할 수 있으며 실제로 받은 파일과 시각은 전체 복구 후 AI 작업 폴더가 있다면 그 안의 먼저 읽기.txt에서 확인해 주세요.')
+        : (hasRestore
+          ? `${where}의 전체 사본을 새 폴더로 되살린 뒤 AI 작업 폴더가 있다면 그 안의 먼저 읽기.txt에서 AI 사본 유무와 시각을 판단해 주세요.`
+          : '되살릴 전체 사본이 준비되면 새 폴더로 되살린 뒤 AI 작업 폴더 유무와 그 안의 먼저 읽기.txt를 확인해 주세요.');
+    }
   } else if (asking) {
     head = '대화에 적은 내용도 함께 담길 수 있습니다';
     sub = '범위와 주의 사항을 확인한 뒤 동의해 주세요';
@@ -445,10 +675,24 @@ export function aiWorkScreen(s, vt = {}, now = Date.now()) {
 
   const notices = [];
   if (errText) notices.push(warnBox('처리를 완료하지 못했습니다', errText));
+  if (ready) {
+    notices.push(warnBox(
+      '전체 복원 직후 AI 작업 자료 적용 안내',
+      resumeApplied
+        ? `${ready.at ? `${aiFullTimeKo(ready.at)} 완료 시점의 ` : ''}전체 복원 자료가 준비되었습니다. 작업 이어가기 패널에서 결과 닫기를 누르면 기존 파일을 덮지 않고 지원 대화, 기억, 메모, 계획 파일, 생성 이미지를 다시 미리보기 할 수 있으며 이번 실행에서만 유지됩니다.`
+        : `${ready.at ? `${aiFullTimeKo(ready.at)} 완료 시점의 ` : ''}전체 복원 자료가 준비되었습니다. 작업 이어가기 패널에서 미리보기 후 적용을 누르면 기존 파일을 덮지 않고 지원 대화, 기억, 메모, 계획 파일, 생성 이미지를 추가할 수 있으며 이번 실행에서만 유지됩니다.`
+    ));
+  }
+  if (hasContext && !isRestore && isBackup && !enabled) {
+    notices.push(box(
+      '업무 인계서와 작업 폴더 누락 후보 고지',
+      '백업 동의 뒤 실행하면 기기에서 최근 지원 형식 대화 일부를 발췌해 업무 인계.txt를 정리하고 근거가 있는 작업 폴더 누락 후보를 찾습니다. 외부 AI 호출이나 명령 실행 없이 선택한 백업 위치에 암호화해 담으며 민감한 내용을 모두 걸러내지 못할 수 있습니다.'
+    ));
+  }
   if (asking) {
     notices.push(warnBox(
       '동의 전 꼭 확인해 주세요',
-      '로그인 파일은 자동 수집에서 제외되므로 새 PC에서는 각 도구에 다시 로그인해야 하며 웹이나 브라우저 로그인 상태는 복제되지 않습니다. 다만 Codex, Claude Code, Gemini CLI, Antigravity에 입력한 대화 자체에는 비밀번호나 개인정보 같은 민감한 정보가 포함될 수 있어 함께 백업될 수 있습니다. 일반 작업 폴더에는 영향이 없습니다.'
+      '로그인 파일은 자동 수집에서 제외되므로 새 PC에서는 각 도구에 다시 로그인해야 하며 웹이나 브라우저 로그인 상태는 복제되지 않습니다. 외부 AI를 호출하지 않고 기기에서 발췌해 선택한 백업 위치에 암호화해 담지만 Codex, Claude Code, Gemini CLI, Antigravity 대화의 민감한 내용을 모두 걸러내지 못해 함께 백업될 수 있습니다. 일반 작업 폴더에는 영향이 없습니다.'
     ));
   }
   if (!isRestore && s?.profile === 'local') {
@@ -554,10 +798,15 @@ export function aiWorkScreen(s, vt = {}, now = Date.now()) {
   const autoCopy = `${automatic ? (mins > 0 ? `자동 백업이 켜져 있어 ${mins}분마다 실행되며 주기는 이 화면에서 바뀌지 않습니다.` : '자동 백업이 켜져 있으며 주기는 이 화면에서 바뀌지 않습니다.') : '자동 백업이 꺼져 있어 직접 백업할 때 실행됩니다.'} 선택한 작업 폴더에 AI 자료를 추가하며 실제 프로젝트 원본 폴더는 따로 선택해야 합니다.`;
 
   const statusPanelBody = isRestore
-    ? `${aiItemBox('사본 확인 방법', '복구 전에는 이전 PC의 AI 사본 유무를 알 수 없으며 전체를 새 폴더로 되살린 뒤 AI 작업 폴더가 있다면 그 안의 먼저 읽기.txt에서 판단합니다.')}${aiItemBox('시점 차이 참고', 'AI 사본은 일반 작업 폴더보다 오래되었을 수 있습니다.')}`
+    ? `${ready ? '' : aiItemBox('사본 확인 방법', hasContext ? '완료 시점 목록에서 해당 판에 AI 사본이 있는지 복구 전에 확인할 수 있으며 실제로 받은 파일과 시각은 전체 복구 후 AI 작업 폴더가 있다면 그 안의 먼저 읽기.txt에서 확인합니다.' : '이 화면에서는 복구 전에 이전 PC의 AI 사본 유무를 알 수 없으며 전체를 새 폴더로 되살린 뒤 AI 작업 폴더가 있다면 그 안의 먼저 읽기.txt에서 판단합니다.')}${aiItemBox('시점 차이 참고', 'AI 사본은 일반 작업 폴더보다 오래되었을 수 있습니다.')}`
     : `${aiItemBox('사본과 파일 수', statusCopy)}${aiItemBox('자동 주기와 작업 폴더', autoCopy)}`;
 
+  const resumePanel = hasContext
+    ? buildAiResumePanel({ ai, isRestore, isBackup, enabled, last, where, hasRestore, runningId, running, busy, vt, ready })
+    : '';
+
   const r = [
+    resumePanel,
     panel(
       'AI 작업 사본 현황',
       h(where),
@@ -571,7 +820,7 @@ export function aiWorkScreen(s, vt = {}, now = Date.now()) {
     panel(
       '새 PC에서 복구하는 순서',
       h('새 폴더와 먼저 읽기'),
-      `${aiItemBox('자동 복구 범위와 한계', '원래 앱으로 곧바로 불러오기를 보장하지 않으며 각 도구에는 계정 재로그인이 필요합니다.')}${aiItemBox('새 폴더에서 먼저 읽기 안내', '파일 되살리기에서 전체를 새 폴더에 되살린 뒤 AI 작업 폴더가 있다면 그 안의 먼저 읽기 안내를 따라 필요한 파일을 확인하고 옮겨 주세요.')}`
+      `${aiItemBox('자동 복구 범위와 한계', '지원 대화, 기억, 메모, 계획 파일, 생성 이미지는 작업 이어가기에서 미리보기 후 기존 파일을 덮지 않고 원래 앱 위치에 자동 적용할 수 있습니다. 지침과 스킬 등 수동 자료는 자동 적용되지 않으며 각 도구에는 계정 재로그인이 필요합니다.')}${aiItemBox('새 폴더에서 먼저 읽기 안내', '파일 되살리기에서 전체를 새 폴더에 되살린 뒤 지원 자료는 작업 이어가기에서 미리보기 후 적용하고, 자동 적용에서 제외된 수동 자료는 되살린 AI 작업 폴더 안의 먼저 읽기 안내를 따라 필요한 파일을 확인하고 옮겨 주세요.')}`
     ),
   ].join('');
 

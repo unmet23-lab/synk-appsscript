@@ -52,7 +52,10 @@ class Profiles extends EventEmitter {
   }
   select(profile) {
     if (!['local', 'b2'].includes(profile)) throw new Error('백업 종류를 확인해 주세요.');
-    if (this.profile !== profile) for (const engine of Object.values(this.engines)) engine.discardCatalog();
+    if (this.profile !== profile) for (const engine of Object.values(this.engines)) {
+      engine.discardCatalog();
+      require('./ai-resume.cjs').invalidate(engine);
+    }
     this.profile = profile; this.emit('state', this.getState()); return this.getState();
   }
   getState() {
