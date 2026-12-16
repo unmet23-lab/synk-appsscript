@@ -550,7 +550,7 @@ test('뽑기 — 본보기 한 쌍과 숨은 장 한 쌍을 차림 둘로 같은
   ];
   그림올리기(창고, 원천폴더, 판, { 칸: '겉의 결', 쪽: '좋음' });
   그림올리기(창고, 원천폴더, 판, { 칸: '겉의 결', 쪽: '나쁨' });
-  const 뿌리 = 새폴더('편뿌리');
+  const 뿌리 = 새폴더('QQ-편뿌리'); // 임시 폴더 이름에 출처 표지와 같은 글자가 우연히 들어간 경우
   const 편 = path.join(뿌리, 편이름);
   const 잴 = 잴장짓기(편, ['C1', 'C2', 'C3'], 판);
   const 요청 = 요청짓기(창고, 뿌리, { 편, 칸: [{ 칸: '감정 자리', 단계: '시작 그림', 잴장: 잴 }, { 칸: '겉의 결', 단계: '시작 그림', 잴장: 잴.slice(0, 1) }] });
@@ -615,7 +615,11 @@ test('뽑기 — 본보기 한 쌍과 숨은 장 한 쌍을 차림 둘로 같은
   // 경로는 JSON 안에서 역슬래시가 겹쳐 적히니 폴더 이름(마지막 마디)으로 찾는다
   const 새면안됨 = [path.basename(창고), path.basename(원천폴더), 'PATHMARK', 'ZQX', 'QQ', '바뀐것표지', 'SECRET', '좋은쪽', '숨은', '열쇠', '본보기'];
   for (const 낱 of [...새면안됨, 'ㄱ', 'ㄴ', '.png']) assert.ok(!실림글.includes(낱), `견줌실림.json에 「${낱}」이(가) 있다`);
-  const 돌림글 = JSON.stringify(r);
+  // 요청한 실림 파일과 위에서 검증한 14장만 출력 경로로 인정한다. 다른 문자열의 표지는 그대로 검사한다.
+  const 출력경로 = [요청.실림, ...놓인.map((p) => path.join(요청.판폴더, p))];
+  const 받은경로 = [r.실림, ...r.견줌[0].차림.flatMap((c) => c.묶음.flatMap((b) => [b.ㄱ, b.ㄴ, ...b.장]))];
+  assert.deepEqual(받은경로.sort(), 출력경로.sort());
+  const 돌림글 = JSON.stringify(r, (_, 값) => 출력경로.includes(값) ? path.relative(뿌리, 값) : 값);
   for (const 낱 of 새면안됨.filter((x) => x !== '본보기')) assert.ok(!돌림글.includes(낱), `돌려준 값에 「${낱}」이(가) 있다`);
   assert.ok(!JSON.stringify(r.견줌).includes('본보기'), '판목록에 실을 견줌에 「본보기」가 있다(못뜬칸의 까닭 「본보기가 모자라다」만 괜찮다)');
   assert.deepEqual(Object.keys(r).sort(), ['견줌', '못뜬칸', 'ok', '실림', '알림'].sort());
