@@ -339,6 +339,14 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.6; fill
 .d-keys { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-family: var(--num); font-size: 11px; font-weight: 600; color: var(--mute-2); }
 .d-note { max-width: 40em; margin-top: 14px; font-size: 13.5px; line-height: 1.6; color: var(--mute-2); }
 .d-note.warn { color: var(--ink-2); }
+/* 연결 안내: 준비 순서와 읽는 범위 */
+.d-steps li, .d-scope > div { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 8px; padding: 12px 0 13px; border-bottom: 1px solid var(--line-in); font-size: 14.5px; line-height: 1.6; color: var(--ink-3); }
+.d-steps .n { padding-top: 3px; font-family: var(--num); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--mute-2); }
+.d-steps b { font-weight: 700; color: #fff; }
+.d-scope > div { grid-template-columns: 156px minmax(0, 1fr); column-gap: 16px; }
+.d-scope dt { font-weight: 700; letter-spacing: -.02em; color: #fff; }
+.d-scope dd { color: var(--soft); }
+.d-scope > div:first-child dd { color: var(--ink-2); }
 .d-empty { padding-top: 6px; }
 .d-empty .d-h { font-weight: 300; }
 .d-empty .d-h b { font-weight: 800; display: block; }
@@ -573,6 +581,8 @@ dialog.card > div:last-child { font-size: var(--fs-b); line-height: 1.75; color:
 .o-head { max-width: 1120px; }
 #scx-host { max-width: 1120px; margin-top: 28px; }
 .p-one:has(#scx-tool) > .t-quiet { display: none; }
+/* 공방 도구의 꺼진 단추도 이 창의 꺼진 단추와 같은 회색으로 둔다. 금색 단추의 어두운 글자가 바탕에 묻히지 않게 한다 */
+#scx-host button:disabled { border-color: transparent; color: var(--mute-2); opacity: 1; }
 .pane:focus { outline: none; }
 
 /* 창 단추 자리(약 140px)까지 빼고 자리 이름 전체가 들어가지 않는 창: 자리 이름을 줄인다 */
@@ -618,6 +628,7 @@ dialog.card > div:last-child { font-size: var(--fs-b); line-height: 1.75; color:
   .d-keys, .f-hint, .t-row kbd, .btn kbd, .toast kbd, .d-help { display: none; }
   .toast { left: 16px; right: 16px; max-width: none; }
   .d-tab dt { padding-right: 16px; }
+  .d-scope > div { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
   /* 자세히를 열면 제목줄 아래를 모두 덮는다. 덮인 자리 줄, 목록, 상태줄은 숨겨 누르거나 키보드로 닿지 않게 하고, 목록의 읽던 자리는 그대로 둔다 */
   .app.sheet { grid-template-rows: auto minmax(0, 1fr); }
   .app.sheet .tabs, .app.sheet .a-foot { display: none; }
