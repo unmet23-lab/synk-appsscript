@@ -8,7 +8,8 @@
 .ip-item.is-open+.ip-item{border-top-color:transparent}
 
 .ip-row{appearance:none;-webkit-appearance:none;border:0;border-radius:0;background:none;color:inherit;font:inherit;width:100%;cursor:pointer;position:relative;display:block;text-align:center;padding:clamp(24px,2.4vw,34px) 0 clamp(22px,2.2vw,30px);-webkit-tap-highlight-color:transparent}
-.ip-row:focus-visible{outline:2px solid var(--solio);outline-offset:-2px}
+.ip-h{margin:0;font:inherit;letter-spacing:inherit;color:inherit}
+.ip-row:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 .ip-no{position:absolute;left:28px;top:clamp(28px,2.6vw,38px);font-family:var(--logo);font-weight:700;font-size:14px;line-height:1;letter-spacing:.02em}
 .ip-t{display:block;font-family:var(--kr);font-weight:800;font-size:clamp(52px,8.8vw,132px);line-height:1.04;letter-spacing:-.06em;white-space:nowrap}
 .ip-d{display:block;margin-top:8px;padding:0 18%;font-family:var(--kr);font-size:17px;font-weight:600;line-height:1.5;letter-spacing:-.02em;text-wrap:balance}
@@ -37,7 +38,7 @@
 .ip-out{list-style:none;margin:0;padding:0}
 .ip-out li+li{margin-top:6px}
 .ip-links{display:flex;flex-wrap:wrap;gap:4px 22px}
-.ip-links a{color:inherit;transition:opacity .2s}
+.ip-links a{display:inline-block;padding:10px 0;margin:-10px 0;color:inherit;transition:opacity .2s}
 .ip-links a:hover{opacity:.6}
 .ip-links i{font-style:normal}
 
@@ -72,7 +73,7 @@
 .ip-docs li{display:grid;grid-template-columns:2.6em minmax(0,1fr) auto;align-items:center;gap:16px;padding:18px 0;border-bottom:1px solid var(--hl);font-family:var(--kr)}
 .ip-docs .n{font-family:var(--logo);font-size:13px;font-weight:700;letter-spacing:.02em;color:var(--mute)}
 .ip-docs b{font-size:17px;font-weight:600;line-height:1.45;letter-spacing:-.02em}
-.ip-docs li a{font-size:14px;font-weight:700;white-space:nowrap;color:inherit;transition:opacity .2s}
+.ip-docs li a{display:inline-block;padding:14px 0;margin:-14px 0;font-size:14px;font-weight:700;white-space:nowrap;color:inherit;transition:opacity .2s}
 .ip-docs li a:hover{opacity:.6}
 .ip-docs li a i{font-style:normal;margin-left:4px}
 
