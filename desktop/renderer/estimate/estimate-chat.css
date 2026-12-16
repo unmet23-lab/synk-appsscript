@@ -1558,3 +1558,15 @@
 .scx .sbo .splots-plan .splots-meter::-webkit-meter-optimum-value {
   background: #fff;
 }
+
+/* 입력칸과 단추가 한 줄에 서는 자리는 높이를 맞춘다. 넓은 화면은 40px, 좁은 칸은 44px이다 */
+.scx .sgweb .sgweb-row > .sbo-btn {
+  min-height: 44px;
+}
+@container sbo (min-width: 480.02px) {
+  .scx .sbo :is(.sbo-bar, .sbo-coderow) > .sbo-btn,
+  .scx .sbo :is(.sbo-bar, .sbo-coderow) > .sbo-lab > .sbo-field:is(input, select) {
+    box-sizing: border-box;
+    min-height: 40px;
+  }
+}
