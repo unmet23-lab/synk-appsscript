@@ -133,23 +133,37 @@
     }
   },
   "_원문": {
-    "hello": "뜨거워 — 이 편의 낱말"
+    "hello": "뜨거워 — 이 편의 낱말",
+    "head": "「calor(더위)」와 「quente(뜨거운)」:\n한국어로 뭐라고 해?",
+    "hook": "정말 덥다!",
+    "means.0": "더워!",
+    "means.1": "계란이 더위를 탄다!",
+    "means.2": "계란이 뜨거워!",
+    "means.3": "앗, 뜨거워!",
+    "means.4": "휴, 정말 덥다!",
+    "means.5": "계란이… 뜨거워!",
+    "means.6": "앗, 뜨거워!(또)",
+    "boxSubs.0": "여기 안이 덥다",
+    "boxSubs.1": "만지면 뜨겁다",
+    "wrong": "계란은 더위를 안 느껴!",
+    "endA": "여기 안이\n덥다",
+    "endB": "만지면\n뜨겁다"
   },
   "lang": "pt-BR",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "",
+  "head": "“Calor” e “quente”:\ncomo se diz em coreano?",
   "headSize": 52,
-  "hook": "",
+  "hook": "Que calor!",
   "hookSize": 66,
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Tá calor!",
+    "O ovo tá com calor!",
+    "O ovo tá quente!",
+    "Ai, tá quente!",
+    "Ufa, que calor!",
+    "O ovo… tá quente!",
+    "Ai, quente!"
   ],
   "meanSizes": [
     50,
@@ -161,8 +175,8 @@
     50
   ],
   "boxSubs": [
-    "",
-    ""
+    "Tá calor aqui dentro",
+    "Tá quente ao tocar"
   ],
   "subSize": 54,
   "reads": [
@@ -170,10 +184,10 @@
     "tteu-geo-wo"
   ],
   "readSize": 60,
-  "wrong": "",
+  "wrong": "Ovo não sente calor!",
   "wrongSize": 64,
-  "endA": "",
-  "endB": "",
+  "endA": "Tá calor\naqui dentro",
+  "endB": "Tá quente\nao tocar",
   "endSize": 50,
   "coverAt": 12.7,
   "hello": "Tteugeowo,",

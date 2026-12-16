@@ -64,7 +64,7 @@
     {
       "id": "scene",
       "칸": "머리",
-      "글": "おばあちゃんの誕生日！",
+      "글": "祖母の誕生日！",
       "원문": "할머니 생일이다!",
       "초": [
         0,
@@ -81,14 +81,14 @@
         "x": 366,
         "y": 304,
         "글자크기": 44,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
       "id": "level.up",
       "칸": "진행",
       "글": "敬語{n}",
-      "원문": "높임말 {n}(높임말 단계)",
+      "원문": "높임말 정도 {n}",
       "초": [
         0,
         7.4
@@ -103,7 +103,7 @@
         "가운데": true,
         "x": 230,
         "y": 1030,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
@@ -140,8 +140,8 @@
     {
       "id": "means.1",
       "칸": "뜻",
-      "글": "おめでとう",
-      "원문": "축하해(친구끼리 하는 반말)",
+      "글": "おめでと！",
+      "원문": "축하해!(친구끼리 하는 반말 축약)",
       "초": [
         0,
         1.3
@@ -155,13 +155,13 @@
         "x": 206,
         "y": 1090,
         "글자크기": 60,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
       "id": "tags.1",
       "칸": "해설",
-      "글": "友だち",
+      "글": "友達",
       "원문": "친구",
       "초": [
         0,
@@ -176,7 +176,7 @@
         "가운데": true,
         "x": 233,
         "y": 1338,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
@@ -213,8 +213,8 @@
     {
       "id": "means.2",
       "칸": "뜻",
-      "글": "おめでとうです",
-      "원문": "축하해요(가벼운 높임 「です」)",
+      "글": "お祝いします",
+      "원문": "축하해요(공손한 말)",
       "초": [
         1.3,
         2.7
@@ -227,15 +227,15 @@
         "가운데": true,
         "x": 206,
         "y": 1090,
-        "글자크기": 60,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글자크기": 56,
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
       "id": "tags.2",
       "칸": "해설",
-      "글": "先輩",
-      "원문": "선배",
+      "글": "丁寧",
+      "원문": "공손",
       "초": [
         1.3,
         2.7
@@ -249,7 +249,7 @@
         "가운데": true,
         "x": 233,
         "y": 1330,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
@@ -286,8 +286,8 @@
     {
       "id": "means.3",
       "칸": "뜻",
-      "글": "おめでとうございます",
-      "원문": "축하드립니다(정중한 높임말)",
+      "글": "お祝い申し上げます",
+      "원문": "축하의 말씀을 드립니다(어른께 높여 드리는 말)",
       "초": [
         2.7,
         4.6
@@ -300,15 +300,15 @@
         "가운데": true,
         "x": 206,
         "y": 1090,
-        "글자크기": 56,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글자크기": 50,
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
       "id": "tags.3",
       "칸": "해설",
-      "글": "誕生日も別の単語に",
-      "원문": "「생일」도 다른 낱말로(바뀐다)",
+      "글": "敬語に変化",
+      "원문": "높임말로 바뀜",
       "초": [
         2.7,
         4.6
@@ -322,7 +322,7 @@
         "가운데": true,
         "x": 233,
         "y": 1316,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
@@ -338,8 +338,8 @@
     {
       "id": "means.4",
       "칸": "뜻",
-      "글": "心よりお祝い申し上げます！！",
-      "원문": "진심으로 축하의 말씀을 올립니다!!(공문 같은 가장 깍듯한 말 — 지나침)",
+      "글": "心よりお祝い申し上げます！",
+      "원문": "진심으로 축하의 말씀을 올립니다!(지나치게 깍듯한 말)",
       "초": [
         4.6,
         7.4
@@ -353,14 +353,14 @@
         "x": 206,
         "y": 1090,
         "글자크기": 46,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
       "id": "tags.4",
       "칸": "해설",
-      "글": "言葉はOK、お辞儀はやりすぎ",
-      "원문": "말은 OK, 절은 너무 지나쳐",
+      "글": "礼はやりすぎ",
+      "원문": "절은 너무 지나쳐",
       "초": [
         4.6,
         7.4
@@ -374,7 +374,7 @@
         "가운데": true,
         "x": 233,
         "y": 1310,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
@@ -390,8 +390,8 @@
     {
       "id": "means.5",
       "칸": "개그",
-      "글": "でもさ",
-      "원문": "근데 말이야",
+      "글": "でも…",
+      "원문": "근데…",
       "초": [
         7.4,
         8.2
@@ -405,14 +405,14 @@
         "x": 206,
         "y": 1020,
         "글자크기": 66,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
       "id": "level.zero1",
       "칸": "진행",
       "글": "敬語{n}",
-      "원문": "높임말 {n}(높임말 단계)",
+      "원문": "높임말 정도 {n}",
       "초": [
         8.2,
         9.4
@@ -427,7 +427,7 @@
         "가운데": true,
         "x": 230,
         "y": 1030,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
@@ -443,8 +443,8 @@
     {
       "id": "means.6",
       "칸": "개그",
-      "글": "私が！",
-      "원문": "내가!(내가 끌래 — 끼어드는 반말)",
+      "글": "私！",
+      "원문": "내가!(끼어드는 반말)",
       "초": [
         8.2,
         9.4
@@ -458,7 +458,7 @@
         "x": 206,
         "y": 1090,
         "글자크기": 66,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
@@ -489,14 +489,14 @@
         "x": 206,
         "y": 1020,
         "글자크기": 66,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
       "id": "level.zero2",
       "칸": "진행",
       "글": "敬語{n}",
-      "원문": "높임말 {n}(높임말 단계)",
+      "원문": "높임말 정도 {n}",
       "초": [
         10.6,
         13.9
@@ -511,7 +511,7 @@
         "가운데": true,
         "x": 230,
         "y": 1030,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
@@ -542,14 +542,14 @@
         "x": 206,
         "y": 1090,
         "글자크기": 58,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
       "id": "tags.8",
       "칸": "해설",
-      "글": "目上にタメ口はNG",
-      "원문": "윗사람에게 반말은 안 돼",
+      "글": "目上にタメ口NG",
+      "원문": "윗사람에게 반말 안 돼",
       "초": [
         10.6,
         13.9
@@ -563,14 +563,14 @@
         "가운데": true,
         "x": 233,
         "y": 1315,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
       "id": "endCard",
       "칸": "끝",
-      "글": "目上には→\n생신 축하드려요",
-      "원문": "윗사람에게는 →\n생신 축하드려요",
+      "글": "友達→생일\n目上→생신",
+      "원문": "친구 → 생일\n윗사람 → 생신",
       "초": [
         12.5,
         14.7
@@ -585,7 +585,7 @@
         "x": 386,
         "y": 304,
         "글자크기": 44,
-        "글꼴": "'Inter Tight', 'Yu Gothic', 'SUIT', sans-serif"
+        "글꼴": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {

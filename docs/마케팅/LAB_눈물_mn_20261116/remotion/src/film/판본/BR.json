@@ -124,10 +124,13 @@
     "da-si man-nan-ne~!"
   ],
   "readSize": 42,
-  "coverAt": 11.6,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 12.75,
+  "hello": "Nunmul,",
+  "helloName": "브라질!",
+  "helloRead": "beu-ra-jil",
+  "helloVo": "눈물, 브라질!",
+  "helloSec": 1.15,
+  "_원문": {
+    "hello": "눈물 — 이 편의 낱말"
+  }
 }

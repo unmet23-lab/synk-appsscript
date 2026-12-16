@@ -124,10 +124,13 @@
     "da-si man-nan-ne~!"
   ],
   "readSize": 42,
-  "coverAt": 11.6,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 12.9,
+  "hello": "Nunmul,",
+  "helloName": "네팔!",
+  "helloRead": "ne-pal",
+  "helloVo": "눈물, 네팔!",
+  "helloSec": 1.3,
+  "_원문": {
+    "hello": "눈물 — 이 편의 낱말"
+  }
 }
