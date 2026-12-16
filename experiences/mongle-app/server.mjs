@@ -12,9 +12,14 @@ const PORT = Number(arg('--port', process.env.PORT || 5413));
 const ATLAS = arg('--atlas', null);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.woff2': 'font/woff2' };
 
+// 첫 화면은 사이트의 공개 방문 셈 자산(/assets/v10/visit-count.js)을 표준 태그로 부른다. 그 파일은 synk.im에만 있고 synk.im 밖에서는 어차피
+// 세지 않으니, 이 서버는 같은 자리에 아무것도 세지 않는 대역을 낸다. 걷기 시험이 없는 파일 요청을 오류로 잡지 않게 한다
+const VISIT_STANDIN = "export const counting = () => false;\nexport const pageOf = () => '';\nexport const FORM = {};\n";
+
 http.createServer((req, res) => {
   let name;
   try { name = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
+  if (name === '/assets/v10/visit-count.js') { res.writeHead(200, { 'content-type': TYPES['.js'], 'cache-control': 'no-store' }); res.end(VISIT_STANDIN); return; }
   const [root, rest] = name.startsWith('/atlas/') ? [ATLAS && path.resolve(ATLAS), name.slice(7)] : [HERE, name === '/' ? 'index.html' : name.slice(1)];
   const file = root && path.resolve(root, rest);
   if (!file || !file.startsWith(root + path.sep) || !TYPES[path.extname(file)] || !fs.existsSync(file)) { res.writeHead(404).end(); return; }

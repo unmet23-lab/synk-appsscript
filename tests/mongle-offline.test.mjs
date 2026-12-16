@@ -328,3 +328,70 @@ test('워커: 새 판이 서면 옛 판의 미리 서울 칸만 지운다', asyn
   await Promise.all(waits);
   assert.deepEqual((await w.store.api.keys()).sort(), ['miri-next-1', 'miri-shell-1', 'other-app']);
 });
+
+test('워커: 글자 모양 표는 코드와 짝이라 화면 코드와 같은 길로 받고, 그림은 넣어 둔 것을 먼저 낸다', async () => {
+  const w = loadWorker();
+  const G = 'https://synk.im/korean/mongle/assets/glyph/paths.json', P = 'https://synk.im/korean/mongle/assets/img/w-sign1.webp';
+  w.net.tag = 'v1';
+  await w.fire(G, { clientId: 'p1' });
+  await w.fire(P, { clientId: 'p1' });
+  assert.deepEqual(await keysOf(w, 'miri-next-1'), [G]);
+  assert.deepEqual(await keysOf(w, 'miri-assets-1'), [P]);
+  assert.equal(await w.ready('p1'), 1);
+  assert.deepEqual(await keysOf(w, 'miri-shell-1'), [G]);
+  // 새 판이 올라간 날: 연결되어 있으면 표는 새것을 바로 내 새 코드와 옛 표가 섞이지 않고, 그림은 넣어 둔 것을 먼저 낸다
+  w.net.tag = 'v2';
+  assert.equal(await text(await w.fire(G, { clientId: 'p2' })), `v2:${G}`);
+  assert.equal(await text(await w.fire(P, { clientId: 'p2' })), `v1:${P}`);
+  // 끊긴 채 열면 마지막으로 다 열린 판의 표가 나온다
+  w.net.online = false;
+  assert.equal(await text(await w.fire(G, { clientId: 'p3' })), `v1:${G}`);
+});
+
+test('워커: 새 엔진 판을 지금 판으로 옮기면 옛 판의 엔진 파일을 지우고, 판이 없는 loader.js는 남긴다', async () => {
+  const w = loadWorker();
+  const L = 'https://synk.im/atlas/loader.js', E1 = 'https://synk.im/atlas/0.1/atlas.mjs', E1b = 'https://synk.im/atlas/0.1/units.json';
+  const E2 = 'https://synk.im/atlas/0.2/atlas.mjs', A = 'https://synk.im/korean/mongle/week.mjs';
+  for (const u of [L, E1, E1b, A]) await w.fire(u, { clientId: 'p1' });
+  assert.equal(await w.ready('p1'), 4);
+  assert.deepEqual((await keysOf(w, 'miri-engine-1')).sort(), [E1, E1b, L].sort());
+  // 엔진 판이 바뀐 날: loader.js와 새 판을 받아 다 열었다
+  for (const u of [L, E2, A]) await w.fire(u, { clientId: 'p2' });
+  assert.equal(await w.ready('p2'), 3);
+  assert.deepEqual((await keysOf(w, 'miri-engine-1')).sort(), [E2, L].sort());
+  // 화면 코드만 새로 받아 옮긴 날은 엔진 칸을 건드리지 않는다
+  await w.fire(A, { clientId: 'p3' });
+  assert.equal(await w.ready('p3'), 1);
+  assert.deepEqual((await keysOf(w, 'miri-engine-1')).sort(), [E2, L].sort());
+});
+test('워커: 다 열었다고 알려 옮긴 쪽이 그 뒤에 받은 화면 코드와 표는 바로 지금 판에 넣어, 끊긴 채 열어도 옛 표와 섞이지 않는다', async () => {
+  const w = loadWorker();
+  const A = 'https://synk.im/korean/mongle/week.mjs', P = 'https://synk.im/korean/mongle/assets/glyph/paths-all.json', L = 'https://synk.im/korean/mongle/tutor/lines.json';
+  // 첫 판: 코드를 받아 다 열었다고 알린 뒤에 글자 모양 표 전체를 받았다
+  w.net.tag = 'v1';
+  await w.fire(A, { clientId: 'p1' });
+  assert.equal(await w.ready('p1'), 1);
+  await w.fire(P, { clientId: 'p1' });
+  assert.deepEqual(await keysOf(w, 'miri-next-1'), [], '옮긴 쪽이 받은 것은 다음 판 칸에 남지 않는다');
+  // 새 판이 올라간 날: 코드를 받아 옮긴 뒤에 받은 새 표가 지금 판의 옛 표를 바꾼다
+  w.net.tag = 'v2';
+  await w.fire(A, { clientId: 'p2' });
+  assert.equal(await w.ready('p2'), 1);
+  await w.fire(P, { clientId: 'p2' });
+  await w.fire(L, { clientId: 'p2' });
+  w.net.online = false;
+  for (const u of [A, P, L]) assert.equal(await text(await w.fire(u, { clientId: 'p3' })), `v2:${u}`);
+  // 옮기지 않은 쪽(다 열기 전이거나 워커가 그사이 다시 서서 모르는 쪽)이 받은 것은 여전히 다음 판 칸에 모인다
+  w.net.online = true; w.net.tag = 'v3';
+  await w.fire(P, { clientId: 'p4' });
+  assert.deepEqual(await keysOf(w, 'miri-next-1'), [P]);
+  w.net.online = false;
+  assert.equal(await text(await w.fire(P, { clientId: 'p5' })), `v2:${P}`);
+  // 쪽은 엔진과, 첫 화면 뒤에 받는 튜터 줄과 글자 모양 표 전체까지 받은 뒤에 다 열었다고 알린다
+  const week = fs.readFileSync(new URL('week.mjs', APP), 'utf8');
+  assert.match(week, /const opened = coaching;/);
+  assert.match(week, /const lines = fetch\('tutor\/lines\.json'\)/);
+  assert.match(week, /const later = new Promise[^\n]*return loadAllPaths\(\); \}\);/);
+  assert.match(week, /Promise\.all\(\[opened, lines, later\]\)\.then\(\(\) => \{ if \(coach\) readyOffline\(\); \}\);/);
+  assert.doesNotMatch(week, /coaching\.then\(\(\) => \{ if \(coach\) readyOffline\(\); \}\);/);
+});

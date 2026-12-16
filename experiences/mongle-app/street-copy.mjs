@@ -10,7 +10,7 @@ export const STREET_COPY = {
     order: 'Үүнийг захиалаарай.', orderFree: 'Одоо хүссэнээ захиалаарай.',
     notThat: 'Яг таны хэлснээр гарлаа.\nГэхдээ энэ биш.', inCup: 'Та «잔» гэж хэлсэн болохоор\nаяганд хийж өглөө.',
     why: {
-      empty: 'Эхлээд үгээ сонгоорой.', give: 'Энэ хараахан хүсэлт биш.\nТөгсгөлд нь 주세요 гэж хэлээрэй.', order: 'Үгийн дараалал буруу байна.', unit: 'Тооны ард «잔» эсвэл «개» гэж хэлдэг.', temp: '«아이스», «따뜻한» гэдэг үгийг\nзөвхөн кофе, латтед хэрэглэдэг.', thing: 'Юу авахаа хэлээрэй.',
+      empty: 'Эхлээд үгээ сонгоорой.', give: 'Энэ хараахан хүсэлт биш.\nТөгсгөлд нь 주세요 гэж хэлээрэй.', order: 'Үгийн дараалал буруу байна.', unit: 'Тооны ард «잔» эсвэл «개» гэж хэлдэг.', iced: 'Энд мөстэй («아이스») ундаанаас\nзөвхөн кофе, латте л байдаг.', hot: 'Энд халуун («따뜻한») ундаанаас\nзөвхөн кофе, латте, ус л байдаг.', thing: 'Юу авахаа хэлээрэй.',
     },
     tryAgain: 'Бараг болчихлоо.\nДарааллыг нь дахин хараарай.',
     ynWant: 'Ажилтан нэг нэгээр нь зааж байна.\nТаны хүссэн нь энэ үү?',
@@ -43,7 +43,7 @@ export const STREET_COPY = {
     order: 'Order this.', orderFree: 'Now order anything you like.',
     notThat: 'That’s exactly what you asked for.\nJust not this.', inCup: 'You said 잔,\nso it came in a cup.',
     why: {
-      empty: 'Pick a word first.', give: 'It isn’t a request yet.\nEnd with 주세요.', order: 'The words are out of order.', unit: 'A number needs 잔 or 개 after it.', temp: 'Only coffee and latte\ntake 아이스 or 따뜻한.', thing: 'Say what you want.',
+      empty: 'Pick a word first.', give: 'It isn’t a request yet.\nEnd with 주세요.', order: 'The words are out of order.', unit: 'A number needs 잔 or 개 after it.', iced: 'Only coffee and latte\ncome iced (아이스) here.', hot: 'Only coffee, latte and water\ncome hot (따뜻한) here.', thing: 'Say what you want.',
     },
     tryAgain: 'Almost.\nCheck the order again.',
     ynWant: 'The barista is pointing.\nIs that the one you want?',

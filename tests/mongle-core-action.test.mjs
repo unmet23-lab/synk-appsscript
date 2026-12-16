@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import { LATER_KEY, MONGLE_ACTIONS, MONGLE_PAGE, VISIT_ASSET, sendFirstDayOne, sendLater, sendMongleAction, tryMongleAction } from '../experiences/mongle-app/lib/core-action.mjs';
 import * as C from '../experiences/mongle-app/lib/course.mjs';
 import 행동목록 from '../tools/사이트방문/핵심행동목록.json' with { type: 'json' };
@@ -53,7 +54,7 @@ test('행동 하나는 목록의 세 칸만 담아 보내고, 모르는 행동�
   }
 });
 
-test('synk.im 밖에서는 방문 셈 자산도 부르지 않는다(개발 서버와 걷기 시험의 요청 0)', async () => {
+test('synk.im 밖에서는 이 코드가 방문 셈 자산을 부르지도 보내지도 않는다', async () => {
   for (const href of ['http://localhost:5441/', 'http://127.0.0.1:5419/?day=1', 'https://synk.im.example.com/korean/mongle/', 'https://notsynk.im/korean/mongle/', 'not a url', undefined]) {
     const x = deps({}, { href });
     assert.equal(await sendMongleAction('mongle_day1_complete', x.opts), false, String(href));
@@ -126,14 +127,49 @@ test('끊긴 채 Day 1을 처음 마치면 적어 두었다가, 다음에 열 �
   assert.equal(await tryMongleAction('mongle_day1_complete', cut.opts), 'retry');
 });
 
-test('앱은 하루를 닫는 자리에서 처음인지 가려 부르고, 쪽은 방문을 세지 않는다', () => {
+test('앱은 하루를 닫는 자리에서 처음인지 가려 부르고, 첫 화면만 표준 태그로 방문을 센다', () => {
   const week = read('experiences/mongle-app/week.mjs');
   assert.match(week, /const first = !C\.isDone\(state, day\); state = C\.finish\(state, day, now\(\)\); save\(\); sendFirstDayOne\(day, first, \{ store: storage \}\);/);
   // 쪽을 열 때 끊긴 채 마쳐 못 보낸 것을 한 번 더 보낸다
   assert.match(week.slice(week.indexOf('async function boot()')), /sendLater\(\{ store: storage \}\);/);
-  for (const page of ['index.html', 'old.html', 'week.html']) {
+  // 첫 화면은 표준 태그 하나로 방문 셈 자산을 부른다. 행동을 보낼 때 부르는 주소와 같아 자산은 한 번만 선다
+  const home = read('experiences/mongle-app/index.html');
+  assert.equal(home.split(`<script type="module" src="${VISIT_ASSET}"></script>`).length, 2);
+  assert.equal(home.match(/visit-count\.js/g).length, 1);
+  assert.doesNotMatch(home, /synk-visit-scope/);
+  // 옛 판과 옮김 쪽은 세지 않는다
+  for (const page of ['old.html', 'week.html']) {
     const html = read(`experiences/mongle-app/${page}`);
     assert.match(html, /<meta name="synk-visit-scope" content="excluded">/, page);
     assert.doesNotMatch(html, /visit-count\.js/, page);
   }
+  // 개발 서버는 같은 자리에 아무것도 세지 않는 대역을 낸다(걷기 시험에 없는 파일 요청이 생기지 않는다)
+  assert.match(read('experiences/mongle-app/server.mjs'), /if \(name === '\/assets\/v10\/visit-count\.js'\) \{ res\.writeHead\(200/);
+});
+
+test('공개 관문은 미리 서울 첫 화면을 측정 목록에 올려야 통과시키고, 옛 판과 옮김 쪽은 제외 표시로 넘긴다', () => {
+  const { checkCandidate } = createRequire(import.meta.url)('../tools/lib/사이트방문범위.js');
+  const scope = (measured, excluded = []) => JSON.stringify({ version: 1, measured, excluded, retiredMeasured: [] });
+  const base = {
+    'site-visit-scope.json': scope(['/']),
+    'sitemap.xml': '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://synk.im/</loc></url></urlset>',
+    'assets/v10/visit-count.js': 'module source',
+    'index.html': '<script type="module" src="/assets/v10/visit-count.js"></script>',
+  };
+  const app = Object.fromEntries(['index.html', 'old.html', 'week.html'].map((f) => [`korean/mongle/${f}`, read(`experiences/mongle-app/${f}`)]));
+  const check = (changes) => {
+    const now = { ...base, ...changes };
+    return checkCandidate({
+      changed: new Map(Object.entries(changes).map(([file, value]) => [file, { 전: base[file] ?? null, 후: value }])),
+      read: (file) => now[file] ?? null,
+      previous: (file) => base[file] ?? null,
+    }).map((e) => e.이유);
+  };
+  // 측정 목록에 올리지 않고 실으면 첫 화면만 막힌다
+  const missing = check(app);
+  assert.equal(missing.length, 1, missing.join('\n'));
+  assert.match(missing[0], /^korean\/mongle\/index\.html — 방문 태그를 쓰는 공개 주소에 측정 또는 제외를 정해 주세요/);
+  // 측정 목록에 올리면 통과하고, 제외로 올리면 태그와 분류가 달라 막힌다
+  assert.deepEqual(check({ ...app, 'site-visit-scope.json': scope(['/', MONGLE_PAGE]) }), []);
+  assert.match(check({ ...app, 'site-visit-scope.json': scope(['/'], [MONGLE_PAGE]) }).join('\n'), /\/korean\/mongle\/의 방문 측정 태그와 measured\/excluded 분류가 다릅니다/);
 });

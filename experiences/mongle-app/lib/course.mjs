@@ -16,7 +16,8 @@ const PREFS = Object.freeze({
 });
 
 // from: 이미 읽을 줄 아는 사람이 건너뛴 마지막 Day(건너뛰지 않았으면 0). mine: 자기가 고른 말(내 음료 같은 것)
-export const fresh = () => ({ v: 1, prefs: { reduceMotion: 'system', tutor: 'both' }, days: {}, dates: [], alley: [], name: null, first: null, remind: null, said: [], shown: [], from: 0, mine: {} });
+// engine: 이 기기에서 학습 엔진이 한 번이라도 섰는지. 선 적이 없으면 엔진에 쌓인 기억도 없다(「연습 기록 비우기」가 본다)
+export const fresh = () => ({ v: 1, prefs: { reduceMotion: 'system', tutor: 'both' }, days: {}, dates: [], alley: [], name: null, first: null, remind: null, said: [], shown: [], from: 0, mine: {}, engine: false });
 
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -43,19 +44,24 @@ export function load(storage) {
     said: (Array.isArray(raw.said) ? raw.said : []).filter((s) => typeof s === 'string').slice(-60),
     shown: (Array.isArray(raw.shown) ? raw.shown : []).filter((s) => typeof s === 'string'),
     from: raw.from === 7 ? 7 : 0,
+    engine: raw.engine === true,
     mine: Object.fromEntries(Object.entries(isObject(raw.mine) ? raw.mine : {}).filter(([, v]) => Array.isArray(v) && v.length < 13 && v.every((x) => typeof x === 'string' && x.length < 41))),
   };
 }
 export const save = (storage, state) => storage.setItem(STORAGE_KEY, JSON.stringify(state));
 // 「연습 기록 비우기」: 엔진이 이 기기의 기록을 비웠다고 답할 때만 진도와 설정도 비운다. 화면 언어는 남긴다.
-//   엔진이 없거나 못 비웠으면(ok가 아니거나 던짐) 아무것도 바꾸지 않는다. 진도만 비우면 엔진의 지난 기억이 새 Day 1에 이어진다
+//   엔진이 못 비웠으면(ok가 아니거나 던짐) 아무것도 바꾸지 않는다. 진도만 비우면 엔진의 지난 기억이 새 Day 1에 이어진다.
+//   지금 엔진이 없을 때: 이 기기에서 엔진이 한 번도 선 적이 없으면 엔진 기억도 없으니 진도와 설정만 비운다(why 'never-engine').
+//   선 적이 있으면 아무것도 바꾸지 않는다(why 'no-engine'). 연결된 채 다시 열면 엔진이 서서 비울 수 있다
+export const markEngine = (state) => (state.engine ? state : { ...state, engine: true });
 export async function wipe(state, coach, language = state?.prefs?.language ?? null) {
-  if (!coach) return { ok: false, state, why: 'no-engine' };
+  const blank = () => { const next = fresh(); return language ? setPref(next, 'language', language) : next; };
+  if (!coach) return state?.engine === true ? { ok: false, state, why: 'no-engine' } : { ok: true, state: blank(), why: 'never-engine' };
   let done;
   try { done = await coach.reset(); } catch (error) { return { ok: false, state, why: 'threw', error }; }
   if (done?.ok !== true) return { ok: false, state, why: done?.code ?? 'not-ok' };
-  const next = fresh();
-  return { ok: true, state: language ? setPref(next, 'language', language) : next };
+  // 엔진은 비운 기록으로 이 기기에 그대로 있다
+  return { ok: true, state: markEngine(blank()) };
 }
 export const setPref = (state, key, value) => {
   if (!PREFS[key]?.includes(value)) throw new RangeError(`없는 설정: ${key}=${value}`);

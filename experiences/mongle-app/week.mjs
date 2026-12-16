@@ -246,14 +246,18 @@ function sheet(html, { fade = true, cls = '' } = {}) {
   $('#over').replaceChildren();
   $('#hud').classList.remove('ink');
   n.querySelectorAll('.row .say, .told .say').forEach((p) => fitLines(p));
-  // 글이 길어 판이 넘치거나 단추에 닿으면, 판을 그만큼 키우고 사진을 줄인다. 판은 천천히 커지니 다 커진 높이에서 잰다
+  growSheet(n);
+  return n;
+}
+// 글이 길어 판이 넘치거나 단추에 닿으면, 판을 그만큼 키우고 사진을 줄인다. 판은 천천히 커지니 다 커진 높이에서 잰다.
+// 그린 뒤에 판 안에 무엇을 더했을 때(링크 복사가 막혀 연 주소 칸)도 부른다
+function growSheet(n) {
   if (shot.opt) Object.assign(n.style, { bottom: 'auto', height: `${shot.opt.sh ?? 356}px` });
   const end = n.lastElementChild, go = $('.go.push, .dual.push', n), up = go?.previousElementSibling;
   const tight = up ? Math.max(0, 14 - (go.offsetTop - up.offsetTop - up.offsetHeight)) : 0;
   const over = end ? Math.ceil(Math.max(tight, end.offsetTop + end.offsetHeight + parseFloat(getComputedStyle(n).paddingBottom) - n.clientHeight + tight)) : 0;
   Object.assign(n.style, { bottom: '', height: '' });
   if (over > 0 && shot.opt) { shot.opt = { ...shot.opt, sh: (shot.opt.sh ?? 356) + over }; aim(); }
-  return n;
 }
 const paper = (html) => {
   tone(true); sheet('');
@@ -272,7 +276,7 @@ let within = () => {};
 const toast = (msg) => {
   $('.toast')?.remove();
   const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = msg;
-  el.appendChild(d); setTimeout(() => d.remove(), 2200);
+  el.appendChild(d); setTimeout(() => d.remove(), Math.min(6000, Math.max(2200, msg.length * 60)));
 };
 // 처음 한 번, 무엇을 누르는지 손가락이 보여 준다. 먼저 누르면 나오지 않는다
 function showHand(target, tag, wait = 1300) {
@@ -308,6 +312,7 @@ function startSet(order, length) {
 // 엔진은 첫 화면보다 늦게 설 수 있다. 이미 하루를 걷고 있으면 그 판을 엔진에서 다시 열어 남은 문항부터 적는다
 function linkCoach(c) {
   coach = c;
+  if (c && !state.engine) { state = C.markEngine(state); save(); }
   record = createRecord({ coach, onTrouble: (e) => console.warn('기록을 멈춤', e) });
   if (set) set = record.start(opened[0], { length: opened[1] });
 }
@@ -973,7 +978,7 @@ function playBlob(blob) {
 }
 let reel = null;
 const hush = () => { sound.stop(); reel?.pause(); };
-const KIT = { within: (f) => within(f), COLOR, $, aim: () => aim(), aimOf, ask, askItem, calm, cap, dayOf: () => walking || C.doneCount(state), dim: () => dim, ear, el, endSet, esc, firstTime, fitLines, fitPx, flash, fourOf, goButton, hush, icon: ICON, inkOn, keepMine: (key, value) => { state = C.keepMine(state, key, value); save(); }, lang, later, light, litOn,
+const KIT = { within: (f) => within(f), COLOR, $, aim: () => aim(), aimOf, ask, askItem, calm, cap, dayOf: () => walking || C.doneCount(state), dim: () => dim, ear, el, endSet, esc, firstTime, fitLines, fitPx, growSheet, flash, fourOf, goButton, hush, icon: ICON, inkOn, keepMine: (key, value) => { state = C.keepMine(state, key, value); save(); }, lang, later, light, litOn,
   mic: (on) => { mic = on; }, nl, now, onLeave: (f) => parting.add(f), optOf, own, play, playBlob, put, reveal, scene, sheet, shot, showHand, shuffle, sleep, speak, startSet, state: () => state, stopAt, t, told, tone, sender, until, warm: (keys) => sound.warm(keys) };
 
 /* ── 하루 걷기 ── */
@@ -1078,7 +1083,7 @@ function title() {
   scene('sign1', { bw: 356, yc: 142, sh: 250, low: true });
   put(signOf(1, L), { color: offOf('sign1') });
   const intent = inapp?.android ? chromeIntentOf(location.href) : null;
-  const note = !inapp ? '' : `<div class="inapp" role="note"><p>${esc(intent ? t().inapp : `${t().inapp} ${t().inappIos}`)}</p>${intent ? `<a class="txt" href="${esc(intent)}">${esc(t().inappChrome)}</a>` : `<button class="txt" data-copy>${esc(t().inappCopy)}</button>`}</div>`;
+  const note = !inapp ? '' : `<div class="inapp" role="note"><p>${esc(intent ? t().inapp : `${t().inapp} ${t().inappIos}`)}</p>${intent ? `<a class="txt" href="${esc(intent)}">${esc(t().inappChrome)}</a>` : ''}<button class="txt" data-copy>${esc(t().inappCopy)}</button></div>`;
   const n = sheet(`<p class="say" style="font-size:33px;line-height:1.08;margin-top:-34px">${nl(t().title)}</p>${goButton(esc(t().start), 'data-go', 'push')}${BUILT > WEEK ? `<button class="txt" data-can>${esc(t2().can)}</button>` : ''}${note}`);
   // 앱 안 브라우저 안내는 첫 화면에 실제로 붙인 뒤에야 보였다고 적는다(글꼴을 기다리다 닫으면 다음에 다시 뜬다)
   if (inapp && !state.shown.includes('inapp')) { state = C.markShown(state, 'inapp'); save(); }
@@ -1180,7 +1185,7 @@ function settings() {
       if (!coach) await (coaching = openCoach());
       const r = await C.wipe(state, coach);
       busy = false;
-      if (!r.ok) { console.warn('비우지 못했다', r.why, r.error ?? ''); if (mine === run) { sure = false; draw(); toast(t().wipeFail); } return; }
+      if (!r.ok) { console.warn('비우지 못했다', r.why, r.error ?? ''); if (mine === run) { sure = false; draw(); toast(r.why === 'no-engine' ? t().wipeOffline : t().wipeFail); } return; }
       // 기다리는 동안 다른 화면에서 말을 바꿨으면 바꾼 말을 지킨다
       state = C.setPref(r.state, 'language', lang()); save(); linkCoach(coach); home();
     });
@@ -1188,7 +1193,8 @@ function settings() {
   draw();
 }
 
-async function copyLink() {
+// 복사가 막힌 브라우저(앱 안 브라우저에서 흔하다)에서는 안내 칸 안에 주소를 고를 수 있는 칸으로 보인다. 알림은 복사했을 때만 쓴다
+async function copyLink(e) {
   const href = location.href.split('#')[0];
   let ok = false;
   try { await navigator.clipboard.writeText(href); ok = true; } catch {
@@ -1197,7 +1203,21 @@ async function copyLink() {
     try { ok = document.execCommand('copy'); } catch { ok = false; }
     a.remove();
   }
-  toast(ok ? t().inappCopied : href);
+  if (ok) { toast(t().inappCopied); return; }
+  const box = e?.currentTarget?.closest?.('.inapp') ?? $('#sheet .inapp');
+  if (!box) { toast(href); return; }
+  let field = $('.inapp-url', box);
+  if (!field) {
+    field = document.createElement('input');
+    Object.assign(field, { className: 'inapp-url', readOnly: true, value: href, spellcheck: false });
+    field.setAttribute('aria-label', t().inappCopy);
+    field.onfocus = field.onclick = () => field.select();
+    box.appendChild(field);
+    // 판이 주소 칸만큼 커진다. 커지는 동안 판 안이 밀려 올라가지 않게 초점은 자리를 옮기지 않고 준다
+    const panel = box.closest('#sheet > .in');
+    if (panel) growSheet(panel);
+  }
+  field.focus({ preventScroll: true }); field.select();
 }
 
 /* ── 컴퓨터 글쇠: 두벌식 자리 그대로 치고, 1~4로 고르고, 스페이스로 듣고, Enter로 넘기고, Esc로 나간다 ── */
@@ -1238,16 +1258,18 @@ async function boot() {
   const ua = navigator.userAgent || '';
   if (inAppNoticeDue(ua, state.shown)) inapp = { android: isAndroid(ua) };
   coaching = openCoach();
-  // 엔진까지 열리면 이번에 새로 받은 화면 코드와 엔진을 워커가 한꺼번에 지금 판으로 옮긴다(lib/offline.mjs readyOffline)
-  coaching.then(() => { if (coach) readyOffline(); });
+  const opened = coaching;
   await Promise.all([loadPaths('assets/glyph/paths.json'), document.fonts.load('760 48px "SUIT Variable"', '가'), document.fonts.load('700 20px "Inter Tight"', 'Aя'), loadFelt(img('felt')), (async () => { const i = new Image(); i.src = img(C.doneCount(state) || C.stepOf(state, 1) ? 'w-street' : 'w-sign1'); await i.decode().catch(() => {}); })()]);
-  fetch('tutor/lines.json').then((r) => (r.ok ? r.json() : null)).then((j) => { LINES = j; if (j && $('.week')) home(); }).catch((e) => console.warn(e));
+  const lines = fetch('tutor/lines.json').then((r) => (r.ok ? r.json() : null)).then((j) => { LINES = j; if (j && $('.week')) home(); }).catch((e) => console.warn(e));
   home();
   // 연결이 끊겨도 다시 열 수 있게 워커를 부르고, 다음 Day까지의 낱말 소리와 그림을 넣어 두라고 알린다(synk.im에서만, lib/offline.mjs)
   startOffline({ more: () => aheadUrls(C.doneCount(state) + 1) });
   // 끊긴 채 Day 1을 마쳐 못 보낸 익명 완료 집계가 있으면 지금의 허락을 보고 한 번 보낸다(lib/core-action.mjs)
   sendLater({ store: storage });
   sound.warm(['mii', 'achieve', 'earn', ...Object.values(SOUND), '모', '몽', '고', '골', '몽골', '마', '망', '망고']);
-  setTimeout(() => { ['w-board', 'w-tag', 'w-line', 'w-street'].forEach((k) => { new Image().src = img(k); }); loadAllPaths(); }, 800);
+  const later = new Promise((r) => { setTimeout(r, 800); }).then(() => { ['w-board', 'w-tag', 'w-line', 'w-street'].forEach((k) => { new Image().src = img(k); }); return loadAllPaths(); });
+  // 엔진과, 첫 화면 뒤에 받는 튜터 줄과 글자 모양 표 전체까지 받으면 이번에 새로 받은 화면 코드와 엔진을 워커가 한꺼번에 지금 판으로 옮긴다.
+  // 그 뒤에 받은 새 판 파일이 다음 판 칸에만 남아 끊긴 채 열 때 옛 표와 섞이지 않게 한다(lib/offline.mjs readyOffline, sw.js)
+  Promise.all([opened, lines, later]).then(() => { if (coach) readyOffline(); });
 }
 boot();

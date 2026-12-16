@@ -217,7 +217,7 @@ export const MEETUP = {
       ['write', { word: '여행', say: 'dictate' }],
       ['reading', { pic: 'nametags', id: 'd18-likes', tapRow: true, rows: [['진희', '음악'], ['재영', '여행'], ['린', '요가'], ['톰', '음악']], text: ['Жинхитэй ижил хоббитой\nхүн хэн бэ?', 'Who has the same hobby\nas Jinhee?'], right: 3 }],
       ['listen', { pic: 'karaoke', id: 'd18-too', talk: [{ w: 'jaeyoung', t: '취미가 뭐예요?' }, { w: 'jinhee', t: '음악이에요.' }, { w: 'beomsu', t: '저도 취미가 음악이에요.' }], text: ['Бөмсүгийн хобби юу вэ?', 'What’s Beomsu’s hobby?'], opts: [['Хөгжим', 'Music'], ['Аялал', 'Travel'], ['Теннис', 'Tennis'], ['Йог', 'Yoga']], right: 0 }],
-      ['chat', { msgs: [{ who: 'bito', text: '취미가 뭐예요?' }], reply: { build: '취미가 음악이에요', also: LIKES_ALL, hidden: '취미가 ○○이에요', tiles: ['취미가', ...LIKES], text: ['Бито таны хоббиг асууж байна.', 'Bito is asking about your hobby.'] }, after: [{ who: 'bito', text: '저도!' }] }],
+      ['chat', { msgs: [{ who: 'yuzu', text: '취미가 뭐예요?' }], reply: { build: '취미가 음악이에요', also: LIKES_ALL, hidden: '취미가 ○○이에요', tiles: ['취미가', ...LIKES], text: ['Южү таны хоббиг асууж байна.', 'Yuzu is asking about your hobby.'] }, after: [{ who: 'yuzu', text: '저도!' }] }],
       ['night', { list: ['취미가 뭐예요?', '저도 취미가 음악이에요', '취미', '여행', '저도', '취미가 여행이에요', '음악', '진희도 취미가 음악이에요'] }],
       ['finish', { says: ['취미가 뭐예요?', '저도 취미가 음악이에요'] }],
     ],

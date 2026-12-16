@@ -5,7 +5,7 @@
 // 걸음의 꼴은 street-steps.mjs에 하나씩 있다. 글은 [몽골어, 영어]로 적는다.
 // 거리마다의 하루들은 따로 둔다: street-2.mjs(카페 골목, Day 8~14), street-3.mjs(새 친구 거리, Day 15~21). 이 파일에는 그림, 물건, 뜻과 값을 짓는 셈이 있다.
 // 이 파일은 week-days.mjs를 부르지 않는다(거꾸로 week-days.mjs가 이 자료를 합친다).
-import { readOrder } from './lib/order.mjs';
+import { PARTS, readOrder } from './lib/order.mjs';
 import { CAFE, CAFE_MEAN, CAFE_SAID } from './street-2.mjs';
 import { AGE, COUNTRY, HOBBY, JOB, MEETUP, MEETUP_MEAN, PEOPLE } from './street-3.mjs';
 
@@ -288,13 +288,14 @@ export const saysOf = (day) => days().filter((d) => d <= day).flatMap((d) => STR
 
 // 조각으로 지을 수 있는 주문: (온도)? 물건 (개수)? 주세요. 조각 목록들을 낸다. pairs면 두 가지를 잇는 주문도 낸다
 const TEMPS = ['아이스', '따뜻한'], COUNTS = ['한 잔', '두 잔', '세 잔', '네 잔', '한 개', '두 개', '세 개', '네 개', '하나', '둘', '셋', '넷'];
-const HOTCOLD = new Set(['아메리카노', '라테', '커피']);
+// 그 온도로 시킬 수 있는 것인지: 주문 판정(lib/order.mjs)의 temps를 그대로 따른다(따뜻한 물은 되고 아이스 물은 없다)
+const takes = (x, h) => !h || [true, PARTS[h]?.v].includes(PARTS[x]?.temps);
 export function ordersFrom(tiles, { pairs = false } = {}) {
   if (!tiles.includes('주세요')) return [];
   const temps = [null, ...TEMPS.filter((x) => tiles.includes(x))], things = [...new Set(tiles.filter((x) => THING[x] || x === '이거'))];
   const nums = ['한', '두', '세', '네'].filter((x) => tiles.includes(x)), units = ['잔', '개'].filter((x) => tiles.includes(x));
   const counts = [[], ...COUNTS.filter((x) => tiles.includes(x)).map((x) => [x]), ...nums.flatMap((n) => units.map((u) => [n, u]))];
-  const groups = things.flatMap((x) => temps.flatMap((h) => (h && !HOTCOLD.has(x) ? [] : counts.map((c) => [h, x, ...c].filter(Boolean)))));
+  const groups = things.flatMap((x) => temps.flatMap((h) => (takes(x, h) ? counts.map((c) => [h, x, ...c].filter(Boolean)) : [])));
   const one = groups.map((g) => [...g, '주세요']);
   if (!pairs) return one;
   const and = tiles.includes('그리고') ? ['그리고'] : [];
@@ -342,7 +343,7 @@ export function linesIn([kind, d]) {
     }
     if (d.who) staff.forEach((w) => { by(w, '네?'); by(w, '네!'); });
   }
-  if (kind === 'frame') { d.chunks.forEach(one); let now = [...d.chunks]; me(joinTiles(now)); for (const w of [d.swap].flat().filter(Boolean)) { const was = now; w.words.forEach((x) => { now = was.map((c, i) => (i === (w.at ?? 0) ? x : c)); me(joinTiles(now)); }); now = was; } if (Array.isArray(d.swap) && d.swap.length > 1) d.swap[0].words.forEach((x) => d.swap[1].words.forEach((y) => me(joinTiles(d.chunks.map((c, i) => (i === d.swap[0].at ? x : i === d.swap[1].at ? y : c)))))); }
+  if (kind === 'frame') { d.chunks.forEach(one); [d.swap].flat().filter(Boolean).forEach((s) => s.words.forEach(one)); let now = [...d.chunks]; me(joinTiles(now)); for (const w of [d.swap].flat().filter(Boolean)) { const was = now; w.words.forEach((x) => { now = was.map((c, i) => (i === (w.at ?? 0) ? x : c)); me(joinTiles(now)); }); now = was; } if (Array.isArray(d.swap) && d.swap.length > 1) d.swap[0].words.forEach((x) => d.swap[1].words.forEach((y) => me(joinTiles(d.chunks.map((c, i) => (i === d.swap[0].at ? x : i === d.swap[1].at ? y : c)))))); }
   if (kind === 'serve') d.rounds.forEach(([who, x]) => by(who, x));
   if (kind === 'listen') d.talk.forEach(({ w, t }) => by(w, t));
   if (kind === 'voice') d.talk.forEach(({ me: mine, t }) => by(mine ? 'hana' : d.who, t));

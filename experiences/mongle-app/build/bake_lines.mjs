@@ -98,6 +98,8 @@ function heard([kind, d], day) {
   // 말의 뼈대: 바꿀 자리마다 고른 낱말이 남아 겹친다(자리가 둘이면 두 자리의 모든 짝)
   if (kind === 'frame') {
     d.chunks.forEach(word);
+    // 바꿔 끼울 낱말도 하나씩 누르면 읽는다(street-steps.mjs의 frame이 sayWord로 부른다)
+    [d.swap].flat().filter(Boolean).forEach((s) => s.words.forEach(word));
     const slots = [d.swap].flat().filter(Boolean).map((s) => ({ at: s.at ?? 0, words: [d.chunks[s.at ?? 0], ...s.words] }));
     let all = [[...d.chunks]];
     for (const { at, words } of slots) all = all.flatMap((x) => words.map((w) => x.map((c, i) => (i === at ? w : c))));

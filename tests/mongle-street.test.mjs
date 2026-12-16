@@ -27,8 +27,11 @@ test('놓은 조각을 말한 대로 주문으로 읽는다', () => {
   assert.equal(readOrder(['아메리카노']).why, 'give');
   assert.equal(readOrder(['아메리카노', '주세요', '주세요']).why, 'order');
   assert.equal(readOrder(['라테', '두', '주세요']).why, 'unit', '「두」 뒤에는 잔이나 개가 온다');
-  assert.equal(readOrder(['아이스', '빵', '주세요']).why, 'temp', '아이스 빵은 없다: 온도를 고르지 않는 것');
-  assert.equal(readOrder(['아이스', '주스', '주세요']).why, 'temp', '주스는 온도를 고르지 않는다(차례 탓이 아니다)');
+  assert.equal(readOrder(['아이스', '빵', '주세요']).why, 'iced', '아이스 빵은 없다: 이 가게가 아이스로 내지 않는 것');
+  assert.equal(readOrder(['아이스', '주스', '주세요']).why, 'iced', '주스는 아이스로 고르지 않는다(차례 탓이 아니다)');
+  assert.equal(readOrder(['따뜻한', '주스', '주세요']).why, 'hot');
+  assert.equal(readOrder(['아이스', '물', '주세요']).why, 'iced', '물은 따뜻한만 고른다');
+  assert.deepEqual(readOrder(['따뜻한', '물', '주세요']).items, [{ ob: 'water', n: 1, odd: false }], '카페에서 흔한 따뜻한 물은 받는다');
   assert.equal(readOrder(['비행기', '주세요']).why, 'thing');
   assert.equal(readOrder(['그리고', '초코 케이크', '하나', '주세요']).why, 'order', '「그리고」는 두 묶음 사이에만 온다');
   assert.equal(readOrder(['아이스', '이거', '주세요'], { point: 'bread' }).why, 'order', '아이스 이거는 없다');
@@ -138,4 +141,13 @@ test('대본 속 합계는 값표 합계와 같다(주문 다음에 점원이 �
     for (const [kind, d] of steps) if (kind === 'voice') d.talk.forEach((x, i) => { const y = d.talk[i + 1]; if (x.me && y && !y.me) check(x.t, y.t, `Day ${day} voice`); });
   }
   assert.ok(seen >= 2, `견준 합계 ${seen}`);
+});
+
+test('주문을 틀린 까닭으로 머리 글이 길어지면 아래 판을 다시 재어 키운다', () => {
+  const steps = fs.readFileSync(new URL('street-steps.mjs', APP), 'utf8'), week = fs.readFileSync(new URL('week.mjs', APP), 'utf8');
+  const head = steps.match(/const setHead = \(n, text\) => \{[^\n]*\n/)?.[0] ?? '';
+  assert.match(head, /K\.fitLines\(p\); K\.growSheet\(n\);/, '글자를 줄인 뒤 판을 잰다');
+  assert.match(week.match(/const KIT = \{[^\n]*/)?.[0] ?? '', /\bgrowSheet\b/, '걸음 도구에 판 키우기를 넘긴다');
+  // 이 가게 차림표를 말하는 두 줄은 주문 그림이 있는 칸에서 세 줄까지 간다(머리 글은 두 줄을 넘으면 세 줄로 줄인다)
+  for (const k of ['iced', 'hot']) assert.ok(STREET_COPY.mn.why[k].split('\n').length === 2 && STREET_COPY.en.why[k].split('\n').length === 2, k);
 });

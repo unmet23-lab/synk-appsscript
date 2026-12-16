@@ -3,8 +3,13 @@
 // Day 1을 처음 닫을 때 mongle_day1_complete를 한 번 보낸다. WORLD의 experiences/synk-world-app/world-core-action.mjs와 같은 꼴이다.
 //   - 쪽, 행동 이름과 판 이름만 나간다. 이름, 답, 기록, 계정은 싣지 않는다.
 //   - 받는 곳, 세는 조건(사람 방문, 방문 집계 허락), 쪽 이름은 공개 방문 셈 자산이 정한다. 허락하지 않은 브라우저에서는 보내지 않는다.
-//   - synk.im 밖(개발 서버, 걷기 시험)에서는 그 자산도 부르지 않는다. 바깥으로 나가는 요청도, 없는 자산을 찾는 요청도 0이다.
-//   - 쪽은 방문을 세지 않는다(index.html의 synk-visit-scope=excluded). 로그인 없이 서버로 가는 것은 이 한 줄과 측정에 동의한 사람의 익명 신호뿐이다.
+//   - synk.im 밖(개발 서버, 걷기 시험)에서는 이 코드가 그 자산을 부르지도, 보내지도 않는다. 첫 화면의 표준 태그가 부르는 자산은
+//     개발 서버(server.mjs)가 아무것도 세지 않는 대역으로 낸다.
+//   - 첫 화면(index.html)은 사이트의 표준 방문 셈 태그로 방문을 센다. 장의 재는 값이 들어온 사람 가운데 Day 1을 끝낸 비율이어서다.
+//     방문 셈 자산은 불러오는 순간 그 쪽의 방문을 세기 시작하므로, Day 1을 닫을 때 처음 부르면 끝낸 사람에게서만 방문이 잡힌다.
+//     태그와 아래 import는 같은 주소라 자산은 한 번만 선다. old.html과 week.html은 세지 않는다(synk-visit-scope=excluded).
+//   - 공개할 때 site-visit-scope.json의 measured에 /korean/mongle/을 올려야 방문과 이 한 줄이 수집기에서 세어진다.
+//     올리지 않으면 공개 관문(tools/lib/사이트방문범위.js)이 이 쪽을 막는다(tests/mongle-core-action.test.mjs가 확인한다).
 //   - 연결이 없어 못 보냈으면(끊긴 채 Day 1을 마친 날) 기기에 「나중에 보낼 것」 한 줄만 적어 두고, 다음에 쪽을 열 때
 //     그때의 허락을 다시 보고 한 번 보낸다(sendLater). 보냈거나 세지 않는 자리로 판정되면 지운다.
 // 아래 셋은 tools/사이트방문/의 핵심행동목록.json, 행동송신.mjs와 같아야 한다(tests/mongle-core-action.test.mjs가 대조한다).

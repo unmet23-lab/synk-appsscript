@@ -12,7 +12,7 @@ export const PARTS = Object.freeze({
   아이스: { k: 'temp', v: 'ice' }, 따뜻한: { k: 'temp', v: 'hot' },
   아메리카노: { k: 'item', id: 'ame', cup: true, temps: true }, 라테: { k: 'item', id: 'latte', cup: true, temps: true }, 커피: { k: 'item', id: 'ame', cup: true, temps: true },
   아아: { k: 'item', id: 'ame', cup: true, fixed: 'ice' },
-  물: { k: 'item', id: 'water', cup: true }, 콜라: { k: 'item', id: 'cola', cup: true }, 주스: { k: 'item', id: 'straw', cup: true },
+  물: { k: 'item', id: 'water', cup: true, temps: 'hot' }, 콜라: { k: 'item', id: 'cola', cup: true }, 주스: { k: 'item', id: 'straw', cup: true },
   '딸기 주스': { k: 'item', id: 'straw', cup: true }, '망고 주스': { k: 'item', id: 'mango', cup: true }, '키위 주스': { k: 'item', id: 'kiwi', cup: true },
   빵: { k: 'item', id: 'bread' }, 소금빵: { k: 'item', id: 'bread' }, 크림빵: { k: 'item', id: 'cream' },
   케이크: { k: 'item', id: 'cake' }, '딸기 케이크': { k: 'item', id: 'cake' }, '초코 케이크': { k: 'item', id: 'choco' }, '치즈 케이크': { k: 'item', id: 'cheese' },
@@ -31,7 +31,8 @@ const IN_CUP = { bread: 'breadcup', cream: 'breadcup', cake: 'cakecup', choco: '
 // 카운터에 놓을 그림의 이름(assets/img/ob-<이름>.webp)
 export const objectOf = (id, temp) => (id === 'ame' || id === 'latte' ? `${temp === 'ice' ? 'ice' : 'hot'}${id}` : id);
 
-// 조각의 차례 → { items: [{ ob, n, odd }] } 또는 { why: 'empty' | 'give' | 'order' | 'unit' | 'thing' }. point는 「이거」가 가리키는 물건
+// 조각의 차례 → { items: [{ ob, n, odd }] } 또는 { why: 'empty' | 'give' | 'order' | 'unit' | 'thing' | 'iced' | 'hot' }. point는 「이거」가 가리키는 물건
+// temps: true면 아이스와 따뜻한을 다 고르고, 'hot'이면 따뜻한만 고른다(따뜻한 물). 이 가게가 그렇게 내지 않는 것이면 iced나 hot으로 알린다
 export function readOrder(tiles, { point = null } = {}) {
   if (!tiles.length) return { why: 'empty' };
   const ps = tiles.map((x) => PARTS[x]);
@@ -52,7 +53,7 @@ export function readOrder(tiles, { point = null } = {}) {
     let n = 1, u = null;
     if (ps[i]?.k === 'num') { if (ps[i + 1]?.k !== 'unit') return { why: 'unit' }; n = ps[i].n; u = ps[i + 1].u; i += 2; } else if (ps[i]?.k === 'count') { n = ps[i].n; u = ps[i].u ?? null; i += 1; } else if (ps[i]?.k === 'unit') return { why: 'unit' };
     // 아이스 이거는 차례가 틀렸고, 아이스 빵, 아이스 주스처럼 온도를 고르지 않는 것에 온도를 붙이면 그 까닭을 알린다
-    if (temp && !p.temps) return { why: p.k === 'this' ? 'order' : 'temp' };
+    if (temp && p.temps !== true && p.temps !== temp) return { why: p.k === 'this' ? 'order' : temp === 'ice' ? 'iced' : 'hot' };
     if (p.k === 'this') { if (!point) return { why: 'thing' }; items.push({ ob: point, n, odd: false }); continue; }
     if (u === 'cup' && !p.cup && !IN_CUP[p.id]) return { why: 'unit' }; // 버거 두 잔, 빨대 한 잔
     const id = p.id, odd = u === 'cup' && Boolean(IN_CUP[id]);

@@ -1,6 +1,7 @@
 // 미리 서울 새 한글 주의 조립 · 진도 (2026-12-15)
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { assemble, built, keysOf, split, join } from '../experiences/mongle-app/lib/compose.mjs';
 import * as C from '../experiences/mongle-app/lib/course.mjs';
 import { fileOf } from '../experiences/mongle-app/sound.mjs';
@@ -104,8 +105,8 @@ test('매일 알림 파일은 내일 그 시각부터 날마다 울린다', () =
 
 test('연습 기록 비우기는 엔진이 비웠다고 답할 때만 진도와 설정을 비우고 화면 언어는 남긴다', async () => {
   const before = C.markShown(C.setPref(C.setPref(C.fresh(), 'language', 'mn'), 'tutor', 'yuzu'), 'inapp');
-  const used = { ...before, days: { 1: { done: true } }, dates: ['2026-12-15'], name: { ko: '사라' } };
-  // 엔진이 없거나, 못 비웠다고 답하거나, 던지면 아무것도 바꾸지 않는다
+  const used = C.markEngine({ ...before, days: { 1: { done: true } }, dates: ['2026-12-15'], name: { ko: '사라' } });
+  // 엔진이 선 적이 있는 기기에서 지금 엔진이 없거나, 못 비웠다고 답하거나, 던지면 아무것도 바꾸지 않는다
   for (const [why, coach] of [['엔진 없음', null], ['ok 아님', { reset: async () => ({ ok: false, path: 'guest', step: 'store', code: 'STORAGE_ERROR' }) }], ['답 없음', { reset: async () => undefined }], ['던짐', { reset: async () => { throw new Error('막힘'); } }]]) {
     const r = await C.wipe(used, coach, 'mn');
     assert.equal(r.ok, false, why);
@@ -116,10 +117,37 @@ test('연습 기록 비우기는 엔진이 비웠다고 답할 때만 진도와 
   const r = await C.wipe(used, { reset: async () => { calls += 1; return { ok: true, path: 'guest', gen: 2, legacy: 'none' }; } }, 'mn');
   assert.equal(calls, 1);
   assert.equal(r.ok, true);
-  assert.deepEqual(r.state, C.setPref(C.fresh(), 'language', 'mn'));
+  assert.deepEqual(r.state, C.markEngine(C.setPref(C.fresh(), 'language', 'mn')));
   // 화면 언어를 고른 적이 없으면 언어도 고르지 않은 채로 둔다
   const blank = await C.wipe(C.fresh(), { reset: async () => ({ ok: true }) }, null);
-  assert.deepEqual(blank.state, C.fresh());
+  assert.deepEqual(blank.state, C.markEngine(C.fresh()));
+});
+
+test('엔진이 한 번도 서지 않은 기기는 엔진 없이도 진도와 설정만 비우고, 엔진이 선 기기는 연결된 채 다시 열라고 알린다', async () => {
+  assert.equal(C.fresh().engine, false);
+  const never = { ...C.setPref(C.fresh(), 'language', 'en'), days: { 1: { done: true } }, dates: ['2026-12-15'] };
+  const r = await C.wipe(never, null);
+  assert.deepEqual([r.ok, r.why], [true, 'never-engine']);
+  assert.deepEqual(r.state, C.setPref(C.fresh(), 'language', 'en'));
+  const stood = C.markEngine(never);
+  assert.equal(C.markEngine(stood), stood);
+  assert.deepEqual([(await C.wipe(stood, null)).ok, (await C.wipe(stood, null)).why], [false, 'no-engine']);
+  // 저장해 다시 읽어도 엔진이 선 적이 있다는 표시가 남는다
+  const box = new Map(); const st = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
+  C.save(st, stood);
+  assert.equal(C.load(st).engine, true);
+  C.save(st, never);
+  assert.equal(C.load(st).engine, false);
+  // 화면은 엔진이 서면 표시를 적고, 엔진이 선 적이 있는데 못 비웠을 때만 다시 열라는 말을 쓴다
+  const week = fs.readFileSync(new URL('../experiences/mongle-app/week.mjs', import.meta.url), 'utf8');
+  assert.match(week, /function linkCoach\(c\) \{\n  coach = c;\n  if \(c && !state\.engine\) \{ state = C\.markEngine\(state\); save\(\); \}/);
+  assert.match(week, /toast\(r\.why === 'no-engine' \? t\(\)\.wipeOffline : t\(\)\.wipeFail\)/);
+  // 이 안내는 길어 한 줄 알림에서 잘리지 않게 줄을 바꾸고, 글 길이만큼 더 오래 보인다
+  const css = fs.readFileSync(new URL('../experiences/mongle-app/week.css', import.meta.url), 'utf8');
+  const toastCss = css.match(/^\.toast\{[^}]*\}/m)?.[0] ?? '';
+  assert.doesNotMatch(toastCss, /nowrap/);
+  assert.match(toastCss, /width:max-content;max-width:calc\(100% - 48px\)/);
+  assert.match(week, /setTimeout\(\(\) => d\.remove\(\), Math\.min\(6000, Math\.max\(2200, msg\.length \* 60\)\)\)/);
 });
 
 test('계정 권유는 Day 1, 7, 21을 처음 닫을 때 한 번씩이고 그 사이에는 없다(옛 판과 같은 날)', () => {

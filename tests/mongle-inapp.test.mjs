@@ -56,6 +56,21 @@ test('안드로이드에서는 크롬으로 여는 주소를 https 쪽에만 만
   assert.equal(chromeIntentOf('not a url'), null);
 });
 
+test('안드로이드에도 크롬 링크 아래 링크 복사를 두고, 복사가 막히면 알림 대신 안내 칸에 고를 수 있는 주소 칸을 보인다', () => {
+  const week = fs.readFileSync(new URL('../experiences/mongle-app/week.mjs', import.meta.url), 'utf8');
+  const note = week.slice(week.indexOf('const note = !inapp'), week.indexOf('\n', week.indexOf('const note = !inapp')));
+  // 크롬 링크는 안드로이드에만, 링크 복사는 어느 기기에나
+  assert.match(note, /\$\{intent \? `<a class="txt" href="\$\{esc\(intent\)\}">\$\{esc\(t\(\)\.inappChrome\)\}<\/a>` : ''\}<button class="txt" data-copy>/);
+  const copy = week.slice(week.indexOf('async function copyLink('), week.indexOf('\n}\n', week.indexOf('async function copyLink(')));
+  assert.match(copy, /if \(ok\) \{ toast\(t\(\)\.inappCopied\); return; \}/);
+  assert.doesNotMatch(copy, /toast\(ok \? t\(\)\.inappCopied : href\)/);
+  assert.match(copy, /className: 'inapp-url', readOnly: true, value: href/);
+  assert.match(copy, /field\.focus\(\{ preventScroll: true \}\); field\.select\(\);/);
+  assert.match(copy, /if \(panel\) growSheet\(panel\);/, '판을 주소 칸만큼 키운다');
+  const css = fs.readFileSync(new URL('../experiences/mongle-app/week.css', import.meta.url), 'utf8');
+  assert.match(css, /\.inapp-url\{display:block;width:100%;height:44px/);
+});
+
 test('안내는 첫 화면에 실제로 붙인 뒤에야 보였다고 적는다(글꼴을 기다리다 닫으면 다음에 다시 뜬다)', () => {
   const week = fs.readFileSync(new URL('../experiences/mongle-app/week.mjs', import.meta.url), 'utf8');
   const body = (head) => { const i = week.indexOf(head); return week.slice(i, week.indexOf('\n}\n', i)); };

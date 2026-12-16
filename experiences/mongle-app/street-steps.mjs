@@ -212,7 +212,8 @@ export function streetSteps(K) {
       showHand(home[want ? Math.max(0, tiles.indexOf(want[0])) : 0], 'hand:tiles', 1800);
     });
   }
-  const setHead = (n, text) => { const p = $('.want .say', n); if (p) { p.innerHTML = nl(text); p.style.fontSize = '24px'; K.fitLines(p); } };
+  // 틀린 까닭처럼 처음 글보다 긴 글로 바뀌면 줄이 늘 수 있어, 판도 그만큼 키운다
+  const setHead = (n, text) => { const p = $('.want .say', n); if (p) { p.innerHTML = nl(text); p.style.fontSize = '24px'; K.fitLines(p); K.growSheet(n); } };
   // 할 말 고르기: 한국말 두세 줄
   function replies({ text, goal, list, right = null, judge, sh = talkSh() }) {
     return until((ok) => {
@@ -752,7 +753,8 @@ export function streetSteps(K) {
     counter(pic, { dim: true });
     const q = ask('talk', id, 'single-choice'), at = shuffle(opts.map((_, i) => i));
     let token = 0;
-    const roll = async () => { const mine = (token += 1); for (const { w, t: line } of script) { const r = await play(`${w}:${line}`); if (r === null || mine !== token) return null; await sleep(280); if (mine !== token) return null; } return true; };
+    // 한 줄이라도 소리가 나지 않았으면(false) 끝까지 읽고 false를 낸다. 들은 것으로 세지 않는다(lib/record.mjs)
+    const roll = async () => { const mine = (token += 1); let all = true; for (const { w, t: line } of script) { const r = await play(`${w}:${line}`); if (r === null || mine !== token) return null; if (r === false) all = false; await sleep(280); if (mine !== token) return null; } return all; };
     await until((ok) => {
       const n = tucked(panel(`<div class="row" style="min-height:54px">${earButton()}<p class="say" style="font-size:24px">${nl(L2(text))}</p></div>${four(at.map((i) => choice(opts[i])))}`));
       const hear = () => roll().then((r) => { if (r !== null) q.heard(Boolean(r)); });
@@ -840,7 +842,7 @@ export function streetSteps(K) {
         const good = list.includes(said) || Boolean(r?.items?.length && (reply.free || sameItems(r.items, reply.goal.map(([ob, k = 1]) => ({ ob, n: k })))));
         if (good) { if (!slip) q.answer({ correct: true, selected: note(said, true), right: secret ?? reply.build }); sent = said; return true; }
         misses += 1; if (!slip) { slip = true; q.answer({ correct: false, selected: note(said, false), right: secret ?? reply.build }); }
-        setHead(n, list.includes(swapTail(said)) ? T().tail : T().tryAgain); if (misses >= 2) q.help('hint');
+        setHead(n, list.includes(swapTail(said)) ? T().tail : r?.why ? T().why[r.why] : T().tryAgain); if (misses >= 2) q.help('hint');
         return { hint: misses >= 2 };
       },
     });
@@ -1023,7 +1025,8 @@ export function streetSteps(K) {
     const got = [];
     let token = 0;
     // 마지막 말까지 다 들었으면 바로 들은 것으로 센다(끝의 쉼 동안 답을 눌러도 들은 기록이 빠지지 않게)
-    const roll = async (script) => { const me = (token += 1); for (const [j, { w, t: line }] of script.entries()) { const r = await play(`${w}:${line}`); if (r === null || me !== token) return null; if (j === script.length - 1) break; await sleep(280); if (me !== token) return null; } return true; };
+    // listen의 roll과 같다: 한 줄이라도 소리가 나지 않았으면 false
+    const roll = async (script) => { const me = (token += 1); let all = true; for (const [j, { w, t: line }] of script.entries()) { const r = await play(`${w}:${line}`); if (r === null || me !== token) return null; if (r === false) all = false; if (j === script.length - 1) break; await sleep(280); if (me !== token) return null; } return all; };
     for (const [i, it] of items.entries()) {
       const heard = Boolean(it.talk), q = ask(heard ? 'talk' : 'page', it.id, 'single-choice'), at = shuffle(it.opts.map((_, k) => k));
       if (heard) { tone(false); scene('board', { bw: 352, yc: 178, sh: 420, dim: false, fresh: i > 0, slide: i > 0 }); bare(); } else { sheetPic(it.pic, 420); page(it.pic, it.rows); }

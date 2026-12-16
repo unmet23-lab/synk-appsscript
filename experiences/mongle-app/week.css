@@ -81,6 +81,8 @@ button:focus-visible,[role=button]:focus-visible,input:focus-visible{outline:3px
 .inapp{margin-top:6px;padding-top:14px;border-top:1px solid var(--line)}
 .inapp p{font-size:14px;line-height:1.42;font-weight:500;letter-spacing:-.005em;color:var(--soft);text-wrap:pretty}
 .inapp .txt{display:flex;align-items:center;justify-content:center;height:44px;margin-top:4px;font-size:15px;color:var(--ink);text-decoration:none}
+.inapp .txt+.txt{margin-top:0}
+.inapp-url{display:block;width:100%;height:44px;margin-top:6px;padding:0 12px;border:0;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line);background:transparent;font-size:14px;letter-spacing:-.005em;color:var(--ink)}
 
 /* 풀어 가는 줄: 알아낸 글자가 내 글자로 채워진다 */
 .found{display:flex;align-items:baseline;justify-content:center;gap:5px;height:44px;font-size:34px;line-height:44px;font-weight:300;letter-spacing:0}
@@ -196,7 +198,7 @@ button:focus-visible,[role=button]:focus-visible,input:focus-visible{outline:3px
 /* 손가락 시범과 짧은 알림 */
 .hand{position:absolute;width:40px;height:48px;z-index:6;pointer-events:none;filter:drop-shadow(0 4px 6px rgba(0,0,0,.45))}
 /* 한 줄 알림: 단추를 가리지 않게 위쪽에 잠깐 뜬다 */
-.toast{position:absolute;left:50%;top:calc(74px + var(--st));transform:translateX(-50%);pointer-events:none;background:var(--ink);color:var(--bg);padding:13px 18px;border-radius:4px;font-size:16px;font-weight:650;z-index:9;white-space:nowrap;animation:fade .2s ease both}
+.toast{position:absolute;left:50%;top:calc(74px + var(--st));transform:translateX(-50%);pointer-events:none;background:var(--ink);color:var(--bg);padding:13px 18px;border-radius:4px;font-size:16px;font-weight:650;z-index:9;width:max-content;max-width:calc(100% - 48px);line-height:1.35;text-align:center;animation:fade .2s ease both}
 .rm *,.rm *::before{animation-duration:.01ms!important;transition-duration:.01ms!important}
 
 /* 이름 간판에서 불이 들어온 낱자 */
