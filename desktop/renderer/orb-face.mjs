@@ -1886,6 +1886,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const state = machine.read();
     if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey) return false;
     navSeq += 1;
+    // 내 가게 판의 단추가 연 길이 아니면 판에서 누른 단추의 기억을 버린다(카본 판 2 후속 B1)
+    if (!shopOpening) shopRoom = '';
     todayNote = '';
     inboxShut();
     if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
@@ -1908,6 +1910,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const state = machine.read();
     if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey || !DESIGN_AXIS_PROGS.includes(key)) return false;
     navSeq += 1;
+    if (!shopOpening) shopRoom = '';
     todayNote = '';
     inboxShut();
     if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
@@ -2221,6 +2224,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   /* ── 내 가게(한 목록 설계 4-2 판 2, solio-shop-view.mjs) ──
      shopArg: 마지막으로 누른 단추, shopRoom: 그 단추가 연 방. 그 방에서 돌아오면 초점을 그 단추에 둔다. shopFeeds: 「모은 자료」의 종류별 수를 세는 네 엔진의 판이다 */
   let shopArg = '', shopRoom = '';
+  /* 내 가게 단추가 방을 여는 동안만 참이다. 다른 길(알림함, 처음 안내, 오늘의 줄)이 내 가게 안의 방을 열면 단추 기억을 버린다(카본 판 2 후속 B1) */
+  let shopOpening = false;
   const shopFeeds = { account: null, feeds: {}, seq: 0 };
   function shopReset() { shopArg = ''; shopRoom = ''; Object.assign(shopFeeds, { account: null, feeds: {}, seq: shopFeeds.seq + 1 }); }
   function shopFeedRead() {
@@ -2257,7 +2262,9 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (prog !== SHOP || todo.open || aside || inbox.open) return false;
     const was = shopArg, wasRoom = shopRoom;
     shopArg = arg;
-    const ok = shopTarget(arg);
+    let ok = false;
+    shopOpening = true;
+    try { ok = shopTarget(arg); } finally { shopOpening = false; }
     // 그 단추가 연 내 가게 안의 방을 함께 적는다. 다른 길로 온 방에서 돌아오면 옛 단추로 초점을 옮기지 않는다(카본 판 2 B2)
     if (!ok) { shopArg = was; shopRoom = wasRoom; } else shopRoom = SETUP_ROOMS.includes(prog) ? prog : '';
     return ok;
@@ -5315,7 +5322,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const hadAside = aside !== null;
     if (hadAside) { aside = null; rooms.close(); }
     // 돌아가기 단추는 지금 이 자리를 가리킨다. 앞서 더 보기에서 연 방의 자리가 남아 있으면 엉뚱한 곳으로 돌아간다
-    if (prog !== name) roomFrom = fromHere();
+    if (prog !== name) { roomFrom = fromHere(); shopRoom = ''; }
     if (prog !== name || hadAside) { prog = name; render(); }
     if (READ_PROGRAMS.includes(name)) syncRead(name, { again: true });
     if (name === 'workflows') wfMap.reloadIfFailed?.();

@@ -195,3 +195,35 @@ test('내 가게에 들어갈 때 모은 자료의 네 엔진 판은 수집기 �
   assert.equal(body.includes('shopFeedRead()'), false);
   assert.match(src, /if \(key === 'collect' && prog === SHOP\) shopFeedRead\(\);/);
 });
+
+test('제목과 시각은 빈칸 하나로 떨어져 읽히고, 탭을 오가 맨 위로 돌아온 판은 같은 장면이어도 차례를 다시 센다(카본 판 2 후속 C2, C3)', () => {
+  const { host, view } = mount();
+  const scene = { visible: true, head: { l1: '달빛 공방', l2: '가게 요약' }, nav: [{ title: '가게', items: [{ key: 'found', label: '모은 자료' }, { key: 'review', label: 'AI 심사' }] }],
+    secs: [{ key: 'found', title: '모은 자료', note: '방금', rows: [], say: '', act: { label: '열기', arg: 'collect', name: '모은 자료 열기' } },
+      { key: 'review', title: 'AI 심사', note: '', rows: [], say: '', act: { label: '열기', arg: 'review', name: 'AI 심사 열기' } }],
+    more: { title: '더 손보기', rows: [] } };
+  view.render(scene);
+  assert.deepEqual([...host.querySelectorAll('h2')].map(h => h.textContent), ['모은 자료 방금', 'AI 심사'], '읽어 주는 이름이 「모은 자료방금」으로 붙지 않는다');
+  const on = () => [...host.querySelectorAll('[data-sh-nav][aria-current="true"]')].map(b => b.dataset.shNav);
+  [...host.querySelectorAll('[data-sh-nav]')].find(b => b.dataset.shNav === 'review').click();
+  assert.deepEqual(on(), ['review']);
+  // 오늘에 갔다 내 가게로 돌아오면 방이 다시 서며 스크롤이 맨 위다. 맨 위 구역이 창의 위쪽 3분의 1 안에 있다
+  Object.defineProperty(host, 'clientHeight', { configurable: true, get: () => 600 });
+  Object.defineProperty(host, 'scrollHeight', { configurable: true, get: () => 2400 });
+  host.scrollTop = 0;
+  host.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 600, width: 0, height: 600 });
+  const tops = { found: 40, review: 900 };
+  for (const s of host.querySelectorAll('[data-sec]')) s.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: tops[s.dataset.sec], right: 0, bottom: 0, width: 0, height: 0 });
+  view.render(JSON.parse(JSON.stringify(scene)));
+  assert.deepEqual(on(), ['found'], '같은 장면이라 다시 그리지 않아도 차례는 지금 보이는 구역이다');
+  assert.equal(host.querySelectorAll('h2').length, 2, '같은 장면은 다시 그리지 않는다');
+});
+
+test('일하는 순서 줄은 업무 종류가 길어도 이름 칸이 남고, 좁은 창에서는 종류를 이름 아래로 내린다(판 2 최종 검수 후속 F1)', () => {
+  const css = fs.readFileSync(new URL('../renderer/solio-places.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(css.includes('#portal-entry .sh-sec:is([data-sec="found"],[data-sec="order"]) .sh-dl>div{grid-template-columns:minmax(min(50%,12em),1fr) minmax(0,auto)}'), '오른쪽 칸이 글 폭까지 먼저 자라 이름 칸을 0으로 만들지 않는다');
+  const narrow = css.slice(css.indexOf('@media (max-width:700px){'), css.indexOf('\n}\n', css.indexOf('@media (max-width:700px){')));
+  assert.ok(narrow.includes('#portal-entry .sh-sec[data-sec="order"] .sh-dl>div{grid-template-columns:minmax(0,1fr);gap:2px}'));
+  assert.ok(narrow.includes('#portal-entry .sh-sec[data-sec="order"] .sh-dl dd{text-align:left}'));
+  assert.ok(css.includes('#portal-entry .sh-h small{margin-left:6px;'), '빈칸이 더해진 만큼 여백을 줄여 제목과 시각 사이가 전과 같다');
+});

@@ -95,13 +95,13 @@
 #portal-entry .sh-sec{margin-top:44px;scroll-margin-top:24px}
 #portal-entry .sh-top{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:42px;padding-bottom:10px;border-bottom:1px solid var(--pl-row)}
 #portal-entry .sh-h{font-size:19px;font-weight:700;line-height:1.35;letter-spacing:-.03em}
-#portal-entry .sh-h small{margin-left:10px;font-size:13px;font-weight:500;letter-spacing:0;color:var(--pl-mute)}
+#portal-entry .sh-h small{margin-left:6px;font-size:13px;font-weight:500;letter-spacing:0;color:var(--pl-mute)}
 #portal-entry .sh-act{appearance:none;flex:none;height:32px;margin:0;padding:0 12px;border:1px solid var(--pl-row);border-radius:6px;background:none;font:600 13px/1 var(--orb-sans);color:var(--pl-ink);cursor:pointer;transition:background .15s,border-color .15s}
 #portal-entry .sh-act:hover{border-color:var(--pl-mute);background:var(--pl-hov)}
 #portal-entry .sh-dl>div{display:grid;grid-template-columns:136px minmax(0,1fr);gap:20px;align-items:baseline;padding:13px 0 14px;border-bottom:1px solid var(--pl-line)}
 #portal-entry .sh-dl dt{font-size:14px;line-height:1.5;color:var(--pl-mute)}
 #portal-entry .sh-dl dd{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;font-size:16px;line-height:1.65;letter-spacing:-.01em;white-space:pre-line;overflow-wrap:anywhere;text-wrap:pretty}
-#portal-entry .sh-sec:is([data-sec="found"],[data-sec="order"]) .sh-dl>div{grid-template-columns:minmax(0,1fr) auto}
+#portal-entry .sh-sec:is([data-sec="found"],[data-sec="order"]) .sh-dl>div{grid-template-columns:minmax(min(50%,12em),1fr) minmax(0,auto)}
 #portal-entry .sh-sec:is([data-sec="found"],[data-sec="order"]) .sh-dl dt{overflow-wrap:anywhere;font-size:16px;font-weight:600;letter-spacing:-.02em;color:var(--pl-ink)}
 #portal-entry .sh-sec:is([data-sec="found"],[data-sec="order"]) .sh-dl dd{font-size:14px;color:var(--pl-mute);text-align:right}
 #portal-entry .sh-sec[data-sec="found"] .sh-dl dd.sh-n{font:700 16px/1.5 'Inter Tight',var(--orb-sans);font-variant-numeric:tabular-nums;color:var(--pl-ink)}
@@ -177,6 +177,9 @@
   #portal-entry .sh-say{font-size:30px}
   #portal-entry .sh-sec{margin-top:36px}
   #portal-entry .sh-dl>div{grid-template-columns:104px minmax(0,1fr);gap:14px}
+  /* 일하는 순서: 고른 업무 종류가 길어도 이름 칸이 밀려 한 글자씩 서지 않게, 종류는 이름 아래 한 줄로 내린다(판 2 최종 검수 후속 F1) */
+  #portal-entry .sh-sec[data-sec="order"] .sh-dl>div{grid-template-columns:minmax(0,1fr);gap:2px}
+  #portal-entry .sh-sec[data-sec="order"] .sh-dl dd{text-align:left}
   #portal-entry .orb-stage[data-places] .room-oneclick.room-today.room-list:not([hidden]){top:calc(var(--pl-t) + 87px)}
   /* 제 자리가 따로 있는 방들 */
   #portal-entry .orb-stage[data-places] .room-top:not(.room-office):not(.room-todo){top:calc(var(--pl-t) + 100px)}

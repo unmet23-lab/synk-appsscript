@@ -186,7 +186,8 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
     h.id = 'orb-shop-' + s.key;
     sec.setAttribute('aria-labelledby', h.id);
     h.append(mk(doc, 'span', '', s.title));
-    if (s.note) h.append(mk(doc, 'small', '', s.note));
+    // 제목과 시각 사이에 빈칸을 둔다. 여백만 있으면 읽어 주는 이름과 복사한 글에서 「모은 자료방금」처럼 붙는다(카본 판 2 후속 C2)
+    if (s.note) h.append(doc.createTextNode(' '), mk(doc, 'small', '', s.note));
     const top = mk(doc, 'div', 'sh-top');
     top.append(h, button('sh-act', s.act.label, s.act.arg, s.act.name));
     sec.append(top);
@@ -247,7 +248,8 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
     render(scene) {
       if (!scene?.visible) return;
       const sig = JSON.stringify(scene);
-      if (sig === last) return;
+      // 같은 장면이어도 차례는 지금 자리로 다시 센다. 탭을 오가며 방이 숨었다 다시 서면 스크롤이 맨 위로 돌아가기 때문이다(카본 판 2 후속 C3)
+      if (sig === last) { if (host.clientHeight > 0) spy(); return; }
       last = sig;
       const a = doc.activeElement, had = a && root.contains(a) ? a.dataset?.sh || (a.dataset?.shNav ? 'nav:' + a.dataset.shNav : '') : '';
       const at = host.scrollTop;

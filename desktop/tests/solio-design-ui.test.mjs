@@ -1738,3 +1738,20 @@ test('계정 열쇠가 늦게 와 솔리오를 다시 시작할 때 내 가게 �
   assert.ok(read > body.indexOf('extraReset();') && read > body.indexOf('deskReset();') && body.indexOf('extraReset();') > 0, '지우기 뒤에 읽는다');
   assert.equal(body.split('shopRead()').length, 2, '한 번만 읽는다');
 });
+
+test('내 가게(판 2): 판의 단추로 연 방을 처음 안내 같은 다른 길로 다시 열고 돌아오면 옛 단추가 아니라 판의 머리로 초점이 간다(카본 판 2 후속 B1)', async t => {
+  const h = await enter(t);
+  h.face.handle('place', 'setup'); await settle();
+  assert.equal(h.face.handle('shop', 'review'), true); await settle();
+  assert.equal(h.room().prog, 'bizplan');
+  // 처음 안내를 다시 열면 방은 오늘로 물러나고, 안내 안의 「계획서 열기」가 같은 방을 바로 연다
+  assert.equal(h.face.handle('todo-start'), true); await settle();
+  assert.equal(h.face.handle('firstrun', 'plan-open'), true); await settle();
+  assert.equal(h.room().prog, 'bizplan');
+  assert.equal(h.face.handle('subnav', 'setup'), true); await settle();
+  assert.deepEqual([h.room().prog, h.view.last().focus], ['shop', 'shop']);
+  // 판의 단추로 곧장 가고 오는 길은 그대로 그 단추로 돌아온다
+  assert.equal(h.face.handle('shop', 'review'), true); await settle();
+  assert.equal(h.face.handle('subnav', 'setup'), true); await settle();
+  assert.deepEqual([h.room().prog, h.view.last().focus], ['shop', 'shop-arg:review']);
+});
