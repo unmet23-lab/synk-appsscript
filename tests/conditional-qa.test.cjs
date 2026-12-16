@@ -377,6 +377,7 @@ test('local default isolates timing files once and keeps serial retries and othe
   assert.deepEqual(SOLO_LOCAL_FILES, [
     'tests/cortex-wave3c-wal-and-memory.test.mjs', 'tests/cortex-wave5-transcript.test.mjs',
     'tests/cortex-wave8b-warmpool.test.mjs', 'desktop/tests/estimate-chat-ocr.test.cjs',
+    'tests/hidden-run-installers.test.cjs',
   ]);
   const rows = selected.filter(row => row.profile === 'default');
   const [solo, parallel] = planProfileBatches('local', 'default', rows, 2);
@@ -385,10 +386,61 @@ test('local default isolates timing files once and keeps serial retries and othe
   for (const id of ['S390', 'S392', 'S412', 'S451']) assert.ok(solo.rows.some(row => row.id === id));
   assert.deepEqual(planProfileBatches('local', 'default', solo.rows, 2), [{ concurrency: 1, rows: solo.rows }]);
   for (const [route, profile, concurrency, selection = rows] of [
-    ['local', 'default', fileConcurrency('local', 'default', true)], ['local', 'client', 2], ['local', 'homework', 2],
+    ['local', 'homework', 1], ['local', 'client', 2], ['local', 'homework', 2],
     ['windows', 'default', 2], ['linux', 'default', 2], ['all', 'default', 2],
     ['local', 'default', 2, parallel.rows], ['local', 'default', 2, []],
   ]) assert.deepEqual(planProfileBatches(route, profile, selection, concurrency), [{ concurrency, rows: selection }]);
+});
+
+test('serial retries run the same timing files first without losing or duplicating cases', () => {
+  const rows = selected.filter(row => row.profile === 'default');
+  const [solo, rest] = planProfileBatches('local', 'default', rows, fileConcurrency('local', 'default', true));
+  assert.deepEqual(solo, { concurrency: 1, rows: rows.filter(row => SOLO_LOCAL_FILES.includes(row.file)) });
+  assert.deepEqual(rest, { concurrency: 1, rows: rows.filter(row => !SOLO_LOCAL_FILES.includes(row.file)) });
+  for (const id of ['S333', 'S390', 'S392', 'S412', 'S451']) assert.ok(solo.rows.some(row => row.id === id), id);
+  assert.deepEqual([...solo.rows, ...rest.rows].map(row => row.id).sort(), rows.map(row => row.id).sort());
+  assert.deepEqual(planProfileBatches('local', 'default', rest.rows, 1), [rest]);
+  assert.deepEqual(planProfileBatches('local', 'default', [], 1), [{ concurrency: 1, rows: [] }]);
+});
+
+test('both local batches share one deadline and inherit only the last real activity', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 16) });
+  const minute = 60_000;
+  for (const concurrency of [1, 2]) {
+    const input = batchFixture(t);
+    const start = Date.now(), calls = [];
+    const result = await runProfileBatches({ ...input, concurrency, localDeadline: start + 90 * minute }, (args, options) => {
+      calls.push([args[1], options.timeoutMs, options.progressSince]);
+      fs.writeFileSync(options.progressFile, '{}\n');
+      if (calls.length === 1) t.mock.timers.tick(27 * minute);
+      const when = new Date();
+      fs.utimesSync(options.progressFile, when, when);
+      t.mock.timers.tick(3 * minute);
+      return { exitCode: 0, signal: null, timedOut: false };
+    });
+    assert.deepEqual(calls, [
+      ['--test-concurrency=1', 36 * minute, start],
+      ['--test-concurrency=' + concurrency, 6 * minute, start + 27 * minute],
+    ]);
+    assert.equal(result.combinedExecution.timedOut, false);
+    assert.equal(result.events.length, 2);
+  }
+});
+
+test('an empty child report cannot restart the silence limit in the next batch', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const input = batchFixture(t);
+  let launches = 0;
+  const { events, combinedExecution } = await runProfileBatches({ ...input, concurrency: 1 }, (_, options) => {
+    launches++;
+    fs.writeFileSync(options.progressFile, '');
+    t.mock.timers.tick(20 * 60_000);
+    return { exitCode: 0, signal: null, timedOut: false };
+  });
+  assert.equal(launches, 1);
+  assert.equal(combinedExecution.timedOut, true);
+  assert.equal(combinedExecution.timeoutReason, 'no-test-events');
+  assert.deepEqual(events, []);
 });
 
 function batchFixture(t) {
@@ -454,9 +506,9 @@ test('a timeout stops immediately and an exhausted deadline between batches keep
 test('completed test events can extend a progressing child, but silence and the absolute deadline stop it', async t => {
   const dir = scratch(t), events = path.join(dir, 'events.jsonl'), release = path.join(dir, 'finished');
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
-  const launch = () => childRun(['-e', `const fs = require('node:fs'); const stop = Date.now() + 15000;
+  const launch = progressSince => childRun(['-e', `const fs = require('node:fs'); const stop = Date.now() + 15000;
     setInterval(() => { if (fs.existsSync(process.argv[1])) process.exit(0); if (Date.now() > stop) process.exit(2); }, 25)`, release],
-    { cwd: dir, env: process.env, log: path.join(dir, 'process.log'), progressFile: events, idleTimeoutMs: 4000, timeoutMs: 7000 });
+    { cwd: dir, env: process.env, log: path.join(dir, 'process.log'), progressFile: events, progressSince, idleTimeoutMs: 4000, timeoutMs: 7000 });
   const event = () => {
     fs.appendFileSync(events, '{"event":"test:pass"}\n');
     const now = new Date();
@@ -474,6 +526,16 @@ test('completed test events can extend a progressing child, but silence and the 
   t.mock.timers.tick(4000);
   assert.equal((await stalled).timeoutReason, 'no-test-events');
 
+  // The second process inherits the previous silence once, then gets full event windows.
+  const inherited = launch(Date.now() - 3000);
+  t.mock.timers.tick(1000);
+  assert.equal((await inherited).timeoutReason, 'no-test-events');
+  const renewed = launch(Date.now() - 3000);
+  t.mock.timers.tick(500); event(); t.mock.timers.tick(2500);
+  fs.writeFileSync(release, 'done');
+  const resumed = await renewed;
+  assert.equal(resumed.exitCode, 0); assert.equal(resumed.timedOut, false);
+  fs.unlinkSync(release); fs.unlinkSync(events);
   const expired = launch();
   t.mock.timers.tick(3000); event(); t.mock.timers.tick(1500);
   t.mock.timers.tick(1500); event(); t.mock.timers.tick(1000);

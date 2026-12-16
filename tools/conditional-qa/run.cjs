@@ -30,9 +30,11 @@ const SOLO_LOCAL_FILES = Object.freeze([
   'tests/cortex-wave5-transcript.test.mjs',
   'tests/cortex-wave8b-warmpool.test.mjs',
   'desktop/tests/estimate-chat-ocr.test.cjs',
+  'tests/hidden-run-installers.test.cjs',
 ]);
 function planProfileBatches(route, profile, selected, concurrency) {
-  if (route === 'local' && profile === 'default' && concurrency > 1) {
+  // Serial retries need the same ordering. A browser-heavy prefix can outlast the quiet period.
+  if (route === 'local' && profile === 'default') {
     const solo = selected.filter(row => SOLO_LOCAL_FILES.includes(row.file));
     const parallel = selected.filter(row => !SOLO_LOCAL_FILES.includes(row.file));
     if (solo.length) {
@@ -43,12 +45,13 @@ function planProfileBatches(route, profile, selected, concurrency) {
   }
   return [{ concurrency, rows: selected }];
 }
-function childRun(args, { cwd, env, log, timeoutMs = PROFILE_MS, progressFile, idleTimeoutMs = PROFILE_MS }) {
+function childRun(args, { cwd, env, log, timeoutMs = PROFILE_MS, progressFile, progressSince, idleTimeoutMs = PROFILE_MS }) {
   return new Promise((resolve, reject) => {
+    const start = Date.now(), deadline = start + timeoutMs;
     const fd = fs.openSync(log, 'a');
     const child = cp.spawn(process.execPath, args, { cwd, env, windowsHide: true, stdio: ['ignore', fd, fd] });
-    const start = Date.now(), deadline = start + timeoutMs;
-    let timedOut = false, timeoutReason, closed = false, timer, bytes = 0, activeAt = start;
+    let timedOut = false, timeoutReason, closed = false, timer, bytes = 0;
+    let activeAt = Math.min(start, progressSince ?? start);
     const close = () => { if (!closed) { closed = true; clearTimeout(timer); fs.closeSync(fd); } };
     function checkTime() {
       const now = Date.now();
@@ -71,7 +74,8 @@ function childRun(args, { cwd, env, log, timeoutMs = PROFILE_MS, progressFile, i
         else child.kill('SIGKILL');
       }
     }
-    timer = setTimeout(checkTime, progressFile ? Math.min(timeoutMs, idleTimeoutMs) : timeoutMs);
+    const firstCheck = progressFile ? Math.min(deadline, activeAt + idleTimeoutMs) : deadline;
+    timer = setTimeout(checkTime, Math.max(0, Math.ceil(firstCheck - Date.now())));
     child.once('error', error => { close(); reject(error); });
     child.once('close', (exitCode, signal) => { close(); resolve({ exitCode, signal, timedOut, ...(timedOut && { timeoutReason }) }); });
   });
@@ -91,6 +95,10 @@ async function runProfileBatches({ route, profile, selected, concurrency, root, 
   const batches = planProfileBatches(route, profile, selected, concurrency);
   const tap = path.join(folder, 'tests.tap'), jsonl = path.join(folder, 'events.jsonl');
   const taps = [], logs = [], combinedExecution = { exitCode: 0, signal: null, timedOut: false };
+  // A new Node process does not buy another profile or another silent interval.
+  const start = Date.now();
+  const profileEnd = start + profileBudget(route, profile, localDeadline - start);
+  let progressSince = start;
   for (const [i, batch] of batches.entries()) {
     const escaped = batch.rows.map(row => row.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     const testsFile = batches.length === 1 ? tap : path.join(folder, `tests.part-${i}.tap`);
@@ -100,15 +108,19 @@ async function runProfileBatches({ route, profile, selected, concurrency, root, 
       `--test-reporter=${pathToFileURL(path.join(root, 'tools/conditional-qa/reporter.cjs')).href}`, `--test-reporter-destination=${eventsFile}`,
       ...new Set(batch.rows.map(row => row.file))];
     const progressFile = route === 'local' && profile === 'default' ? eventsFile : undefined;
-    const timeoutMs = profileBudget(route, profile, localDeadline - Date.now());
+    const now = Date.now(), timeoutMs = profileEnd - now;
     if (timeoutMs <= 0 && i === 0) throw Error('Local verification budget exhausted before ' + profile);
     let execution;
-    if (timeoutMs <= 0) {
-      execution = { exitCode: 1, signal: null, timedOut: true, timeoutReason: 'deadline' };
+    if (timeoutMs <= 0 || (progressFile && now - progressSince >= PROFILE_MS)) {
+      execution = { exitCode: 1, signal: null, timedOut: true, timeoutReason: timeoutMs <= 0 ? 'deadline' : 'no-test-events' };
     } else {
       taps.push(testsFile);
       logs.push(eventsFile);
-      execution = await launch(args, { cwd: root, env, log: path.join(folder, 'process.log'), timeoutMs, progressFile });
+      execution = await launch(args, { cwd: root, env, log: path.join(folder, 'process.log'), timeoutMs, progressFile, progressSince });
+      if (progressFile && !execution.timedOut && i + 1 < batches.length) {
+        const last = fs.statSync(progressFile, { throwIfNoEntry: false });
+        if (last?.size) progressSince = Math.max(progressSince, Math.min(Date.now(), last.mtimeMs));
+      }
     }
     combinedExecution.exitCode ||= execution.exitCode ?? 1;
     combinedExecution.signal ??= execution.signal;
