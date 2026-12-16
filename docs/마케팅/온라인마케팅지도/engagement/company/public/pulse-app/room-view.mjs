@@ -256,9 +256,10 @@ export function roomModel(p){
     // 작품 소개 공개 동의(12-07): 'allow' · 'decline' · ''(아직). 이 칸을 모르는 옛 서버는 null — 끝맺음 카드가 고르는 단추를 그리지 않는다.
     portfolio:typeof p?.closeout?.portfolioConsent==='string'?p.closeout.portfolioConsent:null,
     // 납품 완료 카드의 매체별 안내(GA5): 패키지와 실제로 받은 최종 파일 이름만 싣는다 — 받지 않은 비율 · 클린본을 올리라고 하지 않게.
-    pkg:answers.package||'',finals:currentFinals(p).map(version=>typeof version.label==='string'?version.label:''),
+    // 지금 보일 최종본(shownFinals)으로 본다(카본 B 12-17): 시안 없이 최종본만 올린 옛 방은 지금 묶음이 비어, 받은 가로 파일 대신 세로 안내가 나왔다.
+    pkg:answers.package||'',finals:shownFinals(p).map(version=>typeof version.label==='string'?version.label:''),
     // 이번 납품에 자막 없는 판이 실제로 있는지(195 검수 GC6): 납품 준비가 최종본에 남긴 파일 종류(-clean)로 본다. 상품 이름만으로 단정하지 않는다.
-    clean:currentFinals(p).some(version=>/-clean$/.test(String(version?.requirementId||''))),
+    clean:shownFinals(p).some(version=>/-clean$/.test(String(version?.requirementId||''))),
     // 내 제품 광고 진단서 1장(12-07): 서버가 접수 때 만든 1차판 · 담당자가 올린 정밀판. 꼴이 어긋나면 null.
     audit:auditModel(r),
     chosen,rounds:roundsOf(r,state),payStatus:r?.payment?.status||'',...(state==='review'?{review:reviewPhase(p)}:{}),...(firstShot?{firstShot}:{}),

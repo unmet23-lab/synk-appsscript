@@ -66,7 +66,7 @@ export function journalView(j,{place='column',here=null,video=false,photo=false,
   const overlay=place!=='column',isHere=go=>!!go&&!!here&&go.tab===here.tab&&(!go.versionId||go.versionId===here.versionId||!!go.final&&Array.isArray(here.finals)&&here.finals.includes(go.versionId));
   const when=at=>at&&stamp(at)?` · <time datetime="${esc(at)}">${esc(stamp(at))}</time>`:'';
   // 「열기」 · 「이 화면」은 머리 줄 끝에. 지금 화면의 일감을 가리키는 인용은 그 글이 바로 옆에 있으니 머리 줄만 둔다(같은 말이 한 화면에 두 번 서지 않게).
-  // 최종본을 볼 때는 납품 칸이 그 묶음의 파일과 안내를 모두 보이므로 같은 묶음(here.finals)의 최종본 줄은 모두 「지금 화면」이고, 앞 납품의 줄은 「열기」다(195 핵심 검수 GB4). 서랍은 일감을 덮으므로 인용 글을 그대로 둔다.
+  // 최종본을 볼 때는 판 고르기에 함께 선 최종본(here.finals) 줄이 모두 「지금 화면」이고, 나머지 최종본 줄은 「열기」다(195 핵심 검수 GB4). 서랍은 일감을 덮으므로 인용 글을 그대로 둔다.
   const row=item=>{
     const here=isHere(item.go),tail=item.go?(here?`<span class="sx-j-here">${esc(t('지금 화면'))}</span>`:`<button type="button" class="sx-quiet" data-journal-go="${esc(item.go.tab)}"${item.go.versionId?` data-version="${esc(item.go.versionId)}"`:''}>${esc(t('열기',null,'open'))}</button>`):'';
     const meta=`<p class="sx-j-meta"><b>${esc(item.name)}</b>${item.what?` ${esc(item.what)}`:''}${item.kind==='progress'&&stageName(item.stage)?` · ${esc(stageName(item.stage,j.photo))}`:''}${when(item.at)}</p>`;

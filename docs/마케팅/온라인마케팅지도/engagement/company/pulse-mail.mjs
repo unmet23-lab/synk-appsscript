@@ -442,13 +442,14 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
       const noticeKey=`${row.id}|${moment}|${scope}`;if(noticeSent(noticeKey))return;
       const eventId=`${moment}:${row.id}:${scope}`,id=`${row.id}:${moment}:${createHash('sha256').update(eventId).digest('hex').slice(0,12)}`;
       // 보내지 않고 닫힌 줄(skipped)은 다시 그 날이 되면 새로 넣는다(GC4): 넣은 뒤 담당자가 기다리는 기간을 늘려 early로 닫혔어도 바뀐 날의 안내가 빠지지 않게.
-      // 보낸 줄은 보낸 기록(noticeSent)이 막고, 아직 보내는 중이거나 실패한 줄은 그대로 둔다. 이틀이 지나 만료로 닫힌 줄도 다시 넣지 않는다(195 핵심 검수 GC2): 같은 안내가 이틀마다 되살아난다.
-      const held=store.get(PULSE_MAIL_OUTBOX,id);if(held&&(held.state!=='skipped'||held.reason==='expired'))return;
+      // 보낸 줄은 보낸 기록(noticeSent)이 막고, 아직 보내는 중이거나 실패한 줄은 그대로 둔다. 이틀이 지나 만료로 닫힌 줄은 같은 날짜로는 다시 넣지 않는다(195 핵심 검수 GC2): 같은 안내가 이틀마다 되살아난다.
+      // 날짜가 바뀌었으면 넣는다(다시 검수 GA1): 수령 확인 안내의 줄 id는 납품 묶음이라, 만료 뒤 담당자가 기다리는 기간을 바꾸면 같은 id에 새 받을 날(dueDate)이 온다. 숫자 볼 날은 날짜가 id에 들어 있다.
+      const held=store.get(PULSE_MAIL_OUTBOX,id);if(held&&(held.state!=='skipped'||held.reason==='expired'&&held.dueDate===extra.dueDate))return;
       store.put(PULSE_MAIL_OUTBOX,id,{id,projectId:row.id,moment,...extra,noticeKey,eventIds:[eventId],firstEventAt:at,lastEventAt:at,dueAt,nextAttemptAt:dueAt,state:'pending',reason:null,attempts:0,sendingAt:null,sentAt:null,recipientHash:null,createdAt:held?.createdAt||at,updatedAt:at});added++;
     };
     for(const row of store.all('clientProjects')){
       if(pulseMailEligibility(row)||!pulseMailRecipient(row).email)continue;
-      if(!pulseReceiptNudgeReason(row,at)){const {deliveryKey,deliveredAt}=clientDeliveryIdentity(row);if(deliveredAt>c.enabledAt&&!(since.receipt_nudge&&deliveredAt<=since.receipt_nudge))put(row,'receipt_nudge',deliveryKey,{deliveryKey});}
+      if(!pulseReceiptNudgeReason(row,at)){const {deliveryKey,deliveredAt}=clientDeliveryIdentity(row);if(deliveredAt>c.enabledAt&&!(since.receipt_nudge&&deliveredAt<=since.receipt_nudge))put(row,'receipt_nudge',deliveryKey,{deliveryKey,dueDate:buildClientCloseout(row,{now:at}).dueDate});}
       // 숫자 볼 날은 프로젝트 · 날마다 한 줄(GC2): 판매 추적과 월간 점검이 같은 날이면 한 통으로 보낸다(메일은 서비스 이름 없이 같은 글이다).
       const due=pulseNumbersDayDue(row,at);
       for(const checkDate of new Set(due.map(addonCheckDate))){const ids=due.filter(addon=>addonCheckDate(addon)===checkDate).map(addon=>addon.id);put(row,'numbers_day',checkDate,{addonId:ids[0],addonIds:ids,checkDate});}

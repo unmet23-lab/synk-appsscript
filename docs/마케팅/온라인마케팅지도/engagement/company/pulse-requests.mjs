@@ -83,18 +83,43 @@ const NOTICE_LABEL={'health-food':'건강기능식품',alcohol:'주류','functio
 const NOTICES=[...Object.keys(NOTICE_LABEL),'none','unsure'];
 const POINTS=['전개 · 구성','색감 · 빛','카메라 · 속도','모델 연기','소리 · 음악'];
 export const REQUEST_SLOTS=['front','side','logo','label','use','detail','screens','space','menu','guide','scene','sound','etc'];
-// 되묻기가 묻는 자료 칸(P1-2): 담당자가 고른 칸(기타를 골랐으면 기타), 없으면 물음 글에 든 칸 이름(그 업종의 칸 이름이나 「 · 」로 나눈 한 갈래, 가장 긴 것). 글에서는 기타를 고르지 않는다.
-// 다른 칸의 이름에도 나오는 갈래(패션의 「로고」, 가게의 「서비스 사진」)로는 고르지 않는다. 로고 칸이 있는 업종에서 로고를 물으면 로고 칸이다(195 핵심 검수 GD1 · GD2).
+// 되묻기가 묻는 자료 칸(P1-2): 담당자가 고른 칸이 먼저이고 기타를 골랐으면 기타다. 고르지 않았으면 물음 글에서 추정하되, 틀린 칸보다 정하지 않는 쪽을 고른다.
+// 정하지 않으면 답 파일은 기타 칸에 남아 담당자가 옮기지만, 틀린 칸에 들어가면 손님 방 「받은 자료」와 직원 자동 점검이 그 칸을 채운 것으로 잘못 센다.
+// 그래서 나머지 글을 닫힌 목록으로 본다(세 번째 다시 검수 뒤 Fable 설계 검토 12-17). 칸 이름(그 업종의 칸 이름이나 「 · 」로 나눈 한 갈래. 다른 칸에도 나오는 갈래는 빼고,
+// 로고 칸이 있으면 낱말 「로고」)을 긴 것부터 자리표로 바꾼 뒤, 자리표가 한 칸 것뿐이고 나머지 글이 모두 아는 말(요청하는 말, 파일 종류, 조사, 영문과 숫자, 칸 이름 앞의 꾸밈말)일 때만 정한다.
+// 모르는 말이 하나라도 남으면 정하지 않는다: 「로고가 잘 보이는 제품 사진」, 「응원단 명단」, 「가로고」, 「로고송」. 글에서는 기타를 고르지 않는다.
 // 답으로 올린 파일이 기타로 들어와도 이 칸으로 옮겨, 손님 방 「받은 자료」와 직원 자동 점검이 그 칸을 채운 것으로 본다.
+const ASK_MARK='\uE000',ASK_SPLIT=/[\s.,!?·~…"'“”‘’「」『』()（）[\]{}<>:;/\\|*+=_-]+/u,ASK_LATIN=/^[A-Za-z0-9]+$/u,ASK_PARTICLES=['을','를','이','가','은','는','만','도','로','으로','의','까지','요'];
+const ASK_NOUNS=['파일','사진','영상','이미지','원본','자료'];
+const ASK_TAIL=new RegExp(`(?:${ASK_PARTICLES.join('|')})+$`,'u'),ASK_NAMED=new RegExp(`^([^${ASK_MARK}]*)${ASK_MARK}((?:${ASK_PARTICLES.join('|')})*)$`,'u'),ASK_JOINED=new RegExp(`${ASK_MARK}(?=${ASK_NOUNS.join('|')})`,'gu');
+// 칸 이름 앞에만 올 수 있는 꾸밈말(「브랜드 로고」, 「회사로고」)과, 어디에 와도 되는 요청하는 말. 목록에 없는 말이 끼면 정하지 않는다.
+const ASK_BEFORE=new Set(['브랜드','매장','가게','제품','회사','저희','앱','기존','새','최신','공식']);
+const ASK_WORDS=new Set([...ASK_NOUNS,'고화질','고해상도','한','두','세','장','개','번','한번','한장','하나','전부','모두','더','다시','새로','혹시','꼭','좀','먼저','따로',
+  '보내','보내주세요','보내주시면','보내주실','보내주시겠어요','보내주실래요','주세요','주시면','주실','주시겠어요','주실래요','해주세요','수','있을까요','있나요','있으면','있으시면',
+  '부탁','부탁드려요','부탁드립니다','부탁해요','부탁합니다','드려요','드립니다','올려','올려주세요','올려주시면','첨부','첨부해','첨부해주세요','공유','공유해','공유해주세요','전달','전달해','전달해주세요',
+  '감사합니다','고맙습니다','필요해요','필요합니다','가능할까요','가능하면','좋아요','좋습니다','좋겠어요']);
 export function askSlot(ask,answers){
   if(REQUEST_SLOTS.includes(ask?.slot))return ask.slot;
-  const said=String(ask?.label||'').replace(/\s+/g,' ');if(!said)return '';
+  const said=String(ask?.label||'').replace(/\s+/g,' ').trim();if(!said||said.includes(ASK_MARK))return '';
   const slots=slotsFor(answers?.kind).filter(slot=>slot.id!=='etc'&&REQUEST_SLOTS.includes(slot.id)),shared=(piece,own)=>slots.some(slot=>slot!==own&&String(slot.label).includes(piece));
   const names=slots.flatMap(slot=>[String(slot.label),...String(slot.label).split(' · ').filter(piece=>piece.length>=2&&!shared(piece,slot))].map(name=>({id:slot.id,name})));
-  if(slots.some(slot=>slot.id==='logo'))names.push({id:'logo',name:'로고'});
-  // 두 칸을 함께 물으면(「로고와 라벨 파일」) 어느 칸의 파일이 올지 모르므로 칸을 정하지 않는다.
-  const longest=words=>names.filter(({name})=>words.includes(name)).sort((a,b)=>b.name.length-a.name.length)[0],first=longest(said),other=first&&longest(said.replaceAll(first.name,' '));
-  return first&&(!other||other.id===first.id)?first.id:'';
+  if(slots.some(slot=>slot.id==='logo'))names.push({id:'logo',name:'로고',bare:true});
+  // 긴 이름부터 자리표로 바꾼다(「로고 소리」 속 「로고」가 다시 걸리지 않게). 두 칸을 함께 물으면 어느 칸의 파일이 올지 모르므로 정하지 않는다.
+  let marked=said;const hits=[];
+  for(const item of [...names].sort((a,b)=>b.name.length-a.name.length))if(marked.includes(item.name)){hits.push(item);marked=marked.replaceAll(item.name,ASK_MARK);}
+  const ids=new Set(hits.map(item=>item.id));if(ids.size!==1)return '';
+  // 자리표 토막은 앞에 꾸밈말이나 영문(BI로고), 뒤에 조사만 붙을 수 있다(가로고, 응원단, 로고송은 아니다). 붙여 쓴 파일 종류(로고파일, 라벨사진)는 띄어 쓴 것과 같게 본다.
+  // 다른 토막은 아는 말이어야 하고(영문에는 조사가 붙어도 된다), 꾸밈말은 칸 이름 앞에서만 받는다.
+  const words=marked.replace(ASK_JOINED,ASK_MARK+' ').split(ASK_SPLIT).filter(Boolean);let named=false;
+  for(const word of words){
+    if(word.includes(ASK_MARK)){const m=ASK_NAMED.exec(word);if(!m||m[1]&&!ASK_BEFORE.has(m[1])&&!ASK_LATIN.test(m[1]))return '';named=true;continue;}
+    const stem=word.replace(ASK_TAIL,'');
+    if(ASK_PARTICLES.includes(word)||ASK_LATIN.test(stem)||/^[0-9]+(?:장|개|번)$/u.test(word)||ASK_WORDS.has(word)||ASK_WORDS.has(stem)||!named&&(ASK_BEFORE.has(word)||ASK_BEFORE.has(stem)))continue;
+    return '';
+  }
+  // 패션처럼 「로고」가 다른 칸 이름의 갈래이기도 한 업종에서 「로고 … 사진」은 그 칸(원단 · 로고 · 디테일 사진)의 사진일 수 있어 정하지 않는다.
+  if(hits.some(item=>item.bare)&&slots.some(slot=>slot.id!=='logo'&&String(slot.label).split(' · ').includes('로고'))&&words.some(word=>word.replace(ASK_TAIL,'')==='사진'))return '';
+  return [...ids][0];
 }
 // 초안만 받는 인물 사진 칸(판 3): 접수 뒤 프로젝트 길(receiveProjectFile)은 이 칸을 받지 않는다 — 인물 사진이 프로젝트 자료(초대 링크로 열림)로 가면 안 된다.
 const DRAFT_SLOTS=[...REQUEST_SLOTS,...PERSONA_SLOTS];

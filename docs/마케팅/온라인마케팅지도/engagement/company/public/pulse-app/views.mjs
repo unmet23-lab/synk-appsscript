@@ -657,8 +657,9 @@ function watchRoom(s,view){
   const p=s.project,{versions,finals,latest,current,latestActive,approval,approved,previous,comparing,draftCount,collect,video,photo,marks,still,sceneRows,sceneEnd}=view,final=current.kind==='final',copy=watchCopy(p,view),ratio=draftModel(p)?.ratio||'9:16';
   // 판 고르기: 시안은 모두, 최종본은 지금 납품 묶음만 — 다시 납품한 뒤 같은 이름이 두 번 서지 않는다(앞 파일을 열어 본 때도 같다, 재검수 GC6). 앞 묶음의 파일은 납품 칸의 접힌 줄과 「나눈 말」에서 연다.
   const receiving=final&&inCurrentBundle(p,current);
-  // 납품 칸이 함께 보이는 파일들(지금 보는 최종본과 같은 묶음): 「나눈 말」의 「지금 화면」은 이 파일들의 줄에만 붙는다(195 핵심 검수 GB4).
-  const groups=finalGroups(p),together=final?finals.filter(v=>groups.get(v.id)===groups.get(current.id)).map(v=>v.id):[];
+  // 판 고르기에 함께 서는 최종본: 「나눈 말」의 「지금 화면」은 이 파일들의 줄에만 붙는다(195 핵심 검수 GB4). 지금 묶음을 볼 때는 그 묶음 전부이고,
+  // 앞 묶음의 파일을 열어 본 때는 그 파일 하나다. 같은 앞 묶음의 다른 파일은 판 고르기에 없으니 「나눈 말」에서 「열기」로 연다(다시 검수 카본 A1).
+  const groups=finalGroups(p),together=receiving?finals.filter(v=>groups.get(v.id)===groups.get(current.id)).map(v=>v.id):final?[current.id]:[];
   const shown=versions.filter(v=>v.kind==='preview'||v.kind==='final'&&inCurrentBundle(p,v)),solid=(label,attrs)=>`<button type="button" class="sx-go is-solid" ${attrs}><span>${esc(label)}</span></button>`;
   // 판 아래 줄: 지금 할 일 하나만. 의견을 담아 두었으면 보내기, 없으면 승인, 지난 판을 보고 있으면 최신 판으로, 승인한 뒤에는 최종본으로.
   const reviewBtn=!receiving?reviewOpen(s):'';
