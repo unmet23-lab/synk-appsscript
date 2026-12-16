@@ -546,7 +546,9 @@ function roomFolds(p){
   const chip=({ico,label,value,attrs='',cls=''})=>{const body=`<span class="sx-fold-ico">${ico}</span><span class="sx-fold-t"><small>${esc(label)}</small><span>${esc(value)}</span></span>`;return attrs?`<button type="button" class="sx-fold${cls}" ${attrs}>${body}</button>`:`<span class="sx-fold is-status${cls}">${body}</span>`;};
   // 고른 방향 카드는 prepare 차례에만 처음부터 펼쳐 둔다(roomView) — 칩의 펼침 표시도 그 상태를 따른다(카본 A2).
   const toChosen=card?`data-room-do="fold" aria-controls="room-chosen" aria-expanded="${p.state==='prepare'?'true':'false'}"`:'';
-  const round=(key,label,writing)=>{const r=p.rounds?.[key];if(!r)return '';const at=r.at==='writing'?writing:FOLD_AT[r.at]?.()||'';return chip({ico:FOLD_ICON[key==='script'?'script':'images'],label,value:at,attrs:r.open&&!['next','writing'].includes(r.at)?'data-room-go="draft"':'',cls:r.at==='new'?' is-new':r.at==='done'?' is-done':''});};
+  // 영상이 온 뒤에는 하지 않고 지나온 단계를 「다음」이라고 하지 않는다(글 콘티나 장면 이미지 없이 바로 시안을 올린 방).
+  const arrived=['review','deliver','done'].includes(p.state);
+  const round=(key,label,writing)=>{const r=p.rounds?.[key];if(!r||arrived&&r.at==='next')return '';const at=r.at==='writing'?writing:FOLD_AT[r.at]?.()||'';return chip({ico:FOLD_ICON[key==='script'?'script':'images'],label,value:at,attrs:r.open&&!['next','writing'].includes(r.at)?'data-room-go="draft"':'',cls:r.at==='new'?' is-new':r.at==='done'?' is-done':''});};
   const out=[chip({ico:FOLD_ICON.brief,label:t('의뢰서'),value:t('보기',null,'fold'),attrs:'data-room-do="brief" aria-controls="room-brief-box" aria-expanded="false"'})];
   if(p.chosen)out.push(chip({ico:`<img src="${esc(p.chosen.image)}" alt="" loading="lazy" decoding="async">`,label:t('모델'),value:nameOf(p.chosen.name),attrs:toChosen,cls:' is-done'}));
   if(dir)out.push(chip({ico:dir.src&&safeUrl(dir.src,{media:true})?`<img src="${esc(safeUrl(dir.src,{media:true}))}" alt="" loading="lazy" decoding="async">`:FOLD_ICON.look,label:t('방향'),value:dir.name,attrs:toChosen,cls:' is-done'}));
@@ -715,8 +717,8 @@ export function doneGuideLines(p){
 }
 function doneGuide(p){
   const lines=doneGuideLines(p);
-  // 자막 없는 판은 영상 세 상품(s15 · s30 · s60)이 약속한 파일이라 「있다면」으로 미루지 않는다. 약속이 없는 기업 · 옛 방은 그 말을 하지 않는다(P2-7).
-  if(!lines.length)return `<div class="sx-done-guide" data-done-guide><p class="sx-small">${esc(['s15','s30','s60'].includes(p?.pkg)?t('받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요. 자막 없는 판은 상세페이지에 넣거나 다시 편집할 때 쓰실 수 있어요.'):t('받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요.'))}</p></div>`;
+  // 자막 없는 판은 이번 납품에 실제로 담겼을 때만 말하고(195 검수 GC6, 방 모델의 clean) 「있다면」으로 미루지 않는다. 담기지 않은 납품과 옛 방은 그 말을 하지 않는다(P2-7).
+  if(!lines.length)return `<div class="sx-done-guide" data-done-guide><p class="sx-small">${esc(p?.clean?t('받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요. 자막 없는 판은 상세페이지에 넣거나 다시 편집할 때 쓰실 수 있어요.'):t('받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요.'))}</p></div>`;
   return `<div class="sx-done-guide" data-done-guide><p class="sx-small">${esc(t('올리실 곳마다 이렇게 쓰시면 좋아요'))}</p><ul class="sx-small">${lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul></div>`;
 }
 function doneCard(p){
@@ -732,7 +734,9 @@ function doneCard(p){
 // 내 제품 광고 진단서 1장(12-07 Track 1): 접수 직후 서버가 만든 1차판, 담당자가 올린 정밀판. 접어 둔 채 요약 한 줄만 보이고 펼치면 세 칸.
 // 강점 · 주의 표현 · 첫 3초 글은 서버가 만든 글(저장값)이라 그대로 보이고, 칸 이름 · 면책 고지만 번역한다.
 const HOOK_LABEL={empathy:()=>t('공감형'),visual:()=>t('시각 임팩트형'),twist:()=>t('호기심 반전형')};
+// 접수 직후 서버가 즉석에서 만든 판은 한국어 글뿐이라 다른 언어의 방에는 그리지 않는다. 손님 언어로 쓴 1차 분석판이나 담당자 확인판이 올라오면 그때 보인다.
 function auditCard(a){
+  if(locale()!=='ko'&&!a.ai)return '';
   const summary=a.risks.length?t('살릴 강점 {strong}가지 · 조심할 표현 {risk}가지 · 첫 3초 {hook}가지',{strong:a.strengths.length,risk:a.risks.length,hook:a.hooks.length}):t('살릴 강점 {strong}가지 · 첫 3초 {hook}가지',{strong:a.strengths.length,hook:a.hooks.length});
   return `<details class="sx-audit" data-room-in data-audit><summary><span class="sx-small">${esc(a.ai?(a.manual?t('내 제품 광고 진단서 · 담당자 확인판'):t('내 제품 광고 진단서 · 1차 분석판')):t('내 제품 광고 진단서'))}</span><b class="sx-body">${esc(summary)}</b></summary>
     ${a.strengths.length?`<h3 class="sx-small">${esc(t('살릴 강점'))}</h3><ol class="sx-body">${a.strengths.map(item=>`<li>${esc(item)}</li>`).join('')}</ol>`:''}

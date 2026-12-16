@@ -18,7 +18,7 @@ const {deskView,kmongLines}=await import('./public/pulse-app/desk-view.mjs');
 const {dialogContent}=await import('./public/pulse-app/views.mjs');
 const {stepView}=await import('./public/pulse-app/request-flow.mjs');
 const {STEPS,emptyAnswers,answersForServer,TRUST_GUIDE,REVISION_BOUNDARY,MODEL_USE,RESPONSE_TIME}=await import('./public/pulse-app/request-data.mjs');
-const en=(await import('./public/pulse-app/i18n/en.mjs')).default;
+const en=(await import('./public/pulse-app/i18n/en.mjs')).default,{setLocale}=await import('./public/pulse-app/i18n.mjs');
 
 const stamp={author:'staff',authorId:'u1',authorName:'담당자',at:'2026-12-07T01:00:00.000Z'};
 const answers=(extra={})=>({...emptyRequestAnswers(),name:'바삭칩',kind:'food',channels:['shorts'],package:'s15',oneThing:'한 봉지 30g이라 가볍게',contactName:'김합성',email:'buyer@pulse-synthetic.test',...extra});
@@ -172,13 +172,15 @@ test('납품 완료 카드: 크몽 주문은 구매확정 안내가 맨 앞, 매
   assert.match(dialogContent('delivery-confirm',{deliveryKey:'k1',revision:9,files:[],portfolio:''}),/<fieldset class="receipt-portfolio">/);
   assert.doesNotMatch(dialogContent('delivery-confirm',{deliveryKey:'k1',revision:9,files:[],portfolio:null}),/receipt-portfolio/);
   // 받은 파일 · 패키지에 맞는 매체별 안내(GA5).
-  const guide=(pkg,labels,payment={status:'confirmed',channel:'direct'})=>{const p=done(payment,{portfolioConsent:''});p.studio.request.answers.package=pkg;p.versions=[p.versions[0],...labels.map((label,i)=>({id:'f'+i,kind:'final',label,createdAt:at,approvedPreviewId:'v1'}))];const html=unescape(roomView(roomModel(p),{bar:false}));const start=html.indexOf('<section class="sx-done"');return html.slice(start,html.indexOf('</section>',start));};
+  const guide=(pkg,labels,payment={status:'confirmed',channel:'direct'},ids=[])=>{const p=done(payment,{portfolioConsent:''});p.studio.request.answers.package=pkg;p.versions=[p.versions[0],...labels.map((label,i)=>({id:'f'+i,kind:'final',label,createdAt:at,approvedPreviewId:'v1',...(ids[i]?{requirementId:ids[i]}:{})}))];const html=unescape(roomView(roomModel(p),{bar:false}));const start=html.indexOf('<section class="sx-done"');return html.slice(start,html.indexOf('</section>',start));};
   const all=guide('s30',['세로 9:16','가로 16:9','클린본(자막 없음)']);
   assert.match(all,/릴스 · 쇼츠: 9:16 세로/);assert.match(all,/유튜브: 16:9 가로/);assert.match(all,/상세페이지: 자막 없는 클린본/);
   const plain=guide('s30',['최종본']);
   assert.doesNotMatch(plain,/9:16 세로 파일을 그대로|16:9 가로 파일을 올리고|자막 없는 클린본을 넣고/);
-  // 30초 패키지는 자막 없는 판을 약속하니 「있다면」으로 미루지 않는다. 약속이 없는 상품은 그 말을 하지 않는다(195판 P2-7).
-  assert.match(plain,/받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요\. 자막 없는 판은 상세페이지에 넣거나 다시 편집할 때 쓰실 수 있어요\./);assert.doesNotMatch(plain,/있다면/);
+  // 자막 없는 판은 이번 납품에 실제로 담긴 때만 말한다(195 검수 GC6: 상품 이름만으로 단정하지 않는다). 「있다면」으로 미루지도 않는다(195판 P2-7).
+  assert.match(plain,/받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요\.<\/p>/);assert.doesNotMatch(plain,/자막 없는 판은|있다면/);
+  const pair=guide('s30',['최종본','최종본 둘째'],undefined,['video','video-clean']);
+  assert.match(pair,/받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요\. 자막 없는 판은 상세페이지에 넣거나 다시 편집할 때 쓰실 수 있어요\./);assert.doesNotMatch(pair,/있다면/);
   const corp=guide('corp',['최종 영상']);assert.match(corp,/받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요\.<\/p>/);assert.doesNotMatch(corp,/자막 없는 판은/);
   const wide=guide('s15',['유튜브용 가로']);assert.match(wide,/유튜브: 16:9 가로/);assert.doesNotMatch(wide,/릴스 · 쇼츠: 9:16/);
   assert.doesNotMatch(guide('photo',['최종 사진']),/data-done-guide/,'사진은 매체별 영상 안내가 없다');
@@ -310,7 +312,7 @@ test('v2 크몽 결제: 선결제 단추 · 명시 크몽 결제 · 주문 번�
   assert.equal(requestClock(store,row({status:'confirmed',channel:'kmong',prepaid:true}),'2026-12-07T00:00:00.000Z'),null);
 });
 
-test('v2 접수 메일 · 의뢰서 다시 보내기 · 후속 안내 끄기 · 진단서 판 · 사진 후속 메일',()=>{
+test('v2 접수 메일 · 의뢰서 다시 보내기 · 후속 안내 끄기 · 진단서 판 · 사진 후속 메일',async()=>{
   // GD6: 크몽에서 먼저 결제한 주문의 접수 메일은 「결제는 글 콘티를 보신 뒤」가 아니다.
   const paid={studio:{request:{number:'P-1207-ABCD',answers:{package:'s15'},payment:{status:'confirmed',channel:'kmong',prepaid:true,kmongOrderNo:'2026-1'}}}};
   const mail=pulseMailCompose(paid,'request_received').body;
@@ -333,6 +335,10 @@ test('v2 접수 메일 · 의뢰서 다시 보내기 · 후속 안내 끄기 · 
   act(studio,{action:'request_audit',auditCard:{strengths:['담당자 판']},manual:true});
   assert.match(room(requestView(studio).auditCard),/내 제품 광고 진단서 · 담당자 확인판/);
   assert.equal(en['내 제품 광고 진단서 · 1차 분석판'],'My product ad check · first analysis');
+  // 영어 방: 접수 직후 서버가 만든 한국어 판은 그리지 않고, 손님 언어로 올린 분석판부터 보인다. 한국어 방은 처음부터 보인다.
+  const instant={strengths:['먹는 순간의 소리'],risks:[],hooks:[],source:'auto'},analysed={strengths:['The crunch you can hear'],risks:[],hooks:[],source:'ai'};
+  assert.match(room(instant),/data-audit/);
+  try{await setLocale('en');assert.doesNotMatch(room(instant),/data-audit|먹는 순간/);assert.match(room(analysed),/My product ad check · first analysis/);}finally{await setLocale('ko');}
   // GD8: 담당자 화면의 후속 안내만 끄기(동의했고 거두지 않았을 때) · 꺼짐 표시.
   const at='2026-12-07T05:00:00.000Z';
   const p=contact=>({id:'p1',title:'바삭칩',stage:'planning',revision:3,versions:[],messages:[],mail:{connection:'on',recipient:'set',moments:{}},studio:{assets:[],scenes:[],comments:[],request:{schemaVersion:1,number:'P-1207-ABCD',status:'confirmed',submittedAt:at,answers:{...emptyAnswers(),name:'바삭칩',kind:'food',package:'s15',marketingConsent:true},files:[],asks:[],notes:[],rounds:[],...(contact?{contact}:{})}}});

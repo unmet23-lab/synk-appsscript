@@ -1616,6 +1616,8 @@ button.sx-fold[aria-expanded=true]{background:var(--sky-fill-hover)}
 .sx-done-guide ul{padding-left:1.1em;color:var(--sx-dim)}
 .sx-done-reorder,.sx-done-practice,.sx-done-portfolio p{margin:0;color:var(--sx-dim)}
 .sx-done-portfolio{display:grid;gap:6px}
+/* 두 답은 나란한 단추다: 한 칸 띄어쓰기로는 한 문장처럼 읽힌다 */
+.sx-done-portfolio .sx-done-next{display:flex;flex-wrap:wrap;gap:4px 20px}
 .sx-audit{display:grid;gap:8px;max-width:34em;padding:14px 16px;border-radius:16px;background:rgba(11,37,69,.05);color:var(--sx-ink)}
 :is(.sx-room[data-room-a],.sx-brief) .sx-audit{background:var(--sky-fill);box-shadow:inset 0 0 0 1px var(--sky-line);color:#fff}
 .sx-audit summary{display:grid;gap:2px;cursor:pointer;list-style:none}
@@ -1915,16 +1917,20 @@ html.is-dr-idle .sx-watch-film video{cursor:none}
 /* 받을 파일 */
 .sx-gets{display:grid;gap:16px}
 .sx-gets:focus{outline:none}
-.sx-gets>ul{display:grid;margin:0;padding:0;list-style:none}
+.sx-gets ul{display:grid;margin:0;padding:0;list-style:none}
 .sx-gets li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:18px 0;border-top:1px solid var(--sx-rule)}
 .sx-gets li:first-child{padding-top:0;border-top:0}
+.sx-gets .sx-deliver-guide{margin:0;font-size:15px;line-height:1.55;color:var(--sx-dim)}
 .sx-get-t b{font-size:17px;font-weight:800;letter-spacing:-.02em;color:#fff}
 .sx-get-t .sx-small{margin:4px 0 0;font-size:15px;line-height:1.55;color:var(--sx-dim)}
 .sx-watch .sx-gets .sx-go{background:#fff;color:var(--sky-navy);box-shadow:none}
 .sx-watch[data-got] .sx-gets .sx-go{background:var(--sky-sec);color:#fff;box-shadow:inset 0 0 0 1px var(--sky-line)}
 .sx-watch:not([data-got]) .sx-room-side-foot .sx-go.sx-receipt{background:var(--sky-sec);color:#fff;box-shadow:inset 0 0 0 1px var(--sky-line)}
+/* 다시 납품한 뒤의 앞 파일: 접어 두고, 펼쳐도 흰 단추는 지금 묶음에만 있다 */
+.sx-gets-old>:is(ul,.sx-deliver-guide){margin-top:12px}
+.sx-watch .sx-gets .sx-gets-old .sx-go{background:var(--sky-sec);color:#fff;box-shadow:inset 0 0 0 1px var(--sky-line)}
 /* 마우스를 올렸을 때: 흰 단추는 옅은 흰빛, 어두운 단추는 짙은 남색이다 — 방의 공통 hover가 흰 글자 단추를 흰 바탕으로 바꾸거나 남색 글자 단추를 남색 바탕으로 바꾸지 않게(12-05 검수). */
-@media (hover:hover){.sx-watch:not([data-got]) .sx-gets .sx-go:hover{background:#F2F6FB}.sx-watch[data-got] .sx-gets .sx-go:hover,.sx-watch:not([data-got]) .sx-room-side-foot .sx-go.sx-receipt:hover{background:rgba(8,30,62,.6)}}
+@media (hover:hover){.sx-watch:not([data-got]) .sx-gets .sx-go:hover{background:#F2F6FB}.sx-watch:not([data-got]) .sx-gets .sx-gets-old .sx-go:hover,.sx-watch[data-got] .sx-gets .sx-go:hover,.sx-watch:not([data-got]) .sx-room-side-foot .sx-go.sx-receipt:hover{background:rgba(8,30,62,.6)}}
 .sx-watch .sx-deliver-foot{margin:0;font-size:15px;line-height:1.55;color:var(--sx-dim)}
 .sx-watch .sx-deliver-links{display:flex;flex-wrap:wrap;gap:4px 22px;margin:-6px 0 0}
 .sx-watch .sx-deliver-links .sx-quiet{min-height:40px;font-size:15px}
@@ -2872,6 +2878,14 @@ button.sx-team-teaser{padding:0;border:0;background:none;font-family:inherit;cur
   .sx-cal-day{height:42px;font-size:15px;border-radius:12px}.sx-cal-day small{display:none}.sx-cal-day.has-tag{padding-bottom:0}.sx-cal-grid{gap:4px}
   .sx-q[data-act] .sx-q-credits{top:auto;bottom:0;right:0;left:0;width:auto;border-radius:20px 20px 0 0}
 }
+/* 12-16: 휴대폰 폭에서 24px 로고(폭 172px)가 오른쪽 차림(언어 · 적은 내용 · 나중에 이어서 — 한국어 197px, 영어 213px) 밑으로 들어가 글자가 겹쳤다(390에서 11px, 360에서 41px).
+   첫 화면 휴대폰 머리와 같은 16px 로고를 쓰고 줄 높이는 그대로 둔다. 더 좁은 창은 사이를 줄이고, 아주 좁으면 언어를 뺀다(첫 화면 머리에서 바꾼다). */
+@media (max-width:440px){
+  .sx-q[data-act] .sx-logo{display:flex;align-items:center;min-height:24px}
+  .sx-q[data-act] .sx-logo img{height:16px}
+}
+@media (max-width:365px){.sx-q[data-act] .sx-q-top-right{gap:10px}}
+@media (max-width:350px){.sx-q[data-act] .sx-q-top-right .locale-menu{display:none}}
 @media (prefers-reduced-motion:reduce){.sx-q-media>*,.sx-q[data-act] .sx-q-parts li::after,.sx-q[data-act] :is(.sx-row,.sx-tile,.sx-chip,.sx-cal-day){transition:none}.sx-q[data-act] .sx-chip:active{transform:none}}
 /* 통합 개편(2026-12-07): 계좌 복사 · 정정 횟수 제외 · 팀원 공유 카드 · 납품 후 마케팅 추가 서비스 · 판매 통계 10초 올리기 · 읽기 전용 공유 화면(#share=) · 60초 진단 이어받기 */
 .sx-pay-guide-wrap{display:grid;gap:8px}

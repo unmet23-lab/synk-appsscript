@@ -13,10 +13,13 @@ const need=(id,kind,label,required,note='',count=0)=>({id,kind,label,required,no
 const LEGACY_FILES=()=>[need('video','video','최종 영상',true),need('subtitle','subtitle','자막',false),need('thumbnail','image','썸네일',false)];
 const EXTRA_FILES=()=>[need('subtitle','subtitle','자막 파일',false),need('thumbnail','image','썸네일',false)];
 const FILM_PAIR=(id,name,note='')=>[need(id,'video',`${name}(자막 있는 판)`,true,note),need(id+'-clean','video',`${name}(자막 없는 판)`,true,note)];
+// 60초 상품은 60초 한 편이거나 시리즈 세 편이다(195 검수 GA3). 어느 쪽인지 적힌 기록이 없어 세 편을 모두 꼭 주는 파일로 두고, 한 편이면 담당자가 시리즈 칸을 빼서 정한다.
+const SERIES_NOTE='60초 한 편이면 「어떤 파일을 줄지 정하기」에서 시리즈 칸 넷을 모두 빼 주세요.';
+const isSeries=entry=>/^series[23](?:-clean)?$/.test(entry.id);
 const PACKAGE_FILES={
   s15:()=>[...FILM_PAIR('video','15초 본편'),...EXTRA_FILES()],
   s30:()=>[...FILM_PAIR('video','30초 본편'),...FILM_PAIR('cut15','15초 편집본'),...FILM_PAIR('cut6','6초 편집본'),...EXTRA_FILES()],
-  s60:()=>[...FILM_PAIR('video','본편','시리즈 세 편이면 세 편을 모두 담아 주세요.'),...EXTRA_FILES()],
+  s60:()=>[...FILM_PAIR('video','본편','시리즈 세 편이면 첫 편을 담아 주세요.'),...FILM_PAIR('series2','시리즈 2편',SERIES_NOTE),...FILM_PAIR('series3','시리즈 3편',SERIES_NOTE),...EXTRA_FILES()],
   corp:()=>[need('video','video','최종 영상',true,'협의한 구성의 영상과 기획서를 모두 담아 주세요.'),need('subtitle','subtitle','자막',false),need('thumbnail','image','썸네일',false)],
   photo:()=>[need('photos','image','완성 사진',true,'다섯 장, 긴 변 2048px',5)],
 };
@@ -24,6 +27,17 @@ const packageOf=row=>row?.studio?.request?.answers?.package;
 const defaults=row=>(Object.hasOwn(PACKAGE_FILES,packageOf(row)||'')?PACKAGE_FILES[packageOf(row)]:LEGACY_FILES)();
 // 한 종류에 몇 개를 담아야 하는지(사진 다섯 장). 없으면 하나.
 const needCount=requirement=>Number.isSafeInteger(requirement?.count)&&requirement.count>1?requirement.count:1;
+// 상품이 약속한 꼭 주는 파일(195 검수 GA4): 종류 저장으로 빼거나, 꼭 주지 않음으로 바꾸거나, 형식을 바꾸거나, 약속한 수보다 줄이지 못한다.
+// 초안에 이미 있는 약속만 지킨다. 상품 약속 전에 만든 옛 초안(그 종류가 아직 없는 초안)은 예전처럼 저장된다.
+// 60초 상품의 시리즈 칸 넷은 모두 두거나 모두 뺀다(한 편으로 정함). 몇 칸만 빼면 세 편 가운데 하나가 조용히 빠진다.
+const promised=row=>Object.hasOwn(PACKAGE_FILES,packageOf(row)||'')?PACKAGE_FILES[packageOf(row)]().filter(entry=>entry.required):[];
+function promiseError(row,before,next){
+  const broken=promised(row).filter(entry=>{if(!before.some(item=>item.id===entry.id))return false;const after=next.find(item=>item.id===entry.id);return !after||after.kind!==entry.kind||!after.required||needCount(after)<needCount(entry);});
+  if(broken.some(entry=>!isSeries(entry)))return '손님이 고른 상품이 약속한 파일은 빼거나 줄일 수 없어요.';
+  return broken.length&&next.some(isSeries)?'시리즈 세 편이면 시리즈 칸을 모두 두고, 60초 한 편이면 넷을 모두 빼 주세요.':'';
+}
+// 약속한 파일이 둘 이상인 상품인지(195 검수 GA5): 승인한 시안마다 첫 최종본은 하나씩 바로 올리지 않고 이 납품 준비에서 모두 담아 한 번에 보낸다(client-projects addVersion).
+export const promisesBundle=row=>promised(row).reduce((sum,entry)=>sum+needCount(entry),0)>1;
 const object=value=>{if(!value||typeof value!=='object'||Array.isArray(value))throw fail('입력 내용을 다시 봐 주세요.');return value;};
 const exact=(value,keys)=>{object(value);if(Object.keys(value).some(key=>!keys.includes(key)))throw fail('입력 내용을 다시 봐 주세요.');};
 const text=(value,max,label,required=false)=>{if(typeof value!=='string'||value.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value))throw fail(`${label}을 확인해 주세요.`);const result=value.trim();if(required&&!result)throw fail(`${label}을 입력해 주세요.`);return result;};
@@ -94,7 +108,7 @@ export function createClientDeliveryService({store,clientProjects,clock=()=>new 
     return store.transaction(()=>{
       const state=changing(user,projectId,input,fields),draft=structuredClone(state.draft);
       if(input.action==='save_requirements'){
-        const next=requirements(input.requirements,draft.requirements);if(activeItems(draft).some(item=>!next.some(entry=>entry.id===item.requirementId)))throw fail('이 종류에 담은 파일을 먼저 빼 주세요.',409);
+        const next=requirements(input.requirements,draft.requirements),broken=promiseError(state.row,draft.requirements,next);if(broken)throw fail(broken);if(activeItems(draft).some(item=>!next.some(entry=>entry.id===item.requirementId)))throw fail('이 종류에 담은 파일을 먼저 빼 주세요.',409);
         draft.items=draft.items.map(item=>{const before=draft.requirements.find(entry=>entry.id===item.requirementId),after=next.find(entry=>entry.id===item.requirementId);return !item.removed&&JSON.stringify(before)!==JSON.stringify(after)?{...item,confirmed:false}:item;});draft.requirements=next;
       }else if(input.action==='use_approved'||input.action==='add_link'){
         requirement(draft,input.requirementId);capacity(draft);const label=text(input.label,120,'파일 이름',true);
@@ -120,7 +134,7 @@ export function createClientDeliveryService({store,clientProjects,clock=()=>new 
         const said=draft.guideTranslation&&draft.guideTranslation.sourceHash===sourceHash(view.guide)?{translation:{guide:draft.guideTranslation.text}}:{};
         // 본편부터 올린다(줄 파일 종류 순서, 같은 종류는 담은 순서) — 손님 방은 묶음의 첫 영상을 본편으로 연다. 한 번에 저장해 알림도 한 번이다.
         const order=new Map(draft.requirements.map((entry,i)=>[entry.id,i])),files=activeItems(draft).map((item,i)=>({item,i})).sort((a,b)=>(order.get(a.item.requirementId)??ITEM_LIMIT)-(order.get(b.item.requirementId)??ITEM_LIMIT)||a.i-b.i).map(({item})=>item);
-        const result=clientProjects.addFinals(state.user,projectId,{revision:currentRow.revision,files:files.map(item=>({label:item.label,url:item.url||'',guide:view.guide,...said,media:item.media||null}))});
+        const result=clientProjects.addFinals(state.user,projectId,{revision:currentRow.revision,files:files.map(item=>({label:item.label,url:item.url||'',guide:view.guide,...said,media:item.media||null,requirementId:item.requirementId}))});
         const ids=result.project.versions.slice(-files.length).map(version=>version.id);
         draft.deliveredVersionIds=ids;draft.publishedAt=clock();draft.publishedBy=state.user.id;
       }

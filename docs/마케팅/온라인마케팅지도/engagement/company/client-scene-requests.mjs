@@ -50,13 +50,15 @@ export function customerSceneRequests(row,options={}){
 // 손님이 그 장면이 든 판을 통째로 확인했으니, 장면마다 따로 제출하고 손님이 다시 확인하는 길을 기다리지 않는다. 이미 끝난 요청과 판에 없는 장면의 요청은 그대로 둔다.
 export function closeSceneRequestsByRound(row,round,{at,reviewerId=row.reviewerId||null}={}){
   if(!round)return row.sceneRequestWorkflows;
-  // 판에 든 장면 목록이 없는 옛 판은 그 판을 보내기 전에 남긴 요청만 닫는다.
-  const inRound=new Set(rows(round.scenes).map(scene=>scene?.id).filter(Boolean)),covers=request=>inRound.size?inRound.has(request.sceneId):!!round.sentAt&&String(request.at||'')<String(round.sentAt);
+  // 판에 든 장면 목록이 있어야 닫는다(195 검수 GA6). 목록이 없는 옛 판이나 장면이 빈 판은 어느 장면이 들었는지 모르니, 보낸 때로 미루어 다른 장면의 요청을 닫지 않는다.
+  const inRound=new Set(rows(round.scenes).map(scene=>scene?.id).filter(Boolean)),covers=request=>inRound.has(request.sceneId);
   const workflows=structuredClone(row.sceneRequestWorkflows||{});let changed=false;
   for(const request of requests(row)){
     if(!covers(request))continue;
-    const previous=workflows[request.id]||{},state=effective(row,request,previous,reviewerId);if(state.status==='done'||state.status==='archived'||rows(previous.history).length>=100)continue;
-    workflows[request.id]=append(previous,{...previous,status:'done',action:'customer_round_approval',approvedRound:round.round,actor:'customer',updatedAt:at,confirmedAt:at,note:previous.note||'',resultSceneRevision:state.scene?.revision??previous.resultSceneRevision??null,resultFingerprint:state.fingerprint||previous.resultFingerprint||'',ownerId:row.ownerId,reviewerId:reviewerId||null});changed=true;
+    const previous=workflows[request.id]||{},state=effective(row,request,previous,reviewerId);if(state.status==='done'||state.status==='archived')continue;
+    // 기록이 꽉 찬(100줄) 요청도 판 승인으로는 닫는다(GA8): 건너뛰면 승인으로도 일반 처리로도 닫히지 않고 담당자 일감에 남는다. 가장 오래된 한 줄을 덜고 닫힌 기록을 남긴다.
+    const kept=rows(previous.history).length>=100?{...previous,history:rows(previous.history).slice(-99)}:previous;
+    workflows[request.id]=append(kept,{...previous,status:'done',action:'customer_round_approval',approvedRound:round.round,actor:'customer',updatedAt:at,confirmedAt:at,note:previous.note||'',resultSceneRevision:state.scene?.revision??previous.resultSceneRevision??null,resultFingerprint:state.fingerprint||previous.resultFingerprint||'',ownerId:row.ownerId,reviewerId:reviewerId||null});changed=true;
   }
   return changed?workflows:row.sceneRequestWorkflows;
 }

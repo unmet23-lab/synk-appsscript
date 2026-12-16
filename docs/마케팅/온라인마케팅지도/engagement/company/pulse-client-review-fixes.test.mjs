@@ -110,6 +110,16 @@ test('a customer working in a project sees the board, not the introduction',asyn
   }
 });
 
+test('on a phone the request sheet head keeps the logo clear of the language switch and the two links',()=>{
+  const css=readFileSync(new URL('./public/pulse-app/film.css',import.meta.url),'utf8');
+  // 12-16 손님 확인: 390과 360 폭에서 24px 로고(폭 172px) 위로 언어 고르기가 올라와 글자가 겹쳤다. 첫 화면 휴대폰 머리와 같은 16px 로고를 쓰고, 좁을수록 사이를 줄이고 언어를 뺀다.
+  assert.match(css,/@media \(max-width:440px\)\{\s*\.sx-q\[data-act\] \.sx-logo\{display:flex;align-items:center;min-height:24px\}\s*\.sx-q\[data-act\] \.sx-logo img\{height:16px\}\s*\}/);
+  assert.match(css,/@media \(max-width:365px\)\{\.sx-q\[data-act\] \.sx-q-top-right\{gap:10px\}\}/);
+  assert.match(css,/@media \(max-width:350px\)\{\.sx-q\[data-act\] \.sx-q-top-right \.locale-menu\{display:none\}\}/);
+  // 더 큰 규칙(24px · 14px 사이)보다 뒤에 있어야 이긴다.
+  assert.ok(css.indexOf('@media (max-width:440px){')>css.lastIndexOf('.sx-q[data-act] .sx-logo img{height:24px'));
+});
+
 test('a radio or a checkbox in a room dialog keeps its own shape (the review form\'s consent choices did not stretch across the dialog)',()=>{
   const css=readFileSync(new URL('./public/pulse-app/film.css',import.meta.url),'utf8');
   // 12-16 손님 확인: 방 대화상자의 입력 칸 꼴은 고르기 단추와 확인 칸에 걸리지 않고(세기는 :where로 그대로), 옛 겉의 폭 100%와 초점 없앰은 아래 줄들이 이긴다.

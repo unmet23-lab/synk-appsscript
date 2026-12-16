@@ -423,3 +423,39 @@ test('merge3-r2 GA3: 잘못된 전화번호는 400, DB에 남은 잘못된 번�
   assert.equal((await f.staff('/api/settings',{body:{contactPhone:'02.1234.5678'}})).status,200);
   assert.equal((await f.staff('/api/settings/pulse-mail')).data.sender.ready,true);
 });
+
+// 195 검수 GC7: 결제 확인과 추가 서비스 메일을 실제 회사 서버 길로 — 담당자 · 손님 동작이 저장한 알림 사건(추가 서비스는 addonStatus까지) → 함 → 중계.
+// 사건을 손으로 넣지 않으므로 저장에서 사건이 빠지거나 상태가 잘못 실리면 여기서 깨진다.
+test('결제 확인 · 추가 서비스 메일 · 회사 서버 길: 실제 저장이 만든 사건으로 견적 · 시작 · 마침마다 한 통',async t=>{
+  const f=await fixture(t);
+  assert.equal((await f.staff('/api/settings/pulse-mail',{body:{relayUrl:RELAY}})).status,200);
+  f.fake.props.set('SERVER_KEY_N',f.app.store.secret(PULSE_MAIL_SECRET).n);
+  assert.equal((await f.staff('/api/settings/pulse-mail/ping',{body:{}})).data.connection.state,'ok');
+  assert.equal((await f.staff('/api/settings/pulse-mail',{body:{enabled:true}})).status,200);
+  f.advance(1);
+  const draft=(await f.call('/pulse/api/request/start',{body:{}})).data.draft;
+  const submitted=await f.call('/pulse/api/request/submit',{body:{answers},csrf:draft.csrf});assert.equal(submitted.status,201,JSON.stringify(submitted.data));
+  const id=submitted.data.projectId;let row=(await f.staff('/api/client-projects/'+id+'/studio')).data.project;
+  const act=async body=>{const result=await f.staff('/api/client-projects/'+id+'/studio',{body:{revision:row.revision,...body}});assert.equal(result.status,200,JSON.stringify(result.data));row=result.data.project;return result;};
+  const flush=async()=>{f.advance(1);await f.app.pulseMail.tick();f.advance(4);await f.app.pulseMail.tick();};
+  await flush();const before=f.fake.sent.length;
+  const mails=()=>f.fake.sent.slice(before).map(mail=>({subject:mail.subject,body:mail.body}));
+  await act({action:'request_confirm'});
+  await act({action:'payment_request',guide:'합성 은행 000-0000-0000',amount:390000});await flush();
+  await act({action:'payment_confirm',ref:'합성 입금'});await flush();
+  const paid=mails().filter(mail=>mail.subject==='〔SYNK PULSE〕 오미톡 오미자 스파클링 광고, 결제를 확인했어요');
+  assert.equal(paid.length,1,'결제 확인 메일 한 통');assert.match(paid[0].body,/결제가 확인되어 바로 이어서 제작을 진행할게요\./);assert.match(paid[0].body,/다음 할 일: 따로 하실 일은 없어요\./);
+  // 손님이 추가 서비스를 요청하고, 담당자가 견적 · 시작 · 마침으로 바꾼다.
+  let room=(await f.call('/pulse/api/project')).data;
+  const asked=await f.call('/pulse/api/studio',{body:{revision:room.project.revision,action:'addon_request',addonId:'detail-boost',note:'',storeUrl:''},csrf:room.csrf});assert.equal(asked.status,200,JSON.stringify(asked.data));
+  row=(await f.staff('/api/client-projects/'+id+'/studio')).data.project;
+  const requestId=row.studio.addons.requests[0].id;
+  for(const [status,extra] of [['quoted',{amount:150000}],['active',{}],['done',{}]]){await act({action:'addon_update',requestId,status,staffNote:'',...extra});await flush();}
+  const events=f.app.store.get('clientProjects',id).notificationEvents.filter(event=>event.type==='addon_updated');
+  assert.deepEqual(events.map(event=>event.addonStatus),['quoted','active','done'],'상태가 바뀐 저장마다 그 상태를 실은 사건');
+  const addon=mails().filter(mail=>/추가 서비스/.test(mail.subject)).map(mail=>mail.subject.replace('〔SYNK PULSE〕 오미톡 오미자 스파클링 광고, ',''));
+  assert.deepEqual(addon,['추가 서비스 안내를 확인해 주세요','추가 서비스를 시작했어요','추가 서비스를 마쳤어요']);
+  assert.match(mails().find(mail=>/안내를 확인해 주세요$/.test(mail.subject)).body,/요청하신 추가 서비스의 견적\(15만 원\)과 진행 안내를 보내 드렸어요\./);
+  // 손님 요청(sent) 자체는 손님 메일이 아니다.
+  assert.equal(f.app.store.all('pulseMailOutbox').filter(item=>item.moment==='addon_updated').length,3);
+});

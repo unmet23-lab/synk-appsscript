@@ -113,6 +113,20 @@ test('a publish failure midway rolls back all final versions, customer events an
   assert.equal(count,1);assert.deepEqual(f.store.get('clientProjects',project.id),beforeProject);assert.deepEqual(f.store.all('clientDeliveryDrafts')[0],beforeDraft);assert.equal(f.service.get(project.user,project.id).canPublish,true);assert.equal(f.act(project,'publish',{confirmed:true}).deliveredVersionIds.length,2);
 });
 
+// 195 검수 GA9: 위 시험은 파일 검사에서 멈춰 프로젝트를 저장하기 전에 끝난다. 프로젝트(최종본 · 단계 · 손님 알림)를 실제로 저장한 뒤 초안 저장이 실패해도 한 트랜잭션이라 아무것도 남지 않는지 본다.
+test('a draft write failure after the project and its customer notice were stored leaves nothing behind',async t=>{
+  const f=await fixture(t),project=f.approved();f.ready(project);
+  const beforeProject=f.store.get('clientProjects',project.id),beforeDraft=f.store.all('clientDeliveryDrafts')[0],original=f.store.put,writes=[];
+  f.store.put=function(kind,id,value){writes.push(kind);if(kind==='clientDeliveryDrafts')throw Object.assign(new Error('합성 초안 저장 실패'),{status:503});return original.call(this,kind,id,value);};
+  try{throwsStatus(()=>f.act(project,'publish',{confirmed:true}),503);}finally{f.store.put=original;}
+  assert.ok(writes.includes('clientProjects')&&writes.indexOf('clientProjects')<writes.lastIndexOf('clientDeliveryDrafts'),'프로젝트를 먼저 저장한 뒤 초안 저장에서 실패한 길이다');
+  const after=f.store.get('clientProjects',project.id);
+  assert.deepEqual(after,beforeProject,'최종본 · 단계 · 손님 알림이 하나도 남지 않는다');
+  assert.equal(after.versions.some(version=>version.kind==='final'),false);assert.notEqual(after.stage,'delivered');assert.ok(!(after.notificationEvents||[]).some(event=>event.type==='final_ready'));
+  assert.deepEqual(f.store.all('clientDeliveryDrafts')[0],beforeDraft);
+  assert.equal(f.act(project,'publish',{confirmed:true}).deliveredVersionIds.length,1,'다시 공개하면 그대로 올라간다');
+});
+
 test('existing project version limit is enforced atomically for a multi-file delivery',async t=>{
   const f=await fixture(t),project=f.approved();f.ready(project);let view=f.upload(project,'subtitle',metadata('text/vtt'),'자막');view=f.act(project,'update_item',{itemId:view.items[1].id,confirmed:true});const row=f.store.get('clientProjects',project.id),preview=row.versions[0],extras=Array.from({length:98},(_,index)=>({...preview,id:randomUUID(),kind:'final',approvedPreviewId:'old-approved-'+index}));f.store.put('clientProjects',project.id,{...row,versions:[...extras,preview]});const before=f.store.get('clientProjects',project.id);assert.equal(f.service.get(project.user,project.id).checks.find(check=>check.id==='capacity').status,'missing');assert.equal(f.service.get(project.user,project.id).canPublish,false);throwsStatus(()=>f.act(project,'publish',{confirmed:true}),409);assert.deepEqual(f.store.get('clientProjects',project.id),before);assert.deepEqual(f.store.all('clientDeliveryDrafts')[0].deliveredVersionIds,[]);
 });

@@ -83,10 +83,15 @@ export function roomReviewPhase(p){
   const approval=latest.id&&p.previewApproval?.versionId===latest.id?p.previewApproval:buildCustomerPreviewApproval(p);
   return REVIEW_PHASE[approval.status==='draft_pending'&&approval.underlying||approval.status]||'open';
 }
+// 납품한 뒤 고친 시안이 새로 올라오면 그 시안의 최종본이 올 때까지 다시 「영상 확인」이다(room-view.mjs awaitsNewFinal과 같은 규칙 — 최종본은 승인한 시안에 묶이고, 묶음 표시가 없는 옛 기록은 그 시안 뒤에 올린 것).
+function awaitsNewFinal(p){
+  const all=Array.isArray(p?.versions)?p.versions:[],at=all.findLastIndex(v=>v?.kind==='preview');if(at<0||!versionsOf(p,'final').length)return false;
+  return !all.some((v,i)=>v?.kind==='final'&&(v.approvedPreviewId?v.approvedPreviewId===all[at].id:i>at));
+}
 // 고객 방의 지금 상태(room-view.mjs roomState).
 export function roomStateOf(p){
   const r=requestOf(p),round=lastRound(r);
-  if(p?.stage==='delivered'||versionsOf(p,'final').length)return p?.closeout?.receipt?'done':'deliver';
+  if(p?.stage==='delivered'||versionsOf(p,'final').length&&!awaitsNewFinal(p))return p?.closeout?.receipt?'done':'deliver';
   if(versionsOf(p,'preview').length)return 'review';
   if(r?.approvedAt||p?.stage==='producing')return 'make';
   if(!r||r.status==='writing')return 'write';

@@ -290,6 +290,10 @@ test('고객 방 일치: 상태 · 단계 · 차례 표시 · 제목 · 왼쪽 �
     '영상 옴':project({approvedAt:T(6)},{stage:'review',versions:[{id:'v1',kind:'preview',label:'1차 시안',createdAt:T(7)}]}),
     '납품':project({approvedAt:T(6)},{stage:'delivered',versions:[{id:'v9',kind:'final',label:'최종본',createdAt:T(8),guide:'올릴 곳마다 파일이 있어요.'}]}),
     '수령 끝':project({approvedAt:T(6)},{stage:'delivered',versions:[{id:'v9',kind:'final',label:'최종본',createdAt:T(8),guide:'안내'}],closeout:{receipt:{confirmedAt:T(9)}}}),
+    // 납품한 뒤 고친 시안을 새로 보낸 판: 그 시안의 최종본이 올 때까지 다시 영상 확인이다(앞 납품을 받으라고 하지 않는다). 묶음 표시가 없는 옛 기록도 같다.
+    '납품 뒤 고친 시안 옴':project({approvedAt:T(6)},{stage:'review',versions:[{id:'v1',kind:'preview',label:'1차 시안',createdAt:T(7),approvedAt:T(7,30)},{id:'f1',kind:'final',label:'최종본',createdAt:T(8),approvedPreviewId:'v1'},{id:'v2',kind:'preview',label:'고친 시안',createdAt:T(9)}]}),
+    '납품 뒤 고친 시안 승인':project({approvedAt:T(6)},{stage:'producing',versions:[{id:'v1',kind:'preview',label:'1차 시안',createdAt:T(7),approvedAt:T(7,30)},{id:'f1',kind:'final',label:'최종본',createdAt:T(8)},{id:'v2',kind:'preview',label:'고친 시안',createdAt:T(9),approvedAt:T(10)}]}),
+    '고친 시안까지 납품':project({approvedAt:T(6)},{stage:'delivered',versions:[{id:'v1',kind:'preview',label:'1차 시안',createdAt:T(7),approvedAt:T(7,30)},{id:'f1',kind:'final',label:'최종본',createdAt:T(8),approvedPreviewId:'v1'},{id:'v2',kind:'preview',label:'고친 시안',createdAt:T(9),approvedAt:T(10)},{id:'f2',kind:'final',label:'새 최종본',createdAt:T(11),approvedPreviewId:'v2'}]}),
     '기업 · 기간 협의':project({answers:{...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],package:'corp'}}),
     '추천해 주세요':project({answers:{...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],package:'ask'}}),
     '구성 안 고름':project({answers:{...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],package:''}}),
@@ -305,6 +309,8 @@ test('고객 방 일치: 상태 · 단계 · 차례 표시 · 제목 · 왼쪽 �
     assert.deepEqual({state:server.state,stage:server.stage,turn:server.turn,title:server.title,text:server.text,due:server.due,revisions:server.revisions},shown,name);
   }
   for(const state of ['write','check','ask','direction','redirect','model','prepare','prepare-images','script','images','revise','pay','make','review','deliver','done'])assert.ok(states.has(state),'다룬 상태: '+state);
+  assert.deepEqual(['납품 뒤 고친 시안 옴','납품 뒤 고친 시안 승인','고친 시안까지 납품'].map(name=>customerRoomFacts(cases[name]).state),['review','review','deliver']);
+  assert.equal(customerRoomFacts(cases['납품 뒤 고친 시안 승인']).title,'시안 승인을 마쳤어요');assert.equal(customerRoomFacts(cases['납품 뒤 고친 시안 승인']).turn,'us');
   // 크몽 선결제 세 갈래는 결제 차례(pay)가 아니고, 글 콘티 승인 뒤에는 바로 장면 이미지(prepare-images)로 간다.
   assert.equal(customerRoomFacts(cases['크몽 선결제 · 글 콘티 승인 뒤']).state,'prepare-images');
   assert.match(customerRoomFacts(cases['크몽 선결제 · 글 콘티 승인 뒤']).text,/^크몽에서 먼저 결제하신 주문이라/);

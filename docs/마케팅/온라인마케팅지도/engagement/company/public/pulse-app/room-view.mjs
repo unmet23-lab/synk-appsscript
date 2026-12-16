@@ -13,7 +13,14 @@ const previews=p=>(p?.versions||[]).filter(v=>v.kind==='preview');
 const finals=p=>(p?.versions||[]).filter(v=>v.kind==='final');
 /* 지금 납품 묶음의 최종본(GA4 · GB2): 서버 마감 판정(client-closeout.mjs clientDeliveryIdentity)과 같이 가장 최근 시안에 묶인 최종본만 — 묶음 표시가 없는 옛 기록은 그 시안 뒤에 올린 최종본. */ const currentFinals=p=>{const vs=Array.isArray(p?.versions)?p.versions:[],at=vs.findLastIndex(v=>v?.kind==='preview'),preview=vs[at];return preview?vs.filter((v,i)=>v?.kind==='final'&&(v.approvedPreviewId?v.approvedPreviewId===preview.id:i>at)):[];}; const lastRound=r=>(r?.rounds||[]).at(-1)||null;
 // 납품 묶음을 여는 파일(P2-3): 지금 묶음에서 처음 올린 영상(공개는 본편부터 올린다), 영상이 없으면 그 묶음의 첫 파일 — 마지막 파일(편집본 · 썸네일)로 열지 않는다.
-export const mainFinal=p=>{const group=currentFinals(p),list=group.length?group:finals(p).slice(-1);return list.find(v=>v?.media?.mimeType?.startsWith('video/'))||list[0]||null;};
+// 최종본마다 어느 납품 묶음인지(GB6 · GB7): 승인한 시안 id, 묶음 표시가 없는 옛 기록은 그 앞에 올린 시안 id(currentFinals와 같은 규칙), 시안 없이 올린 최종본은 빈 값.
+export const finalGroups=p=>{const groups=new Map();let last='';for(const v of Array.isArray(p?.versions)?p.versions:[]){if(v?.kind==='preview')last=v.id;else if(v?.kind==='final')groups.set(v.id,v.approvedPreviewId||last);}return groups;};
+// 새 시안의 최종본이 아직 없으면 없다(GB4): 앞 묶음의 파일을 지금 최종본으로 열지 않는다. 시안 없이 최종본만 올린 옛 프로젝트만 마지막 최종본을 연다.
+export const mainFinal=p=>{const group=currentFinals(p),list=group.length?group:previews(p).length?[]:finals(p).slice(-1);return list.find(v=>v?.media?.mimeType?.startsWith('video/'))||list[0]||null;};
+// 지금 납품 묶음의 파일인가: 다시 납품한 뒤에는 앞 묶음의 파일이 아니라고 한다. 시안 없이 최종본만 올린 옛 프로젝트는 모두 한 묶음이다.
+export const inCurrentBundle=(p,v)=>{const main=mainFinal(p),groups=main?finalGroups(p):null;return !!groups&&groups.get(main.id)===groups.get(v?.id);};
+// 납품한 뒤 고친 시안이 새로 올라오면 그 시안의 최종본이 올 때까지 다시 「영상 확인」이다(GB4): 앞 납품 파일을 받으라고 하지 않는다. 서버 짝은 pulse-room-facts.mjs roomStateOf.
+export const awaitsNewFinal=p=>previews(p).length>0&&finals(p).length>0&&!currentFinals(p).length;
 
 // 영상 확인의 단계(2026-12-05): 손님이 볼 차례(open) · 보낸 의견을 고치는 중(revising) · 고친 시안에 의견이 들어갔는지 보는 중(checking) · 승인 뒤 최종본을 만드는 중(approved).
 // 영상 화면의 승인 판정과 같은 값이라 방 첫 화면과 영상 화면의 차례가 갈리지 않는다(서버 짝은 pulse-room-facts.mjs roomReviewPhase).
@@ -58,7 +65,7 @@ export const turnOf=(p,state=roomState(p))=>state==='pay'?PAY_TURN[payPhase(requ
 export function roomState(p){
   const r=requestOf(p),round=lastRound(r);
   // 수령 확인을 남긴 뒤에는 누구의 차례도 아니다(끝맺음 — 판 4 B4).
-  if(p?.stage==='delivered'||finals(p).length)return p?.closeout?.receipt?'done':'deliver';
+  if(p?.stage==='delivered'||finals(p).length&&!awaitsNewFinal(p))return p?.closeout?.receipt?'done':'deliver';
   if(previews(p).length)return 'review';
   if(r?.approvedAt||p?.stage==='producing')return 'make';
   if(!r||r.status==='writing')return 'write';
@@ -248,6 +255,8 @@ export function roomModel(p){
     portfolio:typeof p?.closeout?.portfolioConsent==='string'?p.closeout.portfolioConsent:null,
     // 납품 완료 카드의 매체별 안내(GA5): 패키지와 실제로 받은 최종 파일 이름만 싣는다 — 받지 않은 비율 · 클린본을 올리라고 하지 않게.
     pkg:answers.package||'',finals:currentFinals(p).map(version=>typeof version.label==='string'?version.label:''),
+    // 이번 납품에 자막 없는 판이 실제로 있는지(195 검수 GC6): 납품 준비가 최종본에 남긴 파일 종류(-clean)로 본다. 상품 이름만으로 단정하지 않는다.
+    clean:currentFinals(p).some(version=>/-clean$/.test(String(version?.requirementId||''))),
     // 내 제품 광고 진단서 1장(12-07): 서버가 접수 때 만든 1차판 · 담당자가 올린 정밀판. 꼴이 어긋나면 null.
     audit:auditModel(r),
     chosen,rounds:roundsOf(r,state),payStatus:r?.payment?.status||'',...(state==='review'?{review:reviewPhase(p)}:{}),...(firstShot?{firstShot}:{}),
@@ -466,13 +475,14 @@ export function journalModel(p){
   for(const item of progressLines(p))add({id:'n:'+item.id,ref:item.id,at:item.at,who:'staff',name:owner,kind:'progress',what:t('작업 소식',null,'journal'),stage:item.stage,text:item.text,pictures:item.pictures});
   // 시안 · 최종본 이름은 서버가 준 판 이름(label). 최종본은 사진 상품이면 다른 말이라 문맥을 나눈다.
   // 한 묶음의 최종본이 같은 사용 안내를 달고 오면 안내 글은 첫 파일 줄에만 싣고, 뒤 파일은 도착 줄로 둔다(P2-2 — 같은 안내가 파일 수만큼 되풀이되지 않게).
-  const quotedGuides=new Set();
+  // 묶음은 finalGroups로 가른다(GB6): 묶음 표시가 없는 옛 기록도 앞에 올린 시안이 다르면 다른 묶음이라 같은 안내라도 따로 인용한다.
+  const quotedGuides=new Set(),groups=finalGroups(p);
   for(const v of p?.versions||[]){
     if(!['preview','final'].includes(v.kind))continue;
     const final=v.kind==='final',label=String(v.label),josa=josaOf(label),go={tab:'review',versionId:v.id,...(final?{final:true}:{})};
     const quote=final?(photo?t('최종본 {label}',{label},'journal-photo'):t('최종본 {label}',{label},'journal')):t('{label}',{label:v.label},'journal');
     const arrived=final?(photo?t('최종본 {label}{josa} 도착했어요',{label,josa},'photo'):t('최종본 {label}{josa} 도착했어요',{label,josa})):t('{label}{josa} 도착했어요',{label,josa});
-    const guideKey=final&&v.guide?`${v.approvedPreviewId||''}\n${v.guide}`:'',quoteIt=!!v.guide&&!(guideKey&&quotedGuides.has(guideKey));if(guideKey)quotedGuides.add(guideKey);
+    const guideKey=final&&v.guide?`${groups.get(v.id)||''}\n${v.guide}`:'',quoteIt=!!v.guide&&!(guideKey&&quotedGuides.has(guideKey));if(guideKey)quotedGuides.add(guideKey);
     add({id:'v:'+v.id,at:v.createdAt,who:'staff',name:owner,kind:quoteIt?'quote':'event',what:quoteIt?quote:arrived,...(quoteIt?{text:v.guide}:{}),go});
     if(v.kind==='preview'&&v.approvedAt)add({id:'v:'+v.id+':ok',at:v.approvedAt,who:'me',name:me,kind:'event',what:t('{label}{eul} 승인했어요',{label,eul:withEul(label)})});
   }

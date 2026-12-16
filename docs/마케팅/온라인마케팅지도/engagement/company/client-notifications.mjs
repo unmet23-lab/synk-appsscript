@@ -103,7 +103,8 @@ export function appendClientNotificationEvents(previous,row){
   }
   const oldVersions=new Set((previous?.versions||[]).map(version=>version.id));
   // 시안은 올린 파일마다 하나. 최종본은 한 번 공개(한 번 쓰기)에 묶음의 첫 파일(본편)로 하나 — 파일 네 개에 「최종본이 왔어요」가 네 번 쌓이지 않게.
-  const newVersions=(row.versions||[]).filter(version=>!oldVersions.has(version.id)),firstFinal=newVersions.find(version=>version.kind==='final');
+  // 알림이 여는 파일은 묶음의 첫 영상이다(195 검수 GA7): 저장한 종류 순서로 자막이나 썸네일이 먼저 올라가도 본편 영상으로 연다. 영상이 없으면(사진 상품) 첫 파일.
+  const newVersions=(row.versions||[]).filter(version=>!oldVersions.has(version.id)),newFinals=newVersions.filter(version=>version.kind==='final'),firstFinal=newFinals.find(version=>String(version.media?.mimeType||'').startsWith('video/'))||newFinals[0];
   for(const version of newVersions)if(version.kind!=='final')add('preview_ready',version.id,['customer'],{versionId:version.id,tab:'review'});
   if(firstFinal)add('final_ready',firstFinal.id,['customer'],{versionId:firstFinal.id,tab:'history'});
   const oldReceipts=new Set((previous?.deliveryReceipts||[]).map(receipt=>receipt.id));

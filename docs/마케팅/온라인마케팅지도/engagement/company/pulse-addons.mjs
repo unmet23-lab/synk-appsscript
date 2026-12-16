@@ -86,6 +86,8 @@ export const ADDON_CHECK_DAYS=30;
 export const addonDay=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(Date.parse(value+'T00:00:00Z')).toISOString().slice(0,10)===value?value:'';
 export const addonToday=at=>new Date(Date.parse(at)+9*3600000).toISOString().slice(0,10);
 const laterDay=(day,days)=>new Date(Date.parse(day+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
+// 「오늘부터 1년 안」의 끝 날(195 검수 GB5): 날 수가 아니라 달력으로 다음 해 같은 날을 센다. 2월 29일의 1년 뒤는 2월 28일이다.
+const yearLater=day=>{const [y,m,d]=day.split('-').map(Number),next=new Date(Date.UTC(y+1,m-1,d));return (next.getUTCMonth()===m-1?next:new Date(Date.UTC(y+1,m,0))).toISOString().slice(0,10);};
 // 지금 숫자 볼 날이 된 진행 중 요청(날이 지났어도 담당자가 새 날을 잡거나 끝낼 때까지 남는다).
 export const addonCheckDue=(item,today)=>item?.status==='active'&&ADDON_CHECKED.includes(item.addonId)&&!!addonDay(item.checkDate)&&item.checkDate<=today;
 
@@ -203,9 +205,11 @@ export function applyAddonAction({studio,row,input,staff,stamp,locale='ko'}){
       if(!ADDON_CHECKED.includes(item.addonId))throw fail('숫자 볼 날은 판매 추적과 월간 점검에만 잡을 수 있어요.');
       const day=addonDay(input.checkDate),today=addonToday(now);
       if(!day)throw fail('숫자 볼 날을 달력에 있는 날로 골라 주세요.');
-      if(day!==checkDate&&(day<today||day>laterDay(today,366)))throw fail('숫자 볼 날은 오늘부터 1년 안으로 골라 주세요.');
+      if(day!==checkDate&&(day<today||day>yearLater(today)))throw fail('숫자 볼 날은 오늘부터 1년 안으로 골라 주세요.');
       checkDate=day;
     }
+    // 처음 진행으로 바꿀 때(GB3): 검토 · 견적 중에 잡아 둔 날이 이미 지났으면 굳히지 않고 날이 없을 때처럼 시작한 날부터 한 달 뒤로 잡는다(직원 칸은 잡아 둔 날을 그대로 다시 보낸다).
+    if(ADDON_CHECKED.includes(item.addonId)&&input.status==='active'&&!hasStarted(item)&&checkDate&&checkDate<addonToday(now))checkDate='';
     if(ADDON_CHECKED.includes(item.addonId)&&input.status==='active'&&!checkDate)checkDate=laterDay(addonToday(now),ADDON_CHECK_DAYS);
     applyInlineTranslations(studio,[{key:`addon:${item.id}:staffNote`,source:staffNote,max:500,text:inlineObject(input.translation,['staffNote']).staffNote}],{locale,stamp});
     const next={

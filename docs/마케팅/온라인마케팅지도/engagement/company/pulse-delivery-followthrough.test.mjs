@@ -11,7 +11,7 @@ import {createClientWorkflowService} from './client-workflow.mjs';
 import {buildClientCloseout,clientDeliveryIdentity} from './client-closeout.mjs';
 import {appendClientNotificationEvents} from './client-notifications.mjs';
 import {askSlot,applyRequestAction} from './pulse-requests.mjs';
-import {applyAddonAction,addonEvents,addonToday,ADDON_CHECK_DAYS} from './pulse-addons.mjs';
+import {applyAddonAction,addonEvents,addonToday,addonCheckDue,ADDON_CHECK_DAYS} from './pulse-addons.mjs';
 import {buildSceneRequests,closeSceneRequestsByRound} from './client-scene-requests.mjs';
 import {pulseMailMoment} from './pulse-mail.mjs';
 import {emptyPulseStudio} from './pulse-studio.mjs';
@@ -77,18 +77,51 @@ test('판 전체 승인(P2-5): 그 판에 든 장면의 열린 수정 요청이 
   const closed=report.items.find(item=>item.id==='ra');assert.equal(closed.status,'done');assert.equal(closed.reason,'고객이 2판 전체를 승인해 닫혔어요.');
   assert.ok(closed.actions.some(action=>action.action==='reopen'),'담당자는 다시 열 수 있다');
   const workflows=f.store.get('clientProjects',row.id).sceneRequestWorkflows;assert.equal(workflows.ra.action,'customer_round_approval');assert.equal(workflows.ra.history.at(-1).actor,'customer');
-  // 닫을 것이 없으면 그대로 돌려준다 · 장면 목록이 없는 옛 판은 그 판을 보내기 전의 요청만 닫는다.
+  // 닫을 것이 없으면 그대로 돌려준다. 장면 목록이 없거나 빈 판은 어느 장면이 들었는지 모르니 보낸 때와 상관없이 아무 요청도 닫지 않는다(195 검수 GA6).
   const after=f.store.get('clientProjects',row.id);
   assert.equal(closeSceneRequestsByRound(after,rounds[1],{at:'2026-12-02T04:00:00.000Z'}),after.sceneRequestWorkflows);
   const legacy={...after,sceneRequestWorkflows:undefined};
   assert.equal(closeSceneRequestsByRound(legacy,{round:3,sentAt:'2026-12-01T00:30:00.000Z'},{at:'2026-12-02T04:00:00.000Z'}),undefined,'판을 보낸 뒤에 남긴 요청은 닫지 않는다');
-  assert.deepEqual(Object.keys(closeSceneRequestsByRound(legacy,{round:3,sentAt:'2026-12-03T00:00:00.000Z'},{at:'2026-12-03T01:00:00.000Z'})).sort(),['ra','rb']);
+  assert.equal(closeSceneRequestsByRound(legacy,{round:3,sentAt:'2026-12-03T00:00:00.000Z'},{at:'2026-12-03T01:00:00.000Z'}),undefined,'장면 목록이 없는 옛 판은 보내기 전에 남긴 요청도 닫지 않는다');
   // 장면 이미지 판(사진 상품의 결제 전 승인)도 같다. 승인이 막히면(취소 · 환불 안내를 확인하지 않음) 아무것도 닫지 않는다.
   const images=rounds.map(item=>({...item,kind:'images'})),photo=f.put({studio:{...emptyPulseStudio(),scenes,sceneReviews:[review('pa','sa'),review('pb','sb')],request:{schemaVersion:1,number:'P-1201-EFGH',status:'confirmed',confirmedAt:'2026-12-01T00:00:00.000Z',answers:{kind:'food',name:'오미톡',package:'photo'},files:[],asks:[],notes:[],rounds:images}}});
-  const approve=input=>{const current=f.store.get('clientProjects',photo.id),draft=structuredClone(current.studio),moved={...current};applyRequestAction({studio:draft,row:moved,input:{action:'approve_draft',round:2,...input},staff:false,stamp:{...customerStamp,at:'2026-12-02T03:00:00.000Z'}});f.store.put('clientProjects',photo.id,{...moved,studio:draft});return moved;};
+  // 195 검수 GB8: 막힌 승인이 저장을 건너뛰어도 넘겨받은 프로젝트와 의뢰서를 먼저 바꿨는지는 그 사본으로 본다.
+  let attempt=null;
+  const approve=input=>{const current=f.store.get('clientProjects',photo.id),draft=structuredClone(current.studio),moved={...current};attempt={draft,moved};applyRequestAction({studio:draft,row:moved,input:{action:'approve_draft',round:2,...input},staff:false,stamp:{...customerStamp,at:'2026-12-02T03:00:00.000Z'}});f.store.put('clientProjects',photo.id,{...moved,studio:draft});return moved;};
   refuses(()=>approve({}),/취소 · 환불 안내/);
   assert.equal(f.store.get('clientProjects',photo.id).sceneRequestWorkflows,undefined);
+  assert.equal(Object.hasOwn(attempt.moved,'sceneRequestWorkflows'),false,'막힌 승인은 장면 요청을 먼저 닫지 않는다');
+  assert.deepEqual(attempt.draft.request.rounds.map(item=>item.approvedAt??null),[null,null],'막힌 승인은 판에 승인 표시도 남기지 않는다');
   const approved=approve({terms:true});assert.equal(approved.sceneRequestWorkflows.pa.action,'customer_round_approval');assert.equal(Object.hasOwn(approved.sceneRequestWorkflows,'pb'),false);
+});
+
+// 195 검수 GA6: 장면 목록이 없는 옛 판이나 장면이 빈 판을 승인해도 보낸 때만으로 다른 장면의 요청을 닫지 않는다(요청 시각이 없어도 같다).
+test('판 전체 승인(GA6): 장면 목록이 없거나 빈 판의 승인은 어떤 장면 요청도 닫지 않는다',()=>{
+  const scenes=[{id:'sa',revision:1,title:'첫 컷',description:'캔을 딴다',visibility:'customer'},{id:'sb',revision:1,title:'둘째 컷',description:'마신다',visibility:'customer'}];
+  const review=(id,sceneId,at)=>({id,sceneId,sceneRevision:1,title:'컷',status:'changes',text:'손을 더 가까이',author:'customer',...(at?{at}:{}),round:1});
+  // 장면 B의 수정 요청이 12월 1일에 생기고, B가 들지 않은 옛 판이 12월 2일에 나갔다.
+  const row={id:'p1',ownerId:'u1',stage:'planning',studio:{scenes,sceneReviews:[review('rb','sb','2026-12-01T01:00:00.000Z'),review('rn','sa')]}};
+  for(const round of [{round:2,sentAt:'2026-12-02T00:00:00.000Z'},{round:2,sentAt:'2026-12-02T00:00:00.000Z',scenes:[]}]){
+    assert.equal(closeSceneRequestsByRound(row,round,{at:'2026-12-02T03:00:00.000Z'}),undefined,JSON.stringify(round));
+  }
+  assert.deepEqual(buildSceneRequests(row,{canEdit:true}).items.map(item=>[item.id,item.status]),[['rb','open'],['rn','open']]);
+  // 장면 목록이 있는 판은 그대로 그 장면의 요청만 닫는다.
+  assert.deepEqual(Object.keys(closeSceneRequestsByRound(row,{round:2,sentAt:'2026-12-02T00:00:00.000Z',scenes:[{id:'sb',revision:1}]},{at:'2026-12-02T03:00:00.000Z'})),['rb']);
+});
+
+// 195 검수 GA8: 기록이 꽉 찬(100줄) 열린 요청도 그 장면이 든 판을 승인하면 닫힌다. 가장 오래된 기록 한 줄을 덜고 닫힌 기록을 남겨 100줄을 넘지 않는다.
+test('판 전체 승인(GA8): 기록이 100줄인 열린 요청도 판 승인으로 닫히고 기록은 100줄을 지킨다',()=>{
+  const scenes=[{id:'sa',revision:2,title:'첫 컷',description:'캔을 딴다',visibility:'customer'}];
+  const review={id:'ra',sceneId:'sa',sceneRevision:1,title:'컷',status:'changes',text:'손을 더 가까이',author:'customer',at:'2026-12-01T01:00:00.000Z',round:1};
+  const history=Array.from({length:100},(_,index)=>({action:index%2?'reopen':'start',actor:'u1',at:'2026-12-01T02:00:00.000Z',note:String(index)}));
+  const row={id:'p1',ownerId:'u1',stage:'producing',studio:{scenes,sceneReviews:[review]},sceneRequestWorkflows:{ra:{status:'in_progress',action:'start',actor:'u1',updatedAt:'2026-12-01T02:00:00.000Z',note:'',history}}};
+  assert.equal(buildSceneRequests(row,{canEdit:true}).items[0].status,'in_progress');
+  const closed=closeSceneRequestsByRound(row,{round:2,sentAt:'2026-12-02T00:00:00.000Z',scenes:[{id:'sa',revision:2}]},{at:'2026-12-02T03:00:00.000Z'});
+  assert.equal(closed?.ra?.status,'done','승인으로 닫힌다');
+  assert.equal(closed.ra.history.length,100,'기록은 100줄을 넘지 않는다');
+  assert.deepEqual([closed.ra.history[0].note,closed.ra.history.at(-1).action],['1','customer_round_approval'],'가장 오래된 한 줄을 덜고 닫힌 기록을 남긴다');
+  assert.equal(buildSceneRequests({...row,sceneRequestWorkflows:closed},{canEdit:true}).items[0].status,'done');
+  assert.equal(row.sceneRequestWorkflows.ra.history.length,100,'넘겨받은 기록은 바꾸지 않는다');
 });
 
 test('숫자 볼 날(P1-3): 판매 추적 · 월간 점검을 진행으로 바꾸면 한 달 뒤가 잡히고, 담당자가 고칠 수 있으며, 다른 추가 서비스에는 잡지 않는다',()=>{
@@ -114,6 +147,37 @@ test('숫자 볼 날(P1-3): 판매 추적 · 월간 점검을 진행으로 바�
   refuses(()=>run({action:'addon_update',requestId:find('detail-boost').id,status:'reviewing',checkDate:'2026-12-20'},true),/판매 추적과 월간 점검에만/);
   run({action:'addon_update',requestId:find('detail-boost').id,status:'active',amount:150000},true);assert.equal(Object.hasOwn(find('detail-boost'),'checkDate'),false);
   run({action:'addon_update',requestId:find('monthly-hooks').id,status:'active',amount:390000},true);assert.equal(find('monthly-hooks').checkDate,'2027-01-07');
+});
+
+// 195 검수 GB3 · GB5: 검토 중에 잡아 둔 날이 지난 뒤 처음 진행으로 바꾸면 지난 날을 굳히지 않고 시작한 날부터 한 달 뒤로 다시 잡는다. 1년 상한은 달력의 같은 날까지다.
+test('숫자 볼 날(GB3 · GB5): 처음 진행으로 바꿀 때 지난 날은 다시 잡고, 「오늘부터 1년 안」은 달력으로 센다',()=>{
+  const studio={},row={stage:'delivered',versions:[{id:'v1',kind:'final'}]};
+  const run=(input,at=AT)=>{const staff=input.action!=='addon_request';return applyAddonAction({studio,row,input,staff,stamp:{...(staff?staffStamp:customerStamp),at}});};
+  const find=addonId=>studio.addons.requests.find(item=>item.addonId===addonId);
+  run({action:'addon_request',addonId:'monthly-hooks',note:'',storeUrl:''});run({action:'addon_request',addonId:'sales-tracking',note:'',storeUrl:''});
+  // 12월 8일 검토 중에 12월 10일을 잡아 두고 12월 15일에 처음 진행으로 바꾼다(직원 칸은 잡아 둔 날을 그대로 다시 보낸다).
+  run({action:'addon_update',requestId:find('monthly-hooks').id,status:'reviewing',checkDate:'2026-12-10'});
+  assert.equal(find('monthly-hooks').checkDate,'2026-12-10');
+  const started='2026-12-15T03:00:00.000Z';
+  run({action:'addon_update',requestId:find('monthly-hooks').id,status:'active',amount:390000,checkDate:'2026-12-10'},started);
+  assert.equal(find('monthly-hooks').checkDate,later('2026-12-15',ADDON_CHECK_DAYS),'지난 날은 시작한 날부터 한 달 뒤로');
+  assert.equal(addonCheckDue(find('monthly-hooks'),addonToday(started)),false,'시작한 날에 바로 기한 지난 일감이 되지 않는다');
+  // 아직 오지 않은 날을 잡아 두었으면 처음 진행으로 바꿀 때도 그 날을 지킨다.
+  run({action:'addon_update',requestId:find('sales-tracking').id,status:'reviewing',checkDate:'2026-12-20',amount:0});
+  run({action:'addon_update',requestId:find('sales-tracking').id,status:'active',amount:0,checkDate:'2026-12-20'},started);
+  assert.equal(find('sales-tracking').checkDate,'2026-12-20');
+  // 1년 상한(GB5): 12월 8일에는 다음 해 12월 8일까지 고를 수 있고 12월 9일은 넘는다.
+  run({action:'addon_update',requestId:find('sales-tracking').id,status:'active',checkDate:'2027-12-08'});
+  assert.equal(find('sales-tracking').checkDate,'2027-12-08');
+  refuses(()=>run({action:'addon_update',requestId:find('sales-tracking').id,status:'active',checkDate:'2027-12-09'}),/오늘부터 1년 안/);
+  // 윤년을 지나는 1년은 366일이다(2027년 3월 1일에서 2028년 3월 1일까지).
+  const march='2027-03-01T03:00:00.000Z';
+  run({action:'addon_update',requestId:find('sales-tracking').id,status:'active',checkDate:'2028-03-01'},march);
+  refuses(()=>run({action:'addon_update',requestId:find('sales-tracking').id,status:'active',checkDate:'2028-03-02'},march),/오늘부터 1년 안/);
+  // 윤날에는 다음 해 2월 28일까지(그 해에는 2월 29일이 없다).
+  const leap='2028-02-29T03:00:00.000Z';
+  run({action:'addon_update',requestId:find('sales-tracking').id,status:'active',checkDate:'2029-02-28'},leap);
+  refuses(()=>run({action:'addon_update',requestId:find('sales-tracking').id,status:'active',checkDate:'2029-03-01'},leap),/오늘부터 1년 안/);
 });
 
 test('추가 서비스 알림(P1-3 · P2-8): 진행 상태가 바뀐 저장만 손님 알림에 상태를 싣고, 그 알림만 메일 순간이 된다',()=>{

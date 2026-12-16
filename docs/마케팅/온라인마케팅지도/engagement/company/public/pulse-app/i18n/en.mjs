@@ -362,6 +362,7 @@ export default {
   '지난 말':'Earlier messages',
   '최근 것만 보기':'Show recent only',
   '이전 기록 {count}개 더 보기':'Show {count} earlier',
+  '이전 파일 {count}개':'Earlier files ({count})',
   '지금 화면':'Viewing now',
   [`open${C}열기`]:'Open',
   '물어봐요':'asks',

@@ -659,9 +659,10 @@ test('결제 요청 메일: 확인한 결제 · 크몽 선결제에는 어떤 �
 });
 
 test('납품 메일: 영상은 받은 파일의 비율에 맞춰 올리라는 한 줄, 사진은 원본 사진 파일 안내(한국어 · 영어, GC7)',()=>{
-  const row={studio:{request:{answers:{name:'오미톡',package:'s15'}}}};
-  const video=pulseMailCompose(row,'final_ready').body;
-  // P2-7: 자막 없는 판은 그 판을 약속한 15 · 30 · 60초 구성에만 있다고 말하고, 「있다면」 같은 조건문은 내보내지 않는다.
+  // 이번 납품에 자막 없는 판(납품 준비의 -clean 종류)이 실제로 담긴 15초 주문(195 검수 GC6: 상품 이름만으로 단정하지 않는다).
+  const row={studio:{request:{answers:{name:'오미톡',package:'s15'}}},versions:[{id:'v1',kind:'preview',approvedAt:'2026-12-01T00:00:00.000Z'},{id:'f1',kind:'final',label:'15초 본편',approvedPreviewId:'v1',requirementId:'video'},{id:'f2',kind:'final',label:'15초 본편 클린',approvedPreviewId:'v1',requirementId:'video-clean'}]};
+  const video=pulseMailCompose(row,'final_ready','ko',{versionId:'f1'}).body;
+  // P2-7: 자막 없는 판은 실제로 함께 준 납품에만 있다고 말하고, 「있다면」 같은 조건문은 내보내지 않는다.
   assert.match(video,/각 매체의 화면 비율에 맞춰 바로 올리실 수 있어요\. 자막 없는 판도 함께 드렸으니 상세페이지에 넣거나 다시 편집할 때 써 보세요\./);
   assert.doesNotMatch(video,/있다면/);
   const corp=pulseMailCompose({studio:{request:{answers:{name:'오미톡',package:'corp'}}}},'final_ready').body;
@@ -939,4 +940,87 @@ test('숫자 볼 날(P1-3): 진행 중인 판매 추적 · 월간 점검의 그 
   f.store.put('clientProjects',shop.id,{...now,studio:{...now.studio,addons:{schemaVersion:1,requests:now.studio.addons.requests.map(item=>item.id==='ad-1'?{...item,status:'done'}:item)}}});
   await sendAll(f);const closed=f.outbox().find(item=>item.id===again[0].id);assert.equal(closed.state,'skipped');assert.equal(closed.reason,'acted');
   assert.equal(pulseNoticeReason(f.store.get('clientProjects',shop.id),{moment:'numbers_day',addonId:'ad-1',checkDate:next},f.now),'acted');
+});
+
+// 195 검수 GC5: 크몽 선결제는 열린 되묻기가 남은 asking 상태에서도 확인된다. 그때 결제 확인 메일의 다음 할 일은 되묻기에 답하는 것이다(되묻기 메일의 문장을 그대로 쓴다).
+test('결제 확인 메일(GC5): 열린 되묻기가 남아 있으면 「따로 하실 일은 없어요」 대신 되묻기에 답해 달라고 한다',()=>{
+  const asking={status:'asking',number:'P-1108-ABCD',answers:{name:'오미톡',contactName:'김손님',email:'client@example.com',package:'s15'},rounds:[],asks:[{id:'k1',label:'로고 파일',status:'open'}],payment:{status:'confirmed',channel:'kmong',prepaid:true,kmongOrderNo:'K-1',confirmedAt:'2026-11-08T03:00:00.000Z'}};
+  const ko=pulseMailCompose({studio:{request:asking}},'payment_confirmed');
+  assert.match(ko.body,/\n다음 할 일: 앱의 「이것만 더 알려 주세요」 칸에 글이나 파일로 답해 주세요\.\n/);
+  assert.doesNotMatch(ko.body,/따로 하실 일은 없어요/);
+  const en=pulseMailCompose({studio:{request:asking}},'payment_confirmed','en');
+  assert.match(en.body,/\nNext: answer the questions in the app, with text or a file\.\n/);
+  assert.doesNotMatch((en.subject+en.body).replace(/오미톡|김손님/g,''),/[가-힣]/u);
+  // 되묻기에 다 답한 뒤에는 그대로 「따로 하실 일은 없어요」.
+  const answered={...asking,status:'submitted',asks:[{...asking.asks[0],status:'answered'}]};
+  assert.match(pulseMailCompose({studio:{request:answered}},'payment_confirmed').body,/\n다음 할 일: 따로 하실 일은 없어요\. 진행 소식은/);
+});
+
+// 195 검수 GC2: 판매 추적과 월간 점검을 함께 진행하며 같은 날을 잡으면 그날 메일은 한 통이다(메일에 서비스 이름이 없어 두 통이면 같은 메일이 겹친다).
+test('숫자 볼 날(GC2): 같은 날을 잡은 판매 추적과 월간 점검은 그날 한 통으로 보내고, 한쪽을 끝내도 남은 쪽이 있으면 보낸다',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const today=new Date(Date.parse(f.now)+9*3600000).toISOString().slice(0,10),later=days=>new Date(Date.parse(today+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
+  const both=f.project({stage:'delivered',studio:{request:paidRequest(f),addons:{schemaVersion:1,requests:[addonItem('ad-1','sales-tracking','active',{checkDate:later(1)}),addonItem('ad-2','monthly-hooks','active',{checkDate:later(1)})]}}});
+  f.advance(60*24);await sendAll(f);f.advance(60);await sendAll(f);
+  const rows=f.outbox().filter(item=>item.projectId===both.id&&item.moment==='numbers_day');
+  assert.deepEqual(rows.map(item=>[item.checkDate,item.state]),[[later(1),'sent']],'같은 날은 함에 한 줄');
+  assert.equal(f.relay.sent.filter(mail=>/판매 숫자를 함께 볼 날이에요$/.test(mail.subject)).length,1,'손님은 한 통을 받는다');
+  assert.equal(f.store.all(PULSE_NOTICE_SENT).filter(entry=>entry.projectId===both.id&&entry.moment==='numbers_day').length,1);
+  // 함에 넣은 뒤 보내기 전에 한쪽을 끝내도 같은 날인 다른 쪽이 진행 중이면 그대로 한 통 나간다.
+  const other=f.project({stage:'delivered',studio:{request:paidRequest(f),addons:{schemaVersion:1,requests:[addonItem('ad-3','sales-tracking','active',{checkDate:later(2)}),addonItem('ad-4','monthly-hooks','active',{checkDate:later(2)})]}}});
+  f.advance(60*24);f.service.fill();
+  const stored=f.store.get('clientProjects',other.id);
+  f.store.put('clientProjects',other.id,{...stored,studio:{...stored.studio,addons:{schemaVersion:1,requests:stored.studio.addons.requests.map(item=>item.id==='ad-3'?{...item,status:'done'}:item)}}});
+  await sendAll(f);
+  assert.deepEqual(f.outbox().filter(item=>item.projectId===other.id&&item.moment==='numbers_day').map(item=>item.state),['sent']);
+});
+
+// 195 검수 GC3: 「오늘은 … 살펴보는 날이에요」는 그날에만 보낸다. 메일을 꺼 두었다가 며칠 뒤 다시 켜도 지난 날 안내는 나가지 않는다.
+test('숫자 볼 날(GC3): 지난 날은 메일을 다시 켜도 보내지 않는다',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const today=new Date(Date.parse(f.now)+9*3600000).toISOString().slice(0,10),later=days=>new Date(Date.parse(today+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
+  const shop=f.project({stage:'delivered',studio:{request:paidRequest(f),addons:{schemaVersion:1,requests:[addonItem('ad-1','sales-tracking','active',{checkDate:later(1)})]}}});
+  f.service.configure(f.admin,{enabled:false});
+  f.advance(60*24);await sendAll(f);
+  f.advance(60*24*2);f.service.configure(f.admin,{enabled:true});f.advance(1);await sendAll(f);
+  assert.equal(f.outbox().filter(item=>item.moment==='numbers_day').length,0,'지난 날 안내는 넣지 않는다');
+  assert.ok(!f.relay.sent.some(mail=>/판매 숫자를 함께 볼 날이에요$/.test(mail.subject)));
+  const row=f.store.get('clientProjects',shop.id);
+  assert.deepEqual(pulseNumbersDayDue(row,f.now),[]);
+  assert.equal(pulseNoticeReason(row,{moment:'numbers_day',addonId:'ad-1',checkDate:later(1)},f.now),'late');
+});
+
+// 195 검수 GC4: 수령 확인 안내를 함에 넣은 뒤 담당자가 기다리는 기간을 늘려 보내지 않고 닫았으면(early), 바뀐 날이 되면 그 안내를 다시 넣어 보낸다.
+test('수령 확인 안내(GC4): 기다리는 기간을 늘려 닫힌 안내는 바뀐 날에 다시 넣어 한 통 보낸다',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const row=f.project({stage:'delivered',versions:deliveredVersions(f.now),studio:{request:paidRequest(f)}});
+  f.advance(60*24*3-60*12);f.service.fill();
+  const queued=f.outbox().find(entry=>entry.projectId===row.id&&entry.moment==='receipt_nudge');assert.equal(queued?.state,'pending');
+  const stored=f.store.get('clientProjects',row.id);f.store.put('clientProjects',row.id,{...stored,deliveryReminderDays:5});
+  f.advance(60*12);await sendAll(f);
+  assert.deepEqual(['state','reason'].map(name=>f.outbox().find(entry=>entry.id===queued.id)[name]),['skipped','early']);
+  f.advance(60*24);await sendAll(f);
+  assert.equal(f.outbox().find(entry=>entry.id===queued.id).state,'skipped','바뀐 날 전에는 다시 넣지 않는다');
+  f.advance(60*24);await sendAll(f);
+  const nudges=f.outbox().filter(entry=>entry.projectId===row.id&&entry.moment==='receipt_nudge');
+  assert.deepEqual(nudges.map(entry=>[entry.id,entry.state]),[[queued.id,'sent']],'같은 줄을 다시 넣어 보낸다');
+  assert.equal(f.relay.sent.filter(mail=>/받으신 파일을 확인해 주세요$/.test(mail.subject)).length,1);
+  f.advance(60*24);await sendAll(f);
+  assert.equal(f.relay.sent.filter(mail=>/받으신 파일을 확인해 주세요$/.test(mail.subject)).length,1,'보낸 뒤에는 다시 넣지 않는다');
+});
+
+test('납품 메일(GC6): 자막 없는 판은 이번 납품에 실제로 담겼을 때만 함께 드렸다고 한다',()=>{
+  const approved={id:'v1',kind:'preview',approvedAt:'2026-12-01T00:00:00.000Z'};
+  const order=(pkg,versions)=>({studio:{request:{answers:{name:'오미톡',package:pkg}}},versions});
+  // 옛 납품 초안처럼 자막 있는 최종 영상 하나만 담은 30초 주문.
+  const one=pulseMailCompose(order('s30',[approved,{id:'f1',kind:'final',label:'최종 영상',approvedPreviewId:'v1',requirementId:'video'}]),'final_ready','ko',{versionId:'f1'}).body;
+  assert.doesNotMatch(one,/자막 없는 판/);assert.match(one,/각 매체의 화면 비율에 맞춰 바로 올리실 수 있어요\.\n/);
+  // 담당자 화면에서 바로 올린 최종본(종류 표시 없음)도 단정하지 않는다.
+  assert.doesNotMatch(pulseMailCompose(order('s15',[approved,{id:'f1',kind:'final',label:'최종본',approvedPreviewId:'v1'}]),'final_ready','ko',{versionId:'f1'}).body,/자막 없는 판/);
+  // 앞 납품에만 자막 없는 판이 있었으면 새 시안의 납품 메일은 그 말을 하지 않는다.
+  const later=order('s15',[approved,{id:'f1',kind:'final',label:'본편',approvedPreviewId:'v1',requirementId:'video'},{id:'f2',kind:'final',label:'클린',approvedPreviewId:'v1',requirementId:'video-clean'},{id:'v2',kind:'preview',approvedAt:'2026-12-05T00:00:00.000Z'},{id:'g1',kind:'final',label:'새 본편',approvedPreviewId:'v2',requirementId:'video'}]);
+  assert.doesNotMatch(pulseMailCompose(later,'final_ready','ko',{versionId:'g1'}).body,/자막 없는 판/);
+  assert.match(pulseMailCompose(later,'final_ready','ko',{versionId:'f1'}).body,/자막 없는 판도 함께 드렸으니/,'그 앞 납품의 메일은 그대로');
+  // 영어도 같은 판정이다.
+  assert.doesNotMatch(pulseMailCompose(order('s30',[approved,{id:'f1',kind:'final',label:'Final',approvedPreviewId:'v1',requirementId:'video'}]),'final_ready','en',{versionId:'f1'}).body,/without captions|clean/i);
 });
