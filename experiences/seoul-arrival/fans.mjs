@@ -4,7 +4,7 @@
 
 // 꿈마다 팬 셋 — 1화 끝 객석의 사람 자리 0 · 1 · 2번(app.mjs seatOrder의 people 차례)에 실제로 앉은 사람이다(설계 7절).
 // face: 객석 합성 그림(자리표 w×h, data.mjs ARENA · THEATER) 안의 얼굴 네모 [x, y, 한 변]. 그림에서 잰 값이다.
-// 친구 자리(마린 · 몽글 · 까몽)에는 사람 이름을 붙이지 않고, 친구는 말하지 않는다.
+// 친구 자리(노야 · 몽글 · 유주)에는 사람 이름을 붙이지 않고, 친구는 말하지 않는다.
 export const FANS=Object.freeze({
  idol:Object.freeze([
   Object.freeze({name:'나랑',role:'최애 팬',face:Object.freeze([155,938,193])}),

@@ -14,7 +14,7 @@ const HOST=(()=>{try{if(window.parent!==window&&window.parent.location.origin===
 const A=name=>new URL(`./assets/img/${name}.webp`,import.meta.url).href;
 // 첫 화면 필름(리벳)에서 넷이 다 보이는 장. 첫 화면과 같은 파일이다
 const FILM_FOUR=new URL('../brand-opening/assets/world-title-rivet-still.webp',import.meta.url).href;
-const IMG={note1:A('note1'),mirror:A('mirror'),desk_idol:A('desk-idol'),desk_actor:A('desk-actor'),note:A('note0'),mom:A('mom'),airport:A('airport'),immigration:A('immigration'),room:A('room'),roomLit:A('room-lit'),drama:A('drama'),bag_idol:A('bag-idol'),bag_actor:A('bag-actor'),plane:A('plane'),train:A('train'),gate:A('gate'),booth:A('booth'),idol:A('idol'),actor:A('actor'),idolGoal:A('debut-stage'),actorGoal:A('premiere'),theaterBase:A('theater-base'),theaterSeats:A('theater-seats'),arenaBase:A('arena-base'),arenaSeats:A('arena-seats'),tmoney:A('tmoney'),bus:A('bus')};
+const IMG={note1:A('note1'),mirror:A('mirror'),desk_idol:A('desk-idol'),desk_actor:A('desk-actor'),note:A('note0'),mom:A('mom'),airport:A('airport'),immigration:A('immigration'),room:A('room'),roomLit:A('room-lit'),drama:A('drama'),bag_idol:A('bag-idol'),bag_actor:A('bag-actor'),plane:A('plane'),train:A('train'),gate:A('gate'),booth:A('booth'),idol:A('idol'),actor:A('actor'),idolGoal:A('debut-stage'),actorGoal:A('premiere'),theaterBase:A(THEATER.base),theaterSeats:A(THEATER.atlas),arenaBase:A(ARENA.base),arenaSeats:A(ARENA.atlas),tmoney:A('tmoney'),bus:A('bus')};
 const AUD=Object.fromEntries(['amb_airport','amb_cabin','amb_campus','amb_canteen','amb_clock','amb_dawn','amb_hall','amb_room','amb_train','bgm_anthem','bgm_campus','bgm_journey','pix_impact_bass_1','pix_notification','pix_riser','pix_sparkle','pix_whoosh_cinematic','pix_whoosh_short','sfx_applause','sfx_crowd','sfx_imo','sfx_print','sfx_stamp','sfx_walk','sfx_zip'].map(name=>[name,new URL(`./assets/snd/${name}.mp3`,import.meta.url).href]));
 /* 곡 안 박 시각(초) */
 const ANTHEM_DROP=[3.05,48.16,102.51];
@@ -1340,7 +1340,7 @@ const ROAD=[
 /* 꿈 장면과 오디션의 작은 사진: 장면마다 다른 자리를 보인다([너비 %, 자리, 다른 사진이면 그 이름]). 마지막은 촬영하는 날이다.
  * 아이돌은 데뷔 무대 사진과 꿈 바꾸기 사진에서, 배우는 촬영장 사진에서 고른다. 잠겨서 어두워진 64픽셀에서도 무엇인지 보이는 자리만 쓰고, 동그란 칸은 점만 가득한 자리를 피한다 */
 const DOT_CROP={
-  idol:{from:'idolGoal',at:[[376,'82% 33%'],[285,'2% 78%'],[376,'76% 22%'],[235,'7% 53%','idol'],[495,'49% 71%','idol'],[905,'79% 36%'],[200,'86% 64%','idol'],[409,'19% 44%']]},
+  idol:{from:'idolGoal',at:[[376,'82% 33%'],[200,'89% 99%'],[376,'76% 22%'],[235,'7% 53%','idol'],[495,'49% 71%','idol'],[905,'79% 36%'],[200,'86% 64%','idol'],[362,'81% 31%','idol']]},
   actor:{from:'actor',at:[[190,'50% 55%'],[280,'30% 42%'],[240,'72% 60%'],[320,'50% 30%'],[220,'20% 70%'],[300,'78% 38%'],[170,'50% 50%'],[260,'40% 40%']]}
 };
 const dotArt=r=>{const {from,at}=DOT_CROP[state.dream],[size,spot,pic=from]=at[r.shoot?7:r.dream];return `background-image:url(${IMG[pic]});background-size:${size}%;background-position:${spot}`;};
@@ -1632,7 +1632,9 @@ async function crowdScene({n=0,t2=false,tr=false}={},ep=EP){
 }
 $('#s-crowd').addEventListener('click',e=>{if(e.target.closest('button'))return;if(CC.on){ccNext();return;}$('#crowdFoot').classList.add('on');});
 function drawCrowd(before,gain,keep,gap=650){
-  if(!keep)crowdStop();$('#crowdStage').src=state.dream==='idol'?IMG.arenaBase:IMG.actorGoal;   // 그린 객석 뒤라 거의 검은 빈 공연장을 깐다. 목표 사진(데뷔 무대)은 무대와 마이크가 앞에 서 있어 맞지 않는다
+  if(!keep)crowdStop();
+  // 그린 객석 뒤의 바닥. 배우는 시사회 사진을 깐다. 아이돌은 파일을 쓰지 않고 빈 공연장의 옅은 빛만 CSS로 둔다(객석 그림을 못 받은 판이라 같은 파일에 또 기대면 함께 빈다)
+  const floor=$('#crowdStage');if(state.dream==='idol')floor.removeAttribute('src');else floor.src=IMG.actorGoal;
   const c=$('#crowd'),x=c.getContext('2d'),d=devicePixelRatio;c.width=c.offsetWidth*d;c.height=c.offsetHeight*d;
   const W=c.width,H=c.height,col=getComputedStyle(document.body).getPropertyValue('--dream').trim();
   const seats=[],rows=10;
@@ -1681,7 +1683,7 @@ addEventListener('resize',()=>{const fans=$('#s-fans').classList.contains('on');
  * 아이돌: 무대에서 본 어두운 콘서트장. 말한 줄마다 팬 한 사람의 응원봉이 켜지고 그 불빛에 얼굴이 드러난다.
  * 꺼진 판 위에, 같은 자리를 채워 다시 구운 그림에서 오려 둔 조각을 차례대로 제자리에 그린다(앞줄 가운데부터, 앞사람이 뒷사람을 가리면 앞사람 먼저).
  * 다 차면 먼 줄까지 함께 찬다.
- * 세 친구(마린 · 몽글 · 까몽, 11-04 유호님 「사람 사이에 껴서」): 첫 보상은 사람만, 두 번째 · 세 번째 보상에 한 마리씩 사람 크기로 끼고, 처음 앉을 때 속마음 한 줄 — 나중 화에서 되부를 씨앗이다.
+ * 세 친구(노야 · 몽글 · 유주, 11-04 유호님 「사람 사이에 껴서」. 퇴역한 둘의 자리는 12-17에 노야와 유주가 이었다): 첫 보상은 사람만, 두 번째 · 세 번째 보상에 한 마리씩 사람 크기로 끼고, 처음 앉을 때 속마음 한 줄 — 나중 화에서 되부를 씨앗이다.
  * 캔버스는 그림 해상도 그대로 두고 CSS object-fit으로 맞춘다 — 돌리거나 크기가 바뀌어도 다시 그릴 필요가 없다. */
 // 사람 자리와 친구 자리를 나눈다. 객석에 앉는 차례는 crowdScene이 정한다(친구는 박자에 묶는다 — 결정 11-04).
 function seatOrder(S){const items=S.seats.concat([S.rest]),friendSeats=S.friends.map(i=>items[i]);return {...S,people:items.filter(x=>!friendSeats.includes(x)),friendSeats};}

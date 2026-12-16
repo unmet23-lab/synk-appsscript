@@ -666,8 +666,36 @@ test('내 길: buildRoad가 roadMarks의 값으로 칸과 오디션을 그리고
 
 test('내 길: 아이돌의 목표 칸은 새 데뷔 무대 사진이고, 은퇴한 팀의 첫 화면 사진은 어디에도 남지 않는다',()=>{
  assert.match(app0,/idolGoal:A\('debut-stage'\)/);assert.doesNotMatch(app0,/world-title-concert/);
- // 데뷔 무대 사진은 무대에서 본 객석이다. 그림을 못 받아 손으로 그린 객석 뒤에는 깔지 않는다
- assert.match(app0,/\$\('#crowdStage'\)\.src=state\.dream==='idol'\?IMG\.arenaBase:IMG\.actorGoal;/);
+ // 객석 그림을 못 받은 판: 아이돌의 바닥은 파일을 부르지 않고 CSS의 옅은 빛만 둔다(못 받은 그 파일을 다시 부르면 함께 빈다)
+ const draw=/function drawCrowd\(before,gain,keep,gap=650\)\{\n[\s\S]*?\n  const c=/.exec(app0)?.[0];
+ assert.match(draw,/if\(state\.dream==='idol'\)floor\.removeAttribute\('src'\);else floor\.src=IMG\.actorGoal;/);
+ assert.doesNotMatch(draw,/arenaBase|arenaSeats/);
+ assert.match(read('experiences/seoul-arrival/style.css'),/body\.no-cine\[data-dream="idol"\] #s-crowd\{background:/);
+});
+
+test('1화 끝 객석: 그림 이름은 자리표가 정하고, 사람 사이의 세 친구는 지금 활동하는 노야 · 몽글 · 유주다',async()=>{
+ const {THEATER,ARENA}=await import('../experiences/seoul-arrival/data.mjs'),{FANS}=await import('../experiences/seoul-arrival/fans.mjs');
+ // 좌표만, 또는 그림만 새 판을 받은 창에서 조각이 엉뚱하게 잘리지 않게 그림 이름을 자리표에 함께 적는다. 그림을 바꾸면 이름도 바꾼다
+ assert.match(app0,/theaterBase:A\(THEATER\.base\),theaterSeats:A\(THEATER\.atlas\),arenaBase:A\(ARENA\.base\),arenaSeats:A\(ARENA\.atlas\)/);
+ // 자리표가 가리키는 그림이 폴더에 있다. CI의 희소 체크아웃은 객석 그림을 받지 않으므로(폴더에 theater-base가 없으면) 이 PC와 올리기 전 시험에서만 본다. 폴더 나열은 파일을 열지 않는다
+ let imgs=new Set();try{imgs=new Set(fs.readdirSync(path.join(ROOT,'experiences/seoul-arrival/assets/img')));}catch{}
+ for(const [dream,S,friends,seats] of [['actor',THEATER,[2,4,8],108],['idol',ARENA,[3,5,9],71]]){
+  // 이름 끝의 해시는 원고(객석친구바꾸기.py)가 그림 내용에서 낸다. 그림이 바뀌면 이름도 바뀐다
+  for(const name of [S.base,S.atlas]){
+   assert.match(name,/^(theater|arena)-(base|seats)(-[0-9a-f]{8})?$/,`${dream} 그림 이름`);
+   if(imgs.has('theater-base.webp'))assert.ok(imgs.has(`${name}.webp`),`${dream} 자리표의 그림 ${name}.webp가 폴더에 없다`);
+  }
+  // 자리 차례가 바뀌면 팬의 얼굴과 이름, 예약석까지 함께 어긋난다
+  assert.deepEqual(S.friends,friends,`${dream} 친구 자리`);assert.equal(S.seats.length,seats,`${dream} 자리 수`);
+  const all=[...S.seats,S.rest];
+  for(const q of all){assert.ok(q.length===6&&q.every(Number.isInteger),`${dream} ${q}`);const [x,y,w,h,ax,ay]=q;assert.ok(w>0&&h>0&&x>=0&&y>=0&&x+w<=S.w&&y+h<=S.h,`${dream} 화면 밖 ${q}`);assert.ok(ax>=0&&ay>=0&&ax+w<=1024,`${dream} 조각판 밖 ${q}`);}
+  for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){const a=all[i],b=all[j];assert.ok(a[4]+a[2]<=b[4]||b[4]+b[2]<=a[4]||a[5]+a[3]<=b[5]||b[5]+b[3]<=a[5],`${dream} 조각 ${i}와 ${j}가 조각판에서 겹친다`);}
+  // 말하는 팬 셋의 얼굴은 제 자리 조각 안에 있다
+  const people=all.filter((_,i)=>!friends.includes(i));
+  FANS[dream].forEach((f,i)=>{const [fx,fy,fs0]=f.face,[x,y,w,h]=people[i],cx=fx+fs0/2,cy=fy+fs0/2;assert.ok(cx>x&&cx<x+w&&cy>y&&cy<y+h,`${f.name} 얼굴이 제 자리 밖이다`);});
+ }
+ // 퇴역한 두 친구의 이름은 이 앱과 8화 원고에 남지 않는다
+ for(const rel of ['experiences/seoul-arrival/app.mjs','experiences/seoul-arrival/fans.mjs','experiences/drama/s1/ep08.mjs'])assert.doesNotMatch(read(rel),/마린|까몽/,rel);
 });
 
 test('내 길 목표 칸: 「8화를 마치면 열려요」 아래 「내 4급」 줄은 다리가 keep4를 줄 때만 있고, 눌러도 서울행을 마친 것으로 적지 않는다',()=>{

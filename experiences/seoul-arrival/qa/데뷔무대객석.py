@@ -1,7 +1,8 @@
-# 내 길의 목표 사진 「데뷔 무대」에서 무대 너머에 세우는 실사 객석 판을 만든다. 원천은 커튼콜 객석 그림 하나다(arena-base, arena-seats).
+# 내 길의 목표 사진 「데뷔 무대」에서 무대 너머에 세우는 실사 객석 판을 만든다. 원천은 커튼콜 객석 그림 하나다.
+# 이 사진을 구운 때(커밋 OLD)의 객석 그림과 자리표를 git에서 꺼내 쓴다. 객석 친구를 바꾼 뒤(객석친구바꾸기.py)에도 같은 사진이 다시 나오게 묶어 둔다.
 #   python 데뷔무대객석.py <나갈 npy>      이어서 데뷔무대짓기.py가 이 판을 무대 너머에 세워 굽는다
 # 나오는 판은 선형 빛이고 앞이 위 줄이다. 판의 한 칸은 나가는 사진(941 너비)의 한 칸이며, 무대에 선 눈높이가 HZ줄에 온다.
-import json, sys
+import io, json, subprocess, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -18,10 +19,12 @@ def resize(a, w, h):
 
 
 # 객석을 사람으로 가득 채운다. 마스코트가 앉은 자리(friends)는 비우고 다른 관객을 뒤집어 앉힌다
-line = next(q for q in (APP / 'data.mjs').read_text(encoding='utf-8').splitlines() if q.startswith('export const ARENA='))
+OLD = '143ef6b4a6'
+blob = lambda rel: subprocess.run(['git', 'cat-file', 'blob', f'{OLD}:experiences/seoul-arrival/{rel}'], cwd=APP, check=True, capture_output=True).stdout
+line = next(q for q in blob('data.mjs').decode('utf-8').splitlines() if q.startswith('export const ARENA='))
 J = json.loads(line[len('export const ARENA='):].rstrip().rstrip(';'))
-base = Image.open(IMG / 'arena-base.webp').convert('RGB')
-at = Image.open(IMG / 'arena-seats.webp').convert('RGBA')
+base = Image.open(io.BytesIO(blob('assets/img/arena-base.webp'))).convert('RGB')
+at = Image.open(io.BytesIO(blob('assets/img/arena-seats.webp'))).convert('RGBA')
 for s in sorted([s for i, s in enumerate(J['seats'] + [J['rest']]) if i not in J['friends']], key=lambda s: s[1] + s[3]):
     X, Y, w, h, ax, ay = s[:6]
     p = at.crop((ax, ay, ax + w, ay + h)); base.paste(p, (X, Y), p)
