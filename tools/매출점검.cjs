@@ -130,6 +130,20 @@ function writeReport(dir,body){
   fs.writeFileSync(tmp,body,{flag:'wx',mode:0o600});
   fs.renameSync(tmp,file);
 }
+// Only count names of unsupported spreadsheets. Never read their contents or
+// return filenames to the automation. Company entries cover the complete month.
+function coverageOf(root,{entries,issues}){
+  const dir=path.join(root,'입력');
+  safeRoot(dir);
+  const unsupportedFiles=fs.readdirSync(dir,{withFileTypes:true}).filter(f=>
+    f.isFile()&&!f.name.startsWith('~$')&&/\.(xlsx?|xlsm|xlsb|ods|numbers|tsv)$/i.test(f.name)).length;
+  return {
+    salesRows:entries.filter(e=>e.type==='매출').length,
+    contractsToCheck:issues.filter(i=>i.kind==='missing_sales').length,
+    unmatchedPayments:issues.filter(i=>i.kind==='unmatched').length,
+    unsupportedFiles
+  };
+}
 function checkCompany(root,now=new Date(),options={}){
   safeRoot(root);
   const month=options.month||day(now).slice(0,7);
@@ -139,14 +153,19 @@ function checkCompany(root,now=new Date(),options={}){
     {month,...options.resolve,...options.change?.input},now,departments,undefined,today=>receipts(root,today));
   const {issues,totals,scan}=result;
   const errors=scan.errors.length;
+  const coverage=coverageOf(root,result);
+  const {salesRows,contractsToCheck,unmatchedPayments,unsupportedFiles}=coverage;
   const lines=[
     'SYNK 매출과 입금    '+month+'    점검 '+day(now)+' '+now.toTimeString().slice(0,5),
+    '매출 등록 확인    '+month+' 매출 '+salesRows+'건',
+    ...(!salesRows?['이 달의 매출 등록 내역이 없습니다. 실제로 거래가 없었는지, 입력할 거래가 남았는지 확인하세요.']:[]),
+    '오늘까지 전체 기간에서 매출 등록을 확인할 계약 '+contractsToCheck+'건, 연결된 매출이 없는 입금 '+unmatchedPayments+'건입니다.',
+    ...(unsupportedFiles?['입력 폴더에 자동으로 읽지 않는 파일이 '+unsupportedFiles+'개 있습니다. 등록할 거래가 있으면 매출 양식에 맞춰 CSV로 저장하세요.']:[]),
     ...overview(result.flow),...managementLines(result.management),...businessLines(result.business),
-    issues.length||errors||result.flow.source!=='ready'||result.flow.rows.some(r=>r.provisional||r.personalHeld)?'확인이 필요한 잠정 집계입니다.':'입력한 거래를 기준으로 집계했습니다.',
+    issues.length||errors||unsupportedFiles||!salesRows||result.flow.source!=='ready'||result.flow.rows.some(r=>r.provisional||r.personalHeld)?'확인이 필요한 잠정 집계입니다.':'입력한 거래를 기준으로 집계했습니다.',
     options.change?'요청을 저장했습니다. 파일 오류와 등록 건수는 직전 점검 기준입니다.':options.resolve?'대조 결과를 저장했습니다. 파일 오류와 등록 건수는 직전 점검 기준입니다.':'이번 점검에서 '+scan.added+'건을 새로 등록했습니다. 파일 오류 '+errors+'건, 확인할 거래 '+issues.length+'건입니다.',
     ...scan.errors,...issues.map(x=>x.ref+'  '+x.message),'',
     '매출 장부 전체 (영수증 제외)',...totals.map(line),
-    ...(!result.totalEntries?['선택한 달에 매출 장부에 등록한 거래가 없습니다. 매출이 0원이라는 뜻은 아닙니다.']:[]),
     ...totals.map(s=>s.currency+'  계약 '+money(s.contract)+'  입금 원금 '+money(s.received)+'  환불 '+money(s.refunds)+'  반환 '+money(s.returned)+'  감액 '+money(s.credit)),
     '','부서별 현황 (영수증 제외)',...result.departments.map(line),
     ...result.entries.filter(e=>result.business.deals.some(d=>d.ref===e.ref)).map(e=>e.ref+'  '+e.date+'  '+e.type+'  거래번호 '+e.id),
@@ -159,7 +178,7 @@ function checkCompany(root,now=new Date(),options={}){
   ];
   const report=lines.join('\r\n')+'\r\n';
   writeReport(root,report);
-  return {...result,report};
+  return {...result,coverage,report};
 }
 function parseOptions(args){
   const options={},seen=new Set();
@@ -213,7 +232,7 @@ function cli(args){
   const reminders={overlaps:renewals.overlaps?.length??0,dueSoon:renewals.dueSoon,review:renewals.review,unavailable:!!renewals.reason,
     candidates:result.flow.rows.reduce((n,r)=>n+r.checks.filter(c=>c.suggestRepeat).length,0),
     toBill:deals.filter(d=>d.canBill).length,toCollect:deals.filter(d=>d.canReceive).length,reviewDeals:deals.filter(d=>d.review).length};
-  console.log(JSON.stringify({month:result.month,flow,reminders,comparisons,forecast:{month:forecast.month,rows:forecast.rows,reason:forecast.reason},newRows:options.resolve||options.change?0:result.scan.added,rows:result.totalEntries,
+  console.log(JSON.stringify({month:result.month,flow,coverage:result.coverage,reminders,comparisons,forecast:{month:forecast.month,rows:forecast.rows,reason:forecast.reason},newRows:options.resolve||options.change?0:result.scan.added,rows:result.totalEntries,
     errors:result.scan.errors.length,alerts:result.issues.length,totals:result.totals,exported:!!result.exported,cancelled:!!options.cancel}));
 }
 if(require.main===module){

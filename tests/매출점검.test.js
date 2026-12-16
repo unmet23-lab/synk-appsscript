@@ -7,6 +7,31 @@ const path = require('node:path');
 const {checkCompany} = require('../tools/매출점검.cjs');
 const {header} = require('../desktop/src/revenue-ledger.cjs');
 
+test('계약과 비용만 있는 달, 읽지 않는 스프레드시트와 다른 달 입금 확인을 분리한다',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'revenue-gap-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const check=()=>checkCompany(root,new Date(2026,11,14,9));
+  const initial=check();
+  assert.equal(initial.coverage.salesRows,0);
+  const input=path.join(root,'입력');
+  fs.writeFileSync(path.join(input,'거래.csv'),header+'\nC1,R1,계약,2026-11-30,PULSE,KRW,50000,,\nE1,R1,비용,2026-12-02,PULSE,KRW,5000,,\nP1,R2,입금,2026-11-01,PRODUCTS,USD,5,,\n');
+  fs.writeFileSync(path.join(input,'secret-customer.XLSX'),'private');
+  fs.writeFileSync(path.join(input,'~$secret-customer.xlsx'),'lock');
+  fs.mkdirSync(path.join(input,'folder.xls'));
+  const r=check();
+  assert.deepEqual(r.coverage,{salesRows:0,contractsToCheck:1,unmatchedPayments:1,unsupportedFiles:1});
+  assert.match(r.report,/매출 등록 내역이 없습니다/);
+  assert.doesNotMatch(r.report,/secret-customer/);
+  assert.equal(r.scan.errors.length,0);
+  assert.equal(check().scan.added,0);
+  fs.writeFileSync(path.join(input,'등록.csv'),header+'\nS1,R1,매출,2026-12-03,PULSE,KRW,50000,,2026-12-20\n');
+  const billed=check();
+  assert.equal(billed.coverage.salesRows,1);
+  assert.equal(billed.coverage.contractsToCheck,0);
+  assert.equal(billed.totals.find(x=>x.currency==='KRW').outstanding,'50000');
+  assert.doesNotMatch(billed.report,/매출 등록 내역이 없습니다/);
+});
+
 test('회사 전용 입력, 여섯 부서, 빈 장부와 반복 점검, 마감 직전과 연체',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'company-revenue-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));

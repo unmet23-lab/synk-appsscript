@@ -11,6 +11,46 @@ const first = {id:'S01',ref:'A01',type:'매출',date:'2026-11-30',dept:'제작',
 const second = {...first,id:'P01',date:'2026-12-02',type:'입금',amount:'500000',fee:'5000',due:''};
 const csv = (...rows) => '\ufeff'+header+'\r\n'+rows.map(r=>Object.values(r).join(',')).join('\r\n')+'\r\n';
 
+test('매출 연결 확인은 계약 7일 뒤에 시작하고 월이 바뀌어도 누락 후보가 사라지지 않는다',t=>{
+  const {run,add}=setup(t);
+  const contract={...first,id:'C01',type:'계약',due:'',date:'2026-11-30'};
+  const gaps=r=>r.issues.filter(i=>i.kind==='missing_sales');
+  add(contract);
+  assert.equal(gaps(run('snapshot',{},new Date(2026,11,6))).length,0);
+  const review=run('snapshot',{},new Date(2026,11,7));
+  assert.deepEqual(gaps(review).map(i=>i.ref),['A01']);
+  assert.equal(review.totalEntries,0);
+  assert.deepEqual(review.totals,[]);
+  run('settings',{auto:true,leadDays:0});
+  assert.equal(gaps(run('tick')).length,1);
+  assert.equal(gaps(run('scan')).length,1);
+  assert.equal(gaps(add({...first,date:'2026-12-08'})).length,0);
+  // An imported ledger may have been saved on a PC a day ahead.
+  assert.equal(gaps(run('snapshot',{},new Date(2026,11,7))).length,1);
+  assert.equal(gaps(run('tick',{},new Date(2026,11,7))).length,1);
+  assert.equal(gaps(run('tick',{},new Date(2026,11,8))).length,0);
+  assert.equal(gaps(run('void',{id:'S01'})).length,1);
+  assert.equal(gaps(add(second)).length,0);
+  assert.deepEqual(run().issues.map(i=>i.kind),['unmatched']);
+  run('void',{id:'P01'});
+  run('void',{id:'C01'});
+  assert.equal(gaps(run()).length,0);
+});
+
+test('계약금이 전액 반환되면 매출 누락을 알리지 않고 반환을 취소하면 입금 연결부터 확인한다',t=>{
+  const {run,add}=setup(t);
+  add({...first,id:'C02',type:'계약',due:''});
+  assert.throws(()=>add({...first,id:'C03',type:'계약',amount:'100',due:''}),/이미 계약/);
+  const cost={...second,id:'E01',type:'비용',fee:''};
+  assert.deepEqual(add(cost).issues.map(i=>i.kind),['missing_sales']);
+  add({...second,fee:''});
+  run('settings',{auto:true,leadDays:0});
+  add({...second,id:'R01',date:'2026-12-04',fee:'',type:'반환'});
+  for(const action of ['snapshot','tick','scan'])assert.deepEqual(run(action).issues,[]);
+  assert.deepEqual(run('void',{id:'R01'}).issues.map(i=>i.kind),['unmatched']);
+  assert.deepEqual(run('void',{id:'P01'}).issues.map(i=>i.kind),['missing_sales']);
+});
+
 function setup(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'revenue-fixture-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));

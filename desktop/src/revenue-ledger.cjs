@@ -125,6 +125,26 @@ function readExpenses(file,base,reader){
     return reader(db);
   }finally{db.close();}
 }
+// A contract is not a receivable. Check all active dates, including earlier months,
+// only after settlement and quote eligibility have been computed.
+function flagUnbilledContracts(active,{today,issues},links){
+  const covered=new Set(issues.map(i=>i.ref));
+  const linked=new Set(links.filter(l=>!l.closed).map(l=>l.ref));
+  // Keep the same rule on tick (no quote summary). Settlement activity includes
+  // fully returned deposits. A standalone cost is allowed only on a manual deal.
+  for(const {type,ref,date} of active){
+    if(type==='계약')continue;
+    if(linked.has(ref)||(type!=='비용'&&date<=today))covered.add(ref);
+  }
+  // The contract day is day zero. Nov 30 reaches day seven on Dec 7.
+  const cutoff=Date.parse(today)-7*86400000;
+  for(const {type,ref,currency,dept,date} of active){
+    if(type!=='계약'||covered.has(ref)||Date.parse(date)>cutoff)continue;
+    covered.add(ref);
+    issues.push({kind:'missing_sales',ref,currency,dept,
+      message:date+' 계약에 연결된 매출이 없습니다. 납품이나 청구를 마쳤다면 매출 등록 여부를 확인하세요.'});
+  }
+}
 function runLedger(root,action,input={},now=new Date(),departments,base,expenseReader,quoteSnapshot){
   requireValue(!['separatePlan','recurring','stopRecurring','resolve','plan','unplan','classify'].includes(action)||typeof expenseReader==='function','지출 원장을 확인하세요.');
   requireValue(actions.has(action)&&input&&typeof input==='object','요청을 확인해 주세요.');
@@ -199,6 +219,7 @@ function runLedger(root,action,input={},now=new Date(),departments,base,expenseR
       prepareManagement(db);
       attachManagement(db,result,matching,active,expenseReader,receivables,action,input);
     }
+    flagUnbilledContracts(active,result,links);
     db.exec('COMMIT');
     if(action==='export'){
       requireValue(!prefs.scan.errors.length,'점검에서 보류한 파일이 있습니다. 먼저 오류를 확인해 주세요.');
