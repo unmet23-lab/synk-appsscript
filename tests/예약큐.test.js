@@ -584,7 +584,10 @@ test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡, 12-03 네�
   assert.equal(lab.length, 40); // 12-09 휴면 LAB 유튜브 3곳(뉴질랜드·호주·캐나다)을 SYNK 엔터테인먼트 IP 공식 채널(PULSE)로 전환. 11-19 쉬던 yuhobuilds 틱톡을 LAB 캄보디아 틱톡(lab-kh-tiktok)으로 바꿨고, 12-03 5개국 보강으로 네팔 · 우즈베키스탄 유튜브(77yuhbs 브랜드 채널)를 열고 베트남 인스타(@synklab.vn) 가입을 확인했다
   // 12-03 유호님 확정 — 중복 제재 · 반응 부진 23곳은 매일 판에서 뺐다(계정은 원장에 둔다). 매일 판 LAB은 17곳에 새 유튜브 둘과 베트남 인스타를 더해 20곳
   // (베트남 인스타는 12-03 낮에 줄에만 들고 dailyFrom 「미정」이었다가, 그날 저녁 프로필 세팅과 작업실 Meta 연결을 확인해 3일 워밍업 뒤 12-06에 연다)
-  assert.equal(lab.filter(([, a]) => a.dailyLine).length, 20, '매일 판 LAB 계정 수');
+  // 12-17부터 판본 쉬기(tools/판본쉬기.js — 28일 8편 이상 · 조회 가운데값 10회 미만 · 최고 200회 미만)가 쉬게 하고 되살리는 계정은 도구의 표식으로 센다
+  // (12-17 멕시코 유튜브 · 네팔 페이스북 둘 — 되살리거나 더 쉬게 해도 이 시험을 손으로 고치지 않게)
+  const 판본쉼 = lab.filter(([, a]) => String(a.dailyBlocked || '').includes('판본 쉼(tools/판본쉬기.js')).length;
+  assert.equal(lab.filter(([, a]) => a.dailyLine).length, 20 - 판본쉼, '매일 판 LAB 계정 수(20곳에서 판본 쉬기만큼 뺌)');
   assert.equal(real['lab-vn-instagram'].dailyFrom, '2026-12-06', '베트남 인스타는 12-06 현지 13:00 이야기 칸부터');
   // 12-03 보강 세 계정은 모두 작업실(공식 API) 경로로 건다 — 네팔 · 우즈베키스탄 유튜브는 YouTube 직접, 베트남 인스타는 Meta 직접
   for (const id of ['lab-np-youtube', 'lab-uz-youtube', 'lab-vn-instagram']) {
@@ -594,7 +597,7 @@ test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡, 12-03 네�
     assert.equal(real[id].postRouteVerified, firstVerified[id] ?? '첫판', `${id}: 첫 판 확인 상태`);
     assert.ok(real[id].workspaceChannelId, `${id}: 작업실 채널 ID`);
   }
-  assert.equal(lab.filter(([, a]) => a.dailyOff).length, 20, '발행 중단 LAB 계정 수');
+  assert.equal(lab.filter(([, a]) => a.dailyOff).length, 20 + 판본쉼, '발행 중단 LAB 계정 수(12-03 20곳 · 판본 쉬기)');
   for (const [key, a] of lab) {
     // 중단한 계정은 줄을 지우고 옛 줄을 previousDailyLine에 남기며, 남은 미예약 판이 걸리지 않게 dailyBlocked도 함께 적는다
     if (a.dailyOff) {

@@ -431,7 +431,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-17 판본 쉼(tools/판본쉬기.js · 유호님 12-14 지시) — 28일 12편 · 조회 가운데값 1회 · 최고 19회(기준: 8편 이상이고 가운데값 10회 미만이고 최고 200회 미만). 되살리기: node tools/판본쉬기.js --되살리기 lab-mx-youtube",
+      "dailyBlocked": "2026-12-17 판본 쉼(tools/판본쉬기.js · 유호님 12-14 지시) — 28일 12편 · 조회 가운데값 1회 · 최고 19회(기준: 8편 이상이고 가운데값 10회 미만이고 최고 200회 미만). 되살리기: node tools/판본쉬기.js --되살리기 lab-mx-youtube",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -917,7 +919,9 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-17 판본 쉼(tools/판본쉬기.js · 유호님 12-14 지시) — 28일 17편 · 조회 가운데값 3회 · 최고 6회(기준: 8편 이상이고 가운데값 10회 미만이고 최고 200회 미만). 되살리기: node tools/판본쉬기.js --되살리기 lab-np-facebook",
+      "dailyBlocked": "2026-12-17 판본 쉼(tools/판본쉬기.js · 유호님 12-14 지시) — 28일 17편 · 조회 가운데값 3회 · 최고 6회(기준: 8편 이상이고 가운데값 10회 미만이고 최고 200회 미만). 되살리기: node tools/판본쉬기.js --되살리기 lab-np-facebook",
       "dailyFrom": "2026-11-17",
       "dailyFormatsFrom": {
         "노래": "미정"
