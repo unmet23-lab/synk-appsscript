@@ -249,8 +249,8 @@ test('overview enforces admin access, works in company-only mode, and merges cen
   assert.equal(localOnly.data.local.staff.synkLinked, 1);
   // Interest display labels mapped to finalized brand names
   const labels = localOnly.data.local.preregistrations.byInterest.map(r => r.label);
-  assert.ok(labels.includes('미리 서울'));
-  assert.ok(labels.includes('나의 서울 드라마'));
+  assert.ok(labels.includes('SYNK HANGUL 365'));
+  assert.ok(labels.includes('SYNK LEVEL'));
   assert.ok(labels.includes('SYNK SOLIO'));
   // Deduplicated unique email count across products (1 email registered for both app-reserve and ai-manual-season1 = 1)
   assert.equal(localOnly.data.local.preregistrations.totalUniqueEmails, 1);
@@ -561,7 +561,7 @@ test('admin-hub screen renders all 5 tabs, 30-day SVG chart, XSS-safe drawer, in
     staff: { total: 5, active: 4, inactive: 1, admins: 1, synkLinked: 3, pendingInvites: 1 },
     pulse: { total: 4, activeProjects: 3, active: 2, expired: 1, closed: 1 },
     books: { total: 6, paid: 4, reserved: 1, pending: 1, refunded: 0, revenueByCurrency: { KRW: 120000, USD: 0, MNT: 0 } },
-    preregistrations: { totalUniqueEmails: 30, byInterest: [{ key: 'mongle', label: '미리 서울', uniqueEmails: 15, records: 16 }], aiManualSeason1: { uniqueEmails: 10, records: 10 }, products: [] },
+    preregistrations: { totalUniqueEmails: 30, byInterest: [{ key: 'mongle', label: 'SYNK HANGUL 365', uniqueEmails: 15, records: 16 }], aiManualSeason1: { uniqueEmails: 10, records: 10 }, products: [] },
   };
   vm.runInContext(`adminHub.overview.data = ${JSON.stringify({ central: summary, local, centralStatus: 'ok', synkConnected: true })};`, ctx);
 
@@ -577,8 +577,8 @@ test('admin-hub screen renders all 5 tabs, 30-day SVG chart, XSS-safe drawer, in
   assert.match(overviewHtml, /운영 · 감사/);
   assert.match(overviewHtml, /<svg[^>]+hub-chart-svg/);
   assert.match(overviewHtml, /<svg[^>]+hub-bar-svg/);
-  assert.match(overviewHtml, /나의 서울 드라마/);
-  assert.match(overviewHtml, /미리 서울/);
+  assert.match(overviewHtml, /SYNK LEVEL/);
+  assert.match(overviewHtml, /SYNK HANGUL 365/);
 
   // 2. Members section + XSS-safe detail drawer
   const xssDetail = {

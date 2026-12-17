@@ -134,7 +134,7 @@ try{
   const grantForm=page.locator('#overlay .grants-confirm');
   check('the town trial is not offered',!(await grantForm.locator('select[name="choice"] option').allInnerTexts()).some(text=>text.includes('마을 체험')));
   check('the old teacher app permission is not offered for granting',!(await grantForm.locator('select[name="choice"] option').allInnerTexts()).some(text=>text.includes('교사 앱')));
-  await grantForm.locator('select[name="choice"]').selectOption({label:'나의 서울 드라마 베타 (연습 더하기)'});
+  await grantForm.locator('select[name="choice"]').selectOption({label:'SYNK LEVEL 베타 (연습 더하기)'});
   await grantForm.locator('input[name="validUntil"]').fill('');
   await page.locator('#overlay [data-grants-submit]').click();
   await page.locator('#overlay .grants-error').waitFor();
@@ -145,7 +145,7 @@ try{
   await page.locator('#overlay .modal').waitFor({state:'detached'});
   const granted=central.writes.filter(row=>row.op==='entitlement.grant');
   check('the grant reached the central function once with the chosen expiry',granted.length===1&&granted[0].product==='world'&&granted[0].capability==='practice.plus'&&granted[0].validUntil===until+'T14:59:59.000Z');
-  await admin.locator('[data-grants-ents] tbody tr', {hasText:'나의 서울 드라마 베타 (연습 더하기)'}).nth(1).waitFor();
+  await admin.locator('[data-grants-ents] tbody tr', {hasText:'SYNK LEVEL 베타 (연습 더하기)'}).nth(1).waitFor();
   // 옛 교사 앱 권한은 새로 줄 수 없지만, 남아 있는 줄은 거둘 수 있다(2026-12-16).
   await admin.locator('[data-grants-ents] tbody tr',{hasText:'서재에서 교사 앱 열기'}).locator('[data-grants-action="ent-revoke"]').click();
   await page.locator('#overlay .grants-confirm').waitFor();

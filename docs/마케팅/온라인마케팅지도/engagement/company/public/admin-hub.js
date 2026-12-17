@@ -19,8 +19,8 @@ const HUB_INVITE_TABS = [
 // 오프라인 학원의 「SYNK LAB 반 초대」 칸, 반 · 재학생 수, 회원의 SYNK LAB 반 줄은 2026-12-16에 학원과 함께 걷어 냈다.
 
 const HUB_SERVICES = {
-  world: { label: '나의 서울 드라마', short: '나의 서울 드라마', prefix: 'WRLD' },
-  mongle: { label: '미리 서울', short: '미리 서울', prefix: 'MNGL' },
+  world: { label: 'SYNK LEVEL', short: 'SYNK LEVEL', prefix: 'WRLD' },
+  mongle: { label: 'SYNK HANGUL 365', short: 'SYNK HANGUL 365', prefix: 'MNGL' },
   solio: { label: 'SYNK SOLIO', short: 'SYNK SOLIO', prefix: 'SLIO' },
   path: { label: 'SYNK PATH', short: 'SYNK PATH', prefix: 'PATH' },
 };
@@ -134,8 +134,8 @@ function hubFormatMoney(amount, currency = 'KRW') {
 function hubCapLabel(cap) {
   const map = {
     'solio.beta': 'SYNK SOLIO 베타', 'solio.vip': 'SYNK SOLIO VIP',
-    'practice.plus': '나의 서울 드라마 연습 더하기', 'world.vip': '나의 서울 드라마 VIP',
-    'mongle.beta': '미리 서울 베타', 'mongle.vip': '미리 서울 VIP',
+    'practice.plus': 'SYNK LEVEL 연습 더하기', 'world.vip': 'SYNK LEVEL VIP',
+    'mongle.beta': 'SYNK HANGUL 365 베타', 'mongle.vip': 'SYNK HANGUL 365 VIP',
     'path.beta': 'SYNK PATH 베타', 'path.vip': 'SYNK PATH VIP',
     'library.world': '서재 WORLD', 'library.messenger': '서재 메신저', 'library.teacher': '서재 교사',
     'library.path': '서재 PATH', 'library.pulse': '서재 PULSE', 'library.care': '서재 케어', 'library.fortune': '서재 운세',
@@ -597,13 +597,13 @@ function hubOverviewMarkup() {
 
   const serviceTiles = [
     {
-      key: 'world', title: '나의 서울 드라마',
+      key: 'world', title: 'SYNK LEVEL',
       primary: central ? `${number(central.services.world.users)}명` : '—',
       sub: central ? `활성 이용권 ${number(central.services.world.activeEntitlements)}명 · 사전예약 ${number(interestCountOf('world'))}명` : `사전예약 ${number(interestCountOf('world'))}명`,
       action: 'drill-service', param: 'world',
     },
     {
-      key: 'mongle', title: '미리 서울',
+      key: 'mongle', title: 'SYNK HANGUL 365',
       primary: central ? `${number(central.services.mongle.users)}명` : '—',
       sub: central ? `베타 · VIP ${number(central.services.mongle.activeEntitlements)}명 · 사전예약 ${number(interestCountOf('mongle'))}명` : `사전예약 ${number(interestCountOf('mongle'))}명`,
       action: 'drill-service', param: 'mongle',
@@ -819,8 +819,8 @@ function hubMembersMarkup() {
       <input type="search" name="q" value="${escape(m.q)}" aria-label="회원 검색" placeholder="이름, 이메일 또는 SYNK ID로 검색" maxlength="160" autocomplete="off">
       <select name="service" aria-label="서비스 선택">
         <option value="all" ${m.service === 'all' ? 'selected' : ''}>전체 서비스</option>
-        <option value="world" ${m.service === 'world' ? 'selected' : ''}>나의 서울 드라마</option>
-        <option value="mongle" ${m.service === 'mongle' ? 'selected' : ''}>미리 서울</option>
+        <option value="world" ${m.service === 'world' ? 'selected' : ''}>SYNK LEVEL</option>
+        <option value="mongle" ${m.service === 'mongle' ? 'selected' : ''}>SYNK HANGUL 365</option>
         <option value="solio" ${m.service === 'solio' ? 'selected' : ''}>SYNK SOLIO</option>
         <option value="path" ${m.service === 'path' ? 'selected' : ''}>SYNK PATH</option>
       </select>
@@ -902,8 +902,8 @@ function hubMemberDrawerMarkup() {
       <section class="hub-drawer-sec">
         <h3>서비스 이용 현황</h3>
         <ul class="hub-mini-list">
-          <li><span>나의 서울 드라마</span><strong>${svcs.world?.active ? `이용 중 (플레이 ${number(svcs.world.runs || 0)}회${svcs.world.townEntered ? ' · 마을 입장' : ''})` : '미이용'}</strong></li>
-          <li><span>미리 서울</span><strong>${svcs.mongle?.active ? `이용 중 (학습 기록 ${number(svcs.mongle.learningEvents || 0)}건)` : '미이용'}</strong></li>
+          <li><span>SYNK LEVEL</span><strong>${svcs.world?.active ? `이용 중 (플레이 ${number(svcs.world.runs || 0)}회${svcs.world.townEntered ? ' · 마을 입장' : ''})` : '미이용'}</strong></li>
+          <li><span>SYNK HANGUL 365</span><strong>${svcs.mongle?.active ? `이용 중 (학습 기록 ${number(svcs.mongle.learningEvents || 0)}건)` : '미이용'}</strong></li>
           <li><span>SYNK SOLIO</span><strong>${svcs.solio?.active ? `이용 중 (글 ${number(svcs.solio.posts || 0)} · 댓글 ${number(svcs.solio.comments || 0)})` : '미이용'}</strong></li>
           <li><span>SYNK PATH</span><strong>${svcs.path?.active ? `이용 중 (${escape((svcs.path.resources || []).join(', ') || '권한 보유')})` : '미이용'}</strong></li>
         </ul>
@@ -1000,8 +1000,8 @@ function hubAccessCodesTabMarkup() {
         <select class="hub-inline-select" data-hub-code-service aria-label="대상 서비스 필터">
           <option value="all" ${c.service === 'all' ? 'selected' : ''}>전체 서비스</option>
           <option value="solio" ${c.service === 'solio' ? 'selected' : ''}>SYNK SOLIO</option>
-          <option value="world" ${c.service === 'world' ? 'selected' : ''}>나의 서울 드라마</option>
-          <option value="mongle" ${c.service === 'mongle' ? 'selected' : ''}>미리 서울</option>
+          <option value="world" ${c.service === 'world' ? 'selected' : ''}>SYNK LEVEL</option>
+          <option value="mongle" ${c.service === 'mongle' ? 'selected' : ''}>SYNK HANGUL 365</option>
           <option value="path" ${c.service === 'path' ? 'selected' : ''}>SYNK PATH</option>
         </select>
       </div>
@@ -1178,8 +1178,8 @@ function hubOpenIssueCodeModal(pending = null) {
       <label class="hub-field"><span>대상 서비스</span>
         <select name="service" required>
           <option value="solio" ${pending?.service === 'solio' ? 'selected' : ''}>SYNK SOLIO</option>
-          <option value="world" ${pending?.service === 'world' ? 'selected' : ''}>나의 서울 드라마</option>
-          <option value="mongle" ${pending?.service === 'mongle' ? 'selected' : ''}>미리 서울</option>
+          <option value="world" ${pending?.service === 'world' ? 'selected' : ''}>SYNK LEVEL</option>
+          <option value="mongle" ${pending?.service === 'mongle' ? 'selected' : ''}>SYNK HANGUL 365</option>
           <option value="path" ${pending?.service === 'path' ? 'selected' : ''}>SYNK PATH</option>
         </select>
       </label>
@@ -1202,7 +1202,7 @@ function hubOpenIssueCodeModal(pending = null) {
       </div>
       <label class="hub-field"><span>부여 이용권 기간 (일)</span>
         <input type="number" name="grantDays" min="1" max="365" value="${pending?.grantDays ?? ''}" placeholder="비워 두면 기한 없음">
-        <small>비워 두면 기한 없이 부여됩니다. 나의 서울 드라마 베타(연습 더하기)는 1~180일 안에서 지정해야 합니다.</small>
+        <small>비워 두면 기한 없이 부여됩니다. SYNK LEVEL 베타(연습 더하기)는 1~180일 안에서 지정해야 합니다.</small>
       </label>
       <div class="hub-modal-error" data-hub-modal-error hidden></div>
       <div class="hub-modal-actions">

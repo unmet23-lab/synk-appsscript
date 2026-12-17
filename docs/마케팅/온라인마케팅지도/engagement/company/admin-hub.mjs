@@ -124,7 +124,7 @@ export function parseAccessCodeRequest(input) {
     }
     const maxGrant = (service === 'world' && tier === 'beta') ? 180 : 365;
     if (service === 'world' && tier === 'beta' && grantDays === null) {
-      throw hubError(400, 'INVALID_ACCESS_CODE_REQUEST', { message: '나의 서울 드라마 베타(연습 더하기)는 1~180일 안에서 부여 기간을 지정해야 합니다.' });
+      throw hubError(400, 'INVALID_ACCESS_CODE_REQUEST', { message: 'SYNK LEVEL 베타(연습 더하기)는 1~180일 안에서 부여 기간을 지정해야 합니다.' });
     }
     if (grantDays !== null && !isInt(grantDays, 1, maxGrant)) {
       throw hubError(400, 'INVALID_ACCESS_CODE_REQUEST', { message: `부여 이용권 기간은 1~${maxGrant}일 사이로 입력해 주세요.` });
@@ -399,8 +399,8 @@ export function readAccessCodeResponse(op, status, data) {
 }
 
 const INTEREST_DISPLAY_MAP = Object.freeze({
-  '몽글 앱': { key: 'mongle', label: '미리 서울' },
-  'SYNK WORLD': { key: 'world', label: '나의 서울 드라마' },
+  '몽글 앱': { key: 'mongle', label: 'SYNK HANGUL 365' },
+  'SYNK WORLD': { key: 'world', label: 'SYNK LEVEL' },
   '솔리오': { key: 'solio', label: 'SYNK SOLIO' },
 });
 const APP_RESERVE_INTEREST_RE = /^(?:\(안 고름\)|(?:몽글 앱|SYNK WORLD|솔리오|한국어|유학|취업)(?: · (?:몽글 앱|SYNK WORLD|솔리오|한국어|유학|취업))*)$/;

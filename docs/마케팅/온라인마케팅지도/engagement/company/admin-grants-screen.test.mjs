@@ -8,7 +8,7 @@ import {readFileSync} from 'node:fs';
 // 응답 칸 이름은 중앙 synk-account(SYNK-talk lib/synk-account-admin-grants.js 31a8e8f5)와 같다.
 const synkUserId='22222222-2222-4222-8222-222222222222';
 const person={id:synkUserId,name:'합성 회원',loginId:'member@example.test',createdAt:'2026-10-01T00:00:00.000Z',status:'active'};
-const choices=[{product:'platform',capability:'library.messenger',label:'서재에서 메신저 열기',expiry:'optional',maxMonths:null},{product:'world',capability:'practice.plus',label:'나의 서울 드라마 베타 (연습 더하기)',expiry:'required',maxMonths:6}];
+const choices=[{product:'platform',capability:'library.messenger',label:'서재에서 메신저 열기',expiry:'optional',maxMonths:null},{product:'world',capability:'practice.plus',label:'SYNK LEVEL 베타 (연습 더하기)',expiry:'required',maxMonths:6}];
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const refused=(code,status,extra={})=>Object.assign(new Error(code),{status,code,...extra});
 const entRow=(capability,extra={})=>({product:'platform',capability,source:'workspace-admin',validFrom:null,validUntil:null,revokedAt:null,active:true,editable:true,...extra});
