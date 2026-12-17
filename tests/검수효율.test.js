@@ -130,6 +130,66 @@ test('설계 관문: 이름이 달라도 같은 파일이 72시간 안에 3회�
   assert.equal(api.설계관문찾기(뿌리, ['src/k.js']).length, 1, '줄 번호·낱말이 붙어도 같은 파일이다');
 });
 
+test('설계 관문: 지적 위치에 파일 이름(또는 뒤쪽 폴더와 이름)만 적혀도 그 회차 파일 목록에서 한 파일만 가리키면 그 파일의 회차로 센다', async t => {
+  // 12-17 PULSE 납품 사슬: GPT가 위치를 「pulse-requests.mjs:95-99」처럼 이름만 적어, 같은 파일이 세 회차 연달아 P1을 내고도 관문이 서지 않았다
+  const api = await tool(), 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-review-gate-name-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true, maxRetries: 5 }));
+  let 때 = Date.now() - 10 * 3_600_000;   // 부르는 차례대로 1분씩 뒤 — 같은 시각에 만든 회차의 앞뒤가 흔들리지 않게
+  const 회차 = (이름, 위치, 파일들) => {
+    const d = path.join(뿌리, 이름); fs.mkdirSync(d, { recursive: true }); 때 += 60_000;
+    fs.writeFileSync(path.join(d, '묶음.json'), JSON.stringify({ 이름, 만든때: new Date(때).toISOString(), 파일: 파일들.map(경로 => ({ 경로 })) }));
+    fs.writeFileSync(path.join(d, '지적표.json'), JSON.stringify({ 이름, 지적: [{ 등급: 'P1', 위치, 처리: '반영' }] }));
+    fs.writeFileSync(path.join(d, 'GPT-A.json'), '{}');
+  };
+  const 요청 = 'docs/engagement/company/pulse-requests.mjs', 메일 = 'docs/engagement/company/pulse-mail.mjs';
+  회차('p1', 'pulse-requests.mjs:91-92,881', [요청, 메일]);
+  회차('p2', '「pulse-requests.mjs」:94-97 / pulse-mail.mjs:442', [요청, 메일]);
+  assert.deepEqual(api.설계관문찾기(뿌리, [요청]), [], '두 회차로는 아직 멈추지 않는다');
+  회차('p3', '고친 곳이 pulse-requests.mjs.', [요청]);
+  assert.deepEqual(api.설계관문찾기(뿌리, [요청, 메일]), [{ 경로: 요청, 단계: '설계', 회차들: ['p1', 'p2', 'p3'] }], '이름만 적은 지적 세 회차로 멈춘다');
+  // 뒤쪽 폴더와 이름만 적어도 같다 — 그 끝부분이 회차에서 한 파일로 갈리면 센다
+  const 화면 = 'docs/engagement/company/public/pulse-app/views.mjs', 영상 = 'docs/engagement/company/public/pulse-app/film-views.mjs';
+  for (const [이름, 위치] of [['v1', 'public/pulse-app/views.mjs:772'], ['v2', 'pulse-app/room-view.mjs:19 / pulse-app/views.mjs:582'], ['v3', 'views.mjs:660, film-views.mjs:66']]) 회차(이름, 위치, [화면, 영상]);
+  assert.deepEqual(api.설계관문찾기(뿌리, [화면]), [{ 경로: 화면, 단계: '설계', 회차들: ['v1', 'v2', 'v3'] }]);
+
+  // 같은 이름이 그 회차에 둘이면 이름만으로는 세지 않는다 — 어느 쪽인지 모른다
+  const 갑 = 'src/a/index.js', 을 = 'src/b/index.js';
+  for (const 이름 of ['i1', 'i2', 'i3']) 회차(이름, 'index.js:3', [갑, 을]);
+  assert.deepEqual(api.설계관문찾기(뿌리, [갑, 을]), [], '같은 이름이 둘이면 이름만으로는 세지 않는다');
+  // 뒤쪽 폴더까지 적어 하나로 갈리면 그 파일만 센다
+  const 병 = 'lib/x/util.js', 정 = 'lib/y/util.js';
+  for (const 이름 of ['u1', 'u2', 'u3']) 회차(이름, 'x/util.js:3', [병, 정]);
+  assert.deepEqual(api.설계관문찾기(뿌리, [병, 정]), [{ 경로: 병, 단계: '설계', 회차들: ['u1', 'u2', 'u3'] }]);
+  // 이름에 공백이 든 다른 파일도 같은 이름으로 본다(GPT 검수 12-17): 「src/q/견적 요청.js:12」는 공백 뒤 「요청.js」가 경계지만 src/q/요청.js의 지적이 아니다
+  const 짧은 = 'src/q/요청.js', 긴 = 'src/q/견적 요청.js';
+  for (const 이름 of ['s1', 's2', 's3']) 회차(이름, `${긴}:12`, [짧은, 긴]);
+  assert.deepEqual(api.설계관문찾기(뿌리, [짧은, 긴]), [{ 경로: 긴, 단계: '설계', 회차들: ['s1', 's2', 's3'] }]);
+  // 공백이 든 긴 이름만 적어도 그 파일 하나로 갈리고, 짧은 이름만 적으면 어느 쪽인지 몰라 세지 않는다
+  for (const 이름 of ['t1', 't2', 't3']) 회차(이름, '견적 요청.js:12', ['src/t/요청.js', 'src/t/견적 요청.js']);
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/t/요청.js', 'src/t/견적 요청.js']), [{ 경로: 'src/t/견적 요청.js', 단계: '설계', 회차들: ['t1', 't2', 't3'] }]);
+  for (const 이름 of ['o1', 'o2', 'o3']) 회차(이름, '요청.js:3', ['src/o/요청.js', 'src/o/견적 요청.js']);
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/o/요청.js', 'src/o/견적 요청.js']), []);
+  // 하나로 갈리는지는 회차마다 본다 — 가장 앞 회차에 같은 이름이 둘이면 그 회차는 세지 않아 두 회차에서 끊긴다
+  const 무 = 'app/m/main.js', 기 = 'app/n/main.js';
+  회차('w1', 'main.js:1', [무, 기]); 회차('w2', 'main.js:2', [무]); 회차('w3', 'main.js:3', [무]);
+  assert.deepEqual(api.설계관문찾기(뿌리, [무]), []);
+
+  // 지금의 보호는 이름만 맞출 때도 그대로다: 앞에 다른 경로가 붙거나(backup/ · 어느 PC에서나 역슬래시도), 낱말이 이어지거나(old-), 꼬리가 이어지면(.map) 이 파일이 아니다.
+  // 막는 위치를 가장 최근 회차에 둔다 — 그 회차를 세지 않아야 줄이 바로 끊긴다(셌다면 세 회차로 멈춘다)
+  const 막음 = ['backup/view.mjs:1', 'view.mjs.map:1', 'backup/c/view.mjs:2', 'old-view.mjs:1', 'src/c/view.mjs.map:1', 'backup/src/c/view.mjs:1', 'other/src/c/view.mjs:4', 'backup\\view.mjs:1'];
+  막음.forEach((위치, i) => {
+    const 경로 = `src/c${i}/view.mjs`, 바꿈 = 위치.replace('/c/', `/c${i}/`);
+    회차(`c${i}-1`, 'view.mjs:1', [경로]); 회차(`c${i}-2`, `c${i}/view.mjs:2`, [경로]); 회차(`c${i}-3`, 바꿈, [경로]);
+    assert.deepEqual(api.설계관문찾기(뿌리, [경로]), [], `${바꿈}은 ${경로}의 지적이 아니다`);
+  });
+  // 같은 꼴에서 막는 위치만 이름으로 바꾸면 세 회차로 멈춘다 — 위 판정이 위치 때문임을 보인다
+  회차('d1', 'view.mjs:1', ['src/d/view.mjs']); 회차('d2', 'd/view.mjs:2', ['src/d/view.mjs']); 회차('d3', 'view.mjs.', ['src/d/view.mjs']);
+  assert.equal(api.설계관문찾기(뿌리, ['src/d/view.mjs']).length, 1);
+  // 경로가 빠진 옛 파일 항목이 섞여도 관문이 터지지 않고 나머지로 가린다
+  for (const 이름 of ['e1', 'e2', 'e3']) 회차(이름, 'view.mjs:1', ['src/e/view.mjs', undefined]);
+  assert.deepEqual(api.설계관문찾기(뿌리, ['src/e/view.mjs']), [{ 경로: 'src/e/view.mjs', 단계: '설계', 회차들: ['e1', 'e2', 'e3'] }]);
+});
+
 test('설계 관문 둘째 멈춤: 설계 검토 기록 하나는 3회차만 열고, 그 뒤에도 연달아 P0·P1이면 설계 검토로는 더 열리지 않고 유호님 이어감 기록이 한 번만 연다', async t => {
   const api = await tool(), r = 임시저장소(t, { 'src/p.js': 'a=1\n', 'src/q.js': 'q=1\n', 'src/o.js': 'o=1\n', 'src/y.js': 'y=1\n' }), 뿌리 = path.join(r.뿌리, '묶음들');
   const 살아있음 = [{ 등급: 'P1', 위치: 'src/p.js:3', 처리: '반영' }];

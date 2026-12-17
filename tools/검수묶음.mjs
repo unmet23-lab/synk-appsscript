@@ -927,14 +927,35 @@ function 항목만들기(자료, 설정, 폴더, 앞판) {
 // 한 파일이 11회차에 P0·P1 20건을 낸 적이 있다. 창이 없으면 몇 주 떨어진 다른 일까지 이어진 것으로 센다.
 export const 설계관문 = { 회차: 3, 창시간: 72 };
 const 검수받은회차 = (폴더, 표) => Boolean(표.페이블) || fs.readdirSync(폴더).some(n => /^(?:아르곤|GPT|Claude|Fable)-[A-Z0-9]+\.json$/.test(n) || /^Fable-답-/.test(n));
-/** 지적 위치 글에 그 파일 경로가 온전히 있는가 — backup/src/a.js도 src/a.js.map도 src/a.js가 아니다. 문장 끝 마침표(「src/a.js.」)는 경계로 본다. */
-function 위치맞나(위치, 경로) {
-  const s = 슬래시(String(위치 || '')), 이어짐 = c => Boolean(c) && /[\p{L}\p{N}_/-]/u.test(c);
-  for (let i = s.indexOf(경로); i >= 0; i = s.indexOf(경로, i + 1)) {
-    const 앞 = s[i - 1], 뒤 = s[i + 경로.length];
-    if (이어짐(앞) || 앞 === '.') continue;
-    if (이어짐(뒤) || (뒤 === '.' && 이어짐(s[i + 경로.length + 1]))) continue;
-    return true;
+/** 지적 위치 글이 그 파일을 가리키는가. 저장소 기준 경로가 경계에 맞게 온전히 있으면 그 파일이다 — backup/src/a.js도 src/a.js.map도 src/a.js가 아니다.
+ *  문장 끝 마침표(「src/a.js.」)는 경계로 본다. 경로가 온전히 없어도 끝부분(파일 이름, 또는 뒤쪽 폴더와 파일 이름)이 같은 경계로 있고, 그 끝부분이
+ *  그 회차 파일 목록에서 이 파일 하나만 가리키면 이 파일이다 — 검수자는 위치를 「pulse-requests.mjs:95-99」처럼 이름만 적는 일이 잦아, 12-17 PULSE 납품
+ *  사슬은 같은 파일이 세 회차 연달아 P1을 내고도 관문을 지났다. 끝부분 앞에 다른 경로가 붙으면(「backup/a.js」) 경계가 아니라 맞지 않고,
+ *  같은 끝부분이 그 회차에 둘 이상이면(a/index.js · b/index.js의 「index.js」, 요청.js · 견적 요청.js의 「요청.js」) 세지 않는다. */
+function 위치맞나(위치, 경로, 파일들 = []) {
+  // 역슬래시는 어느 PC에서나 「/」로 본다 — 슬래시()는 그 PC의 구분자만 바꿔 리눅스에서는 「backup\a.js」의 a.js가 경계로 보인다
+  const s = String(위치 || '').replace(/\\/g, '/'), 이어짐 = c => Boolean(c) && /[\p{L}\p{N}_/-]/u.test(c);
+  const 있나 = 글 => {
+    if (!글) return false;   // 빈 글은 indexOf가 글 끝에서 멈추지 않는다
+    for (let i = s.indexOf(글); i >= 0; i = s.indexOf(글, i + 1)) {
+      const 앞 = s[i - 1], 뒤 = s[i + 글.length];
+      if (이어짐(앞) || 앞 === '.') continue;
+      if (이어짐(뒤) || (뒤 === '.' && 이어짐(s[i + 글.length + 1]))) continue;
+      return true;
+    }
+    return false;
+  };
+  if (있나(경로)) return true;
+  // 목록의 파일도 위치 글과 같은 경계로 본다 — 「src/견적 요청.js」는 공백 뒤가 경계라 「요청.js」를 가리키는 파일이기도 하다(GPT 검수 12-17)
+  const 앞경계 = c => c === undefined || c === '/' || !(이어짐(c) || c === '.');
+  const 마디 = 경로.split('/');
+  for (let k = 1; k < 마디.length; k++) {
+    const 끝 = 마디.slice(k).join('/');
+    if (!있나(끝)) continue;
+    // 가장 긴 끝부분에서 판정한다 — 더 짧은 끝부분은 이 끝부분이 가리키는 파일을 모두 가리키니 하나로 갈릴 수 없다.
+    // 글이 아닌 값(경로가 빠진 옛 항목)은 건너뛴다 — 거기에 걸려 관문이 터지지 않게
+    const 가리킴 = [...파일들].filter(p => typeof p === 'string' && p.endsWith(끝) && 앞경계(p[p.length - 끝.length - 1]));
+    return 가리킴.length === 1 && 가리킴[0] === 경로;
   }
   return false;
 }
@@ -960,7 +981,7 @@ function 회차모으기(뿌리, { 지금, 창시간 }) {
   }
   return 회차들.sort((a, b) => b.때 - a.때);
 }
-const 지적살았나 = (g, 경로) => g.지적.some(x => 위치맞나(x.위치, 경로));
+const 지적살았나 = (g, 경로) => g.지적.some(x => 위치맞나(x.위치, 경로, g.파일));
 /** 설계 관문이 멈출 곳과 단계. 파일마다 가장 최근부터 연달아 P0·P1이 나온 회차의 줄을 본다.
  *  창은 그 파일의 가장 최근 회차부터 잰다(그 회차가 지금부터 창 안일 때만 줄을 세운다) — 지금부터 재면 유호님 답을 기다리는 동안 닻이 창 밖으로 밀려
  *  둘째 멈춤이 이어감 기록 없이 풀린다(설계 검토 12-01). 가장 최근 회차 뒤로 창만큼 조용하면 새로 시작한다.
