@@ -119,7 +119,7 @@ test('고른 값 정리: 모르는 값은 버리고, 다 고르기 전에는 결
 /* ── 실물 준비서 ── */
 
 test('실물 준비서: 경로마다 정해진 문서가 256개 조합 모두에서 결정적으로 나온다', () => {
-  const ALLOWED_PRICES = ['9.9', '29', '59', '149', '250'];
+  const ALLOWED_PRICES = ['9.9', '29', '59', '129', '250'];
   for (const pick of allPicks()) {
     const r = recommendLadder(pick);
     const d = buildDeliverable(r);

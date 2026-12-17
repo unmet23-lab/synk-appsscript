@@ -44,7 +44,7 @@ function expected(cat, place, budget) {
   return { main, alt, notices };
 }
 
-const PRICES = { photo: '9.9만원부터', s15: '29만원부터', d30: '59만원부터', p60: '149만원부터', corp: '250만원부터' };
+const PRICES = { photo: '9.9만원부터', s15: '29만원부터', d30: '59만원부터', p60: '129만원부터', corp: '250만원부터' };
 const DIRECTION_TEXT = {
   story: '공감 이야기로 남기는 구성(의뢰서 느낌: 뭉클하게)',
   hook: '첫 3초 시각 임팩트 중심 구성(의뢰서 느낌: 「와」 하게)',
@@ -116,7 +116,7 @@ test('고를 거리는 판의 네 갈래 · 네 올릴 곳 · 여섯 예산 · �
   assert.deepEqual(CATEGORIES.map((x) => x.label), ['제품 광고', '매장/공간', '앱/웹 서비스', '회사/브랜드 영상']);
   assert.deepEqual(PLACES.map((x) => x.label), ['숏폼 9:16', '가로 영상 16:9', '상세페이지/배너 사진', '여러 비율 함께']);
   assert.deepEqual(BUDGETS.map((x) => x.label + (x.sub ? `(${x.sub})` : '')),
-    ['9.9만원부터(사진)', '29만원부터(15초)', '59만원부터(30초+편집본)', '149만원부터(60초, 시리즈)', '250만원부터(기업 캠페인)', '아직 정하지 못했습니다']);
+    ['9.9만원부터(사진)', '29만원부터(15초)', '59만원부터(30초+편집본)', '129만원부터(60초, 시리즈)', '250만원부터(기업 캠페인)', '아직 정하지 못했습니다']);
   assert.deepEqual(FEELS.map((x) => x.label), ['이야기로 뭉클하게', '한눈에 시선 끌게', '웃으며 공유하게', '추천 구성을 원합니다']);
   assert.deepEqual(INDUSTRIES.map((x) => x.label), ['식품/건강기능식품', '화장품/뷰티', '생활/가전', '기타']);
   assert.equal(STORE_KEY, 'synk.studioFit.v1');
@@ -124,7 +124,7 @@ test('고를 거리는 판의 네 갈래 · 네 올릴 곳 · 여섯 예산 · �
   assert.equal(PRICE_NOTE, '예상 정가 범위이며 지금은 결제하지 않습니다. 최종 금액과 일정은 의뢰서 확인 뒤 담당자가 안내합니다.');
 });
 
-test('정가 「부터」 다섯 가지가 지금 판매가(15초 29만 · 30초 59만 · 60초 149만 · 기업 250만)와 같다', () => {
+test('정가 「부터」 다섯 가지가 지금 판매가(15초 29만 · 30초 59만 · 60초 129만 · 기업 250만)와 같다', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(PRODUCTS).map(([k, v]) => [k, v.price])), PRICES);
   assert.equal(PRODUCTS.photo.name, '제품 광고 사진 5장');
   assert.equal(PRODUCTS.s15.name, '15초 세로 광고');
@@ -421,7 +421,7 @@ test('공개 화면 소스에 런칭가 · 월 묶음 · 확정 약속 · 제작
   // 정가 숫자는 지금 판매가 다섯 가지 밖의 「만원」을 쓰지 않는다
   for (const f of ['app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'index.html']) {
     const text = fs.readFileSync(path.join(HERE, f), 'utf8');
-    for (const m of text.matchAll(/([\d.]+)\s*만\s*원?/g)) assert.ok(['9.9', '29', '59', '149', '250'].includes(m[1]), `${f}: ${m[0]}`);
+    for (const m of text.matchAll(/([\d.]+)\s*만\s*원?/g)) assert.ok(['9.9', '29', '59', '129', '250'].includes(m[1]), `${f}: ${m[0]}`);
     // 이전 가격에 줄을 긋거나 「→」로 할인처럼 보이는 표기를 쓰지 않는다(거래 이력이 없는 정가 비교 금지)
     assert.ok(!/만원[^\n]{0,6}(→|->)[^\n]{0,6}만원/.test(text) && !/<(s|del|strike)>/.test(text) && !/line-through/.test(text), `${f}: 할인 비교 표기`);
   }

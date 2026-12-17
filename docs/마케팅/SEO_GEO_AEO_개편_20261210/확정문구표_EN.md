@@ -130,7 +130,7 @@
 ### Quick Answer (`section.guide-sec.wh#answer`)
 - Label: `QUICK ANSWER`
 - H2: `Key facts at a glance`
-- Paragraph: `At SYNK PULSE Advertising Studio, fixed starting prices are KRW 99,000 for 5 product ad photos, KRW 290,000 for a 15-second vertical ad, KRW 590,000 for a 30-second ad with edits, KRW 1,490,000 for a 60-second brand film or 3-part series, and KRW 2,500,000 for a corporate film. Your product and logo are never redrawn by AI; we place your original files directly, and you approve the model, written storyboard, and cut-by-cut still images inside a dedicated PULSE room before video production starts.`
+- Paragraph: `At SYNK PULSE Advertising Studio, fixed starting prices are KRW 99,000 for 5 product ad photos, KRW 290,000 for a 15-second vertical ad, KRW 590,000 for a 30-second ad with edits, KRW 1,290,000 for a 60-second brand film or 3-part series, and KRW 2,500,000 for a corporate film. Your product and logo are never redrawn by AI; we place your original files directly, and you approve the model, written storyboard, and cut-by-cut still images inside a dedicated PULSE room before video production starts.`
 
 ### Section 1 (`section.guide-sec.of#s1`)
 - H2: `How much does AI model video ad production cost?`
@@ -140,7 +140,7 @@
   - Row 1: `5 product ad photos` | `From KRW 99,000` | `Five styled product shots for detail pages, online stores, and social feeds`
   - Row 2: `15s vertical ad` | `From KRW 290,000` | `9:16 short-form video built for Instagram Reels, YouTube Shorts, TikTok, and vertical ad feeds`
   - Row 3: `30s ad with edits` | `From KRW 590,000` | `30-second story-led hero cut paired with channel-ready alternate edits`
-  - Row 4: `60s brand film or 3-part series` | `From KRW 1,490,000` | `Product launches, brand storytelling films, or a 3-episode recurring campaign`
+  - Row 4: `60s brand film or 3-part series` | `From KRW 1,290,000` | `Product launches, brand storytelling films, or a 3-episode recurring campaign`
   - Row 5: `Corporate film` | `From KRW 2,500,000` | `Master film for corporate events, B2B proposals, and multilingual global campaigns`
 
 ### Section 2 (`section.guide-sec.wh#s2`)

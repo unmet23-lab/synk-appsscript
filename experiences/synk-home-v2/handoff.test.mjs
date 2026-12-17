@@ -445,7 +445,7 @@ test('Wave 4B JSON-LD 계약: 영문 3쪽과 허브 3쪽의 @id, 이름, 정가,
   assert.equal(svc.serviceType, 'AI Model Video & Brand Advertising');
   assert.deepEqual(svc.provider, { '@id': 'https://synk.im/#org' });
   assert.ok(svc.description);
-  assert.deepEqual(svc.offers.map((o) => [o.priceSpecification.minPrice, o.priceSpecification.priceCurrency]), [99000, 290000, 590000, 1490000, 2500000].map((p) => [p, 'KRW']));
+  assert.deepEqual(svc.offers.map((o) => [o.priceSpecification.minPrice, o.priceSpecification.priceCurrency]), [99000, 290000, 590000, 1290000, 2500000].map((p) => [p, 'KRW']));
   assert.equal(by('/en/studio/', 'FAQPage').length, 1);
   const [edu] = by('/en/ai/', 'EducationalOrganization');
   assert.equal(edu['@id'], 'https://synk.im/en/ai/#academy');

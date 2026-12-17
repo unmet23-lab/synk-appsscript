@@ -294,7 +294,7 @@ export const PRODUCTS = {
   photo: { name: '5 product ad photos', price: 'from KRW 99,000' },
   s15: { name: '15s vertical ad', price: 'from KRW 290,000' },
   d30: { name: '30s ad with edited cuts', price: 'from KRW 590,000' },
-  p60: { name: '60s brand film or 3-part series', price: 'from KRW 1,490,000' },
+  p60: { name: '60s brand film or 3-part series', price: 'from KRW 1,290,000' },
   corp: { name: 'Corporate campaign 30s to 60s with edited cuts', price: 'from KRW 2,500,000' },
 };
 
@@ -302,7 +302,7 @@ export const BUDGET_NOTES = {
   zero: 'Under KRW 150,000 (~$100) a month, we suggest running daily promotion with self-serve tools and delegating only one key piece.',
   mid: 'To start this month, begin with one 15s ad, check the response, then expand to 30s.',
   high: 'With a focused buildout budget, make one hero video with short edited cuts and split them across channels.',
-  undecided: 'Price guide: photos from KRW 99,000, 15s from KRW 290,000, 30s from KRW 590,000, brand films from KRW 1,490,000, corporate campaigns from KRW 2,500,000.',
+  undecided: 'Price guide: photos from KRW 99,000, 15s from KRW 290,000, 30s from KRW 590,000, brand films from KRW 1,290,000, corporate campaigns from KRW 2,500,000.',
 };
 
 export const MARKETING_MATERIALS = {

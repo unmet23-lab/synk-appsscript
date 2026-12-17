@@ -29,7 +29,7 @@ export const BUDGETS = [
   { id: 'b99', label: '9.9만원부터', sub: '사진' },
   { id: 'b29', label: '29만원부터', sub: '15초' },
   { id: 'b59', label: '59만원부터', sub: '30초+편집본' },
-  { id: 'b149', label: '149만원부터', sub: '60초, 시리즈' },
+  { id: 'b149', label: '129만원부터', sub: '60초, 시리즈' },
   { id: 'b250', label: '250만원부터', sub: '기업 캠페인' },
   { id: 'unknown', label: '아직 정하지 못했습니다', sub: '' },
 ];
@@ -48,7 +48,7 @@ export const PRODUCTS = {
   photo: { name: '제품 광고 사진 5장', price: '9.9만원부터', note: '제품 광고 전용' },
   s15: { name: '15초 세로 광고', price: '29만원부터', note: '' },
   d30: { name: '30초 광고와 편집본', price: '59만원부터', note: '' },
-  p60: { name: '브랜드 필름 60초 또는 시리즈 3편', price: '149만원부터', note: '' },
+  p60: { name: '브랜드 필름 60초 또는 시리즈 3편', price: '129만원부터', note: '' },
   corp: { name: '기업 캠페인 30~60초와 편집본', price: '250만원부터', note: '' },
 };
 

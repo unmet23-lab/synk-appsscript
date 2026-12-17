@@ -107,7 +107,7 @@ test('수정 경계선 · 모델 권리 분리 · 응답 시간이 화면 · 자
     assert.match(text,/비전속 가상 모델|여러 브랜드가 함께 쓰는 (?:비전속 )?가상 모델/,'공용 가상 모델 안내');
     assert.match(text,/(?:비전속 가상 모델|여러 브랜드가 함께 쓰는 (?:비전속 )?가상 모델)이라,? 온라인 광고\s*[·,]\s*SNS\s*[·,]\s*자사몰\s*[·,]\s*상세페이지에 상업적으로 쓰실 수 있습니다/,'상업 이용 범위');
     assert.match(text,/브랜드 (?:전속|전용) 모델을 별도 (?:전용 인물|맞춤 인물|브랜드 전용) 계약으로 만들어 드립니다/,'별도 브랜드 전용 계약 조건');
-    assert.deepEqual(kmong.packages.map(item=>item.price),[290000,590000,1490000]);assert.match(text,/기업 캠페인은 250만원부터/);
+    assert.deepEqual(kmong.packages.map(item=>item.price),[290000,590000,1290000]);assert.match(text,/기업 캠페인은 250만원부터/);
     assert.doesNotMatch(text,/https?:\/\/|synk\.im|할인|정가|취소선|→\s*\d/,'notToClaim: 외부 주소 · 취소선 정가 비교 없음');
     assert.doesNotMatch(text,/Seedance|Higgsfield|Kling|Sora|Veo|Claude|GPT|Gemini|Suno/i,'도구 이름 없음');
   }

@@ -146,7 +146,7 @@ async function verify(width, height, storageBlocked = false) {
     assert.deepEqual(await page.locator('.questions > .q').evaluateAll((els) => els.map((el) => el.className)), ['q is-next', 'q', 'q', 'q']);
     assert.equal(await page.locator('.q-next-cue').count(), 0, '남은 물음이 여럿이면 즉시 결과 안내 없음');
     // 03 예산 감각: 숫자와 단위를 나눠 숫자는 굵고 크게, 단위는 가볍고 옅게(칸 글은 원문 그대로)
-    assert.deepEqual(await page.locator('.g-budget .opt-label').allTextContents(), ['9.9만원부터', '29만원부터', '59만원부터', '149만원부터', '250만원부터', '아직 잘 모르겠어요']);
+    assert.deepEqual(await page.locator('.g-budget .opt-label').allTextContents(), ['9.9만원부터', '29만원부터', '59만원부터', '129만원부터', '250만원부터', '아직 잘 모르겠어요']);
     assert.deepEqual(await page.locator('.g-budget .opt-num').allTextContents(), ['9.9', '29', '59', '149', '250']);
     assert.deepEqual(await page.locator('.g-budget .opt-unit').allTextContents(), Array(5).fill('만원부터'));
     assert.deepEqual(await page.evaluate(() => ['.g-budget .opt-num', '.g-budget .opt-unit'].map((s) => { const c = getComputedStyle(document.querySelector(s)); return [c.fontSize, c.fontWeight, c.color]; })),

@@ -20,7 +20,7 @@ const DAY1=-4,PAY_DAY=DAY1+1,DUE_AT=PAY_DAY+21;
 // 접수 번호도 서버(pulse-requests requestNumber)처럼 접수한 날의 월일을 담는다. 예시 방은 첫째 날, 예시 의뢰서의 접수증은 오늘이다(12-03 화면 검수 F3).
 const demoNumber=offset=>`P-${isoDay(offset).slice(5).replace('-','')}-7F3A`;
 const DUE=isoDay(DUE_AT),DUE_SAY=(d=>`${d.getUTCMonth()+1}월 ${d.getUTCDate()}일`)(kstDay(DUE_AT)),DUE_LABEL=`${DUE_SAY} (${'일월화수목금토'[kstDay(DUE_AT).getUTCDay()]})`;
-export const DEMO_BRIEF=[['광고할 것','도담중공업 기업 홍보영상 · 브랜드 · 기업 전체'],['올릴 곳','유튜브 · 웹사이트'],['길이 · 구성','60초 · 브랜드 필름, 또는 같은 모델 시리즈 3편 · 149만원부터 · 21일 · 수정 3회'],['보는 사람','발전소와 플랜트에 들일 설비를 고르는 담당자'],['남길 것','우리가 만든 기계는 어디서든 잘 돌아가요'],['화면 글자','어디서든, 잘 돌아갑니다\n도담중공업'],['피할 말','경쟁사 이름, 무사고 보장, 부풀린 숫자'],['무엇으로','이야기로 여운을'],['모델','추천해 주세요'],['받고 싶은 날',DUE_LABEL],['최종 확인','의뢰하신 분']];
+export const DEMO_BRIEF=[['광고할 것','도담중공업 기업 홍보영상 · 브랜드 · 기업 전체'],['올릴 곳','유튜브 · 웹사이트'],['길이 · 구성','60초 · 브랜드 필름, 또는 같은 모델 시리즈 3편 · 129만원부터 · 21일 · 수정 3회'],['보는 사람','발전소와 플랜트에 들일 설비를 고르는 담당자'],['남길 것','우리가 만든 기계는 어디서든 잘 돌아가요'],['화면 글자','어디서든, 잘 돌아갑니다\n도담중공업'],['피할 말','경쟁사 이름, 무사고 보장, 부풀린 숫자'],['무엇으로','이야기로 여운을'],['모델','추천해 주세요'],['받고 싶은 날',DUE_LABEL],['최종 확인','의뢰하신 분']];
 const ROOM={title:'도담중공업 기업 홍보영상',number:demoNumber(DAY1),manager:'김하늘',brief:DEMO_BRIEF.slice(0,6),files:DEMO_FILES,others:[],answered:[],canEdit:true,asks:[{id:'demo-logo',label:'로고 파일',why:'끝 화면에 그대로 얹어요. AI · SVG가 가장 좋고, 배경이 없는 PNG도 괜찮아요.'},{id:'demo-facts',label:'내레이션에 쓸 숫자',why:'「삼백 톤」과 「삼 년」을 그대로 말해도 되는지 알려 주세요. 실제와 다르면 맞춰 고쳐요.'}]};
 const CUTS=[
   {seconds:3.4,what:'푸른 도면 빛이 비친 기술자의 눈에서 시작해요.',say:'이게 다 크면,',text:'',shot:'sheet-dodam-01'},
@@ -39,12 +39,12 @@ const DRAFT={round:2,oneLine:ONE_LINE,cuts:CUTS,model:null,ratio:'16:9'};
 const SCRIPT={round:1,oneLine:ONE_LINE,cuts:CUTS.map(({src,...cut})=>cut),model:null,ratio:'16:9'};
 // 판 4 B5: 영상 전 확인 1/3은 「방향과 모델」이다(11-07부터 실제 앱). 도담은 특정 카탈로그 모델 없이 작품 자체의 인물(공장을 지켜 온 기술자)로 가므로 모델을 권하지 않고 옷 · 머리 줄도 서지 않는다. A 그림은 완성작의 한 장면, B는 조립장 장면이다.
 const DIRECTION_SHOTS={'demo-story':still('w-dodam'),'demo-facts':still('sheet-dodam-04')};
-const DIRECTION={round:1,lead:'「어디서든 잘 돌아갑니다」를 두 갈래로 나눴어요. 두 안 모두 공장을 지켜 온 기술자의 시선으로 이야기가 흘러가요.',modelId:'',price:1490000,dueDate:DUE,revisions:3,options:[
+const DIRECTION={round:1,lead:'「어디서든 잘 돌아갑니다」를 두 갈래로 나눴어요. 두 안 모두 공장을 지켜 온 기술자의 시선으로 이야기가 흘러가요.',modelId:'',price:1290000,dueDate:DUE,revisions:3,options:[
   {id:'demo-story',name:'아이를 떠나보내는 마음',sentence:'터빈 한 대를 아이처럼 키워 떠나보내는 날을, 곁을 지킨 한 사람의 눈으로 따라가요.',flow:[{at:'0:00',text:'푸른 도면이 비친 눈과 용접 불꽃에서 시작해요'},{at:'0:25',text:'다 지은 터빈이 트레일러에 실려 공장을 나서요'},{at:'0:49',text:'노을 드는 문 앞에서 「이 아이를 보냅니다」 한마디가 남아요'}],why:'「이야기로 여운을」을 고르셨어요. 크기를 숫자로 늘어놓지 않고, 만든 사람의 마음으로 믿음을 남겨요.',recommended:true},
   {id:'demo-facts',name:'숫자로 보여 주는 규모',sentence:'무게와 날개 수, 시험 시간 같은 숫자를 장면마다 크게 세워 회사의 규모를 보여 줘요.',flow:[{at:'0:00',text:'조립장 전체를 높은 곳에서 내려다보며 시작해요'},{at:'0:20',text:'삼백 톤, 날개 수 같은 숫자가 장면 위에 하나씩 서요'},{at:'0:45',text:'시험장의 첫 시동과 함께 회사 이름이 떠요'}],why:'거래처가 먼저 묻는 숫자를 바로 보여 드려요. 마음에 남는 여운은 덜해요.',recommended:false}]};
 // 결제 차례(판 4 B5): 글 콘티를 승인한 뒤 결제 안내를 기다리는 카드(결제 단계 waiting) — 실제 방과 같은 payCard. 오른쪽에는 승인한 글 콘티가 선다.
 // 예시에는 받는 계좌를 그리지 않는다(진짜처럼 보이는 계좌 번호를 두지 않게).
-const PAY={status:'',phase:'waiting',guide:'',requestedDay:'',price:'149만원',days:21,revisions:3,number:ROOM.number,photo:false};
+const PAY={status:'',phase:'waiting',guide:'',requestedDay:'',price:'129만원',days:21,revisions:3,number:ROOM.number,photo:false};
 const demoBackend=()=>({answers:emptyAnswers(),step:'',save:async()=>{},later:()=>{},
   upload:(slot,file,onProgress)=>new Promise(resolve=>{let p=0;const timer=setInterval(()=>{p+=.2;onProgress(Math.min(1,p));if(p>=1){clearInterval(timer);resolve({id:String(Date.now())});}},140);}),
   submit:async()=>({number:demoNumber(0),at:new Date().toISOString(),link:location.href})});
@@ -65,7 +65,7 @@ function exampleRequest(scene){
   }
   if(has('script'))request.rounds.push({round:1,kind:'script',oneLine:ONE_LINE,note:'내레이션은 낮고 천천히 읽어요. 공장 소리가 들리게 말 사이를 넉넉히 비워요.',sentAt:KST(2,'16:30'),by:'김하늘',scenes:[],...(has('pay')?{approvedAt:KST(2,'18:05')}:{})});
   if(has('pay'))request.scriptApprovedAt=KST(2,'18:05');
-  if(has('draft'))request.payment={status:'confirmed',amount:1490000,requestedAt:KST(2,'18:40'),confirmedAt:KST(2,'19:20'),dueDate:DUE};
+  if(has('draft'))request.payment={status:'confirmed',amount:1290000,requestedAt:KST(2,'18:40'),confirmedAt:KST(2,'19:20'),dueDate:DUE};
   if(has('draft'))request.rounds.push({round:2,kind:'images',oneLine:ONE_LINE,note:'',sentAt:KST(3,'11:20'),by:'김하늘',scenes:[],...(has('review')?{approvedAt:KST(3,'14:10')}:{})});
   if(has('review'))request.approvedAt=KST(3,'14:10');
   return request;

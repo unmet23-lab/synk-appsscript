@@ -33,7 +33,7 @@ export const BUDGETS = [
   { id: 'b99', label: 'KRW 99,000+', sub: 'Photos' },
   { id: 'b29', label: 'KRW 290,000+', sub: '15s' },
   { id: 'b59', label: 'KRW 590,000+', sub: '30s + edits' },
-  { id: 'b149', label: 'KRW 1,490,000+', sub: '60s, series' },
+  { id: 'b149', label: 'KRW 1,290,000+', sub: '60s, series' },
   { id: 'b250', label: 'KRW 2,500,000+', sub: 'Corporate campaign' },
   { id: 'unknown', label: 'Not decided yet', sub: '' },
 ];
@@ -52,7 +52,7 @@ export const PRODUCTS = {
   photo: { name: '5 Product Ad Photos', price: 'KRW 99,000+', note: 'Product ads only' },
   s15: { name: '15s Vertical Ad', price: 'KRW 290,000+', note: '' },
   d30: { name: '30s Ad with Edits', price: 'KRW 590,000+', note: '' },
-  p60: { name: '60s Brand Film or 3-Part Series', price: 'KRW 1,490,000+', note: '' },
+  p60: { name: '60s Brand Film or 3-Part Series', price: 'KRW 1,290,000+', note: '' },
   corp: { name: 'Corporate Campaign (30s to 60s + Edits)', price: 'KRW 2,500,000+', note: '' },
 };
 
