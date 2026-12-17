@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node tools/원장스크럽검증.mjs [--원격rpc] [--한도 1~500] [--드라이런] [--json] [--url https://<ref>.supabase.co]
+// node tools/원장스크럽검증.mjs [--원격rpc] [--한도 1~500] [--배치 1~20] [--드라이런] [--json] [--url https://<ref>.supabase.co]
 // 관리 API는 읽기 전용이다. 쓰기는 검사한 행의 ID와 해시를 함께 검증하는 Edge RPC에만 맡긴다.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -294,6 +294,8 @@ export function inspectCanonicalPayload(text, kind, { nowMs = Date.now() } = {})
 }
 
 const validLimit = n => Number.isInteger(n) && n >= 1 && n <= 500;
+const validBatchCount = n => Number.isInteger(n) && n >= 1 && n <= 20;
+const validScrubRow = r => r && typeof r.id === 'string' && r.id && TARGETS.has(r.kind) && typeof r.canonical_payload === 'string';
 
 // c20 actual_sha와 같은 PostgreSQL 문자열을 받아 UTF-8 그대로 해시한다. JSON 재직렬화나 공백 정리를 하지 않는다.
 function selectRows(limit) {
@@ -323,9 +325,60 @@ ORDER BY rn ASC, created_at ASC, kind ASC, id ASC LIMIT ${limit}`;
 }
 
 /** queryRows(sql) → 행 배열, callEdgeRpc(rpc, args) → 성공 시 반환, 실패 시 예외 또는 { ok: false }. */
-export async function runScrubVerification({ queryRows, callEdgeRpc, limit = 200, dryRun = false, concurrency = 8 }) {
-  const rows = await queryRows(selectRows(limit));
-  return verifyRows(rows, { callEdgeRpc, limit, dryRun, concurrency });
+export async function runScrubVerification({ queryRows, callEdgeRpc, limit = 200, maxBatches = 1,
+  timeBudgetMs = 360_000, dryRun = false, concurrency = 8, clock = Date.now }) {
+  const sql = selectRows(limit);
+  // 단일 조회는 기존처럼 한도까지만 검사하고 기존 집계 키를 유지한다.
+  if (maxBatches === 1) return verifyRows(await queryRows(sql), { callEdgeRpc, limit, dryRun, concurrency });
+  return verifyBatches({ readBatch: () => queryRows(sql), callEdgeRpc, limit, maxBatches, timeBudgetMs,
+    dryRun, concurrency, clock });
+}
+
+async function verifyBatches({ readBatch, callEdgeRpc, limit, maxBatches, timeBudgetMs, dryRun, concurrency, nowMs, clock }) {
+  if (!validLimit(limit)) throw new RangeError('INVALID_LIMIT');
+  if (!validBatchCount(maxBatches)) throw new RangeError('INVALID_MAX_BATCHES');
+  if (!Number.isFinite(timeBudgetMs) || timeBudgetMs <= 0) timeBudgetMs = 360_000;
+  const started = clock();
+  const totals = { scanned: 0, verified: 0, excluded: 0, failed: 0, batches: 0 };
+  const seenIds = new Set();
+  let retryableFailure;
+  async function applyVerdict(rpc, args) {
+    // 연결이 끊기면 남은 행마다 타임아웃을 반복하지 않는다.
+    if (retryableFailure) throw retryableFailure;
+    try {
+      return await callEdgeRpc(rpc, args);
+    } catch (err) {
+      if (err?.retryable === true) retryableFailure ??= err;
+      throw err;
+    }
+  }
+
+  try {
+    while (totals.batches < maxBatches) {
+      if (totals.batches && clock() - started >= timeBudgetMs) break;
+      // 확정한 행은 미검증 큐에서 빠지므로 매번 맨 앞부터 읽는다.
+      const rows = await readBatch();
+      if (!Array.isArray(rows) || rows.length > limit) throw Error('INVALID_RESULT');
+      const fresh = rows.filter(r => !validScrubRow(r) || !seenIds.has(`${r.kind}:${r.id}`));
+      if (!fresh.length) break;
+      for (const row of fresh) {
+        if (validScrubRow(row)) seenIds.add(`${row.kind}:${row.id}`);
+      }
+
+      const batch = await verifyRows(fresh, { limit, dryRun, nowMs, concurrency, callEdgeRpc: applyVerdict });
+      totals.batches++;
+      totals.scanned += batch.scanned;
+      totals.verified += batch.verified;
+      totals.excluded += batch.excluded;
+      totals.failed += batch.failed;
+      if (retryableFailure) throw retryableFailure;
+      if (!batch.ok || dryRun || rows.length < limit || batch.verified + batch.excluded === 0) break;
+    }
+  } catch (err) {
+    err.scrubCounts = { ...totals };
+    throw err;
+  }
+  return { ok: totals.failed === 0, dryRun, ...totals };
 }
 
 async function verifyRows(rows, { callEdgeRpc, limit, dryRun, concurrency, nowMs }) {
@@ -334,7 +387,7 @@ async function verifyRows(rows, { callEdgeRpc, limit, dryRun, concurrency, nowMs
   const workers = Math.max(1, Math.min(16, Number.isSafeInteger(concurrency) ? concurrency : 8));
   // 워커들이 하나의 반복자를 공유한다. RPC가 끝난 워커가 남은 행을 하나씩 가져간다.
   const selected = rows.slice(0, limit);
-  const valid = selected.filter(r => r && typeof r.id === 'string' && r.id && TARGETS.has(r.kind) && typeof r.canonical_payload === 'string');
+  const valid = selected.filter(validScrubRow);
   counts.scanned = selected.length;
   counts.failed = selected.length - valid.length;
   const pending = inspectCanonicalRows(valid, { nowMs }).values();
@@ -432,28 +485,16 @@ export async function collectLedgerSnapshot(queryRows, opts = {}) {
 
 /** 드레인 전용 자격으로만 읽고 확정한다. 원문, 개별 판정과 키는 보고에 넣지 않는다. */
 export async function runAutonomousScrubAndPublish({ url, key, outDir = '/srv/synk-auto/sovereign',
-  limit = 500, dryRun = false, fetchImpl, nowMs = Date.now(), allowLocalhost = false, env = process.env,
-  allowedRefs, timeoutMs } = {}) {
-  if (!validLimit(limit)) throw new RangeError('INVALID_LIMIT');
+  limit = 500, maxBatches = 6, timeBudgetMs = 360_000, dryRun = false, fetchImpl, nowMs = Date.now(),
+  allowLocalhost = false, env = process.env, allowedRefs, timeoutMs, clock = Date.now } = {}) {
   const remote = { url, key, fetchImpl, allowLocalhost, env, allowedRefs, timeoutMs };
-  const batch = await callTier4ReadRpc({ ...remote, rpc: 'system_fetch_unscrubbed_tier4_batch', args: { p_limit: limit } });
-  const rows = Array.isArray(batch) ? batch : batch?.rows;
-  if (!Array.isArray(rows) || rows.length > limit) throw Error('INVALID_RESULT');
-  let retryableFailure;
-  const result = await verifyRows(rows, { limit, dryRun, nowMs, concurrency: 8,
-    async callEdgeRpc(rpc, args) {
-      // 연결이 끊겼을 때 남은 행마다 타임아웃을 반복하지 않는다.
-      if (retryableFailure) throw retryableFailure;
-      try {
-        return await callRpc({ ...remote, rpc, args, useEdge: true });
-      } catch (err) {
-        // 개별 행 거절은 verifyRows에서 집계한다. 이미 발생한 일시 장애를 덮지 않는다.
-        if (err?.retryable === true) retryableFailure ??= err;
-        throw err;
-      }
+  const result = await verifyBatches({ limit, maxBatches, timeBudgetMs, dryRun, nowMs, clock, concurrency: 8,
+    async readBatch() {
+      const batch = await callTier4ReadRpc({ ...remote, rpc: 'system_fetch_unscrubbed_tier4_batch', args: { p_limit: limit } });
+      return Array.isArray(batch) ? batch : batch?.rows;
     },
+    callEdgeRpc: (rpc, args) => callRpc({ ...remote, rpc, args, useEdge: true }),
   });
-  if (retryableFailure) throw retryableFailure;
   if (!result.ok || dryRun) return result;
   try {
     const { loadRehearsalSnapshot } = await import('./결정론리허설.mjs');
@@ -465,8 +506,8 @@ export async function runAutonomousScrubAndPublish({ url, key, outDir = '/srv/sy
     });
     return { ...result, ledger };
   } catch (err) {
-    const { scanned, verified, excluded, failed } = result;
-    err.scrubCounts = { scanned, verified, excluded, failed };
+    const { scanned, verified, excluded, failed, batches } = result;
+    err.scrubCounts = { scanned, verified, excluded, failed, batches };
     throw err;
   }
 }
@@ -484,7 +525,7 @@ function managementToken(env, root) {
   return null;
 }
 
-async function runConfigured({ url, dryRun, limit, serverSync }, { env, root, homeDir, fetchImpl, manifestPath, packPath }) {
+async function runConfigured({ url, dryRun, limit, maxBatches, serverSync }, { env, root, homeDir, fetchImpl, manifestPath, packPath }) {
   const config = loadSupabaseConfig(env, { homeDir });
   if (config?.mismatch) throw new Error('MISMATCHED_CREDENTIALS');
   const allowedRefs = env.SYNK_SUPABASE_ALLOWED_REFS?.trim() ? resolveAllowedSupabaseRefs(env) : [LIVE_PROJECT_REF];
@@ -520,7 +561,7 @@ async function runConfigured({ url, dryRun, limit, serverSync }, { env, root, ho
     return res.json();
   }
   const result = await runScrubVerification({
-    limit, dryRun, queryRows,
+    limit, maxBatches, dryRun, queryRows,
     async callEdgeRpc(rpc, args) {
       const res = await post(`${origin}/functions/v1/tier4-drain/${rpc}`, config.key, args, { apikey: config.key });
       const text = await res.text();
@@ -545,13 +586,16 @@ export async function main(argv = process.argv.slice(2), {
   try {
     const { values } = parseArgs({ args: argv, options: {
       한도: { type: 'string' }, 드라이런: { type: 'boolean', default: false }, 원격rpc: { type: 'boolean' },
-      출력: { type: 'string' },
+      출력: { type: 'string' }, 배치: { type: 'string' },
       json: { type: 'boolean' }, url: { type: 'string' }, 서버동기화: { type: 'boolean', default: false },
     } });
     const raw = values.한도 ?? (values.원격rpc ? '500' : '200');
     const limit = Number(raw);
+    const rawBatches = values.배치 ?? (values.원격rpc ? '6' : '1');
+    const maxBatches = Number(rawBatches);
     if (!/^\d+$/.test(raw) || !validLimit(limit) || (values.출력 && !values.원격rpc)) return 2;
-    options = { limit, dryRun: values.드라이런, serverSync: values.서버동기화, json: values.json, url: values.url,
+    if (!/^\d+$/.test(rawBatches) || !validBatchCount(maxBatches)) return 2;
+    options = { limit, maxBatches, dryRun: values.드라이런, serverSync: values.서버동기화, json: values.json, url: values.url,
       remote: values.원격rpc, outDir: values.출력 ?? outDir };
   } catch { return 2; }
 

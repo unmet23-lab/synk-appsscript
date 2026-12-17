@@ -84,48 +84,52 @@ fn array(v: &Value) -> Value {
 }
 
 // Keep the closed vocabulary in sync with postRewardFeatures in 고유학습포집.js.
-fn post_reward_features(
-    meta: &Value,
-    post_key: &Value,
-) -> (Option<&'static str>, Option<&'static str>) {
-    let token = |key: &str| {
-        meta.get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            // JS trim includes BOM and excludes NEXT LINE.
-            .trim_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}'))
-            .to_lowercase()
-    };
-    let name = token("platform");
-    let platform = [
-        "instagram",
-        "youtube",
-        "threads",
-        "facebook",
-        "tiktok",
-        "x",
-        "twitter",
-        "naver",
-        "blog",
-        "linkedin",
-    ]
-    .into_iter()
-    .find(|&p| p == name)
-    .or_else(|| {
-        let (prefix, _) = post_key.as_str()?.split_once(':')?;
-        match prefix.to_lowercase().as_str() {
+const POST_PLATFORMS: [&str; 14] = [
+    "instagram", "youtube", "threads", "facebook", "tiktok", "x", "twitter", "naver", "blog",
+    "linkedin", "rutube", "telegram", "vk", "xiaohongshu",
+];
+const POST_FORMATS: [&str; 12] = [
+    "youtube-shorts",
+    "youtube-video",
+    "instagram-reels",
+    "instagram-post",
+    "facebook-reels",
+    "tiktok-video",
+    "rutube-video",
+    "telegram-post",
+    "threads-post",
+    "vk-clip",
+    "naver-blog-post",
+    "xiaohongshu-note",
+];
+const ACCOUNT_BRANDS: [&str; 6] = ["pulse", "lab", "synkbrief", "yuhobuilds", "shift", "path"];
+const POST_LANGS: [&str; 19] = [
+    "ko", "mn", "ru", "kk", "uk", "ja", "zh", "th", "ar", "my", "vi", "en", "es", "fr", "de",
+    "id", "pt", "other", "unknown",
+];
+
+fn post_platform(name: &str, post_key: Option<&str>) -> Option<&'static str> {
+    let known = |s: &str| POST_PLATFORMS.into_iter().find(|&p| p == s);
+    known(name).or_else(|| {
+        let prefix = post_key?.split_once(':')?.0.to_lowercase();
+        known(&prefix).or(match prefix.as_str() {
             "yt" => Some("youtube"),
             "ig" => Some("instagram"),
             "tt" => Some("tiktok"),
             "th" => Some("threads"),
             "fb" => Some("facebook"),
-            "x" => Some("x"),
-            "nv" | "blog" => Some("blog"),
+            "nv" | "naver-blog" => Some("blog"),
             "in" => Some("linkedin"),
+            "ru" => Some("rutube"),
+            "tg" => Some("telegram"),
+            "xhs" => Some("xiaohongshu"),
             _ => None,
-        }
-    });
-    let category = match token("format").as_str() {
+        })
+    })
+}
+
+fn post_category(token: &str) -> Option<&'static str> {
+    match token {
         "퀴즈" | "quiz" | "이야기" | "story" | "노래" | "song" | "릴스" | "쇼츠" | "content" => {
             Some("content")
         }
@@ -134,8 +138,92 @@ fn post_reward_features(
         "디자인" | "design" => Some("design"),
         "팁" | "ai_tip" => Some("ai_tip"),
         _ => None,
+    }
+}
+
+fn account_lang(account: &str) -> Option<&'static str> {
+    match account.split_once('-')? {
+        ("synkbrief" | "yuhobuilds" | "pulse" | "shift", _) => Some("ko"),
+        ("lab", "youtube" | "instagram" | "facebook" | "tiktok") => Some("mn"),
+        ("lab", rest) => match rest.split_once('-')?.0 {
+            "tw" => Some("zh"),
+            "us" | "nz" | "ph" | "in" => Some("en"),
+            "vn" => Some("vi"),
+            "jp" => Some("ja"),
+            "br" => Some("pt"),
+            "mx" | "py" => Some("es"),
+            "ru" => Some("ru"),
+            "th" => Some("th"),
+            "id" => Some("id"),
+            "mm" => Some("my"),
+            "uz" | "kg" | "kh" | "lk" | "np" => Some("other"),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn post_reward_features(meta: &Value, post_key: &Value) -> serde_json::Map<String, Value> {
+    let fields = meta.as_object();
+    let token = |key: &str| {
+        fields
+            .and_then(|obj| obj.get(key))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            // JS trim includes BOM and excludes NEXT LINE.
+            .trim_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}'))
+            .to_lowercase()
     };
-    (platform, category)
+    let platform = post_platform(&token("platform"), post_key.as_str());
+    let fmt = token("format");
+    let is_post_format = POST_FORMATS.contains(&fmt.as_str());
+    let format = (is_post_format
+        && (fmt.split('-').next() == platform
+            || (platform == Some("blog") && fmt == "naver-blog-post")))
+        .then_some(fmt.as_str());
+    let legacy_category = post_category(&fmt);
+    let category = post_category(&token("category")).or(legacy_category);
+
+    let account = token("account");
+    let prefix = account
+        .split_once('-')
+        .map(|(name, _)| name)
+        .filter(|name| ACCOUNT_BRANDS.contains(name));
+    let brand_token = token("brand");
+    // Old category-only rows may contain a free-form brand with no account.
+    let legacy_format = legacy_category.is_some() && !is_post_format;
+    let has_brand = !account.is_empty() || (!brand_token.is_empty() && !legacy_format);
+    let name = brand_token.as_str();
+    let brand = (ACCOUNT_BRANDS.contains(&name) || matches!(name, "other" | "unknown"))
+        .then_some(name)
+        .or(prefix)
+        .or(has_brand.then_some("other"));
+    let lang_token = token("lang");
+    let lang = POST_LANGS
+        .contains(&lang_token.as_str())
+        .then_some(lang_token.as_str())
+        .or_else(|| account_lang(&account));
+    let role_token = token("role");
+    let role = match role_token.as_str() {
+        "" => brand.map(|_| "none"),
+        "유입" | "reach" => Some("reach"),
+        "육성" | "nurture" => Some("nurture"),
+        "권위" | "authority" => Some("authority"),
+        "전환" | "conversion" => Some("conversion"),
+        "none" => Some("none"),
+        _ => Some("other"),
+    };
+    [
+        ("platform", platform),
+        ("format", format),
+        ("category", category),
+        ("brand", brand),
+        ("lang", lang),
+        ("role", role),
+    ]
+    .into_iter()
+    .filter_map(|(key, value)| value.map(|s| (key.to_owned(), Value::from(s))))
+    .collect()
 }
 
 fn delayed_reward_verdict(base: f64, penalty: f64) -> &'static str {
@@ -334,7 +422,6 @@ pub fn calls(raw: &RawValue, _salt: &str) -> Option<Vec<Call>> {
                 unit = "MARKETING"
             }
             task = format!("marketing.post_perf.{}", horizon.to_ascii_lowercase());
-            let (platform, category) = post_reward_features(&r["meta"], &r["postKey"]);
             let verdict = delayed_reward_verdict(base, penalty);
             chosen = json!({"postKey":r["postKey"],"horizon":horizon,"verdict":verdict});
             let source = if r["source"].is_null() {
@@ -343,12 +430,9 @@ pub fn calls(raw: &RawValue, _salt: &str) -> Option<Vec<Call>> {
                 r["source"].clone()
             };
             state = json!({"source":source, "postKey":r["postKey"], "horizon":horizon});
-            if let Some(platform) = platform {
-                state["platform"] = json!(platform);
-            }
-            if let Some(category) = category {
-                state["category"] = json!(category);
-            }
+            state
+                .as_object_mut()?
+                .extend(post_reward_features(&r["meta"], &r["postKey"]));
             layer = "L0_CODE";
             provider = "internal-post-perf";
             candidates = json!(["poor", "fair", "good"]);
@@ -414,11 +498,111 @@ mod tests {
             js_json(&convert(&row)["p_state_snapshot"]),
             r#"{"source":"custom","postKey":"yt:abc","horizon":"AD_WATCH_72H","platform":"instagram","category":"content"}"#
         );
-        let free = json!({"platform":"private text","format":"private text"});
-        assert_eq!(post_reward_features(&free, &json!("yt")), (None, None));
+        row["meta"] = json!({
+            "role":" 권위 ", "account":"\u{feff} LAB-TW-private ", "category":"팁",
+            "format":" \u{feff}INSTAGRAM-REELS\t", "platform":" Instagram ", "hook":"private"
+        });
         assert_eq!(
-            post_reward_features(&free, &json!("NV:abc")),
-            (Some("blog"), None)
+            js_json(&convert(&row)["p_state_snapshot"]),
+            r#"{"source":"custom","postKey":"yt:abc","horizon":"AD_WATCH_72H","platform":"instagram","format":"instagram-reels","category":"ai_tip","brand":"lab","lang":"zh","role":"authority"}"#
+        );
+        let free = json!({"platform":"private text","format":"private text"});
+        assert!(post_reward_features(&free, &json!("yt")).is_empty());
+        assert_eq!(
+            Value::Object(post_reward_features(&free, &json!("NV:abc"))),
+            json!({"platform":"blog"})
+        );
+    }
+
+    #[test]
+    fn post_formats_require_the_corresponding_platform() {
+        for (prefix, platform, fmt) in [
+            ("yt", "youtube", "youtube-shorts"),
+            ("YOUTUBE", "youtube", "youtube-video"),
+            ("ig", "instagram", "instagram-reels"),
+            ("instagram", "instagram", "instagram-post"),
+            ("fb", "facebook", "facebook-reels"),
+            ("tt", "tiktok", "tiktok-video"),
+            ("ru", "rutube", "rutube-video"),
+            ("tg", "telegram", "telegram-post"),
+            ("th", "threads", "threads-post"),
+            ("vk", "vk", "vk-clip"),
+            ("naver-blog", "blog", "naver-blog-post"),
+            ("xhs", "xiaohongshu", "xiaohongshu-note"),
+            ("naver", "naver", "naver-blog-post"),
+        ] {
+            let key = json!(format!("{prefix}:test:1"));
+            let mut meta = json!({"format":fmt, "platform":"invalid"});
+            assert_eq!(
+                Value::Object(post_reward_features(&meta, &key)),
+                json!({"platform":platform, "format":fmt})
+            );
+            meta["platform"] = json!("linkedin");
+            assert_eq!(
+                Value::Object(post_reward_features(&meta, &key)),
+                json!({"platform":"linkedin"})
+            );
+        }
+        for platform in POST_PLATFORMS {
+            let key = format!("{platform}:test");
+            assert_eq!(post_platform("", Some(&key)), Some(platform));
+        }
+    }
+
+    #[test]
+    fn post_cohort_closed_values_and_legacy_categories() {
+        let features = |meta| Value::Object(post_reward_features(&meta, &Value::Null));
+        assert_eq!(
+            features(json!({"format":"공모", "category":"디자인", "brand":"private"})),
+            json!({"category":"design"})
+        );
+        assert_eq!(
+            features(json!({"format":"quiz", "brand":" PULSE ", "role":" \t "})),
+            json!({"category":"content", "brand":"pulse", "role":"none"})
+        );
+        assert_eq!(
+            features(json!({"format":"벤치마크", "brand":"private", "account":"LAB-youtube"})),
+            json!({"category":"benchmark", "brand":"lab", "lang":"mn", "role":"none"})
+        );
+        assert_eq!(
+            features(json!({"format":"youtube-video", "brand":"private", "lang":"bad"})),
+            json!({"brand":"other", "role":"none"})
+        );
+        assert_eq!(
+            features(json!({"account":"shift-a", "brand":"unknown", "lang":"FR", "role":"육성"})),
+            json!({"brand":"unknown", "lang":"fr", "role":"nurture"})
+        );
+        assert_eq!(
+            features(json!({"account":"path-a", "role":"unlisted"})),
+            json!({"brand":"path", "role":"other"})
+        );
+        assert_eq!(features(json!({"role":"전환"})), json!({"role":"conversion"}));
+        assert_eq!(
+            features(json!({"account":"synkbrief-a", "role":"유입"})),
+            json!({"brand":"synkbrief", "lang":"ko", "role":"reach"})
+        );
+        assert_eq!(account_lang("lab-us-test"), Some("en"));
+        assert_eq!(account_lang("lab-kg-"), Some("other"));
+        assert_eq!(account_lang("lab-youtube-extra"), None);
+        assert_eq!(account_lang("lab-jp"), None);
+        assert_eq!(account_lang("lab-unknown-"), None);
+    }
+
+    #[test]
+    fn post_tokens_ignore_non_objects_and_follow_js_trim() {
+        for meta in [Value::Null, json!([{"brand":"lab"}]), json!("yt"), json!(9), json!(true)] {
+            assert_eq!(
+                Value::Object(post_reward_features(&meta, &json!("RU:x"))),
+                json!({"platform":"rutube"})
+            );
+        }
+        let meta = json!({
+            "platform":"\u{85}youtube", "format":"youtube-video", "account":42,
+            "category":"\u{feff} Song \u{feff}", "brand":["lab"], "lang":true, "role":{}
+        });
+        assert_eq!(
+            Value::Object(post_reward_features(&meta, &json!(" IG:x"))),
+            json!({"category":"content"})
         );
     }
 

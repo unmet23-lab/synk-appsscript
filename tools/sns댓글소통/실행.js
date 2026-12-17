@@ -640,11 +640,27 @@ const 댓글규칙인가 = fields => 댓글규칙출처.has(fields.source) &&
   (fields.model == null || (typeof fields.model === 'string' && fields.model.startsWith('deterministic:'))) &&
   (fields.executionLayer == null || fields.executionLayer === 'L0_CODE');
 
+const 댓글결과 = Object.freeze({ __proto__: null,
+  sent: 'auto_reply', spam_deleted: 'spam_deleted', escalated: 'escalated',
+  hold: 'hold_review', ignored: 'hold_review', failed: 'hold_review',
+  unknown_unresolved: 'hold_review', deleting_unknown_unresolved: 'hold_review',
+});
+
+function 확정댓글결과(fields) {
+  if (!fields || !댓글규칙인가(fields) || (fields.status === 'failed' && fields.reason === 'triage_save_retry')) return;
+  return 댓글결과[fields.status];
+}
+
 function 포집댓글판정(key, row, persona, fields, pre, spoolDir) {
+  const { status, reason } = fields ?? {};
+  const safety = status === 'escalated' || status === 'spam_deleted' || reason === 'spam_suspect';
+  // 실행 경로는 사전 무시에도 rule을 붙인다. 결과의 hold_review에는 무시 사유가 남지 않는다.
+  const preIgnored = status === 'ignored' && fields.source === 'rule' && pre?.action === 'ignore';
+  if (!safety && !preIgnored && 확정댓글결과(fields)) {
+    return Promise.resolve({ ok: true, skipped: true, reason: 'covered_by_comment_outcome' });
+  }
   return 고유학습포집.capturePrivateDecision(() => {
     const { safeAsciiToken } = 고유학습포집;
-    const { status, reason } = fields;
-    const safety = status === 'escalated' || status === 'spam_deleted' || reason === 'spam_suspect';
     const rule = 댓글규칙인가(fields) || (!fields.source && pre?.action === 'ignore');
     const deterministic = rule && 이름날짜출처.has(fields.source);
     return {
@@ -670,17 +686,10 @@ function 포집댓글판정(key, row, persona, fields, pre, spoolDir) {
   }, spoolDir);
 }
 
-const 댓글결과 = Object.freeze({ __proto__: null,
-  sent: 'auto_reply', spam_deleted: 'spam_deleted', escalated: 'escalated',
-  hold: 'hold_review', ignored: 'hold_review', failed: 'hold_review',
-  unknown_unresolved: 'hold_review', deleting_unknown_unresolved: 'hold_review',
-});
-
 // 초안이나 모델의 추천은 정답이 아니다. 발송, 삭제, 사람 확인 등 처리 상태가 확정된 뒤에만 부른다.
 function 포집댓글결과(key, row, persona, fields, spoolDir) {
   try {
-    if (!댓글규칙인가(fields) || (fields.status === 'failed' && fields.reason === 'triage_save_retry')) return;
-    const verdict = 댓글결과[fields.status];
+    const verdict = 확정댓글결과(fields);
     if (!verdict) return;
     const { closedToken, captureOutcomePair } = 고유학습포집;
     const features = {

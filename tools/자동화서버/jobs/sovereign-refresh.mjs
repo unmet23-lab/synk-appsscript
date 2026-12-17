@@ -77,11 +77,12 @@ export function sovereignRefresh(c) {
 async function refreshOnline(c, dir, { url, serviceRoleKey }) {
   try {
     const result = await runAutonomousScrubAndPublish({ url, key: serviceRoleKey, outDir: dir, nowMs: c.now(),
+      maxBatches: c.scrubMaxBatches ?? 6, timeBudgetMs: c.scrubTimeBudgetMs ?? 360_000,
       env: c.env, fetchImpl: c.fetchImpl, allowLocalhost: c.allowLocalhost });
     if (!result.ok) return failedRefresh(c, dir, 'SCRUB_PARTIAL_FAILED', result);
     const active = result.ledger.rehearsal.activeEngines;
     return { status: 'ok', code: active ? 'AUTONOMOUS_SCRUB_SYNCED' : 'AUTONOMOUS_NO_ACTIVE_MODELS',
-      detail: { active, scanned: result.scanned, verified: result.verified, excluded: result.excluded } };
+      detail: { active, scanned: result.scanned, verified: result.verified, excluded: result.excluded, batches: result.batches } };
   } catch (err) {
     if (err?.retryable === true) return offline(c, dir);
     return failedRefresh(c, dir, err?.message, err?.scrubCounts);

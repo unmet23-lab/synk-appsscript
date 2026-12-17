@@ -407,7 +407,7 @@ test('첫 행만 400으로 거절하면 나머지 11행은 확정하고 발행�
   };
   const counts = { scanned: 12, verified: 11, excluded: 0, failed: 1 };
   const result = await runAutonomousScrubAndPublish({ url, key, outDir: dir, nowMs, env: {}, fetchImpl });
-  assert.deepEqual(result, { ok: false, dryRun: false, ...counts });
+  assert.deepEqual(result, { ok: false, dryRun: false, ...counts, batches: 1 });
   assert.deepEqual(writes, batch.map(row => row.id));
   assert.deepEqual(await run(fetchImpl, nowMs + day), { status: 'failed', code: 'AUTONOMOUS_SCRUB_FAILED',
     detail: { reason: 'SCRUB_PARTIAL_FAILED', ...counts, expired: 0 } });

@@ -21,6 +21,7 @@ fn main() {
         println!(
             "vault-encrypt vault-decrypt vault-hash-md5-sha256 secret-token-scan git-diff-classify retired-paths retired-paths-scan"
         );
+        println!("ledger-drain-v2");
         return;
     }
     if args == ["--version"] {

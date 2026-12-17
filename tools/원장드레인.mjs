@@ -550,13 +550,15 @@ export function* pendingPostRewards(spoolDir) {
   }
 }
 
-// 현재 봉인된 Rust 드레인은 구형 meta.format 분류만 보낸다. 새 특징이 있는 회차는
-// 같은 잠금과 처분 규칙을 쓰는 JS 전송기로 보내 원장에 불완전한 부모가 먼저 생기지 않게 한다.
+// 구형 드레인이 부모 기록에서 게시 특징을 누락할 수 있는지 확인한다.
 function needsPostFeatureTransport(root) {
   try {
     for (const r of pendingPostRewards(root)) {
-      const { platform, format } = postRewardFeatures(r.meta, r.postKey);
-      if (format || r.meta?.category || ['rutube', 'telegram', 'vk', 'xiaohongshu'].includes(platform)) return true;
+      const { platform, format, brand, lang, role } = postRewardFeatures(r.meta, r.postKey);
+      if (format || r.meta?.category || brand || lang || role || ['rutube', 'telegram', 'vk', 'xiaohongshu'].includes(platform)) return true;
+      // 구형은 플랫폼 전체 이름과 naver-blog: 접두어를 복원하지 못한다.
+      const explicit = typeof r.meta?.platform === 'string' ? r.meta.platform.trim().toLowerCase() : '';
+      if (platform && platform !== explicit && !/^(yt|ig|tt|th|fb|x|nv|blog|in):/i.test(r.postKey)) return true;
     }
     return false;
   } catch { return true; } // 읽기 오류는 잠금을 쥔 스풀러가 판정한다.
@@ -598,11 +600,12 @@ export function dryRun({ spoolDir, env = process.env }) {
 
 // 단건 RPC가 끝날 시간은 보장하되 전체 드레인은 최대 10분까지만 기다린다.
 export function resolveNativeDrainTimeoutMs(budget = TIMEOUT_MS, env = {}, drainTimeoutMs) {
-  const minimum = Math.max(60_000, budget * 2 + 5_000);
   const raw = drainTimeoutMs ?? env.SYNK_LEDGER_DRAIN_TIMEOUT_MS;
   const requested = typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN;
-  const timeout = Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : 300_000;
-  return Math.min(600_000, Math.max(minimum, timeout));
+  const timeout = Number.isFinite(requested) && requested > 0
+    ? Math.max(10_000, budget + 5_000, Math.floor(requested))
+    : Math.max(300_000, budget * 2 + 5_000);
+  return Math.min(600_000, timeout);
 }
 
 /** 실제 드레인 — 스풀러의 잠금 · 처분 · 삭제를 그대로 쓴다 */
@@ -621,11 +624,24 @@ export async function drain({ spoolDir, url, key, fetchImpl, allowLocalhost = fa
   const at = nowMs === undefined ? Date.now() : nowMs;
   const jsFallback = () => spooler.drainSpoolSegments({ spoolDir: root, transport, nowMs: at });
   // Injected JS transports and clocks must never be replaced by real HTTP.
-  if ((fetchImpl && fetchImpl !== globalThis.fetch) || monotonicClock || needsPostFeatureTransport(root)) return jsFallback();
+  if ((fetchImpl && fetchImpl !== globalThis.fetch) || monotonicClock) return jsFallback();
+  const nativeEnv = { ...process.env, ...env };
+  const binDir = nativeBridge.defaultNativeBinDir({ env: nativeEnv });
+  const nativeMode = nativeBridge.parseNativeMode(nativeEnv);
+  if (nativeMode !== 'off') {
+    const v2 = nativeBridge.verifyForCommand(undefined, binDir, 'ledger-drain-v2');
+    if (!v2.available && needsPostFeatureTransport(root)) {
+      if (nativeMode === 'require') {
+        const code = 'CORTEX_NATIVE_REQUIRED_UNAVAILABLE';
+        throw Object.assign(new Error(`${code}: ${v2.reason}`), { code, reason: v2.reason });
+      }
+      return jsFallback();
+    }
+  }
   const budget = Math.max(0, Math.floor(Number(timeoutMs ?? TIMEOUT_MS) || 0));
   const nativeTimeoutMs = resolveNativeDrainTimeoutMs(budget, env, drainTimeoutMs);
   return nativeBridge.nativeResult(await nativeBridge.runNativeCommand({
-    cmd: 'ledger-drain', workspaceRoot: root, env: { ...process.env, ...env }, jsFallback,
+    cmd: 'ledger-drain', workspaceRoot: root, env: nativeEnv, binDir, jsFallback,
     timeoutMs: nativeTimeoutMs,
     payload: { url, key, nowMs: at, timeoutMs: budget, allowLocalhost: allowLocalhost === true,
       allowedRefs: Array.from(refs ?? DEFAULT_ALLOWED_SUPABASE_REFS) },

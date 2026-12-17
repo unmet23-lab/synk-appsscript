@@ -36,7 +36,8 @@ test('원장드레인은 전체 실행 시한을 단건 RPC 15초와 분리하�
   assert.equal(resolveNativeDrainTimeoutMs(15_000, {}), 300_000);
   assert.equal(resolveNativeDrainTimeoutMs(15_000, env), 420_000);
   assert.equal(resolveNativeDrainTimeoutMs(15_000, env, 360_000), 360_000);
-  assert.equal(resolveNativeDrainTimeoutMs(15_000, env, 1), 60_000);
+  assert.equal(resolveNativeDrainTimeoutMs(15_000, env, 1), 20_000);
+  assert.equal(resolveNativeDrainTimeoutMs(15_000, { SYNK_LEDGER_DRAIN_TIMEOUT_MS: '55000' }), 55_000);
   assert.equal(resolveNativeDrainTimeoutMs(15_000, env, 900_000), 600_000);
   assert.equal(resolveNativeDrainTimeoutMs(180_000, {}), 365_000);
   for (const value of ['bad', '90000ms', '', '0', '-1', 'Infinity', NaN]) {
