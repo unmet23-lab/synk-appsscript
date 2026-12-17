@@ -92,7 +92,8 @@ function 틀검사(글, 줄, 판 = 판들.네이버) {
   const 문제 = [];
   const 전체 = `${w.제목}\n${w.부제}\n${w.본문}\n${w.태그.join(',')}`;
   if (/[·—–]/.test(전체)) 문제.push('가운뎃점이나 줄표가 있다');
-  if (/[!！]/.test(전체)) 문제.push('느낌표가 있다');
+  // 따옴표 안의 작품과 대회 이름(「Youth UP! SDGs Contest」, "Bora! Deborah")은 이름 그대로 둔다. 글이 외치는 느낌표만 막는다(12-17)
+  if (/[!！]/.test(전체.replace(/"[^"\n]*"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』/g, ''))) 문제.push('느낌표가 있다');
   if (판.과장.test(전체)) 문제.push('과장어가 있다');
   if (!판.표) {
     // 영어 글인데 한글이 글자의 15%를 넘으면 한국어로 쓴 글이다(한국어 학습 글의 짧은 표현 예시는 괜찮다)
@@ -191,9 +192,13 @@ function 웹답풀기(글, 판 = 판들.네이버) {
     .filter((줄) => !/^\s*근거\.txt\s*$/.test(줄) && 줄 !== 'Gemini의 응답').join('\n');
   t = t.replace(/\n\.(\n|$)/g, '.$1').replace(/\n\. (?=\S)/g, '. ').replace(/\n (?=\S)/g, ' ')
     .replace(/\n\n\t\n\n/g, '\t')
-    .replace(new RegExp(`^(${이름표.join('|')})\\n(?=\\S)`, 'gm'), '$1\n\n');
+    .replace(new RegExp(`^(${이름표.join('|')})\\n(?=\\S)`, 'gm'), '$1\n\n')
+    // EN5(12-17): 영어 답은 「Title / 제목 / Subtitle / 부제」가 빈 줄 없이 붙어 와서, 이름표 줄은 늘 따로 한 덩어리로 뗀다
+    .replace(new RegExp(`\\n(${이름표.join('|')})\\n`, 'g'), '\n\n$1\n\n');
   const 덩 = t.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
-  const 이름글 = (x) => /^[^:\n]{2,24}: \S/.test(x) && !x.includes('\n');
+  // 영어는 목록 머리말(「Verifiable acting and directing credits: …」)과 물음 소제목이 한국어보다 길다
+  const 길이 = 판.이름 === '영문' ? { 이름: 60, 물음: 140 } : { 이름: 24, 물음: 70 };
+  const 이름글 = (x) => new RegExp(`^[^:\\n.?!]{2,${길이.이름}}: \\S`).test(x) && !x.includes('\n');
   const 개수 = { 두: 2, 세: 3, 네: 4, 다섯: 5, two: 2, three: 3, four: 4, five: 5 };
   const 개수말 = 판.표 ? /(?:아래|다음) (두|세|네|다섯) 가지/ : /\bfollowing (two|three|four|five)\b/i;
   const 끝말 = 판.표 ? /다\.$/ : /\.$/;
@@ -233,7 +238,7 @@ function 웹답풀기(글, 판 = 판들.네이버) {
       본문.push(항목.join('\n'));
       continue;
     }
-    if (본문.length && !d.includes('\n') && /[?？]$/.test(d) && d.length <= 70) { 본문.push(`## ${d}`); continue; }
+    if (본문.length && !d.includes('\n') && /[?？]$/.test(d) && d.length <= 길이.물음 && !/[.!] /.test(d)) { 본문.push(`## ${d}`); continue; }
     본문.push(d);
     // 「아래 네 가지 기준」처럼 개수를 밝힌 문단 뒤의 그만큼의 한 줄 문단은 글머리 표시가 빠진 목록이다.
     const m = d.match(개수말);

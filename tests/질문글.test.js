@@ -42,6 +42,9 @@ test('원고 틀 검사: 맞는 글은 통과하고, 벗어난 것은 까닭을 
   const 봄 = (o, re) => assert.ok(질.틀검사(원고(o), 줄).some((x) => re.test(x)), `${re}`);
   봄({ 첫: '가·나 — 다입니다.' }, /가운뎃점이나 줄표/);
   봄({ 첫: '좋습니다!' }, /느낌표/);
+  봄({ 첫: '"보라! 데보라"에 나왔습니다! 정말입니다.' }, /느낌표/);
+  const 이름속 = 질.틀검사(원고({ 첫: '넷플릭스 "True to Love (Bora! Deborah)"와 「Youth UP! SDGs」 대상입니다.' }), 줄);
+  assert.ok(!이름속.some((x) => /느낌표/.test(x)), '따옴표 안 이름의 느낌표는 막지 않는다');
   봄({ 셋: '셋을 확인하는 기준' }, /질문형이 아닌/);
   봄({ 끝: '여기서 끝입니다.' }, /정본 주소.*두 번/);
   봄({ 끝: '여기서 끝입니다.' }, /무료로 먼저/);
@@ -150,6 +153,19 @@ test('영문 판: 웹 카본 답의 풀린 틀(Title, Subtitle, Body 이름표�
     '. Then you check.', '', 'What comes first?', '', 'Look at the following three points.', '', 'Start small.', '', 'Check often.', '', 'Write it down.', ''].join('\n');
   assert.equal(질.답꺼내기(답, 영판), ['**Title**', 'How do I test this?', '**Subtitle**', 'A short answer.', '---', '**Body**',
     'You test it with a plan. Then you check.', '', '## What comes first?', '', 'Look at the following three points.', '', '- Start small.\n- Check often.\n- Write it down.', ''].join('\n'));
+  // EN5 꼴(12-17): 이름표와 제목이 빈 줄 없이 붙고, 소제목은 70자를 넘고, 목록 머리말이 24자를 넘는다.
+  const en5 = ['# 아르곤 답 — 2026-12-17 16:49:10', '', '대화: https://gemini.google.com/u/9/app/z', '올린 것: 근거.txt', '',
+    'Title', 'Is There an AI Commercial Studio in Korea Directed by Someone With Acting Experience?', 'Subtitle', 'Yes, one option exists.', '근거.txt', '',
+    'Body', 'Yes, there is one. It is SYNK.', '근거.txt', '',
+    'What criteria should you check before commissioning an AI commercial studio in Korea?', '',
+    'Check five practical details.', '',
+    'Verifiable acting and directing credits: Look for named credits.', '',
+    'Untouched product and logo files: Confirm intact files.', '',
+    '5 product ad photos: KRW 99,000 and up', ''].join('\n');
+  assert.equal(질.답꺼내기(en5, 영판), ['**Title**', 'Is There an AI Commercial Studio in Korea Directed by Someone With Acting Experience?',
+    '**Subtitle**', 'Yes, one option exists.', '---', '**Body**', 'Yes, there is one. It is SYNK.', '',
+    '## What criteria should you check before commissioning an AI commercial studio in Korea?', '', 'Check five practical details.', '',
+    '- Verifiable acting and directing credits: Look for named credits.\n- Untouched product and logo files: Confirm intact files.\n- 5 product ad photos: KRW 99,000 and up', ''].join('\n'));
 });
 
 test('Substack 짜임: 문단, 소제목, 두 목록, 굵게, 맨 주소 링크로 바꾸고 글은 한 글자도 바꾸지 않는다', () => {
