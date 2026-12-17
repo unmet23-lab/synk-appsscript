@@ -539,7 +539,9 @@ test('화면 문구: 가운뎃점, 줄표, 내부 조어를 쓰지 않는다', a
 });
 
 // ── 정적 빌드 ──
-test('정적 빌드: CSP, 내용 해시, 글꼴, supabase.js를 담은 다섯 파일을 만든다', async () => {
+// 빌드는 git 밖의 계정 모듈(experiences/synk-account/node_modules)에서 supabase.js를 읽는다. 뿌리 node_modules만 잇는 예약 회차 사본에는
+// 이 폴더가 없어 ENOENT로 깨지고 그 회차의 push를 막았다(12-17). 모듈을 설치하는 CI와 작업 사본에서는 그대로 돈다.
+test('정적 빌드: CSP, 내용 해시, 글꼴, supabase.js를 담은 다섯 파일을 만든다', { skip: existsSync(SUPABASE_UMD) ? false : 'experiences/synk-account에 npm ci를 하지 않은 사본' }, async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'solio-community-'));
   try {
     const out = path.join(dir, 'solio', 'community');

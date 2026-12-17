@@ -13,6 +13,7 @@ import scope from '../tools/worker-loop/diff-scope.cjs';
 import weak from '../tools/worker-loop/ast-weakening.cjs';
 import site from '../tools/사이트방문/AI재기.js';
 import wal from '../tools/worker-loop/win32-wal-legacy.cjs';
+import { loadWatch } from './_부하판정.cjs';
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const write = (dir, rel, data) => {
@@ -104,18 +105,24 @@ test('네 슬롯에서 수정, 미추적, 무시 파일을 지우고 새 커밋�
     write(l.slotDir, 'left.cache', 'old');
     give(l, { reset: false });
   }
+  // 5초 목표는 측정 앞, 동안, 뒤가 모두 한가할 때만 판정한다(tests/_부하판정.cjs, S390과 같은 잣대). 12-17 CPU가 100%이던 PC에서는
+  // 단독으로 다시 돌려도 넘어 다른 세션의 올리기를 막았다. 못 채운 슬롯은 부하만 재어 두고, 판정은 네 슬롯의 다른 확인을 다 본 끝에서 한다.
+  const watch = loadWatch();
+  const slow = [];
   for (const old of slots) {
     const start = performance.now();
     const l = take({ targetCommit: last });
     const elapsed = performance.now() - start;
     t.diagnostic('슬롯 ' + l.slot + ' 재대여 ' + Math.round(elapsed) + 'ms');
-    assert.ok(elapsed < 5000);
+    if (!(elapsed < 5000)) { slow.push('슬롯 ' + l.slot + ' ' + Math.round(elapsed) + 'ms'); watch.missed(); }
     assert.ok(l.reused && !l.fallback);
     assert.equal(l.slotDir, old.slotDir);
     clean(l, last);
     assert.equal(fs.readFileSync(path.join(l.slotDir, 'lib/a.txt'), 'utf8'), 'two');
     for (const name of ['nested/extra', 'left.cache']) assert.ok(!fs.existsSync(path.join(l.slotDir, name)));
   }
+  if (slow.length && watch.skipIfLoaded(t, '재대여 5초 목표(' + slow.join(', ') + ')')) return;
+  assert.deepEqual(slow, []);
 });
 
 test('네 보조 잠금이 바빠도 다섯째는 기다리지 않고 별도 사본을 빌리고 삭제한다', t => {
@@ -128,17 +135,21 @@ test('네 보조 잠금이 바빠도 다섯째는 기다리지 않고 별도 사
   const locks = leases.map(l => l.lockFile.replace('.slot.lock.json', '.reclaim.lock'));
   for (const file of locks) fs.writeFileSync(file, '{}');
   try {
+    const watch = loadWatch();
     const start = performance.now();
     const fifth = take();
     const elapsed = performance.now() - start;
     t.diagnostic('포화 시 일회성 사본 준비 ' + Math.round(elapsed) + 'ms');
-    assert.ok(elapsed < 5000);
+    const slow = !(elapsed < 5000);
+    if (slow) watch.missed();
     assert.equal(fifth.fallback, true);
     assert.equal(fifth.fallbackReason, 'WARM_POOL_EXHAUSTED');
     write(fifth.slotDir, 'junk', 'x');
     assert.ok(give(fifth).removed);
     assert.ok(!fs.existsSync(path.dirname(fifth.slotDir)));
     assert.equal(run('worktree', 'list', '--porcelain').match(/^worktree /gm).length, 5);
+    if (slow && watch.skipIfLoaded(t, '포화 시 일회성 사본 준비 5초 목표')) return;
+    assert.ok(elapsed < 5000, Math.round(elapsed) + 'ms');
   } finally { for (const file of locks) fs.unlinkSync(file); }
 });
 

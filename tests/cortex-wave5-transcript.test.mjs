@@ -10,6 +10,7 @@ import retro from '../tools/회고뽑기.js';
 import schedule from '../tools/예약멈춤.js';
 import morning from '../tools/아침점검.js';
 import { native } from './_cortex-native.cjs';
+import { loadWatch } from './_부하판정.cjs';
 
 function mode(value, work) {
   const old = process.env.SYNK_CORTEX_NATIVE;
@@ -149,13 +150,18 @@ test('7계정의 최신 사본, 손상된 미러, 역방향 끝판정과 전송 
     지금ms:now, 로그파일들:[], 오프셋분:540,
   });
   const expected = mode('off',run);
+  // The 500 ms target is judged only when the machine was quiet before, during and after, as S390 (tests/_부하판정.cjs).
+  // On 12-17 a PC at 100% CPU missed it four times in a row (927 to 1,329 ms) and blocked other sessions' pushes.
+  // A miss only records the load here; the checks below still run, and the target is judged at the end.
+  const watch = loadWatch();
   const before = performance.now();
   const actual = mode('require',run);
   const elapsed = performance.now()-before;
   t.diagnostic('require '+elapsed.toFixed(1)+'ms');
+  const slow = !(elapsed<500);
+  if (slow) watch.missed();
   assert.equal(JSON.stringify(actual),JSON.stringify(expected));
   assert.deepEqual(actual.회차들.map(x=>x.판정.종류),['시작 안 함',...cases.map(x=>x[2])]);
-  assert.ok(elapsed<500,'require '+elapsed+'ms');
   const smoke = morning.앱예약읽기({
     띄우기: (bin, args, options) => spawnSync(bin, args, {
       ...options, env: {
@@ -166,6 +172,8 @@ test('7계정의 최신 사본, 손상된 미러, 역방향 끝판정과 전송 
   });
   assert.equal(smoke.상태, '읽음');
   assert.deepEqual(smoke.회차들.map(x => x.판정.종류), actual.회차들.map(x => x.판정.종류));
+  if (slow && watch.skipIfLoaded(t, 'require latency (< 500 ms)')) return;
+  assert.ok(elapsed<500,'require '+elapsed+'ms');
 });
 
 test('마스킹 골든 코퍼스의 출력과 비밀값 제거를 각각 확인', native, () => {
