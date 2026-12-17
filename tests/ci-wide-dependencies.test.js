@@ -34,6 +34,11 @@ test('루트 회귀 검사에서 원장 대조에 쓸 Rust 실행 파일을 시�
   assert.match(steps[run - 1].trimEnd(), /^name: [^\n]+\n        if: matrix\.bundle == '루트'\n        run: cargo build --locked --quiet --release --manifest-path tools\/Cargo\.toml --bin synk-cortex$/);
   const ledger = fs.readFileSync(path.join(__dirname, '고유엔진_4대포집_및_스크럽검증.test.mjs'), 'utf8');
   assert.ok(ledger.includes("['run', '--locked', '--quiet', '--release', '--manifest-path', 'tools/Cargo.toml', '--bin', 'synk-cortex', '--', ...args]"));
+  // 7단계는 cargo run 대신 설치 도구를 호출한다. 선행 빌드와 같은 파일을 받아야 한다.
+  const parity = fs.readFileSync(path.join(__dirname, 'cortex-stage7-ledger-parity.test.mjs'), 'utf8');
+  assert.ok(parity.includes('process.env.SYNK_CORTEX_TEST_EXE || installer.build()'));
+  assert.match(wide, /^        working-directory: SYNK-appsscript$/m);
+  assert.ok(steps[run].split('\n').includes("          SYNK_CORTEX_TEST_EXE: ${{ matrix.bundle == '루트' && format('{0}/SYNK-appsscript/tools/target/release/synk-cortex', github.workspace) || '' }}"));
 });
 
 test('experiences runs inside Xvfb and other bundles use node directly, preserving the baseline argument', t => {

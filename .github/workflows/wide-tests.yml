@@ -340,6 +340,8 @@ jobs:
       - name: run tests (기준선보다 늘어난 실패만 빨강)
         env:
           BUNDLE: ${{ matrix.bundle }}
+          # install.cjs의 별도 빌드 폴더에서 같은 실행 파일을 다시 컴파일하지 않는다.
+          SYNK_CORTEX_TEST_EXE: ${{ matrix.bundle == '루트' && format('{0}/SYNK-appsscript/tools/target/release/synk-cortex', github.workspace) || '' }}
           NODE_OPTIONS: --require ${{ github.workspace }}/SYNK-appsscript/tools/ci읽기기록.cjs
           # 운영 서버를 쓰지 않는 격리 fixture에서 실제 Linux flock의 120초 대기까지 확인한다.
           SYNK_TEST_REAL_BACKUP_LOCK_TIMEOUT: ${{ matrix.bundle == '회사' && '1' || '0' }}
