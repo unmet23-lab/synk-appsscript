@@ -76,6 +76,12 @@ test('사장님 업무실', {timeout:200000}, async t => {
       await capture(p,'entry');
       await p.locator('a[href="/ai/owners/desk/"]').first().click();
       await p.waitForURL(origin+desk+'*');
+      const photo=p.locator('img[src="/assets/v13/img/path-cafe-vr.webp"]');
+      await photo.waitFor({state:'visible'});
+      assert.deepEqual(await photo.evaluate(async img=>{
+        await img.decode();
+        return [img.decoding,img.naturalWidth,img.naturalHeight];
+      }),['sync',1920,1080], '업무실 대표 사진의 표시 시점과 원본 크기');
       const titles=new Set();
       for(const id of pages){
         await jump(p,id);

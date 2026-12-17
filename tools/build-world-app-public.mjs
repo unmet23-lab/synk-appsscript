@@ -95,6 +95,27 @@ export function lessonMedia(value,found=new Set()){
 }
 /** 지원서 조각이 실행 중에 부르는 그림: 두 팀 멤버의 얼굴과 팀마다 기념 영상 틀 한 장. 조각 파일에서 본 주소다. */
 export const applyPictures=()=>팀값.flatMap(team=>[...멤버자리.map(seat=>`./얼굴/${자리사람(team,seat).pulse}.webp`),`./틀/${team}.webp`]);
+// WORLD 전용 사본은 첫 화면부터 WORLD로 표시한다. LAB의 경로 판별 스크립트가 늦거나 없어도 LAB 전용 그림을 요청하지 않는다.
+export function pinTalkRallyWorldHost(html) {
+  if (typeof html !== "string") throw new Error("Expected talk-rally HTML string");
+  const headOpen = /^<!doctype html>(\r?\n)<html lang="ko">(\r?\n[ \t]*<head>\r?\n)/.exec(html);
+  const headClose = /<\/head\s*>/i.exec(html);
+  const once = (re) => html.match(re)?.length === 1;
+  const validMarkers =
+    once(/<html lang="ko">/g) && once(/<html(?=[\s>])/gi) && once(/<head(?=[\s>])/gi) &&
+    once(/<\/head\s*>/gi) && once(/<script src="\.\/world-host\.js"><\/script>/g) && once(/<script\b[^>]*world-host\.js/gi);
+  if (!headOpen || !headClose || !validMarkers || /synk-visit-scope/i.test(html)) throw new Error("Unexpected talk-rally HTML host markers");
+  const headInner = html.slice(headOpen[0].length, headClose.index);
+  const script = /(?:^|(?<=\n))[ \t]*<script src="\.\/world-host\.js"><\/script>[ \t]*\r?\n/.exec(headInner);
+  const before = script ? headInner.slice(0, script.index) : "";
+  if (!script || /<body(?=[\s>])/i.test(headInner) || before.lastIndexOf("<!--") > before.lastIndexOf("-->")) throw new Error("Invalid world-host.js line");
+  // 다른 WORLD 게임과 마찬가지로 방문 측정 태그가 없는 독립 실행 페이지다.
+  const scope = '<meta name="synk-visit-scope" content="excluded">' + headOpen[1];
+  // LAB의 출시 안내 파일은 WORLD 묶음에 없다. 공개 중인 판처럼 해당 줄만 뺀다.
+  const after = headInner.slice(script.index + script[0].length)
+    .replace(/^<script src="\/assets\/launch-notice\.js" defer><\/script>\r?\n/m, '');
+  return `<!doctype html>${headOpen[1]}<html lang="ko" data-host="world">${headOpen[2]}${scope}${before}${after}${html.slice(headClose.index)}`;
+}
 // 시험이 import할 때는 빌드 본문(CLI 인자 검사 포함)을 돌리지 않는다.
 const runAsCli=(()=>{if(!process.argv[1])return false;const self=fileURLToPath(import.meta.url),entry=path.resolve(process.argv[1]);if(entry===self)return true;try{return fs.realpathSync(entry)===fs.realpathSync(self);}catch{return false;}})();
 if(runAsCli){
@@ -207,7 +228,9 @@ function copyFile(source,relative,{transform=true}={}){
  // 빈칸 베기 3D 무대 · 찢기 재질도 공용 three.js를 쓴다 — 두 사본의 바이트가 같을 때만(아래 blankSharedThree).
  if((relative==='blank-slice/stage.mjs'||relative==='blank-slice/world-stage.mjs')&&blankSharedThree){const from="'./vendor/three.module.js'";if(content.split(from).length!==2)throw Error('Blank slice three.js import changed');content=content.replace(from,"'../scene-assets/three.module.js'");}
  // 말 랠리 입구 · 결과의 몽글 그림은 WORLD 사본 HTML에서 뺀다 — 가려져 있어도 받아지므로(LAB 원본 index.html은 그대로).
- if(relative==='talk-rally/index.html'){for(const line of [/\r?\n[ \t]*<img class="hero-mongle[^>]*>/,/\r?\n[ \t]*<img class="res-mongle[^>]*>/]){if(!line.test(content))throw Error('Talk rally mascot image shape changed');content=content.replace(line,'');}const hub='href="/learning-hub/"';if(content.split(hub).length!==2)throw Error('Talk rally hub link changed');content=content.replace(hub,'href="#"');if(rallySharedAtlas){const atlas=/src="\.\/atlas-learning\.js/;if(!atlas.test(content))throw Error('Talk rally atlas script changed');content=content.replace(atlas,'src="../blank-slice/atlas-learning.js');}}   // 「다른 게임 추천」은 LAB 허브로 가는 단추 — 앱에서는 숨는다
+ if(relative==='talk-rally/index.html'){
+  content=pinTalkRallyWorldHost(content);
+  for(const line of [/\r?\n[ \t]*<img class="hero-mongle[^>]*>/,/\r?\n[ \t]*<img class="res-mongle[^>]*>/]){if(!line.test(content))throw Error('Talk rally mascot image shape changed');content=content.replace(line,'');}const hub='href="/learning-hub/"';if(content.split(hub).length!==2)throw Error('Talk rally hub link changed');content=content.replace(hub,'href="#"');if(rallySharedAtlas){const atlas=/src="\.\/atlas-learning\.js/;if(!atlas.test(content))throw Error('Talk rally atlas script changed');content=content.replace(atlas,'src="../blank-slice/atlas-learning.js');}}   // 「다른 게임 추천」은 LAB 허브로 가는 단추 — 앱에서는 숨는다
  // 말 랠리 3D 탁구대도 같다(아래 rallySharedThree).
  if(relative==='talk-rally/stage.mjs'&&rallySharedThree){const from="'./vendor/three.module.js'";if(content.split(from).length!==2)throw Error('Talk rally three.js import changed');content=content.replace(from,"'../scene-assets/three.module.js'");}
  const rendered=transform&&/\.(?:mjs|js|cjs|html|css)$/.test(source)?Buffer.from(rewrite(content,relative)):bytes;

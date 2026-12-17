@@ -693,7 +693,7 @@ export function home(ctx) {
     rightEl.innerHTML = `
       <div class="today home-demo">
         <figure class="today-photo">
-          <img src="/assets/v13/img/path-cafe-vr.webp" alt="카운터에서 손님 주문을 받는 가게" width="1920" height="1080" decoding="async">
+          <img src="/assets/v13/img/path-cafe-vr.webp" alt="카운터에서 손님 주문을 받는 가게" width="1920" height="1080" decoding="sync">
         </figure>
         <div class="today-body">
           <p class="today-kicker"><span class="today-dot" aria-hidden="true"></span>오늘 할 일 예시, 도시락집</p>
