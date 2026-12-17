@@ -554,7 +554,7 @@ test('Wave 4B 허브 바로가기: 탭마다 정해진 주소 그대로, 바깥 
   assert.ok(!/box-shadow|text-shadow|drop-shadow/.test(css.slice(css.indexOf('/* Wave 4B'))), 'Wave 4B 규칙에 그림자 없음');
 });
 
-test('Wave 4B lando.css 해시: 45쪽 모두 같은 ?v=가 lando.css의 CRLF SHA-256 앞 12자(교실 두 쪽은 2026-12-12 넘김 쪽)', async () => {
+test('Wave 4B lando.css 해시: 스타일을 쓰는 모든 쪽에서 같은 ?v=가 lando.css의 CRLF SHA-256 앞 12자(교실 두 쪽은 2026-12-12 넘김 쪽)', async () => {
   const { createHash } = await import('node:crypto');
   const lf = fs.readFileSync(path.join(PUBLIC, 'assets/v13/lando.css'), 'utf8').replace(/\r\n/g, '\n');
   const h = createHash('sha256').update(lf.replace(/\n/g, '\r\n'), 'utf8').digest('hex').slice(0, 12);
@@ -563,7 +563,11 @@ test('Wave 4B lando.css 해시: 45쪽 모두 같은 ?v=가 lando.css의 CRLF SHA
   const linked = files.filter((f) => fs.readFileSync(f, 'utf8').includes('/assets/v13/lando.css?v='));
   // 45쪽에 2026-12-13 관용구 말 쪽 88개와 목록 쪽 하나(/en/korean/idioms/w/)가 더해져 134쪽이고,
   // 2026-12-15 솔리오 쓰임별 쪽 셋(/shift/solio/quotes/, /business-plan/, /grants/)이 더해져 137쪽이다
-  assert.equal(linked.length, 137);
+  // 2026-12-17 몽골어 유학 안내 목록, 주간 변경과 다섯 과정도 같은 스타일을 쓴다.
+  const mn = ['', 'this-week', 'jbnu-lang', 'jbnu-ug', 'jj-ug', 'wku-lang', 'wku-ug'];
+  const dir = path.join(PUBLIC, 'study-abroad', 'mn');
+  for (const slug of mn) assert.ok(linked.includes(path.join(dir, slug, 'index.html')), '유학 안내 스타일 누락: ' + (slug || '목록'));
+  assert.equal(linked.length, 137 + mn.length);
   for (const f of linked) assert.ok(fs.readFileSync(f, 'utf8').includes(`/assets/v13/lando.css?v=${h}"`), path.relative(PUBLIC, f));
 });
 

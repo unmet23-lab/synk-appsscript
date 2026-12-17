@@ -1,8 +1,8 @@
 // 광고 스튜디오 공유 그림 두 장(public/assets/v13/og/studio-ko.jpg, studio-en.jpg)을 굽고, 그림을 부르는 쪽의 ?v= 꼬리표를 맞춘다.
-//   node experiences/synk-home-v2/og-studio-bake.mjs                     두 장을 굽고 꼬리표를 맞춘다
-//   node experiences/synk-home-v2/og-studio-bake.mjs --사진 <PNG>         오른쪽 사진 원본을 바꿔 준다
-//   node experiences/synk-home-v2/og-studio-bake.mjs --시험 <폴더>        그 폴더에만 굽는다(공개 폴더와 쪽은 건드리지 않는다)
-//   node experiences/synk-home-v2/og-studio-bake.mjs --옛글 --시험 <폴더>  12-09 처음 판의 글로 구워 틀이 옛 그림과 같은지 견준다
+//   node experiences/synk-home-v2/tools/og-studio-bake.mjs                     두 장을 굽고 꼬리표를 맞춘다
+//   node experiences/synk-home-v2/tools/og-studio-bake.mjs --사진 <PNG>         오른쪽 사진 원본을 바꿔 준다
+//   node experiences/synk-home-v2/tools/og-studio-bake.mjs --시험 <폴더>        그 폴더에만 굽는다(공개 폴더와 쪽은 건드리지 않는다)
+//   node experiences/synk-home-v2/tools/og-studio-bake.mjs --옛글 --시험 <폴더>  12-09 처음 판의 글로 구워 틀이 옛 그림과 같은지 견준다
 //
 // 틀은 12-09에 처음 만든 판(왼쪽 650px 검정 판에 상표, 꼬리표, 큰 제목 두 줄, 설명 두 줄, 실선 아래 명단과 주소, 오른쪽 550px RIVET 리더
 // 카린 사진)을 옛 그림에서 재어 그대로 옮겼다. 그때 만든 도구가 저장소에 없어 12-17에 이 파일로 새로 지었다.
@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = path.resolve(HERE, '../..');
 const PUBLIC = path.join(HERE, 'public');
 const OG = path.join(PUBLIC, 'assets/v13/og');
