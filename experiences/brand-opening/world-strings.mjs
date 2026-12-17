@@ -391,7 +391,7 @@ export default {
  'goal.reason.travel':{ko:'여행',en:'Travel',mn:'Аялал'},
  'goal.reason.life':{ko:'한국 생활',en:'Living in Korea',mn:'Солонгост амьдрах'},
  'goal.reason.people':{ko:'사람들과 대화',en:'Talking with people',mn:'Хүмүүстэй ярилцах'},
- 'goal.reason.exam':{ko:'시험·자격 준비',en:'Exam or certificate prep',mn:'Шалгалт, гэрчилгээний бэлтгэл'},
+ 'goal.reason.exam':{ko:'시험·자격 준비',en:'Exam or certificate prep',mn:'Шалгалт, гэрчилгээнд бэлтгэх'},
  'goal.reason.study':{ko:'학교 공부',en:'School',mn:'Сургууль'},
  'goal.reason.work':{ko:'직장',en:'Work',mn:'Ажил'},
  'goal.reason.career':{ko:'진로 준비',en:'Career prep',mn:'Мэргэжлийн бэлтгэл'},
