@@ -1,0 +1,5 @@
+file 'P8_0.png'
+duration 0.6
+file 'P8_1.png'
+duration 2.8
+file 'P8_1.png'

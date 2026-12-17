@@ -1,0 +1,73 @@
+{
+ "_예산": 140,
+ "P1": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "18",
+  "dur": "6초",
+  "proj": "omni",
+  "start": "P1",
+  "key": "the small brass bell above it jingles",
+  "ratio": "16:9"
+ },
+ "P2": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "18",
+  "dur": "6초",
+  "proj": "omni",
+  "start": "P2",
+  "key": "reaches for the handle of the espresso machine",
+  "ratio": "16:9"
+ },
+ "P3": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "P3",
+  "key": "takes his hands out of his coat pockets",
+  "ratio": "16:9"
+ },
+ "P4": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "P4",
+  "key": "thumb brushes once along the edge of the saucer",
+  "ratio": "16:9"
+ },
+ "P5": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "P5",
+  "key": "lifts her eyes to look straight at him",
+  "ratio": "16:9"
+ },
+ "P6": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "18",
+  "dur": "6초",
+  "proj": "omni",
+  "start": "P6",
+  "key": "lifts his shoulders very slightly in a small shrug",
+  "ratio": "16:9"
+ },
+ "P7": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "P7",
+  "key": "her eyes slowly lower toward the cup",
+  "ratio": "16:9"
+ }
+}

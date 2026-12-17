@@ -1,0 +1,3 @@
+file 'P9_0.png'
+duration 2.2
+file 'P9_0.png'
