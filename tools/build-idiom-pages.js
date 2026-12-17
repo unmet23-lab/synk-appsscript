@@ -91,6 +91,9 @@ function loadShell(guideFile = GUIDE) {
 
 // 이 쪽에만 필요한 배치. 색은 순수 흑백과 1px 헤어라인, 글꼴은 공용 스타일의 변수만 쓴다.
 // 사전 항목처럼 왼쪽 정렬 한 축에 표제, 로마자, 뜻 둘을 두고(맹검 12-13: 가운데 제목과 왼쪽 뜻 줄이 꺾임), 첫 화면을 비워 두지 않게 머리판 높이를 글만큼만 쓴다.
+// 영어 쪽의 영문 자리는 바닥선 라틴(Inter Tight)부터 쓰도록 이 쪽에만 있는 감싸개(.idiom-hero, .idiom-sec) 아래에서 --mix로 돌린다.
+// 사이트 공용 lando.css는 건드리지 않는다. 한글은 --mix 뒤의 SUIT로 그대로 그려진다.
+// SUIT에 맞춘 음수 자간을 Inter Tight에 그대로 두면 낱말 사이가 붙어 보여서(「All idioms」가 「Allidioms」처럼) 제목과 굵은 뜻 칸만 자간을 푼다.
 const STYLE = `<style>
 .say.page.short.idiom-hero{min-height:auto;align-items:stretch;text-align:left;padding:150px var(--pad) 72px}
 .idiom-in{width:100%;max-width:1100px;margin:0 auto}
@@ -137,6 +140,9 @@ const STYLE = `<style>
 .idiom-list i{font-style:normal;justify-self:end;transition:transform .3s var(--ease)}
 .idiom-list a:hover i{transform:translateX(4px)}
 .idiom-list a:hover b{opacity:.66}
+:lang(en) .idiom-hero .crumb,:lang(en) .idiom-def dd,:lang(en) .idiom-sec h2,:lang(en) .idiom-sec .btn,:lang(en) .idiom-sec .guide-direct,:lang(en) .idiom-ex-en,:lang(en) .idiom-src,:lang(en) .idiom-list span{font-family:var(--mix)}
+:lang(en) .idiom-sec h2{letter-spacing:-.02em}
+:lang(en) .idiom-def dd{letter-spacing:-.01em}
 @media (max-width:860px){
 .say.page.short.idiom-hero{padding:112px 22px 48px}
 .say.page.short.idiom-hero h1{font-size:calc((100vw - 44px) / 10)}
