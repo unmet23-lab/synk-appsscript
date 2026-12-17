@@ -16,6 +16,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP = path.join(HERE, '..');
 const read = p => fs.readFileSync(path.join(DESKTOP, p), 'utf8');
 const NOW = Date.parse('2026-12-17T21:00:00+09:00');
+// 다음 실행 시각과 일지의 오늘, 어제는 공고 마감일과 달리 PC 현지 시각으로 표시한다.
+const LOCAL_EVENING = new Date(2026, 11, 17, 21).getTime();
 const MIN = 60e3, HOUR = 60 * MIN;
 const day = n => new Date(NOW + 9 * HOUR + n * 864e5).toISOString().slice(0, 10);
 const row = (key, tone, extra = {}) => ({ key, tone, word: tone === 'warn' ? '확인 필요' : tone === 'ok' ? '양호' : '확인 전', value: '', unit: '', line: `${key} 줄`, title: `${key} 제목`, open: { kind: 'room', key }, checked: false, result: null, why: [], ...extra });
@@ -168,7 +170,8 @@ test('상태는 위에서부터: 일하는 중, 확인하지 못함, 확인할 �
   assert.equal(done.state, 'done');
   assert.equal(stateWord(done), '끝냄');
   assert.equal(stateWord(botState('guard', { tally: T('guard', { m: 3 }), guard: GUARD, now: NOW })), '확인할 것 3');
-  assert.equal(stateWord(botState('guard', { tally: T('guard', {}), guard: { ...GUARD, last: null }, now: NOW })), '오늘 밤 11시');
+  const localGuard = { ...GUARD, next: LOCAL_EVENING + 2 * HOUR, last: null };
+  assert.equal(stateWord(botState('guard', { tally: T('guard', {}), guard: localGuard, now: LOCAL_EVENING })), '오늘 밤 11시');
   // 읽지 못한 원천은 그 원천이 걸치는 봇을 확인하지 못함으로 만든다
   assert.equal(botState('money', { tally: { ...T('money', {}), failedSrc: ['ops'] }, guard: GUARD, now: NOW }).state, 'miss');
   assert.equal(botState('grant', { tally: { ...T('grant', {}), failedSrc: ['ops'] }, guard: GUARD, now: NOW }).state, 'miss', '공고 알림 업무 카드는 기획 봇의 줄이다(카본 검수 D3)');
@@ -251,15 +254,15 @@ test('일지 장부: 7일, 120줄, 미래와 모르는 봇은 버리고, 같은 
 });
 
 test('일지: 장부와 알림 기록을 합쳐 새것부터 날로 묶고, 봇에 걸리지 않는 알림은 서지 않는다', () => {
-  const ledger = { rows: [{ b: 'guard', at: NOW - HOUR, k: 'check', n: 2 }, { b: 'grant', at: NOW - 2 * HOUR, k: 'grant', n: 1 }, { b: 'guard', at: NOW - 26 * HOUR, k: 'lv', n: 2, p: 0 }] };
-  const inbox = [{ key: 'bk:look', at: NOW - 30 * MIN, say: '업무 백업에 확인할 일이 생겼습니다.', fresh: true }, { key: 'news:1', at: NOW - 10 * MIN, say: 'AI 직원이 일을 끝냈습니다.', fresh: true }];
-  const g = journalOf('guard', { ledger, inbox, time: '23:00', now: NOW });
+  const ledger = { rows: [{ b: 'guard', at: LOCAL_EVENING - HOUR, k: 'check', n: 2 }, { b: 'grant', at: LOCAL_EVENING - 2 * HOUR, k: 'grant', n: 1 }, { b: 'guard', at: LOCAL_EVENING - 26 * HOUR, k: 'lv', n: 2, p: 0 }] };
+  const inbox = [{ key: 'bk:look', at: LOCAL_EVENING - 30 * MIN, say: '업무 백업에 확인할 일이 생겼습니다.', fresh: true }, { key: 'news:1', at: LOCAL_EVENING - 10 * MIN, say: 'AI 직원이 일을 끝냈습니다.', fresh: true }];
+  const g = journalOf('guard', { ledger, inbox, time: '23:00', now: LOCAL_EVENING });
   assert.deepEqual(g.map(x => x.day), ['오늘', '어제']);
   assert.deepEqual(g[0].rows.map(r => r.text), ['업무 백업에 확인할 일이 생겼습니다.', '매일 점검에서 살폈습니다. 오늘 목록에 2가지를 올렸습니다.']);
   assert.equal(g[0].rows[0].inbox, 'bk:look');
   assert.equal(g[1].rows[0].text, '업무 강도를 하에서 상으로 올렸습니다.');
   assert.equal(inboxBot('news:1'), null);
-  assert.equal(journalOf('grant', { ledger, inbox, now: NOW })[0].rows[0].text, '새 지원사업 공고를 찾아봤습니다. 오늘 목록에 1가지를 올렸습니다.');
+  assert.equal(journalOf('grant', { ledger, inbox, now: LOCAL_EVENING })[0].rows[0].text, '새 지원사업 공고를 찾아봤습니다. 오늘 목록에 1가지를 올렸습니다.');
 });
 
 /* ── 사무실 장면(4-1) ── */
