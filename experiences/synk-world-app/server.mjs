@@ -62,7 +62,7 @@ const server=http.createServer(async(req,res)=>{
    const tab=req.headers['x-synk-rehearsal-tab'];if(tab!==undefined&&(typeof tab!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tab)))return json(res,400,{ok:false,error:{code:'REHEARSAL_TAB_INVALID'}});
    if(!['GET','POST','PUT'].includes(req.method))return json(res,405,{ok:false,error:{code:'METHOD_NOT_ALLOWED'}});
    if(req.method!=='GET'&&!req.headers['content-type']?.startsWith('application/json'))return json(res,415,{ok:false,error:{code:'JSON_REQUIRED'}});
-   const raw=req.method==='GET'?undefined:await body(req,url.pathname==='/api/world/life-progress'?600000:url.pathname==='/api/world/cafe-record'?1200000:url.pathname==='/api/world/speaking'?2000000:['/api/world/rehearsal/trail','/api/world/rehearsal/trail-legacy'].includes(url.pathname)?262144:16384);const headers=new Headers(req.headers);
+   const raw=req.method==='GET'?undefined:await body(req,url.pathname==='/api/world/life-progress'?600000:url.pathname==='/api/world/cafe-record'?1200000:url.pathname==='/api/world/full-mock-record'?200000:url.pathname==='/api/world/speaking'?2000000:['/api/world/rehearsal/trail','/api/world/rehearsal/trail-legacy'].includes(url.pathname)?262144:16384);const headers=new Headers(req.headers);
    const suffix=url.pathname.slice('/api/world/'.length);
    const request=new Request(`http://local/synk-world-v1/${suffix}${url.search}`,{method:req.method,headers,...(raw?{body:raw}:{})});
    if(suffix==='rehearsal/status'&&req.method==='GET'){let authenticated=false;try{identity(request);authenticated=true;}catch{}return json(res,200,{ok:true,authenticated,rehearsal:true,...(authenticated?{accessToken:requestToken(request)}:{})});}
@@ -94,6 +94,13 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='POST'){let command;try{command=JSON.parse(raw.toString('utf8'));}catch{return json(res,400,{ok:false,error:{code:'INVALID_JSON'}});}if(command.action!=='progress'||!Array.isArray(command.changes)||command.changes.some(change=>change.key!=='synk.campusCafe.v1'))return json(res,400,{ok:false,error:{code:'INVALID_PLAY_REQUEST'}});}
     const reply=await lifeService(new Request('http://local/synk-play',{method:req.method,headers,...(raw?{body:raw}:{})}));res.writeHead(reply.status,Object.fromEntries([...reply.headers].filter(([name])=>!name.startsWith('access-control'))));res.end(await reply.text());return;
    }
+   // 앱 안 실전 모의의 계정 기록(world-full-mock.mjs): 카페 길과 같이 같은 synk-play 서비스로 가되 이 열쇠 한 칸만 받는다.
+   if(suffix==='full-mock-record'){
+    if(!['GET','POST'].includes(req.method))return json(res,405,{ok:false,error:{code:'METHOD_NOT_ALLOWED'}});
+    if(!lifeService)return json(res,503,{ok:false,error:{code:'PLAY_UNAVAILABLE'}});
+    if(req.method==='POST'){let command;try{command=JSON.parse(raw.toString('utf8'));}catch{return json(res,400,{ok:false,error:{code:'INVALID_JSON'}});}if(command.action!=='progress'||!Array.isArray(command.changes)||command.changes.some(change=>change.key!=='synk.level.full-mock.v1'))return json(res,400,{ok:false,error:{code:'INVALID_PLAY_REQUEST'}});}
+    const reply=await lifeService(new Request('http://local/synk-play',{method:req.method,headers,...(raw?{body:raw}:{})}));res.writeHead(reply.status,Object.fromEntries([...reply.headers].filter(([name])=>!name.startsWith('access-control'))));res.end(await reply.text());return;
+   }
    // 말하기 연습 시범(10-21): 리허설에서만. 기본은 꺼짐이고, 실제 모델은 SYNK_WORLD_SPEAKING_DEV=1일 때만 부른다(speaking-dev-host.mjs).
    if(suffix==='speaking'){const account=identity(request);if(req.method!=='POST')return json(res,405,{ok:false,error:{code:'METHOD_NOT_ALLOWED'}});speakingHost??=(await import('./speaking-dev-host.mjs')).createSpeakingDevHost();const reply=await speakingHost.handle(account.id,raw);return json(res,reply.status,reply.body);}
    if(suffix.startsWith('town/')){
@@ -113,6 +120,8 @@ const server=http.createServer(async(req,res)=>{
   // 새솔대학교 학교 화면(12-04): 주소는 /school/, 원천 폴더는 experiences/school-front다.
   // 시험 · 약속 문서는 내주지 않는다(공개 빌드 build-world-app-public.mjs의 school 제외 규칙과 같다).
   else if(first==='school'){if(/^\/school\/(?:qa\/|.*\.test\.mjs$|.*\.md$)/i.test(pathname)){res.writeHead(404).end();return;}base=path.resolve(root,'../school-front');pathname=pathname.slice(first.length+1);}
+  // 앱 안 실전 모의(world-full-mock.mjs): 공개본처럼 같은 출처의 /korean/topik-mock/에서 웹 시험장 빌드(experiences/topik-mock/dist)만 낸다. 원천 · 검수 · 시안은 내지 않는다.
+  else if(pathname.startsWith('/korean/topik-mock/')){base=path.resolve(root,'../topik-mock/dist');pathname=pathname.slice('/korean/topik-mock'.length);}
   else if(pathname==='/assets/launch-notice.js'){base=path.resolve(root,'../launch-notice');pathname='/launch-notice.js';}
   else if(allowedGames.has(first)){base=path.resolve(root,'..',first);pathname=pathname.slice(first.length+1);}
   // 내 위치 짧은 진단의 낱말 듣기(world-diagnostic-items.mjs): 레이싱은 게임 폴더를 열지 않고 낱말 녹음만 내준다.
@@ -131,7 +140,7 @@ const server=http.createServer(async(req,res)=>{
   else if(pathname==='/play-common/drag-rail.js'){base=path.resolve(root,'..');}
   // 내 4급(261214-LIFE-keep4-home): 칸과 호스트 함수, 시험 달력. 호스트가 원천 경로로 부르는 학교의 날짜 셈 모듈도 이것만 낸다.
   else if(['/keep4/keep4-core.mjs','/keep4/keep4-host.mjs'].includes(pathname))base=root;
-  else if(['/play-common/topik-calendar.mjs','/play-common/topik-calendar.json','/school-front/keep4-plan.mjs','/school-front/school-topik4.mjs','/school-front/school-people-lines.mjs','/school-front/josa.mjs'].includes(pathname))base=path.resolve(root,'..');
+  else if(['/play-common/topik-calendar.mjs','/play-common/topik-calendar.json','/play-common/level-full-mock.mjs','/school-front/keep4-plan.mjs','/school-front/school-topik4.mjs','/school-front/school-people-lines.mjs','/school-front/josa.mjs'].includes(pathname))base=path.resolve(root,'..');
   // 시즌 1 진도 기록 모듈(그룹 합류 설계 4절): 서울행과 서울행 입구가 ../drama/s1/로 부른다. 공개 빌드처럼 모듈 셋만 내고 대본과 명세는 내지 않는다.
   else if(['/drama/s1/진도기록.mjs','/drama/s1/인물표.mjs','/drama/s1/팀정하기.mjs'].includes(pathname)){base=path.resolve(root,'../drama/s1');pathname=pathname.slice('/drama/s1'.length);}
   // 「나의 서울 드라마」 재생기(1화부터 3화까지, 261215-LIFE-seoul-drama-ep2-play와 261217-LIFE-seoul-drama-ep3-play): 공개 빌드와 같은 자리 /drama/에서 내고 문서에는 공개본처럼 WORLD 표시를 단다.
@@ -152,7 +161,7 @@ const server=http.createServer(async(req,res)=>{
   else if(['/world-practice-next.mjs','/world-atlas-next.mjs','/world-today.mjs','/world-position-next.mjs','/world-diagnostic-next.mjs','/world-mock-next.mjs','/world-position-next-view.mjs','/world-plan-next.mjs','/world-lookback-next.mjs','/world-me-next.mjs','/world-atlas-game.mjs','/world-home-games.mjs'].includes(pathname))base=root;
   else if(['/town/day-language.mjs','/town/dialogue.mjs','/town/new-tea.mjs'].includes(pathname)){pathname=pathname.slice(5);base=town;}
   // 앱 셸 목록 — 30일째 문장의 학습일 답(world-month-answer.mjs, Atlas 4-4c 둘째 묶음)은 app-shell.mjs와 world-learning-ui.mjs가 정적으로 부른다.
-  else if(['/world-bootstrap.js','/drama-invite-route.mjs','/world-month-answer.mjs','/world-front-entry.mjs','/world-school-entry.mjs','/world-front-club.mjs','/world-front-why.mjs','/world-learn-soon.mjs','/world-campus-cafe.mjs','/app-shell.mjs','/world-session.mjs','/app-shell.css','/world-client.mjs','/world-town-client.mjs','/world-account.bundle.mjs','/life-ui.mjs','/life-followups.mjs','/life-story.mjs','/life-ui.css','/life-content.mjs','/life-progress.mjs','/season1-store.mjs','/season1-host.mjs','/world-core-action.mjs','/world-learning-ui.mjs','/world-learning-profile.mjs','/world-learning-profile-core.mjs','/tutor-selection-sync.mjs','/display-language-sync.mjs','/life-content-lang.mjs','/cafe-activity.mjs','/cafe-ui.mjs','/classroom-lessons.mjs','/classroom-homework.mjs','/topik4-homework.json','/world-writing-practice.mjs','/world-writing-check.mjs','/world-writing-focus.mjs','/world-writing-items.json','/world-writing.css','/world-topik-items.json','/world-reminders.mjs','/world-reminder-device.mjs','/world-push.mjs','/world-push-sw.js','/world-icon-192.png','/seoul-entry.mjs','/seoul-watch.mjs','/seoul-record.mjs','/drama-lines.mjs'].includes(pathname))base=root;
+  else if(['/world-bootstrap.js','/drama-invite-route.mjs','/world-month-answer.mjs','/world-front-entry.mjs','/world-school-entry.mjs','/world-front-club.mjs','/world-front-why.mjs','/world-learn-soon.mjs','/world-campus-cafe.mjs','/world-full-mock.mjs','/app-shell.mjs','/world-session.mjs','/app-shell.css','/world-client.mjs','/world-town-client.mjs','/world-account.bundle.mjs','/life-ui.mjs','/life-followups.mjs','/life-story.mjs','/life-ui.css','/life-content.mjs','/life-progress.mjs','/season1-store.mjs','/season1-host.mjs','/world-core-action.mjs','/world-learning-ui.mjs','/world-learning-profile.mjs','/world-learning-profile-core.mjs','/tutor-selection-sync.mjs','/display-language-sync.mjs','/life-content-lang.mjs','/cafe-activity.mjs','/cafe-ui.mjs','/classroom-lessons.mjs','/classroom-homework.mjs','/topik4-homework.json','/world-writing-practice.mjs','/world-writing-check.mjs','/world-writing-focus.mjs','/world-writing-items.json','/world-writing.css','/world-topik-items.json','/world-reminders.mjs','/world-reminder-device.mjs','/world-push.mjs','/world-push-sw.js','/world-icon-192.png','/seoul-entry.mjs','/seoul-watch.mjs','/seoul-record.mjs','/drama-lines.mjs'].includes(pathname))base=root;
   else if(['/engine/loom-motion.js','/engine/loom-life.js'].includes(pathname)){base=path.resolve(root,'../../tools/lib');pathname='/'+path.basename(pathname);}
   else if(pathname.startsWith('/town/')){
    pathname=pathname.slice(5);base=town;

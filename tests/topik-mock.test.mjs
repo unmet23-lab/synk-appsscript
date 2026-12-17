@@ -930,8 +930,9 @@ test('방문 측정 핵심 행동(topik_mock_complete)은 실전 결과가 처�
   assert.match(code, /const CORE_ACTION = 'topik_mock_complete';/);
   assert.match(code, /^function markComplete\(\) \{\r?\n {2}window\.dispatchEvent\(new CustomEvent\('synk:core-action'/m);
   assert.equal(code.match(/\bmarkComplete\(\)/g).length, 2, '정의 하나와 부르는 곳 하나');
-  // 다른 창에 자리를 내준 창(ui.paused)에서는 부르지 않는다(Fable 12-10).
-  assert.match(code, /if \(last && !ui\.paused && ui\.state\?\.stage === 'result' && ui\.state\.mode === 'real'\) markComplete\(\);/);
+  // 다른 창에 자리를 내준 창(ui.paused)에서는 부르지 않는다(Fable 12-10). 앱 안 모드(EMBED)도 부르지 않는다: 앱은 /world/에서 따로 세고,
+  // 앱의 틀이 여는 embed.html에는 방문 셈이 없다(12-18, 앱 안에서 푼 회가 웹 시험장의 완주로 세지 않게).
+  assert.match(code, /if \(last && !ui\.paused && !EMBED && ui\.state\?\.stage === 'result' && ui\.state\.mode === 'real'\) markComplete\(\);/);
   for (const name of ['app.mjs', 'card.mjs']) assert.doesNotMatch(fs.readFileSync(path.join(MOCK, 'src', name), 'utf8'), /\bfetch\(\s*['"`]http|sendBeacon|XMLHttpRequest/, name);
 });
 

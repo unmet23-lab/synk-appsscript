@@ -2606,7 +2606,8 @@ const LIVE_PUSH_SHA='620858264b3f97b8ccb712bdb11b88ad2cd75c381097f9c3ecb5501d53f
 const shellSource=fs.readFileSync(new URL('../app-shell.mjs',import.meta.url),'utf8'),shellStatements=sourceStatements(shellSource);
 const makeLive=(b,s,extra={})=>createLivePush({request:s.request,anonymous:s.anonymous,env:b.env,storage:extra.storage||memory(),workerUrl:SCOPE+'world-push-sw.js',scopeUrl:SCOPE,now:()=>V0,...extra});
 // 셸의 떠남 · 망 돌아옴 · 화면 숨김 · 보임 처리기(flushReminders · pagehide · online · visibilitychange)를 이 worldPush로 건다.
-function shellHandlers(worldPush){
+// fullMock은 앱 안 실전 모의의 계정 잇기(12-18)다. 기본은 아직 연 적 없는 null이고, 망이 돌아올 때 끝난 회를 다시 올리는지 볼 때만 준다.
+function shellHandlers(worldPush,fullMock=null){
  const handlers={},refreshed=[],flushedReminders=[];
  const target=kind=>({hidden:false,addEventListener:(type,fn)=>{handlers[`${kind}:${type}`]=fn;}});
  const window=target('window'),document=target('document');
@@ -2614,8 +2615,8 @@ function shellHandlers(worldPush){
  const life={reminders:{flushPending:()=>flushedReminders.push(1)},close(){}};
  const body=[shellStatements.declaration('flushReminders'),shellStatements.call('window.addEventListener',{0:'pagehide'},{calls:'flushReminders'}),
   shellStatements.call('window.addEventListener',{0:'online'}),shellStatements.call('document.addEventListener',{0:'visibilitychange'})].join('\n');
- new Function('worldPush','client','life','window','document','refreshTutorAccount','writing','speaking','releaseSheet','account','authBoundary',body)(
-  worldPush,client,life,window,document,()=>{},null,null,()=>{},{stop(){}},0);
+ new Function('worldPush','client','life','window','document','refreshTutorAccount','writing','speaking','releaseSheet','account','authBoundary','fullMock',body)(
+  worldPush,client,life,window,document,()=>{},null,null,()=>{},{stop(){}},0,fullMock);
  return {handlers,document,refreshed,flushedReminders};
 }
 // 셸의 로그아웃 명령(commands.logout) 원문을 이 worldPush와 client.logout으로 돈다. 셸이 고르는 화면 함수는 가짜다.
@@ -2675,6 +2676,14 @@ test('섞임 · 푸시가 꺼진 셸(worldPush가 null — 지금 운영): 망�
  shell.handlers['window:pagehide']();assert.deepEqual(shell.flushedReminders,[1,1],'떠날 때 1단 다시 잡기가 바로 돈다');
  assert.equal(shell.refreshed.length,2,'숨을 때와 떠날 때는 계정을 다시 읽지 않는다');
  const leaving=shellLogout(null,offline);await leaving.run();assert.deepEqual(leaving.toasts,['account.logoutFailed']);
+});
+
+test('앱 안 실전 모의(12-18): 망이 돌아오면 끝난 회를 계정에 다시 올리고, 실전 모의를 연 적 없으면 그 줄은 건너뛴다',()=>{
+ let uploads=0;const fullMock={sync:{upload:()=>{uploads++;return Promise.resolve();}}};
+ const shell=shellHandlers(null,fullMock);
+ shell.handlers['window:online']();assert.equal(uploads,1,'망이 돌아오면 실전 모의 기록을 다시 올린다');
+ assert.deepEqual(shell.refreshed,[false],'계정 다시 읽기는 그대로 돈다');
+ const none=shellHandlers(null);none.handlers['window:online']();assert.deepEqual(none.refreshed,[false],'실전 모의를 연 적 없으면 올리기 없이 계정만 다시 읽는다');
 });
 
 test('섞임 · 같은 판끼리(새 셸 + 새 world-push): 망이 돌아올 때와 화면이 다시 보일 때 둘 다 retry를 부르고 계정을 다시 읽는다',async()=>{

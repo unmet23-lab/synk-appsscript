@@ -53,6 +53,18 @@ test('3화를 처음 마친 셈(world_ep3_done)도 목록에 있고, 쪽과 행�
  assert.match(read('experiences/synk-world-app/season1-host.mjs'),/done:'world_ep3_done'/);
 });
 
+test('앱 안 실전 모의의 두 셈(world_keep4_full_mock · world_keep4_full_mock_start)도 목록에 있고, 쪽과 행동 이름만 담아 보낸다(장 261217-LIFE-level-in-app-full-mock 「재는 값」)',async()=>{
+ for(const action of ['world_keep4_full_mock','world_keep4_full_mock_start']){
+  assert.ok(WORLD_ACTIONS.includes(action));assert.ok(행동목록[WORLD_PAGE].includes(action));
+  const d=deps();assert.equal(await sendWorldAction(action,d),true);
+  assert.deepEqual(JSON.parse(d.sent[0].o.body.get(FORM.record)),{판:'action-v1',쪽:'/world/',행동:action});
+ }
+ // 끝낸 결과의 셈은 계정 다리가 확인했을 때, 시작의 셈은 시트가 틀의 started를 받았을 때 보낸다
+ const shell=read('experiences/synk-world-app/app-shell.mjs'),sheet=read('experiences/synk-world-app/world-full-mock.mjs');
+ assert.match(shell,/onCounted:\(\)=>void Promise\.resolve\(sendWorldAction\('world_keep4_full_mock'\)\)/);
+ assert.match(sheet,/send\('world_keep4_full_mock_start'\)/);
+});
+
 test('지원서 조각의 계측 자리는 처음일 때만 같은 이름을 부른다',()=>{
  assert.match(read('experiences/drama/s1/화면조각/지원서.mjs'),/if \(r\.처음\) 옵션\.계측\?\.\('world_apply_submit'\)/);
 });

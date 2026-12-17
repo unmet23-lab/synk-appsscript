@@ -547,3 +547,30 @@ img.world-account-mascot{height:auto;padding:5px;border-radius:10px;background:#
 /* 좁거나 낮은 휴대폰에서는 큰 물음을 줄이고 사이를 좁혀 로그인 단추 둘이 첫 화면에 든다(11-24 공개 후보 검수 — 몽골어 360×640에서 물음 7줄, 단추가 반쯤 아래로). 390×844는 승인한 24px 그대로. */
 @media(max-width:379px),(max-height:700px){#world-panel.world-signin-panel.is-paper .ws-lead{font-size:20px;line-height:1.38}#world-panel.world-signin-panel.is-paper .world-notice{margin-top:16px;padding:12px 2px 13px}#world-panel.world-signin-panel.is-paper .world-actions{margin-top:16px}}
 @media(max-width:359px){#world-panel.world-signin-panel.is-paper .ws-lead{font-size:18px}}
+/* 앱 안 실전 모의 시트(world-full-mock.mjs): 웹 시험장을 같은 출처 틀로 띄우는 전체 화면 창. 시험장 안은 웹 시험장 그대로 쓰고,
+   맨 위 줄(「내 4급」으로 돌아가기, 시험 이름, 저장 상태 한 줄)만 학교 화면 종이 머리 결(52px 줄, 꺾쇠, 1px 줄)로 짓는다. 바탕은 시험장과 같은 흰색이다. */
+.fm-sheet{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#fff;color:#0a0a0a;overflow:hidden}
+.fm-sheet[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.fm-sheet::backdrop{background:#0a0a0a}
+.fm-bar{display:flex;align-items:center;gap:6px;min-height:calc(env(safe-area-inset-top) + 56px);padding:env(safe-area-inset-top) 16px 0 6px;border-bottom:1px solid rgba(10,10,10,.12);background:#fff}
+.fm-back{flex:none;display:inline-flex;align-items:center;gap:2px;height:44px;padding:0 12px 0 4px;border:0;border-radius:8px;background:none;color:#0a0a0a;font:inherit;font-size:15px;font-weight:700;letter-spacing:-.01em;cursor:pointer}
+.fm-arrow{display:grid;place-items:center;width:28px;height:28px}
+.fm-arrow svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.fm-back:hover{background:rgba(10,10,10,.045)}
+.fm-back:focus-visible,.fm-retry:focus-visible{outline:2px solid #0a0a0a;outline-offset:2px}
+.fm-titles{flex:1;min-width:0;display:grid;gap:2px;padding:8px 0 8px 12px;border-left:1px solid rgba(10,10,10,.12)}
+.fm-title{margin:0;font-size:15px;font-weight:800;letter-spacing:-.02em;line-height:1.25;word-break:keep-all;overflow-wrap:anywhere}
+.fm-line{margin:0;display:flex;align-items:center;gap:10px;min-width:0;min-height:1.35em;font-size:12.5px;font-weight:400;line-height:1.35;color:#6b6b6b}
+.fm-line-text{min-width:0;word-break:keep-all;overflow-wrap:anywhere}
+.fm-retry{flex:none;padding:0;border:0;background:none;color:#0a0a0a;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.fm-retry[hidden]{display:none}
+.fm-stage{position:relative;min-height:0}
+.fm-frame{display:block;width:100%;height:100%;border:0;background:#fff}
+.fm-note{position:absolute;inset:0;display:grid;align-content:center;align-content:safe center;overflow-y:auto;overscroll-behavior:contain;justify-items:center;gap:20px;padding:32px 24px calc(env(safe-area-inset-bottom) + 32px);background:#fff;text-align:center}
+.fm-note[hidden]{display:none}
+.fm-note-text{max-width:420px;margin:0;font-size:17px;font-weight:700;letter-spacing:-.02em;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+.fm-note-actions{display:grid;gap:10px;width:min(100%,320px)}
+.fm-action{display:flex;align-items:center;justify-content:center;min-height:52px;padding:0 20px;border:0;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px #0a0a0a;color:#0a0a0a;font:inherit;font-size:15px;font-weight:700;text-decoration:none;cursor:pointer}
+.fm-action.is-primary{background:#0a0a0a;color:#fff;box-shadow:none}
+.fm-action:focus-visible{outline:2px solid #0a0a0a;outline-offset:3px}
+@media (max-width:359px){.fm-back-text{display:none}.fm-back{padding-right:4px}}

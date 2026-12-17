@@ -31,11 +31,14 @@ const OUT = path.join(HERE, 'dist');
 const WORK = path.join(HERE, '.dist-new'); // 만드는 중인 결과물
 const require = createRequire(import.meta.url);
 
-const SRC_FILES = ['index.html', 'app.css', 'fonts.css', 'app.mjs', 'exam.mjs', 'copy.mjs', 'chart.mjs', 'writing.mjs', 'card.mjs'];
+const SRC_FILES = ['index.html', 'app.css', 'fonts.css', 'app.mjs', 'exam.mjs', 'copy.mjs', 'chart.mjs', 'writing.mjs', 'card.mjs', 'embed.mjs'];
 // 글이 아닌 화면 원천: 바이트 그대로 옮기고 크기를 확인한다. og.png는 tools/공유그림.cjs가 card.mjs의 배치로 그린다.
 const SRC_PNG = [{ name: 'og.png', width: 1200, height: 630 }];
 const WORLD_CHECK = path.join(ROOT, 'experiences', 'synk-world-app', 'world-writing-check.mjs');
 const WORLD_IMPORT = '../../synk-world-app/world-writing-check.mjs';
+// 앱 안 모드(?embed=level)가 SYNK LEVEL 앱의 월드 틀과 함께 쓰는 약속 모듈. 검사기처럼 dist/vendor로 옮기고 embed.mjs의 경로를 바꾼다.
+const CONTRACT = path.join(ROOT, 'experiences', 'play-common', 'level-full-mock.mjs');
+const CONTRACT_IMPORT = '../../play-common/level-full-mock.mjs';
 
 // 정본 TTF의 지문(docs/브랜드_폰트, 2026-12-04에 잰 값). 바뀌면 조용히 다른 글꼴을 싣지 않고 멈춘다.
 const TTF = [
@@ -290,6 +293,19 @@ function withoutPublic(html) {
   return out;
 }
 
+// 앱 안 모드 입구(12-18). SYNK LEVEL 앱의 월드 틀은 index.html이 아니라 embed.html?embed=level을 연다. 공개 사본(tools/사이트방문/공개사본.mjs)은
+// 방문 셈(visit-count.js)을 index.html에만 넣으므로, 앱 안에서 푼 회는 웹 시험장의 방문과 완주로 세지 않는다(앱은 /world/에서 따로 센다).
+// index.html에 검색 제외와 측정 제외 표시 두 줄만 CSP 메타 바로 뒤에 더한다. 나머지는 바이트까지 같다.
+export const EMBED_PAGE_META = ['<meta name="robots" content="noindex">', '<meta name="synk-visit-scope" content="excluded">'];
+export function embedPage(html) {
+  const csp = /(<meta http-equiv="Content-Security-Policy"[^>]*>)(\r?\n)/g;
+  const hits = [...html.matchAll(csp)];
+  if (hits.length !== 1) fail(`index.html의 CSP 메타 줄이 ${hits.length}개다(1개여야 앱 안 입구를 짓는다)`);
+  if (/synk-visit-scope|visit-count|name="robots"/i.test(html)) fail('index.html에 이미 측정 · 검색 표시가 있다: 앱 안 입구(embed.html)를 지을 자리를 다시 본다');
+  const [whole, meta, nl] = hits[0];
+  return html.slice(0, hits[0].index) + meta + nl + EMBED_PAGE_META.join(nl) + nl + html.slice(hits[0].index + whole.length);
+}
+
 // 브라우저가 실제로 받는 CSP인가: 주석이 아닌 CSP 메타가 하나뿐이고, <head>에서 다른 자원보다 먼저 나오고, 정한 값과 같다.
 function cspApplied(html) {
   const metas = nodesOf(parse(html)).filter(node => node.tagName === 'meta' && /^content-security-policy$/i.test(attr(node, 'http-equiv')));
@@ -320,6 +336,13 @@ export function cspCheck(dir) {
     if (ext === '.css') for (const index of strayUrls(code, name)) found(index, '빌드 결과물 안의 상대 경로가 아닌 url()');
   }
   if (!cspApplied(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'))) problems.push(`index.html: CSP 메타는 <head>에서 다른 자원보다 먼저 하나만 있어야 하고 값은 이것이다: ${CSP}`);
+  if (fs.existsSync(path.join(dir, 'embed.html'))) {
+    const page = fs.readFileSync(path.join(dir, 'embed.html'), 'utf8'), index = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+    if (!cspApplied(page)) problems.push(`embed.html: CSP 메타는 <head>에서 다른 자원보다 먼저 하나만 있어야 하고 값은 이것이다: ${CSP}`);
+    let same = false;
+    try { same = embedPage(index) === page; } catch { same = false; }
+    if (!same) problems.push('embed.html: index.html에 검색 제외와 측정 제외 두 줄만 더한 꼴이어야 한다(build.mjs embedPage)');
+  }
   return problems;
 }
 
@@ -357,8 +380,14 @@ function fill(out, forms) {
       if (uses !== 1) fail(`writing.mjs가 WORLD 글 검사기를 부르는 줄이 ${uses}개다(1개여야 한다)`);
       text = text.replace(WORLD_IMPORT, './vendor/world-writing-check.mjs');
     }
+    if (name === 'embed.mjs') {
+      const uses = text.split(CONTRACT_IMPORT).length - 1;
+      if (uses !== 1) fail(`embed.mjs가 앱 안 모드 약속 모듈을 부르는 줄이 ${uses}개다(1개여야 한다)`);
+      text = text.replace(CONTRACT_IMPORT, './vendor/level-full-mock.mjs');
+    }
     fs.writeFileSync(path.join(out, name), text);
   }
+  fs.writeFileSync(path.join(out, 'embed.html'), embedPage(fs.readFileSync(path.join(out, 'index.html'), 'utf8')));
   for (const { name, width, height } of SRC_PNG) {
     const source = path.join(HERE, 'src', name);
     if (!fs.existsSync(source)) fail(`src/${name}이 없다(node experiences/topik-mock/tools/공유그림.cjs로 그린다)`);
@@ -373,6 +402,10 @@ function fill(out, forms) {
   const loads = vendorLoads(vendor);
   if (loads) fail(`world-writing-check.mjs가 다른 파일을 부른다(${loads}): vendor에 함께 옮겨야 한다`);
   fs.writeFileSync(path.join(out, 'vendor', 'world-writing-check.mjs'), `// 원본: experiences/synk-world-app/world-writing-check.mjs (build.mjs가 그대로 옮긴다. 여기서 고치지 않는다)\n${vendor}`);
+  const contract = fs.readFileSync(CONTRACT, 'utf8');
+  const contractLoads = vendorLoads(contract);
+  if (contractLoads) fail(`level-full-mock.mjs가 다른 파일을 부른다(${contractLoads}): vendor에 함께 옮겨야 한다`);
+  fs.writeFileSync(path.join(out, 'vendor', 'level-full-mock.mjs'), `// 원본: experiences/play-common/level-full-mock.mjs (build.mjs가 그대로 옮긴다. 여기서 고치지 않는다)\n${contract}`);
 
   // 3. 글꼴
   buildFonts(path.join(out, 'fonts'));

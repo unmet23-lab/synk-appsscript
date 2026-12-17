@@ -19,7 +19,7 @@ export function normalizeState(raw){
   settings:{peopleEnabled:set.peopleEnabled!==false,mutedMoments:list(set.mutedMoments),sound:set.sound===true},
   day:object(s.day)?s.day:null,week:list(s.week),due:list(s.due),goal:object(s.goal)?s.goal:{},reminder:object(s.reminder)?s.reminder:{},
   topik4:{answers:list(s.topik4?.answers),announced:typeof s.topik4?.announced==='string'?s.topik4.announced:''},
-  keep4:keep4State(s.keep4),
+  keep4:keep4State(s.keep4),fullMock:fullMockState(s.fullMock),
   reduced:s.reduced===true,now:Number.isFinite(s.now)?s.now:null,
  };
 }
@@ -32,6 +32,21 @@ export function keep4State(raw){
  const ask=object(k.ask)&&['device','guest'].includes(k.ask.kind)?k.ask:null;
  return {readState,room:k.room,ask,today,open:k.open===true};
 }
+// 앱 안 실전 모의(HOST.md 「앱 안 실전 모의」). 계정 학생에게만 싣고, 없으면 null이다(그때 「내 4급」은 웹 모의시험 줄을 낸다).
+// device: 이 기기에서 푸는 회(낸 영역과 남은 시간), rows: 계정에 남은 끝난 회 줄(늦은 것부터), pending: 아직 계정에 못 올린 결과 수,
+// phase: 계정 다리의 상태, accepts: 계정 서버가 이 기록을 받는가(false면 새 회를 앱 안에서 열지 않는다).
+const AREAS=['listening','writing','reading'];
+export function fullMockState(raw){
+ if(!object(raw))return null;
+ const area=v=>object(v)&&Number.isSafeInteger(v.correct)&&Number.isSafeInteger(v.total)&&v.total>0&&v.correct>=0&&v.correct<=v.total?{correct:v.correct,total:v.total}:null;
+ const write=v=>object(v)&&Number.isFinite(v.points)&&Number.isFinite(v.max)&&v.max>0&&v.points>=0&&v.points<=v.max&&Number.isSafeInteger(v.scored)&&Number.isSafeInteger(v.total)&&v.total>0&&v.scored>=1&&v.scored<=v.total?{points:v.points,max:v.max,scored:v.scored,total:v.total}:null;
+ const d=object(raw.device)&&typeof raw.device.run==='string'?raw.device:null;
+ const order=d?list(d.order).filter(a=>AREAS.includes(a)):[];
+ const device=d?{run:d.run,order:order.length?order:AREAS,closed:list(d.closed).filter(a=>AREAS.includes(a)),remainingMs:Number.isFinite(d.remainingMs)&&d.remainingMs>0?d.remainingMs:0}:null;
+ const rows=list(raw.rows).filter(object).slice(0,12).map(r=>({endedAt:Number.isFinite(r.endedAt)?r.endedAt:0,listening:area(r.listening),reading:area(r.reading),writing:write(r.writing)}));
+ return {device,rows,pending:Number.isSafeInteger(raw.pending)&&raw.pending>0?raw.pending:0,
+  phase:pick(raw.phase,['idle','syncing','synced','waiting','held','unsupported','unreadable','stopped'],'idle'),accepts:raw.accepts===true?true:raw.accepts===false?false:null};
+}
 /** 화면이 바로 쓰는 값이 비어 있어도 서게 한다(목록은 빈 목록, 묶음은 빈 묶음). */
 export function safeState(state){
  const s=object(state)?state:{},rows=value=>list(value).filter(object),set=object(s.settings)?s.settings:{};
@@ -39,7 +54,7 @@ export function safeState(state){
   week:rows(s.week),due:rows(s.due),position:rows(s.position),seenPlaces:list(s.seenPlaces),visited:list(s.visited),
   settings:{...set,peopleEnabled:set.peopleEnabled!==false,mutedMoments:list(set.mutedMoments),sound:set.sound===true},
   topik4:{answers:list(s.topik4?.answers),announced:typeof s.topik4?.announced==='string'?s.topik4.announced:''},
-  keep4:keep4State(s.keep4),
+  keep4:keep4State(s.keep4),fullMock:fullMockState(s.fullMock),
   day:object(s.day)?{...s.day,week:rows(s.day.week)}:null};
 }
 // 호스트에 없는 일은 { unavailable:true }로 돌아온다 — 화면은 막힌 단추 대신 그 자리 안내를 연다.

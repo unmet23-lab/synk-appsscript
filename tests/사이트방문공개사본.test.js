@@ -972,6 +972,14 @@ function 모의원본(폴더) {
   적기('og.png', 'png'); // 그림은 CI 희소 체크아웃이 받지 않으니 자리 표시만 둔다
   적기('writing.mjs', fs.readFileSync(path.join(원천, 'writing.mjs'), 'utf8').replace('../../synk-world-app/world-writing-check.mjs', './vendor/world-writing-check.mjs'));
   적기('vendor/world-writing-check.mjs', 'export const checkWriting = () => [];\nexport const writingLength = () => 0;\n');
+  // 앱 안 모드(12-18): build.mjs처럼 약속 모듈을 vendor로 옮기고 embed.mjs의 import 줄을 바꾼다.
+  const 앱안 = fs.readFileSync(path.join(원천, 'embed.mjs'), 'utf8'), 약속 = "'../../play-common/level-full-mock.mjs'";
+  assert.equal(앱안.split(약속).length, 2, 'embed.mjs가 약속 모듈을 한 번 부른다');
+  적기('embed.mjs', 앱안.replace(약속, "'./vendor/level-full-mock.mjs'"));
+  적기('vendor/level-full-mock.mjs', fs.readFileSync(path.resolve(__dirname, '../experiences/play-common/level-full-mock.mjs')));
+  // 앱 안 입구(12-18): build.mjs의 embedPage처럼 index.html의 CSP 줄 바로 뒤에 검색 제외와 측정 제외 두 줄만 더한 쪽이다.
+  const 쪽 = fs.readFileSync(path.join(원천, 'index.html'), 'utf8');
+  적기('embed.html', 쪽.replace(/(<meta http-equiv="Content-Security-Policy"[^>]*>)(\r?\n)/, (온, 줄, 끝) => 줄 + 끝 + '<meta name="robots" content="noindex">' + 끝 + '<meta name="synk-visit-scope" content="excluded">' + 끝));
   for (const 이름 of ['synk-master-white.svg', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png']) 적기('brand/' + 이름, 'brand');
   for (const 이름 of ['SUIT-Variable.woff2', 'InterTight-Variable.woff2', 'DMMono-Regular.woff2', 'DMMono-Medium.woff2', 'SUIT-OFL.txt', 'InterTight-OFL.txt', 'DMMono-OFL.txt']) 적기('fonts/' + 이름, 'font');
   const 시험지 = (그림, 소리) => JSON.stringify({ items: [{ id: 'a', media: { choicePictures: [{ file: 그림 }] }, audio: { status: 'ready', file: 소리 } }, { id: 'b', media: null, audio: null }] });
@@ -1016,6 +1024,8 @@ test('모의시험 사본은 빌드와 송신 한 줄 · 방문 모듈 · connec
   assert.equal(받아('index.html'), 판.읽기('index.html').replace("connect-src 'self'", "connect-src 'self' https://docs.google.com")
     .replace('<script type="module" src="app.mjs"></script>', 앱 => 앱 + 방문줄));
   assert.match(받아('core-action.mjs'), /const page = "\/korean\/topik-mock\/";[\s\S]*행동: 'topik_mock_complete'/);
+  // 앱 안 입구(embed.html)는 원본 그대로 옮긴다: 방문 셈을 넣지 않고 측정 제외 표시를 지닌다(앱 안에서 푼 회가 이 쪽의 방문으로 세지 않게).
+  assert.ok(!받아('embed.html').includes('visit-count') && 받아('embed.html').includes('<meta name="synk-visit-scope" content="excluded">'));
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(나온곳, 'site-visit-scope.json'))).measured, ['/', 모의시험]);
   assert.throws(() => 화면앱(모의시험, 받아('app.mjs')), /이미/);
   판.거부('app.mjs', "ui.state.mode === 'real') markComplete();", "ui.state.mode === 'practice') markComplete();", /처음 여는 자리/);
@@ -1045,7 +1055,7 @@ test('모의시험 app.mjs는 CRLF · LF 원문의 줄끝을 1바이트도 바�
 test('모의시험은 closed-go 안의 markComplete 부름이 다른 조건에 감싸이거나 자리가 바뀌면 거절한다', async t => {
   const { 화면앱 } = await 공개도구;
   const 원문 = fs.readFileSync(path.resolve(__dirname, '../experiences/topik-mock/src/app.mjs'), 'utf8').replaceAll('\r\n', '\n');
-  const 부름 = "if (last && !ui.paused && ui.state?.stage === 'result' && ui.state.mode === 'real') markComplete();";
+  const 부름 = "if (last && !ui.paused && !EMBED && ui.state?.stage === 'result' && ui.state.mode === 'real') markComplete();";
   assert.equal(원문.split(부름).length, 2);
   assert.match(화면앱(모의시험, 원문), /function markComplete\(\) \{\n  import\('\.\/core-action\.mjs'\)/);
   for (const [이름, 뒤] of [

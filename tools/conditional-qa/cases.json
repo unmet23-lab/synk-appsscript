@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 473,
+  "expectedCount": 474,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -3787,6 +3787,14 @@
       "file": "tests/cortex-wal-single-start.test.mjs",
       "name": "worker sends nothing before the final checkpoint, even on cancellation",
       "group": "CORTEX 원장 단건 처리",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S474",
+      "file": "experiences/synk-world-app/qa/world-full-mock-browser.test.mjs",
+      "name": "앱 안 실전 모의: 아홉 기기(320 · 390 · 1440 × 한 · 영 · 몽)가 학교 화면에서 연 시트로 한 회씩 끝내면 계정에 줄이 쌓이고, 다음 단추는 4급 문제로, 새 기기는 결과 보기로 연다(리허설 · 실제 브라우저)",
+      "group": "SYNK-talk 및 로컬 WORLD 연동 자료",
       "route": "local",
       "profile": "default"
     }

@@ -18,8 +18,8 @@ const good = () => ({ version: 1, commit, manifestDigest: manifest.digest, expec
 function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conditional-qa-test-')); t.after(() => { if (!c.within(os.tmpdir(), dir) || fs.lstatSync(dir).isSymbolicLink()) throw Error('Unsafe test cleanup'); fs.rmSync(dir, { recursive: true, force: true }); }); return dir; }
 
 test('all 113 original cases have one concrete route and a live source file', () => {
-  assert.equal(check(root), 473);
-  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 252, linux: 17, local: 204 });
+  assert.equal(check(root), 474);
+  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 252, linux: 17, local: 205 });
 });
 test('솔리오 미추적 파일과 강제 실행 경로는 로컬의 고정된 네이티브 검사기로 검증한다', () => {
   const rows = manifest.cases.filter(row => ['S452', 'S453', 'S454', 'S455'].includes(row.id));

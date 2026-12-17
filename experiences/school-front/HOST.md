@@ -17,6 +17,7 @@ WORLD 앱의 전체 화면 틀(같은 출처 iframe)에서 도는 학교 화면�
 | `show()` | `host.state()`를 다시 읽고 화면을 그린다. 주인이 바뀌었으면 열린 화면과 예약된 이동을 거두고 오늘의 하루로 간다. 배경음도 `settings.sound`에 맞춘다 |
 | `returned()` | 활동을 마치고 돌아왔다. 기록을 다시 읽는다. 풀던 문제와 적던 날짜는 그대로 두고, 기록을 보여 주는 종이(내 위치 · 다시 보기 · 이번 주 · 목표 · 학생증 · 설정 · 알림)는 새로 그린다 |
 | `setLang(lang)` · `setSound(on)` | 화면 언어 · 소리 |
+| `openTopik4(section)` | 앱 안 실전 모의 결과의 다음 단추(8절). 기록을 다시 읽고 4급 문제 종이를 그 영역(`reading` · `listening`) 거름을 켠 채 연다 |
 
 ## 3. `host.state()`가 돌려주는 값
 
@@ -54,7 +55,7 @@ WORLD 앱의 전체 화면 틀(같은 출처 iframe)에서 도는 학교 화면�
 
 | 이름 | 언제 |
 |---|---|
-| `open(route)` | 물건을 열 때. `route.kind`: `plan`(token · selected) · `lesson`(mode `learn`/`packs`) · `cafe` · `game`(gameId) · `speaking` · `drama`(gameId) · `road` · `hangul`(gameId) · `writing` · `review` · `week` · `reminder` · `position` · `diagnostic` · `goal` · `id` · `settings` · `town`(place가 올 수도 있다) · `classroom`(part). **`room` · `item`은 자리의 물건을 열 때(`openItem`)만 온다.** `plan` · `hangul` · `diagnostic` · 설정의 `settings`, 이번 주 계획(`state.week[].route` 그대로)에는 없다. `road`는 오늘의 하루에서 열면 `part: 'road'`(내 길) 또는 `'mom'`(엄마 쪽지)이 오고, 자리의 물건에서 열면 `part` 없이 `room` · `item`이 온다(1화 영상은 `episode: 1`도). `topik4` · `keep4` · `mock` 물건은 학교 안에서 바로 열려 host를 부르지 않는다. 이번 주 계획의 `mock` 줄만 먼저 `open({kind:'mock'})`(앱의 자기 급수 모의고사)을 부르고 `unavailable`이면 학교 안 모의고사를 연다. `reminder`는 앱의 알림 설정 시트를 열고, 없으면 `unavailable`(학교 안 알림 종이). `road`의 `part:'mom'`은 `day.mom`과 같은 조건일 때만 서울행 내 길을 `part:'mom'`으로 열고(서울행이 「나중에」로 미룬 쪽지도 바로 다시 띄운다), 아니면 `unavailable`(학교 안 쪽지 안내). `plan`의 token이 지금 계획에 없으면 다른 일을 대신 열지 않고 `returned()`로 다시 읽힌 뒤 `{ unavailable:true, stale:true }`를 돌려준다 — 화면은 `stale`이면 옛 추천의 자리 물건이나 종이를 열지 않고 새로 읽은 오늘의 하루에 머문다. 「오늘」 표시 물건은 먼저 `open({kind:'plan'})`을 부르고 `stale` 아닌 `unavailable`일 때만 그 물건의 길(학교 종이 · 물건 route)로 간다. 공개본의 「준비 중 · 2027년 2월」 기간에는 앱이 옛 레슨 · 게임(1화 제외) · 카페 · 복습 · 쓰기 · 말하기 · 타운 · 진단을 안내 창으로 막고 `{ ok:true }`를, `position` · `week`(게시판 물건 포함) · 오늘 추천이 내 위치인 `plan`에는 늘, `mock`과 계획의 문형 연습 · 모의고사에는 TOPIK II 4급 목표일 때만 `unavailable`(학교 안 종이)을 돌려준다. 이번 주 종이의 `{kind:'week', from:'week'}` 줄은 같은 종이로 돌려보내지 않고 안내 창을 띄운 뒤 `{ ok:true }`다. 대답이 오기 전에 자리를 떠나면 화면은 그 대답을 버린다 |
+| `open(route)` | 물건을 열 때. `route.kind`: `plan`(token · selected) · `lesson`(mode `learn`/`packs`) · `cafe` · `game`(gameId) · `speaking` · `drama`(gameId) · `road` · `hangul`(gameId) · `writing` · `review` · `week` · `reminder` · `position` · `diagnostic` · `goal` · `id` · `settings` · `town`(place가 올 수도 있다) · `classroom`(part) · `fullMock`(from · canNew, 8절). **`room` · `item`은 자리의 물건을 열 때(`openItem`)만 온다.** `plan` · `hangul` · `diagnostic` · 설정의 `settings`, 이번 주 계획(`state.week[].route` 그대로)에는 없다. `road`는 오늘의 하루에서 열면 `part: 'road'`(내 길) 또는 `'mom'`(엄마 쪽지)이 오고, 자리의 물건에서 열면 `part` 없이 `room` · `item`이 온다(1화 영상은 `episode: 1`도). `topik4` · `keep4` · `mock` 물건은 학교 안에서 바로 열려 host를 부르지 않는다. 이번 주 계획의 `mock` 줄만 먼저 `open({kind:'mock'})`(앱의 자기 급수 모의고사)을 부르고 `unavailable`이면 학교 안 모의고사를 연다. `reminder`는 앱의 알림 설정 시트를 열고, 없으면 `unavailable`(학교 안 알림 종이). `road`의 `part:'mom'`은 `day.mom`과 같은 조건일 때만 서울행 내 길을 `part:'mom'`으로 열고(서울행이 「나중에」로 미룬 쪽지도 바로 다시 띄운다), 아니면 `unavailable`(학교 안 쪽지 안내). `plan`의 token이 지금 계획에 없으면 다른 일을 대신 열지 않고 `returned()`로 다시 읽힌 뒤 `{ unavailable:true, stale:true }`를 돌려준다 — 화면은 `stale`이면 옛 추천의 자리 물건이나 종이를 열지 않고 새로 읽은 오늘의 하루에 머문다. 「오늘」 표시 물건은 먼저 `open({kind:'plan'})`을 부르고 `stale` 아닌 `unavailable`일 때만 그 물건의 길(학교 종이 · 물건 route)로 간다. 공개본의 「준비 중 · 2027년 2월」 기간에는 앱이 옛 레슨 · 게임(1화 제외) · 카페 · 복습 · 쓰기 · 말하기 · 타운 · 진단을 안내 창으로 막고 `{ ok:true }`를, `position` · `week`(게시판 물건 포함) · 오늘 추천이 내 위치인 `plan`에는 늘, `mock`과 계획의 문형 연습 · 모의고사에는 TOPIK II 4급 목표일 때만 `unavailable`(학교 안 종이)을 돌려준다. 이번 주 종이의 `{kind:'week', from:'week'}` 줄은 같은 종이로 돌려보내지 않고 안내 창을 띄운 뒤 `{ ok:true }`다. 대답이 오기 전에 자리를 떠나면 화면은 그 대답을 버린다 |
 | `recordTopik4(row)` | 4급 문형 문항에 답했을 때 `{itemId, choice, at, aided, day}`. `aided`면 그날 그 문형의 해설(틀린 뒤, 시험처럼 풀기에서는 틀렸거나 안 고른 문제의 풀이를 펼친 뒤)이나 꿈 장면을 본 답이라 실력 근거로 쓰지 않는다. `{error:true}`나 `false`를 돌려주면 화면도 기록에 더하지 않는다 |
 | `saveAnnounced(date)` | 4급 지키기의 성적 발표일(지우면 null) |
 | `setLang` · `setLevel` · `setDream` · `setPeopleEnabled` · `setMuted(rows)` · `setSound` | 국제처 설정 · 「이런 말 그만」 |
@@ -106,3 +107,16 @@ WORLD 앱의 전체 화면 틀(같은 출처 iframe)에서 도는 학교 화면�
 | `keep4OpenCheck({cycleId, slot})` | `{ok, round, reused, reopened, done, epoch:0}` 점검 틀 장이 쓴다 |
 
 막히면 `{ok:false, error:true, code, message}`이고, `code:'KEEP4_NOT_READY'`에는 `readState`가 붙는다. 그때 적은 값을 남긴 채 다시 저장을 권한다. 이 기기에 적지 못한 계정 저장(`code:'LIFE_STORAGE_UNAVAILABLE'`)은 칸을 쓰기 전 그대로 두므로, 같은 값으로 다시 눌러도 새 주기와 셈이 처음처럼 지난다.
+
+## 8. 앱 안 실전 모의 (2026-12-18, 장 261217-LIFE-level-in-app-full-mock)
+
+웹 시험장의 앱 안 입구(`/korean/topik-mock/embed.html?embed=level`)를 학교 화면이 아니라 월드 틀이 전체 화면 시트에 같은 출처 틀로 띄운다. 학교 화면 문서의 보안 정책이 틀을 막기 때문이다. 학교 화면은 열어 달라고만 한다. 앱 안 입구는 시험장 `index.html`에 검색 제외와 방문 측정 제외 표시만 더한 쪽이라, 앱 안에서 푼 회는 웹 시험장의 방문이나 완주로 세지 않는다(앱은 /world/에서 따로 센다).
+
+- `state().fullMock`: 계정 학생에게만 싣고 손님은 `null`이다. `null`이면 「내 4급」은 8주 구간의 실전 모의 줄을 오늘처럼 웹 모의시험 줄(새 창)로 낸다. 학교 쪽 다듬기는 `school-host.mjs`의 `fullMockState`.
+  - `device`: `null` | `{run, order, closed, remainingMs}` 이 기기에서 푸는 회(기기 사본을 읽기만 한 값). 있으면 「내 4급」 맨 위에 「이어 풀기」와 낸 영역, 남은 시간을 보이고 8주 구간의 새 회 줄은 그리지 않는다.
+  - `rows`: 계정에 남은 끝난 회 줄(늦은 것부터, 많아야 12). 있으면 「지난 실전 모의 결과」 줄에 가장 늦은 회의 맞은 수를 보이고, 몇째 회는 줄 수로 센다.
+  - `pending`: 아직 계정에 못 올린 결과 수. `phase`: 계정 다리의 상태(`idle` · `syncing` · `synced` · `waiting` · `held` · `unsupported` · `unreadable` · `stopped`). 못 올린 결과가 있으면 「계정 저장을 기다리고 있어요. 이 기기에는 저장했어요」, `unreadable`이면 앱을 새로 열라고 권한다.
+  - `accepts`: 계정 서버가 이 기록을 받는가. `false`면 새 회 줄을 웹 줄로 낸다.
+- `open({kind:'fullMock', from, canNew})`: `from`은 누른 줄(`mock` 실전 모의 · `resume` 이어 풀기 · `result` 지난 결과), `canNew`는 새 회를 열 수 있는 시험 8주 전 구간인가(`keep4FullMock`). 손님이거나 여는 곳이 없으면 `{unavailable:true}`. 시트가 닫히면 셸이 `api.returned()`를 부른다.
+- 결과의 다음 단추: 읽기와 듣기는 셸이 `api.openTopik4(section)`을, 쓰기는 `open({kind:'writing'})`과 같은 길(준비 중이면 그 안내)을 연다.
+

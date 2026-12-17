@@ -2,16 +2,22 @@
 // 상태 계산과 창 자리 규칙은 exam.mjs, 글은 copy.mjs, 그래프는 chart.mjs, 원고지는 writing.mjs가 맡는다. 여기서는 DOM과 시계 · 소리만 다룬다.
 // 엄격한 CSP: innerHTML · style 속성을 쓰지 않는다. 길이 값은 CSS 변수(style.setProperty)로만 준다.
 // 실전 시험 중에는 대본 · 정답 · 해설을 화면에 그리지 않는다(대본은 합성 음성으로 읽을 때만 쓴다).
+// 앱 안 모드(?embed=level): SYNK LEVEL 앱의 월드 틀이 같은 출처 틀로 띄운다. 부모의 init을 받기 전에는 기기 저장소를 건드리지 않고,
+// 부모가 준 열쇠 머리 아래에만 적으며, TOPIK II 실전 하나만 연다. 말의 약속과 셈은 embed.mjs가 맡는다(파라미터가 없으면 웹 시험장 그대로).
 import {
   itemsOf, pagesOf, newSession, currentSection, remainingMs, startClock, pauseClock, submitSection, closedKey, advance, skipBreak,
   choose, setWriting, reveal, unanswered, nextUnanswered, isAnswered, setFocus, scoreSection, scoredSections, resultLeadKeys, weakness, missedTraps, wrongNotes,
-  writingSelfScore, setSelfScore, levelPoints, broadcastPlan, broadcastReady, broadcastStep, roomTick, recordBook, createSeat, shortcut,
-  underlineParts, mmss, WARN_MS, SECTION_ORDER, STORAGE_KEY,
+  writingSelfScore, setSelfScore, levelPoints, broadcastPlan, broadcastReady, broadcastStep, notePos, roomTick, recordBook, createSeat, shortcut,
+  underlineParts, mmss, serialize, restore, WARN_MS, SECTION_ORDER, STORAGE_KEY,
 } from './exam.mjs';
 import { t, LANGS, LANG_NAMES } from './copy.mjs';
 import { chartTree, renderTree } from './chart.mjs';
 import { manuscript, marks, sheetRows, checkMockWriting, COLS } from './writing.mjs';
 import { CARD, cardModel, drawCard, saveCanvas } from './card.mjs';
+import {
+  FULL_MOCK_STATE_V, EMBED_EXAM, isEmbed, headNames, createLink, paperOf, copyBrief, planCopy, freshRun, withResult, withScore, rowOf, leftMs,
+  areaCounts, nextStep, nextAreas, AREAS, fitInsert, capOf, capWriting, hasProgress, readRunCopy, isRun, isRow, START_HOW, BLANK_CAP,
+} from './embed.mjs';
 
 const EXAM_FILES = { 'topik-i': 'data/topik-i-m01.json', 'topik-ii': 'data/topik-ii-m01.json' };
 const EXAM_NAMES = { 'topik-i': 'TOPIK I', 'topik-ii': 'TOPIK II' };
@@ -21,20 +27,35 @@ const PLAN_ROWS = {
 };
 const LANG_KEY = `${STORAGE_KEY}.lang`;
 const TAB = Math.random().toString(36).slice(2);
-const store = (() => { try { const s = window.localStorage; s.getItem('x'); return s; } catch { return null; } })();
+const EMBED = isEmbed(window.location.search);
+// 저장소가 막혔는지 열쇠 하나를 읽어 본다. 앱 안 모드는 제 열쇠 머리의 사본 열쇠로 본다(머리 밖의 열쇠는 읽지 않는다).
+const openStore = (probe = 'x') => { try { const s = window.localStorage; s.getItem(probe); return s; } catch { return null; } };
+// 앱 안 모드는 부모의 init을 받은 뒤에야 저장소를 연다(bootEmbed의 onInit). 그 전에는 저장소를 한 번도 읽거나 쓰지 않는다.
+let store = EMBED ? null : openStore();
 const memory = new Map();
-const storage = store || { getItem: k => memory.get(k) ?? null, setItem: (k, v) => { memory.set(k, v); }, removeItem: k => { memory.delete(k); } };
+const inMemory = { getItem: k => memory.get(k) ?? null, setItem: (k, v) => { memory.set(k, v); }, removeItem: k => { memory.delete(k); } };
+// 앱 안 모드에서 저장소가 막히면 메모리에 적는 척하지 않는다. 기기 사본을 적지 못하면 새 회를 열지 않는다(storageFailed).
+const refusing = { getItem: () => null, setItem: () => { throw new Error('저장소가 막혀 있다'); }, removeItem: () => {} };
+let storage = EMBED ? refusing : store || inMemory;
 const reduced = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 const phone = () => Boolean(window.matchMedia?.('(max-width: 760px)').matches);
 const FIELD_SIZING = Boolean(window.CSS?.supports?.('field-sizing', 'content'));
 
 const ui = {
-  lang: pickLang(), view: 'entry', pick: { exam: 'topik-ii', scope: 'all' },
+  lang: EMBED ? 'ko' : pickLang(), view: EMBED ? 'wait' : 'entry', pick: { exam: 'topik-ii', scope: 'all' },
   forms: {}, form: null, state: null, plan: null,
-  sheetOpen: false, dialog: null, notice: store ? null : 'blocked', paused: false, warnSaid: null, loadError: false,
+  sheetOpen: false, dialog: null, notice: store || EMBED ? null : 'blocked', paused: false, warnSaid: null, loadError: false,
   gapMark: 0, needTap: false, speaking: null, playFailed: null, scrollTo: null, focusItem: false, bigSheet: false,
   ephemeral: false, back: null,
 };
+// 앱 안 모드의 상태: 부모와의 말길, 열쇠 머리, 시험지 준비, 지금 연 길(copy · new · view)과 회 번호, 지난 회 줄, 결과의 단추를 정하는 값.
+const embed = EMBED ? {
+  link: null, head: null, paper: 'loading', seq: 0, how: null, run: null, prev: null, canNew: false, hasRun: false, areas: AREAS,
+  view: null, shown: null, sealed: false, stopped: false, due: null, gone: false, tick: 0, resumeTimer: 0,
+} : null;
+// 이 창이 기기 사본을 적는 때: 부모가 init을 주었고, 이 기기의 회를 열었으며(copy · new), 계정에 확인되지 않았고, 멈추지 않았다.
+const embedWrites = () => EMBED && Boolean(embed.head) && (embed.how === 'copy' || embed.how === 'new') && !embed.sealed && !embed.stopped;
+const send = (type, body) => (EMBED ? embed.link?.post(type, body) ?? false : false);
 
 function pickLang() {
   try { const saved = storage.getItem(LANG_KEY); if (LANGS.includes(saved)) return saved; } catch { /* 저장소가 막혀 있다 */ }
@@ -68,6 +89,13 @@ const numIn = (key, n) => {
   const [before, after = ''] = T(key, { n: '\u0000', count: n }).split('\u0000');
   return [before, num(n), after];
 };
+// 숫자 자리가 여럿인 글(앱 안 모드의 「맞은 수 34/50」 등): 값마다 표시를 넣어 나눈 뒤 숫자만 고정폭 글꼴로.
+const numsIn = (key, vars) => {
+  const names = Object.keys(vars);
+  return T(key, Object.fromEntries(names.map((name, i) => [name, `\u0000${i}\u0000`]))).split('\u0000')
+    .map((part, i) => (i % 2 ? num(vars[names[Number(part)]]) : part));
+};
+const isObject = x => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
 let sayClear = 0;
 function say(text) {
   const box = document.getElementById('say');
@@ -90,28 +118,38 @@ function clearSayOnNewScreen() {
 // ── 저장과 창 자리 ──
 // 적기 전에 늘 두 가지를 본다: 이 창이 아직 그 시험의 주인인지(seat), 저장본이 이 창이 마지막으로 본 그대로인지(book).
 // 하나라도 아니면 적지 않고 멈춘 화면으로 간다. 다른 창에서 푼 답을 옛 답으로 덮지 않는다.
-const book = recordBook(storage);
-const seat = createSeat({
-  tab: TAB, storage: store, locks: navigator.locks,
+// 앱 안 모드는 init 뒤에 열쇠 머리로 지은 이름(headNames)으로 둘을 다시 짓는다(embedInit). 그 전의 둘은 저장소를 건드리지 않는다.
+const makeSeat = names => createSeat({
+  tab: TAB, storage: store, locks: navigator.locks, names,
   onLeave: (exam, { last }) => {
     if (ui.state?.exam !== exam || ui.paused) return;
-    if (last && !ui.ephemeral) book.save(ui.state, performance.now());
+    if (last && !ui.ephemeral && (!EMBED || embedWrites())) book.save(ui.state, performance.now());
     stepAside();
   },
 });
+let book = recordBook(storage);
+let seat = makeSeat();
 // 첫 화면은 그릴 때 본 기록만 지운다. 지울지 묻는 동안에는 새로 그리지 않아서, 그사이 다른 창에서 적은 답이 있으면 지우지 않고 다시 고르게 한다.
 function refreshEntry() { if (ui.view === 'entry' && !busy && !ui.dialog) render(); }
 window.addEventListener('storage', () => { seat.heard(); refreshEntry(); });
 
-let saveTimer = 0, refused = false;
+let saveTimer = 0, refused = false, lastSave = null;
 // 글을 이어 쓰는 동안에도 0.3초마다 적는다.
 function saveSoon() { saveTimer ||= window.setTimeout(saveNow, 300); }
 // 이 창에서 계속 풀어도 되면 true. 틀린 문제 연습(ephemeral)은 적지 않고 자리만 확인한다.
+// 앱 안 모드: 멈춘 뒤에는 적지 않고(false), 결과 보기와 계정에 확인된 회는 기기 사본을 건드리지 않으며(skip), 듣기 방송 중이면 소리 위치를 함께 적는다.
 function saveNow() {
   window.clearTimeout(saveTimer);
   saveTimer = 0;
+  lastSave = null;
   if (!ui.state || ui.paused) return false;
+  if (EMBED) {
+    if (embed.stopped) return false;
+    if (!embedWrites()) { lastSave = 'skip'; return true; }
+    notePosNow();
+  }
   const done = !seat.keep(ui.state.exam) ? 'changed' : ui.ephemeral ? 'saved' : book.save(ui.state, performance.now());
+  lastSave = done;
   if (done === 'changed') { stepAside(); return false; }
   if (done === 'blocked' && !refused) {
     ui.notice = 'blocked';
@@ -131,8 +169,10 @@ function stepAside() {
 }
 function update(next) {
   if (next === ui.state) return;
-  ui.state = next;
-  if (saveNow()) render();
+  ui.state = EMBED ? embedNext(ui.state, next) : next;
+  if (!saveNow()) { if (EMBED) embed.due = null; return; }
+  render();
+  if (EMBED) embedTell();
 }
 
 // ── 시험지 불러오기 ──
@@ -193,7 +233,7 @@ function openSaved(mode) {
 
 // 시험장에 들어오거나 돌아왔을 때: 시계를 다시 흘리고, 듣던 방송을 잇는다.
 function goOn() {
-  if (!document.hidden) {
+  if (!document.hidden && !embed?.stopped) {
     ui.gapMark = performance.now();
     ui.state = startClock(ui.state, ui.gapMark);
     const s = ui.state;
@@ -245,6 +285,7 @@ function startNew(mode) {
 
 // 멈춘 창에서 계속하기. 틀린 문제 연습을 하던 창은 그 바탕인 결과를 연다.
 const takeOver = alone(async () => {
+  if (EMBED) { await takeBack(); return; }
   const { mode } = ui.back || ui.state;
   if (await seat.take(ui.form.exam)) openSaved(mode);
 });
@@ -273,11 +314,16 @@ function news(from, event) {
 }
 audio.addEventListener('ended', () => news(track, 'ended'));
 audio.addEventListener('error', () => { if (audio.error) news(track, 'error'); });
-function playTrack(key, file, on) {
+// from: 앱 안 모드가 다시 열 때 그 소리를 이어 틀 자리(초). 웹 시험장은 늘 처음부터다.
+function playTrack(key, file, on, from = 0) {
   stopSpeaking();
   track = { key, on };
   audio.src = file;
-  audio.currentTime = 0;
+  try { audio.currentTime = from; } catch { /* 메타데이터 전에는 자리를 못 옮기는 브라우저: 아래에서 다시 옮긴다 */ }
+  if (from > 0) {
+    const mine = track;
+    audio.addEventListener('loadedmetadata', () => { if (track === mine && audio.currentTime < from) { try { audio.currentTime = from; } catch { /* 옮길 수 없다 */ } } }, { once: true });
+  }
   resumeTrack();
 }
 function resumeTrack() {
@@ -380,9 +426,9 @@ const turnOf = b => `${b.idx}.${b.play}.${b.restart || 0}`;
 function playUnit() {
   const b = ui.state?.broadcast;
   const unit = b && ui.plan[b.idx];
-  if (!unit || document.hidden || ui.paused) return;
+  if (!unit || document.hidden || ui.paused || embed?.stopped) return;
   if (!seat.keep(ui.state.exam)) { stepAside(); return; }
-  if (!usesSynth(unit)) { playTrack(turnOf(b), unit.file, onAudio); return; }
+  if (!usesSynth(unit)) { playTrack(turnOf(b), unit.file, onAudio, b.pos ?? 0); return; }
   silence();
   ui.needTap = false;
   if (voicesPending()) {
@@ -413,7 +459,7 @@ function startBroadcast() {
 
 function loop() {
   const s = ui.state;
-  if (!s || ui.view !== 'exam' || ui.paused || document.hidden || s.mode !== 'real' || s.stage !== 'section') return;
+  if (!s || ui.view !== 'exam' || ui.paused || document.hidden || s.mode !== 'real' || s.stage !== 'section' || embed?.stopped) return;
   const now = performance.now();
   const beat = roomTick(s, ui.plan, now, ui.gapMark);
   ui.gapMark = now;
@@ -438,7 +484,7 @@ function endSection(next) {
   ui.state = next;
   ui.dialog = null; ui.sheetOpen = false;
   window.scrollTo({ top: 0 });
-  if (saveNow()) { render(); say(T(closedKey(next))); }
+  if (saveNow()) { render(); say(T(closedKey(next))); if (EMBED) tellSection(ui.state, currentSection(ui.state)); }
 }
 
 // 시계와 「5분 남음」 표시만 고친다. 쓰는 중에 화면을 새로 그리면 조합하던 한글이 끊긴다.
@@ -585,7 +631,7 @@ function render() {
   const unfolded = new Set([...root.querySelectorAll('details[open]')].map(el => el.dataset.fold));
   document.documentElement.lang = ui.lang;
   document.title = T('app.title');
-  root.className = `app lang-${ui.lang}`;
+  root.className = `app lang-${ui.lang}${EMBED ? ' embed' : ''}`;
   root.replaceChildren(screen());
   if (ui.dialog) root.append(dialogView());
   for (const el of root.querySelectorAll('details')) el.open = unfolded.has(el.dataset.fold);
@@ -618,6 +664,9 @@ function render() {
 
 function screen() {
   if (ui.view === 'loading') return h('p', { class: 'boot' }, T('app.loading'));
+  if (EMBED && ui.paused) return pausedView();
+  if (EMBED && ui.view === 'only' && embed.only) return onlyView();
+  if (EMBED && (ui.view === 'wait' || !ui.state)) return waitView();
   if (ui.view === 'entry' || !ui.state) return entryView();
   if (ui.paused) return pausedView();
   const s = ui.state;
@@ -761,9 +810,10 @@ function guideView() {
         h('li', {}, T('guide.differClock')),
         h('li', {}, T('guide.differAway')),
         s.order.includes('writing') ? h('li', {}, T('guide.differCells')) : null,
-        h('li', {}, T('guide.local'))),
+        h('li', {}, T(EMBED ? 'guide.localApp' : 'guide.local'))),
       h('p', { class: 'fine' }, T('app.notOfficial')),
-      h('button', { type: 'button', class: 'go', 'data-key': 'guide-go', onclick: () => update(advance(ui.state)) }, T('guide.begin')))));
+      h('button', { type: 'button', class: 'go', 'data-key': 'guide-go', onclick: () => update(advance(ui.state)) }, T('guide.begin')),
+      restartTop())));
 }
 
 function readyView() {
@@ -784,9 +834,10 @@ function readyView() {
       locked ? h('p', { class: 'warn-box', role: 'note' }, T('listen.lockedReal')) : null,
       locked
         ? h('div', { class: 'row-do' },
-          h('button', { type: 'button', class: 'go', 'data-key': 'to-practice', onclick: () => { ui.pick.scope = 'listening'; startNew('practice'); } }, T('mode.practice')),
+          EMBED ? null : h('button', { type: 'button', class: 'go', 'data-key': 'to-practice', onclick: () => { ui.pick.scope = 'listening'; startNew('practice'); } }, T('mode.practice')),
           h('button', { type: 'button', class: 'plain', 'data-key': 'skip', onclick: skipListening }, T('listen.skip')))
-        : h('button', { type: 'button', class: 'go', 'data-key': 'ready-go', disabled: waiting, onclick: startSection }, T(`ready.start.${id}`)))));
+        : h('button', { type: 'button', class: 'go', 'data-key': 'ready-go', disabled: waiting, onclick: startSection }, T(`ready.start.${id}`)),
+      restartTop())));
 }
 
 // 듣기 소리를 낼 수 없을 때 실전에서 듣기를 건너뛴다(결과에서 점수를 매기지 않는다).
@@ -794,6 +845,7 @@ function skipListening() {
   const s = ui.state;
   const sections = { ...s.sections, listening: { ...s.sections.listening, closed: true, closedBy: 'skip', runningSince: null } };
   update(advance({ ...s, sections, stage: 'closed', broadcast: s.broadcast ? { ...s.broadcast, phase: 'done' } : null }));
+  if (EMBED) tellSection(ui.state, 'listening');
 }
 
 function startSection() {
@@ -806,8 +858,12 @@ function startSection() {
   if (first && ui.state.focus[id] == null) ui.state = setFocus(ui.state, id, first.number);
   window.scrollTo({ top: 0 });
   if (id === 'listening' && ui.state.broadcast) startBroadcast();
+  // 앱 안 모드: 회의 시계가 처음 도는 때 한 번만 부모에게 알린다(사본에 표시해 다시 열어도 또 보내지 않는다).
+  const opening = EMBED && embedWrites() && !ui.state.started;
+  if (opening) ui.state = { ...ui.state, started: true };
   saveNow();
   render();
+  if (opening && !ui.paused) send('started', { run: ui.state.run });
 }
 
 function closedView() {
@@ -820,7 +876,7 @@ function closedView() {
       h('button', { type: 'button', class: 'go', 'data-key': 'closed-go', onclick: () => {
         window.scrollTo({ top: 0 });
         update(advance(ui.state));
-        if (last && !ui.paused && ui.state?.stage === 'result' && ui.state.mode === 'real') markComplete(); // 다른 창에 자리를 내줬으면 부르지 않는다
+        if (last && !ui.paused && !EMBED && ui.state?.stage === 'result' && ui.state.mode === 'real') markComplete(); // 다른 창에 자리를 내줬으면 부르지 않는다. 앱 안 모드는 앱이 /world/에서 따로 세므로 웹 완주로 세지 않는다
       } }, T(last ? 'closed.result' : 'closed.next')))));
 }
 
@@ -838,7 +894,8 @@ function breakView() {
     h('main', { class: 'center' }, h('article', { class: 'card narrow' },
       h('h1', { class: 'title' }, T('break.title')),
       h('p', { class: 'lead-line' }, T('break.body')),
-      h('button', { type: 'button', class: 'go', 'data-key': 'break-go', onclick: () => update(skipBreak(ui.state)) }, T('break.go')))));
+      h('button', { type: 'button', class: 'go', 'data-key': 'break-go', onclick: () => update(skipBreak(ui.state)) }, T('break.go')),
+      restartTop())));
 }
 
 // ── 시험장 위 띠 ──
@@ -1116,13 +1173,17 @@ function writingAnswer(item, { locked }) {
     const result = checkMockWriting(item, { a: mine.a || '', b: mine.b || '' });
     return h('section', { class: 'wans', 'data-item': item.number }, item.blanks.map(blank => h('label', { class: 'blank-in' },
       h('span', { class: 'mark', lang: 'ko' }, blank.mark),
-      h('input', { type: 'text', lang: 'ko', autocomplete: 'off', spellcheck: 'false', 'data-key': `w-${item.number}-${blank.id}`, value: mine[blank.id] || '', disabled: locked ? true : null, 'aria-label': T('writing.blank', { mark: blank.mark }), oninput: event => onWrite(item, { [blank.id]: event.target.value }) }))),
+      h('input', { type: 'text', lang: 'ko', autocomplete: 'off', spellcheck: 'false', 'data-key': `w-${item.number}-${blank.id}`, value: mine[blank.id] || '', maxlength: EMBED ? BLANK_CAP : null, disabled: locked ? true : null, 'aria-label': T('writing.blank', { mark: blank.mark }), oninput: event => onWrite(item, { [blank.id]: event.target.value }) }))),
     checksView(item, result));
   }
   const text = mine.text || '';
   const result = checkMockWriting(item, text);
   return h('section', { class: 'wans', 'data-item': item.number },
-    h('textarea', { class: 'wbox', lang: 'ko', rows: 9, spellcheck: 'false', autocomplete: 'off', 'data-key': `w-${item.number}`, 'aria-label': T('writing.box', { n: item.number }), disabled: locked ? true : null, oninput: event => { fitBox(event.target); onWrite(item, { text: event.target.value }); } }, text),
+    h('textarea', {
+      class: 'wbox', lang: 'ko', rows: 9, spellcheck: 'false', autocomplete: 'off', 'data-key': `w-${item.number}`, 'aria-label': T('writing.box', { n: item.number }), disabled: locked ? true : null,
+      oninput: event => { if (EMBED) { capBox(item, event.target, event.isComposing); return; } fitBox(event.target); onWrite(item, { text: event.target.value }); },
+      oncompositionend: EMBED ? event => capBox(item, event.target, false) : null,
+    }, text),
     countView(item, result),
     h('div', { class: ui.bigSheet ? 'sheet big' : 'sheet' },
       h('div', { class: 'sheet-head' }, h('span', {}, T('writing.sheet')),
@@ -1174,12 +1235,24 @@ function checksView(item, result) {
 
 let writeTimer = 0;
 function onWrite(item, patch) {
-  const next = setWriting(ui.state, item, patch, performance.now());
+  const next = setWriting(ui.state, item, EMBED ? capWriting(item, patch) : patch, performance.now());
   if (next === ui.state) return;
   ui.state = next;
   saveSoon();
   window.clearTimeout(writeTimer);
   writeTimer = window.setTimeout(() => repaintWriting(item), 120);
+}
+// 앱 안 모드의 원고지: 칸 수(53번 300칸, 54번 700칸)를 넘는 글은 넣은 자리에서 잘라 받는다.
+// 한글을 조합하는 동안 칸을 넘으면 기다렸다가 조합이 끝날 때(compositionend) 자른다.
+function capBox(item, box, composing) {
+  const fit = fitInsert(ui.state.writing[item.id]?.text || '', box.value, capOf(item), box.selectionStart);
+  if (fit.text !== box.value) {
+    if (composing) return;
+    box.value = fit.text;
+    try { box.setSelectionRange(fit.caret, fit.caret); } catch { /* 고를 수 없는 칸 */ }
+  }
+  fitBox(box);
+  onWrite(item, { text: fit.text });
 }
 // 쓰기 알약: 쓴 문항에는 작은 체크를 붙이고(app.css .pick button.done), 아직 안 쓴 문항은 화면 읽기 프로그램에 「안 푼 문제」로 읽힌다.
 // 휴대폰 폭은 위 띠의 안 푼 문제 수를 숨기므로 남은 문항은 이 알약에서 본다.
@@ -1280,7 +1353,8 @@ function resultView() {
     h('main', { class: 'result' },
       // 점수는 검은 판에 크게(Inter Tight 800), 제목은 가는 300으로. 머리줄은 첫 화면과 같은 로고 자리에 시험 이름을 둔다.
       h('section', { class: 'result-head' }, h('div', { class: 'wrap' },
-        h('header', { class: 'top' },
+        // 앱 안 모드는 부모 시트의 머리줄이 이름을 보이므로 로고 줄을 두지 않는다.
+        EMBED ? null : h('header', { class: 'top' },
           h('img', { class: 'logo', src: 'brand/synk-master-white.svg', alt: 'SYNK', width: 105, height: 26 }),
           h('b', { class: 'exam', lang: 'en' }, EXAM_NAMES[s.exam])),
         // 점수 곁에 성적표 카드 미리 보기와 저장 단추를 둔다(카드에 실리는 것이 바로 옆의 점수라는 것이 한눈에 보이게).
@@ -1295,8 +1369,10 @@ function resultView() {
                 return h('div', { class: 'score' }, h('span', { class: 'lab' }, sectionName(s.exam, id)),
                   h('b', {}, num(sc.points, 'big'), h('span', { class: 'of' }, `/ ${sc.max}`)),
                   h('span', { class: 'spent' }, `${T('result.answered')} `, num(`${sc.answered} / ${sc.total}`)),
-                  h('span', { class: 'spent' }, `${T('result.spent')} `, numIn('entry.minutes', Math.max(1, Math.round((s.sections[id].spentMs || 0) / 60000)))));
-              })) : null),
+                  h('span', { class: 'spent' }, `${T('result.spent')} `, numIn('entry.minutes', Math.max(1, Math.round((s.sections[id].spentMs || 0) / 60000)))),
+                  EMBED ? correctLine(id, sc) : null);
+              })) : null,
+            EMBED ? nextView(rowNow()) : null),
           shareView(s, scored, self)))),
       h('div', { class: 'wrap' },
         self ? h('div', { class: 'self-row' },
@@ -1312,12 +1388,13 @@ function resultView() {
         scored.length ? h('section', { class: 'block' }, h('h2', {}, T('result.notes')),
           notes.wrong.length ? notes.wrong.map(({ item, mine }) => noteView(item, mine)) : h('p', { class: 'ok-line' }, T('result.notesNone')),
           notes.missed.length ? fold('missed', T('result.missedCount', { n: notes.missed.length }), notes.missed.map(({ item }) => noteView(item, null)), 'missed') : null) : null,
-        h('div', { class: 'row-do' },
+        EMBED ? embedRowDo() : h('div', { class: 'row-do' },
           notes.wrong.length ? h('button', { type: 'button', class: 'go', 'data-key': 'retry', onclick: () => begin({ mode: 'practice', only: notes.wrong.map(x => x.item.id) }) }, T('result.retryWrong')) : null,
           h('button', { type: 'button', class: 'plain', 'data-key': 'again', onclick: () => askRestart('real', () => { ui.pick.scope = s.scope; begin({ mode: 'real' }); }, { here: true, result: true }) }, T('result.again')),
           h('button', { type: 'button', class: 'plain', 'data-key': 'home', onclick: goHome }, T('result.home'))),
-        h('div', { class: 'row-do' }, h('a', { class: 'plain', href: `/study-abroad/topik-expiry/#${ui.lang}` }, T('result.expiry'))),
-        h('div', { class: 'row-do' }, langSwitch()))));
+        // 「TOPIK 성적이 끝나는 날」 쪽은 웹 시험장에서만 잇는다. 앱 안 모드는 틀 밖으로 나가지 않고, 「내 4급」이 같은 날을 보인다.
+        EMBED ? null : h('div', { class: 'row-do' }, h('a', { class: 'plain', href: `/study-abroad/topik-expiry/#${ui.lang}` }, T('result.expiry'))),
+        EMBED ? null : h('div', { class: 'row-do' }, langSwitch()))));
 }
 
 function goHome() { saveNow(); toEntry(); }
@@ -1534,5 +1611,300 @@ function practiceWriting(item) {
         h('button', { type: 'button', class: 'plain', 'data-key': `w-peek-${item.number}`, onclick: show }, T('writing.peek'))));
 }
 
+// ── 앱 안 모드(?embed=level): 부모(SYNK LEVEL 앱의 월드 틀)와의 말 ──
+// 모듈이 뜨자마자 hello를 보내고 시험지를 받기 시작한다. init을 받은 뒤에야 저장소를 열고 열쇠 머리로 기록장과 자리를 짓는다.
+// init과 시험지가 모두 되면 ready, 시험지를 못 받으면 paperFailed. 그 사이와 start 전의 틀 안은 빈 준비 화면이다.
+function bootEmbed() {
+  embed.link = createLink(window, { onInit: embedInit, onMessage: embedMessage });
+  send('hello', { stateV: FULL_MOCK_STATE_V });
+  void loadPaper();
+  // 시계가 도는 동안 20초마다 적는다(틀이 갑자기 떨어져도 잃는 답과 시간이 20초를 넘지 않게).
+  embed.tick = window.setInterval(() => {
+    if (embedWrites() && ui.view === 'exam' && !ui.paused && !document.hidden && ui.state?.stage === 'section') saveNow();
+  }, 20000);
+}
+function embedInit({ head, lang }) {
+  embed.head = head;
+  ui.lang = LANGS.includes(lang) ? lang : 'ko';
+  const names = headNames(head);
+  store = openStore(names.record(EMBED_EXAM, 'real'));
+  storage = store || refusing;
+  book = recordBook(storage, names);
+  seat = makeSeat(names);
+  render();
+  embedReady();
+}
+async function loadPaper() {
+  embed.paper = 'loading';
+  try {
+    const form = await loadForm(EMBED_EXAM);
+    Object.assign(ui, { form, plan: broadcastPlan(form) });
+    embed.paper = 'ready';
+  } catch { embed.paper = 'failed'; }
+  embedReady();
+}
+function embedReady() {
+  if (!embed.head || embed.stopped || embed.paper === 'loading') return;
+  if (embed.paper === 'failed') { send('paperFailed'); return; }
+  send('ready', { paper: paperOf(ui.form), copy: copyBrief(book.raw(EMBED_EXAM, 'real')) });
+}
+function embedMessage(data) {
+  if (embed.stopped) return;
+  if (data.type === 'retryPaper') { if (embed.paper === 'failed') void loadPaper(); else embedReady(); return; }
+  if (data.type === 'start') { void embedStart(data); return; }
+  if (data.type === 'save') { embedSave(); return; }
+  if (data.type === 'sealed') { embedSealed(data.run); return; }
+  if (data.type === 'discard') { embedDiscard(data.run); return; }
+  if (data.type === 'stop') embedStop();
+}
+
+// start: copy(이 기기 사본을 잇는다) · new(옛 사본을 버리고 새 회를 적는다) · view(받은 결과만 보인다, 사본은 읽지도 쓰지도 않는다).
+// 늦게 온 start가 이긴다(seq). 자리를 받는 동안 다른 start가 오면 앞의 것은 그만둔다.
+async function embedStart(data) {
+  if (!ui.form || !START_HOW.includes(data.how)) return;
+  const seq = (embed.seq += 1);
+  if (ui.state && embedWrites() && !ui.paused) { holdEverything(); saveNow(); } // 열려 있던 회의 마지막 답부터 적는다
+  resetRoom();
+  Object.assign(embed, {
+    how: data.how, run: data.how === 'view' ? null : data.run, view: null, only: null, sealed: false, gone: false, due: null,
+    prev: isRow(data.prev) ? data.prev : null, canNew: data.canNew === true, hasRun: data.hasRun === true, areas: nextAreas(data.areas),
+  });
+  ui.state = null;
+  ui.view = 'wait';
+  window.scrollTo({ top: 0 });
+  if (data.how === 'view') { seat.leave(); openView(data.view); return; }
+  if (!isRun(data.run)) { embed.how = null; render(); return; }
+  render();
+  const mine = await seat.take(EMBED_EXAM);
+  if (seq !== embed.seq || embed.stopped) return;
+  if (!mine) { ui.paused = true; render(); return; } // 같은 기기의 다른 창이 이 회를 풀고 있다
+  if (data.how === 'new') openNew(data.run, isRun(data.replace) ? data.replace : null); else openCopy(data.run);
+}
+// 이 창이 들고 있던 회를 내려놓고 빈 준비 화면으로.
+function dropRun() {
+  silence();
+  embed.how = null;
+  seat.leave();
+  ui.state = null;
+  ui.view = 'wait';
+  render();
+}
+function openNew(run, replace) {
+  const old = readRunCopy(book.raw(EMBED_EXAM, 'real'));
+  if (old?.unsupported) { dropRun(); send('unsupported', { stateV: old.v }); return; } // 이 앱보다 새 판이 적은 사본은 지우지 않는다
+  // 부모가 정할 때 본 사본의 회(replace)가 아니면 그사이 다른 창이 다른 회를 적은 것이다. 그 회를 지우지 않고 알리면 부모가 다시 정한다.
+  if (old && old.run !== replace) { dropRun(); send('changed', { run: old.run }); return; }
+  try { navigator.storage?.persist?.()?.catch?.(() => {}); } catch { /* 청할 수 없는 브라우저 */ }
+  book.remove(EMBED_EXAM, 'real');
+  const state = freshRun(ui.form, run, TAB);
+  if (book.save(state, performance.now()) !== 'saved' || !book.kept(EMBED_EXAM, 'real')) { dropRun(); send('storageFailed', { run }); return; }
+  ui.state = state;
+  ui.view = 'exam';
+  render();
+}
+function openCopy(run) {
+  const plan = planCopy(book.raw(EMBED_EXAM, 'real'), ui.form, run, Date.now());
+  if (plan.act === 'unsupported') { dropRun(); send('unsupported', { stateV: plan.v }); return; }
+  if (plan.act === 'mismatch') { dropRun(); send('mismatch', { run: plan.run }); return; }
+  if (plan.act === 'none') {
+    dropRun(); embed.gone = true; render();
+    // 사본이 그사이 다른 회로 바뀌었으면(다른 창이 새 회를 열었다) 부모가 그 회로 다시 정하게 알린다.
+    const now = readRunCopy(book.raw(EMBED_EXAM, 'real'));
+    if (now && !now.unsupported && now.run !== run) send('changed', { run: now.run });
+    return;
+  }
+  if (plan.act === 'open') {
+    ui.state = { ...plan.state, tabId: TAB };
+    ui.view = 'exam';
+    if (saveNow()) goOn();
+    return;
+  }
+  // 결과 단계: 결과를 보이고 적어 둔 맞은 수로 done을 다시 보낸다. 시험지가 고쳐졌으면 맞은 수만 보인다.
+  if (plan.full) {
+    ui.state = { ...plan.state, tabId: TAB };
+    ui.view = 'exam';
+    if (plan.fixed) saveNow();
+  } else {
+    embed.only = { row: plan.row };
+    ui.view = 'only';
+  }
+  render();
+  send('done', { run: plan.row.run, row: plan.row, state: wireState(plan.full ? ui.state : plan.state) });
+}
+function openView(view) {
+  if (!isObject(view) || !isRow(view.row) || !isObject(view.state)) { embed.how = null; render(); return; }
+  embed.view = view;
+  const found = view.row.formHash === ui.form.formHash ? restore(JSON.stringify(view.state), ui.form).state : null;
+  if (found?.stage === 'result' && found.mode === 'real') {
+    ui.state = { ...found, run: view.row.run, tabId: TAB };
+    ui.view = 'exam';
+  } else {
+    embed.only = { row: view.row };
+    ui.view = 'only';
+  }
+  render();
+}
+// 다른 창에 자리를 내준 뒤 「이 창에서 계속하기」: 그 회를 기기 사본에서 다시 연다(그사이 다른 창이 적은 답부터).
+async function takeBack() {
+  if (!embed.run || embed.how === 'view') return;
+  await embedStart({ how: 'copy', run: embed.run, prev: embed.prev, canNew: embed.canNew, hasRun: embed.hasRun, areas: embed.areas });
+}
+
+// 부모에게 보내는 결과 상태: 적는 글 그대로(시계는 멈춘 값). 이 창의 이름(tabId)만 뺀다.
+const wireState = state => {
+  const value = JSON.parse(serialize(state, performance.now()));
+  delete value.tabId;
+  return value;
+};
+// 상태가 바뀔 때: 결과에 들어서면 맞은 수와 끝낸 때를, 쓰기 스스로 매기기를 바꾸면 쓰기 점수를 함께 적고 보낼 말을 정해 둔다(embedTell이 보낸다).
+function embedNext(prev, next) {
+  if (!next || next.mode !== 'real' || !embed.how || embed.stopped) return next;
+  if (next.stage === 'result' && prev?.stage !== 'result' && embed.how !== 'view') {
+    embed.due = 'done';
+    return withResult(ui.form, next, Date.now());
+  }
+  if (next.stage === 'result' && prev?.stage === 'result' && next.selfScore !== prev.selfScore) {
+    embed.due = 'scored';
+    return withScore(ui.form, next, Date.now());
+  }
+  return next;
+}
+function embedTell() {
+  const due = embed.due;
+  embed.due = null;
+  const s = ui.state;
+  if (!due || !s || ui.paused) return;
+  const row = rowOf(s, embed.how === 'view' ? embed.view?.row : null);
+  if (!row) return;
+  if (due === 'done' && !embed.sealed) send('done', { run: row.run, row, state: wireState(s) });
+  if (due === 'scored') send('scored', { run: row.run, row, state: { ...wireState(s), run: row.run } });
+}
+// 영역을 냈거나 시간이 다 됐다: 낸 영역과 까닭, 아직 안 낸 영역의 남은 시간 합(계정에는 쓰지 않는다).
+function tellSection(state, id) {
+  if (!embedWrites() || ui.paused || !state?.sections?.[id]?.closed) return;
+  send('section', { run: state.run, section: id, closedBy: state.sections[id].closedBy, remainingMs: leftMs(state, performance.now()) });
+}
+// 듣기 방송 중이면 지금 소리의 위치를 방송 칸에 적어 둔다(다시 열면 그 자리부터). 재생이 막혔거나 다른 소리면 움직이지 않는다.
+function notePosNow() {
+  const s = ui.state, b = s?.broadcast;
+  if (!b || b.phase !== 'playing' || s.stage !== 'section' || !track || track.key !== turnOf(b)) return;
+  const next = notePos(b, audio.currentTime);
+  if (next !== b) ui.state = { ...s, broadcast: next };
+}
+// save: 소리를 멈추고, 늦춰 둔 입력과 지금 시계로 바로 적은 뒤 saved로 답한다. 부모가 3초 안에 닫지 않으면 소리를 잇는다.
+function embedSave() {
+  window.clearTimeout(embed.resumeTimer);
+  audio.pause();
+  stopSpeaking();
+  ui.speaking = null;
+  // 다른 창에 자리를 내준 창은 적을 것이 없다(그 회는 자리를 받은 창이 적는다).
+  const ok = !ui.state || ui.paused || (saveNow() && lastSave !== 'blocked');
+  send('saved', { ok });
+  embed.resumeTimer = window.setTimeout(() => {
+    const s = ui.state;
+    if (embed.stopped || document.hidden || !s || ui.paused || ui.view !== 'exam') return;
+    if (s.stage === 'section' && currentSection(s) === 'listening' && s.broadcast?.phase === 'playing') playOn();
+  }, 3000);
+}
+// stop: 마지막으로 한 번 적고 시계 · 소리 · 타이머를 모두 멈춘다. 그 뒤로는 적지도 보내지도 않는다.
+function embedStop() {
+  if (embed.stopped) return;
+  if (ui.state && !ui.paused) { holdEverything(); saveNow(); }
+  embed.stopped = true;
+  silence();
+  for (const id of [saveTimer, writeTimer, embed.resumeTimer]) window.clearTimeout(id);
+  window.clearInterval(embed.tick);
+  seat.leave();
+  embed.link?.stop();
+}
+// sealed: 그 회는 계정에 확인됐다. 결과 단계의 그 회 사본을 지우고, 이 창이 보이는 회면 더는 적지 않는다(결과 화면과 매기기는 남는다).
+function embedSealed(run) {
+  if (!isRun(run) || !embed.head) return;
+  if (embed.how !== 'view' && embed.run === run) {
+    embed.sealed = true;
+    window.clearTimeout(saveTimer);
+    saveTimer = 0;
+    seat.leave();
+  }
+  const copy = readRunCopy(book.raw(EMBED_EXAM, 'real'));
+  if (copy && !copy.unsupported && copy.run === run && copy.stage === 'result') book.remove(EMBED_EXAM, 'real');
+}
+// discard {run}: 이 머리의 풀던 회(결과 전)가 그 회일 때만 지운다. 이 창에 열려 있던 회면 내려놓는다.
+// 다른 회면(그사이 다른 창이 다른 회를 적었다) 지우지 않고 알린다.
+function embedDiscard(run) {
+  if (!embed.head) return;
+  const copy = readRunCopy(book.raw(EMBED_EXAM, 'real'));
+  if (!copy || copy.unsupported) return;
+  if (copy.run !== run) { send('changed', { run: copy.run }); return; }
+  if (copy.stage === 'result') return;
+  if (embed.how !== 'view' && embed.run === copy.run) { silence(); embed.how = null; seat.leave(); ui.state = null; ui.view = 'wait'; }
+  book.remove(EMBED_EXAM, 'real');
+  render();
+}
+
+// ── 앱 안 모드의 화면 조각 ──
+function waitView() {
+  if (embed.gone) return h('main', { class: 'center' }, h('div', { class: 'card narrow' }, h('p', { class: 'lead-line' }, T('embed.gone'))));
+  return h('main', { class: 'boot', 'aria-busy': 'true' });
+}
+// 「처음부터 다시」: 새 회를 열 수 있고 이 회에 적은 것이 있을 때만. 한 번 묻고 부모에게 넘긴다.
+function restartTop() {
+  if (!EMBED || !embed.canNew || !embedWrites() || !hasProgress(ui.state)) return null;
+  const go = () => { ui.dialog = null; render(); send('restart', { from: 'top' }); };
+  return h('button', { type: 'button', class: 'plain restart-top', 'data-key': 'restart-top', onclick: () => askRestart('real', go, { here: true }) }, T('embed.restart'));
+}
+// 결과의 맨 아래 단추: 이 기기에 푸는 회가 있으면 「이어 풀기」, 없으면 새 회를 열 수 있을 때만 「다시 풀기」.
+function embedRowDo() {
+  if (embed.hasRun) return h('div', { class: 'row-do' }, h('button', { type: 'button', class: 'second', 'data-key': 'resume', onclick: () => send('resume') }, T('embed.resume')));
+  if (embed.canNew) return h('div', { class: 'row-do' }, h('button', { type: 'button', class: 'second', 'data-key': 'again', onclick: () => send('restart', { from: 'result' }) }, T('result.again')));
+  return null;
+}
+// 지금 보이는 회의 줄(가장 약한 영역을 고르는 데 쓴다).
+function rowNow() {
+  const s = ui.state;
+  const row = rowOf(s, embed.how === 'view' ? embed.view?.row : null);
+  if (row) return row;
+  const counts = areaCounts(ui.form, s);
+  return { listening: counts.listening, reading: counts.reading, writing: s.writingScore ?? null };
+}
+// 영역 점수 아래 한 줄: 맞은 수와 지난 회의 맞은 수(지난 회 줄이 있고 그 영역을 매겼을 때).
+function correctLine(id, { correct, total }) {
+  const before = embed.prev?.[id];
+  return h('span', { class: 'spent' }, numsIn('embed.correct', { n: correct, total }), before ? [', ', numsIn('embed.prev', { n: before.correct })] : null);
+}
+// 결과의 다음 단추: 가장 약한 영역으로 잇는다(늘 보인다). 듣기와 읽기는 학교 화면의 4급 문제, 쓰기는 앱의 쓰기 연습.
+// 가장 낮은 비율을 둘 이상이 함께 가지면 「가장 약하다」고 말하지 않고 점수가 같다고만 말한 뒤 정한 차례(읽기, 듣기, 쓰기)의 영역으로 잇는다.
+// 앱이 그 영역을 지금 열 수 없으면(공개본에서 쓰기 연습이 준비 중) 곧 열린다고 알리고, 열 수 있는 영역 가운데 약한 쪽으로 잇는다.
+function nextView(row) {
+  const { area, ties, go } = nextStep(row, embed.areas);
+  const lead = go === area ? T(`embed.nextLead.${go}`) : `${T('embed.soon', { name: T(`section.${area}`) })} ${T(`embed.nextLead.${go}`)}`;
+  return h('div', { class: 'next-up' },
+    h('p', { class: 'next-title' }, ties === 1 ? T('embed.weakest', { name: T(`section.${area}`) }) : ties >= 2 ? T(`embed.tied.${ties}`) : T('embed.startWith', { name: T(`section.${area}`) })),
+    go ? h('p', { class: 'next-lead' }, lead) : null,
+    go ? h('button', { type: 'button', class: 'second next-go', 'data-key': 'next-area', onclick: () => send('next', { section: go }) }, T(`embed.nextGo.${go}`)) : null);
+}
+// 맞은 수만 보이는 결과: 시험지가 고쳐져 문항별 풀이와 쓰기 매기기를 그릴 수 없을 때(기기 사본이나 계정의 지난 결과).
+function onlyView() {
+  const row = embed.only.row;
+  return h('div', { class: 'shell' },
+    h('main', { class: 'result' },
+      h('section', { class: 'result-head' }, h('div', { class: 'wrap' },
+        h('div', { class: 'head-main' },
+          h('h1', { class: 'title' }, T('result.title')),
+          h('p', { class: 'lead-line' }, T('embed.countsOnly')),
+          h('div', { class: 'scores' },
+            ['listening', 'reading'].map(id => {
+              const c = row[id];
+              if (!c) return h('div', { class: 'score skipped' }, h('span', { class: 'lab' }, sectionName(EMBED_EXAM, id)), h('b', {}, '–'));
+              const before = embed.prev?.[id];
+              return h('div', { class: 'score' }, h('span', { class: 'lab' }, sectionName(EMBED_EXAM, id)),
+                h('b', {}, num(c.correct, 'big'), h('span', { class: 'of' }, `/ ${c.total}`)),
+                before ? h('span', { class: 'spent' }, numsIn('embed.prev', { n: before.correct })) : null);
+            })),
+          nextView(row)))),
+      h('div', { class: 'wrap' }, embedRowDo())));
+}
+
 // ── 시작 ──
+if (EMBED) bootEmbed();
 render();

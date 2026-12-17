@@ -94,7 +94,7 @@ function closeSection(state, now, by) {
   const id = currentSection(state);
   let next = pauseClock(state, now);
   next = patchSection(next, id, { closed: true, closedBy: by, remainingMs: by === 'time' ? 0 : next.sections[id].remainingMs });
-  if (id === 'listening' && next.broadcast) next = { ...next, broadcast: { ...next.broadcast, phase: 'done' } };
+  if (id === 'listening' && next.broadcast) next = { ...next, broadcast: dropPos({ ...next.broadcast, phase: 'done' }) };
   return { ...next, stage: 'closed' };
 }
 
@@ -305,7 +305,12 @@ export const broadcastReady = plan => plan.length > 0 && plan.every(unit => unit
 
 // 사건: start · ended · error · gapDone · timeUp. 돌려주는 상태의 phase가 화면이 할 일을 말한다.
 //   playing(idx의 소리를 play번째로 처음부터 튼다) · replayGap · answerGap(gapLeftMs만큼 기다린다) · done.
+// 앱 안 모드는 지금 소리를 어디까지 틀었는지(pos, 초)를 함께 적는다. 차례가 바뀌는 모든 길에서 pos를 지운다(웹 저장본에는 pos가 없다).
 export function broadcastStep(b, plan, event) {
+  const next = stepOf(b, plan, event);
+  return next === b ? b : dropPos(next);
+}
+function stepOf(b, plan, event) {
   if (!b || b.phase === 'done') return b;
   if (event === 'timeUp') return { ...b, phase: 'done' };
   const unit = plan[b.idx];
@@ -328,6 +333,18 @@ export function broadcastStep(b, plan, event) {
   }
   return b;
 }
+
+// 방송 위치(앱 안 모드): 같은 차례 안에서는 앞으로만 간다. 들은 횟수(play)는 건드리지 않는다. 0.1초로 끊어 적는다.
+export function notePos(b, seconds) {
+  if (!b || b.phase !== 'playing' || !Number.isFinite(seconds) || seconds <= 0) return b;
+  const pos = Math.floor(seconds * 10) / 10;
+  return pos > (b.pos ?? 0) ? { ...b, pos } : b;
+}
+const dropPos = b => {
+  if (!b || !Object.hasOwn(b, 'pos')) return b;
+  const { pos, ...rest } = b;
+  return rest;
+};
 
 // 시험장의 한 박자: 영역 시계를 먼저 보고 방송의 쉼을 줄인다. 시간이 다 됐으면 시계가 방송도 끝내므로, 쉼과 함께 끝나도 새 소리를 틀지 않는다.
 // gapMark는 쉼을 마지막으로 줄인 때. 돌려주는 step은 화면이 할 일이다: play(다음 소리를 튼다) · done(방송이 끝났다) · null.
@@ -378,7 +395,8 @@ function usable(value, form) {
   if (!order.includes('listening')) return true;
   const plan = broadcastPlan(form);
   return isObject(broadcast) && isIndex(broadcast.idx, plan.length) && isIndex(broadcast.play, plan[broadcast.idx].plays)
-    && ['idle', 'playing', 'replayGap', 'answerGap', 'done'].includes(broadcast.phase) && isAmount(broadcast.gapLeftMs);
+    && ['idle', 'playing', 'replayGap', 'answerGap', 'done'].includes(broadcast.phase) && isAmount(broadcast.gapLeftMs)
+    && (broadcast.pos === undefined || isAmount(broadcast.pos)); // 방송 위치는 앱 안 모드만 적는다(웹 저장본에는 없다)
 }
 
 export function restore(raw, form) {
@@ -394,13 +412,18 @@ export function restore(raw, form) {
   return { state: value, notice: null };
 }
 
-// 실전과 연습은 따로 남긴다. 연습을 시작해도 풀던 실전 답안은 그대로다.
-const keyOf = (exam, mode = 'real') => `${STORAGE_KEY}.${exam}${mode === 'practice' ? '.practice' : ''}`;
-const ownerKey = exam => `${STORAGE_KEY}.${exam}.owner`;
-const leftKey = exam => `${STORAGE_KEY}.${exam}.left`;
+// 저장 열쇠 이름. 실전과 연습은 따로 남긴다. 연습을 시작해도 풀던 실전 답안은 그대로다.
+// 웹 시험장은 이 이름을 쓴다. 앱 안 모드는 부모가 준 열쇠 머리로 지은 이름을 넘기므로 손님이 웹에서 풀던 기록과 섞이지 않는다.
+export const webNames = Object.freeze({
+  record: (exam, mode = 'real') => `${STORAGE_KEY}.${exam}${mode === 'practice' ? '.practice' : ''}`,
+  owner: exam => `${STORAGE_KEY}.${exam}.owner`,
+  left: exam => `${STORAGE_KEY}.${exam}.left`,
+  lock: exam => `${STORAGE_KEY}.${exam}`,
+});
 
 // 기록장: 이 창이 마지막으로 읽거나 적은 저장본을 기억한다. 그사이 다른 창이 바꾼 기록은 덮어쓰지도 지우지도 않는다.
-export function recordBook(storage) {
+export function recordBook(storage, names = webNames) {
+  const keyOf = names.record, ownerKey = names.owner;
   const seen = new Map();
   const note = (key, raw) => { seen.set(key, raw); return raw; };
   const same = (exam, mode) => {
@@ -422,14 +445,29 @@ export function recordBook(storage) {
         return value.stage === 'result' ? 'result' : 'open';
       } catch { return null; }
     },
-    // 저장본을 연다. 시험지가 바뀌었거나(mismatch) 깨진 기록(broken)은 지운다.
-    load(form, mode) {
+    // 저장본 글을 그대로 읽는다(앱 안 모드는 판과 지문을 먼저 본다). 읽은 글을 기억하므로 이어서 적거나 지울 수 있다.
+    raw(exam, mode) {
+      try { return note(keyOf(exam, mode), storage.getItem(keyOf(exam, mode))); } catch { return null; }
+    },
+    // 저장본을 읽기만 한다. 시험지가 바뀌었거나(mismatch) 깨진 기록(broken)이어도 지우지 않는다.
+    read(form, mode) {
       let raw;
       try { raw = note(keyOf(form.exam, mode), storage.getItem(keyOf(form.exam, mode))); } catch { return { state: null, notice: 'blocked' }; }
-      let found = restore(raw, form);
-      if (found.state && found.state.mode !== mode) found = { state: null, notice: 'broken' };
-      if (found.notice) book.remove(form.exam, mode);
+      const found = restore(raw, form);
+      return found.state && found.state.mode !== mode ? { state: null, notice: 'broken' } : found;
+    },
+    // 저장본을 연다. 시험지가 바뀌었거나(mismatch) 깨진 기록(broken)은 지운다.
+    load(form, mode) {
+      const found = book.read(form, mode);
+      if (found.notice && found.notice !== 'blocked') book.remove(form.exam, mode);
       return found;
+    },
+    // 마지막으로 읽거나 적은 글이 저장소에 그대로 남았는지 되읽어 본다. 적은 바로 뒤에 불러 방금 적은 것이 남았는지 본다(그사이 raw · read를 부르지 않는다).
+    kept(exam, mode) {
+      try {
+        const key = keyOf(exam, mode), raw = storage.getItem(key);
+        return raw !== null && raw === seen.get(key);
+      } catch { return false; }
     },
     // saved · changed(다른 창이 바꿔서 적지 않았다) · blocked(저장소가 거절했다)
     save(state, now) {
@@ -463,9 +501,10 @@ export function recordBook(storage) {
 // 늦게 들은 창은 마지막 답을 저장하지 않는다. 새 창이 기다리기를 그치고 이미 저장본을 읽었을 수 있다(표 끝에 부른 시각이 있다).
 // 잠금을 쥔 창은 새 창이 잠금을 기다리는 동안(waitMs)이면 늦게 들어도 저장한다. 그동안 새 창은 저장본을 읽지 못한다.
 // onLeave(시험, { last }): 이 창이 자리를 잃었다. last면 새 주인이 읽기 전이라 마지막 답을 저장할 수 있다.
-export function createSeat({ tab, storage, locks = null, onLeave = () => {}, waitMs = 600, settleMs = 300, now = Date.now }) {
+export function createSeat({ tab, storage, locks = null, onLeave = () => {}, waitMs = 600, settleMs = 300, now = Date.now, names = webNames }) {
   // 저장소를 못 쓰는 창은 다른 창과 기록을 나누지 않으므로 늘 제 자리다.
   if (!storage) return { take: async () => true, keep: () => true, heard() {}, leave() {} };
+  const ownerKey = names.owner, leftKey = names.left;
   let seat = null, count = 0;
   const rest = ms => new Promise(done => { setTimeout(done, ms); });
   const read = key => { try { return storage.getItem(key); } catch { return null; } };
@@ -495,7 +534,7 @@ export function createSeat({ tab, storage, locks = null, onLeave = () => {}, wai
   // 잠금을 쥔다. 비어 있었거나 빼앗았으면 true, 앞 창이 비켜 줬으면 false(그 창이 적은 것이 보일 때까지 기다린다).
   async function lockIn(me) {
     const hold = options => new Promise((granted, failed) => {
-      locks.request(`${STORAGE_KEY}.${me.exam}`, options, lock => {
+      locks.request(names.lock(me.exam), options, lock => {
         if (!lock || me.over) { granted(false); return null; }
         return new Promise(free => { me.free = free; granted(true); });
       }).catch(error => (me.free ? quit(me, false) : failed(error)));

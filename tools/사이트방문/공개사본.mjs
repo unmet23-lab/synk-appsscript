@@ -105,7 +105,7 @@ function 관용구주입(코드, 문장들) {
 // 실전 첫 결과에서만 markComplete)이 모두 원문 그대로가 아니면(앞 문장을 return;으로 바꿔 부름을 건너뛰는 경우 포함), 다른 if나 블록에
 // 감싸이거나, 블록의 문장 수가 달라지거나, 실전 첫 결과의 조건이 달라지면 행동을 잘못 세므로 멈춘다.
 // 줄끝유지 화면이라 코드는 원문 그대로다(CRLF 포함). 넣는 줄의 줄끝도 원문의 그 자리 줄끝을 따른다.
-const 모의시험완료부름 = "if (last && !ui.paused && ui.state?.stage === 'result' && ui.state.mode === 'real') markComplete();";
+const 모의시험완료부름 = "if (last && !ui.paused && !EMBED && ui.state?.stage === 'result' && ui.state.mode === 'real') markComplete();";
 const 모의시험결과몸 = ['window.scrollTo({ top: 0 });', 'update(advance(ui.state));', 모의시험완료부름];
 function 모의시험주입(코드, 문장들) {
   const 거부 = () => { throw new Error('실전 결과를 처음 여는 자리(markComplete를 부르는 곳)가 달라졌습니다.'); };
@@ -256,6 +256,10 @@ export const 화면규칙 = new Map([
     앱파일: 'app.mjs',
     필수파일: ['index.html', 'app.css', 'fonts.css', 'app.mjs', 'exam.mjs', 'copy.mjs', 'chart.mjs', 'writing.mjs', 'card.mjs', 'og.png',
       'brand/synk-master-white.svg', 'brand/favicon.svg', 'brand/favicon-32.png', 'brand/apple-touch-icon.png', 'vendor/world-writing-check.mjs',
+      // 앱 안 모드(?embed=level, 12-18): embed.mjs와 부모와 함께 쓰는 약속 모듈(build.mjs가 play-common에서 옮긴다).
+      // embed.html은 SYNK LEVEL 앱의 틀이 여는 입구다. 이 사본이 방문 셈을 index.html에만 넣으므로 앱 안에서 푼 회는 이 쪽의 방문과 완주로 세지 않는다.
+      // build.mjs가 index.html에 검색 제외(noindex)와 측정 제외(synk-visit-scope)만 더해 짓는다.
+      'embed.mjs', 'vendor/level-full-mock.mjs', 'embed.html',
       'fonts/SUIT-Variable.woff2', 'fonts/InterTight-Variable.woff2', 'fonts/DMMono-Regular.woff2', 'fonts/DMMono-Medium.woff2',
       'fonts/SUIT-OFL.txt', 'fonts/InterTight-OFL.txt', 'fonts/DMMono-OFL.txt', 'data/topik-i-m01.json', 'data/topik-ii-m01.json'],
     // 그림과 소리는 시험지가 가리키는 이름과 정확히 같은 집합일 때만 싣는다. 안실음은 원본에 있어도 되지만 싣지 않는 내부 기록이다.

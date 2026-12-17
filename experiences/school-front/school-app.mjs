@@ -444,7 +444,9 @@ const keepScope=owner=>{if(!keepScopes.has(owner))keepScopes.set(owner,{});retur
 // 내 4급 자세히(keep4-view.mjs): 홈 칸과 같은 keep4Model을 읽는다. 저장 뒤에는 host.state()를 다시 읽어 칸과 자세히가 같은 값을 말한다.
 let k4cal=null;const k4calReady=loadTopikCalendar().then(c=>{k4cal=c;return c;},()=>null);
 function mountKeep(opts={}){const mine=epoch.token();panel.ctl=mountKeep4($('#ppbody'),{lang:S.lang,keep4:()=>S.keep4,calendar:()=>k4cal,dueCount:()=>S.facts.dueCount||0,host,today:()=>S.keep4?.today||today(),toast,canDownload:!cannotDownload(),focusGet4:opts.get4===true,
- examDate:()=>S.goal?.examDate||null,onTitle:()=>title(K4.title),onReload:async()=>{if(!mine())return;reload();await reading;},onPractice:()=>openPaper('topik4'),onMock:()=>openPaper('mock'),onWeek:()=>openPaper('week'),onReview:()=>openPaper('review')});}
+ examDate:()=>S.goal?.examDate||null,onTitle:()=>title(K4.title),onReload:async()=>{if(!mine())return;reload();await reading;},onPractice:()=>openPaper('topik4'),onMock:()=>openPaper('mock'),onWeek:()=>openPaper('week'),onReview:()=>openPaper('review'),
+ // 앱 안 실전 모의(HOST.md 「앱 안 실전 모의」): 시트는 호스트(월드 틀)가 띄운다. fullMock 값은 그 길을 아는 호스트만 싣고, 없으면 「내 4급」이 웹 줄을 낸다.
+ fullMock:()=>S.fullMock,onFullMock:async(from,canNew)=>{if(!mine())return;const r=await openOver({kind:'fullMock',from,canNew:canNew===true});if(mine()&&(r?.unavailable||r?.error))toast(ui(TXT.fail));}});}
 const saveNote=r=>{if(failed(r))toast(ui(TXT.notSaved));else toast(ui(TXT.saved));};
 const choice=(on,attrs,o,extra='')=>`<button type="button" class="opt${on?' on':''}" aria-pressed="${on}" ${attrs}>${extra}<b>${esc(typeof o==='string'?o:ui(o))}</b></button>`;
 const PANELS={
@@ -838,6 +840,8 @@ const api={
  setSound(on){setSound(on===true,false);},
  /** 학교가 열린 채 내 길의 「내 4급」 줄로 왔다 — 기록을 다시 읽고 자세히를 연다. */
  openKeep4:()=>reload().then(()=>openPaper('keep4')),
+ /** 앱 안 실전 모의 결과의 다음 단추(읽기 · 듣기): 기록을 다시 읽고 4급 문제를 그 영역 거름을 켠 채 연다. */
+ openTopik4:section=>reload().then(()=>openPaper('topik4',['reading','listening'].includes(section)?{section}:{})),
 };
 function noHost(){
  const l=(navigator.language||'').slice(0,2).toLowerCase(),lang=TXT.noHost[l]?l:'ko',root=document.documentElement;

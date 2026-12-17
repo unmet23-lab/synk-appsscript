@@ -277,7 +277,8 @@ export function sanitizeTopik4Store(raw){
 /* ── 다리 ── */
 export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openLife,signIn,profile,openStory,openWriting,openSpeaking,openTown=null,selectLanguage=null,openSettings=null,
  native=()=>false,guestArrival=()=>null,saveGuestArrival=()=>false,blocked=()=>false,bypass=()=>false,me2Photo=async()=>null,classroom=()=>false,close=null,learnSoon=()=>null,
- studyTimes=()=>[],writingTimes=()=>[],followups=()=>[],storage=globalThis.localStorage,now=()=>Date.now(),keep4Pending=()=>false,clearKeep4Pending=()=>{},keep4Stamp=()=>null,openRecovery=null}){
+ studyTimes=()=>[],writingTimes=()=>[],followups=()=>[],storage=globalThis.localStorage,now=()=>Date.now(),keep4Pending=()=>false,clearKeep4Pending=()=>{},keep4Stamp=()=>null,openRecovery=null,
+ openFullMock=null,fullMock=()=>null}){
  const owner=()=>client().snapshot?.accountId||'guest';
  let session=null,shot=null;
  // 내 4급(HOST.md 「내 4급」 절): 계정 학생은 진도 기록의 keep4Room, 손님은 SCHOOL_KEEP4_KEY의 손님 열쇠.
@@ -354,10 +355,12 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
  // 내 4급은 읽기 상태(불러오는 중, 준비됨, 충돌, 읽지 못함)나 칸이 바뀌어도 다시 읽힌다. 표시를 쓰지 않게 keep4Of가 아니라 snapshot으로 본다.
  // 오늘도 본다: 자정을 넘겨 창으로 돌아오면 기록이 그대로여도 접수 마감, 시험까지 남은 날, 「오늘 시험이에요」가 새 날짜로 다시 그려진다.
  const k4sig=()=>{try{const {readState:r,room,ask,today}=keep4.snapshot();return [r,room,ask,today];}catch{return null;}};
+ // 앱 안 실전 모의(HOST.md 「앱 안 실전 모의」): 계정 학생에게만 싣는다. 이 기기의 푸는 회나 계정 줄이 바뀌면 「내 4급」을 다시 그린다.
+ const fullMockOf=who=>{if(who==='guest')return null;try{const v=fullMock();return object(v)?v:null;}catch{return null;}};
  // 학습 설정의 시험 칸도 본다: 다른 탭이나 기기에서 주간 계획만 바뀌어 추천 활동이 그대로여도 홈 칸의 할 일과 이번 주 종이가 새 계획을 말하게.
  const examSig=()=>{const v=profileValues();return [v.examType||null,v.examDate||null,v.targetGrade??null,v.weeklyMinutes??null];};
  // 2화를 마쳤는지도 본다: 학교를 연 채 다른 기기에서 2화를 마쳐도 하린이 바로 나온다.
- const sigOf=(who,plan,state,count,arrival)=>JSON.stringify([k4sig(),examSig(),who,plan?.selected?.id||null,typeof plan?.reason==='string'?plan.reason:'',state,count??null,arrival?.stage||null,arrival?.dream||null,Object.hasOwn(doneEpisodes(arrival),'s1e02')]);
+ const sigOf=(who,plan,state,count,arrival)=>JSON.stringify([k4sig(),fullMockOf(who),examSig(),who,plan?.selected?.id||null,typeof plan?.reason==='string'?plan.reason:'',state,count??null,arrival?.stage||null,arrival?.dream||null,Object.hasOwn(doneEpisodes(arrival),'s1e02')]);
  function signature(){
   const who=owner();let snapshot=null;try{snapshot=life.progress?.exportSnapshot?.()||null;}catch{snapshot=null;}
   return sigOf(who,peekPlan(),readState(),dueOf(snapshot).count,arrivalOf(who));
@@ -408,7 +411,7 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
    seenPlaces:prefs.seenPlaces,visited:prefs.visited,classroom:(()=>{try{return who!=='guest'&&!!classroom();}catch{return false;}})(),
    settings:{peopleEnabled:prefs.peopleEnabled!==false,mutedMoments:prefs.mutedMoments,sound:prefs.sound===true&&getPref('sound')!==false},
    day:buildSchoolDay({arrival,now:t,tzOffset,days,due,lang}),week:buildSchoolWeek(raw,{dueCount:count||0,examType:values.examType||null,targetGrade:values.targetGrade??null,lang,label:planLabel}),due:due.map(({ko,en,mn})=>({ko,en,mn})),
-   goal:{...(prefs.goal?.goal||accountGoal()?{goal:prefs.goal?.goal||accountGoal()}:{}),...(examDate?{examDate}:{})},reminder:reminderOf(who),topik4,keep4:k4,reduced:!!home.state?.reduced,now:t};
+   goal:{...(prefs.goal?.goal||accountGoal()?{goal:prefs.goal?.goal||accountGoal()}:{}),...(examDate?{examDate}:{})},reminder:reminderOf(who),topik4,keep4:k4,fullMock:fullMockOf(who),reduced:!!home.state?.reduced,now:t};
  }
 
  /* ── 틀 ── 서울행 · 앞면과 같은 전체 화면 dialog. 레슨 · 게임 · 계정 시트(#world-panel)는 그 위에 모달로 뜨고, 닫히면 학교가 기록을 다시 읽는다 */
@@ -545,6 +548,9 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
    case 'drama':if(pc)return {phoneOnly:true};return run(()=>launchGame('drama',{seoul:true}));
    case 'speaking':if(pc)return {phoneOnly:true};if(typeof openSpeaking!=='function')return {unavailable:true};return run(()=>openSpeaking({dataset:{speakingRoute:'speaking'}}));
    case 'writing':if(typeof openWriting!=='function')return {unavailable:true};return run(()=>openWriting({dataset:{writingRoute:'writing'}}));
+   // 앱 안 실전 모의: 시트는 월드 틀이 띄운다. 어느 줄(실전 모의 · 이어 풀기 · 지난 결과)인지와 8주 구간인지를 넘긴다. 계정 학생만.
+   case 'fullMock':if(typeof openFullMock!=='function'||!signedIn())return {unavailable:true};
+    return run(()=>openFullMock({from:['mock','resume','result'].includes(r.from)?r.from:'mock',canNew:r.canNew===true}));
    case 'road':{
     if(pc)return {phoneOnly:true};
     // 서울행 기록이 없는 주인(?school=1로 바로 온 학생)은 내 길이 없다 — 학교 안 안내판을 연다.
@@ -723,5 +729,17 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   try{if(raw&&typeof raw==='object')storage?.setItem(SCHOOL_TOPIK4_KEY+who,JSON.stringify({...raw,answers:[]}));}catch{}
   try{return keep4.clearRecords(who);}catch{return {ok:false,error:true};}
  }
- return Object.freeze({on,soon,free,enter,drop,onIdentity,refresh,clearLocal,active:()=>!!session,host,ensurePanelOnTop});
+ // 앱 안 실전 모의 시트가 닫혔다: 학교가 「내 4급」을 다시 읽는다.
+ function returned(){const s=session;if(s&&same())try{s.api?.returned?.();}catch{}}
+ // 실전 모의 결과의 다음 단추가 지금 열 수 있는 영역: 공개본에서 쓰기 연습이 준비 중이면 쓰기를 뺀다(틀이 읽기와 듣기 가운데 약한 쪽으로 잇는다).
+ function nextAreas(){return soonOf()&&SOON_BLOCKED.has('writing')?['listening','reading']:['listening','reading','writing'];}
+ // 실전 모의 결과의 다음 단추: 쓰기는 쓰기 연습(준비 중이면 그 안내), 읽기와 듣기는 학교 화면의 4급 문제를 그 영역 거름을 켠 채 연다.
+ async function openArea(area){
+  if(area==='writing')return open({kind:'writing'});
+  const s=session;
+  if(!['reading','listening'].includes(area)||!same()||typeof s?.api?.openTopik4!=='function')return {unavailable:true};
+  try{await s.api.openTopik4(area);}catch{return {error:true};}
+  return {ok:true};
+ }
+ return Object.freeze({on,soon,free,enter,drop,onIdentity,refresh,returned,openArea,nextAreas,clearLocal,active:()=>!!session,host,ensurePanelOnTop});
 }

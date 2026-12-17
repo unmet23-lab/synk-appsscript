@@ -60,8 +60,20 @@ export const K4=Object.freeze({
  shortMock:t('짧은 모의 풀기','Short practice test','Богино сорил'),
  forms:t('4급 문형 연습','Level 4 grammar','4-р түвшний дүрэм'),
  freeMock:t('무료 TOPIK 실전 모의시험','Free TOPIK full practice test','TOPIK-ийн үнэгүй бүрэн сорил'),
- fullMock:t('TOPIK 실전 모의시험 풀기','Take a TOPIK full practice test','TOPIK-ийн бүрэн сорил өгөх'),
+ fullMock:t('TOPIK II 실전 모의시험 풀기','Take a TOPIK II full practice test','TOPIK II бүрэн сорил өгөх'),
  fullMockNote:t('실제 시험과 같은 순서와 시간으로 푸는 무료 웹 모의시험이에요.','A free web test in the same order and timing as the real one.','Жинхэнэ шалгалттай ижил дараалал, хугацаатай, вэб дээрх үнэгүй сорил.'),
+ // 앱 안 실전 모의(계정 학생, HOST.md 「앱 안 실전 모의」)
+ fullMockApp:t('실제 시험과 같은 순서와 시간으로 앱 안에서 풀어요. 끝난 결과는 계정에 남아요.','Take it in the app in the same order and timing as the real test. Finished results stay in your account.','Жинхэнэ шалгалттай ижил дараалал, хугацаагаар аппын дотор өгнө. Дууссан дүн бүртгэлд тань үлдэнэ.'),
+ fullMockDevice:t('풀던 회는 시작한 기기에서만 이어 풀 수 있어요.','You can only continue a test on the device where you started it.','Эхэлсэн сорилоо зөвхөн эхэлсэн төхөөрөмж дээрээ үргэлжлүүлж болно.'),
+ fmResume:t('풀던 실전 모의시험 이어 풀기','Continue your full practice test','Эхэлсэн бүрэн сорилоо үргэлжлүүлэх'),
+ fmClosed:names=>t(`${names.ko}를 냈어요`,`Submitted: ${names.en}`,`Илгээсэн: ${names.mn}`),
+ fmNoneClosed:t('아직 낸 영역이 없어요','No section submitted yet','Илгээсэн хэсэг алга'),
+ fmPast:t('지난 실전 모의시험 결과','Past full practice test results','Өмнөх бүрэн сорилын дүн'),
+ fmNoWriting:t('쓰기 매기기 전','Writing not scored','Бичих хэсгийг үнэлээгүй'),
+ fmWritingPart:(s,n)=>t(`쓰기 ${s}/${n}문항 매김`,`Writing ${s}/${n} marked`,`Бичих ${s}/${n} үнэлсэн`),
+ fmWaiting:t('계정 저장을 기다리고 있어요. 이 기기에는 저장했어요.','Waiting to save to your account. It is saved on this device.','Бүртгэлд хадгалахыг хүлээж байна. Энэ төхөөрөмжид хадгалсан.'),
+ fmUnreadable:t('계정의 실전 모의 기록을 읽지 못했어요. 앱을 새로 열어 주세요.','We could not read the test record in your account. Please reopen the app.','Бүртгэл дэх сорилын бүртгэлийг уншиж чадсангүй. Аппаа дахин нээнэ үү.'),
+ area:Object.freeze({listening:t('듣기','Listening','Сонсох'),reading:t('읽기','Reading','Унших'),writing:t('쓰기','Writing','Бичих')}),
  soon:t('4급 과정은 준비 중이에요. 그동안 아래 연습으로 4급 문제에 익숙해질 수 있어요.','The level 4 course is being prepared. Meanwhile these let you get used to level 4 questions.','4-р түвшний хөтөлбөрийг бэлтгэж байна. Энэ хооронд доорх дасгалуудыг хийж, 4-р түвшний асуултад дасаарай.'),
  resultDate:t('성적 발표일','Result date','Дүн гарсан өдөр'),
  resultHelp:t('성적표에 적힌 발표일만 적어요. 점수나 수험번호는 받지 않아요.','Only the result date on your score report. We don’t ask for scores or test numbers.','Зөвхөн дүнгийн хуудсан дээрх өдрийг бичнэ. Оноо, шалгуулагчийн дугаар авахгүй.'),
@@ -107,6 +119,39 @@ const D3=key=>({ko:keepDate(key,'ko'),en:keepDate(key,'en'),mn:keepDate(key,'mn'
 const short=(key,lang)=>{const [,m,d]=String(key).split('-').map(Number);return lang==='en'?`${d} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]}`:lang==='mn'?`${m}/${d}`:`${m}월 ${d}일`;};
 const range=(a,b,lang)=>`${short(a,lang)}~${short(b,lang)}`;
 const ARROW='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+// 앱 안 실전 모의 줄. fm은 school-host fullMockState의 값이다(손님은 null이라 그리지 않는다).
+// 이어 풀기는 이 기기의 기기 사본(낸 영역, 남은 시간), 지난 결과는 계정 줄(늦은 것부터)에서 읽는다. 계정 줄은 최근 12개만 남아 몇째 회인지 셀 수 없으므로
+// 지난 결과에는 끝낸 날(이 기기의 날짜)을 보인다.
+export function fullMockLeft(ms,lang){
+ const min=Math.max(1,Math.ceil(ms/60000)),h=Math.floor(min/60),m=min%60;
+ if(lang==='en')return `${h?`${h} h`:''}${h&&m?' ':''}${m?`${m} min`:''} left`;
+ if(lang==='mn')return `${h?`${h} цаг`:''}${h&&m?' ':''}${m?`${m} минут`:''} үлдсэн`;
+ return `남은 시간 ${h?`${h}시간`:''}${h&&m?' ':''}${m?`${m}분`:''}`;
+}
+export function fullMockResumeHtml(fm,lang){
+ const d=fm?.device;if(!d)return '';
+ const done=d.order.filter(a=>d.closed.includes(a)),names=Object.fromEntries(['ko','en','mn'].map(l=>[l,done.map(a=>K4.area[a][l]).join(', ')]));
+ const bits=[T(done.length?K4.fmClosed(names):K4.fmNoneClosed,lang),...(d.remainingMs>0?[fullMockLeft(d.remainingMs,lang)]:[])];
+ return `<section class="k4-fm"><div class="k4-list"><button type="button" data-act="fmResume"><span class="k4-fm-t"><b>${esc(T(K4.fmResume,lang))}</b>${bits.map(b=>`<small>${esc(b)}</small>`).join('')}</span>${ARROW}</button></div></section>`;
+}
+export function fullMockPastHtml(fm,lang){
+ const rows=fm?.rows||[];if(!rows.length)return '';
+ const r=rows[0],at=new Date(r.endedAt),bits=Number.isFinite(at.getTime())?[short(`${at.getFullYear()}-${at.getMonth()+1}-${at.getDate()}`,lang)]:[];
+ for(const a of ['listening','reading'])if(r[a])bits.push(`${T(K4.area[a],lang)} ${r[a].correct}/${r[a].total}`);
+ bits.push(!r.writing?T(K4.fmNoWriting,lang):r.writing.scored<r.writing.total?T(K4.fmWritingPart(r.writing.scored,r.writing.total),lang):`${T(K4.area.writing,lang)} ${r.writing.points}/${r.writing.max}`);
+ return `<div class="k4-list k4-fm-past"><button type="button" data-act="fmPast"><span class="k4-fm-t"><b>${esc(T(K4.fmPast,lang))}</b>${bits.map(b=>`<small>${esc(b)}</small>`).join('')}</span>${ARROW}</button></div>`;
+}
+export function fullMockStatusHtml(fm,lang){
+ if(!fm)return '';
+ if(fm.phase==='unreadable')return `<p class="k4-sub k4-warn" role="status">${esc(T(K4.fmUnreadable,lang))}</p>`;
+ return fm.pending>0&&fm.phase!=='synced'?`<p class="k4-sub" role="status">${esc(T(K4.fmWaiting,lang))}</p>`:'';
+}
+/** 8주 구간의 실전 모의 줄: 계정 학생은 앱 안 시험장 단추(이 기기에 푸는 회가 있으면 맨 위 이어 풀기가 대신한다), 손님과 받지 않는 서버는 웹 줄. */
+export function fullMockNewHtml(fm,lang){
+ if(fm?.device)return '';
+ if(fm&&fm.accepts!==false)return `<div class="k4-list k4-full"><button type="button" data-act="fmNew">${esc(T(K4.fullMock,lang))}${ARROW}</button></div><p class="k4-sub">${esc(T(K4.fullMockApp,lang))}</p><p class="k4-sub">${esc(T(K4.fullMockDevice,lang))}</p>`;
+ return `<div class="k4-list k4-full"><a href="${MOCK_URL}" target="_blank" rel="noopener">${esc(T(K4.fullMock,lang))}${ARROW}</a></div><p class="k4-sub">${esc(T(K4.fullMockNote,lang))}</p>`;
+}
 
 /**
  * keep4Model({keep4, calendar, lang, dueCount}) — 홈 칸과 자세히가 함께 읽는 한 장의 값.
@@ -187,7 +232,8 @@ export function keep4IcsOf(m,lang,stamp=Date.now()){
 export function cannotDownload(ua=globalThis.navigator?.userAgent||''){return /; wv\)|FBAN|FBAV|Instagram|KAKAOTALK|Line\//.test(ua);}
 
 /**
- * 자세히. ctx: {lang, keep4(), calendar(), dueCount(), host(save 등 host 함수 묶음), today(), toast(t), onTitle(t), onPractice(), onMock(), onReload(), canDownload}
+ * 자세히. ctx: {lang, keep4(), calendar(), dueCount(), host(save 등 host 함수 묶음), today(), toast(t), onTitle(t), onPractice(), onMock(), onReload(), canDownload,
+ *  fullMock()(앱 안 실전 모의 줄의 값, 손님은 null), onFullMock(from, canNew)(from: 'mock' · 'resume' · 'result')}
  * 준비됨 전에는 물음, 입력, 옮기기를 그리지 않는다.
  */
 export function mountKeep4(box,ctx){
@@ -195,7 +241,8 @@ export function mountKeep4(box,ctx){
  ctx.onTitle?.(L(K4.title));
  const model=()=>keep4Model({keep4:ctx.keep4(),calendar:ctx.calendar(),dueCount:ctx.dueCount?.()||0,examDate:ctx.examDate?.()});
  // 그린 판의 표지: 읽기 상태, 물음, 칸, 달력을 읽었는지, 오늘, 할 일(복습이면 개수까지)이 같으면 다시 그리지 않는다.
- const sigOf=m=>JSON.stringify([m.kind,m.ask||null,m.room||null,m.plan?.calendar||null,m.today||null,m.todo||null,m.todo==='review'?m.dueCount:null]);
+ const fullMock=()=>{try{return ctx.fullMock?.()||null;}catch{return null;}};
+ const sigOf=m=>JSON.stringify([m.kind,m.ask||null,m.room||null,m.plan?.calendar||null,m.today||null,m.todo||null,m.todo==='review'?m.dueCount:null,fullMock()]);
  // 고른 회차가 바뀌었거나 비었으면(다른 탭, 다른 기기, 회차 바꾸기) 그 회차로 묻던 주간 계획 창은 닫는다.
  const weeklyFits=p=>{const w=weekly?.planned,pl=p?.planned;return !!w&&!!pl&&pl.state!=='after'&&pl.round===w.round&&pl.exam===w.exam;};
  /** 회차 하나: 머리(회차)와 접수, 시험, 발표 세 칸. 글 한 줄(roundLine)은 좁은 홈 칸에만 쓴다. */
@@ -248,7 +295,8 @@ export function mountKeep4(box,ctx){
   const m=model();if(pause(m))return;
   const c=keep4CardText(m,lang,{dueCount:ctx.dueCount?.()||0});shownSig=sigOf(m);shownAsk=m.kind==='ask'?m.ask:null;
   if(weekly&&!weeklyFits(m.plan))weekly=null;   // 묻던 창도, 세웠다는 한 줄도 그 회차가 살아 있을 때만
-  if(waiting(m)){box.innerHTML=`<div class="k4">${waitHtml(m)}</div>`;return;}
+  const fm=fullMock();
+  if(waiting(m)){box.innerHTML=`<div class="k4">${fullMockResumeHtml(fm,lang)}${waitHtml(m)}</div>`;return;}
   // 묻는 사이 다른 탭이나 기기에서 날짜를 지웠거나 같은 날짜로 저장했으면 더 물을 것이 없다.
   if(typo){const noted=(m.room||ctx.keep4()?.room||{}).announced||'';if(!noted||noted===typo)typo=null;}
   if(m.kind==='ask'){
@@ -269,11 +317,13 @@ export function mountKeep4(box,ctx){
   const needForm=p?`<fieldset class="k4-need"><legend${asking?' class="sr"':''}>${esc(L(K4.need))}</legend><p>${esc(L(K4.needHelp))}</p><div class="k4-days">${needs.map((d,i)=>`<input type="date" data-need="${i}" aria-label="${esc(L(K4.need))} ${i+1}" min="${esc(m.today)}" value="${esc(d)}">`).join('')}</div><p class="k-err" id="kerrn" role="alert"></p><button type="button" class="line-btn" data-act="needs">${esc(L(K4.needSave))}</button></fieldset>`:'';
   const get4=`<section class="k4-get4" id="k4get4"><p class="k4-h">${esc(L(p?K4.get4:K4.notYet))}</p>${p?'':`<h2>${esc(L(K4.get4))}</h2>`}<p class="k4-sub">${esc(L(K4.soon))}</p><div class="k4-list"><button type="button" data-act="forms">${esc(L(K4.forms))}${ARROW}</button><button type="button" data-act="mock">${esc(L(K4.shortMock))}${ARROW}</button><a href="${MOCK_URL}" target="_blank" rel="noopener">${esc(L(K4.freeMock))}${ARROW}</a></div></section>`;
   box.innerHTML=`<div class="k4">
+   ${fullMockResumeHtml(fm,lang)}
    ${p?`<section class="k4-top">${c.date?`<p class="k4-date" tabindex="-1" data-focus><b>${esc(c.date)}</b> <small>${esc(c.dateNote)}</small></p>`:''}${c.sub?`<p class="k4-sub"${c.date?'':' tabindex="-1" data-focus'}>${esc(c.sub)}</p>`:''}${p.enough?`<p class="k4-sub">${esc(L(K4.enoughNote))}</p>`:''}${c.note?`<p class="k4-sub">${esc(c.note)}</p>`:''}${p.targetFrom==='need'?`<p class="k4-sub">${esc(L(K4.target(D3(p.target))))}</p>`:''}
     ${asking?'':`<button type="button" class="ink" data-act="todo"><b>${esc(c.todo)}</b>${ARROW}</button>`}
-    ${keep4FullMock(m)?`<div class="k4-list k4-full"><a href="${MOCK_URL}" target="_blank" rel="noopener">${esc(L(K4.fullMock))}${ARROW}</a></div><p class="k4-sub">${esc(L(K4.fullMockNote))}</p>`:''}
+    ${keep4FullMock(m)?fullMockNewHtml(fm,lang):''}
     ${ics?`<div class="k4-ics"><button type="button" class="line-btn" data-act="ics">${esc(L(K4.ics))}</button><small>${esc(L(K4.icsNote))}</small></div>`:''}</section>`
    :`<section class="k4-top"><h2 tabindex="-1" data-focus>${esc(L(K4.haveQ))}</h2><p class="k4-sub">${esc(L(K4.haveNote))}</p></section>`}
+   ${fullMockPastHtml(fm,lang)}${fullMockStatusHtml(fm,lang)}
    ${asking?`<section class="k4-form">${dateForm}</section>`:''}
    ${p?`<section class="k4-rounds">${roundsHtml(p)}</section>`:''}
    <div id="k4weekly">${weeklyHtml()}</div>
@@ -389,6 +439,10 @@ export function mountKeep4(box,ctx){
    case 'todo':{const m=model();if(m.todo==='mock')ctx.onMock?.();else if(m.todo==='new')goDate();else if(m.todo==='plan')ctx.onWeek?.();else if(m.todo==='review')ctx.onReview?.();else ctx.onPractice?.();break;}
    case 'forms':ctx.onPractice?.();break;
    case 'mock':ctx.onMock?.();break;
+   // 앱 안 실전 모의: 어느 줄을 눌렀는지와 새 회를 열 수 있는 8주 구간인지를 함께 넘긴다.
+   case 'fmResume':ctx.onFullMock?.('resume',keep4FullMock(model()));break;
+   case 'fmNew':ctx.onFullMock?.('mock',keep4FullMock(model()));break;
+   case 'fmPast':ctx.onFullMock?.('result',keep4FullMock(model()));break;
   }
  };
  box.addEventListener('click',onClick);draw();

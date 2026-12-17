@@ -54,6 +54,8 @@ export const COPY = Object.freeze({
   'guide.differAway': { ko: '창을 닫거나 다른 화면으로 가면 시간이 멈춰요.', en: 'The clock stops if you close the window or switch away.', mn: 'Цонхоо хаах эсвэл өөр дэлгэц рүү шилжих үед цаг түр зогсоно.' },
   'guide.differCells': { ko: '쓰기 53번과 54번의 분량은 원고지 칸(한 줄 25칸)으로 세요.', en: 'For writing questions 53 and 54, length is counted in manuscript squares (25 per line).', mn: 'Бичих хэсгийн 53, 54-р асуултад хариултын уртыг нүдтэй цаасны нүдний тоогоор тооцно (мөр бүр 25 нүдтэй).' },
   'guide.local': { ko: '답은 이 기기에만 남고 어디에도 보내지 않아요.', en: 'Your answers stay on this device and are not sent anywhere.', mn: 'Таны хариулт зөвхөн энэ төхөөрөмжид үлдэж, хаашаа ч илгээгдэхгүй.' },
+  // SYNK LEVEL 앱 안 모드(?embed=level)에서 guide.local 대신 보인다(12-18 새로 넣은 글, 3개 언어 검수 전).
+  'guide.localApp': { ko: '푸는 동안의 답은 이 기기에 저장하고, 회를 끝내면 답과 결과가 계정에 남아요. 풀던 회는 시작한 기기에서만 이어 풀 수 있어요.', en: 'While you work, your answers are saved on this device. When you finish, your answers and results are kept in your account. You can continue an unfinished test only on the device where you started it.', mn: 'Сорил өгөх явцад хариулт тань энэ төхөөрөмжид хадгалагдана. Сорилоо дуусгахад хариулт болон үр дүн тань бүртгэлд үлдэнэ. Дуусаагүй сорилоо зөвхөн эхэлсэн төхөөрөмж дээрээ үргэлжлүүлж болно.' },
   'guide.begin': { ko: '시작', en: 'Begin', mn: 'Эхлэх' },
 
   'ready.hint': { ko: '시작을 누르면 시간이 흘러요.', en: 'The clock starts when you press Start.', mn: 'Эхлэх товчийг дармагц цаг явж эхэлнэ.' },
@@ -239,6 +241,25 @@ export const COPY = Object.freeze({
   'notice.loadFail': { ko: '시험지를 불러오지 못했어요. 새로 고쳐 주세요.', en: 'The exam paper didn’t load. Please refresh.', mn: 'Шалгалтын хуудсыг ачаалж чадсангүй. Хуудсаа дахин ачаална уу.' },
   'room.sheetShort': { ko: '답안지', en: 'Answer sheet', mn: 'Хариултын хуудас' },
   'notice.noVoice': { ko: '이 기기에는 한국어 음성이 없어서 소리를 들려줄 수 없어요. 아래 대본을 펼쳐 읽어 보세요.', en: 'This device has no Korean voice, so the audio can’t play. Open the script below and read it instead.', mn: 'Энэ төхөөрөмжид солонгос хэлээр унших дуу хоолой байхгүй тул дууг тоглуулах боломжгүй. Доорх бичвэрийг нээж уншаарай.' },
+
+  // SYNK LEVEL 앱 안 모드(?embed=level)의 결과와 안내(12-18 새로 넣은 글, 3개 언어 검수 전). 「4급」은 학교 화면의 4급 문제 이름이다.
+  'embed.correct': { ko: '맞은 수 {n}/{total}', en: 'Correct {n}/{total}', mn: 'Зөв {n}/{total}' },
+  'embed.prev': { ko: '지난 회 {n}', en: 'last test {n}', mn: 'өмнөх сорил {n}' },
+  'embed.weakest': { ko: '{name}가 가장 약해요', en: '{name} needs the most work', mn: '{name} хэсэг хамгийн сул байна' },
+  'embed.tied.2': { ko: '두 영역의 점수가 같아요', en: 'Two sections have the same score', mn: 'Хоёр хэсгийн оноо адил байна' },
+  'embed.tied.3': { ko: '세 영역의 점수가 같아요', en: 'All three sections have the same score', mn: 'Гурван хэсгийн оноо адил байна' },
+  'embed.startWith': { ko: '{name}부터 연습해요', en: 'Start with {name}', mn: '{name} хэсгээс эхэлж дадлага хийгээрэй' },
+  'embed.nextLead.listening': { ko: '학교 화면의 4급 듣기 문제로 바로 이어서 연습해요.', en: 'Keep going with listening questions in the app.', mn: 'Сургуулийн хэсгийн сонсох асуултаар шууд үргэлжлүүлэн дадлага хийгээрэй.' },
+  'embed.nextLead.reading': { ko: '학교 화면의 4급 읽기 문제로 바로 이어서 연습해요.', en: 'Keep going with reading questions in the app.', mn: 'Сургуулийн хэсгийн унших асуултаар шууд үргэлжлүүлэн дадлага хийгээрэй.' },
+  'embed.nextLead.writing': { ko: '앱의 쓰기 연습으로 바로 이어서 연습해요.', en: 'Keep going with writing practice in the app.', mn: 'Аппын бичих дадлагаар шууд үргэлжлүүлээрэй.' },
+  'embed.nextGo.listening': { ko: '4급 듣기 문제로 연습하기', en: 'Practice listening questions', mn: 'Сонсох асуултаар дадлага хийх' },
+  'embed.nextGo.reading': { ko: '4급 읽기 문제로 연습하기', en: 'Practice reading questions', mn: 'Унших асуултаар дадлага хийх' },
+  'embed.nextGo.writing': { ko: '쓰기 연습하기', en: 'Practice writing', mn: 'Бичих дадлага хийх' },
+  'embed.soon': { ko: '{name} 연습은 곧 열려요.', en: '{name} practice is coming soon.', mn: '{name} дадлага удахгүй нээгдэнэ.' },
+  'embed.restart': { ko: '처음부터 다시', en: 'Start over', mn: 'Шинээр эхлэх' },
+  'embed.resume': { ko: '이어 풀기', en: 'Continue the test', mn: 'Сорилоо үргэлжлүүлэх' },
+  'embed.countsOnly': { ko: '시험지가 고쳐져서 맞은 수만 보여요.', en: 'The test paper has been updated, so only the number of correct answers is shown.', mn: 'Шалгалтын материал шинэчлэгдсэн тул зөвхөн зөв хариултын тоог харуулж байна.' },
+  'embed.gone': { ko: '이어 풀 회를 찾지 못했어요. 창을 닫고 다시 열어 주세요.', en: 'We couldn’t find the test to continue. Please close this and open it again.', mn: 'Үргэлжлүүлэх сорилыг олсонгүй. Хаагаад дахин нээнэ үү.' },
 
   'skill.response': { ko: '알맞은 대답', en: 'Appropriate response', mn: 'Тохирох хариулт' },
   'skill.detail': { ko: '세부 정보', en: 'Details', mn: 'Нарийн мэдээлэл' },

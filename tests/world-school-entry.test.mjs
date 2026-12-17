@@ -250,7 +250,7 @@ function installGlobals(search = '') {
 const flush = async (n = 4) => { for (let i = 0; i < n; i++) await new Promise(r => setImmediate(r)); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-function world({account = 'A', arrival = left, plan = null, guestArr = null, pc = false, profile = null, values = {}, status = 'synced', lifeDue = null, speaking = true, me2 = async () => null, reminders = null, openSettings = undefined, learnSoon = undefined, keep4Room = null} = {}) {
+function world({account = 'A', arrival = left, plan = null, guestArr = null, pc = false, profile = null, values = {}, status = 'synced', lifeDue = null, speaking = true, me2 = async () => null, reminders = null, openSettings = undefined, learnSoon = undefined, keep4Room = null, openFullMock = undefined, fullMock = undefined} = {}) {
   const calls = [];
   const note = (name, ...args) => calls.push([name, ...args]);
   const client = {snapshot: account ? {accountId: account} : null};
@@ -274,9 +274,11 @@ function world({account = 'A', arrival = left, plan = null, guestArr = null, pc 
     launchGame: opens('launchGame'), openLife: opens('openLife'), signIn: opens('signIn'), profile: opens('profile'), openStory: async (...a) => { note('openStory', ...a); }, ...(openSettings === undefined ? {} : {openSettings}), ...(learnSoon === undefined ? {} : {learnSoon}),
     openWriting: opens('openWriting'), openSpeaking: speaking ? opens('openSpeaking') : () => ({unavailable: true}), openTown: opens('openTown'), selectLanguage: async lang => note('selectLanguage', lang),
     native: () => pc, guestArrival: () => guestArr, saveGuestArrival: patch => { note('saveGuestArrival', patch); return true; }, blocked: () => false, me2Photo: me2,
-    classroom: () => true, close: () => { note('close'); }, studyTimes: () => [1, 'x', 2], storage});
+    classroom: () => true, close: () => { note('close'); }, studyTimes: () => [1, 'x', 2], storage,
+    ...(openFullMock === undefined ? {} : {openFullMock: (...a) => { note('openFullMock', ...a); return openFullMock(...a); }}), ...(fullMock === undefined ? {} : {fullMock})});
   entries.push(entry);
-  const api = {calls: [], setLang(v) { this.calls.push(['setLang', v]); }, setSound(v) { this.calls.push(['setSound', v]); }, returned() { this.calls.push(['returned']); }, show() { this.calls.push(['show']); }};
+  const api = {calls: [], setLang(v) { this.calls.push(['setLang', v]); }, setSound(v) { this.calls.push(['setSound', v]); }, returned() { this.calls.push(['returned']); }, show() { this.calls.push(['show']); },
+    openTopik4(section) { this.calls.push(['openTopik4', section]); return Promise.resolve(); }};
   return {entry, client, calls, api, progress, education, life, reviews, setProfile: p => { prof = p; }, setValues: v => { vals = v; }, setArrival: a => { arr = a; }};
 }
 async function opened(w) { const p = w.entry.enter(); await flush(1); window.SYNKSchoolHost.ready(w.api); assert.equal(await p, true); return window.SYNKSchoolHost; }
@@ -674,6 +676,37 @@ test('open: 손님 · 계획 없음 · 모듈 없음 · 이번 주 계획 없음
   w.entry.drop();
 });
 
+test('앱 안 실전 모의: 계정 학생만 월드 틀 시트로 열고, 누른 줄과 8주 구간을 넘기며, 상태에 fullMock을 싣는다(HOST.md 8절)', async () => {
+  const view = {device: {run: 'mq0abc-abcd1234', order: ['listening', 'writing', 'reading'], closed: ['listening'], remainingMs: 600000}, rows: [], pending: 1, phase: 'waiting', accepts: true};
+  const w = world({plan: PLAN, openFullMock: () => ({ok: true}), fullMock: () => view});
+  const host = await opened(w);
+  assert.deepEqual(await host.open({kind: 'fullMock', from: 'resume', canNew: true}), {ok: true});
+  assert.deepEqual(last(w), ['openFullMock', {from: 'resume', canNew: true}]);
+  assert.deepEqual(await host.open({kind: 'fullMock', from: 'weird', canNew: 'yes'}), {ok: true});
+  assert.deepEqual(last(w), ['openFullMock', {from: 'mock', canNew: false}], '모르는 줄은 실전 모의 줄, 참이 아닌 구간은 거짓');
+  assert.deepEqual((await host.state()).fullMock, view);
+  // 결과의 다음 단추: 읽기 · 듣기는 학교의 4급 문제를 그 영역으로, 쓰기는 쓰기 연습 길로
+  assert.deepEqual(await w.entry.openArea('reading'), {ok: true});
+  assert.deepEqual(w.api.calls.at(-1), ['openTopik4', 'reading']);
+  assert.deepEqual(await w.entry.openArea('writing'), {ok: true});
+  assert.equal(last(w)[0], 'openWriting');
+  assert.deepEqual(await w.entry.openArea('speaking'), {unavailable: true});
+  w.entry.returned();
+  assert.deepEqual(w.api.calls.at(-1), ['returned']);
+  w.entry.drop();
+  // 손님과 여는 곳이 없는 셸은 학교 안 길(웹 줄)로
+  installGlobals('?school=1');
+  const g = world({account: null, guestArr: null, arrival: null, plan: PLAN, openFullMock: () => ({ok: true}), fullMock: () => view});
+  const gh = await opened(g);
+  assert.deepEqual(await gh.open({kind: 'fullMock', from: 'mock'}), {unavailable: true});
+  assert.equal((await gh.state()).fullMock, null, '손님에게는 싣지 않는다');
+  g.entry.drop();
+  const o = world({plan: PLAN});
+  const oh = await opened(o);
+  assert.deepEqual(await oh.open({kind: 'fullMock', from: 'mock'}), {unavailable: true});
+  assert.equal((await oh.state()).fullMock, null);
+});
+
 test('PC 창: 말하기 · 드라마 · 내 길은 폰에서만', async () => {
   const w = world({plan: PLAN, pc: true});const host = await opened(w);
   for (const route of [{kind: 'speaking'}, {kind: 'drama', gameId: 'drama'}, {kind: 'game', gameId: 'drama'}, {kind: 'road', part: 'road'}, {kind: 'plan', token: 'spk'}, {kind: 'plan', token: 'drm'}])
@@ -1051,6 +1084,12 @@ const SOON_PLAN = {selected: {id: 'sel', route: 'lesson', lessonId: 'greetings-e
   today: {items: [{open: {id: 'prac', route: 'practice', skillId: 'ko2.reading.grammar'}}, {open: {id: 'rev', route: 'review', lessonId: 'L'}}, {open: {id: 'mock', route: 'mock'}},
     {open: {id: 'pos', route: 'position'}}, {open: {id: 'wri', route: 'writing'}}, {open: {id: 'spk', route: 'speaking'}}, {open: {id: 'drm', route: 'game', gameId: 'drama'}}]}, examPlan: {areas: []}};
 const WORLD_OPENS = ['openLife', 'launchGame', 'practice', 'mock', 'position', 'openWriting', 'openSpeaking', 'openTown', 'educationPlan'];
+test('실전 모의 결과의 다음 단추: 공개본에서 쓰기 연습이 준비 중이면 열 수 있는 영역에서 쓰기를 뺀다', () => {
+  assert.deepEqual(world({learnSoon: () => () => {}}).entry.nextAreas(), ['listening', 'reading']);
+  assert.deepEqual(world({learnSoon: () => null}).entry.nextAreas(), ['listening', 'reading', 'writing']);
+  assert.deepEqual(world({learnSoon: () => { throw Error('x'); }}).entry.nextAreas(), ['listening', 'reading', 'writing']);
+});
+
 test('Fable P1②: 공개본 준비 중(learnSoon)이면 옛 레슨 · 게임은 안내를, 학교 본체 · 1화 · 내 길 · 설정은 그대로 연다', async () => {
   let shown = 0;
   const w = world({plan: SOON_PLAN, learnSoon: () => () => { shown++; }});const host = await opened(w);

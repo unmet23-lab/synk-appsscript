@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {keep4Model,keep4CardText,keep4CardHtml,keep4IcsOf,keep4FullMock,roundLine,cannotDownload,K4,MOCK_URL} from './keep4-view.mjs';
-import {keep4State,safeState,HOST_METHODS} from './school-host.mjs';
+import {keep4Model,keep4CardText,keep4CardHtml,keep4IcsOf,keep4FullMock,roundLine,cannotDownload,K4,MOCK_URL,fullMockLeft,fullMockResumeHtml,fullMockPastHtml,fullMockStatusHtml,fullMockNewHtml} from './keep4-view.mjs';
+import {keep4State,safeState,normalizeState,fullMockState,HOST_METHODS} from './school-host.mjs';
 import {readTopikCalendar} from '../play-common/topik-calendar.mjs';
 
 const CAL=readTopikCalendar(JSON.parse(readFileSync(new URL('../play-common/topik-calendar.json',import.meta.url),'utf8')));
@@ -173,3 +173,50 @@ test('글: 세 언어, 짐작 날짜 · D-숫자 · 예상 급수 · 합격 가�
  const html=keep4CardHtml(keep4Model({keep4:snap({announced:'2026-06-01',cycleId:'cy-'+'가😀'.repeat(50)},'2026-12-14'),calendar:CAL}),'mn');assert.doesNotMatch(html,/😀/);
  assert.equal(cannotDownload('Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit'),true);assert.equal(cannotDownload('Mozilla/5.0 (iPhone) Safari'),false);
 });
+
+test('앱 안 실전 모의 줄(HOST.md 8절): 손님은 웹 줄, 계정 학생은 앱 안 단추와 한 기기 안내, 푸는 회가 있으면 맨 위 이어 풀기만',()=>{
+ assert.equal(fullMockState(undefined),null);
+ const fm=fullMockState({device:{run:'mq0abc-abcd1234',order:['listening','writing','reading','x'],closed:['listening','writing'],remainingMs:3_960_000},
+  rows:[{endedAt:2,listening:{correct:32,total:50},reading:{correct:35,total:50},writing:{points:60,max:100,scored:4,total:4,at:9}},{endedAt:1,listening:{correct:60,total:50},reading:null,writing:{points:9,max:100,scored:2,total:4,at:1}}],
+  pending:2,phase:'waiting',accepts:true});
+ assert.deepEqual(fm.device,{run:'mq0abc-abcd1234',order:['listening','writing','reading'],closed:['listening','writing'],remainingMs:3_960_000});
+ assert.deepEqual(fm.rows[1],{endedAt:1,listening:null,reading:null,writing:{points:9,max:100,scored:2,total:4}},'맞은 수가 문항 수보다 크면 비우고, 다 매기지 않은 쓰기는 매긴 문항 수와 함께 남긴다');
+ // 학교는 다리 값(normalizeState)을 safeState로 한 번 더 거른다: 두 번 걸러도 같아야 매긴 쓰기 점수가 「매기기 전」으로 지워지지 않는다(12-18 실제 브라우저에서 잡음).
+ assert.deepEqual(fm.rows[0].writing,{points:60,max:100,scored:4,total:4});assert.deepEqual(fullMockState(fm),fm);assert.deepEqual(safeState(normalizeState({fullMock:fm})).fullMock,fm);
+ assert.equal(safeState({fullMock:{rows:[],phase:'weird'}}).fullMock.phase,'idle');
+ assert.equal(normalizeState({}).fullMock,null);
+ // 손님: 오늘처럼 웹 모의시험(새 창)
+ assert.match(fullMockNewHtml(null,'ko'),new RegExp(`<a href="${MOCK_URL}" target="_blank" rel="noopener">`));
+ assert.equal(fullMockResumeHtml(null,'ko')+fullMockPastHtml(null,'ko')+fullMockStatusHtml(null,'ko'),'');
+ // 받지 않는 서버도 웹 줄
+ assert.match(fullMockNewHtml({...fm,device:null,accepts:false},'ko'),/<a href=/);
+ // 계정 학생: 앱 안 단추와 한 기기 안내
+ const fresh={...fm,device:null};
+ for(const l of ['ko','en','mn']){
+  const html=fullMockNewHtml(fresh,l);
+  assert.match(html,/data-act="fmNew"/);assert.doesNotMatch(html,/<a href=/);
+  assert.ok(html.includes(K4.fullMockDevice[l])&&html.includes(K4.fullMockApp[l]),l);
+ }
+ // 푸는 회가 있으면 새 회 줄 대신 맨 위 이어 풀기(낸 영역, 남은 시간)
+ assert.equal(fullMockNewHtml(fm,'ko'),'');
+ const resume=fullMockResumeHtml(fm,'ko');
+ assert.match(resume,/data-act="fmResume"/);assert.match(resume,/듣기, 쓰기를 냈어요/);assert.match(resume,/남은 시간 1시간 6분/);
+ assert.match(fullMockResumeHtml(fm,'en'),/Submitted: Listening, Writing/);
+ assert.match(fullMockResumeHtml({...fm,device:{...fm.device,closed:[],remainingMs:0}},'ko'),/아직 낸 영역이 없어요/);
+ // 지난 결과: 가장 늦은 회의 끝낸 날(이 기기의 날짜)과 맞은 수. 계정 줄은 최근 12개라 몇째 회인지는 보이지 않는다
+ const past=fullMockPastHtml(fm,'ko');
+ assert.match(past,/data-act="fmPast"/);{const d=new Date(fm.rows[0].endedAt);assert.ok(past.includes(`${d.getMonth()+1}월 ${d.getDate()}일`),past);}assert.doesNotMatch(past,/회째/);assert.match(past,/듣기 32\/50/);assert.match(past,/읽기 35\/50/);assert.match(past,/쓰기 60\/100/);
+ assert.match(fullMockPastHtml({...fm,rows:[fm.rows[1]]},'ko'),/쓰기 2\/4문항 매김/);assert.doesNotMatch(fullMockPastHtml({...fm,rows:[fm.rows[1]]},'ko'),/9\/100/);
+ assert.match(fullMockPastHtml({...fm,rows:[fm.rows[1]]},'en'),/Writing 2\/4 marked/);
+ assert.match(fullMockPastHtml({...fm,rows:[{...fm.rows[1],writing:null}]},'ko'),/쓰기 매기기 전/);
+ // 못 올린 결과와 읽지 못한 계정 값
+ assert.match(fullMockStatusHtml(fm,'ko'),/계정 저장을 기다리고 있어요/);
+ assert.equal(fullMockStatusHtml({...fm,phase:'synced'},'ko'),'');
+ assert.match(fullMockStatusHtml({...fm,pending:0,phase:'unreadable'},'ko'),/앱을 새로 열어 주세요/);
+ // 글 속에 내부 기록의 가운뎃점이나 줄표를 옮기지 않는다
+ for(const l of ['ko','en','mn'])assert.doesNotMatch(fullMockResumeHtml(fm,l)+fullMockPastHtml(fm,l)+fullMockNewHtml(fresh,l)+fullMockStatusHtml(fm,l),/·|—/,l);
+ assert.equal(fullMockLeft(59_000,'ko'),'남은 시간 1분');
+ assert.equal(fullMockLeft(3_600_000,'en'),'1 h left');
+ assert.equal(fullMockLeft(3_660_000,'mn'),'1 цаг 1 минут үлдсэн');
+});
+

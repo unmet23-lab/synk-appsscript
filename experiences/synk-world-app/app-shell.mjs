@@ -14,6 +14,7 @@ import {createWorldReminders,createTrailTimes} from './world-reminder-device.mjs
 import {createWorldPush} from './world-push.mjs';
 import {createTownWorldHost} from './world-town-client.mjs';
 import {openCampusCafe,createCafeSync,cafeSaving,cafeTimes,clearCafeTimes,followAppLang} from './world-campus-cafe.mjs';
+import {createFullMockSync,fullMockDevice,listPending as fullMockPending,openFullMockSheet} from './world-full-mock.mjs';
 import {createLifeSession,sheetResource} from './world-session.mjs';
 import {WARDROBE_ITEMS} from '../synk-world-home/wardrobe-catalog.mjs';
 import {createWorkbenchStorage,thumbnailKey,wardrobeThumbnailCache} from '../synk-world-home/wardrobe-workbench.mjs';
@@ -384,6 +385,7 @@ function reconcileAccount(){
  }
  if(life.owner!==null&&life.owner!==(snap?.accountId||'guest'))season1.drop();
  life.sync();
+ fullMockIdentity();
  seoul?.onIdentity();
  if(school?.onIdentity())entryDestinationHandled=false;
  if(front?.onIdentity())entryDestinationHandled=false;   // 주인이 바뀌어 앞면을 내렸으면 다음 입장에서 갈 곳을 다시 정한다(PC 앱은 로그인이 쪽을 새로 열지 않는다)
@@ -937,6 +939,56 @@ async function campusCafe(){
  const cafe=openCampusCafe({owner,lang:currentLang,onLang,arrival:()=>life.progress?.arrival?.(),evidence:()=>life.education?.townEvidence?.(),coach:practiceCoach('campus-cafe',owner),measure:worldLearning.speaking?.measure,sync});
  attachSheet(()=>cafe.dispose());
 }
+// 앱 안 실전 모의(장 docs/오리진/판/261217-LIFE-level-in-app-full-mock.md, world-full-mock.mjs): 끝난 결과만 계정 놀이 기록 synk.level.full-mock.v1에 합쳐 올린다.
+// 다리는 로그인한 계정과 세대마다 하나다. 운영은 계정이 감싼 synk-play 통로(카페와 같은 prepareCafeRecord, 열쇠 한 칸만 오가고 서버는 이 칸을 extraRecords로 따로 보낸다),
+// 리허설은 같은 synk-play 서비스의 full-mock-record 길로 간다. 계정이 준비될 때, 연결이 돌아올 때, 시트를 열 때와 결과를 적은 바로 뒤에 올린다.
+let fullMock=null,fullMockSheet=null,fullMockReady=false;
+function fullMockBridge(){
+ // 연결이 끊긴(offline) 계정도 주인은 알므로 시트를 열고, 결과는 이 기기에 둔 채 올리기를 기다린다.
+ const owner=client.snapshot?.accountId,generation=client.generation;
+ if(!owner)return null;
+ if(fullMock?.owner===owner&&fullMock.generation===generation&&fullMock.sync.status().phase!=='stopped')return fullMock.sync;
+ fullMock?.sync.close();
+ const sync=createFullMockSync({owner,
+  guard:()=>{if(client.snapshot?.accountId!==owner||client.generation!==generation)throw Object.assign(Error('로그인한 계정이 바뀌었어요.'),{code:'ACCOUNT_CHANGED'});},
+  prepare:operating?()=>account.prepareCafeRecord():async()=>({load:()=>client.request('full-mock-record',{},generation),mutate:body=>client.request('full-mock-record',{method:'POST',body},generation)}),
+  onCounted:()=>void Promise.resolve(sendWorldAction('world_keep4_full_mock')).catch(()=>{}),
+  onChange:()=>school?.refresh?.()});
+ fullMock={owner,generation,sync};
+ return sync;
+}
+// 계정이나 세대가 바뀌면 열린 시트는 옛 계정의 기기 사본만 마무리하게 하고 닫으며(새 계정에 옮기지 않는다), 다리는 새 계정 것으로 바꿔 한 번 올린다.
+function fullMockIdentity(){
+ const owner=client.snapshot?.accountId||null,generation=client.generation;
+ if(fullMockSheet&&(fullMockSheet.owner!==owner||fullMockSheet.generation!==generation)){const open=fullMockSheet;fullMockSheet=null;open.sheet.accountChanged();}
+ if(fullMock&&(fullMock.owner!==owner||fullMock.generation!==generation)){fullMock.sync.close();fullMock=null;}
+ // 계정이 준비됨으로 바뀔 때마다 올린다(연결이 돌아온 직후 새로 읽기가 끝나기 전에 올리다 실패한 결과도 여기서 다시 올라간다).
+ const ready=!!owner&&client.status==='ready';
+ if(ready&&(!fullMock||!fullMockReady))void fullMockBridge()?.upload();
+ fullMockReady=ready;
+}
+// 「내 4급」이 그릴 값: 이 기기에서 푸는 회(기기 사본을 읽기만 한다), 계정의 끝난 회 줄, 아직 못 올린 결과 수와 다리의 상태. 손님은 null.
+function fullMockView(){
+ const owner=client.snapshot?.accountId;if(!owner)return null;
+ let copy=null;try{copy=fullMockDevice({owner});}catch{copy=null;}
+ const device=copy&&!copy.unsupported&&copy.stage!=='result'?{run:copy.run,order:copy.order,closed:copy.closed,remainingMs:copy.remainingMs}:null;
+ const st=fullMock?.owner===owner?fullMock.sync.status():null;
+ let pending=0;try{pending=st?st.pending:fullMockPending({owner}).length;}catch{pending=0;}
+ return {device,rows:st?.account?.rows||[],pending,phase:st?.phase||'idle',accepts:st?st.accepts:null};
+}
+// 학교 화면(「내 4급」)이 연다: from은 누른 줄(실전 모의 · 이어 풀기 · 지난 결과), canNew는 새 회를 열 수 있는 시험 8주 전 구간인가.
+function openFullMock({from='mock',canNew=false}={}){
+ const sync=fullMockBridge();if(!sync)return {unavailable:true};
+ if(fullMockSheet)return {ok:true};
+ const generation=client.generation;let sheet=null;
+ sheet=openFullMockSheet({from,owner:sync.owner,sync,lang:currentLang,canNew:()=>canNew===true,areas:()=>school?.nextAreas?.(),
+  send:action=>void Promise.resolve(sendWorldAction(action)).catch(()=>{}),
+  toast:text=>home.toast?.(text),
+  onClosed:()=>{if(fullMockSheet?.sheet===sheet)fullMockSheet=null;school?.returned?.();},
+  onNext:area=>void school?.openArea?.(area)});
+ fullMockSheet={owner:sync.owner,generation,sheet};
+ return {ok:true};
+}
 // 「이번 주 과제」 자료(tools/build-topik4-homework.mjs가 만든 JSON). 공개본에서도 WORLD 경로 아래에 있다.
 const homeworkJson=name=>fetch(worldUrl(name),{cache:'no-cache',credentials:'omit'}).then(response=>{if(!response.ok)throw Object.assign(Error('과제 자료를 읽지 못했어요.'),{code:'HOMEWORK_CONTENT',status:response.status});return response.json();});
 // 계정 머리의 초상은 내가 고른 튜터의 계정 사진(왼쪽 위 캡슐과 같은 사진). 고른 튜터가 없으면 기본 몽글 사진.
@@ -1446,7 +1498,7 @@ document.addEventListener('change',event=>{const control=event.target;if(control
 // 돌지 않았다(5-3 ② m 검수 F3).
 const flushReminders=()=>{const pending=()=>life.reminders?.flushPending?.();if(worldPush)worldPush.flush(pending);else try{pending();}catch{/* 떠나는 정리를 막지 않는다 */}};
 window.addEventListener('pagehide',()=>{authBoundary++;flushReminders();writing?.dispose();speaking?.dispose();life.close();releaseSheet();account?.stop();});
-window.addEventListener('online',()=>{worldPush?.retry?.();if(client.snapshot)client.refresh().then(refreshTutorAccount).catch(()=>{});});
+window.addEventListener('online',()=>{worldPush?.retry?.();void fullMock?.sync.upload();if(client.snapshot)client.refresh().then(refreshTutorAccount).catch(()=>{});});
 // Switching between side-by-side web and desktop windows need not hide either
 // document. Refocus must also restore the latest selected companion.
 window.addEventListener('focus',()=>{if(!document.hidden&&client.snapshot&&!client.busy)void refreshTutorAccount();});
@@ -1515,6 +1567,7 @@ school=createSchoolEntry({openRecovery:()=>{life.recoveryShown=false;showLifeRec
   if(!content.querySelector('[data-reminder-settings]')){const actions=content.querySelector('.panel-actions');if(actions)actions.insertAdjacentHTML('beforebegin',reminders.settingsMarkup());else content.insertAdjacentHTML('beforeend',reminders.settingsMarkup());reminders.bindSettings?.(content);}
   try{content.querySelector('[data-reminder-settings]')?.scrollIntoView?.({block:'start'});}catch{}return true;},
  openWriting:(...v)=>openWriting(...v),openSpeaking:(...v)=>speakingModule?openSpeaking(...v):{unavailable:true},native:()=>operating&&account?.supportsSpeaking===false,
+ openFullMock:(...v)=>openFullMock(...v),fullMock:()=>fullMockView(),
  guestArrival:()=>seoul.arrival?.('guest')||null,saveGuestArrival:patch=>{try{const old=JSON.parse(localStorage.getItem(GUEST_ARRIVAL_KEY)||'null');if(!old||typeof old!=='object'||Array.isArray(old))return false;
   // 학기 첫날 기준(issuedAt)이 없던 옛 사본은 지금까지의 updatedAt을 첫날로 남긴다 — 꿈만 바꿔도 학교 학기 날수가 1일째로 돌아가지 않게.
   const first=Number.isFinite(old.issuedAt)&&old.issuedAt>0?{}:Number.isFinite(old.updatedAt)&&old.updatedAt>0?{issuedAt:old.updatedAt}:{};

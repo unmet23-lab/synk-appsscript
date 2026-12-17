@@ -497,3 +497,57 @@ test('L1 낮은 가로 화면의 종이 책상: 글 덩어리가 서로 겹치�
  }
  assert.ok(checked>0,'종이 책상 조합을 1건 이상 실제로 검사했다');
 });
+// 앱 안 실전 모의 줄(12-18, 장 261217-LIFE-level-in-app-full-mock, HOST.md 8절): 고른 회차 8주 전 구간에서 이 기기에 푸는 회가 있으면 맨 위 「이어 풀기」가,
+// 없으면 앱 안 시험장 단추가 서고, 계정의 끝난 회 줄은 「지난 실전 모의 결과」로 선다. 320 · 390 · 1440과 세 말에서 넘침 · 잘림 · 화면 밖 · 가림이 없고,
+// 누르면 다리의 open에 fullMock과 누른 줄(resume · mock · result), 8주 구간 여부가 간다.
+test('앱 안 실전 모의 줄: 이어 풀기 · 새 회 · 지난 결과가 세 폭과 세 말에서 넘치거나 잘리지 않고, 누르면 다리의 open에 fullMock과 누른 줄이 간다',{skip},async t=>{
+ const at=K4AT("announced:'2025-06-10',plannedRound:{cycleId:'cy-a',round:111,exam:'2027-04-11',announce:'2027-05-31',at:1}",'2027-03-01');
+ const ROWS="[{run:'r8k2pq-x7m4',endedAt:Date.UTC(2027,1,20,12),listening:{correct:32,total:50},reading:{correct:41,total:50},writing:{points:60,max:100,scored:4,total:4}},{run:'q1w2e3-r4t5',endedAt:Date.UTC(2027,1,6),listening:{correct:28,total:50},reading:{correct:37,total:50},writing:null}]";
+ const FIX={
+  resume:`st.fullMock={device:{run:'z9y8x7-w6v5',order:['listening','writing','reading'],closed:['listening','writing'],remainingMs:3960000},rows:${ROWS},pending:1,phase:'waiting',accepts:true};`,
+  fresh:`st.fullMock={device:null,rows:${ROWS},pending:0,phase:'synced',accepts:true};`,
+ };
+ const look=()=>{
+  const bad=[],vw=document.documentElement.clientWidth,name=el=>String(el.className?.baseVal??el.className)||el.tagName;
+  if(document.documentElement.scrollWidth>vw)bad.push(`가로 넘침 ${document.documentElement.scrollWidth-vw}px`);
+  for(const el of document.querySelectorAll('.k4-fm *, .k4-full *, .k4-fm-past *, .k4 [role=status]')){
+   if(el.closest('svg')||!el.getClientRects().length)continue;const r=el.getBoundingClientRect();
+   if(r.left<-.5||r.right>vw+.5)bad.push(`화면 밖 ${name(el)}`);
+   if(el.scrollWidth>el.clientWidth+1)bad.push(`잘림 ${name(el)}`);
+  }
+  for(const b of document.querySelectorAll('[data-act=fmResume],[data-act=fmNew],[data-act=fmPast]')){
+   b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+   if(!hit||!b.contains(hit))bad.push(`가려짐 ${b.dataset.act}`);if(r.height<44)bad.push(`작은 단추 ${b.dataset.act} ${Math.round(r.height)}px`);
+  }
+  return bad;
+ };
+ let checked=0;
+ for(const [width,height] of [[320,700],[390,844],[1440,900]])for(const lang of ['ko','en','mn'])for(const [kind,fix] of Object.entries(FIX)){
+  const {f,page}=await open(t,'view=keep4',{viewport:{width,height},patch:`st.lang='${lang}';${at}${fix}`});
+  await f.waitForSelector(kind==='resume'?'.k4-fm [data-act=fmResume]':'.k4-full [data-act=fmNew]');
+  assert.equal(await f.$(kind==='resume'?'[data-act=fmNew]':'[data-act=fmResume]'),null,`${width} ${lang} ${kind}: 이어 풀기와 새 회 단추는 함께 서지 않는다`);
+  assert.ok(await f.$('.k4-fm-past [data-act=fmPast]'),`${width} ${lang} ${kind}: 지난 결과 줄`);
+  assert.deepEqual(await f.evaluate(look),[],`${width}×${height} ${lang} ${kind}`);
+  // SYNK_SHOTS=<폴더>면 검수 캡처 꼴(<폴더>/후/<폭>/<말>-keep4-<줄>.png · .txt)로 남긴다(검수묶음.mjs 준비 --캡처). 실전 모의 줄이 보이게 그 줄을 가운데로 둔다.
+  if(process.env.SYNK_SHOTS){
+   const dir=path.join(path.resolve(process.env.SYNK_SHOTS),'후',String(width));(await import('node:fs')).mkdirSync(dir,{recursive:true});
+   await f.evaluate(()=>document.querySelector('.k4-fm, .k4-full')?.scrollIntoView({block:'center'}));await page.mouse.move(2,2);await wait(150);
+   await page.screenshot({path:path.join(dir,`${lang}-keep4-${kind}.png`)});
+   (await import('node:fs')).writeFileSync(path.join(dir,`${lang}-keep4-${kind}.txt`),await f.evaluate(()=>document.querySelector('.k4')?.innerText||document.body.innerText));
+  }
+  checked++;
+ }
+ assert.equal(checked,18);
+ // 글: 낸 영역과 남은 시간, 끝낸 날과 영역별 값, 계정 저장을 기다리는 줄(한국어 390).
+ const a=await open(t,'view=keep4',{patch:`st.lang='ko';${at}${FIX.resume}window.fail.open={ok:true};`});
+ await a.f.waitForSelector('[data-act=fmResume]');
+ assert.match(await a.f.$eval('[data-act=fmResume]',e=>e.textContent),/풀던 실전 모의시험 이어 풀기.*듣기, 쓰기를 냈어요.*남은 시간 1시간 6분/);
+ assert.match(await a.f.$eval('[data-act=fmPast]',e=>e.textContent),/지난 실전 모의시험 결과.*2월 20일.*듣기 32\/50.*읽기 41\/50.*쓰기 60\/100/);
+ assert.match(await a.f.$eval('.k4',e=>e.textContent),/계정 저장을 기다리고 있어요/);
+ await a.f.click('[data-act=fmResume]');await a.f.click('[data-act=fmPast]');await wait(120);
+ assert.deepEqual((await a.calls('open')).map(c=>({kind:c[1].kind,from:c[1].from,canNew:c[1].canNew})),[{kind:'fullMock',from:'resume',canNew:true},{kind:'fullMock',from:'result',canNew:true}]);
+ const b=await open(t,'view=keep4',{patch:`st.lang='ko';${at}${FIX.fresh}window.fail.open={ok:true};`});
+ await b.f.waitForSelector('[data-act=fmNew]');assert.doesNotMatch(await b.f.$eval('.k4',e=>e.textContent),/계정 저장을 기다리고/);
+ await b.f.click('[data-act=fmNew]');await wait(120);
+ assert.deepEqual((await b.calls('open')).map(c=>({kind:c[1].kind,from:c[1].from,canNew:c[1].canNew})),[{kind:'fullMock',from:'mock',canNew:true}]);
+});
