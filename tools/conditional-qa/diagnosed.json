@@ -2,6 +2,14 @@
   "version": 1,
   "ranges": [
     {
+      "cases": ["S410"],
+      "exactCases": true,
+      "from": "9ddf8a991f6ffe6bab03efa2ff8bb0eb546b0438",
+      "fixedBy": "c5237f6f77b375a2a3c8adb427e8b31f6ccecbaa",
+      "cause": "파일로 보낸 요청 가운데 별도 처리할 판정 요청과 미등록 요청이 모두 격리됐다. 한 건만 기대하던 시험을 고쳐 두 건의 원문과 격리 시각을 확인했고 수정판 PC 검사 204건이 통과했다.",
+      "evidence": "tools/conditional-qa/README.md#s410-spool-count"
+    },
+    {
       "cases": ["S101"],
       "exactCases": true,
       "from": "22b57e0a2ae448f9517eeb7726bbbde572b4acd3",

@@ -147,6 +147,50 @@ test('a diagnosed group can require every named case on the same failed run', ()
     assert.ok(result.problems.some(text => text.includes('local verification failed')));
   }
 });
+test('S410의 격리 건수 기대값이 틀린 구간에서도 단독 실패만 설명한다', () => {
+  const from = '9ddf8a991f6ffe6bab03efa2ff8bb0eb546b0438', fixedBy = 'c5237f6f77b375a2a3c8adb427e8b31f6ccecbaa';
+  const old = '49f4939a13442e111b151e53c109db01620d5e70';
+  const diagnosed = localStatus.readDiagnosed().filter(span => span.from === from);
+  assert.equal(diagnosed.length, 1);
+  assert.equal(diagnosed[0].evidence, 'tools/conditional-qa/README.md#s410-spool-count');
+  const check = (target, message) => localStatus.judge(
+    [sha('b'), fixedBy, old, from, sha('e')].map(commit => ({
+      ...row('a', commit === target ? 'failure' : null, message), commit, manifest: { count: 191, digest: 'x' },
+    })), { now: NOW, diagnosed, manifestCases });
+  const one = 'FAIL 190/191: S410';
+  const prev = 'b3b5bba05955dd158d25557a65038c566f40b01f';
+  const start = '22b57e0a2ae448f9517eeb7726bbbde572b4acd3';
+  const both = localStatus.readDiagnosed().filter(span => [start, from].includes(span.from));
+  assert.equal(both.length, 2);
+  const together = (target, message) => localStatus.judge(
+    [fixedBy, old, from, prev, start].map(commit => ({
+      ...row('a', commit === target ? 'failure' : null, message), commit, manifest: { count: 191, digest: 'x' },
+    })), { now: NOW, diagnosed: both, manifestCases });
+  for (const [target, code] of [[prev, 'S101'], [from, 'S410']]) {
+    assert.equal(together(target, 'FAIL 190/191: '+code).ok, true);
+    assert.equal(together(target, 'FAIL 189/191: S410 S101').ok, false);
+  }
+  assert.equal(together(prev, one).ok, false);
+  assert.equal(together(from, 'FAIL 190/191: S101').ok, false);
+  assert.equal(together(fixedBy, one).ok, false);
+  for (const target of [from, old]) {
+    const result = check(target, one);
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.failed, [target]);
+    assert.deepEqual(result.explained.map(entry => entry.commit), [target]);
+    assert.equal(result.passed, 0);
+  }
+  for (const [target, message] of [
+    [sha('e'), one], [fixedBy, one], [sha('b'), one], [old, INCOMPLETE],
+    [old, 'FAIL 189/191: S390 S410'], [old, 'FAIL 189/191: S410 S101'],
+    [old, 'FAIL 189/191: S410'], [old, 'FAIL 190/191: S390'], [old, 'FAIL 190/191: S410 +1'],
+  ]) {
+    const result = check(target, message);
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.explained, []);
+  }
+});
+
 test('S101 과제 첨삭의 옛 회사 화면 경로 오류만 설명하고 원래 실패 판정을 남긴다', () => {
   const from = '22b57e0a2ae448f9517eeb7726bbbde572b4acd3';
   const old = 'ccb183e5cf6a1a02f31ffd821153f571dda6d980';
