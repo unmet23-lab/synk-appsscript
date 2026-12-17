@@ -2905,11 +2905,42 @@ test('큰 일(12-17) — 글 100KB 넘는 일의 Gemini 오류 · 빈 답 · 사
     assert.ok(!fs.existsSync(path.join(dir2, 'gemini-a.쉼')), '큰 일의 오류로는 줄 쉼 파일을 쓰지 않는다');
     assert.match(찍힘.join('\n'), /큰 일\(117KB\)의 Gemini 오류 — 일 크기 탓으로 보고 gemini-a\(77yuhbs\) 줄을 쉬게 하지 않는다/);
     assert.doesNotMatch(찍힘.join('\n'), /줄 쉼 — gemini-a/);
-    assert.match(찍힘.join('\n'), /작업1: Gemini 오류 — \d+초 쉬고 한 번 다시 보낸다/, '쉬지 않는 줄이라 다른 줄로 옮기지 않고 1분 뒤 이 줄로');
-    assert.deepEqual(본.ego().map((x) => [x.mode, x.account]), [['보내기', '77yuhbs'], ['보내기', '77yuhbs']]);
-    assert.deepEqual(본.쓰임().map((x) => [x.줄, x.결과]), [['gemini-a', 'Gemini 오류'], ['gemini-a', '받음']]);
+    // 12-17 피할줄(유호님 「아이디를 다른걸로 해도 되는거고」) — 같은 줄을 1분 뒤 다시 두드리지 않고 오류 난 줄을 비켜 다른 계정 줄의 새 창으로 곧장
+    assert.match(찍힘.join('\n'), /작업1: Gemini 오류 — 오류 난 줄\(gemini-a\) 대신 다른 계정 줄\(gemini-b · gemini-c · gemini-d · gemini-e\)의 새 창으로 한 번 다시 보낸다/);
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'c,b,a,d,e'], ['--줄', 'c,b,d,e']], '다시 설 때는 오류 난 a 줄을 뺀다');
+    assert.deepEqual(본.ego().map((x) => [x.mode, x.account, x.space]), [['보내기', '77yuhbs', 웹.기본공간], ['보내기', '77unmet', `${웹.기본공간}-c`]]);
+    assert.deepEqual(본.쓰임().map((x) => [x.줄, x.결과]), [['gemini-a', 'Gemini 오류'], ['gemini-c', '받음']]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(웹.피할줄경로(j.out), 'utf8')).줄들, ['gemini-a'], '다음 부름도 비켜 가게 답 파일 옆에 적는다');
     assert.ok(fs.existsSync(j.out));
   }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md' } });
+  await 여러줄시험(async (dir2, 찍힘, 본) => {
+    // 비켜 갈 다른 줄이 없으면(모두 꺼짐) 옛길대로 잠깐 쉬고 같은 줄로 — 그것 때문에 멈추지 않는다
+    for (const k of ['b', 'c', 'd', 'e']) 끔(dir2, k);
+    const j = 웹.작업만들기({ files: [쓰기(dir2, '검수의뢰.txt', 'ㄱ'.repeat(40_000))], prompt: '질문 1', out: '답1.md' }, dir2, '작업1');
+    assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'big-job-alone' }, '보내기'), 0, 찍힘.join('\n'));
+    assert.match(찍힘.join('\n'), /작업1: Gemini 오류 — \d+초 쉬고 한 번 다시 보낸다/);
+    assert.deepEqual(본.쓰임().map((x) => [x.줄, x.결과]), [['gemini-a', 'Gemini 오류'], ['gemini-a', '받음']]);
+    assert.ok(!fs.existsSync(path.join(dir2, 'gemini-a.쉼')));
+  }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md' } });
+  for (const [앞시간, 깃발, 계정] of [[10 * 60_000, 'b,a,d,e', 'unmet25'], [4 * 60 * 60_000, 'c,b,a,d,e', '77unmet']]) {
+    await 여러줄시험(async (dir2, 찍힘, 본) => {
+      // 앞 실행(카본웹묻기가 다시 부르기 전)이 적은 피할줄 — 세 시간 안이면 첫 보내기부터 그 줄을 비켜 가고, 지난 것은 읽지 않는다
+      const j = 웹.작업만들기({ files: [쓰기(dir2, '검수의뢰.txt', 'ㄱ'.repeat(40_000))], prompt: '질문 1', out: '답1.md' }, dir2, '작업1');
+      fs.writeFileSync(웹.피할줄경로(j.out), JSON.stringify({ 줄들: ['gemini-c'], 때: new Date(Date.now() - 앞시간).toISOString() }));
+      assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'big-job-avoid' }, '보내기'), 0, 찍힘.join('\n'));
+      assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 깃발]]);
+      assert.deepEqual(본.ego().map((x) => x.account), [계정]);
+      assert.equal(/앞서 큰 일 오류가 난 줄\(gemini-c\)은 비켜/.test(찍힘.join('\n')), 앞시간 < 웹.피할줄시간);
+    }, { 환경: { FAKE_LANE: 'c' } });
+  }
+  // 피할줄 파일 — 줄 이름 꼴만 · 앞날 시각(1분 넘게)은 버린다 · 더하면 겹치지 않게 합친다
+  const 피할일 = { out: path.join(dir, '피할.md') };
+  fs.writeFileSync(웹.피할줄경로(피할일.out), JSON.stringify({ 줄들: ['gemini-b', '../x', 'gemini-b'], 때: new Date().toISOString() }));
+  assert.deepEqual(웹.피할줄읽기(피할일), ['gemini-b']);
+  assert.deepEqual(웹.피할줄더하기({ ...피할일, 피할줄: ['gemini-d'] }, 'gemini-a'), ['gemini-b', 'gemini-d', 'gemini-a']);
+  fs.writeFileSync(웹.피할줄경로(피할일.out), JSON.stringify({ 줄들: ['gemini-b'], 때: new Date(Date.now() + 10 * 60_000).toISOString() }));
+  assert.deepEqual(웹.피할줄읽기(피할일), [], '앞날 시각은 믿지 않는다');
+  assert.deepEqual(웹.피할줄읽기({ out: path.join(dir, '없음.md') }), []);
   await 여러줄시험(async (dir2, 찍힘) => {
     // 같은 오류라도 작은 일은 옛길 그대로 — 줄을 쉬게 하고 다른 줄로
     const j = 줄작업(dir2, 1);
