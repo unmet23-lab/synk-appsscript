@@ -319,8 +319,8 @@
     {
       "id": "boxSubs.2",
       "칸": "뜻",
-      "글": "Tá quente ao tocar",
-      "원문": "만지면 뜨겁다",
+      "글": "Queima se encostar",
+      "원문": "닿으면 덴다(뜨겁다)",
       "초": [
         8.5,
         11.55
@@ -438,8 +438,8 @@
     {
       "id": "means.7",
       "칸": "뜻",
-      "글": "Ai, quente!",
-      "원문": "앗, 뜨거워!(또)",
+      "글": "Que quente!",
+      "원문": "정말 뜨거워!",
       "초": [
         17.6,
         18.13
@@ -468,8 +468,8 @@
     {
       "id": "endA",
       "칸": "끝",
-      "글": "Tá calor\naqui dentro",
-      "원문": "여기 안이\n덥다",
+      "글": "Calor no\nambiente",
+      "원문": "공간이\n덥다",
       "초": [
         18.15,
         20.75
@@ -487,8 +487,8 @@
     {
       "id": "endB",
       "칸": "끝",
-      "글": "Tá quente\nao tocar",
-      "원문": "만지면\n뜨겁다",
+      "글": "Quente\nao toque",
+      "원문": "닿으면\n뜨겁다",
       "초": [
         18.2,
         20.75
@@ -512,7 +512,7 @@
     {
       "id": "게시글.youtube.본문.1",
       "칸": "게시글",
-      "글": "Em um jjimjilbang (sauna coreana), alguém viu um ovo quente e disse «더워»… e todo mundo riu! 😂 Soou como se o ovo estivesse sentindo calor.",
+      "글": "Em um jjimjilbang (sauna coreana), alguém viu um ovo quente e disse “더워”… e todo mundo riu! 😂 Soou como se o ovo estivesse sentindo calor.",
       "원문": "찜질방(한국식 사우나)에서 누군가 뜨거운 계란을 보고 「더워」라고 했더니… 다들 웃었다! 😂 계란이 더위를 탄다는 말처럼 들렸다."
     },
     {
@@ -530,7 +530,7 @@
     {
       "id": "게시글.youtube.본문.6",
       "칸": "게시글",
-      "글": "💡 No jjimjilbang, muita gente come ovos assados. Tá calor aqui dentro? «더워!» O ovo queimou a sua mão? «뜨거워!»",
+      "글": "💡 No jjimjilbang, muita gente come ovos assados. Tá calor aqui dentro? “더워!” O ovo queimou a sua mão? “뜨거워!”",
       "원문": "💡 찜질방에서는 많은 사람이 구운 계란을 먹는다. 여기 안이 더워? 「더워!」 계란에 손이 데었어? 「뜨거워!」"
     },
     {

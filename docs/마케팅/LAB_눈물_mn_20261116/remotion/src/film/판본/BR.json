@@ -83,33 +83,33 @@
   "lang": "pt-BR",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.15,
-  "hook": "",
+  "hook": "Neve + água = lágrima?",
   "cardReads": [
     "nun + sa-ram = nun-sa-ram",
     "nun + mul = nun-mul?",
     "nun + mul = nun-mul"
   ],
   "cardMeans": [
-    "",
-    "",
-    ""
+    "neve + pessoa = boneco de neve",
+    "neve + água = lágrima?",
+    "olho + água = lágrima"
   ],
   "endNames": [
-    "",
-    ""
+    "neve",
+    "olho"
   ],
-  "endMean": "",
-  "rowSize": 44,
+  "endMean": "Uma palavra, dois sentidos!",
+  "rowSize": 42,
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Tá nevando!",
+    "Boneco de neve!",
+    "Meu amigo!",
+    "Já é primavera?!",
+    "Não derrete!",
+    "A neve… virou água…",
+    "Tá saindo água do olho…",
+    "Neve de novo! Bora fazer outro!",
+    "Juntos de novo!"
   ],
   "meanSize": 42,
   "reads": [
@@ -131,6 +131,22 @@
   "helloVo": "눈물, 브라질!",
   "helloSec": 1.15,
   "_원문": {
-    "hello": "눈물 — 이 편의 낱말"
+    "hello": "눈물 — 이 편의 낱말",
+    "hook": "눈 + 물 = 눈물?",
+    "endMean": "한 낱말, 두 뜻!",
+    "cardMeans.0": "눈(내리는 눈) + 사람 = 눈사람",
+    "cardMeans.1": "눈(내리는 눈) + 물 = 눈물?",
+    "cardMeans.2": "눈(몸의 눈) + 물 = 눈물",
+    "endNames.0": "눈(내리는 눈)",
+    "endNames.1": "눈(몸의 눈)",
+    "means.0": "눈이 온다~!",
+    "means.1": "눈사람!",
+    "means.2": "내 친구~",
+    "means.3": "벌써 봄이야?!",
+    "means.4": "녹지 마~!",
+    "means.5": "눈이… 물이 됐어…",
+    "means.6": "눈에서 물이 나와…",
+    "means.7": "또 눈이 온다! 다시 만들자!",
+    "means.8": "다시 함께야!"
   }
 }

@@ -83,33 +83,33 @@
   "lang": "zh-Hant",
   "font": "'Inter Tight', 'Microsoft JhengHei', 'SUIT', sans-serif",
   "lineH": 1.2,
-  "hook": "",
+  "hook": "雪 + 水 = 眼淚？",
   "cardReads": [
     "nun + sa-ram = nun-sa-ram",
     "nun + mul = nun-mul?",
     "nun + mul = nun-mul"
   ],
   "cardMeans": [
-    "",
-    "",
-    ""
+    "雪 + 人 = 雪人",
+    "雪 + 水 = 眼淚？",
+    "眼睛 + 水 = 眼淚"
   ],
   "endNames": [
-    "",
-    ""
+    "雪",
+    "眼睛"
   ],
-  "endMean": "",
+  "endMean": "同一個詞，兩個意思！",
   "rowSize": 44,
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "下雪了～！",
+    "雪人！",
+    "我的好朋友～",
+    "春天來了？！",
+    "不要融化啦！",
+    "雪……變成水了……",
+    "眼睛……流出水了……",
+    "又下雪了！再堆一次吧！",
+    "又見面了～！"
   ],
   "meanSize": 42,
   "reads": [
@@ -129,5 +129,23 @@
   "helloName": "",
   "helloRead": "",
   "helloVo": "",
-  "helloSec": 1
+  "helloSec": 1,
+  "_원문": {
+    "hook": "눈 + 물 = 눈물?",
+    "endMean": "한 낱말, 두 뜻!",
+    "cardMeans.0": "눈(내리는 눈) + 사람 = 눈사람",
+    "cardMeans.1": "눈(내리는 눈) + 물 = 눈물?",
+    "cardMeans.2": "눈(몸의 눈) + 물 = 눈물",
+    "endNames.0": "눈(내리는 눈)",
+    "endNames.1": "눈(몸의 눈)",
+    "means.0": "눈이 온다~!",
+    "means.1": "눈사람!",
+    "means.2": "내 좋은 친구~",
+    "means.3": "봄이 왔어…?!",
+    "means.4": "녹지 마~!",
+    "means.5": "눈이… 물이 됐어…",
+    "means.6": "눈에서… 물이 나와…",
+    "means.7": "또 눈이 온다! 다시 (눈사람을) 쌓자!",
+    "means.8": "다시 만났네~!"
+  }
 }
