@@ -11,10 +11,15 @@
 // 앱이 꺼져 있던 동안 같은 창에서 쓴 양은 다시 읽은 날에 잡힌다(그 사이 초기화가 끼면 빠진다).
 const DAY = 864e5, WEEK = 7 * DAY, SAME_WINDOW = 15 * 60e3, KEEP = 180 * DAY;
 const WEEKLY = new Set(['claude', 'gpt', 'gemini']), CREDIT = new Set(['higgsfield', 'typecast']);
-// Claude 요금제 배수(claude.com/pricing 10-19: Max는 Pro의 5배·20배). GPT·Gemini는 공식 배수가 없어 같은 무게로 센다.
-const CLAUDE_WEIGHT = Object.freeze({ pro: 1, max: 5, max5x: 5, max20x: 20 });
+// Claude 주간 한도 배수(claude.com/pricing 12-17: Max 「5x Pro usage every 5 hours and every week」, Ultra 「10x Pro usage every week」).
+//  10-19 판은 Ultra(옛 Max 20x)의 5시간 배수 20을 주간에도 썼다. GPT·Gemini는 공식 배수가 없어 같은 무게로 센다.
+const CLAUDE_WEIGHT = Object.freeze({ pro: 1, max: 5, max5x: 5, max20x: 10 });
+// 5시간 창 배수는 주간과 따로 센다. Max는 Pro의 5배(공식)이고 Ultra는 12-17 요금표에서 「No 5-hour limit」이다
+//  (이 PC의 Ultra 계정 일곱도 11월 초부터 5시간 %가 오지 않는다). 그래도 5시간 %가 온 Ultra 읽기는 옛 공식 5시간 배수 20으로 센다.
+const CLAUDE_H5 = Object.freeze({ pro: 1, max: 5, max5x: 5, max20x: 20 });
 const planKey = plan => String(plan || '').toLowerCase().replace(/[\s_-]/g, '');
 const weightOf = (service, plan) => (service === 'claude' ? CLAUDE_WEIGHT[planKey(plan)] || 1 : 1);
+const h5WeightOf = (service, plan) => (service === 'claude' ? CLAUDE_H5[planKey(plan)] || 1 : 1);
 const finite = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
 
 // 읽기 한 번 → 기록 한 줄. 숫자가 하나도 없으면 남기지 않는다.
@@ -106,13 +111,13 @@ function usageSummary({ rows = [], history = [], now = Date.now() } = {}) {
     const used7 = sum(now - WEEK, now);
     // 최근 3일 속도: 기록이 3일 넘게 쌓였을 때만(처음 읽은 창 전체를 3일 소비로 오해하지 않게).
     const rate3 = firstAt <= now - 3 * DAY ? sum(now - 3 * DAY, now, true) / 3 : null;
-    // rate3w: 같은 3일을 그때의 요금제 무게로 센 속도(Claude Pro 1 · Max 5 · Max 20x 20). 3일 안에 요금제를 바꾼 계정의 옛 요금제 몫을
+    // rate3w: 같은 3일을 그때의 요금제 무게로 센 속도(Claude Pro 1 · Max 5 · Ultra 10). 3일 안에 요금제를 바꾼 계정의 옛 요금제 몫을
     // 지금 무게로 부풀리지 않는다(11-20 솔리오 구독 비서 GPT 검수 GA3). 화면은 서비스 전체 속도를 셀 때 이 값을 먼저 쓴다
     const rate3w = rate3 === null ? null : events.reduce((n, e) => (e.t >= now - 3 * DAY && e.t <= now && !e.first ? n + e.v * (e.wt || 1) : n), 0) / 3;
     // 크레딧 하루 속도: 지난 7일(기록이 짧으면 있는 날만큼).
     const days = Math.max(1, Math.min(7, (now - firstAt) / DAY));
-    const cur = weightOf(row.service, row.plan || samples[samples.length - 1].p);
-    accounts[id] = { since: firstAt, used7: Math.round(used7 * 100) / 100, rate3: rate3 === null ? null : Math.round(rate3 * 100) / 100, rate3w: rate3w === null ? null : Math.round(rate3w * 100) / 100, perDay: Math.round((sum(now - WEEK, now, true) / days) * 100) / 100, refillAt: refills.length ? refills[refills.length - 1] : null, weeks4: lastFourWeeks(samples, events, coverFrom, buckets, cur), weeks12: lastTwelveWeeks(samples, events, firstAt, now, cur, row.plan || samples[samples.length - 1].p) };
+    const curPlan = row.plan || samples[samples.length - 1].p, cur = weightOf(row.service, curPlan);
+    accounts[id] = { since: firstAt, used7: Math.round(used7 * 100) / 100, rate3: rate3 === null ? null : Math.round(rate3 * 100) / 100, rate3w: rate3w === null ? null : Math.round(rate3w * 100) / 100, perDay: Math.round((sum(now - WEEK, now, true) / days) * 100) / 100, refillAt: refills.length ? refills[refills.length - 1] : null, weeks4: lastFourWeeks(samples, events, coverFrom, buckets, cur, h5WeightOf(row.service, curPlan)), weeks12: lastTwelveWeeks(samples, events, firstAt, now, cur, row.plan || samples[samples.length - 1].p) };
     if (!perService.has(row.service)) perService.set(row.service, []);
     // weightAt: 그 구간 끝까지 마지막으로 읽은 요금제의 무게(그 전 읽기가 없으면 첫 읽기). 평균의 분모를 그때의 한도 크기로 센다.
     const weightAt = end => { let w = weightOf(samples[0].s, samples[0].p); for (const s of samples) { if (s.t >= end) break; w = weightOf(s.s, s.p); } return w; };
@@ -167,13 +172,17 @@ function usageSummary({ rows = [], history = [], now = Date.now() } = {}) {
 
 // 계정 하나의 지난 4주(구간 1~4, 7일씩): 요금제 맞추기·안 쓰는 구독(10-19 2차, 1차 검수 아이디어 3·4)이 쓴다.
 //  값은 모두 지금 요금제(cur) 기준이다 — 그때 요금제 무게 ÷ 지금 무게로 바꿔, 4주 사이에 요금제를 바꾼 계정도 같은 잣대로 본다.
-//  used: 그 7일에 쓴 양(한도형 %p · 크레딧), peak: 그 7일에 읽은 가장 높은 주간 %(둘 중 큰 값을 본다), reads: 그 7일에 읽은 횟수.
+//  used: 그 7일에 쓴 양(한도형 %p · 크레딧), peak: 그 7일에 읽은 가장 높은 주간 %(둘 중 큰 값을 본다), reads: 그 7일에 읽은 횟수,
+//  hReads: 그 가운데 5시간 %도 함께 온 읽기 수(5시간 한도가 있는 요금제는 읽을 때마다 온다 — 모자라면 그동안 5시간 창이 없었다, 곧 Ultra였다).
 //  cover: 4주를 처음부터 덮었는지. known: 그 사이 소비를 놓친 틈이 없는지(2차 검수 P1-2) —
 //   한도형은 같은 창 안의 틈은 누적 %가 메우므로, 4주 안에 끝난 주간 창마다 끝나기 하루 안에 읽었고 빠진 창이 없을 때.
 //   크레딧형은 틈 사이에 충전이 끼면 그 전 소비가 가려지므로 읽기 사이가 모두 이틀 안일 때. 마지막 읽기도 하루 안이어야 한다.
-//  hCover: 5시간 %를 남기기 시작한 때도 4주 앞인지(하루 여유). hPeak: 4주 동안 읽은 5시간 % 가운데 가장 높은 값 —
+//  hCover: 5시간 %가 4주를 덮었는지 — 남기기 시작한 때가 4주 앞이고(하루 여유) 4주 동안 읽을 때마다 5시간 %도 함께 왔을 때.
+//   5시간 한도가 있던 때는 읽기마다 왔다(10-19~11-11 이 PC 실측 512번 모두). 시작 때만 보면 Max에서 Ultra로 올린 뒤 끊긴 주나
+//   Ultra에서 Max로 내리기 전 주를 4주 앞 옛 기록이 덮어 버린다(GPT 검수 GA2 · 카본 A1). hPeak: 4주 동안 읽은 5시간 % 가운데 가장 높은 값 —
 //   6시간마다 읽어서는 5시간 창이 꽉 찬 순간을 대부분 놓치므로 「막힌 적」 대신 가장 바빴던 읽기로 본다(2차 검수 P1-3).
-function lastFourWeeks(samples, events, coverFrom, buckets, cur) {
+//   5시간 %는 주간 무게가 아니라 5시간 창 배수(cur5 — 지금 요금제의 것)로 바꾼다. 4주 안에 5시간 %를 읽은 적이 없으면 null이다(5시간 한도가 없는 Ultra).
+function lastFourWeeks(samples, events, coverFrom, buckets, cur, cur5) {
   const four = buckets.slice(1), start = four[0].start, now = four[3].end, weekly = WEEKLY.has(samples[0].s);
   const scale = s => weightOf(s.s, s.p) / cur, reads = samples.filter(s => (weekly ? s.w !== null : s.c !== null));
   const round = v => Math.round(v * 100) / 100;
@@ -181,7 +190,7 @@ function lastFourWeeks(samples, events, coverFrom, buckets, cur) {
     const inside = t => t >= from && (t < end || (end === now && t <= end));
     const used = events.reduce((n, e) => (inside(e.t) ? n + (e.v * (e.wt || 1)) / cur : n), 0);
     const seen = reads.filter(s => inside(s.t)), peaks = weekly ? seen.map(s => s.w * scale(s)) : [];
-    return { used: round(used), peak: peaks.length ? round(Math.max(...peaks)) : null, reads: seen.length };
+    return { used: round(used), peak: peaks.length ? round(Math.max(...peaks)) : null, reads: seen.length, hReads: weekly ? seen.filter(s => s.h !== null && s.h !== undefined).length : 0 };
   });
   let known = reads.length > 0 && now - reads[reads.length - 1].t <= DAY;
   for (let i = 1; known && i < reads.length; i++) {
@@ -195,11 +204,11 @@ function lastFourWeeks(samples, events, coverFrom, buckets, cur) {
     // (다음 읽기에 창이 없으면 옛 창이 끝난 뒤 7일 안이어야 그 사이 창 하나를 통째로 놓치지 않는다 — 2차 반영 확인 P2).
     else if (!(b.wr && Math.abs(a.wr - b.wr) < SAME_WINDOW)) known = a.wr - a.t <= DAY && (b.wr ? b.wr - a.wr <= WEEK + DAY : b.t - a.wr < WEEK);
   }
-  const withH = samples.filter(s => s.h !== null && s.h !== undefined), recentH = withH.filter(s => s.t >= start).map(s => s.h * scale(s));
+  const withH = samples.filter(s => s.h !== null && s.h !== undefined), recentH = withH.filter(s => s.t >= start).map(s => (s.h * h5WeightOf(s.s, s.p)) / cur5);
   return {
     cover: coverFrom !== null && coverFrom <= start,
     known,
-    hCover: withH.length > 0 && withH[0].t <= start + DAY,
+    hCover: withH.length > 0 && withH[0].t <= start + DAY && weeks.every(w => w.hReads === w.reads),
     hPeak: recentH.length ? round(Math.max(...recentH)) : null,
     weeks,
     windows: weekly ? weeklyWindows(samples, start, now) : [],
@@ -228,7 +237,7 @@ function weeklyWindows(samples, start, now) {
 // 계정 하나의 지난 12주(7일씩, 오래된 → 최근): 연간 결제 팁(10-19 3차, 1차 검수 아이디어 7)이 「12주 내내 꾸준히」를 본다.
 //  used는 그 7일에 쓴 양만 센다(지금 요금제 기준). 읽은 가장 높은 %는 앞 구간에서 이어진 창의 누적까지 담아 「많이 썼다」를 부풀리므로 쓰지 않고,
 //  놓친 틈은 적게 잡히는 쪽이라 그대로 둔다. cover: 첫 읽기가 12주 앞이었는지(첫 읽기의 누적 %가 12주 안 소비로 들어오지 않게). reads: 그 7일에 읽은 횟수.
-//  samePlan: 12주 동안 읽은 요금제가 모두 지금과 같은지 — Max에서 Pro로 내린 계정의 옛 구간이 지금 무게로 ×5·×20 부풀어
+//  samePlan: 12주 동안 읽은 요금제가 모두 지금과 같은지 — Max에서 Pro로 내린 계정의 옛 구간이 지금 무게로 ×5·×10 부풀어
 //  「12주 내내 꾸준히」가 되지 않게 연간 결제 팁은 같은 요금제 12주만 본다(3차 시안 검수 P3-3).
 //  한도형은 무게로 견주고(등급을 한 번 못 읽은 「max」를 봐준다), 크레딧형은 무게가 늘 1이라 요금제 이름으로 견준다(Ultra → Plus로 내린 계정 — 구현 검수 P3-A).
 function lastTwelveWeeks(samples, events, firstAt, now, cur, plan) {
@@ -241,4 +250,4 @@ function lastTwelveWeeks(samples, events, firstAt, now, cur, plan) {
   return { cover: firstAt !== null && firstAt <= now - 12 * WEEK, samePlan, weeks };
 }
 
-module.exports = { usageSummary, sampleOf, parseHistory, accountEvents, weightOf, KEEP, WEEKLY, CREDIT };
+module.exports = { usageSummary, sampleOf, parseHistory, accountEvents, weightOf, h5WeightOf, KEEP, WEEKLY, CREDIT };

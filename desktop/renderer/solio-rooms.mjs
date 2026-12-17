@@ -1164,7 +1164,9 @@ export function tipWords(t, now = Date.now()) {
   }
   if (t.type === 'size') {
     const from = planName(t.plan, 'claude'), to = planName(t.rule?.to, 'claude');
-    return (t.name || name) + ' 계정(' + from + ')은 4주 내내 주간 한도를 ' + t.rule.limit + '%도 쓰지 않았습니다. ' + to + '로 낮춰도 넉넉할 가능성이 큽니다.' + (t.saving ? ' 공식 요금으로 한 달 ' + money(Math.round(t.saving * 100) / 100, t.table?.currency || 'USD') + ' 덜 냅니다.' : '');
+    // h5New: 5시간 한도가 없는 Ultra라 4주 가운데 5시간 %가 오지 않은 때가 있어 낮춘 요금제의 5시간 한도에 맞는지 다 보지 못했다(subscriptions-model sizeTip) — 그 한도를 함께 말한다.
+    return (t.name || name) + ' 계정(' + from + ')은 4주 내내 주간 한도를 ' + t.rule.limit + '%도 쓰지 않았습니다. ' + to + '로 낮춰도 넉넉할 가능성이 큽니다.' + (t.saving ? ' 공식 요금으로 한 달 ' + money(Math.round(t.saving * 100) / 100, t.table?.currency || 'USD') + ' 덜 냅니다.' : '')
+      + (t.h5New ? ' 다만 ' + to + '에는 ' + from + '에 없는 5시간 한도가 있어 한꺼번에 몰아 쓰면 몇 시간 기다려야 할 수 있습니다.' : '');
   }
   if (t.type === 'idle') {
     const price = t.price ? '(' + money(t.price.amount, t.price.currency) + ')' : '';

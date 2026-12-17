@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {usageSummary,sampleOf,parseHistory,accountEvents,weightOf}=require('../src/ai-usage.cjs');
+const {usageSummary,sampleOf,parseHistory,accountEvents,weightOf,h5WeightOf}=require('../src/ai-usage.cjs');
 
 const NOW=new Date(2026,9,19,8,0).getTime(),DAY=864e5,WEEK=7*DAY,HOUR=3600e3;
 const auto=(id,service,plan)=>({id,service,source:'auto',plan,kind:service==='higgsfield'||service==='typecast'?'credit':'weekly'});
@@ -56,17 +56,19 @@ test('counts credits spent as balance drops and keeps refills apart',()=>{
 });
 
 test('weighs Claude plans by the official multiples and averages the five 7-day bars',()=>{
-  assert.equal(weightOf('claude','max_20x'),20);assert.equal(weightOf('claude','max_5x'),5);assert.equal(weightOf('claude','pro'),1);
+  // 12-17 공식 요금표: 주간은 Max가 Pro의 5배, Ultra(열쇠 max_20x)가 10배. 5시간 창은 Max만 5배이고 Ultra는 한도가 없어, 그래도 온 5시간 %는 옛 20배로 센다.
+  assert.equal(weightOf('claude','max_20x'),10);assert.equal(weightOf('claude','max_5x'),5);assert.equal(weightOf('claude','max'),5);assert.equal(weightOf('claude','pro'),1);
   assert.equal(weightOf('gpt','pro'),1);
+  assert.deepEqual([h5WeightOf('claude','max_20x'),h5WeightOf('claude','max_5x'),h5WeightOf('claude','pro'),h5WeightOf('gpt','pro')],[20,5,1,1]);
   const rows=[auto('r-a','claude','max_5x'),auto('r-b','claude','max_20x')];
   const history=[...weeklyHistory('r-a','claude','max_5x',[60,70,80,90,50]),...weeklyHistory('r-b','claude','max_20x',[20,40,40,60,80])];
   const u=usageSummary({rows,history,now:NOW});
   const c=u.services.claude;
   assert.equal(c.kind,'pct');assert.equal(c.accounts,2);assert.equal(c.mixed,true);
-  // (5×A + 20×B) / 25
-  assert.deepEqual(c.bars.map(b=>b.v),[28,46,48,66,74]);
+  // (5×A + 10×B) / 15
+  assert.deepEqual(c.bars.map(b=>b.v),[33,50,53,70,70]);
   assert.ok(c.bars.every(b=>!b.partial));
-  assert.equal(c.base,47);assert.equal(c.baseWeeks,4);
+  assert.equal(c.base,52);assert.equal(c.baseWeeks,4);
   assert.equal(u.buckets[4].end,NOW);assert.equal(u.buckets[0].start,NOW-5*WEEK);
   assert.equal(u.accounts['r-a'].used7,50);
   assert.equal(u.accounts['r-a'].rate3,Math.round(50/3*100)/100);
@@ -135,12 +137,12 @@ test('a plan read once without its tier still counts as the same plan',()=>{
 });
 
 test('an account that changed plan weighs its older weeks by the plan it had then',()=>{
-  // A는 3주 동안 Max 5x였다가 Max 20x로 올렸고, B는 내내 Pro다. 옛 구간을 지금 무게(20)로 세면 첫 막대가 42%로 줄어든다.
+  // A는 3주 동안 Max였다가 Ultra로 올렸고, B는 내내 Pro다. 옛 구간을 지금 무게(10)로 세면 첫 막대가 44%로 줄어든다.
   const a=weeklyHistory('r-a','claude','max_5x',[40,40,40,40,40]).map(s=>s.t>=NOW-2*WEEK?{...s,p:'max_20x'}:s);
   const b=weeklyHistory('r-b','claude','pro',[80,80,80,80,80]);
   const u=usageSummary({rows:[auto('r-a','claude','max_20x'),auto('r-b','claude','pro')],history:[...a,...b],now:NOW});
   assert.equal(u.services.claude.bars[0].v,47);   // (40×5 + 80×1) ÷ (5 + 1)
-  assert.equal(u.services.claude.bars[4].v,42);   // (40×20 + 80×1) ÷ (20 + 1)
+  assert.equal(u.services.claude.bars[4].v,44);   // (40×10 + 80×1) ÷ (10 + 1)
   assert.equal(u.services.claude.mixed,true);
   // 한 계정이 요금제만 바꿔도 「왜 이 숫자?」가 뜨게 섞인 것으로 본다.
   assert.equal(usageSummary({rows:[auto('r-a','claude','max_20x')],history:a,now:NOW}).services.claude.mixed,true);
@@ -200,11 +202,11 @@ test('weekly windows are counted once each with how early they ran out',()=>{
 });
 
 test('the pace of the last three days is also kept in the plan weight of the time (GPT 검수 GA3)',()=>{
-  // Pro에서 사흘 안에 100%를 쓰고 Max 20x로 바꿔 다시 20%를 쓴 계정: rate3w는 (100×1 + 20×20) ÷ 3
+  // Pro에서 사흘 안에 100%를 쓰고 Ultra로 바꿔 다시 20%를 쓴 계정: rate3w는 (100×1 + 20×10) ÷ 3
   const h=[{t:NOW-4*DAY,id:'r-p',s:'claude',p:'pro',w:0,wr:NOW+3*DAY,c:null},{t:NOW-2*DAY,id:'r-p',s:'claude',p:'pro',w:100,wr:NOW+3*DAY,c:null},
     {t:NOW-DAY,id:'r-p',s:'claude',p:'max_20x',w:0,wr:NOW+6*DAY,c:null},{t:NOW-HOUR,id:'r-p',s:'claude',p:'max_20x',w:20,wr:NOW+6*DAY,c:null}];
   const a=usageSummary({rows:[auto('r-p','claude','max_20x')],history:h,now:NOW}).accounts['r-p'];
-  assert.equal(a.rate3w,Math.round(((100*1+20*20)/3)*100)/100);
+  assert.equal(a.rate3w,Math.round(((100*1+20*10)/3)*100)/100);
 });
 
 test('four weeks with unread stretches are not taken as unused',()=>{
@@ -234,10 +236,19 @@ test('four weeks with unread stretches are not taken as unused',()=>{
 });
 
 test('weighs the four weeks by the plan of the time and ignores a read that lost its Max tier',()=>{
-  // Max 5x에서 40%씩 쓰다가 2주 전 Max 20x로 올리고 10%씩 — 지금(20x) 기준으로는 4주 모두 10%.
+  // Max에서 40%씩 쓰다가 2주 전 Ultra로 올리고 10%씩 — 지금(Ultra, 주간이 Max의 두 배) 기준으로는 앞 두 주가 20%, 뒤 두 주가 10%.
   const moved=weeklyHistory('r-m','claude','max_5x',[40,40,40,10,10]).map(s=>(s.t>=NOW-2*WEEK?{...s,p:'max_20x'}:s));
   let u=usageSummary({rows:[auto('r-m','claude','max_20x')],history:moved,now:NOW});
-  assert.deepEqual(u.accounts['r-m'].weeks4.weeks.map(w=>[w.used,w.peak]),[[10,10],[10,10],[10,10],[10,10]]);
+  assert.deepEqual(u.accounts['r-m'].weeks4.weeks.map(w=>[w.used,w.peak]),[[20,20],[20,20],[10,10],[10,10]]);
+  // 5시간 %는 주간 무게가 아니라 5시간 창 배수로 바꾼다. Max 때 읽은 80%는 Ultra의 옛 5시간 배수(20) 기준 20%다(주간 무게로 바꾸면 40%로 부푼다).
+  // Ultra로 올린 뒤에는 5시간 %가 오지 않는다(12-17 「No 5-hour limit」) — 시작 때부터 읽었어도 4주를 덮지 못했으니 hCover가 아니다(GPT 검수 GA2 · 카본 A1).
+  u=usageSummary({rows:[auto('r-m','claude','max_20x')],history:moved.map(s=>(s.p==='max_5x'?{...s,h:80}:s)),now:NOW});
+  assert.deepEqual([u.accounts['r-m'].weeks4.hCover,u.accounts['r-m'].weeks4.hPeak],[false,20]);
+  // 주마다 5시간 %가 함께 온 읽기 수: Max였던 앞 두 주는 읽을 때마다 왔고, Ultra로 올린 뒤 두 주는 한 번도 오지 않았다.
+  assert.deepEqual(u.accounts['r-m'].weeks4.weeks.map(w=>[w.reads,w.hReads]),[[2,2],[2,2],[2,0],[2,0]]);
+  // 같은 기록을 Max로 남은 계정으로 보면 5시간 %는 그대로 80%다.
+  u=usageSummary({rows:[auto('r-m','claude','max_5x')],history:moved.map(s=>({...s,p:'max_5x',h:80})),now:NOW});
+  assert.equal(u.accounts['r-m'].weeks4.hPeak,80);
   // 등급을 한 번 못 읽어 「max」로 남은 읽기는 앞뒤 등급을 따른다 — 막대가 120%로 부풀지 않고 「왜 이 숫자?」도 켜지지 않는다(Fable 2차 P1-4).
   const b=weeklyHistory('r-b','claude','max_20x',[40,40,40,40,40]);
   b.splice(b.length-1,0,{...b[b.length-1],t:b[b.length-1].t-2*DAY,w:30});
@@ -246,6 +257,29 @@ test('weighs the four weeks by the plan of the time and ignores a read that lost
   // 요금제를 보이는 다섯 구간보다 앞(6주 전)에 바꿨으면 「왜 이 숫자?」를 켜지 않는다(Fable 2차 P2-3).
   u=usageSummary({rows:[auto('r-o','claude','max_20x')],history:[{t:NOW-6*WEEK,id:'r-o',s:'claude',p:'max_5x',w:10,wr:NOW-6*WEEK+DAY,c:null},...weeklyHistory('r-o','claude','max_20x',[10,10,10,10,10])],now:NOW});
   assert.equal(u.services.claude.mixed,false);
+});
+
+test('an account moved from Max to Ultra still hears about the Max five-hour limit when told to go back down',async()=>{
+  // 본체가 센 4주를 화면 계산(요금제 맞추기)에 그대로 넣는다(GPT 검수 GA2). 시작 때부터 5시간 %를 읽었어도(hCover)
+  // Ultra로 올린 뒤 5시간 %가 끊긴 두 주가 있으니, Max로 낮추자는 팁은 Max의 5시간 한도를 함께 말해야 한다.
+  const {sizeTip}=await import('../renderer/subscriptions-model.mjs');
+  const moved=weeklyHistory('r-m','claude','max_5x',[40,40,40,10,10]).map(s=>(s.t>=NOW-2*WEEK?{...s,p:'max_20x'}:{...s,h:80}));
+  const row={...auto('r-m','claude','max_20x'),state:'ok'},u=usageSummary({rows:[row],history:moved,now:NOW});
+  const t=sizeTip({usage:u},{service:'claude',accounts:[{row,name:'r-m'}]},NOW);
+  assert.deepEqual([t.rule.to,t.highs,t.hPeak,t.hScaled,t.h5New],['max5x',[20,20,10,10],20,80,true]);
+});
+
+test('an account back on Max after Ultra weeks is not told to go down to Pro on an old five-hour record',async()=>{
+  // 카본 검수 A1의 반대쪽: 4주 앞에 5시간 %가 남은 계정이 3주 동안 Ultra(5시간 % 없음, 주간 7% = Max 기준 14%)였다가 지난주 Max로 내려 12% · 5시간 15%.
+  // 옛 판은 4주 앞 옛 기록만 보고 hCover를 줘서, Ultra였던 3주의 몰아 쓰기를 모른 채 Pro로 낮추자고 했다.
+  const {sizeTip}=await import('../renderer/subscriptions-model.mjs');
+  const back=weeklyHistory('r-d','claude','max_20x',[7,7,7,7,12]).map(s=>(s.t>=NOW-WEEK?{...s,p:'max_5x',h:15}:s.t<NOW-4*WEEK?{...s,h:30}:s));
+  const row={...auto('r-d','claude','max_5x'),state:'ok'},tip=history=>{const u=usageSummary({rows:[row],history,now:NOW});return [u.accounts['r-d'].weeks4,sizeTip({usage:u},{service:'claude',accounts:[{row,name:'r-d'}]},NOW)];};
+  let [w4,t]=tip(back);
+  assert.deepEqual([w4.weeks.map(w=>Math.max(w.used,w.peak)),w4.hCover,w4.hPeak,t],[[14,14,14,12],false,15,null]);
+  // 같은 기록에서 Ultra였던 주에도 5시간 %가 왔다면(옛 Ultra, 3% = Max 기준 12%) 막을 까닭이 없어 팁이 나온다 — 막은 것은 5시간 기록이 빈 주다.
+  [w4,t]=tip(back.map(s=>(s.h===undefined?{...s,h:3}:s)));
+  assert.deepEqual([w4.hCover,w4.hPeak,t.rule.to,t.hPeak,t.hScaled,t.h5New],[true,15,'pro',15,75,false]);
 });
 
 /* ---------- 3차(10-19): 지난 12주 — 연간 결제 팁의 「12주 내내 꾸준히」 ---------- */
@@ -301,11 +335,11 @@ test('counts each calendar day from midnight, leaves out first reads and weighs 
   assert.equal(u.days.length,7);
   assert.deepEqual([u.days[0].start,u.days[6].start,u.days[6].end],[dayStart(6),dayStart(0),NOW]);
   const c=u.services.claude;
-  // 그제 10×20/25 = 8 · 어제 (20×20 + 40×5)/25 = 24 · 오늘 (3×20 + 10×1)/26 ≈ 2.7.
-  assert.deepEqual(c.days.map(d=>d.v),[0,0,0,0,8,24,2.7]);
+  // 그제 10×10/15 ≈ 6.7 · 어제 (20×10 + 40×5)/15 ≈ 26.7 · 오늘 (3×10 + 10×1)/16 = 2.5.
+  assert.deepEqual(c.days.map(d=>d.v),[0,0,0,0,6.7,26.7,2.5]);
   assert.ok(c.days.every(d=>!d.partial));
-  // 하루 평균은 오늘을 뺀 엿새, 그 전 7일은 꽉 찬 날이 사흘 넘을 때만.
-  assert.deepEqual([c.dayAvg,c.dayAvgDays,c.dayBase,c.dayBaseDays],[5.3,6,0,7]);
+  // 하루 평균은 오늘을 뺀 엿새((6.7 + 26.7) ÷ 6 ≈ 5.6), 그 전 7일은 꽉 찬 날이 사흘 넘을 때만.
+  assert.deepEqual([c.dayAvg,c.dayAvgDays,c.dayBase,c.dayBaseDays],[5.6,6,0,7]);
   // 크레딧: 줄어든 만큼이 그날 쓴 양, 충전은 빼고, 기록이 그날 중간부터면 「일부」, 기록 전 날은 비운다.
   const h=u.services.higgsfield;
   assert.deepEqual(h.days,[null,null,null,{v:0,partial:true},{v:0,partial:false},{v:200,partial:false},{v:0,partial:false}]);

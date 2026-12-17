@@ -18,22 +18,25 @@ const OLD_READ_MS = 12 * 3600e3;
 // 계정판 본체가 자동으로 읽는 서비스와 한눈에 화면의 순서(주간 한도(고리)가 먼저, 크레딧이 뒤), 짧은 이름. 화면의 서비스 표(AUTO)도 이 이름을 쓴다.
 export const ORDER = ['claude', 'gpt', 'gemini', 'higgsfield', 'typecast'];
 export const SHORT = { claude: 'Claude', gpt: 'GPT', higgsfield: 'Higgsfield', gemini: 'Gemini', typecast: 'Typecast' };
-// Claude 요금제 배수(공식 claude.com/pricing, 본체 ai-usage.cjs와 같은 값). GPT·Gemini는 공식 배수가 없어 같은 무게.
-const CLAUDE_WEIGHT = { pro: 1, max: 5, max5x: 5, max20x: 20 };
+// Claude 주간 한도 배수(공식 claude.com/pricing 12-17: Max는 Pro의 5배, Ultra는 10배. 본체 ai-usage.cjs와 같은 값). GPT·Gemini는 공식 배수가 없어 같은 무게.
+const CLAUDE_WEIGHT = { pro: 1, max: 5, max5x: 5, max20x: 10 };
 // 팁 발동: 크레딧은 지난 7일이 그 전 평균의 1.5배 그리고 서비스별 최소량 이상(Typecast는 1글자 1크레딧이라 크게),
 // 한도형은 바로 쓸 계정 전부가 가장 이른 풀리는 때보다 3시간 넘게 먼저 막힐 때. 화면에는 급한 것부터 둘까지.
 const SPIKE_RATIO = 1.5, SPIKE_MIN = { higgsfield: 300, typecast: 3000 }, PACE_MARGIN = 3 * 3600e3, MAX_TIPS = 2;
 // 초기화권(10-19): 「지금 쓰기」는 묶음의 모든 계정이 막혔고 가장 먼저 풀리는 때가 하루 넘게 남았을 때만(막힌 줄 안내와 팁이 같은 기준), 「곧 만료」는 3일 안일 때.
 // 초기화권은 GPT(Codex가 개수·만료일을 알려 준다)와 Claude(회원이 넣는다)에만 있다 — passesOf와 같은 두 서비스.
 const PASS_WAIT = DAY_MS, PASS_SOON = 3 * DAY_MS;
-// 2차(10-19, 1차 검수 아이디어 3·4): 요금제 맞추기는 공식 배수가 있는 Claude만 — 20x → 5x는 4주 모두 20% 이하, 5x → Pro는 16% 이하.
-// 공식 배수는 5시간 창 기준이라(claude.com/pricing 「per 5-hour session」) 4주 동안 읽은 5시간 % 최고도 낮춘 요금제에 들어가야 한다
-// (h5: 20x → 5x는 25% 미만, 5x → Pro는 20% 미만, 2차 검수 P1-3). 안 쓰는 구독은 Claude(대화·Claude Code가 한 한도)와 크레딧형만 —
+// 2차(10-19, 1차 검수 아이디어 3·4): 요금제 맞추기는 공식 배수가 있는 Claude만 — 주간 한도가 4주 모두 낮춘 요금제 몫의 80% 미만일 때
+// (12-17 공식 요금표: 주간은 Max가 Pro의 5배, Ultra가 10배라 Ultra → Max는 40% 미만, Max → Pro는 16% 미만. 팁 글이 「40%도 쓰지 않았습니다」라 경계값은 뺀다).
+// 4주 동안 읽은 5시간 % 최고도 낮춘 요금제에 들어가야 한다(h5: Max → Pro는 20% 미만, 2차 검수 P1-3). Ultra는 12-17 요금표에서 5시간 한도가 없어
+// 5시간 %가 오지 않으므로(h5Free) 읽은 5시간 %가 있을 때만 옛 5시간 배수(20배 대 5배)로 25% 미만을 보고, 4주 가운데 못 읽은 때가 있으면 팁 글이 Max의 5시간 한도를 함께 말한다.
+// 안 쓰는 구독은 Claude(대화·Claude Code가 한 한도)와 크레딧형만 —
 // GPT·Gemini의 %는 Codex·Antigravity 한도라 구독 전체를 말하지 못한다(2차 검수 P1-1). 4주 모두 5% 이하(크레딧은 4주 동안 0)이고 결제일이 5일 안일 때.
 // 요금·결제 주기는 본체가 주는 요금표(snapshot.prices — 앱 기본 사본과 synk.im 갱신본 가운데 서비스마다 더 최근에 확인한 쪽, 3차)에서 쓰고,
 // 확인한 지 60일이 지난 서비스는 금액·결제 주기를 말하지 않는다. Claude 값은 한국어 요금표(부가세 10% 포함)다. 올려 쓰라는 권유는 하지 않는다(업셀 의심, 벤치마킹 불만 원문).
 const PRICE_FRESH = 60 * DAY_MS;
-const SIZE_DOWN = { max20x: { to: 'max5x', limit: 20, h5: 25, times: 4, part: '1/4', basis: '5배 대 20배' }, max5x: { to: 'pro', limit: 16, h5: 20, times: 5, part: '1/5', basis: '1배 대 5배' } };
+// limit · part · basis는 주간 한도, h5 · times는 5시간 창 기준이다(times: 지금 요금제 5시간 %를 낮춘 요금제 %로 바꾸는 배수).
+const SIZE_DOWN = { max20x: { to: 'max5x', limit: 40, h5: 25, times: 4, part: '1/2', basis: '5배 대 10배', h5Free: true }, max5x: { to: 'pro', limit: 16, h5: 20, times: 5, part: '1/5', basis: '1배 대 5배' } };
 const IDLE_LIMIT = 5, IDLE_BILL_DAYS = 5;
 // 3차(10-19, 1차 검수 아이디어 6·7):
 //  · 한 달 요약: 지난 4주를 쓴 만큼으로 치면 약 얼마어치인지. 가장 여유가 많은 계정은 30% 넘게 남았을 때만 말한다.
@@ -518,27 +521,34 @@ export function passTip(g, now) {
 // 두 팁(요금제 맞추기·안 쓰는 구독)과 한 달 요약은 4주 소비를 다 알 때만 말한다: 지금 읽히는 자동 연결 계정이고, 4주를 처음부터 덮었고, 놓친 틈이 없고,
 // 7일마다 읽은 적이 있을 때(못 읽은 주를 「안 썼다」로 세지 않게 — 2차 검수 P1-2).
 const fourKnown = (row, w4) => row.source === 'auto' && row.state === 'ok' && !!w4?.cover && !!w4.known && w4.weeks.every(w => w.reads > 0);
-// 요금제 맞추기(Claude, 2차): 주간이 4주 모두 기준 이하이고 읽은 5시간 % 최고도 낮춘 요금제에 들어가는 Max 계정을 한 단계 아래로.
+// 요금제 맞추기(Claude, 2차): 주간이 4주 모두 기준 미만이고 읽은 5시간 % 최고도 낮춘 요금제에 들어가는 Max · Ultra 계정을 한 단계 아래로.
 // 덜 내는 액수가 큰 계정부터. 7일마다 「쓴 양」과 「읽은 가장 높은 주간 %」 가운데 큰 값을 본다(값은 지금 요금제 기준).
-//  saving: 공식 요금(60일 안)으로 한 달 덜 내는 값 · proYear/proMonth: Pro 연간 결제 1년 치와 그 12분의 1 · maxMonthly: 요금표에 Max 연간 결제가 없음.
+//  saving: 공식 요금(60일 안)으로 한 달 덜 내는 값 · proYear/proMonth: Pro 연간 결제 1년 치와 그 12분의 1 · maxMonthly: 요금표에 Max 연간 결제가 없음 ·
+//  h5New: 4주 가운데 5시간 %가 오지 않은 때가 있는 Ultra(5시간 한도가 없다 — Max에서 올린 뒤 끊긴 주도 여기다) — 낮춘 요금제의 5시간 한도에 맞는지 다 보지 못해
+//   화면이 그 한도를 함께 말한다(읽은 적이 없으면 hPeak · hScaled는 null).
 export function sizeTip(snapshot, g, now) {
   if (g.service !== 'claude') return null;
   const stats = snapshot?.usage?.accounts || {}, table = priceTable(snapshot?.prices, 'claude', now), month = k => planPrice(table, k)?.month ?? null;
   const fits = g.accounts.map(a => {
     const plan = planKey(a.row.plan), rule = SIZE_DOWN[plan], w4 = stats[a.row.id]?.weeks4;
-    if (!rule || !fourKnown(a.row, w4) || !w4.hCover || w4.hPeak === null || w4.hPeak >= rule.h5) return null;
+    if (!rule || !fourKnown(a.row, w4)) return null;
+    // 5시간 %를 읽었으면 낮춘 요금제에 들어가야 한다. hCover는 본체가 4주 동안 읽을 때마다 5시간 %도 함께 왔을 때만 준다
+    // (Max에서 Ultra로 올린 뒤 끊긴 주나 Ultra에서 내리기 전 주가 끼면 아니다 — ai-usage lastFourWeeks, GPT 검수 GA2 · 카본 A1).
+    // Max는 예전처럼 hFull이어야 하고, 5시간 한도가 없는 Ultra는 읽은 만큼만 보고 나머지는 주간으로 본다(hFull이 아니면 화면이 Max의 5시간 한도를 함께 말한다).
+    const hSeen = w4.hPeak !== null && w4.hPeak !== undefined, hFull = hSeen && !!w4.hCover;
+    if (rule.h5Free ? hSeen && w4.hPeak >= rule.h5 : !hFull || w4.hPeak >= rule.h5) return null;
     const highs = w4.weeks.map(w => Math.max(w.used, w.peak ?? 0));
-    return highs.some(v => v > rule.limit) ? null : { a, rule, highs, hPeak: w4.hPeak, weight: CLAUDE_WEIGHT[plan], saving: month(plan) !== null && month(rule.to) !== null ? month(plan) - month(rule.to) : null };
+    return highs.some(v => v >= rule.limit) ? null : { a, rule, highs, hPeak: hSeen ? w4.hPeak : null, h5New: !hFull, weight: CLAUDE_WEIGHT[plan], saving: month(plan) !== null && month(rule.to) !== null ? month(plan) - month(rule.to) : null };
   }).filter(Boolean).sort((x, y) => (y.saving ?? -1) - (x.saving ?? -1) || y.weight - x.weight);
   const f = fits[0];
   if (!f) return null;
   // 낮출지는 다음 결제 전에 정해야 하니 결제일을 넣어 둔 계정이면 그날 기준으로 줄을 세운다.
   // 모르면 열흘 뒤 — 몇 주씩 맞는 팁이라 기한이 있는 팁(결제 5일 안·만료 3일 안)을 먼저 보이고 그 뒤에 선다.
   const dd = nextBill(f.a.row.billDay, now), at = dd === null ? now + 10 * DAY_MS : localMidnightAfter(now, dd);
-  // 공식 배수는 5시간 창 기준이고 주간 배수는 공식 자료에 없다(2차 검수 P2-1). 결제 주기도 금액과 같이 60일이 지나면 말하지 않는다(P3-1) —
-  // 둘 다 요금표에서: 연간 결제가 있는 Pro는 그 값으로, 연간 결제가 없는 Max는 「월 결제만」.
-  const pro = planPrice(table, 'pro'), hPeak = Math.round(f.hPeak);
-  return { type: 'size', key: 'size:claude', kind: 'save', at, service: 'claude', name: f.a.name, plan: f.a.row.plan, rule: f.rule, highs: f.highs, hPeak, hScaled: hPeak * f.rule.times, saving: f.saving, proYear: pro?.year ?? null, proMonth: pro?.year ? pro.year / 12 : null, maxMonthly: !!(table && !table.plans.max5x?.year && !table.plans.max20x?.year), table };
+  // 결제 주기도 금액과 같이 60일이 지나면 말하지 않는다(P3-1) — 요금표에서: 연간 결제가 있는 Pro는 그 값으로, 연간 결제가 없는 Max · Ultra는 「월 결제만」.
+  // 낮춘 요금제의 5시간 %는 반올림하기 전 값에 배수를 곱한다(19.6 → 98%, 반올림한 20에 곱하면 100%로 부푼다, GPT 검수 GA4).
+  const pro = planPrice(table, 'pro'), hPeak = f.hPeak === null ? null : Math.round(f.hPeak);
+  return { type: 'size', key: 'size:claude', kind: 'save', at, service: 'claude', name: f.a.name, plan: f.a.row.plan, rule: f.rule, highs: f.highs, hPeak, hScaled: f.hPeak === null ? null : Math.round(f.hPeak * f.rule.times), h5New: f.h5New, saving: f.saving, proYear: pro?.year ?? null, proMonth: pro?.year ? pro.year / 12 : null, maxMonthly: !!(table && !table.plans.max5x?.year && !table.plans.max20x?.year), table };
 }
 // 안 쓰는 구독(2차): Claude와 크레딧형만. 4주 모두 5% 이하(크레딧은 4주 동안 0)이고 넣어 둔 결제일이 5일 안일 때 「계속 쓸지 정해 보세요」.
 // 결제일이 가까운 것부터(days 0은 결제일 당일 — 이미 결제됐을 수 있어 화면이 「결제 전에」라고 하지 않는다, 2차 검수 P3-3).

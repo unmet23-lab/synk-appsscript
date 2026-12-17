@@ -165,9 +165,9 @@ test('running dry exactly when another account opens is not a block (GPT 검수 
 
 test('the pace weighs each use by the plan of its time when the main process gives it (GPT 검수 GA3)', () => {
   const a = weekly('claude', 50, NOW + 5 * D, { plan: 'max_20x' });
-  // rate3(지금 요금제 %)를 그대로 무게 20으로 곱하면 하루 2,000이지만, 그때 요금제로 센 값은 하루 400이다
+  // rate3(지금 요금제 %)를 그대로 Ultra 무게 10으로 곱하면 하루 1,000이지만, 그때 요금제로 센 값은 하루 400이다
   const s = snap([a], { [a.id]: { rate3: 100, rate3w: 400 } }), r = poolRunout(s, briefGroups(s, NOW)[0], NOW);
-  assert.ok(Math.abs(r.at - (NOW + (50 * 20 / 400) * D)) < 60e3);
+  assert.ok(Math.abs(r.at - (NOW + (50 * 10 / 400) * D)) < 60e3);
 });
 
 test('Codex Pro used up and Plus full is not 「합쳐서 50% 남음」 (GPT 검수 GA5)', () => {
@@ -707,9 +707,9 @@ test('cross-check: a 5-hour block counts its weekly share in the row and on the 
 });
 
 test('cross-check: a plan changed within three days gives one runout time to the top, the row, coming-up and the dial (Opus 재현 2, GPT 검수 GA3)', () => {
-  // 무게로 센 속도 400%p/하루, max_20x 무게 20: 남은 50 × 20 ÷ 400 = 2.5일 → 모레(일) 15:00. 옛 paceTip은 지금 무게로 100 × 20을 써 「오늘 오후」라 했다
+  // 무게로 센 속도 200%p/하루, max_20x(Ultra) 무게 10: 남은 50 × 10 ÷ 200 = 2.5일 → 모레(일) 15:00. 옛 paceTip은 지금 무게로 100 × 10을 써 「오늘 오후」라 했다
   const a = weekly('claude', 50, NOW + 5 * D, { plan: 'max_20x' });
-  const s = snap([a], { [a.id]: { rate3: 100, rate3w: 400 } }), b = brief(s), g = briefGroups(s, NOW)[0];
+  const s = snap([a], { [a.id]: { rate3: 100, rate3w: 200 } }), b = brief(s), g = briefGroups(s, NOW)[0];
   assert.equal(poolTimeline(s, g, NOW).forecast.at, NOW + 60 * H);
   assert.equal(b.head.say, 'Claude가 모레 오후에 바닥납니다.');
   assert.equal(b.says.claude, '지금 속도면 모레 오후 3시쯤 바닥납니다.');
@@ -820,9 +820,9 @@ test('a credit service with no known monthly credits says its credits left aloud
 });
 
 test('a pool that runs dry within a minute is a forecast, not 「now」, so the top still says it (카본 solio-struct-20261120 A1)', () => {
-  // Max 20x는 다 썼고(이틀 뒤 열림) Pro는 1%: 하루 2,880(무게) 속도면 30초 뒤 모두 막힌다
+  // Ultra는 다 썼고(이틀 뒤 열림) Pro는 1%: 하루 2,880(무게, 288 × 10) 속도면 30초 뒤 모두 막힌다
   const big = weekly('claude', 100, NOW + 2 * D, { email: 'big@example.com' }), small = weekly('claude', 99, NOW + 5 * D, { plan: 'pro', email: 'small@example.com' });
-  const s = snap([big, small], { [big.id]: 144, [small.id]: 0 }), g = briefGroups(s, NOW), p = poolTimeline(s, g[0], NOW);
+  const s = snap([big, small], { [big.id]: 288, [small.id]: 0 }), g = briefGroups(s, NOW), p = poolTimeline(s, g[0], NOW);
   assert.equal(p.now, null);
   assert.equal(p.forecast.at, NOW + 30e3);
   const b = brief(s);

@@ -250,10 +250,10 @@ test('a weekly service warns only when every usable account runs out three hours
   const edge=gpt('e',{weekly:{usedPercent:70,resetsAt:NOW+2*D}});
   assert.ok(pace([edge],[16]));
   assert.equal(pace([edge],[15.9]),null);
-  // Claude는 요금제 배수로 무게를 준다(20x 계정 하나가 Pro 스무 개 몫).
+  // Claude는 주간 한도 배수로 무게를 준다(12-17 공식 요금표: Ultra 계정 하나가 Pro 열 개 몫).
   const big=row({id:'big',plan:'max_20x',live:{readAt:NOW,weekly:{usedPercent:50,resetsAt:NOW+3*D}}}),small=row({id:'small',plan:'pro',live:{readAt:NOW,weekly:{usedPercent:90,resetsAt:NOW+3*D}}});
   const w=pace([big,small],[40,10]);
-  assert.deepEqual([w.used,w.rate],[100-Math.round((50*20+10)/21),Math.round((40*20+10)/21)]);
+  assert.deepEqual([w.used,w.rate],[100-Math.round((50*10+10)/11),Math.round((40*10+10)/11)]);
   // 풀렸을 계정이 있으면 남은 양을 몰라 말하지 않는다.
   const passed=gpt('p',{readAt:NOW-3*H,session:{usedPercent:100,resetsAt:NOW-H},weekly:{usedPercent:20,resetsAt:NOW+3*D}});
   assert.equal(pace([a,passed],[20,20]),null);
@@ -301,21 +301,33 @@ test('reset passes: use now only when every account is blocked for more than a d
   assert.equal(passTip(group([row({service:'gemini',label:'Gemini',passCount:1,live:{readAt:NOW,weekly:{usedPercent:100,resetsAt:NOW+5*D}}})]),NOW),null);
 });
 
-test('one plan down for a Max account that stayed low for four weeks, with the saving from a fresh price table',async()=>{
+test('one plan down for a Max or Ultra account that stayed low for four weeks, with the saving from a fresh price table',async()=>{
   const {serviceGroups,sizeTip}=await model;
   const big=row({id:'big',email:'big@example.com',plan:'max_20x',live:{readAt:NOW,weekly:{usedPercent:11,resetsAt:NOW+3*D}}});
   const five=row({id:'five',email:'five@example.com',plan:'max_5x',live:{readAt:NOW,weekly:{usedPercent:14,resetsAt:NOW+2*D}}});
   const size=(rows,accounts,opts)=>sizeTip(snap(rows,accounts,opts),serviceGroups(rows,NOW)[0],NOW);
-  // 20x → 5x는 한 달 $110 덜(= $220 − $110), 5x → Pro는 $88(= $110 − $22). 덜 내는 액수가 큰 20x가 먼저.
+  // Ultra → Max는 한 달 $110 덜(= $220 − $110), Max → Pro는 $88(= $110 − $22). 덜 내는 액수가 큰 Ultra가 먼저.
+  // 12-17 공식 요금표: 주간은 Ultra가 Pro의 10배, Max가 5배라 Ultra → Max는 4주 모두 Max 몫(50%)의 80%인 40% 미만일 때다.
   let t=size([big,five],{big:{weeks4:four([12,15,9,11],{hPeak:18})},five:{weeks4:four([10,12,14,8])}});
-  assert.deepEqual([t.key,t.name,t.plan,t.rule.to,t.saving,t.highs,t.hPeak,t.hScaled,t.maxMonthly,t.at],['size:claude','big','max_20x','max5x',110,[12,15,9,11],18,72,true,NOW+10*D]);
+  assert.deepEqual([t.key,t.name,t.plan,t.rule.to,t.rule.limit,t.saving,t.highs,t.hPeak,t.hScaled,t.h5New,t.maxMonthly,t.at],['size:claude','big','max_20x','max5x',40,110,[12,15,9,11],18,72,false,true,NOW+10*D]);
+  // 낮춘 요금제의 5시간 %는 반올림하기 전 값에 곱한다: 19.6 × 5 = 98(반올림한 20에 곱한 100이 아니다, GPT 검수 GA4).
   t=size([{...five,billDay:new Date(NOW+D).getDate()}],{five:{weeks4:four([10,12,14,8],{hPeak:19.6})}});
-  assert.deepEqual([t.rule.to,t.saving,t.proYear,t.proMonth,t.hPeak,t.hScaled,t.at],['pro',88,220,220/12,20,100,new Date(2026,9,24).getTime()]);
+  assert.deepEqual([t.rule.to,t.rule.limit,t.saving,t.proYear,t.proMonth,t.hPeak,t.hScaled,t.h5New,t.at],['pro',16,88,220,220/12,20,98,false,new Date(2026,9,24).getTime()]);
   // 요금표가 60일 지나면 금액·「월 결제만」 없이 팁만.
   t=size([big],{big:{weeks4:four([12,15,9,11],{hPeak:18})}},{prices:priceBook(NOW-61*D)});
   assert.deepEqual([t.saving,t.table,t.maxMonthly,t.proYear],[null,null,false,null]);
-  // 한 주라도 넘음 · 5시간 창이 낮춘 요금제에 안 들어감(25% 이상) · 5시간 기록 미달 · 틈 · 다시 로그인 → 없음.
-  for(const [r,w4] of [[big,four([12,25,9,11])],[big,four([12,15,9,11],{hPeak:25})],[big,four([12,15,9,11],{hCover:false})],[big,four([12,15,9,11],{known:false})],[{...big,state:'needs-login'},four([12,15,9,11])],[five,four([10,17,14,8])],[five,four([10,12,14,8],{hPeak:20})]])
+  // Ultra는 5시간 한도가 없어 5시간 %가 오지 않는다(이 PC의 Ultra 계정도 11월 초부터). 주간만 보고 낮추자고 하되 Max의 5시간 한도를 함께 말하게 한다.
+  t=size([big],{big:{weeks4:four([30,39,25,12],{hCover:false,hPeak:null})}});
+  assert.deepEqual([t.rule.to,t.highs,t.hPeak,t.hScaled,t.h5New,t.saving],['max5x',[30,39,25,12],null,null,true,110]);
+  // 4주 가운데 일부만 5시간 %를 읽었으면(본체가 hCover를 주지 않는다 — Max에서 Ultra로 올린 뒤 끊긴 주 포함, GPT 검수 GA2 · 카본 A1)
+  // 읽은 만큼은 Max에 들어가야 하고, 다 보지는 못했으니 같은 말을 붙인다.
+  t=size([big],{big:{weeks4:four([30,39,25,12],{hCover:false,hPeak:18})}});
+  assert.deepEqual([t.hPeak,t.hScaled,t.h5New],[18,72,true]);
+  // 한 주라도 기준에 닿음(Ultra 40% · Max 16% — 팁 글이 「40%도 쓰지 않았습니다」라 경계값도 뺀다, GPT 검수 GA3) ·
+  // 읽은 5시간 %가 낮춘 요금제에 안 들어감(Ultra 25% · Max 20% 이상) · 틈 · 다시 로그인 ·
+  // 5시간 한도가 있는 Max의 5시간 기록 미달이나 없음(Ultra였던 주가 끼어 hCover가 아닌 때 포함) → 없음.
+  for(const [r,w4] of [[big,four([12,40,9,11])],[big,four([12,15,9,11],{hPeak:25})],[big,four([12,15,9,11],{hCover:false,hPeak:25})],[big,four([12,15,9,11],{known:false})],[{...big,state:'needs-login'},four([12,15,9,11])],
+    [five,four([10,16,14,8])],[five,four([10,12,14,8],{hPeak:20})],[five,four([10,12,14,8],{hCover:false})],[five,four([10,12,14,8],{hCover:false,hPeak:null})]])
     assert.equal(size([r],{[r.id]:{weeks4:w4}}),null);
   assert.equal(sizeTip(snap([gpt('g',{weekly:{usedPercent:5,resetsAt:NOW+D}})],{}),serviceGroups([gpt('g',{weekly:{usedPercent:5,resetsAt:NOW+D}})],NOW)[0],NOW),null);
 });
