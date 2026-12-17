@@ -9,14 +9,20 @@ import {
   hasConditionalScholarship, hasNextPublishedSchedule
 } from './core.mjs?v=11';
 import {
-  LANGS, LANG_NAMES, HTML_LANG, CURRENCIES, t, pickData, dataLang, formatWon, formatWonShort, formatGap, regionName
+  LANGS, LANG_NAMES, HTML_LANG, CURRENCIES, t, pickData, dataLang, formatWon, formatWonShort, formatGap, regionName, hashLang
 } from './i18n.mjs?v=11';
 import { buildShareCardModel, saveShareCard } from './share-card.mjs?v=11';
 
 const root = document.getElementById('app');
 const store = createStore(() => window.sessionStorage);
 let state = store.load() || { ...DEFAULT_STATE };
-if (!state.lang) state = { ...state, lang: detectLang(navigator) };
+// 몽골어 유학 쪽(/study-abroad/mn/)의 단추는 #mn으로 들어온다. 주소의 언어가 저장된 언어와 기기 언어보다 먼저다.
+// 읽은 뒤에는 저장하고 주소에서 지운다(그 뒤 손님이 언어를 바꾸면 새로 고쳐도 바꾼 언어로 남는다).
+const urlLang = hashLang(location.hash);
+if (urlLang) {
+  state = store.save({ ...state, lang: urlLang });
+  try { history.replaceState(history.state, '', location.pathname + location.search); } catch { /* 주소를 못 고쳐도 화면은 그대로 */ }
+} else if (!state.lang) state = { ...state, lang: detectLang(navigator) };
 let fundsError = false;
 let needFirst = false;
 let pendingOpen = false;
@@ -714,6 +720,8 @@ function listContent(r) {
     if (!shown.length) kids.push(el('p', { class: 'empty', text: L('groupEmpty') }));
     else kids.push(el('ul', { class: 'pgs is-n' + Math.min(shown.length, 3), 'data-group': key }, shown.map((item) => programCard(item, r))));
   }
+  // 몽골어 화면에만: 대학별 비용을 몽골어로 읽는 쪽으로 가는 글 링크 하나(장 261214-MARKETING-path-mn-search-pages).
+  if (state.lang === 'mn') kids.push(el('p', { class: 'mn-pages' }, el('a', { href: '/study-abroad/mn/', hreflang: 'mn', 'data-mn-pages': '', text: L('mnPagesLink') + '\u00a0→' })));
   return clean(kids);
 }
 

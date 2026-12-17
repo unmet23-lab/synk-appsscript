@@ -5,6 +5,9 @@ export const LANGS = Object.freeze(['ko', 'en', 'mn']);
 export const LANG_NAMES = Object.freeze({ ko: '한국어', en: 'English', mn: 'Монгол' });
 export const HTML_LANG = Object.freeze({ ko: 'ko', en: 'en', mn: 'mn' });
 
+/** 주소 끝의 언어 표시(#mn 등). 저장된 언어와 기기 언어보다 먼저 쓴다. 모르는 값이면 null */
+export const hashLang = (hash) => { const m = /^#([a-z]{2})$/.exec(String(hash || '').toLowerCase()); return m && LANGS.includes(m[1]) ? m[1] : null; };
+
 /** 대학 자료 원문 쌍({ko, en})에서 고른다. 몽골어 화면은 공식 영어 원문이다. */
 export const pickData = (pair, lang) => (pair ? (lang === 'ko' ? pair.ko : pair.en) : '');
 /** 대학 자료가 지금 화면 언어와 다른 말로 보이는지(몽골어 화면). */
@@ -113,6 +116,7 @@ export const STRINGS = Object.freeze({
     groupFit: '한국어와 재정 기준이 맞는 과정',
     groupReview: '보완·확인이 필요한 과정',
     groupEmpty: '해당하는 과정이 없습니다.',
+    mnPagesLink: '대학별 비용을 몽골어로 읽기',
     openOnly: '접수 중인 과정만 보기',
     hiddenClosed: '접수 중이 아닌 과정 {n}개를 숨겼습니다({parts}).',
     hiddenPartClosed: '마감 {n}개',
@@ -284,6 +288,7 @@ export const STRINGS = Object.freeze({
     groupFit: 'Matches your Korean level and visa funds',
     groupReview: 'Needs preparation or checking',
     groupEmpty: 'No programs here.',
+    mnPagesLink: 'Read each university’s costs in Mongolian',
     openOnly: 'Only programs taking applications',
     hiddenClosed: 'Programs not taking applications hidden: {n} ({parts}).',
     hiddenPartClosed: '{n} closed',
@@ -455,6 +460,7 @@ export const STRINGS = Object.freeze({
     groupFit: 'Солонгос хэл ба санхүүгийн шаардлагад тохирох хөтөлбөр',
     groupReview: 'Нэмэлт бэлтгэл эсвэл нягтлах хэрэгтэй хөтөлбөр',
     groupEmpty: 'Энд хамаарах хөтөлбөр алга.',
+    mnPagesLink: 'Их сургууль бүрийн зардлыг монголоор унших',
     openOnly: 'Зөвхөн бүртгэл авч буй хөтөлбөр',
     hiddenClosed: 'Бүртгэл авахгүй байгаа {n} хөтөлбөрийг нуулаа ({parts}).',
     hiddenPartClosed: 'хаагдсан {n}',

@@ -1130,3 +1130,39 @@ test('[S2] 화면 원천: ?v=11 통일, canonical · JSON-LD, 카드 단추는 �
   assert.match(css, /\.parts\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /@media \(max-width:359px\)\{\.parts\{grid-template-columns:minmax\(0,1fr\)\}\}/);
 });
+
+// ── 몽골어 유학 쪽에서 들어오기(장 261214-MARKETING-path-mn-search-pages) ──
+
+test('주소 끝의 #mn이 저장된 언어와 기기 언어보다 먼저다', () => {
+  const { hashLang } = i18n;
+  assert.equal(hashLang('#mn'), 'mn');
+  assert.equal(hashLang('#MN'), 'mn');
+  assert.equal(hashLang('#en'), 'en');
+  for (const h of ['', '#', '#vi', '#mn-x', '#result', 'mn', null, undefined]) assert.equal(hashLang(h), null, String(h));
+  // 저장된 언어가 영어인 기기: 앱의 시작 순서(load → #언어 → 저장)를 그대로 돌린다
+  const box = new Map();
+  const storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, String(v)), removeItem: (k) => box.delete(k) };
+  const store = createStore(() => storage);
+  store.save({ ...core.DEFAULT_STATE, lang: 'en' });
+  let state = store.load();
+  assert.equal(state.lang, 'en');
+  const urlLang = hashLang('#mn');
+  if (urlLang) state = store.save({ ...state, lang: urlLang });
+  assert.equal(state.lang, 'mn');
+  assert.equal(store.load().lang, 'mn', '새로 고쳐도 몽골어');
+  // app.js가 같은 순서로 쓰는지: #언어를 detectLang보다 먼저 읽고, 읽으면 저장하고 주소에서 지운다
+  const app = readText('app.js');
+  const head = app.slice(0, app.indexOf('let fundsError'));
+  assert.match(head, /const urlLang = hashLang\(location\.hash\);\nif \(urlLang\) \{\n  state = store\.save\(\{ \.\.\.state, lang: urlLang \}\);\n  try \{ history\.replaceState\(history\.state, '', location\.pathname \+ location\.search\); \}/);
+  assert.match(head, /\} else if \(!state\.lang\) state = \{ \.\.\.state, lang: detectLang\(navigator\) \};/);
+  assert.ok(head.indexOf('hashLang(location.hash)') < head.indexOf('detectLang(navigator)'));
+});
+
+test('몽골어 화면 결과 아래에만 대학별 몽골어 쪽으로 가는 글 링크 하나가 있다', () => {
+  assert.equal(t('mn', 'mnPagesLink'), 'Их сургууль бүрийн зардлыг монголоор унших');
+  const app = readText('app.js');
+  const body = app.slice(app.indexOf('function listContent'), app.indexOf('\n}\n', app.indexOf('function listContent')));
+  assert.match(body, /if \(state\.lang === 'mn'\) kids\.push\(el\('p', \{ class: 'mn-pages' \}, el\('a', \{ href: '\/study-abroad\/mn\/', hreflang: 'mn'/);
+  assert.equal(app.split('/study-abroad/mn/').length - 1, 2, '주석 한 번과 링크 한 번');
+  assert.match(readText('style.css'), /\.mn-pages a\{/);
+});

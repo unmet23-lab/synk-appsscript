@@ -278,6 +278,9 @@ details.mine[open]>summary .mine-edit svg{transform:rotate(180deg)}
 .sec.is-fit b{color:var(--ok)}
 .sec.is-review b{color:var(--warn)}
 .empty{margin:0 4px;font:500 13.5px/1.5 var(--kr);color:var(--gray)}
+.mn-pages{margin:28px 4px 0;padding-top:16px;border-top:1px solid var(--line)}
+.mn-pages a{font:700 15px/1.45 var(--kr);color:var(--ink);transition:opacity .15s}
+.mn-pages a:hover{opacity:.68}
 .pgs{display:grid;gap:24px;margin:0;padding:0;list-style:none;align-items:start}
 
 /* 편집형 명세표 카드: 1.5px~2px 흑색 상단 룰 */
