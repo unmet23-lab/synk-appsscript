@@ -43,6 +43,8 @@ sudo systemctl status synk-company.service synk-company-health.timer synk-compan
 - 상태 검사와 백업은 같은 `flock`으로 겹치지 않게 한다. **백업만 `flock --wait 120`으로 잠금을 최대 120초 기다린다.** 그 안에 잠금을 얻으면 스냅샷·archive·업로드를 진행한다. 시간 초과나 잠금 실패는 기존 경보 사건 `BACKUP_FAILED`를 남기고 exit 1로 끝나며, 스냅샷·archive·업로드를 시작하지 않는다. 성공으로 건너뛰거나 자동 재시도하지 않는다. 상태 검사와 스택 기동은 기존 nonblocking 계약을 유지하고, 다른 작업이 잠금을 잡았으면 `OPERATION_ALREADY_RUNNING`과 exit 0으로 건너뛴다. 외부 uptime 감시는 별도로 계속해야 한다. 백업 작업의 최대 실행 시간은 잠금 대기를 포함해 45분이다.
 - stdout/stderr는 journald에 고정 사건명만 남긴다. 배포 스크립트의 **모든 `fail` 사건과 `HEALTH_FAILED`·`RECOVERY_RESTART`·`RECOVERY_RESTART_FAILED`·`RESTART_LIMIT_REACHED`**를 수집·경보한다. 권한·마운트·설정·archive 생성 실패도 빠뜨리지 않는다. `HEALTH_READY`, `STACK_STARTED`, `STACK_STOPPED`, `OFFSITE_BACKUP_COMPLETE`, `BACKUP_FRESH`, `OPERATION_ALREADY_RUNNING`은 실패 경보에서 제외한다. 스크립트가 시작되지 않는 경우도 잡기 위해 PID 1의 systemd가 회사의 7개 service/timer에 남긴 공식 실패 MESSAGE_ID(`be02cf6855d2428ba40df7e9d022f03d`, `d9b373ed55a64feb8242e02dbe79a49c`)만 별도 수집·경보한다. 일반 stderr·임의 오류 본문은 수집하지 않는다. `synk-company-backup-watch.timer`는 회사 서비스의 `Wants`로 함께 기동되고 수동 중지 때 함께 멈춘다. 외부 HTTPS 가용성·TLS 만료·VM 디스크 부족과 호스트 감시 자체 중단은 클라우드 모니터링에서 별도로 확인해야 한다. 이 파일들은 알림 채널을 만들거나 메시지를 전송하지 않는다.
 
+옛 배포본 폴더 정리(2026-12-17): 주 노드의 `synk-company-disk-gc.timer`가 매일 04:20 KST에 `/opt/synk/releases`에서 최신 20개와 지금 판, 쓰는 곳이 있는 판만 남기고 지운다. 배포, 백업, 복구가 도는 동안에는 기다리고, 파일 권한은 바꾸지 않는다. 규칙, 설치, 멈추는 법은 [disk-gc/README](disk-gc/README.md)에 있다.
+
 로컬 백업 자동 삭제·GCS 보관 기간·삭제 정책은 이 스크립트가 설정하지 않는다. 디스크 용량 감시와 보관 정책의 실제 적용 상태는 [CLOUD-OPERATIONS](../CLOUD-OPERATIONS.md)의 운영 기록에서 확인한다. GCS 비공개/IAM·암호화·저장 후 복구 가능성도 업로드 명령 자체로 증명되지 않는다.
 
 ## 호스트 로그와 설정 파일 권한

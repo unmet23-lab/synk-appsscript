@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily SYNK old release folder cleanup at 04:20 Korea time
+
+[Timer]
+OnCalendar=*-*-* 04:20:00 Asia/Seoul
+AccuracySec=1min
+Unit=synk-company-disk-gc.service
+
+[Install]
+WantedBy=timers.target

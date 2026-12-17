@@ -1,0 +1,13 @@
+[Unit]
+Description=SYNK company node old release folder cleanup (keeps the newest 20)
+ConditionPathIsDirectory=/opt/synk/releases
+
+[Service]
+Type=oneshot
+UMask=0077
+StateDirectory=synk-company-disk-gc
+StateDirectoryMode=0700
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/usr/bin/python3 -I -B /opt/synk/disk-gc/@SHA256@/disk-gc.py --keep 20
+TimeoutStartSec=4h
