@@ -32,7 +32,7 @@ const require = createRequire(import.meta.url);
 const spooler = require('./lib/원장스풀러.js');
 const { deterministicUuid, postRewardFeatures, delayedRewardVerdict } = require('./lib/고유학습포집.js');
 export { delayedRewardVerdict };
-const { runNativeCommand, nativeResult } = require('./lib/cortex-native-bridge.cjs');
+const nativeBridge = require('./lib/cortex-native-bridge.cjs');
 
 export const ALLOWED_RPCS = new Set([
   'ingest_anon_decision_trace', 'ingest_anon_micro_signal', 'ingest_anon_human_diff',
@@ -596,8 +596,17 @@ export function dryRun({ spoolDir, env = process.env }) {
   return summary;
 }
 
+// 단건 RPC가 끝날 시간은 보장하되 전체 드레인은 최대 10분까지만 기다린다.
+export function resolveNativeDrainTimeoutMs(budget = TIMEOUT_MS, env = {}, drainTimeoutMs) {
+  const minimum = Math.max(60_000, budget * 2 + 5_000);
+  const raw = drainTimeoutMs ?? env.SYNK_LEDGER_DRAIN_TIMEOUT_MS;
+  const requested = typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN;
+  const timeout = Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : 300_000;
+  return Math.min(600_000, Math.max(minimum, timeout));
+}
+
 /** 실제 드레인 — 스풀러의 잠금 · 처분 · 삭제를 그대로 쓴다 */
-export async function drain({ spoolDir, url, key, fetchImpl, allowLocalhost = false, nowMs, timeoutMs,
+export async function drain({ spoolDir, url, key, fetchImpl, allowLocalhost = false, nowMs, timeoutMs, drainTimeoutMs,
   monotonicClock, env = process.env, allowedRefs } = {}) {
   if (switchOff(env) || switchOff()) return { ok: true, skipped: true, reason: 'switch_off' };
   if (spoolDir) {
@@ -614,9 +623,10 @@ export async function drain({ spoolDir, url, key, fetchImpl, allowLocalhost = fa
   // Injected JS transports and clocks must never be replaced by real HTTP.
   if ((fetchImpl && fetchImpl !== globalThis.fetch) || monotonicClock || needsPostFeatureTransport(root)) return jsFallback();
   const budget = Math.max(0, Math.floor(Number(timeoutMs ?? TIMEOUT_MS) || 0));
-  return nativeResult(await runNativeCommand({
+  const nativeTimeoutMs = resolveNativeDrainTimeoutMs(budget, env, drainTimeoutMs);
+  return nativeBridge.nativeResult(await nativeBridge.runNativeCommand({
     cmd: 'ledger-drain', workspaceRoot: root, env: { ...process.env, ...env }, jsFallback,
-    timeoutMs: Math.max(60_000, budget * 2 + 5000),
+    timeoutMs: nativeTimeoutMs,
     payload: { url, key, nowMs: at, timeoutMs: budget, allowLocalhost: allowLocalhost === true,
       allowedRefs: Array.from(refs ?? DEFAULT_ALLOWED_SUPABASE_REFS) },
   }));

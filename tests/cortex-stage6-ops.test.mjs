@@ -5,6 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { sha256Hex } from '../tools/lib/cortex-common.mjs';
+import nativeBridge from '../tools/lib/cortex-native-bridge.cjs';
+import { drain, resolveNativeDrainTimeoutMs } from '../tools/원장드레인.mjs';
+import { ledgerDrain, 원장드레인도구 } from '../tools/자동화서버/jobs/ledger-drain.mjs';
 import bridge from '../tools/lib/판단모델연결.js';
 import guard from '../tools/lib/검수고유진단.js';
 import engines from '../tools/lib/고유엔진점검.js';
@@ -27,6 +30,93 @@ function write(file, data) {
   fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data));
   return file;
 }
+
+test('원장드레인은 전체 실행 시한을 단건 RPC 15초와 분리하고 잘못된 설정에는 기본값을 쓴다', async t => {
+  const env = { SYNK_LEDGER_DRAIN_TIMEOUT_MS: '420000' };
+  assert.equal(resolveNativeDrainTimeoutMs(15_000, {}), 300_000);
+  assert.equal(resolveNativeDrainTimeoutMs(15_000, env), 420_000);
+  assert.equal(resolveNativeDrainTimeoutMs(15_000, env, 360_000), 360_000);
+  assert.equal(resolveNativeDrainTimeoutMs(15_000, env, 1), 60_000);
+  assert.equal(resolveNativeDrainTimeoutMs(15_000, env, 900_000), 600_000);
+  assert.equal(resolveNativeDrainTimeoutMs(180_000, {}), 365_000);
+  for (const value of ['bad', '90000ms', '', '0', '-1', 'Infinity', NaN]) {
+    assert.equal(resolveNativeDrainTimeoutMs(15_000, { SYNK_LEDGER_DRAIN_TIMEOUT_MS: value }), 300_000);
+    assert.equal(resolveNativeDrainTimeoutMs(15_000, env, value), 300_000);
+  }
+
+  const calls = [];
+  t.mock.method(nativeBridge, 'runNativeCommand', async ({ cmd, timeoutMs, payload }) => {
+    calls.push([cmd, timeoutMs, payload.timeoutMs]);
+    return { result: { ok: true }, meta: { engine: 'rust' } };
+  });
+  const options = { spoolDir: temp(t), url: 'https://example.supabase.co', allowedRefs: ['example'], key: 'dummy' };
+  await drain({ ...options, env: {} });
+  await drain({ ...options, env });
+  await drain({ ...options, env, drainTimeoutMs: 360_000, timeoutMs: 250 });
+  assert.deepEqual(calls, [
+    ['ledger-drain', 300_000, 15_000], ['ledger-drain', 420_000, 15_000], ['ledger-drain', 360_000, 250],
+  ]);
+});
+
+function drainJob(t, run) {
+  const data = temp(t);
+  write(path.join(data, 'ledger-spool', 'seg-1-1.jsonl'), '{}\n');
+  return {
+    p: { data }, node: process.execPath, drainTool: 원장드레인도구, childEnv: env => env, log() {}, run,
+    env: { SYNK_SUPABASE_URL: 'https://example.supabase.co', SYNK_SUPABASE_SERVICE_ROLE_KEY: 'dummy' },
+  };
+}
+
+test('ledgerDrain은 한 스풀에서 잠금이 두 번 겹쳐도 남은 시한을 넘기고 세 시도의 전송 건수를 합친다', async t => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const calls = [];
+  const replies = [
+    { code: 1, out: '{"reason":"SPOOL_BUSY","sent":25}' },
+    { code: 1, out: '{"reason":"SPOOL_BUSY","drained":43}' },
+    { code: 0, out: '{"sent":7}' },
+  ];
+  const c = drainJob(t, async (_, args, { env, timeoutMs }) => {
+    assert.deepEqual(args, [원장드레인도구, '--스풀', path.join(c.p.data, 'ledger-spool'), '--json']);
+    calls.push([timeoutMs, env.SYNK_LEDGER_DRAIN_TIMEOUT_MS]);
+    now += [100_000, 320_000, 1_000][calls.length - 1];
+    return replies.shift();
+  });
+  c.busyRetryDelays = [0, 0, 0];
+  const result = await ledgerDrain(c);
+  assert.deepEqual(calls, [[480_000, '420000'], [380_000, '350000'], [60_000, '55000']]);
+  assert.deepEqual([result.status, result.code, result.detail.drained], ['ok', null, 75]);
+});
+
+test('ledgerDrain은 일반 실패와 시간 초과를 재시도하지 않고 잠금 재시도 소진이나 시한 부족도 실패로 남긴다', async t => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const delays = [];
+  let calls = 0;
+  const busy = { code: 1, out: '{"reason":"SPOOL_BUSY","sent":2}' };
+  let reply = { code: 1, out: '{"reason":"NETWORK"}' };
+  const c = drainJob(t, async () => { calls++; return reply; });
+  c.sleep = async ms => { delays.push(ms); };
+  const check = async (code, attempts, drained) => {
+    calls = 0;
+    const result = await ledgerDrain(c);
+    assert.deepEqual([result.status, result.code, calls, result.detail.drained], ['failed', code, attempts, drained]);
+  };
+  await check('EXIT_1', 1, null);
+  reply = { ...busy, timedOut: true };
+  await check('TIMEOUT', 1, 2);
+  reply = busy;
+  c.deadline = Date.now() + 18_000;
+  await check('EXIT_1', 1, 2);
+  delete c.deadline;
+  await check('EXIT_1', 4, 8);
+  assert.deepEqual(delays, [3_000, 8_000, 15_000]);
+  // 대기를 시작할 때 여유가 있어도 실제로 깨어났을 때 15초만 남았다면 다시 실행하지 않는다.
+  c.deadline = now + 20_000;
+  c.sleep = async () => { now += 5_000; };
+  await check('EXIT_1', 1, 2);
+  assert.equal(now, c.deadline - 15_000);
+});
 
 const p1 = 'guard.review.p1_resolved', p0 = 'guard.review.p0_resolved';
 const choices = ['resolved', 'unresolved'];
