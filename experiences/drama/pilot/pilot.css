@@ -83,8 +83,9 @@ body.is-recording .stage::before { content: ''; position: absolute; inset: 0; z-
 .subs .ko { margin: 0; font-weight: 720; font-size: clamp(19px, 5.6vw, 22px); line-height: 1.36; letter-spacing: -.03em; text-wrap: balance; }
 .subs .ko .w { display: inline-block; }
 .subs .mean { margin: 0; font-size: 12.5px; line-height: 1.45; color: rgba(255,255,255,.74); text-wrap: balance; }
-/* 좁은 화면: 위 띠가 넘치지 않게 회차 알약을 빼고, 얼굴이 띠에 닿지 않게 영상을 조금 내린다 */
-@media (max-width: 340px) { #epTag { display: none; } .layer { object-position: 50% 4%; } .loop { object-position: 50% 22%; } }
+/* 좁은 화면: 얼굴이 띠에 닿지 않게 영상을 조금 내린다. 회차 표는 12-17부터 내 말 글로 보기 단추가 아랫줄로 내려가 320에서도 들어가므로 숨기지 않고,
+   글꼴이 넓게 그려져 언어 단추에 닿을 때는 장면 이름만 줄임표로 줄인다(위아래 여백은 그림자가 잘리지 않게) */
+@media (max-width: 340px) { .ep span { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 8px 0; margin: -8px 0; } .layer { object-position: 50% 4%; } .loop { object-position: 50% 22%; } }
 
 .app.crowded .subs, .app.crowded .slate, .app.slate-tight .slate { visibility: hidden; }
 /* 회차 표지 · 장면 끝 */
