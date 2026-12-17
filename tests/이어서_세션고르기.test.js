@@ -407,7 +407,7 @@ test('나누기: 도구 응답만 기다리던 세션은 유호님 차례가 아
     assert.equal(칸(r, 방금도구.sessionId), '방금끝남');
     if (전부) {
       assert.equal(칸(r, 멈춘도구.sessionId), '보냄');
-      assert.equal(칸(r, 오래도구.sessionId), '보냄');
+      assert.equal(칸(r, 오래도구.sessionId), '옮김', '하루 넘게 쉰 세션은 --전부여도 깨우지 않고 새 세션으로 옮긴다(12-16)');
     } else {
       assert.equal(칸(r, 멈춘도구.sessionId), '직접멈춤', '사람이 멈춘 세션은 지금처럼 건드리지 않는다');
       assert.equal(칸(r, 오래도구.sessionId), '오래쉼');
@@ -602,7 +602,7 @@ test('나누기: 완료로 끝났어도 애매하면 오래 쉰 세션은 오래
   const 끝들 = new Map([[오래.sessionId, { 종류: '끝남', 시각: 지금 - 9 * 일 }]]);
   const 보고들 = new Map([[오래.sessionId, 보고판(오래, '올렸습니다. CI 미확인.')]]);
   assert.equal(칸(판([오래], 끝들, { 보고들 }), 오래.sessionId), '오래쉼');
-  assert.equal(칸(판([오래], 끝들, { 보고들, 전부: true }), 오래.sessionId), '보냄');
+  assert.equal(칸(판([오래], 끝들, { 보고들, 전부: true }), 오래.sessionId), '옮김', '--전부면 깨울 대상이지만 하루 넘게 쉬어 새 세션으로 옮긴다(12-16)');
   보고들.set(오래.sessionId, 보고판(오래, 깨끗한보고));
   assert.equal(칸(판([오래], 끝들, { 보고들 }), 오래.sessionId), '보관', '깨끗하면 오래 쉬었어도 보관한다');
 });
@@ -1804,4 +1804,268 @@ test('네이티브 원문 읽기: require와 off의 실행 결과가 같고, 못
   const 못씀 = { LOCALAPPDATA: 없는곳, SYNK_CORTEX_BIN_DIR: 없는곳 };
   assert.deepEqual(돌림(일반, { ...못씀, SYNK_CORTEX_NATIVE: 'auto' }), 끔, 'auto는 바로 JS로 읽는다');
   assert.throws(() => 돌림(일반, { ...못씀, SYNK_CORTEX_NATIVE: 'require' }), /CORTEX_NATIVE_REQUIRED_UNAVAILABLE/);
+});
+
+/* ── 옮기기(12-16) — 하루 넘게 쉰 세션은 인계문으로 새 세션을 띄우고 옛 세션은 보관한다 ─────────────── */
+
+const 하루넘게 = (덧 = {}) => 기록({ lastActivityAt: 지금 - 2 * 일, createdAt: 지금 - 3 * 일, ...덧 });
+const 끝남 = (시각 = 지금 - 2 * 일) => ({ 종류: '끝남', 시각 });
+
+test('옮기기: 하루 넘게 쉰 세션은 보낼 세션이든 직접 칠 세션이든 옮김 칸에 두고, 하루가 안 됐으면 지금처럼 깨운다', () => {
+  const 쉬는 = 하루넘게({ title: '쉬는 세션' });
+  const 한도 = 하루넘게({ title: '한도', error: "You've hit your session limit", errorAt: 지금 - 2 * 일, lastTurnCutShort: true });
+  const 최상위우회 = 하루넘게({ title: '최상위 우회', permissionMode: 'bypassPermissions' });
+  const 어제밤 = 기록({ title: '23시간 쉼', lastActivityAt: 지금 - 23 * 60 * 분 });
+  const 끝들 = new Map([
+    [쉬는.sessionId, 끝남()],
+    [한도.sessionId, { 종류: '한도', 시각: 지금 - 2 * 일 }],
+    [최상위우회.sessionId, 끝남()],
+    [어제밤.sessionId, 끝남(지금 - 23 * 60 * 분)],
+  ]);
+  const r = 판([쉬는, 한도, 최상위우회, 어제밤], 끝들, { 내모드: 'auto' });
+  assert.deepEqual(new Set(r.옮김.map((s) => s.제목)), new Set(['쉬는 세션', '한도', '최상위 우회']));
+  assert.equal(r.옮김.find((s) => s.제목 === '한도').이유, '사용량 한도로 끊김');
+  assert.equal(r.옮김.find((s) => s.제목 === '쉬는 세션').쉰, '2일');
+  assert.equal(r.옮김.find((s) => s.제목 === '최상위 우회').원래칸, '직접입력', '옮기기는 다른 세션 글을 받지 않아도 된다');
+  assert.equal(r.옮김[0].제목, '한도', '끊긴 세션이 앞이다');
+  assert.equal(칸(r, 어제밤.sessionId), '보냄');
+  assert.equal(r.보냄[0].안옮김, undefined);
+});
+
+test('옮기기: 고정·자동 보관 제외·곁 세션·부모·원문 없음·더러운 워크트리·바로 보관 꺼짐은 옮기지 않고 까닭을 붙인다', () => {
+  const 끊김 = { error: "You've hit your session limit", errorAt: 지금 - 2 * 일, lastTurnCutShort: true };
+  const 고정 = 하루넘게({ title: '고정', isStarred: true, ...끊김 });
+  const 제외 = 하루넘게({ title: '제외', autoArchiveExempt: true });
+  const 부모 = 하루넘게({ title: '부모', ...끊김 });
+  const 자식 = 하루넘게({ title: '자식', spawnedFrom: JSON.stringify({ sessionId: 부모.sessionId }), ...끊김 });
+  const 원문없음 = 하루넘게({ title: '원문 없음' });
+  const 워크 = 하루넘게({ title: '워크트리', cwd: 'C:\\work\\repo\\.claude\\worktrees\\abc', worktreePath: 'C:\\work\\repo\\.claude\\worktrees\\abc' });
+  const 깨끗워크 = 하루넘게({ title: '깨끗한 워크트리', cwd: 'C:\\work\\repo\\.claude\\worktrees\\def', worktreePath: 'C:\\work\\repo\\.claude\\worktrees\\def' });
+  const 끝들 = new Map();
+  for (const s of [고정, 부모, 자식]) 끝들.set(s.sessionId, { 종류: '한도', 시각: 지금 - 2 * 일 });
+  for (const s of [제외, 워크, 깨끗워크]) 끝들.set(s.sessionId, 끝남());
+  const 본것 = [];
+  const 워크트리상태 = (r, 덧) => {
+    본것.push(덧);
+    return r === 워크 ? { 깨끗: false, 까닭: '무시된 산출물 3' } : { 깨끗: true };
+  };
+  const r = 판([고정, 제외, 부모, 자식, 원문없음, 워크, 깨끗워크], 끝들, { 워크트리상태 });
+  const 안 = (s) => (r.보냄.find((x) => x.id === s.sessionId) || {}).안옮김;
+  assert.equal(안(고정), '사이드바 고정');
+  assert.equal(안(제외), '앱 자동 보관 제외 표시');
+  assert.equal(안(부모), '곁 세션이 남아 있음', '옛 세션을 보관하면 쉬는 곁 세션까지 같이 보관된다');
+  assert.equal(안(자식), '띄운 세션이 남아 있음', '부모가 결과를 기다린다');
+  assert.equal(안(원문없음), '대화 원문을 읽지 못함');
+  assert.equal(안(워크), '워크트리 무시된 산출물 3');
+  assert.deepEqual(r.옮김.map((s) => s.제목), ['깨끗한 워크트리']);
+  assert.ok(본것.every((덧) => 덧 && 덧.무시도 === true), '옮길 때는 무시된 산출물까지 본다');
+
+  const 꺼짐 = 판([깨끗워크], 끝들, { 워크트리상태, 바로보관: false, 바로보관막힘: '기록 1개를 읽지 못해' });
+  assert.equal(꺼짐.보냄[0].안옮김, '기록 1개를 읽지 못해', '곁 세션 관계를 믿을 수 없으면 옮기지 않는다');
+});
+
+test('옮기기: 하루 넘게 쉰 예약 실행은 뒤 회차가 있으면 인계문 없이 보관하고, 없으면 옮긴다', () => {
+  const 앞회차 = 하루넘게({ title: '예약 앞 회차', scheduledTaskId: 'tip', createdAt: 지금 - 3 * 일 });
+  const 뒤회차 = 기록({ title: '예약 뒤 회차', scheduledTaskId: 'tip', createdAt: 지금 - 2 * 분, lastActivityAt: 지금 - 1 * 분 });
+  const 홀로 = 하루넘게({ title: '홀로 예약', scheduledTaskId: 'solo' });
+  const 끝들 = new Map([
+    [앞회차.sessionId, 끝남()],
+    [뒤회차.sessionId, 끝남(지금 - 분)],
+    [홀로.sessionId, 끝남()],
+  ]);
+  const r = 판([앞회차, 뒤회차, 홀로], 끝들);
+  assert.match(r.보관.find((s) => s.id === 앞회차.sessionId).이유, /하루 넘게 쉰 예약 실행.*뒤 회차가 이어받음/);
+  assert.deepEqual(r.옮김.map((s) => s.제목), ['홀로 예약']);
+});
+
+test('옮기기: 자동 회차는 하루 넘게 쉰 세션을 깨우지 않고 그대로(옮길 표시) 둔다', () => {
+  const 한도 = 하루넘게({ title: '한도', error: "You've hit your session limit", errorAt: 지금 - 2 * 일, lastTurnCutShort: true });
+  const r = 판([한도], new Map([[한도.sessionId, { 종류: '한도', 시각: 지금 - 2 * 일 }]]), { 자동: true, 한도들: new Map(), 로그인들: [], 자동상태: { 보냄: {}, 알림: {} } });
+  assert.equal(r.보냄.length, 0);
+  assert.equal(r.옮김.length, 0);
+  assert.equal(r.그대로[0].옮길, true);
+  assert.match(r.그대로[0].이유, /하루 넘게 쉬어 \/이어서를 치면 새 세션으로 옮김/);
+});
+
+test('옮기기: 옮긴 기록이 있는 옛 세션은 새 세션을 또 띄우지 않고 보관만 다시 하며, 그 뒤 옛 세션에서 일했으면 기록을 잊는다', () => {
+  const 옛 = 하루넘게({ title: '옛 세션', error: "You've hit your session limit", errorAt: 지금 - 2 * 일, lastTurnCutShort: true });
+  const 끝들 = new Map([[옛.sessionId, { 종류: '한도', 시각: 지금 - 2 * 일 }]]);
+  const 옮김기록 = { [옛.sessionId]: { 활동: 옛.lastActivityAt, 때: 지금 - 분, 새: 'local_new' } };
+  const r = 판([옛], 끝들, { 옮김기록 });
+  assert.deepEqual(r.보관.map((s) => [s.이유, s.옮긴곳]), [['새 세션으로 옮긴 옛 세션', 'local_new']]);
+  const 자동 = 판([옛], 끝들, { 옮김기록, 자동: true, 한도들: new Map(), 로그인들: [], 자동상태: { 보냄: {}, 알림: {} } });
+  assert.equal(칸(자동, 옛.sessionId), '그대로', '자동 회차도 옮긴 옛 세션을 깨우지 않는다');
+  const 띄우기전 = 판([옛], 끝들, { 옮김기록: { [옛.sessionId]: { 활동: 옛.lastActivityAt, 때: 지금 - 분 } } });
+  assert.equal(칸(띄우기전, 옛.sessionId), '옮김', '새 세션 id가 없으면(띄우지 못함) 다시 옮긴다');
+  const 다시씀 = { ...옛, lastActivityAt: 옛.lastActivityAt + 60 * 분 };
+  assert.equal(칸(판([다시씀], 끝들, { 옮김기록 }), 옛.sessionId), '옮김', '옮긴 뒤 옛 세션에서 다시 일했으면 기록을 잊는다');
+});
+
+function 압축원문(파일) {
+  const 때 = (n) => new Date(지금 - 2 * 일 - (100 - n) * 분).toISOString();
+  const 줄들 = [
+    { type: 'user', uuid: 'u1', timestamp: 때(1), origin: { kind: 'human' }, message: { role: 'user', content: '처음 요청: 홈페이지를 고쳐 줘' } },
+    { type: 'assistant', uuid: 'u2', timestamp: 때(2), message: { role: 'assistant', content: [{ type: 'text', text: '압축 전 답(빠져야 함)' }] } },
+    { type: 'assistant', uuid: 'u3', timestamp: 때(3), message: { role: 'assistant', content: [{ type: 'text', text: '남긴 답(들어가야 함)' }] } },
+    { type: 'system', subtype: 'compact_boundary', timestamp: 때(4), compactMetadata: { preservedMessages: { uuids: ['u3'] } } },
+    {
+      type: 'user',
+      uuid: 'u5',
+      isCompactSummary: true,
+      timestamp: 때(5),
+      message: {
+        role: 'user',
+        content:
+          'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n<system-reminder>\n<tools-used-before-summary>Bash</tools-used-before-summary>\n</system-reminder>\nSummary:\n## 1. What the user asked for\n요약 본문\n\n' +
+          'If you need specific details from before compaction (like exact code snippets), read the full transcript at: C:/x/a.jsonl\n\n' +
+          "Of the tools listed above, you can't call these directly unless your tool list has them: WebFetch.\n\n" +
+          'Continue the conversation from where it left off without asking the user any further questions. Resume directly.\n\n' +
+          'The messages after this summary are the most recent messages from before compaction, kept verbatim.',
+      },
+    },
+    { type: 'user', uuid: 'u6', timestamp: 때(6), origin: { kind: 'human' }, message: { role: 'user', content: '요약 뒤 말씀: 공개는 하지 마\n<system-reminder>앱이 붙인 글</system-reminder>' } },
+    { type: 'assistant', uuid: 'u7', timestamp: 때(7), message: { role: 'assistant', content: [{ type: 'thinking', thinking: '생각 글(빠져야 함)' }, { type: 'tool_use', id: 't1', name: 'Edit', input: { file_path: 'C:/x/a.js' } }] } },
+    { type: 'assistant', uuid: 'u8', timestamp: 때(8), message: { role: 'assistant', content: [{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'node tools/바로올리기.js a.js -m "홈 문구 고침" --실행', description: '올리기' } }] } },
+    { type: 'user', uuid: 'u9', timestamp: 때(9), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't2', content: '도구 결과(빠져야 함)' }] } },
+    { type: 'user', uuid: 'u10', timestamp: 때(10), origin: { kind: 'task-notification' }, message: { role: 'user', content: '<task-notification><summary>검수 끝남</summary></task-notification>' } },
+    { type: 'user', uuid: 'u10b', timestamp: 때(10), origin: { kind: 'task-notification', subkind: 'scheduled-trigger' }, message: { role: 'user', content: '<scheduled-task name="synk-daily" file="C:/x/SKILL.md">\nThis is an automated run of a scheduled task. The user is not present to answer questions. When in doubt, producing a report of what you found is the correct output.\n\n예약 실행: 매일 홍보 조사를 돌린다\n</scheduled-task>' } },
+    { type: 'user', uuid: 'u10c', timestamp: 때(10), origin: { kind: 'human' }, message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] } },
+    { type: 'assistant', uuid: 'u11', timestamp: 때(11), message: { role: 'assistant', content: [{ type: 'tool_use', id: 't3', name: 'Read', input: { file_path: 'C:/x/b.js' } }] } },
+    { type: 'assistant', uuid: 'u12', timestamp: 때(12), isSidechain: true, message: { role: 'assistant', content: [{ type: 'text', text: '곁 에이전트 글(빠져야 함)' }] } },
+    { type: 'assistant', uuid: 'u13', timestamp: 때(13), message: { role: 'assistant', content: [{ type: 'text', text: '마지막 보고: 카본 지적을 고치는 중' }] } },
+  ];
+  fs.writeFileSync(파일, `${줄들.map((j) => JSON.stringify(j)).join('\n')}\n`);
+}
+
+test('옮기기: 인계문은 마지막 압축 요약, 압축 때 남긴 대화, 그 뒤 대화를 옮기고 도구 결과·생각·읽기 도구는 뺀다', (t) => {
+  const 바탕 = 임시폴더();
+  t.after(() => fs.rmSync(바탕, { recursive: true, force: true }));
+  const 파일 = path.join(바탕, 'a.jsonl');
+  압축원문(파일);
+  const 읽음 = 고르기.원문인계읽기(파일);
+  assert.match(읽음.요약.글, /요약 본문/);
+  assert.doesNotMatch(읽음.요약.글, /Continue the conversation|tools-used-before-summary|kept verbatim|This session is being continued|^Summary:|If you need specific details|Of the tools listed above/, 'CLI용 머리말, 맺음말, 도구 목록은 뺀다');
+  assert.match(읽음.요약.글, /^## 1\. What the user asked for/);
+  assert.deepEqual(
+    읽음.사건들.map((x) => [x.종류, x.글]),
+    [
+      ['답', '남긴 답(들어가야 함)'],
+      ['사람', '요약 뒤 말씀: 공개는 하지 마'],
+      ['도구', 'Edit: C:/x/a.js'],
+      ['도구', 'Bash: 올리기 — `node tools/바로올리기.js a.js -m "홈 문구 고침" --실행`'],
+      ['알림', '검수 끝남'],
+      ['예약', 'synk-daily: 예약 실행: 매일 홍보 조사를 돌린다'],
+      ['멈춤', '도구를 쓰던 중에 차례가 끊김(멈춤이나 새 글)'],
+      ['답', '마지막 보고: 카본 지적을 고치는 중'],
+    ],
+  );
+  assert.deepEqual(읽음.파일들, ['C:/x/a.js']);
+  assert.deepEqual(읽음.커밋들, ['홈 문구 고침']);
+
+  const r = 하루넘게({ title: '홈 리라이팅', postTurnSummary: { status_detail: '카본 검수 중', needs_action: '' }, lastTurnReport: '카본 검수를 돌리는 중입니다.' });
+  const 글 = 고르기.인계문만들기(r, { 이유: '사용량 한도로 끊김' }, 파일, 읽음, 지금);
+  for (const 있음 of ['# 인계: 홈 리라이팅', '## 마지막 압축 요약', '## 그 뒤 대화', '### 유호님', '요약 뒤 말씀: 공개는 하지 마', '- 도구 Edit: C:/x/a.js', '`C:/x/a.js`', '홈 문구 고침', '사용량 한도로 끊김', '카본 검수 중', '카본 검수를 돌리는 중입니다.', '- 예약 실행 지시', '- 도구를 쓰던 중에 차례가 끊김', 파일]) {
+    assert.ok(글.includes(있음), 있음);
+  }
+  for (const 없음 of ['압축 전 답', '도구 결과(빠져야 함)', '생각 글', 'C:/x/b.js', '곁 에이전트 글', '앱이 붙인 글', 'Request interrupted']) assert.ok(!글.includes(없음), 없음);
+});
+
+test('옮기기: 압축이 없으면 대화 전체를 옮기고, 길면 유호님 말씀은 모두 두고 오래된 답과 도구부터 줄인다', (t) => {
+  const 바탕 = 임시폴더();
+  t.after(() => fs.rmSync(바탕, { recursive: true, force: true }));
+  const 파일 = path.join(바탕, 'b.jsonl');
+  fs.writeFileSync(파일, [사람('처음 요청'), 답('첫 답')].map((j) => JSON.stringify(j)).join('\n'));
+  const 작은것 = 고르기.원문인계읽기(파일);
+  assert.equal(작은것.요약, null);
+  assert.equal(작은것.앞빠짐, false);
+  assert.deepEqual(작은것.사건들.map((x) => x.글), ['처음 요청', '첫 답'], '오래된 원문은 origin이 없어도 사람 글로 읽는다');
+
+  const 사건들 = [{ 종류: '사람', 시각: 지금, 글: '첫 말씀' }];
+  for (let i = 0; i < 40; i++) 사건들.push({ 종류: '답', 시각: 지금, 글: `답${i} ${'가'.repeat(3000)}` });
+  사건들.push({ 종류: '사람', 시각: 지금, 글: '마지막 말씀' });
+  사건들.push({ 종류: '답', 시각: 지금, 글: `마지막 답 ${'나'.repeat(7000)}` });
+  const 글 = 고르기.인계문만들기(하루넘게(), {}, 파일, { 요약: null, 사건들, 처음: [], 앞빠짐: false, 파일들: [], 커밋들: [] }, 지금);
+  assert.ok(글.includes('첫 말씀') && 글.includes('마지막 말씀'), '유호님 말씀은 모두 둔다');
+  assert.match(글, /앞의 답과 도구 \d+줄은 줄였다/);
+  assert.ok(!글.includes('답0 '), '오래된 답부터 줄인다');
+  assert.ok(글.includes('답39 '));
+  assert.ok(글.includes('나'.repeat(7000)), '마지막 답은 길게 둔다');
+  assert.ok(글.length < 90000, `인계문이 너무 길다: ${글.length}`);
+});
+
+test('옮기기: 새 세션에 줄 글은 SKILL.md 원문에서 자리만 채우고, 시작 값은 폴더·워크트리·모델·노력·권한을 맞춘다', () => {
+  const 글 = 고르기.새세션글({ 제목: '홈 리라이팅', 인계문: '`C:/h/인계.md`', 원문: '`C:/p/a.jsonl`', 마지막: '2026-12-14 10:00' });
+  for (const 있음 of ['홈 리라이팅', '`C:/h/인계.md`', '`C:/p/a.jsonl`', '2026-12-14 10:00', 'archive_session']) assert.ok(글.includes(있음), 있음);
+  assert.doesNotMatch(글, /\{(?:제목|인계문|원문|마지막)\}/);
+
+  const 내폴더 = 'C:\\work\\repo';
+  const 기본 = { 제목: '홈', 인계문: 'C:/h/인계.md', 원문: 'C:/p/a.jsonl', 쉰: '2일', 내폴더, 내모드: 'auto', 내노력: 'high', 프롬프트: 글 };
+  const 같은곳 = 고르기.시작값(하루넘게({ model: 'claude-fable-5-2', effort: 'medium', permissionMode: 'acceptEdits' }), 기본);
+  assert.equal(같은곳.값.initiation, 'user_asked');
+  assert.equal(같은곳.값.context, 'fresh');
+  assert.equal(같은곳.값.use_worktree, false);
+  assert.equal(같은곳.값.cwd, undefined, '이 세션과 같은 작업본이면 cwd를 넘기지 않는다');
+  assert.equal(같은곳.값.model, 'claude-fable-5-2', '모델은 넘긴다(이 세션보다 높으면 앱이 무시한다)');
+  assert.equal(같은곳.값.effort, 'medium');
+  assert.equal(같은곳.값.permission_mode, 'acceptEdits');
+  assert.equal(같은곳.메모, '');
+  assert.ok(같은곳.값.background.length >= 80);
+  assert.ok(같은곳.값.background.includes('C:/h/인계.md'));
+
+  const 높음 = 고르기.시작값(하루넘게({ cwd: 'D:\\other', effort: 'max', permissionMode: 'bypassPermissions' }), 기본);
+  assert.equal(높음.값.cwd, 'D:\\other');
+  assert.equal(높음.값.effort, undefined);
+  assert.equal(높음.값.permission_mode, undefined);
+  assert.equal(높음.메모, '노력 max 대신 high, 권한 bypassPermissions 대신 이 세션 모드 auto');
+
+  const 워크 = 고르기.시작값(하루넘게({ cwd: 'C:\\work\\repo\\.claude\\worktrees\\abc', worktreePath: 'C:\\work\\repo\\.claude\\worktrees\\abc', originCwd: 내폴더 }), 기본);
+  assert.equal(워크.값.use_worktree, true, '워크트리 세션은 새 워크트리에서 띄운다');
+  assert.equal(워크.값.cwd, undefined);
+});
+
+test('실행: 하루 넘게 쉰 세션의 인계문을 써 두고 시작 값을 내며, --옮겼음 뒤에는 옛 세션을 보관 칸에 둔다', (t) => {
+  const 바탕 = 임시폴더();
+  t.after(() => fs.rmSync(바탕, { recursive: true, force: true }));
+  const 기록폴더 = path.join(바탕, 'sessions', 'acct', 'org');
+  const 원문뿌리 = path.join(바탕, 'projects');
+  fs.mkdirSync(기록폴더, { recursive: true });
+  const 나 = 기록({ title: '이어서 실행', cwd: 바탕 });
+  const 옛 = 하루넘게({ title: '오래된 일', cwd: 바탕, model: 'claude-opus-5-5', effort: 'high' });
+  for (const r of [나, 옛]) fs.writeFileSync(path.join(기록폴더, `${r.sessionId}.json`), JSON.stringify(r));
+  원문쓰기(원문뿌리, 옛, [사람('홈페이지 고쳐 줘', 지금 - 2 * 일 - 분), 답('고치는 중입니다.', 지금 - 2 * 일)]);
+  const env = { SYNK_이어서_인계폴더: path.join(바탕, '인계'), SYNK_이어서_옮김기록: path.join(바탕, '옮김.json') };
+  const 공통 = ['--self', 나.sessionId, '--busy', '', '--기록', 기록폴더, '--원문', 원문뿌리, '--지금', new Date(지금).toISOString(), '--내모드', 'auto', '--내노력', 'xhigh'];
+
+  const 미리 = 고르기.실행([...공통, '--보기만'], env);
+  assert.equal(미리.옮김.length, 1);
+  assert.equal(미리.옮김[0].인계문, undefined);
+  assert.equal(fs.existsSync(path.join(바탕, '인계')), false, '--보기만이면 쓰지 않는다');
+
+  const 결과 = 고르기.실행(공통, env);
+  assert.equal(결과.ok, true, JSON.stringify(결과));
+  assert.equal(결과.보냄.length, 0);
+  const s = 결과.옮김[0];
+  assert.equal(s.제목, '오래된 일');
+  assert.equal(s.원래칸, undefined);
+  assert.ok(fs.existsSync(s.인계문));
+  assert.ok(s.인계문.includes(path.join('인계', '2026-10-20')), s.인계문);
+  assert.ok(fs.readFileSync(s.인계문, 'utf8').includes('홈페이지 고쳐 줘'));
+  assert.ok(s.시작.prompt.includes(s.인계문) && s.시작.prompt.includes('오래된 일'));
+  assert.equal(s.시작.title, '오래된 일');
+  assert.equal(s.시작.cwd, undefined);
+  assert.equal(s.시작.effort, 'high');
+  const 기록1 = JSON.parse(fs.readFileSync(env.SYNK_이어서_옮김기록, 'utf8')).옮김[옛.sessionId];
+  assert.equal(기록1.활동, 옛.lastActivityAt);
+  assert.equal(기록1.새, undefined);
+
+  assert.equal(고르기.실행(['--옮겼음', '틀린값'], env).ok, false);
+  const 적음 = 고르기.실행(['--옮겼음', `${옛.sessionId}=local_aaaaaaaa-0000-4000-8000-000000000000`, '--지금', new Date(지금 + 분).toISOString()], env);
+  assert.equal(적음.ok, true, JSON.stringify(적음));
+  const 다시 = 고르기.실행(공통, env);
+  assert.equal(다시.옮김.length, 0, '새 세션을 또 띄우지 않는다');
+  assert.deepEqual(다시.보관.map((x) => [x.제목, x.옮긴곳]), [['오래된 일', 'local_aaaaaaaa-0000-4000-8000-000000000000']]);
+
+  const 집모름 = 고르기.실행(공통, {});
+  assert.equal(집모름.옮김.length, 0);
+  assert.equal(집모름.보냄[0].안옮김, '인계문을 둘 폴더를 모름', '집 폴더를 모르면 진짜 집에 쓰지 않고 지금처럼 깨운다');
 });

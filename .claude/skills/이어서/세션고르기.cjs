@@ -41,7 +41,12 @@
  *   - 출력 칸이 다르다: 깨울(보냄 수)·보냄·직접입력·보관(이 예약의 지난 회차 가운데 한도·오류로 시작하자마자 끊긴 것만)·
  *     한도대기·보낸뒤그대로·알린뒤그대로, 그리고 다루지 않은 세션의 칸별 수(그대로).
  *
- *   node 세션고르기.cjs --self <local_…> --busy <id,id,…> [--전부] [--내모드 <모드>]
+ * 옮기기(12-16): 마지막 활동이 하루보다 오래된 세션은 깨우지 않고, 대화 원문에서 인계문을 뽑아 ~/.claude/이어서_인계/에 써 두고
+ * start_session 값을 옮김 칸에 낸다. 스킬이 새 세션을 띄우고 옛 세션을 보관한다(아래 「옮기기」 머리말). 사람이 칠 때 쓰는 파일은
+ * 인계문과 옮긴 기록(~/.claude/이어서_옮김.json) 둘이고, --보기만이면 쓰지 않는다.
+ *
+ *   node 세션고르기.cjs --self <local_…> --busy <id,id,…> [--전부] [--내모드 <모드>] [--내노력 <노력>] [--보기만]
+ *   node 세션고르기.cjs --옮겼음 "<옛 id>=<새 id>,…"   (5단계 — 새 세션을 띄운 뒤 옮긴 기록에 적기)
  *   node 세션고르기.cjs --self <local_…> --받았나 <id,id,…> --보낸때 <ISO 시각> [--다시보낸뒤] [--상한 <초>] [--내모드 <모드>]
  *                        (4단계 — undelivered 세션이 받았는지 가르고, CLI는 떴는데 글이 들어가지 않은 세션을 다시보냄에 둔다)
  *   node 세션고르기.cjs --자동 [--self <local_…>] [--busy <id,id,…>] [--내모드 <모드>] [--보기만]
@@ -77,6 +82,9 @@
  *
  * 출력은 JSON 한 덩어리다. 칸:
  *   보냄        끊긴 세션(한도·오류·앱 재시작)과 끝난 채 쉬는 세션 — 받으면 이어 가거나, 할 일이 없으면 스스로 보관한다
+ *   옮김        보냄·직접입력에 들 세션인데 마지막 활동이 하루보다 오래됐다 — 깨우지 않고 인계문으로 새 세션을 띄운 뒤 옛 세션을
+ *               보관한다. 인계문(경로)과 start_session에 그대로 넘길 시작 값이 붙는다. 옮기지 못할 까닭이 있으면 원래 칸에
+ *               안옮김(까닭)을 붙여 둔다
  *   직접입력    보낼 세션이지만 다른 세션 글을 받지 않는다 — 유호님이 그 세션에 직접 「이어서 해」를 쳐야 한다.
  *               이 세션이 우회 모드가 아닐 때의 최상위·우회 모드 세션(곁 세션에서 떼어 낸 세션 포함), 그리고 앱 로그에
  *               다른 세션 글을 받지 않은 줄이 있고 그 뒤 움직임이 없는 세션
@@ -85,8 +93,9 @@
  *               끝났고, 마지막 보고·마무리 상자·앱 요약에 남은 일·차단·미확인·유호님 할 일이 없고 끝맺음 말이 있으며,
  *               워크트리면 미커밋·미푸시가 없고, 곁 세션이 그 아래까지 모두 보관 칸이다. 하나라도 애매하거나 못 읽으면
  *               보냄으로 돌린다(잘못 보관하는 쪽이 더 나쁘다). 기록 일부를 못 읽었거나 지금 계정을 로그로 확인하지 못했으면
- *               이 칸을 비운다.
- *   일하는중    --busy에 든 세션, /loop 깨우기가 걸린 세션, 원문이 90초 안에 차례 한가운데로 쓰인 세션
+ *               이 칸을 비운다. 지난 /이어서가 새 세션으로 옮겼는데 보관이 거절된 옛 세션(옮긴곳)과, 하루 넘게 쉬었고 같은
+ *               예약의 뒤 회차가 있는 예약 실행도 여기 든다.
+ *   일하는중   --busy에 든 세션, /loop 깨우기가 걸린 세션, 원문이 90초 안에 차례 한가운데로 쓰인 세션
  *   유호님차례  유호님 지시를 기다린다는 신호(마무리 상자 needsUser, 요약 blocked·need_input, needs_action)가 있다 —
  *               승인·최종 업로드 검토·고르기 대기. 끊겼어도, --전부여도 보내지 않는다. 요약이 도구 응답·한도 풀림만 기다린다고
  *               적었으면(도구기다림말) 여기 들지 않고 그 세션의 끝난 모양대로 나뉘며, 칸에 도구기다림으로 그 글을 붙인다
@@ -839,13 +848,22 @@ function 줄목록(글) {
  *            올린 커밋(내커밋.js 올리기)은 git cherry가 같은 변경으로 봐서 빠진다. 공용 작업본 master에만 있고 origin에 없는
  *            커밋(물려받은 미푸시 꼬리 포함)은 미푸시로 친다 — 「origin에 반영됐을 때만 보관」을 지키는 보수 쪽이다(10-20 Fable).
  *            병합 커밋은 git cherry가 세지 않는다.
+ *   남길파일 — 무시도(옮김, 12-16)를 주면 git이 무시하는 파일 가운데 늘 생기는 것(.claude 상태·__pycache__·node_modules 등)을 뺀
+ *            나머지를 센다. 보관하면 워크트리와 함께 사라지는 .tmp·qa·캡처 같은 산출물이다(현장 노트 OPS-CLI-06).
  * 확인하지 못하면 깨끗하지 않은 것으로 본다 — 그 세션을 깨워서 스스로 정하게 한다.
  */
-function 워크트리상태(기록) {
+const 늘무시 = [/^\.claude\//, /(^|\/)__pycache__\//, /(^|\/)node_modules(\/|$)/, /(^|\/)\.pytest_cache\//, /(^|\/)\.venv\//, /\.pyc$/];
+
+function 워크트리상태(기록, { 무시도 = false } = {}) {
   const 폴더 = 기록.worktreePath || (/[\\/]\.claude[\\/]worktrees[\\/]/.test(기록.cwd || '') ? 기록.cwd : '');
   if (!폴더 || !폴더인가(폴더)) return { 깨끗: false, 까닭: '폴더를 찾지 못함' };
   try {
-    const 미커밋 = 줄목록(git(폴더, ['status', '--porcelain', '--untracked-files=normal'])).length;
+    const 상태줄 = 줄목록(git(폴더, ['status', '--porcelain', '--untracked-files=normal', ...(무시도 ? ['--ignored'] : [])]));
+    const 미커밋 = 상태줄.filter((l) => !l.startsWith('!! ')).length;
+    const 남길파일 = 상태줄
+      .filter((l) => l.startsWith('!! '))
+      .map((l) => l.slice(3).replace(/^"|"$/g, ''))
+      .filter((p) => !늘무시.some((꼴) => 꼴.test(p))).length;
     const 원격에없음 = 줄목록(git(폴더, ['rev-list', 'HEAD', '--not', '--remotes']));
     let 미푸시 = 0;
     if (원격에없음.length) {
@@ -864,9 +882,11 @@ function 워크트리상태(기록) {
         미푸시 = 원격에없음.filter((c) => 안올라감.has(c)).length;
       }
     }
-    if (!미커밋 && !미푸시) return { 깨끗: true, 미커밋, 미푸시 };
-    const 까닭 = [미커밋 ? `미커밋 ${미커밋}` : '', 미푸시 ? `미푸시 ${미푸시}` : ''].filter(Boolean).join('·');
-    return { 깨끗: false, 미커밋, 미푸시, 까닭 };
+    if (!미커밋 && !미푸시 && !남길파일) return { 깨끗: true, 미커밋, 미푸시 };
+    const 까닭 = [미커밋 ? `미커밋 ${미커밋}` : '', 미푸시 ? `미푸시 ${미푸시}` : '', 남길파일 ? `무시된 산출물 ${남길파일}` : '']
+      .filter(Boolean)
+      .join('·');
+    return { 깨끗: false, 미커밋, 미푸시, ...(무시도 ? { 남길파일 } : {}), 까닭 };
   } catch (e) {
     return { 깨끗: false, 까닭: `상태를 읽지 못함(${짧게(e && e.message, 60)})` };
   }
@@ -995,6 +1015,7 @@ function 오류갈래(글) {
  *     세션이면 앱 로그의 거절 줄로 직접입력에 든다.
  *   한도가 아닌 끊김(오류·재시작)으로 하루에 네 번 깨웠는데 또 끊겼으면 → 보낸뒤그대로. 같은 까닭으로 곧바로 다시 끊기는
  *     세션을 30분마다 깨우며 큰 대화를 다시 읽히지 않는다.
+ *   마지막 활동이 하루보다 오래된 세션(하루넘음) → 그대로(옮길 표시). 새 세션으로 옮기는 일은 사람이 /이어서를 칠 때 한다.
  * 자동 이어서 예약의 지난 회차 가운데 시작하자마자 끊긴 것만 보관 칸(자동회차 표시)에 남는다.
  */
 function 자동거르기(판정, 기록맵, 옵션, 지금) {
@@ -1015,6 +1036,12 @@ function 자동거르기(판정, 기록맵, 옵션, 지금) {
       continue;
     }
     if (판.칸 !== '보냄' && 판.칸 !== '직접입력') continue;
+    /* 하루 넘게 쉰 세션은 제자리에서 깨우지 않고 새 세션으로 옮긴다(12-16). 옮기기는 사람이 /이어서를 칠 때만 된다 —
+     * 자동 차례의 start_session은 카드로만 올라간다. */
+    if (판.하루넘음) {
+      판정.set(id, { ...판, 칸: '그대로', 옮길: true, 이유: `${판.이유 || '쉬는 중'} — 하루 넘게 쉬어 /이어서를 치면 새 세션으로 옮김` });
+      continue;
+    }
     if (!판.끊김) {
       판정.set(id, { ...판, 칸: '그대로', 이유: `${판.이유 || '끊김 없이 쉬는 중'} — 자동 회차는 끊긴 세션만 깨움` });
       continue;
@@ -1181,6 +1208,7 @@ function 나누기(기록들, 끝들, 옵션) {
   const 모드들 = 옵션.모드들 || new Map();
   const 워크트리판 = 옵션.워크트리상태 || 워크트리상태;
   const 내가우회 = 옵션.내모드 === 우회모드;
+  const 옮김기록 = 옵션.옮김기록 || {};
   const 남은기록 = 기록들.filter((r) => !r.isArchived);
   const 대상 = 남은기록.filter((r) => r.sessionId !== self);
   const 기록맵 = new Map(남은기록.map((r) => [r.sessionId, r]));
@@ -1221,6 +1249,13 @@ function 나누기(기록들, 끝들, 옵션) {
     /* /loop가 걸어 둔 다음 깨우기가 있으면 앱이 그때 깨운다. */
     if (r.pendingLoopWakeup !== undefined && r.pendingLoopWakeup !== null) {
       판정.set(id, { ...기본, 칸: '일하는중', 이유: '예약된 깨우기 대기' });
+      continue;
+    }
+    /* 지난 /이어서가 새 세션으로 옮겼는데 보관이 거절된 옛 세션(화면에 열려 있었던 것 등). 그 뒤 유호님이 옛 세션에서 다시
+     * 일했으면(마지막 활동이 옮긴 때보다 늦음) 옮김을 잊고 지금처럼 가른다. 깨우면 새 세션과 같은 일을 두 번 한다. */
+    const 옮긴것 = 옮김기록[id];
+    if (옮긴것 && 옮긴것.새 && Number.isFinite(Number(옮긴것.활동)) && 마지막활동 <= Number(옮긴것.활동)) {
+      판정.set(id, { ...기본, 칸: '보관', 이유: '새 세션으로 옮긴 옛 세션', 옮긴곳: 옮긴것.새 });
       continue;
     }
     const 끝 = 끝들.get(id);
@@ -1389,16 +1424,42 @@ function 나누기(기록들, 끝들, 옵션) {
     else if (모드 === 우회모드 && !내가우회) 판정.set(id, { ...판, 우회곁: true });
   }
 
+  /* 하루 넘게 쉰 세션은 깨우지 않고 새 세션으로 옮긴다(12-16, 아래 「옮기기」 머리말). 보낼 세션과 직접 쳐야 할 세션 모두다 —
+   * 옮기기는 다른 세션 글을 받지 않아도 된다. 옮기지 못할 까닭이 있으면 지금처럼 두고 안옮김에 까닭을 붙인다.
+   * 자동 회차는 새 세션을 띄우지 못하므로 표시만 하고 자동거르기가 그대로 둔다. */
+  for (const [id, 판] of 판정) {
+    if (판.칸 !== '보냄' && 판.칸 !== '직접입력') continue;
+    const r = 기록맵.get(id);
+    if (지금 - (Number(r.lastActivityAt) || 0) <= 옮김기준) continue;
+    if (옵션.자동) {
+      판정.set(id, { ...판, 하루넘음: true });
+      continue;
+    }
+    const 막힘 = 바로보관 ? 옮김막힘(r, { 자식들, 기록맵, 끝: 끝들.get(id), 워크트리판 }) : 옵션.바로보관막힘 || '바로 보관을 끔';
+    if (막힘) {
+      판정.set(id, { ...판, 안옮김: 막힘 });
+      continue;
+    }
+    /* 예약 실행은 같은 예약의 뒤 회차가 새 세션 몫을 한다 — 인계문 없이 보관한다. */
+    if (뒤회차있나(r)) {
+      const { 직접: _직접, 우회끼리: _우회끼리, 우회곁: _우회곁, ...남김 } = 판;
+      판정.set(id, { ...남김, 칸: '보관', 이유: `하루 넘게 쉰 예약 실행(${남김.이유 || '쉬는 중'}) — 뒤 회차가 이어받음` });
+    } else {
+      /* 원래칸은 인계문을 못 쓰면 돌아갈 칸이다(옮김준비). */
+      판정.set(id, { ...판, 칸: '옮김', 원래칸: 판.칸, 쉰: `${Math.floor((지금 - (Number(r.lastActivityAt) || 0)) / 일)}일` });
+    }
+  }
+
   if (옵션.자동) 자동거르기(판정, 기록맵, 옵션, 지금);
 
-  const 칸들 = { 보냄: [], 직접입력: [], 보관: [], 일하는중: [], 유호님차례: [], 고정: [], 직접멈춤: [], 곁세션대기: [], 방금끝남: [], 오래쉼: [], 자동회차: [] };
+  const 칸들 = { 보냄: [], 직접입력: [], 옮김: [], 보관: [], 일하는중: [], 유호님차례: [], 고정: [], 직접멈춤: [], 곁세션대기: [], 방금끝남: [], 오래쉼: [], 자동회차: [] };
   if (옵션.자동) Object.assign(칸들, { 한도대기: [], 보낸뒤그대로: [], 알린뒤그대로: [], 그대로: [] });
   const 마감 = new Set();
   for (const 판 of 판정.values()) {
-    const { 칸, 끊김: _끊김, _종류, _시각, ...남김 } = 판;
+    const { 칸, 끊김: _끊김, _종류, _시각, 하루넘음: _하루넘음, ...남김 } = 판;
     if (옵션.자동 && _종류) 남김.끊긴종류 = _종류;
     if (남김.이유 === undefined) delete 남김.이유;
-    if (칸 === '보냄' || 칸 === '직접입력') {
+    if (칸 === '보냄' || 칸 === '직접입력' || 칸 === '옮김') {
       const r = 기록맵.get(판.id);
       const 문맥 = 문맥들.get(판.id) || 0;
       if (문맥) 남김.문맥 = 만단위(문맥);
@@ -1421,6 +1482,7 @@ function 나누기(기록들, 끝들, 옵션) {
     시각.get(b.id) - 시각.get(a.id);
   칸들.보냄.sort(차례);
   칸들.직접입력.sort(차례);
+  칸들.옮김.sort(차례);
   const 깊이 = (id, n = 0) => {
     const p = 곁부모(기록맵.get(id) || {});
     return p && 기록맵.has(p) && n < 50 ? 깊이(p, n + 1) : n;
@@ -1747,11 +1809,575 @@ function 받았나실행(옵션, env) {
   return 결과;
 }
 
+/* ── 옮기기(하루 넘게 쉰 세션 → 인계문 → 새 세션) ─────────────────────── */
+
+/* 2026-12-16 유호님 「하루 지난 세션들은 인계문서로 새 세션에서 시작되도록 가능할까? 기존 세션은 자동으로 보관하고말야」.
+ * 마지막 활동이 하루보다 오래된 세션은 깨워서 대화 전체를 다시 읽히지 않는다. 하루를 쉬면 캐시가 식어 깨우는 순간 대화
+ * 전체(크면 수십만 토큰)를 캐시 없이 다시 읽고, 그 사이 다른 세션이 저장소와 정본을 바꿔(12-14 전사 문서 정리처럼) 옛 대화의
+ * 전제가 낡는다. 그래서 고르기가 옛 대화 원문에서 인계문을 뽑아 두고, /이어서를 친 세션이 그 인계문으로 새 세션을 띄운 뒤
+ * 옛 세션을 보관한다. 옛 세션을 깨워 인계문을 쓰게 하지 않는다 — 깨우는 것 자체가 줄이려는 비용이고, 다른 세션 글을 받지 않는
+ * 세션도 있으며, 깨운 세션이 띄우는 새 세션은 사람이 보낸 글이 아니라 카드로만 올라간다.
+ * 인계문은 Claude Code가 압축할 때 남긴 마지막 요약(「All user messages」 「Pending tasks」 「Current work」 「Next step」)과 그 뒤
+ * 대화를 그대로 옮긴다 — 옛 세션이 지금 문맥에 쥐고 있는 것과 같은 재료다. 압축이 없었으면 대화 전체에서 유호님 말씀은 모두,
+ * 답과 도구는 최근 것부터 예산만큼 넣는다. 큰 도구 결과와 생각 글은 뺀다. 더 필요하면 새 세션이 원문 경로에서 찾아 읽는다.
+ * 옮기지 않고 지금처럼 두는 세션(옮김막힘):
+ *   - 사이드바 고정·앱 자동 보관 제외 표시 — 유호님이 남겨 둔 세션이고 앱이 보관을 거절한다.
+ *   - 곁 세션이 남아 있다 — 옛 세션을 보관하면 앱이 쉬는 곁 세션까지 같이 보관한다.
+ *   - 띄운 부모 세션이 남아 있다 — 부모가 이 세션의 결과를 기다린다. 새 세션은 부모와 이어지지 않는다.
+ *   - 대화 원문을 읽지 못했다.
+ *   - 워크트리에 미커밋·미푸시나 무시된 산출물이 있다 — 보관하면 워크트리가 지워진다.
+ * 예약 실행은 같은 예약의 뒤 회차가 새 세션 몫을 하므로 인계문 없이 보관한다. 뒤 회차가 없으면 다른 세션과 같다.
+ * 옮긴 기록(~/.claude/이어서_옮김.json): 인계문을 쓸 때 옛 세션의 마지막 활동을 적고, 새 세션을 띄우면 --옮겼음이 새 세션 id를
+ * 적는다. 옛 세션 보관이 거절되면(화면에 열림 등) 다음 고르기가 이 기록으로 새 세션을 또 띄우지 않고 보관만 다시 한다.
+ */
+const 옮김기준 = 일;
+const 옮김기록보관 = 30 * 일;
+const 인계예산 = 60000; // 「그 뒤 대화」 칸의 글자 수
+const 요약예산 = 40000;
+const 사람글최대 = 6000;
+const 옛사람글최대 = 1500;
+const 답글최대 = 2500;
+const 마지막답최대 = 8000;
+const 인계읽기단계 = [16, 64, 128].map((mb) => mb * 1024 * 1024);
+const 인계앞읽기 = 4 * 1024 * 1024;
+const 남긴줄찾기 = 32 * 1024 * 1024;
+const 인계줄최대 = 4 * 1024 * 1024;
+const 압축표 = Buffer.from('"isCompactSummary":true');
+const 경계표 = Buffer.from('"subtype":"compact_boundary"');
+/* 무엇을 했는지 보여 주지 않는 도구(읽기·찾기·계획 목록)는 인계문에 적지 않는다. */
+const 안적을도구 = /^(?:Read|Grep|Glob|LS|ToolSearch|TodoWrite|TaskList|TaskGet|mcp__ccd_turn__update_plan|mcp__ccd_session_mgmt__(?:get_session|list_sessions|list_events|get_usage)|mcp__Claude_Browser__(?:read_page|get_page_text|find|read_console_messages|read_network_requests|tabs_context)|ListAgents)$/;
+const 파일도구 = /^(?:Edit|Write|MultiEdit|NotebookEdit)$/;
+const 노력순 = ['low', 'medium', 'high', 'xhigh', 'max'];
+const 모드순 = { default: 0, plan: 0, acceptEdits: 1, auto: 2, bypassPermissions: 3 };
+
+/** 옮길 수 없는 까닭(없으면 ''). 판정은 위 머리말. */
+function 옮김막힘(r, { 자식들, 기록맵, 끝, 워크트리판 }) {
+  if (고정인가(r)) return '사이드바 고정';
+  if (r.autoArchiveExempt === true) return '앱 자동 보관 제외 표시';
+  if ((자식들.get(r.sessionId) || []).length) return '곁 세션이 남아 있음';
+  const p = 곁부모(r);
+  if (p && 기록맵.has(p)) return '띄운 세션이 남아 있음';
+  if (!끝 || 끝.종류 === '모름') return '대화 원문을 읽지 못함';
+  if (워크트리인가(r)) {
+    const w = 워크트리판(r, { 무시도: true });
+    if (!w.깨끗) return `워크트리 ${w.까닭 || '상태를 모름'}`;
+  }
+  return '';
+}
+
+/** 설정 폴더(CLAUDE_CONFIG_DIR, 없으면 집/.claude). 집 폴더를 모르면 ''(시험이 빈 env로 부를 때 — 진짜 집에 쓰지 않는다). */
+function 설정폴더(env) {
+  if (env.CLAUDE_CONFIG_DIR) return env.CLAUDE_CONFIG_DIR;
+  const 집 = env.USERPROFILE || env.HOME;
+  return 집 ? path.join(집, '.claude') : '';
+}
+
+function 옮김기록경로(env = process.env) {
+  if (env.SYNK_이어서_옮김기록) return env.SYNK_이어서_옮김기록;
+  const 폴더 = 설정폴더(env);
+  return 폴더 ? path.join(폴더, '이어서_옮김.json') : '';
+}
+
+function 인계폴더경로(env = process.env) {
+  if (env.SYNK_이어서_인계폴더) return env.SYNK_이어서_인계폴더;
+  const 폴더 = 설정폴더(env);
+  return 폴더 ? path.join(폴더, '이어서_인계') : '';
+}
+
+/** 옮긴 기록 — 옛 세션 id → { 활동: 그때 마지막 활동, 때: 인계문을 쓴 때, 인계문, 새: 새 세션 id(띄운 뒤) }. */
+function 옮김기록읽기(파일) {
+  if (!파일) return {};
+  try {
+    const j = JSON.parse(fs.readFileSync(파일, 'utf8'));
+    return (j && j.옮김 && typeof j.옮김 === 'object' && j.옮김) || {};
+  } catch {
+    return {};
+  }
+}
+
+/** 30일 지난 줄은 지우고 쓴다. 쓰지 못하면 알림 글을 돌려준다. */
+function 옮김기록쓰기(파일, 옮김, 지금) {
+  const 새 = {};
+  for (const [id, v] of Object.entries(옮김 || {})) {
+    if (v && 지금 - Math.max(Number(v.때) || 0, Number(v.띄운때) || 0) < 옮김기록보관) 새[id] = v;
+  }
+  try {
+    fs.mkdirSync(path.dirname(파일), { recursive: true });
+    fs.writeFileSync(`${파일}.tmp`, JSON.stringify({ 판: 1, 옮김: 새 }, null, 1));
+    fs.renameSync(`${파일}.tmp`, 파일);
+    return '';
+  } catch (e) {
+    return `옮긴 기록을 쓰지 못해 옛 세션 보관이 거절되면 다음 /이어서가 새 세션을 한 번 더 띄울 수 있습니다: ${짧게(e && e.message, 80)}`;
+  }
+}
+
+/** 파일의 [시작, 끝) 바이트. */
+function 조각읽기(파일, 시작, 끝) {
+  const 버퍼 = Buffer.alloc(Math.max(0, 끝 - 시작));
+  const fd = fs.openSync(파일, 'r');
+  try {
+    let 읽음 = 0;
+    while (읽음 < 버퍼.length) {
+      const n = fs.readSync(fd, 버퍼, 읽음, 버퍼.length - 읽음, 시작 + 읽음);
+      if (!n) break;
+      읽음 += n;
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  return 버퍼;
+}
+
+/** 버퍼의 [시작, 끝) 안의 user·assistant 줄을 JSON으로 하나씩 넘긴다. 너무 긴 줄(그림·큰 도구 결과)과 곁 에이전트 줄은 건너뛴다. */
+function 줄마다(버퍼, 시작, 끝, 받기) {
+  let s = 시작;
+  while (s < 끝) {
+    let e = 버퍼.indexOf(10, s);
+    if (e < 0 || e > 끝) e = 끝;
+    if (e - s <= 인계줄최대) {
+      const 줄 = 버퍼.toString('utf8', s, e);
+      if (줄.includes('"type":"user"') || 줄.includes('"type":"assistant"')) {
+        let j = null;
+        try {
+          j = JSON.parse(줄);
+        } catch {
+          j = null;
+        }
+        if (j && (j.type === 'user' || j.type === 'assistant') && j.message && !j.isSidechain) 받기(j);
+      }
+    }
+    s = e + 1;
+  }
+}
+
+function 알림요약(글) {
+  const m = String(글).match(/<summary>([\s\S]*?)<\/summary>/);
+  return 짧게(m ? m[1] : 글.replace(/<[^>]+>/g, ' '), 200);
+}
+
+/** 사람 글에서 앱이 붙인 system-reminder를 빼고, 그림은 [그림]으로 둔다. */
+function 사람글(항목) {
+  const c = 항목.message.content;
+  const 조각 = typeof c === 'string' ? [c] : (Array.isArray(c) ? c : []).map((b) => (b.type === 'text' ? b.text || '' : b.type === 'image' ? '[그림]' : ''));
+  return 조각
+    .join('\n')
+    .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')
+    .trim();
+}
+
+/** 도구 부름 한 줄. 안 적을 도구면 ''. */
+function 도구한줄(b) {
+  const 이름 = String(b.name || '');
+  const 입력 = b.input || {};
+  if (안적을도구.test(이름)) return '';
+  if (/^(?:Bash|PowerShell)$/.test(이름)) {
+    const 명령 = 짧게(입력.command, 220);
+    return 입력.description ? `${이름}: ${짧게(입력.description, 100)} — \`${명령}\`` : `${이름}: \`${명령}\``;
+  }
+  if (파일도구.test(이름)) return `${이름}: ${입력.file_path || 입력.notebook_path || ''}`;
+  if (/^(?:Agent|Task)$/.test(이름)) return `${이름}: ${짧게(입력.description || 입력.prompt, 120)}`;
+  if (이름 === 'Skill') return `스킬: ${입력.skill || ''} ${짧게(입력.args, 80)}`.trim();
+  if (/SendMessage|send_message$/.test(이름)) return `${이름} → ${입력.to || 입력.session_id || ''}: ${짧게(입력.message, 160)}`;
+  if (/start_session$/.test(이름)) return `새 세션 띄움: ${짧게(입력.title, 80)}`;
+  if (/archive_session$/.test(이름)) return `세션 보관: ${입력.session_id || ''}`;
+  let 글 = '';
+  try {
+    글 = JSON.stringify(입력);
+  } catch {
+    글 = '';
+  }
+  return `${이름}: ${짧게(글, 140)}`;
+}
+
+/** 커밋 문구(바로올리기 -m, git commit -m). */
+function 커밋문구(명령) {
+  const m = String(명령 || '').match(/(?:바로올리기\.js|git\s+commit)[^\n]*?\s-m\s+(?:"([^"]+)"|'([^']+)')/);
+  return m ? 짧게(m[1] || m[2], 120) : '';
+}
+
+/** 예약 실행 첫 글 — 앱이 앞에 붙이는 공통 안내(「This is an automated run … the correct output.」)는 빼고 예약 이름과 할 일만 둔다. */
+function 예약지시글(글) {
+  const 이름 = (String(글).match(/<scheduled-task\s+name="([^"]+)"/) || [])[1] || '';
+  let s = String(글).replace(/<\/?scheduled-task[^>]*>/g, ' ');
+  s = s.replace(/This is an automated run of a scheduled task\.[\s\S]*?producing a report of what you found is the correct output\.\s*/, '');
+  s = 짧게(s, 1500);
+  return 이름 ? `${이름}: ${s}` : s;
+}
+
+/** 원문 줄 하나 → 인계문 사건들 { 종류: 사람·답·도구·알림·예약·다른세션·멈춤·끊김, 시각, 글 } 과 손댄 파일·커밋. */
+function 인계사건(j) {
+  const 시각 = Date.parse(j.timestamp) || 0;
+  const 사건 = [];
+  const 파일들 = [];
+  const 커밋들 = [];
+  if (j.type === 'user') {
+    if (j.isCompactSummary) return { 사건, 파일들, 커밋들 };
+    const 블록 = 블록들(j);
+    if (블록.some((b) => b.type === 'tool_result')) return { 사건, 파일들, 커밋들 };
+    const o = j.origin || {};
+    const 글 = 사람글(j);
+    if (!글) return { 사건, 파일들, 커밋들 };
+    if (/^\s*\[Request interrupted by user/.test(글)) 사건.push({ 종류: '멈춤', 시각, 글: /for tool use/.test(글) ? '도구를 쓰던 중에 차례가 끊김(멈춤이나 새 글)' : '차례가 중간에 끊김(멈춤이나 새 글)' });
+    else if (o.kind === 'task-notification' && o.subkind === 'scheduled-trigger') 사건.push({ 종류: '예약', 시각, 글: 예약지시글(글) });
+    else if (o.kind === 'task-notification' || /^\s*<task-notification>/.test(글)) 사건.push({ 종류: '알림', 시각, 글: 알림요약(글) });
+    else if (o.kind === 'peer' || /<cross-session-message/.test(글)) 사건.push({ 종류: '다른세션', 시각, 글: 짧게(글.replace(/<[^>]+>/g, ' '), 400) });
+    else if (o.kind === 'human' || (!o.kind && !j.isMeta && !/^\s*<(?:local-command-|command-message)/.test(글))) 사건.push({ 종류: '사람', 시각, 글 });
+    return { 사건, 파일들, 커밋들 };
+  }
+  if (j.isApiErrorMessage) {
+    사건.push({ 종류: '끊김', 시각, 글: 짧게(글만(j), 160) });
+    return { 사건, 파일들, 커밋들 };
+  }
+  for (const b of 블록들(j)) {
+    if (b.type === 'text') {
+      const 글 = String(b.text || '').trim();
+      if (글 && !답없음문구.test(글)) 사건.push({ 종류: '답', 시각, 글 });
+    } else if (b.type === 'tool_use') {
+      const 입력 = b.input || {};
+      if (파일도구.test(String(b.name)) && (입력.file_path || 입력.notebook_path)) 파일들.push(입력.file_path || 입력.notebook_path);
+      const 커밋 = /^(?:Bash|PowerShell)$/.test(String(b.name)) ? 커밋문구(입력.command) : '';
+      if (커밋) 커밋들.push(커밋);
+      const 줄 = 도구한줄(b);
+      if (줄) 사건.push({ 종류: '도구', 시각, 글: 줄 });
+    }
+  }
+  return { 사건, 파일들, 커밋들 };
+}
+
+/** 압축 요약 줄의 글 — 앱이 붙인 도구 목록과 「요약을 알은체하지 말고 이어 가라」는 CLI용 맺음말은 뺀다(원문 경로 줄은 둔다). */
+function 압축요약글(j) {
+  const c = j.message && j.message.content;
+  const 글 = typeof c === 'string' ? c : (Array.isArray(c) ? c : []).map((b) => (b.type === 'text' ? b.text || '' : '')).join('\n');
+  let s = 글.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '');
+  s = s.replace(/\n*Continue the conversation from where it left off[\s\S]*?(?=\n\n|$)/, '');
+  s = s.replace(/\n*The messages after this summary are the most recent messages[\s\S]*?(?=\n\n|$)/, '');
+  // CLI가 요약 앞뒤에 붙이는 안내 줄(이어 받는 세션용 말)은 인계문에 쓸모가 없다. 원문 경로는 머리에 따로 적는다.
+  s = s.replace(/^\s*This session is being continued from a previous conversation[^\n]*\n*/, '');
+  s = s.replace(/^\s*Summary:\s*\n/, '');
+  s = s.replace(/\n*If you need specific details from before compaction[^\n]*(?=\n|$)/, '');
+  s = s.replace(/\n*Of the tools listed above, you can't call these directly[^\n]*(?=\n|$)/, '');
+  s = s.trim();
+  return s.length > 요약예산 ? `${s.slice(0, 요약예산)}\n\n(… 요약 뒷부분은 원문에 있다)` : s;
+}
+
+/**
+ * 대화 원문에서 인계 재료를 읽는다. 끝에서부터 16·64·128MB를 읽어 마지막 압축 요약 줄을 찾는다.
+ *   요약 — 마지막 압축 요약 { 글, 시각 } (없으면 null)
+ *   사건들 — 압축 때 그대로 남긴 최근 대화(경계 줄의 preservedMessages)와 요약 뒤 대화. 요약이 없으면 읽은 범위 전부.
+ *   앞빠짐·처음 — 요약 없이 128MB 안에 처음이 들지 않았으면 앞 4MB에서 첫 유호님 말씀 다섯 개를 따로 읽는다.
+ *   파일들·커밋들 — 그 범위에서 손댄 파일과 커밋 문구.
+ */
+function 원문인계읽기(파일) {
+  const 크기 = fs.statSync(파일).size;
+  let 창 = 0;
+  let 버퍼 = Buffer.alloc(0);
+  let 요약자리 = -1;
+  for (const 바이트 of 인계읽기단계) {
+    창 = Math.max(0, 크기 - 바이트);
+    버퍼 = 조각읽기(파일, 창, 크기);
+    요약자리 = 버퍼.lastIndexOf(압축표);
+    if (요약자리 >= 0 || 창 === 0) break;
+  }
+  const 줄머리 = (i) => 버퍼.lastIndexOf(10, i) + 1;
+  const 줄끝 = (i) => {
+    const e = 버퍼.indexOf(10, i);
+    return e < 0 ? 버퍼.length : e;
+  };
+  const 첫줄 = 창 === 0 ? 0 : 버퍼.indexOf(10) + 1;
+  const 결과 = { 요약: null, 사건들: [], 처음: [], 앞빠짐: false, 파일들: [], 커밋들: [] };
+  const 담기 = (j) => {
+    const { 사건, 파일들, 커밋들 } = 인계사건(j);
+    결과.사건들.push(...사건);
+    결과.파일들.push(...파일들);
+    결과.커밋들.push(...커밋들);
+  };
+  let 뒤시작 = 첫줄;
+  if (요약자리 >= 0) {
+    const s = 줄머리(요약자리);
+    const e = 줄끝(요약자리);
+    const j = JSON.parse(버퍼.toString('utf8', s, e));
+    결과.요약 = { 글: 압축요약글(j), 시각: Date.parse(j.timestamp) || 0 };
+    뒤시작 = e + 1;
+    const 경계 = 버퍼.lastIndexOf(경계표, s);
+    if (경계 >= 0) {
+      let 남긴 = null;
+      try {
+        const bj = JSON.parse(버퍼.toString('utf8', 줄머리(경계), 줄끝(경계)));
+        const pm = bj.compactMetadata && bj.compactMetadata.preservedMessages;
+        if (pm && Array.isArray(pm.uuids) && pm.uuids.length) 남긴 = new Set(pm.uuids);
+      } catch {
+        남긴 = null;
+      }
+      const 경계머리 = 줄머리(경계);
+      if (남긴) 줄마다(버퍼, Math.max(첫줄, 경계머리 - 남긴줄찾기), 경계머리, (j2) => 남긴.has(j2.uuid) && 담기(j2));
+    }
+  }
+  줄마다(버퍼, 뒤시작, 버퍼.length, 담기);
+  if (!결과.요약 && 창 > 0) {
+    결과.앞빠짐 = true;
+    const 앞 = 조각읽기(파일, 0, Math.min(크기, 인계앞읽기));
+    줄마다(앞, 0, 앞.length, (j) => {
+      if (결과.처음.length < 5) for (const x of 인계사건(j).사건) if (x.종류 === '사람' && 결과.처음.length < 5) 결과.처음.push(x);
+    });
+  }
+  return 결과;
+}
+
+/** KST 「2026-12-15 10:20」. */
+function 긴날짜(ms) {
+  if (!ms) return '';
+  return new Date(ms + 9 * 60 * 분).toISOString().slice(0, 16).replace('T', ' ');
+}
+
+function 자르기(글, 최대) {
+  const s = String(글 || '');
+  return s.length > 최대 ? `${s.slice(0, 최대)}\n(… ${s.length - 최대}자 줄임, 원문에 있다)` : s;
+}
+
+/**
+ * 인계문(마크다운). 사람 말씀은 모두 넣고(오래된 것은 줄여서), 답·도구·알림은 최근 것부터 인계예산만큼 넣는다.
+ * @param r 옛 세션 기록 @param 판 그 세션의 판정(이유·근거) @param 원문 대화 원문 경로 @param 읽음 원문인계읽기 결과
+ */
+function 인계문만들기(r, 판, 원문, 읽음, 지금) {
+  const 쉰일 = Math.floor((지금 - (Number(r.lastActivityAt) || 0)) / 일);
+  const 줄 = [];
+  줄.push(`# 인계: ${r.title || '(제목 없음)'}`, '');
+  줄.push(
+    `/이어서가 ${긴날짜(지금)}에 옛 세션의 앱 기록과 대화 원문에서 뽑아 만든 글이다. 옛 세션이 직접 쓴 글이 아니고, ${긴날짜(Number(r.lastActivityAt))} 뒤의 일은 들어 있지 않다.`,
+    '',
+  );
+  줄.push(`- 옛 세션: ${r.title || '(제목 없음)'} (\`${r.sessionId}\`)`);
+  줄.push(`- 폴더: \`${r.cwd || ''}\`${워크트리인가(r) ? ` (워크트리${r.branch ? `, 가지 \`${r.branch}\`` : ''}. 미커밋과 미푸시가 없음을 확인했고, 옛 세션을 보관하면 이 워크트리는 지워진다)` : ''}`);
+  줄.push(`- 연 때 ${긴날짜(Number(r.createdAt))}, 마지막 활동 ${긴날짜(Number(r.lastActivityAt))} (${쉰일}일 넘게 쉼)`);
+  줄.push(`- 끝난 모양: ${판.이유 || '알 수 없음'}${판.근거 ? ` (${판.근거})` : ''}`);
+  const 설정 = [r.model, r.effort, r.permissionMode].filter(Boolean).join(', ');
+  if (설정) 줄.push(`- 옛 세션의 모델과 설정: ${설정}`);
+  if (r.scheduledTaskId) 줄.push(`- 예약 실행: ${r.scheduledTaskId}`);
+  줄.push(`- 대화 원문: \`${원문}\``);
+  const 요약 = r.postTurnSummary || {};
+  const 앱 = [
+    요약.status_detail && `- 앱 요약: ${요약.status_detail}`,
+    요약.needs_action && `- 앱이 본 유호님 할 일: ${요약.needs_action}`,
+    r.turnWrapUp && r.turnWrapUp.description && `- 마무리 상자: ${r.turnWrapUp.description}`,
+    r.turnWrapUp && r.turnWrapUp.needsUser && `- 마무리 상자의 질문: ${r.turnWrapUp.needsUser}`,
+  ].filter(Boolean);
+  if (앱.length || r.lastTurnReport) {
+    줄.push('', '## 앱이 남긴 마지막 상태', '', ...앱);
+    if (typeof r.lastTurnReport === 'string' && r.lastTurnReport.trim()) 줄.push('', '마지막 보고(앱 저장):', '', 자르기(r.lastTurnReport.trim(), 4000));
+  }
+  if (읽음.요약) {
+    줄.push('', `## 마지막 압축 요약 (${긴날짜(읽음.요약.시각)})`, '', 읽음.요약.글);
+  }
+  if (읽음.앞빠짐 && 읽음.처음.length) {
+    줄.push('', '## 처음 받은 말씀', '', '원문이 커서 앞부분은 읽지 않았다. 처음 유호님 말씀만 따로 옮긴다.', '');
+    for (const x of 읽음.처음) 줄.push(`### 유호님 (${긴날짜(x.시각)})`, '', 자르기(x.글, 사람글최대), '');
+  }
+  줄.push('', 읽음.요약 ? '## 그 뒤 대화' : 읽음.앞빠짐 ? '## 최근 대화' : '## 대화', '');
+  const 사건들 = 읽음.사건들;
+  const 사람자리 = 사건들.map((x, i) => (x.종류 === '사람' ? i : -1)).filter((i) => i >= 0);
+  const 최근사람 = new Set(사람자리.slice(-10));
+  const 마지막답 = 사건들.map((x) => x.종류).lastIndexOf('답');
+  const 그리기 = (x, i) => {
+    const 때 = 긴날짜(x.시각);
+    if (x.종류 === '사람') return `### 유호님 (${때})\n\n${자르기(x.글, 최근사람.has(i) ? 사람글최대 : 옛사람글최대)}\n`;
+    if (x.종류 === '답') return `**답** (${때})\n\n${자르기(x.글, i === 마지막답 ? 마지막답최대 : 답글최대)}\n`;
+    if (x.종류 === '도구') return `- 도구 ${x.글}`;
+    if (x.종류 === '알림') return `- 작업 알림: ${x.글}`;
+    if (x.종류 === '다른세션') return `- 다른 세션 글: ${x.글}`;
+    if (x.종류 === '예약') return `- 예약 실행 지시 (${때}): ${x.글}`;
+    if (x.종류 === '멈춤') return `- ${x.글} (${때})`;
+    return `- 끊김: ${x.글}`;
+  };
+  const 그림 = 사건들.map(그리기);
+  const 넣기 = 사건들.map((x) => x.종류 === '사람');
+  let 남은 = Math.max(15000, 인계예산 - 그림.reduce((n, g, i) => n + (넣기[i] ? g.length : 0), 0));
+  for (let i = 사건들.length - 1; i >= 0; i--) {
+    if (넣기[i]) continue;
+    if (그림[i].length > 남은) break;
+    넣기[i] = true;
+    남은 -= 그림[i].length;
+  }
+  let 뺀 = 0;
+  const 이전 = { 도구: false };
+  for (let i = 0; i < 사건들.length; i++) {
+    if (!넣기[i]) {
+      뺀++;
+      continue;
+    }
+    if (뺀) {
+      줄.push(`- (… 앞의 답과 도구 ${뺀}줄은 줄였다. 원문에 있다)`);
+      뺀 = 0;
+    }
+    const 목록줄 = 그림[i].startsWith('- ');
+    if (!목록줄 && 이전.도구) 줄.push('');
+    줄.push(그림[i]);
+    이전.도구 = 목록줄;
+  }
+  if (!사건들.length) 줄.push('(읽은 범위에 대화가 없다)');
+  const 파일들 = [...new Set(읽음.파일들.slice().reverse())].reverse().slice(-40);
+  if (파일들.length) 줄.push('', '## 손댄 파일', '', ...파일들.map((p) => `- \`${p}\``));
+  const 커밋들 = 읽음.커밋들.slice(-15);
+  if (커밋들.length) {
+    줄.push('', '## 커밋 문구', '', '올라갔는지는 git log로 확인한다.', '', ...커밋들.map((m) => `- ${m}`));
+  }
+  return `${줄.join('\n').replace(/\n{3,}/g, '\n\n')}\n`;
+}
+
+/** 파일 이름에 쓸 제목 조각. */
+function 파일이름조각(제목) {
+  const s = String(제목 || '세션')
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40)
+    .replace(/[. ]+$/, '');
+  return s || '세션';
+}
+
+/** SKILL.md 「새 세션에 줄 글」 절의 첫 코드 블록에 자리를 채운 글. 못 읽으면 ''. */
+function 새세션글(값, 스킬파일 = path.join(__dirname, 'SKILL.md')) {
+  let 글;
+  try {
+    글 = fs.readFileSync(스킬파일, 'utf8').replace(/\r\n/g, '\n');
+  } catch {
+    return '';
+  }
+  const 절 = 글.indexOf('\n## 새 세션에 줄 글');
+  if (절 < 0) return '';
+  const m = 글.slice(절).match(/\n```[^\n]*\n([\s\S]*?)\n```/);
+  if (!m || !m[1].includes('{인계문}')) return '';
+  return m[1].replace(/\{(제목|인계문|원문|마지막)\}/g, (_, k) => 값[k] ?? '');
+}
+
+function 같은폴더(a, b) {
+  const 고름 = (p) => path.resolve(String(p || '')).replace(/[\\/]+$/, '').toLowerCase();
+  return Boolean(a && b) && 고름(a) === 고름(b);
+}
+
+/**
+ * start_session에 그대로 넘길 값. 모델은 옛 세션 것을 넘긴다(앱이 이 세션보다 높으면 무시한다). 노력과 권한 모드는 이 세션보다
+ * 높으면 앱이 거절하므로 같거나 낮을 때만 넘기고, 아니면 이 세션 것을 물려받게 빼고 메모를 남긴다.
+ * 워크트리 세션은 새 워크트리(기본 가지)에서, 아니면 옛 폴더에서 띄운다 — 이 세션과 같은 폴더면 cwd를 빼고 이 작업본을 같이 쓴다.
+ */
+function 시작값(r, { 제목, 인계문, 원문, 쉰, 내폴더, 내모드, 내노력, 프롬프트 }) {
+  const 워크 = 워크트리인가(r);
+  const 폴더 = 워크 ? r.originCwd || '' : r.cwd || '';
+  const 값 = {
+    initiation: 'user_asked',
+    context: 'fresh',
+    title: 짧게(제목, 58),
+    prompt: 프롬프트,
+    background:
+      `SYNK 저장소에서 하던 일을 이어받는 세션이다. 옛 세션 「${제목}」(${r.sessionId})은 ${긴날짜(Number(r.lastActivityAt))}에 멈춘 뒤 ${쉰} 넘게 쉬었다. ` +
+      '유호님이 2026-12-16에 하루 넘게 쉰 세션은 옛 대화 전체를 다시 읽히지 말고 인계문으로 새 세션에서 잇고 옛 세션은 보관하라고 정하셨고, ' +
+      `/이어서가 그대로 옮겼다. 할 일과 결정, 유호님 말씀 원문은 인계문 \`${인계문}\`에, 옛 대화 원문은 \`${원문}\`에 있다.`,
+    use_worktree: 워크,
+  };
+  if (폴더 && !같은폴더(폴더, 내폴더)) 값.cwd = 폴더;
+  if (r.model) 값.model = r.model;
+  const 메모 = [];
+  if (r.effort) {
+    if (내노력 && 노력순.indexOf(r.effort) >= 0 && 노력순.indexOf(r.effort) <= 노력순.indexOf(내노력)) 값.effort = r.effort;
+    else if (내노력 && r.effort !== 내노력) 메모.push(`노력 ${r.effort} 대신 ${내노력}`);
+  }
+  if (r.permissionMode) {
+    if (내모드 && r.permissionMode in 모드순 && 내모드 in 모드순 && 모드순[r.permissionMode] <= 모드순[내모드]) 값.permission_mode = r.permissionMode;
+    else if (내모드 && r.permissionMode !== 내모드) 메모.push(`권한 ${r.permissionMode} 대신 이 세션 모드 ${내모드}`);
+  }
+  return { 값, 메모: 메모.join(', ') };
+}
+
+/**
+ * 옮김 칸 세션마다 인계문을 써 두고 start_session 값을 붙인다. 쓰지 못한 세션은 보냄(직접 쳐야 하면 직접입력)으로 돌린다.
+ * 옮긴 기록에 「인계문을 씀」을 적는다(새 세션 id는 --옮겼음이 적는다).
+ */
+function 옮김준비(칸들, { 기록맵, 원문들, 지금, env, 내폴더, 내모드, 내노력, 스킬 }) {
+  const 알림 = [];
+  const 인계폴더 = 인계폴더경로(env);
+  const 기록파일 = 옮김기록경로(env);
+  const 되돌리기 = (s, 까닭) => {
+    const { 쉰: _쉰, 원래칸, ...남김 } = s;
+    칸들[원래칸 === '직접입력' ? '직접입력' : '보냄'].push({ ...남김, 안옮김: 까닭 });
+  };
+  const 옮길것 = 칸들.옮김;
+  칸들.옮김 = [];
+  if (!옮길것.length) return 알림;
+  if (!인계폴더 || !기록파일) {
+    for (const s of 옮길것) 되돌리기(s, '인계문을 둘 폴더를 모름');
+    알림.push('집 폴더(USERPROFILE·CLAUDE_CONFIG_DIR)를 몰라 인계문을 쓰지 못해, 하루 넘게 쉰 세션도 지금처럼 깨웁니다.');
+    return 알림;
+  }
+  const 옮김 = 옮김기록읽기(기록파일);
+  const 날 = 긴날짜(지금).slice(0, 10);
+  for (const s of 옮길것) {
+    const r = 기록맵.get(s.id);
+    const 원문 = 원문들.get(s.id);
+    try {
+      if (!r || !원문) throw new Error('대화 원문을 찾지 못함');
+      if (!워크트리인가(r) && r.cwd && !폴더인가(r.cwd)) throw new Error(`폴더가 없음(${r.cwd})`);
+      const 읽음 = 원문인계읽기(원문);
+      const 글 = 인계문만들기(r, s, 원문, 읽음, 지금);
+      const 파일 = path.join(인계폴더, 날, `${파일이름조각(r.title)}_${s.id.slice(6, 14)}.md`);
+      fs.mkdirSync(path.dirname(파일), { recursive: true });
+      fs.writeFileSync(파일, 글);
+      const 프롬프트 = 새세션글({ 제목: r.title || '(제목 없음)', 인계문: `\`${파일}\``, 원문: `\`${원문}\``, 마지막: 긴날짜(Number(r.lastActivityAt)) }, 스킬);
+      if (!프롬프트) throw new Error('SKILL.md 「새 세션에 줄 글」을 읽지 못함');
+      const { 값, 메모 } = 시작값(r, { 제목: r.title || '이어받은 세션', 인계문: 파일, 원문, 쉰: s.쉰, 내폴더, 내모드, 내노력, 프롬프트 });
+      const { 원래칸: _원래칸, 직접: _직접, 우회끼리: _우회끼리, 우회곁: _우회곁, ...깨끗 } = s;
+      칸들.옮김.push({ ...깨끗, 인계문: 파일, 인계크기: `${Math.round(글.length / 1000)}천 자`, 시작: 값, ...(메모 ? { 메모 } : {}) });
+      옮김[s.id] = { 활동: Number(r.lastActivityAt) || 0, 때: 지금, 인계문: 파일 };
+    } catch (e) {
+      되돌리기(s, `인계문을 만들지 못함(${짧게(e && e.message, 80)})`);
+    }
+  }
+  if (칸들.옮김.length) {
+    const 못씀 = 옮김기록쓰기(기록파일, 옮김, 지금);
+    if (못씀) 알림.push(못씀);
+  }
+  return 알림;
+}
+
+/** --옮겼음 "<옛 id>=<새 id>,…" — 새 세션을 띄운 뒤 옮긴 기록에 새 세션 id를 적는다. */
+function 옮겼음실행(옵션, env) {
+  const 파일 = 옮김기록경로(env);
+  if (!파일) return { ok: false, 까닭: '집 폴더를 몰라 옮긴 기록을 둘 곳이 없습니다.' };
+  const 짝들 = String(옵션.옮겼음 || '')
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map((x) => x.split('='));
+  if (!짝들.length || 짝들.some((p) => p.length !== 2 || !p[0] || !p[1])) {
+    return { ok: false, 까닭: `--옮겼음은 「옛 세션 id=새 세션 id」를 쉼표로 넘깁니다: ${옵션.옮겼음 || '(빈 값)'}` };
+  }
+  const 지금 = 옵션.지금 ? Date.parse(옵션.지금) : Date.now();
+  const 옮김 = 옮김기록읽기(파일);
+  const 없던것 = [];
+  for (const [옛, 새] of 짝들) {
+    const id = 아이디(옛);
+    if (!옮김[id]) {
+      없던것.push(id);
+      옮김[id] = { 때: 지금 };
+    }
+    옮김[id] = { ...옮김[id], 새: 아이디(새), 띄운때: 지금 };
+  }
+  const 못씀 = 옮김기록쓰기(파일, 옮김, 지금);
+  if (못씀) return { ok: false, 까닭: 못씀 };
+  return { ok: true, 적음: 짝들.length, ...(없던것.length ? { 알림: [`인계문을 쓴 기록이 없던 세션 ${없던것.length}개는 옛 세션의 마지막 활동을 몰라, 보관이 거절되면 다음 고르기가 다시 옮길 수 있습니다.`] } : {}) };
+}
+
 /* ── 실행 ─────────────────────────────────────────────────────────────── */
 
 /* 값을 받는 인자 가운데 값이 빠질 수 있는 것(빈 인자를 빼는 PowerShell 5.1 등) — 빠졌으면 다음 인자를 값으로 먹지 않는다.
  * --한도·--한도풀림은 11-13부터 쓰지 않는다(머리말). 옛 스킬 글대로 넘겨도 멈추지 않도록 받기만 한다. */
-const 값인자 = { '--한도': '한도', '--한도풀림': '한도풀림', '--내모드': '내모드', '--받았나': '받았나', '--보낸때': '보낸때', '--상한': '상한' };
+const 값인자 = {
+  '--한도': '한도',
+  '--한도풀림': '한도풀림',
+  '--내모드': '내모드',
+  '--내노력': '내노력',
+  '--받았나': '받았나',
+  '--보낸때': '보낸때',
+  '--상한': '상한',
+  '--옮겼음': '옮겼음',
+};
 
 function 인자읽기(argv) {
   const 옵션 = { 전부: false };
@@ -1795,9 +2421,11 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
         '세션고르기.cjs --self <local_…> --busy <id,id,…> [--전부] [--내모드 <권한 모드>]',
         '세션고르기.cjs --self <local_…> --받았나 <id,id,…> --보낸때 <ISO 시각> [--다시보낸뒤] [--상한 <초>] [--내모드 <권한 모드>]',
         '세션고르기.cjs --자동 [--self <local_…>] [--busy <id,id,…>] [--내모드 <권한 모드>] [--보기만]   (자동 이어서 예약 회차)',
+        '세션고르기.cjs --옮겼음 "<옛 세션 id>=<새 세션 id>,…"   (새 세션을 띄운 뒤 옮긴 기록에 적기)',
       ].join('\n'),
     };
   }
+  if (옵션.옮겼음 !== undefined) return 옮겼음실행(옵션, env);
   /* 자동 회차는 --self를 안 주면 이 예약의 가장 늦은 회차를 쓴다(아래). 받았나는 늘 --self가 있어야 한다. */
   if (!옵션.self && (!옵션.자동 || 옵션.받았나 !== undefined)) {
     return { ok: false, 까닭: '--self(이 세션 id)가 없습니다. get_session("self")의 sessionId를 넘기세요.' };
@@ -1863,6 +2491,7 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
   let 원문없음 = 0;
   let 메시지없음 = 0;
   const 읽을것 = [];
+  const 원문들 = new Map();
   for (const r of 기록들) {
     if (r.sessionId === self) continue;
     /* 자동 회차: 보관된 세션과 7일 넘게 쉰 세션은 깨우지 않으니(오래쉼) 원문을 읽지 않는다. */
@@ -1874,6 +2503,7 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
       continue;
     }
     읽을것.push({ r, 파일 });
+    원문들.set(r.sessionId, 파일);
   }
   const 미리 = 원문끝메시지들(읽을것.map((x) => x.파일), 6, env);
   const 다시읽을것 = [];
@@ -1929,8 +2559,23 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
     한도들,
     로그인들: 로그.로그인들,
     자동상태,
+    옮김기록: 옮김기록읽기(옮김기록경로(env)),
   });
   const 알림 = [];
+  if (!옵션.자동 && !옵션.보기만) {
+    알림.push(
+      ...옮김준비(칸들, {
+        기록맵: new Map(기록들.map((r) => [r.sessionId, r])),
+        원문들,
+        지금,
+        env,
+        내폴더: 내기록.cwd,
+        내모드: 옵션.내모드,
+        내노력: 옵션.내노력,
+        스킬: 옵션.스킬 || undefined,
+      }),
+    );
+  }
   if (옵션.한도 !== undefined || 옵션.한도풀림 !== undefined) {
     알림.push('--한도는 11-13부터 쓰지 않습니다 — 사용량과 상관없이 깨울 세션을 모두 깨웁니다(스킬 3단계 명령에서 빼 주세요).');
   }
@@ -1977,6 +2622,7 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
       기록폴더: 폴더,
       세션수: 기록들.length - 1,
       깨울: 칸들.보냄.length,
+      옮길: 칸들.그대로.filter((s) => s.옮길).length,
       보냄: 칸들.보냄,
       직접입력: 칸들.직접입력,
       보관: 칸들.보관,
@@ -2044,5 +2690,17 @@ module.exports = {
   받았나원문사건,
   받았나판정,
   받았나기다리기,
+  옮김막힘,
+  옮김기록경로,
+  인계폴더경로,
+  옮김기록읽기,
+  옮김기록쓰기,
+  인계사건,
+  원문인계읽기,
+  인계문만들기,
+  새세션글,
+  시작값,
+  옮김준비,
+  옮겼음실행,
   실행,
 };
