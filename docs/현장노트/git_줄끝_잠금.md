@@ -209,6 +209,12 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 고침: 쓸 내용을 먼저 다 만들고 크기를 확인한 뒤 `p+'.tmp'`에 쓰고 `os.replace`로 바꾼다. 이미 비웠다면 미커밋 줄은 `.git/objects`에 남은 낱개 blob에서 찾는다. 여러 세션의 올리기 도구가 그때그때 작업본 판을 blob으로 남기므로(12-14 오전에만 결정 표 판이 28개 있었다) `find .git/objects -mindepth 2 -type f -mmin -240`으로 최근 객체를 모아 `git cat-file --batch-check`로 크기가 비슷한 blob만 고르고, 사라진 행의 낱말이 든 가장 늦은 blob을 HEAD 판과 줄 집합으로 대 본다. 이번에는 그사이 다른 세션이 1분 안에 같은 내용으로 다시 써서 잃은 줄은 없었다.
 - 다시 확인: 쓰기 전과 뒤의 `wc -c`, 그리고 `git diff --stat`이 내 줄 수만큼만 늘었는지 본다.
 
+### 워크트리에서 `git mv`로 이름을 바꾼 파일을 바로올리기로 올리면 push 뒤 따라가기가 「staged content different」로 실패한다 (2026-12-17 Claude)
+- 증상: 소개서 결과물 넷을 `git mv`로 새 이름에 옮겨 다시 굽고, 옛 경로와 새 경로를 함께 넘겨 `바로올리기 --실행`을 돌렸다. push(628fec9b0, origin 확인 ✓)는 됐는데 마지막 따라가기가 `git rm --cached … 실패(1): error: the following file has staged content different from both the file and the HEAD`로 끝나, 작업본이 옛 바탕에 남고 `git status`에 AM이 보였다.
+- 원인: `git mv`가 옮긴 판을 작업본 인덱스에 담아 둔 뒤 굽기가 파일을 다시 바꿨다. 커밋은 별도 인덱스로 만들어져 괜찮았지만, 따라가기가 고친 경로를 바탕 판으로 돌리려 부르는 `git rm --cached`는 담긴 판이 바탕과도 작업본과도 달라 git이 거절한다.
+- 고침: 작업본 파일이 올린 커밋과 같은지(`git rev-parse <커밋>:<경로>`와 `git hash-object <경로>`) 본 뒤 `git reset -q`로 담은 것만 풀고 `node tools/바로올리기.js 따라가기 --실행`을 다시 돌린다. 처음부터는 `git mv`를 쓰지 말고 새 이름으로 만들고 옛 파일을 지운 뒤 옛 경로와 새 경로를 함께 넘긴다. 바로올리기는 없는 옛 경로를 「지움」으로 담는다.
+- 다시 확인: 올리기 출력 끝의 따라가기 줄이 「실패」가 아니고, 끝난 뒤 `git status --short`가 비어 있는지 본다.
+
 ## 줄끝(CRLF·LF)
 
 ### 작업본이 CRLF인 문서로 「HEAD 판 + 내 줄」을 만들면 제목 비교가 전부 어긋난다
