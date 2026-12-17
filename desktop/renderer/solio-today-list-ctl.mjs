@@ -31,7 +31,7 @@ const str = v => (typeof v === 'string' ? v : '');
 /* 보이는 줄의 차례 */
 const idsOf = sc => { const b = sc?.bands || {}; return [...(b.setup?.rows || []), ...(b.now?.rows || []), ...(b.week?.rows || [])].map(r => r.id); };
 const freshForm = () => ({ typing: false, values: {}, orig: {}, other: {}, base: null, stamp: '', busy: false, msg: '', fail: false });
-const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow === true, menu: null, ask: null, toast: null, busy: {}, notes: {}, copied: {}, storeNote: '' });
+const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow === true, menu: null, ask: null, toast: null, busy: {}, notes: {}, copied: {}, next: {}, storeNote: '' });
 
 /* run(본체가 주는 처리기). 모두 고를 수 있고, 없으면 그 동작은 받지 않는다.
    queue(key, actId, still) → { ok, note, copied, gone } 또는 그 약속: 일감 카드의 메일 열기, 복사, 방 열기, 본체 일(끝냄은 빼고)
@@ -205,7 +205,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     const prevRow = ledger().rows[owner] || null;
     ledgerWrite(ledgerMark(ledger(), owner, fp, how, now()));
     if (queueKey) { const r = h('queueDone', queueKey, true); if (r?.saved === false) warnStore(); }
-    delete ui.notes[owner]; delete ui.copied[owner];
+    delete ui.notes[owner]; delete ui.copied[owner]; delete ui.next[owner];
     endRow(rec, say, a.undo === true ? { owner, prevRow, queue: queueKey } : null);
     return true;
   }
@@ -224,6 +224,8 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     const { owner, act: a } = rec;
     const mine = st, acct = st.account, bk = busyKey(owner, a.id);
     const still = () => !disposed && st === mine && account() === acct;
+    // 누를 때의 단추 표. 그때는 이 줄의 자세히가 서 있으니 답이 온 뒤 다음 단추를 여기서 찾는다
+    const pressed = mine.last?.resolve || null;
     mine.ui.busy[bk] = true;
     delete mine.ui.notes[owner];
     render();
@@ -236,6 +238,11 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
       if (r.stale === true) { render(); return; }
       // 복사한 지 0.6초 동안은 보냈어요가 흐리다. 그 사이가 지나면 저절로 풀린다
       if (r.copied === true) { mine.ui.copied[owner] = now(); after(COPY_GUARD_MS + 30, () => {}); }
+      // 다음 단추는 그때의 지문과 그 단추가 하는 일(글 복사의 글)을 함께 적어 둔다. 과세 유형이나 영수증이 바뀌어 글이 달라지면 목록이 이 표시를 쓰지 않는다
+      if (r.ok !== false && typeof r.next === 'string' && r.next) {
+        const to = pressed?.(`act:${owner}:${r.next}`);
+        mine.ui.next[owner] = { id: r.next, fp: JSON.stringify(rec.fp ?? null), run: JSON.stringify(to?.act?.run ?? null) };
+      }
       if (r.ok === false) mine.ui.notes[owner] = { text: str(r.note) || LIST_TEXT.cant, fail: true };
       else if (str(r.note)) mine.ui.notes[owner] = { text: r.note, fail: false };
       const back = r.ok !== false && isObj(r.undo) ? { call: r.undo } : null;

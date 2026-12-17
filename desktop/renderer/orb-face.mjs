@@ -1647,13 +1647,13 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   /* 오늘 목록의 돈 줄(solio-today-money.mjs). 적는 일은 본체의 매출 장부가 누를 때 본 값과 지금 장부를 다시 견준 뒤에만 한다.
      답에는 새로 읽은 요약이 들어 있어 그것으로 줄을 다시 세운다 */
   const MONEY_NOTE = Object.freeze({
-    open: '매출 관리를 열지 못했습니다. 더 보기의 구독에서 열어 주세요.',
+    open: '매출 관리를 열지 못했습니다. 찾기(Ctrl K)에서 「구독과 정산」을 열고 매출 관리를 눌러 주세요.',
     fail: '매출 장부에 적지 못했습니다. 매출 관리에서 확인해 주세요.',
     packFail: '파일을 만들지 못했습니다. 저장 공간을 확인하고 다시 눌러 주세요.',
     copied: '글을 복사했습니다. 붙여 넣어 보내 주세요.',
     copyFail: '복사하지 못했습니다. 글을 직접 골라 복사해 주세요.',
     packed: '파일 둘을 만들고 폴더를 열었습니다. 메일에 붙여 보내 주세요.',
-    packedShut: '파일 둘을 만들었지만 폴더를 열지 못했습니다. 매출 관리의 「월별 CSV 내보내기」를 누르면 같은 폴더가 열립니다.',
+    packedShut: '파일 둘을 「{name}」 폴더에 만들었지만 폴더를 열지 못했습니다. 매출 관리의 「입력 폴더 열기」로 여는 폴더 옆, 「내보내기」 폴더 안에 있습니다.',
   });
   function moneyListAct(m, still) {
     if (m.open) {
@@ -1671,7 +1671,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       // 적기는 했는데 다시 읽지 못했으면(again) 줄은 다시 읽은 뒤에 맞춘다
       if (r.again === true) void extraRead('money');
       else { x.seq += 1; x.account = account; x.snap = r; x.got = 'ok'; }
-      if (input.do === 'packVat') return { ok: true, note: r.opened ? MONEY_NOTE.packed : MONEY_NOTE.packedShut };
+      if (input.do === 'packVat') return { ok: true, next: 'copy', note: r.opened ? MONEY_NOTE.packed : MONEY_NOTE.packedShut.replace('{name}', typeof r.packed === 'string' && r.packed ? r.packed : '부가세') };
       return { ok: true, say: say || '', undo: r.undo ? { money: r.undo } : null, gone: r.again !== true && (input.do === 'sort' ? r.receipts?.month !== input.month : input.do === 'taxKind' && !r.vat) };
     });
   }
@@ -3335,9 +3335,14 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
      새 기능은 여기에 칸을 더하지 않고 지금 원천에서 줄을 낸다(6-1) */
   const opsUsable = () => !!getOpsApi() && opsAllowed() && opsStatus !== 'off';
   /* 매출 장부의 읽은 상태. 지출 원장을 읽지 못한 요약은 잔금 줄만 믿을 수 있어 partial이다 */
+  const MONEY_DAY_RETRY_MS = 60000;
+  const localDay = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   function moneyStateOf(acct) {
     const x = extra.money;
     if (!moneyApi) return 'none';
+    // 판의 오늘이 지금 날짜와 다르면(앱을 켜 둔 채 날이 바뀜) 기한 글과 지난달 정리가 어제 기준이다. 그 날짜마다 한 번 다시 읽고, 읽지 못했으면 1분이 지난 뒤 그릴 때 다시 읽는다
+    const day = localDay(now());
+    if (x.account === acct && x.got === 'ok' && typeof x.snap?.today === 'string' && x.snap.today !== day && (x.dayAsked !== acct + '|' + day || now() - x.dayAt >= MONEY_DAY_RETRY_MS)) { x.dayAsked = acct + '|' + day; x.dayAt = now(); void extraRead('money'); }
     if (x.account !== acct || !x.got) return 'loading';
     return x.got === 'none' ? 'none' : x.got === 'failed' ? 'failed' : x.snap?.broken === true ? 'partial' : 'ready';
   }

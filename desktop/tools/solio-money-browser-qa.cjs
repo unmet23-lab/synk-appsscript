@@ -146,7 +146,7 @@ module.exports = async function checkSolioMoney({ open, boot, until, wait, captu
     const pk = await press(j.w, C(btn(t0, '파일 만들기')), 900);
     const t1 = await poll(() => look(j.w), v => /폴더를 열었습니다/.test(v.detail?.note || ''), { timeout: 6000 });
     const files = book.opened[0] ? fs.readdirSync(book.opened[0]).sort() : [];
-    check('money 파일 만들기 writes two files, opens the folder once and says so', pk && /파일 둘을 만들고 폴더를 열었습니다/.test(t1.detail?.note || '') && book.opened.length === 1 && files.length === 2 && files.every(f => /2026_하반기\.csv$/.test(f)), { note: t1.detail?.note, files });
+    check('money 파일 만들기 writes two files, opens the folder once, says so and moves the yellow to 글 복사', pk && t1.yellow.length === 1 && /:copy$/.test(t1.yellow[0]) && /파일 둘을 만들고 폴더를 열었습니다/.test(t1.detail?.note || '') && book.opened.length === 1 && files.length === 2 && files.every(f => /2026_하반기\.csv$/.test(f)), { note: t1.detail?.note, files });
     const sp = await press(j.w, C(btn(t1, '보냈어요')));
     const t2 = await poll(() => look(j.w), v => !rowOf(v, 'vat'), { timeout: 5000 });
     check('money 보냈어요 ends the VAT row and 되돌리기 brings it back', sp && /되돌리기/.test(t2.toast) && await press(j.w, C('undo')) && !!rowOf(await poll(() => look(j.w), v => !!rowOf(v, 'vat'), { timeout: 5000 }), 'vat'), { toast: t2.toast });

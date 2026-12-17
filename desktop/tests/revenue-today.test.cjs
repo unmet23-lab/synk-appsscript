@@ -113,6 +113,8 @@ test('다음 달 전망은 받기로 한 돈과 예정 지출을 견주고, 지�
   const b=await today();
   assert.deepEqual([b.close.month,b.close.before,b.close.now.spend,b.close.prior.spend],['2026-12','2026-11','2140000','2140000']);
   assert.equal(Number(b.close.now.cashLeft)-Number(b.close.prior.cashLeft),Number(b.close.delta.cashLeft));
+  // 그달 장부에 적은 거래 수(매출 둘, 입금, 비용)
+  assert.equal(b.close.booked,4);
   state.now=new Date(2027,0,11,9);
   assert.equal((await today()).close,null);
 });
@@ -135,6 +137,8 @@ test('부가세 자료는 신고 기간에만 여섯 달을 더하고, 개인 �
   assert.equal(made.ok,true);assert.equal(made.opened,true);assert.equal(made.unread,undefined);assert.equal(made.vat.key,'2026H2');
   const [dir]=state.opened;
   assert.equal(path.basename(dir),'부가세_2026_하반기');
+  // 폴더를 열지 못했을 때 알려 줄 수 있게 만든 폴더의 이름만 함께 준다(경로는 주지 않는다)
+  assert.equal(made.packed,'부가세_2026_하반기');
   assert.deepEqual(fs.readdirSync(dir).sort(),[...made.files].sort());
   const receipts=fs.readFileSync(path.join(dir,made.files[1]),'utf8');
   assert.match(receipts,/"2026-08-09","OpenAI","결제","KRW","29000","확인 필요"/);
@@ -195,6 +199,8 @@ test('겹쳐 보이는 영수증이 남으면 쓴 돈의 합을 내지 않고, �
   const check=use=>({use,choice:'반영',date:'2026-09-01',amount:'10.00',kind:'결제',token:use,tag:''});
   const usd=await readToday((_a,{month='2027-01'}={})=>fakeBook('2027-01-04',month,{currency:'USD',...(month==='2026-09'?{entries:[{type:'매출',currency:'USD'}],checks:[check('사업'),check('개인')]}:{})}));
   assert.deepEqual([usd.vat.foreign,usd.vat.sales,usd.vat.spend],[2,'0','0']);
+  // 둘 가운데 장부에 다른 통화로 적은 거래는 하나다(나머지는 영수증)
+  assert.equal(usd.vat.foreignBooked,1);
 });
 
 test('적은 뒤에 다시 읽지 못하면 실패라고 하지 않고 다시 읽으라고 답한다',async t=>{
@@ -363,4 +369,31 @@ test('새 매출 없이 앞달 잔금만 받은 달도 지난달 정리를 준�
   state.now=new Date(2027,0,4,9);
   const {close}=await today();
   assert.deepEqual([close.month,close.now.net],['2026-12','300000']);
+});
+
+test('부가세 폴더의 이름 바꾸기가 백신이나 색인에 잠깐 막히면 다시 해 보고, 계속 막히면 반만 든 폴더를 남기지 않는다',async t=>{
+  const {state,today,add,append}=fixture(t,new Date(2027,0,4,9));
+  await add('S01','매출','1000000','2026-08-02',{due:'2026-08-30'});
+  await append(['m1','OpenAI','openai.com',29000,'2026-08-09']);
+  const rename=fs.renameSync;let n=0;
+  fs.renameSync=(...a)=>{if(++n<=2)throw Object.assign(Error('쥐고 있음'),{code:'EPERM'});return rename(...a);};
+  try{
+    const made=await today({do:'packVat',key:'2026H2'});
+    assert.equal(made.ok,true);assert.equal(n,3);
+    assert.deepEqual(fs.readdirSync(state.opened.at(-1)).sort(),[...made.files].sort());
+    n=-100;
+    assert.equal((await today({do:'packVat',key:'2026H2'})).ok,false);
+    const out=path.dirname(state.opened.at(-1));
+    assert.deepEqual(fs.readdirSync(out).sort(),['부가세_2026_하반기']);
+  }finally{fs.renameSync=rename;}
+});
+
+test('부가세 폴더의 이름 바꾸기를 기다리는 사이 계정이 바뀌면 앞 계정의 폴더를 열지 않는다',async t=>{
+  const {state,today,add}=fixture(t,new Date(2027,0,4,9));
+  await add('S01','매출','1000000','2026-08-02',{due:'2026-08-30'});
+  state.opened=[];
+  const rename=fs.renameSync;
+  fs.renameSync=(...a)=>{if(state.owner!=='b'){state.owner='b';state.generation++;throw Object.assign(Error('쥐고 있음'),{code:'EBUSY'});}return rename(...a);};
+  try{assert.equal((await today({do:'packVat',key:'2026H2'})).code,'AUTH_CHANGED');}finally{fs.renameSync=rename;}
+  assert.deepEqual(state.opened,[]);
 });

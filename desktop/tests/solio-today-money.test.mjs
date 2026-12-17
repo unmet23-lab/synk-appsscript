@@ -334,3 +334,32 @@ test('장부에 다 받은 것으로 적힌 건은 사업 점검의 잔금 안�
   assert.equal(listed(money({ paid: [{ ref: 'K01', amount: '600000' }] }), [CARD({ title: '박지훈님 변경 견적 및 잔금 안내' })]).items.length, 1);
   assert.equal(listed(money({ paid: [{ ref: 'K99', amount: '600000' }] }), [CARD()]).items.length, 1);
 });
+
+test('장부에 매출을 적지 않고 결제 영수증만 모으는 회원: 보낼 글이 매출이 0원이라고 읽히지 않고, 지난달 정리는 쓴 돈만 말한다', () => {
+  const at = more => fromMoney(money({ today: '2027-01-04', vat: { ...FULL.vat, sales: '0', salesCount: 0, receiptCount: 5, unsorted: 0, personal: 0, ...more } })).rows[0];
+  const vat = at({});
+  assert.doesNotMatch(vat.detail.draft.text, /0건|0원/);
+  assert.match(vat.detail.draft.text, /이 기간 장부에 적은 매출은 없고, 가게에 쓴 결제 영수증은 5건입니다/);
+  // 다른 통화 매출이 있거나, 환불로 합이 0이 아니거나, 확인할 거래가 있어 합을 모르면 전의 문장이다
+  // 다른 통화 영수증만 있으면 매출이 없는 쪽이고, 그 영수증은 금액을 가리키지 않는 말로 적는다
+  const usdOnly = at({ foreign: 2, foreignBooked: 0 });
+  assert.match(usdOnly.detail.draft.text, /이 기간 장부에 적은 매출은 없고/);
+  assert.match(usdOnly.detail.draft.text, /다른 통화로 결제한 영수증 2건은 표에만 적었습니다/);
+  assert.doesNotMatch(usdOnly.detail.draft.text, /0건|0원|이 금액/);
+  for (const more of [{ foreign: 2 }, { foreign: 2, foreignBooked: 1 }, { sales: '-300000' }, { sales: null, doubts: 1 }]) {
+    const row = at(more);
+    assert.doesNotMatch(row.detail.draft.text, /장부에 적은 매출은 없고/, JSON.stringify(more));
+    assert.notEqual(row.detail.table[1][1], '장부에 적은 매출 없음', JSON.stringify(more));
+  }
+  assert.deepEqual(vat.detail.table[1], ['매출', '장부에 적은 매출 없음']);
+  assert.deepEqual(validateItem(vat), []);
+  const spendOnly = { ...FULL.close, booked: 0, now: { sales: '0', net: '0', spend: '320000', cashLeft: '-320000' }, delta: { sales: '0', net: '0', spend: '20000', cashLeft: '-20000' } };
+  const close = fromMoney(money({ close: spendOnly })).rows[0];
+  assert.equal(close.line, '가게에 쓴 돈은 320,000원입니다.');
+  assert.doesNotMatch(JSON.stringify(close.detail), /남은 돈|-320,000/);
+  assert.deepEqual(close.detail.table, [['가게에 쓴 돈', '320,000원 (10월보다 20,000원 많음)']]);
+  assert.deepEqual(validateItem(close), []);
+  // 적었다가 다 환불한 달, 확인할 거래가 있는 달, 장부 거래 수를 모르는 앞 판은 전처럼 넷을 다 보인다
+  for (const more of [{ booked: 3 }, { doubts: 1 }, { booked: undefined }, { now: { ...spendOnly.now, spend: null } }]) assert.equal(fromMoney(money({ close: { ...spendOnly, ...more } })).rows[0].detail.table.length, 4, JSON.stringify(more));
+  assert.equal(fromMoney(money({ close: FULL.close })).rows.find(r => r.id.startsWith('ops:money-close')).detail.table.length, 4);
+});

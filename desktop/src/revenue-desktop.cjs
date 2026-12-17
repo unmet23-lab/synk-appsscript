@@ -82,10 +82,12 @@ function createRevenue({userData,getAuthState,openPath,readQuotes,clock=()=>new 
     if(what===undefined)return answer();
     if(what==='packVat'){
       safeRoot(path.join(start.root,'내보내기'),userData);
-      const made=packVat(run,start.root,input);
+      const made=await packVat(run,start.root,input);
+      if(!current())return changed();
       // 파일은 이미 다 됐다. 폴더를 열지 못한 것은 실패가 아니라 열지 못했다고만 알린다
       const err=await Promise.resolve().then(()=>openPath(made.folder)).catch(()=>'열지 못함');
-      return answer({files:made.files,opened:!err});
+      // packed: 만든 폴더의 이름만(「부가세_2026_하반기」). 폴더를 열지 못했을 때 어디 있는지 알려 준다
+      return answer({files:made.files,packed:path.basename(made.folder),opened:!err});
     }
     if(!receivedHere.has(start.root))receivedHere.set(start.root,new Set());
     return answer(ACTS[what](run,input,receivedHere.get(start.root)));

@@ -108,15 +108,19 @@ function closing(result){
   const pick=v=>v?Object.fromEntries(METRICS.map(k=>[k,v[k]??null])):null;
   return {month:result.month,before:result.management?.previousMonth||shift(result.month,-1),currency:row.currency,now:pick(row),
     prior:c?.delta?pick(c.previous):null,delta:c?.delta?pick(c.delta):null,unsorted:row.unknownCount||0,conflicts:row.conflicts||0,
+    // booked: 그달 이 통화로 장부에 적은 거래 수. 0이면 화면이 쓴 돈만 보인다
+    booked:result.entries.filter(e=>e.currency===row.currency).length,
     doubts:doubts(result,result.entries.filter(e=>e.currency===row.currency))};
 }
 /* ⑤ 신고 기간의 달을 더한다. 겹쳐 보이는 영수증이 남은 달은 쓴 돈을 알 수 없으므로 합도 null이다. 깎거나 환불한 거래가 겹쳤으면 매출 합도 그렇다 */
 const sent=c=>c.use!=='개인'&&c.choice!=='제외';   // 파일에 싣는 영수증
 function vatSum(season,books){
-  const out={key:season.key,kind:books.at(-1).taxKind||'',from:season.from,to:season.to,deadline:season.deadline,sales:0n,spend:0n,salesCount:0,receiptCount:0,personal:0,unsorted:0,conflicts:0,foreign:0,foreignOpen:0,
+  const out={key:season.key,kind:books.at(-1).taxKind||'',from:season.from,to:season.to,deadline:season.deadline,sales:0n,spend:0n,salesCount:0,receiptCount:0,personal:0,unsorted:0,conflicts:0,foreign:0,foreignOpen:0,foreignBooked:0,
     doubts:doubts(books.at(-1),books.flatMap(b=>b.entries).filter(e=>e.currency==='KRW'),true)};
   for(const b of books){
     out.salesCount+=b.entries.filter(e=>e.type==='매출'&&e.currency==='KRW').length;
+    // foreign은 다른 통화 영수증까지 센다. 장부에 다른 통화로 적은 거래만 따로 센다(화면이 매출 문장을 고를 때 쓴다)
+    out.foreignBooked+=b.entries.filter(e=>e.currency!=='KRW').length;
     for(const r of b.flow?.rows||[]){
       if(r.currency!=='KRW'){
         out.foreign+=r.checks.filter(sent).length+b.entries.filter(e=>e.currency===r.currency).length;
@@ -219,8 +223,9 @@ function taxKind(run,{kind}){
   return {undo:{do:'taxKind',kind:was}};
 }
 /* 신고 기간의 장부와 영수증을 두 파일로 묶는다. 개인으로 정한 결제와 대조에서 뺀 것은 넣지 않는다 */
+const RENAME_TRIES=4,RENAME_WAIT_MS=150;
 const quote=v=>{const s=String(v??'');return '"'+(/^[\s]*[=+@-]/.test(s)&&!/^-?\d+(?:\.\d+)?$/.test(s)?"'"+s:s).replaceAll('"','""')+'"';};
-function packVat(run,root,{key}){
+async function packVat(run,root,{key}){
   const now=book(run),season=vatSeason(now.today,now.taxKind);
   requireValue(season&&season.key===key,'신고 기간이 바뀌었습니다. 오늘 목록을 다시 읽어 주세요.');
   const books=season.months.map(m=>book(run,m));
@@ -240,7 +245,11 @@ function packVat(run,root,{key}){
   try{
     fs.writeFileSync(path.join(making,files[0]),exportText(entries),{flag:'wx',mode:0o600});
     fs.writeFileSync(path.join(making,files[1]),'\uFEFF'+cells.map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n',{flag:'wx',mode:0o600});
-    fs.renameSync(making,dir);
+    // Windows에서는 방금 쓴 파일을 백신이나 색인이 잠깐 쥐고 있으면 이름 바꾸기가 거절된다. 짧게 몇 번 다시 한다
+    for(let i=0;;i++){
+      try{fs.renameSync(making,dir);break;}
+      catch(e){if(i>=RENAME_TRIES||!['EPERM','EACCES','EBUSY'].includes(e?.code))throw e;await new Promise(r=>setTimeout(r,RENAME_WAIT_MS*(i+1)));}
+    }
   }catch(e){
     try{fs.rmSync(making,{recursive:true,force:true});}catch{}
     throw e;

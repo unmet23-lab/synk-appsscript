@@ -890,3 +890,24 @@ test('오른쪽 클릭 메뉴의 넘기기와 줄의 동작은 그 줄의 지문
   const press = b.scene.controls.find(c => c.slot === 'act' && c.go);
   assert.ok(b.resolve(press.id).fp);
 });
+
+test('한 일을 마친 줄은 노란 단추를 다음 단추로 옮기고(next), 복사한 뒤의 보냈어요가 그보다 먼저다', () => {
+  const sel = 'queue:replies', owner = 'queue:quote:a1', yellow = s => s.detail.acts.filter(a => a.go).map(a => a.id);
+  const plain = buildTodayList(world({ ui: { sel } }));
+  // 조정기는 누른 그때의 지문과 그 단추가 하는 일을 함께 적는다
+  const was = buildTodayModel(world({ ui: { sel } })).resolve(`act:${owner}:done`);
+  const mark = { id: 'done', fp: JSON.stringify(was.fp ?? null), run: JSON.stringify(was.act.run ?? null) };
+  const moved = buildTodayList(world({ ui: { sel, next: { [owner]: mark } } }));
+  assert.notDeepEqual(yellow(plain), [`${owner}:done`]);
+  assert.deepEqual(yellow(moved), [`${owner}:done`]);
+  assert.deepEqual(moved.detail.acts.map(a => a.id), plain.detail.acts.map(a => a.id));
+  // 다음 단추가 다른 단추여도, 복사하고 0.6초가 지났으면 보냈어요가 노랗다
+  const first = yellow(plain)[0].slice(owner.length + 1), was2 = buildTodayModel(world({ ui: { sel } })).resolve(`act:${owner}:${first}`);
+  const mark2 = { id: first, fp: JSON.stringify(was2.fp ?? null), run: JSON.stringify(was2.act.run ?? null) };
+  assert.notEqual(first, 'done');
+  assert.deepEqual(yellow(buildTodayList(world({ ui: { sel, next: { [owner]: mark2 } } }))), [`${owner}:${first}`]);
+  assert.deepEqual(yellow(buildTodayList(world({ ui: { sel, next: { [owner]: mark2 }, copied: { [owner]: NOW - COPY_GUARD_MS } } }))), [`${owner}:done`]);
+  // 없는 단추 이름이거나, 그 뒤 줄의 지문이나 단추가 하는 일이 바뀌었으면(과세 유형을 바꿔 글이 달라짐) 그대로다
+  for (const m of [{ ...mark, id: '없음' }, { ...mark, fp: '["다른 지문"]' }, { ...mark, run: '{"copy":"앞의 글"}' }, 'done'])
+    assert.deepEqual(yellow(buildTodayList(world({ ui: { sel, next: { [owner]: m } } }))), yellow(plain), JSON.stringify(m));
+});

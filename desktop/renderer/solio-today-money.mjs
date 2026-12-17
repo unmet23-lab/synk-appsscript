@@ -106,6 +106,8 @@ const DOUBT = n => `겹쳤거나 돌려준 돈을 정하지 않은 거래가 ${n
 
 /* ── 지난달 정리: 새 달 열흘 동안 ── */
 function closeRow(c) {
+  // 그달 장부에 적은 거래가 하나도 없는 달(결제 영수증만 모으는 회원)은 남은 돈이 쓴 돈만큼 빠져 보이므로 쓴 돈만 말한다. 적었다가 다 환불한 달은 넷을 다 보인다
+  if (c.booked === 0 && !c.conflicts && !c.doubts && c.now.spend != null) return spendRow(c);
   const m = monthWord(c.month), w = v => (v == null ? '계산하지 못함' : moneyOf(v, c.currency)), d = c.delta;
   const left = c.now.cashLeft == null ? '' : d && d.cashLeft != null ? versus(d.cashLeft, c.before, c.currency, '더 남았습니다.', '덜 남았습니다.') || `${monthWord(c.before)}과 같은 돈이 남았습니다.` : `남은 돈은 ${w(c.now.cashLeft)}입니다.`;
   const cell = (k, more, less) => { const t = d && d[k] != null ? versus(d[k], c.before, c.currency, more, less) : ''; return t ? `${w(c.now[k])} (${t})` : w(c.now[k]); };
@@ -117,6 +119,14 @@ function closeRow(c) {
     draft: null, facts: [], note, acts: c.conflicts ? [{ ...openAct, go: true }, { ...seenAct, go: false }] : [seenAct, openAct] };
 }
 
+function spendRow(c) {
+  const m = monthWord(c.month), d = c.delta, spend = moneyOf(c.now.spend, c.currency);
+  const than = d && d.spend != null ? versus(d.spend, c.before, c.currency, '많음', '적음') : '';
+  return { key: ['money-close', c.month], band: 'now', rank: 320, title: `${m} 정리 확인하기`, line: `가게에 쓴 돈은 ${spend}입니다.`, meta: '', fp: [c.month],
+    lead: '장부에 적은 매출과 입금이 없는 달이라 가게에 쓴 돈만 봅니다.', table: [['가게에 쓴 돈', than ? `${spend} (${than})` : spend]],
+    draft: null, facts: [], note: c.unsorted ? `가게 일인지 정하지 않은 영수증 ${c.unsorted}건은 가게에 쓴 돈으로 세었습니다.` : '', acts: [seenAct, openAct] };
+}
+
 const normalAct = { id: 'normal', label: '일반과세자예요', kind: 'do', run: { do: 'taxKind', kind: 'normal' }, say: '일반과세자로 적었습니다. 1월과 7월에 여섯 달씩 묶습니다.' };
 
 /* ── 부가세 신고 자료: 신고 기간에만 ── */
@@ -126,11 +136,14 @@ function vatRow(v, { today, shop }) {
     lead: '간이과세자로 적어 두어 이번에는 자료를 묶지 않았습니다. 1월에 지난해 열두 달을 한 번에 묶습니다.', table: [], draft: null, facts: [], note: '', acts: [seenAct, normalAct, openAct] };
   const half = halfWord(v.key), simple = v.kind === 'simple', year = str(v.key).slice(0, 4), until = dayWord(v.deadline, today);
   // 본체의 receiptCount에는 가게 일인지 정하지 않은 영수증도 들어 있다. 보낼 글에는 정한 것만 가게 영수증으로 세고, 정하지 않은 것은 확인이 필요한 쪽에서만 센다
+  // 장부에 적은 매출이 정말 없을 때만 매출 문장을 바꾼다. 다른 통화 매출, 환불로 합이 0이 아닌 기간, 확인할 거래가 있는 기간은 전의 문장이다
+  // 다른 통화 영수증만 있는 회원은 매출이 없는 쪽이다. 다른 통화 장부 거래 수가 없는 앞 판은 영수증까지 센 foreign으로 본다
+  const noSales = !num(v.salesCount) && v.sales != null && num(v.sales) === 0 && !num(v.foreignBooked ?? v.foreign);
   const open = v.unsorted + v.conflicts + (v.foreignOpen || 0), first = v.conflicts > 0 || v.doubts > 0, biz = Math.max(0, num(v.receiptCount) - num(v.unsorted));
-  const draft = `${hello(shop)} ${year}년 ${half} 부가세 신고 자료를 보내 드립니다. 장부에 적은 매출은 ${v.salesCount}건${v.sales == null ? '' : ` ${moneyOf(v.sales)}`}이고, 가게에 쓴 결제 영수증은 ${biz}건입니다.${v.personal ? ` 개인으로 쓴 결제 ${v.personal}건은 뺐습니다.` : ''}${open ? ` 확인이 필요한 영수증 ${open}건은 표에 적어 두었습니다.` : ''}${v.foreign ? ` 다른 통화로 적은 ${v.foreign}건은 이 금액에 넣지 않고 표에만 적었습니다.` : ''}${v.doubts ? ` 매출 합계는 확인하고 있는 거래 ${v.doubts}건을 정한 뒤 알려 드리겠습니다.` : ''} 확인 부탁드립니다.`;
+  const draft = `${hello(shop)} ${year}년 ${half} 부가세 신고 자료를 보내 드립니다. ${!noSales ? `장부에 적은 매출은 ${v.salesCount}건${v.sales == null ? '' : ` ${moneyOf(v.sales)}`}이고, 가게에 쓴 결제 영수증은 ${biz}건입니다.` : `이 기간 장부에 적은 매출은 없고, 가게에 쓴 결제 영수증은 ${biz}건입니다.`}${v.personal ? ` 개인으로 쓴 결제 ${v.personal}건은 뺐습니다.` : ''}${open ? ` 확인이 필요한 영수증 ${open}건은 표에 적어 두었습니다.` : ''}${v.foreign ? noSales ? ` 다른 통화로 결제한 영수증 ${v.foreign}건은 표에만 적었습니다.` : ` 다른 통화로 적은 ${v.foreign}건은 이 금액에 넣지 않고 표에만 적었습니다.` : ''}${v.doubts ? ` 매출 합계는 확인하고 있는 거래 ${v.doubts}건을 정한 뒤 알려 드리겠습니다.` : ''} 확인 부탁드립니다.`;
   return { key: ['money-vat', str(v.deadline).slice(0, 7)], band: 'now', rank: 330, title: '부가세 신고 자료 보내기', line: `${simple ? `${year}년` : half} 부가세는 ${until}까지 신고합니다.`, meta: `${until}까지`, fp: [v.key],
     lead: '세무사께 보낼 파일 둘과 글입니다. 낼 세금이 얼마인지는 계산하지 않습니다.',
-    table: [['기간', `${year}년 ${monthWord(v.from)}부터 ${monthWord(v.to)}까지`], ['매출', `${v.sales == null ? '계산하지 못함' : moneyOf(v.sales)} (${v.salesCount}건)`], ['가게에 쓴 돈', v.spend == null ? '계산하지 못함' : moneyOf(v.spend)], ...(v.personal ? [['뺀 개인 결제', `${v.personal}건`]] : [])],
+    table: [['기간', `${year}년 ${monthWord(v.from)}부터 ${monthWord(v.to)}까지`], ['매출', !noSales ? `${v.sales == null ? '계산하지 못함' : moneyOf(v.sales)} (${v.salesCount}건)` : '장부에 적은 매출 없음'], ['가게에 쓴 돈', v.spend == null ? '계산하지 못함' : moneyOf(v.spend)], ...(v.personal ? [['뺀 개인 결제', `${v.personal}건`]] : [])],
     draft: { text: draft, label: '보낼 글 초안' },
     facts: [...(v.foreign ? [`다른 통화로 적은 ${v.foreign}건은 파일에만 있고 위 금액에는 넣지 않았습니다.`] : []),
       simple ? '간이과세자라 지난해 열두 달을 묶었습니다.' : '일반과세자에 맞춰 여섯 달을 묶었습니다. 간이과세자는 보통 1월에 지난해 열두 달을 한 번에 신고합니다.'],

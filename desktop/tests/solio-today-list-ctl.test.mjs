@@ -499,3 +499,26 @@ test('공고 줄의 원문 열기는 번호 둘을 처리기에 넘기고, 줄�
   none.c('week'); none.c('row:' + row); none.c('act:' + row + ':source'); await tick(); await tick();
   assert.deepEqual([none.rows().includes(row), none.scene.detail.note, none.scene.detail.fail], [true, LIST_TEXT.cant, true]);
 });
+
+test('답이 next를 주면 그 줄의 노란색이 그 단추로 옮겨 가고, 끝내면 지운다', async () => {
+  const h = rig({ cards: [quote('q1', '한가람'), quote('q2', '정다온')], run: { queue: () => ({ ok: true, next: 'sent', note: '파일을 만들었습니다.' }) } });
+  const yellow = () => h.scene.detail.acts.filter(a => a.go).map(a => a.id);
+  assert.notDeepEqual(yellow(), ['queue:quote:q1:sent']);
+  h.c('act:queue:quote:q1:copy'); await tick();
+  assert.deepEqual([h.scene.detail.note, yellow()], ['파일을 만들었습니다.', ['queue:quote:q1:sent']]);
+  h.c('act:queue:quote:q1:sent');
+  assert.equal(h.scene.detail.cur, 'queue:quote:q2');
+  assert.deepEqual(yellow().filter(id => id.startsWith('queue:quote:q1')), []);
+});
+
+test('답이 오기 전에 다른 문의로 옮겼다가 돌아와도 노란색이 다음 단추로 옮겨 가 있다', async () => {
+  const d = defer();
+  const h = rig({ cards: [quote('q1', '한가람'), quote('q2', '정다온')], run: { queue: async () => { await d.p; return { ok: true, next: 'sent', note: '파일을 만들었습니다.' }; } } });
+  const yellow = () => h.scene.detail.acts.filter(a => a.go).map(a => a.id);
+  h.c('act:queue:quote:q1:copy');
+  h.c('ask:queue:quote:q2');
+  assert.equal(h.scene.detail.cur, 'queue:quote:q2');
+  d.resolve(); await tick(); await tick();
+  h.c('ask:queue:quote:q1');
+  assert.deepEqual([h.scene.detail.cur, yellow()], ['queue:quote:q1', ['queue:quote:q1:sent']]);
+});
