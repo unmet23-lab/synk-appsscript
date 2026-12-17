@@ -49,8 +49,11 @@ function 결과읽기(out, 번호) {
   const 대화 = /^대화: (https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?app\/[a-f0-9]+)\s*$/m.exec(원문.split('\n')[2] || '')?.[1];
   const 줄 = (웹.답파일몸(원문) || '').split('\n').map(s => s.trim());
   const 시작 = 'START-' + 번호, 끝 = 'END-' + 번호;
-  const a = 줄.indexOf(시작), b = 줄.indexOf(끝);
-  const 답 = a >= 0 && b > a && a === 줄.lastIndexOf(시작) && b === 줄.lastIndexOf(끝)
+  // 최종 답은 맨 끝의 시작과 끝 한 쌍이다. Gemini가 답 앞 생각 요약에 두 표시를 옮겨 적는 일이 있다(12-18).
+  // 그 쌍 바로 앞의 표시는 끝 표시여야 하고, 끝 표시 뒤에는 글이 없어야 한다. 어긋나면 잘린 답이나 요약일 수 있어 완료로 보지 않는다.
+  const 표시 = 줄.flatMap((s, i) => s === 시작 || s === 끝 ? [i] : []);
+  const [a, b] = 표시.slice(-2), 앞 = 표시.at(-3);
+  const 답 = 줄[a] === 시작 && 줄[b] === 끝 && (앞 === undefined || 줄[앞] === 끝) && !줄.slice(b + 1).some(Boolean)
     ? 줄.slice(a + 1, b).join('\n').trim() : '';
   if (!대화 || !답 || 웹.Gemini오류답(답)) return { 상태: '확인필요', 번호, 대화, 사유: '해당 태스크의 최종 답을 확인하지 못했습니다. 다시 보내지 마세요.' };
   return { 상태: '완료', 번호, 대화, 답 };

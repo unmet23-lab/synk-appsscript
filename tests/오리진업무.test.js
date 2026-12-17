@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const 웹 = require('../tools/아르곤웹.js');
-const { 분배, 작업내용, 공개문안 } = require('../tools/오리진업무.js');
+const { 분배, 작업내용, 공개문안, 결과읽기 } = require('../tools/오리진업무.js');
 const 글 = '재고 10개에서 3개를 팔고 1개를 반품받았다. 남은 재고와 검산 방법을 적어 줘.';
 const 주소 = 'https://gemini.google.com/u/2/app/abc0123456789def';
 const 사용 = () => true;
@@ -18,7 +18,7 @@ function 임시(t) {
 }
 
 function 답쓰기(out, id, 본문 = '8개', url = 주소) {
-  const 몸 = ['진행 상황', 'START-' + id, 본문, 'END-' + id, '평가하기'].join('\n');
+  const 몸 = ['진행 상황', 'START-' + id, 본문, 'END-' + id].join('\n');
   fs.writeFileSync(out, 웹.답파일글('오리진 태스크', '오늘', url, '', 몸));
 }
 
@@ -86,6 +86,28 @@ test('요청 번호가 다르거나 비었거나 Gemini 밖의 답은 완료로 
     assert.equal(r.상태, '확인필요');
     assert.equal(r.답, undefined);
   }
+});
+
+test('Gemini가 생각 요약에 두 표시를 옮겨 적어도 맨 끝 한 쌍만 답으로 읽고, 표시가 겹치거나 끊기거나 끝 뒤에 글이 있으면 완료로 보지 않는다', t => {
+  const out = path.join(임시(t), '답.md'), id = 'b'.repeat(24), S = 'START-' + id, E = 'END-' + id;
+  const 읽기 = (...줄) => {
+    fs.writeFileSync(out, 웹.답파일글('오리진 태스크', '오늘', 주소, '', 줄.join('\n')));
+    return 결과읽기(out, id);
+  };
+  // 12-18 실제 답 파일의 꼴: 생각 요약 목록에 두 표시가 한 줄씩 있고, 「완료」 뒤에 최종 답이 오며, 끝 표시가 마지막 줄이다
+  assert.deepEqual(읽기('요약 첫 단계', S, '계획 한 줄', E, '완료', '', S, '8개', '', '검산: 10-3+1', E, ''),
+    { 상태: '완료', 번호: id, 대화: 주소, 답: '8개\n\n검산: 10-3+1' });
+  assert.equal(읽기('요약', E, '완료', S, '8개', E).답, '8개');
+  for (const 줄 of [
+    [S, '계획', E, '완료', S, '8개'], // 최종 답이 끝 표시 전에 끊겼다
+    [S, '계획', E, '완료', '', '8개'], // 요약에만 표시가 있고 최종 답에는 표시가 없다
+    [S, '8개', E, '평가하기'], // 끝 표시 뒤에 글이 이어졌다
+    [S, '8개', S, '9개', E], // 시작 표시가 겹쳐 어디부터가 답인지 모른다
+    [S, '8개', E, '덧붙임', E], // 끝 표시가 한 번 더 나왔다
+    [S, '계획', E, '완료', E, '8개', E], // 최종 답에 시작 표시가 빠졌다
+    [S, '계획', '완료', S, '8개'], // 요약에는 시작 표시만 있고 최종 답이 끊겼다
+    [S, '계획', '완료', S], // 요약에는 시작 표시만 있고 최종 답이 시작 표시 바로 뒤에서 끊겼다
+  ]) assert.equal(읽기(...줄).상태, '확인필요', 줄.join(' | '));
 });
 
 test('원래의 채팅을 유지하고 태스크 요청에서 파일과 동의, 자동 재전송 설정을 거부한다', t => {
