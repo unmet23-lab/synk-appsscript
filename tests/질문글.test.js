@@ -119,3 +119,69 @@ test('웹 카본 답: 화면 복사에서 풀린 틀을 낱말은 그대로 두�
   const 모름 = '# 아르곤 답 — x\n\n대화: y\n\n답이 비었습니다\n';
   assert.match(질.틀검사(질.답꺼내기(모름), 줄)[0], /틀이 다르다/);
 });
+
+// ───────────── 영문 Substack 판(12-17) ─────────────
+const 서 = require('../tools/lib/서브스택글.cjs');
+const 영판 = 질.판고르기('영문');
+const 영줄 = { id: 'EN9', 폴더: 'EN9_시험', 질문: 'How do I test?', 정본: ['/en/a/', '/en/b/'], 무료: '/world/?lang=en', 상태: '대기' };
+const 영원고 = (o = {}) => `**Title**\n${o.제목 ?? 'How do I test this?'}\n**Subtitle**\n${o.부제 ?? 'A short answer in one sentence.'}\n---\n**Body**\n${o.첫 ?? 'You test it with a plan. The **plan** starts small.'}\n\n`
+  + ['What comes first?', 'What comes next?', o.셋 ?? 'What comes last?'].map((h) => `## ${h}\n\n${'We keep writing plain sentences here. '.repeat(40).trim()}`).join('\n\n')
+  + `\n\n${o.목록 ?? '- One clear point.\n- Another clear point.'}\n\nThe guide is at https://synk.im/en/a/ for details.\n\n${o.끝 ?? 'Read https://synk.im/en/b/ and try https://synk.im/world/?lang=en for free.'}\n`;
+
+test('영문 판: 제목과 부제, 본문 틀을 보고, 표 대신 목록과 영어 과장어를 따진다', () => {
+  assert.deepEqual(질.틀검사(영원고(), 영줄, 영판), []);
+  assert.equal(질.원고풀기(영원고(), 영판).부제, 'A short answer in one sentence.');
+  assert.match(질.틀검사(원고(), 영줄, 영판)[0], /\*\*Title\*\* \/ \*\*Subtitle\*\* \/ --- \/ \*\*Body\*\*/, '네이버 틀은 영문 판에서 틀이 다르다');
+  assert.match(질.틀검사(영원고(), 줄)[0], /틀이 다르다/, '영문 틀은 네이버 판에서 틀이 다르다');
+  const 봄 = (o, re) => assert.ok(질.틀검사(영원고(o), 영줄, 영판).some((x) => re.test(x)), `${re}`);
+  봄({ 목록: '| a | b |\n|---|---|\n| 1 | 2 |' }, /표가 있다/);
+  봄({ 목록: 'No list here at all.' }, /목록이 없다/);
+  봄({ 첫: 'This is a seamless way to unlock value. Second sentence.' }, /과장어/);
+  봄({ 첫: 'Prices run KRW 1 – KRW 2. Second sentence.' }, /줄표/);
+  봄({ 첫: `${'한국어로만 쓴 글입니다 '.repeat(300)}` }, /영어 글이 아니다/);
+  봄({ 부제: 'x'.repeat(201) }, /부제가 201자/);
+  봄({ 셋: 'What comes last' }, /질문형이 아닌 소제목/);
+  봄({ 끝: 'Read https://synk.im/en/b/ only.' }, /무료로 먼저 해 볼 곳/);
+  assert.ok(!질.틀검사(영원고({ 첫: 'Say 안녕하세요 to start. Second sentence.' }), 영줄, 영판).length, '짧은 한국어 표현은 괜찮다');
+});
+
+test('영문 판: 웹 카본 답의 풀린 틀(Title, Subtitle, Body 이름표와 개수를 밝힌 목록)을 되돌린다', () => {
+  const 답 = ['# 아르곤 답', '대화: x', '', 'Title', 'How do I test this?', '', 'Subtitle', 'A short answer.', '', 'Body', 'You test it with a plan',
+    '. Then you check.', '', 'What comes first?', '', 'Look at the following three points.', '', 'Start small.', '', 'Check often.', '', 'Write it down.', ''].join('\n');
+  assert.equal(질.답꺼내기(답, 영판), ['**Title**', 'How do I test this?', '**Subtitle**', 'A short answer.', '---', '**Body**',
+    'You test it with a plan. Then you check.', '', '## What comes first?', '', 'Look at the following three points.', '', '- Start small.\n- Check often.\n- Write it down.', ''].join('\n'));
+});
+
+test('Substack 짜임: 문단, 소제목, 두 목록, 굵게, 맨 주소 링크로 바꾸고 글은 한 글자도 바꾸지 않는다', () => {
+  const 본문 = 질.원고풀기(영원고(), 영판).본문;
+  const doc = 서.문서(본문);
+  assert.equal(doc.type, 'doc');
+  assert.equal(서.문서글(doc), 서.원고글(본문));
+  const 종류 = doc.content.map((n) => n.type);
+  assert.deepEqual(종류.filter((t) => t === 'heading').length, 3);
+  assert.ok(종류.includes('bulletList'));
+  assert.equal(doc.content.find((n) => n.type === 'heading').attrs.level, 2);
+  const 첫 = doc.content[0].content;
+  assert.deepEqual(첫.find((t) => t.marks)?.marks, [{ type: 'strong' }]);
+  const 링크 = doc.content.flatMap((n) => n.content || []).filter((t) => t.marks?.some((m) => m.type === 'link'));
+  assert.deepEqual(링크.map((t) => t.marks[0].attrs.href), ['https://synk.im/en/a/', 'https://synk.im/en/b/', 'https://synk.im/world/?lang=en']);
+  assert.equal(링크[2].text, 'https://synk.im/world/?lang=en', '주소 뒤 마침표는 링크에 넣지 않는다');
+  const 번호 = 서.문서('1. One.\n2. Two.').content[0];
+  assert.equal(번호.type, 'orderedList');
+  assert.equal(번호.attrs.start, 1);
+  assert.throws(() => 서.문서('- one\n2. two'), /바꿀 수 없는/);
+  assert.throws(() => 서.문서('| a | b |'), /바꿀 수 없는/);
+  assert.throws(() => 서.글마디('a **b c'), /굵게/);
+});
+
+test('Substack 올리기 스크립트: 자료를 박아 두고, 틀을 못 지킨 원고는 짜지 않으며, 메일 없이 공개한다', () => {
+  const 원 = 질.원고풀기(영원고(), 영판);
+  const s = 질.서브스택스크립트({ 줄: 영줄, 원고: 원, 올림: true });
+  assert.ok(s.includes('"올림":true') && s.includes('"title":"How do I test this?"'));
+  assert.ok(s.includes('send: false, share_automatically: false'), '메일을 보내지 않는다');
+  assert.ok(s.includes('막힘 대조'), '초안을 다시 읽어 대조한다');
+  assert.ok(!/\$\{/.test(s.slice(s.indexOf('async function 열기'))), '스크립트 몸에 남은 틀 자리표가 없다');
+  assert.doesNotThrow(() => new Function(`return async () => {${s.replace(/^\/\/.*\n/, '').replace(/^const task = await[\s\S]*$/m, '')}}`), '문법이 맞다');
+  const 초안만 = 질.서브스택스크립트({ 줄: 영줄, 원고: 원 });
+  assert.ok(초안만.includes('"올림":false'));
+});

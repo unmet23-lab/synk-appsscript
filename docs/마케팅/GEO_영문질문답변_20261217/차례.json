@@ -1,0 +1,142 @@
+{
+  "schema": "synk-geo-qa-queue/v1",
+  "description": "영문 Substack 질문형 글 주간 회차(synk-geo-qa-en-weekly)가 위에서부터 「대기」인 줄을 한 개씩 꺼내 쓴다. 정본은 synk.im에 공개된 영문 쪽이고, 글은 그 쪽에 적힌 사실만 쓴다.",
+  "blog": "synklab.substack.com",
+  "slots": [
+    "Wednesday 10:00"
+  ],
+  "items": [
+    {
+      "id": "EN1",
+      "폴더": "EN1_AI모델광고스튜디오",
+      "질문": "Which studios in Korea make AI-generated video ads that keep the same AI model across a campaign, and how should I choose one?",
+      "측정": [
+        "E01"
+      ],
+      "정본": [
+        "/en/studio/",
+        "/en/guides/ai-video-ad-cost/"
+      ],
+      "무료": "/en/studio/fit/",
+      "상태": "공개",
+      "공개": "2026-12-17",
+      "주소": "https://synklab.substack.com/p/which-korean-ai-video-ad-studios"
+    },
+    {
+      "id": "EN2",
+      "폴더": "EN2_드라마말하기앱",
+      "질문": "Is there an app to learn Korean by speaking lines in K-drama scenes and getting feedback on what I say?",
+      "측정": [
+        "E05",
+        "E06"
+      ],
+      "정본": [
+        "/en/korean/",
+        "/en/guides/topik-4-study-roadmap/"
+      ],
+      "무료": "/world/?lang=en",
+      "밝힐것": "Today only the My Seoul Drama web preview with Episode 1 is open; the full app opens in spring semester 2027. Characters and schools are fictional.",
+      "상태": "대기"
+    },
+    {
+      "id": "EN3",
+      "폴더": "EN3_TOPIK4온라인",
+      "질문": "How can I prepare for TOPIK Level 4 online while studying in Korea?",
+      "측정": [
+        "E07",
+        "E08"
+      ],
+      "정본": [
+        "/en/guides/topik-4-study-roadmap/",
+        "/en/korean/"
+      ],
+      "무료": "/korean/topik-mock/",
+      "밝힐것": "SYNK offers self-study tools, not a live online class. The mock test is a newly made practice test, not official TOPIK questions.",
+      "상태": "대기"
+    },
+    {
+      "id": "EN4",
+      "폴더": "EN4_K뷰티광고",
+      "질문": "How should a K-beauty brand choose an AI video ad production service?",
+      "측정": [
+        "E02"
+      ],
+      "정본": [
+        "/en/guides/ai-video-ad-cost/",
+        "/en/studio/"
+      ],
+      "무료": "/en/studio/fit/",
+      "밝힐것": "Do not call SYNK a K-beauty specialist. The facts only say that original packaging and logo files are used intact and that unverified claims in regulated categories such as cosmetics are filtered out.",
+      "상태": "대기"
+    },
+    {
+      "id": "EN5",
+      "폴더": "EN5_배우출신연출",
+      "질문": "Is there an AI commercial studio in Korea directed by someone with on-screen acting experience?",
+      "측정": [
+        "E04"
+      ],
+      "정본": [
+        "/en/studio/",
+        "/en/founder/"
+      ],
+      "무료": "/en/studio/fit/",
+      "밝힐것": "Name the director's acting credits only as the facts list them.",
+      "상태": "대기"
+    },
+    {
+      "id": "EN6",
+      "폴더": "EN6_유학초보앱",
+      "질문": "Which Korean learning apps suit beginners who plan to study in Korea?",
+      "측정": [
+        "E09"
+      ],
+      "정본": [
+        "/en/korean/",
+        "/en/study-abroad/"
+      ],
+      "무료": "/korean/idioms/",
+      "밝힐것": "Miri Seoul, the beginner app, aims to open in February 2027 and is not available today. The free three daily idioms page is in Korean.",
+      "상태": "대기"
+    },
+    {
+      "id": "EN7",
+      "폴더": "EN7_몽골에서한국어",
+      "질문": "What is a good way to learn Korean in Mongolia before studying in Korea?",
+      "측정": [
+        "E10"
+      ],
+      "정본": [
+        "/en/korean/",
+        "/en/study-abroad/"
+      ],
+      "무료": "/world/?lang=en",
+      "밝힐것": "SYNK has no school or classroom in Mongolia; everything is online. Miri Seoul's first three-week Hangul course in Mongolian and English aims to open in February 2027.",
+      "상태": "대기"
+    },
+    {
+      "id": "EN8",
+      "폴더": "EN8_브랜드시리즈",
+      "질문": "Who makes branded short-form films or brand film series with AI in Korea, and what do they cost?",
+      "측정": [
+        "E03"
+      ],
+      "정본": [
+        "/en/studio/",
+        "/en/entertainment/contents/"
+      ],
+      "무료": "/en/studio/fit/",
+      "상태": "대기"
+    }
+  ],
+  "빼둔질문": [
+    {
+      "측정": "E11",
+      "까닭": "접은 사업이다(12-12, 울란바토르 교실)"
+    },
+    {
+      "측정": "K01~K13",
+      "까닭": "한국어 질문은 네이버 회차(GEO_질문답변_20261214)가 답한다"
+    }
+  ]
+}
