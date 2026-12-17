@@ -20,6 +20,5 @@
 
 첨부한 소개서를 살펴보시고 바뀐 요강이나 의견이 있으면 언제든 편하게 알려 주시기 바랍니다.
 
-SYNK 엔터테인먼트 LIFE 드림
-
+SYNK 엔터테인먼트 LIFE 드림  
 문의 hello@synk.im, 사전예약 synk.im/reserve/path
