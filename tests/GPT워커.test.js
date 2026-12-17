@@ -2524,14 +2524,17 @@ test('14) codexExec호출 2중 타이머: 무응답 끊기 · 출력 활동 중 
   assert.equal(a.초과종류, '무응답');
   assert.ok(Date.now() - 시작 < 10000, '무응답 감시가 빨리 끊는다');
 
-  // (b) 출력이 이어지는 동안은 무응답 시간(350ms)을 넘겨도 끊지 않고 완주한다.
-  const 활동 = 가짜('active', "let n = 0; const h = setInterval(() => { process.stdout.write('tick\\n'); n += 1; if (n >= 4) { clearInterval(h); process.exit(0); } }, 120);");
+  // (b) 출력이 이어지는 동안은 무응답 시간을 넘겨도 끊지 않고 완주한다. 시계는 띄운 때부터 재므로 첫 틈에는 node가 켜지는 시간이 통째로 든다.
+  // CPU가 꽉 찬 이 PC에서는 그 시간만 0.2~3.5초라(12-17, 180번), 한도를 350ms로 두면 멀쩡한 판도 끊긴다. 한도 8초에 켜지자마자 한 번, 그 뒤 1.8초마다 다섯 번 낸다.
+  const 무응답 = 8000;
+  const 활동 = 가짜('active', "let n = 0; const 내기 = () => { process.stdout.write('tick\\n'); n += 1; if (n >= 6) process.exit(0); }; 내기(); setInterval(내기, 1800);");
   시작 = Date.now();
-  const b = await 부르기(활동, 0, 350);
+  const b = await 부르기(활동, 0, 무응답);
   assert.equal(b.시간초과, false);
   assert.equal(b.초과종류, null);
   assert.equal(b.code, 0);
-  assert.equal((b.출력.match(/tick/g) || []).length, 4);
+  assert.equal((b.출력.match(/tick/g) || []).length, 6);
+  assert.ok(Date.now() - 시작 > 무응답, '무응답 시간보다 오래 돌았다');
 
   // (c) 출력이 계속 있어도 전체 벽시계 제한에서 끊긴다.
   const 수다 = 가짜('chatty', "setInterval(() => process.stdout.write('.'), 100); setTimeout(() => process.exit(0), 30000);");
