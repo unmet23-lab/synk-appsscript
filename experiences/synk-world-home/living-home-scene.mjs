@@ -4,10 +4,12 @@ import {slotsForOutfit} from './wardrobe-catalog.mjs';
 import {createHomeCompanions} from './home-companion-avatars.mjs';
 import {waitForShaderPrograms} from './shader-preparation.mjs';
 
-const IDS=['mongle','kkamong','marin'];
-// Room-scale silhouettes: Kkamong's wide, furry body needs less height than Marin.
-const HOME_HEIGHTS={mongle:1.8,kkamong:1.90,marin:2.13};
-const tutorId=value=>IDS.includes(value)?value:'mongle';
+const IDS=['mongle','noya','yuzu'];
+// 방 안에서의 키. 정본의 비율(몽글 1.00 · 노야 1.38 · 유주 1.18)을 그대로 쓴다. 노야는 귀 끝, 유주는 후드 끝까지 잰 키다.
+const HOME_HEIGHTS={mongle:1.8,noya:2.484,yuzu:2.124};
+// 앞서 저장된 옛 이름도 그 자리를 이어받은 친구로 읽는다.
+const LEGACY_IDS=new Map([['kkamong','noya'],['marin','yuzu'],['marine','yuzu']]);
+const tutorId=value=>IDS.includes(value)?value:LEGACY_IDS.get(value)||'mongle';
 const qualityId=value=>value==='low'?'low':value==='high'||value==='detail'?'high':'balanced';
 function mesh(parent,geometry,material,position=[0,0,0],scale=[1,1,1]){const object=new THREE.Mesh(geometry,material);object.position.set(...position);object.scale.set(...scale);object.castShadow=object.receiveShadow=true;parent.add(object);return object;}
 function box(parent,size,material,position){return mesh(parent,new THREE.BoxGeometry(...size),material,position);}
@@ -72,20 +74,18 @@ export async function mountLivingHomeScene(container,{selectedTutor='mongle',onI
     mongle=await createMongleAvatar({mobile:matchMedia('(max-width:799px)').matches,anisotropy:Math.min(4,renderer.capabilities.getMaxAnisotropy()),wardrobeDetail:level!=='low',felt:'diorama'});
     if(disposed||signal?.aborted){mongle.dispose();throw new DOMException('Home closed','AbortError');}
     mongle.setEquipment(slotsForOutfit(slots));mongle.setDyes(dyes);
-    const controllers={mongle,kkamong:companions.kkamong,marin:companions.marin};
+    const controllers={mongle,noya:companions.noya,yuzu:companions.yuzu};
     // Compare actual body heights, not arbitrary scales of unrelated model units.
-    // Keep Kkamong close to Mongle's height rather than enlarging its broad body.
     const bodyScales=new Map();
     for(const id of IDS){
-      const model=controllers[id].group,bounds=new THREE.Box3().setFromObject(model);
-      const h=id==='mongle'?mongle.metrics().bodyBounds.height:bounds.getSize(new THREE.Vector3()).y;
-      bodyScales.set(id,HOME_HEIGHTS[id]/h);
-      // A stray filament must never suspend the solid body above the floor.
-      // Kkamong's floor pose compresses its low fibres to this contact height.
-      if(id!=='mongle')model.position.y=-(id==='kkamong'?companions.kkamong.metrics().bodyBounds.groundY:bounds.min.y);
+      const model=controllers[id].group,body=controllers[id].metrics().bodyBounds;
+      bodyScales.set(id,HOME_HEIGHTS[id]/body.height);
+      // A stray filament must never suspend the solid body above the floor:
+      // both height and contact come from the solid body, never from its fuzz.
+      if(id!=='mongle')model.position.y=-body.groundY;
       // Decorative fibers must not capture rays up to a world unit away from
       // the actual body and block the frame/doors behind the characters.
-      model.traverse(object=>{if(object.isLine||object.userData.decorativeFur||object.name==='kkamong-dense-short-underfur')object.raycast=()=>{};});
+      model.traverse(object=>{if(object.isLine||object.userData.decorativeFur)object.raycast=()=>{};});
     }
     for(const id of IDS){const wrapper=new THREE.Group();wrapper.name=`home-tutor-${id}`;wrapper.add(controllers[id].group);scene.add(wrapper);wrappers.set(id,wrapper);interactive(wrapper,`tutor:${id}`,[0,.05,.62]);}
 
@@ -185,12 +185,13 @@ export async function mountLivingHomeScene(container,{selectedTutor='mongle',onI
       const portrait=width/height<1,sideIds=IDS.filter(id=>id!==selected);
       for(const id of IDS){
         const wrapper=wrappers.get(id),center=id===selected,index=sideIds.indexOf(id),base=bodyScales.get(id);
-        // The front position already emphasizes the selected friend. A smaller
-        // focus boost keeps Kkamong's fluffy silhouette balanced beside the others.
-        const focus=id==='kkamong'?(portrait?.76:.89):(portrait?.91:.96);
+        // The front position already emphasizes the selected friend. Noya is the
+        // tallest, so a smaller boost keeps its ears clear of the window's top bar.
+        const focus=id==='noya'?(portrait?.80:.88):(portrait?.91:.96);
         wrapper.scale.setScalar(base*(center?focus:portrait?.64:.83));
         wrapper.position.set(center?0:(index===0?-1:1)*(portrait?1.30:1.58),.028,center?.33:portrait?-.50:-.29);
-        wrapper.rotation.y=center?-.025:(index===0?.14:-.14);
+        // 왼쪽에 앉은 노야는 조금 더 안쪽을 본다. 크림색 꼬리 끝이 책상 뒤로 숨지 않는다.
+        wrapper.rotation.y=center?-.025:index===0?(id==='noya'?.46:.14):-.14;
       }
       cafe.position.set(portrait?-1.76:-2.65,.02,-2.60);town.position.set(portrait?1.76:2.65,.02,-2.60);
       // 창이 벽 가운데를 차지하므로 액자는 카페 문 위, 선반은 동네 문 위, 등은 오른쪽 앞.
@@ -235,7 +236,7 @@ export async function mountLivingHomeScene(container,{selectedTutor='mongle',onI
     function pointerUp(event){if(stopped()||event.button!==0)return;const rect=canvas.getBoundingClientRect();pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);raycaster.setFromCamera(pointer,camera);const hit=raycaster.intersectObjects(interactables,true)[0];if(!hit)return;let target=hit.object;while(target&&!target.userData.homeTarget)target=target.parent;const id=target?.userData.homeTarget;if(id){if(id.startsWith('tutor:'))greet(id.split(':')[1]);onInteract(id);}}
     function getAnchors(){scene.updateMatrixWorld(true);return [...anchors].map(([id,object])=>{const point=object.getWorldPosition(new THREE.Vector3()).project(camera);return {id,x:(point.x+1)/2,y:(1-point.y)/2,visible:point.z>-1&&point.z<1&&Math.abs(point.x)<=1&&Math.abs(point.y)<=1};});}
     function capture(){if(disposed||lost||renderer.getContext().isContextLost())throw new Error('LIVING_HOME_UNAVAILABLE');render(true);return canvas.toDataURL('image/png');}
-    function metrics(){return {revision:2,actual3D:true,productionAsset:false,rendererCount:1,selectedTutor:selected,quality:level,reducedMotion:still(),active,inView,paused:stopped()||still(),disposed,lost,frames,clock,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),drawingBuffer:{width:canvas.width,height:canvas.height},renderSubmissionMs:renderMs,slots:{...currentSlots()},dyes:mongle.getDyes(),memory:{hasPhoto:Boolean(memoryImage),hasText:Boolean(memoryData.text)},companions:{mongle:mongle.metrics(),kkamong:companions.kkamong.metrics(),marin:companions.marin.metrics()}};}
+    function metrics(){return {revision:2,actual3D:true,productionAsset:false,rendererCount:1,selectedTutor:selected,quality:level,reducedMotion:still(),active,inView,paused:stopped()||still(),disposed,lost,frames,clock,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,dpr:renderer.getPixelRatio(),drawingBuffer:{width:canvas.width,height:canvas.height},renderSubmissionMs:renderMs,slots:{...currentSlots()},dyes:mongle.getDyes(),memory:{hasPhoto:Boolean(memoryImage),hasText:Boolean(memoryData.text)},companions:{mongle:mongle.metrics(),noya:companions.noya.metrics(),yuzu:companions.yuzu.metrics()}};}
     // Keep lifecycle functions available to the outer disposal path.
     lifecycle={schedule,resetMotion,pointerUp};
     api={canvas,setTutor(id){selected=tutorId(id);arrange();greet(selected);schedule();return selected;},setEquipment(nextSlots={},nextDyes={}){if(disposed)return;mongle.setEquipment(slotsForOutfit(nextSlots));mongle.setDyes(nextDyes);schedule();},setMemory,setActive(value){active=Boolean(value);if(!active)stop();else schedule();},setReducedMotion(value){reduced=Boolean(value);resetMotion();stop();schedule();},setQuality,greet,capture,getAnchors,metrics,dispose};

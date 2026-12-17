@@ -1,15 +1,14 @@
 {
-  "sourceKey": "70a2ee793cdf5930960bec2f228fb227",
-  "text": "임무 완료. 리본, 칠판에 부착. …보기 좋다.",
-  "speaker": "marin",
-  "voice": "한결",
-  "voiceId": "tc_677f2aa4a854ddffa0ebda89",
+  "sourceKey": "4fc43f64e6cd87aff0c1537d81e3e5ae",
+  "text": "리본을 칠판에 붙였어요. 이제 정말 파티 같네요.",
+  "speaker": "yuzu",
+  "voice": "새론",
+  "voiceId": "tc_65c47f4f7e237f1cb0a80380",
   "provider": "Typecast",
   "model": "ssfm-v30",
   "emotion": "normal",
   "intensity": 1,
-  "tempo": 0.9,
-  "seed": 1007,
-  "targetLufs": -17,
-  "post": "앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
+  "tempo": 0.98,
+  "targetLufs": -26,
+  "post": "tools/캐릭터음성후처리.py 정본 후처리 → 앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
 }

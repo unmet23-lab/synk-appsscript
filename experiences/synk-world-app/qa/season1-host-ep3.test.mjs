@@ -720,7 +720,7 @@ test('옛 창이 지운 3화(설계 검토 15, 고르기): 다시 마친 기기�
   const server=seed(accountServer(),{},EP2_DONE),storage=memory(),clock={now:10000};server.replay=replay;
   const b=await openWindow({server,storage,clock});t.after(()=>b.close());const third=await upTo(b);assert.deepEqual(await third.finish(),{result:'account'});assert.deepEqual(b.sent,DONE);
   const {epOpen,epDone}=server.record('acc-a').season1;
-  b.link.down=true;b.progress.selectTutor(b.progress.selectedTutor()==='marin'?'mongle':'marin');   // 본 기기에 끊긴 채 적은 것이 있다
+  b.link.down=true;b.progress.selectTutor(b.progress.selectedTutor()==='yuzu'?'mongle':'yuzu');   // 본 기기에 끊긴 채 적은 것이 있다
   server.put('acc-a',now=>({...now,season1:{...now.season1,epOpen:{s1e02:epOpen.s1e02},epDone:{s1e02:epDone.s1e02}}}));   // 옛 창이 3화를 지웠다
   const elsewhere=await openWindow({server,clock});t.after(()=>elsewhere.close());const again=await upTo(elsewhere);await elsewhere.port.flush();
   const reply=loseDoneReply(elsewhere),ending=follow(again.finish());await reply.reached;reply.lose();elsewhere.late();await ending.end;
@@ -767,7 +767,7 @@ function holdAfterDone(win,then=()=>{}){
 }
 test('셈 표시: 셸이 상태 알림을 넘기지 않고, 마침이 계정에 닿는 사이 다른 쓰기가 생겨 아직 보내지는 중이어도 계정이 마친 때를 확인했으면 저장한 그 자리에서 한 번 센다',async t=>{
  const win=await account(t,{},EP2_DONE,{seesStatus:false});const story=await upTo(win);await win.port.flush();
- const tutor=win.progress.selectedTutor()==='marin'?'mongle':'marin',hold=holdAfterDone(win,()=>win.progress.selectTutor(tutor));   // 마침이 닿는 사이 학생이 튜터를 바꿨다
+ const tutor=win.progress.selectedTutor()==='yuzu'?'mongle':'yuzu',hold=holdAfterDone(win,()=>win.progress.selectTutor(tutor));   // 마침이 닿는 사이 학생이 튜터를 바꿨다
  const ending=follow(story.finish());await hold.reached;win.late();await ending.end;
  assert.deepEqual(ending.value,{result:'account'});assert.ok(win.port.status().pending>0,'튜터를 바꾼 쓰기가 아직 보내지는 중이다');
  assert.deepEqual(win.sent,DONE,'저장한 그 자리에서 센다');
@@ -775,7 +775,7 @@ test('셈 표시: 셸이 상태 알림을 넘기지 않고, 마침이 계정에 
 });
 test('셈 표시: 셸이 상태 알림을 넘기지 않고, 이 기기에 저장한 마침이 다시 하기를 열 때 계정에 닿았는데 다른 쓰기가 아직 보내지는 중이어도 여는 그 자리에서 한 번 센다',async t=>{
  const win=await account(t,{},EP2_DONE,{seesStatus:false});const story=await upTo(win);await win.port.flush();win.link.down=true;
- assert.deepEqual(await story.finish(),{result:'device'});win.progress.selectTutor(win.progress.selectedTutor()==='marin'?'mongle':'marin');   // 끊긴 채 다른 것도 적었다
+ assert.deepEqual(await story.finish(),{result:'device'});win.progress.selectTutor(win.progress.selectedTutor()==='yuzu'?'mongle':'yuzu');   // 끊긴 채 다른 것도 적었다
  win.link.down=false;const hold=holdAfterDone(win);
  const opening=follow(win.season.story(EP3).open());await hold.reached;win.late();await opening.end;
  assert.equal(opening.value?.ok,true,JSON.stringify(opening.value??opening.error?.message));assert.ok(win.port.status().pending>0,'보낼 것이 아직 남아 있다');
@@ -823,7 +823,7 @@ test('3화 스위치가 닫힌 새 창(설계 검토 16): 열린화에 3화가 �
  for(const choice of ['local','remote']){
   const server=seed(accountServer(),{},EP2_DONE),clock={now:10000};
   const closed=await openWindow({server,clock,on:ep=>ep!==EP3});t.after(()=>closed.close());assert.equal(ep3(closed),null,'3화 칸이 없다');
-  closed.link.down=true;closed.progress.selectTutor(closed.progress.selectedTutor()==='marin'?'mongle':'marin');   // 끊긴 채 이 기기에만 적은 것이 있다
+  closed.link.down=true;closed.progress.selectTutor(closed.progress.selectedTutor()==='yuzu'?'mongle':'yuzu');   // 끊긴 채 이 기기에만 적은 것이 있다
   const b=await openWindow({server,clock});t.after(()=>b.close());assert.deepEqual(await (await upTo(b)).finish(),{result:'account'});
   const {epOpen,epDone}=server.record('acc-a').season1;
   closed.link.down=false;await closed.port.retry().catch(()=>{});assert.equal(closed.port.status().phase,'conflict',choice);
@@ -1270,7 +1270,7 @@ test('같은 요청 번호(store4 검수 6, GPT GA4): 3화 마침의 답을 잃�
   const reply=loseDoneReply(b),waiting=b.link.reply;let body=null;
   b.link.reply=call=>{if(!body&&doneIn(call.body)!==null)body=call.body;return waiting(call);};
   const ending=follow(story.finish());await reply.reached;
-  const first=server.record('acc-a'),mine=first.season1.epDone.s1e03,mineTutor=b.progress.selectedTutor(),theirs=mineTutor==='marin'?'mongle':'marin';
+  const first=server.record('acc-a'),mine=first.season1.epDone.s1e03,mineTutor=b.progress.selectedTutor(),theirs=mineTutor==='yuzu'?'mongle':'yuzu';
   const other=await openWindow({server,clock});t.after(()=>other.close());other.progress.selectTutor(theirs);await other.port.flush();   // 그사이 다른 기기가 튜터를 바꿨다
   assert.equal(server.record('acc-a').tutor?.selected,theirs,choice);
   const again=await server.client('acc-a').mutate(body),replayed=JSON.parse(again.state.records[LIFE_PROGRESS_KEY]);   // 같은 번호로 다시 오면

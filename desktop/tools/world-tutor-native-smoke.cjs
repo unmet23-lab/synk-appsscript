@@ -49,10 +49,10 @@ function observe(config){
       check('native configured signed-out state and production account mode',initial.configured===true&&initial.signedIn===false&&initial.accountMode==='account');
       check('unsafe launcher rejected',initial.unsafe.code==='UNKNOWN_CLIENT');
       const choiceUrl=config.entry+'?opening=off&tutor=choose';await run(`location.href=${JSON.stringify(choiceUrl)}`);
-      await waitFor("!!window.__synkHome&&!!document.querySelector('[data-tutor-id=marin]')",'tutor-choice');
+      await waitFor("!!window.__synkHome&&!!document.querySelector('[data-tutor-id=yuzu]')",'tutor-choice');
       await run("import('/world/brand-opening/tutor-profiles.mjs').then(module=>{window.__qaProfiles=module;return true;})");
-      for(const id of ['marin','kkamong','mongle']){
-        if(id!=='marin'){await run("document.querySelector('#settings-open').click();document.querySelector('[data-tutor-open]').click()");await waitFor("!!document.querySelector('[data-tutor-id]')",'change-tutor');}
+      for(const id of ['yuzu','noya','mongle']){
+        if(id!=='yuzu'){await run("document.querySelector('#settings-open').click();document.querySelector('[data-tutor-open]').click()");await waitFor("!!document.querySelector('[data-tutor-id]')",'change-tutor');}
         await run(`document.querySelector('[data-tutor-id=${id}]').click();document.querySelector('[data-tutor-reaction=success]').click()`);
         const face=await run(`(()=>{const t=__qaProfiles.TUTORS.find(t=>t.id===${JSON.stringify(id)}),el=document.querySelector('.tutor-portrait.large');return {id:el.dataset.character,face:decodeURIComponent(el.querySelector('.tutor-face').src).endsWith('/'+t.images.기쁨),body:decodeURIComponent(el.querySelector('.tutor-body').src).endsWith('/'+t.images.기본)};})()`);
         check(id+' native choice uses approved success face and base',face.id===id&&face.face&&face.body);await screenshot(id+'-choice-success');

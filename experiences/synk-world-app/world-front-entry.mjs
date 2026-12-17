@@ -72,7 +72,8 @@ const TOPIC={'greetings-expressions':'만남 · 감사 · 소개 · {m}분','caf
 const GAME={hangul:{photo:'ph9-hangul',topic:'소리 듣기 · 글자 고르기 · 따라 쓰기',kind:'한글 · {m}분',line:'한글부터 해요',lineTomorrow:'내일은 한글부터 해요'},
  rhythm:{photo:'ph3-rhythm',topic:'박자 맞춰 읽기'},runner:{photo:'ph3-rhythm',topic:'짧은 지시 듣기'}};
 // 앞면에는 마스코트 이름이 든 말을 보이지 않는다(생활 원고의 마스코트 대사는 2단에서 고친다 — 구현 계획 7절).
-const MASCOT=/몽글|까몽|마린/;
+// 12-17 튜터가 노야 · 유주로 바뀌었다. 퇴역한 옛 이름이 남은 원고도 앞면에 오르지 않게 함께 거른다.
+const MASCOT=/몽글|노야|유주|까몽|마린/;
 export function itemOf(entry,{label=e=>e?.label||''}={}){
  if(!entry)return null;
  const route=entry.route||'lesson',lesson=entry.lessonId?lessonById(entry.lessonId):null,game=route==='game'?GAME[entry.gameId]||null:null;

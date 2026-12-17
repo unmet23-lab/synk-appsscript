@@ -24,16 +24,28 @@ test('first outcomes and guided success survive reload without changing first an
  answer(p,0,{correct:true});answer(p,1,{correct:true,helped:true});answer(p,2);
  const before=p.exportSnapshot(),writes=storage.writes;
  assert.equal(item(p,sample.questions[0].id).outcome,'independent');assert.equal(item(p,sample.questions[1].id).outcome,'assisted');assert.equal(item(p,sample.questions[2].id).outcome,'retry');
- const saved=p.recordGuidedPractice({questionId:sample.questions[2].id,tutorId:'kkamong'});assert.equal(saved.duplicate,false);
+ const saved=p.recordGuidedPractice({questionId:sample.questions[2].id,tutorId:'noya'});assert.equal(saved.duplicate,false);
  assert.equal(storage.writes,writes+1);assert.deepEqual(p.exportSnapshot().lessons,before.lessons);assert.deepEqual(p.exportSnapshot().reviews,before.reviews);
- const restored=fixture({storage}).p;assert.equal(item(restored,sample.questions[2].id).tutorId,'kkamong');assert.equal(item(restored,sample.questions[2].id).outcome,'retry');assert.ok(item(restored,sample.questions[2].id).guidedAt>=START);
+ const restored=fixture({storage}).p;assert.equal(item(restored,sample.questions[2].id).tutorId,'noya');assert.equal(item(restored,sample.questions[2].id).outcome,'retry');assert.ok(item(restored,sample.questions[2].id).guidedAt>=START);
  const unchanged=storage.getItem(p.key);assert.equal(restored.recordGuidedPractice({questionId:sample.questions[2].id,tutorId:'mongle'}).duplicate,true);assert.equal(storage.getItem(p.key),unchanged);
  assert.equal(answer(restored,2,{correct:true}).duplicate,true);assert.equal(storage.getItem(p.key),unchanged);
 });
 
+test('a same-day guided line saved by a retired tutor reads back as its successor without rewriting storage',()=>{
+ for(const [retired,successor] of [['kkamong','noya'],['marin','yuzu']]){
+  const {p,storage}=fixture();p.startLesson(sample);answer(p,2);
+  p.recordGuidedPractice({questionId:sample.questions[2].id,tutorId:successor});
+  const saved=storage.getItem(p.key);assert.ok(saved.includes(`"tutorId":"${successor}"`));
+  storage.setItem(p.key,saved.replace(`"tutorId":"${successor}"`,`"tutorId":"${retired}"`));
+  const restored=fixture({storage}).p,unchanged=storage.getItem(p.key);
+  const again=restored.recordGuidedPractice({questionId:sample.questions[2].id,tutorId:'mongle'});
+  assert.equal(again.duplicate,true);assert.equal(again.item.tutorId,successor);assert.equal(storage.getItem(p.key),unchanged);
+ }
+});
+
 test('same-day guided transfer is assisted after reload; next-day fresh review can be independent',()=>{
  const f=fixture(),{p,storage}=f,q=sample.questions[0];p.startLesson(sample);answer(p);
- p.recordGuidedPractice({questionId:q.id,tutorId:'marin'});f.advance(60000);
+ p.recordGuidedPractice({questionId:q.id,tutorId:'yuzu'});f.advance(60000);
  const resumed=fixture({storage,at:f.now()}),run=resumed.p.startReview(1);assert.deepEqual(run.pendingHelp,{});
  assert.equal(resumed.p.answerReview({id:q.review.id,correct:true}).intervalDays,0);
  assert.equal(resumed.p.exportSnapshot().activeReview.answers[q.review.id].helped,true);assert.equal(item(resumed.p).outcome,'assisted');
@@ -43,7 +55,7 @@ test('same-day guided transfer is assisted after reload; next-day fresh review c
 });
 
 test('new first review response refreshes one daily item and permits a new guided completion',()=>{
- const f=fixture(),{p}=f,q=sample.questions[0];p.startLesson(sample);answer(p);p.recordGuidedPractice({questionId:q.id,tutorId:'marin'});
+ const f=fixture(),{p}=f,q=sample.questions[0];p.startLesson(sample);answer(p);p.recordGuidedPractice({questionId:q.id,tutorId:'yuzu'});
  const first=item(p).guidedAt;f.advance(60000);p.startReview(1);p.answerReview({id:q.review.id,correct:false});
  assert.ok(item(p).observedAt>first);assert.equal(p.recordGuidedPractice({questionId:q.id,tutorId:'mongle'}).duplicate,false);assert.ok(item(p).guidedAt>item(p).observedAt);
  assert.equal(Object.keys(p.exportSnapshot().daily.days[lifeDayKey(START)].items).length,1);
@@ -52,7 +64,7 @@ test('new first review response refreshes one daily item and permits a new guide
 
 test('a two-minute review advance across KST midnight no longer counts yesterday guidance as same-day help',()=>{
  const at=Date.parse('2026-11-02T23:59:30+09:00'),f=fixture({at}),{p,storage}=f,q=sample.questions[0];
- p.startLesson(sample);answer(p);p.recordGuidedPractice({questionId:q.id,tutorId:'kkamong'});
+ p.startLesson(sample);answer(p);p.recordGuidedPractice({questionId:q.id,tutorId:'noya'});
  const yesterday=p.exportSnapshot().daily.days[lifeDayKey(at)];
  const resumed=fixture({storage,at:at+120000});resumed.p.startReview(1);
  assert.equal(resumed.p.answerReview({id:q.review.id,correct:true}).intervalDays,1);
@@ -69,7 +81,7 @@ test('closing requires real practice, is idempotent, and same-ms or backwards-cl
  assert.equal(p.markDayComplete().duplicate,true);assert.equal(storage.writes,writes);
  f.setTime(START-100);answer(p,1,{correct:true});assert.ok(item(p,sample.questions[1].id).observedAt>closed.closedAt);
  const second=p.markDayComplete();assert.equal(second.duplicate,false);assert.ok(second.closedAt>closed.closedAt);
- p.recordGuidedPractice({questionId:sample.questions[0].id,tutorId:'marin'});assert.ok(item(p).guidedAt>second.closedAt);
+ p.recordGuidedPractice({questionId:sample.questions[0].id,tutorId:'yuzu'});assert.ok(item(p).guidedAt>second.closedAt);
  assert.equal(p.markDayComplete().duplicate,false);
  const restored=fixture({storage,at:START}).p;assert.equal(restored.markDayComplete().duplicate,true);
 });
@@ -97,46 +109,46 @@ test('legacy history is backfilled only from retained first answers, without cha
 
 test('guided practice requires current canonical catalog, a started question, and an approved tutor',()=>{
  const {p,storage}=fixture();p.startLesson(sample);const original=storage.getItem(p.key),other=lesson('unstarted');p.registerLesson(other);
- for(const values of [{questionId:'unknown',tutorId:'marin'},{questionId:other.questions[0].id,tutorId:'marin'},{questionId:sample.questions[0].id,tutorId:'marine'},{questionId:sample.questions[0].id,tutorId:'constructor'}])assert.throws(()=>p.recordGuidedPractice(values),TypeError);
+ for(const values of [{questionId:'unknown',tutorId:'yuzu'},{questionId:other.questions[0].id,tutorId:'yuzu'},{questionId:sample.questions[0].id,tutorId:'marine'},{questionId:sample.questions[0].id,tutorId:'constructor'}])assert.throws(()=>p.recordGuidedPractice(values),TypeError);
  assert.equal(storage.getItem(p.key),original);
- const withoutCatalog=createLifeProgress({storage,now:()=>START});assert.throws(()=>withoutCatalog.recordGuidedPractice({questionId:sample.questions[0].id,tutorId:'marin'}),TypeError);
+ const withoutCatalog=createLifeProgress({storage,now:()=>START});assert.throws(()=>withoutCatalog.recordGuidedPractice({questionId:sample.questions[0].id,tutorId:'yuzu'}),TypeError);
  assert.equal(storage.getItem(p.key),original);
 });
 
 test('daily writes block unreadable, loading, conflict and rejected state while retaining originals',()=>{
  for(const [transport,code]of [[{phase:'loading'},'LIFE_PROGRESS_LOADING'],[{phase:'conflict'},'REVISION_CONFLICT'],[{phase:'unreadable'},'LIFE_PROGRESS_UNREADABLE'],[{phase:'unsaved',rejected:1},'LIFE_PROGRESS_REJECTED']]){
   const {p,storage}=fixture({mode:'account',getSaveStatus:()=>transport});p.startLesson(sample);const original=storage.getItem(p.key);
-  assert.throws(()=>p.recordGuidedPractice({questionId:sample.questions[0].id,tutorId:'marin'}),{code});assert.throws(()=>p.markDayComplete(),{code});assert.equal(storage.getItem(p.key),original);
+  assert.throws(()=>p.recordGuidedPractice({questionId:sample.questions[0].id,tutorId:'yuzu'}),{code});assert.throws(()=>p.markDayComplete(),{code});assert.equal(storage.getItem(p.key),original);
  }
 });
 
 test('daily draft survives quota failure and flush retries without claiming it saved',async()=>{
  const {p,storage}=fixture();p.startLesson(sample);answer(p);const write=storage.setItem;let full=true;storage.setItem=(...values)=>{if(full)throw Error('quota');return write(...values);};
- const result=p.recordGuidedPractice({questionId:sample.questions[0].id,tutorId:'kkamong'});assert.equal(result.status.saved,false);assert.equal(p.status().phase,'unsaved');assert.ok(item(p).guidedAt);
+ const result=p.recordGuidedPractice({questionId:sample.questions[0].id,tutorId:'noya'});assert.equal(result.status.saved,false);assert.equal(p.status().phase,'unsaved');assert.ok(item(p).guidedAt);
  p.markDayComplete();assert.ok(p.exportSnapshot().daily.days[lifeDayKey(START)].closedAt);
  full=false;await p.flush();assert.equal(p.status().saved,true);assert.deepEqual(fixture({storage}).p.exportSnapshot(),p.exportSnapshot());
 });
 
 test('daily owner isolation and stale callback guards preserve the active account',()=>{
  const cache=memory();let valid=true;const a=fixture({storage:cache,owner:'account-a',guard:()=>{if(!valid)throw Object.assign(Error(),{code:'ACCOUNT_CHANGED'});}}).p;
- a.startLesson(sample);answer(a);a.recordGuidedPractice({questionId:sample.questions[0].id,tutorId:'marin'});a.markDayComplete();
+ a.startLesson(sample);answer(a);a.recordGuidedPractice({questionId:sample.questions[0].id,tutorId:'yuzu'});a.markDayComplete();
  for(const owner of ['guest','account-b'])assert.equal(fixture({storage:cache,owner}).p.exportSnapshot().daily,undefined);
  const raw=cache.getItem(a.key);valid=false;assert.throws(()=>a.markDayComplete(),{code:'ACCOUNT_CHANGED'});assert.throws(()=>a.recordGuidedPractice({questionId:sample.questions[0].id,tutorId:'mongle'}),{code:'ACCOUNT_CHANGED'});assert.equal(cache.getItem(a.key),raw);
 });
 
 test('daily retention is bounded to the latest 30 days and latest 100 questions per day',()=>{
  const f=fixture(),{p,storage}=f;p.startLesson(sample);answer(p);
- for(let day=0;day<32;day++){f.setTime(START+day*DAY);p.recordGuidedPractice({questionId:sample.questions[0].id,tutorId:'marin'});}
+ for(let day=0;day<32;day++){f.setTime(START+day*DAY);p.recordGuidedPractice({questionId:sample.questions[0].id,tutorId:'yuzu'});}
  let daily=p.exportSnapshot().daily;assert.equal(Object.keys(daily.days).length,30);assert.equal(daily.days[lifeDayKey(START)],undefined);assert.equal(daily.days[lifeDayKey(START+DAY)],undefined);
- const many=lesson('many',100);p.startLesson(many);for(const q of many.questions){f.advance(1);p.recordGuidedPractice({questionId:q.id,tutorId:'kkamong'});}
+ const many=lesson('many',100);p.startLesson(many);for(const q of many.questions){f.advance(1);p.recordGuidedPractice({questionId:q.id,tutorId:'noya'});}
  daily=p.exportSnapshot().daily;const today=daily.days[lifeDayKey(f.now())];assert.equal(Object.keys(today.items).length,100);assert.equal(today.items[sample.questions[0].id],undefined);
  assert.equal(fixture({storage,at:f.now()}).p.status().phase,'device');
 });
 
 test('invalid daily versions, IDs, timestamps, outcomes, tutors and limits preserve the raw original',()=>{
  const {p}=fixture();p.startLesson(sample);answer(p);const base=p.exportSnapshot(),key=`${LIFE_PROGRESS_KEY}:guest`,day=lifeDayKey(START),qid=sample.questions[0].id;
- const changes=[value=>value.daily.version=2,value=>value.daily.days[day].items[qid].outcome='mastered',value=>value.daily.days[day].items[qid].observedAt=START+DAY,value=>value.daily.days[day].closedAt=-1,value=>value.daily.days[day].items[qid].tutorId='marin',value=>Object.assign(value.daily.days[day].items[qid],{guidedAt:START,tutorId:'marine'}),value=>value.daily.days[day].items['bad id']=value.daily.days[day].items[qid],value=>value.daily.days['2026-02-30']=value.daily.days[day],value=>value.daily.days[day].extra=true,value=>{for(let i=0;i<101;i++)value.daily.days[day].items[`many-${i}`]={lessonId:sample.id,observedAt:START,outcome:'retry'};},value=>{for(let i=1;i<32;i++){const at=START+i*DAY;value.daily.days[lifeDayKey(at)]={items:{[qid]:{lessonId:sample.id,observedAt:at,outcome:'retry'}}};}}];
+ const changes=[value=>value.daily.version=2,value=>value.daily.days[day].items[qid].outcome='mastered',value=>value.daily.days[day].items[qid].observedAt=START+DAY,value=>value.daily.days[day].closedAt=-1,value=>value.daily.days[day].items[qid].tutorId='yuzu',value=>Object.assign(value.daily.days[day].items[qid],{guidedAt:START,tutorId:'marine'}),value=>value.daily.days[day].items['bad id']=value.daily.days[day].items[qid],value=>value.daily.days['2026-02-30']=value.daily.days[day],value=>value.daily.days[day].extra=true,value=>{for(let i=0;i<101;i++)value.daily.days[day].items[`many-${i}`]={lessonId:sample.id,observedAt:START,outcome:'retry'};},value=>{for(let i=1;i<32;i++){const at=START+i*DAY;value.daily.days[lifeDayKey(at)]={items:{[qid]:{lessonId:sample.id,observedAt:at,outcome:'retry'}}};}}];
  for(const change of changes){const value=structuredClone(base);change(value);const raw=JSON.stringify(value),storage=memory();storage.setItem(key,raw);const restored=fixture({storage}).p;
-  assert.equal(restored.status().phase,'unreadable');assert.throws(()=>restored.markDayComplete(),{code:'LIFE_PROGRESS_UNREADABLE'});assert.throws(()=>restored.recordGuidedPractice({questionId:qid,tutorId:'marin'}),{code:'LIFE_PROGRESS_UNREADABLE'});assert.equal(storage.getItem(key),raw);
+  assert.equal(restored.status().phase,'unreadable');assert.throws(()=>restored.markDayComplete(),{code:'LIFE_PROGRESS_UNREADABLE'});assert.throws(()=>restored.recordGuidedPractice({questionId:qid,tutorId:'yuzu'}),{code:'LIFE_PROGRESS_UNREADABLE'});assert.equal(storage.getItem(key),raw);
  }
 });

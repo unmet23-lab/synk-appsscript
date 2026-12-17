@@ -33,7 +33,7 @@ const accountPublic = new Set(['index.html', 'client.html', 'teacher.html', 'tea
   'assets/NotoSerifDisplay-Light-latin.woff2',
   'assets/world-annyeong.webp', 'assets/laptop.webp', 'assets/path-vr-felt.webp', 'assets/path-app-cards.webp', 'assets/world-qr.svg',
   'wardrobe.css', 'dist/wardrobe-three.js',
-  ...['mongle-basic.webp', 'marin-basic.webp', 'kkamong-base.webp', 'kkamong-scarf.webp', 'kkamong-headphones.webp', 'kkamong-apron.webp', 'kkamong-summer-deel.webp', 'kkamong-winter-deel.webp', 'felt-paper.webp', 'felt-night.webp', 'felt-lapis.webp', 'cushion-cream.webp', 'cushion-blush.webp'].map(name => `assets/wardrobe/${name}`),
+  ...['mongle-basic.webp', 'yuzu-basic.webp', 'noya-base.webp', 'noya-scarf.webp', 'noya-headphones.webp', 'noya-apron.webp', 'noya-summer-deel.webp', 'noya-winter-deel.webp', 'felt-paper.webp', 'felt-night.webp', 'felt-lapis.webp', 'cushion-cream.webp', 'cushion-blush.webp'].map(name => `assets/wardrobe/${name}`),
   'benefits.css', 'member-insight.css', 'assets/member/world-book.avif', ...['gift', 'insight', 'subscriptions', 'care', 'fortune'].map(id => `assets/member/benefit-${id}.webp`), 'assets/member/solio-object.webp', 'assets/member/wide-lapis.webp', 'assets/member/wide-butter.webp',
   'platform.webmanifest', 'world.webmanifest', 'world-classroom.css', 'assets/app-platform.png', 'assets/app-world.png',
   'dist/app.js', 'dist/client.js', 'dist/teacher.js', 'dist/preview.js', 'dist/platform.js',

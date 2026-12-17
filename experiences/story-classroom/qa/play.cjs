@@ -1,8 +1,8 @@
 'use strict';
 // 선생님이 돌아왔다 한 판을 처음부터 결과까지 실제로 한다(헤드리스 크롬, 진짜 음성 파일·진짜 저장).
-// 순서: 입구(대사 음성 자동 끔) → 이야기 → 1장: 까몽이 종이를 쓰레기통에 버림(교실이 바뀌고 쪽지) → 힌트 → 되돌리기 → 서랍에 넣기 → 마린 과자
+// 순서: 입구(대사 음성 자동 끔) → 이야기 → 1장: 노야가 종이를 쓰레기통에 버림(교실이 바뀌고 쪽지) → 힌트 → 되돌리기 → 서랍에 넣기 → 유주 과자
 // → 2장: 꽃 부탁을 다시 듣기로 들은 뒤 옮기기, 편지 → 3장: 케이크·리본 → 새 글 셋(휴대폰은 하나를 끌어 놓기) → 결과 → 처음으로.
-// 컴퓨터 장면은 1장 뒤에 새로고침해 이어 하기도 본다. 나머지 부탁은 친구 → 물건 → 놓을 곳을 눌러서 한다.
+// 컴퓨터 장면은 1장 뒤에 저장을 옛 친구 id로 바꿔 놓고(2026-12-17 전 저장본) 다시 열어 이어 하기도 본다. 나머지 부탁은 친구 → 물건 → 놓을 곳을 눌러서 한다.
 // 화면마다(컴퓨터·휴대폰·320px·움직임 줄이기) 장면을 찍고, 게임 화면이 한 화면인지(스크롤 없음)·가로 넘침·교실 단추가 교실 안에 있고
 // 판에 가리지 않는지·이름표가 다른 것에 덮이지 않는지·결과·공통 코인·학습 기록·콘솔 오류를 확인한다.
 // 쓰는 법: experiences 폴더를 정적 서버로 띄운 뒤(예: 5251)  node experiences/story-classroom/qa/play.cjs [desktop|phone|small|reduced]
@@ -20,7 +20,7 @@ const VIEWS = {
   reduced: { viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' },
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// 기대값: 부탁 9개 중 첫 시도 8개(종이만 두 번째), 도움 없이 처음 해낸 부탁 7개(꽃은 다시 듣기로 들음)
+// 기대값: 부탁 9개 중 첫 시도 8개(종이만 두 번째), 혼자 한 번에 해낸 부탁 7개(꽃은 다시 듣기로 들음)
 // 공통 코인: 완주 15 + 도움 없이 첫 시도 비율 × 10(반올림) → 15 + round(70/9) = 23
 const EXPECT = { total: 9, firstTry: 8, independent: 7, coins: 23 };
 
@@ -28,7 +28,8 @@ async function run(browser, name, view) {
   const ctx = await browser.newContext(view), page = await ctx.newPage();
   const errors = [], shots = [], notes = [], fails = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  // 이어 하기 검사에서 잠깐 여는 글 파일에는 아이콘 표시가 없어 브라우저가 /favicon.ico를 찾는다. 게임의 오류가 아니라서 뺀다
+  page.on('console', (m) => { if (m.type() === 'error' && !/\/favicon\.ico$/.test(m.location()?.url || '')) errors.push(m.text()); });
   const touch = !!view.hasTouch;
   const check = (ok, what) => { if (!ok) fails.push(what); };
   const S = () => page.evaluate(() => window.__story.state());
@@ -145,18 +146,18 @@ async function run(browser, name, view) {
 
   /* 1장: 고른 것을 따라가는 탭 → 틀린 행동 → 쪽지 → 힌트 → 되돌리기 → 고치기 */
   await sleep(300); await layout('1장 부탁');
-  // 마린을 고르면 마린의 부탁(과자)으로, 이어서 까몽의 종이를 고르면 맞는 부탁이 없어 「지금 고른 것」, 까몽으로 바꾸면 종이 부탁으로
-  await press('[data-actor="marin"]'); await waitFor((x) => x.actor === 'marin', '마린 고름');
-  let s = await picksAgree('마린 고름');
-  check(s.active === 'cleanup-snacks', `마린을 고르면 과자 부탁 ${s.active}`);
+  // 유주를 고르면 유주의 부탁(과자)으로, 이어서 노야의 종이를 고르면 맞는 부탁이 없어 「지금 고른 것」, 노야로 바꾸면 종이 부탁으로
+  await press('[data-actor="yuzu"]'); await waitFor((x) => x.actor === 'yuzu', '유주 고름');
+  let s = await picksAgree('유주 고름');
+  check(s.active === 'cleanup-snacks', `유주를 고르면 과자 부탁 ${s.active}`);
   await press('[data-object="paper"]'); await waitFor((x) => x.held === 'paper', '종이 고름');
-  s = await picksAgree('마린·종이(맞는 부탁 없음)');
+  s = await picksAgree('유주·종이(맞는 부탁 없음)');
   check(s.active === 'cleanup-snacks', `맞는 부탁이 없으면 탭은 그대로 ${s.active}`);
   await sleep(200); await shot('picks_mismatch');
-  await press('[data-actor="kkamong"]'); await waitFor((x) => x.actor === 'kkamong', '까몽 고름');
-  s = await picksAgree('까몽·종이');
-  check(s.active === 'cleanup-paper', `까몽·종이를 고르면 종이 부탁 ${s.active}`);
-  s = await move('kkamong', 'paper', 'bin', { shotPicks: 'request_picks' });
+  await press('[data-actor="noya"]'); await waitFor((x) => x.actor === 'noya', '노야 고름');
+  s = await picksAgree('노야·종이');
+  check(s.active === 'cleanup-paper', `노야·종이를 고르면 종이 부탁 ${s.active}`);
+  s = await move('noya', 'paper', 'bin', { shotPicks: 'request_picks' });
   check(s.scene.paper === 'bin', `종이가 쓰레기통으로 가지 않음 ${s.scene.paper}`);
   check(s.note?.type === 'wrong' && /되돌리기/.test(s.note.text), `틀림 쪽지 ${JSON.stringify(s.note)}`);
   check(record(s, 'cleanup-paper')?.firstCorrect === false, '종이 첫 응답이 틀림으로 남음');
@@ -171,7 +172,7 @@ async function run(browser, name, view) {
   check(s.note?.type === 'hint' && /서랍/.test(s.note.text), `힌트 쪽지 ${JSON.stringify(s.note)}`);
   await noteFits('힌트 쪽지');
   await press('#undo'); await sleep(150); s = await S();
-  check(s.scene.paper === 'floor' && s.held === 'paper' && s.actor === 'kkamong', `되돌리기 ${JSON.stringify({ paper: s.scene.paper, held: s.held, actor: s.actor })}`);
+  check(s.scene.paper === 'floor' && s.held === 'paper' && s.actor === 'noya', `되돌리기 ${JSON.stringify({ paper: s.scene.paper, held: s.held, actor: s.actor })}`);
   await noteFits('되돌림 쪽지'); await picksAgree('되돌린 뒤');
   await press('[data-destination="drawer"] > .name'); await sleep(80); await idle(); await sleep(250);
   s = await S();
@@ -183,19 +184,31 @@ async function run(browser, name, view) {
   const pop = await page.evaluate(() => ({ text: document.querySelector('#pop').textContent, shown: !document.querySelector('#pop').hidden }));
   check(pop.shown && pop.text === '부탁 완료!', `칭찬 글자 ${JSON.stringify(pop)}`);
   await layout('맞음 쪽지'); await shot('right');
-  s = await move('marin', 'snacks', 'box');
+  s = await move('yuzu', 'snacks', 'box');
   check(s.phase === 'outro' && s.completed.includes('cleanup-snacks'), `1장 끝 ${s.phase}`);
 
   if (name === 'desktop') {
-    // 이어 하기: 새로고침 → 입구에 이어 하기 → 같은 자리
-    const before = await S();
-    await page.reload(); await page.waitForSelector('#start'); await sleep(700);
-    check(await page.isVisible('#resume'), '새로고침 뒤 이어 하기 단추');
+    // 이어 하기: 게임을 떠나며 저장된 진행을 옛 친구 id로 되돌려 놓고 다시 연다 → 입구에 이어 하기 → 새 id로 같은 자리
+    // 게임은 떠날 때 저장을 다시 쓰므로, 같은 주소의 글 파일(core.mjs)로 나간 뒤 바꾼다.
+    const before = await S(), { LEGACY_ACTOR } = await import('../core.mjs');
+    const oldIds = Object.fromEntries(Object.entries(LEGACY_ACTOR).reverse().map(([old, now]) => [now, old]));
+    await page.goto(URL_BASE + 'core.mjs');
+    const legacy = await page.evaluate((ids) => {
+      const key = Object.keys(localStorage).find((k) => { try { return JSON.parse(localStorage.getItem(k)).game?.storyVersion; } catch { return false; } });
+      if (!key) return null;
+      const text = localStorage.getItem(key).replace(/"(yuzu|noya)"/g, (_, id) => `"${ids[id]}"`);
+      localStorage.setItem(key, text);
+      return { old: Object.values(ids).every((id) => text.includes(`"${id}"`)), now: /"(yuzu|noya)"/.test(text), records: JSON.parse(text).game.records.length };
+    }, oldIds);
+    check(legacy?.old && !legacy.now && legacy.records === before.records.length, `옛 친구 id로 바꾼 저장 ${JSON.stringify(legacy)}`);
+    await page.goto(URL_BASE + '?qa'); await page.waitForSelector('#start'); await sleep(700);
+    check(await page.isVisible('#resume'), '다시 연 뒤 이어 하기 단추');
     await press('#voice-auto');
     await press('#resume');
     s = await waitFor((x) => x.screen === 'game', '이어 하기');
     check(s.phase === before.phase && JSON.stringify(s.scene) === JSON.stringify(before.scene) && s.completed.length === before.completed.length, `이어 하기 상태 ${s.phase} ${JSON.stringify(s.scene)}`);
-    notes.push(`이어 하기: ${s.phase} · 장면 ${s.act + 1} · 마친 부탁 ${s.completed.length}`);
+    check(JSON.stringify(s.records) === JSON.stringify(before.records), `옛 저장의 첫 응답·실수 기록이 새 id로 그대로 ${JSON.stringify(s.records).slice(0, 300)}`);
+    notes.push(`옛 저장 이어 하기: ${s.phase} · 장면 ${s.act + 1} · 마친 부탁 ${s.completed.length}`);
   }
 
   /* 2장: 꽃 부탁을 다시 듣기로 들은 뒤 옮긴다 */
@@ -206,35 +219,35 @@ async function run(browser, name, view) {
   s = await waitFor((x) => x.records.find((r) => r.id === 'clue-flowers')?.audioHelpUsed, '다시 듣기 음성 시작', { timeout: 12000 });
   check(s.voice.id === 'mission-clue-flowers' || s.voice.state !== 'error', `다시 듣기 음성 ${JSON.stringify(s.voice)}`);
   notes.push(`다시 듣기: ${s.voice.state} ${s.voice.id || ''}`);
-  s = await move('marin', 'flowers', 'table');
+  s = await move('yuzu', 'flowers', 'table');
   check(s.completed.includes('clue-flowers'), '꽃을 책상에');
   check(record(s, 'clue-flowers').firstAudioHelpUsed === true && record(s, 'clue-flowers').firstCorrect === true, '꽃: 음성 도움을 받고 첫 시도에 해냄');
-  s = await move('kkamong', 'letter', 'board');
+  s = await move('noya', 'letter', 'board');
   check(s.phase === 'outro', `2장 끝 ${s.phase}`);
 
   /* 3장 */
   s = await readUntil('play', '3장 부탁');
   await layout('3장 부탁');
-  s = await move('kkamong', 'cake', 'table');
-  s = await move('marin', 'ribbon', 'board');
+  s = await move('noya', 'cake', 'table');
+  s = await move('yuzu', 'ribbon', 'board');
   check(s.phase === 'outro' && s.completed.includes('surprise-ribbon'), `3장 끝 ${s.phase}`);
   check(await page.evaluate(() => document.querySelector('.board-spot').classList.contains('party')), '파티 장식(리본 줄)이 칠판에');
 
   /* 새 글 */
   s = await readUntil('review', '새 글');
   await sleep(300); await layout('새 글'); await shot('review');
-  s = await move('kkamong', 'snacks', 'shelf');
+  s = await move('noya', 'snacks', 'shelf');
   if (name === 'phone') {
     // 친구를 고른 뒤 종이를 상자로 끌어 놓는다
-    await press('[data-actor="marin"]'); await waitFor((x) => x.actor === 'marin', '마린 고름');
+    await press('[data-actor="yuzu"]'); await waitFor((x) => x.actor === 'yuzu', '유주 고름');
     const from = await page.locator('[data-object="paper"] .art').boundingBox(), to = await page.locator('[data-destination="box"] > .name').boundingBox();
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2); await page.mouse.down();
     await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 14 }); await page.mouse.up();
     await sleep(80); await idle(); await sleep(60); s = await S();
     check(s.scene.paper === 'box' && s.completed.includes('review-paper'), `끌어 놓기 ${s.scene.paper}`);
     notes.push('새 글 종이: 끌어 놓기로 옮김');
-  } else s = await move('marin', 'paper', 'box');
-  s = await move('marin', 'cake', 'shelf');
+  } else s = await move('yuzu', 'paper', 'box');
+  s = await move('yuzu', 'cake', 'shelf');
 
   /* 결과 */
   await page.waitForSelector('#results:not([hidden])', { timeout: 8000 }); await sleep(1300);
@@ -250,7 +263,7 @@ async function run(browser, name, view) {
   s = await S();
   check(s.completed.length === EXPECT.total && s.records.length === EXPECT.total && s.records.every((r) => r.completed), `부탁 ${s.records.filter((r) => r.completed).length}/${s.records.length} 완료`);
   check(st.firstTry === EXPECT.firstTry && st.total === EXPECT.total, `결과 첫 시도 ${st.firstTry}/${st.total}`);
-  check(st.note.includes(`도움 없이 처음 해낸 부탁 ${EXPECT.independent}개`) && st.note.includes('힌트 1개') && st.note.includes('음성으로 들은 부탁 1개'), `결과 메모 ${st.note}`);
+  check(st.note.includes(`혼자 한 번에 해낸 부탁 ${EXPECT.independent}개`) && st.note.includes('힌트 1개') && st.note.includes('음성으로 들은 부탁 1개'), `결과 메모 ${st.note}`);
   check(st.log.filter((c) => c === 'ok').length === 8 && st.log.filter((c) => c === 'ko').length === 1, `결과 목록 ${st.log.join(',')}`);
   check(st.stars === 2, `별 ${st.stars}`);
   const coinsOk = st.coins === `공통 코인 +${EXPECT.coins} · 보유 ${EXPECT.coins}` || st.coins === '오늘의 완주 코인 10회분을 모두 받았어요.';
@@ -342,7 +355,7 @@ async function runSweep(browser) {
           if (s.completed.length === 4 && s.phase === 'play') { const f = `sweep_${key}.png`; await page.screenshot({ path: path.join(OUT, f) }); out.shots.push(f); }
           if (stamp === 'play0:0') {
             // 1장에서 한 번 틀리고(종이 → 쓰레기통) 쪽지·힌트·되돌림 쪽지가 판에 다 보이는지
-            await click('[data-actor="kkamong"]'); await click('[data-object="paper"]'); await click('[data-destination="bin"]');
+            await click('[data-actor="noya"]'); await click('[data-object="paper"]'); await click('[data-destination="bin"]');
             await page.waitForFunction(() => !window.__story.state().busy); await settle();
             await inspect('틀림 쪽지'); const f = `sweep_${key}_wrong.png`; await page.screenshot({ path: path.join(OUT, f) }); out.shots.push(f);
             await click('#hint'); await settle(); await inspect('힌트 쪽지');

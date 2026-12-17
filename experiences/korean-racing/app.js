@@ -18,7 +18,7 @@ import { createCoastDrive } from './coast-drive.js';
 import { createCoastRadio } from './coast-radio.js';
 import { createQuestionPace, gatePosition } from './race-pacing.js';
 import { createGarageUI } from './garage-ui.js';
-import { buildDriver, updateDriverPose } from './drivers.js';
+import { buildDriver, driverId, updateDriverPose } from './drivers.js';
 import { createTutorial, loadTutorial, saveTutorialCompleted } from './tutorial.js';
 import { automaticQuality, qualitySettings, slowerQuality, createPausedFrameGate } from './graphics.js';
 import { createLandscapeHeight } from './landscape.js';
@@ -235,7 +235,7 @@ const deviceGraphics = { coarsePointer: matchMedia('(pointer: coarse)').matches,
 // 제작용 캡처 주소(?capture=4k): DPR 1 컴퓨터에서 실제 픽셀을 더 그린다. 답·주행·저장·보상은 바꾸지 않는다.
 const capture4k = new URLSearchParams(location.search).get('capture') === '4k';
 let light, ambientLight, currentQuality = 'auto', mode = automaticQuality(deviceGraphics), renderQuality = qualitySettings(mode, { pixelRatio: devicePixelRatio });
-let driverName = 'marin', driverFeltTexture = null, driverMood = 'base', moodTime = 0;
+let driverName = 'yuzu', driverFeltTexture = null, driverMood = 'base', moodTime = 0;
 let worldTime = { value: 0 }, carTemplate;
 let scenery = {}, sparkLife = 0;
 const clock = new THREE.Clock();
@@ -520,16 +520,18 @@ function onStartClick() {
   start(false);
 }
 
-/* ── 운전석의 친구(마린·까몽): 같은 빛 아래의 입체. 표정과 자세만 바뀐다 ── */
-function seatMascot(vehicle, name) {
-  // 차의 +Z가 도로 앞쪽이고, 추적 카메라는 투구 뒤를 본다.
+/* ── 운전석의 친구(유주와 노야): 같은 빛 아래의 입체. 표정과 자세만 바뀐다 ── */
+function seatMascot(vehicle, requested) {
+  // 차의 +Z가 도로 앞쪽이고, 추적 카메라는 후드와 귀 뒤를 본다. 옛 이름(마린, 까몽)도 지금 친구로 읽는다.
+  const name = driverId(requested) || 'yuzu';
   const drivers = vehicle.userData.drivers || (vehicle.userData.drivers = new Map());
   if (vehicle.userData.mascot) vehicle.userData.mascot.visible = false;
   if (!drivers.has(name)) { const driver = buildDriver(THREE, name, { feltTexture: driverFeltTexture }); driver.position.fromArray(vehicle.userData.seatPosition || [.40, .68, -.18]); vehicle.add(driver); drivers.set(name, driver); }
   const mascot = drivers.get(name); mascot.visible = true; vehicle.userData.mascot = mascot; vehicle.userData.character = name;
   return mascot;
 }
-function selectDriver(name) {
+function selectDriver(requested) {
+  const name = driverId(requested) || 'yuzu';
   driverName = name; driverMood = 'base'; moodTime = 0;
   for (const vehicle of new Set([...raceCars.values(), ...previewCars.values()])) seatMascot(vehicle, name);
 }
@@ -639,7 +641,7 @@ async function init() {
     // 가벼운 상대 차도 모두 모델링해, 내 GT의 세밀함은 보는 곳에 두고 길 위 차들은 서로 다른 윤곽을 갖는다.
     rivals = [{ mesh: buildAlternativeCar('open', { color: 0x7c9fba }), s: 103, offset: -3.15, speed: 26.1 }, { mesh: buildAlternativeCar('rally', { color: 0xd09970 }), s: 124, offset: 3.1, speed: 25.6 }];
     rivals.forEach((r) => { r.mesh.add(shadowPlane(THREE, renderer)); scene.add(r.mesh); });
-    seatMascot(rivals[0].mesh, 'kkamong'); seatMascot(rivals[1].mesh, 'marin');
+    seatMascot(rivals[0].mesh, 'noya'); seatMascot(rivals[1].mesh, 'yuzu');
     }
     mark('worldMs'); startup.phase = 'shaders';
     startup.parallelShaders = renderer.extensions.has('KHR_parallel_shader_compile');
@@ -1163,7 +1165,7 @@ $('reset-learning').addEventListener('click', () => {
   // 추천은 #l-reason에 그대로 두고 결과는 단추 옆에 쓴다. 지난 안내를 먼저 거둬 이번 결과만 한 번 읽힌다.
   clearResetNotice(); renderLobby(); showResetNotice(outcome);
 });
-for (const name of ['marin', 'kkamong']) $(`driver-${name}`).addEventListener('click', () => { selectDriver(name); renderLobby(); });
+for (const name of ['yuzu', 'noya']) $(`driver-${name}`).addEventListener('click', () => { selectDriver(name); renderLobby(); });
 for (const direction of ['left', 'right']) {
   const b = $(direction);
   b.addEventListener('pointerdown', (e) => {

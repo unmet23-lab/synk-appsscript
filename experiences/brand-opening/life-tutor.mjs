@@ -1,3 +1,4 @@
+import {josa} from './kit/josa.mjs';
 import {getTutor,tutorFace} from './game-tutor-lines.mjs';
 import {lifeTutorKind,lifeTutorLine,lifeTutorDifficulties,lifeTutorExercise} from './life-tutor-lines.mjs';
 import {getPref} from './world-sound.mjs';
@@ -59,13 +60,13 @@ export function createLifeTutor({tutorId,container,state={},snapshot,lessons=[],
   face.src=photo(emotion);talk(line,text,tutor.id,{delay:120});
   if(reaction==='success')playReaction('기쁨');else if(reaction==='retry')playReaction('안심');
   if(!active||document.hidden||guide||practice){quiet();return;}
-  timer=setTimeout(()=>{if(disposed||!active||document.hidden)return;idle();},tutor.id==='kkamong'?2800:2300);
+  timer=setTimeout(()=>{if(disposed||!active||document.hidden)return;idle();},tutor.id==='mongle'?2300:2800);
  }
  function closeGuide({focus=true,resume=true}={}){if(!guide)return;if(guide.open)guide.close();guide.remove();guide=null;if(focus&&!disposed)helpButton.focus({preventScroll:true});if(resume&&!disposed)idle();}
  // expression: 이야기 글의 형광펜을 눌러 열 때 그 표현 번호(「이 이야기에서 배우는 표현」에서 테두리로 짚는다).
  function openGuide({expression=null}={}){
   if(disposed||practice||guide)return;onPause();quiet();
-  guide=document.createElement('dialog');guide.className='game-tutor-guide life-tutor-guide';guide.setAttribute('aria-label',`${tutor.name}과 표현 도움`);
+  guide=document.createElement('dialog');guide.className='game-tutor-guide life-tutor-guide';guide.setAttribute('aria-label',`${tutor.name}${josa(tutor.name,'과','와')} 표현 도움`);
   const current=state.question,story=Array.isArray(state.expressions)?state.expressions:[];
   guide.innerHTML=`<div class="game-tutor-guide-top">${portrait()}<div><small>${tutor.name} · 나의 AI 튜터</small><h3>표현 도움</h3><p>${esc(lifeTutorLine(tutor.id,'help'))}</p></div></div>${current?`<section class="life-tutor-current"><h4>지금 문제</h4><p>${esc(state.requiresHearing?'직원 질문을 듣고 주문해요.':current.prompt)}</p><button type="button" class="game-tutor-sound life-tutor-hint">${state.requiresHearing?'글자로 같이 보기':'이 문제 힌트 보기'}</button>${state.answered?`<button class="tutor-support-retry" type="button" data-life-expression="${esc(state.questionId)}">다른 장면으로 연습하기</button>`:''}</section>`:''}${story.length?`<section class="life-tutor-story"><h4>이 이야기에서 배우는 표현</h4><ul>${story.map((e,i)=>`<li${i===expression?' class="is-focus" data-focus':''}><strong>${esc(e.korean)}</strong><p>${esc(e.meaning)}</p></li>`).join('')}</ul></section>`:''}<section class="tutor-support-list life-tutor-difficulties"><h4>다시 볼 표현</h4>${difficulties.length?difficulties.map(item=>`<article class="tutor-support-item"><small>${esc(item.lessonTitle)}${practised.includes(item.id)?' · 연습했어요':''}</small><h4>${esc(item.title)}</h4><button class="tutor-support-retry" type="button" data-life-expression="${esc(item.id)}">연습하기</button></article>`).join(''):'<p>틀렸거나 도움을 받은 표현이 여기에 모여요.</p>'}</section><div class="game-tutor-guide-footer"><button type="button" class="game-tutor-continue life-tutor-resume">돌아가기</button><button type="button" class="game-tutor-sound life-tutor-sound" aria-pressed="${sound}">반응 소리 ${sound?'켜짐':'꺼짐'}</button><small>직원 말을 듣는 동안에는 튜터 소리가 나지 않아요.</small></div>`;
   container.append(guide);guide.addEventListener('cancel',event=>{event.preventDefault();closeGuide();});
@@ -85,8 +86,8 @@ export function createLifeTutor({tutorId,container,state={},snapshot,lessons=[],
   if(disposed||!active||practice)return;const value=getExercise?.(id);if(!value)return;
   // Guided transfer is a rehearsal; only the scheduled life-review flow grades it.
   if(onPreparePractice(id)===false||disposed)return;onPause();quiet();closeGuide({focus:false,resume:false});exercise=value;selected=null;correct=false;
-  practice=document.createElement('dialog');practice.className='game-tutor-guide life-expression-practice';practice.setAttribute('aria-label',`${tutor.name}과 표현 다시 연습`);
-  practice.innerHTML=`<div class="game-tutor-guide-top">${portrait()}<div><small>${tutor.name}과 연습</small><h3>다른 장면에서 골라 보기</h3><p class="life-expression-tutor" role="status">${esc(lifeTutorLine(tutor.id,'practice'))}</p></div></div><section class="life-expression-question"><h4>${esc(value.prompt)}</h4><p>${esc(value.context)}</p><div class="life-expression-options">${value.choices.map(c=>`<button class="life-choice" type="button" data-expression-choice="${esc(c.id)}">${esc(c.text)}</button>`).join('')}</div><div class="life-expression-feedback" hidden><p></p></div></section><div class="game-tutor-guide-footer"><button class="game-tutor-continue life-expression-return" type="button" disabled>돌아가기</button><button class="game-tutor-sound life-expression-cancel" type="button">나중에 하기</button></div>`;
+  practice=document.createElement('dialog');practice.className='game-tutor-guide life-expression-practice';practice.setAttribute('aria-label',`${tutor.name}${josa(tutor.name,'과','와')} 표현 다시 연습`);
+  practice.innerHTML=`<div class="game-tutor-guide-top">${portrait()}<div><small>${tutor.name}${josa(tutor.name,'과','와')} 연습</small><h3>다른 장면에서 골라 보기</h3><p class="life-expression-tutor" role="status">${esc(lifeTutorLine(tutor.id,'practice'))}</p></div></div><section class="life-expression-question"><h4>${esc(value.prompt)}</h4><p>${esc(value.context)}</p><div class="life-expression-options">${value.choices.map(c=>`<button class="life-choice" type="button" data-expression-choice="${esc(c.id)}">${esc(c.text)}</button>`).join('')}</div><div class="life-expression-feedback" hidden><p></p></div></section><div class="game-tutor-guide-footer"><button class="game-tutor-continue life-expression-return" type="button" disabled>돌아가기</button><button class="game-tutor-sound life-expression-cancel" type="button">나중에 하기</button></div>`;
   container.append(practice);practice.addEventListener('cancel',event=>{event.preventDefault();closePractice();});
   practice.querySelector('.life-expression-cancel').addEventListener('click',()=>closePractice());
   practice.querySelector('.life-expression-return').addEventListener('click',()=>{if(correct)closePractice({completed:true});});
@@ -113,7 +114,7 @@ export function createLifeTutor({tutorId,container,state={},snapshot,lessons=[],
  function react(correct){
   if(disposed||!active||guide||practice)return;clearTimeout(timer);
   const emotion=tutorFace(tutor.id,correct?'success':'retry');face.src=photo(emotion);element.dataset.face=emotion;
-  timer=setTimeout(()=>{if(!disposed)idle();},tutor.id==='kkamong'?2800:2300);
+  timer=setTimeout(()=>{if(!disposed)idle();},tutor.id==='mongle'?2300:2800);
  }
  return {element,update,react,openGuide,openPractice,setActive(value){if(active===!!value&&element.dataset.reduced===String(isReduced()))return;active=!!value;if(!active)quiet();else idle();},metrics:()=>({tutor:tutor.id,scope:state.scope,kind,face:element.dataset.face,guideOpen:!!guide,practice:exercise?{id:exercise.id,selected,correct}:null,practised:[...practised],reactionAudioPlaying:!!clip&&!clip.paused}),dispose(){disposed=true;offLang();quiet();closeGuide({focus:false});closePractice({focus:false});element.remove();document.removeEventListener('visibilitychange',visibility);motion.removeEventListener('change',visibility);}};
 }

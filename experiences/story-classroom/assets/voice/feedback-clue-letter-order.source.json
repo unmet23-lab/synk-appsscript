@@ -1,15 +1,14 @@
 {
-  "sourceKey": "a4f9234fd41a98ddebeee8a30e6bc6b0",
-  "text": "순서 확인. 먼저 꽃. 그다음 편지. …꽃부터 놓는다.",
-  "speaker": "marin",
-  "voice": "한결",
-  "voiceId": "tc_677f2aa4a854ddffa0ebda89",
+  "sourceKey": "c8ef5e78184ba8c796619745926f5ddd",
+  "text": "자, 천천히 해요. 먼저 꽃을 놓고, 그다음에 편지를 붙여요.",
+  "speaker": "yuzu",
+  "voice": "새론",
+  "voiceId": "tc_65c47f4f7e237f1cb0a80380",
   "provider": "Typecast",
   "model": "ssfm-v30",
   "emotion": "normal",
   "intensity": 1,
-  "tempo": 0.9,
-  "seed": 1007,
-  "targetLufs": -17,
-  "post": "앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
+  "tempo": 0.98,
+  "targetLufs": -26,
+  "post": "tools/캐릭터음성후처리.py 정본 후처리 → 앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
 }

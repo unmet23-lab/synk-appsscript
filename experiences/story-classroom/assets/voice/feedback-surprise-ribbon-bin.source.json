@@ -1,15 +1,16 @@
 {
-  "sourceKey": "3bd2c67fc54cbb8937b65c576fc42c8b",
-  "text": "리본을 버리면 파티가 심심해지잖아. 이 몸이 꺼내 줄게. 놓을 곳을 다시 봐.",
-  "speaker": "kkamong",
-  "voice": "몽군",
-  "voiceId": "tc_6731b32e075b04a9446441a0",
-  "provider": "Typecast",
-  "model": "ssfm-v30",
-  "emotion": "normal",
-  "intensity": 1,
-  "tempo": 0.92,
-  "seed": 1007,
-  "targetLufs": -17,
-  "post": "앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
+  "sourceKey": "01c9f00c0f301fea0e5567fb97ededda",
+  "text": "음… 리본이 없으면 파티가 심심하잖아. 내가 꺼낼게. 놓을 곳을 다시 봐.",
+  "speaker": "noya",
+  "voice": "휴린",
+  "voiceId": "gnWujHp24oqX3I03lRbU",
+  "provider": "ElevenLabs",
+  "model": "eleven_v4",
+  "settings": {
+    "stability": 0.48,
+    "similarity_boost": 0.78,
+    "style": 0.35,
+    "speed": 1.06
+  },
+  "post": "tools/캐릭터음성후처리.py 정본 후처리 → 앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
 }

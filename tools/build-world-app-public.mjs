@@ -21,8 +21,10 @@ export function resolveWorldThreeSource(rootDir,homeDir,name){
 }
 // 홈 폴더(.html 제외)를 싣고, 홈 scene-assets에서 중복 사본을 걷어도 게임들이 부르는 공용 three.js는 scene-assets/에 반드시 싣는다.
 // 홈 사본이 있어도 정본과 바이트를 먼저 대조한다(다르면 멈춘다).
+// 12-17 까몽 퇴역: 옛 까몽 입체(home-kkamong-avatar.mjs)는 디자인 기록 스크립트(펠트대조/kkamong-shot.mjs)만 불러 쓰니 WORLD 사본에는 싣지 않는다.
+const HOME_NOT_SHIPPED=new Set(['home-kkamong-avatar.mjs']);
 export function stageWorldHomeThree({rootDir,homeDir,copyTreeFn,copyFileFn}){
- copyTreeFn(homeDir,'',(_source,relative)=>!relative.endsWith('.html'));
+ copyTreeFn(homeDir,'',(_source,relative)=>!relative.endsWith('.html')&&!HOME_NOT_SHIPPED.has(relative));
  for(const name of WORLD_THREE_FILES){const src=resolveWorldThreeSource(rootDir,homeDir,name);if(!fs.existsSync(path.join(homeDir,'scene-assets',name)))copyFileFn(src,'scene-assets/'+name);}
 }
 // 마을 낮 화면(town/day-assets/)에도 같은 정본을 싣는다.
@@ -216,7 +218,7 @@ function copyFile(source,relative,{transform=true}={}){
  if(relative==='hangul-stage/app.mjs')content=content.replace(/const HUB = [^;]+;/,"const HUB = !hosted ? 'https://synk.im/account/client.html?product=world&play=learning-hub' : null;");
  // 주문 폭주 초보판 입구(LAB 전용)는 WORLD 사본에서 뺀다 — 초보판 파일을 싣지 않으니 링크도 남기지 않는다.
  // 바닷가 레이스 WORLD 사본: 쓰지 않는 입구 그림 · 마스코트 img를 지운다 — 가려져 있어도 받아지므로(LAB 원본 index.html은 그대로). 결과의 몽글 칸은 src만 지운다(results.js가 찾는다).
- if(relative==='korean-racing/index.html'){for(const [shape,to] of [[/<img class="hero-shot"[^>]*>/,''],[/<img class="hero-mongle diecut"[^>]*>/,''],[/<img src="assets\/mascots\/marin-base\.webp"[^>]*>/,''],[/<img src="assets\/mascots\/kkamong-base\.webp"[^>]*>/,''],[/(id="r-mongle") src="kit\/brand\/mongle-cheer\.webp"/,'$1'],...(racingSharedThree?[[/"three":"\.\/vendor\/three\.module\.js"/,'"three":"../scene-assets/three.module.js"']]:[]),...(racingSharedAtlas?[[/src="\.\/atlas-learning\.js/,'src="../korean-runner/atlas-learning.js']]:[])]){if(!shape.test(content))throw Error('Racing index shape changed: '+shape);content=content.replace(shape,to);}content=content.replace(/href="\/play\/(?:runner|rhythm)\/"/g,'href="#"');}
+ if(relative==='korean-racing/index.html'){for(const [shape,to] of [[/<img class="hero-shot"[^>]*>/,''],[/<img class="hero-mongle diecut"[^>]*>/,''],[/<img src="assets\/mascots\/yuzu-base\.webp"[^>]*>/,''],[/<img src="assets\/mascots\/noya-base\.webp"[^>]*>/,''],[/(id="r-mongle") src="kit\/brand\/mongle-cheer\.webp"/,'$1'],...(racingSharedThree?[[/"three":"\.\/vendor\/three\.module\.js"/,'"three":"../scene-assets/three.module.js"']]:[]),...(racingSharedAtlas?[[/src="\.\/atlas-learning\.js/,'src="../korean-runner/atlas-learning.js']]:[])]){if(!shape.test(content))throw Error('Racing index shape changed: '+shape);content=content.replace(shape,to);}content=content.replace(/href="\/play\/(?:runner|rhythm)\/"/g,'href="#"');}
  if(relative==='korean-racing/vehicles.js'&&racingSharedThree){const from="'./vendor/three.module.js'";if(content.split(from).length!==2)throw Error('Racing three.js import changed');content=content.replace(from,"'../scene-assets/three.module.js'");}
  if(relative==='order-rush/index.html'){const entry=/\r?\n[ \t]*<article class="paper beginner-entry">[\s\S]*?<\/article>/;if(!entry.test(content))throw Error('Order rush beginner entry shape changed');content=content.replace(entry,'');}
  // 주문 폭주 3D 작업대는 WORLD 홈이 이미 받은 공용 three.js(scene-assets)를 쓴다 — 두 사본의 바이트가 같을 때만(아래 orderSharedThree).
@@ -298,7 +300,7 @@ copyFile(path.join(home,'assets/felt-coral.webp'),'town/day-assets/felt-coral.we
 const opening=path.join(root,'experiences/brand-opening');
  for(const name of ['content/life-standalone.mjs','content/life-ui.css'])copyFile(path.join(opening,name),'brand-opening/'+name);
  for(const name of ['world-ui.css','world-sound.mjs','world-motion.mjs','world-motion.css','world-lang.mjs','world-strings.mjs','lang-picker.mjs','opening.mjs','opening.css','home.mjs','home.css','home-scene.mjs','home-scene.css','home-town.mjs','home-town.css','home-memory.mjs','tutor-onboarding.mjs','tutor-onboarding.css','tutor-profiles.mjs','tutor-choice.mjs','game-tutor.mjs','game-tutor.css','game-tutor-lines.mjs','game-tutor-contract.mjs','game-tutor-channel.mjs','tutor-practice.mjs','tutor-practice.css','tutor-practice-core.mjs','tutor-practice-lines.mjs','tutor-review.mjs','tutor-review.css','game-tutor-support.mjs','life-tutor.mjs','life-tutor.css','life-tutor-lines.mjs','home-tutor.mjs','home-tutor-lines.mjs','home-tutor-days.mjs','home-tutor-recap.mjs','first-run.mjs','kit/josa.mjs','tutor-photos.mjs','tutor-photos-data.mjs','story-signs.mjs','play-unlocks.mjs'])copyFile(path.join(opening,name),'brand-opening/'+name);
- copyTree(path.join(opening,'assets/tutors'),'brand-opening/assets/tutors',(_source,relative)=>/\.(?:webp|wav)$/.test(relative)||/\/(?:marin|mongle)-face-mask\.svg$/.test(relative));
+ copyTree(path.join(opening,'assets/tutors'),'brand-opening/assets/tutors',(_source,relative)=>/\.(?:webp|wav|mp3)$/.test(relative));
  // 마스코트 사진: 자리마다 장면과 함께 구운 튜터·친구 사진(tutor-photos.mjs가 고른다)
  copyTree(path.join(opening,'assets/tutor-photos'),'brand-opening/assets/tutor-photos',(_source,relative)=>/\.webp$/.test(relative));
  // 이야기 사진 속 글자를 누르면 나는 낱말 소리(story-signs.mjs voice)

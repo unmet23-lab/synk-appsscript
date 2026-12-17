@@ -79,7 +79,7 @@ test('rerenders retain one canvas, fit changed outfit/background, and keep previ
   for (let i = 0; i < 5; i++) { f.update(outfit()); parent.append(f.view.element); f.root.replaceChildren(parent); }
   assert.equal(f.engines.length, 1); assert.equal(engine.calls.filter(([name]) => name === 'setCostume').length, initialFits);
   assert.ok(descendants(f.view.element).includes(canvas));
-  f.button('옆').click(); f.button('앞발 인사').click(); f.button('품질 · 균형').click();
+  f.button('옆').click(); f.button('눈인사').click(); f.button('품질 · 균형').click();
   f.update(outfit('kkamong-apron', { backgroundId: 'night' }));
   assert.equal(f.engines.length, 1); assert.equal(engine.state.setCostume, 'apron'); assert.equal(engine.state.setBackground, 'night');
   assert.equal(engine.state.setAngle, 90); assert.equal(engine.state.setMotion, 'wave'); assert.equal(engine.state.setQuality, 'high');

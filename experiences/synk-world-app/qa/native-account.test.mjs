@@ -75,14 +75,14 @@ test('native WORLD routes preserve mutation bodies, conflict status and reject u
 
 test('native progress uses the existing account PlayHost; tutor choice remains device-local',async t=>{
  const f=fixture();t.after(()=>f.account.stop());await f.client.restore();
- saveTutorChoice(f.cache,A,'kkamong');
+ saveTutorChoice(f.cache,A,'noya');
  const port=await f.account.prepareLifeProgress({storage:f.cache,target:{}});
  port.storage.setItem(LIFE,JSON.stringify({version:1,owner:A,revision:1}));
  assert.equal((await port.flush()).phase,'synced');
  assert.equal(f.calls.filter(call=>call.operation==='playMutate').length,1);
  const nextCache=storage(),next=await f.account.prepareLifeProgress({storage:nextCache,target:{}});
  assert.equal(JSON.parse(next.storage.getItem(LIFE)).owner,A);
- assert.equal(readTutorChoice(nextCache,A),null);assert.equal(readTutorChoice(f.cache,A),'kkamong');
+ assert.equal(readTutorChoice(nextCache,A),null);assert.equal(readTutorChoice(f.cache,A),'noya');
  const target={},handle=await f.account.prepareGame({target,storage:f.cache});
  target.SYNKPlayHost.storage().setItem('synk.windrun.best','42');await handle.flush();
  assert.equal(f.states.get(A).state.records['synk.windrun.best'],'42');

@@ -1,0 +1,34 @@
+[
+ {
+  "name": "ask_noya_consent",
+  "prompt": "p_ask_noya_consent.txt",
+  "refs": [
+   "ref/본체_noya.jpg",
+   "ref/무대_consent.jpg"
+  ]
+ },
+ {
+  "name": "ask_yuzu_consent",
+  "prompt": "p_ask_yuzu_consent.txt",
+  "refs": [
+   "ref/본체_yuzu.jpg",
+   "ref/무대_consent.jpg"
+  ]
+ },
+ {
+  "name": "ask_noya_taste",
+  "prompt": "p_ask_noya_taste.txt",
+  "refs": [
+   "ref/본체_noya.jpg",
+   "ref/무대_taste.jpg"
+  ]
+ },
+ {
+  "name": "ask_yuzu_taste",
+  "prompt": "p_ask_yuzu_taste.txt",
+  "refs": [
+   "ref/본체_yuzu.jpg",
+   "ref/무대_taste.jpg"
+  ]
+ }
+]

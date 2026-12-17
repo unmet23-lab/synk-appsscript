@@ -226,7 +226,7 @@ test('판을 다시 정하면 입구는 다음 레이스에서 다시 잇는다�
   const page = await boot({ door: door.api });
   assert.equal(page.$('#learning-scope').textContent, ACCOUNT_SCOPE);
   for (const fn of [...retirers]) fn({ reason: 'account' });
-  page.$('#driver-marin').fire('click');   // 입구를 다시 그린다
+  page.$('#driver-yuzu').fire('click');   // 입구를 다시 그린다
   assert.notEqual(page.$('#learning-scope').textContent, LIMITED_SCOPE, '판을 다시 정한 겉은 저장 제한이 아니다');
   assert.equal(page.$('#learning-scope').textContent, RETIRED_SCOPE);
   assert.equal(page.$('#reset-learning').hidden, true);
@@ -247,9 +247,9 @@ test('연 뒤에 겉이 닫히면(RUN_ENDED) 입구는 저장 안내를 쓰지 �
   const page = await boot({ door: door.api });
   assert.equal(page.$('#learning-scope').textContent, ACCOUNT_SCOPE);
   door.dispose();   // 패널이 닫힌다 — 겉의 다음 부르기가 RUN_ENDED
-  page.$('#driver-marin').fire('click');
+  page.$('#driver-yuzu').fire('click');
   assert.equal(page.$('#learning-scope').textContent, '', '기록 없이 달리는 판');
-  page.$('#driver-kkamong').fire('click');
+  page.$('#driver-noya').fire('click');
   assert.equal(page.$('#learning-scope').textContent, '', '다시 그려도 그대로');
   assert.equal(page.$('#reset-learning').hidden, true);
   coach.dispose();

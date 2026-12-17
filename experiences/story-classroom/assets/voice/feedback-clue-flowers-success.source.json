@@ -1,15 +1,14 @@
 {
-  "sourceKey": "44967fd7f134943cd43617321d31a52a",
-  "text": "임무 완료. 꽃, 책상 위에 도착. …교실이 밝아졌다.",
-  "speaker": "marin",
-  "voice": "한결",
-  "voiceId": "tc_677f2aa4a854ddffa0ebda89",
+  "sourceKey": "3adc698b5c55f91bd3481cd0cd25d82a",
+  "text": "꽃을 책상 위에 놓았어요. 후우, 교실이 참 환해졌네요.",
+  "speaker": "yuzu",
+  "voice": "새론",
+  "voiceId": "tc_65c47f4f7e237f1cb0a80380",
   "provider": "Typecast",
   "model": "ssfm-v30",
   "emotion": "normal",
   "intensity": 1,
-  "tempo": 0.9,
-  "seed": 1007,
-  "targetLufs": -17,
-  "post": "앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
+  "tempo": 0.98,
+  "targetLufs": -26,
+  "post": "tools/캐릭터음성후처리.py 정본 후처리 → 앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
 }

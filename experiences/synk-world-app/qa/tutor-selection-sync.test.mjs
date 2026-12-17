@@ -35,83 +35,91 @@ async function fixture({tutor=null,raw,mutate}={}){
 
 test('server selection wins over an older device choice and restore makes no server mutation',async t=>{
  const f=await fixture({tutor:'mongle'});t.after(()=>f.port.dispose());
- saveTutorChoice(f.cache,OWNER,'kkamong');const applied=[];
+ saveTutorChoice(f.cache,OWNER,'noya');const applied=[];
  restoreTutorSelection({progress:f.progress,owner:OWNER,storage:f.cache,apply:(...args)=>applied.push(args)});
  assert.deepEqual(applied,[['mongle',OWNER]]);assert.equal(f.port.status().pending,0);assert.equal(f.calls.length,0);
 });
 
+test('a retired tutor saved on the account restores as its successor without a server write',async t=>{
+ for(const [retired,successor] of [['kkamong','noya'],['marin','yuzu']]){
+  const f=await fixture({tutor:retired});t.after(()=>f.port.dispose());const applied=[];
+  restoreTutorSelection({progress:f.progress,owner:OWNER,storage:f.cache,apply:(...args)=>applied.push(args)});
+  assert.deepEqual(applied,[[successor,OWNER]]);assert.equal(f.port.status().pending,0);assert.equal(f.calls.length,0);
+ }
+});
+
 test('empty account is seeded once from the same owner while guest and another owner are never imported',async t=>{
  const f=await fixture();t.after(()=>f.port.dispose());
- saveTutorChoice(f.cache,'guest','mongle');saveTutorChoice(f.cache,'another-account','marin');
+ saveTutorChoice(f.cache,'guest','mongle');saveTutorChoice(f.cache,'another-account','yuzu');
  const applied=[];const restore=()=>restoreTutorSelection({progress:f.progress,owner:OWNER,storage:f.cache,apply:(...args)=>applied.push(args)});
  restore();assert.deepEqual(applied,[[null,OWNER]]);assert.equal(f.port.status().pending,0);
- saveTutorChoice(f.cache,OWNER,'kkamong');restore();assert.equal(f.progress.selectedTutor(),'kkamong');
+ saveTutorChoice(f.cache,OWNER,'noya');restore();assert.equal(f.progress.selectedTutor(),'noya');
  await f.progress.flush();restore();await f.progress.flush();
- assert.equal(f.calls.length,1);assert.equal(JSON.parse(f.state.records[LIFE_PROGRESS_KEY]).tutor.selected,'kkamong');
+ assert.equal(f.calls.length,1);assert.equal(JSON.parse(f.state.records[LIFE_PROGRESS_KEY]).tutor.selected,'noya');
 });
 
 test('unready, unscoped and conflict records are not migrated or applied',()=>{
- const cache=storage();saveTutorChoice(cache,OWNER,'marin');
+ const cache=storage();saveTutorChoice(cache,OWNER,'yuzu');
  for(const status of [{scoped:false,phase:'device'},{scoped:true,phase:'loading'},{scoped:true,phase:'conflict'},{scoped:true,phase:'unreadable'},{scoped:true,phase:'stopped'},{scoped:true,phase:'offline',rejected:1}]){
   restoreTutorSelection({owner:OWNER,storage:cache,progress:{status:()=>status,selectedTutor:()=>assert.fail('must not read unready selection'),selectTutor:()=>assert.fail('must not migrate')},apply:()=>assert.fail('must not apply')});
  }
 });
 
 test('connected commit updates the cache only after account persistence and invalid selections preserve all data',async t=>{
- const gate=deferred(),f=await fixture({tutor:'marin',mutate:()=>gate.promise});t.after(()=>f.port.dispose());
- saveTutorChoice(f.cache,OWNER,'marin');
- const pending=commitTutorSelection(f.args('kkamong'));
- await Promise.resolve();assert.equal(readTutorChoice(f.cache,OWNER),'marin');
+ const gate=deferred(),f=await fixture({tutor:'yuzu',mutate:()=>gate.promise});t.after(()=>f.port.dispose());
+ saveTutorChoice(f.cache,OWNER,'yuzu');
+ const pending=commitTutorSelection(f.args('noya'));
+ await Promise.resolve();assert.equal(readTutorChoice(f.cache,OWNER),'yuzu');
  gate.resolve();assert.deepEqual(await pending,{saved:true,mode:'account',message:'고른 튜터를 SYNK 계정에 저장했어요.'});
- assert.equal(readTutorChoice(f.cache,OWNER),'kkamong');
+ assert.equal(readTutorChoice(f.cache,OWNER),'noya');
  const before=JSON.stringify(f.state),original=f.cache.getItem(choiceKey(OWNER));
  await assert.rejects(commitTutorSelection(f.args('unknown')),TypeError);
  assert.equal(JSON.stringify(f.state),before);assert.equal(f.cache.getItem(choiceKey(OWNER)),original);
 });
 
 test('a durable offline queue permits continuing but is not labelled account-saved',async t=>{
- const f=await fixture({tutor:'marin',mutate:()=>{throw failure('NETWORK');}});t.after(()=>f.port.dispose());
- saveTutorChoice(f.cache,OWNER,'marin');const result=await commitTutorSelection(f.args('mongle'));
+ const f=await fixture({tutor:'yuzu',mutate:()=>{throw failure('NETWORK');}});t.after(()=>f.port.dispose());
+ saveTutorChoice(f.cache,OWNER,'yuzu');const result=await commitTutorSelection(f.args('mongle'));
  assert.equal(result.saved,true);assert.equal(result.mode,'account');assert.match(result.message,/이 기기에 두었/);
  assert.equal(f.progress.status().saved,false);assert.equal(f.progress.status().pending,1);
- assert.equal(JSON.parse(f.state.records[LIFE_PROGRESS_KEY]).tutor.selected,'marin');assert.equal(readTutorChoice(f.cache,OWNER),'mongle');
+ assert.equal(JSON.parse(f.state.records[LIFE_PROGRESS_KEY]).tutor.selected,'yuzu');assert.equal(readTutorChoice(f.cache,OWNER),'mongle');
 });
 
 test('quota failure retains the old cache and an unsaved draft even when an older command is pending',async t=>{
- const f=await fixture({tutor:'marin',mutate:()=>{throw failure('NETWORK');}});t.after(()=>f.port.dispose());
- saveTutorChoice(f.cache,OWNER,'marin');f.progress.selectTutor('kkamong');await assert.rejects(f.progress.flush(),{code:'NETWORK'});
+ const f=await fixture({tutor:'yuzu',mutate:()=>{throw failure('NETWORK');}});t.after(()=>f.port.dispose());
+ saveTutorChoice(f.cache,OWNER,'yuzu');f.progress.selectTutor('noya');await assert.rejects(f.progress.flush(),{code:'NETWORK'});
  const write=f.cache.setItem;f.cache.setItem=()=>{throw failure('QUOTA');};
  await assert.rejects(commitTutorSelection(f.args('mongle')),{code:'QUOTA'});
  assert.equal(f.progress.status().phase,'unsaved');assert.equal(f.progress.status().pending,1);
- assert.equal(readTutorChoice(f.cache,OWNER),'marin');assert.equal(f.progress.selectedTutor(),'mongle');
+ assert.equal(readTutorChoice(f.cache,OWNER),'yuzu');assert.equal(f.progress.selectedTutor(),'mongle');
  f.cache.setItem=write;
 });
 
 test('an account change during a save cannot apply or cache the old account result',async t=>{
- const gate=deferred(),f=await fixture({tutor:'marin',mutate:()=>gate.promise});t.after(()=>f.port.dispose());
- saveTutorChoice(f.cache,OWNER,'marin');const saving=commitTutorSelection(f.args('kkamong'));
+ const gate=deferred(),f=await fixture({tutor:'yuzu',mutate:()=>gate.promise});t.after(()=>f.port.dispose());
+ saveTutorChoice(f.cache,OWNER,'yuzu');const saving=commitTutorSelection(f.args('noya'));
  await Promise.resolve();f.invalidate();gate.resolve();
  await assert.rejects(saving,{code:'ACCOUNT_CHANGED'});
- assert.equal(readTutorChoice(f.cache,OWNER),'marin');
+ assert.equal(readTutorChoice(f.cache,OWNER),'yuzu');
 });
 
 test('conflict and rejected saves preserve the previous active cache for explicit recovery',async t=>{
  for(const code of ['REVISION_CONFLICT','INVALID_PLAY_REQUEST']){
-  const f=await fixture({tutor:'marin',mutate:()=>{throw failure(code);}});t.after(()=>f.port.dispose());saveTutorChoice(f.cache,OWNER,'marin');
+  const f=await fixture({tutor:'yuzu',mutate:()=>{throw failure(code);}});t.after(()=>f.port.dispose());saveTutorChoice(f.cache,OWNER,'yuzu');
   await assert.rejects(commitTutorSelection(f.args('mongle')),{code:'REVISION_CONFLICT'});
-  assert.equal(readTutorChoice(f.cache,OWNER),'marin');
+  assert.equal(readTutorChoice(f.cache,OWNER),'yuzu');
   assert.equal(tutorSelectionStatus({owner:OWNER,progress:f.progress,ready:true}).blocked,true);
  }
 });
 
 test('unreadable source and unconnected account cannot replace an existing selection',async t=>{
- const raw=JSON.stringify({...record('marin'),tutor:{version:999,selected:'marin'}}),f=await fixture({raw});t.after(()=>f.port.dispose());
- saveTutorChoice(f.cache,OWNER,'kkamong');
+ const raw=JSON.stringify({...record('yuzu'),tutor:{version:999,selected:'yuzu'}}),f=await fixture({raw});t.after(()=>f.port.dispose());
+ saveTutorChoice(f.cache,OWNER,'noya');
  await assert.rejects(commitTutorSelection(f.args('mongle')),{code:'LIFE_PROGRESS_UNREADABLE'});
- assert.equal(f.state.records[LIFE_PROGRESS_KEY],raw);assert.equal(readTutorChoice(f.cache,OWNER),'kkamong');
+ assert.equal(f.state.records[LIFE_PROGRESS_KEY],raw);assert.equal(readTutorChoice(f.cache,OWNER),'noya');
  const unconnected=createLifeProgress({owner:OWNER,storage:f.cache});
  await assert.rejects(commitTutorSelection({...f.args('mongle'),progress:unconnected}),{code:'TUTOR_ACCOUNT_UNAVAILABLE'});
- assert.equal(readTutorChoice(f.cache,OWNER),'kkamong');
+ assert.equal(readTutorChoice(f.cache,OWNER),'noya');
 });
 
 test('guest choices stay local and status distinguishes loading, syncing and recoverable failure',async()=>{

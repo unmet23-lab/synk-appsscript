@@ -1,0 +1,16 @@
+[
+ {
+  "name": "wd_noya_basic",
+  "prompt": "p_wd_noya_basic.txt",
+  "refs": [
+   "ref/본체_noya.jpg"
+  ]
+ },
+ {
+  "name": "wd_yuzu_basic",
+  "prompt": "p_wd_yuzu_basic.txt",
+  "refs": [
+   "ref/본체_yuzu.jpg"
+  ]
+ }
+]

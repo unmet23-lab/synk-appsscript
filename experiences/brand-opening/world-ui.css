@@ -104,7 +104,7 @@
   --paper-learn:color-mix(in srgb,#A9441F 8%,#F3EEE6);--paper-learn-line:rgba(169,68,31,.16);
   --paper-band:#1B1A17;--paper-band-fg:#F3EEE6;--paper-band-2:rgba(243,238,230,.74);--paper-band-key:#F0A37F;
   /* 말하는 사람: 옷 색에서 뽑은 인물 색(서하 청바지 · 지호 짙은 초록 · 태오 회색 후드 · 나 남색), 세 친구는 털실 색을 종이 위 글자 대비(4.5 이상)로 낮춘 값 */
-  --c-seoha:#4C6E9E;--c-jiho:#3D6A53;--c-taeo:#5E6573;--c-me:#1D2547;--c-mongle:#9C3B57;--c-kkamong:#7A5134;--c-marine:#2D3F8E;--c-narrator:#6F695F;
+  --c-seoha:#4C6E9E;--c-jiho:#3D6A53;--c-taeo:#5E6573;--c-me:#1D2547;--c-mongle:#9C3B57;--c-noya:#1B1E38;--c-yuzu:#6B4F0C;--c-narrator:#6F695F;
   color-scheme:light;
 }
 /* 종이 판 안에 따로 여는 창(튜터 표현 도움 · 연습)은 학생 시트가 아니라 원래 겉 그대로 둔다 */
@@ -144,8 +144,8 @@
 /* 튜터 이름: 알약 대신 그 친구 색 글자(종이 위 대비 4.5 이상). 판(#world-panel)도 dialog라 판 안에 따로 연 창만 dialog dialog로 뺀다. */
 #world-panel.is-paper .w-name:not(dialog dialog *){height:auto;padding:0;border-radius:0;background:none;color:var(--who,var(--w-ink));font-weight:800}
 #world-panel.is-paper .w-name[data-who=mongle]:not(dialog dialog *){--who:var(--c-mongle)}
-#world-panel.is-paper .w-name[data-who=kkamong]:not(dialog dialog *){--who:var(--c-kkamong)}
-#world-panel.is-paper .w-name:is([data-who=marin],[data-who=marine]):not(dialog dialog *){--who:var(--c-marine)}
+#world-panel.is-paper .w-name[data-who=noya]:not(dialog dialog *){--who:var(--c-noya)}
+#world-panel.is-paper .w-name[data-who=yuzu]:not(dialog dialog *){--who:var(--c-yuzu)}
 #world-panel.is-paper .game-tutor:not(dialog dialog *){box-shadow:none}
 #world-panel.is-paper .game-tutor-portrait:not(dialog dialog *){box-shadow:0 0 0 1.5px rgba(22,21,19,.08),0 6px 14px rgba(30,20,10,.18)}
 #world-panel.is-paper .panel-header h2{font-weight:700;letter-spacing:-.02em}
@@ -168,11 +168,11 @@
 .w-led.check{background:var(--w-led-check);box-shadow:0 0 10px rgba(245,196,69,.5)}
 .w-led.alert{background:var(--w-led-alert);box-shadow:0 0 10px rgba(249,104,89,.55)}
 .w-chip{display:inline-flex;align-items:center;gap:7px;min-height:28px;padding:0 11px;border-radius:999px;background:rgba(8,9,12,.62);color:#FAFAF9;font-size:13px;font-weight:var(--wt-label);letter-spacing:-.005em;white-space:nowrap;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-/* 친구 이름표: 튜터 띠·이야기 화자·튜터 고르기 말풍선의 이름은 그 친구 색 알약(몽글 코랄 · 까몽 코코아 · 마린 남색+버터, 글자 대비 6.4 · 5.1 · 6.9) */
+/* 친구 이름표: 튜터 띠·이야기 화자·튜터 고르기 말풍선의 이름은 그 친구 색 알약(몽글 코랄 · 노야 밤빛 남색+호박 · 유주 유자+후드 그림자, 글자 대비 6.4 · 8.1 · 9.7) */
 .w-name{display:inline-flex;align-items:center;flex:none;height:22px;padding:0 9px;border-radius:999px;background:var(--w-s3);color:var(--w-ink);font-family:var(--w-sans);font-size:13px;font-weight:650;line-height:1;letter-spacing:-.005em;white-space:nowrap}
 .w-name[data-who=mongle]{background:#F96859;color:#1E0E0A}
-.w-name[data-who=kkamong]{background:#8B5E3C;color:#FFF3EA}
-.w-name:is([data-who=marin],[data-who=marine]){background:#2D3F8E;color:#FFD86B}
+.w-name[data-who=noya]{background:#1B1E38;color:#F0A945}
+.w-name[data-who=yuzu]{background:#DFBD52;color:#1E1710}
 .w-btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:48px;padding:0 22px;border:0;border-radius:999px;background:transparent;color:var(--w-ink);box-shadow:inset 0 0 0 1px var(--w-line-2);font:var(--wt-strong) var(--t-body)/1.2 var(--w-sans);letter-spacing:-.01em;text-align:center;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background .18s var(--w-ease),box-shadow .2s var(--w-ease),color .18s var(--w-ease),transform .12s var(--w-ease)}
 .w-btn:hover{background:var(--w-s2)}
 .w-btn:active{transform:scale(.975)}

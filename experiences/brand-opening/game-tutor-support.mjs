@@ -67,9 +67,12 @@ const controlWords={left:'왼쪽 단추나 ←·A로 한 칸 옮긴다.',right:'
 const cues={'시간':'오늘과 내일을','장소':'어디에 있는지','대조':'앞뒤에서 달라진 내용을','대신':'대신 고른 것을','변경된 시간':'바뀐 시간을','원인과 결과':'이유와 결과를','목적':'왜 갔는지','진행':'지금 하는 일인지','이유':'부탁한 이유를','조건':'무엇을 해야 하는지','비교':'비교한 내용을','의견':'찬성과 반대를','일정':'바뀐 일정을','생활':'달라진 상황을','부정 지시':'하지 않아도 되는 동작을','부정 · 방향':'하지 말라는 쪽과 가라는 쪽을','순서':'먼저와 그다음을','순서 · 방향':'움직이는 순서를'};
 export function supportLine(tutor,entry,{full=false}={}){
  const body=full?entry.hint:entry.type==='language'?`${entry.review?.glyph?'소리와 글자를':cues[entry.topic]||'상황과 표현을'} 다시 확인한다.`:entry.type==='audio'?'소리부터 끝까지 듣는다.':entry.type==='unanswered'?'끝까지 듣고 답을 하나 고른다.':entry.answerCorrect?'문장 답은 맞았다. 박자는 다시.':entry.type==='timing'&&entry.timed?'동작은 맞았다. 표시선 가까이에서 움직인다.':controlWords[entry.step]||'동작을 다시 확인한다.';
- if(tutor==='marin')return `확인. ${body.replace(/[?!？！]/g,'.')} …네 속도로.`;
+ if(tutor==='yuzu'){
+  const polite=body.replace(/박자는 다시\./g,'박자만 다시 맞춰 봐요.').replace(/한다\./g,'해요.').replace(/듣는다\./g,'들어요.').replace(/고른다\./g,'골라요.').replace(/맞았다\./g,'맞았어요.').replace(/누른다\./g,'눌러요.').replace(/옮긴다\./g,'옮겨요.').replace(/숙인다\./g,'숙여요.').replace(/기다린다\./g,'기다려요.').replace(/움직인다\./g,'움직여요.');
+  return entry.type==='language'?`괜찮아요, 헷갈릴 수 있어요. ${polite} 천천히요.`:`자, ${polite} 천천히 해도 괜찮아요.`;
+ }
  const casual=body.replace(/한다\./g,'해 봐.').replace(/듣는다\./g,'들어 봐.').replace(/고른다\./g,'골라 봐.').replace(/맞았다\./g,'맞았어.').replace(/누른다\./g,'눌러 봐.').replace(/옮긴다\./g,'옮겨 봐.').replace(/숙인다\./g,'숙여 봐.').replace(/기다린다\./g,'기다려 봐.').replace(/움직인다\./g,'움직여 봐.');
- if(tutor==='kkamong')return entry.type==='language'?`나도 헷갈렸ㅇ… 아니! ${casual} 이 몸이 같이 볼게.`:`내 비법. ${casual} …천천히 해도 돼.`;
+ if(tutor==='noya')return entry.type==='language'?`음… 여기가 헷갈렸구나. ${casual} 가까이서 보면 보여.`:`어머, 아깝네. ${casual} 이번엔 우아하게.`;
  if(tutor==='mongle')return entry.type==='language'?`어? 나도… 헷갈리네! ${casual} 같이 다시 찾아보자!`:`오! ${casual} 같이 다시 해 보자!`;
  return '';
 }

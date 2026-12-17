@@ -16240,7 +16240,10 @@ var safeId = (value) => typeof value === "string" && /^[a-z0-9][a-z0-9_-]{0,119}
 var object5 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 var time4 = (value) => Number.isSafeInteger(value) && value >= 0;
 var empty = (owner) => ({ version: LIFE_PROGRESS_VERSION, owner, revision: 0, activeLessonId: null, activeReview: null, lessons: {}, reviews: {} });
-var TUTORS = /* @__PURE__ */ new Set(["marin", "kkamong", "mongle"]);
+var TUTORS = /* @__PURE__ */ new Set(["yuzu", "noya", "mongle"]);
+var LEGACY_TUTOR = { marin: "yuzu", kkamong: "noya" };
+var STORED_TUTORS = /* @__PURE__ */ new Set([...TUTORS, ...Object.keys(LEGACY_TUTOR)]);
+var tutorIdOf = (id) => typeof id === "string" && Object.hasOwn(LEGACY_TUTOR, id) ? LEGACY_TUTOR[id] : id;
 var OUTCOMES = /* @__PURE__ */ new Set(["independent", "assisted", "retry"]);
 var DISPLAY_LANGS = /* @__PURE__ */ new Set(["en", "mn", "ko"]);
 var HANGUL_ANSWERS = /* @__PURE__ */ new Set(["new", "reads"]);
@@ -16283,7 +16286,7 @@ function validateDaily(daily) {
     for (const [id, item] of Object.entries(day.items)) {
       if (!dailyId(id) || !object5(item) || Object.keys(item).some((key2) => !["lessonId", "observedAt", "outcome", "guidedAt", "tutorId"].includes(key2)) || !dailyId(item.lessonId)) invalid();
       if (item.observedAt === void 0 ? item.outcome !== void 0 : item.outcome === void 0 || !sameDay(item.observedAt) || !OUTCOMES.has(item.outcome)) invalid();
-      if (item.guidedAt === void 0 ? item.tutorId !== void 0 : !sameDay(item.guidedAt) || !TUTORS.has(item.tutorId)) invalid();
+      if (item.guidedAt === void 0 ? item.tutorId !== void 0 : !sameDay(item.guidedAt) || !STORED_TUTORS.has(item.tutorId)) invalid();
       if (item.observedAt === void 0 && item.guidedAt === void 0) invalid();
     }
   }
@@ -16338,7 +16341,7 @@ function validate(raw, owner) {
     if (run.pendingHelp !== void 0 && (!object5(run.pendingHelp) || Object.entries(run.pendingHelp).some(([id, value2]) => !run.ids.includes(id) || value2 !== true))) throw fail("LIFE_PROGRESS_UNREADABLE");
   }
   if (value.daily !== void 0) validateDaily(value.daily);
-  if (value.tutor !== void 0 && (!object5(value.tutor) || value.tutor.version !== 1 || !TUTORS.has(value.tutor.selected) || Object.keys(value.tutor).some((key) => !["version", "selected"].includes(key)))) throw fail("LIFE_PROGRESS_UNREADABLE");
+  if (value.tutor !== void 0 && (!object5(value.tutor) || value.tutor.version !== 1 || !STORED_TUTORS.has(value.tutor.selected) || Object.keys(value.tutor).some((key) => !["version", "selected"].includes(key)))) throw fail("LIFE_PROGRESS_UNREADABLE");
   if (value.hangul !== void 0 && (!object5(value.hangul) || value.hangul.version !== 1 || !HANGUL_ANSWERS.has(value.hangul.answer) || !time4(value.hangul.at) || !HANGUL_VIA.has(value.hangul.via) || Object.keys(value.hangul).some((key) => !["version", "answer", "at", "via"].includes(key)))) throw fail("LIFE_PROGRESS_UNREADABLE");
   return value;
 }
@@ -16632,11 +16635,12 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
     return { duplicate: false, done: remaining === 0, remaining, dueAt: review.dueAt, intervalDays: review.intervalDays };
   }
   function recordGuidedPractice({ questionId, tutorId } = {}) {
+    tutorId = tutorIdOf(tutorId);
     checkDailyWrite();
     const q2 = questions.get(questionId), review = q2 && state.reviews[q2.review.id];
     if (!q2 || !dailyId(questionId) || !dailyId(q2.lessonId) || !TUTORS.has(tutorId) || !(state.lessons[q2.lessonId]?.questionIds.includes(questionId) || review?.questionId === questionId && review.lessonId === q2.lessonId)) throw TypeError("Invalid guided life practice");
     const at = now(), dayKey = lifeDayKey(at), existing = state.daily?.days[dayKey]?.items[questionId];
-    if (existing?.guidedAt !== void 0 && existing.guidedAt >= Math.max(existing.observedAt ?? 0, review?.lastAt ?? 0)) return { dayKey, item: clone2(existing), duplicate: true, status: status() };
+    if (existing?.guidedAt !== void 0 && existing.guidedAt >= Math.max(existing.observedAt ?? 0, review?.lastAt ?? 0)) return { dayKey, item: { ...clone2(existing), tutorId: tutorIdOf(existing.tutorId) }, duplicate: true, status: status() };
     const next = clone2(state), daily = next.daily ??= { version: 1, days: {} }, day = daily.days[dayKey] ??= { items: {} };
     const item = { ...day.items[questionId], lessonId: q2.lessonId, guidedAt: dailyEventTime(day, day.items[questionId], at), tutorId };
     day.items[questionId] = item;
@@ -16658,9 +16662,10 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
   function selectedTutor() {
     check3();
     if (readError) throw readError;
-    return state.tutor?.selected ?? null;
+    return state.tutor?.selected ? tutorIdOf(state.tutor.selected) : null;
   }
   function selectTutor(tutor) {
+    tutor = tutorIdOf(tutor);
     checkDailyWrite();
     if (!TUTORS.has(tutor)) throw TypeError("Invalid selected tutor");
     if (state.tutor?.selected === tutor) return { tutor, duplicate: true, status: status() };
@@ -16954,7 +16959,7 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
 }
 
 // experiences/brand-opening/tutor-photos-data.mjs
-var LIFE_PHOTOS = { "story": { "greetings": { "narrator": "story/greetings-narrator.webp?v=4df26996ce97", "mongle": "story/greetings-mongle.webp?v=8410ebec9891", "kkamong": "story/greetings-kkamong.webp?v=fd75b4264bd6", "marine": "story/greetings-marine.webp?v=78b637b23a03" }, "cafe": { "narrator": "story/cafe-narrator.webp?v=9a114ea18426", "mongle": "story/cafe-mongle.webp?v=d5e59c8b5604", "kkamong": "story/cafe-kkamong.webp?v=42b446ed8b24", "marine": "story/cafe-marine.webp?v=22c1638733e1" }, "store": { "narrator": "story/store-narrator.webp?v=62223a431ee8", "mongle": "story/store-mongle.webp?v=a482ee1cd8c5", "kkamong": "story/store-kkamong.webp?v=5dac8837c0f5", "marine": "story/store-marine.webp?v=8fdae5cbda2b" }, "directions": { "narrator": "story/directions-narrator.webp?v=abef4498e111", "mongle": "story/directions-mongle.webp?v=e83ecc37bee4", "kkamong": "story/directions-kkamong.webp?v=b2f5ae693bc5", "marine": "story/directions-marine.webp?v=72265f07efbf" }, "transit": { "narrator": "story/transit-narrator.webp?v=4f91b7d26982", "mongle": "story/transit-mongle.webp?v=b74da4c175fc", "kkamong": "story/transit-kkamong.webp?v=9dab116af5f7", "marine": "story/transit-marine.webp?v=ad7164282c13" }, "plans": { "narrator": "story/plans-narrator.webp?v=2302ac38fc87", "mongle": "story/plans-mongle.webp?v=d12ae5d0629f", "kkamong": "story/plans-kkamong.webp?v=6f2ee734cc42", "marine": "story/plans-marine.webp?v=336dfe8e2692" } }, "cafe": { "counter": "cafe/counter-people.webp?v=c4b8467b35a5", "window": "cafe/window-people.webp?v=06d6fd910e0c", "garden": "cafe/garden-people.webp?v=d34c7abfc02b" }, "welcome": "welcome/friends.webp?v=e23f1c340e5e" };
+var LIFE_PHOTOS = { "cafe": { "counter": "cafe/counter-people.webp?v=c4b8467b35a5", "window": "cafe/window-people.webp?v=06d6fd910e0c", "garden": "cafe/garden-people.webp?v=d34c7abfc02b" }, "welcome": "welcome/friends.webp?v=9575db596e44" };
 
 // experiences/brand-opening/tutor-photos.mjs
 var storyPhotoFile = (pack, speaker) => {
@@ -16979,8 +16984,8 @@ function cafeSpeechLabel({ available = true, phase = "idle", heard = false } = {
 }
 var two = (n2) => String(n2).padStart(2, "0");
 var actions = (text2, attribute, extra = "") => `<div class="life-actions cafe-actions"><button class="felt-button" ${attribute}>${text2} <span aria-hidden="true">\u2192</span></button>${extra}<button class="quiet-button" data-life-pause>\uB098\uC911\uC5D0 \uD558\uAE30</button></div>`;
-var cast = (photo) => `<div class="cafe-friends">${["mongle", "kkamong", "marine"].map((id) => photo(id)).join("")}</div>`;
-var speakerName = (id) => ({ seoha: "\uC11C\uD558", jiho: "\uC9C0\uD638", taeo: "\uD0DC\uC624", mongle: "\uBABD\uAE00", kkamong: "\uAE4C\uBABD", marine: "\uB9C8\uB9B0", narrator: "\uC774\uC57C\uAE30" })[id] || "\uCE5C\uAD6C";
+var cast = (photo) => `<div class="cafe-friends">${["mongle", "noya", "yuzu"].map((id) => photo(id)).join("")}</div>`;
+var speakerName = (id) => ({ seoha: "\uC11C\uD558", jiho: "\uC9C0\uD638", taeo: "\uD0DC\uC624", mongle: "\uBABD\uAE00", noya: "\uB178\uC57C", yuzu: "\uC720\uC8FC", narrator: "\uC774\uC57C\uAE30" })[id] || "\uCE5C\uAD6C";
 var progress = (done, total) => `<span class="life-progress" aria-hidden="true"><i style="width:${Math.round(Math.max(0, Math.min(1, done / total)) * 100)}%"></i></span>`;
 function sceneMarkup(state, receipt, photo, message, kind = "counter") {
   const baked = hasCafePhoto(kind === "table" ? state.seat : "counter");
@@ -17138,23 +17143,7 @@ function cafeCompletionMarkup({ photo, print = () => "", nextLesson, lessonId = 
 import { play, haptic, verdict, getPref } from "../world-sound.mjs";
 
 // experiences/brand-opening/story-signs.mjs
-var STORY_SIGNS = {
-  // 「입구에는 이름표 세 장이 놓여 있어요」 — 탁자 위 세 이름표(빨강·초록·파랑 고리)
-  greetings: [
-    { text: "\uBABD\uAE00", kind: "tag", voice: "mongle", box: [23.6, 74.6, 34.6, 81.8] },
-    { text: "\uAE4C\uBABD", kind: "tag", voice: "kkamong", box: [46.2, 74.6, 57.6, 81.8] },
-    { text: "\uB9C8\uB9B0", kind: "tag", voice: "marin", box: [68.6, 74.6, 80.4, 81.8] }
-  ],
-  // 「안내판에는 ‘공원: 갈림길에서 오른쪽. 은행 옆.’」 — 오른쪽을 가리키는 위 판이 공원(11-04 판: 표지판은 오른쪽 위)
-  directions: [
-    { text: "\uC815\uB958\uC7A5", kind: "board", voice: "stop", box: [80.5, 13.6, 93.5, 20.2] },
-    { text: "\uACF5\uC6D0", kind: "board", voice: "park", box: [81.5, 3.2, 94.5, 10.4] }
-  ],
-  // 「안내문에는 ‘다음 정류장: 꽃길 공원’」 — 창 위 안내 화면(실제 버스의 LED 안내기처럼). 왼쪽 위는 튜터 알약 자리라 오른쪽 절반에 둔다
-  transit: [
-    { text: "\uB2E4\uC74C \uC815\uB958\uC7A5 \uAF43\uAE38 \uACF5\uC6D0", kind: "led", voice: "next-stop", box: [49.5, 4.4, 93.5, 9.8] }
-  ]
-};
+var STORY_SIGNS = Object.freeze({});
 var storySigns = (pack) => STORY_SIGNS[pack] || [];
 
 // experiences/synk-world-app/life-story.mjs
@@ -18693,7 +18682,7 @@ function revealOtherNotes(content, button, { doc: doc2 = document, open = (n2) =
   (copy4 || next)?.focus({ preventScroll: true });
   return opened.length;
 }
-var friends = { mongle: { name: "\uBABD\uAE00", file: "friend-mongle.webp", cut: "mongle" }, kkamong: { name: "\uAE4C\uBABD", file: "friend-kkamong.webp", cut: "kkamong" }, marine: { name: "\uB9C8\uB9B0", file: "friend-marine.webp", cut: "marin" } };
+var friends = { mongle: { name: "\uBABD\uAE00", file: "friend-mongle.webp", cut: "mongle" }, noya: { name: "\uB178\uC57C", file: "friend-noya.webp", cut: "noya" }, yuzu: { name: "\uC720\uC8FC", file: "friend-yuzu.webp", cut: "yuzu" } };
 var phaseName = (type) => t(`life.phase.${type}`);
 var phaseLabels = { expressions: "EXPRESSIONS", story: "STORY", apply: "PRACTICE", visit: "CAFE VISIT", compose: "MY ORDER" };
 var dayLabel = (at) => {
@@ -19574,14 +19563,14 @@ function createLifeExperience({ home, getProgress, show = (title, html, options)
       }
       const people = peopleStory2(l.packId), person = people ? LIFE_PEOPLE2[scene2.speaker] : null, friend = people ? null : friends[scene2.speaker], who = friend || person;
       const speaker = who ? scene2.speaker : "narrator", last = context.sceneIndex + 1 === l.scenes.length, at = people?.at?.[speaker];
-      if (!people && hasStoryPhoto(l.packId)) for (const one of ["narrator", "mongle", "kkamong", "marine"]) {
+      if (!people && hasStoryPhoto(l.packId)) for (const one of ["narrator", "mongle", "noya", "yuzu"]) {
         const img = new Image();
         img.src = asset(storyPhotoFile(l.packId, one));
       }
       const photo2 = Boolean(people) || hasStoryPhoto(l.packId), signs = photo2 && !people ? storySigns(l.packId) : [];
       const previousSrc = content.querySelector(".life-session-meta")?.dataset.lifeLessonId === l.id ? content.querySelector(".life-story-photo>img")?.src || null : null;
       const line = storyLineMarkup(scene2.text, l.expressions);
-      paint(l.title, `${header}<div class="life-story-stage" data-speaker="${speaker}">${photo2 ? `<figure class="life-story-photo"><img src="${asset(people ? people.file : storyPhotoFile(l.packId, speaker))}" alt="${people ? `${person && speaker !== "me" ? `${person.name} \uCC28\uB840 \xB7 ` : ""}${people.alt}` : `${friend ? `${friend.name} \uCC28\uB840 \xB7 ` : ""}\uBABD\uAE00\xB7\uAE4C\uBABD\xB7\uB9C8\uB9B0\uC774 \uD568\uAED8 \uC788\uB294 \uC774\uC57C\uAE30 \uC7A5\uBA74${signs.length ? ` \xB7 ${escape2(signs.map((s) => s.text).join(", "))}` : ""}`}" width="768" height="512" decoding="async">${signs.map((s) => `<button type="button" class="life-sign" data-sound="none" data-kind="${s.kind}" data-life-sign="${s.voice}" aria-label="${t("life.signListen", { text: escape2(s.text) })}" style="--x:${s.box[0]}%;--y:${s.box[1]}%;--w:${s.box[2] - s.box[0]}%;--h:${s.box[3] - s.box[1]}%">${escape2(s.text)}</button>`).join("")}</figure>` : `<div class="life-cast">${Object.keys(friends).map((f) => `<div class="${f === scene2.speaker ? "is-speaking" : ""}">${cut(f)}<small>${friends[f].name}</small></div>`).join("")}</div>`}<div class="life-dialogue life-heading" tabindex="-1" data-speaker="${speaker}"${at != null ? ` data-at style="--life-at:${at}%"` : ""}><small class="life-speaker" data-who="${speaker}">${who ? who.name : t("life.narration")}</small><p>${line}</p></div>${learnBox(l, line)}</div>${restLine(`story:${l.id}`)}<div class="life-actions"><button class="felt-button" data-life-scene-next data-sound="none">${t(last ? "life.toQuestions" : "life.next")} <span aria-hidden="true">\u2192</span></button><button class="quiet-button" data-life-pause>${t("life.later")}</button></div>`, { type: "life-story", tutorSlot: photo2 ? ".life-story-photo" : null });
+      paint(l.title, `${header}<div class="life-story-stage" data-speaker="${speaker}">${photo2 ? `<figure class="life-story-photo"><img src="${asset(people ? people.file : storyPhotoFile(l.packId, speaker))}" alt="${people ? `${person && speaker !== "me" ? `${person.name} \uCC28\uB840 \xB7 ` : ""}${people.alt}` : `${friend ? `${friend.name} \uCC28\uB840 \xB7 ` : ""}\uBABD\uAE00\xB7\uB178\uC57C\xB7\uC720\uC8FC\uAC00 \uD568\uAED8 \uC788\uB294 \uC774\uC57C\uAE30 \uC7A5\uBA74${signs.length ? ` \xB7 ${escape2(signs.map((s) => s.text).join(", "))}` : ""}`}" width="768" height="512" decoding="async">${signs.map((s) => `<button type="button" class="life-sign" data-sound="none" data-kind="${s.kind}" data-life-sign="${s.voice}" aria-label="${t("life.signListen", { text: escape2(s.text) })}" style="--x:${s.box[0]}%;--y:${s.box[1]}%;--w:${s.box[2] - s.box[0]}%;--h:${s.box[3] - s.box[1]}%">${escape2(s.text)}</button>`).join("")}</figure>` : `<div class="life-cast">${Object.keys(friends).map((f) => `<div class="${f === scene2.speaker ? "is-speaking" : ""}">${cut(f)}<small>${friends[f].name}</small></div>`).join("")}</div>`}<div class="life-dialogue life-heading" tabindex="-1" data-speaker="${speaker}"${at != null ? ` data-at style="--life-at:${at}%"` : ""}><small class="life-speaker" data-who="${speaker}">${who ? who.name : t("life.narration")}</small><p>${line}</p></div>${learnBox(l, line)}</div>${restLine(`story:${l.id}`)}<div class="life-actions"><button class="felt-button" data-life-scene-next data-sound="none">${t(last ? "life.toQuestions" : "life.next")} <span aria-hidden="true">\u2192</span></button><button class="quiet-button" data-life-pause>${t("life.later")}</button></div>`, { type: "life-story", tutorSlot: photo2 ? ".life-story-photo" : null });
       story.enter({ who: speaker, previousSrc, first: context.sceneIndex === 0, signs });
       return;
     }

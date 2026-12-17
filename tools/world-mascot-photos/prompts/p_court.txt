@@ -1,0 +1,10 @@
+Image to generate: one square 1:1 image, an edited copy of REFERENCE 1.
+REFERENCE 1 is a close crop of a photographed miniature hanok courtyard at sunset, with three small toys sitting on a wooden deck. Keep EVERYTHING in it exactly the same - same camera, framing, scale, warm sunset lighting, colours, wooden deck, houses, trees, sky and the coral ghost Mongle in the middle, in exactly the same place and pose.
+Change ONLY the two friends beside Mongle:
+- the navy round-helmet figure with yellow lens eyes on the LEFT: replace it with the Yuzu toy shown in REFERENCE 3 - a small cone-shaped yuzu-yellow ribbed knit hooded fairy resting on the same spot of the deck, glowing honey crescent eyes inside the dark hood, about 1.2 times Mongle's height. Remove the old helmet figure and its pouch completely.
+- the dark-brown furry creature with green eyes on the RIGHT: replace it with the Noya toy shown in REFERENCE 2 - a slender midnight-indigo velvet cat spirit sitting upright on the same spot of the deck, its cream tail tip curled around its front paws, half-lidded amber cat eyes, about 1.4 times Mongle's height. Remove the old creature's raised arms and its pink striped tail completely.
+Where the old figures were larger than the new ones, the deck and the courtyard show through as normal.
+Noya and Yuzu must sit in the scene's own light (low warm sunset from the upper right) with the same colour temperature, grain and soft contact shadows on the wood as Mongle - never pasted on.
+
+{{MASCOTS}}
+REFERENCE 2 is the real Noya toy and REFERENCE 3 the real Yuzu toy - copy their bodies, colours and materials exactly.

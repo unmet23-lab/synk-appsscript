@@ -1,0 +1,17 @@
+Image to generate: a stop-motion contact sheet. Landscape 3:2 image made of exactly SIX equal square frames in a precise 3 x 2 grid (3 columns, 2 rows), separated by thin straight pure-white gutter lines about 12 pixels wide. No outer border, no labels, no numbers, no text anywhere.
+
+All six frames are the SAME locked-off camera shot of the SAME miniature set, like six consecutive frames of a stop-motion film where the animator only swaps Noya's eye pieces. The set, the camera position, the lighting, the props and Noya's body position, size, pose and shadow must be identical in all six frames. Only the eyes change.
+
+The shot (same in every frame): Noya sits at a small wooden study desk by a big window, one front paw resting on an open felt notebook with dotted lines, a short yellow pencil next to it and a tiny espresso cup at the edge of the desk. Through the window, softly out of focus, a cheerful Seoul street made of felt: a corner shop with a striped awning, a green bus stop sign shape without letters. Bright clear midday daylight from the window on the right, soft and even.
+Framing inside each frame: a friendly close-up portrait. Noya's eyes are centred horizontally and sit at about 45 percent of the frame height, and the head and upper body fill about 70 percent of the frame width, so the face still reads clearly when the frame is shown as a small circle. The bottom of the frame cuts through the body; the top of the head (ears or hood tip) is fully visible with a little space above it.
+
+Noya's eyes in each frame (REFERENCE 2 is an expression chart of the real Noya toy in 3 x 2 cells, numbered left to right, top row first; copy the eye shapes from the named chart cell, but keep the body pose of this shot):
+1. top-left: relaxed default - big amber glass cat eyes with vertical black pupils, half-lidded in a calm, knowing look (chart cell 1).
+2. top-middle: eyes calmly closed in a soft blink - two relaxed, straight closed velvet eyelids, like dozing (chart cell 4).
+3. top-right: surprised - both amber eyes wide open and perfectly round, the black pupils grown big and round (chart cell 3).
+4. bottom-left: quietly pleased - a slow, contented cat blink: both eyelids softly closed into gentle upward-curving arcs (chart cell 2).
+5. bottom-middle: sassy, judging look - the eyelids lowered even further into narrow half-moons and the amber eyes glancing sharply to one side (chart cell 5).
+6. bottom-right: caught off guard - big round amber eyes looking away to the side, the eyelids lifted in a slightly worried way (chart cell 6). Make every frame's eyes clearly different from frame 1 so the expression change is obvious even at small size.
+
+{{MASCOTS}}
+Only Noya appears in this image. REFERENCE 1 shows Noya's body; REFERENCE 2 shows its eyes.

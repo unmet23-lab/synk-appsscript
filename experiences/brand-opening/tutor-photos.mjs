@@ -15,7 +15,7 @@ export function tutorPhoto(id,place,emotion='기본'){
 }
 export const profilePhoto=id=>url(PROFILE_PHOTOS[id]||PROFILE_PHOTOS.default);
 // 배우기 사진은 assets/ 기준 경로만 돌려준다. 배우기는 content/life-standalone.mjs로 묶여 import.meta.url이 content/를 가리키므로, URL은 부르는 쪽의 asset()이 만든다.
-// 이야기 장면: 말하는 친구(narrator·mongle·kkamong·marine)에 따라 같은 장면의 다른 순간
+// 이야기 장면: 말하는 사람에 따라 같은 장면의 다른 순간(12-17부터 이야기와 카페는 사람 사진만 쓴다)
 export const storyPhotoFile=(pack,speaker)=>{const set=LIFE_PHOTOS.story?.[pack],file=set?.[speaker]||set?.narrator;return file?'tutor-photos/'+file:'';};
 export const hasStoryPhoto=pack=>Boolean(LIFE_PHOTOS.story?.[pack]);
 export const cafePhotoFile=kind=>{const file=LIFE_PHOTOS.cafe?.[kind];return file?'tutor-photos/'+file:'';};

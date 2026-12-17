@@ -19,14 +19,14 @@ test('the first sentence play hint ends with 이에요 or 예요 by the expressi
  assert.equal(firstSupport(q('따뜻한 물'),{correctOptionId:'a'},'b')[0].hint,'이 상황에 어울리는 표현은 ‘따뜻한 물’이에요.');
 });
 
-test('Marin remembers an expression with 을/를 that fits its last syllable',()=>{
- const memory=(title,kind,tryAlone=false)=>({when:'어제',title,kind,tryAlone,tutorId:'marin'});
+test('Yuzu remembers an expression with 을/를 that fits its last syllable',()=>{
+ const memory=(title,kind,tryAlone=false)=>({when:'어제',title,kind,tryAlone,tutorId:'yuzu'});
  for(const kind of ['guided','assisted','independent','retry']){
-  assert.ok(homeTutorMemoryLine('marin',memory('안녕하세요.',kind)).includes('「안녕하세요.」를'),kind);
-  assert.ok(homeTutorMemoryLine('marin',memory('따뜻한 물',kind)).includes('「따뜻한 물」을'),kind);
-  assert.doesNotMatch(homeTutorMemoryLine('marin',memory('안녕하세요.',kind)),/」을/);
+  assert.ok(homeTutorMemoryLine('yuzu',memory('안녕하세요.',kind)).includes('「안녕하세요.」를'),kind);
+  assert.ok(homeTutorMemoryLine('yuzu',memory('따뜻한 물',kind)).includes('「따뜻한 물」을'),kind);
+  assert.doesNotMatch(homeTutorMemoryLine('yuzu',memory('안녕하세요.',kind)),/」을/);
  }
- assert.ok(homeTutorMemoryLine('marin',memory('감사합니다.','guided',true)).includes('「감사합니다.」를'));
+ assert.ok(homeTutorMemoryLine('yuzu',memory('감사합니다.','guided',true)).includes('「감사합니다.」를'));
 });
 
 test('Hangul stage feedback lines no longer glue 를/와 after a letter variable',()=>{

@@ -1,3 +1,4 @@
+import {josa} from './kit/josa.mjs';
 import {supportLine} from './game-tutor-support.mjs';
 import {tutorFace} from './game-tutor-lines.mjs';
 import {verdict,play as playSound,haptic,getPref} from './world-sound.mjs';
@@ -9,10 +10,10 @@ const asset=path=>new URL(path,import.meta.url).href;
 export function createTutorReview({tutor,game,entry,container,reduced=()=>false,onComplete=()=>{},onCancel=()=>{}}){
  const r=entry.review;if(!r)return null;
  let disposed=false,voice=null,epoch=0,heard=!r.audio&&!r.glyph,correct=false,selected=null;
- const dialog=document.createElement('dialog');dialog.className='tutor-review';dialog.dataset.tutor=tutor.id;dialog.dataset.supportType=entry.type;dialog.setAttribute('aria-label',`${tutor.name}과 어려웠던 내용 다시 연습`);
+ const dialog=document.createElement('dialog');dialog.className='tutor-review';dialog.dataset.tutor=tutor.id;dialog.dataset.supportType=entry.type;dialog.setAttribute('aria-label',`${tutor.name}${josa(tutor.name,'과','와')} 어려웠던 내용 다시 연습`);
  dialog.innerHTML=`<header><div><small></small><h3>다시 풀기</h3></div><button type="button" class="tutor-review-exit" aria-label="다시 연습을 닫고 힌트로 돌아가기">×</button></header><div class="tutor-review-speech"><span class="game-tutor-portrait" data-character="${tutor.id}"><img class="game-tutor-body" width="480" height="480" alt=""><img class="game-tutor-face" width="480" height="480" alt="" aria-hidden="true"></span><div><p class="tutor-review-line" role="status" aria-live="polite"></p></div></div><div class="tutor-review-question"><p class="tutor-review-prompt"></p><button type="button" class="tutor-review-listen">소리 듣기</button><p class="tutor-review-status" role="status"></p><div class="tutor-review-options" role="group" aria-label="다시 골라 보기"></div><p class="tutor-review-hint" hidden></p></div><section class="tutor-review-result" hidden aria-label="다시 풀기 결과"><div class="tutor-review-poster"><span class="tutor-review-print" aria-hidden="true"><img alt="" width="640" height="640" decoding="async"></span><p class="tutor-review-tag" aria-hidden="true">REVIEW · DONE</p><p class="tutor-review-word">다시 풀기, 끝!</p><div class="tutor-review-answer"><span class="tutor-review-answer-text"></span><button type="button" class="tutor-review-again" hidden>다시 듣기</button></div></div></section><button type="button" class="tutor-review-return" hidden>놀이로 돌아가기</button>`;
  container.append(dialog);const $=s=>dialog.querySelector(s);
- $('header small').textContent=tutor.name+'과 · '+entry.title;
+ $('header small').textContent=tutor.name+josa(tutor.name,'과','와')+' · '+entry.title;
  $('.game-tutor-body').src=tutorPhoto(tutor.id,game);$('.game-tutor-body').alt=tutor.name;
  $('.tutor-review-print img').src=asset('assets/world-felt/review.webp');
  const face=kind=>{$('.game-tutor-face').src=tutorPhoto(tutor.id,game,tutorFace(tutor.id,kind));dialog.dataset.face=tutorFace(tutor.id,kind);};
@@ -52,7 +53,7 @@ export function createTutorReview({tutor,game,entry,container,reduced=()=>false,
   options.forEach((b,i)=>{b.classList.toggle('selected',i===index);b.setAttribute('aria-pressed',String(i===index));b.disabled=correct;});
   // 판정 하나: 소리 + 진동 + (설정의 「친구들의 반응」이 켜져 있을 때만) 튜터 자세 한 번.
   verdict(correct,{react:ok=>face(ok?'success':'retry')});
-  $('.tutor-review-line').textContent=correct?({marin:'재확인 완료. …네가 다시 해냈다.',kkamong:'훗. 내가 짚어 줬지. …다시 해냈네.',mongle:'우와! 다시 찾았어! 우리 같이 해냈어!'})[tutor.id]:supportLine(tutor.id,entry);
+  $('.tutor-review-line').textContent=correct?({yuzu:'아이고, 다시 찾았네요. 정말 잘했어요.',noya:'후후, 다시 찾았네. 이번엔 합격.',mongle:'우와! 다시 찾았어! 우리 같이 해냈어!'})[tutor.id]:supportLine(tutor.id,entry);
   $('.tutor-review-hint').hidden=correct;$('.tutor-review-hint').textContent=entry.hint;
   status(correct?'다시 풀기를 마쳤어요.':'힌트를 보고 한 번 더 골라요.');
   $('.tutor-review-return').hidden=!correct;if(correct){stop();showResult();$('.tutor-review-return').focus({preventScroll:true});}

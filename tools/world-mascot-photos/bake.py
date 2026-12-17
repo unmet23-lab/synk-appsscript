@@ -1,4 +1,4 @@
-# GPT 이미지 2.5(ChatGPT 구독 · Codex CLI)로 판 하나 굽기. 비용 0(구독).
+# GPT 이미지 2.6(ChatGPT 구독 · Codex CLI — docs/AI_계정과_크레딧.md#current-ai-settings)로 판 하나 굽기. 비용 0(구독).
 # 사용: python bake.py <이름> <지시문.txt> [참고 그림 ...]   → boards/<이름>.png, log/<이름>.txt
 # 같은 이름이 이미 있으면 굽지 않는다(--again 으로 다시).
 import os, re, shutil, subprocess, sys, time

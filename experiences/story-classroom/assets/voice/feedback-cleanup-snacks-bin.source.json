@@ -1,15 +1,16 @@
 {
-  "sourceKey": "d8f4576519ab81088e633e2bad00d32d",
-  "text": "히익, 과자를 버리면 어떡해! 이 몸이 얼른 꺼낼게. 부탁을 다시 읽어 봐.",
-  "speaker": "kkamong",
-  "voice": "몽군",
-  "voiceId": "tc_6731b32e075b04a9446441a0",
-  "provider": "Typecast",
-  "model": "ssfm-v30",
-  "emotion": "normal",
-  "intensity": 1,
-  "tempo": 0.92,
-  "seed": 1007,
-  "targetLufs": -17,
-  "post": "앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
+  "sourceKey": "c767911c260f9dd10d376f6e88bf8a94",
+  "text": "어머, 과자를 버리면 어떡해. 내가 꺼낼게. 부탁을 다시 읽어 봐.",
+  "speaker": "noya",
+  "voice": "휴린",
+  "voiceId": "gnWujHp24oqX3I03lRbU",
+  "provider": "ElevenLabs",
+  "model": "eleven_v4",
+  "settings": {
+    "stability": 0.48,
+    "similarity_boost": 0.78,
+    "style": 0.35,
+    "speed": 1.06
+  },
+  "post": "tools/캐릭터음성후처리.py 정본 후처리 → 앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
 }

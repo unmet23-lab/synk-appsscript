@@ -1,0 +1,42 @@
+[
+ {
+  "name": "wd_noya_scarf",
+  "prompt": "p_wd_noya_scarf.txt",
+  "refs": [
+   "boards/wd_noya_basic.png",
+   "ref/옷/scarf.jpg"
+  ]
+ },
+ {
+  "name": "wd_noya_headphones",
+  "prompt": "p_wd_noya_headphones.txt",
+  "refs": [
+   "boards/wd_noya_basic.png",
+   "ref/옷/headphones.jpg"
+  ]
+ },
+ {
+  "name": "wd_noya_apron",
+  "prompt": "p_wd_noya_apron.txt",
+  "refs": [
+   "boards/wd_noya_basic.png",
+   "ref/옷/apron.jpg"
+  ]
+ },
+ {
+  "name": "wd_noya_summer-deel",
+  "prompt": "p_wd_noya_summer-deel.txt",
+  "refs": [
+   "boards/wd_noya_basic.png",
+   "ref/옷/summer-deel.jpg"
+  ]
+ },
+ {
+  "name": "wd_noya_winter-deel",
+  "prompt": "p_wd_noya_winter-deel.txt",
+  "refs": [
+   "boards/wd_noya_basic.png",
+   "ref/옷/winter-deel.jpg"
+  ]
+ }
+]

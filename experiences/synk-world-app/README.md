@@ -1,5 +1,7 @@
 # SYNK WORLD 앱 · 한강 마루와 계정 연결
 
+> **2026-12-17 친구 교체:** 12-15에 마린과 까몽이 퇴역해 튜터는 노야와 유주, 몽글은 길동무가 됐다. 마린 자리에는 유주, 까몽 자리에는 노야가 들어갔고 옛 선택(`marin`, `kkamong`)은 [`tutor-choice.mjs`](../brand-opening/tutor-choice.mjs)의 `normalizeTutorId`가 유주와 노야로 바꿔 읽는다. 아래 옛 이름은 그때의 기록이다.
+
 > **검수 이미지 보관(2026-10-17):** 이 폴더의 과거 `qa/` 캡처는 [Git 자산 보관](../../docs/_ops/github-storage/README.md)의 파일별 해시와 Release ZIP으로 보존한다. 코드·검수 JSON·문서는 유지하며, 로컬 이미지도 삭제하지 않는다. 새 체크아웃에서 예전 이미지 링크를 볼 때는 저장소 루트에서 `python tools/git-storage-restore.py --path "experiences/synk-world-app/qa/<필요한 파일>"`로 해당 원본을 복원한다.
 
 <a id="ai-teacher-topik4-20261028"></a>

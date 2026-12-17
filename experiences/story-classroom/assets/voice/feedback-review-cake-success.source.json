@@ -1,15 +1,14 @@
 {
-  "sourceKey": "a450d2bda29a8027d7dd5ad760772974",
-  "text": "임무 완료. 케이크, 선반 위에 도착. …마지막 정리, 끝.",
-  "speaker": "marin",
-  "voice": "한결",
-  "voiceId": "tc_677f2aa4a854ddffa0ebda89",
+  "sourceKey": "926b420e06f2703696920bad3365c433",
+  "text": "케이크를 선반 위에 놓았어요. 고생했어요, 잠깐 쉬어 가요.",
+  "speaker": "yuzu",
+  "voice": "새론",
+  "voiceId": "tc_65c47f4f7e237f1cb0a80380",
   "provider": "Typecast",
   "model": "ssfm-v30",
   "emotion": "normal",
   "intensity": 1,
-  "tempo": 0.9,
-  "seed": 1007,
-  "targetLufs": -17,
-  "post": "앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
+  "tempo": 0.98,
+  "targetLufs": -26,
+  "post": "tools/캐릭터음성후처리.py 정본 후처리 → 앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
 }

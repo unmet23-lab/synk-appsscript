@@ -5,6 +5,7 @@ import {acceptTutorEvent,TUTOR_GAME_EVENT} from '../game-tutor-contract.mjs';
 import {PracticeRun,savePractice,BEAT_AT} from '../tutor-practice-core.mjs';
 import {RoundState,TRACKS} from '../../korean-rhythm/core.mjs';
 import {LISTENING_CHECKS,listeningCheckFeedback} from '../../korean-runner/listening-check.mjs';
+import {tutorVoice} from './tutor-voice.mjs';
 const store=()=>{const map=new Map();return {getItem:key=>map.get(key),setItem:(key,value)=>map.set(key,value)};};
 const q=()=>({...new RoundState(TRACKS[0],'easy',12).questions[0],delivered:'completed'});
 
@@ -18,7 +19,7 @@ test('real rhythm verdicts keep sentence correctness separate from the actual ti
   const question=q();question.response=correct?question.options.indexOf(question.answer):1-question.options.indexOf(question.answer);
   const before=JSON.stringify(question),out=normalizeSupport(rhythmSupport({q:question,quality,correct}),'rhythm');
   assert.deepEqual(out.map(e=>e.type),expected);assert.equal(JSON.stringify(question),before);
-  if(correct&&quality===0){assert.equal(out[0].answerCorrect,true);assert.match(supportLine('marin',out[0]),/문장 답은 맞았다/);}
+  if(correct&&quality===0){assert.equal(out[0].answerCorrect,true);assert.match(supportLine('yuzu',out[0]),/문장 답은 맞았어요/);}
  }
  const round=new RoundState(TRACKS[0],'easy',4),question=round.questions[0],event=round.input(1-question.options.indexOf(question.answer),question.time);
  assert.equal(event.correct,false);assert.ok(event.quality>0);assert.deepEqual(normalizeSupport(rhythmSupport(event),'rhythm').map(e=>e.type),['language']);
@@ -45,14 +46,14 @@ test('the bridge accepts only bounded support on graded outcomes, strips identit
  assert.equal(normalizeSupport([{id:'run-1',type:'language',review:{prompt:'跳',options:['左','右'],correct:0,selected:1,audio:'korean-runner/assets/voice/left.mp3'}}],'runner').length,0);
 });
 test('recent difficulties stay separated by owner, tutor and game, and guided success is not an original response',()=>{
- const storage=store(),owner='support-unit-account',ledger=createSupportLedger({storage,owner,tutor:'marin',game:'runner'});
+ const storage=store(),owner='support-unit-account',ledger=createSupportLedger({storage,owner,tutor:'yuzu',game:'runner'});
  const entry=ledger.add(runnerSupport({id:'unit-jump',steps:[{action:'jump',status:'timing',label:'점프'}]}))[0];ledger.mark(entry);assert.equal(ledger.pending(),0);
- for(const [other,tutor,game] of [['different-account','marin','runner'],[owner,'mongle','runner'],[owner,'marin','rhythm']])assert.equal(createSupportLedger({storage,owner:other,tutor,game}).list().length,0);
- const saved=JSON.parse(storage.getItem(supportKey(owner,'marin','runner')));assert.equal(saved.entries[0].practised,true);assert.equal(saved.entries[0].review,undefined);
+ for(const [other,tutor,game] of [['different-account','yuzu','runner'],[owner,'mongle','runner'],[owner,'yuzu','rhythm']])assert.equal(createSupportLedger({storage,owner:other,tutor,game}).list().length,0);
+ const saved=JSON.parse(storage.getItem(supportKey(owner,'yuzu','runner')));assert.equal(saved.entries[0].practised,true);assert.equal(saved.entries[0].review,undefined);
  ledger.add([entry]);assert.equal(ledger.pending(),1);
 });
 test('focused practice requires the chosen action and timing, and never grants the complete introduction record',()=>{
- const run=new PracticeRun('runner',{steps:['jump'],timed:true});assert.equal(run.fullIntro,false);run.tryIt(0);assert.equal(run.input('slide',BEAT_AT).correct,false);assert.equal(run.input('jump',0).reason,'timing');assert.equal(run.input('jump',BEAT_AT).correct,true);run.next();assert.equal(run.complete,true);assert.equal(savePractice(store(),'guest','marin',run),false);
+ const run=new PracticeRun('runner',{steps:['jump'],timed:true});assert.equal(run.fullIntro,false);run.tryIt(0);assert.equal(run.input('slide',BEAT_AT).correct,false);assert.equal(run.input('jump',0).reason,'timing');assert.equal(run.input('jump',BEAT_AT).correct,true);run.next();assert.equal(run.complete,true);assert.equal(savePractice(store(),'guest','yuzu',run),false);
  assert.throws(()=>new PracticeRun('runner',{steps:['not-a-step']}),TypeError);
 });
 test('the no-action and held-note rehearsals cannot pass by a quick press or by moving during the waiting window',()=>{
@@ -61,5 +62,5 @@ test('the no-action and held-note rehearsals cannot pass by a quick press or by 
 });
 test('all error hints keep the mascot speech signature, including correct-language and missed-beat feedback',()=>{
  const entries=[...normalizeSupport(obstacleSupport('fence'),'runner'),...normalizeSupport(rhythmSupport({q:{...q(),response:0},quality:0,correct:false}),'rhythm'),...normalizeSupport(hangulSupport({id:'unit-hg',target:'아',selected:'어',options:['아','어']}),'hangul')];
- for(const entry of entries){assert.doesNotMatch(supportLine('marin',entry),/[?!？！]/);assert.match(supportLine('marin',entry),/확인|…/);assert.match(supportLine('kkamong',entry),/이 몸|내|나도/);assert.match(supportLine('mongle',entry),/같이/);assert.match(supportLine('mongle',entry),/[!?]/);}
+ for(const entry of entries){for(const id of ['yuzu','noya','mongle'])assert.ok(tutorVoice(id,supportLine(id,entry)),`${id}: ${supportLine(id,entry)}`);assert.match(supportLine('mongle',entry),/같이/);}
 });

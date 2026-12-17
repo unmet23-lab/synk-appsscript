@@ -1,7 +1,7 @@
 {
  "tool": "prompts",
  "path": "/prompts/",
- "builtAt": "2026-12-16T23:44:57.969Z",
+ "builtAt": "2026-12-17T06:51:20.542Z",
  "items": [
   "song-from-lyrics",
   "video-background-remove",
@@ -87,8 +87,8 @@
    "sha256": "efb78cd8a1102f943919cfcc112de1d9dde6b785ba62a652f17c515bd392c041"
   },
   "assets/SUIT-subset.woff2": {
-   "bytes": 181648,
-   "sha256": "84c34180c9f4f6c2b511e33de6d32a25df2d9c2e522e4163010ef269d0cbb85e"
+   "bytes": 182076,
+   "sha256": "a5f76ada3c2166f0340b6855c0112a56754d14e8b634d7831c2bacf043d927c4"
   },
   "assets/synk-master-dark.svg": {
    "bytes": 39762,
@@ -99,8 +99,8 @@
    "sha256": "93fda4452fe066e2c6f5860a762ebbca53f1cddb883eb954a7b8422ed8490c22"
   },
   "index.html": {
-   "bytes": 273931,
-   "sha256": "649721861c9012a0c70ce9287c51803a08595342ac7ad5dcd74a7b059fe65bef"
+   "bytes": 273938,
+   "sha256": "6a994b067887748c1fce0cfe40ed3f84021f6479cb03159084990a6b3798082a"
   },
   "og.png": {
    "bytes": 79549,

@@ -1,15 +1,14 @@
 {
-  "sourceKey": "e4c6fc497802446af8b610a63d311574",
-  "text": "순서 확인. 먼저 케이크. 그다음 리본. …케이크부터 놓는다.",
-  "speaker": "marin",
-  "voice": "한결",
-  "voiceId": "tc_677f2aa4a854ddffa0ebda89",
+  "sourceKey": "c41b107995977c15e394057103e51d1a",
+  "text": "아이고, 순서가 바뀌었어요. 먼저 케이크를 놓고, 그다음에 리본을 붙여요.",
+  "speaker": "yuzu",
+  "voice": "새론",
+  "voiceId": "tc_65c47f4f7e237f1cb0a80380",
   "provider": "Typecast",
   "model": "ssfm-v30",
   "emotion": "normal",
   "intensity": 1,
-  "tempo": 0.9,
-  "seed": 1007,
-  "targetLufs": -17,
-  "post": "앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
+  "tempo": 0.98,
+  "targetLufs": -26,
+  "post": "tools/캐릭터음성후처리.py 정본 후처리 → 앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
 }

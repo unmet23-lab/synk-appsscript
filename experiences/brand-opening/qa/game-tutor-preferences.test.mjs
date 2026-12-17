@@ -27,7 +27,7 @@ function environment(){
  const owner=`preference-unit-${++sequence}`;
  return {container,commands,frame,owner,local,elements,restore(){for(const [key,descriptor]of originals)if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}};
 }
-const mount=(env,options={})=>createGameTutor({tutorId:'marin',game:'runner',container:env.container,frame:env.frame,owner:env.owner,reduced:()=>true,...options});
+const mount=(env,options={})=>createGameTutor({tutorId:'yuzu',game:'runner',container:env.container,frame:env.frame,owner:env.owner,reduced:()=>true,...options});
 const microtask=()=>new Promise(resolve=>queueMicrotask(resolve));
 
 test('only known explicit display preferences cross the tutor boundary and the snapshot is immutable',()=>{
@@ -107,7 +107,7 @@ test('brief and detailed keep the same instructions and hint facts with differen
   try{
    tutor=mount(env,{presentation:{support:'independent',explanation}});await microtask();
    const guide=env.container.children.find(node=>node.className==='game-tutor-guide');
-   assert.equal(guide.dataset.explanation,explanation);assert.match(guide.innerHTML,/조작 설명 더 보기/);assert.match(guide.innerHTML,/왼쪽·오른쪽 단추로 한 칸씩 이동한다/);
+   assert.equal(guide.dataset.explanation,explanation);assert.match(guide.innerHTML,/조작 설명 더 보기/);assert.match(guide.innerHTML,/왼쪽·오른쪽 단추로 한 칸씩 옮겨요/);
    assert.equal(/<details class="game-tutor-explanation" open>/.test(guide.innerHTML),explanation==='detailed');
    const support=obstacleSupport('fence');tutor.react('retry',{support});
    const section=env.elements.find(node=>node.className==='tutor-support-list'),row=section.children[0];
@@ -127,7 +127,7 @@ test('the game tutor name tag uses the same role name as the home card, in the s
  const env=environment();let tutor;
  const {setLang,t}=await import('../world-lang.mjs');
  try{
-  for(const [lang,name] of [['ko','마린'],['en','Marin'],['mn','Марин']]){
+  for(const [lang,name] of [['ko','유주'],['en','Yuzu'],['mn','Южү']]){
    setLang(lang,{save:false});
    tutor=mount(env,{presentation:{support:'independent',explanation:'brief'}});
    assert.equal(tutor.element.querySelector('.game-tutor-label').textContent,t('tutorTag.role'),lang);
@@ -140,6 +140,6 @@ test('the game tutor name tag uses the same role name as the home card, in the s
   const tag=tutor.element.querySelector('.game-tutor-label');
   setLang('en',{save:false});
   assert.equal(tag.textContent,'Your AI tutor','이름표는 언어를 바꾸면 그 자리에서 다시 쓴다');
-  assert.equal(tutor.element.querySelector('.w-name').textContent,'Marin');
+  assert.equal(tutor.element.querySelector('.w-name').textContent,'Yuzu');
  }finally{setLang('ko',{save:false});tutor?.dispose();env.restore();}
 });

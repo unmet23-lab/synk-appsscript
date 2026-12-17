@@ -5,6 +5,7 @@ import {LESSONS,PACKS} from '../../synk-world-app/life-content.mjs';
 import {createLifeProgress} from '../../synk-world-app/life-progress.mjs';
 import {readFileSync} from 'node:fs';
 import {createPressWait,createLearningHold} from '../home-tutor.mjs';
+import {tutorVoice} from './tutor-voice.mjs';
 
 const DAY=86400000;
 const greeting=LESSONS.find(l=>l.id==='greetings-expressions');
@@ -80,7 +81,7 @@ test('an unavailable activity plan offers conditions instead of carrying a previ
  const f=fixture(),input=f.input();input.summary.education={status:'unavailable',selected:null};
  const result=homeTutorRecommendation(input);
  assert.equal(result.kind,'conditions');assert.equal(result.command,'study');assert.equal(result.label,'학습 조건 바꾸기');
- for(const id of ['marin','kkamong','mongle'])assert.match(homeTutorLine(id,result),/조건/);
+ for(const id of ['yuzu','noya','mongle'])assert.match(homeTutorLine(id,result),/조건/);
  assert.deepEqual(homeTutorRecommendation({...input,summary:{...input.summary,status:{phase:'loading'}}}),{kind:'loading'});
 });
 
@@ -152,15 +153,15 @@ test('all three tutors use distinct canonical speech and quote the actual recomm
  const f=fixture();answer(f,cafe,0);const recommendation=f.recommend();
  for(const kind of ['loading','unavailable','difficult','review','resume','start','complete']){
   const r={...recommendation,kind};
-  const marin=homeTutorLine('marin',r),kkamong=homeTutorLine('kkamong',r),mongle=homeTutorLine('mongle',r);
-  assert.ok(marin);assert.doesNotMatch(marin,/[!?？！]/);assert.match(marin,/확인|기록|준비/);
-  assert.match(kkamong,/이 몸|내가/);assert.match(mongle,/[!?]/);assert.equal(new Set([marin,kkamong,mongle]).size,3);
-  if(['difficult','resume','start'].includes(kind))for(const text of [marin,kkamong,mongle])assert.ok(text.includes(`「${r.title}」`));
+  const yuzu=homeTutorLine('yuzu',r),noya=homeTutorLine('noya',r),mongle=homeTutorLine('mongle',r);
+  for(const [id,text] of Object.entries({yuzu,noya,mongle}))assert.ok(tutorVoice(id,text),`${id} ${kind}: ${text}`);
+  assert.equal(new Set([yuzu,noya,mongle]).size,3);
+  if(['difficult','resume','start'].includes(kind))for(const text of [yuzu,noya,mongle])assert.ok(text.includes(`「${r.title}」`));
  }
- for(const id of ['marin','kkamong','mongle']){
+ for(const id of ['yuzu','noya','mongle']){
   const text=homeTutorLine(id,recommendation,{completed:recommendation.id});
   assert.ok(text);assert.doesNotMatch(text,/숙달|완벽|독립 정답|모두 해결/);
-  if(id==='marin')assert.doesNotMatch(text,/[!?？！]/);
+  assert.ok(tutorVoice(id,text),`${id} completed: ${text}`);
  }
  assert.equal(homeTutorLine('unknown',recommendation),'');
 });
@@ -170,7 +171,7 @@ test('recommendations and their dialogue never write progress, clear a first err
  const input=freezeDeep(f.input()),before=f.progress.exportSnapshot(),stored=f.stored(),writes=f.writes(),practised=new Map();
  for(let i=0;i<4;i++){
   const recommendation=homeTutorRecommendation({...input,practised});
-  for(const id of ['marin','kkamong','mongle'])homeTutorLine(id,recommendation,{completed:i%2?q.id:''});
+  for(const id of ['yuzu','noya','mongle'])homeTutorLine(id,recommendation,{completed:i%2?q.id:''});
  }
  assert.deepEqual(f.progress.exportSnapshot(),before);assert.deepEqual(f.stored(),stored);assert.equal(f.writes(),writes);assert.equal(practised.size,0);
  assert.equal(before.lessons[cafe.id].answers[q.id].correct,false);

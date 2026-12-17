@@ -4,11 +4,19 @@ import { createWardrobeThreePreview } from './wardrobe-three-preview.mjs';
 
 // These are reviewed, whole-character images. A costume ID is never a layer.
 export const COSTUME_IMAGES = Object.freeze({
-  'mongle-basic': 'mongle-basic.webp', 'marin-basic': 'marin-basic.webp',
-  'kkamong-basic': 'kkamong-base.webp', 'kkamong-scarf': 'kkamong-scarf.webp',
-  'kkamong-headphones': 'kkamong-headphones.webp', 'kkamong-apron': 'kkamong-apron.webp',
-  'kkamong-deel-summer': 'kkamong-summer-deel.webp', 'kkamong-deel-winter': 'kkamong-winter-deel.webp',
+  'mongle-basic': 'mongle-basic.webp', 'marin-basic': 'yuzu-basic.webp',
+  'kkamong-basic': 'noya-base.webp', 'kkamong-scarf': 'noya-scarf.webp',
+  'kkamong-headphones': 'noya-headphones.webp', 'kkamong-apron': 'noya-apron.webp',
+  'kkamong-deel-summer': 'noya-summer-deel.webp', 'kkamong-deel-winter': 'noya-winter-deel.webp',
 });
+const CHARACTERS = ['몽글', '노야', '유주'];
+// Looks and photos saved before 2026-12-17 kept the default costume name of a retired friend.
+// A name the member typed is never touched.
+const OLD_DEFAULT_NAMES = new Map(COSTUMES.filter(row => row.character !== '몽글').map(row => [row.name.replace(/^노야/, '까몽').replace(/^유주/, '마린'), row.name]));
+const savedName = row => OLD_DEFAULT_NAMES.get(row?.name) || row?.name || '';
+// The downloaded file is named after the picture, not after the stored gift ID.
+const fileSlug = id => (COSTUME_IMAGES[id] || COSTUME_IMAGES['mongle-basic']).replace(/\.webp$/, '');
+const subject = name => `${name}${(name.charCodeAt(name.length - 1) - 0xac00) % 28 ? '이' : '가'}`;
 const costumeById = id => COSTUMES.find(row => row.id === id);
 const backgroundById = id => BACKGROUNDS.find(row => row.id === id) || BACKGROUNDS[0];
 const source = id => `./assets/wardrobe/${COSTUME_IMAGES[id] || COSTUME_IMAGES['mongle-basic']}`;
@@ -47,7 +55,7 @@ export async function createCostumePhotoBlob(photo) {
   ctx.fillStyle = '#fffdf9';ctx.fillRect(80, 90, 1040, 1315);
   fit(ctx, mascot, 130, 115, 940, 990);
   ctx.fillStyle = '#1b2434';ctx.textAlign = 'center';ctx.font = '800 55px "SUIT Variable", sans-serif';
-  const title = String(photo.name || costumeById(photo.costumeId).name).slice(0, 30);
+  const title = String(savedName(photo) || costumeById(photo.costumeId).name).slice(0, 30);
   let first = '', second = '';
   for (const char of title) { if (!second && ctx.measureText(first + char).width <= 890) first += char;else second += char; }
   ctx.fillText(first, 600, 1160);if (second) ctx.fillText(second, 600, 1230);
@@ -66,7 +74,7 @@ export function createWardrobeView({ owner, client, guard = () => {}, preview = 
     guard();if (stopped || blocked() || !owns(photo.costumeId)) return;
     const png = Uint8Array.from(atob(photo.image.split(',')[1]), char => char.charCodeAt(0));
     const url = URL.createObjectURL(new Blob([png], { type: 'image/png' })), link = node('a');
-    link.href = url;link.download = `SYNK-WORLD-3D-${photo.costumeId}-${isoNow().slice(0, 10)}.png`;
+    link.href = url;link.download = `SYNK-WORLD-3D-${fileSlug(photo.costumeId)}-${isoNow().slice(0, 10)}.png`;
     document.body.append(link);link.click();link.remove();
     return { url, filename: link.download, dispose: () => URL.revokeObjectURL(url) };
   } });
@@ -122,7 +130,7 @@ export function createWardrobeView({ owner, client, guard = () => {}, preview = 
     try { url = URL.createObjectURL(blob); }
     catch { throw new Error('PNG 파일을 준비하지 못했어요. 앨범의 사진 내려받기를 다시 눌러 주세요.'); }
     clearPreparedPhoto();
-    preparedPhoto = { url, name: photo.name, filename: `SYNK-WORLD-${photo.costumeId}-${photo.createdAt.slice(0, 10)}.png` };
+    preparedPhoto = { url, name: savedName(photo), filename: `SYNK-WORLD-${fileSlug(photo.costumeId)}-${photo.createdAt.slice(0, 10)}.png` };
     const link = node('a');link.href = url;link.download = preparedPhoto.filename;document.body.append(link);
     // Browsers may block an automatic save after async image/account work. Keep
     // the same PNG behind a visible link until another photo is prepared or exit.
@@ -140,7 +148,7 @@ export function createWardrobeView({ owner, client, guard = () => {}, preview = 
     preparePhotoDownload(blob, photo);feedback = 'PNG 파일을 준비했어요. 파일 저장을 눌러 보관할 수 있어요.';
   }
   async function wear(outfit) {
-    await controller.save({ equipped: outfit });candidate = copy(outfit);reactionId = outfit.costumeId;feedback = `${costumeById(outfit.costumeId).character}이 새 차림을 입었어요.`;
+    await controller.save({ equipped: outfit });candidate = copy(outfit);reactionId = outfit.costumeId;feedback = `${subject(costumeById(outfit.costumeId).character)} 새 차림을 입었어요.`;
   }
   function render() {
     if (!state || stopped) return;
@@ -188,7 +196,7 @@ export function createWardrobeView({ owner, client, guard = () => {}, preview = 
     }
     const closet = node('div', null, 'wardrobe-closet');closet.append(sectionTitle('나의 옷장', `받은 차림 ${wardrobe.grants.length}개`));
     const filters = node('div', null, 'wardrobe-filters');filters.setAttribute('role', 'group');filters.setAttribute('aria-label', '마스코트 고르기');
-    for (const character of ['모두', '몽글', '까몽', '마린']) { const b = button(character, () => { selectedCharacter = character;render(); }, 'wardrobe-button wardrobe-button-small');b.setAttribute('aria-pressed', String(selectedCharacter === character));filters.append(b); }closet.append(filters);
+    for (const character of ['모두', ...CHARACTERS]) { const b = button(character, () => { selectedCharacter = character;render(); }, 'wardrobe-button wardrobe-button-small');b.setAttribute('aria-pressed', String(selectedCharacter === character));filters.append(b); }closet.append(filters);
     const items = node('div', null, 'wardrobe-items');
     for (const item of COSTUMES.filter(row => selectedCharacter === '모두' || row.character === selectedCharacter)) {
       const available = owns(item.id), active = wardrobe.equipped.costumeId === item.id;
@@ -209,7 +217,7 @@ export function createWardrobeView({ owner, client, guard = () => {}, preview = 
     if (wardrobe.looks.length >= 12) saved.append(node('p', '차림 12개를 보관 중이에요. 하나를 지우면 새 차림을 저장할 수 있어요.', 'wardrobe-small'));
     const lookGrid = node('div', null, 'wardrobe-memory-grid');
     for (const look of wardrobe.looks) {
-      const entry = node('article', null, 'wardrobe-memory');entry.append(picture(look, true), node('h4', look.name));
+      const entry = node('article', null, 'wardrobe-memory');entry.append(picture(look, true), node('h4', savedName(look)));
       const wearLook = button('다시 입기', () => void run(() => wear({ costumeId: look.costumeId, backgroundId: look.backgroundId })), 'wardrobe-button wardrobe-button-small', busy || !owns(look.costumeId));wearLook.dataset.wardrobeFocus = `look:${look.id}:wear`;
       const removeLook = button('지우기', () => void run(() => controller.save({ looks: state.wardrobe.looks.filter(row => row.id !== look.id) })), 'wardrobe-remove', busy);removeLook.dataset.wardrobeFocus = `look:${look.id}:remove`;removeLook.dataset.wardrobeFocusFallback = 'look-name';
       entry.append(wearLook, removeLook);lookGrid.append(entry);
@@ -219,7 +227,7 @@ export function createWardrobeView({ owner, client, guard = () => {}, preview = 
     if (wardrobe.photos.length >= 30) album.append(node('p', '사진 30장을 보관 중이에요. 하나를 지우면 새 사진을 남길 수 있어요.', 'wardrobe-small'));
     const photos = node('div', null, 'wardrobe-memory-grid');
     for (const photo of [...wardrobe.photos].reverse()) {
-      const entry = node('article', null, 'wardrobe-memory');entry.append(picture(photo, true), node('h4', photo.name), node('p', shortDate(photo.createdAt), 'wardrobe-small'));
+      const entry = node('article', null, 'wardrobe-memory');entry.append(picture(photo, true), node('h4', savedName(photo)), node('p', shortDate(photo.createdAt), 'wardrobe-small'));
       const downloadPhoto = button('사진 내려받기', () => void run(() => download(photo)), 'wardrobe-button wardrobe-button-small', busy);downloadPhoto.dataset.wardrobeFocus = `photo:${photo.id}:download`;
       const removePhoto = button('지우기', () => void run(() => controller.save({ photos: state.wardrobe.photos.filter(row => row.id !== photo.id) })), 'wardrobe-remove', busy);removePhoto.dataset.wardrobeFocus = `photo:${photo.id}:remove`;removePhoto.dataset.wardrobeFocusFallback = 'photo-create';
       entry.append(downloadPhoto, removePhoto);photos.append(entry);

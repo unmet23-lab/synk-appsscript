@@ -61,7 +61,7 @@ test('두 창: 이번 값이 서버에 닿은 뒤 판단하기 바로 앞에 다
   s.server.gate=async({kind})=>{
    if(kind!=='load'||once||!s.saved().season1?.team)return;once=true;
    if(how==='다른 기기가 저장함')s.server.put('acc-a',mark);
-   else b.progress.selectTutor('marin');   // 묵은 창의 쓰기. 앞값이 달라 갈린다
+   else b.progress.selectTutor('yuzu');   // 묵은 창의 쓰기. 앞값이 달라 갈린다
    if(how==='다른 창의 쓰기가 남음')s.server.down=true;
   };
   const {result}=await story.apply(NOCTIN);assert.equal(once,true,how);assert.equal(result,'account',how);assert.deepEqual(a.sent,APPLIED,how);assert.equal(s.saved().season1.team,'noctin',how);
@@ -71,17 +71,17 @@ test('두 창: 이번 값이 서버에 닿은 뒤 판단하기 바로 앞에 다
 });
 test('두 창: 계정에 저장함으로 답한 뒤 옛 판의 창에서 묵은 기록을 골라 통째로 덮어도, 낸 지원서가 다시 적히고 또 세지 않는다',async t=>{
  const s=await stage(t),a=await s.win(),b=await s.win(a.storage),story=await upTo(a,2);let once=false;
- s.server.gate=async({kind})=>{if(kind!=='load'||once||!s.saved().season1?.team)return;once=true;b.progress.selectTutor('marin');};   // 판단 바로 앞에 묵은 창의 쓰기가 갈린다
+ s.server.gate=async({kind})=>{if(kind!=='load'||once||!s.saved().season1?.team)return;once=true;b.progress.selectTutor('yuzu');};   // 판단 바로 앞에 묵은 창의 쓰기가 갈린다
  assert.equal((await story.apply(NOCTIN)).result,'account');s.server.gate=null;assert.equal(once,true);
  await b.port.retry().catch(()=>{});await b.port.resolve('local',{combine:chosen=>chosen});await b.port.flush();assert.equal(s.saved().season1,undefined,'옛 판은 고른 기록만 남긴다(합치지 않는 고르기)');
  assert.deepEqual(await a.season.recheck(),IS('continue',3));await a.port.flush();
- const saved=s.saved();assert.equal(saved.season1.team,'noctin');assert.equal(saved.tutor.selected,'marin');assert.deepEqual(a.sent,APPLIED);
+ const saved=s.saved();assert.equal(saved.season1.team,'noctin');assert.equal(saved.tutor.selected,'yuzu');assert.deepEqual(a.sent,APPLIED);
 });
 test('두 창: 맞추는 사이 다른 창이 더 쓰면 그것까지 보내고 맞춰, 이어지는 저장이 갈리지 않는다',async t=>{
  const s=await stage(t),a=await s.win(),b=await s.win(a.storage),story=await upTo(a,2);await a.port.flush();await b.season.recheck();let once=false;
- s.server.gate=async({kind})=>{if(kind==='load'&&!once){once=true;b.progress.selectTutor('marin');}};
- assert.deepEqual(await a.season.recheck(),IS('continue',2));s.server.gate=null;assert.equal(once,true);assert.equal(a.progress.selectedTutor(),'marin');
- assert.equal((await story.apply(NOCTIN)).result,'account');const saved=s.saved();assert.deepEqual([saved.season1.team,saved.season1.run.day,saved.tutor.selected],['noctin',3,'marin']);
+ s.server.gate=async({kind})=>{if(kind==='load'&&!once){once=true;b.progress.selectTutor('yuzu');}};
+ assert.deepEqual(await a.season.recheck(),IS('continue',2));s.server.gate=null;assert.equal(once,true);assert.equal(a.progress.selectedTutor(),'yuzu');
+ assert.equal((await story.apply(NOCTIN)).result,'account');const saved=s.saved();assert.deepEqual([saved.season1.team,saved.season1.run.day,saved.tutor.selected],['noctin',3,'yuzu']);
 });
 test('두 창: 다른 창과 다른 기기가 더한 기록은 맞춘 뒤에도 남고, 묵은 창의 쓰기가 그것을 덮지 않는다',async t=>{
  const s=await stage(t),a=await s.win(),b=await s.win();
@@ -156,9 +156,9 @@ test('고르지 않은 쪽: 다른 기기가 계정에 저장한 것은 이 기�
   const win=async()=>{const one=await openWindow({server,clock});t.after(()=>one.close());return one;};
   const b=await win(),a=await win();if(bare)a.progress.setArrival(student());
   const story=await upTo(a,typeof to==='string'?5:to);if(typeof to==='string')await story.finish();if(to==='다시 2')await upTo(a,2);await a.port.flush();const was=server.record('acc-a');
-  b.progress.selectTutor('marin');await assert.rejects(b.port.flush(),{code:'REVISION_CONFLICT'});
+  b.progress.selectTutor('yuzu');await assert.rejects(b.port.flush(),{code:'REVISION_CONFLICT'});
   assert.deepEqual(await b.choose('local'),{ok:true});await b.port.flush();const now=server.record('acc-a'),name=`${bare?'빈 계정':'학생증 있는 계정'}, ${to}`;
-  assert.equal(now.tutor.selected,'marin',name);assert.deepEqual(facts(now),facts(was),name);assert.deepEqual([now.arrival.stage,now.arrival.name,now.arrival.call],['card','사라','선배'],name);
+  assert.equal(now.tutor.selected,'yuzu',name);assert.deepEqual(facts(now),facts(was),name);assert.deepEqual([now.arrival.stage,now.arrival.name,now.arrival.call],['card','사라','선배'],name);
   assert.deepEqual(b.season.cell(),to==='끝'?IS('done'):IS('continue',to==='다시 2'?2:to),name);assert.deepEqual(b.sent,[],name);assert.deepEqual(불변식어김(b.progress.arrival()),[]);
  }
 });
@@ -187,42 +187,42 @@ test('고르지 않은 쪽: 갈린 채 1화와 2화를 다시 마쳤어도, 다�
  const {season1}=server.record('acc-a');assert.deepEqual([season1.ep1DoneAt,season1.epOpen.s1e02,season1.epDone.s1e02,season1.firstAudition],[2000,3000,6000,{dream:'actor',at:5000}]);assert.deepEqual(a.season.cell(),IS('done'));
  // 2화도 같다. 하던 사이 다른 기기가 먼저 끝냈고, 이 창은 갈린 채 다른 꿈의 오디션을 보고 끝까지 갔다
  const s=await stage(t),b=await s.win(),story=await upTo(b,3);await b.port.flush();const c=await s.win();await (await upTo(c,5)).finish();await c.port.flush();const was=s.saved().season1;
- b.progress.selectTutor('marin');await assert.rejects(b.port.flush(),{code:'REVISION_CONFLICT'});
+ b.progress.selectTutor('yuzu');await assert.rejects(b.port.flush(),{code:'REVISION_CONFLICT'});
  assert.deepEqual(await story.sceneEnd({scene:3,dream:'actor'}),{ok:false});assert.deepEqual(await story.sceneEnd({scene:4}),{ok:false});assert.deepEqual(await story.finish(),{result:'choose'});
  assert.deepEqual(await b.choose('local'),{ok:true});await b.port.flush();const now=s.saved();
- assert.equal(now.tutor.selected,'marin');assert.deepEqual([now.season1.epDone,now.season1.firstAudition],[was.epDone,was.firstAudition]);assert.equal(was.firstAudition.dream,'idol');assert.deepEqual(b.season.cell(),IS('done'));
+ assert.equal(now.tutor.selected,'yuzu');assert.deepEqual([now.season1.epDone,now.season1.firstAudition],[was.epDone,was.firstAudition]);assert.equal(was.firstAudition.dream,'idol');assert.deepEqual(b.season.cell(),IS('done'));
 });
 test('고르지 않은 쪽: 갈린 채 낸 지원서는, 이 기기의 기록을 골라도 고르지 않은 계정 기록에 먼저 저장된 지원서를 이기지 못하고 세지 않는다',async t=>{
  const s=await stage(t,{over:{call:null}}),a=await s.win(),b=await s.win(memory()),one=await upTo(a,2),two=await upTo(b,2);
  const mine=await one.apply(NOCTIN);assert.equal(mine.result,'account');
- b.progress.selectTutor('marin');await assert.rejects(b.port.flush(),{code:'REVISION_CONFLICT'});   // b는 a의 지원서를 모른 채 갈렸다
+ b.progress.selectTutor('yuzu');await assert.rejects(b.port.flush(),{code:'REVISION_CONFLICT'});   // b는 a의 지원서를 모른 채 갈렸다
  assert.deepEqual(await two.apply(RIVET),{result:'choose'});assert.deepEqual(b.sent,[]);
  assert.deepEqual(await b.choose('local'),{ok:true});await b.port.flush();
- const saved=s.saved();assert.deepEqual(set(saved),[mine.application.team,mine.application.addr,'선배'],'먼저 저장된 지원서가 남는다');assert.equal(saved.tutor.selected,'marin','고른 것은 이 기기의 기록이다');
+ const saved=s.saved();assert.deepEqual(set(saved),[mine.application.team,mine.application.addr,'선배'],'먼저 저장된 지원서가 남는다');assert.equal(saved.tutor.selected,'yuzu','고른 것은 이 기기의 기록이다');
  assert.deepEqual(b.sent,[],'먼저 낸 지원서는 a가 이미 셌다');assert.deepEqual((await b.season.story().open()).application,mine.application);assert.deepEqual(불변식어김(b.progress.arrival()),[]);
 });
 test('고르지 않은 쪽: 고른 뒤 기록을 다시 세우기 전의 옛 화면이 지원서를 다시 내도, 고른 쓰기에 실린 계정의 지원서를 덮지 못하고 갈린다',async t=>{
  const s=await stage(t,{over:{call:null}}),a=await s.win(),b=await s.win(memory()),one=await upTo(a,2),two=await upTo(b,2);
  const mine=await one.apply(NOCTIN);assert.equal(mine.result,'account');const want=[mine.application.team,mine.application.addr,'선배'];
- b.progress.selectTutor('marin');await assert.rejects(b.port.flush(),{code:'REVISION_CONFLICT'});
+ b.progress.selectTutor('yuzu');await assert.rejects(b.port.flush(),{code:'REVISION_CONFLICT'});
  await b.season.resolve('local');   // 셸이 기록을 다시 세우기 전이다
- assert.deepEqual(set(s.saved()),want,'고른 쓰기에 계정의 지원서가 실렸다');assert.equal(s.saved().tutor.selected,'marin');
+ assert.deepEqual(set(s.saved()),want,'고른 쓰기에 계정의 지원서가 실렸다');assert.equal(s.saved().tutor.selected,'yuzu');
  const again=await two.apply(RIVET);assert.equal(again.result,'account');assert.deepEqual(again.application,mine.application);   // 든 계정의 지원서를 알린다
  await assert.rejects(b.port.flush(),{code:'REVISION_CONFLICT'});assert.deepEqual(set(s.saved()),want,'고르기 전에 읽은 기록으로 쓰는 화면은 합친 기록을 덮지 못한다');
  assert.deepEqual(await b.choose('local'),{ok:true});await b.port.flush();
- assert.deepEqual(set(s.saved()),want);assert.equal(s.saved().tutor.selected,'marin');assert.deepEqual(b.sent,[]);
+ assert.deepEqual(set(s.saved()),want);assert.equal(s.saved().tutor.selected,'yuzu');assert.deepEqual(b.sent,[]);
 });
 test('고르지 않은 쪽: 「이 기기」를 고르는 사이 창이 꺼져도, 덮는 쓰기 자체에 계정 기록의 지원서가 실려 다음 창에서도 남는다',async t=>{
  const s=await stage(t,{over:{call:null}}),a=await s.win(),one=await upTo(a,2);await a.port.flush();
  const disk=memory(),b=await s.win(disk),mine=await one.apply(NOCTIN);assert.equal(mine.result,'account');
- b.progress.selectTutor('marin');await assert.rejects(b.port.flush(),{code:'REVISION_CONFLICT'});
+ b.progress.selectTutor('yuzu');await assert.rejects(b.port.flush(),{code:'REVISION_CONFLICT'});
  // 서버가 덮어쓰기를 받는 바로 그때 창이 꺼졌다고 친다. 그때 이 기기에 있던 것과 서버가 받은 기록만 남는다
  let left=null,taken=null;
  s.server.gate=async({kind,body})=>{if(kind!=='mutate'||left)return;left=new Map(disk.map);taken=JSON.parse(body.changes.find(change=>change.key===LIFE_PROGRESS_KEY).value);};
  assert.deepEqual(await b.choose('local'),{ok:true});s.server.gate=null;b.close();assert.ok(left&&taken);
  s.server.put('acc-a',()=>taken);assert.deepEqual(set(s.saved()),[mine.application.team,mine.application.addr,'선배'],'덮는 쓰기 자체에 계정 기록의 지원서가 실려 있다');
  const c=await s.win(memory(left));await c.season.settle();await c.port.flush();
- assert.deepEqual(set(s.saved()),[mine.application.team,mine.application.addr,'선배']);assert.equal(s.saved().tutor.selected,'marin');assert.deepEqual(c.sent,[]);assert.deepEqual(kept(c.storage),[]);
+ assert.deepEqual(set(s.saved()),[mine.application.team,mine.application.addr,'선배']);assert.equal(s.saved().tutor.selected,'yuzu');assert.deepEqual(c.sent,[]);assert.deepEqual(kept(c.storage),[]);
 });
 test('고르지 않은 쪽: 한 창이 이 기기의 기록에 적은 지원서는, 그것을 읽지 않은 같은 기기의 다른 창이 갈린 채 다른 지원서를 내고 「계정」을 골라도 남는다',async t=>{
  const s=await stage(t,{over:{call:null}}),disk=memory(),one=await s.win(disk),two=await s.win(disk),first=await upTo(one,2);await one.port.flush();const second=await upTo(two,2);
@@ -435,7 +435,7 @@ test('하던 판의 자리: 놓은 판이 열린 옛 화면의 기록을 다시 
  const c=await s.win(disk);assert.equal(c.progress.season1().run.at,A.at,'이 기기의 새 창이 읽은 기록에 판 A가 열려 있다');
  assert.deepEqual(c.season.cell(),IS('start'),'내 길의 2화 칸은 놓은 판을 이어 하기로 내지 않는다');
  // 이 기기에서도 그 기록을 다시 고른다
- a.progress.selectTutor('marin');await assert.rejects(a.port.flush(),{code:'REVISION_CONFLICT'});
+ a.progress.selectTutor('yuzu');await assert.rejects(a.port.flush(),{code:'REVISION_CONFLICT'});
  assert.deepEqual(await a.choose('remote'),{ok:true});await a.port.flush();
  assert.equal(s.saved().season1.run?.at,B.at,'놓은 판은 자리로 돌아오지 않는다');assert.deepEqual(a.season.cell(),IS('continue',2));
 });
@@ -661,9 +661,9 @@ test('진짜 계정 서버: 한 기기에서 낸 지원서와 2화 마침이 다
  const b=await open();assert.deepEqual(b.season.cell(),IS('done'));assert.deepEqual(b.progress.season1(),a.progress.season1());
  const again=await upTo(b,5);assert.equal(b.progress.season1().run.again,true);await b.port.flush();
  // 다시 하던 판을 끝내는 순간 다른 기기의 쓰기와 갈린다
- await a.port.retry();a.life.remount(a.life.epoch);a.progress.selectTutor('marin');await a.port.flush();
+ await a.port.retry();a.life.remount(a.life.epoch);a.progress.selectTutor('yuzu');await a.port.flush();
  assert.deepEqual(await again.finish(),{result:'choose'});assert.deepEqual(await b.choose('remote'),{ok:true});await b.port.flush();
- const row=JSON.parse((await call()).state.records['synk.life-korean.progress.v1']);assert.equal(row.tutor.selected,'marin');assert.equal(row.season1.run,null);assert.equal(row.season1.team,'noctin');assert.deepEqual(불변식어김(b.progress.arrival()),[]);
+ const row=JSON.parse((await call()).state.records['synk.life-korean.progress.v1']);assert.equal(row.tutor.selected,'yuzu');assert.equal(row.season1.run,null);assert.equal(row.season1.team,'noctin');assert.deepEqual(불변식어김(b.progress.arrival()),[]);
  const port=await createLifeProgressPort({accountId:owner,client:server.client(),guard(){},storage:memory(),target:{}});t.after(()=>port.dispose());
  assert.deepEqual(port.peek(),row);assert.deepEqual(createLifeProgress({storage:port.storage,owner,mode:'account',getSaveStatus:port.status}).season1(),b.progress.season1());
 });

@@ -1,15 +1,16 @@
 {
-  "sourceKey": "b00f017985bf9f67b067301d48bccf0e",
-  "text": "그 편지는 이 몸이 붙여야 해. 부탁을 다시 읽어 봐.",
-  "speaker": "kkamong",
-  "voice": "몽군",
-  "voiceId": "tc_6731b32e075b04a9446441a0",
-  "provider": "Typecast",
-  "model": "ssfm-v30",
-  "emotion": "normal",
-  "intensity": 1,
-  "tempo": 0.92,
-  "seed": 1007,
-  "targetLufs": -17,
-  "post": "앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
+  "sourceKey": "13b7b57af21d5f08a6206e995de6916f",
+  "text": "음… 그 편지는 내가 붙일게. 부탁을 다시 읽어 봐.",
+  "speaker": "noya",
+  "voice": "휴린",
+  "voiceId": "gnWujHp24oqX3I03lRbU",
+  "provider": "ElevenLabs",
+  "model": "eleven_v4",
+  "settings": {
+    "stability": 0.48,
+    "similarity_boost": 0.78,
+    "style": 0.35,
+    "speed": 1.06
+  },
+  "post": "tools/캐릭터음성후처리.py 정본 후처리 → 앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
 }

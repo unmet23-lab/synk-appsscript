@@ -112,7 +112,7 @@ async function runCase(browser, mode) {
       }
       if (mode === 'delayed-result') {
         assert.equal(state.snapshot.stage.id, result.selectedStage);
-        assert.equal(state.snapshot.driver.name, 'kkamong');
+        assert.equal(state.snapshot.driver.name, 'noya');
         assert.equal(state.snapshot.driver.seated, true);
         assert.equal(state.snapshot.quality, 'low');
         assert.equal(state.snapshot.scenery, 'coast');
@@ -175,7 +175,7 @@ async function exercisePendingSelections(page, result) {
   result.selectedStage = await nextCourse.getAttribute('data-stage');
   await nextCourse.click();
   await page.locator('#quality').selectOption('low');
-  await page.locator('#driver-kkamong').focus();
+  await page.locator('#driver-noya').focus();
   await page.keyboard.press('Enter');
   // Disabled buttons normally suppress click. Dispatching directly additionally
   // proves that the start/watch/garage function guards refuse an incomplete world.
@@ -185,7 +185,7 @@ async function exercisePendingSelections(page, result) {
   result.duringSelections = await inspect(page);
   assertPending(result.duringSelections);
   assert.equal(result.duringSelections.snapshot.stage.id, result.selectedStage);
-  assert.equal(result.duringSelections.snapshot.driver.name, 'kkamong');
+  assert.equal(result.duringSelections.snapshot.driver.name, 'noya');
   assert.equal(result.duringSelections.snapshot.quality, 'low');
   assert.equal(result.duringSelections.worker.terminateCalls, 0);
   await page.evaluate(() => window.__terrainRelease(false));

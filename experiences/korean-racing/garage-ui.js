@@ -146,7 +146,7 @@ export function createGarageUI({ onPreview = () => {}, onEquip = () => {}, onClo
     $('garage-item-actions').innerHTML = primary + wish;
     $('garage-preview-tag').textContent = equipped ? '지금 장착' : '미리보기';
     $('garage-preview-name').textContent = item.name;
-    $('garage-preview-copy').textContent = item.kind === 'vehicle' ? '마린·까몽이 함께 타요' : rally ? '말 랠리에서 쓰는 꾸미기예요' : `내 차에 ${item.name} 입혀 보기`;
+    $('garage-preview-copy').textContent = item.kind === 'vehicle' ? '유주와 노야가 함께 타요' : rally ? '말 랠리에서 쓰는 꾸미기예요' : `내 차에 ${item.name} 입혀 보기`;
     const wishVehicle = VEHICLES.find((v) => v.id === garage.wish && !v.unlockOnly && !garage.owned?.includes(`vehicle-${v.id}`));
     $('garage-wish-name').textContent = wishVehicle ? wishVehicle.name : '다음 차를 찜해 보세요';
     $('garage-wish-note').textContent = wishVehicle ? (garage.coins >= wishVehicle.price ? '지금 살 수 있어요' : `앞으로 ${coins(wishVehicle.price - garage.coins)}코인`) : '마음에 드는 차를 목표로 골라요.';

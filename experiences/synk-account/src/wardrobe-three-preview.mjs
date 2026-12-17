@@ -1,4 +1,4 @@
-import { resolveWardrobeCostume } from '../../mascot-render-lab/three/character-contract.mjs';
+import { resolveWardrobeCostume } from './wardrobe-noya-contract.mjs';
 
 // This chunk is built separately. Visiting the account screen never loads Three.
 const loadRenderer = () => import(new URL('./dist/wardrobe-three.js', document.baseURI).href);
@@ -29,7 +29,7 @@ export function createWardrobeThreePreview({ load = loadRenderer, onPhoto = () =
   for (const [label, value] of [['정면', 0], ['옆', 90], ['뒤', 180]]) {
     const b = button(label, () => { angle = value;engine?.setAngle(value);paint(); });buttons.push([b, () => angle === value]);
   }
-  const wave = button('앞발 인사', () => { motion = motion === 'wave' ? 'still' : 'wave';engine?.setMotion(motion);paint(); });buttons.push([wave, () => motion === 'wave']);
+  const wave = button('눈인사', () => { motion = motion === 'wave' ? 'still' : 'wave';engine?.setMotion(motion);paint(); });buttons.push([wave, () => motion === 'wave']);
   const qualityButton = button('품질 · 균형', () => { quality = quality === 'low' ? 'high' : 'low';engine?.setQuality(quality);paint(); });
   const photo = button('3D 사진 내려받기', () => {
     if (!engine || fault || !outfit?.owned) return;
@@ -74,7 +74,7 @@ export function createWardrobeThreePreview({ load = loadRenderer, onPhoto = () =
     root.dataset.renderMode = active ? 'three' : 'image';
     original.setAttribute('aria-pressed', String(mode === 'image'));three.setAttribute('aria-pressed', String(mode === 'three'));
     fallback.hidden = active;host.hidden = !active;controls.hidden = !active;
-    status.textContent = mode === 'image' ? '' : !supported ? '이 차림은 아직 3D 모델이 없어 원본 그림으로 보여요.' : fault || (pending ? '3D 차림을 준비하고 있어요…' : '까몽 3D는 아직 다듬는 중이에요.');
+    status.textContent = mode === 'image' ? '' : !supported ? '이 차림은 아직 3D 모델이 없어 원본 그림으로 보여요.' : fault || (pending ? '3D 차림을 준비하고 있어요…' : '끌거나 화살표 키로 돌려 볼 수 있어요.');
     status.hidden = !status.textContent;
     for (const [b, selected] of buttons) b.setAttribute('aria-pressed', String(selected()));
     qualityButton.textContent = `품질 · ${quality === 'low' ? '균형' : '경험'}`;

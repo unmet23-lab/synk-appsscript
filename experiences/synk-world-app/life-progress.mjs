@@ -14,7 +14,9 @@ const safeId=value=>typeof value==='string'&&/^[a-z0-9][a-z0-9_-]{0,119}$/i.test
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
 const time=value=>Number.isSafeInteger(value)&&value>=0;
 const empty=owner=>({version:LIFE_PROGRESS_VERSION,owner,revision:0,activeLessonId:null,activeReview:null,lessons:{},reviews:{}});
-const TUTORS=new Set(['marin','kkamong','mongle']),OUTCOMES=new Set(['independent','assisted','retry']),DISPLAY_LANGS=new Set(['en','mn','ko']);
+// 12-17 마린 · 까몽 퇴역: 새 기록에는 유주 · 노야만 쓰고, 이미 저장된 옛 id(marin · kkamong)는 그대로 읽은 뒤 새 id로 바꿔 돌려준다.
+// 사진 이름으로만 쓰던 marine은 예전에도 저장 기록에서 잘못된 값이었으니 여기서도 받지 않는다.
+const TUTORS=new Set(['yuzu','noya','mongle']),LEGACY_TUTOR={marin:'yuzu',kkamong:'noya'},STORED_TUTORS=new Set([...TUTORS,...Object.keys(LEGACY_TUTOR)]),tutorIdOf=id=>typeof id==='string'&&Object.hasOwn(LEGACY_TUTOR,id)?LEGACY_TUTOR[id]:id,OUTCOMES=new Set(['independent','assisted','retry']),DISPLAY_LANGS=new Set(['en','mn','ko']);
 // 첫 실행의 「한글을 읽을 수 있어요?」 답(10-19). 능력 판정이 아니라 고른 출발점이고, 한글 만나기를 마치거나 건너뛰면 바뀐다.
 const HANGUL_ANSWERS=new Set(['new','reads']),HANGUL_VIA=new Set(['question','graduation','skip','unskip']);
 const dailyId=value=>safeId(value)&&!['constructor','prototype'].includes(value);
@@ -51,7 +53,7 @@ function validateDaily(daily){
   for(const [id,item]of Object.entries(day.items)){
    if(!dailyId(id)||!object(item)||Object.keys(item).some(key=>!['lessonId','observedAt','outcome','guidedAt','tutorId'].includes(key))||!dailyId(item.lessonId))invalid();
    if(item.observedAt===undefined?item.outcome!==undefined:item.outcome===undefined||!sameDay(item.observedAt)||!OUTCOMES.has(item.outcome))invalid();
-   if(item.guidedAt===undefined?item.tutorId!==undefined:!sameDay(item.guidedAt)||!TUTORS.has(item.tutorId))invalid();
+   if(item.guidedAt===undefined?item.tutorId!==undefined:!sameDay(item.guidedAt)||!STORED_TUTORS.has(item.tutorId))invalid();
    if(item.observedAt===undefined&&item.guidedAt===undefined)invalid();
   }
  }
@@ -102,7 +104,7 @@ function validate(raw,owner){
   if(run.pendingHelp!==undefined&&(!object(run.pendingHelp)||Object.entries(run.pendingHelp).some(([id,value])=>!run.ids.includes(id)||value!==true)))throw fail('LIFE_PROGRESS_UNREADABLE');
  }
  if(value.daily!==undefined)validateDaily(value.daily);
- if(value.tutor!==undefined&&(!object(value.tutor)||value.tutor.version!==1||!TUTORS.has(value.tutor.selected)||Object.keys(value.tutor).some(key=>!['version','selected'].includes(key))))throw fail('LIFE_PROGRESS_UNREADABLE');
+ if(value.tutor!==undefined&&(!object(value.tutor)||value.tutor.version!==1||!STORED_TUTORS.has(value.tutor.selected)||Object.keys(value.tutor).some(key=>!['version','selected'].includes(key))))throw fail('LIFE_PROGRESS_UNREADABLE');
  if(value.hangul!==undefined&&(!object(value.hangul)||value.hangul.version!==1||!HANGUL_ANSWERS.has(value.hangul.answer)||!time(value.hangul.at)||!HANGUL_VIA.has(value.hangul.via)||Object.keys(value.hangul).some(key=>!['version','answer','at','via'].includes(key))))throw fail('LIFE_PROGRESS_UNREADABLE');
  return value;
 }
@@ -292,10 +294,11 @@ export function createLifeProgress({storage=globalThis.localStorage,owner='guest
   commit(next);return {duplicate:false,done:remaining===0,remaining,dueAt:review.dueAt,intervalDays:review.intervalDays};
  }
  function recordGuidedPractice({questionId,tutorId}={}){
-  checkDailyWrite();const q=questions.get(questionId),review=q&&state.reviews[q.review.id];
+  tutorId=tutorIdOf(tutorId);checkDailyWrite();const q=questions.get(questionId),review=q&&state.reviews[q.review.id];
   if(!q||!dailyId(questionId)||!dailyId(q.lessonId)||!TUTORS.has(tutorId)||!(state.lessons[q.lessonId]?.questionIds.includes(questionId)||review?.questionId===questionId&&review.lessonId===q.lessonId))throw TypeError('Invalid guided life practice');
   const at=now(),dayKey=lifeDayKey(at),existing=state.daily?.days[dayKey]?.items[questionId];
-  if(existing?.guidedAt!==undefined&&existing.guidedAt>=Math.max(existing.observedAt??0,review?.lastAt??0))return {dayKey,item:clone(existing),duplicate:true,status:status()};
+  // 같은 날 이미 남긴 줄은 다시 쓰지 않는다. 다만 돌려주는 사본의 옛 튜터 id(marin · kkamong)는 새 id로 바꿔 보인다(저장값은 그대로).
+  if(existing?.guidedAt!==undefined&&existing.guidedAt>=Math.max(existing.observedAt??0,review?.lastAt??0))return {dayKey,item:{...clone(existing),tutorId:tutorIdOf(existing.tutorId)},duplicate:true,status:status()};
   const next=clone(state),daily=next.daily??={version:1,days:{}},day=daily.days[dayKey]??={items:{}};
   const item={...day.items[questionId],lessonId:q.lessonId,guidedAt:dailyEventTime(day,day.items[questionId],at),tutorId};
   day.items[questionId]=item;trimDaily(daily);commit(next);return {dayKey,item:clone(item),duplicate:false,status:status()};
@@ -308,9 +311,9 @@ export function createLifeProgress({storage=globalThis.localStorage,owner='guest
   const next=clone(state),closedAt=Math.max(at,latest);next.daily.days[dayKey].closedAt=closedAt;commit(next);
   return {dayKey,closedAt,duplicate:false,empty:false,status:status()};
  }
- function selectedTutor(){check();if(readError)throw readError;return state.tutor?.selected??null;}
+ function selectedTutor(){check();if(readError)throw readError;return state.tutor?.selected?tutorIdOf(state.tutor.selected):null;}
  function selectTutor(tutor){
-  checkDailyWrite();if(!TUTORS.has(tutor))throw TypeError('Invalid selected tutor');
+  tutor=tutorIdOf(tutor);checkDailyWrite();if(!TUTORS.has(tutor))throw TypeError('Invalid selected tutor');
   if(state.tutor?.selected===tutor)return {tutor,duplicate:true,status:status()};
   // Selecting a companion must not trim or reattribute any learning evidence.
   const next=clone(state);next.tutor={version:1,selected:tutor};commit(next,{preserveDaily:true});

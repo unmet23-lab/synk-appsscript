@@ -40,7 +40,7 @@ test('ready waits for shader completion, an actual render and the next frame',as
 
 test('course, quality, driver or viewport changes during compilation cannot publish a stale view',async()=>{
   for(const changedIndex of [0,1,2,3]){
-    let state=['coast','high','marin',390],passes=0;
+    let state=['coast','high','yuzu',390],passes=0;
     const first=deferred(),renders=[];
     const pending=prepareFirstFrame({getState:()=>[...state],prepare(){},compile(){return ++passes===1?first.promise:Promise.resolve();},render:()=>renders.push([...state]),nextFrame:()=>Promise.resolve()});
     state[changedIndex]='changed';first.resolve();await pending;

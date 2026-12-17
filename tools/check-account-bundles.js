@@ -4,11 +4,11 @@
 // 지금 원천과 맞는지 본다. 회사 교사 연결 묶음(teaching-host.js)은 2026-12-16에 오프라인 학원과 함께 걷어 냈다. CI 「verify account library and portal bundles」 단계가 부른다.
 // 원천(experiences/synk-account/src, 회원 화면 renderer, atlas 회원 모듈, 그림·글꼴 원본)만 고치고 생성기를 안 돌리면 여기서 멈춘다.
 //
-// 포털 생성기는 SYNK-talk 작업본의 lib 세 파일과 마스코트 그림 둘을 사본으로 옮긴다. CI·앱 워크트리에는 그 작업본이 없으니
-// --talk-root를 주지 않으면 저장소에 있는 사본(src/generated/*.cjs, assets/wardrobe/*-basic.webp)으로 임시 Talk 폴더를 만들어 넘긴다 —
-// 그 다섯은 제자리 대조라 talk 쪽이 바뀐 것까지는 못 보고, 나머지(회원 활동 생성물·그림·글꼴·묶음 일곱·preview·manifest)는 다 본다.
+// 포털 생성기는 SYNK-talk 작업본의 lib 세 파일과 몽글 그림 하나를 사본으로 옮긴다. CI·앱 워크트리에는 그 작업본이 없으니
+// --talk-root를 주지 않으면 저장소에 있는 사본(src/generated/*.cjs, assets/wardrobe/mongle-basic.webp)으로 임시 Talk 폴더를 만들어 넘긴다 —
+// 그 넷은 제자리 대조라 talk 쪽이 바뀐 것까지는 못 보고, 나머지(회원 활동 생성물·그림·글꼴·묶음 일곱·preview·manifest)는 다 본다.
 // 쓰기: node tools/check-account-bundles.js [--build] [--talk-root <SYNK-talk 폴더>]
-//   --build: 두 생성기로 먼저 다시 만든 뒤 대조한다(원천을 고친 커밋에 같이 올릴 생성물. talk 사본 다섯은 --talk-root 없이는 저장소 판 그대로).
+//   --build: 두 생성기로 먼저 다시 만든 뒤 대조한다(원천을 고친 커밋에 같이 올릴 생성물. talk 사본 넷은 --talk-root 없이는 저장소 판 그대로).
 //   포털에는 experiences/synk-account의 의존성이 있어야 한다: (cd experiences/synk-account && npm ci --ignore-scripts --no-audit --no-fund)
 const fs = require('node:fs');
 const os = require('node:os');
@@ -42,7 +42,6 @@ function generatedTalkRoot() {
   copy('src/generated/wardrobe-client.cjs', 'lib/wardrobe-client.js');
   copy('src/generated/wardrobe-catalog.cjs', 'lib/wardrobe-catalog.js');
   copy('assets/wardrobe/mongle-basic.webp', 'assets/마스코트/몽글_본체.webp');
-  copy('assets/wardrobe/marin-basic.webp', 'assets/마스코트/마린_본체.webp');
   return dir;
 }
 

@@ -1,11 +1,11 @@
 {
   "storyVersion": "classroom-birthday-2",
-  "textVersion": "classroom-birthday-2-voice-2",
+  "textVersion": "classroom-birthday-2-voice-3",
   "sourceHashes": {
-    "story.mjs": "89e28577e35dc51bf7cfc59d9d428a86e7b151a136e84f460d2b49f4de942ad7",
-    "voice-lines.mjs": "47fd26eb6aca5e0f966b7e828c65441c24efd034d0cf4898e830d96898116ea7"
+    "story.mjs": "18677d35805d03d12ccb512cccb9e76ec662457544a310c0f4877c9d32e5ec2a",
+    "voice-lines.mjs": "7d02ebdac2b534c65158db10545a041311b6cc382bdc4f21b40cc6544aae3b78"
   },
-  "generatedAt": "2026-10-09T17:58:49.782Z",
+  "generatedAt": "2026-12-17T05:40:55.699Z",
   "humanRecording": false,
   "normalization": "ffmpeg loudnorm I=-18 TP=-2.5 LRA=7; mono 24 kHz MP3 96 kbps",
   "lines": [
@@ -43,19 +43,19 @@
     },
     {
       "id": "dialogue-opening-03",
-      "speaker": "kkamong",
-      "text": "이 몸이 금방 치울 수 있어. …그런데 발소리가 점점 가까워지는데?",
+      "speaker": "noya",
+      "text": "뭐… 이 정도는 금방 치우지. 어머, 발소리가 점점 가까워지네?",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "opening",
       "actId": null,
       "index": 2,
       "file": "assets/voice/dialogue-opening-03.mp3",
-      "sha256": "c6734df2dbe6e87799c4a40b1dca68a05713604cafac14eef32ab5207eb0c079",
-      "bytes": 68012,
-      "durationSeconds": 5.586,
-      "peakDbfs": -2.97,
-      "rmsDbfs": -19.77
+      "sha256": "1c74e1d360e3ed482481ef18aea30121f788c2411d018ff6b17845afa9523e2b",
+      "bytes": 80396,
+      "durationSeconds": 6.612,
+      "peakDbfs": -2.94,
+      "rmsDbfs": -18.86
     },
     {
       "id": "dialogue-opening-04",
@@ -75,35 +75,35 @@
     },
     {
       "id": "dialogue-opening-05",
-      "speaker": "marin",
-      "text": "상황 보고. 선생님 도착. 교실 상태, 엉망. …정리를 시작한다.",
+      "speaker": "yuzu",
+      "text": "아이고, 선생님이 오셨네요. 괜찮아요, 우리 천천히 정리해요.",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "opening",
       "actId": null,
       "index": 4,
       "file": "assets/voice/dialogue-opening-05.mp3",
-      "sha256": "25d020d5fc9ec7daedfa022623c6fffd2adbd359eefa99734b65a4e01fe360ef",
-      "bytes": 89036,
-      "durationSeconds": 7.323,
-      "peakDbfs": -2.96,
-      "rmsDbfs": -18.33
+      "sha256": "07b928c2a5f157635f0f409d084cc9ca564490b63dae17f4db65d97af21f2e2f",
+      "bytes": 74060,
+      "durationSeconds": 6.091,
+      "peakDbfs": -2.93,
+      "rmsDbfs": -18.75
     },
     {
       "id": "dialogue-cleanup-intro-01",
       "speaker": "teacher",
-      "text": "마린, 까몽! 수업 전에 교실부터 정리하자.",
+      "text": "유주야, 노야야! 수업 전에 교실부터 정리하자.",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "intro",
       "actId": "cleanup",
       "index": 0,
       "file": "assets/voice/dialogue-cleanup-intro-01.mp3",
-      "sha256": "865effe850bc8e5ba4d793486c6120de8aafdecc37e106fb1f0616035b4efe62",
-      "bytes": 56204,
-      "durationSeconds": 4.597,
-      "peakDbfs": -3.2,
-      "rmsDbfs": -19.59
+      "sha256": "43a216373b0d2a5f5e4c4f44876df9002bd02e8217643afd83541eebe6a6490d",
+      "bytes": 59660,
+      "durationSeconds": 4.885,
+      "peakDbfs": -2.9,
+      "rmsDbfs": -19.96
     },
     {
       "id": "dialogue-cleanup-intro-02",
@@ -141,35 +141,35 @@
     },
     {
       "id": "dialogue-cleanup-outro-01",
-      "speaker": "kkamong",
-      "text": "봤지? 이 몸이 치우니까 금방이잖아. …종이도 하나도 안 구겼어.",
+      "speaker": "noya",
+      "text": "후후, 금방 깨끗해졌네. …종이는 하나도 안 구겼어.",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "outro",
       "actId": "cleanup",
       "index": 0,
       "file": "assets/voice/dialogue-cleanup-outro-01.mp3",
-      "sha256": "e45eeb58a58ea89ce63b025a97fb0858dbdb0b834a41f413ee3ddbf8857a40dc",
-      "bytes": 74924,
-      "durationSeconds": 6.157,
+      "sha256": "4d3c7c99a54f2898c3bb435d116f01b590d11d7fa09f306321c04f21186c3f15",
+      "bytes": 68876,
+      "durationSeconds": 5.642,
       "peakDbfs": -2.91,
-      "rmsDbfs": -19.7
+      "rmsDbfs": -18.73
     },
     {
       "id": "dialogue-cleanup-outro-02",
-      "speaker": "marin",
-      "text": "정리 완료. 종이 보관. …종이에서 하트 모양 발견.",
+      "speaker": "yuzu",
+      "text": "자, 모두 고생했어요. 어라, 종이에 하트 모양이 있네요.",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "outro",
       "actId": "cleanup",
       "index": 1,
       "file": "assets/voice/dialogue-cleanup-outro-02.mp3",
-      "sha256": "997f008dfea477ab264edb0f09eb3d6fd3e6f2d061a2c64a4c1a275e3fc8f339",
-      "bytes": 70028,
-      "durationSeconds": 5.755,
-      "peakDbfs": -2.94,
-      "rmsDbfs": -18.21
+      "sha256": "bb517ce3ceb1f969ccfe427c2385b0962c5cbc83fd0f32ea457989be0a402856",
+      "bytes": 68012,
+      "durationSeconds": 5.582,
+      "peakDbfs": -3,
+      "rmsDbfs": -18.78
     },
     {
       "id": "dialogue-cleanup-outro-03",
@@ -205,8 +205,8 @@
     },
     {
       "id": "dialogue-clue-intro-02",
-      "speaker": "marin",
-      "text": "꽃 확인. 세 송이. 상태 양호. …예쁘다.",
+      "speaker": "yuzu",
+      "text": "꽃이 세 송이나 있네요. 천천히 보니까, 더 예뻐요.",
       "category": "dialogue",
       "assistanceMissionIds": [
         "clue-flowers"
@@ -215,11 +215,11 @@
       "actId": "clue",
       "index": 1,
       "file": "assets/voice/dialogue-clue-intro-02.mp3",
-      "sha256": "2f797b2ae0f43639020fd50df462f297d6940001eb176ac1c27ebe55eeacf037",
-      "bytes": 58508,
-      "durationSeconds": 4.799,
-      "peakDbfs": -2.96,
-      "rmsDbfs": -18.83
+      "sha256": "ac56bf99fccd379869d5286b883bac691b022908bc8ed6da01f934fa9b4bfcc4",
+      "bytes": 60236,
+      "durationSeconds": 4.943,
+      "peakDbfs": -3.04,
+      "rmsDbfs": -18.41
     },
     {
       "id": "dialogue-clue-intro-03",
@@ -271,19 +271,19 @@
     },
     {
       "id": "dialogue-clue-outro-03",
-      "speaker": "kkamong",
-      "text": "내가 다 준비했지. …사실 편지는 세 번이나 다시 썼어.",
+      "speaker": "noya",
+      "text": "후후, 내가 준비했지. …사실 편지는 세 번이나 다시 썼어.",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "outro",
       "actId": "clue",
       "index": 2,
       "file": "assets/voice/dialogue-clue-outro-03.mp3",
-      "sha256": "0f922a7b11f5298849f50bf657fb9fd3281714a6da247b5f0bad0be70bbcfced",
-      "bytes": 68876,
-      "durationSeconds": 5.643,
-      "peakDbfs": -2.89,
-      "rmsDbfs": -20.62
+      "sha256": "fddcf4960eebc5e974edafee1f7630bf955653eaf9d01f0f2a5b9db0676911fe",
+      "bytes": 78956,
+      "durationSeconds": 6.498,
+      "peakDbfs": -2.88,
+      "rmsDbfs": -18.99
     },
     {
       "id": "dialogue-surprise-intro-01",
@@ -319,8 +319,8 @@
     },
     {
       "id": "dialogue-surprise-intro-03",
-      "speaker": "kkamong",
-      "text": "케이크는 내가 숨겨 뒀지. …한 입만 먹으려다가, 아니, 잘 지켰어.",
+      "speaker": "noya",
+      "text": "케이크는 내가 숨겨 뒀지. 크림이 꽤 매력적이네. …먹지는 않았어.",
       "category": "dialogue",
       "assistanceMissionIds": [
         "surprise-cake"
@@ -329,27 +329,27 @@
       "actId": "surprise",
       "index": 2,
       "file": "assets/voice/dialogue-surprise-intro-03.mp3",
-      "sha256": "13735e02a96efafad7a509638518fb18f286e90ce3fc06dd3210cff474f57978",
-      "bytes": 74348,
-      "durationSeconds": 6.108,
-      "peakDbfs": -2.96,
-      "rmsDbfs": -19.51
+      "sha256": "961bd5c7c82ea662ea6c7493c63add8476fd38f84edd2d2d25012e2d2ab50762",
+      "bytes": 81836,
+      "durationSeconds": 6.735,
+      "peakDbfs": -2.95,
+      "rmsDbfs": -18.82
     },
     {
       "id": "dialogue-surprise-outro-01",
-      "speaker": "marin",
-      "text": "파티 준비 완료. 전원 확인. …선생님, 생일 축하합니다.",
+      "speaker": "yuzu",
+      "text": "자, 파티 준비가 다 됐어요. 선생님, 생일 축하해요.",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "outro",
       "actId": "surprise",
       "index": 0,
       "file": "assets/voice/dialogue-surprise-outro-01.mp3",
-      "sha256": "185f81c3e5c0e92581398abd479d3740104c0c6ee53b029e7639a47902d5c877",
-      "bytes": 75212,
-      "durationSeconds": 6.18,
-      "peakDbfs": -2.9,
-      "rmsDbfs": -18.17
+      "sha256": "eb8afc33aa1fb4f3faf20cd3a0540c8db83b6ea2e1db16e783c9ba2438148ac2",
+      "bytes": 61100,
+      "durationSeconds": 4.995,
+      "peakDbfs": -2.91,
+      "rmsDbfs": -18.63
     },
     {
       "id": "dialogue-surprise-outro-02",
@@ -385,19 +385,19 @@
     },
     {
       "id": "dialogue-ending-02",
-      "speaker": "kkamong",
-      "text": "훗, 이 몸의 작전이니까. …그래도 네가 도와줘서 다행이야.",
+      "speaker": "noya",
+      "text": "후후, 내 작전이었지. …네가 도와줘서 더 멋졌네. 합격.",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "ending",
       "actId": null,
       "index": 1,
       "file": "assets/voice/dialogue-ending-02.mp3",
-      "sha256": "abd4c8bf58c9355872978b72ba502c0e571c6f1ef183a65be95d36b6808f2f9c",
-      "bytes": 63692,
-      "durationSeconds": 5.229,
-      "peakDbfs": -2.94,
-      "rmsDbfs": -19.12
+      "sha256": "ba358d68918a3b324f9cb5358f4f210a298b53aeb7048785d57cf2912c3ec18c",
+      "bytes": 76652,
+      "durationSeconds": 6.307,
+      "peakDbfs": -2.85,
+      "rmsDbfs": -19.86
     },
     {
       "id": "dialogue-ending-03",
@@ -497,35 +497,35 @@
       "rmsDbfs": -18.32
     },
     {
-      "id": "feedback-already-marin",
-      "speaker": "marin",
-      "text": "확인. 그 임무는 이미 완료.",
+      "id": "feedback-already-yuzu",
+      "speaker": "yuzu",
+      "text": "그건 제가 벌써 끝냈어요. 자, 다음 부탁을 봐요.",
       "category": "feedback",
       "assistanceMissionIds": [],
-      "file": "assets/voice/feedback-already-marin.mp3",
-      "sha256": "ab06ecdb62844ccb4c6219dfd813801b514f784dd00d3b3e21be72af915dfb99",
-      "bytes": 43820,
-      "durationSeconds": 3.559,
-      "peakDbfs": -2.92,
-      "rmsDbfs": -18.16
+      "file": "assets/voice/feedback-already-yuzu.mp3",
+      "sha256": "5cd8fadb27c29181240cff820bd6085b545510e4fb5e8ccb6ecb2436899ff55e",
+      "bytes": 60236,
+      "durationSeconds": 4.931,
+      "peakDbfs": -2.89,
+      "rmsDbfs": -19.11
     },
     {
-      "id": "feedback-already-kkamong",
-      "speaker": "kkamong",
-      "text": "그건 이 몸이 벌써 끝냈지.",
+      "id": "feedback-already-noya",
+      "speaker": "noya",
+      "text": "후후, 그건 내가 벌써 끝냈지.",
       "category": "feedback",
       "assistanceMissionIds": [],
-      "file": "assets/voice/feedback-already-kkamong.mp3",
-      "sha256": "74153307c47fabd7daa9e21b2f327794d23ce07977a19d333932048647762abc",
-      "bytes": 42668,
-      "durationSeconds": 3.475,
-      "peakDbfs": -2.89,
-      "rmsDbfs": -20.09
+      "file": "assets/voice/feedback-already-noya.mp3",
+      "sha256": "0fe52cca5844087e7d9fe06479bd6e76b530ddd94a93b7b02711e67cca51dfbe",
+      "bytes": 50156,
+      "durationSeconds": 4.101,
+      "peakDbfs": -2.9,
+      "rmsDbfs": -19.57
     },
     {
       "id": "mission-cleanup-snacks",
       "speaker": "teacher",
-      "text": "마린은 과자를 상자 안에 넣어 줘.",
+      "text": "유주는 과자를 상자 안에 넣어 줘.",
       "category": "mission",
       "assistanceMissionIds": [
         "cleanup-snacks"
@@ -533,16 +533,16 @@
       "missionId": "cleanup-snacks",
       "mode": "story",
       "file": "assets/voice/mission-cleanup-snacks.mp3",
-      "sha256": "0b9868144cdc8c3747c310fa352372aa43205758461996aa0f05d4d0b8cd4198",
-      "bytes": 43532,
-      "durationSeconds": 3.534,
-      "peakDbfs": -2.96,
-      "rmsDbfs": -18.98
+      "sha256": "76d09e268afecaec9e1fcd1011381815cd7c2d9dc6adb6321f4e48c060117bfa",
+      "bytes": 41516,
+      "durationSeconds": 3.373,
+      "peakDbfs": -2.94,
+      "rmsDbfs": -18.81
     },
     {
       "id": "help-cleanup-snacks",
       "speaker": "teacher",
-      "text": "누가 옮겨요? 마린이에요. 과자를 어디에 넣어요? 상자 안이에요.",
+      "text": "누가 옮겨요? 유주예요. 과자를 어디에 넣어요? 상자 안이에요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "cleanup-snacks"
@@ -550,16 +550,16 @@
       "missionId": "cleanup-snacks",
       "mode": "story",
       "file": "assets/voice/help-cleanup-snacks.mp3",
-      "sha256": "5e0b1da942ecdbb2d0a9f6b5abd0019a842e53df5f61aa4177e61a690cae712b",
-      "bytes": 78092,
-      "durationSeconds": 6.41,
-      "peakDbfs": -2.89,
-      "rmsDbfs": -18.5
+      "sha256": "9cd2d5a94ea1f157539a72955c9c12e5b76cafe7a06c1b8e87faa33dd7cd73be",
+      "bytes": 70892,
+      "durationSeconds": 5.821,
+      "peakDbfs": -2.78,
+      "rmsDbfs": -19.33
     },
     {
       "id": "feedback-cleanup-snacks-success",
-      "speaker": "marin",
-      "text": "임무 완료. 과자, 상자 안에 보관. …흘린 과자 없음.",
+      "speaker": "yuzu",
+      "text": "자, 과자를 상자 안에 넣었어요. 하나도 안 흘렸어요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "cleanup-snacks"
@@ -567,16 +567,16 @@
       "missionId": "cleanup-snacks",
       "mode": "story",
       "file": "assets/voice/feedback-cleanup-snacks-success.mp3",
-      "sha256": "0fd3b02e81fa0d05dc3af9a1ef860cd7ebcaa4b51a608148593f878c12713d34",
-      "bytes": 74636,
-      "durationSeconds": 6.141,
-      "peakDbfs": -2.93,
-      "rmsDbfs": -18.96
+      "sha256": "344f90132067f1f48d849ae0b4644d9ce912b3dbe68396cdb2eba047f4f43fde",
+      "bytes": 61100,
+      "durationSeconds": 5,
+      "peakDbfs": -3,
+      "rmsDbfs": -19.32
     },
     {
       "id": "feedback-cleanup-snacks-actor",
-      "speaker": "marin",
-      "text": "확인. 부탁에는 마린이라고 적혀 있다. …과자는 마린 담당.",
+      "speaker": "yuzu",
+      "text": "어라, 과자는 제가 넣을게요. 부탁에 유주라고 쓰여 있어요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "cleanup-snacks"
@@ -584,11 +584,11 @@
       "missionId": "cleanup-snacks",
       "mode": "story",
       "file": "assets/voice/feedback-cleanup-snacks-actor.mp3",
-      "sha256": "2b193d1d6390d1b60a30fedcc94c37fd88dff2798e2959b52b72781dd2b6b176",
-      "bytes": 83276,
-      "durationSeconds": 6.842,
-      "peakDbfs": -2.86,
-      "rmsDbfs": -19.16
+      "sha256": "1f7274d51f19983e6f1392f249fd6d44930fb09284381497a15b5032d47ee88b",
+      "bytes": 63116,
+      "durationSeconds": 5.177,
+      "peakDbfs": -2.88,
+      "rmsDbfs": -19.36
     },
     {
       "id": "feedback-cleanup-snacks-destination",
@@ -609,8 +609,8 @@
     },
     {
       "id": "feedback-cleanup-snacks-bin",
-      "speaker": "kkamong",
-      "text": "히익, 과자를 버리면 어떡해! 이 몸이 얼른 꺼낼게. 부탁을 다시 읽어 봐.",
+      "speaker": "noya",
+      "text": "어머, 과자를 버리면 어떡해. 내가 꺼낼게. 부탁을 다시 읽어 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "cleanup-snacks"
@@ -618,16 +618,16 @@
       "missionId": "cleanup-snacks",
       "mode": "story",
       "file": "assets/voice/feedback-cleanup-snacks-bin.mp3",
-      "sha256": "ac692e719fe3f6ca2e3355c2fa9655c66916f1a3b0b46f4e8cdd89a47c5a5e5d",
-      "bytes": 81548,
-      "durationSeconds": 6.705,
-      "peakDbfs": -2.89,
+      "sha256": "67e2e126df42fad8878593ba7b24c96c6964898134f29739d862f37e451f7429",
+      "bytes": 74060,
+      "durationSeconds": 6.079,
+      "peakDbfs": -3.57,
       "rmsDbfs": -19.5
     },
     {
       "id": "mission-cleanup-paper",
       "speaker": "teacher",
-      "text": "까몽은 종이를 버리지 말고 서랍 안에 넣어 줘.",
+      "text": "노야는 종이를 버리지 말고 서랍 안에 넣어 줘.",
       "category": "mission",
       "assistanceMissionIds": [
         "cleanup-paper"
@@ -635,16 +635,16 @@
       "missionId": "cleanup-paper",
       "mode": "story",
       "file": "assets/voice/mission-cleanup-paper.mp3",
-      "sha256": "df97faa3ac6589331ba4cb05b8969642718454136872de9f12eff912027dc0ba",
-      "bytes": 58220,
-      "durationSeconds": 4.767,
-      "peakDbfs": -3.01,
-      "rmsDbfs": -19.46
+      "sha256": "bf16fe6939e2661a8e68afb33e303527e46f8615207d32f2c6e95167abc35ab8",
+      "bytes": 63404,
+      "durationSeconds": 5.205,
+      "peakDbfs": -3.15,
+      "rmsDbfs": -18.82
     },
     {
       "id": "help-cleanup-paper",
       "speaker": "teacher",
-      "text": "“버리지 말고”는 쓰레기통에 넣지 말라는 말이에요. 까몽이 종이를 서랍 안에 넣어요.",
+      "text": "“버리지 말고”는 쓰레기통에 넣지 말라는 말이에요. 노야가 종이를 서랍 안에 넣어요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "cleanup-paper"
@@ -652,16 +652,16 @@
       "missionId": "cleanup-paper",
       "mode": "story",
       "file": "assets/voice/help-cleanup-paper.mp3",
-      "sha256": "78ee9948f0f9b52deabfa760f6a2cf052e2e286cf53eaea92b72f5815e85f386",
-      "bytes": 81836,
-      "durationSeconds": 6.722,
-      "peakDbfs": -2.9,
-      "rmsDbfs": -19.21
+      "sha256": "53ee1c015f6f49e0d472828ebc0c15ef7b5dcb11f438f571d8c4856a9fcaeecc",
+      "bytes": 89036,
+      "durationSeconds": 7.322,
+      "peakDbfs": -3.02,
+      "rmsDbfs": -19.44
     },
     {
       "id": "feedback-cleanup-paper-success",
-      "speaker": "kkamong",
-      "text": "훗, 이 몸이 넣으니까 딱 맞지. 종이는 서랍 안에 쏙.",
+      "speaker": "noya",
+      "text": "음… 종이가 서랍 안에 쏙 들어갔네. 합격.",
       "category": "feedback",
       "assistanceMissionIds": [
         "cleanup-paper"
@@ -669,16 +669,16 @@
       "missionId": "cleanup-paper",
       "mode": "story",
       "file": "assets/voice/feedback-cleanup-paper-success.mp3",
-      "sha256": "be9770e2e95a1054ddc6a0cd19227dc6c9961699ebd0a72a51cafbe17233d1fe",
-      "bytes": 64844,
-      "durationSeconds": 5.307,
-      "peakDbfs": -2.86,
-      "rmsDbfs": -20.25
+      "sha256": "46a60ba15711b75255df266b638ac82cc110535426b14544445d5bcde81437c8",
+      "bytes": 59084,
+      "durationSeconds": 4.826,
+      "peakDbfs": -2.92,
+      "rmsDbfs": -19.27
     },
     {
       "id": "feedback-cleanup-paper-actor",
-      "speaker": "kkamong",
-      "text": "어이, 그 종이는 이 몸 담당이야. 부탁을 다시 봐.",
+      "speaker": "noya",
+      "text": "어머, 그 종이는 내가 옮길 거야. 부탁을 다시 읽어 볼래?",
       "category": "feedback",
       "assistanceMissionIds": [
         "cleanup-paper"
@@ -686,11 +686,11 @@
       "missionId": "cleanup-paper",
       "mode": "story",
       "file": "assets/voice/feedback-cleanup-paper-actor.mp3",
-      "sha256": "04ed2a6bdb9dd38db3a7f87a3a870df66c8e16e5b0d8311181f00dbbf7f65cff",
-      "bytes": 64844,
-      "durationSeconds": 5.324,
-      "peakDbfs": -2.93,
-      "rmsDbfs": -19.73
+      "sha256": "bf2d332390783402b32ca9754d15cb9b655bb9c7302f138da9ec6578ac7eb187",
+      "bytes": 61100,
+      "durationSeconds": 5.011,
+      "peakDbfs": -3.7,
+      "rmsDbfs": -19.56
     },
     {
       "id": "feedback-cleanup-paper-destination",
@@ -712,7 +712,7 @@
     {
       "id": "feedback-cleanup-paper-bin",
       "speaker": "teacher",
-      "text": "잠깐! 그 종이는 버리면 안 돼. 까몽이 서랍 안에 넣어야 해.",
+      "text": "잠깐! 그 종이는 버리면 안 돼. 노야가 서랍 안에 넣어야 해.",
       "category": "feedback",
       "assistanceMissionIds": [
         "cleanup-paper"
@@ -720,16 +720,16 @@
       "missionId": "cleanup-paper",
       "mode": "story",
       "file": "assets/voice/feedback-cleanup-paper-bin.mp3",
-      "sha256": "aacd9fdea61509c6a8dff6484484b12bb30e9c13f8892b4045aafaa3721b0f72",
-      "bytes": 74348,
-      "durationSeconds": 6.106,
-      "peakDbfs": -2.82,
-      "rmsDbfs": -18.9
+      "sha256": "a3ccd2047b71658484459dde12e3b66128b1b04ef45932d1a6d36e0e9c353116",
+      "bytes": 80108,
+      "durationSeconds": 6.598,
+      "peakDbfs": -2.9,
+      "rmsDbfs": -19.24
     },
     {
       "id": "mission-clue-flowers",
       "speaker": "teacher",
-      "text": "마린은 꽃을 책상 위에 놓아 줘.",
+      "text": "유주는 꽃을 책상 위에 놓아 줘.",
       "category": "mission",
       "assistanceMissionIds": [
         "clue-flowers"
@@ -737,16 +737,16 @@
       "missionId": "clue-flowers",
       "mode": "story",
       "file": "assets/voice/mission-clue-flowers.mp3",
-      "sha256": "dbae4e634f4f1ff5bee89590a82639899e066d9487ff381f026628ad48d77df5",
-      "bytes": 44108,
-      "durationSeconds": 3.578,
-      "peakDbfs": -2.93,
-      "rmsDbfs": -19
+      "sha256": "a93856a5a0d1ab031930b60feea3840587068b67d71532faf892394e7a903898",
+      "bytes": 41228,
+      "durationSeconds": 3.349,
+      "peakDbfs": -2.89,
+      "rmsDbfs": -18.78
     },
     {
       "id": "help-clue-flowers",
       "speaker": "teacher",
-      "text": "꽃은 마린이 옮겨요. 놓을 곳은 “책상 위”예요.",
+      "text": "꽃은 유주가 옮겨요. 놓을 곳은 “책상 위”예요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "clue-flowers"
@@ -754,16 +754,16 @@
       "missionId": "clue-flowers",
       "mode": "story",
       "file": "assets/voice/help-clue-flowers.mp3",
-      "sha256": "0aa87da47d62099bfd0923aa67f282bb7d44ce3bdd742755291c623695249927",
-      "bytes": 57068,
-      "durationSeconds": 4.678,
-      "peakDbfs": -3.05,
-      "rmsDbfs": -19.14
+      "sha256": "5cc1a409156cc30901f83e33a0e2fba292f586765c405f0f64afa7e3911fc589",
+      "bytes": 61100,
+      "durationSeconds": 5.012,
+      "peakDbfs": -2.86,
+      "rmsDbfs": -18.98
     },
     {
       "id": "feedback-clue-flowers-success",
-      "speaker": "marin",
-      "text": "임무 완료. 꽃, 책상 위에 도착. …교실이 밝아졌다.",
+      "speaker": "yuzu",
+      "text": "꽃을 책상 위에 놓았어요. 후우, 교실이 참 환해졌네요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "clue-flowers"
@@ -771,16 +771,16 @@
       "missionId": "clue-flowers",
       "mode": "story",
       "file": "assets/voice/feedback-clue-flowers-success.mp3",
-      "sha256": "5801c85a34fef9c210715d2d64bfb363f0415a2f5fa2e4b4c697bae1b4eada3b",
-      "bytes": 84716,
-      "durationSeconds": 6.965,
-      "peakDbfs": -2.87,
-      "rmsDbfs": -19.6
+      "sha256": "338b092cae37bb04586b39e72c819172b779affb7f09e3db3f08e746d82223fa",
+      "bytes": 64844,
+      "durationSeconds": 5.319,
+      "peakDbfs": -2.96,
+      "rmsDbfs": -18.86
     },
     {
       "id": "feedback-clue-flowers-actor",
-      "speaker": "marin",
-      "text": "확인. 꽃 운반은 마린 담당. …꽃은 내가 옮긴다.",
+      "speaker": "yuzu",
+      "text": "괜찮아요, 꽃은 제가 옮길게요. 부탁을 천천히 다시 읽어 봐요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "clue-flowers"
@@ -788,11 +788,11 @@
       "missionId": "clue-flowers",
       "mode": "story",
       "file": "assets/voice/feedback-clue-flowers-actor.mp3",
-      "sha256": "f758f3089c51ee5e4ddb28a0ea8fd97dfdd2ee1d7ffa23764ec92702820cbcdc",
-      "bytes": 73772,
-      "durationSeconds": 6.066,
-      "peakDbfs": -2.88,
-      "rmsDbfs": -19.13
+      "sha256": "f3199c3b09c7d565e8790630191a706ab37bbfe55ddadf68d6b900d9afa4a5d0",
+      "bytes": 71756,
+      "durationSeconds": 5.901,
+      "peakDbfs": -2.9,
+      "rmsDbfs": -18.96
     },
     {
       "id": "feedback-clue-flowers-destination",
@@ -813,8 +813,8 @@
     },
     {
       "id": "feedback-clue-flowers-bin",
-      "speaker": "kkamong",
-      "text": "히익, 꽃을 버리면 안 되지! 이 몸이 구해 줄게. 놓을 곳을 다시 읽어 봐.",
+      "speaker": "noya",
+      "text": "어머, 이렇게 예쁜 꽃을 버리면 아깝잖아. 내가 꺼낼게. 놓을 곳을 다시 읽어 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "clue-flowers"
@@ -822,16 +822,16 @@
       "missionId": "clue-flowers",
       "mode": "story",
       "file": "assets/voice/feedback-clue-flowers-bin.mp3",
-      "sha256": "4d57247cc3e5b8eb2f6fffff3831d0339da0b2d5c25167aaa7f311c73a02d504",
-      "bytes": 87596,
-      "durationSeconds": 7.203,
-      "peakDbfs": -2.91,
-      "rmsDbfs": -19.59
+      "sha256": "d652940360fa09b510cef96534a8d9f3f6828425713164a198074b3350fe7daa",
+      "bytes": 86444,
+      "durationSeconds": 7.11,
+      "peakDbfs": -2.94,
+      "rmsDbfs": -19.26
     },
     {
       "id": "mission-clue-letter",
       "speaker": "teacher",
-      "text": "꽃을 놓은 뒤, 까몽은 편지를 칠판에 붙여 줘.",
+      "text": "꽃을 놓은 뒤, 노야는 편지를 칠판에 붙여 줘.",
       "category": "mission",
       "assistanceMissionIds": [
         "clue-letter"
@@ -839,16 +839,16 @@
       "missionId": "clue-letter",
       "mode": "story",
       "file": "assets/voice/mission-clue-letter.mp3",
-      "sha256": "73b4c0d0211eb7a0f8f9879b4838dcdee7d06a0ff3a39058df1d9fd8294b033d",
-      "bytes": 57068,
-      "durationSeconds": 4.661,
-      "peakDbfs": -3.3,
-      "rmsDbfs": -19.64
+      "sha256": "29dd4ffe26cdf9ccedb31ecd5f9e3de66ca87cc69997d7d2263aedc78b806182",
+      "bytes": 57932,
+      "durationSeconds": 4.751,
+      "peakDbfs": -2.86,
+      "rmsDbfs": -19.88
     },
     {
       "id": "help-clue-letter",
       "speaker": "teacher",
-      "text": "“꽃을 놓은 뒤”라고 했어요. 꽃이 먼저, 편지는 그다음이에요. 편지는 까몽이 칠판에 붙여요.",
+      "text": "“꽃을 놓은 뒤”라고 했어요. 꽃이 먼저, 편지는 그다음이에요. 편지는 노야가 칠판에 붙여요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "clue-letter"
@@ -856,16 +856,16 @@
       "missionId": "clue-letter",
       "mode": "story",
       "file": "assets/voice/help-clue-letter.mp3",
-      "sha256": "ae3efaf82bb197a80cf3d82e4efac1f8746630e5a32125f921a70760ca1e4c23",
-      "bytes": 106316,
-      "durationSeconds": 8.775,
-      "peakDbfs": -2.79,
-      "rmsDbfs": -18.25
+      "sha256": "87993f4f711aa3459b8eff1c811efded32bbaab97cae96736107dae34e83df6b",
+      "bytes": 114668,
+      "durationSeconds": 9.458,
+      "peakDbfs": -2.96,
+      "rmsDbfs": -18.78
     },
     {
       "id": "feedback-clue-letter-success",
-      "speaker": "kkamong",
-      "text": "훗, 이 몸이 붙인 편지, 반듯하지? …손이 조금 떨렸지만.",
+      "speaker": "noya",
+      "text": "후후, 편지가 반듯하게 붙었네. …꼬리 끝이 조금 떨렸지만.",
       "category": "feedback",
       "assistanceMissionIds": [
         "clue-letter"
@@ -873,16 +873,16 @@
       "missionId": "clue-letter",
       "mode": "story",
       "file": "assets/voice/feedback-clue-letter-success.mp3",
-      "sha256": "fd8b283ea38b4938d2cb1a22586bb6d11a9e55c2f85f398d45df338b32a512a9",
-      "bytes": 74348,
-      "durationSeconds": 6.116,
-      "peakDbfs": -2.9,
-      "rmsDbfs": -20.14
+      "sha256": "0368793f167bea053c4eb48c0d8bd7e3f4460b11cca801319e9f95c6e41037f2",
+      "bytes": 80396,
+      "durationSeconds": 6.614,
+      "peakDbfs": -2.95,
+      "rmsDbfs": -19.83
     },
     {
       "id": "feedback-clue-letter-actor",
-      "speaker": "kkamong",
-      "text": "그 편지는 이 몸이 붙여야 해. 부탁을 다시 읽어 봐.",
+      "speaker": "noya",
+      "text": "음… 그 편지는 내가 붙일게. 부탁을 다시 읽어 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "clue-letter"
@@ -890,11 +890,11 @@
       "missionId": "clue-letter",
       "mode": "story",
       "file": "assets/voice/feedback-clue-letter-actor.mp3",
-      "sha256": "cee62f8e60812ea5345ab884a0d7e39fbcf3be0ee0fa753c4e8dcd6e167645ae",
-      "bytes": 62828,
-      "durationSeconds": 5.15,
-      "peakDbfs": -2.84,
-      "rmsDbfs": -19.36
+      "sha256": "8e02803d71517031654558bd8c6cd0701dd378b6e876dff3838265f2d7d92985",
+      "bytes": 66572,
+      "durationSeconds": 5.454,
+      "peakDbfs": -3.32,
+      "rmsDbfs": -19.35
     },
     {
       "id": "feedback-clue-letter-destination",
@@ -915,8 +915,8 @@
     },
     {
       "id": "feedback-clue-letter-bin",
-      "speaker": "kkamong",
-      "text": "그 편지는 이 몸이… 아니, 누가 정성껏 쓴 편지야. 버리면 안 돼.",
+      "speaker": "noya",
+      "text": "그 편지는 내가… 아니, 누가 정성껏 쓴 편지야. 버리면 안 돼.",
       "category": "feedback",
       "assistanceMissionIds": [
         "clue-letter"
@@ -924,16 +924,16 @@
       "missionId": "clue-letter",
       "mode": "story",
       "file": "assets/voice/feedback-clue-letter-bin.mp3",
-      "sha256": "9d334efc2b6d9f51947a79f8096d7e1d18083701dc24877c10b33eefecd82c5f",
-      "bytes": 79820,
-      "durationSeconds": 6.572,
-      "peakDbfs": -2.79,
-      "rmsDbfs": -19.47
+      "sha256": "0c4fc0f6295a08c408b979f1f1d2d888f969372380ca9608bd0c0d43e2a4e6be",
+      "bytes": 78956,
+      "durationSeconds": 6.489,
+      "peakDbfs": -2.96,
+      "rmsDbfs": -18.57
     },
     {
       "id": "feedback-clue-letter-order",
-      "speaker": "marin",
-      "text": "순서 확인. 먼저 꽃. 그다음 편지. …꽃부터 놓는다.",
+      "speaker": "yuzu",
+      "text": "자, 천천히 해요. 먼저 꽃을 놓고, 그다음에 편지를 붙여요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "clue-letter"
@@ -941,16 +941,16 @@
       "missionId": "clue-letter",
       "mode": "story",
       "file": "assets/voice/feedback-clue-letter-order.mp3",
-      "sha256": "ca8059ee4e523f995ddd8b258063d61583a904c1b088aea22d996c9e59674eab",
-      "bytes": 77804,
-      "durationSeconds": 6.402,
-      "peakDbfs": -2.84,
-      "rmsDbfs": -18.61
+      "sha256": "3c89a9219f78596e717f8f1c984248d295eac8640c42992eca93e564d8e838bf",
+      "bytes": 68876,
+      "durationSeconds": 5.656,
+      "peakDbfs": -2.89,
+      "rmsDbfs": -18.54
     },
     {
       "id": "mission-surprise-cake",
       "speaker": "teacher",
-      "text": "까몽은 케이크를 책상 위에 놓아 줘.",
+      "text": "노야는 케이크를 책상 위에 놓아 줘.",
       "category": "mission",
       "assistanceMissionIds": [
         "surprise-cake"
@@ -958,16 +958,16 @@
       "missionId": "surprise-cake",
       "mode": "story",
       "file": "assets/voice/mission-surprise-cake.mp3",
-      "sha256": "c0de425cf8c373d27c308b2d7fce66299efde225b5dc587880a10e1d17330bbc",
-      "bytes": 43244,
-      "durationSeconds": 3.509,
-      "peakDbfs": -4.28,
-      "rmsDbfs": -18.71
+      "sha256": "3d10596ef071609d2b5b40f320a44a4ced44687c7d23965e81f6d9a1c94fcd47",
+      "bytes": 51020,
+      "durationSeconds": 4.155,
+      "peakDbfs": -2.82,
+      "rmsDbfs": -19.91
     },
     {
       "id": "help-surprise-cake",
       "speaker": "teacher",
-      "text": "이번에는 까몽이 옮겨요. 케이크는 책상 위에 놓아요.",
+      "text": "이번에는 노야가 옮겨요. 케이크는 책상 위에 놓아요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "surprise-cake"
@@ -975,16 +975,16 @@
       "missionId": "surprise-cake",
       "mode": "story",
       "file": "assets/voice/help-surprise-cake.mp3",
-      "sha256": "c07b585dd5936781bfb648e47ff3c1bc80beb2bf27c8c96d2185a18ad80c9de2",
-      "bytes": 63116,
-      "durationSeconds": 5.167,
-      "peakDbfs": -2.93,
-      "rmsDbfs": -19.64
+      "sha256": "d4cfc177c5cf9a3950b52d465d5ca06935fcae035a9866bc64a569671fb56cf7",
+      "bytes": 69452,
+      "durationSeconds": 5.699,
+      "peakDbfs": -2.83,
+      "rmsDbfs": -19.18
     },
     {
       "id": "feedback-surprise-cake-success",
-      "speaker": "kkamong",
-      "text": "훗, 이 몸이 지킨 케이크, 무사히 도착. …한 입도 안 먹었어. 진짜야.",
+      "speaker": "noya",
+      "text": "후후, 케이크가 책상 위에 무사히 왔네. …한 입도 안 먹었어.",
       "category": "feedback",
       "assistanceMissionIds": [
         "surprise-cake"
@@ -992,16 +992,16 @@
       "missionId": "surprise-cake",
       "mode": "story",
       "file": "assets/voice/feedback-surprise-cake-success.mp3",
-      "sha256": "e7af85cb5168927e2dd2ae16c7628f97e11b434401f37cb43923ef940804828b",
-      "bytes": 85004,
-      "durationSeconds": 6.988,
-      "peakDbfs": -2.96,
-      "rmsDbfs": -20.23
+      "sha256": "efccb4eec7939152fa248d6838d3c605c62ba6dc9a7d2db410e9114d8470f671",
+      "bytes": 75212,
+      "durationSeconds": 6.175,
+      "peakDbfs": -2.94,
+      "rmsDbfs": -20.16
     },
     {
       "id": "feedback-surprise-cake-actor",
-      "speaker": "kkamong",
-      "text": "그 케이크는 이 몸이 지켜 온 거야. 옮기는 것도 이 몸 몫이지.",
+      "speaker": "noya",
+      "text": "음… 그 케이크는 지금까지 내가 지켰어. 옮기는 것도 내가 할게.",
       "category": "feedback",
       "assistanceMissionIds": [
         "surprise-cake"
@@ -1009,11 +1009,11 @@
       "missionId": "surprise-cake",
       "mode": "story",
       "file": "assets/voice/feedback-surprise-cake-actor.mp3",
-      "sha256": "85818b65cf1b9f28201d92f0f27af31b2f4055ddb1d7c87abd9cfb87cf6c410c",
-      "bytes": 83276,
-      "durationSeconds": 6.855,
-      "peakDbfs": -2.96,
-      "rmsDbfs": -20.12
+      "sha256": "1ff981623c1061a63588798365bc7684ff90010e4e664620d0b1fcad2f55844b",
+      "bytes": 77228,
+      "durationSeconds": 6.345,
+      "peakDbfs": -3.06,
+      "rmsDbfs": -19.82
     },
     {
       "id": "feedback-surprise-cake-destination",
@@ -1034,8 +1034,8 @@
     },
     {
       "id": "feedback-surprise-cake-bin",
-      "speaker": "kkamong",
-      "text": "히익! 케이크를 버리다니! 이 몸이 끝까지 지켰는데… 놓을 곳을 다시 읽어 봐.",
+      "speaker": "noya",
+      "text": "어머, 케이크를 버리다니. 내가 끝까지 지켰는데… 놓을 곳을 다시 읽어 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "surprise-cake"
@@ -1043,16 +1043,16 @@
       "missionId": "surprise-cake",
       "mode": "story",
       "file": "assets/voice/feedback-surprise-cake-bin.mp3",
-      "sha256": "d45bc93a9e950be0213f46c74bcca1ac29400d3d11df01a63836e706214fee08",
-      "bytes": 91340,
-      "durationSeconds": 7.517,
-      "peakDbfs": -2.77,
-      "rmsDbfs": -20.73
+      "sha256": "7a4758ddf9f2daae06bb50ac019ac8d79220c61c7a13c923e88047e306591b19",
+      "bytes": 83564,
+      "durationSeconds": 6.87,
+      "peakDbfs": -3.26,
+      "rmsDbfs": -18.64
     },
     {
       "id": "mission-surprise-ribbon",
       "speaker": "teacher",
-      "text": "케이크를 놓은 다음, 마린은 리본을 칠판에 붙여 줘.",
+      "text": "케이크를 놓은 다음, 유주는 리본을 칠판에 붙여 줘.",
       "category": "mission",
       "assistanceMissionIds": [
         "surprise-ribbon"
@@ -1060,16 +1060,16 @@
       "missionId": "surprise-ribbon",
       "mode": "story",
       "file": "assets/voice/mission-surprise-ribbon.mp3",
-      "sha256": "8953f227728f762d684ba854903a87fa9c8eacaf79fc9668a9aee817b7fcca1e",
-      "bytes": 60812,
-      "durationSeconds": 4.97,
-      "peakDbfs": -2.96,
-      "rmsDbfs": -19.56
+      "sha256": "274b4d7a476d33109949b395543bbdd9d1baee9dddb04cb49bd424adba5f5929",
+      "bytes": 60236,
+      "durationSeconds": 4.941,
+      "peakDbfs": -3.04,
+      "rmsDbfs": -19.36
     },
     {
       "id": "help-surprise-ribbon",
       "speaker": "teacher",
-      "text": "“케이크를 놓은 다음”이니까 케이크가 먼저예요. 그다음 마린이 리본을 칠판에 붙여요.",
+      "text": "“케이크를 놓은 다음”이니까 케이크가 먼저예요. 그다음 유주가 리본을 칠판에 붙여요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "surprise-ribbon"
@@ -1077,16 +1077,16 @@
       "missionId": "surprise-ribbon",
       "mode": "story",
       "file": "assets/voice/help-surprise-ribbon.mp3",
-      "sha256": "e151d2a325f566c8287ad5f113012ab36e8141d88ea8029aa28742feae496a03",
-      "bytes": 84428,
-      "durationSeconds": 6.944,
-      "peakDbfs": -2.88,
-      "rmsDbfs": -18.48
+      "sha256": "e3411b8d7b3fdffd78189aae9df5bf8dbcff8c244afb86e9f902cf0ad142de63",
+      "bytes": 77228,
+      "durationSeconds": 6.353,
+      "peakDbfs": -2.83,
+      "rmsDbfs": -18.81
     },
     {
       "id": "feedback-surprise-ribbon-success",
-      "speaker": "marin",
-      "text": "임무 완료. 리본, 칠판에 부착. …보기 좋다.",
+      "speaker": "yuzu",
+      "text": "리본을 칠판에 붙였어요. 이제 정말 파티 같네요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "surprise-ribbon"
@@ -1094,16 +1094,16 @@
       "missionId": "surprise-ribbon",
       "mode": "story",
       "file": "assets/voice/feedback-surprise-ribbon-success.mp3",
-      "sha256": "c146ca102c8325502a6253accef05e5bd6033212bab9b8ea78fc104d67398ef6",
-      "bytes": 61100,
-      "durationSeconds": 5.011,
-      "peakDbfs": -2.9,
-      "rmsDbfs": -19.17
+      "sha256": "2410d8f0c712eaa60c7969c951263ce976e47cadd94cbc1dc9e7a560314acf5e",
+      "bytes": 56492,
+      "durationSeconds": 4.62,
+      "peakDbfs": -2.85,
+      "rmsDbfs": -19.04
     },
     {
       "id": "feedback-surprise-ribbon-actor",
-      "speaker": "marin",
-      "text": "확인. 리본은 마린 담당. …내가 붙인다.",
+      "speaker": "yuzu",
+      "text": "리본은 제가 붙일게요. 괜찮아요, 부탁을 한 번 더 천천히 봐요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "surprise-ribbon"
@@ -1111,11 +1111,11 @@
       "missionId": "surprise-ribbon",
       "mode": "story",
       "file": "assets/voice/feedback-surprise-ribbon-actor.mp3",
-      "sha256": "95067cfe0365a6bd8093f79332a68c096c1aa3aa880d30ce5011e50c5e0ef075",
-      "bytes": 66284,
-      "durationSeconds": 5.429,
-      "peakDbfs": -2.84,
-      "rmsDbfs": -19.81
+      "sha256": "11190e38bbfc41343841e1fcd0fc907928277a833a127194e88281469cb899f7",
+      "bytes": 67436,
+      "durationSeconds": 5.531,
+      "peakDbfs": -3.32,
+      "rmsDbfs": -18.78
     },
     {
       "id": "feedback-surprise-ribbon-destination",
@@ -1136,8 +1136,8 @@
     },
     {
       "id": "feedback-surprise-ribbon-bin",
-      "speaker": "kkamong",
-      "text": "리본을 버리면 파티가 심심해지잖아. 이 몸이 꺼내 줄게. 놓을 곳을 다시 봐.",
+      "speaker": "noya",
+      "text": "음… 리본이 없으면 파티가 심심하잖아. 내가 꺼낼게. 놓을 곳을 다시 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "surprise-ribbon"
@@ -1145,16 +1145,16 @@
       "missionId": "surprise-ribbon",
       "mode": "story",
       "file": "assets/voice/feedback-surprise-ribbon-bin.mp3",
-      "sha256": "8de0e15c8459fe95c05741520789260acdc5c409265630a5f3ab842cd81e9404",
-      "bytes": 83564,
-      "durationSeconds": 6.866,
-      "peakDbfs": -2.91,
-      "rmsDbfs": -19.8
+      "sha256": "13418e8c0f7bb2fd6cd0147c31e18d407cb0e53b69b385d430ba938775f5dc70",
+      "bytes": 86444,
+      "durationSeconds": 7.122,
+      "peakDbfs": -2.9,
+      "rmsDbfs": -19
     },
     {
       "id": "feedback-surprise-ribbon-order",
-      "speaker": "marin",
-      "text": "순서 확인. 먼저 케이크. 그다음 리본. …케이크부터 놓는다.",
+      "speaker": "yuzu",
+      "text": "아이고, 순서가 바뀌었어요. 먼저 케이크를 놓고, 그다음에 리본을 붙여요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "surprise-ribbon"
@@ -1162,16 +1162,16 @@
       "missionId": "surprise-ribbon",
       "mode": "story",
       "file": "assets/voice/feedback-surprise-ribbon-order.mp3",
-      "sha256": "5603497ebf63806328a7806910e1d5878cf9edf8edc0db6a5099f529874d110d",
-      "bytes": 70028,
-      "durationSeconds": 5.753,
-      "peakDbfs": -2.89,
-      "rmsDbfs": -18.52
+      "sha256": "099ae68c4c9b699973b932885c94b42f1efc2ae1a408769e3210972e28081501",
+      "bytes": 72620,
+      "durationSeconds": 5.972,
+      "peakDbfs": -3.98,
+      "rmsDbfs": -19.03
     },
     {
       "id": "mission-review-snacks",
       "speaker": "teacher",
-      "text": "이번에는 까몽이 과자를 선반 위에 놓아요.",
+      "text": "이번에는 노야가 과자를 선반 위에 놓아요.",
       "category": "mission",
       "assistanceMissionIds": [
         "review-snacks"
@@ -1179,16 +1179,16 @@
       "missionId": "review-snacks",
       "mode": "review",
       "file": "assets/voice/mission-review-snacks.mp3",
-      "sha256": "11387361188662b129c243ee51e96d81ab389484707bfb432886cc22a70d43d5",
-      "bytes": 55052,
-      "durationSeconds": 4.504,
-      "peakDbfs": -2.98,
-      "rmsDbfs": -19.75
+      "sha256": "efd337d63a40bfd2ef10d1b25a861e056d35c6142eca3e248d76ffbfa2963171",
+      "bytes": 58508,
+      "durationSeconds": 4.778,
+      "peakDbfs": -3,
+      "rmsDbfs": -19.87
     },
     {
       "id": "help-review-snacks",
       "speaker": "teacher",
-      "text": "이번에는 까몽이 옮겨요. 아까는 상자였지만, 이번에는 선반 위예요.",
+      "text": "이번에는 노야가 옮겨요. 아까는 상자였지만, 이번에는 선반 위예요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "review-snacks"
@@ -1196,16 +1196,16 @@
       "missionId": "review-snacks",
       "mode": "review",
       "file": "assets/voice/help-review-snacks.mp3",
-      "sha256": "85e7fc1978595c2aa27194c90bddf3fd4c58136b1411a54a5d97e1ea40f20a3a",
-      "bytes": 75788,
-      "durationSeconds": 6.229,
-      "peakDbfs": -3.69,
-      "rmsDbfs": -19.44
+      "sha256": "4c268252ab1b3bab15be9f5c44175820ce71a1146c178f4d4ab4d28ccbdd3c48",
+      "bytes": 72620,
+      "durationSeconds": 5.975,
+      "peakDbfs": -3.1,
+      "rmsDbfs": -18.93
     },
     {
       "id": "feedback-review-snacks-success",
-      "speaker": "kkamong",
-      "text": "훗, 과자는 선반 위에. 이 몸은 바뀐 부탁도 한 번에 읽지.",
+      "speaker": "noya",
+      "text": "후후, 과자는 선반 위에. 바뀐 부탁을 잘 읽었네. 합격.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-snacks"
@@ -1213,16 +1213,16 @@
       "missionId": "review-snacks",
       "mode": "review",
       "file": "assets/voice/feedback-review-snacks-success.mp3",
-      "sha256": "3e6478ee2c4b30f9e3272f085873d00cd3bc9f0512c7812eeb75c95ecd73eee7",
-      "bytes": 80396,
-      "durationSeconds": 6.623,
-      "peakDbfs": -2.87,
-      "rmsDbfs": -19.76
+      "sha256": "de643d8e3114ed84816e3cb1cb280f921b31446e3cc288a050d64c9d76c17682",
+      "bytes": 71756,
+      "durationSeconds": 5.891,
+      "peakDbfs": -2.94,
+      "rmsDbfs": -19.79
     },
     {
       "id": "feedback-review-snacks-actor",
-      "speaker": "kkamong",
-      "text": "이번 과자는 이 몸 담당이야. 부탁을 다시 읽어 봐.",
+      "speaker": "noya",
+      "text": "어머, 이번에는 내가 과자를 옮길 거야. 부탁을 다시 읽어 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-snacks"
@@ -1230,11 +1230,11 @@
       "missionId": "review-snacks",
       "mode": "review",
       "file": "assets/voice/feedback-review-snacks-actor.mp3",
-      "sha256": "90e4c32fa58ba9fd6088d79b249b7628f0b44e54de6006670ace45e3cbdc3c3a",
-      "bytes": 63692,
-      "durationSeconds": 5.23,
-      "peakDbfs": -2.93,
-      "rmsDbfs": -19.87
+      "sha256": "5b3bc3feee1b25ddeeb3208ba2d12cff97ad2939858e494ae52200bab31f27eb",
+      "bytes": 66284,
+      "durationSeconds": 5.432,
+      "peakDbfs": -3.41,
+      "rmsDbfs": -19.71
     },
     {
       "id": "feedback-review-snacks-destination",
@@ -1255,8 +1255,8 @@
     },
     {
       "id": "feedback-review-snacks-bin",
-      "speaker": "kkamong",
-      "text": "히익, 과자를 또 버리면 어떡해! 이 몸이 꺼낼게. 이번 부탁을 다시 읽어 봐.",
+      "speaker": "noya",
+      "text": "뭐… 과자는 버리는 게 아니지. 내가 꺼낼게. 이번 부탁을 다시 읽어 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-snacks"
@@ -1264,16 +1264,16 @@
       "missionId": "review-snacks",
       "mode": "review",
       "file": "assets/voice/feedback-review-snacks-bin.mp3",
-      "sha256": "4373b3b83661f057b4cf74ee96cf0aa01566c013389949a840261409c94b8a84",
-      "bytes": 79244,
-      "durationSeconds": 6.512,
-      "peakDbfs": -2.91,
-      "rmsDbfs": -19.1
+      "sha256": "83945c219bc889a726d89a9c4a08e608385dfebd9b92845fd9fb24c8928fed05",
+      "bytes": 84716,
+      "durationSeconds": 6.962,
+      "peakDbfs": -2.94,
+      "rmsDbfs": -19.47
     },
     {
       "id": "mission-review-paper",
       "speaker": "teacher",
-      "text": "마린은 종이를 서랍이 아니라 상자 안에 넣어요.",
+      "text": "유주는 종이를 서랍이 아니라 상자 안에 넣어요.",
       "category": "mission",
       "assistanceMissionIds": [
         "review-paper"
@@ -1281,16 +1281,16 @@
       "missionId": "review-paper",
       "mode": "review",
       "file": "assets/voice/mission-review-paper.mp3",
-      "sha256": "ca8f52c29344e46f6fe9a63c1df8c859fda911cca293eb439fd94814e3965413",
-      "bytes": 65996,
-      "durationSeconds": 5.406,
-      "peakDbfs": -2.85,
-      "rmsDbfs": -19.22
+      "sha256": "4feca952961e0961e540b230f3199900465de59440571835b1383c20f5c276b5",
+      "bytes": 63116,
+      "durationSeconds": 5.183,
+      "peakDbfs": -2.98,
+      "rmsDbfs": -19.57
     },
     {
       "id": "help-review-paper",
       "speaker": "teacher",
-      "text": "“서랍이 아니라 상자”라고 했어요. 마린이 종이를 상자 안에 넣어요.",
+      "text": "“서랍이 아니라 상자”라고 했어요. 유주가 종이를 상자 안에 넣어요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "review-paper"
@@ -1298,16 +1298,16 @@
       "missionId": "review-paper",
       "mode": "review",
       "file": "assets/voice/help-review-paper.mp3",
-      "sha256": "150c799bb4498f34b30958339c592952903a0b6177bd4f5e56ef7f1185f1973a",
-      "bytes": 79820,
-      "durationSeconds": 6.555,
-      "peakDbfs": -2.86,
-      "rmsDbfs": -19.55
+      "sha256": "3d22ab6f54ea5b962dfa4a777123fd45c9e32c3fc109d88fbe5a3e5f197b71db",
+      "bytes": 73772,
+      "durationSeconds": 6.07,
+      "peakDbfs": -2.73,
+      "rmsDbfs": -19.28
     },
     {
       "id": "feedback-review-paper-success",
-      "speaker": "marin",
-      "text": "임무 완료. 종이, 상자 안에 보관. …서랍이 아니라 상자. 확인.",
+      "speaker": "yuzu",
+      "text": "종이를 상자 안에 넣었어요. 서랍이 아니라 상자, 잘 읽었어요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-paper"
@@ -1315,16 +1315,16 @@
       "missionId": "review-paper",
       "mode": "review",
       "file": "assets/voice/feedback-review-paper-success.mp3",
-      "sha256": "23eda05ee759a6e1c933e77a420a336912f28b1505cab425b484e9b676bd9434",
-      "bytes": 98828,
-      "durationSeconds": 8.14,
-      "peakDbfs": -2.84,
-      "rmsDbfs": -18.89
+      "sha256": "1366640087b92e130f5a97107896ba04ff0c8cacd4d639cc8aaed37291a653cf",
+      "bytes": 71468,
+      "durationSeconds": 5.877,
+      "peakDbfs": -2.96,
+      "rmsDbfs": -20.11
     },
     {
       "id": "feedback-review-paper-actor",
-      "speaker": "marin",
-      "text": "확인. 이번 종이 담당은 마린. …내가 넣는다.",
+      "speaker": "yuzu",
+      "text": "이번 종이는 제가 넣을게요. 괜찮아요, 천천히 다시 읽어 봐요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-paper"
@@ -1332,11 +1332,11 @@
       "missionId": "review-paper",
       "mode": "review",
       "file": "assets/voice/feedback-review-paper-actor.mp3",
-      "sha256": "9e229e0e98b3368aac0161ced52d8c59e896dc3a9ef0000deb1e7eec7d6fcfc5",
-      "bytes": 66572,
-      "durationSeconds": 5.451,
-      "peakDbfs": -2.73,
-      "rmsDbfs": -18.79
+      "sha256": "9d38379c80f03d75a228eae2f62257ea16c41f47648d6538225644098016c4c8",
+      "bytes": 63692,
+      "durationSeconds": 5.221,
+      "peakDbfs": -3.28,
+      "rmsDbfs": -18.59
     },
     {
       "id": "feedback-review-paper-destination",
@@ -1358,7 +1358,7 @@
     {
       "id": "feedback-review-paper-bin",
       "speaker": "teacher",
-      "text": "잠깐! 종이는 버리면 안 돼. 이번에는 마린이 상자 안에 넣어야 해.",
+      "text": "잠깐! 종이는 버리면 안 돼. 이번에는 유주가 상자 안에 넣어야 해.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-paper"
@@ -1366,16 +1366,16 @@
       "missionId": "review-paper",
       "mode": "review",
       "file": "assets/voice/feedback-review-paper-bin.mp3",
-      "sha256": "bd7f8b16e6a1b40990afb60878afa99daf38f4732c6fd50a9e1923fcec8fe426",
-      "bytes": 76364,
-      "durationSeconds": 6.276,
-      "peakDbfs": -3.34,
-      "rmsDbfs": -18.64
+      "sha256": "d049a9e9bf9b90346ec5a158cb5bd3611eef18e50bc767cf76fcfece5d626b8c",
+      "bytes": 72044,
+      "durationSeconds": 5.924,
+      "peakDbfs": -2.84,
+      "rmsDbfs": -19.18
     },
     {
       "id": "mission-review-cake",
       "speaker": "teacher",
-      "text": "과자를 옮긴 뒤, 마린은 케이크를 선반 위에 놓아요.",
+      "text": "과자를 옮긴 뒤, 유주는 케이크를 선반 위에 놓아요.",
       "category": "mission",
       "assistanceMissionIds": [
         "review-cake"
@@ -1383,16 +1383,16 @@
       "missionId": "review-cake",
       "mode": "review",
       "file": "assets/voice/mission-review-cake.mp3",
-      "sha256": "a40400f41df20c05840dae5350cd010069cbe726181788e87884052b915b7e79",
-      "bytes": 61964,
-      "durationSeconds": 5.066,
-      "peakDbfs": -2.85,
-      "rmsDbfs": -19
+      "sha256": "604abbb8b2154e041c9ccc512a38e49e0f7488a0e1fc5b9e7fcc25fd71553873",
+      "bytes": 56204,
+      "durationSeconds": 4.591,
+      "peakDbfs": -2.87,
+      "rmsDbfs": -20.01
     },
     {
       "id": "help-review-cake",
       "speaker": "teacher",
-      "text": "“과자를 옮긴 뒤”예요. 까몽이 과자를 먼저 옮기고, 그다음 마린이 케이크를 선반 위에 놓아요.",
+      "text": "“과자를 옮긴 뒤”예요. 노야가 과자를 먼저 옮기고, 그다음 유주가 케이크를 선반 위에 놓아요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "review-cake"
@@ -1400,16 +1400,16 @@
       "missionId": "review-cake",
       "mode": "review",
       "file": "assets/voice/help-review-cake.mp3",
-      "sha256": "0a045d3b8a474d70769b496cb575bea4306c9487e13257c511a2c918a088f264",
-      "bytes": 93356,
-      "durationSeconds": 7.688,
-      "peakDbfs": -2.87,
-      "rmsDbfs": -18.67
+      "sha256": "77c9c56fd5e36043a8fa08b0994f272057983feabf2cf0a0d6b1735f3438ac60",
+      "bytes": 105740,
+      "durationSeconds": 8.729,
+      "peakDbfs": -2.89,
+      "rmsDbfs": -19.59
     },
     {
       "id": "feedback-review-cake-success",
-      "speaker": "marin",
-      "text": "임무 완료. 케이크, 선반 위에 도착. …마지막 정리, 끝.",
+      "speaker": "yuzu",
+      "text": "케이크를 선반 위에 놓았어요. 고생했어요, 잠깐 쉬어 가요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-cake"
@@ -1417,16 +1417,16 @@
       "missionId": "review-cake",
       "mode": "review",
       "file": "assets/voice/feedback-review-cake-success.mp3",
-      "sha256": "c8859a4afdcd1bf3a391123b3d3c721b8ddea8d063deb35206944e44ee69e796",
-      "bytes": 71756,
-      "durationSeconds": 5.897,
-      "peakDbfs": -2.9,
-      "rmsDbfs": -18.57
+      "sha256": "57154cff1d039490e3872ef3c2fc7e5fff615a67a750e00ca7197d35f39fedca",
+      "bytes": 70604,
+      "durationSeconds": 5.786,
+      "peakDbfs": -3.55,
+      "rmsDbfs": -19.04
     },
     {
       "id": "feedback-review-cake-actor",
-      "speaker": "marin",
-      "text": "확인. 이번 케이크는 마린 담당. …내가 옮긴다.",
+      "speaker": "yuzu",
+      "text": "어라, 이번 케이크는 제가 옮길게요. 부탁에 나온 이름을 다시 봐요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-cake"
@@ -1434,11 +1434,11 @@
       "missionId": "review-cake",
       "mode": "review",
       "file": "assets/voice/feedback-review-cake-actor.mp3",
-      "sha256": "6198004a1e28e2ead0f053c35ec5a0aef10b68d62948a263e790062bbcaab594",
+      "sha256": "1caa6e77765037356c7153eff244ba96ffd36fbc84ba9ae72a81a9024a585486",
       "bytes": 67148,
-      "durationSeconds": 5.513,
-      "peakDbfs": -2.9,
-      "rmsDbfs": -19.53
+      "durationSeconds": 5.518,
+      "peakDbfs": -3.38,
+      "rmsDbfs": -18.74
     },
     {
       "id": "feedback-review-cake-destination",
@@ -1459,8 +1459,8 @@
     },
     {
       "id": "feedback-review-cake-bin",
-      "speaker": "kkamong",
-      "text": "히익! 케이크는 버리면 안 돼! 이 몸이 구할게. 놓을 곳을 다시 읽어 봐.",
+      "speaker": "noya",
+      "text": "어머, 케이크 자리는 쓰레기통이 아니지. 내가 꺼낼게. 놓을 곳을 다시 읽어 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-cake"
@@ -1468,16 +1468,16 @@
       "missionId": "review-cake",
       "mode": "review",
       "file": "assets/voice/feedback-review-cake-bin.mp3",
-      "sha256": "4d1629918a984a521552992b82daea639e68f6b8bca260e2e675b06696ab7099",
-      "bytes": 74636,
-      "durationSeconds": 6.133,
-      "peakDbfs": -2.93,
-      "rmsDbfs": -19.78
+      "sha256": "3eb2bf38ab63ec5f0fe03ccb1c4dbaeb9c4e5eee7a16843be57d52ba95604216",
+      "bytes": 83276,
+      "durationSeconds": 6.845,
+      "peakDbfs": -3.8,
+      "rmsDbfs": -19.72
     },
     {
       "id": "feedback-review-cake-order",
-      "speaker": "marin",
-      "text": "순서 확인. 먼저 과자. 그다음 케이크. …과자부터 옮긴다.",
+      "speaker": "yuzu",
+      "text": "괜찮아요, 순서만 바꿔 봐요. 먼저 과자를 옮기고, 그다음에 케이크를 놓아요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-cake"
@@ -1485,11 +1485,11 @@
       "missionId": "review-cake",
       "mode": "review",
       "file": "assets/voice/feedback-review-cake-order.mp3",
-      "sha256": "baf844041795ec6483b473faeeeadf1239ca3ed4fd5e10670d69416db7a50df8",
-      "bytes": 75212,
-      "durationSeconds": 6.183,
-      "peakDbfs": -2.74,
-      "rmsDbfs": -18.73
+      "sha256": "35baf2f51f4b9d40ff4c8ee90c90251c7731c8aeb27d65fc557b7fa81ad83f42",
+      "bytes": 82412,
+      "durationSeconds": 6.782,
+      "peakDbfs": -3.63,
+      "rmsDbfs": -19.18
     }
   ]
 }

@@ -7,6 +7,28 @@ const MISSION_IDS = new Set(ALL_MISSIONS.map(mission => mission.id));
 const REVIEW_MISSION_IDS = new Set(EPISODE.review.map(mission => mission.id));
 const PHASES = new Set(['opening', 'intro', 'play', 'outro', 'ending', 'review', 'complete']);
 const AUDIO_SOURCES = new Set(['mission', 'explanation', 'feedback', 'dialogue']);
+// 2026-12-17 전 저장본의 친구 id. 마린 칸(옛 이야기 화자 이름 marine 포함)은 이제 유주, 까몽 칸은 노야다.
+export const LEGACY_ACTOR = Object.freeze({ marin: 'yuzu', marine: 'yuzu', kkamong: 'noya' });
+const currentActor = id => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_ACTOR, id) ? LEGACY_ACTOR[id] : id);
+
+/** 옛 친구 id가 든 저장본을 지금 id로 옮긴 사본. 부탁 id·이야기 판본·기록 모양은 그대로 둔다. */
+export function migrateLegacyActors(saved) {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return saved;
+  const state = clone(saved);
+  const fix = item => { if (item && typeof item === 'object' && 'actor' in item) item.actor = currentActor(item.actor); };
+  fix(state);
+  for (const list of [state.history, state.events]) if (Array.isArray(list)) list.forEach(fix);
+  if (Array.isArray(state.records)) for (const record of state.records) {
+    if (!record || typeof record !== 'object') continue;
+    for (const list of [record.responses, record.mistakes]) if (Array.isArray(list)) list.forEach(fix);
+  }
+  return state;
+}
+/** 저장된 수첩 한 줄을 지금 글로: 음성 id가 있으면 지금 대본의 글과 화자로, 없으면 옛 친구 화자만 지금 id로 바꾼다. */
+export function migrateNote(note) {
+  const line = typeof note.voiceId === 'string' ? VOICE_LINE_BY_ID[note.voiceId] : null;
+  return line ? { ...note, text: line.text, speaker: line.speaker } : { ...note, speaker: currentActor(note.speaker) };
+}
 
 /** Stateful, deterministic reading practice. No clock and no audio answer. */
 export class StoryGame {
@@ -251,8 +273,8 @@ export class StoryGame {
   }
 
   restore(saved) {
-    if (!this._validSnapshot(saved)) return false;
-    const state = clone(saved);
+    const state = migrateLegacyActors(saved);
+    if (!this._validSnapshot(state)) return false;
     this.phase = state.phase;
     this.actIndex = state.actIndex;
     this.dialogueIndex = state.dialogueIndex;

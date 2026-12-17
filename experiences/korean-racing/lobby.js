@@ -43,7 +43,7 @@ export function createLobby(api) {
     $('#start').setAttribute('aria-busy', String(!!(v.starting || v.pendingStart)));
     $('#watch').hidden = !!v.target;
     $('#choose-course').hidden = !!v.target;
-    for (const name of ['marin', 'kkamong']) $(`#driver-${name}`).setAttribute('aria-pressed', String(v.driver === name));
+    for (const name of ['yuzu', 'noya']) $(`#driver-${name}`).setAttribute('aria-pressed', String(v.driver === name));
     const status = $('#world-status');
     status.classList.toggle('warn', v.load === 'failed');
     status.hidden = v.load === 'ready';

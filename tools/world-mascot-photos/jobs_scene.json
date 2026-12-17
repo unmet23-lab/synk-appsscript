@@ -3,15 +3,14 @@
   "name": "profile",
   "prompt": "p_profile.txt",
   "refs": [
-   "ref/본체_mongle.jpg",
-   "ref/본체_kkamong.jpg",
-   "ref/본체_marin.jpg"
+   "ref/본체_noya.jpg",
+   "ref/본체_yuzu.jpg"
   ],
   "faces": [
-   "mongle",
-   "kkamong",
-   "marin",
-   "mongle-기본"
+   "noya",
+   "yuzu",
+   "noya-기쁨",
+   "yuzu-기쁨"
   ],
   "grid": [
    2,
@@ -27,58 +26,8 @@
   "prompt": "p_welcome.txt",
   "refs": [
    "ref/본체_mongle.jpg",
-   "ref/본체_kkamong.jpg",
-   "ref/본체_marin.jpg"
-  ]
- },
- {
-  "name": "cafe_counter",
-  "prompt": "p_cafe_counter.txt",
-  "refs": [
-   "ref/본체_mongle.jpg",
-   "ref/본체_kkamong.jpg",
-   "ref/본체_marin.jpg"
-  ]
- },
- {
-  "name": "cafe_window",
-  "prompt": "p_cafe_window.txt",
-  "refs": [
-   "ref/본체_mongle.jpg",
-   "ref/본체_kkamong.jpg",
-   "ref/본체_marin.jpg"
-  ]
- },
- {
-  "name": "cafe_garden",
-  "prompt": "p_cafe_garden.txt",
-  "refs": [
-   "ref/본체_mongle.jpg",
-   "ref/본체_kkamong.jpg",
-   "ref/본체_marin.jpg"
-  ]
- },
- {
-  "name": "story_greetings",
-  "prompt": "p_story_greetings.txt",
-  "refs": [
-   "ref/본체_mongle.jpg",
-   "ref/본체_kkamong.jpg",
-   "ref/본체_marin.jpg"
-  ],
-  "faces": [
-   "narrator",
-   "mongle",
-   "kkamong",
-   "marine"
-  ],
-  "grid": [
-   2,
-   2
-  ],
-  "split": [
-   "--free",
-   "--size=768"
+   "ref/본체_noya.jpg",
+   "ref/본체_yuzu.jpg"
   ]
  },
  {
@@ -86,37 +35,14 @@
   "prompt": "p_story_cafe.txt",
   "refs": [
    "ref/본체_mongle.jpg",
-   "ref/본체_kkamong.jpg",
-   "ref/본체_marin.jpg"
+   "ref/본체_noya.jpg",
+   "ref/본체_yuzu.jpg"
   ],
   "faces": [
    "narrator",
    "mongle",
-   "kkamong",
-   "marine"
-  ],
-  "grid": [
-   2,
-   2
-  ],
-  "split": [
-   "--free",
-   "--size=768"
-  ]
- },
- {
-  "name": "story_store",
-  "prompt": "p_story_store.txt",
-  "refs": [
-   "ref/본체_mongle.jpg",
-   "ref/본체_kkamong.jpg",
-   "ref/본체_marin.jpg"
-  ],
-  "faces": [
-   "narrator",
-   "mongle",
-   "kkamong",
-   "marine"
+   "noya",
+   "yuzu"
   ],
   "grid": [
    2,
@@ -132,14 +58,14 @@
   "prompt": "p_story_directions.txt",
   "refs": [
    "ref/본체_mongle.jpg",
-   "ref/본체_kkamong.jpg",
-   "ref/본체_marin.jpg"
+   "ref/본체_noya.jpg",
+   "ref/본체_yuzu.jpg"
   ],
   "faces": [
    "narrator",
    "mongle",
-   "kkamong",
-   "marine"
+   "noya",
+   "yuzu"
   ],
   "grid": [
    2,
@@ -151,18 +77,18 @@
   ]
  },
  {
-  "name": "story_transit",
-  "prompt": "p_story_transit.txt",
+  "name": "story_greetings",
+  "prompt": "p_story_greetings.txt",
   "refs": [
    "ref/본체_mongle.jpg",
-   "ref/본체_kkamong.jpg",
-   "ref/본체_marin.jpg"
+   "ref/본체_noya.jpg",
+   "ref/본체_yuzu.jpg"
   ],
   "faces": [
    "narrator",
    "mongle",
-   "kkamong",
-   "marine"
+   "noya",
+   "yuzu"
   ],
   "grid": [
    2,
@@ -178,14 +104,14 @@
   "prompt": "p_story_plans.txt",
   "refs": [
    "ref/본체_mongle.jpg",
-   "ref/본체_kkamong.jpg",
-   "ref/본체_marin.jpg"
+   "ref/본체_noya.jpg",
+   "ref/본체_yuzu.jpg"
   ],
   "faces": [
    "narrator",
    "mongle",
-   "kkamong",
-   "marine"
+   "noya",
+   "yuzu"
   ],
   "grid": [
    2,
@@ -197,21 +123,49 @@
   ]
  },
  {
-  "name": "teach_mongle",
-  "prompt": "p_teach_mongle.txt",
+  "name": "story_store",
+  "prompt": "p_story_store.txt",
   "refs": [
-   "ref/본체_mongle.jpg"
+   "ref/본체_mongle.jpg",
+   "ref/본체_noya.jpg",
+   "ref/본체_yuzu.jpg"
   ],
   "faces": [
-   "curious",
-   "smile"
+   "narrator",
+   "mongle",
+   "noya",
+   "yuzu"
   ],
   "grid": [
    2,
-   1
+   2
   ],
   "split": [
-   "--size=512"
+   "--free",
+   "--size=768"
+  ]
+ },
+ {
+  "name": "story_transit",
+  "prompt": "p_story_transit.txt",
+  "refs": [
+   "ref/본체_mongle.jpg",
+   "ref/본체_noya.jpg",
+   "ref/본체_yuzu.jpg"
+  ],
+  "faces": [
+   "narrator",
+   "mongle",
+   "noya",
+   "yuzu"
+  ],
+  "grid": [
+   2,
+   2
+  ],
+  "split": [
+   "--free",
+   "--size=768"
   ]
  }
 ]

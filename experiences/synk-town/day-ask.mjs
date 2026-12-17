@@ -15,7 +15,9 @@
 import * as generated from './town/data.gen.mjs';
 
 export const LEVEL = 'L2';
-export const TUTORS = Object.freeze({ marin: '마린', kkamong: '까몽', mongle: '몽글' });
+export const TUTORS = Object.freeze({ yuzu: '유주', noya: '노야', mongle: '몽글' });
+// 12-17 마린 · 까몽 퇴역: 그 전에 고른 기기의 기록은 같은 자리의 새 친구로 읽는다(brand-opening/tutor-choice.mjs와 같은 짝).
+const LEGACY_TUTORS = Object.freeze({ marin: 'yuzu', marine: 'yuzu', kkamong: 'noya' });
 const TUTOR_KEY = 'synk.world.tutor.v1:';
 const DRAWN_AFTER_MS = 1200;
 // Read through the namespace: a browser may hold the generated data from before W6b for the cache's ten minutes.
@@ -35,7 +37,8 @@ export function tutorOnDevice(storage = globalThis.localStorage) {
       const key = storage.key(i);
       if (!key?.startsWith(TUTOR_KEY)) continue;
       const data = JSON.parse(storage.getItem(key) || 'null');
-      if (data?.version === 1 && data.completed === true && Object.hasOwn(TUTORS, data.tutor)) found.add(data.tutor);
+      const id = typeof data?.tutor === 'string' && Object.hasOwn(LEGACY_TUTORS, data.tutor) ? LEGACY_TUTORS[data.tutor] : data?.tutor;
+      if (data?.version === 1 && data.completed === true && Object.hasOwn(TUTORS, id)) found.add(id);
     }
   } catch { return null; }
   return found.size === 1 ? [...found][0] : null;

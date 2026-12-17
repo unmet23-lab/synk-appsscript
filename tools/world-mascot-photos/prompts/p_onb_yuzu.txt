@@ -1,0 +1,17 @@
+Image to generate: a stop-motion contact sheet. Landscape 3:2 image made of exactly SIX equal square frames in a precise 3 x 2 grid (3 columns, 2 rows), separated by thin straight pure-white gutter lines about 12 pixels wide. No outer border, no labels, no numbers, no text anywhere.
+
+All six frames are the SAME locked-off camera shot of the SAME miniature set, like six consecutive frames of a stop-motion film where the animator only swaps Yuzu's eye pieces. The set, the camera position, the lighting, the props and Yuzu's body position, size, pose and shadow must be identical in all six frames. Only the eyes change.
+
+The shot (same in every frame): Yuzu (see MASCOTS) stands on a seamless peach-coloured paper photography backdrop - a soft, warm, slightly dusty peach (close to #F8C6B3) - that curves smoothly from the back down onto the floor with no visible seam, corner or horizon line, like a small tabletop photo studio. The paper has a very fine matte texture and gets a touch darker toward the bottom corners. Beside it stands a small round cream ceramic teacup with a thin curl of steam. Yuzu stands calm and cosy, its two closed knit sleeves resting together in front of its cloak, its hood tilted a tiny bit, facing the camera. Lighting: one large soft key light from the upper left like a big diffused window, gentle fill from the right, a soft real contact shadow on the paper under the toy and the props. No room, no wall texture, no window frame, no wooden floor, nothing else in the background but the peach paper. Eye-level camera, 50mm lens look, shallow depth of field.
+Framing inside each frame: Yuzu is centred slightly left, sitting or standing on the surface with its lowest point at about 88 percent of the frame height and the top of its head (or hood tip) at about 42 percent of the frame height. The upper 38 percent of each frame is calm, empty background (a speech bubble will be placed there later). Nothing is cropped.
+
+Yuzu's eyes in each frame (REFERENCE 2 is an expression chart of the real Yuzu toy in 3 x 2 cells, numbered left to right, top row first; copy the eye shapes from the named chart cell, but keep the body pose of this shot):
+1. top-left: warm default - two glowing honey-gold crescent eyes curved upward like little smiling arcs inside the dark hood (chart cell 1).
+2. top-middle: resting - the honey crescents dimmed and curved downward like softly closed eyes (chart cell 4).
+3. top-right: surprised - two clearly vertical oval glowing honey eyes, brighter than usual (chart cell 3).
+4. bottom-left: very happy - the upward crescents brighter and a little wider, with a warm honey glow spreading through the whole inside of the hood (chart cell 2).
+5. bottom-middle: calm focus - two short, straight, perfectly level glowing honey lines, steady and attentive.
+6. bottom-right: a little shy - two small oval honey eyes glancing to the left side, slightly dimmer (chart cell 6). Make every frame's eyes clearly different from frame 1 so the expression change is obvious even at small size.
+
+{{MASCOTS}}
+Only Yuzu appears in this image. REFERENCE 1 shows Yuzu's body; REFERENCE 2 shows its eyes.

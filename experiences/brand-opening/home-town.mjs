@@ -15,7 +15,7 @@ export const TOWN_PLACES=[
 // visible: 세로 화면에서 아래 카드에 가리면 안 되는 그림 높이 비율(횡단보도 끝까지). 낮은 휴대폰은 「길」을 버스 앞 찻길(alt)로 옮기고
 // 그 아래(compact)까지만 지키며, 그래도 모자랄 때만 그림을 줄인다(양옆에 띠가 생기므로 마지막 수단).
 export const TOWN_SCENES={
- landscape:{images:{day:'home/town-land-v2.webp',evening:'home/town-land-v2-evening.webp',night:'home/town-land-v2-night.webp'},width:1672,height:941,places:{
+ landscape:{images:{day:'home/town-land-v3.webp',evening:'home/town-land-v3-evening.webp',night:'home/town-land-v3-night.webp'},width:1672,height:941,places:{
   home:{pin:[64,23],area:[53,15,22,24]},
   cafe:{pin:[37.5,47.5],area:[31,44,13,26]},
   store:{pin:[54,44.5],area:[45,41,17,29]},
@@ -24,7 +24,7 @@ export const TOWN_SCENES={
   street:{pin:[74,88],area:[58,81,32,14]},
   friends:{pin:[57,57.5],area:[46,60,22,21]}
  }},
- portrait:{images:{day:'home/town-port-v1.webp',evening:'home/town-port-v1-evening.webp',night:'home/town-port-v1-night.webp'},width:941,height:1672,visible:.6,compact:.535,places:{
+ portrait:{images:{day:'home/town-port-v2.webp',evening:'home/town-port-v2-evening.webp',night:'home/town-port-v2-night.webp'},width:941,height:1672,visible:.6,compact:.535,places:{
   home:{pin:[49,15.5],area:[35,9,28,20]},
   cafe:{pin:[11.5,32.5],area:[2,28,18,13]},
   store:{pin:[37,30.5],area:[21,27,26,15]},

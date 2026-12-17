@@ -6,6 +6,7 @@
 // 지원하지 않는 언어를 조용히 영어로 간주하지 않는다.
 // hangul-stage/lang.mjs는 게임이 혼자 열려도 돌도록 같은 저장 키·언어 목록을 따로 들고 있다(시험이 둘을 대조한다).
 import STRINGS,{ME_KO,SITUATIONS_KO} from './world-strings.mjs';
+import {josa} from './kit/josa.mjs';
 
 export const LANGS=Object.freeze(['en','mn','ko']);
 // 언어 이름은 그 언어 글자로 쓴다(언어 고르기·설정).
@@ -53,9 +54,14 @@ function note(key,lang){
  missing.set(id,{key,lang});console.warn(`[WORLD lang] ${lang==='*'?'unknown key':`no ${lang} text`}: ${key}`);
 }
 export function missingStrings(){return [...missing.values()];}
+// 이름 뒤 조사는 「{name}과(와)」처럼 짝으로 적고, 채운 값의 끝 받침에 맞는 쪽만 남긴다(12-17 튜터 노야 · 유주는 받침이 없다).
+const FILL_PARTICLES={'과(와)':['과','와'],'은(는)':['은','는'],'이(가)':['이','가'],'을(를)':['을','를'],'으로(로)':['으로','로']};
 function fill(text,vars,lang){
  if(text&&typeof text==='object')text=vars?.n===1&&text.one!=null?text.one:text.other;
- return String(text??'').replace(/\{(\w+)\}/g,(_,name)=>vars&&vars[name]!=null?String(vars[name]):'');
+ return String(text??'').replace(/\{(\w+)\}(과\(와\)|은\(는\)|이\(가\)|을\(를\)|으로\(로\))?/g,(_,name,pair)=>{
+  const value=vars&&vars[name]!=null?String(vars[name]):'';
+  return pair?value+josa(value,...FILL_PARTICLES[pair]):value;
+ });
 }
 // t('home.loading') · t('tutor.with',{name}) · t(key,vars,'mn')(그 언어로 미리 보기). 영어 복수는 {one,other}와 vars.n.
 export function t(key,vars,lang=currentLang()){

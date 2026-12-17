@@ -1,0 +1,16 @@
+{
+  "sourceKey": "b4dddb25346598a17d0e8f2953f4076e",
+  "text": "후후, 그건 내가 벌써 끝냈지.",
+  "speaker": "noya",
+  "voice": "휴린",
+  "voiceId": "gnWujHp24oqX3I03lRbU",
+  "provider": "ElevenLabs",
+  "model": "eleven_v4",
+  "settings": {
+    "stability": 0.48,
+    "similarity_boost": 0.78,
+    "style": 0.35,
+    "speed": 1.06
+  },
+  "post": "tools/캐릭터음성후처리.py 정본 후처리 → 앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
+}

@@ -28,7 +28,7 @@ const MAPPING = Object.freeze({
   'review-cake': ['sequence', 2],
 });
 // The TOPIK I grammar each request uses (strata/topik-i.grammar.json): the particles after who
-// moves, what moves and where it goes (마린은, 과자를, 상자 안에), then the endings of the sentence
+// moves, what moves and where it goes (유주는, 과자를, 상자 안에), then the endings of the sentence
 // (놓은 뒤 → -(으)ㄴ 후에). Strata's particleAfter and grammarIn (strata/topik-i-forms.js) read them
 // and a test keeps the two the same. Drafts until teachers review them.
 export const GRAMMAR = Object.freeze({

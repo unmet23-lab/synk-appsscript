@@ -10,10 +10,6 @@
 @keyframes w-caret{50%{opacity:0}}
 .w-talk-w{white-space:nowrap}
 .w-talk-c{display:inline-block}
-.w-dc{position:relative}
-.w-dc.is-wait,.w-dc.is-scramble{color:transparent}
-.w-dc.is-scramble::after{content:attr(data-g);position:absolute;left:0;top:0;color:var(--w-dc,#5B86DB);opacity:.85}
-[data-tutor=marin] .w-dc,[data-character=marin] .w-dc{--w-dc:#5B86DB}
 
 /* 숫자 굴림: 숫자 글자는 투명하게 자리만 잡고, 그 위로 0~9 띠가 굴러 멈춘다 */
 .w-roll{position:relative;display:inline-block;line-height:1.15}
@@ -73,10 +69,10 @@
 
 /* 움직임 줄이기: 스스로 도는 것과 한 번 도는 것 모두 멈추고, 가렸던 글자는 바로 보인다 */
 :root[data-motion=reduced] :is(.w-caret,.w-breathe,.w-drift,.town-pin[data-state=now]),:root[data-motion=reduced] :is(.w-sheen,.w-roll>i)::before{animation:none!important}
-:root[data-motion=reduced] :is(.w-typing .w-type-c,.w-dc.is-wait,.w-dc.is-scramble,.w-roll>.w-roll-t){opacity:1;color:inherit}
-:root[data-motion=reduced] :is(.w-roll>i,.w-stamp,.w-confetti,.w-dust,.w-glow,.w-doors),:root[data-motion=reduced] .w-dc.is-scramble::after{display:none}
+:root[data-motion=reduced] :is(.w-typing .w-type-c,.w-roll>.w-roll-t){opacity:1;color:inherit}
+:root[data-motion=reduced] :is(.w-roll>i,.w-stamp,.w-confetti,.w-dust,.w-glow,.w-doors){display:none}
 @media(prefers-reduced-motion:reduce){
  :is(.w-caret,.w-breathe,.w-drift,.town-pin[data-state=now]),:is(.w-sheen,.w-roll>i)::before{animation:none!important}
- :is(.w-typing .w-type-c,.w-dc.is-wait,.w-dc.is-scramble,.w-roll>.w-roll-t){opacity:1;color:inherit}
- :is(.w-roll>i,.w-stamp,.w-confetti,.w-dust,.w-glow,.w-doors),.w-dc.is-scramble::after{display:none}
+ :is(.w-typing .w-type-c,.w-roll>.w-roll-t){opacity:1;color:inherit}
+ :is(.w-roll>i,.w-stamp,.w-confetti,.w-dust,.w-glow,.w-doors){display:none}
 }

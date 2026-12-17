@@ -1,15 +1,16 @@
 {
-  "sourceKey": "6ebbcfb6077a7225af04d225fc1e60d5",
-  "text": "내가 다 준비했지. …사실 편지는 세 번이나 다시 썼어.",
-  "speaker": "kkamong",
-  "voice": "몽군",
-  "voiceId": "tc_6731b32e075b04a9446441a0",
-  "provider": "Typecast",
-  "model": "ssfm-v30",
-  "emotion": "normal",
-  "intensity": 1,
-  "tempo": 0.92,
-  "seed": 1007,
-  "targetLufs": -17,
-  "post": "앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
+  "sourceKey": "62d1dd75c7b9174e258a3d4998d647a0",
+  "text": "후후, 내가 준비했지. …사실 편지는 세 번이나 다시 썼어.",
+  "speaker": "noya",
+  "voice": "휴린",
+  "voiceId": "gnWujHp24oqX3I03lRbU",
+  "provider": "ElevenLabs",
+  "model": "eleven_v4",
+  "settings": {
+    "stability": 0.48,
+    "similarity_boost": 0.78,
+    "style": 0.35,
+    "speed": 1.06
+  },
+  "post": "tools/캐릭터음성후처리.py 정본 후처리 → 앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
 }

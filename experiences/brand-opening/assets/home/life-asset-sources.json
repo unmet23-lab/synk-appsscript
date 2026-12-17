@@ -11,25 +11,25 @@
     "treatment": "existing approved transparent source, content-bounds crop plus downsample; no recolor or face edit"
   },
   {
-    "id": "kkamong",
-    "source": "docs\\캐릭터\\정본_4K\\까몽_본체.png",
-    "output": "experiences\\brand-opening\\assets\\home\\friend-kkamong.webp",
-    "sourceSha256": "2115c644b50d981ac693edb75cf0a78fda307e95b41c01afb41968472ab8f845",
-    "sha256": "4765ab3d3b710c97f4f2eb47f5e071465ef46eb6f8a6f74de2edf0e43cc77cb5",
+    "id": "noya",
+    "source": "experiences\\story-classroom\\assets\\noya-body.webp",
+    "output": "experiences\\brand-opening\\assets\\home\\friend-noya.webp",
+    "sourceSha256": "af6f5050145f95c1e35ecd6b03fbe7ca21cc2b90aee247545525b56088185f99",
+    "sha256": "f0297fb3bc445a432b73107b17aae3dc09f9a6ad32d074b448a54de16dcee48c",
     "width": 512,
-    "height": 486,
-    "bytes": 44608,
-    "treatment": "existing approved transparent source, content-bounds crop plus downsample; no recolor or face edit"
+    "height": 512,
+    "bytes": 34442,
+    "treatment": "GPT image sprite baked from the five-original canon, background removed, content-bounds crop plus downsample; no recolor or face edit"
   },
   {
-    "id": "marine",
-    "source": "docs\\캐릭터\\정본_4K\\마린_본체.png",
-    "output": "experiences\\brand-opening\\assets\\home\\friend-marine.webp",
-    "sourceSha256": "8beed3a55c33c39ad6a28bb7c98338853c356529ea2b68f30fd4908b65e9df13",
-    "sha256": "11315854a1b465201b0c329b8e3faf3d85bc5a9c675c59e29a8295667bb7c4df",
-    "width": 337,
+    "id": "yuzu",
+    "source": "experiences\\story-classroom\\assets\\yuzu-body.webp",
+    "output": "experiences\\brand-opening\\assets\\home\\friend-yuzu.webp",
+    "sourceSha256": "f51fbd2d357e6ba34d30b0dca922bc9c55d915870b74bee9d57e85cdddb1b1d1",
+    "sha256": "5b77359f48f93d0a6ae547dee557d1334382bb55da29783b654b9046be36cab5",
+    "width": 512,
     "height": 512,
-    "bytes": 56744,
-    "treatment": "existing approved transparent source, content-bounds crop plus downsample; no recolor or face edit"
+    "bytes": 43320,
+    "treatment": "GPT image sprite baked from the five-original canon, background removed, content-bounds crop plus downsample; no recolor or face edit"
   }
 ]

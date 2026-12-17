@@ -16,11 +16,15 @@ const tutorRow = (owner, tutor) => [`synk.world.tutor.v1:${owner}`, JSON.stringi
 
 test('내 마스코트 — 이 기기의 계정들이 고른 튜터가 하나로 같으면 그 튜터, 갈리거나 없거나 깨졌으면 모름(몽글로 그림)', async () => {
   const { tutorOnDevice, askModel } = await load('day-ask.mjs');
-  assert.equal(tutorOnDevice(storage([tutorRow('acct-1', 'marin')])), 'marin');
-  assert.equal(tutorOnDevice(storage([tutorRow('acct-1', 'kkamong'), tutorRow('acct-2', 'kkamong'), ['other', 'x']])), 'kkamong');
-  assert.equal(tutorOnDevice(storage([tutorRow('acct-1', 'marin'), tutorRow('acct-2', 'mongle')])), null);
+  assert.equal(tutorOnDevice(storage([tutorRow('acct-1', 'yuzu')])), 'yuzu');
+  assert.equal(tutorOnDevice(storage([tutorRow('acct-1', 'noya'), tutorRow('acct-2', 'noya'), ['other', 'x']])), 'noya');
+  assert.equal(tutorOnDevice(storage([tutorRow('acct-1', 'yuzu'), tutorRow('acct-2', 'mongle')])), null);
+  // 12-17 마린 · 까몽 퇴역: 옛 id로 남은 기기 기록은 같은 자리의 새 친구로 읽는다. 옛 id와 새 id가 섞여도 같은 친구면 그 친구다.
+  assert.equal(tutorOnDevice(storage([tutorRow('acct-1', 'marin')])), 'yuzu');
+  assert.equal(tutorOnDevice(storage([tutorRow('acct-1', 'kkamong'), tutorRow('acct-2', 'noya')])), 'noya');
+  assert.equal(tutorOnDevice(storage([tutorRow('acct-1', 'marin'), tutorRow('acct-2', 'kkamong')])), null);
   assert.equal(tutorOnDevice(storage([['synk.world.tutor.v1:acct-1', '{bad']])), null);
-  assert.equal(tutorOnDevice(storage([['synk.world.tutor.v1:acct-1', JSON.stringify({ version: 1, completed: false, tutor: 'marin' })]])), null);
+  assert.equal(tutorOnDevice(storage([['synk.world.tutor.v1:acct-1', JSON.stringify({ version: 1, completed: false, tutor: 'yuzu' })]])), null);
   assert.equal(tutorOnDevice({ get length() { throw new Error('blocked'); } }), null);
   assert.equal(askModel({ key: 'taste:cafe-life', kind: 'taste', family: 'cafe-life' }, { tutor: null }).tutor, 'mongle');
   assert.equal(askModel({ key: 'taste:cafe-life', kind: 'taste', family: 'cafe-life' }, { tutor: 'stranger' }).tutor, 'mongle');
@@ -28,10 +32,10 @@ test('내 마스코트 — 이 기기의 계정들이 고른 튜터가 하나로
 
 test('취향 물음 — 원고(ASK_LINES)의 L2 한 줄과 튜터의 그림, 「아니요」가 먼저, 답은 PREF_FAMILY yes·no', async () => {
   const { askModel, answerCommand } = await load('day-ask.mjs');
-  const m = askModel({ key: 'taste:workshop-life', kind: 'taste', family: 'workshop-life' }, { tutor: 'kkamong' });
+  const m = askModel({ key: 'taste:workshop-life', kind: 'taste', family: 'workshop-life' }, { tutor: 'noya' });
   assert.equal(m.line, '요즘 공방 일을 자주 하네요. 공방 일을 먼저 보여 드릴까요?');
-  assert.equal(m.name, '까몽');
-  assert.match(m.picture, /\/assets\/ask\/kkamong-taste\.webp$/);
+  assert.equal(m.name, '노야');
+  assert.match(m.picture, /\/assets\/ask\/noya-taste\.webp$/);
   assert.deepEqual(m.answers.map(([answer]) => answer), ['no', 'yes']);
   assert.deepEqual(answerCommand(m, 'yes'), ['PREF_FAMILY', { family: 'workshop-life', answer: 'yes' }]);
   assert.deepEqual(answerCommand(m, 'no'), ['PREF_FAMILY', { family: 'workshop-life', answer: 'no' }]);
@@ -44,13 +48,13 @@ test('취향 물음 — 원고(ASK_LINES)의 L2 한 줄과 튜터의 그림, 「
 test('동의 물음 — 계약 생성물의 쉬운 판 다섯 줄·단추(손으로 쓴 글 없음)와 동의판, 「아니요」가 먼저, 답은 EVAL_CONSENT', async () => {
   const { askModel, answerCommand } = await load('day-ask.mjs');
   const { EVAL_CONSENT } = await load('town/data.gen.mjs');
-  const m = askModel({ key: 'consent', kind: 'consent' }, { tutor: 'marin' });
+  const m = askModel({ key: 'consent', kind: 'consent' }, { tutor: 'yuzu' });
   assert.equal(m.line, EVAL_CONSENT.easy.ask);
   assert.deepEqual(m.lines, [EVAL_CONSENT.easy.uses, EVAL_CONSENT.easy.where, EVAL_CONSENT.easy.keep, EVAL_CONSENT.easy.choose]);
   assert.deepEqual(m.answers, [['no', EVAL_CONSENT.easy.buttons.no], ['yes', EVAL_CONSENT.easy.buttons.yes]]);
   assert.equal(m.more, EVAL_CONSENT.easy.buttons.more);
   assert.deepEqual(m.detail, EVAL_CONSENT.detail);
-  assert.match(m.picture, /\/assets\/ask\/marin-consent\.webp$/);
+  assert.match(m.picture, /\/assets\/ask\/yuzu-consent\.webp$/);
   assert.deepEqual(answerCommand(m, 'yes'), ['EVAL_CONSENT', { state: 'granted', ver: EVAL_CONSENT.ver }]);
   assert.deepEqual(answerCommand(m, 'no'), ['EVAL_CONSENT', { state: 'declined', ver: EVAL_CONSENT.ver }]);
   assert.equal(askModel({ key: 'consent', kind: 'consent' }, { consent: null }), null);
@@ -58,8 +62,8 @@ test('동의 물음 — 계약 생성물의 쉬운 판 다섯 줄·단추(손으
 
 test('W9 말 물음 — 넓히기는 view.ask의 자리 열쇠로(「나중에」가 닫기 · 답은 LANGUAGE_ANSWER), 배치는 첫 대화 한 줄과 두 답(닫기 없음 · 답은 호스트로)', async () => {
   const { askModel, answerCommand } = await load('day-ask.mjs');
-  const widen = askModel({ key: 'widen:reading:L3', kind: 'widen' }, { tutor: 'marin' });
-  assert.deepEqual([widen.name, widen.channel, widen.picture, widen.close, widen.line], ['마린', 'reading', null, '나중에', '말을 조금 더 넓혀 볼까요?']);
+  const widen = askModel({ key: 'widen:reading:L3', kind: 'widen' }, { tutor: 'yuzu' });
+  assert.deepEqual([widen.name, widen.channel, widen.picture, widen.close, widen.line], ['유주', 'reading', null, '나중에', '말을 조금 더 넓혀 볼까요?']);
   assert.deepEqual(widen.answers.map(([answer]) => answer), ['accepted', 'declined']);
   assert.deepEqual(answerCommand(widen, 'accepted'), ['LANGUAGE_ANSWER', { channel: 'reading', choice: 'accepted' }]);
   assert.deepEqual(answerCommand(widen, 'declined'), ['LANGUAGE_ANSWER', { channel: 'reading', choice: 'declined' }]);

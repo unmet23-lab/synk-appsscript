@@ -1,9 +1,9 @@
 {
   "storyVersion": "classroom-birthday-2",
-  "textVersion": "classroom-birthday-2-voice-2",
+  "textVersion": "classroom-birthday-2-voice-3",
   "sourceHashes": {
-    "story.mjs": "89e28577e35dc51bf7cfc59d9d428a86e7b151a136e84f460d2b49f4de942ad7",
-    "voice-lines.mjs": "47fd26eb6aca5e0f966b7e828c65441c24efd034d0cf4898e830d96898116ea7"
+    "story.mjs": "18677d35805d03d12ccb512cccb9e76ec662457544a310c0f4877c9d32e5ec2a",
+    "voice-lines.mjs": "7d02ebdac2b534c65158db10545a041311b6cc382bdc4f21b40cc6544aae3b78"
   },
   "lines": [
     {
@@ -28,8 +28,8 @@
     },
     {
       "id": "dialogue-opening-03",
-      "speaker": "kkamong",
-      "text": "이 몸이 금방 치울 수 있어. …그런데 발소리가 점점 가까워지는데?",
+      "speaker": "noya",
+      "text": "뭐… 이 정도는 금방 치우지. 어머, 발소리가 점점 가까워지네?",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "opening",
@@ -48,8 +48,8 @@
     },
     {
       "id": "dialogue-opening-05",
-      "speaker": "marin",
-      "text": "상황 보고. 선생님 도착. 교실 상태, 엉망. …정리를 시작한다.",
+      "speaker": "yuzu",
+      "text": "아이고, 선생님이 오셨네요. 괜찮아요, 우리 천천히 정리해요.",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "opening",
@@ -59,7 +59,7 @@
     {
       "id": "dialogue-cleanup-intro-01",
       "speaker": "teacher",
-      "text": "마린, 까몽! 수업 전에 교실부터 정리하자.",
+      "text": "유주야, 노야야! 수업 전에 교실부터 정리하자.",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "intro",
@@ -90,8 +90,8 @@
     },
     {
       "id": "dialogue-cleanup-outro-01",
-      "speaker": "kkamong",
-      "text": "봤지? 이 몸이 치우니까 금방이잖아. …종이도 하나도 안 구겼어.",
+      "speaker": "noya",
+      "text": "후후, 금방 깨끗해졌네. …종이는 하나도 안 구겼어.",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "outro",
@@ -100,8 +100,8 @@
     },
     {
       "id": "dialogue-cleanup-outro-02",
-      "speaker": "marin",
-      "text": "정리 완료. 종이 보관. …종이에서 하트 모양 발견.",
+      "speaker": "yuzu",
+      "text": "자, 모두 고생했어요. 어라, 종이에 하트 모양이 있네요.",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "outro",
@@ -130,8 +130,8 @@
     },
     {
       "id": "dialogue-clue-intro-02",
-      "speaker": "marin",
-      "text": "꽃 확인. 세 송이. 상태 양호. …예쁘다.",
+      "speaker": "yuzu",
+      "text": "꽃이 세 송이나 있네요. 천천히 보니까, 더 예뻐요.",
       "category": "dialogue",
       "assistanceMissionIds": [
         "clue-flowers"
@@ -172,8 +172,8 @@
     },
     {
       "id": "dialogue-clue-outro-03",
-      "speaker": "kkamong",
-      "text": "내가 다 준비했지. …사실 편지는 세 번이나 다시 썼어.",
+      "speaker": "noya",
+      "text": "후후, 내가 준비했지. …사실 편지는 세 번이나 다시 썼어.",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "outro",
@@ -202,8 +202,8 @@
     },
     {
       "id": "dialogue-surprise-intro-03",
-      "speaker": "kkamong",
-      "text": "케이크는 내가 숨겨 뒀지. …한 입만 먹으려다가, 아니, 잘 지켰어.",
+      "speaker": "noya",
+      "text": "케이크는 내가 숨겨 뒀지. 크림이 꽤 매력적이네. …먹지는 않았어.",
       "category": "dialogue",
       "assistanceMissionIds": [
         "surprise-cake"
@@ -214,8 +214,8 @@
     },
     {
       "id": "dialogue-surprise-outro-01",
-      "speaker": "marin",
-      "text": "파티 준비 완료. 전원 확인. …선생님, 생일 축하합니다.",
+      "speaker": "yuzu",
+      "text": "자, 파티 준비가 다 됐어요. 선생님, 생일 축하해요.",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "outro",
@@ -244,8 +244,8 @@
     },
     {
       "id": "dialogue-ending-02",
-      "speaker": "kkamong",
-      "text": "훗, 이 몸의 작전이니까. …그래도 네가 도와줘서 다행이야.",
+      "speaker": "noya",
+      "text": "후후, 내 작전이었지. …네가 도와줘서 더 멋졌네. 합격.",
       "category": "dialogue",
       "assistanceMissionIds": [],
       "phase": "ending",
@@ -308,23 +308,23 @@
       "assistanceMissionIds": []
     },
     {
-      "id": "feedback-already-marin",
-      "speaker": "marin",
-      "text": "확인. 그 임무는 이미 완료.",
+      "id": "feedback-already-yuzu",
+      "speaker": "yuzu",
+      "text": "그건 제가 벌써 끝냈어요. 자, 다음 부탁을 봐요.",
       "category": "feedback",
       "assistanceMissionIds": []
     },
     {
-      "id": "feedback-already-kkamong",
-      "speaker": "kkamong",
-      "text": "그건 이 몸이 벌써 끝냈지.",
+      "id": "feedback-already-noya",
+      "speaker": "noya",
+      "text": "후후, 그건 내가 벌써 끝냈지.",
       "category": "feedback",
       "assistanceMissionIds": []
     },
     {
       "id": "mission-cleanup-snacks",
       "speaker": "teacher",
-      "text": "마린은 과자를 상자 안에 넣어 줘.",
+      "text": "유주는 과자를 상자 안에 넣어 줘.",
       "category": "mission",
       "assistanceMissionIds": [
         "cleanup-snacks"
@@ -335,7 +335,7 @@
     {
       "id": "help-cleanup-snacks",
       "speaker": "teacher",
-      "text": "누가 옮겨요? 마린이에요. 과자를 어디에 넣어요? 상자 안이에요.",
+      "text": "누가 옮겨요? 유주예요. 과자를 어디에 넣어요? 상자 안이에요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "cleanup-snacks"
@@ -345,8 +345,8 @@
     },
     {
       "id": "feedback-cleanup-snacks-success",
-      "speaker": "marin",
-      "text": "임무 완료. 과자, 상자 안에 보관. …흘린 과자 없음.",
+      "speaker": "yuzu",
+      "text": "자, 과자를 상자 안에 넣었어요. 하나도 안 흘렸어요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "cleanup-snacks"
@@ -356,8 +356,8 @@
     },
     {
       "id": "feedback-cleanup-snacks-actor",
-      "speaker": "marin",
-      "text": "확인. 부탁에는 마린이라고 적혀 있다. …과자는 마린 담당.",
+      "speaker": "yuzu",
+      "text": "어라, 과자는 제가 넣을게요. 부탁에 유주라고 쓰여 있어요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "cleanup-snacks"
@@ -378,8 +378,8 @@
     },
     {
       "id": "feedback-cleanup-snacks-bin",
-      "speaker": "kkamong",
-      "text": "히익, 과자를 버리면 어떡해! 이 몸이 얼른 꺼낼게. 부탁을 다시 읽어 봐.",
+      "speaker": "noya",
+      "text": "어머, 과자를 버리면 어떡해. 내가 꺼낼게. 부탁을 다시 읽어 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "cleanup-snacks"
@@ -390,7 +390,7 @@
     {
       "id": "mission-cleanup-paper",
       "speaker": "teacher",
-      "text": "까몽은 종이를 버리지 말고 서랍 안에 넣어 줘.",
+      "text": "노야는 종이를 버리지 말고 서랍 안에 넣어 줘.",
       "category": "mission",
       "assistanceMissionIds": [
         "cleanup-paper"
@@ -401,7 +401,7 @@
     {
       "id": "help-cleanup-paper",
       "speaker": "teacher",
-      "text": "“버리지 말고”는 쓰레기통에 넣지 말라는 말이에요. 까몽이 종이를 서랍 안에 넣어요.",
+      "text": "“버리지 말고”는 쓰레기통에 넣지 말라는 말이에요. 노야가 종이를 서랍 안에 넣어요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "cleanup-paper"
@@ -411,8 +411,8 @@
     },
     {
       "id": "feedback-cleanup-paper-success",
-      "speaker": "kkamong",
-      "text": "훗, 이 몸이 넣으니까 딱 맞지. 종이는 서랍 안에 쏙.",
+      "speaker": "noya",
+      "text": "음… 종이가 서랍 안에 쏙 들어갔네. 합격.",
       "category": "feedback",
       "assistanceMissionIds": [
         "cleanup-paper"
@@ -422,8 +422,8 @@
     },
     {
       "id": "feedback-cleanup-paper-actor",
-      "speaker": "kkamong",
-      "text": "어이, 그 종이는 이 몸 담당이야. 부탁을 다시 봐.",
+      "speaker": "noya",
+      "text": "어머, 그 종이는 내가 옮길 거야. 부탁을 다시 읽어 볼래?",
       "category": "feedback",
       "assistanceMissionIds": [
         "cleanup-paper"
@@ -445,7 +445,7 @@
     {
       "id": "feedback-cleanup-paper-bin",
       "speaker": "teacher",
-      "text": "잠깐! 그 종이는 버리면 안 돼. 까몽이 서랍 안에 넣어야 해.",
+      "text": "잠깐! 그 종이는 버리면 안 돼. 노야가 서랍 안에 넣어야 해.",
       "category": "feedback",
       "assistanceMissionIds": [
         "cleanup-paper"
@@ -456,7 +456,7 @@
     {
       "id": "mission-clue-flowers",
       "speaker": "teacher",
-      "text": "마린은 꽃을 책상 위에 놓아 줘.",
+      "text": "유주는 꽃을 책상 위에 놓아 줘.",
       "category": "mission",
       "assistanceMissionIds": [
         "clue-flowers"
@@ -467,7 +467,7 @@
     {
       "id": "help-clue-flowers",
       "speaker": "teacher",
-      "text": "꽃은 마린이 옮겨요. 놓을 곳은 “책상 위”예요.",
+      "text": "꽃은 유주가 옮겨요. 놓을 곳은 “책상 위”예요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "clue-flowers"
@@ -477,8 +477,8 @@
     },
     {
       "id": "feedback-clue-flowers-success",
-      "speaker": "marin",
-      "text": "임무 완료. 꽃, 책상 위에 도착. …교실이 밝아졌다.",
+      "speaker": "yuzu",
+      "text": "꽃을 책상 위에 놓았어요. 후우, 교실이 참 환해졌네요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "clue-flowers"
@@ -488,8 +488,8 @@
     },
     {
       "id": "feedback-clue-flowers-actor",
-      "speaker": "marin",
-      "text": "확인. 꽃 운반은 마린 담당. …꽃은 내가 옮긴다.",
+      "speaker": "yuzu",
+      "text": "괜찮아요, 꽃은 제가 옮길게요. 부탁을 천천히 다시 읽어 봐요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "clue-flowers"
@@ -510,8 +510,8 @@
     },
     {
       "id": "feedback-clue-flowers-bin",
-      "speaker": "kkamong",
-      "text": "히익, 꽃을 버리면 안 되지! 이 몸이 구해 줄게. 놓을 곳을 다시 읽어 봐.",
+      "speaker": "noya",
+      "text": "어머, 이렇게 예쁜 꽃을 버리면 아깝잖아. 내가 꺼낼게. 놓을 곳을 다시 읽어 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "clue-flowers"
@@ -522,7 +522,7 @@
     {
       "id": "mission-clue-letter",
       "speaker": "teacher",
-      "text": "꽃을 놓은 뒤, 까몽은 편지를 칠판에 붙여 줘.",
+      "text": "꽃을 놓은 뒤, 노야는 편지를 칠판에 붙여 줘.",
       "category": "mission",
       "assistanceMissionIds": [
         "clue-letter"
@@ -533,7 +533,7 @@
     {
       "id": "help-clue-letter",
       "speaker": "teacher",
-      "text": "“꽃을 놓은 뒤”라고 했어요. 꽃이 먼저, 편지는 그다음이에요. 편지는 까몽이 칠판에 붙여요.",
+      "text": "“꽃을 놓은 뒤”라고 했어요. 꽃이 먼저, 편지는 그다음이에요. 편지는 노야가 칠판에 붙여요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "clue-letter"
@@ -543,8 +543,8 @@
     },
     {
       "id": "feedback-clue-letter-success",
-      "speaker": "kkamong",
-      "text": "훗, 이 몸이 붙인 편지, 반듯하지? …손이 조금 떨렸지만.",
+      "speaker": "noya",
+      "text": "후후, 편지가 반듯하게 붙었네. …꼬리 끝이 조금 떨렸지만.",
       "category": "feedback",
       "assistanceMissionIds": [
         "clue-letter"
@@ -554,8 +554,8 @@
     },
     {
       "id": "feedback-clue-letter-actor",
-      "speaker": "kkamong",
-      "text": "그 편지는 이 몸이 붙여야 해. 부탁을 다시 읽어 봐.",
+      "speaker": "noya",
+      "text": "음… 그 편지는 내가 붙일게. 부탁을 다시 읽어 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "clue-letter"
@@ -576,8 +576,8 @@
     },
     {
       "id": "feedback-clue-letter-bin",
-      "speaker": "kkamong",
-      "text": "그 편지는 이 몸이… 아니, 누가 정성껏 쓴 편지야. 버리면 안 돼.",
+      "speaker": "noya",
+      "text": "그 편지는 내가… 아니, 누가 정성껏 쓴 편지야. 버리면 안 돼.",
       "category": "feedback",
       "assistanceMissionIds": [
         "clue-letter"
@@ -587,8 +587,8 @@
     },
     {
       "id": "feedback-clue-letter-order",
-      "speaker": "marin",
-      "text": "순서 확인. 먼저 꽃. 그다음 편지. …꽃부터 놓는다.",
+      "speaker": "yuzu",
+      "text": "자, 천천히 해요. 먼저 꽃을 놓고, 그다음에 편지를 붙여요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "clue-letter"
@@ -599,7 +599,7 @@
     {
       "id": "mission-surprise-cake",
       "speaker": "teacher",
-      "text": "까몽은 케이크를 책상 위에 놓아 줘.",
+      "text": "노야는 케이크를 책상 위에 놓아 줘.",
       "category": "mission",
       "assistanceMissionIds": [
         "surprise-cake"
@@ -610,7 +610,7 @@
     {
       "id": "help-surprise-cake",
       "speaker": "teacher",
-      "text": "이번에는 까몽이 옮겨요. 케이크는 책상 위에 놓아요.",
+      "text": "이번에는 노야가 옮겨요. 케이크는 책상 위에 놓아요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "surprise-cake"
@@ -620,8 +620,8 @@
     },
     {
       "id": "feedback-surprise-cake-success",
-      "speaker": "kkamong",
-      "text": "훗, 이 몸이 지킨 케이크, 무사히 도착. …한 입도 안 먹었어. 진짜야.",
+      "speaker": "noya",
+      "text": "후후, 케이크가 책상 위에 무사히 왔네. …한 입도 안 먹었어.",
       "category": "feedback",
       "assistanceMissionIds": [
         "surprise-cake"
@@ -631,8 +631,8 @@
     },
     {
       "id": "feedback-surprise-cake-actor",
-      "speaker": "kkamong",
-      "text": "그 케이크는 이 몸이 지켜 온 거야. 옮기는 것도 이 몸 몫이지.",
+      "speaker": "noya",
+      "text": "음… 그 케이크는 지금까지 내가 지켰어. 옮기는 것도 내가 할게.",
       "category": "feedback",
       "assistanceMissionIds": [
         "surprise-cake"
@@ -653,8 +653,8 @@
     },
     {
       "id": "feedback-surprise-cake-bin",
-      "speaker": "kkamong",
-      "text": "히익! 케이크를 버리다니! 이 몸이 끝까지 지켰는데… 놓을 곳을 다시 읽어 봐.",
+      "speaker": "noya",
+      "text": "어머, 케이크를 버리다니. 내가 끝까지 지켰는데… 놓을 곳을 다시 읽어 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "surprise-cake"
@@ -665,7 +665,7 @@
     {
       "id": "mission-surprise-ribbon",
       "speaker": "teacher",
-      "text": "케이크를 놓은 다음, 마린은 리본을 칠판에 붙여 줘.",
+      "text": "케이크를 놓은 다음, 유주는 리본을 칠판에 붙여 줘.",
       "category": "mission",
       "assistanceMissionIds": [
         "surprise-ribbon"
@@ -676,7 +676,7 @@
     {
       "id": "help-surprise-ribbon",
       "speaker": "teacher",
-      "text": "“케이크를 놓은 다음”이니까 케이크가 먼저예요. 그다음 마린이 리본을 칠판에 붙여요.",
+      "text": "“케이크를 놓은 다음”이니까 케이크가 먼저예요. 그다음 유주가 리본을 칠판에 붙여요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "surprise-ribbon"
@@ -686,8 +686,8 @@
     },
     {
       "id": "feedback-surprise-ribbon-success",
-      "speaker": "marin",
-      "text": "임무 완료. 리본, 칠판에 부착. …보기 좋다.",
+      "speaker": "yuzu",
+      "text": "리본을 칠판에 붙였어요. 이제 정말 파티 같네요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "surprise-ribbon"
@@ -697,8 +697,8 @@
     },
     {
       "id": "feedback-surprise-ribbon-actor",
-      "speaker": "marin",
-      "text": "확인. 리본은 마린 담당. …내가 붙인다.",
+      "speaker": "yuzu",
+      "text": "리본은 제가 붙일게요. 괜찮아요, 부탁을 한 번 더 천천히 봐요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "surprise-ribbon"
@@ -719,8 +719,8 @@
     },
     {
       "id": "feedback-surprise-ribbon-bin",
-      "speaker": "kkamong",
-      "text": "리본을 버리면 파티가 심심해지잖아. 이 몸이 꺼내 줄게. 놓을 곳을 다시 봐.",
+      "speaker": "noya",
+      "text": "음… 리본이 없으면 파티가 심심하잖아. 내가 꺼낼게. 놓을 곳을 다시 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "surprise-ribbon"
@@ -730,8 +730,8 @@
     },
     {
       "id": "feedback-surprise-ribbon-order",
-      "speaker": "marin",
-      "text": "순서 확인. 먼저 케이크. 그다음 리본. …케이크부터 놓는다.",
+      "speaker": "yuzu",
+      "text": "아이고, 순서가 바뀌었어요. 먼저 케이크를 놓고, 그다음에 리본을 붙여요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "surprise-ribbon"
@@ -742,7 +742,7 @@
     {
       "id": "mission-review-snacks",
       "speaker": "teacher",
-      "text": "이번에는 까몽이 과자를 선반 위에 놓아요.",
+      "text": "이번에는 노야가 과자를 선반 위에 놓아요.",
       "category": "mission",
       "assistanceMissionIds": [
         "review-snacks"
@@ -753,7 +753,7 @@
     {
       "id": "help-review-snacks",
       "speaker": "teacher",
-      "text": "이번에는 까몽이 옮겨요. 아까는 상자였지만, 이번에는 선반 위예요.",
+      "text": "이번에는 노야가 옮겨요. 아까는 상자였지만, 이번에는 선반 위예요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "review-snacks"
@@ -763,8 +763,8 @@
     },
     {
       "id": "feedback-review-snacks-success",
-      "speaker": "kkamong",
-      "text": "훗, 과자는 선반 위에. 이 몸은 바뀐 부탁도 한 번에 읽지.",
+      "speaker": "noya",
+      "text": "후후, 과자는 선반 위에. 바뀐 부탁을 잘 읽었네. 합격.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-snacks"
@@ -774,8 +774,8 @@
     },
     {
       "id": "feedback-review-snacks-actor",
-      "speaker": "kkamong",
-      "text": "이번 과자는 이 몸 담당이야. 부탁을 다시 읽어 봐.",
+      "speaker": "noya",
+      "text": "어머, 이번에는 내가 과자를 옮길 거야. 부탁을 다시 읽어 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-snacks"
@@ -796,8 +796,8 @@
     },
     {
       "id": "feedback-review-snacks-bin",
-      "speaker": "kkamong",
-      "text": "히익, 과자를 또 버리면 어떡해! 이 몸이 꺼낼게. 이번 부탁을 다시 읽어 봐.",
+      "speaker": "noya",
+      "text": "뭐… 과자는 버리는 게 아니지. 내가 꺼낼게. 이번 부탁을 다시 읽어 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-snacks"
@@ -808,7 +808,7 @@
     {
       "id": "mission-review-paper",
       "speaker": "teacher",
-      "text": "마린은 종이를 서랍이 아니라 상자 안에 넣어요.",
+      "text": "유주는 종이를 서랍이 아니라 상자 안에 넣어요.",
       "category": "mission",
       "assistanceMissionIds": [
         "review-paper"
@@ -819,7 +819,7 @@
     {
       "id": "help-review-paper",
       "speaker": "teacher",
-      "text": "“서랍이 아니라 상자”라고 했어요. 마린이 종이를 상자 안에 넣어요.",
+      "text": "“서랍이 아니라 상자”라고 했어요. 유주가 종이를 상자 안에 넣어요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "review-paper"
@@ -829,8 +829,8 @@
     },
     {
       "id": "feedback-review-paper-success",
-      "speaker": "marin",
-      "text": "임무 완료. 종이, 상자 안에 보관. …서랍이 아니라 상자. 확인.",
+      "speaker": "yuzu",
+      "text": "종이를 상자 안에 넣었어요. 서랍이 아니라 상자, 잘 읽었어요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-paper"
@@ -840,8 +840,8 @@
     },
     {
       "id": "feedback-review-paper-actor",
-      "speaker": "marin",
-      "text": "확인. 이번 종이 담당은 마린. …내가 넣는다.",
+      "speaker": "yuzu",
+      "text": "이번 종이는 제가 넣을게요. 괜찮아요, 천천히 다시 읽어 봐요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-paper"
@@ -863,7 +863,7 @@
     {
       "id": "feedback-review-paper-bin",
       "speaker": "teacher",
-      "text": "잠깐! 종이는 버리면 안 돼. 이번에는 마린이 상자 안에 넣어야 해.",
+      "text": "잠깐! 종이는 버리면 안 돼. 이번에는 유주가 상자 안에 넣어야 해.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-paper"
@@ -874,7 +874,7 @@
     {
       "id": "mission-review-cake",
       "speaker": "teacher",
-      "text": "과자를 옮긴 뒤, 마린은 케이크를 선반 위에 놓아요.",
+      "text": "과자를 옮긴 뒤, 유주는 케이크를 선반 위에 놓아요.",
       "category": "mission",
       "assistanceMissionIds": [
         "review-cake"
@@ -885,7 +885,7 @@
     {
       "id": "help-review-cake",
       "speaker": "teacher",
-      "text": "“과자를 옮긴 뒤”예요. 까몽이 과자를 먼저 옮기고, 그다음 마린이 케이크를 선반 위에 놓아요.",
+      "text": "“과자를 옮긴 뒤”예요. 노야가 과자를 먼저 옮기고, 그다음 유주가 케이크를 선반 위에 놓아요.",
       "category": "explanation",
       "assistanceMissionIds": [
         "review-cake"
@@ -895,8 +895,8 @@
     },
     {
       "id": "feedback-review-cake-success",
-      "speaker": "marin",
-      "text": "임무 완료. 케이크, 선반 위에 도착. …마지막 정리, 끝.",
+      "speaker": "yuzu",
+      "text": "케이크를 선반 위에 놓았어요. 고생했어요, 잠깐 쉬어 가요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-cake"
@@ -906,8 +906,8 @@
     },
     {
       "id": "feedback-review-cake-actor",
-      "speaker": "marin",
-      "text": "확인. 이번 케이크는 마린 담당. …내가 옮긴다.",
+      "speaker": "yuzu",
+      "text": "어라, 이번 케이크는 제가 옮길게요. 부탁에 나온 이름을 다시 봐요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-cake"
@@ -928,8 +928,8 @@
     },
     {
       "id": "feedback-review-cake-bin",
-      "speaker": "kkamong",
-      "text": "히익! 케이크는 버리면 안 돼! 이 몸이 구할게. 놓을 곳을 다시 읽어 봐.",
+      "speaker": "noya",
+      "text": "어머, 케이크 자리는 쓰레기통이 아니지. 내가 꺼낼게. 놓을 곳을 다시 읽어 봐.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-cake"
@@ -939,8 +939,8 @@
     },
     {
       "id": "feedback-review-cake-order",
-      "speaker": "marin",
-      "text": "순서 확인. 먼저 과자. 그다음 케이크. …과자부터 옮긴다.",
+      "speaker": "yuzu",
+      "text": "괜찮아요, 순서만 바꿔 봐요. 먼저 과자를 옮기고, 그다음에 케이크를 놓아요.",
       "category": "feedback",
       "assistanceMissionIds": [
         "review-cake"

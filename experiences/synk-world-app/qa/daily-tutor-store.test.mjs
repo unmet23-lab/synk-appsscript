@@ -41,14 +41,14 @@ test('daily tutor memories, original answers, spacing and a cafe repair survive 
   const cafe=chooseCafe(advanceCafe(resumeCafe(progress.lessonState(cafeLesson.id))),wrong);
   progress.recordAnswer({lessonId:cafeLesson.id,questionId:q.id,choiceId:wrong,correct:false,stage:{phase:'questions',sceneIndex:0,questionIndex:0,cafe,helped:false}});
   const before=progress.exportSnapshot();
-  progress.recordGuidedPractice({questionId:lesson.questions[2].id,tutorId:'kkamong'});
-  progress.recordGuidedPractice({questionId:q.id,tutorId:'kkamong'});
+  progress.recordGuidedPractice({questionId:lesson.questions[2].id,tutorId:'noya'});
+  progress.recordGuidedPractice({questionId:q.id,tutorId:'noya'});
   progress.markDayComplete();
   const desired=progress.exportSnapshot(),daily=desired.daily.days[DAY];
   assert.equal(daily.items[lesson.questions[0].id].outcome,'independent');
   assert.equal(daily.items[lesson.questions[1].id].outcome,'assisted');
   assert.equal(daily.items[lesson.questions[2].id].outcome,'retry');
-  assert.equal(daily.items[q.id].tutorId,'kkamong');
+  assert.equal(daily.items[q.id].tutorId,'noya');
   assert.ok(daily.items[q.id].guidedAt>=AT);assert.ok(daily.closedAt>=daily.items[q.id].guidedAt);
   assert.deepEqual(desired.lessons,before.lessons,'daily completion does not end the in-progress lesson or cafe visit');
   assert.deepEqual(desired.reviews,before.reviews,'guided success does not postpone due transfer reviews');
@@ -69,7 +69,7 @@ test('daily tutor records remain separate for A, B and guest, and an ended accou
  try{
   const actorA=await fixture.actor(),actorB=await fixture.actor();
   a=await portFor(actorA,{cache,guard:()=>{if(!valid)throw Object.assign(Error('owner changed'),{code:'ACCOUNT_CHANGED'});}});
-  const pa=progressFor(a),q=LESSONS[0].questions[0];pa.startLesson(LESSONS[0]);answer(pa,LESSONS[0],q,{correct:false});pa.recordGuidedPractice({questionId:q.id,tutorId:'marin'});pa.markDayComplete();await pa.flush();const savedA=pa.exportSnapshot();
+  const pa=progressFor(a),q=LESSONS[0].questions[0];pa.startLesson(LESSONS[0]);answer(pa,LESSONS[0],q,{correct:false});pa.recordGuidedPractice({questionId:q.id,tutorId:'yuzu'});pa.markDayComplete();await pa.flush();const savedA=pa.exportSnapshot();
   valid=false;
   assert.throws(()=>pa.recordGuidedPractice({questionId:q.id,tutorId:'mongle'}),{code:'ACCOUNT_CHANGED'});
   assert.throws(()=>pa.markDayComplete(),{code:'ACCOUNT_CHANGED'});
@@ -81,7 +81,7 @@ test('daily tutor records remain separate for A, B and guest, and an ended accou
   guest.startLesson(LESSONS[1]);answer(guest,LESSONS[1],LESSONS[1].questions[0],{correct:false});guest.recordGuidedPractice({questionId:LESSONS[1].questions[0].id,tutorId:'mongle'});guest.markDayComplete();
   const guestSaved=guest.exportSnapshot();assert.equal(guestSaved.owner,'guest');
   assert.equal(guestSaved.daily.days[DAY].items[q.id],undefined);
-  pb.startLesson(LESSONS[2]);answer(pb,LESSONS[2],LESSONS[2].questions[0],{correct:false});pb.recordGuidedPractice({questionId:LESSONS[2].questions[0].id,tutorId:'kkamong'});await pb.flush();
+  pb.startLesson(LESSONS[2]);answer(pb,LESSONS[2],LESSONS[2].questions[0],{correct:false});pb.recordGuidedPractice({questionId:LESSONS[2].questions[0].id,tutorId:'noya'});await pb.flush();
   assert.equal(pb.exportSnapshot().daily.days[DAY].items[q.id],undefined);
   freshA=await portFor(actorA,{cache});const restored=progressFor(freshA);
   assert.deepEqual(restored.exportSnapshot(),savedA);
@@ -125,7 +125,7 @@ test('a full local account queue cannot claim daily memory saved; explicit retry
   const actor=await fixture.actor();port=await portFor(actor,{cache});const progress=progressFor(port),lesson=LESSONS[0],q=lesson.questions[0];
   progress.startLesson(lesson);answer(progress,lesson,q,{correct:false});await progress.flush();
   const remoteBefore=await cloudRecord(actor);full=true;
-  progress.recordGuidedPractice({questionId:q.id,tutorId:'marin'});progress.markDayComplete();
+  progress.recordGuidedPractice({questionId:q.id,tutorId:'yuzu'});progress.markDayComplete();
   const draft=progress.exportSnapshot();assert.equal(progress.status().saved,false);assert.equal(progress.status().phase,'unsaved');
   assert.ok(draft.daily.days[DAY].items[q.id].guidedAt>=AT);assert.ok(draft.daily.days[DAY].closedAt>=draft.daily.days[DAY].items[q.id].guidedAt);
   assert.deepEqual(await cloudRecord(actor),remoteBefore,'the server still has its previous confirmed record');

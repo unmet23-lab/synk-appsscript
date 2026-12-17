@@ -2,6 +2,8 @@
 
 > **기록 범위 · 2026-10-17:** 이 문서는 10-10~12 마루·오프닝·튜터·3D 방의 제작과 검증 이력이다. 현재 WORLD 홈의 입구·메뉴·첫 화면은 10-14 이후 [WORLD 시그널](../../docs/디자인/월드_시그널/README.md)이 우선한다. 아래 ‘현재·최신’은 각 절의 당시 판을 가리키며, 옛 로비 영상·마루 배치를 현행 홈으로 다시 설치하는 지시가 아니다. 승인 캐릭터 자산과 계정·진도·튜터 연결 계약, 당시 검증 근거는 보존한다.
 
+> **2026-12-17 친구 교체:** 12-15에 마린과 까몽이 퇴역해 튜터는 노야와 유주, 몽글은 길동무가 됐다. 마린 자리에는 유주, 까몽 자리에는 노야가 들어갔고 옛 선택(`marin`, `kkamong`)은 [`tutor-choice.mjs`](tutor-choice.mjs)의 `normalizeTutorId`가 유주와 노야로 바꿔 읽는다. 아래 옛 이름은 그때의 기록이다.
+
 ## 2026-10-12 · 사용자 승인 반영
 
 회사 로고와 한강·세 친구 타이틀은 **게임 시작 전**에만 보여 준다. 시작 뒤 계정과 튜터 기록을 복원하고, 선택이 없는 사람은 바로 친구 선택 창으로, 이미 고른 사람은 선택한 친구가 가운데 있는 실시간 3D 방으로 들어간다. 타이틀 영상과 포스터를 홈에 다시 올리지 않는다. 첫 선택 취소는 타이틀로 돌아가며 설정의 명시적 다시 보기는 유지한다.
@@ -60,7 +62,7 @@
 
 - [현재 로컬 선택 화면](http://127.0.0.1:4314/mobile.html?opening=off&tutor=choose) · [처음 시작부터](http://127.0.0.1:4314/mobile.html?opening=replay)
 - [검수·세로/가로/PC 화면](qa/tutor-onboarding-20261010/README.md): 브라우저 62개, 선택/문서 계약 9개 통과. 실제 휴대폰·공개 배포·운영 로그인 왕복은 별도다.
-- `tutor-onboarding.mjs`·`tutor-onboarding.css`는 화면, `tutor-choice.mjs`는 선택의 저장 경계, `tutor-profiles.mjs`는 승인 카드의 파생본이다. 자산·소개 카드를 갱신하면 `node experiences/brand-opening/prepare-tutors.cjs`로 파생본을 다시 만든다. [자산 출처](assets/tutors/sources.json).
+- `tutor-onboarding.mjs`·`tutor-onboarding.css`는 화면, `tutor-choice.mjs`는 선택의 저장 경계, `tutor-profiles.mjs`는 승인 카드의 파생본이다. 12-17부터 소개 카드와 표정 목록은 `tutor-profiles.mjs`를 직접 고치고, 그림은 [`tools/world-mascot-photos`](../../tools/world-mascot-photos/README.md)로 굽는다(옛 `prepare-tutors.cjs`는 지웠다). [자산 출처](assets/tutors/sources.json).
 
 ## 게임 안에서 함께하는 튜터
 

@@ -107,7 +107,7 @@ test('landscape screens keep the whole picture: wide ones pin it right and fill 
 test('the image follows the chosen layout and the device clock, and the gaps take the picture edge colours',async t=>{
  const page=await townPage(t,{width:1280,height:800,layout:'portrait',query:'?townTime=night'});
  const state=await page.evaluate(()=>({src:document.querySelector('.town-photo').getAttribute('src'),time:document.documentElement.dataset.townTime,metrics:window.town.metrics()}));
- assert.match(state.src,/town-port-v1-night\.webp$/,'a portrait layout on a wide window still uses the portrait picture');
+ assert.match(state.src,/town-port-v2-night\.webp$/,'a portrait layout on a wide window still uses the portrait picture');
  assert.equal(state.time,'night');assert.equal(state.metrics.time,'night');
  await page.waitForFunction(()=>document.querySelector('.town-scene').style.background.includes('linear-gradient'));
 });

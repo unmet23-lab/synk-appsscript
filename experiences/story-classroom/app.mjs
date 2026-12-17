@@ -2,7 +2,7 @@
 // 공통 학습 기록과 추천은 learning.mjs(아틀라스). 입구·게임 바·멈춤·결과·코인 줄은 kit/(SYNK LAB PLAY 키트)의 뼈대다.
 // 게임은 한 화면(스크롤 없음): 위(넓은 화면은 왼쪽)는 누르는 교실, 아래(오른쪽)는 종이 판 —
 // 이야기를 읽을 때는 말하는 사람과 대사·다음, 부탁을 할 때는 부탁 한 문장 · 친구 → 물건 → 놓을 곳 · 다시 듣기·힌트·되돌리기.
-import { StoryGame } from './core.mjs';
+import { StoryGame, migrateNote } from './core.mjs';
 import { EPISODE } from './story.mjs';
 import { StoryStage, names, sprite } from './stage.mjs';
 import { StoryAudio } from './audio.mjs';
@@ -48,8 +48,9 @@ let learning = atlasGate(window) ? await openNextLearning() : openOldLearning();
 const initialScope = learning.progressScope();
 const STORAGE = initialScope.persistent ? initialScope.key : null;
 const STORY_MISSIONS = EPISODE.acts.flatMap((a) => a.missions), ALL_MISSIONS = [...STORY_MISSIONS, ...EPISODE.review];
-const SPEAKER = { teacher: '선생님', marin: '마린', kkamong: '까몽', mongle: '몽글', narrator: '이야기' };
-const SUBJECT = { marin: '마린이', kkamong: '까몽이' };
+const SPEAKER = { teacher: '선생님', yuzu: '유주', noya: '노야', mongle: '몽글', narrator: '이야기' };
+const SUBJECT = { yuzu: '유주가', noya: '노야가' };
+const FRIENDS = ['yuzu', 'noya'];
 const OBJECT = { snacks: '과자를', paper: '종이를', cake: '케이크를', ribbon: '리본을', flowers: '꽃을', letter: '편지를' };
 const DID = { box: '상자 안에 넣었어요', drawer: '서랍 안에 넣었어요', table: '책상 위에 놓았어요', shelf: '선반 위에 놓았어요', board: '칠판에 붙였어요', bin: '쓰레기통에 버렸어요' };
 const announce = (text) => { const n = $('#sr-live'); n.textContent = ''; requestAnimationFrame(() => { n.textContent = text; }); };
@@ -233,7 +234,7 @@ async function start(resume = false, practiceId = null) {
   practiceFocus = !target && !resume ? practiceId : null;
   stage.reset(); teacherVisible = false;
   if (resume && saved && game.restore(saved.game)) {
-    notes = Array.isArray(saved.notes) ? saved.notes.filter((n) => typeof n.text === 'string' && typeof n.speaker === 'string').slice(-60) : [];
+    notes = Array.isArray(saved.notes) ? saved.notes.filter((n) => n && typeof n.text === 'string' && typeof n.speaker === 'string').map(migrateNote).slice(-60) : [];
     teacherVisible = game.phase !== 'opening' || game.dialogueIndex >= 3;
     stage.teacher(teacherVisible);
     coinRound = typeof saved.coinRound === 'string' ? saved.coinRound : (globalThis.SynkPlayCollection?.roundId('story-classroom') || null);
@@ -403,9 +404,11 @@ function renderSteps() {
   $('#steps-label').hidden = busy || (!game.actor && !game.held) || picksMatch();
 }
 function thumb(id) {
+  // 친구는 얼굴만 둥글게 보인다(그림은 style.css의 data-who 자리). 물건은 그림 전체.
+  if (FRIENDS.includes(id)) { const face = document.createElement('i'); face.className = 'thumb face'; face.dataset.who = id; return face; }
   const img = document.createElement('img');
   img.alt = ''; img.className = `thumb thumb-${id}`;
-  img.src = id === 'marin' || id === 'kkamong' ? `./assets/${id}-focus.webp` : `./assets/${sprite(id)[0]}.webp`;
+  img.src = `./assets/${sprite(id)[0]}.webp`;
   return img;
 }
 
@@ -445,7 +448,7 @@ function selectActor(id) {
 }
 function selectObject(id) {
   if (busy || !playing()) return;
-  if (!game.actor) { feedback = { type: 'tip', text: '누가 옮길지 먼저 골라 주세요. 마린이나 까몽을 눌러요.' }; render(); return; }
+  if (!game.actor) { feedback = { type: 'tip', text: '누가 옮길지 먼저 골라 주세요. 유주나 노야를 눌러요.' }; render(); return; }
   if (!game.selectObject(id)) return;
   feedback = null; followPicks(); audio.play('pickup'); render();
 }

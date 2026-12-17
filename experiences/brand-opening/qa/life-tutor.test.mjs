@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import {lifeTutorKind,lifeTutorLine,lifeTutorDifficulties,lifeTutorExercise} from '../life-tutor-lines.mjs';
 import {LESSONS,PACKS} from '../../synk-world-app/life-content.mjs';
 import {createLifeProgress} from '../../synk-world-app/life-progress.mjs';
+import {tutorVoice} from './tutor-voice.mjs';
 test('each tutor keeps its canonical speech through life, cafe and guided feedback',()=>{
  const phases=['library','cafe','intro','story','question','listen','compose','success','assisted','retry','break','complete','review','reviewDue','reviewNext','reviewEmpty','help','practice','practiceSuccess','practiceRetry','hint'];
  for(const kind of phases){
-  const marin=lifeTutorLine('marin',kind),kkamong=lifeTutorLine('kkamong',kind),mongle=lifeTutorLine('mongle',kind);
-  assert.ok(marin&&!/[!?？！]/.test(marin)&&/수칙|확인|기록|임무|준비/.test(marin),kind);
-  assert.match(kkamong,/이 몸|내|나도|네가/);assert.match(mongle,/[!?]/);
-  assert.equal(new Set([marin,kkamong,mongle]).size,3);
+  const yuzu=lifeTutorLine('yuzu',kind),noya=lifeTutorLine('noya',kind),mongle=lifeTutorLine('mongle',kind);
+  for(const [id,text] of Object.entries({yuzu,noya,mongle}))assert.ok(tutorVoice(id,text),`${id} ${kind}: ${text}`);
+  assert.equal(new Set([yuzu,noya,mongle]).size,3);
  }
- for(const l of LESSONS)for(const question of l.questions)for(const id of ['marin','kkamong','mongle']){
-  const line=lifeTutorLine(id,'retry',{question});assert.ok(line);if(id==='marin')assert.doesNotMatch(line,/[!?]/);
+ for(const l of LESSONS)for(const question of l.questions)for(const id of ['yuzu','noya','mongle']){
+  const line=lifeTutorLine(id,'retry',{question});assert.ok(tutorVoice(id,line),`${id} retry: ${line}`);
  }
 });
 test('listening never announces an answer and assisted success is distinct from a first error',()=>{
@@ -51,7 +51,7 @@ test('difficulty selection reuses owner progress and never reschedules the first
 test('the review summary speaks about the review, not the library',()=>{
  for(const phase of ['reviewDue','reviewNext','reviewEmpty']){
   assert.equal(lifeTutorKind({phase,scope:'life'}),phase);
-  for(const id of ['marin','kkamong','mongle']){
+  for(const id of ['yuzu','noya','mongle']){
    const line=lifeTutorLine(id,phase);
    assert.ok(line,`${id} ${phase}`);
    assert.notEqual(line,lifeTutorLine(id,'library'));assert.notEqual(line,lifeTutorLine(id,'review'));

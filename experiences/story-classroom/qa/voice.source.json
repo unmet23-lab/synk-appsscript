@@ -1,10 +1,18 @@
 {
- "note": "미니게임 목소리 제작 기록(tools/미니게임_목소리.cjs). qa/·*.source.json이라 공개 묶음에서 빠진다. 배역·설정의 원본은 tools/minigame-voice-casting.json.",
- "provider": "Typecast",
- "model": "ssfm-v30",
+ "note": "이야기 교실 목소리 제작 기록(scripts/generate-voice.py). qa/·*.source.json이라 공개 묶음에서 빠진다. 선생님·해설·몽글은 2026-10-09 배역 그대로, 유주·노야는 정본 목소리(tools/오리지널5종제작.py)다.",
+ "provider": "Typecast, 노야만 ElevenLabs",
+ "model": "ssfm-v30, 노야만 eleven_v4",
  "post": "앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps",
- "updatedAt": "2026-10-09T17:58:49.739Z",
+ "updatedAt": "2026-12-17T05:40:55.699Z",
  "voices": {
+  "teacher": {
+   "label": "선생님",
+   "id": "tc_691d49ccc47926d741f15913",
+   "name": "효은",
+   "preview": "https://static2.typecast.ai/c/251119_hyoeun/hyoeun_mixdown.mp3",
+   "measure": "음높이 242Hz · 밝기 1105Hz · 억양 폭 12반음 · 빠르기 5.87 · 교육·라디오",
+   "why": "교육·라디오용 — 「자, 제가 질문을 하나 드릴 건데요」 교사 말투"
+  },
   "narrator": {
    "label": "해설",
    "id": "tc_61659cc118732016a95fe7c6",
@@ -21,31 +29,32 @@
    "measure": "음높이 302Hz · 밝기 1510Hz · 억양 폭 10.6반음 · 빠르기 5.55 · 교육",
    "why": "교육용 — 높고 밝은데(302Hz) 빠르기가 보통이라 또렷하다"
   },
-  "kkamong": {
-   "label": "까몽",
-   "id": "tc_6731b32e075b04a9446441a0",
-   "name": "몽군",
-   "preview": "https://static2.typecast.ai/c/audio_QA-approved_1761021415637/250929141421_6731b32e075b04a9446441a0_SSFM-V3_0.mp3",
-   "measure": "음높이 276Hz · 밝기 1408Hz · 억양 폭 6.6반음 · 빠르기 6.39 · 애니·게임·대화",
-   "why": "애니·게임·대화용 — 남성 가운데 높은 편(276Hz), 장난기 있는 캐릭터"
-  },
-  "teacher": {
-   "label": "선생님",
-   "id": "tc_691d49ccc47926d741f15913",
-   "name": "효은",
-   "preview": "https://static2.typecast.ai/c/251119_hyoeun/hyoeun_mixdown.mp3",
-   "measure": "음높이 242Hz · 밝기 1105Hz · 억양 폭 12반음 · 빠르기 5.87 · 교육·라디오",
-   "why": "교육·라디오용 — 「자, 제가 질문을 하나 드릴 건데요」 교사 말투"
-  },
-  "marin": {
-   "label": "마린",
-   "id": "tc_677f2aa4a854ddffa0ebda89",
-   "name": "한결",
-   "preview": "https://static2.typecast.ai/c/audio_QA-approved_1761021415637/250929142742_677f2aa4a854ddffa0ebda89_SSFM-V3_0.mp3",
-   "measure": "음높이 117Hz · 밝기 673Hz · 억양 폭 4.4반음 · 빠르기 5.06 · 다큐",
-   "why": "다큐용 — 낮고(117Hz) 억양 폭이 좁다(4.4반음), 차분한 보고 말투",
+  "yuzu": {
+   "label": "유주",
+   "id": "tc_65c47f4f7e237f1cb0a80380",
+   "name": "새론",
+   "provider": "Typecast",
+   "model": "ssfm-v30",
+   "sample": "docs/캐릭터/오리지널5종_화보_20261208/사운드/목소리/yuzu_saeron_sunny.mp3",
+   "why": "정본 목소리(캐릭터바이블 IP04) — 밝고 포근한 해요체",
    "settings": {
-    "tempo": 0.9
+    "tempo": 0.98,
+    "target_lufs": -26
+   }
+  },
+  "noya": {
+   "label": "노야",
+   "id": "gnWujHp24oqX3I03lRbU",
+   "name": "휴린",
+   "provider": "ElevenLabs",
+   "model": "eleven_v4",
+   "sample": "docs/캐릭터/오리지널5종_화보_20261208/사운드/목소리/noya_huelyn_106.mp3",
+   "why": "정본 목소리(캐릭터바이블 IP03) — 나른한 허스키 톤, 느리게 늘이지 않는다",
+   "settings": {
+    "speed": 1.06,
+    "stability": 0.48,
+    "similarity_boost": 0.78,
+    "style": 0.35
    }
   }
  },
@@ -69,12 +78,12 @@
    }
   },
   "dialogue-opening-03": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "68afb246aba0bdfb2b924862425daf06",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "cb02e9747c8b739a533fa7bf16cf06b7",
    "sha": {
-    "assets/voice/dialogue-opening-03.mp3": "c6734df2dbe6e877"
+    "assets/voice/dialogue-opening-03.mp3": "1c74e1d360e3ed48"
    }
   },
   "dialogue-opening-04": {
@@ -87,21 +96,21 @@
    }
   },
   "dialogue-opening-05": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "503b854ade239cdf118a18cb0d46d7b4",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "4da6c371359d328f806cf1740cd4fc43",
    "sha": {
-    "assets/voice/dialogue-opening-05.mp3": "25d020d5fc9ec7da"
+    "assets/voice/dialogue-opening-05.mp3": "07b928c2a5f15763"
    }
   },
   "dialogue-cleanup-intro-01": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "15adae13757d9cd518c326fd78a2d953",
+   "key": "4cdd8ec14039340340d60ebe8c62c188",
    "sha": {
-    "assets/voice/dialogue-cleanup-intro-01.mp3": "865effe850bc8e5b"
+    "assets/voice/dialogue-cleanup-intro-01.mp3": "43a216373b0d2a5f"
    }
   },
   "dialogue-cleanup-intro-02": {
@@ -123,21 +132,21 @@
    }
   },
   "dialogue-cleanup-outro-01": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "8a0481f63b17b9cac1ad645c0d0d43de",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "e7e408e76b7e476d93622c00722358dd",
    "sha": {
-    "assets/voice/dialogue-cleanup-outro-01.mp3": "e45eeb58a58ea89c"
+    "assets/voice/dialogue-cleanup-outro-01.mp3": "4d3c7c99a54f2898"
    }
   },
   "dialogue-cleanup-outro-02": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "98239f36440249230c21084468c33557",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "d6b3c81d52115283219a4dc2c64f403b",
    "sha": {
-    "assets/voice/dialogue-cleanup-outro-02.mp3": "997f008dfea477ab"
+    "assets/voice/dialogue-cleanup-outro-02.mp3": "bb517ce3ceb1f969"
    }
   },
   "dialogue-cleanup-outro-03": {
@@ -159,12 +168,12 @@
    }
   },
   "dialogue-clue-intro-02": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "2aa1e179d006daa4996db266cf4be36c",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "ddfdf0c82bd2a789337db6b5a1ee4de5",
    "sha": {
-    "assets/voice/dialogue-clue-intro-02.mp3": "2f797b2ae0f43639"
+    "assets/voice/dialogue-clue-intro-02.mp3": "ac56bf99fccd3798"
    }
   },
   "dialogue-clue-intro-03": {
@@ -195,12 +204,12 @@
    }
   },
   "dialogue-clue-outro-03": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "6ebbcfb6077a7225af04d225fc1e60d5",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "62d1dd75c7b9174e258a3d4998d647a0",
    "sha": {
-    "assets/voice/dialogue-clue-outro-03.mp3": "0f922a7b11f52988"
+    "assets/voice/dialogue-clue-outro-03.mp3": "fddcf4960eebc5e9"
    }
   },
   "dialogue-surprise-intro-01": {
@@ -222,21 +231,21 @@
    }
   },
   "dialogue-surprise-intro-03": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "943c44220fd4ef753d2c33150345feb4",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "9cfc97f822c60b8d94b803cf5f64ce6c",
    "sha": {
-    "assets/voice/dialogue-surprise-intro-03.mp3": "13735e02a96efafa"
+    "assets/voice/dialogue-surprise-intro-03.mp3": "961bd5c7c82ea662"
    }
   },
   "dialogue-surprise-outro-01": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "b3bc6689a67a26d5d1709482e0eea446",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "f32fa751d401ddf2c730f01395374f4f",
    "sha": {
-    "assets/voice/dialogue-surprise-outro-01.mp3": "185f81c3e5c0e925"
+    "assets/voice/dialogue-surprise-outro-01.mp3": "eb8afc33aa1fb4f3"
    }
   },
   "dialogue-surprise-outro-02": {
@@ -258,12 +267,12 @@
    }
   },
   "dialogue-ending-02": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "76673da25016b76714fd7a335c5ad700",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "86d4b613247a55829cf1181b8435545e",
    "sha": {
-    "assets/voice/dialogue-ending-02.mp3": "abd4c8bf58c93558"
+    "assets/voice/dialogue-ending-02.mp3": "ba358d68918a3b32"
    }
   },
   "dialogue-ending-03": {
@@ -329,58 +338,58 @@
     "assets/voice/feedback-help-unavailable.mp3": "f00d236667df7db3"
    }
   },
-  "feedback-already-marin": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "876425df65ddda91fe95e2bc46582697",
+  "feedback-already-yuzu": {
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "4fbd7a86bf4207ba9f48d369703fd363",
    "sha": {
-    "assets/voice/feedback-already-marin.mp3": "ab06ecdb62844ccb"
+    "assets/voice/feedback-already-yuzu.mp3": "5cd8fadb27c29181"
    }
   },
-  "feedback-already-kkamong": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "fef0fd823ff057631047dbd6ac1174e3",
+  "feedback-already-noya": {
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "b4dddb25346598a17d0e8f2953f4076e",
    "sha": {
-    "assets/voice/feedback-already-kkamong.mp3": "74153307c47fabd7"
+    "assets/voice/feedback-already-noya.mp3": "0fe52cca5844087e"
    }
   },
   "mission-cleanup-snacks": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "edbe80fea8bcc2627abcc7e846da4217",
+   "key": "6c567e96ffab21e9196c8e27677bbf97",
    "sha": {
-    "assets/voice/mission-cleanup-snacks.mp3": "0b9868144cdc8c37"
+    "assets/voice/mission-cleanup-snacks.mp3": "76d09e268afecaec"
    }
   },
   "help-cleanup-snacks": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "8d7ac1809c94fc491bacb68447d86c84",
+   "key": "549b1db1adb70ea58cc89eba0718d2dc",
    "sha": {
-    "assets/voice/help-cleanup-snacks.mp3": "5e0b1da942ecdbb2"
+    "assets/voice/help-cleanup-snacks.mp3": "9cd2d5a94ea1f157"
    }
   },
   "feedback-cleanup-snacks-success": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "8efb389726a2e1199b99e3f822cdcf4a",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "b1c0c15f9c27ae2984531c4375b29be6",
    "sha": {
-    "assets/voice/feedback-cleanup-snacks-success.mp3": "0fd3b02e81fa0d05"
+    "assets/voice/feedback-cleanup-snacks-success.mp3": "344f90132067f1f4"
    }
   },
   "feedback-cleanup-snacks-actor": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "ce91798dd01815b4d49d8ba8736ade8e",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "41fab21bda2040118c34a2c5e8a476d5",
    "sha": {
-    "assets/voice/feedback-cleanup-snacks-actor.mp3": "2b193d1d6390d1b6"
+    "assets/voice/feedback-cleanup-snacks-actor.mp3": "1f7274d51f19983e"
    }
   },
   "feedback-cleanup-snacks-destination": {
@@ -393,48 +402,48 @@
    }
   },
   "feedback-cleanup-snacks-bin": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "d8f4576519ab81088e633e2bad00d32d",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "c767911c260f9dd10d376f6e88bf8a94",
    "sha": {
-    "assets/voice/feedback-cleanup-snacks-bin.mp3": "ac692e719fe3f6ca"
+    "assets/voice/feedback-cleanup-snacks-bin.mp3": "67e2e126df42fad8"
    }
   },
   "mission-cleanup-paper": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "1788390136441d59d6e6be54db03cbce",
+   "key": "5326975c9d6d218536ce08b0a208e6ca",
    "sha": {
-    "assets/voice/mission-cleanup-paper.mp3": "df97faa3ac658933"
+    "assets/voice/mission-cleanup-paper.mp3": "bf16fe6939e2661a"
    }
   },
   "help-cleanup-paper": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "8a15d33826c96e979a9aadc1f1b44c4e",
+   "key": "1e102179705f9be421f21dcaa5a74b12",
    "sha": {
-    "assets/voice/help-cleanup-paper.mp3": "78ee9948f0f9b52d"
+    "assets/voice/help-cleanup-paper.mp3": "53ee1c015f6f49e0"
    }
   },
   "feedback-cleanup-paper-success": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "dfbfb9446c2772be1c3609e5d7364655",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "7cdc6c0caf9de8d21d900fc7a4090130",
    "sha": {
-    "assets/voice/feedback-cleanup-paper-success.mp3": "be9770e2e95a1054"
+    "assets/voice/feedback-cleanup-paper-success.mp3": "46a60ba15711b752"
    }
   },
   "feedback-cleanup-paper-actor": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "4c39cd3013af0656b0d4b841b4408a42",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "bc1acc3e69b2492d9b5bbc9cef389018",
    "sha": {
-    "assets/voice/feedback-cleanup-paper-actor.mp3": "04ed2a6bdb9dd38d"
+    "assets/voice/feedback-cleanup-paper-actor.mp3": "bf2d332390783402"
    }
   },
   "feedback-cleanup-paper-destination": {
@@ -450,45 +459,45 @@
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "877d3c0277dcdf959441f4d1fcc5ccaa",
+   "key": "27e1a4a1e17264df014fa21bc1546c21",
    "sha": {
-    "assets/voice/feedback-cleanup-paper-bin.mp3": "aacd9fdea61509c6"
+    "assets/voice/feedback-cleanup-paper-bin.mp3": "a3ccd2047b716584"
    }
   },
   "mission-clue-flowers": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "bcbcaa248de9701738751cb5b119ea21",
+   "key": "0b7198ee4aef19eb9d1dd1732b44e4f2",
    "sha": {
-    "assets/voice/mission-clue-flowers.mp3": "dbae4e634f4f1ff5"
+    "assets/voice/mission-clue-flowers.mp3": "a93856a5a0d1ab03"
    }
   },
   "help-clue-flowers": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "9b64909897138ddc93a87fd22d3bf65a",
+   "key": "58e59a716b103db1f7abd75cf8035d06",
    "sha": {
-    "assets/voice/help-clue-flowers.mp3": "0aa87da47d62099b"
+    "assets/voice/help-clue-flowers.mp3": "5cc1a409156cc309"
    }
   },
   "feedback-clue-flowers-success": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "44967fd7f134943cd43617321d31a52a",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "3adc698b5c55f91bd3481cd0cd25d82a",
    "sha": {
-    "assets/voice/feedback-clue-flowers-success.mp3": "5801c85a34fef9c2"
+    "assets/voice/feedback-clue-flowers-success.mp3": "338b092cae37bb04"
    }
   },
   "feedback-clue-flowers-actor": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "fbcf1c2e0f3663fe0e0f7cd6a244c098",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "41fec955f81343fd1df22a1103de3bd3",
    "sha": {
-    "assets/voice/feedback-clue-flowers-actor.mp3": "f758f3089c51ee5e"
+    "assets/voice/feedback-clue-flowers-actor.mp3": "f3199c3b09c7d565"
    }
   },
   "feedback-clue-flowers-destination": {
@@ -501,48 +510,48 @@
    }
   },
   "feedback-clue-flowers-bin": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "33b0d1167d1451c349326e4e64e15f0c",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "1449b2a12a14e8437354eaef4c201886",
    "sha": {
-    "assets/voice/feedback-clue-flowers-bin.mp3": "4d57247cc3e5b8eb"
+    "assets/voice/feedback-clue-flowers-bin.mp3": "d652940360fa09b5"
    }
   },
   "mission-clue-letter": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "cbae8b97b023d6085cbe707909b99bac",
+   "key": "e6c848e6d4b52ea2b28ce4f796226ea6",
    "sha": {
-    "assets/voice/mission-clue-letter.mp3": "73b4c0d0211eb7a0"
+    "assets/voice/mission-clue-letter.mp3": "29dd4ffe26cdf9cc"
    }
   },
   "help-clue-letter": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "5b893961dc0c204bfdc29069b41d6e23",
+   "key": "bf27a4e3af252392cdb161994dbf7ae9",
    "sha": {
-    "assets/voice/help-clue-letter.mp3": "ae3efaf82bb197a8"
+    "assets/voice/help-clue-letter.mp3": "87993f4f711aa345"
    }
   },
   "feedback-clue-letter-success": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "79ff22392dbef9d42af0b48136770afa",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "858e8846d74473099db6e15549e35e1d",
    "sha": {
-    "assets/voice/feedback-clue-letter-success.mp3": "fd8b283ea38b4938"
+    "assets/voice/feedback-clue-letter-success.mp3": "0368793f167bea05"
    }
   },
   "feedback-clue-letter-actor": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "b00f017985bf9f67b067301d48bccf0e",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "13b7b57af21d5f08a6206e995de6916f",
    "sha": {
-    "assets/voice/feedback-clue-letter-actor.mp3": "cee62f8e60812ea5"
+    "assets/voice/feedback-clue-letter-actor.mp3": "8e02803d71517031"
    }
   },
   "feedback-clue-letter-destination": {
@@ -555,57 +564,57 @@
    }
   },
   "feedback-clue-letter-bin": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "2c5ce44ad2a186e49f5ecab29a484405",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "658af87c75dc2ea59a6a2fc7f922d8a2",
    "sha": {
-    "assets/voice/feedback-clue-letter-bin.mp3": "9d334efc2b6d9f51"
+    "assets/voice/feedback-clue-letter-bin.mp3": "0c4fc0f6295a08c4"
    }
   },
   "feedback-clue-letter-order": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "a4f9234fd41a98ddebeee8a30e6bc6b0",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "c8ef5e78184ba8c796619745926f5ddd",
    "sha": {
-    "assets/voice/feedback-clue-letter-order.mp3": "ca8059ee4e523f99"
+    "assets/voice/feedback-clue-letter-order.mp3": "3c89a9219f78596e"
    }
   },
   "mission-surprise-cake": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "cc023571ce1a653c1c56b8a21bf0cf40",
+   "key": "186a55e7c6f50322ab3e4f3df9e7fbee",
    "sha": {
-    "assets/voice/mission-surprise-cake.mp3": "c0de425cf8c373d2"
+    "assets/voice/mission-surprise-cake.mp3": "3d10596ef071609d"
    }
   },
   "help-surprise-cake": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "c042a1babb14283a41e4d5720cb16acc",
+   "key": "24a88e75876bbef4cae3b737797ac23a",
    "sha": {
-    "assets/voice/help-surprise-cake.mp3": "c07b585dd5936781"
+    "assets/voice/help-surprise-cake.mp3": "d4cfc177c5cf9a39"
    }
   },
   "feedback-surprise-cake-success": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "d3d6ee3676508dfd327afc429e7ec2af",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "032fdb08bb7ab1fcf1160b1746a440e6",
    "sha": {
-    "assets/voice/feedback-surprise-cake-success.mp3": "e7af85cb5168927e"
+    "assets/voice/feedback-surprise-cake-success.mp3": "efccb4eec7939152"
    }
   },
   "feedback-surprise-cake-actor": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "8c6920fab99a434124af926e466fb7e8",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "bd542fa50244e91bbe32d1e390a76d5e",
    "sha": {
-    "assets/voice/feedback-surprise-cake-actor.mp3": "85818b65cf1b9f28"
+    "assets/voice/feedback-surprise-cake-actor.mp3": "1ff981623c1061a6"
    }
   },
   "feedback-surprise-cake-destination": {
@@ -618,48 +627,48 @@
    }
   },
   "feedback-surprise-cake-bin": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "334d825b5ca00908427fe288d643c852",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "2294448a63ae6700e90b12ba86a75035",
    "sha": {
-    "assets/voice/feedback-surprise-cake-bin.mp3": "d45bc93a9e950be0"
+    "assets/voice/feedback-surprise-cake-bin.mp3": "7a4758ddf9f2daae"
    }
   },
   "mission-surprise-ribbon": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "a35ee79b7fdd50227c198a2bf09337b4",
+   "key": "cb38db4db8375f7a11274216224375ac",
    "sha": {
-    "assets/voice/mission-surprise-ribbon.mp3": "8953f227728f762d"
+    "assets/voice/mission-surprise-ribbon.mp3": "274b4d7a476d3310"
    }
   },
   "help-surprise-ribbon": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "d0ad8db0cbc4475a63b472b65b9f051a",
+   "key": "170be49060961df7642d906385e1d689",
    "sha": {
-    "assets/voice/help-surprise-ribbon.mp3": "e151d2a325f566c8"
+    "assets/voice/help-surprise-ribbon.mp3": "e3411b8d7b3fdffd"
    }
   },
   "feedback-surprise-ribbon-success": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "70a2ee793cdf5930960bec2f228fb227",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "4fc43f64e6cd87aff0c1537d81e3e5ae",
    "sha": {
-    "assets/voice/feedback-surprise-ribbon-success.mp3": "c146ca102c832550"
+    "assets/voice/feedback-surprise-ribbon-success.mp3": "2410d8f0c712eaa6"
    }
   },
   "feedback-surprise-ribbon-actor": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "7f7ca91b875344fd4058c9fee3a4b183",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "58ce7848c8d2856bc9ed412febb6748e",
    "sha": {
-    "assets/voice/feedback-surprise-ribbon-actor.mp3": "95067cfe0365a6bd"
+    "assets/voice/feedback-surprise-ribbon-actor.mp3": "11190e38bbfc4134"
    }
   },
   "feedback-surprise-ribbon-destination": {
@@ -672,57 +681,57 @@
    }
   },
   "feedback-surprise-ribbon-bin": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "3bd2c67fc54cbb8937b65c576fc42c8b",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "01c9f00c0f301fea0e5567fb97ededda",
    "sha": {
-    "assets/voice/feedback-surprise-ribbon-bin.mp3": "8de0e15c8459fe95"
+    "assets/voice/feedback-surprise-ribbon-bin.mp3": "13418e8c0f7bb2fd"
    }
   },
   "feedback-surprise-ribbon-order": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "e4c6fc497802446af8b610a63d311574",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "c41b107995977c15e394057103e51d1a",
    "sha": {
-    "assets/voice/feedback-surprise-ribbon-order.mp3": "5603497ebf638063"
+    "assets/voice/feedback-surprise-ribbon-order.mp3": "099ae68c4c9b6999"
    }
   },
   "mission-review-snacks": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "fafcdca33b09adeaa3fba775530ce84e",
+   "key": "bc2623b98203d38d30d10beabe048b8c",
    "sha": {
-    "assets/voice/mission-review-snacks.mp3": "11387361188662b1"
+    "assets/voice/mission-review-snacks.mp3": "efd337d63a40bfd2"
    }
   },
   "help-review-snacks": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "a21e89a8eea8af4dbbf394c0851e2b1e",
+   "key": "5aaf30bda7efd967175c724775c0f55c",
    "sha": {
-    "assets/voice/help-review-snacks.mp3": "85e7fc1978595c2a"
+    "assets/voice/help-review-snacks.mp3": "4c268252ab1b3bab"
    }
   },
   "feedback-review-snacks-success": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "1198fa51017ddba57bc390a92349ceec",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "94bc36d58c2d63a400905be3032af248",
    "sha": {
-    "assets/voice/feedback-review-snacks-success.mp3": "3e6478ee2c4b30f9"
+    "assets/voice/feedback-review-snacks-success.mp3": "de643d8e3114ed84"
    }
   },
   "feedback-review-snacks-actor": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "a7301511d0c869a71ac3e99f24f3eab1",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "61683bb9a5351fbcdc0df705f4a4924f",
    "sha": {
-    "assets/voice/feedback-review-snacks-actor.mp3": "90e4c32fa58ba9fd"
+    "assets/voice/feedback-review-snacks-actor.mp3": "5b3bc3feee1b25dd"
    }
   },
   "feedback-review-snacks-destination": {
@@ -735,48 +744,48 @@
    }
   },
   "feedback-review-snacks-bin": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "88d3b7b2d8e6178c8122cc9eba76cdeb",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "870454afb61e44647f349133e3c71ea0",
    "sha": {
-    "assets/voice/feedback-review-snacks-bin.mp3": "4373b3b83661f057"
+    "assets/voice/feedback-review-snacks-bin.mp3": "83945c219bc889a7"
    }
   },
   "mission-review-paper": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "74827554ade183b021d4e57625fb4f4c",
+   "key": "02bcd9f14263a4ac041d6e5b684d6eae",
    "sha": {
-    "assets/voice/mission-review-paper.mp3": "ca8f52c29344e46f"
+    "assets/voice/mission-review-paper.mp3": "4feca952961e0961"
    }
   },
   "help-review-paper": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "f45db8ad30badb6316b0d2dc093cc9d7",
+   "key": "92edaf57f481e73346c44441688078dd",
    "sha": {
-    "assets/voice/help-review-paper.mp3": "150c799bb4498f34"
+    "assets/voice/help-review-paper.mp3": "3d22ab6f54ea5b96"
    }
   },
   "feedback-review-paper-success": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "58ae52a4077501853c803694f75e1fd0",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "34e642e7a877313caa5ed008f972b6d7",
    "sha": {
-    "assets/voice/feedback-review-paper-success.mp3": "23eda05ee759a6e1"
+    "assets/voice/feedback-review-paper-success.mp3": "1366640087b92e13"
    }
   },
   "feedback-review-paper-actor": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "d2a5a216ed76cf12b50738b3dfb2f024",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "fb5804a5868db9208c12693894af9abe",
    "sha": {
-    "assets/voice/feedback-review-paper-actor.mp3": "9e229e0e98b3368a"
+    "assets/voice/feedback-review-paper-actor.mp3": "9d38379c80f03d75"
    }
   },
   "feedback-review-paper-destination": {
@@ -792,45 +801,45 @@
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "dc93197b85cc5f50a9912b88fac8a68d",
+   "key": "48eeffd9216256595fa774c8b1af1f4e",
    "sha": {
-    "assets/voice/feedback-review-paper-bin.mp3": "bd7f8b16e6a1b409"
+    "assets/voice/feedback-review-paper-bin.mp3": "d049a9e9bf9b9034"
    }
   },
   "mission-review-cake": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "d447c536e2f02b5c363c80c25d5631ce",
+   "key": "820da149c994d89bbee585d3696c3985",
    "sha": {
-    "assets/voice/mission-review-cake.mp3": "a40400f41df20c05"
+    "assets/voice/mission-review-cake.mp3": "604abbb8b2154e04"
    }
   },
   "help-review-cake": {
    "role": "teacher",
    "voice": "효은",
    "tempo": 0.92,
-   "key": "a6e78b5cb41d6771786b5b89ca089386",
+   "key": "385df8ad39d887480959d1dcf5031ef8",
    "sha": {
-    "assets/voice/help-review-cake.mp3": "0a045d3b8a474d70"
+    "assets/voice/help-review-cake.mp3": "77c9c56fd5e36043"
    }
   },
   "feedback-review-cake-success": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "a450d2bda29a8027d7dd5ad760772974",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "926b420e06f2703696920bad3365c433",
    "sha": {
-    "assets/voice/feedback-review-cake-success.mp3": "c8859a4afdcd1bf3"
+    "assets/voice/feedback-review-cake-success.mp3": "57154cff1d039490"
    }
   },
   "feedback-review-cake-actor": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "3a3583c897c68a6c04d67f4502d321c3",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "75d2f8cf89fe1f0cc1de2f9fe6ece25c",
    "sha": {
-    "assets/voice/feedback-review-cake-actor.mp3": "6198004a1e28e2ea"
+    "assets/voice/feedback-review-cake-actor.mp3": "1caa6e7776503735"
    }
   },
   "feedback-review-cake-destination": {
@@ -843,21 +852,21 @@
    }
   },
   "feedback-review-cake-bin": {
-   "role": "kkamong",
-   "voice": "몽군",
-   "tempo": 0.92,
-   "key": "5ba1541886efb8e98242ba48e66f5e7e",
+   "role": "noya",
+   "voice": "휴린",
+   "tempo": 1.06,
+   "key": "9bbce434bebae758e0e458645266c1cf",
    "sha": {
-    "assets/voice/feedback-review-cake-bin.mp3": "4d1629918a984a52"
+    "assets/voice/feedback-review-cake-bin.mp3": "3eb2bf38ab63ec5f"
    }
   },
   "feedback-review-cake-order": {
-   "role": "marin",
-   "voice": "한결",
-   "tempo": 0.9,
-   "key": "a1adba9c4c8ce0b288d51e872ed3121b",
+   "role": "yuzu",
+   "voice": "새론",
+   "tempo": 0.98,
+   "key": "1470a1727218873128548cbd8211f081",
    "sha": {
-    "assets/voice/feedback-review-cake-order.mp3": "baf844041795ec64"
+    "assets/voice/feedback-review-cake-order.mp3": "35baf2f51f4b9d40"
    }
   }
  }

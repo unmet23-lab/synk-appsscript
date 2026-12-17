@@ -1,17 +1,18 @@
+// 입구 단추 그림(assets/mascots/*-base.webp)이 출처 기록(assets/mascots/provenance.json)과 같은지 확인한다.
+// 그림을 다시 구웠으면 기록의 bytes · sha256도 함께 고친다: node scripts/mascot-assets.cjs --write
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
-const repository=path.resolve(__dirname,'../../..');
 const race=path.resolve(__dirname,'..');
-const canonical=require(path.join(repository,'tools/lib/마스코트자산.js'));
-const assets=[];
-for(const [name,id] of [['마린','marin'],['까몽','kkamong']])for(const [pose,mood] of [['본체','base'],['집중','focus'],['응원','cheer']]){
-  const source=canonical[name==='마린'?'마린경로':'까몽경로'](pose,{누끼:true});
-  const optimized=`docs/캐릭터/화면_1024/${name}_${pose}.webp`;
-  const target=`assets/mascots/${id}-${mood}.webp`;
-  const bytes=fs.readFileSync(path.join(repository,optimized));
-  fs.mkdirSync(path.dirname(path.join(race,target)),{recursive:true});fs.writeFileSync(path.join(race,target),bytes);
-  assets.push({name,pose,sourceCanonical:source,sourceOptimized:optimized,sourceSize:4096,displaySize:1024,path:target,bytes:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')});
+const file=path.join(race,'assets/mascots/provenance.json');
+const record=JSON.parse(fs.readFileSync(file,'utf8'));
+const write=process.argv.includes('--write');
+let changed=0;
+for(const asset of record.assets){
+  const bytes=fs.readFileSync(path.join(race,asset.path)),sha256=crypto.createHash('sha256').update(bytes).digest('hex');
+  if(asset.bytes===bytes.length&&asset.sha256===sha256)continue;
+  if(!write)throw new Error(`${asset.path}: 출처 기록과 다릅니다. 다시 구운 그림이면 --write로 기록을 고치세요.`);
+  Object.assign(asset,{bytes:bytes.length,sha256});changed++;
 }
-fs.writeFileSync(path.join(race,'assets/mascots/provenance.json'),JSON.stringify({method:'Existing approved front-view transparent WebP assets, copied byte-for-byte. Vehicle-aligned front and rear planes seated in the 3D vehicle; generated rear-view variants documented in rear-provenance.json. No skeletal animation.',assets},null,2));
-console.log(`Verified ${assets.length} mascot assets.`);
+if(changed)fs.writeFileSync(file,JSON.stringify(record,null,2)+'\n');
+console.log(`단추 그림 ${record.assets.length}장 확인${changed?`, 기록 ${changed}건 고침`:''}.`);

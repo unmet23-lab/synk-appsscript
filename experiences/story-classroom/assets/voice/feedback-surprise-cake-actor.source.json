@@ -1,15 +1,16 @@
 {
-  "sourceKey": "8c6920fab99a434124af926e466fb7e8",
-  "text": "그 케이크는 이 몸이 지켜 온 거야. 옮기는 것도 이 몸 몫이지.",
-  "speaker": "kkamong",
-  "voice": "몽군",
-  "voiceId": "tc_6731b32e075b04a9446441a0",
-  "provider": "Typecast",
-  "model": "ssfm-v30",
-  "emotion": "normal",
-  "intensity": 1,
-  "tempo": 0.92,
-  "seed": 1007,
-  "targetLufs": -17,
-  "post": "앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
+  "sourceKey": "bd542fa50244e91bbe32d1e390a76d5e",
+  "text": "음… 그 케이크는 지금까지 내가 지켰어. 옮기는 것도 내가 할게.",
+  "speaker": "noya",
+  "voice": "휴린",
+  "voiceId": "gnWujHp24oqX3I03lRbU",
+  "provider": "ElevenLabs",
+  "model": "eleven_v4",
+  "settings": {
+    "stability": 0.48,
+    "similarity_boost": 0.78,
+    "style": 0.35,
+    "speed": 1.06
+  },
+  "post": "tools/캐릭터음성후처리.py 정본 후처리 → 앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps"
 }

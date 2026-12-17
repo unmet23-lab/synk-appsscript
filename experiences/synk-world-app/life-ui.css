@@ -236,10 +236,10 @@ button.life-sign:is([data-kind=tag],[data-kind=board]):hover{text-decoration:und
 mark.life-say{--life-say:var(--w-face-deep);background:none;color:var(--life-say);font-weight:650;border-radius:2px;transition:color .3s ease}
 :root[data-world-theme=day] .life-dialogue:not([data-speaker=narrator]) mark.life-say{--life-say:#FFB4A9}
 .life-dialogue>small.w-name{display:inline-flex;margin-bottom:10px;font-weight:650;line-height:1}
-/* 사진 속 자리(왼쪽부터 몽글·까몽·마린)를 말풍선 꼬리가 가리킨다 */
+/* 사진 속 자리(왼쪽부터 몽글·노야·유주)를 말풍선 꼬리가 가리킨다 */
 .life-story-stage:has(.life-story-photo) .life-dialogue[data-speaker=mongle]::before{left:21%}
-.life-story-stage:has(.life-story-photo) .life-dialogue[data-speaker=kkamong]::before{left:45%}
-.life-story-stage:has(.life-story-photo) .life-dialogue[data-speaker=marine]::before{left:73%}
+.life-story-stage:has(.life-story-photo) .life-dialogue[data-speaker=noya]::before{left:45%}
+.life-story-stage:has(.life-story-photo) .life-dialogue[data-speaker=yuzu]::before{left:73%}
 .life-story-stage:has(.life-story-photo) .life-dialogue[data-at]::before{left:var(--life-at)}
 .life-dialogue[data-speaker=me]::before{display:none}
 .life-dialogue>small.w-name[data-who=person]{background:var(--w-ink);color:var(--w-on-ink)}
@@ -1185,8 +1185,8 @@ html[lang=ko] :is(.wpos-run-skill,.wpos-change>.life-section-label){font-family:
 #world-panel.is-paper .life-speaker[data-who=taeo]{--who:var(--c-taeo)}
 #world-panel.is-paper .life-speaker[data-who=me]{--who:var(--c-me)}
 #world-panel.is-paper .life-speaker[data-who=mongle]{--who:var(--c-mongle)}
-#world-panel.is-paper .life-speaker[data-who=kkamong]{--who:var(--c-kkamong)}
-#world-panel.is-paper .life-speaker[data-who=marine]{--who:var(--c-marine)}
+#world-panel.is-paper .life-speaker[data-who=noya]{--who:var(--c-noya)}
+#world-panel.is-paper .life-speaker[data-who=yuzu]{--who:var(--c-yuzu)}
 #world-panel.is-paper .life-speaker[data-who=narrator]{font-family:'World Story Serif',var(--w-sans);font-weight:500;color:var(--w-ink-3)}
 #world-panel.is-paper .life-speaker[data-who=narrator]::before{display:none}
 #world-panel.is-paper .life-dialogue>p{font-size:28px;line-height:1.38;font-weight:700;letter-spacing:-.02em;color:var(--w-ink);text-wrap:pretty}

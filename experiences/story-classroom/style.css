@@ -2,14 +2,14 @@
  * 여기에는 이 게임에만 있는 것: 입구의 교실 그림, 교실 무대(가구·소품·친구와 크림 펠트 이름표), 이야기·부탁 종이 판, 수첩, 결과의 부탁 목록.
  * 이름표는 크림 쿠션 펠트(docs/디자인/펠트부품 cushion-cream을 늘인 assets/felt/name-cream*), 작은 부품이라 실땀 판은 쓰지 않는다. */
 
-/* ── 입구 그림: 종이 액자 속 펠트 교실 + 앞에 선 마린·까몽 ── */
+/* ── 입구 그림: 종이 액자 속 펠트 교실 + 앞에 선 유주·노야 ── */
 .hero-art{margin-top:18px}
 .hero-room{position:absolute;left:0;right:5%;top:0;bottom:13%;padding:7px;border-radius:24px;background:var(--paper);
   box-shadow:0 1px 0 rgba(43,35,32,.05),0 18px 30px -18px rgba(90,30,18,.65)}
 .hero-room img{width:100%;height:100%;object-fit:cover;object-position:52% 42%;border-radius:18px}
 .hero-friend{position:absolute;height:auto;max-width:none}
-.hero-friend.marin{width:33%;left:1%;bottom:-9%}
-.hero-friend.kkamong{width:39%;left:28%;bottom:-6%}
+.hero-friend.yuzu{width:40%;left:-5.5%;bottom:-8.3%}
+.hero-friend.noya{width:43%;left:11.2%;bottom:-8.3%}
 .hero-prop{position:absolute;height:auto;filter:drop-shadow(0 6px 6px rgba(80,25,15,.28))}
 .hero-prop.cake{width:19%;right:1%;bottom:0}
 .hero-prop.letter{width:12%;left:47%;top:16%}
@@ -87,8 +87,9 @@
 .avatar i{display:block;width:34px;height:34px;border-radius:50%;background:#efe6d8 no-repeat}
 .avatar[data-who=narrator] i{background:url(kit/felt/sparkle.webp) center/64% no-repeat}
 .avatar[data-who=teacher] i{background-image:url(assets/teacher.webp);background-size:250% auto;background-position:51% 3%}
-.avatar[data-who=marin] i{background-image:url(assets/marin-focus.webp);background-size:150% auto;background-position:50% 24%}
-.avatar[data-who=kkamong] i{background-image:url(assets/kkamong-focus.webp);background-size:135% auto;background-position:40% 32%}
+/* 친구 얼굴: 1024 캔버스에서 머리 둘레 정사각을 잘라 보인다(유주 338,356부터 352 · 노야 282,262부터 376). 고른 친구 배지는 집중 그림이라 자리가 조금 다르다 */
+.avatar[data-who=yuzu] i{background-image:url(assets/yuzu-body.webp);background-size:290.9% auto;background-position:50.3% 53%}
+.avatar[data-who=noya] i{background-image:url(assets/noya-body.webp);background-size:272.3% auto;background-position:43.5% 40.4%}
 .avatar[data-who=mongle] i{background-image:url(assets/mongle-body.webp);background-size:125% auto;background-position:50% 30%}
 .avatar.small{width:34px;height:34px}
 .avatar.small i{width:26px;height:26px}
@@ -129,8 +130,9 @@
   background:url(kit/felt/badge-cream.webp) center/contain no-repeat;font:700 14px/1 var(--mono);color:#9a8f81}
 .step.now .step-badge{color:var(--coral-deep)}
 .step-badge .thumb{width:70%;height:70%;object-fit:contain;filter:drop-shadow(0 2px 2px rgba(45,30,20,.25))}
-.step-badge .thumb-marin,.step-badge .thumb-kkamong{width:78%;height:78%;border-radius:50%;object-fit:cover;object-position:50% 30%;filter:none}
-.step-badge .thumb-marin{object-fit:cover;transform:scale(1.25)}
+.step-badge .face{display:block;width:84%;height:84%;border-radius:50%;background-color:#efe6d8;background-repeat:no-repeat;filter:none}
+.step-badge .face[data-who=yuzu]{background-image:url(assets/yuzu-focus.webp);background-size:282.9% auto;background-position:49.8% 53.8%}
+.step-badge .face[data-who=noya]{background-image:url(assets/noya-focus.webp);background-size:275.3% auto;background-position:44.5% 43.6%}
 button.step-badge:active{translate:0 2px}
 .step-text{display:grid;min-width:0}
 .step-text small{font:600 11.5px/1.2 var(--sans);color:var(--muted)}
@@ -216,6 +218,8 @@ dialog.journal .fine{margin:4px 0 10px}
   .hero{padding-bottom:44px}
   .hero .sub{display:none}
   .hero-art{height:min(50vw,210px);margin-top:10px}
+  .hero-friend.yuzu{width:44%;left:-8%;bottom:-10.5%}
+  .hero-friend.noya{width:45%;left:11%;bottom:-10.5%}
 }
 @media (max-width:599px){
   /* 재방문 근거가 있으면 그 안내와 연습이 첫 화면에 들어오게 그림을 뺀다(359px 이하와 같은 처리) */
@@ -233,8 +237,6 @@ dialog.journal .fine{margin:4px 0 10px}
 /* ── 넓은 화면: 교실(왼쪽) + 판(오른쪽 칸) ── */
 @media (min-width:960px){
   .hero-art{height:420px}
-  .hero-friend.marin{width:30%;left:2%;bottom:-8%}
-  .hero-friend.kkamong{width:36%;left:22%;bottom:-6%}
   .account{grid-template-columns:minmax(0,1fr) auto;align-items:center}
   .play{flex-direction:row}
   .sheet{width:clamp(360px,30vw,440px);height:auto;margin:16px 16px 16px 0;padding:22px 22px 18px;border-radius:24px;box-shadow:var(--shadow-paper)}

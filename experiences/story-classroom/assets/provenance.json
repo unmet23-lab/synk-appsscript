@@ -4,18 +4,22 @@
   "canon": [
     "DESIGN.md",
     "tools/lib/마스코트자산.js",
+    "docs/캐릭터/오리지널5종_화보_20261208/캐릭터바이블_상세.md",
     "docs/브랜드_폰트_정본.md",
     "docs/브랜드_사운드킷/_사운드킷.md"
   ],
-  "policy": "Preserve approved mascot original proportions, alpha and material. No image generation, redraw, recolour or paid calls. Display assets use approved 1024x1024 derivatives of 4096x4096 originals.",
+  "policy": "Mongle keeps the approved mascot derivative unchanged. Since 2026-12-17 the two friends are Yuzu and Noya, drawn anew for this classroom with the canon cut-outs and expression cuts as references only. Sounds are byte-for-byte kit copies.",
   "assets": [
     {
-      "path": "assets/marin-body.webp",
+      "path": "assets/yuzu-body.webp",
       "kind": "mascot",
-      "source": "experiences/korean-racing/assets/mascots/marin-base.webp",
-      "method": "byte-for-byte local copy; source preserved",
-      "bytes": 144398,
-      "sha256": "1f2f19b0724bbfcba4ed5802ebd2fa21c07ccac19459b09bff2ae33e1b35f57a",
+      "source": [
+        "docs/캐릭터/오리지널5종_화보_20261208/누끼/yuzu-cutout.webp",
+        "docs/캐릭터/오리지널5종_화보_20261208/기준시트/표정컷"
+      ],
+      "method": "정본 누끼와 표정컷을 생김새 참고로만 쓰고 이 교실용으로 세 자세를 한 장에 새로 구운 뒤, 칸마다 배경을 걷어 발바닥 선과 몸 가운데를 맞춤",
+      "bytes": 61008,
+      "sha256": "f51fbd2d357e6ba34d30b0dca922bc9c55d915870b74bee9d57e85cdddb1b1d1",
       "width": 1024,
       "height": 1024,
       "alphaExtrema": [
@@ -23,28 +27,27 @@
         255
       ],
       "alphaBBox": [
-        255,
-        183,
-        782,
-        995
+        313,
+        369,
+        705,
+        983
       ],
-      "character": "마린",
-      "pose": "본체",
-      "sourceCanonical": "docs/캐릭터/정본_4K/마린_본체.png",
-      "sourceCanonicalSize": [
-        4096,
-        4096
-      ],
-      "sourceApprovedDerived": "docs/캐릭터/화면_1024/마린_본체.webp",
-      "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. Happy filename refers to approved 응원 pose."
+      "character": "유주",
+      "pose": "기본",
+      "look": "두 소매를 내리고 꿀빛 초승달 눈으로 선 기본",
+      "made": "2026-12-17",
+      "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. The three moods share one floor line and body centre, so swapping them does not move the friend."
     },
     {
-      "path": "assets/marin-focus.webp",
+      "path": "assets/yuzu-focus.webp",
       "kind": "mascot",
-      "source": "experiences/korean-racing/assets/mascots/marin-focus.webp",
-      "method": "byte-for-byte local copy; source preserved",
-      "bytes": 143836,
-      "sha256": "a73783c7d1e2a7588503d66af256ad9d41441f606b6cee2d49801f86f68ed9be",
+      "source": [
+        "docs/캐릭터/오리지널5종_화보_20261208/누끼/yuzu-cutout.webp",
+        "docs/캐릭터/오리지널5종_화보_20261208/기준시트/표정컷"
+      ],
+      "method": "정본 누끼와 표정컷을 생김새 참고로만 쓰고 이 교실용으로 세 자세를 한 장에 새로 구운 뒤, 칸마다 배경을 걷어 발바닥 선과 몸 가운데를 맞춤",
+      "bytes": 61548,
+      "sha256": "942dd4598172585a4b5b7fbb1047ded2ed8286010da5da75107c11b0cca649f8",
       "width": 1024,
       "height": 1024,
       "alphaExtrema": [
@@ -52,28 +55,27 @@
         255
       ],
       "alphaBBox": [
-        255,
-        183,
-        782,
-        995
+        298,
+        374,
+        706,
+        983
       ],
-      "character": "마린",
+      "character": "유주",
       "pose": "집중",
-      "sourceCanonical": "docs/캐릭터/정본_4K/마린_집중.png",
-      "sourceCanonicalSize": [
-        4096,
-        4096
-      ],
-      "sourceApprovedDerived": "docs/캐릭터/화면_1024/마린_집중.webp",
-      "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. Happy filename refers to approved 응원 pose."
+      "look": "한쪽 소매를 가슴 앞으로 들고 옮길 준비를 하는 모습",
+      "made": "2026-12-17",
+      "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. The three moods share one floor line and body centre, so swapping them does not move the friend."
     },
     {
-      "path": "assets/marin-happy.webp",
+      "path": "assets/yuzu-happy.webp",
       "kind": "mascot",
-      "source": "experiences/korean-racing/assets/mascots/marin-cheer.webp",
-      "method": "byte-for-byte local copy; source preserved",
-      "bytes": 144308,
-      "sha256": "ed35af9e1eb28e8c7ee4dfc9db98e8d2f6d0648e7fca523b2d47d9034a745bc1",
+      "source": [
+        "docs/캐릭터/오리지널5종_화보_20261208/누끼/yuzu-cutout.webp",
+        "docs/캐릭터/오리지널5종_화보_20261208/기준시트/표정컷"
+      ],
+      "method": "정본 누끼와 표정컷을 생김새 참고로만 쓰고 이 교실용으로 세 자세를 한 장에 새로 구운 뒤, 칸마다 배경을 걷어 발바닥 선과 몸 가운데를 맞춤",
+      "bytes": 66444,
+      "sha256": "09da3af8095abb14239c25506c3dd59910f415976bc0b9c28eda8c7b7966d5c7",
       "width": 1024,
       "height": 1024,
       "alphaExtrema": [
@@ -81,28 +83,27 @@
         255
       ],
       "alphaBBox": [
-        255,
-        183,
-        782,
-        995
+        281,
+        379,
+        740,
+        983
       ],
-      "character": "마린",
-      "pose": "응원",
-      "sourceCanonical": "docs/캐릭터/정본_4K/마린_응원.png",
-      "sourceCanonicalSize": [
-        4096,
-        4096
-      ],
-      "sourceApprovedDerived": "docs/캐릭터/화면_1024/마린_응원.webp",
-      "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. Happy filename refers to approved 응원 pose."
+      "character": "유주",
+      "pose": "기쁨",
+      "look": "두 소매를 높이 들고 기뻐하는 모습",
+      "made": "2026-12-17",
+      "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. The three moods share one floor line and body centre, so swapping them does not move the friend."
     },
     {
-      "path": "assets/kkamong-body.webp",
+      "path": "assets/noya-body.webp",
       "kind": "mascot",
-      "source": "experiences/korean-racing/assets/mascots/kkamong-base.webp",
-      "method": "byte-for-byte local copy; source preserved",
-      "bytes": 92234,
-      "sha256": "6b4443b39891e3f91abb70e6727ec7be00c943c13887e5fe69a79c1d7d640600",
+      "source": [
+        "docs/캐릭터/오리지널5종_화보_20261208/누끼/noya-cutout.webp",
+        "docs/캐릭터/오리지널5종_화보_20261208/기준시트/표정컷"
+      ],
+      "method": "정본 누끼와 표정컷을 생김새 참고로만 쓰고 이 교실용으로 세 자세를 한 장에 새로 구운 뒤, 칸마다 배경을 걷어 발바닥 선과 몸 가운데를 맞춤",
+      "bytes": 59284,
+      "sha256": "af6f5050145f95c1e35ecd6b03fbe7ca21cc2b90aee247545525b56088185f99",
       "width": 1024,
       "height": 1024,
       "alphaExtrema": [
@@ -110,28 +111,27 @@
         255
       ],
       "alphaBBox": [
-        126,
-        141,
-        943,
-        912
+        257,
+        279,
+        695,
+        983
       ],
-      "character": "까몽",
-      "pose": "본체",
-      "sourceCanonical": "docs/캐릭터/정본_4K/까몽_본체.png",
-      "sourceCanonicalSize": [
-        4096,
-        4096
-      ],
-      "sourceApprovedDerived": "docs/캐릭터/화면_1024/까몽_본체.webp",
-      "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. Happy filename refers to approved 응원 pose."
+      "character": "노야",
+      "pose": "기본",
+      "look": "반쯤 뜬 호박 눈으로 앉은 기본",
+      "made": "2026-12-17",
+      "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. The three moods share one floor line and body centre, so swapping them does not move the friend."
     },
     {
-      "path": "assets/kkamong-focus.webp",
+      "path": "assets/noya-focus.webp",
       "kind": "mascot",
-      "source": "experiences/korean-racing/assets/mascots/kkamong-focus.webp",
-      "method": "byte-for-byte local copy; source preserved",
-      "bytes": 91366,
-      "sha256": "bf7f3c27199caa1c31a0d3c1e189e94c46c777b37e2e4c3d7c2e2f54219ff455",
+      "source": [
+        "docs/캐릭터/오리지널5종_화보_20261208/누끼/noya-cutout.webp",
+        "docs/캐릭터/오리지널5종_화보_20261208/기준시트/표정컷"
+      ],
+      "method": "정본 누끼와 표정컷을 생김새 참고로만 쓰고 이 교실용으로 세 자세를 한 장에 새로 구운 뒤, 칸마다 배경을 걷어 발바닥 선과 몸 가운데를 맞춤",
+      "bytes": 59730,
+      "sha256": "ab321090de75fab19a1f5015eb9b2a1668d9be58ad266d9ab200d26a426c7236",
       "width": 1024,
       "height": 1024,
       "alphaExtrema": [
@@ -139,28 +139,27 @@
         255
       ],
       "alphaBBox": [
-        126,
-        141,
-        943,
-        912
+        238,
+        308,
+        698,
+        983
       ],
-      "character": "까몽",
+      "character": "노야",
       "pose": "집중",
-      "sourceCanonical": "docs/캐릭터/정본_4K/까몽_집중.png",
-      "sourceCanonicalSize": [
-        4096,
-        4096
-      ],
-      "sourceApprovedDerived": "docs/캐릭터/화면_1024/까몽_집중.webp",
-      "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. Happy filename refers to approved 응원 pose."
+      "look": "눈을 가늘게 뜨고 옆을 살피는 모습",
+      "made": "2026-12-17",
+      "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. The three moods share one floor line and body centre, so swapping them does not move the friend."
     },
     {
-      "path": "assets/kkamong-happy.webp",
+      "path": "assets/noya-happy.webp",
       "kind": "mascot",
-      "source": "experiences/korean-racing/assets/mascots/kkamong-cheer.webp",
-      "method": "byte-for-byte local copy; source preserved",
-      "bytes": 96588,
-      "sha256": "6376a7765686a9b3f03bbb7324654d9dbbbaec056549e90f5594d2980cec74b7",
+      "source": [
+        "docs/캐릭터/오리지널5종_화보_20261208/누끼/noya-cutout.webp",
+        "docs/캐릭터/오리지널5종_화보_20261208/기준시트/표정컷"
+      ],
+      "method": "정본 누끼와 표정컷을 생김새 참고로만 쓰고 이 교실용으로 세 자세를 한 장에 새로 구운 뒤, 칸마다 배경을 걷어 발바닥 선과 몸 가운데를 맞춤",
+      "bytes": 62750,
+      "sha256": "848cebe4340e9a3b11e9001aa0024b1dfe8101fb9f4e5b3e33703c988decd040",
       "width": 1024,
       "height": 1024,
       "alphaExtrema": [
@@ -168,20 +167,16 @@
         255
       ],
       "alphaBBox": [
-        126,
-        141,
-        943,
-        912
+        331,
+        279,
+        747,
+        983
       ],
-      "character": "까몽",
-      "pose": "응원",
-      "sourceCanonical": "docs/캐릭터/정본_4K/까몽_응원.png",
-      "sourceCanonicalSize": [
-        4096,
-        4096
-      ],
-      "sourceApprovedDerived": "docs/캐릭터/화면_1024/까몽_응원.webp",
-      "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. Happy filename refers to approved 응원 pose."
+      "character": "노야",
+      "pose": "기쁨",
+      "look": "눈을 천천히 감고 꼬리를 S자로 든 모습",
+      "made": "2026-12-17",
+      "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. The three moods share one floor line and body centre, so swapping them does not move the friend."
     },
     {
       "path": "assets/sound-earn.wav",

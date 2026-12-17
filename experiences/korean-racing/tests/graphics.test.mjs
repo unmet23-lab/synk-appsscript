@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 import {automaticQuality,qualitySettings,slowerQuality,createPausedFrameGate} from '../graphics.js';
 
 test('paused frames settle once then stop submitting work; active frames always render',()=>{
-  const gate=createPausedFrameGate(),state=['high',1.75,1280,720,'marin',{}];
+  const gate=createPausedFrameGate(),state=['high',1.75,1280,720,'yuzu',{}];
   for(let i=0;i<120;i++)assert.equal(gate.shouldRender({dt:1/60,state}),true);
   let submitted=0;
   for(let i=0;i<120;i++)submitted+=Number(gate.shouldRender({paused:true,dt:1/60,state}));
@@ -16,10 +16,10 @@ test('paused frames settle once then stop submitting work; active frames always 
 });
 
 test('paused appearance and size changes repaint, then settle back to zero draws',()=>{
-  const gate=createPausedFrameGate(),state=['high',1.75,1280,720,'marin',{},'coast'];
+  const gate=createPausedFrameGate(),state=['high',1.75,1280,720,'yuzu',{},'coast'];
   const freeze=()=>{for(let i=0;i<90;i++)gate.shouldRender({paused:true,dt:1/60,state});};
   freeze();
-  for(const [index,value] of [[0,'low'],[1,1],[2,390],[3,844],[4,'kkamong'],[5,{}],[6,'sunset']]){
+  for(const [index,value] of [[0,'low'],[1,1],[2,390],[3,844],[4,'noya'],[5,{}],[6,'sunset']]){
     assert.equal(gate.shouldRender({paused:true,dt:1/60,state}),false);
     state[index]=value;
     assert.equal(gate.shouldRender({paused:true,dt:1/60,state}),true,`state ${index} repaints`);

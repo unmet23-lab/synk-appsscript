@@ -1,6 +1,6 @@
 import {createHomeMaterials} from './home-scene-materials.mjs';
-import {createKkamongHomeAvatar} from './home-kkamong-avatar.mjs';
-import {createMarinHomeAvatar} from './home-marin-avatar.mjs';
+import {createNoyaHomeAvatar} from './home-noya-avatar.mjs';
+import {createYuzuHomeAvatar} from './home-yuzu-avatar.mjs';
 
 /** Canon-referenced, individually authored 3D companions and the room kit.
  * The approved 4K masters remain the visual source of truth; this runtime
@@ -8,11 +8,11 @@ import {createMarinHomeAvatar} from './home-marin-avatar.mjs';
  */
 export function createHomeCompanions({low=false,grounded=false,onInvalidate=()=>{}}={}){
   const kit=createHomeMaterials();
-  const kkamong=createKkamongHomeAvatar({kit,low,grounded,onInvalidate});
-  const marin=createMarinHomeAvatar({kit,low});
+  const noya=createNoyaHomeAvatar({low,grounded,onInvalidate});
+  const yuzu=createYuzuHomeAvatar({low,grounded,onInvalidate});
   let disposed=false;
-  return {kkamong,marin,materials:kit,
-    setQuality(level){kkamong.setQuality(level);marin.setQuality(level);},
-    dispose(){if(disposed)return;disposed=true;kkamong.dispose();marin.dispose();kit.dispose();}
+  return {noya,yuzu,materials:kit,
+    setQuality(level){noya.setQuality(level);yuzu.setQuality(level);},
+    dispose(){if(disposed)return;disposed=true;noya.dispose();yuzu.dispose();kit.dispose();}
   };
 }

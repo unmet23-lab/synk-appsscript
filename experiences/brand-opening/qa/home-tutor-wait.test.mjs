@@ -120,7 +120,7 @@ test('보이는 기다림은 공부가 열리거나(홈이 가려짐) · 계정�
 
  // 같은 계정에서 튜터만 바뀌어도(다른 기기에서 고른 튜터를 되살림) 새 카드에 앞 기다림이 남지 않는다. 기록은 그대로라 단추는 바로 그린다.
  await shown();
- await page.evaluate(()=>{window.setTutor('marin');window.tutor.refresh();});
+ await page.evaluate(()=>{window.setTutor('yuzu');window.tutor.refresh();});
  const swapped=await look(page);
  assert.equal(swapped.waiting,false,'튜터가 바뀐 카드');assert.equal(swapped.text,'오늘의 학습 시작');assert.equal(swapped.metrics,false);
  await page.evaluate(()=>window.runs.at(-1).ok());

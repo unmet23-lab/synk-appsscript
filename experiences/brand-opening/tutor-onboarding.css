@@ -16,8 +16,8 @@
 .tutor-intro strong{color:var(--w-ink-2);font-weight:var(--wt-strong)}
 /* 무대: 말풍선이 위, 그 튜터의 방 한쪽에서 구운 사진이 아래(카드 아래를 꽉 채움). 눈 깜빡임과 숨쉬기(10-17 world-motion)만 스스로 움직인다. */
 [data-tutor=mongle]{--tutor-glow:rgba(249,104,89,.26)}
-[data-tutor=kkamong]{--tutor-glow:rgba(176,124,84,.28)}
-[data-tutor=marin]{--tutor-glow:rgba(96,128,214,.30)}
+[data-tutor=noya]{--tutor-glow:rgba(217,140,36,.24)}
+[data-tutor=yuzu]{--tutor-glow:rgba(223,189,82,.32)}
 .tutor-detail[data-tutor] .tutor-stage,.tutor-welcome .tutor-stage{position:relative;flex-direction:column;align-items:center;gap:4px;padding:18px 16px 0;border-radius:var(--w-r-xl);background:radial-gradient(64% 58% at 50% 82%,var(--tutor-glow,rgba(255,255,255,.08)),transparent 72%),linear-gradient(180deg,var(--w-s1),#0e0f12);box-shadow:var(--w-card-edge);overflow:hidden}
 .tutor-detail[data-tutor] .tutor-speech,.tutor-welcome .tutor-speech{order:-1;flex:none;width:min(100%,340px);border-radius:20px;text-align:center}
 .tutor-detail[data-tutor] .tutor-speech::before,.tutor-welcome .tutor-speech::before{left:50%;top:auto;bottom:-6px;transform:translateX(-50%) rotate(45deg)}
@@ -25,8 +25,8 @@
 .tutor-detail[data-tutor] .tutor-touch,.tutor-welcome .tutor-touch{display:block;align-self:stretch;width:auto;margin:10px -16px 0;background:none;border-radius:0}
 .tutor-detail[data-tutor] .tutor-portrait.large,.tutor-welcome .tutor-portrait.large{width:100%;height:auto;aspect-ratio:4/3;margin:0}
 .tutor-detail[data-tutor] .tutor-portrait.large img,.tutor-welcome .tutor-portrait.large img{object-position:50% 72%}
-/* 까몽은 책 더미 위에 앉아 귀 끝이 칸 위쪽 15%에 있다 → 위를 남긴다 */
-:is(.tutor-detail,.tutor-welcome)[data-tutor=kkamong] .tutor-portrait.large img{object-position:50% 38%}
+/* 노야는 늘씬하게 앉아 귀 끝이 칸 위쪽에 있다 → 위를 조금 남긴다 */
+:is(.tutor-detail,.tutor-welcome)[data-tutor=noya] .tutor-portrait.large img{object-position:50% 60%}
 
 /* 세 친구 카드 */
 .tutor-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:999px;background:var(--w-s1);box-shadow:var(--w-card-edge)}
@@ -58,10 +58,8 @@
 .tutor-speech .tutor-speech-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .tutor-detail[data-tutor] .tutor-speech-head,.tutor-welcome .tutor-speech-head{justify-content:center}
 .tutor-speech p{min-height:66px;font-size:15.5px;font-weight:var(--wt-strong);line-height:1.6;overflow-wrap:anywhere;text-wrap:pretty}
-.tutor-speech[data-character=marin]{border-radius:12px 12px 12px 4px}
 .tutor-speech.speak{animation:tutor-bubble-in .3s var(--w-ease)}
-.tutor-speech[data-character=marin].speak p{animation:tutor-transmission var(--speech-duration,1s) steps(12,end)}
-/* 10-17 말투 글자가 켜지면 마린의 옛 가림막(clip-path)은 쓰지 않는다(글자 해독이 같은 일을 한다) */
+/* 10-17 말투 글자가 켜지면 말풍선 글의 옛 움직임은 쓰지 않는다(친구마다 다른 글자 움직임이 같은 일을 한다) */
 .tutor-speech.w-talking p{animation:none}
 .tutor-primary.w-sheen{position:relative}
 .tutor-touch.w-breathe{transform-origin:50% 100%}
@@ -128,7 +126,6 @@
 
 /* 반응은 표정 사진만 바꾼다. 사진 카드는 몸짓으로 흔들지 않는다(멀미 기준). */
 @keyframes tutor-bubble-in{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}
-@keyframes tutor-transmission{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 
 
 @media(max-width:359px){
@@ -148,7 +145,7 @@
  /* 사진 카드는 가로로 낮게: 말풍선이 세 줄이어도 사진이 아래 단추 줄에 가리지 않는다(1440×900 실측) */
  .tutor-detail[data-tutor] .tutor-portrait.large,.tutor-welcome .tutor-portrait.large{aspect-ratio:16/10}
  .tutor-detail[data-tutor] .tutor-portrait.large img,.tutor-welcome .tutor-portrait.large img{object-position:50% 66%}
- :is(.tutor-detail,.tutor-welcome)[data-tutor=kkamong] .tutor-portrait.large img{object-position:50% 22%}
+ :is(.tutor-detail,.tutor-welcome)[data-tutor=noya] .tutor-portrait.large img{object-position:50% 52%}
  .tutor-detail[data-tutor] .tutor-stage,.tutor-welcome .tutor-stage{padding-top:12px}
  .tutor-detail[data-tutor] .tutor-touch,.tutor-welcome .tutor-touch{margin-top:6px}
  .tutor-speech p{font-size:17px}

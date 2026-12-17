@@ -133,13 +133,13 @@ export function play(name){
 }
 
 /* ── 이야기 말소리 ── 글자의 모음(중성)으로 높이를 고르고, 문장 끝 부호로 억양을 준다. 받침 있는 글자는 짧게.
- * 몽글은 둥근 사인파(몽실), 까몽은 삼각파(톡톡), 마린은 사각파 두 음(삐빅). 세 친구의 한 줄 세기가 같게(귀 세기 약 −40dB) 맞췄다. */
+ * 몽글은 둥근 사인파(몽실), 노야는 낮게 내려앉는 작은 호박 유리 종(사인파에 종 배음), 유주는 따뜻한 나무 칼림바(삼각파 튕김). 정본 소리 계열(캐릭터바이블 2절)을 따랐고 세 친구의 한 줄 세기를 비슷하게 맞췄다. */
 const JUNG_SEMI=[2,3,2,3,0,3,0,3,-1,2,3,-1,-1,-3,0,3,-3,-3,-2,-2,5];
 function hangul(ch){const code=ch?.codePointAt?.(0);if(!(code>=0xAC00&&code<=0xD7A3))return null;const i=code-0xAC00;return {jung:Math.floor((i%588)/28),jong:i%28};}
 const VOICE={
   mongle:{base:494,type:'sine',from:.9,glide:.03,att:.004,dec:.075,peak:.03,lp:1900,harm:.2,jit:25},
-  kkamong:{base:587,type:'triangle',from:1.12,glide:.025,att:.002,dec:.05,peak:.044,lp:2600,bp:1300,jit:55},
-  marine:{base:370,type:'square',from:1,glide:0,att:.001,dec:.04,peak:.045,lp:1500,step:1.26,jit:0}
+  noya:{base:415,type:'sine',from:1.04,glide:.04,att:.003,dec:.09,peak:.032,lp:2300,harm:.1,bell:2.76,jit:15},
+  yuzu:{base:523,type:'triangle',from:1,glide:0,att:.0015,dec:.07,peak:.04,lp:1800,harm:.16,jit:10}
 };
 function blip(ctx,dest,t,who,info){
   const p=VOICE[who],semi=info.semi+(p.jit?(Math.random()*2-1)*p.jit/100:0);
@@ -150,6 +150,7 @@ function blip(ctx,dest,t,who,info){
   if(p.step){tone(ctx,out,{type:p.type,f,t,peak,att:p.att,dec:dec*.5});tone(ctx,out,{type:p.type,f:f*p.step,t:t+dec*.45,peak:peak*.8,att:p.att,dec:dec*.55});return;}
   tone(ctx,out,{type:p.type,f:f*p.from,f2:p.from!==1?f:0,glide:p.glide,t,peak,att:p.att,dec});
   if(p.harm)tone(ctx,out,{type:'sine',f:f*2*p.from,f2:p.from!==1?f*2:0,glide:p.glide,t,peak:peak*p.harm,att:p.att,dec:dec*.6});
+  if(p.bell)tone(ctx,out,{type:'sine',f:f*p.bell,t,peak:peak*.16,att:p.att,dec:dec*.45});
 }
 // 해설: 아이폰 키보드처럼 짧고 또렷한 딸깍. 해설은 길어서 친구 말소리보다 4dB쯤 작게.
 function keyTick(ctx,dest,t){burst(ctx,dest,{t,peak:.112*vary(.15),att:.0006,dec:.014,filters:[['highpass',1500,.7],['bandpass',3300*vary(.07),1.3]]});tone(ctx,dest,{f:1900*vary(.04),t,peak:.005,att:.0005,dec:.009});}

@@ -1,0 +1,11 @@
+[
+ {
+  "name": "court",
+  "prompt": "p_court.txt",
+  "refs": [
+   "town/court_in.png",
+   "ref/본체_noya.jpg",
+   "ref/본체_yuzu.jpg"
+  ]
+ }
+]

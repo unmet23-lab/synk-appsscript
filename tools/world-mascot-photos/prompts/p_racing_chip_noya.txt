@@ -1,0 +1,8 @@
+Image to generate: ONE square (1:1) photograph, a tight portrait for a very small round avatar chip (it will be shown as a circle about 26 pixels wide next to a button label, so the face must read instantly at that size).
+The picture: Noya's head, both ears and the top of its slim neck and shoulders, seen from the front, centred in the frame. The head with both pointed ears fills about 76 percent of the frame height, and everything important (both ear tips, both eyes) lies inside the circle that touches the four sides of the square, with a little air around the ear tips. The big amber glass cat eyes with vertical black pupils sit just below the middle of the frame, wide, clear and bright, half-lidded in Noya's calm, knowing default look (REFERENCE 2, chart cell 1). Below the eyes the velvet face stays completely empty: no mouth, no nose, no whiskers. The head tilts only very slightly.
+Backdrop: one seamless sheet of warm peach paper (close to #F3B49C), evenly lit, with no seam, corner, prop or pattern, so the deep indigo silhouette stands out cleanly from it.
+Lighting: one large soft key light from the upper left with a gentle fill from the right, so the short velvet pile shows a soft lighter sheen along the edges of the head and ears and the indigo never turns into a flat black shape.
+It is a real photograph of a handmade plush toy, 85mm portrait lens look, shallow depth of field, natural film grain. Absolutely no text, letters, numbers, logos, frames or borders.
+
+{{MASCOTS}}
+Only Noya appears in this image. REFERENCE 1 shows Noya's body; REFERENCE 2 shows its eyes.

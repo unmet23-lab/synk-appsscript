@@ -39,16 +39,16 @@ async function pageFor(t,options={}){
  const context=await browser.newContext();t.after(()=>context.close());const page=await context.newPage();
  await page.goto(base+'/fixture');await page.waitForFunction(()=>window.ready);await page.evaluate(options=>window.setup(options),options);return page;
 }
-async function preview(page,id='kkamong'){
+async function preview(page,id='noya'){
  await page.locator(`[data-tutor-id="${id}"]`).click();await page.locator('[data-tutor-action="confirm"]').click();
 }
 test('remote restoration uses the same owner, preserves an open draft and never commits back',async t=>{
  const page=await pageFor(t,{remote:true,owner:'account-a'});await preview(page,'mongle');
- assert.equal(await page.evaluate(()=>window.ui.applyChoice('marin','account-b')),false);
- assert.equal(await page.evaluate(()=>window.ui.applyChoice('kkamong','account-a')),true);
+ assert.equal(await page.evaluate(()=>window.ui.applyChoice('yuzu','account-b')),false);
+ assert.equal(await page.evaluate(()=>window.ui.applyChoice('noya','account-a')),true);
  const restored=await page.evaluate(()=>({metrics:window.ui.metrics(),calls:window.calls,choice:window.choices.at(-1),raw:localStorage.getItem('synk.world.tutor.v1:account-a')}));
- assert.equal(restored.metrics.tutor,'kkamong');assert.equal(restored.metrics.draft,'mongle');assert.equal(restored.metrics.step,'welcome');
- assert.deepEqual(restored.calls,[]);assert.equal(restored.choice.source,'remote');assert.equal(JSON.parse(restored.raw).tutor,'kkamong');
+ assert.equal(restored.metrics.tutor,'noya');assert.equal(restored.metrics.draft,'mongle');assert.equal(restored.metrics.step,'welcome');
+ assert.deepEqual(restored.calls,[]);assert.equal(restored.choice.source,'remote');assert.equal(JSON.parse(restored.raw).tutor,'noya');
  await page.locator('[data-tutor-action="finish"]').click();await page.evaluate(()=>window.pending[0].resolve({saved:true,mode:'account'}));
  await page.waitForFunction(()=>window.continued===1);assert.equal(await page.evaluate(()=>window.ui.metrics().tutor),'mongle');
 });
@@ -59,7 +59,7 @@ test('commit failure preserves the draft and continuation, then retry commits on
  assert.equal(await page.locator('[data-tutor-action="back"]').isDisabled(),true);
  await page.evaluate(()=>window.pending[0].reject(Error('연결을 확인한 뒤 다시 시도해 주세요.')));
  await page.waitForFunction(()=>!window.ui.metrics().committing);
- assert.equal(await page.evaluate(()=>window.ui.metrics().draft),'kkamong');assert.equal(await page.evaluate(()=>window.continued),0);
+ assert.equal(await page.evaluate(()=>window.ui.metrics().draft),'noya');assert.equal(await page.evaluate(()=>window.continued),0);
  assert.match(await page.locator('.tutor-footer>p').textContent(),/다시 시도/);
  await page.locator('[data-tutor-action="finish"]').click();
  await page.evaluate(()=>window.pending[1].resolve({saved:true,mode:'account',message:'연결되면 튜터 선택을 계정에 저장해요.'}));
@@ -69,10 +69,10 @@ test('commit failure preserves the draft and continuation, then retry commits on
 });
 test('a late old-account commit cannot replace the new account or continue its game',async t=>{
  const page=await pageFor(t,{remote:true,owner:'account-a'});await preview(page);await page.locator('[data-tutor-action="finish"]').click();
- await page.evaluate(()=>{window.ui.setOwner('account-b');window.ui.applyChoice('marin','account-b');window.pending[0].resolve({saved:true,mode:'account'});});
+ await page.evaluate(()=>{window.ui.setOwner('account-b');window.ui.applyChoice('yuzu','account-b');window.pending[0].resolve({saved:true,mode:'account'});});
  await page.waitForTimeout(20);
  const result=await page.evaluate(()=>({metrics:window.ui.metrics(),continued:window.continued,users:window.choices.filter(x=>x.source==='user'),raw:localStorage.getItem('synk.world.tutor.v1:account-b')}));
- assert.equal(result.metrics.owner,'account-b');assert.equal(result.metrics.tutor,'marin');assert.equal(result.continued,0);assert.deepEqual(result.users,[]);assert.equal(JSON.parse(result.raw).tutor,'marin');
+ assert.equal(result.metrics.owner,'account-b');assert.equal(result.metrics.tutor,'yuzu');assert.equal(result.continued,0);assert.deepEqual(result.users,[]);assert.equal(JSON.parse(result.raw).tutor,'yuzu');
 });
 test('closing and reopening fences an earlier save from a newer save for the same account',async t=>{
  const page=await pageFor(t,{remote:true,owner:'account-a'});await preview(page);await page.locator('[data-tutor-action="finish"]').click();
@@ -88,16 +88,16 @@ test('loading gates confirmation without losing the draft and refreshes a truthf
  await page.evaluate(()=>{window.choiceState={phase:'loading',mode:'account',message:'계정의 튜터를 불러오고 있어요.'};window.ui.refreshStatus();});
  assert.equal(await page.locator('[data-tutor-action="finish"]').isDisabled(),true);assert.match(await page.locator('.tutor-footer>p').textContent(),/불러오고/);
  await page.evaluate(()=>{window.choiceState={phase:'synced',mode:'account',message:'선택한 튜터가 SYNK 계정에 저장돼요.'};window.ui.refreshStatus();});
- assert.equal(await page.locator('[data-tutor-action="finish"]').isDisabled(),false);assert.equal(await page.evaluate(()=>window.ui.metrics().draft),'kkamong');
+ assert.equal(await page.locator('[data-tutor-action="finish"]').isDisabled(),false);assert.equal(await page.evaluate(()=>window.ui.metrics().draft),'noya');
  assert.match(await page.locator('.tutor-footer>p').textContent(),/SYNK 계정/);
 });
 test('remote null clears only the current owner and a null commit handler keeps local completion working',async t=>{
  const page=await pageFor(t,{fallback:true});
- await page.evaluate(()=>{localStorage.setItem('synk.world.tutor.v1:other','keep');window.ui.applyChoice('marin','guest');window.ui.applyChoice(null,'guest');});
+ await page.evaluate(()=>{localStorage.setItem('synk.world.tutor.v1:other','keep');window.ui.applyChoice('yuzu','guest');window.ui.applyChoice(null,'guest');});
  assert.equal(await page.evaluate(()=>window.ui.metrics().tutor),null);assert.equal(await page.evaluate(()=>localStorage.getItem('synk.world.tutor.v1:other')),'keep');
  assert.equal(await page.evaluate(()=>localStorage.getItem('synk.world.tutor.v1:guest')),null);
  await preview(page);await page.locator('[data-tutor-action="finish"]').click();await page.waitForFunction(()=>window.continued===1);
- assert.equal(await page.evaluate(()=>window.choices.at(-1).source),'user');assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('synk.world.tutor.v1:guest')).tutor),'kkamong');
+ assert.equal(await page.evaluate(()=>window.choices.at(-1).source),'user');assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('synk.world.tutor.v1:guest')).tutor),'noya');
 });
 test('remote selection still renders when the local mirror cannot be written',async t=>{
  const page=await pageFor(t,{remote:true,owner:'account-a'});
@@ -105,10 +105,10 @@ test('remote selection still renders when the local mirror cannot be written',as
  assert.equal(result.applied,true);assert.equal(result.metrics.tutor,'mongle');assert.equal(result.choice.source,'remote');assert.equal(result.choice.saved,false);
 });
 test('a commit without a durable save leaves the old choice and the retry draft intact',async t=>{
- const page=await pageFor(t,{remote:true,owner:'account-a'});await page.evaluate(()=>window.ui.applyChoice('marin','account-a'));await preview(page);
+ const page=await pageFor(t,{remote:true,owner:'account-a'});await page.evaluate(()=>window.ui.applyChoice('yuzu','account-a'));await preview(page);
  await page.locator('[data-tutor-action="finish"]').click();await page.evaluate(()=>window.pending[0].resolve({saved:false,mode:'account',message:'저장 공간을 확인해 주세요.'}));
  await page.waitForFunction(()=>!window.ui.metrics().committing);
  const result=await page.evaluate(()=>({metrics:window.ui.metrics(),continued:window.continued,raw:localStorage.getItem('synk.world.tutor.v1:account-a')}));
- assert.equal(result.metrics.tutor,'marin');assert.equal(result.metrics.draft,'kkamong');assert.equal(result.continued,0);assert.equal(JSON.parse(result.raw).tutor,'marin');
+ assert.equal(result.metrics.tutor,'yuzu');assert.equal(result.metrics.draft,'noya');assert.equal(result.continued,0);assert.equal(JSON.parse(result.raw).tutor,'yuzu');
  assert.match(await page.locator('.tutor-footer>p').textContent(),/저장 공간/);
 });

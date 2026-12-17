@@ -1,3 +1,4 @@
+import {josa} from './kit/josa.mjs';
 import {PracticeRun,PRACTICES,BEAT_AT,BEAT_PERIOD,BEAT_WINDOW,beatPosition,inputForKey,savePractice} from './tutor-practice-core.mjs';
 import {practiceLine} from './tutor-practice-lines.mjs';
 import {tutorFace} from './game-tutor-lines.mjs';
@@ -13,9 +14,9 @@ export function createTutorPractice({tutor,game,container,reduced=()=>false,getS
  let disposed=false,voice=null,reactionVoice=null,generation=0,raf=0,gesture=null,pausedDemo=false,launching=false;
  const still=()=>reduced()||matchMedia('(prefers-reduced-motion:reduce)').matches;
  const dialog=document.createElement('dialog');dialog.className='tutor-practice';dialog.dataset.tutor=tutor.id;dialog.dataset.practiceGame=game;
- dialog.setAttribute('aria-label',`${tutor.name}과 ${plan.title} 조작 연습`);dialog.tabIndex=-1;
+ dialog.setAttribute('aria-label',`${tutor.name}${josa(tutor.name,'과','와')} ${plan.title} 조작 연습`);dialog.tabIndex=-1;
  const portrait=()=>`<span class="game-tutor-portrait" data-character="${tutor.id}"><img class="game-tutor-body" src="${tutorPhoto(tutor.id,game)}" width="480" height="480" alt="${tutor.name}"><img class="game-tutor-face" src="${tutorPhoto(tutor.id,game)}" width="480" height="480" alt="" aria-hidden="true"></span>`;
- dialog.innerHTML=`<header class="practice-header"><div><small>${tutor.name}과 · ${escape(plan.title)}</small><h3>${escape(plan.title)} 조작 연습</h3></div><button type="button" class="practice-exit" aria-label="연습을 닫고 놀이로 돌아가기">×</button></header><div class="practice-progress" aria-label="연습 진행"><span class="practice-count"></span><div class="practice-stops">${plan.steps.map((s,i)=>`<span data-stop="${i}" aria-label="${escape(s.title)}">${i+1}</span>`).join('')}</div></div><div class="practice-speech">${portrait()}<div><small class="practice-phase"></small><p class="practice-line" role="status" aria-live="polite"></p></div></div><div class="practice-work"><div class="practice-stage" tabindex="-1"><div class="practice-road" aria-hidden="true"><i></i><i></i><i></i></div><div class="practice-performer">${portrait()}</div><div class="practice-beat" aria-hidden="true"><span class="practice-note">O</span><span class="practice-hit-line"></span></div><p class="practice-example"></p><span class="practice-pose-label" aria-hidden="true"></span></div><div class="practice-controls" role="group" aria-label="직접 해 보는 조작 단추"></div><p class="practice-key-hint"></p></div><footer class="practice-footer"><button type="button" class="practice-primary">시범 보기</button><button type="button" class="practice-replay">시범 다시 보기</button></footer>`;
+ dialog.innerHTML=`<header class="practice-header"><div><small>${tutor.name}${josa(tutor.name,'과','와')} · ${escape(plan.title)}</small><h3>${escape(plan.title)} 조작 연습</h3></div><button type="button" class="practice-exit" aria-label="연습을 닫고 놀이로 돌아가기">×</button></header><div class="practice-progress" aria-label="연습 진행"><span class="practice-count"></span><div class="practice-stops">${plan.steps.map((s,i)=>`<span data-stop="${i}" aria-label="${escape(s.title)}">${i+1}</span>`).join('')}</div></div><div class="practice-speech">${portrait()}<div><small class="practice-phase"></small><p class="practice-line" role="status" aria-live="polite"></p></div></div><div class="practice-work"><div class="practice-stage" tabindex="-1"><div class="practice-road" aria-hidden="true"><i></i><i></i><i></i></div><div class="practice-performer">${portrait()}</div><div class="practice-beat" aria-hidden="true"><span class="practice-note">O</span><span class="practice-hit-line"></span></div><p class="practice-example"></p><span class="practice-pose-label" aria-hidden="true"></span></div><div class="practice-controls" role="group" aria-label="직접 해 보는 조작 단추"></div><p class="practice-key-hint"></p></div><footer class="practice-footer"><button type="button" class="practice-primary">시범 보기</button><button type="button" class="practice-replay">시범 다시 보기</button></footer>`;
  container.append(dialog);
  const $=selector=>dialog.querySelector(selector);
  const later=(fn,ms)=>{const id=setTimeout(()=>{timers.delete(id);if(!disposed&&!document.hidden)fn();},ms);timers.add(id);};
@@ -44,7 +45,7 @@ export function createTutorPractice({tutor,game,container,reduced=()=>false,getS
   $('.practice-stage').dataset.scene=next?'next':game;
   dialog.dataset.timed=String(!!s.timed);
   $('.practice-note').textContent=game==='runner'?({jump:'↑',slide:'↓',left:'←',right:'→',middle:'→'})[s.id]||'↑':s.action==='right'?'X':'O';
-  pose();face(tutor.id==='marin'?'집중':'기본');
+  pose();face(tutor.id==='yuzu'?'집중':'기본');
  }
  function render(){
   dialog.dataset.phase=run.phase;dialog.dataset.reduced=String(still());
@@ -84,7 +85,7 @@ export function createTutorPractice({tutor,game,container,reduced=()=>false,getS
    if(disposed||document.hidden||run.phase!=='demo')return;
    const position=still()?BEAT_AT/BEAT_PERIOD:Math.min(BEAT_AT,now-start)/BEAT_PERIOD;
    $('.practice-note').style.setProperty('--beat-y',String(position));
-   if(still()||now-start>=BEAT_AT){pose(run.step.pose||run.step.action);face(tutorFace(tutor.id,'success'));later(()=>{face(tutor.id==='marin'?'집중':'기본');yourTurn(true);},900);return;}
+   if(still()||now-start>=BEAT_AT){pose(run.step.pose||run.step.action);face(tutorFace(tutor.id,'success'));later(()=>{face(tutor.id==='yuzu'?'집중':'기본');yourTurn(true);},900);return;}
    raf=requestAnimationFrame(tick);
   };raf=requestAnimationFrame(tick);
  }
@@ -102,7 +103,7 @@ export function createTutorPractice({tutor,game,container,reduced=()=>false,getS
  function audioError(revision){if(disposed||revision!==generation)return;clear();pausedDemo=true;face(tutorFace(tutor.id,'retry'));speak('audioError');render();}
  async function demonstrate(){
   if(disposed||document.hidden||!run.demonstrate())return;
-  clear();pausedDemo=false;pose();face(tutor.id==='marin'?'집중':'기본');speak('demo');render();
+  clear();pausedDemo=false;pose();face(tutor.id==='yuzu'?'집중':'기본');speak('demo');render();
   const revision=generation;
   if(!run.step.audio){pose(run.step.startPose||'');if(run.step.timed){demonstrateBeat();return;}later(()=>pose(run.step.pose||run.step.action),350);later(()=>yourTurn(),run.step.quiet||run.step.hold?2400:still()?1300:1700);return;}
   speak('waiting');

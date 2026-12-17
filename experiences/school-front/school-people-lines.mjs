@@ -58,7 +58,7 @@ export const BANNED_PATTERNS=Object.freeze([
  /빠진 날|연속 ?기록|연속 \d+일|며칠 동안|안 온 지|오랜만이네요/,
  /몇 점|\d+점|등수|등급|급수|\d급 ?(유지|보장|합격)|국립어학원|다른 학생/,
  /마저 하고|봐야 해|해야 해요|해야 합니다|서둘러|밥 먹었어|돈 (있|없)/,
- /몽글|마린|까몽/,
+ /몽글|노야|유주|마린|까몽/, // 마스코트 이름(12-17 현역 노야 · 유주, 퇴역한 옛 이름도)
  /well done|good job|great job|you did (great|badly)|missed you|wait(ed|ing) for you|see you tomorrow|streak|days? you missed|your (score|rank|grade)|you('re| are) weak/i,
  /сайн хийлээ|муу хийлээ|чамайг санасан|хүлээсэн|хүлээж байсан|маргааш уулз|дараалсан өдөр|таны оноо|байр эзэл|чи сул|та сул/i,
 ]);

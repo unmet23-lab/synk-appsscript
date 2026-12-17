@@ -1,14 +1,27 @@
-// Game adaptations of the approved 4K mascots and measured proportions in
-// docs/캐릭터/마스코트_치수_정본_v1.md. The unseen backs are a new game model,
-// not a claim that an approved original 3D character already exists.
+// 운전석의 두 친구, 노야와 유주. 비율은 정본 3면도(docs/캐릭터/오리지널5종_화보_20261208/기준시트)에서 잰
+// WORLD 우리 방 모델(experiences/synk-world-home/home-noya-avatar.mjs · home-yuzu-avatar.mjs)과 같다.
+// 이 폴더는 따로 공개되므로 그 모듈을 불러오지 않고, 운전석에 앉은 모양으로 가볍게 다시 빚는다.
+// 몸의 단위는 우리 방과 같이 「귀 끝(후드 끝)까지의 키 = 1」이고, 운전석 크기는 rig.scale 하나로 맞춘다.
+// 입 · 코 · 수염은 두 친구 모두 없다(정본 금지 항목). 정본 사진은 생김새를 재는 데만 쓴다.
 // Geometry faces local +Z. The origin is the seated pelvis, not the feet.
 export const DRIVER_FELT_URL = './assets/felt/driver-felt.webp';
 export const DRIVER_SPECS = Object.freeze({
-  marin: Object.freeze({label:'마린',forward:[0,0,1],helmet:0x283158,eyes:0xf5cd58,body:0xcbb7a8,eyeMaterial:'matte-felt'}),
-  kkamong: Object.freeze({label:'까몽',forward:[0,0,1],body:0x45322b,iris:0x799459,eyeMaterial:'glass'})
+  yuzu: Object.freeze({label:'유주',forward:[0,0,1],yarn:0xe6b852,eyes:0xffd479,eyeMaterial:'glow'}),
+  noya: Object.freeze({label:'노야',forward:[0,0,1],body:0x1c1c38,iris:0xe8a033,tail:0xf4eee2,eyeMaterial:'glass'})
 });
+// 앞서 저장된 옛 운전자 이름은 그 자리를 이어받은 친구로 읽는다.
+const LEGACY_DRIVERS = Object.freeze({kkamong:'noya',marin:'yuzu',marine:'yuzu'});
+/** 운전자 이름을 지금 이름으로 바꾼다. 모르는 이름이면 null. */
+export function driverId(value) {
+  if(typeof value!=='string')return null;
+  if(Object.hasOwn(DRIVER_SPECS,value))return value;
+  return Object.hasOwn(LEGACY_DRIVERS,value)?LEGACY_DRIVERS[value]:null;
+}
 
 const TAU = Math.PI * 2;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const ease=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
+const pulse=(t,start,length)=>t>start&&t<start+length?Math.sin((t-start)/length*Math.PI):0;
 function seeded(seed) {
   let n=seed>>>0;
   return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
@@ -19,64 +32,13 @@ function part(T,parent,geometry,material,name,position=[0,0,0],scale=[1,1,1],rot
   mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
 }
 function wool(T,color,texture,extra={}) {
-  // The supplied approved felt photograph is a height map only: its pink
-  // colour never replaces the canonical indigo, stone or chestnut colours.
+  // 받은 펠트 사진은 높이 그림으로만 쓴다. 그 분홍빛이 친구의 색을 바꾸지 않는다.
   return new T.MeshPhysicalMaterial({color,metalness:0,roughness:.97,
     sheen:.72,sheenColor:new T.Color(color).multiplyScalar(1.1),sheenRoughness:1,
     bumpMap:texture||null,bumpScale:.0045,envMapIntensity:.46,...extra});
 }
-function feltSurface(T,mesh,shade) {
-  // Small colour differences belong to the fibres, not a replacement colour
-  // texture. They keep the cloth readable after the fine bump is minified.
-  const p=mesh.geometry.attributes.position,colours=[];
-  for(let i=0;i<p.count;i++){
-    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-    const grain=Math.sin(x*137+y*93+z*117)*Math.sin(x*71-y*109+z*53)*.018;
-    const value=Math.max(.72,Math.min(1.09,shade(x,y,z)+grain));colours.push(value,value,value);
-  }
-  mesh.geometry.setAttribute('color',new T.Float32BufferAttribute(colours,3));
-  mesh.material=mesh.material.clone();mesh.material.vertexColors=true;return mesh;
-}
-function combineParts(T,parent,parts,name) {
-  // Static stitches/petals share one material and draw call. Moving eyes and
-  // limbs remain separate; each retains its own pose and canonical material.
-  const positions=[],normals=[],uv=[],indices=[];let offset=0;
-  for(const mesh of parts){
-    mesh.updateMatrix();const g=mesh.geometry.clone().applyMatrix4(mesh.matrix);
-    positions.push(...g.attributes.position.array);normals.push(...g.attributes.normal.array);uv.push(...g.attributes.uv.array);
-    if(g.index)for(const index of g.index.array)indices.push(offset+index);
-    else for(let i=0;i<g.attributes.position.count;i++)indices.push(offset+i);
-    offset+=g.attributes.position.count;g.dispose();mesh.geometry.dispose();mesh.removeFromParent();
-  }
-  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geometry.setIndex(indices);
-  geometry.computeBoundingBox();geometry.computeBoundingSphere();return part(T,parent,geometry,parts[0].material,name);
-}
-function ellipsoid(T,parent,material,name,position,scale,segments=24,rings=14) {
-  return part(T,parent,new T.SphereGeometry(1,segments,rings),material,name,position,scale);
-}
-function curveTube(T,parent,material,name,points,radius,segments=20,sides=7) {
-  const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
-  return part(T,parent,new T.TubeGeometry(path,segments,radius,sides,false),material,name);
-}
-function profile(T,points,segments=48,samples=32) {
-  const spline=new T.SplineCurve(points.map(p=>new T.Vector2(...p)));
-  // Smooth the curve before revolving it: a tiny number of cylinder rings
-  // leaves visible horizontal bands in the close-up garage view.
-  const ring=spline.getPoints(samples).map(v=>new T.Vector2(Math.max(0,v.x),v.y));
-  return {geometry:new T.LatheGeometry(ring,segments),ring};
-}
-function profilePoint(T,ring,y,theta,depth=1) {
-  let a=ring[0],b=ring[1];
-  for(let i=0;i<ring.length-1;i++)if(y>=ring[i].y&&y<=ring[i+1].y){a=ring[i];b=ring[i+1];break;}
-  const dy=Math.max(.0001,b.y-a.y),f=Math.max(0,Math.min(1,(y-a.y)/dy)),r=a.x+(b.x-a.x)*f;
-  const slope=(b.x-a.x)/dy;
-  return {point:new T.Vector3(Math.cos(theta)*r,y,Math.sin(theta)*r*depth),normal:new T.Vector3(Math.cos(theta),-slope,Math.sin(theta)/depth).normalize()};
-}
 function fibres(T,parent,material,name,surface,count,seed,length=.016) {
-  // Actual bent strands add a soft silhouette. All strands share one draw
-  // call, unlike hundreds of independent hair meshes. No face billboard or
-  // unlit mascot material is used.
+  // 실제로 휜 털 한 올씩을 한 번에 그린다. 얼굴을 카메라로 돌리는 판이나 빛을 받지 않는 재질은 쓰지 않는다.
   const geometry=new T.BufferGeometry(),vertices=[],uv=[],indices=[],steps=3;
   for(let i=0;i<=steps;i++){
     const t=i/steps,width=.0007*(1-t*.88),bend=Math.sin(t*Math.PI)*length*.18;
@@ -86,7 +48,7 @@ function fibres(T,parent,material,name,surface,count,seed,length=.016) {
   }
   geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geometry.setIndex(indices);geometry.computeVertexNormals();
-  const hairMaterial=material.clone();hairMaterial.side=T.DoubleSide;hairMaterial.bumpMap=null;
+  const hairMaterial=material.clone();hairMaterial.side=T.DoubleSide;hairMaterial.bumpMap=null;hairMaterial.vertexColors=false;
   const strands=new T.InstancedMesh(geometry,hairMaterial,count),random=seeded(seed),transform=new T.Object3D(),up=new T.Vector3(0,1,0);
   strands.name=`driver-${name}`;strands.castShadow=false;strands.receiveShadow=true;
   for(let i=0;i<count;i++){
@@ -97,320 +59,324 @@ function fibres(T,parent,material,name,surface,count,seed,length=.016) {
   }
   strands.instanceMatrix.needsUpdate=true;strands.computeBoundingBox();strands.computeBoundingSphere();parent.add(strands);return strands;
 }
-function feltEar(T,parent,material,name,position,scale,rotation) {
-  // Kkamong's pointed cat ears: a felt blob narrowing to a soft point. They sit
-  // on the crown's corners, as in the 4K master (docs/캐릭터/정본_4K/까몽_본체.png).
-  const geometry=new T.SphereGeometry(1,24,12),p=geometry.attributes.position;
-  for(let i=0;i<p.count;i++){
-    const y=p.getY(i),x=p.getX(i),z=p.getZ(i),t=.78+.22*(1-y)*.5;
-    p.setXYZ(i,x*t,y,z*t);
-  }
-  geometry.computeVertexNormals();return part(T,parent,geometry,material,name,position,scale,rotation);
-}
-// 2026-10-27 revision (docs/캐릭터/가이드_정본.md 「까몽 개정」): in place of arms
-// Kkamong has two small dragon wings — a brown felt bone up to a rounded elbow
-// knob and out to the tip, one rib down to the middle scallop, and an olive felt
-// membrane with a scalloped lower edge — and a thick dragon tail that tapers and
-// curls up, with five olive felt spikes on its ridge. No hands. The shapes are
-// those of the WORLD home avatar (experiences/synk-world-home/home-kkamong-avatar.mjs,
-// WING · wingMembraneGeometry · wingBoneGeometry · wingRibGeometry · tailGeometry ·
-// TAIL_SPIKES · placeSpikes), re-measured into this seated rig. The body and
-// the eyes follow the same avatar (BODY_PROFILE · bodySectionAt · EYES): a round
-// head on a rounder belly with a softly pinched neck, like a snowman, and round
-// glass eyes whose olive iris shows wide around the black pupil.
-// Home coordinates map to the rig by one scale: the home floor (.28) is the
-// rig's lowest point and the home crown (1.895) its top (.737).
-const KKAMONG_HOME_SCALE=.484,KKAMONG_HOME_FLOOR=.28,KKAMONG_RIG_FLOOR=-.045;
-const kkamongRigY=y=>KKAMONG_RIG_FLOOR+(y-KKAMONG_HOME_FLOOR)*KKAMONG_HOME_SCALE;
-// The home avatar's measured rows [height, half width] from the felt master
-// (heights before its .95 squash): belly, pinched neck, round head, crown.
-const KKAMONG_HOME_ROWS=[[.280,0],[.297,.1292],[.3225,.20672],[.365,.2907],[.4075,.350455],[.45,.411825],[.4925,.447355],[.535,.47481],[.62,.51034],[.705,.524875],[.79,.524875],[.875,.51357],[.96,.476425],[1.028,.45866],[1.079,.46189],[1.13,.47804],[1.215,.51357],[1.3,.54587],[1.385,.56525],[1.47,.573325],[1.555,.565306],[1.64,.540536],[1.708,.507068],[1.759,.472389],[1.81,.427331],[1.844,.389786],[1.878,.343995],[1.912,.286025],[1.946,.20583],[1.963,.146793],[1.98,0]];
-const KKAMONG_BODY_ROWS=KKAMONG_HOME_ROWS.map(([y,w])=>[w*KKAMONG_HOME_SCALE,kkamongRigY(KKAMONG_HOME_FLOOR+(y-KKAMONG_HOME_FLOOR)*.95)]);
-const KKAMONG_TOP=KKAMONG_BODY_ROWS.at(-1)[1];
-// bodySectionAt: the section is round, its front .84 and its back .74 of the
-// half width, and the belly sits a little further back than the head.
-const KKAMONG_FRONT=.84,KKAMONG_BACK=.74;
-function kkamongDepthCentre(y) {
-  const t=Math.max(0,Math.min(1,(y-KKAMONG_RIG_FLOOR)/(KKAMONG_TOP-KKAMONG_RIG_FLOOR))),ease=t*t*(3-2*t);
-  return (-.100+.106*ease)*KKAMONG_HOME_SCALE;
-}
-function kkamongBodyGeometry(T) {
-  // One smooth outline revolved, then pressed to the home section.
-  const body=profile(T,KKAMONG_BODY_ROWS,56,48),p=body.geometry.attributes.position;
-  for(let i=0;i<p.count;i++){const y=p.getY(i),z=p.getZ(i);p.setZ(i,z*(z>=0?KKAMONG_FRONT:KKAMONG_BACK)+kkamongDepthCentre(y));}
-  body.geometry.computeVertexNormals();return body;
-}
-function kkamongBodyPoint(T,ring,y,theta) {
-  const front=Math.sin(theta)>=0,surface=profilePoint(T,ring,y,theta,front?KKAMONG_FRONT:KKAMONG_BACK);
-  surface.point.z+=kkamongDepthCentre(y);return surface;
-}
-// EYES: centres .2096 from the middle and radius .091, as at home. Their
-// height is measured on the 4K front master (정본_4K/까몽_본체.png): the iris
-// centres sit 19.8% of the body height below the crown (home units 1.575; the
-// home avatar uses 1.457), and the pupil is about .68 of the iris.
-const KKAMONG_EYES={x:.2096*KKAMONG_HOME_SCALE,y:kkamongRigY(1.575),r:.091*KKAMONG_HOME_SCALE,pupil:.68};
-// Olive felt of the wing membranes and tail spikes: the home avatar remaps its
-// felt photograph between FELT.wingDark #4a6127 and FELT.wingLight #b9d07c; its
-// olive fuzz middle tone #88a64a is that felt's average colour.
-const KKAMONG_OLIVE=0x88a64a;
-// Front-view points of the home master [x, y]. The driving pose keeps the home
-// "ta-da" lift (.62) — the elbow knob stands above the shoulder and the
-// membrane fans out. The wings sweep further back than at home (.14), clear of
-// the wheel, which also turns the membrane towards a side camera instead of
-// edge on. `size` grows the wing about its root a little for driving distance
-// and `out` (rig units) moves its root outwards. The rib is a little thicker
-// than the home rib so it stands proud of the thinner membrane.
-const KKAMONG_WING={root:[.540,1.322],knob:[.669,1.452],tip:[.895,1.262],rib:[.730,1.110],low:[.568,1.055],attach:[.470,1.077],size:1.12,out:0,sweep:.45,raise:.62,z:-.06,bone:.046,elbow:.060,ribRadius:.034};
-function kkamongHomeMatrix(T) {
-  const s=KKAMONG_HOME_SCALE;
-  return new T.Matrix4().makeTranslation(0,KKAMONG_RIG_FLOOR-KKAMONG_HOME_FLOOR*s,0).multiply(new T.Matrix4().makeScale(s,s,s));
-}
-function kkamongWingFrame(T,side) {
-  const W=KKAMONG_WING,c=Math.cos(W.sweep);
-  const matrix=new T.Matrix4().makeTranslation(side*W.out,0,0).multiply(kkamongHomeMatrix(T)).multiply(new T.Matrix4().makeTranslation(side*W.root[0],W.root[1],W.z))
-    .multiply(new T.Matrix4().makeScale(W.size,W.size,W.size)).multiply(new T.Matrix4().makeRotationZ(side*W.raise)).multiply(new T.Matrix4().makeRotationY(side*W.sweep));
-  const local=([x,y],z=0)=>new T.Vector3(side*(x-W.root[0])/c,y-W.root[1],z);
-  return {matrix,local,world:(point,z=0)=>local(point,z).applyMatrix4(matrix)};
-}
-function kkamongWingMembrane(T,side) {
-  const W=KKAMONG_WING,{local,matrix}=kkamongWingFrame(T,side),at=point=>{const v=local(point);return [v.x,v.y];};
-  const mid=(a,b,t,lift)=>[a[0]+(b[0]-a[0])*t+lift[0],a[1]+(b[1]-a[1])*t+lift[1]];
-  const shape=new T.Shape();shape.moveTo(...at(W.attach));
-  shape.lineTo(...at(W.root));
-  shape.quadraticCurveTo(...at([.600,1.430]),...at(W.knob));
-  shape.quadraticCurveTo(...at([.790,1.400]),...at(W.tip));
-  // Each scallop bows up and inwards between two points of the lower edge.
-  shape.quadraticCurveTo(...at(mid(W.tip,W.rib,.5,[-.065,.105])),...at(W.rib));
-  shape.quadraticCurveTo(...at(mid(W.rib,W.low,.5,[-.018,.085])),...at(W.low));
-  shape.quadraticCurveTo(...at(mid(W.low,W.attach,.5,[.010,.030])),...at(W.attach));
-  const geometry=new T.ExtrudeGeometry(shape,{depth:.016,bevelEnabled:true,bevelThickness:.009,bevelSize:.010,bevelSegments:2,curveSegments:8});
-  geometry.translate(0,0,-.008);geometry.applyMatrix4(matrix);geometry.computeVertexNormals();return geometry;
-}
-function kkamongTaperedTube(T,curve,radius,segments,radial,closeTip=true) {
-  // A felt bone, rib or tail: a round tube whose radius follows radius(t). The
-  // open root end stays buried in the body; the far end closes to a soft point.
-  const geometry=new T.TubeGeometry(curve,segments,1,radial,false),position=geometry.getAttribute('position');
-  for(let segment=0;segment<=segments;segment++){
-    const t=segment/segments,center=curve.getPointAt(t),scale=Math.max(.002,radius(t)*(closeTip?Math.sqrt(Math.min(1,Math.max(0,(1-t)/.10))):1));
-    for(let ring=0;ring<=radial;ring++){
-      const i=segment*(radial+1)+ring;
-      position.setXYZ(i,center.x+(position.getX(i)-center.x)*scale,center.y+(position.getY(i)-center.y)*scale,center.z+(position.getZ(i)-center.z)*scale);
+/** 그물의 점 하나를 골라 털이 설 자리(점과 법선)로 쓴다. skip이 참인 자리는 다시 고른다. */
+function onSurface(T,geometry,skip=()=>false) {
+  const position=geometry.getAttribute('position'),normal=geometry.getAttribute('normal');
+  return random=>{
+    for(let tries=0;;tries++){
+      const i=Math.floor(random()*position.count),point=new T.Vector3().fromBufferAttribute(position,i);
+      if(tries<40&&skip(point))continue;
+      return {point,normal:new T.Vector3().fromBufferAttribute(normal,i).normalize()};
     }
+  };
+}
+
+// ── 빚기 ── 부드럽게 이어 붙인 덩어리를 거리 함수로 적고 그물 하나로 뜬다(우리 방 모델과 같은 방식).
+const blend=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k*.25;};
+const carve=(a,b,k)=>-blend(-a,-b,k);
+const egg=(x,y,z,a,b,c)=>{const u=x/a,v=y/b,w=z/c,k=Math.hypot(u,v,w),g=Math.hypot(u/a,v/b,w/c);return g<1e-9?-Math.min(a,b,c):k*(k-1)/g;};
+function openness(distance,x,y,z,n,reach) {
+  let sum=0,weight=0;
+  for(let i=1;i<=4;i++){const h=reach*i/4,w=1/i;sum+=w*clamp(distance(x+n[0]*h,y+n[1]*h,z+n[2]*h)/h,0,1);weight+=w;}
+  return sum/weight;
+}
+/** 단면 줄 [높이, …]을 균일 3차 B-스플라인으로 이어 높이 y의 단면을 돌려준다. */
+function rowsAt(rows) {
+  const controls=[rows[0],rows[0],...rows,rows.at(-1),rows.at(-1)],spans=controls.length-3,width=rows[0].length;
+  const at=u=>{
+    const s=clamp(u,0,1)*spans,i=Math.min(spans-1,Math.floor(s)),t=s-i,w=[(1-t)**3/6,(3*t**3-6*t*t+4)/6,(-3*t**3+3*t*t+3*t+1)/6,t**3/6],out=[];
+    for(let c=0;c<width;c++)out.push(w[0]*controls[i][c]+w[1]*controls[i+1][c]+w[2]*controls[i+2][c]+w[3]*controls[i+3][c]);return out;
+  };
+  return y=>{let lo=0,hi=1;for(let k=0;k<22;k++){const mid=(lo+hi)/2;if(at(mid)[0]<y)lo=mid;else hi=mid;}const out=at((lo+hi)/2);out[0]=y;return out;};
+}
+/** 거리 함수의 겉면을 칸마다 점 하나로 뜬다(surface nets). 법선은 skin(나누기 전 덩어리)의 기울기로 구해
+ *  두 그물로 나눈 자리의 가장자리도 꺾이지 않는다. uv는 둘레 각도와 높이이고, 뒤 가운데의 이음 자리는 점을 둘로 나눈다. */
+function sculpt(T,distance,{min,max,cell,skin=distance,shade=null}) {
+  const [nx,ny,nz]=[0,1,2].map(i=>Math.ceil((max[i]-min[i])/cell)+1),field=new Float32Array(nx*ny*nz);
+  for(let z=0;z<nz;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++)field[(z*ny+y)*nx+x]=distance(min[0]+x*cell,min[1]+y*cell,min[2]+z*cell);
+  const corner=[0,1,nx,nx+1,nx*ny,nx*ny+1,nx*ny+nx,nx*ny+nx+1],edges=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+  const ids=new Int32Array(nx*ny*nz).fill(-1),points=[];
+  for(let z=0;z<nz-1;z++)for(let y=0;y<ny-1;y++)for(let x=0;x<nx-1;x++){
+    const i=(z*ny+y)*nx+x;let inside=0;for(const c of corner)if(field[i+c]<0)inside++;if(inside===0||inside===8)continue;
+    let px=0,py=0,pz=0,count=0;
+    for(const [a,b] of edges){const da=field[i+corner[a]],db=field[i+corner[b]];if(da<0===db<0)continue;const t=da/(da-db);px+=(a&1)+((b&1)-(a&1))*t;py+=(a>>1&1)+((b>>1&1)-(a>>1&1))*t;pz+=(a>>2)+((b>>2)-(a>>2))*t;count++;}
+    ids[i]=points.length/3;points.push(min[0]+(x+px/count)*cell,min[1]+(y+py/count)*cell,min[2]+(z+pz/count)*cell);
+  }
+  const total=points.length/3,normals=[],step=cell*.22,g=[0,0,0];
+  const slope=(f,x,y,z)=>{const a=f(x+step,y-step,z-step),b=f(x-step,y-step,z+step),c=f(x-step,y+step,z-step),d=f(x+step,y+step,z+step);g[0]=(a-b-c+d)/(4*step);g[1]=(-a-b+c+d)/(4*step);g[2]=(-a+b-c+d)/(4*step);return g[0]*g[0]+g[1]*g[1]+g[2]*g[2];};
+  for(let i=0;i<total;i++){
+    const k=i*3;
+    for(let pass=0;pass<2;pass++){const size=slope(distance,points[k],points[k+1],points[k+2]),move=size>1e-6?clamp(distance(points[k],points[k+1],points[k+2])/size,-cell,cell):0;points[k]-=g[0]*move;points[k+1]-=g[1]*move;points[k+2]-=g[2]*move;}
+    const length=Math.sqrt(slope(skin,points[k],points[k+1],points[k+2]));
+    if(length>1e-6)normals.push(g[0]/length,g[1]/length,g[2]/length);else normals.push(0,1,0);
+  }
+  const indices=[],gap=(p,q)=>(points[p*3]-points[q*3])**2+(points[p*3+1]-points[q*3+1])**2+(points[p*3+2]-points[q*3+2])**2;
+  const quad=(a,b,c,d,flip)=>{if(a<0||b<0||c<0||d<0)return;if(flip)[b,d]=[d,b];if(gap(a,c)<=gap(b,d))indices.push(a,b,c,a,c,d);else indices.push(b,c,d,b,d,a);};
+  for(let z=0;z<nz-1;z++)for(let y=0;y<ny-1;y++)for(let x=0;x<nx-1;x++){
+    const i=(z*ny+y)*nx+x,here=field[i]<0;
+    if(y&&z&&here!==field[i+1]<0)quad(ids[i-nx-nx*ny],ids[i-nx*ny],ids[i],ids[i-nx],!here);
+    if(x&&z&&here!==field[i+nx]<0)quad(ids[i-nx*ny-1],ids[i-1],ids[i],ids[i-nx*ny],!here);
+    if(x&&y&&here!==field[i+nx*ny]<0)quad(ids[i-1-nx],ids[i-nx],ids[i],ids[i-1],!here);
+  }
+  // 펠트 결은 둘레를 두 바퀴(텍스처 반복의 정수배)로 감아, 뒤 가운데에서 결이 어긋나지 않는다.
+  const uvs=[];for(let i=0;i<total;i++)uvs.push(Math.atan2(points[i*3],points[i*3+2])/Math.PI,points[i*3+1]*1.5);
+  const copies=new Map();
+  for(let f=0;f<indices.length;f+=3){
+    const u=[0,1,2].map(k=>uvs[indices[f+k]*2]);if(Math.max(...u)-Math.min(...u)<1)continue;
+    for(let k=0;k<3;k++){
+      const i=indices[f+k];if(uvs[i*2]>=0)continue;
+      let copy=copies.get(i);
+      if(copy===undefined){copy=points.length/3;points.push(points[i*3],points[i*3+1],points[i*3+2]);normals.push(normals[i*3],normals[i*3+1],normals[i*3+2]);uvs.push(uvs[i*2]+2,uvs[i*2+1]);copies.set(i,copy);}
+      indices[f+k]=copy;
+    }
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));geometry.setIndex(indices);
+  if(shade){const colours=[];for(let i=0;i<points.length/3;i++){const c=shade(points[i*3],points[i*3+1],points[i*3+2],[normals[i*3],normals[i*3+1],normals[i*3+2]]);colours.push(c,c,c);}geometry.setAttribute('color',new T.Float32BufferAttribute(colours,3));}
+  geometry.computeBoundingBox();geometry.computeBoundingSphere();return geometry;
+}
+/** 줄과 칸으로 짠 겉면. point(i,j)는 [x,y,z], 첫 칸과 끝 칸은 같은 자리라 그 법선을 하나로 맞춘다. */
+function grid(T,rows,columns,point,{uv,colour,keep=null}={}) {
+  const positions=[],uvs=[],colours=[],indices=[];
+  for(let i=0;i<=rows;i++)for(let j=0;j<=columns;j++){
+    positions.push(...point(i,j));if(uv)uvs.push(...uv(i,j));if(colour)colours.push(...colour(i,j));
+  }
+  const at=(i,j)=>i*(columns+1)+j;
+  for(let i=0;i<rows;i++)for(let j=0;j<columns;j++){
+    if(keep&&!keep(i,j))continue;
+    indices.push(at(i,j),at(i,j+1),at(i+1,j+1),at(i,j),at(i+1,j+1),at(i+1,j));
+  }
+  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  if(uv)geometry.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));if(colour)geometry.setAttribute('color',new T.Float32BufferAttribute(colours,3));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  const normal=geometry.getAttribute('normal'),v=new T.Vector3(),w=new T.Vector3();
+  for(let i=0;i<=rows;i++){
+    v.fromBufferAttribute(normal,at(i,0)).add(w.fromBufferAttribute(normal,at(i,columns)));
+    if(v.lengthSq()<1e-12)v.set(0,i<rows/2?-1:1,0);v.normalize();normal.setXYZ(at(i,0),v.x,v.y,v.z);normal.setXYZ(at(i,columns),v.x,v.y,v.z);
+  }
+  // 닿는 면이 모두 넓이 0인 점(끝이 모인 꼭지)은 위아래 방향으로 둔다.
+  for(let k=0;k<normal.count;k++){v.fromBufferAttribute(normal,k);if(v.lengthSq()<.5){v.set(0,positions[k*3+1]>.5?1:-1,0);normal.setXYZ(k,v.x,v.y,v.z);}}
+  geometry.computeBoundingBox();geometry.computeBoundingSphere();return geometry;
+}
+/** 곡선을 따라 굵기가 바뀌는 관. closeEnd면 끝을 둥글게 오므린다. from · to는 곡선 위의 구간이다. */
+function pathTube(T,curve,{from=0,to=1,radius,segments,radial,closeEnd=false,closeStart=false,close=.12}) {
+  const points=[];for(let i=0;i<=24;i++)points.push(curve.getPointAt(from+(to-from)*i/24));
+  const piece=new T.CatmullRomCurve3(points,false,'centripetal'),geometry=new T.TubeGeometry(piece,segments,1,radial,false),position=geometry.getAttribute('position');
+  for(let s=0;s<=segments;s++){
+    const t=s/segments,centre=piece.getPointAt(t),r=Math.max(.0015,radius(from+(to-from)*t)*(closeEnd?Math.sqrt(Math.min(1,(1-t)/close)):1)*(closeStart?Math.sqrt(Math.min(1,t/close)):1));
+    for(let j=0;j<=radial;j++){const i=s*(radial+1)+j;position.setXYZ(i,centre.x+(position.getX(i)-centre.x)*r,centre.y+(position.getY(i)-centre.y)*r,centre.z+(position.getZ(i)-centre.z)*r);}
   }
   geometry.computeVertexNormals();return geometry;
 }
-function kkamongWingBones(T,side) {
-  const W=KKAMONG_WING,{world}=kkamongWingFrame(T,side),s=KKAMONG_HOME_SCALE*W.size,elbowT=.42;
-  const curve=points=>new T.CatmullRomCurve3(points.map(point=>world(point)));
-  // Thicker at the rounded elbow knob, a little thinner out to the tip.
-  const bone=kkamongTaperedTube(T,curve([[W.root[0]-.070,W.root[1]-.040],W.root,[.610,1.410],W.knob,[.775,1.392],W.tip,[W.tip[0]+.022,W.tip[1]-.010]]),
-    t=>s*(W.bone+(W.elbow-W.bone)*Math.exp(-(((t-elbowT)/.11)**2))-.006*t),18,9);
-  const rib=kkamongTaperedTube(T,curve([[W.knob[0]-.010,W.knob[1]-.030],[.700,1.300],[.712,1.200],W.rib]),t=>s*W.ribRadius*(1-.25*t),10,7);
-  return [bone,rib];
+
+// ── 노야 ── 밤빛 남보라 벨벳의 날씬한 앉은 고양이. 두 뾰족귀, 반쯤 감긴 호박색 유리 눈, 크림색 꼬리 끝.
+// 몸 단면 [높이, 반폭, 앞 깊이, 뒤 깊이, 가로 중심]과 머리 · 귀 · 눈은 우리 방 노야와 같은 값이다.
+const NOYA={
+  body:[[-.02,.180,.180,.184,0],[.03,.201,.200,.204,0],[.07,.215,.214,.217,0],[.13,.228,.228,.231,0],[.20,.237,.237,.240,0],[.265,.236,.236,.241,0],[.325,.222,.221,.230,0],[.373,.203,.199,.212,0],[.41,.186,.180,.197,0],[.446,.168,.158,.178,0],[.50,.147,.131,.158,0],[.55,.135,.115,.146,0],[.585,.130,.108,.140,-.003],[.62,.128,.107,.136,-.009],[.66,.124,.106,.130,-.018],[.72,.112,.096,.114,-.026]],
+  top:.70,seam:.590,neck:[0,.62,-.012],tilt:[.045,-.13,.220],skull:[-.014,.751,.036],
+  eye:{x:.0885,y:-.034,z:.099,r:.052,slant:.27,edge:.0085},
+  ear:{base:[.096,.082],tip:[.145,.214],across:[-.7595,.650],half:.071,thick:.056,yaw:.58,z:-.010},
+  // 운전석에서는 꼬리를 앞발에 두르지 않고 엉덩이 뒤에서 등받이 너머로 세운다(게임용 자세). 크림색 끝이 추적 카메라에 보인다.
+  tail:[[.02,.10,-.15],[.11,.13,-.24],[.20,.21,-.32],[.27,.34,-.38],[.30,.48,-.40],[.28,.59,-.37],[.22,.65,-.32],[.16,.64,-.28]],
+  tailRadius:.040,cream:.76,scale:1.0,lift:.05
+};
+function noyaField(T) {
+  const N=NOYA,section=rowsAt(N.body),steps=120,table=new Float32Array((steps+1)*5);
+  for(let i=0;i<=steps;i++){const y=i/steps*N.top,p=section(y),q=section(Math.min(N.top,y+.004));table.set([p[1],p[2],p[3],1/Math.hypot(1,(q[1]-p[1])/.004),p[4]],i*5);}
+  const turn=new T.Matrix4().makeRotationFromEuler(new T.Euler(...N.tilt)).transpose().elements,[nx,ny,nz]=N.neck,[sx,sy,sz]=N.skull,E=N.eye,A=N.ear;
+  const body=(x,y,z)=>{
+    const t=clamp(y/N.top,0,1)*steps,i=Math.min(steps-1,Math.floor(t)),f=t-i,k=i*5,w=table[k]+(table[k+5]-table[k])*f,o=z>=0?1:2,d=table[k+o]+(table[k+5+o]-table[k+o])*f,u=(x-table[k+4])/w,v=z/d,l=Math.hypot(u,v),g=Math.hypot(u/w,v/d);
+    return carve(carve((g<1e-6?-Math.min(w,d):l*(l-1)/g)*table[k+3],-y,.040),y-N.top,.06);
+  };
+  const ec=Math.cos(A.yaw),es=Math.sin(A.yaw),[ux,uy]=A.across,ax=(A.tip[0]-A.base[0])/ec,ay=A.tip[1]-A.base[1],det=ax*uy-ux*ay,axis=Math.hypot(ax,ay),sl=Math.sin(E.slant),cl=Math.cos(E.slant);
+  const flat=(u,p,c,e)=>{const i=u/c,j=p/e,l=Math.hypot(i,j),g=Math.hypot(i/c,j/e);return g<1e-6?-Math.min(c,e):l*(l-1)/g;};
+  const ear=(x,y,z)=>{
+    const q=x-A.base[0],r=z-A.z,h=q*ec-r*es,v=y-A.base[1],a=(h*uy-ux*v)/det,b=(ax*v-ay*h)/det,n=q*es+r*ec-.020*a;
+    if(a<-1.2||a>2)return .08;
+    // 밑은 넓고 끝은 둥근 삼각 귀. 앞쪽은 속이 오목하다.
+    const s=clamp(a,0,1),w=A.half*Math.pow(1-s,.74)+.0120,t=A.thick*Math.pow(1-s,.74)+.0105;
+    let d=carve(carve(flat(b,n,w,t)*.82,(a-1)*axis,.006),(-.22-a)*axis,.03);
+    d=blend(d,Math.hypot(h-ax,v-ay,q*es+r*ec-.020)-.0125,.010);
+    const cup=carve(carve(flat(b,n-t*1.14,w*.64,t*1.40)*.8,(a-.74)*axis,.045),(.02-a)*axis,.03);return carve(d,-cup,.012);
+  };
+  const head=(x0,y0,z0)=>{
+    const px=x0-nx,py=y0-ny,pz=z0-nz,x=turn[0]*px+turn[4]*py+turn[8]*pz+nx-sx,y=turn[1]*px+turn[5]*py+turn[9]*pz+ny-sy,z=turn[2]*px+turn[6]*py+turn[10]*pz+nz-sz,side=Math.abs(x);
+    let d=egg(side,y,z,.173,.146,.165);if(d>.16)return d-.06;
+    d=blend(d,egg(side,y+.068,z-.058,.116,.074,.098),.040);d=blend(d,egg(side,y+.059,z-.124,.047,.035,.060),.040);
+    const ex=side-E.x,ey=y-E.y,ez=z-E.z,ball=Math.hypot(ex,ey,ez);
+    if(ball<.15){
+      // 눈 앞을 얕게 파고, 두툼한 윗눈꺼풀을 얹고, 유리구슬이 앉을 자리를 비운다.
+      d=carve(d,-egg(ex,ey-.011,ez-.054,.063,.052,.060),.027);
+      const lid=carve(egg(ex,ey-.001,ez,.0700,.0630,.0655),E.edge-(ey*cl-ex*sl),.0065);
+      d=blend(d,lid,.012);d=carve(d,.0525-ball,.0030);
+    }
+    return blend(d,ear(side,y,z),.016);
+  };
+  return {body,head,all:(x,y,z)=>blend(body(x,y,z),head(x,y,z),.034)};
 }
-// The seated dragon tail, in rig units. The home tail leaves the lower side and
-// curls up beside the body; behind a driver's seat that path would run through
-// the door. Here the same thick root, taper and proud upward curl leave the
-// lower back on the right and run diagonally out behind the seat back, rising
-// above the rear deck inside the cockpit sides. Seen from the chase camera the
-// curl stands clear of the body at an angle, so its spikes show.
-const KKAMONG_TAIL=[[.10,.24,-.10],[.22,.29,-.22],[.31,.34,-.33],[.36,.43,-.41],[.36,.54,-.42],[.32,.61,-.38]];
-const kkamongTailRadius=t=>Math.max(.004,.108*Math.pow(1-t,.45)*(1-.25*t));
-// Five soft felt spikes along the ridge, largest near the root: [t, height, length].
-const KKAMONG_SPIKE_ROLL=-.7;
-const KKAMONG_TAIL_SPIKES=[[.30,.064,.061],[.43,.056,.054],[.56,.046,.046],[.68,.038,.039],[.79,.030,.032]];
-function kkamongSpikeGeometry(T) {
-  const outline=[[1,0],[.97,.14],[.80,.38],[.52,.66],[.24,.89],[.08,.98],[0,1]].map(([r,y])=>new T.Vector2(r*.5,y));
-  // LatheGeometry's own profile normals stay defined at the pointed tip, where
-  // recomputed face normals vanish; scale() carries them through the press.
-  const geometry=new T.LatheGeometry(outline,10);geometry.scale(1,1,.42);return geometry;
-}
-function addMarin(T,rig,texture) {
-  const indigo=wool(T,0x283158,texture),seam=wool(T,0x222948,texture),stone=wool(T,0xcbb7a8,texture),cream=wool(T,0xe4d7c6,texture),yellow=wool(T,0xf5cd58,texture,{sheen:.25,envMapIntensity:.16});
-  const torso=feltSurface(T,ellipsoid(T,rig,stone,'marin-torso',[0,.175,0],[.192,.215,.146]),(x,y)=>.97+.055*y);
+function addNoya(T,rig,texture) {
+  const N=NOYA,S=DRIVER_SPECS.noya,field=noyaField(T),seat=new T.Group();seat.name='driver-noya-seat';seat.position.y=-N.lift;rig.add(seat);
+  // 짧은 벨벳은 윤기가 넓고 부드럽게 퍼진다. 반짝이는 점 같은 반사는 없다.
+  const velvet={roughness:1,sheen:.6,sheenRoughness:.85,sheenColor:new T.Color(0x5d5f86),specularIntensity:.25};
+  const coat=wool(T,S.body,texture,{...velvet,vertexColors:true,envMapIntensity:.55});
+  const plain=wool(T,S.body,null,{sheen:.3,sheenRoughness:.85,sheenColor:new T.Color(0x4a4c70),specularIntensity:.2});
+  const curve=new T.CatmullRomCurve3(N.tail.map(p=>new T.Vector3(...p)),false,'centripetal');
+  const around=(x,y,z)=>Math.min(field.all(x,y,z),y+.004);
+  // 목 아래와 귀 사이처럼 막힌 자리는 어둡고, 트인 자리는 밝다.
+  const shade=(x,y,z,n)=>(.40+.60*openness(around,x,y,z,n,.10))*(.95+.05*Math.sin(x*91+y*57+z*73));
+  // 몸과 머리를 한 덩어리로 빚어 목의 곧은 자리에서 나눈다. 고개를 조금 돌려도 이음새가 벌어지지 않는다.
+  const bodyGeometry=sculpt(T,(x,y,z)=>Math.max(field.all(x,y,z)+.003*ease(N.seam-.012,N.seam+.006,y),y-N.seam-.014),{min:[-.262,-.012,-.262],max:[.262,N.seam+.03,.262],cell:.021,skin:field.all,shade});
+  const body=part(T,seat,bodyGeometry,coat,'noya-velvet-body');
+  const head=new T.Group();head.name='driver-noya-head';head.position.set(...N.neck);seat.add(head);
+  const headGeometry=sculpt(T,(x,y,z)=>Math.max(field.all(x,y,z),N.seam-.010-y),{min:[-.300,N.seam-.03,-.172],max:[.212,1.03,.252],cell:.0118,skin:field.all,shade});
+  headGeometry.translate(-N.neck[0],-N.neck[1],-N.neck[2]);part(T,head,headGeometry,coat,'noya-head');
+  // 호박색 유리 눈: 속에서 은은하게 빛나는 구슬에 세로로 선 눈동자와 눈빛 점 하나. 위 절반은 빚어 둔 눈꺼풀이 덮는다.
+  const face=new T.Group();face.name='driver-noya-face';face.rotation.set(...N.tilt);head.add(face);
+  const amber=new T.MeshPhysicalMaterial({color:S.iris,emissive:S.iris,emissiveIntensity:.30,metalness:0,roughness:.12,clearcoat:1,clearcoatRoughness:.05,envMapIntensity:.9});
+  const slit=new T.MeshPhysicalMaterial({color:0x1a0c04,metalness:0,roughness:.10,clearcoat:1,clearcoatRoughness:.05});
+  const glint=new T.MeshStandardMaterial({color:0xfff4dc,emissive:0xfff4dc,emissiveIntensity:.9,roughness:.3,metalness:0});
+  const eyes=[],E=N.eye;
   for(const side of [-1,1]){
-    ellipsoid(T,rig,stone,`marin-foot-${side}`, [side*.088,-.008,.142],[.076,.063,.135],20,12);
-    const arm=new T.Group();arm.name=`driver-marin-arm-${side}`;rig.add(arm);
-    curveTube(T,arm,stone,`marin-sleeve-${side}`,[[side*.153,.29,-.008],[side*.221,.22,.078],[side*.207,.183,.204],[side*.171,.255,.301]],.045,18,9);
-    ellipsoid(T,arm,stone,`marin-mitten-${side}`,[side*.169,.265,.300],[.058,.052,.060],20,12);
-  }
-  // The large rounded bell helmet is the canonical widest point. It is one
-  // continuous lit surface, with a felt hem rather than plated robot pieces.
-  const head=new T.Group();head.name='driver-marin-head';rig.add(head);
-  // The photographed helmet is about as tall as it is wide. An elongated
-  // sphere makes Marin read as an egg; keep the broad cheeks and shallow dome.
-  const helmet=profile(T,[[0,.337],[.22,.337],[.321,.355],[.348,.397],[.352,.644],[.343,.788],[.307,.907],[.230,.988],[.121,1.02],[0,1.022]],88,46);
-  const shellPosition=helmet.geometry.attributes.position;
-  for(let i=0;i<shellPosition.count;i++){
-    const x=shellPosition.getX(i),y=shellPosition.getY(i),z=shellPosition.getZ(i);
-    // The rear is a game adaptation: a softly sewn wool cap, never a hard
-    // cylinder. Broad shallow panel channels catch the same scene lighting
-    // as the car, while the front sockets keep their measured proportions.
-    if(z<0){
-      const theta=Math.atan2(z,x),rear=Math.exp(-Math.pow((theta+Math.PI/2)/1.1,6));
-      const panels=Math.exp(-Math.pow((theta+Math.PI/2-.54)/.047,2))+Math.exp(-Math.pow((theta+Math.PI/2+.54)/.047,2));
-      const hem=Math.exp(-Math.pow((y-.397)/.014,2));
-      const cloth=(Math.sin(theta*9+y*5.8)+Math.sin(theta*17-y*8.3)*.35)*.0016;
-      const amount=(cloth-.0038*panels-.003*hem)*rear;
-      const radius=Math.hypot(x,z);if(radius>.0001){shellPosition.setX(i,x+amount*x/radius);shellPosition.setZ(i,z+amount*z/radius);}
-    }
-    if(z<.18)continue;
-    for(const side of [-1,1]){
-      const r=Math.hypot((x-side*.166)/.100,(y-.594)/.117);
-      const socket=1-T.MathUtils.smoothstep(r,.67,1.16);
-      // A soft recess makes room for the full eye disc instead of sinking
-      // its inner edge into the curved blue shell.
-      if(socket>0)shellPosition.setZ(i,z-.040*socket);
-    }
-  }
-  helmet.geometry.computeVertexNormals();
-  feltSurface(T,part(T,head,helmet.geometry,indigo,'marin-helmet',[0,0,0],[1,1,1.045]),(x,y,z)=>{
-    const theta=Math.atan2(z,x),rear=z<0?1:0;
-    const panel=rear*(Math.exp(-Math.pow((theta+Math.PI/2-.54)/.065,2))+Math.exp(-Math.pow((theta+Math.PI/2+.54)/.065,2)));
-    return .98+.035*(y-.65)-panel*.09-Math.exp(-Math.pow((y-.397)/.017,2))*.06;
-  });
-  feltSurface(T,part(T,head,new T.TorusGeometry(.326,.024,10,64),indigo,'marin-hem',[0,.367,0],[1,1.045,1],[Math.PI/2,0,0]),(x,y,z)=>.97+.075*z/.024);
-  const seams=[curveTube(T,head,seam,'marin-crown-seam',[[0,.390,-.360],[0,.680,-.363],[0,.916,-.298],[0,1.003,-.16],[0,1.024,0],[0,1.003,.16],[0,.916,.298]],.0034,38,6)];
-  for(const side of [-1,1]){
-    const points=[];
-    for(let i=0;i<=15;i++){
-      const y=.407+i/15*.59,theta=-Math.PI/2+side*.54;
-      const surface=profilePoint(T,helmet.ring,y,theta,1.045);
-      surface.point.addScaledVector(surface.normal,.0009);points.push(surface.point.toArray());
-    }
-    seams.push(curveTube(T,head,seam,`marin-rear-panel-${side}`,points,.0034,28,6));
-  }
-  combineParts(T,head,seams,'marin-panel-seams');
-  // Short indigo thread stitches articulate the rolled wool edge at actual
-  // driving size. A single mesh avoids one draw call for each stitch.
-  const thread=wool(T,0x3a456e,texture,{bumpScale:.0025,sheen:.45}),stitches=[];
-  for(let i=0;i<40;i++){
-    const angle=i*TAU/40,points=[];
-    for(const delta of [-.013,0,.013]){
-      const theta=angle+delta,r=.349+(delta===0?.001:0);
-      points.push([Math.cos(theta)*r,.370+delta*.22,Math.sin(theta)*r*1.045]);
-    }
-    stitches.push(curveTube(T,head,thread,`marin-hem-stitch-${i}`,points,.0019,3,5));
-  }
-  combineParts(T,head,stitches,'marin-hem-stitches');
-  const eyes=[];
-  for(const side of [-1,1]){
-    // The 0.95-eye-width gap and the matte highlight-free material are kept
-    // separate from the glass eyes of Kkamong.
-    const eye=new T.Group();eye.name=`driver-marin-eye-${side}`;
-    eye.position.set(side*.166,.594,.330);eye.rotation.y=side*.23;head.add(eye);
-    part(T,eye,new T.TorusGeometry(.096,.018,8,36),indigo,'marin-eye-rim',[0,0,0],[1,1.16,1]);
-    const disc=ellipsoid(T,eye,yellow,'marin-eye-felt',[0,0,.007],[.085,.0986,.016],28,16);
-    disc.userData.baseScaleY=disc.scale.y;eyes.push(disc);
-  }
-  fibres(T,head,indigo,'marin-helmet-fibres',(random)=>{
-    const y=.367+random()*.643,theta=random()*TAU,surface=profilePoint(T,helmet.ring,y,theta,1.045);
-    // The blue fibres follow the same eye recess; front strands must not
-    // float over the yellow discs after the surface has been pressed inward.
-    if(surface.point.z>.18)for(const side of [-1,1]){
-      const r=Math.hypot((surface.point.x-side*.166)/.100,(y-.594)/.117);
-      surface.point.z-=.040*(1-T.MathUtils.smoothstep(r,.67,1.16))*1.045;
-    }
-    return surface;
-  },1000,43,.014);
-  fibres(T,rig,stone,'marin-body-fibres',(random)=>{
-    const y=2*random()-1,theta=random()*TAU,r=Math.sqrt(Math.max(0,1-y*y));
-    const point=new T.Vector3(Math.cos(theta)*r*.192,.175+y*.215,Math.sin(theta)*r*.146);
-    return {point,normal:new T.Vector3(point.x/(.192*.192),(point.y-.175)/(.215*.215),point.z/(.146*.146)).normalize()};
-  },320,109,.017);
-  // A pocket and a small daisy are recognisable details already present in
-  // the approved 3/4 reference, rather than new racing-character accessories.
-  const pocket=ellipsoid(T,rig,cream,'marin-pocket',[-.077,.134,.132],[.107,.081,.024],20,12);
-  pocket.rotation.z=-.12;
-  const flower=new T.Group();flower.name='driver-marin-flower';flower.position.set(-.106,.277,.164);flower.rotation.z=.13;rig.add(flower);
-  const green=wool(T,0x719050,texture),petal=wool(T,0xe6e5d6,texture);
-  curveTube(T,flower,green,'marin-flower-stem',[[0,-.067,0],[.005,-.019,.003],[0,.016,.004]],.007,8,5);
-  ellipsoid(T,flower,green,'marin-flower-leaf',[-.022,-.040,.002],[.025,.012,.007],12,8).rotation.z=.52;
-  const petals=[];
-  for(let i=0;i<5;i++){
-    const theta=i*TAU/5,p=ellipsoid(T,flower,petal,`marin-flower-petal-${i}`,[Math.sin(theta)*.021,.027+Math.cos(theta)*.021,.012],[.016,.022,.006],12,8);p.rotation.z=-theta;
-    petals.push(p);
-  }
-  combineParts(T,flower,petals,'marin-flower-petals');
-  ellipsoid(T,flower,yellow,'marin-flower-centre',[0,.027,.020],[.015,.015,.008],16,10);
-  rig.scale.setScalar(.86);
-  return {head,eyes,arms:rig.children.filter(p=>p.name.startsWith('driver-marin-arm-')),torso};
-}
-function addKkamong(T,rig,texture) {
-  const dark=wool(T,DRIVER_SPECS.kkamong.body,texture,{sheen:.88});
-  const olive=wool(T,KKAMONG_OLIVE,texture,{sheen:.2});
-  const body=kkamongBodyGeometry(T);
-  // As at home: the neck sits in the shade of the head and the wings, and the
-  // belly is a little darker than the crown.
-  const neckY=kkamongRigY(KKAMONG_HOME_FLOOR+(1.075-KKAMONG_HOME_FLOOR)*.95),homeY=y=>(y-KKAMONG_RIG_FLOOR)/KKAMONG_HOME_SCALE+KKAMONG_HOME_FLOOR;
-  feltSurface(T,part(T,rig,body.geometry,dark,'kkamong-soft-body'),(x,y,z)=>(1-.12*Math.exp(-(((y-neckY)/.048)**2)))*(.90+.16*Math.max(0,Math.min(1,(homeY(y)-.5)/1.3)))+Math.sin(x*8+z*5)*.02);
-  const head=new T.Group();head.name='driver-kkamong-face';rig.add(head);
-  const wings=[];
-  for(const side of [-1,1]){
-    feltEar(T,rig,dark,`kkamong-ear-${side}`,[side*.170,.664,-.020],[.090,.114,.064],[0,0,side*-.34]);
-    // Each wing is its own group so a later flap can turn it about the shoulder.
-    const wing=new T.Group();wing.name=`driver-kkamong-wing-${side}`;rig.add(wing);wings.push(wing);
-    feltSurface(T,part(T,wing,kkamongWingMembrane(T,side),olive,`kkamong-wing-membrane-${side}`),(x,y,z)=>.74+Math.sin(x*41+y*37+z*29)*.02);
-    const [bone,rib]=kkamongWingBones(T,side);
-    combineParts(T,wing,[part(T,wing,bone,dark,`kkamong-wing-bone-${side}`),part(T,wing,rib,dark,`kkamong-wing-rib-${side}`)],`kkamong-wing-bones-${side}`);
-  }
-  const tailCurve=new T.CatmullRomCurve3(KKAMONG_TAIL.map(p=>new T.Vector3(...p)));
-  feltSurface(T,part(T,rig,kkamongTaperedTube(T,tailCurve,kkamongTailRadius,30,12),dark,'kkamong-dragon-tail'),(x,y,z)=>.95+.06*y);
-  // The ridge follows the curl: the top of the tail turns towards the body as
-  // the tail rises, as on the master, where the spikes sit inside the curl.
-  // The tail's plane is upright through its diagonal run; `across` is its normal.
-  const run=new T.Vector3(...KKAMONG_TAIL[3]).sub(new T.Vector3(...KKAMONG_TAIL[0])).setY(0).normalize();
-  const spikeShape=kkamongSpikeGeometry(T),spikes=[],across=new T.Vector3(-run.z,0,run.x),tangent=new T.Vector3(),up=new T.Vector3(),sideways=new T.Vector3(),basis=new T.Matrix4();
-  KKAMONG_TAIL_SPIKES.forEach(([t,height,length],i)=>{
-    const spike=part(T,rig,i?spikeShape.clone():spikeShape,olive,`kkamong-tail-spike-${i+1}`);
-    tangent.copy(tailCurve.getTangentAt(t));up.crossVectors(across,tangent).normalize();sideways.crossVectors(tangent,up).normalize();
-    // Rolled a little towards the outside of the run, so the row shows from the
-    // chase camera behind and above as well as from the front.
-    up.multiplyScalar(Math.cos(KKAMONG_SPIKE_ROLL)).addScaledVector(sideways,Math.sin(KKAMONG_SPIKE_ROLL)).normalize();sideways.crossVectors(tangent,up).normalize();
-    basis.makeBasis(tangent,up,sideways);spike.quaternion.setFromRotationMatrix(basis);
-    spike.scale.set(length,height,length);spike.position.copy(tailCurve.getPointAt(t)).addScaledVector(up,kkamongTailRadius(t)*.86);
-    spikes.push(spike);
-  });
-  combineParts(T,rig,spikes,'kkamong-tail-spikes');
-  // Round glass eyes without a brown rim: a domed olive iris, a black glass
-  // pupil and one bright catch-light, set into the face as at home.
-  const irisMaterial=new T.MeshPhysicalMaterial({color:DRIVER_SPECS.kkamong.iris,emissive:DRIVER_SPECS.kkamong.iris,emissiveIntensity:.22,metalness:0,roughness:.23,clearcoat:1,clearcoatRoughness:.12,envMapIntensity:1});
-  const glass=new T.MeshPhysicalMaterial({color:0x09080a,metalness:0,roughness:.10,clearcoat:1,clearcoatRoughness:.06,envMapIntensity:1.3});
-  const glint=new T.MeshStandardMaterial({color:0xfff9ee,emissive:0xfff9ee,emissiveIntensity:.9,roughness:.3,metalness:0});
-  const E=KKAMONG_EYES,s=KKAMONG_HOME_SCALE,eyes=[];
-  const centre=kkamongDepthCentre(E.y),front=kkamongBodyPoint(T,body.ring,E.y,Math.PI/2).point.z-centre,halfWidth=profilePoint(T,body.ring,E.y,0).point.x;
-  // Set a little deeper than at home and turned with the face, so the domed
-  // glass sits flush in the felt from the 3/4 views instead of standing out.
-  const eyeZ=centre+front*Math.sqrt(1-(E.x/halfWidth)**2)-.022*s;
-  for(const side of [-1,1]){
-    const eye=new T.Group();eye.name=`driver-kkamong-eye-${side}`;eye.position.set(side*E.x,E.y,eyeZ);eye.rotation.y=side*.30;head.add(eye);
-    ellipsoid(T,eye,irisMaterial,'kkamong-iris',[0,0,0],[E.r,E.r*1.10,.056*s],28,18);
-    const pr=E.r*E.pupil;ellipsoid(T,eye,glass,'kkamong-glass-pupil',[0,0,.044*s],[pr,pr*1.10,.016*s],28,16);
-    const g=E.r/.095;ellipsoid(T,eye,glint,'kkamong-eye-glint',[-.027*g,.032*g,.060*s],[.0205*g,.022*g,.006*s],12,8);
+    const eye=new T.Group();eye.name=`driver-noya-eye-${side}`;eye.position.set(side*E.x+N.skull[0]-N.neck[0],E.y+N.skull[1]-N.neck[1],E.z+N.skull[2]-N.neck[2]);face.add(eye);
+    // 성근 그물에서도 빚은 눈꺼풀이 구슬 위쪽을 덮도록, 구슬은 조금 작게 조금 안쪽에 둔다.
+    const r=E.r*.95,ball=new T.Group();ball.name='driver-noya-eyeball';ball.position.z=-.002;eye.add(ball);
+    ellipsoid(T,ball,amber,'noya-amber-glass',[0,0,0],[r,r,r],28,20);
+    ellipsoid(T,ball,slit,'noya-pupil',[side*.004,-.006,r-.0035],[.0082,.031,.0045],16,12).rotation.z=-side*.10;
+    ellipsoid(T,ball,glint,'noya-eye-glint',[-.016,-.014,r-.0012],[.0042,.0034,.0016],10,8);
     eye.userData.baseScaleY=1;eyes.push(eye);
   }
-  // Felt fibres follow the new surface; none over the eyes.
-  const eyeCentres=[-1,1].map(side=>[side*E.x,E.y]);
-  fibres(T,rig,dark,'kkamong-fibres',random=>{
-    for(;;){
-      const surface=kkamongBodyPoint(T,body.ring,KKAMONG_RIG_FLOOR+.01+random()*(KKAMONG_TOP-KKAMONG_RIG_FLOOR-.03),random()*TAU);
-      if(!(surface.point.z>0&&eyeCentres.some(([x,y])=>Math.hypot(surface.point.x-x,surface.point.y-y)<E.r*1.2)))return surface;
+  // 꼬리: 남보라 몸통 쪽과 크림색 끝. 끝은 마디를 축으로 느긋하게 까딱인다.
+  const radius=t=>N.tailRadius*(1+.22*ease(N.cream-.04,N.cream+.12,t)-.05*ease(.15,0,t));
+  // 남보라 쪽 끝은 크림색 끝 속에서 오므려, 맞닿는 자리에 남보라가 비치지 않는다.
+  part(T,seat,pathTube(T,curve,{to:N.cream+.02,radius,segments:44,radial:10,closeEnd:true,close:.05}),wool(T,S.body,texture,velvet),'noya-tail');
+  const hinge=curve.getPointAt(N.cream-.02),tip=new T.Group();tip.name='driver-noya-tail-tip';tip.position.copy(hinge);seat.add(tip);
+  tip.userData.axis=new T.Vector3().crossVectors(curve.getTangentAt(N.cream-.02),new T.Vector3(0,1,0)).normalize();
+  const tipGeometry=pathTube(T,curve,{from:N.cream-.03,radius:t=>radius(t)*1.05,segments:26,radial:10,closeEnd:true,close:.28});tipGeometry.translate(-hinge.x,-hinge.y,-hinge.z);
+  const cream=wool(T,S.tail,texture,{sheen:.6,sheenColor:new T.Color(0xd8cdb8)}),creamTip=part(T,tip,tipGeometry,cream,'noya-cream-tail-tip');
+  // 짧은 벨벳 솜털. 눈 위에는 세우지 않는다. 크림색 끝은 털이 조금 더 길다.
+  const eyeAt=[-1,1].map(side=>new T.Vector3(side*E.x+N.skull[0]-N.neck[0],E.y+N.skull[1]-N.neck[1],E.z+N.skull[2]-N.neck[2]).applyEuler(face.rotation));
+  fibres(T,seat,plain,'noya-body-fibres',onSurface(T,bodyGeometry,p=>p.y<.03),420,913,.0045);
+  fibres(T,head,plain,'noya-head-fibres',onSurface(T,headGeometry,p=>eyeAt.some(e=>p.distanceTo(e)<.088)),240,517,.0040);
+  fibres(T,tip,wool(T,S.tail,null,{sheen:.5}),'noya-tail-tuft',onSurface(T,creamTip.geometry),160,131,.011);
+  rig.scale.setScalar(N.scale);
+  return {head,eyes,arms:[],tail:tip,torso:body};
+}
+
+// ── 유주 ── 유자색 굵은 골지 니트 망토를 뒤집어쓴 원뿔 모양 요정. 뾰족한 후드 안은 어두운 그늘이고, 꿀빛 초승달 눈 둘만 빛난다.
+// 망토 단면 [높이, 반폭, 앞 깊이, 뒤 깊이, 가로 중심, 앞뒤 중심]은 우리 방 유주와 같은 값이다. 후드는 [높이, 반폭, 앞 끝 z, 뒤 끝 z].
+const YUZU={
+  cloak:[[0,0,0,0,0,0],[.005,.258,.208,.206,0,0],[.015,.289,.235,.232,0,0],[.045,.291,.236,.234,0,0],[.090,.280,.230,.230,0,0],[.150,.264,.217,.217,0,.004],[.220,.252,.204,.203,0,.006],[.300,.241,.191,.190,0,.008],[.380,.228,.179,.179,0,.008],[.445,.215,.170,.170,0,.007],[.495,.200,.162,.163,0,.007],[.530,.180,.153,.155,0,.006],[.552,.150,.136,.138,0,.004],[.566,0,0,0,0,.004]],
+  hood:[[.520,.140,.150,-.140],[.560,.170,.165,-.158],[.620,.190,.176,-.178],[.680,.198,.184,-.190],[.740,.196,.192,-.193],[.790,.186,.200,-.190],[.830,.165,.198,-.182],[.870,.150,.160,-.172],[.905,.124,.108,-.164],[.940,.090,.052,-.154],[.968,.054,-.004,-.142],[.988,.024,-.056,-.126],[.999,0,-.100,-.100]],
+  // 얼굴 구멍(테두리 단의 가운데 줄)과 그 안의 그늘, 초승달 눈.
+  opening:{y:.684,a:.150,b:.134,rim:.034,pinch:.36},cave:{centre:[0,.690,.035],size:[.165,.150,.135]},
+  eye:{x:.0592,y:.684,width:.0262,bow:.0165,thick:.0056},
+  // 운전석의 유주는 얼굴 구멍이 앞유리 윗테 위로 보이도록 조금 높이 앉는다.
+  neck:[0,.545,.004],ribs:{cloak:30,hood:28,sleeve:9},row:.0265,scale:.90,lift:.03,
+  // 소매는 어깨에서 나와 운전대에 닿는다. 끝은 손 없이 막힌 소맷부리다(운전석 좌표).
+  hands:[.145,.228,.258]
+};
+const rib=t=>{const c=-Math.cos(TAU*t);return 2*Math.pow((c+1)/2,.60)-1;};
+const knitTextures=new WeakMap();
+/** 겉뜨기 코(V) 한 줄의 높이 그림. 가로 한 칸이 골지 한 줄, 세로 한 칸이 한 단이다. */
+function knitTexture(T) {
+  if(knitTextures.has(T))return knitTextures.get(T);
+  const size=32,data=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const u=(x+.5)/size,v=(y+.5)/size;let h=0;
+    for(const side of [-1,1]){const c=.5+side*(.07+.17*v),across=(u-c)/.15;h=Math.max(h,Math.exp(-across*across*1.8)*Math.pow(Math.sin(Math.PI*v),.55));}
+    const value=Math.round(255*(.12+.88*h)),i=(y*size+x)*4;data[i]=data[i+1]=data[i+2]=value;data[i+3]=255;
+  }
+  const texture=new T.DataTexture(data,size,size);texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;texture.generateMipmaps=true;texture.needsUpdate=true;
+  knitTextures.set(T,texture);return texture;
+}
+function addYuzu(T,rig) {
+  const Y=YUZU,S=DRIVER_SPECS.yuzu,seat=new T.Group();seat.name='driver-yuzu-seat';seat.position.y=-Y.lift;rig.add(seat);
+  const knit=knitTexture(T),ridge=[1,1,1],valley=[.80,.64,.42];
+  const yarn=new T.MeshPhysicalMaterial({color:S.yarn,metalness:0,roughness:.96,sheen:.5,sheenColor:new T.Color(0xffe6a8),sheenRoughness:.7,bumpMap:knit,bumpScale:2.2,vertexColors:true,envMapIntensity:.5});
+  const plain=new T.MeshPhysicalMaterial({color:0xdfb550,metalness:0,roughness:.96,sheen:.4,sheenColor:new T.Color(0xffe6a8)});
+  const knitColour=(t,depth=1)=>{const k=(rib(t)+1)/2;return ridge.map((r,c)=>(valley[c]+(r-valley[c])*k)*depth);};
+  // 망토: 아래로 퍼지는 원뿔. 세로 골지가 실제로 솟고 들어간다.
+  const cloakAt=rowsAt(Y.cloak),columns=Y.ribs.cloak*4,rows=30;
+  const cloakPoint=(i,j)=>{
+    const y=.566*Math.pow(i/rows,.92),[,w,f,b,xc,zc]=cloakAt(y),theta=j/columns*TAU,k=1+.034*rib(theta/TAU*Y.ribs.cloak)*ease(.004,.03,y)*ease(.566,.50,y),c=Math.cos(theta);
+    // 운전석에서는 등받이에 기대어 앉으므로 망토 아래쪽의 뒤를 납작하게 눌러 등받이를 뚫지 않게 한다.
+    const lean=c>=0?1:.58+.42*ease(.10,.46,y);
+    return [xc+w*Math.sin(theta)*k,y,zc+(c>=0?f:b*lean)*c*k];
+  };
+  const cloakGeometry=grid(T,rows,columns,cloakPoint,{uv:(i,j)=>[j/columns*Y.ribs.cloak,cloakPoint(i,j)[1]/Y.row],colour:(i,j)=>{const y=cloakPoint(i,j)[1];return knitColour(j/columns*Y.ribs.cloak,.78+.22*ease(.0,.10,y));}});
+  const cloak=part(T,seat,cloakGeometry,yarn,'yuzu-knit-cloak');
+  // 후드: 뾰족한 끝이 뒤로 살짝 넘어간다. 얼굴 구멍 자리의 면은 비우고, 테두리 단이 그 둘레를 덮는다.
+  const head=new T.Group();head.name='driver-yuzu-head';head.position.set(...Y.neck);seat.add(head);
+  const hoodAt=rowsAt(Y.hood),O=Y.opening,hoodColumns=Y.ribs.hood*4,hoodRows=26;
+  const hoodPoint=(i,j)=>{
+    const y=.52+.479*Math.pow(i/hoodRows,.9),[,w,front,back]=hoodAt(y),zc=(front+back)/2,d=Math.max(0,(front-back)/2),theta=j/hoodColumns*TAU,k=1+.030*rib(theta/TAU*Y.ribs.hood)*ease(.99,.93,y);
+    return [w*Math.sin(theta)*k,y,zc+d*Math.cos(theta)*k];
+  };
+  // 얼굴 구멍은 아래가 좁아지는 물방울 모양이다(후드 두 자락이 아래에서 만난다).
+  const narrow=c=>1-O.pinch*Math.pow(Math.max(0,-c),1.6);
+  const inHole=(x,y,z)=>{if(z<=0)return false;const v=(y-O.y)/(O.b-O.rim*.55);return v*v<1&&Math.abs(x)<(O.a-O.rim*.55)*narrow(v)*Math.sqrt(1-v*v);};
+  const hoodGeometry=grid(T,hoodRows,hoodColumns,hoodPoint,{uv:(i,j)=>[j/hoodColumns*Y.ribs.hood,hoodPoint(i,j)[1]/Y.row],colour:(i,j)=>knitColour(j/hoodColumns*Y.ribs.hood),
+    keep:(i,j)=>![[i,j],[i+1,j],[i,j+1],[i+1,j+1]].some(([a,b])=>inHole(...hoodPoint(a,b)))});
+  hoodGeometry.translate(-Y.neck[0],-Y.neck[1],-Y.neck[2]);part(T,head,hoodGeometry,yarn,'yuzu-knit-hood');
+  // 테두리 단: 얼굴 구멍을 두르는 굵게 말린 니트 띠. 위쪽이 조금 앞으로 나온다.
+  const frontZ=(x,y)=>{const [,w,front,back]=hoodAt(y),zc=(front+back)/2,d=(front-back)/2;return zc+d*Math.sqrt(Math.max(0,1-(x/w)**2));};
+  const loop=[];for(let i=0;i<48;i++){const a=i/48*TAU,c=Math.cos(a),x=O.a*Math.sin(a)*narrow(c),y=O.y+O.b*c;loop.push(new T.Vector3(x,y,frontZ(x,y)+.004).sub(new T.Vector3(...Y.neck)));}
+  const rimGeometry=new T.TubeGeometry(new T.CatmullRomCurve3(loop,true,'centripetal'),120,O.rim,10,true),rimUv=rimGeometry.getAttribute('uv');
+  for(let i=0;i<rimUv.count;i++)rimUv.setXY(i,rimUv.getY(i)*2,rimUv.getX(i)*44);
+  rimGeometry.setAttribute('color',new T.Float32BufferAttribute(Array.from({length:rimUv.count},(_,i)=>knitColour(rimUv.getX(i))).flat(),3));
+  part(T,head,rimGeometry,yarn,'yuzu-hood-rim');
+  // 후드 속 그늘: 빛을 거의 돌려주지 않는 짙은 밤색. 얼굴 · 입 · 코는 만들지 않는다.
+  const C=Y.cave,shadow=new T.MeshStandardMaterial({color:0x140d08,roughness:1,metalness:0,envMapIntensity:.15});
+  ellipsoid(T,head,shadow,'yuzu-hood-shadow',C.centre.map((v,i)=>v-Y.neck[i]),C.size,28,18);
+  // 꿀빛 초승달 눈: 위로 둥근 짧은 호. 스스로 빛나 그늘 속에서도 보인다.
+  const honey=new T.MeshStandardMaterial({color:S.eyes,emissive:0xffc35a,emissiveIntensity:1.6,roughness:.55,metalness:0}),E=Y.eye,eyes=[];
+  for(const side of [-1,1]){
+    const x=side*E.x,u=(x-C.centre[0])/C.size[0],root=Math.sqrt(Math.max(0,1-u*u-((E.y-C.centre[1])/C.size[1])**2)),surface=C.centre[2]+C.size[2]*root;
+    const arc=new T.CatmullRomCurve3(Array.from({length:9},(_,i)=>{const s=i/8*2-1;return new T.Vector3(s*E.width,E.bow*(1-s*s)-E.bow*.5,0);}));
+    const crescent=part(T,head,pathTube(T,arc,{radius:()=>E.thick,segments:20,radial:6,closeEnd:true,closeStart:true,close:.22}),honey,`yuzu-crescent-eye-${side}`,[x-Y.neck[0],E.y-Y.neck[1],surface+.004-Y.neck[2]]);
+    // 그늘 면의 기울기(접선)를 따라 돌린다. 반대로 돌리면 안쪽 끝이 그늘 속에 묻히고 바깥 끝이 앞으로 뜬다.
+    crescent.rotation.y=Math.atan(C.size[2]*u/(C.size[0]*Math.max(root,.05)));crescent.userData.baseScaleY=1;eyes.push(crescent);
+  }
+  // 소매: 어깨에서 나와 운전대를 잡는 막힌 소맷부리. 골지 아홉 줄이 소매를 따라 돈다.
+  const arms=[],hands=Y.hands.map((v,i)=>i===1?v/Y.scale+Y.lift:v/Y.scale);
+  for(const side of [-1,1]){
+    const shoulder=new T.Vector3(side*.150,.455,.02),arm=new T.Group();arm.name=`driver-yuzu-arm-${side}`;arm.position.copy(shoulder);seat.add(arm);arms.push(arm);
+    const path=new T.CatmullRomCurve3([[0,0,0],[side*.060,-.050,.075],[side*.062,-.105,.170],[side*hands[0]-shoulder.x,hands[1]-shoulder.y,hands[2]-shoulder.z]].map(p=>new T.Vector3(...p)),false,'centripetal');
+    const sleeve=pathTube(T,path,{radius:t=>.050-.008*t+.007*ease(.82,.90,t),segments:30,radial:Y.ribs.sleeve*4,closeEnd:true,close:.10}),uv=sleeve.getAttribute('uv'),position=sleeve.getAttribute('position'),length=path.getLength();
+    // 골지가 소매 둘레에서 실제로 솟는다(관의 둘레 칸 네 개가 골지 한 줄).
+    const ring=Y.ribs.sleeve*4+1,centre=new T.Vector3(),p=new T.Vector3(),colours=[];
+    for(let i=0;i<position.count;i++){
+      const s=Math.floor(i/ring),j=i%ring,t=s/30;
+      if(j===0){centre.set(0,0,0);for(let k=0;k<ring-1;k++)centre.add(p.fromBufferAttribute(position,s*ring+k));centre.divideScalar(ring-1);}
+      p.fromBufferAttribute(position,i).sub(centre).multiplyScalar(1+.05*rib(j/4)*ease(1,.9,t));position.setXYZ(i,centre.x+p.x,centre.y+p.y,centre.z+p.z);
+      uv.setXY(i,j/4,t*length/Y.row);colours.push(...knitColour(j/4));
     }
-  },1400,913,.023);
-  rig.scale.setScalar(1.09);
-  return {head,eyes,arms:[],wings,torso:rig.children[0]};
+    sleeve.setAttribute('color',new T.Float32BufferAttribute(colours,3));sleeve.computeVertexNormals();
+    part(T,arm,sleeve,yarn,`yuzu-knit-sleeve-${side}`);
+  }
+  // 실 보풀: 망토와 후드 겉에 짧게 선다. 얼굴 구멍 안에는 세우지 않는다.
+  fibres(T,seat,plain,'yuzu-cloak-fibres',onSurface(T,cloakGeometry,p=>p.y<.02),440,709,.014);
+  fibres(T,head,plain,'yuzu-hood-fibres',onSurface(T,hoodGeometry,p=>p.z+Y.neck[2]>0&&Math.hypot(p.x/(O.a+O.rim*1.6),(p.y+Y.neck[1]-O.y)/(O.b+O.rim*1.6))<1),200,307,.012);
+  rig.scale.setScalar(Y.scale);
+  return {head,eyes,arms,torso:cloak};
+}
+function ellipsoid(T,parent,material,name,position,scale,segments=24,rings=14) {
+  return part(T,parent,new T.SphereGeometry(1,segments,rings),material,name,position,scale);
 }
 
 /** Build a driver with genuinely three-dimensional, shadow-casting surfaces.
  *  feltTexture is caller-owned; load DRIVER_FELT_URL once as a repeatable
  *  non-colour texture and pass it to every driver. No network fetch occurs here.
+ *  옛 이름(kkamong · marin · marine)은 노야와 유주로 읽는다.
  */
-export function buildDriver(THREE,id='marin',{feltTexture=null}={}) {
-  if(!DRIVER_SPECS[id])throw new RangeError(`Unknown driver: ${id}`);
-  const driver=new THREE.Group();driver.name=`driver-${id}`;
+export function buildDriver(THREE,id='yuzu',{feltTexture=null}={}) {
+  const key=driverId(id);
+  if(!key)throw new RangeError(`Unknown driver: ${id}`);
+  const driver=new THREE.Group();driver.name=`driver-${key}`;
   const rig=new THREE.Group();rig.name='driver-seated-rig';driver.add(rig);
-  const pose=id==='marin'?addMarin(THREE,rig,feltTexture):addKkamong(THREE,rig,feltTexture);
-  driver.userData.driverId=id;driver.userData.forward=[0,0,1];driver.userData.seatOrigin='pelvis';driver.userData.pose={rig,...pose};
+  const pose=key==='yuzu'?addYuzu(THREE,rig):addNoya(THREE,rig,feltTexture);
+  driver.userData.driverId=key;driver.userData.forward=[0,0,1];driver.userData.seatOrigin='pelvis';driver.userData.pose={rig,...pose};
   driver.userData.feltTextureUrl=DRIVER_FELT_URL;driver.updateMatrixWorld(true);
   const bounds=new THREE.Box3().setFromObject(driver),size=bounds.getSize(new THREE.Vector3());
   let triangles=0,drawCalls=0;
@@ -421,14 +387,16 @@ export function buildDriver(THREE,id='marin',{feltTexture=null}={}) {
 
 /** Steering lean stays forward. There is no camera-facing lookAt or billboard.
  *  Idle drivers are still, and reduced motion keeps the resting pose intact.
+ *  달리는 동안에만 노야가 크림색 꼬리 끝을 느긋하게 두 번 까딱인다.
  */
 export function updateDriverPose(driver,{steer=0,mood='base',time=0,speed=0,motion=true}={}) {
   const pose=driver?.userData?.pose;if(!pose)return;
-  const turn=Math.max(-1,Math.min(1,Number.isFinite(steer)?steer:0));
-  const moving=speed>1,cheer=mood==='cheer';
-  pose.rig.rotation.z=motion&&moving?-turn*.055:0;
-  pose.head.rotation.y=motion&&moving?turn*.045:0;
-  pose.head.rotation.x=motion&&moving?(cheer?-.025:.013)*Math.sin((Number.isFinite(time)?time:0)*3):0;
-  for(const arm of pose.arms)arm.rotation.z=motion&&moving?-turn*.02:0;
+  const turn=Math.max(-1,Math.min(1,Number.isFinite(steer)?steer:0)),clock=Number.isFinite(time)?time:0;
+  const moving=speed>1,cheer=mood==='cheer',live=motion&&moving;
+  pose.rig.rotation.z=live?-turn*.055:0;
+  pose.head.rotation.y=live?turn*.045:0;
+  pose.head.rotation.x=live?(cheer?-.025:.013)*Math.sin(clock*3):0;
+  for(const arm of pose.arms)arm.rotation.z=live?-turn*.02:0;
   for(const eye of pose.eyes)eye.scale.y=eye.userData.baseScaleY*(mood==='focus'?.94:cheer?1.035:1);
+  if(pose.tail){const beat=((clock%5.6)+5.6)%5.6;pose.tail.quaternion.setFromAxisAngle(pose.tail.userData.axis,live?.16*(pulse(beat,0,.55)+.7*pulse(beat,.75,.55)):0);}
 }

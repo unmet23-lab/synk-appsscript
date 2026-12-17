@@ -64,7 +64,9 @@ test('배역: 해설은 하나·소진 가운데 게임마다 한 명(섞지 않
   assert.equal(casting.roles.wind.voice.id, 'tc_62e8f21e979b3860fe2f6a24');
   assert.deepEqual(V.castingProblems(casting, all, catalog), []);
   const used = new Set(all.map(j => j.role));
-  for (const role of ['narrator', 'wind', 'mongle', 'kkamong', 'marin', 'teacher', ...G.ANIMALS]) assert.ok(used.has(role), `${role}가 쓰인다`);
+  for (const role of ['narrator', 'wind', 'mongle', 'teacher', ...G.ANIMALS]) assert.ok(used.has(role), `${role}가 쓰인다`);
+  // 이야기 교실의 유주·노야는 캐릭터 정본 목소리라 그 게임의 scripts/generate-voice.py가 만든다. 이 도구가 다시 사거나 덮지 않는다
+  assert.deepEqual(all.filter(j => j.game === 'story-classroom' && ['yuzu', 'noya'].includes(j.speaker)), []);
   // 같은 동물은 입장 검사와 주문 폭주에서 같은 목소리, 몽글은 말 랠리와 이야기 교실에서 같은 목소리
   const voiceOf = (game, role) => new Set(all.filter(j => j.game === game && j.role === role).map(j => j.voice.voice.id));
   for (const animal of G.ANIMALS) assert.deepEqual(voiceOf('entry-check', animal), voiceOf('order-rush', animal), animal);

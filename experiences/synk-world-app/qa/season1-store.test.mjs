@@ -220,7 +220,7 @@ test('2화의 객석 자료(best.s1e02)는 지금 읽기가 그대로 받는다'
 test('다른 화면이 생활 기록을 저장해도 시즌 1 칸은 그대로 남는다',()=>{
  const {progress,store,saved}=record();progress.setArrival(student());적기(store,지원서내기,{call:'누나'});store.자리적기({run:RUN},store.판());
  const season=JSON.stringify(saved().season1);
- progress.selectTutor('marin');progress.setDisplayLanguage('en');progress.setKeep4Room({announced:'2025-12-01'});
+ progress.selectTutor('yuzu');progress.setDisplayLanguage('en');progress.setKeep4Room({announced:'2025-12-01'});
  assert.equal(JSON.stringify(saved().season1),season);
 });
 
@@ -317,16 +317,16 @@ test('고르지 않은 쪽: 고르기는 고른 글과 고르지 않은 글을 �
  const server=accountServer(),storage=memory();server.put('acc-a',now=>({...now,later:'서버'}));
  const open=async()=>{const port=await createLifeProgressPort({accountId:'acc-a',storage,guard:()=>{},target:{},client:server.client('acc-a')});t.after(()=>port.dispose());return {port,progress:createLifeProgress({storage:port.storage,owner:'acc-a',mode:'account',getSaveStatus:port.status})};};
  const got=[],combine=(chosen,other)=>{got.push({chosen:JSON.parse(chosen),other:JSON.parse(other),server:server.record('acc-a')});return JSON.stringify({...JSON.parse(chosen),folded:got.length});};
- const a=await open();server.put('acc-a',now=>({...now,later:'서버 둘'}));a.progress.selectTutor('marin');await assert.rejects(a.port.flush(),{code:'REVISION_CONFLICT'});
+ const a=await open();server.put('acc-a',now=>({...now,later:'서버 둘'}));a.progress.selectTutor('yuzu');await assert.rejects(a.port.flush(),{code:'REVISION_CONFLICT'});
  await assert.rejects(a.port.resolve('local',{combine:()=>{throw Error('받는 쪽의 실패');}}),/받는 쪽의 실패/);
  assert.equal(a.port.status().phase,'conflict','받는 쪽이 던지면 갈림이 그대로 남아 다시 고를 수 있다');assert.equal(server.record('acc-a').later,'서버 둘');
  await a.port.resolve('local',{combine});assert.equal(got.length,1);
- assert.equal(got[0].chosen.tutor.selected,'marin','이 기기를 고르면 고른 글은 이 기기의 기록이다');assert.equal(got[0].other.later,'서버 둘','고르지 않은 글은 덮이는 계정 기록이다');assert.notEqual(got[0].server.tutor?.selected,'marin','적기 앞에 부른다');
- assert.deepEqual([server.record('acc-a').tutor.selected,server.record('acc-a').folded],['marin',1],'받은 글이 고른 값 대신 한 번에 적힌다');
+ assert.equal(got[0].chosen.tutor.selected,'yuzu','이 기기를 고르면 고른 글은 이 기기의 기록이다');assert.equal(got[0].other.later,'서버 둘','고르지 않은 글은 덮이는 계정 기록이다');assert.notEqual(got[0].server.tutor?.selected,'yuzu','적기 앞에 부른다');
+ assert.deepEqual([server.record('acc-a').tutor.selected,server.record('acc-a').folded],['yuzu',1],'받은 글이 고른 값 대신 한 번에 적힌다');
  await a.port.resolve('remote',{combine});assert.equal(got.length,1,'고를 것이 없으면 부르지 않는다');
- const b=await open();server.put('acc-a',now=>({...now,later:'서버 셋'}));b.progress.selectTutor('kkamong');await assert.rejects(b.port.flush(),{code:'REVISION_CONFLICT'});
+ const b=await open();server.put('acc-a',now=>({...now,later:'서버 셋'}));b.progress.selectTutor('noya');await assert.rejects(b.port.flush(),{code:'REVISION_CONFLICT'});
  await b.port.resolve('remote',{combine});assert.equal(got.length,2);
- assert.equal(got[1].chosen.later,'서버 셋');assert.equal(got[1].other.tutor.selected,'kkamong','계정을 고르면 고르지 않은 글은 버리는 이 기기의 기록이다');assert.deepEqual([server.record('acc-a').later,server.record('acc-a').folded],['서버 셋',2]);
+ assert.equal(got[1].chosen.later,'서버 셋');assert.equal(got[1].other.tutor.selected,'noya','계정을 고르면 고르지 않은 글은 버리는 이 기기의 기록이다');assert.deepEqual([server.record('acc-a').later,server.record('acc-a').folded],['서버 셋',2]);
  // 서버가 받지 않아 남은 기록을 고를 때도 같다. 받은 글을 적고 받지 않은 기록은 정리된다
  const c=await open();server.refuse='PLAY_DATA_TOO_LARGE';c.progress.selectTutor('mongle');await c.port.flush();server.refuse=null;assert.equal(c.port.status().rejected,1);
  await c.port.resolve('remote',{combine});assert.equal(got.length,3);assert.equal(got[2].other.tutor.selected,'mongle');assert.equal(server.record('acc-a').folded,3);assert.equal(c.port.status().rejected,0);
@@ -344,9 +344,9 @@ test('고르지 않은 쪽: 합치는 쪽 없이 고르면 갈린 기록도 받�
   assert.deepEqual([port.status().phase,port.status().pending,port.status().rejected],status,'고를 것이 그대로 남는다');
  };
  // 갈린 기록
- const torn=await open();torn.server.put('acc-a',now=>({...now,later:'서버 둘'}));torn.progress.selectTutor('marin');await assert.rejects(torn.port.retry(),{code:'REVISION_CONFLICT'});
+ const torn=await open();torn.server.put('acc-a',now=>({...now,later:'서버 둘'}));torn.progress.selectTutor('yuzu');await assert.rejects(torn.port.retry(),{code:'REVISION_CONFLICT'});
  await refused(torn,['conflict',1,0]);
- await torn.port.resolve('local',{combine:chosen=>chosen});assert.equal(torn.server.record('acc-a').tutor.selected,'marin','합치는 쪽을 주면 고른다');
+ await torn.port.resolve('local',{combine:chosen=>chosen});assert.equal(torn.server.record('acc-a').tutor.selected,'yuzu','합치는 쪽을 주면 고른다');
  // 받지 않은 기록
  const kept=await open();kept.server.refuse='PLAY_DATA_TOO_LARGE';kept.progress.selectTutor('mongle');await kept.port.retry();kept.server.refuse=null;
  await refused(kept,['unsaved',0,1]);
@@ -362,60 +362,60 @@ test('고르다 끊김: 고르는 순간 끊겨도, 다시 이은 뒤 마지막�
   const server=accountServer(),storage=memory();server.put('acc-a',now=>now);
   const port=await createLifeProgressPort({accountId:'acc-a',storage,guard:()=>{},target:{},client:server.client('acc-a')});t.after(()=>port.dispose());
   const progress=createLifeProgress({storage:port.storage,owner:'acc-a',mode:'account',getSaveStatus:port.status});
-  server.put('acc-a',now=>({...now,later:'다른 기기'}));progress.selectTutor('marin');await assert.rejects(port.flush(),{code:'REVISION_CONFLICT'});
+  server.put('acc-a',now=>({...now,later:'다른 기기'}));progress.selectTutor('yuzu');await assert.rejects(port.flush(),{code:'REVISION_CONFLICT'});
   server.gate=async({kind})=>{if(when==='고르자마자'||kind==='mutate')throw Object.assign(Error('NETWORK'),{code:'NETWORK'});};
   await port.resolve(first,{combine:chosen=>chosen}).catch(()=>{});server.gate=null;
   await port.resolve(second,{combine:chosen=>chosen});await port.flush();
   const saved=server.record('acc-a'),name=`${first} → ${second} (${when})`;
-  assert.deepEqual([saved.tutor?.selected??null,saved.later??null],second==='local'?['marin',null]:[null,'다른 기기'],name);assert.equal(port.status().pending,0,name);
+  assert.deepEqual([saved.tutor?.selected??null,saved.later??null],second==='local'?['yuzu',null]:[null,'다른 기기'],name);assert.equal(port.status().pending,0,name);
  }
 });
 test('고르다 끊김: 서버 기록을 받다가 끊겨 아무것도 고르지 못한 사이 같은 기기의 다른 통로가 고르고 튜터를 또 바꿨으면, 다시 「계정」을 눌러도 그 새 초안을 지우지 않고 보낸다',async t=>{
  const server=accountServer(),storage=memory();server.put('acc-a',now=>now);
  const open=async()=>{const port=await createLifeProgressPort({accountId:'acc-a',storage,guard:()=>{},target:{navigator:{locks:storage.locks}},client:server.client('acc-a')});t.after(()=>port.dispose());return {port,progress:createLifeProgress({storage:port.storage,owner:'acc-a',mode:'account',getSaveStatus:port.status})};};
  const a=await open(),b=await open(),combine=chosen=>chosen;
- server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('marin');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});
+ server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('yuzu');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});
  server.gate=async({kind})=>{if(kind==='load')throw Object.assign(Error('NETWORK'),{code:'NETWORK'});};
  await assert.rejects(a.port.resolve('remote',{combine}),{code:'NETWORK'});server.gate=null;
  assert.equal(a.port.status().pending,1,'아무것도 고르지 못했다');assert.equal(server.record('acc-a').tutor?.selected??null,null);
  // 같은 기기의 다른 통로가 그 갈림을 고르고, 고른 기록을 다시 세운 화면에서 튜터를 또 바꿨다(보낼 목록에 새 초안이 있다)
  await assert.rejects(b.port.retry(),{code:'REVISION_CONFLICT'});await b.port.resolve('remote',{combine});
- const fresh=createLifeProgress({storage:b.port.storage,owner:'acc-a',mode:'account',getSaveStatus:b.port.status});fresh.selectTutor('kkamong');assert.equal(a.port.status().pending,1);
+ const fresh=createLifeProgress({storage:b.port.storage,owner:'acc-a',mode:'account',getSaveStatus:b.port.status});fresh.selectTutor('noya');assert.equal(a.port.status().pending,1);
  assert.equal((await a.port.resolve('remote',{combine})).pending,0);
- const saved=server.record('acc-a');assert.deepEqual([saved.tutor?.selected,saved.later],['kkamong','다른 기기'],'다른 통로의 새 초안이 그대로 계정에 닿는다');
+ const saved=server.record('acc-a');assert.deepEqual([saved.tutor?.selected,saved.later],['noya','다른 기기'],'다른 통로의 새 초안이 그대로 계정에 닿는다');
 });
 test('고르다 끊김: 「이 기기」를 누르고 서버 기록을 기다리는 사이 같은 기기의 다른 통로가 갈림을 고르고 다음 진도까지 보냈으면, 옛 초안을 되살려 그 진도를 덮지 않는다',async t=>{
  const server=accountServer(),storage=memory();server.put('acc-a',now=>now);
  let wait=null;const real=server.client('acc-a'),slow={mutate:body=>real.mutate(body),load:async()=>{if(wait)await wait.promise;return real.load();}};
  const open=async client=>{const port=await createLifeProgressPort({accountId:'acc-a',storage,guard:()=>{},target:{navigator:{locks:storage.locks}},client});t.after(()=>port.dispose());return {port,progress:createLifeProgress({storage:port.storage,owner:'acc-a',mode:'account',getSaveStatus:port.status})};};
  const a=await open(slow),b=await open(real),combine=chosen=>chosen;
- server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('marin');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});   // 옛 초안
+ server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('yuzu');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});   // 옛 초안
  wait=Promise.withResolvers();const picking=follow(a.port.resolve('local',{combine}));await settled();assert.equal(picking.done,false,'a는 서버 기록을 기다린다');
  // 그사이 같은 기기의 b가 그 갈림을 고르고, 고른 기록을 다시 세운 화면에서 다음 진도를 보냈다
  await assert.rejects(b.port.retry(),{code:'REVISION_CONFLICT'});await b.port.resolve('remote',{combine});
- createLifeProgress({storage:b.port.storage,owner:'acc-a',mode:'account',getSaveStatus:b.port.status}).selectTutor('kkamong');await b.port.flush();
+ createLifeProgress({storage:b.port.storage,owner:'acc-a',mode:'account',getSaveStatus:b.port.status}).selectTutor('noya');await b.port.flush();
  const answer=wait;wait=null;answer.resolve();await picking.end;assert.equal(picking.error,null);await a.port.flush();
- const saved=server.record('acc-a');assert.deepEqual([saved.tutor?.selected,saved.later],['kkamong','다른 기기'],'옛 초안이 다음 진도를 덮지 않는다');assert.equal(a.port.status().pending,0);
+ const saved=server.record('acc-a');assert.deepEqual([saved.tutor?.selected,saved.later],['noya','다른 기기'],'옛 초안이 다음 진도를 덮지 않는다');assert.equal(a.port.status().pending,0);
 });
 test('고르다 끊김: 고른 값이 계정에 닿은 뒤 이어 보내다 끊겼고 그사이 같은 기기의 다른 창이 새 초안을 남겼으면, 다시 「계정」을 눌러도 그 새 초안을 고르기로 덮지 않고 보낸다',async t=>{
  const server=accountServer(),storage=memory();server.put('acc-a',now=>now);
  const open=async()=>{const port=await createLifeProgressPort({accountId:'acc-a',storage,guard:()=>{},target:{navigator:{locks:storage.locks}},client:server.client('acc-a')});t.after(()=>port.dispose());return {port,progress:createLifeProgress({storage:port.storage,owner:'acc-a',mode:'account',getSaveStatus:port.status})};};
  const a=await open(),b=await open(),combine=chosen=>chosen;
- server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('marin');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});
+ server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('yuzu');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});
  // a가 고른 값 C를 보내는 동안 같은 기기의 b 화면이 튜터를 또 바꾸고(새 초안 N) 닫혔다. C는 계정에 닿고, 이어 N을 보내다 끊긴다
  let go=null,sends=0;server.gate=async({kind})=>{if(kind!=='mutate')return;sends++;if(sends===1)await new Promise(resolve=>{go=resolve;});else if(sends===2)throw Object.assign(Error('NETWORK'),{code:'NETWORK'});};
  const picking=follow(a.port.resolve('local',{combine}));await settled();assert.equal(picking.done,false,'a는 고른 값을 보내는 중이다');
- createLifeProgress({storage:b.port.storage,owner:'acc-a',mode:'account',getSaveStatus:b.port.status}).selectTutor('kkamong');b.port.dispose();
- go();await picking.end;server.gate=null;assert.equal(picking.error?.code,'NETWORK','a의 보내기는 끊겼다');assert.equal(server.record('acc-a').tutor.selected,'marin','고른 값 C는 계정에 닿았다');
+ createLifeProgress({storage:b.port.storage,owner:'acc-a',mode:'account',getSaveStatus:b.port.status}).selectTutor('noya');b.port.dispose();
+ go();await picking.end;server.gate=null;assert.equal(picking.error?.code,'NETWORK','a의 보내기는 끊겼다');assert.equal(server.record('acc-a').tutor.selected,'yuzu','고른 값 C는 계정에 닿았다');
  assert.equal((await a.port.resolve('remote',{combine})).pending,0);
- assert.equal(server.record('acc-a').tutor.selected,'kkamong','다른 창의 새 초안이 그대로 계정에 닿는다');
+ assert.equal(server.record('acc-a').tutor.selected,'noya','다른 창의 새 초안이 그대로 계정에 닿는다');
 });
 test('고르지 않은 쪽: 합칠 것 없이 「계정」을 골라도, 고르기 전에 읽은 초안 위에 쓰는 화면은 계정 기록의 지원서를 덮지 못하고 갈린다',async t=>{
  const server=accountServer(),storage=memory();server.put('acc-a',now=>now);
  const port=await createLifeProgressPort({accountId:'acc-a',storage,guard:()=>{},target:{},client:server.client('acc-a')});t.after(()=>port.dispose());
  const screen=createLifeProgress({storage:port.storage,owner:'acc-a',mode:'account',getSaveStatus:port.status});   // 다시 세우기 전까지 떠 있는 화면
  server.put('acc-a',now=>({...now,season1:{version:1,ep1DoneAt:2000,team:'noctin',addr:'선배'}}));   // 다른 기기가 지원서를 냈다
- screen.selectTutor('marin');await assert.rejects(port.retry(),{code:'REVISION_CONFLICT'});   // 이 화면은 지원서 없는 초안을 적었다
+ screen.selectTutor('yuzu');await assert.rejects(port.retry(),{code:'REVISION_CONFLICT'});   // 이 화면은 지원서 없는 초안을 적었다
  await port.resolve('remote',{combine:chosen=>chosen});assert.equal(server.record('acc-a').season1?.team,'noctin');   // 합칠 것이 없다
  screen.setDisplayLanguage('en');await assert.rejects(port.retry(),{code:'REVISION_CONFLICT'},'고르기 전에 읽은 초안 위에 쓴 것은 갈린다');
  const saved=server.record('acc-a');assert.deepEqual([saved.season1?.team,saved.display?.language??null],['noctin',null],'계정 기록의 지원서가 남는다');
@@ -475,48 +475,48 @@ const onDevice=(t,server,storage)=>async(client=server.client('acc-a'))=>{
 // 같은 기기의 다른 창 b가 갈림을 「계정」으로 고르고, 고른 기록을 다시 세운 화면에서 튜터를 바꿔 새 초안 N을 남긴 채 보내기 전에 닫힌다
 async function pickAndLeave(b){
  await assert.rejects(b.port.retry(),{code:'REVISION_CONFLICT'});await b.port.resolve('remote',{combine:chosen=>chosen});
- createLifeProgress({storage:b.port.storage,owner:'acc-a',mode:'account',getSaveStatus:b.port.status}).selectTutor('kkamong');b.port.dispose();
+ createLifeProgress({storage:b.port.storage,owner:'acc-a',mode:'account',getSaveStatus:b.port.status}).selectTutor('noya');b.port.dispose();
 }
 test('고르기: 다른 창이 갈림을 고른 뒤 남긴 새 초안이 첫 누름 전부터 있으면, 「계정」을 눌러도 그 초안은 고르지 않고 보낸다',async t=>{
  const server=accountServer(),storage=memory();server.put('acc-a',now=>now);const open=onDevice(t,server,storage),a=await open(),b=await open();
- server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('marin');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});   // a와 b가 초안 L로 갈렸다
+ server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('yuzu');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});   // a와 b가 초안 L로 갈렸다
  await pickAndLeave(b);assert.deepEqual([a.port.status().phase,a.port.status().pending],['conflict',1],'a는 아직 갈림을 보고 있고 보낼 목록에는 N이 있다');
  assert.equal((await a.port.resolve('remote',{combine:chosen=>chosen})).pending,0);
- assert.deepEqual([server.record('acc-a').tutor?.selected,server.record('acc-a').later],['kkamong','다른 기기'],'N이 그대로 계정에 닿는다');
+ assert.deepEqual([server.record('acc-a').tutor?.selected,server.record('acc-a').later],['noya','다른 기기'],'N이 그대로 계정에 닿는다');
 });
 test('고르기: 「계정」을 누르고 서버 기록을 기다리는 사이 다른 창이 갈림을 풀고 새 초안을 남겼으면(아직 보내지 않음), 그 초안을 지우지 않고 보낸다',async t=>{
  const server=accountServer(),storage=memory();server.put('acc-a',now=>now);const open=onDevice(t,server,storage);
  let wait=null;const real=server.client('acc-a'),a=await open({mutate:body=>real.mutate(body),load:async()=>{if(wait)await wait.promise;return real.load();}}),b=await open();
- server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('marin');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});
+ server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('yuzu');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});
  wait=Promise.withResolvers();const picking=follow(a.port.resolve('remote',{combine:chosen=>chosen}));await settled();assert.equal(picking.done,false,'a는 서버 기록을 기다린다');
  await pickAndLeave(b);
  const answer=wait;wait=null;answer.resolve();await picking.end;assert.equal(picking.error,null);
- assert.deepEqual([server.record('acc-a').tutor?.selected,server.record('acc-a').later],['kkamong','다른 기기'],'기다리는 사이 생긴 N이 그대로 계정에 닿는다');assert.equal(a.port.status().pending,0);
+ assert.deepEqual([server.record('acc-a').tutor?.selected,server.record('acc-a').later],['noya','다른 기기'],'기다리는 사이 생긴 N이 그대로 계정에 닿는다');assert.equal(a.port.status().pending,0);
 });
 test('고르기: 「계정」을 골라 합친 값 C를 보내다 끊긴 뒤 다른 창이 C 위에 새 초안을 남겼으면, 다시 「계정」을 눌러 C와 그 초안이 함께 보내진다',async t=>{
  const server=accountServer(),storage=memory();server.put('acc-a',now=>now);const open=onDevice(t,server,storage),a=await open(),b=await open(),combine=chosen=>JSON.stringify({...JSON.parse(chosen),folded:true});
- server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('marin');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});
+ server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('yuzu');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});
  server.gate=async({kind})=>{if(kind==='mutate'){server.gate=null;throw Object.assign(Error('NETWORK'),{code:'NETWORK'});}};
  await assert.rejects(a.port.resolve('remote',{combine}),{code:'NETWORK'});assert.equal(server.record('acc-a').folded,undefined,'합친 값 C는 아직 계정에 닿지 않았다');
- createLifeProgress({storage:b.port.storage,owner:'acc-a',mode:'account',getSaveStatus:b.port.status}).selectTutor('kkamong');b.port.dispose();   // b가 C를 읽고 튜터를 바꿔 N을 남기고 닫혔다
+ createLifeProgress({storage:b.port.storage,owner:'acc-a',mode:'account',getSaveStatus:b.port.status}).selectTutor('noya');b.port.dispose();   // b가 C를 읽고 튜터를 바꿔 N을 남기고 닫혔다
  assert.equal((await a.port.resolve('remote',{combine})).pending,0);
- const saved=server.record('acc-a');assert.deepEqual([saved.folded,saved.tutor?.selected,saved.later],[true,'kkamong','다른 기기'],'C와 N이 함께 닿는다');
+ const saved=server.record('acc-a');assert.deepEqual([saved.folded,saved.tutor?.selected,saved.later],[true,'noya','다른 기기'],'C와 N이 함께 닿는다');
 });
 test('고르기: 끊긴 사이 쌓인 다른 놀이 기록만 갈리면, 생활 기록 창의 고르기는 그 놀이 초안을 건드리지 않고 알리며 생활 초안을 남기고, 놀이 판의 고르기는 그 놀이 초안만 골라 생활 초안을 보낸다',async t=>{
  const WIND='synk.windrun.best',server=accountServer(),storage=memory();server.put('acc-a',now=>now);const link={down:false},a=await onDevice(t,server,storage)(server.client('acc-a',link));
  const game=createWorldPlayHost({accountId:'acc-a',client:server.client('acc-a',link),guard(){},storage,locks:storage.locks});t.after(()=>game.stop());await game.ready();
- link.down=true;game.storage().setItem(WIND,'{"best":3}');a.progress.selectTutor('marin');   // 끊긴 채 바람 달리기 기록 W와 생활 초안 N이 차례로 쌓였다
+ link.down=true;game.storage().setItem(WIND,'{"best":3}');a.progress.selectTutor('yuzu');   // 끊긴 채 바람 달리기 기록 W와 생활 초안 N이 차례로 쌓였다
  await server.client('acc-a').mutate({id:'other-device',action:'progress',changes:[{key:WIND,previous:null,value:'{"best":9}'}]});   // 그사이 다른 기기가 바람 달리기 기록을 바꿨다
  link.down=false;await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});assert.equal(a.port.status().pending,1,'생활 초안 N은 이어진다');
  const drafts=()=>JSON.stringify([...storage.map].filter(([key])=>key.includes(':pending:'))),before=drafts();
  await assert.rejects(a.port.resolve('remote',{combine:chosen=>chosen}),{code:'REVISION_CONFLICT',message:/다른 놀이의 기록이 갈려 있어요/});
  assert.equal(drafts(),before,'생활 기록 창의 고르기는 W도 N도 건드리지 않는다');assert.equal(server.record('acc-a').tutor?.selected??null,null);
  await game.resolve('remote');
- assert.equal(server.record('acc-a').tutor?.selected,'marin','놀이 판에서 W만 고르고 N은 그대로 보낸다');assert.equal(JSON.parse(drafts()).length,0);
+ assert.equal(server.record('acc-a').tutor?.selected,'yuzu','놀이 판에서 W만 고르고 N은 그대로 보낸다');assert.equal(JSON.parse(drafts()).length,0);
 });
 test('고르기: 호스트 길에서 보낸 초안을 서버가 그 자리에서 받지 않으면, 그 고름을 새로 받지 않은 기록에 쓰지 않고 그 기록이 그대로 남는다',async t=>{
  const server=accountServer(),storage=memory();server.put('acc-a',now=>now);const open=onDevice(t,server,storage),a=await open(),b=await open();
- server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('marin');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});   // a는 갈림을 보고 있다
+ server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('yuzu');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});   // a는 갈림을 보고 있다
  await pickAndLeave(b);server.refuse='PLAY_DATA_TOO_LARGE';let calls=0;
  const status=await a.port.resolve('remote',{combine:chosen=>{calls++;return chosen;},stored:()=>{calls++;}});server.refuse=null;
  assert.equal(status.rejected,1,'방금 받지 않은 기록이 그대로 남아 학생이 다시 고른다');assert.equal(calls,0,'그 기록에 고름을 쓰지 않는다');
@@ -530,10 +530,10 @@ const nowAt=async(server,key)=>(await server.client('acc-a').load()).state.recor
 test('고르기: 다른 놀이 갈림으로 막힌 사이 두 창이 같은 서버 값에서 생활 기록을 저마다 고쳤으면, 「이 기기」를 골라 모두 고를 때 둘을 함께 골라 고른 값이 저장된다',async t=>{
  const server=accountServer(),storage=memory();server.put('acc-a',now=>now);const open=onDevice(t,server,storage),a=await open(),b=await open(),game=await gameOn(t,server,storage);   // 두 창이 같은 서버 값 A를 읽었다
  await otherDevice(server,WIND,null,'{"best":9}');
- game.storage().setItem(WIND,'{"best":3}');a.progress.selectTutor('marin');b.progress.selectTutor('kkamong');   // 다른 놀이의 묵은 초안 W 뒤에 A→B, A→C가 쌓였다
+ game.storage().setItem(WIND,'{"best":3}');a.progress.selectTutor('yuzu');b.progress.selectTutor('noya');   // 다른 놀이의 묵은 초안 W 뒤에 A→B, A→C가 쌓였다
  await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});   // W가 갈려 보낼 목록이 막혔다
  assert.equal((await a.port.resolve('local',{combine:chosen=>chosen,all:true})).pending,0,'고른 쓰기가 다시 갈리지 않는다');
- assert.equal(server.record('acc-a').tutor.selected,'kkamong','고른 값(이 기기의 마지막 값)이 저장된다');assert.equal(await nowAt(server,WIND),'{"best":3}');
+ assert.equal(server.record('acc-a').tutor.selected,'noya','고른 값(이 기기의 마지막 값)이 저장된다');assert.equal(await nowAt(server,WIND),'{"best":3}');
 });
 test('고르기: 서버 값 A 위에 A→B 초안이 있는데 다른 창의 묵은 초안이 X에서 A로 쓰면, 그 묵은 초안은 이미 닿은 것이 아니라 갈린 초안이다',async t=>{
  const server=accountServer(),storage=memory();
@@ -548,10 +548,10 @@ test('고르기: 서버 값 A 위에 A→B 초안이 있는데 다른 창의 묵
 });
 test('고르다 끊김: 고른 값 W1을 보내다 끊기고 그 위에 다른 창의 초안 N1이 쌓인 뒤 반대쪽을 누르면, W1과 N1을 함께 다시 골라 다시 갈리지 않는다',async t=>{
  const server=accountServer(),storage=memory();server.put('acc-a',now=>now);const open=onDevice(t,server,storage),a=await open(),b=await open(),combine=chosen=>chosen;
- server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('marin');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});
+ server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('yuzu');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});
  server.gate=async({kind})=>{if(kind==='mutate'){server.gate=null;throw Object.assign(Error('NETWORK'),{code:'NETWORK'});}};
  await assert.rejects(a.port.resolve('local',{combine}),{code:'NETWORK'});   // 「이 기기」의 쓰기 W1을 보내다 끊겼다
- createLifeProgress({storage:b.port.storage,owner:'acc-a',mode:'account',getSaveStatus:b.port.status}).selectTutor('kkamong');b.port.dispose();   // 그 위에 같은 기기의 다른 창이 N1을 남기고 닫혔다
+ createLifeProgress({storage:b.port.storage,owner:'acc-a',mode:'account',getSaveStatus:b.port.status}).selectTutor('noya');b.port.dispose();   // 그 위에 같은 기기의 다른 창이 N1을 남기고 닫혔다
  const status=await a.port.resolve('remote',{combine});
  assert.deepEqual([status.phase,status.pending],['synced',0],'다시 갈리지 않는다');
  const saved=server.record('acc-a');assert.deepEqual([saved.tutor?.selected??null,saved.later],[null,'다른 기기'],'마지막에 고른 계정 기록이 남는다');
@@ -559,7 +559,7 @@ test('고르다 끊김: 고른 값 W1을 보내다 끊기고 그 위에 다른 �
 test('고르다 끊김: 모두 고르다 끊긴 뒤 생활 기록 창에서 반대쪽을 누르면, 앞서 고른 다른 놀이의 쓰기는 다시 고르지 않고 그대로 보낸다',async t=>{
  const server=accountServer(),storage=memory();server.put('acc-a',now=>now);const a=await onDevice(t,server,storage)(),game=await gameOn(t,server,storage),combine=chosen=>chosen;
  await otherDevice(server,WIND,null,'{"best":9}');server.put('acc-a',now=>({...now,later:'다른 기기'}));   // 다른 기기가 두 기록을 모두 바꿨다
- game.storage().setItem(WIND,'{"best":3}');a.progress.selectTutor('marin');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});   // 이 기기의 두 초안이 모두 갈렸다
+ game.storage().setItem(WIND,'{"best":3}');a.progress.selectTutor('yuzu');await assert.rejects(a.port.retry(),{code:'REVISION_CONFLICT'});   // 이 기기의 두 초안이 모두 갈렸다
  server.gate=async({kind})=>{if(kind==='mutate'){server.gate=null;throw Object.assign(Error('NETWORK'),{code:'NETWORK'});}};
  await assert.rejects(a.port.resolve('local',{combine,all:true}),{code:'NETWORK'});assert.equal(a.port.choosing(),true,'놀이 판에서 「이 기기」로 모두 골라 보내다 끊겼다');
  await a.port.resolve('remote',{combine});   // 생활 기록 창에서 반대쪽을 누른다
@@ -571,11 +571,11 @@ test('고르기: 다른 놀이의 가져오기 초안이 보낼 목록에 있어
  const real=server.client('acc-a'),client={load:()=>real.load(),mutate:async body=>{if(body.action==='import')throw Object.assign(Error('IMPORT_CONFLICT'),{code:'IMPORT_CONFLICT'});return real.mutate(body);}};   // 계정에 이미 기록이 있어 가져오기는 받지 않는다
  const a=await onDevice(t,server,storage)(client),combine=chosen=>chosen;
  storage.setItem('synk.play.account.v1:acc-a:pending:import-1',JSON.stringify({accountId:'acc-a',at:1,body:{id:'import-1',action:'import',expected_revision:0,state:{wallet:emptyPlayState().wallet,records:{}}}}));   // 생활 기록 창이 떠 있는 사이 놀이가 손님 때의 기록을 가져오려고 적은 초안
- server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('marin');await assert.rejects(a.port.retry(),{code:'IMPORT_CONFLICT'});
+ server.put('acc-a',now=>({...now,later:'다른 기기'}));a.progress.selectTutor('yuzu');await assert.rejects(a.port.retry(),{code:'IMPORT_CONFLICT'});
  await assert.rejects(a.port.resolve('local',{combine}),{code:'IMPORT_CONFLICT'},'고른 값은 적혔고, 보내기는 앞선 가져오기에서 막힌다');
  assert.equal(a.port.choosing(),true,'생활 기록의 「이 기기」 고름이 적혔다');
  const game=await gameOn(t,server,storage,client);await game.resolve('remote');   // 가져오기는 그 놀이에서 고른다
- assert.equal(server.record('acc-a').tutor?.selected,'marin','생활 기록에서 고른 값이 계정에 닿는다');
+ assert.equal(server.record('acc-a').tutor?.selected,'yuzu','생활 기록에서 고른 값이 계정에 닿는다');
 });
 /* ── 「계정」으로 쓰기 없이 지운 이 기기 값(카본 store-e3 A1①) ── */
 // 놀이 열쇠 K(바람 달리기)의 서버 값은 S인데 이 기기 초안 S0→L이 갈렸고, 그 뒤에 다른 열쇠(말 주고받기)의 보낼 초안이 하나 있다

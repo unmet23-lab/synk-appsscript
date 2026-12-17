@@ -15,5 +15,5 @@
     "selected": "cafe-room-v1.webp",
     "treatment": "Exact existing artwork copied."
   },
-  "characters": "Existing approved friend-mongle, friend-kkamong and friend-marine WebP assets retained."
+  "characters": "Cafe visits use the people photos (assets/tutor-photos/cafe/*-people.webp); friend cut-outs are only the fallback."
 }

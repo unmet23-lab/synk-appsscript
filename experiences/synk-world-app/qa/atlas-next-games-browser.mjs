@@ -78,7 +78,7 @@ const LIMITS = { 'korean-racing': 420000, 'korean-rhythm': 420000, 'korean-runne
 // 알려진 것 — 이 확인과 상관없는 오류 · 실패 요청(까닭과 함께).
 const KNOWN = [
   // 홈 동네가 첫 그림을 세로판으로 정했다가 가로판으로 바꾸며 끊긴 요청(현장노트 시험_화면확인 「1280 WORLD 확인에 홈 동네 세로 그림」).
-  { test: e => e.kind === 'failed' && /town-port-v1/.test(e.text), why: '홈 동네 세로판 그림 요청 끊김(현장노트에 적힌 기존 동작)' },
+  { test: e => e.kind === 'failed' && /town-port-v[12]/.test(e.text), why: '홈 동네 세로판 그림 요청 끊김(현장노트에 적힌 기존 동작)' },
 ];
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));

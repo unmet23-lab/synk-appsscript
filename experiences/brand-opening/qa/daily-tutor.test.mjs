@@ -5,12 +5,13 @@ import {homeTutorRecommendation,homeTutorLine} from '../home-tutor-lines.mjs';
 import {lifeTutorExpression} from '../life-tutor-lines.mjs';
 import {LESSONS,PACKS} from '../../synk-world-app/life-content.mjs';
 import {createLifeProgress,lifeDayKey} from '../../synk-world-app/life-progress.mjs';
+import {tutorVoice} from './tutor-voice.mjs';
 
 const DAY=86400000,MINUTE=60000,START=Date.parse('2026-10-11T10:00:00+09:00');
 const greeting=LESSONS.find(l=>l.id==='greetings-expressions');
 const story=LESSONS.find(l=>l.id==='greetings-story');
 const cafe=LESSONS.find(l=>l.id==='cafe-apply');
-const tutors=['marin','kkamong','mongle'];
+const tutors=['yuzu','noya','mongle'];
 
 function fixture({owner='daily-tutor-test',at=START,raw=null,phase=null}={}){
  const values=new Map();let tick=at,sequence=0,writes=0,progress;
@@ -33,15 +34,13 @@ function answer(f,lesson,index,{correct=false,helped=false}={}){
  return q;
 }
 
-function guided(f,q,tutorId='marin'){
+function guided(f,q,tutorId='yuzu'){
  f.advance(1);return f.progress.recordGuidedPractice({questionId:q.id,tutorId});
 }
 
 function signature(id,text){
  assert.ok(text,`${id} has a line`);
- if(id==='marin'){assert.doesNotMatch(text,/[!?？！]/);assert.match(text,/기록|확인|완료|수칙|…/);}
- if(id==='kkamong')assert.match(text,/이 몸|내|나/);
- if(id==='mongle')assert.match(text,/[!?]/);
+ assert.ok(tutorVoice(id,text),`${id} keeps its canonical voice: ${text}`);
  assert.doesNotMatch(text,/숙달|완벽|모두 해결|영원히 기억/);
 }
 
@@ -52,7 +51,7 @@ test('a learner back from a lesson within 30 minutes hears a continuing line, no
   const r={kind,title:'첫 인사 세 마디',lessonTitle:'첫 인사 세 마디'};
   const now=homeTutorLine(id,r,{day:recent}),later=homeTutorLine(id,r,{day:earlier});
   signature(id,now);signature(id,later);
-  assert.doesNotMatch(now,/^(어\? 왔구나|우와, 왔구나|왔군!|복귀 확인|이 몸이 기다리고 있었지)/,`${id} ${kind}: 방금 돌아온 사람에게 첫 인사를 하지 않는다`);
+  assert.doesNotMatch(now,/^(어\? 왔구나|우와, 왔구나|어서 와요|어머, 왔네|왔네)/,`${id} ${kind}: 방금 돌아온 사람에게 첫 인사를 하지 않는다`);
   assert.notEqual(now,later,`${id} ${kind}: 세 시간 뒤에는 원래 인사`);
   if(kind!=='review')assert.ok(now.includes('「첫 인사 세 마디」'),`${id} ${kind}: 고른 활동 이름을 말한다`);
  }
@@ -74,7 +73,7 @@ test('the just-now review line says the words were just met only when a returned
   signature(id,now);signature(id,earlier);
   assert.match(now,/방금/,`${id}: 오늘 만난 말이면 「방금」`);
   assert.doesNotMatch(earlier,/방금/,`${id}: 지난 복습이면 「방금」이라 하지 않는다`);
-  assert.doesNotMatch(earlier,/^(어\? 왔구나|우와, 왔구나|왔군!|복귀 확인|이 몸이 기다리고 있었지)/,`${id}: 지난 복습이어도 방금 돌아온 사람에게 첫 인사를 하지 않는다`);
+  assert.doesNotMatch(earlier,/^(어\? 왔구나|우와, 왔구나|어서 와요|어머, 왔네|왔네)/,`${id}: 지난 복습이어도 방금 돌아온 사람에게 첫 인사를 하지 않는다`);
  }
 });
 
@@ -100,13 +99,13 @@ test('first-time learners have no invented day, memory, or successful expression
 
 test('guided success survives reload and suppresses today\'s repeated recommendation without changing assessment',()=>{
  const f=fixture(),q=answer(f,cafe,0),before=f.progress.exportSnapshot();
- assert.equal(f.recommend().id,q.id);const saved=guided(f,q,'kkamong');
+ assert.equal(f.recommend().id,q.id);const saved=guided(f,q,'noya');
  assert.equal(saved.duplicate,false);assert.equal(f.days().today.together[0].kind,'guided');
  f.reload();f.advance(MINUTE);
  assert.equal(f.recommend().kind,'resume');assert.equal(f.recommend().id,undefined);
  assert.equal(f.input().summary.dueCount,1,'guided practice has not erased the scheduled appointment');
  const after=f.progress.exportSnapshot();assert.deepEqual(after.lessons,before.lessons);assert.deepEqual(after.reviews,before.reviews);
- assert.equal(after.daily.days[lifeDayKey(f.now())].items[q.id].tutorId,'kkamong');
+ assert.equal(after.daily.days[lifeDayKey(f.now())].items[q.id].tutorId,'noya');
  assert.equal(f.days().today.independent.length,0);
 });
 
@@ -159,7 +158,7 @@ test('the same canonical expression across lessons counts once with its most rec
  const f=fixture(),first=answer(f,greeting,0,{correct:true});f.advance(1000);
  const later=answer(f,story,story.questions.findIndex(q=>q.expressionId===first.expressionId));assert.equal(first.expressionId,later.expressionId);
  let day=f.days().today;assert.equal(day.count,1);assert.equal(day.items[0].id,later.id);assert.equal(day.retry.length,1);assert.equal(day.independent.length,0);
- guided(f,later,'kkamong');f.reload();day=f.days().today;
+ guided(f,later,'noya');f.reload();day=f.days().today;
  assert.equal(day.count,1);assert.equal(day.together[0].id,later.id);assert.equal(day.retry.length,0);
  const snapshot=f.progress.exportSnapshot();assert.equal(snapshot.lessons[greeting.id].answers[first.id].correct,true);assert.equal(snapshot.lessons[story.id].answers[later.id].correct,false);
 });
@@ -212,7 +211,7 @@ test('legacy records recover only surviving first answers and never manufacture 
 
 test('future records cannot invent a memory or suppress a real difficulty',()=>{
  const f=fixture(),q=answer(f,greeting,0),snapshot=f.progress.exportSnapshot(),key=lifeDayKey(f.now());
- snapshot.daily.days[key].items[q.id].guidedAt=f.now()+2*MINUTE;snapshot.daily.days[key].items[q.id].tutorId='marin';
+ snapshot.daily.days[key].items[q.id].guidedAt=f.now()+2*MINUTE;snapshot.daily.days[key].items[q.id].tutorId='yuzu';
  snapshot.daily.days[homeDayKey(f.now()+DAY)]={items:{[q.id]:{lessonId:greeting.id,observedAt:f.now()+DAY,outcome:'independent'}}};
  const days=homeTutorDays(snapshot,LESSONS,f.now());assert.equal(days.today.count,0);assert.equal(days.previous,null);
  const r=homeTutorRecommendation({...f.input(),snapshot});assert.equal(r.kind,'difficult');assert.equal(r.id,q.id);assert.equal(r.memory,undefined);
@@ -220,7 +219,7 @@ test('future records cannot invent a memory or suppress a real difficulty',()=>{
 
 test('future completion does not claim a finished day while monotonic same-millisecond events remain visible',()=>{
  const f=fixture(),q=answer(f,greeting,0);
- f.progress.recordGuidedPractice({questionId:q.id,tutorId:'marin'});
+ f.progress.recordGuidedPractice({questionId:q.id,tutorId:'yuzu'});
  const completed=f.progress.markDayComplete();
  assert.equal(completed.closedAt,f.now()+1,'the real guided event shares the clock tick and is ordered one millisecond later');
  assert.equal(f.days().today.closed,true);f.reload();assert.equal(f.days().today.closed,true);
@@ -252,7 +251,7 @@ test('all three tutors describe only the actual daily groups and the actual reme
   for(const kind of ['assisted','guided']){const text=homeTutorMemoryLine(id,{...memory,kind});signature(id,text);assert.match(text,/함께|같이/);assert.doesNotMatch(text,/혼자 찾/);}
   const retry=homeTutorMemoryLine(id,{...memory,when:'지난번',kind:'retry'});signature(id,retry);assert.match(retry,/지난번/);assert.doesNotMatch(retry,/혼자 찾|함께 확인|같이 확인/);
  }
- assert.match(homeTutorDayLine('marin',day),/혼자 찾은 말 1개.*함께 확인한 말 1개.*다시 살필 말 1개/);
+ assert.match(homeTutorDayLine('yuzu',day),/혼자 찾은 말 1개.*같이 확인한 말 1개.*다시 볼 말 1개/);
  const onlyHelp={...day,items:day.together,count:day.together.length,independent:[],retry:[]};
  for(const id of tutors)assert.doesNotMatch(homeTutorDayLine(id,onlyHelp),/혼자 찾은|0개/);
 });

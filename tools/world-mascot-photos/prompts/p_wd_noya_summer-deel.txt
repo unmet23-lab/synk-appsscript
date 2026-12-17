@@ -1,0 +1,7 @@
+Image to generate: one square 1:1 image, an edited copy of REFERENCE 1.
+REFERENCE 1 is a studio photo of the Noya toy. Keep the toy EXACTLY the same - same pose, size, position, camera, light, velvet, ears, face, amber eyes, tail and cream tail tip, same pure white background.
+Change only one thing: Noya now wears a light sky-blue Mongolian summer deel - a wrap robe whose front panel crosses diagonally to the side, with narrow cream piping along the edge and two small white knotted buttons at the shoulder - sized for Noya's slim body, covering the chest and back and open at the bottom so the paws stay visible.
+REFERENCE 2 shows this garment on a different, older toy. Copy ONLY the garment from it - its colours, fabric, stitching and fastenings - and re-tailor it to Noya's slim shape with natural folds, real thickness and soft contact shadows on the velvet. Do not copy anything of the old brown furry animal itself: no brown fur, no green eyes, no raised arms, no pink patch.
+The face must stay completely visible and unchanged. No mouth, no extra props, no text.
+
+{{MASCOTS}}

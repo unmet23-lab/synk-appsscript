@@ -43,7 +43,7 @@ test('이야기: 기본 자동 읽기로 서로 다른 두 장면을 놓치면 �
   const offer = supportedPractice(coach);
   assert.equal(offer.strength, 'repeated');
   assert.equal(offer.missionId, 'surprise-ribbon');
-  assert.match(offer.line, /^부탁을 들으며 했던 ‘케이크를 놓은 다음, 마린은 리본을 칠판에 붙여 줘\.’처럼 먼저 할 일이 있는 부탁을 두 장면에서/);
+  assert.match(offer.line, /^부탁을 들으며 했던 ‘케이크를 놓은 다음, 유주는 리본을 칠판에 붙여 줘\.’처럼 먼저 할 일이 있는 부탁을 두 장면에서/);
   assert.match(offer.line, /한 번 더 해 볼까요\?$/);
   assert.doesNotMatch(offer.line, FORBIDDEN);
 });

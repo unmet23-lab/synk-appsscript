@@ -3,7 +3,6 @@
 // 기기 「동작 줄이기」와 WORLD 「움직임 줄이기」(:root[data-motion=reduced])에서는 모두 멈춘다.
 // 글은 처음부터 DOM에 그대로 있다(읽기 프로그램·textContent가 바뀌지 않게). 숫자 굴림의 띠·도장 글씨는 의사 요소·캔버스로 그린다.
 
-const FRIEND_KEYS={marine:'marin'};
 export const motionOn=()=>{
  if(typeof document==='undefined'||typeof matchMedia!=='function')return false;
  if(document.documentElement?.dataset?.motion==='reduced')return false;
@@ -32,32 +31,27 @@ export function typeLabel(el,{delay=0}={}){
  setTimeout(()=>{if(!el.isConnected)return;chars[0]?.before(caret);setTimeout(step,110);},delay);
 }
 
-/** 친구 말투 글자: 몽글은 낱말씩 번지고, 까몽은 글자마다 톡, 마린은 신호를 해독하듯 왼쪽부터 맞춰진다. */
+/** 친구 말투 글자: 몽글은 낱말씩 번지고, 노야는 글자가 벨벳처럼 옆으로 미끄러져 스미고, 유주는 낱말이 포근히 떠오르며 쉼표에서 한 숨 쉰다. */
 export function talk(el,text,friend,{delay=0}={}){
- if(!el)return;const who=FRIEND_KEYS[friend]||friend;el.textContent=text;
+ if(!el)return;const who=friend;el.textContent=text;
  if(!motionOn()||!text)return;
  el.textContent='';const words=String(text).split(' ');
- if(who==='mongle'){
-  words.forEach((w,i)=>{if(i)el.append(' ');const s=document.createElement('span');s.className='w-talk-w';s.textContent=w;el.append(s);
-   animate(s,[{opacity:0,filter:'blur(6px)',transform:'translateY(3px)'},{opacity:1,filter:'blur(0px)',transform:'none'}],{duration:460,delay:delay+i*85,easing:EASE,fill:'backwards'});});
-  return;
- }
- if(who==='kkamong'){let n=0;
+ if(who==='noya'){let n=0;
   words.forEach((w,i)=>{if(i)el.append(' ');const s=document.createElement('span');s.className='w-talk-w';
    for(const ch of w){const c=document.createElement('span');c.className='w-talk-c';c.textContent=ch;s.append(c);
-    animate(c,[{opacity:0,transform:'translateY(7px) scale(.4)'},{opacity:1,transform:'translateY(-2px) scale(1.14)',offset:.6},{opacity:1,transform:'none'}],{duration:320,delay:delay+n*30,easing:'cubic-bezier(.3,.8,.3,1)',fill:'backwards'});n++;}
+    animate(c,[{opacity:0,transform:'translateX(-4px)',filter:'blur(2px)'},{opacity:1,transform:'none',filter:'blur(0px)'}],{duration:560,delay:delay+n*22,easing:EASE,fill:'backwards'});n++;}
    el.append(s);});
   return;
  }
- // 마린: 글자 자리는 처음부터 잡혀 있고 아직 안 맞춰진 칸만 기호(::after)를 보인다.
- const pool=[...new Set(String(text).replace(/\s/g,''))].concat(['▮','▯','·']);const cells=[];
- words.forEach((w,i)=>{if(i)el.append(' ');const s=document.createElement('span');s.className='w-talk-w';
-  for(const ch of w){const c=document.createElement('span');c.className='w-dc is-wait';c.textContent=ch;s.append(c);cells.push(c);}el.append(s);});
- const start=performance.now()+delay,per=24,win=7;
- const frame=now=>{if(!el.isConnected)return;const k=Math.max(0,(now-start)/per);
-  cells.forEach((c,i)=>{if(i<k-win)c.className='w-dc';else if(i<k){c.className='w-dc is-scramble';if(Math.random()<.45)c.dataset.g=pool[(Math.random()*pool.length)|0];}});
-  if(k<cells.length+win)requestAnimationFrame(frame);else cells.forEach(c=>{c.className='w-dc';delete c.dataset.g;});};
- requestAnimationFrame(frame);
+ if(who==='yuzu'){let at=delay;
+  words.forEach((w,i)=>{if(i)el.append(' ');const s=document.createElement('span');s.className='w-talk-w';s.textContent=w;el.append(s);
+   animate(s,[{opacity:0,transform:'translateY(4px) scale(.96)'},{opacity:1,transform:'none'}],{duration:520,delay:at,easing:EASE,fill:'backwards'});
+   at+=/[,.…~]$/.test(w)?240:90;});
+  return;
+ }
+ // 몽글(그리고 처음 보는 화자): 낱말씩 번진다.
+ words.forEach((w,i)=>{if(i)el.append(' ');const s=document.createElement('span');s.className='w-talk-w';s.textContent=w;el.append(s);
+  animate(s,[{opacity:0,filter:'blur(6px)',transform:'translateY(3px)'},{opacity:1,filter:'blur(0px)',transform:'none'}],{duration:460,delay:delay+i*85,easing:EASE,fill:'backwards'});});
 }
 
 /** 숫자 굴림: 숫자는 글자 그대로 두고(투명), 그 위에 0~9 띠(::before)를 굴린다. */

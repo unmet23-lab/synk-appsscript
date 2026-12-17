@@ -207,7 +207,7 @@ async function consent(browser) {
         const words = await s.page.$eval('#ask-card', el => el.innerText);
         check('consent', [EVAL_CONSENT.easy.ask, EVAL_CONSENT.easy.where, EVAL_CONSENT.easy.keep].every(t => words.includes(t)), `${device}: 계약의 쉬운 판 문구 그대로`, words.slice(0, 300));
         const img = await s.page.$eval('#ask-card img', el => ({ ok: el.complete && el.naturalWidth > 0, src: el.src }));
-        check('consent', img.ok && (device === 'phone' ? /marin-consent/.test(img.src) : /mongle-consent/.test(img.src)), `${device}: 그림(${device === 'phone' ? '마린 — 이 기기의 튜터' : '몽글'})`, img);
+        check('consent', img.ok && (device === 'phone' ? /yuzu-consent/.test(img.src) : /mongle-consent/.test(img.src)), `${device}: 그림(${device === 'phone' ? '유주 — 이 기기의 옛 마린 기록' : '몽글'})`, img);
         await shot(s.page, `consent-${device}-1-card`);
         // The card stays inside the notices: inside the window, off the joystick, the talk button and the status line; its
         // answers are reachable (in sight, or by scrolling the card itself — final review F1).

@@ -1,73 +1,118 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.js';
-import {buildDriver,updateDriverPose} from '../drivers.js';
+import {buildDriver,updateDriverPose,driverId} from '../drivers.js';
 import {buildAlternativeCar,customizeCar} from '../vehicles.js';
 
 function named(driver,name){const part=driver.getObjectByName(`driver-${name}`);assert(part,`${name} should exist`);return part;}
 function meshes(driver){const list=[];driver.traverse(p=>{if(p.isMesh)list.push(p);});return list;}
+function solid(driver){return meshes(driver).filter(p=>!p.isInstancedMesh);}
+function worldPoints(mesh){
+  const position=mesh.geometry.getAttribute('position'),list=[];
+  for(let i=0;i<position.count;i++)list.push(new THREE.Vector3().fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld));
+  return list;
+}
+function firstHit(driver,point,direction){
+  const ray=new THREE.Raycaster(point.clone().addScaledVector(direction,-1),direction);
+  return ray.intersectObjects(solid(driver),false)[0]?.object;
+}
 
-test('drivers are lit 3D silhouettes with canonical matte Marin and glass Kkamong eyes',()=>{
-  const marin=buildDriver(THREE,'marin'),kkamong=buildDriver(THREE,'kkamong');
-  const helmet=named(marin,'marin-helmet'),feltEye=named(marin,'marin-eye-felt');
-  assert.equal(helmet.material.color.getHexString(),'283158');
-  assert.equal(named(marin,'marin-torso').material.color.getHexString(),'cbb7a8');
-  assert.equal(feltEye.material.color.getHexString(),'f5cd58');
-  assert.equal(feltEye.material.metalness,0);assert(feltEye.material.roughness>=.95);
-  assert.equal(feltEye.material.emissive.getHex(),0);assert.equal(feltEye.material.clearcoat,0);
-  const pupil=named(kkamong,'kkamong-glass-pupil');
-  assert(pupil.material.roughness<.2);assert(pupil.material.clearcoat>.9);
-  assert.equal(named(kkamong,'kkamong-iris').material.color.getHexString(),'799459');
-  for(const driver of [marin,kkamong]){
+test('drivers are lit 3D silhouettes: indigo velvet Noya with amber glass eyes, knit Yuzu with honey crescents',()=>{
+  const noya=buildDriver(THREE,'noya'),yuzu=buildDriver(THREE,'yuzu');
+  assert.equal(named(noya,'noya-velvet-body').material.color.getHexString(),'1c1c38');
+  assert.equal(named(noya,'noya-cream-tail-tip').material.color.getHexString(),'f4eee2');
+  const glass=named(noya,'noya-amber-glass'),pupil=named(noya,'noya-pupil');
+  assert.equal(glass.material.color.getHexString(),'e8a033');
+  assert(glass.material.roughness<.2&&glass.material.clearcoat>.9,'amber eyes are glass, not felt');
+  assert(pupil.material.roughness<.2);
+  assert(pupil.scale.y/pupil.scale.x>3,'Noya pupils are vertical slits');
+  assert.equal(named(yuzu,'yuzu-knit-cloak').material.color.getHexString(),'e6b852');
+  for(const side of [-1,1]){
+    const crescent=named(yuzu,`yuzu-crescent-eye-${side}`);
+    assert.equal(crescent.material.color.getHexString(),'ffd479');
+    assert(crescent.material.emissiveIntensity>1,'honey crescents glow inside the hood');
+  }
+  const cave=named(yuzu,'yuzu-hood-shadow').material.color;
+  assert(.2126*cave.r+.7152*cave.g+.0722*cave.b<.02,'the face inside the hood stays dark');
+  for(const driver of [noya,yuzu]){
     assert(meshes(driver).every(p=>p.material.isMeshStandardMaterial));
     assert(meshes(driver).every(p=>p.geometry.type!=='PlaneGeometry'));
     assert(meshes(driver).every(p=>!p.name.startsWith('rim_')&&p.name!=='body'));
-    assert(meshes(driver).filter(p=>!p.isInstancedMesh).every(p=>p.castShadow&&p.receiveShadow));
-    assert(driver.userData.modelStats.depth>.6,'the driver needs a genuine back and sides');
+    assert(solid(driver).every(p=>p.castShadow&&p.receiveShadow));
+    const {depth,height}=driver.userData.modelStats;
+    assert(depth/height>.45,'the driver needs a genuine back and sides');
   }
 });
 
-test('Marin eye proportions preserve the measured reference rather than robot visor eyes',()=>{
-  const driver=buildDriver(THREE,'marin'),head=driver.userData.pose.head;
-  const left=head.getObjectByName('driver-marin-eye--1'),right=head.getObjectByName('driver-marin-eye-1');
-  const disc=named(driver,'marin-eye-felt'),width=disc.scale.x*2,centreGap=right.position.x-left.position.x;
-  assert(Math.abs((centreGap-width)/width-.95)<.02);
-  assert(Math.abs(disc.scale.y/disc.scale.x-1.16)<.01);
-  assert(driver.userData.modelStats.width>=.60&&driver.userData.modelStats.width<=.67);
-  assert(driver.userData.modelStats.height>=.90&&driver.userData.modelStats.height<=1.04);
-  assert(named(driver,'marin-mitten--1'));assert(named(driver,'marin-flower'));
-  assert(!meshes(driver).some(p=>p.name.includes('horn')||p.name.includes('claw')));
+test('the canon keeps no mouth, nose or whiskers; Noya has two ears and Yuzu a pointed hood',()=>{
+  const noya=buildDriver(THREE,'noya'),yuzu=buildDriver(THREE,'yuzu');
+  for(const driver of [noya,yuzu]){
+    const names=[];driver.traverse(p=>names.push(p.name));
+    assert(!names.some(n=>/mouth|nose|whisker|muzzle|horn|claw|visor/.test(n)));
+    assert(driver.userData.modelStats.height>=.85&&driver.userData.modelStats.height<=1.04);
+  }
+  // 노야: 머리 윗선을 x로 훑으면 귀 끝 두 봉우리 사이에 정수리 골이 있다.
+  noya.updateMatrixWorld(true);
+  const head=named(noya,'noya-head').children.find(p=>p.isMesh)||named(noya,'noya-head');
+  const top=new Map();
+  for(const p of worldPoints(head)){const bin=Math.round(p.x/.01);top.set(bin,Math.max(top.get(bin)??-Infinity,p.y));}
+  const bins=[...top.keys()].sort((a,b)=>a-b),middle=(bins[0]+bins.at(-1))/2;
+  const peak=list=>list.reduce((best,bin)=>top.get(bin)>top.get(best)?bin:best);
+  const left=peak(bins.filter(b=>b<middle)),right=peak(bins.filter(b=>b>middle));
+  const valley=Math.min(...bins.filter(b=>b>left&&b<right).map(b=>top.get(b)));
+  assert(Math.min(top.get(left),top.get(right))-valley>.04,'two pointed ears stand above the crown');
+  // 유주: 후드 끝은 뾰족하게 모인다.
+  yuzu.updateMatrixWorld(true);
+  const hood=worldPoints(named(yuzu,'yuzu-knit-hood')),highest=Math.max(...hood.map(p=>p.y));
+  const span=list=>Math.max(...list.map(p=>p.x))-Math.min(...list.map(p=>p.x));
+  assert(span(hood.filter(p=>p.y>highest-.025))<span(hood)*.25,'the hood ends in a point');
+  assert(highest>new THREE.Box3().setFromObject(named(yuzu,'yuzu-hood-shadow')).max.y+.08,'the point rises well above the face opening');
+  named(yuzu,'yuzu-knit-sleeve--1');named(yuzu,'yuzu-knit-sleeve-1');
 });
 
-test('the complete eye discs stay visible through the helmet sockets from front and 3/4 views',()=>{
-  const driver=buildDriver(THREE,'marin');driver.updateMatrixWorld(true);
-  const face=meshes(driver).filter(p=>!p.isInstancedMesh);
+test('Noya looks out through half-closed lids from the front and 3/4 views',()=>{
+  const driver=buildDriver(THREE,'noya');driver.updateMatrixWorld(true);
   for(const side of [-1,1]){
-    const eye=driver.getObjectByName(`driver-marin-eye-${side}`).getObjectByName('driver-marin-eye-felt');
-    for(const yaw of [-.65,-.38,0,.38,.65])for(const elevation of [0,.2,.4]){
+    const eye=named(driver,`noya-eye-${side}`),glass=eye.getObjectByName('driver-noya-amber-glass');
+    const front=new THREE.Vector3(0,0,-1).transformDirection(eye.matrixWorld);
+    for(const yaw of [-.38,0,.38]){
+      const direction=front.clone().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
+      const on=(u,v)=>glass.localToWorld(new THREE.Vector3(u,v,Math.sqrt(1-u*u-v*v)));
+      for(const [u,v] of [[0,.85],[0,.6],[.4,.5],[-.4,.5]])
+        assert.equal(firstHit(driver,on(u,v),direction)?.name,'driver-noya-head',`eye ${side}, yaw ${yaw}: the lid covers ${u}/${v}`);
+      for(const [u,v] of [[.5,-.3],[-.5,-.3],[.35,-.6],[-.35,-.6],[0,-.75]])
+        assert.equal(firstHit(driver,on(u,v),direction)?.name,'driver-noya-amber-glass',`eye ${side}, yaw ${yaw}: amber shows at ${u}/${v}`);
+    }
+  }
+});
+
+test('Yuzu honey crescents stay visible inside the hood from front and 3/4 views',()=>{
+  const driver=buildDriver(THREE,'yuzu');driver.updateMatrixWorld(true);
+  for(const side of [-1,1]){
+    const eye=named(driver,`yuzu-crescent-eye-${side}`);
+    eye.geometry.computeBoundingBox();
+    const box=eye.geometry.boundingBox,half=(box.max.x-box.min.x)/2,centre=(box.max.x+box.min.x)/2,position=eye.geometry.getAttribute('position');
+    const middle=[],ends=[];
+    for(let i=0;i<position.count;i++){const x=position.getX(i)-centre;if(Math.abs(x)<half*.15)middle.push(position.getY(i));if(Math.abs(x)>half*.8)ends.push(position.getY(i));}
+    const average=list=>list.reduce((n,y)=>n+y,0)/list.length;
+    assert(average(middle)>average(ends)+.005,'crescents arch upward like smiling closed eyes');
+    for(const yaw of [-.38,0,.38])for(const elevation of [0,.15,.3]){
       const direction=new THREE.Vector3(-Math.sin(yaw),-elevation,-Math.cos(yaw)).normalize();
-      for(const [u,v] of [[0,0],[-.7,0],[.7,0],[0,-.7],[0,.7],[-.5,-.5],[.5,.5]]){
-        // Aim through the interior of the disc rather than an exact sphere
-        // vertex: round-off at a triangle edge can otherwise miss the eye.
-        const point=eye.localToWorld(new THREE.Vector3(u+.0001,v+.0001,0));
-        const ray=new THREE.Raycaster(point.clone().addScaledVector(direction,-2),direction);
-        const first=ray.intersectObjects(face,false)[0]?.object;
-        assert(first===eye,
-          `eye ${side}, yaw ${yaw}, elevation ${elevation}, sample ${u}/${v}: ${first?.name} covers yellow`);
+      for(const s of [-.6,0,.6]){
+        const width=.0262,bow=.0165,point=eye.localToWorld(new THREE.Vector3(s*width,bow*(1-s*s)-bow*.5,0));
+        assert.equal(firstHit(driver,point.clone().addScaledVector(direction,-1),direction),eye,
+          `crescent ${side}, yaw ${yaw}, elevation ${elevation}, sample ${s}`);
       }
     }
   }
-  const helmet=named(driver,'marin-helmet');helmet.geometry.computeBoundingBox();
-  const size=helmet.geometry.boundingBox.getSize(new THREE.Vector3());
-  assert(size.y/size.x>=.92&&size.y/size.x<=1.04,'canonical helmet should be a broad bell rather than a tall egg');
 });
 
-test('geometry fits a mobile driver budget and batches fine felt strands',()=>{
-  for(const id of ['marin','kkamong']){
+test('geometry fits a mobile driver budget and batches fine strands',()=>{
+  for(const id of ['yuzu','noya']){
     const driver=buildDriver(THREE,id),list=meshes(driver);
     const triangles=list.reduce((n,p)=>n+(p.geometry.index?.count||p.geometry.attributes.position.count)/3*(p.isInstancedMesh?p.count:1),0);
     assert(triangles<30000,`${id} should stay below 30k triangles`);
-    assert(list.length<=24,`${id} should batch static felt details and strands`);
+    assert(list.length<=24,`${id} should batch static details and strands`);
     assert(list.some(p=>p.isInstancedMesh&&p.count>300));
     for(const mesh of list){
       for(const [name,attribute] of Object.entries(mesh.geometry.attributes)){
@@ -86,7 +131,7 @@ test('geometry fits a mobile driver budget and batches fine felt strands',()=>{
 });
 
 test('steering remains forward and does not move the seated root or look toward the rear camera',()=>{
-  for(const id of ['marin','kkamong']){
+  for(const id of ['yuzu','noya']){
     const driver=buildDriver(THREE,id);driver.position.set(.4,.68,-.18);
     const seat=driver.position.clone();
     for(const steer of [-100,-1,0,1,100,NaN]){
@@ -103,14 +148,36 @@ test('steering remains forward and does not move the seated root or look toward 
   }
 });
 
+test('Noya flicks only the cream tail tip, gently, and only while driving with motion allowed',()=>{
+  const driver=buildDriver(THREE,'noya'),tip=driver.userData.pose.tail,angle=()=>2*Math.acos(Math.min(1,Math.abs(tip.quaternion.w)));
+  assert.equal(tip.name,'driver-noya-tail-tip');
+  let largest=0;
+  for(let time=0;time<5.6;time+=.05){updateDriverPose(driver,{time,speed:60});largest=Math.max(largest,angle());}
+  assert(largest>.1&&largest<.2,'a small, calm flick');
+  updateDriverPose(driver,{time:.27,speed:0});assert.equal(angle(),0,'parked cats keep still');
+  updateDriverPose(driver,{time:.27,speed:60,motion:false});assert.equal(angle(),0,'reduced motion keeps the tail still');
+  assert.equal(buildDriver(THREE,'yuzu').userData.pose.tail,undefined);
+});
+
 test('car paint never recolours driver identity and height textures remain caller-owned',()=>{
   const texture=new THREE.Texture(),originalWrap=texture.wrapS,originalSpace=texture.colorSpace;
-  const car=buildAlternativeCar('roadster'),driver=buildDriver(THREE,'marin',{feltTexture:texture});car.add(driver);
-  assert.equal(named(driver,'marin-helmet').material.bumpMap,texture);
-  assert.equal(named(driver,'marin-helmet').material.map,null,'pink felt must not tint the mascot');
+  const car=buildAlternativeCar('roadster'),noya=buildDriver(THREE,'noya',{feltTexture:texture}),yuzu=buildDriver(THREE,'yuzu',{feltTexture:texture});
+  car.add(noya);car.add(yuzu);
+  assert.equal(named(noya,'noya-velvet-body').material.bumpMap,texture);
+  assert(meshes(noya).concat(meshes(yuzu)).every(p=>p.material.map===null),'the pink felt photo must not tint the friends');
   customizeCar(car,{paint:'#ff0000',wheelColor:'#ff0000'});
-  assert.equal(named(driver,'marin-helmet').material.color.getHexString(),'283158');
-  assert.equal(named(driver,'marin-torso').material.color.getHexString(),'cbb7a8');
+  assert.equal(named(noya,'noya-velvet-body').material.color.getHexString(),'1c1c38');
+  assert.equal(named(noya,'noya-cream-tail-tip').material.color.getHexString(),'f4eee2');
+  assert.equal(named(yuzu,'yuzu-knit-cloak').material.color.getHexString(),'e6b852');
   assert.equal(texture.wrapS,originalWrap);assert.equal(texture.colorSpace,originalSpace);
   assert.throws(()=>buildDriver(THREE,'unknown'),RangeError);
+});
+
+test('legacy driver names open the friends who took over their seats',()=>{
+  assert.equal(driverId('noya'),'noya');assert.equal(driverId('yuzu'),'yuzu');
+  assert.equal(driverId('kkamong'),'noya');assert.equal(driverId('marin'),'yuzu');assert.equal(driverId('marine'),'yuzu');
+  for(const value of ['unknown','toString','__proto__','',undefined,null,7])assert.equal(driverId(value),null);
+  assert.equal(buildDriver(THREE).userData.driverId,'yuzu');
+  assert.equal(buildDriver(THREE,'kkamong').name,'driver-noya');
+  assert.equal(buildDriver(THREE,'marin').userData.driverId,'yuzu');
 });

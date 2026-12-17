@@ -55,15 +55,15 @@ const statusKey=s=>hasString(`speaking.fb.status.${s}`)?`fb.status.${s}`:'fb.sta
 
 // 튜터 대사(한국어 · 튜터마다 말투). 마스코트는 목소리를 합성하지 않는다 — 말풍선 글만.
 const TUTOR_LINES={
- marin:{intro:'수칙. 준비 시간에 말할 순서를 정한다. 삐 소리 뒤에 말한다.',rec:'녹음 중. …끝까지 말한다.',review:'기록 완료. 다시 들어 보는 것도 연습이다.',feedback:'참고 확인. …다음 임무에 쓴다.',retry:'소리 확인 실패. 네 탓이 아니다. …한 번 더.',
-  mission:'임무. 따뜻한 차 두 잔. 내 컵 하나, 네 컵 하나. …카페 안에서 마신다.',drink:'목표 음료, 따뜻한 차.',temperature:'온도 확인. 따뜻한 것.',count:'수량 확인. 두 잔.',place:'마실 곳, 카페 안.',answer:'주문 내용이 맞으면 「네」.',polite:'직원에게는 높임말. 「주세요」.',turnOk:'전달 완료.',done:'임무 완료. …따뜻하다.'},
- kkamong:{intro:'이 몸도 시험장에선 준비 시간에 순서부터 정하지. 삐 소리 뒤에 시작!',rec:'이 몸이 듣고 있어. 끝까지 말해 봐.',review:'훗, 다 말했군. 다시 들어 볼래?',feedback:'참고만 하라고. 다음엔 하나만 더 해 보자.',retry:'이 몸 귀에도 잘 안 들렸어. 다시 한번.',
-  mission:'이 몸은 따뜻한 차가 마시고 싶군. …네 컵도 같이, 두 잔. 여기서 마시자.',drink:'이 몸이 원하는 건 차야. 차.',temperature:'차가운 거 말고. 따뜻한 걸로.',count:'이 몸 한 잔, 네 한 잔. 두 잔이지.',place:'가져가지 말고. 여기서 마시자고.',answer:'맞으면 「네, 맞아요」라고 해.',polite:'직원한테는 「주세요」라고 해야지.',turnOk:'훗, 잘 들렸지.',done:'이 몸 취향을 잘 기억했군. …같이 앉지.'},
+ yuzu:{intro:'자, 준비 시간에 말할 순서부터 천천히 정해 봐요. 삐 소리가 나면 시작해요.',rec:'듣고 있어요. 서두르지 말고 끝까지 말해 봐요.',review:'아이고, 끝까지 말했네요. 다시 들어 보는 것도 좋은 연습이에요.',feedback:'참고만 해요. 다음에 하나씩 천천히 써 봐요.',retry:'어라, 소리가 잘 안 들렸어요. 괜찮아요, 한 번 더 해 봐요.',
+  mission:'오늘은 따뜻한 차 두 잔이에요. 우리 둘이 한 잔씩요. 카페 안에서 천천히 마셔요.',drink:'마실 건 따뜻한 차예요.',temperature:'차가운 거 말고, 따뜻한 걸로요.',count:'하나, 둘. 두 잔이에요.',place:'가져가지 말고, 여기 앉아서 마셔요.',answer:'주문이 맞으면 「네, 맞아요」라고 해요.',polite:'직원에게는 「주세요」로 부탁해요.',turnOk:'잘 전해졌어요.',done:'후우~, 따뜻한 차 두 잔이에요. 따뜻할 때 같이 마셔요.'},
+ noya:{intro:'음… 준비 시간엔 말할 순서부터 정해 두는 거야. 삐 소리 나면 시작해.',rec:'듣고 있어. 끝까지 우아하게 말해 봐.',review:'후후, 끝까지 말했네. 다시 들어 볼래?',feedback:'참고만 해. 다음엔 하나만 더 다듬어 볼까?',retry:'음… 소리가 잘 안 들렸네. 네 탓은 아니야, 한 번 더.',
+  mission:'따뜻한 차가 당기네. 내 거 한 잔, 네 거 한 잔. 여기서 마시자.',drink:'내가 원하는 건 차야. 향 좋은 걸로.',temperature:'차가운 건 사양이야. 따뜻한 걸로.',count:'나 한 잔, 너 한 잔. 두 잔이지.',place:'들고 나가는 건 별로야. 여기 앉아서 마시자.',answer:'맞으면 「네, 맞아요」라고 해.',polite:'직원한테는 「주세요」로 부탁하는 거야.',turnOk:'후후, 잘 전했네.',done:'어머, 내 취향을 기억했네. 합격이야. …같이 앉을까?'},
  mongle:{intro:'준비 시간에 생각하고, 삐 소리가 나면 같이 시작하자!',rec:'듣고 있어! 천천히 말해도 괜찮아!',review:'다 말했어! 같이 들어 볼까?',feedback:'하나씩 같이 고쳐 보자!',retry:'어? 잘 안 들렸어! 한 번 더 해 보자!',
   mission:'오! 따뜻한 차 두 잔! 하나는 내 거, 하나는 네 거! 카페 안에서 같이 마시자!',drink:'우리는 차를 마시기로 했어!',temperature:'따뜻한 차! 온도도 말해 보자!',count:'하나, 둘! 두 잔이야!',place:'우리는 여기 앉아서 마실 거야!',answer:'맞으면 「네, 맞아요」!',polite:'직원에게는 「주세요」라고 말해 보자!',turnOk:'우와, 잘 전했어!',done:'우와! 따뜻한 차 두 잔이야! 같이 앉자!'}
 };
-// 마무리 문장의 「○○과」: 세 튜터 이름 모두 받침으로 끝난다. 튜터가 없으면 「친구와」.
-const FRIEND={marin:'마린과',kkamong:'까몽과',mongle:'몽글과'};
+// 마무리 문장의 「○○와/과」: 노야 · 유주는 받침이 없어 「와」, 몽글은 「과」. 튜터가 없으면 「친구와」.
+const FRIEND={yuzu:'유주와',noya:'노야와',mongle:'몽글과'};
 const TUTOR_FACE={intro:'기본',rec:'집중',review:'기쁨',feedback:'기쁨',retry:'민망',mission:'기쁨',turnOk:'기쁨',done:'기쁨'};
 
 function readStore(storage,owner){try{const v=JSON.parse(storage?.getItem(storeKey(owner))||'null');if(v&&typeof v==='object')return {consent:v.consent||null,log:Array.isArray(v.log)?v.log:[]};}catch{}return {consent:null,log:[]};}
@@ -155,7 +155,7 @@ function blobToBase64(blob){return new Promise((resolve,reject)=>{const reader=n
 
 /**
  * show(title, html): 호스트가 시트를 연다(type 'world-speaking'). home: attachPanelResource로 시트가 닫힐 때 정리를 맡긴다.
- * getOwner(): 지금 계정 id 또는 'guest'. tutor(): 고른 튜터 id(marin·kkamong·mongle) 또는 null.
+ * getOwner(): 지금 계정 id 또는 'guest'. tutor(): 고른 튜터 id(yuzu·noya·mongle) 또는 null.
  * feedback: 자동 피드백 통로 {status():Promise<{enabled,dailyLimit,remaining}>, request(payload):Promise<result>} 또는 null(없으면 단추가 없다).
  * coach(): 이 활동의 Atlas 코치(없으면 null/예외 — 그때는 기기 기록만 남긴다).
  * measure(input): 말하기 측정 조회(worldLearning.speaking.measure — {type} 또는 {roleplay} → 측정 칸, 모르면 null). 없으면(옛 계정 묶음) 기기 기록만 남긴다.

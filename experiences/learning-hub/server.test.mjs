@@ -155,8 +155,8 @@ test('shared origin serves executable common bundles with nosniff-safe MIME', as
 
 test('WORLD wardrobe serves its CSS, lazy ESM bundle and exact image assets without exposing source or QA', async () => {
   const wardrobeImages = [
-    'mongle-basic.webp', 'marin-basic.webp', 'kkamong-base.webp', 'kkamong-scarf.webp',
-    'kkamong-headphones.webp', 'kkamong-apron.webp', 'kkamong-summer-deel.webp', 'kkamong-winter-deel.webp',
+    'mongle-basic.webp', 'yuzu-basic.webp', 'noya-base.webp', 'noya-scarf.webp',
+    'noya-headphones.webp', 'noya-apron.webp', 'noya-summer-deel.webp', 'noya-winter-deel.webp',
     'felt-paper.webp', 'felt-night.webp', 'felt-lapis.webp', 'cushion-cream.webp', 'cushion-blush.webp',
   ];
   const publicRoutes = [

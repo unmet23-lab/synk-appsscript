@@ -1,10 +1,10 @@
 import {TUTORS} from './tutor-profiles.mjs';
-import {readTutorChoice,saveTutorChoice,choiceKey,TUTOR_IDS} from './tutor-choice.mjs';
+import {readTutorChoice,saveTutorChoice,choiceKey,normalizeTutorId,TUTOR_IDS} from './tutor-choice.mjs';
 import {tutorPhoto,profilePhoto,preloadTutorPhotos} from './tutor-photos.mjs';
 import {motionOn,spring,ink,talk,squish,slidePill,bindPress} from './world-motion.mjs';
 import {t as tr,tMessage,currentLang} from './world-lang.mjs';
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const openings={marin:'배정 대기. …준비됐다.',kkamong:'…이 몸을 고르겠지? 당연히.',mongle:'어? 너구나! 같이 할래?'};
+const openings={yuzu:'어라, 반가워요. 천천히 둘러봐요.',noya:'어머, 나를 보러 왔니. …후후, 천천히 골라도 돼.',mongle:'어? 너구나! 같이 할래?'};
 // 화면 언어(10-19 1판): 고르기 화면의 글과 성격 카드는 화면 언어로, 말풍선(튜터 대사)은 2판까지 한국어 그대로다.
 // 한국어는 정본 카드(tutor-profiles.mjs)를 그대로 읽고, 영어·몽골어는 표(tutor.card.<id>.*·tutor.name.<id>)에서 읽는다.
 const CARD_KEYS={정체:'identity',매력:'charm',소개:'about',못해요:'weak'};
@@ -13,7 +13,7 @@ const cardList=(tutor,field,prefix)=>currentLang()==='ko'?tutor.card[field]:tuto
 const nameOf=tutor=>currentLang()==='ko'?tutor.name:tr(`tutor.name.${tutor.id}`);
 // 처음 만날 때 먼저 보여 주는 튜터(확정은 「○○과 함께하기」를 눌러야 된다). 위 탭으로 한 명씩 넘겨 본다.
 const FIRST_PREVIEW='mongle';
-const timing={marin:{hold:1600},kkamong:{hold:2100},mongle:{hold:1300}};
+const timing={yuzu:{hold:1900},noya:{hold:2100},mongle:{hold:1300}};
 export function createTutorOnboarding({home,asset,onChoice=()=>{},commitChoice=null,getChoiceStatus=()=>null}){
  let storage;try{storage=localStorage;}catch{}
  let owner='guest',choice=readTutorChoice(storage),draft=null,step='choose',continuation=null,active=false;
@@ -70,7 +70,7 @@ export function createTutorOnboarding({home,asset,onChoice=()=>{},commitChoice=n
   const bubble=node.closest('.tutor-speech');
   talk(node,text,selected()?.id);bubble.classList.toggle('w-talking',motionOn());
   bubble.classList.remove('speak');void bubble.offsetWidth;bubble.classList.add('speak');
-  // Full readable text is present from the first frame; Marine reveals it in place.
+  // 글은 첫 화면부터 다 들어 있고, 친구마다 다른 결로 그 자리에서 드러난다(world-motion talk).
   bubble.style.setProperty('--speech-duration',`${Math.min(1.4,text.length*.025)}s`);
  }
  function playSound(situation){
@@ -86,7 +86,7 @@ export function createTutorOnboarding({home,asset,onChoice=()=>{},commitChoice=n
   const text=kind==='intro'?t.card.자기소개:kind==='success'?t.card.잘했을때:kind==='retry'?t.card.틀렸을때:openings[t.id];
   const label=tr(kind==='intro'?'tutor.speech.intro':kind==='success'?'tutor.speech.success':kind==='retry'?'tutor.speech.retry':'tutor.speech.hello');
   const motion=content().querySelector('.tutor-portrait.large');motion?.setAttribute('data-reaction',kind);
-  setFace(kind==='success'?'기쁨':kind==='retry'?t.id==='marin'?'집중':'민망':t.reactions.normal.뒤);
+  setFace(kind==='success'?'기쁨':kind==='retry'?({yuzu:'집중',noya:'으쓱'}[t.id]||'민망'):t.reactions.normal.뒤);
   speak(text,label);
   if(withSound)playSound(kind==='success'?'기쁨':kind==='retry'?'안심':'기본');
   later(()=>{setFace('기본');motion?.removeAttribute('data-reaction');startIdle();},timing[t.id].hold);
@@ -143,7 +143,7 @@ export function createTutorOnboarding({home,asset,onChoice=()=>{},commitChoice=n
  const media=matchMedia('(prefers-reduced-motion:reduce)');media.addEventListener('change',()=>{if(active){cancelMotion();setFace('기본');if(!home.state.reduced)startIdle();}});
  return Object.freeze({open,ensure:then=>open({then}),choice:()=>TUTORS.find(t=>t.id===choice)||null,refreshStatus,
   applyChoice(tutorId,expectedOwner){
-   if(expectedOwner!==owner)return false;if(tutorId!==null&&!TUTOR_IDS.includes(tutorId))throw TypeError('Unknown tutor');
+   if(expectedOwner!==owner)return false;tutorId=normalizeTutorId(tutorId);if(tutorId!==null&&!TUTOR_IDS.includes(tutorId))throw TypeError('Unknown tutor');
    choice=tutorId;let saved=false;
    if(tutorId)saved=saveTutorChoice(storage,owner,tutorId);else try{storage?.removeItem(choiceKey(owner));saved=!!storage;}catch{}
    onChoice(this.choice(),{saved,owner,source:'remote'});refreshStatus();return true;

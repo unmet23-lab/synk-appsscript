@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StoryGame } from './core.mjs';
-import { EPISODE, INITIAL_SCENE, ACTOR_IDS, PROP_IDS, DESTINATION_IDS } from './story.mjs';
+import { StoryGame, LEGACY_ACTOR, migrateLegacyActors, migrateNote } from './core.mjs';
+import { EPISODE, INITIAL_SCENE, ACTOR_IDS, PROP_IDS, DESTINATION_IDS, STORY_VERSION } from './story.mjs';
 import { VOICE_LINES, VOICE_LINE_BY_ID, voiceForDialogue, voiceForMission } from './voice-lines.mjs';
 
 function reachPlay(game) {
@@ -58,7 +58,7 @@ test('dialogue cannot skip a play phase and independent tasks work in either ord
 test('wrong actor really moves the prop; undo preserves first failure and retry facts', () => {
   const game = reachPlay(new StoryGame());
   const mission = game.missions[0];
-  const result = place(game, mission, { actor: 'kkamong' });
+  const result = place(game, mission, { actor: 'noya' });
   assert.equal(result.kind, 'actor');
   assert.equal(result.correct, false);
   assert.equal(game.scene.snacks, 'box');
@@ -415,11 +415,82 @@ test('the fixed voice text catalogue covers every authored line and runtime feed
 test('character speech in the text master keeps the three distinct voices and removes broken syllables', () => {
   for (const line of VOICE_LINES) {
     assert.doesNotMatch(line.text, /[가-힣][ㄱ-ㅎ](?:…|$)/);
-    if (line.speaker === 'marin') {
-      assert.doesNotMatch(line.text, /[!?！？]/);
-      assert.match(line.text, /보고|확인|완료|발견|…/);
+    const sentences = line.text.split(/[.?!…]+/).map(part => part.trim()).filter(Boolean);
+    // 유주: 포근한 해요체로만 말하고, 재촉하거나 목소리를 높이지 않는다.
+    if (line.speaker === 'yuzu') {
+      for (const sentence of sentences) assert.match(sentence, /[요죠]$/, `${line.id}: ${sentence}`);
+      assert.doesNotMatch(line.text, /[!！]|빨리|얼른|당장|밤새/, line.id);
     }
     if (line.speaker === 'mongle') assert.match(line.text, /[!?！？]/);
-    if (line.speaker === 'kkamong') assert.match(line.text, /이 몸|내가|내 |나|…아니/);
+    // 노야: 호들갑 없는 나른한 반말. 앞 감탄이나 여운 있는 어미, 「내가」 가운데 하나는 늘 있다.
+    if (line.speaker === 'noya') {
+      for (const sentence of sentences) assert.doesNotMatch(sentence, /(?:[요죠]|니다)$/, `${line.id}: ${sentence}`);
+      assert.doesNotMatch(line.text, /[!！]|우와|최고야|대박|시끄러워/, line.id);
+      assert.match(line.text, /^(?:어머,|음…|후후,|뭐…)|내가|네[.?]|지[.?]|잖아/, line.id);
+    }
   }
+});
+
+test('every sentence puts the particles of a name without a final consonant after 유주 and 노야', () => {
+  const texts = [...VOICE_LINES.map(line => line.text), EPISODE.title, EPISODE.subtitle, ...EPISODE.acts.flatMap(act => [act.title, act.subtitle])];
+  // 받침 없는 이름: 는 · 가 · 를 · 와 · 로 · 야 · 예요 · 라고. 은 · 이 · 을 · 과 · 으로 · 아 · 이에요 · 이라고는 오지 않는다.
+  for (const text of texts) assert.doesNotMatch(text, /(?:유주|노야)(?:은|을|과|으로|아|이에요|이라고|이랑|이(?=[\s,.!?…]|$))/, text);
+  const named = texts.join('\n').match(/(?:유주|노야)[가-힣]*/g);
+  assert.ok(named.length > 20);
+  for (const word of named) assert.match(word, /^(?:유주|노야)(?:는|가|를|와|로|야|예요|라고)$/, word);
+});
+
+// 2026-12-17 전 저장본: 친구 id가 marin · kkamong이었다. 이야기 판본과 부탁 id는 그대로라 진행이 이어져야 한다.
+function asLegacySave(snapshot) {
+  const old = Object.fromEntries(Object.entries(LEGACY_ACTOR).filter(([id]) => id !== 'marine').map(([id, now]) => [now, id]));
+  return JSON.parse(JSON.stringify(snapshot), (key, value) => (key === 'actor' && old[value]) || value);
+}
+
+test('a save made with the former friend ids keeps every answer, mistake and undo under the new ids', () => {
+  const game = reachPlay(new StoryGame());
+  const [snacks, paper] = game.missions;
+  place(game, snacks, { actor: 'noya' });
+  place(game, paper, { destination: 'bin' });
+  place(game, snacks, { object: 'flowers', destination: 'bin' });
+  game.undo();
+  game.help(paper.id);
+  place(game, snacks);
+  game.selectActor('noya');
+  const now = game.snapshot(), legacy = asLegacySave(now), before = JSON.stringify(legacy);
+  assert.equal(legacy.storyVersion, STORY_VERSION);
+  assert.equal(legacy.actor, 'kkamong');
+  assert.doesNotMatch(before, /"actor":"(?:yuzu|noya)"/);
+  const restored = new StoryGame();
+  assert.equal(restored.restore(legacy), true);
+  assert.deepEqual(restored.snapshot(), now);
+  assert.equal(JSON.stringify(legacy), before, 'the saved copy itself is left as it was');
+  // 되돌리기도 새 id로 이어지고, 남은 부탁을 끝까지 할 수 있다.
+  assert.equal(restored.undo(), true);
+  assert.ok(ACTOR_IDS.includes(restored.actor));
+  assert.equal(place(restored, snacks).correct, true);
+  assert.equal(place(restored, paper).actComplete, true);
+});
+
+test('only the former friend ids are translated; other unknown friends and story versions are still refused', () => {
+  const snapshot = reachPlay(new StoryGame()).snapshot();
+  for (const [old, now] of Object.entries(LEGACY_ACTOR)) {
+    const game = new StoryGame();
+    assert.equal(game.restore({ ...snapshot, actor: old }), true, old);
+    assert.equal(game.actor, now);
+  }
+  for (const actor of ['mongle', 'teacher', 'constructor', '', 3]) assert.equal(new StoryGame().restore({ ...snapshot, actor }), false, String(actor));
+  assert.equal(new StoryGame().restore({ ...snapshot, actor: 'marin', storyVersion: 'classroom-birthday-1' }), false);
+  for (const broken of [null, undefined, 'save', [], { ...snapshot, records: [null] }, { ...snapshot, history: [null] }]) {
+    assert.doesNotThrow(() => migrateLegacyActors(broken));
+    assert.equal(new StoryGame().restore(broken), false);
+  }
+});
+
+test('saved notebook lines are reread from the present text master', () => {
+  const line = VOICE_LINE_BY_ID['dialogue-opening-05'];
+  assert.equal(line.speaker, 'yuzu');
+  assert.deepEqual(migrateNote({ speaker: 'marin', text: '옛 글', voiceId: line.id, key: 'opening:0:4' }), { speaker: 'yuzu', text: line.text, voiceId: line.id, key: 'opening:0:4' });
+  // 음성 id가 없던 줄은 글을 두고 화자만 옮긴다.
+  for (const [old, now] of Object.entries(LEGACY_ACTOR)) assert.deepEqual(migrateNote({ speaker: old, text: '옛 글' }), { speaker: now, text: '옛 글' });
+  assert.deepEqual(migrateNote({ speaker: 'mongle', text: '그대로', voiceId: 'gone' }), { speaker: 'mongle', text: '그대로', voiceId: 'gone' });
 });

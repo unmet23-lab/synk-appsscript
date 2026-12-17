@@ -1,0 +1,187 @@
+{
+ "version": 2,
+ "reviewDate": "2026-12-17",
+ "character": "노야, 유주",
+ "made": "오리지널 5종 정본(docs/캐릭터/오리지널5종_화보_20261208)을 참고로 GPT 이미지 2.6 구독 경로에서 옷까지 한 장으로 새로 구웠다. tools/AI누끼.py로 배경을 걷고 가장자리 흰 물을 뺀 뒤 768 투명 WebP로 줄였다.",
+ "idNote": "costumeId는 계정에 저장된 선물 기록의 번호라 그대로 둔다(옛 이름이 들어 있지만 화면에는 나오지 않는다).",
+ "assets": [
+  {
+   "id": "noya-base",
+   "costumeId": "kkamong-basic",
+   "characterName": "노야",
+   "name": "기본 노야",
+   "itemNames": [],
+   "prompt": "tools/world-mascot-photos/prompts/p_wd_noya_basic.txt",
+   "imageRelativePath": "assets/noya-base.webp",
+   "imageSize": [
+    768,
+    768
+   ],
+   "imageBytes": 54970,
+   "imageSha256": "78cfc7389d95621afdb152518338cfd40da30f3921253fd5a8eb1209954852d2",
+   "alphaBoundingBox": [
+    146,
+    75,
+    624,
+    698
+   ],
+   "reviewedExpressions": [
+    "기본"
+   ]
+  },
+  {
+   "id": "noya-scarf",
+   "costumeId": "kkamong-scarf",
+   "characterName": "노야",
+   "name": "포근한 목도리",
+   "itemNames": [
+    "목도리"
+   ],
+   "prompt": "tools/world-mascot-photos/prompts/p_wd_noya_scarf.txt",
+   "imageRelativePath": "assets/noya-scarf.webp",
+   "imageSize": [
+    768,
+    768
+   ],
+   "imageBytes": 61224,
+   "imageSha256": "70bf53c8f677c17856b42a037993175182da46300277bb0893f8ab738ab8e802",
+   "alphaBoundingBox": [
+    142,
+    74,
+    614,
+    687
+   ],
+   "reviewedExpressions": [
+    "기본"
+   ]
+  },
+  {
+   "id": "noya-headphones",
+   "costumeId": "kkamong-headphones",
+   "characterName": "노야",
+   "name": "펠트 헤드폰",
+   "itemNames": [
+    "헤드폰"
+   ],
+   "prompt": "tools/world-mascot-photos/prompts/p_wd_noya_headphones.txt",
+   "imageRelativePath": "assets/noya-headphones.webp",
+   "imageSize": [
+    768,
+    768
+   ],
+   "imageBytes": 55072,
+   "imageSha256": "33bf473233d81b84e90cc2bad1d28242f5a455374954473e77fa41ba2ac21699",
+   "alphaBoundingBox": [
+    143,
+    75,
+    613,
+    693
+   ],
+   "reviewedExpressions": [
+    "기본"
+   ]
+  },
+  {
+   "id": "noya-apron",
+   "costumeId": "kkamong-apron",
+   "characterName": "노야",
+   "name": "작은 앞치마",
+   "itemNames": [
+    "앞치마"
+   ],
+   "prompt": "tools/world-mascot-photos/prompts/p_wd_noya_apron.txt",
+   "imageRelativePath": "assets/noya-apron.webp",
+   "imageSize": [
+    768,
+    768
+   ],
+   "imageBytes": 62718,
+   "imageSha256": "d1ec84d8d2b5aa0bbbec4690f0e96630c8219cf9f6b3d80963734a191e913f72",
+   "alphaBoundingBox": [
+    142,
+    75,
+    616,
+    696
+   ],
+   "reviewedExpressions": [
+    "기본"
+   ]
+  },
+  {
+   "id": "noya-summer-deel",
+   "costumeId": "kkamong-deel-summer",
+   "characterName": "노야",
+   "name": "하늘빛 여름 델",
+   "itemNames": [
+    "여름 델"
+   ],
+   "prompt": "tools/world-mascot-photos/prompts/p_wd_noya_summer-deel.txt",
+   "imageRelativePath": "assets/noya-summer-deel.webp",
+   "imageSize": [
+    768,
+    768
+   ],
+   "imageBytes": 58744,
+   "imageSha256": "1391fb376c0f28833952954e19053c484078e0155e7cd2fa22a01c977314a3f0",
+   "alphaBoundingBox": [
+    140,
+    77,
+    613,
+    693
+   ],
+   "reviewedExpressions": [
+    "기본"
+   ]
+  },
+  {
+   "id": "noya-winter-deel",
+   "costumeId": "kkamong-deel-winter",
+   "characterName": "노야",
+   "name": "포근한 겨울 델",
+   "itemNames": [
+    "겨울 델"
+   ],
+   "prompt": "tools/world-mascot-photos/prompts/p_wd_noya_winter-deel.txt",
+   "imageRelativePath": "assets/noya-winter-deel.webp",
+   "imageSize": [
+    768,
+    768
+   ],
+   "imageBytes": 53504,
+   "imageSha256": "0039dcaf1996ea9b767bace636da0065ad626dbb1930e45ba5f54a6aea03d016",
+   "alphaBoundingBox": [
+    144,
+    75,
+    614,
+    681
+   ],
+   "reviewedExpressions": [
+    "기본"
+   ]
+  },
+  {
+   "id": "yuzu-basic",
+   "costumeId": "marin-basic",
+   "characterName": "유주",
+   "name": "기본 유주",
+   "itemNames": [],
+   "prompt": "tools/world-mascot-photos/prompts/p_wd_yuzu_basic.txt",
+   "imageRelativePath": "assets/yuzu-basic.webp",
+   "imageSize": [
+    768,
+    768
+   ],
+   "imageBytes": 85026,
+   "imageSha256": "aedbad782a8a9444507ba534db8b73496dcee7136e80bf6e21a43d49efcab9a9",
+   "alphaBoundingBox": [
+    175,
+    56,
+    599,
+    714
+   ],
+   "reviewedExpressions": [
+    "기본"
+   ]
+  }
+ ]
+}

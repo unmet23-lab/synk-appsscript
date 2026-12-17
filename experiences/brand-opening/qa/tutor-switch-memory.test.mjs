@@ -6,7 +6,7 @@ import {homeTutorDays,homeTutorDayLine} from '../home-tutor-days.mjs';
 import {homeTutorRecommendation,homeTutorLine} from '../home-tutor-lines.mjs';
 
 const START=Date.parse('2026-10-11T10:00:00+09:00'),DAY=86400000;
-const tutors={marin:'마린',kkamong:'까몽',mongle:'몽글'};
+const tutors={yuzu:'유주',noya:'노야',mongle:'몽글'};
 const lesson=LESSONS.find(value=>value.id==='greetings-expressions'),question=lesson.questions[0];
 
 function fixture({correct=false,helped=false,tutorId}={}){
@@ -24,7 +24,7 @@ function fixture({correct=false,helped=false,tutorId}={}){
   evidence:()=>({snapshot:progress.exportSnapshot(),stored:[...values],writes})
  };
 }
-const falseSelfMemory=/나랑 같이 봤지|이 몸과 다시 보기로 했지|내가 같이 봤지/;
+const falseSelfMemory=/나랑 같이 봤지|나랑 다시 보기로 했지|내가 같이 봤지|저랑 같이|저와 함께/;
 function readLines(f,snapshot){
  const recommendation=homeTutorRecommendation(f.input(snapshot));
  assert.ok(recommendation.memory,'there is an actual previous learning observation');
@@ -54,12 +54,12 @@ test('all nine tutor pairs attribute a saved guided memory to the tutor who actu
 
 test('ordinary assistance and a later assisted answer do not inherit a stale guided tutor identity',()=>{
  for(const earlierGuide of [false,true]){
-  const f=fixture(earlierGuide?{tutorId:'marin'}:{correct:true,helped:true});
+  const f=fixture(earlierGuide?{tutorId:'yuzu'}:{correct:true,helped:true});
   if(earlierGuide){
    f.advance(60001);const run=f.progress.startReview();
    f.progress.answerReview({id:question.review.id,runId:run.id,correct:true});
    const item=f.progress.exportSnapshot().daily.days['2026-10-11'].items[question.id];
-   assert.equal(item.tutorId,'marin');assert.ok(item.observedAt>item.guidedAt);
+   assert.equal(item.tutorId,'yuzu');assert.ok(item.observedAt>item.guidedAt);
   }
   f.nextDay();const before=f.evidence(),{recommendation,lines}=readLines(f);
   assert.equal(recommendation.memory.kind,'assisted');assert.equal(recommendation.memory.tutorId,undefined);
@@ -73,7 +73,7 @@ test('ordinary assistance and a later assisted answer do not inherit a stale gui
 
 test('missing or unknown attribution never names a tutor or copies the unknown value into dialogue',()=>{
  for(const tutorId of [undefined,'unknown-tutor']){
-  const f=fixture({tutorId:'marin'});f.nextDay();const before=f.evidence(),snapshot=f.progress.exportSnapshot();
+  const f=fixture({tutorId:'yuzu'});f.nextDay();const before=f.evidence(),snapshot=f.progress.exportSnapshot();
   if(tutorId===undefined)delete snapshot.daily.days['2026-10-11'].items[question.id].tutorId;
   else snapshot.daily.days['2026-10-11'].items[question.id].tutorId=tutorId;
   const {recommendation,lines}=readLines(f,snapshot);
@@ -88,9 +88,9 @@ test('missing or unknown attribution never names a tutor or copies the unknown v
 
 test('retry memories and completed-day summaries do not claim the newly selected tutor was there',()=>{
  const f=fixture();f.progress.markDayComplete();const today=homeTutorDays(f.progress.exportSnapshot(),LESSONS,f.now()).today;
- const recap=homeTutorDayLine('kkamong',today),finished=homeTutorDayLine('kkamong',today,{finished:true});
- for(const text of [recap,finished])assert.doesNotMatch(text,/이 몸과 오늘|나도 같이 봐서 좋았어/);
- for(const id of Object.keys(tutors))assert.doesNotMatch(homeTutorLine(id,{kind:'resume',title:lesson.title},{day:today}),/이 몸과 다 봤지|오늘의 기록도 같이 봤어|함께한 표현을 돌아봤다/);
+ const recap=homeTutorDayLine('noya',today),finished=homeTutorDayLine('noya',today,{finished:true});
+ for(const text of [recap,finished])assert.doesNotMatch(text,/나랑 오늘|나도 같이 봐서 좋았어/);
+ for(const id of Object.keys(tutors))assert.doesNotMatch(homeTutorLine(id,{kind:'resume',title:lesson.title},{day:today}),/나랑 다 봤지|오늘의 기록도 같이 봤어|함께한 표현을 돌아봤/);
  f.nextDay();const before=f.evidence(),{recommendation,lines}=readLines(f);
  assert.equal(recommendation.memory.kind,'retry');assert.equal(recommendation.memory.tutorId,undefined);
  for(const line of Object.values(lines))assert.doesNotMatch(line,falseSelfMemory);

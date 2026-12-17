@@ -12,10 +12,10 @@
 /* 튜터 초상: 그 자리(놀이·방·공부) 장면에서 구운 동그란 사진(tutor-photos.mjs). 누끼를 띄우지 않는다. */
 .game-tutor-portrait{display:block;flex:none;position:relative;width:64px;height:64px;border-radius:50%;overflow:hidden;background:#15161a;box-shadow:0 0 0 1.5px rgba(255,255,255,.16),0 8px 18px rgba(0,0,0,.34)}
 .game-tutor-portrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.4);transform-origin:var(--face,50% 40%)}
-/* 작은 원에서도 표정이 읽히게 얼굴 자리를 기준으로 확대(6자리 사진 모두 확인 — 까몽은 귀까지) */
+/* 작은 원에서도 표정이 읽히게 얼굴 자리를 기준으로 확대(6자리 사진 모두 확인 — 노야는 귀까지) */
 .game-tutor-portrait[data-character=mongle]{--face:47% 40%}
-.game-tutor-portrait[data-character=kkamong]{--face:50% 30%}
-.game-tutor-portrait[data-character=marin]{--face:50% 40%}
+.game-tutor-portrait[data-character=noya]{--face:50% 40%}
+.game-tutor-portrait[data-character=yuzu]{--face:50% 42%}
 .game-tutor>.game-tutor-portrait{width:40px;height:40px}
 /* 표정 사진은 한 판에서 얼굴만 바꿔 구워 몸·배경이 같은 화소라, 마스크 없이 사진째 바꾼다 */
 .game-tutor-message{flex:1;min-width:0}

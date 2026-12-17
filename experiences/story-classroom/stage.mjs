@@ -1,14 +1,15 @@
 // 이야기 교실 무대 — 교실 그림 위의 가구·소품·두 친구 단추, 고르기·끌어 놓기, 친구가 물건을 옮기는 움직임.
-// 교실·선생님·소품 그림은 이 게임용으로 만든 것, 마린·까몽은 승인 원본을 그대로 쓴다(투명 여백까지 그대로 두고, 보이는 상자만 CSS로 맞춘다).
+// 교실·선생님·소품 그림은 이 게임용으로 만든 것, 유주·노야는 정본 생김새를 참고해 이 게임용으로 새로 구운 세 자세(평소·고른 때·기쁨)다.
+// 세 자세는 같은 1024 캔버스에 바닥선과 몸 가운데를 맞춰 두었다(투명 여백까지 그대로 두고, 보이는 상자만 CSS로 맞춘다).
 // 자리는 무대 크기에서 계산한다. 교실 그림을 무대에 꽉 채우고 칠판·문은 그림 속 위치를 따라가며, 가구·소품·친구는
 // 바닥 좌표(u: 가로 0~1, v: 바닥선 0 ~ 무대 아래 1)에 놓는다. 세로로 긴 무대(휴대폰)는 tall, 나머지는 wide 배치다.
 // 움직임은 한 번 미끄러지기·나타나기만 쓴다(걷기 흔들림·흔들기 없음 — 유호님이 반복 움직임에 멀미를 느낀다).
 
-export const names = { marin: '마린', kkamong: '까몽', teacher: '선생님', snacks: '과자', paper: '종이', cake: '케이크', ribbon: '리본', flowers: '꽃', letter: '편지', box: '상자', drawer: '서랍', table: '책상', bin: '쓰레기통', shelf: '선반', board: '칠판' };
+export const names = { yuzu: '유주', noya: '노야', teacher: '선생님', snacks: '과자', paper: '종이', cake: '케이크', ribbon: '리본', flowers: '꽃', letter: '편지', box: '상자', drawer: '서랍', table: '책상', bin: '쓰레기통', shelf: '선반', board: '칠판' };
 
 const PROPS = ['snacks', 'paper', 'cake', 'ribbon', 'flowers', 'letter'];
 const FURNITURE = ['shelf', 'drawer', 'box', 'table', 'bin'];
-const FRIENDS = ['marin', 'kkamong'];
+const FRIENDS = ['yuzu', 'noya'];
 
 // 교실 그림(1586×992) 속 자리: 칠판 틀, 문, 바닥선(벽 아래 띠)
 const ROOM = { w: 1586, h: 992, board: [0.328, 0.055, 0.670, 0.318], door: [0.855, 0.93, 0.50], floor: 0.445 };
@@ -21,7 +22,7 @@ const SPRITES = {
   snacks: ['prop-snacks', 256, 256, 21, 18, 215, 222], paper: ['prop-paper', 256, 256, 16, 30, 224, 198],
   cake: ['prop-cake', 256, 256, 17, 18, 223, 217], ribbon: ['prop-ribbon', 256, 256, 16, 31, 221, 195],
   flowers: ['prop-flowers', 256, 256, 39, 18, 178, 222], letter: ['prop-letter', 256, 256, 16, 48, 224, 162],
-  marin: ['marin-body', 1024, 1024, 256, 302, 523, 691], kkamong: ['kkamong-body', 1024, 1024, 128, 197, 813, 713],
+  yuzu: ['yuzu-body', 1024, 1024, 313, 369, 391, 613], noya: ['noya-body', 1024, 1024, 257, 280, 438, 702],
   teacher: ['teacher', 1024, 1536, 0, 14, 1012, 1498],
 };
 export const sprite = (id) => SPRITES[id];
@@ -31,7 +32,8 @@ export const sprite = (id) => SPRITES[id];
 const SEAT = { box: 0.42, bin: 0.5, table: 0.8, shelf: 0.58, drawer: 0.97 };
 
 // 배치: [u, v, 크기]. 가구·바닥 소품·친구의 v는 그림 아래 끝(바닥에 닿는 곳), 크기는 단위(unit) 배수의 그림 폭.
-// 선생님은 [u, v, 키]. cols·rows는 단위를 정하는 가로·세로 칸 수. 세 줄: 뒤(선반·서랍) · 가운데(상자·책상·쓰레기통) · 앞(종이·마린·까몽·리본).
+// 선생님은 [u, v, 키]. cols·rows는 단위를 정하는 가로·세로 칸 수. 세 줄: 뒤(선반·서랍) · 가운데(상자·책상·쓰레기통) · 앞(종이·유주·노야·리본).
+// 친구 키는 정본 비율(노야가 유주보다 한 뼘 크다)을 따라 유주 약 1.07단위, 노야 약 1.23단위다.
 // 처음부터 가구 위에 있는 과자·케이크·꽃·편지의 바닥 자리는 되돌리기 같은 드문 경우를 위한 것이다.
 const FLOOR_EXTRA = { snacks: [0.3, 0.9, 0.8], cake: [0.7, 0.9, 0.8], flowers: [0.5, 0.9, 0.8], letter: [0.55, 0.9, 0.8] };
 const LAYOUTS = {
@@ -41,7 +43,7 @@ const LAYOUTS = {
     spots: {
       shelf: [0.15, 0.24, 1.15], drawer: [0.72, 0.24, 1.05],
       box: [0.16, 0.58, 1.18], table: [0.5, 0.58, 1.9], bin: [0.86, 0.58, 0.82],
-      paper: [0.13, 0.9, 0.82], marin: [0.38, 0.9, 0.86], kkamong: [0.63, 0.9, 1.22], ribbon: [0.88, 0.9, 0.84], ...FLOOR_EXTRA,
+      paper: [0.13, 0.9, 0.82], yuzu: [0.38, 0.9, 0.68], noya: [0.63, 0.9, 0.77], ribbon: [0.88, 0.9, 0.84], ...FLOOR_EXTRA,
     },
     teacher: [0.92, 0.16, 2.5],
   },
@@ -53,7 +55,7 @@ const LAYOUTS = {
     spots: {
       shelf: [0.11, 0.16, 1.15], drawer: [0.82, 0.16, 1.05],
       box: [0.2, 0.58, 1.2], table: [0.56, 0.58, 1.85], bin: [0.89, 0.58, 0.85],
-      paper: [0.08, 0.96, 0.85], marin: [0.34, 0.96, 0.9], kkamong: [0.7, 0.96, 1.18], ribbon: [0.9, 0.96, 0.85], ...FLOOR_EXTRA,
+      paper: [0.08, 0.96, 0.85], yuzu: [0.34, 0.96, 0.7], noya: [0.7, 0.96, 0.76], ribbon: [0.9, 0.96, 0.85], ...FLOOR_EXTRA,
     },
     teacher: [0.93, 0.03, 2.35],
   },
@@ -63,7 +65,7 @@ const LAYOUTS = {
     spots: {
       shelf: [0.1, 0.2, 1.15], drawer: [0.74, 0.2, 1.05],
       box: [0.22, 0.56, 1.15], table: [0.5, 0.56, 1.9], bin: [0.8, 0.56, 0.82],
-      paper: [0.12, 0.9, 0.82], marin: [0.4, 0.9, 0.86], kkamong: [0.6, 0.9, 1.22], ribbon: [0.9, 0.9, 0.84], ...FLOOR_EXTRA,
+      paper: [0.12, 0.9, 0.82], yuzu: [0.4, 0.9, 0.68], noya: [0.6, 0.9, 0.77], ribbon: [0.9, 0.9, 0.84], ...FLOOR_EXTRA,
     },
     teacher: [0.915, 0.08, 2.5],
   },

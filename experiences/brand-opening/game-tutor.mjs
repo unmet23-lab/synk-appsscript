@@ -1,3 +1,4 @@
+import {josa} from './kit/josa.mjs';
 import {GAME_GUIDES,getTutor,tutorLine,tutorFace} from './game-tutor-lines.mjs';
 import {acceptTutorEvent,TUTOR_GAME_COMMAND} from './game-tutor-contract.mjs';
 import {createTutorPractice} from './tutor-practice.mjs';
@@ -11,7 +12,7 @@ import {t,currentLang,onLang} from './world-lang.mjs';
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const asset=path=>new URL(path,import.meta.url).href;
-const delays={marin:260,kkamong:130,mongle:0};
+const delays={yuzu:300,noya:200,mongle:0};
 const practicedHere=new Set();
 // 기다림 · 놀이 중의 칩은 홈 카드 · 생활 띠와 같은 역할 이름(tutorTag.role)이다 — 한 화면에 「함께하는 AI 튜터」와 「함께하는 튜터」가 함께 보였다(11-08 프론트 검수 B5).
 // 나머지 상태 칩은 튜터 말풍선처럼 2판까지 한국어다.
@@ -47,7 +48,7 @@ export function createGameTutor({tutorId,game,container,frame=null,reduced=()=>f
  const element=document.createElement('aside');element.className='game-tutor';element.dataset.tutor=tutor.id;element.dataset.tutorGame=game;element.dataset.phase=phase;
  element.innerHTML=`${portrait()}<div class="game-tutor-message"><small><b class="w-name" data-who="${tutor.id}"></b><span class="game-tutor-label"></span></small><p class="game-tutor-line" role="status" aria-live="polite">${escape(tutorLine(tutor.id,'ready'))}</p></div><button class="game-tutor-help" type="button" aria-label="${tutor.name}에게 조작법 다시 보기">조작법</button>`;
  container.classList.add('has-game-tutor');container.prepend(element);
- const help=document.createElement('dialog');help.className='game-tutor-guide';help.setAttribute('aria-label',`${tutor.name}과 ${guide.title} 조작법`);
+ const help=document.createElement('dialog');help.className='game-tutor-guide';help.setAttribute('aria-label',`${tutor.name}${josa(tutor.name,'과','와')} ${guide.title} 조작법`);
  help.dataset.explanation=preferences.explanation;
  const instruction=text=>preferences.explanation==='standard'?`<p>${escape(text)}</p>`:`<details class="game-tutor-explanation" ${preferences.explanation==='detailed'?'open':''}><summary>조작 설명 더 보기</summary><p>${escape(text)}</p></details>`;
  help.innerHTML=`<div class="game-tutor-guide-top">${portrait()}<div><small>${tutor.name} · ${escape(guide.title)}</small><h3>${escape(guide.title)} 조작법</h3><p>${escape(tutorLine(tutor.id,'hint'))}</p></div></div><ol>${guide.steps.map(s=>`<li><span class="game-tutor-key">${escape(s.keys)}</span><div><h4>${escape(s.title)}</h4>${instruction(s.text[tutor.id])}</div></li>`).join('')}</ol><div class="game-tutor-guide-footer"><button class="game-tutor-continue" type="button">이어서 하기</button><button class="game-tutor-practice" type="button">조작 연습하기</button><button class="game-tutor-sound" type="button" aria-pressed="${sound}">튜터 소리 ${sound?'켜짐':'꺼짐'}</button><small>놀이 중에는 듣기에 집중하도록 튜터 소리가 멈춰요.</small></div>`;

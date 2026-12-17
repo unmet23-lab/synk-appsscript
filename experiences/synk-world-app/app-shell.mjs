@@ -940,8 +940,8 @@ async function campusCafe(){
 // 「이번 주 과제」 자료(tools/build-topik4-homework.mjs가 만든 JSON). 공개본에서도 WORLD 경로 아래에 있다.
 const homeworkJson=name=>fetch(worldUrl(name),{cache:'no-cache',credentials:'omit'}).then(response=>{if(!response.ok)throw Object.assign(Error('과제 자료를 읽지 못했어요.'),{code:'HOMEWORK_CONTENT',status:response.status});return response.json();});
 // 계정 머리의 초상은 내가 고른 튜터의 계정 사진(왼쪽 위 캡슐과 같은 사진). 고른 튜터가 없으면 기본 몽글 사진.
-const TUTOR_NAMES={mongle:'몽글',kkamong:'까몽',marin:'마린'};
-function profilePortrait(){const id=home.tutor?.()?.tutor;return profilePhoto(['mongle','kkamong','marin'].includes(id)?id:'default');}
+const TUTOR_NAMES={mongle:'몽글',noya:'노야',yuzu:'유주'};
+function profilePortrait(){const id=home.tutor?.()?.tutor;return profilePhoto(['mongle','noya','yuzu'].includes(id)?id:'default');}
 // 「내가 남긴 응답」(WORLD 학습자 응답 설계 §3): 연습을 마친 뒤 고른 응답(30일 안·뺀 것 제외)을 새것부터, 여섯 개 넘으면 「더 보기」. 시각은 보이지 않는다.
 // [빼기]는 그 응답을 기록에서 빼(record.excluded) 목록과 쓰임에서 빠지게 한다. 학습 기록 연결이 꺼져 있으면 이 기기에만 있다고 덧붙인다.
 // 설정값이 꺼졌거나, 학습 화면이 이 계정 것이 아니거나, 남긴 응답이 없으면 그리지 않는다.

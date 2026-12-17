@@ -272,20 +272,27 @@ const entry = {
 
 // 이야기 교실: assets/voice/jobs.json(export-voice.mjs가 얼린 원고) → 여백 맞춤 + loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps.
 const STORY_AF = 'loudnorm=I=-18:TP=-2.5:LRA=7';
+// 유주·노야는 캐릭터 정본 목소리라 이 도구가 만들지 않는다(2026-12-17). 그 게임의 scripts/generate-voice.py가 맡고, 여기서는 두 친구의 줄과 파일을 빼고 센다.
+const STORY_OWN = new Set(['yuzu', 'noya']);
+const storyMine = lines => lines.filter(l => !STORY_OWN.has(l.speaker));
 const story = {
-  id: 'story-classroom', label: '이야기 교실', speakers: { teacher: 'teacher', narrator: 'narrator', mongle: 'mongle', marin: 'marin', kkamong: 'kkamong' },
+  id: 'story-classroom', label: '이야기 교실', speakers: { teacher: 'teacher', narrator: 'narrator', mongle: 'mongle' },
   post: '앞 0.23초·끝 0.93초 여백(지금 파일 실측) + 지금 generate-voice.py와 같은 loudnorm I=-18 TP=-2.5 LRA=7 → MP3 mono 24kHz 96kbps',
   async jobs(repo = REPO) {
     const frozen = readJson(path.join(gameDir(this.id, repo), 'assets', 'voice', 'jobs.json'));
-    return frozen.lines.map(l => job(this.id, l.id, this.speakers[l.speaker], l.text, [`assets/voice/${l.id}.mp3`], { speaker: l.speaker, line: l }));
+    return storyMine(frozen.lines).map(l => job(this.id, l.id, this.speakers[l.speaker], l.text, [`assets/voice/${l.id}.mp3`], { speaker: l.speaker, line: l }));
   },
   async stale(repo = REPO) {   // export-voice.mjs를 다시 돌려야 하는지(얼린 원고와 지금 원고가 다른지)
     const frozen = readJson(path.join(gameDir(this.id, repo), 'assets', 'voice', 'jobs.json'));
     const { VOICE_LINES, VOICE_TEXT_VERSION } = await importFile(path.join(gameDir(this.id, repo), 'voice-lines.mjs'));
     return frozen.textVersion !== VOICE_TEXT_VERSION || JSON.stringify(frozen.lines) !== JSON.stringify(VOICE_LINES);
   },
-  current(repo = REPO) { return listFiles(path.join(gameDir(this.id, repo), 'assets', 'voice'), /\.mp3$/).map(f => 'assets/voice/' + f); },
-  shipped(repo = REPO) { return readJson(path.join(gameDir(this.id, repo), 'assets', 'voice', 'manifest.json')).lines.map(l => ({ id: l.id, text: l.text, speaker: l.speaker })); },
+  current(repo = REPO) {
+    const dir = path.join(gameDir(this.id, repo), 'assets', 'voice');
+    const own = new Set(readJson(path.join(dir, 'jobs.json')).lines.filter(l => STORY_OWN.has(l.speaker)).map(l => `${l.id}.mp3`));
+    return listFiles(dir, /\.mp3$/).filter(f => !own.has(f)).map(f => 'assets/voice/' + f);
+  },
+  shipped(repo = REPO) { return storyMine(readJson(path.join(gameDir(this.id, repo), 'assets', 'voice', 'manifest.json')).lines).map(l => ({ id: l.id, text: l.text, speaker: l.speaker })); },
   async process(j, raw, stage) {
     const mp3 = abs(stage, j.outputs[0]); fs.mkdirSync(path.dirname(mp3), { recursive: true });
     await ff(['-i', raw, '-map_metadata', '-1', '-af', edgesFilter(EDGE[this.id]) + ',' + STORY_AF, '-ar', '24000', '-ac', '1', '-codec:a', 'libmp3lame', '-b:a', '96k', mp3]);
