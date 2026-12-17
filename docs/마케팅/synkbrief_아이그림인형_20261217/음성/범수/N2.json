@@ -1,0 +1,124 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "사진을 챗지피티에 보내고, 이 그림 그대로, 진짜 봉제 인형 사진으로. 다리 개수랑 색은 바꾸지 마. 이렇게만 쓰세요.",
+ "dur": 6.452,
+ "words": [
+  {
+   "text": "사진을",
+   "start": 0.02,
+   "end": 0.31
+  },
+  {
+   "text": "챗지피티에",
+   "start": 0.355,
+   "end": 0.796
+  },
+  {
+   "text": "보내고,",
+   "start": 0.842,
+   "end": 1.116
+  },
+  {
+   "text": "이",
+   "start": 1.633,
+   "end": 1.649
+  },
+  {
+   "text": "그림",
+   "start": 1.71,
+   "end": 1.877
+  },
+  {
+   "text": "그대로,",
+   "start": 1.923,
+   "end": 2.196
+  },
+  {
+   "text": "진짜",
+   "start": 2.516,
+   "end": 2.759
+  },
+  {
+   "text": "봉제",
+   "start": 2.82,
+   "end": 3.018
+  },
+  {
+   "text": "인형",
+   "start": 3.064,
+   "end": 3.216
+  },
+  {
+   "text": "사진으로.",
+   "start": 3.277,
+   "end": 3.581
+  },
+  {
+   "text": "다리",
+   "start": 3.992,
+   "end": 4.175
+  },
+  {
+   "text": "개수랑",
+   "start": 4.221,
+   "end": 4.51
+  },
+  {
+   "text": "색은",
+   "start": 4.555,
+   "end": 4.738
+  },
+  {
+   "text": "바꾸지",
+   "start": 4.784,
+   "end": 5.058
+  },
+  {
+   "text": "마.",
+   "start": 5.104,
+   "end": 5.179
+  },
+  {
+   "text": "이렇게만",
+   "start": 5.606,
+   "end": 5.925
+  },
+  {
+   "text": "쓰세요.",
+   "start": 5.97,
+   "end": 6.452
+  }
+ ],
+ "source": {
+  "key": "5cc0dcaf128c927be40b6bae3be31136",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1218,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.05,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 158
+ }
+}

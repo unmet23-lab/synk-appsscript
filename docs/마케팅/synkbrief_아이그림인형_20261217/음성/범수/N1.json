@@ -1,0 +1,99 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "냉장고에 붙여 둔 아이 공룡 그림, 한 줄이면 진짜 인형 사진이 돼요.",
+ "dur": 3.563,
+ "words": [
+  {
+   "text": "냉장고에",
+   "start": 0.03,
+   "end": 0.444
+  },
+  {
+   "text": "붙여",
+   "start": 0.484,
+   "end": 0.658
+  },
+  {
+   "text": "둔",
+   "start": 0.698,
+   "end": 0.805
+  },
+  {
+   "text": "아이",
+   "start": 0.872,
+   "end": 0.992
+  },
+  {
+   "text": "공룡",
+   "start": 1.032,
+   "end": 1.286
+  },
+  {
+   "text": "그림,",
+   "start": 1.326,
+   "end": 1.553
+  },
+  {
+   "text": "한",
+   "start": 1.874,
+   "end": 1.98
+  },
+  {
+   "text": "줄이면",
+   "start": 2.021,
+   "end": 2.301
+  },
+  {
+   "text": "진짜",
+   "start": 2.341,
+   "end": 2.595
+  },
+  {
+   "text": "인형",
+   "start": 2.662,
+   "end": 2.809
+  },
+  {
+   "text": "사진이",
+   "start": 2.849,
+   "end": 3.089
+  },
+  {
+   "text": "돼요.",
+   "start": 3.129,
+   "end": 3.563
+  }
+ ],
+ "source": {
+  "key": "73655b8d426a07226ef9c12e823eeb57",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1218,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 156
+ }
+}

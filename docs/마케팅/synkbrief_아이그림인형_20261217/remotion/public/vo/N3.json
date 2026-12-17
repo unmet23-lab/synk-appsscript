@@ -1,0 +1,79 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "다리 다섯 개, 주황 점, 웃는 입까지 그대로였어요.",
+ "dur": 2.912,
+ "words": [
+  {
+   "text": "다리",
+   "start": 0.02,
+   "end": 0.21
+  },
+  {
+   "text": "다섯",
+   "start": 0.257,
+   "end": 0.51
+  },
+  {
+   "text": "개,",
+   "start": 0.557,
+   "end": 0.636
+  },
+  {
+   "text": "주황",
+   "start": 0.92,
+   "end": 1.189
+  },
+  {
+   "text": "점,",
+   "start": 1.236,
+   "end": 1.394
+  },
+  {
+   "text": "웃는",
+   "start": 1.663,
+   "end": 1.837
+  },
+  {
+   "text": "입까지",
+   "start": 1.884,
+   "end": 2.137
+  },
+  {
+   "text": "그대로였어요.",
+   "start": 2.184,
+   "end": 2.912
+  }
+ ],
+ "source": {
+  "key": "f9e1dae46ac8b30b37a611621808b4f5",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1218,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 142
+ }
+}

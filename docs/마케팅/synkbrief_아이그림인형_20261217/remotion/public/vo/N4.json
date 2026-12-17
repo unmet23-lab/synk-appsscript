@@ -1,0 +1,104 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "그런데 아이가 묻더라고요. 해는? 해도 같이, 한 줄 더 보냈더니 해까지 인형이 됐어요.",
+ "dur": 5.003,
+ "words": [
+  {
+   "text": "그런데",
+   "start": 0.06,
+   "end": 0.293
+  },
+  {
+   "text": "아이가",
+   "start": 0.387,
+   "end": 0.589
+  },
+  {
+   "text": "묻더라고요.",
+   "start": 0.651,
+   "end": 1.134
+  },
+  {
+   "text": "해는?",
+   "start": 1.538,
+   "end": 1.787
+  },
+  {
+   "text": "해도",
+   "start": 2.13,
+   "end": 2.301
+  },
+  {
+   "text": "같이,",
+   "start": 2.348,
+   "end": 2.628
+  },
+  {
+   "text": "한",
+   "start": 3.048,
+   "end": 3.141
+  },
+  {
+   "text": "줄",
+   "start": 3.188,
+   "end": 3.281
+  },
+  {
+   "text": "더",
+   "start": 3.328,
+   "end": 3.406
+  },
+  {
+   "text": "보냈더니",
+   "start": 3.453,
+   "end": 3.842
+  },
+  {
+   "text": "해까지",
+   "start": 3.951,
+   "end": 4.246
+  },
+  {
+   "text": "인형이",
+   "start": 4.309,
+   "end": 4.511
+  },
+  {
+   "text": "됐어요.",
+   "start": 4.558,
+   "end": 5.003
+  }
+ ],
+ "source": {
+  "key": "6f82951a759253d27bc37864df222425",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1218,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 165
+ }
+}
