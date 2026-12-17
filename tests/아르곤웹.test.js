@@ -2117,6 +2117,7 @@ test('여러 줄 — 줄 이름 · ego 서버 · 줄 자리 · 고른 줄 · 보
 // 그 줄 · 아니면 맨 앞 키, --여러줄이면 FAKE_LANE(기본 a), 없으면 a) 부른 깃발을 남기고, 계정 · 줄들 · 끄기 · 보기는 실제 꼴로 찍는다.
 // FAKE_WAIT_WRITE={경로: 글}이면 첫 기다리기 동안 그 파일을 쓴다(줄에서 기다리는 사이 다른 실행기가 답을 받거나 보낸 판)
 // FAKE_REST_TAKES=N이면 처음 N번의 기다리기가 내줄 줄에 30분 쉼(<줄>.쉼, 서버오류)을 적는다(12-17 — 줄에서 기다리는 사이 다른 세션이 그 줄에서 서버 오류를 받은 판)
+// FAKE_REST_CLEAR가 있으면 그 쉼을 적기 전에 앞서 적힌 쉼을 모두 지운다(앞서 쉬던 줄이 풀리자마자 다른 줄이 또 쉬게 되는 판 — 쉼 헛잡음 상한)
 // FAKE_HELD=<키>면 깃발과 상관없이 그 줄을 준다(진짜 차례.py가 같은 이름이 이미 쥔 줄을 「이미 … 쥐고 있다」로 바로 돌려주는 판)
 const 가짜차례py = [
   'import json, os, sys, time',
@@ -2151,6 +2152,9 @@ const 가짜차례py = [
   "    if os.environ.get('FAKE_HELD', ''):",
   "        k = os.environ['FAKE_HELD']",
   "        print(f'이미 gemini-{k} 줄을 쥐고 있다')",
+  "    if os.environ.get('FAKE_REST_CLEAR', ''):",
+  "        for p in os.listdir(D):",
+  "            if p.endswith('.쉼'): os.remove(os.path.join(D, p))",
   "    n = int(os.environ.get('FAKE_REST_TAKES', '0') or 0)",
   "    c = os.path.join(D, '쉼셈.txt')",
   "    m = int(open(c).read()) if os.path.exists(c) else 0",
@@ -2247,7 +2251,7 @@ process.stdin.on('end', () => {
   console.error(JSON.stringify({ step: 'done', url, chars: 300 }));
 });
 `;
-const 가짜환경 = ['FAKE_DIR', 'FAKE_LANE', 'FAKE_EGO_LANE', 'FAKE_WRONG_ACCOUNT', 'FAKE_SORRY', 'FAKE_NO_CONNECT', 'FAKE_LATE', 'FAKE_PLAIN_UNTIL', 'FAKE_WAIT_WRITE', 'FAKE_UNSENT_ONCE', 'FAKE_VANISH_OUTS', 'FAKE_GEMINI_ERROR_OUTS', 'FAKE_LIMIT', 'FAKE_PERMISSION', 'FAKE_NOMODE', 'FAKE_NOUPLOAD', 'FAKE_REST_TAKES', 'FAKE_HELD'];
+const 가짜환경 = ['FAKE_DIR', 'FAKE_LANE', 'FAKE_EGO_LANE', 'FAKE_WRONG_ACCOUNT', 'FAKE_SORRY', 'FAKE_NO_CONNECT', 'FAKE_LATE', 'FAKE_PLAIN_UNTIL', 'FAKE_WAIT_WRITE', 'FAKE_UNSENT_ONCE', 'FAKE_VANISH_OUTS', 'FAKE_GEMINI_ERROR_OUTS', 'FAKE_LIMIT', 'FAKE_PERMISSION', 'FAKE_NOMODE', 'FAKE_NOUPLOAD', 'FAKE_REST_TAKES', 'FAKE_REST_CLEAR', 'FAKE_HELD'];
 const 여러줄시험 = async (fn, { 서버됨 = true, 환경 = {} } = {}) => {
   const dir = 임시();
   const 앞설정 = { ...웹.설정 };
@@ -2476,7 +2480,7 @@ test('빈 차례(옛길) — 차례가 서려던 줄 밖의 줄을 주거나(같
   }, { 환경: { FAKE_LANE: 'c' } });
 });
 
-test('쉼 헛잡음 상한(12-17) — 잡을 때마다 그 줄이 쉬게 되는 일이 상한만큼 이어지면 보내지 않고 멈추며 agy로 돌리라고 알린다', async () => {
+test('쉼 헛잡음 상한(12-17) — 잡을 때마다 그 줄이 쉬게 되는 일이 상한(기본은 켜진 웹 줄 수)만큼 이어지면 보내지 않고 멈추며 agy로 돌리라고 알린다', async () => {
   await 여러줄시험(async (dir, 찍힘, 본) => {
     웹.설정.쉼헛잡음한도 = 2;
     const j = 줄작업(dir, 1);
@@ -2488,7 +2492,19 @@ test('쉼 헛잡음 상한(12-17) — 잡을 때마다 그 줄이 쉬게 되는 
     assert.match(글, /안 함 {2}작업1 — 잡은 줄이 줄에서 기다리는 사이 쉬게 된 일이 2번/);
     assert.ok(!fs.existsSync(웹.표시경로(j.out)), '보내지 않았다');
   }, { 환경: { FAKE_REST_TAKES: '99' } });
-  assert.equal(웹.설정.쉼헛잡음한도, 6, '시험 밖 기본은 여섯(웹 줄 수)');
+  // 기본(0)은 그 실행의 켜진 웹 줄 수다(12-17 저녁 — 여섯 줄이 여덟 줄이 되자 고정 6은 쉬지 않는 줄을 둘 남기고 멈출 수 있었다). 쉼이 풀리지 않으면
+  // 헛잡음은 줄 수보다 하나 적게만 난다(위 「모든 줄이 쉬게 되면」은 다섯 줄에 넷). 앞서 쉬던 줄이 풀리자마자 또 쉬게 되는 판(FAKE_REST_CLEAR)이면
+  // 다섯 줄에서는 다섯 번째, 고른 줄이 셋이면 세 번째 헛잡음에 멈춘다
+  for (const [줄, 이름, 차례줄] of [[undefined, 'rest-cap-lanes', ['a', 'c', 'a', 'c', 'a']], ['c,d,e', 'rest-cap-picked', ['c', 'd', 'c']]]) {
+    await 여러줄시험(async (dir, 찍힘, 본) => {
+      const j = 줄작업(dir, 1);
+      assert.equal(await 웹.돌리기([j], { _: [], 파일: [], ...(줄 ? { 줄 } : {}), 이름 }, '보내기'), 1, 찍힘.join('\n'));
+      assert.deepEqual(본.차례().map((x) => x.줄), 차례줄);
+      assert.deepEqual(본.ego(), []);
+      assert.match(찍힘.join('\n'), new RegExp(`멈춤: 잡은 줄이 줄에서 기다리는 사이 쉬게 된 일이 ${차례줄.length}번 이어졌다\\(마지막 gemini-${차례줄.at(-1)} · 서버오류\\) — .*agy`));
+    }, { 환경: { FAKE_REST_TAKES: '99', FAKE_REST_CLEAR: '1' } });
+  }
+  assert.equal(웹.설정.쉼헛잡음한도, 0, '시험 밖 기본은 0(켜진 웹 줄 수)');
 });
 
 test('여러 줄 — a 말고 다른 줄에서 화면 계정이 다르면 그 줄만 끄고(차례 끄기 c) 그 건을 다른 줄로 다시 보낸다 · a에서 다르면 옛날처럼 멈춘다 · sorry면 모든 줄을 끈다', async () => {
