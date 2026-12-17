@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 
 const require = createRequire(import.meta.url);
+const { 자식끄기 } = require('./lib/자식끄기.js');
 const script = fileURLToPath(new URL('../tools/작업실예약.js', import.meta.url));
 const local = fs.mkdtempSync(path.join(os.tmpdir(), 'booking-links-'));
 process.env.SYNK_WORKSPACE_LINK_DIR = local;
@@ -380,10 +381,17 @@ test('전송 직후 프로세스를 강제 종료하고 여러 번 재시작해�
   const program = `const b=require(process.argv[1]),receive=require(process.argv[4])(process.argv[3]);setInterval(()=>{},1000);b.notifyFailureOnce(process.argv[2],Error('failure'),async(text,delivery)=>{await receive(text,delivery);process.send('delivered');await new Promise(()=>{})});`;
   const child = spawn(process.execPath, ['-e', program, script, f.bundle.dir, calls, receiverScript], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'], env });
   t.after(() => { if (child.exitCode === null && child.signalCode === null) child.kill(); });
-  assert.equal((await once(child, 'message'))[0], 'delivered');
-  const firstId = outbox(f.bundle.dir)[0].random_id;
-  assert.equal(noticeState(f.bundle.dir), 0, '수신 직후에는 아직 수신 확인을 확정하지 않았다');
-  child.kill(); await once(child, 'exit');
+  // 본문이 깨져도 자식을 끄고 끝난 것을 본 뒤에 나간다. 먼저 건 알림 파일 지우기(fixture)가 자식이 연 알림 SQLite 때문에 윈도우에서
+  // 던지면 위의 자식 끄기가 빠지고, 보내기에서 멈춘 자식이 시험 파일을 붙든다(tests/lib/자식끄기.js).
+  let firstId;
+  try {
+    assert.equal((await once(child, 'message'))[0], 'delivered');
+    firstId = outbox(f.bundle.dir)[0].random_id;
+    assert.equal(noticeState(f.bundle.dir), 0, '수신 직후에는 아직 수신 확인을 확정하지 않았다');
+    child.kill(); await once(child, 'exit');
+  } finally {
+    await 자식끄기(child);
+  }
   const retry = `const b=require(process.argv[1]),receive=require(process.argv[4])(process.argv[3]);(async()=>{await b.notifyFailureOnce(process.argv[2],Error('failure'),receive);await b.resendFailureNotices(receive)})().catch(()=>process.exit(1));`;
   for (let i = 0; i < 3; i++) {
     const run = spawnSync(process.execPath, ['-e', retry, script, f.bundle.dir, calls, receiverScript], { encoding: 'utf8', env });
@@ -410,8 +418,13 @@ test('전송 직전 종료도 같은 ID로 다시 보내므로 알림이 누락�
   const program = `const b=require(process.argv[1]);setInterval(()=>{},1000);b.notifyFailureOnce(process.argv[2],Error('failure'),()=>new Promise(()=>{process.send('claimed')}));`;
   const child = spawn(process.execPath, ['-e', program, script, f.bundle.dir], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'], env: { ...process.env, SYNK_WORKSPACE_LINK_DIR: local } });
   t.after(() => { if (child.exitCode === null && child.signalCode === null) child.kill(); });
-  assert.equal((await once(child, 'message'))[0], 'claimed');
-  child.kill(); await once(child, 'exit');
+  // 본문이 깨져도 자식을 끄고 끝난 것을 본 뒤에 나간다(위 시험과 같은 까닭, tests/lib/자식끄기.js).
+  try {
+    assert.equal((await once(child, 'message'))[0], 'claimed');
+    child.kill(); await once(child, 'exit');
+  } finally {
+    await 자식끄기(child);
+  }
   const receive = receiver(path.join(f.root, 'received.sqlite')), id = outbox(f.bundle.dir)[0].random_id;
   assert.equal(await booking.notifyFailureOnce(f.bundle.dir, Error('failure'), receive), true);
   await booking.resendFailureNotices(receive);

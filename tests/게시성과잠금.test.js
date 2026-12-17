@@ -13,6 +13,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
 const 잠금 = require('../tools/lib/게시성과잠금.js');
+const { 자식끄기 } = require('./lib/자식끄기.js');
 const REPO = path.resolve(__dirname, '..');
 const MOD = path.join(REPO, 'tools', 'lib', '게시성과잠금.js');
 
@@ -98,14 +99,20 @@ test('게시 성과 잠금: 쥔 프로세스가 강제로 죽으면(SIGKILL) 다
 const r = l.잡기(${JSON.stringify(f)}, { 누가: '판정', 다시: 1 });
 process.stdout.write(r ? 'held\\n' : 'busy\\n');
 setInterval(() => {}, 1000);`);
-  await 쥔.기다림(/held\n/);
-  assert.equal(잠금.잡기(f, { 다시: 1 }), null, '살아 있는 동안은 못 잡는다');
-  쥔.child.kill('SIGKILL');
-  const 끝 = await 쥔.끝;
-  assert.ok(끝.signal === 'SIGKILL' || 끝.code !== 0, JSON.stringify(끝));
-  const 다음 = 잠금.잡기(f, { 다시: 1 });
-  assert.ok(다음, '주인이 죽으면 치울 것 없이 바로 잡힌다');
-  다음.풀기();
+  // 본문이 깨져도 자식을 끄고 끝난 것을 본 뒤에 나간다. 먼저 건 폴더 지우기(tmp)가 자식이 쥔 잠금 파일 때문에 윈도우에서 던지면
+  // 뒤에 건 자식 끄기(띄우기)가 빠지고, setInterval로 사는 자식이 시험 파일을 붙든다(tests/lib/자식끄기.js).
+  try {
+    await 쥔.기다림(/held\n/);
+    assert.equal(잠금.잡기(f, { 다시: 1 }), null, '살아 있는 동안은 못 잡는다');
+    쥔.child.kill('SIGKILL');
+    const 끝 = await 쥔.끝;
+    assert.ok(끝.signal === 'SIGKILL' || 끝.code !== 0, JSON.stringify(끝));
+    const 다음 = 잠금.잡기(f, { 다시: 1 });
+    assert.ok(다음, '주인이 죽으면 치울 것 없이 바로 잡힌다');
+    다음.풀기();
+  } finally {
+    await 자식끄기(쥔.child);
+  }
 });
 
 test('게시 성과 잠금: 여러 프로세스가 한꺼번에 잡으려 하면 하나만 잡힌다', async (t) => {
@@ -268,17 +275,24 @@ const 손자 = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { 
 손자.unref();
 process.stdout.write('ready ' + JSON.stringify({ 잡음: Boolean(r), 물려받음: Boolean(r && r.물려받음), 손자: 손자.pid }) + '\\n');
 process.stdin.on('data', () => process.exit(0));`, { env: 설정.env, stdio: 설정.stdio });
-  const m = await 자식.기다림(/ready (\{.*\})\n/);
-  const 받음 = JSON.parse(m[1]);
-  t.after(() => { try { process.kill(받음.손자, 'SIGKILL'); } catch { /* 이미 끝남 */ } });
-  assert.deepEqual([받음.잡음, 받음.물려받음], [true, true], '자식은 넘겨받은 잠금을 이어 쓴다');
-  부모.풀기();
-  assert.deepEqual(남이잡기(f), { 잡음: false, 물려받음: false }, '부모가 닫아도 자식이 사는 동안은 넘겨받은 손잡이가 지킨다');
-  assert.equal(잠금.잡기(f, { 다시: 1 }), null);
-  자식.child.stdin.end('끝\n');
-  assert.equal((await 자식.끝).code, 0);
-  assert.equal(살았나(받음.손자), true, '손자는 아직 살아 있다');
-  assert.deepEqual(남이잡기(f), { 잡음: true, 물려받음: false }, '자식이 끝나면 풀린다 — 손자는 잠금을 쥐지 않는다');
+  // 본문이 깨져도 자식을 끄고 부모 손잡이를 닫은 뒤에 나간다. 둘 중 하나라도 잠금 파일을 쥐고 있으면 먼저 건 폴더 지우기(tmp)가
+  // 윈도우에서 던져 뒤에 건 자식 끄기와 손자 끄기가 빠지고, stdin을 기다리는 자식이 시험 파일을 붙든다(tests/lib/자식끄기.js).
+  try {
+    const m = await 자식.기다림(/ready (\{.*\})\n/);
+    const 받음 = JSON.parse(m[1]);
+    t.after(() => { try { process.kill(받음.손자, 'SIGKILL'); } catch { /* 이미 끝남 */ } });
+    assert.deepEqual([받음.잡음, 받음.물려받음], [true, true], '자식은 넘겨받은 잠금을 이어 쓴다');
+    부모.풀기();
+    assert.deepEqual(남이잡기(f), { 잡음: false, 물려받음: false }, '부모가 닫아도 자식이 사는 동안은 넘겨받은 손잡이가 지킨다');
+    assert.equal(잠금.잡기(f, { 다시: 1 }), null);
+    자식.child.stdin.end('끝\n');
+    assert.equal((await 자식.끝).code, 0);
+    assert.equal(살았나(받음.손자), true, '손자는 아직 살아 있다');
+    assert.deepEqual(남이잡기(f), { 잡음: true, 물려받음: false }, '자식이 끝나면 풀린다 — 손자는 잠금을 쥐지 않는다');
+  } finally {
+    await 자식끄기(자식.child);
+    부모.풀기();
+  }
 });
 
 test('게시 성과 잠금 물려주기: 환경 변수만 있고 fd 3이 없거나 다른 파일이면 · 손잡이만 오고 환경 변수가 없으면 이어 쓰지 않는다(75)', (t) => {

@@ -9,6 +9,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
 const 도구 = require('../tools/오리지널5종게시.js');
+const { 자식끄기 } = require('./lib/자식끄기.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const 마케팅 = path.join('docs', '마케팅');
@@ -509,13 +510,19 @@ test('GA1: 여러 프로세스의 결과기록과 잠금해제가 OS SQLite 잠�
   const 붙잡기 = 'const t=require(process.argv[1]);t.파일잠금실행(process.argv[2],()=>{require("node:fs").writeSync(1,"held\\n");Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0)})';
   const c = spawn(process.execPath, ['-e', 붙잡기, require.resolve('../tools/오리지널5종게시.js'), file], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
   t.after(() => c.kill('SIGKILL'));
-  await new Promise((ok) => c.stdout.once('data', ok));
-  assert.throws(() => 도구.파일잠금실행(file, () => {}, { 대기ms: 80 }), (e) => e.code === 'ORIG5_LOCKED');
-  const 끝 = new Promise((ok) => c.once('exit', ok));
-  c.kill('SIGKILL');
-  await 끝;
-  assert.equal(도구.파일잠금실행(file, () => '바로 잡음', { 대기ms: 2000 }), '바로 잡음');
-  assert.deepEqual([fs.existsSync(`${path.resolve(file)}.lock`), fs.existsSync(lockDb)], [false, true]);
+  // 본문이 깨져도 자식을 끄고 끝난 것을 본 뒤에 나간다. 먼저 건 폴더 지우기(임시저장소)가 자식이 쥔 잠금 DB 때문에 윈도우에서
+  // 던지면 위의 자식 끄기가 빠지고, Atomics.wait로 멈춘 자식이 시험 파일을 붙든다(tests/lib/자식끄기.js).
+  try {
+    await new Promise((ok) => c.stdout.once('data', ok));
+    assert.throws(() => 도구.파일잠금실행(file, () => {}, { 대기ms: 80 }), (e) => e.code === 'ORIG5_LOCKED');
+    const 끝 = new Promise((ok) => c.once('exit', ok));
+    c.kill('SIGKILL');
+    await 끝;
+    assert.equal(도구.파일잠금실행(file, () => '바로 잡음', { 대기ms: 2000 }), '바로 잡음');
+    assert.deepEqual([fs.existsSync(`${path.resolve(file)}.lock`), fs.existsSync(lockDb)], [false, true]);
+  } finally {
+    await 자식끄기(c);
+  }
 });
 
 // GA3 · GA4 · A2

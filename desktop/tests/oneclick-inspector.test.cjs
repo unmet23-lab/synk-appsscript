@@ -619,18 +619,27 @@ test('refreshOffice: a real child holding the OS lock is killed on sign-out and 
   const inspector = createOneclickInspector({getAuthState: a.get, env: {PATH: path.dirname(process.execPath), ...(process.env.SystemRoot ? {SystemRoot: process.env.SystemRoot} : {})}, home: root,
     platform: process.platform, repoRoot, viewersFile});
   const done = inspector.refreshOffice({target: 'sns'});
-  const until = Date.now() + 15000;
-  while (!fs.existsSync(marker) && Date.now() < until) await new Promise(r => setTimeout(r, 50));
-  assert.ok(fs.existsSync(marker), 'the child took the lock');
-  const {OS잠금} = require(lib);
-  const busy = OS잠금(lockFile);
-  assert.equal(busy.busy, true, 'the lock is held while the child runs');
-  a.as(null);
-  inspector.accountChanged();
-  assert.deepEqual(await done, {ok: false, code: 'AUTH_CHANGED'});
-  const free = OS잠금(lockFile, {기다림ms: 2000});
-  assert.notEqual(free.busy, true, 'the kernel released the lock of the killed child');
-  free.풀기();
+  // 본문이 깨져도 검사기가 띄운 자식을 로그아웃 길로 끄고 끝난 것을 본 뒤에 나간다. 이 시험에는 자식 끄기 뒷정리가 없어서
+  // 아래 확인이 깨지면 setInterval로 사는 자식이 검사기의 시간 한도(25초)까지 잠금 파일을 쥐고 시험 파일을 붙들었다(12-17).
+  let 끝났다 = false;
+  done.then(() => { 끝났다 = true; }, () => { 끝났다 = true; });
+  try {
+    const until = Date.now() + 15000;
+    while (!fs.existsSync(marker) && Date.now() < until) await new Promise(r => setTimeout(r, 50));
+    assert.ok(fs.existsSync(marker), 'the child took the lock');
+    const {OS잠금} = require(lib);
+    const busy = OS잠금(lockFile);
+    assert.equal(busy.busy, true, 'the lock is held while the child runs');
+    a.as(null);
+    inspector.accountChanged();
+    assert.deepEqual(await done, {ok: false, code: 'AUTH_CHANGED'});
+    const free = OS잠금(lockFile, {기다림ms: 2000});
+    assert.notEqual(free.busy, true, 'the kernel released the lock of the killed child');
+    free.풀기();
+  } finally {
+    if (!끝났다) { a.as(null); inspector.accountChanged(); }
+    await done;
+  }
 });
 
 /* ── 6차 재검수 GA1: 같은 계정의 토큰 재발급(restoring)은 실행 중인 자식을 끊지 않는다 ── */
