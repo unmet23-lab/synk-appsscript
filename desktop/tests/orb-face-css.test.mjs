@@ -31,6 +31,13 @@ test('the top-left orb button draws no ring outside the orb, and the other butto
   assert.match(css, /#portal-entry \.back:focus-visible,#portal-entry \.reread:focus-visible,[^{]*\{outline:1px solid var\(--ring\);outline-offset:5px\}/);
 });
 
+// 고리를 없앤 뒤 키보드로 구 단추에 오면 아무 표시가 없었다. 이름 글자를 마우스를 올렸을 때처럼 밝힌다(PC 0.6.4 검수 GA2)
+test('keyboard focus on the top-left orb brightens the space name like a hover, without a ring', () => {
+  assert.ok(css.includes('#portal-entry .here:hover .here-name,#portal-entry .here-name:focus-visible{color:var(--paper)}'));
+  assert.ok(css.includes('#portal-entry .here:has(.here-orb:focus-visible) .here-name{color:var(--paper)}'));
+  assert.ok(css.includes('#portal-entry .here:has(.here-orb:focus-visible) .here-name svg{opacity:1}'));
+});
+
 test('the Solio room scrolls instead of overflowing, and a lone action sits under the sentence', () => {
   assert.match(css, /#portal-entry \.room\{[^}]*max-height:calc\(100% - 168px\);overflow-y:auto/);
   assert.match(css, /#portal-entry \.rows\[hidden\] \+ \.read\{justify-content:flex-start\}/);

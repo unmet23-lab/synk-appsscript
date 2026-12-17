@@ -1461,6 +1461,15 @@ if(!process.versions.electron){
           const h1=await layout();
           check('redesign on light 오늘 the head keeps the name and the three places and overlaps nothing',h1.order==='name,tabs'&&h1.inside&&h1.over.length===0&&h1.overflow===0,h1);
           await captureSizes(w,'redesign-today-light');
+          // 라이트 로비에서도 자판으로 구에 온 초점은 이름 글자를 먹색으로 밝힌다. 검정 방의 밝은 글자가 밝은 바탕에 묻히면 안 된다(PC 0.6.4 검수 GA2, 카본 A1)
+          // 숨은 시험 창이라 이 확인 동안만 초점이 있는 창처럼 흉내 낸다. 펼침이 열린 동안은 로비가 꺼지므로 닫히고 로비가 돌아온 뒤에 잰다
+          {const dbg=w.win.webContents.debugger;dbg.attach('1.3');await dbg.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
+            await w.js("document.querySelector('#portal-entry .here-orb').focus()");await wait(300);
+            await key(w,'Down');const fo=await until(w,s=>s.fan,{timeout:2000});await wait(450);await key(w,'Escape');const fc=await until(w,s=>!s.fan,{timeout:2000});await wait(2400);
+            const lit=await w.js("(()=>{const o=document.querySelector('#portal-entry .here-orb'),n=document.querySelector('#portal-entry .here-name'),st=document.querySelector('#portal-entry .orb-stage'),c=getComputedStyle(o);return {onOrb:document.activeElement===o,visible:o.matches(':focus-visible'),lobby:st.dataset.lobby||'',theme:st.dataset.lobbyTheme||'',bg:getComputedStyle(st).backgroundColor,name:getComputedStyle(n).color,outline:c.outlineStyle,shadow:c.boxShadow};})()");
+            check('redesign on the light lobby keyboard focus resting on the orb turns the space name to ink and draws no ring',fo.ok&&fc.ok&&lit.onOrb&&lit.visible&&lit.lobby==='oneclick'&&lit.theme==='light'&&lit.name==='rgb(17, 17, 19)'&&lit.outline==='none'&&lit.shadow==='none',lit);
+            await capture(w,'redesign-orb-focus-light');
+            await dbg.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:false});dbg.detach();}
           // 3. Ctrl+K 찾기로 다크에 돌아온다: 오늘의 점검 단추에 초점을 둔 채 「다크」를 찾아 Enter. 바뀐 값이 저장된다
           await w.js(`document.querySelector(${JSON.stringify(TDGO)}).focus()`);
           await ctrlK();await poll(pal,v=>v.open&&v.active);w.win.webContents.insertText('다크');await poll(pal,v=>v.options>0&&!v.empty);
@@ -1592,6 +1601,15 @@ if(!process.versions.electron){
           const onOrb=await w.js("document.activeElement===document.querySelector('#portal-entry .here-orb')");
           check('17 Esc from inside the fan closes it and returns focus to the orb',k2.ok&&onOrb,{state:k2.state,onOrb});
           await wait(700);check('17 the fan stays closed after Esc while focus rests on the orb',!(await state(w)).fan);
+          // 자판으로 구에 온 초점은 고리 없이 이름 글자를 밝혀 보인다. 이름 글자는 평소 흐린 색이라 알파가 빠지면 밝아진 것이다(PC 0.6.4 검수 GA2)
+          // 숨은 시험 창은 페이지에 초점이 없어 :focus-visible이 서지 않는다. 이 확인 동안만 초점이 있는 창처럼 흉내 내고, 사람처럼 아래 화살표로 펼쳤다가 Esc로 닫아 초점을 구로 돌려받는다
+          const dbg=w.win.webContents.debugger;dbg.attach('1.3');await dbg.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
+          // 펼침이 닫힌 뒤 큰 구가 작은 구로 돌아오는 움직임이 끝나기를 기다려 캡처에 겹친 그림이 남지 않게 한다
+          await key(w,'Down');await until(w,s=>s.fan,{timeout:2000});await wait(450);await key(w,'Escape');await until(w,s=>!s.fan,{timeout:2000});await wait(2400);
+          const lit=await w.js("(()=>{const o=document.querySelector('#portal-entry .here-orb'),n=document.querySelector('#portal-entry .here-name'),st=document.querySelector('#portal-entry .orb-stage'),c=getComputedStyle(o);return {onOrb:document.activeElement===o,visible:o.matches(':focus-visible'),lobby:st.dataset.lobby||'',theme:st.dataset.lobbyTheme||'',name:getComputedStyle(n).color,chevron:getComputedStyle(n.querySelector('svg')).opacity,outline:c.outlineStyle,shadow:c.boxShadow};})()");
+          check('17 keyboard focus resting on the orb brightens the space name and draws no ring around the orb',lit.onOrb&&lit.visible&&/^rgb\(/.test(lit.name)&&lit.chevron==='1'&&lit.outline==='none'&&lit.shadow==='none',lit);
+          await capture(w,'orb-keyboard-focus');
+          await dbg.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:false});dbg.detach();
           await key(w,'Return');const k3=await until(w,s=>s.fan,{timeout:2000});await wait(450);
           await key(w,'Return');const k4=await until(w,s=>!s.fan,{timeout:2000});
           check('17 Enter on the orb opens the fan and Enter again closes it',k3.ok&&k4.ok,{open:k3.state,close:k4.state});

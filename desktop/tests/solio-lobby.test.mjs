@@ -49,6 +49,9 @@ test('ink reads on the yellow, the dim ink reads on the glass card and the yello
   assert.ok(css.includes('#portal-entry .orb-stage[data-lobby] .here-orb:focus,#portal-entry .orb-stage[data-lobby] .here-orb:focus-visible{outline:none}'));
   assert.ok(css.includes('#portal-entry .orb-stage[data-lobby] .here-name:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}'));
   assert.doesNotMatch(css, /\.here-orb:focus(?:-visible)?[^{}]*\{[^}]*outline:(?!none)/);
+  // 키보드로 구 단추에 오면 이름 글자가 먹색으로 밝아진다. 오늘 목록과 라이트의 원클릭 로비 모두다(PC 0.6.4 검수 GA2, 카본 A1)
+  assert.ok(css.includes('#portal-entry .orb-stage[data-lobby] .here:has(.here-orb:focus-visible) .here-name{color:var(--lobby-ink)}'));
+  assert.ok(!css.includes('[data-lobby="todo"] .here:has(.here-orb:focus-visible)'), 'the focus colour is not limited to the today list');
 });
 
 test('the space fan turns the lobby off, so its light-on-dark list never sits on the yellow', () => {

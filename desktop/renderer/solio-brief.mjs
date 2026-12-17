@@ -554,7 +554,10 @@ function boardRow(a, g, prices, now) {
 }
 /* 읽지 못한 계정(본체 state 'error', 12-16 Anthropic 사용량 조회 429)도 마지막으로 읽은 주간 값이 아직 유효하면 흐린 막대와 「주간 n%」로 둔다.
    그 계정에 일을 맡겨도 되는지 볼 수 있게 하되, 다른 계정 로그인 중인 줄(awayRow)처럼 흐린 'away' 모양으로 그려 쓸 수 있는 계정으로 읽히지 않게 한다.
-   계정은 여전히 「못 읽음」으로 센다(unread). 실제로 읽은 주간 값이 없거나 주간 초기화 때가 지났거나 일주일보다 멀면 null을 돌려 「읽지 못했습니다」로 둔다 */
+   계정은 여전히 「못 읽음」으로 센다(unread). 실제로 읽은 주간 값이 없거나 읽은 때가 지금보다 뒤이거나 주간 초기화 때가 지났거나 일주일보다 멀면 null을 돌려 「읽지 못했습니다」로 둔다 */
+/* 읽은 때가 지금보다 뒤인 값은 읽지 않은 것으로 본다. PC 시계를 뒤로 돌리면 「내일」 읽은 값이 마지막 값처럼 보였다(PC 0.6.4 검수 GA3).
+   본체가 읽은 때를 적은 뒤에 화면이 그리므로 보통은 지금보다 앞서고, 1분은 여유로 둔다 */
+const readAhead = (at, now) => at > now + 60e3;
 function staleRow(a, base, now) {
   // 원본 live.weekly만 쓴다. lastGauge는 다 쓴 때(usedUpAt)나 앞 초기화 일정으로 보충될 수 있어, 읽지 않은 「주간 100%」나 어림 초기화 때가 섞인다(12-16 GPT 6.3 검수 P1-2)
   // 그 값을 읽은 계정(live.email)이 지금 줄의 계정과 같을 때만 쓴다. 메일 없이 읽혔거나 옛 판에서 저장된 값, 다른 계정의 값은
@@ -562,7 +565,7 @@ function staleRow(a, base, now) {
   const by = a.row.live?.email, mail = a.row.email;
   if (typeof by !== 'string' || !by || typeof mail !== 'string' || by.toLowerCase() !== mail.toLowerCase()) return null;
   const at = num(a.row.live?.readAt), week = a.row.live?.weekly, p = week?.usedPercent, end = week?.resetsAt;
-  if (!at || typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 100) return null;
+  if (!at || readAhead(at, now) || typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 100) return null;
   if (typeof end !== 'number' || !Number.isFinite(end) || end <= now || end - now > 7 * DAY_MS) return null;
   const used = usedShown(p);
   const when = daysBetween(at, now) === 0 ? '오늘 ' + pad(new Date(at).getHours()) + ':' + pad(new Date(at).getMinutes()) : monthDay(at);
@@ -570,9 +573,9 @@ function staleRow(a, base, now) {
 }
 /* 지금 이 PC의 Antigravity에 다른 계정이 로그인되어 있는 Gemini 계정(본체 state 'elsewhere'). Antigravity는 한 번에 한 계정만 로그인된다.
    마지막으로 읽은 주간 남은 양을 흐린 막대와 흐린 %로 두고 읽은 날을 쓴다. 금색으로 쓰지 않고 쓸 수 있는 계정으로 세지 않는다 */
-function awayRow(a) {
+function awayRow(a, now) {
   const base = { id: a.row.id, name: a.name || '이름 없는 계정' }, at = num(a.row.live?.readAt), week = a.g?.weekly;
-  if (!at || !week) return { ...base, away: true, tone: 'idle', bar: null, pct: '', note: '다른 계정 로그인 중 · 아직 읽지 않음' };
+  if (!at || readAhead(at, now) || !week) return { ...base, away: true, tone: 'idle', bar: null, pct: '', note: '다른 계정 로그인 중 · 아직 읽지 않음' };
   if (week.guess) return { ...base, away: true, tone: 'idle', bar: null, pct: '', note: '다른 계정 로그인 중 · 그 뒤 주간 초기화됨' };
   return { ...base, away: true, tone: 'away', bar: 100 - week.left, pct: (100 - week.left) + '%', note: '다른 계정 로그인 중 · ' + monthDay(at) + ' 값' };
 }
@@ -656,7 +659,7 @@ export function briefBoard(snapshot, groups, now, focus = null) {
     // 쓸 수 있는 계정(f.open과 같은 묶음): 남은 양이 큰 것부터, 같으면 확인한 값을 먼저
     const open = [...g.usable, ...g.projected].filter(mine).map(a => ({ a, v: barOf(a, prices) })).sort((x, y) => y.v - x.v || Boolean(x.a.projected) - Boolean(y.a.projected)).map(x => x.a);
     const fix = [...g.login, ...g.error, ...g.pending].filter(mine), out = g.out.filter(mine);
-    const row = a => (a.away ? awayRow(a) : boardRow(a, g, prices, now));
+    const row = a => (a.away ? awayRow(a, now) : boardRow(a, g, prices, now));
     let rows, folded, foldLabel = '';
     if (open.length) {
       rows = [...open, ...fix, ...away]; folded = out;

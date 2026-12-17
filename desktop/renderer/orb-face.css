@@ -118,6 +118,9 @@ html[data-motion="reduced"] #portal-entry .orb-stage[data-shutter="open"] [data-
 #portal-entry .here-name svg{width:8px;height:5px;flex:none;opacity:.7}
 #portal-entry .here:hover .here-name,#portal-entry .here-name:focus-visible{color:var(--paper)}
 #portal-entry .here-name:focus-visible{outline:1px solid var(--ring);outline-offset:2px}
+/* 구 단추에 키보드 초점이 오면 이름 글자를 구에 마우스를 올렸을 때처럼 밝힌다. 구 둘레에는 고리를 그리지 않는다(유호님 12-14, PC 0.6.4 검수 GA2) */
+#portal-entry .here:has(.here-orb:focus-visible) .here-name{color:var(--paper)}
+#portal-entry .here:has(.here-orb:focus-visible) .here-name svg{opacity:1}
 /* 머리의 「일감 · 사무실」 젤리 홈(솔리오_첫화면_20261201). 사무실을 볼 계정에만 선다. 검정 방 위의 겉이고, 노란 첫 화면의 겉은 solio-lobby.css에 있다.
    회색 홈 하나 안에 고른 칸만 말랑한 흰 알약이 떠 있다(유호님 11-27 젤리 알약). 알약의 자리는 보기가 고른 칸에 맞춰 옮긴다 */
 #portal-entry .seg{position:relative;isolation:isolate;display:inline-flex;gap:2px;margin-left:16px;padding:4px;border-radius:999px;background:rgba(255,255,255,.1);box-shadow:inset 0 1px 2px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.06);transition:opacity .25s ease}

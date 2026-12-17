@@ -1219,6 +1219,10 @@ test('board: a Gemini account read before another signed in keeps its last weekl
   const past = gemRow('gmc@example.com', 20, { state: 'elsewhere', live: { readAt: NOW - 6 * D, weekly: { usedPercent: 20, resetsAt: NOW - D } } });
   const s2 = snap([a, past], {}, { prices: GEM_PRICES });
   assert.deepEqual(briefBoard(s2, briefGroups(s2, NOW), NOW).cols[0].rows[1], { id: past.id, name: 'gmc', away: true, tone: 'idle', bar: null, pct: '', note: '다른 계정 로그인 중 · 그 뒤 주간 초기화됨' });
+  // 읽은 때가 지금보다 뒤인 값(PC 시계를 뒤로 돌린 경우)은 아직 읽지 않은 것으로 둔다(PC 0.6.4 검수 GA3)
+  const ahead = gemRow('gmd@example.com', 20, { state: 'elsewhere', live: { readAt: NOW + D, weekly: { usedPercent: 20, resetsAt: NOW + 3 * D } } });
+  const s3 = snap([a, ahead], {}, { prices: GEM_PRICES });
+  assert.deepEqual(briefBoard(s3, briefGroups(s3, NOW), NOW).cols[0].rows[1], { id: ahead.id, name: 'gmd', away: true, tone: 'idle', bar: null, pct: '', note: '다른 계정 로그인 중 · 아직 읽지 않음' });
   // 판정과 맨 위도 Gemini 줄을 읽는다(11-21 앞의 동작으로 돌아옴)
   assert.deepEqual(briefGroups(s, NOW).map(x => x.service), ['gemini']);
 });
@@ -1361,6 +1365,8 @@ test('board: an unread account shows only a weekly value that was actually read,
   assert.deepEqual(one({ weekly: { usedPercent: 40, resetsAt: NOW + 8 * D } }), unread);
   assert.deepEqual(one({ weekly: { usedPercent: 140, resetsAt: NOW + 3 * D } }), unread);
   assert.deepEqual(one({ weekly: { usedPercent: '40', resetsAt: NOW + 3 * D } }), unread);
+  // 읽은 때가 지금보다 뒤인 값(PC 시계를 뒤로 돌린 경우)은 마지막 값으로 쓰지 않는다(PC 0.6.4 검수 GA3)
+  assert.deepEqual(one({ readAt: NOW + D, weekly: { usedPercent: 40, resetsAt: NOW + 2 * D } }), unread);
   // 실제로 읽은 값은 그대로(보충할 다 쓴 때가 있어도 읽은 58%를 쓴다)
   assert.deepEqual(one({ weekly: { usedPercent: 58, resetsAt: NOW + 3 * D } }), ['away', 58, '주간 58%', '읽지 못함 · 오늘 00:30 값', true]);
   // 읽은 때가 없으면 쓰지 않는다

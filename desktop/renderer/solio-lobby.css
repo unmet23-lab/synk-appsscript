@@ -119,6 +119,9 @@
 #portal-entry .orb-stage[data-lobby="todo"] .here-name:hover,#portal-entry .orb-stage[data-lobby="todo"] .here-name:focus-visible{color:var(--lobby-ink)}
 #portal-entry .orb-stage[data-lobby] .here-orb:focus,#portal-entry .orb-stage[data-lobby] .here-orb:focus-visible{outline:none}
 #portal-entry .orb-stage[data-lobby] .here-name:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}
+/* 로비에서도 구 단추에 키보드 초점이 오면 이름 글자를 먹색으로 밝힌다. 오늘 목록(todo)과 라이트의 원클릭 · 내 가게 · 더 보기(oneclick)가 모두 로비 바탕이라
+   [data-lobby] 전체에 건다. 검정 방의 밝은 글자(orb-face.css)가 밝은 바탕에 묻히지 않는다. 고리는 그리지 않는다(PC 0.6.4 검수 GA2, 카본 A1) */
+#portal-entry .orb-stage[data-lobby] .here:has(.here-orb:focus-visible) .here-name{color:var(--lobby-ink)}
 /* 노란 바탕 위의 창 단추(최소화 · 최대화 · 닫기)는 먹색이다. 흰 단추는 노랑 위 1.3:1이었다(Fable F2) */
 #portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button{color:var(--lobby-win)}
 #portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button:hover:not(:disabled),#portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button:focus-visible{background:rgba(var(--lobby-ink-rgb),.1);color:var(--lobby-ink)}
