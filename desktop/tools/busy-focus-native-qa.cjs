@@ -3,14 +3,15 @@
 // 저장, 조사 시작, 맡기기처럼 누르면 일하는 동안 잠기는 단추는, 잠긴 동안 초점을 화면 안(제목, 대화 칸이면 그 칸의 제목)에 맡기되
 // 보던 자리를 굴리지 않고, 일이 끝나면 누른 단추로 돌아와야 한다(renderer/office-feature-kit.mjs, renderer/office-oss-view.mjs).
 // source-open-native-qa.cjs와 같은 창 설정(sandbox, 실제 preload.cjs, synk-desktop 주소와 CSP)과 앱과 같은 스타일시트로 방 다섯 칸을 띄우고,
-// 손님이 휠로 굴리듯 그 기능 칸만 굴려 단추를 칸 가운데쯤에 둔 채 초점과 Enter로 누른다. scrollIntoView는 overflow hidden인 방 칸까지 굴려
-// 손님이 만들 수 없는 숨은 스크롤을 남기므로 쓰지 않고, 방 칸의 스크롤은 내내 0이어야 한다(굴림을 막지 않은 초점을 주면 거기가 움직인다).
+// 손님이 휠로 굴리듯 그 기능 칸만 굴려 단추를 칸 가운데쯤에 둔 채 초점과 Enter로 누른다. 방 칸의 스크롤은 내내 0이어야 한다.
+// 방 칸은 스크롤하지 않는 칸이다. 기능 칸 끝의 화면 읽기용 숨은 줄(.sr)처럼 절대 위치인 것이 방의 넘침을 늘려도, 코드가 칸 끝의 단추를
+// scrollIntoView로 불러올 때 방 칸이나 문서가 굴러가면 머리 줄이 위로 사라지고 손님은 되돌릴 수 없다. 칸마다 그렇게 불러와 방이 0인지 본다(12-17).
 // 다리는 main.cjs의 synk:office-feature-action처럼 기능의 act로 가되,
 // 잴 일의 답은 붙잡아 두었다가 놓는다. 붙잡은 동안(일하는 중)과 놓은 뒤(일이 끝난 뒤)에 누른 단추의 화면 위치, 칸의 스크롤 자리, 초점 자리를 잰다.
 // 창 크기 둘(1440×900과 앱의 가장 작은 창 960×680)에서 새 기록으로 한 번씩 잰다. 칸이 넘치지 않아 아래로 굴릴 수 없는 크기도 있으니,
 // 단추마다 적어도 한 크기에서는 굴려 둔 채 재야 통과다. 맡겨서 대화 칸이 닫히는 길은 초점이 갈 고른 줄을 보던 자리 위로 숨긴 채 맡겨,
 // 닫힐 때 칸이 그 줄로 굴러가지 않는지 본다. 이것도 적어도 한 크기에서는 숨긴 채 재야 통과다.
-// --captures=<폴더>를 주면 크기마다 일이 끝난 그 자리 그대로 <폴더>/후/1440|960/<화면>.png로 찍는다(검수 묶음 --캡처에 그대로 준다). 단추를 다시 데려오지 않으니 고치기 전 화면이 튄 모습이 남는다.
+// --captures=<폴더>를 주면 크기마다 일이 끝난 그 자리 그대로(맡기기 칸은 막 연 모습도, 방 칸 굴림은 홈페이지 칸 끝 단추를 불러온 모습으로) <폴더>/후/1440|960/<화면>.png로 찍는다(검수 묶음 --캡처에 그대로 준다). 단추를 다시 데려오지 않으니 고치기 전 화면이 튄 모습이 남는다.
 // --app-root=<폴더>를 주면 화면(renderer)을 그 폴더에서 싣는다. 고치기 전 판(git archive로 푼 desktop 폴더)과 견줄 때 쓴다.
 // 결과는 「BUSY_FOCUS_QA <json>」 한 줄로 내고 통과 0, 실패 1로 끝난다.
 // 잴 때마다 단추와 그 위 칸들의 화면 높이(chain)를 함께 적어, 단추가 움직였으면 어느 층에서 밀렸는지 바로 보이게 한다.
@@ -254,13 +255,13 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
     const near = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 2;
     /* 판정: 일하는 동안 초점은 칸 안의 맡길 자리(parkAt)에 있고, 일이 끝나면 초점이 그 단추다. 단추는 누를 때의 화면 높이에서 2px 안이다
        (위에 줄이 늘면 칸을 그만큼 굴려 단추를 제자리에 두므로 스크롤 자리는 달라질 수 있다). 일하는 동안 단추가 화면에서 빠지면(지금 조사)
-       스크롤 자리가 내용이 줄어 저절로 당겨진 만큼보다 더 올라가지 않았는지로 본다. 대화 칸 안의 단추는 칸이 가운데 맞춤이라 실패 글 한 줄로
-       칸이 커지면 그 반만큼 움직이므로, 칸 아래 끝에서의 거리가 2px 안이고 뒤 칸의 스크롤 자리가 그대로인지로 본다.
-       방 칸(overflow hidden)은 누를 때부터 끝날 때까지 0이다(outerStill). 굴림을 막지 않은 초점이 있으면 여기가 움직인다.
+       스크롤 자리가 내용이 줄어 저절로 당겨진 만큼보다 더 올라가지 않았는지로 본다. 대화 칸 안의 단추도 화면 높이가 2px 안이어야 하고
+       뒤 칸의 스크롤 자리도 그대로여야 한다. 칸이 가운데 맞춤이라 실패 글 한 줄이 새로 생기면 칸이 커지며 단추가 그 반(15px)만큼 내려갔다.
+       칸 안의 결과 글 자리는 비어 있어도 한 줄을 지킨다(12-17). 칸 아래 끝에서의 거리(fromBottom)는 까닭을 좇는 잼으로만 남긴다.
+       방 칸은 누를 때부터 끝날 때까지 0이다(outerStill).
        scrolledFirst(누르기 전에 칸이 아래로 굴러 있었는가)는 크기마다 적고, 두 크기를 모아 단추마다 한 번 이상이어야 한다 */
     const judge = (r, parkAt) => {
-      const pre = r.pressed || {};
-      const still = x => (x.fromBottom != null ? near(x.fromBottom, pre.fromBottom) && near(x.scroll, r.at.scroll) : near(x.top, r.at.top));
+      const still = x => near(x.top, r.at.top) && (x.fromBottom == null || near(x.scroll, r.at.scroll));
       return {
         scrolledFirst: Number(r.at?.scroll) > 0,
         duringPark: !!r.during && r.during.inside === true && parkAt.includes(r.during.at),
@@ -297,6 +298,8 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
     await show('qa-oss');
     const o1 = await press('#qa-oss [data-oss-act="oss-plan-open"]', 'qa-oss');
     const dialogOpen = o1.under === true && await until(() => js(`!!document.querySelector('#qa-oss .oss-dlg')`), 4000);
+    // 막 연 칸(결과 글 없음)도 찍는다. 비어 있어도 한 줄을 지킨 결과 글 자리가 어떻게 보이는지 견준다(12-17)
+    await shot('oss-plan-dialog-open');
     cases.ossPlanSendFail = dialogOpen ? await busy({feature: 'oss', action: 'plan', selector: '#qa-oss [data-oss-act="oss-plan-send"]', hostId: 'qa-oss', fail: true}) : {dialogOpen, o1};
     await shot('oss-plan-dialog');
     // 맡겨서 칸이 닫히는 길: 그 카드의 맡기기 단추가 사라지므로 초점은 고른 줄로 간다. 손님이 칸 뒤의 기능 칸을 굴려 둔 것처럼
@@ -316,6 +319,24 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
     cases.homepageSourceAdd = await busy({feature: 'homepage', action: 'source-add', selector: '#qa-hp [data-fx-act="hp-source-add"]', hostId: 'qa-hp'});
     await shot('homepage-source-add');
 
+    // ⑥ 방 칸은 굴러가지 않는다: 칸마다 끝까지 내린 뒤 맨 끝 단추를 scrollIntoView(start, center, end)로 불러온다. 방들이 그렇게 부르는
+    //    길이 있다(자동 답장, 메일 비서, 아이디어 등). 방 칸과 문서의 스크롤이 0이어야 하고, 잰 뒤에는 0으로 되돌려 다음 칸에 남기지 않는다
+    const roomRoll = {};
+    for (const [id] of HOSTS) {
+      await show(id);
+      roomRoll[id] = await js(`(()=>{const stage=document.getElementById('qa-stage'),host=document.getElementById(${JSON.stringify(id)}),page=document.scrollingElement;
+        const out={over:Math.round(stage.scrollHeight-stage.clientHeight)};host.scrollTop=host.scrollHeight;
+        const all=[...host.querySelectorAll('button:not([disabled])')].filter(b=>b.getClientRects().length),last=all[all.length-1];out.button=!!last;
+        if(last)for(const block of ['start','center','end']){last.scrollIntoView({block});out[block]={room:Math.round(stage.scrollTop),page:Math.round(page.scrollTop)};stage.scrollTop=0;page.scrollTop=0;}
+        host.scrollTop=0;return out;})()`);
+    }
+    const roomStill = Object.values(roomRoll).every(r => r.button && ['start', 'center', 'end'].every(b => r[b].room === 0 && r[b].page === 0));
+    // 그 모습도 찍는다. 넘침이 가장 큰 홈페이지 칸에서 맨 끝 단추를 start로 불러온 그대로 찍고 되돌린다(고치기 전에는 머리 줄이 위로 사라진다)
+    await show('qa-hp');
+    await js(`(()=>{const host=document.getElementById('qa-hp');host.scrollTop=host.scrollHeight;const all=[...host.querySelectorAll('button:not([disabled])')].filter(b=>b.getClientRects().length);all[all.length-1]?.scrollIntoView({block:'start'});return true;})()`);
+    await shot('homepage-room-roll');
+    await js(`(()=>{document.getElementById('qa-stage').scrollTop=0;document.scrollingElement.scrollTop=0;document.getElementById('qa-hp').scrollTop=0;return true;})()`);
+
     const verdicts = {
       competitorsSchedule: judge(cases.competitorsSchedule, ['제목']),
       marketRun: judge(cases.marketRun, ['제목']),
@@ -325,8 +346,9 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
     for (const [name, v] of Object.entries(verdicts)) check(`「${name}」 일하는 동안 초점은 칸 안에 맡기고 보던 자리는 2px 안, 일이 끝나면 초점이 누른 단추로 돌아오고 위치도 2px 안`, passed(v), {verdict: v, ...cases[name]});
     check('맡기기 칸이 맡겨서 닫히면 초점은 칸 밖으로 빠지지 않고 카드 쪽(고른 줄이나 카드의 맡기기 단추)으로 돌아오며, 고른 줄이 보던 자리 밖이어도 칸을 굴리지 않는다',
       closed && afterClose.inside === true && ['oss-pick', 'oss-plan-open'].includes(afterClose.at) && near(afterClose.scroll, o2.scroll) && o2.outer === 0 && afterClose.outer === 0, cases.ossPlanSendOk);
+    check('방 칸은 기능 칸 끝의 단추를 scrollIntoView로 불러와도 굴러가지 않는다(화면 읽기용 숨은 줄이 방의 넘침을 늘려도 머리 줄이 위로 사라지지 않는다)', roomStill, roomRoll);
     check('이 시험에서 바깥 주소는 하나도 열리지 않았다', toBrowser.length === 0 && asked.length === 0, {toBrowser, asked});
-    if (captures) check('일이 끝난 뒤의 모양을 이 크기로 다섯 장 찍었다(빈 그림 없음)', shots.length === 5 && shots.every(s => !s.empty && s.size.width > 0), shots);
+    if (captures) check('일이 끝난 뒤의 모양 다섯 장, 막 연 맡기기 칸, 끝 단추를 불러온 홈페이지 칸을 이 크기로 찍었다(빈 그림 없음)', shots.length === 7 && shots.every(s => !s.empty && s.size.width > 0), shots);
     check('이 흐름에 화면 오류가 없다', errors.length === 0, errors);
     win.destroy();
     return {cases, verdicts, sent: sent.map(s => `${s.feature}:${s.action}=${s.reply ?? '?'}`), shots, appRoot: appRoot === root ? 'working' : appRoot};

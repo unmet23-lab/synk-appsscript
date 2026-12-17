@@ -707,3 +707,41 @@ test('계획서 글로 되돌리기(Fable F4, 카본 A1): 실제 창처럼 CSS.e
   assert.equal(name(document.activeElement), 'about-work', '초점은 맨 위 문장이 아니라 되돌린 칸이다');
   assert.deepEqual(rolled, [], '굴리지 않는다');
 });
+
+test('맡기기 칸의 결과 글 자리(12-17): 글이 없어도 한 줄 자리를 지켜, 실패 글이 생겨도 가운데 맞춘 칸이 커지지 않아 「맡기기」가 움직이지 않는다', async t => {
+  const hadCss = Object.hasOwn(globalThis, 'CSS'), oldCss = globalThis.CSS;
+  globalThis.CSS = { escape: v => String(v).replace(/["\\]/g, '\\$&') };
+  t.after(() => { if (hadCss) globalThis.CSS = oldCss; else delete globalThis.CSS; });
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { createOssView } = await import('../renderer/office-oss-view.mjs');
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  const waits = [];
+  let view = null, room = null;
+  const api = { featureSnapshot: async () => JSON.parse(JSON.stringify(snapWith())),
+    featureAction: (f, d, action) => (action === 'plan' ? new Promise(r => waits.push(r)) : Promise.resolve({ ok: true })) };
+  room = createOssRoom({ api, changed: () => view?.render(room.scene(null, { deptName: '개발부' })), setTimer: () => 0, clearTimer: () => {} });
+  view = createOssView(host, p => room.handle(p), document);
+  room.open('dev01'); await tick(); await tick();
+  const q = s => host.querySelector(s), spot = () => q('.oss-dlg [data-oss-live]');
+  const outside = () => [...host.querySelectorAll('[data-oss-live]')].filter(p => !p.closest('.oss-dlg'));
+  q('[data-oss-act="oss-plan-open"][data-oss-arg="gh:a/one"]').click(); await tick();
+  assert.ok(spot(), '칸 안에 결과 글 자리가 있다');
+  assert.equal(spot().hidden, false, '글이 없어도 자리를 지킨다. 숨겨 두면 글이 생길 때 칸이 커져 단추가 내려간다');
+  assert.equal(spot().textContent, '');
+  assert.equal(spot().hasAttribute('data-oss-keep'), true, '한 줄 높이를 지키는 자리라고 CSS에 알린다');
+  assert.ok(outside().every(p => p.hidden), '칸 밖의 결과 글 자리는 글이 없으면 그대로 숨는다');
+  q('[data-oss-act="oss-plan-send"]').click(); await tick();
+  assert.equal(waits.length, 1, '계획을 맡기라고 보냈다');
+  waits.shift()({ ok: false }); await tick(); await tick();
+  assert.ok(q('.oss-dlg'), '실패하면 칸이 그대로다');
+  assert.equal(spot().textContent, '하지 못했습니다. 잠시 뒤 다시 해 주세요.', '실패 글은 지켜 둔 그 자리에 선다');
+  assert.equal(spot().hidden, false);
+  assert.ok(outside().every(p => p.hidden && !p.textContent), '글은 칸 안 한 자리에만 선다');
+  q('[data-oss-act="oss-plan-send"]').click(); await tick();
+  assert.equal(spot().textContent, '', '다시 맡기는 동안 앞의 실패 글을 지운다');
+  assert.equal(spot().hidden, false, '글을 지워도 자리는 그대로다');
+  waits.shift()({ ok: true }); await tick(); await tick();
+  assert.equal(q('.oss-dlg'), null, '맡기면 칸이 닫힌다');
+  assert.equal(outside().filter(p => !p.hidden).length, 1, '맡겼다는 글은 화면의 자리에 선다');
+});

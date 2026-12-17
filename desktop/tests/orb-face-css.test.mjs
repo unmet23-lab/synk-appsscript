@@ -353,3 +353,17 @@ test('SOLIO space fan: a 1px left guide on the rooms, a short perspective slide 
   assert.ok(css.includes('#portal-entry .fan-go,#portal-entry .fan-foot,#portal-entry .room{transition-duration:.01s !important;transition-delay:0s !important}'));
   assert.ok(css.includes('html[data-motion="reduced"] #portal-entry .fan-go,html[data-motion="reduced"] #portal-entry .fan-foot,html[data-motion="reduced"] #portal-entry .room{transition-duration:.01s !important;transition-delay:0s !important}'));
 });
+
+// 기능 칸 끝의 화면 읽기용 숨은 줄(.sr)은 절대 위치라, 칸이 아니라 사무실 방의 넘침을 늘린다. 방이 overflow hidden이면 코드의 scrollIntoView가
+// 그 넘침만큼 방 칸을 굴려 머리 줄이 위로 사라지고, 손님은 휠로 되돌릴 수 없다. 방은 스크롤하지 않는 칸이니 clip으로 자른다(12-17)
+test('the office room clips its overflow, so code bringing a button into view can never scroll the room itself', () => {
+  assert.match(css, /#portal-entry \.room-office\{container:ofc \/ size;overflow:clip;padding-bottom:0\}/);
+  assert.doesNotMatch(css, /#portal-entry \.room-office\{[^}]*overflow:hidden/);
+});
+
+// 오픈소스 맡기기 칸은 가운데 맞춤이라, 실패 글 한 줄이 새로 생기면 칸이 커지며 「맡기기」가 그 반인 15px 내려갔다.
+// 칸 안의 결과 글 자리는 비어 있어도 한 줄을 지킨다(12-17)
+test('the open source plan dialog keeps one line for its result text, so its buttons stay put when a failure appears', () => {
+  assert.ok(css.includes('#portal-entry .oss-dlg .oss-tell[data-oss-keep]{min-height:1.5em}'));
+  assert.match(css, /#portal-entry \.oss-tell\{margin:10px 0 0;font:400 13\.5px\/1\.5 /, 'one line is 1.5em of the result text');
+});

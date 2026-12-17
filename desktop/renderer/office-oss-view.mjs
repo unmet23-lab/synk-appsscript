@@ -32,8 +32,12 @@ export function createOssView(host, send, doc = host.ownerDocument) {
   // 화면 몸통은 tabindex -1이다. 글이나 빈 자리를 눌러도 초점이 화면 안에 남아 J K P X가 듣는다(Fable F6)
   const body = el('div', 'oss'), liveEl = el('p', 'oss-live sr');
   body.tabIndex = -1;
-  /* 안내와 거절 말을 보이는 자리. 읽어 주기는 liveEl이 하고 이 자리는 눈으로만 본다(Fable F1) */
-  const liveSpot = (near = false) => { const p = el('p', 'oss-tell'); p.dataset.ossLive = near ? 'near' : ''; p.setAttribute('aria-hidden', 'true'); p.hidden = true; return p; };
+  /* 안내와 거절 말을 보이는 자리. 읽어 주기는 liveEl이 하고 이 자리는 눈으로만 본다(Fable F1).
+     keep인 자리(맡기기 칸)는 글이 없어도 숨기지 않고 한 줄 높이를 지킨다(CSS의 [data-oss-keep]). 가운데 맞춘 칸이 글 한 줄로 커지면 단추가 내려간다(12-17) */
+  const liveSpot = (near = false, keep = false) => {
+    const p = el('p', 'oss-tell'); p.dataset.ossLive = near ? 'near' : ''; if (keep) p.dataset.ossKeep = '';
+    p.setAttribute('aria-hidden', 'true'); p.hidden = !keep; return p;
+  };
   liveEl.setAttribute('role', 'status'); liveEl.setAttribute('aria-live', 'polite');
   // held: 누른 단추가 일하는 동안 잠기거나(disabled) 화면에서 빠져 초점을 받지 못해 다른 자리에 초점을 맡겨 둔 동안의
   // { key: 그 단추의 열쇠, inTop: 그 단추가 위 줄에 있었는지, at: 맡긴 자리, top: 누를 때의 화면 높이 }
@@ -274,7 +278,7 @@ export function createOssView(host, send, doc = host.ownerDocument) {
     const row = el('div', 'oss-row end');
     row.append(btn('그만두기', 'oss-plan-close', '', 'oss-ghost'), btn('맡기기', 'oss-plan-send', '', 'oss-pill', !!sc.busy));
     d.append(h, el('p', 'oss-sub', `${deptOf(sc)} 직원이 README와 공식 문서를 읽고 계획만 적습니다. 설치하거나 파일을 바꾸지 않습니다.`), lab, t,
-      el('p', 'oss-warn', `직원은 ${sc.deptName ? '내 ' + sc.deptName : '이 부서'} 폴더에서 일합니다. 설치나 명령은 승인 물음이 뜨면 거절해 주세요.`), liveSpot(), row);
+      el('p', 'oss-warn', `직원은 ${sc.deptName ? '내 ' + sc.deptName : '이 부서'} 폴더에서 일합니다. 설치나 명령은 승인 물음이 뜨면 거절해 주세요.`), liveSpot(false, true), row);
     back.append(d);
     return back;
   }
@@ -362,7 +366,7 @@ export function createOssView(host, send, doc = host.ownerDocument) {
   function showLive(text) {
     const spots = [...host.querySelectorAll('[data-oss-live]')];
     const at = spots.find(p => p.dataset.ossLive === 'near') || spots[spots.length - 1];
-    spots.forEach(p => { const t = p === at ? text || '' : ''; if (p.textContent !== t) p.textContent = t; p.hidden = !t; });
+    spots.forEach(p => { const t = p === at ? text || '' : ''; if (p.textContent !== t) p.textContent = t; p.hidden = !t && !p.hasAttribute('data-oss-keep'); });
   }
   const keyOf = n => {
     if (n.dataset?.ossHead != null) return '[data-oss-head]';
