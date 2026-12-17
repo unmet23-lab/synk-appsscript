@@ -17,6 +17,10 @@ export type LocPack = {
   // 반말 두 칸(8.2~9.4초 · 10.6~13.9초) 빨간 「0 ✗」 알약 아래에 왜 틀렸는지 한 줄(선택 — 12-14 원본 고칠 것 「반말 칸에서 0 ✗인 까닭이 글로 안 보임」).
   // levelMax처럼 칸표 밖에서 따로 읽는다 — 비우거나 없으면 옛 화면과 같다(지도 「level.why1 · level.why2」는 선택 칸).
   zeroWhy?: string;
+  // 끝 두 박을 순하게(선택 — 12-18 원본 고칠 것 「케이크 뛰어들기가 음식을 망가뜨리는 장면으로 읽힘」, MM · NP · UZ · JP 쉼).
+  // true면 11.45초부터 케이크에 얼굴부터 뛰어드는 g10 · 크림 범벅 g11 대신, 볼에 크림을 살짝 묻힌 채 케이크에 기대 버티는 g9를 끝까지 둔다(케이크는 그대로).
+  // levelMax처럼 칸표 밖에서 따로 읽는다 — 없거나 false면 옛 화면과 같다(지도 ko.8 · endCard 「장면갈래」 softEnd).
+  softEnd?: boolean;
   reads: string[]; // 배울 세 낱말(생일 축하해 · 생일 축하해요 · 생신 축하드려요) 읽는 법 — 몽골판만 키릴, 다른 판은 로마자
   means: string[]; // 말풍선 뜻 줄 여덟(data.ts CELLS의 b 차례 — 큰절 세 칸 · 「후우~!」 두 칸은 한 줄)
   meanSizes: number[];
@@ -88,5 +92,5 @@ export const 판본들: { key: string; pack: LocPack }[] = 키들
   .filter(({ raw }) => 빈칸(raw).length === 0)
   .map(({ key, raw }) => ({
     key,
-    pack: { ...(Object.fromEntries(Object.keys(칸표).map((k) => [k, raw[k]])) as LocPack), levelMax: typeof raw.levelMax === 'string' ? raw.levelMax : '', zeroWhy: typeof raw.zeroWhy === 'string' ? raw.zeroWhy : '' },
+    pack: { ...(Object.fromEntries(Object.keys(칸표).map((k) => [k, raw[k]])) as LocPack), levelMax: typeof raw.levelMax === 'string' ? raw.levelMax : '', zeroWhy: typeof raw.zeroWhy === 'string' ? raw.zeroWhy : '', softEnd: raw.softEnd === true },
   }));

@@ -27,6 +27,21 @@ const MEAN = '#B23A26'; // 뜻 줄 — 흰 말풍선 위 진한 산호
 const BUBBLE_TOP = 1000; // 말풍선 위 끝(px) — 상 앞판 위쪽(상 앞 모서리 약 970px 바로 아래)
 const TAIL_TIP: [number, number] = [790, 915]; // 꼬리 끝 — 상 위 몽글 자리(서 있을 때 밑단 가운데 · 엎드려도 몸 아래)
 
+// 12-18 원본 고칠 것: 판본 softEnd면 끝 두 박(케이크에 뛰어듦 g10 · 크림 범벅 g11)을 g9(볼에 크림 살짝 · 케이크는 그대로) 한 장으로 잇는다
+const SOFT_SWAP: Record<string, string> = { 'g10.jpg': 'g9.jpg', 'g11.jpg': 'g9.jpg' };
+const imgOf = (k: number, soft?: boolean) => (soft && SOFT_SWAP[CELLS[k].img]) || CELLS[k].img;
+// 같은 그림이 이어지는 칸은 다가감을 처음 칸부터 이어 센다(그림이 같을 때 1.035 → 1로 튀지 않게)
+const runStart = (k: number, soft?: boolean) => {
+  let j = k;
+  while (j > 0 && imgOf(j - 1, soft) === imgOf(k, soft) && !CELLS[j - 1].cam === !CELLS[k].cam) j--;
+  return j;
+};
+const runEnd = (k: number, soft?: boolean) => {
+  let j = k;
+  while (j + 1 < CELLS.length && imgOf(j + 1, soft) === imgOf(k, soft) && !CELLS[j + 1].cam === !CELLS[k].cam) j++;
+  return j + 1 < CELLS.length ? CELLS[j + 1].at : TOTAL;
+};
+
 const cellAt = (sec: number) => {
   let i = 0;
   CELLS.forEach((c, k) => {
@@ -185,7 +200,9 @@ const Bubble: React.FC<{ i: number; L: LocPack }> = ({ i, L }) => {
   );
 };
 
-const Sound: React.FC<{ end: number }> = ({ end }) => (
+// softEnd 판본은 뛰어듦 「철퍽」(squish)을 빼고 크림을 살짝 찍는 「톡」으로 — 꿀꺽은 그대로(크림 맛보기)
+const sfxOf = (soft?: boolean): [number, string, number][] => (soft ? SFX.map(([t, f, v]) => (f === 'squish.wav' ? [t, 'tok.wav', 0.2] : [t, f, v])) : SFX);
+const Sound: React.FC<{ end: number; soft?: boolean }> = ({ end, soft }) => (
   <>
     <Audio src={staticFile('bgm.wav')} volume={(i) => 0.19 * MASTER * interpolate(i, [fr(end) - 20, fr(end)], [1, 0], clamp)} endAt={fr(end)} />
     {CELLS.filter((c) => c.vo).map((c) => (
@@ -193,7 +210,7 @@ const Sound: React.FC<{ end: number }> = ({ end }) => (
         <Audio src={staticFile(`vo/${c.vo}.wav`)} volume={MASTER} startFrom={c.voFrom ? fr(c.voFrom) : undefined} endAt={c.voTo ? fr(c.voTo) : undefined} />
       </Sequence>
     ))}
-    {SFX.map(([t, f, v]) => (
+    {sfxOf(soft).map(([t, f, v]) => (
       <Sequence key={`${t}-${f}`} from={fr(t)} layout="none">
         <Audio src={staticFile(`sfx/${f}`)} volume={v * MASTER} endAt={f === 'wind.wav' ? fr(0.9) : undefined} />
       </Sequence>
@@ -231,7 +248,11 @@ export const Film: React.FC<{ L: LocPack; bare?: boolean }> = ({ L, bare }) => {
           transform: `translateX(${frame >= fr(CAM.shakeFrom) && frame < fr(CAM.shakeTo) ? Math.sin(frame * 2.1) * 5 : 0}px) scale(${1 + CAM.zoom * interpolate(frame, [fr(CAM.from), fr(CAM.to)], [0, 1], { ...clamp, easing: Easing.inOut(Easing.quad) })})`,
         }}
       >
-        <Plate src={CELLS[i].img} cam={CELLS[i].cam} push={interpolate(frame, [fr(CELLS[i].at), fr(i + 1 < CELLS.length ? CELLS[i + 1].at : TOTAL)], [1, 1.035], clamp)} />
+        {L.softEnd ? (
+          <Plate src={imgOf(i, true)} cam={CELLS[i].cam} push={interpolate(frame, [fr(CELLS[runStart(i, true)].at), fr(runEnd(i, true))], [1, 1.06], clamp)} />
+        ) : (
+          <Plate src={CELLS[i].img} cam={CELLS[i].cam} push={interpolate(frame, [fr(CELLS[i].at), fr(i + 1 < CELLS.length ? CELLS[i + 1].at : TOTAL)], [1, 1.035], clamp)} />
+        )}
       </AbsoluteFill>
       {/* 할머니 옆 상황 한 줄 — 무슨 날인지(0~4.4초) · 판본의 첫 2초 카드 */}
       {!bare && frame < fr(CELLS[3].at) ? (
@@ -248,7 +269,7 @@ export const Film: React.FC<{ L: LocPack; bare?: boolean }> = ({ L, bare }) => {
       ) : null}
       {bare ? null : <Bubble i={i} L={L} />}
       {bare ? null : <EndCard L={L} />}
-      <Sound end={bare ? TOTAL : filmSec(L)} />
+      <Sound end={bare ? TOTAL : filmSec(L)} soft={L.softEnd} />
     </AbsoluteFill>
   );
 };
