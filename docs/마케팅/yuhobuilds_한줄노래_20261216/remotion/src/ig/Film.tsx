@@ -76,18 +76,20 @@ const Backdrop: React.FC<{ id: string }> = ({ id }) => (
 // ② 4.2~8.6 실제 화면: 트로트 한 줄(위 칸) → 노랫말 여섯 줄(아래 칸)
 const Web: React.FC = () => {
   const t = useT();
-  const y = interpolate(t, [T.web + 1.8, T.web + 2.3], [400, 846], { ...clamp, easing: IO });
-  const s = interpolate(t, [T.web, T.make], [1.5, 1.56], clamp);
+  // 녹화 속 화면이 거의 멈춰 있어(12-17 검사 4.5~8.5초 정지), 판이 박마다 천천히 다가가고 옆으로 흐른다
+  const y = interpolate(t, [T.web, T.web + 1.8, T.web + 2.3, T.make], [380, 420, 846, 900], { ...clamp, easing: IO });
+  const s = interpolate(t, [T.web, T.web + 1.85, T.web + 1.95, T.make], [1.42, 1.62, 1.46, 1.66], clamp);
+  const x = interpolate(t, [T.web, T.web + 1.85, T.web + 1.95, T.make], [150, 196, 150, 204], clamp);
   return (
     <AbsoluteFill>
       <Backdrop id="b1" />
-      <Panel top={760} height={650} x={168} y={y} s={s} from={8.3} />
+      <Panel top={700} height={540} x={x} y={y} s={s} from={8.3} />
       <Head at={T.web + 0.1} text="무료 웹 도구" size={88} />
       <Head at={T.web + 0.7} text="ACE Music" butter top={395} size={136} />
       <Head at={T.six} text="노랫말 여섯 줄 + 한 줄" top={580} size={80} />
-      {/* 녹화 속 글은 작아서, 실제로 적은 것을 판 아래에 크게 받친다 */}
-      <Head at={T.web + 0.5} to={T.web + 1.85} text="「신나는 트로트, 남자 가수」" top={1450} size={64} />
-      <Head at={T.web + 1.95} to={T.make} text="「출근하기 싫어 싫어 …」" butter top={1450} size={64} />
+      {/* 녹화 속 글은 작아서, 실제로 적은 것을 판 아래에 크게 받친다(아래 안전선 1428 안) */}
+      <Head at={T.web + 0.5} to={T.web + 1.85} text="「신나는 트로트, 남자 가수」" top={1268} size={64} />
+      <Head at={T.web + 1.95} to={T.make} text="「출근하기 싫어 싫어 …」" butter top={1268} size={64} />
     </AbsoluteFill>
   );
 };
@@ -124,13 +126,18 @@ const Swap: React.FC = () => {
   const t = useT();
   const p = interpolate(t, [T.only, T.only + 0.35], [0, 1], { ...clamp, easing: OUT });
   const line: React.CSSProperties = { position: 'absolute', left: 84, margin: 0, fontFamily: KO, fontWeight: 800, letterSpacing: '-0.045em', whiteSpace: 'nowrap', fontSize: 150 };
+  // 글만 있는 칸이 멈춰 보이지 않게 뒤 화면이 다가가고 두 줄이 박마다 조금씩 떠오른다
+  const bz = interpolate(t, [T.same, T.bal], [1.0, 1.22], clamp);
+  const drift = interpolate(t, [T.same, T.bal], [0, -46], clamp);
   return (
     <AbsoluteFill>
-      <Backdrop id="r1" />
+      <AbsoluteFill style={{ transform: `scale(${bz})` }}><Backdrop id="r1" /></AbsoluteFill>
       <Head at={T.same + 0.1} text="같은 노랫말" size={112} />
-      <p style={{ ...line, top: 640, color: '#fff', opacity: 1 - p * 0.65 }}>신나는 트로트</p>
-      <div style={{ position: 'absolute', left: 84, top: 728, width: 800 * p, height: 12, borderRadius: 6, background: '#fff' }} />
-      <p style={{ ...line, top: 900, color: BUTTER, opacity: p, transform: `translateY(${(1 - p) * 60}px)` }}>슬픈 발라드</p>
+      <AbsoluteFill style={{ transform: `translateY(${drift}px)` }}>
+        <p style={{ ...line, top: 640, color: '#fff', opacity: 1 - p * 0.65 }}>신나는 트로트</p>
+        <div style={{ position: 'absolute', left: 84, top: 728, width: 800 * p, height: 12, borderRadius: 6, background: '#fff' }} />
+        <p style={{ ...line, top: 900, color: BUTTER, opacity: p, transform: `translateY(${(1 - p) * 60}px) scale(${1 + 0.06 * Math.sin(Math.max(0, t - T.only) * Math.PI * 2 / 0.85) * p})`, transformOrigin: '0 50%' }}>슬픈 발라드</p>
+      </AbsoluteFill>
     </AbsoluteFill>
   );
 };
@@ -148,27 +155,34 @@ const Ballad: React.FC = () => (
 // ⑦ 20.3~23.8 다만: 일곱 곡에서 노래가 시작된 때(우리가 잰 값)
 const Intro: React.FC = () => {
   const t = useT();
+  // 막대가 다 자란 뒤에도 멈춰 보이지 않게 그래프가 천천히 다가가고, 늦게 시작한 곡 막대가 차례로 한 번씩 빛난다
+  const cz = interpolate(t, [T.but, T.cta], [1.0, 1.04], clamp);
   return (
     <AbsoluteFill>
-      <Backdrop id="r1" />
+      <AbsoluteFill style={{ transform: `scale(${interpolate(t, [T.but, T.cta], [1.0, 1.2], clamp)})` }}><Backdrop id="r1" /></AbsoluteFill>
       <Head at={T.but} text="「전주 없이」라고 썼는데" size={84} />
       <Head at={T.five - 0.1} text="7곡 중 5곡은 전주부터" butter top={410} size={84} />
+      <AbsoluteFill style={{ transform: `scale(${cz})`, transformOrigin: '84px 1380px' }}>
       <p style={{ position: 'absolute', left: 84, top: 535, margin: 0, fontFamily: KO, fontSize: 50, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap', opacity: interpolate(t, [T.but + 0.2, T.but + 0.45], [0, 1], clamp) }}>곡마다 노래가 나오기 전 반주 길이</p>
       {ONSET.map((o, i) => {
         const grow = interpolate(t, [T.but + 0.25 + i * 0.16, T.but + 1.5 + i * 0.2], [0, 1], { ...clamp, easing: IO });
         const late = o > 5;
         const x = (o / 30) * 820;
+        const k = ONSET.filter((v, j) => j < i && v > 5).length; // 늦은 곡 가운데 몇 번째
+        const flashAt = T.but + 2.2 + k * 0.3;
+        const flash = late ? interpolate(t, [flashAt, flashAt + 0.12, flashAt + 0.4], [0, 1, 0], clamp) : 0;
         return (
-          <div key={o} style={{ position: 'absolute', left: 84, top: 620 + i * 108, width: 820, height: 74, borderRadius: 18, overflow: 'hidden', background: 'rgba(255,255,255,0.1)' }}>
-            <div style={{ position: 'absolute', left: 0, top: 0, height: 74, width: x * grow, background: late ? BUTTER : 'rgba(255,255,255,0.35)' }} />
+          <div key={o} style={{ position: 'absolute', left: 84, top: 620 + i * 108, width: 820, height: 74, borderRadius: 18, overflow: 'hidden', background: 'rgba(255,255,255,0.1)', boxShadow: `0 0 ${36 * flash}px rgba(245,196,69,${0.9 * flash})` }}>
+            <div style={{ position: 'absolute', left: 0, top: 0, height: 74, width: x * grow, background: late ? BUTTER : 'rgba(255,255,255,0.35)', filter: `brightness(${1 + 0.35 * flash})` }} />
             <div style={{ position: 'absolute', left: x, top: 0, height: 74, width: (820 - x) * grow, background: 'rgba(255,255,255,0.82)' }} />
             {late && <p style={{ position: 'absolute', left: 18, top: 8, margin: 0, fontFamily: KO, fontSize: 46, fontWeight: 800, color: INK, whiteSpace: 'nowrap', opacity: grow }}>{o}초</p>}
           </div>
         );
       })}
-      <div style={{ position: 'absolute', left: 84, top: 1376, fontFamily: KO, fontSize: 54, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap' }}>
+      <div style={{ position: 'absolute', left: 84, top: 1356, fontFamily: KO, fontSize: 50, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap' }}>
         <span style={{ color: BUTTER }}>■</span> 전주(반주만)&nbsp;&nbsp;&nbsp;□ 노래
       </div>
+      </AbsoluteFill>
     </AbsoluteFill>
   );
 };
