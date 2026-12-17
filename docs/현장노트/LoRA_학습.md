@@ -62,7 +62,7 @@
 - 원인: 작업 상태는 화면 서버 DB에 있고, 죽은 학습을 알아채는 감시(`watchDetachedJob`)는 그 학습을 띄운 화면 프로세스 안에서만 돈다(`ui/cron/actions/startJob.ts`).
 - 고침: `AI-Toolkit_실행.cmd`로 화면을 띄운 뒤, 남은 pid가 정말 없는지 보고 `/api/jobs/<id>/mark_stopped` → `/api/jobs/<id>/start` → `/api/queue/0/start`. 학습은 마지막 저장점(250스텝마다)과 `optimizer.pt`에서 이어 간다(서진은 1,250부터, 잃은 것 71스텝). 학습 사슬(`학습_사슬.py <지금 작업 이름>`)도 다시 띄운다.
 - 다시 확인: `outputs/<이름>/log.txt` 끝의 진행 막대가 마지막 저장점 바로 뒤 숫자(1252/3300 등)에서 다시 시작하는지.
-- 10-19 19:10 재부팅(태준 1,286스텝)도 같은 순서로 되살렸다: `AI-Toolkit_실행.cmd`를 최소화 창으로 띄우고(17초 뒤 응답), run.py가 없는 것을 본 뒤 mark_stopped → start → queue start, 사슬은 `학습_사슬.py m02_taejun_v2`(기록 `학습_사슬.log.new3`). 다시 켜진 학습은 처음 몇 분 동안 모델을 불러 양자화하느라 CPU가 100%이고 GPU는 1%다 — 이때 크롬·Gemini 화면도 같이 느려진다. 5분쯤 뒤 GPU 99%, 스텝당 2.5초로 돌아왔다.
+- 10-19 19:10 재부팅(태준 1,286스텝)도 같은 순서로 되살렸다: `AI-Toolkit_실행.cmd`를 최소화 창으로 띄우고(17초 뒤 응답), run.py가 없는 것을 본 뒤 mark_stopped → start → queue start, 사슬은 `학습_사슬.py m02_taejun_v2`(기록 `학습_사슬.log.new3`). 다시 켜진 학습은 처음 몇 분 동안 모델을 불러 양자화하느라 CPU가 100%이고 GPU는 1%다 — 이때 크롬·Gemini 화면도 같이 느려진다. 5분쯤 뒤 GPU 99%, 스텝당 2.5초로 돌아왔다. 11-03 05:36 시작 메뉴 다시 시작(M08 2,380스텝, 메모리가 바닥나 굽기 줄이 `fork: Resource temporarily unavailable`로 죽어 가던 때)도 같은 순서로 되살렸다 — 2,250 저장점부터 이어 감, 잃은 것 130스텝. 함께 꺼지는 것: 두 번째 ego(`--disable-notifications`까지 다시 붙여 띄움) · 굽기 줄(`굽기_줄3.sh`) · 번호표(스스로 치워짐).
 
 ### 트리거 없는 「a young Korean woman」에도 학습한 얼굴이 샌다
 - 증상: 학습 중 샘플에서 트리거 없이 쓴 「a young Korean woman …」도 250스텝부터 앞머리·갈색 단발로 바뀌었다(10-17 하린 v2).
