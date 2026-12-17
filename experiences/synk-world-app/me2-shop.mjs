@@ -15,7 +15,7 @@ const PACKED_KEY='synk.world.me2.shop.packed',UNBOXED_KEY='synk.world.me2.shop.u
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),lerp=(a,b,k)=>a+(b-a)*k,pad2=n=>String(n).padStart(2,'0');
 const LOCALE={ko:'ko-KR',en:'en-US',mn:'mn-MN'};
-const HANGER_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.2a1.9 1.9 0 1 1 1.9 1.9c-.9 0-1.9.7-1.9 1.6v.6m0 0L3.6 15.6a1 1 0 0 0 .6 1.9h15.6a1 1 0 0 0 .6-1.9Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const HANGER_ICON='<svg class="m2s-box-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.2a1.9 1.9 0 1 1 1.9 1.9c-.9 0-1.9.7-1.9 1.6v.6m0 0L3.6 15.6a1 1 0 0 0 .6 1.9h15.6a1 1 0 0 0 .6-1.9Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SEAL='<svg viewBox="0 0 44 44"><defs><path id="m2s-seal-ring" d="M22 22m-15.2 0a15.2 15.2 0 1 1 30.4 0a15.2 15.2 0 1 1-30.4 0"/></defs><circle cx="22" cy="22" r="21.4" fill="#EFE6D6"/><circle cx="22" cy="22" r="20.4" fill="none" stroke="rgba(110,85,50,.3)" stroke-width=".6"/><text font-size="4.4" letter-spacing="1.95" fill="#6E5A3E" font-family="ui-monospace, monospace"><textPath href="#m2s-seal-ring">SYNK LEVEL · CAMPUS ·</textPath></text><g transform="translate(15.5 15) scale(.55)"><path d="M12 6.2a1.9 1.9 0 1 1 1.9 1.9c-.9 0-1.9.7-1.9 1.6v.6m0 0L3.6 15.6a1 1 0 0 0 .6 1.9h15.6a1 1 0 0 0 .6-1.9Z" fill="none" stroke="#3A3833" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g></svg>';
 
 // 상자 테이프의 가게 글자 — 윗면(원근으로 눌린 쪽)과 앞면 두 토막. 글자는 반투명 · 곱하기로 테이프에 찍힌 것처럼(11-06)

@@ -334,7 +334,7 @@
   .m2s-actions>*{pointer-events:auto} /* 위 바탕 페이드가 앞 · 뒤 탭의 누름을 가로채지 않게(11-05 시험에서 잡음) */
   .m2s-help{order:9}
   .m2s-box-text{display:none}
-  .m2s-box{min-height:44px;padding:0 10px 0 8px;gap:6px}
+  .m2s-box{box-sizing:border-box;min-width:44px;min-height:44px;padding:0 9px;gap:6px;align-items:center;justify-content:center}
   .m2s-more{display:block}
   .m2s-floor{display:flex;flex-direction:column;min-width:0}
   .m2s-dots{order:1;margin:2px 0 14px}
