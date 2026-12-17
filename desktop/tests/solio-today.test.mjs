@@ -141,6 +141,8 @@ test('rereads once on entry when values are an hour old, never read, or a reset 
   const passed = row({ live: { readAt: NOW - 3 * H, weekly: { usedPercent: 60, resetsAt: NOW - H } } });
   assert.equal(solioTodayNeedsReread(snap([passed], {}, { checkAt: NOW - 10 * 60e3 }), NOW), true);
   assert.equal(solioTodayNeedsReread(snap([]), NOW), false);
+  // 확인한 때가 지금보다 뒤면(PC 시계를 뒤로 돌린 경우) 얼마나 지났는지 몰라 다시 읽는다(0.6.5 검수 F1)
+  assert.equal(solioTodayNeedsReread(snap([a], {}, { checkAt: NOW + D }), NOW), true);
 });
 
 test('time words in sentences, rows and the read line', () => {
@@ -161,6 +163,8 @@ test('time words in sentences, rows and the read line', () => {
   assert.equal(shortWhen(NOW + 3 * D - H, NOW), '목 09:00');
   assert.equal(shortWhen(NOW + 10 * D, NOW), '11월 26일');
   assert.deepEqual([readLine(NOW - 60e3, NOW, false), readLine(NOW - 30 * 60e3, NOW, false), readLine(NOW - 3 * H, NOW, false), readLine(NOW, NOW, true)], ['방금 읽은 값입니다.', '30분 전에 읽은 값입니다.', '3시간 전에 읽은 값입니다.', '다시 읽고 있습니다.']);
+  // 확인한 때가 지금보다 뒤면 몇 분 전인지 몰라 읽은 때 줄을 쓰지 않는다. 1분 안은 여유다(0.6.5 검수 F1)
+  assert.deepEqual([readLine(NOW + D, NOW, false), readLine(NOW + 30e3, NOW, false)], ['', '방금 읽은 값입니다.']);
 });
 
 test('names are joined and particles follow the last name', () => {

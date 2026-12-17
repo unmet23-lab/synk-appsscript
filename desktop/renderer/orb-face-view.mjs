@@ -176,7 +176,7 @@ function markup() {
   <section class="orb-layer" data-layer="app" aria-label="솔리오">
     <div class="here">
       <button class="here-orb" type="button" data-orb-act="open-switch" aria-expanded="false" aria-label="다른 공간으로 가기"></button>
-      <button class="here-name" type="button" data-orb-act="open-switch" aria-expanded="false" aria-label="다른 공간으로 가기"><span data-here-text>SOLIO</span>${CHEVRON}</button>
+      <button class="here-name" type="button" data-orb-act="open-switch" aria-expanded="false" aria-label="다른 공간으로 가기"><span data-here-text data-name="SOLIO">SOLIO</span>${CHEVRON}</button>
       <div class="seg" role="tablist" aria-label="보기" data-orb-seg hidden><span class="jelly" aria-hidden="true" data-seg-jelly></span><button type="button" role="tab" aria-selected="true" data-orb-act="seg" data-orb-arg="oneclick">점검실</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-orb-act="seg" data-orb-arg="office">AI 직원<i class="seg-dot" aria-hidden="true" data-seg-dot hidden></i></button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-orb-act="seg" data-orb-arg="design">디자인실</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-orb-act="seg" data-orb-arg="custom">커스텀</button></div>
       <!-- 솔리오의 자리 셋: 오늘, 내 가게, 더 보기(한 목록 설계 4-1). 단추는 장면의 places가 짓는다 -->
       <nav class="places" aria-label="솔리오의 자리" data-places-nav hidden></nav>
@@ -1615,6 +1615,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   function renderApp(s) {
     const room = s.room;
     setText(app.name, s.spaceLabel);
+    // 구에 키보드 초점이 오면 이름이 굵어진다. 굵은 글자 폭을 미리 잡아 두는 글(orb-face.css [data-here-text]::after)을 같은 이름으로 맞춘다(PC 0.6.5 검수 F2)
+    if (app.name?.dataset && app.name.dataset.name !== (s.spaceLabel || '')) app.name.dataset.name = s.spaceLabel || '';
     // 보이는 공간 이름이 낭독 이름에도 들어가게 한다(검수 A6, WCAG 2.5.3)
     const nameLabel = s.spaceLabel ? `${s.spaceLabel}, 다른 공간으로 가기` : '다른 공간으로 가기';
     if (app.nameBtn?.getAttribute?.('aria-label') !== nameLabel) app.nameBtn?.setAttribute?.('aria-label', nameLabel);

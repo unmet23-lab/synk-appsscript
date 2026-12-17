@@ -12,7 +12,7 @@
 //   ['gauge', 이름, 몫(0~100), 값, 오른쪽] · ['tog', 이름, 설명, 켜짐, 동작, 표시] · ['confirm', 물음, [사실…], [단추…]](줄 안에서 펼치는 확인, 설계 8.3)
 //   tog의 일곱째 칸은 그 단추의 인자다(설정 방의 칸 이름). 같은 동작의 tog가 여럿이어도 다시 그린 뒤 초점이 같은 단추로 돌아온다
 // 줄의 watch가 참이면 화면이 그 줄을 열고 접을 때 알린다(모델별 토큰의 실시간, 계정 지우기 확인 묶음).
-import { ORDER, num, nameOf, planName, planKey, accountState, passesOf, passPlan, apiCreditPlan, apiCreditOf, apiCredits, API_CREDIT_SERVICES, flowCreditOf, flowCredits, officialPrice, costOf, billList, nextMonthlyBill, monthSummary, summaryOn, shownAnnual, serviceGroups, isUsedUp, isFamilyFree, monthlyBill, pickUsageTips, restWeeks, DAY_MS } from './subscriptions-model.mjs';
+import { ORDER, num, nameOf, planName, planKey, accountState, passesOf, passPlan, apiCreditPlan, apiCreditOf, apiCredits, API_CREDIT_SERVICES, flowCreditOf, flowCredits, officialPrice, costOf, billList, nextMonthlyBill, monthSummary, summaryOn, shownAnnual, serviceGroups, isUsedUp, isFamilyFree, monthlyBill, pickUsageTips, restWeeks, readAhead, DAY_MS } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, josa, joinNames, whenWords, korDate, benefitInfo } from './solio-today.mjs';
 import { TOKEN_RANGES, hasTokenError, modelLabel, tokenSummary, tokenText } from './subscriptions-tokens.mjs';
 import { NAME_MAX, nameProblem, pendingDeletion, membershipLines, sessionRows, signInMethods } from './account-page.mjs';
@@ -72,9 +72,10 @@ function dayTime(t, now) {
   if (t < now || days >= 7) return md(t);
   return (days === 0 ? '오늘' : days === 1 ? '내일' : WEEKDAY[new Date(t).getDay()] + '요일') + ' ' + hm(t);
 }
-/* 계정 줄의 읽은 때: 2분 안 「방금 읽음」, 오늘 「09:12에 읽음」, 그 전 「11월 16일에 읽음」 */
+/* 계정 줄의 읽은 때: 2분 안 「방금 읽음」, 오늘 「09:12에 읽음」, 그 전 「11월 16일에 읽음」.
+   읽은 때가 지금보다 뒤면(PC 시계를 뒤로 돌린 경우) 언제 읽었는지 몰라 쓰지 않는다(readAhead, 0.6.5 검수 F1) */
 export function readWord(readAt, now) {
-  if (!readAt) return '';
+  if (!readAt || readAhead(readAt, now)) return '';
   if (now - readAt < 2 * 60e3) return '방금 읽음';
   return dayStart(readAt) === dayStart(now) ? hm(readAt) + '에 읽음' : md(readAt) + '에 읽음';
 }
@@ -448,9 +449,9 @@ function manageThen(snapshot, autos, now, checkAt, ctx) {
   if (unread.length) return one(unread, r => neun(whoOf(r)) + ' 아직 읽지 않았습니다.', n => '아직 읽지 않은 계정이 ' + countWord(n) + ' 있습니다.');
   const away = states.filter(x => x.a.away);
   if (away.length === states.length) return one(away, r => neun(whoOf(r)) + ' 지금 이 PC에 로그인되어 있지 않습니다.', n => '이 PC에 로그인되어 있지 않은 계정이 ' + countWord(n) + ' 있습니다.');
-  // 읽은 때는 계정 줄의 「읽음」과 같은 규칙이다. 오늘이 아니면 날짜를 붙인다
-  const when = now - checkAt < 2 * 60e3 ? '방금' : (dayStart(checkAt) === dayStart(now) ? '' : md(checkAt) + ' ') + hm(checkAt) + '에';
-  return (away.length ? '이 PC에 로그인된 계정은 모두 ' : '모두 ') + when + ' 읽었고, 막힌 계정은 없습니다.';
+  // 읽은 때는 계정 줄의 「읽음」과 같은 규칙이다. 오늘이 아니면 날짜를 붙이고, 지금보다 뒤면 때를 쓰지 않는다
+  const when = readAhead(checkAt, now) ? '' : now - checkAt < 2 * 60e3 ? '방금' : (dayStart(checkAt) === dayStart(now) ? '' : md(checkAt) + ' ') + hm(checkAt) + '에';
+  return (away.length ? '이 PC에 로그인된 계정은 모두 ' : '모두 ') + (when ? when + ' ' : '') + '읽었고, 막힌 계정은 없습니다.';
 }
 
 function stateMid(row, a, now) {

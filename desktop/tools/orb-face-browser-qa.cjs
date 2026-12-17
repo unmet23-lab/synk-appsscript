@@ -1469,13 +1469,15 @@ if(!process.versions.electron){
           await captureSizes(w,'redesign-today-light');
           // 라이트 로비에서도 자판으로 구에 온 초점은 이름 글자를 먹색으로 밝힌다. 검정 방의 밝은 글자가 밝은 바탕에 묻히면 안 된다(PC 0.6.4 검수 GA2, 카본 A1)
           // 숨은 시험 창이라 이 확인 동안만 초점이 있는 창처럼 흉내 낸다. 펼침이 열린 동안은 로비가 꺼지므로 닫히고 로비가 돌아온 뒤에 잰다
-          {const dbg=w.win.webContents.debugger;dbg.attach('1.3');await dbg.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
+          // 사이에서 던져도 흉내를 끄고 떼어, 같은 창을 쓰는 뒤 확인(Ctrl+K)이 흉내가 켜진 채 돌지 않게 한다(PC 0.6.5 검수 F4)
+          {const dbg=w.win.webContents.debugger;dbg.attach('1.3');
+          try{await dbg.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
             await w.js("document.querySelector('#portal-entry .here-orb').focus()");await wait(300);
             await key(w,'Down');const fo=await until(w,s=>s.fan,{timeout:2000});await wait(450);await key(w,'Escape');const fc=await until(w,s=>!s.fan,{timeout:2000});await wait(2400);
-            const lit=await w.js("(()=>{const o=document.querySelector('#portal-entry .here-orb'),n=document.querySelector('#portal-entry .here-name'),st=document.querySelector('#portal-entry .orb-stage'),c=getComputedStyle(o);return {onOrb:document.activeElement===o,visible:o.matches(':focus-visible'),lobby:st.dataset.lobby||'',theme:st.dataset.lobbyTheme||'',bg:getComputedStyle(st).backgroundColor,name:getComputedStyle(n).color,outline:c.outlineStyle,shadow:c.boxShadow};})()");
-            check('redesign on the light lobby keyboard focus resting on the orb turns the space name to ink and draws no ring',fo.ok&&fc.ok&&lit.onOrb&&lit.visible&&lit.lobby==='oneclick'&&lit.theme==='light'&&lit.name==='rgb(17, 17, 19)'&&lit.outline==='none'&&lit.shadow==='none',lit);
+            const lit=await w.js("(()=>{const o=document.querySelector('#portal-entry .here-orb'),n=document.querySelector('#portal-entry .here-name'),st=document.querySelector('#portal-entry .orb-stage'),c=getComputedStyle(o);return {onOrb:document.activeElement===o,visible:o.matches(':focus-visible'),lobby:st.dataset.lobby||'',theme:st.dataset.lobbyTheme||'',bg:getComputedStyle(st).backgroundColor,name:getComputedStyle(n).color,weight:getComputedStyle(n.querySelector('[data-here-text]')).fontWeight,outline:c.outlineStyle,shadow:c.boxShadow};})()");
+            check('redesign on the light lobby keyboard focus resting on the orb turns the space name to bold ink and draws no ring',fo.ok&&fc.ok&&lit.onOrb&&lit.visible&&lit.lobby==='oneclick'&&lit.theme==='light'&&lit.name==='rgb(17, 17, 19)'&&lit.weight==='700'&&lit.outline==='none'&&lit.shadow==='none',lit);
             await capture(w,'redesign-orb-focus-light');
-            await dbg.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:false});dbg.detach();}
+          }finally{await dbg.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:false}).catch(()=>{});try{dbg.detach();}catch{}}}
           // 3. Ctrl+K 찾기로 다크에 돌아온다: 오늘의 점검 단추에 초점을 둔 채 「다크」를 찾아 Enter. 바뀐 값이 저장된다
           await w.js(`document.querySelector(${JSON.stringify(TDGO)}).focus()`);
           await ctrlK();await poll(pal,v=>v.open&&v.active);w.win.webContents.insertText('다크');await poll(pal,v=>v.options>0&&!v.empty);
@@ -1609,13 +1611,22 @@ if(!process.versions.electron){
           await wait(700);check('17 the fan stays closed after Esc while focus rests on the orb',!(await state(w)).fan);
           // 자판으로 구에 온 초점은 고리 없이 이름 글자를 밝혀 보인다. 이름 글자는 평소 흐린 색이라 알파가 빠지면 밝아진 것이다(PC 0.6.4 검수 GA2)
           // 숨은 시험 창은 페이지에 초점이 없어 :focus-visible이 서지 않는다. 이 확인 동안만 초점이 있는 창처럼 흉내 내고, 사람처럼 아래 화살표로 펼쳤다가 Esc로 닫아 초점을 구로 돌려받는다
-          const dbg=w.win.webContents.debugger;dbg.attach('1.3');await dbg.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
+          // 사이에서 던져도 흉내를 끄고 떼어, 같은 창을 쓰는 뒤 확인(Enter, Space)이 흉내가 켜진 채 돌지 않게 한다(PC 0.6.5 검수 F4)
+          // 초점이 보이기 전의 이름 굵기와 폭, 꺾쇠 자리. 초점이 보이면 굵어져도 폭과 꺾쇠 자리는 그대로여야 한다(유호님 12-18 2안, PC 0.6.5 검수 F2)
+          const nameGeo="(()=>{const n=document.querySelector('#portal-entry .here-name'),t=n.querySelector('[data-here-text]');return {weight:getComputedStyle(t).fontWeight,w:n.getBoundingClientRect().width,chev:n.querySelector('svg').getBoundingClientRect().left,label:t.textContent,held:t.dataset.name||''};})()";
+          const rest=await w.js(nameGeo);
+          const dbg=w.win.webContents.debugger;dbg.attach('1.3');
+          try{await dbg.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
           // 펼침이 닫힌 뒤 큰 구가 작은 구로 돌아오는 움직임이 끝나기를 기다려 캡처에 겹친 그림이 남지 않게 한다
           await key(w,'Down');await until(w,s=>s.fan,{timeout:2000});await wait(450);await key(w,'Escape');await until(w,s=>!s.fan,{timeout:2000});await wait(2400);
-          const lit=await w.js("(()=>{const o=document.querySelector('#portal-entry .here-orb'),n=document.querySelector('#portal-entry .here-name'),st=document.querySelector('#portal-entry .orb-stage'),c=getComputedStyle(o);return {onOrb:document.activeElement===o,visible:o.matches(':focus-visible'),lobby:st.dataset.lobby||'',theme:st.dataset.lobbyTheme||'',name:getComputedStyle(n).color,chevron:getComputedStyle(n.querySelector('svg')).opacity,outline:c.outlineStyle,shadow:c.boxShadow};})()");
-          check('17 keyboard focus resting on the orb brightens the space name and draws no ring around the orb',lit.onOrb&&lit.visible&&/^rgb\(/.test(lit.name)&&lit.chevron==='1'&&lit.outline==='none'&&lit.shadow==='none',lit);
+          const bold=await w.js(nameGeo);
+          check('17 keyboard focus on the orb sets the space name in bold while the name width and the chevron stay put',rest.weight==='400'&&bold.weight==='700'&&Math.abs(bold.w-rest.w)<0.5&&Math.abs(bold.chev-rest.chev)<0.5&&bold.held===bold.label&&bold.label.length>0,{rest,bold});
+          // 로비가 없는 검정 방(다크)에서 잰다는 것과, 이름 글자가 그 자리의 var(--paper) 그대로라는 것을 판정에 박는다. 같은 자리에 둔 시험 글자가
+          // var(--paper)로 읽는 색과 견준다(PC 0.6.5 검수 F3)
+          const lit=await w.js("(()=>{const o=document.querySelector('#portal-entry .here-orb'),n=document.querySelector('#portal-entry .here-name'),st=document.querySelector('#portal-entry .orb-stage'),c=getComputedStyle(o),p=document.createElement('i');p.style.color='var(--paper)';n.parentElement.appendChild(p);const paper=getComputedStyle(p).color;p.remove();return {onOrb:document.activeElement===o,visible:o.matches(':focus-visible'),lobby:st.dataset.lobby||'',theme:st.dataset.lobbyTheme||'',name:getComputedStyle(n).color,paper,chevron:getComputedStyle(n.querySelector('svg')).opacity,outline:c.outlineStyle,shadow:c.boxShadow};})()");
+          check('17 keyboard focus resting on the orb in the black room turns the space name to paper and draws no ring around the orb',lit.onOrb&&lit.visible&&lit.lobby===''&&lit.theme==='dark'&&/^rgb\(/.test(lit.name)&&lit.name===lit.paper&&lit.chevron==='1'&&lit.outline==='none'&&lit.shadow==='none',lit);
           await capture(w,'orb-keyboard-focus');
-          await dbg.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:false});dbg.detach();
+          }finally{await dbg.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:false}).catch(()=>{});try{dbg.detach();}catch{}}
           await key(w,'Return');const k3=await until(w,s=>s.fan,{timeout:2000});await wait(450);
           await key(w,'Return');const k4=await until(w,s=>!s.fan,{timeout:2000});
           check('17 Enter on the orb opens the fan and Enter again closes it',k3.ok&&k4.ok,{open:k3.state,close:k4.state});

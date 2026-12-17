@@ -1,7 +1,7 @@
 // 솔리오 구독 방의 비서 판(2026-11-20, docs/디자인/솔리오_구독비서_20261120/설계.md 3절과 7절 설계 검토 반영). DOM이 없다.
 // 유호님 11-20 「딱 하나만 봤으면 좋겠어」, 「급한것 중요한것 위주로 맨 위로」, 「토큰 출력량이 실시간으로」, 「하루에 한번씩 총 사용량 진단」.
 // 맨 위 한 가지(briefHead), 다가오는 일(briefSoon), 지금 출력(briefLive), 오늘 진단(briefDiag), 줄 안쪽 결론(poolSay)을 만든다.
-import { serviceGroups, upcoming, costOf, monthPrice, monthCredits, ultraGuess, weightOf, planKey, planName, passTip, nextRefill, balance, poolTimeline, poolRunout, serviceFacts, shareOf, flowCreditOf, apiCreditOf, apiCreditPlan, nameOf, num, usedShown, DAY_MS } from './subscriptions-model.mjs';
+import { serviceGroups, upcoming, costOf, monthPrice, monthCredits, ultraGuess, weightOf, planKey, planName, passTip, nextRefill, balance, poolTimeline, poolRunout, serviceFacts, shareOf, flowCreditOf, apiCreditOf, apiCreditPlan, nameOf, num, usedShown, readAhead, DAY_MS } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, whenWords, josa, joinNames, benefitInfo } from './solio-today.mjs';
 import { tokenDay, tokenText } from './subscriptions-tokens.mjs';
 /* 풀 모의와 계정 사실은 subscriptions-model.mjs 한 곳에 있다(구조 다시 보기 5절). 시험과 옛 호출을 위해 이름을 그대로 내보낸다 */
@@ -556,8 +556,7 @@ function boardRow(a, g, prices, now) {
    그 계정에 일을 맡겨도 되는지 볼 수 있게 하되, 다른 계정 로그인 중인 줄(awayRow)처럼 흐린 'away' 모양으로 그려 쓸 수 있는 계정으로 읽히지 않게 한다.
    계정은 여전히 「못 읽음」으로 센다(unread). 실제로 읽은 주간 값이 없거나 읽은 때가 지금보다 뒤이거나 주간 초기화 때가 지났거나 일주일보다 멀면 null을 돌려 「읽지 못했습니다」로 둔다 */
 /* 읽은 때가 지금보다 뒤인 값은 읽지 않은 것으로 본다. PC 시계를 뒤로 돌리면 「내일」 읽은 값이 마지막 값처럼 보였다(PC 0.6.4 검수 GA3).
-   본체가 읽은 때를 적은 뒤에 화면이 그리므로 보통은 지금보다 앞서고, 1분은 여유로 둔다 */
-const readAhead = (at, now) => at > now + 60e3;
+   판정은 계정 줄, 「오늘은 이 계정부터」와 같은 subscriptions-model의 readAhead 하나다(0.6.5 검수 F1) */
 function staleRow(a, base, now) {
   // 원본 live.weekly만 쓴다. lastGauge는 다 쓴 때(usedUpAt)나 앞 초기화 일정으로 보충될 수 있어, 읽지 않은 「주간 100%」나 어림 초기화 때가 섞인다(12-16 GPT 6.3 검수 P1-2)
   // 그 값을 읽은 계정(live.email)이 지금 줄의 계정과 같을 때만 쓴다. 메일 없이 읽혔거나 옛 판에서 저장된 값, 다른 계정의 값은

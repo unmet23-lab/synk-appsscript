@@ -13,6 +13,10 @@ export const DAY_MS = 864e5;
 export const localMidnightAfter = (now, days) => { const d = new Date(now); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime(); };
 // 마지막 확인에서 20분이 지나면 몇 분 전인지 붙이고, 1시간이 지나면 값이 지금과 다를 수 있다고 알린다.
 const AGING_MS = 20 * 60e3, STALE_MS = 3600e3;
+// 읽은 때가 지금보다 1분 넘게 뒤면(PC 시계를 뒤로 돌린 경우) 그 때를 믿지 않는다. 본체가 같은 PC 시계로 읽은 때를 적은 뒤에 화면이 그리므로
+// 보통은 지금보다 앞서고, 1분은 여유다. 계정 줄과 요약판의 읽은 때 · 마지막 값, 「오늘은 이 계정부터」, 들어올 때 다시 읽기가 모두 이 판정 하나를 쓴다
+// (PC 0.6.4 검수 GA3, 0.6.5 검수 F1)
+export const readAhead = (at, now) => Number(at) > now + 60e3;
 // 계정 하나의 읽은 값이 전체 확인보다 이만큼 오래되면 그 계정은 「못 읽음」으로 본다(옛 값을 정상처럼 보이지 않게).
 const OLD_READ_MS = 12 * 3600e3;
 // 계정판 본체가 자동으로 읽는 서비스와 한눈에 화면의 순서(주간 한도(고리)가 먼저, 크레딧이 뒤), 짧은 이름. 화면의 서비스 표(AUTO)도 이 이름을 쓴다.
@@ -140,9 +144,11 @@ export function accountState(row, now, checkAt = null) {
   if (auto && row.state === 'elsewhere') return { ...accountState({ ...row, state: 'ok' }, now, null), away: true, readAt };
   if (auto && row.state === 'needs-login') return { state: 'login' };
   // 못 읽었어도 마지막으로 읽은 정상 게이지는 버리지 않는다(12-12 설계 A3). g는 비워 두어 바로 쓸 계정 · 추천 분류에는 넣지 않는다.
-  if (auto && (row.state === 'error' || (readAt && checkAt && checkAt - readAt > OLD_READ_MS))) {
+  // 전체 확인 때가 지금보다 뒤면(readAhead) 그 때를 잣대로 계정 값을 낡았다고 하지 않는다. 시계를 뒤로 돌린 뒤 막 읽은 계정이 「못 읽음」이 된다.
+  if (auto && (row.state === 'error' || (readAt && checkAt && !readAhead(checkAt, now) && checkAt - readAt > OLD_READ_MS))) {
     // 마지막으로 실제 읽은 시각 기준으로 계산한다. resetsAt이 지났다고 확인한 적 없는 추정 100%를 「마지막 확인 값」으로 보이지 않는다.
-    const prevG = row?.kind === 'weekly' ? limitGauge(row, readAt || now) : null;
+    // 읽은 때가 지금보다 뒤인 값은 마지막 값으로 쓰지 않는다(readAhead). 요약판의 「읽지 못했습니다」와 계정 줄이 같은 말을 한다.
+    const prevG = row?.kind === 'weekly' && !readAhead(readAt, now) ? limitGauge(row, readAt || now) : null;
     const errorKind = row.state === 'error' ? (row.errorKind || 'transient') : 'stale';
     return {
       state: 'error',
@@ -318,7 +324,8 @@ export function serviceGroups(rows, now, checkAt = null) {
     const plenty = usable.filter(a => a.state === 'ok');
     // 「오늘은 이 계정부터」(10-19): 넉넉한 계정 가운데 주간 초기화가 24시간 안이고 주간·5시간 창이 20% 이상 남았으면
     // 초기화로 사라지기 전에 그 계정을 먼저 권한다(먼저 초기화되는 것부터). 그 계정을 읽은 지 1시간이 넘은 값으로는 권하지 않는다.
-    const fresh = a => now - (a.row.live?.readAt || 0) <= STALE_MS;
+    // 읽은 때가 지금보다 뒤인 값도 언제 읽었는지 몰라 권하지 않는다(readAhead).
+    const fresh = a => { const at = a.row.live?.readAt || 0; return !readAhead(at, now) && now - at <= STALE_MS; };
     const today = g.kind === 'weekly' ? plenty.filter(a => fresh(a) && a.g?.weekly?.resetsAt > now && a.g.weekly.resetsAt - now <= DAY_MS && a.g.weekly.left >= 20 && (!a.g.session || a.g.session.left >= 20)).sort((a, b) => a.g.weekly.resetsAt - b.g.weekly.resetsAt)[0] || null : null;
     return { ...g, usable, projected, manual: by(['manual']), out, error: by(['error']), login: by(['login']), pending: by(['unknown']), away: g.accounts.filter(a => a.away), ready, today, best: today || plenty[0] || projected[0] || usable[0] || by(['manual'])[0] || null };
   });
@@ -379,7 +386,8 @@ export function costSummary(rows, now, rate = 1400, official = null) {
   return { krw, usd, count, official: fromTable, unknown, soon, soonKrw, soonUsd, soonUnknown, approx: krw + usd * (Number(rate) || 1400) };
 }
 // 마지막 확인이 얼마나 지났나: fresh · aging(20분 넘음, 몇 분 전인지 붙임) · stale(1시간 넘음, 지금과 다를 수 있음).
-export const freshness = (at, now) => (!at ? null : now - at > STALE_MS ? 'stale' : now - at > AGING_MS ? 'aging' : 'fresh');
+// 확인한 때가 지금보다 뒤면 얼마나 지났는지 몰라 stale로 본다. 솔리오에 들어올 때 다시 읽어 지금 시계로 적은 값으로 바꾼다(readAhead).
+export const freshness = (at, now) => (!at ? null : readAhead(at, now) || now - at > STALE_MS ? 'stale' : now - at > AGING_MS ? 'aging' : 'fresh');
 
 /* ---------- 요금표(3차) ---------- */
 // 요금표 확인 날짜('YYYY-MM-DD')를 이 PC 시간대의 그날 0시로.

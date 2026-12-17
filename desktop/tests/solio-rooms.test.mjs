@@ -156,6 +156,9 @@ test('manage room: the second line says one thing in order — reading, re-login
   assert.equal(then([unread, { ...unread, id: 'v', email: 'v@example.com' }]), '아직 읽지 않은 계정이 둘 있습니다.');
   const away = weekly('a', 'gemini', 10, NOW + D, { state: 'elsewhere' });
   assert.equal(then([ok, away], { check: { at: NOW - 60e3 } }), '이 PC에 로그인된 계정은 모두 방금 읽었고, 막힌 계정은 없습니다.');
+  // 확인한 때가 지금보다 뒤면(PC 시계를 뒤로 돌린 경우) 때를 쓰지 않는다(0.6.5 검수 F1)
+  assert.equal(then([ok], { check: { at: NOW + D } }), '모두 읽었고, 막힌 계정은 없습니다.');
+  assert.equal(then([ok, away], { check: { at: NOW + D } }), '이 PC에 로그인된 계정은 모두 읽었고, 막힌 계정은 없습니다.');
   assert.equal(then([away]), 'Gemini a 계정은 지금 이 PC에 로그인되어 있지 않습니다.');
 });
 
@@ -206,6 +209,13 @@ test('manage room: the middle of an account line follows its state, and the brig
   assert.equal(m.rows.at(-1).gap, true);
   assert.equal(readWord(NOW - 60e3, NOW), '방금 읽음');
   assert.equal(readWord(NOW - 2 * D, NOW), '11월 16일에 읽음');
+  // 읽은 때가 지금보다 뒤면(PC 시계를 뒤로 돌린 경우) 언제 읽었는지 몰라 쓰지 않는다. 1분 안은 여유다(0.6.5 검수 F1)
+  assert.equal(readWord(NOW + D, NOW), '');
+  assert.equal(readWord(NOW + 30e3, NOW), '방금 읽음');
+  // 계정 줄도 요약판과 같은 판정이다. 넉넉한 줄은 값만 쓰고, 못 읽은 줄은 그 값을 마지막 값으로 쓰지 않는다
+  const ahead = { ...weekly('fa', 'claude', 36, NOW + 3 * D), live: { readAt: NOW + D, weekly: { usedPercent: 36, resetsAt: NOW + 3 * D } } };
+  const m2 = manageRoom(snap([ahead, { ...ahead, id: 'fe', email: 'fe@example.com', state: 'error' }]), st(), NOW);
+  assert.deepEqual(['fa', 'fe'].map(id => m2.rows.find(r => r.key === 'a:' + id).mid), ['한도 64% 남음', '읽지 못했습니다']);
 });
 
 test('manage room: the price and the billing words of an account line', () => {

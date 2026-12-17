@@ -38,6 +38,15 @@ test('keyboard focus on the top-left orb brightens the space name like a hover, 
   assert.ok(css.includes('#portal-entry .here:has(.here-orb:focus-visible) .here-name svg{opacity:1}'));
 });
 
+// 밝기만으로는 약했다. 같은 초점에서 이름이 굵어지고, 굵은 글자 폭을 같은 이름으로 미리 잡아 꺾쇠가 밀리지 않는다(유호님 12-18 2안, PC 0.6.5 검수 F2)
+test('keyboard focus on the orb also sets the space name in bold, with the bold width held in advance and no plate or ring', () => {
+  assert.ok(css.includes('#portal-entry .here:has(.here-orb:focus-visible) [data-here-text]{font-weight:700}'));
+  assert.ok(css.includes('#portal-entry [data-here-text]{display:inline-flex;flex-direction:column}'));
+  assert.ok(css.includes('#portal-entry [data-here-text]::after{content:attr(data-name);font-weight:700;height:0;overflow:hidden;visibility:hidden;pointer-events:none}'));
+  const focusRules = css.split('}').filter(r => r.includes('.here-orb:focus-visible)'));
+  assert.ok(focusRules.length >= 3 && focusRules.every(r => !/background|outline:\s*\d|box-shadow|border:/.test(r)), 'the orb focus draws no plate, ring or shadow');
+});
+
 test('the Solio room scrolls instead of overflowing, and a lone action sits under the sentence', () => {
   assert.match(css, /#portal-entry \.room\{[^}]*max-height:calc\(100% - 168px\);overflow-y:auto/);
   assert.match(css, /#portal-entry \.rows\[hidden\] \+ \.read\{justify-content:flex-start\}/);

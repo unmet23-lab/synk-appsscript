@@ -625,3 +625,26 @@ test('an unread row whose reset already passed keeps the remaining percent it ac
   const stale=accountState(row({id:'st',live}),NOW,NOW);
   assert.deepEqual([stale.state,stale.errorKind,stale.lastLeft],['error','stale',20]);
 });
+
+// 0.6.5 검수 F1: 읽은 때가 지금보다 뒤인 값(PC 시계를 뒤로 돌린 경우)은 판정 하나(readAhead)로 믿지 않는다.
+test('a read time ahead of the clock is judged in one place: no last value, no 「오늘은 이 계정부터」, and a reread on entry',async()=>{
+  const {readAhead,accountState,serviceGroups,freshness}=await model;
+  // 1분은 여유다. 본체가 같은 PC 시계로 적은 뒤에 화면이 그리므로 보통은 지금보다 앞선다
+  assert.deepEqual([NOW+60e3,NOW+60e3+1,NOW-H,null,undefined,0].map(t=>readAhead(t,NOW)),[false,true,false,false,false,false]);
+  // 못 읽은 줄의 마지막 값: 읽은 때가 지금보다 뒤면 쓰지 않는다(요약판의 「읽지 못했습니다」와 같다)
+  const live={readAt:NOW+D,weekly:{usedPercent:30,resetsAt:NOW+3*D}};
+  const err=accountState(row({id:'fe',state:'error',errorKind:'transient',live}),NOW);
+  assert.deepEqual([err.state,err.lastLeft,'lastGauge' in err],['error',undefined,false]);
+  assert.equal(accountState(row({id:'pe',state:'error',errorKind:'transient',live:{...live,readAt:NOW-H}}),NOW).lastLeft,70);
+  // 전체 확인 때가 지금보다 뒤면 그 때를 잣대로 계정 값을 낡았다고(「못 읽음」) 하지 않는다
+  assert.equal(accountState(row({id:'ck',live:{readAt:NOW-H,weekly:{usedPercent:30,resetsAt:NOW+3*D}}}),NOW,NOW+D).state,'ok');
+  // 「오늘은 이 계정부터」: 하루 안에 초기화되는 넉넉한 계정을 먼저 권하지만, 읽은 때가 지금보다 뒤면 언제 읽었는지 몰라 권하지 않는다
+  const soon=row({id:'so',live:{readAt:NOW-10*60e3,weekly:{usedPercent:30,resetsAt:NOW+10*H}}});
+  const roomy=row({id:'ro',live:{readAt:NOW-10*60e3,weekly:{usedPercent:10,resetsAt:NOW+5*D}}});
+  const g1=serviceGroups([soon,roomy],NOW)[0];
+  assert.deepEqual([g1.today?.row.id,g1.best.row.id],['so','so']);
+  const g2=serviceGroups([{...soon,live:{...soon.live,readAt:NOW+D}},roomy],NOW)[0];
+  assert.deepEqual([g2.today,g2.best.row.id],[null,'ro']);
+  // 들어올 때 다시 읽기: 확인한 때가 지금보다 뒤면 얼마나 지났는지 몰라 오래된 값으로 본다
+  assert.deepEqual([NOW-60e3,NOW+30e3,NOW+D,NOW-2*H].map(t=>freshness(t,NOW)),['fresh','fresh','stale','stale']);
+});
