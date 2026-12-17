@@ -16121,7 +16121,7 @@ function readArrival(value) {
 }
 
 // experiences/synk-world-app/season1-store.mjs
-var \uC5F4\uB9B0\uD654 = Object.freeze(["s1e02"]);
+var \uC5F4\uB9B0\uD654 = Object.freeze(["s1e02", "s1e03"]);
 var EP1_WRAP = "s1e01.wrap";
 var DREAMS2 = /* @__PURE__ */ new Set(["idol", "actor"]);
 var OVER_MAX = 40;

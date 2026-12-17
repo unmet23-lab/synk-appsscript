@@ -1,4 +1,4 @@
-// 2화 재생의 셈과 글(장 261215-LIFE-seoul-drama-ep2-play). 화면은 story.browser.test.mjs가 실제 브라우저에서 눌러 본다.
+// 2화 재생의 셈과 글(장 261215-LIFE-seoul-drama-ep2-play). 3화에서만 다른 것은 flow-ep03.test.mjs가 본다. 화면은 story.browser.test.mjs가 실제 브라우저에서 눌러 본다.
 //   node --test experiences/drama/pilot/story/flow.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -219,7 +219,7 @@ test('화면 글: 세 언어의 열쇠가 같고, 빈 글과 금지한 부호와
   for (const key of Object.keys(WORDS.ko.stop)) if (!['통로없음', '계정바뀜', '지원서못받음'].includes(key)) assert.ok(['1화안마침', '불러오는중', '고를것있음', '읽지못함', '저장못함'].includes(key), key);
 });
 
-// 2화일 때 학생이 받는 story/의 파일: screen.mjs에서 정적 import로 닿는 것 모두.
+// 2화와 3화에서 학생이 받는 story/의 파일: screen.mjs에서 정적 import로 닿는 것 모두.
 const source = (address) => readFileSync(new URL(address, here), 'utf8');
 const shipped = [];
 for (const queue = ['screen.mjs']; queue.length;) {
@@ -250,7 +250,7 @@ test('지문을 낱말로 묶어도 글은 한 글자도 바뀌지 않는다', (
   for (const text of ['', ' ', '방', '급히 「나에게서만 삭제」를 누르자 내 화면에서만 사라진다.', '  앞뒤와  사이에 빈칸 둘  ', 'Чатаа андуурсан байна 🙂', '가'.repeat(200)]) assert.equal(byWord(h, text).join(''), text);
 });
 
-test('학생이 받는 2화 파일은 넷이고, 옛 사파리가 읽지 못하는 앞을 돌아보는 정규식이 없다', () => {
+test('학생이 받는 화면 파일은 넷이고, 옛 사파리가 읽지 못하는 앞을 돌아보는 정규식이 없다', () => {
   assert.deepEqual([...shipped].sort(), ['flow.mjs', 'screen.mjs', 'views.mjs', 'words.mjs']);
   for (const address of [...readdirSync(here).filter((x) => x.endsWith('.mjs') && !x.endsWith('.test.mjs')), '../pilot.mjs', '../takes.mjs', '../atlas-next-play.mjs', '../strings.mjs', '../orbloom.mjs', '../../s1/화면조각/지원서.mjs', '../../s1/화면조각/공통.mjs']) {
     assert.ok(!/\(\?<[=!]/u.test(source(address)), address);
@@ -267,7 +267,7 @@ test('주소: story/의 화면 파일은 정한 세 꼴로만 다른 파일을 �
     }
     assert.ok(!/import\(\s*[^'"\s]/u.test(code), `${name}: 이어 붙인 주소로 import한다`);
     assert.ok(!/new URL\(\s*[^'"\s]/u.test(code), `${name}: 이어 붙인 주소를 쓴다`);
-    for (const m of code.matchAll(/fetch\(\s*([^,)]+)/gu)) assert.equal(m[1], "'world-lesson-s1e02.json'", `${name}: 강의 말고 다른 것을 받는다`);
+    for (const m of code.matchAll(/fetch\(\s*([^,)]+)/gu)) assert.match(m[1], /^'world-lesson-s1e0[23]\.json'$/u, `${name}: 강의 말고 다른 것을 받는다`);
     assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie|sendBeacon/u.test(code), `${name}: 이 창에 무언가를 저장하거나 보낸다`);
   }
 });

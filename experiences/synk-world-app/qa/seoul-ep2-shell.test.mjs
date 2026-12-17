@@ -1,4 +1,5 @@
 // 앱 셸(app-shell.mjs)이 2화에서 맡는 일(장 261215-LIFE-seoul-drama-ep2-play): 2화 창을 여는 차례, 저장 통로를 두고 치우는 때, 고르기 창, 로그인 표시.
+// 3화(장 261217-LIFE-seoul-drama-ep3-play)의 창은 「3화 창」으로 시작하는 시험이 본다.
 // 셸은 브라우저 입구라 통째로 부르지 않고, 셸 원문의 선언을 글자 그대로 떼어 흉내 방에서 돌린다(tests/lib/source-statements.cjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,14 +14,14 @@ const plain=value=>JSON.parse(JSON.stringify(value));   // 흉내 방에서 만�
 
 /* ── 2화 창 열기 ── */
 // 열기 하나에서 일어난 일을 log에 차례로 적는다. cell은 문보다 먼저 맞춘 기록의 2화 칸이고, rebuild가 참이면 맞추는 사이 생활 기록이 다시 서서 앞 입구의 문이 닫힌다.
-function room({on=true,guest=false,cell={state:'start',scene:null,reason:null},rebuild=false,blocked=false,play='ready',ready={ok:true}}={}){
- const log=[],screens=[],resources=[],story={story:true};
+function room({on=true,on3=true,guest=false,cell={state:'start',scene:null,reason:null},rebuild=false,blocked=false,play='ready',ready={ok:true}}={}){
+ const log=[],screens=[],resources=[],asked=[],story={story:true};
  const entrance=name=>({gameReady:async game=>{log.push(`문 확인 ${game} ${name}`);return ready;},gameDoor:async()=>{log.push(`문 열기 ${name}`);return {api:{door:name},dispose:()=>log.push(`문 닫기 ${name}`)};},gameUnavailable:()=>()=>{},failure:()=>null});
  const session={status:()=>({play:{phase:play}}),dispose:()=>log.push('놀이 기록 버림'),closeGame(){}};
  const context=vm.createContext({games:{drama:{title:'드라마',path:'drama/',microphone:true},runner:{title:'바람길',path:'korean-runner/'}},DRAMA:'drama',
   dramaInvite:{},operating:true,client:{snapshot:guest?null:{accountId:'acc-a'}},gameLaunch:0,activeGameSession:null,screen:'',GUEST_GAMES:new Set(),guestTrials:{open:()=>[]},front:null,
-  ep2On:()=>on,signInForEp2:()=>log.push('2화 로그인'),signIn:()=>log.push('로그인'),seoulText:key=>key,lifeBlocked:()=>blocked,lifeKeyBlocked:()=>context.lifeBlocked(),showLifeRecovery:()=>context.show('고르기','','life-recovery'),
-  season1:{story:()=>(log.push('통로 만들기'),story),async recheck(){log.push('기록 맞추기');if(rebuild)context.life.atlasNext=entrance('새 입구');await context.during?.();return cell;}},seoul:{refreshRoad:()=>log.push('칸 다시 그리기')},
+  ep2On:()=>on,ep3On:()=>on3,signInForEp2:()=>log.push('2화 로그인'),signIn:()=>log.push('로그인'),seoulText:key=>key,lifeBlocked:()=>blocked,lifeKeyBlocked:()=>context.lifeBlocked(),showLifeRecovery:()=>context.show('고르기','','life-recovery'),
+  season1:{story:ep=>(asked.push(ep),log.push('통로 만들기'),story),async recheck(options){asked.push(options);log.push('기록 맞추기');if(rebuild)context.life.atlasNext=entrance('새 입구');await context.during?.();return cell;}},seoul:{refreshRoad:()=>log.push('칸 다시 그리기')},
   home:{isMaru:true,openPanel:()=>context.worldPanel.open?context.screen:'',attachPanelResource:resource=>resources.push(resource)},
   life:{education:{applyPreferences:()=>true},atlasNext:entrance('입구'),closed:false,recoveryShown:true,ensure:async()=>{},reload:async()=>{}},
   account:{prepareGame:async()=>(log.push('놀이 기록'),session),supportsSpeaking:true},mountDramaHost:()=>(log.push('말하기 통로'),{dispose:()=>log.push('말하기 통로 치움')}),
@@ -29,7 +30,7 @@ function room({on=true,guest=false,cell={state:'start',scene:null,reason:null},r
  context.show=(title,html,type)=>{context.gameLaunch++;for(const old of resources.splice(0))old.dispose();context.screen=type;context.worldPanel.open=true;screens.push({title,html,type});if(type==='game')log.push(`틀 ${html.match(/src="([^"]+)"/)[1]} 통로 ${context.window.SYNKStoryHost===story}`);};
  context.close=()=>{context.gameLaunch++;for(const old of resources.splice(0))old.dispose();context.screen='';context.worldPanel.open=false;log.push('닫기');};
  for(const name of ['pcWindow','learningClosed','showGameClosed','showGameConflict','lifeFirst','gameAgain','launchAgain','launchGame','chooseLife','lifeRedraw','redrawLife'])vm.runInContext(statements.declaration(name),context);
- return {context,log,screens,story,get last(){return screens.at(-1)?.type;},open:(options={seoul:true,ep:'s1e02'})=>context.launchGame('drama',options),run:text=>vm.runInContext(text,context)};
+ return {context,log,screens,story,asked,get last(){return screens.at(-1)?.type;},open:(options={seoul:true,ep:'s1e02'})=>context.launchGame('drama',options),run:text=>vm.runInContext(text,context)};
 }
 
 test('2화 창: 문보다 먼저 기록을 맞추고, 저장 통로를 둔 다음 틀을 띄운다. 닫히면 통로를 치운다',async()=>{
@@ -103,6 +104,31 @@ test('2화를 열다 막힌 판에서 창을 닫지 않은 채 다른 놀이나 
  }
 });
 
+/* ── 3화 창(장 261217-LIFE-seoul-drama-ep3-play) ── */
+const THIRD={seoul:true,ep:'s1e03'};
+test('3화 창: 2화와 같은 차례로 열되 3화의 통로와 기록, 이름, 주소를 쓴다. 닫히면 통로를 치운다',async()=>{
+ const f=room();await f.open(THIRD);assert.deepEqual(f.log,['통로 만들기','놀이 기록','기록 맞추기','문 확인 drama 입구','문 열기 입구','말하기 통로','틀 drama/?ep=s1e03 통로 true']);
+ assert.deepEqual(plain(f.asked),['s1e03',{ep:'s1e03'}]);assert.deepEqual(plain(f.screens.map(({title,type})=>[title,type])),[['dramaTitle3','world-game-loading'],['dramaTitle3','game']]);
+ f.context.close();assert.equal(f.context.window.SYNKStoryHost,undefined);f.asked.length=0;await f.open();assert.deepEqual(plain(f.asked),['s1e02',{ep:'s1e02'}],'2화는 2화의 통로로 연다');
+});
+test('3화 창: 3화 스위치가 닫혀 있으면 아무 일도 없고 2화는 열린다. 손님에게는 로그인 판도 띄우지 않는다',async()=>{
+ const off=room({on3:false});await off.open(THIRD);assert.deepEqual([off.log,off.screens],[[],[]]);await off.open();assert.equal(off.last,'game');
+ const guest=room({guest:true});await guest.open(THIRD);assert.deepEqual([guest.log,guest.screens],[[],[]]);
+});
+test('3화 창: 맞춰 보니 열 수 없으면 틀을 띄우지 않고, 열다 막힌 판의 단추는 3화를 다시 연다',async()=>{
+ for(const cell of [{state:'locked',scene:null,reason:null},{state:'wait',scene:null,reason:'읽지못함'},null]){const f=room({cell});await f.open(THIRD);assert.equal(f.context.worldPanel.open,false);assert.ok(!f.log.some(line=>line.startsWith('틀')));}
+ const choose=room({cell:{state:'wait',scene:null,reason:'고를것있음'},blocked:true});await choose.open(THIRD);assert.equal(choose.last,'life-recovery');
+ const stuck=room({play:'conflict'});await stuck.open(THIRD);assert.equal(stuck.last,'world-game-conflict');
+ stuck.context.account.prepareGame=async()=>({status:()=>({play:{phase:'ready'}}),dispose(){},closeGame(){}});await stuck.run("launchAgain('drama')");assert.match(stuck.log.at(-1),/\?ep=s1e03/);
+ stuck.context.close();await stuck.run("launchGame('drama',{seoul:true})");assert.match(stuck.log.at(-1),/^틀 drama\/ /,'1화로 옮겨 가면 3화 다시 열기가 남지 않는다');
+});
+test('스위치: 3화를 열면 2화 길도 열리고, 2화만 열면 3화는 닫힌 채다. 저장 통로와 서울행 입구가 같은 스위치를 본다',()=>{
+ for(const [two,three,want] of [[false,false,[false,false]],[true,false,[true,false]],[false,true,[true,true]],[true,true,[true,true]]]){
+  const context=vm.createContext({location:{search:'',hostname:'synk.im'},ep2Open:()=>two,ep3Open:()=>three});for(const name of ['ep3Asked','ep2Asked'])vm.runInContext(statements.declaration(name),context);assert.deepEqual(plain(vm.runInContext('[ep2On(),ep3On()]',context)),want);
+ }
+ assert.match(shell,/ ep2:\{open:ep=>ep==='s1e03'\?ep3On\(\):ep2On\(\),get season1\(\)/);
+});
+
 test('기록 고르기 창: 2화를 연 판에서는 영어와 몽골어 화면에 한국어가 섞이지 않고 긴 제목도 자르지 않는다. 한국어와 스위치가 닫힌 판은 지금 글 그대로다',()=>{
  const CONFLICT='다른 기기에서도 진도가 바뀌었어요. 사용할 진도를 골라 주세요.',REJECTED='계정에 저장했어요. 기록 2개는 저장하지 못해 이 기기에 남겨 뒀어요.';
  const open=(lang,{on=true,status}={})=>{let seen;const context=vm.createContext({life:{port:{status:()=>status}},ep2On:()=>on,currentLang:()=>lang,t:(key,vars)=>t(key,vars,lang),tMessage:text=>tMessage(text,lang),notice:(label,tone,title,body)=>`${title}|${body}|`,escape:String,show:(title,html,type)=>{seen={title,html,type};}});vm.runInContext(statements.declaration('showLifeRecovery'),context);context.showLifeRecovery();return seen;};
@@ -118,15 +144,23 @@ test('기록 고르기 창: 2화를 연 판에서는 영어와 몽골어 화면�
 /* ── 저장 통로와 셸 ── */
 test('저장 통로가 부르는 일: 고르기 창과 저장된 내 길은 2화 창이 떠 있을 때만 그 자리에서 연다',()=>{
  const log=[];let options;
- const context=vm.createContext({window:{},life:{},guestSeason1:{},seasonStorage:{},ep2On:()=>true,sendWorldAction:name=>log.push(name),createSeason1Host:value=>{options=value;return {};},
+ const context=vm.createContext({window:{},life:{},guestSeason1:{},seasonStorage:{},ep2On:()=>true,ep3On:()=>false,sendWorldAction:name=>log.push(name),createSeason1Host:value=>{options=value;return {};},
   chooseLife:()=>{log.push('고르기 창');return true;},close:()=>log.push('닫기'),seoul:{refreshRoad:()=>log.push('칸 다시 그리기'),savedRoad:()=>log.push('저장된 내 길')},restoreTutor:()=>log.push('튜터'),refreshLife:()=>log.push('홈')});
  for(const name of ['storyOpen','lifeRedraw','redrawLife','season1'])vm.runInContext(statements.declaration(name),context);
- assert.equal(options.open(),true);options.send('world_apply_submit');assert.deepEqual(log.splice(0),['world_apply_submit']);
+ assert.deepEqual([undefined,'s1e02','s1e03'].map(ep=>options.open(ep)),[true,true,false],'화 이름으로 그 화의 스위치를 본다');options.send('world_apply_submit');assert.deepEqual(log.splice(0),['world_apply_submit']);
  // 저장을 기다리는 사이 학생이 2화 창을 닫았다: 아무 창도 띄우지 않고 칸만 다시 그린다. 고를 것이 없다는 뜻이 아니므로 참으로 답해 내 길을 새로 열지 않게 한다
  assert.equal(options.choose(),true);options.toRoad();options.leave();assert.deepEqual(log.splice(0),['칸 다시 그리기']);
  context.window.SYNKStoryHost={};
  assert.equal(options.choose(),true);options.toRoad();assert.deepEqual(log.splice(0),['고르기 창','저장된 내 길','닫기'],'앞 서울행 틀부터 끝내고 2화 창을 닫는다');options.leave();assert.deepEqual(log.splice(0),['닫기']);
  options.rebuilt();assert.deepEqual(log,[],'알림을 받은 그 자리에서는 그리지 않는다');vm.runInContext('redrawLife();redrawLife()',context);assert.deepEqual(log,['튜터','홈']);
+});
+test('생활 기록 통로의 상태 알림: 셸은 홈과 내 길의 칸을 다시 그린 뒤 시즌 통로에 알려, 서버가 확인해 준 기록을 3화 셈 표시와 견주게 한다(season1.saw, 장 261217-LIFE-seoul-drama-ep3-play 저장 설계 검토)',()=>{
+ const log=[];let options;
+ const context=vm.createContext({createLifeSession:value=>{options=value;return {recoveryShown:true};},lifeProgressFor:()=>null,mountLifeLearning:()=>null,
+  refreshLife:()=>log.push('홈'),home:{openPanel:()=>''},showLifeRecovery:()=>log.push('고르기 창'),seoul:{refreshRoad:()=>log.push('칸 다시 그리기')},season1:{saw:()=>log.push('셈 표시 견줌')}});
+ vm.runInContext(statements.declaration('life'),context);
+ for(const phase of ['saving','synced','conflict','offline'])options.onStatus({phase});
+ assert.deepEqual(log,Array(4).fill(['홈','칸 다시 그리기','셈 표시 견줌']).flat(),'상태가 바뀔 때마다(8초를 넘겨 닿은 저장의 답도) 견준다');
 });
 // 고르기 창에서 한 번 이상 누른다. 고르기는 저장 통로(season1.resolve)로만 한다: 포트로 바로 고르면 고르지 않은 쪽에만 있던 시즌 1의 사실을 들지 못한다.
 async function pick({on=true,open=true,seoul=true,answers=[null],status={phase:'synced',rejected:0},picking=()=>{},settling=()=>{}}={}){

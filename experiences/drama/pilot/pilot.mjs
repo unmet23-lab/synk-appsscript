@@ -87,10 +87,11 @@ const firstLang = startLang();
 // 「오늘」 한 장(11-14, experiences/drama/qa/오늘한장-20261114): 주소에 ?today=1이 있을 때만 — 둘째 날부터 첫 화면 대신 오늘 할 것(today/)을 보인다.
 // 깃발이 없으면 today/를 불러오지 않고 아래 갈래(S.today)도 비어 있어 지금 흐름 그대로다. 공개 빌드는 today/를 싣지 않는다.
 const TODAY = (() => { try { return new URLSearchParams(location.search).get('today') === '1'; } catch { return false; } })();
-// 2화(12-15, 장 261215-LIFE-seoul-drama-ep2-play): 주소가 ?ep=s1e02일 때만 이야기판(story/)을 받아 돈다. 아래의 S.story가 있는 갈래는 모두 그 몫이고,
-// 정한 이름이 아니면 story/를 받지 않고 S.story도 없어 1화 흐름 그대로다.
-const STORY = (() => { try { return new URLSearchParams(location.search).get('ep') === 's1e02'; } catch { return false; } })();
-if (STORY) { ui.ep.dataset.tag = 'EP.02'; ui.ep.replaceChildren(); }
+// 2화와 3화(12-15 장 261215-LIFE-seoul-drama-ep2-play, 12-17 장 261217-LIFE-seoul-drama-ep3-play): 주소가 ?ep=s1e02나 ?ep=s1e03일 때만 이야기판(story/)을 받아 돈다.
+// 아래의 S.story가 있는 갈래는 모두 그 몫이고, 정한 이름이 아니면 story/를 받지 않고 S.story도 없어 1화 흐름 그대로다.
+const STORY = (() => { try { const ep = new URLSearchParams(location.search).get('ep'); return ep === 's1e02' || ep === 's1e03' ? ep : null; } catch { return null; } })();
+const STORY_TAG = STORY && `EP.0${Number(STORY.slice(-2))}`;
+if (STORY) { ui.ep.dataset.tag = STORY_TAG; ui.ep.replaceChildren(); }
 const savedLang = () => { try { return localStorage.getItem('synk.world.lang'); } catch { return null; } };
 const S = {
  lang: firstLang,
@@ -811,13 +812,13 @@ async function boot() {
  intro();
 }
 
-// 2화(주소 ?ep=s1e02): 이야기판(story/screen.mjs)을 받아 장면 다섯을 맡긴다. 판정 · 되묻기 · 동의 · 녹음 · 새 대사 화면은 아래 1화 함수를 그대로 부른다.
+// 2화와 3화(주소 ?ep=s1e02, ?ep=s1e03): 이야기판(story/screen.mjs)을 받아 장면 다섯을 맡긴다. 판정 · 되묻기 · 동의 · 녹음 · 새 대사 화면은 아래 1화 함수를 그대로 부른다.
 async function bootStory() {
  S.step = 'boot';
  panel(h('div', { class: 'wait' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), tx('loading')));
  try {
   const story = await import('./story/screen.mjs');
-  await story.start({ S, W, ui, h, tx, anim, panel, cardIn, subs, stageMode, slate, hideSlate, hideMic, orbMode, newScope, isScopeActive: live, sleep, choose, setProg, showTag, playUrl, followCues, soundBtn, mineBtn, takeById,
+  await story.start({ ep: STORY, S, W, ui, h, tx, anim, panel, cardIn, subs, stageMode, slate, hideSlate, hideMic, orbMode, newScope, isScopeActive: live, sleep, choose, setProg, showTag, playUrl, followCues, soundBtn, mineBtn, takeById,
    line, meaningOf, meaningLang, syncDock, studentTurn, retakeResult, runTransfer, pickNote, coachSay, endingFix, planRevisit, newAttemptState, findDramaHost, openTrail, worldAnalysis, updateChip, reduceMotion });
  } catch (error) {
   if (S.story) throw error; // 이야기가 이미 돌고 있었으면 불러오기 실패가 아니다
@@ -1479,7 +1480,7 @@ async function runTransfer(kind = 'transfer', { rerender = false } = {}) {
  const tr = today ? transferOf(S.today.item.id) : story ? S.story.item : delayed ? S.boot.lesson.delayed : S.boot.lesson.transfer;
  stageMode('still'); subs(null); hideMic(); S.cardKey = null; panel();
  // 표지가 사라진 뒤에 카드가 올라온다(겹치지 않게).
- if (T.tries === 0 && !T.introShown) { T.introShown = true; slate(story ? S.story.text.itemTitle : tx(delayed ? 'delayedTitle' : 'transferTitle'), { k: story ? 'EP.02' : 'New situation', ms: 1200 }); await sleep(s, 1650); if (!live(s)) return; hideSlate(); }
+ if (T.tries === 0 && !T.introShown) { T.introShown = true; slate(story ? S.story.text.itemTitle : tx(delayed ? 'delayedTitle' : 'transferTitle'), { k: story ? STORY_TAG : 'New situation', ms: 1200 }); await sleep(s, 1650); if (!live(s)) return; hideSlate(); }
  else hideSlate(); // 첫 화면 회차 표지(ms 0)는 스스로 사라지지 않는다 — C에 두 번째로 들어올 때도 걷는다.
  await retryWorldStatus();
  if (!live(s)) return;

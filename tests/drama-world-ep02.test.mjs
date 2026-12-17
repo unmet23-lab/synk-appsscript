@@ -236,7 +236,7 @@ test('얼린 은행에 2화 줄이 있으면 그것을 쓰고, 번호가 줄과 
 test('2화에 탈이 나도 1화의 빌드는 그대로 돈다: 2화 원천은 --ep02일 때만 부른다', () => {
   const tool = read('tools/build-drama-world.mjs');
   assert.doesNotMatch(tool, /^import[^\n]*content-ep02/m, '맨 위에서 부르면 2화 원천의 탈이 1화 명령을 멈춘다');
-  assert.match(tool, /await import\('\.\.\/experiences\/drama\/pilot\/_src\/content-ep02\.mjs'\)/);
+  assert.match(tool, /load: \(\) => import\('\.\.\/experiences\/drama\/pilot\/_src\/content-ep02\.mjs'\)/);
   const run = (...args) => spawnSync(process.execPath, ['tools/build-drama-world.mjs', ...args], { cwd: REPO, encoding: 'utf8' });
   const first = run('--check'), second = run('--ep02', '--check');
   assert.equal(first.status, 0, first.stderr);
@@ -359,7 +359,7 @@ test('공개판: 없는 파일, 싣지 않을 파일, 알아볼 수 없는 꼴�
 
 test('공개 빌드는 2화 강의와 시즌 저장 모듈을 싣고, 강의에 적힌 소리와 사진이 공개본에 있는지 본다', () => {
   const tool = read('tools/build-world-app-public.mjs');
-  assert.match(tool, /for\(const name of \['pilot\.css'[^\]]*'world-lesson\.json','world-lesson-s1e02\.json'\]\)copyFile/);
+  assert.match(tool, /for\(const name of \['pilot\.css'[^\]]*'world-lesson\.json','world-lesson-s1e02\.json'[^\]]*\]\)copyFile/);
   // life-progress.mjs가 season1-store.mjs를 정적으로 부른다. 빠지면 공개판에서 앱이 통째로 뜨지 않는다.
   assert.match(tool, /for\(const name of \['world-bootstrap\.js'[^\]]*'season1-store\.mjs','season1-host\.mjs'[^\]]*\]\)copyFile/);
   assert.match(tool, /for\(const value of lessonMedia\(JSON\.parse\([^\n]*checkReference\('drama\/index\.html',value\)/);

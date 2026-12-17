@@ -399,7 +399,7 @@ copyFile(path.join(inviteRoot, 'invite.css'), 'invite/invite.css');
  dramaPage=story.placePage('experiences/drama/pilot/index.html',dramaPage);
  write('drama/index.html',Buffer.from(dramaPage),indexSource);
  for(const file of story.files()){sourceHashes.set(file.source,file.sourceSha256);write(file.path,file.bytes,file.source);}
- for(const name of ['pilot.css','strings.mjs','takes.mjs','orbloom.mjs','kit/atlas-next.mjs','world-lesson.json','world-lesson-s1e02.json'])copyFile(path.join(dramaRoot,name),'drama/'+name);
+ for(const name of ['pilot.css','strings.mjs','takes.mjs','orbloom.mjs','kit/atlas-next.mjs','world-lesson.json','world-lesson-s1e02.json','world-lesson-s1e03.json'])copyFile(path.join(dramaRoot,name),'drama/'+name);
  const mediaManifest=path.join(dramaRoot,'media/manifest.json');if(!fs.existsSync(mediaManifest))throw Error('Drama media missing: run node tools/build-drama-pilot-assets.mjs first');
  for(const item of JSON.parse(fs.readFileSync(mediaManifest,'utf8')).files){
   if(!/^[A-Za-z0-9_.-]+$/.test(item.file))throw Error('Invalid drama media name: '+item.file);

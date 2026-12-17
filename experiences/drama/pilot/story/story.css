@@ -1,5 +1,5 @@
-/* 2화 화면(장 261215-LIFE-seoul-drama-ep2-play). 1화의 겉(pilot.css)을 그대로 쓰고, 사진 위에 놓이는 물건과 2화에만 있는 판만 여기 둔다.
-   주소가 ?ep=s1e02일 때만 붙는다. 물건은 이야기 속의 것이다: 손에 든 휴대폰, 게시판의 흰 종이, 방문의 쪽지, 지원서.
+/* 2화와 3화 화면(장 261215-LIFE-seoul-drama-ep2-play, 261217-LIFE-seoul-drama-ep3-play). 1화의 겉(pilot.css)을 그대로 쓰고, 사진 위에 놓이는 물건과 이야기판에만 있는 판만 여기 둔다.
+   주소가 ?ep=s1e02나 ?ep=s1e03일 때만 붙는다. 물건은 이야기 속의 것이다: 손에 든 휴대폰, 게시판의 흰 종이, 방문의 쪽지, 냉장고 문의 포스트잇, 지원서.
    흰 종이 위의 글자는 검정 하나(#0a0a0a)에 진하기만 다르고, 선은 1px다. 움직임은 떠오르기와 걷히기뿐이다. */
 .story { --paper: #fff; --on-paper: #0a0a0a; --on-paper-2: rgba(10,10,10,.6); --paper-line: rgba(10,10,10,.14); --layer-top: calc(max(14px, env(safe-area-inset-top)) + 76px); }
 
@@ -23,6 +23,11 @@
 .story .subs { z-index: 12; }
 .story .subs .told { margin: 0; max-width: 34em; font-size: 15.5px; font-weight: 500; line-height: 1.55; letter-spacing: -.015em; color: rgba(255,255,255,.9); text-wrap: balance; }
 .story .subs .thought { font-family: 'Pilot SUIT', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-weight: 300; } /* 부호까지 한 글꼴로: 다른 글꼴에는 이 굵기가 없다 */
+
+/* 전화 너머로 들리는 말(3화): 이름 옆에 수화기와 통화 중이라는 말을 둔다. 글은 화면 언어로 screen.mjs가 준다 */
+.story .subs[data-call] .who { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.story .subs[data-call] .who::before { content: ''; order: 1; flex: none; width: 13px; height: 13px; margin-left: 3px; background: rgba(255,255,255,.86); clip-path: path('M4.43 1.89 2.48 2.32C2.11 2.43 1.89 2.75 1.89 3.13c.27 4.32 3.62 7.67 7.94 7.94.38 0 .7-.22.81-.59l.43-1.94-2.54-1.24-1.19 1.19c-1.24-.59-2.27-1.62-2.86-2.86l1.19-1.19Z'); }
+.story .subs[data-call] .who::after { content: var(--call); order: 2; font: 600 12px/1.3 var(--sans); letter-spacing: -.01em; text-transform: none; color: rgba(255,255,255,.86); }
 
 /* 다음으로만 있는 줄: 유리 판을 걷고 단추만 둔다(대사와 사진이 주인공) */
 .story .panel.bare { overflow: visible; padding: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -68,6 +73,8 @@ html[lang="mn"] .story .levels h3, html[lang="mn"] .story .save-row .lead { font
 .bubble { padding: 9px 13px 10px; border-radius: 4px 16px 16px 16px; background: #f0f0f1; }
 .bubble .ko { font-size: 15px; font-weight: 600; line-height: 1.45; letter-spacing: -.025em; }
 .bubble .gloss { margin-top: 2px; font-size: 12px; color: var(--on-paper-2); }
+/* 말에 붙은 사진(3화 연습실 거울): 방 안에 작게 */
+.say .photo { display: block; width: min(148px, 17.5vh); aspect-ratio: 3 / 4; object-fit: cover; margin-bottom: 6px; border-radius: 4px 16px 16px 16px; background: #f0f0f1; }
 .mine .bubble { border-radius: 16px 4px 16px 16px; background: var(--on-paper); color: #fff; }
 .mine .bubble .gloss { color: rgba(255,255,255,.72); }
 .say .unread { margin: 5px 2px 0 0; font-size: 12.5px; color: var(--on-paper-2); font-variant-numeric: tabular-nums; }
@@ -96,6 +103,31 @@ html[lang="mn"] .story .levels h3, html[lang="mn"] .story .save-row .lead { font
   .paper.postit { top: 4px; width: min(372px, 88%); padding: 19px 22px 12px; }
   .paper.postit .gloss { margin-top: 4px; }
 }
+
+/* 기숙사 냉장고 문(3화): 사진 속 문에 붙은 글 한 장과 포스트잇을 크게 본다. 문은 뒤의 사진이라 판을 깔지 않는다. 쪽지가 늘면 안에서 밀고, 밀린 끝은 흐려진다 */
+.fridge { --fade: 12px; align-self: start; display: grid; align-content: start; gap: 14px; width: min(352px, 100%); max-height: calc(100% - var(--dock-h, 80px) - var(--dock-gap) - 10px); overflow-y: auto; overscroll-behavior: contain; padding: var(--fade) 16px 18px; scrollbar-width: none; -webkit-mask-image: linear-gradient(180deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); mask-image: linear-gradient(180deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
+.fridge::-webkit-scrollbar { display: none; }
+.fridge .sign { position: relative; padding: 27px 18px 15px; background: var(--paper); color: var(--on-paper); box-shadow: 0 1px 1px rgba(0,0,0,.3), 0 12px 22px -10px rgba(0,0,0,.55); text-align: center; }
+.fridge .magnet { position: absolute; left: 50%; top: 8px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #1b1b1e; box-shadow: 0 2px 3px rgba(0,0,0,.35); }
+.fridge .sign .ko { font-size: 16px; font-weight: 750; line-height: 1.45; letter-spacing: -.035em; text-wrap: balance; }
+.fridge .gloss { margin-top: 5px; color: var(--on-paper-2); }
+/* 포스트잇: 내 것은 왼쪽, 옆방 것은 오른쪽에 붙는다. 기울기는 방문의 쪽지처럼 rotate라서 떠오르는 움직임이 끝날 때 튀지 않는다 */
+.fridge .note { width: fit-content; min-width: 132px; max-width: 84%; padding: 18px 18px 17px; color: var(--on-paper); box-shadow: 0 1px 1px rgba(58,38,16,.3), 0 9px 16px -7px rgba(58,38,16,.5); }
+.fridge .note.me { justify-self: start; background: linear-gradient(172deg, #fffefb, #f9f6ee); rotate: -1.2deg; }
+.fridge .note.neighbor { justify-self: end; background: linear-gradient(172deg, #fcfdfd, #ebeff1); rotate: .9deg; }
+.fridge .note .ko { font-size: 18px; font-weight: 600; line-height: 1.5; letter-spacing: -.03em; text-wrap: pretty; }
+/* 옆방이 볼펜으로 그은 빨간 줄. 이 한 글자에만 있는 이야기 속 자국이고, 글을 꾸미는 밑줄이나 형광펜이 아니다 */
+.pen { position: relative; display: inline-block; text-decoration: none; }
+.pen .stroke { position: absolute; left: -9%; right: -9%; top: 50%; height: 2px; margin-top: -1px; border-radius: 2px 1px 1px 2px; background: #d2222d; rotate: -11deg; }
+/* 가로로 눕힌 휴대폰: 쪽지를 넓고 낮게 붙여 새로 붙은 한 장이 첫 줄부터 다 보이게 한다. 답장을 고르는 동안은 판을 둘 높이가 없어 거둔다(방금 읽은 쪽지다) */
+@media (max-height: 480px) {
+  .fridge { gap: 10px; width: 100%; padding-bottom: 14px; }
+  .fridge .sign { padding: 24px 18px 11px; }
+  .fridge .note { max-width: 100%; padding: 10px 17px 11px; }
+  .fridge .note .ko { font-size: 16px; }
+  .fridge .gloss { margin-top: 2px; }
+}
+@media (max-height: 420px) { .app:has(.pick) .fridge { display: none; } }
 
 /* 지원서의 고향 칸 한 줄 */
 .form-line { justify-self: end; align-self: start; display: grid; grid-template-columns: auto auto; max-width: calc(100% - 32px); margin: 6px 16px 0; background: var(--paper); color: var(--on-paper); box-shadow: 0 12px 30px -8px rgba(0,0,0,.6); }
@@ -143,6 +175,10 @@ html[lang="mn"] .story .levels h3, html[lang="mn"] .story .save-row .lead { font
 .levels div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; padding: 11px 0; border-top: 1px solid var(--paper-line); }
 .levels dt { font-size: 13px; color: var(--on-paper-2); }
 .levels dd { margin: 0 0 0 auto; font-size: 17px; font-weight: 750; letter-spacing: -.035em; }
+/* 줄마다 설명하는 문장인 카드(3화): 이름표 아래에 왼쪽부터 쓰고, 바로 밑에 뜻을 작게 둔다 */
+.levels.prose div { display: block; padding: 12px 0 13px; }
+.levels.prose dd { margin: 3px 0 0; font-size: 15.5px; font-weight: 650; line-height: 1.5; letter-spacing: -.03em; text-wrap: pretty; }
+.levels.prose .mean { margin-top: 4px; font-size: 12.5px; font-weight: 400; letter-spacing: -.005em; color: var(--on-paper-2); }
 .next-story { margin: 0 0 6px; }
 .next-story img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 30%; margin-bottom: 12px; }
 .next-story .strong { margin: 0 0 4px; font-size: 18px; letter-spacing: -.035em; }

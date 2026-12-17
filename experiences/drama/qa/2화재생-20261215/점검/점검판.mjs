@@ -1,6 +1,7 @@
 // 2화 점검판(장 261215-LIFE-seoul-drama-ep2-play). 진짜 WORLD 서버(계정 모드)와 가짜 계정 서버 하나를 띄우고 기기와 창을 여럿 붙인다.
 // 공개판으로 보려면 환경값 SYNK_WORLD_PUBLIC_PAYLOAD에 빌드한 world 폴더를 준다. 밖으로 나가는 요청은 모두 막고 센다.
 // 공개판이 사이트 뿌리에서 부르는 /atlas/와 /assets/ 파일은 SYNK_SITE_ROOT에 빌드한 사이트 폴더를 주면 그 폴더 안에서만 내준다.
+// SYNK_WORLD_LIVE=https://synk.im을 주면 지금 공개된 파일을 받아 그대로 낸다(읽기만 한다). 계정 서버는 이때도 가짜다.
 // 가짜 계정 서버는 실제 synk-play처럼 견줄 앞값이 다르면 409를 주고, 같은 요청 번호로 다시 오면 처음 답을 그대로 준다.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -64,9 +65,24 @@ export async function openLab({ out, channel = 'msedge', say = console.log } = {
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(config));
   const port = await freePort(), url = `http://127.0.0.1:${port}`;
   const payload = process.env.SYNK_WORLD_PUBLIC_PAYLOAD ? path.resolve(process.env.SYNK_WORLD_PUBLIC_PAYLOAD) : null;
-  const api = payload ? new URL(JSON.parse(fs.readFileSync(path.join(payload, 'world-config.json'), 'utf8')).account.accountApiUrl).origin : API;
+  const live = process.env.SYNK_WORLD_LIVE ? new URL(process.env.SYNK_WORLD_LIVE).origin : null;
+  const published = live ? await (await fetch(`${live}/world/world-config.json`)).json() : payload ? JSON.parse(fs.readFileSync(path.join(payload, 'world-config.json'), 'utf8')) : null;
+  const api = published ? new URL(published.account.accountApiUrl).origin : API;
   let server, output = '';
-  if (payload) {
+  if (live) {
+    server = http.createServer(async (req, res) => {
+      const u = new URL(req.url, url);
+      if (u.pathname === '/health') { res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"mode":"account"}'); return; }
+      if (u.pathname === '/assets/launch-notice.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }).end(''); return; }
+      try {
+        const got = await fetch(`${live}${u.pathname}${u.search}`, { headers: req.headers.range ? { range: req.headers.range } : {} }), body = Buffer.from(await got.arrayBuffer());
+        const headers = { 'Cache-Control': 'no-store' };
+        for (const name of ['content-type', 'content-range', 'accept-ranges']) if (got.headers.get(name)) headers[name] = got.headers.get(name);
+        res.writeHead(got.status, headers); res.end(req.method === 'HEAD' ? undefined : body);
+      } catch { res.writeHead(502).end(); }
+    });
+    await new Promise((r) => server.listen(port, '127.0.0.1', r));
+  } else if (payload) {
     server = http.createServer((req, res) => {
       const u = new URL(req.url, url);
       if (u.pathname === '/health') { res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"mode":"account"}'); return; }
@@ -155,8 +171,8 @@ export async function openLab({ out, channel = 'msedge', say = console.log } = {
   }
 
   /** 기기 하나(브라우저 자리). account가 없으면 손님이다. signIn으로 나중에 로그인시킨다. */
-  async function newDevice({ account = null, viewport = { width: 390, height: 844 }, lang = 'ko', reducedMotion = 'reduce', opening = false, label = '', rate = 1 } = {}) {
-    const context = await browser.newContext({ viewport, locale: 'ko-KR', timezoneId: 'Asia/Seoul', reducedMotion, permissions: ['microphone'] });
+  async function newDevice({ account = null, viewport = { width: 390, height: 844 }, lang = 'ko', reducedMotion = 'reduce', opening = false, label = '', rate = 1, scale = 1 } = {}) {
+    const context = await browser.newContext({ viewport, deviceScaleFactor: scale, locale: 'ko-KR', timezoneId: 'Asia/Seoul', reducedMotion, permissions: ['microphone'] });
     context.setDefaultTimeout(25e3);
     const device = { context, account, label, problems: [], external: [], posts: [], visits: [] };
     await context.route('**/*', (route) => {
@@ -197,9 +213,9 @@ export async function openLab({ out, channel = 'msedge', say = console.log } = {
   const frameAt = async (page, part, ms = 25e3) => { for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(60)) { const f = page.frames().find((x) => { try { return new URL(x.url(), url).pathname.includes(part); } catch { return false; } }); if (f) return f; } throw Error(`틀이 없다: ${part}`); };
   async function close() {
     await browser.close().catch(() => {});
-    if (payload) { server.closeAllConnections?.(); server.close(); } else server.kill('SIGKILL');
+    if (payload || live) { server.closeAllConnections?.(); server.close(); } else server.kill('SIGKILL');
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* 윈도우가 잠깐 쥐고 있을 때 */ }
   }
-  say(`점검판 ${url}${payload ? ` · 공개판 ${payload}` : ''}`);
+  say(`점검판 ${url}${live ? ` · 지금 공개된 ${live}` : payload ? ` · 공개판 ${payload}` : ''}`);
   return { url, root, browser, openAccount, newDevice, shot, frameAt, close, log: () => output };
 }

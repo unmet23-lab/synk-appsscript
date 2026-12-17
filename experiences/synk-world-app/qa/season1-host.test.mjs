@@ -20,7 +20,7 @@ async function applied(t){const win=await account(t),story=win.season.story();aw
 
 test('통로의 모양: 부모 창과 재생기가 부르는 이름을 모두 내고, 재생기에 주는 객체는 얼려 둔다',async t=>{
  const win=await account(t),story=win.season.story();
- assert.deepEqual(Object.keys(win.season).sort(),['begin','cell','drop','ep1Done','gather','lines','moveGuest','recheck','resolve','settle','story']);
+ assert.deepEqual(Object.keys(win.season).sort(),['begin','cell','drop','ep1Done','gather','lines','moveGuest','recheck','resolve','saw','settle','story']);   // saw는 셸이 생활 기록 통로의 상태 알림마다 부른다(3화 셈)
  assert.deepEqual(Object.keys(story).sort(),['apply','ep','finish','open','road','sceneEnd','version']);assert.deepEqual([story.version,story.ep],[1,'s1e02']);
  assert.ok(Object.isFrozen(win.season)&&Object.isFrozen(story));
 });

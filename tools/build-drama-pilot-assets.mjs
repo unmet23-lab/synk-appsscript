@@ -14,7 +14,12 @@
 //  · 무엇을 어느 이름으로 내는지는 content-ep02.mjs가 정한다. 소리는 원천의 녹음 기록(s1/소리/<머리>.json)에 적힌 「말」이 강의의 글과 같을 때만 만든다.
 //  · 아직 없는 원천은 건너뛰고 알린다. 강의에서는 그 자리가 null로 남는다. 새 소리나 사진이 들어오면 이 명령, build-drama-world.mjs --ep02 차례로 다시 돌린다.
 //  · --확인은 만들지 않고 보기만 한다. 사본을 만든 뒤 원천을 새로 녹음하거나 다시 그렸으면 그 이름을 알린다.
-//  · 두 명령은 manifest.json과 media-list.json을 함께 쓴다. 서로의 줄은 남기고 제 줄만 갈아 끼운다.
+//  · 화마다 도는 명령들은 manifest.json과 media-list.json을 함께 쓴다. 서로의 줄은 남기고 제 줄만 갈아 끼운다.
+//
+// 3화(2026-12-17): node tools/build-drama-pilot-assets.mjs --ep03 [--확인]
+//  · 2화와 같은 일을 s1/소리/ep03-*와 s1/사진/ep03-*로 한다. 무엇을 내는지는 content-ep03.mjs가 정한다.
+//  · 3화가 다시 쓰는 2화의 되묻기(서하, 하린)와 1화의 코치 소리는 저마다 제 명령이 만든 사본을 함께 쓴다. 그래서 여기서 내지 않는다.
+//  · 새 소리나 사진이 들어오면 이 명령, build-drama-world.mjs --ep03 차례로 다시 돌린다.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -46,6 +51,8 @@ const LIST_FILE = path.join(OUT, '..', 'media-list.json');
 const MANIFEST_FILE = path.join(OUT, 'manifest.json');
 /** 2화 명령이 맡는 재생 사본인가. 문 교수의 되묻기는 1화에서 녹음했지만 1화 화면에는 나오지 않아 2화가 처음 낸다. */
 export const isEp02Media = (name) => /^(?:ep02-|professor-ask-)/.test(name);
+/** 3화 명령이 맡는 재생 사본인가. */
+export const isEp03Media = (name) => /^ep03-/.test(name);
 
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const ff = (args) => execFileSync('ffmpeg', ['-hide_banner', '-v', 'error', '-nostdin', '-y', ...args], { stdio: ['ignore', 'inherit', 'inherit'] });
@@ -170,9 +177,15 @@ function record(files, mine) {
  return [];
 }
 
-/** 2화: 저장소에 든 소리와 사진에서 2화의 재생 사본만 낸다. */
-async function mainEp02() {
- const { storySounds, STILLS, BACKDROP, stillFile, stillSource } = await import('../experiences/drama/pilot/_src/content-ep02.mjs');
+// 원천은 그 화를 부를 때만 읽는다. 한 화의 원천에 생긴 탈이 다른 화의 명령을 멈추지 않는다.
+const STORY_ASSETS = {
+ '--ep02': { n: 2, mine: isEp02Media, load: () => import('../experiences/drama/pilot/_src/content-ep02.mjs') },
+ '--ep03': { n: 3, mine: isEp03Media, load: () => import('../experiences/drama/pilot/_src/content-ep03.mjs') },
+};
+/** 2화와 3화: 저장소에 든 소리와 사진에서 그 화의 재생 사본만 낸다. */
+async function mainStory(flag) {
+ const { n: number, mine, load } = STORY_ASSETS[flag];
+ const { storySounds, STILLS, BACKDROP, stillFile, stillSource } = await load();
  const { checkStorySounds } = await import('./build-drama-world.mjs');
  fs.mkdirSync(OUT, { recursive: true });
  const files = [], waiting = [];
@@ -183,8 +196,8 @@ async function mainEp02() {
   if (!CHECK_ONLY) make(src, dst);
   files.push({ file, kind, source: `s1/${path.basename(dir)}/${source}`, sourceSha256 });
  };
- // 코치의 말은 1화 명령이 만든 사본을 함께 쓴다. 태오의 되묻기는 2화 녹음(ep02-senior-05부터 07)이라 여기서 낸다.
- const sounds = new Map([...storySounds()].filter(([file]) => isEp02Media(file)));
+ // 코치의 말은 1화 명령이 만든 사본을 함께 쓴다. 태오의 되묻기는 2화 녹음(ep02-senior-05부터 07)이라 2화 명령이 낸다.
+ const sounds = new Map([...storySounds()].filter(([file]) => mine(file)));
  checkStorySounds(sounds, new Set([...sounds].filter(([, s]) => fs.existsSync(path.join(SOUND, s.source))).map(([file]) => file)));
  for (const [file, { source }] of sounds) take(file, 'audio', SOUND, source, cleanMp3);
  const still = (src, dst) => {
@@ -195,11 +208,11 @@ async function mainEp02() {
  for (const n of STILLS) take(stillFile(n), 'image', PHOTO, stillSource(n), still);
  take(BACKDROP.file, 'image', PHOTO, stillSource(BACKDROP.from), (src, dst) => ff(['-i', src, '-vf', 'scale=144:256:force_original_aspect_ratio=increase,crop=144:256,gblur=sigma=6,scale=288:512', '-c:v', 'libwebp', '-quality', '60', ...CLEAN, dst]));
  const changed = CHECK_ONLY ? changedSources(files, readRows()).map((file) => `${file}: 사본을 만든 뒤 원천이 바뀌었다. --확인 없이 다시 만든다`) : [];
- const problems = [...changed, ...inspect(files), ...record(files, isEp02Media)];
- console.log(`2화 파일 ${files.length}개 · ${(files.reduce((s, f) => s + (f.bytes || 0), 0) / 1024 / 1024).toFixed(2)}MB`);
+ const problems = [...changed, ...inspect(files), ...record(files, mine)];
+ console.log(`${number}화 파일 ${files.length}개 · ${(files.reduce((s, f) => s + (f.bytes || 0), 0) / 1024 / 1024).toFixed(2)}MB`);
  if (waiting.length) console.log(`아직 없는 원천 ${waiting.length}개(강의에서는 null): ${[...new Set(waiting)].join(' ')}`);
  if (problems.length) { console.error('문제:\n - ' + problems.join('\n - ')); process.exit(1); }
- console.log('메타·소리 트랙 검사 통과. 강의는 node tools/build-drama-world.mjs --ep02로 다시 낸다');
+ console.log(`메타·소리 트랙 검사 통과. 강의는 node tools/build-drama-world.mjs ${flag}로 다시 낸다`);
 }
 
 function main() {
@@ -251,7 +264,7 @@ function main() {
  }
 
  const problems = inspect(files);
- problems.push(...record(files, (name) => !isEp02Media(name)));
+ problems.push(...record(files, (name) => !Object.values(STORY_ASSETS).some(({ mine }) => mine(name))));
  const total = files.reduce((s, f) => s + (f.bytes || 0), 0);
  console.log(`파일 ${files.length}개 · ${(total / 1024 / 1024).toFixed(2)}MB`);
  if (waiting.length) console.log(`아직 없는 자리(녹음·굽기 전 — 화면은 지금 판 그대로): ${waiting.join(' · ')}`);
@@ -260,4 +273,8 @@ function main() {
  console.log('메타·소리 트랙 검사 통과');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await (argv.includes('--ep02') ? mainEp02() : main());
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+ const flags = Object.keys(STORY_ASSETS).filter((flag) => argv.includes(flag));
+ if (flags.length > 1) throw new Error('한 번에 한 화만 낸다: --ep02 또는 --ep03');
+ await (flags.length ? mainStory(flags[0]) : main());
+}

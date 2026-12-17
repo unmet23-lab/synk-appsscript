@@ -20,7 +20,7 @@ const REPLACE_AT=new Set(['card','left']);
 // brand-opening/opening.mjs의 SEEN과 같은 글자다(시험이 대조한다). 이 탭에서 오프닝을 본 적 있으면 오프닝이 건너뛴다.
 const OPENING_SEEN='synk.brand-opening.v1.seen';
 const FRAME_WAIT_MS=15000;
-const EP2='s1e02';
+const EP2='s1e02',EP3='s1e03';
 // 앱 쪽 글(화면 언어). world-strings.mjs에 넣으면 드라마 시범판 학습 묶음까지 다시 만들어야 해서 여기 둔다. 틀 안 글은 seoul-arrival/strings.mjs.
 const TEXT={
  road:{ko:'내 길',en:'My road',mn:'Миний зам'},
@@ -36,6 +36,8 @@ const TEXT={
  dramaTitle:{ko:'1화 · 개강 첫날',en:'Episode 1 · First day of class',mn:'1-р анги · Хичээлийн эхний өдөр'},
  // 2화 창의 이름. 내 길의 2화 칸(seoul-arrival/strings.mjs)과 같은 말이다.
  dramaTitle2:{ko:'2화 · 동아리 박람회',en:'Episode 2 · Club fair',mn:'2‑р анги · Клубийн үзэсгэлэн'},
+ // 3화 창의 이름(장 261217-LIFE-seoul-drama-ep3-play). 내 길의 3화 칸과 같은 말이다.
+ dramaTitle3:{ko:'3화 · 첫 당번',en:'Episode 3 · First shift',mn:'3‑р анги · Анхны ээлж'},
  // 2화 칸에서 연 로그인 판의 첫 줄과 돌아가는 단추(app-shell signInForEp2)
  ep2Lead:{ko:'로그인하면 2화가 이어져요',en:'Sign in to go on to Ep. 2',mn:'Нэвтэрвэл 2‑р анги үргэлжилнэ'},
  ep2Back:{ko:'내 길로',en:'To my road',mn:'Зам руугаа'},
@@ -140,6 +142,8 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
  // 2화(장 261215-LIFE-seoul-drama-ep2-play). 셸이 ep2로 주는 것: open(학생에게 여나), season1(저장 통로 season1-host.mjs), guest(손님의 1화 마침 season1-store.mjs),
  // mark(2화 칸에서 로그인한 탭의 표시), login(로그인 판), choose(기록 고르기 창), closed(내 길이 닫힌 뒤). 셸이 주지 않으면 아래는 모두 지금 길 그대로다.
  const ep2On=()=>{try{return ep2?.open?.()===true;}catch{return false;}};
+ // 3화(장 261217-LIFE-seoul-drama-ep3-play)도 같은 ep2가 준다. open에 화 이름을 넘기면 그 화의 스위치다. 3화의 칸과 창은 2화의 것과 같은 길을 쓴다.
+ const ep3On=()=>{try{return ep2On()&&ep2.open(EP3)===true;}catch{return false;}};
  const marked=()=>{try{return ep2On()&&ep2.mark?.pending?.()===true;}catch{return false;}};
  const unmark=()=>{try{ep2?.mark?.clear?.();}catch{}};
  function readGuest(){try{return readArrival(JSON.parse(localStorage.getItem(GUEST_ARRIVAL_KEY)||'null'));}catch{return null;}}
@@ -242,7 +246,7 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
   try{return logResults(lineStore(),who,{since,until}).map(({line,result,kind})=>kind?{line,result,kind}:{line,result});}catch{return [];}
  }
  async function openEpisode({onScene=()=>{},ep=EPISODE}={}){
-  if(ep===EP2)return openEp2();
+  if(ep===EP2||ep===EP3)return openStory(ep);
   const panel=document.querySelector('#world-panel'),who=owner();
   // 판의 경계는 완주 시각이다(같은 패널에서 「처음부터 다시」를 하면 판이 바뀐다). 앞 완주는 기록의 마지막 1화 완주부터 센다.
   const wraps=[lastWrap(who)];
@@ -265,21 +269,22 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
    }).catch(()=>{if(!panel.open)done();});
   });
  }
- // 2화(로그인한 계정만): 장면과 저장은 재생기와 저장 통로가 하고, 여기서는 패널이 닫히기를 기다렸다가 끝까지 한 판이면 객석에 앉힐 수만 틀에 넘긴다.
+ // 2화와 3화(로그인한 계정만): 장면과 저장은 재생기와 저장 통로가 하고, 여기서는 패널이 닫히기를 기다렸다가 끝까지 한 판이면 객석에 앉힐 수만 틀에 넘긴다.
  // 1화 화면을 엿보는 watchEpisode와 끝 띠는 쓰지 않는다. 기다리는 사이 앞 틀이 치워졌으면(저장된 내 길로 옮겨 감) 새 틀의 객석을 켜지 않는다.
- function openEp2(){
+ // 객석 수는 그 화를 끝낸 판의 것만 받는다(다른 화를 마친 판의 수가 이 화의 객석에 앉지 않게).
+ function openStory(ep){
   const panel=document.querySelector('#world-panel'),from=session;
-  if(!ep2On()||!panel)return Promise.resolve({status:'closed'});
+  if(!(ep===EP3?ep3On():ep2On())||!panel)return Promise.resolve({status:'closed'});
   return new Promise(resolve=>{
    let finished=false;
    const done=()=>{
     if(finished)return;finished=true;panel.removeEventListener('close',onClose);
-    let lines=null;try{lines=session===from?ep2.season1.lines():null;}catch{}
-    resolve(lines?{status:'wrap',ep:EP2,lines}:{status:'closed'});
+    let lines=null;try{lines=session===from?ep2.season1.lines(ep):null;}catch{}
+    resolve(lines?{status:'wrap',ep,lines}:{status:'closed'});
    };
    const onClose=()=>setTimeout(()=>{if(!panel.open)done();},0),left=()=>{if(!panel.open)done();};
    panel.addEventListener('close',onClose);
-   Promise.resolve(launchGame('drama',{seoul:true,ep:EP2})).then(left,left);
+   Promise.resolve(launchGame('drama',{seoul:true,ep})).then(left,left);
   });
  }
  // 오늘 기록 아래 띠. 시범판 단추를 가리지 않게 틀 높이를 그만큼 줄인다.
@@ -326,21 +331,32 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
  // 내 길의 2화 칸(장 261215-LIFE-seoul-drama-ep2-play 「누가 언제 2화를 여나」). 틀은 따로 셈하지 않는다: 내 길을 그릴 때마다 cell을 묻고, 누르면 할 일만 부른다.
  // 고르기 창과 로그인 판(#world-panel)도 사진 판처럼 닫힌 채에서 열려야 틀 위에 선다(openPhoto).
  const overFrame=()=>{const panel=document.querySelector('#world-panel');if(panel?.open){close();if(panel.open)panel.close();}};
- let lastCell=null;
+ // 다시 보기(?seoul=1로 다시 여는 끝낸 기록)도 틀이 저장하지 않으므로 저장하지 않는 판이다.
+ // 한 번 읽은 학생의 기록을 다시 읽는 몇 초 동안에는 직전 값을 그대로 낸다(내 4급 keep4-host와 같은 규칙) — 창을 오갈 때마다 단추가 사라졌다 돌아오지 않게.
+ // 그 사이에 누르면 여는 길이 기록을 기다린다(app-shell launchGame의 recheck, 저장된 내 길은 follow). 직전 값은 화마다 따로 둔다.
+ const lastCell={};
+ function cellOf(ep){
+  let value=null;try{value=ep2.season1.cell({keep:!!(session?.keep||session?.replay),ep});}catch{return null;}
+  const last=lastCell[ep];
+  if(value?.state==='wait'&&value.reason==='불러오는중')return last?.session===session&&last.owner===owner()?last.value:value;
+  lastCell[ep]={session,owner:owner(),value};return value;
+ }
+ // 고르기 창을 띄웠으면 참. 다른 창에서 이미 골라 고를 것이 없으면 거짓이고, 틀이 다시 불러온다.
+ const chooseOver=()=>{overFrame();return ep2.choose()===true;};
  const ep2Bridge=Object.freeze({
-  // 다시 보기(?seoul=1로 다시 여는 끝낸 기록)도 틀이 저장하지 않으므로 저장하지 않는 판이다.
-  // 한 번 읽은 학생의 기록을 다시 읽는 몇 초 동안에는 직전 값을 그대로 낸다(내 4급 keep4-host와 같은 규칙) — 창을 오갈 때마다 단추가 사라졌다 돌아오지 않게.
-  // 그 사이에 누르면 여는 길이 기록을 기다린다(app-shell launchGame의 recheck, 저장된 내 길은 follow).
-  cell(){
-   let value=null;try{value=ep2.season1.cell({keep:!!(session?.keep||session?.replay)});}catch{return null;}
-   if(value?.state==='wait'&&value.reason==='불러오는중')return lastCell?.session===session&&lastCell.owner===owner()?lastCell.value:value;
-   lastCell={session,owner:owner(),value};return value;
-  },
+  cell:()=>cellOf(EP2),
   saved:()=>savedRoad(),
   login(){overFrame();ep2.login();},
-  // 고르기 창을 띄웠으면 참. 다른 창에서 이미 골라 고를 것이 없으면 거짓이고, 틀이 다시 불러온다.
-  choose(){overFrame();return ep2.choose()===true;},
+  choose:chooseOver,
   recheck:()=>ep2.season1.recheck(),
+ });
+ // 내 길의 3화 칸(장 261217-LIFE-seoul-drama-ep3-play 「누가 언제 3화를 여나」). 2화 칸과 같은 일을 하되 3화의 값을 낸다. 손님에게는 3화의 단추가 없어 로그인이 없다.
+ // 2화 칸과 이름을 나눠 두어, 3화를 모르는 옛 다리에서는 틀이 3화 칸을 지금 모양 그대로 그린다.
+ const ep3Bridge=Object.freeze({
+  cell:()=>cellOf(EP3),
+  saved:()=>savedRoad(),
+  choose:chooseOver,
+  recheck:()=>ep2.season1.recheck({ep:EP3}),
  });
  const host=Object.freeze({
   ready(api){const s=session;if(!s)return;s.api=api;try{api.setLang(currentLang());}catch{}s.markReady?.(api);},
@@ -356,6 +372,8 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
   get keep4(){return keep4Ready()?openKeep4Now:undefined;},
   // 2화를 학생에게 열었을 때만 이름이 있다 — 없으면 틀은 지금 모양 그대로 그린다.
   get ep2(){return ep2On()?ep2Bridge:undefined;},
+  // 3화를 학생에게 열었을 때만 이름이 있다 — 없으면 틀은 3화 칸을 지금 모양(곧 열려요) 그대로 그린다.
+  get ep3(){return ep3On()?ep3Bridge:undefined;},
  });
  function installHost(){window.SYNKSeoulHost=host;}
 

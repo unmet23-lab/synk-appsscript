@@ -535,12 +535,12 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     });
   }
 
-  test('1화는 2화의 것을 받지 않고, 정한 이름이 아닌 회차는 1화다', opt, async () => {
-    for (const query of ['', 'ep=s1e01', 'ep=s1e03', 'ep=S1E02']) {
+  test('1화는 2화와 3화의 것을 받지 않고, 정한 이름이 아닌 회차는 1화다', opt, async () => {
+    for (const query of ['', 'ep=s1e01', 'ep=s1e04', 'ep=S1E02']) {
       const stage = await (await stageFor({ host: {} })).enter(query);
       await stage.frame.waitForFunction(() => document.querySelector('#panel button'));
-      assert.doesNotMatch((await stage.look()).tag, /EP\.02/u);
-      assert.deepEqual(stage.asked.filter((x) => /story\/|s1e02|ep02|화면조각/u.test(x) && !x.endsWith('fake-host.mjs')), [], query);
+      assert.doesNotMatch((await stage.look()).tag, /EP\.0[2-9]/u);
+      assert.deepEqual(stage.asked.filter((x) => /story\/|s1e0[2-9]|ep0[2-9]|화면조각/u.test(x) && !x.endsWith('fake-host.mjs')), [], query);
       assert.deepEqual((await stage.fake()).calls, []);
       await stage.close();
       open.splice(open.indexOf(stage), 1);

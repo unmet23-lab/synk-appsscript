@@ -1387,8 +1387,13 @@ const townLine=ko=>`<span class="town">${L(ko)}</span>`,doneTag=ko=>`<span class
 // 싱크타운을 처음 듣는 학생도 무엇이 열리는지 알게 이름 밑에 한 줄 풀어 준다(12-17 맹검 390이 「싱크타운이 열려요」를 이해 못 함으로 짚었다)
 const townOpen=()=>`${townLine('싱크타운이 열려요')}<span class="town-sub">${L('걸으며 말하는 마을')}</span>`;
 // 맨 아래 단추 묶음. 2화를 열 수 있는 학생의 큰 단추는 2화이고, 학교로 가기와 1화 다시 하기는 그 아래 작은 단추다(장 261215-LIFE-seoul-drama-ep2-play).
-function roadStart(cell=null){
+// 3화를 시작하거나 이어 할 수 있으면 지금 할 화인 3화가 큰 단추다(장 261217-LIFE-seoul-drama-ep3-play). 2화를 다시 하던 판은 2화 칸의 단추로 잇는다.
+function roadStart(cell=null,cell3=null){
   const home=()=>L(HOST?.school?.()?'학교로 가기':HOST?.front?.()?'오늘 마무리하기':'우리 동네로'),again=`<button class="back-btn" id="startEp" type="button">${L('1화 다시 하기')}</button>`;
+  if(cell3?.state==='start'||cell3?.state==='continue'){
+    const at=cell3.state==='continue'?ep3Scene(cell3):'';
+    return `<button class="go-btn" id="startEp3" type="button">${L(at?'이어 하기':'3화 시작')}</button>${at?`<p>${L('3화')} · ${L(at)}</p>`:''}<button class="back-btn" id="goHome" type="button">${home()}</button>${again}`;
+  }
   if(cell?.state==='start'||cell?.state==='continue'){
     const at=cell.state==='continue'?ep2Scene(cell):'';
     return `<button class="go-btn" id="startEp2" type="button">${L(at?'이어 하기':'2화 시작')}</button>${at?`<p>${L('2화')} · ${L(at)}</p>`:''}<button class="back-btn" id="goHome" type="button">${home()}</button>${again}`;
@@ -1444,49 +1449,80 @@ function ep2Words(c){
   if(c.reason==='읽지못함')return {note:'내 진도를 불러오지 못했어요',go:'다시 불러오기'};
   return ep2Busy?{go:'내 진도를 불러오고 있어요'}:{note:'내 진도를 불러오고 있어요'};
 }
-// 그려 둔 길 위에 2화 때문에 달라지는 칸만 갈아 끼운다: 1화, 2화, 첫 오디션, 3화 칸과 맨 아래 단추 묶음.
+/* ══ 내 길의 3화 칸(장 261217-LIFE-seoul-drama-ep3-play 「누가 언제 3화를 여나」) ══
+ * 답은 부모 창의 HOST.ep3.cell() 하나만 쓴다. 3화 스위치가 닫혀 있거나 3화를 모르는 옛 다리면 null이고, 그때 3화 칸은 2화 때 모양(곧 열려요, 싱크타운이 열려요) 그대로다.
+ * 기록은 하나라 「다시 불러오기」를 기다리는 동안(ep2Busy)은 두 칸이 함께 기다린다. 저장하지 않는 판, 고를 것, 읽지 못함은 2화 칸과 같은 글과 단추다. */
+const EP3='s1e03';
+const EP3_SCENES=['첫 당번','사장님 나오셨습니다','냉장고 포스트잇','빈 연습실','한 번 더'];
+let ep3Shown=null;
+const ep3Cell=()=>{try{return HOST?.ep3?.cell?.()||null;}catch{return null;}};
+const ep3Now=()=>{const c=ep3Cell();return c&&ep2Busy?{...EP2_LOADING,busy:true}:c;};
+const ep3Scene=c=>EP3_SCENES[c.scene-1]||EP3_SCENES[0];
+// 손님의 3화 칸은 지금처럼 「곧 열려요」이고(2화부터 로그인이 필요하다), 2화를 마치지 않은 계정은 「2화를 마치면 열려요」다. 둘 다 누를 것이 없다.
+function ep3Words(c){
+  if(c.state==='locked')return {note:c.reason==='손님'?'곧 열려요':'2화를 마치면 열려요'};
+  if(c.state==='start')return {go:'3화 시작'};
+  if(c.state==='continue')return {go:'이어 하기',at:ep3Scene(c)};
+  if(c.state==='done')return {done:'3화 끝',go:'다시 하기'};
+  return ep2Words(c);
+}
+// 칸 끝의 줄(끝 표시, 알림 줄, 칸의 단추). 단추는 「내 길」 말이 줄 끝에서 갈라지지 않게 묶는다.
+function stepTail(w,id){
+  return `${w.done?doneTag(w.done):''}${w.note?townLine(w.note):''}${w.go?`<button class="ep2-go" id="${id}" type="button"${ep2Busy?' aria-disabled="true"':''}>${L(w.go).replace(/내 길\S*/,'<span class="nw">$&</span>')}${w.at?`<small>${L(w.at)}</small>`:''}</button>`:''}`;
+}
+// 그려 둔 길 위에 2화와 3화 때문에 달라지는 칸만 갈아 끼운다: 1화, 2화, 첫 오디션, 3화, 4화 칸과 맨 아래 단추 묶음.
 function paintEp2(){
   const cell=ep2Now(),steps=$('#road .steps');ep2Shown=cell;if(!cell||!steps)return;
-  const D=DREAM[state.dream],open=ep2Opens(cell),marks=roadMarks(ROAD),say=ep2Words(cell),spots=[...steps.children].reverse();
-  const first=ROAD.findIndex(r=>r.t?.startsWith('1화 ')),two=ROAD.findIndex(r=>r.t?.startsWith('2화 ')),three=ROAD.findIndex(r=>r.t?.startsWith('3화 ')),exam=ROAD.findIndex(r=>r.exam===1);
+  const cell3=ep3Now();ep3Shown=cell3;
+  const D=DREAM[state.dream],open=ep2Opens(cell),open3=ep2Opens(cell3),marks=roadMarks(ROAD),say=ep2Words(cell),say3=cell3&&ep3Words(cell3),spots=[...steps.children].reverse();
+  const first=ROAD.findIndex(r=>r.t?.startsWith('1화 ')),two=ROAD.findIndex(r=>r.t?.startsWith('2화 ')),three=ROAD.findIndex(r=>r.t?.startsWith('3화 ')),four=ROAD.findIndex(r=>r.t?.startsWith('4화 ')),exam=ROAD.findIndex(r=>r.exam===1);
   if(open){marks[first]={now:false,lock:false};marks[two]={now:true,lock:false};}else if(say.go)marks[two]={now:false,lock:false};
+  // 3화를 시작하거나 이어 하거나 마쳤으면 지금 칸은 3화다. 2화 칸은 「2화 끝」과 「다시 하기」를 그대로 둔다
+  if(open3){marks[first]={now:false,lock:false};marks[two]={now:false,lock:false};marks[three]={now:true,lock:false};}else if(say3?.go)marks[three]={now:false,lock:false};
   const side=i=>ROAD.slice(0,i).filter(r=>!r.exam).length,put=(i,html)=>{spots[i].outerHTML=html;};
   put(first,roadNode(ROAD[first],D,marks[first],side(first),open||episodeDone()?doneTag('1화 끝'):''));
-  put(two,roadNode(ROAD[two],D,marks[two],side(two),`${say.done?doneTag(say.done):''}${say.note?townLine(say.note):''}${say.go?`<button class="ep2-go" id="ep2Go" type="button"${ep2Busy?' aria-disabled="true"':''}>${L(say.go).replace(/내 길\S*/,'<span class="nw">$&</span>')}${say.at?`<small>${L(say.at)}</small>`:''}</button>`:''}`,'ep2'));
-  // 첫 오디션은 2화의 셋째 장면이다. 이번 판에서 거기를 지났으면 만나자는 말을 거둔다.
-  const met=cell.state==='done'||(cell.state==='continue'&&cell.scene>3);
+  put(two,roadNode(ROAD[two],D,marks[two],side(two),stepTail(say,'ep2Go'),'ep2'));
+  // 첫 오디션은 2화의 셋째 장면이다. 이번 판에서 거기를 지났거나 3화가 열렸으면 만나자는 말을 거둔다.
+  const met=cell.state==='done'||(cell.state==='continue'&&cell.scene>3)||open3;
   put(exam,examCard({...ROAD[exam],soon:met?'':'2화에서 만나요'},D,!met));
-  put(three,roadNode(ROAD[three],D,marks[three],side(three),townLine('곧 열려요')+(ROAD[three].town?townOpen():'')));
+  // 3화가 열리면 3화 칸의 「싱크타운이 열려요」를 내리고 화의 상태만 보인다. 3화를 마쳤으면 4화 칸이 「곧 열려요」다
+  put(three,roadNode(ROAD[three],D,marks[three],side(three),say3?stepTail(say3,'ep3Go'):townLine('곧 열려요')+(ROAD[three].town?townOpen():''),say3?'ep3':''));
+  // 다시 그릴 때 지난 답의 「곧 열려요」가 남지 않게 4화 칸도 늘 갈아 끼운다(3화를 마치지 않았으면 처음 그린 모양과 같다)
+  put(four,roadNode(ROAD[four],D,marks[four],side(four),cell3?.state==='done'?townLine('곧 열려요'):''));
   const go=$('#ep2Go');if(go){go.onclick=()=>void ep2Press();$('#road .ep2 .dot').onclick=()=>go.click();}
+  const go3=$('#ep3Go');if(go3){go3.onclick=()=>void ep2Press(EP3);$('#road .ep3 .dot').onclick=()=>go3.click();}
   // 맨 아래 묶음은 글이 달라질 때만 바꾼다(동아리장 알림이 1화 단추에 걸려 있다 — club-call.mjs)
-  const html=roadStart(cell);if(html===startShown)return;
+  const html=roadStart(cell,cell3);if(html===startShown)return;
   $('#road .start').innerHTML=startShown=html;
-  const go2=$('#startEp2'),home=$('#goHome');if(go2)go2.onclick=()=>void ep2Press();if(home)home.onclick=leave;$('#startEp').onclick=playScene;
+  const go2=$('#startEp2'),start3=$('#startEp3'),home=$('#goHome');if(go2)go2.onclick=()=>void ep2Press();if(start3)start3.onclick=()=>void ep2Press(EP3);if(home)home.onclick=leave;$('#startEp').onclick=playScene;
 }
 // 부모 창이 「기록의 상태가 바뀌었다」고 알렸다(__seoulFrame.refresh): 값이 달라졌을 때만 2화 칸을 다시 그리고, 보던 자리와 자판 초점은 그대로 둔다.
 function ep2Refresh(){
-  const road=$('#road');if(!road.querySelector('.steps')||ep2Same(ep2Shown,ep2Now()))return;
+  const road=$('#road');if(!road.querySelector('.steps')||ep2Same(ep2Shown,ep2Now())&&ep2Same(ep3Shown,ep3Now()))return;
   const held=road.contains(document.activeElement)?document.activeElement.id:'',top=road.scrollTop,rest=road.scrollHeight-top,still=!roadLeft;
   // 굴러 내려가는 중이면 멈출 자리만 새 칸 높이로 다시 고른다(굴림이 그 자리로 간다). 멈춘 자리 그대로면 다시 고른 자리로 옮기고,
   // 움직였으면 2화 칸이 보이거나 그 아래를 볼 때는 바닥에서, 그보다 위를 볼 때는 위에서 잰 자리를 지킨다
   const low=(road.querySelector('.ep2')?.getBoundingClientRect().top??0)<road.getBoundingClientRect().bottom;
   paintEp2();if(roadRolling)roadRest(road);else road.scrollTop=still?roadRest(road):low?road.scrollHeight-rest:top;
-  if(held&&!road.contains(document.activeElement))['#'+held,'#ep2Go','#startEp2','#goHome','#startEp'].map(id=>$(id)).find(Boolean)?.focus({preventScroll:true});
+  // 사라진 단추의 초점은 같은 화의 남은 단추로 먼저 넘긴다
+  const near=/3$/.test(held)?['#ep3Go','#startEp3','#ep2Go','#startEp2']:['#ep2Go','#startEp2','#ep3Go','#startEp3'];
+  if(held&&!road.contains(document.activeElement))['#'+held,...near,'#goHome','#startEp'].map(id=>$(id)).find(Boolean)?.focus({preventScroll:true});
 }
-// 누르는 순간 칸 값을 다시 묻는다. 그사이 기록이 달라졌으면 움직이지 않고 지금 답을 보인다(여는 세 값끼리는 그대로 연다).
-async function ep2Press(){
+// 누르는 순간 칸 값을 다시 묻는다. 그사이 기록이 달라졌으면 움직이지 않고 지금 답을 보인다(여는 세 값끼리는 그대로 연다). ep가 3화면 3화 칸의 일이다.
+async function ep2Press(ep=EP2){
   if(ep2Busy||playing||leaving2)return;
-  const cell=ep2Cell(),kind=c=>ep2Opens(c)?'open':`${c?.state}/${c?.reason}`;
-  if(!cell||kind(cell)!==kind(ep2Shown)){ep2Refresh();return;}
+  const three=ep===EP3,bridge=three?HOST?.ep3:HOST?.ep2;
+  const cell=three?ep3Cell():ep2Cell(),kind=c=>ep2Opens(c)?'open':`${c?.state}/${c?.reason}`;
+  if(!cell||kind(cell)!==kind(three?ep3Shown:ep2Shown)){ep2Refresh();return;}
   if(cell.reason==='불러오는중'){ep2Refresh();return;}   // 기록을 불러오는 중에는 누를 것이 없다(남은 단추를 눌러도 다시 불러오지 않는다)
-  if(ep2Opens(cell))return playEp2(cell);
+  if(ep2Opens(cell))return three?playEp3(cell):playEp2(cell);
   // 저장된 내 길: 부모 창이 이 틀을 닫고 저장된 기록으로 새 틀을 연다. 「학교로 가기」와 달리 서울행을 마친 것으로 적지 않는다.
-  if(cell.state==='saved'){let gone=false;try{gone=HOST.ep2.saved()===true;}catch{}if(gone){leaving2=true;SND.stopAll(.5);}return;}
-  if(cell.state==='login'){try{HOST.ep2.login();}catch{}return;}
-  if(cell.reason==='고를것있음'){let shown=false;try{shown=HOST.ep2.choose()===true;}catch{}if(shown)return;}
+  if(cell.state==='saved'){let gone=false;try{gone=bridge.saved()===true;}catch{}if(gone){leaving2=true;SND.stopAll(.5);}return;}
+  if(cell.state==='login'){try{bridge.login();}catch{}return;}
+  if(cell.reason==='고를것있음'){let shown=false;try{shown=bridge.choose()===true;}catch{}if(shown)return;}
   // 읽지 못했거나, 다른 창에서 이미 골라 고를 것이 없다: 다시 불러온 뒤 그 답을 보인다
   ep2Busy=true;ep2Refresh();
-  try{await HOST.ep2.recheck();}catch{}
+  try{await bridge.recheck();}catch{}
   ep2Busy=false;ep2Refresh();
 }
 function leave(){if(leaving2)return;leaving2=true;SND.stopAll(.5);save({stage:'left'});HOST?.leave?.();}
@@ -1497,26 +1533,35 @@ function openKeep4(){if(leaving2)return;const open=HOST?.keep4;if(typeof open!==
 let leaving2=false;
 // 길이 멈출 자리. 맨 아래가 기본이고, 위 가장자리 흐림(style.css .road의 16px)에 글 줄이나 칸이 걸려 반쯤 보이면
 // 조금 올리거나(맨 아래 글이 바닥에서 12px 안쪽에 남는 만큼까지), 길과 시작 칸 사이를 96px까지 벌려 길만 조금 올려서
-// (시작 단추는 바닥 자리에 그대로 둔다) 아무것도 걸리지 않는 가장 가까운 자리에 둔다. 그런 자리가 없으면 걸린 몫이 가장 적은 자리에 둔다.
+// (시작 단추는 바닥 자리에 그대로 둔다) 아무것도 걸리지 않는 가장 가까운 자리에 둔다. 3화가 열려 칸이 높아지면 그런 자리가 없는 화면이 있다.
+// 그때는 아래 네 칸의 사이(26px)를 22px, 18px로 좁혀 맨 위 칸이 다 보이는지 보고, 그래도 없으면 맨 위 칸이 통째로 숨도록 180px까지 벌린다. 끝내 없으면 첫 셈에서 걸린 몫이 가장 적은 자리다.
 let restAt=NaN,restSize='',roadLeft=true;   // 멈출 자리, 그 자리를 고른 때의 길 크기, 학생이 그 자리를 떠났나(아직 멈춘 적이 없을 때도 떠난 것으로 본다)
 const roadSize=r=>`${r.scrollHeight}/${r.clientHeight}`;
 function roadRest(r){restAt=restSpot(r);restSize=roadSize(r);roadLeft=false;return restAt;}
+const REST=[['',96],['22px',96],['18px',96],['',180]];   // [아래 네 칸의 사이(비우면 26px 그대로), 시작 칸을 벌릴 한도]
 function restSpot(r){
+  // 로그인, 기록 고르기, 다시 불러오기, 저장된 내 길은 그 칸의 단추로만 할 수 있다(맨 아래 묶음에 없다). 그때는 칸을 숨기는 마지막 셈을 하지 않는다
+  const own=[ep2Shown,ep3Shown].some(c=>['login','saved','wait'].includes(c?.state));
+  let spot;for(const how of own?REST.slice(0,-1):REST){spot=restTry(r,...how);if(!spot[1])return spot[0];}
+  return restTry(r,...REST[0])[0];
+}
+function restTry(r,gap,room){
   const foot=r.querySelector('.start');if(foot)foot.style.paddingTop='';   // 바깥 여백은 위 칸의 여백과 겹쳐 사라지니 안쪽 여백으로 벌린다
-  const max=Math.max(0,r.scrollHeight-r.clientHeight);if(!max)return 0;
+  r.style.setProperty('--snug',gap);   // 비우면 지워진다(style.css의 26px)
+  const max=Math.max(0,r.scrollHeight-r.clientHeight);if(!max)return [0,0];
   const FADE=16,o=r.getBoundingClientRect().top-r.scrollTop;
   // [위, 아래, 시작 칸 안인가]. 시작 칸을 벌리면(at>max) 그 안의 단추도 벌린 만큼 함께 내려간다
   const box=[...r.querySelectorAll('.goal,.txt>:not(.tags),.tags>*,.dot,.ex-card,.start>*')].map(e=>{const b=e.getBoundingClientRect();return b.height?[b.top-o,b.bottom-o,e.parentElement===foot]:null;}).filter(Boolean);
-  if(!box.length)return max;
+  if(!box.length)return [max,0];
   const least=Math.max(0,Math.max(...box.map(b=>b[1]))+12-r.clientHeight);
   // 걸린 몫: 칸마다 숨기려면 내려야 할 만큼과 다 보이려면 올려야 할 만큼 가운데 작은 쪽. 맨 위 4px에 남은 글자 밑동도 점선처럼 비치니 끝까지 숨은 것만 숨은 것으로 본다
   const cut=at=>{const c=box.reduce((s,[a0,b0,inFoot])=>{const d=inFoot?Math.max(0,at-max):0,a=a0+d,b=b0+d;return s+(a<at+FADE&&b>at?Math.min(b-at,at+FADE-a):0);},0);return c<=2?0:c;};
   // 후보는 칸마다 숨는 자리와 다 보이는 자리, 그리고 움직일 수 있는 범위의 두 끝이다(칸의 자리가 범위 밖이면 끝이 가장 덜 걸린다)
-  const hi=foot?max+96:max;   // 96px: 3화 칸의 싱크타운 풀이 줄만큼 더 벌려야 360x796에서 걸리지 않는 자리가 나온다(12-17)
-  const [at]=[max,least,hi,...box.flatMap(([a,b])=>[Math.floor(a-FADE),Math.ceil(b)])].filter(t=>t>=least&&t<=hi)
-    .map(t=>[t,cut(t)]).sort((x,y)=>x[1]-y[1]||Math.abs(x[0]-max)-Math.abs(y[0]-max))[0]||[max];
+  const hi=foot?max+room:max;   // 첫 한도 96px: 3화 칸의 싱크타운 풀이 줄만큼 더 벌려야 360x796에서 걸리지 않는 자리가 나온다(12-17)
+  const [at,left]=[max,least,hi,...box.flatMap(([a,b])=>[Math.floor(a-FADE),Math.ceil(b)])].filter(t=>t>=least&&t<=hi)
+    .map(t=>[t,cut(t)]).sort((x,y)=>x[1]-y[1]||Math.abs(x[0]-max)-Math.abs(y[0]-max))[0]||[max,0];
   if(at>max)foot.style.paddingTop=`${at-max}px`;
-  return at;
+  return [at,left];
 }
 // 꿈 바꾸기에서 돌아오면 길을 새로 그린다. 벌려 둔 시작 칸도 새로 그려져 길이 짧아지니 멈출 자리는 늘 다시 고르고,
 // 멈춘 자리에 있었으면 그 자리로, 움직였으면 보던 자리로 돌아간다.
@@ -1577,25 +1622,39 @@ async function playEp2(cell){
   playing=false;
   if(out?.status==='wrap')crowdScene(out.lines||{},EP2);else backToRoad();
 }
+// 3화(장 261217-LIFE-seoul-drama-ep3-play): 2화와 같다. 첫 장면의 이름이 이 화의 제목과 같아서, 그때는 「이어 하기」만 둔다.
+async function playEp3(cell){
+  if(playing)return;playing=true;cineLoad();
+  SND.stop('bgm_campus',1.2);SND.stop('amb_campus',1.2);
+  sceneHead('03','3화','첫 당번');$('#sceneWhat').textContent=L(cell.state!=='continue'?'동아리 카페에서 주문 받기':cell.scene===1?'이어 하기':ep3Scene(cell));
+  $('#s-scene').style.setProperty('--fill','1.9s');SND.sfx('pix_impact_bass_1',.45);show('s-scene');
+  await sleep(reduce?600:2300);
+  SND.stopAll(.3);
+  let out=null;try{out=await HOST.openEpisode({ep:EP3});}catch{out=null;}
+  playing=false;
+  if(out?.status==='wrap')crowdScene(out.lines||{},EP3);else backToRoad();
+}
 // 장면 기록은 1화 장면 id(s1e01.로 시작)만 받는다 — 2화~8화와 승급 오디션은 진도 기록(drama/s1/진도기록.mjs)에 적고, 여기에 줄을 더해 1화 마침을 밀어내지 않는다(그룹 합류 설계 4절).
 function noteScene(s){if(typeof s?.id!=='string'||!s.id.startsWith(EP+'.')||state.scenes.some(x=>x.id===s.id&&s.id!==EP+'.wrap'))return;state.scenes=[...state.scenes,{id:s.id,at:Date.now(),...(s.lines!=null?{lines:s.lines}:{})}].slice(-200);save({scenes:state.scenes});}
 function backToRoad(){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});buildRoad();show('s-path');const r=$('#road');r.scrollTop=roadRest(r);momMaybe();}
 let crowdRun=0;
 // 이번 회까지 켜진 자리: 사람은 말한 줄 수만큼, 친구는 테이크 2 · 새 상황을 한 판에 한 마리(지어내지 않는다).
 // 2화는 1화 사람들 다음 자리부터 이어 앉는다. 친구는 셋뿐이라 2화의 한 번 더가 셋째 친구이고, 마지막 두 줄은 사람 한 자리다.
+// 3화는 남은 친구 자리가 없어 말한 줄, 한 번 더, 처음 보는 말이 모두 사람 자리다(장 261217-LIFE-seoul-drama-ep3-play).
 const NO_FANS=Object.freeze({n:0,t2:false,tr:false});
-const litPeople=all=>(all[EP]||NO_FANS).n+(all[EP2]||NO_FANS).n+(all[EP2]?.tr?1:0);
+const litPeople=all=>{const c=all[EP3]||NO_FANS;return (all[EP]||NO_FANS).n+(all[EP2]||NO_FANS).n+(all[EP2]?.tr?1:0)+c.n+(c.t2?1:0)+(c.tr?1:0);};
 const litSeats=(H,all)=>{const a=all[EP]||NO_FANS,b=all[EP2]||NO_FANS,F=H.data.friendSeats;return [...H.data.people.slice(0,litPeople(all)),...(a.t2?[F[0]]:[]),...(a.tr?[F[1]]:[]),...(b.t2?[F[2]]:[])];};
 const litCount=(all=state.best)=>Object.values(all).reduce((s,b)=>s+b.n+(b.t2?1:0)+(b.tr?1:0),0);
 // 객석과 내 팬 화면의 다음 무대. 2화를 학생에게 열기 전에는 지금 글 그대로고, 2화를 마치면 길의 차례로 그다음 오디션이다.
 function nextStage(){
   const cell=ep2Cell();if(!cell)return {scene:0,when:L('2화 다음')};
-  if(!state.best[EP2]&&cell.state!=='done')return {scene:0,when:L('2화에서')};
+  // 3화가 열린 학생은 첫 오디션을 이미 지났다(2화를 다시 하는 중이거나 2화 객석을 보지 못하고 닫았어도 길과 같은 말을 한다)
+  if(!state.best[EP2]&&cell.state!=='done'&&!ep2Opens(ep3Cell()))return {scene:0,when:L('2화에서')};
   const at=ROAD.findIndex(r=>r.dream===1),before=ROAD.slice(0,at).filter(r=>r.t).pop();
   return {scene:1,when:L('{n}화 다음',{n:before.t.match(/^(\d+)화/)[1]})};
 }
 async function crowdScene({n=0,t2=false,tr=false}={},ep=EP){
-  const D=DREAM[state.dream],run=++crowdRun,H=HALLS[state.dream],second=ep===EP2,before=state.best,prev=before[ep]||null,first=!prev&&!second;
+  const D=DREAM[state.dream],run=++crowdRun,H=HALLS[state.dream],second=ep===EP2,third=ep===EP3,later=second||third,before=state.best,prev=before[ep]||null,first=!prev&&!later;
   const was=prev||{n:0,t2:false,tr:false},next={n:Math.max(was.n,Math.max(0,Math.min(H.data.people.length,n))),t2:was.t2||!!t2,tr:was.tr||!!tr};
   state.best={...state.best,[ep]:next};state.lights=litCount();save({best:state.best,lights:state.lights});
   const stage=nextStage();$('#nextWhat').textContent=L('{x}까지',{x:L(D.scenes[stage.scene])});$('#nextLeft').textContent=stage.when;
@@ -1605,11 +1664,11 @@ async function crowdScene({n=0,t2=false,tr=false}={},ep=EP){
   plus.classList.remove('on');plus.textContent='';foot.classList.remove('on');ccReset();show('s-crowd');
   SND.play('bgm_anthem',{at:ANTHEM_DROP[0]-1.2,vol:.4,fade:1.2});SND.muffle('bgm_anthem',false,3,{from:true});
   ambient(IMG[state.dream==='actor'?'theaterBase':'arenaBase']);
-  const P=H.data.people,F=H.data.friendSeats,come=P.slice(litPeople(before),litPeople(state.best)),end=second?'2화 끝':'1화 끝';
-  // 첫 판은 세 박자(장면에서 말한 줄 → 테이크 2 → 처음 보는 말). 다시 할 때는 늘어난 만큼 한 번에 — 못 건너뛰는 반복 연출을 만들지 않는다. 2화는 한 번에 앉는다.
+  const P=H.data.people,F=H.data.friendSeats,come=P.slice(litPeople(before),litPeople(state.best)),end=third?'3화 끝':second?'2화 끝':'1화 끝';
+  // 첫 판은 세 박자(장면에서 말한 줄 → 테이크 2 → 처음 보는 말). 다시 할 때는 늘어난 만큼 한 번에 — 못 건너뛰는 반복 연출을 만들지 않는다. 2화와 3화는 한 번에 앉는다.
   const beats=(first
     ?[{lab:'1화 · 식당 장면 끝',seats:come},{lab:'1화 · 한 번 더',seats:next.t2?[F[0]]:[]},{lab:'1화 · 처음 보는 말',seats:next.tr?[F[1]]:[]}]
-    :[{lab:end,seats:[...come,...(next.t2&&!was.t2?[F[second?2:0]]:[]),...(!second&&next.tr&&!was.tr?[F[1]]:[])]}]).filter(b=>b.seats.length);
+    :[{lab:end,seats:[...come,...(!third&&next.t2&&!was.t2?[F[second?2:0]]:[]),...(!later&&next.tr&&!was.tr?[F[1]]:[])]}]).filter(b=>b.seats.length);
   const total=litCount();
   if(!beats.length){
     lab.textContent=L(end);count.textContent=total?L('팬 {n}명',{n:total}):L('오늘은 들어 본 날이에요');
@@ -1627,7 +1686,7 @@ async function crowdScene({n=0,t2=false,tr=false}={},ep=EP){
   }
   if(run!==crowdRun)return;
   foot.classList.add('on');
-  if(second)return;   // 커튼콜의 문장은 1화의 것이다(fans.mjs). 2화는 자리만 앉는다
+  if(later)return;   // 커튼콜의 문장은 1화의 것이다(fans.mjs). 2화와 3화는 자리만 앉는다
   // 커튼콜(팬설계.md 12-1 · 12-2): 이번 판 값으로, 문장이 있는 팬만 말한다
   const says=curtainSay({was:prev,run:{n:Math.min(H.data.people.length,Math.max(0,n)),t2:!!t2,tr:!!tr},next}).filter(x=>fanLine('ko',x.why));
   if(says.length)curtain(says,run);
@@ -1821,12 +1880,14 @@ function fansSpot(i){
   dim.style.setProperty('--sx',p.x+'px');dim.style.setProperty('--sy',p.y+'px');dim.style.setProperty('--sr',Math.max(60,p.r)+'px');dim.classList.add('on');
 }
 function renderFans(quiet=true){
-  // 팬의 말은 한 화의 기록으로 짓는다(fans.mjs). 1화에서 말한 줄이 없으면 2화의 기록으로 말한다
-  const dream=state.dream,b=[state.best[EP],state.best[EP2]].find(x=>x?.n>0)||NO_FANS,lit=litCount(),says=bestSay(b).filter(x=>fanLine('ko',x.why)),stage=nextStage();
+  // 팬의 말은 한 화의 기록으로 짓는다(fans.mjs). 1화에서 말한 줄이 없으면 2화, 그다음 3화의 기록으로 말한다
+  const dream=state.dream,b=[state.best[EP],state.best[EP2],state.best[EP3]].find(x=>x?.n>0)||NO_FANS,lit=litCount(),says=bestSay(b).filter(x=>fanLine('ko',x.why)),stage=nextStage();
   {const r=$('#fansReplay'),k=episodeDone()?'1화 다시 하기':'1화 시작';r.dataset.l=k;r.textContent=L(k);}
   $('#fansT').textContent=L('팬 {n}명',{n:lit});$('#goalT').textContent=L('{x}까지',{x:L(DREAM[dream].scenes[stage.scene])});
   // 2화를 열었으면 「2화가 열리면」을 맞는 글로 바꾼다. 첫 오디션을 지난 뒤의 무대에는 팬 수를 정해 두지 않았으니 막대를 걷는다
-  if(ep2Cell()){const note=$('.fans-goal .gnote'),ko=stage.scene?'3화가 열리면 더 와요.':'2화에서 더 와요.';note.dataset.l=ko;note.textContent=L(ko);$('.fans-goal').classList.toggle('next',stage.scene>0);}
+  // 3화가 열렸으면 「3화가 열리면」 대신 3화에서 더 온다고 하고, 3화를 마쳤으면 4화를 기다린다(장 261217-LIFE-seoul-drama-ep3-play).
+  // 이 기기에서 3화 객석을 본 적이 있으면(3화를 마친 것이다) 다시 하는 중이거나 기록을 불러오는 중이어도 4화를 기다린다
+  if(ep2Cell()){const c3=ep3Cell(),note=$('.fans-goal .gnote'),ko=!stage.scene?'2화에서 더 와요.':state.best[EP3]||c3?.state==='done'?'4화가 열리면 더 와요.':!c3||c3.state==='locked'?'3화가 열리면 더 와요.':'3화에서 더 와요.';note.dataset.l=ko;note.textContent=L(ko);$('.fans-goal').classList.toggle('next',stage.scene>0);}
   $('#goalN').textContent=Math.min(10,lit);
   $('#goalBar').innerHTML=Array.from({length:10},(_,k)=>`<i class="${k<lit?'on':''}"></i>`).join('');
   $('#fansPick').hidden=!says.length;$('#fansLine').hidden=!says.length;$('#fansNone').hidden=!!says.length;

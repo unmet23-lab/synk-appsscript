@@ -1,5 +1,5 @@
-// 2화의 화면 글(장 261215-LIFE-seoul-drama-ep2-play). 이야기 속에 놓인 물건으로 그린다 — 손에 든 휴대폰(단톡방), 게시판의 종이(공고와 결과),
-// 방문의 쪽지, 지원서의 고향 칸, 그리고 속말. 사진 위, 자막과 판 아래의 층 하나(.story-layer)에 놓고 다음 장면으로 가면 걷는다.
+// 2화와 3화의 화면 글(장 261215-LIFE-seoul-drama-ep2-play, 261217-LIFE-seoul-drama-ep3-play). 이야기 속에 놓인 물건으로 그린다 — 손에 든 휴대폰(단톡방),
+// 게시판의 종이(공고와 결과), 방문의 쪽지, 냉장고 문의 포스트잇, 지원서의 고향 칸, 그리고 속말. 사진 위, 자막과 판 아래의 층 하나(.story-layer)에 놓고 다음 장면으로 가면 걷는다.
 // 글은 늘 텍스트 노드로 넣는다(h). 차례와 시계는 screen.mjs가 정한다.
 
 /** 글을 낱말마다 묶는다: 줄은 빈칸에서만 바뀌고 「」 뒤의 조사만 아랫줄로 떨어지지 않는다. 글 자체는 그대로다. */
@@ -45,7 +45,7 @@ export function createShots({ h, anim, stage }) {
 export function createLayer({ h, anim, app, before, lang: langNow, home, words }) {
   const layer = h('div', { class: 'story-layer' });
   app.insertBefore(layer, before);
-  let phone = null;
+  let phone = null, board = null;
   // 뜻은 학습자의 언어로, 없으면 영어로(1화 meaningOf와 같은 규칙).
   const gloss = (line, cls) => {
     const mn = home() === 'mn' && line.meaningMn, text = mn || line.meaning;
@@ -53,7 +53,7 @@ export function createLayer({ h, anim, app, before, lang: langNow, home, words }
   };
   const rise = (el, y = 14) => anim(el, [{ opacity: 0, transform: `translateY(${y}px)` }, { opacity: 1, transform: 'none' }], { duration: 420, fill: 'backwards' });
   function clear() {
-    phone = null;
+    phone = null; board = null;
     layer.replaceChildren();
     delete layer.dataset.view;
   }
@@ -85,6 +85,49 @@ export function createLayer({ h, anim, app, before, lang: langNow, home, words }
     rise(put('form', h('p', { class: 'form-line' }, h('span', { class: 'cell' }, ...cellOf(label, lang)), h('span', { class: 'value' }, from))), 6);
   }
 
+  /* ── 냉장고 문(3화) ── */
+  // 문에 붙은 글 한 장과 포스트잇들. 지문이 지나가는 동안은 걷고 사진을 보이지만, 붙은 것은 장면이 끝날 때까지 기억한다. 다음 날 아침에 열어도 어젯밤 쪽지가 그대로 있다.
+  let pinned = null;
+  const newScene = () => { pinned = null; };
+  // 쪽지의 글. wrong이 있으면 그 한 글자에만 빨간 볼펜 자국을 긋는다. 낱말을 묶는 것은 byWord와 같다.
+  function written(text, wrong) {
+    let left = wrong;
+    return text.split(' ').flatMap((w, i) => {
+      const at = left ? w.indexOf(left) : -1;
+      const word = at < 0 ? [w] : [w.slice(0, at), h('del', { class: 'pen' }, left, h('span', { class: 'stroke', 'aria-hidden': 'true' })), w.slice(at + left.length)].filter((x) => x !== '');
+      if (at >= 0) left = null;
+      return [i ? ' ' : null, h('span', { class: 'w' }, word)];
+    });
+  }
+  const stickies = (note) => h('div', { class: `note ${note.from}`, data: { note: note.id } }, h('p', { class: 'ko', lang: 'ko' }, written(note.text, pinned.struck.get(note.id))), gloss(note, 'gloss'));
+  // 판이 이미 서 있으면 새로 붙는 것만 더하고, 걷혀 있었으면 앞서 붙은 것까지 다시 놓는다.
+  // 차례: 어젯밤 쪽지가 먼저 보이고, 볼펜이 한 글자를 긋고, 옆방의 새 쪽지가 붙는다.
+  function fridge(item) {
+    pinned ??= { door: null, notes: [], struck: new Map() };
+    if (item.door) pinned.door = item.door;
+    if (!board) {
+      const el = put('fridge', h('article', { class: 'fridge', tabindex: '0', role: 'region', 'aria-label': words().fridge },
+        pinned.door ? h('div', { class: 'sign' }, h('span', { class: 'magnet', 'aria-hidden': 'true' }), h('p', { class: 'ko', lang: 'ko' }, byWord(h, pinned.door.text)), gloss(pinned.door, 'gloss')) : null,
+        pinned.notes.map(stickies)));
+      board = { el };
+      rise(el);
+      keep?.disconnect(); keep?.observe(el);
+    }
+    const on = item.strike && board.el.querySelector(`[data-note="${CSS.escape(item.strike.note)}"]`);
+    if (on) {
+      pinned.struck.set(item.strike.note, item.strike.text);
+      on.querySelector('.ko').replaceChildren(...written(pinned.notes.find((n) => n.id === item.strike.note).text, item.strike.text).filter(Boolean));
+      anim(on.querySelector('.stroke'), [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 260, delay: 620, fill: 'backwards' });
+    }
+    for (const note of item.notes ?? []) {
+      pinned.notes.push(note);
+      const el = stickies(note);
+      board.el.append(el);
+      anim(el, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: on ? 1000 : 0, fill: 'backwards' });
+    }
+    bottom();
+  }
+
   /* ── 휴대폰 ── */
   const icon = (d) => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -100,10 +143,18 @@ export function createLayer({ h, anim, app, before, lang: langNow, home, words }
     const last = phone.list.lastElementChild;
     // 같은 사람이 이어 보낸 말에는 이름을 되풀이하지 않는다.
     if (!mine && last?.dataset.from !== message.from) row.append(h('p', { class: 'name' }, nameOf(speakers[message.from])));
+    // 말에 붙은 사진(3화의 연습실 거울). 아직 없거나(null) 받지 못하면 말만 있다. 무엇이 찍혔는지는 바로 아래 말이 알려 준다.
+    if (message.photo) {
+      const img = h('img', { class: 'photo', src: message.photo, alt: '', decoding: 'async' });
+      img.addEventListener('load', bottom, { once: true });
+      img.addEventListener('error', () => img.remove(), { once: true });
+      row.append(img);
+    }
     row.append(h('div', { class: 'bubble' }, h('p', { class: 'ko', lang: 'ko' }, message.text), gloss(message, 'gloss')));
     return row;
   }
-  const bottom = () => { if (phone) phone.scroll.scrollTop = phone.scroll.scrollHeight; };
+  // 새로 온 말과 새로 붙은 쪽지는 늘 맨 아래에 있다.
+  const bottom = () => { const el = phone?.scroll ?? board?.el; if (el) el.scrollTop = el.scrollHeight; };
   // 말이 다 온 뒤 아래에 단추가 나오면 말을 놓는 자리가 줄어든다. 그때도 마지막 말이 보이게 다시 맨 아래로 민다.
   const keep = window.ResizeObserver ? new ResizeObserver(bottom) : null;
   // 방을 연다. 앞 말과 같은 방이면 그대로 이어 쌓고, 다른 방이면 화면만 바뀐다(휴대폰은 손에 그대로 있다).
@@ -178,11 +229,12 @@ export function createLayer({ h, anim, app, before, lang: langNow, home, words }
     const view = layer.dataset.view;
     if (view === 'notice' || view === 'result') layer.firstElementChild.setAttribute('aria-label', words().notice);
     if (view === 'postit') layer.firstElementChild.setAttribute('aria-label', words().postit);
+    if (view === 'fridge') layer.firstElementChild.setAttribute('aria-label', words().fridge);
     if (view === 'form' && formLabel) layer.querySelector('.form-line .cell')?.replaceChildren(...cellOf(formLabel, lang));
     if (!phone) return;
     phone.title.replaceChildren(h('b', { lang: 'ko' }, phone.item.room.ko), ...(lang === 'ko' ? [] : [h('span', { lang }, phone.item.room[lang])]));
     phone.list.setAttribute('aria-label', phone.item.room[lang] ?? phone.item.room.ko);
     for (const row of phone.list.querySelectorAll('.say.theirs')) row.querySelector('.name')?.replaceChildren(...nameOf(speakers[row.dataset.from]).filter(Boolean));
   }
-  return Object.freeze({ el: layer, clear, notice, result, postit, form, chat, unread, erase, lower, relabel, get phone() { return !!phone; } });
+  return Object.freeze({ el: layer, clear, newScene, notice, result, postit, form, fridge, chat, unread, erase, lower, relabel, get phone() { return !!phone; }, get board() { return !!board; } });
 }

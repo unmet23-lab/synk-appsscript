@@ -1,8 +1,9 @@
-// 2화 「동아리 박람회」의 흐름(장 261215-LIFE-seoul-drama-ep2-play). 주소가 ?ep=s1e02일 때만 pilot.mjs가 받는다.
-//   여는 차례   강의(world-lesson-s1e02.json) → 이야기 통로(부모 창의 SYNKStoryHost)의 open() → 첫 화면 → 열린 장면부터 5번까지 → 끝 화면.
+// 2화 「동아리 박람회」와 3화 「첫 당번」의 흐름(장 261215-LIFE-seoul-drama-ep2-play, 261217-LIFE-seoul-drama-ep3-play). 주소가 ?ep=s1e02나 ?ep=s1e03일 때만 pilot.mjs가 받는다.
+//   여는 차례   강의(world-lesson-<화>.json) → 이야기 통로(부모 창의 SYNKStoryHost)의 open() → 첫 화면 → 열린 장면부터 5번까지 → 끝 화면.
 //               강의를 먼저 받는다. open()은 기록을 쓰므로, 강의를 못 받은 판이 시작한 것으로 남지 않게 한다.
 //   같이 쓰는 것 녹음과 동의, 판정, 되묻기, 스스로 확인, 다시 하기의 결과, 새 대사 화면은 1화 함수(ctx)를 그대로 부른다. 새 판정기와 문항 선택기는 없다.
-//   여기서 하는 것 줄 여섯 꼴(상대, 나, 지문, 화면 글, 고르기, 지원서)을 차례로 그리고, 장면이 끝날 때마다 자리를 저장하고, 마지막 장면의 줄을 고른다.
+//   여기서 하는 것 줄 일곱 꼴(상대, 나, 일부러 틀린 내 말, 지문, 화면 글, 고르기, 지원서)을 차례로 그리고, 장면이 끝날 때마다 자리를 저장하고, 마지막 장면의 줄을 고른다.
+//   화마다 다른 것 아래 PLAYS 한 줄과 words.mjs의 EPISODE_WORDS뿐이다. 오디션이 있는지, 지원서가 있는지는 강의의 장면이 정한다.
 // 지키는 것:
 //  · 저장은 부모 창이 한다. 답이 account나 device일 때만 저장했다고 말하고, 저장이 안 돼도 이야기는 이어 간다.
 //  · 학생의 이름과 나라는 화면에 그릴 때만 쓴다. 저장하거나 밖으로 보내지 않는다.
@@ -10,23 +11,27 @@
 //  · 다른 파일은 정적 import, import('…'), new URL('…', import.meta.url) 세 꼴로만 부른다(공개 빌드가 주소를 바꾼다).
 import { breakLines, endsFormal, fillLine, innerLine, lineToRetry, newLineItem, pickNewLines, promptOf, readMs, sceneLines, screensOf, spokenLines, stillAt, stillBefore, timeScreens } from './flow.mjs';
 import { byWord, createLayer, createShots } from './views.mjs';
-import { WORDS } from './words.mjs';
+import { wordsOf } from './words.mjs';
 
-const EPISODE = 's1e02';
-const SCENES = 5, AUDITION = 3;
+// 화마다 한 줄. n은 화 번호, presentations는 한 판의 보임 수(네 장면의 내 줄 + 다시 하기 1 + 처음 보는 대사 2), lesson은 강의를 받는 길이다.
+// 강의 주소는 글자 그대로 적는다: 개발 서버와 공개 빌드가 이 줄에서 파일 이름을 읽는다.
+const PLAYS = {
+  s1e02: { n: 2, presentations: 16, lesson: () => fetch('world-lesson-s1e02.json', { cache: 'no-cache' }) },
+  s1e03: { n: 3, presentations: 11, lesson: () => fetch('world-lesson-s1e03.json', { cache: 'no-cache' }) },
+};
+const SCENES = 5;
 const INTERPRETER = 3;        // 오디션에서 뜻 보기를 누를 수 있는 횟수(공고의 「통역 세 번」). 저장하지 않는다
-const PRESENTATIONS = 16;     // 한 판의 보임 수: 네 장면의 내 줄 13, 다시 하기 1, 처음 보는 대사 2
 const RETRY = new Set(['불러오는중', '읽지못함', '저장못함']);
 const ON_PHONE = new Set(['chat', 'unread']);
 
 // 이야기가 다른 화면으로 넘어갔거나 멈췄다. 흐름을 접는 신호일 뿐 오류가 아니다.
 class Halted extends Error {}
 
-function storyHost() {
+function storyHost(ep) {
   try {
     if (window.parent !== window && window.parent.location.origin === location.origin) {
       const host = window.parent.SYNKStoryHost;
-      if (host?.ep === EPISODE && typeof host.open === 'function') return host;
+      if (host?.ep === ep && typeof host.open === 'function') return host;
     }
   } catch { /* 다른 출처: 저장할 곳이 없다 */ }
   return null;
@@ -45,9 +50,10 @@ function stylesheet(href, { must = false } = {}) {
 }
 
 export async function start(ctx) {
-  const { S, W, ui, h, tx, anim, panel, cardIn, subs, stageMode, slate, hideSlate, hideMic, orbMode, newScope, isScopeActive, sleep, choose, setProg, showTag, playUrl, followCues, soundBtn, mineBtn, takeById,
+  const { ep, S, W, ui, h, tx, anim, panel, cardIn, subs, stageMode, slate, hideSlate, hideMic, orbMode, newScope, isScopeActive, sleep, choose, setProg, showTag, playUrl, followCues, soundBtn, mineBtn, takeById,
     line, meaningOf, meaningLang, syncDock, studentTurn, retakeResult, runTransfer, pickNote, coachSay, endingFix, planRevisit, newAttemptState, findDramaHost, openTrail, worldAnalysis, updateChip, reduceMotion } = ctx;
-  const words = () => WORDS[S.lang];
+  const episode = PLAYS[ep], TAG = `EP.0${episode.n}`, texts = wordsOf(ep);
+  const words = () => texts[S.lang];
   const T = (v) => v?.[S.lang] ?? v?.en ?? '';
 
   await stylesheet(new URL('./story.css', import.meta.url).href);
@@ -56,7 +62,7 @@ export async function start(ctx) {
   const at = { scene: 1, done: 0, phase: 'intro' };   // 위 띠가 읽는 자리
   const run = { scene: 1, dream: 'idol', call: null, application: null, student: { name: null, nameEn: null, from: null } };
   const interp = { left: 0, open: new Set(), heard: null };
-  let lesson = null, reveals = {}, host = null;
+  let lesson = null, reveals = {}, host = null, audition = null;   // audition은 오디션 장면의 번호다. 오디션이 없는 화(3화)에서는 늘 null이다
   let caption = null, poster = null, sheet = null;     // 언어를 바꿀 때 그 자리에서 다시 그릴 것: 지문, 첫 화면 표지, 지원서
   let toldSilent = false;
   const where = () => ({ dream: run.dream, team: run.application?.team ?? 'rivet', student: run.student });
@@ -93,7 +99,7 @@ export async function start(ctx) {
   const goRow = (...kids) => h('div', { class: 'go-row' }, kids);
   const next = (s) => choose(s, (go) => [goRow(button('pill', 'next', tx('next'), () => go('next')))]);
   const waiting = (text) => h('div', { class: 'wait', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), text);
-  // 내 길로: 통로가 있으면 2화 창을 닫고, 없으면 나의 서울 드라마로 가는 링크다.
+  // 내 길로: 통로가 있으면 이 창을 닫고, 없으면 나의 서울 드라마로 가는 링크다.
   function road(cls, link = !host) {
     if (link) return h('a', { class: cls, data: { go: 'road' }, href: '../?seoul=road', target: '_top' }, tx('toRoad'));
     return button(cls, 'road', tx('toRoad'), leave);
@@ -105,13 +111,19 @@ export async function start(ctx) {
     const s = newScope();
     S.step = name; S.render = null; S.redraw = null;
     caption = null;
+    onCall(false);
     return s;
   }
   const check = (s) => { if (!isScopeActive(s)) throw new Halted(); };
+  // 전화 너머로 들리는 말이면 자막의 이름 옆에 통화 중이라고 적는다(story.css의 .who). 자막은 1화 함수(subs)가 그리므로 글은 자막 자리에 달아 둔다.
+  function onCall(on) {
+    if (on) { ui.subs.dataset.call = ''; ui.subs.style.setProperty('--call', JSON.stringify(words().onCall)); }
+    else { delete ui.subs.dataset.call; ui.subs.style.removeProperty('--call'); }
+  }
   // 위 띠의 회차 표: 보이는 글은 「2화 1차 오디션」처럼 화면 말로, 시험이 읽는 영문 꼬리표는 data-tag로(pilot.mjs showTag).
   function paintTag() {
     const name = at.phase === 'intro' ? T(lesson?.title) : at.phase === 'wrap' ? tx('wrapTitle') : T(lesson?.scenes?.[at.scene - 1]?.title);
-    showTag(at.phase === 'intro' ? 'EP.02' : at.phase === 'wrap' ? 'EP.02 Today' : `EP.02 Scene ${at.scene}`, tx('epNo', 2), name);
+    showTag(at.phase === 'intro' ? TAG : at.phase === 'wrap' ? `${TAG} Today` : `${TAG} Scene ${at.scene}`, tx('epNo', episode.n), name);
   }
   function paintTop() {
     paintTag();
@@ -148,7 +160,7 @@ export async function start(ctx) {
 
   /* ── pilot.mjs가 부르는 것 ── */
   const attempts = new Map();
-  const auditioning = (c) => at.scene === AUDITION && c?.phase === 'scene';
+  const auditioning = (c) => at.scene === audition && c?.phase === 'scene';
   const story = {
     cells: SCENES,
     item: null,                                        // 지금 하는 처음 보는 대사(runTransfer('story'))
@@ -196,6 +208,7 @@ export async function start(ctx) {
   function relabel() {
     paintTag();
     caption?.(); poster?.();
+    if ('call' in ui.subs.dataset) onCall(true);
     layer.relabel(lesson?.speakers);
     sheet?.control?.언어바꾸기(S.lang);
     if (S.rec || S.micWait || S.upload || ['transfer', 'take2-done'].includes(S.step)) return;   // 뒤의 둘은 pilot.mjs가 다시 그린다
@@ -217,9 +230,10 @@ export async function start(ctx) {
   async function hear(item) {
     const s = step();
     const who = lesson.speakers[item.speaker].label;
-    const masked = () => at.scene === AUDITION && !interp.open.has(item.id);
+    const masked = () => at.scene === audition && !interp.open.has(item.id);
     const mean = (cue) => (masked() ? '' : meaningOf(cue));
-    if (at.scene === AUDITION) interp.heard = item;
+    if (at.scene === audition) interp.heard = item;
+    onCall(item.phone === true);
     if (item.hometown && run.student.from) layer.form(item.hometown, run.student.from, S.lang);
     stageMode('still'); S.cardKey = null;
     const screens = (item.cues?.length ? item.cues : screensOf(item)).map((x) => ({ ...x, text: breakLines(x.text) }));
@@ -319,6 +333,7 @@ export async function start(ctx) {
     } else if (item.view === 'notice') layer.notice(item);
     else if (item.view === 'result') layer.result(item);
     else if (item.view === 'postit') layer.postit(fillLine(item.byDream[run.dream], run.student));
+    else if (item.view === 'fridge') layer.fridge(item);
     else return;
     await next(s);
     check(s);
@@ -376,10 +391,34 @@ export async function start(ctx) {
     if (!await turn(item, s, { phase: 'scene' })) throw new Halted();
   }
 
-  const RUN = { actor: hear, student: speak, stage, screen, choice: pick, fragment: apply };
+  /* ── 줄: 일부러 틀린 내 말 ── */
+  // 이야기 속에서 내가 틀리게 하는 말(3화 「커피 나오셨습니다!」). 내 대사 카드처럼 보이고 모범 읽기 목소리로 들려준다.
+  // 마이크를 켜지 않고, 판정하지도 기록하지도 않는다. 소리가 없으면 글을 보고 눌러 넘긴다.
+  async function slip(item) {
+    const s = step();
+    subs(null); hideMic(); stageMode('still');
+    for (let broken = false; ;) {
+      const silent = broken || !item.audio, tellSilent = broken && !toldSilent;
+      if (broken) toldSilent = true;
+      const pressed = choose(s, (go) => [h('div', { class: 'turn self' },
+        h('p', { class: 'k' }, 'You say', item.how ? h('b', {}, T(item.how)) : null),
+        h('p', { class: 'cardline ko', lang: 'ko' }, item.text), h('p', { class: 'mean', lang: meaningLang(item) }, meaningOf(item)),
+        tellSilent ? h('p', { class: 'fine' }, tx('mediaFail')) : null,
+        h('div', { class: 'row main' }, button(silent ? 'pill' : 'ghost', 'next', tx('next'), () => go('next')), broken ? button('ghost', 'replay', tx('replay'), () => go('replay')) : null))]);
+      cardIn(`self:${item.id}`);
+      const heard = silent ? pressed : playUrl(item.audio, s).then(async (ok) => { if (ok) await sleep(s, 700); return ok ? 'heard' : 'broken'; });
+      const v = await Promise.race([pressed, heard]);
+      check(s);
+      if (v !== 'broken' && v !== 'replay') return;
+      broken = v === 'broken';
+    }
+  }
+
+  const RUN = { actor: hear, student: speak, self: slip, stage, screen, choice: pick, fragment: apply };
   async function one(item) {
-    // 휴대폰은 같은 이야기가 이어지는 동안 손에 들려 있다. 그 밖의 줄이 오거나 장소가 바뀌면 사진 위의 물건을 걷는다.
-    const held = layer.phone && (item.type === 'choice' || (item.type === 'screen' && ON_PHONE.has(item.view)) || (item.type === 'stage' && !('still' in item)));
+    // 휴대폰은 같은 이야기가 이어지는 동안 손에 들려 있고, 냉장고 문은 답장을 고르고 붙이는 동안 앞에 있다. 그 밖의 줄이 오거나 장소가 바뀌면 사진 위의 물건을 걷는다.
+    const held = (layer.phone && (item.type === 'choice' || (item.type === 'screen' && ON_PHONE.has(item.view)) || (item.type === 'stage' && !('still' in item))))
+      || (layer.board && (item.type === 'choice' || item.view === 'fridge'));
     if (!held) layer.clear();
     if ('still' in item) void shots.show(item.still);
     return RUN[item.type](item);
@@ -389,9 +428,9 @@ export async function start(ctx) {
   async function title(scene) {
     const s = step();
     at.phase = 'scene'; at.done = 0; paintTop();
-    layer.clear(); subs(null); hideMic(); panel(); stageMode('still');
+    layer.clear(); layer.newScene(); subs(null); hideMic(); panel(); stageMode('still');
     if ('still' in scene) void shots.show(scene.still);
-    slate(T(scene.title), { k: `EP.02 Scene ${scene.n}`, sub: T(scene.place), ms: 1500 });
+    slate(T(scene.title), { k: `${TAG} Scene ${scene.n}`, sub: T(scene.place), ms: 1500 });
     await sleep(s, 2000);
     check(s);
     hideSlate();
@@ -401,15 +440,15 @@ export async function start(ctx) {
     const items = sceneLines(scene, where());
     S.boot.lesson.scene = spokenLines(lesson, where());
     shots.preload(items.map((x) => x.still));
-    if (scene.n === AUDITION) Object.assign(interp, { left: INTERPRETER, open: new Set(), heard: null });
+    if (scene.n === audition) Object.assign(interp, { left: INTERPRETER, open: new Set(), heard: null });
     await title(scene);
     for (const [i, item] of items.entries()) {
       at.done = i / items.length; paintTop();
       await one(item);
     }
     const said = items.filter((x) => x.type === 'student' && line(x.id).spoken).length;
-    const saved = saveScene({ scene: scene.n, ...(scene.n === AUDITION ? { dream: run.dream } : {}), said });
-    if (scene.n === AUDITION) await rest(saved);
+    const saved = saveScene({ scene: scene.n, ...(scene.n === audition ? { dream: run.dream } : {}), said });
+    if (scene.n === audition) await rest(saved);
   }
   // 자리 저장은 앞의 것이 끝난 뒤에 부른다. 안 돼도 이야기는 이어 가고, 부모 창이 다음 저장 때 다시 적는다.
   let saves = Promise.resolve();
@@ -530,7 +569,9 @@ export async function start(ctx) {
           h('li', {}, tick(spoken > 0), h('div', {}, h('b', {}, tx('wrapSpoken')), fine(run.resumed ? w.spokenNow(spoken) : tx('wrapLines', spoken, mine.length)), aloud ? fine(tx('wrapReadAlong', aloud)) : null)),
           h('li', {}, tick(result.t2), h('div', {}, h('b', {}, S.retake?.mode === 'practice' ? tx('practiceTitle') : w.stuckTitle), again ? h('p', { class: 'ko', lang: 'ko' }, again.text) : null, result.t2 ? null : fine(tx('wrapNoTake2')))),
           h('li', {}, tick(result.tr), h('div', {}, h('b', {}, story.fresh ? w.newTitle : w.againTitle), fine(said ? (story.fresh ? w.newDone(said) : w.againDone(said)) : w.newNot)))),
-        h('div', { class: 'levels' }, h('h3', {}, T(lesson.card.title)), h('dl', {}, lesson.card.lines.map((x) => h('div', {}, h('dt', {}, T(x.to)), h('dd', { lang: 'ko' }, x.text))))),
+        // 카드의 줄이 설명하는 문장이면(3화) 이름표 아래에 왼쪽부터 쓰고 뜻을 붙인다. 짧은 예시면(2화) 이름표와 한 줄에 둔다.
+        h('div', { class: lesson.card.lines.some((x) => x.meaning) ? 'levels prose' : 'levels' }, h('h3', {}, T(lesson.card.title)), h('dl', {}, lesson.card.lines.map((x) => h('div', {}, h('dt', {}, T(x.to)),
+          h('dd', { lang: 'ko' }, x.text), x.meaning ? h('dd', { class: 'mean', lang: meaningLang(x) }, meaningOf(x)) : null)))),
         h('div', { class: 'next-story' }, lesson.next.image ? h('img', { src: lesson.next.image, alt: '', decoding: 'async' }) : null,
           h('p', { class: 'eyebrow' }, tx('wrapNext')), h('p', { class: 'strong' }, T(lesson.next.title)), h('p', { class: 'fine' }, T(lesson.next.line))),
         saveRow(go))];
@@ -571,14 +612,15 @@ export async function start(ctx) {
   async function begin() {
     const s = step();
     hideMic(); subs(null); panel(waiting(tx('loading')));
-    host = storyHost();
+    host = storyHost(ep);
     if (!lesson) {
       try {
-        const r = await fetch('world-lesson-s1e02.json', { cache: 'no-cache' });
+        const r = await episode.lesson();
         if (!r.ok) throw new Error('lesson');
         const file = await r.json();
-        if (file?.ep !== EPISODE || file.lesson?.scenes?.length !== SCENES) throw new Error('lesson');
+        if (file?.ep !== ep || file.lesson?.scenes?.length !== SCENES) throw new Error('lesson');
         W.lesson = file; lesson = file.lesson; reveals = file.reveals ?? {};
+        audition = lesson.scenes.find((x) => x.kind === 'audition')?.n ?? null;
       } catch {
         check(s);
         stop(() => tx('bootFailWorld'), { retry: go });
@@ -603,7 +645,7 @@ export async function start(ctx) {
     Object.assign(run, { scene: Math.min(SCENES, Math.max(1, Math.trunc(Number(scene)) || 1)), dream: dream === 'actor' ? 'actor' : 'idol', call: opened.call ?? null, application: opened.application ?? null, student: { ...run.student, ...opened.student } });
     run.resumed = run.scene > 1;
     if (S.trail === undefined) S.trail = trail;
-    S.trail?.expect?.(PRESENTATIONS);
+    S.trail?.expect?.(episode.presentations);
     S.boot = { lesson: { scene: spokenLines(lesson, where()), coach: lesson.coach }, capabilities: { analysis, microphone: true }, limits: { maxSeconds: 20 } };
     updateChip();
     return true;

@@ -45,6 +45,14 @@ test('지원서는 처음 낼 때 한 번만 보내고, 다시 내거나 거절�
  assert.equal(sendFirstApply(적기(store(일화),지원서내기,{call:'누나'}),async()=>{throw Error('x');}),true);
 });
 
+test('3화를 처음 마친 셈(world_ep3_done)도 목록에 있고, 쪽과 행동 이름만 담아 보낸다(장 261217-LIFE-seoul-drama-ep3-play 「재는 값」)',async()=>{
+ assert.ok(WORLD_ACTIONS.includes('world_ep3_done'));assert.ok(행동목록[WORLD_PAGE].includes('world_ep3_done'));
+ const d=deps();assert.equal(await sendWorldAction('world_ep3_done',d),true);
+ assert.deepEqual(JSON.parse(d.sent[0].o.body.get(FORM.record)),{판:'action-v1',쪽:'/world/',행동:'world_ep3_done'});
+ // 3화 통로가 보내는 이름이 목록의 것과 같다
+ assert.match(read('experiences/synk-world-app/season1-host.mjs'),/done:'world_ep3_done'/);
+});
+
 test('지원서 조각의 계측 자리는 처음일 때만 같은 이름을 부른다',()=>{
  assert.match(read('experiences/drama/s1/화면조각/지원서.mjs'),/if \(r\.처음\) 옵션\.계측\?\.\('world_apply_submit'\)/);
 });

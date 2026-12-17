@@ -39,13 +39,13 @@ test('재생기 문서에서 시작해 부르는 모듈, 모양, 글꼴, 강의�
   }
  }
  assert.deepEqual(missing,[]);
- for(const address of ['/drama/story/screen.mjs','/drama/story/story.css','/drama/world-lesson-s1e02.json','/drama/world-lesson.json','/s1/화면조각/지원서.mjs','/s1/화면조각/공통.mjs','/s1/화면조각/조각.css','/s1/진도기록.mjs','/synk-world-app/drama-lines.mjs'])assert.ok(seen.has(address),address);
+ for(const address of ['/drama/story/screen.mjs','/drama/story/story.css','/drama/world-lesson-s1e02.json','/drama/world-lesson-s1e03.json','/drama/world-lesson.json','/s1/화면조각/지원서.mjs','/s1/화면조각/공통.mjs','/s1/화면조각/조각.css','/s1/진도기록.mjs','/synk-world-app/drama-lines.mjs'])assert.ok(seen.has(address),address);
  assert.deepEqual(pictures.sort(),['./얼굴/','./틀/']);assert.ok([...seen].filter(address=>address.startsWith('/drama/media/ep02-')).length>20);
  for(const address of ['/s1/화면조각/얼굴/F12.webp','/s1/화면조각/틀/rivet.webp'])assert.ok([200,500].includes((await ask(address)).status),address);
 });
 test('대본, 강의 원천, 녹음 목록, 가짜 통로, 시험, 문서와 폴더 밖은 내주지 않는다',async t=>{
  const ask=await serve(t);
- for(const name of ['content.mjs','_src/content-ep02.mjs','content-ep02-mn.mjs','story/recordings-ep02.mjs','story/fake-host.mjs','story/qa/stage.mjs','story/qa/shots.mjs','story/flow.test.mjs','README.md','media-list.json']){assert.ok(fs.existsSync(path.join(drama,'pilot',name)),name);assert.notEqual((await ask('/drama/'+name)).status,200,name);}
- for(const name of ['ep02.mjs','화면조각/본보기기록.mjs','화면조각/시험쪽.html','소리/ep02-imo.json']){assert.ok(fs.existsSync(path.join(drama,'s1',name)),name);for(const base of ['/s1/','/drama/s1/'])assert.notEqual((await ask(base+name)).status,200,base+name);}
+ for(const name of ['content.mjs','_src/content-ep02.mjs','content-ep02-mn.mjs','story/recordings-ep02.mjs','_src/content-ep03.mjs','content-ep03-mn.mjs','story/recordings-ep03.mjs','story/fake-host.mjs','story/qa/stage.mjs','story/qa/shots.mjs','story/flow.test.mjs','README.md','media-list.json']){assert.ok(fs.existsSync(path.join(drama,'pilot',name)),name);assert.notEqual((await ask('/drama/'+name)).status,200,name);}
+ for(const name of ['ep02.mjs','ep03.mjs','화면조각/본보기기록.mjs','화면조각/시험쪽.html','소리/ep02-imo.json']){assert.ok(fs.existsSync(path.join(drama,'s1',name)),name);for(const base of ['/s1/','/drama/s1/'])assert.notEqual((await ask(base+name)).status,200,base+name);}
  for(const address of ['/s1/화면조각/..%5c..%5cep02.mjs','/drama/story/..%2f..%2fs1/ep02.mjs'])assert.notEqual((await ask(address)).status,200,address);
 });

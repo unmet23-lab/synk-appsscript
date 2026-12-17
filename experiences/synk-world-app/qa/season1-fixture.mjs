@@ -15,32 +15,35 @@ export async function settled(turns=20){for(let turn=0;turn<turns;turn++)await n
 
 // 한 기기의 창들은 브라우저의 잠금(navigator.locks)으로 보내기를 한 번에 하나만 한다.
 function deviceLocks(){const tails=new Map();return {request(name,task){const run=(tails.get(name)??Promise.resolve()).then(()=>task());tails.set(name,run.then(()=>{},()=>{}));return run;}};}
-/** 기기 하나의 localStorage 꼴과 잠금. full이 참이면 쓰기가 던진다(저장 공간이 참). 글자를 두면 그 글자가 든 열쇠에서만 던진다. from을 주면 그 열쇠와 값을 담고 시작한다. */
+/** 기기 하나의 localStorage 꼴과 잠금. full이 참이면 쓰기가 던진다(저장 공간이 참). 글자를 두면 그 글자가 든 열쇠에서만, 함수를 두면 그 함수가 참을 내는 열쇠에서만 던진다. from을 주면 그 열쇠와 값을 담고 시작한다. */
 export function memory(from=null){
  const map=new Map(from??[]);
  return {map,full:false,locks:deviceLocks(),get length(){return map.size;},key:index=>[...map.keys()][index]??null,getItem:key=>map.get(key)??null,removeItem:key=>void map.delete(key),
-  setItem(key,value){if(this.full===true||(typeof this.full==='string'&&key.includes(this.full)))throw fail('QUOTA');map.set(key,String(value));}};
+  setItem(key,value){if(this.full===true||(typeof this.full==='string'&&key.includes(this.full))||(typeof this.full==='function'&&this.full(key)))throw fail('QUOTA');map.set(key,String(value));}};
 }
 
 /**
- * 계정 서버. 실제 synk-play처럼 견줄 앞값이 다르면 REVISION_CONFLICT이고, 같은 요청 번호로 다시 오면 처음 답을 그대로 준다.
+ * 계정 서버. 실제 synk-play처럼 견줄 앞값이 다르면 REVISION_CONFLICT이고, 같은 요청 번호로 다시 오면 다시 적지 않고 duplicate를 단 답을 준다.
+ *   replay      그 답의 꼴. 'first'(기본)는 처음 받아 적은 그때의 판과 기록이다(그 사이 다른 기기가 적었어도 지금 기록이 아니다).
+ *               'current'는 지금 판과 기록이다(play-common 대역과 같은 꼴). 실제 서버가 어느 꼴인지는 이 저장소에서 보지 못했다
  *   down        참이면 끊긴 것이다
  *   refuse      오류 이름을 두면 쓰기를 받지 않는다(서버가 이 기록을 거절함)
  *   gate        함수를 두면 답하기 전에 그것을 기다린다({kind:'load'|'mutate', body})
  *   hold()      답을 모두 붙잡아 둔다. 돌려받은 함수를 부르면 붙잡은 것을 보내고 그 뒤로는 바로 답한다
+ *   (창의 link.reply) 함수를 두면 그 창의 쓰기는 서버가 받아 적은 뒤 답하기 전에 그것을 기다린다(서버에는 닿았는데 답이 늦거나 잃는다). holdReply(win)이 둔다
  *   record(o)   서버에 있는 생활 기록, put(o, 고침, 글로) 다른 기기가 이미 저장한 것으로 친다
  */
 export function accountServer(){
  const accounts=new Map();
  const rowOf=owner=>{if(!accounts.has(owner))accounts.set(owner,{revision:0,state:emptyPlayState(),done:new Map()});return accounts.get(owner);};
- const api={down:false,refuse:null,gate:null,
+ const api={down:false,refuse:null,gate:null,replay:'first',
   hold(){const waiting=[];api.gate=()=>new Promise(resolve=>waiting.push(resolve));return ()=>{api.gate=null;for(const resolve of waiting.splice(0))resolve();};},
   record:owner=>JSON.parse(rowOf(owner).state.records[LIFE_PROGRESS_KEY]??'null'),
   put(owner,change,write=JSON.stringify){
    const row=rowOf(owner),now=api.record(owner)??createLifeProgress({storage:memory(),owner,mode:'account'}).exportSnapshot();
    row.state.records[LIFE_PROGRESS_KEY]=write({...change(copy(now)),revision:now.revision+1});row.revision++;
   },
-  // link.down이 참이면 그 창만 끊긴 것이다
+  // link.down이 참이면 그 창만 끊긴 것이다. link.reply가 있으면 쓰기를 받아 적은 뒤 답을 돌려주기 전에 기다린다(답에는 받아 적은 그때의 기록이 실린다)
   client(owner,link={}){
    const answer=()=>({ok:true,scope:'synk-play',accountId:owner,revision:rowOf(owner).revision,state:copy(rowOf(owner).state)});
    const come=async call=>{if(api.gate)await api.gate(call);if(api.down||link.down)throw fail('NETWORK');};
@@ -48,15 +51,22 @@ export function accountServer(){
     async load(){await come({kind:'load'});return answer();},
     async mutate(body){
      await come({kind:'mutate',body});
-     const row=rowOf(owner);if(row.done.has(body.id))return {...answer(),result:null,duplicate:true};
+     const row=rowOf(owner),reply=async value=>{if(link.reply)await link.reply({kind:'mutate',body});return value;};
+     if(row.done.has(body.id))return reply(api.replay==='current'?{...answer(),result:null,duplicate:true}:{...copy(row.done.get(body.id)),duplicate:true});
      if(api.refuse)throw fail(api.refuse,{status:400});
      for(const change of validatePlayChanges(body.changes))if((row.state.records[change.key]??null)!==change.previous)throw fail('REVISION_CONFLICT');
      for(const change of body.changes)if(change.value===null)delete row.state.records[change.key];else row.state.records[change.key]=change.value;
-     row.revision++;row.done.set(body.id,true);return {...answer(),result:null};
+     row.revision++;const first={...answer(),result:null};row.done.set(body.id,copy(first));return reply(first);
     },
    };
   }};
  return api;
+}
+
+/** 그 창의 쓰기는 서버에 닿되 답만 붙잡아 둔다. 돌려받은 함수를 부르면 붙잡은 답을 보내고(lost가 참이면 답 대신 끊김을 내어 답을 잃게 한다) 그 뒤로는 바로 답한다. */
+export function holdReply(win){
+ const waiting=[];win.link.reply=()=>new Promise((resolve,reject)=>waiting.push({resolve,reject}));
+ return (lost=false)=>{win.link.reply=null;for(const {resolve,reject} of waiting.splice(0))lost?reject(fail('NETWORK')):resolve();};
 }
 
 /** 1화까지 마친 학생의 서울행 값. 이름은 시험용이다. */
@@ -79,14 +89,16 @@ export function lagged(storage){
  *   clock.now    시계           late()    통로의 8초 기다림을 지나게 한다
  *   link.down    이 창만 끊는다   ready   생활 세션을 새로 세운 횟수
  *   calls        셸이 받은 부름(choose, toRoad, leave, rebuilt)     sent   방문 셈
+ *   statuses     셸이 받은 생활 상태 알림마다 {phase, done(그때 서버가 확인해 준 기록의 3화 마친 때)}
+ *   seesStatus   거짓이면 셸이 상태 알림을 시즌 통로에 넘기지 않는다(saw를 부르지 않는다). 연 뒤에 바꿔도 된다
  *   choose(v)    고르기 창에서 고른다(app-shell resolveLife와 같은 차례: 저장 통로로 고르고, 다시 세우고, 든 것을 적는다)
  */
-export async function openWindow({server,storage=memory(),owner='acc-a',generation=1,clock={now:10000},on=true,guestStorage=storage,device=storage}={}){
- const calls=[],sent=[],waits=[];
+export async function openWindow({server,storage=memory(),owner='acc-a',generation=1,clock={now:10000},on=true,guestStorage=storage,device=storage,seesStatus=true}={}){
+ const calls=[],sent=[],waits=[],statuses=[];
  let identity={owner,generation};
  const tick=()=>++clock.now;
  const guest=createGuestSeason1({storage:guestStorage,now:tick});
- const win={calls,sent,storage,clock,guest,server,on,ready:0,link:{down:false},get life(){return life;},get season(){return season;},get progress(){return life.progress;},get port(){return life.port;},get waiting(){return waits.length;}};
+ const win={calls,sent,statuses,storage,clock,guest,server,on,seesStatus,ready:0,link:{down:false},get life(){return life;},get season(){return season;},get progress(){return life.progress;},get port(){return life.port;},get waiting(){return waits.length;}};
  const life=createLifeSession({
   identity:()=>identity,
   openPort:({owner:who,guard,onStatus})=>createLifeProgressPort({accountId:who,client:server.client(who,win.link),guard,storage,onStatus,target:{navigator:{locks:storage.locks}}}),
@@ -98,8 +110,12 @@ export async function openWindow({server,storage=memory(),owner='acc-a',generati
   },
   // 기록을 새로 세울 때마다 셸은 든 것을 적게 한다(약속 4절 settle)
   onReady(){win.ready++;void season?.settle();},
+  // 생활 기록 통로의 상태가 바뀔 때마다 셸은 시즌 통로에 알린다(app-shell onStatus의 season1.saw). seesStatus가 거짓이면 알리지 않는 셸이다(다른 보는 자리만으로 세는지 본다)
+  onStatus(status){let done=null;try{done=life.port?.peek()?.season1?.epDone?.s1e03??null;}catch{}statuses.push({phase:status.phase,done});if(win.seesStatus)season?.saw?.();},
  });
- const season=createSeason1Host({life,open:()=>win.on,guest,now:tick,wait:()=>new Promise(resolve=>waits.push(resolve)),send:name=>sent.push(name),
+ // on은 참과 거짓이면 모든 화에 같고, 함수면 화 이름을 받아 그 화의 스위치를 낸다
+ // 방문 셈은 행동 이름 하나만 받는다. 둘째 인수(이름, 팀 같은 것)가 실리면 그 줄은 인수 목록 통째로 남아 sent를 이름 목록과 견주는 셈 시험이 깨진다
+ const season=createSeason1Host({life,open:ep=>typeof win.on==='function'?win.on(ep):win.on,guest,now:tick,wait:()=>new Promise(resolve=>waits.push(resolve)),send:(...args)=>sent.push(args.length===1?args[0]:args),
   choose(){const status=life.port?.status();const any=!!status&&(status.rejected>0||status.phase==='conflict');calls.push(any?'choose':'choose:없음');return any;},
   toRoad:()=>calls.push('toRoad'),leave:()=>calls.push('leave'),rebuilt:()=>calls.push('rebuilt'),device});
  await life.ensure();

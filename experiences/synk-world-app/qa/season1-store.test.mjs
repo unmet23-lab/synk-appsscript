@@ -10,7 +10,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createLifeProgress,LIFE_PROGRESS_KEY} from '../life-progress.mjs';
 import {createLifeProgressPort} from '../life-progress-port.mjs';
 import {PROGRESS_FIELDS,readArrival} from '../seoul-record.mjs';
-import {열린화,GUEST_SEASON1_KEY,ep2Open,readSeason1,readOver,ep1WrapAt,mergeArrival,createSeason1Store,createGuestSeason1} from '../season1-store.mjs';
+import {열린화,GUEST_SEASON1_KEY,ep2Open,ep3Open,readSeason1,readOver,ep1WrapAt,mergeArrival,createSeason1Store,createGuestSeason1} from '../season1-store.mjs';
 import {validatePlayValue,emptyPlayState} from '../../play-common/play-data.mjs';
 import {createWorldPlayHost} from '../../play-common/account-host.mjs';
 import {화열수있나,화열기,지원서내기,화마침,적기,진도칸읽기,부스고정} from '../../drama/s1/진도기록.mjs';
@@ -26,10 +26,21 @@ function record({storage=memory(),phase='synced',rejected=0,now=9000,owner='acc-
  return {progress,storage,state,store:createSeason1Store({progress:()=>progress}),saved:()=>JSON.parse(storage.getItem(LIFE_PROGRESS_KEY)??'null')};
 }
 
-test('스위치: 12-16에 2화를 열어 어느 주소에서나 열린다',()=>{
- assert.deepEqual([...열린화],['s1e02'],'말하기 서버(운영 v54)와 진도 기록 회차 번호 재검수가 끝나 2화만 연다');
+test('스위치: 12-16에 2화를 열어 어느 주소에서나 열린다. 3화도 열린 화에 있어 어느 주소에서나 열린다',()=>{
+ assert.deepEqual([...열린화],['s1e02','s1e03'],'2화는 말하기 서버(운영 v54)와 진도 기록 회차 번호 재검수 뒤에, 3화는 대사가 라이브 은행에 있어 그대로 연다');
  assert.ok(Object.isFrozen(열린화));
  for(const at of [{},{hostname:'synk.im'},{hostname:'synk.im',search:'?ep2=0'},{hostname:'localhost'}])assert.equal(ep2Open(at),true,JSON.stringify(at));
+ for(const at of [{},{hostname:'synk.im'},{hostname:'synk.im',search:'?ep3=0'},{hostname:'localhost'}])assert.equal(ep3Open(at),true,JSON.stringify(at));
+});
+
+test('스위치: 3화는 열린 화에 없으면 이 PC 주소에 ep3=1을 붙인 때만 열리고, 2화의 ep2=1로는 열리지 않는다',()=>{
+ for(const 열린 of [[],['s1e02']]){
+  assert.equal(ep3Open({열린}),false);assert.equal(ep3Open({hostname:'localhost',열린}),false);
+  for(const hostname of ['127.0.0.1','localhost'])assert.equal(ep3Open({search:'?ep3=1',hostname,열린}),true,hostname);
+  for(const hostname of ['synk.im','world.example.test','localhost.example.test',''])assert.equal(ep3Open({search:'?ep3=1',hostname,열린}),false,hostname);
+  assert.equal(ep3Open({search:'?ep3=0',hostname:'localhost',열린}),false);assert.equal(ep3Open({search:'?ep2=1',hostname:'localhost',열린}),false);
+ }
+ assert.equal(ep2Open({hostname:'synk.im',열린:['s1e03']}),false,'3화만 열린 화에 있어도 2화 스위치는 따로다');
 });
 
 test('스위치: 열린 화가 비어 있으면 이 PC 주소에 ep2=1을 붙인 때만 열린다',()=>{

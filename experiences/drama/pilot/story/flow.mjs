@@ -1,4 +1,4 @@
-// 2화 재생의 셈(장 261215-LIFE-seoul-drama-ep2-play). 화면 없이 시험할 수 있는 함수만 둔다 — 화면은 screen.mjs와 views.mjs가 그린다.
+// 2화와 3화 재생의 셈(장 261215-LIFE-seoul-drama-ep2-play, 261217-LIFE-seoul-drama-ep3-play). 화면 없이 시험할 수 있는 함수만 둔다. 화면은 screen.mjs와 views.mjs가 그린다.
 // 강의 꼴은 lesson-shape.mjs의 머리글에 있다.
 
 /* ── 글의 크기와 나누기 ── */
@@ -128,25 +128,30 @@ export function fillLine(line, student) {
 }
 
 /* ── 줄 펴기 ── */
-/** 이 학생에게 보일 한 줄: 팀에 따라 갈린 대사를 고르고 이름을 채운다. 고르기(choice)의 두 갈래도 같이 편다. */
-export function itemFor(item, { team, student }) {
+/** 이 학생에게 보일 한 줄: 팀이나 꿈에 따라 갈린 글을 고르고 이름을 채운다. 고르기(choice)의 두 갈래도 같이 편다. */
+export function itemFor(item, { team, student, dream }) {
   if (item.type === 'actor') {
     const { byTeam, ...rest } = item;
     return fillLine(byTeam ? { ...rest, ...byTeam[team] } : rest, student);
   }
-  if (item.type === 'student') return fillLine(item, student);
-  if (item.type === 'choice') return { ...item, options: item.options.map((o) => ({ ...o, items: o.items.map((x) => itemFor(x, { team, student })) })) };
+  if (item.type === 'student' || item.type === 'self') return fillLine(item, student);
+  if (item.type === 'stage' && item.byDream) {          // 꿈에 따라 갈린 지문(3화 빈 연습실)은 고른 쪽의 글 하나로 편다
+    const { byDream, ...rest } = item;
+    return { ...rest, caption: byDream[dream] ?? byDream.idol };
+  }
+  if (item.type === 'choice') return { ...item, options: item.options.map((o) => ({ ...o, items: o.items.map((x) => itemFor(x, { team, student, dream })) })) };
   if (item.type !== 'screen') return item;
   if (item.messages) return { ...item, messages: item.messages.map((m) => fillLine(m, student)) };
   if (item.lines) return { ...item, lines: item.lines.map((l) => fillLine(l, student)) };
+  if (item.view === 'fridge') return { ...item, ...(item.door ? { door: fillLine(item.door, student) } : {}), ...(item.notes ? { notes: item.notes.map((n) => fillLine(n, student)) } : {}) };
   return item;
 }
 /** 그 장면에서 이 학생이 도는 줄(오디션은 고른 꿈의 판 하나). 다시 하기 장면은 줄이 없다. */
 export function sceneLines(scene, { dream, team, student }) {
   const items = scene.kind === 'audition' ? scene.byDream[dream] : scene.items;
-  return (items ?? []).map((item) => itemFor(item, { team, student }));
+  return (items ?? []).map((item) => itemFor(item, { team, student, dream }));
 }
-/** 네 장면에서 말이 오가는 줄(상대와 학생)만 대본 차례로. 노트 고르기와 녹음 보내기가 이 목록에서 줄을 찾는다. */
+/** 네 장면에서 말이 오가는 줄(상대와 학생)만 대본 차례로. 노트 고르기와 녹음 보내기가 이 목록에서 줄을 찾는다. 이야기 속에서 내가 틀리게 하는 말(self)은 들어오지 않는다. */
 export function spokenLines(lesson, where) {
   return lesson.scenes.flatMap((scene) => sceneLines(scene, where)).filter((x) => x.type === 'actor' || x.type === 'student');
 }
@@ -190,7 +195,7 @@ export const endsFormal = (text) => sentences(text).some((x) => /[가-힣]니다
 
 /* ── 마지막 장면 ── */
 /**
- * 다시 할 한 줄. 이번 판에서 막힌 줄 → 학습 기록에 남은 2화의 틀린 줄(아직 고치지 않은 것 먼저) → 목표 줄.
+ * 다시 할 한 줄. 이번 판에서 막힌 줄 → 학습 기록에 남은 이 화의 틀린 줄(아직 고치지 않은 것 먼저) → 목표 줄.
  * stuck: pickNote()의 답 { item, note, takeId } | null. plan: planRevisit()의 답 | null(모름).
  */
 export function lineToRetry({ stuck, plan, lineIds, goal }) {

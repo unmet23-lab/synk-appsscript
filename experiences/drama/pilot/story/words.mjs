@@ -1,4 +1,5 @@
-// 2화 재생의 화면 글(한국어, 영어, 몽골어). 대사와 뜻, 지문은 강의(world-lesson-s1e02.json)에 있고 여기에는 단추와 안내만 둔다.
+// 2화와 3화 재생의 화면 글(한국어, 영어, 몽골어). 대사와 뜻, 지문은 강의(world-lesson-<화>.json)에 있고 여기에는 단추와 안내만 둔다.
+// 화마다 다른 글은 아래 EPISODE_WORDS에 따로 적는다. WORDS는 두 화가 함께 쓰는 글과 2화의 글이다.
 // 1화와 같은 뜻의 글(다음으로, 다시 듣기, 이 대사는 넘어가기, 오늘 기록 …)은 strings.mjs의 것을 그대로 쓴다.
 // 규칙: 급 이름, 점수, 내부 말, 가운뎃점, 줄표를 쓰지 않는다. 저장이 끝나기 전에는 저장했다고 말하지 않는다.
 
@@ -16,6 +17,8 @@ const ko = {
   unread: '안 읽음',
   notice: '게시판에 붙은 종이',
   postit: '방문에 붙은 쪽지',
+  fridge: '기숙사 냉장고 문',
+  onCall: '통화 중',
 
   restTitle: '오디션이 끝났어요',
   restSaved: '여기까지 저장했어요. 쉬었다 오면 다음 장면부터 이어져요.',
@@ -77,6 +80,8 @@ const en = {
   unread: 'Unread',
   notice: 'Paper on the notice board',
   postit: 'Note on your door',
+  fridge: 'The dorm fridge door',
+  onCall: 'On the phone',
 
   restTitle: 'The audition is over',
   restSaved: 'Saved up to here. When you come back, you\'ll start from the next scene.',
@@ -138,6 +143,8 @@ const mn = {
   unread: 'Уншаагүй',
   notice: 'Зарлалын самбар дээрх хуудас',
   postit: 'Хаалган дээрх тэмдэглэл',
+  fridge: 'Дотуур байрны хөргөгчийн хаалга',
+  onCall: 'Утсаар ярьж байна',
 
   restTitle: 'Шалгаруулалт дууслаа',
   restSaved: 'Энд хүртэл хадгаллаа. Буцаж ирэхэд дараагийн үзэгдлээс үргэлжилнэ.',
@@ -186,3 +193,45 @@ const mn = {
 };
 
 export const WORDS = Object.freeze({ ko, en, mn });
+
+// 3화에서만 다른 글: 시작하는 단추, 목표 줄의 안내, 시작하지 못한 까닭
+const EPISODE_WORDS = {
+  s1e03: {
+    ko: {
+      start: '3화 시작하기',
+      goalLead: '정 실장님께 커피를 건네며 한 말을 한 번 더 해 봐요. 뜻은 그대로 두고 내 말로 바꿔도 좋아요.',
+      goalHint: '예: 「커피 나왔습니다」를 「커피 나왔어요」로 바꿔 봐요.',
+      stop: {
+        통로없음: '내 기록에 연결하지 못해서 3화를 시작하지 못했어요. 내 길에서 다시 열어 주세요.',
+        앞화안마침: '2화를 마치면 3화가 열려요.',
+        저장못함: '지금은 저장할 수 없어서 3화를 시작하지 못했어요. 잠시 뒤에 다시 열어 주세요.',
+      },
+    },
+    en: {
+      start: 'Start Episode 3',
+      goalLead: 'One more time, say the line you said when you handed Director Jung the coffee. Keep the meaning, and feel free to use your own words.',
+      goalHint: 'e.g. change 「커피 나왔습니다」 to 「커피 나왔어요」.',
+      stop: {
+        통로없음: 'We couldn\'t connect to your record, so Episode 3 didn\'t start. Please open it again from My road.',
+        앞화안마침: 'Episode 3 opens when you finish Episode 2.',
+        저장못함: 'We can\'t save right now, so Episode 3 didn\'t start. Please open it again in a moment.',
+      },
+    },
+    mn: {
+      start: '3-р ангийг эхлүүлэх',
+      goalLead: 'Жон даргад кофе өгөхдөө хэлсэн үгээ дахин нэг удаа хэлээрэй. Утгыг нь хэвээр үлдээгээд өөрийн үгээр хэлж болно.',
+      goalHint: 'Жишээ нь: «커피 나왔습니다» гэдгийг «커피 나왔어요» болгож хэлж үзээрэй.',
+      stop: {
+        앞화안마침: '2-р ангийг дуусгавал 3-р анги нээгдэнэ.',
+      },
+    },
+  },
+};
+/** 그 화의 화면 글 묶음({ ko, en, mn }). 따로 적은 글만 덮으므로, 적은 것이 없는 화(2화)는 WORDS 그대로다. */
+export function wordsOf(ep) {
+  if (!Object.hasOwn(EPISODE_WORDS, ep)) return WORDS;
+  return Object.freeze(Object.fromEntries(Object.entries(WORDS).map(([lang, shared]) => {
+    const own = EPISODE_WORDS[ep][lang];
+    return [lang, Object.freeze({ ...shared, ...own, stop: Object.freeze({ ...shared.stop, ...own.stop }) })];
+  })));
+}

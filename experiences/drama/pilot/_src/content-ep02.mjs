@@ -102,7 +102,7 @@ const SCRIPT_EN = {
  'title': 'Club fair',
  'card.title': 'Have you eaten? Four levels of politeness',
  'next.title': 'Episode 3: First shift',
- 'next.line': 'It\'s your first shift at the startup club\'s café. The orders sound like a secret code, and at the very end of the line stands a judge from the audition.',
+ 'next.line': 'It\'s your first shift at the startup club\'s café. The orders sound like a secret code, and in the middle of the line stands a judge from the audition.',
 };
 
 // 지문만 있는 줄을 화면에서 어떻게 보이나. 앞머리로 찾고, null이면 이 장에서 보이지 않는 줄이다.

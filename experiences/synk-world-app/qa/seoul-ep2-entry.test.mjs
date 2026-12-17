@@ -1,5 +1,6 @@
 // 2화로 들어오는 길(장 261215-LIFE-seoul-drama-ep2-play 「1화를 마친 사실」, 「로그인하고 돌아온 학생」, 「저장된 내 길로 옮겨 가기」).
 // 서울행 입구(seoul-entry.mjs), 저장 통로(season1-host.mjs), 생활 기록과 계정 통로(season1-fixture.mjs)는 진짜이고, 계정 서버와 틀(iframe)과 홈 패널만 흉내다.
+// 3화(장 261217-LIFE-seoul-drama-ep3-play)의 칸과 창은 맨 끝에서 본다.
 // 판별 표와 물음 표의 셈은 tests/seoul-arrival.test.mjs가, 저장 통로 혼자의 일은 season1-host.test.mjs와 season1-windows.test.mjs가 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -58,7 +59,7 @@ async function tab(t,{server=accountServer(),storage=memory(),owner='acc-a',on=t
   home:{tutor:()=>({tutor:tutor||!!win.life.progress?.selectedTutor?.()}),toast:text=>tabbed.toasts.push(text),state:{reduced:true}},worldUrl:path=>path,
   launchGame:async(id,options)=>{tabbed.launched.push([id,options]);await tabbed.launch?.();},
   show(title,html){panel.open=true;tabbed.asked.push({title,html});},close(){panel.close();},selectLanguage(){},tutorStatus:()=>({blocked:false}),native:()=>false,
-  ep2:{open:()=>win.on,season1:win.season,guest:win.guest,mark:{pending:()=>tabbed.marked,clear:()=>{tabbed.marked=false;}},login:()=>tabbed.launched.push('login'),choose:()=>{tabbed.launched.push('choose');return tabbed.choice??true;},closed:()=>{tabbed.closed++;}},
+  ep2:{open:ep=>typeof win.on==='function'?win.on(ep):win.on,season1:win.season,guest:win.guest,mark:{pending:()=>tabbed.marked,clear:()=>{tabbed.marked=false;}},login:()=>tabbed.launched.push('login'),choose:()=>{tabbed.launched.push('choose');return tabbed.choice??true;},closed:()=>{tabbed.closed++;}},
  });
  return tabbed;
 }
@@ -286,4 +287,45 @@ test('로그인과 고르기 판은 떠 있던 홈 패널을 먼저 닫고 연�
  const page=await (await tab(t,{owner:'guest',storage:guestOf(memory()),search:'?seoul=1'})).enter();assert.deepEqual(page.host.ep2.cell(),IS('login'));
  page.panel.open=true;page.host.ep2.login();assert.deepEqual([page.panel.open,page.launched],[false,['login']]);
  page.choice=false;assert.equal(page.host.ep2.choose(),false,'고를 것이 없으면 거짓이고 틀이 다시 불러온다');assert.deepEqual(await page.host.ep2.recheck(),IS('login'));
+});
+
+/* ── 3화(장 261217-LIFE-seoul-drama-ep3-play) ── */
+const EP3='s1e03',DONE2={team:'noctin',addr:'선배',epOpen:{s1e02:3000},epDone:{s1e02:4000}},GUEST3={state:'locked',scene:null,reason:'손님'};
+// 3화를 2번 장면까지 하다 멈춘 학생과 3화를 마친 학생
+const GOING3={...DONE2,epOpen:{s1e02:3000,s1e03:6000},run:{ep:EP3,day:2,dream:'idol',again:false,at:7000}},DONE3={...DONE2,epOpen:{s1e02:3000,s1e03:6000},epDone:{s1e02:4000,s1e03:8000}};
+const roadOf=async(t,season,over={},options={search:'?seoul=1'})=>(await tab(t,{server:accountOf({scenes:[BOOTH,WRAP],...over},season),...options})).enter();
+test('3화 스위치가 닫혀 있으면 다리에 3화가 없고, 3화 이름이 와도 게임을 열지 않는다. 2화는 그대로 열린다',async t=>{
+ const page=await roadOf(t,DONE2,{},{on:ep=>ep!==EP3,search:'?seoul=1'});assert.equal(page.host.ep3,undefined);assert.deepEqual(page.host.ep2.cell(),IS('done'));
+ assert.deepEqual(await page.host.openEpisode({ep:EP3}),{status:'closed'});assert.deepEqual(page.launched,[]);
+ // 2화 스위치가 닫혀 있으면 3화도 없다
+ const off=await roadOf(t,DONE2,{},{on:ep=>ep===EP3,search:'?seoul=1'});assert.deepEqual([off.host.ep2,off.host.ep3],[undefined,undefined]);assert.deepEqual(await off.host.openEpisode({ep:EP3}),{status:'closed'});
+});
+test('내 길의 3화 칸은 저장 통로의 값을 그대로 낸다: 2화를 마쳐야 열리고, 손님은 잠긴 채이며, 저장하지 않는 판과 다시 보기는 저장된 내 길로 보낸다',async t=>{
+ for(const [season,want] of [[null,IS('locked')],[GOING,IS('locked')],[DONE2,IS('start')],[GOING3,IS('continue',2)],[DONE3,IS('done')]]){
+  const page=await roadOf(t,season);assert.deepEqual(page.host.ep3.cell(),want);assert.deepEqual(page.host.ep2.cell(),season===null?IS('start'):season===GOING?IS('continue',3):IS('done'),'2화 칸은 3화를 하던 중이거나 마쳐도 2화 끝이다');
+ }
+ for(const options of [{},{search:'?seoul=1'}])for(const season of [DONE2,GOING3,DONE3])assert.deepEqual((await roadOf(t,season,{stage:'left'},options)).host.ep3.cell(),IS('saved'));
+ assert.deepEqual((await roadOf(t,GOING,{stage:'left'},{})).host.ep3.cell(),IS('locked'),'2화를 마치지 않았으면 저장하지 않는 판에서도 옮겨 갈 3화가 없다');
+ for(const scenes of [[BOOTH],[BOOTH,WRAP]]){const guest=await (await tab(t,{owner:'guest',storage:guestOf(memory(),{scenes}),search:'?seoul=1'})).enter();assert.deepEqual(guest.host.ep3.cell(),GUEST3);assert.deepEqual(await guest.host.ep3.recheck(),GUEST3);assert.equal(guest.host.ep3.login,undefined,'3화 칸에는 로그인이 없다');}
+});
+test('기록을 다시 읽는 동안 두 칸은 저마다 직전 값 그대로이고, 갈리면 같은 까닭을 낸다',async t=>{
+ const page=await roadOf(t,DONE2),{win}=page;assert.deepEqual([page.host.ep2.cell(),page.host.ep3.cell()],[IS('done'),IS('start')]);
+ const go=page.server.hold();win.signNow({generation:2});assert.deepEqual(win.season.cell({ep:EP3}),WAIT('불러오는중'));assert.deepEqual([page.host.ep3.cell(),page.host.ep2.cell()],[IS('start'),IS('done')]);go();await win.life.ready;
+ await split(win);assert.deepEqual([page.host.ep2.cell(),page.host.ep3.cell()],[WAIT('고를것있음'),WAIT('고를것있음')]);assert.equal(page.host.ep3.choose(),true);assert.deepEqual(page.launched,['choose']);
+});
+test('3화는 내 길에서 3화 이름으로 열리고, 끝까지 한 판이면 3화의 객석 수가 돌아온다. 도중에 닫으면 닫힘이고 하던 장면이 남는다',async t=>{
+ const page=await roadOf(t,DONE2),{win}=page;let story;page.launch=()=>{page.panel.open=true;story=win.season.story(EP3);};
+ const left=follow(page.host.openEpisode({ep:EP3}));await page.turn();assert.deepEqual(page.launched,[['drama',{seoul:true,ep:EP3}]]);assert.equal(left.done,false);
+ assert.equal((await story.open()).ok,true);await story.sceneEnd({scene:1,said:3});page.panel.close();await page.turn();assert.deepEqual(left.value,{status:'closed'});assert.deepEqual([page.host.ep3.cell(),page.host.ep2.cell()],[IS('continue',2),IS('done')]);
+ const through=follow(page.host.openEpisode({ep:EP3}));await page.turn();await story.open();for(const [scene,said] of [[2,3],[3,0],[4,2]])await story.sceneEnd({scene,said});
+ assert.equal((await story.finish({t2:true,tr:true})).result,'account');page.panel.close();await page.turn();assert.deepEqual(through.value,{status:'wrap',ep:EP3,lines:{n:8,t2:true,tr:true}});assert.deepEqual(page.host.ep3.cell(),IS('done'));
+});
+test('다른 화를 마친 판의 수는 이 화의 객석에 앉지 않고, 저장된 내 길로 옮겨 갔으면 앞 틀의 객석을 켜지 않는다',async t=>{
+ const page=await roadOf(t,DONE2),{win}=page;let story;page.launch=()=>{page.panel.open=true;story=win.season.story();};
+ const other=follow(page.host.openEpisode({ep:EP3}));await page.turn();await story.open();await story.finish({});assert.ok(win.season.lines());page.panel.close();await page.turn();assert.deepEqual(other.value,{status:'closed'});
+ const moved=await roadOf(t,DONE2,{stage:'left'},{});moved.host.ep3.saved();await moved.turn();assert.deepEqual([moved.frames.length,moved.start.at],[2,'road']);assert.deepEqual(moved.host.ep3.cell(),IS('start'),'저장된 내 길에서 3화를 시작한다');
+ let late;moved.launch=()=>{moved.panel.open=true;late=moved.win.season.story(EP3);};const told=follow(moved.host.openEpisode({ep:EP3}));await moved.turn();await late.open();await late.finish({});moved.entry.savedRoad();moved.panel.close();await moved.turn();assert.deepEqual(told.value,{status:'closed'});
+});
+test('3화 창의 이름은 세 언어에 있고, 좁은 칸에서 숫자와 붙임표가 갈라지지 않는다',()=>{
+ assert.deepEqual(['ko','en','mn'].map(lang=>seoulText('dramaTitle3',lang)),['3화 · 첫 당번','Episode 3 · First shift','3‑р анги · Анхны ээлж']);assert.doesNotMatch(seoulText('dramaTitle3','mn'),/\d-р/);
 });

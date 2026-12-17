@@ -1,4 +1,4 @@
-// 2화 재생기를 실제 브라우저에서 눌러 보는 무대(시험 story.browser.test.mjs와 캡처 shots.mjs가 함께 쓴다). 공개판에는 싣지 않는다.
+// 2화와 3화 재생기를 실제 브라우저에서 눌러 보는 무대(시험 story.browser.test.mjs, story-ep03.browser.test.mjs와 캡처 shots.mjs가 함께 쓴다). 공개판에는 싣지 않는다.
 // 앱과 같은 꼴이다: 같은 출처 부모 창이 가짜 이야기 통로(fake-host.mjs), 말하기 통로, 학습 기록 문을 두고 재생기를 틀로 띄운다. 운영 계정이나 서버를 부르지 않는다.
 //  · 포트를 열지 않는다. 주소(https://drama.test/)로 온 요청에 저장소 파일을 그대로 낸다. 1화의 소리와 사진은 git 밖이라 공용 작업본의 것을 읽는다.
 //  · 판정은 말하기 서버와 같은 규칙(tools/lib/드라마판정.mjs)이고, 받아 적은 글만 시험이 정한다(hear). 마이크는 브라우저의 가짜 장치다.
@@ -9,7 +9,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { judgeLine, nextTake } from '../../../../../tools/lib/드라마판정.mjs';
 import { dramaLines, readEpisodes } from '../../../../../tools/build-world-speaking-talk.mjs';
-import { BACKDROP, STILLS, stillFile, stillSource, storySounds } from '../../_src/content-ep02.mjs';
+import * as ep02 from '../../_src/content-ep02.mjs';
+import * as ep03 from '../../_src/content-ep03.mjs';
 
 export const ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
 const SHARED = path.join(os.homedir(), 'Documents', 'SYNK-appsscript');
@@ -17,12 +18,13 @@ const PILOT = 'experiences/drama/pilot/';
 const require = createRequire(import.meta.url);
 const chromium = [process.env.SYNK_PLAYWRIGHT, 'playwright', path.join(SHARED, 'node_modules/playwright')].filter(Boolean)
   .reduce((found, name) => { if (found) return found; try { return require(name).chromium; } catch { return null; } }, null);
-export const lessonFile = () => JSON.parse(fs.readFileSync(path.join(ROOT, PILOT, 'world-lesson-s1e02.json'), 'utf8'));
+export const lessonFile = (ep = 's1e02') => JSON.parse(fs.readFileSync(path.join(ROOT, PILOT, `world-lesson-${ep}.json`), 'utf8'));
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const pause = (ms) => new Promise((res) => { setTimeout(res, ms); });
-// 2화의 사진과 소리는 재생 사본(media/, git 밖)을 쓰고, 아직 만들지 않은 작업 사본에서는 저장소에 든 원본을 낸다.
-const ORIGINALS = new Map([...[...storySounds()].map(([file, { source }]) => [file, `소리/${source}`]), ...STILLS.map((n) => [stillFile(n), `사진/${stillSource(n)}`]), [BACKDROP.file, `사진/${stillSource(BACKDROP.from)}`]]);
+// 2화와 3화의 사진과 소리는 재생 사본(media/, git 밖)을 쓰고, 아직 만들지 않은 작업 사본에서는 저장소에 든 원본을 낸다.
+const ORIGINALS = new Map([ep03, ep02].flatMap(({ BACKDROP, STILLS, stillFile, stillSource, storySounds }) =>
+  [...[...storySounds()].map(([file, { source }]) => [file, `소리/${source}`]), ...STILLS.map((n) => [stillFile(n), `사진/${stillSource(n)}`]), [BACKDROP.file, `사진/${stillSource(BACKDROP.from)}`]]));
 // media/를 만들지 않은 검사 사본에서는 build-drama-pilot-assets.mjs에 쓰는 원본 글꼴을 읽는다.
 const FONT_SOURCES = new Map([
   ['SUIT-Variable.woff2', 'SUIT/SUIT-Variable.woff2'],
@@ -100,12 +102,12 @@ export function hands(frame) {
 
 /**
  * 무대를 연다.
- * size [너비, 높이] · lang 화면 언어 · motion 움직임을 보일지(기본은 줄인다) · host createFakeHost에 줄 값, null이면 이야기 통로가 없다
+ * ep 's1e02'(기본) | 's1e03' · size [너비, 높이] · lang 화면 언어 · motion 움직임을 보일지(기본은 줄인다) · host createFakeHost에 줄 값, null이면 이야기 통로가 없다
  * speaking false면 말하기 통로가 없다. { hear(줄 이름, 몇 번째) → 받아 적은 글, status: {…덮을 값}, limit: 오늘 받아 적을 수 있는 횟수 } · mic false면 마이크를 거절한다
  * atlas false면 학습 기록 문이 없다. { seen: [줄 이름…] } 전에 본 줄 · sound 'all'(강의 그대로) | 'none'(주소를 모두 비운다) | 'broken'(주소는 있는데 받지 못한다)
  * patch(강의 파일)로 강의를 고쳐 낸다 · miss { 주소의 끝: 몇 번 } 처음 몇 번은 못 받게 한다 · orb false면 구를 그리지 않는다
  */
-export async function openStage({ size = [390, 844], lang = 'ko', home = lang, motion = false, host = {}, speaking = {}, mic = true, atlas = {}, sound = 'all', patch = null, miss = {}, orb = true, touch = size[0] < 700, scale = 1 } = {}) {
+export async function openStage({ ep = 's1e02', size = [390, 844], lang = 'ko', home = lang, motion = false, host = {}, speaking = {}, mic = true, atlas = {}, sound = 'all', patch = null, miss = {}, orb = true, touch = size[0] < 700, scale = 1 } = {}) {
   const context = await (await browser()).newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, hasTouch: touch, locale: { ko: 'ko-KR', en: 'en-US', mn: 'mn-MN' }[home], permissions: ['microphone'], reducedMotion: motion ? 'no-preference' : 'reduce' });
   const page = await context.newPage();
   const errors = [], missing = [], outside = [], asked = [], takes = [], lines = await speakingBank();
@@ -115,7 +117,7 @@ export async function openStage({ size = [390, 844], lang = 'ko', home = lang, m
   page.on('request', (r) => { const url = r.url(); if (!/^(?:https:\/\/drama\.test\/|data:|blob:|about:)/u.test(url)) outside.push(url); });
 
   const heard = new Map(), left = { ...miss }, remaining = () => Math.max(0, (speaking.limit ?? 30) - takes.length);
-  await page.exposeFunction('__status', () => ({ ok: true, dramaEnabled: true, dramaLimit: 30, dramaRemaining: remaining(), linesVersion: '279c34ccdf821cb8', linesVersions: ['279c34ccdf821cb8', lessonFile().linesVersion], ...speaking.status }));
+  await page.exposeFunction('__status', () => ({ ok: true, dramaEnabled: true, dramaLimit: 30, dramaRemaining: remaining(), linesVersion: '279c34ccdf821cb8', linesVersions: ['279c34ccdf821cb8', lessonFile(ep).linesVersion], ...speaking.status }));
   await page.exposeFunction('__take', (body) => {
     if (!remaining()) return { ok: true, status: 'limit' };
     const line = lines.get(body.line_id), n = heard.get(body.line_id) ?? 0;
@@ -140,7 +142,7 @@ export async function openStage({ size = [390, 844], lang = 'ko', home = lang, m
     if (!file) { missing.push(rel); return route.fulfill({ status: 404, body: '' }); }
     let body = fs.readFileSync(file);
     if (rel === `${PILOT}index.html`) body = Buffer.from(body.toString('utf8').replace('<html lang="ko">', '<html lang="ko" data-drama="world">'));
-    if (rel === `${PILOT}world-lesson-s1e02.json` && (patch || sound === 'none')) {
+    if (rel === `${PILOT}world-lesson-${ep}.json` && (patch || sound === 'none')) {
       let lesson = JSON.parse(body.toString('utf8'));
       if (sound === 'none') lesson = JSON.parse(JSON.stringify(lesson, (key, v) => (key === 'audio' || key === 'modelAudio' ? null : v)));
       body = Buffer.from(JSON.stringify(patch?.(lesson) ?? lesson));
@@ -153,7 +155,7 @@ export async function openStage({ size = [390, 844], lang = 'ko', home = lang, m
     if (deny) navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' }));
     const seen = window.__seen = {};
     const look = () => {
-      for (const at of ['#subs .ko', '#subs .told', '#subs .mean', '#subs .who', '.bubble .ko', '.unread b', '.paper .ko', '.form-line', '.cardline', '.heard-now .ko', '#panel .lead', '#panel h2', '#panel .mean', '#slate .t', '#epTag', '.said']) for (const el of document.querySelectorAll(at)) {
+      for (const at of ['#subs .ko', '#subs .told', '#subs .mean', '#subs .who', '.bubble .ko', '.unread b', '.paper .ko', '.fridge .ko', '.fridge .pen', '#subs[data-call] .who', '.turn.self .cardline', '.form-line', '.cardline', '.heard-now .ko', '#panel .lead', '#panel h2', '#panel .mean', '#slate .t', '#epTag', '.said']) for (const el of document.querySelectorAll(at)) {
         // 회차 표는 보이는 글이 화면 말이라, 시험이 견주는 영문 꼬리표(data-tag)를 모은다
         const text = (at === '#epTag' ? el.dataset.tag ?? el.textContent : el.textContent).trim().replace(/\s+/gu, ' ');
         if (text && (seen[at] ||= []).at(-1) !== text) seen[at].push(text);
@@ -163,10 +165,10 @@ export async function openStage({ size = [390, 844], lang = 'ko', home = lang, m
   }, { deny: !mic });
 
   await page.goto('https://drama.test/parent.html');
-  await page.evaluate(async ({ host, speaking, atlas }) => {
+  await page.evaluate(async ({ ep, host, speaking, atlas }) => {
     if (host) {
       const { createFakeHost } = await import('/experiences/drama/pilot/story/fake-host.mjs');
-      window.fake = createFakeHost({ ...host, onRoad: () => { document.querySelector('iframe')?.remove(); window.roads = (window.roads ?? 0) + 1; } });
+      window.fake = createFakeHost({ ep, ...host, onRoad: () => { document.querySelector('iframe')?.remove(); window.roads = (window.roads ?? 0) + 1; } });
       window.SYNKStoryHost = window.fake.host;
     }
     if (speaking) window.SYNKDramaHost = Object.freeze({ status: () => window.__status(), take: (body) => window.__take(body) });
@@ -183,21 +185,21 @@ export async function openStage({ size = [390, 844], lang = 'ko', home = lang, m
         summary: () => ({ storage: { available: true, base: true, waiting: false, generation: 1, guest: true } }), onRetired() {},
       }) };
     }
-  }, { host, speaking: !!speaking, atlas });
+  }, { ep, host, speaking: !!speaking, atlas });
 
   const { look, click, act, speak, waitFor } = hands(() => stage.frame);
   const stage = {
     page, context, errors, missing, outside, asked, takes, size, look, click, act, speak, waitFor,
     frame: null,
     // 틀을 연다. 닫았다가 다시 부르면 같은 통로(저장된 자리)로 이어 연다.
-    async enter(query = 'ep=s1e02') {
-      await page.evaluate(({ query, lang }) => {
+    async enter(query = `ep=${ep}`) {
+      await page.evaluate(({ query, lang, title }) => {
         document.querySelector('iframe')?.remove();
-        const el = Object.assign(document.createElement('iframe'), { allow: 'autoplay; microphone', src: `/experiences/drama/pilot/index.html?${query}&lang=${lang}`, title: '2화' });
+        const el = Object.assign(document.createElement('iframe'), { allow: 'autoplay; microphone', src: `/experiences/drama/pilot/index.html?${query}&lang=${lang}`, title });
         el.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
         document.body.append(el);
         return new Promise((res) => { el.addEventListener('load', () => res(), { once: true }); });
-      }, { query, lang });
+      }, { query, lang, title: ep === 's1e03' ? '3화' : '2화' });
       stage.frame = page.frames().find((x) => x !== page.mainFrame() && x.url().includes('index.html'));
       return stage;
     },
@@ -246,7 +248,7 @@ export async function walk(stage, { until = (now) => now.wrap, picks = [], call 
   }
 }
 
-/** 지금 화면의 흠: 가로 넘침, 잘린 글, 화면 밖으로 나간 글과 단추, 깨진 그림, 겹친 자막과 알림, 어둠에 묻힌 마지막 말, 단추에 가린 쪽지, 같은 이름의 단추. 흠이 없으면 빈 목록이다. */
+/** 지금 화면의 흠: 가로 넘침, 잘린 글, 화면 밖으로 나간 글과 단추, 깨진 그림, 겹친 자막과 알림, 어둠에 묻힌 마지막 말, 단추에 가린 쪽지와 냉장고 판, 같은 이름의 단추. 흠이 없으면 빈 목록이다. */
 export const flaws = (stage) => stage.frame.evaluate(async () => {
   // 판이 바뀐 바로 뒤에는 높이를 재고 미는 일이 한 장면 늦게 온다
   await Promise.race([new Promise((res) => { requestAnimationFrame(() => requestAnimationFrame(res)); }), new Promise((res) => { setTimeout(res, 250); })]);
@@ -286,6 +288,13 @@ export const flaws = (stage) => stage.frame.evaluate(async () => {
   if (last && dock.height > 1 && shown(last) && last.getBoundingClientRect().bottom > dock.top - 90) out.push('휴대폰의 마지막 말이 단추 쪽 어둠에 묻혔다');
   const note = document.querySelector('.paper.postit');
   if (note && dock.height > 1 && shown(note) && note.getBoundingClientRect().bottom > dock.top) out.push('방문 쪽지가 단추에 가렸다');
+  // 냉장고 판은 안에서 밀린다. 가장 나중에 붙은 쪽지는 밀지 않아도 다 보여야 한다.
+  const door = document.querySelector('.fridge'), newest = [...document.querySelectorAll('.fridge .note')].at(-1);
+  if (door && newest && dock.height > 1 && shown(newest)) {
+    const d = door.getBoundingClientRect(), n = newest.getBoundingClientRect();
+    if (d.bottom > dock.top + 1) out.push('냉장고 판이 단추에 가렸다');
+    if (n.bottom > d.bottom + 1 || (n.top < d.top - 1 && n.height < d.height)) out.push('새로 붙은 쪽지가 냉장고 판 밖에 있다');
+  }
   const gos = [...(document.querySelector('dialog[open]') ?? document).querySelectorAll('[data-go]')].filter(shown).map((el) => el.dataset.go);
   for (const go of new Set(gos)) if (gos.filter((x) => x === go).length > 1) out.push(`같은 이름의 단추 ${go}`);
   return out;

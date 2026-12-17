@@ -1,45 +1,12 @@
 // 내 길의 2화 칸과 객석(장 261215-LIFE-seoul-drama-ep2-play 「누가 언제 2화를 여나」 열림 표). 서울행 틀(seoul-arrival/app.mjs)은 통째로 부르면 화면을 세우므로
-// 원문의 선언을 글자 그대로 떼어, 길의 요소만 흉내 낸 방에서 돌린다. 실제 화면, 자판, 넘침은 seoul-ep2-road.browser.test.mjs가 본다.
+// 원문의 선언을 글자 그대로 떼어, 길의 요소만 흉내 낸 방(seoul-road-fixture.mjs)에서 돌린다. 3화 칸은 seoul-ep3-road.test.mjs, 실제 화면, 자판, 넘침은 seoul-ep2-road.browser.test.mjs가 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {sourceStatements} from '../../../tests/lib/source-statements.cjs';
-import {THEATER,ARENA} from '../../seoul-arrival/data.mjs';
 import {L,TEXT_TABLES} from '../../seoul-arrival/strings.mjs';
+import {BOOTH,WRAP,IS,WAIT,ONE,TWO,EXAM,THREE,NOW,road} from './seoul-road-fixture.mjs';
 
 const read=name=>fs.readFileSync(new URL(name,import.meta.url),'utf8').replace(/\r\n/g,'\n');
-const statements=sourceStatements(read('../../seoul-arrival/app.mjs'));
-const PARTS=['DREAM','ROAD','DOT_CROP','dotArt','roadMarks','SHOOT_TITLE','LOCK_SVG','examCard','roadNode','townLine','townOpen','roadStart','startShown','buildRoad','EP2','EP2_SCENES','ep2Shown','ep2Cell','ep2Now','ep2Opens','ep2Same','ep2Scene','ep2Words','paintEp2','ep2Refresh','restAt','roadSize','roadRest','restSpot','roadRolling','ep2Press',
- 'leave','keep4Line','openKeep4','leaving2','playing','EP','episodeDone','NO_FANS','litPeople','litSeats','litCount','nextStage','seatOrder','HALLS'].map(statements.declaration).join('\n');
-const BOOTH={id:'booth',at:1},WRAP={id:'s1e01.wrap',at:2};
-const IS=(state,scene=null)=>({state,scene,reason:null}),WAIT=reason=>({state:'wait',scene:null,reason});
-
-/** 내 길 하나. 칸(spots)과 맨 아래 묶음(start)은 글로만 들고, 단추는 그 글에 id가 있을 때만 있다. host를 null로 두면 다리가 없는 창이다 */
-function road({cell=null,host={},scenes=[BOOTH,WRAP],best={},dream='idol',lang='ko'}={}){
- const log=[],calls={},buttons=new Map();let spots=[],focused=null,calm=0;
- const node=(extra={})=>({textContent:'',innerHTML:'',hidden:false,classList:{add(){},remove(){},toggle(){calm++;},contains:()=>false},setAttribute(){},querySelector:()=>null,...extra});
- const start=node(),steps={get children(){return spots;}};
- const html=()=>spots.map(spot=>spot.outerHTML).join('')+start.innerHTML;
- // 같은 글 안의 단추는 같은 것이고, 글을 갈아 끼우면 새것이다
- const button=id=>{if(!html().includes(`id="${id}"`))return null;const owner=[...spots,start].find(part=>(part.outerHTML??part.innerHTML).includes(`id="${id}"`)),text=owner.outerHTML??owner.innerHTML,was=buttons.get(id);
-  if(was?.text===text)return was.node;const made={id,click(){this.onclick();},focus(){focused=made;}};buttons.set(id,{text,node:made});return made;};
- const box=node({scrollTop:0,getBoundingClientRect:()=>({top:0,bottom:500}),contains:el=>!!el&&button(el.id)===el,querySelector:sel=>sel==='.steps'?(spots.length?steps:null):sel==='.ep2'&&spots.some(spot=>spot.outerHTML.includes(' ep2'))?{getBoundingClientRect:()=>({top:view.ep2Top??100})}:null});
- Object.defineProperty(box,'scrollHeight',{get:()=>1000+html().length});   // 칸의 글이 길어지면 길도 길어진다
- Object.defineProperty(box,'innerHTML',{set(value){const [,rows,foot]=/<div class="steps">([\s\S]*)<\/div><div class="start">([\s\S]*)<\/div>$/.exec(value);spots=rows.split(/(?=<div class="(?:node|exam)[ "])/).map(text=>({outerHTML:text}));start.innerHTML=foot;}});
- const dot={},$=sel=>sel==='#road'?box:sel==='#road .steps'?(spots.length?steps:null):sel==='#road .start'?start:sel==='#road .ep2 .dot'?dot:['#ep2Go','#startEp2','#goHome','#startEp','#keep4Line'].includes(sel)?button(sel.slice(1)):node();
- const tell=name=>(...args)=>{log.push([name,...args]);return calls[name]?.(...args);};
- const HOST=host&&{school:()=>true,leave:tell('leave'),...host,...(cell===null&&!('ep2' in host)?{}:{ep2:{cell:()=>view.cell,saved:tell('saved'),login:tell('login'),choose:tell('choose'),recheck:tell('recheck'),...host.ep2}})};
- const state={dream,scenes,best,name:'볼로르',look:null,ringShown:false},view={cell,log,calls,$,state,box,dot,start,get spots(){return spots;},get focused(){return focused;}};
- const names=new Function('$','state','HOST','L','LANG','IMG','THEATER','ARENA','document','paintRoadName','paintFans','paintBadge','photoAt','askPhoto','clubCall','clubWanted','SND','save','playScene','playEp2','reduce','calm',
-  `${PARTS}\nreturn {buildRoad,ep2Refresh,ep2Press,nextStage,litSeats,litCount,litPeople,HALLS,EP2_SCENES,ROAD,DREAM,ep2Words};`)(
-  $,state,HOST,(key,vars)=>L(key,vars,lang),lang,{},THEATER,ARENA,{get activeElement(){return focused;}},()=>{},()=>{},()=>{},0,()=>{},()=>log.push(['clubCall']),()=>false,{stopAll(){}},patch=>log.push(['save',patch]),()=>log.push(['1화']),value=>log.push(['2화',value]),true,false);
- const text=part=>part.replace(/<span class="dot"[\s\S]*$/,'').replace(/(<button[^>]*>[^<]*)<span class="nw">([^<]*)<\/span>/,'$1$2').replace(/<[^>]+>/g,'|').replace(/\|+/g,'|').replace(/^\||\|$/g,'');
- // 칸 하나의 글과 표시. i는 길의 차례(아래에서 위로)다
- view.spot=i=>{const part=[...spots].reverse()[i].outerHTML,tag=/^<div class="([^"]+)"/.exec(part)[1].split(' ');return {now:tag.includes('now'),lock:tag.includes('locked'),text:text(part),html:part};};
- view.foot=()=>[...start.innerHTML.matchAll(/<button class="([^"]+)" id="([^"]+)" type="button">([^<]*)<\/button>|<p>([^<]*)<\/p>/g)].map(m=>m[2]?`${m[1]==='go-btn'?'큰':'작은'} ${m[2]} ${m[3]}`:m[4]);
- names.buildRoad();return Object.assign(view,names);
-}
-const ONE=0,TWO=1,EXAM=2,THREE=3,NOW='지금 여기';
 
 /* ── 열림 표 일곱 줄 ── 다르게 보이는 네 칸(1화, 2화, 첫 오디션, 3화)과 맨 아래 묶음 */
 test('열림 표: 계정과 손님의 1화 전은 잠긴 채 「1화를 마치면 열려요」이고, 1화가 그대로 지금 여기다',()=>{
