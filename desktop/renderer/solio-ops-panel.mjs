@@ -38,6 +38,9 @@ const CSS_TEXT = `
   --sops-fg-subtle: #8c8c8c;
   --sops-accent: #fed027;
   --sops-accent-ink: #0b0b0b;
+  --sops-bad: #ff5d4f;
+  --sops-warn: #d29922;
+  --sops-ok: #3fb950;
   --sops-sel: rgba(255, 255, 255, 0.065);
   --sops-hover: rgba(255, 255, 255, 0.035);
   --sops-box: rgba(255, 255, 255, 0.04);
@@ -81,6 +84,9 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   --sops-box: rgba(10, 10, 10, 0.035);
   --sops-accent: #fed027;
   --sops-accent-ink: #0b0b0b;
+  --sops-bad: #b53426;
+  --sops-warn: #bf8700;
+  --sops-ok: #1a7f37;
   background: rgba(0, 0, 0, 0.38);
   color-scheme: light;
 }
@@ -263,25 +269,82 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
   gap: 2px;
   flex-wrap: wrap;
 }
-.sops-banner {
+/* 상태줄. 창 맨 아래에 늘 같은 높이로 서서 누른 일의 진행과 결과(확인 필요, 저장 실패, 처리 결과)를 알린다.
+   예전에는 이 알림이 몸통 위에 그때그때 새로 서서 몸통이 통째로 41px(진행 중), 55px(새로고침 단추가 붙은 확인 필요) 내려갔다 올라왔고,
+   누른 단추가 손 밑에서 빠지거나 자세히 칸 밖으로 밀려났다(12-17). 새로고침 단추가 붙어도 높이가 그대로이게 단추를 낮게 두고,
+   글이 한 줄을 넘을 때만 그만큼 높아진다 */
+.sops-status {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px var(--sops-gut);
-  border-bottom: 1px solid var(--sops-line);
+  gap: 4px 12px;
+  min-height: 38px;
+  padding: 5px var(--sops-gut);
+  border-top: 1px solid var(--sops-line);
   background: var(--sops-bg);
-  font-size: 13.5px;
+  font-size: 13px;
   flex-shrink: 0;
   flex-wrap: wrap;
 }
-.sops-banner[data-tone="accent"] {
-  border-left: 0;
+.sops-status .sops-btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12.5px;
 }
-.sops-banner-label {
+.sops-status-label {
   font-weight: 700;
   margin-right: 8px;
   color: var(--sops-fg);
+}
+/* 뜻을 전하는 색(DESIGN 6번). 문제(확인 필요, 저장 실패)는 빨강 점과 빨강 이름표, 확인할 것(새로고침 필요)은 호박 점, 끝남(처리 결과)은
+   초록 점에 회색 글로 물러서고, 나머지(준비, 진행 중, 취소됨)는 회색 점이다. 실패와 처리 결과가 같은 흰 글이라 창 맨 아래에서 저장이 실패한 줄
+   모르고 지나갈 수 있었다(12-17 사업 점검 창 검수 Fable F1). 점은 늘 서 있어 상태가 바뀌어도 이름표가 옆으로 움직이지 않는다 */
+.sops-status-label::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--sops-fg-subtle);
+}
+.sops-status[data-ops-status="error"] .sops-status-label,
+.sops-status[data-ops-status="save-error"] .sops-status-label {
+  color: var(--sops-bad);
+}
+.sops-status[data-ops-status="error"] .sops-status-label::before,
+.sops-status[data-ops-status="save-error"] .sops-status-label::before {
+  background: var(--sops-bad);
+}
+.sops-status[data-ops-status="stale"] .sops-status-label::before {
+  background: var(--sops-warn);
+}
+.sops-status[data-ops-status="message"] {
+  color: var(--sops-fg-muted);
+}
+.sops-status[data-ops-status="message"] .sops-status-label {
+  font-weight: 600;
+  color: var(--sops-fg-muted);
+}
+.sops-status[data-ops-status="message"] .sops-status-label::before {
+  background: var(--sops-ok);
+}
+.sops-status[data-ops-status="idle"] .sops-status-label {
+  font-weight: 600;
+  color: var(--sops-fg-muted);
+}
+/* 상태줄의 진행과 결과를 보조 기기에 읽어 주는 숨은 줄(role=status). 화면에는 자리를 차지하지 않는다 */
+.sops-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .sops-notices {
   padding: 8px var(--sops-gut);
@@ -694,7 +757,7 @@ body:has(.orb-stage[data-lobby-theme="light"]) .sops-backdrop {
     height: 100%;
     max-height: 100%;
   }
-  .sops-header, .sops-subbar, .sops-banner, .sops-notices {
+  .sops-header, .sops-subbar, .sops-status, .sops-notices {
     padding-left: 16px;
     padding-right: 16px;
   }
@@ -1010,6 +1073,11 @@ function createPanelCore(options = {}, mountTarget = null) {
   });
 
   target.appendChild(root);
+  /* 상태줄의 진행과 결과를 보조 기기에 읽어 줄 숨은 줄. 창은 그릴 때마다 통째로 새로 지어지고, 새로 지어 넣은 상태 노드는 읽히지 않는다.
+     그래서 이 줄만 창 밖, 대화 칸 뿌리에 한 번 두고 글이 바뀔 때만 갈아 끼운다(12-17 사업 점검 창 검수 Fable F1) */
+  const live = makeEl(doc, 'div', { className: 'sops-live', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
+  root.appendChild(live);
+  let winEl = null;
   const prevActiveEl = doc.activeElement;
   const getFocusableEls = () => Array.from(root.querySelectorAll('button, input')).filter((el) => {
     if (el.disabled || el.hasAttribute?.('disabled') || el.type === 'hidden' || el.tabIndex < 0) return false;
@@ -1272,17 +1340,25 @@ function createPanelCore(options = {}, mountTarget = null) {
     ? options.subscribeAccount((nextKey) => resetForAccountChange(nextKey))
     : null;
 
-  function buildBannerNode() {
-    if (state.loading) {
+  /* 창 맨 아래의 상태줄. 쉴 때도 「준비」로 늘 서 있어, 일을 시키고 끝날 때 몸통이 밀리지 않는다(CSS의 .sops-status) */
+  function buildStatusNode() {
+    const line = (kind, label, text, action = null) => {
+      const speech = kind === 'idle' ? '' : [label, text].filter(Boolean).join(' ');
+      if (live.textContent !== speech) live.textContent = speech;
       return makeEl(doc, 'div', {
-        className: 'sops-banner',
-        dataset: { opsBanner: 'loading', tone: 'accent' },
+        className: 'sops-status',
+        dataset: { opsStatus: kind },
       }, [
         makeEl(doc, 'div', {}, [
-          makeEl(doc, 'span', { className: 'sops-banner-label', text: '진행 중' }),
-          makeEl(doc, 'span', { text: state.pendingLabel || '자료를 불러오고 있습니다.' }),
+          makeEl(doc, 'span', { className: 'sops-status-label', text: label }),
+          text ? makeEl(doc, 'span', { text }) : null,
         ]),
+        action,
       ]);
+    };
+
+    if (state.loading) {
+      return line('loading', '진행 중', state.pendingLabel || '자료를 불러오고 있습니다.');
     }
 
     if (state.bannerKind) {
@@ -1299,41 +1375,22 @@ function createPanelCore(options = {}, mountTarget = null) {
         ? `${defaultGuide} (${state.bannerText})`
         : defaultGuide;
 
-      return makeEl(doc, 'div', {
-        className: 'sops-banner',
-        dataset: {
-          opsBanner: state.bannerKind,
-          tone: state.bannerKind === 'stale' ? 'accent' : 'normal',
-        },
-      }, [
-        makeEl(doc, 'div', {}, [
-          makeEl(doc, 'span', { className: 'sops-banner-label', text: labelMap[state.bannerKind] || '안내' }),
-          makeEl(doc, 'span', { text: detailText }),
-        ]),
-        hasValidApi
-          ? makeEl(doc, 'button', {
-              type: 'button',
-              className: state.bannerKind === 'stale' ? 'sops-btn sops-btn-accent' : 'sops-btn',
-              text: '새로고침',
-              onClick: () => requestSnapshot('최신 업무 자료를 다시 불러오고 있습니다.'),
-            })
-          : null,
-      ]);
+      return line(state.bannerKind, labelMap[state.bannerKind] || '안내', detailText, hasValidApi
+        ? makeEl(doc, 'button', {
+            type: 'button',
+            className: state.bannerKind === 'stale' ? 'sops-btn sops-btn-accent' : 'sops-btn',
+            dataset: { opsAction: 'retry' },
+            text: '새로고침',
+            onClick: () => requestSnapshot('최신 업무 자료를 다시 불러오고 있습니다.'),
+          })
+        : null);
     }
 
     if (state.data && state.data.message) {
-      return makeEl(doc, 'div', {
-        className: 'sops-banner',
-        dataset: { opsBanner: 'message' },
-      }, [
-        makeEl(doc, 'div', {}, [
-          makeEl(doc, 'span', { className: 'sops-banner-label', text: '처리 결과' }),
-          makeEl(doc, 'span', { text: state.data.message }),
-        ]),
-      ]);
+      return line('message', '처리 결과', state.data.message);
     }
 
-    return null;
+    return line('idle', '준비', '');
   }
 
   function buildRecipesSection(data) {
@@ -1837,23 +1894,40 @@ function createPanelCore(options = {}, mountTarget = null) {
   }
 
   let hasRendered = false;
+  const sigData = (el) => Object.entries(el.dataset || {})
+    .filter(([k, v]) => v != null && v !== '' && !/^(active|selected|open|expanded|checked|busy|loading)$/.test(k))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const getFocusSig = (el) => {
     if (!el || String(el.tagName || '').toUpperCase() !== 'BUTTON') return '';
     const cls = String(el.className || el.getAttribute?.('class') || '').trim();
     const aria = String(el.getAttribute?.('aria-label') || '').trim();
-    const data = Object.entries(el.dataset || {})
-      .filter(([k, v]) => v != null && v !== '' && !/^(active|selected|open|expanded|checked|busy|loading)$/.test(k))
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    const data = sigData(el);
     return data.length || aria ? JSON.stringify([cls, aria, data]) : '';
   };
+  /* 일을 시킨 단추(달 칸 포함)의 열쇠. 겉모양(class)은 일이 끝나며 바뀔 수 있어(「새로고침 필요」의 강조 새로고침을 눌렀다가 다른 까닭으로
+     또 막히면 보통 단추가 된다) 빼고, 무엇을 하는 단추인지로만 찾는다 */
+  const getHeldSig = (el) => {
+    const tag = String(el?.tagName || '').toUpperCase();
+    if (tag !== 'BUTTON' && tag !== 'INPUT') return '';
+    const aria = String(el.getAttribute?.('aria-label') || '').trim();
+    const data = sigData(el);
+    return data.length || aria ? JSON.stringify([tag, aria, data]) : '';
+  };
+  /* 일하는 동안 모든 단추가 잠기니 누른 단추의 초점은 창에 맡겨진다. 그 단추의 열쇠를 기억해 두었다가, 손님이 그사이 초점을 옮기지 않았으면
+     일이 끝난 그리기에서 그 단추로 돌려놓는다. 예전에는 초점이 창에 남아 Tab을 처음부터 다시 눌러야 했다(12-17) */
+  let heldSig = '';
   function render(resetDetailScroll = false) {
     if (state.disposed) return;
     root.tabIndex = -1;
     root.setAttribute?.('tabindex', '-1');
     const isFirstRender = !hasRendered;
-    const prevFocusSig = !isFirstRender && doc.activeElement && root.contains(doc.activeElement)
-      ? getFocusSig(doc.activeElement)
-      : '';
+    const active = isFirstRender ? null : doc.activeElement;
+    const activeIn = !!active && root.contains(active);
+    const prevFocusSig = activeIn ? getFocusSig(active) : '';
+    if (heldSig && active !== root) heldSig = '';
+    if (state.loading && activeIn && active !== root) heldSig = getHeldSig(active);
+    const backTo = !state.loading ? heldSig : '';
+    if (backTo) heldSig = '';
     hasRendered = true;
     const prevRailScroll = root.querySelector('.sops-rail')?.scrollTop || 0;
     const prevDetailScroll = resetDetailScroll ? 0 : (root.querySelector('.sops-detail-pane')?.scrollTop || 0);
@@ -2026,13 +2100,15 @@ function createPanelCore(options = {}, mountTarget = null) {
     }, [
       headerNode,
       subbarNode,
-      buildBannerNode(),
       noticesNode,
       buildBodyNode(),
+      buildStatusNode(),
     ]);
 
-    root.textContent = '';
-    root.appendChild(win);
+    // 창만 갈아 끼운다. 뿌리를 비우면 숨은 읽기 줄까지 새로 붙어 보조 기기가 바뀐 글을 놓친다
+    if (winEl && winEl.parentNode === root) root.removeChild(winEl);
+    root.insertBefore(win, live);
+    winEl = win;
 
     const nextRail = root.querySelector('.sops-rail');
     if (nextRail) nextRail.scrollTop = prevRailScroll;
@@ -2042,6 +2118,11 @@ function createPanelCore(options = {}, mountTarget = null) {
       if (!doc.activeElement || !root.contains(doc.activeElement)) {
         getFocusableEls()[0]?.focus({ preventScroll: true });
       }
+      return;
+    }
+    const back = backTo ? getFocusableEls().filter((el) => getHeldSig(el) === backTo) : [];
+    if (back.length === 1) {
+      back[0].focus?.({ preventScroll: true });
       return;
     }
     const matches = prevFocusSig ? getFocusableEls().filter((el) => getFocusSig(el) === prevFocusSig) : [];

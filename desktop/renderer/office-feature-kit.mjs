@@ -95,15 +95,21 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
      브라우저의 스크롤 고정이 듣지 않으니 여기서 한다. 위에 줄이 새로 서거나(참고 사이트 넣기) 일하는 동안 줄었다 다시 길어져도(지금 조사)
      누른 단추가 보던 자리에 남는다. 대화 칸(aria-modal)은 화면에 붙박여 뒤 화면을 굴려도 소용이 없으니 그 칸 안의 스크롤 칸만 굴린다.
      공유 칸처럼 내용이 길어 칸 안에서 내려 보는 대화 칸은 다시 지을 때마다 맨 위로 돌아가, 아래에서 누른 단추와 그 바로 위의 실패 글,
-     동의 확인란이 칸 밖으로 밀려났다(12-17 Fable F1) */
+     동의 확인란이 칸 밖으로 밀려났다(12-17 Fable F1).
+     세로로 2px 넘게 굴러가는 칸만 가까운 칸부터 굴리고, 그 칸이 끝에 닿아 다 되돌리지 못하면 다시 재어 남은 만큼을 바깥 칸이 잇는다.
+     가로로 넘기는 젤리 줄(.oss-track은 overflow-x가 auto라 세로도 auto로 계산된다)은 글꼴 반올림으로 세로가 1px쯤 넘쳐도 굴릴 칸이 아니니 건너뛴다.
+     예전에는 그 줄만 1px 굴리고 멈춰 카드가 맨 위로 돌아간 채 남았다(12-17 Fable 다시 검수 F1). 그 뒤 혼자 다 되돌릴 수 있는 바깥 칸 하나만
+     굴리게 했더니, 안쪽에 진짜로 굴러가는 목록이 있으면 목록은 맨 위에 남고 칸 틀이 통째로 움직일 수 있어 안쪽부터 잇게 했다(12-17 사업 점검 창 검수 Fable F3) */
   const keep = (n, top) => {
-    const now = topOf(n);
+    let now = topOf(n);
     if (now == null || top == null || Math.abs(now - top) < 1) return;
     const modal = n.closest('[aria-modal="true"]');
-    for (let p = n.parentElement; p; p = p.parentElement) {
+    for (let p = n.parentElement; p; p = p === modal ? null : p.parentElement) {
       const y = doc.defaultView?.getComputedStyle?.(p)?.overflowY;
-      if ((y === 'auto' || y === 'scroll') && p.scrollHeight > p.clientHeight) { p.scrollTop += now - top; return; }
-      if (p === modal) return;
+      if ((y !== 'auto' && y !== 'scroll') || p.scrollHeight - p.clientHeight <= 2) continue;
+      p.scrollTop += now - top;
+      now = topOf(n);
+      if (now == null || Math.abs(now - top) < 1) return;
     }
   };
   /* 초점을 맡길 자리. 대화 칸(aria-modal)이 열려 있으면 뒤 화면은 잠기므로 그 칸의 제목에, 아니면 지금 줄이나 화면 제목에 맡긴다.

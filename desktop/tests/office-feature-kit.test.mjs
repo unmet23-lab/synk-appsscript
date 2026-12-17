@@ -265,15 +265,28 @@ test('대화 칸: 칸의 제목에 초점이 있을 때 다시 그려도 초점�
 
 /* 보던 높이: 시험 DOM은 배치를 하지 않으니, 줄마다 내용 안 높이(data-y)를 주고 화면 높이 = data-y - 칸의 스크롤 자리로 흉내 낸다.
    칸(host)만 스크롤 칸(overflow-y: auto, 내용 3000 · 보이는 600)이다. 장면: rows(위의 줄), gone(넣기 단추 없음), busy(넣기가 잠김), stage(run이면 조사하는 중),
-   modal(넣기를 대화 칸 안에) */
-function laidOut(t) {
+   modal(넣기를 대화 칸 안에). track을 주면 넣기 단추를 세로로 1px 넘치는 젤리 줄 안에 둔다(trackOf) */
+/* 젤리 줄(track): 누른 단추를 가로로 넘기는 줄(.fx-track) 안에 둔다. overflow-x가 auto인 줄은 세로도 auto로 계산되고, 글꼴 반올림 등으로
+   세로가 1px 넘치면(내용 41 · 보이는 40) 그 줄이 단추에서 가장 가까운 스크롤 칸이 된다. 줄의 스크롤 자리는 브라우저처럼 0~1에 묶인다 */
+function trackOf(K, b) {
+  const tr = K.el('div', 'fx-track');
+  Object.defineProperty(tr, 'scrollHeight', { value: 41, configurable: true });
+  Object.defineProperty(tr, 'clientHeight', { value: 40, configurable: true });
+  let s = 0;
+  Object.defineProperty(tr, 'scrollTop', { get: () => s, set: v => { s = Math.max(0, Math.min(1, Number(v) || 0)); }, configurable: true });
+  tr.append(b);
+  return tr;
+}
+const inTrack = n => n.closest?.('.fx-track')?.scrollTop || 0;
+
+function laidOut(t, { track = false } = {}) {
   const { window, document } = createMiniWindow(), host = document.createElement('div');
   document.body.append(host);
   Object.defineProperty(host, 'scrollHeight', { value: 3000, configurable: true });
   Object.defineProperty(host, 'clientHeight', { value: 600, configurable: true });
-  window.getComputedStyle = n => ({ overflowY: n === host ? 'auto' : 'visible' });
+  window.getComputedStyle = n => ({ overflowY: n === host || n.classList?.contains('fx-track') ? 'auto' : 'visible' });
   const proto = Object.getPrototypeOf(host), rect = proto.getBoundingClientRect;
-  proto.getBoundingClientRect = function () { const top = Number(this.dataset?.y ?? 0) - host.scrollTop; return { x: 0, y: top, left: 0, top, right: 0, bottom: top, width: 0, height: 0 }; };
+  proto.getBoundingClientRect = function () { const top = Number(this.dataset?.y ?? 0) - host.scrollTop - inTrack(this); return { x: 0, y: top, left: 0, top, right: 0, bottom: top, width: 0, height: 0 }; };
   t.after(() => { proto.getBoundingClientRect = rect; });
   const K = createFeatureKit(host, () => {}, document);
   const build = sc => {
@@ -281,13 +294,14 @@ function laidOut(t) {
     sc.rows.forEach((r, i) => { const p = K.el('p', '', r); p.dataset.y = String(100 + i * 56); parts.push(p); });
     if (!sc.gone) {
       const b = K.btn('넣기', 'add', '', 'oss-ghost', !!sc.busy); b.dataset.y = String(100 + sc.rows.length * 56);
-      if (sc.modal) { const m = K.el('div', 'fx-modal'); m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.append(b); parts.push(m); } else parts.push(b);
+      const at = track ? trackOf(K, b) : b;
+      if (sc.modal) { const m = K.el('div', 'fx-modal'); m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.append(at); parts.push(m); } else parts.push(at);
     }
     return parts;
   };
   const ADD = '[data-fx-act="add"]';
   return { host, draw: sc => K.render(sc, build, 'fx'), press: () => host.querySelector(ADD).focus(), top: () => host.querySelector(ADD).getBoundingClientRect().top,
-    get focused() { return document.activeElement === host.querySelector(ADD); } };
+    track: () => host.querySelector('.fx-track'), get focused() { return document.activeElement === host.querySelector(ADD); } };
 }
 const ROWS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
@@ -368,17 +382,18 @@ test('잠기지 않는 단추: 누른 뒤 다시 그려도 그 단추에 초점�
 /* 대화 칸 안의 스크롤 칸(12-17 Fable F1). 공유 칸처럼 내용이 길어 칸 안에서 내려 보는 대화 칸은 다시 지을 때마다 맨 위로 돌아가,
    아래에서 누른 단추와 그 바로 위의 실패 글이 칸 밖으로 밀려났다. 시험 DOM은 배치를 하지 않으니, 칸(.fx-card) 안 줄의 화면 높이는
    칸 위 끝(80) + data-y - 칸의 스크롤 자리로, 뒤 칸의 줄은 data-y - 뒤 칸의 스크롤 자리로 흉내 낸다. 뒤 칸(host, 내용 3000 · 보이는 600)과
-   대화 칸 안의 카드(내용 1200 · 보이는 500)만 스크롤 칸이다. 장면: busy(공유하기가 잠김), error(단추 바로 위의 실패 글), agree(동의 확인란) */
-function modalLaidOut(t) {
+   대화 칸 안의 카드(내용 1200 · 보이는 500)만 스크롤 칸이다. 장면: busy(공유하기가 잠김), error(단추 바로 위의 실패 글), agree(동의 확인란).
+   track을 주면 공유하기 단추를 세로로 1px 넘치는 젤리 줄 안에 둔다(trackOf) */
+function modalLaidOut(t, { track = false } = {}) {
   const { window, document } = createMiniWindow(), host = document.createElement('div');
   document.body.append(host);
   Object.defineProperty(host, 'scrollHeight', { value: 3000, configurable: true });
   Object.defineProperty(host, 'clientHeight', { value: 600, configurable: true });
-  window.getComputedStyle = n => ({ overflowY: n === host || n.classList?.contains('fx-card') ? 'auto' : 'visible' });
+  window.getComputedStyle = n => ({ overflowY: n === host || n.classList?.contains('fx-card') || n.classList?.contains('fx-track') ? 'auto' : 'visible' });
   const proto = Object.getPrototypeOf(host), rect = proto.getBoundingClientRect;
   proto.getBoundingClientRect = function () {
     const card = this.closest?.('.fx-card'), y = Number(this.dataset?.y ?? 0);
-    const top = card ? 80 + y - card.scrollTop : y - host.scrollTop;
+    const top = card ? 80 + y - card.scrollTop - inTrack(this) : y - host.scrollTop;
     return { x: 0, y: top, left: 0, top, right: 0, bottom: top, width: 0, height: 0 };
   };
   t.after(() => { proto.getBoundingClientRect = rect; });
@@ -392,13 +407,13 @@ function modalLaidOut(t) {
     for (let i = 0; i < 16; i++) { const p = K.el('p', '', '미리 보기 ' + i); p.dataset.y = String(40 + i * 56); card.append(p); }
     const agree = K.el('input'); agree.type = 'checkbox'; agree.dataset.fxAct = 'agree'; agree.dataset.fxArg = ''; agree.checked = !!sc.agree; agree.dataset.y = '960'; card.append(agree);
     const slot = K.el('p', 'fx-err', sc.error || ''); slot.dataset.y = '1010'; card.append(slot);
-    const b = K.btn('커뮤니티에 공유하기', 'send', '', 'oss-pill', !!sc.busy || !sc.agree); b.dataset.y = '1060'; card.append(b);
+    const b = K.btn('커뮤니티에 공유하기', 'send', '', 'oss-pill', !!sc.busy || !sc.agree); b.dataset.y = '1060'; card.append(track ? trackOf(K, b) : b);
     m.append(card);
     const back = K.el('p', '', '뒤 화면'); back.dataset.y = '900';
     return [K.say(['글', '']), back, m];
   };
   const card = () => host.querySelector('.fx-card');
-  return { host, card, draw: sc => K.render(sc, build, 'fx'), press: sel => host.querySelector(sel).focus(),
+  return { host, card, track: () => host.querySelector('.fx-track'), draw: sc => K.render(sc, build, 'fx'), press: sel => host.querySelector(sel).focus(),
     top: sel => host.querySelector(sel).getBoundingClientRect().top, focusedOn: sel => document.activeElement === host.querySelector(sel) };
 }
 const SEND = '[data-fx-act="send"]', AGREE = '[data-fx-act="agree"]';
@@ -431,4 +446,93 @@ test('보던 높이: 대화 칸 안의 동의 확인란을 눌러 칸을 다시 
   assert.equal(k.top(AGREE), seen, '확인란이 보던 높이에 남는다');
   assert.equal(k.card().scrollTop, 640);
   assert.equal(k.host.scrollTop, 0, '뒤 칸은 굴리지 않는다');
+});
+
+/* 세로로 1px 넘치는 젤리 줄(12-17 Fable 다시 검수 F1). 내 부서에 넣기 칸의 넣을 자리, 넣는 방법처럼 단추가 가로로 넘기는 줄 안에 있으면
+   그 줄이 가장 가까운 스크롤 칸이다. 세로로 2px 이하만 넘치는 줄은 굴릴 칸이 아니니 건드리지 않고, 바깥 칸(대화 칸 안의 카드,
+   대화 칸 밖이면 기능 칸)을 굴려야 한다 */
+test('보던 높이: 대화 칸 안의 단추가 세로로 1px 넘치는 젤리 줄 안에 있어도, 줄 대신 카드가 굴러 단추가 보던 높이에 남는다(12-17 Fable 다시 F1)', t => {
+  const k = modalLaidOut(t, { track: true });
+  k.draw({ agree: true });
+  k.host.scrollTop = 300;
+  k.card().scrollTop = 700;
+  k.press(SEND);
+  const seen = k.top(SEND);
+  k.draw({ agree: true, busy: true });
+  assert.equal(k.top(SEND), seen, '잠긴 동안에도 단추가 보던 높이다');
+  assert.equal(k.track().scrollTop, 0, '1px밖에 못 구르는 줄은 건드리지 않는다');
+  assert.equal(k.card().scrollTop, 700, '줄 대신 카드가 굴렸다');
+  k.draw({ agree: true, error: '인터넷 연결을 확인하지 못했습니다.' });
+  assert.equal(k.focusedOn(SEND), true, '일이 끝나면 그 단추로 돌아온다');
+  assert.equal(k.top(SEND), seen, '실패해도 단추가 보던 높이다');
+  assert.equal(k.host.scrollTop, 300, '대화 칸 밖의 뒤 칸은 굴리지 않는다');
+});
+
+test('보던 높이: 대화 칸 밖에서도 누른 단추가 세로로 1px 넘치는 젤리 줄 안에 있으면, 위에 줄이 새로 선 만큼을 줄 대신 기능 칸이 굴린다(12-17 Fable 다시 F1)', t => {
+  const k = laidOut(t, { track: true });
+  k.draw({ rows: ROWS });
+  k.host.scrollTop = 300;
+  k.press();
+  const seen = k.top();
+  k.draw({ rows: ROWS, busy: true });
+  assert.equal(k.top(), seen, '잠긴 동안 그대로다');
+  k.draw({ rows: [...ROWS, '새 사이트'] });
+  assert.equal(k.focused, true, '일이 끝나면 그 단추로 돌아온다');
+  assert.equal(k.top(), seen, '위에 줄이 하나 늘어도 단추는 보던 높이다');
+  assert.equal(k.track().scrollTop, 0, '다시 지은 줄은 맨 위다');
+  assert.equal(k.host.scrollTop, 356, '늘어난 줄 높이(56)만큼 기능 칸을 굴렸다');
+});
+
+/* 겹친 스크롤 칸(12-17 사업 점검 창 검수 Fable F3). 기능 칸(host, 내용 3000 · 보이는 600) 안에 진짜로 굴러가는 안쪽 목록(.fx-list,
+   내용 600 · 보이는 300)이 있고, 누른 단추는 목록 맨 아래에 있다. 다시 지으면 목록은 맨 위로 돌아가고 장면에 따라 목록 위에 줄이 새로 선다.
+   목록 안 줄의 화면 높이는 data-y - 기능 칸의 스크롤 자리 - 목록의 스크롤 자리로 흉내 내고, 목록의 스크롤 자리는 브라우저처럼 0~300에 묶인다 */
+function nestedLaidOut(t) {
+  const { window, document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  Object.defineProperty(host, 'scrollHeight', { value: 3000, configurable: true });
+  Object.defineProperty(host, 'clientHeight', { value: 600, configurable: true });
+  window.getComputedStyle = n => ({ overflowY: n === host || n.classList?.contains('fx-list') ? 'auto' : 'visible' });
+  const proto = Object.getPrototypeOf(host), rect = proto.getBoundingClientRect;
+  proto.getBoundingClientRect = function () {
+    const list = this.closest?.('.fx-list'), inner = list && list !== this ? list.scrollTop : 0;
+    const top = Number(this.dataset?.y ?? 0) - host.scrollTop - inner;
+    return { x: 0, y: top, left: 0, top, right: 0, bottom: top, width: 0, height: 0 };
+  };
+  t.after(() => { proto.getBoundingClientRect = rect; });
+  const K = createFeatureKit(host, () => {}, document);
+  const build = sc => {
+    const parts = [K.say(['참고 사이트', ''])];
+    sc.rows.forEach((r, i) => { const p = K.el('p', '', r); p.dataset.y = String(100 + i * 56); parts.push(p); });
+    const at = 100 + sc.rows.length * 56, list = K.el('div', 'fx-list');
+    list.dataset.y = String(at);
+    Object.defineProperty(list, 'scrollHeight', { value: 600, configurable: true });
+    Object.defineProperty(list, 'clientHeight', { value: 300, configurable: true });
+    let s = 0;
+    Object.defineProperty(list, 'scrollTop', { get: () => s, set: v => { s = Math.max(0, Math.min(300, Number(v) || 0)); }, configurable: true });
+    const b = K.btn('넣기', 'add', '', 'oss-ghost', !!sc.busy); b.dataset.y = String(at + 560);
+    list.append(b);
+    parts.push(list);
+    return parts;
+  };
+  const ADD = '[data-fx-act="add"]';
+  return { host, list: () => host.querySelector('.fx-list'), draw: sc => K.render(sc, build, 'fx'), press: () => host.querySelector(ADD).focus(),
+    top: () => host.querySelector(ADD).getBoundingClientRect().top, get focused() { return document.activeElement === host.querySelector(ADD); } };
+}
+
+test('보던 높이: 누른 단추가 진짜로 굴러가는 안쪽 목록 안에 있으면 목록부터 굴리고, 목록이 끝에 닿아 못 되돌린 만큼만 바깥 칸이 잇는다(12-17 사업 점검 창 검수 Fable F3)', t => {
+  const k = nestedLaidOut(t);
+  k.draw({ rows: ROWS });
+  k.host.scrollTop = 300;
+  k.list().scrollTop = 300; // 손님이 목록을 맨 아래 단추까지 내렸다
+  k.press();
+  const seen = k.top();
+  k.draw({ rows: ROWS, busy: true });
+  assert.equal(k.top(), seen, '잠긴 동안 그대로다');
+  assert.equal(k.list().scrollTop, 300, '맨 위로 돌아간 목록을 누를 때의 자리로 굴렸다');
+  assert.equal(k.host.scrollTop, 300, '목록이 혼자 다 되돌렸으니 바깥 칸은 그대로다');
+  k.draw({ rows: [...ROWS, '새 사이트'] });
+  assert.equal(k.focused, true, '일이 끝나면 그 단추로 돌아온다');
+  assert.equal(k.top(), seen, '목록 위에 줄이 하나 늘어도 단추는 보던 높이다');
+  assert.equal(k.list().scrollTop, 300, '목록은 손님이 내려 둔 맨 아래 자리를 지킨다');
+  assert.equal(k.host.scrollTop, 356, '목록이 끝에 닿아 못 되돌린 줄 높이(56)만 바깥 칸이 굴렸다');
 });

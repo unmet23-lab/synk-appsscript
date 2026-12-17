@@ -13,13 +13,15 @@
 // 커뮤니티 공유 칸은 미리 보기가 길어 칸 안에서 내려 보는 대화 칸이다. 공용 틀이 다시 지을 때마다 칸이 맨 위로 돌아가 아래에서 누른 단추와 그 바로 위의
 // 실패 글, 동의 확인란이 칸 밖으로 밀려났다. 화면 모듈에 장면을 손으로 지어 맨 아래까지 내린 채 누르고, 단추와 실패 글이 칸 안 보던 자리에 있는지 본다
 // (12-17 Fable 다시 F1). 찍은 그림은 끝이 있는 움직임(방이 서서히 나타나는 효과 등)을 끝낸 뒤 찍고, 거의 검으면 다시 찍는다(12-17 Fable 다시 F2).
+// 내 부서에 넣기 칸도 같은 길로 지어, 「넣는 방법」 젤리 줄까지 내린 채 젤리를 눌러 다시 그린다. 젤리 줄은 가로로 넘기는 줄이라 세로도 auto로 계산되어,
+// 세로로 1px만 넘쳐도 공용 틀이 칸 대신 그 줄을 1px 굴리고 멈췄다. 줄 높이를 1px 줄인 장면도 함께 재어 칸이 굴러 젤리 단추가 제자리인지 본다(12-17 Fable 다시 검수 F1).
 // 다리는 main.cjs의 synk:office-feature-action처럼 기능의 act로 가되,
 // 잴 일의 답은 붙잡아 두었다가 놓는다. 붙잡은 동안(일하는 중)과 놓은 뒤(일이 끝난 뒤)에 누른 단추의 화면 위치, 칸의 스크롤 자리, 초점 자리를 잰다.
 // 창 크기 둘(1440×900과 앱의 가장 작은 창 960×680)에서 새 기록으로 한 번씩 잰다. 칸이 넘치지 않아 아래로 굴릴 수 없는 크기도 있으니,
 // 단추마다 적어도 한 크기에서는 굴려 둔 채 재야 통과다. 맡겨서 대화 칸이 닫히는 길은 초점이 갈 고른 줄을 보던 자리 위로 숨긴 채 맡겨,
 // 닫힐 때 칸이 그 줄로 굴러가지 않는지 본다. 이것도 적어도 한 크기에서는 숨긴 채 재야 통과다.
 // --captures=<폴더>를 주면 크기마다 일이 끝난 그 자리 그대로(맡기기 칸은 막 연 모습도, 방 칸 굴림은 홈페이지 칸 끝 단추를 불러온 모습으로,
-// 대화 칸 셋은 막 연 모습과 두 번째 실패 뒤 모습으로) <폴더>/후/1440|960/<화면>.png로 찍는다(검수 묶음 --캡처에 그대로 준다). 단추를 다시 데려오지 않으니 고치기 전 화면이 튄 모습이 남는다.
+// 대화 칸 셋은 막 연 모습과 두 번째 실패 뒤 모습으로, 내 부서에 넣기 칸은 젤리 줄이 1px 넘친 채 젤리를 누른 뒤 모습으로) <폴더>/후/1440|960/<화면>.png로 찍는다(검수 묶음 --캡처에 그대로 준다). 단추를 다시 데려오지 않으니 고치기 전 화면이 튄 모습이 남는다.
 // --app-root=<폴더>를 주면 화면(renderer)을 그 폴더에서 싣는다. 고치기 전 판(git archive로 푼 desktop 폴더)과 견줄 때 쓴다.
 // 결과는 「BUSY_FOCUS_QA <json>」 한 줄로 내고 통과 0, 실패 1로 끝난다.
 // 잴 때마다 단추와 그 위 칸들의 화면 높이(chain)를 함께 적어, 단추가 움직였으면 어느 층에서 밀렸는지 바로 보이게 한다.
@@ -383,6 +385,13 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
         postTitle:'자동 답장 권한 오류',body:LONG(4),canInclude:true,includeReply:true,notShareable:false,canPreview:true,
         preview:{title:'자동 답장 권한 오류',body:LONG(3),masked:true,rows:[['기능','자동 답장'],['증상','메일함을 연결한 뒤 권한 오류가 계속 뜹니다'],['해 본 것',['다시 연결','앱 다시 시작']]],replyBody:LONG(3)},
         agreeText:'위 내용이 커뮤니티에 공개되는 것에 동의합니다.',agree:true,canSend:true,error:null,...extra.modal}})};
+      // 내 부서에 넣기 칸(12-17 Fable 다시 검수 F1)도 같은 길로 장면을 지어 그린다. 금지 사항 스무 줄(최대)이라 적용 뒤 모습이 길어 칸 안에서 내려 본다
+      window.qaImp={render:extra=>pubView.render({...rooms['qa-cm'].scene(),busy:'',modal:{kind:'import',modalId:'i1',title:'내 부서에 규칙 넣기',target:'post:qa-post',postTitle:'리뷰 답글 규칙',
+        departments:[['개발부','dev01'],['운영부','oper01']],deptId:'dev01',deptsLoading:false,deptsError:'',noDepts:false,
+        targets:[['부서 역할과 금지 사항','role'],['CLAUDE.md','CLAUDE.md'],['AGENTS.md','AGENTS.md']],into:'role',modes:[['기존 내용 뒤에 덧붙이기','append'],['이 내용으로 바꾸기','replace']],mode:'append',
+        loading:false,snapLoading:false,snapError:'',hasExisting:true,replaceWarn:false,emptyNote:false,hadMask:false,plan:{ok:true,code:'',text:''},
+        preview:{kind:'role',summary:'부서 역할 480 / 1,000자, 금지 사항 20 / 20건',role:LONG(8),bans:Array.from({length:20},(_,i)=>'손님에게 할인이나 환불을 먼저 약속하지 않는다 '+(i+1)),added:18,skipped:2},
+        canApply:true,busy:false,conflict:false,error:'',done:null,...extra}})};
       const items=Array.from({length:16},(_,i)=>({id:'m'+i,status:i%4===0?'긴급':i%3===0?'직접 처리':'답장 필요',subject:'주문 문의 '+(i+1)+': 다음 주 납품 일정과 수량 조정',reason:'납품 일정을 확인한 뒤 회신'}));
       const AR={ok:true,list:{mail:{rules:[]},sns:{rules:[]}},drafts:[],brief:{only:true,on:true,connected:true,providers:[{id:'gmail',address:'shop@example.test',configured:true,connected:true}],
         report:{at:Date.now(),received:16,sent:0,items,originals:{read:16,total:16},followups:[{id:'f1',done:false,kind:'직접 처리',subject:'계약서 서명'}]}}};
@@ -472,6 +481,28 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
       qaPub.render({modal:{agree:true}});
       return {scroll:s0,at,after:Math.round(agree().getBoundingClientRect().top),afterScroll:Math.round(card().scrollTop),focused:document.activeElement===agree()};})()`);
 
+    // 내 부서에 넣기 칸(12-17 Fable 다시 검수 F1). 넣을 자리와 넣는 방법은 가로로 넘기는 젤리 줄(.oss-track, overflow-x가 auto라 세로도 auto로 계산된다)이다.
+    // 적용 뒤 모습이 길어 칸 안에서 내려 보는 칸을 「넣는 방법」 줄이 칸 위쪽에 오게 내린 채 「이 내용으로 바꾸기」를 누르고 다시 그린다. 젤리 단추는 보던 높이 2px 안,
+    // 칸은 누를 때의 자리로 돌아오고 젤리 줄은 구르지 않아야 한다. over면 「넣는 방법」 줄 높이를 1px 줄여 세로로 1px 넘치게 한 채(글꼴 반올림 등) 같은 장면을 잰다
+    const importScene = over => js(`(()=>{const host=document.getElementById('qa-cm3');
+      const card=()=>host.querySelector('[data-cm-modal] .cm-card'),how=()=>host.querySelector('.cm-import-card .cm-import-mode'),pick=()=>how().querySelector('[data-fx-arg="replace"]');
+      const tracks=()=>[...host.querySelectorAll('.cm-import-card .oss-track')].map(t=>({over:t.scrollHeight-t.clientHeight,y:getComputedStyle(t).overflowY,scroll:t.scrollTop}));
+      document.getElementById('qa-track-over')?.remove();
+      qaImp.render({});
+      if(${over}){const s=document.createElement('style');s.id='qa-track-over';
+        s.textContent='#qa-cm3 .cm-import-card .oss-track.cm-import-mode{box-sizing:border-box;height:'+(Math.round(how().getBoundingClientRect().height)-1)+'px}';document.head.append(s);}
+      const c=card(),over=c.scrollHeight-c.clientHeight;
+      c.scrollTop=Math.max(0,Math.min(over,how().getBoundingClientRect().top-c.getBoundingClientRect().top+c.scrollTop-24));
+      const b=pick();b.focus({preventScroll:true});
+      const at={over:Math.round(over),scroll:Math.round(c.scrollTop),top:Math.round(b.getBoundingClientRect().top),focused:document.activeElement===b,tracks:tracks()};
+      qaImp.render({mode:'replace',replaceWarn:true});
+      const b2=pick();
+      return {at,done:{top:Math.round(b2.getBoundingClientRect().top),scroll:Math.round(card().scrollTop),focused:document.activeElement===b2,pressed:b2.getAttribute('aria-pressed'),tracks:tracks()}};})()`);
+    const importKeep = {real: await importScene(false)};
+    importKeep.over1 = await importScene(true);
+    await shot('community-import-keep');
+    await js(`(()=>{document.getElementById('qa-track-over')?.remove();return true;})()`);
+
     // ⑦ 자동 답장 칸(메일 요약 클라이언트, 12-17 Fable F2): 기능 칸과 클라이언트는 overflow hidden이라 코드로 굴릴 수 있다. 칸 안의 단추, 숨은 줄,
     //    초점을 받는 것, 자세히 칸을 차례로 scrollIntoView(start, center, end, nearest)로 불러와 기능 칸, 클라이언트, 방 칸, 문서가 0인지 본다.
     //    굴렀으면 적고 0으로 되돌린다(하나가 굴러 뒤의 잼을 가리지 않게). 안쪽 목록 칸은 제 스크롤로 움직여도 되고 잰 뒤 0으로 되돌린다
@@ -525,12 +556,19 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
       && near(publish.done?.go?.top, publish.at.go?.top) && publish.done.go?.inside === true && publish.done.err?.inside === true && publish.done.focused === true, publish);
     check('커뮤니티 공유 칸을 맨 아래까지 내린 채 동의 확인란을 눌러도 칸이 맨 위로 튀지 않고 확인란이 보던 높이 2px 안에 남는다',
       agreeKeep.scroll > 0 && near(agreeKeep.after, agreeKeep.at) && agreeKeep.focused === true, agreeKeep);
+    // 칸이 넘쳐 「넣는 방법」 줄까지 내린 채 눌러야 이 길을 잰 것이다
+    const importStill = r => r?.at?.over > 0 && r.at.scroll > 0 && r.at.focused === true && near(r.done?.top, r.at.top) && near(r.done.scroll, r.at.scroll)
+      && r.done.focused === true && r.done.pressed === 'true' && r.done.tracks.length === 2 && r.done.tracks.every(t => t.scroll === 0);
+    check('적용 뒤 모습이 길어 칸 안에서 내려 보는 내 부서에 넣기 칸에서 「넣는 방법」 젤리를 눌러 다시 그려도, 젤리 단추는 보던 높이 2px 안이고 칸이 누를 때의 자리로 돌아오며 젤리 줄은 구르지 않는다',
+      importStill(importKeep.real), importKeep.real);
+    check('젤리 줄이 세로로 1px 넘쳐 단추에서 가장 가까운 스크롤 칸이 되어도(가로로 넘기는 줄이라 세로도 auto로 계산된다) 그 줄 대신 칸이 굴러 젤리 단추가 보던 높이 2px 안에 남는다(12-17 Fable 다시 검수 F1)',
+      importKeep.over1?.at?.tracks?.some(t => t.over === 1 && t.y === 'auto') === true && importStill(importKeep.over1), importKeep.over1);
     check('이 시험에서 바깥 주소는 하나도 열리지 않았다', toBrowser.length === 0 && asked.length === 0, {toBrowser, asked});
-    if (captures) check('일이 끝난 뒤의 모양 다섯 장, 막 연 맡기기 칸, 끝 단추를 불러온 홈페이지 칸, 대화 칸 셋의 막 연 모습 둘과 실패 뒤 모습 셋, 내린 채 실패한 공유 칸을 이 크기로 찍었다(빈 그림과 거의 검은 그림 없음)',
-      shots.length === 13 && shots.every(s => !s.empty && s.size.width > 0 && !s.dark), shots);
+    if (captures) check('일이 끝난 뒤의 모양 다섯 장, 막 연 맡기기 칸, 끝 단추를 불러온 홈페이지 칸, 대화 칸 셋의 막 연 모습 둘과 실패 뒤 모습 셋, 내린 채 실패한 공유 칸, 젤리를 누른 내 부서에 넣기 칸을 이 크기로 찍었다(빈 그림과 거의 검은 그림 없음)',
+      shots.length === 14 && shots.every(s => !s.empty && s.size.width > 0 && !s.dark), shots);
     check('이 흐름에 화면 오류가 없다', errors.length === 0, errors);
     win.destroy();
-    return {cases, verdicts, dialogs, longDelete, arRoll, publish, agreeKeep, sent: sent.map(s => `${s.feature}:${s.action}=${s.reply ?? '?'}`), shots, appRoot: appRoot === root ? 'working' : appRoot};
+    return {cases, verdicts, dialogs, longDelete, arRoll, publish, agreeKeep, importKeep, sent: sent.map(s => `${s.feature}:${s.action}=${s.reply ?? '?'}`), shots, appRoot: appRoot === root ? 'working' : appRoot};
   }
 
   app.whenReady().then(run).then(extra => { save(extra || {}); app.exit(0); }, error => { check('시험이 끝까지 돌았다', false, String(error?.stack || error).slice(0, 1500)); save(); app.exit(0); });
