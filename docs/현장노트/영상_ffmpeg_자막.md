@@ -975,6 +975,7 @@ emotion.cmd`가 남아 있다.
 - 원인: Whisper가 앞 무음을 첫 낱말에 붙인다. Flow Omni는 「대사를 한 번」만 시키면 표정 연기로 쉼을 넣는다.
 - 고침: 소리 크기(0.02초마다 −33 dB 문턱, 0.18초 안 틈은 이음)로 말 덩어리를 찾아 덩어리끼리 짝짓는다 — 안은 곧게, 쉼은 쉼끼리(`synk-vendor/yuhobuilds-y30-20261102/align.py`). 목소리 쪽도 진행컷의 쉼 자리에 0.3~0.4초 쉼을 넣고(실제 쉼 자리에서 잘라 잇거나 「…」를 넣어 다시 굽기), Flow 지시문에 「brisk natural pace, starting within the first half second, NO pause inside the second phrase, finishing within 3 seconds」를 넣는다. 덩어리 수가 다르면 맞추지 말고 다시 뽑는다.
 - 다시 확인: 말하는 구간 1.12~1.36배 · 입 닫힌 쉼만 1.47~2.23배로 줄었고, 「한숨에」로 다시 뽑은 끝 컷은 덩어리 둘이 목소리와 같은 순서로 나왔다.
+- 12-18 다시 겪음(가면 토론 여덟째 장면 M18, Claude): 화면 속 배우 혼잣말 「그럼… 물어봐야겠네.」에 「a short beat after 「그럼」」을 적었더니 Omni가 「그럼…」만 말하고 입을 다물어 뒤 다섯 음절이 통째로 빠졌다(남은 소리는 −38 dB 숨뿐, 받아쓰기도 「그럼」 하나). 말줄임표나 쉼을 지시하면 쉼에서 끝나 버릴 수 있다. 고침: 「all in one breath … NO pause inside, every one of the seven syllables clearly spoken out loud, her lips moving through the whole line, finishing within 1.5 seconds」로 다시 내니 둘째 판이 한 줄을 끝까지 말했다. 다시 확인: 받은 판을 `말확인.py`로 받아써 마지막 낱말까지 있는지 보고, 없으면 소리를 키워(+18 dB) 한 번 더 받아쓴 뒤 입 둘레를 0.2초마다 잘라 입이 움직이는지 본다.
 
 ### 시댄스(드리미나)가 낸 대사가 초당 3~4자로 늘어지고, 받아쓰기 낱말 시각으로 컷을 잡으면 말 · 한숨이 빠진다 (2026-11-06 Claude)
 
