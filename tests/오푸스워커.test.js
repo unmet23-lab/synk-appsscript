@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
+const { 자식끄기 } = require('./lib/자식끄기.js');
 
 const 워커 = path.join(__dirname, '..', 'tools', '오푸스워커.js');
 
@@ -1059,16 +1060,22 @@ test('고정 P1-2 · 저장 · 지우기는 다른 프로세스의 트랜잭션�
   assert.equal(고정계정저장(파일, A), true);
   const { c, 끝남 } = await 잡기(0);
   const 쓰기 = process.stderr.write;
-  let 경고 = '';
-  process.stderr.write = s => { 경고 += s; return true; };
+  // 본문이 깨져도 쥔 자식을 끄고 끝난 것을 본 뒤에 나간다. 먼저 건 폴더 지우기가 자식이 쥔 SQLite 파일 때문에 윈도우에서 던지면
+  // 뒤에 건 자식 끄기(잡기)가 빠지고, setInterval로 사는 자식이 시험 파일을 붙든다(tests/lib/자식끄기.js).
   try {
-    assert.equal(고정계정지우기(파일, A), false);
-    assert.equal(고정계정저장(파일, A), false);
-  } finally { process.stderr.write = 쓰기; }
-  assert.equal(경고.match(/고정 계정을 바꾸지 못했다\(database is locked\)/g)?.length, 2, 경고);
-  assert.equal(고정계정읽기(파일).alias, 'a');
-  c.kill('SIGKILL');
-  await 끝남;
+    let 경고 = '';
+    process.stderr.write = s => { 경고 += s; return true; };
+    try {
+      assert.equal(고정계정지우기(파일, A), false);
+      assert.equal(고정계정저장(파일, A), false);
+    } finally { process.stderr.write = 쓰기; }
+    assert.equal(경고.match(/고정 계정을 바꾸지 못했다\(database is locked\)/g)?.length, 2, 경고);
+    assert.equal(고정계정읽기(파일).alias, 'a');
+    c.kill('SIGKILL');
+    await 끝남;
+  } finally {
+    await 자식끄기(c);
+  }
   assert.equal(고정계정읽기(파일).alias, 'a');
   assert.deepEqual(fs.readdirSync(뿌리).filter(f => /-(?:wal|shm)$|\.lock$/.test(f)), []);
 
