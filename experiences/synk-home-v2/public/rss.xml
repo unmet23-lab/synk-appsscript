@@ -3,15 +3,15 @@
 <channel>
 <title>SYNK</title>
 <link>https://synk.im/</link>
-<description>SYNK는 드라마 회화와 TOPIK 모의시험을 제공하고 브랜드 필름과 AI 모델 광고를 제작합니다. 기업 및 1인 창업자를 위한 AI 활용 강의는 2027년 2월 개강합니다.</description>
+<description>SYNK는 버추얼 아티스트와 브랜드 필름, 업무용 AI 앱 솔리오, 한국어 앱 SYNK LEVEL과 SYNK HANGUL 365를 만들고 AI 실무 교육 1기를 사전 모집합니다.</description>
 <language>ko</language>
 <lastBuildDate>Tue, 15 Dec 2026 00:00:00 +0000</lastBuildDate>
 <atom:link href="https://synk.im/rss.xml" rel="self" type="application/rss+xml"/>
 <item>
-<title>SYNK | 한국어 교육, AI 활용 강의, 광고 제작</title>
+<title>SYNK | 한국어 교육, AI 도구와 강의, 광고 제작</title>
 <link>https://synk.im/</link>
 <guid isPermaLink="true">https://synk.im/</guid>
-<description>SYNK는 드라마 회화와 TOPIK 모의시험을 제공하고 브랜드 필름과 AI 모델 광고를 제작합니다. 기업 및 1인 창업자를 위한 AI 활용 강의는 2027년 2월 개강합니다.</description>
+<description>SYNK는 버추얼 아티스트와 브랜드 필름, 업무용 AI 앱 솔리오, 한국어 앱 SYNK LEVEL과 SYNK HANGUL 365를 만들고 AI 실무 교육 1기를 사전 모집합니다.</description>
 <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
@@ -29,17 +29,17 @@
 <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
-<title>SYNK 엔터테인먼트 | 자체 콘텐츠, 브랜드 필름, 한국 유학과 정착</title>
+<title>SYNK 엔터테인먼트 | 아티스트, 브랜드 필름, 한국어와 유학</title>
 <link>https://synk.im/entertainment/</link>
 <guid isPermaLink="true">https://synk.im/entertainment/</guid>
-<description>자체 아티스트와 애니메이션, 드라마는 STUDIOS에서 제작하고, 기업 브랜드 필름과 AI 모델 광고는 PULSE에서 만듭니다. 한국어 학습과 유학, 취업, 정착은 LIFE에서 돕습니다.</description>
+<description>STUDIOS는 RIVET, NOCTIN, 몽글을 만들고, PULSE는 브랜드 필름과 AI 광고 모델을 제작하며, LIFE는 한국어 학습과 유학, 취업, 정착을 돕습니다.</description>
 <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
 <title>STUDIOS 콘텐츠 | SYNK 엔터테인먼트</title>
 <link>https://synk.im/entertainment/contents/</link>
 <guid isPermaLink="true">https://synk.im/entertainment/contents/</guid>
-<description>몽글 한국어 단편, RIVET과 NOCTIN 시리즈, 나의 서울 드라마 회화, AI 실무 라이브.</description>
+<description>몽글 한국어 단편, RIVET과 NOCTIN 시리즈, SYNK LEVEL 회화, AI 실무 라이브.</description>
 <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
@@ -57,10 +57,10 @@
 <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
-<title>SYNK 회사 소개 | AI 콘텐츠와 업무용 AI 소프트웨어</title>
+<title>SYNK 회사 소개 | 콘텐츠와 업무용 AI 도구, 실무 교육</title>
 <link>https://synk.im/founder/</link>
 <guid isPermaLink="true">https://synk.im/founder/</guid>
-<description>AI 콘텐츠와 업무용 AI 소프트웨어를 함께 만드는 기업 SYNK와 여섯 팀, 창업자 양유호를 소개합니다.</description>
+<description>콘텐츠와 브랜드 필름, 한국어 학습부터 업무용 AI 도구와 실무 교육까지 함께 만드는 기업 SYNK와 여섯 팀, 창업자 양유호를 소개합니다.</description>
 <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
@@ -106,10 +106,10 @@
 <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
-<title>SYNK SHIFT, AI 앱과 개인화 연구, 실무 교육 | SYNK</title>
+<title>SYNK SHIFT | 솔리오 AI 앱, 개인화 연구, 실무 교육</title>
 <link>https://synk.im/shift/</link>
 <guid isPermaLink="true">https://synk.im/shift/</guid>
-<description>1인 업무용 AI 앱 솔리오(PC 미리보기판), 내 말투와 습관을 기억하는 AI 연구 모티프, 실무로 배우는 AI 교육과 책을 맡은 SYNK SHIFT 세 팀을 소개합니다.</description>
+<description>SYNK SHIFT는 업무용 AI 앱 솔리오, 개인화 기술 모티프 연구, 1기 사전 모집 중인 AI 실무 강의와 84쪽 전자책, 2027년 2월 기업 출강을 맡은 세 팀입니다.</description>
 <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
@@ -337,10 +337,10 @@
 <pubDate>Wed, 09 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
-<title>미리 서울과 나의 서울 드라마 사전예약</title>
+<title>한국어 학습 앱 SYNK HANGUL 365와 SYNK LEVEL 사전예약</title>
 <link>https://synk.im/reserve/</link>
 <guid isPermaLink="true">https://synk.im/reserve/</guid>
-<description>한글을 처음 배우는 사람을 위한 미리 서울과 한국에 사는 유학생을 위한 나의 서울 드라마. 이메일을 남기시면 출시 소식을 가장 먼저 알려 드립니다.</description>
+<description>한글을 처음 배우는 사람을 위한 SYNK HANGUL 365와 한국에 사는 유학생을 위한 드라마 회화 앱 SYNK LEVEL. 이메일을 남기시면 출시 소식을 가장 먼저 알려 드립니다.</description>
 <pubDate>Wed, 09 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
