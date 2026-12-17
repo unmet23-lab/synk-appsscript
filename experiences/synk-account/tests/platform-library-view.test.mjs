@@ -706,7 +706,7 @@ test('paused free fortune leaves the resume heading and open buttons while its o
  assert.equal(f.records.get('A').state.notes[0].appId,'fortune');assert.deepEqual(f.records.get('A').state.favorites,['care','fortune'],'the account document keeps it for the rebuilt app');
 });
 // 웹 플랫폼(PC 앱이 아님·앱 목록 기본값): 즐겨찾기와 「이어 쓸 앱」은 지금 쓰는 앱만, 교사는 Workspace로 묶고, 안내는 다음 한 걸음을 말한다.
-const WEB_APPS=[['world','WORLD'],['messenger','Workspace'],['path','PATH'],['pulse','PULSE'],['care','플레저']];
+const WEB_APPS=[['world','SYNK LEVEL'],['messenger','Workspace'],['path','PATH'],['pulse','PULSE'],['care','플레저']];
 const libraryDetail=f=>f.root.querySelector('[data-library-detail]').textContent;
 test('web defaults draw one favorite and editor choice per active app, folding teaching into Workspace',async t=>{
  const f=await fixture(t,{native:false,records:new Map([['A',{revision:1,state:state()}]])});await f.connect();

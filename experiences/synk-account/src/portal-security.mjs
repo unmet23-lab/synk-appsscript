@@ -174,7 +174,7 @@ export function createPortalSecurity({ config, sdk, bounded, notice, errorMessag
       }
       if (result.error) { codeField = codeSent;throw result.error; }
       codeSent = false;clearFields();formOpen = false;render();collapsed = true;
-      status('비밀번호를 바꿨어요. 다른 기기와 앱(PC 앱·WORLD 포함)에서는 새 비밀번호로 다시 로그인해 주세요.', 'success');
+      status('비밀번호를 바꿨어요. 다른 기기와 앱(PC 앱·SYNK LEVEL 포함)에서는 새 비밀번호로 다시 로그인해 주세요.', 'success');
       notice('비밀번호를 바꿨어요. 이 브라우저는 로그인된 채예요.', false, false, 'success');
       onPasswordChanged();
     } catch (error) { if (!closed) status(message(error), 'error'); }

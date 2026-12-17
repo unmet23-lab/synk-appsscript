@@ -4,7 +4,7 @@ import { validatePlatformLibraryState } from './platform-library-state.mjs';
 import { platformLibraryAccount } from './platform-library-account.mjs';
 import { createLibraryRecovery } from './platform-library-recovery.mjs';
 
-const names = { world: "WORLD", messenger: "Workspace", teacher: "Workspace 내 수업", path: "PATH", pulse: "PULSE", partners: "PULSE의 옛 메모", care: "플레저", fortune: "무료 운세" };
+const names = { world: "SYNK LEVEL", messenger: "Workspace", teacher: "Workspace 내 수업", path: "PATH", pulse: "PULSE", partners: "PULSE의 옛 메모", care: "플레저", fortune: "무료 운세" };
 const esc = (value) => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 let librarySequence = 0;
 export function mountPlatformLibrary(root, { getHost, ensureReady = async () => {

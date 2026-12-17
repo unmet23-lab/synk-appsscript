@@ -3,7 +3,7 @@ const KEY='synk.world.play-entry.v1',MAX_AGE=10*60*1000;
 const allowed=path=>WORLD_GAMES.some(game=>game.path===path);
 const intent=url=>{const params=new URL(url).searchParams;return params.getAll('product').length===1&&params.get('product')==='world'&&params.getAll('play').length===1&&allowed(params.get('play'))?params.get('play'):null;};
 export function worldGameHref(path,base=globalThis.location?.href){
-  const game=WORLD_GAMES.find(item=>item.path===path);if(!game)throw new Error('지원하는 WORLD 게임 주소가 아니에요.');
+  const game=WORLD_GAMES.find(item=>item.path===path);if(!game)throw new Error('지원하는 SYNK LEVEL 게임 주소가 아니에요.');
   const current=new URL(base);return new URL(current.pathname.startsWith('/account/')?`/try/${game.slug}/`:`../${game.path}/`,current).href;
 }
 // Keep only a named WORLD destination across the existing OAuth redirect.

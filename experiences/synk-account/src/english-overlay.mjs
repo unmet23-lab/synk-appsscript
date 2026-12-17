@@ -50,7 +50,7 @@ const WORDS = new Map(Object.entries({
   'PC 앱 · 웹': 'PC app · Web', '웹에서 열림': 'Opens on the web', '휴대폰': 'Phone', '설치됨': 'Installed', '설치 안 됨': 'Not installed', '웹 · PC 앱': 'Web · PC app', '배정됨': 'Assigned', '회사 공간': 'Company space',
   'AI 1인기업을 위한 통합 업무 앱': 'The all-in-one work app for a one-person AI business', '혼자 하는 사업에 필요한 도구를 한곳에 모아요.': 'The tools a solo business needs, in one place.', '솔리오 보기 →': 'See Solio →', '솔리오 소개': 'About Solio',
   '대학 비교부터 서류, 입학 면접까지 챙기는 한국 유학 준비 앱': 'Compare universities, prepare documents and practice the admission interview for studying in Korea.', 'PATH 열기 ↗': 'Open PATH ↗', 'SYNK PATH 소개': 'About SYNK PATH',
-  'SYNK WORLD는 휴대폰에서': 'SYNK WORLD runs on your phone', '한국어 공부 앱 WORLD는 설치 없이 휴대폰 브라우저에서 열려요.': 'WORLD, the Korean learning app, opens in your phone browser with nothing to install.',
+  'SYNK LEVEL은 휴대폰에서': 'SYNK LEVEL runs on your phone', '한국어 공부 앱 SYNK LEVEL은 설치 없이 휴대폰 브라우저에서 열려요.': 'SYNK LEVEL, the Korean learning app, opens in your phone browser with nothing to install.',
   '휴대폰 카메라로 QR을 찍으면 바로 시작해요.': 'Scan the QR code with your phone camera to start.', '주소': 'Address', '이 브라우저로 열기': 'Open in this browser', 'synk.im/world로 가는 QR 코드': 'QR code to synk.im/world',
   '여는 중…': 'Opening…', '다시 열기 ↗': 'Open again ↗', '앱 열기 ↗': 'Open app ↗', '웹에서 열기 ↗': 'Open on the web ↗',
   // 웹 입구
@@ -77,7 +77,7 @@ const WORDS = new Map(Object.entries({
   '재설정 메일 보내기': 'Send reset email', '비밀번호가 생각났나요?': 'Remembered your password?',
   // 제품 연결 화면
   'SYNK ID로 로그인하고 기록을 이어 가요.': 'Sign in with SYNK ID and pick up where you left off.', '로그인하면 내 소속과 이용 권한, 로그인한 기기를 볼 수 있어요.': 'Sign in to see your membership, access and signed-in devices.',
-  'SYNK ID로 로그인하면 이 화면으로 돌아와요.': 'After you sign in with SYNK ID you come back to this screen.', '기본 학습': 'Basic learning', 'WORLD로 돌아가기': 'Back to WORLD', '로그인과 학습 기록 연결은 따로 정해요.': 'Sign-in and linking learning records are chosen separately.',
+  'SYNK ID로 로그인하면 이 화면으로 돌아와요.': 'After you sign in with SYNK ID you come back to this screen.', '기본 학습': 'Basic learning', 'SYNK LEVEL로 돌아가기': 'Back to SYNK LEVEL', '로그인과 학습 기록 연결은 따로 정해요.': 'Sign-in and linking learning records are chosen separately.',
   'SYNK 내 홈': 'SYNK home', 'SYNK ID 로그인 상태': 'SYNK ID sign-in status',
 }));
 const PLACE = { '웹': 'the web', 'PC 앱': 'the PC app' }, THEME = { '낮': 'light', '밤': 'dark', '기기 설정': 'system' };

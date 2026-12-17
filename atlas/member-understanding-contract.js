@@ -13,7 +13,7 @@ const MEMBER_UNDERSTANDING_FACETS = Object.freeze({
     ['photography', '사진 촬영'], ['games', '게임'], ['nature', '자연·산책'],
   ]) }),
   'usage-repeat': Object.freeze({ title: '여러 날 다시 연 앱', multiple: false, max: 1, choices: choices([
-    ['world', 'WORLD'], ['messenger', '워크스페이스'], ['path', 'PATH'], ['pulse', 'PULSE'], ['no-fixed-app', '특정 앱으로 정해 두지 않음'],
+    ['world', 'SYNK LEVEL'], ['messenger', '워크스페이스'], ['path', 'PATH'], ['pulse', 'PULSE'], ['no-fixed-app', '특정 앱으로 정해 두지 않음'],
   ]) }),
   'practice-mode': Object.freeze({ title: '기록에 반복해서 나타난 학습 방식', multiple: false, max: 1, choices: choices([
     ['listening', '듣기'], ['reading', '읽기'], ['mixed', '듣기와 읽기를 함께'], ['no-fixed-mode', '특정 방식으로 정해 두지 않음'],

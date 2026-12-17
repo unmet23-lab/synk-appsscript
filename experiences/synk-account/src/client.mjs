@@ -110,8 +110,8 @@ async function startDesktop(product, bridge) {
     const worldLink = document.querySelector('header a[href="./client.html?product=world"]');
     worldLink.onclick = async event => {
       event.preventDefault();
-      try { const result = await bridge.launch('world');notice(result.ok ? 'WORLD 앱을 열었어요.' : 'WORLD를 열지 못했어요. 「설치·업데이트」에서 WORLD 설치 상태를 봐 주세요.', !result.ok); }
-      catch { notice('WORLD 앱을 열지 못했어요. 잠시 뒤 WORLD를 다시 눌러 주세요.', true); }
+      try { const result = await bridge.launch('world');notice(result.ok ? 'SYNK LEVEL 앱을 열었어요.' : 'SYNK LEVEL을 열지 못했어요. 「설치·업데이트」에서 SYNK LEVEL 설치 상태를 봐 주세요.', !result.ok); }
+      catch { notice('SYNK LEVEL 앱을 열지 못했어요. 잠시 뒤 SYNK LEVEL을 다시 눌러 주세요.', true); }
     };
   }
   let identity = null, activeSessionGeneration = null, unsubscribe, disposed = false, revision = 0;
@@ -241,7 +241,7 @@ async function start(attempt) {
     catch (error) { if (!closed && attempt === entry && intent === generation) { notice(error.message, true);$('connect').hidden = false;$('connect').disabled = false; } }
   };
   $('connect').onclick = () => connect(true);
-  if (platformEntry?.isCancelled()) { releasePlatformPortalBoot();$('connect').hidden = false;$('connect').disabled = false;notice('WORLD에서 로그아웃했어요. 다시 쓰려면 SYNK ID로 로그인해 주세요.');return; }
+  if (platformEntry?.isCancelled()) { releasePlatformPortalBoot();$('connect').hidden = false;$('connect').disabled = false;notice('SYNK LEVEL에서 로그아웃했어요. 다시 쓰려면 SYNK ID로 로그인해 주세요.');return; }
   const params = new URL(location.href).searchParams;
   if (!callbackHandled && (params.has('code') || params.has('error'))) {
     callbackHandled = true;

@@ -8,7 +8,7 @@ const { memberActivityReason, periodComparisonReason } = require('./vellum');
 const VERSION = 1;
 const MAX_EVENTS = 2000;
 const APPS = Object.freeze({
-  world: Object.freeze({ label: 'WORLD', activity: 'WORLD 열기' }),
+  world: Object.freeze({ label: 'SYNK LEVEL', activity: 'SYNK LEVEL 열기' }),
   messenger: Object.freeze({ label: '워크스페이스', activity: '워크스페이스 열기' }),
   path: Object.freeze({ label: 'PATH', activity: 'PATH 열기' }),
   pulse: Object.freeze({ label: 'PULSE', activity: 'PULSE 열기' }),

@@ -49,7 +49,7 @@ const REFUSALS=Object.freeze({
   INVITE_UNAVAILABLE:'연결 코드를 한 글자씩 다시 확인해 주세요. 그래도 안 되면 기한이 지났거나 이미 쓴 코드일 수 있으니 선생님께 새 코드를 받아 주세요.',
   ACCOUNT_ALREADY_ENROLLED:'이 계정은 이미 다른 반 학생으로 연결돼 있어요. 반을 옮기려면 선생님께 알려 주세요.',
   LEARNER_ALREADY_LINKED:'이 이름은 이미 연결돼 있어요. 선생님께 확인해 주세요.',
-  PRODUCT_FORBIDDEN:'WORLD에 로그인한 계정으로만 반에 연결할 수 있어요. 다시 로그인한 뒤 연결해 주세요.',
+  PRODUCT_FORBIDDEN:'SYNK LEVEL에 로그인한 계정으로만 반에 연결할 수 있어요. 다시 로그인한 뒤 연결해 주세요.',
   AUTH_REQUIRED:'로그인이 끝났어요. 다시 로그인한 뒤 연결해 주세요.',
   FORBIDDEN:'이 계정으로는 반에 연결할 수 없어요. 선생님께 확인해 주세요.',
   ENROLLMENT_UNAVAILABLE:'지금은 반에 연결할 수 없어요. 잠시 뒤 다시 해 주세요.'});

@@ -1738,7 +1738,7 @@ export async function mountPortal({ config, sdk, accountFactory = createAccountC
         if (session?.user?.email) writeRecentLogin('email', session.user.email, { storage: recentStore, realm: recentRealm });
         mode = 'login';feedbacks.delete('reset');recoveryReady = false;recoveredOver = null;rememberRecovery(null);
         const clean = new URL(location.href);clean.searchParams.delete('view');window.history?.replaceState(window.history.state, '', clean.href);
-        await enter();if (!$('account').hidden) notice('새 비밀번호를 저장했어요. 다른 기기와 앱(PC 앱·WORLD 포함)에서는 새 비밀번호로 다시 로그인해 주세요.', false, true, 'success');
+        await enter();if (!$('account').hidden) notice('새 비밀번호를 저장했어요. 다른 기기와 앱(PC 앱·SYNK LEVEL 포함)에서는 새 비밀번호로 다시 로그인해 주세요.', false, true, 'success');
         void tidySessions(generation);
       }
       else { signedOutSubject = null;session = result.data.session;generation++;subject = session?.user?.id;freshSessionUserId = subject || null;signupPending = null;clearPlatformAutoLoginPause(recentStore);clearCooldowns();pendingMethod = 'email';await enter(); }

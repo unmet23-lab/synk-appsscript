@@ -226,7 +226,7 @@ function summarizeMemberUnderstanding({ accountSummary = null, activity = null, 
   // from one answer must not fill the overview as if they describe a person.
   const rest = facets.filter(facet => facet.id !== 'topics' && facet.available && facet.basis === 'self-declared');
   for (const facet of rest) addParagraph(facet);
-  const targetLabels = { world: 'WORLD에서 연습 고르기', path: 'PATH 열기', pulse: 'PULSE 열기', messenger: '워크스페이스 열기' };
+  const targetLabels = { world: 'SYNK LEVEL에서 연습 고르기', path: 'PATH 열기', pulse: 'PULSE 열기', messenger: '워크스페이스 열기' };
   const activityCandidates = [];
   const offer = (targetId, kind, labels, at) => activityCandidates.push({ targetId, label: targetLabels[targetId],
     reason: memberUnderstandingActivityReason({ kind, labels }), basis: 'self-declared', at });

@@ -60,7 +60,7 @@ export async function createCostumePhotoBlob(photo) {
   for (const char of title) { if (!second && ctx.measureText(first + char).width <= 890) first += char;else second += char; }
   ctx.fillText(first, 600, 1160);if (second) ctx.fillText(second, 600, 1230);
   ctx.fillStyle = '#5b6170';ctx.font = '500 28px "SUIT Variable", sans-serif';ctx.fillText(shortDate(photo.createdAt || isoNow()), 600, 1325);
-  ctx.font = '700 24px "Inter Tight", sans-serif';ctx.fillText('SYNK WORLD  ·  MY WARDROBE', 600, 1370);
+  ctx.font = '700 24px "Inter Tight", sans-serif';ctx.fillText('SYNK LEVEL  ·  MY WARDROBE', 600, 1370);
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('사진 파일을 만들지 못했어요. 다시 눌러 주세요.')), 'image/png'));
 }
 
@@ -74,7 +74,7 @@ export function createWardrobeView({ owner, client, guard = () => {}, preview = 
     guard();if (stopped || blocked() || !owns(photo.costumeId)) return;
     const png = Uint8Array.from(atob(photo.image.split(',')[1]), char => char.charCodeAt(0));
     const url = URL.createObjectURL(new Blob([png], { type: 'image/png' })), link = node('a');
-    link.href = url;link.download = `SYNK-WORLD-3D-${fileSlug(photo.costumeId)}-${isoNow().slice(0, 10)}.png`;
+    link.href = url;link.download = `SYNK-LEVEL-3D-${fileSlug(photo.costumeId)}-${isoNow().slice(0, 10)}.png`;
     document.body.append(link);link.click();link.remove();
     return { url, filename: link.download, dispose: () => URL.revokeObjectURL(url) };
   } });
@@ -130,7 +130,7 @@ export function createWardrobeView({ owner, client, guard = () => {}, preview = 
     try { url = URL.createObjectURL(blob); }
     catch { throw new Error('PNG 파일을 준비하지 못했어요. 앨범의 사진 내려받기를 다시 눌러 주세요.'); }
     clearPreparedPhoto();
-    preparedPhoto = { url, name: savedName(photo), filename: `SYNK-WORLD-${fileSlug(photo.costumeId)}-${photo.createdAt.slice(0, 10)}.png` };
+    preparedPhoto = { url, name: savedName(photo), filename: `SYNK-LEVEL-${fileSlug(photo.costumeId)}-${photo.createdAt.slice(0, 10)}.png` };
     const link = node('a');link.href = url;link.download = preparedPhoto.filename;document.body.append(link);
     // Browsers may block an automatic save after async image/account work. Keep
     // the same PNG behind a visible link until another photo is prepared or exit.
@@ -155,7 +155,7 @@ export function createWardrobeView({ owner, client, guard = () => {}, preview = 
     rememberFocus();
     const wardrobe = state.wardrobe, selected = costumeById(candidate?.costumeId) || COSTUMES[0], current = costumeById(wardrobe.equipped.costumeId) || COSTUMES[0];
     const busy = blocked(), owned = owns(selected.id), isCurrent = sameOutfit(candidate, wardrobe.equipped);
-    const header = node('div', null, 'wardrobe-heading');header.append(node('p', 'WORLD · MY WARDROBE', 'wardrobe-eyebrow'), node('h2', '오늘은 어떤 차림?'), node('p', '마스코트에게 옷을 입히고 사진으로 남겨요.'));
+    const header = node('div', null, 'wardrobe-heading');header.append(node('p', 'SYNK LEVEL · MY WARDROBE', 'wardrobe-eyebrow'), node('h2', '오늘은 어떤 차림?'), node('p', '마스코트에게 옷을 입히고 사진으로 남겨요.'));
     const worn = node('div', null, 'wardrobe-worn');worn.append(image(current.id, '', ''), node('span', `지금 입은 차림 · ${current.name}`));header.append(worn);
     const sync = node('div', null, 'wardrobe-sync');const syncText = node('p', preview ? '예시 옷장이라 계정에 저장하지 않아요.' : state.notice || (!state.ready ? state.phase === 'error' ? '옷장을 못 불러왔어요. 「옷장 다시 확인」을 눌러 주세요.' : '옷장을 불러오고 있어요.' : state.busy ? '옷장을 저장하고 있어요.' : state.phase === 'account' && !state.pending ? '계정에 옷장을 저장했어요.' : '이 계정의 차림을 이 기기에 보관해요.'));
     syncText.setAttribute('aria-live', 'polite');sync.append(syncText);

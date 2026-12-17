@@ -49,7 +49,7 @@ export function createAccountView({ client, product, guard, notice, logout, prev
     // 다른 계정으로 들어오면 연습 보기부터 연다. 같은 계정이 반만 바꾸면 보던 보기를 잇는다.
     const owner = data?.account?.synk_user_id || null;if (owner !== worldTabOwner) { worldTabOwner = owner;worldTab = 'practice'; }
     if (!tabBar) {
-      tabBar = element('nav', null, 'wp-tabs');tabBar.setAttribute('aria-label', 'WORLD 보기');
+      tabBar = element('nav', null, 'wp-tabs');tabBar.setAttribute('aria-label', 'SYNK LEVEL 보기');
       for (const [key, label] of WORLD_TABS) { const tab = element('button', label, 'wp-tab');tab.type = 'button';tab.dataset.tab = key;tab.onclick = () => showTab(key);tabBar.append(tab); }
       document.querySelector?.('.sc-head')?.append(tabBar);
     }
@@ -77,7 +77,7 @@ export function createAccountView({ client, product, guard, notice, logout, prev
     sessionId: (data.sessions || []).find(session => session.current && !session.revoked)?.id || null }); };
   function games() {
     stopWorld();if (product !== 'world' || !data.account?.synk_user_id) return;
-    world.hidden = false;world.append(element('h2', 'WORLD 게임', worldApp ? 'visually-hidden' : null));
+    world.hidden = false;world.append(element('h2', 'SYNK LEVEL 게임', worldApp ? 'visually-hidden' : null));
     const context=classConnection?data.classroom:data;
     const personalConnected = data.learning?.enabled === true && data.capabilities?.learningSync === true && data.account.status === 'active';
     const connected = context?.learning?.enabled === true && personalConnected;
@@ -117,7 +117,7 @@ export function createAccountView({ client, product, guard, notice, logout, prev
     const playStatus=element('p','',worldApp?'notice wp-play':'notice'),playActions=element('div',null,worldApp?'actions wp-play-acts':'actions');playStatus.setAttribute('role','status');playStatus.dataset.playStatus='';
     let playState={phase:'loading'},opening=false,pendingPath=null;
     const playRetry=button('게임 기록 다시 연결',async()=>{
-      const current=playHost;if(!current)throw new Error('WORLD 계정을 다시 불러온 뒤 시도해 주세요.');
+      const current=playHost;if(!current)throw new Error('SYNK LEVEL 계정을 다시 불러온 뒤 시도해 주세요.');
       if(current.status().phase==='stopped'){await signOut();return;}
       await current.retry();guard();if(ended||playHost!==current)return;
       if(pendingPath)await openGame(pendingPath);
@@ -128,7 +128,7 @@ export function createAccountView({ client, product, guard, notice, logout, prev
     async function resolvePlay(choice){const current=playHost;if(!current)return;closeGame();await current.resolve(choice);guard();if(!ended&&playHost===current)notice('고른 진도로 맞췄어요. 게임을 다시 열어 주세요.');}
     function renderPlayStatus(value){
       playState=value||{phase:'offline'};const phase=playState.phase;
-      playStatus.textContent=preview?'예시 화면에서는 코인과 게임 기록을 저장하지 않아요.':localConnection?'수업 개발 연결이에요. 코인과 구매품은 정식 WORLD 로그인 후 연결돼요.':data.account.status!=='active'?'지금 이 계정 상태에서는 게임 기록을 저장할 수 없어요.':phase==='synced'?'코인·구매한 물건·게임 진도가 계정에 연결됐어요. / Your coins, items and progress are connected.':phase==='saving'?`게임 기록을 계정에 저장하고 있어요. / Saving your game records…${playState.pending?` (${playState.pending})`:''}`:phase==='loading'?'계정의 게임 기록을 불러오고 있어요. / Loading your game records…':phase==='conflict'?'다른 기기의 진도가 달라요. 사용할 진도를 골라 주세요. 코인과 구매품은 계정 기록을 유지해요. / Choose progress to keep. Account coins and purchases stay unchanged.':`${playState.message||'게임 기록을 불러오지 못했어요.'} 게임 기록 다시 연결을 눌러 주세요. / Reconnect your game records before opening a game.`;
+      playStatus.textContent=preview?'예시 화면에서는 코인과 게임 기록을 저장하지 않아요.':localConnection?'수업 개발 연결이에요. 코인과 구매품은 정식 SYNK LEVEL 로그인 후 연결돼요.':data.account.status!=='active'?'지금 이 계정 상태에서는 게임 기록을 저장할 수 없어요.':phase==='synced'?'코인·구매한 물건·게임 진도가 계정에 연결됐어요. / Your coins, items and progress are connected.':phase==='saving'?`게임 기록을 계정에 저장하고 있어요. / Saving your game records…${playState.pending?` (${playState.pending})`:''}`:phase==='loading'?'계정의 게임 기록을 불러오고 있어요. / Loading your game records…':phase==='conflict'?'다른 기기의 진도가 달라요. 사용할 진도를 골라 주세요. 코인과 구매품은 계정 기록을 유지해요. / Choose progress to keep. Account coins and purchases stay unchanged.':`${playState.message||'게임 기록을 불러오지 못했어요.'} 게임 기록 다시 연결을 눌러 주세요. / Reconnect your game records before opening a game.`;
       if(phase==='stopped')playStatus.textContent='계정 연결이 종료됐어요. 다시 로그인해 주세요. / Account connection ended. Sign in again.';
       if(phase==='synced'&&playState.rejected)playStatus.textContent=`${playState.message} / Saved to your account. ${playState.rejected} record${playState.rejected===1?'':'s'} couldn’t be saved and stay on this device.`;
       playRetry.textContent=phase==='stopped'?'다시 로그인하기':'게임 기록 다시 연결';
@@ -169,7 +169,7 @@ export function createAccountView({ client, product, guard, notice, logout, prev
         stopPreferences=preferences.subscribe(render);render();world.append(panel);
       }
     }
-    const links = element('div', null, 'game-links'), frame = element('iframe');gameFrame=frame;frame.hidden = true;frame.title = 'WORLD 학습 게임';frame.allow = 'autoplay; fullscreen';
+    const links = element('div', null, 'game-links'), frame = element('iframe');gameFrame=frame;frame.hidden = true;frame.title = 'SYNK LEVEL 학습 게임';frame.allow = 'autoplay; fullscreen';
     async function openGame(path){
       guard();if(opening||!WORLD_GAMES.some(game=>game.path===path))return;
       if(preview){notice('예시 화면에서는 게임을 열지 않아요.');return;}
@@ -249,7 +249,7 @@ export function createAccountView({ client, product, guard, notice, logout, prev
   }
   function render(keepWorld = false) {
     document.body.classList.add('account-open');drawTabs();root.hidden = false;root.replaceChildren();const head = element('div', null, 'account-head');
-    head.append(element('h2', `${data.account?.profile?.display_name || '나'}의 ${localConnection?'개발용 WORLD 연결':'SYNK ID'}`), button(localConnection?'이 창의 연결 종료':'로그아웃', () => signOut()));root.append(head);
+    head.append(element('h2', `${data.account?.profile?.display_name || '나'}의 ${localConnection?'개발용 SYNK LEVEL 연결':'SYNK ID'}`), button(localConnection?'이 창의 연결 종료':'로그아웃', () => signOut()));root.append(head);
     const grid = element('div', null, 'account-grid'), identity = card(worldApp ? (data.account?.profile?.display_name || '나') : '계정과 소속');
     if (worldApp) {
       // 내 SYNK ID 보기의 첫 칸은 학생증(강사는 강사증) 한 장이다. 문의할 때 쓰는 번호를 복사할 수 있다.
@@ -314,9 +314,9 @@ export function createAccountView({ client, product, guard, notice, logout, prev
     if(!keepWorld)games();
   }
   async function launchRun(run){
-    guard();if(ended||!(localConnection||classConnection)||!host||!gameFrame||!data.learning?.enabled||classConnection&&!data.classroom?.sharing?.enabled)throw new Error('WORLD 학습 기록 연결을 먼저 켜 주세요.');
+    guard();if(ended||!(localConnection||classConnection)||!host||!gameFrame||!data.learning?.enabled||classConnection&&!data.classroom?.sharing?.enabled)throw new Error('SYNK LEVEL 학습 기록 연결을 먼저 켜 주세요.');
     const paths={'korean-racing':'/korean-racing/','korean-runner':'/korean-runner/','korean-rhythm':'/korean-rhythm/','order-rush':'/order-rush/','entry-check':'/entry-check/','story-classroom':'/story-classroom/','blank-slice':'/blank-slice/','synk-town':'/synk-town/linked.html'};
-    const url=new URL(run?.href||'',location.href);if(!paths[run?.gameId]||url.origin!==location.origin||url.pathname!==paths[run.gameId]||url.hash)throw new Error('지원하는 WORLD 게임 주소가 아니에요.');
+    const url=new URL(run?.href||'',location.href);if(!paths[run?.gameId]||url.origin!==location.origin||url.pathname!==paths[run.gameId]||url.hash)throw new Error('지원하는 SYNK LEVEL 게임 주소가 아니에요.');
     closeGame();const currentHost=host,currentPlay=playHost,generation=gameGeneration;
     if(!localConnection){if(!currentPlay)throw new Error('게임 기록을 계정에 연결한 뒤 다시 시작해 주세요.');
       await currentPlay.ready();guard();if(currentPlay!==playHost||currentPlay.status?.().phase==='conflict')throw new Error('게임 진도를 아직 정하지 않았어요. 사용할 진도를 먼저 골라 주세요.');}

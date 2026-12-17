@@ -23,7 +23,7 @@ export function mountLocalWorld({documentObject=document,windowObject=window,sto
       try{await client.logout();guard();clear();notice('이 창의 개발 연결을 종료했어요.');}
       catch(error){if(current!==generation)return;notice('서버의 연결 종료를 확인하지 못했어요. 연결을 유지하고 있으니 다시 눌러 주세요.',true);}
     }});
-    await view.load();guard();$('local-join').hidden=true;await mountClassroom(current,client);guard();documentObject.documentElement.dataset.localWorld='connected';notice('WORLD와 교사 앱을 로컬 개발 계정으로 연결했어요. 실제 학습과 과제를 이어가세요.');
+    await view.load();guard();$('local-join').hidden=true;await mountClassroom(current,client);guard();documentObject.documentElement.dataset.localWorld='connected';notice('SYNK LEVEL과 교사 앱을 로컬 개발 계정으로 연결했어요. 실제 학습과 과제를 이어가세요.');
   }
   async function resume(){
     if(!token||hidden||disposed||resumeGeneration===generation)return;stopViews();const current=generation;resumeGeneration=current;$('local-join').hidden=true;$('local-reconnect').hidden=true;$('local-retry-button').disabled=true;

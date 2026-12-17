@@ -34,6 +34,6 @@ export function shortcutDestination(id, { base, clients = [], learningUrl, messe
   const preview = item.kind === 'benefit' && !publicEntry ? localBenefitPreview(id, base) : null;
   const web = item.kind === 'benefit' ? publicEntry || preview : id === 'world' ? platformPublicEntry('world') : messengerUrl;
   if (client && (preferredMode !== 'web' || !web)) return { kind: 'client', label: '앱 열기 ↗' };
-  if (web) return { kind: 'web', href: web, label: preview ? '이 PC에서 열기 ↗' : id === 'world' ? '웹 WORLD 열기 ↗' : '웹에서 열기 ↗' };
+  if (web) return { kind: 'web', href: web, label: preview ? '이 PC에서 열기 ↗' : id === 'world' ? '웹 SYNK LEVEL 열기 ↗' : '웹에서 열기 ↗' };
   return { kind: 'detail', href: libraryItemRoute(id), label: '여는 방법 보기 →' };
 }

@@ -95,7 +95,7 @@ export function solioAccountPage({ status = 'loading', name = '' } = {}) {
     return head + `<section class="content-panel solio-account"><p role="status">${lead}</p><div class="actions"><a class="sb-btn" href="./client.html?product=platform">SYNK ID로 로그인 ↗</a><a class="link" href="#benefits">회원 혜택 보기 →</a></div></section>`;
   }
   return head + `<p class="solio-account-name">${solioEsc(name ? `${name} 님` : 'SYNK ID로 로그인했어요')}</p>`
-    + `<section class="content-panel solio-account" aria-labelledby="account-personal"><h2 id="account-personal">맞춤 정보</h2><div class="rows-wrap"><div class="line-row"><div><strong>내 성향</strong><p>직접 고른 관심사 · 도움 방식과 WORLD 학습 기록을 나눠 봐요.</p></div><a class="sb-btn soft" href="#account/insight">보기 ${solioArrow}</a></div></div></section>`
+    + `<section class="content-panel solio-account" aria-labelledby="account-personal"><h2 id="account-personal">맞춤 정보</h2><div class="rows-wrap"><div class="line-row"><div><strong>내 성향</strong><p>직접 고른 관심사 · 도움 방식과 SYNK LEVEL 학습 기록을 나눠 봐요.</p></div><a class="sb-btn soft" href="#account/insight">보기 ${solioArrow}</a></div></div></section>`
     + `<section class="content-panel solio-account" aria-labelledby="account-id"><h2 id="account-id">SYNK ID</h2><div class="rows-wrap"><div class="line-row"><div><strong>계정 관리</strong><p>이름 · 로그인 방법 · 비밀번호 · 로그인한 곳 · 계정 지우기는 SYNK ID 관리에서 해요.</p></div><a class="sb-btn soft" href="./client.html?product=platform">SYNK ID 관리 ↗</a></div></div></section>`;
 }
 

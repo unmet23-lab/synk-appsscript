@@ -20,7 +20,7 @@ test('search survives a link round trip and stays scoped to the library when cle
 test('recent web selections keep the web entry, while an installed favorite opens the current client', () => {
   const options={base:'https://platform.example.invalid/',learningUrl:'https://synk.im/try/',clients:[{id:'world',canLaunch:true}]};
   assert.equal(shortcutDestination('world',options).kind,'client');
-  assert.deepEqual(shortcutDestination('world',{...options,preferredMode:'web'}),{kind:'web',href:platformPublicEntry('world'),label:'웹 WORLD 열기 ↗'});
+  assert.deepEqual(shortcutDestination('world',{...options,preferredMode:'web'}),{kind:'web',href:platformPublicEntry('world'),label:'웹 SYNK LEVEL 열기 ↗'});
   assert.equal(shortcutDestination('world',{...options,clients:[],preferredMode:'client'}).kind,'web');
   assert.equal(shortcutDestination('unknown',options),null);
 });

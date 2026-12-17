@@ -21,7 +21,7 @@ const sdk = { auth: {
   signInWithPassword: async () => { signedIn = true;authListener?.('SIGNED_IN', session);return { data: { session } }; },
   signUp: async () => ({ data: { session: null } }), resetPasswordForEmail: async () => ({ data: {} }), updateUser: async () => ({ data: {} }),
   signOut: async () => { signedIn = false;authListener?.('SIGNED_OUT', null);return {}; }, refreshSession: async () => ({ data: { session } }),
-  oauth: { getAuthorizationDetails: async () => ({ data: { client: { id: 'preview-world', name: 'SYNK WORLD · 합성 예시' }, redirect_uri: config.clients.world.redirectUri, scope: 'openid email profile' } }),
+  oauth: { getAuthorizationDetails: async () => ({ data: { client: { id: 'preview-world', name: 'SYNK LEVEL · 합성 예시' }, redirect_uri: config.clients.world.redirectUri, scope: 'openid email profile' } }),
     approveAuthorization: async () => ({ error: new Error('합성 화면에서 연결을 선택했어요. 실제 권한이나 로그인은 바뀌지 않았어요.') }), denyAuthorization: async () => ({ error: new Error('합성 화면에서 거절을 선택했어요. 실제 권한은 바뀌지 않았어요.') }) }
 } };
 const accountFactory = () => ({
@@ -84,6 +84,6 @@ document.getElementById('preview-banner').textContent = '합성 화면 예시예
 async function main() { if (params.get('account') === 'world') {
   document.getElementById('auth-panel').hidden = true;
   const view = createAccountView({ client: accountFactory(), product: 'world', guard: () => {}, notice, preview: true, logout: async (note, { scope } = {}) => { view.stop();notice(note || (scope === 'all' ? '예시 계정을 닫았어요. 실제 다른 제품의 로그인은 종료하지 않았어요.' : '예시 계정을 닫았어요.')); } });
-  await view.load();notice('WORLD 계정 화면을 보여 줘요.');
+  await view.load();notice('SYNK LEVEL 계정 화면을 보여 줘요.');
 } else await mountPortal({ config, sdk, accountFactory, preview: true, deviceWait: params.get('device') === 'expired' ? 0 : Infinity }); }
 main().catch(error => notice(error.message));
