@@ -4,6 +4,9 @@
 // 외부 패키지와 외부 네트워크 요청 없이 Node 내장 모듈만 쓴다.
 
 import http from 'node:http';
+import https from 'node:https';
+import nodeTls from 'node:tls';
+import net from 'node:net';
 import { readFile, stat } from 'node:fs/promises';
 import { mkdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
@@ -18,6 +21,8 @@ import {
   calculateRefund, evaluateLaborCap, getPrelaunchGateStatus, assertPaymentAdapterAllowed, PAYMENT_MODE,
 } from './src/prelaunch-calc.mjs';
 import { openTicketStore, DEFAULT_TICKET_DATA_FILE } from './src/ticket-store.mjs';
+import { createSecurityLockBridge, FailClosedBootError, SecurityLockError } from './src/security-lock/index.mjs';
+import { HTTP_STATUS } from './src/security-lock/server-bridge.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
@@ -55,7 +60,7 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
-function securityHeaders({ inlineStyle = false } = {}) {
+function securityHeaders({ inlineStyle = false, formActionSelf = false } = {}) {
   return {
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
@@ -69,7 +74,8 @@ function securityHeaders({ inlineStyle = false } = {}) {
       "connect-src 'self'",
       "object-src 'none'",
       "base-uri 'none'",
-      "form-action 'none'",
+      // 확인 메일 화면만 같은 서버로 보내는 확인 버튼 폼을 허용한다
+      formActionSelf ? "form-action 'self'" : "form-action 'none'",
       "frame-ancestors 'self'",
     ].join('; '),
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
@@ -111,8 +117,37 @@ function sendJson(res, status, body, { closeConnection = false, req = null } = {
   else res.end(text);
 }
 
+/**
+ * API 결과 전송. 결과에 ok가 이미 있으면 덮어쓰지 않고(실패가 ok: true로 둔갑하지 않게),
+ * 결과가 숨은 HTTP 상태(HTTP_STATUS)를 가졌으면 그 상태로 보낸다.
+ */
+function sendApiResult(res, result) {
+  const obj = result && typeof result === 'object' ? result : {};
+  const status = Number.isInteger(obj[HTTP_STATUS]) ? obj[HTTP_STATUS] : 200;
+  sendJson(res, status, Object.hasOwn(obj, 'ok') ? { ...obj } : { ok: true, ...obj });
+}
+
+const headerText = (v) => (typeof v === 'string' ? v : undefined);
+
 function sendError(res, error, req) {
   const options = { closeConnection: Boolean(error?.closeConnection), req };
+  // 보안 잠금 오류: 4xx는 코드와 안전 문구 그대로, 5xx는 내부 사정이 새지 않게 문구를 일반화한다
+  if (error instanceof FailClosedBootError) {
+    sendJson(res, 500, { ok: false, error: 'fail_closed_boot', message: '출시 전 보안 잠금 기동 조건을 채우지 못해 처리하지 않았습니다.' }, options);
+    return;
+  }
+  if (error instanceof SecurityLockError) {
+    if (Number.isInteger(error.status) && error.status >= 500) {
+      sendJson(res, error.status, { ok: false, error: error.code, message: '보안 잠금 설정 문제로 처리하지 못했습니다.' }, options);
+      return;
+    }
+    if (Number.isInteger(error.status) && error.status >= 400) {
+      sendJson(res, error.status, { ok: false, error: error.code, message: error.message }, options);
+      return;
+    }
+    sendJson(res, 500, { ok: false, error: 'internal', message: '서버에서 처리하지 못했습니다.' }, options);
+    return;
+  }
   if (error instanceof QuoteError || error instanceof HttpError) {
     sendJson(res, error.status, { ok: false, error: error.code, message: error.message }, options);
     return;
@@ -125,6 +160,11 @@ function sendError(res, error, req) {
  * 300ms 안에 끝나지 않아도(전송이 중간에 멈춰도) 바로 413 + Connection: close로 끊는다.
  */
 function readJsonBody(req) {
+  return readJsonBodyWithRaw(req).then(({ body }) => body);
+}
+
+/** 요청 본문 바이트를 16KiB까지만 모은다(크기 초과 처리는 readJsonBody 설명과 같다) */
+function readBodyBuffer(req) {
   return new Promise((resolve, reject) => {
     const declared = Number(req.headers['content-length']);
     let size = 0;
@@ -153,13 +193,7 @@ function readJsonBody(req) {
     req.on('error', (error) => finish(reject, error));
     req.on('end', () => {
       if (draining) return;
-      const text = Buffer.concat(chunks).toString('utf8').trim();
-      if (!text) { finish(resolve, {}); return; }
-      try {
-        finish(resolve, JSON.parse(text));
-      } catch {
-        finish(reject, new HttpError(400, 'invalid_json', 'JSON 형식이 아닙니다.'));
-      }
+      finish(resolve, Buffer.concat(chunks));
     });
     if (Number.isFinite(declared) && declared > BODY_LIMIT_BYTES) { startDrain(); return; }
     req.on('data', (chunk) => {
@@ -168,6 +202,30 @@ function readJsonBody(req) {
       chunks.push(chunk);
     });
   });
+}
+
+/**
+ * 본문 바이트를 엄격한 UTF-8로만 푼다. 깨진 바이트(0xFF 등)를 대체 문자로 바꿔 서명 원문이 달라지는 일을 막고 400으로 거부한다.
+ * 바이트 순서 표시도 지우지 않아 서명한 원문과 1바이트도 다르지 않다.
+ */
+function decodeUtf8Strict(buffer) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer);
+  } catch {
+    throw new HttpError(400, 'invalid_utf8', '유효하지 않은 UTF-8 요청 본문입니다.');
+  }
+}
+
+/** readJsonBody와 같되, 웹훅 서명 확인을 위해 파싱 전 원문 문자열도 함께 돌려준다. */
+async function readJsonBodyWithRaw(req) {
+  const rawBody = decodeUtf8Strict(await readBodyBuffer(req));
+  const text = rawBody.trim();
+  if (!text) return { body: {}, rawBody };
+  try {
+    return { body: JSON.parse(text), rawBody };
+  } catch {
+    throw new HttpError(400, 'invalid_json', 'JSON 형식이 아닙니다.');
+  }
 }
 
 function hasTraversal(rawPath) {
@@ -186,6 +244,70 @@ function safeJoin(root, relative) {
 }
 
 const notFound = () => new HttpError(404, 'not_found', '찾는 파일이 없습니다.');
+
+// ───────────── 확인 메일 링크 화면 ─────────────
+
+/** HTML에 넣는 모든 동적 값은 이것으로 가린다 */
+export function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"'`=/]/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/** Accept에서 application/json을 text/html보다 먼저(또는 단독으로) 원할 때만 JSON으로 본다 */
+function prefersJson(req) {
+  const accept = String(req.headers.accept ?? '').toLowerCase();
+  const json = accept.indexOf('application/json');
+  if (json === -1) return false;
+  const html = accept.indexOf('text/html');
+  return html === -1 || json < html;
+}
+
+const VERIFY_PURPOSE_LABELS = Object.freeze({ waitlist: '팝업 오픈 사전 알림 신청', reservation: '예매 연락처 확인' });
+const VERIFY_PAGE_STYLE = `*{box-sizing:border-box}body{margin:0;background:#fff;color:#111;font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:30rem;margin:12vh auto;padding:2rem 1.5rem;border:1px solid #111}h1{margin:0 0 1rem;font-size:1.375rem}p{margin:0 0 1rem}
+dl{margin:0 0 1.5rem;display:grid;grid-template-columns:auto 1fr;gap:.25rem 1rem}dt{color:#555}dd{margin:0}
+button{width:100%;padding:.875rem 1rem;border:0;background:#111;color:#fff;font:inherit;font-weight:600;cursor:pointer}button:focus-visible{outline:3px solid #555;outline-offset:2px}`;
+
+function verifyPageShell(title, inner) {
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex, nofollow"><title>${escapeHtml(title)}</title><style>${VERIFY_PAGE_STYLE}</style></head>
+<body><main>${inner}</main></body></html>`;
+}
+
+function confirmPageHtml(view, token) {
+  const purpose = VERIFY_PURPOSE_LABELS[view.purpose] ?? '이메일 본인 확인';
+  return verifyPageShell('이메일 본인 확인', `<h1>이메일 본인 확인</h1>
+<p>아래 버튼을 누르면 이 메일 주소가 본인 것임을 확인하고 신청을 마칩니다. 버튼을 누르기 전에는 아무것도 처리되지 않습니다.</p>
+<dl><dt>메일 주소</dt><dd>${escapeHtml(view.maskedEmail)}</dd><dt>신청 내용</dt><dd>${escapeHtml(purpose)}</dd><dt>동의 약관 판</dt><dd>${escapeHtml(view.consentVersion)}</dd></dl>
+<form method="POST" action="${VERIFY_EMAIL_PAGE_PATH}"><input type="hidden" name="token" value="${escapeHtml(token)}"><input type="hidden" name="csrfToken" value="${escapeHtml(view.csrfToken)}"><button type="submit">이메일 본인 확인 완료</button></form>`);
+}
+
+function donePageHtml(result) {
+  const purpose = VERIFY_PURPOSE_LABELS[result?.purpose] ?? '이메일 본인 확인';
+  return verifyPageShell('이메일 본인 확인 완료', `<h1>이메일 본인 확인을 마쳤습니다</h1>
+<p>${escapeHtml(purpose)}이 확인되었습니다. 이 창은 닫으셔도 됩니다.</p>`);
+}
+
+/** 오류 화면. 4xx는 모듈이 정한 안전 문구, 그 밖은 일반 문구만 싣는다. */
+function errorPage(error) {
+  const known = error instanceof SecurityLockError || error instanceof QuoteError || error instanceof HttpError;
+  const status = known && Number.isInteger(error.status) && error.status >= 400 && error.status < 500 ? error.status : 500;
+  const message = status < 500 ? String(error.message ?? '') : '서버에서 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+  return {
+    status,
+    html: verifyPageShell('이메일 본인 확인', `<h1>확인을 진행할 수 없습니다</h1><p>${escapeHtml(message)}</p><p>메일의 링크를 다시 열거나 처음부터 다시 신청해 주세요.</p>`),
+  };
+}
+
+function sendVerifyHtml(res, method, { status, html, formActionSelf = false }) {
+  const body = Buffer.from(html, 'utf8');
+  res.writeHead(status, {
+    ...securityHeaders({ inlineStyle: true, formActionSelf }),
+    'Content-Type': MIME['.html'],
+    'Cache-Control': 'no-store',
+    'Content-Length': body.length,
+  });
+  res.end(method === 'HEAD' ? undefined : body);
+}
 
 async function serveFile(res, filePath, method, { inlineStyle = false } = {}) {
   let info;
@@ -419,6 +541,30 @@ function checkOperatorToken(req, expectedDigest) {
   if (!timingSafeEqual(given, expectedDigest)) throw operatorAuthError();
 }
 
+export const DEFAULT_TRUSTED_PROXIES = Object.freeze(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+export const DEFAULT_OUTBOX_INTERVAL_MS = 30_000;
+export const VERIFY_EMAIL_PAGE_PATH = '/experience/verify-email';
+const RESERVED_IDEMPOTENCY_PREFIX = 'pg-order:';
+
+/**
+ * 접속한 쪽의 IP. 신뢰 프록시를 켰고(trustProxy) 바로 앞 연결이 신뢰 프록시일 때만 X-Forwarded-For를 오른쪽부터 읽어,
+ * 신뢰 프록시가 아닌 첫 유효 IP를 쓴다. 그 밖에는 헤더를 무시해 위조를 막는다.
+ */
+export function resolveClientIp(req, { trustProxy = false, trustedProxies = DEFAULT_TRUSTED_PROXIES } = {}) {
+  const remote = req?.socket?.remoteAddress ?? 'unknown';
+  if (trustProxy !== true || !trustedProxies.includes(remote)) return remote;
+  const header = req.headers?.['x-forwarded-for'];
+  const raw = Array.isArray(header) ? header.join(',') : header;
+  if (typeof raw !== 'string' || raw.length > 2048) return remote;
+  const hops = raw.split(',').map((x) => x.trim()).filter(Boolean);
+  for (let i = hops.length - 1; i >= 0; i -= 1) {
+    const ip = hops[i];
+    if (net.isIP(ip) === 0) return remote; // 형식이 깨진 값이 섞이면 믿지 않는다
+    if (!trustedProxies.includes(ip)) return ip;
+  }
+  return remote;
+}
+
 const TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function createBookingServer(options = {}) {
@@ -428,6 +574,27 @@ export function createBookingServer(options = {}) {
   }
   const operatorToken = options.operatorToken ?? randomBytes(32).toString('hex');
   const operatorDigest = createHash('sha256').update(operatorToken).digest();
+  const tls = options.tls && typeof options.tls === 'object' ? options.tls : null;
+  const hasTlsServer = Boolean(tls && tls.key && tls.cert);
+  if (tls && !hasTlsServer) throw new TypeError('tls 옵션에는 key와 cert가 모두 있어야 합니다.');
+  const tlsServerOptions = hasTlsServer ? { key: tls.key, cert: tls.cert, ...(tls.ca ? { ca: tls.ca } : {}), minVersion: 'TLSv1.3' } : null;
+  if (tlsServerOptions) {
+    // 인증서와 키의 PEM 형식, 둘이 짝인지를 저장소와 금고를 열기 전에 먼저 본다(깨진 값이면 파일을 하나도 만들지 않는다)
+    try {
+      nodeTls.createSecureContext(tlsServerOptions);
+    } catch (error) {
+      const invalid = new TypeError('tls 옵션의 인증서와 키가 올바른 PEM이 아니거나 서로 짝이 맞지 않습니다.');
+      invalid.code = 'invalid_tls_material';
+      invalid.cause = error;
+      throw invalid;
+    }
+  }
+  const trustProxy = options.trustProxy === true;
+  const trustedProxies = Array.isArray(options.trustedProxies) ? options.trustedProxies.filter((x) => typeof x === 'string' && x !== '') : [...DEFAULT_TRUSTED_PROXIES];
+  // 실제 TLS 1.3 서버로 열었거나, 앞단 신뢰 프록시가 TLS를 끝낸다고 운영자가 확인한 경우만 TLS 실행 확인으로 인정한다.
+  // 신뢰 프록시 목록이 비어 있으면 어떤 연결도 프록시로 믿을 수 없으니 프록시 TLS 확인을 인정하지 않는다.
+  const hasTrustedProxies = trustedProxies.length > 0;
+  const tlsTransportVerified = hasTlsServer || (trustProxy && hasTrustedProxies && options.securityLock?.launchConfig?.trustedProxyTlsVerified === true);
   const store = openWaitlistStore(options.dataFile, { now });
   let ticketStore;
   try {
@@ -436,6 +603,29 @@ export function createBookingServer(options = {}) {
     store.close();
     throw error;
   }
+  // 출시 전 보안 잠금 6모듈 배선. live 기동 조건이 하나라도 빠지면 여기서 거부되고, 이미 연 저장소를 닫은 뒤 오류를 그대로 던진다.
+  let securityLock;
+  try {
+    securityLock = createSecurityLockBridge({
+      options, ticketStore, env: options.env ?? process.env, now, tlsTransportVerified,
+      operatorAuthReady: typeof operatorToken === 'string' && OPERATOR_TOKEN_RE.test(operatorToken),
+    });
+  } catch (error) {
+    store.close();
+    ticketStore.close();
+    throw error;
+  }
+  // 실서비스를 평문 HTTP 서버로 연 경우(앞단 신뢰 프록시가 TLS를 끝내는 구성)는 요청마다 신뢰 프록시를 거친 HTTPS인지 확인한다
+  const proxyHttpsRequired = (securityLock.paymentMode === 'live' || securityLock.emailMode === 'live') && !hasTlsServer;
+  const assertProxiedHttps = (req) => {
+    if (!proxyHttpsRequired) return;
+    const remote = req.socket?.remoteAddress ?? '';
+    const header = req.headers['x-forwarded-proto'];
+    const proto = String(Array.isArray(header) ? header[0] : (header ?? '')).split(',')[0].trim().toLowerCase();
+    if (!trustProxy || !hasTrustedProxies || !trustedProxies.includes(remote) || proto !== 'https') {
+      throw new HttpError(403, 'https_required', '신뢰 프록시를 통한 HTTPS 접속만 허용됩니다.');
+    }
+  };
 
   const routes = {
     'POST /api/quote/team-talk': {
@@ -483,7 +673,14 @@ export function createBookingServer(options = {}) {
     // ───── 선행 관문(실결제 · 외부 발송은 출시 전 보안 잠금으로 막혀 있다)
     'GET /api/prelaunch/status': {
       // 운영자 키 자체는 절대 내보내지 않고, 티켓 API에 인증이 필요하다는 사실만 알린다.
-      run: () => ({ ...getPrelaunchGateStatus(), operatorAuthRequired: true }),
+      run: () => {
+        const base = getPrelaunchGateStatus();
+        // 기본 잠금에서는 기존 응답 그대로, mock과 live에서는 실제 연동 모드를 반영한다
+        const modes = securityLock.paymentMode === base.paymentMode && securityLock.emailMode === 'prelaunch_stub' ? {} : {
+          paymentMode: securityLock.paymentMode, emailMode: securityLock.emailMode, salesOpen: securityLock.paymentMode === 'live',
+        };
+        return { ...base, ...modes, operatorAuthRequired: true, securityLockWired: true, securityLockModules: 6 };
+      },
     },
     'POST /api/prelaunch/refund': {
       keys: null, // 허용 키는 calculateRefund가 가린다.
@@ -503,12 +700,20 @@ export function createBookingServer(options = {}) {
     'POST /api/tickets/issue': {
       operator: true,
       keys: null,
-      run: (body) => ticketStore.issueTicket(body),
+      run: (body) => {
+        // 결제 자동 발권이 쓰는 멱등성 키 접두어를 수동 발권이 미리 차지하지 못하게 막는다
+        if (typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim().toLowerCase().startsWith(RESERVED_IDEMPOTENCY_PREFIX)) {
+          throw new HttpError(400, 'reserved_idempotency_key', '결제 자동 발권 전용 멱등성 키 접두어는 수동 발권에 쓸 수 없습니다.');
+        }
+        return ticketStore.issueTicket(body);
+      },
     },
     'POST /api/tickets/checkin': {
       operator: true,
       keys: null,
-      run: (body) => ticketStore.checkInTicket(body),
+      // 결제 주문에 묶인 티켓은 주문 잠금 안에서 입장과 입장 시각을 함께 기록한다(입장 뒤 고객 자가 취소 차단)
+      // 결제 발권 티켓은 결제 런타임이 꺼진 상태로 재기동했어도 주문 잠금 없이 입장시키지 않는다(브리지가 409로 거부)
+      run: (body) => securityLock.checkInTicketWithOrderGuard(body),
     },
     'POST /api/tickets/refund': {
       operator: true,
@@ -519,16 +724,124 @@ export function createBookingServer(options = {}) {
       operator: true,
       run: async (_body, url) => {
         const eventId = url.searchParams.get('eventId');
-        if (eventId === null) return { paymentMode: PAYMENT_MODE, ...(await ticketStore.listEvents()) };
-        return { paymentMode: PAYMENT_MODE, summary: await ticketStore.summarizeEvent(eventId) };
+        const paymentMode = securityLock.paymentMode ?? PAYMENT_MODE;
+        if (eventId === null) return { paymentMode, ...(await ticketStore.listEvents()) };
+        return { paymentMode, summary: await ticketStore.summarizeEvent(eventId) };
       },
     },
+    // ───── 출시 전 보안 잠금 점검(운영자 전용). 비밀키, 원문 이메일, 확인 토큰은 어떤 응답에도 싣지 않는다.
+    'GET /api/operator/security-lock/status': {
+      operator: true,
+      run: () => securityLock.getStatus(),
+    },
+    'POST /api/operator/security-lock/rehearsal': {
+      operator: true,
+      keys: [],
+      run: () => securityLock.runIsolatedRehearsal(),
+    },
+    'POST /api/operator/security-lock/events': {
+      operator: true,
+      keys: ['eventId', 'product', 'eventStartAtMs', 'eventEndAtMs'],
+      run: (body) => securityLock.registerEvent(body),
+    },
+    'POST /api/operator/security-lock/outbox/process': {
+      operator: true,
+      keys: ['orderId'],
+      run: (body) => securityLock.processOutboxes(body),
+    },
+    // ───── 이메일 본인 확인과 주문 결제. 기본 prelaunch_stub에서는 모두 403 t2_locked.
+    'POST /api/security-lock/waitlist/request': {
+      keys: null, // 허용 키는 브리지가 가린다.
+      run: (body, _url, ctx) => securityLock.requestOptIn(body, { clientIp: ctx.clientIp }),
+    },
+    'GET /api/security-lock/waitlist/verify': {
+      // 메일 스캐너가 링크를 미리 열어도 토큰을 소비하지 않는 확인 화면 단계. 응답은 no-store, no-referrer.
+      run: (_body, url) => securityLock.inspectOptIn(url.searchParams.get('token')),
+    },
+    'POST /api/security-lock/waitlist/verify': {
+      keys: ['token', 'csrfToken'],
+      run: (body, _url, ctx) => securityLock.confirmOptIn(body, { clientIp: ctx.clientIp }),
+    },
+    'POST /api/security-lock/orders': {
+      keys: null,
+      run: (body) => securityLock.createOrder(body),
+    },
+    'POST /api/security-lock/orders/confirm': {
+      keys: null,
+      // 서명 확인에 파싱 전 원문이 필요하다
+      rawBody: true,
+      run: (body, _url, ctx) => securityLock.confirmOrder(body, {
+        rawBody: ctx.rawBody, signature: headerText(ctx.req.headers['x-webhook-signature']), timestamp: headerText(ctx.req.headers['x-webhook-timestamp']),
+      }),
+    },
+    'POST /api/security-lock/orders/cancel': {
+      keys: null,
+      // X-Operator-Token이 오면 엄격히 확인하고(틀리면 401), 없을 때만 고객 자가 취소 경로로 간다.
+      optionalOperator: true,
+      run: (body, _url, ctx) => securityLock.cancelOrder(body, { isOperator: ctx.isOperator, clientIp: ctx.clientIp }),
+    },
     'GET /api/health': {
-      run: () => ({ mode: '사전 검증판 · 온라인 결제 및 외부 발송 미연동' }),
+      run: () => {
+        if (securityLock.paymentMode === 'live' || securityLock.emailMode === 'live') return { mode: '실서비스 · 출시 전 보안 잠금 검증 완료' };
+        if (securityLock.paymentMode === 'mock' || securityLock.emailMode === 'mock') return { mode: '로컬 모의 검증 · 외부 결제 및 발송 미연동' };
+        return { mode: '사전 검증판 · 온라인 결제 및 외부 발송 미연동' };
+      },
     },
   };
 
-  const server = http.createServer(async (req, res) => {
+  /** 확인 메일 링크 GET: JSON을 먼저 원하는 클라이언트에는 JSON, 브라우저에는 확인 버튼 화면(토큰은 소비하지 않는다) */
+  async function handleVerifyEmailPage(req, res, url, method) {
+    const token = url.searchParams.get('token');
+    if (prefersJson(req)) {
+      sendApiResult(res, await securityLock.inspectOptIn(token));
+      return;
+    }
+    let view;
+    try {
+      view = await securityLock.inspectOptIn(token);
+    } catch (error) {
+      sendVerifyHtml(res, method, errorPage(error));
+      return;
+    }
+    sendVerifyHtml(res, method, { status: 200, html: confirmPageHtml(view, token), formActionSelf: true });
+  }
+
+  /** 확인 버튼 POST(폼 또는 JSON). 폼 요청에는 완료 화면, JSON 요청에는 JSON으로 답한다. */
+  async function handleVerifyEmailConfirm(req, res, clientIp) {
+    const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+    const isForm = type === 'application/x-www-form-urlencoded';
+    if (!isForm && type !== 'application/json') throw new HttpError(415, 'unsupported_media_type', '폼 또는 JSON 요청만 받습니다.');
+    let body;
+    if (isForm) {
+      const params = new URLSearchParams(decodeUtf8Strict(await readBodyBuffer(req)));
+      body = {};
+      for (const [key, value] of params) {
+        // 같은 항목이 두 번 오면 어느 값을 쓸지 애매하므로 거부한다
+        if (Object.hasOwn(body, key)) throw new HttpError(400, 'duplicate_field', '같은 항목이 두 번 포함되어 있습니다.');
+        body[key] = value;
+      }
+    } else {
+      body = await readJsonBody(req);
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'invalid_body', '요청 본문은 JSON 객체여야 합니다.');
+    }
+    for (const key of Object.keys(body)) {
+      if (key !== 'token' && key !== 'csrfToken') throw new HttpError(400, 'unknown_field', '받지 않는 항목이 포함되어 있습니다.');
+    }
+    if (!isForm) {
+      sendApiResult(res, await securityLock.confirmOptIn(body, { clientIp }));
+      return;
+    }
+    let result;
+    try {
+      result = await securityLock.confirmOptIn(body, { clientIp });
+    } catch (error) {
+      sendVerifyHtml(res, 'POST', errorPage(error));
+      return;
+    }
+    sendVerifyHtml(res, 'POST', { status: 200, html: donePageHtml(result) });
+  }
+
+  const requestHandler = async (req, res) => {
     try {
       const method = req.method ?? 'GET';
       const rawUrl = req.url ?? '/';
@@ -546,6 +859,8 @@ export function createBookingServer(options = {}) {
       if (hasTraversal(rawPath)) throw notFound();
       const pathname = url.pathname;
 
+      if (pathname.startsWith('/api/') || pathname === VERIFY_EMAIL_PAGE_PATH) assertProxiedHttps(req);
+
       if (pathname.startsWith('/api/')) {
         const route = routes[`${method} ${pathname}`];
         if (!route) {
@@ -553,21 +868,46 @@ export function createBookingServer(options = {}) {
           throw new HttpError(exists ? 405 : 404, exists ? 'method_not_allowed' : 'not_found', exists ? '허용하지 않는 방식입니다.' : '없는 주소입니다.');
         }
         if (route.operator) checkOperatorToken(req, operatorDigest);
+        const ctx = { clientIp: resolveClientIp(req, { trustProxy, trustedProxies }), isOperator: Boolean(route.operator), req, rawBody: null };
+        if (route.optionalOperator && req.headers[OPERATOR_TOKEN_HEADER] !== undefined) {
+          checkOperatorToken(req, operatorDigest);
+          ctx.isOperator = true;
+        }
         let body = {};
         if (method === 'POST' || method === 'DELETE') {
-          body = await readJsonBody(req);
+          if (route.rawBody) {
+            const read = await readJsonBodyWithRaw(req);
+            body = read.body;
+            ctx.rawBody = read.rawBody;
+          } else {
+            body = await readJsonBody(req);
+          }
           if (body === null || typeof body !== 'object' || Array.isArray(body)) {
             throw new HttpError(400, 'invalid_body', '요청 본문은 JSON 객체여야 합니다.');
           }
           if (route.keys) {
             for (const key of Object.keys(body)) {
-              if (!route.keys.includes(key)) throw new HttpError(400, 'unknown_field', `받지 않는 항목입니다: ${key}`);
+              // 키 이름을 응답에 되비치지 않는다(원문 이메일이나 토큰이 키 이름으로 와도 새지 않게)
+              if (!route.keys.includes(key)) throw new HttpError(400, 'unknown_field', '받지 않는 항목이 포함되어 있습니다.');
             }
           }
         }
-        const result = await route.run(body, url);
-        sendJson(res, 200, { ok: true, ...result });
+        const result = await route.run(body, url, ctx);
+        sendApiResult(res, result);
         return;
+      }
+
+      // 확인 메일 링크 화면. GET은 토큰을 소비하지 않는 확인 단계, 확정은 화면의 버튼(POST)으로만 한다.
+      if (pathname === VERIFY_EMAIL_PAGE_PATH) {
+        if (method === 'GET' || method === 'HEAD') {
+          await handleVerifyEmailPage(req, res, url, method);
+          return;
+        }
+        if (method === 'POST') {
+          await handleVerifyEmailConfirm(req, res, resolveClientIp(req, { trustProxy, trustedProxies }));
+          return;
+        }
+        throw new HttpError(405, 'method_not_allowed', '허용하지 않는 방식입니다.');
       }
 
       if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed', 'GET만 받습니다.');
@@ -601,7 +941,19 @@ export function createBookingServer(options = {}) {
       else if (error?.closeConnection) res.end(() => closeSocketAfterFlush(req));
       else res.end();
     }
-  });
+  };
+  // tls 옵션이 있으면 실제 TLS 1.3 전용 HTTPS 서버로 연다
+  let server;
+  try {
+    server = tlsServerOptions ? https.createServer(tlsServerOptions, requestHandler) : http.createServer(requestHandler);
+  } catch (error) {
+    // 서버를 만들지 못하면 이미 연 금고(파일 잠금과 파기 예약 포함)와 저장소를 모두 닫고 오류를 그대로 던진다
+    try { securityLock.close(); } finally {
+      store.close();
+      ticketStore.close();
+    }
+    throw error;
+  }
 
   // 요청이 없어도 10일 지난 행이 남지 않도록 주기적으로 지운다. 프로세스 종료를 붙잡지 않는다.
   const logPurgeError = (when) => (error) => {
@@ -613,16 +965,52 @@ export function createBookingServer(options = {}) {
   }, options.purgeMs || 60 * 60 * 1000);
   purgeInterval.unref?.();
 
+  // 결제가 켜진(mock 또는 live) 동안 발권과 환불 아웃박스를 주기적으로 다시 돌린다. 겹쳐 돌지 않게 한 번에 하나만.
+  let outboxInterval = null;
+  // 지금 돌고 있는 주기 재처리(닫을 때 이것이 끝난 뒤에 저장소를 닫는다)
+  let inFlightOutbox = null;
+  let closing = false;
+  if (securityLock.runtime && securityLock.paymentEnabled) {
+    outboxInterval = setInterval(() => {
+      if (inFlightOutbox || closing) return;
+      inFlightOutbox = securityLock.processOutboxes()
+        .catch((error) => console.error(`[exp-booking] 주기 아웃박스 재처리 실패: ${error?.code ?? 'error'}`))
+        .finally(() => { inFlightOutbox = null; });
+    }, options.outboxIntervalMs || DEFAULT_OUTBOX_INTERVAL_MS);
+    outboxInterval.unref?.();
+  }
+
   server.store = store;
   server.ticketStore = ticketStore;
   server.operatorToken = operatorToken;
+  // 시험과 서버 내부용(mock 모드의 발송함, 모의 PG 확인). HTTP로는 내보내지 않는다.
+  server.securityLock = securityLock;
   const originalClose = server.close.bind(server);
   server.close = (callback) => {
+    closing = true;
     clearInterval(purgeInterval);
+    if (outboxInterval) clearInterval(outboxInterval);
+    let storesClosed = false;
+    const closeStoresNow = () => {
+      if (storesClosed) return;
+      storesClosed = true;
+      try {
+        securityLock.close();
+      } finally {
+        store.close();
+        ticketStore.close();
+      }
+    };
+    // 주기 재처리가 돌고 있으면 그것이 끝난 뒤에 닫는다(닫힌 DB에 쓰다가 실패하는 일을 막는다)
+    const closeStores = (done) => {
+      const pending = inFlightOutbox;
+      if (!pending) { closeStoresNow(); done?.(); return; }
+      Promise.resolve(pending).finally(() => { closeStoresNow(); done?.(); });
+    };
+    // 리스닝하지 않은 서버는 콜백이 다음 틱으로 미뤄지므로, 저장소를 지금 바로 닫아 파일 핸들을 놓는다(Windows rmSync EPERM 방지).
+    if (!server.listening && !inFlightOutbox) closeStoresNow();
     const result = originalClose((error) => {
-      store.close();
-      ticketStore.close();
-      callback?.(error);
+      closeStores(() => callback?.(error));
     });
     server.closeAllConnections?.();
     return result;

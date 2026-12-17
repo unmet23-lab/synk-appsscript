@@ -981,7 +981,7 @@ test('5-3 기본 묶음(createSecurityLock): 결제 · 이메일 모두 prelaunc
 
 test('6-1 F5: security-lock 폴더 전 파일에 대문자 내부 조어 문자열 0건(소문자 오류 코드 t2_locked 밖에는 대소문자 무관도 0건)', () => {
   const files = readdirSync(LOCK_DIR);
-  assert.deepEqual(files.sort(), ['email-double-optin.mjs', 'envelope-crypto.mjs', 'fail-closed-gate.mjs', 'index.mjs', 'payment-outbox.mjs', 'pii-vault.mjs']);
+  assert.deepEqual(files.sort(), ['email-double-optin.mjs', 'envelope-crypto.mjs', 'fail-closed-gate.mjs', 'index.mjs', 'payment-outbox.mjs', 'pii-vault.mjs', 'server-bridge.mjs']);
   for (const f of files) {
     const text = readFileSync(path.join(LOCK_DIR, f), 'utf8');
     assert.equal(/T2/.test(text), false, `${f}: T2 0건`);

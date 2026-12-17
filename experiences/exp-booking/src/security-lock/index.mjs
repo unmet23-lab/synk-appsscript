@@ -8,6 +8,7 @@ export * from './email-double-optin.mjs';
 export { PAYMENT_MODE, ORDER_ID_RE, CONTRACT_RETENTION_YEARS, PRODUCT_TEAM_RANGES, TICKETED_PRODUCTS, HOST_REASONS, PrelaunchStubPaymentAdapter, MockPaymentAdapter,
   signWebhookPayload, calculateRefundWithStatutoryBoundary, verifyWebhookSignature, createPaymentOrchestrator } from './payment-outbox.mjs';
 export * from './fail-closed-gate.mjs';
+export { createSecurityLockBridge, SIX_CHECK_LABELS, REHEARSAL_STEP_LABELS, BRIDGE_MODES, SECURITY_LOCK_MODULE_COUNT, REHEARSAL_RATE_LIMIT_PER_MINUTE, DEFAULT_VAULT_DATA_FILE } from './server-bridge.mjs';
 
 import { createEnvelopeCrypto, createOperatorSessionAuthority, SecurityLockError } from './envelope-crypto.mjs';
 import { openPiiVault } from './pii-vault.mjs';
@@ -35,7 +36,7 @@ function pickAdapter(mode, { stub, mock, live, kind, side }) {
  */
 export function createSecurityLock({
   dataFile = null, keys, ticketStore = null, paymentMode = PRELAUNCH_MODE, emailMode = PRELAUNCH_MODE,
-  livePaymentAdapter = null, liveEmailAdapter = null, launchConfig = {}, now = () => Date.now(), vaultOptions = {},
+  livePaymentAdapter = null, liveEmailAdapter = null, launchConfig = {}, now = () => Date.now(), vaultOptions = {}, verifyBaseUrl = '/experience/verify-email',
 } = {}) {
   // 한쪽이라도 live면 다른 쪽에 모의 어댑터를 섞지 않는다(GA3 · CA3)
   const anyLive = paymentMode === LIVE_MODE || emailMode === LIVE_MODE;
@@ -66,7 +67,7 @@ export function createSecurityLock({
         throw new SecurityLockError(500, 'purge_scheduler_inactive', '파기 예약을 켜지 못해 실서비스 모드를 열지 않습니다.');
       }
     }
-    const optin = createDoubleOptInService({ vault, crypto, emailAdapter, now, mode: emailMode, launchGateProof });
+    const optin = createDoubleOptInService({ vault, crypto, emailAdapter, now, mode: emailMode, launchGateProof, verifyBaseUrl });
     const payments = createPaymentOrchestrator({ vault, crypto, ticketStore, pgAdapter, now, mode: paymentMode, launchGateProof, operatorAuth });
     return { crypto, vault, optin, payments, pgAdapter, emailAdapter, operatorAuth, paymentMode, emailMode, close: () => vault.close() };
   } catch (error) {

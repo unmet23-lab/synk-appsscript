@@ -56,7 +56,7 @@ function rejectUnknownKeys(input, allowed) {
     throw new QuoteError(400, 'invalid_body', '요청 본문은 JSON 객체여야 합니다.');
   }
   for (const key of Object.keys(input)) {
-    if (!allowed.includes(key)) throw new QuoteError(400, 'unknown_field', `받지 않는 항목입니다: ${key}`);
+    if (!allowed.includes(key)) throw new QuoteError(400, 'unknown_field', '받지 않는 항목이 포함되어 있습니다.');
   }
 }
 
@@ -286,7 +286,7 @@ export function validateWaitlistInput(input) {
     if (WAITLIST_FORBIDDEN_KEYS.includes(key)) {
       throw new QuoteError(400, 'forbidden_field', `이름, 연락처, 생년월일, 주소(${key})는 받지 않습니다.`);
     }
-    if (!WAITLIST_KEYS.includes(key)) throw new QuoteError(400, 'unknown_field', `받지 않는 항목입니다: ${key}`);
+    if (!WAITLIST_KEYS.includes(key)) throw new QuoteError(400, 'unknown_field', '받지 않는 항목이 포함되어 있습니다.');
   }
   if (input.ageOver14 !== 'yes' && input.ageOver14 !== 'no') {
     throw new QuoteError(400, 'invalid_ageOver14', '만 14세 이상 여부를 골라 주세요.');

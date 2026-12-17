@@ -872,6 +872,110 @@ async function refreshGates() {
   }
 }
 
+// ───────────── 출시 전 보안 잠금 상태와 모의 점검(운영자) ─────────────
+// 서버 문자열은 모두 textContent로만 넣는다.
+const SEC_MODE_NAMES = { prelaunch_stub: '사전 검증 차단', mock: '로컬 모의', live: '실서비스' };
+const SEC_TEXT = {
+  empty: '운영자 인증 키를 입력하면 여섯 가지 보안 잠금 조건과 모의 점검 결과를 확인할 수 있습니다.',
+  running: '격리된 메모리 환경에서 여섯 단계 보안 점검을 실행하는 중입니다',
+  passed: '여섯 단계 보안 점검을 모두 통과했습니다 (외부 통신 0건, 실제 저장소 영향 없음)',
+  failed: '일부 보안 점검 항목에서 오류가 발생했습니다. 아래 세부 내용을 확인해 주세요.',
+};
+const SEC_CHECK_BADGE = { ok: ['충족', ''], no: ['잠금 대기', 'wait'] };
+const SEC_STEP_BADGE = { ok: ['통과', ''], no: ['실패', 'stop'] };
+
+function renderSecItems(list, items, badges) {
+  list.replaceChildren(...items.map((item) => {
+    const li = document.createElement('li');
+    const label = document.createElement('b');
+    label.textContent = String(item.label ?? '');
+    const st = document.createElement('span');
+    const [text, tone] = item.ok === true ? badges.ok : badges.no;
+    st.className = 'st';
+    st.textContent = text;
+    st.dataset.tone = tone;
+    const detail = document.createElement('span');
+    detail.className = 'detail';
+    detail.textContent = String(item.detail ?? '');
+    li.append(label, st, detail);
+    return li;
+  }));
+}
+
+function renderSecurityEmpty(text) {
+  const li = document.createElement('li');
+  li.className = 'gate-empty';
+  li.id = 'sec-status-empty';
+  li.textContent = text;
+  $('sec-checks').replaceChildren(li);
+  $('sec-summary').textContent = '';
+}
+
+function renderSecurityStatus(status) {
+  const checks = Array.isArray(status.sixChecks) ? status.sixChecks : [];
+  renderSecItems($('sec-checks'), checks, SEC_CHECK_BADGE);
+  const mode = (m) => SEC_MODE_NAMES[m] ?? String(m ?? '');
+  $('sec-summary').textContent = `결제 모드 ${mode(status.paymentMode)} / 이메일 모드 ${mode(status.emailMode)} / 충족 ${Number(status.passedCount) || 0}건 (전체 ${Number(status.totalChecks) || checks.length}건)`;
+}
+
+let secStatusSeq = 0;
+async function refreshSecurityLockStatus() {
+  secStatusSeq += 1;
+  const seq = secStatusSeq;
+  if (!operatorToken) { renderSecurityEmpty(SEC_TEXT.empty); return; }
+  try {
+    const res = await operatorApi('GET', '/api/operator/security-lock/status');
+    if (seq !== secStatusSeq) return; // 기다리는 동안 키가 바뀌었으면 옛 응답을 버린다
+    if (res.json?.ok) renderSecurityStatus(res.json);
+    else renderSecurityEmpty(res.status === 401 ? SEC_TEXT.empty : operatorErrorText(res, '보안 잠금 상태를 불러오지 못했습니다.'));
+  } catch {
+    if (seq === secStatusSeq) renderSecurityEmpty('로컬 서버에 연결하지 못해 보안 잠금 상태를 불러오지 못했습니다.');
+  }
+}
+
+let secRehearsalBusy = false;
+async function runSecurityRehearsal() {
+  if (secRehearsalBusy) return;
+  if (!operatorToken) {
+    renderSecurityEmpty(SEC_TEXT.empty);
+    formMsg('sec-msg', SEC_TEXT.empty, 'error');
+    $('op-token').focus();
+    return;
+  }
+  const btn = $('sec-rehearsal');
+  secRehearsalBusy = true;
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  formMsg('sec-msg', SEC_TEXT.running);
+  try {
+    const res = await operatorApi('POST', '/api/operator/security-lock/rehearsal', {});
+    const r = res.json;
+    if (r?.ok && Array.isArray(r.steps)) {
+      const list = $('sec-rehearsal-steps');
+      renderSecItems(list, r.steps, SEC_STEP_BADGE);
+      list.hidden = false;
+      const meta = $('sec-rehearsal-meta');
+      meta.textContent = `소요 시간 ${Number(r.durationMs) || 0}ms, 통과 ${Number(r.passedSteps) || 0}단계 (전체 ${Number(r.totalSteps) || r.steps.length}단계)`;
+      meta.hidden = false;
+      const text = r.allPassed === true ? SEC_TEXT.passed : SEC_TEXT.failed;
+      formMsg('sec-msg', text, r.allPassed === true ? '' : 'error');
+      toast(text);
+    } else {
+      formMsg('sec-msg', res.status === 401 ? operatorErrorText(res, SEC_TEXT.empty) : operatorErrorText(res, SEC_TEXT.failed), 'error');
+      if (res.status === 401) { renderSecurityEmpty(SEC_TEXT.empty); $('op-token').focus(); }
+    }
+  } catch {
+    formMsg('sec-msg', '로컬 서버에 연결하지 못해 모의 보안 점검을 실행하지 못했습니다.', 'error');
+  } finally {
+    secRehearsalBusy = false;
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+  }
+}
+
+$('sec-refresh').addEventListener('click', () => refreshSecurityLockStatus());
+$('sec-rehearsal').addEventListener('click', () => runSecurityRehearsal());
+
 const EVENT_ID_RE = /^[a-z0-9][a-z0-9_-]{1,31}$/;
 const EVENT_ID_RULE = '영문 소문자 또는 숫자로 시작해 영문 소문자·숫자·-·_ 2~32자로 입력하세요.';
 const eventId = () => $('tk-event').value.trim();
@@ -1050,7 +1154,10 @@ $('op-token').addEventListener('input', () => {
   renderOperatorAuth();
   clearTimeout(ticketTimer);
   ticketTimer = setTimeout(refreshTicketSummary, 300);
+  clearTimeout(secStatusTimer);
+  secStatusTimer = setTimeout(refreshSecurityLockStatus, 300);
 });
+let secStatusTimer = 0;
 renderOperatorAuth();
 
 // 금액 · 시간 입력은 치는 대로 판정을 다시 그리고, 칸을 벗어나면 금액에 쉼표를 붙인다.
@@ -1131,7 +1238,7 @@ function setView(view) {
   setSummary(false);
   update({ view }, { undoable: false });
   if (view === 'waitlist') refreshWaitSummary();
-  if (view === 'prelaunch') { refreshGates(); refreshTicketSummary(); }
+  if (view === 'prelaunch') { refreshGates(); refreshTicketSummary(); refreshSecurityLockStatus(); }
 }
 
 const COMMANDS = [
@@ -1145,6 +1252,7 @@ const COMMANDS = [
   { id: 'rest-double', title: '기억의 소풍 당일 2회 연속(24명)', hint: '기관 가견적', run: () => { setView('rest'); update({ restMode: 'double' }); } },
   { id: 'rest-cost-10', title: '기억의 소풍 원가 +10% 민감도', hint: '운영자', run: () => { setView('rest'); update({ restCostInc: 10 }); $('r-ops').open = true; if (isNarrow()) setSummary(true); } },
   { id: 'payment-switch', title: '실결제 차단 확인', hint: '운영자', run: () => { setView('prelaunch'); tryPaymentSwitch(); } },
+  { id: 'security-rehearsal', title: '모의 보안 점검 실행', hint: '운영자', run: () => { setView('prelaunch'); runSecurityRehearsal(); } },
   { id: 'copy-draft', title: '문의 초안 복사', hint: 'C', run: copyDraft },
   { id: 'print', title: '인쇄 미리보기', hint: 'P', run: printNow },
   { id: 'toggle-basis', title: '원가 기준 보수 · 실측 전환', hint: '운영자', run: toggleBasis },
@@ -1416,5 +1524,5 @@ document.addEventListener('keydown', (e) => {
 
 render();
 refreshWaitSummary();
-if (state.view === 'prelaunch') { refreshGates(); refreshTicketSummary(); }
+if (state.view === 'prelaunch') { refreshGates(); refreshTicketSummary(); refreshSecurityLockStatus(); }
 setInterval(serverCheck, 30_000);

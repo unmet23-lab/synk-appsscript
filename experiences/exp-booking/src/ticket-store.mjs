@@ -88,7 +88,7 @@ function guardBody(input, allowed) {
   const pii = keys.find((k) => PII_LOWER.has(k.toLowerCase()));
   if (pii) throw new QuoteError(400, 'pii_forbidden', `개인정보 항목은 받지 않습니다: ${pii}`);
   for (const key of keys) {
-    if (!allowed.includes(key)) throw new QuoteError(400, 'unknown_field', `받지 않는 항목입니다: ${key}`);
+    if (!allowed.includes(key)) throw new QuoteError(400, 'unknown_field', '받지 않는 항목이 포함되어 있습니다.');
   }
 }
 

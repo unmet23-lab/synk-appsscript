@@ -194,6 +194,13 @@ input[type="range"]{width:100%;accent-color:var(--ink);height:28px}
 .gates .st[data-tone="wait"]{color:var(--soft)}
 .gates .detail{grid-column:1 / -1;font-size:var(--fs-xs);color:var(--soft)}
 .gates .gate-empty{display:block;color:var(--soft)}
+/* 5. 출시 전 보안 잠금 상태와 모의 점검: .gates 헤어라인 목록을 그대로 쓰고, 긴 설명은 접어 가로 스크롤을 만들지 않는다 */
+.sec-summary{margin-top:var(--gap-3);font-size:var(--fs-s);font-weight:var(--w-bold);color:var(--ink);overflow-wrap:anywhere}
+.sec-summary:empty{display:none}
+#sec-checks li,#sec-rehearsal-steps li{min-width:0}
+#sec-checks b,#sec-checks .detail,#sec-rehearsal-steps b,#sec-rehearsal-steps .detail{min-width:0;overflow-wrap:anywhere}
+#sec-rehearsal-steps{margin-top:var(--gap-4)}
+#sec-rehearsal[disabled]{opacity:.5;cursor:progress}
 .result{margin-top:var(--gap-4);padding:var(--gap-3);border:1px solid var(--line-strong);font-size:var(--fs-s);line-height:1.55}
 .result:empty{display:none}
 .result[data-tone="stop"]{border-color:var(--stop)}
