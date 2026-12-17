@@ -2,7 +2,7 @@
 @font-face{font-family:'SUIT Variable';src:url('./assets/suit-idiom.woff2?v=2') format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'Inter Tight';src:url('./assets/InterTight-700.woff2?v=1') format('woff2');font-weight:700;font-display:swap}
 :root{
-  --paper:#ffffff;--ink:#0b0b0b;--muted:#666666;--faint:#767676;--line:rgba(0,0,0,.10);--line-strong:rgba(0,0,0,.20);
+  --paper:#ffffff;--ink:#0a0a0a;--muted:#666666;--faint:#767676;--line:rgba(10,10,10,.14);--line-strong:rgba(10,10,10,.24);
   --brand:#0b0b0b;--brand-ink:#0b0b0b;--accent:#fed027;
   --ok:#1b5e36;--ok-bg:#f2f7f4;--ok-line:rgba(27,94,54,.28);
   --well:#f5f5f5;--groove:#f2f2f2;
@@ -32,18 +32,18 @@ main{max-width:540px;margin:0 auto;padding:20px 20px calc(44px + env(safe-area-i
 
 /* 문제 영역 */
 .q{padding-top:26px}
-.again-note{margin:0 0 14px;padding:8px 12px;border-left:2px solid var(--ink);background:var(--well);font-size:14px;line-height:1.45;font-weight:700;color:var(--ink)}
+.again-note{margin:0 0 14px;padding:2px 0 2px 12px;border-left:2px solid var(--ink);font-size:14px;line-height:1.45;font-weight:700;color:var(--ink)}
 .again-note .en{color:var(--muted)}
 .ask{margin:0;font-size:16px;font-weight:700;color:var(--ink)}
 .idiom{margin:12px 0 0;font-size:clamp(30px,7vw,38px);line-height:1.18;font-weight:800;letter-spacing:-.04em;color:var(--ink)}
 .idiom.long{font-size:clamp(25px,6vw,30px)}
-.literal{margin:16px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--well);font-size:15px;line-height:1.5;color:var(--ink);font-weight:600}
+.literal{margin:16px 0 0;padding:2px 0 2px 14px;border-left:2px solid var(--ink);font-size:15px;line-height:1.5;color:var(--ink);font-weight:600}
 .literal small{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:3px}
 .literal small span{font-weight:700}
 .literal>.en[lang=en]{color:var(--muted)}
-.sentence{margin:14px 0 0;font-size:23px;line-height:1.55;font-weight:700;letter-spacing:-.025em}
+.sentence{margin:14px 0 0;font-size:23px;line-height:1.55;font-weight:400;letter-spacing:-.025em}
 .slot{display:inline-block;vertical-align:-.18em;width:4.2em;height:1.25em;border:1px solid var(--line-strong);border-radius:6px;background:var(--well)}
-.sentence b{font-weight:800;text-decoration:underline;text-underline-offset:4px}
+.sentence b{font-weight:800}
 .then{margin:20px 0 0;font-size:16px;font-weight:700}
 
 /* 보기 선택: 1px 건축적 모노크롬 리스트 */
@@ -70,7 +70,7 @@ main{max-width:540px;margin:0 auto;padding:20px 20px calc(44px + env(safe-area-i
 .pick.right:not(.chosen){background:var(--ok-bg);border-color:var(--ok-line)}
 
 /* 답한 뒤 해설 카드 */
-.after{margin-top:18px;padding:18px;border:1px solid var(--line);border-radius:10px;background:var(--well)}
+.after{margin-top:22px;padding:18px 0 0;border-top:2px solid var(--ink)}
 .after .en{color:var(--muted)}
 .verdict{margin:0;font-size:17px;font-weight:800}
 .verdict.ok{color:var(--ok)}
@@ -134,21 +134,21 @@ main{max-width:540px;margin:0 auto;padding:20px 20px calc(44px + env(safe-area-i
 .done{padding-top:26px}
 .done h1{margin:0;font-size:32px;line-height:1.22;font-weight:800;letter-spacing:-.04em}
 .done .score{margin:8px 0 0;font-size:16.5px;font-weight:600;color:var(--ink)}
-.card{margin-top:20px;padding:18px 16px 16px;border:1px solid var(--line);border-radius:10px;background:var(--well)}
-.card-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 2px 12px}
+.card{margin-top:24px;padding:16px 0 0;border-top:2px solid var(--ink)}
+.card-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 0 12px}
 .card-head h2{margin:0;font-size:16px;font-weight:800}
 .card-head p{margin:0;font-size:13.5px;font-weight:700;color:var(--ink);text-align:right}
 .card-head p .en{display:inline;margin-left:4px;font-size:12px;color:var(--muted)}
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:0;padding:0;list-style:none}
 .week li{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--muted)}
-.week .tile{display:flex;align-items:center;justify-content:center;width:100%;max-width:44px;aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:#ffffff;color:#595959;font-size:15px;font-weight:700;font-family:'Inter Tight',var(--sans)}
+.week .tile{display:flex;align-items:center;justify-content:center;width:100%;max-width:44px;aspect-ratio:1;border:1px solid var(--line);border-radius:0;background:#ffffff;color:#595959;font-size:15px;font-weight:700;font-family:'Inter Tight',var(--sans)}
 .week .stamp .tile{background:var(--accent);border-color:var(--accent);color:#0b0b0b;font-weight:800}
 .week .today{color:var(--ink)}
 .week .today b{font-weight:800}
-.learned{margin:0;padding:0;list-style:none;display:grid;gap:6px}
-.learned li{position:relative;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:#ffffff}
+.learned{margin:0;padding:0;list-style:none;display:grid;gap:0;border-bottom:1px solid var(--line)}
+.learned li{position:relative;padding:14px 0;border-top:1px solid var(--line)}
 .learned li:has(.mini){padding-right:92px}
-.learned .mini{position:absolute;top:50%;right:8px;display:inline-flex;align-items:center;gap:5px;min-width:44px;min-height:42px;margin:-21px 0 0;padding:0 12px 0 10px;border:1px solid var(--line);border-radius:6px;background:var(--well);color:var(--ink);font-size:13.5px;font-weight:700}
+.learned .mini{position:absolute;top:50%;right:0;display:inline-flex;align-items:center;gap:5px;min-width:44px;min-height:42px;margin:-21px 0 0;padding:0 12px 0 10px;border:1px solid var(--line-strong);border-radius:8px;background:#ffffff;color:var(--ink);font-size:13.5px;font-weight:700}
 .learned .mini .ico{width:17px;height:17px;color:var(--ink)}
 .learned .mini:hover{border-color:var(--ink)}
 .learned .w{display:block;font-size:17px;font-weight:800;letter-spacing:-.02em}

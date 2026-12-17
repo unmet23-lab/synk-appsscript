@@ -731,7 +731,7 @@ test('화면 코드: 안전한 글 넣기, 바깥 요청 한 곳, 철회 동기�
   assert.match(app, /role: 'radiogroup'/);
   assert.match(app, /'aria-checked': on \? 'true' : 'false', tabindex: on \|\| \(!value && i === 0\) \? '0' : '-1'/);
   assert.match(app, / {2}const ok = await copyText\(memoText\);\n {2}if \(ok\) \{[\s\S]*?\n {2}\} else \{/);
-  assert.deepEqual([...css.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]), ['/assets/v13/fonts/SUIT.woff2', '/assets/v13/fonts/InterTight.woff2']);
+  assert.deepEqual([...css.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]), ['/assets/v13/fonts/SUIT.woff2', '/assets/v13/fonts/InterTight-Variable.woff2']);
   assert.ok(!fs.existsSync(path.join(HERE, 'assets')), '글꼴과 로고를 이 폴더에 복사하지 않는다');
   for (const f of ['app.js', 'core.mjs', 'handoff.mjs', 'audit.mjs', 'share-card.mjs']) for (const m of read(f).matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=1$/, `${f}: ${m[1]}`);
 });

@@ -14,9 +14,9 @@
 }
 :root {
   --paper: #FFFFFF;
-  --ink: #0B0B0C;
-  --panel: #F5F5F7;
-  --hair: #E4E4E8;
+  --ink: #0A0A0A;
+  --panel: #F5F5F5;
+  --hair: rgba(10, 10, 10, .14);
   --coral: #E24A33;
   --solio: #FED027;
   /* 물러설 말(꼬리표, 고지)에만 쓰는 회색. 흰 바탕 대비 7:1 이상 */
@@ -32,7 +32,7 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font: 400 17px/1.6 var(--sans);
+  font: 400 17px/1.6 var(--display);
   word-break: keep-all;
   overflow-wrap: anywhere;
   overflow-x: hidden;
@@ -76,7 +76,7 @@ h1 { font-family: var(--display); font-size: clamp(30px, 5vw, 48px); line-height
 .cell.on { background: var(--ink); color: var(--paper); }
 .cell-label { font-weight: 700; font-size: 17px; line-height: 1.4; }
 .cell-sub { font-size: 14px; line-height: 1.5; color: var(--soft); }
-.cell.on .cell-sub { color: #D9D9DE; }
+.cell.on .cell-sub { color: rgba(255, 255, 255, .72); }
 
 .nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 22px; }
 .primary, .ghost {
@@ -85,13 +85,13 @@ h1 { font-family: var(--display); font-size: clamp(30px, 5vw, 48px); line-height
   transition: background-color .16s ease, color .16s ease, border-color .16s ease;
 }
 .primary { background: var(--ink); color: var(--paper); }
-.primary[aria-disabled="true"] { background: #C9C9CF; color: #1D1D20; cursor: not-allowed; }
+.primary[aria-disabled="true"] { background: #E6E6E6; color: #5C5C5C; cursor: not-allowed; }
 .ghost { border: 1px solid var(--ink); }
 @media (hover: hover) {
   .top-link:hover, .sub-link:hover, .text-btn:hover { opacity: .68; }
   .cell:not(.on):hover { background: var(--panel); }
   .primary:hover { background: var(--solio); color: var(--ink); }
-  .primary[aria-disabled="true"]:hover { background: #C9C9CF; color: #1D1D20; }
+  .primary[aria-disabled="true"]:hover { background: #E6E6E6; color: #5C5C5C; }
   .ghost:hover { background: var(--ink); color: var(--paper); }
 }
 .text-btn { margin-top: 18px; font-size: 15px; font-weight: 600; border-bottom: 1px solid var(--ink); padding-bottom: 1px; }
@@ -122,7 +122,7 @@ h2 { font-family: var(--display); font-size: clamp(20px, 2.8vw, 24px); letter-sp
 .deliv-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .deliv-follow { margin: 18px 0 0; }
 .copy-status { min-height: 1.6em; margin: 0 0 8px; font-size: 14px; font-weight: 600; }
-.sheet { background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r); padding: clamp(20px, 4vw, 40px); }
+.sheet { background: var(--paper); border-top: 2px solid var(--ink); padding: clamp(20px, 3vw, 28px) 0 0; }
 .sheet h3 { font-size: 19px; margin: 0 0 16px; line-height: 1.45; }
 .sheet-facts { margin: 0 0 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 24px; font-size: 15px; }
 .sheet-facts div { display: flex; gap: 10px; }
@@ -138,7 +138,7 @@ h2 { font-family: var(--display); font-size: clamp(20px, 2.8vw, 24px); letter-sp
 .checks { list-style: none; padding-left: 0 !important; }
 .checks li { position: relative; padding-left: 28px; }
 .checks li::before { content: ""; position: absolute; left: 0; top: .3em; width: 15px; height: 15px; border: 1px solid var(--ink); border-radius: 3px; background: var(--paper); }
-.prompt { margin: 0; white-space: pre-wrap; font: 400 14px/1.7 var(--sans); background: var(--paper); border-radius: 6px; padding: 16px; }
+.prompt { margin: 0; white-space: pre-wrap; font: 400 14px/1.7 var(--display); background: var(--panel); padding: 16px 18px; }
 
 .handoff-lead { margin: 0 0 20px; max-width: 46em; }
 .preview { border-top: 1px solid var(--ink); padding-top: 16px; margin-bottom: 20px; }
@@ -150,7 +150,7 @@ h2 { font-family: var(--display); font-size: clamp(20px, 2.8vw, 24px); letter-sp
 .privacy { margin: 12px 0 0; font-size: 14px; color: var(--soft); }
 .consent { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 18px; font-size: 15px; cursor: pointer; max-width: 46em; }
 .consent input { width: 20px; height: 20px; margin: 3px 0 0; flex: none; accent-color: var(--ink); }
-.code-box { background: var(--panel); border-radius: var(--r); padding: 24px; }
+.code-box { border-top: 1px solid var(--ink); padding: 20px 0 0; }
 .code-label { margin: 0 0 6px; font-size: 14px; font-weight: 700; }
 .code { margin: 0 0 6px; font: 500 clamp(26px, 6vw, 40px)/1.2 var(--mono); letter-spacing: .04em; color: var(--ink); }
 .code-exp { margin: 0 0 16px; font: 500 13px/1.4 var(--mono); color: var(--soft); }

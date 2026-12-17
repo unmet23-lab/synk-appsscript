@@ -430,7 +430,7 @@ test('금지 말투: 과잉 해요체 · AI 말투 · 억지 순우리말이 0�
 test('디자인 제약: 순백 · 순흑 · 1px 헤어라인, 외부 CDN · 크림색 · 글로우 · 고정 띠 · 어중간한 모서리 없음', () => {
   const css = fs.readFileSync(path.join(HERE, 'style.css'), 'utf8');
   const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
-  for (const v of ['#FFFFFF', '#0B0B0C', '#F5F5F7', '#E4E4E8', '#E24A33']) assert.ok(css.includes(v), v);
+  for (const v of ['#FFFFFF', '#0A0A0A', '#F5F5F5', 'rgba(10, 10, 10, .14)', '#FED027']) assert.ok(css.includes(v), v);
   assert.ok(css.includes('SUIT, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'));
   assert.ok(css.includes('"DM Mono", ui-monospace, monospace'));
   for (const f of ['index.html', 'style.css', 'app.js', 'core.mjs', 'data.mjs', 'handoff-client.mjs']) {

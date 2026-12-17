@@ -221,7 +221,7 @@ export const 화면규칙 = new Map([
   [영문광고진단, {
     이름: '영문 광고 진단', 행동: 'studio_fit_en_brief_copy', 방문필수: true,
     필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'share-card.mjs', 'style.css'],
-    공용자산: ['/assets/v13/fonts/SUIT.woff2', '/assets/v13/fonts/InterTight.woff2', '/assets/v13/img/favicon.svg',
+    공용자산: ['/assets/v13/fonts/SUIT.woff2', '/assets/v13/fonts/InterTight-Variable.woff2', '/assets/v13/img/favicon.svg',
       '/assets/favicon-synk-20260919-32.png', '/assets/v13/img/synk-master-dark.svg'],
     // 1장 광고 진단서는 브라우저 안에서만 만들어 바깥 요청은 진단 인계 코드 꺼내기 하나뿐이다
     허용API: { HANDOFF_REDEEM_URL: { 모듈: 'handoff.mjs', 주소: 'https://workspace.synk.im/api/public/handoff/redeem' } },
