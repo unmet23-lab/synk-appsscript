@@ -35,7 +35,7 @@ PULSE offers five base packages by runtime and placement. Listed prices are base
 - 5 product ad photos: KRW 99,000 and up for five styled product shots for detail pages, online stores, and social feeds.
 - 15-second vertical ad: KRW 290,000 and up for a 9:16 short-form video for Instagram Reels, YouTube Shorts, TikTok, and vertical feeds.
 - 30-second ad with edits: KRW 590,000 and up for a 30-second story-led main cut with channel-ready alternate edits.
-- 60-second brand film or 3-part series: KRW 1,490,000 and up for product launches, brand storytelling films, or a 3-episode campaign.
+- 60-second brand film or 3-part series: KRW 1,290,000 and up for product launches, brand storytelling films, or a 3-episode campaign.
 - Corporate film: KRW 2,500,000 and up for a master film for corporate events, B2B proposals, and multilingual campaigns.
 
 Before contacting a studio, you can test your project for free with PULSE's 60-Second Ad Quote Check at https://synk.im/en/studio/fit/ without signing in. Select four answers covering what you want to advertise, where the ad will run first, your budget range, and the impression it should leave to get a matched ad package, starting list price, prep checklist, and a one-page ad brief in 60 seconds. Your answers stay in your browser tab only, and your product details leave that page only when you open the request form or email PULSE. When you are ready to review the full guide or start a commission, you can visit https://synk.im/en/studio/ or email hello@synk.im directly.

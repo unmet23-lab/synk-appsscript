@@ -184,4 +184,7 @@ test('Substack 올리기 스크립트: 자료를 박아 두고, 틀을 못 지�
   assert.doesNotThrow(() => new Function(`return async () => {${s.replace(/^\/\/.*\n/, '').replace(/^const task = await[\s\S]*$/m, '')}}`), '문법이 맞다');
   const 초안만 = 질.서브스택스크립트({ 줄: 영줄, 원고: 원 });
   assert.ok(초안만.includes('"올림":false'));
+  // 이미 공개된 글은 그 글 번호를 --초안으로 준 때만 고쳐 다시 낸다(12-17 정본 값이 바뀐 EN1)
+  const 고침 = 질.서브스택스크립트({ 줄: 영줄, 원고: 원, 올림: true, 초안: '229685518' });
+  assert.ok(고침.includes('"초안":229685518') && 고침.includes('Number(있음.id) === 자료.초안'));
 });

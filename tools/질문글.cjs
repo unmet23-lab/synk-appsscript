@@ -323,7 +323,8 @@ async function 본(page) {
     return null;
   };
   const 있음 = await 글찾기();
-  if (있음) return "이미 있음: " + (있음.canonical_url || 자료.곳 + "/p/" + 있음.slug);
+  // 이미 공개된 글은 그 글의 초안 번호를 --초안으로 준 때만 고쳐 다시 낸다(정본 값이 바뀐 글 고치기, 12-17 60초 값 149만 → 129만)
+  if (있음 && !(자료.초안 && Number(있음.id) === 자료.초안)) return "이미 있음: " + (있음.canonical_url || 자료.곳 + "/p/" + 있음.slug);
   const 나 = await 받기("/api/v1/user/profile/self").catch(() => null);
   const 필드 = {
     draft_title: 자료.title, draft_subtitle: 자료.subtitle, draft_body: JSON.stringify(자료.doc),
