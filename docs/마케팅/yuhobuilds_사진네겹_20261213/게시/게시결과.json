@@ -2,17 +2,21 @@
   "판": [
     {
       "계정": "yuhobuilds-instagram",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "승인": "자동 게시(눈검수 생략 · 올리기 전 검사·최종 확인 통과)",
       "시각": "2026-12-17T21:00+09:00",
       "방법": "작업실",
       "작업": "f4ef8b1d476e7957867831dd9a6550e33c16d9db64f6639b7e0dbab1cdd0e5e5",
       "지문": "14ba57b37af1bebd237b42efc069fb4a9ecf9b4f5506da72b98b115170aaa147",
-      "편ID": "yuhobuilds_사진네겹_20261213"
+      "편ID": "yuhobuilds_사진네겹_20261213",
+      "주소": "https://www.instagram.com/reel/DhDIT8sJXBv/",
+      "게시관측시각": "2026-12-17T12:03:09.000Z",
+      "플랫폼": "instagram",
+      "게시물ID": "DhDIT8sJXBv"
     },
     {
       "계정": "yuhobuilds-youtube",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "승인": "자동 게시(눈검수 생략 · 올리기 전 검사·최종 확인 통과)",
       "시각": "2026-12-17T21:00+09:00",
       "방법": "작업실",
@@ -21,7 +25,11 @@
       "후속": [
         "고정 댓글은 게시 뒤 손으로(API에 고정 기능 없음)"
       ],
-      "편ID": "yuhobuilds_사진네겹_20261213"
+      "편ID": "yuhobuilds_사진네겹_20261213",
+      "주소": "https://www.youtube.com/watch?v=5CV_aHMq-QU",
+      "게시관측시각": "2026-12-17T12:01:55.000Z",
+      "플랫폼": "youtube",
+      "게시물ID": "5CV_aHMq-QU"
     },
     {
       "계정": "yuhobuilds-linkedin",
