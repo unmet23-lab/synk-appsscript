@@ -11,6 +11,7 @@ const { spawnSync } = require('node:child_process');
 const 승인 = require('../tools/시안승인.js');
 const tg = require('../tools/lib/텔레그램시안.js');
 const 장부도구 = require('../tools/고르심장부.js');
+const { 자식끄기 } = require('./lib/자식끄기.js');
 
 const 도구 = path.join(__dirname, '..', 'tools', '시안승인.js');
 const 나 = 9990001;   // 가짜 chat_id — 실제 운영 대상 ID는 시험에 적지 않는다
@@ -480,28 +481,34 @@ test('12. 잠금: 다른 프로세스가 OS 잠금을 쥐면 받기는 busy(네�
   assert.equal(승인.잠금경로(판.상태), path.join(path.dirname(판.상태), 'state.lock.sqlite'));
   const { 자식, 끝남 } = await 잠금쥔자식(승인.잠금경로(판.상태));
   t.after(() => { try { 자식.kill('SIGKILL'); } catch { /* 이미 끝남 */ } });
-  let f = 가짜([[버튼(301, 'cb-l', it, 'ok')]]);
-  const 시작 = Date.now();
-  let r = await 받기(판, f);
-  assert.deepEqual(r, { ok: true, busy: true, reason: '다른 수신이 실행 중' });
-  assert.ok(Date.now() - 시작 < 1500, '받기는 기다리지 않는다');
-  assert.equal(f.호출.length, 0, '바쁘면 네트워크 0회');
-  // 보내기 · 닫기는 기다리다 못 잡으면 거절한다(작은 대기로 확인)
-  const 닫기잠금 = 승인.잠그기(승인.잠금경로(판.상태), { 기다림ms: 100 });
-  assert.equal(닫기잠금.busy, true);
-  // 강제 종료(크래시) — 커널이 잠금을 바로 거둔다. 만료 · PID 판정 없이 다음 받기가 곧바로 잡는다
-  자식.kill('SIGKILL');
-  await 끝남;
-  r = await 받기(판, f);
-  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.busy, undefined);
-  assert.deepEqual(r.처리.map((x) => x.판정), ['승인']);
-  // 끝나면 제 잠금을 푼다 — 같은 프로세스에서 바로 다시 잡힌다. 잠금 DB 말고 다른 잠금 · 회수 파일은 남지 않는다
-  const l = 승인.잠그기(승인.잠금경로(판.상태));
-  assert.equal(l.busy, undefined); assert.equal(l.확인(), true);
-  assert.equal(승인.잠그기(승인.잠금경로(판.상태)).busy, true, '같은 프로세스의 다른 연결도 막는다');
-  l.풀기(); assert.equal(l.확인(), false);
-  assert.throws(() => l.지키기(), 승인.잠금잃음, '푼 손잡이로는 쓰지 않는다');
-  assert.deepEqual(fs.readdirSync(path.dirname(판.상태)).filter((x) => /lock/.test(x) && x !== 'state.lock.sqlite'), []);
+  // 본문이 깨져도 자식을 끄고 끝난 것을 본 뒤에 나간다. 먼저 건 폴더 지우기(판짜기)가 자식이 쥔 잠금 DB 때문에 윈도우에서 던지면
+  // 위의 자식 끄기가 빠지고, setInterval로 사는 자식이 시험 파일을 붙든다(tests/lib/자식끄기.js).
+  try {
+    let f = 가짜([[버튼(301, 'cb-l', it, 'ok')]]);
+    const 시작 = Date.now();
+    let r = await 받기(판, f);
+    assert.deepEqual(r, { ok: true, busy: true, reason: '다른 수신이 실행 중' });
+    assert.ok(Date.now() - 시작 < 1500, '받기는 기다리지 않는다');
+    assert.equal(f.호출.length, 0, '바쁘면 네트워크 0회');
+    // 보내기 · 닫기는 기다리다 못 잡으면 거절한다(작은 대기로 확인)
+    const 닫기잠금 = 승인.잠그기(승인.잠금경로(판.상태), { 기다림ms: 100 });
+    assert.equal(닫기잠금.busy, true);
+    // 강제 종료(크래시) — 커널이 잠금을 바로 거둔다. 만료 · PID 판정 없이 다음 받기가 곧바로 잡는다
+    자식.kill('SIGKILL');
+    await 끝남;
+    r = await 받기(판, f);
+    assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.busy, undefined);
+    assert.deepEqual(r.처리.map((x) => x.판정), ['승인']);
+    // 끝나면 제 잠금을 푼다 — 같은 프로세스에서 바로 다시 잡힌다. 잠금 DB 말고 다른 잠금 · 회수 파일은 남지 않는다
+    const l = 승인.잠그기(승인.잠금경로(판.상태));
+    assert.equal(l.busy, undefined); assert.equal(l.확인(), true);
+    assert.equal(승인.잠그기(승인.잠금경로(판.상태)).busy, true, '같은 프로세스의 다른 연결도 막는다');
+    l.풀기(); assert.equal(l.확인(), false);
+    assert.throws(() => l.지키기(), 승인.잠금잃음, '푼 손잡이로는 쓰지 않는다');
+    assert.deepEqual(fs.readdirSync(path.dirname(판.상태)).filter((x) => /lock/.test(x) && x !== 'state.lock.sqlite'), []);
+  } finally {
+    await 자식끄기(자식);
+  }
 });
 
 // ── 13 ──
@@ -827,13 +834,18 @@ test('19. (GA1) 고르심 장부 잠금 — 다른 프로세스가 잡은 동안
   예측적기(판.장부, 'ga1b');
   const { 자식: 쥔자식, 끝남: 쥔끝 } = await 잠금쥔자식(장부도구.장부잠금경로(판.장부));
   t.after(() => { try { 쥔자식.kill('SIGKILL'); } catch { /* 이미 끝남 */ } });
-  assert.throws(() => 장부도구.닫기({ 묶음: 'ga1b', 까닭: '시험' }, 판.장부, { 남은ms: 100 }), 장부도구.받지않음);
-  assert.throws(() => 장부도구.고르심멱등({ 묶음: 'ga1b', 고름: ['A'], 말씀: '텔레그램 버튼: 좋아', 출처id: 'tg-cb:bbbbbbbbbbbb' }, 판.장부, undefined, { 남은ms: 150 }), /잡지 못했다/);
-  쥔자식.kill('SIGKILL'); await 쥔끝;
-  const 시작 = Date.now();
-  장부도구.닫기({ 묶음: 'ga1b', 까닭: '시험' }, 판.장부);
-  assert.ok(Date.now() - 시작 < 1000, '크래시한 주인의 잠금을 기다리지 않는다');
-  assert.deepEqual(fs.readdirSync(판.폴더).filter((x) => /\.lock(?!\.sqlite$)|\.stale\./.test(x)), []);
+  // 본문이 깨져도 쥔 자식을 끄고 끝난 것을 본 뒤에 나간다(12번과 같은 까닭, tests/lib/자식끄기.js).
+  try {
+    assert.throws(() => 장부도구.닫기({ 묶음: 'ga1b', 까닭: '시험' }, 판.장부, { 남은ms: 100 }), 장부도구.받지않음);
+    assert.throws(() => 장부도구.고르심멱등({ 묶음: 'ga1b', 고름: ['A'], 말씀: '텔레그램 버튼: 좋아', 출처id: 'tg-cb:bbbbbbbbbbbb' }, 판.장부, undefined, { 남은ms: 150 }), /잡지 못했다/);
+    쥔자식.kill('SIGKILL'); await 쥔끝;
+    const 시작 = Date.now();
+    장부도구.닫기({ 묶음: 'ga1b', 까닭: '시험' }, 판.장부);
+    assert.ok(Date.now() - 시작 < 1000, '크래시한 주인의 잠금을 기다리지 않는다');
+    assert.deepEqual(fs.readdirSync(판.폴더).filter((x) => /\.lock(?!\.sqlite$)|\.stale\./.test(x)), []);
+  } finally {
+    await 자식끄기(쥔자식);
+  }
 });
 
 test('20. (GB1) 예약받기 — 운영 사본 정본에 별도 state면 종료 2 · 시험 장부경로와 함께면 격리 · 저장소 안 state는 어떤 경로로든 거절', async (t) => {
