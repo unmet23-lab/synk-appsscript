@@ -34,8 +34,8 @@ test('the screen reads accountView and identity, never the library-resetting loa
   const h=harness({replies:{accountView:accountView(),identity:identity()}}),page=await mount(h);page.show();await settle();
   assert.deepEqual(h.calls.map(row=>row.operation).sort(),['accountView','identity','townRecords']);
   const html=h.root.innerHTML;
-  for(const text of ['내 계정','합성 회원','member@synthetic.invalid','2026년 10월 1일','학생 · S-01','이메일·비밀번호','SYNK 플랫폼','이 PC','SYNK WORLD','모두 로그아웃','학습 기록 연결','내려받기','지우기 요청…','비밀번호 바꾸기','Google 연결하기'])assert.ok(html.includes(text),text);
-  assert.ok(html.indexOf('이 PC')<html.indexOf('SYNK WORLD'),'this PC comes first');assert.equal((html.match(/data-session=/g)||[]).length,2,'ended sessions are not listed');
+  for(const text of ['내 계정','합성 회원','member@synthetic.invalid','2026년 10월 1일','학생 · S-01','이메일·비밀번호','SYNK 플랫폼','이 PC','SYNK LEVEL','모두 로그아웃','학습 기록 연결','내려받기','지우기 요청…','비밀번호 바꾸기','Google 연결하기'])assert.ok(html.includes(text),text);
+  const sessions=html.slice(html.indexOf('ap-session'));assert.ok(sessions.indexOf('이 PC')>=0&&sessions.indexOf('이 PC')<sessions.indexOf('SYNK LEVEL'),'this PC comes first');assert.equal((html.match(/data-session=/g)||[]).length,2,'ended sessions are not listed');
   assert.ok(!html.includes('연결된 서비스'),'Workspace note only for accounts with Workspace');assert.ok(html.includes('문의할 때 쓰는 계정 번호'));
 });
 

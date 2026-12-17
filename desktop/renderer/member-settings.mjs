@@ -17,9 +17,9 @@ const failure = code => Object.assign(new Error(code), { code });
 const known = value => Object.fromEntries(Object.entries(record(value) ? value : {}).filter(([field, choice]) => Object.hasOwn(PRESENTATION, field) && PRESENTATION[field].includes(choice)));
 const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 const MESSAGES = Object.freeze({
-  saved: '저장했어요. WORLD 연습도 이 방식을 써요.',
+  saved: '저장했어요. SYNK LEVEL 연습도 이 방식을 써요.',
   unchanged: '이미 이 방식으로 저장돼 있어요.',
-  FEATURE_DISABLED: '지금은 여기서 바꿀 수 없어요. WORLD 학습 목표에서 바꿔 주세요.',
+  FEATURE_DISABLED: '지금은 여기서 바꿀 수 없어요. SYNK LEVEL 학습 목표에서 바꿔 주세요.',
   LEARNING_DISABLED: '학습 기록 연결이 꺼져 있어 저장하지 못했어요. 계정에서 연결을 켜면 여기서 바꿀 수 있어요.',
   REVISION_CONFLICT: '계정의 학습 연결이 바뀌었어요. 새로 불러온 뒤 다시 골라 주세요.',
   MEMORY_CONFLICT: '다른 곳에서 방금 바꿨어요. 새로 불러온 내용을 확인한 뒤 다시 골라 주세요.',

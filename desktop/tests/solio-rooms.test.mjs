@@ -567,7 +567,7 @@ test('account room: places put this PC first without a sign-out, show six of sev
   const rows = kinds(places.more, 'row');
   assert.equal(rows.length, SESSIONS_SHOWN);
   assert.deepEqual([rows[0][1], rows[0][2], rows[0][4], rows[0][5]], ['이 PC', 'SYNK 플랫폼 · 지금 쓰는 중', '', true]);
-  assert.deepEqual([rows[1][1], rows[1][2], rows[1][4].slice(0, 3)], ['기기 0', 'SYNK WORLD · 오늘 08:00에 사용', ['로그아웃시키기', 'revoke', 's0']]);
+  assert.deepEqual([rows[1][1], rows[1][2], rows[1][4].slice(0, 3)], ['기기 0', 'SYNK LEVEL · 오늘 08:00에 사용', ['로그아웃시키기', 'revoke', 's0']]);
   assert.equal(actsOf(places.more).find(a => a[1] === 'sessions-all')[0], '1곳 더 보기');
   assert.equal(kinds(accRow(accountRoom({ data: view({ sessions: seven }), allSessions: true }, accSt(), NOW, {}), 'places').more, 'row').length, 7);
   const armed = accRow(accountRoom({ data: view() }, accSt({ armed: { key: 'places', act: 'revoke-all', at: NOW } }), NOW, {}), 'places');

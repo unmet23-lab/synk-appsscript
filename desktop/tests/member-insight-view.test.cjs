@@ -50,7 +50,7 @@ test('the first screen says one sentence about now, three counts and one white b
   assert.match(html, /<dt>답함<\/dt><dd><b>8<\/b>번<\/dd>/);assert.match(html, /<dt>혼자 답함<\/dt><dd><b>5<\/b>번<\/dd>/);assert.match(html, /<dt>연습한 날<\/dt><dd><b>4<\/b>일<\/dd>/);
   assert.match(html, /10월 14일 기준 최근 30일 기록이에요. 점수나 급수는 매기지 않아요./);
   assert.equal((html.match(/class="mi2-pill"/g) || []).length, 1, 'one white button on the first screen');
-  assert.match(html, /class="mi2-pill" data-insight-action="activity" data-insight-target="world"><span class="mi2-led" aria-hidden="true"><\/span>WORLD에서 이어서 하기/);
+  assert.match(html, /class="mi2-pill" data-insight-action="activity" data-insight-target="world"><span class="mi2-led" aria-hidden="true"><\/span>SYNK LEVEL에서 이어서 하기/);
   assert.match(html, /다음 한 걸음<\/span><p class="mi2-next-title">방향을 나타내는 말/);
   assert.match(html, /data-insight-action="jump" data-insight-target="mi2-why"/);assert.match(html, /<details class="mi2-fold" id="mi2-why">/);
   assert.match(html, />혼자 해냄</);assert.match(html, />한 번 더</);assert.match(html, />다시 볼 때</);
@@ -91,7 +91,7 @@ test('an empty member is told what will appear and how to start, with no invente
     now: { kind: 'empty', headline: '아직 나를 설명할 기록이 없어요. 하나만 하면 다음엔 달라져요.', support: ['연습을 하면 해 본 것과 다음에 할 것을 여기서 보여 드려요. 기록이 없다고 실력이 없다는 뜻은 아니에요.'] },
     learning: { answered: 0, independent: 0, assisted: 0, empty: true, skills: [], content: [], topics: [], periods: null } }) });
   assert.match(html, /data-mi2-kind="empty"/);assert.match(html, /기록이 없다고 실력이 없다는 뜻은 아니에요/);
-  assert.match(html, /WORLD에서 첫 연습 해 보기/);assert.match(html, /data-insight-action="account">배우는 이유 알려 주기/);
+  assert.match(html, /SYNK LEVEL에서 첫 연습 해 보기/);assert.match(html, /data-insight-action="account">배우는 이유 알려 주기/);
   assert.doesNotMatch(html, /mi2-numbers|mi2-pair|data-insight-action="download"|data-insight-action="share"/);
 });
 
@@ -105,9 +105,9 @@ test('what I chose lists the choices with a place to change each, and settings c
   assert.match(told, /<dt>편한 설명 길이<\/dt><dd><span class="mi2-unset">아직 안 골랐어요/);
   assert.match(told, /data-insight-action="settings-edit" data-insight-field="support">고치기/);
   assert.match(told, /data-insight-action="settings-edit" data-insight-field="explanation">고르기/);
-  assert.match(told, /여기서 고치면 계정 설정에 바로 저장되고, WORLD 연습도 같은 설정을 써요/);
+  assert.match(told, /여기서 고치면 계정 설정에 바로 저장되고, SYNK LEVEL 연습도 같은 설정을 써요/);
   const locked = renderMemberInsight({ status: 'ready', report: follows, settingsWritable: false }).split('id="mi2-told"')[1].split('</section>')[0];
-  assert.doesNotMatch(locked, /settings-edit/);assert.match(locked, /지금 여기서 바꿀 수 없어요. WORLD 학습 목표에서 바꿔 주세요/);
+  assert.doesNotMatch(locked, /settings-edit/);assert.match(locked, /지금 여기서 바꿀 수 없어요. SYNK LEVEL 학습 목표에서 바꿔 주세요/);
   const off = renderMemberInsight({ status: 'ready', report: report({ learningEnabled: false, worldFollowsSettings: true }), settingsWritable: true });
   assert.doesNotMatch(off, /settings-edit/, 'a summary whose learning storage is off cannot save a setting');
 });
@@ -119,9 +119,9 @@ test('until WORLD follows these settings, they are shown but not changed here an
     const told = renderMemberInsight(state).split('id="mi2-told"')[1].split('</section>')[0];
     assert.match(told, /<dt>편한 도움 방식<\/dt><dd><span class="mi2-value">단계별로 도와줘요/);
     assert.doesNotMatch(told, /settings-edit/);
-    assert.match(told, /<p class="mi2-foot">도움 방식·설명 길이는 WORLD 학습 목표에서 바꿔요.<\/p>/);
+    assert.match(told, /<p class="mi2-foot">도움 방식·설명 길이는 SYNK LEVEL 학습 목표에서 바꿔요.<\/p>/);
     const opened = renderMemberInsight({ ...state, settingsEditor: { field: 'support', value: 'independent' } });
-    assert.doesNotMatch(opened, /data-insight-settings-editor|WORLD 연습도 같은 설정을 써요|WORLD 연습과 다른 기기도/, 'a stale editor state cannot reopen the promise');
+    assert.doesNotMatch(opened, /data-insight-settings-editor|SYNK LEVEL 연습도 같은 설정을 써요|SYNK LEVEL 연습과 다른 기기도/, 'a stale editor state cannot reopen the promise');
   }
 });
 
@@ -132,12 +132,12 @@ test('the settings editor offers the account\'s choices with explicit save and c
   assert.match(html, /data-insight-settings-editor data-insight-field="support"/);
   assert.match(html, /type="radio" name="insight-setting" value="step" checked/, 'the stored value starts selected');
   assert.match(html, /value="independent"><span>혼자 해 볼게요/);
-  assert.match(html, /계정 설정에 바로 저장돼요. WORLD 연습과 다른 기기도 같은 설정을 써요/);
+  assert.match(html, /계정 설정에 바로 저장돼요. SYNK LEVEL 연습과 다른 기기도 같은 설정을 써요/);
   assert.match(html, /data-insight-action="settings-save"><span class="mi2-led" aria-hidden="true"><\/span>저장/);
   assert.match(html, /data-insight-action="settings-cancel">취소/);
   const busy = renderMemberInsight({ ...state, settingsPending: true });
   assert.match(busy, /settings-save" disabled/);assert.match(busy, /settings-cancel" disabled/);assert.match(busy, /value="step" checked disabled/);
-  const notice = renderMemberInsight({ ...state, settingsEditor: null, settingsMessage: '저장했어요. WORLD 연습도 이 방식을 써요.' });
+  const notice = renderMemberInsight({ ...state, settingsEditor: null, settingsMessage: '저장했어요. SYNK LEVEL 연습도 이 방식을 써요.' });
   assert.match(notice, /class="mi2-notice" role="status" aria-live="polite">저장했어요/);
 });
 
@@ -254,10 +254,10 @@ test('a repeated pattern is asked in one tap, a one-day topic is only listed, an
   assert.match(seen, /data-insight-facet="learning-topic:sit-cafe" data-insight-value="not-now"[^>]*>지금은 아니에요/);
   assert.match(seen, /<h4 class="mi2-sub">해 본 것<\/h4>.*<span>주세요<\/span><span class="mi2-count">2번<\/span>/s);
   assert.doesNotMatch(seen, /data-insight-facet="learning-topic:word-juseyo"/, 'a one-day topic is not asked yet');
-  assert.match(seen, /WORLD 연습 고르기에는 아직 쓰지 않아요/);
+  assert.match(seen, /SYNK LEVEL 연습 고르기에는 아직 쓰지 않아요/);
   assert.doesNotMatch(html, /data-insight-claim|type="hidden"|"version":1/);
   const reading = renderMemberInsight({ status: 'ready', report: report({ understanding: understanding(), worldReadsAnswers: true }) });
-  assert.match(reading, /맞는지 알려 주면 WORLD 연습 고르기에 써요/);
+  assert.match(reading, /맞는지 알려 주면 SYNK LEVEL 연습 고르기에 써요/);
   const busy = renderMemberInsight({ status: 'ready', understandingPending: true, report: report({ understanding: understanding() }) });
   assert.match(busy, /data-insight-verdict="agree" disabled/);
 });

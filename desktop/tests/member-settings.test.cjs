@@ -60,7 +60,7 @@ test('a save keeps the other stored choices and takes one time after both this d
   const settings = createMemberSettings({ getIdentity: f.getIdentity, request: f.request, now: device() });
   assert.equal(settings.begin({ field: 'support', value: 'choose' }), true);assert.equal(settings.choose('step'), true);
   const result = await settings.save(context);
-  assert.equal(result.error, null);assert.equal(result.editor, null);assert.match(result.message, /저장했어요. WORLD 연습도 이 방식을 써요/);
+  assert.equal(result.error, null);assert.equal(result.editor, null);assert.match(result.message, /저장했어요. SYNK LEVEL 연습도 이 방식을 써요/);
   assert.deepEqual(f.calls.map(call => call.operation), ['memoryGet', 'memoryPost']);
   assert.deepEqual(f.calls[1].params, { revision: 7, entries: [{ kind: 'presentation', key: 'chosen', value: { support: 'step', textSize: 'large', motion: 'reduced' }, at: SERVER }] },
     'only the server vocabulary is sent; the time is this device\'s clock because the stored value is older');
@@ -175,7 +175,7 @@ test('a refused policy closes editing for the session, and a summary without lea
   const f = memory({ failPost: 'FEATURE_DISABLED' }), settings = createMemberSettings({ getIdentity: f.getIdentity, request: f.request, now: device() });
   settings.begin({ field: 'support', value: 'step' });
   const result = await settings.save(context);
-  assert.equal(result.error, 'FEATURE_DISABLED');assert.equal(result.writable, false);assert.match(result.message, /WORLD 학습 목표에서 바꿔 주세요/);
+  assert.equal(result.error, 'FEATURE_DISABLED');assert.equal(result.writable, false);assert.match(result.message, /SYNK LEVEL 학습 목표에서 바꿔 주세요/);
   assert.equal(settings.begin({ field: 'support', value: 'step' }), false);
   for (const bad of [{ ...context, enabled: false }, { ...context, shared: 'declared-only' }, { ...context, revision: 0 }, {}]) {
     const g = memory(), other = createMemberSettings({ getIdentity: g.getIdentity, request: g.request, now: device() });

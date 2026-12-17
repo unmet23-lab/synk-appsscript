@@ -41,13 +41,13 @@ test('the web platform lists no WORLD card in discover, search or the device lib
 test('「배우기」 with no listed learning app never claims a matching app and points to the phone panel',()=>{
   const ids=['world','messenger','pulse'],shown=displayLibraryAppIds({appIds:ids});
   const student=previewPurpose({order:[],values:{}},'student',shown);
-  assert.equal(student.matched,false);assert.match(student.reason,/WORLD는 휴대폰에서/);
+  assert.equal(student.matched,false);assert.match(student.reason,/SYNK LEVEL은 휴대폰에서/);
   const work=previewPurpose({order:[],values:{}},'work',shown);assert.equal(work.matched,true);assert.equal(work.selected,'messenger');
 });
 
 test('library copy follows the listed apps: guest PULSE, a WORLD-only learner is sent to the phone panel',()=>{
-  const guest=libraryCopy({status:'guest',appIds:['pulse']});assert.equal(guest.caption,'PULSE 둘러보기');assert.doesNotMatch(guest.description,/WORLD/);
-  const learner=libraryCopy({status:'ready',owner:'a',appIds:['world']});assert.equal(learner.worldOnPhone,true);assert.match(learner.title,/휴대폰의 WORLD/);
+  const guest=libraryCopy({status:'guest',appIds:['pulse']});assert.equal(guest.caption,'PULSE 둘러보기');assert.doesNotMatch(guest.description,/WORLD|SYNK LEVEL/);
+  const learner=libraryCopy({status:'ready',owner:'a',appIds:['world']});assert.equal(learner.worldOnPhone,true);assert.match(learner.title,/휴대폰의 SYNK LEVEL/);
   // 런처는 목록용으로 걸러 낸 appIds와 계정 권한(granted)을 따로 넘긴다(launcher.mjs renderLibrary).
   const launcherShape=libraryCopy({status:'ready',owner:'a',appIds:[]},{granted:['world']});assert.equal(launcherShape.worldOnPhone,true);
   assert.equal(libraryCopy({status:'ready',owner:'a',appIds:[]},{granted:['messenger']}).worldOnPhone,false);
@@ -64,5 +64,5 @@ test('a WORLD and member-benefit account lists the benefit only and its empty sh
   const library={status:'ready',owner:'learner-care',appIds:['world','care']};
   assert.deepEqual(displayLibraryAppIds(library),['care']);
   const copy=libraryCopy({...library,appIds:[]},{granted:library.appIds});
-  assert.equal(copy.worldOnPhone,true);assert.match(copy.title,/휴대폰의 WORLD/);assert.doesNotMatch(copy.title,/아직 쓸 수 있는 앱이 없어요/);
+  assert.equal(copy.worldOnPhone,true);assert.match(copy.title,/휴대폰의 SYNK LEVEL/);assert.doesNotMatch(copy.title,/아직 쓸 수 있는 앱이 없어요/);
 });

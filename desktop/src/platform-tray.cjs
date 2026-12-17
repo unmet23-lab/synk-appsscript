@@ -1,6 +1,6 @@
 'use strict';
 
-const TRAY_APPS=Object.freeze({world:'SYNK WORLD',messenger:'SYNK Workspace',teacher:'SYNK Workspace · 내 수업',path:'SYNK PATH',pulse:'SYNK PULSE',partners:'SYNK Partners',care:'SYNK 플레저',fortune:'SYNK 무료 운세'});
+const TRAY_APPS=Object.freeze({world:'SYNK LEVEL',messenger:'SYNK Workspace',teacher:'SYNK Workspace · 내 수업',path:'SYNK PATH',pulse:'SYNK PULSE',partners:'SYNK Partners',care:'SYNK 플레저',fortune:'SYNK 무료 운세'});
 // 메뉴의 앱 줄은 본체가 지금 아는 로그인 · 권한 · 설치로 정해 setApps로 건다. 화면이 보내던 목록과 그 기억은 쓰지 않는다(PC 0.5.0 설계 1절)
 function createPlatformTray({app,Tray,Menu,icon,productName,getWindow,createWindow,enabled=true,shouldHide=()=>true,onLaunchApp=()=>{},onShow=null,onCloseToTray=null,revealForQuit=()=>true}){
   let tray=null,quitting=false,apps=[];

@@ -18,7 +18,7 @@ function createConnectionContent({appRoot,clientId,mode,entry,messengerCloudPrev
   const teachingEntry=clientId==='messenger'&&messengerCloudPreview===true&&worldCloudPreview===false&&mode==='development'&&
     entry===messengerViewEntry(MESSENGER_CLOUD_PREVIEW_ENTRY,'messenger',['--view=teaching']);
   if(!['world','messenger','platform'].includes(clientId)||!teachingEntry&&!safeEntry(entry,mode,{clientId,messengerCloudPreview,worldCloudPreview}))throw Error('Invalid connection entry');
-  const label=escape(productName||({world:'SYNK WORLD',messenger:'SYNK Workspace',platform:'SYNK Platform'}[clientId]));
+  const label=escape(productName||({world:'SYNK LEVEL',messenger:'SYNK Workspace',platform:'SYNK Platform'}[clientId]));
   const guidance=mode==='development'&&!messengerCloudPreview&&!worldCloudPreview?'이 PC에서 앱 서비스가 켜져 있는지 본 뒤 다시 연결해 주세요.':'인터넷 연결을 확인하거나 잠시 뒤 다시 연결해 주세요.';
   const page=(title,heading,text)=>`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${label} · ${title}</title><style>
 @font-face{font-family:SUIT;src:url('/assets/SUIT.woff2') format('woff2');font-weight:100 900;font-display:swap}

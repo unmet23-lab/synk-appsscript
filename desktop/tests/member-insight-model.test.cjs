@@ -127,7 +127,7 @@ test('Atlas activity output keeps favorites declared, app openings observed, and
   assert.equal(result.activity.status, 'ready');
   assert.equal(result.activity.interests.find(row => row.id === 'path').kind, 'favorite');
   assert.equal(result.activity.interests.find(row => row.id === 'world').kind, 'opened');
-  assert.equal(result.activity.activities.find(row => row.targetId === 'world').label, 'WORLD에서 연습 고르기');
+  assert.equal(result.activity.activities.find(row => row.targetId === 'world').label, 'SYNK LEVEL에서 연습 고르기');
   assert.deepEqual(result.activity.periods.delta, { observations: 0, activeDays: 0 });
   assert.doesNotMatch(JSON.stringify(result.activity), /11111111|22222222|eventIds|document/);
 });
