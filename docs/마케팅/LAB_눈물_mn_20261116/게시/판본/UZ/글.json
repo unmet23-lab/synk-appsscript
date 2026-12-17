@@ -247,7 +247,7 @@
     {
       "id": "cardMeans.0",
       "칸": "뜻",
-      "글": "qor + odam = qorbola",
+      "글": "qor + bola = qorbola",
       "원문": "눈(내리는 눈) + 사람 = 눈사람",
       "초": [
         3.6,
@@ -783,7 +783,7 @@
     {
       "id": "게시글.instagram.본문.6",
       "칸": "게시글",
-      "글": "눈사람 (nun-sa-ram) = qor + odam = qorbola ⛄",
+      "글": "눈사람 (nun-sa-ram) = qor + bola = qorbola ⛄",
       "원문": "눈사람(nun-sa-ram) = 눈 + 사람 = 눈사람 ⛄"
     },
     {
@@ -801,7 +801,7 @@
     {
       "id": "게시글.instagram.본문.10",
       "칸": "게시글",
-      "글": "Qaysi koreys serialida eng koʻp 눈물 toʻkkansiz? Izohlarda yozing 👇",
+      "글": "Qaysi koreys serialini koʻrib eng koʻp 눈물 toʻkkansiz? Izohlarda yozing 👇",
       "원문": "어느 한국 드라마에서 눈물을 가장 많이 흘렸어? 댓글로 써 줘 👇"
     },
     {
@@ -813,7 +813,7 @@
     {
       "id": "게시글.youtube.고정댓글.1",
       "칸": "게시글",
-      "글": "Qaysi koreys serialida eng koʻp 눈물 toʻkkansiz? Yozing 👇",
+      "글": "Qaysi koreys serialini koʻrib eng koʻp 눈물 toʻkkansiz? Yozing 👇",
       "원문": "어느 한국 드라마에서 눈물을 가장 많이 흘렸어? 써 줘 👇"
     }
   ],
