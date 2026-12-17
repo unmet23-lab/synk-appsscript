@@ -218,7 +218,6 @@ function markup() {
         <p class="rep-cost" data-rep-cost hidden></p>
         <ol class="soon" aria-label="다가오는 일" data-soon></ol>
         <p class="soon-more" data-soon-more hidden></p>
-        <p class="live" role="group" data-live><span class="live-big" data-live-big></span><span class="live-unit" data-live-unit></span><span class="live-small" data-live-small></span><button class="reread" type="button" data-orb-act="tok-on" hidden>켜기</button></p>
         <div class="diag" data-diag hidden>
           <p class="diag-h"><span>오늘 진단</span><small data-diag-when></small></p>
           <p class="diag-line"><b data-diag-name></b><em data-diag-word></em><span data-diag-say></span></p>
@@ -400,7 +399,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     estimateBtn: $('[data-orb-act="open-estimate"]'), estimateNote: $('[data-estimate-note]'),
     orbBtn: $('.here-orb'), nameBtn: $('.here-name'), name: $('[data-here-text]'), legacyBack: $('.legacy-back'), bandClose: $('.band-close'),
     solio: $('[data-room="solio"]'), say: $('[data-say]'), then: $('[data-then]'), rows: $('[data-rows]'), read: $('[data-read]'),
-    brief: $('[data-brief]'), soon: $('[data-soon]'), soonMore: $('[data-soon-more]'), live: $('[data-live]'), liveBig: $('[data-live-big]'), liveUnit: $('[data-live-unit]'), liveSmall: $('[data-live-small]'), tokOn: $('[data-orb-act="tok-on"]'),
+    brief: $('[data-brief]'), soon: $('[data-soon]'), soonMore: $('[data-soon-more]'),
     board: $('[data-board]'), boardCols: $('[data-board-cols]'), repH: $('[data-rep-h]'), sayTag: $('[data-say-tag]'), report: $('[data-report]'), repMore: $('[data-rep-more]'), repCost: $('[data-rep-cost]'),
     diag: $('[data-diag]'), diagWhen: $('[data-diag-when]'), diagName: $('[data-diag-name]'), diagWord: $('[data-diag-word]'), diagSay: $('[data-diag-say]'), diagCost: $('[data-diag-cost]'), details: $('[data-details]'), detailsTop: $('[data-details-top]'),
     reread: $('[data-orb-act="reread"]'), subsManage: $('[data-orb-act="subs-manage"]'), fan: $('[data-orb-fan]'), fanError: $('[data-fan-error]'), fanLead: $('[data-fan-lead]'), connect: $('.read [data-orb-act="connect"]'), subStart: $('[data-sub-start]'), subPeek: $('[data-sub-peek]'), recheck: $('[data-orb-act="recheck-auth"]'), solioStatus: $('[data-solio-status]'),
@@ -1285,7 +1284,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   }
 
   /* ── 비서 판(솔리오 구독 비서 설계 3절) ── 상세내역을 펼쳤는지는 화면이 앱을 켜 둔 동안 기억한다(설계 3.5) */
-  let detailsOpen = false, liveOut = null, liveFlash = null;
+  let detailsOpen = false;
   let detailsClosedLabel = '상세내역';
   const soonItem = i => { const li = el('li'); li.append(el('span', 'w', i.when), el('span', 't', i.text)); return li; };
   function setDetails(open) {
@@ -1438,24 +1437,6 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     app.soon.hidden = !soon.length;
     setText(app.soonMore, !bd && b.soon?.more ? '48시간 안에 ' + b.soon.more + '개가 더 있습니다. 상세내역에 있습니다.' : '');
     app.soonMore.hidden = Boolean(bd) || !b.soon?.more;
-    // 지금 출력. 숫자가 오르면 숫자만 잠깐 밝아진다(움직임 줄이기에서는 그대로)
-    const l = b.live, tokFocus = doc.activeElement === app.tokOn;
-    app.live.hidden = !l;
-    if (l) {
-      setText(app.liveBig, l.big); setText(app.liveUnit, l.unit); setText(app.liveSmall, l.small);
-      if (app.live.dataset.state !== l.state) app.live.dataset.state = l.state;
-      // 「켜기」를 누르면 단추가 사라진다. 초점이 그 단추에 있었으면 상세내역 단추(없으면 다시 읽기)로 옮긴다(화면 검수 A8)
-      const hideOn = l.state !== 'off', hadFocus = hideOn && !app.tokOn.hidden && tokFocus;
-      app.tokOn.hidden = hideOn;
-      if (hadFocus) { const to = !app.details.hidden ? app.details : app.reread; try { to.focus({ preventScroll: true }); } catch {} }
-      const label = l.state === 'on' ? ['지금 출력', l.unit, l.big + ' 토큰', l.small].filter(Boolean).join(', ') : l.small;
-      if (app.live.getAttribute('aria-label') !== label) app.live.setAttribute('aria-label', label);
-      if (l.state === 'on' && liveOut !== null && l.out > liveOut && !reduced()) {
-        app.liveBig.classList.add('bump'); clearTimeout(liveFlash);
-        liveFlash = setTimeout(() => app.liveBig.classList.remove('bump'), 600);
-      }
-      liveOut = l.state === 'on' ? l.out : null;
-    }
     // 오늘 진단: 첫 화면에는 가장 무거운 판정 한 줄과 구독료 한 줄(설계 검토 D11). 계정판이 있으면 보고의 「진단」 줄이 맡는다
     const d = b.diag, top = d?.items?.[0];
     app.diag.hidden = Boolean(bd) || !d || (!top && !d.cost && !d.manual);

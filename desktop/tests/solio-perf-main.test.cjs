@@ -1,10 +1,9 @@
 'use strict';
-// 트랙 2 성능 회귀 시험: native-content 캐시 · 첫 화면 번들 서빙 · 보안 경계, 번들 빌더, package.cjs 연동, ai-tokens 집계 캐시 · 주인표 재사용, main.cjs 지연 로딩 · 포커스 쿨다운.
+// 트랙 2 성능 회귀 시험: native-content 캐시 · 첫 화면 번들 서빙 · 보안 경계, 번들 빌더, package.cjs 연동, main.cjs 지연 로딩 · 포커스 쿨다운.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),fsp=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const nativeContentModule=require('../src/native-content.cjs');
 const {createNativeContent}=nativeContentModule;
 const bundler=require('../tools/build-renderer-bundle.cjs');
-const {createTokenUsage}=require('../src/ai-tokens.cjs');
 
 const DESKTOP=path.resolve(__dirname,'..');
 const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
@@ -301,77 +300,6 @@ test('package.cjs: 플랫폼 준비 폴더에만 번들을 만들고, 원천 ren
     '정션 renderer는 반드시 거부되어야 한다',
   );
   assert.equal(fs.readFileSync(stale,'utf8'),'{"stale":true}','링크된 원천의 dist는 절대 삭제되지 않아야 한다');
-});
-
-/* ---------- ai-tokens ---------- */
-const T=Date.parse('2026-11-16T03:00:00.000Z'),iso=t=>new Date(t).toISOString();
-function claudeRow({id,model='claude-opus-5-5',out=100,t=Date.now()}){
-  return JSON.stringify({parentUuid:'p',isSidechain:false,message:{model,id,type:'message',role:'assistant',content:[{type:'text',text:'hi'}],stop_reason:null,usage:{input_tokens:3,cache_creation_input_tokens:0,cache_read_input_tokens:0,output_tokens:out}},requestId:'r',type:'assistant',uuid:'u-'+id,timestamp:iso(t)});
-}
-function fakeHome(t){
-  const home=tempDir(t,'synk-perf-tokens-');
-  return {home,root:path.join(home,'AppData','AiSubscriptions'),put:(rel,text)=>write(path.join(home,rel),text)};
-}
-const outOf=s=>(s?.cells||[]).filter(c=>c[1]==='claude').reduce((n,c)=>n+c[4],0);
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function waitFor(pred,ms=8000){const end=Date.now()+ms;while(Date.now()<end){const v=pred();if(v)return v;await sleep(25);}return null;}
-
-test('ai-tokens: publicState는 바뀐 것이 없으면 집계를 다시 세지 않고, 파일 변경 · 날짜 변경 · 끄기에서 정확히 다시 센다',async t=>{
-  const {home,root,put}=fakeHome(t);let clock=T+3600e3;
-  const a=put('.claude/projects/p/a.jsonl',[claudeRow({id:'a1',out:10,t:T}),claudeRow({id:'a2',out:20,t:T})].join('\n')+'\n');
-  const u=createTokenUsage({root,home,env:{},now:()=>clock});t.after(()=>u.dispose());
-  await u.setEnabled(true);await u.scan({force:true});
-  const first=u.state(),builds=u.perf().aggBuilds;
-  assert.equal(outOf(first),30);
-  for(let i=0;i<20;i++)u.state();
-  assert.equal(u.perf().aggBuilds,builds,'캐시 히트에서 다시 세지 않는다');
-  first.cells[0][4]=999999;first.cells.push(['x']);first.sinceBy.claude='1999-01-01';
-  const clean=u.state();assert.equal(outOf(clean),30);assert.equal(clean.sinceBy.claude,'2026-11-16');assert.equal(clean.cells.length,1);
-  fs.appendFileSync(a,[claudeRow({id:'a2',out:20,t:T}),claudeRow({id:'a3',out:5,t:T})].join('\n')+'\n');
-  put('.claude/projects/p/copy.jsonl',claudeRow({id:'a1',out:10,t:T})+'\n');
-  assert.equal(outOf(await u.scan({force:true})),35);
-  assert.ok(u.perf().aggBuilds>builds);
-  const afterScan=u.perf().aggBuilds;u.state();u.state();assert.equal(u.perf().aggBuilds,afterScan);
-  clock+=864e5;u.state();assert.equal(u.perf().aggBuilds,afterScan+1);
-  clock=T+40*864e5;assert.equal(outOf(u.state()),0);
-  clock=T+3600e3;
-  assert.equal((await u.setEnabled(false)).enabled,false);
-  assert.equal(u.state().enabled,false);
-  await u.setEnabled(true);assert.equal(outOf(await u.scan({force:true})),35);
-});
-
-test('ai-tokens: live(false) 뒤 2분 안에 live(true)가 오면 주인표를 다시 만들지 않고 재사용하며, 사본 응답은 한 번만 센다',async t=>{
-  const {home,root,put}=fakeHome(t),events=[];
-  const a=put('.claude/projects/p/a.jsonl',claudeRow({id:'a1',out:10})+'\n');
-  const u=createTokenUsage({root,home,env:{},onChange:s=>events.push(s),liveTiming:{lease:60e3,settle:40,maxWait:150,save:100,ownersIdle:400}});t.after(()=>u.dispose());
-  await u.setEnabled(true);await u.scan({force:true});
-  assert.equal(u.live(true).live,true);
-  fs.appendFileSync(a,claudeRow({id:'a2',out:20})+'\n');
-  assert.ok(await waitFor(()=>events.find(e=>outOf(e)===30)));
-  const built=u.perf().ownersBuilds;assert.ok(u.perf().ownersHeld,'실시간 동안 주인표를 쥔다');
-  u.live(false);
-  put('.claude/projects/p/b.jsonl',[claudeRow({id:'a1',out:10}),claudeRow({id:'a2',out:20}),claudeRow({id:'b1',out:7})].join('\n')+'\n');
-  await sleep(100);
-  assert.equal(outOf(u.state()),30,'실시간이 아니면 읽지 않는다');
-  assert.ok(u.perf().ownersHeld,'유휴 해제 전에는 주인표를 둔다');
-  u.live(true);
-  assert.ok(await waitFor(()=>events.find(e=>outOf(e)===37)),'새 응답만 더한다');
-  assert.equal(u.perf().ownersBuilds,built,'재진입에서 주인표를 다시 만들지 않는다');
-  u.live(false);
-  assert.ok(await waitFor(()=>!u.perf().ownersHeld,3000),'유휴 해제');
-  put('.claude/projects/p/c.jsonl',[claudeRow({id:'b1',out:7}),claudeRow({id:'c1',out:3})].join('\n')+'\n');
-  u.live(true);
-  assert.ok(await waitFor(()=>events.find(e=>outOf(e)===40)),'유휴 해제 뒤에도 사본은 한 번만');
-  assert.equal(u.perf().ownersBuilds,built+1);
-  assert.equal(outOf(await u.scan({force:true})),40,'다 훑어도 같은 숫자');
-  await u.setEnabled(false);assert.equal(u.perf().ownersHeld,false);
-});
-
-test('ai-tokens: nativeScanFiles 훅은 기본 null이고 주어도 지금의 JS 경로 숫자는 같다',async t=>{
-  const {home,root,put}=fakeHome(t);
-  put('.claude/projects/p/a.jsonl',[claudeRow({id:'a1',out:10}),claudeRow({id:'a1',out:15}),claudeRow({id:'a2',out:1})].join('\n')+'\n');
-  let called=0;const u=createTokenUsage({root,home,env:{},nativeScanFiles:()=>{called++;return null;}});t.after(()=>u.dispose());
-  await u.setEnabled(true);assert.equal(outOf(await u.scan({force:true})),16);assert.equal(called,0);
 });
 
 /* ---------- main.cjs ---------- */

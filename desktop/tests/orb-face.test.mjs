@@ -1900,26 +1900,21 @@ test('another space, a sign-out and another account close the room and clear its
   assert.equal(h.view.last().aside ?? null, null, 'another account closes the room');
 });
 
-/* ── 2단계 둘째 조각 둘째 묶음: 모델별 토큰 줄과 내 계정 방(2단계_둘째조각_구현설계.md 3절 · 5절 · 8.3절 · 9절, 설계 검토 D1 · D4 · D8) ── */
+/* ── 2단계 둘째 조각 둘째 묶음: 내 계정 방(2단계_둘째조각_구현설계.md 5절 · 8.3절 · 9절, 설계 검토 D1 · D4) ── */
 const FACE_AID = ACCOUNT;
 const faceView = (extra = {}) => ({ ok: true, account: { synk_user_id: FACE_AID, status: 'active', profile: { display_name: '합성 회원', locale: 'ko', time_zone: 'Asia/Seoul' }, profile_revision: 3 },
   memberships: [], learning: { enabled: false, revision: 1 }, capabilities: { learningSync: true },
   sessions: [{ id: 's-now', product: 'platform', current: true, last_seen: new Date().toISOString() }, { id: 's-phone', product: 'world', label: '휴대폰', last_seen: new Date(Date.now() - 864e5).toISOString() }], dataRequests: [], ...extra });
-function accountFaceHarness(t, { rows = [roomRow('c', 'claude', { price: 290000, currency: 'KRW', billDay: 9 })], tokens = { ok: true, enabled: true, epoch: 1, seq: 1, scannedAt: Date.now() - 60e3, cells: [] }, answers = {}, leave = true, rooms: withRooms = true } = {}) {
+function accountFaceHarness(t, { rows = [roomRow('c', 'claude', { price: 290000, currency: 'KRW', billDay: 9 })], answers = {}, leave = true, rooms: withRooms = true } = {}) {
   const snap = { ok: true, seq: 1, rows, check: { at: Date.now() - 60e3 }, usage: { accounts: {} }, settings: {}, tools: {}, login: null };
   const acalls = [];
-  let bound = null, tokListen = null, tok = tokens;
+  let bound = null;
   const reply = (op, params) => { acalls.push([op, params]); const a = answers[op]; return Promise.resolve(typeof a === 'function' ? a(params) : a ?? (op === 'accountView' ? faceView() : op === 'identity' ? { ok: true, email: 'member@example.com', identities: [{ provider: 'email' }] } : { ok: true })); };
   const subscriptions = {
     snapshot: async () => snap,
     check: async () => ({ ...snap, seq: snap.seq + 1 }),
     onChanged: () => () => {},
     save: async () => snap,
-    tokens: async () => { acalls.push(['tokens']); return tok; },
-    tokensScan: async options => { acalls.push(['tokensScan', options]); return tok; },
-    tokensEnable: async on => { acalls.push(['tokensEnable', on]); tok = { ...tok, seq: tok.seq + 1, enabled: on }; return tok; },
-    tokensLive: async on => { acalls.push(['tokensLive', on]); return tok; },
-    onTokens: fn => { tokListen = fn; return () => { tokListen = null; }; },
   };
   const rooms = withRooms ? {
     account: { request: reply, identity: () => reply('identity'), security: section => reply('security', section), securityOpened: () => acalls.push(['securityOpened']), changed: () => acalls.push(['changed']), name: () => '로그인 이름' },
@@ -1927,47 +1922,20 @@ function accountFaceHarness(t, { rows = [roomRow('c', 'claude', { price: 290000,
     bind: api => { bound = api; },
   } : undefined;
   const h = harness(t, { options: { subscriptions, ...(rooms ? { rooms } : {}) } });
-  return { ...h, acalls, ops: () => acalls.map(c => c[0]), bound: () => bound, pushTokens: v => tokListen?.(v), room: () => h.view.last().rooms?.account };
+  return { ...h, acalls, ops: () => acalls.map(c => c[0]), bound: () => bound, room: () => h.view.last().rooms?.account };
 }
 async function enterAs(h) { await settle(); h.face.setState(signedIn()); await settle(30); }
 
-test('the token line stands under the cost line, and also alone when there is no subscription (설계 3.4)', async t => {
+// 모델별 토큰 줄과 맨 위 「지금 출력」은 12-18 유호님 「솔리오에 이 기능 이제 없어도 될것같아」로 걷어냈다
+test('the subscriptions room keeps the cost line and has no token line or 「지금 출력」, with or without a subscription', async t => {
   const h = accountFaceHarness(t);
   await enterAs(h);
-  assert.deepEqual(h.view.last().room.solio.extra.map(r => r.key), ['cost', 'tok']);
-  assert.equal(h.ops().filter(o => o === 'tokens').length, 1, 'read once on the way into Solio');
+  assert.deepEqual(h.view.last().room.solio.extra.map(r => r.key), ['cost']);
+  assert.equal(h.view.last().room.solio.brief?.live, undefined);
   const none = accountFaceHarness(t, { rows: [] });
   await enterAs(none);
-  assert.deepEqual(none.view.last().room.solio.extra.map(r => r.key), ['tok'], 'no subscription still shows the token line');
+  assert.deepEqual(none.view.last().room.solio.extra.map(r => r.key), []);
   assert.equal(none.view.last().room.solio.rows.length, 0);
-});
-
-// 11-20부터 구독 방 맨 위의 「지금 출력」이 늘 보이므로, 실시간은 줄이 열렸는지와 상관없이 구독 방이 보이는 동안 부탁한다(솔리오 구독 비서 설계 3.3)
-test('live counting is asked while the subscriptions room is shown, and stops under another room or a hidden window (솔리오 구독 비서 3.3)', async t => {
-  const h = accountFaceHarness(t);
-  await enterAs(h);
-  await settle();
-  // 12-02부터 솔리오의 첫 화면은 「한 번에 처리」 카드다. 그 뒤에 숨은 구독 방은 실시간을 부탁하지 않는다(솔리오_첫화면_20261201)
-  assert.ok(!h.acalls.some(c => c[0] === 'tokensLive' && c[1] === true), 'the hidden subscriptions room behind the first-screen card does not ask');
-  assert.equal(h.face.handle('room-go', 'subs'), true, '「SOLIO ⌄」의 「구독」');
-  await settle();
-  assert.deepEqual(h.acalls.filter(c => c[0] === 'tokensScan' || c[0] === 'tokensLive').map(c => [c[0], c[1]]), [['tokensScan', { force: false }], ['tokensLive', true]], 'the room shown asks at once');
-  const live = h.view.last().room.solio.brief?.live;
-  assert.equal(live?.state, 'on', 'the 「지금 출력」 line is in the scene');
-  h.face.handle('subs-manage');
-  await settle();
-  assert.deepEqual(h.acalls.at(-1).slice(0, 2), ['tokensLive', false], 'another room over it stops the live count');
-  h.face.handle('aside-back');
-  await settle();
-  assert.deepEqual(h.acalls.filter(c => c[0] === 'tokensLive').at(-1).slice(0, 2), ['tokensLive', true], 'coming back asks again');
-  h.view.isHidden = () => true;
-  h.face.handle('hidden');
-  await settle();
-  assert.deepEqual(h.acalls.filter(c => c[0] === 'tokensLive').at(-1).slice(0, 2), ['tokensLive', false], 'a hidden window stops it');
-  h.view.isHidden = () => false;
-  h.face.handle('visible');
-  await settle();
-  assert.deepEqual(h.acalls.filter(c => c[0] === 'tokensLive').at(-1).slice(0, 2), ['tokensLive', true], 'a shown window asks again');
 });
 
 test('「계정」 opens 내 계정 in the face: focus on its first sentence, the account read through the bridge, the old screen untouched (설계 9.3)', async t => {

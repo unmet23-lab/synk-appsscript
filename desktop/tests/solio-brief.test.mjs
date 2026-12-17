@@ -4,8 +4,7 @@
 // 무작위 맞대기처럼 갈래를 나눠야 하면 갈래마다 걸린 수도 단언한다(구조 다시 보기 4절 P2-6).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { solioBrief, briefHead, briefSoon, briefDiag, briefDial, briefBoard, briefGroups, paceOf, REPORT_SHOWN, poolRunout, poolSay, dailyDiag, diagWhen, briefLive, tokSample, todayOut, recentOut, soonWhen, SOON_SHOWN, RECENT_MS, DIAL_MS } from '../renderer/solio-brief.mjs';
-import { tokenSummary } from '../renderer/subscriptions-tokens.mjs';
+import { solioBrief, briefHead, briefSoon, briefDiag, briefDial, briefBoard, briefGroups, paceOf, REPORT_SHOWN, poolRunout, poolSay, dailyDiag, diagWhen, soonWhen, SOON_SHOWN, DIAL_MS } from '../renderer/solio-brief.mjs';
 import { solioToday } from '../renderer/solio-today.mjs';
 import { serviceFacts, serviceGroups, poolTimeline, POOL_SHORT, flowCreditOf, officialPrice } from '../renderer/subscriptions-model.mjs';
 
@@ -140,21 +139,6 @@ test('only manual subscriptions: nothing to fold, the rows stay in sight (Fable 
   assert.equal(solioBrief({ today: solioToday({ snapshot: s }, NOW), snapshot: s }, NOW), null);
 });
 
-test('a rescan in the middle keeps the last ten minutes; only the very first count starts over (Fable 최종 F3)', () => {
-  const day = '2026-11-20', cells = out => [[day, 'claude', 'claude-opus-5-5', 0, out, 0, 0, 0, 1]];
-  let prev = { enabled: true, scannedAt: NOW - H, cells: cells(1000) }, samples = tokSample([], prev, null, NOW);
-  for (let k = 1; k <= 14; k++) { const t = { ...prev, cells: cells(1000 + k * 10) }; samples = tokSample(samples, t, prev, NOW + k * 60e3); prev = t; }
-  assert.equal(recentOut(samples, NOW + 14 * 60e3).delta, 100);
-  const scanning = { ...prev, scanning: true };
-  samples = tokSample(samples, scanning, prev, NOW + 14.5 * 60e3);
-  const done = { ...prev, scanning: false, scannedAt: NOW + 15 * 60e3, cells: cells(1150) };
-  samples = tokSample(samples, done, scanning, NOW + 15 * 60e3);
-  assert.equal(recentOut(samples, NOW + 15 * 60e3).partial, false, 'still ten minutes deep after the rescan');
-  assert.equal(briefLive(done, samples, NOW + 15 * 60e3).small.startsWith('최근 10분 '), true);
-  const first = { enabled: true, scanning: true, scannedAt: null, cells: cells(5) };
-  assert.equal(tokSample(samples, first, done, NOW + 16 * 60e3).length, 1, 'the very first count starts over');
-});
-
 test('running dry exactly when another account opens is not a block (GPT 검수 GA2)', () => {
   // 남은 25%를 하루 25%씩 쓰고 다른 계정이 정확히 하루 뒤 열린다
   const a = weekly('claude', 75, NOW + 5 * D, { plan: 'pro' }), b = weekly('claude', 100, NOW + D, { plan: 'pro' });
@@ -249,17 +233,6 @@ test('an API credit that disappears on the bill day is said with the bill (GPT �
   const a = weekly('claude', 10, NOW + 5 * D, { plan: 'max_20x', billDay: 21, apiCredit: 30, apiCreditUntil: new Date(2026, 10, 21).getTime() });
   const s = snap([a], { [a.id]: 1 }), soon = briefSoon(s, briefGroups(s, NOW), NOW, []);
   assert.ok(soon.all.some(i => /API 크레딧 \$30가 사라집니다/.test(i.text)), JSON.stringify(soon.all));
-});
-
-test('a quiet stretch keeps its last value as the ten-minute baseline (GPT 검수 GA14)', () => {
-  const day = '2026-11-20', cells = out => [[day, 'claude', 'claude-opus-5-5', 0, out, 0, 0, 0, 1]];
-  const t0 = { enabled: true, scannedAt: NOW - H, cells: cells(100) };
-  let samples = tokSample([], t0, null, NOW);
-  const t1 = { ...t0, cells: cells(200) };
-  samples = tokSample(samples, t1, t0, NOW + 20 * 60e3);
-  const t2 = { ...t0, cells: cells(210) };
-  samples = tokSample(samples, t2, t1, NOW + 21 * 60e3);
-  assert.equal(recentOut(samples, NOW + 21 * 60e3).delta, 110);
 });
 
 test('Codex with Pro and Plus mixed has no common unit, so no pool forecast (설계 검토 D4)', () => {
@@ -423,41 +396,6 @@ test('diagnosis once a day: kept through the day, counted again on a new day rea
   assert.equal(dailyDiag(mRead, sRead, briefGroups(sRead, T + H), T + H), mRead, 'and that read is kept through the day');
 });
 
-// Gemini 사용량 조회를 다시 켰다(11-26 결정). Gemini CLI 기록의 토큰은 지금 출력에도 들어간다
-test('Gemini tokens recorded today count toward live output and stay in dated history', () => {
-  const day = '2026-11-20';
-  const tokens = { cells: [
-    [day, 'gemini', 'gemini-3.5-flash', 1, 50, 0, 0, 0, 1],
-    [day, 'gpt', 'gpt-test', 1, 9, 0, 0, 0, 1],
-  ] };
-  assert.deepEqual(todayOut(tokens, NOW), { day, by: { gemini: 50, gpt: 9 }, out: 59 });
-  const stored = tokenSummary(tokens, 'week', NOW).models.find(model => model.service === 'gemini');
-  assert.equal(stored.daily[day], 50);
-});
-
-test('live output: off, first count, and today with the last ten minutes (설계 3.3, 설계 검토 D8)', () => {
-  assert.deepEqual(briefLive({ enabled: false }, [], NOW), { state: 'off', big: '', unit: '', small: '토큰 세기가 꺼져 있습니다.' });
-  assert.equal(briefLive({ enabled: true, scanning: true, progress: { done: 12, total: 340 } }, [], NOW).small, '처음 세는 중입니다. 12/340');
-  const day = '2026-11-20', cells = out => [[day, 'claude', 'claude-opus-5-5', 0, out * 0.7, 0, 0, 0, 1], [day, 'gpt', 'gpt-6.2-sol', 0, out * 0.3, 0, 0, 0, 1], ['2026-11-19', 'claude', 'claude-opus-5-5', 0, 9e9, 0, 0, 0, 1]];
-  const t0 = { enabled: true, scannedAt: NOW - H, cells: cells(30_000_000) };
-  let samples = tokSample([], t0, null, NOW);
-  let live = briefLive(t0, samples, NOW, NOW);
-  assert.deepEqual([live.big, live.unit, live.small], ['3,000만', '오늘 AI가 답으로 쓴 토큰', 'Claude Code에서 70%']);
-  const t1 = { ...t0, cells: cells(30_500_000) };
-  samples = tokSample(samples, t1, t0, NOW + 3 * 60e3);
-  assert.equal(briefLive(t1, samples, NOW + 3 * 60e3, NOW).small, '방금부터 50만 · Claude Code에서 70%');
-  // 10분이 지나도록 더 늘지 않았으면 쉬는 중이다
-  assert.equal(briefLive(t1, samples, NOW + 3 * 60e3 + RECENT_MS + 1, NOW).small, '최근 10분은 쉬는 중 · Claude Code에서 70%');
-  // 다 훑은 셈이 바뀐 알림(밀린 몫이 섞인다)은 기억을 비우지 않고 앞 값을 그만큼 올려 잇는다. 밀린 몫은 최근 10분에 들지 않는다(화면 검수 A4)
-  const t2 = { ...t1, scannedAt: NOW + 4 * 60e3, cells: cells(40_000_000) };
-  samples = tokSample(samples, t2, t1, NOW + 4 * 60e3);
-  assert.deepEqual(samples.map(x => x.out), [39_500_000, 40_000_000]);
-  assert.equal(recentOut(samples, NOW + 4 * 60e3).delta, 500_000);
-  // 날이 바뀌면 새로 센다
-  const nextDay = { ...t2, cells: [['2026-11-21', 'claude', 'claude-opus-5-5', 0, 1000, 0, 0, 0, 1]] };
-  assert.deepEqual(tokSample(samples, nextDay, t2, NOW + D).map(x => x.out), [1000]);
-});
-
 test('the first screen keeps the rules: two sentences on top, three coming-up lines, rows folded under 상세내역 (설계 4절)', () => {
   const { rows, stats } = sevenOfTen();
   const b = brief(snap(rows, stats));
@@ -523,19 +461,6 @@ test('a forecast rounded to the hour never lands before now (화면 검수 r2 A8
   const a = weekly('claude', 90, NOW + 5 * D, { plan: 'pro' });
   const s = snap([a], { [a.id]: (10 / 28) * 60 * 24 }), b = brief(s);
   assert.equal(b.head.say, '지금 속도면 Claude는 30분 뒤쯤 바닥납니다.');
-});
-
-test('the ten-minute baseline survives a finished rescan; yesterday’s values never count today (화면 검수 r2 A10 · A11)', () => {
-  const day = '2026-11-20', cells = out => [[day, 'claude', 'claude-opus-5-5', 0, out, 0, 0, 0, 1]];
-  const t0 = { enabled: true, scannedAt: NOW - H, cells: cells(100) };
-  let samples = tokSample([], t0, null, NOW);
-  const t1 = { ...t0, cells: cells(150) };
-  samples = tokSample(samples, t1, t0, NOW + 12 * 60e3);
-  const t2 = { ...t0, scannedAt: NOW + 17 * 60e3, cells: cells(300) };
-  samples = tokSample(samples, t2, t1, NOW + 17 * 60e3);
-  assert.deepEqual(recentOut(samples, NOW + 17 * 60e3), { delta: 50, partial: false });
-  const midnight = new Date(2026, 10, 21).getTime();
-  assert.equal(recentOut([{ t: midnight - 5 * 60e3, day, out: 1000 }], midnight + 3 * 60e3), null);
 });
 
 test('bills of one service on one day keep the API credit that disappears (화면 검수 r2 A12)', () => {

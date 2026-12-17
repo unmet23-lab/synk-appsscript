@@ -597,7 +597,6 @@
   "raw": {
     "agy-file-login.cjs": "구독과 로그인 자료",
     "ai-subscriptions.cjs": "구독과 로그인 자료",
-    "ai-tokens.cjs": "구독과 로그인 자료",
     "auth-store.cjs": "구독과 로그인 자료",
     "byok-fallback-subscription-text.cjs": "구독과 로그인 자료",
     "claude-auth-lock.cjs": "구독과 로그인 자료",

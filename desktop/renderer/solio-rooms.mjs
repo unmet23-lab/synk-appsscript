@@ -1,7 +1,7 @@
 // 솔리오 안쪽의 나머지(2단계 둘째 조각)를 구독 스냅숏에서 만든다. DOM이 없다.
 // 설계: docs/디자인/플랫폼_클라이언트_검정구_20261116/2단계_둘째조각_구현설계.md 1~6절. 셈은 subscriptions-model.mjs를 그대로 쓰고,
 // 이 파일은 그 숫자를 합니다체 글과 줄 자료로 옮긴다. 옛 구독 판(subscriptions.mjs)의 입력 검사 규칙은 닫힌 함수 안에 있어 여기에 옮겨 적었다(설계 14절 D3).
-// 모델별 토큰의 기간 묶기와 숫자 글은 subscriptions-tokens.mjs, 내 계정의 자료 읽기는 옛 내 계정(account-page.mjs)의 순수 함수를 그대로 쓴다.
+// 내 계정의 자료 읽기는 옛 내 계정(account-page.mjs)의 순수 함수를 그대로 쓴다.
 //
 // 줄 하나: { key, nm, sub, mid, val, when, now, unread, gap, label, more }
 // 안쪽 한 줄은 [종류, …]이다(시안 nodesOf). 함수 대신 동작 이름을 적는다.
@@ -11,10 +11,9 @@
 //   ['pick', 이름, [[글, 값]…], 지금 값, 칸 이름, 동작] · ['fld', 이름, 값, 도움말, 칸 이름, 종류] · ['qa', 물음, 답] · ['grp', 이름, [안쪽…], 숨김]
 //   ['gauge', 이름, 몫(0~100), 값, 오른쪽] · ['tog', 이름, 설명, 켜짐, 동작, 표시] · ['confirm', 물음, [사실…], [단추…]](줄 안에서 펼치는 확인, 설계 8.3)
 //   tog의 일곱째 칸은 그 단추의 인자다(설정 방의 칸 이름). 같은 동작의 tog가 여럿이어도 다시 그린 뒤 초점이 같은 단추로 돌아온다
-// 줄의 watch가 참이면 화면이 그 줄을 열고 접을 때 알린다(모델별 토큰의 실시간, 계정 지우기 확인 묶음).
+// 줄의 watch가 참이면 화면이 그 줄을 열고 접을 때 알린다(계정 지우기 확인 묶음).
 import { ORDER, num, nameOf, planName, planKey, accountState, passesOf, passPlan, apiCreditPlan, apiCreditOf, apiCredits, API_CREDIT_SERVICES, flowCreditOf, flowCredits, officialPrice, costOf, billList, nextMonthlyBill, monthSummary, summaryOn, shownAnnual, serviceGroups, isUsedUp, isFamilyFree, monthlyBill, pickUsageTips, restWeeks, readAhead, DAY_MS } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, josa, joinNames, whenWords, korDate, benefitInfo } from './solio-today.mjs';
-import { TOKEN_RANGES, hasTokenError, modelLabel, tokenSummary, tokenText } from './subscriptions-tokens.mjs';
 import { NAME_MAX, nameProblem, pendingDeletion, membershipLines, sessionRows, signInMethods } from './account-page.mjs';
 import { pcSettingsRow } from './pc-fit-model.mjs';
 import { timeWords } from './solio-today-schedule.mjs';
@@ -882,86 +881,8 @@ function loginSteps(snapshot, svc, st, key, ctx, { relogin = null } = {}) {
   return out;
 }
 
-/* ── 구독 방의 「모델별 토큰」 줄(설계 3절, 설계 검토 D8). 기간 묶기와 모델 이름은 subscriptions-tokens.mjs를 그대로 쓴다.
-   st: { tokRange, tokAll, tokLegacyAll, armed, busy, notes }. 토큰 자료가 없거나(아직 읽지 않음, 본체가 거절) ok가 아니면 줄을 세우지 않는다 ── */
-export const TOK_SHOWN = 6;
-// 오른쪽 칸의 프로그램 이름. 본체가 기록을 읽는 도구 넷이다
-const TOK_TOOLS = Object.freeze({ claude: 'Claude Code', gpt: 'Codex', grok: 'Grok CLI', gemini: 'Gemini CLI' });
-export const TOK_SUB = 'AI가 답으로 쓴 글의 양';
-const TOK_SPAN = Object.freeze({ today: '오늘', week: '지난 7일', month: '지난 30일' });
-const tokDay = (key, now) => (Number(key.slice(0, 4)) !== new Date(now).getFullYear() ? Number(key.slice(0, 4)) + '년 ' : '') + Number(key.slice(5, 7)) + '월 ' + Number(key.slice(8, 10)) + '일';
-const tokShare = m => { const p = Math.round((m.share || 0) * 100); return p === 0 && m.out > 0 ? '1% 미만' : p + '%'; };
+/* 줄 이름과 요약을 화면 읽기 프로그램에 한 문장으로 */
 const rowLabel = parts => parts.filter(Boolean).join(', ') + '. 자세한 내용은 이 줄 아래에 펼쳐집니다.';
-export function tokRow(tokens, st = {}, now = Date.now()) {
-  if (!tokens || tokens.ok !== true) return null;
-  const off = act => (st.busy === 'tok:' + act ? 'off' : '');
-  const note = ['live', st.notes?.get?.('tok') || ''];
-  // 이름 아래에 「토큰」이 무엇인지 한 줄로 단다. 처음 보는 사람은 이름만으로 알아듣지 못했다(11-23 맹검)
-  const base = { key: 'tok', nm: '모델별 토큰', sub: TOK_SUB, watch: true };
-  if (!tokens.enabled) {
-    return { ...base, mid: '꺼져 있습니다', val: '', when: '', unread: true, label: rowLabel(['모델별 토큰', TOK_SUB, '꺼져 있습니다']), more: [
-      ['say', '모델마다 AI가 답으로 쓴 토큰을 셉니다. 토큰은 AI가 읽고 쓴 글의 양입니다.'],
-      ['note', '켜면 이 PC에 남은 대화 기록에서 모델 이름과 토큰 수만 꺼내 더합니다. 대화 내용은 꺼내 두지 않고 밖으로 보내지 않습니다. 로그인 정보 파일은 열지 않습니다.'],
-      ['note', '이 PC에 남기는 것은 날짜와 모델별 숫자, 어느 기록 파일을 어디까지 읽었는지입니다. 끄면 모두 지웁니다.'],
-      ['acts', [['모델별 토큰 켜기', 'tok-on', '', off('tok-on')]]],
-      note,
-    ] };
-  }
-  // 끄기는 두 번 누른다(설계 8절). 묻는 동안 알림 줄에 무엇이 지워지는지 쓴다
-  const armed = !!st.armed && st.armed.key === 'tok' && st.armed.act === 'tok-off';
-  const offBtn = [armed ? '한 번 더 누르면 끄고 지웁니다' : '끄기', 'tok-off', '', flags(armed && 'warn', off('tok-off'))];
-  const live = armed ? ['live', '끄면 모은 숫자를 지웁니다. 다시 켜면 처음부터 다시 셉니다.'] : note;
-  const p = tokens.progress, progress = p && p.total ? fmt(p.done) + '/' + fmt(p.total) : '';
-  if (!tokens.scannedAt) {
-    if (tokens.scanning) {
-      return { ...base, mid: '처음 세는 중입니다', val: progress, when: '', label: rowLabel(['모델별 토큰', TOK_SUB, '처음 세는 중입니다', progress && '기록 파일 ' + progress]), more: [
-        ['say', '처음이라 이 PC의 기록 파일을 모두 세고 있습니다.'],
-        ['note', '기록이 많으면 몇 분 걸립니다. 다른 화면을 봐도 계속 셉니다.'],
-        ['acts', [offBtn]], live] };
-    }
-    const stopped = hasTokenError(tokens.error);
-    const mid = stopped ? '세다가 멈췄습니다' : '아직 세지 않았습니다';
-    return { ...base, mid, val: '', when: '', unread: true, label: rowLabel(['모델별 토큰', TOK_SUB, mid]), more: [
-      ['say', stopped ? '기록 파일을 세다가 멈췄습니다.' : '아직 기록 파일을 세지 않았습니다.'],
-      ['acts', [['다시 세기', 'tok-scan', '', off('tok-scan')], offBtn]], live] };
-  }
-  const range = TOKEN_RANGES.some(([k]) => k === st.tokRange) ? st.tokRange : 'week';
-  const s = tokenSummary(tokens, range, now), span = TOK_SPAN[s.range], top = s.models[0] || null;
-  // 닫힌 줄의 요약은 한 가지만 말한다(시안 맹검 11-18)
-  const mid = top ? '가장 많이 쓴 모델은 ' + top.label + '입니다 · ' + tokShare(top) : s.range === 'today' ? '오늘은 센 응답이 없습니다' : span + ' 동안 센 응답이 없습니다';
-  const val = top ? tokenText(s.total.out) : '';
-  const when = top ? span + ' · 응답 ' + fmt(s.total.n) + '번' : '';
-  const more = [['pick', '기간', TOKEN_RANGES.map(([k, t]) => [t, k]), s.range, '', 'tok-range']];
-  for (const m of st.tokAll ? s.models : s.models.slice(0, TOK_SHOWN)) more.push(['gauge', m.label, Math.max(Math.round(m.share * 100), m.out > 0 ? 1 : 0), tokenText(m.out), (TOK_TOOLS[m.service] || m.tool) + ' · 응답 ' + fmt(m.n) + '번']);
-  if (s.models.length > TOK_SHOWN) more.push(['acts', [[st.tokAll ? '여섯 개만 보기' : '모델 ' + s.models.length + '개 모두 보기', 'tok-all', '']]]);
-  if (s.late.length) more.push(['note', s.late.map(l => (TOK_TOOLS[l.service] || l.tool) + ' 기록은 ' + tokDay(l.since, now) + '부터').join(', ') + ' 있습니다. 그 전 날은 비어 있습니다.']);
-  const tools = tokens.tools || {}, found = ['claude', 'gpt', 'grok', 'gemini'].some(k => tools[k] > 0);
-  const about = [];
-  if (top) about.push('AI가 답으로 쓴 토큰(글의 양)이 많은 순서입니다.', '오른쪽은 그 모델을 쓴 프로그램입니다.');
-  if (!found) about.push('이 PC에서 Claude Code, Codex, Grok CLI, Gemini CLI의 기록을 아직 찾지 못했습니다.');
-  about.push('이 PC에 기록이 남지 않는 웹과 휴대폰 사용은 빠집니다.');
-  if (tools.agy) about.push('Antigravity CLI는 토큰 수를 남기지 않아 세지 못합니다.');
-  more.push(['note', about.join(' ')]);
-  const last = Math.max(Number(tokens.scannedAt) || 0, Number(tokens.liveAt) || 0), facts = [];
-  const legacyRanges = Array.isArray(tokens.legacyRanges) ? tokens.legacyRanges.filter(r => Array.isArray(r) && r.length >= 4) : [];
-  if (tokens.scanning) facts.push('지금 다시 세고 있습니다' + (progress ? '(기록 파일 ' + progress + ')' : '') + '.');
-  else if (last) facts.push((dayStart(last) === dayStart(now) ? '' : md(last) + ' ') + hm(last) + '에 마지막으로 셌습니다.');
-  if (tokens.live) facts.push('구독 방을 열어 두면 답이 끝날 때마다 숫자를 더합니다.');
-  if (tokens.failed > 0 && !tokens.scanning) facts.push('읽지 못한 파일이 ' + fmt(tokens.failed) + '개 있습니다.');
-  if (hasTokenError(tokens.error)) facts.push('지난번에는 끝까지 세지 못했습니다.');
-  if (facts.length) more.push(['note', facts.join(' ')]);
-  if (legacyRanges.length) {
-    more.push(['note', '응답 번호가 남지 않아 중복을 확인할 수 없는 기록은 날짜별 가능한 범위를 보여 줍니다. 위쪽 합계에는 선택한 기간의 기록만 계산하고 기간 밖 기록은 더하지 않습니다.']);
-    for (const [day, model, min, max] of st.tokLegacyAll ? legacyRanges : legacyRanges.slice(0, TOK_SHOWN)) {
-      const lo = Math.max(0, Number(min) || 0), hi = Math.max(lo, Number(max) || 0);
-      const line = [day ? tokDay(String(day), now) : '', modelLabel(model), '출력 ' + fmt(lo) + '~' + fmt(hi) + '토큰'].filter(Boolean).join(' · ');
-      more.push(['note', line]);
-    }
-    if (legacyRanges.length > TOK_SHOWN) more.push(['acts', [[st.tokLegacyAll ? '여섯 줄만 보기' : '기록 ' + fmt(legacyRanges.length) + '건 모두 보기', 'tok-legacy-all', '']]]);
-  }
-  more.push(['acts', [['토큰 다시 세기', 'tok-scan', '', flags(tokens.scanning && 'off', off('tok-scan'))], offBtn]], live);
-  return { ...base, mid, val, when, unread: !top, label: rowLabel(['모델별 토큰', TOK_SUB, mid, val && val + ' 토큰', when]), more };
-}
 
 /* ── 내 계정 방(설계 5절, 설계 검토 D1 · D4 · D5 · D11 · D12). 자료는 accountView와 accountIdentity다 ── */
 /* 오류 글. 옛 내 계정의 MESSAGES를 합니다체로 다시 썼다 */

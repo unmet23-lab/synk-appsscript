@@ -3,9 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { removeWarn, CODE_SAY, DEFAULT_SAY, codeSay, costRow, manageRoom, addItems, manageOpenKey, checkBillDay, parsePass, parseApi, parseFlow, parseCost, parseManual, checkCode, checkKey, checkEmail, checkRate, readWord, MANAGE_HELP, ADD_SERVICES, tokRow, TOK_SHOWN, accountRoom, accountSay, checkName, ACCOUNT_SAY, ACCOUNT_NETWORK_SAY, ACCOUNT_DEFAULT_SAY, SESSIONS_SHOWN,
+import { removeWarn, CODE_SAY, DEFAULT_SAY, codeSay, costRow, manageRoom, addItems, manageOpenKey, checkBillDay, parsePass, parseApi, parseFlow, parseCost, parseManual, checkCode, checkKey, checkEmail, checkRate, readWord, MANAGE_HELP, ADD_SERVICES, accountRoom, accountSay, checkName, ACCOUNT_SAY, ACCOUNT_NETWORK_SAY, ACCOUNT_DEFAULT_SAY, SESSIONS_SHOWN,
   settingsRoom, updateWords, updateSay, updateOf, updateParts, UPDATE_BTN, backupUpdateOf, checkShortcut, checkQuiet, desktopSay, ZOOMS, DIAG_SAY, DRAFT_SAY, SHORTCUT_SAY, tipWords, tipDoneWords, subTips } from '../renderer/solio-rooms.mjs';
-import { tokenDay } from '../renderer/subscriptions-tokens.mjs';
 
 const NOW = new Date(2026, 10, 18, 10, 0).getTime(), D = 864e5, H = 3600e3;
 const weekly = (id, service, used, resetsAt, extra = {}) => ({ id, service, source: 'auto', label: service, kind: 'weekly', state: 'ok', plan: 'pro', email: id + '@example.com', folder: true, live: { readAt: NOW - 5 * 60e3, weekly: { usedPercent: used, resetsAt } }, ...extra });
@@ -506,103 +505,6 @@ test('input checks: other subscriptions, code, key, e-mail and the dollar rate',
   assert.equal(DEFAULT_SAY, '요청을 마치지 못했습니다. 잠시 뒤 다시 해 주세요.');
 });
 
-/* ── 모델별 토큰 줄(설계 3절, 설계 검토 D8) ── */
-const dayKey = k => tokenDay(NOW - k * D);
-// 본체 칸의 차례: [날짜, 도구, 모델, 입력, 출력, 캐시 읽기, 캐시 쓰기, 생각, 응답 수]
-const cell = (k, service, model, out, n) => [dayKey(k), service, model, 10, out, 0, 0, 0, n];
-const tokOn = (extra = {}) => ({ ok: true, enabled: true, epoch: 1, seq: 1, scanning: false, progress: null, scannedAt: NOW - 30 * 60e3, liveAt: null, live: false, since: dayKey(20), sinceBy: { claude: dayKey(20), gpt: dayKey(20) }, tools: { claude: 3, gpt: 2 }, failed: 0, error: null,
-  cells: [cell(0, 'claude', 'claude-opus-5-5', 6100, 40), cell(1, 'claude', 'claude-opus-5-5', 1000, 10), cell(2, 'gpt', 'gpt-6.1-sol', 2900, 25), cell(10, 'claude', 'claude-sonnet-5', 50000, 90)], ...extra });
-const tokSt = (extra = {}) => ({ notes: new Map(), tokRange: 'week', tokAll: false, ...extra });
-
-test('token line: switched off says so dimly, explains what it reads and offers to switch on', () => {
-  assert.equal(tokRow(null, tokSt(), NOW), null, 'no line before the state is read');
-  assert.equal(tokRow({ ok: false, code: 'SIGN_IN_REQUIRED' }, tokSt(), NOW), null);
-  const row = tokRow({ ok: true, enabled: false }, tokSt(), NOW);
-  assert.deepEqual([row.key, row.nm, row.mid, row.unread, row.watch], ['tok', '모델별 토큰', '꺼져 있습니다', true, true]);
-  // 이름 아래 한 줄이 「토큰」을 풀어 준다(11-23 맹검: 설명 없이 나온 기술 낱말)
-  assert.equal(row.sub, 'AI가 답으로 쓴 글의 양');
-  assert.ok(row.label.startsWith('모델별 토큰, AI가 답으로 쓴 글의 양, 꺼져 있습니다'));
-  assert.equal(tokRow(tokOn(), tokSt(), NOW).sub, 'AI가 답으로 쓴 글의 양', 'the counted line keeps the same explanation');
-  assert.equal(row.more[0][1], '모델마다 AI가 답으로 쓴 토큰을 셉니다. 토큰은 AI가 읽고 쓴 글의 양입니다.');
-  assert.ok(kinds(row.more, 'note').some(n => /끄면 모두 지웁니다\.$/.test(n[1])), 'what stays on this PC and that switching off clears it');
-  assert.deepEqual(actsOf(row.more).map(a => a[1]), ['tok-on']);
-});
-
-test('token line: the first count shows its progress, a stopped count offers 「다시 세기」', () => {
-  const first = tokRow(tokOn({ scannedAt: null, scanning: true, progress: { done: 120, total: 1840 } }), tokSt(), NOW);
-  assert.deepEqual([first.mid, first.val], ['처음 세는 중입니다', '120/1,840']);
-  assert.ok(kinds(first.more, 'note').some(n => n[1] === '기록이 많으면 몇 분 걸립니다. 다른 화면을 봐도 계속 셉니다.'));
-  assert.deepEqual(actsOf(first.more).map(a => a[1]), ['tok-off'], 'it can still be switched off');
-  const stopped = tokRow(tokOn({ scannedAt: null, error: 'SCAN_FAILED' }), tokSt(), NOW);
-  assert.equal(stopped.mid, '세다가 멈췄습니다');
-  assert.deepEqual(actsOf(stopped.more).map(a => a[1]), ['tok-scan', 'tok-off']);
-});
-
-test('token line: the closed line says one thing, the top model and its share, with the total and responses', () => {
-  const row = tokRow(tokOn(), tokSt(), NOW);
-  assert.equal(row.mid, '가장 많이 쓴 모델은 Opus 5.5입니다 · 71%');
-  assert.equal(row.val, '1만');
-  assert.equal(row.when, '지난 7일 · 응답 75번');
-  const pick = kinds(row.more, 'pick')[0];
-  assert.deepEqual([pick[1], pick[2], pick[3], pick[5]], ['기간', [['오늘', 'today'], ['7일', 'week'], ['30일', 'month']], 'week', 'tok-range']);
-  const gauges = kinds(row.more, 'gauge');
-  assert.deepEqual(gauges.map(g => [g[1], g[2], g[3], g[4]]), [['Opus 5.5', 71, '7,100', 'Claude Code · 응답 50번'], ['GPT-6.1 Sol', 29, '2,900', 'Codex · 응답 25번']]);
-  const month = tokRow(tokOn(), tokSt({ tokRange: 'month' }), NOW);
-  assert.equal(month.mid, '가장 많이 쓴 모델은 Sonnet 5입니다 · 83%');
-  assert.equal(month.when, '지난 30일 · 응답 165번');
-  const today = tokRow(tokOn({ cells: [cell(3, 'claude', 'claude-opus-5-5', 100, 1)] }), tokSt({ tokRange: 'today' }), NOW);
-  assert.deepEqual([today.mid, today.val, today.when, today.unread], ['오늘은 센 응답이 없습니다', '', '', true]);
-  const none = tokRow(tokOn({ cells: [] }), tokSt(), NOW);
-  assert.equal(none.mid, '지난 7일 동안 센 응답이 없습니다');
-});
-
-test('token line: a share under 0.5% says 「1% 미만」, more than six models fold behind 「모두 보기」', () => {
-  const tiny = tokRow(tokOn({ cells: [cell(0, 'claude', 'claude-opus-5-5', 1, 1), cell(0, 'gpt', 'gpt-6.1-sol', 999, 1)] }), tokSt(), NOW);
-  assert.deepEqual(kinds(tiny.more, 'gauge').map(g => [g[2], g[3]]), [[100, '999'], [1, '1']], 'a used model keeps at least a sliver of line');
-  // 모델이 아주 많으면 가장 많이 쓴 모델도 0.5%에 못 미칠 수 있다
-  const crowd = tokRow(tokOn({ cells: Array.from({ length: 300 }, (_, i) => cell(0, 'gpt', 'gpt-6.' + i, 1, 1)) }), tokSt(), NOW);
-  assert.match(crowd.mid, / · 1% 미만$/);
-  assert.equal(kinds(crowd.more, 'gauge').length, TOK_SHOWN);
-  const nine = tokOn({ cells: Array.from({ length: 8 }, (_, i) => cell(0, 'gpt', 'gpt-6.' + i, 100 + i, 1)).concat([cell(0, 'claude', 'claude-opus-5-5', 1, 1)]) });
-  const shut = tokRow(nine, tokSt(), NOW), all = tokRow(nine, tokSt({ tokAll: true }), NOW);
-  assert.equal(kinds(shut.more, 'gauge').length, TOK_SHOWN);
-  assert.equal(actsOf(shut.more).find(a => a[1] === 'tok-all')[0], '모델 9개 모두 보기');
-  assert.equal(kinds(all.more, 'gauge').length, 9);
-  assert.equal(kinds(all.more, 'gauge').at(-1)[1], 'Opus 5.5');
-  assert.equal(actsOf(all.more).find(a => a[1] === 'tok-all')[0], '여섯 개만 보기');
-});
-
-test('token line: tools that start late, unreadable files, a stopped count, no records and Antigravity are said as facts', () => {
-  const late = tokRow(tokOn({ sinceBy: { claude: dayKey(20), gpt: dayKey(3) } }), tokSt(), NOW);
-  const month = (k => (d => (d.getMonth() + 1) + '월 ' + d.getDate() + '일')(new Date(NOW - k * D)))(3);
-  assert.ok(kinds(late.more, 'note').some(n => n[1] === 'Codex 기록은 ' + month + '부터 있습니다. 그 전 날은 비어 있습니다.'), 'the tool whose records begin inside the range');
-  const facts = tokRow(tokOn({ failed: 3, error: 'SCAN_FAILED', live: true, liveAt: NOW - 60e3, tools: { claude: 3, agy: 2 } }), tokSt(), NOW);
-  const notes = kinds(facts.more, 'note').map(n => n[1]).join(' ');
-  assert.match(notes, /09:59에 마지막으로 셌습니다\./, 'the later of the scan and the live count');
-  assert.match(notes, /구독 방을 열어 두면 답이 끝날 때마다 숫자를 더합니다\./);
-  assert.match(notes, /읽지 못한 파일이 3개 있습니다\./);
-  assert.match(notes, /지난번에는 끝까지 세지 못했습니다\./);
-  assert.match(notes, /Antigravity CLI는 토큰 수를 남기지 않아 세지 못합니다\./);
-  const empty = tokRow(tokOn({ cells: [], tools: {} }), tokSt(), NOW);
-  assert.match(kinds(empty.more, 'note').map(n => n[1]).join(' '), /이 PC에서 Claude Code, Codex, Grok CLI, Gemini CLI의 기록을 아직 찾지 못했습니다\./);
-  assert.ok(!/많은 순서입니다/.test(kinds(empty.more, 'note').map(n => n[1]).join(' ')), 'no order sentence without models');
-  const again = tokRow(tokOn({ scanning: true, progress: { done: 3, total: 9 } }), tokSt(), NOW);
-  assert.match(kinds(again.more, 'note').map(n => n[1]).join(' '), /지금 다시 세고 있습니다\(기록 파일 3\/9\)\./);
-  assert.equal(actsOf(again.more).find(a => a[1] === 'tok-scan')[3], 'off', 'no second count while one runs');
-  const yesterday = tokRow(tokOn({ scannedAt: NOW - D }), tokSt(), NOW);
-  assert.match(kinds(yesterday.more, 'note').map(n => n[1]).join(' '), /11월 17일 10:00에 마지막으로 셌습니다\./);
-});
-
-test('token line: switching off asks first and says what goes in the status line', () => {
-  const row = tokRow(tokOn(), tokSt({ armed: { key: 'tok', act: 'tok-off', at: NOW } }), NOW);
-  const off = actsOf(row.more).find(a => a[1] === 'tok-off');
-  assert.equal(off[0], '한 번 더 누르면 끄고 지웁니다');
-  assert.match(off[3], /warn/);
-  assert.equal(row.more.at(-1)[1], '끄면 모은 숫자를 지웁니다. 다시 켜면 처음부터 다시 셉니다.');
-  const busy = tokRow(tokOn(), tokSt({ busy: 'tok:tok-scan' }), NOW);
-  assert.equal(actsOf(busy.more).find(a => a[1] === 'tok-scan')[3], 'off');
-});
-
 /* ── 내 계정 방(설계 5절) ── */
 const AID = '11111111-1111-4111-8111-111111111111';
 const sess = (id, extra = {}) => ({ id, product: 'world', label: '', last_seen: new Date(NOW - 2 * H).toISOString(), current: false, revoked: false, ...extra });
@@ -954,9 +856,7 @@ test('screen words: no 해요체 endings and no GEO or SEO anywhere the room fun
   for (const svc of ADD_SERVICES) all.push(...texts(addItems(s, st({ add: { svc } }), NOW)));
   for (const stage of ['browser', 'console', 'verifying']) for (const svc of ['claude', 'gpt', 'gemini']) all.push(...texts(addItems({ ...s, tools: { [svc]: { installed: true } }, login: { id: 'l', service: svc, stage, url: 'https://example.com', needsCode: stage === 'browser' } }, st({ add: { svc } }), NOW)));
   all.push(...Object.values(CODE_SAY), DEFAULT_SAY, ...MANAGE_HELP.flat());
-  // 모델별 토큰 줄과 내 계정 방(둘째 묶음)
-  for (const t of [{ ok: true, enabled: false }, tokOn({ scannedAt: null, scanning: true, progress: { done: 1, total: 2 } }), tokOn({ scannedAt: null, error: 'X' }), tokOn({ failed: 2, error: 'X', live: true, tools: { agy: 1 }, cells: [] }), tokOn({ sinceBy: { gpt: dayKey(2) } })]) all.push(...texts(tokRow(t, tokSt({ armed: { key: 'tok', act: 'tok-off', at: NOW } }), NOW)));
-  all.push(...texts(tokRow(tokOn({ cells: Array.from({ length: 8 }, (_, i) => cell(0, 'gpt', 'gpt-6.' + i, 9, 1)) }), tokSt(), NOW)));
+  // 내 계정 방(둘째 묶음)
   const pend = view({ account: { ...view().account, status: 'deletion-requested' }, dataRequests: [{ kind: 'delete', status: 'pending', request_id: 'r', due_at: new Date(NOW + 7 * D).toISOString() }] });
   for (const acc of [{ loading: true }, { error: ACCOUNT_NETWORK_SAY }, { data: view(), identity: who(), askDelete: true }, { data: pend }, { data: view({ account: { ...view().account, status: 'deletion-requested' } }) }, { data: view({ capabilities: {}, learning: { enabled: false } }), identity: who({ identities: [{ provider: 'google' }], newEmail: 'n@example.com' }) }])
     all.push(...texts(accountRoom(acc, accSt({ armed: { key: 'places', act: 'revoke-all', at: NOW } }), NOW, {})));
@@ -998,30 +898,6 @@ test('a Gemini family account with its own price keeps that price in the grouped
   const bare = costRow(snap([shared]), st(), NOW);
   assert.ok(!bare.more.some(x => x[0] === 'row'), JSON.stringify(bare.more));
   assert.ok(!bare.more.some(x => x[0] === 'say' && /결제됩니다/.test(x[1])), JSON.stringify(bare.more));
-});
-
-test('실제 구독 방의 모델별 토큰 줄은 복원 출력 범위를 표시하고 읽기 오류도 구분한다', () => {
-  const now = new Date(2026, 11, 1, 12).getTime();
-  const tokens = { ok: true, enabled: true, scannedAt: now, cells: [], error: 'UNCONFIRMED_LEGACY_USAGE',
-    legacyRanges: [['2026-11-15', 'claude-opus-5-5', 7, 12]] };
-  const text = data => tokRow(data, {}, now).more.flat().join(' ');
-  assert.match(text(tokens), /11월 15일 · Opus 5.5 · 출력 7~12토큰/);
-  const recent = { ...tokens, cells: [[tokenDay(now), 'claude', 'claude-opus-5-5', 0, 2, 0, 0, 0, 1]],
-    legacyRanges: [['2026-10-21', 'claude-opus-5-5', 7, 12]] };
-  for (const tokRange of ['today', 'week', 'month']) {
-    const row = tokRow(recent, { tokRange }, now);
-    assert.equal(String(row.val), '2');
-    assert.match(row.more.flat().join(' '), /선택한 기간의 기록만.*기간 밖 기록은 더하지 않/);
-  }
-  const many = { ...tokens, legacyRanges: Array.from({ length: 60 }, (_, i) => ['2026-10-21', 'model-' + i, 7, 12]) };
-  const countRanges = expanded => tokRow(many, { tokLegacyAll: expanded }, now).more.filter(([kind, line]) => kind === 'note' && line.includes('7~12토큰')).length;
-  assert.equal(countRanges(false), 6);
-  assert.equal(countRanges(true), 60);
-  assert.match(text(many), /기록 60건 모두 보기/);
-  assert.doesNotMatch(text({ ...tokens, scannedAt: null }), /세다가 멈췄/);
-  assert.match(text({ ...tokens, scannedAt: null, error: 'SCAN_FAILED' }), /세다가 멈췄/);
-  assert.doesNotMatch(text(tokens), /끝까지 세지 못했습니다/);
-  assert.match(text({ ...tokens, error: 'SCAN_FAILED' }), /끝까지 세지 못했습니다/);
 });
 
 // 설계 검토 solio-subs-fix-20261203(결제일 사슬 r1 GA1 · GA2): 지우기를 물을 때의 문장은 본체의 폴더 삭제 기준과 같고,

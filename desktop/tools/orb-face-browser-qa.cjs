@@ -750,13 +750,13 @@ if(!process.versions.electron){
           await mustRoom(w,'subs','20');await wait(300);
           // 방이 뜨는 움직임(orb-room-up, 10px 아래에서 떠오름)이 숨은 창에서는 끝나지 않을 수 있다. 자리는 capture처럼 움직임을 끈 끝 모습으로 잰다
           await w.js("(()=>{if(!document.getElementById('orb-qa-still')){const st=document.createElement('style');st.id='orb-qa-still';st.textContent='#portal-entry,#portal-entry *{transition:none!important;animation:none!important}';document.head.append(st);}return true;})()");
-          const look=()=>w.js("(()=>{const q=s=>document.querySelector('#portal-entry '+s);const det=q('[data-details]'),a=document.activeElement;return {brief:!q('[data-brief]').hidden,board:!q('[data-board]').hidden,repH:!q('[data-rep-h]').hidden,tag:q('[data-say-tag]').hidden?null:q('[data-say-tag]').textContent,say:q('[data-say]').textContent,then:q('[data-then]').textContent,report:[...q('[data-report]').children].map(li=>li.textContent),repMore:q('[data-rep-more]').hidden?null:q('[data-rep-more]').textContent,soonShown:!q('[data-soon]').hidden,diagShown:!q('[data-diag]').hidden,live:q('[data-live]').hidden?null:q('[data-live]').textContent,det:det&&!det.hidden?det.getAttribute('aria-expanded'):null,rows:!q('[data-rows]').hidden,top:!q('[data-details-top]').hidden,active:a?.dataset?.details!==undefined?'details':a?.dataset?.boardFold!==undefined?'fold:'+a.dataset.boardFold:a===document.body?'body':(a?.className||a?.tagName||'')};})()");
+          const look=()=>w.js("(()=>{const q=s=>document.querySelector('#portal-entry '+s);const det=q('[data-details]'),a=document.activeElement;return {brief:!q('[data-brief]').hidden,board:!q('[data-board]').hidden,repH:!q('[data-rep-h]').hidden,tag:q('[data-say-tag]').hidden?null:q('[data-say-tag]').textContent,say:q('[data-say]').textContent,then:q('[data-then]').textContent,report:[...q('[data-report]').children].map(li=>li.textContent),repMore:q('[data-rep-more]').hidden?null:q('[data-rep-more]').textContent,soonShown:!q('[data-soon]').hidden,diagShown:!q('[data-diag]').hidden,det:det&&!det.hidden?det.getAttribute('aria-expanded'):null,rows:!q('[data-rows]').hidden,top:!q('[data-details-top]').hidden,active:a?.dataset?.details!==undefined?'details':a?.dataset?.boardFold!==undefined?'fold:'+a.dataset.boardFold:a===document.body?'body':(a?.className||a?.tagName||'')};})()");
           // 12-12부터 Claude 사용량 화면의 짜임이다: 머리는 이름(.b-svc 첫 글) · 요금제(.b-sub) · 한 문장(.b-say), 줄은 이름 · 쓴 % · 초기화 때 · 막대 색 · 「현재」 글
           const cols=()=>w.js("(()=>[...document.querySelectorAll('#portal-entry [data-board-cols] > .b-col')].map(c=>({svc:c.querySelector('.b-svc').firstChild.textContent,sub:c.querySelector('.b-sub')?.textContent||'',say:c.querySelector('.b-say').textContent,hot:c.querySelector('.b-say').classList.contains('b-hot'),sayColor:getComputedStyle(c.querySelector('.b-say')).color,label:c.getAttribute('aria-label'),rows:[...c.querySelectorAll(':scope > .b-rows:not(.b-more) > li')].map(li=>[[...li.classList].filter(k=>/^b-(open|fix|held|out|idle|away)$/.test(k)).join(' ')+(li.classList.contains('b-first')?' b-first':''),li.querySelector('.b-name').textContent,li.querySelector('.b-pct').textContent,[...li.querySelector('.b-note').childNodes].filter(n=>!n.classList?.contains('sr')).map(n=>n.textContent).join(''),getComputedStyle(li.querySelector('.b-track')).display==='none'?'':getComputedStyle(li.querySelector('.b-bar i')||li).backgroundColor].join('|')),pace:[...c.querySelectorAll(':scope > .b-rows:not(.b-more) > li')].map(li=>li.querySelector('.b-pace > span')?.textContent||''),fold:c.querySelector('.b-fold')?.textContent||'',foldOpen:c.querySelector('.b-fold')?.getAttribute('aria-expanded')||null,more:c.querySelector('.b-more')?(c.querySelector('.b-more').hidden?0:c.querySelectorAll('.b-more > li').length):null,credit:c.querySelector('.b-head .b-credit')?.textContent||'',creditColor:c.querySelector('.b-head .b-credit')?getComputedStyle(c.querySelector('.b-head .b-credit')).color:'',foot:c.querySelector('.b-foot')?.textContent||''})))()");
           // 칸의 자리: 넓은 창은 왼쪽에 위아래로, 900~1099px 창은 한 줄에 나란히. 막대가 가장 짧은 계정 줄의 막대 폭도 잰다
           const geo=()=>w.js("(()=>({cols:[...document.querySelectorAll('#portal-entry [data-board-cols] > .b-col')].map(c=>{const r=c.getBoundingClientRect();return {svc:c.querySelector('.b-svc').firstChild.textContent,l:Math.round(r.left),t:Math.round(r.top),b:Math.round(r.bottom),w:Math.round(r.width)};}),bar:Math.min(...[...document.querySelectorAll('#portal-entry .b-col .b-row.b-open .b-bar')].map(b=>Math.round(b.getBoundingClientRect().width))),visible:Math.round(document.querySelector('#portal-entry [data-room=\"solio\"]').getBoundingClientRect().bottom-30)}))()");
           const f0=await look(),c0=await cols();
-          check('20 the subscriptions room opens folded: the account board on top, the report under it, rows under 상세내역',f0.brief&&f0.board&&f0.repH&&f0.tag&&f0.say.length>0&&f0.det==='false'&&!f0.rows&&!f0.top&&f0.live!==null&&!f0.soonShown&&!f0.diagShown,f0);
+          check('20 the subscriptions room opens folded: the account board on top, the report under it, rows under 상세내역',f0.brief&&f0.board&&f0.repH&&f0.tag&&f0.say.length>0&&f0.det==='false'&&!f0.rows&&!f0.top&&!f0.soonShown&&!f0.diagShown,f0);
           check('20 the top never says plenty while an account is used up',!/넉넉/.test(f0.say+f0.then+f0.report.join(' ')),f0);
           // 계정판: 서비스마다 한 칸. 12-12부터 Claude 사용량 화면처럼 머리는 한 문장, 줄의 막대와 %는 이번 주에 쓴 양이고 쓸 수 있는 계정은 종이색 막대다.
           // 5시간 한도 계정은 흐린 막대와 붉은 때, 다 쓴 계정은 한 줄로 접힌다
@@ -819,20 +819,13 @@ if(!process.versions.electron){
           await w.js("document.querySelector('#portal-entry [data-details]').click()");await wait(200);
           const f4=await look();
           check('20 folding with the focus inside moves it to 상세내역, not to the page',f4.det==='false'&&!f4.rows&&f4.active==='details',f4);
-          // 「켜기」 뒤 곧바로 숫자가 서면(이미 센 기록) 단추가 사라지고 초점은 상세내역으로 간다(0.5.0 공개 후보 카본 D1)
-          const TOKON='#portal-entry [data-live] [data-orb-act="tok-on"]';
-          const tk0=await w.js(`(()=>{const b=document.querySelector(${JSON.stringify(TOKON)});if(!b||b.hidden)return null;b.focus();return document.activeElement===b;})()`);
-          const tdy=(d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))(new Date(now));
-          await w.js('window.__orbFixture.setTokens('+JSON.stringify({enabled:true,scanning:false,progress:null,scannedAt:now,since:tdy,sinceBy:{claude:tdy},tools:{claude:1},failed:0,error:null,cells:[[tdy,'claude','claude-opus-5-5',900,61000,0,0,0,40]]})+')');await wait(1400);
-          const tk1=await w.js("(()=>{const q=s=>document.querySelector('#portal-entry '+s),a=document.activeElement;return {state:q('[data-live]').dataset.state||'',active:a?.dataset?.details!==undefined?'details':a===document.body?'body':(a?.className||a?.tagName||'')};})()");
-          check('20 switching on from the brief, when the count is already there, hides 켜기 and moves focus to 상세내역',tk0===true&&tk1.state==='on'&&tk1.active==='details',{tk0,tk1});
           w.win.destroy();
-          // ORB_QA_REAL=<스냅숏 JSON>: 이 PC의 실제 구독 자료({subs, tokens})로 같은 화면을 찍는다. 자료와 캡처는 git 밖에 둔다(공개 저장소)
+          // ORB_QA_REAL=<스냅숏 JSON>: 이 PC의 실제 구독 자료({subs})로 같은 화면을 찍는다. 자료와 캡처는 git 밖에 둔다(공개 저장소)
           const real=process.env.ORB_QA_REAL?JSON.parse(fs.readFileSync(process.env.ORB_QA_REAL,'utf8')):null;
           if(real){
-            const r=await open();await boot(r,{subs:real.subs,tokens:real.tokens},{restore:signedIn('none'),fold:true});
+            const r=await open();await boot(r,{subs:real.subs},{restore:signedIn('none'),fold:true});
             await until(r,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(2200);await mustRoom(r,'subs','20 real');await wait(300);
-            const lk=await r.js("(()=>{const q=s=>document.querySelector('#portal-entry '+s);return {board:!q('[data-board]').hidden,repH:!q('[data-rep-h]').hidden,tag:!q('[data-say-tag]').hidden,say:q('[data-say]').textContent,then:q('[data-then]').textContent,report:[...q('[data-report]').children].map(li=>li.textContent),live:q('[data-live]').textContent};})()");
+            const lk=await r.js("(()=>{const q=s=>document.querySelector('#portal-entry '+s);return {board:!q('[data-board]').hidden,repH:!q('[data-rep-h]').hidden,tag:!q('[data-say-tag]').hidden,say:q('[data-say]').textContent,then:q('[data-then]').textContent,report:[...q('[data-report]').children].map(li=>li.textContent)};})()");
             // 다 읽은 자료면 보고 머리와 첫 줄 꼬리표가 함께 서고, 오래된 자료면 둘 다 숨는다(카본 C6)
             check('20 real data renders the board, and the report head and the first-line tag stand or hide together',lk.board&&lk.say.length>0&&lk.repH===lk.tag,lk);
             await captureSizes(r,'real-folded');
@@ -1728,7 +1721,7 @@ if(!process.versions.electron){
           const saves=async()=>(await calls(w)).filter(c=>c.startsWith('subs-save:'));
           // 1. 요금 줄: 구독 줄 아래에 틈을 두고 서고, 이 PC에 없는 계정의 넣은 요금도 합에 든다(설계 검토 D13)
           const cost=await w.js("(()=>{const b=document.querySelector('#portal-entry [data-rows] button.row[data-key=cost]');return b?{gap:b.classList.contains('gap'),mid:b.querySelector('.mid').textContent,when:b.querySelector('.when').textContent,next:b.nextElementSibling.nextElementSibling?.dataset?.key||null,label:b.getAttribute('aria-label')}:null;})()");
-          check('18-1 the 「요금」 line stands under the subscription rows with a gap, above the token line, and counts the account not on this PC',!!cost&&cost.gap&&cost.next==='tok'&&/^한 달 약 /.test(cost.mid)&&/이 PC에 없는 계정 포함/.test(cost.mid)&&/^다음 결제 /.test(cost.when),cost);
+          check('18-1 the 「요금」 line stands under the subscription rows with a gap as the last line, and counts the account not on this PC',!!cost&&cost.gap&&cost.next===null&&/^한 달 약 /.test(cost.mid)&&/이 PC에 없는 계정 포함/.test(cost.mid)&&/^다음 결제 /.test(cost.when),cost);
           // 맨 위 문장이 세 줄이 되면 요금 줄이 900px 창 아래에 걸린다. 사람처럼 방을 내려 그 줄이 보이게 한 뒤 손을 올린다
           // 「다음 일」 카드가 방을 덮으면 줄을 눌러도 사람이 누른 것이 아니다. 구독 방을 앞에 세우고 요금 줄이 손 밑에 있는지 본 뒤 누른다(Fable F5)
           const onSubs1=await toSubs(w);await wait(200);const costAt=await pointerAt(w,'#portal-entry [data-rows] button.row[data-key=cost]'),costHit=costAt.ok;
@@ -1914,57 +1907,10 @@ if(!process.versions.electron){
           await key(w,'Escape');await until(w,s=>!s.fan,{timeout:2000});
           w.win.destroy();
         }
-        // 18 둘째 묶음: 구독 방의 「모델별 토큰」 줄(12.2절의 2)과 내 계정 방(12.2절의 10 · 11 · 15). 숨은 창이라 누르기 전에 초점을 먼저 둔다
+        // 18 둘째 묶음: 내 계정 방(12.2절의 10 · 11 · 15). 구독 방의 「모델별 토큰」 줄(12.2절의 2)은 12-18에 걷어냈다. 숨은 창이라 누르기 전에 초점을 먼저 둔다
         if(only('18')&&mode==='main'){
-          const tday=k=>{const d=new Date(now-k*D);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
-          const tokCells=[[tday(0),'claude','claude-opus-5-5',900,61000,0,0,0,40],[tday(1),'claude','claude-sonnet-5',500,22000,0,0,0,30],[tday(2),'gpt','gpt-6.1-sol',300,17000,0,0,0,25]];
-          const w=await open();await boot(w,{subs:subsReady,tokens:{ok:true,enabled:false,epoch:1,seq:1}},{restore:signedIn('none')});
+          const w=await open();await boot(w,{subs:subsReady},{restore:signedIn('none')});
           await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1600);
-          const TOK='#portal-entry [data-rows] button.row[data-key=tok]';
-          const tokState=()=>w.js(`(()=>{const b=document.querySelector(${JSON.stringify(TOK)});if(!b)return null;const m=b.nextElementSibling;return {opened:b.classList.contains('opened'),unread:b.classList.contains('unread'),mid:b.querySelector('.mid').textContent,val:b.querySelector('.val').textContent,when:b.querySelector('.when').textContent,afterCost:b.previousElementSibling?.previousElementSibling?.dataset?.key==='cost',live:(m.querySelector('[role=status]')||{}).textContent||'',gauges:m.querySelectorAll('.gauge').length};})()`);
-          const tokBtn=(a,arg)=>`[...document.querySelector(${JSON.stringify(TOK)}).nextElementSibling.querySelectorAll('[data-room-act]')].find(q=>q.dataset.roomAct===${JSON.stringify(a)}&&(${JSON.stringify(arg===undefined)}||q.dataset.roomArg===${JSON.stringify(arg??'')}))`;
-          const tokAct=(a,arg)=>w.js(`(()=>{const x=${tokBtn(a,arg)};if(!x)return false;x.focus();x.click();return true;})()`);
-          const tokText=a=>w.js(`(()=>{const x=${tokBtn(a)};return x?x.textContent:'';})()`);
-          const since=async n=>(await calls(w)).slice(n);
-          // 첫 화면은 원클릭 콕핏이다. 실시간 세기 부탁(subs-tokens-live)은 구독 방이 보이는 동안만 가고, 숨은 방의 단추는 초점을 받지 못한다.
-          // 사람처럼 펼침에서 구독 방을 앞에 세우고 「모델별 토큰」 줄이 손 밑에 있는지 본 뒤 시작한다
-          const onSubs2=await toSubs(w),tokAt=await pointerAt(w,TOK);
-          check('18-2 the subscriptions room stands in front and the 「모델별 토큰」 line is really under the pointer',onSubs2&&tokAt.ok,{onSubs2,tokAt});
-          const t0=await poll(tokState,v=>!!v&&v.afterCost&&v.unread&&v.mid==='꺼져 있습니다');
-          check('18-2 the 「모델별 토큰」 line stands under the cost line, dim and switched off',!!t0&&t0.afterCost&&t0.unread&&t0.mid==='꺼져 있습니다',t0);
-          await click(w,TOK);await wait(400);
-          await w.js(`document.querySelector(${JSON.stringify(TOK)}).scrollIntoView({block:'start'})`);await wait(150);await capture(w,'tok-off-open');
-          let n0=(await calls(w)).length;
-          await tokAct('tok-on');
-          const t1=await poll(tokState,v=>v.mid==='처음 세는 중입니다'&&v.val==='0/40'&&!!v.live),c1=await poll(()=>since(n0),v=>v.includes('subs-tokens-live:true'));
-          check('18-2 switching on starts the first count, says it may take minutes, and asks for live counting while the line is open',t1.mid==='처음 세는 중입니다'&&t1.val==='0/40'&&t1.live==='켰습니다. 기록이 많으면 처음 세는 데 몇 분 걸립니다.'&&c1.includes('subs-tokens-enable:true')&&c1.includes('subs-tokens-live:true'),{t1,c1});
-          await w.js('window.__orbFixture.setTokens({scanning:true,progress:{done:20,total:40}})');
-          // 세는 동안과 실시간을 듣는 동안의 알림은 1초에 한 번만 그린다(구독 비서 설계 검토 D7). 다 센 판도 앞 그리기에서 1초가 지나야 보인다
-          const t2=await poll(tokState,v=>v.val==='20/40');
-          check('18-2 the first count shows its progress',t2.val==='20/40',t2);
-          await w.js('window.__orbFixture.setTokens('+JSON.stringify({scanning:false,progress:null,scannedAt:now,liveAt:null,since:tday(20),sinceBy:{claude:tday(20),gpt:tday(20)},tools:{claude:3,gpt:1},failed:0,error:null,cells:tokCells})+')');
-          const t3=await poll(tokState,v=>v.when==='지난 7일 · 응답 95번'&&v.gauges===3);
-          check('18-2 once counted the closed line names the top model and its share, with the total and responses',/^가장 많이 쓴 모델은 Opus 5\.5입니다 · \d+%$/.test(t3.mid)&&!!t3.val&&t3.when==='지난 7일 · 응답 95번'&&t3.gauges===3,t3);
-          // 기간을 고르면 줄이 열린 채 서고 초점이 고른 단추에 남는다
-          await tokAct('tok-range','today');
-          const t4=await poll(()=>w.js(`(()=>{const b=document.querySelector(${JSON.stringify(TOK)}),a=document.activeElement;return {opened:b.classList.contains('opened'),focus:a?.dataset?.pv||null,pressed:b.nextElementSibling.querySelector('[data-pv="today"]')?.getAttribute('aria-pressed'),when:b.querySelector('.when').textContent};})()`),v=>v.focus==='today'&&v.pressed==='true'&&v.when==='오늘 · 응답 40번');
-          check('18-2 choosing 「오늘」 keeps the line open and focus on that button',t4.opened&&t4.focus==='today'&&t4.pressed==='true'&&t4.when==='오늘 · 응답 40번',t4);
-          await tokAct('tok-range','week');await wait(300);
-          for(const [W,Hh] of sizes){w.win.setContentSize(W,Hh);await wait(380);await w.js(`document.querySelector(${JSON.stringify(TOK)}).scrollIntoView({block:'start'})`);await wait(150);await capture(w,`tok-open-${W}`);}
-          w.win.setContentSize(1440,900);await wait(300);
-          // 11-20부터 구독 방 맨 위의 「지금 출력」이 늘 보이므로, 줄을 접어도 방이 보이는 동안은 실시간 부탁을 거두지 않는다(솔리오 구독 비서 설계 3.3)
-          n0=(await calls(w)).length;await click(w,TOK);await wait(500);
-          const c2=await since(n0);
-          check('18-2 folding the line keeps the live counting while the room is shown (솔리오 구독 비서 3.3)',!c2.includes('subs-tokens-live:false'),{c2});
-          // 끄기 두 번: 더블클릭 한 번은 묻기만 하고, 0.6초 뒤의 두 번째 누름에 끄고 지운다
-          await click(w,TOK);await wait(400);
-          await w.js(`(()=>{const x=${tokBtn('tok-off')};x.click();x.click();return true;})()`);await wait(300);
-          const off1=await poll(()=>tokText('tok-off'),v=>v==='한 번 더 누르면 끄고 지웁니다'),sent1=(await calls(w)).includes('subs-tokens-enable:false');
-          check('18-2 one double click on 「끄기」 only asks',off1==='한 번 더 누르면 끄고 지웁니다'&&!sent1,{off1,sent1});
-          await wait(700);await tokAct('tok-off');
-          const t5=await poll(tokState,v=>v.mid==='꺼져 있습니다'&&!!v.live);
-          check('18-2 a second press after 0.6 s switches off and says the numbers are gone',(await calls(w)).includes('subs-tokens-enable:false')&&t5.mid==='꺼져 있습니다'&&t5.live==='모델별 토큰을 끄고 모은 숫자를 지웠습니다.',t5);
-          await click(w,TOK);await wait(300);await w.js('document.activeElement&&document.activeElement.blur&&document.activeElement.blur()');
           // 10. 내 계정: 펼침의 「계정」이 새 얼굴의 방을 연다
           await click(w,'.here-orb');await until(w,s=>s.fan);await wait(500);await click(w,'.fan [data-foot="account"]');await wait(900);
           const A='#portal-entry [data-room=account] ';

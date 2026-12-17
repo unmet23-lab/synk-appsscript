@@ -763,8 +763,6 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     now,
     setTimer,
     clearTimer,
-    setTick,
-    clearTick,
     getOwner: () => { const s = machine?.read?.(); return s && memberShown(s) && s.accountKey ? s.accountKey : null; },
     snapshot: () => sol.snapshot,
     accept: snap => { if (disposed || !snap || snap.ok === false) return; acceptSnapshot(snap); sol.error = null; render(); },
@@ -1038,11 +1036,11 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       checking: sol.checking,
       rereadFailed: sol.rereadFailed,
     }, now());
-    // 로컬 요금·카드 대조 줄은 구독 스냅숏이 없어도 회원이면 보이고, 토큰 줄은 구독 스냅숏이 있을 때만 표시한다.
-    const extra = signedIn ? [rooms.costRow(), sol.snapshot ? rooms.tokRow() : null].filter(Boolean) : [];
+    // 로컬 요금·카드 대조 줄은 구독 스냅숏이 없어도 회원이면 보인다.
+    const extra = signedIn ? [rooms.costRow()].filter(Boolean) : [];
     // 팁은 그 구독 줄 안쪽에 작은 글 한 줄과 반응 단추 둘로 선다(설계 검토 D7). 고르는 일은 모델(pickUsageTips)이 한다
     const tips = signedIn && sol.snapshot && today.rows?.length ? rooms.subTips() : null;
-    // 비서 판(11-20 솔리오 구독 비서 설계 3절, 11-24 계정판과 보고는 11절): 계정판, 솔리오 보고, 지금 출력. 줄은 상세내역 안으로 접는다.
+    // 비서 판(11-20 솔리오 구독 비서 설계 3절, 11-24 계정판과 보고는 11절): 계정판과 솔리오 보고. 줄은 상세내역 안으로 접는다.
     // 스냅숏에서 나오는 판은 스냅숏이나 분이 바뀔 때만 다시 센다(설계 검토 D7). 진단은 하루 한 번 기억한다(D10)
     const brief = signedIn && sol.snapshot ? briefOf(today) : null;
     const says = brief?.says || {};
@@ -1051,10 +1049,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       return tip || say ? { ...r, more: { ...r.more, ...(say ? { say } : {}), ...(tip ? { tip } : {}) } } : r;
     });
     const head = brief?.head ? { say: brief.head.say, then: brief.head.then } : {};
-    // 확인할 구독(check)은 줄이 곧 할 일이라 접지 않고, 지금 출력만 위에 둔다(설계 검토 D9)
-    const showLive = Boolean(brief) || (signedIn && sol.snapshot && today.state === 'check' && today.rows?.length > 0);
-    const live = showLive ? rooms.tokLive() : null;
-    const box = brief ? { fold: true, soon: brief.soon, diag: brief.diag, board: brief.board || null, report: brief.report || null, live } : showLive ? { fold: false, soon: null, diag: null, board: null, report: null, live } : null;
+    // 확인할 구독(check)은 줄이 곧 할 일이라 접지 않는다(설계 검토 D9). 맨 위의 「지금 출력」(오늘 쓴 토큰)은 12-18에 걷어냈다
+    const box = brief ? { fold: true, soon: brief.soon, diag: brief.diag, board: brief.board || null, report: brief.report || null } : null;
     return { ...today, ...head, rows, extra, rereading: sol.checking || Boolean(sol.snapshot?.checking), brief: box };
   }
   function briefOf(today) {
@@ -4175,8 +4171,6 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     syncClock(scene);
     syncSchedule();
     syncAuthRecheck(scene);
-    // 모델별 토큰의 실시간은 구독 방이 보이는 동안 부탁한다(11-20부터 맨 위 「지금 출력」이 늘 보인다, 솔리오 구독 비서 설계 3.3)
-    rooms.syncLive(scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && scene.room?.prog === 'subs' && !aside && !todo.open && !isHidden(), Boolean(scene.room?.solio?.brief?.live));
     // 「한 번에 처리」 줄에 원클릭 일이 있으면 원클릭 방이 아니어도 읽는다. 엔진 창에서 끝낸 일이 줄에서 빠져야 카드가 넘어간다(Fable F1)
     const todoBackup = scene.room?.todo?.watchBackup || null;
     // 원클릭 콕핏에서 02 백업이 엔진의 답을 기다리는 동안에도 빠르게 읽어, 백업이 끝나면 콕핏이 저절로 풀린다(Fable 설계 검토 P1-2)
@@ -5572,15 +5566,11 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
             const at = sol.snapshot?.check?.at;
             if (at && now() - at <= SIX_HOURS) sol.rereadFailed = false;
           }
-          // 앞에서 모델별 토큰을 읽지 못했으면(로그인 갱신 중 거절) 이때 읽는다
-          rooms.tokLoad();
           render();
         });
         sol.unsubscribe = typeof off === 'function' ? off : null;
       } catch { sol.unsubscribe = null; }
     }
-    // 모델별 토큰의 바뀜 알림을 듣는다(설계 3.4). 읽기는 구독 자료를 읽을 수 있을 때 한 번 한다
-    rooms.tokStart();
     // 토큰 갱신이나 오류 중에는 읽지 않고 기다린다. 읽으면 본체가 SIGN_IN_REQUIRED로 거절하고, 그 값이 손님 문장이 됐다(다시 검수 -c).
     // 솔리오에 새로 도착했으면 앞의 읽기 실패가 있어도 한 번 더 읽는다(전과 같다)
     // 갱신 중에 다시 도착해 읽기를 미루면 앞의 읽기 실패를 지운다. 남겨 두면 signed-in이 돌아와도 다시 읽지 않는다(다시 검수 -d)
@@ -5830,8 +5820,6 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     sol.error = null;
     sol.authRetried = false;
     acceptSnapshot(res);
-    // 솔리오에 들어와 구독 자료를 읽었으면 모델별 토큰도 한 번 읽는다(설계 3.4)
-    rooms.tokLoad();
     if (!sol.autoDone && solioTodayNeedsReread(sol.snapshot, now())) {
       sol.autoDone = true;
       void reread();
@@ -5992,11 +5980,6 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         return true;
       }
       case 'reread': void reread(); return true;
-      // 구독 방 맨 위 「지금 출력」의 「켜기」. 모델별 토큰 줄의 켜기와 같은 일이다(솔리오 구독 비서 설계 3.3)
-      case 'tok-on':
-        if (clientMode() !== 'app') return false;
-        void rooms.handle({ room: 'solio', key: 'tok', act: 'tok-on', arg: '', fields: {} });
-        return true;
       case 'prog': todo.open = false; return showProgram(payload);
       // 창 크기가 바뀌어 머리 줄 아래 높이가 달라졌다(화면의 ResizeObserver). 마지막 장면으로 계기판 자리를 다시 잰다
       case 'workflow-board-place': syncWorkflowBoardDoor(boardScene); return true;
@@ -6105,8 +6088,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
           render();
         }
         return true;
-      // 창이 가려지면 모델별 토큰의 실시간 부탁과 설정 백업 폴링을 즉시 거둔다(설계 3.4 · 설계 검토 A-1 · A-3)
-      case 'hidden': rooms.syncLive(false); syncOffice(null); settingsBackupFeedWait = null; syncBackupPoll(false, false); return true;
+      // 창이 가려지면 설정 백업 폴링을 즉시 거둔다(설계 검토 A-1 · A-3)
+      case 'hidden': syncOffice(null); settingsBackupFeedWait = null; syncBackupPoll(false, false); return true;
       case 'escape': return escape();
       default: return false;
     }

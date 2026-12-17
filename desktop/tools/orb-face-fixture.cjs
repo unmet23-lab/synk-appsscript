@@ -60,10 +60,6 @@ let heldSubscriptionRead = null;
 let releaseSubscriptionRead = null;
 const emitSubs=()=>{for(const fn of subsListeners){try{fn(subs);}catch{}}};
 const nextSubs=mutate=>{const base=subs?JSON.parse(JSON.stringify(subs)):{ok:true,rows:[]};mutate(base);subsSeq=Math.max(subsSeq,Number(base.seq)||0)+1;base.seq=subsSeq;subs=base;return base;};
-// 모델별 토큰(2단계 둘째 조각 3절). 켜기 · 끄기 · 세기 · 실시간 부탁을 적고, 판에 순서 번호를 붙여 알린다(본체 ai-tokens.cjs처럼 늦은 판이 새 판을 덮지 않게)
-let tokens={ok:true,enabled:false,epoch:1,seq:1};const tokenListeners=new Set();
-const emitTokens=()=>{for(const fn of tokenListeners){try{fn(tokens);}catch{}}};
-const nextTokens=patch=>{tokens={...tokens,...patch,ok:true,epoch:1,seq:(tokens.seq||1)+1};return tokens;};
 // 내 계정(2단계 둘째 조각 5절). 합성 회원 하나의 자료다. 바꾸는 요청은 이 창의 자료만 고치고, 모든 곳 로그아웃은 본체처럼 이 PC의 로그인도 끝낸다
 const iso=ms=>new Date(Date.now()-ms).toISOString();
 const qaAccount=()=>({ok:true,account:{synk_user_id:'20000000-0000-4000-8000-000000000002',status:'active',profile:{display_name:'합성 회원',locale:'ko',time_zone:'Asia/Seoul'},profile_revision:3},
@@ -314,11 +310,6 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     },
     submitCode:async id=>{calls.push('subs-code:'+id);return {ok:true};},
     openLoginUrl:async id=>{calls.push('subs-open-url:'+id);return {ok:true};},
-    tokens:async()=>{calls.push('subs-tokens');if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};return tokens;},
-    tokensScan:async options=>{calls.push('subs-tokens-scan:'+(options?.force?'force':'soft'));if(!tokens.enabled)return tokens;return options?.force?nextTokens({scanning:true}):tokens;},
-    tokensEnable:async on=>{calls.push('subs-tokens-enable:'+on);const next=on?nextTokens({enabled:true,scanning:true,scannedAt:null,progress:{done:0,total:40},cells:[],live:false}):nextTokens({enabled:false,scanning:false,scannedAt:null,progress:null,cells:[],live:false});emitTokens();return next;},
-    tokensLive:async on=>{calls.push('subs-tokens-live:'+on);return tokens.enabled?nextTokens({live:on===true}):tokens;},
-    onTokens:fn=>{tokenListeners.add(fn);return ()=>tokenListeners.delete(fn);},
   }),
   // 본체(main.cjs siteVisitsCall)처럼 로그인한 회원에게만 답한다. 정하지 않으면 볼 계정이 아닌 답(available:false)이다
   siteVisits:Object.freeze({snapshot:async()=>{calls.push('visits-snapshot');if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};return visits||{ok:true,available:false};}}),
@@ -598,7 +589,7 @@ contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
     if(value?.opsFail!==undefined)opsFail=value.opsFail===true;if(value?.ops!==undefined)ops=value.ops?JSON.parse(JSON.stringify(value.ops)):null;
     if(value?.canonEmpty===true){canonEmptyMode=true;canonDoc={...canonBlank(),version:1};canonHistory=[];}
     if(value?.holdSubscriptionRead) heldSubscriptionRead=new Promise(resolve=>{releaseSubscriptionRead=resolve;});
-    if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.rsi!==undefined)rsi=value.rsi;if(value?.office!==undefined)office=value.office;if(value?.bizplan!==undefined)bizplan=value.bizplan;if(value?.tokens)tokens=value.tokens;if(value?.inspect==='clean')inspectClean=true;if(value?.audit)auditWarn=value.audit==='warn';if(value?.site==='ok')siteItems=siteSeed().filter(i=>i.ok.status==='ok');configured();},
+    if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.rsi!==undefined)rsi=value.rsi;if(value?.office!==undefined)office=value.office;if(value?.bizplan!==undefined)bizplan=value.bizplan;if(value?.inspect==='clean')inspectClean=true;if(value?.audit)auditWarn=value.audit==='warn';if(value?.site==='ok')siteItems=siteSeed().filter(i=>i.ok.status==='ok');configured();},
   // 피드백 · 문의의 다음 답들과 붙잡기. sends()는 보낸 값이다
   setFeedback:value=>{feedbackAnswers=Array.isArray(value?.answers)?value.answers:[];if(value?.hold){let release;const gate=new Promise(r=>{release=r;});feedbackHold={gate,release};}else{feedbackHold?.release();feedbackHold=null;}},
   feedbackSends:()=>JSON.parse(JSON.stringify(feedbackSends)),
@@ -624,9 +615,6 @@ contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
     hold?.release();
   },
   office:()=>(office?JSON.parse(JSON.stringify(office)):null),
-  // 모델별 토큰의 새 판을 알린다(세는 중의 진행, 다 센 판). 순서 번호는 이 창이 붙인다
-  setTokens:value=>{nextTokens(value||{});emitTokens();},
-  tokens:()=>JSON.parse(JSON.stringify(tokens)),
   // 내 계정의 합성 자료(지금 판)를 읽는다
   account:()=>JSON.parse(JSON.stringify(account)),
   restore:snapshot=>{auth=snapshot;release();emit();},

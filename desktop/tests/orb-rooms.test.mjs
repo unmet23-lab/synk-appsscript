@@ -4,7 +4,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOrbRooms, ROOM_TIMING, ASIDE_ROOMS, ROOM_BUSY_SAY, CREDIT_READING_SAY, CREDIT_LOGIN_FIRST_SAY, UNIFIED_BK_TIMEOUT_MS, UNIFIED_BK_READ_TIMEOUT_MS, UNIFIED_SAY } from '../renderer/orb-rooms.mjs';
 import { CODE_SAY } from '../renderer/solio-rooms.mjs';
-import { tokenDay } from '../renderer/subscriptions-tokens.mjs';
 
 const NOW = new Date(2026, 10, 18, 10, 0).getTime(), D = 864e5;
 const weekly = (id, service, extra = {}) => ({ id, service, source: 'auto', label: service, kind: 'weekly', state: 'ok', plan: 'pro', email: id + '@example.com', folder: true, live: { readAt: NOW - 60e3, weekly: { usedPercent: 20, resetsAt: NOW + D } }, ...extra });
@@ -76,7 +75,7 @@ test('official credit buttons send the account printed on the button and keep a 
 test('the rooms opened from the fan are listed, and the guard values are the reviewed ones (설계 검토 D1)', () => {
   assert.deepEqual(ASIDE_ROOMS, ['manage', 'account', 'settings', 'pc']);
   // updateSettle: 업데이트 확인이 「확인 중」으로 먼저 답한 뒤 끝을 기다리는 한도. 한 번에 점검의 04 단계 끝 시간(10초)보다 짧다(GPT 검수 GA2)
-  assert.deepEqual(ROOM_TIMING, { armGuard: 600, armExpire: 10000, account: 15000, tokLive: 60000, tokPaint: 1000, updateSettle: 8000 });
+  assert.deepEqual(ROOM_TIMING, { armGuard: 600, armExpire: 10000, account: 15000, updateSettle: 8000 });
 });
 
 test('「지우기」 asks first; a second press within 0.6 s is ignored, after that it removes', async () => {
@@ -366,152 +365,8 @@ test('after the account changes (reset), a late answer is dropped', async () => 
   assert.equal(h.line('a:c').more.find(x => x[0] === 'grp' && x[1] === 'cost')[3], true, 'the reset also closed the group');
 });
 
-/* ── 둘째 묶음: 모델별 토큰 줄(설계 3.4, 설계 검토 D8)과 내 계정 방(설계 5.4, 8.3) ── */
-function tokHarness({ state = { ok: true, enabled: false, epoch: 1, seq: 1 }, answers = {} } = {}) {
-  let clock = NOW, tok = state, listen = null, unsubs = 0;
-  const calls = [], ticks = [], cleared = [];
-  const answer = (name, fallback) => (...args) => { calls.push([name, ...args]); const a = answers[name]; return Promise.resolve(typeof a === 'function' ? a(...args) : a ?? fallback(...args)); };
-  const bump = patch => (tok = { ...tok, seq: tok.seq + 1, ...patch });
-  const subs = {
-    tokens: answer('tokens', () => tok),
-    tokensScan: answer('tokensScan', options => (options?.force ? bump({ scanning: true }) : tok)),
-    tokensEnable: answer('tokensEnable', on => bump(on ? { enabled: true, scanning: true, scannedAt: null } : { enabled: false, scanning: false })),
-    tokensLive: answer('tokensLive', on => bump({ live: on })),
-    onTokens: fn => { listen = fn; return () => { unsubs++; listen = null; }; },
-  };
-  let changes = 0;
-  // 1분 틱은 콜백을 맡아 두고 beat()로 한 번 돌린다. 지운 틱은 돌지 않는다(화면 검수 E2)
-  const beating = new Map();
-  const rooms = createOrbRooms({ subs, now: () => clock, setTimer: () => 0, clearTimer: () => {}, setTick: (fn, ms) => { ticks.push(ms); beating.set(ticks.length, fn); return ticks.length; }, clearTick: id => { cleared.push(id); beating.delete(id); }, changed: () => { changes++; } });
-  const press = (act, arg = '') => rooms.handle({ room: 'solio', key: 'tok', act, arg });
-  const row = () => rooms.tokRow();
-  const acts = () => row().more.filter(x => x[0] === 'acts').flatMap(x => x[1]);
-  return { rooms, calls, ticks, cleared, press, row, acts, names: () => calls.map(c => c[0]), push: v => listen?.(v), beat: () => { for (const fn of [...beating.values()]) fn(); }, advance: ms => { clock += ms; }, get unsubs() { return unsubs; }, get changes() { return changes; }, get state() { return tok; } };
-}
+/* ── 둘째 묶음: 내 계정 방(설계 5.4, 8.3) ── */
 const settle = async (n = 6) => { for (let i = 0; i < n; i++) await tick(); };
-
-test('tokens are read once after entering, notifications are taken in order, and a reset stops listening', async () => {
-  const h = tokHarness();
-  assert.equal(h.row(), null, 'no line before anything is read');
-  h.rooms.tokStart(); h.rooms.tokStart();
-  h.rooms.tokLoad(); h.rooms.tokLoad();
-  await settle();
-  assert.deepEqual(h.names(), ['tokens'], 'read once');
-  assert.equal(h.row().mid, '꺼져 있습니다');
-  h.push({ ok: true, enabled: true, epoch: 1, seq: 9, scannedAt: NOW - 60e3, cells: [] });
-  assert.equal(h.row().mid, '지난 7일 동안 센 응답이 없습니다');
-  h.push({ ok: true, enabled: false, epoch: 1, seq: 3 });
-  assert.equal(h.row().mid, '지난 7일 동안 센 응답이 없습니다', 'an older state does not cover a newer one');
-  h.rooms.reset();
-  assert.equal(h.unsubs, 1);
-  assert.equal(h.row(), null);
-  h.rooms.tokLoad();
-  await settle();
-  assert.equal(h.names().filter(n => n === 'tokens').length, 2, 'the next account reads again');
-});
-
-test('a refused first read is not counted, so the next chance reads again', async () => {
-  let refuse = true;
-  const h = tokHarness({ answers: { tokens: () => (refuse ? { ok: false, code: 'SIGN_IN_REQUIRED' } : { ok: true, enabled: false, epoch: 1, seq: 1 }) } });
-  h.rooms.tokLoad(); await settle();
-  assert.equal(h.row(), null);
-  refuse = false;
-  h.rooms.tokLoad(); await settle();
-  assert.equal(h.row().mid, '꺼져 있습니다');
-});
-
-// 11-20부터 구독 방 맨 위 「지금 출력」이 늘 보이므로 줄이 열렸는지와 상관없이 방이 보이는 동안 부탁한다(솔리오 구독 비서 설계 3.3)
-test('live counting is asked while the room is seen, renewed each minute, and dropped when the room goes; the last ten minutes start over each time (솔리오 구독 비서 3.3 · D8)', async () => {
-  const h = tokHarness({ state: { ok: true, enabled: true, epoch: 1, seq: 1, scannedAt: NOW - 60e3, cells: [] } });
-  h.rooms.tokLoad(); await settle();
-  // 「지금 출력」이 보이지 않으면(구독이 없거나 자료를 읽기 전) 토큰 줄이 닫힌 동안 부탁하지 않는다(화면 검수 A10)
-  h.rooms.syncLive(true, false);
-  assert.ok(!h.names().includes('tokensLive'), 'nothing shows the count, nothing is asked');
-  h.rooms.syncLive(true, true);
-  await settle();
-  assert.deepEqual(h.calls.filter(c => c[0] !== 'tokens').map(c => [c[0], c[1]]), [['tokensScan', { force: false }], ['tokensLive', true]], 'a room showing 「지금 출력」 asks at once, the token line closed or not');
-  assert.deepEqual(h.ticks, [ROOM_TIMING.tokLive]);
-  assert.equal(h.rooms.tokLive().state, 'on');
-  h.rooms.syncLive(true, true);
-  assert.equal(h.names().filter(n => n === 'tokensLive').length, 1, 'the same state asks nothing more');
-  // 1분 틱을 실제로 돌리면 오래된 셈을 다시 세 달라고 하고 실시간 부탁을 잇는다(화면 검수 E2)
-  let n0 = h.calls.length;
-  h.beat(); await settle();
-  assert.deepEqual(h.calls.slice(n0).map(c => [c[0], c[1]]), [['tokensScan', { force: false }], ['tokensLive', true]], 'each minute renews the live request');
-  h.rooms.syncLive(false);
-  await settle();
-  assert.deepEqual(h.calls.at(-1).slice(0, 2), ['tokensLive', false]);
-  assert.deepEqual(h.cleared, [1]);
-  n0 = h.calls.length;
-  h.beat(); await settle();
-  assert.equal(h.calls.length, n0, 'a cleared tick does not run');
-  const off = tokHarness();
-  off.rooms.tokLoad(); await settle();
-  off.rooms.syncLive(true, true);
-  assert.ok(!off.names().includes('tokensLive'), 'a switched-off count asks nothing');
-  assert.equal(off.rooms.tokLive()?.state, 'off');
-  // 맨 위 「켜기」의 결과 글은 접힌 토큰 줄만이 아니라 지금 출력 줄에도 나온다(Fable 최종 F6)
-  await off.press('tok-on');
-  assert.match(off.rooms.tokLive().small, /켰습니다/);
-});
-
-test('switching tokens on says it may take minutes; the range and 「모두 보기」 stay in memory', async () => {
-  const h = tokHarness();
-  h.rooms.tokStart(); h.rooms.tokLoad(); await settle();
-  await h.press('tok-on');
-  assert.deepEqual(h.calls.find(c => c[0] === 'tokensEnable').slice(1), [true]);
-  assert.equal(h.row().mid, '처음 세는 중입니다');
-  assert.equal(h.row().more.at(-1)[1], '켰습니다. 기록이 많으면 처음 세는 데 몇 분 걸립니다.');
-  // 오늘 쓴 모델 여덟 개. 처음에는 여섯 개만 보이고 「모두 보기」가 선다(화면 검수 E7)
-  const cells = Array.from({ length: 8 }, (_, i) => [tokenDay(NOW), 'gpt', 'gpt-6.' + i, 10, 9 + i, 0, 0, 0, 1]);
-  const legacyRanges = Array.from({ length: 9 }, (_, i) => [tokenDay(NOW), 'old-model-' + i, 7, 12]);
-  h.push({ ...h.state, seq: 50, scanning: false, scannedAt: NOW, cells, legacyRanges });
-  const visibleRanges = () => h.row().more.filter(([kind, line]) => kind === 'note' && line.includes('출력 7~12토큰')).length;
-  const gauges = () => h.row().more.filter(x => x[0] === 'gauge').length;
-  await h.press('tok-range', 'today');
-  assert.equal(h.row().more.find(x => x[0] === 'pick')[3], 'today');
-  await h.press('tok-range', 'year');
-  assert.equal(h.row().more.find(x => x[0] === 'pick')[3], 'today', 'an unknown range is ignored');
-  assert.equal(gauges(), 6);
-  assert.ok(h.acts().some(a => a[1] === 'tok-all' && a[0] === '모델 8개 모두 보기'));
-  assert.equal(visibleRanges(), 6);
-  const restoreAction = h.acts().find(a => a[0] === '기록 9건 모두 보기')[1];
-  await h.press('tok-all');
-  assert.deepEqual([gauges(), visibleRanges()], [8, 6], 'expanding models keeps the first six restored ranges');
-  await h.press(restoreAction);
-  assert.deepEqual([gauges(), visibleRanges()], [8, 9]);
-  await h.press('tok-all');
-  assert.deepEqual([gauges(), visibleRanges()], [6, 9], 'collapsing models keeps restored ranges expanded');
-  await h.press(restoreAction);
-  assert.deepEqual([gauges(), visibleRanges()], [6, 6]);
-  await h.press('tok-all');
-  h.rooms.close();
-  assert.equal(h.row().more.find(x => x[0] === 'pick')[3], 'today', 'closing a room keeps the range while the app runs');
-  assert.deepEqual([gauges(), h.acts().find(a => a[1] === 'tok-all')[0]], [8, '여섯 개만 보기'], 'and keeps 「모두 보기」');
-  await h.press('tok-scan');
-  assert.deepEqual(h.calls.find(c => c[0] === 'tokensScan').slice(1), [{ force: true }]);
-  assert.equal(h.row().more.at(-1)[1], '기록 파일을 다시 세고 있습니다.');
-});
-
-test('switching tokens off asks twice with the guard, and a failed delete keeps it on with the reason', async () => {
-  const h = tokHarness({ state: { ok: true, enabled: true, epoch: 1, seq: 1, scannedAt: NOW - 60e3, cells: [] } });
-  h.rooms.tokLoad(); await settle();
-  await h.press('tok-off');
-  assert.equal(h.acts().find(a => a[1] === 'tok-off')[0], '한 번 더 누르면 끄고 지웁니다');
-  h.advance(200);
-  await h.press('tok-off');
-  assert.ok(!h.names().includes('tokensEnable'), 'a double click does not switch off');
-  h.advance(500);
-  await h.press('tok-off');
-  assert.deepEqual(h.calls.find(c => c[0] === 'tokensEnable').slice(1), [false]);
-  assert.equal(h.row().mid, '꺼져 있습니다');
-  assert.equal(h.row().more.at(-1)[1], '모델별 토큰을 끄고 모은 숫자를 지웠습니다.');
-  const bad = tokHarness({ state: { ok: true, enabled: true, epoch: 1, seq: 1, scannedAt: NOW - 60e3, cells: [] }, answers: { tokensEnable: { ok: false, code: 'DELETE_FAILED' } } });
-  bad.rooms.tokLoad(); await settle();
-  await bad.press('tok-off'); bad.advance(700); await bad.press('tok-off');
-  assert.notEqual(bad.row().mid, '꺼져 있습니다');
-  assert.equal(bad.row().more.at(-1)[1], CODE_SAY.DELETE_FAILED);
-});
 
 const AID = '11111111-1111-4111-8111-111111111111';
 const accView = (extra = {}) => ({ ok: true, account: { synk_user_id: AID, status: 'active', profile: { display_name: '합성 회원', locale: 'ko', time_zone: 'Asia/Seoul' }, profile_revision: 3 },
@@ -531,7 +386,7 @@ function accHarness({ answers = {}, leave = true } = {}) {
     signedOutAll: () => { hooks.all++; },
   };
   let changes = 0;
-  const rooms = createOrbRooms({ account, now: () => clock, setTimer: () => 0, clearTimer: () => {}, setTick: () => 0, clearTick: () => {}, changed: () => { changes++; },
+  const rooms = createOrbRooms({ account, now: () => clock, setTimer: () => 0, clearTimer: () => {}, changed: () => { changes++; },
     confirmLeave: () => { hooks.leave++; return Promise.resolve(leave); }, signOut: () => { hooks.out++; }, openOld: () => { hooks.old++; }, randomId: () => 'req-1' });
   const room = () => rooms.scene({ aside: 'account', name: '', accountKey: AID }).account;
   const line = key => room().rows.find(r => r.key === key);
@@ -989,16 +844,6 @@ test('a Typecast key put in 「계정 더하기」 adds a new account even after
   assert.deepEqual(h.calls.at(-1), ['connectKey', 'typecast', 'tc-new', {}], 'no replace from the earlier relogin');
   await h.press('a:t', 'key', 'typecast', { key: 'tc-old' });
   assert.deepEqual(h.calls.at(-1), ['connectKey', 'typecast', 'tc-old', { replace: 't' }], 'a key put in a line replaces that line');
-});
-
-test('a reset while live counting is on does not let the old account refill the token line', async () => {
-  const h = tokHarness({ state: { ok: true, enabled: true, epoch: 1, seq: 1, scannedAt: NOW - 60e3, cells: [] } });
-  h.rooms.tokLoad(); await settle();
-  await h.press('row-open'); h.rooms.syncLive(true); await settle();
-  const fresh = tokHarness().rooms.tokRow();
-  h.rooms.reset(); await settle();
-  assert.equal(h.names().filter(n => n === 'tokensLive').length, 2, 'the live request is still dropped');
-  assert.deepEqual(h.rooms.tokRow(), fresh, 'the line is back to the state before any read');
 });
 
 test('a pass used just before the account changes does not accept the old account’s reread', async () => {

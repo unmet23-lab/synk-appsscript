@@ -237,27 +237,14 @@ html[data-motion="reduced"] #portal-entry .fan-rooms{transition-duration:.01s !i
 #portal-entry .rows[hidden] + .read span:empty{display:none}
 /* 솔리오의 방 둘(구독, 방문자 분석)과 펼침에서 여는 방(계정 관리)은 위에서부터 놓는다(room-top). 줄이 펼쳐져 길어져도 손 밑의 줄이 움직이지 않는다.
    맨 아랫줄이 아래 흐림에 들지 않게 흐림보다 넓은 아래 여백을 둔다(시안 .room, 사이트방문 설계 6절, 2단계 둘째 조각 설계 10.2절) */
-/* 비서 판(11-20 솔리오 구독 비서 설계 3절): 맨 위 한 가지 아래에 다가오는 일, 지금 출력, 오늘 진단, 상세내역 단추. 줄은 상세내역 안에 접힌다 */
+/* 비서 판(11-20 솔리오 구독 비서 설계 3절): 맨 위 한 가지 아래에 다가오는 일, 오늘 진단, 상세내역 단추. 줄은 상세내역 안에 접힌다 */
 #portal-entry .brief{margin-top:clamp(18px,3.5vh,44px);max-width:min(100%,62em);display:grid;grid-template-columns:minmax(0,1fr);column-gap:clamp(24px,4vw,64px)}
-/* 넓은 창에서 계정판이 없을 때는 「지금 출력」을 다가오는 일 옆에 세운다. 다가오는 일이 숨으면 세우지 않는다(화면 검수 r2 A9) */
-@media (min-width:900px){
-  #portal-entry .room:not(.boarded) .brief:has(> .soon:not([hidden])){grid-template-columns:minmax(0,1fr) auto}
-  #portal-entry .room:not(.boarded) .brief:has(> .soon:not([hidden])) > .soon,#portal-entry .room:not(.boarded) .brief:has(> .soon:not([hidden])) > .soon-more{grid-column:1}
-  #portal-entry .room:not(.boarded) .brief:has(> .soon:not([hidden])) > .live{grid-column:2;grid-row:1 / span 2;margin:0;padding:0 0 0 clamp(18px,2.4vw,32px);border-top:0;border-left:1px solid var(--hair);flex-direction:column;align-items:flex-start;justify-content:center;gap:6px}
-  #portal-entry .room:not(.boarded) .brief > .diag,#portal-entry .room:not(.boarded) .brief > .details{grid-column:1 / -1}
-}
 #portal-entry .brief > .details{justify-self:start}
 #portal-entry .soon{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:clamp(16px,2.4vw,32px);row-gap:10px}
 #portal-entry .soon li{display:contents}
 #portal-entry .soon .w{font:var(--small);font-variant-numeric:tabular-nums;color:var(--dim);white-space:nowrap;padding-top:2px}
 #portal-entry .soon .t{font:var(--body);color:var(--paper)}
 #portal-entry .soon-more{margin:10px 0 0;font:var(--small);color:var(--dim)}
-#portal-entry .live{margin:clamp(22px,4vh,36px) 0 0;padding-top:16px;border-top:1px solid var(--hair);display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 14px}
-#portal-entry .live-big{font:300 clamp(28px,3.4vw,40px)/1 var(--orb-sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums;transition:color .6s ease,text-shadow .6s ease}
-#portal-entry .live-big.bump{color:#FFFFFF;text-shadow:0 0 18px rgba(243,241,236,.35);transition-duration:.05s}
-#portal-entry .live-big:empty,#portal-entry .live-unit:empty,#portal-entry .live-small:empty{display:none}
-#portal-entry .live-unit{font:var(--small);color:var(--paper)}
-#portal-entry .live-small{font:var(--small);color:var(--dim)}
 #portal-entry .diag{margin-top:clamp(14px,2.4vh,20px);padding-top:clamp(12px,2vh,16px);border-top:1px solid var(--hair)}
 #portal-entry .diag-h{margin:0 0 10px;display:flex;gap:12px;align-items:baseline;font:var(--small);color:var(--paper)}
 #portal-entry .diag-h small{font:var(--small);color:var(--dim)}
@@ -359,10 +346,9 @@ html[data-motion="reduced"] #portal-entry .b-fold::after{transition:none}
 #portal-entry .rep-tag,#portal-entry .r-tag{font:500 12px/1.3 var(--orb-sans);font-style:normal;letter-spacing:.03em;color:var(--note);white-space:nowrap;padding-top:.45em}
 #portal-entry .rep-tag[data-tone="now"],#portal-entry .r-item[data-tone="now"] > .r-tag{color:var(--block)}
 #portal-entry .rep-tag[data-tone="plan"],#portal-entry .r-item[data-tone="plan"] > .r-tag{color:var(--paper)}
-/* 보고 아래 한 줄: 왼쪽에 지금 출력, 오른쪽 끝에 상세내역 */
-#portal-entry .room.boarded .brief:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:24px;align-items:end;margin-top:0;max-width:none}
+/* 계정판이 있으면 비서 판은 보고만 담고 가는 줄 하나로 닫는다. 상세내역 단추는 아래 읽기 줄로 옮긴다(지금 출력은 12-18에 걷어냈다) */
+#portal-entry .room.boarded .brief:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);margin-top:0;max-width:none}
 #portal-entry .room.boarded .brief > *{grid-column:1 / -1}
-#portal-entry .room.boarded .brief > .live{grid-column:1}
 #portal-entry .room.boarded .read > .details{margin:0}
 #portal-entry .report{list-style:none;margin:0;padding:0}
 #portal-entry .r-item{display:grid;grid-template-columns:var(--tagw) minmax(0,1fr);column-gap:var(--tagg);margin-top:12px;padding-top:12px;border-top:1px solid var(--hair)}
@@ -375,9 +361,6 @@ html[data-motion="reduced"] #portal-entry .b-fold::after{transition:none}
 /* 첫 화면에 못 보인 보고 수: 구독료 줄보다 진하게(할 일이 남았다는 뜻) */
 #portal-entry .rep-more{margin:12px 0 0;padding-left:calc(var(--tagw) + var(--tagg));font:500 13px/1.4 var(--orb-sans);color:rgba(243,241,236,.82)}
 #portal-entry .room.boarded .brief::before{content:"";order:5;grid-column:1 / -1;height:1px;margin-top:clamp(16px,2.6vh,26px);background:var(--hair)}
-#portal-entry .room.boarded .brief > .live{order:6}
-#portal-entry .room.boarded .live{margin-top:12px;padding-top:0;border-top:0}
-#portal-entry .room.boarded .live-big{font:400 clamp(20px,1.7vw,24px)/1 var(--num);letter-spacing:-.01em}
 #portal-entry .details-top .report{margin-bottom:6px}
 /* 넓은 창: 계정판은 서비스마다 한 칸씩 나란히 */
 @media (min-width:900px){
@@ -408,7 +391,6 @@ html[data-motion="reduced"] #portal-entry .b-fold::after{transition:none}
   #portal-entry .room.boarded:has(.b-cols > .b-col:nth-child(3)) .rep-h{margin-top:6px}
   #portal-entry .room.boarded:has(.b-cols > .b-col:nth-child(3)) .r-item{margin-top:4px;padding-top:4px}
   #portal-entry .room.boarded:has(.b-cols > .b-col:nth-child(3)) .brief::before{margin-top:6px}
-  #portal-entry .room.boarded:has(.b-cols > .b-col:nth-child(3)) .live{margin-top:5px}
 }
 /* 넓은 창(1100px 이상): 계정판은 왼쪽에 서비스를 위아래로 쌓고, 솔리오 보고와 단추는 오른쪽 칸에 둔다.
    쌍 맹검(11-24)에서 보고를 아래에 둔 판(오른쪽 아래가 빈다)과 세 칸 판(막대가 짧다)을 둘 다 이겼다. 보고 머리는 서비스 머리와 같은 목소리, 꼬리표는 글 위에 */
@@ -458,8 +440,6 @@ html[data-motion="reduced"] #portal-entry .b-fold::after{transition:none}
   #portal-entry .rep-cost{display:none}
   #portal-entry .rep-more{margin-top:4px}
   #portal-entry .room.boarded .brief::before{margin-top:10px}
-  #portal-entry .room.boarded .live{margin-top:8px}
-  #portal-entry .room.boarded .live-big{font-size:20px}
 }
 /* 넓고 낮은 창(1100px 이상, 높이 760까지): 왼쪽에 세 서비스가 쌓이면 서비스 사이와 요약 문장 줄 높이를 한 단 더 줄여 Gemini 두 계정까지 든다(흐름 20의 1100×760) */
 @media (min-width:1100px) and (max-height:760px){

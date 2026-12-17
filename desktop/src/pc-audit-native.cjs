@@ -188,7 +188,7 @@ function nativeSession({env = process.env, platform = process.platform, addon} =
     const limit = waiting && timeoutMs === undefined ? payload.timeoutMs : boundedTimeout(timeoutMs);
     if (limit === 0) throw nativeError('timeout');
     const wantsCancel = signal || (waiting && limit !== undefined) ||
-      ['office_scan_jsonl', 'token_scan_jsonl', 'harness_fast_inventory'].includes(payload.cmd);
+      ['office_scan_jsonl', 'harness_fast_inventory'].includes(payload.cmd);
     const cancelId = wantsCancel ? 'c_' + process.pid + '_' + INSTANCE_ID + '_' + ++cancelSeq : undefined;
     const encoded = JSON.stringify({...payload, timeoutMs: limit, ...(cancelId ? {cancelId} : {})});
     let timer, onAbort, expired = false;
@@ -267,8 +267,6 @@ const scanOfficeJsonl = (params, opts) =>
   params && typeof params === 'object' && typeof params.top === 'string' && typeof params.tool === 'string'
     ? runNativeCommand({ ...params, cmd: 'office_scan_jsonl' }, opts)
     : null;
-const scanTokenJsonl = (jobs, opts) =>
-  Array.isArray(jobs) ? runNativeCommand({ cmd: 'token_scan_jsonl', jobs }, opts) : null;
 
 // Non-blocking async wrappers executed on dedicated Rust OS worker threads (never starving libuv) with timeout/cancel guards
 const readProfileLightAsync = opts =>
@@ -301,10 +299,6 @@ const scanOfficeJsonlAsync = (params, opts) =>
   params && typeof params === 'object' && typeof params.top === 'string' && typeof params.tool === 'string'
     ? runNativeCommandAsync({ ...params, cmd: 'office_scan_jsonl' }, { timeoutMs: 30000, ...opts })
     : Promise.resolve(null);
-const scanTokenJsonlAsync = (jobs, opts) =>
-  Array.isArray(jobs)
-    ? runNativeCommandAsync({ cmd: 'token_scan_jsonl', jobs }, { timeoutMs: 60000, ...opts })
-    : Promise.resolve(null);
 
 module.exports = {
   DEFAULT_MODULE,
@@ -329,7 +323,6 @@ module.exports = {
   verifyAuthenticodeBatch,
   readStartupRunKeys,
   scanOfficeJsonl,
-  scanTokenJsonl,
   readProfileLightAsync,
   readProfileSlowAsync,
   readUninstallKeyAsync,
@@ -342,5 +335,4 @@ module.exports = {
   verifyAuthenticodeBatchAsync,
   readStartupRunKeysAsync,
   scanOfficeJsonlAsync,
-  scanTokenJsonlAsync,
 };
