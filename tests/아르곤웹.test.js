@@ -207,6 +207,22 @@ const 덩이 = (s, 머리) => {
   const m = /\n(?:const |let |if \(mode)/.exec(뒤);
   return s.slice(i, i + 머리.length + (m ? m.index : 뒤.length));
 };
+test('오리진 태스크는 알림 권한을 바꾸지 않고 긴 계획과 멈춘 중간 답을 건너뛰어 완료 후 안정된 답만 받는다', async () => {
+  const s = 페이지();
+  const 모의대기 = new Function('J', 'page', 'answerNow', '답기다림알림', 'answerMs',
+    덩이(s, 'const 알림막기 = async') + '\n' + 덩이(s, 'const waitAnswer = async') + '\nreturn waitAnswer;');
+  let 차례 = 0;
+  const page = { cdp: () => assert.fail('권한 변경 금지'), waitForTimeout: async () => assert.ok(++차례 <= 64) };
+  const 답읽기 = async () => ({
+    text: 차례 < 61 ? '수행 계획'.repeat(60) : '최종 답',
+    busy: 차례 < 40, 태스크완료: 차례 >= 61, uqN: 1,
+  });
+  const 대기 = 모의대기({ 태스크: true }, page, 답읽기, async () => {}, 5000);
+  const url = 'https://gemini.google.com/u/2/app/fedcba98';
+  assert.deepEqual(await 대기(url), { text: '최종 답', url });
+  assert.equal(차례, 62);
+});
+
 const 갈래 = (s) => {
   const 읽기시작 = s.indexOf('if (mode === "읽기") {');
   const 나머지 = s.indexOf('\n} else {', 읽기시작); // 맨 앞 칸의 else — 읽기 갈래 안의 else(들여 씀)는 건너뛴다
@@ -322,7 +338,7 @@ test('페이지 스크립트 — 사이드바 찾기: 대화 링크는 정확한
   assert.match(기다림, /if \(사라짐 >= 3\) await fail\(.*, "사라짐"\);/, '보낸 글이 사라지고 새 채팅으로 돌아가면 12분을 기다리지 않는다(11-07 그림 8장)');
   assert.match(기다림, /사라짐 = r\.uqN === 0 && !busy && !text && /, '사라짐은 보낸 글 0 · 멈춤 단추 없음 · 답 글 없음이 함께일 때만');
   assert.match(기다림, /고정 = text && text === last \? 고정 \+ 1 : 0;\s*last = text;/, '글이 그대로인 횟수는 멈춤 단추와 상관없이 세고, last를 바꾸기 전에 센다');
-  assert.match(기다림, /if \(busy && 고정 >= 36 && text\.length > 200\) \{ log\(\{ step: "answer-still"/, '멈춤 단추가 남아도 200자 넘는 글이 3분(5초 × 36) 그대로면 끝 — 다 쓴 답을 「늦음」으로 놓치지 않는다(11-11 여섯 번)');
+  assert.match(기다림, /if \(!J\.태스크 && busy && 고정 >= 36 && text\.length > 200\) \{ log\(\{ step: "answer-still"/, '일반 채팅에서만 200자 넘는 글이 3분간 그대로면 끝으로 본다');
   assert.match(s, /const norm = 글정규화;/, '보낸 글 견주기는 아르곤웹.js와 같은 함수');
   assert.match(s, /const promptHead = norm\(prompt\)\.slice\(0, 40\);/, '표시의 지시문앞은 그대로 정규화 앞 40자');
 });
@@ -1602,12 +1618,12 @@ test('페이지 스크립트(올리기 잠금) — 마감 검사 → 누름 → 
 test('페이지 스크립트(사라짐 진단 · 11-13) — 보내기의 사라짐은 진단(vanished)을 남기고 옛 길대로 표시를 둔 채 끝난다(20분 뒤 읽기) · 받은 보내기는 요청 상태(net)를 남긴다', () => {
   const s = 페이지();
   const { 보내기 } = 갈래(s);
-  assert.match(보내기, /await 진단걸기\(\);\r?\n\s*await 누름표시\(\);\r?\n\s*await page\.click\('loc=css:\[aria-label="메시지 보내기"\]'/, '누르기 바로 앞에 진단 고리(탭이 새로 떴으면 다시 건다) · 누른 때 · 그때 올리는 중이던 요청 수');
+  assert.match(보내기, /if \(!J\.태스크\) \{ await 진단걸기\(\); await 누름표시\(\); \}\r?\n\s*await page\.click\('loc=css:\[aria-label="메시지 보내기"\]'/, '일반 채팅은 보내기 직전에 진단을 켜고, 태스크는 켜지 않는다');
   assert.match(덩이(s, 'const 진단읽기 = () => page.evaluate(() => {'), /올리는중누를때: /, '사라짐 진단에 누를 때 올리는 중이던 요청 수');
   assert.match(덩이(s, 'const 진단걸기 = (새보내기 = false) => page.evaluate((새) => {'), /const 올리기 = \(u\) => \/content-push\|\\\/upload\\\/\/\.test/, '올리기 요청(content-push · /upload/)도 센다');
-  assert.match(보내기, /const r = await waitAnswer\(url, 0, true\);\r?\n\s*log\(\{ step: "net", \.\.\.받은진단\(await 진단읽기\(\)\) \}\);[^\n]*\r?\n\s*await finish\(r\.text, r\.url\);/, '받으면 요청 상태(본문 빼고)를 남긴다');
+  assert.match(보내기, /const r = await waitAnswer\(url, 0, true\);\r?\n\s*if \(!J\.태스크\) log\(\{ step: "net", \.\.\.받은진단\(await 진단읽기\(\)\) \}\);[^\n]*\r?\n\s*await finish\(r\.text, r\.url\);/, '일반 채팅에서만 요청 상태를 남긴다');
   const 기다림 = 덩이(s, 'const waitAnswer = async (url, 빈답마감 = 0, 사라짐진단 = false) => {');
-  assert.match(기다림, /if \(사라짐 >= 3 && 사라짐진단\) log\(\{ step: "vanished", \.\.\.\(await 진단읽기\(\)\) \}\);\r?\n\s*if \(사라짐 >= 3\) await fail\("보낸 글이 화면에서 사라지고[^"]*20분 뒤 「읽기」[^"]*", "사라짐"\);/, '사라짐이면 진단을 남긴 뒤 옛 실패(표시 그대로 — 20분 뒤 읽기)');
+  assert.match(기다림, /if \(사라짐 >= 3 && 사라짐진단 && !J\.태스크\) log\(\{ step: "vanished", \.\.\.\(await 진단읽기\(\)\) \}\);\r?\n\s*if \(사라짐 >= 3\) await fail\("보낸 글이 화면에서 사라지고[^"]*20분 뒤 「읽기」[^"]*", "사라짐"\);/, '사라진 태스크는 요청 진단 없이 보냄 표시를 유지한다');
   assert.doesNotMatch(s, /사라짐뒤확인|바로 = false|바로 \? 0 : releaseAfter/, '사라짐 바로 뒤 표시를 푸는 길은 없다 — 튕겨도 대화가 생긴 일(10-19) · GPT 검수 11-13');
   assert.match(덩이(s, 'const 사이드바에서읽기 = async (markId, claimed) => {'), /표시풀까\(표시, Date\.now\(\), 본, releaseAfter\)/, '표시 풀기는 늘 보낸 지 20분 뒤');
   assert.match(s, /const 받은진단 = \(d\) => \(\{ 망: \(d\.망 \|\| \[\]\)\.map\(\(\{ head, tail, \.\.\.x \}\) => x\), 올리는중누를때: /, '받은 보내기 net — 본문 빼고 · 누를 때 올리는 중이던 수');

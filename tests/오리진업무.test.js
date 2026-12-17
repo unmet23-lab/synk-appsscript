@@ -1,0 +1,113 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const 웹 = require('../tools/아르곤웹.js');
+const { 분배, 작업내용, 공개문안 } = require('../tools/오리진업무.js');
+const 글 = '재고 10개에서 3개를 팔고 1개를 반품받았다. 남은 재고와 검산 방법을 적어 줘.';
+const 주소 = 'https://gemini.google.com/u/2/app/abc0123456789def';
+const 사용 = () => true;
+
+function 임시(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'origin-task-test-'));
+  t.after(() => fs.rmSync(dir, { force: true, recursive: true }));
+  return dir;
+}
+
+function 답쓰기(out, id, 본문 = '8개', url = 주소) {
+  const 몸 = ['진행 상황', 'START-' + id, 본문, 'END-' + id, '평가하기'].join('\n');
+  fs.writeFileSync(out, 웹.답파일글('오리진 태스크', '오늘', url, '', 몸));
+}
+
+test('공개 과제만 받고 전송 전 미리보기, 웹을 못 쓰는 환경에서는 외부 호출이 없다', async t => {
+  const 폴더 = 임시(t), 실행 = () => assert.fail('전송하면 안 된다');
+  const r = await 분배({ 글, 미리보기: true }, { 폴더, 사용, 실행 });
+  assert.equal(r.내용.태스크, true);
+  assert.deepEqual(r.내용.files, []);
+  assert.ok(r.내용.prompt.endsWith(글));
+  assert.equal((await 분배({ 글 }, { 폴더, 사용: () => false, 실행 })).상태, '로컬');
+  for (const 위험 of ['.env.local', '~/.ssh/test', 'C:\\자료\\문서', 'api_key=test', '비밀번호', '❄@test.invalid', '브라우저 데이터', 'ＡＰＩ 키', '＠앱', '010-0000-0000', 'http://localhost', '']) {
+    assert.throws(() => 공개문안(위험));
+  }
+  await assert.rejects(분배({ 회수: '../밖' }, { 폴더, 사용, 실행 }), /번호/);
+  assert.deepEqual(fs.readdirSync(폴더), []);
+});
+
+test('웹 대기열로 한 번 전송하고 답이 사라진 경우 같은 번호로만 회수한다. 완료 답은 양쪽 세션이 다시 읽는다', async t => {
+  const 폴더 = 임시(t), 호출 = [];
+  const 실행 = async ({ 인자, 작업파일 }) => {
+    const j = 웹.작업읽기(작업파일);
+    assert.deepEqual(웹.작업문제(j), []);
+    assert.equal(j.태스크, true);
+    assert.deepEqual(j.files, []);
+    assert.deepEqual(인자.slice(2), [작업파일, '--역할', '기본', '--줄', 'a']);
+    호출.push(인자[1]);
+    const id = path.basename(path.dirname(작업파일));
+    assert.ok(j.prompt.includes('END-' + id));
+    if (호출.length === 1) fs.writeFileSync(웹.표시경로(j.out), JSON.stringify({ 대화: 주소, 표식: 'abcdef01' }));
+    else 답쓰기(j.out, id);
+    return { 꼬리: '' };
+  };
+  const r = await 분배({ 글 }, { 폴더, 실행, 사용 });
+  assert.equal(r.상태, '대기');
+  const 기대 = { 상태: '완료', 번호: r.번호, 답: '8개', 대화: 주소 };
+  assert.deepEqual(await 분배({ 회수: r.번호 }, { 폴더, 실행, 사용 }), 기대);
+  assert.deepEqual(await 분배({ 회수: r.번호 }, { 폴더, 실행, 사용: () => false }), 기대);
+  assert.deepEqual(호출, ['보내기', '읽기']);
+});
+
+test('전송이 불확실하거나 권한 창, 한도가 있으면 다시 보내거나 API에 맡기지 않는다', async t => {
+  const 폴더 = 임시(t);
+  for (const [꼬리, 상태] of [['권한 창', '확인필요'], ['사용량 한도', '로컬'], ['끊김', '확인필요']]) {
+    let n = 0;
+    const 실행 = async ({ 작업파일 }) => {
+      n++;
+      if (꼬리 === '끊김') fs.writeFileSync(웹.표시경로(웹.작업읽기(작업파일).out), '{}');
+      return { 꼬리 };
+    };
+    const r = await 분배({ 글 }, { 폴더, 실행, 사용 });
+    assert.equal(r.상태, 상태);
+    assert.equal((await 분배({ 회수: r.번호 }, { 폴더, 실행, 사용 })).상태, '확인필요');
+    assert.equal(n, 1);
+  }
+});
+
+test('요청 번호가 다르거나 비었거나 Gemini 밖의 답은 완료로 보지 않는다', async t => {
+  const 폴더 = 임시(t);
+  for (const [번호, 답, URL] of [['다른번호'], [null, ''], [null, '결과', 'https://example.org/']]) {
+    const 실행 = async ({ 작업파일 }) => {
+      답쓰기(웹.작업읽기(작업파일).out, 번호 || path.basename(path.dirname(작업파일)), 답, URL);
+      return {};
+    };
+    const r = await 분배({ 글 }, { 폴더, 실행, 사용 });
+    assert.equal(r.상태, '확인필요');
+    assert.equal(r.답, undefined);
+  }
+});
+
+test('원래의 채팅을 유지하고 태스크 요청에서 파일과 동의, 자동 재전송 설정을 거부한다', t => {
+  const dir = 임시(t);
+  const j = 작업내용(글, 'a'.repeat(24));
+  const job = 웹.작업만들기(j, dir, '웹');
+  const 화면 = x => JSON.parse(웹.페이지글(x, 2, '보내기').split('\n')[0].split(' = ')[1].slice(0, -1));
+  assert.equal(화면(job).태스크, true);
+  assert.equal(화면(웹.작업만들기({ prompt: 글, out: '답.md' }, dir, '채팅')).태스크, undefined);
+  for (const 옵션 of [{ files: ['사진.png'] }, { 동의허락: '허락' }, { 사라지면: '보통' }, { 태스크: 'true' }]) {
+    assert.match(웹.작업문제({ ...job, ...옵션 })[0], /글만/);
+  }
+});
+
+test('작업 기록 변조로 회수 때 파일이 추가되면 브라우저를 열지 않는다', async t => {
+  const 폴더 = 임시(t);
+  const 실행 = async ({ 작업파일 }) => {
+    const j = 웹.작업읽기(작업파일);
+    fs.writeFileSync(웹.표시경로(j.out), JSON.stringify({ 대화: 주소 }));
+    fs.writeFileSync(작업파일, JSON.stringify({ ...j, files: ['다른파일'] }));
+    return {};
+  };
+  const { 번호 } = await 분배({ 글 }, { 폴더, 사용, 실행 });
+  await assert.rejects(분배({ 회수: 번호 }, { 폴더, 사용, 실행: () => assert.fail() }), /변경/);
+});

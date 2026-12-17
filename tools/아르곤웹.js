@@ -145,7 +145,7 @@ function 작업만들기(j, dir, 이름, o = {}) {
   const abs = (p) => (p ? path.resolve(dir, String(p)) : '');
   let prompt = j.prompt != null ? String(j.prompt) : '';
   let 읽기오류 = '';
-  if (!prompt && j.promptFile) {
+  if (!prompt && j.promptFile && !j.태스크) {
     try { prompt = fs.readFileSync(abs(j.promptFile), 'utf8').replace(/\r\n?/g, '\n'); } catch (e) { 읽기오류 = `지시문 파일을 못 읽음: ${abs(j.promptFile)}`; }
   }
   const out = abs(j.out);
@@ -161,6 +161,7 @@ function 작업만들기(j, dir, 이름, o = {}) {
     head: j.head || o.머리 || '아르곤 답',
     space: o.공간 || j.space || 기본공간,
     answerMin: j.answerMin || undefined,
+    ...(j.태스크 != null ? { 태스크: j.태스크 } : {}),
     sentWaitSec: j.sentWaitSec || undefined,
     // 보낸 글이 사라진 뒤 한 번 다시 보낼 때의 사고 수준(12-05) — 「보통」만 받는다(작업문제가 다른 값을 막는다)
     ...(j.사라지면 != null ? { 사라지면: String(j.사라지면).trim() } : {}),
@@ -185,6 +186,7 @@ function 깃발작업(o) {
 function 작업문제(job) {
   const 문제 = [];
   if (job.읽기오류) 문제.push(job.읽기오류);
+  if (job.태스크 != null && (job.태스크 !== true || job.files.length || job.동의허락 || job.사라지면)) return ['오리진 태스크는 첨부, 동의, 재전송 없이 글만 보낸다'];
   if (!job.out) 문제.push('「out」(답 파일)이 없다');
   else if (!fs.existsSync(path.dirname(job.out))) 문제.push(`답 폴더가 없다: ${path.dirname(job.out)}`);
   if (!job.prompt && !job.읽기오류) 문제.push('지시문이 비었다');
@@ -248,6 +250,7 @@ function 페이지글(job, u, mode, 계정 = '') {
     head: job.head || '아르곤 답', mark: 슬래시(표시경로(job.out)), unsentMark: 슬래시(풀린표시경로(job.out)),
     claimed: Array.isArray(job.claimed) ? job.claimed : [], twins: 표식 ? 0 : Number(job.twins) || 0, releaseAfterMs: 풀기기다림, // 표식이 있으면 쌍둥이도 번호로 갈린다
     ...(표식 ? { 표식 } : {}),
+    ...(job.태스크 ? { 태스크: true } : {}),
     ...(job.줄 ? { 줄: job.줄 } : {}), // 보냄 표시에 적어 다음 읽기가 같은 줄(브라우저 · 계정)로 선다(11-12)
     ...(job.failShot ? { failShot: 슬래시(job.failShot) } : {}),
     answerMin: 답기다림분(job, mode), ...(job.sentWaitSec ? { sentWaitSec: job.sentWaitSec } : {}),
@@ -1538,7 +1541,7 @@ async function 돌리기(jobs, o, 처음) {
           break;
         }
         // 보낸 뒤 끊긴 판 — 다시 보내지 않고 같은 탭을 읽는다. 보낸 글이 화면에서 사라진 판(사라짐)은 1분 뒤 읽어도 없다 — 20분 뒤 읽기로
-        if (r.결과 === '보냄' && !r.늦음 && !r.사라짐 && !잃음 && 건 < 한차례.건 && Date.now() - 시작 < 한차례.다시읽기마감) {
+        if (r.결과 === '보냄' && !(j.태스크 && r.권한창) && !r.늦음 && !r.사라짐 && !잃음 && 건 < 한차례.건 && Date.now() - 시작 < 한차례.다시읽기마감) {
           await 쉬기(60_000);
           건 += 1;
           const r2 = await 한건(j, u, '읽기', 계정, jobs, 선택);
@@ -1596,7 +1599,7 @@ async function 돌리기(jobs, o, 처음) {
         // 이어 두 번이면(다른 줄 · 다른 공간에서도 떴다) 묶음을 멈춘다 — 줄마다 사람 몫 공간을 하나씩 남기지 않게
         if (r.권한창) {
           이어권한창 += 1;
-          if (r.결과 === '권한창' && 이어권한창 < 2 && 줄쉼(줄) && 다른줄(줄).length && !잃음) {
+          if (!j.태스크 && r.결과 === '권한창' && 이어권한창 < 2 && 줄쉼(줄) && 다른줄(줄).length && !잃음) {
             쓰임기록(줄, 계정, 이름, j, r, 역할);
             console.log(`  ${시각()} ${j.이름}: ${줄}(${계정}) 브라우저 권한 창(${r.권한창}) — 보내지 않았다. 그 공간은 두고 다른 줄(${다른줄(줄).join(' · ')})로 다시 선다`);
             남은.unshift(j0);
@@ -1609,7 +1612,7 @@ async function 돌리기(jobs, o, 처음) {
           // 다시 하기 전에 답 파일 · 보냄 표시를 다시 본다 — 답이 생겼거나 보냄 표시가 있으면 다시 보내지 않는다
           const 다음 = 다시할일(j);
           if (이어실패 >= 2) 멈춤 = `보내기 전 실패가 두 번 이어짐 — ${r.까닭}`;
-          else if (!j.다시 && 다음 !== '그만') { 남은.unshift({ ...j0, 할일: 다음, 다시: true }); await 쉬기(보내기전실패쉼); continue; } // 줄 자리는 다음에 잡은 줄로 다시 붙인다
+          else if (!j.태스크 && !j.다시 && 다음 !== '그만') { 남은.unshift({ ...j0, 할일: 다음, 다시: true }); await 쉬기(보내기전실패쉼); continue; } // 줄 자리는 다음에 잡은 줄로 다시 붙인다
           if (다음 === '그만') r = { ...r, 까닭: `${r.까닭} · 답 파일이 생겼다 — 열어 보고 판단한다(다시 보내지 않음)` };
         } else if (r.결과 !== '없음') 이어실패 = 0;
         if (r.결과 === '멈춤') {
@@ -1634,7 +1637,7 @@ async function 돌리기(jobs, o, 처음) {
         // 부름이 보냈다: 사라짐 뒤 1~4시간 밀린 몫의 하나). 「Gemini 오류」(대화는 끝났는데 답 대신 오류 · 거절 문구 — 페이지 스크립트가 표시를 옮겼다)도
         // 같다. 읽기만 시킨 부름 · 이미 한 번 다시 보낸 건 · 멈춘 묶음은 그대로 끝낸다.
         // 사라짐 바로 뒤 사이드바만 보고 표시를 푸는 길은 두지 않는다 — 화면이 새 채팅으로 튕겨도 대화가 생겼고 목록이 늦게 바뀐 일이 있다(10-19 · GPT 검수 11-13)
-        if ((r.결과 === '안 보내짐' || r.결과 === 'Gemini 오류') && 처음 !== '읽기' && !j.다시보냄 && !멈춤 && !잃음) {
+        if (!j.태스크 && (r.결과 === '안 보내짐' || r.결과 === 'Gemini 오류') && 처음 !== '읽기' && !j.다시보냄 && !멈춤 && !잃음) {
           // 맹검(작업 「사라지면: 보통」)이 안 보내짐이면 사고 수준 「보통」으로 다시 보낸다 — 11-30부터 카본 높음이 300초 안에 대화를 못 만들면 사라진다
           // (12-05 유호님 「그렇게 해」 · 현장노트 gemini_사진 「사라짐」 절 12-05 덧붙임). Gemini 오류(대화는 생겼다)는 그대로 가장 높은 단계
           const 보통으로 = r.결과 === '안 보내짐' && j0.사라지면 === '보통';

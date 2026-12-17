@@ -81,7 +81,7 @@ let page = null;
 let shot = failShot;
 let 실공간 = space; // 실제로 연 공간 — space가 사람 몫이면 이름만 바꾼 새 공간(12-09 공간고르기). 표시 · 읽기의 「공간」은 줄 이름(space) 그대로
 const fail = async (why, kind_ = "실패", more = {}) => {
-  if (page) await page.screenshot({ path: shot }).catch(() => {});
+  if (page && !J.태스크) await page.screenshot({ path: shot }).catch(() => {});
   log({ step: "fail", kind: kind_, why, ...more });
   const e = new Error(why);
   e.kind = kind_;
@@ -98,6 +98,7 @@ let task = null; // 연 작업 공간(아래 본문에서 연다)
 // 권한 창이 뜨면 맨 끝 catch가 「권한창」으로 적는다
 let 알림문맥, 알림건때 = 0, 알림못함 = "";
 const 알림막기 = async (p = page) => {
+  if (J.태스크) return false;
   if (!p || typeof p.cdp !== "function") return false;
   if (알림문맥 === undefined) {
     알림문맥 = null;
@@ -189,7 +190,9 @@ const answerNow = (p) => p.evaluate(() => {
   // 멈춤 단추가 안 보이는 사이 그 글을 답으로 읽지 않게 상태도 함께 본다. 처음 보는 상태는 단추만 믿는다
   const 답상태 = el && !옛답.length ? el.getAttribute("data-turn-status") || "" : "";
   const 답중 = /^(streaming|pending)$/.test(답상태);
-  return { text, busy: 중지.length > 0 || 답중, busyLabel: 중지[0] || (답중 ? `답 상태 ${답상태}` : ""), uqN: 옛질문수 || document.querySelectorAll('[data-test-id="user-query"]').length, 끝남: 답상태 === "settled", path: location.pathname };
+  const 진행 = document.querySelector('[data-test-id="remy-plan-pill"]');
+  const 완료 = 진행 && /^(완료|Completed|Done)$/im.test(진행.innerText.trim());
+  return { text, 태스크완료: !!완료 && 답상태 === "settled", busy: 중지.length > 0 || 답중, busyLabel: 중지[0] || (답중 ? `답 상태 ${답상태}` : ""), uqN: 옛질문수 || document.querySelectorAll('[data-test-id="user-query"]').length, 끝남: 답상태 === "settled", path: location.pathname };
 });
 // 보낸 글마다 글 전체와 보이는 그림 수(썸네일 크기만 — 작은 아이콘은 뺀다)
 const 보낸글읽기 = (p) => p.evaluate(() => [...(document.querySelectorAll("user-query").length ? document.querySelectorAll("user-query") : document.querySelectorAll('[data-test-id="user-query"]'))].map((q) => ({
@@ -210,7 +213,7 @@ let markAt = null;
 const writeMark = (url, more = {}) => {
   markAt = markAt || now();
   // 줄(11-12) — 다음 읽기가 보낸 줄(브라우저 · 계정)로만 선다(b 줄은 둘째 ego)
-  return fs.writeFile(mark, JSON.stringify({ 시각: markAt, 공간: space, ...(실공간 !== space ? { 실공간 } : {}), 계정: u, 계정이름: account || null, ...(J.줄 ? { 줄: J.줄 } : {}), 대화: url || null, 지시문앞: promptHead, ...(J.표식 ? { 표식: J.표식 } : {}), 답: out, ...more }, null, 1) + "\n", "utf8").catch(() => {});
+  return fs.writeFile(mark, JSON.stringify({ 시각: markAt, 공간: space, ...(실공간 !== space ? { 실공간 } : {}), 계정: u, 계정이름: account || null, ...(J.줄 ? { 줄: J.줄 } : {}), 대화: url || null, 지시문앞: promptHead, ...(J.표식 ? { 표식: J.표식 } : {}), 답: out, ...more }, null, 1) + "\n", "utf8").catch((e) => { if (J.태스크) throw e; });
 };
 
 // 답 기다림 알림(12-17 유호님 「고쳐 줘」) — 여섯 줄이 있어도 답을 기다리는 10~20분 동안 PC 전체 ego 자리 둘을 쥐고 있어 한 번에 두 건만 돌았다.
@@ -253,15 +256,15 @@ const waitAnswer = async (url, 빈답마감 = 0, 사라짐진단 = false) => {
     same = text && text === last && !busy ? same + 1 : 0;
     고정 = text && text === last ? 고정 + 1 : 0;
     last = text;
-    if (busy && 고정 >= 36 && text.length > 200) { log({ step: "answer-still", 초: 고정 * 5, chars: text.length, why: "멈춤 단추는 남았는데 글이 3분째 그대로 — 끝으로 본다" }); return { text, url }; }
+    if (!J.태스크 && busy && 고정 >= 36 && text.length > 200) { log({ step: "answer-still", 초: 고정 * 5, chars: text.length, why: "멈춤 단추는 남았는데 글이 3분째 그대로 — 끝으로 본다" }); return { text, url }; }
     사라짐 = r.uqN === 0 && !busy && !text && /^\/u\/\d+\/app\/?$/.test(r.path) ? 사라짐 + 1 : 0;
-    if (사라짐 >= 3 && 사라짐진단) log({ step: "vanished", ...(await 진단읽기()) });
+    if (사라짐 >= 3 && 사라짐진단 && !J.태스크) log({ step: "vanished", ...(await 진단읽기()) });
     if (사라짐 >= 3) await fail("보낸 글이 화면에서 사라지고 새 채팅으로 돌아갔다 — 대화가 안 남았을 수 있다. 다시 보내지 말고 보낸 지 20분 뒤 「읽기」(사이드바를 보고 없으면 표시를 푼다)", "사라짐");
     if (!/\/app\/[0-9a-f]+/.test(url)) {
       const nu = await page.url().catch(() => url);
       if (/\/app\/[0-9a-f]+/.test(nu)) { url = nu; await writeMark(url); log({ step: "url", url }); }
     }
-    if ((same >= 6 && text.length > 200) || same >= 12) return { text, url };
+    if (J.태스크 ? r.태스크완료 && same >= 1 : (same >= 6 && text.length > 200) || same >= 12) return { text, url };
     // 새 화면은 끝난 답을 settled로 적는다 — 끝났다는데 글이 2분 동안 비어 있으면 빈 답이다(기다림 끝까지 줄을 쥐고 있지 않는다, 12-17)
     빈끝 = r.끝남 && !busy && !text.trim() ? 빈끝 + 1 : 0;
     if (빈끝 >= 24) await fail("답 몸이 비었다(답이 끝났다고 적혀 있는데 글이 없다) — 다시 보내지 말고 보낸 지 20분 뒤 「읽기」(대화가 없으면 표시를 푼다)", "빈답", { url });
@@ -557,7 +560,8 @@ const 첫화면 = async () => {
   const whoNow = () => page.evaluate(() => [...document.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label")).filter((t) => /@/.test(t)).join(" | ")).catch(() => "");
   let who = await whoNow();
   for (let i = 0; i < 5 && !/@/.test(who); i++) { await page.waitForTimeout(2000); who = await whoNow(); }
-  log({ step: "account", u, account: account || null, profile, who: who.replace(/\s+/g, " ").slice(0, 120) });
+  if (!J.태스크) log({ step: "account", u, account: account || null, profile, who: who.replace(/\s+/g, " ").slice(0, 120) });
+  if (J.태스크 && (!account || !who.includes(`${account}@`))) await fail("태스크 계정 확인 필요", "멈춤");
   if (account && !who.includes(`${account}@`)) await fail(`계정이 ${account}가 아님(/u/${u} · 공간 ${space}): ${who.replace(/\s+/g, " ").slice(0, 120) || "계정 표시 없음 — 로그아웃 화면일 수 있다"}`, "멈춤");
   return s;
 };
@@ -675,7 +679,7 @@ const 사이드바에서읽기 = async (markId, claimed) => {
   page = await 빈탭();
   try {
     await 첫화면();
-    const links = await 사이드바링크(깊이);
+    const links = J.태스크 ? [] : await 사이드바링크(깊이);
     const 목록에 = new Set(links.map((l) => l.id));
     const 후보 = [];
     if (markId) 후보.push({ id: markId, path: `/u/${u}/app/${markId}`, title: "(표시에 적힌 대화)" });
@@ -712,6 +716,7 @@ const 사이드바에서읽기 = async (markId, claimed) => {
       await finish(r.text, r.url);
       return;
     }
+    if (J.태스크) await fail("기록한 태스크를 확인하지 못해 다른 대화를 열지 않음", "없음");
     본.헷갈림 = 비슷함.length;
     if (비슷함.length) await fail(`지시문은 같은데 첨부가 다르거나 글이 덜 보이는 대화 ${비슷함.length}개 — 다시 보내지 말고 손으로 본다: ${비슷함.join(" · ")}`, "헷갈림", { urls: 비슷함 });
     const 판단 = 표시풀까(표시, Date.now(), 본, releaseAfter);
@@ -737,12 +742,14 @@ if (mode === "읽기") {
   표시 = await 표시읽기();
   if (표시 && 표시.시각) markAt = 표시.시각;
   const markId = 대화아이디(표시 && 표시.대화);
+  if (J.태스크 && (!markId || !J.표식 || !표시계정(표시, u, account).같음)) await fail("태스크 주소나 계정, 작업 표식을 확인하지 못함", "없음");
   const claimed = new Set(J.claimed || []);
   const 탭들 = [];
   for (const p of (await task.pages()).slice().reverse()) {
+    const pu = await p.url().catch(() => "");
+    if (J.태스크 && pu !== `https://gemini.google.com/u/${u}/app/${markId}`) continue;
     const qs = await 보낸글읽기(p).catch(() => []);
     if (!qs.length) continue;
-    const pu = await p.url().catch(() => "");
     탭들.push({ p, url: pu, id: 대화아이디(pu), 판정: 대화견주기(qs, 기대) });
   }
   const 맞는탭 = 탭들.filter((t) => t.판정 === "맞음" && !(t.id && claimed.has(t.id)));
@@ -767,6 +774,30 @@ if (mode === "읽기") {
   await 마감확인();
   let s = await 첫화면();
   await 마감확인();
+  // 새 탭의 기본값에 의존하지 않는다. 태스크를 고를 수 없으면 입력도 하지 않는다.
+  const 태스크상태 = () => page.evaluate(() => {
+    const 탭 = [...document.querySelectorAll('[role="tab"],button[aria-pressed]')].filter((e) =>
+      e.getBoundingClientRect().width && /^(태스크|Tasks?)$/i.test(e.innerText.trim()));
+    if (탭.length !== 1) return "없음";
+    const t = 탭[0];
+    t.setAttribute("data-synk-task", "tab");
+    return t.matches('[aria-selected="true"],[aria-pressed="true"]') ? "선택" : "대기";
+  });
+  if (J.태스크) {
+    let 눌렀음 = false;
+    for (let i = 0; i < 15; i++) {
+      const v = await 태스크상태();
+      if (v === "선택") break;
+      if (!눌렀음 && v === "대기") {
+        await page.click('loc=css:[data-synk-task="tab"]', { timeout: 8000, label: "Gemini 태스크 선택" });
+        눌렀음 = true;
+      }
+      await page.waitForTimeout(700);
+    }
+    if (await 태스크상태() !== "선택") await fail("태스크 탭을 확인하지 못해 보내지 않음", "멈춤");
+    s = await state();
+    if (s.len > 0 || s.uqN || s.chips) await fail("빈 태스크가 아니어서 보내지 않음", "멈춤");
+  }
   // 입력창을 옛 이름 · 새 이름으로 다 못 찾으면 올리기까지 가 봐야 보내지 못한다 — 여기서 끝내 부르는 쪽이 다른 줄로 다시 세우게 한다(12-16 새 화면에서 본 일)
   for (let i = 0; i < 10 && s.len < 0; i++) { await page.waitForTimeout(1500); s = await state().catch(() => s); }
   if (s.len < 0) await fail("입력창을 못 찾음 — 화면 이름이 바뀐 듯하다", "실패", await 보이는자리());
@@ -824,7 +855,7 @@ if (mode === "읽기") {
   // JOB.수준이 「보통」이면(보낸 글이 사라져 한 번 다시 보내는 맹검, 12-05 유호님 「그렇게 해」) 가장 높은 단계 대신 「보통」을 고른다 — 못 찾으면 보내지 않고 멈춘다.
   // 「확인」도 보내기 없이 여기까지 해 본다 — 로그인 · 메뉴가 바뀐 뒤 고를 수 있는지 먼저 가린다.
   let 고른수준 = null; // { 글, 순위, 차례 } — 이번 탭에서 하위 메뉴를 열어 읽은 가장 높은 단계
-  const OK = (m) => 카본모드맞나(m, 고른수준 && 고른수준.글);
+  const OK = (m) => J.태스크 ? 카본인가(m) : 카본모드맞나(m, 고른수준 && 고른수준.글);
   const 단계글들 = () => page.evaluate(() => [...document.querySelectorAll("gem-menu-item, [role=menuitem], [role=menuitemradio]")]
     .filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.innerText || "").trim()).filter(Boolean));
   const 단계표시 = (글) => page.evaluate(({ 글 }) => {
@@ -847,6 +878,7 @@ if (mode === "읽기") {
         await page.click('loc=css:[data-synk="carbon"]', { timeout: 15000, label: "choose Carbon" });
         await page.waitForTimeout(1300);
         await openTools();
+        if (J.태스크) return; // 태스크에는 채팅의 사고 수준 하위 메뉴가 없다.
         await 모드단추누르기();
         await page.waitForTimeout(1300);
       }
@@ -868,7 +900,7 @@ if (mode === "읽기") {
   };
   await chooseCarbon();
   if (!OK(s.mode)) await fail(`모드가 카본 · 사고 수준 ${JOB.수준 === "보통" ? "「보통」" : "가장 높은 단계"}(${고른수준 ? 고른수준.글 : "하위 메뉴에서 단계를 못 읽음"})가 아님: ${s.mode}`);
-  log({ step: "mode", mode: s.mode, level: 고른수준.글, rank: 고른수준.순위 });
+  log({ step: "mode", mode: s.mode, level: J.태스크 ? "태스크" : 고른수준.글, rank: 고른수준?.순위 });
   if (mode === "확인") {
     // 넣은 「.」만 지우고 닫는다 — 보내기 · 올리기 없음
     await page.click(입력창자리, { timeout: 15000, label: "focus prompt box" }).catch(() => {});
@@ -878,7 +910,7 @@ if (mode === "읽기") {
     await page.close().catch(() => {});
   } else {
 
-    await 진단걸기(true); // 올리기 요청도 세려고 올리기 앞에서 건다(11-13) — 누르기 전에 올리는 중인 요청이 끝나기를 기다리고 사라짐 진단에 남긴다
+    if (!J.태스크) await 진단걸기(true); // 올리기 요청도 세려고 올리기 앞에서 건다(11-13) — 누르기 전에 올리는 중인 요청이 끝나기를 기다리고 사라짐 진단에 남긴다
     // 파일 올리기 — 숨은 파일 칸이 없어 「파일 업로드」를 파일 선택 대기와 함께 실제로 누른다(10-22)
     let 올릴바이트 = 0; // 올리기 기다림을 크기에 맞춘다(11-08)
     for (const f of files) { try { 올릴바이트 += (await fs.stat(f)).size; } catch { /* 없는 파일은 부르는 쪽 작업문제가 먼저 막는다 */ } }
@@ -951,6 +983,7 @@ if (mode === "읽기") {
       }
       log({ step: "upload-wait", 초, 상한초, 빙글: 본.빙글, 꺼짐: 본.꺼짐, 올리는중: 본.올리는중, MB: Math.round(올릴바이트 / 104857.6) / 10 });
     }
+    if (J.태스크 && (!OK(s.mode) || s.chips || s.limit || await 태스크상태() !== "선택")) await fail("보내기 직전 태스크, 카본, 첨부 없음, 사용량 확인 실패", "멈춤");
     // 올리기 마감을 넘겼으면 표시를 쓰지 않고 그만둔다(감시가 이미 탭을 닫았을 수 있다). 이 검사와 「누름」 사이에는 await가 없어 감시가 끼어들지 못한다
     if (넘김 || (upDeadline && Date.now() > upDeadline)) await fail("올리기 마감을 넘겨 보내지 않는다(표시 안 씀) — 다시 돌려도 된다", "올리기넘김");
     누름 = true;
@@ -960,8 +993,7 @@ if (mode === "읽기") {
     await 올리기풀기(); // 올리기 · 썸네일 뒤 기다림 · 지시문 넣기가 끝났다 — 누르기 전에 다음 올리기에 넘긴다(답을 기다리는 동안 쥐지 않는다)
     let clickErr = "";
     await 알림막기(); // 누르기 바로 앞 — Gemini가 보낸 직후 알림 권한을 묻는다(12-09). 다른 줄 실행이 끝나며 풀렸을 수 있어 다시 건다
-    await 진단걸기();
-    await 누름표시();
+    if (!J.태스크) { await 진단걸기(); await 누름표시(); }
     await page.click('loc=css:[aria-label="메시지 보내기"]', { timeout: 15000, label: "send prompt" }).catch((e) => { clickErr = e.message; });
     // 보냈는지 — 대화 주소, 보낸 글의 지시문 앞머리, 멈춤 단추 가운데 하나. 60초가 지나도 보낸 글이 없고 입력창에 지시문이 그대로면 안 간 것.
     let url = await page.url(), sent = false, notSent = false, 근거 = "";
@@ -980,12 +1012,13 @@ if (mode === "읽기") {
       if (주소 || st.busy || 글) { sent = true; 근거 = [주소 && "주소", st.busy && `멈춤:${String(st.busyLabel || "").slice(0, 40)}`, 글 && "보낸글"].filter(Boolean).join(" · "); break; }
       if (Date.now() - t1 > 60_000 && st.uqN === 0 && Math.abs(st.len - promptLen) <= 3) { notSent = true; break; }
     }
+    if (notSent && J.태스크) await fail("태스크 전송 여부 확인 필요", "늦음");
     if (notSent) { await fs.unlink(mark).catch(() => {}); await fail(`보내기가 안 먹음 — 입력창에 지시문이 그대로다(다시 돌려도 된다)${clickErr ? " · " + clickErr : ""}`); }
     if (!sent) await fail("보낸 글도 대화 주소도 안 보임 — 다시 보내지 말고 사이드바 맨 위 대화부터 볼 것", "늦음");
     if (/\/app\/[0-9a-f]+/.test(url)) await writeMark(url);
     log({ step: "sent", url, 근거 });
     const r = await waitAnswer(url, 0, true);
-    log({ step: "net", ...받은진단(await 진단읽기()) }); // 받은 보내기의 요청 상태(본문 빼고) · 누를 때 올리는 중이던 수 — 사라짐과 견줄 바탕
+    if (!J.태스크) log({ step: "net", ...받은진단(await 진단읽기()) });
     await finish(r.text, r.url);
   }
 }

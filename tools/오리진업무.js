@@ -1,0 +1,109 @@
+'use strict';
+
+// Claude Code와 Codex의 공용 입구. 공개 가능한 독립 과제 한 건만 stdin으로 받는다.
+// 브라우저, 계정 대기열과 보냄 표시는 아르곤웹이 맡는다. 파일 첨부와 API 대체 호출은 없다.
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { randomBytes } = require('node:crypto');
+const 웹 = require('./아르곤웹.js');
+const { 아르곤웹돌리기 } = require('./lib/카본웹부르기.js');
+const { 웹먼저인가 } = require('./lib/카본웹먼저.js');
+
+const 샌드박스 = path.join(os.homedir(), 'workspace', 'mcp-sandbox');
+const 기본폴더 = path.join(샌드박스, 'origin-tasks');
+const 번호꼴 = /^[a-f0-9]{24}$/;
+const 안내 = '공개 가능한 독립 과제를 UTF-8 표준 입력으로 주고 --공개업무 또는 --미리보기, 이미 맡긴 일은 --회수 <번호>를 쓴다.';
+
+function 공개문안(글) {
+  const 본문 = String(글 || '').replace(/\r\n?/g, '\n').trim();
+  if (!본문 || 본문.length > 3600 || /[\x00-\x08\x0b-\x1f\ufffd]/.test(본문)) throw Error('공개 과제를 1~3600자의 글로 정리해 주세요.');
+  // 공개 여부는 의뢰하는 세션이 먼저 판단한다. 흔한 누락은 디스크에 쓰기 전 한 번 더 거른다.
+  const 검사 = 본문.normalize('NFKC').replace(/[\u200b-\u200f\ufeff]/g, '');
+  if (/@|\.env\b|\.ssh\b|\.aws\b|[a-z]:[\\/]|\\\\|(?:^|[\s"'(])(?:~?\/|\.\.?[\\/])|file:|localhost|127\.0\.0\.1|::1|https?:\/\/\S*[?#]|(?:user data|cookies?|로그인 정보|브라우저 데이터)/i.test(검사)
+    || /api[-_ ]?key|api\s*키|비밀번호|암호키|개인키|인증\s*토큰|authorization|bearer\s|password|token\s*[:=]|secret\s*[:=]|private key|ssh-|(?:AIza|gh[pousr]_|sk-|xox[baprs]-)[a-z0-9_-]{10,}|\b[\w-]{36,}\b/i.test(검사)
+    || /01[016789][ -]?\d{3,4}[ -]?\d{4}|\d{6}[- ]?[1-8]\d{6}|(?:\d[ -]?){15,19}/.test(검사)) throw Error('계정, 비밀값, 개인정보 또는 로컬 주소로 보이는 내용이 있어 전송하지 않았습니다.');
+  return 본문;
+}
+
+function 작업내용(글, 번호) {
+  const 본문 = 공개문안(글);
+  const prompt = [
+    '일회성 분석 과제입니다. 아래 글만 자료로 사용하세요. 외부 작업, 앱이나 파일 접근, 메시지 전송, 예약은 하지 마세요.',
+    '완료한 뒤 최종 답만 한국어로 쓰세요. 첫 줄은 START-' + 번호 + ', 마지막 줄은 END-' + 번호 + ' 로 각각 한 줄에 표시하세요.',
+    '', 본문,
+  ].join('\n');
+  return { 태스크: true, files: [], prompt, out: '답.md', head: '오리진 태스크', answerMin: 20 };
+}
+
+// 고정된 폴더와 파일만 쓴다. 회수 번호를 경로로 해석하거나 연결된 다른 파일을 열지 않는다.
+function 자리확인(자리, 폴더) {
+  const 상태 = fs.lstatSync(자리, { throwIfNoEntry: false });
+  if (!상태) return false;
+  if (폴더 ? !상태.isDirectory() : !상태.isFile() || 상태.nlink !== 1) throw Error('태스크 저장 위치를 확인해 주세요.');
+  return true;
+}
+
+function 결과읽기(out, 번호) {
+  const 원문 = fs.readFileSync(out, 'utf8');
+  const 대화 = /^대화: (https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?app\/[a-f0-9]+)\s*$/m.exec(원문.split('\n')[2] || '')?.[1];
+  const 줄 = (웹.답파일몸(원문) || '').split('\n').map(s => s.trim());
+  const 시작 = 'START-' + 번호, 끝 = 'END-' + 번호;
+  const a = 줄.indexOf(시작), b = 줄.indexOf(끝);
+  const 답 = a >= 0 && b > a && a === 줄.lastIndexOf(시작) && b === 줄.lastIndexOf(끝)
+    ? 줄.slice(a + 1, b).join('\n').trim() : '';
+  if (!대화 || !답 || 웹.Gemini오류답(답)) return { 상태: '확인필요', 번호, 대화, 사유: '해당 태스크의 최종 답을 확인하지 못했습니다. 다시 보내지 마세요.' };
+  return { 상태: '완료', 번호, 대화, 답 };
+}
+
+async function 분배({ 글, 회수, 미리보기 = false }, {
+  폴더 = 기본폴더, 실행 = 아르곤웹돌리기, 사용 = 웹먼저인가, 알림 = () => {},
+} = {}) {
+  if (회수 !== undefined && !번호꼴.test(회수)) throw Error('회수 번호를 확인해 주세요.');
+  const 번호 = 회수 || randomBytes(12).toString('hex');
+  const dir = path.join(폴더, 번호);
+  const 작업파일 = path.join(dir, '업무.json');
+  const out = path.join(dir, '답.md');
+  const 표시 = 웹.표시경로(out);
+  const 내용 = 회수 ? null : 작업내용(글, 번호);
+  if (미리보기) return { 상태: '미리보기', 내용 };
+  if (폴더 === 기본폴더 && (!자리확인(path.dirname(샌드박스), true) || !자리확인(샌드박스, true))) return { 상태: '로컬', 사유: '승인된 작업 폴더가 없습니다.' };
+  자리확인(폴더, true);
+  if (회수) {
+    if (!자리확인(dir, true) || !자리확인(작업파일, false)) throw Error('이 번호에 해당하는 의뢰가 없습니다.');
+    if (자리확인(out, false)) return 결과읽기(out, 번호);
+    if (!자리확인(표시, false) || !웹.대화아이디(웹.표시읽기(out)?.대화)) return { 상태: '확인필요', 번호, 사유: '기록된 대화 주소가 없어 다시 보내지 않았습니다.' };
+  }
+  if (!사용()) return { 상태: '로컬', 사유: '현재 환경에서 Gemini 웹을 사용할 수 없습니다.' };
+  if (!회수) {
+    fs.mkdirSync(폴더, { recursive: true });
+    fs.mkdirSync(dir);
+    fs.writeFileSync(작업파일, JSON.stringify(내용, null, 2), { flag: 'wx' });
+  } else {
+    const 기록 = JSON.parse(fs.readFileSync(작업파일, 'utf8'));
+    const 원문 = 기록.prompt.split('\n').slice(3).join('\n');
+    if (JSON.stringify(작업내용(원문, 번호)) !== JSON.stringify(기록)) throw Error('의뢰 기록이 변경돼 중단했습니다.');
+  }
+  알림('오리진 태스크 ' + 번호 + (회수 ? ' 결과 확인' : ' 대기열 등록'));
+  const 인자 = [require.resolve('./아르곤웹.js'), 회수 ? '읽기' : '보내기', 작업파일, '--역할', '기본', '--줄', 'a'];
+  const { 꼬리 } = await 실행({ 작업파일, 인자, 표시파일: 표시, 보낸뒤ms: 25 * 60000 });
+  if (자리확인(out, false)) return 결과읽기(out, 번호);
+  const 사유 = /권한 창|권한창|permission prompt/i.test(꼬리) ? '권한 확인 필요' :
+    /사용량 한도|한도에 도달/.test(꼬리) ? '웹 한도 도달' :
+    /로그인|계정이 |계정 확인 필요/.test(꼬리) ? '로그인 확인 필요' : '웹 태스크 결과 미확인';
+  const 보냄 = 자리확인(표시, false);
+  const 대기 = 보냄 && 웹.대화아이디(웹.표시읽기(out)?.대화) && !사유.includes('확인 필요');
+  return { 상태: 대기 ? '대기' : 보냄 || 사유.includes('확인 필요') ? '확인필요' : '로컬', 번호, 사유 };
+}
+
+async function main(args) {
+  const [명령, 번호] = args;
+  const 회수 = 명령 === '--회수';
+  if (회수 ? args.length !== 2 : (args.length !== 1 || !['--공개업무', '--미리보기'].includes(명령) || process.stdin.isTTY)) throw Error(안내);
+  const r = await 분배({ 글: 회수 ? undefined : fs.readFileSync(0, 'utf8'), 회수: 번호, 미리보기: 명령 === '--미리보기' }, { 알림: s => console.error(s) });
+  console.log(JSON.stringify(r));
+  if (!['완료', '미리보기'].includes(r.상태)) process.exitCode = r.상태 === '대기' ? 3 : 2;
+}
+
+if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exitCode = 2; });
+module.exports = { 분배, 공개문안, 작업내용, 결과읽기 };
