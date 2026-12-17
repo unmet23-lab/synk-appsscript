@@ -45,7 +45,7 @@ const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 
 const { checkSyntax } = require('./lib/cortex-syntax.cjs');
-const { tap실패 } = require('./lib/tap실패.js');
+const { tap실패, 까닭줄수 } = require('./lib/tap실패.js');
 const { runNativeCommandSync, nativeResult } = require('./lib/cortex-native-bridge.cjs');
 
 const 무거운 = '.github/workflows/syntax-check.yml';
@@ -726,10 +726,62 @@ function 불러오는파일찾기(root) {
 
 // ── 돌리기 ────────────────────────────────────────────────────────────────────
 
-/** TAP 요약과 깨진 잎 시험(「부모 › 잎」 이름·위치·시험이 찍은 → 안내) — tools/lib/tap실패.js. root 기준으로 위치를 줄인다. */
+/** TAP 요약과 깨진 잎 시험(「부모 › 잎」 이름·위치·시험이 찍은 → 안내 · 깨진 까닭 몇 줄) — tools/lib/tap실패.js. root 기준으로 위치를 줄인다. */
 function tap읽기(글, root = null) {
   const r = tap실패(글, { root });
-  return { 시험: r.시험, 통과: r.통과, 실패수: r.실패수, 취소: r.취소, 실패: r.실패.map((x) => ({ 이름: x.시험, 위치: x.위치, 파일: x.파일, ...(x.안내 && x.안내.length ? { 안내: x.안내 } : {}) })) };
+  return { 시험: r.시험, 통과: r.통과, 실패수: r.실패수, 취소: r.취소, 실패: r.실패.map((x) => ({ 이름: x.시험, 위치: x.위치, 파일: x.파일,
+    ...(x.안내 && x.안내.length ? { 안내: x.안내 } : {}), ...(x.까닭 && x.까닭.length ? { 까닭: x.까닭 } : {}) })) };
+}
+
+// ── 깨진 파일의 TAP 남기기(12-17) ─────────────────────────────────────────────
+// 몰이의 TAP 폴더(%TEMP%\synk-관련시험-*)는 판정 뒤 지운다. 깨진 까닭을 다시 보려면 같은 시험을 따로 몇 번씩 돌려 짐작해야 했다
+// (12-17 S390). 그래서 깨진 파일의 TAP만 <뿌리>/.tmp/관련시험-실패-<시각>-<임의>/에 베껴 두고 실패 항목에 그 자리(TAP자리)를 붙인다.
+// 이번 판에 새로 만든 폴더 안에 새 파일만 쓴다. 있던 파일과 폴더는 고치지도 지우지도 않는다. 한 폴더에 모으고 사흘 지난 것을 스스로
+// 치우던 첫 판은 정션이나 하드 링크 너머의 파일까지 지우거나 덮는 길이 검수 회차마다 나왔다(GPT GA1, 다시 GA1 · GA2, Fable 설계 검토).
+// 치우는 일은 이미 있는 정리가 맡는다 — 공용 작업본에서는 이레 넘게 조용한 .tmp 맨 위 폴더를 정리 대기로 옮기고(tools/tmp자동정리.js),
+// 워크트리의 .tmp는 그 워크트리를 치울 때 함께 간다. 판마다 맨 위에 폴더를 따로 두는 까닭이다(한 폴더에 모으면 늘 새것이라 옮겨지지 않는다).
+// 살아 있는 문서(트랙 · 관문 한 장 · AGENTS · 운영 원칙)에 이 폴더를 별표 무늬(.tmp/관련시험-실패-*)로 적으면 모두 지킬 것이 되어 쌓인다.
+const 두자리 = (n) => String(n).padStart(2, '0');
+const 시각글 = (d) => `${d.getFullYear()}${두자리(d.getMonth() + 1)}${두자리(d.getDate())}-${두자리(d.getHours())}${두자리(d.getMinutes())}${두자리(d.getSeconds())}`;
+
+/** 판정의 실패에 든 시험 파일마다 몰이 폴더의 <번호>.tap을 남기고, 그 파일의 실패 항목에 TAP자리(절대 경로)를 붙인 판정을 돌려준다.
+ *  남기지 못하면 받은 판정을 그대로 돌려준다. 시험: 몰이에 준 시험 목록(번호 = 차례). 뿌리: 남길 저장소(격리 사본에서 돈 판은 원본 저장소).
+ *  지금: 시각(시험이 고정한다). */
+function 실패TAP남기기(판정, { 뿌리, 시험, 폴더, 지금 = Date.now() }) {
+  if (!뿌리 || !폴더) return 판정;
+  const TAP = (파일) => path.join(폴더, `${시험.indexOf(파일)}.tap`);
+  const 남길 = [...new Set((판정.실패 || []).map((x) => x.파일))].filter((파일) => 시험.includes(파일) && fs.existsSync(TAP(파일)));
+  if (!남길.length) return 판정;
+  const 자리 = new Map();
+  try {
+    // .tmp 한 칸만 만든다(recursive 없이) — 뿌리가 없으면 뿌리까지 새로 만들지 않고 남기지 않는다(Fable 설계 검토)
+    const 임시 = path.join(path.resolve(뿌리), '.tmp');
+    try { fs.mkdirSync(임시); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    const 남길곳 = fs.mkdtempSync(path.join(임시, `관련시험-실패-${시각글(new Date(지금))}-`));
+    // 저장소의 .gitignore에 .tmp/가 없어도(시험의 임시 저장소 · 옛 사본) git이 남긴 TAP을 미추적 파일로 보지 않게 한다
+    fs.writeFileSync(path.join(남길곳, '.gitignore'), '*\n', { flag: 'wx' });
+    for (const 파일 of 남길) {
+      // 몰이 번호를 앞에 붙인다 — tests/a/b.test.js와 tests/a__b.test.js는 / 를 바꾸면 이름이 같아진다(GPT GA3)
+      const 사본 = path.join(남길곳, `${시험.indexOf(파일)}-${파일.replace(/[\\/:]/g, '__')}.tap`);
+      try { fs.copyFileSync(TAP(파일), 사본, fs.constants.COPYFILE_EXCL); 자리.set(파일, 사본); } catch { /* 못 베낀 파일만 자리 없이 둔다 */ }
+    }
+  } catch { /* .tmp나 새 폴더를 만들지 못했다 — 까닭은 실패 항목에 있다 */ }
+  if (!자리.size) return 판정;
+  return { ...판정, 실패: 판정.실패.map((x) => (자리.has(x.파일) ? { ...x, TAP자리: 자리.get(x.파일) } : x)) };
+}
+
+/** 실패 항목 하나의 화면 줄 — ✗ 이름(위치), 그 아래 깨진 까닭(까닭읽기가 고른 줄 모두 — 다섯 줄까지)과 시험이 찍은 → 안내(최대 2줄).
+ *  까닭은 더 자르지 않는다. 까닭읽기가 줄 수를 맞추며 지킨 진단 줄(부하 판정)이 화면에서 빠지지 않게(GPT GA4). 바로올리기 · 명령줄이 같이 쓴다. */
+function 실패글(f, 들여 = '    ') {
+  return [`${들여}✗ ${f.이름}${f.위치 ? ` (${f.위치})` : ''}`,
+    ...(f.까닭 || []).slice(0, 까닭줄수).map((l) => `${들여}  ${l}`),
+    ...(f.안내 || []).slice(0, 2).map((l) => `${들여}  → ${l}`)];
+}
+
+/** 보인 실패들의 남긴 TAP 자리 줄 — 같은 파일은 한 번만, 셋까지. */
+function 남긴TAP글(실패, 들여 = '    ') {
+  const 자리 = [...new Set((실패 || []).map((f) => f.TAP자리).filter(Boolean))];
+  return 자리.slice(0, 3).map((p) => `${들여}남긴 TAP: ${p}`).concat(자리.length > 3 ? [`${들여}… 그 밖에 TAP ${자리.length - 3}개`] : []);
 }
 
 /** Node가 실행한 범위의 완료 여부다. 요약은 stdout 주석과 섞이지 않도록 마지막 루트 계획 뒤에서만 읽는다. */
@@ -1014,7 +1066,8 @@ const 몰이파일 = path.join(__dirname, 'lib', '관련시험몰이.cjs');
  *    작업본이 origin보다 뒤처진 첫 판에서도 만든.C와 올릴 커밋 사이에 바뀐 파일에 걸린 시험을 오래됨으로 가른다(12-07 설계 검토 P1-①).
  *  격리커밋: 참이면 root가 머리 커밋을 그대로 꺼낸 격리 사본이다(일꾼시험.격리희소시험) — 이 PC에서 돈 시험도 머리에서 잰 것으로 적고,
  *    끝까지 끝난 시험은 확정커밋에 올린다(12-07 3차 GA1).
- *  추가환경: 시험 프로세스 환경에 더할 값(격리 사본의 모듈 경계 NODE_OPTIONS 따위). NODE_OPTIONS는 이어 붙인다. */
+ *  추가환경: 시험 프로세스 환경에 더할 값(격리 사본의 모듈 경계 NODE_OPTIONS 따위). NODE_OPTIONS는 이어 붙인다.
+ *  실패TAP뿌리: 이 PC에서 깨진 파일의 TAP을 남길 저장소(없으면 root) — 격리 사본은 끝나면 지우므로 원본 저장소를 준다(실패TAP남기기, 12-17). */
 function 돌리기(옵션) {
   const { root, 시험, 새파일 = [], 머리 = null, 일꾼 = null, 희소기록받기 = null, 측정바탕 = null, 격리커밋 = false } = 옵션;
   const 기준커밋 = 머리 || (일꾼 && typeof 일꾼.머리 === 'string' && 일꾼.머리) || null;
@@ -1230,10 +1283,10 @@ function 희소결과(r, 판, 확정) {
 }
 
 function 한판돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 60e3, 새파일 = [], 자리 = undefined, 일꾼 = null, 가까운 = null, 바뀐 = null, 무늬 = null, 가벼움 = false, 파일별셈, 읽기 = null, 추가환경 = null, 격리커밋 = false,
-  머리 = null, 올릴바탕 = null, 올릴가지 = null, 올릴원격 = null, 윈도우CI덮음 = null }) {
+  머리 = null, 올릴바탕 = null, 올릴가지 = null, 올릴원격 = null, 윈도우CI덮음 = null, 실패TAP뿌리 = null }) {
   if (!시험.length) return { 통과함: true, 시험: 0, 통과: 0, 실패수: 0, 실패: [], 초: 0 };
   if (일꾼 && typeof 일꾼.실행 === 'function') {
-    const 여기서 = (목록, 셈받기, 덧 = {}) => 한판돌리기({ root, 시험: 목록, ...덧, 워크트리, 한도ms, 새파일, 자리, 파일별셈: 셈받기, 읽기, 추가환경, 격리커밋 });
+    const 여기서 = (목록, 셈받기, 덧 = {}) => 한판돌리기({ root, 시험: 목록, ...덧, 워크트리, 한도ms, 새파일, 자리, 파일별셈: 셈받기, 읽기, 추가환경, 격리커밋, 실패TAP뿌리 });
     const 서버셈 = new Map(), PC셈 = new Map();
     let 답;
     try { 답 = 일꾼으로({ root, 시험, 새파일, 한도ms, 일꾼, 파일별셈: (파일, 셈) => 서버셈.set(파일, 셈), 읽기 }); } catch (e) { 답 = { 되돌림: `일꾼 오류 — ${e.message}` }; }
@@ -1327,6 +1380,9 @@ function 한판돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 6
     try { 장부글 = fs.readFileSync(path.join(폴더, '장부.jsonl'), 'utf8'); } catch { /* 몰이판정이 「몰이 장부가 없다」로 본다 */ }
     const tap = (번호) => { try { return fs.readFileSync(path.join(폴더, `${번호}.tap`), 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
     판정 = 몰이판정({ 장부글, tap, 시험, root, 몰이, 한도ms, 파일별셈 });
+    // 깨진 파일의 TAP은 아래에서 폴더를 지우기 전에 .tmp/관련시험-실패-<시각>/에 베껴 둔다(12-17). 남기다 무엇이 던져져도 판정은 그대로다 —
+    // 이 try 밖으로 새면 위 판정이 아래의 「관련 시험 준비 실패」로 바뀐다(Fable 설계 검토).
+    try { 판정 = 실패TAP남기기(판정, { 뿌리: 실패TAP뿌리 || root, 시험, 폴더 }); } catch { /* 판정 그대로 */ }
   } catch (error) {
     const 까닭 = `관련 시험 준비 실패 (${error.code || error.message})`;
     판정 = { 시험: 0, 통과: 0, 실패수: 0, 취소: 0, 건너뜀: 0, 할일: 0, 실패: [], 통과함: false, TAP오류: 까닭, 이유: 까닭, ...(!잡음 && 설정 ? { 면제없음: true } : {}) };
@@ -1617,10 +1673,11 @@ function main(argv = process.argv.slice(2)) {
   const [gd, cd] = (g || '').trim().split('\n');
   const r = 돌리기({ root, 시험: 고름.시험, 워크트리: Boolean(gd && cd && path.resolve(gd) !== path.resolve(cd)) });
   console.log(`${r.통과함 ? '통과' : 시간만넘김(r) ? '시간 넘김' : '깨짐'} — ${r.시간넘김 ? '끝까지 못 봄' : `${r.통과}/${r.시험}`} · ${r.초}초${자리글(r.자리)}${r.이유 ? ` · ${r.이유}` : ''}`);
-  for (const x of r.실패) console.log(`  ✗ ${x.이름}${x.위치 ? ` (${x.위치})` : ''}`);
+  for (const x of r.실패) for (const 줄 of 실패글(x, '  ')) console.log(줄);
+  for (const 줄 of 남긴TAP글(r.실패, '  ')) console.log(줄);
   return r.통과함 ? 0 : 1;
 }
 
 if (require.main === module) process.exitCode = main();
 
-module.exports = { 고르기, 돌리기, 개발시험자리, 희소기록표, 희소다시판정, 희소합치기, 일꾼으로, 바뀐것읽은시험, 환경시험, 이PC볼파일, 이PC몫, 시간만넘김, 자리잡기, 자리글, 지도만들기, 지도읽기, 지도받기, 기록전용인가, 기록경로판정, 기록시험목록, CI시험목록, CI시험무늬, tap읽기, 보고서판정, 몰이판정, git무늬, git무늬식, 읽나, 불러오는파일, 불러오는파일찾기, 지도이름, 지도파일이름 };
+module.exports = { 고르기, 돌리기, 개발시험자리, 희소기록표, 희소다시판정, 희소합치기, 일꾼으로, 바뀐것읽은시험, 환경시험, 이PC볼파일, 이PC몫, 시간만넘김, 자리잡기, 자리글, 실패글, 남긴TAP글, 실패TAP남기기, 지도만들기, 지도읽기, 지도받기, 기록전용인가, 기록경로판정, 기록시험목록, CI시험목록, CI시험무늬, tap읽기, 보고서판정, 몰이판정, git무늬, git무늬식, 읽나, 불러오는파일, 불러오는파일찾기, 지도이름, 지도파일이름 };

@@ -412,6 +412,173 @@ test('돌리기 — 고른 시험을 TAP으로 돌리고 깨진 시험 이름·�
   assert.deepEqual(관련.돌리기({ root, 시험: [] }), { 통과함: true, 시험: 0, 통과: 0, 실패수: 0, 실패: [], 초: 0 });
 });
 
+// ── 깨진 까닭과 남긴 TAP(12-17) — 결과에 이름만 남고 몰이의 TAP 폴더는 지워져, 까닭을 알려고 같은 시험을 따로 다시 돌려야 했다(S390) ──
+
+test('돌리기 — 깨진 파일의 TAP을 .tmp/관련시험-실패-<시각>-<임의>/에 남기고 실패 항목에 까닭과 그 자리를 붙인다 · 통과한 판은 남기지 않고 남기지 못해도 판정은 같다', (t) => {
+  const root = 저장소(t, {
+    'tests/됨.test.js': "require('node:test')('됨', () => {});\n",
+    'tests/깨짐.test.js': "const { test } = require('node:test'); const assert = require('node:assert');\n" +
+      "test('시간 목표', (t) => { t.diagnostic('p95 missed; standalone'); assert.ok(false, 'p95가 목표를 넘었다'); });\n",
+  });
+  const 임시 = path.join(root, '.tmp');
+  assert.equal(관련.돌리기({ root, 시험: ['tests/됨.test.js'], 자리: false }).통과함, true);
+  assert.equal(fs.existsSync(임시), false, '통과한 판은 남기지 않는다');
+  const r = 관련.돌리기({ root, 시험: ['tests/됨.test.js', 'tests/깨짐.test.js'], 자리: false });
+  assert.equal(r.통과함, false, '판정은 그대로다');
+  assert.deepEqual(r.실패.map((x) => [x.이름, x.파일, x.까닭]), [['시간 목표', 'tests/깨짐.test.js', ['p95가 목표를 넘었다', '# p95 missed; standalone']]]);
+  const 자리 = r.실패[0].TAP자리;
+  assert.equal(path.dirname(path.dirname(자리)), 임시, '판마다 .tmp 맨 위에 새 폴더다(tools/tmp자동정리.js가 맨 위 폴더를 하나씩 본다)');
+  assert.match(path.basename(path.dirname(자리)), /^관련시험-실패-\d{8}-\d{6}-[A-Za-z0-9]{6}$/);
+  assert.deepEqual(fs.readdirSync(path.dirname(자리)).sort(), ['.gitignore', '1-tests__깨짐.test.js.tap'], '깨진 파일의 TAP만 남긴다');
+  assert.match(fs.readFileSync(자리, 'utf8'), /^not ok 1 - 시간 목표$/m);
+  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }), '', '.tmp/를 무시하지 않는 저장소에서도 남긴 TAP은 미추적 파일이 아니다');
+  // 격리 사본처럼 곧 지울 root에서 돈 판은 실패TAP뿌리(원본 저장소)에 남긴다(tools/일꾼시험.js 격리희소시험)
+  const 원본 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-관련시험-원본-'));
+  t.after(() => 지우기(원본));
+  const 다른 = 관련.돌리기({ root, 시험: ['tests/깨짐.test.js'], 자리: false, 실패TAP뿌리: 원본 });
+  assert.equal(path.dirname(path.dirname(다른.실패[0].TAP자리)), path.join(원본, '.tmp'));
+  assert.ok(fs.existsSync(다른.실패[0].TAP자리), '찍는 자리에 TAP이 있다');
+  assert.equal(fs.readdirSync(임시).length, 1, '격리 사본에는 남기지 않는다');
+  // 남기지 못해도 판정은 같다 — .tmp가 파일인 곳을 뿌리로 주면 TAP자리만 빠진다(Fable 설계 검토)
+  const 막힌 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-관련시험-막힌-'));
+  t.after(() => 지우기(막힌));
+  fs.writeFileSync(path.join(막힌, '.tmp'), '폴더가 아니다\n');
+  const 못남김 = 관련.돌리기({ root, 시험: ['tests/됨.test.js', 'tests/깨짐.test.js'], 자리: false, 실패TAP뿌리: 막힌 });
+  const 판정칸 = (x) => ({ ...Object.fromEntries(['통과함', '시험', '통과', '실패수', '취소', '이유', '면제없음', '시간넘김'].map((k) => [k, x[k]])),
+    실패: x.실패.map(({ TAP자리, ...나머지 }) => 나머지) });
+  assert.deepEqual(판정칸(못남김), 판정칸(r));
+  assert.equal(못남김.실패[0].TAP자리, undefined);
+  assert.equal(fs.readFileSync(path.join(막힌, '.tmp'), 'utf8'), '폴더가 아니다\n');
+});
+
+test('몰이판정 — 깨진 시험마다 TAP에서 까닭 몇 줄(오류 글 · 그 시험의 # 진단)을 실패 항목에 담는다 · 까닭이 없으면 칸을 두지 않는다', () => {
+  const 본문 = ['not ok 1 - 시간 목표', '  ---', "  location: 'tests/b.test.js:3:1'", "  error: 'p95 1234ms가 목표 1000ms를 넘었다'", '  expected: true', '  actual: false', '  ...',
+    '# p95 missed; standalone, before cpu 12%, during cpu 20%'].join('\n');
+  const r = 판정([{ 파일: 'tests/b.test.js', 끝: { 종료: 1, 신호: null }, tap: 완전보고서(본문, { pass: 0, fail: 1 }) }]);
+  assert.equal(r.통과함, false);
+  assert.deepEqual(r.실패, [{ 이름: '시간 목표', 위치: 'tests/b.test.js:3', 파일: 'tests/b.test.js',
+    까닭: ['p95 1234ms가 목표 1000ms를 넘었다', '# p95 missed; standalone, before cpu 12%, during cpu 20%'] }]);
+  // 끊긴 때 돌던 파일 TAP에 이미 찍힌 실패도 같다
+  const 끊김 = 판정([{ 파일: 'tests/b.test.js', 끝: null, tap: `${본문}\n` }], { 끊김: true });
+  assert.deepEqual(끊김.실패.map((x) => x.까닭), [['p95 1234ms가 목표 1000ms를 넘었다', '# p95 missed; standalone, before cpu 12%, during cpu 20%']]);
+});
+
+// 폴더 안의 모든 것을 [상대 경로, 글이나 링크 대상, 수정 시각]으로 잰다. 정션은 따라가지 않는다.
+const 판찍기 = (방, 머리 = '') => fs.readdirSync(방).sort().flatMap((이름) => {
+  const p = path.join(방, 이름), st = fs.lstatSync(p);
+  if (st.isSymbolicLink()) return [[머리 + 이름, `→ ${fs.readlinkSync(p)}`, st.mtimeMs]];
+  if (st.isDirectory()) return [[`${머리}${이름}/`, '', st.mtimeMs], ...판찍기(p, `${머리}${이름}/`)];
+  return [[머리 + 이름, fs.readFileSync(p, 'utf8'), st.mtimeMs]];
+});
+
+test('실패TAP남기기 — 이번 판에 새로 만든 폴더 안에만 쓰고, .tmp에 있던 낡은 폴더 · 정션 · 하드 링크와 정션 너머는 고치지도 지우지도 않는다(GPT GA1 · GA2, 다시 GA1 · GA2)', (t) => {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-실패TAP-'));
+  t.after(() => 지우기(뿌리));
+  const 쓰기 = (f, 글) => { fs.mkdirSync(path.dirname(path.join(뿌리, f)), { recursive: true }); fs.writeFileSync(path.join(뿌리, f), 글); };
+  const 폴더 = path.join(뿌리, '몰이'), 지금 = Date.parse('2026-12-17T10:15:00');
+  const 시험 = ['tests/a.test.js', 'tests/b.test.js'];
+  쓰기('몰이/0.tap', 'ok 1 - 됨\n');
+  쓰기('몰이/1.tap', 'not ok 1 - 깨짐\n');
+  // 저장소 안 .tmp에 먼저 있던 것: 열흘 지난 앞 판 폴더, 사람이 비슷한 이름으로 둔 백업, 옛 꼴의 모음 폴더, 운영 자료를 가리키는 정션, 운영 설정과 하드 링크로 이어진 파일
+  쓰기('운영백업/20261201-000000-Ab12Cd/원본.tap', '지우면 안 된다\n');
+  쓰기('운영설정.txt', '덮으면 안 된다\n');
+  const 낡은 = ['관련시험-실패-20261201-000000-Ab12Cd', '관련시험-실패-20261201-000000-backup', '관련시험-실패'];
+  for (const 이름 of 낡은) 쓰기(`저장소/.tmp/${이름}/a.tap`, 'x\n');
+  fs.linkSync(path.join(뿌리, '운영설정.txt'), path.join(뿌리, '저장소/.tmp/관련시험-실패/.gitignore'));
+  fs.symlinkSync(path.join(뿌리, '운영백업'), path.join(뿌리, '저장소/.tmp/관련시험-실패-20261202-000000-Jn78Kl'), 'junction');
+  for (const 이름 of 낡은) fs.utimesSync(path.join(뿌리, '저장소/.tmp', 이름), new Date(지금 - 10 * 864e5), new Date(지금 - 10 * 864e5));
+  // .tmp 자체가 정션인 저장소, .tmp가 파일인 저장소, .tmp가 끊긴 정션인 저장소
+  fs.mkdirSync(path.join(뿌리, '정션저장소'));
+  fs.symlinkSync(path.join(뿌리, '운영백업'), path.join(뿌리, '정션저장소/.tmp'), 'junction');
+  쓰기('파일저장소/.tmp', '폴더가 아니다\n');
+  fs.mkdirSync(path.join(뿌리, '사라질곳'));
+  fs.mkdirSync(path.join(뿌리, '끊긴저장소'));
+  fs.symlinkSync(path.join(뿌리, '사라질곳'), path.join(뿌리, '끊긴저장소/.tmp'), 'junction');
+  fs.rmdirSync(path.join(뿌리, '사라질곳'));
+  const 판정 = { 통과함: false, 실패: [{ 이름: '깨짐', 위치: 'tests/b.test.js:1', 파일: 'tests/b.test.js' }] };
+  const 앞 = 판찍기(뿌리);
+  const 새폴더 = [];
+  for (const 저장소자리 of ['저장소', '정션저장소', '저장소']) {
+    const r = 관련.실패TAP남기기(판정, { 뿌리: path.join(뿌리, 저장소자리), 시험, 폴더, 지금 });
+    assert.equal(판정.실패[0].TAP자리, undefined, '받은 판정은 고치지 않는다');
+    const 자리 = r.실패[0].TAP자리, 남긴 = path.basename(path.dirname(자리));
+    assert.equal(자리, path.join(뿌리, 저장소자리, '.tmp', 남긴, '1-tests__b.test.js.tap'));
+    assert.match(남긴, /^관련시험-실패-20261217-101500-[A-Za-z0-9]{6}$/, '이 PC 시각');
+    assert.equal(fs.readFileSync(자리, 'utf8'), 'not ok 1 - 깨짐\n');
+    assert.deepEqual(fs.readdirSync(path.dirname(자리)).sort(), ['.gitignore', '1-tests__b.test.js.tap']);
+    assert.equal(fs.readFileSync(path.join(path.dirname(자리), '.gitignore'), 'utf8'), '*\n');
+    새폴더.push(남긴);
+  }
+  assert.equal(new Set(새폴더).size, 3, '같은 초에 남겨도 폴더가 겹치지 않는다');
+  for (const 저장소자리 of ['파일저장소', '끊긴저장소', '없는저장소']) {
+    assert.equal(관련.실패TAP남기기(판정, { 뿌리: path.join(뿌리, 저장소자리), 시험, 폴더, 지금 }), 판정, `${저장소자리}: 만들 수 없으면 판정 그대로다`);
+  }
+  assert.equal(fs.existsSync(path.join(뿌리, '사라질곳')), false, '끊긴 정션의 너머를 되살리지 않는다');
+  assert.equal(fs.existsSync(path.join(뿌리, '없는저장소')), false, '뿌리가 없으면 뿌리를 만들지 않는다');
+  const 있던것 = (판) => 판.filter(([f]) => !f.split('/').some((s) => 새폴더.includes(s)))
+    .map(([f, 글, 때]) => [f, 글, ['저장소/.tmp/', '운영백업/'].includes(f) ? '새 폴더를 담은 자리' : 때]);
+  assert.deepEqual(있던것(판찍기(뿌리)), 있던것(앞), '새 폴더 말고는 경로 · 글 · 링크 · 수정 시각이 그대로다');
+});
+
+test('실패TAP남기기 — / 를 바꾸면 이름이 같아지는 파일의 TAP도 따로 남기고, 한 파일을 못 베껴도 나머지는 남기며, TAP이 없거나 통과한 판은 아무것도 만들지 않는다(GPT GA3)', (t) => {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-실패TAP-'));
+  t.after(() => 지우기(뿌리));
+  const 폴더 = path.join(뿌리, '몰이');
+  fs.mkdirSync(폴더);
+  const 시험 = ['tests/a/b.test.js', 'tests/폴더.test.js', 'tests/a__b.test.js', 'tests/A__b.test.js', 'tests/없음.test.js'];
+  for (const 번호 of [0, 2, 3]) fs.writeFileSync(path.join(폴더, `${번호}.tap`), `not ok 1 - ${시험[번호]}\n`);
+  fs.mkdirSync(path.join(폴더, '1.tap')); // 베끼다 깨지는 파일
+  const 실패 = 시험.map((파일) => ({ 이름: 파일, 위치: 파일, 파일 }));
+  const r = 관련.실패TAP남기기({ 통과함: false, 실패 }, { 뿌리, 시험, 폴더 });
+  const 자리 = [0, 2, 3].map((번호) => r.실패[번호].TAP자리);
+  assert.deepEqual(자리.map((p) => path.basename(p)), ['0-tests__a__b.test.js.tap', '2-tests__a__b.test.js.tap', '3-tests__A__b.test.js.tap']);
+  assert.deepEqual(자리.map((p) => fs.readFileSync(p, 'utf8')), [0, 2, 3].map((번호) => `not ok 1 - ${시험[번호]}\n`), '앞 TAP을 덮지 않는다');
+  assert.equal('TAP자리' in r.실패[1], false, '못 베낀 파일만 자리 없이 둔다');
+  assert.equal('TAP자리' in r.실패[4], false, 'TAP이 없는 파일(4.tap)은 자리 없이 둔다');
+  const 딴곳 = path.join(뿌리, '딴곳');
+  fs.mkdirSync(딴곳);
+  for (const 판정 of [{ 통과함: false, 실패: [실패[4]] }, { 통과함: true, 실패: [] }, { 통과함: false, 실패: [{ 이름: '목록 밖', 위치: '', 파일: 'tests/z.test.js' }] }]) {
+    assert.equal(관련.실패TAP남기기(판정, { 뿌리: 딴곳, 시험, 폴더 }), 판정);
+  }
+  assert.deepEqual(fs.readdirSync(딴곳), [], '.tmp도 만들지 않는다');
+});
+
+test('실패TAP남기기 · tmp자동정리 — 남긴 폴더는 이레 넘게 조용하면 기존 정리가 옮길 후보로 고르고, 문서가 별표 무늬로 적으면 붙잡힌다(그래서 문서에는 별표를 쓰지 않는다)', (t) => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-실패TAP-정리-'));
+  t.after(() => 지우기(방));
+  const 폴더 = path.join(방, '몰이'), 저장소자리 = path.join(방, '저장소');
+  fs.mkdirSync(폴더);
+  fs.mkdirSync(저장소자리);
+  fs.writeFileSync(path.join(폴더, '0.tap'), 'not ok 1 - 깨짐\n');
+  const r = 관련.실패TAP남기기({ 통과함: false, 실패: [{ 이름: '깨짐', 위치: 'tests/a.test.js', 파일: 'tests/a.test.js' }] },
+    { 뿌리: 저장소자리, 시험: ['tests/a.test.js'], 폴더 });
+  const 남긴 = path.basename(path.dirname(r.실패[0].TAP자리));
+  const 임시 = path.join(저장소자리, '.tmp');
+  for (const 이름 of ['다른-옛것-1', '다른-옛것-2']) { fs.mkdirSync(path.join(임시, 이름)); fs.writeFileSync(path.join(임시, 이름, 'a.txt'), 'x\n'); }
+  const 자동 = require('../tools/tmp자동정리.js');
+  const 문서 = path.join(방, '살아있는문서.md');
+  const 고름 = (지금) => 자동.고르기({ 임시, 대기: path.join(방, '대기'), 먼대기: path.join(방, '먼대기'), 문서들: [문서], 장부: path.join(방, '장부.jsonl'),
+    저장소: 저장소자리, 명령줄들: () => '', 지금 });
+  // 관문 한 장과 현장 노트가 이 폴더를 적는 꼴
+  fs.writeFileSync(문서, '깨진 파일의 TAP을 저장소의 `.tmp/관련시험-실패-<시각>-<임의>/`에 판마다 새로 남긴다.\n');
+  const 이레뒤 = 고름(Date.now() + 8 * 864e5);
+  assert.equal(이레뒤.멈춤, null);
+  assert.deepEqual(이레뒤.옮길.map((c) => c.이름).sort(), [남긴, '다른-옛것-1', '다른-옛것-2'].sort());
+  assert.deepEqual(고름(Date.now() + 864e5).옮길, [], '하루 뒤에는 아직 옮기지 않는다');
+  fs.writeFileSync(문서, '깨진 파일의 TAP은 `.tmp/관련시험-실패-*`에 남는다.\n');
+  const 별표 = 고름(Date.now() + 8 * 864e5);
+  assert.deepEqual([별표.멈춤, 별표.지킨, 별표.옮길.map((c) => c.이름).sort()], [null, [남긴], ['다른-옛것-1', '다른-옛것-2']]);
+});
+
+test('실패글 · 남긴TAP글 — ✗ 줄 아래에 까닭 다섯까지(진단 줄이 잘리지 않게)와 → 안내 둘까지, 남긴 TAP은 같은 자리를 한 번만 셋까지 보인다', () => {
+  assert.deepEqual(관련.실패글({ 이름: '잎', 위치: 'tests/a.test.js:3', 까닭: ['하나', '둘', '기대: 2 · 실제: 1', '# 진단 1', '# 진단 2', '여섯'], 안내: ['고친다', '또', '셋째'] }, '  '),
+    ['  ✗ 잎 (tests/a.test.js:3)', '    하나', '    둘', '    기대: 2 · 실제: 1', '    # 진단 1', '    # 진단 2', '    → 고친다', '    → 또']);
+  assert.deepEqual(관련.실패글({ 이름: 'tests/b.test.js (종료 1)', 위치: 'tests/b.test.js' }), ['    ✗ tests/b.test.js (종료 1) (tests/b.test.js)']);
+  const 실패 = ['가', '가', '나', '다', '라'].map((x) => ({ 이름: x, TAP자리: `/남김/${x}.tap` }));
+  assert.deepEqual(관련.남긴TAP글(실패, '  '), ['  남긴 TAP: /남김/가.tap', '  남긴 TAP: /남김/나.tap', '  남긴 TAP: /남김/다.tap', '  … 그 밖에 TAP 1개']);
+  assert.deepEqual(관련.남긴TAP글([{ 이름: '자리 없음' }]), []);
+});
+
 /** 몰이 장부 글(tools/lib/관련시험몰이.cjs와 같은 꼴) — 파일마다 { 끝: { 종료, 신호 } | { 오류 } | null(끊긴 때 돌던 중), 안돌림: true }. */
 function 몰이장부(파일들, { 끊김 = false, 끝 = true } = {}) {
   const 줄 = [{ 몰이판: 1, 수: 파일들.length }];
@@ -1333,6 +1500,9 @@ test('일꾼 — 일꾼에서 깨진 파일만 이 PC에서 다시 돌려 그 �
   // 둘 다 서버에서 깨졌고 이 PC는 하나만 통과했다 — 이 PC가 뒤집은 파일의 서버 실패는 결과에 남기지 않는다
   const 둘다 = 관련.돌리기({ root, 시험, 자리: false, 일꾼: { 실행: () => 일꾼답([[일꾼TAP([['서버 깨짐', false]]), 1], [일꾼TAP([['됨', false]]), 1]]) } });
   assert.deepEqual([둘다.통과함, 둘다.면제없음, 둘다.실패.map((x) => x.이름)], [false, true, ['서버 깨짐', '일부러 깨짐']], JSON.stringify(둘다));
+  // 이 PC가 다시 돈 판의 TAP은 그 파일의 것이다(몰이 번호 대응) · 서버에서만 본 실패에는 이 PC의 TAP 자리를 붙이지 않는다(12-17)
+  assert.equal(둘다.실패[0].TAP자리, undefined);
+  assert.match(fs.readFileSync(둘다.실패[1].TAP자리, 'utf8'), /^not ok 1 - 일부러 깨짐$/m);
 });
 
 test('일꾼에 준비물이 없는 세 파일만 PC에 맡기고, 서버 전용 결과와 PC의 실제 실패를 보존한다', (t) => {

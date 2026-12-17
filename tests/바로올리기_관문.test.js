@@ -814,6 +814,32 @@ test('관련 시험: 바꾼 경로를 읽는 시험이 깨지면 push하지 않�
   assert.match(r.이유, /관련 시험이 깨졌다\(1\/1\)/);
   assert.equal(r.관련시험.결과.실패[0].이름, 'tools/값.json 의 값은 1이다');
   assert.equal(판.원격머리(), 전, '아무것도 올라가지 않았다');
+  // 깨진 까닭과 남긴 TAP(12-17) — ✗ 줄 아래에 까닭이 찍히고, 그 파일의 TAP이 이 작업본의 .tmp/관련시험-실패-<시각>/에 남는다
+  const 실패 = r.관련시험.결과.실패[0];
+  assert.ok(Array.isArray(실패.까닭) && 실패.까닭.length, JSON.stringify(실패));
+  assert.equal(fs.realpathSync(path.dirname(path.dirname(실패.TAP자리))), fs.realpathSync(path.join(워.폴더, '.tmp')));
+  assert.match(fs.readFileSync(실패.TAP자리, 'utf8'), /^not ok \d+ - tools\/값\.json 의 값은 1이다$/m);
+  const 글 = 도구._시험.올리기글(r);
+  assert.ok(글.includes(`    ✗ tools/값.json 의 값은 1이다 (tests/값.test.js:2)\n      ${실패.까닭[0]}\n`), 글);
+  assert.ok(글.includes(`    남긴 TAP: ${실패.TAP자리}`), 글);
+  assert.ok(!워.상태().some((l) => l.includes('.tmp')), `남긴 TAP은 미추적 파일로 보이지 않는다 — ${워.상태().join(' | ')}`);
+});
+
+test('관련 시험: 깨진 시험마다 ✗ 줄 아래에 까닭 다섯까지와 → 안내 둘까지, 남긴 TAP 자리는 같은 파일을 한 번만 찍는다(12-17)', () => {
+  const tap = 'D:/작업본/.tmp/관련시험-실패-20261217-101500-Ab12Cd/0-tests__a.test.js.tap';
+  const 결과 = { 통과함: false, 시험: 3, 통과: 1, 실패수: 2, 초: 12, 실패: [
+    { 이름: '시간 목표', 위치: 'tests/a.test.js:3', 파일: 'tests/a.test.js', 까닭: ['p95 1234ms가 목표 1000ms를 넘었다', '# p95 missed; standalone'], TAP자리: tap },
+    { 이름: '값', 위치: 'tests/a.test.js:9', 파일: 'tests/a.test.js', 까닭: ['하나', '둘', '기대: 2 · 실제: 1', '# 진단 1', '# 진단 2'], 안내: ['고친다'], TAP자리: tap },
+    { 이름: 'tests/c.test.js (CI가 받지 않는 파일을 읽음: docs/x.md)', 위치: 'tests/c.test.js', 파일: 'tests/c.test.js' },
+  ] };
+  const 글 = 도구._시험.올리기글({ 결과: '멈춤', 이유: '관련 시험이 깨졌다', 관련시험: { 수: 2, 시험: ['tests/a.test.js', 'tests/c.test.js'], 지도: 7, 결과 } });
+  assert.ok(글.includes([
+    '    ✗ 시간 목표 (tests/a.test.js:3)', '      p95 1234ms가 목표 1000ms를 넘었다', '      # p95 missed; standalone',
+    '    ✗ 값 (tests/a.test.js:9)', '      하나', '      둘', '      기대: 2 · 실제: 1', '      # 진단 1', '      # 진단 2', '      → 고친다',
+    '    ✗ tests/c.test.js (CI가 받지 않는 파일을 읽음: docs/x.md) (tests/c.test.js)',
+    `    남긴 TAP: ${tap}`,
+  ].join('\n')), 글);
+  assert.equal(글.split(tap).length - 1, 1, '같은 파일의 TAP은 한 번만');
 });
 
 test('관련 시험: --시험건너뜀은 까닭을 트레일러 앞 문단으로 남기고 올린다 · 통과하면 그대로 올린다 · 기록 전용은 고르지 않는다', async (t) => {
