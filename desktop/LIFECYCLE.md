@@ -160,7 +160,18 @@ Windows 빌드 후 `dist/win-unpacked/SYNKPlatformPreview.exe --synk-smoke`를 �
 
 Windows 릴리스 빌더는 Signal 하위 프로세스의 종료 코드뿐 아니라 `windows-signal-package.json`의 최종 성공을 확인한다. 릴리스 ID의 버전·설치파일명, 설치파일과 backend의 크기/SHA, 설치 명세, 고정 payload pin·개수·실제 파일 목록이 모두 일치해야 `build-report.json`을 생성한다. EXE만 남고 성공 보고서가 없거나 payload가 바뀐 빌드는 게시 입력으로 사용하지 않는다.
 
-Mac은 공개 `unmet23-lab/synk-policy`의 `.github/workflows/desktop-platform-unified.yml`을 따른다. arm64는 `macos-15`, x64는 `macos-15-intel`에서 실행하며 Intel 그래픽 로더 준비를 유지한다. 아래 작업 디렉터리는 공개 checkout의 `.github/desktop-preview`이고, `unified`는 동일 동결 원문·도구·DMG 자산이다. `desktop/platform-release.workflow.yml`은 준비 원본이며, draft 업로드까지 포함한 실제 실행은 공개 workflow를 확인한다.
+세 대상은 이 저장소의 `.github/workflows/desktop-platform-unified.yml`이 짓는다(2026-12-18부터. 그 전에는 홈페이지 저장소 `unmet23-lab/synk-policy`의 `.github/desktop-preview`와 같은 이름 흐름이 지었다). 앞 판의 동결 원문·빌드 도구·설치기·DMG 자산은 이 저장소의 `pc-release` 가지에 있고, 그 가지에는 작업 흐름 파일이 없어 올려도 CI가 뜨지 않는다. 새 동결 폴더의 `release-input.json`과 `source/`를 그 가지 사본의 `unified/`에 바꿔 넣어 커밋하고 push한 뒤, 그 커밋을 `source`로 흐름을 부른다. arm64는 `macos-15`, x64는 `macos-15-intel`에서 실행하며 Intel 그래픽 로더 준비를 유지한다. Windows는 `windows-latest`다. 메일 발송 OAuth 앱 설정(`SYNK_MAIL_SEND_*` 비밀값)이 없으면 시험 빌드(`test_only`)가 아닌 한 첫 단계에서 멈춘다. 저장소가 비공개면 저장소 변수 `SYNK_PC_BUILD=on`일 때만 돈다.
+
+```sh
+git clone --depth 1 --branch pc-release --single-branch https://github.com/unmet23-lab/synk-appsscript.git "$releaseWork/pc"
+rm -rf "$releaseWork/pc/unified/source" && cp -r "$releaseWork/frozen/source" "$releaseWork/pc/unified/source" && cp "$releaseWork/frozen/release-input.json" "$releaseWork/pc/unified/"
+git -C "$releaseWork/pc" add -A unified && git -C "$releaseWork/pc" commit -m "Platform <판> 동결 원천" && git -C "$releaseWork/pc" push origin HEAD:pc-release
+gh workflow run desktop-platform-unified.yml -R unmet23-lab/synk-appsscript --ref master -f targets=all -f source=$(git -C "$releaseWork/pc" rev-parse HEAD)
+# 끝나면 대상마다 설치 파일과 빌드 보고서를 받는다(대상: win32-x64, arm64, x64)
+gh run download <실행 번호> -R unmet23-lab/synk-appsscript -n platform-unified-<대상> -D "$releaseWork/build/<대상>"
+```
+
+흐름의 각 runner는 `pc-release` 커밋의 뿌리에서 아래처럼 짓는다. `unified`는 동일 동결 원문·도구·DMG 자산이다.
 
 ```sh
 # 각 runner에서 ARCH=arm64 또는 ARCH=x64. workflow가 고정 의존성과 Electron을 먼저 준비한다.
@@ -168,11 +179,11 @@ node unified/tools/build-platform-release.cjs --release=unified --out=unified-ou
 node qa/run-macos-qa.cjs --arch=$ARCH --scope=platform --manifest=unified-out/$ARCH/mac-package-$ARCH.json
 ```
 
-Mac은 ad-hoc 서명·CPU·읽기 전용 DMG의 ASAR·Applications 링크와 네이티브 QA를 확인한다. 각 빌드의 `build-report.json`, `artifact.json`, 설치파일 및 QA 결과를 보존한다. Mac workflow의 검증된 draft 업로드는 공개 feed 전환과 구분한다.
+Mac은 ad-hoc 서명·CPU·읽기 전용 DMG의 ASAR·Applications 링크와 네이티브 QA를 확인한다. 각 빌드의 `build-report.json`, `artifact.json`, 설치파일 및 QA 결과를 보존한다. 흐름은 검사를 통과한 설치 파일과 보고서를 실행 artifact(`platform-unified-<대상>`, 14일)로만 남기고 릴리스에는 손대지 않는다. 공개 feed 전환은 아래 4단계의 게시 PC가 한다.
 
 공통 workflow는 Windows도 `windows-latest`에서 같은 동결 입력으로 빌드한다. 설치 엔진의 별도 GUID 시험과 실제 packaged 시작 화면·updater 검사를 통과한 파일만 draft에 올린다. Mac은 기본 QA 뒤 `mac-application-location-native-qa.cjs`로 실제 이동·자동 재실행·교체 거절과 합성 기록 보존을 확인하고, `mac-icon-native-qa.cjs`로 Finder·Dock·세 DMG의 밝은/어두운 화면을 캡처한다. 이 CI 도구는 임시 runner에서만 쓰며 사용자 PC의 앱이나 계정으로 시험하지 않는다.
 
-3. **manifest 조립.** 세 보고서와 sidecar의 버전·build·동결 원문 해시, 설치파일의 크기·해시를 다시 대조한다. 예시는 세 설치파일을 `$releaseWork/installers`에 모은 경우다. 로컬에 없는 파일은 `--remote-assets=<GitHub assets JSON>`으로 실제 업로드 크기·digest를 검증할 수 있다. 이 도구는 업로드·설치·공개 feed 교체를 수행하지 않는다.
+3. **manifest 조립.** 세 보고서와 sidecar의 버전·build·동결 원문 해시, 설치파일의 크기·해시를 다시 대조한다. 예시는 세 설치파일을 `$releaseWork/installers`에 모은 경우다. 빌드 흐름의 artifact를 위처럼 받았다면 보고서는 `$releaseWork/build/<대상>/build-report.json`이고 설치 파일은 그 옆 `dist/`(Mac)나 `signal/`(Windows)에 있어 `--artifact-root` 없이도 찾는다. 4단계의 `installers` 폴더에는 그 세 파일을 복사해 모은다. 로컬에 없는 파일은 `--remote-assets=<GitHub assets JSON>`으로 실제 업로드 크기·digest를 검증할 수 있다. 이 도구는 업로드·설치·공개 feed 교체를 수행하지 않는다.
 
 ```powershell
 node desktop/tools/assemble-platform-release.cjs "--release=$releaseWork/frozen" "--report=$releaseWork/win32-x64/build-report.json" "--report=$releaseWork/darwin-arm64/build-report.json" "--report=$releaseWork/darwin-x64/build-report.json" "--artifact-root=$releaseWork/installers" "--out=$releaseWork/preview.json"
