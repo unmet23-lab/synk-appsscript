@@ -11,7 +11,7 @@ import { 사례모음, 사례추천 } from './lib/부서사례.mjs';
 import { 관련점검, 판단중지 } from './lib/오리진엔진대조.mjs';
 import { 미완료, 엔진현황, 엔진이력, 추천원본, 엔진글 } from './lib/오리진엔진기록.mjs';
 import { 근거안내, 추천연결, 판단효과, 근거조회 } from './lib/오리진판단효과.mjs';
-import { 기록조회, 작업판단 } from './lib/오리진판단기록.mjs';
+import { 기록조회, 작업판단, 작업판단묶음 } from './lib/오리진판단기록.mjs';
 import { 작업제안, 사전점검, 협업추천 } from './lib/개선기획.mjs';
 import 판 from './오리진판.js';
 import fs from 'node:fs';
@@ -155,13 +155,13 @@ function 사업글(x) {
 }
 
 // 운영 PC의 기존 세 보고만 보강한다. 별도 자료, 시험과 과거 재생에는 현재 문의를 섞지 않는다.
-export async function 운영보고(r, 지금ms, 표, 뿌리, 조회, 갱신 = false, 추천시각 = 지금ms) {
+export async function 운영보고(r, 지금ms, 표, 뿌리, 조회, 갱신 = false, 추천시각 = 지금ms, 대조판) {
   const 이력 = new Map();
   const 보고 = 보고하기(r, 지금ms, 표, 뿌리, 이력);
   if (!뿌리 || (process.env.NODE_TEST_CONTEXT && !조회) || !Number.isFinite(지금ms) || Math.abs(Date.now() - 지금ms) > 600000) return 보고;
   if (!process.env.NODE_TEST_CONTEXT && !process.env.CI && (!조회 || 갱신))
     미반영안내(보고,미반영확인(뿌리,지금ms));
-  try { return await 개선점검(보고, 뿌리, 지금ms, r.진단자료?.장목록, 이력, 조회, r.결과, 갱신, 추천시각); }
+  try { return await 개선점검(보고, 뿌리, 지금ms, r.진단자료?.장목록, 이력, 조회, r.결과, 갱신, 추천시각, 대조판); }
   catch { 보고.요점.push('업무 개선 자료를 대조하지 못했습니다.'); return 보고; }
 }
 
@@ -323,11 +323,14 @@ export async function 현재표시(장들,오늘,v,ms,결과들,조회시각=ms)
   let 모음;
   try { 모음=사례모음(장들,ms,v.화면,결과들); }
   catch { return 결과표('사례 조회 실패'); }
+  let 대조;
+  try { 대조=작업판단묶음(조회시각); }
+  catch { return 결과표('판단 기록 조회 실패'); }
   for (const 장 of 장들) {
     if (!대상.has(장.id) || !추천대상(장)) continue;
     try {
       const 결과=작업제안(장,v.반복.첫시험,모음);
-      const 값=await 작업판단(장,결과,v.개선.분석,조회시각);
+      const 값=대조(장,결과,v.개선.분석);
       표시.set(장.id,new Set(근거안내(장,결과,값,오늘,당일).map(x=>x.코드)));
     } catch { 작업오류++; }
   }
@@ -346,9 +349,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       console.log(JSON.stringify({상태:'기준 자료 확인 필요'})); process.exitCode=1;
     } else {
       const 원본=반응.판정하기({장부미갱신:true,성과:true,현재ms:ms,보고근거:true});
-      const 장들=판.판읽기(), 일별=await 엔진이력(ms);
+      const 일별=await 엔진이력(ms);
       const {엔진,조회시각,추천기준}=await 추천원본(ms,일별);
-      const v=await 운영보고(원본,ms,담당표(),root,async()=>null,false,조회시각);
+      const 장들=판.판읽기();
+      const v=await 운영보고(원본,ms,담당표(),root,async()=>null,false,조회시각,장들);
       const {표시,유효성조회}=await 현재표시(장들,엔진,v,ms,원본.결과,조회시각);
       const 집계=판단효과(일별,장들,ms,root,v.개선?.분석?.사례공유?.적용기록??[],표시,추천기준.날);
       console.log(JSON.stringify({...집계,유효성조회,추천기준,미반영:미반영확인(root,ms)},null,2));
@@ -367,10 +371,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const 현재ms = Date.now();
     const 원본 = 반응.판정하기({ 장부미갱신: true, 성과: true, 현재ms, 보고근거: true });
     const 기준 = args[0] === '--작업' && 운영뿌리() ? await 추천원본(현재ms) : null;
+    const 장들 = 판.판읽기();
     const { 반복, 화면, 개선 } = args[0] === '--작업'
-      ? await 운영보고(원본, 현재ms, 담당표(), 운영뿌리(), async () => null, false, 기준?.조회시각)
+      ? await 운영보고(원본, 현재ms, 담당표(), 운영뿌리(), async () => null, false, 기준?.조회시각, 장들)
       : 보고하기(원본, 현재ms, 담당표(), 운영뿌리());
-    const 장들 = 판.판읽기(), 모음 = 사례모음(장들, 현재ms, 화면, 원본.결과);
+    const 모음 = 사례모음(장들, 현재ms, 화면, 원본.결과);
     const 장 = args[0] === '--작업' && 장들.find(x => x.id === args[1]);
     if (args[0] === '--작업' && !장) {
       console.error('판에 있는 작업 번호를 확인하세요.'); process.exitCode = 2;

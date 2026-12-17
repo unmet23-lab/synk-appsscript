@@ -171,6 +171,20 @@ test('운영 요점에 집계만 합치고 판이 달라지면 분석을 보류�
   assert.doesNotMatch(JSON.stringify(결과),/고객번호/);
   assert.equal((await 개선점검(입력(),root,지금,['누락'],new Map(),()=>null)).개선.분석,null);
 });
+test('조회 때 이미 대조한 판은 다시 읽지 않고 장이 빠지거나 검수 내역이 어긋나면 분석을 보류한다',async t=>{
+  const root=임시(t), cards=판.판읽기(), now=Date.now();
+  const r={날:new Date(now+32400000).toISOString().slice(0,10),검수:성과.검수집계(cards,now),
+    결과:[],깨진줄:0,급증:false,진단자료:{장목록:cards.map(b=>b.id)}};
+  const 다시읽기=t.mock.method(판,'판읽기');
+  const 조회=(자료,대조판)=>운영보고(자료,now,담당표(),root,async()=>null,false,now,대조판);
+  assert.deepEqual((await 조회(r,cards)).개선.분석.이번,r.검수);
+  assert.equal((await 조회(r,cards.slice(1))).개선.분석,null);
+  assert.equal((await 조회({...r,검수:{...r.검수,확인필요:true}},cards)).개선.분석,null);
+  assert.equal(다시읽기.mock.callCount(),0);
+  await 조회(r);
+  assert.equal(다시읽기.mock.callCount(),1);
+});
+
 test('최신 판을 넘길 때만 개선 분석과 문의 대조를 함께 실행한다',async t=>{
   const root=임시(t), cards=판.판읽기(), now=Date.now();
   const r={날:new Date(now+32400000).toISOString().slice(0,10),검수:성과.검수집계(cards,now),

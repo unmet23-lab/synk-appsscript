@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { 단서추가, 기획목표, 질문만들기, 권고, 판단요약 } from '../tools/lib/오리진판단.mjs';
 import { 결정, 응답확인 } from '../tools/lib/오리진Decision2.mjs';
-import { 일일판단, 기록조회, 대조, 작업판단 } from '../tools/lib/오리진판단기록.mjs';
+import { 일일판단, 기록조회, 대조, 작업판단, 작업판단묶음 } from '../tools/lib/오리진판단기록.mjs';
 import { 상세글, 판단글 } from '../tools/lib/개선점검.mjs';
 
 const ms = Date.parse('2026-12-16T23:59:59+09:00');
@@ -130,6 +130,25 @@ test('기획에서 구현으로 넘어가도 같은 작업의 오늘 시험과 �
   assert.deepEqual((await 읽기()).map(x=>x.구분),['개선','사례']);
   장.제목='다른 목표 집계';assert.deepEqual(await 읽기(),[]);
   장.제목=목표.get(id);장.머리.상태='반영됨';assert.deepEqual(await 읽기(),[]);
+});
+
+test('한 보고에 한 번 읽고 후보를 다시 확인한다. 다음 보고와 한국 날짜 사이에 추천을 남기지 않는다',async t=>{
+  const {분석,목표,문항}=만들기(),설정=모의(t);
+  const 장={id,제목:목표.get(id),절:new Map(),머리:{상태:'만드는중'}};
+  const [결과]=분석.예정;
+  const 빈조회=작업판단묶음(ms,설정);
+  await 일일판단(문항,ms,true,설정);
+  const 단건=await 작업판단(장,결과,분석,ms,설정);
+  assert.equal(단건.length,2);
+  const 조회=작업판단묶음(ms,설정);
+  assert.deepEqual(빈조회(장,결과,분석),[]);
+  assert.deepEqual(조회(장,결과,분석),단건);
+  assert.deepEqual(조회({...장,제목:'집계'},결과,분석),[]);
+  assert.deepEqual(조회({...장,머리:{상태:'반영됨'}},결과,분석),[]);
+  assert.deepEqual(작업판단묶음(ms+1000,설정)(장,결과,분석),[]);
+  fs.writeFileSync(path.join(설정.폴더,'2026-12-16.json'),'{');
+  assert.deepEqual(조회(장,결과,분석),단건);
+  assert.throws(()=>작업판단묶음(ms,설정),SyntaxError);
 });
 
 test('오류는 기존 판정을 유지하고 손상된 기록과 잘못된 선택은 배제한다',async t=>{

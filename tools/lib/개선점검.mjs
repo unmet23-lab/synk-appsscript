@@ -49,14 +49,15 @@ export function 판단글(판단) {
     개선.제안 + '건, 다른 부서 사례 ' + 사례.제안 + '건을 제안했습니다. 기존 판정은 유지합니다.';
 }
 
-export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 조회, 결과들 = [], 갱신 = false, 추천시각 = 지금ms) {
+export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 조회, 결과들 = [], 갱신 = false, 추천시각 = 지금ms, 대조판) {
   const 문의 = await 문의대조(조회);
   const 관측 = 보고.실적.flatMap(x => Array.isArray(x.장기성과) ? x.장기성과 : []);
   const 효과 = 업무효과(뿌리, 관측, 지금ms);
   let 분석 = null;
   let 목표,별도장=[],사례;
   try {
-    const 장들 = 판.판읽기();
+    // 반응 판정 뒤 다시 읽은 판을 조회와 분석이 공유한다. 갱신은 언제나 새로 읽는다.
+    const 장들 = !갱신 && 대조판 ? 대조판 : 판.판읽기();
     목표 = 기획목표(장들);
     const 이름 = new Set(장목록);
     const 직전끝 = Date.parse(보고.검수.시작 + 'T00:00:00+09:00') - 1;

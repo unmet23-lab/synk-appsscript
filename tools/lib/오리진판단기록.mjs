@@ -75,10 +75,23 @@ export async function 일일판단(문항, 지금ms, 갱신 = false, 시험) {
 }
 
 // 구현 담당자가 작업을 맡으면 '예정' 목록에서 빠진다. 오늘 후보와 단서가 같은 경우에만 이어서 읽는다.
+function 작업문항(장, 결과, 분석) {
+  if (!분석 || !장 || 장.id !== 결과.id || !추천대상(장)) return null;
+  return 질문만들기({ 변화:분석.변화, 예정:[결과] },new Map(),기획목표([장]));
+}
+
 export async function 작업판단(장, 결과, 분석, ms, 시험) {
-  if (!분석 || !장 || 장.id !== 결과.id || !추천대상(장)) return [];
-  const q = 질문만들기({ 변화:분석.변화, 예정:[결과] },new Map(),기획목표([장]));
-  return (await 일일판단(q,ms,false,시험)).목록;
+  const q = 작업문항(장,결과,분석);
+  return q ? (await 일일판단(q,ms,false,시험)).목록 : [];
+}
+
+// 한 보고 안의 작업들만 같은 기록을 쓴다. 다음 조회나 날짜로 넘기지 않는다.
+export function 작업판단묶음(ms, 시험) {
+  const 기록 = 읽기(위치(시험),날짜(ms));
+  return (장,결과,분석) => {
+    const q = 작업문항(장,결과,분석);
+    return q ? 대조(q,기록).목록 : [];
+  };
 }
 
 export function 기록조회(ms, 시험) {
