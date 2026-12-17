@@ -601,3 +601,32 @@ details[open] summary::before { content: "− "; }
 }
 /* 첫 화면 미리 그림(index.html)의 풀 영역 칸. 앱이 뜨면 같은 값을 style로 다시 준다. */
 .pick[data-pre] { --n: 4; --i: 0; }
+
+@media (max-width: 389px) {
+  .entry .top {
+    gap: 6px;
+  }
+
+  .entry .lang button {
+    height: 44px;
+    padding: 0 4px;
+    white-space: nowrap;
+  }
+
+  .entry .doors {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .entry .door {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  .entry .door .big {
+    max-width: 100%;
+    font-size: clamp(31px, calc(31px + (100vw - 320px) * 9 / 69), 40px);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
