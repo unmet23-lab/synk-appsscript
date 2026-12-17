@@ -2,6 +2,14 @@
   "version": 1,
   "ranges": [
     {
+      "cases": ["S101"],
+      "exactCases": true,
+      "from": "22b57e0a2ae448f9517eeb7726bbbde572b4acd3",
+      "fixedBy": "9ddf8a991f6ffe6bab03efa2ff8bb0eb546b0438",
+      "cause": "회사 워크스페이스에서 교사 화면을 철거한 뒤 과제 첨삭 시험이 삭제된 teacherAssets 배열을 읽다 중단됐다. 학습 허브의 공개 경로를 쓰도록 수정해 390px와 1280px에서 142개 항목이 통과했다.",
+      "evidence": "tools/conditional-qa/README.md#s101-teacher-hub"
+    },
+    {
       "cases": ["S410"],
       "exactCases": true,
       "from": "aeebd47cb759c7535ecee32b668bc596dd1256df",

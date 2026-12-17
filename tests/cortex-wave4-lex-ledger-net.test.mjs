@@ -541,12 +541,25 @@ test('Wave 4 Rust enforces refs, RPC whitelist, internal trace and no replay aft
   assert.equal(local.ok, true);
   const trace = { recordKind: 'decision_trace', seed: 'example', trace_id: '62a56b55-4da2-4b8f-a405-b35dcc1b2b15',
     taskSignature: 'taste.pairwise.vote', executionLayer: 'L2_LLM', businessUnit: 'ARTIST', provider: 'test', chosenAction: { id: 4 } };
-  const lines = [...ALLOWED_RPCS].map(rpcName => JSON.stringify({ rpcName, rpcArgs: {} }));
-  put('seg-' + at + '-1.jsonl', [...lines, row.replace(rpc, 'another_rpc'), JSON.stringify(trace)].join('\n') + '\n');
+  // Direct Edge verdicts must never be accepted from the spool, even though
+  // they belong to the general RPC list. Check both the wire and the held bytes.
+  const verdict = 'system_apply_scrub_verdict';
+  assert.ok(ALLOWED_RPCS.has(verdict));
+  const spool = [...ALLOWED_RPCS].filter(name => name !== verdict);
+  const lines = spool.map(rpcName => JSON.stringify({ rpcName, rpcArgs: {} }));
+  const held = [JSON.stringify({ rpcName: verdict, rpcArgs: {} }), row.replace(rpc, 'another_rpc')];
+  for (const line of held) assert.throws(() => recordToRpcCalls(JSON.parse(line)), /RPC_NOT_ALLOWED/);
+  put('seg-' + at + '-1.jsonl', [...lines, ...held, JSON.stringify(trace)].join('\n') + '\n');
   const r = await send(root, url, 'require');
   assert.equal(r.sent, 10);
-  assert.equal(r.quarantined, 1);
+  assert.equal(r.quarantined, 2);
   assert.equal(calls.length, 10);
+  assert.deepEqual(calls.slice(0, -1).map(call => call.path), spool.map(name => '/rest/v1/rpc/' + name));
+  const bucket = path.join(root, 'quarantine');
+  const files = names(bucket);
+  const saved = files.map(file => fs.readFileSync(path.join(bucket, file), 'utf8'));
+  const header = JSON.stringify({ _spoolHold: { quarantinedAt: at } });
+  assert.deepEqual(saved.sort(), held.map(line => header + '\n' + line + '\n').sort());
   assert.equal(calls.at(-1).path, '/rest/v1/rpc/system_ingest_internal_trace');
   const body = JSON.parse(calls.at(-1).body);
   assert.deepEqual(body, recordToRpcCalls(trace)[0].args);

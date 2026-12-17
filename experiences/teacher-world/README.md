@@ -1,4 +1,8 @@
-# SYNK Workspace · 내 수업
+# 교사 화면과 과제 첨삭
+
+## 현재 적용 범위 (2026년 12월 17일)
+
+회사 워크스페이스에서 교사 화면과 수업 메뉴를 철거했다(`22b57e0a2a`). [학습 허브](../learning-hub/server.mjs)의 교사 화면 공개 목록으로 과제 첨삭을 시험한다. 회사에서는 `/teacher-world/` 요청에 404를 반환해야 한다. [공개 경로 확인](teacher-boundary.test.mjs)과 [공식 PC 검사 S101](../../docs/현장노트/시험_화면확인.md#teacher-hub-1217)을 함께 본다. 아래 10월의 회사 연동과 배포 절차는 당시 기록이다.
 
 ## TOPIK 4급 온라인 반 「과제 첨삭」 · 2026-10-20
 
@@ -6,15 +10,15 @@ SYNK ID 수업 연결(계정 모드)에서 넷째 메뉴 「과제 첨삭」을 
 
 정답·예시답은 현재 담당 교사와 반을 확인하는 `GET /api/teacher/homework/key`에서만 읽으며 정적 웹 파일로 제공하지 않는다. 「읽기·쓰기 첨삭」에서 새 수정 과제를 시작한 반은 이전 주차 계획을 바꾸거나 학생이 다시 제출할 수 없고, 기존 원고·첨삭은 이 화면에서 확인한다.
 
-- 시험: `node --test experiences/teacher-world/homework-review.test.mjs`(계산 11개). 브라우저 시험 `node --test experiences/teacher-world/qa/homework-review-browser.test.mjs`는 실제 Chrome·실제 synk-classroom 과제 서버(PGlite)로 390·1280을 본다(139항목). SYNK-talk 가지 `claude/class-homework-20261020`가 있을 때만 돈다.
-- 캡처는 `qa/homework-review-20261020/`(그림은 git 밖), 측정은 같은 폴더 `result.json`이다.
-- 운영 반영(synk-classroom 함수·DB, 회사 워크스페이스 릴리스)은 유호님 「진행해」 뒤다. 로컬 체험판(4290·4295)에는 이 메뉴가 없다.
+- 계산은 `node --test experiences/teacher-world/homework-review.test.mjs`로 확인한다. `node --test experiences/teacher-world/qa/homework-review-browser.test.mjs`로 Chrome과 합성 학급용 synk-classroom 서버(PGlite)를 실행한다. 2026년 12월 17일에는 390px와 1280px에서 총 142개 항목이 통과했다.
+- 브라우저 시험에는 Playwright와 Chrome, SYNK-talk의 `lib/synk-classroom-homework.js`와 `tools/qa-synk-classroom-fixture.cjs`가 필요하다. 옆 폴더의 SYNK-talk를 쓰거나 `SYNK_TALK_ROOT`를 지정한다. 캡처와 `result.json`은 `SYNK_HOMEWORK_REVIEW_QA_OUT`에 저장한다. 기본 폴더는 `qa/homework-review-20261020/`이다.
+- 10월 당시 synk-classroom 함수와 데이터베이스의 운영 반영에는 유호님의 진행 승인이 필요했다. 이번 확인은 합성 학급에 한정하며 운영 승인이나 배포를 포함하지 않는다. 당시 로컬 체험판(4290, 4295)에는 이 메뉴가 없었다.
 
-## 현재 운영 연결 · 2026-10-10
+## 회사 연동 이력 (2026년 10월 10일)
 
 Workspace의 내 수업과 공통 수업·WORLD·TOWN·계정 API, 관련 DB·OAuth·기능 설정을 운영에 반영했다. [운영 적용과 최종 인수 기록](../../docs/_ops/qa/workspace-connect-20261009/README.md)에 공개 파일·서버 코드 대조와 합성 계정 경계 검증을 구분해 남겼다. 실제 교사 발급 → 학생 본인 연결 → 명시적 공유 → 학습·생활 활동 → 교사 확인의 실사용 인수는 별도다. 운영 반영을 실제 학생 효과나 모든 기기 검증으로 해석하지 않는다.
 
-아래 10월 2~9일의 로컬 구현·검증 수치와 미배포 표시는 해당 단계의 이력이다. 현재 운영 여부는 위 기록을 따르고, 기존 배포·등록 명령을 반복 실행하지 않는다.
+아래 10월 2~9일의 로컬 구현·검증 수치와 미배포 표시는 해당 단계의 이력이다. 최신 적용 범위는 문서 첫 절을 확인한다. 기존 배포와 등록 명령을 반복 실행하지 않는다.
 
 ## 담당 반 전체와 학생별 후속 처리 · 2026-10-09
 
