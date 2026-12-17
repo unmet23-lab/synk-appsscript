@@ -247,7 +247,7 @@ function grantsFieldsMarkup(p) {
     const choices = grantsPendingChoices(p);
     return `<label class="field"><span>줄 권한</span><select name="choice" required>${choices.map((row, index) => `<option value="${index}" ${String(v.choice) === String(index) ? 'selected' : ''}>${escape(row.label)}</option>`).join('')}</select></label>
       <label class="field"><span>기한 (그날 밤 12시까지)</span><input name="validUntil" type="date" value="${escape(v.validUntil || '')}"></label>
-      <p class="grants-note">WORLD 권한은 기한을 꼭 정하고 6개월 안이어야 해요. 서재 메뉴 권한은 기한을 비우면 기한 없이 줘요.</p>`;
+      <p class="grants-note">SYNK LEVEL 권한은 기한을 꼭 정하고 6개월 안이어야 해요. 서재 메뉴 권한은 기한을 비우면 기한 없이 줘요.</p>`;
   }
   if (p.fields === 'demote') {
     const teams = (state.data?.teams || []).filter(team => team.active !== false);
@@ -285,7 +285,7 @@ function grantsCollect(p, form) {
     payload.product = choice.product; payload.capability = choice.capability;
     const date = String(values.validUntil || '');
     if (!date) {
-      if (choice.expiry === 'required') return 'WORLD 권한은 기한을 꼭 정해야 해요.';
+      if (choice.expiry === 'required') return 'SYNK LEVEL 권한은 기한을 꼭 정해야 해요.';
       payload.validUntil = null;
     } else {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '기한을 날짜로 골라 주세요.';
@@ -295,7 +295,7 @@ function grantsCollect(p, form) {
       // 고른 날의 한국 시간 밤 12시(23:59:59)까지 쓴다.
       const until = Date.parse(`${date}T14:59:59Z`), limit = new Date(); limit.setUTCMonth(limit.getUTCMonth() + 6);
       if (!(until > Date.now() + 60000)) return '기한은 오늘이나 그 뒤로 골라 주세요.';
-      if (choice.expiry === 'required' && until > limit.getTime()) return 'WORLD 권한의 기한은 6개월 안에서 골라 주세요.';
+      if (choice.expiry === 'required' && until > limit.getTime()) return 'SYNK LEVEL 권한의 기한은 6개월 안에서 골라 주세요.';
       payload.validUntil = new Date(until).toISOString();
     }
   }

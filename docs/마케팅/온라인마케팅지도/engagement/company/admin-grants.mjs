@@ -19,7 +19,7 @@ export const ADMIN_PROMOTION_DAILY_LIMIT=1;
 
 // 중앙 ALLOWED 가운데 회사 화면에서 주는 목록(1e7685f7). 교사 앱 메뉴(library.teacher)는 학원과 함께 뺐다. library.*는 기한을 골라서 주고(주면 1분 뒤보다 늦어야 한다), WORLD 연습 더하기는 기한을 꼭 정하고 6개월 안이다.
 export const ENTITLEMENT_CHOICES=Object.freeze([
-  ['platform','library.world','서재에서 WORLD 열기'],
+  ['platform','library.world','서재에서 SYNK LEVEL 열기'],
   ['platform','library.messenger','서재에서 메신저 열기'],
   ['platform','library.path','서재에서 PATH 열기'],
   ['platform','library.pulse','서재에서 PULSE 열기'],
@@ -85,7 +85,7 @@ const RETIRED_OPS=new Set(['classes.list','class.create','class.setActive','clas
 const MESSAGES={
   INVALID_GRANT_REQUEST:'요청 내용이 맞지 않아요. 화면을 새로 불러온 뒤 다시 해 주세요.',
   CONFIRM_REQUIRED:'확인 창에서 직접 확인해 주세요.',
-  INVALID_VALID_UNTIL:'기한을 다시 골라 주세요. 달력에 있는 날짜여야 하고 지금보다 뒤여야 해요. WORLD 권한은 6개월 안에서 꼭 정해요.',
+  INVALID_VALID_UNTIL:'기한을 다시 골라 주세요. 달력에 있는 날짜여야 하고 지금보다 뒤여야 해요. SYNK LEVEL 권한은 6개월 안에서 꼭 정해요.',
   AUTH_REQUIRED:'SYNK ID 로그인이 끝났어요. 다시 로그인해 주세요.',
   REAUTH_REQUIRED:'15분 안에 SYNK ID로 다시 로그인해야 이 일을 할 수 있어요. 「SYNK ID로 다시 로그인」을 눌러 한 번 더 로그인해 주세요.',
   GRANTS_FORBIDDEN:'이 SYNK ID에는 이용 권한을 관리할 권한이 없어요.',

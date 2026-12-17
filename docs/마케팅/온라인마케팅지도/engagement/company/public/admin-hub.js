@@ -137,7 +137,7 @@ function hubCapLabel(cap) {
     'practice.plus': 'SYNK LEVEL 연습 더하기', 'world.vip': 'SYNK LEVEL VIP',
     'mongle.beta': 'SYNK HANGUL 365 베타', 'mongle.vip': 'SYNK HANGUL 365 VIP',
     'path.beta': 'SYNK PATH 베타', 'path.vip': 'SYNK PATH VIP',
-    'library.world': '서재 WORLD', 'library.messenger': '서재 메신저', 'library.teacher': '서재 교사',
+    'library.world': '서재 SYNK LEVEL', 'library.messenger': '서재 메신저', 'library.teacher': '서재 교사',
     'library.path': '서재 PATH', 'library.pulse': '서재 PULSE', 'library.care': '서재 케어', 'library.fortune': '서재 운세',
     'town.access.trial': '마을 체험', 'town.access.subscription': '마을 구독',
   };
