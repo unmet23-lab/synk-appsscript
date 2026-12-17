@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createJobsFeed, JOBS_REFRESH_MS, renderJobs, jobOpportunity } from './jobs-ui.mjs';
 import { createPathSession } from './account.mjs';
 import { readConfig } from '../synk-account/src/core.mjs';
@@ -89,6 +90,25 @@ test('public job edit times must be valid dates and appear only when supplied', 
     const invalid = fixture(t, { data: payload([row('123', 'moloco', { updatedAt })]) });
     assert.equal((await invalid.feed.load()).error, 'invalid');
   }
+});
+
+// 12-18: 공고 카드가 두 칸이면 단추 칸이 폭을 먼저 가져가 직무 이름이 한 글자씩 끊겼다(320 폭에서 카드 하나가 2000px 넘음).
+test('공고 시각은 분까지만 보이고, 공고 카드는 한 칸으로 쌓아 직무 이름이 단추 칸에 눌리지 않는다', async t => {
+  const f = fixture(t, { data: payload([row('123', 'moloco', { updatedAt: '2026-11-10T09:30:45+09:00' })]) });
+  const ready = await f.feed.load();
+  for (const lang of ['ko', 'en']) {
+    const html = renderJobs({ feed: ready, lang });
+    const shown = [...html.matchAll(/<time datetime="[^"]+">([^<]+)<\/time>/g)].map(m => m[1]);
+    assert.equal(shown.length, 2, lang);
+    for (const when of shown) assert.doesNotMatch(when, /\d:\d{2}:\d{2}/, `${lang}: ${when}`);
+    // 이름표와 날짜는 한 덩이라 좁은 폭에서도 「공고 수정일:」만 줄 끝에 남지 않는다(카본 겉 검수 P2).
+    assert.equal([...html.matchAll(/<span class="jobs-when">[^<]+: <time [^>]+>[^<]+<\/time><\/span>/g)].length, 2, lang);
+    // 구분점은 글에 박지 않고 겉에서 덩이 앞에 붙인다. 줄이 접혀도 점이 줄 끝에 홀로 남지 않는다(Fable 최종 P3).
+    assert.match(html, /<p class="meta jobs-times"><span class="jobs-when">[^]*?<\/span> <span class="jobs-when">[^]*?<\/span><\/p>/, lang);
+  }
+  const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+  const card = css.match(/^\.opportunity\{([^}]*)\}/m)?.[1] ?? '';
+  assert.match(card, /grid-template-columns:minmax\(0,1fr\);/);
 });
 
 test('one failed provider preserves the other provider feed and communicates unknown availability', async t => {

@@ -222,14 +222,15 @@ const T = {
   },
 };
 const OFFICIAL = [['Moloco', 'https://www.moloco.com/careers'], ['Coupang', 'https://www.coupang.jobs/kr/']];
-const fmt = (iso, lang) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : d.toLocaleString(lang === 'ko' ? 'ko-KR' : 'en-US'); };
+// 공고 시각은 분까지만 보인다. 초는 읽는 데 보탬이 없고 좁은 칸에서 줄만 늘린다.
+const fmt = (iso, lang) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : d.toLocaleString(lang === 'ko' ? 'ko-KR' : 'en-US', { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
 
 function card(job, t, lang, { saved, updatedAt, freshness, canEdit }) {
   const s = job.snapshot, dis = canEdit ? '' : ' disabled';
   const id = esc(job.id);
   return `<li class="opportunity jobs-card" data-id="${id}"><h3>${esc(s.title)}</h3>
 <p class="meta">${esc(s.company)} · ${esc(s.location)}${s.employmentType ? ` · ${esc(s.employmentType)}` : ''}</p>
-<p class="meta">${esc(t.fetched)}: <time datetime="${esc(s.observedAt)}">${esc(fmt(s.observedAt, lang))}</time>${updatedAt ? ` · ${esc(t.updated)}: <time datetime="${esc(updatedAt)}">${esc(fmt(updatedAt, lang))}</time>` : ''}</p>
+<p class="meta jobs-times"><span class="jobs-when">${esc(t.fetched)}: <time datetime="${esc(s.observedAt)}">${esc(fmt(s.observedAt, lang))}</time></span>${updatedAt ? ` <span class="jobs-when">${esc(t.updated)}: <time datetime="${esc(updatedAt)}">${esc(fmt(updatedAt, lang))}</time></span>` : ''}</p>
 ${freshness ? `<p class="chip jobs-freshness">${esc(freshness)}</p>` : ''}
 <div class="actions"><button id="job-prepare-${id}" type="button" class="primary" data-action="prepareJob" data-id="${id}"${dis}>${esc(t.prepare)}</button>
 ${saved ? `<button id="job-save-${id}" type="button" class="secondary" data-action="removeJob" data-id="${id}" title="${esc(t.inUse)}"${dis}>${esc(t.remove)}</button>`

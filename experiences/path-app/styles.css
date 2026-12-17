@@ -566,10 +566,18 @@ section.pick .note{margin-top:10px}
 .jobs-filters input[type=checkbox]{width:18px;height:18px;accent-color:var(--t1)}
 .jobs-sources{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0;color:var(--t3);font-size:13px}
 .opportunity-list{margin:0;padding:0;list-style:none}
-.opportunity{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px 20px;padding:16px 0;border-bottom:1px solid var(--hair)}
+/* 공고 카드는 직무 이름, 회사와 지역, 시각, 단추 줄을 위에서 아래로 쌓는다. 두 칸으로 두면 단추 칸이 폭을 먼저 가져가 직무 이름이 한 글자씩 끊긴다(320 폭에서 카드 하나가 2000px 넘게 늘었다). */
+.opportunity{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:4px;padding:16px 0;border-bottom:1px solid var(--hair)}
 .opportunity h3{margin:6px 0 2px;font-size:16px;font-weight:700}
 .opportunity p{margin:0;font-size:13px;color:var(--t2)}
-.opportunity .actions{margin:0}
+.opportunity h3+.meta{color:var(--t1)}
+/* 시각 두 덩이는 자리가 남으면 한 줄에 나란히, 모자라면 덩이째 다음 줄로 간다. 구분점은 덩이마다 앞에 두고 줄 첫머리의 것은 잘라 내 줄 끝이나 첫머리에 점이 홀로 남지 않는다. */
+.opportunity .jobs-times{display:flex;flex-wrap:wrap;margin-left:-14px;clip-path:inset(-.5em -.5em -.5em 14px);font-size:12px;color:var(--t3)}
+.opportunity .jobs-when{position:relative;min-width:0;padding-left:14px}
+.opportunity .jobs-when::before{content:'·';content:'·' / '';position:absolute;left:0;width:14px;text-align:center}
+.opportunity>.jobs-freshness{justify-self:start;min-height:0;margin-top:8px;padding:3px 8px;border:1px solid var(--line);background:transparent;color:var(--t2);font-size:12px}
+.opportunity>.jobs-freshness:hover{background:transparent;color:var(--t2)}
+.opportunity .actions{margin:10px 0 0;gap:10px}
 .opportunity a:not(.btn):not(.primary):not(.btn-line):not(.secondary):not(.link){font-weight:700;color:var(--t1);text-decoration:none;border-bottom:1px solid var(--line)}
 .jobs-pager,.jobs-official,.jobs-toggle{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px}
 .jobs-official,.jobs-sources,.opportunity-list{list-style:none;padding:0}
