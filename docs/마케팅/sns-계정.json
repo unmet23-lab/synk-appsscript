@@ -2990,9 +2990,9 @@
       "coverStatus": "blade-facet-shift-youtube-banner-live-verified-2026-12-09",
       "coverAsset": "docs/디자인/브랜드로고_정본_20261209/social/banner-youtube-shift.png",
       "coverVerifiedAt": "2026-12-09",
-      "publicBio": "AI 때문에 실제로 벌어진 일을 짧은 재연 영상으로 보여 드립니다.\n\nAI로 가족 목소리를 흉내 낸 전화, 멈추라는 말을 듣지 않고 메일을 지운 AI 비서, AI가 지어낸 판례를 그대로 법정에 낸 변호사처럼 실제로 있었던 사기와 실수를 다룹니다. 이야기는 공식 발표와 보도로 확인한 것만 쓰고, 끝에는 나와 가족을 지키는 방법을 한 줄로 정리합니다.\n\n부모님이나 가게 사장님, 같이 일하는 동료에게 보내 주세요.\n\nSYNK SHIFT가 만듭니다. 솔리오 PC 앱, 숏폼 자동 제작, SYNK 모티프로 복잡한 세팅 없이 실무를 돕는 AI 도구를 만듭니다.\n\n주간 AI 레이더와 브리핑 모음: https://synk.im/go/brief/\nSYNK SHIFT AI 도구: https://synk.im/shift/\nSYNK 홈페이지: https://synk.im",
-      "bioStatus": "two-track-homepage-2026-12-09-published-and-publicly-verified",
-      "bioVerifiedAt": "2026-12-09",
+      "publicBio": "AI 때문에 실제로 벌어진 일을 짧은 재연 영상으로 보여 드립니다.\n\nAI로 가족 목소리를 흉내 낸 전화, 멈추라는 말을 듣지 않고 메일을 지운 AI 비서, AI가 지어낸 판례를 그대로 법정에 낸 변호사처럼 실제로 있었던 사기와 실수를 다룹니다. 이야기는 공식 발표와 보도로 확인한 것만 쓰고, 끝에는 나와 가족을 지키는 방법을 한 줄로 정리합니다.\n\n부모님이나 가게 사장님, 같이 일하는 동료에게 보내 주세요.\n\nSYNK SHIFT가 만듭니다. 복잡한 세팅 없이 메일 정리와 견적서 작성 같은 실무를 돕는 AI PC 앱 솔리오를 만들고, 개인화 기술 SYNK 모티프 연구와 AI 실무 교육을 함께합니다.\n\n주간 AI 레이더와 브리핑 모음: https://synk.im/go/brief/\nSYNK SHIFT AI 도구: https://synk.im/shift/\nSYNK 홈페이지: https://synk.im",
+      "bioStatus": "two-division-six-teams-2026-12-17-solio-motif-academy-desc-published-and-public-about-og-verified",
+      "bioVerifiedAt": "2026-12-17",
       "bioCopySource": "docs/마케팅/프로필최신화_20261209/확정문구표.md",
       "channelLinksStatus": "primary-link-updated-2026-12-09-to-go-brief(https://synk.im/go/brief/)-published-and-public-about-rechecked",
       "profileLinks20261209": [
@@ -3296,8 +3296,53 @@
         "url": "https://synk.im/pulse/casting/",
         "title": "SYNK PULSE Casting Book: 2 Virtual Idol Groups, 2 Solo Models & 5 Characters",
         "description": "8 virtual idol models (RIVET, NOCTIN), 2 exclusive solo models (Noah, Siwoo), 5 original IP characters, and custom brand-exclusive models.",
+        "thumbnail": "https://synk.im/pulse/casting/assets/og.jpg?v=a63cf05c940d",
         "verifiedAt": "2026-12-17"
-      }
+      },
+      "publicFeatured": [
+        {
+          "kind": "link",
+          "url": "https://synk.im/en/studio/",
+          "enteredUrl": "https://synk.im/en/studio/#work-bridge",
+          "title": "What the Bridge Remembers | 2:58 Short Animation",
+          "description": "Winner, 2026 Seoullo Media Canvas short animation open call. Felt and yarn story of a grandmother walking Seoullo 7017 with her grandchild. Screening Dec 2026 to Feb 2027. synk.im/en/studio",
+          "thumbnail": "「다리가 기억하는 것」 원본 영상의 가로 장면 1200x628"
+        },
+        {
+          "kind": "link",
+          "url": "https://synk.im/en/studio/",
+          "enteredUrl": "https://synk.im/en/studio/#work-jamkkan",
+          "title": "Just a Moment | 0:40 Vertical Short Film",
+          "description": "Grand Prize (Shorts), 1st Youth UP! SDGs Contest, Korean Association for Sustainable Development (KASD). A father sees his car blocking a child's path. Made without human actors. synk.im/en/studio",
+          "thumbnail": "「잠깐」 원본 영상의 가로 장면 1200x628"
+        },
+        {
+          "kind": "link",
+          "url": "https://www.youtube.com/watch?v=PoSKroHaNH0",
+          "enteredUrl": "https://www.youtube.com/shorts/PoSKroHaNH0",
+          "title": "NOCTIN EP.01 | 0:30 Virtual Boy Group First Official Film",
+          "description": "AI models can look real. We make them act. 4-member virtual boy group NOCTIN with 35mm film texture amid rain-soaked Seoul night streets and underground concrete. Out Dec 16, 2026. synk.im/en/studio",
+          "thumbnail": "NOCTIN EP.01 원본 영상의 가로 장면 1200x628"
+        },
+        {
+          "kind": "link",
+          "url": "https://www.youtube.com/watch?v=Slki-jECk4I",
+          "enteredUrl": "https://www.youtube.com/shorts/Slki-jECk4I",
+          "title": "RIVET EP.01 | 0:30 Virtual Girl Group First Official Film",
+          "description": "AI models can look real. We make them act. 4-member virtual girl group RIVET with handheld 16mm texture amid daylight Seoul architecture and Han River bridges. Out Dec 16, 2026. synk.im/en/studio",
+          "thumbnail": "RIVET EP.01 원본 영상의 가로 장면 1200x628"
+        },
+        {
+          "kind": "link",
+          "url": "https://synk.im/pulse/casting/",
+          "title": "SYNK PULSE Casting Book: 2 Virtual Idol Groups, 2 Solo Models & 5 Characters",
+          "description": "8 virtual idol models (RIVET, NOCTIN), 2 exclusive solo models (Noah, Siwoo), 5 original IP characters, and custom brand-exclusive models.",
+          "thumbnail": "https://synk.im/pulse/casting/assets/og.jpg?v=a63cf05c940d (두 팀 8명과 솔로 2명)"
+        }
+      ],
+      "featuredStatus": "awards-2-idol-first-films-2-casting-thumb-2026-12-17-saved-old-dodam-and-en-pulse-cards-removed-profile-reread-verified",
+      "featuredVerifiedAt": "2026-12-17",
+      "featuredCopySource": "docs/마케팅/프로필최신화_20261209/확정문구표.md"
     },
     "synk-linkedin-company": {
       "brand": "SYNK",
@@ -3569,12 +3614,12 @@
       "performanceCollect": "tistory 관리 화면 통계(로그인 화면 수집 대상)",
       "source": "docs/마케팅/티스토리_PULSE_솔리오_20261119/README.md",
       "displayName": "솔리오 | 1인 사업자 AI 사무실 PC 앱",
-      "publicBio": "복잡한 세팅 없이 목표만 정하면 실무가 돌아가는 1인 사업자 AI 사무실 PC 앱 솔리오(SOLIO) 공식 기록입니다. 견적 답장 초안, 사업계획서 심사, 브랜드 팩, AI 구독 관리와 실제 사용법을 정리합니다. SYNK SHIFT가 만듭니다. synk.im/shift/solio",
+      "publicBio": "복잡한 세팅 없이 목표만 정하면 실무가 돌아가는 1인 사업자 AI 사무실 PC 앱 솔리오(SOLIO) 공식 기록입니다. 견적 답장 초안, 사업계획서 심사, AI 구독 관리와 실제 사용법을 정리합니다. SYNK SHIFT가 만듭니다. synk.im/shift/solio",
       "avatarStatus": "solio-black-orb-platform-png-and-ico-live-verified-2026-12-09",
       "avatarAsset": "desktop/assets/platform.png",
       "avatarVerifiedAt": "2026-12-09",
-      "bioStatus": "two-track-homepage-2026-12-09-aside-save-and-public-http200-verified",
-      "bioVerifiedAt": "2026-12-09",
+      "bioStatus": "two-division-six-teams-2026-12-17-brand-pack-removed-ego-profile-7-saved-reread-and-public-og-verified",
+      "bioVerifiedAt": "2026-12-17",
       "bioCopySource": "docs/마케팅/프로필최신화_20261209/확정문구표_확장.md"
     },
     "shift-pinterest": {
