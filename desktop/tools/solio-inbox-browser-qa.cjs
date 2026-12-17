@@ -1,9 +1,10 @@
 'use strict';
 // 솔리오 「알림함」의 실제 Chromium 흐름. orb-face-browser-qa.cjs가 합성 다리로 부른다(ORB_QA_ONLY=inbox).
 // 설계: docs/디자인/솔리오_알림함_20261202/README.md, 장면 renderer/solio-inbox.mjs, 그리기 renderer/solio-inbox-view.mjs.
-//   가. 유호님 계정(사무실 · 원클릭 · 사업계획서): 더 보기의 「알림」 줄이 드는 새 알림 수, 자판으로 여닫기, 초점, 줄에서 오늘의 줄과 방으로 가기, 설정에 다녀오기, 검정 방 위에서 열기, 창 크기마다 겹침과 넘침
+//   가. 유호님 계정(사무실 · 원클릭 · 사업계획서): 사무실 발치의 「알림 모두 보기」 줄이 드는 새 알림 수, 자판으로 여닫기, 초점, 줄에서 오늘의 줄과 방으로 가기, 설정에 다녀오기, 검정 방 위에서 열기, 창 크기마다 겹침과 넘침
 //   나. 손님 판의 회원: 알림이 하나도 없을 때, 읽는 중, 못 불러왔을 때 / 다. 많을 때(접힘과 더 보기)
 // 2026-12-15 한 목록(docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-7절, 4-3절): 알림은 더 보기의 줄에서 열고, 다른 방 위에서는 Ctrl K로 연다. 새 알림 수는 그 줄의 설명(「새 알림 N건」)이 든다.
+// 2026-12-17 사무실(docs/SHIFT/솔리오_봇여섯_사무실_구현설계_20261217.md 3-2절): 더 보기는 머리의 둘째 탭 「사무실」이 되었고, 그 줄은 사무실 발치의 「알림 모두 보기」다. 찾기에서도 같은 이름으로 찾는다.
 //   닫으면 초점은 더 보기에서는 그 줄로, 다른 방 위에서는 머리의 지금 탭으로 간다. 할 일이 걸린 알림은 오늘의 그 줄로 간다.
 // 자료는 모두 지어낸 것이다(공개 저장소). 넘침 · 콘솔 오류 · 막힌 요청은 부르는 쪽의 capture와 끝 집계가 본다.
 const { C, look, settle: still } = require('./solio-today-browser-check.cjs').kit;
@@ -53,7 +54,7 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
   const settle = async (w, ok, tries = 60, ms = 80) => { let s = await read(w); for (let i = 0; i < tries && !ok(s); i++) { await wait(ms); s = await read(w); } return s; };
   const sizeTo = async (w, W, Hh) => { w.win.setContentSize(W, Hh); for (let i = 0; i < 40 && (await w.js("innerWidth+'x'+innerHeight")) !== W + 'x' + Hh; i++) await wait(50); await wait(420); };
   const noHit = s => !s.hits.name && !s.hits.win && !s.hits.room;
-  /* 알림함은 더 보기의 「알림」 줄에서 연다. toMore는 그 줄이 보이는 더 보기로, overHere는 지금 방 위에서 Ctrl K로 연다 */
+  /* 알림함은 사무실 발치의 「알림 모두 보기」 줄에서 연다. toMore는 그 줄이 보이는 사무실로, overHere는 지금 방 위에서 Ctrl K로 연다 */
   const toMore = async w => { await still(w); await pressReachable(w, MORE_TAB); return settle(w, x => x.more && x.line !== null); };
   const openInbox = async w => {
     if ((await read(w)).open) return true;
@@ -61,7 +62,7 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     await pressReachable(w, ROW);
     return (await settle(w, x => x.open)).open;
   };
-  const overHere = async w => { await paletteRun(w, '알림'); return (await settle(w, x => x.open)).open; };
+  const overHere = async w => { await paletteRun(w, '알림 모두 보기'); return (await settle(w, x => x.open)).open; };
   const top = (w, v) => w.js(`(()=>{const r=document.querySelector('#portal-entry [data-room="solio-inbox"]');r.scrollTop=${v};return true;})()`);
   /* 이미 쓰던 회원: 나흘 전에 알림함을 켠 기록을 두고 들어온다. 로그인한 구독의 어제 일도 한 줄 있다 */
   async function enter(config, memo) {
@@ -83,7 +84,7 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     s = await settle(w, x => /^새 알림 \d+건$/.test(x.line || ''));
     const fresh = Number((s.line || '').replace(/\D/g, ''));
     check('inbox 1 the 알림 row of 더 보기 carries the number of new lines (the old head buttons are gone) and the head touches nothing around it',
-      t0.today && s.more && fresh > 0 && s.label === `알림, 새 알림 ${fresh}건` && s.lit && !s.oldBtn && s.places === 'oneclick|setup|more*' && !s.card && !s.open && noHit(s), { s, rows: t0.rows });
+      t0.today && s.more && fresh > 0 && s.label === `알림 모두 보기, 새 알림 ${fresh}건` && s.lit && !s.oldBtn && s.places === 'oneclick|more*|setup' && !s.card && !s.open && noHit(s), { s, rows: t0.rows });
     await capture(w, 'inbox-row-1440');
     // 2. 자판: 그 줄에서 Enter로 열면 초점은 맨 위 문장, 낭독기 제목은 「알림」
     await w.js(`document.querySelector(${JSON.stringify(ROW)}).focus();true`);
@@ -131,7 +132,7 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     await openInbox(w);
     await w.js("(()=>{[...document.querySelectorAll('#portal-entry .ib-row')].find(x=>x.textContent.includes('이번 주 한도를 다 썼습니다')).click();return true;})()");
     s = await settle(w, x => !x.open && x.solio);
-    check('inbox 10 the limit line goes to the 구독 room, and its back button leads to 더 보기', s.solio && !s.card && s.back === '더 보기' && s.places === 'oneclick|setup|more*', s);
+    check('inbox 10 the limit line goes to the 구독 room, and its back button leads to 더 보기', s.solio && !s.card && s.back === '사무실' && s.places === 'oneclick|more*|setup', s);
     await overHere(w);
     s = await settle(w, x => x.open);
     check('inbox 11 Ctrl K 알림 opens it over a black room with light text, and the room behind is out of reach', s.open && s.bg === 'black' && /243, ?241, ?236/.test(s.fg) && !s.solio, s);
@@ -174,7 +175,7 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     // 16. 사업계획서 결과로
     await w.js("(()=>{[...document.querySelectorAll('#portal-entry .ib-row')].find(x=>x.textContent.includes('심사가 끝났습니다')).click();return true;})()");
     s = await settle(w, x => x.biz && !x.open);
-    check('inbox 16 the review line opens AI 심사 in 내 가게', s.biz && !s.open && s.places === 'oneclick|setup*|more', s);
+    check('inbox 16 the review line opens AI 심사 in 내 가게', s.biz && !s.open && s.places === 'oneclick|more|setup*', s);
     // 17. 사무실(AI 직원) 위에서 열었다 닫아도 사무실은 그대로다(펼친 줄과 쓰던 글이 남는다). AI 직원은 Ctrl K로 연다
     const g17 = await goRoom(w, 'office', 'inbox 17');
     s = await settle(w, x => x.office);

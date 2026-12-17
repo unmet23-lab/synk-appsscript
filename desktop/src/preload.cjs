@@ -352,6 +352,7 @@ function solioBotsInput(input){
   const {type,key}=input,word=(v,n)=>typeof v==='string'&&v.length<=n&&!/[\u0000-\u001f\u007f-\u009f]/.test(v);
   if(typeof key!=='string'||!/^[\w-]{8,64}$/.test(key))return null;
   if(type==='off')return {type,key};
+  if(type==='level')return [1,2,3].includes(input.level)?{type,level:input.level,key}:null;
   if(type==='on'||type==='place'){
     if(!word(input.sido,10)||!word(input.sigungu,20))return null;
     if(type==='place')return {type,sido:input.sido,sigungu:input.sigungu,key};
@@ -671,6 +672,8 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   solioBots:Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:solio-bots-snapshot'),
     act:input=>{const value=solioBotsInput(input);return value?ipcRenderer.invoke('synk:solio-bots-act',value):solioInvalid();},
+    // 개발판에서만 봇 기능 목록을 받는다(설치판의 본체는 null을 준다). 받을 값이 없다
+    devCaps:()=>ipcRenderer.invoke('synk:solio-bots-dev'),
     onChanged:callback=>subscribe('synk:solio-bots-changed',callback),
   }),
   // 솔리오 사업계획서 정본(12-08): 정해진 동작과 값만 건너간다. 정본 내용은 본체(solio-canon.cjs)가 칸마다 다시 거르고 비밀값을 막는다

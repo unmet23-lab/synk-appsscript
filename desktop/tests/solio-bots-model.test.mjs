@@ -115,6 +115,12 @@ test('다 쓴 날에는 언제 이어서 하는지를, 못 읽은 날에는 다�
   assert.equal(laterWords(iso(at(2026, 12, 21, 7)), at(2026, 12, 14, 10)), '다음 주 월요일 아침에');
   assert.equal(laterWords(iso(at(2026, 12, 22, 7)), at(2026, 12, 14, 10)), '다음 주 화요일 아침에');
   assert.equal(laterWords(iso(at(2026, 12, 20, 7)), at(2026, 12, 14, 10)), '일요일 아침에');
+  // 밤 11시에 찾는 세기에서는 밤이라고 말한다. 오후 넷 사이를 오후, 그 뒤 세 시간을 저녁이라고 한다(1단계 화면 검수 F5)
+  assert.equal(laterWords(iso(at(2026, 12, 17, 23)), at(2026, 12, 17, 10)), '오늘 밤에');
+  assert.equal(laterWords(iso(at(2026, 12, 18, 23)), at(2026, 12, 17, 10)), '내일 밤에');
+  assert.equal(laterWords(iso(at(2026, 12, 18, 13)), at(2026, 12, 17, 10)), '내일 오후에');
+  assert.equal(laterWords(iso(at(2026, 12, 18, 19)), at(2026, 12, 17, 10)), '내일 저녁에');
+  assert.equal(laterWords(iso(at(2026, 12, 18, 2)), at(2026, 12, 17, 10)), '내일 새벽에');
   // 실패 줄은 실패한 회차로만 가린다. 앱을 막 열어 다음 때를 모를 때와 안 뒤에 같은 줄이다
   const failOf = next => readBots(snap({ failed: true, next }), { now: NOW }).find(x => x.key === 'bot-fail').fp;
   assert.deepEqual(failOf(''), failOf(iso(at(2026, 12, 21, 7))));
@@ -228,9 +234,11 @@ test('구역: 켜져 있으면 언제 어디를 찾는지 보이고, 꺼져 있�
   assert.equal(sec(snap({ open: false })).say, BOT_TEXT.shopRest);
   assert.deepEqual([sec(OFF).say, sec(OFF).act.label], [BOT_TEXT.shopOff, '켜기']);
   assert.deepEqual([sec({ ...OFF, ready: false }).say, sec({ ...OFF, ready: false }).act.arg], [BOT_TEXT.shopEmpty, 'field:identity.oneLiner']);
-  // 켜 둔 채 가게 정보를 비우면 본체가 회차를 멈춘다. 돌고 있는 것처럼 보이지 않고 쉬는 까닭과 적는 길을 낸다
+  // 켜 둔 채 가게 정보를 비우면 본체가 회차를 멈춘다. 돌고 있는 것처럼 보이지 않고 쉬는 까닭을 말하며, 끌 수 있게 바꾸기 칸을 두고 적는 길은 줄 끝에 둔다(1단계 화면 검수 F4)
   const paused = sec(snap({ ready: false }));
-  assert.deepEqual([paused.say, paused.act.arg, paused.rows.map(r => r.label)], [BOT_TEXT.shopPaused, 'field:identity.oneLiner', ['가게가 있는 곳']]);
+  assert.deepEqual([paused.say, paused.act.arg, paused.rows.map(r => r.label)], [BOT_TEXT.shopPaused, 'bot:open', ['가게가 있는 곳', '하는 일과 상품']]);
+  assert.deepEqual(paused.rows[1].go, { label: '적기', arg: 'field:identity.oneLiner', name: '지원사업 찾기 하는 일과 상품 적기' });
+  assert.deepEqual(botSection(snap({ ready: false }), { form: { open: true }, now: NOW }).form.acts.map(a => a.arg), ['bot:place', 'bot:off'], '바꾸기 칸에서 끌 수 있다');
   assert.equal(sec({ ...OFF, open: false }), null, '서버가 열지 않은 계정에는 서지 않는다');
   assert.equal(sec(null), null);
   assert.equal(sec({ ok: false, code: 'LOGIN' }), null);

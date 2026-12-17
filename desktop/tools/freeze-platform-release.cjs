@@ -68,6 +68,8 @@ function freeze({source,output,definition}) {
     // GE6: 동결본에도 핵심 모듈이 모두 실제 파일로 들어갔는지 다시 확인한다
     if(needsMotifCore)for(const name of MOTIF_CORE_REQUIRED){const file=path.join(core,name);assert(fs.existsSync(file)&&fs.lstatSync(file).isFile(),'Motif core file missing: '+name);}
   }
+  // 사무실의 봇 기능 목록(개발 PC의 git 무시 파일)이 실을 폴더에 새지 않았는지 대조한다. 사무실을 싣는 원본인데 목록이 없으면 멈춘다(사무실 설계 7절)
+  require('./solio-office-leak.cjs').guardStage(stage,{root:path.resolve(source,'..')});
   const files=inventory(stage);auditPlatform(stage,files);
   const contract={...definition,electronVersion:'44.10.0',sourceHash:sourceHash(stage),sourceFiles:files};
   fs.writeFileSync(path.join(output,'release-input.json'),JSON.stringify(contract,null,2)+'\n');

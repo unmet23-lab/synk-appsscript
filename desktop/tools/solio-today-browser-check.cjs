@@ -1,5 +1,5 @@
 'use strict';
-// 솔리오 「오늘」 한 목록과 머리의 자리 셋(오늘, 내 가게, 더 보기)의 실제 Chromium 흐름(2026-12-15 한 목록 판 1).
+// 솔리오 「오늘」 한 목록과 머리의 자리 셋(오늘, 사무실, 내 가게)의 실제 Chromium 흐름(2026-12-15 한 목록 판 1, 12-17 사무실 설계 3-2절로 차례와 이름을 바꿈).
 // orb-face-browser-qa.cjs가 ORB_QA_ONLY=today(비우면 모두)일 때 main 판에서 부른다. 설계: docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 8절 「브라우저」.
 // 1440×940과 960×680(창의 가장 작은 크기), 오늘 자리가 좁은 390×844에서 다크(기본)와 라이트를 찍는다.
 // 누름은 모두 사람처럼 한다: 손 밑에 있는지 본 뒤 초점을 두고 Enter, J와 K, Ctrl Enter, 오른쪽 클릭, Esc.
@@ -210,7 +210,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
   if (part('usual')) {
     const { w, ok, v: b0, state } = await day('usual');
     check('today the signed-in member lands on 오늘: three places in the head with 오늘 current, the list beside the detail, one yellow button', ok && b0.today && b0.prog === 'oneclick'
-      && JSON.stringify(b0.places) === JSON.stringify(['oneclick*', 'setup', 'more']) && b0.seg === 0 && !b0.oldMore && b0.head[0] === '오늘 직접 하실 일은' && /가지입니다\.$/.test(b0.head[1]) && b0.rows.length >= 3 && !!b0.detail && b0.yellow.length === 1, { state, b0 });
+      && JSON.stringify(b0.places) === JSON.stringify(['oneclick*', 'more', 'setup']) && b0.seg === 0 && !b0.oldMore && b0.head[0] === '오늘 직접 하실 일은' && /가지입니다\.$/.test(b0.head[1]) && b0.rows.length >= 3 && !!b0.detail && b0.yellow.length === 1, { state, b0 });
     const g0 = await geo(w);
     check('today at 1440 the current tab sits on the head line, the list starts under it, the status bar stands at the bottom and nothing runs sideways',
       headOk(g0) && Math.abs(g0.tl.t - g0.line.b) <= 1.5 && Math.abs(g0.foot.b - g0.H) <= 1 && g0.listOver <= 0 && g0.paneOver <= 0 && g0.list.r <= g0.pane.l + 1, g0);
@@ -438,13 +438,13 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     w.win.destroy();
   }
 
-  /* ── 5. 자리 셋과 옛 길: 탭, Ctrl 1 2 3, 작은 탭, 더 보기의 줄, 펼침, 찾기 ── */
+  /* ── 5. 자리 셋과 옛 길: 탭, Ctrl 1 2 3, 작은 탭, 사무실 발치의 줄, 펼침, 찾기 ── */
   if (part('places')) {
     const { w, ok, v: p0 } = await day('usual', { shortform: true, community: true, calm: true });
     const n = p0.count;
     const tp = await press(w, PLACE('setup'));
     const s1 = await poll(() => look(w), v => !v.today && !!v.shop, { timeout: 4000 });
-    check('places 내 가게 opens its one page with no line under the head, and 오늘 keeps the count of things left', ok && tp && s1.places[1] === 'setup*' && s1.places[0] === 'oneclick:' + n && s1.names[0] === `오늘, 할 일 ${n}건` && !s1.subnav && s1.shop.head.join(' ') === '솔리오는 이 정보를 보고 점검하고 모읍니다.' && ['work', 'review'].every(k => s1.shop.secs.includes(k)) && s1.shop.more.includes('room:design-brand'), { places: s1.places, names: s1.names, subnav: s1.subnav, shop: s1.shop });
+    check('places 내 가게 opens its one page with no line under the head, and 오늘 keeps the count of things left', ok && tp && s1.places[2] === 'setup*' && s1.places[0] === 'oneclick:' + n && s1.names[0] === `오늘, 할 일 ${n}건` && !s1.subnav && s1.shop.head.join(' ') === '솔리오는 이 정보를 보고 점검하고 모읍니다.' && ['work', 'review'].every(k => s1.shop.secs.includes(k)) && s1.shop.more.includes('room:design-brand'), { places: s1.places, names: s1.names, subnav: s1.subnav, shop: s1.shop });
     check('places at 내 가게 the head line and the page do not touch', headOk(await geo(w)), await geo(w));
     // 판의 글은 머리의 구와 같은 왼쪽 선에서 시작하고(내 가게 판은 왼쪽 차례의 첫 줄, 방은 제목), 판과 거기서 연 방은 머리 선(방이면 「‹ 내 가게」 줄) 아래에서만 스크롤하며 막대는 얇은 줄이다.
     // 판의 막대는 오늘 목록과 같이 10px 자리에 4px 막대다
@@ -459,14 +459,14 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     const s2 = await poll(() => look(w), v => v.prog === 'design-brand' && !!v.subnav, { timeout: 4000 });
     await wait(500); await settle(w);
     const e2 = await w.js(EDGE('solio-design'));
-    check('places a room opened from the 내 가게 page stands under 「‹ 내 가게」 and starts at the head edge under that line', br && s2.subnav.back === '내 가게' && s2.subnav.here === '브랜드 키트' && s2.places[1] === 'setup*' && e2.title !== null && Math.abs(e2.title - e2.orb) <= 3 && e2.roomTop >= e2.edge - 1 && e2.bar <= 6, { subnav: s2.subnav, places: s2.places, e2 });
+    check('places a room opened from the 내 가게 page stands under 「‹ 내 가게」 and starts at the head edge under that line', br && s2.subnav.back === '내 가게' && s2.subnav.here === '브랜드 키트' && s2.places[2] === 'setup*' && e2.title !== null && Math.abs(e2.title - e2.orb) <= 3 && e2.roomTop >= e2.edge - 1 && e2.bar <= 6, { subnav: s2.subnav, places: s2.places, e2 });
     await shots(w, 'setup-room');
     await press(w, BACK);
     const s3 = await poll(() => look(w), v => !!v.shop && v.focus?.sh === 'room:design-brand', { timeout: 4000 });
     check('places 「‹ 내 가게」 comes back to the page with the focus on the row that opened the room', !!s3.shop && s3.focus?.sh === 'room:design-brand' && !s3.subnav, { focus: s3.focus, subnav: s3.subnav });
     const bz = await press(w, '#portal-entry [data-room="solio-shop"] [data-sh="review"]');
     const s4 = await poll(() => look(w), v => v.prog === 'bizplan', { timeout: 4000 });
-    check('places AI 심사 opens from the 내 가게 page under 「‹ 내 가게」', bz && s4.subnav?.back === '내 가게' && s4.subnav?.here === 'AI 심사' && s4.places[1] === 'setup*', { subnav: s4.subnav, places: s4.places });
+    check('places AI 심사 opens from the 내 가게 page under 「‹ 내 가게」', bz && s4.subnav?.back === '내 가게' && s4.subnav?.here === 'AI 심사' && s4.places[2] === 'setup*', { subnav: s4.subnav, places: s4.places });
     await shots(w, 'setup-bizplan');
     // 밝은 화면에서 AI 심사도 내 가게의 다른 방과 같은 밝은 바탕에 먹색 글이다. 테마를 되돌리면 검정으로 돌아온다
     const was = await themeOf(w), ground = () => w.js(`(()=>{const s=document.querySelector('#portal-entry .orb-stage'),h=document.querySelector('#portal-entry .room-bizplan .sbz-h');return {lobby:s.dataset.lobby||'',bg:getComputedStyle(s).backgroundColor,ink:h?getComputedStyle(h).color:''};})()`);
@@ -475,16 +475,16 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     await theme(w, was); await wait(260);
     const g2 = await ground();
     check('places in the light theme AI 심사 stands on the same light ground as the other rooms of 내 가게, and the dark theme brings it back', g1.lobby === 'oneclick' && g1.bg === 'rgb(244, 245, 247)' && g1.ink === 'rgb(17, 17, 19)' && g2.lobby === '' && g2.ink === 'rgb(243, 241, 236)', { g1, g2 });
-    // Ctrl 3, Ctrl 1, Ctrl 2: 2는 늘 내 가게 판이다
-    await combo(w, '3', ['control']); const k3 = await poll(() => look(w), v => Array.isArray(v.more), { timeout: 3000 });
+    // Ctrl 2, Ctrl 1, Ctrl 3: 2는 사무실, 3은 AI 심사에서 눌러도 늘 내 가게 판이다
+    await combo(w, '2', ['control']); const k2 = await poll(() => look(w), v => Array.isArray(v.more), { timeout: 3000 });
     await combo(w, '1', ['control']); const k1 = await poll(() => look(w), v => v.today, { timeout: 3000 });
-    await combo(w, '2', ['control']); const k2 = await poll(() => look(w), v => !!v.shop, { timeout: 3000 });
-    check('places Ctrl 1, 2, 3 go to the three places and 내 가게 always opens its page', k3.places[2] === 'more*' && k1.today && k1.places[0] === 'oneclick*' && !!k2.shop && k2.places[1] === 'setup*', { k3: k3.places, k1: k1.places, k2: [k2.prog, k2.places] });
+    await combo(w, '3', ['control']); const k3 = await poll(() => look(w), v => !!v.shop, { timeout: 3000 });
+    check('places Ctrl 1, 2, 3 go to the three places and 내 가게 always opens its page', k2.places[1] === 'more*' && k1.today && k1.places[0] === 'oneclick*' && !!k3.shop && k3.places[2] === 'setup*', { k2: k2.places, k1: k1.places, k3: [k3.prog, k3.places] });
 
-    // 더 보기: 줄마다 이름과 설명. 열고 돌아오면 초점이 그 줄로 온다
+    // 사무실 발치의 줄(옛 더 보기): 줄마다 이름과 설명. 열고 돌아오면 초점이 그 줄로 온다
     const mp = await press(w, PLACE('more'));
     const m1 = await poll(() => look(w), v => Array.isArray(v.more), { timeout: 4000 });
-    check('places 더 보기 is one plain list with every row under the hand', mp && JSON.stringify(m1.more) === JSON.stringify(['shortform', 'office', 'inbox', 'books', 'community', 'calm', 'settings', 'account', 'palette'].filter(k => m1.more.includes(k))) && ['shortform', 'office', 'inbox', 'community', 'calm', 'settings', 'palette'].every(k => m1.more.includes(k)) && !m1.more.includes('ops') && m1.yellow.length === 0, { more: m1.more, yellow: m1.yellow });
+    check('places the rows under 사무실 are one plain list with every row under the hand', mp && JSON.stringify(m1.more) === JSON.stringify(['shortform', 'office', 'inbox', 'books', 'community', 'calm', 'settings', 'account', 'palette'].filter(k => m1.more.includes(k))) && ['shortform', 'office', 'inbox', 'community', 'calm', 'settings', 'palette'].every(k => m1.more.includes(k)) && !m1.more.includes('ops') && m1.yellow.length === 0, { more: m1.more, yellow: m1.yellow });
     await shots(w, 'more');
     const round = async (k, isOpen, how) => {
       const p = await press(w, MORE(k));
@@ -520,7 +520,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
       await key(w, 'Escape'); await wait(260); await settle(w);
       return r;
     };
-    const FIND = [['점검실', '오늘'], ['일감', '오늘'], ['사무실', '오늘'], ['내 AI 세팅', '내 가게'], ['디자인실', '내 가게'], ['정본', '내 가게 정보'], ['사업계획서', 'AI 심사'], ['가게 숏폼', '가게 숏폼'], ['사업 점검', '사업 점검']];
+    const FIND = [['점검실', '오늘'], ['일감', '오늘'], ['사무실', '사무실'], ['더 보기', '사무실'], ['내 AI 세팅', '내 가게'], ['디자인실', '내 가게'], ['정본', '내 가게 정보'], ['사업계획서', 'AI 심사'], ['가게 숏폼', '가게 숏폼'], ['사업 점검', '사업 점검']];
     const found = []; for (const [text, want] of FIND) { const r = await find(text); found.push([text, want, r.labels[0] || '', r.open]); }
     check('places the palette finds the new places under the old names', found.every(([, want, got, o]) => o && got === want), { found });
     await combo(w, 'K', ['control']); await wait(250); await capture(w, 'today-palette-1440'); await key(w, 'Escape'); await wait(200);
@@ -566,7 +566,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     };
     for (const [key_, label] of INNER) { const g = await viaPalette(label); went.push([key_, g, (await look(w)).prog]); if (g) await stand(key_, { light: key_ === 'subs' }); }
     check('places every inner room opens from the palette', ok && went.every(([k, g, p]) => g && (p === k || k === 'pc')), { went });
-    // 곁방과 알림, 커뮤니티는 더 보기에서 연다
+    // 곁방과 알림, 커뮤니티는 사무실 발치의 줄에서 연다
     for (const k of ['settings', 'account', 'inbox', 'community']) {
       await press(w, PLACE('more'));
       const list = (await poll(() => look(w), v => Array.isArray(v.more), { timeout: 4000 })).more || [];
@@ -580,9 +580,10 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     // 방을 연 채 알림이나 커뮤니티를 열면 뒤 방의 줄(작은 탭, AI 도구 연결 상태)도 함께 숨는다
     // 판 2: 머리 아래 한 줄만은 남아 「‹ 구독과 정산 | 알림」처럼 돌아갈 곳을 말한다
     const behind = [], bars = [];
-    for (const [k, label] of [['inbox', '알림'], ['community', '커뮤니티']]) {
+    // 찾기에서 알림의 줄 이름은 사무실 발치와 같은 「알림 모두 보기」이고, 연 방의 이름은 「알림」이다(사무실 설계 3-2절)
+    for (const [k, find, label] of [['inbox', '알림 모두 보기', '알림'], ['community', '커뮤니티', '커뮤니티']]) {
       await viaPalette('구독과 정산');
-      const g = await viaPalette(label);
+      const g = await viaPalette(find);
       bars.push([k, label, (await look(w)).subnav]);
       for (const [W, Hh] of SIZES) {
         await resize(w, W, Hh); await settle(w);

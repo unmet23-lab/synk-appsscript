@@ -64,7 +64,8 @@ function setup(t, options = {}) {
         status(level, opts) {
           f.calls.push({level, opts});
           if (f.statusError) throw fail(f.statusError);
-          return f.open ? {open: true, level: 1, top: 1, plan: f.plan, slot: f.slot, next: iso(f.next),
+          // 서버처럼 청한 세기를 요금제의 끝(f.top, 없으면 1)으로 낮춰 답한다
+          return f.open ? {open: true, level: Math.min(level, f.top ?? 1), top: f.top ?? 1, plan: f.plan, slot: f.slot, next: iso(f.next),
             run: f.run ?? null, now: iso(f.time)} : {open: false};
         },
         ask(input, opts) {
@@ -294,13 +295,103 @@ test('앱을 끈 사이 여러 때가 지나도 이번 한 번만 돌고 마침 
   assert.deepEqual(f.done[0], {slot: SLOT, level: 1, result: 'ok', rows: 1});
 });
 
+test('사무실에서 고른 세기를 회원 파일에 적고, 하던 회차를 멈춘 뒤 그 세기로 다시 묻는다', async t => {
+  const f = setup(t, {top: 2});
+  await f.tick();
+  // 켜기 전에는 끝을 청해 이 계정이 쓸 수 있는 세기를 받는다
+  assert.deepEqual(f.calls.map(x => x.level), [3]);
+  let view = await f.view();
+  assert.deepEqual([view.known, view.want, view.top, view.level], [true, null, 2, 2]);
+  // 켜기 전에는 고르지 못하고 파일도 만들지 않는다
+  assert.deepEqual(await f.act({type: 'level', level: 1}), err('CLOSED'));
+  assert.equal(fs.existsSync(f.file), false);
+  for (const level of [0, 4, '2', 1.5, null]) assert.deepEqual(await f.act({type: 'level', level}), err('VALUE'));
+  assert.deepEqual(await f.act({type: 'level', level: 2, extra: 1}), err('VALUE'));
+  assert.deepEqual(await f.act({type: 'level'}), err('VALUE'));
+  // 켜면 동의 표에서 본 찾는 때의 세기(끝 2)로 굳는다
+  assert.deepEqual(await f.act(on), ok);
+  assert.equal(f.load().want, 2);
+  await f.tick();
+  assert.equal((await f.view()).want, 2);
+  // 낮추면 적고, 쥐고 있던 상태를 버리고 고른 세기로 바로 다시 묻는다
+  const asked = f.calls.length;
+  assert.deepEqual(await f.act({type: 'level', level: 1}), ok);
+  assert.equal(f.load().want, 1);
+  await f.tick();
+  assert.ok(f.calls.length > asked);
+  assert.equal(f.calls.at(-1).level, 1);
+  view = await f.view();
+  assert.deepEqual([view.want, view.level, view.top], [1, 1, 2]);
+  // 같은 값은 파일을 다시 쓰지 않는다
+  const stamp = fs.statSync(f.file).mtimeMs, changed = f.changed;
+  assert.deepEqual(await f.act({type: 'level', level: 1}), ok);
+  assert.equal(fs.statSync(f.file).mtimeMs, stamp);
+  // 끝보다 높게 골라도 적는다. 서버가 끝으로 낮춰 돌리고, 요금제가 오르면 그대로 오른다
+  assert.deepEqual(await f.act({type: 'level', level: 3}), ok);
+  await f.tick();
+  assert.equal(f.calls.at(-1).level, 3);
+  view = await f.view();
+  assert.deepEqual([view.want, view.level], [3, 2]);
+  assert.ok(f.changed > changed);
+  // 앱을 다시 켜면 화면을 열기 전 뒤에서 도는 회차도 파일에 적힌 세기를 청한다
+  f.start();
+  f.calls.length = 0;
+  await f.tick();
+  assert.deepEqual(f.calls.map(x => x.level), [3]);
+  assert.deepEqual(await f.act({type: 'level', level: 1}), ok);
+  f.start();
+  f.calls.length = 0;
+  await f.tick();
+  assert.deepEqual(f.calls.map(x => x.level), [1]);
+  // 끄면 고르지 못한다. 고른 값은 남아 다시 켜도 그대로다
+  assert.deepEqual(await f.act({type: 'off'}), ok);
+  assert.deepEqual(await f.act({type: 'level', level: 2}), err('CLOSED'));
+  assert.deepEqual(await f.act(on), ok);
+  assert.equal(f.load().want, 1);
+});
+
+test('켠 뒤 화면을 다시 열지 않아도 뒤에서 묻는 상태는 동의 표에서 굳힌 세기를 청하고, 같은 세기를 다시 고르면 하던 일과 쥐고 있던 상태를 그대로 둔다(카본 검수 H4, H5)', async t => {
+  const f = setup(t, {top: 2});
+  await f.tick();
+  // 켜기 전에 화면이 읽으면 메모리의 고른 세기가 빈 값으로 굳는다
+  assert.equal((await f.view()).want, null);
+  const before = f.calls.length;
+  assert.deepEqual(await f.act(on), ok);
+  assert.equal(f.load().want, 2);
+  await f.tick();
+  // 화면을 다시 열지 않은 채 다음 때가 되어 뒤에서 다시 묻는다
+  f.advance(DAY);
+  await f.tick();
+  const after = f.calls.slice(before).map(x => x.level);
+  assert.ok(after.length > 0, '다음 때에 다시 묻는다');
+  assert.deepEqual([...new Set(after)], [2], '끝(3)이 아니라 굳힌 세기를 청한다');
+  // 같은 세기를 다시 고르면 다시 묻지 않고 화면에 다시 읽으라고도 하지 않는다(시계는 돌리지 않고 기다리기만 한다)
+  const key = await f.key();
+  await settle();
+  const asked = f.calls.length, changed = f.changed;
+  assert.deepEqual(await f.act({type: 'level', level: 2}, key), ok);
+  await settle();
+  assert.equal(f.calls.length, asked);
+  assert.equal(f.changed, changed);
+});
+
+test('이 판 전에 켠 계정은 처음 읽을 때 받은 도는 세기로 굳는다', async t => {
+  const f = setup(t, {top: 3});
+  f.write({});
+  await f.tick();
+  assert.deepEqual(f.calls.map(x => x.level), [3]);
+  const view = await f.view();
+  assert.deepEqual([view.on, view.want, view.level], [true, 3, 3]);
+  assert.equal(f.load().want, 3);
+});
+
 test('화면에 보낼 기본값과 입력 검사를 지키고 저장된 번호만 연다', async t => {
   const f = setup(t);
   assert.equal(BOT_CONSENT, 1);
   const {key, ...first} = await f.view();
   assert.match(key, /^[\w-]{36}$/);
-  assert.deepEqual(first, {ok: true, open: false, on: false, consent: 0, consentNow: 1,
-    place: {sido: '', sigungu: ''}, ready: true, level: 1, next: '', running: false, later: '', failed: false, lastAt: '', rows: []});
+  assert.deepEqual(first, {ok: true, open: false, on: false, consent: 0, consentNow: 1, known: false, want: null, top: null,
+    place: {sido: '', sigungu: ''}, ready: true, level: 1, next: '', running: false, later: '', failed: false, lastAt: '', posted: 0, rows: []});
   await f.bot.opened();
   assert.equal(fs.existsSync(f.file), false);
   for (const input of [null, [], {type: 'other'}, {...on, consent: 0}, {...on, sido: '전국'}, {...on, sigungu: 'A'},
@@ -380,6 +471,9 @@ for (const blocked of [1, 2, 4]) {
     assert.ok(!p.seen.includes('N121'));
     assert.equal(f.asks.length, 7);
     assert.equal(f.done.at(-1).rows, 4);
+    // 사무실 일지가 말하는 수: 그 회차가 새로 올린 공고 수를 파일과 화면 판에 남긴다(Fable 검수 F3)
+    assert.equal(p.lastPosted, 4);
+    assert.equal((await f.view()).posted, 4);
     assert.equal((await f.view()).later, '');
     assert.deepEqual(f.asks.filter(x => x.job === 'n1').map(x => x.rows.length), blocked === 4 ? [60, 60] : [60, 60, 60]);
     assert.equal(f.asks.filter(x => x.job === 'n2' && x.doc.startsWith('사업1\n')).length, 1);

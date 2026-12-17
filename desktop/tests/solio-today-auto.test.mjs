@@ -421,3 +421,28 @@ test('「시각 바꾸기」는 설정 곁방을 열고 오늘 점검 줄을 펼
   assert.equal(last.aside, 'settings');
   assert.equal(last.room.inbox.look?.key, 'today');
 });
+
+/* 점검 봇이 상이면 한 시간마다 시스템 건강과 내 사이트만 다시 읽는 더하는 회차가 돈다(사무실 설계 6-2).
+   사무실 칸의 「마지막 최신화」는 모든 줄을 돈 회차의 때다. 앱을 켠 뒤 모든 줄을 돈 적이 없으면 더하는 회차의 때를 적지 않는다(카본 검수 C2) */
+test('the office card says when every row was last read: an hourly extra run after start leaves it empty, and after a full run it keeps that run’s time', async t => {
+  const clock = { t: at(10) };
+  const b = withOffice(bridges(clock));
+  const rsiHealth = { snapshot: async () => ({ ok: true, available: true, summary: { version: 1, latest: { at: new Date(clock.t - 3600e3).toISOString(), day: new Date(clock.t).toISOString().slice(0, 10) }, trend: [], runs: [] } }), onChanged: () => () => {} };
+  // 어젯밤 몫은 오늘 아침 8시에 끝났고, 점검 봇은 상이다. 10시에 켜면 두 시간이 지났으니 더하는 회차가 돈다
+  const seed = { ...doneFirstrun, ...seenSched({ lv: 2, last: { startedAt: at(8), doneAt: at(8, 1), auto: true } }) };
+  const h = harness(t, { options: { ...b.options, rsiHealth }, seed, clock });
+  await enter(h);
+  await until(() => h.sched()?.extra?.doneAt === at(10) && h.room()?.officeCockpit && h.room().officeCockpit.phase !== 'running', () => '더하는 회차가 끝나지 않았습니다: ' + JSON.stringify([h.sched()?.extra, h.room()?.officeCockpit?.phase]));
+  assert.ok(h.room().officeCockpit.rows.some(r => r.key === 'rsi'), '시스템 건강 줄이 있어 더하는 회차가 사무실 줄까지 돌았다');
+  assert.equal(h.room().officeCockpit.lastRunAt, null, '모든 줄을 돈 적이 없으니 더하는 회차의 때를 마지막 최신화로 적지 않는다');
+  // 사람이 모든 줄을 돌리면 그때가 마지막 최신화다
+  h.clock.t = at(10, 5);
+  assert.equal(h.face.handle('oneclick-sweep'), true);
+  await todayDone(h);
+  assert.equal(h.room().officeCockpit.lastRunAt, at(10, 5));
+  // 한 시간 뒤의 더하는 회차는 그 때를 바꾸지 않는다
+  h.clock.t = at(11, 10);
+  h.fireMinute();
+  await until(() => h.sched()?.extra?.doneAt === at(11, 10) && h.room().officeCockpit.phase !== 'running', () => '둘째 더하는 회차가 끝나지 않았습니다: ' + JSON.stringify([h.sched()?.extra, h.room()?.officeCockpit?.phase]));
+  assert.equal(h.room().officeCockpit.lastRunAt, at(10, 5));
+});

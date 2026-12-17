@@ -45,7 +45,8 @@
 #portal-entry .orb-stage[data-places] .subnav-tab[aria-current="page"]{font-weight:700}
 
 /* ── 더 보기: 줄 목록 한 장 ── */
-#portal-entry .orb-stage .room-more:not([hidden]){top:var(--pl-b);bottom:0;left:0;right:0;transform:none;max-height:none;padding:40px var(--pl-pad) 48px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
+/* 사무실(2026-12-17): 방은 틀만 잡고, 목록 칸과 자세히 칸이 저마다 스크롤한다(solio-office.css) */
+#portal-entry .orb-stage .room-more:not([hidden]){top:var(--pl-b);bottom:0;left:0;right:0;transform:none;max-height:none;padding:0;overflow:hidden;
   color:var(--pl-ink);font-family:var(--orb-sans);word-break:keep-all;scrollbar-width:auto;scrollbar-color:auto}
 #portal-entry .room-more[hidden]{display:none}
 /* 스크롤 막대는 오늘 목록과 같은 4px 줄 하나. 방이 물려받는 thin이 남으면 Windows 기본 막대가 서므로 위에서 auto로 되돌렸다 */
@@ -98,6 +99,11 @@
 #portal-entry .sh-h small{margin-left:6px;font-size:13px;font-weight:500;letter-spacing:0;color:var(--pl-mute)}
 #portal-entry .sh-act{appearance:none;flex:none;height:32px;margin:0;padding:0 12px;border:1px solid var(--pl-row);border-radius:6px;background:none;font:600 13px/1 var(--orb-sans);color:var(--pl-ink);cursor:pointer;transition:background .15s,border-color .15s}
 #portal-entry .sh-act:hover{border-color:var(--pl-mute);background:var(--pl-hov)}
+/* 줄 끝의 작은 단추(지원사업 찾기의 「사무실에서 바꾸기」). 글과 같은 줄에 서고, 누를 수 있는 것은 굵기와 색으로 보인다 */
+#portal-entry .sh-lnk{appearance:none;display:inline;margin:0 0 0 4px;padding:1px 4px;border:0;border-radius:4px;background:none;font:600 14px/1.65 var(--orb-sans);letter-spacing:-.01em;color:var(--pl-ink);cursor:pointer}
+#portal-entry .sh-lnk:hover{color:var(--pl-mute)}
+/* 줄 수를 자르는 칸(overflow:hidden) 안에 서므로 초점 테두리를 단추 안쪽에 그린다(카본 검수 F6) */
+#portal-entry .sh-lnk:focus-visible{outline:2px solid var(--pl-ink);outline-offset:-2px}
 #portal-entry .sh-dl>div{display:grid;grid-template-columns:136px minmax(0,1fr);gap:20px;align-items:baseline;padding:13px 0 14px;border-bottom:1px solid var(--pl-line)}
 #portal-entry .sh-dl dt{font-size:14px;line-height:1.5;color:var(--pl-mute)}
 #portal-entry .sh-dl dd{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;font-size:16px;line-height:1.65;letter-spacing:-.01em;white-space:pre-line;overflow-wrap:anywhere;text-wrap:pretty}
@@ -187,7 +193,7 @@
   #portal-entry .place::before{inset:0 -12px}
   #portal-entry .orb-stage[data-places] .place-line{top:calc(var(--pl-t) + 86px)}
   #portal-entry .orb-stage[data-places] .office-subnav{left:5px;right:5px;top:calc(var(--pl-t) + 94px)}
-  #portal-entry .orb-stage .room-more:not([hidden]){padding:28px var(--pl-pad) 48px}
+  #portal-entry .orb-stage .room-more:not([hidden]){padding:0}
   #portal-entry :is(.room-more,.room-shop) .mo-row b{font-size:18px}
   /* 내 가게: 차례는 걷고 한 줄로 읽는다 */
   #portal-entry .orb-stage .room-shop:not([hidden]){padding:28px var(--pl-pad) 56px}

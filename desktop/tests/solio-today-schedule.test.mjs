@@ -6,6 +6,7 @@ import {
   TODAY_SCHEDULE_TIMING as T, parseTime, normalizeSchedule, slotOf, isDue, canTry, firstDay, shouldAutoRun,
   noteAutoStart, noteRunDone, justSaid, retryRows, nextRetryAt, timeWords, clockWords, scheduleLine, scheduleWords,
   saveSettings, answerAsk, askWords, neverRan, nextSlotWords,
+  EXTRA_TIMING, scheduleLevel, saveLevel, extraGap, extraDue, noteExtraDone, guardNextAt, guardSlotNextAt,
 } from '../renderer/solio-today-schedule.mjs';
 
 const at = (d, h, m = 0) => new Date(2026, 11, d, h, m, 0, 0).getTime();
@@ -457,6 +458,107 @@ test('때 글: 오늘, 어젯밤(어제 21시 뒤), 어제, 그 전(5-3)', () =>
   assert.equal(T.tries, 3);
   assert.equal(T.rowTries, 3);
   assert.equal(T.near, 60 * MIN);
+});
+
+/* ── 점검 봇의 업무 강도와 더하는 회차(사무실 설계 6-2) ── */
+test('업무 강도: 옛 판은 하로 읽고, 하와 빈 더하는 회차는 칸을 두지 않으며, 고르면 낮춘 표시를 지운다', () => {
+  const old = night();
+  assert.equal(scheduleLevel(old), 0);
+  assert.ok(!('lv' in old) && !('extra' in old) && !('slow' in old));
+  const read = raw => normalizeSchedule({ v: 2, on: true, since: at(10, 8), ...raw }, at(11, 12));
+  const full = read({ lv: 2, slow: true, extra: { startedAt: at(11, 9), doneAt: at(11, 9, 1) } });
+  assert.deepEqual([full.lv, full.slow, full.extra], [2, true, { startedAt: at(11, 9), doneAt: at(11, 9, 1) }]);
+  // 모르는 강도는 하, 상이 아닌 낮춘 표시는 버린다. 미래이거나 끝이 시작보다 이른 더하는 회차도 버린다
+  assert.ok(!('lv' in read({ lv: 7 })));
+  assert.ok(!('slow' in read({ lv: 1, slow: true })));
+  assert.ok(!('extra' in read({ extra: { startedAt: at(11, 13), doneAt: at(11, 14) } })));
+  assert.ok(!('extra' in read({ extra: { startedAt: at(11, 9, 2), doneAt: at(11, 9) } })));
+  assert.equal(saveLevel(old, 3), null);
+  assert.equal(saveLevel(old, '1'), null);
+  assert.equal(saveLevel(full, 2), full);
+  const mid = saveLevel(full, 1);
+  assert.deepEqual([mid.lv, 'slow' in mid, mid.extra.doneAt, mid.time], [1, false, at(11, 9, 1), full.time]);
+  assert.ok(!('lv' in saveLevel(mid, 0)));
+  assert.deepEqual([extraGap(old), extraGap(mid), extraGap(saveLevel(old, 2)), extraGap(full)], [null, EXTRA_TIMING.mid, EXTRA_TIMING.high, EXTRA_TIMING.slow]);
+});
+
+test('상: 마지막 회차의 끝에서 한 시간마다 돌고, 정한 시각 회차가 남았거나 한 시간 안에 오면 그 회차에 맡긴다', () => {
+  const s = saveLevel(night(), 2);
+  // 아직 돌지 않은 지난 몫이 있으면 정한 시각 회차가 먼저다
+  assert.equal(isDue(s, at(11, 12)), true);
+  assert.equal(extraDue(s, at(11, 12)), false);
+  const ran = autoRun(s, at(10, 23), at(10, 23, 5));
+  assert.equal(extraDue(ran, at(11, 0, 4)), false);
+  assert.equal(extraDue(ran, at(11, 0, 5)), true);
+  const more = noteExtraDone(ran, { startedAt: at(11, 0, 5), doneAt: at(11, 0, 6) });
+  assert.equal(extraDue(more, at(11, 1, 5)), false);
+  assert.equal(extraDue(more, at(11, 1, 6)), true);
+  // 다음 정한 시각(밤 11시)이 한 시간 안이면 기다린다
+  assert.equal(extraDue(more, at(11, 21, 59)), true);
+  assert.equal(extraDue(more, at(11, 22, 1)), false);
+  // 꺼져 있거나, 하이거나, 처음 안내가 남은 첫날에는 돌지 않는다
+  assert.equal(extraDue({ ...more, on: false }, at(11, 12)), false);
+  assert.equal(extraDue(saveLevel(more, 0), at(11, 12)), false);
+  assert.equal(extraDue(s, at(10, 12), { firstrun: true }), false);
+  // 더하는 회차는 몫 장부와 last, 오늘 상태줄과 다음 점검 때를 바꾸지 않는다
+  assert.deepEqual([more.last, more.book, more.tries], [ran.last, ran.book, ran.tries]);
+  assert.deepEqual(scheduleLine(more, at(11, 12)), scheduleLine(ran, at(11, 12)));
+  assert.deepEqual(nextSlotWords(more, at(11, 12)), nextSlotWords(ran, at(11, 12)));
+});
+
+test('상: 시각을 바꾼 직후의 막음은 더하는 회차를 막지 않고, 무거운 회차 뒤에는 세 시간마다로 낮춘다', () => {
+  const ran = autoRun(saveLevel(night(), 2), at(10, 23), at(10, 23, 5));
+  const moved = saveSettings(ran, { time: '15:00' }, at(11, 10));
+  assert.equal(isDue(moved, at(11, 10, 30)), false);
+  assert.equal(extraDue(moved, at(11, 10, 30)), true);
+  const heavy = noteExtraDone(moved, { startedAt: at(11, 10, 30), doneAt: at(11, 10, 32), heavy: true });
+  assert.equal(heavy.slow, true);
+  assert.equal(extraDue(heavy, at(11, 11, 40)), false);
+  assert.equal(extraDue(heavy, at(11, 13, 32)), true);
+  // 중은 무거워도 낮추지 않고, 다시 고르면 한 시간마다로 돌아간다
+  assert.ok(!('slow' in noteExtraDone(saveLevel(moved, 1), { startedAt: at(11, 10, 30), doneAt: at(11, 10, 32), heavy: true })));
+  assert.equal(extraGap(saveLevel(saveLevel(heavy, 1), 2)), EXTRA_TIMING.high);
+  // 틀린 때는 적지 않는다
+  assert.equal(noteExtraDone(moved, { startedAt: at(11, 11), doneAt: at(11, 10) }), moved);
+});
+
+test('중: 앱을 켠 뒤 처음 살피는 때에만, 마지막 회차의 끝에서 여섯 시간이 지났으면 돈다', () => {
+  const ran = saveLevel(autoRun(night(), at(10, 23), at(10, 23, 5)), 1);
+  assert.equal(extraDue(ran, at(11, 6), { boot: true }), true);
+  assert.equal(extraDue(ran, at(11, 6)), false);
+  assert.equal(extraDue(ran, at(11, 4), { boot: true }), false);
+  assert.equal(extraDue(noteExtraDone(ran, { startedAt: at(11, 6), doneAt: at(11, 6, 1) }), at(11, 9), { boot: true }), false);
+});
+
+test('점검 봇의 다음 때: 정한 시각과 상의 다음 더하는 회차 가운데 이른 것이고, 곧 도는 회차나 지난 때는 말하지 않는다', () => {
+  assert.equal(guardNextAt({ ...night(), on: false }, at(11, 12)), null);
+  // 아직 돌지 않은 지난 몫은 「잠시 뒤」라 때를 말하지 않는다
+  assert.equal(guardNextAt(night(), at(11, 12)), null);
+  const ran = autoRun(night(), at(10, 23), at(10, 23, 5));
+  assert.equal(guardNextAt(ran, at(11, 12)), at(11, 23));
+  assert.equal(guardNextAt(saveLevel(ran, 1), at(11, 12)), at(11, 23));
+  const high = saveLevel(ran, 2);
+  assert.equal(guardNextAt(high, at(11, 0)), at(11, 0, 5));
+  assert.equal(guardNextAt(high, at(11, 12)), null);
+  assert.equal(guardNextAt(noteExtraDone(high, { startedAt: at(11, 12), doneAt: at(11, 12, 1) }), at(11, 12, 30)), at(11, 13, 1));
+  assert.equal(guardNextAt(noteExtraDone(high, { startedAt: at(11, 21, 30), doneAt: at(11, 21, 31) }), at(11, 21, 40)), at(11, 23));
+  // 정한 시각 한 시간 안쪽에서 켜면 밀린 더하는 회차는 돌지 않으니 정한 시각을 말한다. 그보다 앞이면 밀린 회차가 곧 돌아 때를 말하지 않는다(카본 검수 G1)
+  const longAgo = noteExtraDone(high, { startedAt: at(11, 17, 30), doneAt: at(11, 17, 31) });
+  assert.equal(extraDue(longAgo, at(11, 22, 15)), false);
+  assert.equal(guardNextAt(longAgo, at(11, 22, 15)), at(11, 23));
+  assert.equal(guardNextAt(longAgo, at(11, 22)), null);
+  assert.equal(extraDue(longAgo, at(11, 22)), true);
+  assert.equal(guardNextAt(longAgo, at(11, 20)), null);
+  assert.equal(extraDue(longAgo, at(11, 20)), true);
+});
+
+test('정한 시각 회차의 다음 때: 더하는 회차와 상관없이 정한 시각이고, 꺼졌거나 곧 도는 회차면 말하지 않는다(Fable 검수 F2)', () => {
+  assert.equal(guardSlotNextAt({ ...night(), on: false }, at(11, 12)), null);
+  assert.equal(guardSlotNextAt(night(), at(11, 12)), null);
+  const high = saveLevel(autoRun(night(), at(10, 23), at(10, 23, 5)), 2);
+  const done = noteExtraDone(high, { startedAt: at(11, 12), doneAt: at(11, 12, 1) });
+  assert.equal(guardNextAt(done, at(11, 12, 30)), at(11, 13, 1));
+  assert.equal(guardSlotNextAt(done, at(11, 12, 30)), at(11, 23));
 });
 
 test('모듈의 글에는 가운뎃점과 줄표가 없다', async () => {

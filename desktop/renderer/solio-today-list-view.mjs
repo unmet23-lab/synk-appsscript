@@ -128,13 +128,25 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     const li = mk(doc, 'li', 't-item');
     li.dataset.row = r.id;
     const b = ctl('row:' + r.id, 't-row', (btn, c) => {
-      const no = mk(doc, 'span', 't-n', String(r.no).padStart(2, '0'));
+      // 줄을 올린 봇의 친구 얼굴이 번호 자리에 서고, 둘째 줄 앞에 친구 이름이 붙는다. 봇이 없는 줄은 번호 그대로다(사무실 설계 5절)
+      const fr = r.friend && typeof r.friend.src === 'string' && r.friend.src ? r.friend : null;
+      const no = fr ? mk(doc, 'span', 't-n t-fc') : mk(doc, 'span', 't-n', String(r.no).padStart(2, '0'));
+      if (fr) {
+        const im = mk(doc, 'img');
+        im.src = fr.src; im.alt = ''; im.width = 34; im.height = 34; im.decoding = 'async'; im.draggable = false;
+        no.append(im);
+      }
       no.setAttribute('aria-hidden', 'true');
       const x = mk(doc, 'span', 't-x');
       const t = mk(doc, 'span', 't-t', c.label);
       t.dataset.cl = '';
       x.append(t);
-      if (r.line) x.append(mk(doc, 'span', 't-d', r.line));
+      if (fr || r.line) {
+        const d = mk(doc, 'span', 't-d');
+        if (fr) d.append(mk(doc, 'span', 't-who', fr.nick));
+        if (r.line) d.append(doc.createTextNode(r.line));
+        x.append(d);
+      }
       btn.append(no, x, numText(doc, mk(doc, 'span', 't-meta'), r.meta), icon(doc, 'right', 'ic chev'));
     });
     if (!b) return null;
@@ -559,8 +571,11 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
   const onDown = e => { if (!menuEl.hidden && !menuEl.contains(e.target)) send({ act: 'key', key: 'esc' }); };
   const onInput = e => {
     const t = e.target;
+    // 한글을 조합하는 동안의 낱자(「ㅅ」, 「수원ㅅ」)는 보내지 않는다. 조합이 끝나면 compositionend가 그 값을 보낸다(1단계 화면 검수 F3)
+    if (e.isComposing) return;
     if (t?.dataset?.field && root.contains(t)) send({ act: 'field', key: t.dataset.field, value: String(t.value ?? '') });
   };
+  const onCompose = e => onInput({ target: e.target, isComposing: false });
   const rowOf = t => { const b = t?.closest?.('[data-c^="row:"]'); return b && root.contains(b) ? b : null; };
   const onContext = e => {
     const b = rowOf(e.target);
@@ -615,6 +630,7 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
   };
   root.addEventListener('click', onClick);
   root.addEventListener('input', onInput);
+  root.addEventListener('compositionend', onCompose);
   root.addEventListener('contextmenu', onContext);
   doc.addEventListener('keydown', onKey);
   doc.addEventListener('pointerdown', onDown, true);
@@ -636,6 +652,7 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     dispose() {
       root.removeEventListener('click', onClick);
       root.removeEventListener('input', onInput);
+      root.removeEventListener('compositionend', onCompose);
       root.removeEventListener('contextmenu', onContext);
       doc.removeEventListener('keydown', onKey);
       doc.removeEventListener('pointerdown', onDown, true);

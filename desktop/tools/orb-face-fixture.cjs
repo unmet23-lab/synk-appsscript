@@ -202,6 +202,8 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   ...(process.argv.includes('--orb-qa-bots') ? {solioBots:Object.freeze({
     snapshot:()=>ipcRenderer.invoke('orb-qa-bots','snapshot'),act:input=>ipcRenderer.invoke('orb-qa-bots','act',input),
     onChanged:fn=>{const tellBots=()=>fn({type:'changed'});ipcRenderer.on('orb-qa-bots-changed',tellBots);return ()=>ipcRenderer.removeListener('orb-qa-bots-changed',tellBots);},
+    // 개발판의 봇 기능 목록(preload.cjs solioBots.devCaps)은 --orb-qa-office-dev로 연 창에만 둔다. 출시판 창에는 이 다리가 없다(solio-office-browser-qa.cjs)
+    ...(process.argv.includes('--orb-qa-office-dev') ? {devCaps:()=>ipcRenderer.invoke('orb-qa-office-dev')} : {}),
   })} : {}),
   openEstimate:async()=>{calls.push('openEstimate');return {ok:true};},
   // SYNK Calm 창 다리(main.cjs openCalm)는 --orb-qa-calm으로 연 창에만 둔다. 커스텀 목록 「휴식」과 Ctrl+K가 이 다리를 부르는지 본다

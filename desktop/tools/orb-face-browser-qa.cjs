@@ -76,7 +76,7 @@ if(!process.versions.electron){
     const ONLY=String(process.env.ORB_QA_ONLY||'').split(',').map(s=>s.trim()).filter(Boolean);const only=id=>!ONLY.length||ONLY.includes(id);
     Menu.setApplicationMenu(null);
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
-    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false,starter=false,bots=false}={}){
+    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false,starter=false,bots=false,officeDev=false}={}){
       const ses=session.fromPartition(partition||('orb-qa-'+Date.now()+Math.random()));
       ses.setPermissionRequestHandler((_c,_p,cb)=>cb(false));ses.setPermissionCheckHandler(()=>false);
       if(!ses.__orbQa){ses.__orbQa=true;ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(details,cb)=>{blockedRequests.push(details.url);cb({cancel:true});});ses.protocol.handle('synk-desktop',createNativeContent({appRoot:root}));}
@@ -89,6 +89,7 @@ if(!process.versions.electron){
       if(revenue)args.push('--orb-qa-revenue');
       if(starter)args.push('--orb-qa-starter');
       if(bots)args.push('--orb-qa-bots');
+      if(officeDev)args.push('--orb-qa-office-dev');
       const win=new BrowserWindow({width,height,useContentSize:true,show:false,frame:false,backgroundColor:'#000000',webPreferences:{...preferences(path.join(__dirname,'orb-face-fixture.cjs')),session:ses,backgroundThrottling:false,additionalArguments:args}});
       // 화면 없는 Linux(ozone headless)의 숨은 창은 1×1로 시작한다. 만든 크기를 한 번 더 준다(Windows · macOS에서는 이미 그 크기라 바뀌는 것이 없다)
       if(win.getContentSize().join('x')!==width+'x'+height)win.setContentSize(width,height);
@@ -256,6 +257,10 @@ if(!process.versions.electron){
         // 내 가게 정보의 유료 판 거래 장부. 실제 정본과 입문 서비스를 임시 폴더에 세우고 회사 서버 견본(합성 결제)과 잇는다. ORB_QA_ONLY=deal로만 돈다
         if(ONLY.includes('deal')&&mode==='main'){
           await require('./solio-deal-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,pressReachable,poll,consoleErrors,blockedRequests,out,ACCOUNT,PLACE_TAB});
+        }
+        // 솔리오 「사무실」의 봇 여섯과 업무 강도(docs/SHIFT/솔리오_봇여섯_사무실_구현설계_20261217.md 7절). 개발판과 출시판을 둘 다 누른다
+        if(only('office')&&mode==='main'){
+          await require('./solio-office-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests,paletteRun});
         }
         // 1. 처음 켬(로그아웃)
         if(only('estimate')&&mode==='main'){
@@ -1431,7 +1436,7 @@ if(!process.versions.electron){
           const toToday=async()=>{await pressReachable(w,PLACE_TAB('oneclick'));return poll(look,v=>v.td&&v.prog==='oneclick');};
 
           // 1. 첫 화면: 다크(솔리오 순흑, 로비 덮개 없음) 위의 오늘. 머리에는 이름과 자리 탭 셋뿐이고, 옛 축 탭과 하위 탭 줄, 테마 단추는 없다
-          const TABS=on=>['oneclick:오늘','setup:내 가게','more:더 보기'].map(x=>x+':'+(x.startsWith(on+':')?'page':''));
+          const TABS=on=>['oneclick:오늘','more:사무실','setup:내 가게'].map(x=>x+':'+(x.startsWith(on+':')?'page':''));
           const l0=await poll(look,v=>v.td&&v.tabs.length===3);
           check('redesign the first screen is 오늘 on the pure black dark theme, with one yellow button and no old axis tabs or sub tab row',
             l0.html==='night'&&l0.theme==='dark'&&l0.lobby===null&&l0.bg==='rgb(0, 0, 0)'&&l0.td&&l0.prog==='oneclick'&&l0.yellow.length===1&&l0.cta.length>0&&l0.title.length>0&&l0.seg.length===0&&l0.sub.length===0&&!l0.card,l0);

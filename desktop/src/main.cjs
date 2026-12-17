@@ -2191,6 +2191,8 @@ function createWindow(){
     'synk:solio-export-open':()=>solioHostCall(solioExport,service=>service.openLastFolder()),
     'synk:solio-bots-snapshot':()=>solioHostCall(solioBots,service=>service.snapshot()),
     'synk:solio-bots-act':input=>solioHostCall(solioBots,service=>service.act(input)),
+    // 사무실의 봇 기능 목록(12-17): 개발판에서만 git이 올리지 않는 파일을 읽어 넘긴다. 설치판은 그 모듈을 불러오지도 않고 null을 준다
+    'synk:solio-bots-dev':()=>packaged?null:require('./solio-bots-dev.cjs').readDevCaps({packaged,root:path.join(app.getAppPath(),'..')}),
     'synk:solio-canon-snapshot':()=>solioHostCall(solioCanon,service=>service.snapshot()),
     'synk:solio-canon-act':(action,input)=>{const value=solioActInput(input);if(typeof action!=='string'||!SOLIO_CANON_ACTIONS.has(action)||!value)return {ok:false,code:'VALUE'};return solioHostCall(solioCanon,service=>{if(SOLIO_CANON_MUTATING.has(action)){const C=require('./solio-design-common.cjs');const cur=C.sessionStampOf(C.loginOf(accountStatus));if(!cur||value.sessionStamp!==cur)return {ok:false,code:'AUTH_CHANGED'};}return service[action](value);});},
     'synk:solio-design-snapshot':()=>solioHostCall(solioDesign,async service=>{const C=require('./solio-design-common.cjs');const before=C.loginOf(accountStatus);const res=await service.snapshot();if(res&&res.ok!==false){const after=C.loginOf(accountStatus);if(!before||!after||before.id!==after.id||before.generation!==after.generation)return {ok:false,code:'AUTH_CHANGED'};return {...res,sessionStamp:C.sessionStampOf(after)};}return res;}),

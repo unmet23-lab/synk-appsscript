@@ -309,7 +309,7 @@ test('내 가게(한 목록 설계 4-2절 판 2): the head tab, the fan and the 
   const h = await enter(t);
   let r = h.room();
   assert.deepEqual([r.seg, r.prog, r.place, r.subnav, r.shop], [null, 'oneclick', { place: 'oneclick', room: null }, null, null], '오늘에는 머리 아래 줄도 내 가게 판도 없다');
-  assert.deepEqual(r.places.map(p => [p.key, p.label, p.current]), [['oneclick', '오늘', true], ['setup', '내 가게', false], ['more', '더 보기', false]], '머리의 탭은 셋이다');
+  assert.deepEqual(r.places.map(p => [p.key, p.label, p.current]), [['oneclick', '오늘', true], ['more', '사무실', false], ['setup', '내 가게', false]], '머리의 탭은 셋이다');
   assert.deepEqual(r.design, { open: false, room: 'design-canon', account: ACCOUNT }, '내 가게 방의 장면은 늘 있고 닫혀 있다');
   // 옛 머리 탭(seg design)으로 와도 내 가게의 첫 화면(요약 한 장)이다
   assert.equal(h.face.handle('seg', 'design'), true);
@@ -347,7 +347,7 @@ test('내 가게(한 목록 설계 4-2절 판 2): the head tab, the fan and the 
   // 펼침에도 같은 세 자리가 서고 지금 자리를 표시한다
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.map(x => [x.key, x.go, x.label, x.current]), [['oneclick', 'oneclick', '오늘', false], ['setup', 'setup', '내 가게', true], ['more', 'more', '더 보기', false]]);
+  assert.deepEqual(h.view.last().fan.rooms.map(x => [x.key, x.go, x.label, x.current]), [['oneclick', 'oneclick', '오늘', false], ['more', 'more', '사무실', false], ['setup', 'setup', '내 가게', true]]);
   h.face.handle('close-switch');
   await settle();
   // 머리의 「오늘」은 오늘로 돌아간다

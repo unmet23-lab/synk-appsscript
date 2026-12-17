@@ -309,7 +309,7 @@ test('오늘에서 연 방의 돌아가기는 앞서 더 보기에서 연 자리
   await settle();
   assert.equal(h.face.handle('more', 'office'), true);
   await settle();
-  assert.deepEqual([h.room().prog, h.room().subnav.back], ['office', { key: 'more', label: '더 보기' }]);
+  assert.deepEqual([h.room().prog, h.room().subnav.back], ['office', { key: 'more', label: '사무실' }]);
   h.face.handle('place', 'oneclick');
   await settle();
   assert.equal(h.face.handle('prog', 'backup'), true);
@@ -325,7 +325,7 @@ test('더 보기: 줄은 다리가 있을 때만 서고, 새 알림 수는 알�
     solioBooks: { snapshot: async () => ({ ok: true }) }, solioCommunity: { readFeed: async () => ({ ok: true, posts: [] }) }, onOpenCalm: async () => ({ ok: true }), solioShortform: { snapshot: async () => ({ ok: true }) },
     rooms: { account: { request: async () => ({ ok: false }), identity: async () => ({ ok: false }) } },
   });
-  assert.deepEqual(rich.room().more.items.map(i => [i.key, i.label]), [['shortform', '가게 숏폼'], ['inbox', '알림'], ['books', 'SYNK 서재'], ['community', '커뮤니티'], ['calm', 'SYNK Calm'], ['settings', '설정'], ['account', '내 계정']]);
+  assert.deepEqual(rich.room().more.items.map(i => [i.key, i.label]), [['shortform', '가게 숏폼'], ['inbox', '알림 모두 보기'], ['books', 'SYNK 서재'], ['community', '커뮤니티'], ['calm', 'SYNK Calm'], ['settings', '설정'], ['account', '내 계정']]);
   rich.face.dispose();
   // 새 알림: 끝난 사업계획서 심사 하나(solio-inbox.test.mjs와 같은 판)
   const t0 = Date.now();
@@ -441,7 +441,7 @@ test('펼침: 오늘, 내 가게, 더 보기 셋을 세우고 지금 자리를 �
   const h = await enter(t, { solioShortform: { snapshot: async () => ({ ok: true }) } });
   const fan = async () => { h.face.handle('open-switch'); await settle(); const rooms = h.view.last().fan.rooms; h.face.handle('close-switch'); await settle(); return rooms; };
   let rooms = await fan();
-  assert.deepEqual(rooms.map(x => [x.key, x.go, x.label, x.current]), [['oneclick', 'oneclick', '오늘', true], ['setup', 'setup', '내 가게', false], ['more', 'more', '더 보기', false]]);
+  assert.deepEqual(rooms.map(x => [x.key, x.go, x.label, x.current]), [['oneclick', 'oneclick', '오늘', true], ['more', 'more', '사무실', false], ['setup', 'setup', '내 가게', false]]);
   for (const [go, here] of [['design', 'setup'], ['bizplan', 'setup'], ['todo', 'oneclick'], ['subs', 'oneclick'], ['more', 'more']]) {
     assert.equal(h.face.handle('room-go', go), true, go);
     await settle();

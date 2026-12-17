@@ -284,7 +284,7 @@ async function enter(t, { storage = store(), subsSnap = null, officeSnap = null,
     solioBizplan: { snapshot: async () => live.plan, act: async () => ({ ok: true }), dropFiles: async () => ({ ok: true }), onChanged: fn => { listeners.add(fn); return () => listeners.delete(fn); } },
     office: live.office ? { snapshot: async () => live.office, watch: async () => ({ ok: true }), seen: async () => ({ ok: true }), ...(live.collect ? { collectSnapshot: async () => live.collect } : {}), onChanged: () => () => {} } : undefined,
     solioBackup: backup ? { snapshot: async () => backup, start: async () => ({ ok: true }), open: async () => ({ ok: true }), place: async p => { places.push(p); return { ok: true }; }, onChanged: () => () => {} } : undefined,
-    rooms: { environment: () => ({ version }), notices: { get: () => ({ banners: true, schedule: false, mutedUntil: 0, start: '22:00', end: '08:00', weekdays: false }), set: p => p }, updates: null },
+    rooms: { environment: () => ({ version: typeof version === 'function' ? version() : version }), notices: { get: () => ({ banners: true, schedule: false, mutedUntil: 0, start: '22:00', end: '08:00', weekdays: false }), set: p => p }, updates: null },
   };
   const face = createOrbFaceController({ view, options: opts, env: { storage, setTimeout: fn => setTimeout(fn, 0), clearTimeout: id => clearTimeout(id), setInterval: () => 0, clearInterval: () => {} } });
   t.after(() => face.dispose());
@@ -489,4 +489,41 @@ test('the first start writes when it began, so what happens while the app is clo
   assert.deepEqual([k.inbox().count, k.memo().ver], [1, '0.5.23']);
   assert.equal(k.storage.getItem(INBOX_KEY + OTHER), null, '다른 계정의 기록은 건드리지 않는다');
   assert.ok(k.storage.getItem(SOLIO_TODO_KEY + ACCOUNT) === null || typeof k.storage.getItem(SOLIO_TODO_KEY + ACCOUNT) === 'string');
+});
+
+/* 사무실(2026-12-17 사무실 설계 4-4): 자세히에 서 있는 봇의 새 알림만 읽은 것이다. 새 판 알림은 점검 봇의 것이다(카본 검수 C1) */
+test('the office reads only what the bot in its detail shows: a bot opened from elsewhere counts at once, the bot seen before does not, and a closed sheet on a narrow window reads nothing', async t => {
+  const live = { version: '0.5.22' };
+  const h = await enter(t, { storage: store({ [INBOX_KEY + ACCOUNT]: oldMemo() }), version: () => live.version });
+  const sel = () => h.view.last().room?.more?.office?.sel;
+  // 읽은 기록은 줄의 이름(열쇠@때)으로 적힌다
+  const readOf = key => Object.entries(h.memo().read || {}).find(([id]) => id.startsWith(key + '@'))?.[1];
+  // 사무실에서 점검 봇을 보고 내 가게로 간다
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  assert.equal(h.face.handle('office', { act: 'c', id: 'bot:guard' }), true); await settle();
+  assert.equal(sel(), 'guard');
+  assert.equal(h.face.handle('place', 'setup'), true); await settle();
+  // 그사이 새 판이 와서 점검 봇의 새 알림이 선다
+  live.version = '0.5.23';
+  h.changed(); await settle(30);
+  assert.deepEqual([h.inbox().count, readOf('ver:0.5.23')], [1, undefined]);
+  // 내 가게에서 기획 봇을 바로 연다. 앞서 본 점검 봇의 알림은 읽은 것이 아니다
+  assert.equal(h.face.handle('shop', 'office:grant'), true); await settle();
+  assert.equal(sel(), 'grant');
+  assert.deepEqual([h.inbox().count, readOf('ver:0.5.23')], [1, undefined], '보지 않은 봇의 알림을 읽은 것으로 적지 않는다');
+  // 점검 봇을 고르면 그 자리에서 읽은 것이다
+  assert.equal(h.face.handle('office', { act: 'c', id: 'bot:guard' }), true); await settle();
+  assert.equal(sel(), 'guard');
+  assert.ok(readOf('ver:0.5.23') > 0);
+  assert.equal(h.inbox().count, 0);
+  // 좁은 판에서 덮개를 닫고 목록만 보는 동안 온 알림은 읽지 않는다. 덮개를 열면 읽는다
+  assert.equal(h.face.handle('office', { act: 'size', narrow: true }), true); await settle();
+  if (h.view.last().room.more.office.open) { h.face.handle('office', { act: 'key', key: 'esc' }); await settle(); }
+  assert.equal(h.view.last().room.more.office.open, false);
+  live.version = '0.5.24';
+  h.changed(); await settle(30);
+  assert.deepEqual([h.inbox().count, readOf('ver:0.5.24')], [1, undefined], '덮개가 닫힌 목록에서는 일지를 보지 않았다');
+  assert.equal(h.face.handle('office', { act: 'c', id: 'bot:guard' }), true); await settle();
+  assert.equal(h.view.last().room.more.office.open, true);
+  assert.ok(readOf('ver:0.5.24') > 0);
 });

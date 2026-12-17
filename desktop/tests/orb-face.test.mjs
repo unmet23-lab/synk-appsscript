@@ -3119,7 +3119,7 @@ test('첫 화면: 펼침은 오늘, 내 가게, 더 보기 셋이고, 회원은 
   plain.face.handle('open-switch');
   await settle();
   let s = plain.view.last();
-  const PLACES = [['oneclick', '오늘', true], ['setup', '내 가게', false], ['more', '더 보기', false]];
+  const PLACES = [['oneclick', '오늘', true], ['more', '사무실', false], ['setup', '내 가게', false]];
   assert.deepEqual(s.fan.rooms.map(r => [r.key, r.label, r.current]), PLACES);
   assert.deepEqual(s.room.places.map(p => [p.key, p.label, p.current]), PLACES, '머리 탭도 같은 셋이다');
   assert.deepEqual([s.room.seg, s.room.prog, s.room.todo.open, s.room.subnav], [null, 'oneclick', false, null], '들어오면 오늘이 첫 화면이고, 머리 탭 아래 줄이 없다');
@@ -3167,7 +3167,7 @@ test('첫 화면: 펼침은 오늘, 내 가게, 더 보기 셋이고, 회원은 
   assert.deepEqual(s.room.officeSubnav.items.map(i => i.key), ['office-oneclick', 'todo', 'office', 'bizplan'], '찾기가 쓰는 안쪽 방 판은 그대로 짓는다');
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.map(r => r.key), ['oneclick', 'setup', 'more'], '방이 늘어도 펼침은 셋 그대로다');
+  assert.deepEqual(h.view.last().fan.rooms.map(r => r.key), ['oneclick', 'more', 'setup'], '방이 늘어도 펼침은 셋 그대로다');
   h.face.handle('close-switch');
   await settle();
   assert.equal(h.face.handle('room-go', 'office'), true);

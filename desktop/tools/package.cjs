@@ -118,7 +118,7 @@ function previewEntry(id,options={}){
   return DEV_URLS[id];
 }
 // desktopRoot · verifyRenderer · motifNodePins · renderBundle은 임시 폴더로 포장 준비를 시험하기 위한 주입점이다(명령줄 main은 쓰지 않는다)
-function prepare(id,options,{freshStage,desktopRoot=DESKTOP_ROOT,verifyRenderer=verifyMemberActivity,motifNodePins,renderBundle=options=>require('./build-renderer-bundle.cjs').buildRendererBundle(options),shortformSignedPins=null,verifyMacReleaseSignature=defaultVerifyMacReleaseSignature,verifyMaclockBinary=null,verifyMacReleaseBinary=null}={}){
+function prepare(id,options,{freshStage,desktopRoot=DESKTOP_ROOT,verifyRenderer=verifyMemberActivity,motifNodePins,renderBundle=options=>require('./build-renderer-bundle.cjs').buildRendererBundle(options),shortformSignedPins=null,verifyMacReleaseSignature=defaultVerifyMacReleaseSignature,verifyMaclockBinary=null,verifyMacReleaseBinary=null,officeLeak=(stage,root)=>require('./solio-office-leak.cjs').guardStage(stage,{root:path.resolve(root,'..')})}={}){
   const root=path.resolve(desktopRoot);
   const {platform,arch}=sfTarget(options);
   const config=configFor(id,{...options,platform,arch,desktopRoot:root}),c=identity(id,options.mode);let entry=previewEntry(id,options),releases=[],auth=null;
@@ -190,6 +190,8 @@ function prepare(id,options,{freshStage,desktopRoot=DESKTOP_ROOT,verifyRenderer=
     const bundle=renderBundle({rendererDir:stagedRenderer});
     if(!bundle.ok)process.stderr.write('Renderer bundle skipped ('+bundle.reason+(bundle.message?': '+bundle.message:'')+'); the package serves the individual renderer files.\n');
   }
+  // 사무실의 봇 기능 목록(개발 PC의 git 무시 파일)이 실을 폴더(묶은 번들 포함)에 새지 않았는지 대조한다. 사무실을 싣는 판인데 목록이 없으면 멈춘다(사무실 설계 7절)
+  if(id==='platform')officeLeak(stage,root);
   if(id==='platform'&&options.mode==='development')for(const release of releases){if(!release.installer)continue;const child=identity(release.id,'development'),output=configFor(release.id,{...options,desktopRoot:root}).directories.output;
     const installer=path.join(output,child.productName+'-'+release.version+'-'+(options.platform==='win32'?'win':'mac')+'-'+options.arch+(options.platform==='win32'?'.exe':'.dmg'));
     config.extraResources.push({from:installer,to:'clients/'+release.installer.relativePath});

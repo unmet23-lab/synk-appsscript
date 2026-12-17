@@ -1,4 +1,4 @@
-// 솔리오의 자리 셋(renderer/solio-places.mjs): 머리의 탭, 옛 열쇠와 옛 축이 가는 곳, 머리 아래 한 줄, 더 보기의 줄, 펼침.
+// 솔리오의 자리 셋(renderer/solio-places.mjs): 머리의 탭, 옛 열쇠와 옛 축이 가는 곳, 머리 아래 한 줄, 사무실 발치의 줄, 펼침.
 // docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 4절. 자료는 모두 합성이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,12 +10,13 @@ import {
 
 const BANNED = /[·—]|Claude Code/;
 // 옛 이름은 어느 자리 글에도 남지 않는다(4-2절)
-const OLD = /내 AI 세팅|정본|점검실|사무실|디자인실|일감 확인/;
+const OLD = /내 AI 세팅|정본|점검실|디자인실|일감 확인/;
 const strings = v => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(strings) : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : []);
 
 test('자리는 셋이고 이름과 차례가 정해져 있다(Ctrl 1, 2, 3)', () => {
-  assert.deepEqual(PLACES.map(p => [p.key, p.label]), [['oneclick', '오늘'], ['setup', '내 가게'], ['more', '더 보기']]);
-  assert.deepEqual(PLACE_LABEL, { oneclick: '오늘', setup: '내 가게', more: '더 보기' });
+  // 12-17 사무실 설계 3-1: 오늘, 사무실, 내 가게. 사무실은 옛 더 보기 자리라 열쇠가 more다
+  assert.deepEqual(PLACES.map(p => [p.key, p.label]), [['oneclick', '오늘'], ['more', '사무실'], ['setup', '내 가게']]);
+  assert.deepEqual(PLACE_LABEL, { oneclick: '오늘', more: '사무실', setup: '내 가게' });
   assert.deepEqual(SETUP_ROOMS.map(k => SETUP_LABEL[k]), ['내 가게 정보', '브랜드 키트', 'AI 심사', '참고 디자인', '외부 도구 연결']);
   assert.deepEqual(SETUP_WINDOWS.map(k => SETUP_LABEL[k]), ['내 모티프', '설정 내보내기']);
   assert.equal(SETUP_FIRST, 'design-canon');
@@ -59,9 +60,9 @@ test('지금 자리: 안쪽 방은 연 곳의 안이고, 위에 뜨는 것(설�
 
 test('머리의 탭 셋: 지금 자리 하나만 고른 표시이고, 남은 할 일 수는 오늘이 아닌 곳에서만 오늘 탭에 선다', () => {
   assert.deepEqual(placeTabs({ place: 'oneclick', count: 3 }).map(p => [p.key, p.current, p.count, p.name]),
-    [['oneclick', true, 0, '오늘'], ['setup', false, 0, '내 가게'], ['more', false, 0, '더 보기']]);
+    [['oneclick', true, 0, '오늘'], ['more', false, 0, '사무실'], ['setup', false, 0, '내 가게']]);
   assert.deepEqual(placeTabs({ place: 'setup', count: 3 }).map(p => [p.key, p.current, p.count, p.name]),
-    [['oneclick', false, 3, '오늘, 할 일 3건'], ['setup', true, 0, '내 가게'], ['more', false, 0, '더 보기']]);
+    [['oneclick', false, 3, '오늘, 할 일 3건'], ['more', false, 0, '사무실'], ['setup', true, 0, '내 가게']]);
   for (const count of [0, -1, 1.5, NaN, null, '3']) assert.equal(placeTabs({ place: 'more', count })[0].count, 0, String(count));
 });
 
@@ -71,11 +72,11 @@ test('머리 아래 한 줄: 자리의 첫 화면에는 없고, 방과 그 위�
   assert.deepEqual(placeBar({ place: 'setup', room: 'design-refs' }), { back: { key: 'setup', label: '내 가게' }, here: '참고 디자인' });
   assert.deepEqual(placeBar({ place: 'setup', room: 'bizplan' }), { back: { key: 'setup', label: '내 가게' }, here: 'AI 심사' });
   assert.deepEqual(placeBar({ place: 'oneclick', room: 'todo' }), { back: { key: 'oneclick', label: '오늘' }, here: '처음 안내' });
-  assert.deepEqual(placeBar({ place: 'more', room: 'office' }), { back: { key: 'more', label: '더 보기' }, here: 'AI 직원' });
+  assert.deepEqual(placeBar({ place: 'more', room: 'office' }), { back: { key: 'more', label: '사무실' }, here: 'AI 직원' });
   assert.equal(placeBar({ place: 'oneclick', room: 'visits' }).here, '방문자와 사이트');
   // 위에 뜨는 것은 닫아서(over) 돌아가고, 밑의 것이 있으면 그 이름을 말한다
-  assert.deepEqual(placeBar({ place: 'more', room: 'settings' }), { back: { key: 'over', label: '더 보기' }, here: '설정' });
-  assert.deepEqual(placeBar({ place: 'more', room: 'account' }), { back: { key: 'over', label: '더 보기' }, here: '내 계정' });
+  assert.deepEqual(placeBar({ place: 'more', room: 'settings' }), { back: { key: 'over', label: '사무실' }, here: '설정' });
+  assert.deepEqual(placeBar({ place: 'more', room: 'account' }), { back: { key: 'over', label: '사무실' }, here: '내 계정' });
   assert.deepEqual(placeBar({ place: 'oneclick', room: 'manage' }), { back: { key: 'over', label: '오늘' }, here: '연결한 계정' });
   assert.deepEqual(placeBar({ place: 'oneclick', room: 'pc', under: 'settings' }), { back: { key: 'over', label: '설정' }, here: '내 PC 진단' });
   assert.deepEqual(placeBar({ place: 'setup', room: 'settings', under: 'design-brand' }), { back: { key: 'over', label: '브랜드 키트' }, here: '설정' });
@@ -86,10 +87,10 @@ test('머리 아래 한 줄: 자리의 첫 화면에는 없고, 방과 그 위�
   for (const s of strings(ROOM_LABEL)) { assert.doesNotMatch(s, BANNED, s); assert.doesNotMatch(s, OLD, s); }
 });
 
-test('더 보기의 줄: 열 수 있는 것만 정한 차례로 서고, 알림은 새 알림 수를 말한다. 사업 점검은 내 가게의 일하는 순서로 옮겼다(4-2절 판 2)', () => {
+test('사무실 발치의 줄(옛 더 보기의 줄): 열 수 있는 것만 정한 차례로 서고, 알림 모두 보기는 새 알림 수를 말한다. 사업 점검은 내 가게의 일하는 순서로 옮겼다(4-2절 판 2)', () => {
   assert.deepEqual(moreItems().map(i => i.key), ['inbox', 'settings']);
   const all = moreItems({ shortform: true, ops: true, office: true, books: true, community: true, calm: true, account: true, inboxCount: 2 });
-  assert.deepEqual(all.map(i => [i.key, i.label]), [['shortform', '가게 숏폼'], ['office', 'AI 직원'], ['inbox', '알림'], ['books', 'SYNK 서재'], ['community', '커뮤니티'],
+  assert.deepEqual(all.map(i => [i.key, i.label]), [['shortform', '가게 숏폼'], ['office', 'AI 직원'], ['inbox', '알림 모두 보기'], ['books', 'SYNK 서재'], ['community', '커뮤니티'],
     ['calm', 'SYNK Calm'], ['settings', '설정'], ['account', '내 계정']]);
   assert.deepEqual([all[2].line, all[2].count, moreItems({ inboxCount: 0 })[0].line], ['새 알림 2건', 2, '지난 7일 동안 일어난 일']);
   assert.ok(all.every(i => i.line && i.line.length <= 24), '줄마다 한 줄 설명이 있다');
@@ -98,11 +99,11 @@ test('더 보기의 줄: 열 수 있는 것만 정한 차례로 서고, 알림�
 
 test('「SOLIO」 펼침의 자리는 머리의 탭과 같은 셋이고, 아무 계정에나 맞는 말로 적는다', () => {
   assert.deepEqual(fanPlaces({ place: 'oneclick', warns: 2 }).map(f => [f.key, f.go, f.label, f.desc, f.current]), [
-    ['oneclick', 'oneclick', '오늘', '할 일 2건', true], ['setup', 'setup', '내 가게', '가게 정보와 AI 심사', false], ['more', 'more', '더 보기', '알림과 설정, 그 밖의 기능', false]]);
+    ['oneclick', 'oneclick', '오늘', '할 일 2건', true], ['more', 'more', '사무실', '봇 여섯이 한 일', false], ['setup', 'setup', '내 가게', '가게 정보와 AI 심사', false]]);
   assert.equal(fanPlaces({ place: 'setup' })[0].desc, '점검과 오늘 할 일');
-  assert.deepEqual(fanPlaces({ place: 'setup' }).map(f => f.current), [false, true, false]);
+  assert.deepEqual(fanPlaces({ place: 'setup' }).map(f => f.current), [false, false, true]);
   // 계정마다 없을 수 있는 기능(가게 숏폼, 서재)은 설명에 적지 않는다. 찾기가 없는 기능을 찾게 된다
-  assert.doesNotMatch(fanPlaces()[2].desc, /숏폼|서재|직원/);
+  assert.doesNotMatch(fanPlaces()[1].desc, /숏폼|서재|직원/);
   for (const s of strings([fanPlaces(), DETAIL_LABEL, SETUP_LABEL, PLACES])) { assert.doesNotMatch(s, BANNED, s); assert.doesNotMatch(s, OLD, s); }
 });
 

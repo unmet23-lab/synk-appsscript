@@ -273,7 +273,7 @@ test('solioBots crosses only its fixed acts with the page key, each rebuilt with
   const {exposed, calls, listeners} = load();
   const {solioBots} = exposed[0][1];
   assert.ok(Object.isFrozen(solioBots));
-  assert.deepEqual(Object.keys(solioBots), ['snapshot', 'act', 'onChanged']);
+  assert.deepEqual(Object.keys(solioBots), ['snapshot', 'act', 'devCaps', 'onChanged']);
   // 부를 때마다 건너간 IPC를 모두 센다. 받은 부탁은 정확히 한 번, 거절한 부탁은 한 번도 건너가지 않는다
   const crossed = async run => { const from = calls.length; const out = await run(); return {out: plain(out), went: calls.slice(from).map(plain)}; };
   const once = async (run, expected, label = '') => assert.deepEqual((await crossed(run)).went, [expected], label);
@@ -281,6 +281,8 @@ test('solioBots crosses only its fixed acts with the page key, each rebuilt with
   const key = '7c0e2b9a-5f1d-4e3a-9b8c-2d4f6a1e3c5b';
 
   await once(() => solioBots.snapshot('x'), ['synk:solio-bots-snapshot']);
+  // 개발판의 봇 기능 목록은 받은 값을 넘기지 않고 제 길 하나로만 묻는다
+  await once(() => solioBots.devCaps({path: '../x'}), ['synk:solio-bots-dev']);
   const on = {type: 'on', ...place, consent: 1, key, url: 'https://example.com/'};
   await once(() => solioBots.act(on), [act, {type: 'on', ...place, consent: 1, key}]);
   assert.notEqual(calls.at(-1)[1], on, 'a new object crosses');

@@ -18,8 +18,8 @@ const quote = (id, who, draft = `안녕하세요, ${who}님`) => ({ key: 'quote:
 const work = (key, say, kind = 'do') => ({ key, since: NOW - 36e5, say, then: '이 자리에서 끝낼 수 있습니다.', done: '그 일을 마쳤습니다.', acts: [{ id: 'run', label: '다시 시작', kind, run: { task: { id: key, kind: 'resume' } } }, { id: 'done', label: '확인했어요', kind: 'mark' }] });
 
 /* 본체 흉내: 원천 자료와 일감 기록(done)을 쥐고, render가 불릴 때마다 장면을 다시 짓는다 */
-function rig({ cards = [], opsCards = null, canon = null, setup = {}, store = memStore(), run = {}, states = {}, sched = null, check = null, collect = null } = {}) {
-  const h = { now: NOW, account: 'a1', renders: 0, timers: new Map(), seq: 0, store, done: {}, cards, opsCards, canon, setup, states, sched, check, collect, calls: [], finished: 0, scene: null };
+function rig({ cards = [], opsCards = null, canon = null, setup = {}, store = memStore(), run = {}, states = {}, sched = null, check = null, collect = null, bots = null } = {}) {
+  const h = { now: NOW, account: 'a1', renders: 0, timers: new Map(), seq: 0, store, done: {}, cards, opsCards, canon, setup, states, sched, check, collect, bots, calls: [], finished: 0, scene: null };
   const log = (name, fn) => (...a) => { h.calls.push([name, ...a.filter(x => typeof x !== 'function')]); return fn?.(...a); };
   h.ctl = createTodayListCtl({
     now: () => h.now, store,
@@ -30,13 +30,14 @@ function rig({ cards = [], opsCards = null, canon = null, setup = {}, store = me
     run: {
       queue: log('queue', run.queue), queueDone: log('queueDone', (key, on) => { if (on) h.done[key] = h.now; else delete h.done[key]; return { saved: run.doneSaved !== false }; }),
       fix: log('fix', run.fix || (() => true)), open: log('open', run.open || (() => true)), ops: log('ops', run.ops), canonSave: log('canonSave', run.canonSave), collect: log('collect', run.collect),
-      finished: () => { h.finished += 1; }, firstrun: log('firstrun', () => true), sweep: log('sweep', () => true), reread: log('reread', () => true), time: log('time', () => true), ask: log('ask', run.ask || (() => ({ ok: true }))),
+      bot: log('bot', run.bot), finished: () => { h.finished += 1; }, firstrun: log('firstrun', () => true), sweep: log('sweep', () => true), reread: log('reread', () => true), time: log('time', () => true), ask: log('ask', run.ask || (() => ({ ok: true }))),
     },
   });
   h.draw = () => {
     const q = solioQueue(h.cards, h.now, { done: doneForQueue(h.done, h.ctl.ledgerFor(h.account), h.cards) });
     h.scene = h.ctl.scene({ check: h.check, queue: { ...q, state: h.states.queue || 'ready' }, ops: h.opsCards ? { data: { cards: h.opsCards }, state: h.states.ops || 'ready' } : { state: h.states.ops || 'none' },
-      setup: { ...h.setup, canon: h.canon, state: h.states.setup || 'ready' }, sched: h.sched, now: h.now, ...(h.collect ? { collect: { snap: h.collect, state: 'ready' } } : {}) });
+      setup: { ...h.setup, canon: h.canon, state: h.states.setup || 'ready' }, sched: h.sched, now: h.now, ...(h.collect ? { collect: { snap: h.collect, state: 'ready' } } : {}),
+      ...(h.bots ? { bots: { snap: typeof h.bots === 'function' ? h.bots() : h.bots } } : {}) });
     return h.scene;
   };
   h.c = id => h.ctl.handle({ act: 'c', id });
@@ -498,6 +499,30 @@ test('공고 줄의 원문 열기는 번호 둘을 처리기에 넘기고, 줄�
   const none = rig({ collect: snap });
   none.c('week'); none.c('row:' + row); none.c('act:' + row + ':source'); await tick(); await tick();
   assert.deepEqual([none.rows().includes(row), none.scene.detail.note, none.scene.detail.fail], [true, LIST_TEXT.cant, true]);
+});
+
+test('넘긴 공고를 되돌리면 본체가 판에 다시 넣을 때까지 다른 줄을 붙잡지 않고, 돌아오면 그 공고를 고른다(1단계 화면 검수 F1)', async () => {
+  const day = n => new Date(NOW + n * 864e5 + 9 * 3600e3).toISOString().slice(0, 10);
+  const notice = (no, title, d) => ({ no, title, agency: '창업진흥원', deadline: day(d) });
+  const box = { rows: [notice('PBLN_1', '첫 공고', 2), notice('PBLN_2', '둘째 공고', 3), notice('PBLN_3', '셋째 공고', 4)] };
+  // 본체처럼 넘기면 판에서 빼고 다시 읽는다. 되돌림은 본체 답이 늦어 그동안 판에 없다
+  const h = rig({ bots: () => ({ ok: true, on: true, open: true, ready: true, rows: box.rows }), run: { bot: p => { if (p.type === 'skip') box.rows = box.rows.filter(r => r.no !== p.no); return { ok: true }; } } });
+  const row = no => 'collect:bot-' + no;
+  h.c('week');
+  h.c('row:' + row('PBLN_2'));
+  assert.equal(h.scene.sel, row('PBLN_2'));
+  h.c('act:' + row('PBLN_2') + ':skip'); await tick(); h.draw();
+  assert.deepEqual([h.rows().includes(row('PBLN_2')), h.calls.filter(c => c[0] === 'bot').map(c => c[1].type)], [false, ['skip']]);
+  assert.equal(h.c('undo'), true); await tick(); h.draw(); h.draw();
+  assert.deepEqual([h.rows().includes(row('PBLN_2')), h.calls.filter(c => c[0] === 'bot').map(c => c[1].type)], [false, ['skip', 'unskip']], '본체가 다시 넣기 전에는 줄이 없다');
+  box.rows = [...box.rows, notice('PBLN_2', '둘째 공고', 3)]; h.draw();
+  assert.equal(h.scene.sel, row('PBLN_2'), '돌아온 공고를 고른다');
+  // 기다리는 동안 사람이 다른 줄을 고르면 그 줄을 지킨다
+  h.c('act:' + row('PBLN_2') + ':skip'); await tick(); h.draw();
+  h.c('undo'); await tick(); h.draw();
+  h.c('row:' + row('PBLN_3'));
+  box.rows = [...box.rows, notice('PBLN_2', '둘째 공고', 3)]; h.draw();
+  assert.equal(h.scene.sel, row('PBLN_3'));
 });
 
 test('답이 next를 주면 그 줄의 노란색이 그 단추로 옮겨 가고, 끝내면 지운다', async () => {

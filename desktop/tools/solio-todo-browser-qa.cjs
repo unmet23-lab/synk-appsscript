@@ -129,7 +129,7 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
     let b = await bizSee(x => x.open && x.on?.inView);
     s = await look(w);
     check('todo 9 AI 심사에서 보기 opens AI 심사 on that line, lit and in view, under 「‹ 내 가게 | AI 심사」',
-      p9 && b.open && b.kind === 'result' && b.on?.say === '사업계획서의 「성장 전략」 항목이 빈약합니다.' && b.on.inView && !b.back && b.heading === 'AI 심사' && b.rooms.join('|') === 'solio-bizplan' && s.places[1] === 'setup*' && s.subnav?.back === '내 가게' && s.subnav.here === 'AI 심사' && b.box.t >= b.head.b - 1, { b, subnav: s.subnav, places: s.places });
+      p9 && b.open && b.kind === 'result' && b.on?.say === '사업계획서의 「성장 전략」 항목이 빈약합니다.' && b.on.inView && !b.back && b.heading === 'AI 심사' && b.rooms.join('|') === 'solio-bizplan' && s.places[2] === 'setup*' && s.subnav?.back === '내 가게' && s.subnav.here === 'AI 심사' && b.box.t >= b.head.b - 1, { b, subnav: s.subnav, places: s.places });
     await capture(w, 'bizplan-from-row-1440');
     await sizeTo(390, 844);
     // 창을 줄이면 그 줄이 방 아래로 밀린다. 사람이 내리듯 그 줄이 보이게 내린 뒤 찍는다

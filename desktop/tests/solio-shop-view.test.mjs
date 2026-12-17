@@ -257,3 +257,21 @@ test('일하는 순서 줄은 업무 종류가 길어도 이름 칸이 남고, �
   assert.ok(narrow.includes('#portal-entry .sh-sec[data-sec="order"] .sh-dl dd{text-align:left}'));
   assert.ok(css.includes('#portal-entry .sh-h small{margin-left:6px;'), '빈칸이 더해진 만큼 여백을 줄여 제목과 시각 사이가 전과 같다');
 });
+
+test('지원사업 찾기 구역의 줄 끝 단추: 찾는 때는 사무실 기획 봇으로, 켜 둔 채 가게 정보가 비면 적는 칸으로 가고, 바꾸기 단추도 함께 선다(사무실 설계 6-2절, 1단계 화면 검수 F4)', () => {
+  const { host, sent, view } = mount();
+  const BOT = { ok: true, open: true, on: true, ready: true, consent: 1, place: { sido: '경기', sigungu: '수원시' }, level: 1, rows: [], lastAt: '' };
+  const scene = snap => buildShop({ canon: FILLED, bots: { snap }, now: NOW, can: { motif: true }, ops: { state: 'ready', data: { source: '', recipes: [] } }, bizplan: { ok: true } });
+  const botsSec = () => [...host.querySelectorAll('[data-sec]')].find(x => x.dataset.sec === 'bots');
+  view.render(scene(BOT));
+  let links = [...botsSec().querySelectorAll('.sh-lnk')];
+  assert.deepEqual(links.map(b => [b.dataset.sh, b.textContent, b.getAttribute('aria-label')]), [['office:grant', '사무실에서 바꾸기', '찾는 때를 사무실에서 바꾸기']]);
+  links[0].click();
+  assert.equal(sent.at(-1), 'office:grant');
+  view.render(scene({ ...BOT, ready: false }));
+  links = [...botsSec().querySelectorAll('.sh-lnk')];
+  assert.deepEqual(links.map(b => [b.dataset.sh, b.textContent]), [['field:identity.oneLiner', '적기']]);
+  assert.equal(botsSec().querySelector('.sh-act').dataset.sh, 'bot:open', '끄려면 바꾸기 칸을 연다');
+  links[0].click();
+  assert.equal(sent.at(-1), 'field:identity.oneLiner');
+});

@@ -44,6 +44,7 @@ import { createTodayListView } from './solio-today-list-view.mjs';
 import { createCustomMenuView } from './solio-custom-menu-view.mjs';
 import { mountSolioDesign } from './solio-design-view.mjs';
 import { createShopView } from './solio-shop-view.mjs';
+import { createOfficeView } from './solio-office-view.mjs';
 import { DESIGN_AXIS_PROGS } from './solio-oneclick-hub.mjs';
 
 /* window로 보낸 합성 이벤트처럼 Node가 아닌 대상은 contains에 넘기지 않는다(Electron 화면 검수) */
@@ -322,7 +323,7 @@ function markup() {
     <section class="room room-custom" data-room="solio-custom" aria-label="커스텀 목록" hidden></section>
     <section class="room room-design" data-room="solio-design" aria-label="내 가게" hidden></section>
     <section class="room room-shop" data-room="solio-shop" aria-labelledby="orb-shop-h" hidden></section>
-    <section class="room room-more" data-room="solio-more" aria-labelledby="orb-more-h" hidden><h1 class="sr" id="orb-more-h" tabindex="-1">더 보기</h1><ul class="mo-list" data-more-list></ul></section>
+    <section class="room room-more" data-room="solio-more" aria-labelledby="orb-more-h" hidden><h1 class="sr" id="orb-more-h" tabindex="-1">사무실</h1><div class="of-host" data-office-host></div><ul class="mo-list" data-more-list></ul></section>
     <div class="todo-wrap" data-todo-wrap>
       <div class="todo-col">
         <section class="fr" data-firstrun aria-labelledby="orb-fr-say" hidden></section>
@@ -621,7 +622,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     model: () => ({ hub: productHub(pickHub(ocRoom?.oneclick || null, ocRoom?.pickOn === true), ocRoom?.productItems), checkupSubnav: ocRoom?.checkupSubnav || null, officeSubnav: ocRoom?.officeSubnav || null,
       place: ocRoom?.place || null, communityOn: cmShown, theme: lobbyTheme(), motifable: ocRoom?.motifable === true, exportable: ocRoom?.exportOn === true, shortformOn: ocRoom?.shortformOn === true,
       calmOn: ocRoom?.calmOn === true, subsOn: ocRoom?.subsOn === true, booksOn: !!ocRoom?.more?.items?.some(i => i.key === 'books'), opsOn: ocRoom?.opsOn === true, accountOn: !!ocRoom?.more?.items?.some(i => i.key === 'account'),
-      inboxCount: Number.isSafeInteger(ocRoom?.more?.count) ? ocRoom.more.count : 0 }),
+      inboxCount: Number.isSafeInteger(ocRoom?.more?.count) ? ocRoom.more.count : 0, officeBots: !!ocRoom?.more, devCaps: ocRoom?.more?.bots?.caps || null }),
     run: r => onAction('oneclick-run', r) === true,
     // 팔레트가 열린 동안 네이티브 화면(워크플로우 계기판, 백업 엔진)을 내리고, 닫히면 곧바로 되돌린다(GPT 검수 GA3)
     onToggle: open => { if (!disposed) onAction('native-cover', open); },
@@ -738,9 +739,11 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   }
   /* 열린 것을 닫은 뒤 초점이 돌아갈 머리의 자리: 지금 탭, 탭이 없으면 구 */
   const placeHome = () => [...placeBtns.values()].find(b => b.hasAttribute('aria-current') && isVisible(b)) || app.orbBtn;
-  /* 더 보기 방(한 목록 설계 4-3). 줄마다 이름과 한 줄 설명이 있고, 맨 아래는 모든 곳 찾기다 */
+  /* 사무실 방(봇 여섯, 2026-12-17 사무실 설계 4절). 본문은 사무실 뷰가 그리고, 옛 더 보기 줄 목록(이름과 한 줄 설명, 맨 아래 모든 곳 찾기)은
+     목록 칸 맨 아래 발치로 옮겨 앉는다. 사무실 뷰의 누름과 키는 조정기의 office 처리기로 간다 */
   const moreRoom = $('[data-room="solio-more"]'), moreList = $('[data-more-list]');
-  let moreKey = '';
+  const officeView = createOfficeView($('[data-office-host]'), msg => { onAction('office', msg); }, doc, { reduced: () => reduced(), foot: moreList });
+  let moreKey = '', officeDrawn = false, officeAccount = null;
   const moreRowEl = key => (moreRoom.hidden ? null : [...moreList.querySelectorAll('button')].find(b => b.dataset.orbArg === key) || null);
   function moreRowOf(i) {
     const li = doc.createElement('li'), b = button(i.count ? 'mo-row new' : 'mo-row', '', { 'data-orb-act': 'more', 'data-orb-arg': i.key });
@@ -751,11 +754,16 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     li.append(b);
     return li;
   }
-  function renderMore(m) {
+  function renderMore(m, account = null) {
     const open = !!m && m.open === true;
     if (open) { if (stageEl.dataset.more !== '1') stageEl.dataset.more = '1'; } else if ('more' in stageEl.dataset) delete stageEl.dataset.more;
     if (moreRoom.hidden !== !open) moreRoom.hidden = !open;
+    // 사무실 장면이 걷히거나(로그아웃, 다른 층), 열렸는데 장면이 없거나, 계정이 바뀌면 앞 계정의 사무실 글을 숨긴 채 남기지 않고 지운다(카본 검수 B1)
+    if (officeDrawn && (!m || (open && !m.office) || account !== officeAccount)) { officeView.clear(); officeDrawn = false; }
+    officeAccount = account;
     if (!m) { if (moreKey) { moreKey = ''; moreList.replaceChildren(); } return; }
+    // 사무실 장면은 방이 열렸을 때만 온다(조정기가 닫힌 방의 장면을 짓지 않는다)
+    if (open && m.office) { officeView.render(m.office); officeDrawn = true; }
     const items = [...(m.items || []), { key: 'palette', label: '모든 곳 찾기', line: '이름이나 하고 싶은 일로 찾습니다', count: 0, keys: 'Ctrl K' }];
     const key = JSON.stringify(items.map(i => [i.key, i.label, i.line, i.count]));
     if (key === moreKey) return;
@@ -1669,7 +1677,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     renderDesign(solio ? room.design || null : undefined, solio && s.layer === 'app' && s.mode === 'app' && DESIGN_AXIS_PROGS.includes(prog) && !!room.design?.open && !asideName && !todoOpen);
     // 머리의 탭 셋과 더 보기 방(한 목록 설계 4절)
     renderPlaces(solio && s.layer === 'app' && s.mode === 'app' ? room.places || null : null);
-    renderMore(solio && s.layer === 'app' && s.mode === 'app' ? room.more || null : null);
+    renderMore(solio && s.layer === 'app' && s.mode === 'app' ? room.more || null : null, solio ? room.account || null : null);
     renderShop(solio && s.layer === 'app' && s.mode === 'app' && !asideName && !todoOpen ? room.shop || null : null, solio ? room.account || null : null);
     // 사업계획서 방은 열린 동안 그 한 방만 보인다. 곁방이나 카드가 서면 숨기고 닫는다(다시 보이면 연다)
     renderBizplan(solio ? room.bizplan || null : undefined, solio && s.mode === 'app' && prog === 'bizplan' && !!room.bizplan?.open && !asideName && !todoOpen);

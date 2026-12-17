@@ -287,7 +287,7 @@ test('controller: every room a member kept in the 커스텀 list is still reacha
   // AI 직원: 더 보기의 줄
   assert.equal(h.face.handle('place', 'more'), true); await settle();
   assert.equal(h.face.handle('more', 'office'), true); await settle();
-  assert.deepEqual([h.room().prog, h.room().place, h.room().subnav.back], ['office', { place: 'more', room: 'office' }, { key: 'more', label: '더 보기' }]);
+  assert.deepEqual([h.room().prog, h.room().place, h.room().subnav.back], ['office', { place: 'more', room: 'office' }, { key: 'more', label: '사무실' }]);
   // 공모전 조사관: AI 직원 안의 부서 기능
   assert.equal(h.face.handle('oneclick-run', { kind: 'office-feature', feature: 'contests', deptId: 'ddev' }), true); await settle();
   assert.deepEqual([h.room().prog, h.room().office.feature?.kind], ['office', 'contests']);
@@ -604,7 +604,7 @@ test('the real view: no 커스텀 tab or list room stands on the three places, a
   const stage = root.querySelector('.orb-stage');
   await until(() => shown(root.querySelector('[data-room="solio-oneclick"]')) && shown(root.querySelector('.places')), '오늘');
   assert.ok('places' in stage.dataset, '자리 셋 무대');
-  assert.deepEqual([...root.querySelectorAll('.places .place')].map(b => [b.dataset.orbArg, b.children[0].textContent]), [['oneclick', '오늘'], ['setup', '내 가게'], ['more', '더 보기']]);
+  assert.deepEqual([...root.querySelectorAll('.places .place')].map(b => [b.dataset.orbArg, b.children[0].textContent]), [['oneclick', '오늘'], ['more', '사무실'], ['setup', '내 가게']]);
   assert.ok(!shown(root.querySelector('[data-orb-seg]')), '머리 탭 줄이 서지 않는다');
   assert.ok(!shown(root.querySelector('[data-room="solio-custom"]')), '커스텀 목록 방이 서지 않는다');
   assert.ok(!('custom' in stage.dataset));

@@ -54,11 +54,15 @@
 #portal-entry .room-list .t-item{position:relative;border-bottom:1px solid var(--td-line)}
 #portal-entry .room-list .t-item.leave{overflow:hidden;pointer-events:none;animation:tlLeave .24s var(--tl-ease) forwards}
 @keyframes tlLeave{from{max-height:128px;opacity:1}to{max-height:0;opacity:0;border-bottom-width:0}}
-#portal-entry .room-list .t-row{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr) auto 12px;align-items:center;column-gap:14px;width:calc(100% + 14px + var(--tl-out));margin-inline:-14px calc(var(--tl-out) * -1);padding:18px var(--tl-out) 19px 14px;border-radius:8px;transition:background .15s}
+#portal-entry .room-list .t-row{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr) auto 12px;align-items:center;column-gap:14px;width:calc(100% + 14px + var(--tl-out));margin-inline:-14px calc(var(--tl-out) * -1);padding:18px var(--tl-out) 19px 14px;border-radius:8px;transition:background .15s}
 #portal-entry .room-list .t-row:hover{background:var(--tl-hov)}
 #portal-entry .room-list .t-item.sel .t-row{background:var(--tl-sel);box-shadow:inset 2px 0 0 var(--td-ink);border-radius:0 8px 8px 0}
 #portal-entry .room-list .t-n{align-self:start;padding-top:4px;font:600 12px/1.4 var(--tl-num);font-variant-numeric:tabular-nums;letter-spacing:.02em;color:var(--tl-dim)}
 #portal-entry .room-list .t-x{min-width:0}
+/* 줄을 올린 봇의 친구 얼굴(사무실 설계 5절). 정본 표정컷의 바탕색을 둥근 칸이 그대로 이어 받는다 */
+#portal-entry .room-list .t-fc{align-self:start;width:34px;height:34px;padding:0;margin-top:-2px;border-radius:50%;overflow:hidden;background:#e8e3db}
+#portal-entry .room-list .t-fc img{display:block;width:100%;height:100%;object-fit:cover}
+#portal-entry .room-list .t-who{margin-right:8px;font-weight:600;color:var(--tl-soft)}
 #portal-entry .room-list .t-t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:19px;font-weight:700;line-height:1.35;letter-spacing:-.035em;overflow-wrap:anywhere;text-wrap:pretty}
 #portal-entry .room-list .t-d{display:block;overflow:hidden;margin-top:3px;font-size:14px;line-height:1.5;color:var(--td-mute);text-overflow:ellipsis;white-space:nowrap}
 #portal-entry .room-list .t-meta{font-size:14px;font-weight:600;color:var(--tl-soft);white-space:nowrap}

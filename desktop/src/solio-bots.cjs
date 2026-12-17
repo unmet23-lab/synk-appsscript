@@ -71,6 +71,10 @@ function normalize(raw) {
   return {v: 1, place, bots: {plan: {
     on, consent: count(p.consent, BOT_CONSENT), opened: stamp(p.opened),
     lastSlot: validSlot(p.lastSlot) ? p.lastSlot : '', lastAt: stamp(p.lastAt), failed: p.failed === true,
+    // 마지막 회차가 오늘 목록에 새로 올린 공고 수(사무실 일지가 말한다. Fable 검수 F3)
+    lastPosted: count(p.lastPosted, 999),
+    // 사장님이 사무실에서 고른 세기(1 하, 2 중, 3 상). 켤 때 굳히고, 요금제가 낮아도 지우지 않는다(서버가 끝으로 낮춰 돌린다)
+    want: [1, 2, 3].includes(p.want) ? p.want : null,
     // 서버가 상한으로 정해 준 다시 할 때. 회차가 바뀌어도 이때까지는 묻지 않는다.
     later: stamp(p.later),
     work: on ? workOf(p.work) : null, queue: queue.sort(priority), seen: ids(p.seen, 400),
@@ -150,11 +154,12 @@ function validAction(input) {
   if (!plain(input) || !Object.hasOwn(input, 'type')) return false;
   const {type} = input;
   const fields = {on: ['sido', 'sigungu', 'consent'], off: [], place: ['sido', 'sigungu'],
-    skip: ['no'], unskip: ['no'], source: ['no']};
+    skip: ['no'], unskip: ['no'], source: ['no'], level: ['level']};
   if (typeof type !== 'string' || !Object.hasOwn(fields, type)) return false;
   if (Object.keys(input).some(key => key !== 'type' && !fields[type].includes(key)) ||
       fields[type].some(key => !Object.hasOwn(input, key))) return false;
   if (type === 'on' || type === 'place') return validPlace(input) && (type !== 'on' || input.consent === BOT_CONSENT);
+  if (type === 'level') return [1, 2, 3].includes(input.level);
   return type === 'off' || validNo(input.no);
 }
 
@@ -240,7 +245,12 @@ function createSolioBots({userData, getAuthState, server, reader, canon, openSou
   async function refresh(s, signal, peek) {
     let status;
     try {
-      status = await request(s, signal, 'status', 3);
+      // 앱을 켠 뒤 처음 묻는 때에는 고른 세기를 회원 파일에서 읽는다. 읽지 못하면 이번에는 끝을 청한다
+      if (s.want === undefined) {
+        try { s.want = (await file(s, null, signal)).bots.plan.want; } catch { check(s, signal); }
+      }
+      // 사장님이 고른 세기를 청한다. 고른 값이 없으면(켜기 전) 이 계정이 쓸 수 있는 끝을 받아 동의 표에 보인다
+      status = await request(s, signal, 'status', s.want || 3);
     } catch (error) {
       check(s, signal);
       // 잠깐 끊긴 동안에는 회차를 시작하거나 잇지 않는다. 다음에 상태를 받아야 다시 돈다.
@@ -288,6 +298,7 @@ function createSolioBots({userData, getAuthState, server, reader, canon, openSou
       await update(p => {
         p.lastSlot = slot;
         p.lastAt = iso(serverNow(s));
+        p.lastPosted = posted;
         p.failed = failed;
         p.work = null;
       });
@@ -547,8 +558,15 @@ function createSolioBots({userData, getAuthState, server, reader, canon, openSou
     try {
       await allowed(s);
       const info = await profile(s);
-      const {place, bots: {plan: p}} = await file(s);
+      let {place, bots: {plan: p}} = await file(s);
       check(s);
+      // 이 판 전에 켜서 고른 세기가 적히지 않은 계정은 처음 받은 도는 세기로 굳힌다. 지금까지 보던 때와 같다
+      if (p.on && !p.want && s.status?.open && Number.isInteger(s.status.level)) {
+        const level = s.status.level;
+        ({place, bots: {plan: p}} = await file(s, q => { if (!q.on || q.want) return false; q.want = level; }));
+        check(s);
+      }
+      s.want = p.want;
       // 화면이 처음 읽을 때에는 시계를 기다리지 않고 열렸는지만 묻는다. 일은 시계가 시작한다.
       if (!s.timer && !s.peeked) {
         s.peeked = true;
@@ -556,10 +574,12 @@ function createSolioBots({userData, getAuthState, server, reader, canon, openSou
       }
       const time = serverNow(s), today = time === null ? '' : kstDay(time);
       const future = date => time !== null && Date.parse(date) > time ? stamp(date) : '';
+      // known: 서버 상태를 한 번이라도 받았다(열리지 않은 계정과 아직 묻는 중을 가른다). want 고른 세기, top 요금제의 끝, level 실제로 도는 세기
       return {ok: true, key: s.key, open: !!s.status?.open, on: p.on, consent: p.consent, consentNow: BOT_CONSENT,
+        known: !!s.status, want: p.want, top: s.status?.open ? s.status.top : null,
         place, ready: ready(info), level: s.status?.level || 1, next: future(s.status?.next),
         running: !!s.running && p.on, later: holding(p, time) ? stamp(p.later) : '',
-        failed: !s.running && p.failed, lastAt: p.lastAt,
+        failed: !s.running && p.failed, lastAt: p.lastAt, posted: p.lastPosted,
         rows: p.on ? p.rows.filter(row => !p.passed.includes(row.no) && !expired(row, today) && here(row, place)) : []};
     } catch (error) { return refused(s, error); }
   }
@@ -584,8 +604,8 @@ function createSolioBots({userData, getAuthState, server, reader, canon, openSou
         if (!s.status?.open) return result('CLOSED');
         if (!ready(await profile(s))) return result('EMPTY');
       }
-      let moved = false;
-      await file(s, (p, data) => {
+      let moved = false, changed = false;
+      const saved = await file(s, (p, data) => {
         if (type === 'skip' || type === 'unskip') {
           p.passed = p.passed.filter(id => id !== no);
           if (type === 'skip') p.passed = [...p.passed, no].slice(-200);
@@ -597,6 +617,14 @@ function createSolioBots({userData, getAuthState, server, reader, canon, openSou
           p.work = null;
           p.queue = [];
           s.pendingOpen = false;
+          return;
+        }
+        if (type === 'level') {
+          // 사무실의 업무 강도. 켜져 있을 때만 고른다. 같은 값이면 아무것도 바꾸지 않는다
+          if (!p.on) throw fail('CLOSED');
+          if (p.want === where.level) return false;
+          p.want = where.level;
+          changed = true;
           return;
         }
         if (type === 'on' && !s.status?.open) throw fail('CLOSED');
@@ -617,11 +645,27 @@ function createSolioBots({userData, getAuthState, server, reader, canon, openSou
           p.on = true;
           p.consent = BOT_CONSENT;
           p.opened = iso(serverNow(s));
+          // 처음 세기는 동의 표에서 본 찾는 때의 값이다. 끝이 나중에 올라도 저절로 오르지 않는다
+          if (!p.want) p.want = Number.isInteger(s.status?.level) ? s.status.level : 1;
           return;
         }
         if (!moved) return false;
       });
       check(s);
+      if (type === 'level') {
+        // 이미 적혀 있고 그 세기로 묻고 있는 값을 다시 고르면 하던 회차와 쥐고 있던 상태를 그대로 둔다(카본 검수 H5)
+        if (!changed && s.want === where.level) return result();
+        // 세기를 바꾸면 쥐고 있던 서버 상태를 버리고 바로 다시 묻는다. 도는 회차는 멈추고 새 상태의 다음 때부터 새 세기로 돈다
+        s.want = where.level;
+        s.job?.abort();
+        s.status = null;
+        s.timer = null;
+        notify(s);
+        void schedule(s, true);
+        return result();
+      }
+      // 켜면 동의 표에서 굳힌 세기를 그 뒤로 청한다. 켜기 전에 화면이 읽어 메모리의 값이 빈 값으로 굳었어도 끝을 청하지 않는다(카본 검수 H4)
+      if (type === 'on') s.want = saved.bots.plan.want;
       notify(s);
       if ((type === 'on' || moved) && !superseded()) {
         s.pause = null;

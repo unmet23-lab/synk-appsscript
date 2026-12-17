@@ -39,6 +39,9 @@ export const BOT_TEXT = Object.freeze({
   failed: '이번에는 지원사업 공고를 읽지 못했습니다', failedLead: '다음 차례에 다시 찾아봅니다. 앞서 올린 공고는 그대로 있습니다.',
   seen: '확인했어요', seenSaid: '확인한 것으로 적었습니다.',
   place: '가게가 있는 곳', last: '최근에 찾아본 때',
+  // 찾는 때는 사무실의 기획 봇 업무 강도가 정한다(2026-12-17 사무실 설계 8절)
+  whenGo: '사무실에서 바꾸기', whenGoName: '찾는 때를 사무실에서 바꾸기',
+  shopInfo: '하는 일과 상품', shopBlank: '비어 있습니다',
   shopOff: '꺼져 있습니다. 켜면 새로 나온 공고를 대신 읽고, 살펴볼 만한 것만 오늘 목록에 올립니다.',
   shopEmpty: '하는 일이나 상품을 적으면 켤 수 있습니다.', shopRest: '지금은 쉬고 있습니다.', shopRun: '지금 새 공고를 읽고 있습니다.',
   shopPaused: '하는 일과 상품이 비어 있어 쉬고 있습니다. 하나라도 적으면 다음 차례부터 다시 찾습니다.',
@@ -72,7 +75,9 @@ const dateWords = (deadline, now) => { const [y, m, d] = deadline.split('-').map
 export function laterWords(iso, now = Date.now()) {
   const t = Date.parse(str(iso));
   if (!Number.isFinite(t)) return '';
-  const days = Math.round((midnight(t) - midnight(now)) / 864e5), d = new Date(t), part = d.getHours() < 12 ? '아침에' : '오후에';
+  // 밤 11시에 찾는 세기(2와 3)가 있으니 저녁과 밤을 따로 말한다(1단계 화면 검수 F5)
+  const days = Math.round((midnight(t) - midnight(now)) / 864e5), d = new Date(t), h = d.getHours();
+  const part = h < 5 ? '새벽에' : h < 12 ? '아침에' : h < 18 ? '오후에' : h < 21 ? '저녁에' : '밤에';
   const day = `${['일', '월', '화', '수', '목', '금', '토'][d.getDay()]}요일 ${part}`;
   return days <= 0 ? `오늘 ${part}` : days === 1 ? `내일 ${part}` : days >= 7 ? `다음 주 ${day}` : day;
 }
@@ -174,11 +179,13 @@ export function botSection(snap, { form = null, now = Date.now() } = {}) {
   if (!on) return { ...base, say: BOT_TEXT.shopOff, act: act(BOT_TEXT.open) };
   if (again) return { ...base, say: BOT_TEXT.againLead, act: act(BOT_TEXT.open) };
   const later = laterWords(snap.later, now), last = lastWords(snap.lastAt, now);
-  if (snap.ready !== true) return { ...base, say: BOT_TEXT.shopPaused, act: { label: BOT_TEXT.write, arg: 'field:identity.oneLiner', name: `${BOT_TEXT.name} ${BOT_TEXT.write}` },
-    rows: [{ k: 'place', label: BOT_TEXT.place, text: placeWords(snap.place) }].filter(r => r.text) };
+  // 켜 둔 채 가게 정보가 비면 본체가 회차를 멈춘다. 끄기도 할 수 있게 바꾸기 칸을 두고, 적는 길은 그 줄 끝에 둔다(1단계 화면 검수 F4)
+  if (snap.ready !== true) return { ...base, say: BOT_TEXT.shopPaused, act: act(BOT_TEXT.edit),
+    rows: [{ k: 'place', label: BOT_TEXT.place, text: placeWords(snap.place) },
+      { k: 'shop', label: BOT_TEXT.shopInfo, text: BOT_TEXT.shopBlank, go: { label: BOT_TEXT.write, arg: 'field:identity.oneLiner', name: `${BOT_TEXT.name} ${BOT_TEXT.shopInfo} ${BOT_TEXT.write}` } }].filter(r => r.text) };
   return { ...base, act: act(BOT_TEXT.edit),
     say: snap.open !== true ? BOT_TEXT.shopRest : snap.running === true ? BOT_TEXT.shopRun : later ? `${BOT_TEXT.later.replace('{when}', later)}.` : snap.failed === true ? BOT_TEXT.shopFailed : '',
-    rows: [{ k: 'when', label: BOT_TEXT.when, text: whenWords(snap.level) }, { k: 'place', label: BOT_TEXT.place, text: placeWords(snap.place) }, ...(last ? [{ k: 'last', label: BOT_TEXT.last, text: last, dim: true }] : [])].filter(r => r.text) };
+    rows: [{ k: 'when', label: BOT_TEXT.when, text: whenWords(snap.level), go: { label: BOT_TEXT.whenGo, arg: 'office:grant', name: BOT_TEXT.whenGoName } }, { k: 'place', label: BOT_TEXT.place, text: placeWords(snap.place) }, ...(last ? [{ k: 'last', label: BOT_TEXT.last, text: last, dim: true }] : [])].filter(r => r.text) };
 }
 
 /* 화면 글 검사용(가운뎃점, 줄표, 「Claude Code」) */

@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createOrbFaceController, SWEEP_TIMING } from '../renderer/orb-face.mjs';
 import { officeState } from '../renderer/office-model.mjs';
+import { OFFICE_KEY } from '../renderer/solio-office-model.mjs';
+import { TODAY_SCHEDULE_KEY, normalizeSchedule, guardNextAt, guardSlotNextAt, timeWords } from '../renderer/solio-today-schedule.mjs';
 
 const ACCOUNT = '20000000-0000-4000-8000-000000000002';
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -85,7 +87,7 @@ const labelOf = (h, id) => h.room().today.controls.find(c => c.id === id)?.label
 const rowTitles = h => Object.values(h.room().today.bands).flatMap(b => b.rows).map(r => r.title);
 /* 괜찮은 것 판의 묶음마다 [줄, 판정 글] */
 const fineOf = h => { tapList(h, 'fine'); return h.room().today.detail.groups.map(g => [g.key, g.rows.map(r => [r.key, r.say])]); };
-const PLACES = on => [['oneclick', '오늘', on === 'oneclick'], ['setup', '내 가게', on === 'setup'], ['more', '더 보기', on === 'more']];
+const PLACES = on => [['oneclick', '오늘', on === 'oneclick'], ['more', '사무실', on === 'more'], ['setup', '내 가게', on === 'setup']];
 const placesOf = list => list.map(x => [x.key, x.label, x.current]);
 
 test('오늘: 회원은 오늘에서 시작하고 머리 탭과 펼침은 세 자리다. 옛 사무실 방은 오늘의 자세히로 열려 「‹ 오늘」로 돌아온다(한 목록 4절)', async t => {
@@ -146,7 +148,7 @@ test('오늘: a plain member gets the same places, and every old room-go key sti
   await settle();
   assert.equal(h.face.handle('more', 'settings'), true);
   await settle();
-  assert.deepEqual([h.view.last().aside, h.room().place, h.room().subnav], ['settings', { place: 'more', room: 'settings' }, { back: { key: 'over', label: '더 보기' }, here: '설정' }]);
+  assert.deepEqual([h.view.last().aside, h.room().place, h.room().subnav], ['settings', { place: 'more', room: 'settings' }, { back: { key: 'over', label: '사무실' }, here: '설정' }]);
   assert.equal(h.face.handle('subnav', 'over'), true);
   await settle();
   assert.deepEqual([h.view.last().aside, h.room().prog], [null, 'more'], '「‹ 더 보기」는 더 보기로 돌아간다');
@@ -269,7 +271,7 @@ test('Ctrl+K and command-menu: the main process opens the palette, and palette r
   assert.equal(h.room().communityOn, true);
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.map(x => x.key), ['oneclick', 'setup', 'more'], '커뮤니티는 펼침이 아니라 더 보기에 선다');
+  assert.deepEqual(h.view.last().fan.rooms.map(x => x.key), ['oneclick', 'more', 'setup'], '커뮤니티는 펼침이 아니라 사무실 발치에 선다');
   assert.ok(h.room().more.items.some(i => i.key === 'community'));
   h.face.handle('close-switch');
   await settle();
@@ -304,7 +306,7 @@ test('화면이 자리 셋을 잇는다: 머리 탭, 오늘 한 목록, 더 보�
   const src = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
   assert.ok(src.includes('<nav class="places" aria-label="솔리오의 자리" data-places-nav hidden></nav>'));
   assert.ok(src.includes('<section class="room room-oneclick room-today" data-room="solio-oneclick" aria-label="오늘" hidden></section>'));
-  assert.ok(src.includes('<section class="room room-more" data-room="solio-more" aria-labelledby="orb-more-h" hidden><h1 class="sr" id="orb-more-h" tabindex="-1">더 보기</h1><ul class="mo-list" data-more-list></ul></section>'));
+  assert.ok(src.includes('<section class="room room-more" data-room="solio-more" aria-labelledby="orb-more-h" hidden><h1 class="sr" id="orb-more-h" tabindex="-1">사무실</h1><div class="of-host" data-office-host></div><ul class="mo-list" data-more-list></ul></section>'), '사무실 방은 봇 여섯 자리 아래에 옛 더 보기의 줄을 둔다(사무실 설계 3-2절)');
   assert.ok(src.includes('app.seg.hidden = !g;'), '장면에 축이 없으면(자리 셋) 머리의 옛 탭 줄이 숨는다');
   assert.match(src, /data-orb-act="settings-toggle" data-settings-btn aria-expanded="false"/, '설정 곁방은 그대로 쓴다(머리에서는 숨고 더 보기가 연다)');
   assert.match(src, /data-orb-act="palette-open" data-palette-btn/);
@@ -397,7 +399,7 @@ test('실제 화면: 순흑 무대 위의 오늘 목록과 자세히, 머리 탭
   assert.equal(stage.dataset.lobbyTheme, 'dark', '기본 테마는 다크다');
   const tabs = [...root.querySelectorAll('[data-places-nav] .place')];
   const tabState = () => tabs.map(x => [x.dataset.orbArg, x.children[0].textContent, x.getAttribute('aria-current')]);
-  assert.deepEqual(tabState(), [['oneclick', '오늘', 'page'], ['setup', '내 가게', null], ['more', '더 보기', null]]);
+  assert.deepEqual(tabState(), [['oneclick', '오늘', 'page'], ['more', '사무실', null], ['setup', '내 가게', null]]);
   assert.equal(btn('sweep').textContent.trim(), '지금 점검하기', '백업이 준비되지 않은 계정은 점검만 약속한다(GPT 검수 GB8 · GC1)');
   assert.ok(shown(btn('row:setup:firstrun')), '처음 들어온 계정의 첫 줄은 처음 안내다');
   assert.deepEqual([...td.querySelectorAll('button')].filter(x => x.classList.contains('go')).map(x => x.dataset.c), ['act:setup:firstrun:start'], '노란 단추는 하나다');
@@ -413,11 +415,12 @@ test('실제 화면: 순흑 무대 위의 오늘 목록과 자세히, 머리 탭
   assert.deepEqual([back.textContent, back.getAttribute('aria-label'), subnav.querySelector('.subnav-here')?.textContent], ['오늘', '오늘로 돌아가기', '구독과 정산']);
   back.click();
   await until(() => shown(td) && !shown(subnav), '「‹ 오늘」로 돌아온 오늘');
-  // 더 보기: 머리의 셋째 탭이 여는 방이다. 줄마다 이름과 설명이 있고 맨 아래가 모든 곳 찾기다
-  tabs[2].click();
-  const more = await until(() => (shown(room('solio-more')) ? room('solio-more') : null), '더 보기');
+  // 사무실: 머리의 둘째 탭이 여는 방이다. 봇 자리 아래 발치의 줄마다 이름과 설명이 있고 맨 아래가 모든 곳 찾기다(사무실 설계 3-2절)
+  tabs[1].click();
+  const more = await until(() => (shown(room('solio-more')) ? room('solio-more') : null), '사무실');
   assert.ok(!shown(td));
-  assert.deepEqual(tabState().map(x => x[2]), [null, null, 'page']);
+  assert.equal(more.querySelectorAll('[data-office-host] .o-item').length, 6, '사무실에는 봇 여섯 줄이 선다');
+  assert.deepEqual(tabState().map(x => x[2]), [null, 'page', null]);
   assert.deepEqual([...more.querySelectorAll('.mo-row')].map(x => x.dataset.orbArg), ['office', 'inbox', 'settings', 'palette'], 'AI 직원 방이 있는 계정은 그 줄이 맨 위다');
   const moreRow = k => more.querySelector(`.mo-row[data-orb-arg="${k}"]`);
   // 설정 줄: 설정이 서고 Esc로 닫으면 더 보기로 돌아온다
@@ -432,14 +435,14 @@ test('실제 화면: 순흑 무대 위의 오늘 목록과 자세히, 머리 탭
   key('Escape');
   await until(() => !('inbox' in stage.dataset) && shown(more), '알림을 닫은 더 보기');
   // 내 가게: 판 한 장이고 머리 아래 줄이 없다. AI 심사의 「열기」를 누르면 그 방이 서고, 「‹ 내 가게」가 판의 그 단추로 데려온다(판 2)
-  tabs[1].click();
+  tabs[2].click();
   const shop = await until(() => (shown(room('solio-shop')) && room('solio-shop').querySelector('[data-sh="review"]') ? room('solio-shop') : null), '내 가게 판');
   assert.ok(!shown(subnav), '자리의 첫 화면에는 머리 아래 줄이 없다');
-  assert.deepEqual(tabState().map(x => x[2]), [null, 'page', null]);
+  assert.deepEqual(tabState().map(x => x[2]), [null, null, 'page']);
   shop.querySelector('[data-sh="review"]').click();
   await until(() => shown(room('solio-bizplan')) && shown(subnav), 'AI 심사');
   assert.deepEqual([subnav.querySelector('.subnav-back')?.textContent, subnav.querySelector('.subnav-here')?.textContent], ['내 가게', 'AI 심사']);
-  assert.deepEqual(tabState().map(x => x[2]), [null, 'page', null]);
+  assert.deepEqual(tabState().map(x => x[2]), [null, null, 'page']);
   subnav.querySelector('.subnav-back').click();
   // 작은 DOM은 크기가 없어 초점을 옮기지 않는다. 누른 줄로 돌아오는 초점은 장면(solio-design-ui)과 실제 창의 확인(places)이 본다
   await until(() => shown(shop) && !shown(subnav), '「‹ 내 가게」로 돌아온 판');
@@ -464,6 +467,9 @@ test('실제 화면: 순흑 무대 위의 오늘 목록과 자세히, 머리 탭
   input.dispatchEvent(new MiniKeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   assert.equal(pal.hidden, true);
   assert.equal(document.activeElement, from, '연 자리로 초점이 돌아간다');
+  // 로그아웃하면 앞 계정의 사무실 줄과 자세히를 숨긴 채 남기지 않고 비운다(카본 검수 B1)
+  face.setState({ status: 'signed-out', accountKey: null, generation: 2 });
+  await until(() => !root.querySelector('[data-office-host] .o-item') && root.querySelector('[data-office-host] .of-detail')?.childElementCount === 0, '로그아웃 뒤 비운 사무실');
   assert.deepEqual(window.__errors || [], [], '화면 오류 0');
 });
 
@@ -472,7 +478,7 @@ test('오늘: 회원은 괜찮은 것 판의 AI 줄과 찾기에서 「구독과
   h.face.handle('open-switch');
   await settle();
   const rooms = h.view.last().fan.rooms;
-  assert.deepEqual(rooms.map(x => [x.key, x.label]), [['oneclick', '오늘'], ['setup', '내 가게'], ['more', '더 보기']]);
+  assert.deepEqual(rooms.map(x => [x.key, x.label]), [['oneclick', '오늘'], ['more', '사무실'], ['setup', '내 가게']]);
   assert.ok(rooms.every(x => !/[·—]/.test(x.label + x.desc)));
   h.face.handle('close-switch');
   await settle();
@@ -858,8 +864,8 @@ test('GA9: the SOLIO fan sends each place by its go key, and the old 「사무�
   h.face.handle('open-switch');
   await settle();
   const fan = h.view.last().fan.rooms;
-  assert.deepEqual(fan.map(r => [r.key, r.go, r.current]), [['oneclick', 'oneclick', false], ['setup', 'setup', true], ['more', 'more', false]], '펼침의 자리는 go 열쇠로 보낸다');
-  for (const [i, place] of [[2, 'more'], [1, 'setup']]) { assert.equal(h.face.handle('room-go', fan[i].go), true, place); await settle(); assert.equal(h.room().place.place, place); }
+  assert.deepEqual(fan.map(r => [r.key, r.go, r.current]), [['oneclick', 'oneclick', false], ['more', 'more', false], ['setup', 'setup', true]], '펼침의 자리는 go 열쇠로 보낸다');
+  for (const [i, place] of [[1, 'more'], [2, 'setup']]) { assert.equal(h.face.handle('room-go', fan[i].go), true, place); await settle(); assert.equal(h.room().place.place, place); }
   assert.equal(h.face.handle('room-go', fan[0].go), true);
   await settle();
   assert.deepEqual([h.room().prog, h.room().place], ['oneclick', { place: 'oneclick', room: null }]);
@@ -1710,4 +1716,192 @@ test('F3 GA6: 앱을 켠 직후의 사무실 읽기가 도는 중에 오늘을 �
   assert.ok(d.calls.includes('feature:competitors/ddev') && d.calls.includes('feature:contests/ddev'), '조사관 판을 이어서 읽었다');
   const biz = h.room().officeCockpit.rows.find(r => r.key === 'biz');
   assert.match(biz.line, /경쟁사 변동 2건/, '조사관 자료가 03 줄에 채워졌다');
+});
+
+/* 사무실(2026-12-17 사무실 설계 4-3): 자료 모으기 판을 읽지 못하면 그 판에 걸린 기획 봇과 마케팅 봇은 끝냈다고 말하지 않는다(카본 검수 D3) */
+test('office: when the collect board cannot be read, the grant and marketing bots say they could not check instead of done', async t => {
+  const box = { fail: false };
+  const office = officeApi(board(), { collectSnapshot: async () => (box.fail ? { ok: false, code: 'BROKEN' } : { ok: true, on: false, consent: { needed: false, fields: [] }, provider: { last: null, reason: null }, engines: [] }) });
+  const h = await enter(t, { office: office.api });
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  const state = b => h.room().more?.office?.rows?.find(r => r.bot === b)?.state;
+  assert.notEqual(state('mkt'), 'miss', '읽은 판에서는 확인하지 못함이 아니다');
+  // 다른 계정으로 바꿔 판을 처음부터 다시 읽게 하고, 이번에는 읽기가 실패한다
+  box.fail = true;
+  h.face.setState({ status: 'signed-out', accountKey: null, generation: 2 }); await settle();
+  h.face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 3 }); await settle(24);
+  h.face.handle('place', 'more'); await settle();
+  assert.deepEqual([state('grant'), state('mkt'), state('money')].map(s => s === 'miss'), [true, true, false]);
+});
+
+/* 사무실 되돌리기(2026-12-17 사무실 설계 4-3): 일지의 강도 줄은 되돌린 강도가 본체에 실제로 적힌 뒤에만 지운다(카본 검수 C3) */
+test('office undo: the grant bot level line leaves the journal only when the main process takes the undo, and stays when it fails', async t => {
+  let snap = { ok: true, known: true, open: true, on: true, level: 2, want: 2, top: 3, key: 'k1', lastAt: null, next: null };
+  let fail = false;
+  const acts = [];
+  const solioBots = {
+    snapshot: async () => snap,
+    act: async p => { acts.push(p); if (fail) return { ok: false, code: 'net' }; if (p.type === 'level') snap = { ...snap, want: p.level, level: Math.min(p.level, snap.top) }; return { ok: true }; },
+    onChanged: () => () => {},
+  };
+  const storage = memoryStorage();
+  const h = await enter(t, { solioBots }, { storage });
+  const lvRows = () => (JSON.parse(storage.getItem(OFFICE_KEY + ACCOUNT) || '{}').rows || []).filter(r => r.b === 'grant' && r.k === 'lv');
+  const office = () => h.room().more?.office;
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  assert.equal(h.face.handle('office', { act: 'c', id: 'bot:grant' }), true); await settle();
+  assert.equal(office()?.detail?.level?.cur, 1, '본체가 중으로 돈다');
+  // 중에서 하로 내리고 되돌린다: 본체가 받으면 일지의 줄도 지운다
+  assert.equal(h.face.handle('office', { act: 'c', id: 'lv:grant:0' }), true); await settle(30);
+  assert.deepEqual([acts.at(-1), lvRows().length], [{ type: 'level', level: 1, key: 'k1' }, 1]);
+  assert.equal(h.face.handle('office', { act: 'key', key: 'undo' }), true); await settle(30);
+  assert.deepEqual([acts.at(-1), lvRows().length], [{ type: 'level', level: 2, key: 'k1' }, 0]);
+  // 다시 내리고, 이번에는 본체가 되돌리기를 받지 못한다: 강도는 하에 남고 일지의 줄도 남는다
+  assert.equal(h.face.handle('office', { act: 'c', id: 'lv:grant:0' }), true); await settle(30);
+  assert.equal(lvRows().length, 1);
+  fail = true;
+  assert.equal(h.face.handle('office', { act: 'key', key: 'undo' }), true); await settle(30);
+  assert.equal(acts.at(-1).level, 2);
+  assert.equal(lvRows().length, 1, '되돌리지 못한 강도 줄은 일지에 남는다');
+  assert.equal(office()?.detail?.level?.cur, 0);
+  assert.equal(office()?.toast?.undo, false, '실패 알림에는 되돌리기가 없다');
+  // 점검 봇은 이 PC의 일정에 적는다. 되돌리면 일정의 강도가 앞 강도로 돌아간 뒤 일지의 줄을 지운다
+  const guardRows = () => (JSON.parse(storage.getItem(OFFICE_KEY + ACCOUNT) || '{}').rows || []).filter(r => r.b === 'guard' && r.k === 'lv');
+  const guardLv = () => JSON.parse(storage.getItem(TODAY_SCHEDULE_KEY + ACCOUNT) || '{}').lv ?? 0;
+  assert.equal(h.face.handle('office', { act: 'c', id: 'bot:guard' }), true); await settle();
+  assert.equal(h.face.handle('office', { act: 'c', id: 'lv:guard:2' }), true); await settle();
+  assert.deepEqual([guardLv(), guardRows().length, office()?.toast?.undo], [2, 1, true]);
+  assert.equal(h.face.handle('office', { act: 'key', key: 'undo' }), true); await settle();
+  assert.deepEqual([guardLv(), guardRows().length], [0, 0]);
+  assert.equal(office()?.detail?.level?.cur, 0);
+});
+
+test('office: 「오늘 목록에서 보기」 on the right-click menu goes to 오늘, and the menu is closed when 사무실 opens again', async t => {
+  const h = await enter(t, {});
+  const office = () => h.room().more?.office;
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  assert.equal(h.face.handle('office', { act: 'key', key: 'menu', id: 'guard' }), true); await settle();
+  assert.equal(office()?.menu?.bot, 'guard');
+  assert.equal(h.face.handle('office', { act: 'c', id: 'torow:no-such-row' }), true); await settle();
+  assert.equal(h.room().place?.place, 'oneclick', '오늘로 간다');
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  assert.equal(office()?.menu, null, '사무실로 돌아와도 메뉴가 열린 채 남지 않는다');
+});
+
+/* Fable 최종 검수 F1, F4, F5: 메뉴는 어느 길로 끝나든 닫히고, 사무실을 떠나면 메뉴와 좁은 판 덮개를 내린다 */
+test('office menu: picking the level the bot already has closes the menu, and leaving the office closes the menu and the narrow sheet (Fable 검수 F1, F4)', async t => {
+  const h = await enter(t, {});
+  const office = () => h.room().more?.office;
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  // 메뉴에서 지금 칸(점검 봇은 하)을 고르면 메뉴가 닫힌다
+  assert.equal(h.face.handle('office', { act: 'key', key: 'menu', id: 'guard' }), true); await settle();
+  assert.deepEqual([office()?.menu?.bot, office()?.detail?.level?.cur], ['guard', 0]);
+  assert.equal(h.face.handle('office', { act: 'c', id: 'lv:guard:0' }), true); await settle();
+  assert.equal(office()?.menu, null, '같은 칸을 골라도 메뉴가 닫힌다');
+  // 메뉴가 없으면 같은 칸은 할 일이 없다
+  assert.equal(h.face.handle('office', { act: 'c', id: 'lv:guard:0' }), false);
+  // 메뉴의 바로 가기가 갈 곳이 없어도 메뉴는 닫힌다
+  assert.equal(h.face.handle('office', { act: 'key', key: 'menu', id: 'guard' }), true); await settle();
+  assert.equal(h.face.handle('office', { act: 'c', id: 'lvgo:nowhere' }), true); await settle();
+  assert.equal(office()?.menu, null);
+  // 메뉴를 연 채 오늘로 갔다 오면 메뉴가 닫혀 있다
+  assert.equal(h.face.handle('office', { act: 'key', key: 'menu', id: 'guard' }), true); await settle();
+  assert.equal(h.face.handle('place', 'oneclick'), true); await settle();
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  assert.equal(office()?.menu, null, '다른 자리에 다녀오면 메뉴가 닫혀 있다');
+  // 좁은 판의 자세히 덮개도 떠날 때 내린다. 돌아오면 목록부터 선다
+  assert.equal(h.face.handle('office', { act: 'size', narrow: true }), true); await settle();
+  assert.equal(h.face.handle('office', { act: 'c', id: 'bot:guard' }), true); await settle();
+  assert.equal(office()?.open, true);
+  assert.equal(h.face.handle('place', 'setup'), true); await settle();
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  assert.equal(office()?.open, false);
+});
+
+test('office menu: a new grant level picked from the menu closes the menu at once, while the main process is still answering (Fable 검수 F1)', async t => {
+  let answer = null;
+  const snap = { ok: true, known: true, open: true, on: true, level: 2, want: 2, top: 3, key: 'k1', lastAt: null, next: null };
+  const solioBots = { snapshot: async () => snap, act: p => (p.type === 'level' ? new Promise(r => { answer = r; }) : Promise.resolve({ ok: true })), onChanged: () => () => {} };
+  const h = await enter(t, { solioBots });
+  const office = () => h.room().more?.office;
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  assert.equal(h.face.handle('office', { act: 'key', key: 'menu', id: 'grant' }), true); await settle();
+  assert.deepEqual([office()?.menu?.bot, office()?.detail?.level?.cur], ['grant', 1]);
+  assert.equal(h.face.handle('office', { act: 'c', id: 'lv:grant:0' }), true);
+  assert.equal(office()?.menu, null, '본체의 답을 기다리지 않고 메뉴가 닫힌다');
+  await settle();
+  assert.equal(typeof answer, 'function', '본체는 아직 답하지 않았다');
+  assert.equal(office()?.menu, null);
+  answer({ ok: true }); await settle(30);
+});
+
+test('office: a bot opened from 내 가게 before the office width is known opens its sheet when the first width says narrow, and not after a wide one (Fable 검수 F5)', async t => {
+  const h = await enter(t, {});
+  const office = () => h.room().more?.office;
+  assert.equal(h.face.handle('place', 'setup'), true); await settle();
+  assert.equal(h.face.handle('shop', 'office:grant'), true); await settle();
+  assert.deepEqual([office()?.sel, office()?.open], ['grant', false], '좁은 판인지 아직 모른다');
+  assert.equal(h.face.handle('office', { act: 'size', narrow: true }), true); await settle();
+  assert.deepEqual([office()?.sel, office()?.open], ['grant', true], '첫 폭 알림이 좁은 판이면 그 봇의 자세히가 열린다');
+  // 넓은 판으로 알려 온 뒤에는 나중에 좁아져도 덮개를 저절로 열지 않는다
+  const w = await enter(t, {});
+  const office2 = () => w.room().more?.office;
+  assert.equal(w.face.handle('place', 'setup'), true); await settle();
+  assert.equal(w.face.handle('shop', 'office:grant'), true); await settle();
+  assert.equal(w.face.handle('office', { act: 'size', narrow: false }), false);
+  assert.equal(w.face.handle('office', { act: 'size', narrow: true }), true); await settle();
+  assert.equal(office2()?.open, false);
+  // 사무실이 서 있을 때 찾기로 봇을 고르면 폭을 이미 안다. 뒤에 창을 좁혀도 목록부터 선다
+  const s = await enter(t, {});
+  const office3 = () => s.room().more?.office;
+  assert.equal(s.face.handle('place', 'more'), true); await settle();
+  assert.equal(s.face.handle('office', { act: 'size', narrow: false }), false);
+  assert.equal(s.face.handle('oneclick-run', { kind: 'office-bot', bot: 'grant' }), true); await settle();
+  assert.deepEqual([office3()?.sel, office3()?.open], ['grant', false]);
+  assert.equal(s.face.handle('office', { act: 'size', narrow: true }), true); await settle();
+  assert.equal(office3()?.open, false, '나중에 좁힌 창에서는 목록이 먼저다');
+});
+
+/* Fable 최종 검수 F2: 점검 봇을 상으로 두면 더하는 회차가 점검 봇의 줄만 다시 읽는다. 다른 봇은 정한 시각 회차의 때를 말한다 */
+test('office: with the check bot on 상, the other bots name the next set-time round, not the extra round (Fable 검수 F2)', async t => {
+  const t0 = Date.now();
+  const hhmm = at => { const d = new Date(at); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  // 정한 시각은 세 시간 전이고 그 회차는 끝났다. 더하는 회차는 19분 전에 끝났다
+  const slot = Math.floor((t0 - 3 * 3600e3) / 60e3) * 60e3;
+  const sched = { v: 2, on: true, time: hhmm(slot), picked: true, since: t0 - 5 * 864e5, timeAt: null, last: { startedAt: slot + 60e3, doneAt: slot + 5 * 60e3, auto: true },
+    tries: null, book: null, lv: 2, extra: { startedAt: t0 - 20 * 60e3, doneAt: t0 - 19 * 60e3 } };
+  const s = normalizeSchedule(sched, t0), extraNext = guardNextAt(s, t0), slotNext = guardSlotNextAt(s, t0);
+  assert.ok(extraNext > t0 && extraNext < slotNext, '점검 봇은 더하는 회차가 먼저다');
+  const storage = memoryStorage();
+  storage.setItem(TODAY_SCHEDULE_KEY + ACCOUNT, JSON.stringify(sched));
+  const h = await enter(t, {}, { storage });
+  const line = () => h.room().more?.office?.detail?.stateLine || '';
+  const words = at => timeWords(hhmm(at));
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  // 점검 봇 자신의 다음 때(더하는 회차)는 모델 시험이 본다. 여기서는 조정기가 정한 시각 회차의 때를 따로 넘기는지 본다
+  for (const b of ['guest', 'money', 'mkt']) {
+    assert.equal(h.face.handle('office', { act: 'c', id: `bot:${b}` }), true); await settle();
+    assert.ok(line().includes(words(slotNext)), `${b}: ${line()}`);
+    assert.ok(!line().includes(words(extraNext)), `${b}: ${line()}`);
+  }
+});
+
+/* Fable 최종 검수 F3: 기획 봇 일지의 수는 그 회차가 새로 올린 공고다 */
+test('office journal: the grant bot line counts what that round posted, not every notice still on the board (Fable 검수 F3)', async t => {
+  const lastAt = new Date(Date.now() - 3600e3).toISOString();
+  const rows = ['N1', 'N2', 'N3'].map(no => ({ no, title: `${no} 공고`, found: lastAt }));
+  let snap = { ok: true, known: true, open: true, on: true, level: 1, want: 1, top: 3, key: 'k1', lastAt, next: null, failed: false, running: false, posted: 2, rows };
+  const solioBots = { snapshot: async () => snap, act: async () => ({ ok: true }), onChanged: () => () => {} };
+  const storage = memoryStorage();
+  const h = await enter(t, { solioBots }, { storage });
+  const grantRows = () => (JSON.parse(storage.getItem(OFFICE_KEY + ACCOUNT) || '{}').rows || []).filter(r => r.b === 'grant');
+  assert.equal(h.face.handle('place', 'oneclick'), true); await settle(30);
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  assert.deepEqual(grantRows().map(r => [r.k, r.n]), [['grant', 2]]);
+  // 본체가 수를 주지 않는 판이면 수 문장 없이 적는다(판에 남은 공고 셋을 세지 않는다)
+  const later = new Date(Date.now() - 60e3).toISOString();
+  snap = { ...snap, lastAt: later, posted: undefined };
+  assert.equal(h.face.handle('place', 'oneclick'), true); await settle(30);
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  assert.deepEqual(grantRows().map(r => [r.k, r.n]).sort(), [['grant', 0], ['grant', 2]]);
 });

@@ -274,7 +274,7 @@ test('6-2 4번: 본체가 지은 오늘 장면의 칸이 정한 목록과 같다
 });
 
 test('6-2 5번: 머리의 자리는 셋이다', () => {
-  assert.deepEqual(PLACES.map(p => [p.key, p.label]), [['oneclick', '오늘'], ['setup', '내 가게'], ['more', '더 보기']], '새 기능은 자리를 늘리지 않습니다. ' + RULE);
+  assert.deepEqual(PLACES.map(p => [p.key, p.label]), [['oneclick', '오늘'], ['more', '사무실'], ['setup', '내 가게']], '새 기능은 자리를 늘리지 않습니다. ' + RULE);
 });
 
 test('지키는 시험이 실제로 막는다: 몰래 더한 단추, 빌린 열쇠, 출처 없는 칸, 고정 표의 새 칸, 장면의 새 칸', async () => {
@@ -420,6 +420,14 @@ test('뷰의 누름은 열쇠만 보낸다: 단추는 c, 칸은 field, 키는 ke
   input.value = '망원동 사진관';
   input.dispatchEvent(new m.window.Event('input', { bubbles: true }));
   assert.deepEqual(m.sent.at(-1), { act: 'field', key: 'oneLiner', value: '망원동 사진관' });
+  // 한글을 조합하는 동안의 낱자는 보내지 않고, 조합이 끝나면 그 값을 보낸다(1단계 화면 검수 F3)
+  const sentBefore = m.sent.length;
+  input.value = '망원동 사진ㄱ';
+  input.dispatchEvent(new m.window.Event('input', { bubbles: true, isComposing: true }));
+  assert.equal(m.sent.length, sentBefore, '조합 중의 값은 보내지 않는다');
+  input.value = '망원동 사진관 본점';
+  input.dispatchEvent(new m.window.Event('compositionend', { bubbles: true }));
+  assert.deepEqual(m.sent.at(-1), { act: 'field', key: 'oneLiner', value: '망원동 사진관 본점' });
   // 아무 데도 초점이 없을 때 키는 body로 온다
   m.document.body.dispatchEvent(new m.window.KeyboardEvent('keydown', { key: 'j', bubbles: true, cancelable: true }));
   assert.deepEqual(m.sent.at(-1), { act: 'key', key: 'down' });
