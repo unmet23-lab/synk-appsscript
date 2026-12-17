@@ -1749,6 +1749,9 @@ test('서버준비.sh: 문법이 맞고, 세 사용자 · 폴더 권한 · 리�
   assert.deepEqual(outsiders, [
     'id -u synk-ops >/dev/null 2>&1 || return 0',
     'AGENT=synk-ops migrate_agent_spool /var/lib/synk-ops "$ROOT/data/ledger-spool-ops"',
+    'id -u synk-argon-ultra >/dev/null 2>&1 || return 0',
+    'local home=/home/synk-argon-ultra',
+    'AGENT=synk-argon-ultra migrate_agent_spool "$home" "$ROOT/data/ledger-spool-argon"',
     ...[['ops', 'synk-ops'], ['argon', 'synk-argon-ultra']].flatMap(([id, user]) => [
       `if id -u ${user} >/dev/null 2>&1; then`,
       ...['', '/deferred', '/quarantine'].map(sub => `d $ROOT/data/ledger-spool-${id}${sub} 2770 ${user} $SPOOL_GROUP -`),
@@ -6441,8 +6444,10 @@ test('생산자 저장 잠금이 풀려야 인수하고 이동 도중 생긴 하
   const lstat = fs.lstatSync;
   t.mock.method(fs, 'lstatSync', (file, ...args) => {
     const st = lstat(file, ...args);
-    if (st && file === box) st.mode = 0o42770;
-    if (st && (file === src || file === bad)) st.mode = 0o100660;
+    if (st && (file === box || file === src || file === bad)) {
+      const mode = file === box ? 0o42770 : 0o100660;
+      st.mode = typeof st.mode === 'bigint' ? BigInt(mode) : mode;
+    }
     return st;
   });
   const rename = fs.renameSync;
