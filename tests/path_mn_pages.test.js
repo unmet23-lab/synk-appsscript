@@ -127,6 +127,8 @@ test('쪽마다 몽골어, 방문 셈 태그, 60초 확인 단추 하나가 있�
   }
 });
 
+/** 고정 글 key의 몽골어에서 {date} 앞 머리 + 날짜(TH는 날짜를 <span class="nw">로 감싼다) */
+const datedText = (key, date) => `${mn.TEXT[key].mn.split('{date}')[0]}<span class="nw">${date}`;
 /** 쪽 본문의 바깥 원문 링크(새 탭) 주소들 */
 const sourceLinks = (body) => [...body.matchAll(/<a [^>]*href="(https?:\/\/[^"]+)"[^>]*target="_blank" rel="noopener"/g)].map((m) => m[1]);
 
@@ -140,8 +142,14 @@ test('쪽마다 원문 링크, 확인일, 환율 날짜가 있고 몽골은행 �
     const name = path.relative(ROOT, f);
     assert.ok(sourceLinks(body).length >= 1, `${name}: 원문 링크가 없습니다`);
     assert.ok(body.includes(data.MNT_RATE.rateDate), `${name}: 환율 날짜가 없습니다`);
-    assert.match(body, /\d{4}-\d{2}-\d{2}/, name);
     const id = path.basename(path.dirname(f));
+    // 확인일은 환율 날짜와 따로, 쪽 종류마다 그 글과 실제 값으로 본다
+    const prog = data.PROGRAMS.find((x) => x.id === id);
+    if (prog) assert.ok(body.includes(datedText('checkedLine', prog.checkedAt)), `${name}: 원문과 대조한 날(${prog.checkedAt})이 없습니다`);
+    else if (id === 'this-week') assert.ok(body.includes(mn.TEXT.changedOn.mn.split('{date}')[0]) || body.includes(mn.TEXT.lastChecked.mn.split('{date}')[0]), `${name}: 고친 날이나 마지막으로 대조한 날이 없습니다`);
+    else for (const x of data.PROGRAMS.filter((q) => ids.has(q.id))) {
+      assert.ok(body.includes(`<span class="lab">${mn.TEXT.colChecked.mn}</span>${x.checkedAt}</span>`), `${name}: ${x.id}의 확인한 날(${x.checkedAt})이 없습니다`);
+    }
     const rateSrc = (body.match(/class="mn-rate-src"/g) || []).length;
     if (ids.has(id)) {
       assert.equal(rateSrc, 0, `${name}: 과정 쪽은 원문 목록에 몽골은행 링크가 따로 있다`);
@@ -156,6 +164,8 @@ test('쪽마다 원문 링크, 확인일, 환율 날짜가 있고 몽골은행 �
   const out = await mn.render({ root: repo.dir, dataRel: repo.rel, date: '2026-12-08', outDir: path.join(repo.dir, 'out') });
   const empty = mainOf(out.files.get(path.join(repo.dir, 'out', 'this-week', 'index.html')));
   assert.ok(empty.includes(mn.TEXT.none.mn), '바뀐 것이 없다는 줄이 있어야 한다');
+  const latest = (await loadFile(repo.file)).PROGRAMS.filter((p) => p.example === false).reduce((m, p) => (p.checkedAt > m ? p.checkedAt : m), '');
+  assert.ok(empty.includes(datedText('lastChecked', latest)), `마지막으로 대조한 날(${latest})이 없습니다`);
   assert.ok(sourceLinks(empty).includes(rateUrl));
   assert.ok(empty.includes(data.MNT_RATE.rateDate));
 });
