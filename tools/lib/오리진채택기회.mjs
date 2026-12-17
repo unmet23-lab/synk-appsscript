@@ -67,6 +67,8 @@ function 대조(r,장,날별,ms) {
   else if (전달) 상태=거절?'검토 후 미채택':'조회 후 결정 미확인';
   else if (미조회) 상태='미조회 명시';
   else if (착수 || r.진행==='만드는중' || r.진행==='검수중') 상태='조회 여부 미확인';
+  else if (r.유효==='담당 확인 필요') 상태='담당 확인 필요';
+  else if (r.별도담당) 상태='다른 세션 담당';
   else if (r.진행==='보류') 상태='작업 보류';
   else if (r.진행==='설계중') 상태='설계 중';
   else if (r.진행==='기획됨') 상태='구현 대기';
@@ -94,6 +96,7 @@ function 요약(rows) {
   const 비교=검수.filter(x=>x.이전검수?.검수 && !x.이전검수.미통과 && !x.검수.미통과);
   const 평균=k=>합(비교,x=>x[k].수정횟수)/합(비교,x=>x[k].검수);
   return {추천:rows.length,현재유효:rows.filter(x=>x.유효==='현재 유효').length,
+    다른세션추천:rows.filter(x=>x.다른세션).length,다른세션활용확인:rows.filter(x=>x.다른세션?.활용==='확인').length,
     기회:기회.length,채택:채택.length,채택률:기회.length?채택.length/기회.length:null,
     채택작업:중복제외.size,검수작업:검수.length,수정횟수:검수.length?수정:null,
     검수작업당수정:검수.length?수정/검수.length:null,미통과:검수.length?합(검수,x=>x.검수.미통과):null,

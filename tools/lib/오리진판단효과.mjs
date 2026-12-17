@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { 관련점검 } from './오리진엔진대조.mjs';
 import 판 from '../오리진판.js';
 import 성과 from './오리진성과.cjs';
+import { 다른세션대조 } from './다른세션대조.mjs';
 import { 기여집계 } from './오리진채택기회.mjs';
 import { 기록조회 } from './오리진판단기록.mjs';
 import { 대조항목 } from './추천지적대조.mjs';
@@ -269,15 +270,21 @@ function 조회환경() {
 
 export function 근거조회(뿌리) {
   const 캐시=new Map();
+  let 원격,끝=Infinity;
+  const 기준판=()=>원격??=git('rev-parse','--verify','refs/remotes/origin/master^{commit}').trim();
   function git(...a) {
-    return execFileSync('git',['--no-replace-objects',...a],{cwd:뿌리,env:조회환경(),encoding:'utf8',timeout:8000,windowsHide:true,
+    const 한도=Math.floor(Math.min(8000,끝-performance.now()));
+    if (한도<1) throw Error('TIMEOUT');
+    return execFileSync('git',['--no-replace-objects',...a],{cwd:뿌리,env:조회환경(),encoding:'utf8',timeout:한도,windowsHide:true,
       maxBuffer:2*1024*1024,stdio:['ignore','pipe','ignore']});
   }
   function 커밋(hash) {
     const [head,...body]=git('show','-s','--format=%H %ct %P%n%B',hash+'^{commit}','--').split('\n');
     const [sha,sec,...parents]=head.trim().split(' ');
     if (!/^[0-9a-f]{40}$/.test(sha) || !sha.startsWith(hash) || !/^\d+$/.test(sec) || parents.length>1) return null;
-    git('merge-base','--is-ancestor',sha,'origin/master');
+    const 기준=기준판();
+    try { git('merge-base','--is-ancestor',sha,기준); }
+    catch(e) { if (e.status===1) return null; throw e; }
     const 파일=git('diff-tree','--root','--no-renames','--no-ext-diff','--no-textconv','-r','-z','--no-commit-id',
       '--numstat','--diff-filter=AM',sha,'--').split('\0')
       .flatMap(line=>{
@@ -287,7 +294,7 @@ export function 근거조회(뿌리) {
       });
     return {sha,ms:Number(sec)*1000,본문:body.join('\n'),파일,작업:new Map()};
   }
-  return (hash,r)=>{
+  const 조회=(hash,r)=>{
     if (!/^[0-9a-f]{7,40}$/.test(hash) || !/^[a-zA-Z0-9-]+$/.test(r.id)) return null;
     try {
       if (!캐시.has(hash)) 캐시.set(hash,커밋(hash));
@@ -302,6 +309,45 @@ export function 근거조회(뿌리) {
       return v.작업.get(r.id)?{sha:v.sha,ms:v.ms}:{사유:'작업 범위의 파일 변경 미확인'};
     } catch { return null; }
   };
+  // 외부 세션은 표식이 없어도 작업 반영 여부만 따로 확인한다. 조회 결과를 곧바로 적용으로 세지 않는다.
+  조회.별도=(한도)=>{
+    끝=한도;
+    const 판읽기=(id,sha=기준판())=>{
+      if (!/^[A-Za-z0-9-]+$/.test(id)) throw Error('INVALID_ID');
+      const file='docs/오리진/판/'+id+'.md';
+      return 판.장풀기(git('show',sha+':'+file),file);
+    };
+    return {판읽기:id=>판읽기(id),변경(hash,id) {
+      if (!/^[0-9a-f]{7,40}$/.test(hash)) return null;
+      if (!캐시.has(hash)) {
+        try { 캐시.set(hash,커밋(hash)); }
+        catch (e) {
+          if (e.status!==128) throw e;
+          try { git('rev-parse','--quiet','--verify',hash+'^{commit}'); }
+          catch (err) { if (err.status===1) return null; throw err; }
+          throw e;
+        }
+      }
+      const v=캐시.get(hash);
+      if (!v) return null;
+      let 장;
+      try { 장=판읽기(id,v.sha); }
+      catch (e) {
+        if (e.status===128 && !git('ls-tree',v.sha,'--','docs/오리진/판/'+id+'.md')) return null;
+        throw e;
+      }
+      const 파일=v.파일.filter(f=>작업범위(장,[f]));
+      if (!파일.length) return null;
+      return {sha:v.sha,ms:v.ms,본문:v.본문,장,파일,
+        지문(f) {
+          if (!파일.includes(f)) throw Error('INVALID_FILE');
+          const 원본=git('show',v.sha+':'+f);
+          if (원본.includes('\uFFFD')) return null;
+          return createHash('sha256').update(원본.replaceAll('\r\n','\n')).digest('hex');
+        }};
+    },끝내기(){ 끝=Infinity; }};
+  };
+  return 조회;
 }
 
 // 판에 적기 줄이 없을 때도 같은 표식과 실제 변경이 모두 남은 커밋을 찾는다. 자동 채택하지 않는다.
@@ -338,6 +384,7 @@ export function 판단효과(일별,장들,ms,뿌리,사례표,표시,기준날)
   const 집계=효과집계(일별,장들,ms,{확인,이력,사례표,표시,기준날});
   let 판단일별=[];
   try { 판단일별=기록조회(ms).일별; } catch { /* 원본을 읽지 못하면 모델을 추측하지 않는다. */ }
+  const 다른세션=다른세션대조(집계,장들,뿌리,ms,확인);
   const 사용=기여집계(집계,장들,일별,판단일별,ms,지문,rows=>누락대조(뿌리,rows,ms,확인),이력,지적.상태);
-  return {...집계,...사용,지적자료:지적.상태};
+  return {...집계,...사용,다른세션,지적자료:지적.상태};
 }

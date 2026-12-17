@@ -122,7 +122,7 @@ const 기준들 = [
     '정상 완료 직전과 직후에 시간 제한을 걸어 완료된 일이 실패나 중복으로 남지 않는지 확인한다.'],
 ];
 
-function 작은파일(파일, 한도) {
+export function 작은파일(파일, 한도) {
   const st = fs.lstatSync(파일);
   확인(st.isFile() && st.size <= 한도);
   return JSON.parse(fs.readFileSync(파일, 'utf8').replace(/^\uFEFF/, ''));
@@ -351,14 +351,26 @@ export function 사업확인(뿌리, 표, 지금ms) {
 }
 
 // 검수 시각으로 기간을 나누고, 지난 기간 뒤에 보관된 묶음도 현재 위치에서 읽는다.
+export function 검수위치(뿌리,시작,끝ms) {
+  if (!뿌리) return [];
+  const tmp=path.join(뿌리,'.tmp');
+  const dir=fs.lstatSync(tmp,{throwIfNoEntry:false});
+  if (!dir) return [];
+  확인(dir.isDirectory());
+  const 결과=빈검수('정상');
+  return 검수자리(path.join(tmp,'검수'),검수대기(tmp),시작,끝ms,결과);
+}
+function 검수대기(tmp) {
+  return process.platform === 'win32' && !process.env.NODE_TEST_CONTEXT
+    && fs.existsSync(정리.기본.임시) && fs.realpathSync.native(tmp) === fs.realpathSync.native(정리.기본.임시)
+    ? [정리.기본.대기, 정리.기본.먼대기] : [];
+}
 export function 운영반복(뿌리, 장목록, 시작, 끝ms, 이력, 조회ms = 끝ms) {
   if (!뿌리) return 빈검수('별도 실행');
   const tmp = path.join(뿌리, '.tmp');
   try {
     확인(fs.lstatSync(tmp).isDirectory());
-    const 대기 = process.platform === 'win32' && !process.env.NODE_TEST_CONTEXT
-      && fs.existsSync(정리.기본.임시) && fs.realpathSync.native(tmp) === fs.realpathSync.native(정리.기본.임시)
-      ? [정리.기본.대기, 정리.기본.먼대기] : [];
+    const 대기 = 검수대기(tmp);
     return 반복확인(path.join(tmp, '검수'), 장목록, 시작, 끝ms, 이력, 대기, 조회ms);
   } catch (e) { return 빈검수(e.code === 'ENOENT' ? '자료 없음' : '읽기 확인'); }
 }
