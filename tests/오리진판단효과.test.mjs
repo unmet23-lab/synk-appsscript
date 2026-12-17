@@ -13,7 +13,7 @@ import {관련점검} from '../tools/lib/오리진엔진대조.mjs';
 import {작업제안} from '../tools/lib/개선기획.mjs';
 import {작업판단} from '../tools/lib/오리진판단기록.mjs';
 import {엔진현황,미완료} from '../tools/lib/오리진엔진기록.mjs';
-import {추천연결,근거안내,효과집계,판단효과} from '../tools/lib/오리진판단효과.mjs';
+import {추천연결,근거안내,효과집계,판단효과,작업범위} from '../tools/lib/오리진판단효과.mjs';
 
 const t=Date.parse('2026-12-17T15:05:00+09:00'), m=60_000, day=86400000;
 const row=(format,post='youtube:private')=>({kind:'판정',point:'72h',post,format,platform:post.split(':')[0],at:new Date(t).toISOString()});
@@ -234,6 +234,50 @@ test('장부와 조회, 형식 검증 실패는 원문을 버리고 원인이 �
   text='private';
   assert.deepEqual(await 게시학습({},t),{상태:'분류 확인 필요',사유:'게시 장부'});
 });
+test('설계의 변경 목록에서 파일, 하위 폴더와 같은 곳에 나열한 파일만 더한다',()=>{
+  const 장=판.장풀기([
+    '## 설계','- 새로: `tools/목록밖.js`','### 바꿀 파일',
+    '- 새로: `./tools/새로.js`, `experiences/앱/public/`, `tools/`, `tests/비교.js`처럼',
+    '- 고침: `experiences/앱/app.js`(`#mn` 우선)와 `i18n.mjs`, 그 시험, `tools/한국어/목록.json`',
+    '- 고침(입구): `tools/입구.js`','- 고침, 재생기: `lib/p.js`, `strings.mjs`, `style.css`',
+    '- 고침, 말하기 서버(SYNK-talk 저장소): `lib/다른.js`','- 이 저장소: `docs/기획.md`',
+    '- 참고: `lib/예시.js`','- 새로: `/tmp/x.js`, `tools/../x.js`, `주소.im/page/`, `node tools/check.js`',
+    '```md','- 새로: `tools/예제.js`','```','### 시험 계획','- 새로: `tools/검사.js`',
+    '## 하지 않을 것','### 바꿀 파일','- 고침: `tools/제외.js`','## 완료 조건','- `tests/기존.js`'
+  ].join('\n'));
+  for (const f of ['tools/새로.js','experiences/앱/public/x/y.js','experiences/앱/app.js','experiences/앱/i18n.mjs',
+    'tools/한국어/목록.json','tools/입구.js','lib/p.js','lib/strings.mjs','lib/style.css','docs/기획.md','tests/기존.js']) {
+    assert.equal(작업범위(장,[f]),true,f);
+  }
+  for (const f of ['tools/목록밖.js','experiences/앱/public2/y.js','i18n.mjs','lib/i18n.mjs','tools/예제.js',
+    'tools/제외.js','tools/검사.js','lib/다른.js','lib/예시.js','tests/비교.js','tmp/x.js','x.js','주소.im/page/x',
+    'tools/check.js','tools/기타.js']) assert.equal(작업범위(장,[f]),false,f);
+});
+test('고치지 않음은 다른 절의 명시와 넓은 폴더보다 우선하며 다른 변경의 근거는 유지한다',()=>{
+  const 장=판.장풀기([
+    '## 설계','### 바꿀 파일','- 고침: `app/자산/`, `tools/금지.js`',
+    '- 고치지 않음: `app/자산/보존/` 전부, `tools/금지.js`, 셈(`core.mjs`), `tests/` 전부',
+    '## 만들 것','- `tools/금지.js`와 비교, `tests/시험.js`','## 완료 조건','- `app/자산/보존/a.js`, `app/자산/core.mjs`'
+  ].join('\n'));
+  const 제외=['tests/시험.js','app/자산/보존/a.js','app/자산/보존/b.js','tools/금지.js','app/자산/core.mjs'];
+  assert.equal(작업범위(장,제외),false);
+  assert.equal(작업범위(장,[...제외,'app/자산/보존본/a.js']),true);
+});
+test('변경과 제외의 설명, 점 폴더와 같은 이름인 다른 앱의 파일을 구별한다',()=>{
+  const 장=판.장풀기([
+    '## 설계','### 바꿀 파일','- 고침(이 저장소): `tools/a.js`, `.github/workflows/a.yml`',
+    '- 고침: `experiences/새앱/core.mjs`, `tools/b.js`',
+    '- 고치지 않음: `tools/b.js`의 출력 형식, 60초 확인의 셈(`core.mjs`)',
+    '- 고치지 않음(이번 범위 제외): `tools/금지.js`, `.github/workflows/b.yml`, `c.yml`',
+    '<!--','- 새로: `tools/주석.js`','-->',
+    '## 완료 조건','- `tools/금지.js`, `.github/workflows/b.yml`, `.github/workflows/c.yml`, `experiences/기존앱/core.mjs`'
+  ].join('\n'));
+  for (const f of ['tools/a.js','tools/b.js','.github/workflows/a.yml','experiences/새앱/core.mjs']) {
+    assert.equal(작업범위(장,[f]),true,f);
+  }
+  assert.equal(작업범위(장,['tools/금지.js','.github/workflows/b.yml','.github/workflows/c.yml',
+    'experiences/기존앱/core.mjs','tools/주석.js']),false);
+});
 test('실제 판 형식과 임시 저장소, 검수묶음에서 채택과 수정 및 같은 유형의 재지적을 읽는다',t0=>{
   const cwd=mkdtempSync(join(tmpdir(),'origin-evidence-'));
   t0.after(()=>rmSync(cwd,{recursive:true,force:true}));
@@ -246,7 +290,8 @@ test('실제 판 형식과 임시 저장소, 검수묶음에서 채택과 수정
   mkdirSync(board,{recursive:true});
   mkdirSync(join(cwd,'tools'));
   const planFile=join(board,id+'.md');
-  const planText=['# 작업','## 만들 것','- 위치 \`tools/대상.js\`','## 하지 않을 것','- \`tools/다른.js\`','## 기록',''].join('\n');
+  const planText=['# 작업','## 설계','### 바꿀 파일','- 새로: `tools/설계.js`','- 고치지 않음: `tools/금지.js`',
+    '## 만들 것','- 위치 `tools/대상.js`, 비교할 `tools/금지.js`','## 하지 않을 것','- `tools/다른.js`','## 기록',''].join('\n');
   writeFileSync(planFile,planText);
   const 저장=(file,msg)=>{
     if (file) writeFileSync(join(cwd,file),msg+'\\n'+git('status','--porcelain').length);
@@ -255,11 +300,13 @@ test('실제 판 형식과 임시 저장소, 검수묶음에서 채택과 수정
     return git('rev-parse','HEAD');
   };
   const 표식='작업 [판단 '+code('개선')+']';
+  const design=저장('tools/설계.js',표식);
+  const denied=저장('tools/금지.js',표식);
   const unrelated=저장('tools/다른.js',표식);
   const noTag=저장('tools/대상.js','sample');
   const empty=저장(null,표식);
   const sha=저장('tools/대상.js',표식);
-  writeFileSync(planFile,planText.replace('대상.js','다른.js'));
+  writeFileSync(planFile,planText.replace('대상.js','다른.js').replace('설계.js','뒤늦게.js'));
   const logOnly=저장(null,표식);
   git('update-ref','refs/remotes/origin/master',logOnly);
   const 이름='origin-'+id,dir=join(cwd,'.tmp','검수',이름);
@@ -282,9 +329,10 @@ test('실제 판 형식과 임시 저장소, 검수묶음에서 채택과 수정
   assert.equal(v.전체.같은유형재지적확인,1);
   assert.deepEqual(v.지적대조,{작업유형수:1,적용전:1,같은분:0,적용후:2,재지적작업:1});
   assert.doesNotMatch(JSON.stringify(v),/대상\.js|다른\.js|경로 구분자 오류/);
-  for (const h of [unrelated,noTag,empty,logOnly]) {
-    const 가짜={...장,전체기록:장.전체기록.map(x=>({...x,글:x.글?.replace(sha,h)}))};
-    const z=판단효과([일],[가짜],t+10*m,cwd,[]);
+  const 재판정=h=>판단효과([일],[{...장,전체기록:장.전체기록.map(x=>({...x,글:x.글?.replace(sha,h)}))}],t+10*m,cwd,[]);
+  assert.equal(재판정(design).전체.적용,1,'해당 커밋의 설계에만 있는 대상');
+  for (const h of [denied,unrelated,noTag,empty,logOnly]) {
+    const z=재판정(h);
     assert.equal(z.전체.적용,0);
     assert.equal(z.근거확인필요,1);
     assert.equal(z.검수,null);

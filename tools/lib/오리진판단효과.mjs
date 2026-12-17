@@ -165,7 +165,59 @@ export function 효과집계(일별,장들,ms,{확인,이력=new Map(),사례표
 
 // 기록과 같은 추천 표식이 있고 그 커밋의 작업 범위에서 실제 파일 내용이 바뀌었는지 확인한다.
 // 경로와 커밋 본문은 읽는 동안에만 쓰고 보고서에는 고정된 판정 사유만 남긴다.
-function 작업범위(장,파일) {
+// 설계에는 참고 구현과 시험 예시도 있으므로 바꿀 파일 목록의 명시된 행만 읽는다.
+function* 설계목록(장) {
+  const 절=장.절.get('설계');
+  if (!절) return;
+  let 목록=false,울타리='',주석=false;
+  for (const {글} of 장.줄들.slice(절.시작,절.끝)) {
+    const 줄=글.trim();
+    if (울타리) {
+      if (줄.startsWith(울타리) && /^(```+|~~~+)$/.test(줄)) 울타리='';
+      continue;
+    }
+    if (주석 || 줄.startsWith('<!--')) {
+      주석=!줄.includes('-->');
+      continue;
+    }
+    const 시작=/^(```+|~~~+)/.exec(줄);
+    if (시작) { 울타리=시작[1]; continue; }
+    if (/^#{1,6}\s/.test(줄)) 목록=/^###\s+바꿀 파일$/.test(줄);
+    if (!목록) continue;
+    const 행=/^[-*]\s+(새로|고침|이 저장소|고치지 않음)(\s*\([^:]*\)|,\s*[^:]+)?\s*:\s*(.+)$/.exec(줄);
+    if (!행) continue;
+    const 금지=행[1]==='고치지 않음',설명=(행[2]??'').replace(/이 저장소/g,'');
+    if (/저장소|SYNK-talk/.test(설명) || (!금지 && /제외|금지|않음/.test(설명))) continue;
+    yield {본문:행[3],금지};
+  }
+}
+
+function 설계경로(본문,금지) {
+  const 결과=[];
+  let 앞폴더='',끝=0;
+  for (const 토큰 of 본문.matchAll(/\x60([^\x60]+)\x60/g)) {
+    const 경로=토큰[1].replace(/^\.\//,'');
+    const 사이=본문.slice(끝,토큰.index),뒤=본문.slice(토큰.index+토큰[0].length);
+    if (!금지 && /^(?:처럼|의 방식|[을를] 참고|와 비교|과 비교)/.test(뒤)) { 앞폴더=''; continue; }
+    if (금지 && /^의\s*(?:출력 형식|입력 형식|동작|내용 중|인터페이스)/.test(뒤)) { 앞폴더=''; continue; }
+    if (/^\.?[\p{L}\p{N}_-]+\/[^\s:\\*?"<>|]*$/u.test(경로) && !경로.includes('..') && !경로.includes('//')) {
+      결과.push(경로);
+      앞폴더=경로.slice(0,경로.lastIndexOf('/')+1);
+    } else if (/^[\p{L}\p{N}_-][\p{L}\p{N}_.-]*\.[a-z0-9]+$/u.test(경로)) {
+      // 'app.js(설명)와 i18n.mjs' 같은 나열만 바로 앞 파일의 폴더를 이어받는다.
+      if (앞폴더 && /^\s*(?:\([^()]*\)\s*)?(?:와|과|,)\s*$/.test(사이)) 결과.push(앞폴더+경로);
+      else {
+        if (금지) 결과.push(경로);
+        앞폴더='';
+      }
+    } else continue;
+    끝=토큰.index+토큰[0].length;
+  }
+  return 결과;
+}
+
+export function 작업범위(장,파일) {
+  const 대상=[],설계=[],제외=[];
   for (const 이름 of ['만들 것','완료 조건']) {
     const 절=장.절.get(이름);
     if (!절) continue;
@@ -173,11 +225,18 @@ function 작업범위(장,파일) {
       for (const [,값] of 줄.글.matchAll(/\x60([^\x60]+)\x60/g)) {
         const 경로=값.replace(/^\.\//,'');
         if (!경로 || 경로.startsWith('/') || 경로.includes('..')) continue;
-        if (파일.some(f=>f===경로 || (경로.endsWith('/') && 경로.split('/').length>=3 && f.startsWith(경로)))) return true;
+        대상.push(경로);
       }
     }
   }
-  return false;
+  for (const {본문,금지} of 설계목록(장)) {
+    (금지?제외:설계).push(...설계경로(본문,금지));
+  }
+  const 포함=(f,p)=>f===p || (p.endsWith('/') && f.startsWith(p));
+  const 허용=[...대상,...설계].filter(p=>!p.endsWith('/') || p.split('/').length>=3);
+  // 정확한 제외 경로는 항상 우선한다. 이름만 적은 제외는 다른 폴더에 명시한 변경까지 막지 않는다.
+  return 파일.some(f=>허용.some(p=>포함(f,p)) && !제외.some(p=>포함(f,p)) &&
+    (설계.includes(f) || !제외.some(p=>!p.includes('/') && f.endsWith('/'+p))));
 }
 
 function 근거조회(뿌리) {
