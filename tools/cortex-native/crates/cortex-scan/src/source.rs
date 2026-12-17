@@ -123,6 +123,41 @@ fn parse(file: &str, text: &str) -> Doc {
     doc
 }
 
+// Directory contents can be shared by parallel batches, never by two scans.
+// Do not hold the table lock across I/O or publish a partial/failed listing.
+#[cfg(not(windows))]
+type Names = HashSet<String>;
+#[cfg(windows)]
+type Names = Arc<HashSet<String>>;
+#[cfg(windows)]
+type Listing = Arc<std::sync::Mutex<Option<Names>>>;
+#[cfg(windows)]
+#[derive(Default)]
+struct Listings(std::sync::Mutex<HashMap<String, Listing>>);
+
+#[cfg(windows)]
+impl Listings {
+    fn read(&self, root: &Path, dir: &str) -> io::Result<Names> {
+        let entry = self
+            .0
+            .lock()
+            .unwrap()
+            .entry(dir.to_owned())
+            .or_default()
+            .clone();
+        let mut ready = entry.lock().unwrap();
+        if let Some(names) = ready.as_ref() {
+            return Ok(names.clone());
+        }
+        let Some(names) = external_names(root, dir)? else {
+            return Ok(Names::default());
+        };
+        let names = Arc::new(names);
+        *ready = Some(names.clone());
+        Ok(names)
+    }
+}
+
 struct Graph<'a> {
     root: &'a Path,
     canonical: PathBuf,
@@ -131,11 +166,13 @@ struct Graph<'a> {
     base: Option<&'a Graph<'a>>,
     docs: HashMap<String, Arc<Doc>>,
     resolved: HashMap<String, Option<String>>,
-    external: HashMap<String, HashSet<String>>,
+    external: HashMap<String, Names>,
+    #[cfg(windows)]
+    listings: &'a Listings,
     errors: Vec<Value>,
 }
 
-fn external_names(root: &Path, dir: &str) -> io::Result<HashSet<String>> {
+fn external_names(root: &Path, dir: &str) -> io::Result<Option<HashSet<String>>> {
     let mut names = HashSet::new();
     let items = match fs::read_dir(root.join(dir)) {
         Ok(items) => items,
@@ -145,7 +182,7 @@ fn external_names(root: &Path, dir: &str) -> io::Result<HashSet<String>> {
                 io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
             ) =>
         {
-            return Ok(names)
+            return Ok(None)
         }
         Err(e) => return Err(e),
     };
@@ -157,7 +194,7 @@ fn external_names(root: &Path, dir: &str) -> io::Result<HashSet<String>> {
         }
         names.insert(name);
     }
-    Ok(names)
+    Ok(Some(names))
 }
 fn safe_candidate(p: &str) -> bool {
     !p.is_empty()
@@ -176,6 +213,8 @@ impl Graph<'_> {
             tree: self.tree,
             cache: self.cache,
             base: Some(self),
+            #[cfg(windows)]
+            listings: self.listings,
             docs: HashMap::new(),
             resolved: HashMap::new(),
             external: HashMap::new(),
@@ -298,11 +337,15 @@ impl Graph<'_> {
                             && !self.tree.links.contains(dir)
                             && !self.tree.folded().contains(&dir.to_lowercase())
                         {
-                            return HashSet::new();
+                            return Names::default();
                         }
-                        external_names(self.root, dir).unwrap_or_else(|e| {
+                        #[cfg(windows)]
+                        let result = self.listings.read(self.root, dir);
+                        #[cfg(not(windows))]
+                        let result = external_names(self.root, dir).map(Option::unwrap_or_default);
+                        result.unwrap_or_else(|e| {
                             self.errors.push(io_error(dir, e));
-                            HashSet::new()
+                            Names::default()
                         })
                     })
                 };
@@ -783,7 +826,11 @@ pub fn scan(
     }
     files.retain(|f| !f.contains("/node_modules/") && (source(f) || pkg(f)));
     deadline.check()?;
+    #[cfg(windows)]
+    let listings = Listings::default();
     let mut graph = Graph {
+        #[cfg(windows)]
+        listings: &listings,
         root,
         cache: export.is_none().then_some(&cache),
         base: None,
@@ -888,6 +935,40 @@ pub fn scan(
         )
     });
     Ok(scanned)
+}
+
+#[cfg(windows)]
+#[test]
+fn parallel_listings_only_share_successes_within_one_scan() {
+    let root = std::env::temp_dir().join(format!(
+        "solio-listings-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&root).unwrap();
+    let listings = Listings::default();
+    assert!(listings.read(&root, "src").unwrap().is_empty());
+    let dir = root.join("src");
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("First.js"), "").unwrap();
+    fs::create_dir(dir.join("nested")).unwrap();
+    let (left, right) = rayon::join(
+        || listings.read(&root, "src").unwrap(),
+        || listings.read(&root, "src").unwrap(),
+    );
+    assert!(Arc::ptr_eq(&left, &right));
+    assert!(left.contains("first.js") && left.contains("nested/"));
+    assert!(listings.read(&root, "\0").is_err());
+    assert!(listings.read(&root, "\0").is_err());
+
+    fs::remove_file(dir.join("First.js")).unwrap();
+    fs::write(dir.join("second.js"), "").unwrap();
+    let next = Listings::default().read(&root, "src").unwrap();
+    assert!(next.contains("second.js") && !next.contains("first.js"));
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

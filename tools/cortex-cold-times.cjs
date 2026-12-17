@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+'use strict';
+
+// Opt-in diagnostic. Every sample runs in a fresh Node and native process.
+// Scan this checkout using the standard bridge (including its normal access-time
+// marker). The test transaction and both WAL counters use a disposable directory.
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { createHash, randomBytes } = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const sha = b => createHash('sha256').update(b).digest('hex');
+const scanPath = path.join(__dirname, 'check-solio-isolation.mjs');
+const clock = () => performance.now();
+
+function writeOne() {
+  process.env.SYNK_CORTEX_NATIVE = 'require';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-cold-'));
+  try {
+    const repoRoot = fs.realpathSync.native(dir);
+    process.env.SYNK_CORTEX_TELEMETRY_DIR = path.join(repoRoot, 'counts');
+    const wal = require('./worker-loop/wal-bridge.cjs');
+    const before = Buffer.from('before'), after = randomBytes(32);
+    const rel = 'lib/sample.txt', target = path.join(repoRoot, rel);
+    const sourcePath = path.join(repoRoot, 'candidate');
+    fs.mkdirSync(path.dirname(target));
+    fs.writeFileSync(target, before, { flag: 'wx' });
+    fs.writeFileSync(sourcePath, after, { flag: 'wx' });
+    const st = fs.statSync(target, { bigint: true });
+    const runId = 'cold-measure';
+    const input = { repoRoot, runId, entries: [{ op: 'MODIFY', rel, sourcePath,
+      baseStartHash: sha(before), baseStartFileId: st.dev + ':' + st.ino, sourceHash: sha(after) }] };
+    const start = clock();
+    const result = wal.commitWithWal(input);
+    const ms = clock() - start;
+    assert.equal(result.code, 0);
+    assert.deepEqual(result.imported, [rel]);
+    assert.deepEqual(fs.readFileSync(target), after);
+    assert.equal(fs.existsSync(wal.walDirFor(repoRoot, runId)), false);
+    const counters = fs.readdirSync(process.env.SYNK_CORTEX_TELEMETRY_DIR).filter(f => f.endsWith('.json'));
+    assert.equal(counters.length, 2);
+    for (const file of counters) {
+      const row = JSON.parse(fs.readFileSync(path.join(process.env.SYNK_CORTEX_TELEMETRY_DIR, file), 'utf8'));
+      assert.equal(row.native, 1);
+      assert.equal(row.fallback, 0);
+    }
+    return { ms, pid: process.pid };
+  } finally {
+    fs.rmSync(dir, { force: true, recursive: true, maxRetries: 4 });
+  }
+}
+
+function cpu() {
+  let idle = 0, total = 0;
+  for (const { times } of os.cpus()) {
+    idle += times.idle;
+    total += Object.values(times).reduce((a, b) => a + b, 0);
+  }
+  return { idle, total };
+}
+
+function sample() {
+  const before = cpu();
+  function call(args) {
+    const env = { ...process.env, SYNK_CORTEX_NATIVE: 'require' };
+    const start = clock();
+    const r = spawnSync(process.execPath, args, { cwd: root, env, windowsHide: true,
+      timeout: 90_000, encoding: 'utf8' });
+    const elapsed = clock() - start;
+    if (r.error) throw r.error;
+    if (!r.pid || r.status !== 0) {
+      const step = args[0] === scanPath ? 'solio-isolation' : 'wal-commit';
+      let reason = r.stderr?.trim();
+      if (!reason && step === 'solio-isolation') {
+        try {
+          const first = JSON.parse(r.stdout).violations?.[0];
+          reason = first?.error || first?.rule;
+        } catch { /* Preserve the status even for a malformed report. */ }
+      }
+      const details = reason ? ' ' + String(reason).slice(0, 800) : '';
+      throw Error(step + ' failed (' + (r.signal || r.status) + ')' + details);
+    }
+    return { elapsed, pid: r.pid, value: JSON.parse(r.stdout) };
+  }
+  const scan = call([scanPath, '--저장소', root, '--json']);
+  assert.ok(scan.value.ok && scan.value.meta.engine === 'rust' && scan.value.scannedSourceFiles > 0);
+  const one = call([__filename, '--one']);
+  assert.equal(one.pid, one.value.pid);
+  const end = cpu();
+  const delta = end.total - before.total;
+  return {
+    priority: os.getPriority(),
+    cpuPercent: delta > 0 ? 100 * (1 - (end.idle - before.idle) / delta) : null,
+    files: scan.value.scannedSourceFiles, scanPid: scan.pid, writePid: one.pid,
+    scanMs: scan.elapsed, scanEngineMs: scan.value.meta.elapsedMs,
+    singleMs: one.value.ms, singleWithFixtureMs: one.elapsed,
+  };
+}
+
+function summarize(rows) {
+  assert.ok(rows.length > 0);
+  function stats(field, limit) {
+    const a = rows.map(row => row[field]).sort((x, y) => x - y);
+    assert.ok(a.every(x => Number.isFinite(x) && x > 0));
+    const n = a.length;
+    return { limit, under: a.filter(x => x < limit).length, samples: n,
+      median: (a[(n - 1) >> 1] + a[n >> 1]) / 2, p95: a[Math.ceil(0.95 * n) - 1], max: a[n - 1] };
+  }
+  const scan = stats('scanMs', 300), single = stats('singleMs', 5);
+  return { scan, single, ok: scan.under === rows.length && single.under === rows.length };
+}
+
+function measure(n) {
+  if (!Number.isSafeInteger(n) || n < 1 || n > 1000) throw Error('Usage: node tools/cortex-cold-times.cjs [1..1000]');
+  const { verifyPinnedBinary } = require('./lib/cortex-native-bridge.cjs');
+  const pin = verifyPinnedBinary();
+  if (!pin.available) throw Error(pin.reason);
+  const refs = pin.binPath.replace(/\.exe$/, '') + '.refs';
+  const digest = process.platform === 'linux' ? 'solio-index-linux.sha256' : 'solio-index.sha256';
+  const index = () => {
+    const expected = fs.readFileSync(path.join(__dirname, 'cortex-native', digest), 'utf8').trim();
+    const meta = fs.lstatSync(refs);
+    assert.ok(meta.isFile() && meta.size > 0 && meta.size <= 64 * 1024 * 1024);
+    assert.equal(sha(fs.readFileSync(refs)), expected);
+    return expected;
+  };
+  const sealed = index();
+  const startedAt = new Date().toISOString();
+  const rows = Array.from({ length: n }, sample);
+  const current = verifyPinnedBinary();
+  assert.equal(index(), sealed);
+  assert.ok(current.available && current.sha256 === pin.sha256 && rows.every(row => row.files === rows[0].files));
+  const busy = rows.filter(row => row.cpuPercent >= 90);
+  return { startedAt, platform: process.platform, node: process.version, binary: pin.sha256, index: sealed,
+    ...summarize(rows), cpuAtLeast90: busy.length ? summarize(busy) : null, rows };
+}
+
+if (require.main === module) {
+  try {
+    if (process.argv.length > 3) throw Error('Usage: node tools/cortex-cold-times.cjs [1..1000]');
+    const child = process.argv[2] === '--one';
+    const data = child ? writeOne() : measure(Number(process.argv[2] ?? 30));
+    process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+    if (!child && !data.ok) process.exitCode = 1;
+  } catch (err) {
+    console.error(err.message);
+    process.exitCode = 2;
+  }
+}
+module.exports = { summarize };
