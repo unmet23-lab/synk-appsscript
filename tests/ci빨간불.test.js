@@ -107,6 +107,15 @@ test('판정하기 — 창 안에 초록이 없으면 첫 빨강을 «적어도�
   assert.match(ci.상태글({ 상태: '빨강', 워크플로: [w] }), /적어도 2회 연속 빨강/);
 });
 
+test('판정하기 — 손으로 거는 PC 판 빌드(pc-release 원천)는 master 판정에서 뺀다', () => {
+  const 판 = ci.판정하기([
+    run(3, 'failure', '2026-12-18T02:51:00Z', { workflowName: 'SYNK Platform unified Preview', event: 'workflow_dispatch' }),
+    run(2, 'success', '2026-12-18T02:00:00Z'),
+  ]);
+  assert.deepEqual(판.map((w) => w.워크플로), ['syntax-check'], 'PC 판 빌드의 장비 배정 실패가 master 빨강으로 뜨지 않는다');
+  assert.equal(판[0].상태, '초록');
+});
+
 test('실패읽기 — 깨진 시험 이름·위치·「→」 안내를 뽑고, 요약에 다시 나온 not ok는 한 번만 센다', () => {
   const r = ci.실패읽기(로그);
   assert.equal(r.시험수, 1);

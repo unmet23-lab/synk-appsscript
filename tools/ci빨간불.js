@@ -38,6 +38,10 @@ const 가지 = 'master';
 const 창 = 100;
 const 빨강결론 = new Set(['failure', 'timed_out', 'startup_failure']);
 const 셈밖결론 = new Set(['cancelled', 'skipped', 'neutral', 'stale', 'action_required']);
+// PC 판 빌드는 손으로 걸고 master가 아니라 pc-release 가지의 커밋을 짓는다(12-18부터 이 저장소). Mac 장비 배정 실패나 판 원천의 실패가
+// 「master CI 빨강」으로 모든 세션에 뜨지 않게 판정에서 뺀다. 그 결과는 판을 내는 세션이 실행에서 직접 본다.
+const 판정밖파일 = new Set(['desktop-platform-unified.yml']);
+const 판정밖이름 = new Set(['SYNK Platform unified Preview']);
 const 빠른상태신선ms = 10 * 60e3;
 const 예약이름 = 'SYNK CI 빨간불 알림';
 const 예약간격분 = 10;
@@ -160,7 +164,7 @@ function run목록(gh, repo, 한도 = 창, 워크플로 = null) {
 
 /** 이 저장소 워크플로 파일 이름들(.github/workflows). 못 읽으면 빈 배열(그때는 한데 묶어 읽는다). */
 function 워크플로파일들(root = ROOT) {
-  try { return fs.readdirSync(path.join(root, '.github', 'workflows')).filter((f) => /\.ya?ml$/.test(f)).sort(); } catch { return []; }
+  try { return fs.readdirSync(path.join(root, '.github', 'workflows')).filter((f) => /\.ya?ml$/.test(f) && !판정밖파일.has(f)).sort(); } catch { return []; }
 }
 
 /** 워크플로마다 따로 읽어 모은다 — 하나라도 못 읽으면 그 이유를 돌려준다(못 본 것을 초록으로 적지 않는다). */
@@ -180,6 +184,7 @@ function 판정하기(runs) {
   const 묶음 = new Map();
   for (const r of runs || []) {
     if (!['push', 'workflow_dispatch', 'schedule', 'workflow_run'].includes(r.event)) continue;
+    if (판정밖이름.has(r.workflowName)) continue;
     if (!묶음.has(r.workflowName)) 묶음.set(r.workflowName, []);
     묶음.get(r.workflowName).push(r);
   }
