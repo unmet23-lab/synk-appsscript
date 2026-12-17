@@ -45,7 +45,7 @@ function stylesheet(href, { must = false } = {}) {
 }
 
 export async function start(ctx) {
-  const { S, W, ui, h, tx, anim, panel, cardIn, subs, stageMode, slate, hideSlate, hideMic, orbMode, newScope, isScopeActive, sleep, choose, setProg, playUrl, followCues, soundBtn, mineBtn, takeById,
+  const { S, W, ui, h, tx, anim, panel, cardIn, subs, stageMode, slate, hideSlate, hideMic, orbMode, newScope, isScopeActive, sleep, choose, setProg, showTag, playUrl, followCues, soundBtn, mineBtn, takeById,
     line, meaningOf, meaningLang, syncDock, studentTurn, retakeResult, runTransfer, pickNote, coachSay, endingFix, planRevisit, newAttemptState, findDramaHost, openTrail, worldAnalysis, updateChip, reduceMotion } = ctx;
   const words = () => WORDS[S.lang];
   const T = (v) => v?.[S.lang] ?? v?.en ?? '';
@@ -108,8 +108,13 @@ export async function start(ctx) {
     return s;
   }
   const check = (s) => { if (!isScopeActive(s)) throw new Halted(); };
+  // 위 띠의 회차 표: 보이는 글은 「2화 1차 오디션」처럼 화면 말로, 시험이 읽는 영문 꼬리표는 data-tag로(pilot.mjs showTag).
+  function paintTag() {
+    const name = at.phase === 'intro' ? T(lesson?.title) : at.phase === 'wrap' ? tx('wrapTitle') : T(lesson?.scenes?.[at.scene - 1]?.title);
+    showTag(at.phase === 'intro' ? 'EP.02' : at.phase === 'wrap' ? 'EP.02 Today' : `EP.02 Scene ${at.scene}`, tx('epNo', 2), name);
+  }
   function paintTop() {
-    ui.ep.textContent = at.phase === 'intro' ? 'EP.02' : at.phase === 'wrap' ? 'EP.02 Today' : `EP.02 Scene ${at.scene}`;
+    paintTag();
     setProg(at.phase === 'wrap' ? SCENES : at.phase === 'intro' ? run.scene - 1 : at.scene - 1 + at.done);
   }
   // 첫 화면의 표지. 언어를 바꾸면 그대로 다시 그린다.
@@ -189,6 +194,7 @@ export async function start(ctx) {
   }
   // 화면 언어를 바꿨다. 이야기를 다시 돌리지 않고 떠 있는 글만 그 자리에서 바꾼다.
   function relabel() {
+    paintTag();
     caption?.(); poster?.();
     layer.relabel(lesson?.speakers);
     sheet?.control?.언어바꾸기(S.lang);

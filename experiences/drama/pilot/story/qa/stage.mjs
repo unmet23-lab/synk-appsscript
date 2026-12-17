@@ -74,7 +74,7 @@ export function hands(frame) {
     return { gos: [...box.querySelectorAll('[data-go]')].filter(on).map((el) => el.dataset.go), dialog: box !== document,
       orb: box === document && mic && !mic.hidden && on(orb) ? document.querySelector('#mstate').textContent : null,
       apply: apply ? { state: apply.dataset.state, can: [...apply.querySelectorAll('[data-act]')].filter((el) => on(el) && el.getAttribute('aria-disabled') !== 'true').map((el) => `${el.dataset.act}${el.dataset.arg ? `:${el.dataset.arg}` : ''}`) } : null,
-      tag: document.querySelector('#epTag').textContent, title: document.querySelector('#panel h2')?.textContent ?? '', view: document.querySelector('.story-layer')?.dataset.view ?? null,
+      tag: document.querySelector('#epTag').dataset.tag ?? document.querySelector('#epTag').textContent, title: document.querySelector('#panel h2')?.textContent ?? '', view: document.querySelector('.story-layer')?.dataset.view ?? null,
       wrap: !!document.querySelector('.today'), subs: document.querySelector('#subs').textContent };
   });
   const click = (go) => at().locator(`[data-go="${go}"]:visible`).first().click({ timeout: 8000 });
@@ -154,7 +154,8 @@ export async function openStage({ size = [390, 844], lang = 'ko', home = lang, m
     const seen = window.__seen = {};
     const look = () => {
       for (const at of ['#subs .ko', '#subs .told', '#subs .mean', '#subs .who', '.bubble .ko', '.unread b', '.paper .ko', '.form-line', '.cardline', '.heard-now .ko', '#panel .lead', '#panel h2', '#panel .mean', '#slate .t', '#epTag', '.said']) for (const el of document.querySelectorAll(at)) {
-        const text = el.textContent.trim().replace(/\s+/gu, ' ');
+        // 회차 표는 보이는 글이 화면 말이라, 시험이 견주는 영문 꼬리표(data-tag)를 모은다
+        const text = (at === '#epTag' ? el.dataset.tag ?? el.textContent : el.textContent).trim().replace(/\s+/gu, ' ');
         if (text && (seen[at] ||= []).at(-1) !== text) seen[at].push(text);
       }
     };

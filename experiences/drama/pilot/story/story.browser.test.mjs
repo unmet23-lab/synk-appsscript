@@ -465,9 +465,16 @@ describe('2화 재생기', { concurrency: 3 }, () => {
       await stage.frame.locator('#langBtn').click();
       const label = () => stage.frame.evaluate(() => document.querySelector('.apply-sheet [data-act], #panel .pill, #panel [data-go]')?.textContent ?? '');
       const ko = await stage.look(), said = await label();
+      // 위 띠도 화면 말로 바뀐다(12-17 맹검 「EP.02 SCENE 3」 「EN」): 한국어 화면은 「2화 …」와 넘어갈 언어 「Монгол」
+      const top = () => stage.frame.evaluate(() => [document.querySelector('#epTag').textContent, document.querySelector('#langBtn').textContent]);
+      const [tagKo, langKo] = await top();
       await stage.look_();
       await stage.frame.locator('#langBtn').click();
       const back = await stage.look();
+      const [tagMn, langMn] = await top();
+      assert.match(tagKo, /^2화 \S/u, '한국어 화면의 회차 표');
+      assert.match(tagMn, /^2-р анги \S/u, '몽골어 화면의 회차 표');
+      assert.deepEqual([langKo, langMn], ['Монгол', '한국어']);
       assert.notEqual(await label(), said, '단추의 글이 그대로다');
       for (const x of [ko, back]) assert.equal(JSON.stringify([x.gos, x.tag, x.view, !!x.orb, x.apply?.state ?? null]), where, '언어를 바꾸니 자리가 달라졌다');
       assert.equal((await stage.fake()).calls.length, asked);

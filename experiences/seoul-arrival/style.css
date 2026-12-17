@@ -425,7 +425,7 @@ p{text-wrap:pretty}
 .skip-ask .sheet{z-index:auto}
 .skip-ask.on .sheet{transform:none;visibility:visible;transition:transform .6s var(--sp-slow,cubic-bezier(.2,.8,.2,1)),visibility 0s}
 @media (prefers-reduced-motion:reduce){.skip-ask,.skip-ask .sheet{transition:opacity .2s}.skip-ask .sheet{transform:none}}
-.back-btn{display:block;min-height:44px;margin:6px auto 0;padding:0 16px;font-size:14px;font-weight:600;color:var(--ink3)}
+.back-btn{display:block;min-height:44px;margin:6px auto 0;padding:0 16px;font-size:14px;font-weight:600;color:var(--ink2)}
 
 /* ── 정문 부스: 게임 대화창 ── */
 #s-gate{background:#0b1220}
@@ -676,7 +676,9 @@ button.id-dev:focus-visible{outline:2.5px solid #fff;outline-offset:-3px}
 .who{flex:1;min-width:0}
 .who b{display:block;font-size:16px;font-weight:650;word-break:keep-all;overflow-wrap:anywhere}
 .who span{display:inline-flex;align-items:center;gap:6px;margin-top:3px;font-size:13px;font-weight:550;color:var(--dream2)}
-.who button{margin-left:2px;padding:14px 6px;margin-block:-14px;font-size:13.5px;font-weight:650;color:var(--ink)}
+/* 「바꾸기」는 누르는 단추라 1px 선 상자를 준다(12-17 맹검 [K56]). 누르는 자리는 ::after로 44px 넘게 */
+.who button{position:relative;margin-left:4px;padding:3px 9px;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(250,250,249,.32);font-size:13px;font-weight:650;color:var(--ink)}
+.who button::after{content:"";position:absolute;inset:-12px -6px}
 /* 5화 합격 뒤 「바꾸기」를 누르면 나오는 한 줄(그룹 합류 설계 3-8). 투명도만 바뀐다 */
 .who .dream-lock{display:block;margin-top:6px;font-size:13px;font-weight:500;line-height:1.4;color:var(--ink3);word-break:keep-all;opacity:0;transition:opacity .2s}
 .who .dream-lock[hidden]{display:none}
@@ -713,13 +715,15 @@ body[data-dream="idol"] .goal img{object-position:50% 56%}
 .ex-txt{min-width:0;word-break:keep-all}
 .ex-txt small{display:block;font-size:12px;font-weight:650;color:#5B616C}
 .ex-txt b{display:block;margin-top:2px;font-size:16.5px;font-weight:750;line-height:1.3;letter-spacing:-.035em}
-.ex-txt em{display:inline-block;margin-top:6px;padding:3px 8px;border-radius:7px;font-style:normal;font-size:12.5px;font-weight:650;color:#14161C;background:rgba(20,22,28,.07)}
+/* 배울 말 표: 누르는 것이 아니라 상자 없이 가는 선 하나와 글로 둔다(12-17 맹검 [K56] 「누를 수 없는 목표를 단추 같은 알약 틀에」) */
+.ex-txt em{display:inline-flex;align-items:center;gap:7px;margin-top:6px;font-style:normal;font-size:12.5px;font-weight:650;color:#14161C}
+.ex-txt em::before{content:"";flex:none;width:12px;height:1px;background:currentColor;opacity:.45}
 .ex-txt .town{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12.5px;font-weight:650;color:#5B616C}
 .ex-txt .town::before{content:"";width:6px;height:6px;border-radius:50%;background:#5B616C}
 .exam.locked .ex-card{background:color-mix(in srgb,#fff 4%,var(--sky));color:var(--ink2);box-shadow:inset 0 0 0 1px var(--line2)}
 .exam.locked .ex-card .ph{filter:brightness(.62) saturate(.7)}
 .exam.locked .ex-txt small,.exam.locked .ex-txt .town{color:var(--ink3)}
-.exam.locked .ex-txt em{color:var(--ink2);background:rgba(255,255,255,.06)}
+.exam.locked .ex-txt em{color:var(--ink2)}
 .exam.locked .ex-txt .town::before{background:var(--ink3)}
 .node{position:relative;z-index:1;display:grid;grid-template-columns:1fr 64px 1fr;align-items:center;margin-bottom:26px}
 .node .dot{grid-column:2;justify-self:center;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:650;color:var(--ink);background:#0d1430;box-shadow:0 0 0 2px rgba(250,250,249,.5)}
@@ -732,12 +736,13 @@ body[data-dream="idol"] .goal img{object-position:50% 56%}
 /* 목표 칩과 알림 줄: 자리가 되면 한 줄에 8px 띄워 놓고, 모자라면 들여쓰지 않고 다음 줄로 내린다 */
 .txt .tags{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px}
 .node.l .txt .tags{justify-content:flex-end}
-.txt em{display:inline-block;margin-top:6px;padding:3px 8px;border-radius:8px;font-style:normal;font-size:13px;font-weight:550;letter-spacing:-.015em;color:var(--ink);background:rgba(250,250,249,.08)}
+.txt em{display:inline-flex;align-items:center;gap:7px;margin-top:6px;font-style:normal;font-size:13px;font-weight:550;letter-spacing:-.015em;color:var(--ink2)}
+.txt em::before{content:"";flex:none;width:12px;height:1px;background:currentColor;opacity:.45}
 .txt .town{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;font-weight:600;color:var(--dream2)}
 .txt .town::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--dream2);box-shadow:0 0 6px var(--dream2)}
 .node.dn .dot{width:64px;height:64px;background-size:cover;background-position:center;box-shadow:0 0 0 2px var(--dream),0 0 22px var(--dream),0 0 54px color-mix(in srgb,var(--dream) 45%,transparent)}
 .node.dn .txt small{color:var(--dream2)}
-.node.dn .txt em{background:color-mix(in srgb,var(--dream) 26%,transparent);color:#fff}
+.node.dn .txt em{color:#fff}
 .node.locked .txt b,.node.locked .txt em{opacity:.55}
 .node.locked .dot{color:var(--ink3);box-shadow:0 0 0 2px #595d6c}   /* 통째로 흐리면 뒤의 길 줄이 「8화」 글자를 가로질러 비친다 */
 .node.dn.locked .dot{filter:saturate(.55) brightness(.62);box-shadow:0 0 0 2px color-mix(in srgb,var(--dream) 72%,var(--sky)),0 0 22px color-mix(in srgb,var(--dream) 60%,transparent)}
@@ -902,7 +907,7 @@ body.handoff .title-foot{display:none}
 .opts2 .opt:has(small){flex-direction:column;gap:0;white-space:nowrap;padding-inline:10px}
 .opts2 .opt:has(small) small{white-space:normal}
 /* 내 길 머리줄: 꿈 글이 길어 「바꾸기」가 다음 줄로 내려가도 왼쪽이 맞게 */
-:lang(en) .who button,:lang(mn) .who button{margin-left:-6px}
+:lang(en) .who button,:lang(mn) .who button{margin-left:0}
 :lang(en) .who span,:lang(mn) .who span{margin-right:8px}
 /* 아주 작은 폰: 큰 노드에 이미 「지금」이 있으니 「지금 여기」 줄은 뺀다(스크롤 칸 위에서 잘렸다) */
 @media (max-width:350px){.node .txt .here{display:none}}
