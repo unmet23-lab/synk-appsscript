@@ -25,6 +25,9 @@
  *   --적기 · --직시청확인은 결과.json.lock.sqlite OS 잠금 안에서 함께 검증한 뒤 한 번에 원자적으로 쓴다(GC6 · GC8).
  *   판정이 없는 P0 · P1은 기본(관찰 모드)에서 [직시청 관찰 경고]로 크게 찍기만 하고, --직시청차단(또는 SYNK_직시청차단=1)이면 끝 코드 2다.
  *   두 파일 모두 없고 결과.json에 「직시청확인」도 없으면 출력과 끝 코드는 예전 그대로다.
+ *   마감_20261217-0000부터 같은 납품본의 천장 비교(맞대결 또는 최상급)와 AE 마감 매니페스트를 대조한다.
+ *   구판도 --천장차단(SYNK_천장차단=1), --vfx차단(SYNK_VFX차단=1)으로 각 검사를 강제한다.
+ *   --고단가관문건너뜀 또는 SYNK_고단가마감관문=끔은 새 두 검사만 끈다.
  *
  *   대조는 읽기만 한다. --적기만 그 결과.json의 「다시결과」에 줄을 더한다(--직시청확인은 「직시청확인」에 줄을 더한다). 검수 세션이 「넣을 것」 · 「다시 보지 않은 것」을 직접 보고 정한 것을 남기는 길이다.
  *   이름은 이 도구가 찍은 그대로 적는다(「지난 F12」 꼴). 「그대로」로 적은 줄은 컷 판정에 들어간 줄이 되어 다음 다시 검수자가 넘겨받고,
@@ -58,6 +61,7 @@ const path = require('node:path');
 const 관문본보기 = require('./관문본보기.js');
 const { createHash } = require('node:crypto');
 const { OS잠금 } = require('./lib/OS잠금.js');
+const { maskString, maskPrivate } = require('./모션색연속성.js');
 
 const 무거운등급 = g => g === 'P0' || g === 'P1';
 const 등급순 = ['P0', 'P1', 'P2', 'P3'];
@@ -381,17 +385,25 @@ const 소문자해시 = h => (typeof h === 'string' && 해시꼴.test(h) ? h.toL
 
 /** 파일의 소문자 64자리 SHA-256 — 1MB 청크로 스트리밍(큰 MP4도 통째로 들지 않는다) */
 function 파일해시(파일) {
+  return 파일지문(파일).해시;
+}
+
+// 최상급대조.py의 원본 지문은 SHA-1이다. 같은 파일을 한 번 읽어 두 지문을 함께 잰다.
+function 파일지문(파일, 최상급 = false) {
   const h = createHash('sha256');
+  const 옛 = 최상급 ? createHash('sha1') : null;
   const 칸 = Buffer.allocUnsafe(1 << 20);
   const fd = fs.openSync(파일, 'r');
   try {
     for (;;) {
       const n = fs.readSync(fd, 칸, 0, 칸.length, null);
       if (!n) break;
-      h.update(n === 칸.length ? 칸 : 칸.subarray(0, n));
+      const 조각 = n === 칸.length ? 칸 : 칸.subarray(0, n);
+      h.update(조각);
+      옛?.update(조각);
     }
   } finally { fs.closeSync(fd); }
-  return h.digest('hex');
+  return { 해시: h.digest('hex'), ...(옛 ? { sha1: 옛.digest('hex') } : {}) };
 }
 
 function 첫있는(후보) { return 후보.find(f => { try { return fs.statSync(f).isFile(); } catch { return false; } }) || null; }
@@ -402,13 +414,13 @@ const 직시청파일 = 자리 => 첫있는([path.join(자리.폴더, '직시청
  * 지금 납품 후보 MP4의 기준 해시 — ① 결과.json 「최종」 파일이 디스크에 있으면 그 파일을 새로 잰다(재인코딩으로 바뀐 파일을 바로 잡는다 — 판목록 최종지문보다 먼저)
  * ② 없으면 판/판목록.json 「최종지문」 ③ 둘 다 없으면 null(GC2 — 증거가 있으면 「기준해시없음」으로 막는다). → { 해시, 출처 }
  */
-function 대상해시(자리, r) {
+function 대상해시(자리, r, 최상급 = false) {
   const 최종 = r && typeof r.최종 === 'string' ? r.최종.trim() : '';
   if (최종) {
     const 파일 = path.isAbsolute(최종) || /^[A-Za-z]:[\\/]/.test(최종) ? 최종 : path.resolve(자리.폴더, 최종);
     let 있음 = false;
     try { 있음 = fs.statSync(파일).isFile(); } catch { 있음 = false; }
-    if (있음) return { 해시: 파일해시(파일), 출처: '최종 파일' };
+    if (있음) return { ...파일지문(파일, 최상급), 출처: '최종 파일' };
   }
   const 판목록 = JSON읽기(path.join(자리.폴더, '판', '판목록.json'));
   const 지문 = 판목록 && typeof 판목록.최종지문 === 'string' ? 소문자해시(판목록.최종지문.trim()) : '';
@@ -784,7 +796,173 @@ function 귀읽기(편) {
   };
 }
 
-/** → { 견줌?, 귀?, 모션색?, 직시청?, 볼것 } | null — 견줌 · 귀 · 모션색 · 직시청 파일이 없거나 편의 검수 폴더 아래가 아니면 null(출력과 끝 코드를 바꾸지 않는다) */
+// 고단가 마감은 증거가 없을 때만 컷표의 예외를 쓴다. 손상된 증거를 예외로 덮지 않는다.
+function 마감판정(상태, 정보 = {}) {
+  return { 상태, 볼것: ['확인', '예외'].includes(상태) ? 0 : 1, ...정보 };
+}
+
+function 마감누락(사유, 안내) {
+  if (typeof 사유 === 'string' && [...사유.replace(/\s/gu, '')].length >= 5) {
+    return 마감판정('예외', { 사유: maskString(사유.trim()) });
+  }
+  return 마감판정('누락', { 안내 });
+}
+
+function 맞대결판정(폴더, 기준) {
+  const 집계 = JSON읽기(path.join(폴더, '집계.json'));
+  const 열쇠 = JSON읽기(path.join(폴더, '정답열쇠.json'));
+  const 종류 = 'synk-pairwise-tournament/v1';
+  if (집계?.schema !== 종류 + '#ranking' || !Array.isArray(집계.ranking)
+    || !Number.isSafeInteger(집계.votes) || 집계.votes < 0 || !Array.isArray(집계.judges) || !집계.judges.every(빈글아님)
+    || !Array.isArray(열쇠?.candidates) || (열쇠.schema !== undefined && 열쇠.schema !== 종류 + '#key')
+    || (집계.bracketId ?? null) !== (열쇠.bracketId ?? null)) return 마감판정('깨짐');
+  const 후보들 = 열쇠.candidates;
+  for (const 목록 of [후보들, 집계.ranking]) {
+    if (목록.some(c => !객체인가(c) || !빈글아님(c.id) || (c.isReference !== undefined && typeof c.isReference !== 'boolean')
+      || (c.sha256 != null && !소문자해시(c.sha256))) || new Set(목록.map(c => c.id)).size !== 목록.length) return 마감판정('깨짐');
+  }
+  if (집계.ranking.some(c => !Number.isSafeInteger(c.games) || c.games < 0)) return 마감판정('깨짐');
+  if (!기준.해시) return 마감판정('해시불일치');
+  let 일치 = false;
+  for (const c of 후보들) {
+    if (c.isReference) continue;
+    // 같은 경로에 다시 렌더한 파일은 심사 당시의 증거가 될 수 없다.
+    const 해시 = 소문자해시(c.sha256);
+    if (해시 !== 기준.해시) continue;
+    if (!집계.votes || !집계.judges.length) return 마감판정('미통과');
+    const 순위 = 집계.ranking.find(x => x.id === c.id);
+    if (순위?.isReference) return 마감판정('깨짐');
+    if (순위?.sha256 != null && 소문자해시(순위.sha256) !== 해시) return 마감판정('해시불일치');
+    일치 = true;
+    if (순위?.games > 0) return 마감판정('확인', { 투표: 집계.votes, 경기: 순위.games });
+  }
+  return 마감판정(일치 ? '미통과' : '해시불일치');
+}
+
+// 최상급대조.py의 눈신원과 같이 도구 별칭과 모델 버전을 다른 심사자로 세지 않는다.
+function 눈신원(누가) {
+  const 이름 = 누가.normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ');
+  const 모델 = [
+    ['gpt', /gpt|codex|openai|astra|\b(?:sol|o[134])\b|코덱스|지피티|아스트라|오픈에이아이/],
+    ['gemini-carbon', /carbon|argon|카본|아르곤/], ['gemini-neon', /neon|네온/],
+    ['claude-opus', /opus|오푸스|오퍼스/], ['claude-fable', /fable|페이블/],
+    ['claude-sonnet', /sonnet|소넷/], ['claude-haiku', /haiku|하이쿠/],
+  ].filter(([, 식]) => 식.test(이름)).map(([id]) => id);
+  if (!모델.some(id => id.startsWith('claude-')) && /claude|anthropic|클로드|앤트로픽/.test(이름)) 모델.push('claude');
+  if (!모델.some(id => id.startsWith('gemini-')) && /gemini|flash|google|제미나이|플래시/.test(이름)) 모델.push('gemini');
+  if (!모델.length && /agy|antigravity/.test(이름)) return 'gemini';
+  return 모델.length > 1 ? '' : 모델[0] || 이름;
+}
+
+function 회차통과(기록, 우리, 폴더) {
+  if (기록.통과 !== true) return false;
+  const 신원들 = new Set(), 답들 = new Set();
+  for (const 눈 of 기록.눈) {
+    if (눈.통과 !== true || (눈.우리 !== undefined && 눈.우리 !== 우리)) return false;
+    const 신원 = 눈신원(눈.누가);
+    if (!신원 || 신원들.has(신원)) continue;
+    if (빈글아님(눈.답)) {
+      const 답 = path.resolve(폴더, 눈.답).normalize('NFC').toLowerCase();
+      if (답들.has(답)) continue;
+      답들.add(답);
+    }
+    신원들.add(신원);
+  }
+  for (const 회사 of ['claude', 'gemini']) {
+    if ([...신원들].some(s => s.startsWith(회사 + '-'))) 신원들.delete(회사);
+  }
+  return 신원들.size >= 2;
+}
+
+function 최상급판정(폴더, 기준) {
+  const 정답 = JSON읽기(path.join(폴더, '정답.json'));
+  const 기록 = JSON읽기(path.join(폴더, '기록.json'));
+  if (!객체인가(정답?.판) || !Array.isArray(기록?.눈) || typeof 기록.통과 !== 'boolean'
+    || 기록.눈.some(x => !빈글아님(x?.누가) || typeof x.통과 !== 'boolean')
+    || 정답.판지문 !== 기록.판지문 || (정답.판지문 !== undefined && !빈글아님(정답.판지문))) return 마감판정('깨짐');
+  const 후보 = Object.entries(정답.판).filter(([, v]) => v?.누구 === '우리');
+  if (후보.length !== 1) return 마감판정('깨짐');
+  const [이름, 우리] = 후보[0];
+  if (우리.종류 !== '영상') return 마감판정('미통과');
+  if (!Array.isArray(우리.해시) || 우리.해시.length !== 1 || !빈글아님(우리.해시[0])
+    || !/^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(우리.해시[0])) return 마감판정('깨짐');
+  const 해시 = 우리.해시[0].toLowerCase();
+  if (!기준.해시) return 마감판정('해시불일치');
+  let 대상 = 기준;
+  // 최종 파일이 옮겨져 판목록의 SHA-256만 남은 경우, 출처 파일에서 두 지문이 모두 맞아야 한다.
+  if (해시.length === 40 && !기준.sha1 && Array.isArray(우리.출처) && 우리.출처.length === 1 && 빈글아님(우리.출처[0])) {
+    const 원본 = 첫있는([path.resolve(폴더, 우리.출처[0])]);
+    if (원본) 대상 = 파일지문(원본, true);
+  }
+  if (대상.해시 !== 기준.해시 || (해시 !== 대상.해시 && 해시 !== 대상.sha1)) return 마감판정('해시불일치');
+  return 마감판정(회차통과(기록, 이름, 폴더) ? '확인' : '미통과');
+}
+
+function 천장비교덧(검수, 기준, 누락) {
+  const 날짜 = n => n.match(/\d{8}-\d{4}/)?.[0] || '';
+  const 회차들 = fs.readdirSync(검수, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name)
+    .filter(n => /^(맞대결|최상급_)/.test(n.normalize('NFC')))
+    .sort((a, b) => 날짜(b).localeCompare(날짜(a)) || b.localeCompare(a));
+  let 최근;
+  for (const 회차 of 회차들) {
+    const 폴더 = path.join(검수, 회차);
+    const 쌍 = 회차.normalize('NFC').startsWith('맞대결');
+    const 판정 = 쌍 ? 맞대결판정(폴더, 기준()) : 최상급판정(폴더, 기준());
+    const 결과 = { ...판정, 방식: 쌍 ? '맞대결' : '최상급', 회차 };
+    if (결과.상태 !== '해시불일치') return 결과;
+    최근 ??= 결과;
+  }
+  return 최근 || 누락();
+}
+
+function vfx마감덧(편, 설정, 기준, 누락) {
+  if (설정 !== undefined && !빈글아님(설정)) return 마감판정('깨짐');
+  const 폴더들 = 설정 ? [path.resolve(편, 설정.trim())] : fs.readdirSync(편, { withFileTypes: true })
+    .filter(d => d.isDirectory() && /^vfx_마감(?:_|$)/.test(d.name.normalize('NFC'))).map(d => path.join(편, d.name));
+  const 목록 = [];
+  for (const 폴더 of 폴더들) {
+    const 파일 = path.join(폴더, '납품_매니페스트.json');
+    if (!fs.lstatSync(파일, { throwIfNoEntry: false })) continue;
+    const m = JSON읽기(파일);
+    const 해시 = 기준().해시;
+    const 일치 = !!해시 && [m?.files?.publishedVideo, m?.files?.deliveryMp4].some(f => 소문자해시(f?.sha256) === 해시);
+    목록.push({ m, 일치, 이름: path.basename(폴더), 시각: Date.parse(m?.generatedAt) || 0 });
+  }
+  if (!목록.length) return 누락();
+  목록.sort((a, b) => Number(b.일치) - Number(a.일치) || b.시각 - a.시각 || b.이름.localeCompare(a.이름));
+  const { m, 일치, 이름 } = 목록[0];
+  const 판정 = 상태 => 마감판정(상태, { 폴더: 이름 });
+  if (m?.schema !== 'synk-pulse-finish-manifest/v1' || !객체인가(m.ae) || typeof m.ae.skipped !== 'boolean') return 판정('깨짐');
+  if (m.ae.skipped) return 판정('AE건너뜀');
+  if (m.colorVerified !== true) return 판정('색규격미검증');
+  if (!일치) return 판정('해시불일치');
+  // depth/mask 경고만으로도 readyForReview가 false가 될 수 있다.
+  return { ...판정('확인'), mode: 빈글아님(m.mode) ? m.mode : null, profile: 빈글아님(m.profile) ? m.profile : null };
+}
+
+function 신규마감(자리) {
+  const 날짜 = 자리?.이름?.normalize('NFC').match(/^마감_(\d{8})(?!\d)/)?.[1];
+  return !!날짜 && 날짜 >= '20261217';
+}
+
+function 고단가마감(자리, r, 표, 천장차단, vfx차단, 기준) {
+  const 편 = (표 === null ? null : JSON읽기(표 || path.join(자리.편, '컷표.json')))?.편;
+  const 상대 = p => {
+    const 값 = path.relative(process.cwd(), p);
+    return path.isAbsolute(값) ? path.basename(p) : 값 || '.';
+  };
+  const 경로 = 상대(자리.편);
+  const 영상 = 빈글아님(r.최종) ? 상대(path.resolve(자리.폴더, r.최종.trim())) : path.join(경로, '최종.mp4');
+  const 천장비교 = 천장차단 && 천장비교덧(path.dirname(자리.폴더), 기준, () =>
+    마감누락(편?.천장비교제외,
+      `node tools/맞대결심사.mjs 준비 --편 "${경로}" --우리 "${영상}" --바로심사`));
+  const vfx마감 = vfx차단 && vfx마감덧(자리.편, 편?.vfx마감폴더, 기준, () =>
+    마감누락(편?.vfx제외,
+      `node tools/vfx/마감레일.mjs --계획초안 "${경로}" --밖 "${path.join(경로, 'vfx_계획.json')}"`));
+  return { 천장비교, vfx마감 };
+}
+
+/** 추가 증거나 차단 대상인 검사가 없으면 null로 두어 기존 출력을 유지한다. */
 function 덧붙임(결과파일, r, opts = {}) {
   const 자리 = 회차자리(결과파일);
   if (!자리) return null;
@@ -806,21 +984,42 @@ function 덧붙임(결과파일, r, opts = {}) {
   }
   if (자리.관문 === '마감') { const 귀 = 귀읽기(자리.편); if (귀) 덧.귀 = 귀; }
   if (자리.관문 === '마감') {
-    // 모션색 · 직시청 증거 — 둘 다 없고 직시청확인도 없으면 대상 해시도 재지 않는다(예전 출력 · 끝 코드 그대로)
+    // 구판에는 정지 그림 심사도 있으므로 요청받은 검사만 실행한다.
+    const 대상 = path.basename(결과파일).normalize('NFC').toLowerCase() === '결과.json';
+    const 신규 = 신규마감(자리);
+    if (대상 && opts.고단가관문건너뜀 && (신규 || opts.천장차단 || opts.vfx차단)) 덧.고단가관문건너뜀 = true;
+    const 검사 = 대상 && !opts.고단가관문건너뜀;
+    const 천장차단 = 검사 && (신규 || opts.천장차단);
+    const vfx차단 = 검사 && (신규 || opts.vfx차단);
+    let 지문;
+    const 기준읽기 = () => 지문 ??= 대상해시(자리, r, !!천장차단);
     const 증거있음 = 모션색증거(자리) || 직시청파일(자리) || (Array.isArray(r && r.직시청확인) && r.직시청확인.length);
     if (증거있음) {
-      const 기준 = 대상해시(자리, r);
+      const 기준 = 기준읽기();
       const 모 = 모션색덧(자리, 기준);
       if (모) { 덧.모션색 = 모.덧; 덧.볼것 += 모.볼것; }
       const 직 = 직시청덧(자리, r, 기준, !!opts.직시청차단);
       if (직) { 덧.직시청 = 직.덧; 덧.볼것 += 직.볼것; }
     }
+    if (천장차단 || vfx차단) {
+      const 추가 = 고단가마감(자리, r, 표, 천장차단, vfx차단, 기준읽기);
+      for (const [항목, 판정] of Object.entries(추가)) {
+        if (판정) { 덧[항목] = 판정; 덧.볼것 += 판정.볼것; }
+      }
+    }
   }
-  return 덧.견줌 || 덧.귀 || 덧.모션색 || 덧.직시청 ? { ...덧, 자리, 결과파일: path.resolve(결과파일) } : null;
+  return 덧.견줌 || 덧.귀 || 덧.모션색 || 덧.직시청 || 덧.천장비교 || 덧.vfx마감 || 덧.고단가관문건너뜀
+    ? { ...덧, 자리, 결과파일: path.resolve(결과파일) } : null;
 }
 
 // GC7 — 판정이 아니라 재렌더 · 재시청으로 닫는 길을 먼저 알린다. 판정은 지금 시청본(그 해시 · 그 지적 지문)의 W 번호에만 붙는다
 const 직시청해소안내 = '고친 뒤 재렌더 · 재시청한 MP4에서 결함이 사라지면 새 직시청 결과(findings: [], 새 videoSha256)만으로 자동 해소되며, 현재 시청본의 판정만 바꿀 때 --직시청확인 "W1@<지문앞8자리>=확정|기각:<까닭>"을 쓴다(「고쳐짐」은 없다)';
+
+function 안내결과경로(덧) {
+  if (!신규마감(덧.자리) && !덧.천장비교 && !덧.vfx마감 && !덧.고단가관문건너뜀) return 덧.결과파일;
+  const 상대 = path.relative(process.cwd(), 덧.결과파일).split(path.sep).join('/');
+  return path.isAbsolute(상대) || /(?:^|\/)(?:\.\.|Users|home)\//i.test(상대) ? maskString(덧.결과파일) : 상대;
+}
 
 function 덧붙임글(덧) {
   const 줄 = [];
@@ -883,16 +1082,31 @@ function 덧붙임글(덧) {
           줄.push('', `[직시청 차단] 판정하지 않은 직시청 P0 · P1 ${미처리.length}건 — 검수 세션이 MP4를 직접 보고 판정을 적는다:`);
         }
         for (const x of 미처리) 줄.push(`  ${한줄(x)}`);
-        줄.push(`  node tools/영상관문대조.js "${덧.결과파일}" --직시청확인 "${미처리[0].표시번호}=확정|기각:<까닭>"`, `  ${직시청해소안내}`);
+        줄.push(`  node tools/영상관문대조.js "${안내결과경로(덧)}" --직시청확인 "${미처리[0].표시번호}=확정|기각:<까닭>"`, `  ${직시청해소안내}`);
         if (v.모드 === '관찰') 줄.push('!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!');
       }
     }
   }
+  if (덧.고단가관문건너뜀) 줄.push('[주의] 고단가 마감 관문(천장 비교 · AE 마감)을 건너뛰었다(--고단가관문건너뜀 / SYNK_고단가마감관문=끔)');
+  for (const [이름, 결과] of [['천장 비교', 덧.천장비교], ['VFX AE 마감', 덧.vfx마감]]) {
+    if (!결과) continue;
+    const 내용 = [결과.회차, 결과.폴더, 결과.mode, 결과.profile, 결과.사유].filter(Boolean);
+    줄.push('', [이름, 결과.상태, ...내용].join(' '));
+    if (결과.안내) 줄.push('  ' + 결과.안내);
+    if (결과 === 덧.천장비교 && 결과.상태 === '누락') 줄.push('  컷표에 최상급 영상이 없으면 --비교 또는 --레퍼런스로 MP4를 지정하세요.');
+  }
   return 줄;
 }
 
+const 도움말 = [
+  '쓰는 법: node tools/영상관문대조.js <결과.json> [--앞결과 <지난 결과.json>] [--json] [--순환] [--적기 "<이름>=고쳐짐:<본 것>" …] [--직시청차단] [--직시청확인 "W1@<지문앞8자리>=확정|기각:<까닭>" …]',
+  '20261217 이후 마감은 천장 비교와 AE 마감 증거를 요구합니다. 구판은 --천장차단 또는 --vfx차단으로 강제합니다.',
+  'SYNK_천장차단=1, SYNK_VFX차단=1도 같습니다. --고단가관문건너뜀 또는 SYNK_고단가마감관문=끔은 두 검사만 끕니다.',
+];
+
 function 실행(argv) {
   const 인자 = argv.slice();
+  if (인자.length === 1 && ['--도움말', '--help', '-h'].includes(인자[0])) return { 코드: 0, 줄: 도움말 };
   const json = 인자.includes('--json');
   const 순환 = 인자.includes('--순환');
   const 앞자리 = 인자.indexOf('--앞결과');
@@ -904,9 +1118,13 @@ function 실행(argv) {
   const 직시청확인 = [];
   인자.forEach((x, i) => { if (x === '--직시청확인') { 뺄자리.add(i); 뺄자리.add(i + 1); 직시청확인.push(인자[i + 1]); } });
   const 직시청차단 = 인자.includes('--직시청차단') || process.env.SYNK_직시청차단 === '1';
-  const 나머지 = 인자.filter((x, i) => x !== '--json' && x !== '--순환' && x !== '--직시청차단' && !뺄자리.has(i));
+  const 플래그 = 인자.filter((x, i) => !뺄자리.has(i));
+  const 천장차단 = 플래그.includes('--천장차단') || process.env.SYNK_천장차단 === '1';
+  const vfx차단 = 플래그.includes('--vfx차단') || process.env.SYNK_VFX차단 === '1';
+  const 고단가관문건너뜀 = 플래그.includes('--고단가관문건너뜀') || process.env.SYNK_고단가마감관문 === '끔';
+  const 나머지 = 플래그.filter(x => !['--json', '--순환', '--직시청차단', '--천장차단', '--vfx차단', '--고단가관문건너뜀'].includes(x));
   if (나머지.length !== 1 || (앞자리 >= 0 && !앞결과) || 적을것.some(x => !x) || 직시청확인.some(x => !x)) {
-    return { 코드: 1, 줄: ['쓰는 법: node tools/영상관문대조.js <다시 검수 결과.json> [--앞결과 <지난 결과.json>] [--json] [--순환] [--적기 "<이름>=고쳐짐:<본 것>" …] [--직시청차단] [--직시청확인 "W1@<지문앞8자리>=확정|기각:<까닭>" …]'] };
+    return { 코드: 1, 줄: 도움말 };
   }
   const 결과파일 = path.resolve(나머지[0]);
   const 앞 = 앞결과 ? path.resolve(앞결과) : '';
@@ -918,23 +1136,31 @@ function 실행(argv) {
     // GC8 — --적기와 --직시청확인을 함께 주면 둘 다 검증한 뒤 한 번에 쓴다(어느 쪽이든 실패하면 결과.json은 그대로 · 끝 코드 1)
     if (적을것.length || 직시청확인.length) ({ 적은, 직시청적은 } = 저장하기(결과파일, { 적을것, 직시청확인 }));
     d = 대조(결과파일, 앞, 순환);
-  } catch (e) { return { 코드: 1, 줄: [e.message] }; }
+  } catch (e) {
+    // 구판의 일반 경로 오류는 원문 그대로 두고 개인 경로만 가린다.
+    return { 코드: 1, 줄: [/[a-z]:[\\/]+users[\\/]|\/(?:home|Users)\//i.test(e.message) ? maskString(e.message) : e.message] };
+  }
   // 끊긴 사슬은 열린 지적을 다 읽지 못한 것이라 통과(0)로 치지 않는다
   const 걸림 = d.넣을것.length + d.따져볼것.length + d.번호확인.length + d.안본것.length + (d.끊김 ? 1 : 0);
   const 머리 = 적은.length ? [`결과.json에 검수 세션이 본 것 ${적은.length}줄을 적었다: ${적은.map(x => `${x.번호} ${x.상태}`).join(' · ')}`, ''] : [];
   if (직시청적은.length) 머리.push(`결과.json에 직시청 판정 ${직시청적은.length}줄을 적었다: ${직시청적은.map(x => `${표시번호(x.번호, x.지적지문)} ${x.상태}`).join(' · ')}`, '');
   // 견줌 · 귀 — 파일이 없으면 null이라 출력과 끝 코드가 예전 그대로다
   let 덧 = null;
-  try { 덧 = 덧붙임(결과파일, 읽기(결과파일), { 직시청차단 }); } catch (e) { 덧 = { 볼것: 1, 견줌: { 못읽음: e.message }, 자리: 회차자리(결과파일) || { 편: '', 폴더: '' } }; }
+  try { 덧 = 덧붙임(결과파일, 읽기(결과파일), { 직시청차단, 천장차단, vfx차단, 고단가관문건너뜀 }); }
+  catch (e) { 덧 = { 볼것: 1, 견줌: { 못읽음: maskString(e.message) }, 자리: 회차자리(결과파일) || { 편: '', 폴더: '' } }; }
   const 끝코드 = 걸림 || (덧 && 덧.볼것) ? 2 : 0;
+  const 보호 = 신규마감(덧?.자리 ?? 회차자리(결과파일)) || 덧?.천장비교 || 덧?.vfx마감 || 덧?.고단가관문건너뜀;
+  const 보고 = 값 => 보호 ? maskPrivate(값) : 값;
   if (json) {
     const 덧값 = 덧 ? {
       ...(덧.견줌 ? { 견줌: 덧.견줌 } : {}), ...(덧.귀 ? { 귀: 덧.귀 } : {}),
       ...(덧.모션색 ? { 모션색: 덧.모션색 } : {}), ...(덧.직시청 ? { 직시청: 덧.직시청 } : {}),
+      ...(덧.천장비교 ? { 천장비교: 덧.천장비교 } : {}), ...(덧.vfx마감 ? { vfx마감: 덧.vfx마감 } : {}),
+      ...(덧.고단가관문건너뜀 ? { 고단가관문건너뜀: true } : {}),
     } : {};
-    return { 코드: 끝코드, 줄: [JSON.stringify({ ...d, 적은, ...덧값 }, null, 1)], 대조: d, 적은 };
+    return { 코드: 끝코드, 줄: [JSON.stringify(보고({ ...d, 적은, ...덧값 }), null, 1)], 대조: d, 적은 };
   }
-  return { 코드: 끝코드, 줄: 머리.concat(보고글(d), 덧 ? 덧붙임글(덧) : []), 대조: d, 적은 };
+  return { 코드: 끝코드, 줄: 보고(머리.concat(보고글(d), 덧 ? 덧붙임글(덧) : [])), 대조: d, 적은 };
 }
 
 if (require.main === module) {

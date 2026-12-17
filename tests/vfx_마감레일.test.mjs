@@ -9,12 +9,12 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { samplePlan } from '../tools/vfx/에펙_조립.mjs';
+import { samplePlan, loadAiDirectContext, VfxError } from '../tools/vfx/에펙_조립.mjs';
 import {
   checkAdobeCacheGuard, probeMedia, encodeDeliveryMp4, buildAbCompareSheet, buildDeliveryManifest, runFinishingRail,
   scrubPaths, parseRailArgs, commitAtomicGroup, withDirLock, MANIFEST_NAME, AB_SHEET_NAME, MANIFEST_SCHEMA, FRAMEIO_CHECKLIST,
   runFinishRail, lipsyncRecord, resolveFinalVideoPath, finalVideoLockPath, normPathKey, LEARNING_RESULT_NAME, defaultLipsync, defaultLearning,
-  lipsyncDirFor,
+  lipsyncDirFor, buildEpisodeAiDirectPlan, RAIL_FILE,
 } from '../tools/vfx/마감레일.mjs';
 
 const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `synk-rail-${name}-`));
@@ -34,6 +34,61 @@ const assertNoPersonalPath = (text) => {
   const home = os.homedir();
   assert.ok(!text.includes(home) && !text.includes(home.replace(/\\/g, '/')) && !text.includes(JSON.stringify(home).slice(1, -1)), '홈 폴더 경로가 남음');
 };
+
+test('편 계획 초안은 조립기가 실제로 읽는 32bpc 선형 설정과 계획 기준 경로를 쓴다', t => {
+  const episodeDir = tmp('초안');
+  t.after(() => fs.rmSync(episodeDir, { recursive: true, force: true }));
+  const outPlanPath = path.join(episodeDir, '계획', 'vfx_계획.json');
+  const sheet = path.join(episodeDir, '컷표.json');
+  const audioFile = path.join(episodeDir, '소리.wav');
+  fs.writeFileSync(audioFile, 'audio');
+  fs.writeFileSync(sheet, JSON.stringify({ 편: { 비율: '16:9', 이름: '/home/person/edit' }, fps: 30, cuts: [{ id: 'C1', dur: 1 }] }));
+  const build = opts => buildEpisodeAiDirectPlan({ episodeDir, outPlanPath, audioFile, ...opts });
+  assert.equal(build().plan.clipsDir, '../받음');
+  assert.equal(build().warnings.length, 1);
+  for (const name of ['받음', '영상', '정지']) fs.mkdirSync(path.join(episodeDir, name));
+  fs.writeFileSync(path.join(episodeDir, '받음', 'C2.mp4'), 'other');
+  for (const d of ['영상', '정지']) fs.writeFileSync(path.join(episodeDir, d, 'C1.png'), png(16, 16, () => [1, 2, 3, 255]));
+  assert.equal(build().plan.clipsDir, '../영상');
+  assert.equal(build({ clipsDir: path.join(episodeDir, '정지') }).plan.clipsDir, '../정지');
+  const run = (...args) => spawnSync(process.execPath, [RAIL_FILE, '--계획초안', episodeDir, '--밖', outPlanPath, '--오디오', audioFile, '--json', ...args], { encoding: 'utf8', windowsHide: true });
+  const r = run();
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assertNoPersonalPath(r.stdout + r.stderr + fs.readFileSync(outPlanPath, 'utf8'));
+  assert.deepEqual(JSON.parse(r.stdout).plan, build().plan);
+  const ctx = loadAiDirectContext({ planPath: outPlanPath, outDir: path.join(episodeDir, '마감') });
+  assert.deepEqual(ctx.warnings, []);
+  assert.equal(ctx.files.finalAudio, audioFile);
+  assert.equal(ctx.plan.comp.colorDepth, 32);
+  assert.deepEqual([ctx.comp.width, ctx.comp.height, ctx.comp.fps, ctx.comp.bitsPerChannel, ctx.comp.workingSpace, ctx.comp.linearizeWorkingSpace], [1920, 1080, 30, 32, 'Rec.709', true]);
+  assert.equal(ctx.output.outputModuleTemplate, 'High Quality');
+  const before = sha(outPlanPath);
+  fs.writeFileSync(sheet, JSON.stringify({ 비율: '1:1', seq: [['C1']] }));
+  assert.equal(run().status, 2);
+  assert.equal(sha(outPlanPath), before);
+  assert.equal(run('--덮어쓰기').status, 0);
+  const { width, height, fps } = JSON.parse(fs.readFileSync(outPlanPath)).comp;
+  assert.deepEqual([width, height, fps], [1080, 1080, 24]);
+  fs.writeFileSync(sheet, '{"cuts":[]}');
+  assert.throws(() => build(), /컷이 없습니다/);
+});
+
+test('편 계획은 비율 양끝의 공백을 허용하고 비어 있을 때만 세로형을 기본으로 쓴다', t => {
+  const episodeDir = tmp('비율');
+  t.after(() => fs.rmSync(episodeDir, { recursive: true, force: true }));
+  const build = 비율 => {
+    fs.writeFileSync(path.join(episodeDir, '컷표.json'), JSON.stringify({ 비율, seq: [['C1']] }));
+    return buildEpisodeAiDirectPlan({ episodeDir, outPlanPath: path.join(episodeDir, '계획.json') }).plan.comp;
+  };
+  for (const ratio of [undefined, null, '  ', '9:16 ']) {
+    const { width, height } = build(ratio);
+    assert.deepEqual([width, height], [1080, 1920]);
+  }
+  assert.equal(build(' 16:9 ').width, 1920);
+  for (const ratio of ['4:5', 16, 0, '9;16', ['9:16']]) {
+    assert.throws(() => build(ratio), e => e instanceof VfxError && /비율/.test(e.message));
+  }
+});
 
 // ── 작은 PNG 작성기 ──
 const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });

@@ -11,7 +11,7 @@ import {
   받아오기, earshot결과읽기, 큐항목들, 라이선스장부합치기, 일괄, WAV변환명령, 받기, 라이선스증빙,
 } from '../tools/sfx_오픈버스.mjs';
 import {
-  큐검증, 믹스계획, ffprobe정보읽기, 컷표요약, 지시문만들기, 매칭맵,
+  큐검증, 믹스계획, ffprobe정보읽기, 컷표요약, 지시문만들기, 매칭맵, 설계실행, SFX_QUEUE_SCHEMA, main as 설계CLI,
   소리악보요약, 사전갈래요약, 덕킹mix, 덕킹필터, me스템인자만들기, 판본큐맞추기, 샷목록읽기,
 } from '../tools/sfx_네온설계.mjs';
 import {
@@ -194,6 +194,153 @@ const 정상큐 = () => ({
     { id: 'b01', atSec: 0, durSec: 8, layer: '바탕', sceneEvent: '사무실 공기', query: 'office room tone', earshotDesc: 'quiet office room tone', gainDb: -30, fadeInSec: 0.5, fadeOutSec: 0.8 },
     { id: 'f01', atSec: 5, durSec: 1, layer: '연출', sceneEvent: '컷 전환', query: 'whoosh', earshotDesc: 'soft airy whoosh', gainDb: -16, fadeInSec: 0.05, fadeOutSec: 0.2 },
   ],
+});
+
+function 설계입력(t) {
+  const dir = 임시(t, 'sfx-auto-');
+  const 영상 = path.join(dir, '고객이름.mp4'), 밖 = path.join(dir, '큐.json'), 컷표 = path.join(dir, '컷표.json');
+  fs.writeFileSync(영상, 'movie');
+  fs.writeFileSync(컷표, JSON.stringify({ 편: { 이름: 영상 + ' /home/person/cut.mp4' } }));
+  const event = { ...정상큐().events[0], descKo: '문 닫힘', descEn: 'door closes' };
+  const 답 = { video: 'C:\\Users\\person\\영상.mp4', durationSec: 10, events: [event] };
+  const opts = { 영상, 밖, 컷표, probeImpl: () => ({ 읽음: true, durationSec: 10, hasAudio: true }), watchImpl: () => JSON.stringify(답) };
+  return { dir, opts, 답 };
+}
+
+test('설계는 익명 MP4와 SHA-256을 보내고 코드펜스 안의 큐를 원자 저장한다', async t => {
+  const { opts, dir, 답 } = 설계입력(t);
+  fs.writeFileSync(opts.밖, 'old');
+  답.events[0].descKo += ' /home/person/secret.wav';
+  const r = await 설계실행({ ...opts, 제한초: 55, watchImpl: ({ files, request, timeoutMs }) => {
+    assert.equal(timeoutMs, 55000);
+    assert.deepEqual(files, [{ name: 'target.mp4', videoPath: opts.영상, videoSha256: sha('movie') }]);
+    assert.equal(request.responseSchema, SFX_QUEUE_SCHEMA);
+    assert.equal(request.model, 'gemini-4-carbon');
+    assert.equal(request.thinking, 'high');
+    assert.match(request.prompt, /target\.mp4/);
+    assert.doesNotMatch(request.prompt, /고객이름|[A-Z]:[\\/]+Users|\/home\/|person/i);
+    return '```json\n' + JSON.stringify(답) + '\n```';
+  } });
+  const text = fs.readFileSync(opts.밖, 'utf8');
+  assert.doesNotMatch(text, /[A-Z]:[\\/]+Users|\/home\/|person/i);
+  assert.deepEqual(JSON.parse(text), r.큐);
+  assert.equal(r.큐.video, path.basename(opts.영상));
+  assert.equal(r.큐.designedBy, 'gemini-4-carbon');
+  assert.equal(r.큐.durationSec, 10);
+  assert.equal(r.큐.videoSha256, sha('movie'));
+  assert.ok(!fs.readdirSync(dir).some(f => f.includes('.tmp')));
+});
+
+test('모델의 길이를 검증한 뒤 ffprobe 실측을 우선 저장하고 실측이 없으면 모델 길이를 쓴다', async t => {
+  const { opts, 답 } = 설계입력(t);
+  opts.probeImpl = () => ({ 읽음: true, durationSec: 10.5 });
+  답.durationSec = 12;
+  assert.equal((await 설계실행(opts)).큐.durationSec, 10.5);
+  assert.equal(JSON.parse(fs.readFileSync(opts.밖)).durationSec, 10.5);
+  for (const durationSec of [-1, 0, '12', null, undefined]) {
+    답.durationSec = durationSec;
+    await assert.rejects(설계실행(opts), /durationSec/);
+  }
+  답.durationSec = 12;
+  const r = await 설계실행({ ...opts, probeImpl: () => ffprobe정보읽기(null) });
+  assert.equal(r.큐.durationSec, 12);
+});
+
+test('--json 설계도 진행 로그를 가려 stderr에 쓰고 stdout에는 JSON 하나만 쓴다', t => {
+  const { opts } = 설계입력(t);
+  // 외부 모델 호출 없이 CLI가 설치한 콘솔로 진행 메시지를 보낸다.
+  const 로그 = "process.on('beforeExit', () => console.log('수집 /home/person/secret.wav'))";
+  const r = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(로그),
+    'tools/sfx_네온설계.mjs', '--json', '설계', '--영상', opts.영상, '--밖', opts.밖, '--모델', 'other'],
+  { encoding: 'utf8', windowsHide: true });
+  assert.equal(r.status, 2);
+  assert.equal(JSON.parse(r.stdout).코드, 2);
+  assert.match(r.stderr, /수집 .*secret\.wav/);
+  assert.doesNotMatch(r.stdout + r.stderr, /person|[A-Z]:[\\/]+Users|\/home\//i);
+});
+
+test('설계 검증과 JSON 파싱 실패는 종료 1이고 기존 큐를 건드리지 않는다', async t => {
+  const { opts, 답 } = 설계입력(t);
+  const argv = ['설계', '--영상', opts.영상, '--밖', opts.밖];
+  fs.writeFileSync(opts.밖, '기존 큐');
+  const fence = '```json\n' + JSON.stringify(답) + '\n```';
+  for (const raw of ['{', '실패\n' + fence, fence + ' 끝', fence + fence, 'null', '{}', JSON.stringify({ ...답, events: [{ ...답.events[0], atSec: 10 }] })]) {
+    assert.equal(await 설계CLI(argv, { probeImpl: opts.probeImpl, watchImpl: () => raw }), 1);
+    assert.equal(fs.readFileSync(opts.밖, 'utf8'), '기존 큐');
+  }
+  await assert.rejects(설계실행({ ...opts, watchImpl: undefined }), /watchImpl/);
+  await assert.rejects(설계실행({ ...opts, 자동수집: '수집' }), /collectImpl/);
+  await assert.rejects(설계실행({ ...opts, watchImpl: () => { throw new Error('실패 /home/person/a.mp4'); } }), e => !e.message.includes('person'));
+  await assert.rejects(설계실행({ ...opts, watchImpl: () => { fs.writeFileSync(opts.영상, 'changed'); return JSON.stringify(답); } }), /바뀌었습니다/);
+  assert.equal(fs.readFileSync(opts.밖, 'utf8'), '기존 큐');
+  for (const args of [['--모델', 'other'], []]) {
+    if (!args.length) fs.writeFileSync(opts.영상, '');
+    const r = spawnSync(process.execPath, ['tools/sfx_네온설계.mjs', ...argv, ...args, '--json'], { encoding: 'utf8', windowsHide: true });
+    assert.equal(r.status, 2);
+    assert.equal(JSON.parse(r.stdout).코드, 2);
+    assert.doesNotMatch(r.stdout + r.stderr, /[A-Z]:[\\/]+Users|\/home\//i);
+  }
+});
+
+test('수집이나 믹스가 실패하면 종료 1이며 기존 큐를 보존하고 임시 큐를 지운다', async t => {
+  const { dir, opts } = 설계입력(t);
+  const 기존 = Buffer.from('기존 큐\r\n');
+  fs.writeFileSync(opts.밖, 기존);
+  const argv = ['설계', '--영상', opts.영상, '--밖', opts.밖, '--자동수집', path.join(dir, '수집')];
+  for (const 단계 of ['수집', '믹스']) {
+    const 호출 = [];
+    const code = await 설계CLI(단계 === '수집' ? argv : [...argv, '--믹스', path.join(dir, '합본.mp4')], {
+      probeImpl: opts.probeImpl, watchImpl: opts.watchImpl,
+      collectImpl(file) {
+        assert.equal(path.dirname(file), dir);
+        assert.notEqual(file, opts.밖);
+        assert.deepEqual(fs.readFileSync(opts.밖), 기존);
+        호출.push('수집');
+        if (단계 === '수집') throw new Error('수집 실패');
+        return { matches: [{ id: 'e01', file: 'door.wav' }] };
+      },
+      mixImpl() {
+        assert.deepEqual(fs.readFileSync(opts.밖), 기존);
+        호출.push('믹스');
+        throw new Error('믹스 실패');
+      },
+    });
+    assert.equal(code, 1);
+    assert.deepEqual(호출, 단계 === '수집' ? ['수집'] : ['수집', '믹스']);
+    assert.deepEqual(fs.readFileSync(opts.밖), 기존);
+    assert.ok(!fs.readdirSync(dir).some(f => f.endsWith('.stage.json')));
+  }
+});
+
+test('네온 설계가 일괄 수집과 덕킹 믹스까지 이어지고 매칭 파일은 상대 경로로 재사용된다', async t => {
+  const { opts, dir } = 설계입력(t);
+  const 자동수집 = path.join(dir, '수집'), 믹스 = path.join(dir, '합본.mp4');
+  const calls = [];
+  const r = await 설계실행({ ...opts, 모델: 'neon', 자동수집, earshot: true, 믹스, 덕킹dB: 9,
+    collectImpl: (file, { 밖, earshot }) => {
+      calls.push('수집');
+      assert.equal(JSON.parse(fs.readFileSync(file)).designedBy, 'gemini-4-neon');
+      assert.equal(밖, 자동수집);
+      assert.equal(earshot, true);
+      return { 폴더: 밖, 큐: file, matches: [{ id: 'e01', file: 'door.wav', 파일절대경로: path.join(밖, 'door.wav') }] };
+    },
+    mixImpl: ({ 계획, 밖 }) => {
+      calls.push('믹스');
+      assert.equal(밖, 믹스);
+      assert.equal(계획.덕킹.dB, 9);
+      assert.match(계획.filterGraph, /sidechaincompress/);
+      assert.equal(계획.쓴것[0].파일, path.join(자동수집, 'door.wav'));
+    },
+  });
+  assert.equal(r.수집, 1);
+  assert.deepEqual(calls, ['수집', '믹스']);
+  const file = path.join(자동수집, '매칭결과.json');
+  const text = fs.readFileSync(file, 'utf8');
+  assert.equal(JSON.parse(text).큐, path.basename(opts.밖));
+  assert.deepEqual(JSON.parse(fs.readFileSync(opts.밖)), r.큐);
+  assert.ok(!fs.readdirSync(dir).some(f => f.endsWith('.stage.json')));
+  assert.doesNotMatch(text, /[A-Z]:[\\/]+Users|\/home\/|파일절대경로/i);
+  assert.equal(매칭맵(JSON.parse(text), file).get('e01'), path.join(자동수집, 'door.wav'));
 });
 
 test('정상 큐 시트는 통과하고 층별 통계를 낸다', () => {

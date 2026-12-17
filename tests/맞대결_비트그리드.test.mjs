@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import * as 맞대결 from '../tools/맞대결심사.mjs';
 import * as 비트 from '../tools/비트그리드.mjs';
@@ -459,6 +460,83 @@ test('GA14 성과지문연결: 중앙 성과 0.45 대 0.40은 정확히 5%p 차�
 
 
 const autoVote = { winnerSymbol: 'A', axisWinners: { scrollStop: 'B', opticalRealism: 'A', impactRecall: 'A' }, ...보호('익명') };
+test('간편 준비 CLI는 반복 후보를 받고 열쇠와 집계에만 후보별 해시를 싣는다', async t => {
+  const { candidates, dir, out } = 세후보(t);
+  const [a, b, ref] = candidates.map(c => c.file);
+  const extra = path.join(dir, '다른 영상.mp4');
+  fs.writeFileSync(extra, 'other');
+  const json = execFileSync(process.execPath, ['tools/맞대결심사.mjs', '준비', '--우리', a, '--비교', b, '--비교', extra, '--레퍼런스', ref, '--밖', out, '--json'], { encoding: 'utf8', windowsHide: true });
+  assert.equal(JSON.parse(json).matches.length, 6);
+  const keyText = fs.readFileSync(path.join(out, 맞대결.KEY_FILE), 'utf8');
+  assert.doesNotMatch(json + keyText, /[A-Z]:[\\/]+Users|\/home\//i);
+  const key = JSON.parse(keyText);
+  assert.deepEqual(key.candidates.map(c => c.isReference), [false, false, false, true]);
+  for (const c of key.candidates) {
+    assert.equal(c.sha256, createHash('sha256').update(fs.readFileSync(path.resolve(out, c.file))).digest('hex'));
+    for (const file of walk(path.join(out, 맞대결.JUDGE_DIR)).filter(f => /\.(md|json)$/.test(f))) {
+      const body = fs.readFileSync(file, 'utf8');
+      assert.ok(!body.includes(c.sha256) && !body.includes(path.basename(c.file)));
+    }
+  }
+  const ranking = 맞대결.rankTournament(out).ranking;
+  for (const c of key.candidates) assert.equal(ranking.find(x => x.id === c.id).sha256, c.sha256);
+  const missing = 맞대결.createTournament({ candidates: [{ id: 'one' }, { id: 'two', file: path.join(dir, '없음.mp4') }], outDir: path.join(dir, '없음') });
+  assert.deepEqual(JSON.parse(fs.readFileSync(missing.keyFile)).candidates.map(c => c.sha256), [null, null]);
+  const media = path.join(out, 맞대결.JUDGE_DIR, JSON.parse(json).matches[0].A.media);
+  fs.writeFileSync(media, 'changed');
+  await 맞대결.judgeTournament({ outDir: out, matchIds: ['m01'], judgeImpl: () => autoVote });
+  assert.throws(() => 맞대결.rankTournament(out), /준비 당시 후보/);
+});
+
+test('같은 드라이브에서 상위로 나가는 개인 경로는 준비 JSON과 열쇠 모두에서 가린다', t => {
+  const dir = scratch(t, '대진경로');
+  const file = (root, name) => {
+    const f = path.join(dir, root, name, '영상.mp4');
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, name);
+    return f;
+  };
+  const ours = file('Users', 'privateAlice'), ref = file('home', 'privateBob');
+  const out = path.join(dir, '외부', 'Users', 'privateJudge', '대진');
+  const cwd = path.join(dir, '작업');
+  fs.mkdirSync(cwd);
+  const json = execFileSync(process.execPath, [path.resolve('tools/맞대결심사.mjs'), '준비',
+    '--우리', ours, '--레퍼런스', ref, '--밖', out, '--json'], { cwd, encoding: 'utf8', windowsHide: true });
+  const key = fs.readFileSync(path.join(out, 맞대결.KEY_FILE), 'utf8');
+  assert.equal(JSON.parse(json).matches.length, 1);
+  assert.equal(JSON.parse(key).candidates.length, 2);
+  assert.doesNotMatch(json + key, /(?:Users|home)[\\/]+|privateAlice|privateBob|privateJudge/i);
+});
+
+test('편의 최상급 파일 중 MP4만 골라 준비하고 지정한 심사자와 수준으로 바로 집계한다', async t => {
+  const { dir, candidates } = 세후보(t);
+  const args = ['준비', '--우리', candidates[0].file, '--편', dir, '--json'];
+  assert.throws(() => 맞대결.main(args), /비교 영상/);
+  const mov = path.join(dir, '참고.mov');
+  fs.writeFileSync(mov, 'mov');
+  fs.writeFileSync(path.join(dir, '컷표.json'), JSON.stringify({ 최상급: [
+    { 파일: '참고.mov' },
+    { 파일: '없음.mp4' }, { 파일: '컷표.json' }, { 파일: path.relative(dir, candidates[2].file) }, { 주소: 'https://example.org' },
+  ] }));
+  for (const option of ['--비교', '--레퍼런스']) {
+    assert.throws(() => 맞대결.main([...args, option, mov, '--바로심사']), /MP4/);
+  }
+  let result;
+  const code = await 맞대결.main([...args, '--바로심사', '--심사자', 'carbon', '--수준', 'xhigh'], {
+    judgeImpl: ({ judge, effort }) => {
+      assert.equal(judge, 'gemini-4-carbon');
+      assert.equal(effort, 'xhigh');
+      return autoVote;
+    }, log: text => { result = JSON.parse(text); },
+  });
+  assert.equal(code, 0);
+  const [round] = fs.readdirSync(path.join(dir, '검수'));
+  assert.match(round, /^맞대결_\d{8}-\d{4}$/);
+  assert.equal(result.ranking.votes, 1);
+  assert.equal(result.ranking.ranking.filter(c => c.isReference).length, 1);
+  assert.deepEqual(result.ranking, JSON.parse(fs.readFileSync(path.join(dir, '검수', round, '집계.json'))));
+});
+
 test('심사는 열쇠 없이도 익명 사본만 보고 두 모델의 표를 기록한다. 집계만 열쇠를 쓴다', async t => {
   const { out, candidates } = 세후보(t);
   const { keyFile, bracketId } = 맞대결.createTournament({ outDir: out, candidates, seed: 'blind' });

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Gemini Neon SFX 설계 다리 — 영상의 시각 사건으로 0.1초 단위 SFX 큐 시트를 받고, 검증하고, ffmpeg로 얹는다.
+// Gemini SFX 설계 다리 — 영상의 시각 사건으로 0.1초 단위 SFX 큐 시트를 받고, 검증하고, ffmpeg로 얹는다.
+//   node tools/sfx_네온설계.mjs 설계 --영상 최종.mp4 --밖 sfx_큐.json [--자동수집 효과음 --믹스 합본.mp4]
 // 외부 npm 패키지 없이 Node 내장 모듈만 쓴다.
 //
 //   node tools/sfx_네온설계.mjs 프롬프트 --영상 최종.mp4 [--컷표 관문_컷표.json] [--밖 sfx_지시문.txt]
@@ -10,14 +11,34 @@
 // 흐름: 프롬프트 → (Gemini Neon이 큐 시트 JSON 작성) → 검증 → sfx_오픈버스.mjs 일괄 → 믹스스크립트 → earshot timeline으로 전후 비교
 
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { carbonWatchFiles, sha256File } from './영상직시청관문.mjs';
+import masking from './모션색연속성.js';
+import { 일괄 } from './sfx_오픈버스.mjs';
+import { writeJsonAtomic, normPathKey } from './vfx/마감레일.mjs';
 
 export const 층들 = ['사건', '바탕', '연출'];
 export const 기본사전경로 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs', '마케팅', '제작양식', '소리사전_장부.json');
 export const 이득범위 = { 최소: -40, 최대: 6 };
 const 필수키 = ['id', 'atSec', 'durSec', 'layer', 'sceneEvent', 'query', 'earshotDesc', 'gainDb', 'fadeInSec', 'fadeOutSec'];
+const 문자 = { type: 'string', minLength: 1 };
+const 숫자 = { type: 'number' };
+const 사건스키마 = {
+  type: 'object', additionalProperties: false, required: [...필수키, 'descKo', 'descEn'],
+  properties: {
+    id: 문자, atSec: 숫자, durSec: 숫자, layer: { type: 'string', enum: 층들 },
+    sceneEvent: 문자, descKo: 문자, descEn: 문자, query: 문자, earshotDesc: 문자,
+    gainDb: 숫자, fadeInSec: 숫자, fadeOutSec: 숫자, category: 문자, shotId: 문자,
+    shotRelSec: { type: 'number', minimum: 0 }, shotRelRatio: { type: 'number', minimum: 0, maximum: 1 },
+  },
+};
+export const SFX_QUEUE_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['video', 'durationSec', 'events'],
+  properties: { video: 문자, durationSec: 숫자, events: { type: 'array', items: 사건스키마 } },
+};
 
 // ─────────────────────────────── 영상 정보
 
@@ -578,6 +599,7 @@ function 인자읽기(argv) {
     if (a.startsWith('--')) {
       const [k, v] = a.slice(2).split(/=(.*)/s);
       if (v !== undefined) 옵션[k] = v;
+      else if (argv[i + 1] === '설계' && ['json', 'earshot', '덕킹', '사전'].includes(k)) 옵션[k] = true;
       else if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) 옵션[k] = argv[++i];
       else 옵션[k] = true;
     } else if (a === '-h') 옵션.help = true;
@@ -586,9 +608,12 @@ function 인자읽기(argv) {
   return { 위치, 옵션 };
 }
 
-const 도움말 = `Gemini Neon SFX 설계 다리 (큐 시트 지시문 · 검증 · ffmpeg 믹스)
+const 도움말 = `Gemini SFX 설계 다리 (큐 시트 자동 설계, 검증, ffmpeg 믹스)
 
 쓰는 법
+  node tools/sfx_네온설계.mjs 설계 --영상 <파일.mp4> --밖 <sfx_큐.json> [--모델 carbon|neon] [--제한초 180]
+        [--컷표 <컷표.json>] [--소리악보 <오마주.json|미디어지문.json>] [--사전 [<소리사전_장부.json>]]
+        [--자동수집 <수집폴더> [--earshot] [--믹스 <합본.mp4> [--덕킹] [--덕킹dB 7]]] [--json]
   node tools/sfx_네온설계.mjs 프롬프트 --영상 <파일.mp4> [--컷표 <컷표.json>] [--소리악보 <오마주.json|미디어지문.json>] [--사전 [<소리사전_장부.json>]] [--밖 <프롬프트.txt>]
   node tools/sfx_네온설계.mjs 검증 --큐 <큐시트.json> [--영상 <파일.mp4>] [--json]
   node tools/sfx_네온설계.mjs 믹스스크립트 --큐 <큐시트.json> --매칭 <매칭결과.json> --영상 <입력.mp4> --밖 <출력.mp4>
@@ -626,10 +651,161 @@ function json읽기(p, 이름) {
   try { return JSON.parse(m ? m[1] : 글); } catch (e) { throw Object.assign(new Error(`${이름} JSON을 읽지 못했습니다: ${e.message}`), { 코드: 1 }); }
 }
 
-async function main(argv) {
+// 모델 답은 전체가 JSON 하나여야 한다. 실패 설명 속 예시 JSON은 큐로 쓰지 않는다.
+function json파싱(raw) {
+  if (typeof raw !== 'string') throw new Error('설계 응답은 JSON 문자열이어야 합니다.');
+  const text = raw.trim();
+  const fence = text.match(/^```json\s*([\s\S]*?)\s*```$/i);
+  try { return JSON.parse(fence ? fence[1] : text); }
+  catch { throw new Error('설계 응답이 순수 JSON 또는 단일 json 코드펜스가 아닙니다.'); }
+}
+
+function 설계검증(큐, 실측길이) {
+  const 검 = 큐검증(큐, { 영상길이: 실측길이 });
+  const { 오류 } = 검;
+  if (!수(큐.durationSec) || 큐.durationSec <= 0) 오류.push('durationSec은 양수여야 합니다.');
+  for (const [i, event] of (Array.isArray(큐.events) ? 큐.events : []).entries()) {
+    if (!event || typeof event !== 'object') continue;
+    for (const k of 사건스키마.required) {
+      if (!Object.hasOwn(event, k) && !필수키.includes(k)) 오류.push(`#${i + 1} 필수 키 ${k}가 없습니다.`);
+    }
+    for (const [k, v] of Object.entries(event)) {
+      if (!Object.hasOwn(사건스키마.properties, k)) { 오류.push(`#${i + 1} 알 수 없는 키가 있습니다.`); continue; }
+      const spec = 사건스키마.properties[k];
+      const valid = spec.type === 'string'
+        ? typeof v === 'string' && v.trim()
+        : 수(v) && v >= (spec.minimum ?? -Infinity) && v <= (spec.maximum ?? Infinity);
+      if (!valid) {
+        오류.push(`#${i + 1} ${k}의 형식이나 범위가 잘못됐습니다.`);
+      }
+    }
+    if (수(event.atSec) && Math.abs(event.atSec * 10 - Math.round(event.atSec * 10)) > 1e-6) 오류.push(`#${i + 1} atSec은 0.1초 단위로 적으세요.`);
+  }
+  if (오류.length) throw new Error(오류.join('\n'));
+  return 검;
+}
+
+function 자동믹스({ 계획, 밖 }) {
+  fs.mkdirSync(path.dirname(밖), { recursive: true });
+  const graph = `${밖}.${process.pid}.filter.txt`;
+  fs.writeFileSync(graph, 계획.filterGraph, { flag: 'wx' });
+  try {
+    const r = spawnSync('ffmpeg', 계획.args파일용(graph), { encoding: 'utf8', windowsHide: true });
+    if (r.error || r.status !== 0) throw new Error(`ffmpeg 믹스 실패 (${r.error?.code ?? r.status}) ${r.stderr?.slice(-400) || ''}`);
+  } finally { fs.rmSync(graph, { force: true }); }
+}
+
+async function 수집과믹스({ 밖, 영상, 자동수집, earshot, 믹스, 덕킹, 덕킹dB, collectImpl, mixImpl }, 임시큐, 큐, 정보) {
+  const 매칭파일 = path.join(자동수집, '매칭결과.json');
+  fs.mkdirSync(자동수집, { recursive: true });
+  const result = await (collectImpl || 일괄)(임시큐, { 밖: 자동수집, earshot: !!earshot });
+  const 매칭 = result ?? json읽기(매칭파일, '매칭');
+  if (!Array.isArray(매칭?.matches)) throw new Error('수집 결과의 matches 배열이 없습니다.');
+  // 일괄의 로컬 탐색용 경로를 제거한다. 매칭맵은 매칭 파일을 기준으로 file을 다시 푼다.
+  const matches = 매칭.matches.map(({ 파일절대경로, file, ...m }) => {
+    const 원본 = file || 파일절대경로;
+    return { ...m, file: 원본 && path.isAbsolute(원본) ? path.relative(자동수집, 원본).split(path.sep).join('/') : 원본 || null };
+  });
+  const 공개 = masking.maskPrivate({ ...매칭, 큐: path.basename(밖), 폴더: null, matches });
+  writeJsonAtomic(매칭파일, 공개);
+  const 파일맵 = 매칭맵(공개, 매칭파일);
+  if (믹스) {
+    const 파일길이 = {};
+    if (!mixImpl) for (const file of new Set(파일맵.values())) 파일길이[file] = 영상정보(file).durationSec;
+    const 입력 = {
+      큐, 파일맵, 영상: path.resolve(영상), 밖: path.resolve(믹스), 영상길이: 큐.durationSec, 원음있음: 정보.hasAudio,
+      파일길이, 덕킹: !!덕킹 || 덕킹dB !== undefined, 덕킹dB: Number(덕킹dB ?? 7),
+    };
+    const 계획 = 믹스계획(입력);
+    await (mixImpl || 자동믹스)({ ...입력, 계획, 매칭: 공개 });
+  }
+  return { 수집: 파일맵.size, ...(믹스 ? { 믹스: path.basename(믹스) } : {}) };
+}
+
+async function 설계(opts) {
+  const { 영상, 밖, 컷표, 소리악보, 사전, 모델 = 'carbon', 제한초 = 180, 자동수집, 믹스, watchImpl, probeImpl = 영상정보 } = opts;
+  const 인자오류 = message => { throw Object.assign(new Error(message), { 코드: 2 }); };
+  if (!['carbon', 'neon'].includes(모델)) 인자오류('--모델은 carbon 또는 neon만 허용합니다.');
+  if (제한초 === true || !수(Number(제한초)) || Number(제한초) <= 0) 인자오류('--제한초는 양수여야 합니다.');
+  if (opts.덕킹dB !== undefined && (opts.덕킹dB === true || !수(Number(opts.덕킹dB)))) 인자오류('--덕킹dB는 숫자여야 합니다.');
+  if (!영상 || !밖 || [영상, 밖, 컷표, 소리악보, 자동수집, 믹스].includes(true)) 인자오류('--영상과 --밖이 필요합니다. 파일 또는 폴더 값을 확인하세요.');
+  if (믹스 && !자동수집) 인자오류('--믹스에는 --자동수집 <수집폴더>가 필요합니다.');
+  const stat = fs.statSync(영상, { throwIfNoEntry: false });
+  if (!stat?.isFile() || !stat.size) 인자오류('영상 파일이 없거나 비었습니다.');
+  const 사전파일 = 사전 === true ? 기본사전경로 : 사전;
+  const 입력들 = [영상, 컷표, 소리악보, 사전파일].filter(Boolean).map(f => normPathKey(f));
+  const 출력들 = [밖, 자동수집 && path.join(자동수집, '매칭결과.json'), 믹스, 믹스 && path.join(path.dirname(믹스), 'sfx_only.wav')].filter(Boolean).map(f => normPathKey(f));
+  if (출력들.some(f => 입력들.includes(f)) || new Set(출력들).size !== 출력들.length) 인자오류('입력과 출력 파일 경로가 겹칩니다.');
+  if (process.env.NODE_TEST_CONTEXT && !watchImpl) throw new Error('시험에서는 watchImpl을 주입하세요.');
+  if (process.env.NODE_TEST_CONTEXT && 자동수집 && !opts.collectImpl) throw new Error('시험에서는 collectImpl을 주입하세요.');
+  const videoSha256 = sha256File(영상);
+  const 정보 = await probeImpl(영상) ?? ffprobe정보읽기(null);
+  const 실측길이 = 정보.읽음 && 수(정보.durationSec) && 정보.durationSec > 0 ? 정보.durationSec : null;
+  const 표 = 컷표 && json읽기(컷표, '컷표');
+  const name = 'target.mp4', model = `gemini-4-${모델}`;
+  const 글 = 지시문만들기({
+    영상이름: name, 정보, 컷줄: 컷표요약(표), 편이름: 표?.편?.이름,
+    소리악보: 소리악보 && json읽기(소리악보, '소리악보'), 사전갈래: 사전파일 && json읽기(사전파일, '사전'),
+  });
+  const prompt = '현재 작업 폴더의 target.mp4 파일을 read_file 도구로 직접 열어 보고 들어라. 다른 도구는 쓰지 마라.\n'
+    + masking.maskString(글.replaceAll(path.resolve(영상), name).replaceAll(영상, name).replaceAll(path.basename(영상), name));
+  // 웹 직시청은 카본 전용이다. 네온을 명시하면 같은 통로의 agy 실행기에 모델명을 넘긴다.
+  const neon = 모델 === 'neon' && !watchImpl ? (await import('./lib/제미나이구독호출.js')).default.agy받기 : null;
+  const raw = await (watchImpl || carbonWatchFiles)({
+    request: { prompt, model, thinking: 'high', responseSchema: SFX_QUEUE_SCHEMA, media: [{ streams: { audio: 정보.hasAudio } }] },
+    files: [{ videoPath: 영상, name, videoSha256 }], timeoutMs: Number(제한초) * 1000,
+    ...(neon ? { runAgy: neon } : {}),
+  });
+  const 답 = json파싱(raw);
+  if (!답 || typeof 답 !== 'object' || Array.isArray(답) || (답.video !== undefined && typeof 답.video !== 'string')
+    || Object.keys(답).some(k => !Object.hasOwn(SFX_QUEUE_SCHEMA.properties, k))) {
+    throw new Error('설계 응답이 큐 시트 형식에 맞지 않습니다.');
+  }
+  const 큐 = { video: path.basename(영상), durationSec: 답.durationSec,
+    events: masking.maskPrivate(답.events), videoSha256, designedBy: model };
+  const 검 = 설계검증(큐, 실측길이);
+  if (실측길이 !== null) 큐.durationSec = 실측길이;
+  if (sha256File(영상) !== videoSha256) throw new Error('설계하는 동안 영상이 바뀌었습니다. 다시 설계하세요.');
+  fs.mkdirSync(path.dirname(path.resolve(밖)), { recursive: true });
+  let 후속 = {};
+  if (자동수집) {
+    const 임시큐 = `${밖}.${randomUUID()}.stage.json`;
+    try {
+      writeJsonAtomic(임시큐, 큐);
+      후속 = await 수집과믹스(opts, 임시큐, 큐, 정보);
+    } finally {
+      fs.rmSync(임시큐, { force: true });
+    }
+  }
+  writeJsonAtomic(밖, 큐);
+  return { 코드: 0, 큐, 경고: 검.경고, 통계: 검.통계, ...후속 };
+}
+
+export async function 설계실행(opts = {}) {
+  try { return await 설계(opts); }
+  catch (e) { throw Object.assign(new Error(masking.maskString(e.message || e)), { 코드: e.코드 ?? 1 }); }
+}
+
+export async function main(argv, deps = {}) {
   const { 위치, 옵션 } = 인자읽기(argv);
   const 명령 = 위치[0];
   if (!명령 || 옵션.help || 옵션.도움말 || 명령 === 'help' || 명령 === '도움말') { console.log(도움말); return 0; }
+
+  if (명령 === '설계') {
+    try {
+      const r = await 설계실행({ ...옵션, ...deps });
+      if (옵션.json) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
+      else {
+        console.log(`효과음 ${r.통계.총}개를 ${r.큐.designedBy}로 설계해 ${path.basename(옵션.밖)}에 저장했습니다.`);
+        for (const w of r.경고) console.warn(w);
+      }
+      return 0;
+    } catch (e) {
+      if (옵션.json) process.stdout.write(JSON.stringify({ 코드: e.코드, 오류: e.message.split('\n') }) + '\n');
+      else console.error(e.message);
+      return e.코드;
+    }
+  }
 
   if (명령 === '프롬프트') {
     if (!옵션.영상 || 옵션.영상 === true) { console.error('--영상 <파일.mp4>가 필요합니다.'); return 2; }
@@ -748,5 +924,12 @@ async function main(argv) {
 
 const 직접실행 = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (직접실행) {
-  main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => { console.error(`오류: ${e.message}`); process.exitCode = e.코드 ?? 1; });
+  // 일괄의 진행 메시지가 --json 표준 출력에 섞이지 않도록 CLI 경계에서만 분리한다.
+  const { 위치, 옵션 } = 인자읽기(process.argv.slice(2));
+  if (위치[0] === '설계') {
+    const 알림 = console.error;
+    console.warn = console.error = (...args) => 알림(masking.maskString(args.join(' ')));
+    if (옵션.json && !옵션.help && !옵션.도움말) console.log = console.error;
+  }
+  main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => { console.error(`오류: ${masking.maskString(e.message)}`); process.exitCode = e.코드 ?? 1; });
 }

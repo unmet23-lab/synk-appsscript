@@ -619,9 +619,9 @@ test('GD7(마감 검수) — 결과.json의 「컷」만 있고 컷별 · 다시
 const { createHash: 해시셈 } = require('node:crypto');
 const 해시값 = 버퍼 => 해시셈('sha256').update(버퍼).digest('hex');
 
-function 마감회차({ 결과 = {}, 최종내용 = 'mp4-v1', 최종없음 = false, 판목록 = null } = {}) {
+function 마감회차({ 결과 = {}, 최종내용 = 'mp4-v1', 최종없음 = false, 판목록 = null, 이름 = '마감_20261208-1000' } = {}) {
   const 편 = fs.mkdtempSync(path.join(os.tmpdir(), '영상관문대조-마감-'));
-  const 폴더 = path.join(편, '검수', '마감_20261208-1000');
+  const 폴더 = path.join(편, '검수', 이름);
   fs.mkdirSync(폴더, { recursive: true });
   const 최종 = path.join(편, '최종.mp4');
   if (!최종없음) fs.writeFileSync(최종, 최종내용);
@@ -631,6 +631,276 @@ function 마감회차({ 결과 = {}, 최종내용 = 'mp4-v1', 최종없음 = fal
   const 쓰기 = (상대, 값) => { const p = path.join(폴더, 상대); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, typeof 값 === 'string' ? 값 : JSON.stringify(값)); return p; };
   return { 편, 폴더, 파일, 최종, 쓰기, 치우기: () => fs.rmSync(편, { recursive: true, force: true }) };
 }
+function 마감시험(t, opts = {}) {
+  const k = 마감회차({ 이름: '마감_20261217-0000', ...opts });
+  t.after(k.치우기);
+  for (const key of ['SYNK_고단가마감관문', 'SYNK_천장차단', 'SYNK_VFX차단']) {
+    const old = process.env[key];
+    delete process.env[key];
+    t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
+  }
+  const 판정 = (...args) => {
+    const r = 실행([k.파일, '--json', ...args]);
+    assert.doesNotMatch(글(r), /[A-Z]:[\\/]+Users|\/home\//i);
+    return { 코드: r.코드, ...JSON.parse(글(r)) };
+  };
+  const 표 = 편 => k.쓰기('../../컷표.json', { 편 });
+  const 해시 = 해시값('mp4-v1');
+  const 매니페스트 = {
+    schema: 'synk-pulse-finish-manifest/v1', mode: 'blender', profile: 'delivery', readyForReview: false,
+    ae: { skipped: false, warningsCount: 1, warnings: ['depth/mask 없음'] }, colorVerified: true,
+    files: { deliveryMp4: { file: '영상_납품.mp4', sha256: 'f'.repeat(64) }, publishedVideo: { path: '게시/video.mp4', sha256: 해시 } },
+  };
+  const 마감쓰기 = (값 = 매니페스트, 폴더 = 'vfx_마감') => k.쓰기('../../' + 폴더 + '/납품_매니페스트.json', 값);
+  const 집계 = { schema: 'synk-pairwise-tournament/v1#ranking', bracketId: 'a01', votes: 1, judges: ['카본'], ranking: [{ id: 'our', games: 1, sha256: 해시 }] };
+  const 열쇠 = { schema: 'synk-pairwise-tournament/v1#key', bracketId: 'a01', candidates: [{ id: 'our', isReference: false, sha256: 해시 }] };
+  const 대결쓰기 = (표 = 집계, 답 = 열쇠, 폴더 = '맞대결_20261217-1220') => {
+    k.쓰기('../' + 폴더 + '/집계.json', 표);
+    k.쓰기('../' + 폴더 + '/정답열쇠.json', 답);
+  };
+  return { ...k, 해시, 판정, 표, 매니페스트, 마감쓰기, 집계, 열쇠, 대결쓰기 };
+}
+
+test('마감 기준일 전과 날짜 없는 회차는 기존 출력 유지, 차단 옵션은 개별 적용', t => {
+  for (const 이름 of ['마감_20261216-2359', '마감_구판']) {
+    const k = 마감시험(t, { 이름 });
+    const 이전 = k.판정();
+    assert.equal(이전.코드, 0);
+    assert.equal('천장비교' in 이전 || 'vfx마감' in 이전, false);
+    assert.equal('고단가관문건너뜀' in 이전, false);
+    assert.deepEqual(이전, k.판정('--고단가관문건너뜀'));
+    assert.equal(k.판정('--고단가관문건너뜀', '--vfx차단').고단가관문건너뜀, true);
+    const 천장 = k.판정('--천장차단');
+    assert.equal(천장.코드, 2);
+    assert.equal(천장.천장비교.상태, '누락');
+    assert.ok(!천장.vfx마감);
+    process.env.SYNK_VFX차단 = '1';
+    assert.equal(k.판정().vfx마감.상태, '누락');
+    delete process.env.SYNK_VFX차단;
+    process.env.SYNK_천장차단 = '1';
+    assert.deepEqual(k.판정(), 천장);
+    delete process.env.SYNK_천장차단;
+    assert.equal(k.판정('--vfx차단').코드, 2);
+    // 실제 구판에는 정지 그림 대조와 다른 납품본이 같은 편에 있다. 새 관문으로 소급 차단하지 않는다.
+    k.쓰기('../최상급_20261124-2359/정답.json', { 판: { A: { 누구: '우리', 종류: '그림' } } });
+    k.쓰기('../최상급_20261124-2359/기록.json', { 통과: false, 눈: [] });
+    k.마감쓰기({ ...k.매니페스트, ae: { skipped: true } });
+    assert.deepEqual(k.판정(), 이전);
+    assert.equal(k.판정('--천장차단').천장비교.상태, '미통과');
+    assert.equal(k.판정('--천장차단').vfx마감, undefined);
+    assert.equal(k.판정('--vfx차단').vfx마감.상태, 'AE건너뜀');
+    assert.equal(k.판정('--vfx차단').천장비교, undefined);
+  }
+  const 굽기전 = 마감시험(t, { 이름: '굽기전_20261217-1010' });
+  assert.equal(굽기전.판정('--천장차단', '--vfx차단').코드, 0);
+});
+
+test('신규 마감은 두 증거를 모두 요구하고 비상 해제도 기존 모션색 검사를 끄지 않는다', t => {
+  const k = 마감시험(t);
+  const r = k.판정();
+  assert.equal(r.코드, 2);
+  for (const s of [r.천장비교, r.vfx마감]) assert.deepEqual([s.상태, s.볼것], ['누락', 1]);
+  const 보고 = 글(실행([k.파일]));
+  assert.match(보고, /맞대결심사\.mjs 준비 --편 .* --우리 /);
+  assert.match(보고, /마감레일\.mjs --계획초안 /);
+  assert.doesNotMatch(보고, /[A-Z]:[\\/]+Users|\/home\//i);
+  const 건너뜀 = k.판정('--고단가관문건너뜀');
+  assert.deepEqual([건너뜀.코드, 건너뜀.고단가관문건너뜀], [0, true]);
+  assert.deepEqual(k.판정('--고단가관문건너뜀', '--천장차단'), 건너뜀);
+  const 경고 = '[주의] 고단가 마감 관문(천장 비교 · AE 마감)을 건너뛰었다(--고단가관문건너뜀 / SYNK_고단가마감관문=끔)';
+  assert.ok(실행([k.파일, '--고단가관문건너뜀']).줄.includes(경고));
+  process.env.SYNK_고단가마감관문 = '끔';
+  assert.deepEqual(k.판정(), 건너뜀);
+  assert.ok(실행([k.파일]).줄.includes(경고));
+  k.쓰기('판/모션색/결과.json', 모션결과('a'.repeat(64)));
+  const 차단 = 실행([k.파일]);
+  assert.equal(차단.코드, 2);
+  assert.match(글(차단), /모션색/);
+});
+
+test('신규 마감 직시청 명령은 작업 폴더 안의 결과 파일을 복사 가능한 상대 경로로 안내한다', t => {
+  const k = 마감시험(t);
+  k.쓰기('직시청_결과.json', 직시청결과(k.해시));
+  const cwd = process.cwd();
+  try {
+    process.chdir(k.편);
+    const 보고 = 글(실행([k.파일]));
+    assert.ok(보고.includes('node tools/영상관문대조.js "검수/마감_20261217-0000/결과.json" --직시청확인'));
+    assert.doesNotMatch(보고, /[A-Z]:[\\/]+Users|\/home\//i);
+  } finally {
+    process.chdir(cwd);
+  }
+});
+
+test('예외는 공백을 뺀 5자 이상만 허용하고 이번 회차가 읽은 컷표를 따른다', t => {
+  const k = 마감시험(t, { 결과: { 컷표: '../../실제.json' } });
+  k.표({ 천장비교제외: '기본표 예외 사유', vfx제외: '기본표 예외 사유' });
+  for (const 사유 of ['가 나 다 라', '', 12345, true, ['다섯글자이상']]) {
+    k.쓰기('../../실제.json', { 편: { 천장비교제외: 사유, vfx제외: 사유 } });
+    const r = k.판정();
+    assert.equal(r.코드, 2);
+    assert.equal(r.천장비교.상태, '누락');
+    assert.equal(r.vfx마감.상태, '누락');
+  }
+  k.쓰기('../../실제.json', { 편: { 천장비교제외: '내부 확인용', vfx제외: '빠른 검토용' } });
+  const r = k.판정();
+  assert.equal(r.코드, 0);
+  assert.deepEqual([r.천장비교.상태, r.vfx마감.상태, r.vfx마감.볼것], ['예외', '예외', 0]);
+  assert.match(글(실행([k.파일])), /내부 확인용/);
+});
+
+test('맞대결은 이번 비레퍼런스의 봉인과 실제 경기, 유효 투표가 필요하며 깨진 파일은 예외로 통과하지 않는다', t => {
+  const k = 마감시험(t);
+  k.표({ 천장비교제외: '비교 면제 사유', vfx제외: '마감 면제 사유' });
+  k.대결쓰기();
+  assert.equal(k.판정().코드, 0);
+  assert.equal(k.판정().천장비교.상태, '확인');
+  const 후보 = k.열쇠.candidates[0], 순위 = k.집계.ranking[0];
+  for (const [표, 답, 상태] of [
+    [{ votes: 0 }, {}, '미통과'], [{ judges: [] }, {}, '미통과'], [{ ranking: [{ ...순위, games: 0 }] }, {}, '미통과'],
+    [{ ranking: [] }, {}, '미통과'], [{ votes: '1' }, {}, '깨짐'], [{ schema: 'wrong' }, {}, '깨짐'],
+    [{ bracketId: '다른 대진' }, {}, '깨짐'], [{}, { candidates: [{ ...후보, isReference: true }] }, '해시불일치'],
+    [{}, { candidates: [{ ...후보, sha256: 'b'.repeat(64), file: k.최종 }] }, '해시불일치'],
+    [{ ranking: [{ ...순위, sha256: 'b'.repeat(64) }] }, {}, '해시불일치'],
+  ]) {
+    k.대결쓰기({ ...k.집계, ...표 }, { ...k.열쇠, ...답 });
+    const r = k.판정();
+    assert.deepEqual([r.코드, r.천장비교.상태], [2, 상태]);
+  }
+  k.대결쓰기('{');
+  assert.equal(k.판정().천장비교.상태, '깨짐');
+  for (const sha256 of [null, undefined]) {
+    k.대결쓰기(k.집계, { ...k.열쇠, candidates: [{ ...후보, sha256, file: '../../최종.mp4' }] });
+    const r = k.판정();
+    assert.deepEqual([r.코드, r.천장비교.상태], [2, '해시불일치']);
+  }
+  k.대결쓰기();
+  fs.writeFileSync(k.최종, '다시 인코딩한 영상');
+  assert.equal(k.판정().천장비교.상태, '해시불일치');
+});
+
+test('맞대결심사가 생성한 열쇠와 투표 집계로 실제 마감 관문을 통과한다', async t => {
+  const { createTournament, recordVote, rankTournament } = await import('../tools/맞대결심사.mjs');
+  const k = 마감시험(t);
+  k.마감쓰기();
+  const outDir = path.join(k.편, '검수', '맞대결_20261217-1100');
+  const { matches } = createTournament({ outDir, seed: 'gate', candidates: [
+    { id: '우리', file: k.최종 }, { id: '기준', isReference: true, file: k.쓰기('../../기준.mp4', 'reference') },
+  ] });
+  recordVote({ outDir, matchId: matches[0].matchId, judge: '카본', winnerSymbol: 'A',
+    axisWinners: { scrollStop: 'A', opticalRealism: 'B', impactRecall: 'A' },
+    weakestMoment: '둘째 컷의 전환', preserveStrength: '첫 프레임의 대비', singleNextUpgrade: '마지막 컷을 줄인다' });
+  assert.equal(rankTournament(outDir).votes, 1);
+  const r = k.판정();
+  assert.deepEqual([r.코드, r.천장비교.상태], [0, '확인']);
+});
+
+test('시각순으로 최신 미통과와 깨짐은 차단하고 해시가 다를 때만 이전 회차를 찾는다', t => {
+  const k = 마감시험(t);
+  k.마감쓰기();
+  const 이전 = '맞대결_20261217-1100', 최신 = '최상급_20261217-1300';
+  k.대결쓰기(k.집계, k.열쇠, 이전);
+  const 확인 = (코드, 상태, 회차) => {
+    const r = k.판정();
+    assert.deepEqual([r.코드, r.천장비교.상태, r.천장비교.볼것, r.천장비교.회차], [코드, 상태, 코드 ? 1 : 0, 회차]);
+  };
+  확인(0, '확인', 이전);
+  const 정답 = 해시 => k.쓰기('../' + 최신 + '/정답.json', { 판: { A: { 누구: '우리', 종류: '영상', 해시: [해시] } } });
+  const 기록 = '../' + 최신 + '/기록.json';
+  정답(k.해시);
+  k.쓰기(기록, { 통과: false, 눈: [] });
+  확인(2, '미통과', 최신);
+  k.쓰기(기록, '{');
+  확인(2, '깨짐', 최신);
+  정답('a'.repeat(64));
+  k.쓰기(기록, { 통과: false, 눈: [] });
+  확인(0, '확인', 이전);
+  fs.writeFileSync(k.최종, '다른 파일');
+  확인(2, '해시불일치', 최신);
+  // 접두어가 반대여도 더 늦은 맞대결이 먼저다.
+  fs.writeFileSync(k.최종, 'mp4-v1');
+  정답(k.해시);
+  k.대결쓰기(k.집계, k.열쇠, '맞대결_20261217-1400');
+  확인(0, '확인', '맞대결_20261217-1400');
+});
+
+test('최상급은 우리 영상 SHA-1, 판지문, 독립된 눈 둘의 통과를 대조한다', t => {
+  const k = 마감시험(t);
+  k.마감쓰기();
+  const 정답 = { 판지문: '동일판', 판: {
+    A: { 누구: '우리', 종류: '영상', 출처: [k.최종], 해시: [해시셈('sha1').update('mp4-v1').digest('hex')] },
+    B: { 누구: '기준1', 종류: '영상', 해시: ['a'.repeat(40)] },
+  } };
+  const 눈 = (누가, 답, 통과 = true) => ({ 누가, 우리: 'A', 답, 통과 });
+  const 기록 = { 판지문: '동일판', 통과: true, 눈: [눈('아스트라', 'A.md'), 눈('카본', 'B.md')] };
+  const 쓰기 = (변경 = {}) => {
+    k.쓰기('../최상급_20261217-1300/정답.json', 정답);
+    k.쓰기('../최상급_20261217-1300/기록.json', { ...기록, ...변경 });
+    return k.판정();
+  };
+  assert.equal(쓰기().코드, 0);
+  assert.equal(쓰기().천장비교.방식, '최상급');
+  const 원본 = k.쓰기('../../출처.mp4', 'mp4-v1');
+  정답.판.A.출처 = [원본];
+  fs.unlinkSync(k.최종);
+  k.쓰기('판/판목록.json', { 최종지문: k.해시 });
+  assert.equal(쓰기().코드, 0);
+  k.쓰기('판/판목록.json', { 최종지문: 'c'.repeat(64) });
+  assert.equal(쓰기().천장비교.상태, '해시불일치');
+  fs.writeFileSync(k.최종, 'mp4-v1');
+  for (const 변경 of [{ 통과: false }, { 판지문: '다른판' }, { 눈: [눈('아스트라'), 눈('GPT-6.3')] },
+    { 눈: [눈('카본'), 눈('gemini')] }, { 눈: [눈('카본', 'same.md'), 눈('GPT', 'same.md')] },
+    { 눈: [눈('카본'), 눈('아스트라', '', false)] }]) assert.equal(쓰기(변경).코드, 2);
+  정답.판.A.해시 = [k.해시];
+  assert.equal(쓰기().코드, 0);
+  fs.writeFileSync(k.최종, '다른 영상');
+  assert.equal(쓰기().천장비교.상태, '해시불일치');
+});
+
+test('AE 마감은 녹틴 테크노의 경고 있는 매니페스트도 받고 건너뜀, 색 미검증, 다른 MP4는 막는다', t => {
+  const k = 마감시험(t);
+  k.표({ vfx제외: '빈 마감만 예외' });
+  k.대결쓰기();
+  k.마감쓰기();
+  const r = k.판정();
+  assert.equal(r.코드, 0);
+  assert.deepEqual([r.vfx마감.상태, r.vfx마감.mode, r.vfx마감.profile, r.vfx마감.볼것], ['확인', 'blender', 'delivery', 0]);
+  const 납품 = { ...k.매니페스트, mode: 'ai-direct', files: { deliveryMp4: { sha256: k.해시 } } };
+  k.마감쓰기(납품);
+  assert.equal(k.판정().vfx마감.mode, 'ai-direct');
+  for (const [변경, 상태] of [
+    [{ ae: { skipped: true } }, 'AE건너뜀'], [{ ae: {} }, '깨짐'], [{ ae: null }, '깨짐'], [{ schema: 'wrong' }, '깨짐'],
+    [{ colorVerified: false }, '색규격미검증'], [{ colorVerified: 'true' }, '색규격미검증'],
+    [{ files: { deliveryMp4: { sha256: 'b'.repeat(64) } } }, '해시불일치'],
+  ]) {
+    k.마감쓰기({ ...납품, ...변경 });
+    const 결과 = k.판정();
+    assert.deepEqual([결과.코드, 결과.vfx마감.상태, 결과.vfx마감.볼것], [2, 상태, 1]);
+  }
+  k.마감쓰기('{');
+  assert.equal(k.판정().vfx마감.상태, '깨짐');
+  assert.equal(k.판정().코드, 2);
+});
+
+test('여러 마감은 대상 해시 우선, 같은 해시는 최신 우선이며 편의 지정 폴더가 있으면 그곳만 본다', t => {
+  const k = 마감시험(t, { 최종없음: true, 판목록: { 최종지문: 해시값('mp4-v1') } });
+  k.대결쓰기();
+  k.마감쓰기({ ...k.매니페스트, generatedAt: '2026-12-17T10:00:00Z' });
+  k.마감쓰기({ ...k.매니페스트, files: {}, generatedAt: '2026-12-18T10:00:00Z' }, 'vfx_마감_모노');
+  assert.equal(k.판정().코드, 0);
+  k.마감쓰기({ ...k.매니페스트, ae: { skipped: true }, generatedAt: '2026-12-17T12:00:00Z' }, 'vfx_마감_다시');
+  assert.equal(k.판정().vfx마감.상태, 'AE건너뜀');
+  k.표({ vfx마감폴더: '별도' });
+  assert.equal(k.판정().vfx마감.상태, '누락');
+  k.마감쓰기(k.매니페스트, '별도');
+  assert.equal(k.판정().코드, 0);
+  k.쓰기('판/판목록.json', {});
+  const r = k.판정();
+  assert.equal(r.코드, 2);
+  assert.equal(r.vfx마감.상태, '해시불일치');
+  assert.equal(r.천장비교.상태, '해시불일치');
+});
+
 const 모션결과 = (해시, 덧 = {}) => ({
   schema: 'synk-motion-color-gate/v1', video: '최종.mp4', videoSha256: 해시, engine: 'numpy-blockmatch',
   summary: { pass: false, motionCount: 1, flickerCount: 0, colorJumpCount: 1, focusWindows: [{ startSec: 1.25, endSec: 2.75, reason: 'color_jump' }, { startSec: 3, endSec: 4, reason: 'direction_reversal' }] }, ...덧,

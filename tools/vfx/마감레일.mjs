@@ -26,7 +26,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { loadContext, readJson, assemble, VfxError, normalizeMode, isAiDirectPlanFile, parseMfrPercent } from './에펙_조립.mjs';
+import { loadContext, readJson, assemble, VfxError, normalizeMode, isAiDirectPlanFile, parseMfrPercent, cutSheetRows, AI_CLIP_EXTS } from './에펙_조립.mjs';
 
 export const MANIFEST_NAME = '납품_매니페스트.json';
 export const AB_SHEET_NAME = '마감_AB비교.jpg';
@@ -1058,9 +1058,55 @@ async function refreshLearning({ manifestPath, manifestSha256, runLearning, log 
 export const runFinishRail = runFinishingRail;
 
 // ─────────────────────────────── CLI ───────────────────────────────
+/** 초안에서는 컷 이름만 대조한다. 영상 길이 측정과 전체 검증은 조립 때 한다. */
+export function buildEpisodeAiDirectPlan({ episodeDir, outPlanPath, clipsDir, audioFile, title } = {}) {
+  if (!episodeDir || !outPlanPath) throw new VfxError('--계획초안 <편폴더>와 --밖 <vfx_계획.json>이 필요합니다.');
+  const episode = path.resolve(episodeDir);
+  const base = path.dirname(path.resolve(outPlanPath));
+  const sheetPath = path.join(episode, '컷표.json');
+  if ([sheetPath, audioFile].some(f => f && normPathKey(f) === normPathKey(outPlanPath))) {
+    throw new VfxError('계획 파일과 입력 파일은 다른 경로를 써야 합니다.');
+  }
+  const sheet = readJson(sheetPath, '컷표');
+  const rows = cutSheetRows(sheet);
+  if (!rows.length) throw new VfxError('컷표에 컷이 없습니다. detail, cuts, clips, seq를 확인하세요.');
+  const relative = file => {
+    const rel = path.relative(base, path.resolve(file)) || '.';
+    if (path.isAbsolute(rel)) throw new VfxError('계획 파일과 소재를 같은 드라이브에 두세요.');
+    return rel.split(path.sep).join('/');
+  };
+  const warnings = [];
+  const dirs = clipsDir ? [path.resolve(clipsDir)] : ['받음', '영상', '정지'].map(d => path.join(episode, d));
+  const found = dirs.find(dir => rows.some(row => {
+    const names = row.file ? [row.file] : AI_CLIP_EXTS.map(ext => String(row.id ?? '') + ext);
+    return names.some(name => typeof name === 'string' && fs.statSync(path.resolve(dir, name), { throwIfNoEntry: false })?.isFile());
+  }));
+  if (!found) warnings.push('컷표와 일치하는 파일이 없습니다. 조립 전에 clipsDir에 컷 영상을 넣으세요.');
+  const rawRatio = sheet.비율 ?? sheet.편?.비율;
+  const ratio = typeof rawRatio === 'string' ? rawRatio.trim() || '9:16' : rawRatio ?? '9:16';
+  if (!['9:16', '16:9', '1:1'].includes(ratio)) throw new VfxError('컷표 비율은 9:16, 16:9, 1:1 중 하나여야 합니다.');
+  const fps = [sheet.fps, sheet.편?.fps].find(Number.isFinite) ?? 24;
+  if (fps < 1 || fps > 240) throw new VfxError('컷표 fps는 1~240이어야 합니다.');
+  const label = scrubPaths(title || sheet.편?.이름 || sheet.title || path.basename(episode));
+  const name = label.normalize('NFC').replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 80) || 'SYNK';
+  const plan = {
+    version: 1, mode: 'ai-direct', title: label,
+    comp: {
+      name, width: ratio === '16:9' ? 1920 : 1080, height: ['16:9', '1:1'].includes(ratio) ? 1080 : 1920, fps,
+      colorDepth: 32, bitsPerChannel: 32, workingSpace: 'Rec.709', linearizeWorkingSpace: true,
+    },
+    cutSheet: relative(sheetPath), clipsDir: relative(found || dirs[0]),
+    ...(audioFile ? { finalAudio: relative(audioFile) } : {}),
+    look: { grain: { enabled: true, intensity: 0.15, size: 1, overlayOpacity: 15 } },
+    effects: { vignette: { enabled: true, amount: 0.12 } },
+    output: { file: `${name}_AE.mov`, renderSettingsTemplate: 'Best Settings', outputModuleTemplate: 'High Quality' },
+  };
+  return { plan, warnings };
+}
+
 export function parseRailArgs(argv) {
-  const flags = new Set(['--건너뛰기-AE', '--json', '--도움말', '-h', '--help', '--음량마감', '--입모양', '--학습갱신']);
-  const valued = new Set(['--밖', '--원판', '--프로필', '--패스', '--모드', '--오디오', '--mfr', '--최종영상', '--편']);
+  const flags = new Set(['--건너뛰기-AE', '--json', '--도움말', '-h', '--help', '--음량마감', '--입모양', '--학습갱신', '--덮어쓰기']);
+  const valued = new Set(['--밖', '--원판', '--프로필', '--패스', '--모드', '--오디오', '--mfr', '--최종영상', '--편', '--계획초안', '--클립폴더']);
   const o = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -1078,6 +1124,7 @@ export function parseRailArgs(argv) {
 }
 
 const HELP = `마감 레일 — AE 마스터 → BT.709 납품(H.264 · ProRes · HEVC 4K) → A/B 비교 시트 → SHA-256 납품 매니페스트
+  node tools/vfx/마감레일.mjs --계획초안 <편폴더> --밖 <vfx_계획.json> [--클립폴더 <폴더>] [--오디오 <파일>] [--덮어쓰기] [--json]
   node tools/vfx/마감레일.mjs <vfx_계획.json> --밖 <출력폴더> [--패스 <블렌더_출력폴더>] [--원판 <영상|패스폴더>]
                              [--건너뛰기-AE] [--프로필 delivery|review|master|alpha|youtube4k] [--모드 ai직결]
                              [--오디오 <최종오디오.wav>] [--mfr 1~100] [--json]
@@ -1089,10 +1136,32 @@ const HELP = `마감 레일 — AE 마스터 → BT.709 납품(H.264 · ProRes �
 
 export async function main(argv = process.argv.slice(2)) {
   let o;
-  try { o = parseRailArgs(argv); } catch (e) { console.error(e.message); return 2; }
+  try { o = parseRailArgs(argv); } catch (e) { console.error(scrubPaths(e.message)); return 2; }
   if (o['--도움말'] || o['-h'] || o['--help'] || argv.length === 0) { console.log(HELP); return 0; }
   const json = !!o['--json'];
   try {
+    if (o['--계획초안']) {
+      if (o._.length) throw new VfxError('--계획초안은 기존 계획과 함께 쓸 수 없습니다.');
+      const outPlanPath = o['--밖'];
+      const { plan, warnings } = buildEpisodeAiDirectPlan({
+        episodeDir: o['--계획초안'], outPlanPath, clipsDir: o['--클립폴더'], audioFile: o['--오디오'],
+      });
+      fs.mkdirSync(path.dirname(outPlanPath), { recursive: true });
+      if (o['--덮어쓰기']) writeJsonAtomic(outPlanPath, plan);
+      else {
+        try { fs.writeFileSync(outPlanPath, JSON.stringify(plan, null, 1) + '\n', { flag: 'wx' }); }
+        catch (e) {
+          if (e.code === 'EEXIST') throw new VfxError('기존 계획을 유지했습니다. 교체하려면 --덮어쓰기를 붙이세요.');
+          throw e;
+        }
+      }
+      if (json) console.log(JSON.stringify({ ok: true, plan, warnings }, null, 1));
+      else {
+        warnings.forEach(w => console.warn(w));
+        console.log(`AE 32bpc 선형 계획을 저장했습니다. ${path.basename(outPlanPath)}`);
+      }
+      return 0;
+    }
     if (o._.length !== 1) throw new VfxError('계획 파일 <vfx_계획.json> 하나가 필요합니다.');
     const r = await runFinishingRail({
       planPath: o._[0], outDir: o['--밖'], passDir: o['--패스'] || null, rawSource: o['--원판'] || null,
@@ -1107,10 +1176,10 @@ export async function main(argv = process.argv.slice(2)) {
   } catch (e) {
     if (e instanceof VfxError) {
       if (json) console.log(JSON.stringify({ ok: false, exitCode: e.exitCode, problems: e.problems.map(scrubPaths) }, null, 1));
-      else { console.error('멈췄습니다:'); for (const p of e.problems) console.error(`  - ${p}`); }
+      else { console.error('멈췄습니다:'); for (const p of e.problems) console.error(`  - ${scrubPaths(p)}`); }
       return e.exitCode;
     }
-    console.error(e && e.stack ? e.stack : String(e));
+    console.error(scrubPaths(e.message || e));
     return 1;
   }
 }
