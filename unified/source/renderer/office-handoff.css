@@ -1,0 +1,20 @@
+/* 사무실 책상 정리(작업 기억 80% 자동 인계, 화면 연결 12-03). 직원 줄의 작업 기억 막대가 80%를 넘으면 금색, 그림 위 말풍선은 금빛 1px 선을 두른다.
+   움직임 줄이기에서는 말풍선이 바로 서고 사라진다 */
+#portal-entry{--gold:#D9C29A}
+#portal-entry .rows .row.hot .gauge i,#portal-entry .rows .row.hot:hover .gauge i{background:var(--gold)}
+#portal-entry .rows .row.hot .gauge i::after{background:var(--gold)}
+#portal-entry .rows .row.hot > .val{color:var(--gold)}
+/* 작업 기억 줄: 이름 · 막대 · 퍼센트 · 단추를 고정 열에 세운다. 단추가 없는 줄도 같은 열을 비워 두어 막대와 퍼센트가 밀리지 않는다 */
+#portal-entry .rows .row.sub.handoff{grid-column:1 / -1;grid-template-columns:76px minmax(64px,1fr) 44px 116px;column-gap:14px;row-gap:0}
+#portal-entry .rows .row.sub.handoff > .nm{grid-column:1;grid-row:1;white-space:nowrap}
+#portal-entry .rows .row.sub.handoff > .gauge{grid-column:2;grid-row:1}
+#portal-entry .rows .row.sub.handoff > .val{grid-column:3;grid-row:1;text-align:right;font-family:'Inter Tight',var(--orb-sans);font-variant-numeric:tabular-nums}
+#portal-entry .rows .row.sub.handoff > .when{grid-column:4;grid-row:1;justify-self:end;text-align:right;white-space:nowrap}
+@media (max-width:640px){
+  #portal-entry .rows .row.sub.handoff{grid-template-columns:64px minmax(40px,1fr) 40px auto;column-gap:10px}
+}
+#portal-entry .off-bubble.off-handoff{z-index:4;box-shadow:inset 0 0 0 1px rgba(217,194,154,.42);background:#1d1b17}
+#portal-entry .off-bubble.off-handoff b{display:none}
+#portal-entry .off-bubble.off-handoff[data-phase="done"]{box-shadow:inset 0 0 0 1px rgba(243,241,236,.22)}
+html[data-motion="reduced"] #portal-entry .off-bubble.off-handoff{transition:none}
+@media (prefers-reduced-motion:reduce){#portal-entry .off-bubble.off-handoff{transition:none}}

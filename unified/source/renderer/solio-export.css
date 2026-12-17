@@ -1,0 +1,47 @@
+/* 「솔리오 없이 이어 하기」 창. body에 붙은 창이라 솔리오 검정 방의 값을 여기서 다시 둔다. 꽉 찬 단추는 하나다 */
+dialog.sx{--paper:#F3F1EC;--soft:rgba(243,241,236,.74);--dim:rgba(243,241,236,.5);--hair:rgba(243,241,236,.10);--hair-strong:rgba(243,241,236,.20);--block:#E0705A;
+  --orb-sans:SUIT,'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;--num:'Inter Tight',var(--orb-sans);
+  -webkit-app-region:no-drag;box-sizing:border-box;width:min(840px,100vw - 32px);max-width:none;max-height:calc(100dvh - 96px);margin:auto;padding:0;border:1px solid var(--hair-strong);border-radius:18px;
+  background:#000;color:var(--paper);overflow:hidden;color-scheme:dark;word-break:keep-all;overflow-wrap:break-word}
+dialog.sx[open]{display:flex}
+dialog.sx::backdrop{background:#000}
+dialog.sx *{box-sizing:border-box}
+dialog.sx [hidden]{display:none !important}
+dialog.sx .sx-card{flex:1;min-width:0;max-height:inherit;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:32px clamp(18px,5vw,40px) 0;font:400 15px/1.55 var(--orb-sans)}
+dialog.sx .sx-in:focus{outline:none}
+dialog.sx .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0}
+dialog.sx button{font:500 14px/1 var(--orb-sans);color:inherit;cursor:pointer}
+dialog.sx button:disabled{opacity:.4;cursor:default}
+dialog.sx button:focus-visible{outline:1px solid rgba(243,241,236,.55);outline-offset:3px}
+dialog.sx .oss-say{margin:0 0 22px;font:300 clamp(22px,3vw,30px)/1.35 var(--orb-sans);letter-spacing:-.018em;outline:none;text-wrap:balance}
+/* 보조 문장은 제목과 크기를 다투지 않게 한 단계 작은 본문 크기로 둔다 */
+dialog.sx .oss-then{display:block;margin-top:10px;font:400 15px/1.55 var(--orb-sans);letter-spacing:0;color:var(--soft);overflow-wrap:anywhere}
+dialog.sx .oss-track{display:inline-flex;flex-wrap:wrap;gap:2px;max-width:100%;padding:4px;border-radius:24px;background:rgba(243,241,236,.07);box-shadow:inset 0 1px 2px rgba(0,0,0,.6),inset 0 0 0 1px rgba(243,241,236,.06)}
+dialog.sx .oss-track button{padding:10px 14px;border:0;border-radius:999px;background:none;color:var(--soft);white-space:nowrap}
+dialog.sx .oss-track button:hover{color:var(--paper)}
+/* 고른 도구는 은은한 밝은 어둠 표면이다. 꽉 찬 흰 알약은 「폴더 골라서 내보내기」 하나다 */
+dialog.sx .oss-track button[aria-pressed="true"]{background:rgba(243,241,236,.16);color:var(--paper);box-shadow:inset 0 0 0 1px rgba(243,241,236,.28)}
+dialog.sx .sx-note{margin:12px 0 0;font-size:14px;color:var(--soft)}
+dialog.sx .sx-note.block{color:var(--block)}
+dialog.sx .fx-num{font-family:var(--num);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+dialog.sx .sx-dim{color:var(--dim)}
+dialog.sx .sx-list{list-style:none;margin:20px 0 0;padding:0;border-top:1px solid var(--hair)}
+dialog.sx .sx-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px;padding:10px 0;border-bottom:1px solid var(--hair)}
+dialog.sx .sx-check{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:4px 0;border:0;background:none;font:400 15px/1.45 var(--orb-sans);text-align:left}
+dialog.sx .sx-check i{flex:none;width:16px;height:16px;border:1px solid rgba(243,241,236,.5);border-radius:5px}
+dialog.sx .sx-check[aria-checked="true"] i{background:var(--paper);border-color:var(--paper)}
+dialog.sx .sx-check[aria-checked="true"] i::after{content:'';display:block;width:4px;height:8px;margin:1px auto 0;border:solid #000;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+dialog.sx .sx-link{padding:6px 0;border:0;background:none;font:400 13px/1 var(--orb-sans);color:rgba(243,241,236,.78);text-decoration:underline;text-decoration-color:rgba(243,241,236,.28);text-underline-offset:4px}
+dialog.sx .sx-link:hover,dialog.sx .sx-link:focus-visible{color:var(--paper);text-decoration-color:var(--paper)}
+dialog.sx .sx-text{flex:1 1 100%;max-height:200px;margin:4px 0 6px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/1.6 var(--orb-sans);color:var(--soft);user-select:text}
+dialog.sx .oss-tell{margin:14px 0 0;font-size:14px}
+dialog.sx .sx-acts{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:24px;padding:14px 0 24px;border-top:1px solid var(--hair);background:#000}
+dialog.sx .sx-acts .sx-privacy{flex:1 1 100%;margin:0 0 4px}
+dialog.sx .sx-acts .oss-tell{flex:1 1 100%;margin:0 0 4px;color:var(--block)}
+dialog.sx .sx-pill,dialog.sx .sx-ghost{height:42px;padding:0 20px;border:1px solid rgba(243,241,236,.3);border-radius:999px;background:none;white-space:nowrap}
+dialog.sx .sx-pill{border-color:var(--paper);background:var(--paper);color:#000;font-weight:600}
+dialog.sx .sx-win{position:fixed;top:0;right:8px;height:40px;display:flex;align-items:center;gap:2px}
+dialog.sx .sx-win button{display:grid;place-items:center;width:44px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:rgba(255,255,255,.72)}
+dialog.sx .sx-win button:hover{background:rgba(255,255,255,.12)}
+dialog.sx .sx-win .i{display:block;width:18px;height:18px;pointer-events:none}
+dialog.sx .sx-win [data-maximized="true"] .when-normal,dialog.sx .sx-win [data-maximized="false"] .when-maximized{display:none}

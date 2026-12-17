@@ -1,0 +1,65 @@
+{
+  "note": "Approved assets copied unchanged. Screenshots show existing development content, not released content or learning-effect evidence.",
+  "assets": [
+    {
+      "name": "synk.svg",
+      "source": "experiences/synk-account/assets/synk-logo.svg",
+      "bytes": 39758,
+      "sha256": "ea59d61544fcb4626e4314e1771a7279057a71880ddc5aa7e9495f8f1ffcb7ba"
+    },
+    {
+      "name": "SUIT.woff2",
+      "source": "experiences/synk-account/assets/SUIT-Variable.woff2",
+      "bytes": 624536,
+      "sha256": "aa894a204d5a6fbae259dac6868d350cbd373a390caee0313f92946af741df23"
+    },
+    {
+      "name": "InterTight.woff2",
+      "source": "experiences/synk-account/assets/InterTight-700.woff2",
+      "bytes": 18680,
+      "sha256": "e50c43780f95750d53a434731f49ed14251fd1038a757deabdcb9982b566566e"
+    },
+    {
+      "name": "DMMono.ttf",
+      "source": "experiences/synk-account/assets/DMMono-Medium.ttf",
+      "bytes": 50360,
+      "sha256": "fd327daf461db87b44a87def475d251bf03b997f7c07d9680592d75dbbfaad0b"
+    },
+    {
+      "name": "button.webp",
+      "source": "experiences/synk-account/assets/slab-coral-long.webp",
+      "bytes": 479152,
+      "sha256": "d58a4c8912eba6972ef1a38a7f701b7d841970a164524d41f267984949686849"
+    },
+    {
+      "name": "InterTight-Regular.woff2",
+      "source": "docs/브랜드_폰트/플랫폼_웹/InterTight-Regular.woff2",
+      "bytes": 108048,
+      "sha256": "141691dedbf7ae404140c4666a7f654c5c9dceb3d9e7f1a3ba5aef84a6b093d5"
+    },
+    {
+      "name": "InterTight-SemiBold.woff2",
+      "source": "docs/브랜드_폰트/플랫폼_웹/InterTight-SemiBold.woff2",
+      "bytes": 25216,
+      "sha256": "354af8ae232a7132e66a4d023e18b1fbb6e36e0793976cffbe09e82891101f55"
+    },
+    {
+      "name": "NotoSerifDisplay-Light-latin.woff2",
+      "source": "docs/브랜드_폰트/NotoSerifDisplay/NotoSerifDisplay-Light-latin.woff2",
+      "bytes": 15056,
+      "sha256": "960dbacc752fb81ec5091c8e7e897f9d09479ecb60d4d6552fb57c386c85348c"
+    },
+    {
+      "name": "engine.js",
+      "source": "atlas/engine.js",
+      "bytes": 39947,
+      "sha256": "651759d8826d08a9379eb18a1a27ca8d0646f005f28dbbeb1288621cb3b511bf"
+    },
+    {
+      "name": "personalization.js",
+      "source": "atlas/personalization.js",
+      "bytes": 35397,
+      "sha256": "00e1694c6713d4340dba6f0f9c5ffc417129726820ba4005a13c20092f3ea8a4"
+    }
+  ]
+}

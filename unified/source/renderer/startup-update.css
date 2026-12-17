@@ -1,0 +1,193 @@
+/* 시작 창: 앱 창과 같은 자리와 크기의 검정 창에 검정 구 하나만 둔다(검정 구 1-가, 유호님 11-17 「웅장한 판」).
+   확인하는 동안은 구만 보인다. 새 판을 받을 때와 실패했을 때만 구가 창보다 크게 다가오고, 글은 왼쪽 아래에 작품 설명처럼 놓인다.
+   모습과 시간값은 시안 docs/디자인/플랫폼_클라이언트_검정구_20261116/검정구.html의 웅장한 판(#stage[data-grand])을 따른다. */
+@font-face{font-family:SUIT;src:url('/assets/launcher/SUIT.woff2') format('woff2');font-weight:100 900;font-display:swap}
+
+:root {
+  --void: #000000;
+  --paper: #F3F1EC;
+  --dim: rgba(243, 241, 236, 0.46);
+  --ring: rgba(243, 241, 236, 0.55);
+  --sans: SUIT, 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  font-family: var(--sans);
+  color: var(--paper);
+  background: var(--void);
+  color-scheme: dark;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: var(--void);
+  overflow: hidden;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+button { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+.startup-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--void);
+  overflow: hidden;
+}
+
+/* 구. 창 전체가 무대다 */
+.startup-orb-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: var(--void);
+  pointer-events: none;
+  overflow: hidden;
+}
+.startup-orb-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+/* WebGL도 2D도 없을 때: 구 자리에 가는 둘레 하나를 CSS로 그린다(구가 어느 단계에서도 사라지지 않게) */
+.startup-orb-canvas[data-orb-mode="static"] {
+  background:
+    radial-gradient(circle at var(--orb-sx, 50%) var(--orb-sy, 50%), transparent calc(var(--orb-sr, 120px) - 1px), var(--orb-ring, rgba(243, 241, 236, 0.4)) var(--orb-sr, 120px), transparent calc(var(--orb-sr, 120px) + 1.4px));
+}
+
+/* 창 단추. 앱 창의 단추(.portal-window-actions)와 같은 모양과 자리다. 맨 위 40px를 잡고 창을 옮긴다 */
+.startup-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 8px 0 16px;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+.startup-drag { flex: 1 1 auto; align-self: stretch; min-width: 0; }
+.startup-window-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+.startup-window-actions button {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  transition: background-color 0.18s ease, color 0.18s ease;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+.startup-window-actions button:hover:not(:disabled),
+.startup-window-actions button:focus-visible { background: rgba(255, 255, 255, 0.12); color: #FFFFFF; }
+.startup-window-actions button.window-close:hover:not(:disabled) { background: #E5484D; color: #FFFFFF; }
+.startup-window-actions button:focus-visible { outline: 2px solid rgba(244, 248, 255, 0.92); outline-offset: -2px; }
+.startup-window-actions button:disabled { opacity: 0.38; }
+.startup-window-actions .i { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#startup-maximize .when-maximized,
+#startup-maximize[data-maximized="true"] .when-normal { display: none; }
+#startup-maximize[data-maximized="true"] .when-maximized { display: block; }
+
+/* 새 판과 실패의 글. 구가 창을 채우므로 왼쪽 아래에 놓는다(시안 #stage[data-grand] .forge-in) */
+.startup-forge {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.45s ease, visibility 0s linear 0.45s;
+}
+#startup-update[data-ui="forge"] .startup-forge { opacity: 1; visibility: visible; transition: opacity 0.9s ease 0.05s, visibility 0s; }
+.forge-in {
+  position: absolute;
+  left: clamp(20px, 9.5vw, 168px);
+  bottom: clamp(84px, 13vh, 128px);
+  max-width: min(560px, calc(100vw - 40px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  text-align: left;
+  isolation: isolate;
+}
+/* 큰 구의 결과 깎는 선이 글 뒤를 지나가도 글이 읽히게, 글 뒤만 부드럽게 어둡힌다 */
+.forge-in::before {
+  content: "";
+  position: absolute;
+  inset: -70px -160px -90px -210px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.84), rgba(0, 0, 0, 0.58) 54%, rgba(0, 0, 0, 0));
+}
+.forge-say { margin: 0; font: 300 clamp(19px, 2.2vw, 29px)/1.36 var(--sans); letter-spacing: -0.012em; }
+.forge-say .then { display: block; color: var(--dim); }
+.forge-say .then:empty { display: none; }
+.forge-ver { margin: 0; font: 400 12px/1 var(--sans); letter-spacing: 0.22em; margin-right: -0.22em; color: rgba(243, 241, 236, 0.6); font-variant-numeric: tabular-nums; }
+.forge-ver:has(#startup-version:empty) { display: none; }
+.forge-acts { margin: 2px 0 0; display: flex; gap: 26px; pointer-events: auto; }
+.quiet {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid rgba(243, 241, 236, 0.34);
+  border-radius: 0;
+  margin: 0;
+  padding: 0 0 4px;
+  font: 400 13px/1.3 var(--sans);
+  color: rgba(243, 241, 236, 0.8);
+  cursor: pointer;
+  transition: color 0.25s ease, border-color 0.25s ease;
+}
+.quiet:hover:not(:disabled) { color: var(--paper); border-bottom-color: var(--paper); }
+.quiet:focus-visible { outline: 1px solid var(--ring); outline-offset: 5px; }
+.quiet:disabled { opacity: 0.5; cursor: default; }
+
+/* 차례로 떠오르기(시안 .rise) */
+.rise { opacity: 0; transform: translateY(10px); transition: opacity 0.5s ease, transform 0.5s ease; }
+#startup-update[data-ui="forge"] .rise {
+  opacity: 1;
+  transform: none;
+  transition: opacity 1s ease, transform 1.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: calc(var(--i, 0) * 95ms + 140ms);
+}
+
+/* 낮은 창에서는 글을 조금 위로 올린다(시안 layoutForge의 H < 620) */
+@media (max-height: 619px) {
+  .forge-in { bottom: clamp(48px, 10vh, 84px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .startup-forge, .rise, #startup-update[data-ui="forge"] .rise, .startup-window-actions button, .quiet { transition: none !important; }
+}
+:root[data-motion="reduced"] .startup-forge,
+:root[data-motion="reduced"] .rise { transition: none !important; }
+/* 앱 창 위에 덮어 띄운 넘김 장면: 앱 창과 가림막 사이에서 글이 다시 떠오르지 않게 바로 놓는다(1-가 구현 설계 2절) */
+#startup-update[data-instant="true"] .startup-forge, #startup-update[data-instant="true"] .rise { transition: none !important; }

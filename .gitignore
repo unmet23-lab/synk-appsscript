@@ -1,0 +1,8 @@
+node_modules/
+stage/
+dist/
+qa-results/
+.npm-cache/
+native-libs/
+intel-diagnostics/
+baseline/

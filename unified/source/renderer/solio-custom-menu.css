@@ -1,0 +1,159 @@
+/* 솔리오 「커스텀」 축의 목록 한 장([data-room="solio-custom"], 2026-12-07).
+   솔리오 정본 순흑 옵시디언 톤: #000 무대, #F3F1EC 아이보리, 1px 헤어라인, Inter Tight 가는 숫자, SUIT 문장.
+   라이트를 고른 사람에게만 원클릭 콕핏과 같은 로비 라이트 토큰(data-lobby="oneclick": #111113 먹색, #B45309 손볼 곳, #2F7D55 양호)으로 바뀐다.
+   카드 상자 중첩, 이중 테두리, 번지는 글로우, 색 배지 알약은 쓰지 않는다. 모든 선택자를 #portal-entry 아래에 둔다 */
+#portal-entry .room-custom{--cmenu-ink:#F3F1EC;--cmenu-ink-rgb:243,241,236;--cmenu-mute:rgba(243,241,236,.56);--cmenu-faint:rgba(243,241,236,.62);--cmenu-head:rgba(243,241,236,.58);--cmenu-hair:rgba(243,241,236,.10);
+  --cmenu-fix:#FF9F43;--cmenu-good:#8AD8A8;--cmenu-btn-bg:#F3F1EC;--cmenu-btn-fg:#000000;--cmenu-btn-hover:#FFFFFF;--cmenu-num:'Solio Num','Inter Tight',var(--orb-sans)}
+#portal-entry .orb-stage[data-lobby="oneclick"] .room-custom{--cmenu-ink:#111113;--cmenu-ink-rgb:17,17,19;--cmenu-mute:rgba(17,17,19,.62);--cmenu-faint:rgba(17,17,19,.60);--cmenu-head:rgba(17,17,19,.64);--cmenu-hair:rgba(17,17,19,.10);
+  --cmenu-fix:#B45309;--cmenu-good:#2F7D55;--cmenu-btn-bg:#111113;--cmenu-btn-fg:#FFFFFF;--cmenu-btn-hover:#000000}
+#portal-entry .room-custom[hidden]{display:none}
+#portal-entry .orb-stage .room-custom:not([hidden]){display:block;position:absolute;inset:0;top:0;left:0;right:0;transform:none;max-height:none;z-index:3;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:auto;scrollbar-color:auto;
+  padding:calc(clamp(12px,3.4vh,38px) + 72px) clamp(20px,5.2vw,84px) clamp(28px,5vh,56px);color:var(--cmenu-ink)}
+#portal-entry .room-custom::-webkit-scrollbar{width:5px;height:5px;background:transparent}
+#portal-entry .room-custom::-webkit-scrollbar-track{background:transparent}
+#portal-entry .room-custom::-webkit-scrollbar-thumb{background:rgba(var(--cmenu-ink-rgb),.18);border-radius:999px}
+#portal-entry .room-custom::-webkit-scrollbar-button{display:none}
+#portal-entry .orb-stage .room-custom.scrolled{-webkit-mask-image:linear-gradient(transparent 76px,#000 116px);mask-image:linear-gradient(transparent 76px,#000 116px)}
+#portal-entry .orb-stage[data-fan] .room-custom{visibility:hidden;opacity:0;pointer-events:none}
+
+#portal-entry .room-custom .cmenu{max-width:880px;margin:0 auto;padding:clamp(8px,2vh,24px) 0 0}
+#portal-entry .room-custom .cmenu[hidden]{display:none}
+#portal-entry .room-custom [hidden]{display:none}
+/* 머리: 제목과 부제, 오른쪽 단추 */
+#portal-entry .room-custom .cmenu-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px 28px;flex-wrap:wrap;padding:0 0 clamp(18px,2.6vh,26px);border-bottom:1px solid var(--cmenu-hair)}
+#portal-entry .room-custom .cmenu-heading{min-width:0;flex:1 1 320px}
+#portal-entry .room-custom .cmenu-title{margin:0;font:300 clamp(24px,2.5vw,32px)/1.28 var(--orb-sans);letter-spacing:-.022em;color:var(--cmenu-ink);word-break:keep-all}
+#portal-entry .room-custom .cmenu-title:focus{outline:none}
+#portal-entry .room-custom .cmenu-title:focus-visible{outline:2px solid var(--cmenu-ink);outline-offset:6px;border-radius:4px}
+#portal-entry .room-custom .cmenu-lead{margin:8px 0 0;font:400 14px/1.55 var(--orb-sans);color:var(--cmenu-mute);word-break:keep-all}
+#portal-entry .room-custom .cmenu-actions{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
+#portal-entry .room-custom .cmenu-btn{appearance:none;height:36px;margin:0;padding:0 18px;border:1px solid rgba(var(--cmenu-ink-rgb),.28);border-radius:999px;background:none;font:500 13.5px/1 var(--orb-sans);color:var(--cmenu-ink);cursor:pointer;white-space:nowrap;
+  transition:border-color .25s ease,background-color .25s ease,color .25s ease}
+#portal-entry .room-custom .cmenu-btn:hover{border-color:rgba(var(--cmenu-ink-rgb),.6)}
+#portal-entry .room-custom .cmenu-btn.cmenu-primary{background:var(--cmenu-btn-bg);border-color:var(--cmenu-btn-bg);color:var(--cmenu-btn-fg)}
+#portal-entry .room-custom .cmenu-btn.cmenu-primary:hover{background:var(--cmenu-btn-hover);border-color:var(--cmenu-btn-hover)}
+#portal-entry .room-custom .cmenu-btn:focus-visible,#portal-entry .room-custom .cmenu-text:focus-visible{outline:2px solid var(--cmenu-ink);outline-offset:3px}
+#portal-entry .room-custom .cmenu-text{appearance:none;margin:0;padding:6px 0;border:0;background:none;font:500 13px/1.2 var(--orb-sans);color:var(--cmenu-mute);cursor:pointer;white-space:nowrap;transition:color .25s ease}
+#portal-entry .room-custom .cmenu-text:hover{color:var(--cmenu-ink)}
+#portal-entry .room-custom .cmenu-dept{display:inline-flex;align-items:center;gap:10px;font:500 12px/1.2 var(--orb-sans);color:var(--cmenu-head);white-space:nowrap}
+#portal-entry .room-custom .cmenu-dept-sel{appearance:none;height:30px;min-width:120px;max-width:200px;margin:0;padding:0 22px 0 2px;border:0;border-bottom:1px solid rgba(var(--cmenu-ink-rgb),.24);border-radius:0;background:none;
+  font:500 13px/1 var(--orb-sans);color:var(--cmenu-ink);cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 9px) 13px,calc(100% - 5px) 13px;background-size:4px 4px;background-repeat:no-repeat}
+#portal-entry .room-custom .cmenu-dept-sel:focus-visible{outline:1px solid var(--cmenu-ink);outline-offset:3px}
+#portal-entry .room-custom .cmenu-dept-sel option{color:#111113;background:#fff}
+#portal-entry .room-custom .cmenu-error{margin:16px 0 0;font:500 13px/1.5 var(--orb-sans);color:var(--cmenu-fix)}
+
+/* 보기: 고른 항목만 헤어라인 행으로(점검실 원클릭의 ck-row와 같은 에디토리얼 행) */
+#portal-entry .room-custom .cmenu-rows{list-style:none;margin:0;padding:0;border-bottom:1px solid var(--cmenu-hair)}
+#portal-entry .room-custom .cmenu-li{margin:0;padding:0}
+#portal-entry .room-custom .cmenu-li + .cmenu-li{border-top:1px solid var(--cmenu-hair)}
+#portal-entry .room-custom .cmenu-row{appearance:none;position:relative;display:grid;grid-template-columns:34px minmax(0,1fr) auto 12px;align-items:center;column-gap:18px;width:100%;margin:0;padding:17px 4px 17px 16px;
+  border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:background-color .3s ease}
+#portal-entry .room-custom .cmenu-row::before{content:"";position:absolute;left:0;top:17px;bottom:17px;width:2px;background:var(--cmenu-ink);opacity:0;transform:scaleY(.35);transform-origin:50% 50%;
+  transition:opacity .3s ease,transform .45s cubic-bezier(.22,1,.36,1)}
+#portal-entry .room-custom .cmenu-row:hover::before,#portal-entry .room-custom .cmenu-row:focus-visible::before{opacity:1;transform:none}
+#portal-entry .room-custom .cmenu-row:hover{background:linear-gradient(90deg,rgba(var(--cmenu-ink-rgb),.035),rgba(var(--cmenu-ink-rgb),0) 70%)}
+#portal-entry .room-custom .cmenu-row:focus-visible{outline:1px solid rgba(var(--cmenu-ink-rgb),.6);outline-offset:-1px}
+#portal-entry .room-custom .cmenu-no{align-self:start;padding-top:2px;font:300 13px/1.3 var(--cmenu-num);letter-spacing:.02em;color:var(--cmenu-faint);font-variant-numeric:tabular-nums}
+#portal-entry .room-custom .cmenu-mid{display:flex;flex-direction:column;min-width:0}
+#portal-entry .room-custom .cmenu-t{font:500 15.5px/1.35 var(--orb-sans);letter-spacing:-.01em;color:var(--cmenu-ink)}
+#portal-entry .room-custom .cmenu-line{margin-top:4px;font:400 13px/1.5 var(--orb-sans);color:var(--cmenu-mute);word-break:keep-all}
+#portal-entry .room-custom .cmenu-end{display:flex;flex-direction:column;align-items:flex-end;gap:7px;min-width:0;text-align:right}
+#portal-entry .room-custom .cmenu-val{display:flex;align-items:baseline;gap:5px;white-space:nowrap}
+#portal-entry .room-custom .cmenu-val b{font:300 26px/1 var(--cmenu-num);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--cmenu-ink)}
+#portal-entry .room-custom .cmenu-val small{font:400 11.5px/1.2 var(--orb-sans);color:var(--cmenu-mute)}
+#portal-entry .room-custom .cmenu-meta{display:inline-flex;align-items:center;gap:12px;white-space:nowrap}
+#portal-entry .room-custom .cmenu-group{font:500 12px/1.2 var(--orb-sans);color:var(--cmenu-head)}
+#portal-entry .room-custom .cmenu-word{display:inline-flex;align-items:center;gap:7px;font:500 12px/1.2 var(--orb-sans);color:var(--cmenu-mute)}
+#portal-entry .room-custom .cmenu-row[data-tone="ok"] .cmenu-word{color:rgba(var(--cmenu-ink-rgb),.74)}
+#portal-entry .room-custom .cmenu-row[data-tone="ok"] .cmenu-word::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--cmenu-good)}
+#portal-entry .room-custom .cmenu-row[data-tone="warn"] .cmenu-word{color:var(--cmenu-fix)}
+#portal-entry .room-custom .cmenu-row[data-tone="warn"] .cmenu-word::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--cmenu-fix)}
+#portal-entry .room-custom .cmenu-row[data-tone="run"] .cmenu-word{color:var(--cmenu-ink)}
+#portal-entry .room-custom .cmenu-row[data-tone="run"] .cmenu-word::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--cmenu-ink);animation:cmenu-dot 1.6s ease-in-out infinite}
+@keyframes cmenu-dot{0%,100%{opacity:.35}50%{opacity:1}}
+#portal-entry .room-custom .cmenu-chev{font:300 18px/1 var(--cmenu-num);color:var(--cmenu-head);transition:transform .45s cubic-bezier(.22,1,.36,1),color .3s ease}
+#portal-entry .room-custom .cmenu-row:hover .cmenu-chev,#portal-entry .room-custom .cmenu-row:focus-visible .cmenu-chev{color:var(--cmenu-ink);transform:translateX(3px)}
+#portal-entry .room-custom .cmenu-links{display:flex;flex-wrap:wrap;gap:6px 26px;margin:18px 0 0}
+#portal-entry .room-custom .cmenu-link{appearance:none;display:inline-flex;align-items:center;gap:9px;margin:0;padding:6px 0;border:0;background:none;font:500 13px/1.2 var(--orb-sans);color:var(--cmenu-mute);cursor:pointer;transition:color .25s ease}
+#portal-entry .room-custom .cmenu-link kbd{font:400 11px/1 'Inter Tight',var(--orb-sans);letter-spacing:.04em;color:var(--cmenu-faint)}
+#portal-entry .room-custom .cmenu-link:hover{color:var(--cmenu-ink)}
+#portal-entry .room-custom .cmenu-link:focus-visible{outline:1px solid var(--cmenu-ink);outline-offset:3px;border-radius:2px}
+
+/* 편집: 선택한 목록과 항목 고르기. 구역은 머리글과 1px 선으로만 나눈다 */
+#portal-entry .room-custom .cmenu-sec{margin:clamp(22px,3.4vh,32px) 0 0}
+#portal-entry .room-custom .cmenu-sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:0 0 10px;font:500 12px/1.3 var(--orb-sans);color:var(--cmenu-head)}
+#portal-entry .room-custom .cmenu-sec-h h2{margin:0;font:inherit;color:inherit;letter-spacing:.01em}
+#portal-entry .room-custom .cmenu-sec-n{font:400 12px/1.3 var(--cmenu-num);font-variant-numeric:tabular-nums;color:var(--cmenu-faint)}
+#portal-entry .room-custom .cmenu-hint{margin:0;padding:16px 0;border-top:1px solid var(--cmenu-hair);border-bottom:1px solid var(--cmenu-hair);font:400 13.5px/1.5 var(--orb-sans);color:var(--cmenu-mute)}
+#portal-entry .room-custom .cmenu-order{list-style:none;margin:0;padding:0;border-top:1px solid var(--cmenu-hair)}
+#portal-entry .room-custom .cmenu-orow{position:relative;display:grid;grid-template-columns:18px 28px minmax(0,1fr) auto auto;align-items:center;column-gap:14px;min-height:52px;margin:0;padding:6px 0 6px 4px;border-bottom:1px solid var(--cmenu-hair);
+  background:none;transition:background-color .2s ease,opacity .2s ease}
+#portal-entry .room-custom .cmenu-orow.cmenu-dragging{opacity:.45}
+#portal-entry .room-custom .cmenu-orow.cmenu-drop{box-shadow:inset 0 2px 0 var(--cmenu-ink)}
+#portal-entry .room-custom .cmenu-orow.cmenu-drop-end{box-shadow:inset 0 -2px 0 var(--cmenu-ink)}
+#portal-entry .room-custom .cmenu-grip{width:18px;height:28px;cursor:grab;touch-action:none;
+  background-image:linear-gradient(rgba(var(--cmenu-ink-rgb),.42),rgba(var(--cmenu-ink-rgb),.42)),linear-gradient(rgba(var(--cmenu-ink-rgb),.42),rgba(var(--cmenu-ink-rgb),.42));
+  background-size:12px 1px,12px 1px;background-position:center 11px,center 16px;background-repeat:no-repeat}
+#portal-entry .room-custom .cmenu-orow:hover .cmenu-grip{background-image:linear-gradient(rgba(var(--cmenu-ink-rgb),.82),rgba(var(--cmenu-ink-rgb),.82)),linear-gradient(rgba(var(--cmenu-ink-rgb),.82),rgba(var(--cmenu-ink-rgb),.82))}
+#portal-entry .room-custom .cmenu-orow .cmenu-no{align-self:center;padding:0}
+#portal-entry .room-custom .cmenu-orow .cmenu-t{font-size:14.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#portal-entry .room-custom .cmenu-g{font:400 12px/1.2 var(--orb-sans);color:var(--cmenu-head);white-space:nowrap}
+#portal-entry .room-custom .cmenu-ctl{display:inline-flex;align-items:center;gap:2px}
+#portal-entry .room-custom .cmenu-ic{appearance:none;width:32px;height:32px;margin:0;padding:0;border:0;border-radius:8px;background:none;font:400 15px/1 var(--cmenu-num);color:var(--cmenu-mute);cursor:pointer;transition:color .2s ease,background-color .2s ease}
+#portal-entry .room-custom .cmenu-ic:hover:not([disabled]){color:var(--cmenu-ink);background:rgba(var(--cmenu-ink-rgb),.06)}
+#portal-entry .room-custom .cmenu-ic[disabled]{opacity:.28;cursor:default}
+#portal-entry .room-custom .cmenu-ic:focus-visible{outline:1px solid var(--cmenu-ink);outline-offset:0}
+#portal-entry .room-custom .cmenu-rm{font-size:18px}
+#portal-entry .room-custom .cmenu-search{margin:0 0 6px}
+#portal-entry .room-custom .cmenu-q{appearance:none;display:block;width:100%;height:40px;margin:0;padding:0 2px;border:0;border-bottom:1px solid rgba(var(--cmenu-ink-rgb),.22);border-radius:0;background:none;
+  font:400 14.5px/1 var(--orb-sans);color:var(--cmenu-ink);outline:none;transition:border-color .25s ease}
+#portal-entry .room-custom .cmenu-q::placeholder{color:var(--cmenu-faint);opacity:1}
+#portal-entry .room-custom .cmenu-q:focus{border-bottom-color:var(--cmenu-ink)}
+#portal-entry .room-custom .cmenu-q::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+#portal-entry .room-custom .cmenu-group-box{margin:18px 0 0}
+#portal-entry .room-custom .cmenu-gh{margin:0 0 4px;font:500 12px/1.3 var(--orb-sans);letter-spacing:.01em;color:var(--cmenu-head)}
+#portal-entry .room-custom .cmenu-plist{list-style:none;margin:0;padding:0;border-top:1px solid var(--cmenu-hair)}
+#portal-entry .room-custom .cmenu-pli{margin:0;padding:0;border-bottom:1px solid var(--cmenu-hair)}
+#portal-entry .room-custom .cmenu-prow{appearance:none;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:18px;width:100%;margin:0;padding:12px 4px 12px 14px;border:0;background:none;
+  text-align:left;font:inherit;color:inherit;cursor:pointer;transition:background-color .25s ease}
+#portal-entry .room-custom .cmenu-prow::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:2px;background:var(--cmenu-ink);opacity:0;transition:opacity .25s ease}
+#portal-entry .room-custom .cmenu-prow:hover{background:linear-gradient(90deg,rgba(var(--cmenu-ink-rgb),.035),rgba(var(--cmenu-ink-rgb),0) 70%)}
+#portal-entry .room-custom .cmenu-prow:hover::before,#portal-entry .room-custom .cmenu-prow:focus-visible::before,#portal-entry .room-custom .cmenu-prow.on::before{opacity:1}
+#portal-entry .room-custom .cmenu-prow:focus-visible{outline:1px solid rgba(var(--cmenu-ink-rgb),.6);outline-offset:-1px}
+#portal-entry .room-custom .cmenu-prow .cmenu-t{font-size:14.5px}
+#portal-entry .room-custom .cmenu-d{margin-top:3px;font:400 12.5px/1.5 var(--orb-sans);color:var(--cmenu-mute);word-break:keep-all}
+#portal-entry .room-custom .cmenu-state{display:inline-flex;align-items:center;gap:8px;font:500 12px/1.2 var(--orb-sans);color:var(--cmenu-mute);white-space:nowrap}
+#portal-entry .room-custom .cmenu-check{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1px solid rgba(var(--cmenu-ink-rgb),.3);border-radius:50%;font:500 11px/1 var(--orb-sans);color:var(--cmenu-mute)}
+#portal-entry .room-custom .cmenu-prow.on .cmenu-state{color:var(--cmenu-ink)}
+#portal-entry .room-custom .cmenu-prow.on .cmenu-check{background:var(--cmenu-ink);border-color:var(--cmenu-ink);color:var(--cmenu-btn-fg)}
+#portal-entry .room-custom .cmenu-none{margin:18px 0 0;font:400 13.5px/1.5 var(--orb-sans);color:var(--cmenu-mute)}
+
+/* 반응형: 1440 한 열 가운데, 820 아래 머리 단추 줄바꿈, 520 아래 행 촘촘히, 390 아래 그룹 이름을 숨긴다 */
+@media (max-width:820px){
+  #portal-entry .room-custom .cmenu-head{align-items:flex-start}
+  #portal-entry .room-custom .cmenu-actions{width:100%}
+}
+@media (max-width:520px){
+  #portal-entry .orb-stage .room-custom:not([hidden]){padding-left:16px;padding-right:16px}
+  #portal-entry .room-custom .cmenu-row{grid-template-columns:26px minmax(0,1fr) auto;column-gap:12px;padding-left:12px}
+  #portal-entry .room-custom .cmenu-chev{display:none}
+  #portal-entry .room-custom .cmenu-val b{font-size:22px}
+  #portal-entry .room-custom .cmenu-orow{grid-template-columns:18px 24px minmax(0,1fr) auto;column-gap:10px}
+  #portal-entry .room-custom .cmenu-g{display:none}
+  #portal-entry .room-custom .cmenu-ic{width:30px;height:30px}
+}
+@media (max-width:390px){
+  #portal-entry .room-custom .cmenu-row{grid-template-columns:minmax(0,1fr) auto;padding-left:12px}
+  #portal-entry .room-custom .cmenu-row .cmenu-no{display:none}
+  #portal-entry .room-custom .cmenu-group{display:none}
+  #portal-entry .room-custom .cmenu-orow{grid-template-columns:18px minmax(0,1fr) auto}
+  #portal-entry .room-custom .cmenu-orow .cmenu-no{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  #portal-entry .room-custom .cmenu-row[data-tone="run"] .cmenu-word::before{animation:none}
+  #portal-entry .room-custom .cmenu-row,#portal-entry .room-custom .cmenu-row::before,#portal-entry .room-custom .cmenu-chev,#portal-entry .room-custom .cmenu-prow,#portal-entry .room-custom .cmenu-orow{transition:none}
+}
+html[data-motion="reduced"] #portal-entry .room-custom .cmenu-row[data-tone="run"] .cmenu-word::before{animation:none}
+html[data-motion="reduced"] #portal-entry .room-custom .cmenu-row,html[data-motion="reduced"] #portal-entry .room-custom .cmenu-row::before,html[data-motion="reduced"] #portal-entry .room-custom .cmenu-chev,
+html[data-motion="reduced"] #portal-entry .room-custom .cmenu-prow,html[data-motion="reduced"] #portal-entry .room-custom .cmenu-orow{transition:none}

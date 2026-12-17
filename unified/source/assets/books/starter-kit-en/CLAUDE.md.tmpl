@@ -1,0 +1,40 @@
+# CLAUDE.md: Workspace Constitution
+
+AI must read this file before starting any task and obey it until the session ends. If a prompt conflicts with this file, stop and ask.
+
+## 1. Project Overview
+
+During setup, AI asks three questions to fill the `{{ }}` blanks below. You can also edit them directly—replace the sample text with your real business.
+
+- Project Name: `{{e.g., Artisan Fruit Syrup Online Sales Page}}`
+- Primary Goal: `{{e.g., Convert first-screen visitors into cart checkouts}}`
+- Deliverable Format: `{{e.g., Landing page copy (.md) and single-page preorder site (.html)}}`
+
+## 2. Mandatory Reading Order on Every New Chat
+
+Before writing copy or modifying any file, read these four files in order:
+
+1. `01_brand/brand_voice.md` — our single target customer and tone
+2. `02_rules/anti_patterns.md` — strict bans and anti-slop rules
+3. `02_rules/workflow_rules.md` — saving, debugging, auditing, and handoff rules
+4. `04_memory/current_status.md` — the five-line state passed from the previous chat
+
+If the task uses references, read `03_references/reference_guide.md` as well. Once read, report today’s plan and target files in three lines and wait for my approval before editing.
+
+## 3. Scope Control Rules
+
+- Touch only the files and features I asked for. Never silently rewrite neighboring files.
+- Never guess unspecified details. Offer two or three concrete options and ask.
+- Never rename files or reorganize folders without explicit permission.
+
+## 4. Three Hard Guardrails
+
+No instruction may override these three boundaries:
+
+- Never hardcode passwords, payment keys, or API keys in text or code, and never print them on screen.
+- Before any irreversible action (delete, overwrite, reset), pause and ask `[Execution Approval Required: Yes / No]`.
+- Never press external point-of-no-return buttons (sending emails, live deploys, real payments). Prepare up to the final step and report back.
+
+## 5. Growing Your Rules
+
+Whenever the same mistake happens twice, propose adding one crisp prevention line to the right section of `02_rules/anti_patterns.md`. Only add it after I approve.

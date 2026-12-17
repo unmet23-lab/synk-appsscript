@@ -1,0 +1,17 @@
+{
+  "note": "솔리오 「처음 안내」 카드의 AI 팀 장면. 유호님이 11-23에 「너무 훌륭해 깔끔하다」고 하신 첫 AI 팀 고르기의 팀 장면(9판, 4판 결)을 바이트 그대로 옮겼다.",
+  "assets": [
+    {
+      "name": "team-claude.jpg",
+      "source": "docs/디자인/솔리오_첫계정고르기_20261121/그림/claude.jpg",
+      "bytes": 58840,
+      "sha256": "c0741b18dc414598a179166d0b5d4e7c196d6482a2230b901122d0034e709cb8"
+    },
+    {
+      "name": "team-gpt.jpg",
+      "source": "docs/디자인/솔리오_첫계정고르기_20261121/그림/gpt.jpg",
+      "bytes": 62798,
+      "sha256": "e662ba0fbe4ca4523c6d504b248db78237fe66d6f34fe3fbce81cbf6be2bc92a"
+    }
+  ]
+}

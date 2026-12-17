@@ -1,0 +1,187 @@
+/* 솔리오 로비 — 로그인을 묻는 동안과 「한 번에 처리」 카드가 선 동안만 로비 바탕 위에 선다.
+   12-06 유호님 확정: 원색 노랑(#FED027)을 걷고 라이트(시안 A 스튜디오 화이트)와 다크(시안 B 새틴 블랙) 두 테마로 둔다(docs/디자인/솔리오_로비리디자인_20261206/설계.md 1절).
+   보기(orb-face-view)가 .orb-stage에 data-lobby-theme="light"|"dark"를 붙이고, 바탕은 구 그리기(setBg)가 같은 색(LOBBY_RGB_LIGHT · LOBBY_RGB_DARK)으로 칠한다.
+   아래 옛 설명의 「노랑」은 이제 로비 바탕(--lobby-y)을 뜻한다. 토큰 이름은 다른 겉(알림함 · 처음 안내 · 커뮤니티)이 쓰므로 그대로 둔다
+   유호님 11-26 「사원증과 하루 카드가 디자인적으로 훌륭해보이네」 · 「두 화면만 바꿔」. 시안: docs/디자인/워크스페이스_다시짓기_20261124/시안2/3-사원증.html
+   그 밖의 방(사무실 · 구독 · 원클릭 …)은 검정 그대로다. 바탕색은 구 그리기(orb-stage의 setBg)가 칠하고, 이 파일은 글과 종이만 맡는다.
+   글자: 라틴 한 낱말 「Solio」 = Noto Serif Display 300 / 한글 = SUIT / 숫자 = Inter Tight
+   색: 노랑 = 바탕 · 먹 면 = 그 순간 먼저 할 일 단추 하나 · 흰 종이 = 사원증과 카드 · 흐린 먹 = 둘째 줄과 꼬리표
+   보기(orb-face-view)가 .orb-stage에 data-lobby="ask"|"todo"를 붙인다. 모든 선택자를 #portal-entry 아래에 둔다
+   12-02부터 「한 번에 처리」 카드가 솔리오의 첫 화면이다(docs/디자인/솔리오_첫화면_20261201 「가 카드 더미」, 유호님 12-01 「추천대로 가」).
+   카드 오른쪽(좁은 창은 카드 아래)에 「오늘 솔리오가 끝낸 일」이 서고, 머리에는 사무실을 볼 계정에만 「일감 · 사무실」 젤리 홈이 선다 */
+@font-face{font-family:'Solio Display';src:url('/assets/launcher/NotoSerifDisplay-Light-latin.woff2') format('woff2');font-weight:300;font-display:swap;unicode-range:U+0000-00FF}
+
+/* 라이트(시안 A 스튜디오 화이트, 기본): 쿨 스튜디오 회색 바탕, 순백 카드, 먹 #111113 하나, 포인트 노랑 #EAB308은 면적 5% 이하(일하는 중 점, 추천 점).
+   --lobby-ink-rgb는 먹을 옅게 깐 선과 홈(rgba(var(--lobby-ink-rgb),.08) 따위)에 쓰는 세 숫자다 */
+#portal-entry{--lobby-y:#F4F5F7;--lobby-bg:var(--lobby-y);--lobby-ink:#111113;--lobby-ink-rgb:17,17,19;--lobby-mute:rgba(17,17,19,.68);--lobby-win:rgba(17,17,19,.78);--lobby-line:rgba(17,17,20,.10);
+  /* 카드와 사원증: 맑은 면, 큰 모서리, 1px 테, 겹친 부드러운 그림자(유호님 11-26 「애플 감성」) */
+  --lobby-glass:rgba(255,255,255,.97);--lobby-card:#FFFFFF;--lobby-back:#FAFBFD;--lobby-label:#111113;--lobby-label2:rgba(50,50,58,.86);--lobby-label3:rgba(82,82,92,.86);--lobby-hair:rgba(17,17,20,.08);--lobby-accent:#EAB308;
+  --lobby-btn-bg:#111113;--lobby-btn-fg:#FFFFFF;--lobby-btn-hover:#000000;
+  --lobby-groove:rgba(17,17,19,.06);--lobby-groove-edge:inset 0 1px 2px rgba(17,17,19,.08),inset 0 0 0 1px rgba(17,17,19,.04);
+  --lobby-pill:linear-gradient(180deg,#fff 0%,#fdfdfe 48%,#f3f4f6 100%);--lobby-pill-ink:#111113;--lobby-pill-lift:0 1px 1px rgba(17,17,19,.07),0 8px 16px -9px rgba(17,17,20,.28),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.05);
+  --lobby-rim:0 0 0 1px rgba(17,17,19,.10);
+  --lobby-lift:0 0 0 1px rgba(17,17,20,.06),0 1px 2px rgba(17,17,20,.04),0 18px 40px -24px rgba(17,17,20,.14)}
+/* 다크(기본, 2026-12-06 유호님 최종): 솔리오 무대와 끊김 없이 이어지는 순흑 #000000 바탕. 카드만 아주 옅게 떠 있다. 오프화이트 #F3F1EC 꽉 찬 단추 하나, 포인트는 샴페인 골드 #E2C482.
+   창 단추(.portal-window-actions)는 .orb-stage 밖에 있어 #portal-entry에도 같은 값을 둔다 */
+#portal-entry:has(.orb-stage[data-lobby-theme="dark"]),#portal-entry .orb-stage[data-lobby-theme="dark"]{--lobby-y:#000000;--lobby-ink:#F3F1EC;--lobby-ink-rgb:243,241,236;--lobby-mute:rgba(243,241,236,.70);--lobby-win:rgba(243,241,236,.82);--lobby-line:rgba(255,255,255,.10);
+  --lobby-glass:rgba(14,14,15,.96);--lobby-card:#141417;--lobby-back:#08080A;--lobby-label:#F3F1EC;--lobby-label2:rgba(180,180,188,.90);--lobby-label3:rgba(154,154,164,.88);--lobby-hair:rgba(255,255,255,.08);--lobby-accent:#E2C482;
+  --lobby-btn-bg:#F3F1EC;--lobby-btn-fg:#0B0B0D;--lobby-btn-hover:#FFFFFF;
+  --lobby-groove:rgba(255,255,255,.07);--lobby-groove-edge:inset 0 1px 2px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.06);
+  --lobby-pill:linear-gradient(180deg,#2C2C32,#222227);--lobby-pill-ink:#F3F1EC;--lobby-pill-lift:0 1px 1px rgba(0,0,0,.4),0 8px 16px -9px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.10),inset 0 -3px 6px rgba(0,0,0,.25);
+  --lobby-rim:0 0 0 1px rgba(243,241,236,.18);
+  --lobby-lift:inset 0 1px 0 rgba(255,255,255,.10),0 0 0 1px rgba(255,255,255,.08),0 24px 54px -24px rgba(0,0,0,.85)}
+
+#portal-entry .orb-stage[data-lobby]{background:var(--lobby-y)}
+#portal-entry .orb-stage[data-lobby]::after{opacity:0}
+/* 그리기가 없을 때의 정적 구도 노란 바탕 위에 선다 */
+#portal-entry .orb-stage[data-lobby] .orb-canvas[data-orb-mode="static"]{background:radial-gradient(circle var(--orb-sr,0px) at var(--orb-sx,50%) var(--orb-sy,50%),#0E0D0B calc(100% - 1.5px),rgba(var(--lobby-ink-rgb),.45) calc(100% - .5px),transparent 100%),var(--orb-bg,var(--lobby-y))}
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .orb-canvas[data-orb-mode="static"]{background:radial-gradient(circle var(--orb-sr,0px) at var(--orb-sx,50%) var(--orb-sy,50%),#030303 calc(100% - 1.5px),rgba(243,241,236,.3) calc(100% - .5px),transparent 100%),var(--orb-bg,var(--lobby-y))}
+/* 다크에서는 왼쪽 위 솔리오 구의 둘레가 바탕에 묻히지 않게 가는 빛 테 하나를 둔다.
+   단추(44px)가 아니라 안의 구(지름 26px)에 붙여 27px 테로 감싼다(12-06 Electron 화면 검수: 9px 떠 있던 고리) */
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .here-orb{position:relative}
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .here-orb::after{content:"";position:absolute;left:50%;top:50%;width:27px;height:27px;transform:translate(-50%,-50%);border-radius:50%;box-shadow:0 0 0 1px rgba(243,241,236,.20);pointer-events:none}
+/* 창 스크롤바와 입력칸 같은 브라우저 기본 그림이 테마를 따른다. orb-face.css가 #portal-entry에 dark를 고정해 두어 라이트에서 검은 트랙이 그려졌다(12-06 Electron 화면 검수) */
+#portal-entry .orb-stage[data-lobby]:not([data-lobby-theme="dark"]){color-scheme:light}
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"]{color-scheme:dark}
+/* 로비의 세로 스크롤은 얇은 알약 하나만 둔다(화살표 단추와 짙은 트랙 없이) */
+/* 표준 scrollbar-width(thin)가 걸리면 Electron이 webkit 막대를 무시하고 Windows 기본 회색 막대와 위아래 삼각형을 그린다(실화면 검수 C014). 물려받은 thin도 auto로 되돌리고 webkit 막대만 둔다 */
+#portal-entry .orb-stage[data-lobby] .todo-wrap,#portal-entry .orb-stage[data-lobby] .room-oneclick,#portal-entry .cmdk-list{scrollbar-width:auto;scrollbar-color:auto}
+#portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar,#portal-entry .cmdk-list::-webkit-scrollbar{width:5px;height:5px;background:transparent}
+#portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar-track,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar-track,#portal-entry .cmdk-list::-webkit-scrollbar-track{background:transparent}
+#portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar-thumb,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar-thumb,#portal-entry .cmdk-list::-webkit-scrollbar-thumb{background:rgba(var(--lobby-ink-rgb),.18);border-radius:999px}
+#portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar-thumb:hover,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar-thumb:hover,#portal-entry .cmdk-list::-webkit-scrollbar-thumb:hover{background:rgba(var(--lobby-ink-rgb),.36)}
+#portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar-button,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar-button,#portal-entry .cmdk-list::-webkit-scrollbar-button{display:none}
+#portal-entry .orb-stage[data-lobby] ::selection{background:rgba(var(--lobby-ink-rgb),.16);color:var(--lobby-ink)}
+
+/* ── 로그인: 목에 거는 사원증 ── */
+#portal-entry [data-layer="ask"]{color:var(--lobby-ink);--lan:clamp(118px,24vh,236px)}
+#portal-entry [data-layer="ask"] .lobby-word{position:absolute;left:clamp(24px,4vw,64px);bottom:-.2em;margin:0;font:300 clamp(110px,min(23vh,21.9vw - 105px),214px)/1 'Solio Display','Noto Serif Display',Georgia,serif;letter-spacing:-.045em;color:var(--lobby-ink);pointer-events:none;white-space:nowrap}
+#portal-entry [data-layer="ask"] .ask-in{top:0;bottom:0;transform:translateX(-50%);justify-content:flex-start;padding-top:var(--lan);padding-left:24px;padding-right:24px;width:min(440px,100% - 8px);overflow-y:auto;scrollbar-width:thin}
+/* 묶음은 어느 높이에서나 스크롤된다(오류 · 안내 글이 붙으면 낮은 창에서 넘친다, Fable c). 양옆 24px 여백은 사원증 그림자가 잘리지 않게 둔다 */
+#portal-entry [data-layer="ask"] .lanyard{position:absolute;top:0;left:50%;width:2px;height:var(--lan);pointer-events:none}
+#portal-entry [data-layer="ask"] .lanyard i{position:absolute;bottom:4px;width:15px;height:calc(var(--lan) * 1.08);background:var(--lobby-ink);border-radius:2px;transform-origin:50% 100%}
+#portal-entry [data-layer="ask"] .lanyard i:first-child{left:-26px;transform:rotate(-17deg)}
+#portal-entry [data-layer="ask"] .lanyard i:last-child{left:11px;transform:rotate(17deg)}
+#portal-entry [data-layer="ask"] .badge{position:relative;width:100%;display:flex;flex-direction:column;align-items:stretch;text-align:left;background:var(--lobby-glass);color:var(--lobby-label);border-radius:26px;padding:26px 28px 18px;
+  box-shadow:var(--lobby-lift)}
+#portal-entry [data-layer="ask"] .clip{position:absolute;left:50%;top:-15px;width:58px;height:30px;transform:translateX(-50%);border-radius:7px;background:linear-gradient(#D2CFC8,#8E8B85);box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
+#portal-entry [data-layer="ask"] .badge-h{display:flex;justify-content:space-between;align-items:center}
+/* 사원증 머리는 영문 SYNK 로고다(유호님 11-26 「싱ㅋ 이것도 이제 별로야. 삭제시켜줘」) */
+#portal-entry [data-layer="ask"] .badge-h .badge-logo{display:block;height:22px;width:auto;margin:0}
+#portal-entry [data-layer="ask"] .badge-k{font:700 11px/1 'Inter Tight',var(--orb-sans);letter-spacing:.16em;color:var(--lobby-mute)}
+#portal-entry [data-layer="ask"] .badge-id{display:grid;grid-template-columns:82px minmax(0,1fr);gap:18px;align-items:end;margin-top:20px}
+#portal-entry [data-layer="ask"] .badge-face{position:relative;width:82px;height:102px;border-radius:12px;background:rgba(var(--lobby-ink-rgb),.06)}
+#portal-entry [data-layer="ask"] .badge-face::after{content:"";position:absolute;left:50%;top:44%;width:30px;height:30px;transform:translate(-50%,-50%);border-radius:50%;background:rgba(var(--lobby-ink-rgb),.13)}
+#portal-entry [data-layer="ask"] .badge-face::before{content:"";position:absolute;left:50%;bottom:0;width:58px;height:30px;transform:translateX(-50%);border-radius:30px 30px 0 0;background:rgba(var(--lobby-ink-rgb),.13)}
+#portal-entry .orb-stage[data-lobby-theme="dark"] [data-layer="ask"] .clip{background:linear-gradient(#4A4A52,#2A2A30);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+#portal-entry .orb-stage[data-lobby-theme="dark"] [data-layer="ask"] .badge-logo{filter:invert(1) brightness(1.06)}
+#portal-entry [data-layer="ask"] .badge-nm{margin:0;font:300 25px/1.25 var(--orb-sans);letter-spacing:-.02em}
+#portal-entry [data-layer="ask"] .badge-nm span{display:block;margin-top:8px;font:400 13px/1.45 var(--orb-sans);letter-spacing:0;color:var(--lobby-mute)}
+#portal-entry [data-layer="ask"] .ask-unconf{margin:16px 0 0;text-align:left;font-size:14px;color:var(--lobby-ink)}
+#portal-entry [data-layer="ask"] .ask-ways{margin-top:22px;justify-content:stretch}
+#portal-entry [data-layer="ask"] .way-main{flex:1 1 auto;max-width:none;height:52px;border-radius:12px;background:var(--lobby-btn-bg);border-color:var(--lobby-btn-bg);color:var(--lobby-btn-fg);font-weight:700}
+#portal-entry [data-layer="ask"] .way-main:hover:not(:disabled){background:var(--lobby-btn-hover);border-color:var(--lobby-btn-hover)}
+#portal-entry [data-layer="ask"] .way:disabled{opacity:.5}
+#portal-entry [data-layer="ask"] .ask-feedback,#portal-entry [data-layer="ask"] .ask-note{text-align:left;color:var(--lobby-ink)}
+/* 비어 있어도 알림 영역은 남긴다(높이만 0). 글이 들어오면 낭독기가 읽는다(Fable F7) */
+#portal-entry [data-layer="ask"] .ask-note:empty{margin:0;height:0;min-height:0;overflow:hidden}
+/* 기다리는 동안에는 단추 자리에 한 줄과 「취소」가 선다(사원증 밖으로 나가지 않는다) */
+#portal-entry [data-layer="ask"] .status{position:static;transform:none;align-items:flex-start;gap:12px;max-height:0;overflow:hidden;transition:opacity .4s ease,max-height 0s linear .4s}
+/* 열리면 초점 테만큼 안쪽 여백을 둔다(「취소」 · 「다시 시도」의 테가 잘리지 않게, Fable F5) */
+#portal-entry .orb-stage[data-wait] [data-layer="ask"] .status{max-height:272px;margin:14px -6px -6px;padding:6px;transition:opacity .4s ease .25s,max-height 0s}
+#portal-entry .orb-stage[data-wait] [data-layer="ask"] .ask-ways{display:none}
+#portal-entry [data-layer="ask"] .status p{text-align:left;color:var(--lobby-ink)}
+#portal-entry [data-layer="ask"] .status-acts{justify-content:flex-start}
+#portal-entry [data-layer="ask"] .badge-f{display:flex;justify-content:space-between;margin:20px 0 0;padding-top:14px;border-top:1px solid var(--lobby-line);font:700 10.5px/1 'Inter Tight',var(--orb-sans);letter-spacing:.16em;color:var(--lobby-mute)}
+#portal-entry [data-layer="ask"] .lobby-more{display:flex;flex-direction:column;align-items:center;gap:16px;margin-top:26px;width:100%}
+#portal-entry [data-layer="ask"] .signup{margin-top:0}
+#portal-entry [data-layer="ask"] .invite{margin-top:0;gap:8px}
+#portal-entry [data-layer="ask"] .invite label{color:var(--lobby-mute)}
+#portal-entry [data-layer="ask"] .invite input{width:min(280px,100%);color:var(--lobby-ink);border-bottom-color:rgba(var(--lobby-ink-rgb),.34)}
+#portal-entry [data-layer="ask"] .invite input::placeholder{color:var(--lobby-mute)}
+#portal-entry [data-layer="ask"] .invite input:hover{border-bottom-color:rgba(var(--lobby-ink-rgb),.6)}
+#portal-entry [data-layer="ask"] .invite input:focus{border-bottom-color:var(--lobby-ink)}
+#portal-entry [data-layer="ask"] .quiet{color:var(--lobby-ink);border-bottom-color:rgba(var(--lobby-ink-rgb),.36)}
+#portal-entry [data-layer="ask"] .quiet:hover:not(:disabled){color:var(--lobby-btn-hover);border-bottom-color:var(--lobby-btn-hover)}
+#portal-entry [data-layer="ask"] .way:focus-visible,#portal-entry [data-layer="ask"] .quiet:focus-visible,#portal-entry [data-layer="ask"] .invite input:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:4px}
+
+/* ── 일감 겹창: 처음 안내의 그릇(한 목록 설계 3-7). 옛 흰 카드와 그 뒤의 카드 더미는 한 목록 판 2에서 걷었다 ── */
+/* 카드 윗선(12-06): 처음 안내 카드가 1440×900과 1280×800에서 스크롤 없이 한 화면에 들게 위로 올린다. 뒤 카드 한 장(46px 위)이 머리(구 44px, 위 3.4vh)와 닿지 않는 만큼만 올린다 */
+#portal-entry .orb-stage[data-lobby="todo"]{--tc-top:clamp(124px,15vh,148px);--tc-left:clamp(20px,9.5vw,168px);--tc-right:64px}
+/* 일감 겹창은 처음 안내의 그릇이다(한 목록 설계 3-7). 로비가 아닐 때는 두 겹 상자가 없는 것처럼 둔다(display:contents) */
+#portal-entry .todo-wrap,#portal-entry .todo-col{display:contents}
+#portal-entry .orb-stage[data-lobby="todo"] .todo-wrap{display:grid;position:absolute;inset:0;z-index:3;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
+  grid-template-columns:minmax(0,780px);justify-content:start;align-content:start;column-gap:72px;row-gap:44px;padding:var(--tc-top) var(--tc-right) 56px var(--tc-left)}
+#portal-entry .orb-stage[data-lobby="todo"] .todo-col{display:block;position:relative;min-width:0}
+/* 내린 동안에는 머리(구 · SOLIO · 젤리 홈) 밑으로 지나는 위쪽을 흐린다 */
+#portal-entry .orb-stage[data-lobby="todo"] .todo-wrap.scrolled{-webkit-mask-image:linear-gradient(transparent 76px,#000 116px);mask-image:linear-gradient(transparent 76px,#000 116px)}
+#portal-entry .orb-stage[data-lobby="todo"] .here-name{color:rgba(var(--lobby-ink-rgb),.72)}
+#portal-entry .orb-stage[data-lobby="todo"] .here-name:hover,#portal-entry .orb-stage[data-lobby="todo"] .here-name:focus-visible{color:var(--lobby-ink)}
+#portal-entry .orb-stage[data-lobby] .here-orb:focus,#portal-entry .orb-stage[data-lobby] .here-orb:focus-visible{outline:none}
+#portal-entry .orb-stage[data-lobby] .here-name:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}
+/* 로비에서도 구 단추에 키보드 초점이 오면 이름 글자를 먹색으로 밝힌다. 오늘 목록(todo)과 라이트의 원클릭 · 내 가게 · 더 보기(oneclick)가 모두 로비 바탕이라
+   [data-lobby] 전체에 건다. 검정 방의 밝은 글자(orb-face.css)가 밝은 바탕에 묻히지 않는다. 고리는 그리지 않는다(PC 0.6.4 검수 GA2, 카본 A1) */
+#portal-entry .orb-stage[data-lobby] .here:has(.here-orb:focus-visible) .here-name{color:var(--lobby-ink)}
+/* 노란 바탕 위의 창 단추(최소화 · 최대화 · 닫기)는 먹색이다. 흰 단추는 노랑 위 1.3:1이었다(Fable F2) */
+#portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button{color:var(--lobby-win)}
+#portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button:hover:not(:disabled),#portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button:focus-visible{background:rgba(var(--lobby-ink-rgb),.1);color:var(--lobby-ink)}
+#portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button.window-close:hover:not(:disabled){background:#E5484D;color:#FFFFFF}
+#portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:-2px}
+#portal-entry .orb-stage[data-lobby="todo"] .todo-main{background:var(--lobby-btn-bg);border-color:var(--lobby-btn-bg);color:var(--lobby-btn-fg);font-weight:700;border-radius:12px}
+#portal-entry .orb-stage[data-lobby="todo"] .todo-main:hover{background:var(--lobby-btn-hover);border-color:var(--lobby-btn-hover)}
+#portal-entry .orb-stage[data-lobby="todo"] .todo-alt{background:none;border-color:rgba(var(--lobby-ink-rgb),.32);color:var(--lobby-ink);border-radius:12px}
+#portal-entry .orb-stage[data-lobby="todo"] .todo-alt:hover{border-color:var(--lobby-ink)}
+
+
+/* ── 머리 오른쪽의 조용한 테마 전환 단추: 「커뮤니티」 바로 왼쪽. 로비 위에서만 보인다(검정 방은 늘 검정이다) ── */
+#portal-entry .theme-btn{display:none}
+#portal-entry .orb-stage[data-lobby="todo"] .theme-btn:not([hidden]){appearance:none;position:absolute;z-index:5;top:calc(clamp(12px,3.4vh,38px) + 5px);right:calc(max(clamp(20px,9.5vw,168px),152px) + var(--ib-w,0px) + var(--cm-w,0px));
+  display:grid;place-items:center;width:34px;height:34px;margin:0;padding:0;border:0;border-radius:10px;background:none;color:var(--lobby-mute);cursor:pointer;-webkit-app-region:no-drag;app-region:no-drag;transition:color .2s ease,background-color .2s ease}
+#portal-entry .orb-stage[data-lobby="todo"] .theme-btn:hover{color:var(--lobby-ink);background:rgba(var(--lobby-ink-rgb),.06)}
+#portal-entry .orb-stage[data-lobby="todo"] .theme-btn:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}
+#portal-entry .theme-btn .i{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#portal-entry .orb-stage[data-lobby-theme="dark"] .theme-btn .when-light,#portal-entry .orb-stage:not([data-lobby-theme="dark"]) .theme-btn .when-dark{display:none}
+#portal-entry .orb-stage[data-fan] .theme-btn{opacity:0;pointer-events:none;visibility:hidden}
+@media (max-width:519px){#portal-entry .orb-stage[data-lobby="todo"] .theme-btn:not([hidden]){top:max(calc(clamp(12px,3.4vh,38px) + 5px),34px);right:calc(16px + var(--ib-w,0px) + var(--cm-w,0px))}}
+
+/* ── 머리의 「일감 · 사무실」 젤리 홈(로비 위): 회색 홈 안에 고른 칸만 흰 젤리 알약(유호님 11-27). 다크에서는 오프화이트 알약 위 검정 글이다 ── */
+#portal-entry .orb-stage[data-lobby] .seg{background:var(--lobby-groove);box-shadow:var(--lobby-groove-edge)}
+#portal-entry .orb-stage[data-lobby] .seg button{color:var(--lobby-mute)}
+#portal-entry .orb-stage[data-lobby] .seg button:hover,#portal-entry .orb-stage[data-lobby] .seg button[aria-selected="true"]{color:var(--lobby-ink)}
+#portal-entry .orb-stage[data-lobby] .seg button:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}
+#portal-entry .orb-stage[data-lobby] .seg .jelly{box-shadow:0 1px 1px rgba(17,17,19,.07),0 8px 16px -9px rgba(17,17,20,.28),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.06)}
+#portal-entry .orb-stage[data-lobby] .seg-dot{background:var(--lobby-ink)}
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .seg .jelly{background:#F3F1EC;box-shadow:0 1px 1px rgba(0,0,0,.4),0 8px 16px -9px rgba(0,0,0,.9),inset 0 1px 0 #fff}
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .seg .jelly::before{opacity:.5}
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .seg button[aria-selected="true"]{color:#0B0B0D}
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .seg button[aria-selected="true"] .seg-dot{background:#0B0B0D}
+
+/* 큰 「Solio」는 사원증 묶음과 가로로 비켜서야 한다(카본 A2: 768×700 · 640×680에서 가입 · 초대 칸과 겹쳤다).
+   글자 크기는 창 폭으로도 줄어(21.9vw - 105px) 오른쪽 끝이 가운데 묶음 왼쪽보다 24px 앞에 선다. 그만큼도 줄일 수 없는 좁은 창 · 낮은 창에서는 뺀다 */
+@media (max-width:1023px),(max-height:699px){#portal-entry [data-layer="ask"] .lobby-word{display:none}}
+@media (max-width:760px){
+  #portal-entry .orb-stage[data-lobby="todo"]{--tc-left:16px;--tc-right:16px}
+}
+@media (max-height:620px){
+  #portal-entry [data-layer="ask"]{--lan:96px}
+  #portal-entry [data-layer="ask"] .badge-id{margin-top:12px}
+}
+/* 낮은 창: 사원증을 줄여 초대 코드 칸까지 창 안에 둔다(Fable F3: 640×453에서 잘렸다). 카드 화면은 뒤 카드가 「SOLIO」 이름 단추에 닿지 않게 카드를 내리고 간격을 줄인다(Fable F4) */
+@media (max-height:760px){
+  #portal-entry .orb-stage[data-lobby="todo"]{--tc-top:clamp(112px,16vh,124px)}
+}
+@media (max-height:560px){
+  #portal-entry [data-layer="ask"]{--lan:44px}
+  #portal-entry [data-layer="ask"] .badge{padding:20px 22px 14px}
+  #portal-entry [data-layer="ask"] .badge-id{grid-template-columns:minmax(0,1fr);margin-top:10px}
+  #portal-entry [data-layer="ask"] .badge-face{display:none}
+  #portal-entry [data-layer="ask"] .ask-ways{margin-top:14px}
+  #portal-entry [data-layer="ask"] .badge-f{margin-top:12px;padding-top:10px}
+  #portal-entry [data-layer="ask"] .lobby-more{margin-top:14px;gap:10px}
+  #portal-entry .orb-stage[data-lobby="todo"]{--tc-top:112px}
+}
+/* 솔리오 「시스템 건강」(12-02). 검정 구 결(검정 바탕, 흰 글, 1px 선)을 그대로 두고 두 가지만 더한다:
+   누른 뒤의 한 줄은 비면 자리를 접고(낭독기가 새 글을 놓치지 않게 숨기지는 않는다), 줄 안의 몫 선은 이름 아래 한 줄을 다 쓴다 */
+#portal-entry .read.rsi-note{margin:10px 0 0;color:rgba(243,241,236,.84)}
+#portal-entry .read.rsi-note:empty{margin:0}
+#portal-entry .rows.rsi .more-in .row.sub > .gauge{grid-column:1 / -1;grid-row:2;margin:4px 0 2px}

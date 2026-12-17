@@ -1,0 +1,28 @@
+/* 솔리오 기본 6(12-04): 기능별 첫 진입 안내 한 장. linear.app/method의 번호 목차와 resend의 차분한 한 장을 솔리오 검정 방에 옮긴다.
+   순검정 바탕, 종이색 글, SUIT 300 큰 제목, 숫자는 Inter Tight 고른 폭, 1px 헤어라인. 꽉 찬 흰 알약은 「이해하고 시작하기」 하나다 */
+#portal-entry .ftour-host{--gold:#D9C29A;--block:#E0705A;--num:'Inter Tight',var(--orb-sans)}
+#portal-entry .ftour{width:min(720px,100%);margin:0 auto;padding:clamp(18px,5vh,56px) clamp(16px,3vw,40px) 64px;box-sizing:border-box;word-break:keep-all;overflow-wrap:break-word;color:var(--paper)}
+#portal-entry .ftour-meta{margin:0;font:400 12.5px/1.4 var(--orb-sans);color:var(--gold);letter-spacing:.02em}
+#portal-entry .ftour-title{margin:10px 0 0;font:300 clamp(22px,3vw,34px)/1.25 'SUIT',var(--orb-sans);letter-spacing:-.018em;outline:none}
+#portal-entry .ftour-does{margin:12px 0 0;font:400 16px/1.6 var(--orb-sans);color:rgba(243,241,236,.82);max-width:36em}
+#portal-entry .ftour-points{list-style:none;margin:clamp(20px,3.4vh,32px) 0 0;padding:0;border-top:1px solid var(--hair)}
+#portal-entry .ftour-points li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--hair)}
+#portal-entry .ftour-points li:last-child{border-bottom:0}
+#portal-entry .ftour-no{font:500 13px/1 var(--num);font-variant-numeric:tabular-nums;color:var(--gold)}
+#portal-entry .ftour-text{font:400 15px/1.6 var(--orb-sans);color:var(--paper)}
+#portal-entry .ftour-tag{display:block;margin:0 0 2px;font:600 12.5px/1.4 var(--orb-sans);color:rgba(243,241,236,.74)}
+#portal-entry .ftour-prefs{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 22px;margin:clamp(18px,3vh,28px) 0 0;padding-top:16px;border-top:1px solid var(--hair);font:400 14px/1.4 var(--orb-sans)}
+#portal-entry .ftour-prefs dt{color:rgba(243,241,236,.74)}
+#portal-entry .ftour-prefs dd{margin:0;color:var(--paper);font-weight:500}
+#portal-entry .ftour-note{margin:8px 0 0;font:400 13px/1.5 var(--orb-sans);color:rgba(243,241,236,.74)}
+#portal-entry .ftour-err{margin:12px 0 0;padding-left:12px;border-left:1px solid var(--block);font:400 13.5px/1.5 var(--orb-sans);color:var(--block)}
+#portal-entry .ftour-main{margin-top:clamp(20px,3.4vh,30px)}
+@media (max-width:520px){#portal-entry .ftour-points li{grid-template-columns:34px minmax(0,1fr)}}
+/* 내 PC 진단 판 위: 안내가 서 있는 동안 판의 다른 글은 가린다 */
+#portal-entry .room.tour-on > .say,#portal-entry .room.tour-on > .rows,#portal-entry .room.tour-on > .read,#portal-entry .room.tour-on > .aside-top .aside-go{display:none!important}
+#portal-entry [data-pc-tour]{--gold:#D9C29A;--block:#E0705A;--num:'Inter Tight',var(--orb-sans)}
+#portal-entry [data-pc-tour] .ftour{padding-top:clamp(8px,2vh,20px)}
+/* 작업 지침 내보내기 앞의 안내 창 */
+#portal-entry .ftour-dlg{width:min(680px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;border:1px solid rgba(243,241,236,.16);border-radius:18px;background:#000;color:#F3F1EC;overflow:auto;box-sizing:border-box}
+#portal-entry .ftour-dlg::backdrop{background:rgba(0,0,0,.72)}
+#portal-entry .ftour-dlg .ftour{padding:clamp(20px,4vh,36px) clamp(18px,3vw,36px)}

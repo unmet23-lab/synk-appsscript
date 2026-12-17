@@ -1,0 +1,109 @@
+/* 솔리오 「사람 멘토에게 받기」(화면 코드 solio-mentor-view.mjs). 사업계획서 방(.sbz) 안에 서므로 그 방의 색 변수와 글꼴을 그대로 쓴다.
+   검정 방, 1px 선, 흰 알약은 그 순간 할 일 하나. 테두리 알약 나열 · 밑줄 · 형광펜 · 가짜 아이콘 · 큰 움직임을 쓰지 않는다. 한글에는 DM Mono를 쓰지 않는다(숫자만 고른 폭) */
+:is(#portal-entry,#sbz-stage) .sbz .smt{position:relative;min-height:100%;color:var(--paper);font:400 15px/1.55 var(--sans)}
+:is(#portal-entry,#sbz-stage) .sbz .smt p{margin:0}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:is(#portal-entry,#sbz-stage) .sbz .smt button:focus-visible,:is(#portal-entry,#sbz-stage) .sbz .smt .smt-h:focus-visible,:is(#portal-entry,#sbz-stage) .sbz .smt .smt-input:focus-visible{outline:1px solid var(--ring);outline-offset:3px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-h:focus{outline:none}
+:is(#portal-entry,#sbz-stage) .sbz .smt[data-busy="true"] button{cursor:progress}
+
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-top{display:flex;align-items:center;gap:18px;padding:clamp(20px,5.9vh,84px) clamp(20px,6.4vw,92px) 0}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-back{display:inline-flex;align-items:center;gap:6px;background:none;padding:0;font:500 13px/1.4 var(--sans);color:var(--paper)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-brand{font:500 12.5px/1 var(--sans);letter-spacing:.18em;color:var(--soft)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-col{width:min(860px,calc(100% - 40px));margin:0 auto;padding:clamp(18px,4vh,40px) 0 72px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-h{margin:18px 0 0;font:300 clamp(25px,2.4vw,34px)/1.28 var(--sans);letter-spacing:-.02em;text-wrap:balance}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-sub{max-width:40em;margin-top:12px;font:400 15px/1.62 var(--sans);color:var(--soft)}
+
+/* 걸음: 숫자만 고른 폭, 이름은 SUIT */
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-steps{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:0;list-style:none;font:500 12.5px/1.4 var(--sans);color:var(--off)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-steps li{display:inline-flex;align-items:center;gap:6px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-steps li.done{color:var(--dim)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-steps li.now{color:var(--paper)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:22px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-pill{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 24px;border-radius:999px;background:var(--paper);color:#0B0B0A;font:500 15px/1.2 var(--sans)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-pill:hover{background:#fff}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-pill[disabled]{background:var(--fill2);color:var(--dim);cursor:not-allowed}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-ghost,:is(#portal-entry,#sbz-stage) .sbz .smt .smt-mini,:is(#portal-entry,#sbz-stage) .sbz .smt .smt-choice{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 16px;border-radius:999px;background:var(--fill);color:var(--paper);font:500 13.5px/1.2 var(--sans)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-ghost:hover,:is(#portal-entry,#sbz-stage) .sbz .smt .smt-mini:hover,:is(#portal-entry,#sbz-stage) .sbz .smt .smt-choice:hover{background:var(--fill2)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-mini{min-height:30px;padding:0 12px;font-size:12.5px;color:var(--soft);margin-top:8px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-choice.on{background:var(--paper);color:#0B0B0A}
+
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-card{margin-top:24px;padding:20px 22px;border-radius:20px;background:var(--box);box-shadow:inset 0 0 0 1px var(--hair2)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-card > * + *{margin-top:8px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-line{font:600 14.5px/1.6 var(--sans)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-detail{margin-top:8px;font:400 13.5px/1.62 var(--sans);color:var(--soft)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-fine{margin-top:20px;font:400 12.5px/1.65 var(--sans);color:var(--dim)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-warn{margin-top:10px;font:500 13.5px/1.55 var(--sans);color:var(--butter)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-notice{margin-top:18px;padding:12px 16px;border-radius:14px;background:rgba(197,214,245,.08);font:400 14px/1.55 var(--sans)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-label{display:block;font:600 13px/1.45 var(--sans);color:var(--paper)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-name{font:600 13.5px/1.5 var(--sans);color:var(--paper)}
+
+/* 입력칸: 1px 선, 밑줄 대신 상자 */
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-field{display:block;margin-top:24px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-input{display:block;width:100%;margin-top:8px;padding:11px 14px;border:0;border-radius:12px;background:var(--pit);box-shadow:inset 0 0 0 1px var(--hair2);color:var(--paper);font:400 15px/1.5 var(--sans)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-area{resize:vertical;min-height:84px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-checks{margin:24px 0 0;padding:0;border:0;display:flex;flex-wrap:wrap;gap:8px 22px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-checks legend{width:100%;margin-bottom:8px;padding:0}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-check{display:inline-flex;align-items:flex-start;gap:8px;font:400 14.5px/1.5 var(--sans);cursor:pointer}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-check.off{color:var(--off);cursor:not-allowed}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-check input{margin:4px 0 0;accent-color:#F3F1EC}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-agree{margin-top:18px;font-weight:500}
+
+/* 나란히 보기: 계획서 문장만 명조 */
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:24px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-side{min-width:0;padding:16px 18px;border-radius:16px;background:var(--box);box-shadow:inset 0 0 0 1px var(--hair)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-serif{margin-top:8px;font:400 14.5px/1.75 var(--serif);color:var(--paper);white-space:pre-wrap;overflow-wrap:anywhere}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-plain{font:400 14px/1.65 var(--sans);white-space:pre-wrap;overflow-wrap:anywhere}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-serif p,:is(#portal-entry,#sbz-stage) .sbz .smt .smt-plain p{margin:0 0 4px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-scroll{max-height:46vh;overflow-y:auto;padding-right:6px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-pair-sm{margin-top:10px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-free{margin-top:12px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-from{color:var(--dim);font:400 13.5px/1.6 var(--sans)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-to{color:var(--paper);font:400 14px/1.6 var(--sans)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-items{margin:10px 0 0;padding:0;list-style:none}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-items li{padding:12px 0;border-top:1px solid var(--hair)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-items li:first-child{border-top:0}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-item-t{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-item-t .smt-detail{margin:0}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-count{font:400 12.5px/1.4 var(--sans);color:var(--dim)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-addmask{margin-top:24px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-addmask .smt-row{margin-top:8px;flex-wrap:nowrap}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-addmask .smt-input{margin-top:0;flex:1}
+
+/* 최종 미리보기: 나가는 다섯 가지 */
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-sends{margin:24px 0 0;display:grid;grid-template-columns:minmax(120px,auto) 1fr;gap:0}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-sends dt{padding:14px 16px 14px 0;border-top:1px solid var(--hair);font:600 13.5px/1.5 var(--sans)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-sends dd{margin:0;padding:14px 0;border-top:1px solid var(--hair);min-width:0}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-sends dd .smt-serif{margin-top:0}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-n{margin-right:6px;color:var(--dim)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-consent{margin-top:28px;padding:22px 24px;border-radius:20px;background:var(--box);box-shadow:inset 0 0 0 1px var(--hair2)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-consent > .smt-detail:first-child{margin-top:0}
+
+/* 진행과 피드백 */
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-list{margin:24px 0 0;padding:0;list-style:none}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-list li{border-top:1px solid var(--hair)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-listbtn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:12px 0;background:none;text-align:left;color:var(--soft)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-list li.on .smt-listbtn{color:var(--paper)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-listbtn small{font:400 12.5px/1.5 var(--sans);color:var(--dim)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-feedback{margin-top:24px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-fb{padding:18px 0;border-top:1px solid var(--hair)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-fb > .smt-plain{margin-top:8px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-stars{display:flex;align-items:center;gap:4px;margin-top:24px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-stars .smt-label{margin-right:10px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-star{min-width:34px;min-height:34px;background:none;font:400 22px/1 var(--sans);color:var(--dim)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-star.on{color:var(--butter)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-dispute{margin-top:24px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-suggest{margin-top:14px;padding:16px 18px;border-radius:16px;box-shadow:inset 0 0 0 1px var(--hair2)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-suggest > * + *{margin-top:10px}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-applied{margin-top:12px;padding-top:10px;border-top:1px solid var(--hair)}
+:is(#portal-entry,#sbz-stage) .sbz .smt .smt-confirm{margin-top:16px;padding:16px 18px;border-radius:16px;box-shadow:inset 0 0 0 1px var(--hair2)}
+
+/* 사업계획서 방의 보조 입구 한 줄 */
+:is(#portal-entry,#sbz-stage) .sbz .sbz-mentor{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:28px;padding-top:18px;border-top:1px solid var(--hair)}
+:is(#portal-entry,#sbz-stage) .sbz .sbz-mentor p{font:400 13px/1.55 var(--sans);color:var(--soft)}
+
+@media (max-width:720px){:is(#portal-entry,#sbz-stage) .sbz .smt .smt-pair{grid-template-columns:1fr}:is(#portal-entry,#sbz-stage) .sbz .smt .smt-sends{grid-template-columns:1fr}:is(#portal-entry,#sbz-stage) .sbz .smt .smt-sends dd{border-top:0;padding-top:0}}
+@media (prefers-reduced-motion:reduce){:is(#portal-entry,#sbz-stage) .sbz .smt *{transition:none!important;animation:none!important}}

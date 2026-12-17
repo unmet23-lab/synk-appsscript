@@ -1,0 +1,63 @@
+/* 솔리오 「방문자와 사이트」 방 맨 위의 내 사이트와 공개 링크 생존 점검 패널(solio-site-probe-view.mjs, 2026-12-07).
+   기존 솔리오 순흑 옵시디언 톤 그대로: #000 바탕, #F3F1EC 아이보리 글, 1px 헤어라인, Inter Tight 숫자, SUIT 문장.
+   색 역할은 콕핏과 같다: 정상은 세이지 4px 점, 확인할 곳은 주황 글과 4px 점, 확인 못함은 흐린 글. 카드 상자와 색 배지 알약은 쓰지 않는다 */
+#portal-entry [data-site-probe]{--sp-ink:#F3F1EC;--sp-ink-rgb:243,241,236;--sp-soft:rgba(243,241,236,.74);--sp-dim:rgba(243,241,236,.54);--sp-hair:rgba(243,241,236,.10);--sp-hair2:rgba(243,241,236,.22);
+  --sp-fix:#FF9F43;--sp-good:#8AD8A8;--sp-num:'Solio Num','Inter Tight',var(--orb-sans);
+  display:block;min-width:0;max-width:60rem;margin:0 0 clamp(28px,4.4vh,44px);color:var(--sp-ink);text-align:left;word-break:keep-all;overflow-wrap:break-word}
+#portal-entry [data-site-probe][hidden]{display:none}
+#portal-entry .spv-head{margin:0}
+#portal-entry .spv-title{margin:0;font:500 12px/1.3 var(--orb-sans);letter-spacing:.01em;color:rgba(var(--sp-ink-rgb),.58)}
+#portal-entry .spv-say{margin:10px 0 0;font:300 clamp(21px,min(2vw,3.8vh),30px)/1.3 var(--orb-sans);letter-spacing:-.018em;color:var(--sp-ink);max-width:30em;text-wrap:balance}
+#portal-entry .spv-then{margin:6px 0 0;font:400 14px/1.55 var(--orb-sans);color:var(--sp-soft);max-width:44em}
+/* 주소 더하기: 칸 둘과 선 단추 하나가 한 줄에 선다. 칸은 아래 1px 선 하나뿐이다 */
+#portal-entry .spv-add{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto;align-items:end;gap:12px 18px;margin:clamp(18px,2.8vh,26px) 0 0}
+#portal-entry .spv-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+#portal-entry .spv-lab{font:500 12px/1.3 var(--orb-sans);color:var(--sp-dim)}
+#portal-entry .spv-in{width:100%;height:38px;padding:0 2px;border:0;border-bottom:1px solid var(--sp-hair2);border-radius:0;background:transparent;font:400 15px/1.4 var(--orb-sans);color:var(--sp-ink);outline:none;box-sizing:border-box;transition:border-color .25s cubic-bezier(.22,1,.36,1)}
+#portal-entry .spv-in::placeholder{color:rgba(var(--sp-ink-rgb),.56)}
+#portal-entry .spv-in:focus{border-bottom-color:rgba(var(--sp-ink-rgb),.7)}
+#portal-entry .spv-in:focus-visible{box-shadow:0 1px 0 0 rgba(var(--sp-ink-rgb),.7)}
+#portal-entry .spv-in[disabled]{opacity:.45}
+#portal-entry .spv-add .oss-pill,#portal-entry .spv-add .oss-ghost{height:38px}
+/* 등록 수와 지금 모두 점검 */
+#portal-entry .spv-bar{display:flex;align-items:center;justify-content:space-between;gap:12px 18px;margin:clamp(18px,2.8vh,26px) 0 0}
+#portal-entry .spv-bar[hidden]{display:none}
+#portal-entry .spv-count{font:300 13px/1.3 var(--sp-num);font-variant-numeric:tabular-nums;letter-spacing:.02em;color:var(--sp-dim)}
+#portal-entry .spv-live{margin:10px 0 0;min-height:0;font:400 13px/1.5 var(--orb-sans);color:var(--sp-soft)}
+#portal-entry .spv-live:empty{display:none}
+/* 등록한 주소 줄: 1px 헤어라인으로만 나눈다 */
+#portal-entry .spv-list{list-style:none;margin:14px 0 0;padding:0;border-top:1px solid var(--sp-hair)}
+#portal-entry .spv-list:empty{display:none}
+#portal-entry .spv-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(96px,auto) auto;align-items:center;column-gap:18px;padding:14px 0 14px 14px;border-bottom:1px solid var(--sp-hair);position:relative}
+#portal-entry .spv-row::before{content:"";position:absolute;left:0;top:50%;width:4px;height:4px;margin-top:-2px;border-radius:50%;background:rgba(var(--sp-ink-rgb),.28)}
+#portal-entry .spv-row[data-tone="ok"]::before{background:var(--sp-good)}
+#portal-entry .spv-row[data-tone="warn"]::before{background:var(--sp-fix)}
+#portal-entry .spv-main{display:flex;flex-direction:column;min-width:0}
+#portal-entry .spv-label{font:500 15px/1.4 var(--orb-sans);color:var(--sp-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#portal-entry .spv-urltext{margin-top:2px;font:400 12.5px/1.45 var(--sp-num);color:var(--sp-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#portal-entry .spv-facts{display:flex;align-items:baseline;gap:14px;font:300 13px/1.3 var(--sp-num);font-variant-numeric:tabular-nums;color:var(--sp-soft);white-space:nowrap}
+#portal-entry .spv-word{justify-self:end;font:500 13px/1.35 var(--orb-sans);color:rgba(var(--sp-ink-rgb),.74);text-align:right}
+#portal-entry .spv-row[data-tone="warn"] .spv-word{color:var(--sp-fix)}
+#portal-entry .spv-row[data-tone="idle"] .spv-word{color:var(--sp-dim)}
+#portal-entry .spv-del{appearance:none;height:30px;padding:0 4px;border:0;background:none;font:500 12.5px/1 var(--orb-sans);color:var(--sp-dim);cursor:pointer;transition:color .2s ease}
+#portal-entry .spv-del:hover,#portal-entry .spv-del:focus-visible{color:var(--sp-ink)}
+#portal-entry .spv-del[disabled]{opacity:.4;cursor:default}
+#portal-entry [data-site-probe] button:focus-visible{outline:1px solid var(--sp-ink);outline-offset:3px}
+/* 방문자 분석을 볼 수 없는 회원: 방문자 글자리는 접고 이 패널이 주인공으로 선다 */
+#portal-entry .room[data-room="solio-visits"].vis-off > .say,#portal-entry .room[data-room="solio-visits"].vis-off > .rows,#portal-entry .room[data-room="solio-visits"].vis-off > .read{display:none}
+#portal-entry .room[data-room="solio-visits"].vis-off [data-site-probe]{margin-bottom:0}
+@media (max-width:760px){
+  #portal-entry .spv-add{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #portal-entry .spv-add .spv-url{grid-column:1 / -1}
+  #portal-entry .spv-row{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
+  #portal-entry .spv-facts{grid-column:1 / -1;grid-row:2;flex-wrap:wrap;gap:4px 12px}
+  #portal-entry .spv-word{grid-column:1;grid-row:3;justify-self:start;text-align:left}
+  #portal-entry .spv-del{grid-column:2;grid-row:1}
+}
+@media (max-width:420px){
+  #portal-entry .spv-add{grid-template-columns:minmax(0,1fr)}
+  #portal-entry .spv-add .oss-pill,#portal-entry .spv-add .oss-ghost{justify-self:start}
+  #portal-entry .spv-bar{flex-wrap:wrap}
+}
+@media (prefers-reduced-motion:reduce){#portal-entry .spv-in,#portal-entry .spv-del{transition:none}}
+html[data-motion="reduced"] #portal-entry .spv-in,html[data-motion="reduced"] #portal-entry .spv-del{transition:none}
