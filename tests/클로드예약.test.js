@@ -128,7 +128,7 @@ function fixture({ withGit = false } = {}) {
 
 // ───────────────────────── 목록 ─────────────────────────
 
-test('목록: 스키마 · 21종(16 + 1 + 4) · 중복 없음 · 시각 형식', () => {
+test('목록: 스키마 · 22종(17 + 1 + 4) · 중복 없음 · 시각 형식', () => {
   const cat = C.loadCatalog();
   assert.equal(cat.schema, 'synk-claude-sched/v1');
   assert.deepEqual(cat.concurrencyGroups, { 'video-heavy': 3, 'browser-publish': 1, general: 2, 'final-check': 1, 'origin-build': 2 });
@@ -139,12 +139,12 @@ test('목록: 스키마 · 21종(16 + 1 + 4) · 중복 없음 · 시각 형식',
   // 07:00 LAB · 07:05 synkbrief · 07:10 yuhobuilds 세 편이 함께 시작할 수 있다
   const morning = cat.tasks.filter((t) => t.mode === 'local-rotate' && t.concurrencyGroup === 'video-heavy' && t.schedule.times.some((x) => /^07:/.test(x)));
   assert.ok(morning.length <= cat.concurrencyGroups['video-heavy']);
-  assert.equal(cat.tasks.length, 21);
+  assert.equal(cat.tasks.length, 22);
   const by = (m) => cat.tasks.filter((t) => t.mode === m).map((t) => t.id);
-  assert.equal(by('local-rotate').length, 16);
+  assert.equal(by('local-rotate').length, 17);
   assert.deepEqual(by('server-stopped'), ['synk-daily-mail-sweep']);
   assert.deepEqual(by('app-keep'), ['origin-plan', 'origin-chief', 'synk-contest-stall-watch', 'synk-card-apply']);
-  assert.equal(new Set(cat.tasks.map((t) => t.id)).size, 21);
+  assert.equal(new Set(cat.tasks.map((t) => t.id)).size, 22);
   for (const t of cat.tasks.filter((x) => x.mode === 'local-rotate')) {
     assert.equal(t.taskName, `SYNK 클로드예약 ${t.id}`);
     assert.equal(t.model, 'claude-opus-5-5');
@@ -173,6 +173,14 @@ test('목록: 스키마 · 21종(16 + 1 + 4) · 중복 없음 · 시각 형식',
   assert.ok(이웃.some((t) => t.id === 'synk-daily-publish'));
   const [[시작, 끝]] = 칸(geo);
   for (const t of 이웃) for (const [a, b] of 칸(t)) assert.ok(끝 <= a || b <= 시작, `${t.id}와 시간이 겹친다`);
+  // 12-17 영문 Substack 질문형 글 주간 회차: 수요일 10:00, 같은 그룹의 매일 작업이나 수요일 작업과 겹치지 않는다
+  const en = cat.tasks.find((t) => t.id === 'synk-geo-qa-en-weekly');
+  assert.deepEqual(en.schedule, { type: 'weekly', days: ['Wednesday'], times: ['10:00'] });
+  assert.equal(en.concurrencyGroup, 'browser-publish');
+  const [[e시작, e끝]] = 칸(en);
+  for (const t of cat.tasks.filter((x) => x.id !== en.id && x.concurrencyGroup === 'browser-publish' && (x.schedule.type === 'daily' || (x.schedule.days || []).includes('Wednesday')))) {
+    for (const [a, b] of 칸(t)) assert.ok(e끝 <= a || b <= e시작, `${t.id}와 시간이 겹친다`);
+  }
 });
 
 test('목록: 중복 id · 잘못된 시각 · 없는 그룹 · 범위 밖 한도는 거절한다', () => {
@@ -354,7 +362,7 @@ test('이관: --끄기 · --켜기는 정지 파일을 만들고 지운다(없�
     assert.throws(() => 이관.run(['--끄기', '../x'], o), /INVALID_ID/);
     assert.throws(() => 이관.run(['--끄기', 'origin-plan'], o), /UNKNOWN_ID/);
     const st = 이관.run(['--상태'], o);
-    assert.equal(st.tasks.length, 21);
+    assert.equal(st.tasks.length, 22);
   } finally { f.cleanup(); }
 });
 
@@ -1209,7 +1217,7 @@ test('공통: BOM(\\uFEFF)이 붙은 목록.json · SKILL.md · state.json도 �
     assert.ok(!src.startsWith('\uFEFF'));
     const bomCat = path.join(f.dir, 'bom-목록.json');
     fs.writeFileSync(bomCat, `\uFEFF${src}`);
-    assert.equal(C.loadCatalog(bomCat).tasks.length, 21);
+    assert.equal(C.loadCatalog(bomCat).tasks.length, 22);
     const bomSkill = `\uFEFF${SKILL('session-retro')}`;
     const sp = C.splitFrontmatter(bomSkill);
     assert.match(sp.frontmatter, /^---\nname: session-retro/);

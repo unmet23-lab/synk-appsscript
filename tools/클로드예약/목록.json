@@ -277,6 +277,24 @@
       "model": "claude-opus-5-5"
     },
     {
+      "id": "synk-geo-qa-en-weekly",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 synk-geo-qa-en-weekly",
+      "schedule": {
+        "type": "weekly",
+        "days": [
+          "Wednesday"
+        ],
+        "times": [
+          "10:00"
+        ]
+      },
+      "worktree": "light",
+      "concurrencyGroup": "browser-publish",
+      "timeoutMin": 120,
+      "model": "claude-opus-5-5"
+    },
+    {
       "id": "synk-daily-threads",
       "mode": "local-rotate",
       "taskName": "SYNK 클로드예약 synk-daily-threads",
