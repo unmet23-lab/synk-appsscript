@@ -172,16 +172,18 @@ test('제품 주소 다듬기는 http(s) 주소만 받고, 첫 화면 주소 칸
   const home=read('film-home.mjs'),draft=read('request-draft.mjs'),backend=read('request-backend.mjs');
   assert.ok(home.includes("event.preventDefault();cancelTrustWait();if($('.sx-door-start')?.hidden)return;"),'쉬는 동안은 열지 않는다');
   assert.ok(home.includes("if(!raw){urlSay('');onStart?.();return;}"));
-  assert.ok(home.includes("if(!reqData.startUrlOf?.(raw)){urlSay(t('주소를 확인해 주세요. 예) https://mybrand.co.kr/product/123'));urlField.focus();return;}"));
+  assert.ok(home.includes("if(!reqData.startUrlOf?.(raw)){urlSay(t('주소를 확인해 주세요. 예) https://example.com/products/12'));urlField.focus();return;}"));
   // 12-17(197판 최종 검수 F3): 오류 예시는 주소만으로 읽히는 쇼핑몰 주소다. 예전 예시(스마트스토어)는 늘 캡처로 가는 주소라 예시대로 넣은 손님도 캡처 화면을 만났다.
   // 주소 칸 아래 한 줄이 캡처가 더 드는 쇼핑몰을 넣기 전에 알린다. 의뢰서의 두 오류 자리(주소 칸, 다시 읽기)도 같은 예시를 쓴다.
   const {captureFirst}=await import('./public/pulse-app/request-draft.mjs'),en=(await import('./public/pulse-app/i18n/en.mjs')).default;
-  const KO_ERR='주소를 확인해 주세요. 예) https://mybrand.co.kr/product/123',example=text=>text.match(/https:\/\/\S+/)?.[0]||'';
+  const KO_ERR='주소를 확인해 주세요. 예) https://example.com/products/12',example=text=>text.match(/https:\/\/\S+/)?.[0]||'';
+  // 예시 도메인은 누구의 가게도 될 수 없게 예약된 example.com이다(RFC 2606). 처음 고른 mybrand.co.kr은 실제로 등록된 도메인이었다(12-17 Fable 1차).
+  assert.equal(new URL(example(KO_ERR)).hostname,'example.com');
   for(const text of [KO_ERR,en[KO_ERR]]){const url=example(text);assert.equal(startUrlOf(url),url,text);assert.equal(captureFirst(url),false,text);}
   assert.equal(example(en[KO_ERR]),example(KO_ERR),'영어 예시도 같은 주소');
   assert.equal((draft.match(new RegExp(`t\\('${KO_ERR.replace(/[.?*+^$()|[\]\\/]/g,'\\$&')}'\\)`,'g'))||[]).length,2,'의뢰서 두 자리도 같은 예시');
   for(const url of ['https://smartstore.naver.com/ondo/products/1','https://www.coupang.com/vp/products/1'])assert.equal(captureFirst(url),true,url);
-  assert.ok(home.includes("const DOOR_URL_HINT=k('스마트스토어와 쿠팡은 캡처 한 장이 더 필요해요');"));assert.ok(en['스마트스토어와 쿠팡은 캡처 한 장이 더 필요해요'].includes('Smartstore')&&en['스마트스토어와 쿠팡은 캡처 한 장이 더 필요해요'].includes('Coupang'));
+  assert.ok(home.includes("const DOOR_URL_HINT=k('스마트스토어와 쿠팡은 캡처 한 장이 더 필요해요');"));assert.ok(en['스마트스토어와 쿠팡은 캡처 한 장이 더 필요해요'].includes('Smart Store')&&en['스마트스토어와 쿠팡은 캡처 한 장이 더 필요해요'].includes('Coupang'));
   assert.ok(home.includes("urlSay('');onStart?.({startUrl:raw});"));
   assert.ok(backend.includes("startUrl:typeof startUrl==='string'?startUrl.slice(0,1000):'',startNoUrl:startNoUrl===true,"));
   assert.ok(draft.includes("const first=startUrlOf(backend.startUrl||'');"),'의뢰서도 같은 다듬기로 다시 본다');
@@ -191,7 +193,7 @@ test('제품 주소 다듬기는 http(s) 주소만 받고, 첫 화면 주소 칸
 });
 
 // 12-17(197판 최종 검수 F1 · F3): 2쪽이 창보다 길면(영어 1024~1180 폭, 거의 정사각형 창) 얼굴 줄과 캐스팅북 링크가 쪽 바닥을 따라 첫 창 밖으로 밀렸다.
-// 넓은 창에서만 창 아래 끝에 붙고(좁은 창과 휴대폰은 글 아래에 그대로 쌓인다), 1쪽은 주소 칸 아래 한 줄이 든 만큼 800px 아래 창에서 칸 사이를 줄인다.
+// 넓은 창에서만 창 아래 끝에 붙고(좁은 창과 휴대폰은 글 아래에 그대로 쌓인다), 1쪽은 주소 칸 아래 한 줄이 든 만큼 840px 아래 창에서 칸 사이를 줄인다.
 // 실제 자리(1024~1920 폭 열여섯 크기, 한국어와 영어)는 실제 서버 브라우저 재기가 본다. 여기서는 규칙이 제 묶음에 있는지 본다.
 test('2쪽 캐스팅북 링크는 넓은 창에서 창 아래에 붙어 첫 창에 보이고, 1쪽 주소 칸 아래 한 줄은 낮은 노트북 창에서 칸 사이를 줄여 받는다',()=>{
   const css=read('film.css').replace(/\r\n/g,'\n');
@@ -201,9 +203,10 @@ test('2쪽 캐스팅북 링크는 넓은 창에서 창 아래에 붙어 첫 창�
   assert.ok(wide.body.includes('.sx-home.is-book .sx-svc-cast{position:sticky;bottom:var(--bk-foot)}'),'쪽 아래 여백만큼 위에서 붙는다');
   assert.equal(css.split('position:sticky;bottom:var(--bk-foot)').length-1,1,'좁은 창과 휴대폰에서는 붙지 않는다');
   assert.match(css,/\.sx-home\.is-book \.sx-svc-cast\{grid-column:1;grid-row:2;align-self:end;/,'붙는 범위는 제 칸(왼쪽 아래)이라 위의 제목과 글을 덮지 않는다');
-  const low=blockOf('.sx-home.is-book{--bk-top:36px;--bk-foot:40px}');
-  assert.equal(low.head,'@media (min-width:821px) and (min-aspect-ratio:1001/1000) and (max-height:800px)');
-  for(const rule of ['.sx-home.is-book .sx-door{margin-top:26px}','.sx-home.is-book .sx-door-checks li{padding:9px 0}'])assert.ok(low.body.includes(rule),rule);
+  // 800px가 아니라 840px까지다: 폭 1680~1920, 높이 801~822 창에서 예시 이름과 권리 안내 줄이 한 줄만큼 새로 잘렸다(12-17 Fable 1차 뒤에 잼).
+  const low=blockOf('.sx-home.is-book .sx-door{margin-top:26px}');
+  assert.equal(low.head,'@media (min-width:821px) and (min-aspect-ratio:1001/1000) and (max-height:840px)');
+  assert.ok(low.body.includes('.sx-home.is-book .sx-door-checks li{padding:9px 0}'));
   const lower=blockOf('.sx-home.is-book{--bk-top:28px;--bk-foot:32px}');
   assert.ok(css.indexOf(lower.body)>css.indexOf(low.body),'760px 아래 묶음이 뒤에 있어 더 줄인 값이 이긴다');
   assert.ok(lower.body.includes('.sx-home.is-book .sx-door{gap:14px;margin-top:22px}')&&lower.body.includes('.sx-home.is-book .sx-door-checks li{padding:8px 0}'));

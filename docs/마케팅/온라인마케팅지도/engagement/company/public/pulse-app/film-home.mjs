@@ -549,7 +549,7 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
     if(!urlBox||urlBox.hidden||!urlField){onStart?.();return;}
     const raw=urlField.value.trim();
     if(!raw){urlSay('');onStart?.();return;}
-    if(!reqData.startUrlOf?.(raw)){urlSay(t('주소를 확인해 주세요. 예) https://mybrand.co.kr/product/123'));urlField.focus();return;}
+    if(!reqData.startUrlOf?.(raw)){urlSay(t('주소를 확인해 주세요. 예) https://example.com/products/12'));urlField.focus();return;}
     urlSay('');onStart?.({startUrl:raw});
   });
   const showLink=(open,{focus=false}={})=>{linkForm.hidden=!open;linkButton.setAttribute('aria-expanded',open?'true':'false');if(open&&focus)linkForm.querySelector('input')?.focus();};

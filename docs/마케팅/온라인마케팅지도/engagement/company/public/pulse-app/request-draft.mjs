@@ -286,8 +286,10 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   const NEXT=()=>`<p class="need">${esc(t('보내기를 누르면 연락받을 곳만 여쭙니다'))}</p>`;
   const saveText=()=>view.phase!=='draft'?'':view.save==='saving'||view.save==='pending'?t('저장하는 중'):view.save==='error'?t('저장하지 못했습니다. 잠시 뒤 다시 저장합니다'):t('방금 저장됨');
   function rail(wait=false){
+    // 캡처 먼저 화면(12-17)은 이름 적기 화면과 같은 단계지만 본문이 캡처를 말하므로 옆 띠도 캡처를 말한다.
+    const capFirst=view.phase==='name'&&!!view.failed?.first,byCapture=capFirst||view.phase==='capture'||view.reading?.mode==='capture',byName=!capFirst&&(view.phase==='name'||view.reading?.mode==='name');
     const pt=ptext(value.len()),title=view.phase==='draft'?pt.sec?t('{sec}초 광고 초안',{sec:pt.sec}):t('모델 사진 초안'):t('광고 초안');
-    const hint=backend.seat?`<p class="hint seat">${esc(seatText(backend.seat))}</p>`:`<p class="hint">${esc(wait?view.phase==='name'||view.reading?.mode==='name'?t('이름과 한 줄을 적으시면 같은 초안을 만듭니다.'):view.phase==='capture'||view.reading?.mode==='capture'?t('캡처를 읽고 칸을 모두 채운 초안을 보여 드립니다.'):t('주소를 넣으면 칸을 모두 채운 초안을 보여 드립니다.'):t('고칠 곳만 누르세요. 나머지는 이대로 만듭니다.'))}</p>`;
+    const hint=backend.seat?`<p class="hint seat">${esc(seatText(backend.seat))}</p>`:`<p class="hint">${esc(wait?byCapture?t('캡처를 읽고 칸을 모두 채운 초안을 보여 드립니다.'):byName?t('이름과 한 줄을 적으시면 같은 초안을 만듭니다.'):t('주소를 넣으면 칸을 모두 채운 초안을 보여 드립니다.'):t('고칠 곳만 누르세요. 나머지는 이대로 만듭니다.'))}</p>`;
     return `<aside class="rail"><div class="rail-top"><a class="brand" href="./" data-exit aria-label="${esc(t('SYNK PULSE 처음으로'))}"><img src="${ASSET}logo-ink.webp" alt="SYNK PULSE" width="107" height="15"></a>${localeMenu()}</div><div class="proj"><b><span class="pd">${esc(title)}</span><span class="pm">${esc(view.phase==='draft'?shortName():title)}</span></b><span class="${view.save==='error'?'err':''}" data-saved>${esc(saveText())}</span></div>${hint}${rowsHTML('rows',wait)}${wait?'':`<div class="rail-b">${sumHTML()}${sendBtn()}${NEXT()}</div>`}</aside>`;
   }
   function eyebrow(){const pt=ptext(value.len()),what=pt.sec?t('{sec}초 광고',{sec:pt.sec}):t('모델 사진');return read?.ok?t('상세페이지를 읽고 짠 {what} 초안',{what}):t('적어 주신 내용으로 짠 {what} 초안',{what});}
@@ -556,7 +558,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   function submitAsk(){
     const raw=($('#pq-url')?.value||'').trim(),url=startUrlOf(raw);
     if(!raw){view.askError=t('주소를 적어 주세요. 주소가 없으시면 아래 「주소가 없어요」를 누르세요.');render();$('#pq-url')?.focus();return;}
-    if(!url){view.askError=t('주소를 확인해 주세요. 예) https://mybrand.co.kr/product/123');render();$('#pq-url')?.focus();return;}
+    if(!url){view.askError=t('주소를 확인해 주세요. 예) https://example.com/products/12');render();$('#pq-url')?.focus();return;}
     view.url=raw;if(captureFirst(url)){toCaptureFirst(url);return;}startRead(url);
   }
   function submitName(){
@@ -824,7 +826,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     if(d.noaddr!==undefined){view.failed=null;view.askError='';view.phase='name';render();$('#pq-pn')?.focus();return;}
     if(d.toask!==undefined){view.failed=null;view.askError='';view.nameMiss=false;view.phase='ask';render();$('#pq-url')?.focus();return;}
     if(d.stopread!==undefined){if(view.reading){view.reading.stopped=true;view.reading.ctrl.abort();}return;}
-    if(d.reread!==undefined){const raw=String(view.reUrl??a.pageUrl??'').trim(),url=startUrlOf(raw);if(!url){toast(t('주소를 확인해 주세요. 예) https://mybrand.co.kr/product/123'));$('[data-pf="url"]')?.focus();return;}
+    if(d.reread!==undefined){const raw=String(view.reUrl??a.pageUrl??'').trim(),url=startUrlOf(raw);if(!url){toast(t('주소를 확인해 주세요. 예) https://example.com/products/12'));$('[data-pf="url"]')?.focus();return;}
       // 늘 막는 쇼핑몰(captureFirst)은 초안에서도 읽기를 기다리지 않는다. 초안은 그대로 두고 주소 줄 바로 아래에 캡처 입구를 세운다.
       if(captureFirst(url)){view.reUrl=raw;view.recap=url;render();say(`${t('이 페이지는 바깥에서 읽는 것을 막아 두었습니다.')} ${t(CAPTURE_HOW)}`);$('[data-recap] input')?.focus();return;}
       view.open=null;startRead(url);return;}

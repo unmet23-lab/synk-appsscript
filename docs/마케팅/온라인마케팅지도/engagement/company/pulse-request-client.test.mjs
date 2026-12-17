@@ -979,6 +979,10 @@ test('늘 막는 쇼핑몰 주소는 읽어 보지 않고 곧장 캡처로 가�
   await withCapture(async({open})=>{
     const asked=[],read=async body=>{asked.push(body);return {read:{...structuredClone(READ),url:body.url||''}};};
     const one=open(read);
+    // 넓은 창의 옆 띠 한 줄은 본문과 같은 일을 말한다(12-17 Fable 1차). 주소 화면과 이름 적기 화면의 안내는 예전 그대로다.
+    const railHint=()=>one.view.innerHTML.match(/<aside class="rail">[\s\S]*?<p class="hint">([^<]*)<\/p>/)?.[1];
+    one.press('noaddr');assert.equal(railHint(),'이름과 한 줄을 적으시면 같은 초안을 만듭니다.');
+    one.press('toask');assert.equal(railHint(),'주소를 넣으면 칸을 모두 채운 초안을 보여 드립니다.');
     // 12-17(197판 최종 검수 F2): 머리 글과 큰 제목, 설명이 모두 캡처를 말하고, 초점은 캡처 올리기에 둔다(휴대폰 자판이 캡처 줄을 가리지 않는다).
     const focused=[];one.fields['.cap [data-capture]']=flowNode({focus(){focused.push('캡처');}});one.fields['#pq-pn']=flowNode({focus(){focused.push('이름');}});
     one.press('toask');one.fields['#pq-url']=flowNode({value:'smartstore.naver.com/ondo/products/1'});one.submit('[data-ask]');await settled();
@@ -988,6 +992,7 @@ test('늘 막는 쇼핑몰 주소는 읽어 보지 않고 곧장 캡처로 가�
     const first=one.view.innerHTML;
     assert.ok(first.includes('<p class="eyebrow">캡처로 시작합니다</p><h1 class="big-line"><span class="l1">캡처 한 장만</span><span class="l2">올려 주시면 됩니다.</span></h1><p class="note">이 쇼핑몰은 주소만으로 내용을 불러올 수 없어 캡처 한 장으로 같은 초안을 만듭니다. 캡처가 없으면 아래에 제품 이름과 한 줄만 적어도 됩니다.</p>'));
     assert.doesNotMatch(first,/class="ask-why"|제품 이름과 한 줄만<\/span>/,'같은 말을 두 번 하지 않고, 이름 적기 제목을 쓰지 않는다');
+    assert.equal(railHint(),'캡처를 읽고 칸을 모두 채운 초안을 보여 드립니다.','옆 띠도 이름이 아니라 캡처를 말한다');
     assert.match(first,/<label class="up"><span>캡처 올리기<\/span><input type="file" accept="image\/\*" data-capture/);assert.match(first,/id="pq-pn"/,'이름 칸은 캡처가 없을 때의 길로 아래에 남는다');
     one.choose({width:1000,height:1500});await settled();one.press('capgo');await settled();
     const sent=asked.at(-1);
@@ -996,6 +1001,14 @@ test('늘 막는 쇼핑몰 주소는 읽어 보지 않고 곧장 캡처로 가�
     assert.equal(one.answers.pageUrl,'https://smartstore.naver.com/ondo/products/1','의뢰서에도 같은 주소가 남는다');
     one.flow.unmount();
   });
+});
+
+// 12-17 Fable 1차: 영어가 같은 그림을 capture와 screenshot으로 섞어 부르고, 쇼핑몰 이름도 세 가지로 적혀 있었다.
+test('영어는 캡처를 screenshot 한 낱말로 부르고, 스마트스토어는 Smart Store 한 표기로 적는다',async()=>{
+  const en=(await import('./public/pulse-app/i18n/en.mjs')).default,rows=Object.entries(en);
+  assert.ok(rows.filter(([ko])=>ko.includes('캡처')).length>20);
+  assert.deepEqual(rows.filter(([ko,text])=>(ko.includes('캡처')||ko==='초안을 만듭니다.')&&/\bcaptures?\b/i.test(text)),[]);
+  assert.deepEqual(rows.filter(([,text])=>(String(text).match(/smart ?store/gi)||[]).some(name=>name!=='Smart Store')),[]);
 });
 
 // 12-16 최종 검수: 만들던 초안에서 주소를 늘 막는 쇼핑몰로 바꿔 다시 읽을 때도 기다리게 하지 않고, 초안을 지킨 채 그 자리에서 캡처를 받는다.
