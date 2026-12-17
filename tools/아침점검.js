@@ -43,6 +43,7 @@ const { 상태유효검사: 클로드갱신상태유효검사 } = require('./클
 const { 야간QA점검 } = require('./lib/야간QA점검.js');
 const { GCS백업점검 } = require('./lib/GCS백업점검.js');
 const { AI측정점검 } = require('./lib/AI측정점검.js');
+const { 고유엔진건강점검, 고유엔진상태경로, 고유엔진상태저장 } = require('./lib/고유엔진점검.js');
 const 레이더후속 = require('./레이더후속처리.js');
 
 const 대상 = 'telegram:6017495834';
@@ -1327,6 +1328,21 @@ async function 실행(옵션 = {}) {
         detail: `첫 연락 보관함이나 승인 상태를 읽지 못했어요(${까닭}). node tools/영업자동화/cli.mjs 첫연락으로 상태를 확인해 주세요.` });
     }
   }
+  const 시험생략 = process.env.NODE_TEST_CONTEXT && !옵션.sovereignManifestPath && !옵션.sovereignPackPath && !옵션.sovereignStateFile;
+  const 상태파일 = 시험생략 ? null : 옵션.sovereignStateFile ?? 고유엔진상태경로(옵션.sovereignManifestPath);
+  const sovereign = 시험생략
+    ? { ok: true, status: 'skipped', activeModels: 0, activeRules: 0, models: [], issues: [], newlyActivated: false }
+    : 고유엔진건강점검({
+      manifestPath: 옵션.sovereignManifestPath, packPath: 옵션.sovereignPackPath,
+      stateFile: 상태파일, now, persist: false,
+    });
+  if (sovereign.status === 'attention') {
+    최우선이벤트.push({ id: 'sovereign-health', needs_attention: true, title: 'SYNK 고유 엔진 점검 필요',
+      detail: sovereign.issues.join(' ') });
+  } else if (sovereign.status === 'active' && sovereign.newlyActivated) {
+    최우선이벤트.push({ id: 'sovereign-activated', needs_attention: true,
+      title: `SYNK 고유 엔진 활성: ${sovereign.activeModels}개 모델, ${sovereign.activeRules}개 규칙 적용 중` });
+  }
   let 실적 = '';
   const { 전날실적, 영업목록 } = require('./lib/아침실적.cjs');
   const 업무루트 = 옵션.resultRoot || (!process.env.NODE_TEST_CONTEXT && 공용작업본(옵션.mainRepoRoot || path.join(__dirname, '..')));
@@ -1358,6 +1374,7 @@ async function 실행(옵션 = {}) {
     sweptTemp: 임시정리.지움,
     archivedNotes,
     workflowBoardSync,
+    sovereign,
     counts: {
       backupComponents: backup.components.length,
       snsConnections: sns.connections?.length || 0,
@@ -1427,6 +1444,15 @@ async function 실행(옵션 = {}) {
   });
 
   // 발송 성공 후 실제로 본문에 표시한 묶음만 알림 완료로 처리한다.
+  if (sendResult?.ok === true && sovereign.newlyActivated && 요약.shownIds.includes('sovereign-activated')) {
+    try { 고유엔진상태저장(상태파일, sovereign.nextState); }
+    catch {
+      sovereign.ok = false;
+      sovereign.status = 'attention';
+      sovereign.issues.push('고유 엔진의 알림 상태를 저장할 수 없습니다.');
+    }
+  }
+
   // 발송 실패 · already_claimed · 8건 밖으로 잘림이면 표시하지 않아 다음 점검에 다시 실린다. 주입 함수 시험은 radarMarkNotified가 있을 때만 표시한다.
   let radarNotified = null;
   if (sendResult?.ok === true && 레이더알림.size && (옵션.radarMarkNotified || !옵션.radarCheck)) {

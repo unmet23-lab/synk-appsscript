@@ -15,6 +15,7 @@
  *   node tools/게시성과.js --적기목록 <파일> [--실행]  한 줄에 「<게시 주소> 칸=값 …」 — 여러 칸을 한 번에 적고 한 번만 올린다(한 줄이라도 틀리면 아무것도 안 씀)
  *   node tools/게시성과.js --화면목록 [--json]  주 1회 읽을 칸 목록(요약의 「화면 필요」와 같다)
  *   node tools/게시성과.js --요약              장부만으로 요약을 다시 만든다(서버를 읽지 않는다)
+ *   node tools/게시성과.js --고유예측 [--장부 경로] [--전체형식] [--json]  로컬 규칙으로만 형식별 예상 반응을 본다
  *   node tools/게시성과.js --원장보상백필 [--장부 경로] [--기존키파일 JSON] [--스풀 경로] [--드라이런] [--json]
  *   node tools/게시성과.js --참여비교 [--폴더 경로] [--언어 mn|all] [--json]  정본 장부로 참여형 4채널 성과를 비교한다. 지정한 편 폴더에 게시성과.jsonl이 있으면 그 장부만 쓴다.
  *   node tools/게시성과.js --연결목록 <json> [--실행]  주소·편·계정·구분·근거·이유를 확인해 기존 장부/게시결과에 잇는다(게시 안 함)
@@ -219,7 +220,7 @@ async function backfillRewardSpool({ ledgerPath = path.join(REPO_DEFAULT, LEDGER
   const { postRewardFeatures, flushLearningCaptures } = require('./lib/고유학습포집.js');
   const latest = 최신보상판정(readLedger(ledgerPath));
   const keys = await existingRewardKeys({ existingPostKeys, existingKeysFile, reader });
-  const dir = spoolDir || process.env.SYNK_LEARNING_SPOOL_DIR ||
+  const dir = spoolDir || process.env.SYNK_LEARNING_SPOOL_DIR || process.env.SYNK_TIER4_SPOOL_DIR ||
     (!process.env.NODE_TEST_CONTEXT && path.join(require('node:os').homedir(), 'SYNK_보안', '원장스풀'));
   if (dir) {
     const { pendingPostRewards } = await import('./원장드레인.mjs');
@@ -561,7 +562,12 @@ function contentJudgments(ledger, index, connections) {
   return { usableLedger, latest };
 }
 
-function summarize({ ledger, now, unregistered = [], unmapped = [], index = null, accounts = [], labAccounts = {} }) {
+async function 선택예측(ledger) {
+  try { return await require('./lib/게시성과고유진단.js').요약고유예측(ledger); }
+  catch { return null; }
+}
+
+function summarize({ ledger, now, unregistered = [], unmapped = [], index = null, accounts = [], labAccounts = {}, sovereignForecast = null }) {
   const connections = 연결.latest(ledger);
   const excluded = [...connections.values()].filter(l => l.group !== '콘텐츠');
   const { usableLedger, latest } = contentJudgments(ledger, index, connections);
@@ -689,6 +695,7 @@ function summarize({ ledger, now, unregistered = [], unmapped = [], index = null
   ];
   const comparison = renderInteractiveComparison(summarizeInteractive({ judgments: latest, index }));
   if (comparison) lines.push(comparison, '');
+  if (sovereignForecast?.items?.length) lines.push(require('./lib/게시성과고유진단.js').고유예측마크다운(sovereignForecast), '');
   return lines.join('\n');
 }
 
@@ -735,6 +742,8 @@ function 인자(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--실행') o.실행 = true;
+    else if (a === '--고유예측') o.고유예측 = true;
+    else if (a === '--전체형식') o.전체형식 = true;
     else if (a === '--원장보상백필') o.원장보상백필 = true;
     else if (a === '--드라이런') o.드라이런 = true;
     else if (['--장부', '--기존키파일', '--스풀'].includes(a)) {
@@ -771,7 +780,9 @@ function 인자(argv) {
     else throw new Error(`모르는 인자: ${a}`);
   }
   if (o.폴더 && !o.참여비교) throw new Error('--폴더는 --참여비교와 함께 사용합니다.');
-  if (!o.원장보상백필 && (o.드라이런 || o.장부 || o.기존키파일 || o.스풀)) throw Error('--원장보상백필을 함께 지정합니다.');
+  if (o.전체형식 && !o.고유예측) throw Error('--전체형식은 --고유예측과 함께 사용합니다.');
+  if (o.고유예측 && o.원장보상백필) throw Error('--고유예측과 --원장보상백필은 따로 실행합니다.');
+  if (!o.원장보상백필 && (o.드라이런 || (o.장부 && !o.고유예측) || o.기존키파일 || o.스풀)) throw Error('--원장보상백필을 함께 지정합니다.');
   return o;
 }
 
@@ -822,7 +833,8 @@ async function run(o, { now = Date.now(), shorts = null, data = null, 실사학�
   const report = { 결과: '미리 보기', 새판정: [], 편쓰기: [], 건너뜀: [], 올리기: null };
 
   if (o.요약) {
-    const text = summarize({ ledger, now, index: 편.buildIndex(path.join(repo, 'docs', '마케팅'), 연결.latest(ledger)), accounts: loadAccounts(repo), labAccounts: loadLedgerAccounts(repo) });
+    const sovereignForecast = await 선택예측(ledger);
+    const text = summarize({ ledger, now, sovereignForecast, index: 편.buildIndex(path.join(repo, 'docs', '마케팅'), 연결.latest(ledger)), accounts: loadAccounts(repo), labAccounts: loadLedgerAccounts(repo) });
     if (o.실행) writeSummary(summaryFile, text + '\n');
     // 12-07 v2 확인 검수 CA6 — --요약 --실행(서버자동화 받기가 PC에서 부른다)도 PULSE 실사 학습을 비차단으로 다시 만든다.
     // 올리기는 하지 않는다 — 바뀐 파일은 받기 남은일이 도구 몫(마지막 쓰기 해시)을 확인해 함께 올리거나 다음 --실행이 올린다.
@@ -967,7 +979,8 @@ async function run(o, { now = Date.now(), shorts = null, data = null, 실사학�
       if (r.changed) { written.add(relPlan); report.편쓰기.push(relPlan); } else if (r.skipped) report.건너뜀.push(`${relPlan}: ${r.skipped}`);
     } else report.건너뜀.push(`${relPlan}: 남의 미커밋이 있어 다음에 쓴다`);
   }
-  if (writeSummary(summaryFile, summarize({ ledger, now, unregistered, unmapped, index, accounts, labAccounts: loadLedgerAccounts(repo) }) + '\n')) written.add(SUMMARY);
+  const sovereignForecast = await 선택예측(ledger);
+  if (writeSummary(summaryFile, summarize({ ledger, now, sovereignForecast, unregistered, unmapped, index, accounts, labAccounts: loadLedgerAccounts(repo) }) + '\n')) written.add(SUMMARY);
   실사학습갱신(repo, written, report, { 실사학습, now, 올림: !o.안올림 });
   report.결과 = written.size ? '씀' : '바뀐 것 없음';
   report.쓴파일 = [...written];
@@ -1046,6 +1059,13 @@ async function main(argv) {
   const o = 인자(argv);
   if (o.도움) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 25).join('\n')); return; }
   const repo = path.resolve(o.저장소 || REPO_DEFAULT);
+  if (o.고유예측) {
+    const { 요약고유예측, 고유예측마크다운 } = require('./lib/게시성과고유진단.js');
+    const summary = await 요약고유예측(readLedger(o.장부 || path.join(repo, LEDGER)), { 전체형식: o.전체형식 });
+    console.log(o.json ? JSON.stringify({ ok: true, horizon: '72h', ...summary }) :
+      고유예측마크다운(summary) || `활성 SYNK-Taste-1 규칙 없음 (확인 ${summary.checked}개 형식)`);
+    return;
+  }
   if (o.원장보상백필) {
     const result = await backfillRewardSpool({ ledgerPath: o.장부 || path.join(repo, LEDGER),
       existingKeysFile: o.기존키파일, spoolDir: o.스풀, dryRun: !!o.드라이런 });
@@ -1123,6 +1143,9 @@ async function main(argv) {
     const logFile = path.join(lockDir, '마지막실행.json');
     if (o.실행) fs.writeFileSync(logFile, JSON.stringify({ at: new Date().toISOString(), ...report }, null, 2), 'utf8');
   } finally {
+    if (process.env.SYNK_TIER4_SPOOL_DIR) {
+      try { await require('./lib/고유학습포집.js').flushLearningCaptures(); } catch { /* 성과 판정은 독립적이다. */ }
+    }
     // 내가 잡은 잠금만 치운다
     if (잠금) 잠금.풀기();
   }

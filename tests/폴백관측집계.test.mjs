@@ -254,6 +254,7 @@ test('회사 서버 읽기는 primary에서 비활성, 미설치, 설치 직후�
     assert.equal(role, 'primary');
     if (process.platform === 'win32') assert.match(process.env.PATH.split(';')[0], /OpenSSH$/i);
     const input = source.replace('/etc/synk/company.env', env.replaceAll('\\', '/'))
+      .replace('/opt/synk/current/docs/마케팅/온라인마케팅지도/engagement/company/deploy/backup-media.py', path.join(dir, 'backup-media.py').replaceAll('\\', '/'))
       .replace('/opt/synk/company-dr/bridge.py', bridge.replaceAll('\\', '/'));
     const r = spawnSync(python, ['-I', '-B', '-X', 'utf8', '-'], { input, encoding: 'utf8', windowsHide: true });
     assert.equal(r.status, 0, r.stderr);
@@ -266,7 +267,7 @@ test('회사 서버 읽기는 primary에서 비활성, 미설치, 설치 직후�
   assert.deepEqual(disabled, { ok: false, code: 'COMPANY_DR_NATIVE_DISABLED' });
   fs.writeFileSync(env, 'SYNK_COMPANY_DR_NATIVE=auto\n');
   const ready = await companyExport(run);
-  assert.deepEqual(ready, { ok: true, ready: true, evidence: [] });
+  assert.deepEqual(ready, { ok: true, ready: true, evidence: [], deployWired: null });
   assert.equal(process.env.PATH, before);
   const autoFile = path.join(dir, 'auto'), companyFile = path.join(dir, 'company');
   const opts = { file: path.join(dir, 'data'), pcDir: dir, probe() {}, reader: reader(), now, autoFile, companyFile };

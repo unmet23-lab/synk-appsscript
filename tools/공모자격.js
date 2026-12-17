@@ -40,7 +40,7 @@ function 후보(보관함) {
 async function main(argv) {
   const 보관함 = 값(argv, '--보관함') || 지도.기본보관함;
   if (argv.includes('--제외')) {
-    const v = 자격.수동제외(보관함, 값(argv, '--제외'), 값(argv, '--까닭'));
+    const v = await 자격.수동제외(보관함, 값(argv, '--제외'), 값(argv, '--까닭'));
     console.log(`넣었다: 「${v.title}」 안 됨 — ${v.reason}`);
     return 0;
   }

@@ -67,6 +67,8 @@ else:
     read = runpy.run_path(str(bridge)).get('read_evidence') if bridge.is_file() else None
     if callable(read):
         result = {'ok': True, 'ready': True, 'evidence': read()}
+        try: result['deployWired'] = 'company_dr' in Path('/opt/synk/current/docs/마케팅/온라인마케팅지도/engagement/company/deploy/backup-media.py').read_text(encoding='utf8')
+        except (OSError, UnicodeError): result['deployWired'] = None
     else:
         result = {'ok': False, 'code': 'COMPANY_DR_TELEMETRY_NOT_INSTALLED'}
 print(json.dumps(result))
@@ -100,7 +102,7 @@ async function exported(source, file) {
   const rows = parseEvidence(Array.isArray(value) ? value : value.evidence).evidence;
   const ready = source === COMPANY && value?.ready === true && Array.isArray(value.evidence);
   if ((!rows.length && !ready) || rows.some(r => r.source !== source)) throw Error('INVALID_EXPORT');
-  return rows;
+  return { evidence: rows, deployWired: value.deployWired };
 }
 
 function keepIncidents(target, other) {
@@ -193,6 +195,7 @@ export async function collectEvidence({ file = evidenceFile, now: checkpoint, re
   try {
     const prior = readEvidence(file, true);
     const issues = [], incoming = [];
+    const diagnostics = { companyDrEvidenceCount: 0, companyDrDeployWired: null };
     let logWindows = prior.logWindows;
     try {
       if (pcDir && !wal.readUsage(pcDir, new Date(now).toISOString().slice(0, 10))) probe();
@@ -205,13 +208,19 @@ export async function collectEvidence({ file = evidenceFile, now: checkpoint, re
     catch { issues.push('postgres_logs'); }
     for (const [source, location] of [[AUTO, autoFile], [COMPANY, companyFile]]) {
       try {
-        const rows = await fetchSource(source, location);
-        if (!Array.isArray(rows) || rows.some(r => r.source !== source)) throw Error('INVALID_EXPORT');
+        const value = await fetchSource(source, location);
+        const rows = Array.isArray(value) ? value : value?.evidence;
+        if (value?.ok === false || !Array.isArray(rows) || rows.some(r => r.source !== source)) throw Error('INVALID_EXPORT');
         incoming.push(...parseEvidence(rows).evidence);
+        if (source === COMPANY) {
+          // 이전 날짜의 누적 증빙이 남아 있어도 이번 읽기가 비었는지 드러낸다.
+          diagnostics.companyDrEvidenceCount = rows.length;
+          if (typeof value.deployWired === 'boolean') diagnostics.companyDrDeployWired = value.deployWired;
+        }
       } catch { issues.push(source); }
     }
     const result = { schema: evidenceSchema, updatedAt: new Date(now).toISOString(),
-      evidence: mergeEvidence(prior.evidence, incoming, now), logWindows, lastIssues: issues };
+      evidence: mergeEvidence(prior.evidence, incoming, now), logWindows, lastIssues: issues, diagnostics };
     writeJsonAtomicSync(file, result, { rootDir: dir, mode: 0o600 });
     if (process.platform !== 'win32') {
       const fd = fs.openSync(dir, 'r');
@@ -224,8 +233,8 @@ export async function collectEvidence({ file = evidenceFile, now: checkpoint, re
 if (import.meta.main) {
   try {
     if (process.argv.length > 3 || (process.argv[2] && process.argv[2] !== '--json')) throw Error('TIER4_BAD_ARGS');
-    const { evidence, logWindows, issues } = await collectEvidence();
-    console.log(JSON.stringify({ evidence: evidence.length, logWindows: logWindows.length, issues }));
+    const { evidence, logWindows, issues, diagnostics } = await collectEvidence();
+    console.log(JSON.stringify({ evidence: evidence.length, logWindows: logWindows.length, issues, diagnostics }));
     if (issues.length) process.exitCode = 1;
   } catch (e) { failRead(e); }
 }

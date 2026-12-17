@@ -62,8 +62,13 @@ test('목록.json 17단위와 systemd 파일이 같고, 새 단위 3종은 무�
   const drain = files['synk-auto-ledger-drain.service'];
   assert.equal(drain.match(/^ReadWritePaths=\/srv.*$/m)[0], 'ReadWritePaths=/srv/synk-auto/state /srv/synk-auto/data/ledger-spool /srv/synk-auto/data/ledger-spool-agent');
   assert.doesNotMatch(drain, /\/srv\/synk-auto\/repo/);
-  // 다른 단위에는 공유 스풀(ledger-spool-agent)을 제외한 세 경로가 없어야 한다
-  for (const u of 목록.units.filter((x) => !NEW.includes(x.id))) assert.doesNotMatch(files[`${u.unit}.service`], /data\/(autonomy|frontier|ledger-spool(?!-agent))/, u.id);
+  // 다른 단위에는 두 생산자 칸을 막는 줄만 허용한다.
+  const blocked = 'InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-ops -/srv/synk-auto/data/ledger-spool-argon';
+  for (const u of 목록.units.filter((x) => !NEW.includes(x.id))) {
+    const service = files[`${u.unit}.service`];
+    assert.ok(service.includes('\n' + blocked + '\n'), u.id);
+    assert.doesNotMatch(service.replace(blocked, ''), /data\/(autonomy|frontier|ledger-spool(?!-agent))/, u.id);
+  }
 });
 
 test('서버준비.sh는 새 칸 5줄을 tmpfiles에 두고(226/NAMESPACE 방지), 내보내기읽기.py는 autonomy · frontier의 날짜 · latest 파일만 낸다', () => {

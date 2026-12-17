@@ -320,17 +320,22 @@ function sovereignAnswer(rules, task, state, q, choiceMap, scoreChoices) {
   }
   const key = sovereignInput(task, state, type, choices);
   if (!key) return null;
+  // 원장은 AD_WATCH_72H, 게시 성과 조회는 72h를 쓴다. 두 표기로 규칙이 겹치면 아래 중복 검사에서 거절한다.
+  const post72h = task === 'marketing.post_perf.ad_watch_72h' && state.horizon === '72h';
+  const rewardKey = post72h ? 특징키(task, { ...state, horizon: 'ad_watch_72h' }) : key.featureKey;
   let hit;
   for (const r of rules) {
     if (r?.outcome !== 'GRADUATED' || r.promotable !== true || r.task !== key.task || r.engine !== key.engine ||
-        r.featureKey !== key.featureKey || r.questionType !== type || !Array.isArray(r.choices) ||
+        (r.featureKey !== key.featureKey && r.featureKey !== rewardKey) || r.questionType !== type || !Array.isArray(r.choices) ||
         r.choices.length !== key.choices.length || !key.choices.every((c, i) => c === r.choices[i])) continue;
     if (hit) return null;
     hit = r;
   }
   if (!hit) return null;
   const { label, confidence: c } = hit;
-  const confidence = Number.isFinite(c) && c >= 0 && c <= 1 ? c : 1;
+  const validConfidence = Number.isFinite(c) && c >= 0 && c <= 1;
+  if (post72h && !validConfidence) return null;
+  const confidence = validConfidence ? c : 1;
   if (type === 'choice' && key.choices.includes(label)) return { type, choice: reverse?.get(label) ?? label, confidence };
   if (type === 'yes_no' && typeof label === 'boolean') return { type: 'noul', noul: Number(label), confidence };
   if (type === 'score' && Number.isInteger(label) && label >= 0 && label < choices.length) return { type, score: label, confidence };

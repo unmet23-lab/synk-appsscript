@@ -343,12 +343,21 @@ function 오래됨(v, 지금, 후보마감 = '') {
   return (+지금 - at) > (가까움 ? 0.9 : 다시확인일) * 864e5;
 }
 
+async function 포집마침() {
+  try { await require('./고유학습포집.js').flushLearningCaptures(); } catch { /* 판정과 포집은 독립적이다. */ }
+}
+
 /**
  * 판정이 없거나 오래된 공고의 자격을 확인해 자격판정.json에 쌓는다.
  * 후보: [{ 제목, 주소, 주소들?, 마감? }] — 공모 지도의 열린 공모 목록에서 넘긴다(마감은 지도의 「YYYY-MM-DD」). 공식 원문을 먼저 읽고,
  *   거기서 자격 문장을 못 찾으면 공모 모음 사이트의 같은 공고 글을 읽고, 그래도 없으면 첨부 · 본문 그림을 이 PC에서 읽는다(./공고첨부.cjs).
  */
 async function 자격확인(folder, 후보, 선택 = {}) {
+  try { return await 잠금후자격확인(folder, 후보, 선택); }
+  finally { await 포집마침(); }
+}
+
+async function 잠금후자격확인(folder, 후보, 선택) {
   // 한 번에 하나만 돈다. 둘이 같이 돌면 각자 판정 파일 전체를 다시 써서 한쪽 결과가 사라진다(따로 도는 자격 확인 예약과 지도 갱신 회차).
   if (!조건읽기(folder)) return { checked: 0, skipped: '신청자조건.json이 없습니다.' };
   const 잠금 = path.join(folder, '자격판정.lock');
@@ -360,7 +369,8 @@ async function 자격확인(folder, 후보, 선택 = {}) {
     if (Date.now() - at < 60 * 6e4) return { checked: 0, skipped: '다른 자격 확인이 돌고 있습니다.' };
     쓰기('w');
   }
-  try { return await 자격확인본(folder, 후보, 선택); } finally { fs.rmSync(잠금, { force: true }); }
+  try { return await 자격확인본(folder, 후보, 선택); }
+  finally { fs.rmSync(잠금, { force: true }); }
 }
 
 /**
@@ -761,7 +771,9 @@ function 수동제외(folder, 제목조각, 까닭, 지금 = new Date(), { spool
       aiDraftPayload: { choice: 'needs_review' }, humanFinalPayload: { choice: 'ineligible' },
     });
   } catch { /* 수동 판정은 포집과 독립적이다. */ }
-  return 판정.items[k];
+  // 기존 호출자는 저장 직후 status와 by를 읽는다. CLI는 같은 결과를 await해 포집까지 기다린다.
+  const 결과 = 판정.items[k];
+  return Object.assign(포집마침().then(() => 결과), 결과);
 }
 
 module.exports = { 한도또는로그인오류, 열쇠, 조건읽기, 판정읽기, 판정찾기, 판정하기, 다시판정, 조기마감판정, 접수재개됨, 조기마감해제, 자격문장, 공고문장, 답읽기, 자격확인, 수동제외, 지역맞음, 첫주소, L0자격선추출, L1자격보조판정 };

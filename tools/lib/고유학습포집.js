@@ -6,8 +6,8 @@
  * reward_id를 받게 결정론 UUID를 만들고 (3) 어떤 실패도 부른 쪽으로 던지지 않는다(본 업무 무영향).
  * 보낸 기록은 tools/원장드레인.mjs가 Supabase RPC로 옮긴다.
  *
- * 스풀 자리: opts.spoolDir → SYNK_LEARNING_SPOOL_DIR → 스풀러 기본(~/SYNK_보안/원장스풀).
- * 시험(node --test 또는 *.test.mjs 직접 실행) 안에서는 spoolDir을 직접 주거나 SYNK_SPOOL_IN_TEST=1과 SYNK_LEARNING_SPOOL_DIR을 함께 줄 때만 쓴다.
+ * 스풀 자리: opts.spoolDir → SYNK_LEARNING_SPOOL_DIR → SYNK_TIER4_SPOOL_DIR → 스풀러 기본(~/SYNK_보안/원장스풀).
+ * 시험 안에서는 spoolDir을 직접 주거나 SYNK_SPOOL_IN_TEST=1과 환경변수의 경로를 함께 줄 때만 쓴다.
  */
 const { createHash } = require('node:crypto');
 const { sha256Hex } = require('./cortex-common.cjs');
@@ -56,7 +56,7 @@ const inTestContext = () => Boolean(process.env.NODE_TEST_CONTEXT) || /\.test\.[
 /** 어디에 쓸지 — 건너뛰면 { skip } */
 function resolveTarget(opts = {}) {
   if (switchOff()) return { skip: { ok: true, skipped: true, reason: 'switch_off' } };
-  const envDir = process.env.SYNK_LEARNING_SPOOL_DIR || null;
+  const envDir = process.env.SYNK_LEARNING_SPOOL_DIR || process.env.SYNK_TIER4_SPOOL_DIR;
   if (inTestContext() && !opts.spoolDir && (process.env.SYNK_SPOOL_IN_TEST !== '1' || !envDir)) {
     return { skip: { ok: true, skipped: true, reason: 'test_context' } };
   }
@@ -191,6 +191,7 @@ const postPrefixes = Object.freeze({ __proto__: null, yt: 'youtube', ig: 'instag
   ru: 'rutube', tg: 'telegram', vk: 'vk', xhs: 'xiaohongshu' });
 const postFormatTypes = new Set(['youtube-shorts', 'youtube-video', 'instagram-reels', 'instagram-post', 'facebook-reels',
   'tiktok-video', 'rutube-video', 'telegram-post', 'threads-post', 'vk-clip', 'naver-blog-post', 'xiaohongshu-note']);
+const postRewardFormats = Object.freeze([...postFormatTypes]);
 const postFormats = Object.freeze({ __proto__: null,
   퀴즈: 'content', quiz: 'content', 이야기: 'content', story: 'content', 노래: 'content', song: 'content',
   릴스: 'content', 쇼츠: 'content', content: 'content', 벤치마크: 'benchmark', benchmark: 'benchmark',
@@ -252,4 +253,5 @@ async function flushLearningCaptures() {
 }
 
 module.exports = { capturePrivateDecision, safeAsciiToken, captureTasteDiff, captureDecisionTrace, captureDelayedReward,
-  postRewardFeatures, delayedRewardVerdict, deterministicUuid, signatureSlug, flushLearningCaptures, SCHEMA, NAMESPACE };
+  postRewardFeatures, postRewardFormats,
+  delayedRewardVerdict, deterministicUuid, signatureSlug, flushLearningCaptures, SCHEMA, NAMESPACE };

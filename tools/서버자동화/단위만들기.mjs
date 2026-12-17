@@ -42,6 +42,8 @@ const 비밀환경 = 'OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMI
 
 export function 서비스글(u, title) {
   const argon = u.user === ARGON;
+  const producer = { 'post-perf': 'ops', 'contest-elig': 'argon' }[u.id];
+  const box = producer && `/srv/synk-auto/data/ledger-spool-${producer}`;
   const args = [u.job, ...(u.mode ? ['--모드', u.mode] : [])].join(' ');
   const rw = [`${R}/state`, ...쓰기자리[u.id].map((x) => `${R}/${x}`)];
   const lines = [
@@ -58,7 +60,8 @@ export function 서비스글(u, title) {
     '[Service]',
     'Type=oneshot',
     `User=${u.user}`,
-    'SupplementaryGroups=synk-ops-shared',
+    box ? 'SupplementaryGroups=synk-ops-shared synk-auto-spool' : 'SupplementaryGroups=synk-ops-shared',
+    ...(box ? [`Environment=SYNK_TIER4_SPOOL_DIR=${box}`] : []),
     `WorkingDirectory=${R}`,
     'Environment=TZ=Asia/Seoul',
     'Environment=LANG=C.UTF-8',
@@ -94,6 +97,8 @@ export function 서비스글(u, title) {
     'LockPersonality=yes',
     'CapabilityBoundingSet=',
     `ReadWritePaths=${rw.join(' ')}`,
+    ...(box ? [`ReadWritePaths=-${box}`,
+      `InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-agent -/srv/synk-auto/data/ledger-spool-${argon ? 'ops' : 'argon'}`] : []),
     // agy 계정 홈들(12-11 다중 계정 순환 — lib/작업.mjs 기본AGY홈목록)은 agy가 쓰는 .gemini만 연다(홈 전체를 열지 않는다). `-`라 아직 없는 홈은 systemd가 건너뛴다.
     argon ? `ReadWritePaths=-/home/${ARGON} ${AGY홈들.map((n) => `-/var/lib/synk-argon-${n}/.gemini`).join(' ')}` : 'ReadWritePaths=-/var/lib/synk-ops',
     // 수집 서버 내보내기(공모 보고서)는 읽기만 한다. 수집 서버의 비밀값과 다른 칸은 보이지 않게 막는다.

@@ -624,7 +624,7 @@ test('설치: collectFiles는 서버 몫만 고르고(PC 전용 · primary 뺌),
     assert.ok(files.includes(must), must);
   }
   for (const f of files) {
-    assert.ok(f.startsWith('tools/서버자동화/'), f);
+    assert.ok(f.startsWith('tools/서버자동화/') || f === 'tools/lib/원장스풀공유.mjs', f);
     assert.ok(!f.startsWith('tools/서버자동화/primary/'), f);
     assert.ok(!설치.PC_ONLY.has(f.slice('tools/서버자동화/'.length)), `PC 전용: ${f}`);
   }
@@ -707,7 +707,8 @@ test('systemd: 목록.json과 같은 단위 · UTC 시각(KST 주석과 9시간 
     assert.match(tim, new RegExp(`^Unit=${u.unit}\\.service$`, 'm'));
     assert.match(tim, /^# .*KST/m);
     assert.match(svc, new RegExp(`^User=${u.user}$`, 'm'));
-    assert.match(svc, /^SupplementaryGroups=synk-ops-shared$/m);
+    const groups = ['post-perf', 'contest-elig'].includes(u.id) ? 'synk-ops-shared synk-auto-spool' : 'synk-ops-shared';
+    assert.deepEqual(svc.match(/^SupplementaryGroups=.*$/gm), ['SupplementaryGroups=' + groups]);
     assert.match(svc, /^ConditionPathExists=!\/etc\/synk-ops\/off$/m);
     assert.match(svc, /^ConditionPathExists=!\/etc\/synk-ops\/off\.install$/m);
     for (const k of ['Slice=synk-ops.slice', 'NoNewPrivileges=yes', 'PrivateTmp=yes', 'ProtectSystem=strict', 'CapabilityBoundingSet=']) assert.match(svc, new RegExp(`^${k.replace('.', '\\.')}$`, 'm'), `${u.id} ${k}`);

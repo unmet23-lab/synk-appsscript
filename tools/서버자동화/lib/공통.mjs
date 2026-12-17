@@ -374,6 +374,9 @@ export function 돌리기(cmd, args, { env = 자식환경(), cwd, timeoutMs = 30
 
 export const SPARSE = Object.freeze([
   '/tools/',
+  // 게시성과고유진단 → 판단모델의 필수 의존성
+  '/packages/motif/src/gate.mjs',
+  '/packages/motif/src/constants.mjs',
   '/experiences/path-app/',
   '/desktop/src/',
   '/docs/_ops/',

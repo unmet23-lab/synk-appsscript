@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { 가리기, 가린끝, 원자복사, 무거운잠금, git, 임시워크트리되돌리기, 대기패치있나, 작업대기패치있나, 대기패치정리 } from '../lib/공통.mjs';
+import { 링크없는폴더, 보통파일들, 링크오류 } from '../../lib/원장스풀공유.mjs';
 import { PATCH_POLICIES } from '../lib/패치.mjs';
 
 const 분 = 60_000, 시간 = 3_600_000;
@@ -190,25 +191,6 @@ const 판도구 = (...이름들) => 이름들.map((n) => `Bash(node tools/오리
 
 const 꺼짐값 = (v) => String(v || '').trim().toLowerCase() === 'off';
 
-class 링크오류 extends Error { constructor(where) { super(`심볼릭 링크를 따라가지 않는다: ${where}`); this.code = 'SYMLINK_REJECTED'; } }
-
-/**
- * 뿌리(뿌리 자체는 systemd가 만든 자리) 아래 dir까지 이어지는 폴더들이 심볼릭 링크가 아닌지 본다(GA1).
- * → 'ok' | 'missing'. 링크이거나 폴더가 아니면 링크오류를 던진다. 다른 I/O 오류는 그대로 던진다.
- */
-function 링크없는폴더(뿌리, dir) {
-  const rel = path.relative(뿌리, dir);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) throw new 링크오류(dir);
-  let cur = 뿌리;
-  for (const part of ['', ...rel.split(path.sep).filter(Boolean)]) {
-    cur = part ? path.join(cur, part) : cur;
-    let st;
-    try { st = fs.lstatSync(cur); } catch (e) { if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') return 'missing'; throw e; }
-    if (st.isSymbolicLink() || !st.isDirectory()) throw new 링크오류(path.relative(뿌리, cur) || '.');
-  }
-  return 'ok';
-}
-
 /** 링크 아닌 폴더를 만든다(이미 있으면 링크가 아닌지 다시 본다). */
 function 링크없이만들기(뿌리, dir, mode = 0o750) {
   fs.mkdirSync(dir, { recursive: true, mode });
@@ -249,14 +231,6 @@ function 날판정읽기(c, 칸, 날) {
   }
   fs.renameSync(file, path.join(dir, `${날}.json.broken-${시각꼴(c.now())}-${crypto.randomBytes(4).toString('hex')}`));
   return null;
-}
-
-/** 보통 파일만(심볼릭 링크 · 폴더 제외) 이름순으로 고른다. 폴더가 없으면 빈 목록, 폴더 자체가 링크면 빈 목록이다(GA1). */
-function 보통파일들(dir, 맞나) {
-  try { const st = fs.lstatSync(dir); if (st.isSymbolicLink() || !st.isDirectory()) return []; } catch (e) { if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') return []; throw e; }
-  let names = [];
-  try { names = fs.readdirSync(dir); } catch (e) { if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') return []; throw e; }
-  return names.filter((n) => 맞나(n) && !n.startsWith('.')).sort().filter((n) => { try { return fs.lstatSync(path.join(dir, n)).isFile(); } catch { return false; } });
 }
 
 const 시각꼴 = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');

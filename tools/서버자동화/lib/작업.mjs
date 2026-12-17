@@ -12,6 +12,7 @@ import {
   리포맞추기, 리포되돌리기, 공모보고서합치기, 서울날,
 } from './공통.mjs';
 import { 스냅샷글검사 } from './스냅샷.mjs';
+import { shareSegmentsAt, 링크없는폴더 } from '../../lib/원장스풀공유.mjs';
 
 const 게시장부 = createRequire(import.meta.url)('./게시장부.cjs');
 const 게시줄 = file => 게시장부.rows(게시장부.text(file));
@@ -337,6 +338,28 @@ export function 미반영델타합치기(c) {
   return out;
 }
 
+function 공유스풀(c) {
+  const box = c.env.SYNK_TIER4_SPOOL_DIR;
+  if (!box) return;
+  try {
+    const dir = path.resolve(c.p.repo, box);
+    if (dir !== path.parse(dir).root && 링크없는폴더(path.dirname(dir), dir) === 'ok') return dir;
+  } catch { /* 링크나 접근 불가도 홈 스풀로 보낸다. */ }
+  c.log('경고: SYNK_TIER4_SPOOL_DIR을 사용할 수 없어 기본 홈 스풀에 기록합니다.');
+}
+
+async function 포집노드(c, rel, args, { env, timeoutMs }) {
+  const box = 공유스풀(c);
+  try {
+    return await 노드(c, rel, args, { env: { ...env, SYNK_TIER4_SPOOL_DIR: box }, timeoutMs });
+  } finally {
+    if (box) {
+      try { shareSegmentsAt(box); }
+      catch (e) { c.log(`원장 스풀 공유 실패 (${e.code || 'SHARE_FAILED'})`); }
+    }
+  }
+}
+
 async function postPerf(c) {
   const snapFile = path.join(c.p.inbox, 'post-perf-snapshot.json');
   const snap = 스냅샷확인(snapFile, c.now());
@@ -358,7 +381,9 @@ async function postPerf(c) {
     const ledger = path.join(c.p.repo, 'docs', '_ops', '게시성과.jsonl');
     const extraFile = path.join(c.p.data, 'post-perf', 'extra.jsonl');
     const merged = 장부합치기(ledger, extraFile, { synced });
-    const r = await 노드(c, 'tools/게시성과.js', ['--캐시', cache, '--실행', '--안올림', '--저장소', c.p.repo], { env: { SYNK_POST_PERF_NO_PUSH: '1', SYNK_POST_PERF_SCRATCH: '1' }, timeoutMs: 15 * 60_000 });
+    const r = await 포집노드(c, 'tools/게시성과.js', ['--캐시', cache, '--실행', '--안올림', '--저장소', c.p.repo], {
+      env: { SYNK_POST_PERF_NO_PUSH: '1', SYNK_POST_PERF_SCRATCH: '1' },
+      timeoutMs: 15 * 60_000 });
     const 새줄 = 게시줄(ledger).filter((l) => !merged.before.has(l));
     const 더함 = 줄더하기(extraFile, 새줄);
     const 내보낸줄 = 델타내보내기(extraFile, path.join(c.p.exports, 'post-perf', 'delta.jsonl'));
@@ -598,7 +623,7 @@ async function contestAlert(c) {
 async function contestElig(c) {
   // 리포는 읽기만 한다(synk-argon-ultra는 /srv/synk-ops/repo에 쓰지 못한다, GPT GB5). 최신화는 synk-ops 작업들이 한다.
   const m = 보고서합침(c);
-  const r = await 노드(c, 'tools/공모자격.js', ['--보관함', c.p.contest, '--분', '35'], {
+  const r = await 포집노드(c, 'tools/공모자격.js', ['--보관함', c.p.contest, '--분', '35'], {
     env: agy환경(c), timeoutMs: 42 * 60_000,
   });
   // 공모자격.js는 로그인 · 한도로 일찍 그쳐도 끝 코드 0이다. 마지막 요약 JSON 줄의 stopped를 보고 실패로 남겨 health 경보에 걸리게 한다(12-08 GA6).

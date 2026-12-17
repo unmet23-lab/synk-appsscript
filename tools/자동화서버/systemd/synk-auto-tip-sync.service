@@ -49,6 +49,7 @@ RestrictRealtime=yes
 LockPersonality=yes
 CapabilityBoundingSet=
 ReadWritePaths=/srv/synk-auto/state /srv/synk-auto/repo /srv/synk-auto/data/tip-cache /srv/synk-auto/data/tip-sync-state
+InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-ops -/srv/synk-auto/data/ledger-spool-argon
 ReadWritePaths=-/var/lib/synk-auto
 InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-agent
 InaccessiblePaths=-/etc/synk-auto/secrets

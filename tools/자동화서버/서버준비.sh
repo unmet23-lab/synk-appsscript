@@ -101,7 +101,7 @@ ensure_sovereign_dir() {
 
 # 이전 서비스 홈은 그대로 잠가 둔다. 기존 이름과 충돌하면 어느 쪽도 덮지 않는다.
 migrate_agent_spool() {
-  local home="/var/lib/$AGENT" box="$ROOT/data/ledger-spool-agent"
+  local home="${1:-/var/lib/$AGENT}" box="${2:-$ROOT/data/ledger-spool-agent}"
   runuser -u "$AGENT" -g "$SPOOL_GROUP" -- python3 -I -B - "$home" "$box" <<'PY'
 import os, stat, sys
 from pathlib import Path
@@ -142,6 +142,18 @@ for sub in ('', 'deferred', 'quarantine'):
         if os.path.samestat(info, file.lstat()):
             file.unlink()
 PY
+}
+
+migrate_ops_spool() {
+  id -u synk-ops >/dev/null 2>&1 || return 0
+  AGENT=synk-ops migrate_agent_spool /var/lib/synk-ops "$ROOT/data/ledger-spool-ops"
+}
+
+migrate_argon_spool() {
+  id -u synk-argon-ultra >/dev/null 2>&1 || return 0
+  local home=/home/synk-argon-ultra
+  [ -d "$home/SYNK_보안/원장스풀" ] || return 0
+  AGENT=synk-argon-ultra migrate_agent_spool "$home" "$ROOT/data/ledger-spool-argon"
 }
 
 # 폴더는 tmpfiles 한 장으로 정한다. 부모는 root 것으로 두어 한 서비스 사용자가 다른 사용자의 칸을 바꿔치지 못하게 한다.
@@ -195,9 +207,25 @@ d $SECRETS 0700 root root -
 r! $ROOT/state/*.lock
 r! $ROOT/state/*.lock.reap
 EOF
+  if id -u synk-ops >/dev/null 2>&1; then
+    cat >> /etc/tmpfiles.d/synk-auto.conf.new <<EOF
+d $ROOT/data/ledger-spool-ops 2770 synk-ops $SPOOL_GROUP -
+d $ROOT/data/ledger-spool-ops/deferred 2770 synk-ops $SPOOL_GROUP -
+d $ROOT/data/ledger-spool-ops/quarantine 2770 synk-ops $SPOOL_GROUP -
+EOF
+  fi
+  if id -u synk-argon-ultra >/dev/null 2>&1; then
+    cat >> /etc/tmpfiles.d/synk-auto.conf.new <<EOF
+d $ROOT/data/ledger-spool-argon 2770 synk-argon-ultra $SPOOL_GROUP -
+d $ROOT/data/ledger-spool-argon/deferred 2770 synk-argon-ultra $SPOOL_GROUP -
+d $ROOT/data/ledger-spool-argon/quarantine 2770 synk-argon-ultra $SPOOL_GROUP -
+EOF
+  fi
   mv -f /etc/tmpfiles.d/synk-auto.conf.new /etc/tmpfiles.d/synk-auto.conf
   systemd-tmpfiles --create /etc/tmpfiles.d/synk-auto.conf
   migrate_agent_spool
+  migrate_ops_spool
+  migrate_argon_spool
   # 서비스 계정들이 함께 덧붙이는 기록. 먼저 만들어 두어 누가 처음 쓰든 막히지 않게 한다(CC4).
   [ -L "$ROOT/state/history.jsonl" ] && die "고리가 끼어 있다: $ROOT/state/history.jsonl"
   if [ ! -e "$ROOT/state/history.jsonl" ]; then install -o root -g "$SHARED" -m 0660 /dev/null "$ROOT/state/history.jsonl"; else chown -h "root:$SHARED" "$ROOT/state/history.jsonl"; chmod 0660 "$ROOT/state/history.jsonl"; fi

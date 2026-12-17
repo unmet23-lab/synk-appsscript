@@ -1743,7 +1743,17 @@ test('서버준비.sh: 문법이 맞고, 세 사용자 · 폴더 권한 · 리�
   assert.equal(r.status, 0, r.stderr);
   const s = 읽(f);
   assert.ok(!s.includes('\r'));
-  assert.doesNotMatch(s, /LoadCredentialDirectory|usermod[^\n]*(sudo|docker)|synk-collect|synk-ops/);
+  assert.doesNotMatch(s, /LoadCredentialDirectory|usermod[^\n]*(sudo|docker)|synk-collect/);
+  // 외부 서비스 계정은 존재 확인, 자기 스풀의 소유자 지정과 기존 파일 이관에만 쓴다.
+  const outsiders = s.split('\n').filter(l => /synk-ops|synk-argon-ultra/.test(l)).map(l => l.trim());
+  assert.deepEqual(outsiders, [
+    'id -u synk-ops >/dev/null 2>&1 || return 0',
+    'AGENT=synk-ops migrate_agent_spool /var/lib/synk-ops "$ROOT/data/ledger-spool-ops"',
+    ...[['ops', 'synk-ops'], ['argon', 'synk-argon-ultra']].flatMap(([id, user]) => [
+      `if id -u ${user} >/dev/null 2>&1; then`,
+      ...['', '/deferred', '/quarantine'].map(sub => `d $ROOT/data/ledger-spool-${id}${sub} 2770 ${user} $SPOOL_GROUP -`),
+    ]),
+  ]);
   for (const l of ['d $ROOT/state 2770 root $SHARED -', 'd $ROOT/state/runs 2770 root $SHARED -', 'd $ROOT/state/mail 0700 $MAIL $MAIL -', 'd $ROOT/data/tip-cache 2770 $BASE $SHARED -', 'd $ROOT/repo 2750 $BASE $SHARED -', 'd $ROOT/work 0700 $AGENT $AGENT -', 'd $ROOT/exports/patches 2750 $AGENT $EXPORT_GROUP 60d', 'd $ROOT/exports/mail-sweep 2750 $MAIL $EXPORT_GROUP 30d', 'd $SECRETS 0700 root root -']) assert.ok(s.includes(`\n${l}\n`), l);
   assert.doesNotMatch(s, /state(?:\/runs)? 3770/, 'sticky면 fs.protected_regular=2에서 남의 기록을 못 쓴다(CC4)');
   assert.match(s, /install -o root -g "\$SHARED" -m 0660 \/dev\/null "\$ROOT\/state\/history\.jsonl"/);

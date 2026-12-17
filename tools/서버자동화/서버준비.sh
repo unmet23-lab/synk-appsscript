@@ -46,6 +46,7 @@ timers() { find "$UNITS" -maxdepth 1 -name 'synk-ops-*.timer' -printf '%f\n' 2>/
 # 관리(sudo) 사용자 synk는 그룹에서 뺀다 — PC 받기는 관리 열쇠가 아니라 강제 명령에 묶인 받기 열쇠로만 읽는다(GA6).
 ensure_users() {
   getent group "$SHARED" >/dev/null || groupadd --system "$SHARED"
+  getent group synk-auto-spool >/dev/null || groupadd --system synk-auto-spool
   getent group "$EXPORT_GROUP" >/dev/null || groupadd --system "$EXPORT_GROUP"
   if id -u "$PC_READER" >/dev/null 2>&1 && id -nG "$PC_READER" | tr ' ' '\n' | grep -qx "$EXPORT_GROUP"; then
     gpasswd -d "$PC_READER" "$EXPORT_GROUP" >/dev/null || die "$PC_READER를 $EXPORT_GROUP에서 빼지 못했다"
@@ -196,6 +197,17 @@ d $SECRETS 0700 root root -
 EOF
   mv -f /etc/tmpfiles.d/synk-ops.conf.new /etc/tmpfiles.d/synk-ops.conf
   systemd-tmpfiles --create /etc/tmpfiles.d/synk-ops.conf
+  # 자동화 서버가 먼저 설치된 경우 그때 없던 생산자 계정의 칸을 보충한다.
+  if [ -d /srv/synk-auto/data ] && [ ! -L /srv/synk-auto/data ]; then
+    systemd-tmpfiles --create - <<'EOF'
+d /srv/synk-auto/data/ledger-spool-ops 2770 synk-ops synk-auto-spool -
+d /srv/synk-auto/data/ledger-spool-ops/deferred 2770 synk-ops synk-auto-spool -
+d /srv/synk-auto/data/ledger-spool-ops/quarantine 2770 synk-ops synk-auto-spool -
+d /srv/synk-auto/data/ledger-spool-argon 2770 synk-argon-ultra synk-auto-spool -
+d /srv/synk-auto/data/ledger-spool-argon/deferred 2770 synk-argon-ultra synk-auto-spool -
+d /srv/synk-auto/data/ledger-spool-argon/quarantine 2770 synk-argon-ultra synk-auto-spool -
+EOF
+  fi
   # 이미 있던 내보내기(하위 날짜 폴더 · 파일)도 같은 권한으로 닫는다: 폴더 2750 · 파일 0640 · 그룹 synk-ops-export.
   chown -R -h synk-ops:"$EXPORT_GROUP" "$ROOT/exports"
   # root가 경로로 chmod하면 그새 심볼릭 링크로 바뀐 자리를 따라 밖의 파일 권한을 바꿀 수 있다(3차 GB3). os.fwalk(링크 안 따라감)로
@@ -349,7 +361,7 @@ install_app() {
       const okPath = (p) => typeof p === "string" && !p.split("/").some(x => x === ".." || x === "" || x === ".");
       for (const f of deps) if (!okPath(f.path) || !/^node_modules\/(parse5|entities)\/(package\.json|LICENSE|dist\/.+\.js)$/.test(f.path)) throw Error("BAD_DEP " + f.path);
       for (const f of [...j.files, ...deps]) {
-        if (!okPath(f.path) || !(f.path.startsWith("tools/서버자동화/") || f.path.startsWith("node_modules/"))) throw Error("BAD_PATH " + f.path);
+        if (!okPath(f.path) || !(f.path.startsWith("tools/서버자동화/") || f.path === "tools/lib/원장스풀공유.mjs" || f.path.startsWith("node_modules/"))) throw Error("BAD_PATH " + f.path);
         const buf = Buffer.from(f.b64, "base64");
         if (crypto.createHash("sha256").update(buf).digest("hex") !== f.sha256) throw Error("FILE_SHA " + f.path);
         const out = path.join(dest, f.path);

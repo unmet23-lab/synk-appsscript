@@ -44,6 +44,9 @@ const PRIMARY_PREP = path.join(HERE, 'primary', '주노드준비.sh');
 export const PC_ONLY = new Set(['설치.mjs', '서버준비.sh', '받기.cjs', '받기예약.ps1', '단위만들기.mjs', 'README.md']);
 const PC_ONLY_DIRS = new Set(['primary']);
 const CODE_EXT = /\.(c|m)?js$/;
+const SHARE = 'tools/lib/원장스풀공유.mjs';
+// tools/서버자동화 밖에 있는 이 한 파일은 Windows에서 CRLF로 꺼낼 수 있다.
+const bundleBytes = (rel, bytes) => rel === SHARE ? Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n')) : bytes;
 const MAX_BUNDLE = 12 * 1024 * 1024;
 const MAX_CREDS = 24 * 1024 * 1024;
 
@@ -65,6 +68,8 @@ const SPEC = /(?:require\(\s*|import\s*\(\s*|from\s+|import\s+)(['"])(\.{1,2}\/[
 export function collectFiles(repo = REPO) {
   const base = path.join(repo, 'tools', '서버자동화');
   const toolsRoot = path.join(repo, 'tools') + path.sep;
+  // 생산자 공용 코드만 앱에 넣는다. 게시성과와 판단 도구는 별도 리포의 SPARSE에서 실행한다.
+  const share = path.join(repo, SHARE);
   const chosen = new Set();
   const queue = [];
   for (const f of walk(base, [])) {
@@ -87,10 +92,11 @@ export function collectFiles(repo = REPO) {
       }
       if (fs.statSync(target).isDirectory()) continue;
       if (!target.startsWith(toolsRoot)) throw Error(`tools 밖을 부른다: ${path.relative(repo, f)} → ${m[2]}`);
-      if (!target.startsWith(base + path.sep)) throw Error(`서버자동화 밖을 부른다(서버 app에는 tools/서버자동화만 간다): ${path.relative(repo, f)} → ${m[2]}`);
+      if (!target.startsWith(base + path.sep) && target !== share) throw Error(`서버자동화 밖을 부른다: ${path.relative(repo, f)} → ${m[2]}`);
       if (!chosen.has(target)) { chosen.add(target); queue.push(target); }
     }
   }
+  if (!chosen.has(share)) throw Error('원장 스풀 공유 도구가 빠졌다');
   return [...chosen].map((f) => path.relative(repo, f).split(path.sep).join('/')).sort();
 }
 
@@ -130,7 +136,7 @@ export function buildBundle(files, repo = REPO, commit = null, deps = []) {
     out.deps.push({ path: d.path, mode: 0o644, sha256: crypto.createHash('sha256').update(buf).digest('hex'), b64: buf.toString('base64') });
   }
   for (const rel of files) {
-    const buf = fs.readFileSync(path.join(repo, ...rel.split('/')));
+    const buf = bundleBytes(rel, fs.readFileSync(path.join(repo, ...rel.split('/'))));
     // 서버(리눅스 bash · systemd)가 읽는 파일은 LF여야 한다. CRLF가 섞이면 올리지 않는다(.gitattributes eol=lf).
     if (/\.(sh|py|service|timer|slice|mjs|cjs|js|json)$/.test(rel) && buf.includes(13)) throw Error(`CRLF가 섞였다: ${rel}`);
     out.files.push({ path: rel, mode: rel.endsWith('.sh') ? 0o755 : 0o644, sha256: crypto.createHash('sha256').update(buf).digest('hex'), b64: buf.toString('base64') });
@@ -344,7 +350,7 @@ export function 미커밋확인(files, { repo = REPO, git = null, readFile = nul
     if (걸림.includes(f)) continue;
     const want = head.get(f);
     let buf = null;
-    try { buf = read(f); } catch { /* 아래에서 걸림 */ }
+    try { buf = bundleBytes(f, read(f)); } catch { /* 아래에서 걸림 */ }
     if (!want || !buf || 깃blob(buf, want.length === 64 ? 'sha256' : 'sha1') !== want) 걸림.push(f);
   }
   return [...new Set(걸림)].sort();

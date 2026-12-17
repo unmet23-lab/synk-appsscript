@@ -108,6 +108,7 @@ export function 서비스글(u) {
     'LockPersonality=yes',
     'CapabilityBoundingSet=',
     `ReadWritePaths=${rw.join(' ')}`,
+    `${u.id === 'ledger-drain' ? 'ReadWritePaths' : 'InaccessiblePaths'}=-${R}/data/ledger-spool-ops -${R}/data/ledger-spool-argon`,
     ...(refresh ? [] : [`ReadWritePaths=-/var/lib/${u.user}`]),
     ...(spool ? [] : [`InaccessiblePaths=-${R}/data/ledger-spool-agent`]),
     'InaccessiblePaths=-/etc/synk-auto/secrets',

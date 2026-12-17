@@ -23,15 +23,19 @@ export function 드레인자격(c) {
 async function ledgerDrain(c) {
   if (꺼짐값(c.env.SYNK_TIER4_TRACE_V1)) return { status: 'ok', code: 'MANUAL_PAUSED', detail: { pausedByEnv: true } };
   const primarySpool = path.join(c.p.data, 'ledger-spool');
-  const agentSpool = path.join(c.p.data, 'ledger-spool-agent');
-  const candidates = [primarySpool, agentSpool];
+  const candidates = [primarySpool];
   const spools = [];
   let segments = 0;
   try {
     링크없는폴더(c.p.data, primarySpool);
-    링크없는폴더(c.p.data, agentSpool);
-    const inbox = takeSegments(c.p.data, agentSpool, primarySpool);
-    if (링크없는폴더(c.p.data, inbox) === 'ok') candidates.push(inbox);
+    for (const producer of ['agent', 'ops', 'argon']) {
+      const box = path.join(c.p.data, 'ledger-spool-' + producer);
+      // 원래 칸이 사라져도 앞 회차에 인수한 파일은 다시 살핀다.
+      const inbox = takeSegments(c.p.data, box, primarySpool, producer + '-inbox');
+      const owner = fs.lstatSync(box, { throwIfNoEntry: false });
+      if (owner && (!process.getuid || owner.uid === process.getuid())) candidates.push(box);
+      if (링크없는폴더(c.p.data, inbox) === 'ok') candidates.push(inbox);
+    }
     // origin-autonomy는 GA1 격리로 기본 스풀에 쓸 수 없다. 명시된 서비스 홈만 확인한다.
     const homeRoot = String(c.p.home || c.env.HOME || '').trim();
     const home = homeRoot ? fs.lstatSync(homeRoot, { throwIfNoEntry: false }) : null;
@@ -44,8 +48,6 @@ async function ledgerDrain(c) {
       }
     }
     for (const dir of new Set(candidates)) {
-      const agent = dir === agentSpool && fs.lstatSync(dir, { throwIfNoEntry: false });
-      if (agent && process.getuid && agent.uid !== process.getuid()) continue;
       const count = pendingFiles(dir);
       segments += count;
       if (count) spools.push(dir);
