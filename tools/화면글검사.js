@@ -412,17 +412,13 @@ async function 검사(편, opts = {}) {
         }, 남은후보);
         if (!고른) { out.결과.push({ ...못(file, 까닭), 시도 }); continue; }
         const { comp, g, 대조 } = 고른;
-        const 시간표 = { fps: comp.fps, step: g.every / comp.fps, 길이: comp.durationInFrames / comp.fps, frames: g.frames };
+        const 시간표 = 시간표만들기(comp, g);
         if (opts.프레임저장) {
           fs.mkdirSync(opts.프레임저장, { recursive: true });
           fs.writeFileSync(path.join(opts.프레임저장, `${빗금(path.relative(REPO, file)).replace(/[\/:]/g, '__')}.json`), JSON.stringify({ 편: out.편, 영상: 빗금(path.relative(REPO, file)), 브랜드, 언어, 틀: comp.id, 시간표 }));
         }
         const { r, 목표어, cps } = 판정하기(시간표, 브랜드, 언어);
-        out.결과.push({
-          영상: 빗금(path.relative(REPO, file)), 틀: comp.id, 언어, 모국어초당: cps, 목표어,
-          대조: { ...대조, 시도 }, 걸림: r.걸림, 낱말: r.낱말, 핵심: r.핵심, 요약: r.요약,
-          시간표: 압축(r.나타남), 끝글: 끝글(r.나타남),
-        });
+        out.결과.push(결과줄({ 영상: 빗금(path.relative(REPO, file)), comp, 언어, cps, 목표어, 대조, 시도, r }));
       } catch (e) {
         out.결과.push(못(file, `렌더하다 멈췄다: ${String(e && e.message || e).split('\n')[0].slice(0, 300)}`));
       }
@@ -464,6 +460,20 @@ const 끝글 = (목록) => {
   return a ? [a.글, a.시작, a.머묾] : null;
 };
 
+// 판정에 넘길 시간표 — 높이는 자막튐(아래 자막 자리, 화면 높이 50~85%)을 재는 데 쓴다. 빠지면 판정이 1920으로 잰다
+function 시간표만들기(comp, g) {
+  return { fps: comp.fps, step: g.every / comp.fps, 길이: comp.durationInFrames / comp.fps, 높이: comp.height, frames: g.frames };
+}
+
+// 영상 하나의 결과 줄 — 화면글관문이 읽는 칸(12-03 자막튐 권고 포함)을 빠짐없이 싣는다
+function 결과줄({ 영상, comp, 언어, cps, 목표어, 대조, 시도, r }) {
+  return {
+    영상, 틀: comp.id, 언어, 모국어초당: cps, 목표어,
+    대조: { ...대조, 시도 }, 걸림: r.걸림, 낱말: r.낱말, 핵심: r.핵심, 요약: r.요약, 자막튐: r.자막튐 || [],
+    시간표: 압축(r.나타남), 끝글: 끝글(r.나타남),
+  };
+}
+
 function 글로(out) {
   const lines = [];
   for (const r of out.결과) {
@@ -471,6 +481,7 @@ function 글로(out) {
     const 심함 = r.걸림.filter((h) => h.심함).length;
     lines.push(`화면 글 검사 · ${r.영상} (${r.틀}, ${r.언어}, 원본 대조 ${Math.round(r.대조.비율 * 100)}%): 걸림 ${r.걸림.length}(심함 ${심함}) · 새 글 ${r.요약.새글} · 가장 짧은 새 글 ${r.요약.가장짧은새글}초${r.목표어 ? ` · 가르치는 낱말 ${r.낱말.length}개(${r.낱말.map((x) => x.낱말).join(' · ')})` : ''}`);
     if (r.핵심.length) lines.push(`  답 · 뜻풀이: ${r.핵심.map((k) => `「${k.글}」 ${k.머묾}초`).join(' · ')}`);
+    if ((r.자막튐 || []).length) lines.push(`  (권고) 자막튐 ${r.자막튐.length}번: ${r.자막튐.slice(0, 3).map((j) => `${j.초}초 ${j.앞y}→${j.y}px`).join(' · ')}`);
     for (const h of r.걸림) lines.push(`  ${h.심함 ? '심함' : '    '} ${h.항목} ${h.설명}`);
   }
   return lines.join('\n');
@@ -511,4 +522,4 @@ if (require.main === module) {
   }).catch((e) => { console.error(e); process.exit(3); });
 }
 
-module.exports = { THUMB, FINE, 검사, 판정하기, 기록확인, 원본찾기, 부품찾기, 후보들, 견주기, 글자리, 언어짐작, 원본지문, 글로, MATCH_DIFF, MATCH_TEXT_DIFF, MATCH_RATIO, RUN_MAX, BLOCK_DIFF, DUR_TOL, 편날짜, 후보고르기 };
+module.exports = { THUMB, FINE, 검사, 판정하기, 시간표만들기, 결과줄, 기록확인, 원본찾기, 부품찾기, 후보들, 견주기, 글자리, 언어짐작, 원본지문, 글로, MATCH_DIFF, MATCH_TEXT_DIFF, MATCH_RATIO, RUN_MAX, BLOCK_DIFF, DUR_TOL, 편날짜, 후보고르기 };

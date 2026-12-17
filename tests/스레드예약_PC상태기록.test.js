@@ -49,6 +49,15 @@ test('스레드 게시: 편을 읽지 못하면 막힘으로 본다', () => {
   assert.equal(r[1].막힘, '올리기 전 검사 「고칠 것」');
 });
 
+test('스레드 게시: 최종 확인 대상은 편 폴더로 가른다 — 준비.json에 옛 폴더 경로가 적힌 LAB 새 편도 통과 기록이 없으면 막는다(12-17 되살림)', (t) => {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'th-d-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(뿌리, 'tools'), { recursive: true });
+  편만들기(뿌리, 'LAB_새편_20261204', { 브랜드: 'LAB', 슬롯: '2026-12-04', 최종본: 'docs/마케팅/LAB_옛편_20261130/최종.mp4', 판: [{ 계정: 'yuhobuilds-threads', 시각: '2026-12-04T21:00+09:00' }] });
+  const [r] = 게시.최종확인판정([{ 편: 'LAB_새편_20261204', 고칠것: false }], 뿌리);
+  assert.match(r.막힘, /최종 확인\(컷 전수\) 통과 기록이 없다/);
+});
+
 test('스레드 게시: 스크립트 출력의 마지막 JSON 줄을 읽고 한국 시각으로 날짜와 분을 낸다', () => {
   assert.deepEqual(게시.마지막json('잡음\n{"ok":false}\n{"ok":true,"url":"https://x/1"}\n'), { ok: true, url: 'https://x/1' });
   assert.equal(게시.마지막json('아무것도 없음'), null);

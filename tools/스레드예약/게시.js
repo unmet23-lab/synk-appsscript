@@ -64,7 +64,7 @@ function 최종확인판정(편들, 공용) {
     if (e.고칠것) return { ...e, 막힘: '올리기 전 검사 「고칠 것」' };
     try {
       const bundle = 묶음.load(path.join(공용, 'docs', '마케팅', e.편));
-      if (!확인.required(bundle.prep)) return { ...e, 막힘: '' };
+      if (!확인.required(bundle.prep, bundle.dir)) return { ...e, 막힘: '' };
       return { ...e, 막힘: 확인.problem(bundle) || '' };
     } catch (error) {
       return { ...e, 막힘: `편을 읽지 못함: ${String(error && error.message).slice(0, 120)}` };

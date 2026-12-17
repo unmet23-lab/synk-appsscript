@@ -880,6 +880,16 @@ test('까닭 관문의 항목은 코드 목록이다 — 흠갈래.json 「올�
   assert.equal(번호of('올리기전검사', 관문들.끝화면까닭.code), 관문들.끝화면까닭.번호, '올리기전검사:end-card');
 });
 
+test('까닭 관문은 LAB 새 편이 최종 확인 관문에 들어도 켜지 않고, 두 브랜드에는 편 폴더를 넘겨 가른다(12-04 설계, 12-17 되살림)', () => {
+  const 받은 = [];
+  const 확인 = { required: (p, dir) => { 받은.push(dir); return true; }, stage: () => ({ 차례: '제작 중' }), read: () => null };
+  assert.equal(관문들.까닭관문({ name: 'LAB_새편_20261204', dir: '/x/LAB_새편_20261204', prep: { 브랜드: 'LAB', 슬롯: '2026-12-04' } }, 확인).켬, false, 'LAB 새 편의 끝 힘은 ㉖ 이야기 관문이 본다');
+  assert.equal(관문들.까닭관문({ name: 'synkbrief_시험_20261204', dir: '/x/synkbrief_시험_20261204', prep: { 브랜드: 'synkbrief', 슬롯: FINAL_FROM } }, 확인).켬, true);
+  assert.equal(관문들.까닭관문({ name: 'yuhobuilds_시험_20261204', dir: '/x/yuhobuilds_시험_20261204', prep: { 브랜드: 'yuhobuilds', 슬롯: FINAL_FROM } }, 확인).켬, true);
+  assert.deepEqual(받은, ['/x/synkbrief_시험_20261204', '/x/yuhobuilds_시험_20261204'], 'LAB은 판정 전에 빠지고, 두 브랜드는 편 폴더를 함께 넘긴다');
+  assert.equal(require('../tools/lib/최종확인.js').required({ 브랜드: 'LAB', 슬롯: '2026-12-04' }, '/x/LAB_새편_20261204'), true, '실제 판정은 LAB 새 편을 최종 확인 관문에 넣는다 — 그래서 까닭 관문이 LAB을 따로 빼야 한다');
+});
+
 test('까닭 관문을 켜는 편 — 두 브랜드에서 최종 확인을 아직 받지 않은 차례(제작 중 · 검사 고칠 것 · 다시 볼 차례 · 고칠 차례)만, 미흡 갈래는 번호로', () => {
   const 가짜 = (차례, 기록 = null, prep = { 브랜드: 'synkbrief', 슬롯: FINAL_FROM }) => 관문들.까닭관문({ prep },
     { required: (p) => p.브랜드 === 'synkbrief', stage: () => ({ 차례 }), read: () => 기록 });

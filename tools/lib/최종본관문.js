@@ -400,7 +400,8 @@ function 갈래번호들(갈래) {
 // 이 편에 까닭 관문이 켜지나 → { 켬, 미흡: Set(점검표 번호), 끝화면: 끝 화면 길이도 까닭을 받는 편인가(폴더 날짜) }. 최종 확인 차례를 못 읽으면 켜지 않는다(검사 결과를 막는 쪽으로 틀리지 않게)
 function 까닭관문(bundle, 확인 = require('./최종확인.js')) {
   try {
-    if (!확인.required(bundle.prep || {})) return { 켬: false, 미흡: new Set() };
+    // LAB은 12-04 새 원본부터 최종 확인 관문에 들지만, 이 까닭 관문(확인할 것 → 고칠 것)은 두 브랜드 그대로 둔다 — LAB 새 편의 끝 힘은 ㉖ 이야기 관문이 본다
+    if (bundle.prep?.브랜드 === 'LAB' || !확인.required(bundle.prep || {}, bundle.dir)) return { 켬: false, 미흡: new Set() };
     const s = 확인.stage(bundle);
     if (지난차례.has(s.차례)) return { 켬: false, 미흡: new Set() };
     const r = 확인.read(bundle);

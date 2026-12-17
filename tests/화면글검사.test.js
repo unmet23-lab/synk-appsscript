@@ -128,6 +128,19 @@ test('글 자리 — 보이는 글 덩이의 상자만 작은 그림 칸으로 �
   assert.equal(T.글자리([{ f: 0, items: [] }], { width: 1080, height: 1920 }), null);
 });
 
+test('시간표는 영상 높이를 넘기고, 결과 줄은 판정의 자막튐을 싣는다 — 화면글관문 「자막튐」 권고가 읽는 칸(12-03, 12-17 되살림)', () => {
+  assert.equal(T.시간표만들기(comp('c', 10), { every: 3, frames: [] }).높이, 1920);
+  assert.equal(T.시간표만들기({ ...comp('c', 10), height: 1280 }, { every: 3, frames: [] }).높이, 1280, '가로 영상도 제 높이로 잰다');
+  const r = { 걸림: [], 낱말: [], 핵심: [], 요약: '', 나타남: [], 자막튐: [{ 초: 3.2, 앞y: 1400, y: 1100 }] };
+  const 줄 = (rr) => T.결과줄({ 영상: 'v.mp4', comp: comp('c', 10), 언어: 'mn', cps: 3, 목표어: true, 대조: { 통과: true }, 시도: [], r: rr });
+  assert.deepEqual(줄(r).자막튐, r.자막튐);
+  assert.deepEqual(줄({ ...r, 자막튐: undefined }).자막튐, [], '판정이 자막튐을 내지 않으면 빈 목록');
+  assert.equal(줄(r).틀, 'c');
+  const 원문 = require('node:fs').readFileSync(path.join(__dirname, '..', 'tools', '화면글검사.js'), 'utf8');
+  assert.match(원문, /const 시간표 = 시간표만들기\(comp, g\);/, '검사는 시간표를 시간표만들기로 만든다(높이가 빠지지 않게)');
+  assert.match(원문, /out\.결과\.push\(결과줄\(\{/, '검사는 영상마다 결과 줄을 결과줄로 만든다(자막튐이 빠지지 않게)');
+});
+
 test('보는 사람의 말 — 판 폴더 꼬리, _mn_ 편, 그 밖 LAB은 영어, synkbrief는 한국어', () => {
   const 편 = path.join(__dirname, '없는편_mn_20261124');
   assert.equal(T.언어짐작(편, path.join(편, '게시', '03-xiaohongshu-cn', 'video.mp4'), 'LAB'), 'zh-Hans');
