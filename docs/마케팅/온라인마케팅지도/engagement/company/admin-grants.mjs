@@ -85,7 +85,7 @@ const RETIRED_OPS=new Set(['classes.list','class.create','class.setActive','clas
 const MESSAGES={
   INVALID_GRANT_REQUEST:'요청 내용이 맞지 않아요. 화면을 새로 불러온 뒤 다시 해 주세요.',
   CONFIRM_REQUIRED:'확인 창에서 직접 확인해 주세요.',
-  INVALID_VALID_UNTIL:'기한을 다시 골라 주세요. 달력에 있는 날짜여야 하고 지금보다 뒤여야 해요. SYNK LEVEL 권한은 6개월 안에서 꼭 정해요.',
+  INVALID_VALID_UNTIL:'기한을 다시 골라 주세요. 달력에 있는 날짜여야 하고 지금보다 뒤여야 해요. SYNK LEVEL 베타(연습 더하기)는 6개월 안에서 꼭 정해요.',
   AUTH_REQUIRED:'SYNK ID 로그인이 끝났어요. 다시 로그인해 주세요.',
   REAUTH_REQUIRED:'15분 안에 SYNK ID로 다시 로그인해야 이 일을 할 수 있어요. 「SYNK ID로 다시 로그인」을 눌러 한 번 더 로그인해 주세요.',
   GRANTS_FORBIDDEN:'이 SYNK ID에는 이용 권한을 관리할 권한이 없어요.',

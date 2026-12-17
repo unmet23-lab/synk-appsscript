@@ -130,7 +130,7 @@ try{
   await admin.locator('[data-grants-action="ent-grant"]').click();
   await page.locator('#overlay .grants-confirm').waitFor();
   await shot('03-entitlement-grant-1440.png');
-  // 실제로 칸을 바꿔 본다: SYNK LEVEL 권한을 기한 없이 내면 막히고, 기한을 넣으면 중앙에 한 번 간다.
+  // 실제로 칸을 바꿔 본다: SYNK LEVEL 베타(연습 더하기) 권한을 기한 없이 내면 막히고, 기한을 넣으면 중앙에 한 번 간다.
   const grantForm=page.locator('#overlay .grants-confirm');
   check('the town trial is not offered',!(await grantForm.locator('select[name="choice"] option').allInnerTexts()).some(text=>text.includes('마을 체험')));
   check('the old teacher app permission is not offered for granting',!(await grantForm.locator('select[name="choice"] option').allInnerTexts()).some(text=>text.includes('교사 앱')));
@@ -138,7 +138,7 @@ try{
   await grantForm.locator('input[name="validUntil"]').fill('');
   await page.locator('#overlay [data-grants-submit]').click();
   await page.locator('#overlay .grants-error').waitFor();
-  check('SYNK LEVEL without an expiry is stopped on the screen',(await page.locator('#overlay .grants-error').innerText()).includes('SYNK LEVEL 권한은 기한을 꼭 정해야 해요.')&&!central.writes.some(row=>row.op==='entitlement.grant'));
+  check('SYNK LEVEL beta without an expiry is stopped on the screen',(await page.locator('#overlay .grants-error').innerText()).includes('SYNK LEVEL 베타(연습 더하기)는 기한을 꼭 정해야 해요.')&&!central.writes.some(row=>row.op==='entitlement.grant'));
   const until=new Date(now+30*86400000).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
   await page.locator('#overlay input[name="validUntil"]').fill(until);
   await page.locator('#overlay [data-grants-submit]').click();

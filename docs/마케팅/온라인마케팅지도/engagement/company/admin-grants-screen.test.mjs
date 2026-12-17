@@ -199,7 +199,7 @@ test('entitlements list other sources read-only and grants pick from the server 
   assert.match(list,/결제/);assert.match(list,/관리자 화면/);assert.match(list,/쓰는 중/);
   s.click({grantsAction:'ent-grant'});
   await s.submitConfirm({choice:'1',validUntil:''});
-  assert.match(s.last().body,/SYNK LEVEL 권한은 기한을 꼭 정해야 해요/);
+  assert.match(s.last().body,/SYNK LEVEL 베타\(연습 더하기\)는 기한을 꼭 정해야 해요/);
   await s.submitConfirm({choice:'0',validUntil:`${new Date().getUTCFullYear()+1}-02-30`});
   assert.match(s.last().body,/기한을 달력에 있는 날짜로 골라 주세요/);
   await s.submitConfirm({choice:'0',validUntil:'2020-01-01'});
