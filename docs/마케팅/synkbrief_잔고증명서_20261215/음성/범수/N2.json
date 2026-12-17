@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "20대 남성이 AI로 의사 면허증과 코인 기록을 꾸며, 투자금을 받아 챙겼죠.",
+ "dur": 4.047,
+ "words": [
+  {
+   "text": "20대",
+   "start": 0.02,
+   "end": 0.27
+  },
+  {
+   "text": "남성이",
+   "start": 0.322,
+   "end": 0.651
+  },
+  {
+   "text": "AI로",
+   "start": 0.77,
+   "end": 1.112
+  },
+  {
+   "text": "의사",
+   "start": 1.204,
+   "end": 1.349
+  },
+  {
+   "text": "면허증과",
+   "start": 1.414,
+   "end": 1.848
+  },
+  {
+   "text": "코인",
+   "start": 1.914,
+   "end": 2.125
+  },
+  {
+   "text": "기록을",
+   "start": 2.164,
+   "end": 2.401
+  },
+  {
+   "text": "꾸며,",
+   "start": 2.44,
+   "end": 2.677
+  },
+  {
+   "text": "투자금을",
+   "start": 2.914,
+   "end": 3.296
+  },
+  {
+   "text": "받아",
+   "start": 3.335,
+   "end": 3.467
+  },
+  {
+   "text": "챙겼죠.",
+   "start": 3.519,
+   "end": 4.047
+  }
+ ],
+ "source": {
+  "key": "90ef898057951288612125c645bdd1d5",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1215,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 172
+ }
+}

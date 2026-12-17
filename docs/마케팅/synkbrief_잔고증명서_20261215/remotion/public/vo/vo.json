@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1215,
+  "lufs": -17
+ },
+ "made": "2026-12-14T22:33:46.730Z",
+ "lines": [
+  {
+   "id": "N1",
+   "text": "통장엔 23원뿐인데, 판사에게 9억짜리 잔고증명서를 냈어요.",
+   "dur": 3.78,
+   "syllablesPerSec": 6.08,
+   "src": "N1.wav",
+   "key": "9c09abad46594884dcee3884ebd18169",
+   "words": 6
+  },
+  {
+   "id": "N2",
+   "text": "20대 남성이 AI로 의사 면허증과 코인 기록을 꾸며, 투자금을 받아 챙겼죠.",
+   "dur": 4.047,
+   "syllablesPerSec": 6.67,
+   "src": "N2.wav",
+   "key": "90ef898057951288612125c645bdd1d5",
+   "words": 11
+  },
+  {
+   "id": "N3",
+   "text": "구속영장 심사에서 AI로 만든 잔고증명서를 냈고, 영장은 기각됐어요.",
+   "dur": 4.445,
+   "syllablesPerSec": 6.07,
+   "src": "N3.wav",
+   "key": "958c49886f5f61d13fd550c1c3f29e55",
+   "words": 8
+  },
+  {
+   "id": "N4",
+   "text": "그런데 검찰이 은행에 확인해 보니, 증명서는 가짜였어요.",
+   "dur": 3.028,
+   "syllablesPerSec": 7.6,
+   "src": "N4.wav",
+   "key": "276b21ce33ed97f0bb78aca2cf01561d",
+   "words": 7
+  },
+  {
+   "id": "N5",
+   "text": "실제 잔액은 23원. 그는 결국 구속된 채 재판에 넘겨졌어요.",
+   "dur": 3.63,
+   "syllablesPerSec": 6.06,
+   "src": "N5.wav",
+   "key": "7803a1152a6059514e249a3f0fccdbc5",
+   "words": 9
+  },
+  {
+   "id": "N6",
+   "text": "누가 증명서를 보여 주면, 받은 파일 말고 발급한 은행에서 직접 확인하세요.",
+   "dur": 4.21,
+   "syllablesPerSec": 7.13,
+   "src": "N6.wav",
+   "key": "6a6355f619a658fa45c69eaa81f8c647",
+   "words": 11
+  },
+  {
+   "id": "N7",
+   "text": "돈 불려 주겠다는 지인이 있는 친구에게, 바로 보내 두세요.",
+   "dur": 3.045,
+   "syllablesPerSec": 7.55,
+   "src": "N7.wav",
+   "key": "b97ab4f44d3fc700ee0915ec5ebbdb13",
+   "words": 9
+  }
+ ]
+}

@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "실제 잔액은 23원. 그는 결국 구속된 채 재판에 넘겨졌어요.",
+ "dur": 3.63,
+ "words": [
+  {
+   "text": "실제",
+   "start": 0.02,
+   "end": 0.234
+  },
+  {
+   "text": "잔액은",
+   "start": 0.276,
+   "end": 0.604
+  },
+  {
+   "text": "23원.",
+   "start": 0.662,
+   "end": 1.161
+  },
+  {
+   "text": "그는",
+   "start": 1.475,
+   "end": 1.66
+  },
+  {
+   "text": "결국",
+   "start": 1.703,
+   "end": 1.974
+  },
+  {
+   "text": "구속된",
+   "start": 2.017,
+   "end": 2.402
+  },
+  {
+   "text": "채",
+   "start": 2.445,
+   "end": 2.545
+  },
+  {
+   "text": "재판에",
+   "start": 2.602,
+   "end": 2.901
+  },
+  {
+   "text": "넘겨졌어요.",
+   "start": 2.944,
+   "end": 3.63
+  }
+ ],
+ "source": {
+  "key": "7803a1152a6059514e249a3f0fccdbc5",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1215,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 161
+ }
+}

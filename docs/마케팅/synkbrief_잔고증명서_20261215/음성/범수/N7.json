@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N7",
+ "text": "돈 불려 주겠다는 지인이 있는 친구에게, 바로 보내 두세요.",
+ "dur": 3.045,
+ "words": [
+  {
+   "text": "돈",
+   "start": 0.03,
+   "end": 0.177
+  },
+  {
+   "text": "불려",
+   "start": 0.221,
+   "end": 0.413
+  },
+  {
+   "text": "주겠다는",
+   "start": 0.457,
+   "end": 0.855
+  },
+  {
+   "text": "지인이",
+   "start": 0.9,
+   "end": 1.194
+  },
+  {
+   "text": "있는",
+   "start": 1.239,
+   "end": 1.401
+  },
+  {
+   "text": "친구에게,",
+   "start": 1.445,
+   "end": 1.902
+  },
+  {
+   "text": "바로",
+   "start": 2.197,
+   "end": 2.359
+  },
+  {
+   "text": "보내",
+   "start": 2.403,
+   "end": 2.565
+  },
+  {
+   "text": "두세요.",
+   "start": 2.61,
+   "end": 3.045
+  }
+ ],
+ "source": {
+  "key": "b97ab4f44d3fc700ee0915ec5ebbdb13",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1215,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 141
+ }
+}

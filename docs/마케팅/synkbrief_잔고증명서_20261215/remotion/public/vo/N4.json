@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "그런데 검찰이 은행에 확인해 보니, 증명서는 가짜였어요.",
+ "dur": 3.028,
+ "words": [
+  {
+   "text": "그런데",
+   "start": 0.02,
+   "end": 0.274
+  },
+  {
+   "text": "검찰이",
+   "start": 0.354,
+   "end": 0.716
+  },
+  {
+   "text": "은행에",
+   "start": 0.756,
+   "end": 0.996
+  },
+  {
+   "text": "확인해",
+   "start": 1.037,
+   "end": 1.264
+  },
+  {
+   "text": "보니,",
+   "start": 1.304,
+   "end": 1.491
+  },
+  {
+   "text": "증명서는",
+   "start": 1.893,
+   "end": 2.334
+  },
+  {
+   "text": "가짜였어요.",
+   "start": 2.374,
+   "end": 3.028
+  }
+ ],
+ "source": {
+  "key": "276b21ce33ed97f0bb78aca2cf01561d",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1215,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 135
+ }
+}

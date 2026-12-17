@@ -1,0 +1,8 @@
+{
+ "_예산": 240,
+ "o_cert": { "model": "Omni 1.2 Flash", "n": 1, "cost": "12", "dur": "4초", "proj": "omni", "start": "i_cert", "key": "slides the certificate slowly forward" },
+ "o_meet": { "model": "Omni 1.2 Flash", "n": 1, "cost": "12", "dur": "4초", "proj": "omni", "start": "i_meet", "key": "tilts the phone screen toward her" },
+ "o_judge": { "model": "Omni 1.2 Flash", "n": 1, "cost": "12", "dur": "4초", "proj": "omni", "start": "i_judge", "key": "lowers the certificate onto the desk" },
+ "o_check": { "model": "Omni 1.2 Flash", "n": 1, "cost": "12", "dur": "4초", "proj": "omni", "start": "i_check", "key": "types a few keys" },
+ "o_cuff": { "model": "Omni 1.2 Flash", "n": 1, "cost": "12", "dur": "4초", "proj": "omni", "start": "i_cuff", "key": "walk slowly forward along the corridor" }
+}
