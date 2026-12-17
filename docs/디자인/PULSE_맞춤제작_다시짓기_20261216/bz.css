@@ -1,0 +1,164 @@
+/* 03 브랜드 맞춤 제작(12-16 시안) — 두 줄기 홈 엔터테인먼트 시안의 값(순흑 #0a0a0a · 1px 선 · SUIT 800 큰 글과 600 작은 글 · SYNK Latin 번호)을 그대로 쓴다.
+   글자 크기는 13 · 17 · 21 · 큰 글 넷만 쓴다. 꾸밈 상자, 그림자, 둥근 모서리, 알약 꼬리표는 두지 않는다. */
+#bespoke.bz{--bz-ink:#0a0a0a;--bz-line:rgba(10,10,10,.14);--bz-line-d:rgba(255,255,255,.16);--bz-soft:#5c5c5c;--bz-ease:cubic-bezier(.22,1,.36,1);--bz-big:clamp(44px,min(6.4vw,12.5vh),104px);padding-top:0;border-top:0}
+.bz button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;margin:0;text-align:inherit}
+.bz :focus-visible{outline:2px solid currentColor;outline-offset:3px}
+
+/* 검은 무대: 가운데 작은 액자에 세 가지 제작물(전속 모델 사진, 움직이는 마스코트, 말하는 대표님)이 차례로 바뀌고, 아래에 큰 두 줄 */
+.bz-stage{--fw:clamp(150px,min(16vw,25vh),250px);position:relative;height:min(calc(100vh - var(--top,60px)),820px);min-height:600px;background:var(--bz-ink);color:#fff;overflow:hidden}
+.bz-k{position:absolute;left:28px;top:24px;margin:0;font:600 13px/1.2 var(--sans);letter-spacing:-.01em;color:rgba(255,255,255,.72)}
+.bz-k b{font-family:var(--lat);font-weight:700;letter-spacing:.02em;margin-right:10px;color:#fff}
+.bz-frame{cursor:pointer;position:absolute;left:50%;top:38%;width:var(--fw);aspect-ratio:3/4;transform:translate(-50%,-50%);overflow:hidden;background:#161616}
+.bz-frame>*{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s ease;background:#161616}
+.bz-frame>.on{opacity:1}
+/* 말하는 대표님 액자: 지금 하는 말의 이름이 한국어, English, 日本語로 바뀌어 한 사람이 세 나라 말을 하는 것이 한눈에 보인다 */
+.bz-frame>.bz-sub{inset:auto 8px 14px;width:auto;height:auto;background:none;text-align:center;font:700 17px/1.2 var(--sans);letter-spacing:-.01em;color:#fff;text-shadow:0 0 2px rgba(0,0,0,.5),0 1px 8px rgba(0,0,0,.7);transition:opacity .25s}
+.bz .bz-cap{position:absolute;top:38%;transform:translateY(-50%);font:600 13px/1.2 var(--sans);letter-spacing:-.01em;white-space:nowrap;color:#fff}
+.bz .bz-cap.l,.bz .bz-cap.r{width:calc(50% - var(--fw)/2 - 72px);white-space:normal;text-wrap:balance}
+.bz .bz-cap.l{right:calc(50% + var(--fw)/2 + 48px);text-align:right;font-weight:700}
+.bz .bz-cap.r{left:calc(50% + var(--fw)/2 + 48px);color:rgba(255,255,255,.82);transition:color .2s}
+.bz-cap.r i{font-style:normal;display:inline-block;margin-left:4px;transition:transform .3s var(--bz-ease)}
+.bz .bz-cap.r:hover{color:#fff}
+.bz-cap.r:hover i{transform:translateX(4px)}
+.bz-h{position:absolute;left:0;right:0;bottom:40px;margin:0;padding:0 24px;text-align:center;font:800 var(--bz-big)/1.06 var(--sans);letter-spacing:-.04em;color:#fff;text-wrap:balance}
+
+/* 흰 바탕 큰 낱말 줄 셋: 오른쪽 끝에 결과 사진이 늘 서 있고, 올리거나 고르면 그 줄만 검게 바뀐다. 누르면 보기 창이 열린다 */
+.bz-rows{background:#fff;padding:96px 0 88px}
+.bz-note{max-width:24em;margin:0 auto 64px;padding:0 24px;text-align:center;font:600 21px/1.6 var(--sans);letter-spacing:-.02em;color:var(--bz-ink);text-wrap:balance}
+.bz .bz-row{position:relative;display:block;width:100%;text-align:center;color:var(--bz-ink);transition:background .25s,color .25s}
+.bz-row+.bz-row{border-top:1px solid var(--bz-line)}
+.bz-row.on,.bz-row.on+.bz-row{border-top-color:transparent}
+.bz-row .t{display:inline-block;font:800 var(--bz-big)/1.04 var(--sans);letter-spacing:-.03em;white-space:nowrap;padding:.1em 0 .04em}
+.bz-row .t sup{position:absolute;left:28px;top:24px;font:700 13px/1 var(--lat);letter-spacing:.02em;vertical-align:baseline}
+.bz-row .d{display:block;font:600 17px/1.5 var(--sans);letter-spacing:-.02em;padding:0 22% 26px}
+.bz-row .d i{font-style:normal;display:inline-block;margin-left:8px;transition:transform .3s var(--bz-ease)}
+.bz-row .ph{position:absolute;right:0;top:0;bottom:0;aspect-ratio:3/4;overflow:hidden;pointer-events:none}
+.bz-row .ph img,.bz-row .ph video{display:block;width:100%;height:100%;object-fit:cover}
+/* 영상이 든 작은 사진은 살짝 어둡게 하고 가운데에 재생 표시를 세운다. 지금 크게 움직이는 영상은 밝게 두고 표시를 뺀다 */
+.bz-thumbs .play{position:absolute;inset:0;display:grid;place-items:center;background:rgba(10,10,10,.38)}
+.bz-thumbs .play::after{content:"";margin-left:4px;border-left:15px solid #fff;border-top:9px solid transparent;border-bottom:9px solid transparent}
+.bz-thumbs button[aria-pressed="true"] .play{display:none}
+.bz-row .t .bz-ar{display:none}
+.bz-row.on{background:var(--bz-ink);color:#fff}
+.bz-row.on .d i{transform:translateX(5px)}
+
+/* 끝 상담 띠: 홈 시안의 「다음 줄기」 띠와 같은 큰 글 한 줄 */
+.bz-end{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:20px 40px;padding:56px 28px 8px;border-top:1px solid var(--bz-line)}
+.bz .bz-cta{display:block;color:var(--bz-ink)}
+.bz-cta b{display:flex;align-items:center;gap:.28em;font:800 var(--bz-big)/1 var(--sans);letter-spacing:-.04em;white-space:nowrap}
+.bz-cta .bz-ar{flex:none;width:.62em;height:.45em;margin-left:.12em;transform:translateY(-.02em);transition:transform .35s var(--bz-ease)}
+.bz-cta:hover .bz-ar,.bz-cta:focus-visible .bz-ar{transform:translate(.12em,-.02em)}
+.bz-cta span{display:block;max-width:48em;margin-top:16px;font:600 17px/1.5 var(--sans);letter-spacing:-.02em;color:var(--bz-soft)}
+.bz-alt{font:600 17px/1.5 var(--sans);letter-spacing:-.02em;color:var(--bz-ink);border-bottom:1px solid currentColor;padding-bottom:2px;margin-bottom:6px}
+.bz-alt:hover{opacity:.6}
+
+/* 보기 창: 화면 전체를 덮는 검은 판. 왼쪽은 움직이는 영상과 장면 고르기, 오른쪽은 받으시는 것과 문의 */
+.bz-view{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--bz-ink);color:#fff;overflow:hidden}
+.bz-view::backdrop{background:rgba(0,0,0,.6)}
+.bz-view[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,460px)}
+.bz-media{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;border-right:1px solid var(--bz-line-d)}
+.bz-main{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:64px 56px 24px}
+.bz-main video,.bz-main img{display:block;max-width:100%;max-height:100%;object-fit:contain;background:#161616}
+.bz-thumbs{display:flex;justify-content:center;gap:8px;padding:0 56px 36px}
+.bz .bz-thumbs button{position:relative;width:76px;height:76px;overflow:hidden;background:#161616;opacity:.72;transition:opacity .2s}
+.bz-thumbs button img{display:block;width:100%;height:100%;object-fit:cover}
+.bz-thumbs button[aria-pressed="true"]{opacity:1;box-shadow:0 0 0 1px #fff}
+.bz-thumbs button:hover{opacity:1}
+.bz-prog{position:absolute;height:2px;background:rgba(255,255,255,.22);pointer-events:none}
+.bz-prog i{display:block;height:100%;background:#fff;transform:scaleX(0);transform-origin:0 50%}
+/* 오른쪽 판: 위는 읽을거리(넘치면 이 칸만 스크롤), 아래 문의 단추와 앞뒤 넘김은 늘 제자리 */
+.bz-side{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;overflow:hidden}
+.bz-sc{display:flex;flex-direction:column;min-height:0;overflow:auto;padding:64px 48px 24px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent}
+.bz-sc>*{flex:none}
+.bz-foot{padding:20px 48px 26px;border-top:1px solid var(--bz-line-d);background:var(--bz-ink)}
+.bz-n{margin:0;font:700 13px/1 var(--lat);letter-spacing:.02em;color:rgba(255,255,255,.6)}
+.bz-big{margin:16px 0 0;font:800 var(--bz-big)/1 var(--sans);letter-spacing:-.035em;white-space:nowrap;font-size:clamp(44px,4vw,64px)}
+.bz-v-h{margin:22px 0 0;font:700 21px/1.4 var(--sans);letter-spacing:-.03em}
+.bz-v-p{margin:12px 0 0;font:500 17px/1.65 var(--sans);letter-spacing:-.02em;color:rgba(255,255,255,.74)}
+.bz-voice{margin-top:24px;padding-top:20px;border-top:1px solid var(--bz-line-d)}
+.bz-voice-k{margin:0;font:600 17px/1.5 var(--sans);letter-spacing:-.02em}
+.bz-voice-b{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;border:1px solid rgba(255,255,255,.4)}
+.bz .bz-voice-b button{height:48px;text-align:center;font:600 17px/1 var(--sans);letter-spacing:-.01em;transition:background .2s,color .2s}
+.bz-voice-b button+button{border-left:1px solid rgba(255,255,255,.4)}
+.bz-voice-b button[aria-pressed="true"]{background:#fff;color:var(--bz-ink)}
+.bz-voice-sub{margin:14px 0 0;font:500 17px/1.6 var(--sans);letter-spacing:-.01em;color:#fff}
+.bz-voice-sub:empty{display:none}
+.bz-voice-note{margin:6px 0 0;font:500 13px/1.5 var(--sans);color:rgba(255,255,255,.56)}
+.bz-get-k{margin:auto 0 0;padding-top:28px;font:600 13px/1 var(--sans);letter-spacing:-.01em;color:rgba(255,255,255,.6)}
+.bz-get{list-style:none;margin:12px 0 0;padding:0;border-top:1px solid var(--bz-line-d)}
+.bz-get li{padding:12px 0;border-bottom:1px solid var(--bz-line-d);font:600 17px/1.45 var(--sans);letter-spacing:-.02em}
+.bz .bz-go{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;padding:20px 22px;background:#fff;color:var(--bz-ink);font:700 17px/1 var(--sans);letter-spacing:-.02em;transition:background .2s}
+.bz-go i{font-style:normal;transition:transform .3s var(--bz-ease)}
+.bz-go:hover i{transform:translateX(4px)}
+.bz-go:hover{background:#fed027}
+.bz-pager{display:flex;justify-content:space-between;gap:16px;margin-top:16px}
+.bz .bz-pager button{font:600 13px/1.4 var(--sans);color:rgba(255,255,255,.72)}
+.bz .bz-pager button:hover{color:#fff}
+.bz .bz-x{position:absolute;right:18px;top:14px;width:44px;height:44px;display:grid;place-items:center;color:#fff}
+.bz-x span,.bz-x span::before{display:block;width:22px;height:1.5px;background:currentColor;transform:rotate(45deg)}
+.bz-x span::before{content:"";transform:rotate(90deg)}
+html.bz-lock{overflow:hidden}
+/* 낮은 노트북 창: 오른쪽 판의 사이를 조여 받으시는 것까지 한 화면에 들인다. 그래도 넘치면 얇은 스크롤 막대가 선다 */
+@media (min-width:901px) and (max-height:820px){
+  .bz-sc{padding:34px 48px 12px}
+  .bz-big{margin-top:12px;font-size:44px}
+  .bz-v-h{margin-top:14px}
+  .bz-v-p{margin-top:8px;line-height:1.55}
+  .bz-voice{margin-top:16px;padding-top:14px}
+  .bz-voice-b{margin-top:10px}
+  .bz .bz-voice-b button{height:40px}
+  .bz-get-k{padding-top:18px}
+  .bz-get{margin-top:8px}
+  .bz-get li{padding:8px 0}
+  .bz-foot{padding:14px 48px 16px}
+  .bz .bz-go{padding:16px 22px}
+  .bz-pager{margin-top:10px}
+}
+
+/* 1·2구역 끝의 맞춤 제작 안내는 조용한 한 줄로 */
+.bz-bridge{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 24px;margin-top:clamp(48px,5vw,72px);padding:22px 0;border-top:1px solid var(--hair,#e4e4df);border-bottom:1px solid var(--hair,#e4e4df);color:var(--ink,#0f0f0f);text-decoration:none}
+.bz-bridge span{font:600 17px/1.5 var(--sans);letter-spacing:-.02em;color:#5c5c5c}
+.bz-bridge b{font:700 17px/1.5 var(--sans);letter-spacing:-.02em}
+.bz-bridge b i{font-style:normal;display:inline-block;margin-left:8px;transition:transform .3s cubic-bezier(.22,1,.36,1)}
+.bz-bridge:hover b i{transform:translateX(5px)}
+
+@media (max-width:900px){
+  .bz-stage{display:flex;flex-direction:column;align-items:center;height:auto;min-height:0;margin:0 calc(-1 * var(--pad,20px));padding:72px 20px 48px}
+  .bz-frame{order:1;position:relative;left:auto;top:auto;transform:none;width:min(62vw,44svh)}
+  .bz .bz-cap.l,.bz .bz-cap.r{position:static;transform:none;width:auto;text-align:center}
+  .bz .bz-cap.l{order:2;margin-top:18px}
+  .bz .bz-cap.r{order:3;margin-top:0;padding:8px 12px}
+  .bz-h{order:4;position:static;margin-top:26px;padding:0;font-size:11.4vw;line-height:1.1}
+  .bz-k{left:20px;top:18px}
+  .bz-rows{padding:72px 0 56px}
+  .bz-note{font-size:17px;margin-bottom:40px;padding:0}
+  .bz .bz-row{padding:22px 0 26px;display:flex;flex-direction:column;align-items:center}
+  .bz-row.on{background:none;color:inherit}
+  .bz-row.on+.bz-row{border-top-color:var(--bz-line)}
+  .bz-row .t{order:1;font-size:13.6vw}
+  .bz-row .t sup{position:static;display:block;margin:0 0 6px;font-size:13px;line-height:1.2;text-align:center}
+  /* 휴대폰은 큰 낱말 옆에 상담 띠와 같은 화살표를 세워 누르는 줄이라는 것을 보여 준다(설명 끝의 작은 화살표는 뺀다) */
+  .bz-row .t .bz-ar{display:inline-block;width:.5em;height:.36em;margin-left:.22em;vertical-align:.1em}
+  .bz-row .d i{display:none}
+  .bz-row .d{order:2;padding:0 8px 4px;font-size:17px;text-wrap:balance}
+  .bz-row .ph{order:3;position:relative;right:auto;top:auto;bottom:auto;display:block;width:62vw;max-width:340px;aspect-ratio:3/4;margin:18px auto 0}
+  .bz-end{padding:44px 0 4px}
+  .bz-cta b{font-size:12.4vw;white-space:normal}
+  .bz-view[open]{display:block;overflow:auto}
+  .bz-media{border-right:0;border-bottom:1px solid var(--bz-line-d)}
+  /* 사진 높이를 묶어 첫눈에 이름과 제목까지 들어온다 */
+  .bz-main{flex:none;padding:56px 20px 16px}
+  .bz-main video,.bz-main img{max-height:46svh}
+  .bz-thumbs{justify-content:safe center;padding:0 20px 20px;overflow-x:auto}
+  .bz .bz-thumbs button{flex:0 0 64px;width:64px;height:64px}
+  .bz-side{display:block;overflow:visible}
+  .bz-sc{display:block;overflow:visible;padding:28px 20px 28px}
+  .bz-foot{position:sticky;bottom:0;padding:14px 20px calc(14px + env(safe-area-inset-bottom,0px))}
+  .bz-big{font-size:13.6vw}
+}
+/* 캐스팅북 머리 줄(휴대폰): 「담은 모델」과 「섭외 문의」가 두 줄로 꺾이던 것을 한 줄로. 로고와 사이를 줄이고 언어 단추의 테두리를 뺀다 */
+.hd-sl,.hd-cta{white-space:nowrap}
+@media (max-width:430px){.hd-logo img{height:16px}.hd{gap:10px}.hd-util{gap:9px}.hd-lang{min-width:28px;padding:0;border-color:transparent}.hd-sl{gap:5px}}
+@media (max-width:374px){.hd-logo img{height:14px}.hd{gap:8px}.hd-util{gap:6px}.hd-cta{padding:0 8px}.hd-sl{font-size:13px}}
+@media (max-width:335px){.hd-find{display:none}}
+@media (prefers-reduced-motion:reduce){.bz *{transition-duration:.01ms !important}}

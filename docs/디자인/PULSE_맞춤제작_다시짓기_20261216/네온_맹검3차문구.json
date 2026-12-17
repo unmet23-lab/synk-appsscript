@@ -1,0 +1,80 @@
+{
+ "때": "2026-12-16",
+ "모델": "gemini-4-neon (카본은 같은 시각 빈 답)",
+ "고른글": {
+  "h1": [
+   "우리 브랜드만의",
+   "얼굴을 만듭니다"
+  ],
+  "h1_en": [
+   "A face made",
+   "for your brand alone"
+  ],
+  "note": "제품을 든 모델, 입체 캐릭터, 여러 언어로 말하는 대표님 영상을 맞춰 드립니다.",
+  "note_en": "Tailored brand models, 3D mascots, and multilingual founder videos.",
+  "brand_p": "각도와 옷이 바뀌어도 늘 같은 한 사람입니다. 손에 든 제품도 본래 모양과 질감이 그대로 살아납니다.",
+  "brand_p_en": "The same person across every outfit and angle. Your product keeps its true shape and texture in their hands.",
+  "brand_h": "다른 광고에서는 볼 수 없는 얼굴",
+  "brand_h_en": "A face you won't see in other ads",
+  "founder_p_뺀문장": "직접 승인하신 것만 쓰고, 계약이 끝나면 모두 지웁니다. (받으시는 것 셋째, 넷째 줄과 같은 말이라 뺐다. 영어도 둘째 문장을 뺀다)"
+ },
+ "네온_후보": {
+  "h1": [
+   [
+    "우리 브랜드만의",
+    "얼굴로 알립니다"
+   ],
+   [
+    "우리 브랜드만 쓰는",
+    "모델, 캐릭터, 영상"
+   ],
+   [
+    "우리 브랜드를",
+    "한눈에 보여 줍니다"
+   ]
+  ],
+  "h1_en": [
+   [
+    "Lead with your",
+    "brand's own face"
+   ],
+   [
+    "Custom models,",
+    "mascots, and videos"
+   ],
+   [
+    "Your brand,",
+    "clear at a glance"
+   ]
+  ],
+  "note": "제품을 든 모델, 입체 캐릭터, 여러 언어로 말하는 대표님 영상을 맞춰 드립니다.",
+  "note_en": "Tailored brand models, 3D mascots, and multilingual founder videos.",
+  "brand_p": "각도와 옷이 바뀌어도 늘 같은 한 사람입니다. 손에 든 제품도 본래 모양과 질감이 그대로 살아납니다.",
+  "brand_p_en": "The same person across every outfit and angle. Your product keeps its true shape and texture in their hands.",
+  "why": "큰 제목은 얼굴을 새로 만든다는 표현을 빼 모델, 마스코트, 대표님 영상 모두에 어울리게 고쳤고, 안내 문장은 억지로 이어 붙인 말을 풀어 자연스럽게 다듬었습니다. 모델 설명은 제작 과정과 사진에 없는 라벨 얘기를 덜어내고, 사진 속 제품의 모양과 질감이 그대로 살아난다는 결과 중심으로 바꿨습니다."
+ },
+ "네온_제목고르기": {
+  "pick": [
+   "우리 브랜드만의",
+   "얼굴을 만듭니다"
+  ],
+  "pick_en": [
+   "A face made",
+   "for your brand alone"
+  ],
+  "why": "모델과 마스코트와 대표님 영상 모두 브랜드를 대표하는 얼굴이라는 뜻으로 자연스럽게 이어지며, 광고 대행처럼 들리는 알립니다나 대표님 본인에게 어색한 한 브랜드만 쓰는 표현보다 맞춤 제작의 힘과 완성도가 큰 글씨에서 가장 또렷하게 살아납니다."
+ },
+ "네온_보기창제목": {
+  "brand_h": [
+   "다른 광고에서는 볼 수 없는 얼굴",
+   "한 브랜드 광고에만 나오는 얼굴",
+   "다른 브랜드 광고에는 나오지 않습니다"
+  ],
+  "brand_h_en": [
+   "A face you won't see in other ads",
+   "A face reserved for one brand",
+   "Never appears in another brand's ads"
+  ],
+  "why": "설명이 맡은 일관성 이야기는 덜어 내고 다른 광고와 겹치지 않는다는 핵심만 명사형으로 깔끔하게 담아 아래 문장과 호흡이 자연스럽게 이어집니다."
+ }
+}
