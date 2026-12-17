@@ -1,0 +1,244 @@
+/* 솔리오 「사무실」(2026-12-17, docs/SHIFT/솔리오_봇여섯_사무실_구현설계_20261217.md 4절, 6절).
+   시안의 값을 앱의 색 역할로 옮긴다. 왼쪽 봇 여섯과 발치 줄, 오른쪽 고른 봇의 자세히가 따로 스크롤하고, 아래 상태줄은 제자리다.
+   목록은 머리줄 왼쪽 끝(SOLIO 구)과 같은 세로줄에서 시작한다. 사무실에는 사장님이 지금 누를 일이 없어 노랑을 쓰지 않는다.
+   카드 상자, 알약, 글로우, 밑줄, 고리 무늬는 쓰지 않는다. 모든 선택자를 #portal-entry .room-more .of 아래에 둔다 */
+
+/* ── 색 역할: 어두운 판이 기본, 밝은 로비에서는 먹색 글 ── */
+#portal-entry .room-more .of{--of-ink:#ffffff;--of-soft:#cfcfcf;--of-mute:#9a9a9a;--of-dim:#8c8c8c;--of-line:rgba(255,255,255,.14);--of-line2:rgba(255,255,255,.09);--of-edge:rgba(255,255,255,.2);
+  --of-sel:rgba(255,255,255,.07);--of-hov:rgba(255,255,255,.035);--of-bg:#0b0b0b;--of-say:#ececec;--of-face:#e8e3db;--of-amber:#d29922;--of-green:#3fb950;--of-fill:#ffffff;--of-on-fill:#0b0b0b;
+  --of-track:linear-gradient(180deg,rgba(0,0,0,.4) 0%,rgba(255,255,255,.045) 38%,rgba(255,255,255,.085) 100%);--of-track-sh:inset 0 2px 6px rgba(0,0,0,.75),inset 0 0 0 1px rgba(255,255,255,.06),0 1px 0 rgba(255,255,255,.09);
+  --of-lv:#8c8c8c;--of-lv-hov:#e6e6e6;--of-num:'Inter Tight',var(--orb-sans);--of-ease:cubic-bezier(.2,.7,.2,1);--of-pad:var(--pl-pad,clamp(20px,9.5vw,168px))}
+#portal-entry .orb-stage[data-places][data-lobby]:not([data-lobby-theme="dark"]) .room-more .of{--of-ink:#0a0a0a;--of-soft:#3d3d3d;--of-mute:#6b6b6b;--of-dim:#767676;--of-line:rgba(10,10,10,.12);--of-line2:rgba(10,10,10,.08);--of-edge:rgba(10,10,10,.18);
+  --of-sel:rgba(10,10,10,.05);--of-hov:rgba(10,10,10,.03);--of-bg:#ffffff;--of-say:#1a1a1a;--of-fill:#0b0b0b;--of-on-fill:#ffffff;
+  --of-track:linear-gradient(180deg,rgba(10,10,10,.1) 0%,rgba(10,10,10,.055) 42%,rgba(10,10,10,.035) 100%);--of-track-sh:inset 0 2px 5px rgba(0,0,0,.2),inset 0 0 0 1px rgba(10,10,10,.07),0 1px 0 rgba(255,255,255,.9);
+  --of-lv:#626262;--of-lv-hov:#0a0a0a}
+
+/* ── 자리: 방은 스크롤하지 않고 칸마다 따로 스크롤한다 ── */
+#portal-entry .room-more .of{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) 44px;container:of/inline-size;color:var(--of-ink);font-family:var(--orb-sans);word-break:keep-all;-webkit-font-smoothing:antialiased}
+/* 사무실이 지은 단추만 맨바탕으로 되돌린다. 발치 줄(.mo-row)은 solio-places.css의 여백과 바깥 여백을 그대로 쓴다 */
+#portal-entry .room-more .of button:where(:not(.mo-row)){font:inherit;color:inherit;background:none;border:0;margin:0;padding:0;cursor:pointer;text-align:left;-webkit-app-region:no-drag;app-region:no-drag}
+#portal-entry .room-more .of button:where(:not(.mo-row)):disabled,#portal-entry .room-more .of button:where(:not(.mo-row))[aria-disabled="true"]{cursor:default}
+#portal-entry .room-more .of button:where(:not(.mo-row)):focus-visible{outline:2px solid var(--of-ink);outline-offset:2px}
+/* 목록 줄의 초점 테두리는 안쪽에 그린다. 좁은 판에서는 줄이 목록 끝선까지 닿아 바깥 테두리가 잘린다(카본 검수 F1) */
+#portal-entry .room-more .of .o-row:focus-visible{outline-offset:-2px}
+#portal-entry .room-more .of .of-nm{font-family:var(--of-num);font-variant-numeric:tabular-nums;letter-spacing:0}
+#portal-entry .room-more .of .ic{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#portal-entry .room-more .of-body{display:grid;grid-template-columns:minmax(0,min(calc(var(--of-pad) + 520px),48%)) minmax(0,1fr);min-height:0}
+#portal-entry .room-more .of-list,#portal-entry .room-more .of-detail{min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#portal-entry .room-more .of-list{padding:30px 26px 40px var(--of-pad);border-right:1px solid var(--of-line)}
+#portal-entry .room-more .of-detail{position:relative;padding:30px calc(var(--of-pad) - 10px) 56px 56px}
+#portal-entry .room-more .of-list[hidden],#portal-entry .room-more .of-detail[hidden]{display:none}
+#portal-entry .room-more :is(.of-list,.of-detail)::-webkit-scrollbar{width:10px;height:10px;background:transparent}
+#portal-entry .room-more :is(.of-list,.of-detail)::-webkit-scrollbar-track{background:transparent}
+#portal-entry .room-more :is(.of-list,.of-detail)::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:var(--of-line) content-box}
+#portal-entry .room-more :is(.of-list,.of-detail)::-webkit-scrollbar-button{display:none}
+
+/* ── 머리: 날짜와 개발판 표시, 가는 300의 한 줄과 굵은 수 ── */
+#portal-entry .room-more .of-top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:26px}
+#portal-entry .room-more .of-date{margin:0;font-size:13px;font-weight:600;line-height:1.4;color:var(--of-mute)}
+#portal-entry .room-more .of-dev{display:flex;align-items:center;gap:10px;margin:0;font-size:12px;font-weight:600;color:var(--of-dim)}
+#portal-entry .room-more .of-dev[hidden]{display:none}
+#portal-entry .room-more .of .of-rel{height:26px;padding:0 10px;border:1px solid var(--of-line);border-radius:6px;font-size:12px;font-weight:600;color:var(--of-soft);transition:background-color .15s}
+#portal-entry .room-more .of .of-rel:hover{background:var(--of-hov)}
+#portal-entry .room-more .of-head{margin:12px 0 0;font-size:clamp(26px,2.5vw,38px);line-height:1.16;letter-spacing:-.05em;font-weight:300;text-wrap:balance}
+#portal-entry .room-more .of-head:focus{outline:none}
+#portal-entry .room-more .of-head .of-nm{font-weight:800}
+#portal-entry .room-more .of-sum{display:flex;flex-wrap:wrap;gap:4px 18px;margin:14px 0 0;font-size:14px;color:var(--of-mute)}
+#portal-entry .room-more .of-sum b{margin-left:6px;font-weight:600;color:var(--of-ink)}
+
+/* ── 봇 여섯 줄: 친구 얼굴, 친구 이름과 봇 이름, 작은 강도 눈금, 한마디, 오른쪽 끝에 상태 ── */
+#portal-entry .room-more .o-list{list-style:none;margin:28px 0 0;padding:0;border-top:1px solid var(--of-line)}
+#portal-entry .room-more .o-item{border-bottom:1px solid var(--of-line)}
+#portal-entry .room-more .of .o-row{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;column-gap:16px;width:calc(100% + 28px);margin-inline:-14px;padding:13px 14px 14px;border-radius:8px;transition:background-color .15s}
+#portal-entry .room-more .of .o-row:hover{background:var(--of-hov)}
+#portal-entry .room-more .o-item.sel .o-row{background:var(--of-sel)}
+#portal-entry .room-more .o-row>.fc{align-self:start}
+#portal-entry .room-more .o-x{min-width:0}
+#portal-entry .room-more .o-n{display:block;font-size:17px;font-weight:700;letter-spacing:-.03em;line-height:1.35}
+#portal-entry .room-more .o-n small{margin-left:8px;font-size:13px;font-weight:600;letter-spacing:-.01em;color:var(--of-dim)}
+#portal-entry .room-more .o-l{display:block;margin-top:2px;font-size:14px;line-height:1.5;color:var(--of-soft);opacity:.86}
+#portal-entry .room-more .o-s{display:inline-flex;align-items:center;gap:7px;align-self:start;padding-top:3px;font-size:13px;font-weight:600;color:var(--of-mute);white-space:nowrap}
+#portal-entry .room-more .o-s.work,#portal-entry .room-more .o-s.check,#portal-entry .room-more .o-s.miss{color:var(--of-ink)}
+#portal-entry .room-more .of .st{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%}
+#portal-entry .room-more .of .st.amber{background:var(--of-amber)}
+#portal-entry .room-more .of .st.green{background:var(--of-green)}
+/* 줄의 업무 강도: 막대 셋 가운데 고른 만큼 진하게, 옆에 글 */
+#portal-entry .room-more .o-lv{display:inline-flex;align-items:flex-end;gap:2px;margin-left:10px;font-size:12.5px;font-weight:600;color:var(--of-mute);letter-spacing:0;vertical-align:1px}
+#portal-entry .room-more .o-lv i{display:block;width:3px;border-radius:1px;background:var(--of-line)}
+#portal-entry .room-more .o-lv i:nth-of-type(1){height:5px}
+#portal-entry .room-more .o-lv i:nth-of-type(2){height:8px}
+#portal-entry .room-more .o-lv i:nth-of-type(3){height:11px}
+#portal-entry .room-more .o-lv i.on{background:var(--of-ink)}
+#portal-entry .room-more .o-lv em{margin-left:5px;font-style:normal;line-height:1}
+
+/* 친구 얼굴(정본 표정컷, 바탕은 그림의 연회색). 표정이 바뀌면 앞 얼굴이 위에서 걷힌다 */
+#portal-entry .room-more .of :is(.fc,.pt){position:relative;display:block;flex:none;overflow:hidden;background:var(--of-face)}
+#portal-entry .room-more .of .fc{width:48px;height:48px;border-radius:50%}
+#portal-entry .room-more .of .pt{width:100%;aspect-ratio:1;border-radius:14px}
+#portal-entry .room-more .of :is(.fc,.pt) img{display:block;width:100%;height:100%;object-fit:cover;-webkit-user-drag:none;user-select:none}
+#portal-entry .room-more .of :is(.fc,.pt) img.was{position:absolute;inset:0;animation:of-fcout .32s var(--of-ease) forwards}
+@keyframes of-fcout{to{opacity:0}}
+
+/* 사무실 발치 줄(옛 더 보기 줄): 봇 목록 아래에 그대로 선다 */
+#portal-entry .room-more .of-list .of-more{max-width:none;margin-top:40px}
+
+/* ── 자세히: 전신 얼굴과 상태, 이름, 한마디 ── */
+#portal-entry .room-more .j-head{display:grid;grid-template-columns:168px minmax(0,1fr);align-items:center;column-gap:28px}
+#portal-entry .room-more .j-txt{min-width:0}
+#portal-entry .room-more .d-k{margin:0;font-size:13px;font-weight:600;line-height:1.5;color:var(--of-mute)}
+#portal-entry .room-more .d-h{margin:6px 0 0;font-size:32px;line-height:1.15;letter-spacing:-.045em;font-weight:800}
+#portal-entry .room-more .j-role{margin-left:8px;font-size:15px;font-weight:600;letter-spacing:-.01em;color:var(--of-mute);vertical-align:.2em}
+#portal-entry .room-more .say{position:relative;width:fit-content;max-width:32em;margin:14px 0 0;padding:12px 16px 13px;border:1px solid var(--of-edge);border-radius:14px;background:var(--of-bg);font-size:15.5px;line-height:1.55;color:var(--of-say)}
+#portal-entry .room-more .say::before{content:'';position:absolute;left:-6px;top:17px;width:10px;height:10px;background:inherit;border-left:1px solid var(--of-edge);border-bottom:1px solid var(--of-edge);transform:rotate(45deg)}
+#portal-entry .room-more .say.fresh{animation:of-say .3s var(--of-ease)}
+@keyframes of-say{from{opacity:0}}
+#portal-entry .room-more .j-job{max-width:34em;margin:18px 0 0;font-size:16px;line-height:1.6;color:var(--of-soft)}
+#portal-entry .room-more .j-meta{display:grid;grid-template-columns:126px minmax(0,1fr);margin:20px 0 0;border-top:1px solid var(--of-line)}
+#portal-entry .room-more .j-meta dt,#portal-entry .room-more .j-meta dd{margin:0;padding:11px 0;border-bottom:1px solid var(--of-line2);font-size:14.5px;line-height:1.5}
+#portal-entry .room-more .j-meta dt{padding-right:16px;font-weight:600;color:var(--of-mute);white-space:nowrap}
+#portal-entry .room-more .j-meta dd{color:var(--of-soft)}
+#portal-entry .room-more .j-meta dd .of-nm{font-weight:600;color:var(--of-ink)}
+#portal-entry .room-more .d-sec{margin-top:40px}
+#portal-entry .room-more .d-s{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;margin:0;padding-bottom:10px;border-bottom:1px solid var(--of-line);font-size:13px;font-weight:600;color:var(--of-mute)}
+#portal-entry .room-more .d-s b{font-size:15px;font-weight:700;letter-spacing:-.02em;color:var(--of-ink)}
+#portal-entry .room-more .d-p{margin:12px 0 0;font-size:15px;line-height:1.6;color:var(--of-soft)}
+#portal-entry .room-more .d-note{max-width:36em;margin:36px 0 0;font-size:14px;line-height:1.65;color:var(--of-mute);text-wrap:pretty}
+#portal-entry .room-more .of .d-lnk{display:inline;font-size:inherit;font-weight:600;color:var(--of-ink)}
+#portal-entry .room-more .of .d-lnk::after{content:'\203A';margin-left:4px;font-weight:600}
+#portal-entry .room-more .of .d-lnk:hover{opacity:.7}
+
+/* ── 업무 강도 스위치: 하, 중, 상. 홈은 오목하게 파이고, 흰 손잡이는 위가 밝고 아래가 눌린 젤리다(11-27 젤리 고르기).
+   누르면 손잡이가 들리고, 끌면 끄는 쪽으로 살짝 기울고, 놓으면 앞쪽 끝이 먼저 닿으며 옮겨 간다. 그 밖에는 움직이지 않는다 ── */
+#portal-entry .room-more .lv{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:480px;height:68px;margin-top:18px;padding:5px 5px 7px;border-radius:16px;
+  background:var(--of-track);box-shadow:var(--of-track-sh);touch-action:pan-y;-webkit-user-select:none;user-select:none}
+#portal-entry .room-more .of .lv [role="radio"]{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:12px;color:var(--of-lv);text-align:center;transition:color .22s var(--of-ease)}
+#portal-entry .room-more .lv [role="radio"] b{font-size:18px;font-weight:800;line-height:1;letter-spacing:-.02em}
+#portal-entry .room-more .lv [role="radio"] small{max-width:100%;padding:0 6px;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;font-weight:500;line-height:1.2;white-space:nowrap}
+#portal-entry .room-more .lv [role="radio"]:hover{color:var(--of-lv-hov)}
+#portal-entry .room-more .of .lv [role="radio"][aria-checked="true"]{color:#141414}
+#portal-entry .room-more .lv [role="radio"][aria-checked="true"] small,#portal-entry .room-more .lv.hold [role="radio"].near small{color:#5c5b56}
+/* 고를 수 없는 칸은 흐리되 읽히게 둔다. 칸 글자는 트랙 위에서 4.5:1, 흐린 칸도 3:1을 넘긴다(카본 검수 F5) */
+#portal-entry .room-more .lv [role="radio"].locked{opacity:.75}
+#portal-entry .room-more .of .lv [role="radio"]:focus-visible{outline:2px solid var(--of-ink);outline-offset:3px}
+#portal-entry .room-more .lv.drag [role="radio"]:focus-visible{outline-color:transparent}
+#portal-entry .room-more .of .lv.hold [role="radio"][aria-checked="true"]:not(.near){color:var(--of-lv)}
+#portal-entry .room-more .of .lv.hold [role="radio"].near{color:#141414}
+#portal-entry .room-more .lv.off [role="radio"]{cursor:default}
+#portal-entry .room-more .lv.off [role="radio"]:hover{color:var(--of-lv)}
+#portal-entry .room-more .lv.off .lv-knob{opacity:.5}
+#portal-entry .room-more .lv-knob{position:absolute;z-index:0;top:5px;bottom:7px;left:5px;width:calc((100% - 10px)/3);transform:translateX(calc(var(--i)*100%));pointer-events:none}
+#portal-entry .room-more .lv-knob i{position:absolute;inset:0;border-radius:12px;background:linear-gradient(180deg,#fff 0%,#f8f7f3 50%,#e6e4de 100%);
+  box-shadow:0 2px 0 #a9a7a1,0 3px 1px rgba(0,0,0,.5),0 14px 22px -12px rgba(0,0,0,1),inset 0 1px 0 #fff,inset 0 -2px 4px rgba(17,17,19,.1);transition:transform .18s var(--of-ease),box-shadow .18s var(--of-ease)}
+#portal-entry .room-more .lv-knob i::before{content:'';position:absolute;left:12px;right:12px;top:2px;height:46%;border-radius:10px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0));transform:translateX(var(--sx,0px));transition:transform .2s var(--of-ease)}
+#portal-entry .room-more .lv.hold .lv-knob i{transform:translateY(1.5px);box-shadow:0 .5px 0 #a9a7a1,0 1px 1px rgba(0,0,0,.5),0 6px 12px -8px rgba(0,0,0,1),inset 0 1px 0 #fff,inset 0 -2px 4px rgba(17,17,19,.1)}
+#portal-entry .room-more .lv.drag .lv-knob i{transform:perspective(360px) translateY(-3px) rotateY(var(--tilt,0deg)) scale(1.05);box-shadow:0 3px 0 #a9a7a1,0 5px 2px rgba(0,0,0,.4),0 24px 30px -14px rgba(0,0,0,1),inset 0 1px 0 #fff,inset 0 -2px 4px rgba(17,17,19,.1)}
+/* 고를 수 없는 까닭과 그 자리로 가는 길: 손잡이 바로 아래 한 줄 */
+#portal-entry .room-more .lv-lock,#portal-entry .room-more .lv-note{max-width:40em;margin:12px 0 0;font-size:14px;line-height:1.55;color:var(--of-soft)}
+#portal-entry .room-more .lv-lock.fresh{animation:of-lv .34s var(--of-ease)}
+@keyframes of-lv{from{opacity:.2;transform:translateY(3px)}to{opacity:1;transform:none}}
+
+/* 지원하는 기능(개발판에서만): 이름, 아직 없는 곳, 언제 */
+#portal-entry .room-more .j-cap{list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px;margin:0;padding:0}
+#portal-entry .room-more .j-cap li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:12px;padding:10px 0 11px;border-bottom:1px solid var(--of-line2)}
+#portal-entry .room-more .j-cap b{font-size:14.5px;font-weight:600;line-height:1.45;letter-spacing:-.01em}
+#portal-entry .room-more .j-cap em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--of-dim);white-space:nowrap}
+#portal-entry .room-more .j-cap span{grid-column:1/-1;font-size:13px;line-height:1.5;color:var(--of-mute)}
+
+/* 오늘 목록에 올린 일: 누르면 오늘의 그 줄로 */
+#portal-entry .room-more .d-q{margin-top:4px}
+#portal-entry .room-more .of .d-qi{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 14px;align-items:center;column-gap:12px;width:calc(100% + 20px);margin-inline:-10px;padding:13px 10px 14px;border-radius:8px;font-size:15px;font-weight:600;line-height:1.45;letter-spacing:-.02em;transition:background-color .15s}
+#portal-entry .room-more .of .d-qi::after{content:'';position:absolute;left:10px;right:10px;bottom:0;height:1px;background:var(--of-line2)}
+#portal-entry .room-more .of .d-qi:hover{background:var(--of-hov)}
+#portal-entry .room-more .d-qi .chev{color:var(--of-mute)}
+
+/* 일지: 지난 7일을 날마다 묶는다 */
+#portal-entry .room-more .j-day{margin:18px 0 2px;font-size:12px;font-weight:600;color:var(--of-dim)}
+#portal-entry .room-more .j-log{list-style:none;margin:0;padding:0}
+#portal-entry .room-more .j-log li{display:grid;grid-template-columns:52px minmax(0,1fr);column-gap:16px;padding:12px 0;border-bottom:1px solid var(--of-line2);font-size:14.5px;line-height:1.55;color:var(--of-soft)}
+#portal-entry .room-more .j-log time{padding-top:1px;font-family:var(--of-num);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--of-mute)}
+#portal-entry .room-more .j-log li.new{color:var(--of-ink)}
+#portal-entry .room-more .j-log li.new time{color:var(--of-ink)}
+#portal-entry .room-more .j-none{margin:14px 0 0;font-size:14.5px;color:var(--of-mute)}
+
+/* ── 좁은 판의 덮은 자세히: 「‹ 사무실」 ── */
+#portal-entry .room-more .sheet-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;height:52px;margin:0 calc(var(--of-x,20px) * -1) 22px;padding:0 calc(var(--of-x,20px) - 10px);border-bottom:1px solid var(--of-line);background:var(--of-bg)}
+/* orb-face.css의 옛 방 뒤로 단추(#portal-entry .back)는 절대 자리에 선다. 사무실의 뒤로 단추는 머리줄 안에 그대로 선다 */
+#portal-entry .room-more .of .back{position:relative;left:auto;top:auto;z-index:auto;display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 10px;border-radius:8px;font-size:15px;font-weight:700}
+#portal-entry .room-more .of .back:hover{background:var(--of-hov)}
+
+/* ── 상태줄, 되돌리기 알림, 오른쪽 클릭 메뉴 ── */
+#portal-entry .room-more .of-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;min-width:0;padding:0 var(--of-pad);overflow:hidden;border-top:1px solid var(--of-line);font-size:13px;color:var(--of-mute);white-space:nowrap}
+#portal-entry .room-more .of-keys{overflow:hidden;text-overflow:ellipsis}
+/* 좁은 판은 J와 K가 꺼지고 업무 강도 스위치는 덮개 안에만 서므로 단축키 안내 줄을 두지 않는다 */
+#portal-entry .room-more .of[data-narrow]{grid-template-rows:minmax(0,1fr)}
+#portal-entry .room-more .of[data-narrow] .of-foot{display:none}
+#portal-entry .room-more .of-toast{position:absolute;left:50%;bottom:60px;z-index:8;display:flex;align-items:center;gap:22px;max-width:calc(100% - 32px);min-height:46px;padding:0 18px;border-radius:8px;background:var(--of-fill);color:var(--of-on-fill);font-size:15px;font-weight:600;letter-spacing:-.02em;translate:-50% 0;animation:of-toast .24s var(--of-ease)}
+#portal-entry .room-more .of-toast[hidden]{display:none}
+@keyframes of-toast{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+#portal-entry .room-more .of .of-undo{flex:none;height:34px;margin-right:-10px;padding:0 12px;border-radius:6px;font-weight:700}
+#portal-entry .room-more .of .of-undo:hover{background:rgba(127,127,127,.16)}
+/* 알림 바탕이 글자색과 반대라 초점 테두리도 반대 색으로 그린다(카본 검수 F3) */
+#portal-entry .room-more .of .of-undo:focus-visible{outline-color:var(--of-on-fill)}
+#portal-entry .room-more .of-menu{position:absolute;z-index:9;display:grid;min-width:220px;max-width:320px;padding:6px;border:1px solid var(--of-line);border-radius:10px;background:var(--of-bg);box-shadow:0 10px 28px rgba(0,0,0,.24)}
+#portal-entry .room-more .of-menu[hidden]{display:none}
+#portal-entry .room-more .of-menu:focus{outline:none}
+#portal-entry .room-more .of-mh{margin:0;padding:8px 12px 6px;font-size:12px;font-weight:600;color:var(--of-dim)}
+#portal-entry .room-more .of .of-mi{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:baseline;column-gap:8px;padding:9px 12px;border-radius:6px;font-size:14px}
+#portal-entry .room-more .of-mi b{font-weight:800}
+#portal-entry .room-more .of-mi small{font-size:12.5px;color:var(--of-mute);line-height:1.4}
+#portal-entry .room-more .of-mn{margin:4px 0 0;padding:9px 12px 6px;border-top:1px solid var(--of-line);font-size:12.5px;line-height:1.45;color:var(--of-mute)}
+#portal-entry .room-more .of-mi[aria-checked="true"] b::after{content:'';display:inline-block;width:5px;height:5px;margin-left:6px;border-radius:50%;background:currentColor;vertical-align:2px}
+#portal-entry .room-more .of .of-mi:hover{background:var(--of-hov)}
+/* 메뉴 칸의 키보드 초점은 옅은 바탕만으로는 보이지 않는다. 칸 안쪽에 테두리를 그린다(카본 검수 F4) */
+#portal-entry .room-more .of .of-mi:focus-visible{outline:2px solid var(--of-ink);outline-offset:-2px;background:var(--of-hov)}
+#portal-entry .room-more .of .of-mi:disabled{opacity:.45}
+#portal-entry .room-more .of .of-go{display:block;font-weight:600}
+#portal-entry .room-more .of-sep{height:1px;margin:4px 6px;border:0;background:var(--of-line)}
+
+/* ── 1179px 이하: 자세히의 왼쪽 여백을 줄이고 전신을 작게 ── */
+@container of (max-width:1179px){
+  #portal-entry .room-more .of-detail{padding-left:40px}
+  #portal-entry .room-more .j-head{grid-template-columns:132px minmax(0,1fr);column-gap:22px}
+  #portal-entry .room-more .d-h{font-size:28px}
+  #portal-entry .room-more .j-cap{grid-template-columns:minmax(0,1fr)}
+}
+/* ── 좁은 판(860px 이하): 목록이 자리를 채우고, 고른 봇은 자리 전체를 덮는 판으로 연다 ── */
+@container of (max-width:860px){
+  #portal-entry .room-more .of-body{grid-template-columns:minmax(0,1fr)}
+  #portal-entry .room-more .of-list{padding-right:calc(var(--of-pad) - 10px);border-right:0}
+  #portal-entry .room-more .of-detail{--of-x:var(--of-pad);display:none}
+  #portal-entry .room-more .of[data-open] .of-detail{position:absolute;inset:0;z-index:7;display:block;padding:0 var(--of-x) 40px;background:var(--of-bg);scrollbar-gutter:auto}
+  #portal-entry .room-more .of-toast{gap:14px;padding:8px 12px 8px 16px}
+}
+@container of (max-width:700px){
+  #portal-entry .room-more .of-list{padding:24px 6px 32px 16px}
+  #portal-entry .room-more .of-detail{--of-x:16px}
+  #portal-entry .room-more .of-head{font-size:28px}
+  /* 목록의 오른쪽 여백이 6px뿐이라 넓은 판처럼 양쪽으로 14px씩 내밀면 봇 줄과 발치 줄의 바탕이 끝선에서 8px 잘린다.
+     얼굴과 글은 제목 선(16px)에 맞추고 바탕은 목록 끝선 안에서 멈춘다. 발치 줄의 나머지 꼴은 solio-places.css의 .mo-row 그대로다 */
+  #portal-entry .room-more .of .o-row{grid-template-columns:44px minmax(0,1fr) auto;column-gap:12px;width:calc(100% + 14px);margin-inline:-8px -6px;padding:12px 12px 13px 8px}
+  #portal-entry .room-more .of .mo-row{width:calc(100% + 14px);margin:0 -6px 0 -8px;padding:17px 12px 18px 8px}
+  #portal-entry .room-more .of .o-row .fc{width:44px;height:44px}
+  #portal-entry .room-more .o-n{font-size:16px}
+  #portal-entry .room-more .o-l{font-size:13.5px}
+  #portal-entry .room-more .j-head{grid-template-columns:96px minmax(0,1fr);column-gap:16px;align-items:start}
+  /* 말풍선은 좁은 판에서도 얼굴 옆 칸에 서고 꼬리가 얼굴을 가리킨다(카본 검수 F2: 듣지 않던 격자 자리를 지움) */
+  #portal-entry .room-more .say{max-width:none;font-size:15px}
+  #portal-entry .room-more .d-h{font-size:26px}
+  #portal-entry .room-more .lv{max-width:none;height:64px}
+  #portal-entry .room-more .j-meta{grid-template-columns:96px minmax(0,1fr)}
+  #portal-entry .room-more .j-meta dt{white-space:normal}
+  #portal-entry .room-more .of-foot{padding:0 16px}
+}
+/* 아주 좁으면 상태 글이 둘째 줄로 내려간다 */
+@container of (max-width:480px){
+  #portal-entry .room-more .of .o-row{grid-template-columns:44px minmax(0,1fr)}
+  #portal-entry .room-more .o-s{grid-column:2;padding-top:6px}
+  #portal-entry .room-more .lv [role="radio"] small{display:none}
+}
+
+/* ── 움직임을 줄인 설정 ── */
+@media (prefers-reduced-motion:reduce){
+  #portal-entry .room-more .of *,#portal-entry .room-more .of *::before,#portal-entry .room-more .of *::after{animation:none!important;transition:none!important}
+}
+html[data-motion="reduced"] #portal-entry .room-more .of *,html[data-motion="reduced"] #portal-entry .room-more .of *::before,html[data-motion="reduced"] #portal-entry .room-more .of *::after{animation:none!important;transition:none!important}

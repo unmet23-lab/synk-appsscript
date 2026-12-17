@@ -78,7 +78,7 @@ function currentQuote(dir, x, valid) {
   return {view, quote: {number, pickup: day + ' ' + time, estimate: account.last.estimate}};
 }
 
-function selectedPath(choice, save, output = 'pdf') {
+function selectedPath(choice, save, output = 'pdf', allowed = imageTypes) {
   if (choice?.canceled === true) throw problem('PDF_CANCEL');
   const files = save ? [choice?.filePath] : choice?.filePaths;
   if (!Array.isArray(files) || files.length !== 1) throw new Error();
@@ -92,7 +92,7 @@ function selectedPath(choice, save, output = 'pdf') {
     throw new Error();
   }
   const ext = path.extname(file).slice(1).toLowerCase();
-  if (save ? ext !== output : !imageTypes.includes(ext)) throw new Error();
+  if (save ? ext !== output : !allowed.includes(ext)) throw new Error();
   return file;
 }
 
@@ -301,4 +301,4 @@ async function confirmFile(dir, input, valid, {dialog, parent, signal}, matches)
   }
 }
 
-module.exports = {quotePdf, confirmFile};
+module.exports = {quotePdf, confirmFile, selectedPath, readLogo, writeNew};

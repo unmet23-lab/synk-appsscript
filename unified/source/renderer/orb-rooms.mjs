@@ -1,16 +1,15 @@
 // 솔리오 안쪽의 방(2단계 둘째 조각)의 상태와 동작. DOM이 없다. 컨트롤러(orb-face.mjs)가 만들고, 화면이 보낸 「room」 동작을 여기에 넘긴다.
-// 설계: docs/디자인/플랫폼_클라이언트_검정구_20261116/2단계_둘째조각_구현설계.md 1.3절 · 3~6절 · 8절. 구독과 모델별 토큰은 옛 구독 판이 쓰던 다리(options.subscriptions)를,
+// 설계: docs/디자인/플랫폼_클라이언트_검정구_20261116/2단계_둘째조각_구현설계.md 1.3절 · 3~6절 · 8절. 구독은 옛 구독 판이 쓰던 다리(options.subscriptions)를,
 // 내 계정은 런처가 넘기는 계정 어댑터(faceOptions.rooms.account, 뒤의 길은 옛 내 계정과 같은 다리)를, 설정은 런처가 넘기는 PC 어댑터(faceOptions.rooms의 desktop ·
 // drafts · notices · updates · environment · copyDiagnostics, 뒤의 길은 옛 설정 화면과 같은 다리와 편의의 알림 통로)를 쓴다.
 // 되돌릴 수 없는 일의 첫 누름(armed)은 1분 장면이 와도 지워지지 않게 화면이 아니라 여기에 둔다(설계 8.2).
-import { manageRoom, costRow, tokRow, accountRoom, accountSay, checkName, dateTimeWords, ACCOUNT_SAY, ACCOUNT_CONFLICTS, CODE_SAY, codeSay, manageKey, manageOpenKey, addInfo, parseCost, parsePass, parseApi, parseFlow, parseFlowUsage, checkCreditTarget, parseManual, checkCode, checkKey, checkEmail, checkRate,
+import { manageRoom, costRow, accountRoom, accountSay, checkName, dateTimeWords, ACCOUNT_SAY, ACCOUNT_CONFLICTS, CODE_SAY, codeSay, manageKey, manageOpenKey, addInfo, parseCost, parsePass, parseApi, parseFlow, parseFlowUsage, checkCreditTarget, parseManual, checkCode, checkKey, checkEmail, checkRate,
   settingsRoom, subTips, tipDoneWords, updateOf, updateAuto, updateParts, checkShortcut, checkQuiet, desktopSay, ZOOMS, THEME_PICK, DIAG_SAY, DRAFT_SAY, careOn, CARE_SAY, backupUpdateOf, semverCompare } from './solio-rooms.mjs';
 import { openByok, closeByok } from './solio-byok.mjs';
 import { applyTheme, readTheme } from './solio-theme.mjs';
 import { isUsedUp, num, nameOf } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, josa } from './solio-today.mjs';
 import { profileChange, pendingDeletion } from './account-page.mjs';
-import { briefLive, tokSample } from './solio-brief.mjs';
 import { pcRoom } from './pc-fit-model.mjs';
 import { parseTime, timeWords } from './solio-today-schedule.mjs';
 import { createCardReconciliationView } from './card-reconciliation.mjs';
@@ -18,8 +17,8 @@ import { createCardReconciliationView } from './card-reconciliation.mjs';
 const UPDATE_LIVE = new Set(['disabled', 'downloading', 'ready', 'opening', 'available', 'current', 'checking']);
 
 /* 두 번 누르기의 막이(설계 8.2, 설계 검토 D1). 묻고 0.6초 안의 두 번째 누름은 받지 않고(더블클릭 · Enter 되풀이), 10초가 지나면 물음을 거둔다.
-   account는 계정 요청 하나를 기다리는 한도(옛 내 계정과 같다), tokLive는 모델별 토큰 줄이 열린 동안 실시간을 다시 부탁하는 사이다(옛 구독 판과 같다) */
-export const ROOM_TIMING = Object.freeze({ armGuard: 600, armExpire: 10000, account: 15000, tokLive: 60000, tokPaint: 1000, updateSettle: 8000 });
+   account는 계정 요청 하나를 기다리는 한도다(옛 내 계정과 같다) */
+export const ROOM_TIMING = Object.freeze({ armGuard: 600, armExpire: 10000, account: 15000, updateSettle: 8000 });
 /* 펼침이나 구독 방에서 여는 방 */
 export const ASIDE_ROOMS = Object.freeze(['manage', 'account', 'settings', 'pc']);
 const UPDATE_METHOD = Object.freeze({ 'update-check': 'check', 'update-download': 'download', 'update-install': 'install' });
@@ -43,7 +42,6 @@ const PREF_KEYS = Object.freeze(['launchAtLogin', 'startHidden', 'closeToTray', 
 /* 알림 잠시 쉬기(옛 설정과 같은 30분 · 1시간 · 쉬지 않음) */
 const REST_MINUTES = Object.freeze({ 30: 30, 60: 60, 0: 0 });
 const hm = t => (d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'))(new Date(t));
-const TOK_RANGE_KEYS = Object.freeze(['today', 'week', 'month']);
 /* 내 계정 방의 줄 열쇠. 계정이 바뀌면 이 줄들의 진행 표시를 지운다 */
 const ACCOUNT_ROWS = Object.freeze(['name', 'login', 'places', 'data', 'pcdata', 'del']);
 /* 다른 일이 도는 동안 누른 되돌릴 수 없는 단추에 쓰는 글(검수 B) */
@@ -52,8 +50,6 @@ export const ROOM_BUSY_SAY = '다른 일을 마치는 중입니다. 잠시 뒤 �
 export const CREDIT_READING_SAY = '공식 화면을 열어 연결을 확인하는 중입니다. 1분쯤 걸릴 수 있습니다.';
 export const CREDIT_LOGIN_FIRST_SAY = '로그인이 풀려 공식 화면을 열 수 없습니다. 먼저 다시 로그인해 주세요.';
 const failure = (code, extra = {}) => Object.assign(new Error(code), { code, ...extra });
-// 본체의 판에는 순서 번호(epoch · seq)가 붙는다. 늦게 온 옛 판으로 새 판을 덮지 않는다(옛 구독 판 209행)
-const newerTokens = (a, b) => !b || a.epoch == null || b.epoch == null || a.epoch > b.epoch || (a.epoch === b.epoch && a.seq >= b.seq);
 
 const ENDED = ['done', 'error', 'cancelled'];
 const rowOf = (snap, id) => snap?.rows?.find(r => r.id === id) || null;
@@ -69,8 +65,8 @@ const hasRows = res => !!res && res.ok !== false && Array.isArray(res.rows);
      backupUpdate()(자동 백업 엔진 업데이트, { ok, code, notice }를 돌려준다), backupRefresh()(백업 피드와 상태 다시 읽기), getBackup()(지금 계정의 최신 백업 스냅숏) }.
        없는 칸은 그 줄을 세우지 않는다 */
 // tour: 기능별 첫 진입 안내의 문지기(solio-feature-tour.mjs). accountKey(): 지금 보이는 회원의 계정 열쇠
-export function createOrbRooms({ subs = null, account = null, dataWipe = null, pc = {}, tour = null, accountKey = () => tour?.account?.() ?? null, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, setTick = globalThis.setInterval, clearTick = globalThis.clearInterval, getOwner = () => null, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, onThemeChange = theme => applyTheme(theme), currentTheme = () => { try { return readTheme(); } catch { return 'night'; } }, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
-  const st = { armed: null, grps: new Set(), add: { svc: '' }, relogin: null, kinds: {}, installing: new Set(), busy: null, notes: new Map(), ended: null, roomNote: '', tokRange: 'week', tokAll: false, tokLegacyAll: false, tipDone: new Map(), restChoice: '' };
+export function createOrbRooms({ subs = null, account = null, dataWipe = null, pc = {}, tour = null, accountKey = () => tour?.account?.() ?? null, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, getOwner = () => null, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, onThemeChange = theme => applyTheme(theme), currentTheme = () => { try { return readTheme(); } catch { return 'night'; } }, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
+  const st = { armed: null, grps: new Set(), add: { svc: '' }, relogin: null, kinds: {}, installing: new Set(), busy: null, notes: new Map(), ended: null, roomNote: '', tipDone: new Map(), restChoice: '' };
   const dev = pc && typeof pc === 'object' ? pc : {};
   const prefsAccount = () => accountKey() || null;
   const card = createCardReconciliationView({ getOwner, changed });
@@ -79,10 +75,6 @@ export function createOrbRooms({ subs = null, account = null, dataWipe = null, p
   // 단독 단위 테스트처럼 dev.backupRefreshing이 주입되지 않을 때만 쓰는 로컬 폴백. 실제 앱은 orb-face.mjs의 reads.backup(dev.backupRefreshing)을 단일 진실 원천으로 읽는다(r4 GA2 · 설계 검토 H4)
   let localBackupRefreshing = false, localBackupRefreshSeq = 0;
   const isBackupRefreshing = () => (typeof dev.backupRefreshing === 'function' ? dev.backupRefreshing() === true : localBackupRefreshing);
-  /* 모델별 토큰(설계 3.4, 설계 검토 D8). 솔리오에 들어오면 한 번 읽고 알림을 듣는다. 실시간은 줄이 열려 보이는 동안만 부탁한다 */
-  // samples · since: 구독 방의 「지금 출력」이 최근 10분을 세는 기억(솔리오 구독 비서 설계 검토 D8). 계정이 바뀌면 tok째 지워진다
-  const freshTok = () => ({ state: null, loaded: false, loading: false, open: false, live: false, unsub: null, paint: null, painted: 0, timer: null, samples: [], since: null });
-  let tok = freshTok();
   /* 내 계정(설계 5.4). 계정 세대(accGen)가 바뀌면 늦게 온 답을 버린다. 삭제 요청 id는 한 번 만들어 다시 보내도 같은 요청이 되게 한다(옛 251~262행) */
   const freshAcc = () => ({ data: null, identity: null, loading: false, error: '', identityError: false, allSessions: false, askDelete: false, askAt: 0 });
   let acc = freshAcc(), accGen = 0, deleteRequestId = null;
@@ -499,66 +491,6 @@ export function createOrbRooms({ subs = null, account = null, dataWipe = null, p
     changed(); return true;
   }
 
-  /* ── 모델별 토큰 ── */
-  function takeTokens(value) {
-    if (!value || value.ok !== true || !newerTokens(value, tok.state)) return;
-    const prev = tok.state;
-    tok.state = value;
-    if (tok.live) tok.samples = tokSample(tok.samples, value, prev, now());
-    // 실시간 알림은 에이전트가 여럿 돌면 1초에 몇 번씩 온다. 첫 알림은 바로 그리고, 1초 안에 잇따르는 알림은 모아 한 번만 그린다(솔리오 구독 비서 설계 검토 D7)
-    if (!value.scanning && !(tok.live && now() - tok.painted < ROOM_TIMING.tokPaint)) { if (tok.paint !== null) { clearTimer(tok.paint); tok.paint = null; } tok.painted = now(); changed(); return; }
-    // 세는 동안 알림이 0.5초마다 와도 줄은 1초에 한 번까지만 다시 그린다(옛 구독 판 규칙)
-    if (tok.paint === null) tok.paint = setTimer(() => { tok.paint = null; tok.painted = now(); changed(); }, ROOM_TIMING.tokPaint);
-  }
-  const tokCall = task => { const my = gen; return Promise.resolve().then(task).then(v => { if (my === gen) takeTokens(v); }, () => {}); };
-  /* 솔리오에 들어올 때: 알림을 한 번만 듣는다. 계정이 바뀌면(reset) 듣기를 끊는다 */
-  function tokStart() {
-    if (tok.unsub || typeof subs?.onTokens !== 'function') return;
-    const my = gen;
-    try { const off = subs.onTokens(v => { if (my === gen) takeTokens(v); }); tok.unsub = typeof off === 'function' ? off : () => {}; } catch { tok.unsub = null; }
-  }
-  /* 읽을 수 있게 된 뒤 한 번 읽는다. 본체가 거절하면(로그인 갱신 중) 다음에 다시 읽는다 */
-  function tokLoad() {
-    if (typeof subs?.tokens !== 'function' || tok.loaded || tok.loading) return;
-    const my = gen;
-    tok.loading = true;
-    Promise.resolve().then(() => subs.tokens()).then(res => {
-      if (my !== gen) return;
-      tok.loading = false;
-      if (res?.ok === true) { tok.loaded = true; takeTokens(res); }
-    }, () => { if (my === gen) tok.loading = false; });
-  }
-  const tokLiveCall = on => (typeof subs?.tokensLive === 'function' ? tokCall(() => subs.tokensLive(on)) : null);
-  function tokTick() {
-    const s = tok.state;
-    if (!s?.enabled) return;
-    // 열린 동안 1분마다: 세는 중이 아니면 오래된 셈을 다시 세 달라고 부탁하고(본체는 마지막으로 센 지 5분이 지났을 때만 센다), 실시간 지켜보기를 잇는다
-    if (s.scanning) { if (typeof subs?.tokens === 'function') void tokCall(() => subs.tokens()); }
-    else if (typeof subs?.tokensScan === 'function') void tokCall(() => subs.tokensScan({ force: false }));
-    void tokLiveCall(true);
-  }
-  /* 그릴 때마다 컨트롤러가 부른다. 구독 방이 보이고 켜져 있을 때 실시간을 부탁한다. 처음에는 모델별 토큰 줄이 열린 동안만이었고,
-     11-20부터 구독 방 맨 위의 「지금 출력」이 늘 보이므로 방이 보이는 동안으로 넓혔다(솔리오 구독 비서 설계 3.3) */
-  function syncLive(visible, shown = false) {
-    // 맨 위 「지금 출력」이 보이거나(shown) 모델별 토큰 줄이 열렸을 때만이다. 구독이 없거나 자료를 읽기 전에는 그 줄이 보이지 않는다(화면 검수 A10)
-    const want = !!visible && (shown || tok.open) && tok.state?.enabled === true && !!subs;
-    if (want === tok.live) return;
-    tok.live = want;
-    if (want) {
-      // 켤 때마다 최근 10분 기억을 새로 시작한다. 꺼져 있던 동안 쌓인 몫이 「최근 10분」에 들어가지 않게(설계 검토 D8)
-      tok.since = now(); tok.samples = tokSample([], tok.state, null, now());
-      tokTick(); if (typeof setTick === 'function') tok.timer = setTick(tokTick, ROOM_TIMING.tokLive);
-    } else { tok.since = null; tok.samples = []; if (tok.timer !== null) { clearTick?.(tok.timer); tok.timer = null; } void tokLiveCall(false); }
-  }
-  function tokReset() {
-    try { tok.unsub?.(); } catch { /* 무시 */ }
-    if (tok.paint !== null) clearTimer(tok.paint);
-    if (tok.timer !== null) clearTick?.(tok.timer);
-    // 실시간을 거두는 부탁만 보내고 답은 버린다. 새 세대(gen)로 받으면 앞 계정의 토큰이 새 계정의 줄에 다시 찬다(검수 B)
-    if (tok.live && typeof subs?.tokensLive === 'function') { try { void Promise.resolve(subs.tokensLive(false)).catch(() => {}); } catch { /* 본체가 3분 뒤 스스로 멈춘다 */ } }
-    tok = freshTok();
-  }
-
   /* ── 내 계정 ── */
   /* 계정 요청 하나. 15초 안에 답이 없으면 연결 실패로 보고, 그사이 계정이 바뀌었으면 답을 버린다(옛 내 계정 140~150행) */
   function accCall(op, params, my) {
@@ -912,10 +844,9 @@ export function createOrbRooms({ subs = null, account = null, dataWipe = null, p
   async function handle(p = {}) {
     const key = String(p.key || ''), act = String(p.act || ''), arg = p.arg == null ? '' : String(p.arg), fields = p.fields && typeof p.fields === 'object' ? p.fields : {};
     if (act === 'disarm') { if (st.armed && (!key || st.armed.key === key)) { disarm(); changed(); } return true; }
-    // 화면이 알리는 줄 열림과 접힘(watch 줄). 모델별 토큰은 열린 동안만 실시간을 부탁하고, 계정 지우기는 접히면 확인 묶음을 거둔다
+    // 화면이 알리는 줄 열림과 접힘(watch 줄). 계정 지우기는 접히면 확인 묶음을 거둔다
     if (act === 'row-open' || act === 'row-fold') {
       const on = act === 'row-open';
-      if (key === 'tok' && tok.open !== on) { tok.open = on; changed(); }
       if (key === 'del' && !on && acc.askDelete) { acc.askDelete = false; changed(); }
       return true;
     }
@@ -1310,41 +1241,6 @@ export function createOrbRooms({ subs = null, account = null, dataWipe = null, p
         if (current === 'settings') st.roomNote = ok ? DIAG_SAY.ok : DIAG_SAY.no;
         changed(); return true;
       }
-      /* ── 모델별 토큰(설계 3.4) ── */
-      case 'tok-on': {
-        const res = await run(key, act, () => subs.tokensEnable(true));
-        if (res === null) return true;
-        if (res.ok === false) return failed(key, res), true;
-        takeTokens(res);
-        note(key, '켰습니다. 기록이 많으면 처음 세는 데 몇 분 걸립니다.');
-        changed(); return true;
-      }
-      // 기간을 고르면 줄이 열린 채 서고 초점은 고른 단추에 남는다(화면이 같은 동작의 단추로 초점을 되살린다)
-      case 'tok-range': if (TOK_RANGE_KEYS.includes(arg)) st.tokRange = arg; changed(); return true;
-      case 'tok-all': st.tokAll = !st.tokAll; changed(); return true;
-      case 'tok-legacy-all': st.tokLegacyAll = !st.tokLegacyAll; changed(); return true;
-      case 'tok-scan': {
-        const res = await run(key, act, () => subs.tokensScan({ force: true }));
-        if (res === null) return true;
-        if (res.ok === false) return failed(key, res), true;
-        takeTokens(res);
-        note(key, '기록 파일을 다시 세고 있습니다.');
-        changed(); return true;
-      }
-      case 'tok-off': {
-        if (st.busy) { note(key, ROOM_BUSY_SAY); changed(); return true; }
-        const step = twice(key, act);
-        if (step !== 'go') { if (step === 'ask') changed(); return true; }
-        const res = await run(key, act, () => subs.tokensEnable(false));
-        if (res === null) return true;
-        // 지우지 못하면 본체가 켜 둔 채로 둔다. 화면도 켜짐 그대로 두고 까닭을 쓴다
-        if (res.ok === false) { note(key, res.code === 'SIGN_IN_REQUIRED' ? CODE_SAY.SIGN_IN_REQUIRED : CODE_SAY.DELETE_FAILED); changed(); return true; }
-        tok.state = res;
-        st.tokAll = false;
-        st.tokLegacyAll = false;
-        note(key, '모델별 토큰을 끄고 모은 숫자를 지웠습니다.');
-        changed(); return true;
-      }
       /* ── 내 계정(설계 5.4) ── */
       case 'retry': void accLoad(); return true;
       case 'sign-out': try { void signOut?.(); } catch { /* 런처가 알림으로 알린다 */ } return true;
@@ -1519,14 +1415,13 @@ export function createOrbRooms({ subs = null, account = null, dataWipe = null, p
     uniCancel(); bkSnap = null;
     close();
     st.notes.clear();
-    Object.assign(st, { add: { svc: '' }, relogin: null, kinds: {}, busy: null, tokAll: false, tokLegacyAll: false, restChoice: '' });
+    Object.assign(st, { add: { svc: '' }, relogin: null, kinds: {}, busy: null, restChoice: '' });
     st.tipDone.clear();
     setStop();
     localBackupRefreshing = false;
     localBackupRefreshSeq += 1;
     st.installing.clear();
     lastLogin = undefined; loginEmail = undefined;
-    tokReset();
     acc = freshAcc(); deleteRequestId = null;
     pcs = freshPc();
     lite.pcAsked = false;
@@ -1647,15 +1542,8 @@ export function createOrbRooms({ subs = null, account = null, dataWipe = null, p
         cardFeatureName: featureName,
       };
     },
-    tokRow: () => tokRow(tok.state, view(), now()),
-    /* 구독 방 맨 위의 「지금 출력」 한 줄(솔리오 구독 비서 설계 3.3) */
-    // 맨 위 「켜기」의 결과 글(실패, 다른 일이 도는 중, 켰습니다)은 접힌 토큰 줄에만 있으면 보이지 않는다. 지금 출력 줄에도 쓴다(Fable 최종 F6)
-    tokLive: () => { const l = briefLive(tok.state, tok.samples, now()), n = st.notes.get('tok'); return l && n ? { ...l, small: [n, l.state === 'on' ? l.small : ''].filter(Boolean).join(' · ') } : l; },
     /* 구독 줄 안쪽의 팁(설계 검토 D7). 서비스 → 팁 한 줄 */
     subTips: () => subTips(snapshot(), view(), now()),
-    tokStart,
-    tokLoad,
-    syncLive,
     accountChanged,
     /* 옛 내 계정 화면에서 돌아올 때 컨트롤러가 부른다. 내 계정 방이 열려 있으면 보이던 자료를 둔 채 조용히 다시 읽는다(검수) */
     reloadAccount() { if (current === 'account') void accLoad({ quiet: true }); },

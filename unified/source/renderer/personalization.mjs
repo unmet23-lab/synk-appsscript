@@ -18,7 +18,7 @@ const goalLabels={explore:'이것저것 보기',study:'한국어 공부',clarity
 const defaults={textSize:'standard',explanation:'standard',motion:'full'};
 const now=()=>new Date().toISOString();
 
-export const STUDY_ON_PHONE='한국어 공부 앱 WORLD는 휴대폰에서 열어요. 내 홈의 QR을 찍어 보세요.';
+export const STUDY_ON_PHONE='한국어 공부 앱 SYNK LEVEL은 휴대폰에서 열어요. 내 홈의 QR을 찍어 보세요.';
 // Choosing a purpose can guide this window without writing a consented profile.
 export function previewPurpose(state,context,appIds=APP_IDS){
   if(!Object.hasOwn(CONTEXTS,context))return state;

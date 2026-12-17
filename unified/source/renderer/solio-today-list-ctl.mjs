@@ -132,10 +132,13 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     // 고른 줄이 저절로 빠졌으면(그 자리 단추가 끝났다, 다른 방에서 끝냈다) 맨 위로 뛰지 않고 끝낸 줄처럼 옆 줄을 고른다(3-4)
     const slip = slipOf(st.last?.scene, model.scene);
     if (slip) { st.ui.sel = slip.to; if (!slip.to) st.ui.open = false; model = build(); }
-    st.last = { scene: model.scene, resolve: model.resolve };
+    st.last = { scene: model.scene, resolve: model.resolve, tally: model.tally };
     // 다 읽은 뒤 처음 고른 줄은 붙잡는다. 보는 동안 더 급한 일이 들어와도 자세히와 노란 단추가 다른 일로 바뀌지 않는다.
     // 괜찮은 것 판은 붙잡지 않는다. 새 일이 생기면 그 일을 고른다(사람이 누른 괜찮은 것은 그대로 있다)
-    if (st.ui.sel !== 'fine' && model.scene.sel && model.scene.sel !== 'fine' && ![check, queue, ops, collect, setup].some(x => x?.state === 'loading')) st.ui.sel = model.scene.sel;
+    // 되돌린 공고 줄은 본체가 판에 다시 넣을 때까지 장면에 없다. 그동안에는 붙잡지 않고, 그 줄이 돌아오거나 사람이 다른 줄을 고르거나 15초가 지나면 기다림을 푼다(1단계 화면 검수 F1)
+    const want = st.want && st.want.until > t && st.ui.sel === st.want.id ? st.want.id : null;
+    if (!want || idsOf(model.scene).includes(want)) st.want = null;
+    if (!st.want && st.ui.sel !== 'fine' && model.scene.sel && model.scene.sel !== 'fine' && ![check, queue, ops, collect, setup].some(x => x?.state === 'loading')) st.ui.sel = model.scene.sel;
     return model.scene;
   }
 
@@ -192,6 +195,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     if (u.queue) { const r = h('queueDone', u.queue, false); if (r?.saved === false) warnStore(); }
     if (u.bot) botTell({ ...u.bot, type: 'unskip' });
     st.ui.sel = u.item;
+    st.want = u.bot ? { id: u.item, until: now() + 15e3 } : null;
     if (u.ask) st.ui.ask = u.ask;
     toast('');
     render();
@@ -521,6 +525,8 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
       toast(say);
       return true;
     },
+    /* 사무실이 읽는 봇마다의 수(사무실 4-2). 마지막으로 지은 오늘 장면의 것이고, 다른 계정이거나 아직 짓지 않았으면 null */
+    tally(acct) { sync(); return acct && acct === st.account && st.last?.tally ? st.last.tally : null; },
     /* 오늘을 떠날 때 메뉴와 좁은 판의 덮개를 내린다 */
     leave() { st.ui.menu = null; st.ui.open = false; },
     /* 시험과 본체가 읽는 지금 상태(고치지 않는다) */

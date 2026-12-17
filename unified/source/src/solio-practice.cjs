@@ -1,6 +1,7 @@
 'use strict';
 // Pure, local interpretation of a first job. Only the seller supplies a rate.
 const C=require('./solio-design-common.cjs');
+const Offer=require('./solio-offer.cjs');
 const {types,topics,text:t}=require('./solio-practice-text.cjs');
 function check(ok,code='VALUE'){if(!ok)throw C.fail(code)}
 function exact(value,names){
@@ -13,6 +14,7 @@ function line(v,size,multi=false){
   return v.trim().normalize('NFC');
 }
 const aliases={
+  unit:['단위','계산 단위','unit'],
   brand:['상호','회사명','상호명','업체명','브랜드','브랜드명','가게명','brand','company','business name'],
   industry:['업종','분야','업태','업종명','industry','sector'],
   product:['상품','품목','상품명','주요 상품','서비스명','서비스','제품','제품명','product','service'],
@@ -43,7 +45,7 @@ function parse(cmd){
   exact(cmd,['op','text']);
   const text=line(cmd.text,8000,true);
   check(text);
-  const entries={brand:new Set(),industry:new Set(),product:new Set(),price:new Set(),target:new Set()};
+  const entries={unit:new Set(),brand:new Set(),industry:new Set(),product:new Set(),price:new Set(),target:new Set()};
   const conflicts=new Set();
   function apply(k,v){
     if(!k||!v)return;
@@ -73,11 +75,13 @@ function parse(cmd){
   }
 
   const profile={},missing=[];
+  const unit=!conflicts.has('unit')&&entries.unit.size===1?[...entries.unit][0]:'';
+  delete entries.unit;conflicts.delete('unit');
   for(const k of Object.keys(entries)){
     profile[k]=!conflicts.has(k)&&entries[k].size===1?[...entries[k]][0]:k==='price'?null:'';
     if(!profile[k])missing.push(k);
   }
-  return {profile,missing,conflicts:[...conflicts]};
+  return {profile,missing,conflicts:[...conflicts],...(unit&&measure(unit)?{unit}:{})};
 }
 function day(s){
   return typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
@@ -98,7 +102,10 @@ function category(industry,product){
 const commonUnits=new Set([...types.map(x=>x.unit),'건','회차','세션','마리','부','인','팀','분량','개월','달','대','통','상자','팩','봉','평','박스','시간','장','인분','시간대','분','일','회']);
 // Classify spans on the original string. No deletion may turn a second
 // quantity into the only quantity. A typed total is an explicit choice.
-function interpret(text,unit,manual){
+function interpret(text,unit,manual,product=''){
+  const repeated=Offer.repeat(text,unit,product);
+  if(repeated)return {...repeated,qty:manual===null||manual===repeated.qty?repeated.qty:null,dates:new Set(),changes:new Set(),ambiguous:true};
+  if(unit!=='대')text=text.replace(/주차\s*(?:가능\s*)?몇\s*대/gu,' ');
   const dates=new Set(),changes=new Set(),amounts=[];
   const used=Array(text.length);
   let partialDate=false,uncertain=false,budget=false;
@@ -145,7 +152,9 @@ function interpret(text,unit,manual){
   scan(new RegExp('([0-9][0-9,.]*)\\s*('+units+')','gu'),'quantity',(m,start,end)=>{
     const n=/^(?:[1-9]\d{0,3}|1,000)$/.test(m[1])?Number(m[1].replace(',','')):0;
     const prev=text.slice(0,start),next=text.slice(end);
-    if(!suffix.test(next)||!n||m[2]==='대'&&n%10===0&&n>=10&&n<100||
+    if(!suffix.test(next)||!n||m[2]==='대'&&n%10===0&&n>=10&&n<100&&
+        !(unit==='대'&&product&&(prev.trimEnd().endsWith(product)||/수량\s*변경\s*$/u.test(prev))&&
+          !/^\s*(?:대상|학생|청소년|아이|미만|이상|이하|분들|인데|입니다|직장인|고객|남성|여성)/u.test(next))||
       /[-−~〜～–—]\s*$/u.test(prev)||recurrent.test(prev)||/^씩/u.test(next)){
       uncertain=true;return;
     }
@@ -161,11 +170,11 @@ function interpret(text,unit,manual){
   const mismatch=amounts.some(a=>a.u!==unit)&&(!typed||single);
   const conflict=typed&&single&&amounts[0].n!==manual;
   const qty=conflict||mismatch?null:typed?manual:single?amounts[0].n:null;
-  return {dates,changes,partialDate,monthOnly,budget,qty,mismatch,ambiguous:uncertain||amounts.length>0};
+  return {dates,changes,partialDate,monthOnly,budget,qty,mismatch,explicit:single,ambiguous:uncertain||amounts.length>0};
 }
 // Resolve the purpose before letting a count become a new offer. Keep policy
 // questions and an explicitly separate order distinct from a pending request.
-function intent(raw){
+function intent(raw,unit=''){
   // Keep the boundary of the numeral 한. Quantity changes still need 한개,
   // but 주문 한 개 alone must not turn into the past participle 주문한.
   let s=raw.normalize('NFKC')
@@ -206,6 +215,15 @@ function intent(raw){
   add('balance',/잔금|잔액|정산해|미수금|나머지금|남은(?:결제|대금|금액|돈)|(?:선입금|선금|예약금|계약금|입금)(?:은|을|만)?(?:이미|먼저)?(?:보냈|드렸|했|완료|송금)/u);
   if(whyDifference)hits.push('issue');
   if(!repair)add('issue',/파손|망가|불량|찌그러|깨졌|깨져|훼손|불만|불편했|문제있|오배송|누락|잘못왔|잘못됐|항의|분실|고장났|못받았|반품|교환해|(?:배송|응답|답장|발송|처리)(?:이|가)?(?:늦|지연)|(?:연락|답변|답장)(?:이|을)?(?:없|안)|(?:주문|제품|상품|수량|옵션)(?:이|가)?빠졌|(?:총액|수량|상품|가격|금액|내용)(?:이|가)?(?:다르|다릅|틀|잘못|달라)|문제가있|이상해요|불편해|불쾌|실망했|받지못/u);
+  // 「지난번 영상은 자막이 빠졌어요」처럼 지난 작업에서 빠진 것을 말하면 불편 사항이다(12-16 독립 검수 core6 CA1)
+  if(!repair)add('issue',Offer.OMISSION);
+  // 「2편이 아니라 3편으로」처럼 거래 단위가 붙은 수만 바꾼 말은 품목 교체가 아니라 수량 변경이다. 조사(이, 가, 은, 는)가 붙어도 같다.
+  // 단위가 다른 수(「납기 10일 말고 15일로」)는 보지 않는다(12-17 재개 핵심 검수 카본 A2, Fable CA8). 앞뒤 수는 editMatches()가 맞춰 본다.
+  if(unit){
+    const u=unit.replace(/[.*+?^${}()|[\]\\]/gu,'\\$&');
+    const swap=new RegExp('[0-9]+'+u+'(?:이|가|은|는)?(?:말고|아니라|아니고)[0-9]+'+u,'u');
+    if(swap.test(s)){if(!hits.includes('quantity'))hits.push('quantity');s=s.replace(swap,' ');}
+  }
   add('product',/말고|아니라|다른(?:상|제|품|것|종류|메뉴|서비스)|다른걸로|교체해|필요없|빼고대신|대신에|(?:품목|상품|제품|메뉴)(?:을|를)?(?:바꾸|변경|교체)/u);
   add('quantity',/(?:수량|개수|갯수|분량)(?:을|를|만)?(?:추가|변경|바꾸|늘|줄|수정)|(?:하나|한개|한번|둘|두개|[0-9]+[가-힣]{0,3})더추가|하나더|(?:하나|한개|한장|한건|한편)(?:만)?(?:빼|더|덜)|줄이고|추가요(?!금|청)|줄일|줄여|늘려|늘릴|추가할게/u);
   if(!hits.includes('product')&&!hits.includes('quantity'))add('change',/변경|바꾸|바꿔|바꿀|바꾼|(?:일정|기한|납기|예약|날짜|시간)(?:을|를)?(?:옮|미루|조정|당기|늦추)|미뤄|연기해|재견적|정정|고쳐|추가주문/u);
@@ -217,7 +235,8 @@ function intent(raw){
   const keys=hits.filter(k=>!(k==='status'&&(hits.length>1||priorQuestion)&&!needsStatus||k==='cancel'&&hits.includes('refund')&&/(?:카드|결제|입금)취소/u.test(s)));
   return keys.length===1?keys[0]:'other';
 }
-function quote(cmd){
+const uncertainEdits=/수정\s*(?:\d{1,3}\s*[~–-]\s*\d{1,3}\s*(?:회|번)|무제한)/u;
+function quote(cmd,rates=[]){
   exact(cmd,['op','brand','industry','product','price','qty','unit','tone','terms','inquiry']);
   const brand=line(cmd.brand,64),product=line(cmd.product,64),industry=line(cmd.industry,64);
   const terms=line(cmd.terms,240),inquiry=line(cmd.inquiry,1200,true);
@@ -230,18 +249,33 @@ function quote(cmd){
   const flags=[],questions=[];
   const warn=(message,prompt)=>{flags.push(message);if(prompt&&!questions.includes(prompt))questions.push(prompt)};
   const unit=chosen||type?.unit||'';
-  const kind=intent(inquiry);
+  const billing=Offer.payment(inquiry);
+  let kind=intent(inquiry,unit);
+  if(billing&&kind==='new')kind='issue';
   const copy=require('./solio-journey-text.cjs');
   const label=copy[kind];
+  // 결제 문의가 아니면 작업 누락과 파일 전달을 따로 짚는다. 결제 문의면 원래 내역 확인이 먼저다
+  const notes=billing?{flags:[],replies:[]}:Offer.asides(inquiry);
   if(kind!=='new'){
-    const reply=copy.reply[kind];
-    return {kind,label,industry:industry||type?.industry||'',unit,qty:null,price,total:null,date:'',revisions:null,
-      flags:[kind==='policy'?copy.policyNote:copy.guard],questions:[reply],ready:false,quote:reply,reply,intro:''};
+    const reply=[billing&&!['cancel','refund','receipt'].includes(kind)?Offer.T.contract:copy.reply[kind],...notes.replies].join('\n');
+    let date='',revisions=null,formula='',ambiguousRequest=false;
+    if(!billing&&['change','product','quantity'].includes(kind)){
+      const x=interpret(inquiry,unit,null,product);
+      if(!x.partialDate&&x.dates.size===1&&day([...x.dates][0]))date=[...x.dates][0];
+      if(x.changes.size===1&&[...x.changes][0]<=100)revisions=[...x.changes][0];
+      formula=x.formula||'';
+      ambiguousRequest=Boolean(x.partialDate||x.dates.size&&!date||x.changes.size&&revisions===null||
+        uncertainEdits.test(inquiry));
+    }
+    return {kind,label,industry:industry||type?.industry||'',unit,qty:null,price,total:null,date,revisions,formula,ambiguousRequest,
+      flags:[kind==='policy'?copy.policyNote:copy.guard,...notes.flags],questions:[reply],ready:false,quote:reply,reply,intro:''};
   }
-  const {dates,changes,partialDate,monthOnly,budget,qty,mismatch,ambiguous}=interpret(inquiry,unit,cmd.qty);
+  const {dates,changes,partialDate,monthOnly,budget,qty,mismatch,ambiguous,explicit,formula}=interpret(inquiry,unit,cmd.qty,product);
   const date=!partialDate&&dates.size===1&&day([...dates][0])?[...dates][0]:'';
   const revisions=changes.size===1&&[...changes][0]<=100?[...changes][0]:null;
   if(!product)warn(t.missingProduct);
+  else if(!Offer.rateOK(rates,cmd,unit))warn(Offer.T.checkRate,Offer.T.product);
+  else if((explicit||cmd.qty===null||rates.length||formula)&&Offer.conflicts(inquiry,product,unit)&&!(unit==='대'&&/수리/u.test(inquiry)&&/노트북|컴퓨터|아이폰/u.test(inquiry))&&(rates.length||!type||type.unit===unit||!['대','인분'].includes(unit)))warn(Offer.T.product,Offer.T.product);
   if(!unit)warn(t.unknownUnit,t.askUnit);
   if(mismatch)warn(t.unitMismatch,t.askUnit);
   if(!one(qty,1000))warn(ambiguous?t.quantityConflict:t.qtyMissing,unit?fill(t.askQty,{unit}):t.askUnit);
@@ -249,27 +283,42 @@ function quote(cmd){
   if(budget||/₩|할인|부가세\s*(?:포함|별도)|예산|단가\s*[:=]?\s*\d/u.test(inquiry))warn(t.uncertainPrice,t.amountCheck);
   if(dates.size&&!date||partialDate)warn(t.invalidDate,t.askSchedule);
   else if(monthOnly&&!date)questions.push(t.askSchedule);
-  if(changes.size&&revisions===null||/수정\s*(?:\d+\s*(?:~|[-–])|무제한)/u.test(inquiry))warn(t.revisionConflict,t.askRevision);
+  if(changes.size&&revisions===null||uncertainEdits.test(inquiry))warn(t.revisionConflict,t.askRevision);
   const ready=flags.length===0,total=ready?price*qty:null;
   const data={brand,product,qty,unit,terms,date,count:revisions,price:price?.toLocaleString('ko-KR')+'원',total:total?.toLocaleString('ko-KR')+'원'};
   // Specific replies are prewritten. Never echo the inquiry or infer the seller's approval.
   const topic=type&&topics[type.industry];
   const addressed=topic&&topic.tokens.split('|').some(group=>group.split('&').every(word=>inquiry.includes(word)));
-  if(type||!questions.length)questions.push(addressed?topic.reply:type?.question||t.generic);
-  const conditions=[date?fill(t.date,data):'',revisions!==null?fill(t.revisions,data):'',ready&&terms?fill(t.neutralTerms,data):''].filter(Boolean);
+  const extra=Offer.terms(inquiry,terms);
+  if(extra.question)questions.push(extra.question);
+  if(addressed&&!extra.evidence&&(!extra.question||topic.tokens.split('|')[0].split('&').every(w=>inquiry.includes(w))))questions.push(topic.reply);
+  else if(!extra.question&&!extra.evidence&&(type||!questions.length))questions.push(type?.question||t.generic);
+  if(!ready&&!questions.length)questions.push(product?t.generic:Offer.T.product);
+  if(extra.flag)flags.push(extra.flag);
+  // 곁말은 견적을 막지 않는다. 판매자가 볼 표시와 답장 끝의 한 줄로만 남긴다
+  flags.push(...notes.flags);questions.push(...notes.replies);
+  const conditions=[ready&&formula,date?fill(t.date,data):'',revisions!==null?fill(t.revisions,data):'',ready&&terms?fill(t.neutralTerms,data):''].filter(Boolean);
   const clarification=questions.join(' ');
   const answer=ready?fill(brand?t[tone==='plain'?'reply':tone]:t.noReply,data):'';
-  return {kind,label,industry:industry||type?.industry||'',unit,qty,price,total,date,revisions,questions,flags,ready,
+  return {kind,label,industry:industry||type?.industry||'',unit,qty,price,total,date,revisions,questions,flags,ready,formula:formula||'',
     quote:ready?[fill(brand?t.quote:t.unbranded,data),...conditions].join('\n'):clarification,
     reply:[answer,...conditions,clarification].filter(Boolean).join('\n'),
     intro:ready?fill(brand?t.intro:t.noIntro,data):clarification};
 }
 // A manual replacement is allowed only when an explicit count in the
 // inquiry agrees. The plain quote path still supports confirmed totals.
-function editMatches(cmd,unit){
-  const raw=line(cmd.inquiry,1200,true);
-  const auto=interpret(raw,unit,null);
-  return (!auto.ambiguous||auto.qty===cmd.qty)&&!auto.mismatch&&!auto.budget;
+function editMatches(cmd,unit,prior=null){
+  let raw=line(cmd.inquiry,1200,true);
+  if(prior&&prior.product===cmd.product&&unit===prior.unit){
+    const rename=new RegExp('(?<![0-9.,~-])([1-9][0-9]{0,3})\\s*'+unit+'(?:이|가|은|는)?\\s*(?:말고|아니고|아니라)\\s*(?=[1-9][0-9]{0,3}\\s*'+unit+')','u');
+    const change=raw.match(rename);
+    if(change){
+      if(+change[1]!==prior.qty)return false;
+      raw=raw.replace(rename,' ');
+    }
+  }
+  const auto=interpret(raw,unit,null,cmd.product);
+  return !Offer.conflicts(raw,cmd.product,unit)&&(!auto.ambiguous||auto.qty===cmd.qty)&&!auto.mismatch&&!auto.budget;
 }
 module.exports={parse,quote,check,exact,line,measure,one,toneOK,day,editMatches};
 

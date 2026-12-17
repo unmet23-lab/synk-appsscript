@@ -1,4 +1,6 @@
 'use strict';
+// name은 화면 이름표가 아니라 앱 정체다(identity의 productName → 창·작업 표시줄 이름, 설치된 하위 앱의 폴더와 바로가기 이름).
+// 그래서 world는 2026-12-17 앱 이름을 SYNK LEVEL로 바꾼 뒤에도 SYNK WORLD로 둔다. 화면 이름표는 platform-tray.cjs, renderer/state.mjs 등이 SYNK LEVEL로 쓴다.
 const CLIENTS=Object.freeze({
   platform:Object.freeze({id:'platform',name:'SYNK Platform',appId:'im.synk.platform',executable:'SYNKPlatform'}),
   world:Object.freeze({id:'world',name:'SYNK WORLD',appId:'im.synk.world',executable:'SYNKWorld'}),

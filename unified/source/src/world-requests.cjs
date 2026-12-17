@@ -30,7 +30,7 @@ const record=value=>!!value&&typeof value==='object'&&!Array.isArray(value)&&[Ob
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 const id=value=>typeof value==='string'&&value.length>0&&value.length<=128&&!/[\x00-\x1f\x7f]/.test(value);
 const revision=value=>Number.isSafeInteger(value)&&value>=0;
-function invalid(){throw Object.assign(Error('WORLD 요청 형식을 확인해 주세요.'),{code:'INVALID_REQUEST'});}
+function invalid(){throw Object.assign(Error('SYNK LEVEL 요청 형식을 확인해 주세요.'),{code:'INVALID_REQUEST'});}
 function keys(value,allowed,required=allowed){if(!record(value)||Object.keys(value).some(k=>!allowed.includes(k))||required.some(k=>!Object.hasOwn(value,k)))invalid();}
 function copyJson(value,seen=new Set(),depth=0){
   if(depth>20)invalid();

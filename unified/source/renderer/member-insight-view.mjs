@@ -9,7 +9,7 @@ const number = value => (Number.isFinite(value) && value >= 0 ? Math.floor(value
 const text = (value, fallback = '') => typeof value === 'string' && value.trim() ? value : fallback;
 const safeId = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,120}$/.test(value);
 const facetId = value => typeof value === 'string' && /^(?:topics|support|explanation|usage-repeat|practice-mode|practice-response|learning-topic:[A-Za-z0-9][A-Za-z0-9_.-]{0,79})$/.test(value);
-const activityTargets = new Map([['world', 'WORLD에서 연습 고르기'], ['messenger', 'Workspace 열기'], ['path', 'PATH 열기'], ['pulse', 'PULSE 열기']]);
+const activityTargets = new Map([['world', 'SYNK LEVEL에서 연습 고르기'], ['messenger', 'Workspace 열기'], ['path', 'PATH 열기'], ['pulse', 'PULSE 열기']]);
 const VERDICTS = [['agree', '맞아요'], ['disagree', '아니에요'], ['contextual', '때에 따라 달라요']];
 const TOPIC_ANSWERS = [['interested', '더 배우고 싶어요'], ['practice-only', '연습에서 나온 것뿐이에요'], ['not-now', '지금은 아니에요']];
 // A practice cell is never a grade: 「혼자 해냄」 says what happened in the recent window.
@@ -55,8 +55,8 @@ function present(report, state) {
   const review = content.find(row => row.status === 'review') || content[0] || null;
   const practiceSkill = skills.find(skill => STATUS[skill.status]?.group === 'more') || null;
   const next = disconnected ? { title: '', why: '', action: 'account', label: '계정에서 연결 켜기' }
-    : answeredAny ? { title: review?.label || practiceSkill?.label || '', why: review ? '연습 기록에서 다시 보면 좋은 내용으로 정리됐어요.' : practiceSkill ? practiceSkill.fact || '' : '', action: 'activity', label: 'WORLD에서 이어서 하기' }
-      : { title: '', why: '', action: 'activity', label: 'WORLD에서 첫 연습 해 보기' };
+    : answeredAny ? { title: review?.label || practiceSkill?.label || '', why: review ? '연습 기록에서 다시 보면 좋은 내용으로 정리됐어요.' : practiceSkill ? practiceSkill.fact || '' : '', action: 'activity', label: 'SYNK LEVEL에서 이어서 하기' }
+      : { title: '', why: '', action: 'activity', label: 'SYNK LEVEL에서 첫 연습 해 보기' };
 
   // 숫자 셋(최근 30일). 혼자 답한 횟수가 0이면 그 칸에 연습한 가짓수를 둔다.
   const top = [...topics].sort((a, b) => b.count - a.count || b.activeDays - a.activeDays)[0] || null;
@@ -148,7 +148,7 @@ function settingsEditor(report, state) {
   const choices = list(report.settingChoices?.[editor.field]).filter(choice => safeId(choice.id));
   const current = editor.value ?? report.settings?.[editor.field] ?? null;
   const heading = editor.field === 'support' ? '편한 도움 방식 고치기' : '편한 설명 길이 고치기';
-  return `<form class="mi2-editor mi-understanding-editor" data-insight-settings-editor data-insight-field="${escape(editor.field)}" aria-label="${escape(heading)}"${busy ? ' aria-busy="true"' : ''}><h4 tabindex="-1" data-insight-editor-title>${escape(heading)}</h4><fieldset><legend>하나를 골라 주세요.</legend><div class="mi-choice-list">${choices.map(choice => `<label><input type="radio" name="insight-setting" value="${escape(choice.id)}"${current === choice.id ? ' checked' : ''}${busy ? ' disabled' : ''}><span>${escape(choice.label)}</span></label>`).join('')}</div></fieldset><p class="mi-save-explanation">계정 설정에 바로 저장돼요. WORLD 연습과 다른 기기도 같은 설정을 써요.</p><div class="mi-editor-actions">${pill('settings-save', busy ? '저장 중…' : '저장', {}, busy || !current)}${ghost('settings-cancel', '취소', {}, busy)}</div></form>`;
+  return `<form class="mi2-editor mi-understanding-editor" data-insight-settings-editor data-insight-field="${escape(editor.field)}" aria-label="${escape(heading)}"${busy ? ' aria-busy="true"' : ''}><h4 tabindex="-1" data-insight-editor-title>${escape(heading)}</h4><fieldset><legend>하나를 골라 주세요.</legend><div class="mi-choice-list">${choices.map(choice => `<label><input type="radio" name="insight-setting" value="${escape(choice.id)}"${current === choice.id ? ' checked' : ''}${busy ? ' disabled' : ''}><span>${escape(choice.label)}</span></label>`).join('')}</div></fieldset><p class="mi-save-explanation">계정 설정에 바로 저장돼요. SYNK LEVEL 연습과 다른 기기도 같은 설정을 써요.</p><div class="mi-editor-actions">${pill('settings-save', busy ? '저장 중…' : '저장', {}, busy || !current)}${ghost('settings-cancel', '취소', {}, busy)}</div></form>`;
 }
 
 function clarificationHistory(value, { editable = false, busy = false } = {}) {
@@ -203,9 +203,9 @@ function toldBlock(report, state, vm) {
   const busy = vm.busy;
   const rows = vm.told.map(row => `<div class="mi2-told-row" data-insight-row="${escape(row.key)}"><dt>${escape(row.label)}</dt><dd><span class="${row.value ? 'mi2-value' : 'mi2-unset'}">${escape(row.value || row.empty)}</span>${row.detail && row.value ? `<span class="mi2-detail">${escape(row.detail)}</span>` : ''}${row.mark ? `<span class="mi2-edited">${escape(row.mark.label)} · ${dateTag(row.mark.at)}${row.mark.undo ? ` · ${link('understanding-remove', '되돌리기', { kind: row.mark.undo.kind, id: row.mark.undo.id, facet: row.mark.undo.facetId }, busy)}` : ''}${row.mark.undoStatement ? ` · ${link('understanding-remove-statement', '되돌리기', { id: row.mark.undoStatement }, busy)}` : ''}</span>` : ''}${row.action || ''}</dd></div>`).join('');
   const foot = vm.disconnected ? '학습 기록 연결을 켜면 도움 방식과 설명 길이도 여기서 함께 보여요.'
-    : vm.settingsWritable ? '도움 방식·설명 길이를 여기서 고치면 계정 설정에 바로 저장되고, WORLD 연습도 같은 설정을 써요.'
-      : vm.worldFollows ? '도움 방식·설명 길이는 지금 여기서 바꿀 수 없어요. WORLD 학습 목표에서 바꿔 주세요.'
-        : '도움 방식·설명 길이는 WORLD 학습 목표에서 바꿔요.';
+    : vm.settingsWritable ? '도움 방식·설명 길이를 여기서 고치면 계정 설정에 바로 저장되고, SYNK LEVEL 연습도 같은 설정을 써요.'
+      : vm.worldFollows ? '도움 방식·설명 길이는 지금 여기서 바꿀 수 없어요. SYNK LEVEL 학습 목표에서 바꿔 주세요.'
+        : '도움 방식·설명 길이는 SYNK LEVEL 학습 목표에서 바꿔요.';
   const topics = vm.understanding ? list(vm.understanding.facets).find(row => row.id === 'topics') : null;
   const editors = `${topics ? understandingEditor(topics, state) : ''}${settingsEditor(report, state)}${statementEditor(report, state)}${interruptedEditor(report, state)}`;
   const say = vm.understanding && !state.understandingStatementEditor ? link('understanding-describe', '내 말로 알려 주기', {}, busy, 'mi2-say') : '';
@@ -218,8 +218,8 @@ function toldBlock(report, state, vm) {
 function seenBlock(vm) {
   const rowList = rows => rows.map(row => `<li class="mi2-seen-row${row.next ? ' is-next' : ''}"><div class="mi2-seen-top"><h4>${escape(row.title)}</h4><span class="mi2-tag">${escape(row.tag)}</span></div><p>${escape(row.fact)}</p></li>`).join('');
   const askedRows = vm.asked.map(row => `<li class="mi2-seen-row" data-insight-facet-row="${escape(row.facet.id)}"><div class="mi2-seen-top"><h4>${escape(row.title)}</h4><span class="mi2-count">${escape(row.fact)}</span></div>${answerControl(row, vm.busy)}</li>`).join('');
-  const askedFoot = vm.worldReads ? '기록일 뿐 내 취향으로 정하지 않았어요. 맞는지 알려 주면 WORLD 연습 고르기에 써요.'
-    : '기록일 뿐 내 취향으로 정하지 않았어요. 맞는지 알려 주면 이 화면 설명에 먼저 써요. WORLD 연습 고르기에는 아직 쓰지 않아요.';
+  const askedFoot = vm.worldReads ? '기록일 뿐 내 취향으로 정하지 않았어요. 맞는지 알려 주면 SYNK LEVEL 연습 고르기에 써요.'
+    : '기록일 뿐 내 취향으로 정하지 않았어요. 맞는지 알려 주면 이 화면 설명에 먼저 써요. SYNK LEVEL 연습 고르기에는 아직 쓰지 않아요.';
   const body = `${vm.strongRows.length ? `<h4 class="mi2-sub">해낸 것</h4><ul class="mi2-seen">${rowList(vm.strongRows)}</ul>` : ''}${vm.moreRows.length ? `<h4 class="mi2-sub">한 번 더 보면 좋은 것</h4><ul class="mi2-seen">${rowList(vm.moreRows)}</ul>` : ''}${vm.tried.length ? `<h4 class="mi2-sub">해 본 것</h4><p class="mi2-foot mi2-foot-top">하루치 기록이라 아직 묻지 않아요. 며칠 더 하면 맞는지 물어볼게요.</p><ul class="mi2-tried">${vm.tried.map(row => `<li><span>${escape(row.title)}</span><span class="mi2-count">${escape(row.fact)}</span></li>`).join('')}</ul>` : ''}${vm.asked.length ? `<h4 class="mi2-sub">자주 한 연습</h4><p class="mi2-foot mi2-foot-top">${escape(askedFoot)}</p><ul class="mi2-seen">${askedRows}</ul>` : ''}`;
   return `<section class="mi2-block mi2-seen-block" aria-labelledby="mi2-seen-title"><div class="mi2-block-head"><div><h3 id="mi2-seen-title">내가 해본 것</h3><p class="mi2-block-sub">연습 기록에서 보인 것이에요.</p></div></div>${body || '<p class="mi2-invite">연습 기록이 쌓이면 해낸 것과 한 번 더 볼 것을 여기서 나눠 보여 드려요.</p>'}</section>`;
 }
@@ -237,7 +237,7 @@ function historyFold(vm, state) {
   const statements = list(understanding.statementHistory).filter(row => safeId(row.id)).slice(0, 20);
   const statementRows = statements.map(row => `<li><div><h4>내 말</h4><p>「${escape(row.text)}」</p><p class="mi2-foot">${row.active ? '지금 쓰고 있어요.' : '새로 알려 준 말이 있어 지금은 쓰지 않아요.'}</p>${clarificationHistory(row.clarificationAnswers)}<span class="mi2-date">${dateTag(row.at)}</span></div>${link('understanding-remove-statement', '되돌리기', { id: row.id }, busy)}</li>`).join('');
   const correctionRows = rows.map(row => `<li><div><h4>${escape(row.facetId.startsWith('learning-topic:') ? row.title : FACET_TITLES[row.facetId] || row.title)}</h4><p>${escape(row.line)}</p>${row.note ? `<p class="mi-history-note">덧붙인 말: ${escape(row.note)}</p>` : ''}<span class="mi2-date">${dateTag(row.at)}</span></div>${link('understanding-remove', '되돌리기', { kind: row.kind, id: row.id, facet: row.facetId }, busy)}</li>`).join('');
-  const note = vm.worldReads ? '되돌리면 이 화면과 WORLD 연습에 더는 쓰지 않아요. 원래 연습 기록은 그대로 남아요.' : '되돌리면 이 화면 설명에 더는 쓰지 않아요. 원래 연습 기록은 그대로 남아요.';
+  const note = vm.worldReads ? '되돌리면 이 화면과 SYNK LEVEL 연습에 더는 쓰지 않아요. 원래 연습 기록은 그대로 남아요.' : '되돌리면 이 화면 설명에 더는 쓰지 않아요. 원래 연습 기록은 그대로 남아요.';
   return `<details class="mi2-fold mi2-history"><summary>내가 고친 내역 ${number(vm.history)}건</summary><p>${escape(note)}</p><ul class="mi2-history-list">${statementRows}${correctionRows}</ul>${ghost('understanding-clear', '모두 지우기', {}, busy, 'mi2-small')}</details>`;
 }
 

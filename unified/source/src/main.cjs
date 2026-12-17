@@ -420,7 +420,7 @@ function solioByok() {
     adapters:createSolioByokProviders(), designAdapters:createSolioByokDesignProviders(), onEvent:publishByokEvent});
   return byokApp;
 }
-function subscriptions(){if(runtime.clientId!=='platform'||smoke)return null;if(!aiSubscriptions)aiSubscriptions=createAiSubscriptions({root:path.join(app.getPath('userData'),'AiSubscriptions'),secrets:subscriptionSecrets,getByokContext:()=>solioByok()?.getByokContext({optedInOnly:true}),priceFetch:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,openExternal:url=>shell.openExternal(url),onChange:snapshot=>sendDesktop('synk:subscriptions-changed',snapshot),onTokens:state=>sendDesktop('synk:subscriptions-tokens-changed',state)});return aiSubscriptions;}
+function subscriptions(){if(runtime.clientId!=='platform'||smoke)return null;if(!aiSubscriptions)aiSubscriptions=createAiSubscriptions({root:path.join(app.getPath('userData'),'AiSubscriptions'),secrets:subscriptionSecrets,getByokContext:()=>solioByok()?.getByokContext({optedInOnly:true}),priceFetch:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,openExternal:url=>shell.openExternal(url),onChange:snapshot=>sendDesktop('synk:subscriptions-changed',snapshot)});return aiSubscriptions;}
 // synk.im 방문자 분석(11-17 유호님 「내가 솔리오에서 확인할수있게」): 운영 PC의 모으기(tools/사이트방문)가 남긴 요약 파일 하나만 읽는다.
 // 파일이 없는 PC에서는 available:false라 화면에 나오지 않는다. 플랫폼 창에서 로그인한 회원만 묻고, 그 계정이 viewers.json에 있어야 보인다(site-visits.cjs).
 let siteVisits=null;
@@ -1362,8 +1362,11 @@ function subscriptionCall(operation){const service=subscriptions();if(!service)r
 const subscriptionBoardFile=()=>path.join(app.getPath('userData'),'AiSubscriptions','board.json');
 // 첫 연결의 확인 중에 앱이 꺼져 판 파일 없이 agy 임시 기록(계정 메일 줄이 든다)만 남은 PC도 자동 확인이 돌아 그 기록을 지우게 한다(GPT solio-subs-agy-be-20261126-b GA3)
 const subscriptionUsageLogLeft=()=>{try{return fs.readdirSync(path.dirname(subscriptionBoardFile())).some(name=>/^agy-[a-z0-9]{8}\.log$/.test(name));}catch{return false;}};
-// 모델별 토큰(11-15)도 같은 틱에서: 켜 둔 회원이면 3시간마다 뒤에서 센다(Claude Code가 오래된 대화를 지우기 전에 — 설계 검토 7). 판단은 ai-tokens.cjs auto.
-require('node:timers').setInterval(()=>{if(quittingRequested||runtime.clientId!=='platform'||smoke||accountStatus()?.signedIn!==true||(!aiSubscriptions&&!fs.existsSync(subscriptionBoardFile())&&!fs.existsSync(path.join(app.getPath('userData'),'AiSubscriptions','token-usage.json'))&&!subscriptionUsageLogLeft()))return;void Promise.resolve(subscriptions()?.autoTick()).catch(()=>{});void Promise.resolve(subscriptions()?.tokensAuto?.()).catch(()=>{});},2*60*1000).unref?.();
+// 모델별 토큰(11-15)은 12-18 유호님 「솔리오에 이 기능 이제 없어도 될것같아」로 걷어냈다. 구독 방을 열지 않는 PC에도 켜 두었던 때의 집계 파일이 남지 않게 앱을 켠 지 1분 뒤 한 번 지운다(카본 B1).
+// 시작 흐름(앱 위치 확인 뒤 창 열기) 밖에 두어 그 흐름만 떼어 돌리는 시험에 닿지 않게 하고, 타이머는 위 2분 틱처럼 node:timers에서 가져와 unref한다
+const removeTokenUsageLeft=()=>{try{const dir=path.dirname(subscriptionBoardFile());for(const name of fs.readdirSync(dir))if(name==='token-usage.json'||(name.startsWith('token-usage.json.')&&name.endsWith('.tmp')))fs.rmSync(path.join(dir,name),{force:true});}catch{}};
+require('node:timers').setTimeout(()=>{if(!quittingRequested&&runtime.clientId==='platform'&&!smoke)removeTokenUsageLeft();},60*1000).unref?.();
+require('node:timers').setInterval(()=>{if(quittingRequested||runtime.clientId!=='platform'||smoke||accountStatus()?.signedIn!==true||(!aiSubscriptions&&!fs.existsSync(subscriptionBoardFile())&&!subscriptionUsageLogLeft()))return;void Promise.resolve(subscriptions()?.autoTick()).catch(()=>{});},2*60*1000).unref?.();
 app.on('before-quit',()=>{quittingRequested=true;startupWindow?.prepareForQuit();handoffCover?.prepareForQuit();});
 require('node:timers').setInterval(scheduleRevenueCheck,15*60*1000).unref?.();
 app.on('quit',()=>billingAssistant?.close());
@@ -2137,10 +2140,6 @@ function createWindow(){
     'synk:subscriptions-help':key=>subscriptionCall(s=>s.openHelp(key)),
     'synk:subscriptions-save':patch=>subscriptionCall(s=>s.save(patch)),
     'synk:subscriptions-key':(service,key,options)=>subscriptionCall(s=>s.connectKey(service,key,{replace:typeof options?.replace==='string'?options.replace:null})),
-    'synk:subscriptions-tokens':()=>subscriptionCall(s=>s.tokens()),
-    'synk:subscriptions-tokens-scan':options=>subscriptionCall(s=>s.tokensScan({force:options?.force===true})),
-    'synk:subscriptions-tokens-enable':on=>subscriptionCall(s=>s.tokensEnable(on===true)),
-    'synk:subscriptions-tokens-live':on=>subscriptionCall(s=>s.tokensLive(on===true)),
     'synk:site-visits-snapshot':()=>siteVisitsCall(),
     'synk:sns-health-snapshot':()=>snsHealthCall(),
     // 시스템 건강(12-02): 넘어오는 값은 멈춤 여부(참이나 거짓), 결정 {id,status[,note]}, 되돌릴 커밋 {commit}뿐이다. 본체가 계정과 꼴, 실행 기록을 다시 확인한다
@@ -2191,6 +2190,8 @@ function createWindow(){
     'synk:solio-export-open':()=>solioHostCall(solioExport,service=>service.openLastFolder()),
     'synk:solio-bots-snapshot':()=>solioHostCall(solioBots,service=>service.snapshot()),
     'synk:solio-bots-act':input=>solioHostCall(solioBots,service=>service.act(input)),
+    // 사무실의 봇 기능 목록(12-17): 개발판에서만 git이 올리지 않는 파일을 읽어 넘긴다. 설치판은 그 모듈을 불러오지도 않고 null을 준다
+    'synk:solio-bots-dev':()=>packaged?null:require('./solio-bots-dev.cjs').readDevCaps({packaged,root:path.join(app.getAppPath(),'..')}),
     'synk:solio-canon-snapshot':()=>solioHostCall(solioCanon,service=>service.snapshot()),
     'synk:solio-canon-act':(action,input)=>{const value=solioActInput(input);if(typeof action!=='string'||!SOLIO_CANON_ACTIONS.has(action)||!value)return {ok:false,code:'VALUE'};return solioHostCall(solioCanon,service=>{if(SOLIO_CANON_MUTATING.has(action)){const C=require('./solio-design-common.cjs');const cur=C.sessionStampOf(C.loginOf(accountStatus));if(!cur||value.sessionStamp!==cur)return {ok:false,code:'AUTH_CHANGED'};}return service[action](value);});},
     'synk:solio-design-snapshot':()=>solioHostCall(solioDesign,async service=>{const C=require('./solio-design-common.cjs');const before=C.loginOf(accountStatus);const res=await service.snapshot();if(res&&res.ok!==false){const after=C.loginOf(accountStatus);if(!before||!after||before.id!==after.id||before.generation!==after.generation)return {ok:false,code:'AUTH_CHANGED'};return {...res,sessionStamp:C.sessionStampOf(after)};}return res;}),

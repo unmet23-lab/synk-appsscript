@@ -2,6 +2,7 @@
    계정마다 화면 저장소 synk.solio.today.<계정 열쇠>에 켬, 시각, 사람이 시각을 골랐는가(picked), 9시에서 옮길지 물을 계정인가(ask), 처음 본 때(since),
    시각을 마지막으로 바꾸거나 꺼 둔 것을 다시 켠 때(timeAt), 마지막으로 끝까지 돈 회차, 연달아 버려진 저절로 회차의 수, 그리고 그 몫의 줄 장부(book)를 둔다.
    몫은 지금보다 앞선 가장 가까운 정한 시각이다(slotOf). 밤 11시 몫은 다음 날 밤 11시 전까지 이어진다. 장부는 읽지 못한 줄을 줄마다 센다.
+   사무실의 점검 봇(docs/SHIFT/솔리오_봇여섯_사무실_구현설계_20261217.md 6-2)은 업무 강도(lv)와 더하는 회차의 끝(extra)을 같은 저장 판에 더한다.
    여기에는 셈과 글만 둔다. 언제 돌릴지 확인하고 회차를 띄우는 일은 orb-face.mjs가 한다 */
 export const TODAY_SCHEDULE_KEY = 'synk.solio.today.';
 export const TODAY_SCHEDULE_TIMING = Object.freeze({
@@ -71,7 +72,14 @@ export function normalizeSchedule(raw, now = Date.now()) {
       book = { slot, rows, said: o.book.said === true };
     }
   }
-  return { v: 2, on, time, picked, ask, since, timeAt, last, tries, book };
+  // 점검 봇의 업무 강도와 더하는 회차(6-2). 옛 판에는 칸이 없으니 하로 읽고, 하이거나 비었으면 칸을 두지 않는다
+  const lv = o.lv === 1 || o.lv === 2 ? o.lv : 0;
+  let extra = null;
+  if (isObj(o.extra)) {
+    const s = num(o.extra.startedAt), d = num(o.extra.doneAt);
+    if (s != null && d != null && s > 0 && d >= s && !ahead(d)) extra = { startedAt: s, doneAt: d };
+  }
+  return { v: 2, on, time, picked, ask, since, timeAt, last, tries, book, ...(lv ? { lv } : {}), ...(extra ? { extra } : {}), ...(lv === 2 && o.slow === true ? { slow: true } : {}) };
 }
 /* at의 날짜에서 days만큼 옮긴 날의 정한 시각(이 PC의 지역 시각) */
 function slotDay(time, at, days = 0) {
@@ -188,6 +196,75 @@ export function saveSettings(s, { on, time } = {}, now = Date.now()) {
   }
   return next;
 }
+/* ── 점검 봇의 업무 강도와 더하는 회차(사무실 설계 6-2) ──
+   하는 정한 시각 회차 하나다. 중은 정한 시각과 앱을 켤 때, 상은 정한 시각과 한 시간마다 점검 봇의 일곱 줄만 다시 읽는다.
+   더하는 회차는 정한 시각 회차와 따로 센다. 몫 장부와 last를 바꾸지 않고 extra(마지막으로 끝까지 돈 더하는 회차의 시작과 끝)만 적는다.
+   상의 한 회차가 PC를 1분 넘게 붙잡았거나 바깥을 다섯 번 넘게 불렀으면 세 시간마다로 낮춘다(slow). 사장님이 강도를 다시 고르면 지운다 */
+export const EXTRA_TIMING = Object.freeze({
+  mid: 6 * 60 * 60_000,  // 중: 마지막 회차의 끝에서 이만큼 지난 뒤, 앱을 켤 때만
+  high: 60 * 60_000,     // 상: 마지막 회차의 끝에서 이만큼마다
+  slow: 3 * 60 * 60_000, // 부담을 재서 낮춘 상
+  busy: 60_000,          // 한 회차가 PC를 이만큼 넘게 붙잡으면 무겁다
+  calls: 5,              // 한 회차에 바깥 부름이 이만큼을 넘으면 무겁다
+});
+/* 저장한 업무 강도(0 하, 1 중, 2 상). 칸이 없거나 모르는 값은 하 */
+export const scheduleLevel = s => (s?.lv === 1 || s?.lv === 2 ? s.lv : 0);
+/* 사무실에서 고른 업무 강도를 적는다. 틀린 값이면 null, 같은 값이면 받은 값을 그대로 돌려준다. 바꾸면 낮춘 표시를 지운다 */
+export function saveLevel(s, lv) {
+  if (lv !== 0 && lv !== 1 && lv !== 2) return null;
+  if (!s || scheduleLevel(s) === lv) return s;
+  const next = { ...s };
+  delete next.lv;
+  delete next.slow;
+  return lv ? { ...next, lv } : next;
+}
+/* 더하는 회차 사이의 간격. 하는 더하는 회차가 없다(null) */
+export function extraGap(s) {
+  const lv = scheduleLevel(s);
+  return lv === 2 ? (s.slow === true ? EXTRA_TIMING.slow : EXTRA_TIMING.high) : lv === 1 ? EXTRA_TIMING.mid : null;
+}
+/* 마지막 회차의 끝: 정한 시각 회차와 사람이 돌린 회차(last), 더하는 회차(extra) 가운데 늦은 것. 없으면 null */
+const lastEnd = s => Math.max(num(s?.last?.doneAt) || 0, num(s?.extra?.doneAt) || 0) || null;
+/* 지금 더하는 회차를 띄워도 되는가. boot는 앱을 켠 뒤 처음으로 일정을 살피는 때다(중은 그때만 본다).
+   정한 시각 회차가 남았거나(다시 보기 포함) 한 시간 안에 오면 그 회차에 맡긴다. 처음 안내가 남은 첫날에는 돌지 않는다.
+   시각을 바꾸거나 다시 켠 직후의 막음(live)은 정한 시각 회차가 지난 때로 거슬러 돌지 않게 하는 막음이라 여기서는 보지 않는다.
+   도는 회차가 없는지와 화면 쪽 조건(솔리오 공간, 회원, 첫 읽기)은 부르는 쪽이 본다 */
+export function extraDue(s, now, { boot = false, firstrun = false } = {}) {
+  const gap = extraGap(s);
+  if (!s?.on || gap == null || firstDay(s, now, firstrun)) return false;
+  if (scheduleLevel(s) === 1 && boot !== true) return false;
+  if (isDue(s, now) || nextSlot(s.time, now) - now < T.near) return false;
+  const end = lastEnd(s);
+  return end == null || now - end >= gap;
+}
+/* 끝까지 돈 더하는 회차를 적는다. heavy는 이번 회차가 무거웠는가다(상이면 세 시간마다로 낮춘다). 버려진 회차는 부르는 쪽이 적지 않는다 */
+export function noteExtraDone(s, { startedAt, doneAt, heavy = false } = {}) {
+  const st = num(startedAt), dn = num(doneAt);
+  if (!s || st == null || dn == null || dn < st) return s;
+  const next = { ...s, extra: { startedAt: st, doneAt: dn } };
+  if (heavy === true && scheduleLevel(s) === 2) next.slow = true;
+  return next;
+}
+/* 점검 봇의 다음 때(사무실 상태 줄, 4-2): 정한 시각 회차와 상의 더하는 회차 가운데 이른 것. 중의 「켤 때」는 때가 아니라 세지 않는다.
+   정한 시각 회차가 곧 돌거나(nextSlotWords의 「잠시 뒤」) 더하는 회차의 때가 이미 지났으면 다음 때를 말하지 않는다(null). 꺼져 있으면 null */
+/* 정한 시각 회차의 다음 때. 더하는 회차는 점검 봇의 줄만 다시 읽으므로 사무실의 다른 봇이 말하는 다음 때는 이것이다(Fable 검수 F2) */
+export function guardSlotNextAt(s, now, { firstrun = false } = {}) {
+  if (!s?.on) return null;
+  if (nextSlotWords(s, now, { firstrun }).kind === 'soon') return null;
+  return nextSlot(s.time, now);
+}
+export function guardNextAt(s, now, { firstrun = false } = {}) {
+  const slot = guardSlotNextAt(s, now, { firstrun });
+  if (slot == null) return null;
+  const gap = scheduleLevel(s) === 2 ? extraGap(s) : null;
+  if (gap != null && !firstDay(s, now, firstrun)) {
+    const end = lastEnd(s), at = end == null ? now : end + gap;
+    // 더하는 회차는 정한 시각 한 시간 앞까지만 돈다(extraDue). 그 안쪽이면 밀린 회차가 돌지 않으니 정한 시각을 말한다(카본 검수 G1)
+    if (at < slot - T.near && now <= slot - T.near) return at > now ? at : null;
+  }
+  return slot;
+}
+
 /* 9시에서 옮길지 묻는 계정의 답(5-1). 'move'는 밤 11시로 옮기고, 'keep'은 지금 시각 그대로 둔다. 어느 쪽이든 고른 것으로 적고 묻기를 지운다.
    바꾼 때는 시각이 바뀌는 「옮기기」만 적는다. 「그대로」는 오늘 아침 몫을 건드리지 않는다. 묻는 계정이 아니거나 모르는 답이면 받은 값을 그대로 돌려준다 */
 export function answerAsk(s, choice, now = Date.now()) {

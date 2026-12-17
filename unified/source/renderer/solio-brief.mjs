@@ -1,9 +1,8 @@
 // 솔리오 구독 방의 비서 판(2026-11-20, docs/디자인/솔리오_구독비서_20261120/설계.md 3절과 7절 설계 검토 반영). DOM이 없다.
-// 유호님 11-20 「딱 하나만 봤으면 좋겠어」, 「급한것 중요한것 위주로 맨 위로」, 「토큰 출력량이 실시간으로」, 「하루에 한번씩 총 사용량 진단」.
-// 맨 위 한 가지(briefHead), 다가오는 일(briefSoon), 지금 출력(briefLive), 오늘 진단(briefDiag), 줄 안쪽 결론(poolSay)을 만든다.
-import { serviceGroups, upcoming, costOf, monthPrice, monthCredits, ultraGuess, weightOf, planKey, planName, passTip, nextRefill, balance, poolTimeline, poolRunout, serviceFacts, shareOf, flowCreditOf, apiCreditOf, apiCreditPlan, nameOf, num, usedShown, DAY_MS } from './subscriptions-model.mjs';
+// 유호님 11-20 「딱 하나만 봤으면 좋겠어」, 「급한것 중요한것 위주로 맨 위로」, 「하루에 한번씩 총 사용량 진단」. 지금 출력(오늘 쓴 토큰)은 12-18에 걷어냈다.
+// 맨 위 한 가지(briefHead), 다가오는 일(briefSoon), 오늘 진단(briefDiag), 줄 안쪽 결론(poolSay)을 만든다.
+import { serviceGroups, upcoming, costOf, monthPrice, monthCredits, ultraGuess, weightOf, planKey, planName, passTip, nextRefill, balance, poolTimeline, poolRunout, serviceFacts, shareOf, flowCreditOf, apiCreditOf, apiCreditPlan, nameOf, num, usedShown, readAhead, DAY_MS } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, whenWords, josa, joinNames, benefitInfo } from './solio-today.mjs';
-import { tokenDay, tokenText } from './subscriptions-tokens.mjs';
 /* 풀 모의와 계정 사실은 subscriptions-model.mjs 한 곳에 있다(구조 다시 보기 5절). 시험과 옛 호출을 위해 이름을 그대로 내보낸다 */
 export { poolRunout };
 
@@ -11,13 +10,10 @@ const HOUR = 3600e3, SOON_MS = 48 * HOUR;
 /* 문자판 바깥 눈금이 보이는 길이: 지금부터 사흘(11-20 유호님이 고르신 A 문자판) */
 export const DIAL_MS = 72 * HOUR;
 export const SOON_SHOWN = 3;      // 첫 화면의 다가오는 일(설계 검토 D11). 나머지는 상세내역 맨 위
-export const RECENT_MS = 10 * 60e3;
-const KEEP_MS = 15 * 60e3;
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
 /* 진단 판정의 문턱(설계 3.4 · 7절 D2 · D3) */
 export const DIAG = Object.freeze({ shortShare: 0.5, earlyMs: DAY_MS, minWindows: 2, target: 80, spareOne: 15, creditShort: 0.9, creditSpare: 0.1 });
 const VERDICT_WORD = Object.freeze({ short: '모자람', spare: '남음', fit: '알맞음', young: '아직 모름' });
-const TOOL_NAME = Object.freeze({ claude: 'Claude Code', gpt: 'Codex', grok: 'Grok', gemini: 'Gemini' });
 /* Codex와 Gemini의 %는 CLI 한도라 구독 전체(웹 · 앱)를 말하지 못한다(subscriptions-model.mjs 2차 검수 P1-1, 설계 검토 D3) */
 const CLI_ONLY = Object.freeze({ gpt: { tool: 'Codex', web: 'ChatGPT 웹과 앱' }, gemini: { tool: 'Antigravity', web: 'Gemini 웹과 앱' } });
 
@@ -30,6 +26,8 @@ const here = g => g.accounts.filter(a => !a.away);
 const svcName = g => (g.service && SOLIO_TODAY_NAMES[g.service]) || String(g.label || '').trim() || '직접 넣은 구독';
 const dayStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const daysBetween = (t, now) => Math.round((dayStart(t) - dayStart(now)) / DAY_MS);
+/* 이 PC 시각의 날(YYYY-MM-DD). 하루 한 번 진단이 같은 날인지 본다. 이름은 12-18에 걷어낸 토큰 모듈에서 가져다 쓰던 그대로 둔다 */
+const tokenDay = t => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 /* 예측한 때(「…쯤」은 반올림, 「…까지는」은 내림)는 풀 모의의 forecast가 한 번만 센다. 여기서는 다시 반올림하지 않는다(구조 다시 보기 P2-2) */
 const spoken = (t, now) => whenWords(t, now, { withTime: true });
 /* 다가오는 일 왼쪽 칸: 「오늘 22:15」, 「내일 10:59」, 「모레 07:00」, 그 뒤 「일 03:00」 */
@@ -358,73 +356,19 @@ export const diagKey = snapshot => [snapshot?.settings?.goal || '', snapshot?.se
    오늘 아직 읽지 않았으면 앞 진단을 그대로 두고, 앞 진단이 없을 때만 지금 자료로 센다. memo는 컨트롤러가 들고 있다 */
 export function dailyDiag(memo, snapshot, groups, now) {
   const at = snapshot?.check?.at || null, key = diagKey(snapshot);
-  const readToday = at !== null && tokenDay(at) === tokenDay(now);
+  // 확인 때가 지금보다 뒤면(PC 시계를 뒤로 돌린 경우) 같은 날이어도 오늘 읽은 자료로 치지 않는다. 그 자료로 센 진단을 그날 것으로 잠그면
+  // 다시 읽어 확인 때가 지금이 된 뒤에도 그날 내내 옛 진단이 남는다(readAhead, 0.6.5 검수 후속 카본 A1)
+  const readToday = at !== null && !readAhead(at, now) && tokenDay(at) === tokenDay(now);
   if (memo?.diag && memo.key === key && (memo.day === tokenDay(now) || !readToday)) return memo;
   return { day: readToday ? tokenDay(now) : null, key, at, diag: briefDiag(snapshot, groups, now) };
 }
-/* 진단 제목 옆의 때: 「오늘 07:12에 읽은 기록으로」, 「어제 23:40에 읽은 기록으로」 */
+/* 진단 제목 옆의 때: 「오늘 07:12에 읽은 기록으로」, 「어제 23:40에 읽은 기록으로」.
+   읽은 때가 지금보다 뒤면(PC 시계를 뒤로 돌린 경우) 아직 오지 않은 시각을 말하지 않는다(readAhead, 0.6.5 검수 후속) */
 export function diagWhen(at, now) {
-  if (!at) return '';
+  if (!at || readAhead(at, now)) return '';
   const d = new Date(at), days = daysBetween(at, now);
   const day = days === 0 ? '오늘' : days === -1 ? '어제' : (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
   return day + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + '에 읽은 기록으로';
-}
-
-/* ── 지금 출력(설계 3.3, 설계 검토 D7 · D8) ── */
-/* 오늘 출력 토큰 합과 도구마다의 몫 */
-export function todayOut(tokens, now) {
-  const day = tokenDay(now), by = {};
-  let out = 0;
-  for (const r of Array.isArray(tokens?.cells) ? tokens.cells : []) {
-    if (!Array.isArray(r) || r[0] !== day) continue;
-    const v = Number(r[4]) || 0;
-    out += v; by[r[1]] = (by[r[1]] || 0) + v;
-  }
-  return { day, out, by };
-}
-/* 실시간으로 받은 오늘 합계를 (때, 값)으로 15분까지 기억한다. 세는 중이거나 다 훑은 셈(scannedAt)이 바뀐 알림, 날이 바뀐 알림은
-   그 사이 밀린 몫이 섞이므로 기억을 비우고 그 값을 새 바닥으로 삼는다. 돌려주는 값은 새 기억(바꾸지 않은 배열은 그대로) */
-export function tokSample(samples, tokens, prev, now) {
-  if (!tokens || tokens.enabled !== true) return [];
-  const t = todayOut(tokens, now), list = samples || [], last = list[list.length - 1];
-  // 처음 세는 중(scannedAt 없음)이거나 날이 바뀌면 새로 센다. 15분마다의 다시 세기(scanning)는 기억을 그대로 둔다(Fable 최종 F3)
-  if (!last || last.day !== t.day || (tokens.scanning && !tokens.scannedAt)) return [{ t: now, day: t.day, out: t.out }];
-  if (tokens.scanning) return list;
-  // 다 훑은 셈(5분마다)이 바뀐 알림은 그 사이 밀린 몫을 담는다. 기억을 비우지 않고 앞 값들을 그만큼 올려 잇는다.
-  // 비우면 10분 넘게 켜 둔 방이 셈마다 「쉬는 중」으로 떨어졌다(화면 검수 A4). 밀린 몫은 최근 10분에 넣지 않는다(적게 잡는 쪽)
-  // 마지막 하나는 오래돼도 남긴다(10분 넘게 조용했어도 바닥이 있어야 「쉬는 중」을 말한다)
-  // 15분보다 오래된 기억은 지우되 그 가운데 가장 늦은 하나는 바닥으로 남긴다. 오래 쉬다 다시 쓰면 10분 전 값이 그것이다(GPT 검수 GA14)
-  const old = list.filter(s => s.t < now - KEEP_MS), kept = list.filter(s => s.t >= now - KEEP_MS), base = old.length ? [old[old.length - 1], ...kept] : kept.length ? kept : [last];
-  // 셈이 바뀐 알림도 같은 바닥을 남긴 채 올려 잇는다(화면 검수 r2 A10)
-  if (prev && prev.scannedAt !== tokens.scannedAt) { const shift = t.out - last.out; return base.map(s => ({ ...s, out: s.out + shift })); }
-  return last.out === t.out ? base : [...base, { t: now, day: t.day, out: t.out }];
-}
-/* 최근 10분의 출력: 10분 전 값과의 차이. 기억한 지 10분이 안 됐으면 처음 기억한 값과의 차이(partial) */
-export function recentOut(samples, now) {
-  // 자정을 넘긴 기억(어제 밤 값)은 오늘 차이에 섞지 않는다(화면 검수 r2 A11)
-  const day = tokenDay(now), list = (samples || []).filter(s => s.day === day);
-  if (!list.length) return null;
-  const last = list[list.length - 1], before = list.filter(s => s.t <= now - RECENT_MS);
-  const base = before.length ? before[before.length - 1] : list[0];
-  return { delta: Math.max(0, last.out - base.out), partial: !before.length };
-}
-/* 지금 출력 줄 하나. state: off · first · error · on. 최근 10분은 기억(samples)만으로 센다: 10분 전 기억이 없으면 「방금부터」 */
-export function briefLive(tokens, samples, now) {
-  if (!tokens) return null;
-  if (tokens.enabled !== true) return { state: 'off', big: '', unit: '', small: '토큰 세기가 꺼져 있습니다.' };
-  if (!tokens.scannedAt && tokens.scanning) {
-    const p = tokens.progress, part = p && Number.isFinite(p.done) && Number.isFinite(p.total) ? ' ' + fmt(p.done) + '/' + fmt(p.total) : '';
-    return { state: 'first', big: '', unit: '', small: '처음 세는 중입니다.' + part };
-  }
-  if (!tokens.scannedAt && tokens.error) return { state: 'error', big: '', unit: '', small: '세다가 멈췄습니다.' };
-  const t = todayOut(tokens, now), r = recentOut(samples, now);
-  const top = Object.entries(t.by).sort((a, b) => b[1] - a[1])[0];
-  // 「Claude Code 100%」만으로는 무엇의 몫인지 몰랐다. 어디서 쓴 몫인지 말한다(미학 맹검 11-24 3차)
-  const share = top && t.out > 0 ? (TOOL_NAME[top[0]] || top[0]) + '에서 ' + Math.round((top[1] / t.out) * 100) + '%' : '';
-  // 기억한 지 10분이 안 됐으면 「방금부터」다. 10분 넘게 늘지 않았으면 쉬는 중이다
-  const recent = !r ? '' : r.partial ? (r.delta > 0 ? '방금부터 ' + tokenText(r.delta) : '') : r.delta > 0 ? '최근 10분 ' + tokenText(r.delta) : '최근 10분은 쉬는 중';
-  // 「출력 토큰」은 낯선 말이다. AI가 답으로 쓴 양이라고 쓴다(상세내역 「모델별 토큰 · AI가 답으로 쓴 글의 양」과 같은 말)
-  return { state: 'on', big: tokenText(t.out), unit: '오늘 AI가 답으로 쓴 토큰', small: [recent, share].filter(Boolean).join(' · '), out: t.out };
 }
 
 /* ── 문자판(11-20 유호님이 고르신 A, 설계 10절) ──
@@ -556,8 +500,7 @@ function boardRow(a, g, prices, now) {
    그 계정에 일을 맡겨도 되는지 볼 수 있게 하되, 다른 계정 로그인 중인 줄(awayRow)처럼 흐린 'away' 모양으로 그려 쓸 수 있는 계정으로 읽히지 않게 한다.
    계정은 여전히 「못 읽음」으로 센다(unread). 실제로 읽은 주간 값이 없거나 읽은 때가 지금보다 뒤이거나 주간 초기화 때가 지났거나 일주일보다 멀면 null을 돌려 「읽지 못했습니다」로 둔다 */
 /* 읽은 때가 지금보다 뒤인 값은 읽지 않은 것으로 본다. PC 시계를 뒤로 돌리면 「내일」 읽은 값이 마지막 값처럼 보였다(PC 0.6.4 검수 GA3).
-   본체가 읽은 때를 적은 뒤에 화면이 그리므로 보통은 지금보다 앞서고, 1분은 여유로 둔다 */
-const readAhead = (at, now) => at > now + 60e3;
+   판정은 계정 줄, 「오늘은 이 계정부터」와 같은 subscriptions-model의 readAhead 하나다(0.6.5 검수 F1) */
 function staleRow(a, base, now) {
   // 원본 live.weekly만 쓴다. lastGauge는 다 쓴 때(usedUpAt)나 앞 초기화 일정으로 보충될 수 있어, 읽지 않은 「주간 100%」나 어림 초기화 때가 섞인다(12-16 GPT 6.3 검수 P1-2)
   // 그 값을 읽은 계정(live.email)이 지금 줄의 계정과 같을 때만 쓴다. 메일 없이 읽혔거나 옛 판에서 저장된 값, 다른 계정의 값은
@@ -797,7 +740,7 @@ export function briefReport(snapshot, groups, now, head, skip = []) {
   return { lead, items };
 }
 
-/* 스냅숏에서 나오는 판(맨 위, 다가오는 일, 진단, 줄 안쪽 결론). 지금 출력은 따로 붙인다(briefLive).
+/* 스냅숏에서 나오는 판(맨 위, 다가오는 일, 진단, 줄 안쪽 결론).
    today는 solioToday의 결과다. ready일 때만 맨 위를 바꾼다. 줄을 접을지(fold)는 상태로 정한다(설계 검토 D9) */
 const FOLD = new Set(['ready', 'stale', 'rereading', 'projected', 'first']);
 export function solioBrief({ today, snapshot, memo = null } = {}, now = Date.now()) {

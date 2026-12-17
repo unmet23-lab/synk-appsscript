@@ -1,7 +1,7 @@
 // 솔리오 첫 화면(PC 클라이언트 1단계, 2026-11-16)의 맨 위 문장과 구독별 줄을 구독 스냅숏에서 만든다. DOM이 없다.
 // 규칙의 원문은 docs/디자인/플랫폼_클라이언트_검정구_20261116/1단계_구현설계.md 8절이다. 셈은 subscriptions-model.mjs를 그대로 쓰고,
 // 새로 세는 것은 「쓰는 속도를 셀 기록이 사흘 안 됐는지」(rate3가 없는 계정이 있는지) 하나뿐이다.
-import { serviceGroups, poolTimeline, serviceFacts, balance, monthCredits, nextBill, freshness, DAY_MS, usageDays, monthPrice, monthlyBill, nextRefill, planKey, weightOf } from './subscriptions-model.mjs';
+import { serviceGroups, poolTimeline, serviceFacts, balance, monthCredits, nextBill, freshness, readAhead, DAY_MS, usageDays, monthPrice, monthlyBill, nextRefill, planKey, weightOf } from './subscriptions-model.mjs';
 
 /* 서비스의 짧은 이름은 이 표 한 곳에서만 읽는다(문장 · 줄 · 화면 읽기 프로그램의 글). gpt 줄의 남은 양은 Codex가 알려 주는 한도다 */
 export const SOLIO_TODAY_NAMES = Object.freeze({ claude: 'Claude', gpt: 'Codex', gemini: 'Gemini', higgsfield: 'Higgsfield', typecast: 'Typecast' });
@@ -64,7 +64,8 @@ const spokenWhen = (t, now) => whenWords(t, now, { withTime: true });
 export function readLine(checkAt, now, checking) {
   // 한 번도 읽지 않았으면 「처음 읽고 있습니다」다. 맨 위 문장과 줄 문구와 맞춘다(0.4.95 원천 후보 검수 E2)
   if (checking) return checkAt ? '다시 읽고 있습니다.' : '처음 읽고 있습니다.';
-  if (!checkAt) return '';
+  // 확인한 때가 지금보다 뒤면(PC 시계를 뒤로 돌린 경우) 몇 분 전인지 몰라 쓰지 않는다(readAhead, 0.6.5 검수 F1)
+  if (!checkAt || readAhead(checkAt, now)) return '';
   const age = Math.max(0, now - checkAt);
   if (age < 2 * 60e3) return '방금 읽은 값입니다.';
   if (age < 3600e3) return Math.floor(age / 60e3) + '분 전에 읽은 값입니다.';

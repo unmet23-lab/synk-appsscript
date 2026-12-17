@@ -9,7 +9,7 @@ export const MEMBER_INSIGHT = Object.freeze({
   name: '내 성향',
   kicker: '내가 고른 것과 실제 학습 기록',
   headline: '내가 고른 것과 실제로 한 것을 나눠서 봐요.',
-  description: '직접 고른 관심사·이용 방식과 WORLD 학습 기록을 나눠 보여 주고, 왜 그렇게 봤는지 근거도 보여 줘요.',
+  description: '직접 고른 관심사·이용 방식과 SYNK LEVEL 학습 기록을 나눠 보여 주고, 왜 그렇게 봤는지 근거도 보여 줘요.',
   status: 'integrated',
   statusLabel: '로그인하면 바로',
   embedded: true,

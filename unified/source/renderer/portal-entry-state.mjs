@@ -62,7 +62,7 @@ export const PORTAL_PURPOSE_ITEMS = Object.freeze([
   Object.freeze({
     id: 'world',
     index: '03',
-    name: 'WORLD',
+    name: 'SYNK LEVEL',
     description: '한국어 학습과 게임, TOPIK 연습',
     external: true,
   }),

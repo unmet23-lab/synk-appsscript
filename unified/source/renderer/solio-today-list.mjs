@@ -12,6 +12,7 @@ import { collectSourceArgs } from './solio-collect-model.mjs';
 import { dayWords, opsTask, opsDataError, readOps, OPS_DRAFT } from './solio-today-ops.mjs';
 import { readMoney, trimDues } from './solio-today-money.mjs';
 import { readBots } from './solio-bots-model.mjs';
+import { BOT_ORDER, checkBot, bizBots, queueBot, opsBot, setupBot, friendOf } from './solio-office-model.mjs';
 export { dayWords };
 
 /* ── 계약 ── */
@@ -107,6 +108,9 @@ export function validateItem(item) {
   }
   return bad;
 }
+/* 줄의 봇 칸(사무실 5절): bot은 그 줄을 올린 봇(없으면 null), bots는 두 봇의 수에 드는 줄, failed는 원천이 실패를 알리려고 세운 줄, later는 다음 때를 알리는 줄이다.
+   failed와 later는 사무실의 「오늘 목록에 올린 일」에 세지 않는다 */
+const botPart = item => ({ bot: item?.bot ?? null, ...(Array.isArray(item?.bots) && item.bots.length > 1 ? { bots: [...item.bots] } : {}), ...(item?.failed === true ? { failed: true } : {}), ...(item?.later === true ? { later: true } : {}) });
 /* 계약을 어긴 줄은 버리지 않고 제목과 여는 곳만 남긴 줄로 낮춘다(실제 앱) */
 export function degradeItem(item) {
   const src = TODAY_SOURCES.includes(item?.src) ? item.src : 'check';
@@ -114,7 +118,7 @@ export function degradeItem(item) {
   const open = (Array.isArray(item?.detail?.acts) ? item.detail.acts : []).find(a => isObj(a) && a.kind === 'open' && typeof a.label === 'string' && a.label && isObj(a.run));
   const title = cutTitle(item?.title || '확인할 일') || '확인할 일';
   return { id, src, band: LIST_BANDS.includes(item?.band) ? item.band : 'now', rank: Number.isFinite(item?.rank) ? item.rank : 999,
-    title, line: '', meta: '', fp: typeof item?.fp === 'string' && item.fp ? item.fp : hashText(id), group: null, row: item?.row || null,
+    title, line: '', meta: '', fp: typeof item?.fp === 'string' && item.fp ? item.fp : hashText(id), group: null, row: item?.row || null, ...botPart(item),
     detail: { kind: 'card', head: title, lead: '', table: [], draft: null, note: '', acts: open ? [act('open', flat(open.label), 'open', { go: true, run: open.run })] : [] } };
 }
 
@@ -279,7 +283,7 @@ export function fromCheck({ checkup = null, office = null, run = null, fixes = n
         const n = isObj(x.replies) && Number.isFinite(x.replies.n) ? x.replies.n : 0, to = n > 0 && flat(x.replies.deptId) ? { kind: 'office-feature', feature: 'auto-reply', deptId: x.replies.deptId } : null;
         if (!to) { rows.push({ ...base, kind: 'todo' }); continue; }
         const head = `답장 초안 ${n}건 확인하고 보내기`, lead = '자동 답장 비서가 써 두었습니다. 읽어 보고 보내면 목록에서 빠집니다.';
-        items.push({ id: 'check:todo', src: 'check', band: 'now', rank: 105, title: head, line: firstSay(lead), meta: '', fp: fpOf('todo', head), group: null, row: 'todo',
+        items.push({ id: 'check:todo', src: 'check', band: 'now', rank: 105, title: head, line: firstSay(lead), meta: '', fp: fpOf('todo', head), group: null, row: 'todo', bot: checkBot('todo'),
           detail: { kind: 'card', head, lead, table: [], draft: null, facts: [], note: '', fail: false, acts: goOne([act('open', openLabel(to), 'open', { run: { open: to } })]) } });
         rows.push({ ...base, kind: 'item' });
         continue;
@@ -307,7 +311,10 @@ export function fromCheck({ checkup = null, office = null, run = null, fixes = n
       if (isObj(x.open)) acts.push(act('open', openLabel(x.open), 'open', { run: { open: { ...x.open } } }));
       // 줄이 제 할 일의 이름(todo)을 실었으면 그것이 제목이다(새 판이 자동 백업뿐일 때)
       const title = cutTitle(flat(x.todo) || named?.title || nameWord(name, word));
+      // 사업 점검 줄은 남은 조건으로 봇을 정한다(사무실 5절). 섞였으면 얼굴은 기획 봇이고 두 봇의 수에 든다
+      const bb = x.key === 'biz' ? bizBots(kept ?? x.why) : null;
       items.push({ id: 'check:' + x.key, src: 'check', band: 'now', rank: 600 + runRank(x.key), title, line, meta, fp: fpOf(x.key, word, need.join('\n') || line), group: null, row: x.key,
+        bot: bb ? bb.bot : checkBot(x.key), ...(bb && bb.bots.length > 1 ? { bots: bb.bots } : {}),
         detail: { kind: 'card', head: title, lead: line, table: checkTable(x), draft: null, facts, note: f ? flat(f.note) : '', fail: f?.fail === true, acts: goOne(acts, a => a.id === 'fix') } });
       rows.push({ ...base, kind: 'item' });
       continue;
@@ -363,7 +370,7 @@ function fromAgendaRow(raw, now = Date.now()) {
   return {
     id, src: 'queue', band: 'now', rank: urgent ? 108 : 180,
     title, line: firstSay(rawDetail), meta, fp: fpOf('agenda', rawId, title, rawDetail, at || '', urgent ? '1' : '0'),
-    group: null, row: null,
+    group: null, row: null, bot: queueBot('agenda-'),
     detail: { kind: 'card', head: title, lead, table, draft: null, facts: [], note: '', acts },
   };
 }
@@ -380,7 +387,7 @@ export function fromQueue(queue, now = Date.now()) {
     const named = flat(card.todo), title = cutTitle(named || card.say || '확인할 일') || '확인할 일', line = flat((named && card.todoLine) || card.then);
     const draft = copyOf(card), reply = card.key.startsWith('quote:'), acts = queueActs(card);
     out.push({ id: 'queue:' + safeKey(card.key), src: 'queue', band: setup ? 'setup' : 'now', rank: (setup ? 150 : TIER_RANK[card.tier] || 710) + i / 1000,
-      title, line: firstSay(line), meta: '', fp: queueFp(card), group: reply ? 'reply' : null, row: null,
+      title, line: firstSay(line), meta: '', fp: queueFp(card), group: reply ? 'reply' : null, row: null, bot: queueBot(card.key),
       // 문의 묶음 안에서 쓸 이름과 손님 글. 일감의 문의는 메일 제목만 안다
       ...(reply ? { ask: { who: cutTitle(card.who || title), said: flat(card.subject) ? `「${flat(card.subject)}」` : flat(card.then) } } : {}),
       // 쪽글은 나가는 것 한 줄이다. 누를 것이 없는 카드(Windows 확인 기다림)는 무엇을 하면 빠지는지를 대신 말한다
@@ -448,7 +455,7 @@ export function fromOps(data, at = Date.now()) {
     if (lead && draft) { asks.push({ id, key: id, who: askName(title), when: r.ref, said: r.said, draft, note: r.tip, fp, acts: goOne(acts, a => a.id === 'copy') }); continue; }
     const band = now ? 'now' : 'week';
     const rank = now ? (lead ? 120 : 200 + OPS_NOW.indexOf(kind)) : 800 + (OPS_WEEK.includes(kind) ? OPS_WEEK.indexOf(kind) : OPS_WEEK.length);
-    items.push({ id, src: 'ops', band, rank, title, line: r.line, meta: r.meta, fp, group: null, row: null,
+    items.push({ id, src: 'ops', band, rank, title, line: r.line, meta: r.meta, fp, group: null, row: null, bot: opsBot(kind, c.id),
       detail: { kind: 'card', head: title, lead: r.lead, table: r.table, draft: draft ? { text: draft, label: OPS_DRAFT[kind] || '초안' } : null, facts: r.facts, preview: r.preview,
         note: '', acts: goOne(acts, now && draft ? a => a.id === (make.length ? 'make' : 'copy') : null) } });
   }
@@ -478,7 +485,7 @@ export function fromMoney(money, { cards = [], shop = '', items = [] } = {}) {
   });
   return { items: joined, rows: rows.map(r => {
     const [head, sub] = r.key, id = `ops:${head}-${safeKey(sub)}`, title = cutTitle(r.title);
-    return { id, src: 'ops', band: r.band, rank: r.rank, title, line: r.line, meta: r.meta, fp: fpOf(head, ...r.fp), group: null, row: null,
+    return { id, src: 'ops', band: r.band, rank: r.rank, title, line: r.line, meta: r.meta, fp: fpOf(head, ...r.fp), group: null, row: null, bot: 'money',
       detail: { kind: 'card', head: title, lead: r.lead, table: r.table, draft: r.draft, facts: r.facts, preview: r.preview || null, note: r.note, acts: goOne(r.acts.map(a => actOf(a, id)), a => r.acts.find(x => x.go === true)?.id === a.id) } };
   }) };
 }
@@ -513,7 +520,7 @@ export function fromCollect(snap, now = Date.now()) {
       act('skip', '이번 공고는 넘기기', 'skip', { ends: true, undo: true, said: '이번 공고는 넘겼습니다.', run: { ledger: 'skip' } })];
     const table = [['마감', d === 0 ? `${i.deadlineText}, 오늘` : `${i.deadlineText}, ${d}일 남음`], ...(i.scale ? [['지원 규모', i.scale]] : []), ...(i.why ? [['맞는 까닭', i.why]] : [])];
     return { id: 'collect:' + safeKey(i.id), src: 'collect', band: 'week', rank: 400 + d, title, line: flat(i.organizer), meta: d === 0 ? '오늘 마감' : `${d}일 남음`,
-      fp: collectFp(i), group: null, row: null, detail: { kind: 'card', head: title, lead: '모은 자료 가운데 내 가게와 맞는 공고입니다.', table, draft: null, note: '', acts: goOne(acts, a => a.id === 'look') } };
+      fp: collectFp(i), group: null, row: null, bot: 'grant', detail: { kind: 'card', head: title, lead: '모은 자료 가운데 내 가게와 맞는 공고입니다.', table, draft: null, note: '', acts: goOne(acts, a => a.id === 'look') } };
   });
 }
 
@@ -523,7 +530,9 @@ export function fromCollect(snap, now = Date.now()) {
 export function fromBots(bots, now = Date.now()) {
   return readBots(bots?.snap, { values: bots?.values, now }).map(r => {
     const head = cutTitle(r.head), acts = r.acts.map(a => (a.later ? later() : act(a.id, a.label, a.kind, { ends: a.ends === true, undo: a.undo === true, disabled: a.disabled === true, ...(a.said ? { said: a.said } : {}), run: a.run })));
+    // 정해진 때에 스스로 한 일은 모두 기획 봇의 일이다. 끝내지 못함과 다음 때 줄은 찾은 것이 아니라 사무실의 수에 들지 않는다
     return { id: `${r.src}:${safeKey(r.key)}`, src: r.src, band: r.band, rank: r.rank, title: cutTitle(r.title), line: r.line, meta: r.meta, fp: fpOf(...r.fp), group: null, row: null,
+      bot: r.src === 'setup' ? setupBot(r.key) : 'grant', ...(r.key === 'bot-fail' ? { failed: true } : {}), ...(r.key === 'bot-later' ? { later: true } : {}),
       detail: { kind: r.kind, head, lead: r.lead, table: r.table, draft: null, note: r.note, ...(r.fields ? { fields: r.fields, preview: null } : {}), acts: goOne(acts, a => r.acts.find(x => x.go === true)?.id === a.id) } };
   });
 }
@@ -550,7 +559,7 @@ export function fromSetup({ setups = [], fixes = null, canon = null, form = null
   const out = [];
   // short는 줄에 설 짧은 글, line은 자세히에서 읽을 글이다. 짧은 글이 없으면 같은 글을 쓴다
   const card = (key, row, rank, title, short, line, acts, note = '', fail = false, said = '') => ({ id: 'setup:' + key, src: 'setup', band: 'setup', rank, title: cutTitle(title), line: stop(short || line), meta: '',
-    fp: fpOf(key, title, line), group: null, row, detail: { kind: 'card', head: cutTitle(title), lead: stop(line), table: [], draft: null, note, fail, acts: goOne([...acts, later(said)]) } });
+    fp: fpOf(key, title, line), group: null, row, bot: setupBot(key, row), detail: { kind: 'card', head: cutTitle(title), lead: stop(line), table: [], draft: null, note, fail, acts: goOne([...acts, later(said)]) } });
   const typing = isObj(form) && form.typing === true;
   for (const { key, setup } of setups) {
     if (!isObj(setup)) continue;
@@ -589,7 +598,7 @@ function canonItem(canon, form) {
   const save = act('save', '저장하기', 'do', { busy: form?.busy === true, disabled: !any, ends: true, run: { canon: true } });
   const title = '내 가게 정보 채우기', line = '네 칸만 적으면 됩니다.';
   return { id: 'setup:canon', src: 'setup', band: 'setup', rank: 100, title, line, meta: '',
-    fp: fpOf('canon', title, line), group: null, row: 'biz',
+    fp: fpOf('canon', title, line), group: null, row: 'biz', bot: setupBot('canon'),
     detail: { kind: 'form', head: '내 가게 정보 채우기', lead: '이 네 칸으로 솔리오가 답장 초안을 쓰고 맞는 자료를 모읍니다.', fields, preview: canonPreview(values),
       note: flat(form?.msg), fail: form?.fail === true, acts: goOne([save, later()], a => a.id === 'save') } };
 }
@@ -720,7 +729,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   if (replyAsks.length) {
     const cur = replyAsks.find(a => a.key === u.ask) || replyAsks[0];
     checked.push({ id: 'queue:replies', src: 'queue', band: 'now', rank: 100, title: `문의 ${replyAsks.length}건에 답하기`, line: replyAsks.map(a => a.who).slice(0, 2).join(', '),
-      meta: '', fp: fpOf(...replyAsks.map(a => a.fp)), group: null, row: null,
+      meta: '', fp: fpOf(...replyAsks.map(a => a.fp)), group: null, row: null, bot: 'guest',
       detail: { kind: 'reply', head: `문의 ${replyAsks.length}건에 답하기`, lead: replyAsks.length > 1 ? '초안을 보낸 뒤 끝냈다고 표시하면 다음 문의가 펼쳐집니다.' : '초안을 보낸 뒤 끝냈다고 표시하면 목록에서 빠집니다.', cur: cur.key, asks: replyAsks } });
   }
   const byBand = b => checked.filter(i => i.band === b).sort((x, y) => x.rank - y.rank || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
@@ -765,7 +774,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const busyOf = id => Object.keys(busy).some(b => busy[b] === true && b.startsWith(id + '#'));
   let no = 0;
   // 하는 중은 조정기가 쥔 것(busy)과 원천이 동작에 달아 준 것(점검 줄의 다시 읽기, 내 가게 정보 저장) 둘이다
-  const row = i => ({ id: i.id, no: ++no, title: i.title, line: i.line, meta: busyOf(i.id) || i.detail.acts?.some(a => a.busy === true) || (i.id === 'queue:replies' && i.detail.asks.some(a => busyOf(a.key))) ? '하는 중' : i.meta });
+  const row = i => ({ id: i.id, no: ++no, friend: friendOf(i.bot), title: i.title, line: i.line, meta: busyOf(i.id) || i.detail.acts?.some(a => a.busy === true) || (i.id === 'queue:replies' && i.detail.asks.some(a => busyOf(a.key))) ? '하는 중' : i.meta });
   const shown = { setup: bands.setup.map(row), now: bands.now.map(row), week: weekOpen ? bands.week.map(row) : [] };
 
   // 자세히. 동작은 장면에 run 없이 싣고, 원래 동작은 단추 열쇠 표(found)로만 쥔다
@@ -857,6 +866,26 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const goDetail = controls.some(x => x.slot === 'act' && x.go);
   for (const x of controls) if (x.slot === 'fixed') x.go = x.id === 'sweep' && !goDetail && !x.off;
 
+  // 사무실의 수(사무실 4-2): 봇마다 오늘 목록에 올린 줄(m)과 괜찮다고 본 점검 줄(k), 읽지 못한 점검 줄(miss), 원천이 실패를 알린 줄(failed).
+  // 두 봇에 드는 줄은 봇마다 세고 합에는 한 번만 센다. 다음 때를 알리는 줄과 실패를 알리는 줄은 올린 일이 아니다. 첫날 아직 점검하지 않은 줄은 읽지 못한 것이 아니다
+  const per = Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, ids: [] }]));
+  let listedN = 0, fineN = 0;
+  for (const i of [...bands.setup, ...bands.now, ...bands.week]) {
+    const bs = (Array.isArray(i.bots) && i.bots.length ? i.bots : [i.bot]).filter(b => typeof b === 'string' && Object.hasOwn(per, b));
+    if (!bs.length || i.later === true) continue;
+    if (i.failed === true) { for (const b of bs) per[b].failed++; continue; }
+    listedN++;
+    for (const b of bs) { per[b].m++; per[b].ids.push({ id: i.id, title: i.title }); }
+  }
+  for (const r of fineRows) {
+    const b = checkBot(r.key);
+    if (!b || !per[b]) continue;
+    if (r.state === 'ok') { per[b].k++; fineN++; } else if (r.state === 'unsure' && !notYet) per[b].miss++;
+  }
+  const nowStep = runInfo ? runInfo.steps.find(x => x.state === 'now') || null : null;
+  const tally = { bots: per, total: { listed: listedN, fine: fineN }, failedSrc: TODAY_SOURCES.filter(x => states[x] === 'failed' || states[x] === 'partial'),
+    run: nowStep ? { bot: checkBot(nowStep.key) ?? null, key: nowStep.key, label: nowStep.name } : null };
+
   const scene = {
     visible: true, phase: running ? 'running' : 'idle', date: dateWords(now), head, note: flat(note),
     bands: { setup: { name: BAND_K.setup, n: bands.setup.length, rows: shown.setup }, now: { n: bands.now.length, rows: shown.now }, week: { n: w, open: weekOpen, rows: shown.week } },
@@ -867,7 +896,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
       progress: runInfo ? { n: runInfo.step, of: runInfo.total, percent: runInfo.percent, label: `점검 중 ${Math.min(runInfo.total, runInfo.step + 1)} / ${runInfo.total}` } : null },
     toast, menu, open, narrow, count: n, controls,
   };
-  return { scene, resolve: id => (typeof id === 'string' && found.has(id) ? found.get(id) : null) };
+  return { scene, resolve: id => (typeof id === 'string' && found.has(id) ? found.get(id) : null), tally };
 }
 export const buildTodayList = args => buildTodayModel(args).scene;
 

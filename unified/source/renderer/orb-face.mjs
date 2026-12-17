@@ -17,9 +17,10 @@ import { PLACES, placeKey, placeOf, placeTabs, placeBar, moreItems, fanPlaces, A
 import { buildShop } from './solio-shop-view.mjs';
 import { botFailSay, placeOf as botPlaceOf, BOT_CONSENT, BOT_TEXT } from './solio-bots-model.mjs';
 import { TODAY_CHECKUP_STEPS, TODAY_GROUPS, TODAY_ROW_NAME, todayOfficeSteps, openLabel } from './solio-today-oneclick.mjs';
-import { TODAY_SCHEDULE_KEY, TODAY_SCHEDULE_TIMING, normalizeSchedule, shouldAutoRun, noteAutoStart, noteRunDone, justSaid, scheduleLine, clockWords, saveSettings, answerAsk, askWords, nextSlotWords, neverRan, slotOf as todaySlotOf } from './solio-today-schedule.mjs';
+import { TODAY_SCHEDULE_KEY, TODAY_SCHEDULE_TIMING, normalizeSchedule, shouldAutoRun, noteAutoStart, noteRunDone, justSaid, scheduleLine, clockWords, saveSettings, answerAsk, askWords, nextSlotWords, neverRan, slotOf as todaySlotOf, scheduleLevel, saveLevel, extraDue, noteExtraDone, guardNextAt, guardSlotNextAt, EXTRA_TIMING } from './solio-today-schedule.mjs';
 import { safeKey, doneForQueue, joinStates } from './solio-today-list.mjs';
 import { createTodayListCtl } from './solio-today-list-ctl.mjs';
+import { officeScene, officeLedgerRead, officeLedgerAdd, OFFICE_KEY, OFFICE_KEEP_MS, SAY_MS, BOT_ORDER, isBot, checkBot, collectBot, inboxBot, fullName, lvChangeText, levelOf } from './solio-office-model.mjs';
 import { collectTodoItems, collectSetup, collectConsent, collectSourceSay, COLLECT_TEXT, COLLECT_FEATURES } from './solio-collect-model.mjs';
 import { solioBrief } from './solio-brief.mjs';
 import { booksNotice } from './solio-books.mjs';
@@ -305,6 +306,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
      주 단추 한 번이 점검실 회차와 사무실 회차를 묶음 차례로 잇는다. { id, account, stage: checkup · office · done · aborted,
      checkupSeq, officeSeq, officeSteps(누른 순간 고정), officeStarted, startedAt, doneAt }. 메모리에만 두고 로그아웃과 계정 전환 때 비운다 */
   let todayRun = null, todaySeq = 0;
+  /* 점검 봇의 더하는 회차(2026-12-17 사무실 설계 6-2). 오늘 회차와 따로 쥐고, 로그아웃과 계정 전환 때 비운다.
+     extraBooted는 앱을 켠 뒤 처음 일정을 살핀 계정이다(중의 「켤 때」는 그때 한 번만 본다) */
+  let extraRun = null, extraSeq = 0;
+  const extraBooted = new Set();
   /* 매일 정한 시각 점검(2026-12-14 메뉴 정리 2단계 2절). 계정마다 이 PC에 둔 설정과 회차 기록(solio-today-schedule.mjs).
      메모리의 값이 정본이고 저장소는 다시 켤 때 되살리는 데만 쓴다(저장소 쓰기가 막힌 PC에서 1분마다 다시 돌지 않게, Fable 설계 검토 P3).
      schedSeen은 솔리오 공간에 회원이 보이기 시작한 때다(첫 읽기를 기다리는 2분의 시작). 오늘 회차에는 auto(저절로 띄움)와 read, unread, why(줄 결과)를 단다 */
@@ -758,8 +763,6 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     now,
     setTimer,
     clearTimer,
-    setTick,
-    clearTick,
     getOwner: () => { const s = machine?.read?.(); return s && memberShown(s) && s.accountKey ? s.accountKey : null; },
     snapshot: () => sol.snapshot,
     accept: snap => { if (disposed || !snap || snap.ok === false) return; acceptSnapshot(snap); sol.error = null; render(); },
@@ -1033,11 +1036,11 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       checking: sol.checking,
       rereadFailed: sol.rereadFailed,
     }, now());
-    // 로컬 요금·카드 대조 줄은 구독 스냅숏이 없어도 회원이면 보이고, 토큰 줄은 구독 스냅숏이 있을 때만 표시한다.
-    const extra = signedIn ? [rooms.costRow(), sol.snapshot ? rooms.tokRow() : null].filter(Boolean) : [];
+    // 로컬 요금·카드 대조 줄은 구독 스냅숏이 없어도 회원이면 보인다.
+    const extra = signedIn ? [rooms.costRow()].filter(Boolean) : [];
     // 팁은 그 구독 줄 안쪽에 작은 글 한 줄과 반응 단추 둘로 선다(설계 검토 D7). 고르는 일은 모델(pickUsageTips)이 한다
     const tips = signedIn && sol.snapshot && today.rows?.length ? rooms.subTips() : null;
-    // 비서 판(11-20 솔리오 구독 비서 설계 3절, 11-24 계정판과 보고는 11절): 계정판, 솔리오 보고, 지금 출력. 줄은 상세내역 안으로 접는다.
+    // 비서 판(11-20 솔리오 구독 비서 설계 3절, 11-24 계정판과 보고는 11절): 계정판과 솔리오 보고. 줄은 상세내역 안으로 접는다.
     // 스냅숏에서 나오는 판은 스냅숏이나 분이 바뀔 때만 다시 센다(설계 검토 D7). 진단은 하루 한 번 기억한다(D10)
     const brief = signedIn && sol.snapshot ? briefOf(today) : null;
     const says = brief?.says || {};
@@ -1046,10 +1049,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       return tip || say ? { ...r, more: { ...r.more, ...(say ? { say } : {}), ...(tip ? { tip } : {}) } } : r;
     });
     const head = brief?.head ? { say: brief.head.say, then: brief.head.then } : {};
-    // 확인할 구독(check)은 줄이 곧 할 일이라 접지 않고, 지금 출력만 위에 둔다(설계 검토 D9)
-    const showLive = Boolean(brief) || (signedIn && sol.snapshot && today.state === 'check' && today.rows?.length > 0);
-    const live = showLive ? rooms.tokLive() : null;
-    const box = brief ? { fold: true, soon: brief.soon, diag: brief.diag, board: brief.board || null, report: brief.report || null, live } : showLive ? { fold: false, soon: null, diag: null, board: null, report: null, live } : null;
+    // 확인할 구독(check)은 줄이 곧 할 일이라 접지 않는다(설계 검토 D9). 맨 위의 「지금 출력」(오늘 쓴 토큰)은 12-18에 걷어냈다
+    const box = brief ? { fold: true, soon: brief.soon, diag: brief.diag, board: brief.board || null, report: brief.report || null } : null;
     return { ...today, ...head, rows, extra, rereading: sol.checking || Boolean(sol.snapshot?.checking), brief: box };
   }
   function briefOf(today) {
@@ -1513,7 +1514,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     let rows = inboxRows({ memo, facts, ...set }, time);
     // 이미 눈앞에 있던 것은 새 알림이 아니다: 오늘의 줄로 서 있는 일, 찾은 것이 오늘에 줄로 서는 자료 모으기, 열려 있는 AI 심사와 AI 직원 방의 결과
     const front = clientMode() === 'app' && layerFor(state, 'app') === 'app' && !inbox.open && !aside && !switchOpen && !talkAs && !overlayAs && !isHidden(), seen = rows.filter(r => r.card).map(r => r.key);
-    const look = front && !todo.open ? { oneclick: r => r.key.startsWith('task:') && r.act?.room === 'collect', office: r => r.key.startsWith('task:') && r.act?.room === 'office', bizplan: r => r.key.startsWith('biz:') || r.key.startsWith('bizfail:') }[at] : null;
+    const look = front && !todo.open ? { oneclick: r => r.key.startsWith('task:') && r.act?.room === 'collect', office: r => r.key.startsWith('task:') && r.act?.room === 'office', bizplan: r => r.key.startsWith('biz:') || r.key.startsWith('bizfail:'), more: r => officeSeen(state.accountKey, r, time) }[at] : null;
     if (look) seen.push(...rows.filter(r => r.fresh && look(r)).map(r => r.key));
     const read = inboxRead(memo, seen, time);
     if (read !== memo) { memo = read; rows = inboxRows({ memo, facts, ...set }, time); }
@@ -2246,6 +2247,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'calm': return openCalm();
       // Ctrl K의 「더 보기」 구역(알림, 서재, 커뮤니티). 시트를 거치지 않고 그곳을 바로 연다
       case 'more': return typeof run.key === 'string' && moreTarget(run.key);
+      // Ctrl K의 「봇」과 개발판의 「기능」: 사무실을 열고 그 봇을 고른다
+      case 'office-bot': return officeOpenBot(run.bot);
       // 콕핏 아래 「모든 도구 찾기」: 전역 찾기(Ctrl+K)
       case 'palette': return view?.openPalette?.() === true;
       // 오늘의 주 단추. 무엇을 받든 오늘 회차를 돌린다(설계 3-2절)
@@ -2331,6 +2334,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey || typeof arg !== 'string') return false;
     if (prog !== SHOP || todo.open || aside || inbox.open) return false;
     if (arg.startsWith('bot:')) return shopBotAct(arg.slice(4), payload?.values);
+    // 지원사업 찾기의 찾는 때: 사무실의 기획 봇을 연다(업무 강도가 찾는 때를 정한다)
+    if (arg === 'office:grant') return officeOpenBot('grant');
     const was = shopArg, wasRoom = shopRoom;
     shopArg = arg;
     let ok = false;
@@ -2739,11 +2744,13 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey) return false;
     const account = state.accountKey;
     if (todayRun && todayRun.account === account && (todayRun.stage === 'checkup' || todayRun.stage === 'office')) return false;
+    // 점검 봇의 더하는 회차가 돌고 있으면 멈추고 전체 점검을 돌린다(누른 단추가 먹지 않는 일이 없게)
+    if (extraLive(extraRun, account)) extraAbort(account);
     if (Object.values(sweeps).some(s => s.phase === 'running' && s.account === account)) return false;
     todayNote = '';
     todayFix = { account, rows: {} };
     const officeSteps = todayOfficeSteps(officeCockpitOf(state)?.steps || []);
-    const run = { id: ++todaySeq, account, stage: 'checkup', checkupSeq: 0, officeSeq: 0, officeSteps, officeStarted: false, startedAt: now(), doneAt: null, auto: auto === true, read: [], unread: [], why: {} };
+    const run = { id: ++todaySeq, account, stage: 'checkup', checkupSeq: 0, officeSeq: 0, officeSteps, officeStarted: false, startedAt: now(), doneAt: null, auto: auto === true, read: [], unread: [], why: {}, warn: [] };
     todayRun = run;
     refreshOps();
     refreshAgendaToday();
@@ -2780,7 +2787,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const res = sw?.results || {}, miss = new Set(Array.isArray(sw?.misses) ? sw.misses : []);
     for (const [key, r] of Object.entries(res)) {
       if (miss.has(key)) { if (!run.unread.includes(key)) run.unread.push(key); run.why[key] = sw.missWhy?.[key] || 'none'; }
-      else if (r === 'done' || r === 'warn') { if (!run.read.includes(key)) run.read.push(key); }
+      else if (r === 'done' || r === 'warn') { if (!run.read.includes(key)) run.read.push(key); if (r === 'warn' && Array.isArray(run.warn) && !run.warn.includes(key)) run.warn.push(key); }
     }
   }
   /* ── 매일 정한 시각 점검(메뉴 정리 2단계 2절) ── */
@@ -2800,6 +2807,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const prev = schedOf(run.account);
     sched.s = noteRunDone(prev, { startedAt: run.startedAt, doneAt: run.doneAt, auto: run.auto === true, read: run.read, unread: run.unread, why: run.why });
     schedSave();
+    officeNoteRun(run);
     if (!justSaid(prev, sched.s)) return;
     todoMemo(run.account);
     const fin = Array.isArray(todo.memo.fin) ? todo.memo.fin : [];
@@ -2819,15 +2827,22 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (disposed) return false;
     const state = machine.read();
     if (clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey) return false;
-    const account = state.accountKey, t = now();
-    if (!shouldAutoRun(schedOf(account), t, { firstrun: firstrunDue(state) }) || !schedSettled(account, t)) return false;
-    // 사람이 돌리는 회차가 있으면 끝난 뒤 다시 본다(조건 6)
-    if (todayRun && todayRun.account === account && (todayRun.stage === 'checkup' || todayRun.stage === 'office')) return false;
+    const account = state.accountKey, t = now(), s = schedOf(account), firstrun = firstrunDue(state);
+    if (!schedSettled(account, t)) return false;
+    // 사람이 돌리는 회차나 더하는 회차가 있으면 끝난 뒤 다시 본다(조건 6)
+    if (extraLive(todayRun, account) || extraLive(extraRun, account)) return false;
     if (Object.values(sweeps).some(x => x.phase === 'running' && x.account === account)) return false;
-    if (!runTodaySweep({ auto: true })) return false;
-    sched.s = noteAutoStart(sched.s, t);
-    schedSave();
-    return true;
+    // 앱을 켠 뒤 처음으로 일정을 살피는 때다. 점검 봇이 중이면 더하는 회차는 이때 한 번만 본다(사무실 설계 6-2).
+    // 도는 회차 때문에 미룬 판정에서는 쓰지 않고, 실제로 판정하는 때에 쓴다(카본 검수 C4)
+    const boot = !extraBooted.has(account);
+    extraBooted.add(account);
+    if (shouldAutoRun(s, t, { firstrun })) {
+      if (!runTodaySweep({ auto: true })) return false;
+      sched.s = noteAutoStart(sched.s, t);
+      schedSave();
+      return true;
+    }
+    return extraDue(s, t, { boot, firstrun }) && runExtraSweep(account);
   }
   function schedSoon() {
     if (disposed || schedSoonTimer !== null) return;
@@ -2876,6 +2891,348 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       return { ok: true };
     },
   };
+  /* ── 점검 봇의 더하는 회차(2026-12-17 사무실 설계 6-2) ──
+     업무 강도가 중이나 상이면 점검 봇의 일곱 줄(첫 묶음 다섯과 시스템 건강, 내 사이트)만 다시 읽는다. 오늘 회차(todayRun)를 쓰지 않으므로
+     오늘 머리의 「마지막 점검」과 매일 점검 상태줄이 이 회차를 전체 점검처럼 말하지 않는다. 일정에는 extra만 적고 몫 장부와 last는 건드리지 않는다.
+     사무실 회차는 다시 읽는 두 줄만 돌고, 다른 줄(일감, SNS, 사업 점검)의 결과와 읽지 못함 표시는 앞 회차의 것을 그대로 둔다.
+     회차 한 장: { id, account, stage: checkup · office · done · aborted, checkupSeq, officeSeq, officeSteps, startedAt, doneAt, read, unread, warn, prev } */
+  const EXTRA_OFFICE_STEPS = Object.freeze(['rsi', 'site']);
+  function extraLive(r, account) { return !!r && r.account === account && (r.stage === 'checkup' || r.stage === 'office'); }
+  function runExtraSweep(account) {
+    const state = machine.read();
+    if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || state.accountKey !== account) return false;
+    if (extraLive(todayRun, account) || extraLive(extraRun, account)) return false;
+    if (Object.values(sweeps).some(x => x.phase === 'running' && x.account === account)) return false;
+    const officeSteps = todayOfficeSteps(officeCockpitOf(state)?.steps || []).filter(k => EXTRA_OFFICE_STEPS.includes(k));
+    const run = { id: ++extraSeq, account, stage: 'checkup', checkupSeq: 0, officeSeq: 0, officeSteps, startedAt: now(), doneAt: null, read: [], unread: [], warn: [], prev: null };
+    extraRun = run;
+    if (!runOneclickSweep('checkup', { steps: TODAY_CHECKUP_STEPS, auto: true })) { if (extraRun === run) extraRun = null; render(); return false; }
+    run.checkupSeq = sweepSeqs.checkup;
+    return true;
+  }
+  /* 끝까지 돈 회차 하나의 줄 결과를 더하는 회차에 모은다. only를 주면 그 줄만 본다(사무실 회차에는 앞 회차의 줄이 남아 있다) */
+  function extraTake(run, sw, only = null) {
+    const res = sw?.results || {}, miss = new Set(Array.isArray(sw?.misses) ? sw.misses : []);
+    for (const [key, r] of Object.entries(res)) {
+      if (only && !only.includes(key)) continue;
+      if (miss.has(key)) { if (!run.unread.includes(key)) run.unread.push(key); }
+      else if (r === 'done' || r === 'warn') {
+        if (!run.read.includes(key)) run.read.push(key);
+        if (r === 'warn' && !run.warn.includes(key)) run.warn.push(key);
+      }
+    }
+  }
+  function extraNext(kind, my, account) {
+    const run = extraRun;
+    if (disposed || !run || run.account !== account) return;
+    if (kind === 'checkup' && run.stage === 'checkup' && run.checkupSeq === my) {
+      const st = machine.read();
+      if (!(sweeps.checkup.phase === 'done' && sweeps.checkup.account === account && st.accountKey === account && memberShown(st))) { run.stage = 'aborted'; run.doneAt = now(); render(); return; }
+      extraTake(run, sweeps.checkup);
+      if (!run.officeSteps.length) { extraDone(run); return; }
+      const was = sweeps.office.account === account ? sweeps.office : null, steps = run.officeSteps;
+      const drop = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k]) => !steps.includes(k)));
+      run.prev = was;
+      sweeps.office = { phase: 'running', step: 0, stepKey: steps[0], steps: [...steps], results: drop(was?.results), marks: drop(was?.marks),
+        misses: (Array.isArray(was?.misses) ? was.misses : []).filter(k => !steps.includes(k)), missWhy: drop(was?.missWhy), lastRunAt: was ? was.lastRunAt : null, account, auto: true, extra: true };
+      run.stage = 'office';
+      run.officeSeq = ++sweepSeqs.office;
+      render();
+      void sweepRun('office', run.officeSeq, account);
+      return;
+    }
+    if (kind === 'office' && run.stage === 'office' && run.officeSeq === my) {
+      if (sweeps.office.phase === 'done' && sweeps.office.account === account) { extraTake(run, sweeps.office, run.officeSteps); extraDone(run); return; }
+      // 도중에 멈춘 사무실 회차는 앞 회차의 판을 되살린다(다른 줄의 결과를 잃지 않게). 계정이 바뀌었으면 이미 비웠다
+      if (run.prev && machine.read().accountKey === account && sweeps.office.phase !== 'running') sweeps.office = run.prev;
+      run.stage = 'aborted'; run.doneAt = now(); render();
+    }
+  }
+  /* 끝까지 돈 더하는 회차를 일정과 사무실 일지에 적는다. 한 회차가 PC를 1분 넘게 붙잡았거나 바깥을 다섯 번 넘게 불렀으면 무겁다.
+     바깥 부름은 앱 새 판 묻기 한 번과 내 사이트 주소마다 한 번이다 */
+  function extraDone(run) {
+    run.stage = 'done'; run.doneAt = now();
+    // 사무실 칸의 「마지막 최신화」는 모든 줄을 돈 회차의 때로 둔다. 앱을 켠 뒤 모든 줄을 돈 적이 없으면(앞 회차가 없으면) 비워 둔다(카본 검수 C2)
+    if (run.officeSteps.length && sweeps.office.account === run.account && sweeps.office.extra === true) sweeps.office.lastRunAt = run.prev?.lastRunAt ?? null;
+    const sites = run.officeSteps.includes('site') && Array.isArray(extra.site.snap?.items) ? extra.site.snap.items.length : 0;
+    const heavy = run.doneAt - run.startedAt > EXTRA_TIMING.busy || 1 + sites > EXTRA_TIMING.calls;
+    sched.s = noteExtraDone(schedOf(run.account), { startedAt: run.startedAt, doneAt: run.doneAt, heavy });
+    schedSave();
+    officeNote(run.account, { b: 'guard', at: run.doneAt, k: run.read.length ? 'extra' : 'extra-fail', n: run.warn.length });
+    render();
+  }
+  /* 사람이 전체 점검을 누르면 도는 더하는 회차를 멈춘다. 사무실 회차였으면 앞 회차의 판을 되살린다 */
+  function extraAbort(account) {
+    const run = extraRun;
+    if (!extraLive(run, account)) return;
+    const k = run.stage;
+    sweepSeqs[k] += 1;
+    // 앞 회차가 없던 사무실 회차는 처음 판으로 둔다. 끝까지 돌지 않은 판을 끝난 것으로 남기지 않는다(카본 검수 C5)
+    sweeps[k] = k === 'office' ? run.prev || freshSweep() : { ...sweeps[k], phase: 'done', step: -1, stepKey: null };
+    run.stage = 'aborted'; run.doneAt = now();
+  }
+
+  /* ── 사무실(봇 여섯, 2026-12-17 사무실 설계 4절, 6절) ──
+     officeUi: 고른 봇, 좁은 판인가와 덮개, 막 바꾼 강도의 한마디(say), 되돌리기 알림(toast, undo), 오른쪽 클릭 메뉴, 출시판으로 보기, 막힌 칸(bump), 저장 중(busy),
+     다른 자리에서 봇을 지정해 열었는가(pick: 사무실이 서며 오는 폭 알림이 좁은 판이면 그때 덮개를 연다).
+     메모리에만 두고 계정이 바뀌면 버린다(좁은 판인가는 자리 폭이라 남긴다). officeShown은 마지막으로 지은 장면이다(고른 봇과 알림 읽음에 쓴다) */
+  const freshOfficeUi = (account = null, narrow = false) => ({ account, sel: null, narrow, open: false, say: null, toast: null, menu: null, release: false, bump: null, undo: null, busy: false, pick: false });
+  let officeUi = freshOfficeUi(), officeShown = null, officeTimer = null, officeNoted = { account: null, key: '' };
+  const officeDev = { asked: false, data: null };
+  function officeUiFor(account) {
+    if (officeUi.account !== account) { officeUi = freshOfficeUi(account, officeUi.narrow); officeShown = null; }
+    return officeUi;
+  }
+  /* 사무실을 떠나면(다른 자리, 겹창, 다른 공간) 메뉴와 좁은 판 덮개를 내린다. 돌아오면 목록부터 선다(오늘 목록의 leave와 같다. Fable 검수 F4) */
+  function officeLeave() { officeUi.menu = null; officeUi.open = false; officeUi.pick = false; }
+  /* 사무실 일지 장부(4-4). 계정마다 이 PC에 7일, 120줄까지 둔다 */
+  function officeLedgerOf(account) { return officeLedgerRead(readStorage(storage, OFFICE_KEY + account), now()); }
+  function officeNote(account, rows) {
+    if (!account) return;
+    const cur = officeLedgerOf(account), before = JSON.stringify(cur);
+    let led = cur;
+    for (const row of Array.isArray(rows) ? rows : [rows]) led = officeLedgerAdd(led, row, now());
+    const text = JSON.stringify(led);
+    if (text !== before) writeStorage(storage, OFFICE_KEY + account, text);
+  }
+  /* 되돌린 강도 줄은 일지에서 지운다(없던 일로 한다) */
+  function officeDrop(account, { b, k, at }) {
+    const led = officeLedgerOf(account), rows = led.rows.filter(r => !(r.b === b && r.k === k && r.at === at));
+    if (rows.length !== led.rows.length) writeStorage(storage, OFFICE_KEY + account, JSON.stringify({ ...led, rows }));
+  }
+  /* 끝까지 돈 매일 점검을 봇마다 한 줄씩 적는다. 그 봇의 줄을 하나라도 읽었으면 살핌(경고로 읽은 줄 수와 함께), 하나도 읽지 못했으면 다 확인하지 못함이다 */
+  function officeNoteRun(run) {
+    const per = {};
+    for (const key of [...run.read, ...run.unread]) {
+      const b = checkBot(key);
+      if (!b) continue;
+      const p = per[b] ??= { read: 0, warn: 0 };
+      if (run.read.includes(key)) p.read += 1;
+      if (Array.isArray(run.warn) && run.warn.includes(key)) p.warn += 1;
+    }
+    officeNote(run.account, Object.entries(per).map(([b, p]) => ({ b, at: run.doneAt, k: p.read ? 'check' : 'check-fail', n: p.warn })));
+  }
+  /* 지원사업 찾기와 자료 모으기의 끝을 본 때 일지에 적는다. 같은 원천의 같은 끝은 장부가 한 번만 받는다.
+     지원사업 찾기가 도는 동안의 판은 앞 회차의 실패를 가려 두므로 적지 않는다 */
+  function officeJournalSync(state) {
+    const acct = state.accountKey;
+    if (!acct) return;
+    const g = extraOf('bots', state), c = extraOf('collect', state);
+    const gAt = g && g.ok === true && g.on === true && g.running !== true ? Date.parse(String(g.lastAt || '')) : NaN;
+    const cs = c && c.ok !== false && Array.isArray(c.engines) ? c.engines.filter(e => e && Number.isFinite(e.lastDoneAt) && e.lastDoneAt > 0 && collectBot(e.feature)) : [];
+    const key = JSON.stringify([Number.isFinite(gAt) ? gAt : 0, g?.failed === true, cs.map(e => [e.feature, e.lastDoneAt])]);
+    if (officeNoted.account === acct && officeNoted.key === key) return;
+    officeNoted = { account: acct, key };
+    const rows = [];
+    // 수는 그 회차가 오늘 목록에 새로 올린 공고다. 판에 남아 있는 공고 전체를 세지 않는다. 본체가 그 수를 주지 않으면 수 문장을 빼고 적는다(Fable 검수 F3)
+    const posted = Number.isSafeInteger(g?.posted) && g.posted >= 0 ? g.posted : 0;
+    if (Number.isFinite(gAt)) rows.push({ b: 'grant', at: gAt, k: g.failed === true ? 'grant-fail' : 'grant', n: g.failed === true ? 0 : posted });
+    for (const e of cs) rows.push({ b: collectBot(e.feature), at: e.lastDoneAt, k: 'collect', n: 0 });
+    if (rows.length) officeNote(acct, rows);
+  }
+  /* 사무실에서 고른 봇의 일지에 선 알림 줄(4-4 알림 읽음). 일지와 같은 7일과 봇 가르기로 본다 */
+  /* 사무실에서 지금 자세히에 서 있는 봇의 새 알림만 읽은 것이다(카본 검수 C1). 알림함은 사무실 장면보다 먼저 지어지므로 마지막 장면(officeShown)이 아니라
+     지금 고른 봇(officeUi)을 먼저 본다. 고르지 않았으면 마지막 장면이 스스로 고른 봇이다. 좁은 판에서 자세히 덮개가 닫혀 있으면 일지를 보지 않은 것이다 */
+  function officeSeen(account, r, time) {
+    const u = officeUi.account === account ? officeUi : null;
+    if (!u || (u.narrow && !u.open)) return false;
+    const sel = isBot(u.sel) ? u.sel : officeShown && officeShown.account === account ? officeShown.sel : null;
+    return !!sel && inboxBot(r.key) === sel && Number.isFinite(r.at) && time - r.at < OFFICE_KEEP_MS;
+  }
+  /* 장면이 읽는 두 봇의 판. 지원사업 찾기 다리가 없는 앱(손님 앱, 시험)이나 이 계정에 쓰지 않는 판은 열리지 않은 것으로 본다 */
+  function officeInputs(state) {
+    const acct = state.accountKey, t = now(), s = schedOf(acct);
+    // next는 더하는 회차까지 본 점검 봇의 다음 때, slotNext는 정한 시각 회차의 다음 때다(다른 봇은 이것을 말한다. Fable 검수 F2)
+    const firstrun = firstrunDue(state);
+    const guard = { on: s.on, time: s.time, lv: scheduleLevel(s), slow: s.slow === true, next: guardNextAt(s, t, { firstrun }), slotNext: guardSlotNextAt(s, t, { firstrun }),
+      last: s.last ? s.last.doneAt : null, extraLast: s.extra ? s.extra.doneAt : null };
+    const x = extra.bots, g = extraOf('bots', state);
+    const grant = !botsReadApi || (x.account === acct && x.got === 'none') ? { ok: true, known: true, open: false } : g || (x.account === acct && x.got === 'failed' ? { ok: false } : null);
+    return { guard, grant, t };
+  }
+  /* 지금 도는 회차의 봇과 단계 이름. 더하는 회차는 점검 봇이 일하는 중이다 */
+  function officeRunOf(acct) {
+    const cur = extraLive(todayRun, acct) ? todayRun : extraLive(extraRun, acct) ? extraRun : null;
+    if (!cur) return null;
+    const sw = sweeps[cur.stage], key = sw && sw.account === acct && sw.phase === 'running' && typeof sw.stepKey === 'string' ? sw.stepKey : '';
+    return { bot: key ? checkBot(key) || null : null, extra: cur === extraRun, label: key ? TODAY_ROW_NAME[key] || '' : '' };
+  }
+  /* 개발판에서만 본체가 넘기는 봇 기능 목록. 출시판 앱의 다리는 null을 준다. 한 번만 묻는다 */
+  function officeDevOf() {
+    if (!officeDev.asked && typeof botsReadApi?.devCaps === 'function') {
+      officeDev.asked = true;
+      void Promise.resolve().then(() => botsReadApi.devCaps()).catch(() => null).then(d => {
+        if (disposed || !d || typeof d !== 'object' || !d.bots || typeof d.bots !== 'object') return;
+        officeDev.data = d;
+        render();
+      });
+    }
+    return officeDev.data;
+  }
+  function officeSceneOf(state) {
+    const acct = state.accountKey, u = officeUiFor(acct), { guard, grant, t } = officeInputs(state);
+    // 시간이 다 된 한마디, 알림, 막힌 칸의 까닭은 걷는다
+    if (u.say && t - u.say.at >= SAY_MS) u.say = null;
+    if (u.toast && t - u.toast.at >= SAY_MS) { u.toast = null; u.undo = null; }
+    if (u.bump && t - u.bump.at >= SAY_MS) u.bump = null;
+    // 자료 모으기 판을 읽지 못했으면 그렇다고 넘긴다. 그 판에 걸린 봇이 끝냈다고 말하지 않게 한다(카본 검수 D3)
+    const collect = extraOf('collect', state) || (extra.collect.account === acct && extra.collect.got === 'failed' ? { ok: false } : null);
+    const sc = officeScene({ tally: listCtl.tally(acct), guard, grant, collect, run: officeRunOf(acct), ledger: readStorage(storage, OFFICE_KEY + acct),
+      inbox: Array.isArray(inbox.rows) ? inbox.rows : [], dev: officeDevOf(), ui: { ...u, bump: u.bump ? { b: u.bump.b, v: u.bump.v } : null }, now: t });
+    officeShown = { account: acct, sel: sc.sel };
+    // 걷을 때가 오면 다시 그린다
+    if (officeTimer !== null) { clearTimer(officeTimer); officeTimer = null; }
+    const ends = [u.say, u.toast, u.bump].filter(Boolean).map(x => x.at + SAY_MS);
+    if (ends.length && !disposed) officeTimer = setTimer(() => { officeTimer = null; render(); }, Math.max(50, Math.min(...ends) - t + 20));
+    return sc;
+  }
+  /* 강도를 바꾼 뒤: 일지 한 줄, 그 강도의 한마디 6초, 되돌리기 알림 6초 */
+  function officeLevelDone(acct, b, from, to) {
+    const u = officeUiFor(acct), at = now();
+    officeNote(acct, { b, at, k: 'lv', n: to, p: from });
+    u.say = { b, v: to, at };
+    u.toast = { text: `${fullName(b)}의 ${lvChangeText(from, to)}`, undo: true, at };
+    u.undo = { b, from, to, at };
+    u.bump = null;
+    render();
+  }
+  function officeFail(acct, note) {
+    const u = officeUiFor(acct);
+    u.toast = { text: note || '저장하지 못했습니다. 잠시 뒤 다시 해 주세요.', undo: false, at: now() };
+    u.undo = null;
+    render();
+  }
+  /* 업무 강도 칸을 골랐다. 막힌 칸이면 손잡이가 튕기고 까닭이 선다. 점검 봇은 이 PC의 일정에, 기획 봇은 본체의 회원 파일에 적는다 */
+  function officeLevel(acct, b, v) {
+    const u = officeUiFor(acct);
+    if (!isBot(b) || ![0, 1, 2].includes(v) || u.busy) return false;
+    // 메뉴에서 고르면 어느 길로 끝나든 메뉴를 닫고 다시 그린다. 지금 칸을 다시 골라도 메뉴가 화면에 남지 않는다(Fable 검수 F1)
+    const hadMenu = u.menu !== null;
+    u.menu = null;
+    const shut = () => { if (!hadMenu) return false; render(); return true; };
+    const { guard, grant } = officeInputs(machine.read()), L = levelOf(b, { guard, grant });
+    if (v === L.cur && !L.locked) return shut();
+    if (L.locked || !L.cells[v]?.can) { u.bump = { b, v, at: now() }; render(); return true; }
+    if (b === 'guard') {
+      const prev = schedOf(acct), next = saveLevel(prev, v);
+      if (!next || next === prev) return shut();
+      sched.s = next;
+      schedSave();
+      officeLevelDone(acct, b, scheduleLevel(prev), v);
+      return true;
+    }
+    if (b === 'grant') {
+      const from = Number.isInteger(grant?.want) && grant.want >= 1 && grant.want <= 3 ? grant.want - 1 : L.cur;
+      u.busy = true;
+      // 본체의 답을 기다리는 동안에도 메뉴는 바로 닫힌다
+      if (hadMenu) render();
+      void Promise.resolve(botAct({ type: 'level', level: v + 1 }, () => !disposed && extraAccount() === acct)).then(r => {
+        if (officeUi.account === acct) officeUi.busy = false;
+        if (r?.stale) return;
+        if (r?.ok) officeLevelDone(acct, b, from, v); else officeFail(acct, r?.note);
+      });
+      return true;
+    }
+    return shut();
+  }
+  function officeUndo(acct) {
+    const u = officeUiFor(acct), x = u.undo;
+    if (!x || now() - x.at >= SAY_MS || u.busy) return false;
+    u.undo = null; u.toast = null;
+    // 일지의 강도 줄은 되돌린 강도가 실제로 적힌 뒤에만 지운다. 기획 봇의 저장이 실패하면 강도도 일지도 바꾼 그대로다(카본 검수 C3)
+    if (x.b === 'guard') {
+      const next = saveLevel(schedOf(acct), x.from);
+      if (!next) { officeFail(acct); return true; }
+      sched.s = next;
+      schedSave();
+      officeDrop(acct, { b: x.b, k: 'lv', at: x.at });
+      u.say = { b: x.b, v: x.from, at: now() };
+      render();
+      return true;
+    }
+    u.busy = true;
+    render();
+    void Promise.resolve(botAct({ type: 'level', level: x.from + 1 }, () => !disposed && extraAccount() === acct)).then(r => {
+      if (officeUi.account === acct) officeUi.busy = false;
+      if (r?.stale) return;
+      if (r?.ok) { officeDrop(acct, { b: x.b, k: 'lv', at: x.at }); officeUiFor(acct).say = { b: x.b, v: x.from, at: now() }; render(); } else officeFail(acct, r?.note);
+    });
+    return true;
+  }
+  /* 사무실 뷰의 누름과 키. c: 단추 열쇠, key: 키(up, down, esc, undo, menu), size: 자리 폭이 좁은가 */
+  function officeHandle(msg) {
+    const state = machine.read();
+    if (disposed || !memberShown(state) || !state.accountKey || !msg || typeof msg !== 'object') return false;
+    const acct = state.accountKey, u = officeUiFor(acct);
+    if (msg.act === 'size') {
+      // 봇을 지정해 열었는데 좁은 판인지 몰라 덮개를 열지 못했으면 첫 폭 알림이 좁은 판일 때 연다(Fable 검수 F5)
+      const narrow = msg.narrow === true, pick = u.pick;
+      u.pick = false;
+      if (u.narrow === narrow) return false;
+      u.narrow = narrow;
+      if (!narrow) u.open = false; else if (pick) u.open = true;
+      render();
+      return true;
+    }
+    if (msg.act === 'key') {
+      if (msg.key === 'esc') { if (u.menu) u.menu = null; else if (u.open) u.open = false; else return false; render(); return true; }
+      if (msg.key === 'undo') return officeUndo(acct);
+      if (msg.key === 'menu') { if (!isBot(msg.id)) return false; u.sel = msg.id; u.menu = msg.id; render(); return true; }
+      if (msg.key === 'up' || msg.key === 'down') {
+        const cur = officeShown && officeShown.account === acct ? officeShown.sel : BOT_ORDER[0], i = Math.max(0, BOT_ORDER.indexOf(cur));
+        const next = BOT_ORDER[Math.max(0, Math.min(BOT_ORDER.length - 1, i + (msg.key === 'down' ? 1 : -1)))];
+        if (next === cur) return false;
+        u.sel = next; u.menu = null;
+        render();
+        return true;
+      }
+      return false;
+    }
+    if (msg.act !== 'c' || typeof msg.id !== 'string') return false;
+    const [kind, a = '', b = ''] = msg.id.split(':');
+    if (kind === 'bot') { if (!isBot(a)) return false; u.sel = a; u.menu = null; if (u.narrow) u.open = true; render(); return true; }
+    if (kind === 'back') { if (!u.open) return false; u.open = false; render(); return true; }
+    if (kind === 'release') { if (!officeDev.data) return false; u.release = !u.release; render(); return true; }
+    if (kind === 'undo') return officeUndo(acct);
+    if (kind === 'lv') return officeLevel(acct, a, Number(b));
+    if (kind === 'lvgo') {
+      const hadMenu = u.menu !== null;
+      u.menu = null;
+      // 꺼진 매일 점검은 설정의 그 줄을, 켜지 않은 지원사업 찾기는 내 가게의 그 구역을 펼쳐 연다
+      if (a === 'settings') { openAside('settings', { row: 'today' }); render(); return true; }
+      if (a === 'setup' && placeGo('setup')) { shopBot = freshShopBot(acct, true); render(); return true; }
+      // 가지 못했어도 메뉴에서 눌렀으면 메뉴는 닫는다
+      if (!hadMenu) return false;
+      render();
+      return true;
+    }
+    if (kind === 'torow') {
+      const id = msg.id.slice(6);
+      if (!id) return false;
+      // 오른쪽 클릭 메뉴의 「오늘 목록에서 보기」로 왔으면 메뉴를 닫고 간다. 사무실로 돌아왔을 때 메뉴가 열린 채 남지 않는다
+      u.menu = null;
+      listCtl.select(id);
+      if (roomGo('oneclick')) return true;
+      render();
+      return false;
+    }
+    return false;
+  }
+
+  /* 찾기에서 고른 봇: 사무실을 열고 그 봇을 고른다. 좁은 판이면 자세히 덮개도 연다 */
+  function officeOpenBot(b) {
+    const state = machine.read();
+    if (disposed || !isBot(b) || !memberShown(state) || !state.accountKey) return false;
+    const u = officeUiFor(state.accountKey);
+    // 사무실이 이미 서 있으면 폭을 안다. 다른 자리에서 열면 사무실이 서며 오는 폭 알림이 좁은 판일 때 덮개를 연다(Fable 검수 F5)
+    const shown = prog === 'more' && !aside && !todo.open;
+    u.sel = b; u.menu = null;
+    if (u.narrow) u.open = true; else if (!shown) u.pick = true;
+    if (!placeGo('more')) { u.pick = false; return false; }
+    render();
+    return true;
+  }
+
   function runOneclickSweep(kind, { steps: stepsGiven = null, auto = false } = {}) {
     const state = machine.read();
     if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey) return false;
@@ -2908,6 +3265,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     try { await sweepLoop(kind, my, account); } finally {
       if (!disposed && my === sweepSeqs[kind] && sweeps[kind].phase === 'running') { sweeps[kind] = freshSweep(); render(); }
       todayNext(kind, my, account);
+      extraNext(kind, my, account);
     }
   }
   async function sweepLoop(kind, my, account) {
@@ -3225,7 +3583,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     resetAgenda(null);
     for (const k of Object.keys(sweeps)) { sweepSeqs[k] += 1; sweeps[k] = freshSweep(); }
     // 앞 계정의 오늘 회차와 열린 시트를 버린다. 늦게 끝난 회차는 회차 번호가 달라 다음 단계를 잇지 못한다
-    todayRun = null; todayNote = '';
+    todayRun = null; todayNote = ''; extraRun = null;
     officeRefresh.sns = null; officeRefresh.rsi = null;
     officeRefreshFail.sns = null; officeRefreshFail.rsi = null;
     // 앞 계정의 「재는 중」이 새 계정에 남지 않게 한다. 뒤늦게 끝난 옛 요청은 표(token)가 달라 새 요청을 풀지 못한다
@@ -3533,6 +3891,11 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       const inboxCount = inboxScene && Number.isSafeInteger(inboxScene.count) ? inboxScene.count : 0;
       const more = member && state.accountKey ? { open: at === 'more' && !todoOn && !aside, count: inboxCount,
         items: moreItems({ shortform: shortformable(state), office: hasProg('office'), books: shelfable(state), community: communityOn(state), calm: calmOn(), account: !!rooms.hasAccount?.(), inboxCount }) } : null;
+      // 사무실(봇 여섯, 사무실 설계 4절): 봇이 한 일은 자리와 상관없이 일지에 적고, 장면은 사무실이 열렸을 때만 짓는다
+      if (member && state.accountKey) officeJournalSync(state);
+      if (more && more.open) more.office = officeSceneOf(state); else officeLeave();
+      // 찾기(Ctrl K)의 봇 구역. 기능 이름은 개발판에서만, 「출시판으로 보기」를 켜면 가린다
+      if (more) more.bots = { caps: officeUiFor(state.accountKey).release ? null : officeDevOf() };
       return { space, account: member && state.accountKey ? state.accountKey : null, solio: solioScene(state), prog: at, programs, ...scenes, todo: t, seg, checkupSubnav, officeSubnav, designSubnav, customSubnav, subnav, shop, opsOn: opsUsable(), status, productItems, custom, design, oneclick, cockpit, officeCockpit, runtimeBar, siteProbe, subsOn, motifable: motifable(state), pickOn: pickable(state), communityOn: communityOn(state), calmOn: calmOn(), bizplan, inbox: inboxScene, today, place: place && { place: place.place, room: place.room }, places, more, exportOn: exportable(state), shortformOn: shortformable(state),
         canOpenEstimate: memberShown(state) && typeof options.onOpenEstimate === 'function', estimateError };
     }
@@ -3808,8 +4171,6 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     syncClock(scene);
     syncSchedule();
     syncAuthRecheck(scene);
-    // 모델별 토큰의 실시간은 구독 방이 보이는 동안 부탁한다(11-20부터 맨 위 「지금 출력」이 늘 보인다, 솔리오 구독 비서 설계 3.3)
-    rooms.syncLive(scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && scene.room?.prog === 'subs' && !aside && !todo.open && !isHidden(), Boolean(scene.room?.solio?.brief?.live));
     // 「한 번에 처리」 줄에 원클릭 일이 있으면 원클릭 방이 아니어도 읽는다. 엔진 창에서 끝낸 일이 줄에서 빠져야 카드가 넘어간다(Fable F1)
     const todoBackup = scene.room?.todo?.watchBackup || null;
     // 원클릭 콕핏에서 02 백업이 엔진의 답을 기다리는 동안에도 빠르게 읽어, 백업이 끝나면 콕핏이 저절로 풀린다(Fable 설계 검토 P1-2)
@@ -5205,15 +5566,11 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
             const at = sol.snapshot?.check?.at;
             if (at && now() - at <= SIX_HOURS) sol.rereadFailed = false;
           }
-          // 앞에서 모델별 토큰을 읽지 못했으면(로그인 갱신 중 거절) 이때 읽는다
-          rooms.tokLoad();
           render();
         });
         sol.unsubscribe = typeof off === 'function' ? off : null;
       } catch { sol.unsubscribe = null; }
     }
-    // 모델별 토큰의 바뀜 알림을 듣는다(설계 3.4). 읽기는 구독 자료를 읽을 수 있을 때 한 번 한다
-    rooms.tokStart();
     // 토큰 갱신이나 오류 중에는 읽지 않고 기다린다. 읽으면 본체가 SIGN_IN_REQUIRED로 거절하고, 그 값이 손님 문장이 됐다(다시 검수 -c).
     // 솔리오에 새로 도착했으면 앞의 읽기 실패가 있어도 한 번 더 읽는다(전과 같다)
     // 갱신 중에 다시 도착해 읽기를 미루면 앞의 읽기 실패를 지운다. 남겨 두면 signed-in이 돌아와도 다시 읽지 않는다(다시 검수 -d)
@@ -5463,8 +5820,6 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     sol.error = null;
     sol.authRetried = false;
     acceptSnapshot(res);
-    // 솔리오에 들어와 구독 자료를 읽었으면 모델별 토큰도 한 번 읽는다(설계 3.4)
-    rooms.tokLoad();
     if (!sol.autoDone && solioTodayNeedsReread(sol.snapshot, now())) {
       sol.autoDone = true;
       void reread();
@@ -5625,11 +5980,6 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         return true;
       }
       case 'reread': void reread(); return true;
-      // 구독 방 맨 위 「지금 출력」의 「켜기」. 모델별 토큰 줄의 켜기와 같은 일이다(솔리오 구독 비서 설계 3.3)
-      case 'tok-on':
-        if (clientMode() !== 'app') return false;
-        void rooms.handle({ room: 'solio', key: 'tok', act: 'tok-on', arg: '', fields: {} });
-        return true;
       case 'prog': todo.open = false; return showProgram(payload);
       // 창 크기가 바뀌어 머리 줄 아래 높이가 달라졌다(화면의 ResizeObserver). 마지막 장면으로 계기판 자리를 다시 잰다
       case 'workflow-board-place': syncWorkflowBoardDoor(boardScene); return true;
@@ -5704,6 +6054,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'today-fix': return todayFixAct(payload);
       // 오늘 한 목록(solio-today-list-view.mjs)이 보내는 단추 열쇠, 칸, 키, 폭
       case 'today-list': return listCtl.handle(payload);
+      case 'office': return officeHandle(payload);
       // AI 도구 연결 상태 줄의 「다시 확인」(구독과 정산, 협업 흐름)
       case 'runtime-check': return inspectApi ? (void inspectRun('ai-runtime'), render(), true) : false;
       // 원클릭 허브와 Ctrl+K 팔레트의 실행(solio-oneclick-hub.mjs의 run)
@@ -5737,8 +6088,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
           render();
         }
         return true;
-      // 창이 가려지면 모델별 토큰의 실시간 부탁과 설정 백업 폴링을 즉시 거둔다(설계 3.4 · 설계 검토 A-1 · A-3)
-      case 'hidden': rooms.syncLive(false); syncOffice(null); settingsBackupFeedWait = null; syncBackupPoll(false, false); return true;
+      // 창이 가려지면 설정 백업 폴링을 즉시 거둔다(설계 검토 A-1 · A-3)
+      case 'hidden': syncOffice(null); settingsBackupFeedWait = null; syncBackupPoll(false, false); return true;
       case 'escape': return escape();
       default: return false;
     }
@@ -5886,6 +6237,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       if (clockTimer !== null) { clearTick(clockTimer); clockTimer = null; }
       if (schedTimer !== null) { clearTick(schedTimer); schedTimer = null; }
       if (schedSoonTimer !== null) { clearTimer(schedSoonTimer); schedSoonTimer = null; }
+      if (officeTimer !== null) { clearTimer(officeTimer); officeTimer = null; }
       if (backupPoll !== null) { clearTick(backupPoll); backupPoll = null; backupPollMs = 0; }
       if (rsi.timer !== null) { clearTimer(rsi.timer); rsi.timer = null; }
       if (officeWatching) { officeWatching = false; try { void Promise.resolve(readApi.office?.watch?.(false)).catch(() => {}); } catch { /* 본체의 일이다 */ } }

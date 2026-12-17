@@ -12,7 +12,7 @@ else{
   app.on('second-instance',()=>{if(origin)void openWindows().catch(()=>{});});
   app.on('window-all-closed',()=>app.quit());
   app.on('before-quit',()=>{server?.close();server?.closeAllConnections();});
-  app.whenReady().then(start).catch(error=>{console.error('CLASSROOM_START_FAILED',error.code||'ERROR',error.message);if(!smoke)dialog.showErrorBox('WORLD 수업 연결을 열지 못했어요',error.code==='EADDRINUSE'?'다른 프로그램이 수업 연결 포트 4295를 사용하고 있어요. 기존 프로그램을 확인해 주세요.':'수업 연결 서버를 시작하지 못했어요. 개발 서버와 저장 공간을 확인해 주세요.');app.exit(1);});
+  app.whenReady().then(start).catch(error=>{console.error('CLASSROOM_START_FAILED',error.code||'ERROR',error.message);if(!smoke)dialog.showErrorBox('SYNK LEVEL 수업 연결을 열지 못했어요',error.code==='EADDRINUSE'?'다른 프로그램이 수업 연결 포트 4295를 사용하고 있어요. 기존 프로그램을 확인해 주세요.':'수업 연결 서버를 시작하지 못했어요. 개발 서버와 저장 공간을 확인해 주세요.');app.exit(1);});
 }
 async function start(){
   const teacherRoot=path.resolve(__dirname,'../../experiences/teacher-world'),{createLinkedServer}=await import(pathToFileURL(path.join(teacherRoot,'linked-server.mjs')).href);
@@ -38,7 +38,7 @@ async function openWindows(){
     const partition=`persist:synk-classroom-${role}${smoke?'-smoke':''}`,own=session.fromPartition(partition);
     own.setPermissionRequestHandler((_w,_p,callback)=>callback(false));own.setPermissionCheckHandler(()=>false);own.removeAllListeners('will-download');own.on('will-download',event=>event.preventDefault());
     own.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!classroomURL(details.url,origin,role,{resource:true})}));
-    const win=new BrowserWindow({width:role==='teacher'?1320:1100,height:900,minWidth:360,minHeight:500,show:false,title:role==='teacher'?'SYNK Workspace · 내 수업':'SYNK WORLD',icon:path.join(__dirname,'../assets/world.png'),backgroundColor:'#ffffff',autoHideMenuBar:true,webPreferences:{partition,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
+    const win=new BrowserWindow({width:role==='teacher'?1320:1100,height:900,minWidth:360,minHeight:500,show:false,title:role==='teacher'?'SYNK Workspace · 내 수업':'SYNK LEVEL',icon:path.join(__dirname,'../assets/world.png'),backgroundColor:'#ffffff',autoHideMenuBar:true,webPreferences:{partition,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
     windows.set(role,win);win.on('closed',()=>windows.delete(role));win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-attach-webview',e=>e.preventDefault());
     for(const name of ['will-navigate','will-redirect'])win.webContents.on(name,(event,url)=>{if(!classroomURL(url,origin,role))event.preventDefault();});
     win.webContents.on('will-frame-navigate',event=>{if(!classroomURL(event.url,origin,role,{frame:!event.isMainFrame}))event.preventDefault();});

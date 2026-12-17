@@ -232,7 +232,10 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
       const dl = mk(doc, 'dl', s.key === 'found' ? 'sh-dl n' : 'sh-dl');
       for (const r of s.rows) {
         const w = mk(doc, 'div', r.dim ? 'dim' : '');
-        w.append(mk(doc, 'dt', '', r.label), r.count !== undefined ? mk(doc, 'dd', 'sh-n', r.count) : mk(doc, 'dd', '', r.text));
+        const dd = r.count !== undefined ? mk(doc, 'dd', 'sh-n', r.count) : mk(doc, 'dd', '', r.text);
+        // 줄 끝의 작은 단추(찾는 때의 「사무실에서 바꾸기」)
+        if (r.go && r.count === undefined) dd.append(doc.createTextNode(' '), button('sh-lnk', r.go.label, r.go.arg, r.go.name));
+        w.append(mk(doc, 'dt', '', r.label), dd);
         dl.append(w);
       }
       sec.append(dl);

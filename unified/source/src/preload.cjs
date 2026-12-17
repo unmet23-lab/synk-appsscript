@@ -352,6 +352,7 @@ function solioBotsInput(input){
   const {type,key}=input,word=(v,n)=>typeof v==='string'&&v.length<=n&&!/[\u0000-\u001f\u007f-\u009f]/.test(v);
   if(typeof key!=='string'||!/^[\w-]{8,64}$/.test(key))return null;
   if(type==='off')return {type,key};
+  if(type==='level')return [1,2,3].includes(input.level)?{type,level:input.level,key}:null;
   if(type==='on'||type==='place'){
     if(!word(input.sido,10)||!word(input.sigungu,20))return null;
     if(type==='place')return {type,sido:input.sido,sigungu:input.sigungu,key};
@@ -613,12 +614,6 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     save:patch=>patch&&typeof patch==='object'?ipcRenderer.invoke('synk:subscriptions-save',JSON.parse(JSON.stringify(patch))):unknownSubscription('INVALID_REQUEST'),
     connectKey:(service,key,options={})=>SUBSCRIPTION_KEY_SERVICES.includes(service)&&typeof key==='string'?ipcRenderer.invoke('synk:subscriptions-key',service,key.trim().slice(0,512),{replace:typeof options?.replace==='string'?options.replace.slice(0,40):null}):unknownSubscription('INVALID_KEY_FORMAT'),
     onChanged:callback=>subscribe('synk:subscriptions-changed',callback),
-    // 모델별 토큰(11-15): 이 PC의 AI 도구 기록으로 센 모델별 토큰. 켜기 · 끄기 · 다시 세기만 넘긴다.
-    tokens:()=>ipcRenderer.invoke('synk:subscriptions-tokens'),
-    tokensScan:(options={})=>ipcRenderer.invoke('synk:subscriptions-tokens-scan',{force:options?.force===true}),
-    tokensEnable:on=>ipcRenderer.invoke('synk:subscriptions-tokens-enable',on===true),
-    tokensLive:on=>ipcRenderer.invoke('synk:subscriptions-tokens-live',on===true),
-    onTokens:callback=>subscribe('synk:subscriptions-tokens-changed',callback),
   }),
   // synk.im 방문자 분석(11-17): 요약 파일을 읽은 결과만 받는다. 넘기는 값은 없다.
   siteVisits:Object.freeze({snapshot:()=>ipcRenderer.invoke('synk:site-visits-snapshot')}),
@@ -671,6 +666,8 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   solioBots:Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:solio-bots-snapshot'),
     act:input=>{const value=solioBotsInput(input);return value?ipcRenderer.invoke('synk:solio-bots-act',value):solioInvalid();},
+    // 개발판에서만 봇 기능 목록을 받는다(설치판의 본체는 null을 준다). 받을 값이 없다
+    devCaps:()=>ipcRenderer.invoke('synk:solio-bots-dev'),
     onChanged:callback=>subscribe('synk:solio-bots-changed',callback),
   }),
   // 솔리오 사업계획서 정본(12-08): 정해진 동작과 값만 건너간다. 정본 내용은 본체(solio-canon.cjs)가 칸마다 다시 거르고 비밀값을 막는다

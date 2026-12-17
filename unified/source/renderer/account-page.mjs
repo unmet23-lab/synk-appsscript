@@ -7,7 +7,7 @@
 // what was shown and any reply still on its way. SYNK TOWN's 「마을 기록」 card (town-records-card.mjs) sits under the records:
 // what the town keeps of the person, taken out or cleared with the person's own rights commands even without entering the town.
 import { createTownRecords, restoreTownFocus, townExport } from './town-records-card.mjs';
-const PRODUCT_NAMES = Object.freeze({ platform: 'SYNK 플랫폼', world: 'SYNK WORLD', messenger: 'SYNK Workspace' });
+const PRODUCT_NAMES = Object.freeze({ platform: 'SYNK 플랫폼', world: 'SYNK LEVEL', messenger: 'SYNK Workspace' });
 const ROLE_NAMES = Object.freeze({ student: '학생', teacher: '강사', director: '원장', reviewer: '검수 담당' });
 const PROVIDER_NAMES = Object.freeze({ email: '이메일·비밀번호', google: 'Google' });
 export const NAME_MAX = 60;
@@ -88,13 +88,13 @@ export function renderAccountPage(state) {
     : `<div class="ap-actions"><strong class="ap-value">${esc(name)}</strong><button class="ghost-button" type="button" aria-label="이름 바꾸기" data-account-action="name-edit"${account && !deleting ? '' : ' disabled'}>바꾸기</button></div>`;
   const memberships = membershipLines(data);
   const profile = `${section('01', 'PROFILE', '프로필')}<div class="settings-group">`
-    + `<div class="setting-row"><div><h3>이름</h3><p>WORLD·PC 앱 같은 SYNK 앱에서 보이는 이름이에요. 회사 Workspace에는 회사 계정 이름이 보여요.</p></div>${nameRow}</div>`
+    + `<div class="setting-row"><div><h3>이름</h3><p>SYNK LEVEL과 PC 앱 같은 SYNK 앱에서 보이는 이름이에요. 회사 Workspace에는 회사 계정 이름이 보여요.</p></div>${nameRow}</div>`
     + `<div class="setting-row"><div><h3>로그인 이메일</h3><p>로그인과 SYNK ID 메일을 받는 주소예요.${identity?.newEmail ? ` 새 이메일 ${esc(identity.newEmail)} 확인을 기다리고 있어요.` : ''}</p></div><div class="ap-actions"><strong class="ap-value">${esc(email || (identityError ? '불러오지 못함' : '불러오는 중'))}</strong><button class="ghost-button" type="button" aria-label="로그인 이메일 바꾸기, 브라우저에서 열려요" data-account-action="security" data-section="email"${disabled('security')}>바꾸기<svg class="i" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></button></div></div>`
     + (identity?.createdAt ? `<div class="setting-row"><div><h3>가입한 날</h3></div><span class="ap-value">${esc(dayText(identity.createdAt))}</span></div>` : '')
     + `<div class="setting-row"><div><h3>소속</h3><p>${memberships.length ? esc(memberships.join(' / ')) : '학교·회사와 연결된 소속이 없어요.'}</p></div></div></div>`;
   // 맞춤 정보(2026-11-13 솔리오 판): 회원 혜택에 있던 「내 성향」을 오른쪽 프로필 → 내 계정 → 맞춤 정보로 옮겼다. 화면 · 데이터 · 동작은 그대로이고,
   // 솔리오 같은 다른 앱과 합치지 않는다. 여는 것은 런처의 「맞춤 정보」 화면(onInsight)이다.
-  const personal = `${section('02', 'PERSONAL', '맞춤 정보')}<div class="settings-group"><div class="setting-row"><div><h3>내 성향</h3><p>직접 고른 관심사 · 도움 방식과 WORLD 학습 기록을 나눠 봐요.</p></div><button class="ghost-button" type="button" aria-label="내 성향 보기" data-account-action="insight">보기<svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></div></div>`;
+  const personal = `${section('02', 'PERSONAL', '맞춤 정보')}<div class="settings-group"><div class="setting-row"><div><h3>내 성향</h3><p>직접 고른 관심사 · 도움 방식과 SYNK LEVEL 학습 기록을 나눠 봐요.</p></div><button class="ghost-button" type="button" aria-label="내 성향 보기" data-account-action="insight">보기<svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></div></div>`;
   const security = `${section('03', 'SIGN-IN', '로그인과 보안')}<div class="settings-group">`
     + `<div class="setting-row"><div><h3>로그인 방법</h3><p>${methods.google && methods.email ? '이메일과 비밀번호, 또는 Google로 로그인해요.' : methods.google ? 'Google로 로그인해요. 비밀번호를 만들면 이메일로도 로그인할 수 있어요.' : 'Google 계정도 연결하면 Google로 로그인할 수 있어요.'}</p></div><div class="ap-chips">${methods.names.length ? methods.names.map(text => `<span class="ap-chip">${esc(text)}</span>`).join('') : `<span class="ap-chip">${identityError ? '불러오지 못함' : '불러오는 중'}</span>`}</div></div>`
     + `<div class="setting-row"><div><h3>비밀번호</h3><p>${methods.email || !methods.google ? '바꾸면 이 PC 앱을 포함해 다른 기기와 앱에서는 로그아웃돼요. 새 비밀번호로 다시 로그인해 주세요.' : 'Google로 가입한 계정이에요. 비밀번호를 만들면 이메일과 비밀번호로도 로그인할 수 있어요.'}</p></div><button class="ghost-button" type="button" aria-label="${methods.email || !methods.google ? '비밀번호 바꾸기' : '비밀번호 만들기'}, 브라우저에서 열려요" data-account-action="security" data-section="password"${disabled('security')}>${methods.email || !methods.google ? '비밀번호 바꾸기' : '비밀번호 만들기'}<svg class="i" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></button></div>`

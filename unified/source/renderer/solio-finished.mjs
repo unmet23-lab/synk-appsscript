@@ -10,7 +10,7 @@ import { bizplanLine } from './office-bizplan-model.mjs';
 import { ossLine } from './office-oss-model.mjs';
 import { SOLIO_BACKUP_NAME, backupBytes } from './solio-backup-model.mjs';
 import { SOLIO_TODAY_NAMES, whenWords, josa } from './solio-today.mjs';
-import { nameOf, limitGauge } from './subscriptions-model.mjs';
+import { nameOf, limitGauge, readAhead } from './subscriptions-model.mjs';
 
 export const FINISHED_SHOWN = 6;
 /* 시계가 조금 어긋난 기록(다른 프로그램이 쓴 시각)도 오늘 것으로 받는 너비 */
@@ -75,7 +75,8 @@ function backupDone(raw, now) {
 function subsDone(snap, now) {
   if (!snap || typeof snap !== 'object' || snap.ok === false) return [];
   const at = timeOf(snap.check?.at);
-  if (!today(at, now)) return [];
+  // 확인 때는 이 PC 본체가 적는다. 다른 프로그램 몫의 5분 여유(SKEW) 대신 계정 줄과 같은 readAhead로 미래 값을 거른다(0.6.5 검수 후속)
+  if (!today(at, now) || readAhead(at, now)) return [];
   const rows = (Array.isArray(snap.rows) ? snap.rows : []).filter(r => r && r.source === 'auto' && r.state !== 'elsewhere');
   if (!rows.length) return [];
   let next = null;

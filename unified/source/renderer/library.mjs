@@ -75,5 +75,5 @@ export function libraryCopy(library,{granted=library.appIds}={}){
   if(library.status==='unavailable')return {caption:'불러오기 실패',note:'인터넷 연결을 확인한 뒤 다시 불러와 주세요.',title:'앱 목록을 불러오지 못했어요',description:'인터넷 연결을 보고 「다시 불러오기」를 눌러 주세요.'};
   // WORLD 권한만 있는 학습자: 목록은 비어도 「쓸 수 있는 앱이 없다」고 하지 않고 휴대폰 칸으로 보낸다(2026-11-11).
   const listed=displayLibraryAppIds(library).length,worldOnPhone=!listed&&(granted||[]).includes('world');
-  return {caption:'내 라이브러리',note:'이 계정의 앱 '+listed+'개',title:worldOnPhone?'한국어 공부는 휴대폰의 WORLD에서 해요':'아직 쓸 수 있는 앱이 없어요',description:worldOnPhone?'WORLD는 설치 없이 휴대폰 브라우저에서 열려요. 내 홈의 QR을 휴대폰 카메라로 찍어 보세요.':'학교나 회사에서 이 계정에 앱을 열어 주면 여기에 나와요.',worldOnPhone};
+  return {caption:'내 라이브러리',note:'이 계정의 앱 '+listed+'개',title:worldOnPhone?'한국어 공부는 휴대폰의 SYNK LEVEL에서 해요':'아직 쓸 수 있는 앱이 없어요',description:worldOnPhone?'SYNK LEVEL은 설치 없이 휴대폰 브라우저에서 열려요. 내 홈의 QR을 휴대폰 카메라로 찍어 보세요.':'학교나 회사에서 이 계정에 앱을 열어 주면 여기에 나와요.',worldOnPhone};
 }

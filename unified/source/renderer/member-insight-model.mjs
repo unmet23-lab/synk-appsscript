@@ -25,7 +25,7 @@ export const WORLD_READS_ANSWERS = true;
 // reads the account's presentation and writes it only on an explicit save). True since that WORLD
 // went live on 2026-10-19 (synk.im 11617ab); before it, opening WORLD wrote its own goals back.
 export const WORLD_FOLLOWS_SETTINGS = true;
-const ACTIVITY_TARGETS = Object.freeze({ world: 'WORLD에서 연습 고르기', messenger: 'Workspace 열기', path: 'PATH 열기', pulse: 'PULSE 열기' });
+const ACTIVITY_TARGETS = Object.freeze({ world: 'SYNK LEVEL에서 연습 고르기', messenger: 'Workspace 열기', path: 'PATH 열기', pulse: 'PULSE 열기' });
 const PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -301,7 +301,7 @@ export function buildMemberInsightReport(result, { activity = null, activityStat
     headline: '내가 고른 것과 실제로 한 것',
     description: personal.length || !learning.empty || activityReport.interests.length
       ? '직접 고른 관심·이용 방식과, 공유를 허락한 앱 이용·연습 기록을 나눠 정리했어요.'
-      : '아직 보여 줄 정보가 없어요. 배우는 이유를 고르거나, 로그인한 채로 WORLD에서 연습하면 여기에 나와요.',
+      : '아직 보여 줄 정보가 없어요. 배우는 이유를 고르거나, 로그인한 채로 SYNK LEVEL에서 연습하면 여기에 나와요.',
     personal, learning, reasons, activity: activityReport, understanding: understandingReport,
     limits: [
       ...(shared === 'declared-only' ? ['학습 기록 연결이 꺼져 있어서 직접 고른 배우는 이유만 보여요. 앱 이용 기록 공유는 따로 켜고 꺼요.'] : []),
