@@ -33,7 +33,7 @@ async function renderDocument(data, signal, format) {
     if (signal?.aborted) throw problem('AUTH_CHANGED');
     const {BrowserWindow, session} = require('electron');
     const font = fs.readFileSync(fontPath, 'base64');
-    const layout = format ? require('./estimate-shop-confirm-layout.cjs') : require('./estimate-shop-pdf-layout.cjs');
+    const layout = format === 'offer' ? require('./solio-offer-sheet.cjs') : format ? require('./estimate-shop-confirm-layout.cjs') : require('./estimate-shop-pdf-layout.cjs');
     const document = layout.html({...data, font});
     if (typeof document !== 'string' || !document) throw problem('PDF_SAVE');
     isolated = session.fromPartition(randomUUID(), {cache: false});
@@ -91,6 +91,7 @@ async function renderDocument(data, signal, format) {
 }
 
 module.exports = {
+  renderOffer: (data, signal) => renderDocument(data, signal, 'offer'),
   renderPdf: (data, signal) => renderDocument(data, signal, null),
   renderConfirmation: (sheet, format, signal) => renderDocument({sheet}, signal, format)
 };

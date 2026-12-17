@@ -1,3 +1,6 @@
+import { mountFacts } from './solio-offer-view.mjs';
+import { mountOfferTools } from './solio-offer-tools.mjs';
+
 const ONE_TRILLION = 1000000000000;
 const TWO_TRILLION = 2000000000000;
 const ID_RE = /^[A-Za-z][A-Za-z0-9-]{1,17}$/;
@@ -505,6 +508,10 @@ export function mountJourney(ctx) {
   let lastPlanCmd = null;
   let consented = false;
   let pendingConfirm = '';
+  let factsCtl = null;
+  let toolsCtl = null;
+  let suggestBar = null;
+  let suggestCodesBtn = null;
 
   const root = mk(doc, 'section', 'sst-box', 'journey-root');
   const header = mk(doc, 'div', 'sdz-grid', 'journey-header');
@@ -542,9 +549,14 @@ export function mountJourney(ctx) {
   lookupPanel.hidden = true;
   const lookupGuide = mk(doc, 'p', 'sdz-note', 'lookup-guide', '고객 별칭과 거래 코드는 영문, 숫자, 하이픈(-) 코드만 사용하며 실명이나 연락처는 쓰지 마세요. 목록에서 거래를 직접 눌러야 선택됩니다.');
   const searchField = mkInputField(doc, '고객 별칭 또는 거래 코드 검색', 'input', 'text', 'search-case', '영문, 숫자, 하이픈(-) 코드로 검색');
-  const lookupBar = mk(doc, 'div', 'sdz-actions');
+  // 「새 건으로 돌아가기」는 거래를 고르거나 저장한 뒤 사람이 머무는 작업 칸 머리에 둔다.
+  // 접힌 「거래 다시 찾기」 안에만 있으면 저장 직후에는 손이 닿지 않았다(12-17 Electron 점검).
+  const selectionBar = mk(doc, 'div', 'sdz-actions', 'selection-bar');
+  selectionBar.hidden = true;
+  const selectionNote = mk(doc, 'p', 'sdz-note', 'selection-note', '');
   const backNewBtn = mk(doc, 'button', 'sdz-btn', 'back-to-new', '새 건으로 돌아가기');
-  lookupBar.appendChild(backNewBtn);
+  selectionBar.appendChild(selectionNote);
+  selectionBar.appendChild(backNewBtn);
   const caseList = mk(doc, 'div', 'sdz-grid', 'case-list');
 
   const selectedBox = mk(doc, 'div', 'sst-box', 'selected-detail');
@@ -583,7 +595,6 @@ export function mountJourney(ctx) {
   selectedBox.appendChild(confirmBox);
   lookupPanel.appendChild(lookupGuide);
   lookupPanel.appendChild(searchField.wrap);
-  lookupPanel.appendChild(lookupBar);
   lookupPanel.appendChild(caseList);
   lookupPanel.appendChild(selectedBox);
 
@@ -680,6 +691,7 @@ export function mountJourney(ctx) {
   previewPanel.appendChild(savePanel);
 
   workPanel.appendChild(modeTabList);
+  workPanel.appendChild(selectionBar);
   workPanel.appendChild(modeGuide);
   workPanel.appendChild(editDiffBox);
   workPanel.appendChild(formGrid);
@@ -735,8 +747,60 @@ export function mountJourney(ctx) {
   backupPanel.appendChild(exportSection);
   backupPanel.appendChild(restoreSection);
 
+  function containsChild(box, target) {
+    if (!box || !target) return false;
+    if (box === target) return true;
+    if (!Array.isArray(box.children)) return false;
+    for (let i = 0; i < box.children.length; i += 1) {
+      if (containsChild(box.children[i], target)) return true;
+    }
+    return false;
+  }
+
+  function findDirectChild(parent, target) {
+    if (!parent || !target) return null;
+    let cur = target;
+    while (cur && cur.parentNode && cur.parentNode !== parent) cur = cur.parentNode;
+    if (cur && cur.parentNode === parent) return cur;
+    if (Array.isArray(parent.children)) {
+      for (let i = 0; i < parent.children.length; i += 1) {
+        if (containsChild(parent.children[i], target)) return parent.children[i];
+      }
+    }
+    return null;
+  }
+
+  function placeBefore(parent, node, target) {
+    if (!parent || !node) return;
+    const anchor = findDirectChild(parent, target);
+    if (anchor && typeof parent.insertBefore === 'function') {
+      parent.insertBefore(node, anchor);
+      return;
+    }
+    parent.appendChild(node);
+    if (anchor && Array.isArray(parent.children)) {
+      const from = parent.children.lastIndexOf(node);
+      const to = parent.children.indexOf(anchor);
+      if (from >= 0 && to >= 0 && from !== to) {
+        parent.children.splice(from, 1);
+        parent.children.splice(to, 0, node);
+      }
+    }
+  }
+
+  const toolsHost = mk(doc, 'div', '', 'offer-tools-host');
+  const factsHost = mk(doc, 'div', '', 'offer-facts-host');
+  suggestBar = mk(doc, 'div', 'sdz-actions', '');
+  suggestCodesBtn = mk(doc, 'button', 'sdz-btn', 'suggest-codes', '별칭과 거래 코드 추천');
+  suggestBar.appendChild(suggestCodesBtn);
+  // 두 칸 격자에서 한 줄 전체를 써서 아래 「옵션 추가금」과 「할인액」 짝이 밀리지 않게 한다(12-17 재개 화면 검수 A3)
+  suggestBar.style.gridColumn = '1 / -1';
+  placeBefore((codeField && codeField.wrap && codeField.wrap.parentNode) || workPanel, suggestBar, feeField && feeField.wrap);
+  placeBefore(workPanel, factsHost, planBtn);
+
   root.appendChild(header);
   root.appendChild(priorityBox);
+  root.appendChild(toolsHost);
   root.appendChild(lookupPanel);
   root.appendChild(workPanel);
   root.appendChild(statsPanel);
@@ -804,6 +868,14 @@ export function mountJourney(ctx) {
     for (let i = 0; i < priorityReopenBtns.length; i += 1) {
       priorityReopenBtns[i].disabled = locked;
     }
+    if (suggestBar) suggestBar.hidden = mode !== 'new';
+    if (suggestCodesBtn) suggestCodesBtn.disabled = locked || mode !== 'new';
+    if (factsCtl && typeof factsCtl.refresh === 'function') {
+      factsCtl.refresh(selectedRecord, mode, locked);
+    }
+    if (toolsCtl && typeof toolsCtl.refresh === 'function') {
+      toolsCtl.refresh(readState(), selectedRecord, mode);
+    }
   }
 
   function invalidatePreview() {
@@ -826,6 +898,15 @@ export function mountJourney(ctx) {
   }
 
   function renderModeUI() {
+    const lockedNow = isBusy();
+    if (suggestBar) suggestBar.hidden = mode !== 'new';
+    if (suggestCodesBtn) suggestCodesBtn.disabled = lockedNow || mode !== 'new';
+    if (factsCtl && typeof factsCtl.refresh === 'function') {
+      factsCtl.refresh(selectedRecord, mode, lockedNow);
+    }
+    if (toolsCtl && typeof toolsCtl.refresh === 'function') {
+      toolsCtl.refresh(readState(), selectedRecord, mode);
+    }
     for (let i = 0; i < tabDefs.length; i += 1) {
       const k = tabDefs[i].key;
       const active = k === mode;
@@ -838,6 +919,11 @@ export function mountJourney(ctx) {
     if (mode === 'read' && selectedRecord) {
       syncRecordFields(selectedRecord, readState());
     }
+    const showSelection = mode !== 'new' && Boolean(selectedRecord);
+    selectionBar.hidden = !showSelection;
+    selectionNote.textContent = showSelection
+      ? '지금 ' + selectedRecord.alias + ' (' + selectedRecord.code + ') 거래를 보고 있습니다. 다른 손님의 새 거래는 여기서 시작합니다.'
+      : '';
     const lockIds = mode !== 'new' && Boolean(selectedRecord);
     const lockRead = mode === 'read';
     aliasField.input.readOnly = lockIds;
@@ -911,6 +997,10 @@ export function mountJourney(ctx) {
     const markName = r.mark ? (MARK_LABELS[r.mark] || r.mark) : '미기록';
     const scheduleNote = r.taskId ? '예정 일정 있음' : '남은 일정 없는 완료 건';
     selectedSummary.appendChild(mk(doc, 'p', 'sdz-note', '', '사용 기록: ' + markName + ', 일정 상태: ' + scheduleNote));
+    const factsSummary = factsCtl && typeof factsCtl.describe === 'function' ? factsCtl.describe(r.facts) : '';
+    if (factsSummary) {
+      selectedSummary.appendChild(mk(doc, 'p', 'sdz-note', '', String(factsSummary)));
+    }
     undoOpenBtn.hidden = !r.undo;
     deleteOpenBtn.hidden = Boolean(r.taskId);
     syncButtonsDisabled();
@@ -936,7 +1026,10 @@ export function mountJourney(ctx) {
     invalidatePreview();
     selectedRecord = rec;
     syncRecordFields(rec, readState());
-    mode = targetMode || 'read';
+    const nextMode = targetMode || 'read';
+    // 조건 변경 견적에서 다른 거래나 답장 화면으로 옮기면 빌려 쓴 위쪽 견적칸을 그 전에 적던 값으로 돌려준다(12-17 재개 화면 검수 A1)
+    if (nextMode !== 'edit' && typeof ctx.release === 'function') ctx.release();
+    mode = nextMode;
     renderModeUI();
     renderSelectedDetail();
   }
@@ -958,8 +1051,25 @@ export function mountJourney(ctx) {
     paidField.input.value = '';
     const st = readState();
     dueField.input.value = st && st.today ? st.today : '';
+    if (factsCtl && typeof factsCtl.reset === 'function') factsCtl.reset();
+    // 조건 변경 견적이 빌려 간 위쪽 견적칸을 돌려받는다(앞 거래의 품목과 단가, 단위가 다음 손님 거래에 남지 않게)
+    const kept = typeof ctx.release === 'function' ? ctx.release() : '';
     renderModeUI();
     renderSelectedDetail();
+    return kept;
+  }
+
+  function backToNewWithNotice() {
+    const kept = backToNew();
+    workPanel.hidden = false;
+    openWorkBtn.setAttribute('aria-expanded', 'true');
+    if (kept === 'restored') {
+      notify('새 거래 등록으로 돌아갔습니다. 위쪽 견적칸은 조건 변경 견적을 열기 전에 적던 내용으로 되돌렸습니다.');
+    } else if (kept === 'loaded') {
+      notify('새 거래 등록으로 돌아갔습니다. 위쪽 견적칸에는 직접 불러온 이전 거래 조건이 그대로 있으니 새 손님에 맞게 확인해 주세요.');
+    } else {
+      notify('이전 거래 선택을 해제하고 새 거래 등록 상태로 돌아갔습니다.');
+    }
   }
 
   function renderBookList(keepMode) {
@@ -985,6 +1095,9 @@ export function mountJourney(ctx) {
         discountField.input.value = '0';
         paidField.input.value = '';
         dueField.input.value = st && st.today ? st.today : '';
+        // 고른 거래가 목록에서 사라져 새 거래로 돌아갈 때도 그 거래의 약속과 빌린 견적칸을 남기지 않는다
+        if (factsCtl && typeof factsCtl.reset === 'function') factsCtl.reset();
+        if (typeof ctx.release === 'function') ctx.release();
         renderModeUI();
         renderSelectedDetail();
       }
@@ -1096,6 +1209,7 @@ export function mountJourney(ctx) {
       clearNode(caseList);
       renderStatBox(statsWeekBox, '최근 7일 사용 기록', null);
       renderStatBox(statsMonthBox, '최근 30일 사용 기록', null);
+      syncButtonsDisabled();
       return;
     }
     const book = Array.isArray(st.book) ? st.book : [];
@@ -1125,7 +1239,13 @@ export function mountJourney(ctx) {
           (prev.due || '') === (refreshed.due || '') &&
           (prev.industry || '') === (refreshed.industry || '') &&
           (prev.tone || '') === (refreshed.tone || '') &&
-          (prev.brand || '') === (refreshed.brand || '');
+          (prev.brand || '') === (refreshed.brand || '') &&
+          ((prev.facts && prev.facts.wish) || '') === ((refreshed.facts && refreshed.facts.wish) || '') &&
+          ((prev.facts && prev.facts.requested) ?? null) === ((refreshed.facts && refreshed.facts.requested) ?? null) &&
+          ((prev.facts && prev.facts.promised) || '') === ((refreshed.facts && refreshed.facts.promised) || '') &&
+          ((prev.facts && prev.facts.revisions) ?? null) === ((refreshed.facts && refreshed.facts.revisions) ?? null) &&
+          ((prev.facts && prev.facts.payBy) || '') === ((refreshed.facts && refreshed.facts.payBy) || '') &&
+          ((prev.facts && prev.facts.stage) || '') === ((refreshed.facts && refreshed.facts.stage) || '');
         const preserveEdit = mode === 'edit' && sameTerms;
         invalidatePreview();
         selectedRecord = refreshed;
@@ -1232,6 +1352,10 @@ export function mountJourney(ctx) {
         ? (desk.total - prev.total >= 0 ? '+' + fmtWon(desk.total - prev.total) : fmtWon(desk.total - prev.total))
         : '비교 불가';
       previewCompare.appendChild(mk(doc, 'p', 'sdz-note', '', '이번 계산 결과: 총액 ' + fmtWon(desk.total) + ' (차이 ' + diffText + '), 잔금 ' + fmtWon(desk.left) + ', 후속 기한 ' + shownDue));
+      const prevFactsNote = factsCtl && typeof factsCtl.describe === 'function' ? factsCtl.describe(prev.facts) : '';
+      if (prevFactsNote) {
+        previewCompare.appendChild(mk(doc, 'p', 'sdz-note', '', '기존 거래 약속: ' + String(prevFactsNote)));
+      }
     } else {
       previewCompare.appendChild(mk(doc, 'p', 'sdz-note', '', '이전 거래가 없는 새 등록 건입니다. 옵션 ' + fmtWon(cmd.fee) + ', 할인 ' + fmtWon(cmd.discount) + ', 총액 ' + fmtWon(desk.total) + ', 잔금 ' + fmtWon(desk.left)));
     }
@@ -1305,10 +1429,7 @@ export function mountJourney(ctx) {
 
   backNewBtn.addEventListener('click', () => {
     if (!isLive() || isBusy()) return;
-    backToNew();
-    workPanel.hidden = false;
-    openWorkBtn.setAttribute('aria-expanded', 'true');
-    notify('이전 거래 선택을 해제하고 새 거래 등록 상태로 돌아갔습니다.');
+    backToNewWithNotice();
   });
 
   for (let i = 0; i < tabDefs.length; i += 1) {
@@ -1316,18 +1437,21 @@ export function mountJourney(ctx) {
     tabBtns[k].addEventListener('click', () => {
       if (!isLive() || isBusy()) return;
       if (k === 'new' && selectedRecord) {
-        backToNew();
+        backToNewWithNotice();
         return;
       }
       if (k === mode) return;
       clearBackupBoxes();
       invalidatePreview();
+      // 조건 변경 견적에서 답장 화면으로 옮기면 빌려 쓴 위쪽 견적칸을 돌려준다(12-17 재개 화면 검수 A1)
+      const kept = mode === 'edit' && k !== 'edit' && typeof ctx.release === 'function' ? ctx.release() : '';
       const enteringEdit = k === 'edit' && Boolean(selectedRecord);
       if (enteringEdit && typeof ctx.load === 'function') {
-        ctx.load(selectedRecord);
+        ctx.load(selectedRecord, { borrow: true });
       }
       mode = k;
       renderModeUI();
+      if (kept === 'restored') notify('조건 변경 견적에 쓰던 위쪽 견적칸을 그 전에 적던 값으로 되돌렸습니다.');
       if (enteringEdit) {
         notify('선택한 거래(' + selectedRecord.alias + ' / ' + selectedRecord.code + ')의 이전 조건을 위쪽 품목, 단가, 수량, 단위, 조건 칸에 다시 불러왔습니다. 문의 본문은 그대로 유지됩니다.');
       }
@@ -1471,6 +1595,17 @@ export function mountJourney(ctx) {
       }
     }
 
+    let facts = null;
+    if (mode !== 'read' && factsCtl && typeof factsCtl.value === 'function') {
+      const rawFacts = factsCtl.value();
+      if (!rawFacts || typeof rawFacts !== 'object') {
+        invalidatePreview();
+        notify('확정 납기, 포함 수정 횟수, 잔금일 또는 진행 단계 형식이 맞지 않습니다. 실제 달력 날짜(YYYY-MM-DD)와 0~100 사이 정수 횟수를 확인해 주세요.');
+        return;
+      }
+      facts = { ...rawFacts };
+    }
+
     invalidatePreview();
     const myReq = ++reqSeq;
     const myPlan = ++planSeq;
@@ -1491,6 +1626,9 @@ export function mountJourney(ctx) {
       paid: paidRes.value,
       due
     };
+    if (mode !== 'read' && facts) {
+      cmd.facts = facts;
+    }
     if (typeof ctx.ask !== 'function') {
       planBusy = false;
       planRev = null;
@@ -1592,7 +1730,8 @@ export function mountJourney(ctx) {
   loadFormBtn.addEventListener('click', () => {
     if (!isLive() || isBusy() || !selectedRecord) return;
     invalidatePreview();
-    if (typeof ctx.load === 'function') ctx.load(selectedRecord);
+    // 변경 견적 중에 다시 불러오면 빌린 칸을 그대로 쓰고, 이전 거래 답장 중에 불러오면 사람이 새 거래에 쓰려고 고른 것으로 본다
+    if (typeof ctx.load === 'function') ctx.load(selectedRecord, { borrow: mode === 'edit' });
     renderEditDiff();
     notify('위쪽 품목, 단가, 수량, 단위, 조건 칸에 이전 거래 기준을 불러왔습니다. 문의 본문은 그대로 유지됩니다.');
   });
@@ -1844,6 +1983,159 @@ export function mountJourney(ctx) {
   copyPacketBtn.addEventListener('click', () => copyFromBox(doc, isLive, exportPacketField.input, notify, '백업 자료'));
   copyKeyBtn.addEventListener('click', () => copyFromBox(doc, isLive, exportKeyField.input, notify, '복구 코드'));
 
+  async function copy(text) {
+    if (!isLive()) return false;
+    const vClip = doc && doc.defaultView && doc.defaultView.navigator && doc.defaultView.navigator.clipboard;
+    const gClip = typeof globalThis !== 'undefined' && globalThis.navigator && globalThis.navigator.clipboard;
+    const clip = vClip && typeof vClip.writeText === 'function'
+      ? vClip
+      : (gClip && typeof gClip.writeText === 'function' ? gClip : null);
+    if (!clip) return false;
+    try {
+      await clip.writeText(String(text ?? ''));
+      return Boolean(isLive());
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function fireInput(el) {
+    if (!el || typeof el.dispatchEvent !== 'function') return;
+    const Ev = doc && doc.defaultView && typeof doc.defaultView.Event === 'function'
+      ? doc.defaultView.Event
+      : (typeof Event === 'function' ? Event : null);
+    let ev = null;
+    if (Ev) {
+      try { ev = new Ev('input', { bubbles: true }); } catch (_) { ev = null; }
+    }
+    if (!ev) ev = { type: 'input', bubbles: true };
+    try { el.dispatchEvent(ev); } catch (_) {}
+  }
+
+  function adopt(rate) {
+    if (!isLive() || !rate || typeof rate !== 'object') return false;
+    if (writeBusy) {
+      notify('저장이 진행 중입니다. 저장 상태를 먼저 확인한 뒤 다시 적용해 주세요.');
+      return false;
+    }
+    if (mode !== 'new') {
+      notify('가격표 항목 적용은 새 거래 등록에서만 가능합니다. 새 거래 등록으로 전환한 뒤 적용해 주세요.');
+      return false;
+    }
+    reqSeq += 1;
+    invalidateExport();
+    invalidatePreview();
+    const nextProduct = rate.product === undefined || rate.product === null ? '' : String(rate.product);
+    const nextPrice = rate.price === undefined || rate.price === null ? '' : String(rate.price);
+    const nextUnit = rate.unit === undefined || rate.unit === null ? '' : String(rate.unit);
+    const prevProduct = sources[1] && sources[1].value !== undefined && sources[1].value !== null ? String(sources[1].value) : '';
+    const prevUnit = sources[4] && sources[4].value !== undefined && sources[4].value !== null ? String(sources[4].value) : '';
+    const clearQtyAndTerms = prevProduct.trim() !== nextProduct.trim() || prevUnit.trim() !== nextUnit.trim();
+    if (sources[1]) { sources[1].value = nextProduct; fireInput(sources[1]); }
+    if (sources[2]) { sources[2].value = nextPrice; fireInput(sources[2]); }
+    if (clearQtyAndTerms && sources[3]) { sources[3].value = ''; fireInput(sources[3]); }
+    if (sources[4]) { sources[4].value = nextUnit; fireInput(sources[4]); }
+    if (clearQtyAndTerms && sources[7]) { sources[7].value = ''; fireInput(sources[7]); }
+    reqSeq += 1;
+    invalidatePreview();
+    // 수량과 조건을 비운 사실을 덮어쓰지 않도록 이 안내 하나로 끝낸다(12-16 F6)
+    notify(clearQtyAndTerms
+      ? '「' + nextProduct + '」 품목과 단가를 새 거래 입력칸에 넣고, 이전 품목에 맞춰 적어 둔 수량과 조건 칸은 비웠습니다. 수량과 조건을 다시 적은 뒤 미리보기를 실행해 주세요.'
+      : '「' + nextProduct + '」 단가를 새 거래 입력칸에 넣었습니다. 수량과 조건을 확인한 뒤 미리보기를 실행해 주세요.');
+    return true;
+  }
+
+  function openRecordFromTools(rec) {
+    if (!isLive() || !rec) return;
+    if (writeBusy) {
+      notify('저장이 진행 중입니다. 완료 후 다시 선택해 주세요.');
+      return;
+    }
+    const st = readState();
+    const book = st && Array.isArray(st.book) ? st.book : null;
+    const target = (book && rec.alias && rec.code
+      ? book.find((r) => r && r.alias === rec.alias && r.code === rec.code)
+      : null) || rec;
+    workPanel.hidden = false;
+    openWorkBtn.setAttribute('aria-expanded', 'true');
+    selectRecord(target, 'read');
+  }
+
+  function suggestCodes() {
+    if (!isLive() || isBusy()) return;
+    if (mode !== 'new') {
+      notify('별칭과 거래 코드 추천은 새 거래 등록에서만 사용할 수 있습니다.');
+      return;
+    }
+    const rawAlias = String(aliasField.input.value || '').trim();
+    if (rawAlias && !ID_RE.test(rawAlias)) {
+      notify('고객 별칭은 영문으로 시작하는 2~18자 영문, 숫자, 하이픈만 사용할 수 있습니다. 비워 두면 새 별칭을 추천합니다.');
+      return;
+    }
+    const st = readState();
+    const book = st && Array.isArray(st.book) ? st.book : [];
+    let nextAlias = rawAlias;
+    if (!nextAlias) {
+      const usedAliases = new Set();
+      for (let i = 0; i < book.length; i += 1) {
+        const a = book[i] && book[i].alias ? String(book[i].alias).trim() : '';
+        if (a) {
+          usedAliases.add(a);
+          usedAliases.add(a.toUpperCase());
+        }
+      }
+      let n = 1;
+      while (true) {
+        const cand = 'C' + String(n).padStart(3, '0');
+        if (!usedAliases.has(cand) && ID_RE.test(cand)) {
+          nextAlias = cand;
+          break;
+        }
+        n += 1;
+      }
+    }
+    const usedCodes = new Set();
+    for (let i = 0; i < book.length; i += 1) {
+      const r = book[i];
+      if (r && r.code && (r.alias === nextAlias || String(r.alias || '').toUpperCase() === nextAlias.toUpperCase())) {
+        const c = String(r.code).trim();
+        usedCodes.add(c);
+        usedCodes.add(c.toUpperCase());
+      }
+    }
+    let m = 1;
+    let nextCode = 'D001';
+    while (true) {
+      const cand = 'D' + String(m).padStart(3, '0');
+      if (!usedCodes.has(cand) && ID_RE.test(cand)) {
+        nextCode = cand;
+        break;
+      }
+      m += 1;
+    }
+    invalidatePreview();
+    aliasField.input.value = nextAlias;
+    codeField.input.value = nextCode;
+    notify('추천 후보(' + nextAlias + ' / ' + nextCode + ')를 입력칸에 채웠습니다. 아직 저장되지 않았으니 미리보기 후 저장해 주세요.');
+  }
+
+  function offerStateSig(st) {
+    if (!st || typeof st !== 'object') return '';
+    const rates = Array.isArray(st.rates)
+      ? st.rates.map((r) => (r ? [r.product || '', r.price ?? '', r.unit || ''].join(':') : '')).join(';')
+      : '';
+    const att = Array.isArray(st.attention)
+      ? st.attention.map((a) => (a ? [a.alias || '', a.code || '', a.due || '', Array.isArray(a.reasons) ? a.reasons.join(',') : ''].join(':') : '')).join(';')
+      : '';
+    const facts = Array.isArray(st.book)
+      ? st.book.map((b) => {
+          const f = b && b.facts;
+          return f ? [f.wish || '', f.requested ?? '', f.promised || '', f.revisions ?? '', f.payBy || '', f.stage || ''].join(':') : '';
+        }).join(';')
+      : '';
+    return rates + '#' + att + '#' + facts;
+  }
+
   function update() {
     if (!isLive()) return;
     const st = readState();
@@ -1851,10 +2143,12 @@ export function mountJourney(ctx) {
     if ((exportDoneRev !== null && (!st || exportDoneRev !== st.rev)) || (activeExportReq && (!st || exportRev !== st.rev || sig !== exportSig))) {
       invalidateExport();
     }
-    if (sig === lastStateSig) return;
-    lastStateSig = sig;
+    const viewSig = sig + '|' + offerStateSig(st);
+    if (viewSig === lastStateSig) return;
+    lastStateSig = viewSig;
     if (st && ((lastPlanCmd && lastPlanCmd.rev !== st.rev) || (planBusy && planRev !== st.rev))) invalidatePreview();
     renderState(st);
+    syncButtonsDisabled();
   }
 
   function reset() {
@@ -1908,7 +2202,28 @@ export function mountJourney(ctx) {
     toggleBackupBtn.setAttribute('aria-expanded', 'false');
     renderModeUI();
     syncButtonsDisabled();
+    if (factsCtl && typeof factsCtl.reset === 'function') factsCtl.reset();
+    if (toolsCtl && typeof toolsCtl.reset === 'function') toolsCtl.reset();
   }
+
+  suggestCodesBtn.addEventListener('click', suggestCodes);
+  factsCtl = mountFacts({
+    doc,
+    host: factsHost,
+    onChange: invalidatePreview
+  });
+  toolsCtl = mountOfferTools({
+    doc,
+    host: toolsHost,
+    ctx,
+    notify,
+    open: openRecordFromTools,
+    live: isLive,
+    invalidate: invalidatePreview,
+    adopt,
+    busy: isBusy,
+    copy
+  });
 
   renderModeUI();
   syncButtonsDisabled();

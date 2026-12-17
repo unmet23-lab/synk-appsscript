@@ -549,6 +549,16 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     sendToBizplan:async()=>{calls.push('canon-bizplan');return {ok:true};},
     onChanged:fn=>{canonListeners.add(fn);return ()=>canonListeners.delete(fn);},
   }),
+  // 거래 장부 점검(solio-deal-browser-qa.cjs)은 --orb-qa-starter로 연 창에만 정본과 입문 다리를 시험 본체로 잇는다. 위의 합성 정본을 덮는다.
+  // 본체가 실제 preload.cjs의 거름을 거쳐 임시 폴더의 실제 solio-canon.cjs와 solio-starter.cjs로 답한다. 다른 흐름은 위의 합성 판 그대로다
+  ...(process.argv.includes('--orb-qa-starter') ? {
+    solioCanon:Object.freeze({
+      ...Object.fromEntries(['snapshot','noticeBoard','compareNotice','save','importBizplan','guideDraft','strengthen','revert','exportMarkdown','sendToBizplan']
+        .map(k=>[k,input=>ipcRenderer.invoke('orb-qa-starter','canon',k,input)])),
+      onChanged:fn=>{const listener=()=>fn();ipcRenderer.on('orb-qa-canon-changed',listener);return ()=>ipcRenderer.removeListener('orb-qa-canon-changed',listener);},
+    }),
+    solioStarter:Object.freeze({run:input=>ipcRenderer.invoke('orb-qa-starter','run',input)}),
+  } : {}),
   solioDesign:Object.freeze({
     snapshot:async()=>{calls.push('design-snapshot');return auth.signedIn===true?JSON.parse(JSON.stringify(designNow())):{ok:false,code:'SIGN_IN_REQUIRED'};},
     generate:designDo('generate',(d,input)=>{const id='r-qa-'+Date.now();d.studio={...d.studio,format:input?.format||'landing',activeRun:{id,format:input?.format||'landing',drafts:[{id:'a',revisionId:'v-a1',html:draftHtml('매일 쓰는 그릇을 천천히','#F6EFE6','#2B2118'),slop:{score:86,judge:{ok:true,crossVendor:true,provider:'codex'},badge:'교차 점검 완료'},images:{requested:!!input?.includeImages,generated:0,fallback:3,reason:input?.includeImages?'no_key':'none'}},{id:'b',revisionId:'v-b1',html:draftHtml('식탁 위의 작은 계절','#14181D','#F2F4F7'),slop:{score:79,judge:{ok:true,crossVendor:true,provider:'codex'},badge:'교차 점검 완료'},images:{requested:false}}]},activeRevision:null,revisions:[]};return {ok:true,runId:id};}),

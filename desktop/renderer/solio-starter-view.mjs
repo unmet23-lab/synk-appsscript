@@ -583,6 +583,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
       const authed = isAuthed(info);
       return {
         stamp: authed ? info.stamp : '',
+        orderRef: authed ? parseOrderRef(data?.orderRef) || '' : '',
         version: info.version,
         active: Boolean(authed && info.active),
         needsSetup: Boolean(authed && data?.phase === 'paid' && data?.needsSetup),

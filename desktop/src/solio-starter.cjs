@@ -47,7 +47,8 @@ function handoff(canon,days){
   ].join('\n');
 }
 /* openNotice: 기회 판의 공고 원문을 여는 본체의 길(notice-link.cjs, 기업마당 도메인만). 본체는 늘 건넨다. 없으면(시험) openExternal이다 */
-function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,openNotice=null,userData,reader,now,chooseFolder,chooseFile,fetcher=globalThis.fetch}){
+// offerDialog와 renderOffer는 시험이 Electron 없이 같은 저장 경로를 거치도록 바꿔 끼우는 자리다(12-17 재개 검수 CA4).
+function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,openNotice=null,userData,reader,now,chooseFolder,chooseFile,fetcher=globalThis.fetch,offerDialog=null,renderOffer=null}){
   const working=new Set();
   const work=require('./solio-opportunity.cjs').createWork({userData,openExternal:openNotice||openExternal,reader,now,chooseFolder,chooseFile});
   async function run(input,deskState=false){
@@ -87,7 +88,8 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,open
           return stable()?{ok:true,desk}:bad('ACCOUNT_CHANGED');
         }
         P.check(['list','learn','forget','add','finish','remove',
-          'planCase','saveCase','markCase','undoCase','deleteCase','exportCase','restoreCase'].includes(cmd.op));
+          'planCase','saveCase','markCase','undoCase','deleteCase','exportCase','restoreCase',
+          'catalogCase','sheetCase','postponeCase','rateQuoteCase','pdfCase'].includes(cmd.op));
         const verify=async()=>{
           P.check(stable(),'ACCOUNT_CHANGED');
           const state=await run({action:'state',stamp,version},true);
@@ -100,12 +102,21 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,open
         const snap=await canon.snapshot();
         P.check(stable()&&snap?.ok&&snap.sessionStamp===stamp,'ACCOUNT_CHANGED');
         P.check(snap.expectedVersion===version,'VERSION_CONFLICT');
-        const desk=await O.deskStore({cmd,who,userData,stable,now,snap,verify});
+        const inspect=async commitDocument=>{
+          if(commitDocument)await verify();
+          return O.deskStore({cmd,who,userData,stable,now,snap,verify,commitDocument});
+        };
+        let desk=await inspect();
+        if(cmd.op==='sheetCase'&&cmd.text===null||cmd.op==='pdfCase'){
+          const {output}=require('./solio-offer-document.cjs');
+          desk=await output({cmd,first:desk,inspect,dialog:offerDialog||require('electron').dialog,now:now||Date.now,
+            render:renderOffer||require('./estimate-shop-print.cjs').renderOffer});
+        }
         return stable()?{ok:true,desk}:bad('ACCOUNT_CHANGED');
       }catch(err){
         if(!stable())return bad('ACCOUNT_CHANGED');
         const known=['SIGN_IN_REQUIRED','LOGIN','ACCOUNT_CHANGED','SECRET_DETECTED','CONSENT','VERSION_CONFLICT','STALE',
-          'VALUE','CORRUPT','FULL','NOT_READY','BUSY','DUPLICATE','MISSING','BALANCE','BACKUP'];
+          'VALUE','CORRUPT','FULL','NOT_READY','BUSY','DUPLICATE','MISSING','BALANCE','BACKUP','CANCELLED','EXISTS'];
         return bad(known.includes(err?.code)?err.code:'UNAVAILABLE');
       }
     }

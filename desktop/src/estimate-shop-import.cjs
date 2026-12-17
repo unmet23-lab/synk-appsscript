@@ -248,8 +248,9 @@ function relationships(zip, path) {
   return ids;
 }
 
-function firstSheet(zip) {
+function firstSheet(zip, single) {
   const book = xmlPart(zip, 'xl/workbook.xml', 'workbook');
+  if (single && child(book, 'sheets')?.children.length !== 1) invalid();
   const first = child(book, 'sheets')?.children.find(c => c.name === 'sheet')?.attrs;
   const id = first?.['r:id'];
   if (!id || (first.state && first.state !== 'visible') || child(book, 'externalReferences')) invalid();
@@ -315,15 +316,17 @@ function cellValue(cell, strings, styles) {
   return t === 'n' && /^\d+$/.test(s) && styles[Number(s)] && /^\d+$/.test(value) ? value : null;
 }
 
-function workbookRows(bytes, accept) {
+function workbookRows(bytes, accept, single = false) {
   const zip = readZip(Buffer.from(bytes), ZIP_LIMITS);
   if (zip.names().some(n => /^(?:\/|xl\/(?:externalLinks\/|connections\.xml))|[:\\]|(?:^|\/)\.\.?(?:\/|$)|vbaProject\.bin$/i.test(n))) invalid();
   if (zip.has('[Content_Types].xml') && /macroEnabled|vbaProject/i.test(utf8(zip.read('[Content_Types].xml')))) invalid();
-  const path = firstSheet(zip);
+  const path = firstSheet(zip, single);
   const strings = zip.has('xl/sharedStrings.xml')
     ? xmlPart(zip, 'xl/sharedStrings.xml', 'sst').children.filter(n => n.name === 'si').map(richText) : [];
   const styles = numericStyles(zip);
   const sheet = xmlPart(zip, path, 'worksheet');
+  if (single && sheet.children.some(part => part.name === 'cols' && part.children.some(col =>
+    ['1','true'].includes(col.attrs.hidden) || Number(col.attrs.width) === 0))) invalid();
   const data = child(sheet, 'sheetData');
   if (!data) invalid();
   // 병합이나 배열 수식 범위에서는 값이 있는 셀에도 수식이나 생략된 칸이 보이지 않을 수 있다.
@@ -402,4 +405,4 @@ function parsePriceSheet(input) {
   }
 }
 
-module.exports = {parsePriceSheet};
+module.exports = {parsePriceSheet, textRows, csvText, workbookRows};

@@ -5,6 +5,10 @@ const {randomBytes,createCipheriv,createDecipheriv}=require('node:crypto');
 const {check,exact,line,measure,one,day,quote,editMatches}=require('./solio-practice.cjs');
 const {sha256Hex}=require('./solio-design-common.cjs');
 const T=require('./solio-journey-text.cjs');
+const {isDeepStrictEqual}=require('node:util');
+const F=require('./solio-commitments.cjs');
+const Offer=require('./solio-offer.cjs');
+const {parseSheet,validateRates}=require('./solio-rate-sheet.cjs');
 const outcomes=['used','edited','held','help'];
 const metrics=[...outcomes,'reused','done','samples','minutes'];
 const empty=()=>Object.fromEntries(metrics.map(k=>[k,0]));
@@ -25,7 +29,8 @@ function amounts(d){
   return {total,left:d.paid===null?null:total-d.paid};
 }
 function details(d,clean){
-  exact(d,[...baseFields,'paid','due']);
+  exact(d,[...baseFields,'paid','due',...Object.hasOwn(d,'facts')?['facts']:[]]);
+  if(Object.hasOwn(d,'facts'))F.validate(d.facts);
   check(clean(d.product,64)&&measure(clean(d.unit,8))&&day(d.due));
   clean(d.terms,240);
   amounts(d);
@@ -33,7 +38,8 @@ function details(d,clean){
 function validate(o,clean){
   if(!Object.hasOwn(o,'journey'))return;
   const j=o.journey;
-  exact(j,['book','days']);
+  exact(j,['book','days',...Object.hasOwn(j,'rates')?['rates']:[]]);
+  if(Object.hasOwn(j,'rates'))validateRates(j.rates,clean);
   check(Array.isArray(j.book)&&j.book.length<=200&&Array.isArray(j.days)&&j.days.length<=30);
   const ids=new Set(),links=new Map(o.tasks.map(t=>[t.id,t]));
   for(const r of j.book){
@@ -61,8 +67,13 @@ function validate(o,clean){
     check(d.samples<=d.done&&Number.isSafeInteger(d.minutes)&&cash(Math.abs(d.minutes),1440*d.samples));
   }
 }
+// 손님에게 보이는 내용(기본 칸, 선입금, 금액, 공개 약속)이 앞 판과 다를 때만 변경 견적이다. 단계만 바꾼 고침은 앞 총액을 내지 않는다.
+// 화면의 안내와 PDF가 같은 값을 쓴다(12-17 재개 핵심 검수 CA5).
+function shownOf(d){const v=Object.fromEntries([...baseFields,'paid'].map(k=>[k,d[k]]));return {...v,...amounts(v),facts:F.publicOnly(d.facts)}}
+function revisedFrom(r){return r.previous&&!isDeepStrictEqual(shownOf(r.previous.data),shownOf(r.data))?amounts(r.previous.data).total:null}
 function flat(r){
-  return {...codes(r),...r.data,...amounts(r.data),mark:r.mark,taskId:r.taskId,undo:!!r.previous};
+  return {...codes(r),...r.data,...amounts(r.data),mark:r.mark,taskId:r.taskId,undo:!!r.previous,
+    ...r.previous?{previousTotal:revisedFrom(r)}:{}};
 }
 function report(o,today){
   const week=empty(),month30=empty();
@@ -71,7 +82,8 @@ function report(o,today){
     if(n<0||n>=30)continue;
     for(const k of metrics){month30[k]+=d[k];if(n<7)week[k]+=d[k]}
   }
-  return {book:(o.journey?.book||[]).map(flat),week,month30};
+  const book=(o.journey?.book||[]).map(flat);
+  return {book,week,month30,rates:o.journey?.rates||[],attention:F.attention(book,today)};
 }
 function count(o,today){
   const j=o.journey??={book:[],days:[]};
@@ -97,54 +109,75 @@ function summary(d){
   return [d.product+' '+money(d.price)+' × '+d.qty+d.unit,
     T.base+' '+money(d.qty*d.price),T.fee+' '+money(d.fee),T.discount+' '+money(d.discount),
     T.total+' '+money(total),T.paid+' '+money(d.paid),T.left+' '+money(left),
-    d.terms&&T.terms+' '+d.terms,T.follow+' '+d.due].filter(Boolean).join('\n');
+    d.terms&&T.terms+': '+d.terms,F.show(d.facts),T.follow+' '+d.due].filter(Boolean).join('\n');
 }
 const validDue=(d,today)=>check(day(d)&&d>=today&&age(d,today)<=366);
 const fields=(c,more)=>exact(c,['op','orderRef','rev',...more]);
-function preview(c,r,{basis,today,clean,owner}){
+function preview(c,r,{basis,today,clean,owner},rates){
   const args=['mode','alias','code','quote','fee','discount','paid','due'];
+  if(c.mode!=='read'&&Object.hasOwn(c,'facts'))args.push('facts');
   fields(c,c.op==='saveCase'?[...args,'ticket','consent']:args);
   check(['new','read','edit'].includes(c.mode)&&c.quote?.op==='quote');
-  const q=quote(c.quote),previous=r?flat(r):null,editing=c.mode==='edit';
+  const q=quote(c.quote,c.mode==='new'?rates:[]),previous=r?flat(r):null,editing=c.mode==='edit';
   const {label,kind}=q;
   const held={label,ready:false,canSave:false,previous,total:null,left:null,ticket:'',flags:[T.guard],reply:q.reply,quote:''};
+  if(c.mode==='read'||editing)check(r,'MISSING');
+  // A payment complaint can accompany a change or a balance inquiry.
+  // Do not turn the ledger into a payment receipt or quote an unverified balance.
+  if(Offer.payment(c.quote.inquiry))return {...held,previous:null};
   if(c.mode==='read'){
-    check(r,'MISSING');
     const unclear=kind==='new'||kind==='other';
     const {total,left}=amounts(r.data);
     const flags=[T.draft];
+    const extra=Offer.terms(c.quote.inquiry,r.data.terms);
     const lines=[unclear?T.uncertain:T.reply[kind]];
+    const notes=Offer.asides(c.quote.inquiry);
+    if(extra.flag)flags.push(extra.flag);
+    flags.push(...notes.flags);
+    if(unclear||kind==='status'||kind==='balance'||kind==='change'){
+      if(r.data.facts)lines.push(F.show(r.data.facts));
+      if(extra.question)lines.push(extra.question);
+    }
     if(kind==='balance'){
       if(left===null)flags.push(T.noDeposit);
       else lines.push(T.left+' '+left.toLocaleString('ko-KR')+'원',T.balanceNote);
     }
-    if(['status','balance','quantity','product','change'].includes(kind)&&r.data.terms)
-      lines.push(T.terms+' '+r.data.terms);
+    if((['status','balance','quantity','product','change'].includes(kind)||unclear&&extra.evidence)&&r.data.terms)
+      lines.push(T.terms+': '+r.data.terms);
+    lines.push(...notes.replies);
     return {...held,flags,reply:lines.join('\n'),quote:T.previous+'\n'+summary(r.data),total,left};
   }
   if(editing){
-    check(r,'MISSING');
-    if(!['new','change','product','quantity'].includes(kind))return held;
+    if(q.ambiguousRequest||!['new','change','product','quantity'].includes(kind))return held;
     check(one(c.quote.qty,1000)&&one(c.quote.price,1e9)&&q.unit);
-    if(!editMatches(c.quote,q.unit)||kind==='new'&&!q.ready)
+    if(!editMatches(c.quote,q.unit,r.data)||kind==='new'&&!q.ready)
       return {...held,flags:[T.conflict,...q.flags],reply:T.uncertain};
   }else{
     check(!r,'DUPLICATE');
     if(!q.ready)return {...held,flags:q.flags,quote:q.quote};
+    if(c.quote.qty!==null&&!editMatches(c.quote,q.unit))return {...held,flags:[T.conflict],reply:T.uncertain};
   }
+  // 단계가 없던 옛 거래의 바탕이다. 저장 여부와 바뀜 비교가 같은 바탕을 써야 단계만 정한 고침도 저장된다(12-17 재개 검수 A7).
+  const unset={...F.empty,stage:''};
   const d={product:line(c.quote.product,64),price:c.quote.price,unit:q.unit,
     qty:editing?c.quote.qty:q.qty,fee:c.fee,discount:c.discount,paid:c.paid,due:c.due,terms:line(c.quote.terms,240)};
+  if(Object.hasOwn(c,'facts')||q.date||q.revisions!==null||r?.data.facts){
+    const selected=F.select(c,q,r?.data.facts);
+    // Legacy records without a stage must survive editing and a no-op preview.
+    if(!isDeepStrictEqual(selected,unset))d.facts=selected;
+  }
   validDue(d.due,today);
   details(d,clean);
-  const {total,left}=amounts(d),same=editing&&Object.keys(d).every(k=>d[k]===r.data[k]);
-  const flags=[T.draft,T.scheduleCheck];
+  const {total,left}=amounts(d),same=editing&&isDeepStrictEqual({...d,facts:d.facts||unset},{...r.data,facts:r.data.facts||unset});
+  const extra=Offer.terms(c.quote.inquiry,d.terms),notes=Offer.asides(c.quote.inquiry);
+  const flags=[T.draft,T.scheduleCheck,...extra.flag?[extra.flag]:[],...notes.flags];
   if(editing)flags.push(T.needsCheck);
   if(same)flags.unshift(T.same);
   if(left===null)flags.push(T.noDeposit);
   const ticket=sha256Hex(JSON.stringify([owner,c.orderRef,c.rev,basis,today,...args.map(k=>c[k])]));
-  const text=summary(d);
+  const text=[summary(d),q.formula].filter(Boolean).join('\n');
   const reply=[editing?T.newLabel:T.newQuote,d.product+' '+d.qty+d.unit,T.total+' '+total.toLocaleString('ko-KR')+'원',
-    d.terms,q.date&&T.quoteDate+' '+q.date,T.scheduleCheck].filter(Boolean).join('\n');
+    d.terms,F.show(d.facts,false),extra.question,...notes.replies,T.scheduleCheck].filter(Boolean).join('\n');
   return {data:d,label:editing?T.proposed:label,flags,previous,reply,quote:text,ready:true,canSave:!same,total,left,ticket};
 }
 function bytes(s,min,max){
@@ -157,6 +190,7 @@ function seal(r,aad){
   const cipher=createCipheriv('aes-256-gcm',key,iv);
   cipher.setAAD(aad);
   const data=Object.fromEntries(baseFields.map(k=>[k,r.data[k]]));
+  if(r.data.facts)data.facts=F.publicOnly(r.data.facts);
   const json=JSON.stringify({...codes(r),data});
   const packet=Buffer.concat([iv,cipher.update(json,'utf8'),cipher.final(),cipher.getAuthTag()]);
   return {key:key.toString('base64url'),packet:packet.toString('base64url')};
@@ -168,7 +202,12 @@ function open(c,aad,clean){
     decipher.setAAD(aad);decipher.setAuthTag(b.subarray(-16));
     const raw=Buffer.concat([decipher.update(b.subarray(12,-16)),decipher.final()]);
     const v=JSON.parse(raw.toString('utf8'));
-    exact(v,['alias','code','data']);exact(v.data,baseFields);
+    exact(v,['alias','code','data']);const included=Object.hasOwn(v.data,'facts');
+    exact(v.data,included?[...baseFields,'facts']:baseFields);
+    if(included){
+      exact(v.data.facts,F.publicKeys);
+      v.data.facts.stage='open';
+    }
     const data={...v.data,paid:null,due:c.due};
     details(data,clean);
     return {...codes(v),data};
@@ -198,10 +237,22 @@ function apply(o,c,ctx){
     validDue(c.due,today);
     insert(open(c,aad,clean));return;
   }
+  if(c.op==='sheetCase'){
+    fields(c,['text']);
+    return c.text===null?{picker:true}:{rates:parseSheet(c.text)};
+  }
+  if(c.op==='catalogCase'){
+    fields(c,['rates','consent']);check(c.consent===true,'CONSENT');
+    o.journey.rates=validateRates(c.rates,clean);return;
+  }
+  if(c.op==='rateQuoteCase'){
+    fields(c,['quote']);check(c.quote?.op==='quote'&&o.journey.rates?.length);
+    return quote(c.quote,o.journey.rates);
+  }
   codes(c);
   const r=book.find(row=>pair(row,c));
   if(c.op==='planCase'||c.op==='saveCase'){
-    const {data,...plan}=preview(c,r,ctx);
+    const {data,...plan}=preview(c,r,ctx,o.journey.rates||[]);
     if(c.op==='planCase')return plan;
     check(c.consent===true,'CONSENT');
     check(plan.canSave&&data);
@@ -214,6 +265,18 @@ function apply(o,c,ctx){
     return;
   }
   check(r,'MISSING');
+  if(c.op==='postponeCase'){
+    fields(c,['alias','code','due','confirm']);check(c.confirm===true,'CONSENT');
+    validDue(c.due,today);check(c.due>today&&(!r.taskId||c.due>r.data.due));
+    r.data.due=c.due;link(o,r,key);return;
+  }
+  if(c.op==='pdfCase'){
+    fields(c,['alias','code','logo','confirm']);
+    check(c.confirm===true,'CONSENT');check(typeof c.logo==='boolean');
+    const data=Object.fromEntries([...baseFields,'paid'].map(k=>[k,r.data[k]]));
+    return {...data,...amounts(data),facts:F.publicOnly(r.data.facts),brand:clean(ctx.brand||'',64),date:today,
+      before:revisedFrom(r)};
+  }
   if(c.op==='markCase'){
     fields(c,['alias','code','mark']);
     check(outcomes.includes(c.mark)||c.mark==='reused');

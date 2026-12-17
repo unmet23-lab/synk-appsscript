@@ -139,7 +139,7 @@ async function eraseTicket(file,owner){
     throw e;
   }finally{await fh?.close()}
 }
-async function deskStore({cmd,who,userData,stable,snap,verify,now=Date.now}){
+async function deskStore({cmd,who,userData,stable,snap,verify,now=Date.now,commitDocument}){
   check(userData&&stable(),'ACCOUNT_CHANGED');
   const erase=cmd.op==='erase'||cmd.op==='planErase',owner=who.subjectHash;
   if(cmd.op==='planErase')exact(cmd,['op']);
@@ -162,7 +162,7 @@ async function deskStore({cmd,who,userData,stable,snap,verify,now=Date.now}){
         check(hex(cmd.ticket)&&cmd.ticket===await eraseTicket(file,owner),'STALE');
       }else{
         const current=await read(file,root,owner);
-        check(!current.orders.some(o=>o.journey?.book.length),'CONSENT');
+        check(!current.orders.some(o=>o.journey?.book.length||o.journey?.rates?.length),'CONSENT');
       }
       const body={owner,rev:key(),orders:[]};
       await C.writeJson(file,{body,checksum:digest(body)},root,{checkpoint:stable});
@@ -181,7 +181,12 @@ async function deskStore({cmd,who,userData,stable,snap,verify,now=Date.now}){
       check(cmd.rev===b.rev,'STALE');
       check(b.orders.length<=32,'FULL');
       if(cmd.op.endsWith('Case')){
-        const reply=J.apply(order,cmd,{basis,today,key,clean,owner});
+        const reply=J.apply(order,cmd,{basis,today,key,clean,owner,brand:profile.identity?.brandName});
+        if(commitDocument){
+          check(cmd.op==='pdfCase'&&reply);
+          check(stable(),'ACCOUNT_CHANGED');
+          return commitDocument(reply);
+        }
         if(reply)return reply;
       }else apply(order,cmd,today,basis);
       b.rev=key();validate(b,owner);
@@ -193,7 +198,7 @@ async function deskStore({cmd,who,userData,stable,snap,verify,now=Date.now}){
     return report(order,basis,b.rev,today);
   },{rootBoundary:root});
   check(stable(),'ACCOUNT_CHANGED');
-  if(!erase)await verify();
+  if(!erase&&!commitDocument)await verify();
   return answer;
 }
 module.exports={deskStore};

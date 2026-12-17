@@ -871,6 +871,196 @@ function isFatalDeskCode(code) {
   return FATAL_DESK_CODES.has(String(code || '').toUpperCase());
 }
 
+const SETUP_UNIT_MEMO = new WeakMap();
+const SETUP_UNIT_TTL_MS = 15 * 60 * 1000;
+const SETUP_MEMO_SALT = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+const SHA256_H = [];
+const SHA256_K = [];
+(() => {
+  let n = 2;
+  while (SHA256_K.length < 64) {
+    let prime = true;
+    for (let d = 2; d * d <= n; d += 1) {
+      if (n % d === 0) {
+        prime = false;
+        break;
+      }
+    }
+    if (prime) {
+      if (SHA256_H.length < 8) SHA256_H.push(((Math.sqrt(n) % 1) * 4294967296) >>> 0);
+      SHA256_K.push(((Math.cbrt(n) % 1) * 4294967296) >>> 0);
+    }
+    n += 1;
+  }
+})();
+
+function digestOneWay(tag, parts) {
+  const src = `${SETUP_MEMO_SALT}|${tag}|${parts.map((p) => `${p.length}:${p}`).join('|')}`;
+  const bytes = [];
+  for (let i = 0; i < src.length; i += 1) {
+    let c = src.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < src.length) {
+      const lo = src.charCodeAt(i + 1);
+      if (lo >= 0xdc00 && lo <= 0xdfff) {
+        c = ((c - 0xd800) << 10) + (lo - 0xdc00) + 0x10000;
+        i += 1;
+      }
+    }
+    if (c < 0x80) bytes.push(c);
+    else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+    else if (c < 0x10000) bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+    else bytes.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 0x3f), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+  }
+  const bitLen = bytes.length * 8;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  const hi = Math.floor(bitLen / 4294967296) >>> 0;
+  const lo = bitLen >>> 0;
+  bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255);
+  bytes.push((lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);
+  let [a, b, c, d, e, f, g, h] = SHA256_H;
+  const w = new Uint32Array(64);
+  const rotr = (v, s) => (v >>> s) | (v << (32 - s));
+  for (let off = 0; off < bytes.length; off += 64) {
+    for (let j = 0; j < 16; j += 1) {
+      const k = off + j * 4;
+      w[j] = ((bytes[k] << 24) | (bytes[k + 1] << 16) | (bytes[k + 2] << 8) | bytes[k + 3]) >>> 0;
+    }
+    for (let j = 16; j < 64; j += 1) {
+      const s0 = rotr(w[j - 15], 7) ^ rotr(w[j - 15], 18) ^ (w[j - 15] >>> 3);
+      const s1 = rotr(w[j - 2], 17) ^ rotr(w[j - 2], 19) ^ (w[j - 2] >>> 10);
+      w[j] = (w[j - 16] + s0 + w[j - 7] + s1) >>> 0;
+    }
+    let [t0, t1, t2, t3, t4, t5, t6, t7] = [a, b, c, d, e, f, g, h];
+    for (let j = 0; j < 64; j += 1) {
+      const s1 = rotr(t4, 6) ^ rotr(t4, 11) ^ rotr(t4, 25);
+      const ch = (t4 & t5) ^ (~t4 & t6);
+      const tmp1 = (t7 + s1 + ch + SHA256_K[j] + w[j]) >>> 0;
+      const s0 = rotr(t0, 2) ^ rotr(t0, 13) ^ rotr(t0, 22);
+      const maj = (t0 & t1) ^ (t0 & t2) ^ (t1 & t2);
+      const tmp2 = (s0 + maj) >>> 0;
+      t7 = t6;
+      t6 = t5;
+      t5 = t4;
+      t4 = (t3 + tmp1) >>> 0;
+      t3 = t2;
+      t2 = t1;
+      t1 = t0;
+      t0 = (tmp1 + tmp2) >>> 0;
+    }
+    a = (a + t0) >>> 0;
+    b = (b + t1) >>> 0;
+    c = (c + t2) >>> 0;
+    d = (d + t3) >>> 0;
+    e = (e + t4) >>> 0;
+    f = (f + t5) >>> 0;
+    g = (g + t6) >>> 0;
+    h = (h + t7) >>> 0;
+  }
+  return [a, b, c, d, e, f, g, h].map((v) => v.toString(16).padStart(8, '0')).join('');
+}
+
+function normalizeFiveProfile(src, strictLen = false) {
+  if (!src || typeof src !== 'object') return null;
+  const out = {};
+  for (const key of ['product', 'brand', 'industry', 'target']) {
+    if (typeof src[key] !== 'string') return null;
+    if (strictLen && src[key].trim().length > 64) return null;
+    const clean = cleanServerLine(src[key], 64);
+    if (!clean || hasSingleBadChars(clean)) return null;
+    out[key] = clean;
+  }
+  const num = parseSingleWonPrice(src.price);
+  if (!Number.isSafeInteger(num) || num < 1 || num > 1000000000) return null;
+  out.price = String(num);
+  return out;
+}
+
+function clearSetupUnitMemo(doc) {
+  if (doc && (typeof doc === 'object' || typeof doc === 'function')) {
+    SETUP_UNIT_MEMO.delete(doc);
+  }
+}
+
+function pruneSetupUnitMemo(doc, st) {
+  if (!doc || (typeof doc !== 'object' && typeof doc !== 'function')) return;
+  const entry = SETUP_UNIT_MEMO.get(doc);
+  if (!entry) return;
+  const now = Date.now();
+  const ord = st && typeof st.orderRef === 'string' ? st.orderRef.trim() : '';
+  if (
+    !st ||
+    !st.active ||
+    typeof st.stamp !== 'string' ||
+    !st.stamp ||
+    now > entry.expiresAt ||
+    now < entry.createdAt ||
+    digestOneWay('stamp', [st.stamp]) !== entry.stampDigest ||
+    (entry.hasOrder && (!ord || digestOneWay('order', [ord]) !== entry.orderDigest))
+  ) {
+    SETUP_UNIT_MEMO.delete(doc);
+  }
+}
+
+function sanitizeParsedUnit(rawUnit) {
+  if (typeof rawUnit !== 'string') return '';
+  const clean = cleanServerLine(rawUnit, 16);
+  if (!clean || hasSingleBadChars(clean)) return '';
+  const chk = checkUnitInput(clean, true);
+  return chk && chk.ok && chk.val ? chk.val : '';
+}
+
+function rememberSetupUnit(doc, st, prof, rawUnit) {
+  clearSetupUnitMemo(doc);
+  if (!doc || !st || !st.active || typeof st.stamp !== 'string' || !st.stamp) return '';
+  const unit = sanitizeParsedUnit(rawUnit);
+  if (!unit) return '';
+  const five = normalizeFiveProfile(prof, false);
+  if (!five) return '';
+  const ord = typeof st.orderRef === 'string' ? st.orderRef.trim() : '';
+  const now = Date.now();
+  SETUP_UNIT_MEMO.set(doc, {
+    stampDigest: digestOneWay('stamp', [st.stamp]),
+    hasOrder: Boolean(ord),
+    orderDigest: ord ? digestOneWay('order', [ord]) : '',
+    profileDigest: digestOneWay('profile', [five.product, five.brand, five.industry, five.price, five.target]),
+    unit,
+    createdAt: now,
+    expiresAt: now + SETUP_UNIT_TTL_MS,
+  });
+  return unit;
+}
+
+function resolveSetupUnit(doc, st) {
+  if (!doc || (typeof doc !== 'object' && typeof doc !== 'function')) return '';
+  const entry = SETUP_UNIT_MEMO.get(doc);
+  if (!entry) return '';
+  const now = Date.now();
+  if (!st || !st.active || typeof st.stamp !== 'string' || !st.stamp || now > entry.expiresAt || now < entry.createdAt) {
+    SETUP_UNIT_MEMO.delete(doc);
+    return '';
+  }
+  if (digestOneWay('stamp', [st.stamp]) !== entry.stampDigest) {
+    SETUP_UNIT_MEMO.delete(doc);
+    return '';
+  }
+  const ord = typeof st.orderRef === 'string' ? st.orderRef.trim() : '';
+  if (entry.hasOrder && (!ord || digestOneWay('order', [ord]) !== entry.orderDigest)) {
+    SETUP_UNIT_MEMO.delete(doc);
+    return '';
+  }
+  const five = normalizeFiveProfile(st.firstJob, true);
+  if (!five || digestOneWay('profile', [five.product, five.brand, five.industry, five.price, five.target]) !== entry.profileDigest) {
+    SETUP_UNIT_MEMO.delete(doc);
+    return '';
+  }
+  if (!entry.hasOrder && ord) {
+    entry.hasOrder = true;
+    entry.orderDigest = digestOneWay('order', [ord]);
+  }
+  return entry.unit;
+}
+
 export function createSetupImport({ doc, api, get, getInputs } = {}) {
   if (!doc || !getApiRunner(api)) {
     return { mount() {}, detach() {}, sync() {}, reset() {}, dispose() {} };
@@ -899,6 +1089,7 @@ export function createSetupImport({ doc, api, get, getInputs } = {}) {
   }
 
   function syncControls(st = readState()) {
+    pruneSetupUnitMemo(doc, st);
     const dis = Boolean(!st.active || !st.stamp || !st.needsSetup || st.locked || busy);
     if (textArea) textArea.disabled = dis;
     if (fileInput) fileInput.disabled = dis;
@@ -1064,6 +1255,8 @@ export function createSetupImport({ doc, api, get, getInputs } = {}) {
     runBtn.addEventListener('click', async () => {
       const st = readState();
       if (busy || !st.active || !st.stamp || !st.needsSetup || st.locked) return;
+      clearSetupUnitMemo(doc);
+      const reqOrder = typeof st.orderRef === 'string' ? st.orderRef.trim() : '';
       setConflict('');
       const raw = String(textArea.value ?? '').replace(/\r\n|\r|[\u2028\u2029]/g, '\n').replace(/\p{Cf}/gu, '');
       const trimmed = raw.trim();
@@ -1165,17 +1358,39 @@ export function createSetupImport({ doc, api, get, getInputs } = {}) {
         return !String(inputs[matchedKey]?.value ?? '').trim();
       });
 
+      const afterOrder = typeof after.orderRef === 'string' ? after.orderRef.trim() : '';
+      const profFive = normalizeFiveProfile(prof, false);
+      const hasInputMismatch = Boolean(
+        profFive &&
+          ['product', 'brand', 'industry', 'target', 'price'].some((key) => {
+            const inp = inputs[key];
+            if (!inp) return false;
+            const curVal = String(inp.value ?? '').trim();
+            if (!curVal) return true;
+            if (key === 'price') return curVal !== profFive.price;
+            return cleanServerLine(curVal, 64) !== profFive[key];
+          }),
+      );
+      const memoUnit =
+        reqOrder === afterOrder && profFive && !hasInputMismatch && !stillMissing.length
+          ? rememberSetupUnit(doc, after, prof, desk.unit)
+          : (clearSetupUnitMemo(doc), '');
+
       const msgParts = [];
       if (filled.length) {
         msgParts.push(`빈칸에 ${filled.join(', ')} 항목을 채웠습니다.`);
         msgParts.push(NEON_COPY.importSetup.confirmNotice);
       } else if (preserved.length === PROFILE_KEYS.length) {
         msgParts.push('이미 5개 항목이 모두 입력되어 있어 기존 입력값을 그대로 유지했습니다.');
+        if (memoUnit) msgParts.push(NEON_COPY.importSetup.confirmNotice);
       } else {
         msgParts.push('본문에서 자동으로 확정할 수 있는 새 항목이 없었습니다.');
       }
       if (preserved.length && filled.length) {
         msgParts.push(`이미 입력된 ${preserved.join(', ')} 항목은 덮어쓰지 않았습니다.`);
+      }
+      if (memoUnit) {
+        msgParts.push(`소개글에서 확인한 단위(${memoUnit})는 따로 저장하지 않으며, 입력 내용을 확인한 뒤 그대로 저장하면 첫 업무 기본 단위로 제안됩니다.`);
       }
       if (stillMissing.length) {
         msgParts.push(`아직 비어 있는 ${stillMissing.join(', ')} 항목을 직접 입력한 뒤 초기 사업 정보 확정을 눌러 저장해 주세요.`);
@@ -2196,6 +2411,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
     reloadFn = null;
     eraseHandlerFn = null;
     if (paidReloadByApi.get(api) === triggerReload) paidReloadByApi.delete(api);
+    pruneSetupUnitMemo(doc, readState());
     prevJourney?.reset?.();
   }
 
@@ -2215,7 +2431,8 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
     const rawPriceLabel = rawPriceClean.length > 64 ? `${cleanServerLine(rawPriceClean, 64)}…` : rawPriceClean;
     const autoPrice = parseSingleWonPrice(fj.price);
     const initSpec = matchIndustrySpec(initIndustry);
-    const initUnit = initSpec ? initSpec.unit : '';
+    const importedUnit = resolveSetupUnit(doc, st);
+    const initUnit = importedUnit || (initSpec ? initSpec.unit : '');
 
     const myEpoch = ++paidEpoch;
     const myKey = makeKey(st);
@@ -2225,6 +2442,12 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
     let deskRecord = null;
     let listLoaded = false;
     let listLoadError = '';
+    let paidBooted = false;
+    let lastSeenRatesSig;
+    let journeyWriteBusy = 0;
+    let journeyWriteGen = 0;
+    let unitNoticeActive = Boolean(importedUnit);
+    let lastAutoGuideText = '';
 
     const box = el(doc, 'div', 'sst-box');
     box.setAttribute('data-outcome', 'paid');
@@ -2424,12 +2647,36 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
     journeyHost.setAttribute('data-desk', 'paid-journey-host');
     box.appendChild(journeyHost);
 
+    let initialPendingActive = false;
+    let initialPendingLead = null;
+    let initialPendingSeq = 0;
+    let initialPendingText = '';
+    const pickResultLead = () =>
+      resultEl.firstChild || resultEl.children?.[0] || resultEl.childNodes?.[0] || null;
+    const clearInitialPendingState = () => {
+      initialPendingActive = false;
+      initialPendingLead = null;
+    };
+    const isInitialPendingVisible = () =>
+      Boolean(
+        initialPendingActive &&
+          resultEl &&
+          !resultEl.hidden &&
+          !quoteBusy &&
+          !lastQuoteRes &&
+          copyButtons.length === 0 &&
+          draftSeq === initialPendingSeq &&
+          resultEl.textContent === initialPendingText &&
+          (!initialPendingLead || pickResultLead() === initialPendingLead),
+      );
+
     const renderInitialPendingResult = () => {
       draftSeq += 1;
       copyButtons = [];
       clearNode(resultEl);
       resultEl.hidden = false;
-      resultEl.appendChild(el(doc, 'strong', '', `예상 합계 금액 ${MISSING}`));
+      const leadEl = el(doc, 'strong', '', `예상 합계 금액 ${MISSING}`);
+      resultEl.appendChild(leadEl);
       resultEl.appendChild(
         el(
           doc,
@@ -2439,9 +2686,14 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
         ),
       );
       resultEl.appendChild(el(doc, 'p', 'sdz-note sst-fb', NEON_COPY.inquiryDraft.guide));
+      initialPendingActive = true;
+      initialPendingLead = pickResultLead() === leadEl ? leadEl : null;
+      initialPendingSeq = draftSeq;
+      initialPendingText = resultEl.textContent;
     };
 
     const renderQuoteResponse = (d) => {
+      clearInitialPendingState();
       const myDraftSeq = ++draftSeq;
       lastQuoteRes = d;
       copyButtons = [];
@@ -2611,6 +2863,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
     };
 
     const invalidatePaidDraft = () => {
+      clearInitialPendingState();
       if (quoteBusy) {
         quoteSeq += 1;
         quoteBusy = false;
@@ -2923,7 +3176,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
         const tmTxt = cleanServerLine(pf.terms, 80);
         memStateEl.textContent = rec.changed
           ? `이전 기준(단가 ${pTxt}, 단위 ${uTxt})은 사업 정보 변경으로 자동 적용이 중지되었습니다.`
-          : `기억된 기준은 단가 ${pTxt}, 단위 ${uTxt}, ${toneTxt}${tmTxt ? `, 조건 ${tmTxt}` : ''}입니다.`;
+          : `기억된 기준은 단가 ${pTxt}, 단위 ${uTxt}, ${toneTxt}${tmTxt ? `, 조건 「${tmTxt}」` : ''}입니다.`;
       } else if (rec.changed) {
         memStateEl.textContent = '이전 사업 기준이 기기에 남아 있으나 사업 정보 변경으로 자동 적용이 중지되었습니다. 동의 후 이 사업 기준 기억하기를 누르면 새 기준으로 저장됩니다.';
       } else {
@@ -3112,9 +3365,68 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
         );
       }
 
+      // 가격표가 실제로 바뀐 때만 위쪽 초안을 숨긴다. 장부 판(rev)은 거래 저장, 할 일, 기준 기억처럼 가격표와 상관없는 쓰기에도 바뀐다(12-17 재개 화면 검수 Fable F1)
+      const nextRatesSig = deskRecord && isValidDeskRecord(deskRecord) ? JSON.stringify(Array.isArray(deskRecord.rates) ? deskRecord.rates : []) : undefined;
+      if (nextRatesSig !== undefined && nextRatesSig !== lastSeenRatesSig) {
+        lastSeenRatesSig = nextRatesSig;
+        dropStaleQuote();
+      }
       rebuildBoardControls();
+      syncPaidGuideNotes();
       if (isPaidLive()) journeyCtl?.update?.();
     };
+
+    const MULTI_RATE_NOTICE = '등록된 가격표가 여러 행일 때는 문의 내용에 상품명을 정확히 명시해야 해당 단가로 계산됩니다.';
+
+    function hasMultiRates() {
+      return Boolean(deskRecord && Array.isArray(deskRecord.rates) && deskRecord.rates.length > 1);
+    }
+
+    function dropStaleQuote() {
+      if (!paidBooted) return;
+      const hasStaleResult = Boolean(resultEl && !resultEl.hidden && !isInitialPendingVisible());
+      const hadActive = Boolean(quoteBusy || lastQuoteRes || copyButtons.length > 0 || hasStaleResult);
+      if (quoteBusy) {
+        quoteSeq += 1;
+        quoteBusy = false;
+      }
+      if (hadActive) {
+        invalidatePaidDraft();
+        // 이 길은 가격표가 바뀐 때만 온다. 사람이 입력을 고친 것이 아니니 까닭도 그렇게 적는다(12-17 재개 화면 검수 Fable F1)
+        if (quoteHintEl) quoteHintEl.textContent = '가격표가 바뀌어 이전 초안을 숨겼습니다. 초안 만들기를 눌러 최신 결과를 확인해 주세요.';
+        lastQuoteRes = null;
+        if (resultEl && !resultEl.hidden) {
+          clearNode(resultEl);
+          resultEl.hidden = true;
+        }
+        syncAllControls();
+      }
+    }
+
+    function syncPaidGuideNotes() {
+      if (!paidBooted || !quoteHintEl || quoteBusy || (resultEl && !resultEl.hidden)) return;
+      const unitNotice =
+        unitNoticeActive && importedUnit && !dirtyFields.has('unit') && fMeasure?.inp?.value === importedUnit
+          ? `소개글에서 불러온 단위(${importedUnit})를 기본값으로 제안했습니다. 단가와 단위 등 입력 내용을 직접 확인해 주세요.`
+          : '';
+      const parts = [];
+      if (unitNotice) parts.push(unitNotice);
+      if (hasMultiRates()) parts.push(MULTI_RATE_NOTICE);
+      const nextAuto = parts.join(' ');
+      const curText = String(quoteHintEl.textContent ?? '').trim();
+      if (!curText || curText === lastAutoGuideText) {
+        lastAutoGuideText = nextAuto;
+        quoteHintEl.hidden = !nextAuto;
+        quoteHintEl.textContent = nextAuto;
+      } else if (hasMultiRates() && !curText.includes(MULTI_RATE_NOTICE)) {
+        quoteHintEl.hidden = false;
+        quoteHintEl.textContent = `${curText} ${MULTI_RATE_NOTICE}`;
+      } else if (!hasMultiRates() && curText.includes(MULTI_RATE_NOTICE)) {
+        const stripped = curText.replace(MULTI_RATE_NOTICE, '').trim();
+        quoteHintEl.hidden = !stripped;
+        quoteHintEl.textContent = stripped;
+      }
+    }
 
     const applyPreferenceIfSafe = (rec) => {
       if (!rec || rec.changed || !rec.preference || typeof rec.preference !== 'object') return;
@@ -3129,7 +3441,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
         fPrice.inp.value = next;
         appliedAny = true;
       }
-      if (!dirtyFields.has('unit') && typeof pf.unit === 'string' && /^[A-Za-z가-힣]{1,8}$/.test(pf.unit.trim())) {
+      if (!dirtyFields.has('unit') && !importedUnit && fMeasure.inp.value === initUnit && typeof pf.unit === 'string' && /^[A-Za-z가-힣]{1,8}$/.test(pf.unit.trim())) {
         const next = pf.unit.trim();
         if (fMeasure.inp.value !== next) valueChanged = true;
         fMeasure.inp.value = next;
@@ -3363,7 +3675,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       dirtyFields.add('product');
       if (prefApplied && fProd.inp.value.trim() !== initProd) {
         revertAppliedPref();
-        setBoardStatus('err', '상품 이름이 기준 상품과 달라져 다른 상품에 기억된 단가와 진행 조건이 섞이지 않도록 자동 적용을 해제했습니다.');
+        setBoardStatus('', '기준 상품이 아닌 다른 상품이라, 기준 상품에 기억해 둔 단가와 진행 조건은 이번 견적에 쓰지 않습니다.');
       }
       invalidatePaidDraft();
     };
@@ -3385,6 +3697,12 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
     bindDirty(fBrand.inp, 'brand');
     bindDirty(fTerms.inp, 'terms');
     bindDirty(fInquiry.area, 'inquiry');
+    fMeasure.inp.addEventListener('input', () => {
+      unitNoticeActive = false;
+      syncPaidGuideNotes();
+    });
+    paidBooted = true;
+    syncPaidGuideNotes();
 
     quoteCancelBtn.addEventListener('click', () => {
       if (!quoteBusy) return;
@@ -3450,8 +3768,39 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       const mySeq = ++quoteSeq;
       const reqStamp = cur.stamp;
       const reqVer = cur.version;
-      if (initLoading && deskBusy === 'list') return;
+      if (deskBusy || journeyWriteBusy > 0) {
+        if (initLoading && deskBusy === 'list') return;
+        lastQuoteRes = null;
+        draftSeq += 1;
+        copyButtons = [];
+        clearNode(resultEl);
+        resultEl.hidden = true;
+        quoteHintEl.hidden = false;
+        quoteHintEl.textContent = '가격표나 업무 목록을 저장하거나 불러오는 중입니다. 완료된 뒤 다시 계산해 주세요.';
+        syncPaidGuideNotes();
+        syncAllControls(cur);
+        return;
+      }
       const reqOrder = cur.orderRef;
+      const reqDeskSeq = deskSeq;
+      const reqWriteGen = journeyWriteGen;
+      const reqListLoaded = listLoaded;
+      const reqDeskRev = deskRecord ? deskRecord.rev : undefined;
+      const useRateQuote = Boolean(deskRecord && Array.isArray(deskRecord.rates) && deskRecord.rates.length > 0);
+      const validRev = (typeof reqDeskRev === 'number' && Number.isFinite(reqDeskRev)) || (typeof reqDeskRev === 'string' && reqDeskRev !== '');
+      if (useRateQuote && (!reqOrder || !validRev)) {
+        lastQuoteRes = null;
+        draftSeq += 1;
+        copyButtons = [];
+        clearNode(resultEl);
+        resultEl.hidden = true;
+        quoteHintEl.hidden = false;
+        quoteHintEl.textContent = '가격표의 최신 판 정보를 확인하고 있습니다. 잠시 후 다시 계산해 주세요.';
+        syncPaidGuideNotes();
+        syncAllControls(cur);
+        if (!deskBusy) loadList(false, true);
+        return;
+      }
       lastQuoteRes = null;
       quoteBusy = true;
       clearNode(resultEl);
@@ -3459,21 +3808,26 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       resultEl.appendChild(el(doc, 'p', 'sdz-note sst-fb', '사업 기준과 문의 내용을 대조해 맞춤 초안을 만들고 있습니다.'));
       syncAllControls(cur);
 
+      const baseQuoteCmd = {
+        op: 'quote',
+        brand: bChk.val,
+        industry: indChk.val,
+        product: pChk.val,
+        price: priceChk.val,
+        qty: qtyChk.val,
+        unit: mChk.val,
+        tone: toneVal,
+        terms: termsChk.val,
+        inquiry: inqChk.val,
+      };
+      const reqCmd = useRateQuote
+        ? { op: 'rateQuoteCase', orderRef: reqOrder, rev: reqDeskRev, quote: baseQuoteCmd }
+        : baseQuoteCmd;
+
       const res = await callDesk(api, {
         stamp: reqStamp,
         version: reqVer,
-        cmd: {
-          op: 'quote',
-          brand: bChk.val,
-          industry: indChk.val,
-          product: pChk.val,
-          price: priceChk.val,
-          qty: qtyChk.val,
-          unit: mChk.val,
-          tone: toneVal,
-          terms: termsChk.val,
-          inquiry: inqChk.val,
-        },
+        cmd: reqCmd,
       });
 
       if (myEpoch !== paidEpoch || mySeq !== quoteSeq) return;
@@ -3483,10 +3837,31 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
         sync();
         return;
       }
+      const curDeskRev = deskRecord ? deskRecord.rev : undefined;
+      if (
+        deskBusy ||
+        journeyWriteBusy > 0 ||
+        deskSeq !== reqDeskSeq ||
+        journeyWriteGen !== reqWriteGen ||
+        listLoaded !== reqListLoaded ||
+        curDeskRev !== reqDeskRev
+      ) {
+        lastQuoteRes = null;
+        draftSeq += 1;
+        copyButtons = [];
+        clearNode(resultEl);
+        resultEl.hidden = true;
+        quoteHintEl.hidden = false;
+        quoteHintEl.textContent = '가격표나 업무 목록이 변경되어 이전 계산 결과를 숨겼습니다. 다시 계산해 주세요.';
+        syncPaidGuideNotes();
+        syncAllControls(after);
+        return;
+      }
       syncAllControls(after);
 
       if (!res.ok) {
         if (isFatalDeskCode(res.code)) {
+          clearSetupUnitMemo(doc);
           clear();
           return;
         }
@@ -3500,10 +3875,16 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
         const errP = el(doc, 'p', 'sdz-note sst-fb', mapDeskError(res.code, 'quote'));
         errP.setAttribute('data-tone', 'err');
         resultEl.appendChild(errP);
+        if (hasMultiRates()) {
+          resultEl.appendChild(el(doc, 'p', 'sdz-note', MULTI_RATE_NOTICE));
+        }
         return;
       }
 
       renderQuoteResponse(res.desk);
+      if (hasMultiRates() && !resultEl.hidden) {
+        resultEl.appendChild(el(doc, 'p', 'sdz-note', MULTI_RATE_NOTICE));
+      }
     });
 
     learnBtn.addEventListener('click', () => {
@@ -3688,6 +4069,43 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       fInquiry.area,
       runBtn,
     ];
+    // 조건 변경 견적은 위쪽 견적칸을 잠시 빌려 앞 거래 조건을 채운다. 빌리기 전의 새 거래 칸(값, 직접 고친 표시, 기준 자동 적용)을
+    // 맡아 두었다가 「새 건으로 돌아가기」에서 되돌린다. 돌려놓지 않으면 앞 거래의 품목과 단가, 단위가 다음 손님 거래에 남는다(12-17 재개)
+    const DRAFT_KEYS = ['product', 'price', 'qty', 'unit', 'terms'];
+    const draftInputs = () => ({ product: fProd.inp, price: fPrice.inp, qty: fQty.inp, unit: fMeasure.inp, terms: fTerms.inp });
+    const takeDraft = () => {
+      const inputs = draftInputs();
+      return {
+        values: Object.fromEntries(DRAFT_KEYS.map((k) => [k, String(inputs[k].value ?? '')])),
+        dirty: DRAFT_KEYS.filter((k) => dirtyFields.has(k)),
+        // 문의 본문도 맡아 둔다. 변경 견적에서 적은 앞 손님의 변경 요청 글과 그 날짜가 다음 손님 거래에 남지 않게(12-17 재개 화면 검수 Fable F2)
+        inquiry: String(fInquiry.area.value ?? ''),
+        prefApplied,
+        loaded: loadedRecordVals ? { ...loadedRecordVals } : null,
+      };
+    };
+    const putDraft = (d) => {
+      const inputs = draftInputs();
+      for (const k of DRAFT_KEYS) {
+        inputs[k].value = d.values[k];
+        if (d.dirty.includes(k)) dirtyFields.add(k);
+        else dirtyFields.delete(k);
+        setInvalid(inputs[k], false);
+      }
+      if (typeof d.inquiry === 'string') {
+        fInquiry.area.value = d.inquiry;
+        setInvalid(fInquiry.area, false);
+      }
+      prefApplied = d.prefApplied;
+      loadedRecordVals = d.loaded;
+      invalidatePaidDraft();
+    };
+    const holdsLoaded = () =>
+      Boolean(loadedRecordVals) &&
+      String(fProd.inp.value ?? '') === loadedRecordVals.product &&
+      String(fPrice.inp.value ?? '') === loadedRecordVals.price &&
+      String(fMeasure.inp.value ?? '') === loadedRecordVals.unit;
+
     journeyCtl = mountJourney({
       doc,
       host: journeyHost,
@@ -3766,8 +4184,14 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
           inquiry: inqChk.val,
         };
       },
-      load: (record) => {
+      // opts.borrow: 조건 변경 견적을 위해 잠시 빌린다(처음 빌릴 때의 새 거래 칸을 맡아 둔다). 빌리지 않는 불러오기는 사람이 고른 것이라 맡긴 칸을 놓는다
+      load: (record, opts) => {
         if (!isPaidLive() || !record || typeof record !== 'object') return;
+        if (opts && opts.borrow === true) {
+          if (!borrowedDraft) borrowedDraft = takeDraft();
+        } else {
+          borrowedDraft = null;
+        }
         const nextProd = cleanServerLine(typeof record.product === 'string' ? record.product : '', 64);
         const pVal = parseStrictInt(record.price, 1000000000);
         const qVal = parseStrictInt(record.qty, 1000);
@@ -3801,8 +4225,22 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
         }
         invalidatePaidDraft();
       },
+      // 새 거래로 돌아갈 때 부른다. 'restored'는 빌린 칸을 되돌린 것, 'loaded'는 사람이 직접 불러온 앞 거래 조건이 칸에 그대로 있는 것이다
+      release: () => {
+        if (!isPaidLive()) return '';
+        let restored = false;
+        if (borrowedDraft) {
+          const d = borrowedDraft;
+          borrowedDraft = null;
+          putDraft(d);
+          restored = true;
+        }
+        if (holdsLoaded()) return 'loaded';
+        return restored ? 'restored' : '';
+      },
       ...(() => {
-        const WRITE_CASE_OPS = new Set(['saveCase', 'markCase', 'undoCase', 'restoreCase', 'deleteCase']);
+        const WRITE_CASE_OPS = new Set(['saveCase', 'markCase', 'undoCase', 'restoreCase', 'deleteCase', 'catalogCase', 'postponeCase']);
+        const READ_ONLY_CASE_OPS = new Set(['sheetCase', 'pdfCase', 'rateQuoteCase']);
         const RECEIPT_SLOT = Symbol('deskReceipt');
         const isRevValue = (v) => (typeof v === 'number' && Number.isFinite(v)) || typeof v === 'string';
         const isSameSession = (st, stamp, ver, order) =>
@@ -3829,7 +4267,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
               return { ok: false, code: 'VALUE', transient: false };
             }
             const myAskSeq = ++journeyAskSeq;
-            const isWriteOp = WRITE_CASE_OPS.has(cmd.op);
+            const isWriteOp = !READ_ONLY_CASE_OPS.has(cmd.op) && WRITE_CASE_OPS.has(cmd.op);
             const before = isWriteOp ? readState() : null;
             const reqStamp = before && typeof before === 'object' ? before.stamp : undefined;
             const reqVer = before && typeof before === 'object' ? before.version : undefined;
@@ -3844,17 +4282,29 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
                 isSameSession(before, reqStamp, reqVer, reqOrder),
             );
             const prevRev = canCapture ? deskRecord.rev : undefined;
-            const res = await callDesk(api, {
-              stamp: myStamp,
-              version: myVer,
-              cmd: { ...cmd, orderRef: myOrder },
-            });
+            const hasCmdRev = isRevValue(cmd.rev) && cmd.rev !== '';
+            const curDeskRev = deskRecord && isRevValue(deskRecord.rev) && deskRecord.rev !== '' ? deskRecord.rev : undefined;
+            const wireCmd = !hasCmdRev && curDeskRev !== undefined
+              ? { ...cmd, rev: curDeskRev, orderRef: myOrder }
+              : { ...cmd, orderRef: myOrder };
+            if (isWriteOp) journeyWriteBusy += 1;
+            let res;
+            try {
+              res = await callDesk(api, {
+                stamp: myStamp,
+                version: myVer,
+                cmd: wireCmd,
+              });
+            } finally {
+              if (isWriteOp) journeyWriteBusy = Math.max(0, journeyWriteBusy - 1);
+            }
             if (!isPaidLive()) {
               sync();
               return { ok: false, code: 'ACCOUNT_CHANGED', transient: false };
             }
             if (!res.ok) {
               if (isFatalDeskCode(res.code)) {
+                clearSetupUnitMemo(doc);
                 clear();
                 return { ok: false, code: res.code, transient: false };
               }
@@ -3866,6 +4316,13 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
                 }
               }
               return res;
+            }
+            if (isWriteOp) {
+              journeyWriteGen += 1;
+              if (cmd.op === 'catalogCase') {
+                dropStaleQuote();
+                syncPaidGuideNotes();
+              }
             }
             if (
               canCapture &&
@@ -3943,9 +4400,16 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       })(),
     });
     var loadedRecordVals = null;
+    var borrowedDraft = null;
     reloadFn = () => reloadDeskWithCheck();
     eraseHandlerFn = () => {
       if (!isPaidLive()) return;
+      // 변경 견적으로 빌린 칸이 있으면 먼저 사람이 적던 새 거래 칸으로 되돌린 뒤 초기화한다
+      if (borrowedDraft) {
+        const d = borrowedDraft;
+        borrowedDraft = null;
+        putDraft(d);
+      }
       deskRecord = null;
       listLoaded = false;
       listLoadError = '';

@@ -15,7 +15,8 @@ if(!process.versions.electron){
   const runs=[];
   // 한 판(mode)의 한도는 90분이다. main은 차례가 늘어 10분을 넘겼고(계정 건강 19번을 더한 11-20), 12-13에는 하위 흐름(todo · inbox · office-* …)까지 다 돌면 50분 가까이 걸려
   // 20분 한도에서 ETIMEDOUT으로 끊겼다(메뉴 정리 1단계 full2). 결과 한 줄(SYNK_ORB_QA)도 1MB 기본 한도에 가까워 넉넉히 받는다
-  const modes=/^card(?:-before)?$/.test(process.env.ORB_QA_ONLY||'')?['main']:['main','nowebgl','nocanvas'];
+  // 거래 장부(deal)는 본체 판에서만 돈다(solio-deal-browser-qa.cjs)
+  const modes=/^(?:card(?:-before)?|deal)$/.test(process.env.ORB_QA_ONLY||'')?['main']:['main','nowebgl','nocanvas'];
   for(const mode of modes){
     const profile=fs.mkdtempSync(path.join(os.tmpdir(),PREFIX));
     try{
@@ -75,7 +76,7 @@ if(!process.versions.electron){
     const ONLY=String(process.env.ORB_QA_ONLY||'').split(',').map(s=>s.trim()).filter(Boolean);const only=id=>!ONLY.length||ONLY.includes(id);
     Menu.setApplicationMenu(null);
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
-    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false,bots=false}={}){
+    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false,starter=false,bots=false}={}){
       const ses=session.fromPartition(partition||('orb-qa-'+Date.now()+Math.random()));
       ses.setPermissionRequestHandler((_c,_p,cb)=>cb(false));ses.setPermissionCheckHandler(()=>false);
       if(!ses.__orbQa){ses.__orbQa=true;ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(details,cb)=>{blockedRequests.push(details.url);cb({cancel:true});});ses.protocol.handle('synk-desktop',createNativeContent({appRoot:root}));}
@@ -86,6 +87,7 @@ if(!process.versions.electron){
       if(shortform)args.push('--orb-qa-shortform');
       if(audit)args.push('--orb-qa-audit');
       if(revenue)args.push('--orb-qa-revenue');
+      if(starter)args.push('--orb-qa-starter');
       if(bots)args.push('--orb-qa-bots');
       const win=new BrowserWindow({width,height,useContentSize:true,show:false,frame:false,backgroundColor:'#000000',webPreferences:{...preferences(path.join(__dirname,'orb-face-fixture.cjs')),session:ses,backgroundThrottling:false,additionalArguments:args}});
       // 화면 없는 Linux(ozone headless)의 숨은 창은 1×1로 시작한다. 만든 크기를 한 번 더 준다(Windows · macOS에서는 이미 그 크기라 바뀌는 것이 없다)
@@ -250,6 +252,10 @@ if(!process.versions.electron){
         // 정해진 때에 솔리오가 스스로 한 일의 줄과 「내 가게」의 그 구역. 실제 본체 모듈을 임시 폴더에 두고 누른다
         if(only('bots')&&mode==='main'){
           await require('./solio-bots-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests});
+        }
+        // 내 가게 정보의 유료 판 거래 장부. 실제 정본과 입문 서비스를 임시 폴더에 세우고 회사 서버 견본(합성 결제)과 잇는다. ORB_QA_ONLY=deal로만 돈다
+        if(ONLY.includes('deal')&&mode==='main'){
+          await require('./solio-deal-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,pressReachable,poll,consoleErrors,blockedRequests,out,ACCOUNT,PLACE_TAB});
         }
         // 1. 처음 켬(로그아웃)
         if(only('estimate')&&mode==='main'){
