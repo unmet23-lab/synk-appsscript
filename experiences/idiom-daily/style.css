@@ -176,3 +176,61 @@ main{max-width:540px;margin:0 auto;padding:20px 20px calc(44px + env(safe-area-i
   .sentence{font-size:21px}
   .pick{font-size:15.5px;padding:12px 14px}
 }
+
+@media (max-width: 389px) {
+  .top,
+  header.top {
+    gap: 8px;
+  }
+
+  .top .brand {
+    gap: 6px;
+    min-width: min-content;
+  }
+
+  .top .brand img {
+    flex-shrink: 0;
+  }
+
+  .top .brand-sub {
+    flex-shrink: 0;
+    padding-left: 6px;
+    white-space: nowrap;
+    word-break: keep-all;
+    overflow-wrap: normal;
+  }
+
+  .top .brand small {
+    word-break: keep-all;
+    overflow-wrap: normal;
+  }
+
+  .top .top-right {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .top .meta {
+    min-width: 0;
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  .top .lang-switch {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .top .steps {
+    flex-shrink: 0;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .top .steps i {
+    flex-shrink: 0;
+    width: 14px;
+  }
+}

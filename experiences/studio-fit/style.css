@@ -409,3 +409,61 @@ header.top { display: flex; align-items: center; justify-content: space-between;
 .bespoke-fit-btn:hover { border-color: var(--ink); background: #ffffff; }
 .bespoke-fit-btn.primary-fit { background: #0b0b0b; border-color: #0b0b0b; color: #fff; }
 .bespoke-fit-btn.primary-fit:hover { background: var(--accent); border-color: var(--accent); color: #0b0b0b; }
+
+@media (max-width: 389px) {
+  .top,
+  header.top {
+    gap: 8px;
+  }
+
+  .top .brand {
+    gap: 6px;
+    min-width: min-content;
+  }
+
+  .top .brand img {
+    flex-shrink: 0;
+  }
+
+  .top .brand-sub {
+    flex-shrink: 0;
+    padding-left: 6px;
+    white-space: nowrap;
+    word-break: keep-all;
+    overflow-wrap: normal;
+  }
+
+  .top .brand small {
+    word-break: keep-all;
+    overflow-wrap: normal;
+  }
+
+  .top .top-right {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .top .meta {
+    min-width: 0;
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  .top .lang-switch {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .top .steps {
+    flex-shrink: 0;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .top .steps i {
+    flex-shrink: 0;
+    width: 14px;
+  }
+}
