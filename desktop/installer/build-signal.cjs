@@ -30,7 +30,7 @@ const PRODUCTS = {
     pin:{url:null,source:'resources/clients/messenger.exe in SYNK-Platform-Preview-0.4.3-win-x64.exe',bytes:132289127,sha256:'ec84d50e4c48b8834434a60f941fa703ad96d63c85922d3f82fcb06d758b2cff',
       asarSHA256:'dfb167708db8cbe60ccfc532fc4192e14c0c3ad8c13c3c12b0c98718245b1d1a',executableSHA256:'f78fbae7d2457c0994207d18a8e6c037d0120edd3f368ad29ff9fed84cb10481'}},
 };
-// 설치기 원천 파일과 글꼴. 설치기 시험(tests/test.cjs)도 이 목록을 그대로 쓴다(공개 흐름의 창 검사 목록은 platform-release.workflow.yml에 같은 차례로 적는다).
+// 설치기 원천 파일과 글꼴. 설치기 시험(tests/test.cjs)도 이 목록을 그대로 쓴다(설치본 빌드 흐름 .github/workflows/desktop-platform-unified.yml의 창 검사 목록도 같은 차례로 적는다).
 // OrbStage.cs와 OrbWindow.cs는 Platform 새 창(검정 구 1-가 ③)이고, Handoff.cs는 넘김 쪽지와 도착 쪽지, 가림막 캐시다. WORLD와 Workspace도 같이 컴파일하지만 쓰지 않는다.
 const SOURCES=['Program.cs','InstallerEngine.cs','AutoUpdateEngine.cs','BackendProcess.cs','InstallTransaction.cs','SignalWindow.cs','OrbStage.cs','OrbWindow.cs','Handoff.cs'];
 // SUIT-Regular는 공식 정적 파일이다. SYNKText-Light는 앱이 쓰는 SUIT 가변 글꼴(assets/launcher/SUIT.woff2)에서 300을 뽑은 판이라 OFL의 예약 이름을 피해 가족 이름을 바꿨다

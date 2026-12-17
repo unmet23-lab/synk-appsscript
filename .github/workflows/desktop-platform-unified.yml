@@ -1,42 +1,61 @@
 name: SYNK Platform unified Preview
+# PC 앱(SYNK Platform Preview) 설치 파일 셋(윈도 x64, 애플 칩 맥, 인텔 맥)을 짓고 실기 확인한다.
+# 원천은 이 저장소의 pc-release 가지에서 받는다. 그 가지에는 동결 원천과 빌드 도구만 있고 작업 흐름 파일이 없다.
+# 설치 파일은 이 실행의 artifact(platform-unified-<대상>)로만 남긴다. 릴리스와 업데이트 피드는 게시 PC가
+# desktop/tools/assemble-platform-release.cjs와 publish-platform-release.cjs로 낸다(desktop/LIFECYCLE.md 「공통 릴리스 재현」).
+# 2026-12-18까지는 홈페이지 저장소(unmet23-lab/synk-policy)의 같은 이름 흐름이 이 일을 했다.
 on:
   workflow_dispatch:
     inputs:
+      source:
+        description: 지을 pc-release 커밋(전체 해시를 권한다)
+        type: string
+        default: pc-release
       targets:
-        description: Native targets to build (a completed Windows draft can be retained)
+        description: 지을 대상(mac은 윈도를 건너뛰고, arm64-26은 macOS 26 기계로 애플 칩만 다시 짓는다)
         type: choice
-        options: [all, mac]
+        options: [all, mac, arm64-26]
         default: all
+      test_only:
+        description: 공개하지 않는 시험 빌드. 메일 발송 설정이 없어도 짓고 artifact 이름에 test를 붙인다
+        type: boolean
+        default: false
 permissions:
   contents: read
+env:
+  SYNK_ARTIFACT_KIND: ${{ inputs.test_only && 'platform-unified-test' || 'platform-unified' }}
 jobs:
   mac:
+    # 저장소를 비공개로 돌리면 맥 기계가 분 단위로 과금된다. 그때는 저장소 변수 SYNK_PC_BUILD=on일 때만 돈다.
+    if: ${{ github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' || vars.SYNK_PC_BUILD == 'on' }}
     name: Platform macOS ${{ matrix.arch }}
-    permissions:
-      contents: write
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: arm64
-            runner: macos-15
-          - arch: x64
-            runner: macos-15-intel
-    defaults:
-      run:
-        working-directory: .github/desktop-preview
+        include: >-
+          ${{ fromJSON(inputs.targets == 'arm64-26'
+              && '[{"arch":"arm64","runner":"macos-26"}]'
+              || '[{"arch":"arm64","runner":"macos-15"},{"arch":"x64","runner":"macos-15-intel"}]') }}
     steps:
+      - name: Require the mail-send app settings for a release build
+        if: ${{ !inputs.test_only }}
+        env:
+          MAIL_ID: ${{ secrets.SYNK_MAIL_SEND_GOOGLE_CLIENT_ID }}
+        run: test -n "$MAIL_ID" || { echo '::error::SYNK_MAIL_SEND_GOOGLE_CLIENT_ID secret is missing; an app built without it cannot send mail'; exit 1; }
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.source }}
           persist-credentials: false
+      - name: Confirm the checkout is a frozen PC release source
+        run: test -f unified/release-input.json && test -f package-lock.json && test ! -d .github/workflows
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
           architecture: ${{ matrix.arch }}
           cache: npm
-          cache-dependency-path: .github/desktop-preview/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: npm ci --no-audit --no-fund
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
@@ -50,6 +69,9 @@ jobs:
         run: node unified/tools/build-platform-release.cjs --release=unified --out=unified-out/${{ matrix.arch }} --builder=. --arch=${{ matrix.arch }} --platform=darwin --background=unified/mac-dmg/background.png
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          SYNK_MAIL_SEND_GOOGLE_CLIENT_ID: ${{ secrets.SYNK_MAIL_SEND_GOOGLE_CLIENT_ID }}
+          SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET: ${{ secrets.SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET }}
+          SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID: ${{ secrets.SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID }}
       - name: Verify the mounted installer and native application
         run: node qa/run-macos-qa.cjs --arch=${{ matrix.arch }} --scope=platform --manifest=unified-out/${{ matrix.arch }}/mac-package-${{ matrix.arch }}.json
         env:
@@ -61,80 +83,64 @@ jobs:
         run: node unified/tools/mac-application-location-native-qa.cjs --config=qa-results/${{ matrix.arch }}/native-config.json --out=qa-results/${{ matrix.arch }}/application-location --builder=.
       - name: Verify actual Finder Dock and DMG icons
         run: node unified/tools/mac-icon-native-qa.cjs --root=. --manifest=unified-out/${{ matrix.arch }}/mac-package-${{ matrix.arch }}.json --out=unified-out/${{ matrix.arch }}/icon-native --assets=unified/source/assets
-      - name: Save the immutable checked installer
+      - name: Save the checked installer with its build reports
         uses: actions/upload-artifact@v7
         with:
-          name: platform-unified-${{ matrix.arch }}
+          name: ${{ env.SYNK_ARTIFACT_KIND }}-${{ matrix.arch }}
           path: |
-            .github/desktop-preview/unified-out/${{ matrix.arch }}/dist/*.dmg
-            .github/desktop-preview/unified-out/${{ matrix.arch }}/artifact.json
-            .github/desktop-preview/unified-out/${{ matrix.arch }}/build-report.json
-            .github/desktop-preview/unified-out/${{ matrix.arch }}/mac-package-${{ matrix.arch }}.json
-            .github/desktop-preview/unified-out/${{ matrix.arch }}/child-*/build-report.json
+            unified-out/${{ matrix.arch }}/dist/*.dmg
+            unified-out/${{ matrix.arch }}/artifact.json
+            unified-out/${{ matrix.arch }}/build-report.json
+            unified-out/${{ matrix.arch }}/mac-package-${{ matrix.arch }}.json
+            unified-out/${{ matrix.arch }}/child-*/build-report.json
           if-no-files-found: error
           compression-level: 0
-          retention-days: 14
-      - name: Upload checked DMG to the existing draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG=$(node -p "require('./unified/release-input.json').releaseId")
-          test "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-          gh release upload "$TAG" unified-out/${{ matrix.arch }}/dist/*.dmg --repo "$GITHUB_REPOSITORY"
-      - name: Save small release metadata for common publication
-        uses: actions/upload-artifact@v7
-        with:
-          name: platform-unified-metadata-${{ matrix.arch }}
-          path: |
-            .github/desktop-preview/unified-out/${{ matrix.arch }}/artifact.json
-            .github/desktop-preview/unified-out/${{ matrix.arch }}/build-report.json
-            .github/desktop-preview/unified-out/${{ matrix.arch }}/mac-package-${{ matrix.arch }}.json
-            .github/desktop-preview/unified-out/${{ matrix.arch }}/child-*/build-report.json
-          if-no-files-found: error
           retention-days: 14
       - name: Save native verification evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: platform-unified-qa-${{ matrix.arch }}
+          name: ${{ env.SYNK_ARTIFACT_KIND }}-qa-${{ matrix.arch }}
           path: |
-            .github/desktop-preview/qa-results/${{ matrix.arch }}/mac-native-qa.json
-            .github/desktop-preview/qa-results/${{ matrix.arch }}/platform/report.json
-            .github/desktop-preview/qa-results/${{ matrix.arch }}/platform/card-reconciliation.json
-            .github/desktop-preview/qa-results/${{ matrix.arch }}/platform/*.png
-            .github/desktop-preview/qa-results/${{ matrix.arch }}/*-process.log
-            .github/desktop-preview/unified-out/${{ matrix.arch }}/icon-native/report.json
-            .github/desktop-preview/unified-out/${{ matrix.arch }}/icon-native/*.png
-            .github/desktop-preview/qa-results/${{ matrix.arch }}/application-location/report.json
-            .github/desktop-preview/qa-results/${{ matrix.arch }}/application-location/*/done.json
-            .github/desktop-preview/qa-results/${{ matrix.arch }}/application-location/*/events.jsonl
-            .github/desktop-preview/qa-results/${{ matrix.arch }}/application-location/*/process.log
+            qa-results/${{ matrix.arch }}/mac-native-qa.json
+            qa-results/${{ matrix.arch }}/platform/report.json
+            qa-results/${{ matrix.arch }}/platform/card-reconciliation.json
+            qa-results/${{ matrix.arch }}/platform/*.png
+            qa-results/${{ matrix.arch }}/*-process.log
+            unified-out/${{ matrix.arch }}/icon-native/report.json
+            unified-out/${{ matrix.arch }}/icon-native/*.png
+            qa-results/${{ matrix.arch }}/application-location/report.json
+            qa-results/${{ matrix.arch }}/application-location/*/done.json
+            qa-results/${{ matrix.arch }}/application-location/*/events.jsonl
+            qa-results/${{ matrix.arch }}/application-location/*/process.log
           if-no-files-found: ignore
           retention-days: 14
-# Job fragment: insert `windows` under the unified workflow's existing jobs.
-# Requires unified/tools/verify-windows-startup-native.cjs and the reviewed
-# unified/installer source, tests, fonts, posters, manifest and ICO files.
   windows:
-    if: github.event.inputs.targets != 'mac'
+    if: ${{ inputs.targets != 'mac' && inputs.targets != 'arm64-26' && (github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' || vars.SYNK_PC_BUILD == 'on') }}
     name: Platform Windows x64
-    permissions:
-      contents: write
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
-        working-directory: .github/desktop-preview
     steps:
+      - name: Require the mail-send app settings for a release build
+        if: ${{ !inputs.test_only }}
+        env:
+          MAIL_ID: ${{ secrets.SYNK_MAIL_SEND_GOOGLE_CLIENT_ID }}
+        run: if (-not $env:MAIL_ID) { throw 'SYNK_MAIL_SEND_GOOGLE_CLIENT_ID secret is missing; an app built without it cannot send mail' }
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.source }}
           persist-credentials: false
+      - name: Confirm the checkout is a frozen PC release source
+        run: if (-not (Test-Path -LiteralPath 'unified/release-input.json') -or -not (Test-Path -LiteralPath 'package-lock.json') -or (Test-Path -LiteralPath '.github/workflows')) { throw 'Not a pc-release source' }
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
           architecture: x64
           cache: npm
-          cache-dependency-path: .github/desktop-preview/package-lock.json
+          cache-dependency-path: package-lock.json
       - name: Install pinned build dependencies
         run: npm ci --no-audit --no-fund
         env:
@@ -143,6 +149,7 @@ jobs:
         run: node unified/installer/tests/test.cjs --builder=.
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # 창 검사 목록은 desktop/installer/build-signal.cjs의 SOURCES와 같은 차례로 적는다.
       - name: Verify all three installer failure windows without installing an app
         run: |
           $framework = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319'
@@ -168,15 +175,16 @@ jobs:
         run: node unified/tools/build-platform-release.cjs --release=unified --out=unified-out/win32-x64 --builder=. --arch=x64 --platform=win32 --signal=unified/installer --powershell=pwsh
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          SYNK_MAIL_SEND_GOOGLE_CLIENT_ID: ${{ secrets.SYNK_MAIL_SEND_GOOGLE_CLIENT_ID }}
+          SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET: ${{ secrets.SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET }}
+          SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID: ${{ secrets.SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID }}
       - name: Verify the exact packaged Windows app with an isolated profile
         run: |
           $definition = Get-Content -LiteralPath 'unified/release-input.json' -Raw | ConvertFrom-Json
           if ($definition.sourceHash -notmatch '^[a-f0-9]{64}$') { throw 'Invalid frozen source hash' }
           node unified/tools/verify-windows-startup-native.cjs --build=unified-out/win32-x64 --out=qa-results/win32-x64 --definition=unified/release-input.json "--source-hash=$($definition.sourceHash)"
           if ($LASTEXITCODE -ne 0) { throw 'Packaged Windows native verification failed' }
-      - name: Upload only the checked installer to the existing draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Keep only an installer that passed the build and native checks
         run: |
           $definition = Get-Content -LiteralPath 'unified/release-input.json' -Raw | ConvertFrom-Json
           $release = Get-Content -LiteralPath 'unified-out/win32-x64/build-report.json' -Raw | ConvertFrom-Json
@@ -184,42 +192,39 @@ jobs:
           if (-not $release.ok -or -not $native.ok -or -not $native.normalQuit -or -not $native.packageBytesUnchanged) { throw 'Completed build and native verification required' }
           if ($release.sourceHash -ne $definition.sourceHash -or $native.buildSourceHash -ne $definition.sourceHash -or $release.releaseId -ne $definition.releaseId -or $release.buildId -ne $definition.buildId -or $release.version -ne $definition.version) { throw 'Release identity differs from reviewed source' }
           $installer = Get-Item -LiteralPath $release.artifactFile
-          if ($installer.Extension -ne '.exe' -or $installer.Name -ne "SYNK-Platform-Preview-$($definition.version)-Signal-win-x64.exe" -or $installer.Length -ne $release.artifact.bytes -or (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $release.artifact.sha256) { throw 'Verified installer bytes differ' }
-          $draftText = gh release view $definition.releaseId --repo $env:GITHUB_REPOSITORY --json isDraft,tagName
-          if ($LASTEXITCODE -ne 0) { throw 'Existing draft release is required' }
-          $draft = $draftText | ConvertFrom-Json
-          if (-not $draft.isDraft -or $draft.tagName -ne $definition.releaseId) { throw 'Refusing to upload to a published or different release' }
-          gh release upload $definition.releaseId $installer.FullName --repo $env:GITHUB_REPOSITORY
-          if ($LASTEXITCODE -ne 0) { throw 'Verified installer upload failed' }
-      - name: Save small release metadata for common publication
+          $expected = (Resolve-Path -LiteralPath 'unified-out/win32-x64/signal').Path
+          if ($installer.DirectoryName -ne $expected -or $installer.Extension -ne '.exe' -or $installer.Name -ne "SYNK-Platform-Preview-$($definition.version)-Signal-win-x64.exe" -or $installer.Length -ne $release.artifact.bytes -or (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $release.artifact.sha256) { throw 'Verified installer bytes differ' }
+      - name: Save the checked installer with its build reports
         uses: actions/upload-artifact@v7
         with:
-          name: platform-unified-metadata-win32-x64
+          name: ${{ env.SYNK_ARTIFACT_KIND }}-win32-x64
           path: |
-            .github/desktop-preview/unified-out/win32-x64/artifact.json
-            .github/desktop-preview/unified-out/win32-x64/build-report.json
-            .github/desktop-preview/unified-out/win32-x64/payload-files.json
-            .github/desktop-preview/unified-out/win32-x64/child-*/build-report.json
-            .github/desktop-preview/unified-out/win32-x64/signal/windows-signal-package.json
-            .github/desktop-preview/unified-out/win32-x64/signal/install.json
-            .github/desktop-preview/unified-out/win32-x64/child-*/signal/windows-signal-*.json
-            .github/desktop-preview/unified-out/win32-x64/child-*/signal/install.json
+            unified-out/win32-x64/signal/SYNK-Platform-Preview-*-Signal-win-x64.exe
+            unified-out/win32-x64/artifact.json
+            unified-out/win32-x64/build-report.json
+            unified-out/win32-x64/payload-files.json
+            unified-out/win32-x64/child-*/build-report.json
+            unified-out/win32-x64/signal/windows-signal-package.json
+            unified-out/win32-x64/signal/install.json
+            unified-out/win32-x64/child-*/signal/windows-signal-*.json
+            unified-out/win32-x64/child-*/signal/install.json
           if-no-files-found: error
+          compression-level: 0
           retention-days: 14
       - name: Save native and installer regression evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: platform-unified-qa-win32-x64
+          name: ${{ env.SYNK_ARTIFACT_KIND }}-qa-win32-x64
           include-hidden-files: true
           path: |
-            .github/desktop-preview/qa-results/win32-x64/report.json
-            .github/desktop-preview/qa-results/win32-x64/native-result.json
-            .github/desktop-preview/qa-results/win32-x64/*.png
-            .github/desktop-preview/qa-results/win32-x64/electron.log
-            .github/desktop-preview/qa-results/win32-x64-installer-ui/*.txt
-            .github/desktop-preview/qa-results/win32-x64-installer-ui/*.png
-            .github/desktop-preview/.tmp/signal-installer-test-*/test-results.json
-            .github/desktop-preview/.tmp/signal-installer-test-*/test-output.txt
+            qa-results/win32-x64/report.json
+            qa-results/win32-x64/native-result.json
+            qa-results/win32-x64/*.png
+            qa-results/win32-x64/electron.log
+            qa-results/win32-x64-installer-ui/*.txt
+            qa-results/win32-x64-installer-ui/*.png
+            .tmp/signal-installer-test-*/test-results.json
+            .tmp/signal-installer-test-*/test-output.txt
           if-no-files-found: ignore
           retention-days: 14

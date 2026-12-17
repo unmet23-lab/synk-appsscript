@@ -7,8 +7,8 @@
 // 맞춰 커밋 단위로 보여 준다.
 //
 //   node desktop/tools/release-gap.cjs                    이 PC에 깔린 앱과 origin/master를 견준다
-//   node desktop/tools/release-gap.cjs --release=<폴더>    동결 폴더(release-input.json과 source/)나 공개 사본의
-//                                                          .github/desktop-preview/unified와 견준다
+//   node desktop/tools/release-gap.cjs --release=<폴더>    동결 폴더(release-input.json과 source/)나 pc-release 가지
+//                                                          사본의 unified와 견준다
 //     --master=<커밋>     견줄 master 판(기본 origin/master)
 //     --days=<날수>       커밋을 찾을 기간(기본 30)
 //     --installed=<폴더>  설치본 resources 폴더(기본 %LOCALAPPDATA%/Programs/SYNKPlatformPreview/resources)

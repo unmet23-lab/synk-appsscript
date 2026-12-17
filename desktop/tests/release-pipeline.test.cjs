@@ -179,7 +179,7 @@ test('GA26 · CA10: --motif-node-archive 없이도 공식 핀 아카이브를 ou
   const reuse=await prepareReleaseMotifNode({motifNodeDir:node.dir,motifNodeArchive:calls[0].dest},{platform:'darwin',arch:'arm64',out:path.join(root,'reuse'),root,pins,downloader});
   assert.equal(reuse.binarySha256,node.binarySha256);assert.equal(calls.length,before);
   // 기존 워크플로 호출(--motif-node-archive 없음)이 이 경로를 탄다
-  const workflow=fs.readFileSync(path.join(__dirname,'..','platform-release.workflow.yml'),'utf8');
+  const workflow=fs.readFileSync(path.join(__dirname,'..','..','.github','workflows','desktop-platform-unified.yml'),'utf8');
   const builds=workflow.split('\n').filter(line=>line.includes('build-platform-release.cjs'));
   assert.ok(builds.length>=2&&builds.every(line=>!line.includes('--motif-node-archive')&&!line.includes('--motif-node-dir')));
   assert.match(fs.readFileSync(path.join(__dirname,'..','tools','build-platform-release.cjs'),'utf8'),/motifNode=await prepareReleaseMotifNode\(options/);
