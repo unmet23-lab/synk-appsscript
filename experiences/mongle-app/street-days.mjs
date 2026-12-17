@@ -158,14 +158,18 @@ const WORD_ID = { 이거: 'w0290', 주세요: 'w0116', 네: 'w0302', 아니요: 
   친구: 'w0101', 그리고: 'w0152', 이름: 'w0262', 사람: 'w0130', 한국: 'w0905', 학생: 'w0091', 빵: 'w0008', 우유: 'w0012', 메뉴: 'w0752', 콜라: 'w0768', 샌드위치: 'w0700', 햄버거: 'w0784', 버거: 'w0784', 얼마예요: 'w0322',
   저: 'w0155', 뭐예요: 'w0186', 반가워요: 'w0613', 나라: 'w0255', 어느: 'w0200', 미국: 'w0892', 선생님: 'w0092', 의사: 'w0536', 아니에요: 'w0133', 취미: 'w0681', 한국어: 'w0678', 음악: 'w0366', 여행: 'w0106', 노래: 'w0343', 테니스: 'w0065',
   살: 'w0365', 몇: 'w0232', 스물: 'w0837', 서른: 'w0850', 번호: 'w0730', 번: 'w0204', 잘: 'w0164', 모임: 'w1217', 도서관: 'w0600', 집: 'w0036' };
-const LIFE_ID = { 안녕하세요: 'greet-hello', 감사합니다: 'greet-thanks', '이거 얼마예요?': 'store-price', 반가워요: 'greet-introduction', '잘 부탁해요': 'greet-introduction' };
+// 지도의 생활 단위는 표현 id다(greet-introduction은 레슨 기술 id라 지도에 없다). 반가워요와 잘 부탁해요에 맞는 표현은 없어 낱말 단위만 쓴다
+const LIFE_ID = { 안녕하세요: 'greet-hello', 감사합니다: 'greet-thanks', '이거 얼마예요?': 'store-price' };
 // 앞말에 붙은 조각(은/는, 이/가, 도)을 떼고 낱말을 찾는다. 떼어 낸 조각이 이름, 아는 낱말, 하는 일(엔진에 낱말이 없는 회사원) 뒤에 붙었을 때만 그 문법으로 센다
 const PARTICLE = /^(.+?)(은|는|이|가|도)$/;
 export function unitsFor(text) {
   const out = new Set(), plain = text.replace(/[?.!,]/g, '').trim();
   if (LIFE_ID[text] ?? LIFE_ID[plain]) out.add(`ko.life.${LIFE_ID[text] ?? LIFE_ID[plain]}`);
   if (/(아메리카노|라테|커피|주스).*주세요$/.test(plain)) out.add(/두|세|네/.test(plain) ? 'ko.life.cafe-compose' : 'ko.life.cafe-order');
-  if (/^저는 /.test(plain)) out.add('ko.life.greet-introduction');
+  // 이름 소개는 지도의 표현 단위 greet-name(「저는 수진이에요」)이다. 「저는」 뒤가 사람 이름이나 손님 이름 자리(○○) 하나일 때만이다
+  // (「저는 몽골 사람이에요」, 「저는 회사원이에요」는 이름 소개가 아니다)
+  const intro = /^저는 (\S+?)(이에요|예요)$/.exec(plain);
+  if (intro && (PEOPLE[intro[1]] || intro[1] === '○○')) out.add('ko.life.greet-name');
   const ws = plain.split(' ');
   ws.forEach((w, i) => {
     const m = PARTICLE.exec(w), host = m?.[1], id = WORD_ID[w] ?? WORD_ID[w.replace(/(이에요|예요)$/, '')] ?? (host && WORD_ID[host]) ?? (/^스물/.test(w) ? 'w0837' : /^서른/.test(w) ? 'w0850' : null);

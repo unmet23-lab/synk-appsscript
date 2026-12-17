@@ -3,8 +3,9 @@
 // 장: docs/오리진/판/261207-ACADEMY-mongle-first-three-weeks.md
 // 하루: 길 → 아침 길 → 오늘 장면 → 숙제 → Day 닫힘 → (첫날만) 튜터 고르기 → 밤 정리 → 하루 끝 → 길
 //   - 진도 · 설정 · 튜터가 한 말은 lib/progress.mjs의 저장 칸 하나에만 둔다.
-//   - 배운 것의 기록과 「무엇을 다시 볼까」는 lib/record.mjs를 거쳐 새 엔진(Atlas 코치)이 맡는다. 이 파일에는 간격이나 약점 규칙이 없다.
-//   - 엔진이 서지 못해도 수업은 그대로 된다.
+//   - 이 옛 화면은 새 엔진(Atlas 코치)을 열지 않는다(기록 약속 개정안 5-5, 5-6). 새 엔진의 기록은 새 한글 주 화면(week.mjs)만 맡는다.
+//     옛 화면이 이 앱 표시를 켠 코치로 기록하거나 손님 기록 전체를 비우는 옛 reset()을 부르지 않게 하기 위해서다. 판과 문항은
+//     lib/record.mjs의 기록 없는 판으로 그대로 걷는다(엔진이 고르던 아침 길은 준 차례대로 낸다). 이 파일에는 간격이나 약점 규칙이 없다.
 import { felted, glyph, stemRight, loadFelt } from './glyphs.mjs';
 import { createFrames, box, esc, XI } from './frames.mjs';
 import { createRounds } from './rounds.mjs';
@@ -14,7 +15,7 @@ import { LITS, LIT_SOUNDS, MG, MORE_SPOT, PIN, PLACES, LIT, ROAD, SIGN, SPOT_OF,
 import * as P from './lib/progress.mjs';
 import { addRecommendation, linkSet } from './lib/recommend.mjs';
 import { pickTutorLine, tutorLineById } from './lib/tutor-pick.mjs';
-import { COACH_OPTIONS, createRecord, itemOf, parseKey } from './lib/record.mjs';
+import { createRecord, itemOf, parseKey } from './lib/record.mjs';
 
 const LAST_BUILT = 3; // 지금 걸을 수 있는 마지막 Day
 const MORNING_WORDS = { 2: 3, 3: 4 };
@@ -34,9 +35,8 @@ const now = () => Date.now();
 let { state, recs } = P.loadRecord(storage);
 let DAYS = {};
 let LINES = null;
-let record = createRecord();
+const record = createRecord(); // 코치 없는 기록 다리 — 판과 문항을 기록 없이 낸다
 let set = null;
-let coach = null;
 let dim = { H: 844, bleed: 0, st: 0, sb: 0 };
 let onNext = null;
 let fits = [];
@@ -128,7 +128,6 @@ const top = (_, float) => `<button class="x${float ? ' f' : ''}" data-x aria-lab
 /* ── 엔진에 넘기는 판 ── */
 function startSet(order, length) {
   endSet(false);
-  if (coach && !record.ready) record = createRecord({ coach, onTrouble: (e) => console.warn('기록을 멈춤', e) });
   set = record.start(order, { length });
   // 오늘 튜터가 권한 말이 있으면, 그 말을 보고 처음 연 판을 잇는다
   const today = status().today;
@@ -578,19 +577,15 @@ function settings() {
   const again = () => { const y = el.querySelector('.setb')?.scrollTop ?? 0; redraw(); const b = el.querySelector('.setb'); if (b) b.scrollTop = asking ? b.scrollHeight : y; };
   show(make);
 }
-// 「연습 기록 비우기」: 이 앱의 저장 칸과, 엔진이 이 기기에 둔 손님 기록을 함께 비운다. 화면 언어는 남긴다
+// 「연습 기록 비우기」: 이 옛 화면의 저장 칸만 비운다. 이 화면은 엔진을 열지 않아 엔진에 둔 기록이 없다(새 한글 주 화면의 기록과 다른 체험의
+// 손님 기록은 건드리지 않는다). 화면 언어는 남긴다
 async function wipe() {
   endSet(false);
   const language = state.prefs.language;
   el.inert = true;
   try {
-    // 엔진이 아직 열리는 중이면 기다리고, 못 열렸으면 한 번 더 연다. 그래도 없으면 비우지 않고 알린다(진도만 비우면 지난 기억이 새 Day 1에 이어진다)
-    await coaching;
-    if (!coach) await (coaching = openCoach());
-    if (!coach || !(await coach.reset())?.ok) { el.inert = false; toast(t().set.clearFail); return; }
     ({ state, recs } = P.clearPracticeRecords(storage));
     if (language) { state = P.setPrefs(state, { language }); save(); }
-    record = createRecord({ coach });
     home();
   } catch (e) { el.inert = false; console.warn(e); toast(t().set.clearFail); }
 }
@@ -611,29 +606,15 @@ function home() {
 }
 
 /* ── 시작 ── */
-let coaching = null;
-async function openCoach() {
-  try {
-    const loaded = await import('/atlas/loader.js');
-    const Atlas = loaded?.SynkAtlas ?? window.SynkAtlas;
-    const c = Atlas.coach({ ...COACH_OPTIONS, banks: [...COACH_OPTIONS.banks], host: { ...COACH_OPTIONS.host } });
-    await c.ready;
-    coach = c;
-    if (!set) record = createRecord({ coach, onTrouble: (e) => console.warn('기록을 멈춤', e) });
-  } catch (e) { console.warn('학습 엔진 없이 시작한다', e); }
-}
 async function boot() {
   layout();
   addEventListener('resize', layout);
   addEventListener('pointerdown', () => sound.unlock(), { passive: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) sound.stop(); else if (!onNext && !set && el.querySelector('.home-a, .home-b')) home(); });
   const json = (u) => fetch(u).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${u} ${r.status}`))));
-  coaching = openCoach();
   const [d1, d2, d3, lines] = await Promise.all([json('days/01.json'), json('days/02.json'), json('days/03.json'), json('tutor/lines.json'),
     document.fonts.load('760 48px "SUIT Variable"', '가'), document.fonts.load('650 20px "Inter Tight"', 'Aя'), loadFelt(img('felt'))]);
   DAYS = { 1: d1, 2: d2, 3: d3 }; LINES = lines;
-  // 이미 하던 사람은 엔진이 지난 기억을 읽을 때까지 잠깐 기다린다(길어지면 먼저 연다)
-  if (state.closed.length) await Promise.race([coaching, new Promise((r) => setTimeout(r, 1500))]);
   home();
   sound.warm(['mii', 'ga', 'na', 'a', 'g', 'n', 'earn', 'gabang']);
   const ahead = state.day <= 1 ? ['day1', 'tote', 'lamp', 'laptop', 'askbag', 'gotbag', 'hw-choco', 'hw-exit', 'hw-phone'] : state.day === 2 ? ['day2', 'board', 'puff', 'key', 'gotbread', 'hw-fruit', 'board8', 'hw-window'] : ['day3', 'planter', 'hung', 'askflower', 'gotflower', 'hw-workshop', 'hw-ballcase'];

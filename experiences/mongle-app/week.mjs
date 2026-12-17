@@ -2,7 +2,8 @@
 //
 // 꺼진 간판을 낱자부터 풀어 읽으면 불이 들어온다. 검정 판 = 아직 못 읽은 자리, 흰 판 = 읽어 낸 자리.
 //   - 하루는 자료다(week-days.mjs). 걸음 하나가 함수 하나이고, 글자는 그림이 아니라 여기서 그린다(ink.mjs).
-//   - 진도와 설정은 lib/course.mjs의 저장 칸 하나, 배운 것의 기록은 lib/record.mjs를 거쳐 새 엔진이 맡는다.
+//   - 진도와 설정은 lib/course.mjs의 저장 칸(이 앱을 비운 차례마다 하나), 배운 것의 기록은 lib/record.mjs를 거쳐 새 엔진이 맡는다.
+//     판을 여닫는 때, 진도 칸을 고르는 대조, 비우기는 기록 약속 개정안 5-4, 5-6을 따른다(docs/디자인/몽글앱_1년설계_20261207/기록약속_개정안_20261209.md).
 //   - 옛 첫 주(index.html, app.mjs)와 저장 칸이 달라 나란히 열린다.
 import { handEl, loadFelt } from './glyphs.mjs';
 import { ink, liveWord, loadAllPaths, loadPaths, tile, widthOf } from './ink.mjs';
@@ -10,7 +11,8 @@ import { createSound } from './sound.mjs';
 import { keyboard, liftOf } from './keys.mjs';
 import { isSyllable, join, split, strokesOf, typedAt, unshift } from './lib/compose.mjs';
 import * as C from './lib/course.mjs';
-import { COACH_OPTIONS, createRecord, itemOf } from './lib/record.mjs';
+import { COACH_OPTIONS, createRecord, itemOf, revised } from './lib/record.mjs';
+import { maxAsks } from './lib/bank.mjs';
 import { cardOf, searchNames } from './lib/names.mjs';
 import { chromeIntentOf, inAppNoticeDue, isAndroid } from './lib/inapp.mjs';
 import { sendFirstDayOne, sendLater } from './lib/core-action.mjs';
@@ -18,20 +20,25 @@ import { keepLoadLog, readyOffline, startOffline, warmUrls } from './lib/offline
 import { pickTutorLine } from './lib/tutor-pick.mjs';
 import { COPY, OWN } from './week-copy.mjs';
 import { STREET_COPY } from './street-copy.mjs';
-import { ART, BUILT, DAYS, FRIENDS, PICS, SOUND, STOPS, WEEK, WORDS, assetsUpTo, atlasUnits, knownBefore, letterOf, meaningOf, nearSounds, partsOf, planOf, signOf, signsOf, soundOf, stepsOf, streetOf, unitOf, wordsOf, wordsUpTo } from './week-days.mjs';
+import { ART, BUILT, DAYS, FRIENDS, PICS, SOUND, STOPS, WEEK, WORDS, assetsUpTo, atlasUnits, knownBefore, letterOf, meaningOf, nearSounds, orderOf, partsOf, planOf, signOf, signsOf, soundOf, stepsOf, streetOf, unitOf, wordsOf, wordsUpTo } from './week-days.mjs';
 import { moreSteps } from './week-steps.mjs';
 import { streetSteps } from './street-steps.mjs';
 
 const app = document.querySelector('#app');
 const el = document.querySelector('#phone');
 const sound = createSound();
-const storage = safeStorage();
+const { store: storage, durable } = safeStorage();
+// 탭 사이의 자물쇠(Web Locks). 없는 브라우저는 비우지 않고 바닥도 쓰지 않는다(개정안 5-6)
+const locks = typeof navigator !== 'undefined' && typeof navigator.locks?.request === 'function' ? navigator.locks : null;
 const now = () => Date.now();
-let state = C.load(storage);
+// 이 탭이 읽은 진도의 차례(개정안 5-6의 state.turn). 처음에는 바닥의 칸으로 첫 화면을 그린다
+let atTurn = C.readFloor(storage);
+let state = C.load(storage, atTurn);
 let dim = { H: 844, bleed: 0, st: 0, sb: 0, desk: false, pw: 390, k: 1 };
-let record = createRecord();
-let coach = null;
-let coaching = null; // 엔진을 여는 중인 약속. 비우기가 기다린다
+const quiet = createRecord(); // 기록하지 않고 걷는 판을 여는 기록 다리
+let record = quiet;
+let coach = null; // 준비가 끝난 코치(ready 뒤). 이 개정을 모르는 옛 엔진이면 기록하지 않는다
+let coaching = null; // 엔진을 여는 중인 약속. 걷기와 비우기가 10초까지 기다린다
 // 다른 앱 안의 브라우저로 열렸으면 첫 화면 아래에 한 번 알린다. 알린 것으로 적되, 이번에 연 동안은 첫 화면에 계속 둔다
 let inapp = null;
 let set = null;
@@ -57,12 +64,20 @@ const ICON = {
 
 /* ── 작은 도구 ── */
 function safeStorage() {
-  try { const s = window.localStorage; s.getItem('x'); return s; } catch {
-    const m = new Map(); // 저장이 막힌 브라우저에서는 이번에 연 동안만 기억한다
-    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  try { const s = window.localStorage; s.getItem('x'); return { store: s, durable: true }; } catch {
+    const m = new Map(); // 저장이 막힌 브라우저에서는 이번에 연 동안만 기억한다. 이때는 비우지 않는다(개정안 5-6)
+    return { store: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, keys: () => [...m.keys()] }, durable: false };
   }
 }
-const save = () => { try { C.save(storage, state); } catch (e) { console.warn(e); } };
+// 진도는 이 탭의 차례 칸에, 탭 사이의 자물쇠 안에서 바닥을 다시 본 뒤 쓴다. 바닥이 앞서 있으면 쓰지 않고 대조로 다시 선다(개정안 5-6).
+// owed를 주면 그 판의 갚을 마침을 같은 자물쇠 안에서 먼저 적는다(5-1). 걸음을 마친 뒤 판을 닫는 곳은 이 약속을 기다린다(5-4)
+const save = (owed = null) => {
+  const turn = atTurn, s = state;
+  // 저장할 진도를 알린다. 사람 대신 걸어 보는 시험(걷기.cjs)이 이것으로 지금 걸음을 읽는다 — 저장 자체는 자물쇠를 기다려 늦게 닿는다.
+  // 시험이 읽는 Day의 걸음과 마침만 싣는다(이름 같은 손님 정보는 싣지 않는다)
+  document.dispatchEvent(new CustomEvent('miri:save', { detail: { days: s.days } }));
+  return C.persist({ storage, locks }, turn, s, owed).then((ok) => { if (!ok) reconcile(); return ok; }, (e) => { console.warn(e); return false; });
+};
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const nl = (s) => esc(s).replace(/\n/g, '<br>');
 const lang = () => state.prefs.language ?? (/^mn\b/i.test(navigator.language || '') ? 'mn' : 'en');
@@ -301,26 +316,158 @@ const until = (make) => { const mine = run; return new Promise((res) => make((v)
 const goButton = (label, attr = 'data-go', cls = '') => `<button class="go ${cls}" ${attr}>${label}</button>`;
 const ear = (label) => `${ICON.ear}<span>${esc(label)}</span>`;
 
-/* ── 엔진에 넘기는 판 ── */
-let opened = null; // 지금 연 판의 차례와 길이
+/* ── 엔진에 넘기는 판(기록 약속 개정안 5-4) ── */
+// 기록하는 조건(5-6): 마지막 대조가 확인한 엔진 차례가 이 탭의 차례와 같고, 코치가 이 개정을 알 때만 코치로 판을 연다
+let checked = null; // 마지막 대조가 확인한 엔진 차례. 모르거나 따라잡기 전이면 null
+let checkedPoint = null; // 그때의 비운 자리 { gen, turn }. 판을 열 때 들고, 갚을 마침에 적는다
+let behind = false; // 바닥이 엔진 차례보다 앞서 엔진 쪽 비우기를 마저 하는 중이다(설정의 비우기 자리가 알린다)
+let bound = null; // 지금 기록 다리가 쥔 코치
+let span = null; // 지금 연 판의 자리 { order, length, asked, point }. 판 길이는 이어지는 같은 차례 걸음들이 낼 수 있는 가장 많은 문항 수다
+let relink = false; // 늦게 선 코치를 다음 문항 앞에서 이을 차례
+const onTrouble = (e) => console.warn('기록을 멈춤', e);
+const recordOn = () => Boolean(coach) && revised(coach) && checked !== null && checked === atTurn;
+// 기록하는 조건이 바뀌면 기록 다리를 바꾼다. 꺼질 때 걷던 판은 기록 없는 판으로 이어 걷고, 켜질 때는 다음 문항 앞에서 잇는다.
+// 꺼질 때 엔진에 열려 있던 판은 마침 없이 닫는다 — 열어 둔 채 다른 차례의 판을 열면 엔진이 틀림으로 받아 그 문서의 기록이 멈춘다.
+// 엔진이 이 앱을 비우며 세션을 버린 알림(onAppCleared) 안에서는 그 판이 이미 없으니 닫지 않는다(inEngine)
+function syncRecord({ inEngine = false } = {}) {
+  const want = recordOn() ? coach : null;
+  if (want === bound) return;
+  bound = want;
+  record = want ? createRecord({ coach: want, onTrouble }) : quiet;
+  if (!want && span && set?.setId != null) {
+    const live = set;
+    set = quiet.start(span.order, { length: 0 });
+    if (!inEngine) live.end(false);
+  }
+  if (want && span) relink = true;
+}
+// 판을 연다. 앞 판은 마침 없이 닫는다. 길이가 0이면 엔진에 열지 않고 기록 없이 걷는다
 function startSet(order, length) {
   endSet(false);
-  opened = [order, length];
-  set = record.start(order, { length });
+  const live = recordOn() && length > 0;
+  if (live) payOwed(); // 다음 판을 열기 전에 지금 차례의 갚을 마침을 갚는다(5-1)
+  span = { order, length, asked: 0, point: live ? checkedPoint : null };
+  set = (live ? record : quiet).start(order, { length: live ? length : 0 });
+  relink = false;
   return set;
 }
-// 엔진은 첫 화면보다 늦게 설 수 있다. 이미 하루를 걷고 있으면 그 판을 엔진에서 다시 열어 남은 문항부터 적는다
-function linkCoach(c) {
-  coach = c;
-  if (c && !state.engine) { state = C.markEngine(state); save(); }
-  record = createRecord({ coach, onTrouble: (e) => console.warn('기록을 멈춤', e) });
-  if (set) set = record.start(opened[0], { length: opened[1] });
+// 엔진이 걷기보다 늦게 섰거나 다시 기록할 수 있게 되었으면, 문항을 내기 바로 앞에서 그 걸음의 차례로 남은 문항 수만큼 판을 열어 잇는다
+// (이미 보인 문항의 답은 싣지 않는다, 5-4)
+function relinkIfDue() {
+  if (!relink || !span || set?.setId != null || !recordOn()) return;
+  relink = false;
+  const left = span.length - span.asked;
+  if (left < 1) return;
+  payOwed();
+  set = record.start(span.order, { length: left });
+  span.point = checkedPoint;
 }
-function endSet(done) { const s = set; set = null; s?.end(done); }
+// 판을 닫는다 → 마침 결과(true 저장됨, false 못 씀, null 쓸 것 없음)
+function endSet(done) { const s = set; set = null; span = null; relink = false; return s ? s.end(done) : Promise.resolve(null); }
+// 걸음을 마친 뒤 판을 닫을 때: 그 판의 갚을 마침과 진도를 한 번의 저장으로 적고, 그 저장과 마침 쓰기가 끝나기를 기다린다(5-4).
+// 마침이 저장되었거나 쓸 것이 없었으면 갚을 마침 칸을 지운다
+async function settleSet() {
+  const s = set, at = span;
+  const owed = s && s.setId != null && s.shown > 0 && at?.point ? { setId: s.setId, variant: s.variant, point: at.point } : null;
+  const saved = await save(owed);
+  if (s !== set) return null; // 그 사이 걷기를 버렸다(다시 세우기, 나가기)
+  const done = await endSet(saved);
+  if (owed && done !== false) C.dropOwed(storage, owed.setId);
+  return done;
+}
+// 지금 차례의 갚을 마침을 completeSet으로 갚는다. 기록하는 조건이 선 뒤(코치를 이은 뒤, 다음 판을 열기 전)에만 부른다(5-1)
+const paying = new Set();
+function payOwed() {
+  if (!recordOn()) return;
+  const c = coach;
+  for (const o of C.owedAt(storage, atTurn)) {
+    if (paying.has(o.setId)) continue;
+    paying.add(o.setId);
+    // 다음 판을 열기 전에 엔진에 부른다(그 자리에서 부르고, 던진 틀림도 같은 길로 받는다)
+    let paid;
+    try { paid = Promise.resolve(c.completeSet(o)); } catch (e) { paid = Promise.reject(e); }
+    paid
+      .then((r) => { if (r?.ok) C.dropOwed(storage, o.setId); }, (e) => { if (e instanceof TypeError) C.dropOwed(storage, o.setId); else console.warn('갚을 마침', e); })
+      .finally(() => paying.delete(o.setId));
+  }
+}
 const NO_ASK = { heard() {}, help() {}, answer() {} };
 // 지금 무엇을 묻는지 알린다. 사람 대신 걸어 보는 시험(걷기.cjs)이 듣는다
-const askItem = (item) => { document.dispatchEvent(new CustomEvent('miri:ask', { detail: item })); return set ? set.ask(item) : NO_ASK; };
+const askItem = (item) => {
+  document.dispatchEvent(new CustomEvent('miri:ask', { detail: item }));
+  relinkIfDue();
+  if (span) span.asked += 1;
+  return set ? set.ask(item) : NO_ASK;
+};
 const ask = (kind, text, format) => askItem(itemOf({ kind, text, units: atlasUnits(text), format }));
+// 엔진이 고르는 판(아침 길, 돌아온 날, 더 하기)의 걸음이 다음 문항을 고른다 → { item, why, idle, engine } | null(그 걸음을 거기서 끝낸다)
+const pick = (candidates) => {
+  relinkIfDue();
+  if (set) return set.pick(candidates);
+  return candidates.length ? { item: candidates[0], why: null, idle: false, engine: false } : null;
+};
+
+/* ── 대조와 다시 세우기(개정안 5-6) ── */
+// 어느 칸을 읽을지 정한다. 대조하는 동안 온 알림은 하나로 모아 끝난 뒤 한 번 더 한다
+let checking = null;
+let recheck = false;
+function reconcile() {
+  if (checking) { recheck = true; return checking; }
+  checking = (async () => {
+    do {
+      recheck = false;
+      const c = coach && revised(coach) ? coach : null;
+      let r;
+      try { r = await C.reconcile({ storage, locks }, c); } catch (e) { console.warn(e); r = { view: Math.max(atTurn, C.readFloor(storage)), engine: null, point: null, behind: false }; }
+      if (c !== (coach && revised(coach) ? coach : null)) { recheck = true; continue; } // 그 사이 코치가 바뀌었다
+      if (r.view !== atTurn) { rebuild(r.view); return; }
+      checked = r.engine; checkedPoint = r.point; behind = r.behind === true;
+      syncRecord();
+      payOwed();
+    } while (recheck);
+  })().finally(() => { checking = null; });
+  return checking;
+}
+// 걷기를 버리고, 열린 판을 마침 없이 닫고, 코치를 놓았다가 새로 세우고, 보는 차례의 칸을 읽어 홈으로 간다
+let coachGen = 0;
+function rebuild(view) {
+  const keep = lang();
+  run += 1; timers.forEach(clearTimeout); timers.clear(); hush(); parting.forEach((f) => f()); parting.clear();
+  endSet(false);
+  const old = coach;
+  coach = null; bound = null; record = quiet; checked = null; checkedPoint = null; behind = false;
+  coachGen += 1;
+  try { old?.dispose?.(); } catch (e) { console.warn(e); }
+  atTurn = view;
+  state = C.load(storage, view);
+  // 다른 탭이 비운 새 칸에는 아직 화면 언어가 없을 수 있다. 보던 말을 그대로 둔다
+  if (!state.prefs.language) state = C.setPref(state, 'language', keep);
+  el.classList.toggle('rm', calm());
+  home();
+  coaching = openCoach();
+  return coaching;
+}
+// 엔진이 이 앱의 비운 줄을 알리면 그 자리에서 기록을 멈추고 대조한다(그 알림은 세션을 버리는 호출 안에서 온다)
+const onAppCleared = () => { checked = null; checkedPoint = null; syncRecord({ inEngine: true }); setTimeout(reconcile, 0); };
+// 다른 체험이 손님 기록을 통째로 비웠거나 저장소가 닫혔으면 다시 세운다. 이 앱의 차례는 그대로라 진도는 같은 칸에 남는다
+let closedAt = -Infinity;
+const onAccount = (d) => {
+  if (d?.code !== 'STORE_CLEARED' && d?.code !== 'STORE_CLOSED') return;
+  if (d.code === 'STORE_CLOSED') { if (now() - closedAt < 5000) return; closedAt = now(); } // 닫힘이 거듭되면 엔진 없이 걷는다
+  setTimeout(() => rebuild(Math.max(atTurn, C.readFloor(storage))), 0);
+};
+// 걷기 전에: 코치를 서게 하고(입구 파일 받기 포함) 대조를 마치기까지 모두 합쳐 10초까지 기다린다. 그 안에 끝나지 않으면 기록 없이 걷고,
+// 늦게 끝난 대조가 다음 문항 앞에서 잇는다(5-4)
+const COACH_WAIT = 10000;
+const pause = (ms) => new Promise((r) => { setTimeout(r, Math.max(0, ms)); });
+let settled = false; // 코치 열기가 끝났다(섰든 못 섰든)
+async function ready(pic = null) {
+  const end = Date.now() + COACH_WAIT;
+  // 기다려야 하면 그동안 그날의 첫 그림을 보인다(아래 판은 비운다)
+  if (!settled) { try { tone(false); if (pic && PICS[pic]) scene(pic, optOf(pic, 318)); sheet(''); } catch (e) { console.warn(e); } }
+  await Promise.race([coaching ?? Promise.resolve(), pause(COACH_WAIT)]);
+  await Promise.race([reconcile(), pause(end - Date.now())]);
+}
 
 /* ── 걸음: 간판을 낱자부터 풀어 읽기 ── */
 const SH = 356; // 풀기와 짓기가 쓰는 아래 판의 높이
@@ -690,11 +837,11 @@ async function stops({ pic, names, right, say, who, done, rest }, ctx) {
   shot.board.replaceChildren(box); shot.board.removeAttribute('role'); shot.board.tabIndex = -1; shot.board.setAttribute('aria-label', '');
   await until((ok) => {
     sheet(`<div style="margin-top:34px">${told(t()[say], who)}</div>`);
-    let first = true;
+    // 다시 고른 답도 싣는다(기록 약속 개정안 5-6 「모든 답」 — 엔진은 첫 답만 혼자 낸 근거로 센다)
     box.querySelectorAll('button').forEach((b, i) => { b.onclick = async (e) => {
       e.stopPropagation();
       const name = names[i], good = name === right;
-      if (first) { q.answer({ correct: good, selected: name, right }); first = false; }
+      q.answer({ correct: good, selected: name, right });
       play(name);
       if (!good) { if (!calm()) b.animate([{ translate: '0 0' }, { translate: '-6px 0' }, { translate: '5px 0' }, { translate: '0 0' }], { duration: 240 }); b.style.opacity = .32; return; }
       box.querySelectorAll('button').forEach((x) => { if (x !== b) x.style.opacity = .28; x.disabled = true; });
@@ -726,10 +873,10 @@ async function choose({ pic, word, options }, kind) {
       $('[data-ear]', n).onclick = hear; shot.board.onclick = hear; later(hear, 420);
       showHand($('[data-ear]', n), 'hand:ear', 2600);
     }
-    let first = true;
+    // 다시 고른 답도 싣는다(5-6 「모든 답」)
     n.querySelectorAll('.four button').forEach((b) => { b.onclick = async () => {
       const w = b.dataset.w, good = w === word;
-      if (first) { q.answer({ correct: good, selected: w, right: word }); first = false; }
+      q.answer({ correct: good, selected: w, right: word });
       play(w);
       if (!good) { b.classList.add('no'); b.disabled = true; return; }
       n.querySelectorAll('.four button').forEach((x) => { x.disabled = true; if (x !== b) x.classList.add('no'); });
@@ -902,7 +1049,7 @@ const tutorRow = (text) => (text ? `<div class="tline"><img class="face" src="${
 
 /* ── 골라서 하는 1분: 골목 읽기 ── */
 async function alley() {
-  run += 1; endSet(false);
+  run += 1; endSet(false); // 1분 골목 읽기는 시간에 쫓긴 답이라 싣지 않는다(판을 열지 않는다)
   const day = Math.max(1, C.doneCount(state));
   const words = wordsUpTo(day, lang()), known = knownBefore(day + 1, 0, lang());
   const fronts = shuffle(Array.from({ length: Math.min(BUILT, Math.max(WEEK, day)) }, (_, i) => `sign${i + 1}`));
@@ -963,32 +1110,47 @@ function playBlob(blob) {
 }
 let reel = null;
 const hush = () => { sound.stop(); reel?.pause(); };
-const KIT = { within: (f) => within(f), COLOR, $, aim: () => aim(), aimOf, ask, askItem, calm, cap, dayOf: () => walking || C.doneCount(state), dim: () => dim, ear, el, endSet, esc, firstTime, fitLines, fitPx, growSheet, flash, fourOf, goButton, hush, icon: ICON, inkOn, keepMine: (key, value) => { state = C.keepMine(state, key, value); save(); }, lang, later, light, litOn,
-  mic: (on) => { mic = on; }, nl, now, onLeave: (f) => parting.add(f), optOf, own, play, playBlob, put, reveal, scene, sheet, shot, showHand, shuffle, sleep, speak, startSet, state: () => state, stopAt, t, told, tone, sender, until, warm: (keys) => sound.warm(keys) };
+const KIT = { within: (f) => within(f), COLOR, $, aim: () => aim(), aimOf, ask, askItem, calm, cap, dayOf: () => walking || C.doneCount(state), dim: () => dim, ear, el, esc, firstTime, fitLines, fitPx, growSheet, flash, fourOf, goButton, hush, icon: ICON, inkOn, keepMine: (key, value) => { state = C.keepMine(state, key, value); save(); }, lang, later, light, litOn,
+  mic: (on) => { mic = on; }, nl, now, onLeave: (f) => parting.add(f), optOf, own, pick, play, playBlob, put, reveal, scene, sheet, shot, showHand, shuffle, sleep, speak, state: () => state, stopAt, t, told, tone, sender, until, warm: (keys) => sound.warm(keys) };
 
 /* ── 하루 걷기 ── */
 const STEP = { decode, write, reply: write, swap, ladder, stops, what: (d) => choose(d, 'what'), hear: (d) => choose(d, 'hear'), read: readFirst, name: nameStep, close: closeStep,
   ...moreSteps(KIT), ...streetSteps(KIT) };
+// 걸음의 차례(5-4 차례 표). 다시 걷기는 모든 걸음이 더 하기 한 판이다
+const orderAt = (day, k, again) => (again ? 'more' : orderOf(day, k, lang()));
+// 판 길이: k번째 걸음부터 같은 차례로 이어지는 걸음들이 낼 수 있는 가장 많은 문항 수의 합(아침 길은 차례 수에 다시 만나기 몫 둘을 더한 값)
+function lengthAt(day, k, again) {
+  const steps = stepsOf(day, lang()), order = orderAt(day, k, again);
+  let n = 0;
+  for (let j = k; j < steps.length && orderAt(day, j, again) === order; j += 1) n += maxAsks(day, j, { lang: lang(), again });
+  return n;
+}
 async function walk(day, { again = false } = {}) {
   const mine = (run += 1);
+  endSet(false); // 앞서 그만둔 걷기의 판을 마침 없이 닫는다
   walking = day;
   const steps = stepsOf(day, lang());
   let k = again ? 0 : Math.min(C.stepOf(state, day), steps.length - 1);
-  startSet(again ? 'more' : DAYS[day]?.set ?? 'scene', steps.length); // 확인하는 날(Day 21)은 처음부터 끝까지 확인 판이다
   const parts = partsOf(day, lang());
   walkHud(parts, k);
   if (!k) startedAt = now();
   if (DAYS[day]?.street) { await loadAllPaths(); if (mine !== run) return; } // 거리의 낱말과 이름은 한 주 글자 밖이라, 앱을 열자마자 걸어도 글자가 빠지지 않게 모든 글자 모양을 먼저 받는다
   steps.slice(k).flatMap(([, d]) => [d?.pic, ...Object.values({ ...d?.fresh, ...d?.again })]).filter(Boolean).forEach((x) => { new Image().src = img(PICS[x].src); });
+  await ready(steps[k]?.[1]?.pic); // 엔진이 서기 전에는 첫 문항을 내지 않는다(10초까지)
+  if (mine !== run) return;
   for (; k < steps.length; k += 1) {
-    const [kind, d] = steps[k];
+    const [kind, d] = steps[k], order = orderAt(day, k, again);
+    if (span?.order !== order) startSet(order, lengthAt(day, k, again));
+    else if (coach && !recordOn()) reconcile(); // 따라잡기가 실패한 뒤 다시 한다
     within = (f) => progress(parts, k + Math.max(0, Math.min(f >= 1 ? 1 : .94, f))); // 1은 그 걸음을 마친 자리(쉬어 가는 화면)
     await STEP[kind](d, { day, k, again, known: knownBefore(day, k, lang()), live: () => mine === run });
     if (mine !== run) return;
     progress(parts, k + 1);
-    if (!again) { state = C.reach(state, day, k + 1, now()); save(); }
+    if (!again) state = C.reach(state, day, k + 1, now());
+    // 다음 걸음의 차례가 다르거나 마지막 걸음이면 갚을 마침과 진도를 함께 저장하고 판을 닫는다(5-4)
+    if (k + 1 >= steps.length || orderAt(day, k + 1, again) !== order) { await settleSet(); if (mine !== run) return; }
+    else if (!again) save();
   }
-  endSet(true);
   // Day 1을 처음 닫으면 익명 완료 집계 한 줄을 보낸다(synk.im에서 방문 집계를 허락한 브라우저만, 끊겼으면 다음에 열 때, lib/core-action.mjs)
   if (!again) { const first = !C.isDone(state, day); state = C.finish(state, day, now()); save(); sendFirstDayOne(day, first, { store: storage }); warmUrls(aheadUrls(day + 1)); }
   if (!again && day % WEEK === 0) { await lookBack(day); if (mine !== run) return; }
@@ -1007,7 +1169,10 @@ const lookBack = (day) => until((ok) => {
 const PROOF = [['한국어', 'cheer'], ['편의점', 'store'], ['떡볶이', 'bunsik'], ['화장실', 'restroom'], ['예약', 'reserve']];
 async function proof() {
   const mine = (run += 1), L = lang(), words = wordsUpTo(WEEK, L), known = knownBefore(WEEK + 1, 0, L);
-  walkHud([PROOF.length], 0); startSet('check', PROOF.length);
+  endSet(false);
+  walkHud([PROOF.length], 0);
+  await ready(); if (mine !== run) return;
+  startSet('check', PROOF.length);
   let right = 0;
   for (const [i, [word, pic]] of PROOF.entries()) {
     tone(false);
@@ -1028,9 +1193,10 @@ async function proof() {
     if (mine !== run) return;
     right += good ? 1 : 0; progress([PROOF.length], i + 1);
   }
-  endSet(true);
   const yes = right >= PROOF.length - 1;
-  if (yes) { state = C.openAfter(state, WEEK); save(); play('achieve'); }
+  if (yes) state = C.openAfter(state, WEEK);
+  await settleSet(); if (mine !== run) return;
+  if (yes) play('achieve');
   tone(yes);
   await until((ok) => {
     const n = sheet(`<p class="say" style="font-size:36px">${esc(yes ? t2().proofYes : t2().proofNo)}</p><p class="body" style="font-size:19px">${esc(yes ? t2().proofYesBody : t2().proofNoBody)}</p>${goButton(esc(t().go(yes ? WEEK + 1 : 1)), 'data-go', 'push')}`);
@@ -1043,15 +1209,19 @@ async function proof() {
 const COMEBACK = 6;
 async function comeback() {
   const mine = (run += 1), day = C.doneCount(state), L = lang(), onTurn = (k) => progress([COMEBACK], k);
+  endSet(false);
   walking = day + 1;
   walkHud([COMEBACK], 0);
-  if (day > WEEK) await STEP.recall({ n: COMEBACK, order: 'return', onTurn }, { day: day + 1 });
+  await ready(); if (mine !== run) return;
+  startSet('return', COMEBACK + 2); // 차례 수에 다시 만나기 몫 둘(5-4)
+  if (day > WEEK) await STEP.recall({ n: COMEBACK, onTurn }, { day: day + 1 });
   else {
     const maps = Array.from({ length: day }, (_, i) => stepsOf(i + 1, L).find(([k]) => k === 'morning')?.[1]).filter(Boolean);
     await STEP.morning({ fresh: Object.assign({}, ...maps.map((m) => m.fresh)), again: Object.assign({}, ...maps.map((m) => m.again)), order: 'return', onTurn }, { day: day + 1, known: knownBefore(day + 1, 0, L) });
   }
   if (mine !== run) return;
-  state = C.touch(state, now()); save();
+  state = C.touch(state, now());
+  await settleSet(); if (mine !== run) return;
   play('achieve');
   await flash(t2().backDone, '');
   if (mine === run) home();
@@ -1153,26 +1323,49 @@ function settings() {
     // 튜터는 얼굴로 고르고, 고른 튜터가 제 말투로 한마디 한다
     const who = state.prefs.tutor, say = LINES?.lines['day.open'][who]?.find((x) => x.id === SAMPLE[who]);
     const tutors = `<p class="body" style="margin:26px 0 8px;font-weight:700">${esc(T.tutor)}</p><div class="faces">${['both', 'noya', 'yuzu'].map((v) => `<button data-k="tutor" data-v="${v}" aria-pressed="${who === v}"><img src="${img(`f-${v}`)}" alt=""><b>${esc(T.friends[v] ?? T.both)}</b></button>`).join('')}</div><p class="body" style="margin-top:12px;min-height:47px">${esc(say?.[lang()] ?? (who === 'both' ? T.turns : ''))}</p>`;
-    const p = paper(`<p class="say" style="font-size:32px">${esc(T.settings)}</p>${seg(T.language, lang(), [['language', 'mn', 'Монгол'], ['language', 'en', 'English']])}${seg(T.motion, state.prefs.reduceMotion, [['reduceMotion', 'system', T.motionSystem], ['reduceMotion', 'on', T.motionOn]])}${tutors}<div class="push"></div>${sure ? `<p class="body" style="margin-bottom:12px">${esc(T.wipeAsk)}</p><div class="two"><button class="go ghost" data-no>${esc(T.no)}</button><button class="go" data-yes>${esc(T.yes)}</button></div>` : `<button class="txt" data-wipe>${esc(T.wipe)}</button>`}`);
+    const p = paper(`<p class="say" style="font-size:32px">${esc(T.settings)}</p>${seg(T.language, lang(), [['language', 'mn', 'Монгол'], ['language', 'en', 'English']])}${seg(T.motion, state.prefs.reduceMotion, [['reduceMotion', 'system', T.motionSystem], ['reduceMotion', 'on', T.motionOn]])}${tutors}<div class="push"></div>${behind ? `<p class="body soft" style="margin-bottom:12px">${esc(T.wipeBusy)}</p>` : sure ? `<p class="body" style="margin-bottom:12px">${esc(T.wipeAsk)}</p><div class="two"><button class="go ghost" data-no>${esc(T.no)}</button><button class="go" data-yes>${esc(T.yes)}</button></div>` : `<button class="txt" data-wipe>${esc(T.wipe)}</button>`}`);
     // 비우는 동안은 설정 단추와 확인 단추를 모두 막는다(다시 그려도 막힌 채로 둔다)
     if (busy) p.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     p.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { state = C.setPref(state, b.dataset.k, b.dataset.v); save(); el.classList.toggle('rm', calm()); draw(); }; });
     const on = (q, f) => { const b = $(q, p); if (b) b.onclick = f; };
     on('[data-wipe]', () => { sure = true; draw(); });
     on('[data-no]', () => { sure = false; draw(); });
-    // 엔진이 비웠다고 답할 때만 진도도 비운다. 엔진이 아직 열리는 중이면 기다리고, 못 열렸으면 한 번 더 연다
+    // 이 앱만 비운다(개정안 5-6): 바닥을 먼저 올려 지난 차례의 칸을 지우고, 엔진에서 이 앱의 기록을 지운 뒤 다시 선다.
+    // 저장이 막혔거나 탭 사이의 자물쇠가 없는 브라우저, 엔진이 서지 않았을 때는 아무것도 지우지 않고 까닭을 알린다
     on('[data-yes]', async () => {
       if (busy) return;
+      // 앞선 비우기를 엔진이 아직 마저 지우는 중이면 다시 비우지 않고 그 안내를 보인다
+      if (behind) { sure = false; draw(); return; }
       busy = true; draw();
-      const mine = run;
+      const mine = run, keep = lang(), from = atTurn; // from: 손님이 확인한 때 보던 차례(그사이 다른 탭이 비웠으면 다시 비우지 않는다)
       endSet(false);
-      await coaching;
-      if (!coach) await (coaching = openCoach());
-      const r = await C.wipe(state, coach);
+      const idb = typeof indexedDB !== 'undefined' && indexedDB !== null;
+      if (idb && durable && locks && !coach) { // 코치가 서 있지 않으면 먼저 세운다(다시 세우기까지 모두 합쳐 10초까지)
+        const end = Date.now() + COACH_WAIT;
+        await Promise.race([coaching ?? Promise.resolve(), pause(COACH_WAIT)]);
+        if (!coach && settled) await Promise.race([(coaching = openCoach()), pause(end - Date.now())]);
+      }
+      if (behind) { busy = false; if (mine === run) { sure = false; draw(); } return; }
+      const r = await C.clearApp({ storage, durable, locks, idb }, coach, from);
       busy = false;
-      if (!r.ok) { console.warn('비우지 못했다', r.why, r.error ?? ''); if (mine === run) { sure = false; draw(); toast(r.why === 'no-engine' ? t().wipeOffline : t().wipeFail); } return; }
-      // 기다리는 동안 다른 화면에서 말을 바꿨으면 바꾼 말을 지킨다
-      state = C.setPref(r.state, 'language', lang()); save(); linkCoach(coach); home();
+      if (!r.ok && r.why === 'moved') { // 다른 탭이 먼저 비웠다. 대조로 그 차례에 다시 서고(새 코치의 대조까지 10초 안에서 기다린다), 비운 것을 알린다
+        if (mine === run) { sure = false; draw(); }
+        const end = Date.now() + COACH_WAIT;
+        await reconcile();
+        await Promise.race([coaching ?? Promise.resolve(), pause(end - Date.now())]);
+        toast(behind ? t().wipePending : t().wipeDone);
+        return;
+      }
+      if (!r.ok) {
+        console.warn('비우지 못했다', r.why);
+        if (mine === run) { sure = false; draw(); toast(r.why === 'unsupported' ? t().wipeUnsupported : r.why === 'no-engine' || r.why === 'no-point' ? t().wipeOffline : t().wipeFail); }
+        return;
+      }
+      // 새 차례의 칸으로 다시 선다. 화면 언어는 그대로 둔다. 엔진 쪽이 남았으면 따라잡기가 끝날 때까지 설정의 비우기 자리가 그것을 알린다
+      rebuild(r.turn);
+      if (r.engine === 'pending') behind = true;
+      state = C.setPref(state, 'language', keep); save();
+      toast(r.engine === 'pending' ? t().wipePending : t().wipeDone);
     });
   };
   draw();
@@ -1222,14 +1415,26 @@ function onKeyboard(e) {
 }
 
 /* ── 시작 ── */
+// 엔진은 첫 화면보다 늦게 설 수 있다. 서면 대조를 하고, 걷는 중이면 다음 문항 앞에서 잇는다(5-4). 다시 세운 뒤에 선 옛 코치는 놓는다
 async function openCoach() {
+  const mine = coachGen;
+  let c = null;
+  settled = false;
   try {
     const loaded = await import('/atlas/loader.js');
     const Atlas = loaded?.SynkAtlas ?? window.SynkAtlas;
-    const c = Atlas.coach({ ...COACH_OPTIONS, banks: [...COACH_OPTIONS.banks], host: { ...COACH_OPTIONS.host } });
+    c = Atlas.coach({ ...COACH_OPTIONS, banks: [...COACH_OPTIONS.banks], setVariants: [...COACH_OPTIONS.setVariants], onAppCleared, host: { ...COACH_OPTIONS.host, onAccount } });
     await c.ready;
-    linkCoach(c);
-  } catch (e) { console.info('학습 엔진 없이 시작한다', String(e?.message ?? e)); }
+    if (mine !== coachGen) { c.dispose?.(); return; }
+    if (!revised(c)) console.info('이 앱보다 옛 학습 엔진이라 기록하지 않는다');
+    coach = c;
+    await reconcile();
+  } catch (e) {
+    if (c && mine === coachGen && coach !== c) { try { c.dispose?.(); } catch { /* 놓기 실패는 그대로 둔다 */ } }
+    console.info('학습 엔진 없이 시작한다', String(e?.message ?? e));
+  } finally {
+    if (mine === coachGen) settled = true;
+  }
 }
 async function boot() {
   el.innerHTML = '<div class="photo"><div id="stage"></div><div class="topshade"></div><div class="shade"></div></div><section class="sheet" id="sheet"></section><header class="hud" id="hud"></header><div id="over"></div>';
@@ -1238,10 +1443,13 @@ async function boot() {
   addEventListener('resize', layout);
   addEventListener('pointerdown', () => sound.unlock(), { passive: true });
   addEventListener('keydown', onKeyboard);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) sound.stop(); });
+  // 대조하는 때(개정안 5-6): 바닥 칸이 다른 탭에서 바뀌었을 때와 화면이 다시 보일 때. 코치는 선 뒤에만 부른다(coach는 ready 뒤에 선다)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) sound.stop(); else reconcile(); });
+  addEventListener('storage', (e) => { if (e.key === C.FLOOR_KEY || e.key === null) reconcile(); });
   keepLoadLog();
   const ua = navigator.userAgent || '';
   if (inAppNoticeDue(ua, state.shown)) inapp = { android: isAndroid(ua) };
+  reconcile(); // 처음 열 때: 바닥 아래 칸을 지운다. 첫 화면은 이미 바닥의 칸으로 그렸고 바닥은 내려가지 않는다
   coaching = openCoach();
   const opened = coaching;
   await Promise.all([loadPaths('assets/glyph/paths.json'), document.fonts.load('760 48px "SUIT Variable"', '가'), document.fonts.load('700 20px "Inter Tight"', 'Aя'), loadFelt(img('felt')), (async () => { const i = new Image(); i.src = img(C.doneCount(state) || C.stepOf(state, 1) ? 'w-street' : 'w-sign1'); await i.decode().catch(() => {}); })()]);

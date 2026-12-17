@@ -4,6 +4,7 @@
 // 화면과 기록의 도구는 week.mjs가 건네준다(K). 글자와 자리, 문구는 모두 자료(week-days.mjs, week-copy.mjs)에서 온다.
 import { ink, liveWord, loadAllPaths, tile, widthOf } from './ink.mjs';
 import { isSyllable, split } from './lib/compose.mjs';
+import { walkPicks } from './lib/picks.mjs';
 import { itemOf, parseKey } from './lib/record.mjs';
 import { PICS, SAID, SIGNS, SOUND, WEEK, WORDS, atlasUnits, meaningOf, nearSounds, signOf, soundOf, wordsUpTo } from './week-days.mjs';
 
@@ -17,14 +18,14 @@ export function moreSteps(K) {
   const jolt = (b) => { if (!calm()) b.animate([{ translate: '0 0' }, { translate: '-6px 0' }, { translate: '5px 0' }, { translate: '0 0' }], { duration: 240 }); };
 
   /* ── 아침 길: 어제까지의 글자를 처음 보는 간판에서 읽는다. 낱말은 새 엔진이 고른다 ── */
+  // 판은 하루 걷기가 걸음 표의 차례로 열어 넘긴다(개정안 5-4). order는 차례 수만 가른다(아침 길 다섯, 돌아온 날 여섯).
+  // 무엇을 낼지와 놓친 것을 다시 내는 길은 lib/picks.mjs가 맡는다(다시 만나는 낱말은 다른 자리 board에서 만난다)
   async function morning({ fresh, again, order = 'morning', onTurn = null }, ctx) {
     const L = lang(), place = { ...fresh, ...again };
     const near = [...new Set([...Object.keys(place), ...wordsUpTo(ctx.day - 1, L)])];
     const items = (list) => Object.keys(list).map((w) => itemOf({ kind: 'read', text: w, units: atlasUnits(w), format: 'single-choice' }));
     // 처음 보는 낱말 셋 사이에, 어제 읽은 낱말 둘을 다른 자리에서 만난다
     const bags = [items(fresh), items(again)], turns = order === 'morning' ? [0, 1, 0, 1, 0] : [0, 1, 0, 1, 0, 1];
-    const set = K.startSet(order, turns.length);
-    const missed = [];
     let shown = 0;
     const one = async (word, pic) => {
       tone(false);
@@ -49,19 +50,14 @@ export function moreSteps(K) {
       });
       return good;
     };
-    for (const turn_ of turns) {
-      const left = bags[turn_].length ? bags[turn_] : bags[1 - turn_];
-      if (!left.length) break;
-      const got = set.pick(left);
-      const item = got?.item ?? left[0], at = left.findIndex((x) => x.itemKey === item.itemKey);
-      left.splice(Math.max(0, at), 1);
-      const word = parseKey(item.itemKey).text;
-      if (!(await one(word, place[word]))) missed.push(word);
-      onTurn?.(shown);
-    }
-    for (const word of missed.slice(0, 2)) await one(word, 'board'); // 놓친 낱말은 다른 자리에서 한 번 더 만난다
-    K.endSet(true);
-    if (order === 'morning') K.startSet(ctx.again ? 'more' : 'scene', 20);
+    await walkPicks({
+      bags, order: turns, pick: K.pick,
+      meet: async (item, { again: re, extra }) => {
+        const word = parseKey(item.itemKey).text, good = await one(word, re ? 'board' : place[word]);
+        if (!extra) onTurn?.(shown);
+        return good;
+      },
+    });
   }
 
   /* ── 전광판과 메뉴판: 찾던 줄을 고른다 ── */
@@ -85,14 +81,14 @@ export function moreSteps(K) {
     for (const [key, want, who] of asks) {
       await until((ok) => {
         sheet(`<div style="margin-top:22px">${told(t().rows[key], who, 24)}</div>`);
-        // 두 줄을 찾을 때는 어느 것을 먼저 눌러도 된다. 기록은 낱말마다 따로 열고, 틀린 누름은 먼저 적힌 낱말의 것으로 센다
-        const open = [...want], q = new Map(want.map((w) => [w, ask('read', w, 'single-choice')])), slips = new Set();
+        // 두 줄을 찾을 때는 어느 것을 먼저 눌러도 된다. 기록은 낱말마다 따로 열고, 틀린 누름은 먼저 적힌 낱말의 것으로 센다(누를 때마다 싣는다)
+        const open = [...want], q = new Map(want.map((w) => [w, ask('read', w, 'single-choice')]));
         let lock = false;
         made.forEach((m) => { m.r.disabled = m.on; m.r.onclick = async () => {
           if (lock || m.on) return;
           play(m.word);
-          if (!open.includes(m.word)) { const w = open[0]; if (!slips.has(w)) q.get(w).answer({ correct: false, selected: m.word, right: w }); slips.add(w); jolt(m.r); return; }
-          if (!slips.has(m.word)) q.get(m.word).answer({ correct: true, selected: m.word, right: m.word });
+          if (!open.includes(m.word)) { const w = open[0]; q.get(w).answer({ correct: false, selected: m.word, right: w }); jolt(m.r); return; }
+          q.get(m.word).answer({ correct: true, selected: m.word, right: m.word });
           m.on = true; m.r.disabled = true;
           m.draw(dark ? COLOR.butter : COLOR.brown); m.r.classList.add(dark ? 'lit' : 'fill');
           open.splice(open.indexOf(m.word), 1);
@@ -276,11 +272,10 @@ export function moreSteps(K) {
       await until((ok) => {
         sheet(`<div style="margin-top:34px">${sayLine(t().find(mean(want.text)), 27)}</div>`);
         const q = ask('read', want.text, 'single-choice');
-        let first = true;
         signs.forEach((s) => { s.b.onclick = async () => {
           if (s.lw.el.classList.contains('lit')) { play(s.text); return; }
           play(s.text);
-          if (first) { q.answer({ correct: s === want, selected: s.text, right: want.text }); first = false; }
+          q.answer({ correct: s === want, selected: s.text, right: want.text }); // 다시 누른 답도 싣는다
           if (s !== want) { jolt(s.b); return; }
           signs.forEach((x) => { x.b.onclick = null; });
           s.lw.all(COLOR.butter, { pop: true }); s.lw.el.classList.add('lit');

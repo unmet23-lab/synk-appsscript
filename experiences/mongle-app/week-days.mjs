@@ -347,6 +347,22 @@ export const signsOf = (street) => (street === 1 ? SIGNS : STREET_SIGNS[street])
 export const meaningOf = (text, lang) => WORDS[text]?.[lang][1] ?? meanOf(text, lang) ?? '';
 export const stepsOf = (day, lang) => DAYS[day]?.[lang] ?? DAYS[day]?.steps ?? [];
 export const partsOf = (day, lang) => DAYS[day]?.parts ?? [stepsOf(day, lang).length];
+// 걸음의 차례(기록 약속 개정안 5-4 차례 표, 앱의 차례 이름) — 하루 걷기가 이 차례가 바뀌는 자리에서 판을 닫고 연다.
+//   확인하는 날(Day 21)은 모든 걸음이 확인이다. 아침 걸음(첫 주의 morning, 거리 날의 recall)은 아침 길이다.
+//   거리 날(Day 8~20)의 걸음 묶음은 [아침 길, 장면, 장면, 숙제, 밤 정리]다(street-days.mjs 머리의 하루 차례). 그 밖은 장면이다.
+//   마친 Day 다시 걷기(더 하기)는 하루 걷기가 정한다.
+const STREET_ORDER = ['morning', 'scene', 'scene', 'homework', 'night'];
+export function orderOf(day, k, lang) {
+  const d = DAYS[day], steps = stepsOf(day, lang);
+  if (!d || k < 0 || k >= steps.length) return null;
+  if (d.set) return d.set;
+  const kind = steps[k][0];
+  if (kind === 'morning' || kind === 'recall') return 'morning';
+  if (!d.street) return 'scene';
+  let part = -1;
+  for (let at = 0, i = 0; i < (d.parts ?? []).length; i += 1) { at += d.parts[i]; if (k < at) { part = i; break; } }
+  return STREET_ORDER[part] ?? 'scene';
+}
 export const signOf = (day, lang) => { const s = DAYS[day]?.sign; return typeof s === 'string' ? s : s?.[lang]; };
 
 // 글만 남긴다: 물음표와 쉼표는 낱말이 아니다

@@ -225,9 +225,38 @@ async function dramaTemplates(root) {
   walk(PILOT);
   return [...lines].map(([id, skillId]) => ({ familyKey: id, skillId, audioRequired: false }));
 }
+// 미리 서울(기록 약속 개정안 5-5): 문항 열쇠가 곧 계열이다(lib/record.mjs itemOf — familyKey = itemKey). 문항은 앱의 allItems(lib/bank.mjs —
+// 화면과 같은 함수로 지은, 화면이 낼 수 있는 모든 문항)다. 난도는 글자 수로 정해져 계열마다 하나라 levels도 그 하나다(levels 밖 난도는 map.item이
+// null을 내 그 판의 기록이 멈춘다). 단위는 지도가 읽는 칸으로 옮긴다: 한 주의 자모 단위(ko.hangul.*)는 규칙 단위(ruleUnits), 거리 날의 낱말 ·
+// 생활 말 · 문형 단위는 제품 단위(conceptIds). 멈춤 셋: 지도(strata)에 없는 단위(여기) · 같은 열쇠가 두 셈이나 두 걸음에서 다른 단위로 나옴 ·
+// 같은 열쇠에 한 말의 뜻풀이가 둘(앱의 settle이 allItems 안에서 던진다). bank는 시험이 넘기는 은행이다(없으면 앱의 lib/bank.mjs).
+async function mongleTemplates(root, bank = null) {
+  const { allItems } = bank ?? (await load(root, 'experiences/mongle-app/lib/bank.mjs'));
+  const { units, words } = await readUnits(root);
+  const known = new Set([...units.map(([id]) => id), ...words.map(([id]) => `ko.word.${id}`)]);
+  const problems = [];
+  const rows = allItems().map(item => {
+    const missing = item.units.filter(unit => !known.has(unit));
+    if (missing.length) problems.push(`${item.itemKey}: 지도에 없는 단위 ${missing.join(', ')}`);
+    const rule = item.units.filter(unit => unit.startsWith('ko.hangul.'));
+    if (rule.length && rule.length !== item.units.length)
+      problems.push(`${item.itemKey}: 자모 단위와 다른 단위가 한 문항에 섞였다`);
+    return {
+      familyKey: item.familyKey,
+      skillId: item.skillId,
+      ...(rule.length ? { ruleUnits: rule } : { conceptIds: [...item.units] }),
+      audioRequired: item.audioRequired,
+      levels: [item.difficulty],
+    };
+  });
+  if (problems.length)
+    throw new Error(`Atlas map: 미리 서울 문항 은행 — ${problems.slice(0, 10).join(' · ')}`);
+  return rows;
+}
 export const TEMPLATE_BANKS = Object.freeze({
   'hangul-stage': hangulTemplates,
   'drama-pilot': dramaTemplates,
+  'mongle-app': mongleTemplates,
 });
 
 export const BANKS = Object.freeze({

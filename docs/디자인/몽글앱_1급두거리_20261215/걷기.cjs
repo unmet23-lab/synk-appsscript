@@ -14,7 +14,8 @@
 //
 // 이 사본은 셋째 거리(Day 15~21)를 걸으려고 넓혔다(2026-12-16): 이름표와 번호판(tags), 확인 문항(quiz), 손님 이름 조각(@), 여러 줄 문자 답, 꼬리 뒷말(after).
 // 문장 소리(s/)가 없는 것도 문제로 센다(셋째 거리 소리는 다 구웠다).
-// 무엇을 묻는지는 화면이 보내는 「miri:ask」 알림으로 안다. 찍은 그림은 저장소 밖에 둔다(만든 도구의 표식이 들어 있다).
+// 무엇을 묻는지는 화면이 보내는 「miri:ask」 알림으로 안다. 낸 문항이 모두 문항 은행(lib/bank.mjs)에 있는지, 걸음마다 낸 수가 그 걸음의 상한(maxAsks)을 넘지 않는지도 본다.
+// 찍은 그림은 저장소 밖에 둔다(만든 도구의 표식이 들어 있다).
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const ROOT = process.env.SYNK_ROOT || path.resolve(__dirname, '..', '..', '..'); // playwright와 화면시험 도구를 찾는 저장소 사본(이 파일이 든 사본, 읽기만 한다)
@@ -71,13 +72,16 @@ async function cutOff(page) {
 }
 
 async function walk(page, shot) {
-  await page.addInitScript(() => {
+  await page.addInitScript((day) => {
     window.__ask = null; window.__mics = [];
-    window.__keys = [];
-    document.addEventListener('miri:ask', (e) => { window.__ask = { key: e.detail.itemKey, n: (window.__ask?.n ?? 0) + 1 }; window.__keys.push(e.detail.itemKey); });
+    window.__keys = []; window.__asks = []; window.__seg = 0; window.__saved = null;
+    // 문항의 걸음은 그때의 진도다. 앱은 걸음을 마칠 때마다 저장할 진도를 알린다(miri:save) — 저장 자체는 탭 사이 자물쇠를 기다려 늦게 닿으니 알림의 진도를 먼저 읽고, 알림이 아직 없으면 저장소를 읽는다. 집을 지날 때마다 판(seg)을 새로 센다
+    document.addEventListener('miri:save', (e) => { window.__saved = e.detail; });
+    const stepNow = () => { try { return (window.__saved ?? JSON.parse(localStorage.getItem('synk.miri-week.v1')))?.days?.[day]?.step ?? 0; } catch { return 0; } };
+    document.addEventListener('miri:ask', (e) => { window.__ask = { key: e.detail.itemKey, n: (window.__ask?.n ?? 0) + 1 }; window.__keys.push(e.detail.itemKey); window.__asks.push({ key: e.detail.itemKey, step: stepNow(), seg: window.__seg }); });
     const md = navigator.mediaDevices, get = md?.getUserMedia?.bind(md);
     if (get) md.getUserMedia = async (o) => { const s = await get(o); window.__mics.push(...s.getTracks()); return s; };
-  });
+  }, DAY);
   await page.goto(`${URL_}/`);
   await page.waitForSelector('#sheet [data-go]');
   await wait(1100);
@@ -127,7 +131,7 @@ async function walk(page, shot) {
     await wait(300);
     const s = await page.evaluate(async ([day, l]) => {
       const q = (x) => document.querySelector(x), all = (x) => [...document.querySelectorAll(x)], label = (b) => b.getAttribute('aria-label') ?? b.textContent.trim();
-      const st = JSON.parse(localStorage.getItem('synk.miri-week.v1')), m = await import('/week-days.mjs'), sd = await import('/street-days.mjs'), rc = await import('/lib/record.mjs');
+      const st = window.__saved ?? JSON.parse(localStorage.getItem('synk.miri-week.v1')), m = await import('/week-days.mjs'), sd = await import('/street-days.mjs'), rc = await import('/lib/record.mjs');
       const step = st.days?.[day]?.step ?? 0, k = window.__ask, was = k ? rc.parseKey(k.key) : null, text = was?.text ?? '', meaning = text ? m.meaningOf(text, l) : '';
       return {
         step, done: Boolean(st.days?.[day]?.doneAt), now: m.stepsOf(day, l)[step] ?? null, ask: k ? { n: k.n, kind: was.kind, text, meaning } : null,
@@ -141,6 +145,7 @@ async function walk(page, shot) {
         go: q('#sheet [data-go]') ? { off: q('#sheet [data-go]').disabled, t: q('#sheet [data-go]').textContent.trim() } : null, skip: Boolean(q('#sheet [data-skip]')), next: q('#sheet [data-next]') ? getComputedStyle(q('#sheet [data-next]')).visibility === 'visible' : false, play: Boolean(q('#sheet [data-play]')), rec: Boolean(q('#sheet .go.on')), ear: Boolean(q('#sheet [data-ear]')),
       };
     }, [DAY, L]);
+    if (s.home) await page.evaluate(() => { window.__seg += 1; }); // 집 앞의 판(돌아온 날 복습)과 그날 걸음을 나눠 센다
     if (s.home && s.done) { await wait(1500); await pic('집-마친뒤'); console.log('집까지', ((Date.now() - t0) / 1000).toFixed(0), '초'); 다걸음 = true; break; }
     if (s.step >= UNTIL) { 다걸음 = true; break; }
     const kind = s.now?.[0], d = s.now?.[1] ?? {}, ask = s.ask ?? { text: '', kind: '', n: 0 };
@@ -289,6 +294,26 @@ async function walk(page, shot) {
   const live = await page.evaluate(() => window.__mics.filter((x) => x.readyState === 'live').length);
   console.log('켜진 채 남은 마이크', live);
   남은마이크 = live;
+  // 낸 문항이 모두 문항 은행(lib/bank.mjs)에 있는지, 걸음마다 낸 수가 그 걸음의 상한(maxAsks)을 넘지 않는지 본다
+  if (has('끊김')) await page.context().setOffline(false); // 은행은 앱이 쓰지 않는 파일이라 미리 받지 않는다
+  const asked = await page.evaluate(askCheck, [DAY, L]);
+  console.log(`낸 문항 ${asked.n}개 · 걸음별 낸 수/상한 ${asked.per || '없음'}${asked.back ? ` · 돌아온 날 ${asked.back}` : ''}`);
+  console.log(asked.missing.length ? `은행에 없는 문항 ${asked.missing.length}개: ${asked.missing.join(', ')}` : '은행에 없는 문항 0개');
+  console.log(asked.over.length ? `상한을 넘은 걸음 ${asked.over.join(', ')}` : '상한을 넘은 걸음 없음');
+  if (asked.missing.length) 흠들.push(`은행에 없는 문항 ${asked.missing.length}개`);
+  if (asked.over.length) 흠들.push(`상한을 넘은 걸음(${asked.over.join(', ')})`);
+}
+// 쪽 안에서 돈다. 집을 지나기 전의 판은 돌아온 날 복습이고(아는 것 여섯과 다시 만나기 둘까지, week.mjs comeback), 마지막 판이 그날 걸음이다
+async function askCheck([day, l]) {
+  const b = await import('/lib/bank.mjs'), bank = new Set(b.allItems().map((it) => it.itemKey)), asks = window.__asks ?? [];
+  const walkSeg = Math.max(0, ...asks.map((a) => a.seg)), per = new Map(), back = new Map(), add = (m, k) => m.set(k, (m.get(k) ?? 0) + 1);
+  for (const a of asks) add(a.seg === walkSeg ? per : back, a.seg === walkSeg ? a.step : a.seg);
+  const most = (k) => { try { return b.maxAsks(day, k, { lang: l }); } catch { return 0; } }; // 걸음 밖에서 낸 문항은 상한 0으로 센다
+  return {
+    n: asks.length, missing: [...new Set(asks.filter((a) => !bank.has(a.key)).map((a) => a.key))],
+    over: [...[...per].filter(([k, n]) => n > most(k)).map(([k, n]) => `${k}걸음 ${n}>${most(k)}`), ...[...back.values()].filter((n) => n > 8).map((n) => `돌아온 날 ${n}>8`)],
+    per: [...per].sort((x, y) => x[0] - y[0]).map(([k, n]) => `${k}:${n}/${most(k)}`).join(' '), back: [...back.values()].join(' '),
+  };
 }
 
 화면시험({ 분: 12 }, async () => {

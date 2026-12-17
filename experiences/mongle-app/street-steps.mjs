@@ -5,6 +5,7 @@
 // 자료는 street-days.mjs, 늘 쓰는 글은 street-copy.mjs, 화면과 기록의 도구는 week.mjs가 건네준다(K).
 import { ink, liveWord, loadAllPaths, tile, widthOf } from './ink.mjs';
 import { isSyllable, split } from './lib/compose.mjs';
+import { walkPicks } from './lib/picks.mjs';
 import { itemOf } from './lib/record.mjs';
 import { PARTS, groupsOf, readOrder, sameItems } from './lib/order.mjs';
 import { STREET_COPY } from './street-copy.mjs';
@@ -12,26 +13,41 @@ import { GLUE, OB, POSE, cardSay, joinTiles, meanOf, priceLine, saysOf, sayPrice
 import { PEOPLE, STAND_IN } from './street-3.mjs';
 import { PICS, WORDS, recallWords, signOf, wordsUpTo } from './week-days.mjs';
 
-const letters = (s) => [...s].filter(isSyllable).join('');
+export const letters = (s) => [...s].filter(isSyllable).join('');
 // 엔진의 이름 칸은 120자까지다(Atlas 이름 꼴). 넘는 긴 말은 빈칸과 문장부호를 빼고 적고, 그래도 넘으면 앞부분에 짧은 표를 붙인다
 // 단위가 빈 문항은 엔진이 「family:」와 열쇠를 이어 단위로 쓰고 그것도 120자까지라, 그 몫(7자)을 미리 뺀다(Day 17의 되묻는 차례가 125자로 거절됐다)
+// 뜻 표시(「_1」)도 열쇠에 들어 이 한도 안에서 잰다
 const KEY_MAX = 120 - 'family:'.length;
 const mark = (s) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0; return h.toString(36); };
-export function itemFor(kind, text, format) {
-  const units = unitsFor(text), it = itemOf({ kind, text, units, format });
+// 첫 주에 배운 뜻과 거리에서 쓰는 뜻이 갈리는 낱말. 거리에서 다시 만나기 전의 아침 길은 첫 주의 뜻으로 묻고(recall), 그 문항은 열쇠에 뜻 표시 '1'을 단다.
+// 값은 그 뜻의 단위다. 비어 있으면 엔진이 문항 자체를 단위로 쓴다(family:).
+//   개: 첫 주의 개(동물). 지도의 「동물 개」(ko.word.w0041)는 지금 거리의 세는 말 「개」가 쓰고 있어(street-days.mjs WORD_ID) 그 단위를 주면 두 뜻이 다시 합쳐진다.
+//       거리 쪽을 세는 말(w2001)로 고치면 여기를 w0041로 바꾼다.
+//   한국어: 뜻은 같고 영어 뜻풀이만 다르다(첫 주 Korean, 거리 Korean language). 한 열쇠에 뜻풀이가 둘 들지 않게 가르고 단위는 같은 낱말이다.
+export const FIRST_SENSE = Object.freeze({ 개: Object.freeze([]), 한국어: Object.freeze(['ko.word.w0678']) });
+const senseUnits = (text, sense) => (sense === '1' && Object.hasOwn(FIRST_SENSE, text) ? [...FIRST_SENSE[text]] : []);
+// sense: 뜻 표시(없으면 null). 열쇠에만 붙고 글과 난도는 그대로다. 표시가 있으면 단위는 그 뜻의 것(senseUnits)이다
+export function itemFor(kind, text, format, sense = null) {
+  const units = sense ? senseUnits(text, sense) : unitsFor(text), it = itemOf({ kind, text, sense, units, format });
   if (it.itemKey.length <= KEY_MAX) return it;
-  const bare = letters(text), short = itemOf({ kind, text: bare, units, format });
+  const bare = letters(text), short = itemOf({ kind, text: bare, sense, units, format });
   if (short.itemKey.length <= KEY_MAX) return short;
   const tag = mark(text), chars = [...bare];
-  for (let n = chars.length - 1; ; n -= 1) { const cut = itemOf({ kind, text: `${chars.slice(0, n).join('')}~${tag}`, units, format }); if (cut.itemKey.length <= KEY_MAX || n <= 1) return cut; }
+  for (let n = chars.length - 1; ; n -= 1) { const cut = itemOf({ kind, text: `${chars.slice(0, n).join('')}~${tag}`, sense, units, format }); if (cut.itemKey.length <= KEY_MAX || n <= 1) return cut; }
 }
+// 낱말이나 말의 뜻: 거리의 뜻표가 먼저, 없으면 첫 주의 뜻(「네.」처럼 마침표만 붙은 첫 주 낱말도). 밤 정리와 아침 길이 보기로 보인다
+export const meanIn = (ko, L) => meanOf(ko, L) ?? WORDS[ko]?.[L][1] ?? WORDS[ko.replace(/[.!?]$/, '')]?.[L][1] ?? '';
+// 아침 길의 낱말 하나(met: 거리에서 이미 다시 만난 말의 Set). 아직 다시 만나지 않은 첫 주 낱말은 첫 주에 배운 뜻으로 묻고(「개」는 첫 주에 нохой로 배웠고,
+// ширхэг은 Day 10의 세는 말이다), 뜻이 갈리는 낱말이면 열쇠에 뜻 표시를 단다. 후보와 제시가 같은 열쇠를 쓰도록 둘 다 이것으로 짓는다
+export const recallMean = (ko, met, L) => (met.has(ko) ? meanIn(ko, L) : WORDS[ko]?.[L][1] ?? meanIn(ko, L));
+export const recallSense = (ko, met) => (!met.has(ko) && Object.hasOwn(FIRST_SENSE, ko) ? '1' : null);
 
 export function streetSteps(K) {
   const { COLOR, $, aimOf, calm, cap, ear, el, esc, flash, goButton, inkOn, lang, later, litOn, nl, play, put, reveal, scene, sheet, shot, showHand, shuffle, sleep, speak, t, tone, until } = K;
   const T = () => STREET_COPY[lang()];
   const L2 = (pair) => (pair == null ? '' : typeof pair === 'string' ? pair : pair[lang() === 'mn' ? 0 : 1]);
-  const mean = (ko) => meanOf(ko, lang()) ?? WORDS[ko]?.[lang()][1] ?? WORDS[ko.replace(/[.!?]$/, '')]?.[lang()][1] ?? ''; // 「네.」처럼 마침표만 붙은 첫 주 낱말
-  const ask = (kind, text, format) => K.askItem(itemFor(kind, text, format));
+  const mean = (ko) => meanIn(ko, lang());
+  const ask = (kind, text, format, sense = null) => K.askItem(itemFor(kind, text, format, sense));
   const sayMine = async (text) => { const r = await play(`hana:${text}`); return r === false ? speak(text) : r; };
   // 낱말 하나도 나의 말(hana)로 읽는다. Day 8부터의 새 낱말은 낱말 소리 파일이 없고 말 소리로만 굽는다(street-days.mjs linesIn). 「네,」처럼 끝의 쉼표는 소리에 없다
   const sayWord = (w) => sayMine(String(w).replace(/,$/, ''));
@@ -237,14 +253,14 @@ export function streetSteps(K) {
   const four = (cells) => `<div class="four push${cells.some((c) => typeof c === 'string' && [...c].length > 13) ? ' long' : ''}">${cells.map((c, i) => `<button data-i="${i}"${Array.isArray(c) ? ` aria-label="${esc(namesOf(c))}"` : c?.ko ? ` aria-label="${esc(c.ko)}"` : ''}>${cellHtml(c)}</button>`).join('')}</div>`;
   const inkFour = (n) => n.querySelectorAll('[data-ko]').forEach((x) => x.replaceChildren(ink(x.dataset.ko, Math.min(30, 150 / (widthOf(x.dataset.ko, 1000) / 1000)), COLOR.cream, { k: .3, pad: 2 })));
   const tucked = (n) => { n.style.paddingBottom = 'calc(8px + var(--sb))'; return n; };
-  // 네 칸에서 하나를 고른다. 처음 누른 답만 기록한다
+  // 네 칸에서 하나를 고른다. 다시 고른 답도 모두 싣는다(개정안 5-6. 엔진은 첫 답만 혼자 낸 근거로 센다). ok에는 처음에 맞혔는지를 넘긴다
   function pickOne(n, q, { right, idOf = (k) => `c${k}`, miss, win, wait = 760 }, ok) {
     let first = true;
     inkFour(n);
     const all = [...n.querySelectorAll('[data-i]')];
     all.forEach((b, k) => { b.onclick = async () => {
       const good = k === right;
-      if (first) q.answer({ correct: good, selected: idOf(k), right: idOf(right) });
+      q.answer({ correct: good, selected: idOf(k), right: idOf(right) });
       const was = first && good; first = false;
       if (!good) { b.classList.add('no'); b.disabled = true; miss?.(); return; }
       all.forEach((x) => { x.disabled = true; if (x !== b) x.classList.add('no'); }); b.classList.add('ok');
@@ -351,7 +367,6 @@ export function streetSteps(K) {
   async function yesNo(S, { yn, want, text }, staff, pointAt) {
     const q = ask('turn', '이거요?', 'binary-choice'); // 무엇을 가리키든 같은 말을 알아듣는 문항이다
     q.heard(true);
-    let slipped = false;
     for (const ob of yn) {
       pointAt(ob); staff('이거요?');
       const right = ob === want ? '네' : '아니요';
@@ -362,7 +377,9 @@ export function streetSteps(K) {
           b.onclick = async () => {
             const good = b.dataset.w === right;
             sayWord(b.dataset.w);
-            if (!good) { if (!slipped) q.answer({ correct: false, selected: b.dataset.w, right }); slipped = true; b.classList.add('no'); jolt(b); return; }
+            // 누를 때마다 싣는다 — 가리킨 물건마다 정답이 다르니(바란 것이면 네, 아니면 아니요) 그 자리의 정답과 함께, 고쳐 누른 답까지
+            q.answer({ correct: good, selected: b.dataset.w, right });
+            if (!good) { b.classList.add('no'); jolt(b); return; }
             n.querySelectorAll('[data-w]').forEach((x) => { x.disabled = true; if (x !== b) x.classList.add('no'); }); lw.all(COLOR.butter, { pop: true });
             await sleep(560); ok();
           };
@@ -370,7 +387,6 @@ export function streetSteps(K) {
       });
       if (ob === want) break;
     }
-    if (!slipped) q.answer({ correct: true, selected: '네', right: '네' });
     const w = lines('네!'); sayAs(S.who, '네!'); w.lit();
     clear(); things([[want, 1]]); play('earn'); mate.hop(); pointAt(null); S.shelf?.forEach((x) => x.classList.toggle('taken', x.dataset.ob === want));
     await sleep(1100);
@@ -390,8 +406,8 @@ export function streetSteps(K) {
     const { free = false, tiles, text } = turn, goal = turn.goal === 'point' ? [[S.point, 1]] : turn.goal ?? null;
     const say_ = typeof turn.order === 'string' ? turn.order : null, want = say_ ? cutBy(say_, tiles) : null;
     const q = say_ ? ask('line', say_, 'cup-compose') : null;
-    let misses = 0, slip = false;
-    const wrong = (said) => { misses += 1; if (!slip) { slip = true; q?.answer({ correct: false, selected: said, right: say_ }); } };
+    let misses = 0;
+    const wrong = (said) => { misses += 1; q?.answer({ correct: false, selected: said, right: say_ }); }; // 다시 지은 답도 모두 싣는다
     const seq = await build({
       text: L2(text) || (free ? T().orderFree : T().order), goal: free || turn.hide ? null : goal, tiles, want, // hide: 그림 대신 친구들의 글을 읽고 짓는다
       judge: async (got, n) => {
@@ -405,7 +421,7 @@ export function streetSteps(K) {
         const good = free ? !turn.fits || turn.fits(r.items) : sameItems(r.items, goal.map(([ob, k = 1]) => ({ ob, n: k })));
         clear(); things(r.items.map((x) => [x.ob, x.n])); S.shelf?.forEach((x) => x.classList.toggle('taken', x.dataset.ob === S.point && r.items.some((y) => y.ob === S.point)));
         const w = lines('네!'); sayAs(S.who, '네!'); play('earn');
-        if (good) { w.lit(); mate.hop(); if (q && !slip) q.answer({ correct: true, selected: said, right: say_ }); await sleep(1250); return true; }
+        if (good) { w.lit(); mate.hop(); q?.answer({ correct: true, selected: said, right: say_ }); await sleep(1250); return true; }
         wrong(said); mate.puzzled();
         setHead(n, free ? L2(turn.miss) || T().notThat : r.items.some((x) => x.odd) ? T().inCup : T().notThat);
         await sleep(900);
@@ -426,14 +442,14 @@ export function streetSteps(K) {
     const { list, right, secret } = choicesOf(turn), want = cutBy(right, turn.tiles), q = ask('line', secret ?? turn.build, 'cup-compose');
     if (turn.hidden) K.warm(list.map((x) => `hana:${x}`));
     const note = (said, good) => (secret ? (good ? secret : 'other') : said);
-    let misses = 0, slip = false;
+    let misses = 0;
     await build({
       text: L2(turn.text), goal: turn.goal, tiles: turn.tiles, want, label: turn.label ? L2(turn.label) : null,
       judge: async (got, n) => {
         const said = joinTiles(got), good = list.includes(said);
-        if (good) { if (!turn.mine) await sayMine(said); if (!slip) q.answer({ correct: true, selected: note(said, true), right: secret ?? turn.build }); mate.hop(); return true; }
+        if (good) { if (!turn.mine) await sayMine(said); q.answer({ correct: true, selected: note(said, true), right: secret ?? turn.build }); mate.hop(); return true; }
         await readTiles(got);
-        misses += 1; if (!slip) { slip = true; q.answer({ correct: false, selected: note(said, false), right: secret ?? turn.build }); }
+        misses += 1; q.answer({ correct: false, selected: note(said, false), right: secret ?? turn.build });
         if (S.who) await huh(S);
         setHead(n, list.includes(swapTail(said)) ? T().tail : T().tryAgain);
         if (misses >= 2) q.help('hint');
@@ -443,14 +459,13 @@ export function streetSteps(K) {
   }
   async function choose(S, turn) {
     const heard = shot.board.getAttribute('aria-label') ?? '', q = turn.right ? ask('turn', heard ? `${letters(heard)}${letters(turn.right)}` : turn.right, 'single-choice') : null;
-    let slip = false;
     if (heard) q?.heard(true);
     await replies({
       text: L2(turn.text), goal: turn.goal, list: turn.keepOrder ? turn.pick : shuffle(turn.pick), right: turn.right ?? null,
       judge: async (x, good) => {
         await sayMine(x);
-        if (!good) { if (!slip) q?.answer({ correct: false, selected: x, right: turn.right }); slip = true; if (S.who) { await huh(S); if (heard) lines(heard); } return false; }
-        if (!slip) q?.answer({ correct: true, selected: x, right: turn.right ?? x });
+        if (!good) { q?.answer({ correct: false, selected: x, right: turn.right }); if (S.who) { await huh(S); if (heard) lines(heard); } return false; }
+        q?.answer({ correct: true, selected: x, right: turn.right ?? x });
         await sleep(260); return true;
       },
     });
@@ -466,7 +481,7 @@ export function streetSteps(K) {
         const n = panel(`<div class="row" style="min-height:52px">${earButton()}<p class="say" style="font-size:24px">${nl(L2(text) || T().serve)}</p></div><div class="goods push">${shelf.map((ob, k) => `<button data-i="${k}" aria-label="${esc(L2(OB[ob].name))}"><img src="assets/img/ob-${ob}.webp" alt="" style="height:${Math.round(Math.min(1, OB[ob].h / 22 + .16) * (tight() ? 54 : 62))}px"></button>`).join('')}</div>${goButton(esc(T().serveGo), 'data-go disabled', 'say-go')}`, talkSh());
         const hear = () => sayAs(who, said).then((r) => { if (r !== null) q.heard(r); });
         $('[data-ear]', n).onclick = hear; shot.board.onclick = hear; later(hear, i ? 260 : 480);
-        const out = []; let misses = 0, slip = false, lock = false;
+        const out = []; let misses = 0, lock = false;
         const go = $('[data-go]', n);
         const show = () => { shot.cam.querySelectorAll('.ob.got').forEach((x) => x.remove()); const made = things(out, { drop: false }); made.forEach((x) => { live(x); x.onclick = () => { if (lock) return; const k = out.findIndex(([ob]) => ob === x.dataset.ob); out[k][1] -= 1; if (!out[k][1]) out.splice(k, 1); show(); }; }); go.disabled = !out.length; return made; };
         n.querySelectorAll('[data-i]').forEach((b, k) => { b.onclick = () => {
@@ -479,8 +494,8 @@ export function streetSteps(K) {
           if (lock || !out.length) return;
           lock = true; go.disabled = true;
           const good = sameItems(out.map(([ob, k]) => ({ ob, n: k })), want.map(([ob, k = 1]) => ({ ob, n: k })));
-          if (good) { if (!slip) q.answer({ correct: true, selected: said, right: said }); lines(said).lit(); play('earn'); mate.hop(); sayAs(who, said); await sleep(1350); ok(); return; }
-          misses += 1; if (!slip) { slip = true; q.answer({ correct: false, selected: 'other', right: said }); }
+          if (good) { q.answer({ correct: true, selected: said, right: said }); lines(said).lit(); play('earn'); mate.hop(); sayAs(who, said); await sleep(1350); ok(); return; }
+          misses += 1; q.answer({ correct: false, selected: 'other', right: said }); // 다시 담은 답도 싣는다. 담은 물건은 넘기지 않는다
           mate.puzzled(); jolt($('.goods', n)); out.length = 0; show();
           if (misses >= 2) { lines(said); q.help('hint'); } // 두 번 어긋나면 글로도 보여 준다
           await hear(); lock = false;
@@ -544,11 +559,11 @@ export function streetSteps(K) {
         const n = panel(`<div class="row" style="margin-top:14px">${earButton()}<p class="say" style="font-size:26px">${nl(T().tapPrice)}</p></div>`, talkSh());
         const hear = () => sayMine(text).then((r) => { if (r !== null) q.heard(r); });
         $('[data-ear]', n).onclick = hear; later(hear, 380);
-        let first = true, lock = false;
+        let lock = false;
         made.forEach((b, i) => { b.disabled = false; b.onclick = async () => {
           if (lock) return;
           const good = list[i] === want;
-          if (first) { q.answer({ correct: good, selected: String(list[i]), right: String(want) }); first = false; }
+          q.answer({ correct: good, selected: String(list[i]), right: String(want) }); // 다시 누른 답도 싣는다
           if (!good) { jolt(b); hear(); return; }
           lock = true; b.show(b.n, RED); lines(text).lit(); play('earn'); await sleep(900); b.show(b.n); ok();
         }; });
@@ -575,11 +590,11 @@ export function streetSteps(K) {
       await until((ok) => {
         const n = tucked(pad([...keys, ...old], T().digitsTap, true)), hear = () => sayWord(name(k)).then((r) => { if (r !== null) q.heard(r); });
         $('[data-ear]', n).onclick = hear; shot.board.onclick = hear; later(hear, 380);
-        let first = true, lock = false;
+        let lock = false;
         n.querySelectorAll('[data-n]').forEach((b) => { b.onclick = async () => {
           if (lock) return;
           const got = Number(b.dataset.n), good = got === k;
-          if (first) { q.answer({ correct: good, selected: String(got), right: String(k) }); first = false; }
+          q.answer({ correct: good, selected: String(got), right: String(k) }); // 다시 누른 답도 싣는다
           if (!good) { b.disabled = true; jolt(b); hear(); return; }
           lock = true; b.classList.add('ok'); big(k).lit(); play('earn'); await sleep(760); ok();
         }; });
@@ -720,11 +735,11 @@ export function streetSteps(K) {
       const fresh = page(pic, rows, { tap: true }), q = ask('page', right, 'single-choice');
       await until((ok) => {
         panel(`<p class="say" style="font-size:28px;margin-top:16px">${nl(L2(text2))}</p>`);
-        let first = true, lock = false;
+        let lock = false;
         fresh.forEach((m) => { m.x.onclick = async () => {
           if (lock) return;
           const good = m.l === right;
-          if (first) { q.answer({ correct: good, selected: m.l, right }); first = false; }
+          q.answer({ correct: good, selected: m.l, right }); // 다시 누른 답도 싣는다
           if (!good) { jolt(m.x); return; }
           lock = true; m.lit(); play('earn'); sayWord(m.l); await sleep(900); ok();
         }; });
@@ -741,8 +756,8 @@ export function streetSteps(K) {
       const at = opts ? shuffle(opts.map((_, i) => i)) : [];
       const n = panel(`<p class="say" style="font-size:24px;min-height:54px">${nl(L2(text))}</p>${opts ? four(at.map((i) => choice(opts[i]))) : ''}`);
       if (opts) { tucked(n); pickOne(n, q, { right: at.indexOf(right), idOf: (k) => `c${at[k]}`, win: () => play('earn'), wait: 900 }, ok); return; }
-      let first = true, lock = false;
-      made.forEach((m, i) => { m.x.onclick = async () => { if (lock) return; const good = i === right; if (first) { q.answer({ correct: good, selected: `c${i}`, right: `c${right}` }); first = false; } if (!good) { jolt(m.x); return; } lock = true; m.lit(); play('earn'); await sleep(900); ok(); }; });
+      let lock = false; // 다시 누른 답도 싣는다
+      made.forEach((m, i) => { m.x.onclick = async () => { if (lock) return; const good = i === right; q.answer({ correct: good, selected: `c${i}`, right: `c${right}` }); if (!good) { jolt(m.x); return; } lock = true; m.lit(); play('earn'); await sleep(900); ok(); }; });
     });
     if (done) await flash(L2(done[0]), L2(done[1]));
   }
@@ -832,15 +847,15 @@ export function streetSteps(K) {
     const { list, right, secret } = choicesOf(reply), want = cutBy(right, reply.tiles), q = ask('line', secret ?? reply.build, 'cup-compose');
     if (reply.hidden) K.warm(list.map((x) => `hana:${x}`));
     const note = (said, good) => (secret ? (good ? secret : 'other') : said);
-    let misses = 0, slip = false, sent = '';
+    let misses = 0, sent = '';
     await build({
       text: L2(reply.text), goal: reply.goal, tiles: reply.tiles, want, label: T().send,
       judge: async (got, n) => {
         // free: 말이 되는 주문이면 무엇을 시켜도 보낸다. goal: 그 물건이 나오는 주문이면 차례가 달라도 된다
         const said = joinTiles(got), r = reply.goal || reply.free ? readOrder(got) : null;
         const good = list.includes(said) || Boolean(r?.items?.length && (reply.free || sameItems(r.items, reply.goal.map(([ob, k = 1]) => ({ ob, n: k })))));
-        if (good) { if (!slip) q.answer({ correct: true, selected: note(said, true), right: secret ?? reply.build }); sent = said; return true; }
-        misses += 1; if (!slip) { slip = true; q.answer({ correct: false, selected: note(said, false), right: secret ?? reply.build }); }
+        if (good) { q.answer({ correct: true, selected: note(said, true), right: secret ?? reply.build }); sent = said; return true; }
+        misses += 1; q.answer({ correct: false, selected: note(said, false), right: secret ?? reply.build }); // 다시 지은 답도 싣는다
         setHead(n, list.includes(swapTail(said)) ? T().tail : r?.why ? T().why[r.why] : T().tryAgain); if (misses >= 2) q.help('hint');
         return { hint: misses >= 2 };
       },
@@ -868,12 +883,11 @@ export function streetSteps(K) {
       if (after) row.appendChild(liveWord(after, px, { color: COLOR.cream }).el);
       await until((ok) => {
         const n = panel(`<p class="say" style="font-size:26px;min-height:34px;margin-top:4px">${esc(cap(L2(means)))}</p><div class="duo push big">${pair.map((x) => `<button data-w="${x}" aria-label="${x}"><span data-ink></span></button>`).join('')}</div>`, 300);
-        let first = true;
         n.querySelectorAll('[data-w]').forEach((x) => {
           const l2 = liveWord(x.dataset.w, 46, { color: COLOR.cream }); $('[data-ink]', x).appendChild(l2.el);
           x.onclick = async () => {
             const good = x.dataset.w === right;
-            if (first) { q.answer({ correct: good, selected: x.dataset.w, right }); first = false; }
+            q.answer({ correct: good, selected: x.dataset.w, right }); // 다시 고른 답도 싣는다
             if (!good) { x.classList.add('no'); jolt(x); return; }
             n.querySelectorAll('[data-w]').forEach((y) => { y.disabled = true; if (y !== x) y.classList.add('no'); }); l2.all(COLOR.butter, { pop: true });
             hole.style.width = `${widthOf(right, px)}px`; hole.replaceChildren(liveWord(right, px, { color: COLOR.butter }).el); hole.classList.add('on'); lw.all(COLOR.butter);
@@ -898,7 +912,7 @@ export function streetSteps(K) {
       const right = calls.find((c) => c.n === mine), q = ask('said', right.say, 'single-choice');
       await until((ok) => {
         const n = panel(`<p class="say" style="font-size:27px;margin-top:10px">${nl(T().callAsk)}</p>${goButton(esc(T().callMe), 'data-go', 'push')}`);
-        let now_ = null, over = false, first = true;
+        let now_ = null, over = false;
         (async () => {
           await sleep(700);
           for (let k = 0; !over; k = (k + 1) % calls.length) {
@@ -911,7 +925,7 @@ export function streetSteps(K) {
         $('[data-go]', n).onclick = async () => {
           if (over || !now_) return;
           const good = now_.n === mine, w2 = lines(String(now_.n), { max: 92 });
-          if (first) { q.answer({ correct: good, selected: String(now_.n), right: String(mine) }); first = false; }
+          q.answer({ correct: good, selected: String(now_.n), right: String(mine) }); // 다시 누른 답도 싣는다
           if (!good) { jolt(w2.el); const p = $('.say', n); p.innerHTML = nl(T().callNo); later(() => { if (p.isConnected) p.innerHTML = nl(T().callAsk); }, 1400); return; }
           over = true; w2.lit(); play('achieve'); $('[data-go]', n).disabled = true; await sleep(950); ok();
         };
@@ -1005,11 +1019,11 @@ export function streetSteps(K) {
         const n = panel(`<div class="row" style="margin-top:14px">${earButton()}<p class="say" style="font-size:24px">${nl(L2(askText) || T().tagsHear)}</p></div>`, talkSh());
         const hear = () => sayAs(who, said).then((r) => { if (r !== null) q.heard(r); });
         $('[data-ear]', n).onclick = hear; later(hear, 380);
-        let first = true, lock = false;
+        let lock = false;
         made.forEach((b, i) => { b.disabled = false; b.onclick = async () => {
           if (lock) return;
           const good = i === right;
-          if (first) { q.answer({ correct: good, selected: `c${i}`, right: `c${right}` }); first = false; }
+          q.answer({ correct: good, selected: `c${i}`, right: `c${right}` }); // 다시 누른 답도 싣는다
           if (!good) { jolt(b); hear(); return; }
           lock = true; b.show(RED); play('earn'); await sleep(900); b.show(); ok();
         }; });
@@ -1068,8 +1082,8 @@ export function streetSteps(K) {
     for (const x of [...shuffle(pool.filter((y) => isLine(y) === isLine(ko))), ...shuffle(pool)]) { const y = meanBy(x).toLowerCase(); if (seen.has(y)) continue; seen.add(y); out.push(x); if (out.length === n) break; }
     return out;
   };
-  async function quiz(ko, kind, { text, show = false, onRight, meanBy = mean }) {
-    const q = ask(kind, ko, 'single-choice'), hear = () => sayMine(ko).then((r) => { if (r !== null) q.heard(r); }), list = shuffle([ko, ...others(ko, 3, meanBy)]);
+  async function quiz(ko, kind, { text, show = false, onRight, meanBy = mean, sense = null }) {
+    const q = ask(kind, ko, 'single-choice', sense), hear = () => sayMine(ko).then((r) => { if (r !== null) q.heard(r); }), list = shuffle([ko, ...others(ko, 3, meanBy)]);
     return until((ok) => {
       const n = tucked(panel(`<div class="row" style="min-height:54px">${kind === 'said' ? earButton() : ''}${show ? '<div data-ink></div>' : `<p class="say" style="font-size:24px">${nl(text)}</p>`}</div>${four(list.map((x) => cap(meanBy(x))))}`));
       if (show) { const box = $('[data-ink]', n); box.appendChild(ink(ko, Math.min(38, 336 / (widthOf(ko, 1000) / 1000)), COLOR.cream, { k: .35 })); box.setAttribute('role', 'img'); box.setAttribute('aria-label', ko); box.lang = 'ko'; }
@@ -1080,33 +1094,35 @@ export function streetSteps(K) {
 
   /* ── 아침 길: 어제까지의 말을 뜻으로 만난다. 무엇을 낼지는 새 엔진이 고른다 ── */
   const PLACES = ['cafe', 'shop', 'board', 'tv', 'taxi', 'office', 'ticket', 'bunsik', 'wifi', 'restroom'];
-  async function recall({ n: turns = 8, order = 'morning', onTurn = null }, ctx) {
+  // 판은 하루 걷기가 걸음 표의 차례로 열어 넘긴다(아침 길은 morning, 돌아온 날은 return, 다시 걷기는 more — 개정안 5-4).
+  // 무엇을 낼지와 놓친 것을 다시 내는 길은 lib/picks.mjs가 맡는다(다시 만나는 말은 다른 자리 board에서 만난다)
+  async function recall({ n: turns = 8, onTurn = null }, ctx) {
     const { met, known } = recallWords(ctx.day, lang());
-    // 거리에서 아직 다시 만나지 않은 첫 주 낱말은 첫 주에 배운 뜻으로 묻는다(「개」는 첫 주에 нохой로 배웠고, ширхэг은 Day 10의 세는 말이다)
-    const metSet = new Set(met), meanBy = (ko) => (metSet.has(ko) ? mean(ko) : WORDS[ko]?.[lang()][1] ?? mean(ko));
+    // 거리에서 아직 다시 만나지 않은 첫 주 낱말은 첫 주에 배운 뜻으로 묻고, 뜻이 갈리는 낱말은 열쇠에 뜻 표시를 단다(recallMean, recallSense)
+    const metSet = new Set(met), meanBy = (ko) => recallMean(ko, metSet, lang());
     const pool = [...met, ...shuffle(known)].slice(0, 120), items = new Map();
-    // 걸음에서 적은 문항과 같은 열쇠가 되게 itemFor로 짓는다(긴 주문은 줄인 열쇠라야 엔진이 받는다)
-    pool.forEach((ko, i) => { const kind = i % 2 ? 'said' : 'word', it = itemFor(kind, ko, 'single-choice'); items.set(it.itemKey, { it, ko, kind }); });
-    const places = shuffle(PLACES), set = K.startSet(order, turns), missed = [];
-    const meetAgain = async (ko, kind, pic, k) => {
+    // 걸음에서 적은 문항과 같은 열쇠가 되게 itemFor로 짓는다(긴 주문은 줄인 열쇠라야 엔진이 받는다). 제시(quiz)도 같은 뜻 표시로 짓는다
+    pool.forEach((ko, i) => { const kind = i % 2 ? 'said' : 'word', sense = recallSense(ko, metSet), it = itemFor(kind, ko, 'single-choice', sense); items.set(it.itemKey, { it, ko, kind, sense }); });
+    const places = shuffle(PLACES);
+    const meetAgain = async (ko, kind, sense, pic, k) => {
       tone(false);
       scene(pic, { bw: PICS[pic].bw ?? 332, yc: PICS[pic].yc ?? 190, sh: 318, slide: k > 0, fresh: true });
       bare(); let w = kind === 'word' ? lines(ko, { max: 96 }) : null;
-      return quiz(ko, kind, { text: kind === 'said' ? T().hearMean : T().readMean, meanBy, onRight: () => { w ??= lines(ko, { max: 96 }); w.lit(); shot.cam.classList.remove('dim'); play('earn'); } });
+      return quiz(ko, kind, { text: kind === 'said' ? T().hearMean : T().readMean, meanBy, sense, onRight: () => { w ??= lines(ko, { max: 96 }); w.lit(); shot.cam.classList.remove('dim'); play('earn'); } });
     };
-    for (let k = 0; k < turns && items.size; k += 1) {
-      const cand = [...items.values()], got = set.pick(cand.map((x) => x.it)), key = got?.item?.itemKey ?? cand[0].it.itemKey, { ko, kind } = items.get(key) ?? cand[0];
-      items.delete(key);
-      if (!(await meetAgain(ko, kind, places[k % places.length], k))) missed.push(ko);
-      onTurn?.(k + 1);
-    }
-    for (const [i, ko] of missed.slice(0, 2).entries()) await meetAgain(ko, 'word', 'board', turns + i);
-    K.endSet(true); if (order === 'morning') K.startSet(ctx.again ? 'more' : 'scene', 40);
+    await walkPicks({
+      bags: [[...items.values()].map((x) => x.it)], order: Array(turns).fill(0), pick: K.pick,
+      meet: async (it, { k, again, extra }) => {
+        const { ko, kind, sense } = items.get(it.itemKey), good = await meetAgain(ko, kind, sense, again ? 'board' : places[k % places.length], k);
+        if (!extra) onTurn?.(k + 1);
+        return good;
+      },
+    });
   }
 
   /* ── 밤 정리: 불 켜진 창 여덟. 하나 맞힐 때마다 창 하나가 잠든다 ── */
-  async function night({ list }, ctx) {
-    if (!ctx.again) { K.endSet(true); K.startSet('night', list.length); }
+  // 판은 하루 걷기가 연다(거리 날 끝 걸음은 night, 다시 걷기는 more — 개정안 5-4)
+  async function night({ list }) {
     tone(false);
     scene('windows', { bw: PICS.windows.bw, yc: PICS.windows.yc, sh: 318, dim: false });
     bare();

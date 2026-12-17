@@ -143,11 +143,14 @@ test('튜터가 한 말은 줄 번호로 남고, 옛 저장 값에는 빈 칸으
   assert.deepEqual([got.halfway, got.said, got.day], [null, [], 1]);
 });
 
-test('코치를 여는 조건: 이름표(label)는 주지 않거나 함수다. 글자를 주면 엔진의 고르기가 멈춘다', async () => {
-  const { COACH_OPTIONS } = await import('../experiences/mongle-app/lib/record.mjs');
+test('코치를 여는 조건: 이름표(label)는 주지 않거나 함수다. 글자를 주면 엔진의 고르기가 멈춘다. 판의 차례 이름과 체험 표시를 켠다', async () => {
+  const { COACH_OPTIONS, SET_VARIANTS } = await import('../experiences/mongle-app/lib/record.mjs');
   assert.ok(COACH_OPTIONS.label === undefined || typeof COACH_OPTIONS.label === 'function');
   assert.equal(COACH_OPTIONS.gameId, 'mongle-app');
-  assert.match(read('app.mjs'), /Atlas\.coach\(\{ \.\.\.COACH_OPTIONS,/);
+  assert.deepEqual([COACH_OPTIONS.setVariants, COACH_OPTIONS.appTag, [...COACH_OPTIONS.banks]], [SET_VARIANTS, true, ['mongle-app']]);
+  // 코치는 새 한글 주 화면만 연다. 옛 화면은 엔진을 열지 않고 손님 기록 전체를 비우는 옛 reset()을 부르지 않는다(기록 약속 개정안 5-5, 5-6)
+  assert.match(read('week.mjs'), /Atlas\.coach\(\{ \.\.\.COACH_OPTIONS,/);
+  assert.doesNotMatch(read('app.mjs'), /atlas\/loader|Atlas\.coach|COACH_OPTIONS|\.reset\(/);
 });
 
 test('자판과 화면 읽기: 필수 단계의 누르는 자리는 이름과 자판 누르기를 갖는다', async () => {
@@ -161,8 +164,9 @@ test('자판과 화면 읽기: 필수 단계의 누르는 자리는 이름과 �
   for (const want of [/id="gO" role="button" tabindex="0" aria-label/, /id="gw" role="img"/, /pressKey\(bx,/, /pressKey\(pc,/, /pressKey\(box,/, /aria-label="방, /]) assert.match(frames, want);
 });
 
-test('그림을 기다리는 동안 앞 화면은 눌리지 않고, 비우기는 엔진이 열릴 때까지 기다린다', () => {
+test('그림을 기다리는 동안 앞 화면은 눌리지 않고, 옛 화면의 비우기는 제 저장 칸만 비운다', () => {
   const app = read('app.mjs');
   assert.equal(app.match(/if \(wait\) \{ el\.inert = true;/g)?.length, 2);
-  assert.match(app, /await coaching;[\s\S]{0,200}coach\.reset\(\)/);
+  assert.match(app, /async function wipe\(\) \{[\s\S]{0,240}P\.clearPracticeRecords\(storage\)/);
+  assert.doesNotMatch(app, /coaching|coach\./);
 });

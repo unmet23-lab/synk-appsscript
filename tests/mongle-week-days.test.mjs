@@ -257,3 +257,30 @@ test('앱을 열 때 받는 글자 모양에 한 주의 글자가 낱자마다 �
   assert.deepEqual([...missing], []);
   assert.ok(JSON.stringify(paths).length < 160_000, '첫 화면에 받는 글자 모양이 너무 크다. build/glyph_paths.py를 본다');
 });
+
+// 기록 약속 개정안 5-4 차례 표: 하루 걷기는 걸음의 차례가 바뀌는 자리에서 판을 닫고 연다. 차례는 아침 길 → 장면 → 숙제 → 밤 정리 순으로만 바뀌고
+// (한 차례가 둘로 갈라져 판이 다시 열리지 않는다), 확인하는 날은 모두 확인이며, 화면 말에 따라 달라지지 않는다
+test('걸음의 차례는 아침 길, 장면, 숙제, 밤 정리 순으로만 바뀌고 확인하는 날은 모두 확인이다', () => {
+  const RANK = { morning: 0, scene: 1, homework: 2, night: 3 };
+  for (let day = 1; day <= 21; day += 1) {
+    const orders = D.stepsOf(day, 'mn').map((_, k) => D.orderOf(day, k, 'mn'));
+    assert.deepEqual(D.stepsOf(day, 'en').map((_, k) => D.orderOf(day, k, 'en')), orders, `Day ${day}: 화면 말에 따라 차례가 다르다`);
+    assert.equal(D.orderOf(day, orders.length, 'mn'), null);
+    if (D.DAYS[day].set) { assert.ok(orders.every((o) => o === D.DAYS[day].set), `Day ${day}`); continue; }
+    orders.forEach((o, k) => {
+      assert.ok(o in RANK, `Day ${day} 걸음 ${k}: ${o}`);
+      if (k) assert.ok(RANK[o] >= RANK[orders[k - 1]], `Day ${day} 걸음 ${k}: ${orders[k - 1]} 뒤에 ${o}`);
+    });
+    const kinds = D.stepsOf(day, 'mn').map(([kind]) => kind);
+    // 아침 걸음만 아침 길이고, 그날의 첫 걸음이다(Day 1은 아침 길이 없다)
+    kinds.forEach((kind, k) => assert.equal(orders[k] === 'morning', kind === 'morning' || kind === 'recall', `Day ${day} 걸음 ${k}`));
+    assert.equal(orders[0] === 'morning', day > 1);
+    if (!D.DAYS[day].street) { assert.ok(orders.every((o) => o === 'morning' || o === 'scene'), `Day ${day}`); continue; }
+    // 거리 날은 숙제와 밤 정리가 있고, 밤 정리는 밤 걸음부터다(street-days.mjs 머리의 하루 차례)
+    assert.equal(D.partsOf(day, 'mn').length, 5, `Day ${day}: 거리 날의 걸음 묶음은 다섯이다`);
+    assert.ok(orders.includes('homework'), `Day ${day}: 숙제가 없다`);
+    assert.ok(orders.includes('night') && kinds.includes('night'), `Day ${day}: 밤 정리가 없다`);
+    assert.equal(orders.indexOf('night'), kinds.indexOf('night'), `Day ${day}: 밤 정리가 밤 걸음에서 시작하지 않는다`);
+    assert.ok(kinds.filter((_, k) => orders[k] === 'homework').every((kind) => ['write', 'reading', 'listen', 'chat', 'serve', 'talk'].includes(kind)), `Day ${day}: 숙제에 낯선 걸음`);
+  }
+});
