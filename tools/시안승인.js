@@ -35,6 +35,9 @@
  * 텔레그램 액션(2026-12-06, docs/설계_자동화_3대파이프라인_20261206.md 2절): 같은 getUpdates에서 act:<토큰>:(ok|no) 버튼을 tools/lib/텔레그램액션.js 콜백수신으로 넘긴다.
  *   SYNK_TELEGRAM_ACTIONS_ENABLED=off면 액션만 끈다. 둘 다 꺼야 받기를 건너뛴다. 대기있음 · 예약받기는 시안 대기 || 액션 대기(sending · pending)를 본다.
  *   격리(시험) 시안 수신은 SYNK_TELEGRAM_ACTIONS_STATE(또는 액션상태파일)를 줬을 때만 액션을 다룬다 — 운영 액션 state를 건드리지 않게.
+ * 게시물 링크 접수(2026-12-18): 허용한 개인 대화에 답장 아닌 메시지로 온 인스타그램 · 유튜브 링크를 워크스페이스 「공유한 게시물」 접수로 넘기고
+ *   (tools/lib/텔레그램링크접수.js) 짧게 답한다. 운영 기본 state에서는 대기가 없어도 운영 사본 갱신 회차(30분)마다 받는다.
+ *   SYNK_TELEGRAM_LINK_INTAKE=off면 끈다. 링크가 없는 대화는 예전처럼 읽지 않는다.
  * 끝 코드: 0 됨(바쁨 · 건너뜀 포함) · 1 받지 않음 · 전송 실패 · 409 · 잠금 잃음 · 2 격리 규칙 · 쓰는 법 · 3 기다리기 시간 끝.
  * 시험: node --test tests/시안승인.test.js
  */
@@ -50,6 +53,7 @@ const { 기본대상, 시험봇토큰, 시험토큰환경 } = require('./lib/텔
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const { OS잠금, 잠금잃음 } = require('./lib/OS잠금.js');
 const 액션 = require('./lib/텔레그램액션.js');
+const 링크접수 = require('./lib/텔레그램링크접수.js');
 
 const 뿌리 = path.resolve(__dirname, '..');
 const 정본상대 = 'docs/_ops/고르심기록.jsonl';
@@ -343,7 +347,15 @@ function 상태풀기(바이트) {
     // 공용 작업본에 쓴 결정이 아직 origin에 오르지 않았다 — 다음 받기가 새 결정이 없어도 다시 게시한다(GA1). pushGen은 그 기록 세대
     pendingPush: v.pendingPush === true,
     pushGen: Number.isInteger(v.pushGen) && v.pushGen >= 0 ? v.pushGen : 0,
+    // 링크 접수 일시 오류 횟수(메시지 키 → 회차 수, 12-18) — 비었으면 싣지 않는다
+    ...링크재시도풀기(v.linkRetry),
   };
+}
+function 링크재시도풀기(v) {
+  if (!일반객체인가(v)) return {};
+  const 맞음 = (x) => 일반객체인가(x) && Number.isInteger(x.n) && x.n > 0 && x.n < 1000 && Number.isFinite(x.first) && x.first > 0;
+  const 남김 = Object.entries(v).filter(([k, x]) => /^link:/.test(k) && 맞음(x)).slice(-20).map(([k, x]) => [k, { n: x.n, first: x.first }]);
+  return 남김.length ? { linkRetry: Object.fromEntries(남김) } : {};
 }
 
 function 원자쓰기(파일, 글) {
@@ -424,6 +436,21 @@ const 시험자리인가 = (env) => Boolean(process.env.NODE_TEST_CONTEXT || env
 
 const 시안켬 = (env = process.env) => String(env.SYNK_PREVIEW_APPROVAL_ENABLED || '').trim().toLowerCase() !== 'off';
 
+/** 텔레그램 개인 대화의 게시물 링크를 공유한 게시물로 넘기는가(12-18) — SYNK_TELEGRAM_LINK_INTAKE=off면 끈다. 시안 수신을 끄면 함께 꺼진다 */
+const 링크받기켬 = (env = process.env) => String(env.SYNK_TELEGRAM_LINK_INTAKE || '').trim().toLowerCase() !== 'off';
+const 링크재시도최대 = 3;   // 작업실 접수가 이만큼 잇달아 일시 오류이고
+const 링크재시도최소ms = 40 * 60_000;   // 첫 실패에서 이만큼 지났으면 그 메시지는 포기하고 다시 보내 달라고 답한다
+
+/** 이 수신이 링크를 접수하는가 — 시험이 접수 함수를 주입했거나, 시험 자리가 아니고 state가 실제 운영 기본 경로(모듈 로드 때 기준)일 때만.
+ *  시험용 LOCALAPPDATA로 운영을 흉내 낸 판이 실제 작업실 자격으로 접수하지 않게 한다 */
+function 링크사용인가({ env = process.env, 상태파일, 주입 = false } = {}) {
+  if (!시안켬(env) || !링크받기켬(env)) return false;
+  if (주입) return true;
+  if (시험자리인가(env)) return false;
+  const 상태 = 상태파일 ? path.resolve(상태파일) : 상태경로(env);
+  return 로드때운영상태경로들().some((p) => 같은실경로(상태, p));
+}
+
 /** 시안 state가 운영 기본이 아닌 별도(시험) 경로인가 — 대기있음 · 예약받기동기가 격리판정 없이 가린다 */
 function 시안격리인가(env = process.env, 상태파일) {
   const 상태 = 상태파일 ? path.resolve(상태파일) : 상태경로(env);
@@ -445,7 +472,9 @@ function 액션대기있음(opts) {
 
 /** 받을 일이 있는가(운영사본 갱신이 git fetch · 예약받기 전에 본다 — GA5) — 시안 대기 || 텔레그램 액션 대기(sending · pending, CA8).
  *  끔 스위치면 그쪽은 false, 시안 state를 못 읽으면 true(예약받기가 오류를 알린다) */
-function 대기있음({ env = process.env, 상태파일, 액션상태파일, 지금 = Date.now() } = {}) {
+function 대기있음({ env = process.env, 상태파일, 액션상태파일, 지금 = Date.now(), 링크접수: 링크주입 } = {}) {
+  // 링크 접수는 기다리는 항목이 없다 — 보내신 링크가 텔레그램 보관 24시간 안에 들어오게 운영 회차마다 받는다(12-18)
+  if (링크사용인가({ env, 상태파일, 주입: typeof 링크주입 === 'function' })) return true;
   if (시안켬(env)) {
     let 시안대기;
     try { 시안대기 = 대기상태인가(상태읽기(상태파일 || 상태경로(env)), 지금); } catch { 시안대기 = true; }
@@ -1083,8 +1112,57 @@ function 발송확정전답장(상태, msg) {
   });
 }
 
+/** 허용한 개인 대화의 게시물 링크를 공유한 게시물 접수로 넘긴다(12-18) → 처리 한 건 | null(링크 없음 — 일반 대화)
+ *  state.json에는 메시지 키와 일시 오류 횟수만 남기고 링크 · 글은 남기지 않는다. 결과에는 건수만 싣는다 */
+async function 링크메시지처리(ctx, msg) {
+  const 뽑음 = 링크접수.링크뽑기(msg);
+  if (!뽑음) return null;
+  const 키 = `link:${msg.chat.id}:${msg.message_id}:${msg.date}`;
+  if (ctx.상태.processedKeys.includes(키)) return { 키, 무시: '처리함' };
+  const 셈 = { 넣음: 0, 이미: 0, 거절: 0, 실패: 0, 못받는: 뽑음.못받는.length, 넘침: 뽑음.넘침 };
+  if (뽑음.받는.length) {
+    const 접수 = typeof ctx.링크.접수 === 'function' ? ctx.링크.접수 : 링크접수.작업실접수;
+    // 답장 · 상태 저장 몫(2초)을 남기고 접수한다
+    let r;
+    try { r = await 접수(뽑음.받는, 뽑음.메모, { 마감: ctx.마감 - 2000 }); } catch (e) { r = { ok: false, 결과: [], 일시오류: tg.가림(e?.message || e) }; }
+    const 결과들 = Array.isArray(r?.결과) ? r.결과 : [];
+    for (const x of 결과들) if (['넣음', '이미', '거절'].includes(x?.판정)) 셈[x.판정]++;
+    if (!r?.ok) {
+      const 링크오류 = tg.가림(r?.일시오류 || '접수 결과 없음').slice(0, 160);
+      // 시간 부족(시도 못 함)은 횟수에 넣지 않고 다음 받기로 미룬다
+      if (r?.안셈 && !r?.막힘) return { 보류: '링크 접수 시간 부족', 링크오류 };
+      const 지금 = Date.now();
+      const 앞 = ctx.상태.linkRetry?.[키];
+      const 이번 = { n: (앞?.n || 0) + 1, first: 앞?.first || 지금 };
+      // 일시 오류는 세 번 넘게, 첫 실패에서 40분이 지날 때까지(운영 30분 회차로 두세 번) 다시 받는다.
+      // 기다리기의 15초 받기가 횟수만 빨리 채우지 않게 시간도 함께 본다. 막힘(자격 · 권한 · 로그인 거절)은 바로 포기한다
+      if (!r?.막힘 && (이번.n < 링크재시도최대 || 지금 - 이번.first < 링크재시도최소ms)) {
+        // 수신 위치를 옮기지 않고 다음 회차에 다시 받는다 — 이미 들어간 링크는 그때 「이미 있음」으로 돌아온다
+        ctx.상태.linkRetry = { ...(ctx.상태.linkRetry || {}), [키]: 이번 };
+        ctx.잠금.지키기();
+        상태쓰기(ctx.상태경로, ctx.상태);
+        return { 보류: '링크 접수 일시 오류', 링크오류 };
+      }
+      셈.실패 = Math.max(0, 뽑음.받는.length - 셈.넣음 - 셈.이미 - 셈.거절);
+      ctx.링크오류 = 링크오류;
+    }
+  }
+  if (ctx.상태.linkRetry && ctx.상태.linkRetry[키]) {
+    const { [키]: _뺌, ...나머지 } = ctx.상태.linkRetry;
+    if (Object.keys(나머지).length) ctx.상태.linkRetry = 나머지; else delete ctx.상태.linkRetry;
+  }
+  const 글 = 링크접수.답장글(셈);
+  if (글) await 후속(ctx, (t) => tg.답장보내기(msg.chat.id, msg.message_id, 글, t));
+  return { 키, 링크접수: { 넣음: 셈.넣음, 이미: 셈.이미, 거절: 셈.거절, 실패: 셈.실패, 못받는: 셈.못받는, 넘침: 셈.넘침 } };
+}
+
 async function 메시지처리(ctx, u) {
   const msg = u.message;
+  if (msg && !msg.reply_to_message && ctx.링크?.사용 && 허용인가(ctx.cfg, msg.chat, msg.from)) {
+    // 시안 답장이 아닌 대화에서는 게시물 링크만 본다(12-18) — 링크가 없으면 아래처럼 읽지도 저장하지도 않는다
+    const r = await 링크메시지처리(ctx, msg);
+    if (r) return r;
+  }
   // 시안 메시지에 대한 답장이 아니면 본문을 읽지 않는다(일반 대화 비수집)
   if (!msg || !msg.reply_to_message) return { 무시: '일반 대화' };
   if (!ctx.시안켬) return { 무시: '시안 승인 꺼짐' };
@@ -1094,6 +1172,11 @@ async function 메시지처리(ctx, u) {
     // 봇이 보낸 메시지에 단 답장인데 아직 message_id를 적지 못한 발송(sending)이 있다 — 보내기가 확정하기 전의 답장일 수 있어
     // 수신 위치를 전진하지 않고 다음 회차로 미룬다(GC7)
     if (발송확정전답장(ctx.상태, msg)) return { 보류: '발송 확정 전 답장' };
+    // 시안이 아닌 메시지(봇의 「넣었어요」 답 따위)에 이어 답장으로 보낸 게시물 링크도 받는다(12-18)
+    if (ctx.링크?.사용) {
+      const r = await 링크메시지처리(ctx, msg);
+      if (r) return r;
+    }
     return { 무시: '등록 안 된 메시지' };
   }
   const 키 = `msg:${msg.chat.id}:${msg.message_id}:${msg.date}`;
@@ -1149,7 +1232,7 @@ async function 받기안(ctx, 결과) {
     else if (u.message) 한건 = await 메시지처리(ctx, u);
     else 한건 = { 무시: '다른 종류' };
     // sending 예약의 클릭 — 이 건과 뒤 건의 update_id를 전진하지 않고 멈춘다(다음 회차에 pending으로 확정된 뒤 다시 받는다)
-    if (한건.보류) { 결과.보류 = 업데이트들.length - i; break; }
+    if (한건.보류) { 결과.보류 = 업데이트들.length - i; if (한건.링크오류) 결과.링크오류 = 한건.링크오류; break; }
     // 한 건의 기록이 끝났다 — 이 건의 update_id까지만 전진하고 원자적으로 저장한다
     키넣기(s, 한건.키);
     s.last_update_id = u.update_id;
@@ -1272,11 +1355,13 @@ async function 받기(opts = {}) {
     if (깨진시안보존들.length) { r.깨진시안보존 = 깨진시안보존들[깨진시안보존들.length - 1]; r.깨진시안보존들 = [...깨진시안보존들]; }
     return r;
   };
+  // 게시물 링크 접수(12-18) — 운영 기본 state이거나 시험이 접수 함수를 주입했을 때만
+  const 링크사용 = 링크사용인가({ env, 상태파일: 판.상태경로, 주입: typeof opts.링크접수 === 'function' });
   if (opts.예약) {
     let s;
     try { s = 시안상태읽기(); } catch (e) { return { ok: false, error: `state.json을 읽지 못했다: ${e.message}` }; }
     const 시안대기 = 시안 && 대기상태인가(s);
-    if (!시안대기 && !(액션사용 && 액션대기있음({ env, 상태파일: opts.액션상태파일 }))) return 보존붙이기({ ok: true, skipped: true, 이유: '대기 없음' });
+    if (!시안대기 && !링크사용 && !(액션사용 && 액션대기있음({ env, 상태파일: opts.액션상태파일 }))) return 보존붙이기({ ok: true, skipped: true, 이유: '대기 없음' });
   }
   const cfg = tg.설정읽기(env);
   if (!cfg.token) return 보존붙이기({ ok: false, error: 'TELEGRAM_BOT_TOKEN이 없다' });
@@ -1292,6 +1377,8 @@ async function 받기(opts = {}) {
     마감: 시작 + 한도, 장부씀: false, 훅: opts.훅, 상태: null, 시안켬: 시안,
     // act: 버튼 — 주입한 fetchImpl만 넘긴다(전역 fetch면 액션 쪽 격리망검사가 시험 자리의 운영 봇 토큰을 다시 막는다)
     액션: { 사용: 액션사용, 상태파일: opts.액션상태파일, fetchImpl: opts.fetchImpl },
+    // 게시물 링크 → 공유한 게시물 접수(12-18). 접수는 시험 주입이 없으면 작업실 자동화 계정의 새 세션으로 부른다
+    링크: { 사용: 링크사용, 접수: opts.링크접수 },
     // 원격장부글을 받았거나 격리면 고정, 정본(비격리)인데 못 받았으면 결정 건마다 기록 직전에 origin/master를 새로 읽는다(GA12)
     원격고정: typeof opts.원격장부글 === 'string' || Boolean(판.격리),
     원격사건: typeof opts.원격장부글 === 'string' ? 원격사건풀기(opts.원격장부글) : null,
@@ -1305,6 +1392,7 @@ async function 받기(opts = {}) {
     ctx.상태 = 시안상태읽기();
     ctx.정리저장 = 낡은발송정리(ctx.상태) > 0;
     await 받기안(ctx, 결과);
+    if (ctx.링크오류 && !결과.링크오류) 결과.링크오류 = ctx.링크오류;
   } catch (e) {
     결과.ok = false;
     if (e instanceof 잠금잃음) 결과.lockLost = true;
@@ -1962,7 +2050,7 @@ async function main(argv = process.argv.slice(2)) {
 
 module.exports = {
   외부결정적용, 상태엄격읽기, 시안지문, 워크스페이스게시확정, 원격반영표시, 원격최종판정, 정본저장소인가,
-  공식문구, 승인말, 반려말, 답글, 기본상태경로, 시안켬, 시안격리인가, 액션사용인가, 운영기본상태경로들, 로드때운영상태경로들, 확정알림, 묶음항목들, 게시완료표시, 대기상태인가, 상태경로, 피드백경로, 잠금경로, 격리판정, 받기정본, 게시준비, 상태읽기, 상태쓰기, 대기있음, 낡은발송정리,
+  공식문구, 승인말, 반려말, 답글, 기본상태경로, 시안켬, 링크받기켬, 링크사용인가, 시안격리인가, 액션사용인가, 운영기본상태경로들, 로드때운영상태경로들, 확정알림, 묶음항목들, 게시완료표시, 대기상태인가, 상태경로, 피드백경로, 잠금경로, 격리판정, 받기정본, 게시준비, 상태읽기, 상태쓰기, 대기있음, 낡은발송정리,
   상태모양오류, 깨진상태인가, 깨진상태보존, 깨진상태다루기,
   잠그기, 가리기, 단독판정, 실경로, 같은실경로, 마감안게시, 원격장부읽기, 격리망검사, 저장소안인가, 만족후보인가, 버튼만들기, 안내글, 보내기, 받기, 예약받기, 예약받기동기, 목록, 상태보기, 닫기, 기다리기, 인자, main, 받지않음, 잠금잃음,
 };
