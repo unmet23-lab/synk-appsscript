@@ -202,6 +202,49 @@ test('검수웹부르기: 후 캡처는 넷까지 붙이고 검수묶음 call �
   assert.equal(본.answerMin, 20, '페이지는 기본 12분이 아니라 20분 답을 기다린다');
 });
 
+test('스튜디오검수부르기 · 카본웹묻기 곳 「스튜디오」(12-17): AI 스튜디오 길로 그림 없이 · 지시 한도 없이 · 웹과 다른 방에서 받고, 못 받으면 다시 부르지 않고 던진다', async () => {
+  const 뿌리 = 임시();
+  const 부름 = [];
+  const 실행 = async (a) => {
+    부름.push(a);
+    답쓰기(작업읽기(a.작업파일).out, '```text\n{"findings":[],"seen":["A-1"],"coverage":{},"endMarker":"E"}\n```');
+    return { code: 0, 꼬리: '받음' };
+  };
+  const 큰 = `의뢰서 [A-1] ${'가'.repeat(40_000)}`;
+  const 그림 = path.join(뿌리, '후.png');
+  fs.writeFileSync(그림, Buffer.from([137, 80, 78, 71]));
+  const r = await 웹부르기.스튜디오검수부르기({ prompt: 큰, schema: { type: 'object' }, timeoutMs: 1000, 그림들: [그림], 실행, 방뿌리: 뿌리, 쉼ms: 0 });
+  assert.equal(JSON.parse(r.text).endMarker, 'E');
+  assert.equal(r.selectedModel, 'gemini-4-carbon-studio');
+  assert.equal(r.통로, '스튜디오');
+  assert.equal(부름[0].곳, '스튜디오', '실행이 tools/아르곤스튜디오.js를 띄운다');
+  assert.ok(부름[0].표시파일.endsWith('답.md.스튜디오보냄.json'), 부름[0].표시파일);
+  const j = 작업읽기(부름[0].작업파일);
+  assert.deepEqual(j.files.map((f) => path.basename(f)), ['검수의뢰.txt', '답꼴.txt'], '그림은 붙이지 않는다');
+  assert.doesNotMatch(j.prompt, /그림/);
+  assert.deepEqual(j.스튜디오, { 모델: 'gemini-4-carbon', 검색: false });
+  assert.equal(j.head, '카본 스튜디오 답');
+  assert.equal(j.answerMin, 30, '백KB 넘는 의뢰서');
+  const 웹답 = await 웹부르기.검수웹부르기({ prompt: 큰, schema: { type: 'object' }, 실행, 방뿌리: 뿌리, 쉼ms: 0 });
+  assert.notEqual(웹답.방, r.방, '같은 의뢰라도 웹 방(보냄 표시 · 답)과 섞이지 않는다');
+  assert.equal(부름[1].곳, undefined, '웹 길은 곳을 넘기지 않는다(아르곤웹.js)');
+  const 긴 = await 웹부르기.카본웹묻기({ 지시: '가'.repeat(5000), 곳: '스튜디오', 받을꼴: 'json', 실행, 방뿌리: 뿌리, 쉼ms: 0 });
+  assert.equal(긴.selectedModel, 'gemini-4-carbon-studio', '스튜디오는 지시 4,000자 한도가 없다');
+  await assert.rejects(웹부르기.카본웹묻기({ 지시: '보라', 곳: '스튜디오', 첨부: [그림], 실행, 방뿌리: 뿌리 }), /글 자료만/);
+  await assert.rejects(웹부르기.카본웹묻기({ 지시: '보라', 곳: '앱', 실행, 방뿌리: 뿌리 }), /웹 · 스튜디오/);
+  let n = 0, 표시 = '';
+  const 빈실행 = async (a) => { n += 1; 표시 = a.표시파일; fs.writeFileSync(a.표시파일, '{}'); return { code: 1, 꼬리: '  실패  작업 — 한도 · quota exceeded' }; };
+  await assert.rejects(웹부르기.카본웹묻기({ 지시: '다른 의뢰', 곳: '스튜디오', 실행: 빈실행, 방뿌리: 뿌리, 쉼ms: 0 }), /카본 AI 스튜디오로 받지 못했다.*quota exceeded/);
+  assert.equal(n, 1, '임시 채팅이라 같은 방에서 다시 읽지 않는다(실행기가 줄을 바꿔 세 번까지 보낸다)');
+  assert.equal(fs.existsSync(표시), false, '끊긴 실행이 남긴 표시는 지운다');
+});
+
+test('아르곤웹돌리기: 곳 「스튜디오」면 tools/아르곤스튜디오.js를 띄운다(12-17)', async () => {
+  const r = await 웹부르기.아르곤웹돌리기({ 작업파일: path.join(임시(), '없는작업.json'), 곳: '스튜디오', 제한ms: 60_000 });
+  assert.equal(r.code, 2, r.꼬리);
+  assert.match(r.꼬리, /작업 파일을 못 읽음/);
+});
+
 test('검수답분: 의뢰서가 백KB를 넘으면 30분, 그 밖은 20분(12-16 144KB 묶음은 12분에 70자)', () => {
   assert.equal(웹부르기.검수답분('작은 의뢰서'), 20);
   assert.equal(웹부르기.검수답분('가'.repeat(40_000)), 30, '한글 4만 자는 120KB');
@@ -308,4 +351,6 @@ test('아르곤웹.js 경로는 관련시험이 따라가지 않는 꼴로 적�
   const 글 = fs.readFileSync(require.resolve('../tools/lib/카본웹부르기.js'), 'utf8');
   assert.doesNotMatch(글, /(?:join|resolve)\(\s*__dirname\s*,[^()]*아르곤웹\.js/);
   assert.doesNotMatch(글, /require\(\s*['"`][^'"`]*아르곤웹/);
+  assert.doesNotMatch(글, /(?:join|resolve)\(\s*__dirname\s*,[^()]*아르곤스튜디오\.js/, '스튜디오 실행기도 같은 꼴(12-17)');
+  assert.doesNotMatch(글, /require\(\s*['"`][^'"`]*아르곤스튜디오/);
 });

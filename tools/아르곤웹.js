@@ -19,7 +19,7 @@
  *        차례를 잡고 그 줄 계정의 새 대화 화면만 열어 「Google 계정 … @」 표시가 차례의 계정과 같은지 본다 — 올리기 · 보내기 없음(11-07).
  *        줄을 안 고르면 첫 줄(a), --줄 c면 c 줄, --여러줄이면 먼저 비는 줄.
  *
- * 여러 줄(11-12): 줄은 공용 차례의 `줄들`이 정한다(a 77yuhbs · b unmet25 · c 77unmet · d synk.yuh · e unmet22 · f yuhobuilds — 모두 메인 ego Profile 7).
+ * 여러 줄(11-12): 줄은 공용 차례의 `줄들`이 정한다(a 77yuhbs · b unmet25 · c 77unmet · d synk.yuh · e unmet22 · f yuhobuilds · g unmet23 · h unmet29(12-17) — 모두 메인 ego Profile 7).
  *   보내기는 줄을 안 고르면 모든 켜진 줄 가운데 먼저 비는 줄로(12-07부터 역할 차례로 쓴 차례.py --줄 — 아래 「역할 계정」), --줄 c,d면 그 줄만(--b줄만 = --줄 b,
  *   --두줄 · --여러줄 = 고르지 않음). 보냄 표시가 남은 작업(읽기)은 보낸 줄 · 보낸 공간에서만 읽는다 — 표시의 「줄」(없으면 계정 이름을 차례 줄과
  *   맞춘다 · 옛 표시는 a)로 서고, 그 줄이 꺼졌으면 「안 함」으로 남긴다(다시 보내지 않는다). 공간은 줄마다 따로(a는 기본 공간, 다른 줄은 끝에
@@ -87,6 +87,8 @@ const 제미나이역할 = require('./lib/제미나이역할.js');
 
 const 페이지 = path.join(__dirname, '아르곤웹.mjs');
 const 정리페이지 = path.join(__dirname, '아르곤웹정리.mjs'); // 차례를 내려놓기 전에 쓴 공간을 치우는 ego 페이지 스크립트(12-07)
+// AI 스튜디오 놀이터 페이지(12-17) — 작업의 곳이 「스튜디오」면 페이지글()이 이것을 붙인다(부르는 쪽 tools/아르곤스튜디오.js)
+const 스튜디오페이지 = path.join(__dirname, '아르곤스튜디오.mjs');
 // 11-11 유호님이 다시 로그인한 뒤 ego 프로필이 「Profile 7」(유호, 기본)과 「Profile 5」 둘만 남고 Profile 2 · 이름 붙은 공간이 모두 사라졌다 —
 // 구글 로그인은 Profile 7에 있고 77yuhbs는 /u/2다(공용 차례 a 줄). 옛 판: 11-07 Profile 2(-p2) · 그 전 「유호」 Profile 1.
 const 기본공간 = 'synk-argon-web-p7';
@@ -118,7 +120,7 @@ const 차례경로 = () => process.env.SYNK_CHARYE_PY || path.join(os.homedir(),
 
 // ── 인자 ──
 
-const 참거짓 = new Set(['json', '두줄', 'b줄만', '여러줄', '덮어쓰기', '차례없이']);
+const 참거짓 = new Set(['json', '두줄', 'b줄만', '여러줄', '덮어쓰기', '차례없이', '검색']); // 검색: tools/아르곤스튜디오.js(Google 검색 근거 켬)
 function parseArgs(argv) {
   const o = { _: [], 파일: [] };
   for (let i = 0; i < argv.length; i += 1) {
@@ -243,6 +245,7 @@ function 이번표식(job, mode) {
 }
 
 function 페이지글(job, u, mode, 계정 = '') {
+  if (job.곳 === '스튜디오') return 스튜디오페이지글(job, u, mode, 계정);
   const 표식 = 이번표식(job, mode);
   const JOB = {
     mode, files: job.files.map(슬래시), prompt: 표식 ? 표식붙이기(job.prompt, 표식) : job.prompt, out: 슬래시(job.out), shots: 슬래시(job.shots), u: Number(u),
@@ -260,6 +263,37 @@ function 페이지글(job, u, mode, 계정 = '') {
     ...(job.답기다림 ? { 답기다림: 슬래시(job.답기다림) } : {}), // 답 기다림에 들면 페이지가 쓰는 파일 — 페이지한번이 보고 ego 자리를 돌려준다(12-17)
   };
   return `globalThis.JOB = ${JSON.stringify(JOB)};\n${판단머리()}\n${fs.readFileSync(페이지, 'utf8')}`;
+}
+
+// AI 스튜디오 놀이터 페이지글(12-17) — 보냄 표시 · 작업 표식 · 올리기 잠금이 없다(임시 채팅이라 나중에 읽을 길이 없다). 보냄표시는 부르는 쪽 기다림을 늘리는 데만 쓴다
+function 스튜디오페이지글(job, u, mode, 계정 = '') {
+  const s = job.스튜디오 || {};
+  const JOB = {
+    mode, 곳: '스튜디오', files: job.files.map(슬래시), prompt: job.prompt, out: 슬래시(job.out), shots: 슬래시(job.shots), u: Number(u),
+    account: 계정 || job.account || '', space: job.space || 'synk-argon-studio', profile: job.profile || 기본프로필,
+    head: job.head || '카본 스튜디오 답', answerMin: 답기다림분(job, mode),
+    스튜디오: { 모델: s.모델 || 'gemini-4-carbon', 사고: s.사고 || 'High', 출력: Number(s.출력) || 131072, 검색: s.검색 === true },
+    ...(job.줄 ? { 줄: job.줄 } : {}),
+    ...(job.failShot ? { failShot: 슬래시(job.failShot) } : {}),
+    ...(job.보냄표시 ? { 보냄표시: 슬래시(job.보냄표시) } : {}),
+    ...(job.답기다림 ? { 답기다림: 슬래시(job.답기다림) } : {}),
+  };
+  return `globalThis.JOB = ${JSON.stringify(JOB)};\n${판단머리()}\n${fs.readFileSync(스튜디오페이지, 'utf8')}`;
+}
+
+// AI 스튜디오에 보낼 글 — 지시 뒤에 붙일 글 파일을 이름 머리 사이에 넣는다(놀이터는 4,300자 한도가 없고, 글 파일을 올리는 대신 붙여 넣는다).
+// 지시가 「첨부한 글 파일 「이름」」이라 부르면 같은 이름의 머리 사이 글이다. 줄끝은 \n으로 맞춘다(입력칸이 \r\n을 \n으로 바꿔 글자 수가 어긋난다)
+function 스튜디오글(지시, 글들 = []) {
+  const 줄끝 = (s) => String(s == null ? '' : s).replace(/\r\n?/g, '\n');
+  const 머리 = 줄끝(지시).trim();
+  if (!글들 || !글들.length) return 머리;
+  const 붙임 = 글들.map((g) => `[첨부 글 파일 「${g.이름}」 — 여기서부터]\n${줄끝(g.글).replace(/\n+$/, '')}\n[첨부 글 파일 「${g.이름}」 — 여기까지]`);
+  return `${머리}\n\n아래는 첨부한 글 파일 ${글들.length}개다. 지시가 「첨부한 글 파일 「이름」」이라 부르는 것은 같은 이름의 머리 사이 글이다.\n\n${붙임.join('\n\n')}`;
+}
+
+// AI 스튜디오 오류 글의 꼴 — 한도(놀이터 몫 · 분당 요청 수)면 「한도」, 그 밖은 「오류」. 꼴에 따라 그 줄의 스튜디오를 쉬게 하는 시간이 다르다
+function 스튜디오오류꼴(글) {
+  return /quota|rate.?limit|exceeded|RESOURCE_EXHAUSTED|too many requests|\b429\b|한도|할당량|limit of requests/i.test(String(글 || '')) ? '한도' : '오류';
 }
 
 // ego 출력 → 결과. ego는 스크립트의 console 출력을 표준 오류로 낸다(10-31 첫 실행 — 표준 출력만 읽어 「받음」을 못 보고 다시 보내려 했다).
@@ -650,7 +684,7 @@ function 공간고르기(목록, 바탕, 수 = 5) {
   return { 이름: null, 있던: null, 넘긴 };
 }
 
-const 판단함수 = [글정규화, 대화아이디, 대화견주기, 보낸때, 표시계정, 표시풀까, 풀린기록, Gemini오류답, 빈답몸, 답파일글, 답파일몸, 올리기뒤기다림, 올리기끝상한초, 카본인가, 수준순위, 가장높은수준, 고를수준, 카본모드맞나, 권한창꼴, 공간고르기];
+const 판단함수 = [글정규화, 대화아이디, 대화견주기, 보낸때, 표시계정, 표시풀까, 풀린기록, Gemini오류답, 빈답몸, 답파일글, 답파일몸, 올리기뒤기다림, 올리기끝상한초, 카본인가, 수준순위, 가장높은수준, 고를수준, 카본모드맞나, 권한창꼴, 공간고르기, 스튜디오글, 스튜디오오류꼴];
 
 // ── 사이드바에서 찾을 때 이 묶음에서 넘길 것 ──
 
@@ -912,10 +946,11 @@ async function 서버준비(서버) {
 }
 
 // 한 건마다 공용차례 폴더 gemini.아르곤웹.jsonl에 한 줄 — 줄마다 하루 몇 건 받았나(11-12 두 줄 쓰임 재기). 못 쓰면 그냥 간다
-function 쓰임기록(줄, 계정, 이름, j, r, 역할 = '') {
+// 곳: AI 스튜디오 놀이터로 보낸 건은 「스튜디오」(12-17 — tools/아르곤스튜디오.js), Gemini 앱은 비운다. 스튜디오 실패는 꼴도 남긴다
+function 쓰임기록(줄, 계정, 이름, j, r, 역할 = '', 곳 = '') {
   try {
     fs.appendFileSync(path.join(path.dirname(차례경로()), 'gemini.아르곤웹.jsonl'),
-      `${JSON.stringify({ 때: new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }), 줄, 계정, 이름, ...(역할 ? { 역할 } : {}), 작업: j.이름, 할일: j.할일, 결과: r.결과, ...(r.동의 ? { 동의: r.동의 } : {}) })}\n`);
+      `${JSON.stringify({ 때: new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }), 줄, 계정, 이름, ...(역할 ? { 역할 } : {}), ...(곳 ? { 곳 } : {}), 작업: j.이름, 할일: j.할일, 결과: r.결과, ...(곳 && r.꼴 ? { 꼴: r.꼴 } : {}), ...(r.동의 ? { 동의: r.동의 } : {}) })}\n`);
   } catch { /* 기록 못 함 */ }
 }
 
@@ -1247,7 +1282,8 @@ async function 페이지돌리기(job, u, mode, 계정, 선택 = {}) {
 async function 페이지한번(job, u, mode, 계정, 선택 = {}) {
   const 기록 = 실행기기록(job, u, mode); // 파일을 못 쓰면 잠금 · 브라우저를 잡기 전에 멈춘다
   let 잠금 = null;
-  if (mode === '보내기' && (job.files || []).length) {
+  // AI 스튜디오(12-17)는 글 파일을 올리지 않고 입력칸에 붙여 넣는다 — 파일 고르기 창을 쓰지 않으니 올리기 잠금을 잡지 않는다
+  if (mode === '보내기' && (job.files || []).length && job.곳 !== '스튜디오') {
     const 잡기 = () => 올리기잠금(선택.이름 || 'argonweb', 올리기상한계산(job.files), { 그만: 선택.그만, 할일: `보내기 ${job.이름 || ''} · 첨부 ${job.files.length}개` });
     잠금 = await 잡기();
     // 메인 ego를 「보통」 세션(굽기 실행기 등 — 올리기 잠금을 안 쓴다)이 쥐고 있으면 같은 브라우저라 올리기가 엉킨다(10-31). 차례는 보통 세션이 쥔 동안
@@ -1914,4 +1950,5 @@ module.exports = {
   다른에고프로필, 줄표, 줄서버, 줄키, 줄자리, 고른줄키, 표시줄, 쓸줄, 줄들읽기, 줄계정표, 줄계정읽기, 꺼진줄, 줄끄기, 서버통로, 서버준비, 쓰임기록, 확인,
   역할줄차례, 쉼분, 쉼파일, 줄쉼, 줄쉬게, 쉼까닭, 큰일바이트, 일글크기, 큰일쉼면제, 피할줄경로, 피할줄읽기, 피할줄더하기, 피할줄시간, 공간정리, 정리페이지,
   영상작업인가, 영상동의파일, 영상동의막힘, 영상동의막기, 영상동의창인가, 기본영상동의허락,
+  차례, 차례기다리기, 차례경로, 보고, 스튜디오페이지, 스튜디오페이지글, 스튜디오글, 스튜디오오류꼴,
 };

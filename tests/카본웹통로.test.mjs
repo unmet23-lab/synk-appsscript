@@ -65,6 +65,29 @@ test('카본부르기만들기: 자리보기가 까닭 글을 주면(100KB 넘�
   assert.deepEqual([agy, 웹], [1, 1]);
 });
 
+test('카본부르기만들기(12-17): 자리보기가 「스튜디오」면 AI 스튜디오에 먼저 보내고, 못 받으면 agy, agy도 한도로 막히면 웹 줄 · 스튜디오 부르기가 없으면 agy', async () => {
+  const 말 = [];
+  let 스튜디오 = 0, agy = 0, 웹 = 0, 스튜디오오류 = null, agy오류 = null;
+  const call = 카본부르기만들기({ 통로: '웹', 알리기: (m) => 말.push(m), 자리보기: () => '스튜디오',
+    스튜디오부르기: async (a) => { 스튜디오 += 1; assert.equal(typeof a.알리기, 'function'); if (스튜디오오류) throw 스튜디오오류; return { text: '{}', selectedModel: 'gemini-4-carbon-studio', 방: 'r1' }; },
+    agy부르기: async () => { agy += 1; if (agy오류) throw agy오류; return { text: '{}', selectedModel: 'gemini-4-carbon-high' }; },
+    웹부르기: async () => { 웹 += 1; return { text: '{}', selectedModel: 'gemini-4-carbon-web' }; } });
+  assert.equal((await call({ prompt: '큰 의뢰' })).selectedModel, 'gemini-4-carbon-studio');
+  assert.deepEqual([스튜디오, agy, 웹], [1, 0, 0]);
+  assert.ok(말.some((m) => /카본 AI 스튜디오로 받음\(agy 몫을 쓰지 않음\) · r1/.test(m)), 말.join(' | '));
+  스튜디오오류 = new Error('카본 AI 스튜디오로 받지 못했다 · 온보딩');
+  assert.equal((await call({ prompt: '큰 의뢰' })).selectedModel, 'gemini-4-carbon-high');
+  assert.deepEqual([스튜디오, agy, 웹], [2, 1, 0]);
+  assert.ok(말.some((m) => /카본 AI 스튜디오가 막혀\(카본 AI 스튜디오로 받지 못했다 · 온보딩\) 이 묶음은 agy로 먼저 보낸다/.test(m)), 말.join(' | '));
+  agy오류 = new Error('Carbon quota — RESOURCE_EXHAUSTED: Individual quota reached');
+  assert.equal((await call({ prompt: '큰 의뢰' })).selectedModel, 'gemini-4-carbon-web', 'agy도 한도면 묶음을 버리지 않고 웹 줄');
+  assert.deepEqual([스튜디오, agy, 웹], [3, 2, 1]);
+  const 옛 = 카본부르기만들기({ 통로: '웹', 알리기: (m) => 말.push(m), 자리보기: () => '스튜디오',
+    agy부르기: async () => ({ text: '{}', selectedModel: 'gemini-4-carbon-high' }), 웹부르기: async () => { throw new Error('불리면 안 된다'); } });
+  assert.equal((await 옛({ prompt: 'x' })).selectedModel, 'gemini-4-carbon-high');
+  assert.ok(말.some((m) => /카본 AI 스튜디오 길이 없어 이 묶음은 agy로 먼저 보낸다/.test(m)), 말.join(' | '));
+});
+
 test('카본부르기만들기: 웹 자리가 없는데 agy가 한도 · 로그인으로 막히면 그 묶음을 버리지 않고 웹 줄에 선다 · 다른 오류는 그대로 던진다', async () => {
   const 말 = [];
   let 웹 = 0, agy오류 = new Error('Carbon quota — RESOURCE_EXHAUSTED: Individual quota reached');

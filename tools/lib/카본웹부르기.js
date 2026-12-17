@@ -1,10 +1,10 @@
 'use strict';
 /**
- * 카본 웹 부르기 — 화면 · 백엔드 검수를 Gemini Ultra 웹 「카본」(사고 수준 가장 높은 단계) 여섯 줄로 보낸다.
+ * 카본 웹 부르기 — 화면 · 백엔드 검수를 Gemini Ultra 웹 「카본」(사고 수준 가장 높은 단계) 여덟 줄로 보낸다(12-17 g unmet23 · h unmet29를 더했다).
  *
  * 2026-12-16 유호님 「우리 제미나이 울트라 계정 6개인데 하나도 활용을 못하고있어. agy에 남겨야하는거 제외하고 일단 둘 다 옮겨줘」,
  * 같은 날 「백엔드 검수도 웹으로 옮기고 c줄 키고」. 그날 오전 카본 검수는 하루 270~420번이 agy(Antigravity CLI) 계정 몫으로만 나갔고,
- * 웹 카본 여섯 줄은 하루 18건만 받았다. 웹 몫은 계정마다 따로이고 agy 몫과 다른 주머니다(docs/AI_계정과_크레딧.md 「Gemini 웹(앱) 여섯 줄」).
+ * 웹 카본 여섯 줄은 하루 18건만 받았다. 웹 몫은 계정마다 따로이고 agy 몫과 다른 주머니다(docs/AI_계정과_크레딧.md 「Gemini 웹(앱) 여덟 줄」).
  *
  * 무엇을 웹으로 보내나(통로고르기):
  *   - 화면 검수(후 캡처 그림을 4장까지 붙인다)와 백엔드 검수(검수묶음 카본)는 웹이 먼저다.
@@ -25,6 +25,10 @@
  *   (코드 블록 밖 마크다운은 화면에서 * · _ 를 먹어 JSON이 깨진다).
  * 같은 입력의 방(입력 해시)을 다시 쓴다 — 보내 놓고 답을 못 읽은 채 끝난 작업은 다음 부름이 다시 보내지 않고 읽는다(아르곤웹 보냄 표시).
  *   받은 답은 읽은 뒤 「답-<시각>.md」로 옮겨 다음 부름이 새로 묻게 한다.
+ * AI 스튜디오 길(12-17, 곳 「스튜디오」): 같은 Ultra 계정의 Google AI Studio 놀이터 카본(사고 High · 출력 131,072)으로 보낸다(tools/아르곤스튜디오.js).
+ *   Gemini 앱이 자주 놓친 100KB 넘는 검수 의뢰서를 6~9분에 받았다(스튜디오검수부르기 — 검수묶음 큰 백엔드 묶음이 먼저 쓴다). 글 자료만 받고(그림 · 영상 없음),
+ *   지시 4,000자 한도가 없다. 임시 채팅이라 보낸 대화를 다시 읽을 길이 없어, 실행기가 줄을 바꿔 가며 세 번까지 보내고도 못 받으면 바로 던진다.
+ *   무료 등급이라 프롬프트와 답이 검토 · 학습에 쓰일 수 있다 — 공개 저장소의 코드 · 문서 같은 공개 자료만 이 길로 보낸다.
  */
 
 const fs = require('node:fs');
@@ -34,12 +38,15 @@ const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 
 const 웹모델 = 'gemini-4-carbon-web';
+const 스튜디오모델 = 'gemini-4-carbon-studio'; // AI 스튜디오 놀이터 카본(사고 High — agy high와 같은 가장 높은 단계, 12-17)
 const 지시한도 = 4000; // 아르곤웹 4,300자 − 작업 표식 · 여유
 const 기본제한ms = 35 * 60_000;
 // 폴더를 변수로 두는 까닭: 관련시험.js는 모듈에 적힌 __dirname 글자 경로를 따라가 시험을 고른다. 글자로 적었더니 이 모듈을 건너건너 부르는 시험 230여 개가
 // 아르곤웹.js를 고칠 때마다 딸려 와(48 → 280개) push가 15분 한도에 막혔다(12-17). 그 시험들은 웹으로 나가지 않고(NODE_TEST_CONTEXT), 이 길은 아르곤웹.js를 바로 부르는 tests/카본웹부르기.test.js가 지킨다.
 const 도구폴더 = path.dirname(__dirname);
 const 아르곤웹경로 = path.join(도구폴더, '아르곤웹.js');
+const 아르곤스튜디오경로 = path.join(도구폴더, '아르곤스튜디오.js');
+const 스튜디오표시경로 = (out) => `${out}.스튜디오보냄.json`; // tools/아르곤스튜디오.js 보냄표시경로와 같다 — 실행을 누르기 직전에 쓰고 끝나면 지운다
 const 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
@@ -217,17 +224,20 @@ function 방뿌리기본() { return path.join(os.tmpdir(), 'synk-carbonweb'); }
  * 보냄 표시(표시파일)가 생기면 끊을 때를 「보낸뒤ms」 뒤로 늦춘다 — 생각 중인 대화의 창을 닫으면 대화가 저장되지 않아
  * 다음 번이 읽을 것이 없다(12-16 큰 묶음, [gemini 사진] 「생각 중까지 본 대화」). 보내기 전(줄 · 자리 기다림)에는 처음 제한대로 끊는다.
  */
-function 아르곤웹돌리기({ 작업파일, 역할 = '카본검수', 제한ms = 기본제한ms, 알리기 = () => {}, 표시파일 = null, 보낸뒤ms = 0, 살핌ms = 5_000, 인자 = null }) {
+function 아르곤웹돌리기({ 작업파일, 역할 = '카본검수', 제한ms = 기본제한ms, 알리기 = () => {}, 표시파일 = null, 보낸뒤ms = 0, 살핌ms = 5_000, 인자 = null, 곳 = '웹' }) {
   return new Promise((resolve) => {
-    const 자식 = spawn(process.execPath, 인자 || [아르곤웹경로, '보내기', 작업파일, '--역할', 역할], { // 인자: 시험이 가짜 아이를 띄울 때만
+    // 곳 「스튜디오」면 tools/아르곤스튜디오.js(AI 스튜디오 놀이터)를 띄운다 — 같은 공용 차례 줄과 ego 자리를 쓴다
+    const 도구 = 곳 === '스튜디오' ? 아르곤스튜디오경로 : 아르곤웹경로;
+    const 자식 = spawn(process.execPath, 인자 || [도구, '보내기', 작업파일, '--역할', 역할], { // 인자: 시험이 가짜 아이를 띄울 때만
       cwd: path.join(__dirname, '..', '..'), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
       env: { ...process.env, SYNK_CARBON_ROUTE: '' },
     });
     let 꼬리 = '';
+    const 머리 = 곳 === '스튜디오' ? '카본 스튜디오' : '카본 웹';
     const 받기 = (b) => {
       const s = b.toString('utf8');
       꼬리 = (꼬리 + s).slice(-4000);
-      for (const 줄 of s.split(/\r?\n/)) if (/보냄|받음|줄|쉼|막힘|실패|오류|차례/.test(줄) && 줄.trim()) 알리기(`카본 웹 · ${줄.trim().slice(0, 200)}`);
+      for (const 줄 of s.split(/\r?\n/)) if (/보냄|받음|줄|쉼|막힘|실패|오류|차례/.test(줄) && 줄.trim()) 알리기(`${머리} · ${줄.trim().slice(0, 200)}`);
     };
     자식.stdout.on('data', 받기);
     자식.stderr.on('data', 받기);
@@ -258,13 +268,18 @@ function 아르곤웹돌리기({ 작업파일, 역할 = '카본검수', 제한ms
  * @param {string} [o.동의허락] 영상 권리 동의 창의 「동의」를 눌러도 된다는 유호님 허락 원문 — 영상 작업은 주지 않아도 아르곤웹.js가 기본영상동의허락을 붙인다
  * @param {boolean} [o.오류시간뺌] 보냈다가 큰 일 오류로 돌아온 차례에 쓴 시간을 제한에서 한 번 뺀다 — 바깥 한도가 없는 부름(검수)만 켠다. 예약은 카본웹먼저.js의
  *   「웹 최대 시간」(제한 + 보낸 뒤 기다림, 73분 · 큰 의뢰 83분)을 믿고 바깥 한도를 잡으니 켜지 않는다
+ * @param {'웹'|'스튜디오'} [o.곳] 「스튜디오」면 AI 스튜디오 놀이터로 보낸다(tools/아르곤스튜디오.js, 12-17) — 글 자료만, 지시 한도 없음, 공개 자료만
+ * @param {{모델?: string, 검색?: boolean}} [o.스튜디오] 스튜디오 설정(기본 gemini-4-carbon · 검색 근거 끔)
  * @returns {Promise<{ 값: object|null, text: string, 원문: string, 초: number, selectedModel: string, 방: string }>}
  */
 async function 카본웹묻기({ 지시, 글자료 = [], 첨부 = [], 스키마 = null, 받을꼴 = null, 동의허락 = null, 역할 = '카본검수', 제한ms = 기본제한ms, 답분 = null,
-  오류시간뺌 = false, 알리기 = () => {}, 실행 = 아르곤웹돌리기, 방뿌리 = null, 지금 = () => Date.now(), 쉼ms = 60_000 } = {}) {
+  오류시간뺌 = false, 알리기 = () => {}, 실행 = 아르곤웹돌리기, 방뿌리 = null, 지금 = () => Date.now(), 쉼ms = 60_000, 곳 = '웹', 스튜디오 = null } = {}) {
   if (받을꼴 != null && 받을꼴 !== 'json' && 받을꼴 !== '글') throw new Error(`받을꼴은 json · 글 가운데 하나(받음 ${받을꼴})`);
   if (받을꼴 === '글' && 스키마) throw new Error('받을꼴 「글」에는 스키마를 주지 않는다');
   if (typeof 지시 !== 'string' || !지시.trim()) throw new Error('카본 웹 지시가 비었다');
+  if (곳 !== '웹' && 곳 !== '스튜디오') throw new Error(`곳은 웹 · 스튜디오 가운데 하나(받음 ${곳})`);
+  const 스튜디오길 = 곳 === '스튜디오';
+  if (스튜디오길 && 첨부.length) throw new Error('카본 AI 스튜디오 길은 글 자료만 받는다 — 그림 · 영상은 Gemini 앱 길(곳 「웹」)로 보낸다');
   const 웹 = require(아르곤웹경로);
   const 붙임 = 첨부.map((x) => (typeof x === 'string' ? { 경로: x } : x));
   for (const f of 붙임) {
@@ -273,6 +288,7 @@ async function 카본웹묻기({ 지시, 글자료 = [], 첨부 = [], 스키마 
   }
   // 입력 해시로 방을 정한다 — 같은 입력의 보냄 표시를 다음 부름이 읽게
   const h = crypto.createHash('sha256');
+  if (스튜디오길) { h.update('스튜디오'); h.update('\0'); h.update(JSON.stringify(스튜디오 || {})); h.update('\0'); } // 웹 방(보냄 표시 · 답)과 섞이지 않게
   h.update(지시); h.update('\0');
   for (const g of 글자료) { h.update(String(g.이름)); h.update('\0'); h.update(String(g.글)); h.update('\0'); }
   for (const f of 붙임) { h.update(String(f.이름 || path.basename(f.경로))); h.update('\0'); h.update(String(fs.statSync(f.경로).size)); h.update(sha(fs.readFileSync(f.경로))); }
@@ -303,11 +319,15 @@ async function 카본웹묻기({ 지시, 글자료 = [], 첨부 = [], 스키마 
     : 받을꼴 === 'json' ? '\n\n답은 JSON 하나만 ```text 로 여는 코드 블록 하나에 담아 보낸다(```json 표시는 쓰지 않는다). 코드 블록 밖에는 아무 글도 쓰지 않는다.'
       : 받을꼴 === '글' ? '\n\n답 전체를 ```text 로 여는 코드 블록 하나에 담아 보낸다. 코드 블록 밖에는 아무 글도 쓰지 않는다.' : '';
   const prompt = `${지시.trim()}${꼴글}`;
-  if (prompt.length > 지시한도) throw new Error(`카본 웹 지시가 ${prompt.length}자 — ${지시한도}자 안으로 줄이고 긴 글은 글자료로 붙인다`);
+  if (!스튜디오길 && prompt.length > 지시한도) throw new Error(`카본 웹 지시가 ${prompt.length}자 — ${지시한도}자 안으로 줄이고 긴 글은 글자료로 붙인다`);
   const out = path.join(방, '답.md');
   const 작업파일 = path.join(방, '작업.json');
-  fs.writeFileSync(작업파일, JSON.stringify({ files, prompt, out, head: '카본 웹 답', ...(답분 ? { answerMin: 답분 } : {}),
-    ...(동의허락 && String(동의허락).trim() ? { 동의허락: String(동의허락).trim() } : {}) }, null, 1), 'utf8');
+  const 스튜디오칸 = 스튜디오길 ? { 스튜디오: { 모델: String((스튜디오 && 스튜디오.모델) || 'gemini-4-carbon'), 검색: Boolean(스튜디오 && 스튜디오.검색) } } : {};
+  fs.writeFileSync(작업파일, JSON.stringify({ files, prompt, out, head: 스튜디오길 ? '카본 스튜디오 답' : '카본 웹 답', ...(답분 ? { answerMin: 답분 } : {}),
+    ...스튜디오칸, ...(동의허락 && String(동의허락).trim() ? { 동의허락: String(동의허락).trim() } : {}) }, null, 1), 'utf8');
+  const 답모델 = 스튜디오길 ? 스튜디오모델 : 웹모델;
+  // 스튜디오는 임시 채팅이라 보낸 대화를 다시 읽지 않는다 — 실행기가 줄을 바꿔 세 번까지 보내고, 못 받고 끝나면 여기서 다시 부르지 않고 던진다
+  const 표시파일 = 스튜디오길 ? 스튜디오표시경로(out) : 웹.표시경로(out);
 
   const 시작 = 지금();
   let 마감 = 시작 + 제한ms;
@@ -329,7 +349,7 @@ async function 카본웹묻기({ 지시, 글자료 = [], 첨부 = [], 스키마 
   let 못보냄 = 0, 꼬리 = '';
   while (지금() < 마감) {
     const 부른때 = 지금(), 앞오류 = 오류적음();
-    const r = await 실행({ 작업파일, 역할, 제한ms: Math.max(60_000, 마감 - 지금()), 알리기, 표시파일: 웹.표시경로(out), 보낸뒤ms });
+    const r = await 실행({ 작업파일, 역할, 제한ms: Math.max(60_000, 마감 - 지금()), 알리기, 표시파일, 보낸뒤ms, ...(스튜디오길 ? { 곳 } : {}) });
     꼬리 = r?.꼬리 || 꼬리;
     if (웹.답있음(out)) {
       const 원문 = fs.readFileSync(out, 'utf8');
@@ -338,12 +358,16 @@ async function 카본웹묻기({ 지시, 글자료 = [], 첨부 = [], 스키마 
       try { fs.renameSync(out, 옮길곳); } catch { /* 옮기지 못해도 답은 쓴다 */ }
       if (받을꼴 === '글') {
         const 글 = 글블록뽑기(몸);
-        if (!글.trim()) throw new Error(`카본 웹 답이 비었다 — ${옮길곳}`);
-        return { 값: null, text: 글, 원문: 몸, 초: Math.round((지금() - 시작) / 1000), selectedModel: 웹모델, 방 };
+        if (!글.trim()) throw new Error(`카본 ${스튜디오길 ? '스튜디오' : '웹'} 답이 비었다 — ${옮길곳}`);
+        return { 값: null, text: 글, 원문: 몸, 초: Math.round((지금() - 시작) / 1000), selectedModel: 답모델, 방 };
       }
       const 값 = JSON뽑기(몸, 스키마);
-      if (!값) throw new Error(`카본 웹 답이 JSON이 아니다(${몸.trim().slice(0, 160).replace(/\s+/g, ' ')}) — ${옮길곳}`);
-      return { 값, text: JSON.stringify(값), 원문: 몸, 초: Math.round((지금() - 시작) / 1000), selectedModel: 웹모델, 방 };
+      if (!값) throw new Error(`카본 ${스튜디오길 ? '스튜디오' : '웹'} 답이 JSON이 아니다(${몸.trim().slice(0, 160).replace(/\s+/g, ' ')}) — ${옮길곳}`);
+      return { 값, text: JSON.stringify(값), 원문: 몸, 초: Math.round((지금() - 시작) / 1000), selectedModel: 답모델, 방 };
+    }
+    if (스튜디오길) {
+      fs.rmSync(표시파일, { force: true }); // 끊긴 실행이 남긴 표시 — 다음 부름이 「보냈다」로 잘못 기다리지 않게
+      throw new Error(`카본 AI 스튜디오로 받지 못했다(실행기가 줄을 바꿔 보내고도 답이 없다) · ${꼬리.trim().split(/\r?\n/).slice(-3).join(' / ').slice(0, 400)}`);
     }
     if (fs.existsSync(웹.표시경로(out))) { 보낸뒤마감(); 못보냄 = 0; await 쉬기(Math.min(쉼ms, Math.max(0, 마감 - 지금()))); continue; }
     못보냄 += 1;
@@ -361,8 +385,8 @@ function 검수답분(의뢰서) {
   return Buffer.byteLength(String(의뢰서 || ''), 'utf8') > 100_000 ? 30 : 20;
 }
 
-async function 검수웹부르기({ prompt, schema, timeoutMs = null, 그림들 = [], 알리기 = () => {}, 실행, 방뿌리, 쉼ms } = {}) {
-  const 그림 = 그림들.slice(0, 4);
+async function 검수웹부르기({ prompt, schema, timeoutMs = null, 그림들 = [], 알리기 = () => {}, 실행, 방뿌리, 쉼ms, 곳 = '웹' } = {}) {
+  const 그림 = 곳 === '스튜디오' ? [] : 그림들.slice(0, 4);
   const 지시 = [
     '이 대화는 SYNK 코드 · 화면 변경의 검수 의뢰다. 첨부한 글 파일 「검수의뢰」가 의뢰서 전문이다. 처음부터 끝까지 읽고 그 안의 지시를 그대로 따르라.',
     그림.length ? `첨부한 그림 ${그림.length}장은 의뢰서 화면 항목의 「후」 캡처(바뀐 뒤 화면)다. 글로 적힌 넘침 · 오류와 함께 실제 화면을 눈으로 보고 판단하라.` : '',
@@ -372,8 +396,14 @@ async function 검수웹부르기({ prompt, schema, timeoutMs = null, 그림들 
   // 기본 12분에 끊으면 생각 중인 대화가 저장되지 않아 다시 보내야 한다 — 백KB 넘는 의뢰서는 30분, 그 밖은 20분 기다린다
   const 답분 = 검수답분(prompt);
   const r = await 카본웹묻기({ 지시, 글자료: [{ 이름: '검수의뢰', 글: prompt }], 첨부: 그림, 스키마: schema, 답분, 오류시간뺌: true,
-    제한ms: Math.max(기본제한ms, Number(timeoutMs) || 0), 알리기, ...(실행 ? { 실행 } : {}), ...(방뿌리 ? { 방뿌리 } : {}), ...(쉼ms != null ? { 쉼ms } : {}) });
-  return { text: r.text, selectedModel: r.selectedModel, usage: null, invocationStarted: true, 통로: '웹', 방: r.방 };
+    제한ms: Math.max(기본제한ms, Number(timeoutMs) || 0), 알리기, ...(실행 ? { 실행 } : {}), ...(방뿌리 ? { 방뿌리 } : {}), ...(쉼ms != null ? { 쉼ms } : {}),
+    ...(곳 === '스튜디오' ? { 곳 } : {}) });
+  return { text: r.text, selectedModel: r.selectedModel, usage: null, invocationStarted: true, 통로: 곳 === '스튜디오' ? '스튜디오' : '웹', 방: r.방 };
+}
+
+/** 검수묶음 카본 묶음 한 개를 AI 스튜디오 놀이터로(12-17) — 100KB 넘는 백엔드 의뢰서가 먼저 쓴다. 의뢰서는 공개 저장소 변경이라 공개 자료다. 그림은 붙이지 않는다. */
+function 스튜디오검수부르기(a = {}) {
+  return 검수웹부르기({ ...a, 그림들: [], 곳: '스튜디오' });
 }
 
 // 웹 직시청 답에 더 받는 소리 칸 — 웹은 그림과 소리를 한꺼번에 물으면 「시각 프레임만 확인」 · 「오디오 미수신」으로 답한 적이 있다
@@ -422,4 +452,5 @@ async function 직시청웹부르기({ request, files, timeoutMs = null, 알리�
   return JSON.stringify(답);
 }
 
-module.exports = { 웹모델, 지시한도, 기본제한ms, 통로고르기, 웹자리있나, 빈줄수, JSON뽑기, 나무JSON읽기, 글블록뽑기, 검수답분, 아르곤웹돌리기, 카본웹묻기, 검수웹부르기, 직시청웹부르기 };
+module.exports = { 웹모델, 스튜디오모델, 지시한도, 기본제한ms, 통로고르기, 웹자리있나, 빈줄수, JSON뽑기, 나무JSON읽기, 글블록뽑기, 검수답분, 아르곤웹돌리기, 카본웹묻기, 검수웹부르기,
+  스튜디오검수부르기, 스튜디오표시경로, 직시청웹부르기 };

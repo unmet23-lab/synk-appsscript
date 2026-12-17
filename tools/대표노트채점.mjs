@@ -286,9 +286,11 @@ export function 카본답읽기(글, 순번표) {
   throw new Error('카본 답에서 순번이 맞는 JSON 배열을 찾지 못했다');
 }
 
-function 카본부르기(요청, 답경로) {
+// 웹(12-17 유호님 「카본으로 검수하는 워크플로우중에 퀄리티 저하 크지 않은선에서 전부 웹 제미나이로」): 합성 말은 같은 카본을 Gemini Ultra 웹이 먼저
+// 받는다(--웹, 웹이 던지면 agy로 한 번). 동의녹음(학생 말)은 메타 「카본경로확인」으로 확인한 구독 경로(agy) 그대로 둔다 — 웹 앱은 데이터 처리가 다르다.
+function 카본부르기(요청, 답경로, { 웹 = false } = {}) {
   return new Promise((풀림, 막힘) => {
-    const p = spawn(process.execPath, [path.join(여기, 'lib/제미나이구독호출.js'), '--model', 'gemini-4-carbon', '--thinking', 'high', '-o', 답경로, '--timeout', '900000'], { stdio: ['pipe', 'ignore', 'pipe'] });
+    const p = spawn(process.execPath, [path.join(여기, 'lib/제미나이구독호출.js'), '--model', 'gemini-4-carbon', '--thinking', 'high', '-o', 답경로, '--timeout', '900000', ...(웹 ? ['--웹'] : [])], { stdio: ['pipe', 'ignore', 'pipe'] });
     let 오류글 = '';
     p.stderr.on('data', (d) => { 오류글 += d; });
     p.on('error', 막힘);
@@ -299,7 +301,7 @@ function 카본부르기(요청, 답경로) {
 }
 
 /** 카본(다른 회사 AI)에게 같은 기준으로 맡긴다 — 섞은 순서로 25줄씩 나눠 따로 보낸다. 돌려주는 것: {답, 보낸수, 받은수, 겹침, 빠짐, 실패묶음}. */
-async function 카본채점(줄들, 밖) {
+async function 카본채점(줄들, 밖, { 웹 = false } = {}) {
   const 섞은 = 섞기(줄들), 묶음들 = [];
   for (let i = 0; i < 섞은.length; i += 카본묶음) 묶음들.push(섞은.slice(i, i + 카본묶음));
   const 모음 = { 답: new Map(), 보낸수: 줄들.length, 받은수: 0, 겹침: [], 빠짐: [], 실패묶음: [] };
@@ -308,7 +310,7 @@ async function 카본채점(줄들, 밖) {
     const 요청경로 = path.join(밖, `카본_요청_${n + 1}.txt`), 답경로 = path.join(밖, `카본_답_${n + 1}.json`);
     fs.writeFileSync(요청경로, 요청);
     try {
-      await 카본부르기(요청, 답경로);
+      await 카본부르기(요청, 답경로, { 웹 });
       const 읽음 = 카본답읽기(JSON.parse(fs.readFileSync(답경로, 'utf8')).text ?? '', 순번표);
       for (const [k, v] of 읽음.답) 모음.답.set(k, v);
       모음.받은수 += 읽음.받은수; 모음.겹침.push(...읽음.겹침); 모음.빠짐.push(...읽음.빠짐);
@@ -506,7 +508,7 @@ async function main() {
   // 4. 둘째 채점(카본) — 같은 기준, 다른 회사. 답을 하나도 받지 못하면 실패로 적는다.
   let 카본판 = null;
   if (o.둘째 === '카본') {
-    카본판 = await 카본채점(채점할, 밖);
+    카본판 = await 카본채점(채점할, 밖, { 웹: 메타.출처 === '합성' });
     카본판.쓸수있음 = 0;
     for (const r of 채점할) {
       const 원 = 카본판.답.get(String(r.id)), c = 채점결정(원);
