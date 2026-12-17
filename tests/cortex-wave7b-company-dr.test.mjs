@@ -20,17 +20,21 @@ const python = [env.PYTHON, 'python3', 'python',
   join(homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe')]
   .filter(Boolean).find(name => spawnSync(name, ['-c',
     'import sqlite3, sys; assert sys.version_info >= (3,11) and hasattr(sqlite3.Connection, "serialize")'],
-  {windowsHide:true, env}).status === 0);
+  {windowsHide:true, env, stdio:'ignore'}).status === 0);
 
 function run(source) {
-  assert.ok(python, 'Python 3.11+ with sqlite3.serialize is required');
   assert.ok(pin && existsSync(binary), 'Install the pinned company DR CLI for ' + key);
+  return JSON.parse(runPython(source));
+}
+
+function runPython(source) {
+  assert.ok(python, 'Python 3.11+ with sqlite3.serialize is required');
   const result = spawnSync(python, ['-I', '-B', '-X', 'utf8', '-c', setup + source, deploy, binary],
-    {env, encoding:'utf8', timeout:240_000, windowsHide:true});
+    {env, encoding:'utf8', timeout:240_000, windowsHide:true, stdio:['ignore','pipe','pipe']});
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stderr, '');
-  return JSON.parse(result.stdout);
+  return result.stdout;
 }
 
 const setup = String.raw`
@@ -166,6 +170,133 @@ with tempfile.TemporaryDirectory(suffix='-w7b') as folder:
     print(json.dumps([row[0] for row in expected]))
 `);
   assert.deepEqual(rows, [0,(1<<20)-1,1<<20,(3<<20)+5]);
+});
+
+// These launcher checks also run on workers without the pinned Rust binary.
+const mediaRoots = String.raw`
+import errno, types, unittest
+m = load('backup-media.py')
+mode('auto')
+check = unittest.TestCase()
+P = type(deploy)
+if os.name == 'posix':
+    os.umask(0o077)
+with tempfile.TemporaryDirectory() as tmp:
+    root = P(tmp).resolve()
+    explicit = root / 'override'
+    system = root / 'opt/synk/company-dr'
+    checkout = root / 'deploy/company-dr-rs'
+    for folder in (explicit, system, checkout):
+        folder.mkdir(parents=True)
+        (folder / 'bridge.py').write_text(f'def resolve(mode, error): return {folder.name!r}')
+    m.__file__ = str(checkout.parent / 'backup-media.py')
+    uid = root.stat().st_uid or 1000
+    m.os = types.SimpleNamespace(name='posix', environ=os.environ, path=os.path, lstat=os.lstat, geteuid=lambda:uid)
+    def select(path):
+        return system if str(path) == '/opt/synk/company-dr' else P(path)
+    # Windows reports group/other write bits even on private temporary files.
+    lstat = P.lstat
+    def private_info(path):
+        info = lstat(path)
+        if os.name != 'nt':
+            return info
+        # The stat tuple omits the Windows attributes used to reject reparse points.
+        return os.stat_result((info.st_mode & ~0o022, *info[1:]),
+                              {'st_file_attributes': info.st_file_attributes})
+    with patch.object(sys, 'platform', 'linux'), patch.object(pathlib, 'Path', side_effect=select) as paths, \
+         patch.object(P, 'lstat', private_info), \
+         patch.dict(os.environ, SYNK_COMPANY_DR_HOME=str(explicit), SYNK_DR_TELEMETRY_DIR=str(root / 'usage')):
+        paths.home.return_value = root
+`;
+
+test('미디어 백업은 설치 경로와 브리지, 핀의 조회 오류를 미설치로 처리하지 않는다', () => {
+  runPython(mediaRoots + String.raw`
+        for choice in ('auto', 'require'):
+            mode(choice)
+            for target in (explicit, explicit / 'bridge.py', explicit / 'pins.json'):
+                for code in (errno.EACCES, errno.ELOOP, errno.EIO):
+                    def probe(path):
+                        if path == target:
+                            raise OSError(code, 'lookup failed')
+                        return os.lstat(path)
+                    with patch.object(m.os, 'lstat', probe), check.assertRaisesRegex(m.Failure, '^COMPANY_DR_PIN_MISMATCH$'):
+                        m.company_dr()
+`);
+});
+
+test('미디어 백업은 지정 경로와 Linux 시스템 설치본을 먼저 찾고 명시한 체크아웃도 엄격히 검사한다', () => {
+  runPython(mediaRoots + String.raw`
+        assert m.company_dr() == explicit.name
+        del os.environ['SYNK_COMPANY_DR_HOME']
+        assert m.company_dr() == system.name
+        (checkout / 'pins.json').mkdir()
+        os.environ['SYNK_COMPANY_DR_HOME'] = str(checkout)
+        with check.assertRaisesRegex(m.Failure, '^COMPANY_DR_PIN_MISMATCH$'):
+            m.company_dr()
+`);
+});
+
+test('미디어 백업은 일반 사용자의 홈을 알 수 없어도 시스템 설치본과 Python 폴백을 사용한다', () => {
+  runPython(mediaRoots + String.raw`
+        del os.environ['SYNK_COMPANY_DR_HOME']
+        os.environ.pop('HOME', None)
+        paths.home.side_effect = RuntimeError('no home')
+        assert m.company_dr() == system.name
+        # The shipped bridge enumerates the installation paths again during resolve.
+        (system / 'bridge.py').write_bytes((deploy / 'company-dr-rs/bridge.py').read_bytes())
+        with patch.object(os, 'geteuid', return_value=uid, create=True), patch('platform.machine', return_value='x86_64'):
+            assert m.company_dr() is None
+            mode('require')
+            with check.assertRaisesRegex(m.Failure, '^COMPANY_DR_NATIVE_REQUIRED$'):
+                m.company_dr()
+            data = b'fixture'
+            digest = hashlib.sha256(data).hexdigest()
+            target = system / digest / exe.name
+            target.parent.mkdir()
+            target.write_bytes(data)
+            target.chmod(0o700)
+            pin = dict(sha256=digest, bytes=len(data))
+            (system / 'pins.json').write_text(json.dumps(dict(version=1, targets={'linux-x64':pin})))
+            assert m.company_dr().path == target
+            target.write_bytes(b'tamper!')
+            with check.assertRaisesRegex(m.Failure, '^COMPANY_DR_PIN_MISMATCH$'):
+                m.company_dr()
+            (system / 'pins.json').unlink()
+            mode('auto')
+        (system / 'bridge.py').unlink()
+        assert m.company_dr() == checkout.name
+        (checkout / 'bridge.py').unlink()
+        assert m.company_dr() is None
+`);
+});
+
+test('미디어 백업은 브리지 로드와 실행 오류를 핀 오류로 바꾸고 기존 실패 코드는 보존한다', () => {
+  runPython(mediaRoots + String.raw`
+        for source in ('raise PermissionError()', 'def resolve(', 'pass', 'def resolve(mode, error): raise OSError()'):
+            (explicit / 'bridge.py').write_text(source)
+            with check.assertRaisesRegex(m.Failure, '^COMPANY_DR_PIN_MISMATCH$'):
+                m.company_dr()
+        (explicit / 'bridge.py').write_text("def resolve(mode, error): raise error('COMPANY_DR_NATIVE_REQUIRED')")
+        with check.assertRaisesRegex(m.Failure, '^COMPANY_DR_NATIVE_REQUIRED$'):
+            m.company_dr()
+`);
+});
+
+test('미디어 해시 묶음은 폴백 결정을 재사용하고 단독 해시는 실행기를 한 번만 선택한다', () => {
+  runPython(String.raw`
+m = load('backup-media.py')
+with tempfile.TemporaryFile() as a, tempfile.TemporaryFile() as b, patch.object(m, 'company_dr', return_value=None) as resolve:
+    fds, expected = [], []
+    for file, data in ((a, b'one'), (b, b'two')):
+        file.write(data)
+        file.flush()
+        fds.append(file.fileno())
+        expected.append((hashlib.sha256(data).hexdigest(), hashlib.md5(data).digest(), len(data)))
+    assert m.media_hash_batch(None, [{}, {}], fds, m.Budget(), None) == expected
+    resolve.assert_not_called()
+    assert m.digests(fds[0], m.Budget()) == expected[0]
+    resolve.assert_called_once_with()
+`);
 });
 
 test('미설치 auto는 Python으로 돌아가고 require와 변조된 핀은 실패한다', native, () => {
@@ -538,7 +669,7 @@ with tempfile.TemporaryDirectory(suffix='-w7br3') as tmp:
                     st_size=actual.st_size,st_dev=actual.st_dev,st_ino=actual.st_ino)
     lstat=P.lstat
     fstat=os.fstat
-    posix=types.SimpleNamespace(name='posix',path=os.path,environ=os.environ,geteuid=lambda:0)
+    posix=types.SimpleNamespace(name='posix',path=os.path,lstat=os.lstat,environ=os.environ,geteuid=lambda:0)
     def select(path):
         return host if str(path)=='/opt/synk/company-dr' else P(path)
     def dispatch(path):
@@ -847,7 +978,7 @@ print('true')
 });
 
 test('실제 resolve가 고른 실행기만 기록하고 관측 실패나 핀 거절로 가짜 횟수를 만들지 않는다', () => {
-  const r = spawnSync(python, ['-I', '-B', '-X', 'utf8', '-c', setup + `
+  assert.equal(runPython(`
 bridge = load('company-dr-rs/bridge.py')
 with tempfile.TemporaryDirectory() as folder:
     root = P(folder)
@@ -886,8 +1017,5 @@ with tempfile.TemporaryDirectory() as folder:
     with patch.object(bridge.sys, 'platform', 'win32'), patch.object(P, 'mkdir', side_effect=AssertionError) as mkdir:
         bridge.record_usage('native')
         assert not mkdir.called and bridge.read_evidence() == []
-`, deploy, binary], {env, encoding:'utf8', windowsHide:true});
-  assert.ifError(r.error);
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stderr + r.stdout, '');
+`), '');
 });

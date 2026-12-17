@@ -80,6 +80,7 @@ BLOCK = 1024 * 1024
 # development PC run the tests; any other platform without these flags refuses.
 SECURE = hasattr(os, 'O_NOFOLLOW') and os.open in os.supports_dir_fd
 BINARY = getattr(os, 'O_BINARY', 0)
+_UNSET = object()
 
 
 class Failure(Exception):
@@ -202,6 +203,14 @@ def read_json_file(directory, name):
         os.close(fd)
 
 
+def _exists(path):
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return True
+
+
 def company_dr():
     """Keep the standalone Python path available for the 14-day rollback window."""
     mode = os.environ.get('SYNK_COMPANY_DR_NATIVE', 'auto')
@@ -211,8 +220,9 @@ def company_dr():
         raise Failure('COMPANY_DR_NATIVE_MODE')
     import runpy
     from pathlib import Path
-    import stat
-    roots = []
+    override = os.environ.get('SYNK_COMPANY_DR_HOME')
+    explicit_home = Path(override) if override else None
+    roots = [explicit_home] if explicit_home else []
     checkout = None
     source = globals().get('__file__')
     if source and source != '<stdin>':
@@ -225,14 +235,16 @@ def company_dr():
             checkout = folder
         elif folder.name == 'company-dr':
             roots.append(folder)
-        if checkout:
-            roots.append(checkout)
-    if os.environ.get('SYNK_COMPANY_DR_HOME'):
-        roots.append(Path(os.environ['SYNK_COMPANY_DR_HOME']))
     if sys.platform == 'linux':
         roots.append(Path('/opt/synk/company-dr'))
-        if os.geteuid() != 0:
+    if checkout:
+        roots.append(checkout)
+    home_unavailable = False
+    if sys.platform == 'linux' and os.geteuid() != 0:
+        try:
             roots.append(Path.home() / '.local/share/synk/company-dr')
+        except RuntimeError:
+            home_unavailable = True
     if os.name == 'nt' and os.environ.get('LOCALAPPDATA'):
         roots.append(Path(os.environ['LOCALAPPDATA']) / 'SYNK/company-dr')
 
@@ -244,15 +256,15 @@ def company_dr():
     for root in dict.fromkeys(roots):
         bridge = root / 'bridge.py'
         pins = root / 'pins.json'
-        optional = root == checkout and os.name != 'nt'
+        optional = root == checkout and root != explicit_home and os.name != 'nt'
         try:
-            if not os.path.lexists(root):
+            if not _exists(root):
                 continue
             # Group-writable checkouts must supply neither code nor pins.
             if optional and root.parent.name == 'deploy' and not trusted(root.parent, stat.S_ISDIR):
                 continue
-            has_bridge = os.path.lexists(bridge)
-            has_pins = os.path.lexists(pins)
+            has_bridge = _exists(bridge)
+            has_pins = _exists(pins)
             if (not trusted(root, stat.S_ISDIR)
                     or (has_bridge and not trusted(bridge, stat.S_ISREG))
                     or (has_pins and not trusted(pins, stat.S_ISREG))):
@@ -268,11 +280,21 @@ def company_dr():
                     if not isinstance(targets, dict) or sys.platform + '-' + arch in targets:
                         raise Failure('COMPANY_DR_PIN_MISMATCH')
                 continue
-        except (OSError, ValueError, TypeError, KeyError) as exc:
-            if optional and isinstance(exc, OSError):
-                continue
+        except (OSError, ValueError, TypeError, KeyError):
             raise Failure('COMPANY_DR_PIN_MISMATCH') from None
-        return runpy.run_path(str(bridge))['resolve'](mode, Failure)
+        try:
+            launcher = runpy.run_path(str(bridge))
+            resolve = launcher['resolve']
+            if home_unavailable and 'roots' in launcher:
+                # The installed bridge calls Path.home() again. Keep its Linux search
+                # order without the unavailable home, only in this run_path namespace.
+                candidates = (explicit_home, launcher['SYSTEM'], launcher['HERE'])
+                resolve.__globals__['roots'] = lambda: filter(None, candidates)
+            return resolve(mode, Failure)
+        except Failure:
+            raise
+        except Exception:
+            raise Failure('COMPANY_DR_PIN_MISMATCH') from None
     if mode == 'require':
         raise Failure('COMPANY_DR_NATIVE_REQUIRED')
     return None
@@ -296,8 +318,9 @@ def unpack_digest(row):
         raise Failure('COMPANY_DR_NATIVE_FAILED') from None
 
 
-def digests(fd, budget):
-    native = company_dr()
+def digests(fd, budget, native=_UNSET):
+    if native is _UNSET:
+        native = company_dr()
     if native:
         budget.check()
         os.lseek(fd, 0, os.SEEK_SET)
@@ -722,7 +745,7 @@ def send_bodies(storage, bucket, prefix, manifest, media, owner, budget, summary
 
 def media_hash_batch(directory, items, fds, budget, native):
     if native is None:
-        return [digests(fd, budget) for fd in fds]
+        return [digests(fd, budget, native) for fd in fds]
     budget.check()
     if SECURE:
         rows = native.run(['media-hash-batch', '--fds', *map(str, fds)], fds=tuple(fds), timeout=remaining(budget))
