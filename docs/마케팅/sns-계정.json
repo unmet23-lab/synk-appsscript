@@ -18,7 +18,7 @@
     "coverRevision": "2026-12-09-blade-facet-v13",
     "previousCoverRevision": "2026-09-19-felt-glass-v4",
     "coverReview": "프로필최신화_20260919/커버_펠트글래스_v4/검수.json",
-    "note": "2026-12-09 통합 브랜드 로고(블레이드 패싯) 및 두 줄기 홈페이지 체계(SYNK 엔터테인먼트와 SYNK SHIFT) 기준으로 대표·브랜드·블로그·뉴스레터·클립·공식 Gmail 서명까지 순차 반영 및 재로딩·공개 HTTP 200 검증을 마쳤다(최신 문구 원천: 프로필최신화_20261209/확정문구표.md · 확정문구표_확장.md). 잔여 3곳(카카오 synkshift 휴대폰 2단계 인증, 텔레그램 @yuhobuilds QR/SMS 인증, 깃허브 unmet23-lab 웹 로그인 및 user 스코프)만 인증 대기로 기록했다. 아래 2026-09-19 v6 필드는 이전 이력 호환을 위해 보존한다. 2026-12-17에는 12-13 조직(SYNK 엔터테인먼트 STUDIOS, PULSE, LIFE와 SYNK SHIFT PRODUCTS, LABS, ACADEMY)과 12-17 PULSE 명단(전속 솔로 2인 노아, 시우)에 맞춰 유튜브 @yuhobuilds 설명, 링크드인 개인 소개(한국어, 영어)와 캐스팅북 카드, 링크드인 회사 개요(한국어)의 옛 5부서, 솔로 3인, AI 브리핑 라디오, 숏폼 자동 제작 표기를 고치고 다시 읽어 확인했다. PULSE 티스토리 설명은 카카오 로그인이 풀려 반영 대기다. 회사 페이지 영어 판(옛 네 브랜드 LAB, SHIFT, PULSE, PATH 소개가 한국어로 남아 있던 판)도 같은 날 확정본을 넣고 영어 공개 화면에서 다시 읽었다.",
+    "note": "2026-12-09 통합 브랜드 로고(블레이드 패싯) 및 두 줄기 홈페이지 체계(SYNK 엔터테인먼트와 SYNK SHIFT) 기준으로 대표·브랜드·블로그·뉴스레터·클립·공식 Gmail 서명까지 순차 반영 및 재로딩·공개 HTTP 200 검증을 마쳤다(최신 문구 원천: 프로필최신화_20261209/확정문구표.md · 확정문구표_확장.md). 잔여 3곳(카카오 synkshift 휴대폰 2단계 인증, 텔레그램 @yuhobuilds QR/SMS 인증, 깃허브 unmet23-lab 웹 로그인 및 user 스코프)만 인증 대기로 기록했다. 아래 2026-09-19 v6 필드는 이전 이력 호환을 위해 보존한다. 2026-12-17에는 12-13 조직(SYNK 엔터테인먼트 STUDIOS, PULSE, LIFE와 SYNK SHIFT PRODUCTS, LABS, ACADEMY)과 12-17 PULSE 명단(전속 솔로 2인 노아, 시우)에 맞춰 유튜브 @yuhobuilds 설명, 링크드인 개인 소개(한국어, 영어)와 캐스팅북 카드, 링크드인 회사 개요(한국어)의 옛 5부서, 솔로 3인, AI 브리핑 라디오, 숏폼 자동 제작 표기를 고치고 다시 읽어 확인했다. PULSE 티스토리 설명(솔로 2인)도 카카오 로그인이 풀려 있어 유호님 로그인 뒤 같은 날 넣고 다시 읽었다. 회사 페이지 영어 판(옛 네 브랜드 LAB, SHIFT, PULSE, PATH 소개가 한국어로 남아 있던 판)도 같은 날 확정본을 넣고 영어 공개 화면에서 다시 읽었다.",
     "historicalExecutionState": "프로필최신화_20260919/실행상태.json"
   },
   "policy": {
@@ -3541,14 +3541,13 @@
       "performanceCollect": "tistory 관리 화면 통계(로그인 화면 수집 대상)",
       "source": "docs/마케팅/티스토리_PULSE_솔리오_20261119/README.md",
       "displayName": "SYNK PULSE | 엔터테인먼트와 제작사 10년, AI 광고 영상",
-      "publicBio": "엔터테인먼트와 제작사에서 10년, 그 눈으로 AI 모델을 연출해 광고 영상을 만듭니다. 버추얼 아이돌 RIVET과 NOCTIN, 전속 솔로 모델 3인, 오리지널 캐릭터 5종 캐스팅과 제작 과정, 의뢰 안내를 정리합니다. 문의와 캐스팅북은 synk.im/studio 와 synk.im/pulse/casting 에서 확인하세요.",
+      "publicBio": "엔터테인먼트와 제작사에서 10년, 그 눈으로 AI 모델을 연출해 광고 영상을 만듭니다. 버추얼 아이돌 RIVET과 NOCTIN, 전속 솔로 모델 2인, 오리지널 캐릭터 5종 캐스팅과 제작 과정, 의뢰 안내를 정리합니다. 문의와 캐스팅북은 synk.im/studio 와 synk.im/pulse/casting 에서 확인하세요.",
       "avatarStatus": "blade-facet-pulse-dark-and-favicon-live-verified-2026-12-09",
       "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-pulse-dark.png",
       "avatarVerifiedAt": "2026-12-09",
-      "bioStatus": "pulse-career-frame-2026-12-14-ego-profile-7-kakao-login-saved-reread-and-public-title-og-verified",
-      "bioVerifiedAt": "2026-12-14",
-      "bioCopySource": "docs/마케팅/프로필최신화_20261209/확정문구표_확장.md",
-      "bioPending": "2026-12-17 확정본(전속 솔로 모델 2인)은 확정문구표_확장 6-1에 있다. ego Profile 7과 Aside 모두 카카오 로그인이 풀려 비밀번호 칸에서 멈춰 아직 넣지 못했다. 넣은 뒤 publicBio를 그 글로 바꾸고 이 칸을 지운다"
+      "bioStatus": "pulse-career-frame-solo-2-2026-12-17-ego-profile-7-kakao-login-by-owner-saved-reread-and-public-og-verified",
+      "bioVerifiedAt": "2026-12-17",
+      "bioCopySource": "docs/마케팅/프로필최신화_20261209/확정문구표_확장.md"
     },
     "solio-tistory": {
       "brand": "SHIFT",
