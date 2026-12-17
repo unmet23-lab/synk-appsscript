@@ -1,0 +1,3 @@
+file 'M7_0.png'
+duration 3.4
+file 'M7_0.png'

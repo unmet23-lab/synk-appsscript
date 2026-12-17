@@ -1,0 +1,23 @@
+{
+ "_예산": 200,
+ "M1": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M1",
+  "key": "lifts its lid open",
+  "ratio": "16:9"
+ },
+ "M9": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M9",
+  "key": "one short breath of a laugh through her nose",
+  "ratio": "16:9"
+ }
+}
