@@ -219,6 +219,26 @@ print(json.dumps({"편들": 편들, "남김": list(남김)}, ensure_ascii=False)
   assert.equal(이력줄(메인편).length, 1);
 });
 
+test('이작업본편 — synk-ops-path가 운영 사본을 연결 폴더(junction) 경로로 적어도 운영 사본으로 알아본다, 노드 · 파이썬 둘 다(12-17 검수 GA5)', (t) => {
+  const { 밑, 메인, 사본, 메인편, 사본편, 영상 } = 두작업본(t);
+  const 연결 = path.join(밑, '연결사본');
+  fs.symlinkSync(사본, 연결, 'junction');
+  쓰기(path.join(메인, '.git', 'synk-ops-path'), `${연결}\n`);
+  assert.equal(이력.이작업본편(메인편, 영상, 사본), 메인편, '노드: 연결 폴더로 적힌 운영 사본에서도 옮기지 않는다');
+  assert.equal(이력.이작업본편(메인편, 영상, 연결), 메인편, '노드: 연결 폴더 경로로 돌아도 같다');
+  fs.writeFileSync(path.join(메인, '.git', 'synk-ops-path'), path.join(밑, '다른사본') + '\n');
+  assert.equal(이력.이작업본편(메인편, 영상, 사본), 사본편, '노드: 다른 사본을 가리키면 그대로 옮긴다');
+  if (!파이썬) return;
+  fs.writeFileSync(path.join(메인, '.git', 'synk-ops-path'), `${연결}\n`);
+  const 코드 = `import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("검사이력", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+a = json.loads(sys.argv[2])
+print(json.dumps([m.이작업본편(*x) for x in a], ensure_ascii=False))`;
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', 코드, path.join(REPO, 'tools', 'lib', '검사이력.py'), JSON.stringify([[메인편, 영상, 사본], [메인편, 영상, 연결]])], { encoding: 'utf8', env: 켠환경 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).map((p) => path.resolve(p)), [path.resolve(메인편), path.resolve(메인편)], '파이썬: 연결 폴더로 적힌 운영 사본에서도 옮기지 않는다');
+});
+
 // ── 도구마다: 켬 · 끔 · 쓰기 실패의 출력과 끝 코드가 같다 ──
 function 세번(t, 만들기, 돌리기) {
   const 결과 = {};

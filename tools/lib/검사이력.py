@@ -91,12 +91,26 @@ def _안쪽(base, p):
     return r
 
 
+def _같은곳(가, 나):
+    """같은 폴더인가 — 연결 폴더(junction) · 링크 · 대소문자를 풀어 견준다(노드 판 같은곳 · tools/운영사본.js와 같다, 12-17 검수 GA5)."""
+    if not 가 or not 나:
+        return False
+
+    def 풀기(p):
+        try:
+            q = os.path.realpath(p)
+        except Exception:   # noqa: BLE001
+            q = os.path.abspath(p)
+        return os.path.normcase(q)
+    return 풀기(가) == 풀기(나)
+
+
 def _운영사본인가(공용, 뿌리):
     """공용 git 폴더의 synk-ops-path가 이 사본(뿌리)을 가리키나(tools/운영사본.js의 운영 사본)."""
     try:
         with open(os.path.join(공용, ".git", "synk-ops-path"), encoding="utf-8") as f:
             가리킴 = f.read().strip()
-        return bool(가리킴) and os.path.normcase(os.path.abspath(가리킴)) == os.path.normcase(os.path.abspath(뿌리))
+        return bool(가리킴) and _같은곳(가리킴, 뿌리)
     except Exception:   # noqa: BLE001
         return False
 
@@ -111,7 +125,7 @@ def 이작업본편(편, 시작, 뿌리=None):
             return 편
         뿌리 = os.path.abspath(뿌리 or REPO)
         공용 = _공용작업본(뿌리)
-        if os.path.normcase(os.path.abspath(공용)) == os.path.normcase(뿌리) or _운영사본인가(공용, 뿌리):
+        if _같은곳(공용, 뿌리) or _운영사본인가(공용, 뿌리):
             return 편
         rel편, rel시작 = _안쪽(공용, 편), _안쪽(공용, 시작)
         if rel편 is None or rel시작 is None:

@@ -72,17 +72,28 @@ function 안쪽(base, p) {
 // 일부러 공용 판을 고른 것이라 그대로 둔다. 이 사본에 그 편이 없어도 그대로다. 운영 사본(공용 git 폴더의 synk-ops-path가 가리키는 사본,
 // tools/운영사본.js)도 그대로다 — 거기서는 아무도 편을 올리지 않으니, 공용 작업본 편에 남겨야 그 편을 올리는 회차가 싣는다.
 // 뿌리는 시험만 넘긴다. 던지지 않는다.
+// 같은 폴더인가 — 연결 폴더(junction) · 링크 · 대소문자를 풀어 견준다(tools/운영사본.js 같은곳과 같다, 12-17 검수 GA5).
+// 노드는 모듈 경로를 실제 경로로 풀어 REPO가 실제 경로인데, synk-ops-path는 연결 폴더 경로일 수 있다.
+function 같은곳(가, 나) {
+  if (!가 || !나) return false;
+  const 풀기 = (p) => {
+    let q;
+    try { q = fs.realpathSync.native(p); } catch { q = path.resolve(p); }
+    return process.platform === 'win32' ? q.toLowerCase() : q;
+  };
+  return 풀기(가) === 풀기(나);
+}
 function 운영사본인가(공용, 뿌리) {
   try {
     const 가리킴 = fs.readFileSync(path.join(공용, '.git', 'synk-ops-path'), 'utf8').trim();
-    return Boolean(가리킴) && path.relative(path.resolve(가리킴), path.resolve(뿌리)) === '';
+    return Boolean(가리킴) && 같은곳(가리킴, 뿌리);
   } catch { return false; }
 }
 function 이작업본편(편, 시작, 뿌리 = REPO) {
   try {
     if (!편 || !시작) return 편;
     const 공용 = 공용작업본(뿌리);
-    if (path.relative(path.resolve(공용), path.resolve(뿌리)) === '' || 운영사본인가(공용, 뿌리)) return 편;
+    if (같은곳(공용, 뿌리) || 운영사본인가(공용, 뿌리)) return 편;
     const rel편 = 안쪽(공용, 편), rel시작 = 안쪽(공용, 시작);
     if (rel편 === null || rel시작 === null) return 편;
     if (있나(path.join(뿌리, rel시작))) return 편;

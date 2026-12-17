@@ -1875,35 +1875,76 @@ function 편검사이력들(c, 경로들) {
     .split('\0').filter(Boolean).map((줄) => ({ x: 줄[0], y: 줄[1], 경로: 줄.slice(3) })).filter((s) => 후보.includes(s.경로));
   if (!상태.length) return 결과;
   const 남긴 = c.공용 ? 남김읽기(c) : new Map();
+  // HEAD에 있는 장부 판 — 미추적(??)으로 보이는 장부도 본다. git rm으로 지운 자리에 검사 도구가 새 장부를 만들면 옛 줄을 지우게 된다(검수 GA2).
   const 머리항 = new Map();
-  const 추적 = 상태.filter((s) => s.x !== '?').map((s) => s.경로);
-  if (추적.length) {
-    for (const 줄 of git(['ls-tree', '-z', 'HEAD', '--', ...추적]).toString('utf8').split('\0')) {
-      if (!줄) continue;
-      const 탭 = 줄.indexOf('\t');
-      const [, 종류, sha] = 줄.slice(0, 탭).split(' ');
-      if (종류 === 'blob') 머리항.set(줄.slice(탭 + 1), sha);
-    }
+  for (const 줄 of git(['ls-tree', '-z', 'HEAD', '--', ...new Set(상태.map((s) => s.경로))]).toString('utf8').split('\0')) {
+    if (!줄) continue;
+    const 탭 = 줄.indexOf('\t');
+    const [, 종류, sha] = 줄.slice(0, 탭).split(' ');
+    if (종류 === 'blob') 머리항.set(줄.slice(탭 + 1), sha);
   }
-  for (const s of 상태) {
-    const 못 = (까닭) => 결과.못담음.push({ 경로: s.경로, 까닭 });
-    if (s.x === '?') { 결과.담음.push(s.경로); continue; }   // 새 장부 — origin에도 새로 생겼으면 쌓기가 양쪽 줄을 합친다
+  // 한 경로가 「D 」와 「??」로 두 번 나올 수 있다(지운 뒤 새로 생김) — 경로마다 한 번만 판정하고, 지운 쪽이 있으면 담지 않는다(검수 GA2)
+  const 경로별 = new Map();
+  for (const s of 상태) { if (!경로별.has(s.경로)) 경로별.set(s.경로, []); 경로별.get(s.경로).push(s); }
+  for (const [경로, 항들] of 경로별) {
+    const 못 = (까닭) => 결과.못담음.push({ 경로, 까닭 });
+    const 바탕sha = 남긴.has(경로) ? 남긴.get(경로).바탕 : 머리항.get(경로);
+    if (항들.some((s) => s.x === 'D' || s.y === 'D')) { 못('작업본에서 지워졌다(그 자리에 새 장부가 생겼어도 올리면 옛 줄을 지운다)'); continue; }
+    if (항들.length > 1) { 못(`작업본 상태가 덧붙임이 아니다(${항들.map((s) => `${s.x}${s.y}`).join(' · ')})`); continue; }
+    const s = 항들[0];
+    if (s.x === '?') {
+      // 새 장부 — origin에도 새로 생겼으면 쌓기가 양쪽 줄을 합친다. 바탕에 같은 경로가 있으면(지웠다 새로 만듦) 옛 줄을 지우니 담지 않는다.
+      if (바탕sha) 못('바탕에 있던 장부가 지워지고 새 장부가 생겼다 — 올리면 옛 줄을 지운다. 손으로 보고 올린다');
+      else 결과.담음.push(경로);
+      continue;
+    }
     if (c.공용 && s.x !== ' ') { 못('공용 작업본 인덱스에 스테이징돼 있다 — 남이 올려 둔 것일 수 있다'); continue; }
-    if (s.x === 'D' || s.y === 'D') { 못('작업본에서 지워졌다'); continue; }
     if (!/^[ MA]$/.test(s.x) || !/^[ M]$/.test(s.y)) { 못(`작업본 상태가 덧붙임이 아니다(${s.x}${s.y})`); continue; }
     try {
-      const 바탕sha = 남긴.has(s.경로) ? 남긴.get(s.경로).바탕 : 머리항.get(s.경로);
-      if (!바탕sha) { 결과.담음.push(s.경로); continue; }
-      const 바탕 = 블롭(git, c.저장, 바탕sha), 새 = fs.readFileSync(path.join(c.저장소, s.경로));
+      if (!바탕sha) { 결과.담음.push(경로); continue; }
+      const 바탕 = 블롭(git, c.저장, 바탕sha), 새 = fs.readFileSync(path.join(c.저장소, 경로));
       if (이진인가(바탕) || 이진인가(새)) { 못('바이너리다'); continue; }
       const 옛줄 = 줄나누기(글로(바탕)), 새줄 = 줄나누기(글로(새));
-      // 바탕의 마지막 줄은 줄바꿈 없이 끝났어도 같은 줄로 본다(그 뒤에 줄바꿈과 새 줄이 붙는다).
-      const 덧붙임 = 새줄.length >= 옛줄.length && 옛줄.every((l, i) => l.글 === 새줄[i].글);
-      if (덧붙임) 결과.담음.push(s.경로);
+      // 바탕의 마지막 줄은 줄바꿈 없이 끝났어도 같은 줄로 본다(그 뒤에 줄바꿈과 새 줄이 붙는다). 줄이 하나도 늘지 않았으면(마지막 줄바꿈만
+      // 지움 · 모드만 바뀜) 덧붙임이 아니다(검수 GA4). 커밋에 실제로 든 판은 C를 지은 뒤 장부다시보기가 바이트로 다시 본다(검수 GA1).
+      const 앞이같다 = 새줄.length >= 옛줄.length && 옛줄.every((l, i) => l.글 === 새줄[i].글);
+      if (앞이같다 && 새줄.length > 옛줄.length) 결과.담음.push(경로);
+      else if (앞이같다) 못('바탕 판 뒤에 더한 줄이 없다 — 마지막 줄바꿈이나 파일 모드만 바뀌었다. 손으로 보고 올린다');
       else 못('바탕 판 뒤에 줄만 더한 꼴이 아니다 — 옛 판이면 남이 올린 줄을 지운다. 손으로 보고 올린다');
     } catch (e) { 못(`읽지 못했다 — ${String(e.message || e).slice(0, 80)}`); }
   }
   return 결과;
+}
+
+// 바탕 바이트 뒤에 줄만 더했나(12-17 검수 GA1 · GA4) — 새 판이 바탕 바이트 그대로로 시작하고, 그 뒤에 글자가 있는 줄을 하나 이상 더했다.
+// 바탕이 줄바꿈 없이 끝났으면 더한 쪽은 줄바꿈부터여야 한다(아니면 바탕의 마지막 줄이 바뀐다).
+function 덧붙인바이트인가(옛, 새) {
+  if (!Buffer.isBuffer(옛) || !Buffer.isBuffer(새) || 새.length <= 옛.length || !새.subarray(0, 옛.length).equals(옛)) return false;
+  const 더함 = 새.subarray(옛.length).toString('utf8');
+  if (옛.length && 옛[옛.length - 1] !== 0x0a && !/^\r?\n/.test(더함)) return false;
+  return /[^\r\n]/.test(더함);
+}
+
+/**
+ * 함께 담은 편 장부를 커밋에 실제로 든 판으로 다시 본다(12-17 검수 GA1) — 편검사이력들이 고른 때와 C를 지은 때 사이(fetch, 다시 짓기)에
+ * 남이 장부를 바꿨을 수 있다. C의 바탕(e.옛) 바이트 뒤에 줄만 더했고(덧붙인바이트인가) 모드가 같아야 싣는다. 못 실을 장부를 { 경로, 까닭 }으로 준다.
+ */
+function 장부다시보기(c, 바뀜, 담음) {
+  const 뺄 = [];
+  for (const p of 담음) {
+    const e = 바뀜.find((x) => x.경로 === p);
+    if (!e) continue;                       // 바탕과 같아 커밋에 들지 않았다
+    const 못 = (까닭) => 뺄.push({ 경로: p, 까닭 });
+    if (!e.새) { 못('커밋을 지을 때 보니 작업본에서 지워졌다'); continue; }
+    if (!e.옛) continue;                    // 새 장부 — 지울 옛 줄이 없다
+    if (e.옛모드 !== e.새모드) { 못(`커밋을 지을 때 보니 파일 모드가 바뀌었다(${e.옛모드} → ${e.새모드})`); continue; }
+    try {
+      if (!덧붙인바이트인가(블롭(c.git, c.저장, e.옛), 블롭(c.git, c.저장, e.새))) {
+        못('커밋을 지을 때 보니 바탕 판 뒤에 줄만 더한 꼴이 아니다 — 고른 뒤 장부가 바뀌었다. 손으로 보고 올린다');
+      }
+    } catch (err) { 못(`커밋에 든 판을 읽지 못했다 — ${String(err.message || err).slice(0, 80)}`); }
+  }
+  return 뺄;
 }
 
 async function 올리기(옵션 = {}) {
@@ -1973,7 +2014,21 @@ async function 올리기(옵션 = {}) {
         if (꼬리) return { 결과: '멈춤', 이유: `공용 작업본 ${요약.가지}에 origin에 없는 커밋(꼬리)이 ${꼬리}개 있다 — 아무것도 올리지 않았다. ${꼬리안내}`, ...요약 };
       }
       if (이어 || !만든 || 만든.B !== B) {
-        const m = 이어 ? 남은커밋(c, B, O) : C만들기(c, B, 일);
+        let 지음 = 0;
+        const 짓기 = () => { if (c.고리.C만들기직전) c.고리.C만들기직전(차례, 지음++); return C만들기(c, B, 일); };
+        let m = 이어 ? 남은커밋(c, B, O) : 짓기();
+        // 함께 담은 편 장부는 커밋에 실제로 든 판으로 다시 본다(검수 GA1) — 고른 뒤(fetch, 다시 짓는 동안) 남이 장부를 바꿨으면 그 장부만 빼고
+        // 다시 짓는다. 준 경로는 그대로 올라가고, 뺀 장부는 못 담음으로 알린다. 다시 지은 커밋도 같은 확인을 거친다 — 그 사이 남은 장부가 또
+        // 바뀌었을 수 있다(다시 검수 ledger-fold-1217-2 GA1). 한 번에 하나 이상 빼니 담은 장부 수만큼 돌면 끝난다.
+        const 다시볼것 = () => (!이어 && m.결과 === '만듦' && 함께.담음.length ? 장부다시보기(c, m.바뀜, 함께.담음) : []);
+        for (let 뺄 = 다시볼것(); 뺄.length; 뺄 = 다시볼것()) {
+          for (const x of 뺄) {
+            함께.못담음.push(x);
+            함께.담음.splice(함께.담음.indexOf(x.경로), 1);
+            경로들.splice(경로들.indexOf(x.경로), 1);
+          }
+          m = 짓기();
+        }
         if (이어 && m.이미반영 && 실행 && B !== O) m.따라가기 = 안전이동(c, B, O);
         if (m.결과 !== '만듦') return { ...m, ...요약 };
         // 준 경로는 그대로이고 함께 담은 편 장부만 바뀌었으면 올리지 않는다 — 커밋 글이 장부와 맞지 않는다. 그 편의 다른 파일을 올릴 때 실린다.
@@ -2002,6 +2057,11 @@ async function 올리기(옵션 = {}) {
       if (검사.문제.length) return { 결과: '멈춤', 이유: 검사멈춤이유(검사.문제), 문제: 검사.문제, 용량: 검사.용량, ...요약 };
       요약.머리 = 계획.머리;
       요약.수 = 줄수(git, O, 계획.머리);
+      // origin 위에 다시 쌓으니 origin과 다른 것이 함께 담은 편 장부뿐이면 올리지 않는다(검수 GA3) — 준 경로의 변경은 이미 origin에 있어,
+      // 이 커밋 글로 장부만 올라가게 된다. 그 편을 다시 올릴 때 실리고, 장부만 올리려면 장부 경로를 직접 준다.
+      if (함께.담음.length && 요약.수.length && 요약.수.every((항) => 함께.담음.includes(항.경로))) {
+        return { 결과: '올릴 것 없음', 이유: '준 경로의 바뀐 내용이 이미 origin에 있다 — 다시 쌓으니 함께 담은 편 검사이력만 남았다(장부만 올리려면 장부 경로를 직접 준다)', ...요약 };
+      }
       for (const 항 of 요약.수) if (만든.변환경로.has(항.경로)) 항.변환됨 = true;
       요약.용량 = 검사.용량;
       const 크기 = 크기알림(git, O, 계획.머리, new Set(요약.수.map((x) => x.경로)));
