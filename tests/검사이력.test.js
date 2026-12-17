@@ -155,6 +155,70 @@ print(json.dumps(m.줄만들기(sys.argv[2], a["눈"], a["단계"], a["결과"],
   assert.equal(노드.걸림[1].글.length, 200);
 });
 
+// 공용 작업본(메인)과 그 연결 작업본(사본) 흉내 — 메인에만 git 밖 영상이 있다(12-17 최종 확인 예약의 꼴)
+function 두작업본(t) {
+  const 밑 = 임시(t, 'synk-hist-자리-');
+  const 메인 = path.join(밑, '메인'), 사본 = path.join(밑, '사본');
+  const 편이름 = path.join('docs', '마케팅', 'synkbrief_자리_20261217');
+  쓰기(path.join(메인, '.git', 'worktrees', '사본', 'commondir'), '../..\n');
+  쓰기(path.join(사본, '.git'), `gitdir: ${path.join(메인, '.git', 'worktrees', '사본')}\n`);
+  for (const 뿌리 of [메인, 사본]) 쓰기(path.join(뿌리, 편이름, '게시', '준비.json'), '{}');   // 추적 파일이라 양쪽에 있다
+  const 영상 = 쓰기(path.join(메인, 편이름, '게시', '최종.mp4'), 'x');
+  return { 밑, 메인, 사본, 메인편: path.join(메인, 편이름), 사본편: path.join(사본, 편이름), 영상 };
+}
+
+test('이작업본편(12-17) — 사본에서 공용 작업본의 git 밖 영상으로 편을 찾으면 사본의 같은 편에 남긴다. 추적 파일 · 편 폴더 · 메인 · 운영 사본 · 사본에 없는 편 · 밖 · SYNK_검사편은 그대로다', (t) => {
+  const { 밑, 메인, 사본, 메인편, 사본편, 영상 } = 두작업본(t);
+  assert.equal(이력.이작업본편(메인편, 영상, 사본), 사본편, 'git 밖 영상 → 사본의 같은 편');
+  assert.equal(이력.이작업본편(메인편, path.join(메인편, '게시', '준비.json'), 사본), 메인편, '사본에도 있는 추적 파일을 주면 일부러 고른 공용 판');
+  assert.equal(이력.이작업본편(메인편, 메인편, 사본), 메인편, '편 폴더를 주면 그대로');
+  assert.equal(이력.이작업본편(메인편, 영상, 메인), 메인편, '메인에서 돌면 그대로');
+  const 새편 = path.join(메인, 'docs', '마케팅', 'synkbrief_새_20261217');
+  쓰기(path.join(새편, '게시', '준비.json'), '{}');
+  assert.equal(이력.이작업본편(새편, 쓰기(path.join(새편, '게시', '최종.mp4'), 'x'), 사본), 새편, '사본에 그 편이 없으면 그대로');
+  const 밖편 = path.join(밑, '밖', 'synkbrief_밖');
+  쓰기(path.join(밖편, '게시', '준비.json'), '{}');
+  assert.equal(이력.이작업본편(밖편, path.join(밖편, '최종.mp4'), 사본), 밖편, '공용 작업본 밖이면 그대로');
+
+  const r = 이력.남기기({ 시작: 영상, 눈: '최종본검사', 단계: '최종 확인', 결과: '걸림', 끝코드: 1, 뿌리: 사본 });
+  assert.equal(r.남김, true, r.까닭);
+  assert.equal(이력줄(사본편).length, 1, '줄은 사본 편에 — 회차가 올리는 커밋에 함께 든다');
+  assert.equal(fs.existsSync(path.join(메인편, '게시', 이력.HISTORY)), false, '공용 작업본 편에는 쓰지 않는다');
+  const 앞 = process.env.SYNK_검사편;
+  process.env.SYNK_검사편 = 메인편;
+  try { assert.equal(이력.남기기({ 시작: 영상, 눈: '최종본검사', 단계: '최종 확인', 결과: '통과', 끝코드: 0, 뿌리: 사본 }).남김, true); }
+  finally { if (앞 === undefined) delete process.env.SYNK_검사편; else process.env.SYNK_검사편 = 앞; }
+  assert.equal(이력줄(메인편).length, 1, 'SYNK_검사편은 부른 도구가 정한 편이라 옮기지 않는다');
+
+  쓰기(path.join(메인, '.git', 'synk-ops-path'), `${사본}\n`);
+  assert.equal(이력.이작업본편(메인편, 영상, 사본), 메인편, '운영 사본에서는 옮기지 않는다 — 거기서는 아무도 편을 올리지 않는다');
+});
+
+test('이작업본편 — 파이썬 판도 같은 자리를 고르고 같은 자리에 남긴다', { skip: !파이썬 && '파이썬 없음' }, (t) => {
+  const { 메인, 사본, 메인편, 사본편, 영상 } = 두작업본(t);
+  const 경우 = [[메인편, 영상, 사본], [메인편, path.join(메인편, '게시', '준비.json'), 사본], [메인편, 메인편, 사본], [메인편, 영상, 메인]];
+  const 코드 = `import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("검사이력", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+a = json.loads(sys.argv[2])
+편들 = [m.이작업본편(*x) for x in a["경우"]]
+남김 = m.남기기(시작=a["영상"], 눈="최종본검사", 단계="최종 확인", 결과="걸림", 끝코드=1, 뿌리=a["사본"])
+print(json.dumps({"편들": 편들, "남김": list(남김)}, ensure_ascii=False))`;
+  const 돌리기 = () => {
+    const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', 코드, path.join(REPO, 'tools', 'lib', '검사이력.py'), JSON.stringify({ 경우, 영상, 사본 })], { encoding: 'utf8', env: 켠환경 });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const 파이 = 돌리기();
+  assert.deepEqual(파이.편들.map((p) => path.resolve(p)), 경우.map((x) => path.resolve(이력.이작업본편(...x))));
+  assert.equal(파이.남김[0], true, 파이.남김[1]);
+  assert.equal(이력줄(사본편).length, 1);
+  assert.equal(fs.existsSync(path.join(메인편, '게시', 이력.HISTORY)), false);
+  쓰기(path.join(메인, '.git', 'synk-ops-path'), `${사본}\n`);
+  const 운영 = 돌리기();
+  assert.equal(path.resolve(운영.편들[0]), path.resolve(메인편), '운영 사본에서는 옮기지 않는다');
+  assert.equal(이력줄(메인편).length, 1);
+});
+
 // ── 도구마다: 켬 · 끔 · 쓰기 실패의 출력과 끝 코드가 같다 ──
 function 세번(t, 만들기, 돌리기) {
   const 결과 = {};

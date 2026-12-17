@@ -20,10 +20,17 @@
 //   걸림 걸린 항목마다 검사의 규칙 이름, 점검표 번호(흠갈래.json 「올린검사」에 이어진 규칙만), 등급(걸림 · 확인), 글 한 줄
 // 같은 눈 · 같은 단계의 바로 앞 줄과 판 · 결과 · 걸림이 모두 같으면 덧붙이지 않는다(같은 판을 여러 번 돌려도 줄이 불지 않게).
 // 끄기: 환경 변수 SYNK_검사이력=끔.
+//
+// 어디에 남나(12-17): 줄은 이 도구가 도는 작업본의 편에 남긴다. 워크트리(예약 회차 · 세션 사본)에서 돌 때 준 경로가 공용 작업본의 git 밖
+//   파일(영상 · 받은 판은 .gitignore라 공용 작업본에만 있다 — tools/lib/게시묶음.js resolve)이면 공용 작업본의 편 대신 이 작업본의 같은 편에
+//   쓴다(이작업본편). 그래야 회차가 올리는 커밋에 함께 든다. 11-15~12-17에는 최종 확인 예약이 공용 작업본 영상으로 편을 찾아 공용 작업본
+//   검사이력에 줄을 쓰고 제 워크트리의 판정만 올려, 미커밋 장부가 56곳에 쌓였다(12-17 정리 b264aabf4e). 올리는 쪽은 tools/바로올리기.js가
+//   편 안의 경로를 올릴 때 그 편의 바뀐 검사이력을 함께 담는다(tools/lib/git-publish-core.cjs 편검사이력들).
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { 공용작업본 } = require('./공용작업본.js');
 
 const HISTORY = '검사이력.jsonl';
 const REPO = path.resolve(__dirname, '..', '..');
@@ -52,6 +59,36 @@ function 편찾기(시작) {
     }
   } catch { /* 못 찾으면 쓰지 않는다 */ }
   return null;
+}
+
+// base 안이면 base 기준 상대 경로, 아니면(같은 폴더 · 밖 · 다른 드라이브) null
+function 안쪽(base, p) {
+  const r = path.relative(path.resolve(base), path.resolve(p));
+  return r && !r.startsWith('..') && !path.isAbsolute(r) ? r : null;
+}
+
+// 이 작업본의 편(12-17) — 이 도구가 공용 작업본이 아닌 사본(뿌리)에서 도는데, 준 경로(시작)가 공용 작업본 안에 있고 이 사본에는 없는
+// 파일(git 밖 영상 · 받은 판)이라 공용 작업본의 편을 찾았으면, 이 사본의 같은 편 폴더를 준다. 준 경로가 이 사본에도 있으면(추적 파일 · 편 폴더)
+// 일부러 공용 판을 고른 것이라 그대로 둔다. 이 사본에 그 편이 없어도 그대로다. 운영 사본(공용 git 폴더의 synk-ops-path가 가리키는 사본,
+// tools/운영사본.js)도 그대로다 — 거기서는 아무도 편을 올리지 않으니, 공용 작업본 편에 남겨야 그 편을 올리는 회차가 싣는다.
+// 뿌리는 시험만 넘긴다. 던지지 않는다.
+function 운영사본인가(공용, 뿌리) {
+  try {
+    const 가리킴 = fs.readFileSync(path.join(공용, '.git', 'synk-ops-path'), 'utf8').trim();
+    return Boolean(가리킴) && path.relative(path.resolve(가리킴), path.resolve(뿌리)) === '';
+  } catch { return false; }
+}
+function 이작업본편(편, 시작, 뿌리 = REPO) {
+  try {
+    if (!편 || !시작) return 편;
+    const 공용 = 공용작업본(뿌리);
+    if (path.relative(path.resolve(공용), path.resolve(뿌리)) === '' || 운영사본인가(공용, 뿌리)) return 편;
+    const rel편 = 안쪽(공용, 편), rel시작 = 안쪽(공용, 시작);
+    if (rel편 === null || rel시작 === null) return 편;
+    if (있나(path.join(뿌리, rel시작))) return 편;
+    const 내편 = path.join(뿌리, rel편);
+    return 편인가(내편) ? 내편 : 편;
+  } catch { return 편; }
 }
 
 function json읽기(p) { try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, '')); } catch { return null; } }
@@ -164,11 +201,13 @@ function 줄들읽기(파일) {
 const 같은꼴 = (a) => JSON.stringify({ 판: a.판 || '', 결과: a.결과, 걸림: (a.걸림 || []).map((x) => [x.규칙, x.번호 ?? null, x.등급, x.글]), 더있음: a.더있음 || 0 });
 
 // 남기기 — 검사가 끝난 뒤 부른다. 던지지 않는다. → { 남김, 파일?, 까닭? }
+// o.뿌리는 시험만 넘긴다(이 도구가 도는 작업본 — 기본은 이 파일의 저장소).
 function 남기기(o = {}) {
   try {
     if (String(process.env.SYNK_검사이력 || '') === '끔') return { 남김: false, 까닭: 'SYNK_검사이력=끔' };
-    const 편 = 편찾기(o.편 || o.시작);   // SYNK_검사편이 있으면 그 폴더(부른 도구가 편을 알 때)
-    if (!편) return { 남김: false, 까닭: '편 폴더를 못 찾음' };
+    const 찾은 = 편찾기(o.편 || o.시작);   // SYNK_검사편이 있으면 그 폴더(부른 도구가 편을 알 때)
+    if (!찾은) return { 남김: false, 까닭: '편 폴더를 못 찾음' };
+    const 편 = process.env.SYNK_검사편 ? 찾은 : 이작업본편(찾은, o.편 || o.시작, o.뿌리 || REPO);
     const 줄 = 줄만들기({ ...o, 편 });
     const 파일 = path.join(편, '게시', HISTORY);
     const 앞 = 줄들읽기(파일).reverse().find((x) => x && x.눈 === 줄.눈 && x.단계 === 줄.단계);
@@ -185,4 +224,4 @@ function 남기기(o = {}) {
   }
 }
 
-module.exports = { HISTORY, 남기기, 줄만들기, 줄들읽기, 편찾기, 편인가, 길of, 엔진of, 지문, 번호찾기, 글다듬기, 경로꼴, 갈래파일 };
+module.exports = { HISTORY, 남기기, 줄만들기, 줄들읽기, 편찾기, 편인가, 이작업본편, 길of, 엔진of, 지문, 번호찾기, 글다듬기, 경로꼴, 갈래파일 };

@@ -57,6 +57,7 @@ test('고르기 — 바꾼 시험 · 시험 글의 경로·이름 · 기록 전�
     'tests/무관.test.js': "require('node:assert');\n",
     'tests/이름.test.js': "const 도구 = path.join(루트, 'tools', '바로올리기.js');\n",
     'tests/도움.js': '// CI가 돌지 않는 도움 파일\n',
+    'tests/장부.test.js': "const 장부 = path.join(편, '게시', '검사이력.jsonl');\n",
     'tools/가나다라.js': '', 'tools/바로올리기.js': '', 'README.md': '',
   });
   const 고름 = (바뀐) => 관련.고르기({ root, 바뀐, 지도: null });
@@ -67,6 +68,7 @@ test('고르기 — 바꾼 시험 · 시험 글의 경로·이름 · 기록 전�
   assert.equal(고름(['tests/무관.test.js']).까닭['tests/무관.test.js'], '바꾼 시험');
   assert.deepEqual(고름(['README.md']).시험, [], 'README.md 같은 흔한 이름은 글로 고르지 않는다');
   assert.deepEqual(고름(['tools/x/paused.json', 'tools/y/목록.json']).시험, [], 'paused.json · 목록.json 같은 공용 데이터 파일 이름은 단독 이름으로 고르지 않는다');
+  assert.deepEqual(고름(['docs/마케팅/가편/게시/검사이력.jsonl']).시험, [], '편마다의 검사이력.jsonl은 단독 이름으로 고르지 않는다(12-17 — 바로올리기가 편과 함께 싣는다)');
   assert.deepEqual(고름(['tests/도움.js']).시험, [], 'CI 무늬(tests/*.test.js) 밖 파일은 시험이 아니다');
   const 기록 = 고름(['docs/_ops/트랙.md', 'docs/현장노트/윈도우_셸.md']);
   assert.equal(기록.기록전용, true);

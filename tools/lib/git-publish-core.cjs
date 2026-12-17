@@ -12,6 +12,7 @@ const 관련시험 = 있으면('../관련시험.js');
 const 일꾼시험 = 있으면('../일꾼시험.js'); // push 전 관련 시험을 일꾼 서버에서 먼저 돈다(11-26) — 못 쓰면 이 PC에서 돈다
 const ci빨간불 = 있으면('../ci빨간불.js');
 const 낡은곳 = 있으면('../낡은곳.js');
+const 검사이력 = 있으면('./검사이력.js'); // 편 검사이력 함께 담기(12-17, 편검사이력들) — 편인가 · HISTORY만 쓴다
 
 const { 조각만들기, 고름읽기, 조각얹기, 줄끝맞추기, 줄나누기, 줄잇기, 줄차이, 공용문서인가, 패치분류 } = require('./git-commit-core.cjs');
 const { 쌓기, 올릴판검사, 세판합치기, 검사멈춤이유 } = require('./git-commit-plan.cjs');
@@ -1838,6 +1839,73 @@ function 안전이동(c, B, T) {
   return { 결과: '따라감' };
 }
 
+/**
+ * 편 검사이력 함께 담기(12-17) — 준 경로가 편 폴더(게시/준비.json · 컷표.json · 컷순서.json이 있는 폴더, 위로 여섯 층까지) 안이면 그 편의
+ * 바뀐 게시/검사이력.jsonl도 올릴 경로에 더한다. 검사 도구(최종본검사 · 컷연속성검사 · 받은뒤검사 · 올리기전검사)는 돌 때마다 그 장부에
+ * 한 줄씩 덧붙이는데(tools/lib/검사이력.js) 장부만 따로 올리는 회차가 없어, 공용 작업본에 미커밋으로 쌓였다(12-17 정리 b264aabf4e로 56곳,
+ * 같은 날 잔고증명서 편에서 다시). 그래서 편을 올리는 회차가 그 편의 장부를 함께 싣는다.
+ * 담지 않는 것: 이미 준 경로에 든 장부 · 공용 작업본 인덱스에 스테이징된 장부(남이 올려 둔 것일 수 있다) · 작업본에서 지운 장부 ·
+ * 바탕 판(공용 작업본이 남긴 경로면 그 바탕, 아니면 HEAD) 뒤에 줄만 더한 꼴이 아닌 장부(옛 판이면 남이 올린 줄을 지운다). 못 담은 것은 까닭과
+ * 함께 돌려줘 화면에 알린다. 장부 줄 합치기는 쌓기의 장부 덧붙임(git-commit-plan.cjs)이 맡는다.
+ * → { 담음: [경로…], 못담음: [{ 경로, 까닭 }] }
+ */
+function 편검사이력들(c, 경로들) {
+  const 결과 = { 담음: [], 못담음: [] };
+  if (!검사이력 || typeof 검사이력.편인가 !== 'function' || !경로들.length) return 결과;
+  const { git } = c;
+  const 편메모 = new Map();
+  const 편인가 = (d) => {
+    if (!편메모.has(d)) 편메모.set(d, Boolean(검사이력.편인가(path.join(c.저장소, ...d.split('/')))));
+    return 편메모.get(d);
+  };
+  const 장부들 = new Set();
+  for (const p of 경로들) {
+    if (/(^|\/)tests\/fixtures(\/|$)/.test(p)) continue;   // 검사이력.js 편찾기와 같다 — 시험 픽스처에는 장부를 쓰지 않는다
+    let d;
+    try { d = fs.statSync(path.join(c.저장소, p)).isDirectory() ? p : path.posix.dirname(p); } catch { d = path.posix.dirname(p); }
+    for (let i = 0; i < 6 && d && d !== '.'; i++) {
+      if (편인가(d)) { 장부들.add(`${d}/게시/${검사이력.HISTORY || '검사이력.jsonl'}`); break; }
+      if (path.posix.basename(d) === '마케팅') break;
+      d = path.posix.dirname(d);
+    }
+  }
+  const 후보 = [...장부들].filter((h) => !경로들.some((q) => h === q || h.startsWith(`${q}/`)));
+  if (!후보.length) return 결과;
+  const 상태 = git(['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', ...후보]).toString('utf8')
+    .split('\0').filter(Boolean).map((줄) => ({ x: 줄[0], y: 줄[1], 경로: 줄.slice(3) })).filter((s) => 후보.includes(s.경로));
+  if (!상태.length) return 결과;
+  const 남긴 = c.공용 ? 남김읽기(c) : new Map();
+  const 머리항 = new Map();
+  const 추적 = 상태.filter((s) => s.x !== '?').map((s) => s.경로);
+  if (추적.length) {
+    for (const 줄 of git(['ls-tree', '-z', 'HEAD', '--', ...추적]).toString('utf8').split('\0')) {
+      if (!줄) continue;
+      const 탭 = 줄.indexOf('\t');
+      const [, 종류, sha] = 줄.slice(0, 탭).split(' ');
+      if (종류 === 'blob') 머리항.set(줄.slice(탭 + 1), sha);
+    }
+  }
+  for (const s of 상태) {
+    const 못 = (까닭) => 결과.못담음.push({ 경로: s.경로, 까닭 });
+    if (s.x === '?') { 결과.담음.push(s.경로); continue; }   // 새 장부 — origin에도 새로 생겼으면 쌓기가 양쪽 줄을 합친다
+    if (c.공용 && s.x !== ' ') { 못('공용 작업본 인덱스에 스테이징돼 있다 — 남이 올려 둔 것일 수 있다'); continue; }
+    if (s.x === 'D' || s.y === 'D') { 못('작업본에서 지워졌다'); continue; }
+    if (!/^[ MA]$/.test(s.x) || !/^[ M]$/.test(s.y)) { 못(`작업본 상태가 덧붙임이 아니다(${s.x}${s.y})`); continue; }
+    try {
+      const 바탕sha = 남긴.has(s.경로) ? 남긴.get(s.경로).바탕 : 머리항.get(s.경로);
+      if (!바탕sha) { 결과.담음.push(s.경로); continue; }
+      const 바탕 = 블롭(git, c.저장, 바탕sha), 새 = fs.readFileSync(path.join(c.저장소, s.경로));
+      if (이진인가(바탕) || 이진인가(새)) { 못('바이너리다'); continue; }
+      const 옛줄 = 줄나누기(글로(바탕)), 새줄 = 줄나누기(글로(새));
+      // 바탕의 마지막 줄은 줄바꿈 없이 끝났어도 같은 줄로 본다(그 뒤에 줄바꿈과 새 줄이 붙는다).
+      const 덧붙임 = 새줄.length >= 옛줄.length && 옛줄.every((l, i) => l.글 === 새줄[i].글);
+      if (덧붙임) 결과.담음.push(s.경로);
+      else 못('바탕 판 뒤에 줄만 더한 꼴이 아니다 — 옛 판이면 남이 올린 줄을 지운다. 손으로 보고 올린다');
+    } catch (e) { 못(`읽지 못했다 — ${String(e.message || e).slice(0, 80)}`); }
+  }
+  return 결과;
+}
+
 async function 올리기(옵션 = {}) {
   // 재실행용 격리 사본 — 같은 올리기 안의 재시도는 하나를 다시 쓰고, 끝나면 치운다(12-07 3차 GA1)
   let 격리사본 = null;
@@ -1880,6 +1948,10 @@ async function 올리기(옵션 = {}) {
       건너뜀 ? `관련 시험 건너뜀: ${건너뜀}` : ''), 계획표건너뜀 ? `계획표 검사 건너뜀: ${계획표건너뜀}` : '');
     const 실행 = Boolean(옵션.실행);
     if (!이어 && 실행 && !메시지) throw new 사용법오류('커밋 메시지가 없다(-m "…" 또는 -F 파일)');
+    // 편 검사이력 함께 담기(12-17) — 준 경로가 편 안이면 검사 도구가 덧붙인 그 편의 장부도 싣는다(편검사이력들). --모두는 이미 다 담는다.
+    const 함께 = !모두 && !이어 ? 편검사이력들(c, 경로들) : { 담음: [], 못담음: [] };
+    경로들.push(...함께.담음);
+    const 함께보기 = 함께.담음.length || 함께.못담음.length ? { 편검사이력: 함께 } : {};
     const 일 = { 경로들, 조각, 모두, 폴더: Boolean(옵션.폴더), 줄끝그대로: Boolean(옵션.줄끝그대로), 메시지 };
     진행중작업(c);
 
@@ -1894,7 +1966,7 @@ async function 올리기(옵션 = {}) {
       const B = 머리(c);
       const 요약 = {
         작업본: c.공용 ? '공용' : '워크트리', 가지: c.가지 ? c.가지.replace(/^refs\/heads\//, '') : '(분리된 HEAD)',
-        원격: `${c.원격}/${c.원격가지}`, 바탕: B, 원격머리: O, ...(차례 > 1 ? { 다시한수: 차례 - 1 } : {}),
+        원격: `${c.원격}/${c.원격가지}`, 바탕: B, 원격머리: O, ...(차례 > 1 ? { 다시한수: 차례 - 1 } : {}), ...함께보기,
       };
       if (c.공용) {
         const 꼬리 = 꼬리수(c, B, O);
@@ -1904,6 +1976,10 @@ async function 올리기(옵션 = {}) {
         const m = 이어 ? 남은커밋(c, B, O) : C만들기(c, B, 일);
         if (이어 && m.이미반영 && 실행 && B !== O) m.따라가기 = 안전이동(c, B, O);
         if (m.결과 !== '만듦') return { ...m, ...요약 };
+        // 준 경로는 그대로이고 함께 담은 편 장부만 바뀌었으면 올리지 않는다 — 커밋 글이 장부와 맞지 않는다. 그 편의 다른 파일을 올릴 때 실린다.
+        if (함께.담음.length && m.바뀜.every((e) => 함께.담음.includes(e.경로))) {
+          return { 결과: '올릴 것 없음', 이유: '준 경로가 바탕과 같다 — 함께 담은 편 검사이력만 바뀌었다(그 편을 올릴 때 함께 올라간다. 장부만 올리려면 장부 경로를 직접 준다)', ...요약 };
+        }
         만든 = { ...m, B };
       }
       const 바탕들 = new Map(만든.바뀜.map((e) => [e.경로, e.새]));

@@ -3,6 +3,8 @@
 # 왜와 줄 꼴은 tools/lib/검사이력.js 머리에 있다. 최종본검사.py · 컷연속성검사.py · 받은뒤검사.py가 결과를 다 낸 뒤 부른다.
 # 가장 중요한 약속: 남기기()는 던지지 않고 화면에 아무것도 찍지 않는다 — 검사의 결과와 끝 코드는 이 모듈과 상관없이 그대로다.
 # 도구 쪽에서도 이 파일을 불러오는 일부터 try로 감싼다(파일이 없거나 깨져도 검사는 그대로 끝난다). 끄기: SYNK_검사이력=끔.
+# 어디에 남나(12-17): 워크트리에서 돌 때 준 경로가 공용 작업본의 git 밖 파일(영상 · 받은 판)이면 이 작업본의 같은 편에 쓴다(이작업본편 —
+# 노드 판 머리에 까닭이 있다). 최종 확인 예약이 공용 작업본 영상을 검사해 공용 작업본 검사이력에 줄을 쓰고 올리지 않던 길을 막는다.
 import hashlib
 import json
 import os
@@ -52,6 +54,74 @@ def 편찾기(시작):
     except Exception:   # noqa: BLE001 — 못 찾으면 쓰지 않는다
         return None
     return None
+
+
+def _공용작업본(뿌리):
+    """tools/lib/공용작업본.js와 같다 — 연결 작업본(.git 파일)이면 공용 git 폴더의 부모, 메인 작업본이나 저장소 밖이면 받은 폴더 그대로."""
+    시작 = os.path.abspath(뿌리)
+    g = os.path.join(시작, ".git")
+    if os.path.isdir(g) or not os.path.isfile(g):
+        return 시작
+    try:
+        with open(g, encoding="utf-8") as f:
+            m = re.search(r"^gitdir:\s*(.+?)\s*$", f.read(), re.M)
+        if not m:
+            return 시작
+        작업 = os.path.abspath(os.path.join(시작, m.group(1)))
+        공용 = 작업
+        try:
+            with open(os.path.join(작업, "commondir"), encoding="utf-8") as f:
+                공용 = os.path.abspath(os.path.join(작업, f.read().strip()))
+        except Exception:   # noqa: BLE001
+            pass
+        메인 = os.path.dirname(공용)
+        return 메인 if os.path.basename(공용).lower() == ".git" and os.path.exists(메인) else 시작
+    except Exception:   # noqa: BLE001
+        return 시작
+
+
+def _안쪽(base, p):
+    """base 안이면 base 기준 상대 경로, 아니면(같은 폴더 · 밖 · 다른 드라이브) None."""
+    try:
+        r = os.path.relpath(os.path.abspath(p), os.path.abspath(base))
+    except ValueError:   # 윈도우에서 드라이브가 다르다
+        return None
+    if r in ("", ".") or r.startswith("..") or os.path.isabs(r):
+        return None
+    return r
+
+
+def _운영사본인가(공용, 뿌리):
+    """공용 git 폴더의 synk-ops-path가 이 사본(뿌리)을 가리키나(tools/운영사본.js의 운영 사본)."""
+    try:
+        with open(os.path.join(공용, ".git", "synk-ops-path"), encoding="utf-8") as f:
+            가리킴 = f.read().strip()
+        return bool(가리킴) and os.path.normcase(os.path.abspath(가리킴)) == os.path.normcase(os.path.abspath(뿌리))
+    except Exception:   # noqa: BLE001
+        return False
+
+
+def 이작업본편(편, 시작, 뿌리=None):
+    """이 작업본의 편(12-17, 노드 판 이작업본편과 같다) — 이 도구가 공용 작업본이 아닌 사본(뿌리)에서 도는데 준 경로(시작)가 공용 작업본 안에
+    있고 이 사본에는 없는 파일(git 밖 영상 · 받은 판)이라 공용 작업본의 편을 찾았으면 이 사본의 같은 편 폴더를 준다. 준 경로가 이 사본에도
+    있으면(추적 파일 · 편 폴더) 일부러 공용 판을 고른 것이라 그대로 둔다. 이 사본에 그 편이 없어도, 운영 사본이어도 그대로다(아무도 거기서
+    편을 올리지 않는다). 뿌리는 시험만 넘긴다. 던지지 않는다."""
+    try:
+        if not 편 or not 시작:
+            return 편
+        뿌리 = os.path.abspath(뿌리 or REPO)
+        공용 = _공용작업본(뿌리)
+        if os.path.normcase(os.path.abspath(공용)) == os.path.normcase(뿌리) or _운영사본인가(공용, 뿌리):
+            return 편
+        rel편, rel시작 = _안쪽(공용, 편), _안쪽(공용, 시작)
+        if rel편 is None or rel시작 is None:
+            return 편
+        if _있나(os.path.join(뿌리, rel시작)):
+            return 편
+        내편 = os.path.join(뿌리, rel편)
+        return 내편 if 편인가(내편) else 편
+    except Exception:   # noqa: BLE001
+        return 편
 
 
 def _json읽기(p):
@@ -224,14 +294,16 @@ def _같은꼴(a):
                        "더있음": a.get("더있음") or 0}, ensure_ascii=False, sort_keys=True)
 
 
-def 남기기(편=None, 시작=None, 눈="", 단계="", 결과="", 끝코드=None, 판=None, 걸림=(), 길=None, 엔진=None):
-    """검사가 끝난 뒤 부른다. 던지지 않는다 → (남겼나, 까닭)"""
+def 남기기(편=None, 시작=None, 눈="", 단계="", 결과="", 끝코드=None, 판=None, 걸림=(), 길=None, 엔진=None, 뿌리=None):
+    """검사가 끝난 뒤 부른다. 던지지 않는다 → (남겼나, 까닭). 뿌리는 시험만 넘긴다(이 도구가 도는 작업본 — 기본은 이 파일의 저장소)."""
     try:
         if os.environ.get("SYNK_검사이력", "") == "끔":
             return False, "SYNK_검사이력=끔"
         d = 편찾기(편 or 시작)
         if not d:
             return False, "편 폴더를 못 찾음"
+        if not os.environ.get("SYNK_검사편"):
+            d = 이작업본편(d, 편 or 시작, 뿌리)
         줄 = 줄만들기(d, 눈, 단계, 결과, 끝코드, 판, 걸림, 길, 엔진)
         파일 = os.path.join(d, "게시", HISTORY)
         앞 = next((x for x in reversed(줄들읽기(파일)) if isinstance(x, dict) and x.get("눈") == 줄["눈"] and x.get("단계") == 줄["단계"]), None)

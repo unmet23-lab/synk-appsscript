@@ -59,7 +59,10 @@ const 받기간격ms = 6 * 3600e3;
 const 받기쉼ms = 30 * 60e3; // 받기에 실패하면(아직 artifact가 없거나 gh가 안 되면) 이만큼은 다시 묻지 않는다
 const 흔한이름 = new Set(['index.html', 'index.js', 'index.mjs', 'index.cjs', 'README.md', 'package.json', 'package-lock.json', 'main.js', 'app.js', 'app.mjs',
   'core.mjs', 'SKILL.md', 'style.css', 'styles.css', 'config.json', 'server.mjs', '기획.md', '준비.json', '게시결과.json', '성과.json', 'manifest.json', '.gitignore',
-  'paused.json', '목록.json', '상태.json', '결과.json', '기록.jsonl', '설계.md', 'settings.json', 'docs.json', 'policy.json', 'cases.json']);
+  'paused.json', '목록.json', '상태.json', '결과.json', '기록.jsonl', '설계.md', 'settings.json', 'docs.json', 'policy.json', 'cases.json',
+  // 편마다의 검사 장부(12-17) — 바로올리기가 편을 올릴 때 함께 싣는다. 시험은 이 이름을 임시 편의 장부로만 적어, 이름으로 고르면 무관한
+  // 최종본검사 시험(영상을 굽는 51건)까지 제작 push마다 끌려온다. 실제 장부를 읽는 시험은 지도(읽음 · 폴더 나열 · git 무늬)가 고른다.
+  '검사이력.jsonl']);
 const 흔한폴더 = new Set(['src', 'lib', 'bin', 'tests', 'test', 'assets', 'public', 'dist', 'utils', 'kit', 'js', 'css', 'qa', 'scripts', 'docs']);
 const 변수분리허용 = new Set(['app.mjs', 'core.mjs', 'SKILL.md']);
 
