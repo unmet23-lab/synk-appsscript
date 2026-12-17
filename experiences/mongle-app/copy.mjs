@@ -5,7 +5,7 @@
 // 튜터의 말은 여기에 두지 않는다(tutor/lines.json). 두 벌의 열쇠가 같은지는 시험이 지킨다.
 
 const en = {
-  brand: 'Miri Seoul', close: 'Close', next: 'Next', day: n => `Day ${n}`, min: n => `${n} min`,
+  brand: 'SYNK HANGUL 365', close: 'Close', next: 'Next', day: n => `Day ${n}`, min: n => `${n} min`,
   // 첫 화면
   titleSay: 'You just landed in Seoul. Read your first sign today.', tapStart: 'Tap to start', cueSub: 'Day 1, 20 min', start: n => `Start Day ${n}`,
   // 길
@@ -78,7 +78,7 @@ const en = {
 };
 
 const mn = {
-  brand: 'Мири Сөүл', close: 'Хаах', next: 'Дараагийнх', day: n => `${n}-р өдөр`, min: n => `${n} мин`,
+  brand: 'СИНК ХАНГҮЛ 365', close: 'Хаах', next: 'Дараагийнх', day: n => `${n}-р өдөр`, min: n => `${n} мин`,
   titleSay: 'Та Сөүлд дөнгөж ирлээ. Өнөөдөр анхны хаяг самбараа уншаарай.', tapStart: 'Дарж эхлээрэй', cueSub: '1-р өдөр, 20 мин', start: n => `${n}-р өдрийг эхлэх`,
   places: ['Цүнхний дэлгүүр', 'Талхны дэлгүүр', 'Цэцгийн дэлгүүр', 'Кофе шоп', 'Рамёны газар', 'Номын дэлгүүр', 'Сургууль'],
   goTo: ['Цүнхний дэлгүүр лүү', 'Талхны дэлгүүр лүү', 'Цэцгийн дэлгүүр лүү'], resume: 'Үргэлжлүүлэх', evening: 'Оройн давталт', readMore: 'Нэмж унших',

@@ -839,7 +839,7 @@ async function keepCard(pick, pic) {
   g.drawImage(word, ox + (iw * l) / 100 + (bw - ww) / 2, oy + (ih * top) / 100 + (bh - wh) / 2, ww, wh);
   g.shadowBlur = 0; g.fillStyle = '#fff'; g.textBaseline = 'alphabetic';
   g.font = '760 46px "Inter Tight"'; g.textAlign = 'left'; g.fillText(pick.own, 64, H - 72);
-  g.font = '640 30px "Inter Tight"'; g.textAlign = 'right'; g.fillText('Miri Seoul', W - 64, H - 74);
+  g.font = '640 30px "Inter Tight"'; g.textAlign = 'right'; g.fillText('SYNK HANGUL 365', W - 64, H - 74);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
   const file = new File([blob], 'my-korean-name.png', { type: 'image/png' });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -872,7 +872,7 @@ async function closeStep(_, ctx) {
       if (next) put(next, { color: (i, p) => (known.has(unitOf(split([...next][i])[p], p)) ? COLOR.cream : offOf(`sign${day}`)) });
       const n = sheet(`<p class="say">${esc(t().remind)}</p><div class="plan">${t().plan.map(([at, what]) => `<p><b>${esc(t().planDay(at))}</b><span>${esc(what)}</span></p>`).join('')}</div><div class="push"></div>${goButton(esc(t().remindYes(clock)), 'data-yes')}<button class="txt" data-go>${esc(t().remindNo)}</button>`);
       $('[data-yes]', n).onclick = () => {
-        const text = C.reminderFile({ minute, title: 'Miri Seoul', now: now(), url: location.origin + location.pathname });
+        const text = C.reminderFile({ minute, title: 'SYNK HANGUL 365', now: now(), url: location.origin + location.pathname });
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/calendar' })); a.download = 'miri-seoul.ics'; a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
         state = C.setRemind(state, minute); save(); ok();
@@ -1064,7 +1064,7 @@ function title() {
   tone(false);
   const L = lang();
   document.documentElement.lang = L; el.lang = L;
-  hud(`<b class="brand">Miri Seoul</b><div class="lang" role="group" aria-label="${esc(t().language)}">${[['mn', 'Монгол'], ['en', 'English']].map(([v, n]) => `<button data-l="${v}" aria-pressed="${L === v}">${n}</button>`).join('')}</div>`);
+  hud(`<b class="brand">SYNK HANGUL 365</b><div class="lang" role="group" aria-label="${esc(t().language)}">${[['mn', 'Монгол'], ['en', 'English']].map(([v, n]) => `<button data-l="${v}" aria-pressed="${L === v}">${n}</button>`).join('')}</div>`);
   scene('sign1', { bw: 356, yc: 142, sh: 250, low: true });
   put(signOf(1, L), { color: offOf('sign1') });
   const intent = inapp?.android ? chromeIntentOf(location.href) : null;
