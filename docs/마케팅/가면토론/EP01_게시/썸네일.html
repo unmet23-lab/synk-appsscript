@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>가면 토론 EP01 썸네일</title>
+<style>
+  @font-face { font-family: "SUIT"; src: url("../../../브랜드_폰트/SUIT/SUIT-Variable.woff2") format("woff2"); font-weight: 100 900; }
+  html, body { margin: 0; padding: 0; }
+  body { width: 1280px; height: 720px; overflow: hidden; background: #0a0a0a; color: #fff; font-family: "SUIT", sans-serif; position: relative; }
+  .photo { position: absolute; left: 0; top: 0; width: 780px; height: 720px; background: url("그림/1_놀람.jpg") no-repeat; background-size: auto 112%; background-position: 58% 22%; }
+  .photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,10,10,0) 0%, rgba(10,10,10,0) 62%, rgba(10,10,10,.85) 88%, #0a0a0a 100%); }
+  .side { position: absolute; left: 700px; top: 0; width: 540px; height: 720px; padding: 52px 0 0 40px; box-sizing: border-box; display: flex; flex-direction: column; }
+  .show { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+  .show span { font-weight: 300; margin-left: 10px; color: rgba(255,255,255,.6); }
+  .grid { margin-top: 34px; display: grid; grid-template-columns: repeat(4, 76px); grid-auto-rows: 76px; border-top: 1px solid rgba(255,255,255,.28); border-left: 1px solid rgba(255,255,255,.28); width: max-content; }
+  .grid div { border-right: 1px solid rgba(255,255,255,.28); border-bottom: 1px solid rgba(255,255,255,.28); font-size: 40px; font-weight: 800; padding: 8px 0 0 10px; line-height: 1; }
+  .grid div.on { background: #fff; color: #0a0a0a; }
+  .big { margin-top: auto; font-size: 88px; font-weight: 800; letter-spacing: -0.045em; line-height: 1.04; word-break: keep-all; }
+  .small { margin-top: 18px; font-size: 30px; font-weight: 300; letter-spacing: -0.02em; color: rgba(255,255,255,.82); word-break: keep-all; }
+  .foot { margin: 34px 0 44px; font-size: 16px; font-weight: 600; letter-spacing: 0.02em; color: rgba(255,255,255,.55); }
+</style>
+</head>
+<body>
+  <div class="photo"></div>
+  <div class="side">
+    <div class="show">가면 토론<span>EP.01</span></div>
+    <div class="grid" id="grid"></div>
+    <div class="big" id="big"></div>
+    <div class="small" id="small"></div>
+    <div class="foot">SYNK 브리핑</div>
+  </div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.getElementById('big').innerHTML = (q.get('big') || '큰 글').split('|').map(s => s.replace(/[<>&]/g, '')).join('<br>');
+  document.getElementById('small').textContent = q.get('small') || '';
+  const on = (q.get('on') || '').split('');
+  document.getElementById('grid').innerHTML = 'ABCDEFGH'.split('').map(c => `<div class="${on.includes(c) ? 'on' : ''}">${c}</div>`).join('');
+</script>
+</body>
+</html>
