@@ -353,7 +353,9 @@ test('워커 잠금 화면 글 = 글 표(world-strings reminder.push.*): 세 문
  const w=worker();await w.fire('push',{data:null});assert.equal(w.shown.length,1,'몸통이 없어도 알림은 띄운다');
  // 워커의 글 표는 글 표의 네 줄과 하나도 다르지 않고(1단과 같은 문장), 약점·급수·점수·이름·연속 기록 같은 말이 없다.
  assert.deepEqual(w.text,Object.fromEntries(['title','review','plan','exam'].map(key=>[key,{...STRINGS[`reminder.push.${key}`]}])));
- assert.doesNotMatch(JSON.stringify(w.text),/streak|score|grade|weak|level|점수|급수|연속|약점|틀린|Оноо|түвшин/i);
+ // 앱 이름(12-17부터 SYNK LEVEL)은 학생의 급수가 아니라 이름표라 빼고 본다. 설치한 앱의 알림에는 OS도 이 이름을 붙인다.
+ const 이름뺀글=Object.values(STRINGS['app.name']).reduce((text,name)=>text.split(name).join(''),JSON.stringify(w.text));
+ assert.doesNotMatch(이름뺀글,/streak|score|grade|weak|level|점수|급수|연속|약점|틀린|Оноо|түвшин/i);
 });
 
 test('워커 누름: 공개 설정에서 함수 주소·공개 키를 읽어 누름을 알리고 새 창을 연다 — 열린 WORLD 창이 있으면 그 창에 알리고 앞으로',async()=>{

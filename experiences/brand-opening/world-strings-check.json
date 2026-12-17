@@ -319,13 +319,13 @@
   {
    "source": "world-strings",
    "key": "home.entryError",
-   "mnHash": "06579edda9",
-   "batch": "mn-check-20261022-fable-p2/check-01-entry.txt",
+   "mnHash": "cc536229ad",
+   "batch": "mn-check-20261217-app-name/names-01.txt",
    "grammar": "정상",
    "spelling": [
     "WORLD-ийг"
    ],
-   "status": "두 겹 깨끗 · 맞춤법 층은 이름(WORLD·Таун)에 붙인 격 어미만 의심"
+   "status": "앱 이름만 SYNK LEVEL로 바꾼 줄 · 문법 깨짐 없음 · 맞춤법은 로마자 이름에 붙은 격 어미와 апп만 의심(알려진 거짓 의심) · 뜻 대조는 한국어 원문 ↔ 역번역으로 Claude"
   },
   {
    "source": "world-strings",
@@ -1012,11 +1012,11 @@
   {
    "source": "world-strings",
    "key": "nav.main",
-   "mnHash": "4ed765ef5e",
-   "batch": "final-03.txt",
+   "mnHash": "1115001749",
+   "batch": "mn-check-20261217-app-name/names-01.txt",
    "grammar": "정상",
    "spelling": [],
-   "status": "두 겹 깨끗"
+   "status": "앱 이름만 SYNK LEVEL로 바꾼 줄 · 문법 깨짐 없음 · 맞춤법은 로마자 이름에 붙은 격 어미와 апп만 의심(알려진 거짓 의심) · 뜻 대조는 한국어 원문 ↔ 역번역으로 Claude"
   },
   {
    "source": "world-strings",
@@ -1572,13 +1572,13 @@
   {
    "source": "world-strings",
    "key": "settings.about",
-   "mnHash": "18bbfc1970",
-   "batch": "final-04.txt",
+   "mnHash": "0e24bfd427",
+   "batch": "mn-check-20261217-app-name/names-01.txt",
    "grammar": "정상",
    "spelling": [
     "WORLD-ийн"
    ],
-   "status": "두 겹 깨끗"
+   "status": "앱 이름만 SYNK LEVEL로 바꾼 줄 · 문법 깨짐 없음 · 맞춤법은 로마자 이름에 붙은 격 어미와 апп만 의심(알려진 거짓 의심) · 뜻 대조는 한국어 원문 ↔ 역번역으로 Claude"
   },
   {
    "source": "world-strings",
@@ -5220,13 +5220,13 @@
   {
    "source": "world-strings",
    "key": "account.entryTitle",
-   "mnHash": "9e4b6cd18b",
-   "batch": "mn-check-20261022-fable-p2/check-01-entry.txt",
+   "mnHash": "5f77c391e2",
+   "batch": "mn-check-20261217-app-name/names-01.txt",
    "grammar": "정상",
    "spelling": [
     "WORLD-ийг"
    ],
-   "status": "두 겹 깨끗 · 맞춤법 층은 이름(WORLD·Таун)에 붙인 격 어미만 의심"
+   "status": "앱 이름만 SYNK LEVEL로 바꾼 줄 · 문법 깨짐 없음 · 맞춤법은 로마자 이름에 붙은 격 어미와 апп만 의심(알려진 거짓 의심) · 뜻 대조는 한국어 원문 ↔ 역번역으로 Claude"
   },
   {
    "source": "world-strings",
@@ -5523,13 +5523,13 @@
   {
    "source": "world-strings",
    "key": "account.aboutTitle",
-   "mnHash": "18bbfc1970",
-   "batch": "final-04.txt",
+   "mnHash": "0e24bfd427",
+   "batch": "mn-check-20261217-app-name/names-01.txt",
    "grammar": "정상",
    "spelling": [
     "WORLD-ийн"
    ],
-   "status": "두 겹 깨끗"
+   "status": "앱 이름만 SYNK LEVEL로 바꾼 줄 · 문법 깨짐 없음 · 맞춤법은 로마자 이름에 붙은 격 어미와 апп만 의심(알려진 거짓 의심) · 뜻 대조는 한국어 원문 ↔ 역번역으로 Claude"
   },
   {
    "source": "world-strings",
@@ -10602,13 +10602,13 @@
   {
    "source": "world-strings",
    "key": "msg.entryRetry",
-   "mnHash": "06579edda9",
-   "batch": "mn-check-20261022-fable-p2/check-01-entry.txt",
+   "mnHash": "cc536229ad",
+   "batch": "mn-check-20261217-app-name/names-01.txt",
    "grammar": "정상",
    "spelling": [
     "WORLD-ийг"
    ],
-   "status": "두 겹 깨끗 · 맞춤법 층은 이름(WORLD·Таун)에 붙인 격 어미만 의심"
+   "status": "앱 이름만 SYNK LEVEL로 바꾼 줄 · 문법 깨짐 없음 · 맞춤법은 로마자 이름에 붙은 격 어미와 апп만 의심(알려진 거짓 의심) · 뜻 대조는 한국어 원문 ↔ 역번역으로 Claude"
   },
   {
    "source": "world-strings",
@@ -11360,13 +11360,13 @@
   {
    "source": "world-strings",
    "key": "learning.pc.title",
-   "mnHash": "ad93c40cd8",
-   "batch": "mn-check-20261204-atlas/line-02.txt",
+   "mnHash": "b64d9c1601",
+   "batch": "mn-check-20261217-app-name/names-01.txt",
    "grammar": "정상",
    "spelling": [
     "WORLD-ийн"
    ],
-   "status": "문법 정상 · 의심은 브랜드 이름에 붙은 격 어미(알려진 거짓 의심) · 뜻 대조는 한국어 원문 ↔ 역번역으로 Claude"
+   "status": "앱 이름만 SYNK LEVEL로 바꾼 줄 · 문법 깨짐 없음 · 맞춤법은 로마자 이름에 붙은 격 어미와 апп만 의심(알려진 거짓 의심) · 뜻 대조는 한국어 원문 ↔ 역번역으로 Claude"
   },
   {
    "source": "world-strings",

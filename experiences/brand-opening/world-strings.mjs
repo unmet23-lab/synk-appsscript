@@ -63,7 +63,7 @@ export default {
 
  // ── 첫 화면(오프닝) ──
  // 앱 이름(12-07 결정 「두 앱 이름」) — 쪽 제목 · 오프닝 · 알림 제목이 같은 값을 쓴다. 주소 synk.im/world는 그대로다.
- 'app.name':{ko:'나의 서울 드라마',en:'My Seoul Drama',mn:'My Seoul Drama'},
+ 'app.name':{ko:'SYNK LEVEL',en:'SYNK LEVEL',mn:'SYNK LEVEL'},
  'opening.dialog':{ko:'{product} 시작 화면',en:'{product} start screen',mn:'{product} эхлэлийн дэлгэц'},
  'opening.company':{ko:'제작사 SYNK',en:'Made by SYNK',mn:'SYNK-ийн бүтээл'},
  'opening.skip':{ko:'오프닝 건너뛰기',en:'Skip the opening',mn:'Оршлыг алгасах'},
@@ -87,7 +87,7 @@ export default {
  'home.roomTargets':{ko:'친구들과 방 둘러보기',en:'Look around the room with your friends',mn:'Найзуудтайгаа өрөөгөө тойрон харах'},
  'home.loading':{ko:'불러오고 있어요.',en:'Loading…',mn:'Ачаалж байна…'},
  'home.choosing':{ko:'함께할 친구를 골라 주세요.',en:'Choose a friend to learn with.',mn:'Хамт сурах найзаа сонгоно уу.'},
- 'home.entryError':{ko:'나의 서울 드라마를 열지 못했어요. 「다시 불러오기」를 눌러 주세요.',en:'Couldn’t open My Seoul Drama. Tap “Load again” to try once more.',mn:'My Seoul Drama-г нээж чадсангүй. «Дахин ачаалах» дээр дарна уу.'},
+ 'home.entryError':{ko:'SYNK LEVEL을 열지 못했어요. 「다시 불러오기」를 눌러 주세요.',en:'Couldn’t open SYNK LEVEL. Tap “Load again” to try once more.',mn:'SYNK LEVEL-ийг нээж чадсангүй. «Дахин ачаалах» дээр дарна уу.'},
  'home.profileOpen':{ko:'내 계정 열기',en:'Open my account',mn:'Миний бүртгэлийг нээх'},
  'home.profileOpenWith':{ko:'내 계정 열기 · {label}',en:'Open my account · {label}',mn:'Миний бүртгэлийг нээх · {label}'},
  'home.myAccount':{ko:'내 계정',en:'My account',mn:'Миний бүртгэл'},
@@ -150,7 +150,7 @@ export default {
  'home.today.checking':{ko:'오늘 할 공부를 확인하고 있어요',en:'Loading today’s study plan',mn:'Өнөөдрийн хичээлийг шалгаж байна'},
  'home.today.failed':{ko:'오늘 할 공부를 불러오지 못했어요',en:'Couldn’t load today’s study plan',mn:'Өнөөдрийн хичээлийг ачаалж чадсангүй'},
  // 학습 기록을 잇지 못하는 PC 앱 창(신판 한 길 · 12-04): 학습이 열릴 자리마다 휴대폰 · 브라우저로 이끈다.
- 'learning.pc.title':{ko:'나의 서울 드라마 학습은 휴대폰이나 브라우저 synk.im/world에서 이어 가요',en:'Continue learning in My Seoul Drama on your phone or in a browser at synk.im/world',mn:'Гар утас эсвэл компьютерын хөтчөөсөө synk.im/world хаягаар орж, My Seoul Drama-гийн хичээлээ үргэлжлүүлнэ үү'},
+ 'learning.pc.title':{ko:'SYNK LEVEL 학습은 휴대폰이나 브라우저 synk.im/world에서 이어 가요',en:'Continue learning in SYNK LEVEL on your phone or in a browser at synk.im/world',mn:'Гар утас эсвэл компьютерын хөтчөөсөө synk.im/world хаягаар орж, SYNK LEVEL-ийн хичээлээ үргэлжлүүлнэ үү'},
  'learning.pc.body':{ko:'같은 계정으로 로그인하면 기록이 그대로 이어져요.',en:'Sign in with the same account and your records carry over.',mn:'Нэг бүртгэлээр нэвтэрвэл сургалтын мэдээлэл тань хэвээр үлдэнэ.'},
  'home.short.stories':{ko:'이야기',en:'Stories',mn:'Түүх'},
  'home.short.storiesLabel':{ko:'까몽 몽글 마린 이야기 모아 보기',en:'See the stories of Kkamong, Mongle and Marin',mn:'Камон, Монгль, Марин нарын түүхийг харах'},
@@ -181,7 +181,7 @@ export default {
  'tutorTag.help':{ko:'표현 도움',en:'Expression help',mn:'Хэллэгийн тусламж'},
 
  // ── 아래 메뉴 ──
- 'nav.main':{ko:'나의 서울 드라마 주 메뉴',en:'My Seoul Drama main menu',mn:'My Seoul Drama үндсэн цэс'},
+ 'nav.main':{ko:'SYNK LEVEL 주 메뉴',en:'SYNK LEVEL main menu',mn:'SYNK LEVEL үндсэн цэс'},
  'nav.home':{ko:'우리 동네',en:'Town',mn:'Хотхон'},
  'nav.learn':{ko:'배우기',en:'Learn',mn:'Сурах'},
  'nav.play':{ko:'놀이',en:'Play',mn:'Тоглох'},
@@ -277,7 +277,7 @@ export default {
  'settings.reduceMotion.note':{ko:'친구들의 숨쉬기와 인사 동작을 멈추고, 이야기 글을 한 번에 보여 줘요.',en:'Stops the friends’ breathing and waving, and shows story text all at once.',mn:'Найзуудын амьсгалах, мэндлэх хөдөлгөөнийг зогсоож, түүхийн бичвэрийг нэг дор харуулна.'},
  'settings.deviceMotion':{ko:'기기의 움직임 줄이기 설정을 따르고 있어요.',en:'Following your device’s reduce motion setting.',mn:'Төхөөрөмжийн хөдөлгөөн багасгах тохиргоог дагаж байна.'},
  'settings.replayOpening':{ko:'오프닝 다시 보기',en:'Watch the opening again',mn:'Оршлыг дахин үзэх'},
- 'settings.about':{ko:'나의 서울 드라마 소개',en:'About My Seoul Drama',mn:'My Seoul Drama аппын тухай'},
+ 'settings.about':{ko:'SYNK LEVEL 소개',en:'About SYNK LEVEL',mn:'SYNK LEVEL аппын тухай'},
  'settings.tutorChange':{ko:'AI 튜터 바꾸기 · 지금 {name}',en:'Change AI tutor · now {name}',mn:'AI багш солих · одоо {name}'},
  'settings.tutorChoose':{ko:'AI 튜터 고르기',en:'Choose an AI tutor',mn:'AI багш сонгох'},
  'settings.study':{ko:'학습 목표·도움 방식',en:'Goals · help style',mn:'Зорилго · тусламжийн хэлбэр'},
@@ -1098,7 +1098,7 @@ export default {
  'account.testNote':{ko:'웹과 Unity 앱은 같은 로컬 서버 계약을 써요. 실제 계정 연결은 네이티브 인증을 설정한 뒤 확인해요.',en:'The web and Unity apps use the same local server contract. Real account connection is checked after native sign-in is set up.',mn:'Веб болон Unity апп нэг дотоод серверийн интерфейсийг ашиглана. Жинхэнэ бүртгэлийн холболтыг төхөөрөмжийн нэвтрэлт тохируулсны дараа шалгана.'},
  'account.loaded':{ko:'내 홈과 차림을 불러왔어요.',en:'Your home and outfits are loaded.',mn:'Нүүр дэлгэц, хувцсыг тань ачааллаа.'},
  'account.connected':{ko:'SYNK ID로 로그인했어요.',en:'Signed in with your SYNK ID.',mn:'SYNK ID-гаар нэвтэрлээ.'},
- 'account.entryTitle':{ko:'나의 서울 드라마를 열지 못했어요',en:'Couldn’t open My Seoul Drama',mn:'My Seoul Drama-г нээж чадсангүй'},
+ 'account.entryTitle':{ko:'SYNK LEVEL을 열지 못했어요',en:'Couldn’t open SYNK LEVEL',mn:'SYNK LEVEL-ийг нээж чадсангүй'},
  'account.entryNotice':{ko:'튜터와 학습 기록을 불러오지 못했어요',en:'Couldn’t load your tutor and learning records',mn:'Багш болон сургалтын мэдээллийг ачаалж чадсангүй'},
  'account.entryBody':{ko:'인터넷이 잠깐 끊겼거나 로그인이 끝났을 수 있어요. 「다시 불러오기」를 눌러 주세요.',en:'Your internet may have dropped for a moment, or you may have been signed out. Tap “Load again” to try once more.',mn:'Интернэт түр тасарсан эсвэл нэвтрэх хугацаа дууссан байж магадгүй. «Дахин ачаалах» дээр дарна уу.'},
  'account.reconnect':{ko:'다시 불러오기',en:'Load again',mn:'Дахин ачаалах'},
@@ -1132,7 +1132,7 @@ export default {
  'account.classSettings':{ko:'수업·공유 설정 열기',en:'Open class and sharing settings',mn:'Хичээл, хуваалцах тохиргоог нээх'},
  'account.logout':{ko:'로그아웃하기',en:'Sign out',mn:'Гарах'},
  'account.logoutFailed':{ko:'이 화면에서는 로그아웃했어요. 서버에는 알리지 못했어요.',en:'You’re signed out on this screen, but the server couldn’t be told.',mn:'Энэ дэлгэцээс гарлаа, гэхдээ серверт мэдэгдэж чадсангүй.'},
- 'account.aboutTitle':{ko:'나의 서울 드라마 소개',en:'About My Seoul Drama',mn:'My Seoul Drama аппын тухай'},
+ 'account.aboutTitle':{ko:'SYNK LEVEL 소개',en:'About SYNK LEVEL',mn:'SYNK LEVEL аппын тухай'},
  'account.about1':{ko:'첫 문장 놀이를 마치면 목도리를 받아요. 받은 옷으로 차림을 꾸미고, 차림·놀이·타운 기록은 같은 SYNK ID로 이어져요.',en:'Finish First Sentences to get a scarf. Dress up with the clothes you get. Your outfits, games and Town records continue with the same SYNK ID.',mn:'«Анхны өгүүлбэр»-ийг дуусгавал ороолт авна. Авсан хувцсаараа гоёх боломжтой бөгөөд хувцас, тоглоом, Тауны мэдээлэл нэг SYNK ID-д хадгалагдана.'},
  'account.about2':{ko:'학습 기록과 반에 보여 줄 타운 활동은 각각 따로 동의해요. 응답 기록은 연습 근거일 뿐, TOPIK 급수나 학습 효과를 판정한 점수가 아니에요.',en:'You agree separately to learning records and to the Town activity shown to your class. Answer records are only evidence of practice, not a TOPIK level or a score of learning results.',mn:'Сургалтын мэдээлэл болон ангидаа харуулах Тауны үйл ажиллагааг тус тусад нь зөвшөөрнө. Хариултын мэдээлэл бол зөвхөн дасгалын нотолгоо бөгөөд TOPIK-ийн түвшин эсвэл сургалтын үр дүнгийн оноо биш.'},
  'account.pendingTitle':{ko:'아직 저장하지 못했어요',en:'Not saved yet',mn:'Одоохондоо хадгалж чадсангүй'},
@@ -1224,7 +1224,7 @@ export default {
  'msg.tutorSaving':{ko:'고른 튜터와 학습 기록을 계정에 저장하고 있어요.',en:'Saving your tutor and learning records to your account.',mn:'Сонгосон багш, сургалтын мэдээллийг бүртгэлд хадгалж байна.'},
  'msg.tutorNotSynced':{ko:'고른 튜터를 아직 계정에 저장하지 못했어요. 인터넷이 연결되면 다시 저장해요.',en:'Your tutor isn’t saved to your account yet. It will be saved once you’re back online.',mn:'Сонгосон багшийг бүртгэлд хараахан хадгалж чадаагүй байна. Дахин холбогдоход хадгална.'},
  'msg.entryTutor':{ko:'들어가기 전에 고를 것이 있어요. 열린 창에서 골라 주세요.',en:'There’s something to choose before you go in. Choose it in the open panel.',mn:'Орохоос өмнө сонгох зүйл байна. Нээлттэй цонхноос сонгоно уу.'},
- 'msg.entryRetry':{ko:'나의 서울 드라마를 열지 못했어요. 「다시 불러오기」를 눌러 주세요.',en:'Couldn’t open My Seoul Drama. Tap “Load again” to try once more.',mn:'My Seoul Drama-г нээж чадсангүй. «Дахин ачаалах» дээр дарна уу.'},
+ 'msg.entryRetry':{ko:'SYNK LEVEL을 열지 못했어요. 「다시 불러오기」를 눌러 주세요.',en:'Couldn’t open SYNK LEVEL. Tap “Load again” to try once more.',mn:'SYNK LEVEL-ийг нээж чадсангүй. «Дахин ачаалах» дээр дарна уу.'},
  'msg.gameClosed':{ko:'이 놀이는 닫혔어요. 놀이를 다시 열어 주세요.',en:'This game was closed. Please open it again.',mn:'Энэ тоглоом хаагдсан. Тоглоомоо дахин нээнэ үү.'},
  'msg.lifeEnded':{ko:'로그인이 끝나 생활 한국어 진도를 저장할 수 없어요.',en:'You’re signed out, so Everyday Korean progress can’t be saved.',mn:'Нэвтрэх хугацаа дууссан тул өдөр тутмын солонгос хэлний хичээлийн явцыг хадгалах боломжгүй.'},
  'msg.recoveryUnreadable':{ko:'진도 복구 선택을 읽지 못했어요. 원본은 보존했어요.',en:'Couldn’t read your progress recovery choice. The original is kept.',mn:'Явц сэргээх сонголтыг уншиж чадсангүй. Эх хувийг хадгалж үлдээлээ.'},
@@ -1469,7 +1469,7 @@ export default {
  // ── 학습 알림 · 일주일에 한두 번(synk-world-app/world-reminder-device.mjs · 10-19 결정 「WORLD 알림 · 주 1~2회 · 학습 일만」) ──
  // reminder.push.*는 잠금 화면 글이다: 한국어 틀이고, 한글 단계(아직 한글을 못 읽는다고 고른 학생)에게만 고른 화면 언어 글을 쓴다(설계 §8-2).
  // 일의 종류·약점·급수·점수·이름·남은 수·연속 기록을 쓰지 않는다(시험이 본다). 시각 이름(「저녁 7시」·「7 PM」·「19:00」)은 reminderHourLabel이 만든다.
- 'reminder.push.title':{ko:'나의 서울 드라마',en:'My Seoul Drama',mn:'My Seoul Drama'},
+ 'reminder.push.title':{ko:'SYNK LEVEL',en:'SYNK LEVEL',mn:'SYNK LEVEL'},
  'reminder.push.review':{ko:'다시 만날 표현이 돌아왔어요.',en:'Expressions are back for review.',mn:'Давтах хэллэгүүд дахин гарч ирлээ.'},
  'reminder.push.plan':{ko:'이번 주 연습이 준비돼 있어요.',en:'This week’s practice is ready.',mn:'Энэ долоо хоногийн дасгал бэлэн байна.'},
  'reminder.push.exam':{ko:'알려 준 날이 다가와요. 준비한 연습이 있어요.',en:'The day you told us about is coming up. Practice is ready for you.',mn:'Таны хэлсэн өдөр ойртож байна. Танд зориулсан дасгал бэлэн байна.'},

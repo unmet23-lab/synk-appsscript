@@ -194,13 +194,13 @@ export function createPortalAccount({ client, user, guard, notice, logout, previ
     const capabilityLabel = row => {
       const map = {
         'solio.beta': 'SYNK SOLIO 베타', 'solio.vip': 'SYNK SOLIO VIP',
-        'practice.plus': '나의 서울 드라마 연습 더하기', 'world.vip': '나의 서울 드라마 VIP',
-        'mongle.beta': '미리 서울 베타', 'mongle.vip': '미리 서울 VIP',
+        'practice.plus': 'SYNK LEVEL 연습 더하기', 'world.vip': 'SYNK LEVEL VIP',
+        'mongle.beta': 'SYNK HANGUL 365 베타', 'mongle.vip': 'SYNK HANGUL 365 VIP',
         'path.beta': 'SYNK PATH 베타', 'path.vip': 'SYNK PATH VIP',
       };
       if (row.key && map[row.key]) return map[row.key];
       if (row.capability && map[row.capability]) return map[row.capability];
-      return ({ platform: 'SYNK 플랫폼', world: '나의 서울 드라마', messenger: 'SYNK Workspace' })[row.product] || 'SYNK';
+      return ({ platform: 'SYNK 플랫폼', world: 'SYNK LEVEL', messenger: 'SYNK Workspace' })[row.product] || 'SYNK';
     };
     const items = rows.map(row => h('li', { className: 'row' },
       rowMain(capabilityLabel(row)),

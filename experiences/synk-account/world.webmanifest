@@ -1,7 +1,7 @@
 {
   "id": "synk-world",
-  "name": "나의 서울 드라마",
-  "short_name": "나의 서울 드라마",
+  "name": "SYNK LEVEL",
+  "short_name": "SYNK LEVEL",
   "lang": "ko",
   "start_url": "./client.html?product=world",
   "scope": "./",

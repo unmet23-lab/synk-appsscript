@@ -1,7 +1,7 @@
 import {createWorldPlayHost} from '../play-common/account-host.mjs';
 import {PLAY_SCOPE,validatePlayState} from '../play-common/play-data.mjs';
 const LIFE_PROGRESS_KEY='synk.life-korean.progress.v1';
-const CHOOSE_IN_WORLD='나의 서울 드라마 기록은 그 앱에서 골라 주세요. 그곳에서 고르면 두 기록에만 있던 것도 함께 남아요. / Choose in My Seoul Drama so nothing from either record is lost.';
+const CHOOSE_IN_WORLD='SYNK LEVEL 기록은 그 앱에서 골라 주세요. 그곳에서 고르면 두 기록에만 있던 것도 함께 남아요. / Choose in SYNK LEVEL so nothing from either record is lost.';
 
 // Reuse the authenticated PlayHost contract for both official WORLD accounts and
 // isolated rehearsal transports. Only this curriculum's record crosses the port.

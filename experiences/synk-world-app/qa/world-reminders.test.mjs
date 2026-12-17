@@ -245,7 +245,9 @@ test('잠금 화면 글: 세 언어가 있고, 일의 종류·약점·급수·�
   for(const lang of ['ko','en','mn']){
    const text=entry[lang];assert.ok(typeof text==='string'&&text.trim(),`${key} ${lang}`);
    assert.doesNotMatch(text,/\{|\d/,'값 자리·숫자 없음(점수·급수·남은 수·날짜)');
-   assert.doesNotMatch(text,/시험|TOPIK|토픽|급|점수|약점|틀린|놓친|연속|며칠|빠진|test|exam|level|score|weak|streak|missed|шалгалт|түвшин|оноо|сул/i,'일의 종류·급수·점수·약점·연속 기록 없음');
+   // 앱 이름(12-17부터 SYNK LEVEL)은 학생의 급수가 아니라 이름표라 빼고 본다.
+   const 이름뺀글=text.split(STRINGS['app.name'][lang]).join('');
+   assert.doesNotMatch(이름뺀글,/시험|TOPIK|토픽|급|점수|약점|틀린|놓친|연속|며칠|빠진|test|exam|level|score|weak|streak|missed|шалгалт|түвшин|оноо|сул/i,'일의 종류·급수·점수·약점·연속 기록 없음');
   }
  }
  // 한국어 틀은 학습 일만 말한다(10-19 결정의 예문 그대로).

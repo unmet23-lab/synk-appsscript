@@ -6,7 +6,7 @@ const TITLES=Object.freeze({
  registerStart:{ko:n=>`TOPIK ${n}회 접수 시작`,en:n=>`TOPIK test ${n}: registration opens`,mn:n=>`TOPIK ${n}-р шалгалтын бүртгэл эхэлнэ`},
  registerEnd:{ko:n=>`TOPIK ${n}회 접수 마지막 날`,en:n=>`TOPIK test ${n}: last day to register`,mn:n=>`TOPIK ${n}-р шалгалтын бүртгэлийн сүүлийн өдөр`},
 });
-const NOTE={ko:'나의 서울 드라마 「내 4급」에서 넣은 일정이에요. 접수는 TOPIK 누리집에서 해요',en:'Added from My Seoul Drama, My Level 4. Register on the TOPIK site',mn:'«Миний 4-р түвшин»-ээс нэмсэн. Бүртгэлийг TOPIK сайтаас хийнэ'};
+const NOTE={ko:'SYNK LEVEL 「내 4급」에서 넣은 일정이에요. 접수는 TOPIK 누리집에서 해요',en:'Added from SYNK LEVEL, My Level 4. Register on the TOPIK site',mn:'«Миний 4-р түвшин»-ээс нэмсэн. Бүртгэлийг TOPIK сайтаас хийнэ'};
 /** plan(keep4Plan 결과) → [{id, date, kind, round?}]. */
 export function keep4CalendarEvents(plan,today){
  if(!plan?.ok||!today)return [];

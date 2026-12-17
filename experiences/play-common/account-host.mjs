@@ -179,7 +179,7 @@ export function createWorldPlayHost({accountId,client,guard,onStatus=()=>{},stor
     for(const [key,value] of revive)if(!chosen.has(key))chosen.set(key,{value});
     // The drama's life record holds facts a plain choice drops from the side not chosen (an application, finished episodes).
     // Only the drama's own window can fold them, so a choice that replaces a life draft must bring a combine. Nothing is applied.
-    if(typeof combine!=='function'&&[...chosen.keys()].some(key=>FOLDED_KEYS.has(key)))throw error('PLAY_CHOICE_IN_WORLD','나의 서울 드라마 기록은 그 앱에서 골라 주세요. 그곳에서 고르면 두 기록에만 있던 것도 함께 남아요. / Choose in My Seoul Drama so nothing from either record is lost.');
+    if(typeof combine!=='function'&&[...chosen.keys()].some(key=>FOLDED_KEYS.has(key)))throw error('PLAY_CHOICE_IN_WORLD','SYNK LEVEL 기록은 그 앱에서 골라 주세요. 그곳에서 고르면 두 기록에만 있던 것도 함께 남아요. / Choose in SYNK LEVEL so nothing from either record is lost.');
     // A caller may fold into the chosen value what only the other side holds (combine). It runs here, after the account value
     // is read and before anything is stored or removed, so the folded value is stored in the same step as the choice: a closed
     // window leaves it in the outbox, and an account value that changed since still meets the CAS. A throw applies nothing,

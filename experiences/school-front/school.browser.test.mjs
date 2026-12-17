@@ -324,7 +324,7 @@ test('내 4급: 불러오는 중에는 물음과 날짜 칸이 없다',{skip},as
  await f.waitForSelector('.k4');assert.equal(await f.$('#kdate'),null);assert.equal(await f.$('[data-act]'),null);
 });
 test('CA11 · CA8 여는 곳이 없으면 안내판, 못 열면 까닭 한 줄',{skip},async t=>{
- const a=await open(t);await a.f.click('#road');await a.f.waitForSelector('.pp-brief');assert.match(await a.f.$eval('.note',e=>e.textContent),/나의 서울 드라마|My Seoul Drama/);
+ const a=await open(t);await a.f.click('#road');await a.f.waitForSelector('.pp-brief');assert.match(await a.f.$eval('.note',e=>e.textContent),/SYNK LEVEL/);
  for(const bad of ['{error:true}','{phoneOnly:true}']){const b=await open(t,'view=week',{patch:`fail.open=${bad}`});await b.f.click('[data-w]');await b.f.waitForSelector('.toast.on');assert.equal(await b.f.$eval('.rows .sr',e=>e.textContent),'Today');}
 });
 test('GB12 시험처럼 풀기: 넘길 때 초점이 새 문제로 가고 답은 차례로 남는다',{skip},async t=>{

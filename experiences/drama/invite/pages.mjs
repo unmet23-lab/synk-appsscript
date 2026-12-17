@@ -82,7 +82,7 @@ function readLocaleCopy(copy, locale) {
 }
 
 function formatBrandTitle(title) {
-  return /my seoul drama/i.test(title) ? title : `${title} — My Seoul Drama`;
+  return /synk level/i.test(title) ? title : `${title} — SYNK LEVEL`;
 }
 
 function formatBilingualTitle(enTitle, mnTitle) {
@@ -121,7 +121,7 @@ function renderDocument({
   <link rel="alternate" hreflang="en" href="${SITE_ORIGIN}${LOCALES.en.pathname}">
   <link rel="alternate" hreflang="mn" href="${SITE_ORIGIN}${LOCALES.mn.pathname}">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="My Seoul Drama">
+  <meta property="og:site_name" content="SYNK LEVEL">
   <meta property="og:locale" content="${ogLocale}">
   <meta property="og:locale:alternate" content="${altOgLocale}">
   <meta property="og:url" content="${canonicalUrl}">
@@ -145,7 +145,7 @@ ${bodyHtml}
 function renderNeutralPage(en, mn) {
   const bodyHtml = `  <div class="invite-shell">
     <header class="invite-header">
-      <h1 class="invite-wordmark" lang="en">My Seoul Drama</h1>
+      <h1 class="invite-wordmark" lang="en">SYNK LEVEL</h1>
       <nav class="invite-choice-nav" aria-label="${escapeHtml(en.language)} / ${escapeHtml(mn.language)}">
         <a class="invite-cta invite-choice-cta" href="${LOCALES.en.pathname}" lang="en" hreflang="en">${LOCALES.en.label}</a>
         <a class="invite-cta invite-choice-cta" href="${LOCALES.mn.pathname}" lang="mn" hreflang="mn">${LOCALES.mn.label}</a>
@@ -193,7 +193,7 @@ function renderLocalizedPage(localeMeta, t) {
 
   const bodyHtml = `  <div class="invite-shell">
     <header class="invite-header">
-      <span class="invite-wordmark" lang="en">My Seoul Drama</span>
+      <span class="invite-wordmark" lang="en">SYNK LEVEL</span>
       <nav class="invite-lang-switch" aria-label="${escapeHtml(t.language)}">
         <span class="invite-lang-label">${escapeHtml(t.language)}</span>
         <a class="invite-lang-link" href="${LOCALES.en.pathname}" hreflang="en" lang="en"${isEn ? ' aria-current="page"' : ''}>${LOCALES.en.label}</a>
