@@ -66,6 +66,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -737,6 +738,85 @@ def 모션색받기(일, 탈, 출력, 표, 순서, 영상지문, 숫자, 살펴�
     모션색정리(로그)
     return {"결과": 결과경로, "videoSha256": r.get("videoSha256") or "", "pass": bool(s.get("pass")), "engine": engine,
             "motionCount": m, "flickerCount": fl, "colorJumpCount": cj, "focusWindows": fw}
+
+
+def 직시청받기(지정, 출력, 표, 순서, 영상지문, 숫자, 살펴볼, 도구, 못함):
+    """직시청은 선택 사항이다. 결과가 있다면 마지막 지적까지 검증한 다음에만 컷에 반영한다."""
+    def 실패(까닭):
+        요약 = 경로가림(까닭)[:200]
+        못함.append(f"직시청관문 확인 실패 — {요약}")
+        도구.append({"이름": "직시청관문", "끝코드": 2, "요약": 요약, "결과": ""})
+
+    후보 = [Path(지정)] if 지정 is not None else [
+        폴더 / "직시청_결과.json" for 폴더 in (출력.parent / "직시청", 출력.parent, 출력)]
+    for 파일 in 후보:
+        try:
+            파일.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return 실패("직시청 결과 파일에 접근할 수 없음")
+        break
+    else:
+        if 지정 is not None:
+            return 실패("--직시청으로 지정한 결과 파일이 없음")
+        return None
+    try:
+        r = json.loads(파일.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, RecursionError):
+        return 실패("직시청 결과 JSON을 읽을 수 없음")
+    if not isinstance(r, dict) or r.get("schema") != "synk-native-watch/v1":
+        return 실패("직시청 결과 형식이 synk-native-watch/v1과 다름")
+    if r.get("watched") is not True or r.get("dryRun", False) is not False:
+        return 실패("실제 시청 기록이 없음(watched 또는 dryRun)")
+    if r.get("invalidAnswer", False) is not False or r.get("invalidResponse", False) is not False:
+        return 실패("시청자의 답이 무효임")
+    if r.get("videoSha256") != 영상지문:
+        return 실패("영상 해시(videoSha256)가 이번 최종본과 다름")
+    if not isinstance(r.get("findings"), list):
+        return 실패("findings 목록이 없음")
+
+    # 영상직시청관문.mjs의 단일 model 및 교차 perModel 결과도 같은 목록으로 전달한다.
+    모델 = r.get("models")
+    if 모델 is None:
+        모델 = list(r["perModel"]) if isinstance(r.get("perModel"), dict) else str(r.get("model") or "").split("+")
+    if not isinstance(모델, list) or any(not isinstance(m, str) for m in 모델):
+        return 실패("models 목록의 형식이 틀림")
+    지적 = []
+    for i, f in enumerate(r["findings"], 1):
+        if not isinstance(f, dict) or f.get("category") not in ("walk_direction", "av_sync", "freeze_morph", "color_jump"):
+            return 실패(f"W{i} 분류가 틀림")
+        a, b = f.get("startSec"), f.get("endSec")
+        if not all(type(x) in (float, int) and 0 <= x <= sys.float_info.max and math.isfinite(x) for x in (a, b)) or a > b:
+            return 실패(f"W{i} 시각이 틀림")
+        c, 근거 = f.get("cutId", ""), f.get("observedEvidence")
+        if (f.get("severity") not in ("P0", "P1", "P2") or not isinstance(c, str)
+                or not isinstance(근거, str) or not 근거.strip()):
+            return 실패(f"W{i} 등급, 컷 이름 또는 관찰 근거가 틀림")
+        지적.append({"id": f"W{i}", "cutId": c.strip(), "category": f["category"], "severity": f["severity"],
+                   "startSec": a, "endSec": b, "observedEvidence": 경로가림(근거.strip())})
+
+    시간 = list(zip(순서, 컷시간(표)))
+    높은 = 0
+    for f in 지적:
+        a, b, c = f["startSec"], f["endSec"], f["cutId"]
+        중요 = f["severity"] in ("P0", "P1")
+        높은 += int(중요)
+        # --컷 재검수에서는 전체 표의 유효한 cutId를 다른 선택 컷으로 옮기지 않는다.
+        대상 = [c] if c in 순서 else dict.fromkeys(
+            k for k, (t, d) in 시간 if t is not None and d and a < t + d and (t < b or t == a == b))
+        for k in 대상:
+            if k not in 숫자:
+                continue
+            숫자[k].setdefault("직시청", []).append(
+                f"{f['id']} {f['severity']} {f['category']} {a:.2f}–{b:.2f}초 · {f['observedEvidence']}")
+            if 중요 and k not in 살펴볼:
+                살펴볼.append(k)
+    안전, _ = 안올라가는지([출력 / "판목록.json"])
+    경로 = str(파일.resolve()) if 안전 else ""
+    도구.append({"이름": "직시청관문", "끝코드": 1 if 높은 else 0, "요약": f"지적 {len(지적)}건, P0·P1 {높은}건", "결과": 경로})
+    return {"결과": 경로, "videoSha256": 영상지문, "mode": str(r.get("mode", "")), "models": [m for m in 모델 if m],
+            "findingCount": len(지적), "p0p1Count": 높은, "findings": 지적}
 
 
 def 귀설정읽기():
@@ -1441,10 +1521,13 @@ def 판만들기(argv, 사본폴더):
     ap.add_argument("--그림지시문")
     ap.add_argument("--꾸러미")
     ap.add_argument("--최종")
+    ap.add_argument("--직시청", help="마감 대상 MP4의 직시청 결과 JSON")
     ap.add_argument("--원본")
     ap.add_argument("--출력")
     ap.add_argument("--컷")
     o = ap.parse_args(argv)
+    if o.직시청 is not None and o.관문 != "마감":
+        ap.error("--직시청은 마감 관문에서만 쓴다")
     sys.stdout.reconfigure(encoding="utf-8")
     시작시각 = time.monotonic()
     컷표 = Path(o.컷표).resolve()
@@ -1509,6 +1592,7 @@ def 판만들기(argv, 사본폴더):
                                         stdout=나감, stderr=오류)
         except OSError as e:
             못함.append(f"최종본검사를 못 띄움: {e}")
+    직시청값 = None
     모션색일, 모션색탈, 모션색켬, 모션색값 = None, None, False, None
     if o.관문 == "마감" and os.environ.get("SYNK_모션색") != "끔":   # 0토큰 모션색연속성 — 최종본검사와 나란히(끌 때만 SYNK_모션색=끔)
         모션색켬 = True
@@ -1890,6 +1974,7 @@ def 판만들기(argv, 사본폴더):
             모션색값 = 모션색받기(모션색일, 모션색탈, 출력, 표, 순서, 카본입력["최종"], 숫자, 살펴볼, 도구, 못함)
         if 귀일 is not None:
             귀상태 = 귀받기(*귀일, 출력, 도구, 못함)
+        직시청값 = 직시청받기(o.직시청, 출력, 표, 순서, 카본입력["최종"], 숫자, 살펴볼, 도구, 못함)
 
     # ── 쓰기 ──
     if o.관문 == "굽기전" and 검수폴더 is not None:   # 관문결과검사(내기 도구)가 이 파일만 읽어 낼 1_시작과 견준다 — 결과.json과 함께 올라간다(.gitignore는 판/만 뺀다)
@@ -1915,6 +2000,8 @@ def 판만들기(argv, 사본폴더):
         판목록["마감귀"] = 귀상태
     if 모션색값 is not None:   # 마감 · 모션색연속성을 정상 계측한 회차에만(끈 회차 · 계측 실패는 칸 없이 「도구」 · 「못함」에만)
         판목록["모션색"] = 모션색값
+    if 직시청값 is not None:
+        판목록["직시청"] = 직시청값
     if 견줌목록:   # 견줌이 실린 회차에만 — 없어도 되는 칸이다
         판목록["견줌"] = 견줌목록
     if 등급본보기:   # 등급 본보기가 실린 회차에만 — 없어도 되는 칸이다(창고가 없으면 판이 그 전과 같다)

@@ -241,6 +241,30 @@ test('내기 도구 — 굽기전(): 11-25부터 시작한 편은 지시문 검�
   }
 });
 
+test('개편 전날과 당일, 날짜 없는 편의 작성자 배정이 세 검수 도구에서 일치한다', { skip: 건너뜀 }, t => {
+  const 바탕 = 임시();
+  t.after(() => fs.rmSync(바탕, { recursive: true, force: true }));
+  const 결과 = 부르기(`
+from pathlib import Path
+import 지시문검수판 as 판, 최상급대조 as 대조
+root = Path(json.load(sys.stdin))
+rows = []
+for 컨셉 in ("코믹", "감동", "B급", "멜로", "홍보"):
+    for 날 in ("20261216", "20261217", None):
+        편 = root / (컨셉 + "_" + (날 or "날짜없음"))
+        편.mkdir()
+        seq = {"컨셉": 컨셉}
+        (편 / "컷표.json").write_text(json.dumps(seq), encoding="utf8")
+        rows.append([컨셉, 날, 판.편작성회사들추론(seq, 편, 필수=False),
+                     sorted(k._현재편작성회사들(seq, 편, 날)), sorted(대조.콘티참여회사(편))])
+print(json.dumps(rows))`, 바탕);
+  for (const [컨셉, 날, ...배정] of 결과) {
+    // 옛 홍보는 유형별 분업이라 어느 회사인지 명시해야 한다.
+    const 예상 = 날 === '20261216' ? (컨셉 === '홍보' ? [] : ['claude']) : ['gemini', 'gpt'];
+    assert.deepEqual(배정, [예상, 예상, 예상], 컨셉 + ' ' + 날);
+  }
+});
+
 test('12-01 타사 지시문 검수(검수 하위 명령) 및 최상급대조 눈gpt — 같은 회사 자기 검수를 거절하고 타사 눈으로 결과를 쓴다', { skip: 건너뜀 }, async () => {
   const 바탕 = 임시();
   try {
@@ -259,7 +283,7 @@ test('12-01 타사 지시문 검수(검수 하위 명령) 및 최상급대조 �
     assert.notEqual(자기claude.status, 0);
     assert.match(자기claude.stdout + 자기claude.stderr, /같은 회사 모델.*자기 지시문을 검수할 수 없다/);
 
-    // 12-01 이후 새 편(컨셉=감동 → 전반전 claude)은 에이전트가 작성자 없이 판·적기를 돌려도 자기 검수를 거절한다(GA3 · CA2)
+    // 12-01부터 12-16까지 시작한 감동 편은 작성자를 따로 적지 않아도 클로드 단독이다.
     const 새편1201 = path.join(바탕, '편_20261201');
     fs.cpSync(편, 새편1201, { recursive: true });
     // GA6: 1장짜리 시작그림 목록도 정상 인식한다
@@ -271,24 +295,53 @@ test('12-01 타사 지시문 검수(검수 하위 명령) 및 최상급대조 �
     const 수동출력 = path.join(새편1201, '검수', '지시문검수_20261201-0100');
     assert.equal(판도구('판', 새편1201, '--출력', 수동출력).status, 0);
     const 수동판 = JSON.parse(fs.readFileSync(path.join(수동출력, '판.json'), 'utf8'));
-    assert.equal(수동판.작성자, 'claude', '12-01 이후 감동 컨셉은 전반전 작성자 claude 자동 기록');
+    assert.equal(수동판.작성자, 'claude');
     assert.equal(수동판.판[0].컷표[0].시작그림.있음, true, '목록형 시작그림도 있음: true');
 
-    // 에이전트가 작성자 필드 없이 Fable 5.2로 판정해도 자기 검수로 거절
-    fs.writeFileSync(path.join(수동출력, '판정.json'), JSON.stringify({
-      검수자: { 모델: 'Fable 5.2' },
-      판: { C2: { 판정: '그대로', 흠: [], 고칠것: [] } },
-    }), 'utf8');
-    const 에이전트자기 = 판도구('적기', 수동출력);
+    const 판정적기 = (출력, 모델, 작성자) => {
+      fs.writeFileSync(path.join(출력, '판정.json'), JSON.stringify({
+        검수자: { 모델, 작성자 },
+        판: { C2: { 판정: '그대로', 흠: [], 고칠것: [] } },
+      }), 'utf8');
+      return 판도구('적기', 출력);
+    };
+    const 옛자기 = 판정적기(수동출력, 'Fable 5.2');
+    assert.equal(옛자기.status, 1);
+    assert.match(옛자기.stdout, /같은 회사 모델.*자기 검수할 수 없다/);
+    assert.equal(판정적기(수동출력, 'GPT 6.3 Astra').status, 0);
+
+    for (const 컨셉 of ['감동', '코믹', '홍보']) {
+      const 공동편 = path.join(바탕, 컨셉 + '_20261217');
+      fs.cpSync(편, 공동편, { recursive: true });
+      fs.writeFileSync(path.join(공동편, '컷표.json'), JSON.stringify({ ...새컷표, 컨셉 }));
+      const 출력 = path.join(공동편, '검수', '지시문검수_20261217-0100');
+      assert.equal(판도구('판', 공동편, '--출력', 출력).status, 0);
+      assert.equal(JSON.parse(fs.readFileSync(path.join(출력, '판.json'))).작성자, 'gemini,gpt');
+      for (const 모델 of ['GPT 6.3 Astra', 'Gemini Carbon']) {
+        const 자기 = 판정적기(출력, 모델);
+        assert.equal(자기.status, 1);
+        assert.match(자기.stdout, /같은 회사 모델.*자기 검수할 수 없다/);
+      }
+      const 독립 = 판정적기(출력, 'Fable 5.2');
+      assert.equal(독립.status, 0, 독립.stdout + 독립.stderr);
+    }
+
+    // 클로드 대본을 채택해 작성자를 명시한 별도 편에서는 Fable이 자기 검수다.
+    const 클로드편 = path.join(바탕, '대본_20261217');
+    fs.cpSync(편, 클로드편, { recursive: true });
+    fs.writeFileSync(path.join(클로드편, '컷표.json'), JSON.stringify({
+      ...새컷표, 편: { ...새컷표.편, 지시문작성자: 'claude' },
+    }));
+    const 클로드판 = path.join(클로드편, '검수', '지시문검수_20261217-0100');
+    assert.equal(판도구('판', 클로드편, '--출력', 클로드판).status, 0);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(클로드판, '판.json'))).작성자, 'claude');
+    const 에이전트자기 = 판정적기(클로드판, 'Fable 5.2');
     assert.equal(에이전트자기.status, 1);
     assert.match(에이전트자기.stdout, /같은 회사 모델.*자기 검수할 수 없다/);
+    assert.equal(판정적기(클로드판, 'GPT 6.3 Astra').status, 0);
 
     // CA3 · GA10: 판.json에 claude로 적힌 편에서 판정.json이 작성자를 gpt로 덮어쓰려 하면 거절한다
-    fs.writeFileSync(path.join(수동출력, '판정.json'), JSON.stringify({
-      검수자: { 모델: 'Fable 5.2', 작성자: 'gpt' },
-      판: { C2: { 판정: '그대로', 흠: [], 고칠것: [] } },
-    }), 'utf8');
-    const 덮어쓰기거절 = 판도구('적기', 수동출력);
+    const 덮어쓰기거절 = 판정적기(클로드판, 'Fable 5.2', 'gpt');
     assert.equal(덮어쓰기거절.status, 1);
     assert.match(덮어쓰기거절.stdout, /판정\.json이 판\.json의 작성자를 덮어쓸 수 없다/);
 
@@ -302,7 +355,12 @@ test('12-01 타사 지시문 검수(검수 하위 명령) 및 최상급대조 �
     assert.match(미상모델.stdout, /회사를 판별할 수 없다/);
 
     const gpt작성출력 = path.join(새편1201, '검수', '지시문검수_gpt작성');
-    assert.equal(판도구('판', 새편1201, '--작성자', 'gpt', '--출력', gpt작성출력).status, 0);
+    const gpt편 = path.join(바탕, '단독_20261217');
+    fs.cpSync(편, gpt편, { recursive: true });
+    fs.writeFileSync(path.join(gpt편, '컷표.json'), JSON.stringify({
+      ...새컷표, 컨셉: '뮤직', 편: { ...새컷표.편, 지시문작성자: 'gpt' },
+    }));
+    assert.equal(판도구('판', gpt편, '--작성자', 'gpt', '--출력', gpt작성출력).status, 0);
     fs.writeFileSync(path.join(gpt작성출력, '판정.json'), JSON.stringify({
       검수자: { 모델: 'GPT 6.2 Sol Max' },
       판: { C2: { 판정: '그대로', 흠: [], 고칠것: [] } },

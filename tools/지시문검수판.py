@@ -31,6 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import 컷연속성검사 as 검사  # noqa: E402
+from 컨셉주전 import 컨셉배정
 
 뿌리 = Path(__file__).resolve().parent.parent
 틀 = 뿌리 / "docs" / "마케팅" / "제작양식" / "영상양식" / "지시문_흠표.md"
@@ -131,7 +132,7 @@ def 컷표원천작성(seq):
     return out
 
 
-def 컨셉사전작성정보(seq):
+def 컨셉사전작성정보(seq, 날):
     컨셉 = str(seq.get("컨셉") or "").strip()
     if not 컨셉 or not 컨셉주전경로.is_file():
         return set(), False
@@ -139,7 +140,7 @@ def 컨셉사전작성정보(seq):
         사전 = json.loads(컨셉주전경로.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return set(), False
-    항목 = (사전.get("컨셉") or {}).get(컨셉) or {}
+    항목 = 컨셉배정(사전, 컨셉, 날)
     지시문주전 = 항목.get("지시문주전")
     후보 = {회사정규화(x) for x in 지시문주전 if 회사정규화(x)} if isinstance(지시문주전, list) else 회사들뽑기(항목.get("전반전"))
     공동 = len(후보) > 1 and ("공동" in str(항목.get("방식") or ""))
@@ -150,7 +151,8 @@ def 편작성회사들추론(seq, 편, 명시작성자=None, 필수=True):
     명시 = 명시작성파싱(명시작성자)
     표작성 = 컷표원천작성(seq)
     날 = 검사.편날짜(seq, 편)
-    사전주전, 공동 = 컨셉사전작성정보(seq) if (날 and 날 >= 타사검수부터) else (set(), False)
+    배정대상 = not 날 or 날 >= 타사검수부터
+    사전주전, 공동 = 컨셉사전작성정보(seq, 날) if 배정대상 else (set(), False)
     허용공동 = 사전주전 if (공동 and 표작성 and 표작성.issubset(사전주전)) else 표작성
     if 표작성 and 명시 and not 명시.issubset(허용공동):
         raise SystemExit(
@@ -158,7 +160,7 @@ def 편작성회사들추론(seq, 편, 명시작성자=None, 필수=True):
             "컷표 편.지시문작성자를 먼저 맞추거나 맞는 작성자를 준다"
         )
     현재 = 표작성 | 명시
-    if 날 and 날 >= 타사검수부터:
+    if 배정대상:
         if 공동:
             if not 현재 or 현재.issubset(사전주전):
                 현재 = set(사전주전)
@@ -169,7 +171,7 @@ def 편작성회사들추론(seq, 편, 명시작성자=None, 필수=True):
         elif not 현재:
             if len(사전주전) == 1:
                 현재 = set(사전주전)
-            elif 필수:
+            elif 필수 and 날:
                 raise SystemExit(
                     "12-01 이후 편은 지시문 작성 회사를 기록해 타사 눈과 대조한다 — "
                     "--작성자 <claude|gemini|gpt>를 주거나 컷표 편.지시문작성자에 적는다"

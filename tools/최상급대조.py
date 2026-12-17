@@ -35,6 +35,9 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from 컨셉주전 import 컨셉배정
+
 영상꼴 = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 그림꼴 = {".png", ".jpg", ".jpeg", ".webp"}
 판한도 = 4
@@ -769,7 +772,7 @@ def 콘티참여확인(편):
     컨셉 = str(seq.get("컨셉") or "").strip()
     if 엄격대상 and 컨셉 and 컨셉주전경로.is_file():
         사전 = JSON안전읽기(컨셉주전경로)
-        줄 = ((사전.get("컨셉") or {}).get(컨셉)) or {}
+        줄 = 컨셉배정(사전, 컨셉, 날짜)
         기본 = 모델들뽑기(줄.get("지시문주전")) or 모델들뽑기(줄.get("전반전"))
         기본회사 = {"gemini" if m.startswith("gemini") else m for m in 기본}
         명시회사 = {"gemini" if m.startswith("gemini") else m for m in 명시}

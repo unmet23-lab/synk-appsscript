@@ -72,7 +72,30 @@ test('적기 · 보기 — 꼴찌거나 우리만 AI로 꼽히면 못 넘고, �
 test('12-02 회차 종류 분리 · 공동 주전 독립 두 눈 · 바깥 출력 경로 · 판지문 무효화', 건너뜀, () => {
   const { d, f } = 재료();
   try {
-    // 1) 12-01 이후 감동 편(전반 claude, 후반 gemini): 그림(콘티) 회차는 카본이 가능하고 클로드는 제외되며, 영상 회차는 반대로 카본이 제외된다(CA1 · GA5)
+    // 12-17 기본 감동 콘티는 제미나이와 GPT 공동 제작이다. 두 회사 모두 자기 검수를 거절한다.
+    const 공동편 = path.join(d, '공동감동_20261217');
+    fs.mkdirSync(공동편);
+    fs.writeFileSync(path.join(공동편, '컷표.json'), JSON.stringify({ 컨셉: '감동' }));
+    const 공동콘티 = path.join(공동편, '검수', '최상급_콘티');
+    const 판 = 돌리기('판', 공동편, '--우리', f('우리1.png'), '--기준', f('기준1.png'), f('기준2.png'), '--씨', '7', '--출력', 공동콘티);
+    assert.equal(판.status, 0, 판.stderr);
+    const 그림 = JSON.parse(fs.readFileSync(path.join(공동콘티, '정답.json'))).판;
+    const 앞 = Object.keys(그림).find(n => 그림[n].누구 === '우리');
+    const 차례 = [앞, ...Object.keys(그림).filter(n => n !== 앞)].join(',');
+    for (const 눈 of ['카본', 'gpt', 'Fable 5.2']) {
+      const 적기 = 돌리기('적기', 공동콘티, '--누가', 눈, '--비싸', 차례, '--다시', 차례, '--AI', '없음');
+      assert.equal(적기.status, 눈 === 'Fable 5.2' ? 0 : 3, 적기.stdout + 적기.stderr);
+    }
+
+    fs.writeFileSync(path.join(공동편, '컷표.json'), JSON.stringify({ 컨셉: '감동', 편: { 지시문작성자: 'claude' } }));
+    const 명시콘티 = path.join(공동편, '검수', '최상급_명시');
+    assert.equal(돌리기('판', 공동편, '--우리', f('우리1.png'), '--기준', f('기준1.png'), f('기준2.png'), '--씨', '7', '--출력', 명시콘티).status, 0);
+    for (const 눈 of ['Fable 5.2', 'gpt']) {
+      const 적기 = 돌리기('적기', 명시콘티, '--누가', 눈, '--비싸', 차례, '--다시', 차례, '--AI', '없음');
+      assert.equal(적기.status, 눈 === 'gpt' ? 0 : 3, 적기.stdout + 적기.stderr);
+    }
+
+    // 1) 개편 전 감동 편은 작성자를 따로 적지 않아도 클로드 단독이다.
     const 감동편 = path.join(d, '감동편_20261201');
     fs.mkdirSync(감동편);
     fs.writeFileSync(path.join(감동편, '컷표.json'), JSON.stringify({ 컨셉: '감동' }), 'utf8');
@@ -84,7 +107,7 @@ test('12-02 회차 종류 분리 · 공동 주전 독립 두 눈 · 바깥 출�
     const 콘티정답 = JSON.parse(fs.readFileSync(path.join(콘티회차, '정답.json'), 'utf8'));
     const 콘티우리 = Object.keys(콘티정답.판).find((k) => 콘티정답.판[k].누구 === '우리');
     const 콘티남 = Object.keys(콘티정답.판).filter((k) => k !== 콘티우리);
-    assert.equal(돌리기('적기', 콘티회차, '--누가', 'opus', '--비싸', `${콘티남[0]},${콘티우리},${콘티남[1]}`, '--다시', `${콘티우리},${콘티남[0]},${콘티남[1]}`, '--AI', '없음').status, 3, '콘티를 만든 claude는 그림 회차에서 제외');
+    assert.equal(돌리기('적기', 콘티회차, '--누가', 'Fable 5.2', '--비싸', `${콘티남[0]},${콘티우리},${콘티남[1]}`, '--다시', `${콘티우리},${콘티남[0]},${콘티남[1]}`, '--AI', '없음').status, 3, '콘티를 만든 claude는 그림 회차에서 제외');
     assert.equal(돌리기('적기', 콘티회차, '--누가', '카본', '--비싸', `${콘티남[0]},${콘티우리},${콘티남[1]}`, '--다시', `${콘티우리},${콘티남[0]},${콘티남[1]}`, '--AI', '없음').status, 0, '후반 편집 예정인 카본은 콘티 그림 회차의 독립 눈으로 허용');
     assert.equal(돌리기('적기', 콘티회차, '--누가', 'gpt', '--비싸', `${콘티남[0]},${콘티우리},${콘티남[1]}`, '--다시', `${콘티우리},${콘티남[0]},${콘티남[1]}`, '--AI', '없음').status, 0);
     assert.equal(JSON.parse(fs.readFileSync(path.join(콘티회차, '기록.json'), 'utf8')).통과, true);
@@ -243,7 +266,7 @@ test('12-02 회차 종류 분리 · 공동 주전 독립 두 눈 · 바깥 출�
     assert.equal(pyCheck.status, 0, pyCheck.stderr);
     const pyOut = JSON.parse(pyCheck.stdout.trim());
     assert.deepEqual(pyOut.비주얼, ['gemini-unknown', 'gpt'], `카피작성자 네온이 비주얼 컨셉 기본 gemini+gpt를 지우지 않아야 한다: ${JSON.stringify(pyOut.비주얼)}`);
-    assert.deepEqual(pyOut.코믹, ['claude'], `카피작성자 네온이 코믹 컨셉 기본 claude를 지우지 않아야 한다: ${JSON.stringify(pyOut.코믹)}`);
+    assert.deepEqual(pyOut.코믹, ['claude'], '개편 전 코믹 콘티의 클로드 배정은 카피작성자 네온과 별개다');
     assert.deepEqual(pyOut.미기재, [], '편집 주전 미기재 편은 대본작성자만으로 편집 확인됨 처리되지 않는다');
     assert.deepEqual(pyOut.부분컷, [], '12-01 이후 일부 컷 편집 미기재 + 컨셉 없음은 편집 확인됨 처리되지 않는다(GC9)');
     assert.deepEqual(pyOut.구부분컷, ['gemini-neon'], '12-01 이전 일부 컷 편집 미기재 편은 확인된 네온 차단을 유지한다');

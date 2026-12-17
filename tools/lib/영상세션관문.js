@@ -10,8 +10,9 @@ const 영상파일 = /\.(?:mp4|mov|webm|m4v)$/i;
 const 회차 = /^(굽기전|마감)(?:_|$)/;
 
 // 로그의 셸 명령은 실행하지 않는다. 따옴표 안의 예시나 echo/검색/쓰기 인자를 호출로 세지 않는다.
-function* 명령묶음(글) {
+function* 명령분리(글) {
   let 낱말 = [];
+  let 끝 = -1;
   // 셸이 표준 입력이나 파일에 넘기는 여러 줄짜리 본문은 감사 명령이 아니다.
   const 명령 = 글.replace(/<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?^\s*\1\s*$/gm, '')
     .replace(/@(["'])\r?\n[\s\S]*?^\1@/gm, '').replace(/^\s*#.*$/gm, '');
@@ -20,10 +21,98 @@ function* 명령묶음(글) {
       if (낱말.length) yield 낱말;
       낱말 = [];
     } else {
-      낱말.push(m[1] ?? m[2] ?? m[4]);
+      const 값 = m[1] ?? m[2] ?? m[4];
+      // --옵션="공백 있는 값"은 한 인자다.
+      if (낱말.length && m.index === 끝) 낱말[낱말.length - 1] += 값;
+      else 낱말.push(값);
+      끝 = m.index + m[0].length;
     }
   }
   if (낱말.length) yield 낱말;
+}
+
+const 실행이름 = 값 => path.win32.basename(값).toLowerCase().replace(/\.exe$/, '');
+
+// 별도 인자를 받는 옵션만 적는다. -oL, --with=패키지처럼 붙여 쓴 값은 한 토큰이다.
+const 래퍼값옵션 = {
+  env: ['-u', '--unset', '-C', '--chdir', '-S', '--split-string', '-a', '--argv0'],
+  timeout: ['-k', '--kill-after', '-s', '--signal'],
+  time: ['-f', '--format', '-o', '--output'],
+  nohup: [], winpty: [], call: [],
+  nice: ['-n', '--adjustment'],
+  stdbuf: ['-i', '--input', '-o', '--output', '-e', '--error'],
+  uv: ['--with', '-w', '--with-editable', '--with-requirements', '--python', '-p', '--package',
+    '--project', '--directory', '--env-file', '--extra', '--group', '--no-group', '--only-group',
+    '--index', '--default-index', '--index-url', '-i', '--extra-index-url', '--config-file', '--cache-dir'],
+};
+
+function 래퍼제거(낱말) {
+  let i = 0;
+  while (i < 낱말.length) {
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(낱말[i])) { i++; continue; }
+    const 이름 = 실행이름(낱말[i]);
+    if (!Object.hasOwn(래퍼값옵션, 이름)) break;
+    if (이름 === 'uv' && 낱말[i + 1] !== 'run') break;
+    i += 이름 === 'uv' ? 2 : 1;
+    while (낱말[i]?.startsWith('-')) {
+      const 옵션 = 낱말[i++];
+      if (옵션 === '--') break;
+      if (래퍼값옵션[이름].includes(옵션)) i++;
+    }
+    if (이름 === 'timeout') i++; // 제한 시간
+  }
+  return 낱말.slice(i);
+}
+
+const 셸명령옵션 = {
+  powershell: /^-(?:command|c)$/i, pwsh: /^-(?:command|c)$/i,
+  bash: /^-l?c$/, sh: /^-l?c$/, cmd: /^\/c$/i,
+};
+
+function* 명령묶음(글, 펼치기 = true) {
+  for (const 원본 of 명령분리(글)) {
+    const 낱말 = 래퍼제거(원본);
+    if (!낱말.length) continue;
+    const 셸 = 실행이름(낱말[0]);
+    const 옵션 = 펼치기 && Object.hasOwn(셸명령옵션, 셸) && 셸명령옵션[셸];
+    const 위치 = 옵션 ? 낱말.findIndex(x => 옵션.test(x)) : -1;
+    if (위치 < 0) yield 낱말;
+    else if (낱말[위치 + 1]) {
+      const 안쪽 = 낱말.slice(위치 + 1);
+      if (안쪽.length > 1 && !/\s/.test(안쪽[0])) {
+        const 명령 = 래퍼제거(안쪽);
+        if (명령.length) yield 명령;
+      } else yield* 명령묶음(안쪽[0], false);
+    }
+  }
+}
+
+// python -c, -m이나 다른 스크립트의 인자에 적힌 파일명은 실행 대상이 아니다.
+function 파이썬위치(낱말) {
+  if (낱말[0].endsWith('.py')) return 0;
+  if (!/^(?:python(?:3(?:\.\d+)?)?|py)$/.test(실행이름(낱말[0]))) return -1;
+  let i = 1;
+  for (; i < 낱말.length; i++) {
+    const 값 = 낱말[i];
+    if (값 === '--') return i + 1;
+    if (!값.startsWith('-')) return i;
+    if (/^-[cm]/.test(값) || 값 === '-') return -1;
+    if (['-X', '-W', '--check-hash-based-pycs'].includes(값)) i++;
+  }
+  return -1;
+}
+
+const 값옵션 = /^--(?:받을곳|해상도|동시|소리|컷표|보정|크기|걸림무시|첫컷건너뜀|키파일|대기분|상한|계정|캔버스|모델)$/;
+
+function* 위치인자(뒤) {
+  let 옵션끝 = false;
+  for (let i = 0; i < 뒤.length; i++) {
+    const 값 = 뒤[i];
+    if (/^\d*(?:>>?|<)$/.test(값)) { i++; continue; }
+    if (!옵션끝 && 값 === '--') { 옵션끝 = true; continue; }
+    if (!옵션끝 && 값옵션.test(값)) { i++; continue; }
+    if (옵션끝 || !값.startsWith('-')) yield 값;
+  }
 }
 
 function 로컬경로(이름, cwd) {
@@ -237,8 +326,9 @@ class 세션관문 {
   }
 
   명령(글, cwd, 호출id) {
-    if (!/영상기준\.js|새편\.js|단계별_맡기기\.md|컨셉주전\.json|컷표\.json|크레딧내기\.py|드리미나내기\.py|ffmpeg/i.test(글)) return;
-    for (const [실행, ...인자] of 명령묶음(글)) {
+    if (!/영상기준\.js|새편\.js|단계별_맡기기\.md|컨셉주전\.json|컷표\.json|크레딧내기\.py|드리미나내기\.py|해피완내기\.py|오리지널5종제작\.py|ffmpeg/i.test(글)) return;
+    for (const 낱말 of 명령묶음(글)) {
+      const [실행, ...인자] = 낱말;
       const 도구 = path.basename(실행).toLowerCase();
       if (['cd', 'set-location', 'pushd'].includes(도구)) {
         cwd = 로컬경로(인자.at(-1), cwd);
@@ -255,17 +345,37 @@ class 세션관문 {
         continue;
       }
       if (/^ffmpeg(?:\.exe)?$/.test(도구) && 인자.length) this.파일(인자.at(-1), cwd, 'Write', 호출id);
-      if (/^python(?:3)?(?:\.exe)?$/.test(도구)) {
-        const 제출도구 = 인자.findIndex(s => /(?:^|[/\\])(?:크레딧내기|드리미나내기)\.py$/.test(s));
-        const 꾸러미 = 인자[제출도구 + 1];
-        if (제출도구 >= 0 && 꾸러미 && !꾸러미.startsWith('-')) {
-          const 폴더 = 로컬경로(꾸러미, cwd);
-          const 편 = 폴더 && 경로의편(폴더, this.편들);
-          if (편) this.작업(편);
+      const 위치 = 파이썬위치(낱말);
+      const 이름 = 낱말[위치];
+      if (/(?:^|[/\\])오리지널5종제작\.py$/.test(이름)) {
+        const 뒤 = 낱말.slice(위치 + 1);
+        const 시작 = 뒤.indexOf('submit-happywan');
+        if (시작 >= 0) {
+          const 옵션 = 뒤.indexOf('--폴더');
+          let 값 = 옵션 >= 0 ? 뒤[옵션 + 1] : 뒤.find(x => x.startsWith('--폴더='))?.slice(5);
+          if (!값) for (let i = 시작 + 1; i < 뒤.length; i++) {
+            if (['--키파일', '--최대참조', '--대기분'].includes(뒤[i])) { i++; continue; }
+            if (!뒤[i].startsWith('-')) { 값 = 뒤[i]; break; }
+          }
+          const 경로 = 로컬경로(값, cwd);
+          if (경로) {
+            const 폴더 = /\.json$/i.test(경로) ? path.dirname(경로) : 경로;
+            this.작업(경로의편(폴더, this.편들) || 폴더);
+          }
+        }
+      } else if (/(?:^|[/\\])(?:크레딧내기|드리미나내기|해피완내기)\.py$/.test(이름)) {
+        for (const 값 of 위치인자(낱말.slice(위치 + 1))) {
+          const 폴더 = 로컬경로(값, cwd);
+          if (!폴더) continue;
+          let 상태;
+          try { 상태 = fs.statSync(폴더, { throwIfNoEntry: false }); } catch { continue; }
+          if (상태 ? !상태.isDirectory() : !/꾸러미$|[/\\]/.test(값)) continue;
+          const 기본편 = path.basename(폴더) === '꾸러미' ? path.dirname(폴더) : 폴더;
+          this.작업(경로의편(폴더, this.편들) || 기본편);
         }
       }
       const 읽기 = ['cat', 'get-content', 'gc', 'type', 'head', 'tail', 'less'].includes(도구);
-      if (읽기 || /^(?:python(?:3)?(?:\.exe)?|node(?:\.exe)?)$/.test(도구)) {
+      if (읽기 || 위치 >= 0 || /^node(?:\.exe)?$/.test(도구)) {
         for (const 값 of 인자) {
           if (값.includes('>')) break;
           this.파일(값, cwd, 읽기 ? 'Read' : 도구, 호출id);
@@ -328,4 +438,4 @@ class 세션관문 {
   }
 }
 
-module.exports = { 세션관문 };
+module.exports = { 세션관문, 명령묶음, 파이썬위치 };

@@ -21,8 +21,9 @@
  *   압축    — 「This session is being continued from a previous conversation」로 문맥이 다시 시작된 횟수. 압축 앞에 읽은 규칙은 그 뒤 문맥에 없다.
  *   스킬    — synk-video 스킬을 부른 횟수(11-13부터 압축 뒤 훅 tools/압축뒤입구.js가 한 장을 넣은 것도 센다), 「압축뒤」는 압축 뒤 다시 부른 문맥 수 / 압축 수.
  *   읽음    — 지시문 틀(영상양식/지시문_틀.md · 옛 굽기 시트 47~61줄) · 제작 규칙 · 슬롭 점검표를 연 횟수.
- *   검사    — 컷연속성검사 · 꾸러미점검 · 편집전점검 · 사람움직임 · 미학맹검을 돌린 횟수.
- *   제출    — 크레딧내기 · 드리미나내기 `--실행` 명령 수. 「규칙」 = 그 문맥(마지막 압축 뒤) 안에 스킬 호출이나 지시문 틀 읽기가 있던 제출,
+ *   검사    — 컷연속성검사 · 꾸러미점검 · 편집전점검 · 사람움직임 · 미학맹검 · 직시청 · 관문대조를 돌린 횟수.
+ *   제출    — 크레딧내기 · 드리미나내기 · 해피완내기 --실행 및 오리지널5종제작 submit-happywan 실요청 수.
+ *             「규칙」 = 그 문맥(마지막 압축 뒤) 안에 스킬 호출이나 지시문 틀 읽기가 있던 제출,
  *             「검사」 = 그 문맥 안에 컷연속성검사 · 꾸러미점검이 돈 제출(11-10부터는 내기 도구가 스스로 검사하므로 제출 = 검사다 — 이 칸은 그 전 기록과 견주려고 둔다),
  *             「무시」 = --걸림무시로 낸 제출.
  *   흠 시작 줄 — 흠 장부의 시작 줄(「[흠 장부] <길> …」, tools/흠장부.js 시작)이 도구 결과에 나온 횟수와 띄운 명령(새편 · 컷표 검사 · 직접 · 그 밖).
@@ -30,14 +31,14 @@
  *             낼 흠이 없으면 줄이 뜨지 않으므로 0이 곧 끊김은 아니다 — 장부(`node tools/흠장부.js 시작 <길>`)에 낼 것이 있는데 0이면 끊긴 것이다
  *             (흠 장부 설계 「시험」 셋째 · 「여섯 달 뒤」 — 저장소 밖 예약 지시문과의 연결이 조용히 끊기는지 본다, 2026-11-15).
  * 한계: 웹에서 손으로 낸 판(Flow · 힉스필드 웹)과 GPT가 낸 판은 기록에 없다. 같은 문맥이라는 것은 「그 검사가 그 판을 봤다」는 뜻까지는 아니다.
- *   검사 횟수는 명령 글에 도구 이름이 든 횟수라 그 파일을 읽기만 한 명령(grep · sed)도 센다 — 「많아야」로 읽는다.
+ *   셸의 명령 문자열은 한 단계만 펼친다. 변수 확장이나 별칭으로 실행하는 도구는 놓칠 수 있다.
  */
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 const { 세션기록목록 } = require('./lib/세션기록.js');
 const { 어댑터판정 } = require('./lib/회고어댑터.js');
-const { 세션관문 } = require('./lib/영상세션관문.js');
+const { 세션관문, 명령묶음, 파이썬위치 } = require('./lib/영상세션관문.js');
 
 const 인자 = process.argv.slice(2);
 const 값 = (k, d) => (인자.includes(k) ? 인자[인자.indexOf(k) + 1] : d);
@@ -57,9 +58,12 @@ const 옛틀읽기 = new RegExp('시댄스무제한' + 사이 + 'README[.]md');
 const 스킬읽기 = new RegExp('synk-video' + 사이 + 'SKILL[.]md$', 'i');
 const 규칙읽기 = /AI광고영상_제작규칙[.]md/;
 const 점검표읽기 = /광고영상_슬롭점검표[.]md/;
-const 검사들 = { 컷연속성: /컷연속성검사[.]py/, 꾸러미점검: /꾸러미점검[.]py/, 편집전: /편집전점검[.]py|사람움직임[.]py/, 미학맹검: /미학맹검[.]js/ };
-const 제출식 = /(드리미나내기[.]py|크레딧내기[.]py)[^\n]*--실행/;
-const 영상낱말 = /드리미나내기|크레딧내기|dreamina-canvas|꾸러미|컷순서|컷표|시댄스|이미지지시문/;
+const 검사들 = {
+  컷연속성: /컷연속성검사[.]py/, 꾸러미점검: /꾸러미점검[.]py/, 편집전: /편집전점검[.]py|사람움직임[.]py/, 미학맹검: /미학맹검[.]js/,
+  직시청: /영상직시청관문[.]mjs/, 관문대조: /영상관문대조[.]js/,
+};
+const 제출식 = /(?:^|[/\\])(드리미나내기|크레딧내기|해피완내기|오리지널5종제작)[.]py$/;
+const 영상낱말 = /드리미나내기|크레딧내기|dreamina-canvas|꾸러미|컷순서|컷표|시댄스|이미지지시문|해피완내기|오리지널5종제작|해피완60fps|happy-wan|영상직시청관문|영상관문대조|맞대결심사|sfx_네온설계|마감레일/;
 const 압축식 = /^(?:This session is being continued from a previous conversation|<CONTEXT_SUMMARY>)/;
 const 안티읽기오류식 = /(?:ENOENT|does not exist|Failed to read|No such file|cannot find the (?:file|path)|파일을 찾을 수 없)/i;
 const 안티맡기기표 = /(?:^|[/\\])(?:단계별_맡기기\.md|컨셉주전\.json)$/;
@@ -209,8 +213,19 @@ async function 한세션(기록) {
           if (새편식.test(명령)) 일.push({ ts, 꼴: '새편' });
           if (흠직접식.test(명령)) 일.push({ ts, 꼴: '흠직접' });
           if (영상낱말.test(명령)) 영상수++;
-          for (const [이름, 식] of Object.entries(검사들)) if (식.test(명령)) 일.push({ ts, 꼴: '검사', 이름 });
-          if (제출식.test(명령)) 일.push({ ts, 꼴: '제출', 무시: /--걸림무시/.test(명령) });
+          // 한 줄의 미리 보기와 뒤따르는 다른 명령의 --실행을 섞지 않는다.
+          if (/\.(?:py|m?js)/.test(명령)) for (const 낱말 of 명령묶음(명령)) {
+            const 위치 = 파이썬위치(낱말);
+            const 스크립트 = 위치 >= 0 ? 낱말[위치] : /^node(?:\.exe)?$/i.test(path.win32.basename(낱말[0]))
+              ? 낱말.slice(1).find(x => !x.startsWith('-')) : 낱말[0];
+            for (const [이름, 식] of Object.entries(검사들)) if (식.test(스크립트)) 일.push({ ts, 꼴: '검사', 이름 });
+            if (위치 < 0 || !제출식.test(스크립트)) continue;
+            const 뒤 = 낱말.slice(위치 + 1);
+            const 제출 = 낱말[위치].endsWith('오리지널5종제작.py')
+              ? 뒤.includes('submit-happywan') && !뒤.some(x => ['--드라이런', '--미리보기'].includes(x))
+              : 뒤.includes('--실행');
+            if (제출) 일.push({ ts, 꼴: '제출', 무시: 뒤.some(x => x === '--걸림무시' || x.startsWith('--걸림무시=')) });
+          }
         }
       }
     }

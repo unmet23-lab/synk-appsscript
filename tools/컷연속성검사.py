@@ -85,6 +85,9 @@
 import json, os, re, struct, subprocess, sys, unicodedata, zlib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from 컨셉주전 import 컨셉배정
+
 # ───────── 지시문 낱말 규칙(물건 반응 · 큰 물건 자율 움직임 · 실내 눈) — 꾸러미점검.py도 이 함수를 쓴다 ─────────
 # 붙어 있는 종이류(쪽지 · 사진 · 포스터)가 저 혼자 떨리면 걸림. 잎 · 꽃잎 · 커튼 · 리본 · 깃발은 바깥 바람이면 자연스러워 주의만(실내 · 소리 반응이면 사람이 뺀다)
 붙은물건 = r"(?:sticky[- ]notes?|notes?|post-?its?|papers?|pages?|photos?|polaroids?|letters?|envelopes?|posters?|stickers?|cards?|memos?)"
@@ -1483,7 +1486,7 @@ def _단일회사(이름):
 def _현재편작성회사들(seq, 폴더, 날):
     편칸 = seq.get("편") if isinstance(seq.get("편"), dict) else {}
     현재 = _회사들찾기(편칸.get("지시문작성자")) | _회사들찾기(편칸.get("전반주전"))
-    if 날 and 날 >= "20261201":
+    if not 날 or 날 >= "20261201":
         컨셉 = str(seq.get("컨셉") or "").strip()
         사전경로 = Path(__file__).resolve().parent.parent / "docs" / "마케팅" / "제작양식" / "영상양식" / "컨셉주전.json"
         if 컨셉 and 사전경로.is_file():
@@ -1491,7 +1494,7 @@ def _현재편작성회사들(seq, 폴더, 날):
                 사전 = json.loads(사전경로.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 사전 = {}
-            항목 = (사전.get("컨셉") or {}).get(컨셉) or {}
+            항목 = 컨셉배정(사전, 컨셉, 날)
             기본 = _회사들찾기(항목.get("지시문주전")) or _회사들찾기(항목.get("전반전"))
             공동 = len(기본) > 1 and ("공동" in str(항목.get("방식") or ""))
             if 공동 and (not 현재 or 현재.issubset(기본)):

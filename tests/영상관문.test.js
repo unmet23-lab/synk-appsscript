@@ -498,6 +498,77 @@ test('끝 그림 — 굽기 전 컷 전수 · 고친 컷 관점은 같은 판의
 });
 
 const 그림라이브러리 = spawnSync('python', ['-I', '-X', 'utf8', '-c', 'import numpy, PIL'], { encoding: 'utf8' }).status === 0;
+
+test('마감 판은 같은 MP4를 실제로 시청한 결과만 컷과 판목록에 합친다', { skip: !그림라이브러리 }, t => {
+  const 편 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-watch-board-'));
+  t.after(() => fs.rmSync(편, { recursive: true, force: true }));
+  const 영상 = path.join(편, '최종.mp4');
+  fs.writeFileSync(영상, 'mock MP4 bytes');
+  const videoSha256 = require('node:crypto').createHash('sha256').update(fs.readFileSync(영상)).digest('hex');
+  const 지적 = { cutId: '', category: 'walk_direction', severity: 'P1', startSec: 1.2, endSec: 2.5, observedEvidence: '발이 뒤로 움직인다' };
+  const 정상 = { schema: 'synk-native-watch/v1', watched: true, dryRun: false, mode: 'cross', models: ['carbon', 'astra'],
+    videoSha256, findings: [지적, { ...지적, cutId: 'C1', severity: 'P0' }, { ...지적, cutId: 'C3', severity: 'P2' }] };
+  const 실패 = [{ videoSha256: videoSha256.toUpperCase() }, { watched: false }, { dryRun: true }, { invalidAnswer: true },
+    { invalidResponse: true }, { schema: 'other' }, { findings: {} },
+    ...[{ category: 'other' }, { severity: 'P3' }, { startSec: true }, { endSec: '3' }, { observedEvidence: ' ' }]
+      .map(오류 => ({ findings: [지적, { ...지적, ...오류 }] }))].map(x => ({ ...정상, ...x }));
+  const 사례 = [null, 정상, ...실패, '{', 'missing', { ...정상, findings: [] }];
+  // 프레임 추출과 외부 검사만 대체한다. 실제 인자 파싱, 파일 해시, 컷 매핑과 JSON 쓰기를 거친다.
+  const r = spawnSync('python', ['-I', '-X', 'utf8', '-c', String.raw`
+import sys, json, os, types, subprocess
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import 영상관문판 as g
+root = Path(sys.argv[2])
+table = root / '컷표.json'
+table.write_text(json.dumps({'편': {'비율': '9:16'}, '장면': {'방': {'시간대': '낮'}}, '인물': {},
+    'detail': [dict(cut=f'C{i+1}', t=i*2, dur=2, 장면='방', 인물=[]) for i in range(3)], 'end': 6}))
+g.영상정보 = lambda p: (90, 160, 24, 6)
+g.한장 = lambda p,t,w,h: g.Image.new('RGB',(w,h))
+g.얼굴찾개 = lambda: types.SimpleNamespace(cv2=None, 까닭='')
+g.돌리기 = lambda *a, **kw: (0, '[]', '')
+g.귀설정읽기 = lambda: (False, 0, None, None)
+os.environ['SYNK_모션색'] = '끔'
+실행 = subprocess.Popen
+subprocess.Popen = lambda args, *a, **kw: None if str(g.최종본도구) in args else 실행(args, *a, **kw)
+cases = json.loads(sys.stdin.buffer.read())
+for i, case in enumerate(cases):
+    out = root / str(i) / '판'
+    file = out.parent / '직시청' / '직시청_결과.json'
+    file.parent.mkdir(parents=True)
+    args = [str(table), '--관문', '마감', '--최종', str(root / '최종.mp4'), '--출력', str(out)]
+    if case == 'missing':
+        args += ['--직시청', str(file)]
+    elif case is not None:
+        if i == len(cases)-1:
+            file = out.parent / '직시청_결과.json'
+        file.write_text(case if isinstance(case,str) else json.dumps(case), encoding='utf-8')
+    g.main(args)
+`, path.join(뿌리, 'tools'), 편], { input: JSON.stringify(사례), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  사례.forEach((_, i) => {
+    const 읽음 = 이름 => JSON.parse(fs.readFileSync(path.join(편, String(i), '판', 이름 + '.json')));
+    const 판 = 읽음('판목록'), 수 = 읽음('숫자').컷, 도구 = 판.도구.find(x => x.이름 === '직시청관문');
+    if (i === 1) {
+      assert.deepEqual(판.직시청, { 결과: path.join(편, '1', '직시청', '직시청_결과.json'), videoSha256,
+        mode: 정상.mode, models: 정상.models, findingCount: 3, p0p1Count: 2,
+        findings: 정상.findings.map((f, j) => ({ ...f, id: 'W' + (j + 1) })) });
+      assert.deepEqual(판.살펴볼움직임, ['C1', 'C2']);
+      assert.equal(수.C1.직시청.length, 2);
+      assert.deepEqual(수.C2.직시청, ['W1 P1 walk_direction 1.20–2.50초 · 발이 뒤로 움직인다']);
+      assert.equal(수.C3.직시청.length, 1);
+      assert.equal(도구.끝코드, 1);
+    } else if (i === 사례.length - 1) {
+      assert.equal(판.직시청.findingCount, 0);
+      assert.equal(도구.끝코드, 0);
+    } else {
+      assert.ok(!('직시청' in 판));
+      assert.equal(수.C1.직시청, undefined);
+      assert.equal(도구?.끝코드, i ? 2 : undefined);
+      assert.equal(판.못함.some(x => x.includes('직시청')), !!i);
+    }
+  });
+});
 test('굽기 전 판은 같은 판의 시작과 끝을 짝짓고 시작을 못 연 판의 끝은 단독으로 검수한다', { skip: !그림라이브러리 && 'numpy · Pillow 없음', timeout: 600000 }, async () => {
   const 편 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gate-end-'));
   fs.mkdirSync(path.join(편, '정지'));
@@ -934,7 +1005,7 @@ function L1지시문빼기(prompt) {
 function L1틀빼기(옵션) {
   const 칸 = 옵션.schema && 옵션.schema.properties;
   if (칸 && (옵션.phase === '훑기' || 옵션.phase === '빠진 것')) delete 칸.k_protection_summary;
-  if (칸 && 옵션.phase === '준비') delete 칸.k_motion_color;
+  if (칸 && 옵션.phase === '준비') { delete 칸.k_motion_color; delete 칸.k_native_watch; }
   return 옵션;
 }
 
@@ -2781,4 +2852,437 @@ test('GA1(12-08 GPT 6.2 교차 검수) — 빠진 것 찾기가 빈 보호요약
     const 일부 = await 돌리기({ 판: 가짜판(8), 영문답, 훑기덧: 이야기만, 비평덧: { 보호요약: { 가장약한장면: 'C3 — 이음새', 보존할강점: '', 다음수정하나: '' } } });
     assert.deepEqual(일부.결과.보호요약, { 가장약한장면: 'C3 — 이음새', 보존할강점: 'C8 끝 그림', 다음수정하나: 'C5를 가깝게' }, `${영문답}: 칸마다 빠진 것 찾기 → 이야기 순`);
   }
+});
+
+// ── 네이티브 MP4 직시청 합류(판.직시청 — tools/영상관문판.py 직시청받기가 싣는 꼴) ──
+const 직시청판값 = () => ({
+  결과: 'C:/편/검수/직시청/직시청_결과.json', videoSha256: 'a'.repeat(64), mode: 'cross', models: ['carbon', 'astra-6.3'],
+  findingCount: 3, p0p1Count: 2,
+  findings: [
+    { id: 'W1', cutId: 'C2', category: 'walk_direction', severity: 'P1', startSec: 3.5, endSec: 4.25, observedEvidence: '수아가 몸은 오른쪽을 향한 채 왼쪽으로 뒷걸음친다' },
+    { id: 'W2', cutId: '', category: 'av_sync', severity: 'P0', startSec: 0, endSec: 12, observedEvidence: '대사 입 모양이 소리보다 0.4초 늦다' },
+    { id: 'W3', cutId: 'C35', category: 'color_jump', severity: 'P2', startSec: 40, endSec: 40.5, observedEvidence: '밤 장면 색이 한 번 튄다' },
+  ],
+});
+const 직시청갈래 = [
+  ['마감 첫 회차', {}],
+  ['마감 첫 회차 · 영문 답', { 영문답: true }],
+];
+
+test('직시청 — 판에 「직시청」이 없거나 꼴이 틀리면(배열 · 글 · null) 모든 지시문 · 답 틀 · 로그 · 결과 · 반환이 그 전과 글자까지 같다', async () => {
+  const 짓기 = 판 => 돌리기({ 판, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C2', 'P1', '영상만')] : []), 반박답: () => ({ 답: '맞음' }) });
+  const 기준 = await 짓기(가짜판(12));
+  for (const 틀린 of [[직시청판값()], '직시청', null, 7]) {
+    const 다른 = await 짓기({ ...가짜판(12), 직시청: 틀린 });
+    assert.equal(다른.부름.length, 기준.부름.length);
+    다른.부름.forEach((b, i) => {
+      assert.equal(b.prompt, 기준.부름[i].prompt, `${JSON.stringify(틀린)}: ${b.opts.label} 지시문`);
+      assert.deepEqual(b.opts, 기준.부름[i].opts, `${JSON.stringify(틀린)}: ${b.opts.label} 답 틀`);
+    });
+    assert.deepEqual(다른.결과, 기준.결과);
+    assert.deepEqual(다른.반환, 기준.반환);
+    assert.deepEqual(다른.로그, 기준.로그);
+    assert.ok(!('직시청' in 다른.결과), '틀린 꼴은 결과에 싣지 않는다');
+  }
+  const 기록 = 기준.부름.find(b => b.opts.phase === '기록').prompt;
+  assert.ok(!기록.includes('--직시청확인') && !기록.includes('「직시청」'), '직시청 없는 회차의 보고 지시문에 직시청 줄이 없다');
+  for (const b of 기준.부름) assert.ok(!b.prompt.includes('네이티브 MP4 직시청 관찰') && !b.prompt.includes('직시청 P0 · P1'), `${b.opts.label}: 직시청 글이 없다`);
+});
+
+test('직시청 — 판목록 틀의 「직시청」 칸은 영문 칸(k_native_watch)으로만 나가고 필수 칸이 아니다', async () => {
+  const { 부름 } = await 돌리기({ 판: { ...가짜판(12), 직시청: 직시청판값() } });
+  const 준비 = 부름.find(b => b.opts.phase === '준비');
+  const 틀 = 준비.opts.schema;
+  const 영문만 = v => {
+    if (Array.isArray(v)) return v.forEach(영문만);
+    if (!v || typeof v !== 'object') return;
+    if (v.properties) for (const k of Object.keys(v.properties)) assert.match(k, /^[a-zA-Z0-9_.-]{1,64}$/, `한글 칸 ${k}`);
+    if (v.required) for (const k of v.required) assert.match(k, /^[a-zA-Z0-9_.-]{1,64}$/, `한글 필수 칸 ${k}`);
+    Object.values(v).forEach(영문만);
+  };
+  영문만(틀);
+  const 칸 = 틀.properties.k_native_watch;
+  assert.ok(칸, '판목록 틀에 k_native_watch 칸이 있다');
+  assert.ok(!틀.required.includes('k_native_watch'), '옛 회차 하위 호환 — 필수 칸이 아니다');
+  assert.match(칸.description, /^「직시청」 칸/);
+  assert.deepEqual(Object.keys(칸.properties.findings.items.properties).sort(), ['category', 'cutId', 'endSec', 'id', 'observedEvidence', 'severity', 'startSec']);
+  assert.ok(칸.properties.k_result, '직시청.결과도 영문 칸');
+  for (const b of 부름) if (b.opts.schema) 영문만(b.opts.schema);
+});
+
+test('직시청 — 마감 회차는 컷 관점 · 빠진 것 찾기에 직시청 관찰 사실을 붙이고, 결과.json · 보고 지시문에 남긴다(그 밖의 지시문은 그대로)', async () => {
+  for (const [이름, 갈래] of 직시청갈래) {
+    // 컷 40개 — 컷 관점이 두 묶음(C1~ · 뒤 묶음)으로 갈린다
+    const 없음 = await 돌리기({ ...갈래, 판: 가짜판(40) });
+    const 있음 = await 돌리기({ ...갈래, 판: { ...가짜판(40), 직시청: 직시청판값() } });
+    assert.equal(있음.부름.length, 없음.부름.length, `${이름}: 부른 수`);
+    const 컷관점들 = 있음.부름.filter(b => b.opts.label.startsWith('컷 전수'));
+    assert.ok(컷관점들.length >= 2, `${이름}: 컷 관점이 둘 넘게 선다`);
+    for (const b of 컷관점들) {
+      assert.match(b.prompt, /네이티브 MP4 직시청 관찰/, `${이름}: ${b.opts.label} 직시청 글`);
+      assert.match(b.prompt, /W2 P0 av_sync 0\.00–12\.00초 · 컷 \(전체\) · 대사 입 모양이 소리보다 0\.4초 늦다/, `${이름}: ${b.opts.label} 전체 관찰은 모든 묶음에`);
+      assert.match(b.prompt, /정지 띠로 추측하지 말고/);
+    }
+    const W1묶음 = 컷관점들.filter(b => b.prompt.includes('W1 P1 walk_direction 3.50–4.25초 · 컷 C2 · 수아가 몸은 오른쪽을 향한 채 왼쪽으로 뒷걸음친다'));
+    assert.equal(W1묶음.length, 1, `${이름}: W1 관찰 근거는 C2를 맡은 컷 관점 하나에만`);
+    assert.match(W1묶음[0].opts.label, /\(C1~/, `${이름}: C2를 맡은 첫 묶음`);
+    const W3묶음 = 컷관점들.filter(b => b.prompt.includes('W3 P2 color_jump'));
+    assert.equal(W3묶음.length, 1, `${이름}: W3(C35)도 그 컷 묶음 하나에만`);
+    assert.notEqual(W3묶음[0], W1묶음[0]);
+
+    const 빠진 = 있음.부름.find(b => b.opts.phase === '빠진 것').prompt;
+    assert.match(빠진, /⑤ 네이티브 MP4 직시청 P0 · P1/);
+    assert.ok(빠진.includes('W1 P1 walk_direction 3.50–4.25초 · 컷 C2 · 수아가 몸은 오른쪽을 향한 채 왼쪽으로 뒷걸음친다'), `${이름}: 빠진 것 찾기에 W1 근거`);
+    assert.ok(빠진.includes('W2 P0 av_sync'), `${이름}: 빠진 것 찾기에 W2`);
+    assert.ok(!빠진.includes('W3 '), `${이름}: P2는 빠진 것 찾기 목록에 싣지 않는다`);
+    assert.match(빠진, /반영되지 않은 항목이 남아 있으면/);
+    const 앞빠진 = 없음.부름.find(b => b.opts.phase === '빠진 것').prompt;
+    const 오 = 빠진.indexOf('\n⑤ '), 오끝 = 빠진.indexOf('\n\n', 오);
+    assert.equal(빠진.slice(0, 오) + 빠진.slice(오끝), 앞빠진, `${이름}: ⑤ 한 덩이 말고 글자까지 같다`);
+
+    있음.부름.forEach((b, i) => {
+      const 앞 = 없음.부름[i];
+      assert.deepEqual(b.opts, 앞.opts, `${이름}: ${b.opts.label} 답 틀`);
+      if (b.opts.label.startsWith('컷 전수') || b.opts.phase === '빠진 것' || b.opts.phase === '기록') return;
+      assert.equal(b.prompt, 앞.prompt, `${이름}: ${b.opts.label} 지시문은 그대로`);
+    });
+
+    assert.deepEqual(있음.결과.직시청, 직시청판값(), `${이름}: 결과.json에 직시청`);
+    // 검수자가 W1 · W2를 지적 · 빠짐에 모두 뺐으니(모의 훑기 지적 0건) 미반영 줄 · 「확인」 승격만 더 붙는다(r1 GA1)
+    const { 직시청: _, 빠짐: 빠짐있음, 컷별: 컷별있음, 요약: 요약있음, ...결과나머지 } = 있음.결과;
+    const { 빠짐: 빠짐없음, 컷별: 컷별없음, 요약: 요약없음, ...앞나머지 } = 없음.결과;
+    assert.deepEqual(결과나머지, 앞나머지, `${이름}: 결과는 직시청 · 빠짐 · 컷별 · 요약 말고 같다`);
+    assert.deepEqual(빠짐있음, [...빠짐없음, '직시청 P0·P1 미반영(확인 필요): W1 (C2 · P1 · walk_direction 3.50–4.25초)', '직시청 P0·P1 미반영(확인 필요): W2 (전체 · P0 · av_sync 0.00–12.00초)']);
+    assert.ok(컷별있음.every(c => c.판정 === '확인'), `${이름}: 전체 관찰 W2가 미반영이라 모든 컷이 「확인」`);
+    assert.deepEqual(컷별있음.find(c => c.cut === 'C2').미확인직시청, ['W1', 'W2']);
+    assert.deepEqual(컷별있음.find(c => c.cut === 'C1').미확인직시청, ['W2']);
+    assert.deepEqual(컷별없음.map(c => c.판정), 컷별없음.map(() => '그대로'));
+    assert.deepEqual({ ...요약있음, 판정: 요약없음.판정 }, 요약없음);
+    const 기록 = 있음.부름.find(b => b.opts.phase === '기록').prompt;
+    const 확인 = 기록.slice(기록.indexOf('## 확인할 것'), 기록.indexOf('## 기각한 지적'));
+    assert.match(확인, /「모션색」[^\n]*\n「직시청」\(판\.직시청/, `${이름}: 모션색 줄 바로 아래 직시청 줄`);
+    assert.ok(확인.includes('node tools/영상관문대조.js "C:/편/검수/마감_1/결과.json" --직시청확인'), `${이름}: 대조 안내(경로는 큰따옴표)`);
+    assert.match(확인, /P0 · P1 항목[^\n]*id · 시작–끝 초[^\n]*범주\(category\)[^\n]*관찰 사실\(observedEvidence\)/);
+    const 틀글 = x => x.slice(0, x.lastIndexOf('JSON:\n'));
+    const 직시청줄 = 확인.match(/「직시청」[^\n]*\n/)[0];
+    assert.equal(틀글(기록).replace(직시청줄, ''), 틀글(없음.부름.find(b => b.opts.phase === '기록').prompt), `${이름}: 기록 지시문은 직시청 줄 하나만 는다`);
+  }
+});
+
+test('직시청 — 해당 묶음에 걸린 항목이 없는 컷 관점은 그 전과 글자까지 같고, 굽기 전 관문은 직시청을 지시문에 쓰지 않는다', async () => {
+  const 판값 = { ...직시청판값(), findings: [직시청판값().findings[0]], findingCount: 1, p0p1Count: 1 };
+  const 없음 = await 돌리기({ 판: 가짜판(40) });
+  const 있음 = await 돌리기({ 판: { ...가짜판(40), 직시청: 판값 } });
+  const 컷 = 있음.부름.filter(b => b.opts.label.startsWith('컷 전수'));
+  const 앞컷 = 없음.부름.filter(b => b.opts.label.startsWith('컷 전수'));
+  assert.equal(컷.length, 앞컷.length);
+  assert.ok(컷.length >= 2, '컷 관점이 둘 넘게 선다');
+  let 그대로 = 0;
+  컷.forEach((b, i) => {
+    if (b.prompt.includes('W1 ')) assert.notEqual(b.prompt, 앞컷[i].prompt);
+    else { 그대로 += 1; assert.equal(b.prompt, 앞컷[i].prompt, `${b.opts.label}: 걸린 항목이 없으면 그대로`); }
+  });
+  assert.ok(그대로 >= 1, 'C2를 맡지 않은 묶음은 그대로다');
+  const 굽기전없음 = await 돌리기({ 덧: { 관문: '굽기전' } });
+  const 굽기전있음 = await 돌리기({ 덧: { 관문: '굽기전' }, 판: { ...가짜판(12), 직시청: 판값 } });
+  굽기전있음.부름.forEach((b, i) => {
+    if (b.opts.phase === '기록' || b.opts.phase === '준비') return;
+    assert.equal(b.prompt, 굽기전없음.부름[i].prompt, `굽기 전 ${b.opts.label}`);
+  });
+});
+
+// ── r1 교차 검수(video-workflow-2-3-4-gate-20261217) — 직시청 엄격 검증 · 미반영 차단 · 다시 주입 · 근거 요약 · 따옴표 ──
+test('직시청 r1 A1 · GA2 — 깨진 · 빈 객체({} · 수만 적힌 객체 · 꼴이 틀린 항목 · 셈이 어긋난 객체)는 버려 지시문 · 결과 · 반환 · 로그가 그 전과 글자까지 같다', async () => {
+  const 짓기 = 판 => 돌리기({ 판, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C2', 'P1', '영상만')] : []), 반박답: () => ({ 답: '맞음' }) });
+  const 기준 = await 짓기(가짜판(12));
+  const 바른 = 직시청판값();
+  const 깨진들 = [
+    {},
+    { findingCount: 1, p0p1Count: 1 },
+    { ...바른, videoSha256: 'abc' },
+    { ...바른, videoSha256: undefined },
+    { ...바른, findings: undefined },
+    { ...바른, findingCount: 2 },
+    { ...바른, findingCount: -1, findings: [] },
+    { ...바른, p0p1Count: 5 },
+    { ...바른, findings: [...바른.findings.slice(1), {}], findingCount: 3 },
+    { ...바른, findings: [{ ...바른.findings[0], severity: 'P9' }, ...바른.findings.slice(1)] },
+    { ...바른, findings: [{ ...바른.findings[0], startSec: '3.5' }, ...바른.findings.slice(1)] },
+    { ...바른, findings: [{ ...바른.findings[0], observedEvidence: '' }, ...바른.findings.slice(1)] },
+    { ...바른, findings: [{ ...바른.findings[0], id: undefined }, ...바른.findings.slice(1)] },
+  ];
+  for (const 깨진 of 깨진들) {
+    const 다른 = await 짓기({ ...가짜판(12), 직시청: 깨진 });
+    const 이름 = JSON.stringify(깨진).slice(0, 80);
+    assert.equal(다른.부름.length, 기준.부름.length, 이름);
+    다른.부름.forEach((b, i) => {
+      if (b.opts.phase === '준비') return;
+      assert.equal(b.prompt, 기준.부름[i].prompt, `${이름}: ${b.opts.label} 지시문`);
+      assert.deepEqual(b.opts, 기준.부름[i].opts, `${이름}: ${b.opts.label} 답 틀`);
+    });
+    assert.deepEqual(다른.결과, 기준.결과, 이름);
+    assert.deepEqual(다른.반환, 기준.반환, 이름);
+    assert.deepEqual(다른.로그, 기준.로그, 이름);
+    const 기록 = 다른.부름.find(b => b.opts.phase === '기록').prompt;
+    assert.ok(!기록.includes('--직시청확인'), `${이름}: 보고 지시문에 직시청 줄이 없다`);
+  }
+  // 틀 — videoSha256 · findings와 항목의 여섯 칸은 필수
+  const 준비 = 기준.부름.find(b => b.opts.phase === '준비').opts.schema.properties.k_native_watch;
+  assert.deepEqual(준비.required, ['videoSha256', 'findings']);
+  assert.deepEqual(준비.properties.findings.items.required, ['id', 'category', 'severity', 'startSec', 'endSec', 'observedEvidence']);
+});
+
+test('직시청 r1 A2 · GA5 — 굽기 전 관문은 바른 직시청이 실려도 기록까지 그 전과 같다(결과.json · 보고 지시문에 직시청 없음)', async () => {
+  const 없음 = await 돌리기({ 덧: { 관문: '굽기전' } });
+  const 있음 = await 돌리기({ 덧: { 관문: '굽기전' }, 판: { ...가짜판(12), 직시청: 직시청판값() } });
+  assert.equal(있음.부름.length, 없음.부름.length);
+  있음.부름.forEach((b, i) => { if (b.opts.phase !== '준비') assert.equal(b.prompt, 없음.부름[i].prompt, `굽기 전 ${b.opts.label}`); });
+  assert.ok(있음.결과, '기록 단계까지 돈다');
+  assert.ok(!('직시청' in 있음.결과), '굽기 전 결과.json에 직시청이 없다');
+  assert.deepEqual(있음.결과, 없음.결과);
+  assert.deepEqual(있음.반환, 없음.반환);
+  const 기록 = 있음.부름.find(b => b.opts.phase === '기록').prompt;
+  assert.ok(!기록.includes('--직시청확인') && !기록.includes('「직시청」'), '굽기 전 보고 지시문에 직시청 확인 줄이 없다');
+});
+
+test('직시청 r1 GA1 — 검수자가 직시청 P0 · P1을 지적 · 빠짐에서 모두 빼면 그 컷 · 전체가 「그대로」가 아니라 「확인」으로 오르고, 반영하면 경고가 없다', async () => {
+  const 판 = { ...가짜판(12), 직시청: { ...직시청판값(), findings: 직시청판값().findings.slice(0, 2), findingCount: 2, p0p1Count: 2 } };
+  // 빼먹은 회차
+  const 뺌 = await 돌리기({ 판 });
+  const 판정 = Object.fromEntries(뺌.결과.컷별.map(c => [c.cut, c]));
+  assert.equal(판정.C2.판정, '확인');
+  assert.deepEqual(판정.C2.미확인직시청, ['W1', 'W2']);
+  for (const c of 뺌.결과.컷별) { assert.notEqual(c.판정, '그대로', `${c.cut}는 전체 관찰 W2 때문에 「그대로」가 아니다`); assert.ok(c.미확인직시청.includes('W2')); }
+  assert.ok(뺌.결과.빠짐.includes('직시청 P0·P1 미반영(확인 필요): W1 (C2 · P1 · walk_direction 3.50–4.25초)'));
+  assert.ok(뺌.결과.빠짐.includes('직시청 P0·P1 미반영(확인 필요): W2 (전체 · P0 · av_sync 0.00–12.00초)'));
+  assert.ok(뺌.반환.컷별.length === 12, '반환에 「확인」 컷이 모두 실린다');
+  assert.equal(뺌.결과.모델확인.맞음, true, '모델 확인은 깨지 않는다');
+  // 기각만 있고 빠짐에 id가 없으면 여전히 미반영
+  const 기각만 = await 돌리기({ 판, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C2', 'P1', '영상만', 'W1 뒷걸음')] : []), 반박답: () => ({ 답: '아님' }) });
+  assert.equal(기각만.결과.지적[0].상태, '기각');
+  assert.equal(기각만.결과.컷별.find(c => c.cut === 'C2').판정, '확인');
+  assert.deepEqual(기각만.결과.컷별.find(c => c.cut === 'C2').미확인직시청, ['W1', 'W2']);
+  // 반영한 회차 — C2 유지 지적(W1 id 명시) · 전체 확인 지적(W2 id 명시) — r2부터 그 컷 · 그 id가 함께 적혀야 반영이다
+  const 훑기답 = l => (l.startsWith('컷 전수 1')
+    ? [지적('C2', 'P1', '영상만', 'W1 수아가 뒷걸음친다'), { ...지적('전체', 'P0', '편집', '입 모양이 늦다'), 근거: ['직시청 W2 0.00–12.00초'] }]
+    : []);
+  const 반박답 = f => ({ 답: f.컷 === '전체' ? '모름' : '맞음' });
+  const 반영 = await 돌리기({ 판, 훑기답, 반박답 });
+  assert.deepEqual(반영.결과.지적.map(f => f.상태), ['유지', '확인']);
+  assert.ok(반영.결과.컷별.every(c => !('미확인직시청' in c)), '반영되면 미확인직시청 칸이 없다');
+  assert.ok(!반영.결과.빠짐.some(x => x.includes('미반영')), '반영되면 빠짐에 미반영 줄이 없다');
+  assert.ok(!반영.로그.some(l => l.includes('반영되지 않았다')));
+  assert.equal(반영.결과.컷별.find(c => c.cut === 'C2').판정, '영상만');
+  // 빠짐에 W2 id를 남긴 전체 관찰은 미반영 줄을 겹쳐 적지 않지만, 지적으로 풀리지 않았으니 「그대로」로 통과하지 않는다(r2 GA2)
+  const 빠짐에둠 = await 돌리기({ 판, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C2', 'P1', '영상만', 'W1 뒷걸음')] : []), 반박답: () => ({ 답: '맞음' }), 비평덧: { 빠짐: ['W2 싱크는 정지 띠로 확인 못 함'] } });
+  assert.ok(!빠짐에둠.결과.빠짐.some(x => x.includes('미반영')));
+  assert.equal(빠짐에둠.결과.컷별.find(c => c.cut === 'C1').판정, '확인');
+  assert.deepEqual(빠짐에둠.결과.컷별.find(c => c.cut === 'C1').미확인직시청, ['W2']);
+});
+
+test('직시청 r1 GA1 — 컷별표짓기는 미확인직시청이 비어 있으면 그 전과 같고, 있으면 「그대로」만 「확인」으로 올린다(더 높은 판정은 그대로)', () => {
+  const { 컷별표짓기: 짓 } = 컷별표짓기();
+  const 고칠곳 = ['시작 그림부터', '영상만', '편집', '확인'];
+  const 기본 = { 컷목록: ['C1', 'C2', 'C3'], 지적: [{ id: 'F1', 컷: 'C3', 등급: 'P1', 상태: '유지', 고칠곳: '영상만' }], 다시결과: [], 고칠곳, 다시: false };
+  assert.deepEqual(짓({ ...기본, 미확인직시청: {}, 전체미확인직시청: [] }), 짓(기본));
+  const 올림 = 짓({ ...기본, 미확인직시청: { C1: ['W1'], C3: ['W3'] } });
+  assert.deepEqual(올림.컷별.map(c => [c.cut, c.판정, c.미확인직시청]), [['C1', '확인', ['W1']], ['C2', '그대로', undefined], ['C3', '영상만', ['W3']]]);
+  const 전체 = 짓({ ...기본, 전체미확인직시청: ['W2'] });
+  assert.deepEqual(전체.컷별.map(c => c.판정), ['확인', '확인', '영상만']);
+});
+
+test('직시청 r1 GA3 — 마감 다시 검수의 고친 컷 관점에도 직시청 관찰을 붙이고, 미반영이면 그 컷을 「확인」으로 올린다', async () => {
+  const 판 = { ...가짜판(3), 직시청: { ...직시청판값(), findings: [직시청판값().findings[0], { ...직시청판값().findings[0], id: 'W9', cutId: 'C9' }], findingCount: 2, p0p1Count: 2 } };
+  const 덧 = { 다시: true, 컷: ['C2'], 앞결과: 'C:/편/검수/마감_0/결과.json' };
+  const 뺌 = await 돌리기({ 판, 덧 });
+  const 고친 = 뺌.부름.filter(b => b.opts.label.startsWith('고친 컷'));
+  assert.ok(고친.length >= 1);
+  assert.ok(고친.every(b => b.prompt.includes('W1 P1 walk_direction 3.50–4.25초 · 컷 C2')), '다시관점에 W1 관찰');
+  assert.ok(고친.every(b => /네이티브 MP4 직시청 관찰/.test(b.prompt)));
+  assert.equal(뺌.결과.컷별.find(c => c.cut === 'C2').판정, '확인');
+  assert.deepEqual(뺌.결과.컷별.find(c => c.cut === 'C2').미확인직시청, ['W1']);
+  assert.equal(뺌.결과.컷별.find(c => c.cut === 'C1').판정, '그대로', '다시 검수는 판에 없는 컷(C9)의 항목을 전체로 보지 않는다');
+  assert.ok(!뺌.결과.빠짐.some(x => x.includes('W9')));
+  // 직시청 없는 마감 다시 · 굽기 전 다시는 그 전과 같다
+  const 없음 = await 돌리기({ 판: 가짜판(3), 덧 });
+  assert.ok(없음.부름.filter(b => b.opts.label.startsWith('고친 컷')).every(b => !b.prompt.includes('직시청 관찰')));
+  const 굽 = await 돌리기({ 판, 덧: { ...덧, 관문: '굽기전' } });
+  const 굽없음 = await 돌리기({ 판: 가짜판(3), 덧: { ...덧, 관문: '굽기전' } });
+  굽.부름.forEach((b, i) => { if (b.opts.phase !== '준비') assert.equal(b.prompt, 굽없음.부름[i].prompt, `굽기 전 다시 ${b.opts.label}`); });
+  // 반영하면 「확인」으로 올리지 않는다
+  const 반영 = await 돌리기({ 판, 덧, 훑기답: l => (l.startsWith('고친 컷') ? [{ ...지적('C2', 'P1', '영상만', 'W1 여전히 뒷걸음'), 상태: '새 문제' }] : []), 반박답: () => ({ 답: '맞음' }) });
+  assert.equal(반영.결과.컷별.find(c => c.cut === 'C2').판정, '영상만');
+  assert.ok(반영.결과.컷별.every(c => !('미확인직시청' in c)));
+});
+
+test('직시청 r1 GA4 — 직시청이 실린 마감 회차의 빠진 것 찾기 남은 지적 요약에 근거가 실리고, 없는 회차는 그 전과 같다', async () => {
+  const 판값 = { ...직시청판값(), findings: [직시청판값().findings[0], { ...직시청판값().findings[0], id: 'W2', startSec: 5, endSec: 5.5 }], findingCount: 2, p0p1Count: 2 };
+  const 훑기답 = l => (l.startsWith('컷 전수 1') ? [{ ...지적('C2', 'P1', '영상만', '뒷걸음'), 근거: ['직시청 W1 3.50–4.25초', 'C:/편/검수/마감_1/판/띠_C2.jpg'] }] : []);
+  const 있음 = await 돌리기({ 판: { ...가짜판(12), 직시청: 판값 }, 훑기답, 반박답: () => ({ 답: '맞음' }) });
+  const 빠진 = 있음.부름.find(b => b.opts.phase === '빠진 것').prompt;
+  const 줄 = 빠진.split('\n').find(x => x.startsWith('- F1 C2 P1'));
+  assert.equal(줄, '- F1 C2 P1 [유지] 뒷걸음 · 근거: ' + '직시청 W1 3.50–4.25초, C:/편/검수/마감_1/판/띠_C2.jpg'.slice(0, 80));
+  assert.match(줄, /W1 3\.50–4\.25초/);
+  const 없음 = await 돌리기({ 훑기답, 반박답: () => ({ 답: '맞음' }) });
+  assert.ok(없음.부름.find(b => b.opts.phase === '빠진 것').prompt.includes('\n- F1 C2 P1 [유지] 뒷걸음\n'), '직시청 없는 회차는 근거를 붙이지 않는다');
+});
+
+test('직시청 r1 GA6 — 보고 지시문의 대조 명령은 공백 든 출력 경로도 큰따옴표로 감싼다', async () => {
+  const 출력 = 'C:/내 편/검수/마감 1';
+  const { 부름 } = await 돌리기({ 판: { ...가짜판(12), 직시청: 직시청판값() }, 덧: { 출력, 판폴더: `${출력}/판` } });
+  const 기록 = 부름.find(b => b.opts.phase === '기록').prompt;
+  assert.ok(기록.includes(`「node tools/영상관문대조.js "${출력}/결과.json" --직시청확인」`));
+});
+
+// ── r2 교차 검수(video-workflow-2-3-4-gate-20261217-r2) — 직시청 id별 · 컷별 엄격 대조 · 다시결과 · 빠짐 중복 · 프로토타입 키 ──
+const 직시청r2판 = findings => ({ ...가짜판(12), 직시청: { ...직시청판값(), findings, findingCount: findings.length, p0p1Count: findings.filter(f => f.severity !== 'P2').length } });
+const W = (id, cutId, startSec, severity = 'P1') => ({ id, cutId, category: 'walk_direction', severity, startSec, endSec: startSec + 0.5, observedEvidence: `${id} 뒷걸음` });
+
+test('직시청 r2 GA4 · A1 — 같은 컷 C2의 W1 · W2 가운데 지적에 W1만 적히면 W2만 미반영으로 남고, 둘 다 적히면 미반영이 없다', async () => {
+  const 판 = 직시청r2판([W('W1', 'C2', 1), W('W2', 'C2', 5)]);
+  const 하나 = await 돌리기({ 판, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C2', 'P1', '영상만', 'W1 뒷걸음')] : []), 반박답: () => ({ 답: '맞음' }) });
+  const C2 = 하나.결과.컷별.find(c => c.cut === 'C2');
+  assert.equal(C2.판정, '영상만');
+  assert.deepEqual(C2.미확인직시청, ['W2']);
+  assert.deepEqual(하나.결과.빠짐.filter(x => x.includes('미반영')), ['직시청 P0·P1 미반영(확인 필요): W2 (C2 · P1 · walk_direction 5.00–5.50초)']);
+  // W10은 W1과 섞이지 않는다
+  const 열 = await 돌리기({ 판: 직시청r2판([W('W1', 'C2', 1)]), 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C2', 'P1', '영상만', 'W10 뒷걸음')] : []), 반박답: () => ({ 답: '맞음' }) });
+  assert.deepEqual(열.결과.컷별.find(c => c.cut === 'C2').미확인직시청, ['W1']);
+  const 둘 = await 돌리기({ 판, 훑기답: l => (l.startsWith('컷 전수 1') ? [{ ...지적('C2', 'P1', '영상만', 'W1 뒷걸음'), 근거: ['직시청 W2 5.00–5.50초'] }] : []), 반박답: () => ({ 답: '맞음' }) });
+  assert.ok(둘.결과.컷별.every(c => !('미확인직시청' in c)));
+  assert.ok(!둘.결과.빠짐.some(x => x.includes('미반영')));
+});
+
+test('직시청 r2 A4 — id 없는 「전체」 지적 하나로는 컷 항목 · 전체 항목 어느 것도 반영되지 않는다', async () => {
+  const 판 = 직시청r2판([W('W1', 'C2', 1), W('W2', '', 0, 'P0')]);
+  const r = await 돌리기({ 판, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('전체', 'P1', '편집', '전반적으로 어색')] : []), 반박답: () => ({ 답: '모름' }) });
+  assert.equal(r.결과.지적[0].상태, '확인');
+  assert.deepEqual(r.결과.컷별.find(c => c.cut === 'C2').미확인직시청, ['W1', 'W2']);
+  assert.deepEqual(r.결과.컷별.find(c => c.cut === 'C1').미확인직시청, ['W2']);
+  assert.equal(r.결과.빠짐.filter(x => x.includes('미반영')).length, 2);
+});
+
+test('직시청 r2 A2 · GA1 → r3 GA2 — 컷 분리는 master 공식 규칙(쉼표 · 공백)만 쓴다: 붙여 쓴 가운뎃점(C1·C2)은 어느 컷에도 걸리지 않아 직시청 W1이 fail-closed로 막히고, 쉼표(C1, C2)는 두 컷 모두에 걸린다', async () => {
+  // 직시청 없는 컷별표짓기 단독 — master와 같이 가운뎃점은 나누지 않는다(기존 회차 무변경)
+  const { 컷별표짓기: 짓 } = 컷별표짓기();
+  const 표 = 짓({ 컷목록: ['C1', 'C2'], 지적: [{ id: 'F1', 컷: 'C1·C2', 등급: 'P1', 상태: '유지', 고칠곳: '영상만' }], 다시결과: [], 고칠곳: ['시작 그림부터', '영상만', '편집', '확인'], 다시: false });
+  assert.deepEqual(표.컷별.map(c => c.판정), ['그대로', '그대로']);
+  const 판 = 직시청r2판([W('W1', 'C2', 1)]);
+  // 직시청 회차의 가운뎃점 — 컷별 표 · 반영 대조 둘 다 C2에 걸지 않아 C2가 「확인」으로 막힌다
+  const 점 = await 돌리기({ 판, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C1·C2', 'P1', '영상만', 'W1 뒷걸음')] : []), 반박답: () => ({ 답: '맞음' }) });
+  const 점C2 = 점.결과.컷별.find(c => c.cut === 'C2');
+  assert.equal(점C2.판정, '확인');
+  assert.deepEqual(점C2.미확인직시청, ['W1']);
+  // 공식 쉼표 표기 — 두 컷 모두 영상만이고 C2 항목이 풀린다
+  const 쉼표 = await 돌리기({ 판, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C1, C2', 'P1', '영상만', 'W1 뒷걸음')] : []), 반박답: () => ({ 답: '맞음' }) });
+  const 판정 = Object.fromEntries(쉼표.결과.컷별.map(c => [c.cut, c]));
+  assert.equal(판정.C1.판정, '영상만');
+  assert.equal(판정.C2.판정, '영상만');
+  assert.deepEqual(판정.C2.유지, ['F1']);
+  assert.ok(!('미확인직시청' in 판정.C2));
+  // 이웃 컷 C1 단독 지적의 W1은 C2 항목을 풀지 않는다
+  const 이웃 = await 돌리기({ 판, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C1', 'P1', '영상만', 'W1 뒷걸음')] : []), 반박답: () => ({ 답: '맞음' }) });
+  const C2 = 이웃.결과.컷별.find(c => c.cut === 'C2');
+  assert.equal(C2.판정, '확인');
+  assert.deepEqual(C2.미확인직시청, ['W1']);
+});
+
+test('직시청 r2 GA2 — 지적 없는 C2의 W1이 빠짐에 이미 적혀 있으면 「확인」으로 올리되 미반영 줄을 겹쳐 적지 않는다', async () => {
+  const r = await 돌리기({ 판: 직시청r2판([W('W1', 'C2', 1)]), 비평덧: { 빠짐: ['W1 정지 띠로 확인 못 함'] } });
+  const C2 = r.결과.컷별.find(c => c.cut === 'C2');
+  assert.equal(C2.판정, '확인');
+  assert.deepEqual(C2.미확인직시청, ['W1']);
+  assert.ok(r.결과.빠짐.includes('빠진 것 찾기: W1 정지 띠로 확인 못 함'));
+  assert.ok(!r.결과.빠짐.some(x => x.includes('미반영')), '중복 미반영 줄이 없다');
+});
+
+test('직시청 r2 GA3 — 컷 이름이 프로토타입 키(constructor)여도 컷별표짓기 · 워크플로가 TypeError 없이 돈다', async () => {
+  const { 컷별표짓기: 짓 } = 컷별표짓기();
+  const 고칠곳 = ['시작 그림부터', '영상만', '편집', '확인'];
+  const 표 = 짓({ 컷목록: ['constructor', '__proto__'], 지적: [], 다시결과: [], 고칠곳, 다시: false });
+  assert.deepEqual(표.컷별.map(c => [c.cut, c.판정, c.미확인직시청]), [['constructor', '그대로', undefined], ['__proto__', '그대로', undefined]]);
+  const 기본값 = 짓({ 컷목록: ['constructor'], 지적: [], 다시결과: [], 고칠곳, 다시: false, 미확인직시청: {} });
+  assert.equal(기본값.컷별[0].판정, '그대로');
+  const 판 = 가짜판(2);
+  판.컷[1].cut = 'constructor';
+  판.직시청 = { ...직시청판값(), findings: [W('W1', 'constructor', 1)], findingCount: 1, p0p1Count: 1 };
+  const r = await 돌리기({ 판 });
+  const c = r.결과.컷별.find(x => x.cut === 'constructor');
+  assert.equal(c.판정, '확인');
+  assert.deepEqual(c.미확인직시청, ['W1']);
+});
+
+test('직시청 r2 A3 — 마감 다시 검수에서 「그대로」인 무거운 지난 지적(다시결과)에 W1이 적히면 반영이고, 「고쳐짐」 · P2뿐이면 미반영이다', async () => {
+  const 판 = { ...가짜판(3), 직시청: { ...직시청판값(), findings: [W('W1', 'C2', 1)], findingCount: 1, p0p1Count: 1 } };
+  const 덧 = { 다시: true, 컷: ['C2'], 앞결과: 'C:/편/검수/마감_0/결과.json' };
+  const 지난 = (상태, 등급) => l => (l.startsWith('고친 컷') ? [{ ...지적('C2', 등급, '영상만', 'W1 동일 결함 유지'), 지난: 'F3', 상태 }] : []);
+  const 그대로 = await 돌리기({ 판, 덧, 훑기답: 지난('그대로', 'P1') });
+  assert.equal(그대로.결과.지적.length, 0, '새 지적은 없다');
+  const C2 = 그대로.결과.컷별.find(c => c.cut === 'C2');
+  assert.equal(C2.판정, '영상만');
+  assert.ok(!('미확인직시청' in C2));
+  assert.ok(!그대로.결과.빠짐.some(x => x.includes('미반영')));
+  for (const [상태, 등급] of [['고쳐짐', 'P1'], ['그대로', 'P2']]) {
+    const r = await 돌리기({ 판, 덧, 훑기답: 지난(상태, 등급) });
+    const c = r.결과.컷별.find(x => x.cut === 'C2');
+    assert.equal(c.판정, '확인', `${상태} ${등급}`);
+    assert.deepEqual(c.미확인직시청, ['W1'], `${상태} ${등급}`);
+    assert.ok(r.결과.빠짐.some(x => x.startsWith('직시청 P0·P1 미반영(확인 필요): W1')), `${상태} ${등급}`);
+  }
+});
+
+// ── r3 교차 검수 + Fable 5.2 설계 검토(video-workflow-2-3-4-gate-20261217-r3) — 전체 관찰의 컷 지적 반영 · 유효 고칠곳 ──
+test('직시청 r3 GA1 · GA3 · GA4 — 전체 관찰 W2는 판 안 유효 컷 지적(유지 · 확인 · 다시결과 그대로)에 id가 적히면 반영이고, 판 밖 유령 컷이면 미반영이다', async () => {
+  const 판 = { ...가짜판(3), 직시청: { ...직시청판값(), findings: [W('W2', '', 0, 'P1')], findingCount: 1, p0p1Count: 1 } };
+  const 이웃그대로 = (r, 경로) => {
+    for (const cut of ['C1', 'C3']) assert.equal(r.결과.컷별.find(c => c.cut === cut).판정, '그대로', `${경로} ${cut}`);
+    assert.ok(r.결과.컷별.every(c => !('미확인직시청' in c)), 경로);
+    assert.ok(!r.결과.빠짐.some(x => x.includes('미반영')), 경로);
+  };
+  // 1) 첫 관문 · 유지
+  const 유지 = await 돌리기({ 판, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C2', 'P1', '영상만', 'W2 싱크 지연')] : []), 반박답: () => ({ 답: '맞음' }) });
+  const 유C2 = 유지.결과.컷별.find(c => c.cut === 'C2');
+  assert.equal(유C2.판정, '영상만');
+  assert.deepEqual(유C2.유지, ['F1']);
+  이웃그대로(유지, '유지');
+  // 2) 첫 관문 · 확인
+  const 확인 = await 돌리기({ 판, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C2', 'P1', '확인', 'W2 확인 필요')] : []), 반박답: () => ({ 답: '모름' }) });
+  assert.equal(확인.결과.지적[0].상태, '확인');
+  const 확C2 = 확인.결과.컷별.find(c => c.cut === 'C2');
+  assert.equal(확C2.판정, '확인');
+  assert.deepEqual(확C2.확인, ['F1']);
+  이웃그대로(확인, '확인');
+  // 3) 마감 다시 검수 · 다시결과 「그대로」 P1
+  const 덧 = { 다시: true, 컷: ['C2'], 앞결과: 'C:/편/검수/마감_0/결과.json' };
+  const 다시 = await 돌리기({ 판, 덧, 훑기답: l => (l.startsWith('고친 컷') ? [{ ...지적('C2', 'P1', '편집', 'W2 싱크 지연'), 지난: 'F3', 상태: '그대로' }] : []) });
+  const 다C2 = 다시.결과.컷별.find(c => c.cut === 'C2');
+  assert.equal(다C2.판정, '편집');
+  assert.deepEqual(다C2.유지, ['지난 F3']);
+  이웃그대로(다시, '다시');
+  // 4) 판 밖 유령 컷 C99 — 어느 컷에도 걸리지 않아 미반영으로 모든 컷이 막힌다
+  const 유령 = await 돌리기({ 판, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C99', 'P1', '영상만', 'W2 싱크 지연')] : []), 반박답: () => ({ 답: '맞음' }) });
+  for (const c of 유령.결과.컷별) {
+    assert.equal(c.판정, '확인', c.cut);
+    assert.deepEqual(c.미확인직시청, ['W2'], c.cut);
+  }
+  assert.ok(유령.결과.빠짐.some(x => x.startsWith('직시청 P0·P1 미반영(확인 필요): W2')));
+});
+
+test('직시청 r3 Fable 보완 1 — 고칠곳이 비었거나 목록 밖인 유지 · 다시결과 지적은 반영으로 인정하지 않아 그 컷이 「확인」으로 막힌다', async () => {
+  // 1) 마감 다시 검수 · 다시결과 「그대로」 P1인데 고칠곳이 비었거나 「없음」
+  const 판2 = { ...가짜판(3), 직시청: { ...직시청판값(), findings: [W('W2', 'C2', 1)], findingCount: 1, p0p1Count: 1 } };
+  const 덧 = { 다시: true, 컷: ['C2'], 앞결과: 'C:/편/검수/마감_0/결과.json' };
+  for (const 값 of ['', '없음']) {
+    const r = await 돌리기({ 판: 판2, 덧, 훑기답: l => (l.startsWith('고친 컷') ? [{ ...지적('C2', 'P1', 값, 'W2 동일 결함 유지'), 지난: 'F3', 상태: '그대로' }] : []) });
+    const c = r.결과.컷별.find(x => x.cut === 'C2');
+    assert.equal(c.판정, '확인', `고칠곳 「${값}」`);
+    assert.deepEqual(c.미확인직시청, ['W2'], `고칠곳 「${값}」`);
+  }
+  // 2) 첫 관문 · 유지인데 고칠곳이 목록 밖
+  const 판1 = { ...가짜판(3), 직시청: { ...직시청판값(), findings: [W('W1', 'C2', 1)], findingCount: 1, p0p1Count: 1 } };
+  const r = await 돌리기({ 판: 판1, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C2', 'P1', '목록밖', 'W1 뒷걸음')] : []), 반박답: () => ({ 답: '맞음' }) });
+  assert.equal(r.결과.지적[0].상태, '유지');
+  const c = r.결과.컷별.find(x => x.cut === 'C2');
+  assert.equal(c.판정, '확인');
+  assert.deepEqual(c.미확인직시청, ['W1']);
 });

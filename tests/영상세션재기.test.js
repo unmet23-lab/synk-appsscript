@@ -62,6 +62,123 @@ function 자료(t) {
   return { 홈, 클로드, 안티, 편, 실행, 로그, 쓰기 };
 }
 
+test('두 로그에서 HappyWan 실제 제출만 세고 꾸러미, 폴더, 스펙으로 마감 누락을 찾는다', t => {
+  const f = 자료(t);
+  const 편 = f.편('해피완 편', '굽기전_20261120-0900');
+  const 꾸러미 = 'python -X utf8 tools/해피완내기.py "' + path.join(편, '꾸러미') + '"';
+  const 원본 = 'python tools/오리지널5종제작.py submit-happywan ';
+  const 명령 = [
+    'python tools/해피완내기.py preview-pack && node 다른명령.js --실행', 원본 + '--드라이런', 원본 + '--미리보기',
+    'node tools/영상직시청관문.mjs', 'node tools/영상관문대조.js',
+  ];
+  for (const [i, 제출] of [꾸러미 + ' --실행', 원본 + '--폴더 "' + 편 + '"', 원본 + '"' + path.join(편, '스펙.json') + '"'].entries()) {
+    const 전체 = [...명령, 제출];
+    f.클로드('happy00' + i, [...전체.map(command => 대답(호출('Bash', { command }))), 대답(말('최종 영상을 전달드립니다.'))]);
+    f.안티(100 + i, [...전체.map(CommandLine => 제미나이답('', { name: 'run_command', args: { CommandLine } })), 제미나이답('완성본입니다.')]);
+  }
+  const out = f.실행('--json');
+  assert.equal(out.합.제출, 6);
+  assert.equal(out.관문감사.length, 6);
+  for (const r of out.줄) {
+    assert.equal(r.제출, 1);
+    assert.deepEqual(r.검사, { 직시청: 1, 관문대조: 1 });
+    assert.deepEqual(r.경고, [{ 편, 때: 시각, 사유: '관문 누락', 누락: ['마감'] }]);
+  }
+});
+
+test('셸 안에서 실행한 검사와 제출을 순서대로 세고 검색이나 출력은 제외한다', t => {
+  const f = 자료(t);
+  const 제출 = 'python tools/해피완내기.py 꾸러미 --실행';
+  const 셸 = ['powershell -Command', 'pwsh -c', 'bash -lc', 'sh -c', 'cmd /c'];
+  const 명령 = [
+    'rg "해피완내기.py --실행"', 'echo "' + 제출 + '"',
+    ...['rg', 'grep', 'cat', 'echo', 'git grep', 'sed', 'Select-String', 'python other.py', 'python -c "print(1)"']
+      .map(x => x + ' tools/해피완내기.py --실행 --걸림무시 tools/컷연속성검사.py'),
+    'powershell -Command "' + 제출 + '"',
+    ...셸.map(x => x + ' "python tools/컷연속성검사.py && ' + 제출 + '"'),
+    'env LANG=C timeout 60 python3 -I -X utf8 tools/드리미나내기.py 꾸러미 --실행 --걸림무시="C1: 사유"',
+    'py -3 tools/크레딧내기.py 꾸러미 --실행 --걸림무시 "C1: 사유"',
+    './tools/해피완내기.py 꾸러미 --실행',
+  ];
+  f.클로드('wrappers', 명령.map(command => 대답(호출('Bash', { command }))));
+  const [r] = f.실행('--json').줄;
+  assert.equal(r.제출, 9);
+  assert.equal(r.제출_무시, 2);
+  assert.deepEqual(r.검사, { 컷연속성: 5 });
+  assert.equal(r.제출_검사, 8);
+});
+
+test('환경변수와 실행 앞붙이 뒤의 제출과 검사를 세고 조회 명령은 제외한다', t => {
+  const f = 자료(t);
+  const 편 = f.편('앞붙이 편', '굽기전_20261120-0900');
+  const 제출 = 'python tools/해피완내기.py "' + path.join(편, '꾸러미') + '" --실행';
+  const 앞붙이 = [
+    'PYTHONUTF8=1', 'time', 'nohup', 'winpty', 'call', 'uv run',
+    'A=1 env -i -u PATH --unset LANG B="두 단어" timeout -k 3 60 nice -n 5 stdbuf -oL -eL',
+    'time -f "%E" uv run --with requests --python 3.12 --isolated --',
+    'uv run -p 3.12 --with=foo', 'cmd /c call',
+  ];
+  for (const [i, 앞] of 앞붙이.entries()) {
+    f.클로드('prefix' + i, [
+      대답(호출('Bash', { command: 'VAR=1 node tools/영상관문대조.js' })),
+      대답(호출('Bash', { command: 앞 + ' ' + 제출 })),
+      대답(말('최종 영상을 전달드립니다.')),
+    ]);
+  }
+  f.클로드('조회', ['rg "해피완내기.py --실행"', 'VAR=1 time rg ' + 제출, 'uv run echo ' + 제출]
+    .map(command => 대답(호출('Bash', { command }))));
+  const out = f.실행('--json');
+  assert.equal(out.합.제출, 앞붙이.length);
+  assert.equal(out.줄.length, 앞붙이.length);
+  for (const r of out.줄) {
+    assert.equal(r.제출, 1);
+    assert.deepEqual(r.검사, { 관문대조: 1 });
+    assert.deepEqual(r.경고, [{ 편, 때: 시각, 사유: '관문 누락', 누락: ['마감'] }]);
+  }
+});
+
+test('한 명령의 모든 꾸러미를 감사하고 앞선 판 id와 옵션 값은 제외한다', t => {
+  const f = 자료(t);
+  const a = f.편('편A'), b = f.편('편B'), cwd = path.dirname(a);
+  f.편('결과');
+  for (const [id, 인자] of [
+    ['packs', '편A/꾸러미 편B/꾸러미'],
+    ['board', 'C3 편A/꾸러미'],
+    ['options', '--받을곳 결과 S01 편A/꾸러미 --키파일 결과/키 --해상도=480p 편B'],
+    ['redirect', '편A/꾸러미 > 결과/제출.log 2>> 결과/오류.log'],
+  ]) {
+    f.클로드(id, [대답(호출('Bash', { cwd, command: 'python tools/해피완내기.py ' + 인자 + ' --실행' }))]);
+  }
+  const out = f.실행('--json');
+  assert.equal(out.합.제출, 4);
+  assert.deepEqual(Object.fromEntries(out.관문감사.map(r => [r.세션, r.편별관문.map(x => x.편)])),
+    { packs: [a, b], board: [a], options: [a, b], redirect: [a] });
+});
+
+test('앞선 옵션을 건너뛰고 위치 인자로 편을 찾으며 build의 컷표도 읽는다', t => {
+  const f = 자료(t);
+  const 편 = f.편('제출 편');
+  const 다른편 = f.편('결과 편');
+  const 꾸러미 = '"' + path.join(편, '아직 없는 폴더') + '"';
+  const 크레딧 = 'python tools/크레딧내기.py --받을곳 "' + 다른편 + '" --상한 1 --실행 ' + 꾸러미;
+  const 명령 = [
+    'python tools/해피완내기.py --실행 ' + 꾸러미,
+    크레딧 + ' "' + 다른편 + '"',
+    크레딧 + ' C1',
+    'python tools/드리미나내기.py --해상도 720p --소리 켬 --걸림무시 "C1: 사유" --동시=2 --실행 ' + 꾸러미,
+    'powershell -Command "python tools/해피완내기.py --실행 ' + 꾸러미.replaceAll('"', "'") + '"',
+    'python tools/오리지널5종제작.py build "' + path.join(편, '컷표.json') + '"',
+  ];
+  명령.forEach((command, i) => f.클로드('packarg' + i, [대답(호출('Bash', { command }))]));
+  const out = f.실행('--json', '--모두');
+  assert.equal(out.합.제출, 5);
+  assert.equal(out.관문감사.length, 6);
+  for (const r of out.관문감사) {
+    // 받을곳을 위치 인자로도 명시한 경우에만 두 편을 모두 센다.
+    assert.deepEqual(r.편별관문.map(x => x.편), r.세션 === 'packarg1' ? [편, 다른편] : [편], r.세션);
+  }
+});
+
 test('두 AI의 호출과 관문을 같은 편에서 대조하고 기존 Claude 수치와 출력 인자를 보존한다', t => {
   const f = 자료(t);
   const 편 = f.편('정상 편', '굽기전_20261120-0900', '마감_20261120-1100');
