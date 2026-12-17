@@ -29,6 +29,7 @@ const REPO = path.resolve(__dirname, '../../..');
 const { chromium } = require(path.join(REPO, 'node_modules/playwright'));
 const { 화면시험, 닫기 } = require(path.join(REPO, 'tools/lib/화면시험.cjs'));
 
+const C = require('../src/copy.js');
 const DIST = path.join(__dirname, '../dist');
 const arg = (name, def) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : def; };
 const OUT = path.resolve(process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : path.join(require('node:os').tmpdir(), 'synk-reserve-두칸'));
@@ -388,7 +389,7 @@ async function run(browser, lang, [w, h], opts = {}) {
       if (a.f1 !== 't0' || a.f2 !== 'kr') no.push(`다시: 키보드 초점 ${a.f1} / ${a.f2}`);
       if (a.pick !== 'mongle' || a.radio !== 'mongle') no.push(`다시: 새 추천 ${a.pick}, 폼 ${a.radio}`);
       if (!/\bpn-go\b/.test(a.focus)) no.push(`다시: 추천 뒤 초점 ${a.focus || '없음'}`);
-      if (!/^Got it! Mongle/.test(a.live.text) || a.live.mode !== 'polite') no.push(`다시: 언어를 바꾼 뒤 낭독 글 ${JSON.stringify(a.live)}`);
+      if (!a.live.text.startsWith(`Got it! ${C.NAMES.mongle.en}`) || a.live.mode !== 'polite') no.push(`다시: 언어를 바꾼 뒤 낭독 글 ${JSON.stringify(a.live)}`);
     }
     if (r.tag.includes('-notice') && !r.state.notice) no.push('안내 띠가 안 보임');
     if (no.length) bad++;

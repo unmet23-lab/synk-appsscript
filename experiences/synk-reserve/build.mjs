@@ -173,6 +173,7 @@ if (CHROME) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-rsv-og-'));
   try {
     for (const f of MEDIA.filter(n => n.endsWith('.webp'))) fs.copyFileSync(path.join(OUT, 'img', f), path.join(tmp, f));
+    fs.copyFileSync(path.join(REPO, 'docs/디자인/브랜드로고_정본_20261209/svg/synk-master-white.svg'), path.join(tmp, 'synk-master-white.svg'));
     fs.mkdirSync(path.join(tmp, 'reserve/assets'), { recursive: true });
     fs.copyFileSync(sans, path.join(tmp, 'reserve/assets/reserve-sans.woff2'));
     fs.writeFileSync(path.join(tmp, 'og.html'), withNames(fs.readFileSync(path.join(SRC, 'og.html'), 'utf8'), 'og.html'), 'utf8');

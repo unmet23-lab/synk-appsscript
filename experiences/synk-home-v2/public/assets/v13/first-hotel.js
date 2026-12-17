@@ -47,7 +47,7 @@
           pathsTitle: 'Free Practice vs. Enterprise Team Training',
           freeCardEyebrow: 'Free Individual Practice',
           freeCardBody: 'Both interactive scenarios above are free, and you can continue practicing a full hotel shift flow online at no cost.',
-          freeCardLink: 'Open free PATH hotel practice',
+          freeCardLink: 'Open free SYNK PATH hotel practice',
           paidCardEyebrow: 'Paid Enterprise Training & Quote',
           paidCardBody: 'Custom paid training programs and quotes for hotel or resort teams are available in the enterprise section right below.',
           paidCardLink: 'Move to enterprise training and quote below'
@@ -174,7 +174,7 @@
           pathsTitle: '무료 실습과 기업 맞춤 교육 구분',
           freeCardEyebrow: '개인 무료 실습',
           freeCardBody: '이 화면의 가상 실습 2가지는 무료이며, 호텔 하루 근무 흐름을 더 이어서 연습하는 온라인 실습도 무료로 이용할 수 있습니다.',
-          freeCardLink: '무료 PATH 호텔 실습 바로가기',
+          freeCardLink: '무료 SYNK PATH 호텔 실습 바로가기',
           paidCardEyebrow: '기업 유료 교육 및 견적',
           paidCardBody: '호텔과 리조트 팀 단위 맞춤 유료 교육과 도입 견적 상담은 바로 아래 기업 교육 섹션에서 확인하실 수 있습니다.',
           paidCardLink: '아래 기업 교육과 견적 안내 보기'

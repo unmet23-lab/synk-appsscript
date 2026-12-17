@@ -95,7 +95,7 @@ export const TEXT = Object.freeze({
     toClose: '마감까지', toOpen: '시작까지', days: '{n}일', today: '오늘', next: '다음 접수 마감', soon: '곧 열리는 접수',
     none: '지금 열린 접수가 없습니다. 지난 과정과 대학 원문은 아래 표에서 볼 수 있습니다.',
     level: 'TOPIK {n}급 이상', noLevel: '필요 없음', noLevelM: '급수 필요 없음', past: '이번 접수가 끝났습니다', stale: '다시 확인하고 있습니다',
-    fail: '과정 목록을 불러오지 못했습니다. PATH 앱에서 확인해 주세요.',
+    fail: '과정 목록을 불러오지 못했습니다. SYNK PATH 앱에서 확인해 주세요.',
     date: '대학 요강은 {date}에 공식 원문에서 확인했습니다.',
   }),
   en: Object.freeze({
@@ -103,7 +103,7 @@ export const TEXT = Object.freeze({
     toClose: 'Closes in', toOpen: 'Opens in', days: '{n} {n|day|days}', today: 'Today', next: 'Next deadline', soon: 'Opening soon',
     none: 'No applications are open right now. See past programs and original guides in the table below.',
     level: 'TOPIK {n} or above', noLevel: 'Not required', noLevelM: 'No TOPIK level required', past: 'This intake has closed', stale: 'Checking again',
-    fail: 'The program list did not load. Please check it in the PATH app.',
+    fail: 'The program list did not load. Please check it in the SYNK PATH app.',
     date: 'Admissions guides were checked against the official originals on {date}.',
   }),
 });

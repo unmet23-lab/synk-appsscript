@@ -27,6 +27,9 @@ test('폼 고정 값은 구글 폼 선택지 글과 같고, 질문 번호는 같
   for (const k of ['action', 'email', 'type', 'body', 'consent', 'consentValue']) assert.equal(C.FORM[k], T4.FORM[k], k);
 });
 
+/** 앱 이름을 뺀 글(이름 속 숫자를 약속으로 읽지 않게). */
+const withoutNames = text => [C.NAMES.mongle, C.NAMES.world].flatMap(n => [n.ko, n.en, ...Object.values(n.mn)]).reduce((t, n) => t.split(n).join(''), String(text));
+
 test('첫 화면(12-07 두 칸 판): SYNK WORLD · 몽글 앱 두 칸이 폼으로 가며 그 앱을 고르고, 그림 · 영상 파일이 있다', () => {
   const html = fs.readFileSync(path.join(__dirname, 'src/index.html'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'src/reserve.css'), 'utf8');
@@ -49,8 +52,9 @@ test('첫 화면(12-07 두 칸 판): SYNK WORLD · 몽글 앱 두 칸이 폼으�
   assert.deepEqual(Object.keys(C.PICKS).sort(), [...picks].sort());
   // 아직 사실이 아닌 약속은 적지 않는다: 몽글 앱에 「1년이면 4급」 같은 기간 약속은 없다(12-07 결정). 출시 시기는 칸의 한 줄에만 적는다:
   // 몽글은 2027년 2월 출시(12-07 유호님 「27년 2월」, 앱 전략 세션이 결정에 적음), WORLD는 2027년 2월 정식 출시(결정 11-21 · 12-04).
+  // 앱 이름 「SYNK HANGUL 365」의 365는 약속이 아니라 이름이라 빼고 본다(12-17).
   for (const l of C.LANGS) {
-    for (const k of ['mongleSay', 'doneMongle', 'doneBoth', 'signLead']) assert.ok(!/20\d\d|365|1년|one year|a year|нэг жил/i.test(C[l][k]), `${l}.${k}: ${C[l][k]}`);
+    for (const k of ['mongleSay', 'doneMongle', 'doneBoth', 'signLead']) assert.ok(!/20\d\d|365|1년|one year|a year|нэг жил/i.test(withoutNames(C[l][k])), `${l}.${k}: ${C[l][k]}`);
     assert.ok(!/365|1년|one year|a year|нэг жил/i.test(C[l].mongleWhen), `${l}.mongleWhen: ${C[l].mongleWhen}`);
   }
   assert.equal(C.ko.mongleWhen, '2027년 2월 출시');
@@ -115,7 +119,7 @@ test('솔리오 안내(12-07): 4급 이상이면 SYNK WORLD, 아니면 몽글 �
     assert.deepEqual(Object.keys(g.why).sort(), [...whyKeys].sort(), `${l} 쓰지 않는 까닭 글이 없다`);
     // 아직 사실이 아닌 약속은 쓰지 않는다(「1년이면 4급」 · 몽글 앱 출시 날짜).
     const all = JSON.stringify(g);
-    assert.ok(!/20\d\d|365|1년|one year|a year|нэг жил/i.test(all), `${l}: 기간 · 날짜 약속`);
+    assert.ok(!/20\d\d|365|1년|one year|a year|нэг жил/i.test(withoutNames(all)), `${l}: 기간 · 날짜 약속`);
     // 몽글 이름은 화면 이름 그대로(몽골어는 10-19 결정의 「Монгль」).
     assert.ok(g.found.mongle.includes(C.APPS[0][l]), `${l}.found.mongle에 ${C.APPS[0][l]}`);
   }
@@ -132,16 +136,17 @@ test('솔리오 안내(12-07): 4급 이상이면 SYNK WORLD, 아니면 몽글 �
   assert.match(html, /<p class="sr" id="s-live" aria-live="polite"><\/p>/);
 });
 
-test('앱 이름은 copy.js NAMES 한 곳에서 바뀌고(12-07 「synk world 이름만 바꾸면 되겠다」 · 12-09 「미리 서울로 해」), 기록 값과 주소는 그대로다', () => {
+test('앱 이름은 copy.js NAMES 한 곳에서 바뀌고(12-07 「synk world 이름만 바꾸면 되겠다」 · 12-09 「미리 서울로 해」 · 12-17 SYNK HANGUL 365와 SYNK LEVEL), 기록 값과 주소는 그대로다', () => {
   // 회사 서버가 앱마다 세는 기록 값은 이름이 바뀌어도 그대로다.
   assert.deepEqual(C.APPS.map(a => [a.id, a.record]), [['mongle', '몽글 앱'], ['world', 'SYNK WORLD']]);
   for (const l of C.LANGS) for (const a of C.APPS) assert.equal(a[l], l === 'mn' ? C.NAMES[a.id].mn.base : C.NAMES[a.id][l], `${a.id}.${l}`);
-  assert.equal(C.ko.h1, `${C.nameIn('{mongle:과/와}', 'ko')} ${C.NAMES.world.ko} 사전예약`);
-  // 한국어 조사는 이름의 받침을 따른다(미리 서울 → 과 · 이 · 이야, 나의 서울 드라마 → 와 · 가 · 야). 라틴 글자로 끝나는 이름은 koFinal을 따른다.
-  assert.equal(C.nameIn('{mongle:과/와} {mongle:이/가} {mongle:이야/야}', 'ko'), '미리 서울과 미리 서울이 미리 서울이야');
-  assert.equal(C.nameIn('{world:과/와} {world:이/가} {world:이야/야}', 'ko'), '나의 서울 드라마와 나의 서울 드라마가 나의 서울 드라마야');
-  assert.equal(C.NAMES.world.en, 'My Seoul Drama');
-  assert.equal(C.nameIn('{world.acc} {world.gen}', 'mn'), 'Миний Сөүлийн драмыг Миний Сөүлийн драмын');
+  assert.equal(C.ko.h1, `한국어 학습 앱 ${C.nameIn('{mongle:과/와}', 'ko')} ${C.NAMES.world.ko} 사전예약`);
+  // 한국어 조사는 이름의 받침을 따른다. 두 이름 모두 한글로 끝나지 않아 koFinal을 따른다(싱크 한글 삼육오 → 와 · 가 · 야, 싱크 레벨 → 과 · 이 · 이야).
+  assert.equal(C.nameIn('{mongle:과/와} {mongle:이/가} {mongle:이야/야}', 'ko'), 'SYNK HANGUL 365와 SYNK HANGUL 365가 SYNK HANGUL 365야');
+  assert.equal(C.nameIn('{world:과/와} {world:이/가} {world:이야/야}', 'ko'), 'SYNK LEVEL과 SYNK LEVEL이 SYNK LEVEL이야');
+  assert.equal(C.NAMES.world.en, 'SYNK LEVEL');
+  assert.equal(C.NAMES.mongle.en, 'SYNK HANGUL 365');
+  assert.equal(C.nameIn('{world.acc} {world.gen}', 'mn'), 'SYNK LEVEL-ийг SYNK LEVEL-ийн');
   assert.throws(() => C.nameIn('{mongle.acc}', 'mn'), /이름 꼴/);
   // 채우지 못한 이름 자리가 글에 남지 않는다.
   const left = [];
@@ -153,7 +158,7 @@ test('앱 이름은 copy.js NAMES 한 곳에서 바뀌고(12-07 「synk world �
   const og = fs.readFileSync(path.join(__dirname, 'src/og.html'), 'utf8');
   for (const [file, text] of [['index.html', html], ['og.html', og]]) {
     const body = text.replace(/<!--[\s\S]*?-->/g, '');
-    for (const name of new Set(['SYNK WORLD', '몽글 앱', C.NAMES.world.ko, C.NAMES.world.en, C.NAMES.mongle.ko, C.NAMES.mongle.en])) assert.ok(!body.includes(name), `${file}에 이름 글자 「${name}」`);
+    for (const name of new Set(['SYNK WORLD', '몽글 앱', '나의 서울 드라마', '미리 서울', C.NAMES.world.ko, C.NAMES.world.en, C.NAMES.mongle.ko, C.NAMES.mongle.en])) assert.ok(!body.includes(name), `${file}에 이름 글자 「${name}」`);
   }
   assert.match(og, /<b>\{world\}<\/b>[\s\S]*<b>\{mongle\}<\/b>/);
   // 빌드가 채운 정적 글은 스크립트가 쓰는 한국어 글과 같다(스크립트 없는 화면 · 링크 미리보기 · 검색 결과).

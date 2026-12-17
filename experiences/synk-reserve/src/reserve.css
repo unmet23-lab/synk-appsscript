@@ -144,7 +144,7 @@ img{display:block;max-width:100%}
 :lang(mn) .pn-in b{letter-spacing:-.02em}
 :lang(mn) .pn-say{font-size:clamp(16px,1.2vw,20px)}
 /* 몽글 칸의 글은 간판(칸 폭의 56%쯤에서 시작) 왼쪽에만 둔다. 좁은 휴대폰은 글이 그림 위 하늘에 따로 놓여 상관없다. */
-@media (min-width:480px){.pn-m .pn-in small,.pn-m .pn-in b,.pn-m .pn-say,.pn-m .pn-when{max-width:50%}} /* 이름도 간판 앞에서 꺾인다(몽골어 이름이 「가방」 간판을 덮었다, 12-07 qa40) */
+@media (min-width:480px){.pn-m .pn-in small,.pn-m .pn-say,.pn-m .pn-when{max-width:50%}.pn-m .pn-in b{max-width:max(50%,6.9em)}} /* 이름도 간판 앞에서 꺾인다(몽골어 이름이 「가방」 간판을 덮었다, 12-07 qa40). 6.9em은 「HANGUL 365」와 꺾쇠가 한 줄에 남는 폭이다(12-17: 50%만 두면 1440px에서 세 줄로 꺾였다) */
 
 /* 몽글 칸: 화면에 보이면(.run) 간판 「가」 「방」이 한 자씩 켜지고 몽글이 작게 뛴다. 움직임 줄이기(.still)와 JavaScript가 없으면 켜진 채로 둔다. */
 .js:not(.still) .pn-m:not(.run) .mg-ga,.js:not(.still) .pn-m:not(.run) .mg-bang{opacity:0}

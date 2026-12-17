@@ -564,13 +564,20 @@
     .sort((a, b) => b.length - a.length);
   const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const KEEP_NAME = new RegExp(`(?:${NAME_FORMS.map(reEsc).join('|')})(?:[가-힣]+|-[а-яёөүА-ЯЁӨҮ]+)?`);
-  /** 한 자씩 치지 않는 글(추천 까닭)에서는 이름 속 띄어쓰기를 줄바꿈 없는 칸으로 바꿔 이름이 두 줄로 갈리지 않게 한다. */
-  const keepNames = text => NAME_FORMS.reduce((t, n) => (n.includes(' ') ? t.split(n).join(n.replace(/ /g, ' ')) : t), text);
+  /** 한 자씩 치지 않는 글(추천 까닭)에서는 이름 속 띄어쓰기를 줄바꿈 없는 칸으로 바꿔 이름이 두 줄로 갈리지 않게 한다.
+   *  다만 「SYNK HANGUL 365」처럼 SYNK로 시작하는 긴 이름(12자 넘게)은 좁은 칸에서 넘치지 않게 SYNK 뒤에서만 꺾일 수 있다(12-17).
+   *  「SYNK LEVEL」처럼 짧은 이름은 한 덩어리로 둔다(꺾이면 「SYNK / LEVEL이야」로 갈렸다). */
+  const LONG_NAMES = NAME_FORMS.filter(n => n.replace(/-[а-яёөүА-ЯЁӨҮ]+$/, '').length > 12 && /^SYNK \S/.test(n)); // 몽골어 격 어미(-ийн)는 빼고 잰다
+  const nameKeep = n => (LONG_NAMES.includes(n) ? `SYNK ${n.slice(5).replace(/ /g, ' ')}` : n.replace(/ /g, ' '));
+  const keepNames = text => NAME_FORMS.reduce((t, n) => (n.includes(' ') ? t.split(n).join(nameKeep(n)) : t), text);
   function charHtml(text) {
     const wrap = s => Array.from(s).map(ch => (ch === ' ' ? ' ' : `<span class="c">${esc(ch)}</span>`)).join('');
     const re = new RegExp(`${KEEP_NAME.source}|(?:\\d+|[A-Za-z]+)-[а-яёөүА-ЯЁӨҮ]+`, 'g');
     let out = '', last = 0;
-    for (let m; (m = re.exec(text));) { out += wrap(text.slice(last, m.index)) + `<span class="nw">${wrap(m[0])}</span>`; last = m.index + m[0].length; }
+    // SYNK로 시작하는 긴 이름은 SYNK와 나머지를 따로 묶어, 좁은 솔리오 칸에서는 「SYNK / HANGUL 365야」로 꺾인다(한 덩어리로는 칸 밖으로 넘쳤다, 12-17)
+    const nw = s => `<span class="nw">${wrap(s)}</span>`;
+    const chunk = s => (LONG_NAMES.some(n => s.startsWith(n)) ? `${nw('SYNK')} ${nw(s.slice(5))}` : nw(s));
+    for (let m; (m = re.exec(text));) { out += wrap(text.slice(last, m.index)) + chunk(m[0]); last = m.index + m[0].length; }
     return out + wrap(text.slice(last));
   }
 

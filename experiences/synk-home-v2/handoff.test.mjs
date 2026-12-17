@@ -463,7 +463,7 @@ test('Wave 4B JSON-LD 계약: 영문 3쪽과 허브 3쪽의 @id, 이름, 정가,
   assert.ok(!page('/en/shift/').match(/<script type="application\/ld\+json">[^<]*0\.5\.\d+/), 'planSite가 바꾸는 판 번호를 JSON-LD에 넣지 않는다');
   for (const [r, name, list, items] of [
     ['/entertainment/artist/', 'STUDIOS 아티스트 | SYNK 엔터테인먼트', 'SYNK 엔터테인먼트 아티스트 로스터', ['RIVET', 'NOCTIN', '전속 솔로 모델 2인']],
-    ['/entertainment/contents/', 'STUDIOS 콘텐츠 | SYNK 엔터테인먼트', 'SYNK 엔터테인먼트 연재 시리즈', ['한국어 이야기 숏폼', '버추얼 아이돌 시리즈', '나의 서울 드라마 회화', 'AI 브리핑과 실무 라이브']],
+    ['/entertainment/contents/', 'STUDIOS 콘텐츠 | SYNK 엔터테인먼트', 'SYNK 엔터테인먼트 연재 시리즈', ['한국어 이야기 숏폼', '버추얼 아이돌 시리즈', 'SYNK LEVEL 회화', 'AI 브리핑과 실무 라이브']],
   ]) {
     const [wp] = by(r, 'WebPage');
     assert.equal(wp['@id'], `https://synk.im${r}#page`);
@@ -612,7 +612,7 @@ test('예전 LIFE 주소와 작품별 바로가기가 한영 화면에서 알맞
       assert.equal(targets.get(name), artist + '#' + id);
       assert.ok(page(artist).includes('id="' + id + '"'));
     }
-    assert.equal(targets.get(base === '/' ? '나의 서울 드라마' : 'My Seoul Drama'), base === '/' ? '/world/' : '/world/?lang=en');
+    assert.equal(targets.get(base === '/' ? 'SYNK LEVEL' : 'SYNK LEVEL'), base === '/' ? '/world/' : '/world/?lang=en');
     assert.ok(page(base + 'entertainment/marketing/').includes('href="' + base + 'pulse/casting/"'));
   }
 });

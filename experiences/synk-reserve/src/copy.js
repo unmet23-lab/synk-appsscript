@@ -32,18 +32,20 @@
   // 앱 이름표(12-07 유호님 「몽글 앱이라기보다 몽글의 하루 로 이름을 짓자」 · 「synk world 이름만 바꾸면 되겠다」).
   // 한글 첫걸음 앱은 12-09 유호님 「미리 서울로 해」로 「미리 서울」(Miri Seoul)이 됐다(「몽글하루」 선출원과 겹쳐 「몽글의 하루」를 내려놓음).
   // 회화 앱(옛 SYNK WORLD)은 12-07 유호님이 「나의 서울 드라마」(My Seoul Drama)로 정하셨다(「나의 인서울 드라마는 어떄?」 → 「「나의 서울 드라마」로 할까요?」에 「웅 진행해」).
+  // 12-17 유호님이 두 이름을 다시 정하셨다: 미리 서울은 「SYNK HANGUL 365」, 나의 서울 드라마는 「SYNK LEVEL」(「솔리오 빼고 전부 앱 이름이 마음에 안들어서 … 이름좀 지어줄래 ?」).
+  // 읽기는 싱크 한글 삼육오(받침 없음), 싱크 레벨(ㄹ 받침)이라 koFinal로 받침을 적는다. 세 언어 모두 라틴 글자 이름을 그대로 쓴다.
   // 화면에 보이는 앱 이름은 여기 한 곳에서만 바꾼다. 아래 글의 {world} · {mongle} 자리에 들어가고, 한국어 조사는 {mongle:과/와}처럼 적으면
   // 받침이 있을 때 앞, 없을 때 뒤를 붙인다(라틴 글자로 끝나는 이름이면 koFinal로 받침을 정해 둔다. 예: 옛 이름 SYNK WORLD는 「월드」라 false).
   // 몽골어 꼴은 {world.gen}(속격 -ын) · {world.acc}(대격 -ыг)처럼 이름마다 적어 둔다. 없는 꼴을 부르면 이 파일을 읽을 때 멈춘다.
-  // 몽골어 문장 속 이름은 «» 따옴표 꼴(q · qgen · qacc, 격 어미는 따옴표 뒤 하이픈)을 쓴다. 보통 낱말로 된 이름이라 따옴표 없이는
-  // 몽골어 검문이 보통 명사구로 읽었다(12-08 카본). 칸 제목처럼 이름만 따로 서는 자리는 base를 쓴다.
+  // 몽골어 문장 속 이름 자리(q · qgen · qacc)는 옛 이름이 보통 낱말이라 «» 따옴표로 묶던 자리다(12-08 카본). 지금 이름은 라틴 글자라
+  // 따옴표 없이 쓰고 격 어미만 하이픈으로 붙인다(SYNK LEVEL-ийн). 보통 낱말로 된 이름이 다시 오면 따옴표 꼴을 여기에 적는다.
   // 바꾸지 않는 것: 등록 값(APPS record — 회사 서버가 앱마다 세는 열쇠)과 주소. 외부 안내 문서와 기존 배포 링크에 synk.im/world와 synk.im/path/app이
   // 걸려 있어(12-01 제출본) 이름이 바뀌어도 주소는 그대로 둔다(12-07 유호님 「하지만 링크는 그대로여야해」).
   // 마스코트 몽글을 부르는 말(「몽글과 매일」, 「몽글이랑 가자」, 「with Mongle」, 「Монгльтой」)은 앱 이름이 아니라 그대로 둔다.
   // 이름을 바꾸면 og.html(빌드가 채운다)과 1회용 체험의 제목(src/play/play.mjs · index.html 「서울행 · SYNK WORLD」)도 본다(README 「앱 이름 바꾸기」).
   const NAMES = {
-    world: { ko: '나의 서울 드라마', en: 'My Seoul Drama', mn: { base: 'Миний Сөүлийн драм', gen: 'Миний Сөүлийн драмын', acc: 'Миний Сөүлийн драмыг', q: '«Миний Сөүлийн драм»', qgen: '«Миний Сөүлийн драм»-ын', qacc: '«Миний Сөүлийн драм»-ыг' } },
-    mongle: { ko: '미리 서울', en: 'Miri Seoul', mn: { base: 'Мири Сөүл', q: '«Мири Сөүл»' } },
+    world: { ko: 'SYNK LEVEL', koFinal: true, en: 'SYNK LEVEL', mn: { base: 'SYNK LEVEL', gen: 'SYNK LEVEL-ийн', acc: 'SYNK LEVEL-ийг', q: 'SYNK LEVEL', qgen: 'SYNK LEVEL-ийн', qacc: 'SYNK LEVEL-ийг' } },
+    mongle: { ko: 'SYNK HANGUL 365', koFinal: false, en: 'SYNK HANGUL 365', mn: { base: 'SYNK HANGUL 365', q: 'SYNK HANGUL 365' } },
   };
   const koHasFinal = (name, given) => {
     const c = name.charCodeAt(name.length - 1);
@@ -220,12 +222,12 @@
   const ko = {
     htmlLang: 'ko',
     record: '한국어',
-    title: '{mongle:과/와} {world} 사전예약',
-    description: '한글을 처음 배우는 사람을 위한 {mongle:과/와} 한국에 사는 유학생을 위한 {world}. 이메일을 남기시면 출시 소식을 가장 먼저 알려 드립니다.',
+    title: '한국어 학습 앱 {mongle:과/와} {world} 사전예약',
+    description: '한글을 처음 배우는 사람을 위한 {mongle:과/와} 한국에 사는 유학생을 위한 드라마 회화 앱 {world}. 이메일을 남기시면 출시 소식을 가장 먼저 알려 드립니다.',
     langLabel: '화면 언어',
     logoLabel: 'SYNK 홈',
     pageLabel: '사전예약',
-    h1: '{mongle:과/와} {world} 사전예약',
+    h1: '한국어 학습 앱 {mongle:과/와} {world} 사전예약',
     worldKicker: '한국에 사는 유학생을 위한',
     worldSay: 'K드라마 주인공이 되어 한국 생활 회화를 즐기며 TOPIK 4급 실력을 지켜요.',
     worldWhen: '2027년 2월 정식 출시',
@@ -265,8 +267,8 @@
     again: '이메일을 잘못 적었다면 다시 적기',
     share: '친구에게 보내기',
     copied: '주소를 복사했습니다.',
-    shareText: '{mongle:과/와} {world}의 출시 소식을 사전예약으로 먼저 받을 수 있어요.',
-    go: '{world} 미리 해 보기',
+    shareText: '한국어 학습 앱 {mongle:과/와} {world}의 출시 소식을 사전예약으로 먼저 받을 수 있어요.',
+    go: '{world} 드라마 회화 미리 해 보기',
     home: 'SYNK 홈',
     footLabel: '바닥 메뉴',
     privacyFoot: '개인정보 처리방침',
@@ -302,12 +304,12 @@
   const en = {
     htmlLang: 'en',
     record: '영어',
-    title: 'Pre-register for {mongle} and {world}',
-    description: '{mongle}, for people learning Hangul from scratch, and {world}, for international students living in Korea. Leave your email and we’ll tell you first when they launch.',
+    title: 'Pre-register for Korean learning apps {mongle} and {world}',
+    description: '{mongle}, for people learning Hangul from scratch, and {world}, a Korean drama speaking app for international students living in Korea. Leave your email and we’ll tell you first when they launch.',
     langLabel: 'Language',
     logoLabel: 'SYNK home',
     pageLabel: 'Pre-register',
-    h1: 'Pre-register for {mongle} and {world}',
+    h1: 'Pre-register for Korean learning apps {mongle} and {world}',
     worldKicker: 'For international students living in Korea',
     worldSay: 'Star in your own K-drama, enjoy everyday Korean conversation and keep your TOPIK Level 4 skills.',
     worldWhen: 'Officially opens February 2027',
@@ -346,8 +348,8 @@
     again: 'Typed the wrong email? Enter it again',
     share: 'Send to a friend',
     copied: 'Link copied.',
-    shareText: 'You can pre-register for launch news about {mongle} and {world}.',
-    go: 'Try {world} now',
+    shareText: 'You can pre-register for launch news about Korean learning apps {mongle} and {world}.',
+    go: 'Try {world} scenes now',
     home: 'SYNK home',
     footLabel: 'Footer',
     privacyFoot: 'Privacy',
@@ -383,12 +385,12 @@
   const mn = {
     htmlLang: 'mn',
     record: '몽골어',
-    title: '{mongle.q} болон {world.qgen} урьдчилсан бүртгэл',
-    description: 'Солонгос үсгийг анхнаас нь сурч буй хүмүүст зориулсан {mongle.q}, Солонгост амьдарч буй гадаад оюутнуудад зориулсан {world.q}. Имэйлээ үлдээвэл нээгдэх үед хамгийн түрүүнд мэдэгдэнэ.',
+    title: 'Солонгос хэл сурах {mongle.q} болон {world.qgen} урьдчилсан бүртгэл',
+    description: '{mongle.q} бол солонгос үсгийг анхнаас нь сурч буй хүмүүст зориулсан апп, харин {world.q} бол Солонгост амьдардаг гадаад оюутнуудад олон ангит киноны хэсгүүдээр солонгос хэлний ярианы дадлага хийх боломж олгодог апп юм. Имэйлээ үлдээвэл нээгдэх үед хамгийн түрүүнд мэдэгдэнэ.',
     langLabel: 'Хэл',
     logoLabel: 'SYNK нүүр хуудас',
     pageLabel: 'Урьдчилсан бүртгэл',
-    h1: '{mongle.q} болон {world.qgen} урьдчилсан бүртгэл',
+    h1: 'Солонгос хэл сурах {mongle.q} болон {world.qgen} урьдчилсан бүртгэл',
     worldKicker: 'Солонгост амьдарч буй гадаад оюутнуудад зориулсан',
     worldSay: 'Солонгос олон ангит киноны гол дүр болж, солонгос хэлний өдөр тутмын харилцан яриаг хөгжилтэй аргаар сурангаа TOPIK-ийн 4-р түвшнээ хадгална.',
     worldWhen: '2027 оны 2-р сард албан ёсоор нээгдэнэ',
@@ -427,8 +429,8 @@
     again: 'Имэйлээ буруу бичсэн бол дахин оруулах',
     share: 'Найздаа илгээх',
     copied: 'Холбоосыг хуулсан.',
-    shareText: 'Урьдчилан бүртгүүлбэл {mongle.q} болон {world.qgen} нээлтийн мэдээг хамгийн түрүүнд авах боломжтой.',
-    go: '{world.qacc} одоо туршиж үзэх',
+    shareText: 'Урьдчилан бүртгүүлбэл солонгос хэл сурах {mongle.q} болон {world.qgen} нээлтийн мэдээг хамгийн түрүүнд авах боломжтой.',
+    go: '{world.qgen} яриаг одоо туршиж үзэх',
     home: 'SYNK нүүр хуудас',
     footLabel: 'Доод цэс',
     privacyFoot: 'Хувийн мэдээллийн бодлого',
