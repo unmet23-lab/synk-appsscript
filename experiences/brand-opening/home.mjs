@@ -194,7 +194,7 @@ function closePanel(){
  queueMicrotask(()=>education?.refresh());
  if(!fade)restore();
 }
-function openPanel(title,html,{type='',eyebrow='MY SEOUL DRAMA',nav='home',paper=false}={}){
+function openPanel(title,html,{type='',eyebrow='SYNK LEVEL',nav='home',paper=false}={}){
  if(panel.__closeTimer){clearTimeout(panel.__closeTimer);panel.__closeTimer=0;}
  panelEpoch++;
  if(!panel.open)lastFocus=document.activeElement;disposePanelContent();
