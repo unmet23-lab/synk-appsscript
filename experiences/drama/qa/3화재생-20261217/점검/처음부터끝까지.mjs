@@ -3,6 +3,7 @@
 // 앱, 가짜 계정 서버, 기기와 창은 2화의 점검판(../../2화재생-20261215/점검/점검판.mjs)을 그대로 쓴다. 운영 계정과 운영 서버는 부르지 않는다.
 //   SYNK_WORLD_PUBLIC_PAYLOAD=<빌드한 world 폴더>면 공개판을, SYNK_WORLD_LIVE=https://synk.im이면 지금 공개된 파일을 본다. 둘 다 없으면 개발 서버다.
 //   SYNK_TALK_NEW=<말하기 서버 사본>이 있으면 말하기도 그 서버 코드로 판정한다. 없으면 말하기 통로가 쉬는 판이다.
+//   공용 Documents/SYNK-talk는 옛 판이라 말하기 런타임이 없다. SYNK-talk origin/master의 lib와 config를 git archive로 꺼낸 폴더를 준다(현장 노트 시험_화면확인).
 // 재생기 안은 재생기의 손과 눈(pilot/story/qa/stage.mjs)을 쓴다.
 import fs from 'node:fs';
 import path from 'node:path';
