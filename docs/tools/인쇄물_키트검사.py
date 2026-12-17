@@ -18,17 +18,42 @@ SYNK 인쇄물 검사 — 만들어진 PDF 를 직접 열어 브랜드 키트 �
    가드가 실작업을 벌주면 사람이 가드를 끈다. 지금은 패턴 정의를 열어 **패턴이 실제로 칠할
    색**을 센다. 회귀 = `--selftest` — 그걸 CI 에서 발화시키던 tests/인쇄물키트검사.test.js(⚠삭제됨 e75fc7fc 2026-08-19 — 지금 없다) 는 걷혔다: 지금은 손으로 부른다.
 
+   네 번째 결함(12-17 앱 소개서 실측): 색 축이 옛 토큰 킷(`docs/디자인_토큰.json` 「색.킷」 — 펠트·코랄과
+   Loom 지면 층)만 허용 색으로 알았다. 12-09 부터 새 지면의 바닥선은 대표 홈페이지 시안이다(DESIGN.md 0번 —
+   순수 흑 #0a0a0a·#0b0b0b ↔ 순수 백, 1px 헤어라인, 노랑 #fed027 절제). 그 바닥선으로 지은 나의 서울 드라마
+   소개서가 「키트 밖 색 9종」(#0B0B0B·#F4F5F8·#6B6B6B·#8B7BFF…), PATH 소개서가 15종으로 FAIL 이 났다.
+   종이는 바닥선 그대로인데 판정만 빨간, 또 하나의 «주인 없는 적색»이었고, 소개서 세 권이 모두 색 축을
+   「참고로만」 보고 넘겼다 — 가드가 실작업을 벌주면 사람이 가드를 끈다(세 번째 결함과 같은 꼴).
+   토큰 킷에 바닥선 값을 더하지 않았다. 토큰 값 개정은 유호님 확정으로만 하고(토큰 `_규약`), 킷 개수는
+   tests/브랜드값.test.js 가 잠근다. 그래서 판을 둘로 나눴다(`--판`).
+     · 바닥선(기본) — 무채(R=G=B), 바닥선 시안에서 DESIGN.md 0번이 이름으로 든 다섯 파일(base.css ·
+       site/site.css · index · ent · shift)의 유채색, 통합 로고 정본 SVG 의 칠, 그리고 이 지면이 앱 정본에서
+       가져와 `--앱색` 으로 밝힌 색. 앞의 셋은 정본에서 «캔다» — 손 목록이 없다.
+       무채를 R=G=B 로 좁게 잡는 까닭: 바닥선 시안의 중립색이 모두 R=G=B 이고, 「거의 회색」으로 넓히면
+       09-19 에 퇴역한 크림 종이 #FBF7F0 같은 베이지가 무채로 샌다(DESIGN.md 「새 바탕에 크림색·베이지색을
+       덧씌우지 않는다」).
+       앱 색을 짐작하지 않는 까닭: 「유채색이 한 가족뿐이면 그게 앱 색」으로 두면 잘못 들어간 색 하나
+       (네온·크림)가 그대로 앱 색이 된다. 어느 색이 어느 앱 정본에서 왔는지는 지은 사람만 안다.
+       옛 킷의 형광 연두(Lime 줄)는 바닥선이 막는 네온이라 `--앱색` 으로 밝혀도 걸린다.
+     · 킷 — 옛 펠트·코랄 킷으로 지은 동결 지면(01~11 발표물·증서)을 잴 때. 판정은 전과 같다.
+       (12-17 실측: docs/발표물 의 옛 일곱 벌은 09-19 퇴역 종이 #FBF7F0 하나로 이미 FAIL 이었다 — 기본을
+       바꿔 새로 깨진 것은 없고, `--판 킷` 출력은 고치기 전 검사기와 열 벌 모두 글자 그대로 같다.)
+
 판정 3축:
   ① 쪽수  — 정해진 쪽수와 정확히 일치하는가
   ② 폰트  — 실제로 그린 서체가 브랜드 3종뿐인가 (Type3·Courier·Malgun = 폴백의 증거)
-  ③ 색    — 실제로 칠한 색이 전부 킷(+백지) 안인가, 금지색이 없는가
-            (개수는 여기 적지 않는다 — 토큰이 안다. 「19색」을 박아 뒀더니 색이 늘자 거짓이 됐다)
+  ③ 색    — 실제로 칠한 색이 전부 그 판(바닥선 · 킷) 안인가, 금지색이 없는가
+            (개수는 여기 적지 않는다 — 정본이 안다. 「19색」을 박아 뒀더니 색이 늘자 거짓이 됐다)
 
 쓰는 법:
-  python docs/tools/인쇄물_키트검사.py <file.pdf> [--pages 1] [--forbid lime,kc] [-v]
+  python docs/tools/인쇄물_키트검사.py <file.pdf> [--pages 1] [--판 바닥선|킷] [--앱색 8B7BFF,F4F5F8] [--forbid lime,kc] [-v]
+    --앱색 은 # 을 빼고 적어도 된다(셸이 # 뒤를 주석으로 먹지 않게). 밝힌 색의 앱 정본은 보고에 함께 적는다.
+  예) 나의 서울 드라마 소개서 — 드라마 장면 정본(docs/디자인/드라마_장면/README.md)의 글자 #f4f5f8 · 보라 #8b7bff:
+      python docs/tools/인쇄물_키트검사.py docs/발표물/앱소개서_나의서울드라마_16x9.pdf --pages 13 --앱색 8B7BFF,F4F5F8
 """
 
 import argparse
+import functools
 import json
 import re
 import sys
@@ -58,6 +83,134 @@ _미아 = [h for g in GROUPS.values() for h in g if h not in KIT]
 if _미아:
     raise SystemExit("[키트검사] GROUPS 가 킷에 없는 색을 가리킨다(이름이 바뀌었거나 킷에서 빠졌다): "
                      + ", ".join(_미아))
+
+# ── 바닥선 판 (2026-12-17 · 머리 주석 「네 번째 결함」) ──
+# 바닥선 색도 «여기 적지 않는다» — DESIGN.md 0번이 이름으로 든 시안 파일과 통합 로고 정본 SVG 에서 캔다.
+# 시안이 옮겨지면 아래 경로를 고친다(못 읽으면 바닥선() 이 죽는다 — 빈 판으로 조용히 재지 않는다).
+_문서 = Path(__file__).resolve().parents[1]
+바닥선_시안 = _문서 / "디자인" / "synk.im_두줄기_리디자인_20261208" / "시안"
+바닥선_파일 = ("base.css", "site/site.css", "site/index.html", "site/ent.html", "site/shift.html")
+로고_정본 = _문서 / "디자인" / "브랜드로고_정본_20261209" / "svg"
+# 옛 킷의 형광 연두 줄(Lime·Lime 2 — Loom 지면 층의 「성장(다크)」)은 바닥선이 막는 네온이다(DESIGN.md 0번
+# 「네온 글로우 … 전면 금지」). 이름으로 킷에서 캔다 — `--앱색` 으로 밝혀도 바닥선 판에서는 걸린다.
+네온 = {h: n for h, n in KIT.items() if n.startswith("Lime")}
+판이름 = {
+    "바닥선": "바닥선 (DESIGN.md 0번 · 대표 홈페이지 시안과 로고 정본에서 캔 값)",
+    "킷": "킷 (docs/디자인_토큰.json 「색.킷」 · 옛 펠트·코랄로 지은 동결 지면)",
+}
+
+_HEX = re.compile(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9A-Za-z_-])")
+_RGB = re.compile(r"rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)", re.I)
+_SVG칠 = re.compile(r"""(?:fill|stroke|stop-color|color)\s*[=:]\s*["']?\s*#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b""", re.I)
+
+
+def _정규(h):
+    """'#fff' · '0a0a0a' → '#FFFFFF' · '#0A0A0A'. 그 꼴이 아니면 None."""
+    h = (h or "").strip().lstrip("#")
+    if not re.fullmatch(r"[0-9a-fA-F]{3}|[0-9a-fA-F]{6}", h):
+        return None
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    return "#" + h.upper()
+
+
+def 무채(h):
+    """R=G=B — 바닥선의 「순수 흑백」. 「거의 회색」은 넣지 않는다(크림 #FBF7F0 이 샌다)."""
+    return h[1:3] == h[3:5] == h[5:7]
+
+
+def _글속색(글):
+    """CSS 글에서 칠 색을 모은다 — #rgb·#rrggbb 와 rgb()/rgba() 의 바탕색.
+    알파는 세지 않는다: 크롬은 rgba 를 바탕색 + ExtGState(ca/CA) 로 싣고, 이 검사기도 바탕색을 센다."""
+    색 = {_정규(m.group(1)) for m in _HEX.finditer(글)}
+    for m in _RGB.finditer(글):
+        r, g, b = (max(0, min(255, round(float(x)))) for x in m.groups())
+        색.add("#%02X%02X%02X" % (r, g, b))
+    색.discard(None)
+    return 색
+
+
+def _스타일만(html):
+    """HTML 은 <style> 과 style="…" 안만 읽는다 — href="#add" 같은 고리 이름을 색으로 읽지 않게."""
+    조각 = re.findall(r"<style[^>]*>(.*?)</style>", html, re.S | re.I)
+    조각 += re.findall(r'style\s*=\s*"([^"]*)"', html, re.I)
+    조각 += re.findall(r"style\s*=\s*'([^']*)'", html, re.I)
+    return "\n".join(조각)
+
+
+@functools.lru_cache(maxsize=None)
+def 바닥선():
+    """바닥선 정본에서 허용 색을 캔다 → (악센트{hex: 근거}, 로고{hex: 근거}, 무채표본{hex}).
+    무채는 규칙(R=G=B)으로 재고, 무채표본은 그 규칙이 시안을 덮는지 selftest 가 보는 데만 쓴다."""
+    악센트, 로고, 무채표본 = {}, {}, set()
+    for 이름 in 바닥선_파일:
+        p = 바닥선_시안 / 이름
+        try:
+            글 = p.read_text(encoding="utf-8")
+        except OSError as e:
+            raise SystemExit("[키트검사] 바닥선 정본을 못 읽었다: %s (%s) — 시안 자리가 바뀌었으면 바닥선_파일을 고친다"
+                             % (p, e))
+        if p.suffix == ".html":
+            글 = _스타일만(글)
+        for h in sorted(_글속색(글)):
+            if 무채(h):
+                무채표본.add(h)
+            else:
+                악센트.setdefault(h, "바닥선 " + 이름)
+    svgs = sorted(로고_정본.glob("*.svg"))
+    if not svgs:
+        raise SystemExit("[키트검사] 로고 정본 SVG 를 못 찾았다: %s" % 로고_정본)
+    for p in svgs:
+        for m in _SVG칠.finditer(p.read_text(encoding="utf-8")):
+            h = _정규(m.group(1))
+            if h:
+                로고.setdefault(h, "로고 정본 " + p.name)
+    return 악센트, 로고, frozenset(무채표본)
+
+
+def 색판정(칠, 판="바닥선", 앱색=(), 금지=None):
+    """칠한 색 Counter → (줄[(hex, 횟수, 꼬리표)], 실패[str], 밖[(hex, 횟수)]).
+    출력과 떼어 둔 까닭: selftest 가 PDF 없이 판정만 물을 수 있게."""
+    금지 = 금지 or {}
+    앱색 = set(앱색)
+    줄, 실패, 밖 = [], [], []
+    악센트, 로고 = (바닥선()[:2] if 판 == "바닥선" else ({}, {}))
+    for h, cnt in 칠.most_common():
+        if 판 == "킷":
+            if h in KIT:
+                tag = KIT[h]
+                if h in 금지:
+                    실패.append("이 문서에 금지된 색 %s %s (%s 전용) x%d" % (h, tag, 금지[h], cnt))
+                    tag += "  ← 금지"
+            elif h in NEUTRAL:
+                tag = NEUTRAL[h]
+            else:
+                tag = "← 키트 밖"
+                밖.append((h, cnt))
+        else:
+            # 순서가 판정을 가른다 — 막는 색을 먼저 거른다(밝혀 둔 앱 색이라도 네온·금지는 걸린다).
+            if h in 네온:
+                tag = "← 네온 %s (바닥선이 막는다)" % 네온[h]
+                실패.append("바닥선이 막는 네온 %s %s x%d — --앱색 으로도 열리지 않는다" % (h, 네온[h], cnt))
+            elif h in 금지:
+                tag = "← 금지 (%s 전용)" % 금지[h]
+                실패.append("이 문서에 금지된 색 %s (%s 전용) x%d" % (h, 금지[h], cnt))
+            elif 무채(h):
+                tag = "무채"
+            elif h in 악센트:
+                tag = 악센트[h]
+            elif h in 로고:
+                tag = 로고[h]
+            elif h in 앱색:
+                tag = "앱 색 (--앱색 으로 밝힘)"
+            else:
+                tag = "← 바닥선 밖"
+                밖.append((h, cnt))
+        줄.append((h, cnt, tag))
+    if 밖:
+        실패.append("%s 밖 색 %d종: %s" % ("키트" if 판 == "킷" else "바닥선", len(밖),
+                                         ", ".join("%s(x%d)" % o for o in 밖)))
+    return 줄, 실패, 밖
 
 BRAND_FONTS = ("intertight", "suit", "dmmono")
 
@@ -384,7 +537,8 @@ class _FakeStream(dict):
 
 def selftest():
     """3번째 결함(Pattern → 검정 오인) 회귀 픽스처. 탐지력은 여기가 지고,
-    이걸 CI 에서 발화시키던 tests/인쇄물키트검사.test.js(⚠삭제됨 e75fc7fc 2026-08-19 — 지금 없다) 는 걷혔다 — 지금 이 픽스처를 돌리는 것은 손 `--selftest` 하나다."""
+    이걸 CI 에서 발화시키던 tests/인쇄물키트검사.test.js(⚠삭제됨 e75fc7fc 2026-08-19 — 지금 없다) 는 걷혔다 — 지금 이 픽스처를 돌리는 것은 손 `--selftest` 하나다.
+    4번째 결함(바닥선 지면의 거짓 FAIL · 12-17) 픽스처도 여기 있다 — 판정은 PDF 없이 색판정() 으로 묻는다."""
     fonts, fills, strokes = {}, Counter(), Counter()
     tile = _FakeStream({"/PatternType": 1, "/Resources": {}}, "1 0 0 rg 0 0 5 5 re f")
     res = {"/Pattern": {"/P1": tile}, "/Font": {}, "/XObject": {}}
@@ -409,13 +563,47 @@ def selftest():
     assert _u16be("AC0") == "", "잘린 코드유닛을 버리지 않는다"
     # 킷은 파생이라 손 목록과 갈라질 수 없다 — GROUPS 만 손이고 그건 로드 때 정합을 본다
     assert KIT == {c["hex"].upper(): c["이름"] for c in _토큰["색"]["킷"]}, "KIT 파생이 끊겼다"
-    print("selftest OK — 패턴 3건 + 검정 탐지력 1건 + 슬리버 3건 + 서로게이트 3건 + 킷 파생 1건")
+
+    # ── 바닥선 판(네 번째 결함, 12-17) — 바닥선으로 지은 지면이 거짓 FAIL 을 안 내고, 진짜 틀린 색은 잡는다 ──
+    악센트, 로고, 무채표본 = 바닥선()
+    m = re.search(r":root\s*\{([^}]*)\}", (바닥선_시안 / "base.css").read_text(encoding="utf-8"))
+    root = dict(re.findall(r"(--[\w-]+)\s*:\s*([^;]+);", m.group(1))) if m else {}
+    솔리오 = _정규(root.get("--solio"))
+    assert 솔리오 and 솔리오 in 악센트, "base.css --solio(%r)가 바닥선 악센트로 안 캐졌다 — 파생이 끊겼다" % root.get("--solio")
+    for v in ("--ink", "--paper", "--soft"):
+        h = _정규(root.get(v))
+        assert h and 무채(h), "base.css %s=%r 가 R=G=B 가 아니다 — 무채 규칙이 바닥선 바탕을 못 덮는다" % (v, root.get(v))
+    assert 로고, "로고 정본 SVG 에서 칠을 하나도 못 캤다"
+    자기 = Counter({h: 1 for h in set(무채표본) | set(악센트) | set(로고)})
+    assert not 색판정(자기, "바닥선")[1], "바닥선 시안·로고 정본의 색이 바닥선 판에서 걸린다: %r" % 색판정(자기, "바닥선")[1]
+    # 12-17 나의 서울 드라마 소개서의 꼴: 흑백 + 로고 + 앱 정본 두 색. 밝히면 통과, 안 밝히면 그 둘만 밖이다
+    로고잉크 = next((h for h in sorted(로고) if not 무채(h)), "#FFFFFF")
+    덱 = Counter({"#0B0B0B": 2253, "#6B6B6B": 202, "#FFFFFF": 116, "#000000": 20, 로고잉크: 2,
+                 "#F4F5F8": 1182, "#8B7BFF": 20})
+    assert not 색판정(덱, "바닥선", {"#8B7BFF", "#F4F5F8"})[1], "앱 색을 밝힌 바닥선 지면이 FAIL 이다(거짓 FAIL 재발)"
+    assert sorted(색판정(덱, "바닥선")[2]) == [("#8B7BFF", 20), ("#F4F5F8", 1182)], "밝히지 않은 앱 색을 못 짚는다"
+    # 진짜 틀린 색: 형광 연두(옛 킷 Lime)는 밝혀도 막힌다 · 킷 밖 네온 · 크림 바탕은 무채로 새지 않는다
+    라임 = GROUPS["lime"][0]
+    assert set(GROUPS["lime"]) <= set(네온), "--forbid lime 이 막던 색이 바닥선 네온 목록에서 빠졌다"
+    assert 색판정(Counter({라임: 1}), "바닥선", {라임})[1], "형광 연두 %s 가 --앱색 으로 바닥선을 통과한다" % 라임
+    assert 색판정(Counter({"#39FF14": 1}), "바닥선")[2], "밝히지 않은 네온 #39FF14 가 바닥선을 통과한다"
+    assert 색판정(Counter({"#FBF7F0": 1}), "바닥선")[2], "크림 #FBF7F0(09-19 퇴역 종이)이 무채로 샌다 — 무채는 R=G=B 만"
+    # 옛 킷 판은 그대로다 — Coral 은 킷 판에서 통과, 바닥선 판에서는 밖
+    코랄 = next(h for h, n in KIT.items() if n == "Coral")
+    assert not 색판정(Counter({코랄: 1}), "킷")[1] and 색판정(Counter({코랄: 1}), "바닥선")[2], "판 나눔이 끊겼다"
+    assert 색판정(Counter({라임: 1}), "킷", 금지={라임: "lime"})[1], "킷 판의 --forbid lime 이 안 듣는다"
+    print("selftest OK — 패턴 3건 + 검정 탐지력 1건 + 슬리버 3건 + 서로게이트 3건 + 킷 파생 1건"
+          " + 바닥선 파생 4건 + 바닥선 판정 8건")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("pdf", nargs="?")
     ap.add_argument("--pages", type=int, default=None)
+    ap.add_argument("--판", choices=("바닥선", "킷"), default="바닥선",
+                    help="색을 잴 판 — 바닥선(기본 · 12-09 부터 새 지면) · 킷(옛 펠트·코랄로 지은 동결 지면)")
+    ap.add_argument("--앱색", default="",
+                    help="이 지면이 앱 정본에서 가져온 색(쉼표로, # 은 빼도 된다) — 예: 8B7BFF,F4F5F8 · 바닥선 판에서만")
     ap.add_argument("--forbid", default="")
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--selftest", action="store_true")
@@ -426,6 +614,15 @@ def main():
         return
     if not a.pdf:
         ap.error("pdf 경로가 필요하다 (--selftest 제외)")
+    앱색 = []
+    for x in re.split(r"[,\s]+", a.앱색.strip()):
+        if x:
+            h = _정규(x)
+            if not h:
+                ap.error("--앱색 의 %r 는 #rgb · #rrggbb 꼴이 아니다" % x)
+            앱색.append(h)
+    if 앱색 and a.판 != "바닥선":
+        ap.error("--앱색 은 바닥선 판에서만 쓴다(킷 판은 토큰 킷이 앱 색까지 안다)")
 
     r = PdfReader(a.pdf)
     fails = []
@@ -496,31 +693,31 @@ def main():
         for h in GROUPS.get(grp, []):
             forbid_hex[h] = grp
 
-    print("③ 색   : 실제 페인트")
-    outside = []
+    print("③ 색   : 실제 페인트 · 판 %s" % 판이름[a.판])
     both = fills + strokes
-    for h, cnt in both.most_common():
-        if h in KIT:
-            tag = KIT[h]
-            if h in forbid_hex:
-                fails.append("이 문서에 금지된 색 %s %s (%s 전용) x%d" % (h, tag, forbid_hex[h], cnt))
-                tag += "  ← 금지"
-        elif h in NEUTRAL:
-            tag = NEUTRAL[h]
-        else:
-            tag = "← 키트 밖"
-            outside.append((h, cnt))
+    if 앱색:
+        print("     앱 색(밝힘): %s" % ", ".join(앱색))
+    줄, 실패, outside = 색판정(both, a.판, 앱색, forbid_hex)
+    for h, cnt, tag in 줄:
         print("     %-8s x%-5d %s" % (h, cnt, tag))
-    if outside:
-        fails.append("키트 밖 색 %d종: %s" % (len(outside), ", ".join("%s(x%d)" % o for o in outside)))
+    안칠함 = [h for h in 앱색 if h not in both]
+    if 안칠함:
+        print("     밝혔지만 칠하지 않은 앱 색: %s (판정에는 안 든다)" % ", ".join(안칠함))
+    fails.extend(실패)
 
     print()
     if fails:
         print("판정: FAIL")
         for f in fails:
             print("  · %s" % f)
+        if outside and a.판 == "바닥선":
+            # 밖 색을 통째로 --앱색 에 붙여 넣으라고 하지 않는다 — 그러면 네온·크림도 「앱 색」이 된다.
+            print("  ↳ 이 가운데 앱 정본(예: docs/디자인/드라마_장면/README.md)에서 가져온 색만 --앱색 으로 밝히고,")
+            print("    그 정본 파일을 보고에 적는다. 정본에 없는 색이면 지면을 고친다.")
+            print("  ↳ 옛 펠트·코랄 킷으로 지은 동결 지면(01~11 발표물·증서)이면 --판 킷 으로 잰다.")
         sys.exit(1)
-    print("판정: PASS — 쪽수·서체·색 전부 키트 안")
+    print("판정: PASS — 쪽수·서체·색 전부 %s 안%s" % ("키트" if a.판 == "킷" else "바닥선",
+                                              (" (앱 색 %s 밝힘)" % ", ".join(앱색)) if 앱색 else ""))
 
 
 if __name__ == "__main__":
