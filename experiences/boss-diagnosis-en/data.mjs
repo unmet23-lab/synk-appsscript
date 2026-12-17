@@ -46,7 +46,7 @@ export const COPY = {
   handoffLead: 'We issue a one-time handoff code so you never re-enter the same answers. Only the items shown below are sent, and they expire automatically after 7 days.',
   previewTitle: 'Preview of items to be sent',
   noPersonal: 'No personal identifiers such as email, phone number, or name are included.',
-  consent: 'I agree to send the items above once to the selected SYNK service and keep them for 7 days. (Consent version: 2026-12-07-v1)',
+  consent: 'I agree to send the items above once to the selected SYNK service and keep them for 7 days.',
   issue: 'Get a One-Time Handoff Code',
   codeLabel: 'Handoff code',
   copyCode: 'Copy Code',

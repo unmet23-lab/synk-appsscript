@@ -74,8 +74,9 @@ test('확정 문구표가 글자 그대로 들어 있다(화면 · 메타 · 버
   assert.equal(COPY.ladderTitle, 'SYNK 사장님 사다리 — 다음 단계까지 한 번에 이어집니다');
   assert.deepEqual(LADDER.map((s) => s.label), ['1단계 · 배우기 (아카데미)', '2단계 · 직접 하기 (SHIFT)', '3단계 · 맡기기 (마케팅)']);
   assert.deepEqual(HANDOFF_FIELDS.map((f) => f.label), ['업종', '핵심 병목', '선호 방식', '예산 범위', '추천 경로', '다음 단계']);
-  assert.equal(COPY.consent, '위 항목을 선택한 SYNK 서비스로 1회 전달하고 7일간 보관하는 데 동의합니다. (동의 버전: 2026-12-07-v1)');
-  assert.ok(COPY.consent.includes(CONSENT_VERSION));
+  assert.equal(COPY.consent, '위 항목을 선택한 SYNK 서비스로 1회 전달하고 7일간 보관하는 데 동의합니다.');
+  assert.ok(!COPY.consent.includes(CONSENT_VERSION), '동의 버전은 서버로 보내는 값에만 두고 손님 글에는 드러내지 않는다');
+  assert.equal(CONSENT_VERSION, '2026-12-07-v1');
   assert.equal(COPY.withdrawn, '동의가 철회되었고 전송된 진단 데이터가 즉시 삭제되었습니다.');
   assert.equal(COPY.localOpen, '저장된 내용으로 바로 이어서 열기');
   const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
@@ -133,6 +134,7 @@ test('실물 준비서: 경로마다 정해진 문서가 256개 조합 모두에
       assert.ok(d.sections[0].items[6].startsWith('7일차:'));
       assert.ok(d.sections[1].items.some((x) => x.includes('수정 시간')), '수정 시간 포함 지표');
       assert.ok(d.sections[2].block && d.sections[2].items[0].startsWith('너는 '), '바로 붙여 쓰는 요청문');
+      assert.ok(!d.sections[2].items[0].includes('(를)'), '조사는 받침에 맞춰 하나만 쓴다');
     }
     if (r.primary === 'shift') {
       assert.equal(d.sections[0].items.length, 3, '첫 자동화 대상 3개');

@@ -332,7 +332,7 @@ function renderResult(fresh) {
       h('div', { class: 'bespoke-fit-copy' },
         h('p', { class: 'bespoke-fit-k' }, '전속 모델과 마스코트'),
         h('h2', { id: 'bespoke-fit-title' }, '우리 브랜드만의 전용 모델이나 마스코트 제작도 필요하신가요?'),
-        h('p', { class: 'bespoke-fit-p' }, '다른 브랜드에 절대 출연하지 않는 독점 얼굴과 캐릭터를 제작하고, 전용 학습 LoRA 파일, 캐릭터 시트, 활용 가이드북과 10가지 실전 특전까지 함께 제공합니다.')),
+        h('p', { class: 'bespoke-fit-p' }, '다른 브랜드에 절대 출연하지 않는 독점 얼굴과 캐릭터를 제작하고, 전용 학습 파일, 캐릭터 시트, 활용 가이드북과 10가지 실전 특전까지 함께 제공합니다.')),
       h('div', { class: 'bespoke-fit-acts' },
         h('a', { class: 'bespoke-fit-btn primary-fit', href: '/pulse/casting/#bespoke-extras' }, '10가지 전속 특전 체험하기 ', h('span', { 'aria-hidden': 'true' }, '→')),
         h('a', { class: 'bespoke-fit-btn', href: '/pulse/casting/proposal/' }, '전속 1장 제안서 보기 (PDF) ', h('span', { 'aria-hidden': 'true' }, '→')))),

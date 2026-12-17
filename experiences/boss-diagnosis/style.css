@@ -127,7 +127,8 @@ h2 { font-family: var(--display); font-size: clamp(20px, 2.8vw, 24px); letter-sp
 .sheet-facts { margin: 0 0 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 24px; font-size: 15px; }
 .sheet-facts div { display: flex; gap: 10px; }
 .sheet-facts dt { font-weight: 700; flex: none; }
-.sheet-facts dd { margin: 0; }
+.sheet-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.sheet-facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .sheet-part { padding-top: 18px; margin-top: 18px; border-top: 1px solid var(--hair); }
 .sheet-part h4 { font-size: 16px; margin: 0 0 10px; }
 .sheet-part ol, .sheet-part ul { margin: 0; padding-left: 1.3em; font-size: 15px; }
