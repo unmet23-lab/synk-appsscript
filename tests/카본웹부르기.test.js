@@ -136,6 +136,43 @@ test('카본웹묻기: 줄 · 자리를 기다린 시간은 답 시간에서 빼
   await assert.rejects(돌리기(10, 40), /답이 보낸 뒤 38분 안에 오지 않았다/);
 });
 
+test('검수웹부르기: 보냈다가 큰 일 오류로 돌아온 시간은 제한에서 한 번 빼, 다음 계정 줄을 기다릴 시간을 남긴다(12-17) · 예약이 부르는 카본웹묻기는 그대로 센다', async () => {
+  const 분 = 60_000;
+  const 돌리기 = async (오류였나, 검수인가) => {
+    let 지금 = Date.parse('2026-12-17T12:29:00+09:00');
+    const 받은제한 = [];
+    const 실행 = async ({ 작업파일, 제한ms }) => {
+      const j = 작업읽기(작업파일);
+      받은제한.push(Math.round(제한ms / 분));
+      if (받은제한.length === 1) {
+        지금 += 29 * 분; // 두 계정이 7분 · 16분 만에 오류를 냈거나(오류였나), 줄과 자리만 29분 기다렸다
+        if (오류였나) fs.writeFileSync(웹.피할줄경로(j.out), JSON.stringify({ 줄들: ['gemini-d', 'gemini-b'], 때: new Date(지금).toISOString() }));
+        return { code: 1, 꼬리: 'Gemini 오류 1' };
+      }
+      if (제한ms < 20 * 분) { 지금 += 제한ms; return { code: null, 꼬리: '줄을 기다리다 끊김' }; } // 세 번째 계정 줄은 20분 뒤에 빈다
+      지금 += 20 * 분;
+      답쓰기(j.out, '{"findings":[]}');
+      return { code: 0, 꼬리: '받음' };
+    };
+    const 시계 = Date.now;
+    Date.now = () => 지금; // 검수웹부르기는 지금을 받지 않는다
+    try {
+      const 답 = 검수인가 ? await 웹부르기.검수웹부르기({ prompt: '의뢰서', schema: { type: 'object' }, 실행, 방뿌리: 임시(), 쉼ms: 0 })
+        : await 웹부르기.카본웹묻기({ 지시: '보라', 글자료: [{ 이름: '수집의뢰', 글: 'x' }], 실행, 방뿌리: 임시(), 쉼ms: 0 });
+      return { 답, 받은제한 };
+    } catch (e) { return { 까닭: e.message, 받은제한 }; } finally { Date.now = 시계; }
+  };
+  const 오류 = await 돌리기(true, true);
+  assert.equal(오류.답?.text, '{"findings":[]}', 오류.까닭);
+  assert.deepEqual(오류.받은제한, [35, 35], '검수는 오류로 날린 29분을 빼고 처음 제한을 그대로 준다');
+  const 기다림 = await 돌리기(false, true);
+  assert.match(기다림.까닭, /보내지 못했다.*끊김/);
+  assert.deepEqual(기다림.받은제한, [35, 6], '줄 · 자리를 기다리기만 한 시간은 검수도 옛날처럼 센다');
+  const 예약 = await 돌리기(true, false);
+  assert.match(예약.까닭, /보내지 못했다.*끊김/);
+  assert.deepEqual(예약.받은제한, [35, 6], '예약은 웹 최대 시간(카본웹먼저.js)을 믿고 바깥 한도를 잡아, 오류가 나도 늘리지 않는다');
+});
+
 test('카본웹묻기: 두 번 못 보내면 던진다(부르는 쪽이 agy로 넘긴다)', async () => {
   let n = 0;
   const 실행 = async () => { n += 1; return { code: 1, 꼬리: 'gemini 줄이 모두 꺼짐' }; };

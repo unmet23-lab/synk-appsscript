@@ -256,10 +256,12 @@ function 아르곤웹돌리기({ 작업파일, 역할 = '카본검수', 제한ms
  * @param {'json'|'글'|null} [o.받을꼴] 스키마 없이 받을 때의 꼴 — 'json'은 JSON 하나, '글'은 자유 글(값은 null, text가 답 글).
  *   둘 다 ```text 코드 블록 하나로 청한다(블록 밖 마크다운은 화면에서 * · _ 를 먹는다). 주지 않으면 옛길(스키마가 있을 때만 꼴 문구)
  * @param {string} [o.동의허락] 영상 권리 동의 창의 「동의」를 눌러도 된다는 유호님 허락 원문 — 영상 작업은 주지 않아도 아르곤웹.js가 기본영상동의허락을 붙인다
+ * @param {boolean} [o.오류시간뺌] 보냈다가 큰 일 오류로 돌아온 차례에 쓴 시간을 제한에서 한 번 뺀다 — 바깥 한도가 없는 부름(검수)만 켠다. 예약은 카본웹먼저.js의
+ *   「웹 최대 시간」(제한 + 보낸 뒤 기다림, 73분 · 큰 의뢰 83분)을 믿고 바깥 한도를 잡으니 켜지 않는다
  * @returns {Promise<{ 값: object|null, text: string, 원문: string, 초: number, selectedModel: string, 방: string }>}
  */
 async function 카본웹묻기({ 지시, 글자료 = [], 첨부 = [], 스키마 = null, 받을꼴 = null, 동의허락 = null, 역할 = '카본검수', 제한ms = 기본제한ms, 답분 = null,
-  알리기 = () => {}, 실행 = 아르곤웹돌리기, 방뿌리 = null, 지금 = () => Date.now(), 쉼ms = 60_000 } = {}) {
+  오류시간뺌 = false, 알리기 = () => {}, 실행 = 아르곤웹돌리기, 방뿌리 = null, 지금 = () => Date.now(), 쉼ms = 60_000 } = {}) {
   if (받을꼴 != null && 받을꼴 !== 'json' && 받을꼴 !== '글') throw new Error(`받을꼴은 json · 글 가운데 하나(받음 ${받을꼴})`);
   if (받을꼴 === '글' && 스키마) throw new Error('받을꼴 「글」에는 스키마를 주지 않는다');
   if (typeof 지시 !== 'string' || !지시.trim()) throw new Error('카본 웹 지시가 비었다');
@@ -320,8 +322,13 @@ async function 카본웹묻기({ 지시, 글자료 = [], 첨부 = [], 스키마 
     const t = 웹.보낸때(웹.표시읽기(out));
     마감 = Math.max(마감, (Number.isFinite(t) ? Math.min(t, 지금()) : 지금()) + Math.max(제한ms, 보낸뒤ms));
   };
+  // 보냈다가 큰 일 오류로 돌아온 차례는 걸린 시간을 제한에서 한 번 뺀다(오류시간뺌) — 12-17 12:29 두 계정이 7분 · 16분 만에 오류를 내는 동안 처음부터 센 35분이 거의 다 가,
+  // 세 번째 계정 줄에 선 지 4분 만에 끊겼다. 아르곤웹.js가 오류 난 줄을 적는 피할줄 파일이 그 차례에 바뀌었으면 보냈다가 돌아온 것이다
+  const 오류적음 = () => { try { return fs.readFileSync(웹.피할줄경로(out), 'utf8'); } catch { return ''; } };
+  let 오류늘림 = false;
   let 못보냄 = 0, 꼬리 = '';
   while (지금() < 마감) {
+    const 부른때 = 지금(), 앞오류 = 오류적음();
     const r = await 실행({ 작업파일, 역할, 제한ms: Math.max(60_000, 마감 - 지금()), 알리기, 표시파일: 웹.표시경로(out), 보낸뒤ms });
     꼬리 = r?.꼬리 || 꼬리;
     if (웹.답있음(out)) {
@@ -341,6 +348,7 @@ async function 카본웹묻기({ 지시, 글자료 = [], 첨부 = [], 스키마 
     if (fs.existsSync(웹.표시경로(out))) { 보낸뒤마감(); 못보냄 = 0; await 쉬기(Math.min(쉼ms, Math.max(0, 마감 - 지금()))); continue; }
     못보냄 += 1;
     if (못보냄 >= 2) break;
+    if (오류시간뺌 && !오류늘림 && 오류적음() !== 앞오류) { 오류늘림 = true; 마감 += 지금() - 부른때; }
     await 쉬기(Math.min(쉼ms, Math.max(0, 마감 - 지금())));
   }
   const 보냄 = fs.existsSync(웹.표시경로(out));
@@ -363,7 +371,7 @@ async function 검수웹부르기({ prompt, schema, timeoutMs = null, 그림들 
   // 페이지가 답을 기다리는 시간: 12-16 화면 묶음은 11분, 16KB 백엔드 묶음은 12분 가까이 걸렸고 144KB 묶음은 12분에 70자였다.
   // 기본 12분에 끊으면 생각 중인 대화가 저장되지 않아 다시 보내야 한다 — 백KB 넘는 의뢰서는 30분, 그 밖은 20분 기다린다
   const 답분 = 검수답분(prompt);
-  const r = await 카본웹묻기({ 지시, 글자료: [{ 이름: '검수의뢰', 글: prompt }], 첨부: 그림, 스키마: schema, 답분,
+  const r = await 카본웹묻기({ 지시, 글자료: [{ 이름: '검수의뢰', 글: prompt }], 첨부: 그림, 스키마: schema, 답분, 오류시간뺌: true,
     제한ms: Math.max(기본제한ms, Number(timeoutMs) || 0), 알리기, ...(실행 ? { 실행 } : {}), ...(방뿌리 ? { 방뿌리 } : {}), ...(쉼ms != null ? { 쉼ms } : {}) });
   return { text: r.text, selectedModel: r.selectedModel, usage: null, invocationStarted: true, 통로: '웹', 방: r.방 };
 }

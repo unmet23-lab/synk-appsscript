@@ -3031,6 +3031,17 @@ test('큰 일(12-17) — 글 100KB 넘는 일의 Gemini 오류 · 빈 답 · 사
     assert.deepEqual(본.쓰임().map((x) => [x.줄, x.결과]), [['gemini-a', 'Gemini 오류'], ['gemini-a', '받음']]);
     assert.ok(!fs.existsSync(path.join(dir2, 'gemini-a.쉼')));
   }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md' } });
+  await 여러줄시험(async (dir2, 찍힘, 본) => {
+    // 12-17 12:58 — 옮겨 간 둘째 줄도 오류가 나면 그 줄까지 적는다(전에는 첫 줄만 적혀 다음 실행이 방금 실패한 줄을 다시 골랐다)
+    const j = 웹.작업만들기({ files: [쓰기(dir2, '검수의뢰.txt', 'ㄱ'.repeat(40_000))], prompt: '질문 1', out: '답1.md' }, dir2, '작업1');
+    assert.notEqual(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'big-job-twice' }, '보내기'), 0, 찍힘.join('\n'));
+    assert.deepEqual(본.쓰임().map((x) => [x.줄, x.결과]), [['gemini-a', 'Gemini 오류'], ['gemini-c', 'Gemini 오류']]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(웹.피할줄경로(j.out), 'utf8')).줄들, ['gemini-a', 'gemini-c'], '둘째로 오류 난 줄도 적는다');
+    assert.notEqual(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'big-job-again' }, '보내기'), 0, 찍힘.join('\n'));
+    assert.deepEqual(본.쓰임().map((x) => x.줄), ['gemini-a', 'gemini-c', 'gemini-b', 'gemini-d'], '다음 실행은 아직 오류가 안 난 줄로만 간다');
+    assert.match(찍힘.join('\n'), /앞서 큰 일 오류가 난 줄\(gemini-a · gemini-c\)은 비켜/);
+    assert.ok(!['a', 'b', 'c', 'd'].some((k) => fs.existsSync(path.join(dir2, `gemini-${k}.쉼`))), '네 번 오류가 나도 줄은 쉬게 하지 않는다');
+  }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md*' } });
   for (const [앞시간, 깃발, 계정] of [[10 * 60_000, 'b,a,d,e', 'unmet25'], [4 * 60 * 60_000, 'c,b,a,d,e', '77unmet']]) {
     await 여러줄시험(async (dir2, 찍힘, 본) => {
       // 앞 실행(카본웹묻기가 다시 부르기 전)이 적은 피할줄 — 세 시간 안이면 첫 보내기부터 그 줄을 비켜 가고, 지난 것은 읽지 않는다
