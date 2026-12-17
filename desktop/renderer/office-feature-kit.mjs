@@ -93,13 +93,17 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
   const topOf = n => { const t = n?.getBoundingClientRect?.().top; return Number.isFinite(t) ? t : null; };
   /* 다시 지은 단추가 보던 높이(top)에서 벗어났으면 그 단추를 품은 스크롤 칸을 그만큼 굴려 제자리에 둔다. 몸통을 통째로 다시 지어
      브라우저의 스크롤 고정이 듣지 않으니 여기서 한다. 위에 줄이 새로 서거나(참고 사이트 넣기) 일하는 동안 줄었다 다시 길어져도(지금 조사)
-     누른 단추가 보던 자리에 남는다. 대화 칸(aria-modal)은 화면에 붙박여 뒤 화면을 굴려도 소용이 없으니 건드리지 않는다 */
+     누른 단추가 보던 자리에 남는다. 대화 칸(aria-modal)은 화면에 붙박여 뒤 화면을 굴려도 소용이 없으니 그 칸 안의 스크롤 칸만 굴린다.
+     공유 칸처럼 내용이 길어 칸 안에서 내려 보는 대화 칸은 다시 지을 때마다 맨 위로 돌아가, 아래에서 누른 단추와 그 바로 위의 실패 글,
+     동의 확인란이 칸 밖으로 밀려났다(12-17 Fable F1) */
   const keep = (n, top) => {
     const now = topOf(n);
-    if (now == null || top == null || Math.abs(now - top) < 1 || n.closest('[aria-modal="true"]')) return;
+    if (now == null || top == null || Math.abs(now - top) < 1) return;
+    const modal = n.closest('[aria-modal="true"]');
     for (let p = n.parentElement; p; p = p.parentElement) {
       const y = doc.defaultView?.getComputedStyle?.(p)?.overflowY;
       if ((y === 'auto' || y === 'scroll') && p.scrollHeight > p.clientHeight) { p.scrollTop += now - top; return; }
+      if (p === modal) return;
     }
   };
   /* 초점을 맡길 자리. 대화 칸(aria-modal)이 열려 있으면 뒤 화면은 잠기므로 그 칸의 제목에, 아니면 지금 줄이나 화면 제목에 맡긴다.

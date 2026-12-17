@@ -6,12 +6,20 @@
 // 손님이 휠로 굴리듯 그 기능 칸만 굴려 단추를 칸 가운데쯤에 둔 채 초점과 Enter로 누른다. 방 칸의 스크롤은 내내 0이어야 한다.
 // 방 칸은 스크롤하지 않는 칸이다. 기능 칸 끝의 화면 읽기용 숨은 줄(.sr)처럼 절대 위치인 것이 방의 넘침을 늘려도, 코드가 칸 끝의 단추를
 // scrollIntoView로 불러올 때 방 칸이나 문서가 굴러가면 머리 줄이 위로 사라지고 손님은 되돌릴 수 없다. 칸마다 그렇게 불러와 방이 0인지 본다(12-17).
+// 대화 칸 셋(직원 규칙의 커뮤니티 공유 칸, 커뮤니티 글의 지우기 확인 칸과 채택 확인 칸)도 잰다. 칸이 가운데 맞춤이라 누른 일이 실패해 글 상자가
+// 새로 서거나, 다시 누른 동안 지워지면 칸 높이가 바뀌며 단추가 그 반만큼 오르내렸다. 가짜 다리로 실패를 두 번 돌려 단추가 2px 안인지 본다(12-17 Fable F1).
+// 자동 답장 칸(메일 요약 클라이언트)은 기능 칸과 클라이언트가 overflow hidden이던 동안 코드로 굴릴 수 있는 숨은 스크롤 칸이었다(지금은 clip). 칸 안의 단추,
+// 숨은 줄, 자세히 칸을 scrollIntoView로 불러와도 그 둘과 방 칸, 문서가 0인지 본다(12-17 Fable F2). 안쪽 목록 칸은 제 스크롤로 움직여도 된다.
+// 커뮤니티 공유 칸은 미리 보기가 길어 칸 안에서 내려 보는 대화 칸이다. 공용 틀이 다시 지을 때마다 칸이 맨 위로 돌아가 아래에서 누른 단추와 그 바로 위의
+// 실패 글, 동의 확인란이 칸 밖으로 밀려났다. 화면 모듈에 장면을 손으로 지어 맨 아래까지 내린 채 누르고, 단추와 실패 글이 칸 안 보던 자리에 있는지 본다
+// (12-17 Fable 다시 F1). 찍은 그림은 끝이 있는 움직임(방이 서서히 나타나는 효과 등)을 끝낸 뒤 찍고, 거의 검으면 다시 찍는다(12-17 Fable 다시 F2).
 // 다리는 main.cjs의 synk:office-feature-action처럼 기능의 act로 가되,
 // 잴 일의 답은 붙잡아 두었다가 놓는다. 붙잡은 동안(일하는 중)과 놓은 뒤(일이 끝난 뒤)에 누른 단추의 화면 위치, 칸의 스크롤 자리, 초점 자리를 잰다.
 // 창 크기 둘(1440×900과 앱의 가장 작은 창 960×680)에서 새 기록으로 한 번씩 잰다. 칸이 넘치지 않아 아래로 굴릴 수 없는 크기도 있으니,
 // 단추마다 적어도 한 크기에서는 굴려 둔 채 재야 통과다. 맡겨서 대화 칸이 닫히는 길은 초점이 갈 고른 줄을 보던 자리 위로 숨긴 채 맡겨,
 // 닫힐 때 칸이 그 줄로 굴러가지 않는지 본다. 이것도 적어도 한 크기에서는 숨긴 채 재야 통과다.
-// --captures=<폴더>를 주면 크기마다 일이 끝난 그 자리 그대로(맡기기 칸은 막 연 모습도, 방 칸 굴림은 홈페이지 칸 끝 단추를 불러온 모습으로) <폴더>/후/1440|960/<화면>.png로 찍는다(검수 묶음 --캡처에 그대로 준다). 단추를 다시 데려오지 않으니 고치기 전 화면이 튄 모습이 남는다.
+// --captures=<폴더>를 주면 크기마다 일이 끝난 그 자리 그대로(맡기기 칸은 막 연 모습도, 방 칸 굴림은 홈페이지 칸 끝 단추를 불러온 모습으로,
+// 대화 칸 셋은 막 연 모습과 두 번째 실패 뒤 모습으로) <폴더>/후/1440|960/<화면>.png로 찍는다(검수 묶음 --캡처에 그대로 준다). 단추를 다시 데려오지 않으니 고치기 전 화면이 튄 모습이 남는다.
 // --app-root=<폴더>를 주면 화면(renderer)을 그 폴더에서 싣는다. 고치기 전 판(git archive로 푼 desktop 폴더)과 견줄 때 쓴다.
 // 결과는 「BUSY_FOCUS_QA <json>」 한 줄로 내고 통과 0, 실패 1로 끝난다.
 // 잴 때마다 단추와 그 위 칸들의 화면 높이(chain)를 함께 적어, 단추가 움직였으면 어느 층에서 밀렸는지 바로 보이게 한다.
@@ -154,12 +162,16 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
 
     // 앱 창(index.html)의 스타일시트를 같은 차례로 싣는다. 기능 칸은 사무실 방(.room-office) 자리에 앱처럼 하나씩만 보인다
     const CSS = [...fs.readFileSync(path.join(root, 'renderer/index.html'), 'utf8').matchAll(/<link rel="stylesheet" href="\.\/([\w.-]+\.css)">/g)].map(m => m[1]);
-    const HOSTS = [['qa-cmp', 'fx-host'], ['qa-mkt', 'fx-host'], ['qa-oss', ''], ['qa-oss2', ''], ['qa-hp', 'fx-host']];
+    // 직원 규칙(qa-er)과 자동 답장(qa-ar)은 앱의 [data-off-rules] · [data-off-reply] 칸과 같은 표식을 단다(자동 답장 CSS가 그 표식으로 칸을 고른다)
+    const HOSTS = [['qa-cmp', 'fx-host'], ['qa-mkt', 'fx-host'], ['qa-oss', ''], ['qa-oss2', ''], ['qa-hp', 'fx-host'], ['qa-er', 'fx-host', 'data-off-rules'], ['qa-ar', 'fx-host', 'data-off-reply']];
     const PAGE = '<!doctype html><html lang="ko" data-theme="night"><head><meta charset="utf-8"><title>QA</title>'
       + CSS.map(f => `<link rel="stylesheet" href="./${f}">`).join('')
       + '<style>#qa-stage{position:absolute;top:96px;bottom:22px;left:48px;right:48px}</style></head><body>'
       + '<div id="portal-entry"><div id="qa-stage" class="room-office">'
-      + HOSTS.map(([id, cls]) => `<div class="biz-host oss-host${cls ? ' ' + cls : ''}" id="${id}" hidden></div>`).join('') + '</div></div></body></html>';
+      + HOSTS.map(([id, cls, attr]) => `<div class="biz-host oss-host${cls ? ' ' + cls : ''}" id="${id}"${attr ? ' ' + attr : ''} hidden></div>`).join('') + '</div>'
+      // 커뮤니티 방은 사무실 방 밖에서 앱 위에 서는 검정 방이다(orb-face-view.mjs의 #orb-community와 같은 꼴). 잴 글 둘(지우기, 채택)을 따로 띄운다
+      + ['qa-cm', 'qa-cm2', 'qa-cm3'].map(id => `<section class="room-community oss-host fx-host" id="${id}" data-room="solio-community" aria-label="솔리오 커뮤니티" hidden></section>`).join('')
+      + '</div></body></html>';
     const ses = session.fromPartition('busy-focus-qa-main'), native = createNativeContent({appRoot});
     ses.protocol.handle('synk-desktop', request => new URL(request.url).pathname === '/busy-focus-qa.html'
       ? new Response(PAGE, {headers: {'content-type': 'text/html; charset=utf-8', 'content-security-policy': nativeContentSecurityPolicy()}})
@@ -208,7 +220,8 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
     check('다섯 칸이 실제 다리로 기록을 읽어 잴 단추를 그렸다', drawn, drawn ? undefined : (await js("document.getElementById('qa-stage').textContent")).slice(0, 1500));
 
     // 앱처럼 기능 칸 하나만 보인다
-    const show = id => js(`(()=>{for(const h of document.querySelectorAll('#qa-stage > .biz-host'))h.hidden=h.id!==${JSON.stringify(id)};document.getElementById('qa-stage').scrollTop=0;return true;})()`);
+    // 커뮤니티 방(방 밖의 검정 방)도 함께 숨기고 드러낸다
+    const show = id => js(`(()=>{for(const h of document.querySelectorAll('#qa-stage > .biz-host,#portal-entry > .room-community'))h.hidden=h.id!==${JSON.stringify(id)};document.getElementById('qa-stage').scrollTop=0;return true;})()`);
     const measure = (selector, hostId) => js(`qaMeasure(${JSON.stringify(selector)},${JSON.stringify(hostId)})`);
     // 칸만 굴려 단추를 가운데쯤에 두고, 손 밑에 있는지 본 뒤 초점을 두고 Enter(source-open-native-qa와 같은 누름). 누르기 전의 위치와 스크롤 자리를 함께 적는다
     async function press(selector, hostId) {
@@ -224,15 +237,27 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
     }
     // 일이 끝난 그 자리를 이 크기 그대로 찍는다. 창 크기를 바꾸거나 단추를 다시 데려오지 않아, 고치기 전 화면이 맨 위로 튄 모습도
     // 그대로 남는다(Fable F2). 숨은 창이라 한 번 그리게 한 뒤 찍는다(source-open-native-qa와 같은 길)
+    // 커뮤니티 방은 드러날 때마다 0.24초 동안 서서히 나타난다(solio-cm-in). 숨은 창에서는 그 도중이 찍혀 거의 검은 그림이 남을 수 있어
+    // (12-17 Fable 다시 F2, 1440 채택 칸이 밝기 최대 9/255로 찍혔다) 끝이 있는 움직임은 끝낸 뒤 찍는다. 끝없이 도는 숨쉬기 표시는 그대로 둔다.
+    // 그래도 가장 밝은 점이 바닥(48/255 아래)이면 잠시 뒤 다시 찍고, 세 번 모두 어두우면 거의 검은 그림으로 적어 판정에서 떨어뜨린다
+    const DARK = 48;
+    const brightest = image => { const b = image.toBitmap(); let max = 0; for (let i = 0; i + 2 < b.length; i += 4 * 7) { const v = Math.max(b[i], b[i + 1], b[i + 2]); if (v > max) { max = v; if (max >= 250) break; } } return max; };
     const shots = [];
     async function shot(name) {
       if (!captures) return;
       await wait(250);
-      win.webContents.invalidate(); await win.webContents.capturePage(undefined, {stayHidden: true, stayAwake: true}).catch(() => {}); await wait(200); win.webContents.invalidate();
-      const image = await win.webContents.capturePage(undefined, {stayHidden: true, stayAwake: true});
+      let image = null, light = 0;
+      for (let tries = 0; tries < 3; tries++) {
+        await js(`(()=>{for(const a of document.getAnimations()){try{if(Number.isFinite(a.effect?.getComputedTiming?.().endTime))a.finish();}catch{}}return true;})()`);
+        win.webContents.invalidate(); await win.webContents.capturePage(undefined, {stayHidden: true, stayAwake: true}).catch(() => {}); await wait(200); win.webContents.invalidate();
+        image = await win.webContents.capturePage(undefined, {stayHidden: true, stayAwake: true});
+        light = image.isEmpty() ? 0 : brightest(image);
+        if (light >= DARK) break;
+        await wait(400);
+      }
       const file = path.join(captures, '후', String(W0), name + '.png');
       fs.mkdirSync(path.dirname(file), {recursive: true}); fs.writeFileSync(file, image.toPNG());
-      shots.push({name, width: W0, size: image.getSize(), empty: image.isEmpty()});
+      shots.push({name, width: W0, size: image.getSize(), empty: image.isEmpty(), light, dark: light < DARK});
     }
 
     /* 한 단추를 잰다. 보던 자리를 아래로 굴려 둔 채 누르고, 그 일의 답을 붙잡은 동안(during)과 놓은 뒤(done)를 잰다.
@@ -319,7 +344,148 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
     cases.homepageSourceAdd = await busy({feature: 'homepage', action: 'source-add', selector: '#qa-hp [data-fx-act="hp-source-add"]', hostId: 'qa-hp'});
     await shot('homepage-source-add');
 
-    // ⑥ 방 칸은 굴러가지 않는다: 칸마다 끝까지 내린 뒤 맨 끝 단추를 scrollIntoView(start, center, end)로 불러온다. 방들이 그렇게 부르는
+    // ⑥ 대화 칸 셋(12-17 Fable F1). 칸을 띄우는 방들은 그릴 때마다 제 칸을 드러내므로(office-feature-kit의 render) 앞의 다섯 잼을 마친 뒤에 띄운다.
+    //    실제 다리 대신 가짜 다리(qaFake)를 쓴다. 이름마다 답을 정해 두고, qaFake.hold에 이름을 걸면 그 이름의 다음 부름은 놓을 때까지 기다린다
+    //    (일하는 동안을 잰다). 칸의 모양만 재므로 서버와 본체에는 아무것도 가지 않는다. 자동 답장 방은 예약 시계를 쓰지 않게 한다
+    const {COMMUNITY_ACTIONS} = require('../src/solio-community.cjs');
+    await js(`(async()=>{const m=await Promise.all([import('./office-employee-rules-room.mjs'),import('./office-employee-rules-view.mjs'),import('./solio-community-room.mjs'),import('./solio-community-view.mjs'),
+        import('./office-auto-reply-room.mjs'),import('./office-auto-reply-view.mjs')]);
+      const F=window.qaFake={hold:null,held:null,answers:{},calls:[]};
+      const answer=(name,input)=>{F.calls.push(name);const a=F.answers[name],v=typeof a==='function'?a(input):a;
+        if(F.hold===name){F.hold=null;return new Promise(r=>{F.held={name,release:()=>r(v)};});}return Promise.resolve(v);};
+      const mount=(id,make,makeView,scene)=>{let view=null;const r=make(()=>{if(view)view.render(scene(r));});
+        view=makeView(document.getElementById(id),p=>{void Promise.resolve(r.handle(p)).then(()=>view.render(scene(r)));});return r;};
+      const now=new Date().toISOString();
+      const RULES={ok:true,department:{id:'dev01',name:'개발부',tool:'claude',role:'손님 문의에 답합니다.',prohibitions:['할인을 약속하지 않는다'],kind:'folder',folderName:'shop'},
+        globalRules:{reportStyle:'brief',permissionMode:'confirm',chosen:true,guidanceLines:[]},effectiveOrder:[],
+        markdownFiles:[{fileName:'CLAUDE.md',exists:true,readable:true,content:'# 손님 응대 규칙\\n손님에게는 존댓말로 답한다.\\n할인과 환불은 약속하지 않고 담당자에게 넘긴다.\\n',sha256:'a'.repeat(64),bytes:120,updatedAt:1,symlinkBlocked:false,tooLarge:false},
+          {fileName:'AGENTS.md',exists:false,readable:false,content:null,sha256:null,bytes:0,updatedAt:null,symlinkBlocked:false,tooLarge:false}],folderState:'ok'};
+      const er=mount('qa-er',changed=>m[0].createEmployeeRulesRoom({api:{snapshot:async()=>RULES,saveDepartmentRules:async()=>({ok:true}),saveMarkdown:async()=>({ok:true})},
+        community:{createPost:input=>answer('createPost',input)},openCommunity:()=>true,changed,departmentName:()=>'개발부'}),m[1].createEmployeeRulesView,r=>r.scene());
+      er.open('dev01');
+      const COMMENT=(id,postId,body,name,badge)=>({id,postId,body,authorName:name,isAuthor:false,accepted:false,authorBadge:badge,reactionCount:0,myReacted:false,createdAt:now});
+      const POST=id=>({ok:true,signedIn:true,post:{id,boardSlug:'rules',boardName:'규칙과 지시문 공유',state:'visible',deletedPlaceholder:false,title:'리뷰 답글 규칙',body:'손님이라고 부르고 할인은 약속하지 않습니다.',
+        authorName:'나',isAuthor:true,reactionCount:0,commentCount:1,acceptedCommentId:null,myReacted:false,createdAt:now,editedAt:null,meta:null},comments:[COMMENT('c1',id,'잘 맞습니다','원장',null)]});
+      const BOUNTY=id=>({ok:true,signedIn:true,post:{id,boardSlug:'qna',boardName:'질문과 답변',state:'visible',deletedPlaceholder:false,title:'자동 답장 권한 오류',body:'메일함을 연결한 뒤 권한 오류가 계속 뜹니다.',
+        authorName:'나',isAuthor:true,reactionCount:0,commentCount:2,acceptedCommentId:null,myReacted:false,createdAt:now,editedAt:null,meta:null,
+        bounty:{id:'b1',amount:100,status:'open',expiresAt:null,winnerCommentId:null,winnerUserId:null,reviewRequestedAt:null},diagnostic:null},
+        comments:[COMMENT('c1',id,'메일함을 다시 연결해 보세요','멘토','mentor'),COMMENT('c2',id,'운영팀입니다. 연결을 확인해 드릴게요','운영','admin')]});
+      Object.assign(F.answers,{readFeed:{ok:true,signedIn:true,boards:[],posts:[],page:1,pageSize:20,hasMore:false,viewer:{signedIn:true}},
+        readPost:id=>(String(id)==='qa-bounty'?BOUNTY:POST)(String(id)),myPosts:{ok:true,posts:[],page:1,pageSize:20,hasMore:false},listDiagnostics:{ok:true,items:[]},
+        wallet:{ok:true,wallet:{available:200,escrowed:100,buckets:{},lifetimeEarned:0,lifetimeSpent:0,welcomeGrantedAt:now,frozen:false},ledger:[]}});
+      const cmApi=Object.fromEntries(${JSON.stringify([...COMMUNITY_ACTIONS, 'diagnoseLocal', 'prepareConsent'])}.map(n=>[n,input=>answer(n,input)]));
+      const rooms={};
+      for(const [id,postId] of [['qa-cm','qa-post'],['qa-cm2','qa-bounty']]){rooms[id]=mount(id,changed=>m[2].createSolioCommunityRoom({api:cmApi,changed,copy:async()=>true}),m[3].createSolioCommunityView,r=>r.scene());rooms[id].open({postId});}
+      // 커뮤니티 공유 칸(Fable 다시 F1)은 방의 진단서 흐름 대신 화면 모듈에 장면을 손으로 지어 그린다(검수의 공유 칸 실험과 같은 길). 바탕 장면은 qa-cm 방의 것이다
+      const LONG=n=>Array.from({length:n},(_,i)=>'자동 답장을 켠 뒤 메일함 권한 오류가 계속 뜹니다. 줄 '+(i+1)).join('\\n');
+      const pubView=m[3].createSolioCommunityView(document.getElementById('qa-cm3'),()=>{},document);
+      window.qaPub={render:extra=>pubView.render({...rooms['qa-cm'].scene(),busy:extra.busy||'',modal:{kind:'publish',title:'커뮤니티에 공유하기',modalId:'d1',target:'d1',
+        postTitle:'자동 답장 권한 오류',body:LONG(4),canInclude:true,includeReply:true,notShareable:false,canPreview:true,
+        preview:{title:'자동 답장 권한 오류',body:LONG(3),masked:true,rows:[['기능','자동 답장'],['증상','메일함을 연결한 뒤 권한 오류가 계속 뜹니다'],['해 본 것',['다시 연결','앱 다시 시작']]],replyBody:LONG(3)},
+        agreeText:'위 내용이 커뮤니티에 공개되는 것에 동의합니다.',agree:true,canSend:true,error:null,...extra.modal}})};
+      const items=Array.from({length:16},(_,i)=>({id:'m'+i,status:i%4===0?'긴급':i%3===0?'직접 처리':'답장 필요',subject:'주문 문의 '+(i+1)+': 다음 주 납품 일정과 수량 조정',reason:'납품 일정을 확인한 뒤 회신'}));
+      const AR={ok:true,list:{mail:{rules:[]},sns:{rules:[]}},drafts:[],brief:{only:true,on:true,connected:true,providers:[{id:'gmail',address:'shop@example.test',configured:true,connected:true}],
+        report:{at:Date.now(),received:16,sent:0,items,originals:{read:16,total:16},followups:[{id:'f1',done:false,kind:'직접 처리',subject:'계약서 서명'}]}}};
+      mount('qa-ar',changed=>m[4].createAutoReplyRoom({api:{featureSnapshot:async()=>AR,featureAction:async()=>({ok:true}),connectMail:async()=>({ok:true}),disconnectMail:async()=>({ok:true})},
+        changed,setTimer:()=>0,clearTimer:()=>{}}),m[5].createAutoReplyView,r=>r.scene(null,{deptName:'운영부'})).open('oper01');
+      return true;})()`);
+    const drawn2 = await until(() => js(`!!document.querySelector('#qa-er [data-er-share]')&&!!document.querySelector('#qa-cm [data-fx-act="cm-delete"]')
+      &&!!document.querySelector('#qa-cm2 [data-fx-act="cm-accept"]')&&!!document.querySelector('#qa-ar .ar-client')`), 12000);
+    await wait(300);
+    check('대화 칸 셋과 자동 답장 칸이 가짜 다리로 잴 단추를 그렸다', drawn2, drawn2 ? undefined
+      : await js(`({er:document.getElementById('qa-er').textContent.slice(0,400),cm:document.getElementById('qa-cm').textContent.slice(0,400),cm2:document.getElementById('qa-cm2').textContent.slice(0,400),ar:document.getElementById('qa-ar').innerHTML.slice(0,600)})`));
+
+    /* 대화 칸 안의 단추를 실패 답으로 rounds번(기본 두 번) 누른다. 처음에는 실패 글이 새로 서고, 두 번째에는 일하는 동안 앞의 글이 지워지거나
+       남은 채로 다시 선다. 누를 때(at), 일하는 동안(during), 실패 글이 선 뒤(done) 단추의 화면 높이를 잰다. fault는 실패 글 상자를 고르는 표식이다 */
+    async function dialogFail({name, code, selector, hostId, fault, rounds = 2}) {
+      const out = [];
+      for (let i = 0; i < rounds; i++) {
+        await js(`(()=>{qaFake.hold=${JSON.stringify(name)};qaFake.held=null;qaFake.answers[${JSON.stringify(name)}]={ok:false,code:${JSON.stringify(code)}};return true;})()`);
+        const at = await press(selector, hostId);
+        const arrived = at.under === true && !at.off && await until(() => js('!!qaFake.held'), 6000);
+        if (arrived) await wait(200);
+        const during = arrived ? await measure(selector, hostId) : null;
+        await js('(()=>{const h=qaFake.held;qaFake.held=null;qaFake.hold=null;if(h)h.release();return true;})()');
+        const settled = arrived && await until(() => js(`(()=>{const el=document.querySelector(${JSON.stringify(selector)}),f=document.querySelector(${JSON.stringify(fault)});return !!el&&!el.disabled&&!!f&&f.textContent.trim().length>0;})()`), 6000);
+        await wait(200);
+        const done = await measure(selector, hostId);
+        const said = await js(`(()=>{const f=document.querySelector(${JSON.stringify(fault)});if(!f)return null;const r=f.getBoundingClientRect();return {text:f.textContent.trim(),height:Math.round(r.height),role:f.getAttribute('role')};})()`);
+        out.push({at, arrived, during, settled, done, fault: said});
+      }
+      return out;
+    }
+    const dialogs = {};
+    // 직원 규칙 「커뮤니티에 공유」 칸의 「올리기」. 막 연 칸도 찍는다(비어 있어도 한 줄을 지킨 글 자리가 어떻게 보이는지 견준다)
+    await show('qa-er');
+    const erOpen = await js(`(async()=>{const b=document.querySelector('#qa-er [data-er-share]');if(!b)return false;b.click();
+      for(let i=0;i<80;i++){const s=document.querySelector('#qa-er [data-er-share-send]');if(s&&!s.disabled)return true;await new Promise(f=>setTimeout(f,50));}return false;})()`);
+    await shot('rules-share-open');
+    dialogs.rulesShare = erOpen ? await dialogFail({name: 'createPost', code: 'NETWORK', selector: '#qa-er [data-er-share-send]', hostId: 'qa-er', fault: '#qa-er [data-er-share-panel] .er-err'}) : [{erOpen}];
+    await shot('rules-share-fail');
+    await js(`(()=>{const c=document.querySelector('#qa-er [data-er-share-panel] [data-fx-act="er-share-close"]');if(c)c.click();return true;})()`);
+    await until(() => js(`!document.querySelector('#qa-er [data-er-share-panel]')`), 4000);
+    // 커뮤니티 내 글의 지우기 확인 칸 「지우기」
+    await show('qa-cm');
+    const openDelete = () => js(`(async()=>{const b=document.querySelector('#qa-cm [data-fx-act="cm-delete"][data-fx-arg^="post:"]');if(!b)return false;b.click();
+      for(let i=0;i<80;i++){if(document.querySelector('#qa-cm [data-cm-modal] [data-fx-act="cm-delete-yes"]'))return true;await new Promise(f=>setTimeout(f,50));}return false;})()`);
+    const closeModal = id => js(`(async()=>{const c=document.querySelector('#${id} [data-cm-modal] [data-fx-act="cm-modal-close"]');if(c)c.click();
+      for(let i=0;i<80;i++){if(!document.querySelector('#${id} [data-cm-modal]'))return true;await new Promise(f=>setTimeout(f,50));}return false;})()`);
+    const DELETE = {name: 'deleteOwn', selector: '#qa-cm [data-cm-modal] [data-fx-act="cm-delete-yes"]', hostId: 'qa-cm', fault: '#qa-cm [data-cm-modal] .cm-err'};
+    const deleteOpen = await openDelete();
+    await shot('community-delete-open');
+    dialogs.communityDelete = deleteOpen ? await dialogFail({...DELETE, code: 'NETWORK'}) : [{deleteOpen}];
+    await shot('community-delete-fail');
+    // 두 줄로 접히는 긴 실패 글은 한 줄 자리를 넘는다. 새로 연 칸에서 한 번만 눌러 단추가 얼마나 움직이는지 적어 둔다(판정에 넣지 않는다)
+    await closeModal('qa-cm');
+    const longOpen = await openDelete();
+    const longDelete = longOpen ? (await dialogFail({...DELETE, code: 'HAS_UNSETTLED_BOUNTY', rounds: 1}))[0] : {longOpen};
+    await closeModal('qa-cm');
+    // 크레딧 질문의 채택 확인 칸 「해결로 채택」. 실패 글이 「잠시 뒤 다시 눌러 주세요」라 손님이 같은 자리를 다시 누르는 길이다
+    await show('qa-cm2');
+    const acceptOpen = await js(`(async()=>{const b=document.querySelector('#qa-cm2 [data-fx-act="cm-accept"]');if(!b)return false;b.click();
+      for(let i=0;i<80;i++){if(document.querySelector('#qa-cm2 [data-cm-modal] [data-fx-act="cm-accept-yes"]'))return true;await new Promise(f=>setTimeout(f,50));}return false;})()`);
+    dialogs.communityAccept = acceptOpen ? await dialogFail({name: 'acceptComment', code: 'TOO_EARLY_TO_ACCEPT', selector: '#qa-cm2 [data-cm-modal] [data-fx-act="cm-accept-yes"]', hostId: 'qa-cm2', fault: '#qa-cm2 [data-cm-modal] .cm-err'}) : [{acceptOpen}];
+    await shot('community-accept-fail');
+    await closeModal('qa-cm2');
+    // 커뮤니티 공유 칸(12-17 Fable 다시 F1). 미리 보기가 길어 칸 안에서 내려 보는 칸을 맨 아래까지 내린 채 「커뮤니티에 공유하기」를 누르고(초점),
+    // 일하는 동안(잠김)과 실패한 뒤를 그린다. 단추는 보던 높이 2px 안, 단추와 그 바로 위의 실패 글은 칸 안에 보여야 한다.
+    // 동의 확인란도 내린 채 눌러 다시 그려, 칸이 맨 위로 튀지 않는지 본다
+    await show('qa-cm3');
+    const publish = await js(`(()=>{const host=document.getElementById('qa-cm3');
+      const card=()=>host.querySelector('[data-cm-modal] .cm-card'),go=()=>host.querySelector('[data-fx-act="cm-pub-send"]'),agree=()=>host.querySelector('[data-fx-act="cm-pub-agree"]');
+      const box=n=>{if(!n)return null;const r=n.getBoundingClientRect(),c=card().getBoundingClientRect();return {top:Math.round(r.top),bottom:Math.round(r.bottom),inside:r.top>=c.top-1&&r.bottom<=c.bottom+1};};
+      const down=()=>{const c=card();c.scrollTop=c.scrollHeight;return Math.round(c.scrollTop);};
+      qaPub.render({});
+      const over=card().scrollHeight-card().clientHeight,s0=down();go().focus({preventScroll:true});
+      const at={over,scroll:s0,go:box(go()),focused:document.activeElement===go()};
+      qaPub.render({busy:'publish',modal:{canSend:false}});
+      const during={scroll:Math.round(card().scrollTop),go:box(go())};
+      qaPub.render({modal:{error:'인터넷 연결을 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'}});
+      const done={scroll:Math.round(card().scrollTop),go:box(go()),err:box(host.querySelector('[data-cm-modal] [data-cm-fault] .cm-err')),focused:document.activeElement===go()};
+      return {at,during,done};})()`);
+    await shot('community-publish-fail');
+    const agreeKeep = await js(`(()=>{const host=document.getElementById('qa-cm3');
+      const card=()=>host.querySelector('[data-cm-modal] .cm-card'),agree=()=>host.querySelector('[data-fx-act="cm-pub-agree"]');
+      qaPub.render({modal:{agree:false,canSend:false}});
+      const c=card();c.scrollTop=c.scrollHeight;const s0=Math.round(c.scrollTop);agree().focus({preventScroll:true});
+      const at=Math.round(agree().getBoundingClientRect().top);
+      qaPub.render({modal:{agree:true}});
+      return {scroll:s0,at,after:Math.round(agree().getBoundingClientRect().top),afterScroll:Math.round(card().scrollTop),focused:document.activeElement===agree()};})()`);
+
+    // ⑦ 자동 답장 칸(메일 요약 클라이언트, 12-17 Fable F2): 기능 칸과 클라이언트는 overflow hidden이라 코드로 굴릴 수 있다. 칸 안의 단추, 숨은 줄,
+    //    초점을 받는 것, 자세히 칸을 차례로 scrollIntoView(start, center, end, nearest)로 불러와 기능 칸, 클라이언트, 방 칸, 문서가 0인지 본다.
+    //    굴렀으면 적고 0으로 되돌린다(하나가 굴러 뒤의 잼을 가리지 않게). 안쪽 목록 칸은 제 스크롤로 움직여도 되고 잰 뒤 0으로 되돌린다
+    await show('qa-ar');
+    const arRoll = await js(`(()=>{const stage=document.getElementById('qa-stage'),host=document.getElementById('qa-ar'),client=host.querySelector('.ar-client'),page=document.scrollingElement;
+      if(!client)return {client:false};
+      const out={client:true,hostOver:Math.round(host.scrollHeight-host.clientHeight),clientOver:Math.round(client.scrollHeight-client.clientHeight),tried:0,rolledCount:0,rolled:[]};
+      for(const el of host.querySelectorAll('button,.sr,[tabindex],.ar-brief-detail'))for(const block of ['start','center','end','nearest']){el.scrollIntoView({block});out.tried++;
+        const s={host:Math.round(host.scrollTop),client:Math.round(client.scrollTop),room:Math.round(stage.scrollTop),page:Math.round(page.scrollTop)};
+        if(s.host||s.client||s.room||s.page){out.rolledCount++;if(out.rolled.length<8)out.rolled.push({el:el.className||el.localName,block,...s});host.scrollTop=0;client.scrollTop=0;stage.scrollTop=0;page.scrollTop=0;}}
+      for(const n of host.querySelectorAll('*'))if(n.scrollTop)n.scrollTop=0;
+      return out;})()`);
+
+    // ⑧ 방 칸은 굴러가지 않는다: 칸마다 끝까지 내린 뒤 맨 끝 단추를 scrollIntoView(start, center, end)로 불러온다. 방들이 그렇게 부르는
     //    길이 있다(자동 답장, 메일 비서, 아이디어 등). 방 칸과 문서의 스크롤이 0이어야 하고, 잰 뒤에는 0으로 되돌려 다음 칸에 남기지 않는다
     const roomRoll = {};
     for (const [id] of HOSTS) {
@@ -347,11 +513,24 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
     check('맡기기 칸이 맡겨서 닫히면 초점은 칸 밖으로 빠지지 않고 카드 쪽(고른 줄이나 카드의 맡기기 단추)으로 돌아오며, 고른 줄이 보던 자리 밖이어도 칸을 굴리지 않는다',
       closed && afterClose.inside === true && ['oss-pick', 'oss-plan-open'].includes(afterClose.at) && near(afterClose.scroll, o2.scroll) && o2.outer === 0 && afterClose.outer === 0, cases.ossPlanSendOk);
     check('방 칸은 기능 칸 끝의 단추를 scrollIntoView로 불러와도 굴러가지 않는다(화면 읽기용 숨은 줄이 방의 넘침을 늘려도 머리 줄이 위로 사라지지 않는다)', roomStill, roomRoll);
+    // 대화 칸의 단추는 두 번 모두 누를 때, 일하는 동안, 실패 글이 선 뒤의 화면 높이가 2px 안이고, 실패 글은 화면 읽기에 알리는 글 상자로 선다
+    const dialogStill = rounds => Array.isArray(rounds) && rounds.length === 2 && rounds.every(r => r.at?.under === true && r.arrived === true && r.settled === true
+      && !!r.fault?.text && r.fault.role === 'alert' && near(r.during?.top, r.at.top) && near(r.done?.top, r.at.top));
+    for (const [name, rounds] of Object.entries(dialogs)) check(`「${name}」 대화 칸의 단추는 실패 글이 새로 서도, 다시 누른 동안과 다시 실패한 뒤에도 2px 안에 있다`, dialogStill(rounds), rounds);
+    check('자동 답장 칸(메일 요약 클라이언트)은 칸 안의 단추, 숨은 줄, 자세히 칸을 scrollIntoView로 불러와도 기능 칸과 클라이언트, 방 칸, 문서가 굴러가지 않는다',
+      arRoll.client === true && arRoll.tried > 0 && arRoll.rolledCount === 0, arRoll);
+    // 칸이 넘쳐 맨 아래까지 내린 채 눌러야 이 길을 잰 것이다(넘치지 않으면 굴릴 칸이 없다)
+    check('미리 보기가 길어 칸 안에서 내려 보는 커뮤니티 공유 칸은 맨 아래에서 「커뮤니티에 공유하기」를 눌러도, 일하는 동안과 실패한 뒤 단추가 보던 높이 2px 안이고 단추와 그 바로 위의 실패 글이 칸 안에 보인다',
+      publish.at?.over > 0 && publish.at.scroll > 0 && publish.at.focused === true && near(publish.during?.go?.top, publish.at.go?.top)
+      && near(publish.done?.go?.top, publish.at.go?.top) && publish.done.go?.inside === true && publish.done.err?.inside === true && publish.done.focused === true, publish);
+    check('커뮤니티 공유 칸을 맨 아래까지 내린 채 동의 확인란을 눌러도 칸이 맨 위로 튀지 않고 확인란이 보던 높이 2px 안에 남는다',
+      agreeKeep.scroll > 0 && near(agreeKeep.after, agreeKeep.at) && agreeKeep.focused === true, agreeKeep);
     check('이 시험에서 바깥 주소는 하나도 열리지 않았다', toBrowser.length === 0 && asked.length === 0, {toBrowser, asked});
-    if (captures) check('일이 끝난 뒤의 모양 다섯 장, 막 연 맡기기 칸, 끝 단추를 불러온 홈페이지 칸을 이 크기로 찍었다(빈 그림 없음)', shots.length === 7 && shots.every(s => !s.empty && s.size.width > 0), shots);
+    if (captures) check('일이 끝난 뒤의 모양 다섯 장, 막 연 맡기기 칸, 끝 단추를 불러온 홈페이지 칸, 대화 칸 셋의 막 연 모습 둘과 실패 뒤 모습 셋, 내린 채 실패한 공유 칸을 이 크기로 찍었다(빈 그림과 거의 검은 그림 없음)',
+      shots.length === 13 && shots.every(s => !s.empty && s.size.width > 0 && !s.dark), shots);
     check('이 흐름에 화면 오류가 없다', errors.length === 0, errors);
     win.destroy();
-    return {cases, verdicts, sent: sent.map(s => `${s.feature}:${s.action}=${s.reply ?? '?'}`), shots, appRoot: appRoot === root ? 'working' : appRoot};
+    return {cases, verdicts, dialogs, longDelete, arRoll, publish, agreeKeep, sent: sent.map(s => `${s.feature}:${s.action}=${s.reply ?? '?'}`), shots, appRoot: appRoot === root ? 'working' : appRoot};
   }
 
   app.whenReady().then(run).then(extra => { save(extra || {}); app.exit(0); }, error => { check('시험이 끝까지 돌았다', false, String(error?.stack || error).slice(0, 1500)); save(); app.exit(0); });

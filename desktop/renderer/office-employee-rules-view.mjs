@@ -120,7 +120,11 @@ export function createEmployeeRulesView(host, send, doc = host.ownerDocument) {
     const pv = el('section', 'er-share-preview'); pv.dataset.erSharePreview = ''; pv.setAttribute('aria-label', '가림 처리 미리 보기');
     fillSharePreview(pv, sh.preview);
     card.append(lab, t, pv);
-    if (sh.error) { const e = el('div', 'er-err'); e.setAttribute('role', 'alert'); e.append(el('span', '', sh.error)); card.append(e); }
+    /* 실패 글 자리. 칸이 가운데 맞춤이라 글 상자가 그때 새로 서거나 다시 올리는 동안 지워지면 칸 높이가 바뀌어 「올리기」가 오르내렸다.
+       글이 없어도 한 줄 높이를 지킨다(CSS의 .er-err-slot, 12-17) */
+    const fault = el('div', 'er-err-slot'); fault.dataset.erShareFault = '';
+    if (sh.error) { const e = el('div', 'er-err'); e.setAttribute('role', 'alert'); e.append(el('span', '', sh.error)); fault.append(e); }
+    card.append(fault);
     const row = el('div', 'oss-row');
     const go = btn(sh.busy ? '올리는 중' : '올리기', 'er-share-send', '', 'oss-pill', sh.busy || sh.preview.blocked || !!sh.tooLong || !sh.title.trim()); go.dataset.erShareSend = '';
     row.append(go, btn('닫기', 'er-share-close', '', 'oss-ghost', sh.busy));

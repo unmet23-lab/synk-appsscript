@@ -44,6 +44,13 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
   const facts = parts => { const p = el('p', 'cm-facts'); for (const x of parts.filter(Boolean)) p.append(typeof x === 'string' ? el('span', '', x) : x); return p; };
   const badgeTag = b => (b ? tag(b.text, 'cm-credit' + (b.tone ? ' ' + b.tone : '')) : null);
   const errBox = text => { const e = el('div', 'cm-err'); e.setAttribute('role', 'alert'); e.append(el('span', '', text)); return e; };
+  /* 대화 칸의 실패 글 자리. 칸이 가운데 맞춤이라 글 상자가 그때 새로 서면 칸이 커지며 단추가 내려갔다. 단추로 일을 시키는 칸은 글이 없어도
+     단추 줄 바로 위에 이 자리를 두어 한 줄 높이를 지킨다(CSS의 .cm-err-slot, 12-17). extra는 글 상자 안에 함께 둘 단추다 */
+  const faultSlot = (text, extra = null) => {
+    const s = el('div', 'cm-err-slot'); s.dataset.cmFault = '';
+    if (text) { const e = errBox(text); if (extra) e.append(extra); s.append(e); }
+    return s;
+  };
   /* 체크 칸: 값은 방이 들고, 누르면 data-fx-act로 방에 알린 뒤 장면대로 다시 그린다 */
   const check = (text, act, on, disabled = false, cls = 'cm-check') => {
     const l = el('label', cls), i = el('input');
@@ -434,16 +441,13 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
       card.append(ul);
       row.append(close);
     } else if (m.kind === 'accept') {
-      if (m.error) card.append(errBox(m.error));
       row.append(btn(m.confirm, 'cm-accept-yes', '', 'oss-pill', busy), close);
     } else if (m.kind === 'review') {
       card.append(el('p', 'oss-note', m.note));
       const t = area('cm-modal-text', m.reason, 3, 1000, '운영팀에 덧붙일 말이 있으면 적어 주세요(비워 둬도 됩니다)'); t.setAttribute('aria-label', '덧붙일 말'); card.append(t);
-      if (m.error) card.append(errBox(m.error));
       row.append(btn('검토 요청 보내기', 'cm-bounty-review-send', '', 'oss-pill', busy), close);
     } else if (m.kind === 'diag-delete') {
       card.append(el('p', m.unsettled ? 'cm-mask' : 'oss-note', m.note));
-      if (m.error) card.append(errBox(m.error));
       if (m.unsettled) {
         if (m.canResolve) row.append(btn(m.resolveLabel, 'cm-diag-delete-resolve', '', 'oss-pill', busy));
         row.append(btn('환불 검토 요청 후 본문 먼저 지우기', 'cm-diag-delete-yes', 'review', 'oss-ghost cm-danger', busy), close);
@@ -454,7 +458,6 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
       if (m.canInclude) card.append(check('멘토와 운영팀 답변도 함께 올리기', 'cm-pub-include', m.includeReply, busy));
       else if (m.notShareable) card.append(el('p', 'oss-note', '답변 작성자가 비공개 전용으로 보낸 답변이라 질문과 진단서만 공유할 수 있습니다.'));
       card.append(el('p', 'oss-note', CREDIT_COPY.maskNotice));
-      if (m.error) card.append(errBox(m.error));
       if (!m.preview) row.append(btn('미리보기 만들기', 'cm-pub-preview', '', 'oss-pill', !m.canPreview), close);
       else {
         const box = el('div', 'cm-final cm-import-final'); box.dataset.cmPubPreview = '';
@@ -467,6 +470,9 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
         row.append(btn('커뮤니티에 공유하기', 'cm-pub-send', '', 'oss-pill', !m.canSend), close);
       }
     }
+    // 단추로 일을 시키는 칸(채택, 검토 요청, 진단 지우기, 공유)은 실패 글 자리를 단추 줄 바로 위에 둔다. 공유 칸은 미리 보기가 길어
+    // 칸 안에서 내려 보므로, 글이 미리 보기 위가 아니라 누른 단추 바로 위에 서야 보인다. 지갑 칸은 닫기만 있어 그때 끼운다(12-17)
+    if (m.kind !== 'wallet') card.append(faultSlot(m.error));
     card.append(row);
     return card;
   }
@@ -478,7 +484,7 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
     if (m.done) {
       card.append(el('p', 'oss-note', `${m.done.deptName}의 ${m.done.targetLabel}에 넣었습니다. 다음 일부터 이 규칙을 따릅니다.`));
       if (m.done.hadMask) card.append(el('p', 'cm-mask', '공유할 때 가려진 ●●● 자리가 있습니다. 부서 규칙에서 우리 가게 정보로 바꿔 써 주세요.'));
-      if (m.error) { const e = el('div', 'cm-err'); e.setAttribute('role', 'alert'); e.append(el('span', '', m.error)); card.append(e); }
+      card.append(faultSlot(m.error));
       row.append(btn(busy ? '여는 중…' : '부서 규칙에서 확인하기', 'cm-import-open-rules', '', 'oss-pill', busy), btn('커뮤니티 계속 보기', 'cm-modal-close', '', 'oss-ghost', busy));
       card.append(row);
       return card;
@@ -494,7 +500,7 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
     }
     if (m.noDepts) {
       card.append(el('p', 'oss-note', '아직 규칙을 넣을 부서가 없습니다. AI 직원에서 부서를 먼저 만든 뒤 다시 넣어 주세요.'));
-      if (m.error) { const e = el('div', 'cm-err'); e.setAttribute('role', 'alert'); e.append(el('span', '', m.error)); card.append(e); }
+      card.append(faultSlot(m.error));
       row.append(btn(busy ? '여는 중…' : '부서 만들러 가기', 'cm-import-add-dept', '', 'oss-pill', busy), btn('닫기', 'cm-modal-close', '', 'oss-ghost', busy));
       card.append(row);
       return card;
@@ -525,11 +531,7 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
       } else { const pre = el('pre', 'cm-final-b'); pre.textContent = m.preview.text; box.append(pre); }
       card.append(box);
     }
-    if (fault) {
-      const e = el('div', 'cm-err'); e.setAttribute('role', 'alert'); e.append(el('span', '', fault));
-      if (m.conflict || m.snapError) e.append(btn(m.conflict ? '최신 내용 다시 불러오기' : '다시 불러오기', 'cm-import-reload', '', 'oss-ghost', busy));
-      card.append(e);
-    }
+    card.append(faultSlot(fault, fault && (m.conflict || m.snapError) ? btn(m.conflict ? '최신 내용 다시 불러오기' : '다시 불러오기', 'cm-import-reload', '', 'oss-ghost', busy) : null));
     const go = btn(m.busy ? '넣는 중입니다' : '내 부서에 적용', 'cm-import-apply', '', 'oss-pill', !m.canApply); go.dataset.cmImportApply = '';
     row.append(go, btn('닫기', 'cm-modal-close', '', 'oss-ghost', busy));
     card.append(row);
@@ -555,7 +557,7 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
       const t = el('textarea', 'oss-ta'); t.dataset.fxF = 'cm-modal-text'; t.rows = 5; t.maxLength = 1000; t.placeholder = '어떤 점이 잘못 판단되었다고 보시는지 적어 주세요'; t.setAttribute('aria-label', '이의 내용');
       card.append(t, el('p', 'oss-note', '이의 신청은 한 글에 한 번만 보낼 수 있습니다.'));
     } else card.append(el('p', 'oss-note', m.note));
-    if (m.error) { const e = el('p', 'cm-err'); e.setAttribute('role', 'alert'); e.textContent = m.error; card.append(e); }
+    card.append(faultSlot(m.error));
     const row = el('div', 'oss-row');
     const go = m.kind === 'report' ? btn('신고 보내기', 'cm-report-send', '', 'oss-pill', busy) : m.kind === 'appeal' ? btn('이의 신청 보내기', 'cm-appeal-send', '', 'oss-pill', busy) : btn('지우기', 'cm-delete-yes', '', 'oss-pill', busy);
     row.append(go, btn('닫기', 'cm-modal-close', '', 'oss-ghost'));

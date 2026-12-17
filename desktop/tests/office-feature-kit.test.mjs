@@ -364,3 +364,71 @@ test('잠기지 않는 단추: 누른 뒤 다시 그려도 그 단추에 초점�
   assert.ok(k.calls.length >= 1, '다시 지은 단추에 초점을 돌려놓았다');
   assert.deepEqual(k.rolled(), [], '굴리지 않는다');
 });
+
+/* 대화 칸 안의 스크롤 칸(12-17 Fable F1). 공유 칸처럼 내용이 길어 칸 안에서 내려 보는 대화 칸은 다시 지을 때마다 맨 위로 돌아가,
+   아래에서 누른 단추와 그 바로 위의 실패 글이 칸 밖으로 밀려났다. 시험 DOM은 배치를 하지 않으니, 칸(.fx-card) 안 줄의 화면 높이는
+   칸 위 끝(80) + data-y - 칸의 스크롤 자리로, 뒤 칸의 줄은 data-y - 뒤 칸의 스크롤 자리로 흉내 낸다. 뒤 칸(host, 내용 3000 · 보이는 600)과
+   대화 칸 안의 카드(내용 1200 · 보이는 500)만 스크롤 칸이다. 장면: busy(공유하기가 잠김), error(단추 바로 위의 실패 글), agree(동의 확인란) */
+function modalLaidOut(t) {
+  const { window, document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  Object.defineProperty(host, 'scrollHeight', { value: 3000, configurable: true });
+  Object.defineProperty(host, 'clientHeight', { value: 600, configurable: true });
+  window.getComputedStyle = n => ({ overflowY: n === host || n.classList?.contains('fx-card') ? 'auto' : 'visible' });
+  const proto = Object.getPrototypeOf(host), rect = proto.getBoundingClientRect;
+  proto.getBoundingClientRect = function () {
+    const card = this.closest?.('.fx-card'), y = Number(this.dataset?.y ?? 0);
+    const top = card ? 80 + y - card.scrollTop : y - host.scrollTop;
+    return { x: 0, y: top, left: 0, top, right: 0, bottom: top, width: 0, height: 0 };
+  };
+  t.after(() => { proto.getBoundingClientRect = rect; });
+  const K = createFeatureKit(host, () => {}, document);
+  const build = sc => {
+    const m = K.el('div', 'fx-modal'); m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+    const card = K.el('div', 'fx-card');
+    Object.defineProperty(card, 'scrollHeight', { value: 1200, configurable: true });
+    Object.defineProperty(card, 'clientHeight', { value: 500, configurable: true });
+    const h = K.el('h3', '', '커뮤니티에 공유하기'); h.tabIndex = -1; card.append(h);
+    for (let i = 0; i < 16; i++) { const p = K.el('p', '', '미리 보기 ' + i); p.dataset.y = String(40 + i * 56); card.append(p); }
+    const agree = K.el('input'); agree.type = 'checkbox'; agree.dataset.fxAct = 'agree'; agree.dataset.fxArg = ''; agree.checked = !!sc.agree; agree.dataset.y = '960'; card.append(agree);
+    const slot = K.el('p', 'fx-err', sc.error || ''); slot.dataset.y = '1010'; card.append(slot);
+    const b = K.btn('커뮤니티에 공유하기', 'send', '', 'oss-pill', !!sc.busy || !sc.agree); b.dataset.y = '1060'; card.append(b);
+    m.append(card);
+    const back = K.el('p', '', '뒤 화면'); back.dataset.y = '900';
+    return [K.say(['글', '']), back, m];
+  };
+  const card = () => host.querySelector('.fx-card');
+  return { host, card, draw: sc => K.render(sc, build, 'fx'), press: sel => host.querySelector(sel).focus(),
+    top: sel => host.querySelector(sel).getBoundingClientRect().top, focusedOn: sel => document.activeElement === host.querySelector(sel) };
+}
+const SEND = '[data-fx-act="send"]', AGREE = '[data-fx-act="agree"]';
+
+test('보던 높이: 대화 칸 안의 스크롤 칸은 다시 지어 맨 위로 돌아가도, 누른 단추와 그 위의 실패 글이 보이게 그 칸만 굴린다(12-17 Fable F1)', t => {
+  const k = modalLaidOut(t);
+  k.draw({ agree: true });
+  k.host.scrollTop = 300;
+  k.card().scrollTop = 700; // 손님이 칸 안을 맨 아래 단추까지 내렸다
+  k.press(SEND);
+  const seen = k.top(SEND);
+  k.draw({ agree: true, busy: true });
+  assert.equal(k.top(SEND), seen, '잠긴 동안에도 단추가 보던 높이다');
+  assert.equal(k.card().scrollTop, 700, '다시 지은 칸을 누를 때의 자리로 굴렸다');
+  k.draw({ agree: true, error: '인터넷 연결을 확인하지 못했습니다.' });
+  assert.equal(k.focusedOn(SEND), true, '일이 끝나면 그 단추로 돌아온다');
+  assert.equal(k.top(SEND), seen, '실패해도 단추가 보던 높이다');
+  assert.ok(k.top('.fx-err') >= 80 && k.top('.fx-err') <= 80 + 500, '단추 바로 위의 실패 글이 칸 안에 보인다');
+  assert.equal(k.host.scrollTop, 300, '뒤 칸은 굴리지 않는다');
+});
+
+test('보던 높이: 대화 칸 안의 동의 확인란을 눌러 칸을 다시 지어도 칸이 맨 위로 튀지 않는다(12-17 Fable F1)', t => {
+  const k = modalLaidOut(t);
+  k.draw({ agree: false });
+  k.card().scrollTop = 640;
+  k.press(AGREE);
+  const seen = k.top(AGREE);
+  k.draw({ agree: true });
+  assert.equal(k.focusedOn(AGREE), true);
+  assert.equal(k.top(AGREE), seen, '확인란이 보던 높이에 남는다');
+  assert.equal(k.card().scrollTop, 640);
+  assert.equal(k.host.scrollTop, 0, '뒤 칸은 굴리지 않는다');
+});

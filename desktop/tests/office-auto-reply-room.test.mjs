@@ -1108,3 +1108,15 @@ test('메일 비서 시작 판: 메일함을 연결했지만 첫 보고가 없�
   assert.equal(h.host.querySelector('.arc-note'), null, '알릴 것이 없으면 안내 칸은 없다');
   assert.equal(h.host.querySelectorAll('.arc-livebar [data-fx-live]').length, 1, '조회 결과가 설 줄이 하나 있다');
 });
+
+test('자동 답장 칸(메일 요약 클라이언트, 12-17): 넓은 창에서 기능 칸과 클라이언트는 스크롤하지 않는 칸이라 clip으로 자르고, 좁은 창(859px 이하)에서는 기능 칸 전체가 스크롤한다', () => {
+  // 공용 틀이 칸 끝에 붙이는 화면 읽기용 숨은 줄(절대 위치)이 기능 칸 아래로 1px 삐져나와, overflow hidden이던 칸이 scrollIntoView로 굴렀다
+  // (desktop/tools/busy-focus-native-qa.cjs, 188번 불러 67번 1px). clip은 스크롤 칸이 아니라 코드로도 굴릴 수 없다
+  const css = fs.readFileSync(new URL('../renderer/office-auto-reply.css', import.meta.url), 'utf8');
+  const wide = css.slice(0, css.indexOf('@media (max-width:859px)')), narrow = css.slice(css.indexOf('@media (max-width:859px)'));
+  assert.match(wide, /#portal-entry \.room-office > \.biz-host:has\(> \.oss\.ar-client\)\{overflow:clip\}/);
+  assert.match(wide.match(/#portal-entry \.oss\.ar\.ar-client\{[^}]*\}/)[0], /height:100%;margin:0;padding:0;overflow:clip;/);
+  assert.doesNotMatch(wide, /ar-client\)\{overflow:hidden\}/);
+  assert.match(narrow, /#portal-entry \.room-office > \.biz-host:has\(> \.oss\.ar-client\)\{overflow-y:auto\}/);
+  assert.match(narrow, /#portal-entry \.oss\.ar\.ar-client\{display:block;height:auto;min-height:100%;overflow:visible\}/);
+});

@@ -2241,3 +2241,82 @@ test('3단계 그리기: 내 비공개 진단 요청 상세는 답변 네 칸 �
   assert.deepEqual([...modal.querySelectorAll('button')].map(b => b.textContent), ['해결됐어요 (300 크레딧 전달)', '환불 검토 요청 후 본문 먼저 지우기', '닫기']);
   assert.ok(!/[·—]/.test(host.textContent));
 });
+
+/* ── 대화 칸의 실패 글 자리(12-17). 칸이 가운데 맞춤이라 실패 글 상자가 그때 새로 서거나 다시 누른 동안 지워지면 칸 높이가 바뀌어 단추가 오르내렸다
+   (직원 규칙 공유 칸 18px, 커뮤니티 지우기와 채택 확인 칸 25px, desktop/tools/busy-focus-native-qa.cjs). 글이 없어도 자리가 한 줄 높이를 지킨다 ── */
+test('직원 규칙 공유 칸(12-17): 실패 글 자리는 막 연 칸에도 단추 줄 바로 위에 비어 서고, 실패하면 그 자리에 알리는 글 상자가 서며, 다시 올리는 동안 글은 지워져도 자리는 남는다', async () => {
+  const { document, host } = mini();
+  const gives = [];
+  const h = rulesHarness({ post: () => new Promise(resolve => { gives.push(resolve); }) });
+  const view = createEmployeeRulesView(host, p => { void h.r.handle(p).then(() => view.render(h.r.scene())); }, document);
+  h.r.open('dev001'); await flush(); view.render(h.r.scene());
+  host.querySelector('[data-er-share]').click(); await flush(); view.render(h.r.scene());
+  const slot = () => host.querySelector('[data-er-share-panel] [data-er-share-fault]');
+  assert.ok(slot() && slot().nextElementSibling.classList.contains('oss-row'), '자리는 단추 줄 바로 위다');
+  assert.equal(slot().textContent, '');
+  for (let i = 0; i < 2; i++) {
+    host.querySelector('[data-er-share-send]').click(); await flush(); view.render(h.r.scene());
+    assert.equal(h.r.scene().share.busy, true);
+    assert.ok(slot(), '올리는 동안에도 자리는 남는다');
+    assert.equal(slot().textContent, '');
+    gives.shift()({ ok: false, code: 'NETWORK' }); await flush(); view.render(h.r.scene());
+    const box = slot().querySelector('.er-err');
+    assert.equal(box.getAttribute('role'), 'alert');
+    assert.equal(box.textContent, COMMUNITY_MESSAGES.NETWORK);
+  }
+  assert.equal(h.posts.length, 2);
+  view.dispose?.();
+});
+test('커뮤니티 확인 칸(12-17): 지우기, 신고, 채택, 내 부서에 넣기 칸은 실패 글 자리가 막 연 칸에도 단추 줄 바로 위에 비어 서고, 실패하면 그 자리에 알리는 글 상자가 선다', async () => {
+  const slotIn = (host, kind) => host.querySelector(`[data-cm-modal="${kind}"] [data-cm-fault]`);
+  const besideRow = s => !!s && s.nextElementSibling?.classList.contains('oss-row');
+  const mount = h => { const { document, host } = mini(); const view = createSolioCommunityView(host, p => { void h.r.handle(p).then(() => view.render(h.r.scene())); }, document); return { host, view }; };
+  {
+    const h = room({ deleteOwn: { ok: false, code: 'NETWORK' } });
+    const { host, view } = mount(h);
+    h.r.open({ postId: POST_ID }); await flush();
+    await h.r.handle({ act: 'cm-delete', arg: 'post:' + POST_ID }); view.render(h.r.scene());
+    assert.ok(besideRow(slotIn(host, 'delete')), '막 연 지우기 칸에도 자리가 단추 줄 바로 위에 선다');
+    assert.equal(slotIn(host, 'delete').textContent, '');
+    host.querySelector('[data-fx-act="cm-delete-yes"]').click(); await flush(); view.render(h.r.scene());
+    const box = slotIn(host, 'delete').querySelector('.cm-err');
+    assert.equal(box.getAttribute('role'), 'alert');
+    assert.equal(words(box), COMMUNITY_MESSAGES.NETWORK);
+    await h.r.handle({ act: 'cm-modal-close' });
+    await h.r.handle({ act: 'cm-report', arg: 'comment:c1' }); view.render(h.r.scene());
+    assert.ok(besideRow(slotIn(host, 'report')));
+    assert.equal(slotIn(host, 'report').textContent, '');
+    host.querySelector('[data-fx-act="cm-report-send"]').click(); await flush(); view.render(h.r.scene());
+    assert.equal(words(slotIn(host, 'report').querySelector('.cm-err[role="alert"]')), '신고 사유를 하나 골라 주세요.');
+    view.dispose();
+  }
+  {
+    const h = room3({ readPost: BOUNTY_POST(), acceptComment: { ok: false, code: 'TOO_EARLY_TO_ACCEPT' }, wallet: WALLET });
+    const { host, view } = mount(h);
+    h.r.open({ postId: POST_ID }); await flush();
+    await h.r.handle({ act: 'cm-accept', arg: 'c1' }); view.render(h.r.scene());
+    assert.ok(besideRow(slotIn(host, 'accept')));
+    assert.equal(slotIn(host, 'accept').textContent, '');
+    host.querySelector('[data-fx-act="cm-accept-yes"]').click(); await flush(); view.render(h.r.scene());
+    assert.equal(words(slotIn(host, 'accept').querySelector('.cm-err[role="alert"]')), COMMUNITY_MESSAGES.TOO_EARLY_TO_ACCEPT);
+    view.dispose();
+  }
+  {
+    const h = importRoom();
+    const { host, view } = mount(h);
+    h.r.open({ postId: POST_ID }); await flush();
+    await h.r.handle({ act: 'cm-import', arg: '0' }); await flush(); view.render(h.r.scene());
+    assert.ok(besideRow(slotIn(host, 'import')), '내 부서에 넣기 칸도 단추 줄 바로 위에 자리를 둔다');
+    view.dispose();
+  }
+  // 닫기만 있는 지갑 칸만 글 상자를 그때 끼운다. 단추로 일을 시키는 칸은 모두 자리를 쓴다
+  assert.equal((source('renderer/solio-community-view.mjs').match(/card\.append\(errBox\(m\.error\)\)/g) || []).length, 1);
+});
+test('대화 칸의 실패 글 자리 CSS(12-17): 비어 있어도 글 상자 한 줄(13.5px, 줄 높이 1.5, 위아래 2px) 높이를 지키고, 커뮤니티 칸 안의 글 상자는 위 여백 없이 칸 간격만 쓴다', () => {
+  const er = source('renderer/office-employee-rules.css'), cm = source('renderer/solio-community.css');
+  assert.match(er, /#portal-entry \.er \.er-err-slot\{display:grid;min-height:calc\(1\.5em \+ 4px\);font-size:13\.5px;line-height:1\.5\}/);
+  assert.match(er, /#portal-entry \.er \.er-err\{[^}]*padding:2px 0 2px 12px;[^}]*font:400 13\.5px\/1\.5 /, '자리 높이는 글 상자 한 줄 높이와 같다');
+  assert.match(cm, /#portal-entry \.cm \.cm-err-slot\{display:grid;min-height:calc\(1\.5em \+ 4px\);font-size:13\.5px;line-height:1\.5\}/);
+  assert.match(cm, /#portal-entry \.cm \.cm-err-slot > \.cm-err\{margin:0\}/);
+  assert.match(cm, /#portal-entry \.cm \.cm-err\{[^}]*padding:2px 0 2px 12px;[^}]*font:400 13\.5px\/1\.5 /);
+});

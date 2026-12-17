@@ -111,6 +111,10 @@ html[data-motion="reduced"] #portal-entry .room-community:not([hidden]){animatio
 #portal-entry .cm .cm-modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.62)}
 #portal-entry .cm .cm-card{width:min(520px,100%);display:grid;gap:12px;padding:22px 22px 18px;border:1px solid var(--hair2);border-radius:16px;background:#111113;box-shadow:0 24px 60px -20px rgba(0,0,0,.9)}
 #portal-entry .cm .cm-modal-h{margin:0;font:500 18px/1.4 var(--orb-sans);color:var(--paper);outline:none}
+/* 실패 글 자리(12-17): 칸이 가운데 맞춤이라 글 상자가 그때 새로 서면 칸이 커지며 단추가 내려갔다. 비어 있어도 글 상자(.cm-err) 한 줄 높이를 지키고,
+   자리 안의 글 상자는 위 여백 없이 칸의 간격(gap)만 쓴다 */
+#portal-entry .cm .cm-err-slot{display:grid;min-height:calc(1.5em + 4px);font-size:13.5px;line-height:1.5}
+#portal-entry .cm .cm-err-slot > .cm-err{margin:0}
 #portal-entry .cm .cm-reasons{flex-wrap:wrap;border-radius:18px}
 #portal-entry .cm .cm-reasons button{padding:8px 12px;font-size:12.5px}
 /* 규칙 원문 머리의 단추 묶음(내 부서에 넣기 · 원문 복사) */

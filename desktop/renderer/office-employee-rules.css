@@ -68,6 +68,8 @@
 #portal-entry .er .er-share-wrap{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.62)}
 #portal-entry .er .er-share-card{width:min(640px,100%);max-height:calc(100vh - 40px);overflow:auto;display:grid;gap:12px;padding:22px 22px 18px;border:1px solid var(--hair2);border-radius:16px;background:#111113;box-shadow:0 24px 60px -20px rgba(0,0,0,.9)}
 #portal-entry .er .er-share-h{margin:0;font:500 18px/1.4 var(--orb-sans);color:var(--paper);outline:none}
+/* 실패 글 자리(12-17): 칸이 가운데 맞춤이라 글 상자가 새로 서면 칸이 커지며 「올리기」가 내려갔다. 비어 있어도 글 상자(.er-err) 한 줄 높이를 지킨다 */
+#portal-entry .er .er-err-slot{display:grid;min-height:calc(1.5em + 4px);font-size:13.5px;line-height:1.5}
 #portal-entry .er .er-share-preview{display:grid;gap:10px}
 #portal-entry .er .er-share-block{display:grid;gap:4px;padding:2px 0 2px 12px;border-left:2px solid var(--block);font:400 13.5px/1.55 var(--orb-sans);color:var(--block)}
 #portal-entry .er .er-share-block b{font-weight:600}

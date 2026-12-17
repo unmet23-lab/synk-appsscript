@@ -159,14 +159,17 @@
 /* ── 메일 비서 일하는 창(2026-12-16). 오늘 한 목록(solio-today-list.css)과 같은 바탕, 글자, 선, 단추 값이다.
    위 줄, 알림 띠, 목록 칸과 자세히 칸과 보고 칸(칸마다 따로 스크롤), 아래 상태줄. 상태는 점 색과 짧은 글로만 말한다(DESIGN 6의 뜻을 전하는 색).
    노랑은 자세히의 주 단추 하나에만 쓴다. 카드 상자, 알약, 그러데이션, 밑줄 단추를 쓰지 않는다 ── */
-#portal-entry .room-office > .biz-host:has(> .oss.ar-client){overflow:hidden}
+/* 기능 칸과 클라이언트는 스크롤하지 않는 칸이라 hidden이 아니라 clip으로 자른다(안쪽 목록 칸, 자세히 칸, 보고 칸이 따로 스크롤한다). 공용 틀이 칸 끝에
+   붙이는 화면 읽기용 숨은 줄(절대 위치)이 칸 아래로 1px 삐져나와, hidden이던 칸은 코드가 scrollIntoView를 부를 때 굴렀다. clip은 스크롤 칸이 아니라
+   코드로도 굴릴 수 없다(12-17, desktop/tools/busy-focus-native-qa.cjs). 859px 이하에서는 아래 규칙대로 기능 칸 전체가 스크롤한다 */
+#portal-entry .room-office > .biz-host:has(> .oss.ar-client){overflow:clip}
 #portal-entry .oss.ar.ar-client{--td-ink:#ffffff;--td-mute:#a8a8a8;--td-line:rgba(255,255,255,.16);--td-hover:rgba(255,255,255,.08);--td-ring:rgba(255,255,255,.32);
   --td-solio:#fed027;--td-on-solio:#0b0b0b;--td-fill:#ffffff;--td-on-fill:#0b0b0b;
   /* 글의 왼쪽 끝을 위 「‹ 오늘」 줄(오늘 한 목록의 --td-pad)에 맞춘다. 사무실 방은 창 왼쪽에서 clamp(16px,3vw,48px) 들어와 있다 */
   --td-pad:max(16px,calc(clamp(20px,9.5vw,168px) - clamp(16px,3vw,48px)));
   --tl-bg:#0b0b0b;--tl-soft:#cfcfcf;--tl-dim:#8c8c8c;--tl-box:rgba(255,255,255,.04);--tl-sel:rgba(255,255,255,.065);--tl-hov:rgba(255,255,255,.035);--tl-line2:rgba(255,255,255,.09);--tl-num:'Inter Tight',var(--orb-sans);--tl-ease:cubic-bezier(.2,.7,.2,1);
   --st-bad:#ff5d4f;--st-warn:#d29922;--st-ok:#3fb950;--arc-r:max(24px,calc(var(--td-pad) - 40px));
-  position:relative;display:grid;grid-template-rows:auto auto auto minmax(0,1fr) 44px;width:100%;max-width:none;height:100%;margin:0;padding:0;overflow:hidden;
+  position:relative;display:grid;grid-template-rows:auto auto auto minmax(0,1fr) 44px;width:100%;max-width:none;height:100%;margin:0;padding:0;overflow:clip;
   background:transparent;color:var(--td-ink);font-family:var(--orb-sans);word-break:keep-all;-webkit-font-smoothing:antialiased}
 #portal-entry .ar-client .arc-bar{grid-row:1}
 #portal-entry .ar-client .arc-livebar{grid-row:2}
