@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2G",
+ "text": "월요일이 무서우면, 만드는 순서는 게시글 주소에 있어요.",
+ "dur": 2.78,
+ "words": [
+  {
+   "text": "월요일이",
+   "start": 0.01,
+   "end": 0.342
+  },
+  {
+   "text": "무서우면,",
+   "start": 0.383,
+   "end": 0.836
+  },
+  {
+   "text": "만드는",
+   "start": 1.009,
+   "end": 1.329
+  },
+  {
+   "text": "순서는",
+   "start": 1.368,
+   "end": 1.689
+  },
+  {
+   "text": "게시글",
+   "start": 1.755,
+   "end": 2.048
+  },
+  {
+   "text": "주소에",
+   "start": 2.088,
+   "end": 2.301
+  },
+  {
+   "text": "있어요.",
+   "start": 2.341,
+   "end": 2.78
+  }
+ ],
+ "source": {
+  "key": "5b33d28fb32b31c0b21d899a43a2bb4a",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1216,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 147
+ }
+}

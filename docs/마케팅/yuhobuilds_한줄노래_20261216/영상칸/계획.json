@@ -1,0 +1,66 @@
+{
+  "_예산": 360,
+  "b1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_bed",
+    "key": "slowly sinks deeper under the quilt"
+  },
+  "b2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_bed",
+    "key": "heaves one long heavy sigh"
+  },
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_stage",
+    "key": "it stretches up tall, then sways big to the left"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_stage",
+    "key": "bounces up and down four times"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_stage",
+    "key": "as if holding one long high note"
+  },
+  "r1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_rain",
+    "key": "like singing a sad ballad"
+  },
+  "r2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "i_rain",
+    "key": "as if holding a sad long note"
+  }
+}

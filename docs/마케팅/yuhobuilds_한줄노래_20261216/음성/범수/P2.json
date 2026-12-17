@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2",
+ "text": "월요일이 무서우면, 댓글에 출근송. 만드는 순서 보내 드려요.",
+ "dur": 3.216,
+ "words": [
+  {
+   "text": "월요일이",
+   "start": 0.06,
+   "end": 0.361
+  },
+  {
+   "text": "무서우면,",
+   "start": 0.402,
+   "end": 0.839
+  },
+  {
+   "text": "댓글에",
+   "start": 1.016,
+   "end": 1.262
+  },
+  {
+   "text": "출근송.",
+   "start": 1.304,
+   "end": 1.727
+  },
+  {
+   "text": "만드는",
+   "start": 2.054,
+   "end": 2.355
+  },
+  {
+   "text": "순서",
+   "start": 2.396,
+   "end": 2.56
+  },
+  {
+   "text": "보내",
+   "start": 2.601,
+   "end": 2.752
+  },
+  {
+   "text": "드려요.",
+   "start": 2.792,
+   "end": 3.216
+  }
+ ],
+ "source": {
+  "key": "37bd4254a20cd7c7193dcbcc99d61eb6",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1216,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 164
+ }
+}

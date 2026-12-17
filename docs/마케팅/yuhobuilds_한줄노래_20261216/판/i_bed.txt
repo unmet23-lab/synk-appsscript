@@ -1,0 +1,13 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — a realistic photo, portrait 9:16, a small bedroom late at night, cold blue moonlight. Camera at bed height, straight on, the subject in the middle.
+
+Attached image: (1) mascot reference.
+
+SCENE:
+- The TOP 38% of the image is a plain dark blue bedroom wall with soft moonlight from a window at the left, nothing sharp there — keep it calm for titles.
+- In the CENTER, filling about 62% of the image width, between 45% and 80% of the image height: ONE handmade needle-felt toy figure, MONGLE, lying low and completely deflated like a melted soft dome on a pillow, a thick grey quilt pulled up over its lower half. Use the mascot reference ONLY for its body shape, coral-pink wool colour, fine felted fuzz and its two small round glossy solid black bead eyes. Mongle has NO arms, NO legs, NO hands, NO neck, NO nose and NO mouth — head and body are one soft dome. It looks utterly unwilling to get up.
+- On a small bedside table at the right edge, a plain round analog alarm clock WITHOUT any numbers, and a smart work shoe tipped over.
+- Colours: cold blue and grey, only Mongle is warm coral.
+
+No people. Exactly ONE Mongle. Absolutely no text, letters, numbers, signs, logos or watermarks anywhere.

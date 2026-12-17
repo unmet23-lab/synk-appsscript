@@ -1,0 +1,13 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — a realistic photo, portrait 9:16, a dazzling Korean trot song festival stage at night, seen straight on from the front row. Very bright, warm gold and red light.
+
+Attached image: (1) mascot reference.
+
+SCENE:
+- The TOP 36% of the image is a big curtain of out-of-focus round golden stage bulbs and soft red velvet, calm and even, nothing sharp there — keep it calm for titles.
+- In the CENTER, filling about 58% of the image width, between 45% and 80% of the image height: ONE handmade needle-felt toy figure, MONGLE, standing tall and proud on a round glossy stage in front of a chrome vintage microphone on a stand. The microphone stands slightly to the LEFT of Mongle so its face is fully visible. Mongle wears a tiny sparkling gold sequin stage jacket draped around the lower half of its dome like a cape. Use the mascot reference ONLY for its body shape, coral-pink wool colour, fine felted fuzz and its two small round glossy solid black bead eyes. Mongle has NO arms, NO legs, NO hands, NO neck, NO nose and NO mouth — head and body are one soft dome.
+- Two strong golden spotlights cross behind it, gold confetti falls slowly through the air.
+- At the bottom edge, a row of tiny dark blurred light sticks glowing warm yellow from the audience (no people visible).
+
+No people. Exactly ONE Mongle. Absolutely no text, letters, numbers, signs, logos or watermarks anywhere.

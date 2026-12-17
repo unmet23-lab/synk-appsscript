@@ -1,57 +1,57 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "P2",
- "text": "쓰는 순서 한 장, 댓글에 눈길 남기시면 보내 드려요.",
- "dur": 2.778,
+ "text": "따라 해 보실래요? 눈길, 두 글자만 댓글에 달아 주세요.",
+ "dur": 3.283,
  "words": [
   {
-   "text": "쓰는",
-   "start": 0.09,
-   "end": 0.327
+   "text": "따라",
+   "start": 0.02,
+   "end": 0.206
   },
   {
-   "text": "순서",
-   "start": 0.367,
-   "end": 0.565
+   "text": "해",
+   "start": 0.263,
+   "end": 0.318
   },
   {
-   "text": "한",
-   "start": 0.605,
-   "end": 0.684
+   "text": "보실래요?",
+   "start": 0.374,
+   "end": 0.709
   },
   {
-   "text": "장,",
-   "start": 0.723,
-   "end": 0.869
+   "text": "눈길,",
+   "start": 1.454,
+   "end": 1.771
+  },
+  {
+   "text": "두",
+   "start": 1.92,
+   "end": 1.994
+  },
+  {
+   "text": "글자만",
+   "start": 2.051,
+   "end": 2.366
   },
   {
    "text": "댓글에",
-   "start": 1.159,
-   "end": 1.423
+   "start": 2.423,
+   "end": 2.664
   },
   {
-   "text": "눈길",
-   "start": 1.463,
-   "end": 1.674
+   "text": "달아",
+   "start": 2.721,
+   "end": 2.851
   },
   {
-   "text": "남기시면",
-   "start": 1.714,
-   "end": 2.176
-  },
-  {
-   "text": "보내",
-   "start": 2.242,
-   "end": 2.4
-  },
-  {
-   "text": "드려요.",
-   "start": 2.44,
-   "end": 2.778
+   "text": "주세요.",
+   "start": 2.907,
+   "end": 3.283
   }
  ],
  "source": {
-  "key": "7906cbcae86ed803a6504e568836604d",
+  "key": "12191888d83e1b442d5d51fbfb9ff1e2",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -75,6 +75,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 152
+  "topPitchHz": 158
  }
 }

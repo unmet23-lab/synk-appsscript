@@ -1,0 +1,12 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — a realistic photo, portrait 9:16, like a sad music video: an empty city bus stop at dawn in the rain. Teal and violet wet light, shallow depth of field, eye level low.
+
+Attached image: (1) mascot reference.
+
+SCENE:
+- The TOP 36% of the image is soft out-of-focus violet dawn sky and blurred city lights behind streaks of rain, nothing sharp there — keep it calm for titles.
+- In the CENTER, filling about 50% of the image width, between 48% and 80% of the image height: ONE handmade needle-felt toy figure, MONGLE, sitting alone on a wet wooden bench, a small plain brown leather work bag beside it on the RIGHT, its dome tilted sadly toward the LEFT as if watching for a bus. Use the mascot reference ONLY for its body shape, coral-pink wool colour, fine felted fuzz and its two small round glossy solid black bead eyes. Mongle has NO arms, NO legs, NO hands, NO neck, NO nose and NO mouth — head and body are one soft dome.
+- Warm headlights glow far away in the rain at the left, reflected on the wet road.
+
+No people. Exactly ONE Mongle. Absolutely no text, letters, numbers, signs, logos or watermarks anywhere.

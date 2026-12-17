@@ -30,10 +30,10 @@ export const T = {
   tail: 12.72, // 「꼬리」
   black: 14.26, // 「검은」
   reprise: 15.75, // 끝 3초 — 카드 다시
-  word: 17.41, // 「눈길」
-  gift: 18.19, // 「보내 드려요」
+  word: 17.4, // 「눈길」
+  gift: 18.37, // 「댓글에」
 } as const;
-export const TG = { word: 17.14, gift: 17.82 } as const; // P2G 「게시글 주소에」 · 「올려 뒀어요」
+export const TG = { word: 17.39, gift: 17.96 } as const; // P2G 「게시글 주소에」 · 「있어요」
 
 export const SFX: { file: string; at: number; v: number }[] = [
   { file: 'swish', at: T.wipe - 0.04, v: 0.36 },

@@ -1,52 +1,47 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "P2G",
- "text": "쓰는 순서 한 장은, 게시글 주소에 올려 뒀어요.",
- "dur": 2.455,
+ "text": "따라 해 보실래요? 순서는 게시글 주소에 있어요.",
+ "dur": 2.431,
  "words": [
   {
-   "text": "쓰는",
+   "text": "따라",
    "start": 0.02,
-   "end": 0.248
+   "end": 0.146
   },
   {
-   "text": "순서",
-   "start": 0.289,
-   "end": 0.476
+   "text": "해",
+   "start": 0.215,
+   "end": 0.271
   },
   {
-   "text": "한",
-   "start": 0.53,
-   "end": 0.597
+   "text": "보실래요?",
+   "start": 0.313,
+   "end": 0.661
   },
   {
-   "text": "장은,",
-   "start": 0.638,
-   "end": 0.892
+   "text": "순서는",
+   "start": 1.051,
+   "end": 1.372
   },
   {
    "text": "게시글",
-   "start": 1.188,
-   "end": 1.523
+   "start": 1.441,
+   "end": 1.72
   },
   {
    "text": "주소에",
-   "start": 1.563,
-   "end": 1.791
+   "start": 1.762,
+   "end": 1.957
   },
   {
-   "text": "올려",
-   "start": 1.872,
-   "end": 2.006
-  },
-  {
-   "text": "뒀어요.",
-   "start": 2.046,
-   "end": 2.455
+   "text": "있어요.",
+   "start": 2.013,
+   "end": 2.431
   }
  ],
  "source": {
-  "key": "c5e5305862ebd6a50bb80562306eb179",
+  "key": "c71839fddd8c438d0763b31512a4179d",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -70,6 +65,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 153
+  "topPitchHz": 155
  }
 }

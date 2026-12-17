@@ -1,7 +1,7 @@
 // yuhobuilds Y112 「거실 뛰는 강아지 영상, 배경만 지우기」 본편. 화면 결: 장면 위 그늘 + 큰 흰 글자(SUIT) · 버터 한 곳.
 // vid/r1.mp4 = BEN3에 넣은 영상 그대로(720p), vid/dog.webm = BEN3가 낸 투명 영상, vid/web.mp4 = 데모 화면 실제 녹화, vid/s1.mp4 = 몽글이 앉은 눈길(Omni 4K).
 import React from 'react';
-import { AbsoluteFill, Audio, Easing, OffthreadVideo, Sequence, interpolate, staticFile, useCurrentFrame } from 'remotion';
+import { AbsoluteFill, Audio, Easing, Freeze, OffthreadVideo, Sequence, interpolate, staticFile, useCurrentFrame } from 'remotion';
 import { KO } from '../lib/fonts';
 import { Ending } from '../lib/Ending';
 import { BGM, END, LEN, SFX, T, TG, VO } from './timeline';
@@ -71,25 +71,47 @@ const Hook: React.FC = () => {
   );
 };
 
-// ② 2.7~6.6 데모 화면 실제 녹화: 영상 올리는 중(녹화 2.3초~) → 단추 누름 · 처리 중(녹화 5.6초~, 누름 6.48초)
+/** 뒤에 깔리는 거실 영상(흐리게) — 실제 화면 판이 떠 있는 바탕 */
+const Backdrop: React.FC<{ skip?: number }> = ({ skip = 0 }) => (
+  <AbsoluteFill style={{ background: INK }}>
+    <AbsoluteFill style={{ filter: 'blur(26px) brightness(0.42)', transform: 'scale(1.12)' }}>
+      <Room skip={skip} />
+    </AbsoluteFill>
+  </AbsoluteFill>
+);
+
+/** 실제 녹화에서 볼 자리만 판에 크게 — x · y는 녹화 속 왼쪽 위 자리, s는 배율 */
+const Panel: React.FC<{ top: number; height: number; x: number; y: number; s: number; children: React.ReactNode }> = ({ top, height, x, y, s, children }) => (
+  <div style={{ position: 'absolute', left: 84, top, width: 830, height, borderRadius: 34, overflow: 'hidden', background: '#fff', boxShadow: '0 24px 80px rgba(0,0,0,0.5)' }}>
+    <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 1920, transformOrigin: '0 0', transform: `scale(${s}) translate(${-x}px, ${-y}px)` }}>{children}</div>
+  </div>
+);
+
+// ② 2.7~6.6 데모 화면 실제 녹화: 영상 올리는 중(녹화 2.3초~) → 단추 누름(녹화 6.48초) → 올린 영상이 보임
 const Web: React.FC = () => {
   const t = useT();
-  const z = interpolate(t, [T.up, T.up + 0.5], [1, 1.35], { ...clamp, easing: IO });
-  const push = interpolate(t, [T.click - 0.06, T.click, T.click + 0.12], [1, 0.97, 1], clamp);
+  const push = interpolate(t, [T.click - 0.08, T.click, T.click + 0.14], [1, 0.93, 1], clamp);
+  const s1 = interpolate(t, [T.web, T.up], [0.9, 1.0], clamp);
+  const y2 = interpolate(t, [T.up, T.up + 0.45, T.click + 0.45, T.click + 0.95], [470, 1120, 1150, 440], { ...clamp, easing: IO });
   return (
-    <AbsoluteFill style={{ background: '#fff' }}>
-      <Sequence durationInFrames={F(T.up - T.web)} layout="none">
-        <OffthreadVideo src={staticFile('vid/web.mp4')} trimBefore={F(2.3)} muted style={FULL} />
-      </Sequence>
-      <Sequence from={F(T.up - T.web)} layout="none">
-        <AbsoluteFill style={{ transform: `scale(${z * push})`, transformOrigin: '50% 62%' }}>
-          <OffthreadVideo src={staticFile('vid/web.mp4')} trimBefore={F(5.6)} muted style={FULL} />
-        </AbsoluteFill>
-      </Sequence>
-      <TopShade to={760} />
-      <Head at={T.web} text="무료 웹 도구" />
-      <Head at={T.web + 0.25} text="BEN3" butter top={440} size={150} />
-      <Head at={T.free} text="가입 없이 · 단추 하나" top={630} size={88} />
+    <AbsoluteFill>
+      <Backdrop />
+      {t < T.up ? (
+        <Panel top={720} height={690} x={78} y={420} s={s1}>
+          <OffthreadVideo src={staticFile('vid/web.mp4')} trimBefore={F(2.3)} muted style={FULL} />
+        </Panel>
+      ) : (
+        <Sequence from={F(T.up - T.web)} layout="none">
+          <AbsoluteFill style={{ transform: `scale(${push})`, transformOrigin: '46% 62%' }}>
+            <Panel top={720} height={690} x={78} y={y2} s={0.93}>
+              <OffthreadVideo src={staticFile('vid/web.mp4')} trimBefore={F(5.6)} muted style={FULL} />
+            </Panel>
+          </AbsoluteFill>
+        </Sequence>
+      )}
+      <Head at={T.web} text="무료 웹 도구" top={290} size={92} />
+      <Head at={T.web + 0.2} text="BEN3" butter top={400} size={140} />
+      <Head at={T.free} text="가입 없이 · 단추 하나" top={580} size={80} />
     </AbsoluteFill>
   );
 };
@@ -97,18 +119,30 @@ const Web: React.FC = () => {
 // ③ 6.6~9.2 결과: 「Done · 7.8s」 실제 줄 → 투명 강아지를 크게(바둑판은 투명하다는 뜻)
 const Result: React.FC = () => {
   const t = useT();
+  // 7.2~7.8 한 동작으로 파고들기: 판 속 작은 강아지 자리(ORG)로 카메라가 밀고 들어가며 그 강아지가 그대로 크게 된다(점프 컷 대신, 점검표 50)
+  const ORG = '497px 1197px'; // 판 속 강아지 가운데
+  const PC = { x: 456, y: 1014 }; // 투명 영상 속 강아지 가운데
+  const push = interpolate(t, [T.clear - 0.2, T.clear + 0.4], [0, 1], { ...clamp, easing: IO });
   const big = ease(t, T.clear, 0.35);
-  const z = interpolate(t, [T.clear, T.card], [1.08, 1.0], clamp);
+  const dogIn = ease(t, T.clear, 0.2);
+  const z = t < T.clear + 0.4 ? interpolate(push, [0, 1], [0.42, 1.1]) : interpolate(t, [T.clear + 0.4, T.card], [1.1, 1.0], clamp);
+  const s = interpolate(t, [T.done, T.clear + 0.3], [0.93, 0.98], clamp);
   return (
-    <AbsoluteFill style={{ background: '#fff' }}>
-      <AbsoluteFill style={{ transform: 'translateY(430px) scale(1.55)', transformOrigin: '18% 24%' }}>
-        <OffthreadVideo src={staticFile('vid/web.mp4')} trimBefore={F(16.0)} muted style={FULL} />
+    <AbsoluteFill>
+      <Backdrop skip={1.2} />
+      <AbsoluteFill style={{ transform: `scale(${1 + 1.6 * push})`, transformOrigin: ORG, opacity: 1 - big }}>
+        <Panel top={580} height={830} x={72} y={350} s={s}>
+          <OffthreadVideo src={staticFile('vid/web.mp4')} trimBefore={F(16.0)} muted style={FULL} />
+        </Panel>
       </AbsoluteFill>
-      <AbsoluteFill style={{ opacity: big, background: CHECKER, transform: `scale(${z})` }}>
+      <AbsoluteFill style={{ opacity: big, background: CHECKER }} />
+      <AbsoluteFill style={{ opacity: dogIn, transform: `scale(${z}) translate(${(1 - push) * (497 - PC.x)}px, ${(1 - push) * (1197 - PC.y)}px)`, transformOrigin: ORG }}>
         <Dog skip={0.4} />
       </AbsoluteFill>
-      <TopShade to={720} />
-      <Head at={T.sec} text="8초 만에" butter size={150} />
+      <AbsoluteFill style={{ opacity: big }}>
+        <TopShade to={720} />
+      </AbsoluteFill>
+      <Head at={T.sec} text="8초 만에" butter top={290} size={150} />
       <Head at={T.clear + 0.05} text="강아지만 남은 영상" top={480} size={96} />
     </AbsoluteFill>
   );
@@ -133,11 +167,14 @@ const Made: React.FC = () => {
 // ⑤ 12.4~15.75 다만: 꼬리 끝 확대 — 뒤에 걸린 검은 빨래 색이 묻어 남음(도구가 낸 그대로, 천천히)
 const Tail: React.FC = () => {
   const t = useT();
-  const z = interpolate(t, [T.but, T.tail + 0.3], [1, 3.4], { ...clamp, easing: IO });
+  const z = interpolate(t, [T.but, T.tail + 0.3, T.reprise], [1, 2.8, 3.3], { ...clamp, easing: IO });
+  // 꼬리 끝(검은 털 자국 자리, 화면 약 200 · 770)을 글 아래 가운데(540 · 1150)로 끌어온다
+  const pan = interpolate(t, [T.but, T.tail + 0.3], [0, 1], { ...clamp, easing: IO });
   return (
     <AbsoluteFill style={{ background: '#f2f2f2' }}>
-      <AbsoluteFill style={{ transform: `scale(${z})`, transformOrigin: '21% 44%', background: CHECKER }}>
-        <Dog skip={1.3} rate={0.16} />
+      <AbsoluteFill style={{ transform: `translate(${340 * pan}px, ${380 * pan}px) scale(${z})`, transformOrigin: '200px 770px', background: CHECKER }}>
+        {/* 1.17초부터 0.2배속으로 흐르다 자막이 뜨는 순간 검은 털 자국이 가장 또렷한 1.333초 장면(도구가 낸 그대로)에서 멈추고 확대만 이어간다 */}
+        {t < T.tail + 0.5 ? <Dog skip={1.17} rate={0.2} /> : <Freeze frame={0}><Dog skip={1.3334} /></Freeze>}
       </AbsoluteFill>
       <TopShade to={720} />
       <Head at={T.but} text="다만, 꼬리 끝에" />
@@ -146,20 +183,24 @@ const Tail: React.FC = () => {
   );
 };
 
-// ⑥ 15.75~19.2 끝 — 가장 센 그림(거실 → 눈길 카드)을 다시 크게, 자료 안내
+// ⑥ 15.75~19.2 끝 — 거실과 눈길을 한 화면에 반씩 두고 선이 오간다(가장 센 전후를 다시), 자료 안내
 const Cta: React.FC<{ ending: Post }> = ({ ending }) => {
   const t = useT();
   const post = ending === 'post';
+  const w = interpolate(t, [T.reprise, T.reprise + 0.9, T.reprise + 1.8, T.reprise + 2.6, END], [12, 62, 34, 70, 50], { ...clamp, easing: IO });
   return (
     <AbsoluteFill style={{ background: INK }}>
-      <AbsoluteFill style={{ transform: `scale(${interpolate(t, [T.reprise, END], [1.0, 1.06], clamp)})` }}>
-        <Card skip={1.2} plate={1.2} />
+      <AbsoluteFill style={{ transform: `scale(${interpolate(t, [T.reprise, END], [1.07, 1.0], clamp)})`, transformOrigin: '70% 62%' }}>
+        <Room />
+        <AbsoluteFill style={{ clipPath: `inset(0 0 0 ${w}%)` }}>
+          <Card />
+        </AbsoluteFill>
+        <div style={{ position: 'absolute', top: 0, left: `${w}%`, width: 8, height: 1920, marginLeft: -4, background: '#fff', boxShadow: '0 0 30px rgba(255,255,255,0.8)' }} />
       </AbsoluteFill>
-      <TopShade to={900} />
-      <div style={{ position: 'absolute', left: 52, top: 270, width: 940, height: 470, borderRadius: 36, background: 'rgba(10,10,10,0.55)', opacity: interpolate(t, [T.reprise + 0.2, T.reprise + 0.5], [0, 1], clamp) }} />
-      <Head at={T.reprise + 0.2} text="쓰는 순서 한 장" size={100} />
-      <Head at={post ? TG.word - 0.1 : T.word - 0.12} text={post ? '게시글 주소에서' : '댓글에 「눈길」'} butter top={430} size={140} />
-      <Head at={post ? TG.gift : T.gift - 0.1} text="PDF로 받기" top={600} size={96} />
+      <TopShade to={980} />
+      <Head at={T.reprise + 0.1} text="따라 해 보실래요?" size={100} />
+      <Head at={post ? TG.word - 0.1 : T.word - 0.12} text={post ? '게시글 주소에서' : '댓글에 「눈길」'} butter top={430} size={130} />
+      <Head at={post ? TG.gift : T.gift - 0.1} text="순서 PDF 받기" top={590} size={92} />
     </AbsoluteFill>
   );
 };

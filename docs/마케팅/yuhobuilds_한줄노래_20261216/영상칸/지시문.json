@@ -1,0 +1,33 @@
+{
+  "공통": "One continuous shot, no cuts. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. LOOK: the same light, colours and style as the start frame, unchanged to the last frame. Every object keeps its shape, size and colour. Nothing new appears that is not in the start frame. No people, no human hands. No speed lines, no motion lines, no cartoon effects. No text, no letters, no numbers, no logos. No sound.",
+  "클립": [
+    {
+      "id": "b1",
+      "prompt": "Realistic dark bedroom from the start frame. ACTION: MONGLE under the quilt slowly sinks deeper under the quilt until the quilt edge almost reaches its eyes, rolls its dome a little to the left, then flops back heavily, unwilling to get up. The quilt rises and settles with it. The curtain sways softly. MONGLE, the small coral-pink needle-felt toy, keeps its exact needle-felt look; its face is only two glossy solid black bead eyes, no nose, no mouth, no white in the eyes; it has NO arms, NO legs, NO hands and NO neck, ever, and moves only by tilting, squashing, stretching and bouncing its whole soft dome body."
+    },
+    {
+      "id": "b2",
+      "prompt": "Realistic dark bedroom from the start frame. ACTION: MONGLE under the quilt heaves one long heavy sigh, its whole dome swelling up and then deflating flat into the pillow, then it wriggles left and right under the quilt, refusing to get up. The quilt rises and settles with it. The curtain sways softly. MONGLE, the small coral-pink needle-felt toy, keeps its exact needle-felt look; its face is only two glossy solid black bead eyes, no nose, no mouth, no white in the eyes; it has NO arms, NO legs, NO hands and NO neck, ever, and moves only by tilting, squashing, stretching and bouncing its whole soft dome body."
+    },
+    {
+      "id": "s1",
+      "prompt": "Realistic trot festival stage from the start frame. The two golden spotlights sweep slowly, the round bulbs twinkle, gold confetti keeps falling, the yellow light sticks at the bottom sway left and right together. ACTION: MONGLE in the gold sequin cape sings with its whole body: it stretches up tall, then sways big to the left, then big to the right, bouncing on every beat, very lively and proud, the sequins flashing. The microphone stand does not move and never touches its face. MONGLE, the small coral-pink needle-felt toy, keeps its exact needle-felt look; its face is only two glossy solid black bead eyes, no nose, no mouth, no white in the eyes; it has NO arms, NO legs, NO hands and NO neck, ever, and moves only by tilting, squashing, stretching and bouncing its whole soft dome body."
+    },
+    {
+      "id": "s2",
+      "prompt": "Realistic trot festival stage from the start frame. The two golden spotlights sweep slowly, the round bulbs twinkle, gold confetti keeps falling, the yellow light sticks at the bottom sway left and right together. ACTION: MONGLE in the gold sequin cape bounces up and down four times on the beat, squashing low and stretching tall, tilting its dome left and right in turn, very lively, the sequins flashing. The microphone stand does not move and never touches its face. MONGLE, the small coral-pink needle-felt toy, keeps its exact needle-felt look; its face is only two glossy solid black bead eyes, no nose, no mouth, no white in the eyes; it has NO arms, NO legs, NO hands and NO neck, ever, and moves only by tilting, squashing, stretching and bouncing its whole soft dome body."
+    },
+    {
+      "id": "s3",
+      "prompt": "Realistic trot festival stage from the start frame. The two golden spotlights sweep slowly, the round bulbs twinkle, gold confetti keeps falling, the yellow light sticks at the bottom sway left and right together. ACTION: MONGLE in the gold sequin cape leans its whole dome far back as if holding one long high note, trembling with vibrato, then swings forward in a deep proud bow and springs back up tall. The microphone stand does not move and never touches its face. MONGLE, the small coral-pink needle-felt toy, keeps its exact needle-felt look; its face is only two glossy solid black bead eyes, no nose, no mouth, no white in the eyes; it has NO arms, NO legs, NO hands and NO neck, ever, and moves only by tilting, squashing, stretching and bouncing its whole soft dome body."
+    },
+    {
+      "id": "r1",
+      "prompt": "Realistic rainy bus stop from the start frame. Rain keeps falling, the far headlights come slowly a little closer and their reflection shimmers. ACTION: MONGLE on the bench sways slowly from side to side like singing a sad ballad, then droops its dome low and leans against the brown bag. The bag does not move. MONGLE, the small coral-pink needle-felt toy, keeps its exact needle-felt look; its face is only two glossy solid black bead eyes, no nose, no mouth, no white in the eyes; it has NO arms, NO legs, NO hands and NO neck, ever, and moves only by tilting, squashing, stretching and bouncing its whole soft dome body."
+    },
+    {
+      "id": "r2",
+      "prompt": "Realistic rainy bus stop from the start frame. Rain keeps falling, the far headlights shimmer on the wet road. ACTION: MONGLE on the bench slowly lifts its dome up toward the sky as if holding a sad long note, trembles a little, then sinks down with a heavy sigh. The bag does not move. MONGLE, the small coral-pink needle-felt toy, keeps its exact needle-felt look; its face is only two glossy solid black bead eyes, no nose, no mouth, no white in the eyes; it has NO arms, NO legs, NO hands and NO neck, ever, and moves only by tilting, squashing, stretching and bouncing its whole soft dome body."
+    }
+  ]
+}

@@ -15,7 +15,7 @@
   "seed": 1215,
   "lufs": -17
  },
- "made": "2026-12-15T06:50:10.848Z",
+ "made": "2026-12-15T23:34:24.391Z",
  "lines": [
   {
    "id": "V1",
@@ -64,21 +64,21 @@
   },
   {
    "id": "P2",
-   "text": "쓰는 순서 한 장, 댓글에 눈길 남기시면 보내 드려요.",
-   "dur": 2.778,
-   "syllablesPerSec": 7.2,
+   "text": "따라 해 보실래요? 눈길, 두 글자만 댓글에 달아 주세요.",
+   "dur": 3.283,
+   "syllablesPerSec": 6.4,
    "src": "P2.wav",
-   "key": "7906cbcae86ed803a6504e568836604d",
+   "key": "12191888d83e1b442d5d51fbfb9ff1e2",
    "words": 9
   },
   {
    "id": "P2G",
-   "text": "쓰는 순서 한 장은, 게시글 주소에 올려 뒀어요.",
-   "dur": 2.455,
-   "syllablesPerSec": 7.33,
+   "text": "따라 해 보실래요? 순서는 게시글 주소에 있어요.",
+   "dur": 2.431,
+   "syllablesPerSec": 7.82,
    "src": "P2G.wav",
-   "key": "c5e5305862ebd6a50bb80562306eb179",
-   "words": 8
+   "key": "c71839fddd8c438d0763b31512a4179d",
+   "words": 7
   }
  ]
 }

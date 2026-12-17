@@ -1,0 +1,100 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V1",
+ "text": "무료 웹 도구 에이스 뮤직에, 노랫말 여섯 줄이랑 신나는 트로트, 한 줄만 적었어요.",
+ "dur": 4.272,
+ "words": [
+  {
+   "text": "무료",
+   "start": 0.03,
+   "end": 0.21
+  },
+  {
+   "text": "웹",
+   "start": 0.264,
+   "end": 0.389
+  },
+  {
+   "text": "도구",
+   "start": 0.445,
+   "end": 0.624
+  },
+  {
+   "text": "에이스",
+   "start": 0.707,
+   "end": 0.914
+  },
+  {
+   "text": "뮤직에,",
+   "start": 0.956,
+   "end": 1.246
+  },
+  {
+   "text": "노랫말",
+   "start": 1.536,
+   "end": 1.84
+  },
+  {
+   "text": "여섯",
+   "start": 1.882,
+   "end": 2.034
+  },
+  {
+   "text": "줄이랑",
+   "start": 2.075,
+   "end": 2.366
+  },
+  {
+   "text": "신나는",
+   "start": 2.421,
+   "end": 2.753
+  },
+  {
+   "text": "트로트,",
+   "start": 2.794,
+   "end": 3.071
+  },
+  {
+   "text": "한",
+   "start": 3.361,
+   "end": 3.458
+  },
+  {
+   "text": "줄만",
+   "start": 3.513,
+   "end": 3.693
+  },
+  {
+   "text": "적었어요.",
+   "start": 3.735,
+   "end": 4.272
+  }
+ ],
+ "source": {
+  "key": "3f47c56154d0f8f9108ad6323a5ff6e0",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1216,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 169
+ }
+}
