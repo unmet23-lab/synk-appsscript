@@ -268,6 +268,17 @@ test('이전 회차가 늦게 들어와도 더 최근에 확인한 공모 조건
   assert.equal(linked.items[0].grok_contest.ai.status, 'conditional');
 });
 
+test('강사 모집 카드는 받아 둔 보고서에 있어도 공모 지도로 읽지 않는다(12-17 강사 모집 지원 접음)', () => {
+  const 그록 = require('../tools/lib/grok-contests.cjs');
+  for (const 제목 of ['「2026 충북 AI미디어센터 운영사업」 AI 미디어 교육 강사 모집', '2027년 호성동 주민자치프로그램 강사 모집 공고', '경기도 평생학습포털 지식(GSEEK) 도민 온라인강사 모집', '워카 기업교육 강사 모집 — 생성형 AI 활용·업무 자동화', 'AI 강사 인력풀 모집', '소상공인 컨설턴트 모집']) {
+    assert.equal(그록.강사모집카드({ title: 제목, video: false }), true, 제목);
+  }
+  for (const 제목 of ['AI 교육 강의안 공모전', '창의적인 소재 공모전', 'AI 활용 수업 혁신 공모전', '강사와 함께하는 AI 영상 공모전']) {
+    assert.equal(그록.강사모집카드({ title: 제목, video: false }), false, 제목);
+  }
+  assert.equal(그록.강사모집카드({ title: 'AI 영상 강사 모집 겸 영상 공모', video: true }), false, '영상 출품 카드는 남긴다');
+});
+
 test('공식 문구가 모음 사이트에만 있거나 원문을 못 읽으면 세 칸을 확인 필요로 둔다', async (t) => {
   const 그록 = require('../tools/lib/grok-contests.cjs');
   const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'grok-contests-'));

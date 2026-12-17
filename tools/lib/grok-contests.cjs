@@ -267,12 +267,18 @@ function 회차시각(report) {
   return Number.isFinite(time) ? time : Date.parse(report.importedAt);
 }
 
+/** 강사 · 인력풀 모집 공고인가. 12-17 유호님 「일단 강사 모집 지원은 없애자」로 수집 갈래를 걷었고,
+ *  그 전에 받아 둔 보고서의 강사 모집 카드도 공모 지도와 마감 알림에 오르지 않게 읽을 때 뺀다(영상 출품 카드는 건드리지 않는다). */
+const 강사모집제목 = /강사\s*(?:모집|풀|인력\s*풀|위촉|등록)|인력\s*풀|(?:전문가|컨설턴트|멘토)\s*(?:풀|모집|위촉)|운영\s*기관\s*모집/;
+const 강사모집카드 = (item) => item?.video !== true && 강사모집제목.test(item?.title || '');
+
 function 보고서읽기(folder) {
   const dir = path.join(folder, 폴더이름);
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir).filter((name) => 보고서이름.test(name)).map((name) => {
     const record = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
-    return 보고서(record);
+    const 읽은 = 보고서(record);
+    return { ...읽은, items: 읽은.items.filter((item) => !강사모집카드(item)) };
   }).sort((a, b) => 회차시각(a) - 회차시각(b) || a.importedAt.localeCompare(b.importedAt) || a.reportId.localeCompare(b.reportId, 'en'));
 }
 
@@ -319,4 +325,4 @@ function 합치기(통합, reports) {
   return { ...통합, items };
 }
 
-module.exports = { 가져오기, 보고서읽기, 합치기, 기존공고, 동일공고, 비교글, 주소, 사이트, 모음사이트, 본문, 날짜, 한국마감, 회차시각, 찾은곳 };
+module.exports = { 가져오기, 보고서읽기, 강사모집카드, 합치기, 기존공고, 동일공고, 비교글, 주소, 사이트, 모음사이트, 본문, 날짜, 한국마감, 회차시각, 찾은곳 };
