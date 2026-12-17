@@ -486,6 +486,25 @@ function runNativeCommandSync(options) {
   return observeWal(options, executeSync(options));
 }
 
+function staleScan(payload, opts = {}) {
+  const frame = runNativeCommandSync({
+    jsFallback: () => null,
+    timeoutMs: DEFAULT_TIMEOUT_MS, ...opts, cmd: 'stale-scan', checkCommand: true,
+    workspaceRoot: payload.root, payload,
+  });
+  if (frame.meta.engine === 'rust' && !frame.error) {
+    const { 읽히는, 물러남, 사라짐, 계획표 } = frame.result;
+    // serde_json::Value may sort object keys. Keep JSON.stringify identical to JS.
+    frame.result = {
+      ...(payload.selectors ? { 읽히는 } : {}),
+      물러남: 물러남.map(({ 경로, 줄, 글, 낱말, 까닭, 꼴, 문맥들 }) => ({ 경로, 줄, 글, 낱말, 까닭, 꼴, 문맥들 })),
+      사라짐: 사라짐.map(({ 경로, 줄, 글, 길 }) => ({ 경로, 줄, 글, 길 })),
+      계획표: 계획표.map(({ 경로, 줄, 머리 }) => ({ 경로, 줄, 머리 })),
+    };
+  }
+  return nativeResult(frame);
+}
+
 function executeSync({
   cmd, payload = {}, workspaceRoot = process.cwd(), isMutating = false, timeoutMs = 15_000,
   jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawnSync, onWarn, checkCommand = cmd === 'public-scan',
@@ -510,7 +529,7 @@ function executeSync({
   if (!Number.isSafeInteger(timeout)) throw new RangeError('CORTEX_NATIVE_TIMEOUT');
   const request = { requestId: randomUUID(), workspaceRoot, cmd, timeoutMs: timeout, payload };
   const input = JSON.stringify(request) + '\n';
-  let child;
+  let child, response;
   try {
     child = spawnImpl(v.binPath, [cmd, '--stdio-json'], {
       env, input, windowsHide: true, shell: false, timeout, killSignal: 'SIGKILL',
@@ -518,9 +537,7 @@ function executeSync({
     });
     if (child.error) throw child.error;
     if (child.signal || child.status == null) throw new Error('CORTEX_NATIVE_SIGNAL');
-    const response = checkedFrame(child.stdout, request, child.status, v);
-    usage.native++;
-    return response;
+    response = checkedFrame(child.stdout, request, child.status, v);
   } catch (cause) {
     if (!child?.pid && ['ENOENT', 'EACCES', 'ENOEXEC'].includes(cause.code)) {
       if (mode === 'require') throw cause;
@@ -533,6 +550,13 @@ function executeSync({
     if (mode === 'require') throw cause;
     return useJs('native_runtime_fallback');
   }
+  // A valid error frame is distinct from a failed launch. Retry only rules
+  // needing JS semantics, never a rejected path or an oversized file.
+  if (cmd === 'stale-scan' && mode === 'auto' && response.error === 'CORTEX_STALE_UNSUPPORTED_REGEX') {
+    return useJs(response.error);
+  }
+  usage.native++;
+  return response;
 }
 
 async function runNativeCommand(options) {
@@ -675,6 +699,7 @@ function openIsolationStream({ env = process.env, pinsPath, binDir = defaultNati
 }
 
 module.exports = {
+  staleScan,
   openIsolationStream, getNativeUsageStats, verifyForCommand, resolveWalTelemetryDir, recordWalTelemetry,
   parseNativeMode, platformKey, defaultNativeBinDir, hashedBinaryName, verifyPinnedBinary,
   pruneOldNativeBinaries, prepareWalProcess, runNativeCommand, runNativeCommandSync, normalizeParityOutput, nativeResult,

@@ -6,13 +6,16 @@ const choices = Object.freeze(['poor', 'fair', 'good']);
 
 function 형식쌍(row) {
   const key = row.post || (row.platform === 'naver-blog' ? 'naver-blog:' : undefined);
-  const { platform = 'unknown', format = 'other' } = postRewardFeatures(row, key);
-  return { platform, format };
+  const { platform = 'unknown', format = 'other', category, ...cohort } = postRewardFeatures(row, key);
+  return { platform, format, ...cohort };
 }
 
-async function 예상등급({ platform, format, horizon = '72h', env = process.env, 연결 = require('./판단모델연결.js') } = {}) {
-  const pair = { ...형식쌍({ platform, format }), horizon };
+async function 예상등급({ platform, format, brand, account, lang, role, horizon = '72h', env = process.env, 연결 = require('./판단모델연결.js') } = {}) {
+  const pair = 형식쌍({ platform, format, brand, account, lang, role });
   const fallback = reason => ({ ok: false, fallback: true, reason, ...pair });
+  const point = typeof horizon === 'string' && horizon.trim().toLowerCase();
+  if (!['72h', 'ad_watch_72h'].includes(point)) return fallback('INVALID_HORIZON');
+  pair.horizon = point;
   try {
     const answer = await 연결.tryDecideChoice({
       provider: 'synk-sovereign', dataClass: 'public_non_pii', allowPaid: false, env, choices,
@@ -32,15 +35,16 @@ async function 예상등급({ platform, format, horizon = '72h', env = process.e
 
 async function 요약고유예측(ledger, { horizon = '72h', env = process.env, 연결, 전체형식 = false } = {}) {
   const pairs = new Map();
+  const add = pair => pairs.set([pair.platform, pair.format, pair.brand, pair.lang, pair.role].join('/'), pair);
   for (const row of ledger || []) {
     if ((!row?.platform && !row?.format) || (row.kind && row.kind !== '판정')) continue;
     const pair = 형식쌍(row);
-    pairs.set(pair.platform + '/' + pair.format, pair);
+    add(pair);
   }
   if (전체형식) {
     for (const format of postRewardFormats) {
       const platform = format === 'naver-blog-post' ? 'blog' : format.split('-')[0];
-      pairs.set(platform + '/' + format, { platform, format });
+      add({ platform, format });
     }
   }
   const items = [];
@@ -53,12 +57,14 @@ async function 요약고유예측(ledger, { horizon = '72h', env = process.env, 
 
 function 고유예측마크다운(summary) {
   if (!summary?.items?.length) return '';
+  const extra = [['brand', '브랜드'], ['lang', '언어'], ['role', '역할']].filter(([key]) => summary.items.some(x => x[key]));
+  const line = cells => '| ' + cells.join(' | ') + ' |';
   return [
     '## 고유 엔진 형식별 예상 반응 (SYNK-Taste-1)', '',
-    '| 플랫폼 | 형식 | 72시간 예상 | 신뢰도 |',
-    '|---|---|---|---:|',
-    ...summary.items.map(({ platform, format, verdict, confidence }) =>
-      `| ${platform} | ${format} | ${verdict} | ${Math.round(confidence * 100)}% |`),
+    line(['플랫폼', '형식', ...extra.map(([, name]) => name), '72시간 예상', '신뢰도']),
+    '|' + '---|'.repeat(3 + extra.length) + '---:|',
+    ...summary.items.map(item => line([item.platform, item.format, ...extra.map(([key]) => item[key] || ''),
+      item.verdict, Math.round(item.confidence * 100) + '%'])),
   ].join('\n');
 }
 

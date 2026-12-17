@@ -47,7 +47,8 @@ const 기록인가 = (rel) => 기록류.some((re) => re.test(rel));
 const 늘읽는 = ['AGENTS.md', 'CLAUDE.md', 'DESIGN.md', 'docs/AI_운영원칙.md', 'docs/문서_지도.md', 'docs/AI_계정과_크레딧.md'];
 // 바깥에서 받아 그대로 두는 스킬(.claude/skills/외부반입_출처.md · 힉스필드 명령 도구) — 그 안의 경로는 그 스킬 저장소 기준이라 보지 않는다
 const 바깥스킬 = /^\.claude\/skills\/(?:last30days|remotion-[^/]+|higgsfield-[^/]+)\//;
-const 스킬인가 = (rel) => /^\.claude\/(skills|agents)\/.+\.md$/.test(rel) && !바깥스킬.test(rel);
+const 스킬경로 = /^\.claude\/(skills|agents)\/.+\.md$/;
+const 스킬인가 = (rel) => 스킬경로.test(rel) && !바깥스킬.test(rel);
 /** 늘 읽히는 핵심(AGENTS · 운영 원칙 · 스킬 …) — 문서 지도가 가리키는 담당 원문 전체가 아니다. */
 const 핵심문서 = (rel) => 늘읽는.includes(rel) || 스킬인가(rel);
 
@@ -56,12 +57,16 @@ function 링크들(글, 문서경로) {
   return 지금.줄길들(String(글).replace(/`[^`]*`/g, ' '), 문서경로);
 }
 
+function 지도문서(지도글) {
+  return 지금.줄길들(지도글 || '', 'docs/문서_지도.md').filter((p) => /\.md$/i.test(p) && !기록인가(p));
+}
+
 /** 지금 읽히는 문서 — 파일 목록(저장소 상대)과 문서 지도 글로 정한다. */
 function 읽히는문서들(파일목록, 지도글) {
   const 있음 = new Set(파일목록);
   const out = new Set(늘읽는.filter((p) => 있음.has(p)));
   for (const p of 파일목록) if (스킬인가(p)) out.add(p);
-  for (const p of 지금.줄길들(지도글 || '', 'docs/문서_지도.md')) if (/\.md$/i.test(p) && 있음.has(p) && !기록인가(p)) out.add(p);
+  for (const p of 지도문서(지도글)) if (있음.has(p)) out.add(p);
   return [...out].sort();
 }
 
@@ -83,7 +88,8 @@ function 코드글(줄) {
   return out.join(' ');
 }
 
-const 코드파일 = (rel) => /\.(?:js|mjs|cjs|py)$/.test(rel) && /^tools\//.test(rel);
+const 코드확장자 = /\.(?:js|mjs|cjs|py)$/;
+const 코드파일 = (rel) => 코드확장자.test(rel) && /^tools\//.test(rel);
 
 // ── (가) 새 결정 행 → 옛 모습일 수 있는 줄 ────────────────────────────────
 
@@ -202,14 +208,22 @@ function 물러난말({ 표, 줄들 }) {
     // 「」 속은 남의 말 · 이름을 옮긴 인용이라 보지 않는다(「예약작업 … 아르곤이라고 뜨네」)
     const 볼글 = 코드 ? 코드글(x.글) : 산문(x.글).replace(/「[^」]*」/g, ' ');
     if (!볼글.trim()) continue;
+    // RegExp의 위치는 UTF-16 단위다. 이모지가 있어도 문맥의 폭은 문자 수로 센다.
+    const 주변 = (m, 앞, 뒤) => {
+      const 끝 = m.index + m[0].length;
+      const 조각 = 볼글.slice(Math.max(0, m.index - 앞), 끝 + 뒤);
+      if (!/[\ud800-\udfff]/.test(조각)) return 조각;
+      return [...볼글.slice(Math.max(0, m.index - 2 * 앞), m.index)].slice(-앞).join('')
+        + m[0] + [...볼글.slice(끝, 끝 + 2 * 뒤)].slice(0, 뒤).join('');
+    };
     for (const e of 표) {
       if (코드 && !e.코드) continue;
       const m = e.틀.exec(볼글);
-      if (!m || 물러났다고.test(볼글.slice(Math.max(0, m.index - 12), m.index + m[0].length + 24)) || (!코드 && 앞선날짜(x.글, e.결정))) continue;
+      if (!m || 물러났다고.test(주변(m, 12, 24)) || (!코드 && 앞선날짜(x.글, e.결정))) continue;
       // 문맥들 — 그 줄에 든 이 낱말마다 앞뒤 5글자(물러났다고 적은 자리는 뺀다). 옮겨 온 낱말인지 가를 때 줄 안의 낱말을 모두 짝짓는다(GPT 검수 GA2)
       const 문맥들 = [...볼글.matchAll(new RegExp(e.틀.source, e.틀.flags.includes('g') ? e.틀.flags : `${e.틀.flags}g`))]
-        .filter((y) => !물러났다고.test(볼글.slice(Math.max(0, y.index - 12), y.index + y[0].length + 24)))
-        .map((y) => 볼글.slice(Math.max(0, y.index - 5), y.index + y[0].length + 5));
+        .filter((y) => !물러났다고.test(주변(y, 12, 24)))
+        .map((y) => 주변(y, 5, 5));
       걸림.push({ ...x, 낱말: m[0], 까닭: e.까닭, 꼴: e.꼴, 문맥들 });
       break;
     }
@@ -237,7 +251,8 @@ function 줄의길들(글, 문서경로) {
 
 // ── (라) 계획 표 머리 ─────────────────────────────────────────────────────
 
-const 설계문서 = (rel) => /\.md$/i.test(rel) && /설계|DESIGN|ROADMAP|로드맵|계획|PLAN/i.test(path.posix.basename(rel)) && !기록인가(rel);
+const 설계이름 = /설계|DESIGN|ROADMAP|로드맵|계획|PLAN/i;
+const 설계문서 = (rel) => /\.md$/i.test(rel) && 설계이름.test(path.posix.basename(rel)) && !기록인가(rel);
 const 일정머리 = /일정/;
 const 여쭐머리 = /여쭐|유호님 ?(?:차례|손|께)/;
 const 시간칸 = /^(?:주|주차|때|날짜|날|기한|언제|시기|기간|마감|일정|목표일|목표)$/;
@@ -513,11 +528,52 @@ function 알림남기기(항목, { 머리 = null, 때 = Date.now() } = {}) {
   } catch { return false; }
 }
 
+const 블롭한도 = 64 * 1024 * 1024;
+const 알림git = (저장소) => (a) => execFileSync('git', ['-C', 저장소, ...a], {
+  encoding: 'utf8', maxBuffer: 블롭한도, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+});
+const 줄집합 = (s) => new Set(String(s).split(/\r?\n/));
+
+// --batch의 헤더만 줄 단위다. 본문은 한글, NUL, 마지막 개행 유무와 무관하게 바이트 길이로 자른다.
+// 응답이 끊겼거나 순서를 확신할 수 없으면 부분 결과를 버리고 show로 다시 읽는다.
+function 알림일괄읽기(저장소, 판, 경로들) {
+  const 안전 = (p) => typeof p === 'string' && p.trim() === p && !/[\p{Cc}\u2028\u2029]/u.test(p);
+  if (!안전(판)) return new Map();
+  const 경로 = [...경로들].filter(안전);
+  if (!경로.length) return new Map();
+  try {
+    // Windows에서는 경로마다 판 이름을 풀면 100건부터 Git을 한 번 더 띄우는 것보다 느리다.
+    // 큰 묶음은 트리만 먼저 고정한다. 블롭은 묶음 크기와 관계없이 한 번에 읽는다.
+    const 트리 = 경로.length >= 100 && 판
+      ? 알림git(저장소)(['rev-parse', '--verify', '--end-of-options', `${판}^{tree}`]).trim() : 판;
+    const 요청 = 경로.map((p) => `${트리}:${p}`);
+    const 응답 = execFileSync('git', ['-C', 저장소, 'cat-file', '--batch', '--buffer'], {
+      input: 요청.join('\n') + '\n', maxBuffer: 4 * 블롭한도, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
+    });
+    const 결과 = new Map();
+    let 자리 = 0;
+    for (const [i, p] of 경로.entries()) {
+      const 끝 = 응답.indexOf(10, 자리);
+      if (끝 < 0) return new Map();
+      const 머리 = 응답.toString('utf8', 자리, 끝);
+      자리 = 끝 + 1;
+      if (머리 === `${요청[i]} missing`) { 결과.set(p, null); continue; }
+      const m = /^(?:[0-9a-f]{40}|[0-9a-f]{64}) (blob|tree|commit|tag) (\d+)$/.exec(머리);
+      if (!m) return new Map();
+      const 크기 = Number(m[2]);
+      if (응답[자리 + 크기] !== 10) return new Map();
+      if (m[1] === 'blob' && 크기 <= 블롭한도) 결과.set(p, 줄집합(응답.toString('utf8', 자리, 자리 + 크기)));
+      자리 += 크기 + 1;
+    }
+    return 자리 === 응답.length ? 결과 : new Map();
+  } catch { return new Map(); }
+}
+
 /**
  * 남긴 알림 줄마다 지금 판(origin)에서 그 줄이 그대로인지 본다 — { 전체, 고쳐짐, 그대로, 파일없음, 종류별 }.
  *   같은 경로 · 같은 글은 하나로 센다(같은 알림이 여러 push에 나온다). 그 줄의 글이 그 파일에 더는 없으면 고쳐진 것으로 센다.
  */
-function 알림재기({ git, 판, 부터 = 0, 까지 = Infinity, 글 = null }) {
+function 알림재기({ git, 판, 부터 = 0, 까지 = Infinity, 글 = null, 저장소 }) {
   let 원 = 글;
   if (원 == null) { try { 원 = fs.readFileSync(알림파일(), 'utf8'); } catch { 원 = ''; } }
   const 고유 = new Map();
@@ -529,9 +585,11 @@ function 알림재기({ git, 판, 부터 = 0, 까지 = Infinity, 글 = null }) {
     const k = `${o.경로}\n${o.글}`;
     if (!고유.has(k)) 고유.set(k, o);
   }
-  const 파일글 = new Map();
+  const 경로들 = new Set([...고유.values()].map((o) => o.경로));
+  const 파일글 = 경로들.size >= 2 && (저장소 || !git) ? 알림일괄읽기(저장소 || 뿌리, 판, 경로들) : new Map();
+  git ??= 알림git(저장소 || 뿌리);
   const 읽기 = (p) => {
-    if (!파일글.has(p)) { let s = null; try { s = git(['show', `${판}:${p}`]); } catch { s = null; } 파일글.set(p, s == null ? null : new Set(String(s).split(/\r?\n/))); }
+    if (!파일글.has(p)) { let s = null; try { s = git(['show', `${판}:${p}`]); } catch { s = null; } 파일글.set(p, s == null ? null : 줄집합(s)); }
     return 파일글.get(p);
   };
   const 합 = { 전체: 0, 고쳐짐: 0, 그대로: 0, 파일없음: 0, 종류별: {} };
@@ -548,7 +606,14 @@ function 알림재기({ git, 판, 부터 = 0, 까지 = Infinity, 글 = null }) {
 // ── 작업본 전체 점검 ─────────────────────────────────────────────────────
 
 function 메모폴더() {
-  try { return require('./기록찾기.js').메모점검().폴더; } catch { return null; }
+  // 기록찾기.js의 메모폴더와 같은 위치만 구한다. 메모점검은 폴더를 알아내면서
+  // 모든 메모 본문과 그 안의 경로를 미리 읽어 전체점검과 일이 겹친다.
+  try {
+    if (process.env.SYNK_MEMORY_DIR) return process.env.SYNK_MEMORY_DIR;
+    const { 공용작업본 } = require('./lib/공용작업본.js');
+    const 공용 = 공용작업본(path.resolve(process.env.SYNK_기록뿌리 || path.join(__dirname, '..')));
+    return path.join(require('node:os').homedir(), '.claude', 'projects', 공용.replace(/[^A-Za-z0-9]/g, '-'), 'memory');
+  } catch { return null; }
 }
 
 // 따옴표(문자열의 앞뒤)와 공백(코드글이 문자열 사이에 끼우는 글자)
@@ -604,18 +669,63 @@ function 원문거름안전(틀) {
  */
 function 전체점검(저장소 = 뿌리, { 모두 = false, 파일목록 = null, 폴더집합 = null } = {}) {
   const git = (args) => execFileSync('git', ['-C', 저장소, ...args], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-  const 목록 = Array.isArray(파일목록) ? 파일목록 : git(['-c', 'core.quotePath=false', 'ls-files']).split('\n').filter(Boolean);
+  const 읽기 = (p) => { try { return fs.readFileSync(path.join(저장소, p), 'utf8'); } catch { return ''; } };
+  const 지도 = 읽기('docs/문서_지도.md');
+  const 표 = 물러난표(읽기(표길));
+  const 메모 = 메모폴더();
+  let 메모파일들 = [];
+  try {
+    if (메모) 메모파일들 = fs.readdirSync(메모).filter(f => f.endsWith('.md')).map(f => path.join(메모, f));
+  } catch { /* 메모가 없거나 읽을 수 없어도 저장소 점검은 계속한다. */ }
+  // 희소 작업본에서 생략한 파일마다 디스크를 대조하지 않는다. JS로 돌아와도 한 번만 읽는다.
+  let 목록, 문서목록, 읽히는;
+  function 목록읽기() {
+    if (목록) return;
+    목록 = Array.isArray(파일목록) ? 파일목록 : git(['-c', 'sparse.expectFilesOutsideOfPatterns=true', '-c', 'core.quotePath=false', 'ls-files']).split('\n').filter(Boolean);
+    문서목록 = 목록.filter((p) => /\.md$/i.test(p));
+    읽히는 = 읽히는문서들(문서목록, 지도);
+  }
+  const bridge = require('./lib/cortex-native-bridge.cjs');
+  if (bridge.parseNativeMode() !== 'off') {
+    const 공통 = {
+      root: path.resolve(저장소), allMode: 모두,
+      dirs: 폴더집합 instanceof Set ? [...폴더집합] : undefined,
+      memoFiles: 메모파일들.map((f) => ({ rel: `메모/${path.basename(f)}`, abs: path.resolve(f) })),
+      retired: 표.map((e) => ({ pattern: e.꼴, reason: e.까닭, code: !!e.코드, decisionDate: e.결정, rawSafe: 원문거름안전(e.틀) })),
+    };
+    // 보통의 Git 색인은 Rust가 직접 읽는다. 선택 조건은 JS와 한 곳에서 관리한다.
+    const 직접 = !Array.isArray(파일목록) && !['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'].some((k) => process.env[k]);
+    let 결과;
+    if (직접) {
+      const 꼴 = (re) => (re.ignoreCase ? '(?i)' : '') + re.source;
+      try {
+        결과 = bridge.staleScan({
+          ...공통, trackedFiles: [], docs: 지도문서(지도), coreDocs: 늘읽는, codeFiles: [], designFiles: [],
+          selectors: {
+            skill: 꼴(스킬경로), external: 꼴(바깥스킬), records: 기록류.map(꼴),
+            code: 꼴(코드확장자), design: 꼴(설계이름),
+          },
+        });
+      } catch (e) {
+        if (e.code !== 'CORTEX_STALE_NEED_FILE_LIST') throw e;
+      }
+    }
+    if (결과 === undefined) {
+      목록읽기();
+      결과 = bridge.staleScan({
+        ...공통, trackedFiles: 목록, docs: 읽히는, coreDocs: 읽히는.filter(핵심문서),
+        codeFiles: 목록.filter(코드파일), designFiles: 문서목록.filter(설계문서),
+      });
+    }
+    if (결과) return { 읽히는: 결과.읽히는 ?? 읽히는.length, 메모: 메모파일들.length, ...결과 };
+  }
+  목록읽기();
   const 있음 = new Set(목록);
   let 폴더 = 폴더집합 instanceof Set ? 폴더집합 : null;
   if (!폴더) {
     폴더 = new Set();
     for (const f of 목록) { let d = path.posix.dirname(f); while (d && d !== '.' && !폴더.has(d)) { 폴더.add(d); d = path.posix.dirname(d); } }
   }
-  const 읽기 = (p) => { try { return fs.readFileSync(path.join(저장소, p), 'utf8'); } catch { return ''; } };
-  const 읽히는 = 읽히는문서들(목록, 읽기('docs/문서_지도.md'));
-  const 표 = 물러난표(읽기(표길));
-  const 메모 = 메모폴더();
-  const 메모파일들 = 메모 && fs.existsSync(메모) ? fs.readdirSync(메모).filter((f) => f.endsWith('.md')).map((f) => path.join(메모, f)) : [];
   const 줄로 = (경로, 글) => String(글).split(/\r?\n/).map((l, i) => ({ 경로, 줄: i + 1, 글: l }));
   const 문서줄 = [...읽히는.flatMap((p) => 줄로(p, 읽기(p))), ...메모파일들.flatMap((f) => 줄로(`메모/${path.basename(f)}`, fs.readFileSync(f, 'utf8')))];
   // 코드 파일은 원문이나 `${…}`를 코드글처럼 공백 한 칸으로 바꾼 글 가운데 하나에라도 코드 꼴이 맞을 때만 줄로 나누고, 맞는 줄만 넘긴다.
@@ -644,7 +754,7 @@ function 전체점검(저장소 = 뿌리, { 모두 = false, 파일목록 = null,
       if (!있음.has(길) && !폴더.has(길) && !fs.existsSync(path.join(저장소, 길))) 사라짐.push({ ...x, 길 });
     }
   }
-  const 계획표 = 목록.filter(설계문서).flatMap((p) => 계획표검사(p, 읽기(p)).map((x) => ({ 경로: p, ...x })));
+  const 계획표 = 문서목록.filter(설계문서).flatMap((p) => 계획표검사(p, 읽기(p)).map((x) => ({ 경로: p, ...x })));
   return { 읽히는: 읽히는.length, 메모: 메모파일들.length, 물러남, 사라짐, 계획표 };
 }
 
@@ -698,8 +808,8 @@ function main() {
     const 값 = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null);
     const 부터 = 값('--부터') ? Date.parse(`${값('--부터')}T00:00:00+09:00`) : 0;
     const 까지 = 값('--까지') ? Date.parse(`${값('--까지')}T00:00:00+09:00`) : Infinity;
-    const git = (a) => execFileSync('git', ['-C', 뿌리, ...a], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-    const r = 알림재기({ git, 판: 값('--판') || 'origin/master', 부터, 까지 });
+    const git = 알림git(뿌리);
+    const r = 알림재기({ git, 판: 값('--판') || 'origin/master', 부터, 까지, 저장소: 뿌리 });
     if (json) { console.log(JSON.stringify(r, null, 1)); return 0; }
     console.log(알림재기글(r));
     return 0;

@@ -270,11 +270,12 @@ test('사람 검증이 없는 L2는 내부 공급자 두 곳만 허용하고 외
   }
 });
 
-test('L0는 전체 관문 8종과 단일 실전 보상만 허용하고 사람 수정과 사용자 연결 보상을 먼저 검사한다', t => {
+test('L0는 관문 8종과 자체 보상 4종만 허용하고 사람 수정과 사용자 연결 보상을 먼저 검사한다', t => {
   assert.ok(Object.isFrozen(INTERNAL_L0_RULE_PROVIDERS) && Object.isFrozen(INTERNAL_DELAYED_REWARD_PROVIDERS));
   assert.deepEqual(INTERNAL_L0_RULE_PROVIDERS, ['internal-publish-gate', 'internal-final-check', 'l0-locale-rule',
     'shift-deterministic-triage', 'motif-phase0-gate', 'origin-v3-kernel', 'internal-test-weakening-guard', 'internal-comprehension-gate']);
-  assert.deepEqual(INTERNAL_DELAYED_REWARD_PROVIDERS, ['internal-post-perf']);
+  assert.deepEqual(INTERNAL_DELAYED_REWARD_PROVIDERS, ['internal-post-perf', 'internal-comment-outcome',
+    'internal-locale-publish', 'internal-tip-outcome']);
   const query = extractionFixture(t);
   const rule = { ...samples[1], execution_layer: 'L0_CODE', provider: 'internal-publish-gate' };
   const delayed = { task: 'marketing.post_perf.ad_watch_72h', execution_layer: 'L0_CODE', provider: 'internal-post-perf',
@@ -303,6 +304,9 @@ test('L0는 전체 관문 8종과 단일 실전 보상만 허용하고 사람 �
   }
   check({ ...rule, provider: 'internal-review-capture' }, undefined);
   check(delayed, 'delayed_reward');
+  for (const provider of ['internal-comment-outcome', 'internal-locale-publish', 'internal-tip-outcome']) {
+    check({ ...delayed, provider }, undefined);
+  }
   for (const change of [{ execution_layer: 'L2_SYSTEM2_LLM' }, { sovereign_model_id: 'self' }, { frontier_assimilation_id: 'external' },
     { reward_count: 2 }, { reward_no_user: 0 }, { reward_count: 0, has_delayed_reward: false },
     { reward_score: -0.1 }, { reward_score: 10.1 }, { penalty_score: -1 }, { penalty_score: 11 },
@@ -630,11 +634,14 @@ test('점수 문항은 각 루브릭과 같은 길이의 닫힌 메뉴만 순서
   const q = { type: 'score', criteria: ['낮음', '보통', '높음'] };
   const req = { state: '원문', sovereignState: { task, ...features }, questions: { a: q, b: q },
     sovereignQuestions: { a: {}, b: {} }, sovereignChoices: choices };
-  for (const confidence of [0, 0.9912, 1, undefined, NaN, -1, 2, '0.99']) {
+  for (const confidence of [0, 0.9912, 1, undefined]) {
     const rules = pack.rules.map(r => ({ ...r, confidence }));
     const result = evaluateSovereignPack({ ...pack, rules }, req);
-    const expected = [0, 0.9912, 1].includes(confidence) ? confidence : 1;
-    assert.deepEqual(result.answers.b, { type: 'score', score: 2, confidence: expected });
+    assert.deepEqual(result.answers.b, { type: 'score', score: 2, confidence: confidence ?? 1 });
+  }
+  for (const confidence of [NaN, -1, 2, '0.99']) {
+    const rules = pack.rules.map(r => ({ ...r, confidence }));
+    assert.equal(evaluateSovereignPack({ ...pack, rules }, req), null);
   }
   for (const invalid of [choices.slice(1), choices.slice().reverse(), ['low', 'medium', 'medium'], ['low', 'medium', 'text']]) {
     assert.equal(evaluateSovereignPack(pack, { ...req, sovereignQuestions: { a: {}, b: { sovereignChoices: invalid } } }), null);

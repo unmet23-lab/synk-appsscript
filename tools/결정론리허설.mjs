@@ -2,12 +2,12 @@
 // 운영 원장에는 SELECT 한 번만 보낸다. 표준 출력은 비개인 규칙 후보와 검증 결과뿐이다.
 // node tools/결정론리허설.mjs [--예제 | --전체]
 import { ALLOWED_TASK_SIGNATURES } from './고유엔진주간증류.mjs';
-import { ENGINES, GOLDEN_MAX_FN_RATE, MIN_EFFECTIVE_SAMPLES, stageExtractionBatch } from './고유엔진증류팩.mjs';
+import { ENGINES, GOLDEN_MAX_FN_RATE, MIN_EFFECTIVE_SAMPLES, SELF_SOURCES, stageExtractionBatch } from './고유엔진증류팩.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import bridge from './lib/판단모델연결.js';
-import { delayedRewardVerdict } from './lib/고유학습포집.js';
+import capture from './lib/고유학습포집.js';
 import { assertNoSymlinkChain, sha256Hex, writeFileAtomicSync, writeJsonAtomicSync } from './lib/cortex-common.mjs';
 import { callTier4ReadRpc } from './원장드레인.mjs';
 import { randomUUID } from 'node:crypto';
@@ -194,13 +194,23 @@ export const INTERNAL_L2_RULE_PROVIDERS = Object.freeze(['internal-review-captur
 // 원문 선필터는 특징이 같은 L2 행 중 일부만 골라내므로 내부 정답으로 섞지 않는다.
 export const INTERNAL_L0_RULE_PROVIDERS = Object.freeze(['internal-publish-gate', 'internal-final-check', 'l0-locale-rule',
   'shift-deterministic-triage', 'motif-phase0-gate', 'origin-v3-kernel', 'internal-test-weakening-guard', 'internal-comprehension-gate']);
-export const INTERNAL_DELAYED_REWARD_PROVIDERS = Object.freeze(['internal-post-perf']);
+// 구형 포집 모듈에 추가 정답원이 없으면 게시 성과만 허용한다.
+const { delayedRewardVerdict, outcomeSources = {} } = capture;
+const outcomeTaskSet = new Set(Object.values(outcomeSources).map(s => s.taskSignature));
+export const INTERNAL_DELAYED_REWARD_PROVIDERS = Object.freeze(['internal-post-perf', ...Object.keys(outcomeSources)]);
 const internalProviderSql = literals(INTERNAL_L2_RULE_PROVIDERS);
 const internalL0ProviderSql = literals(INTERNAL_L0_RULE_PROVIDERS);
 const internalRewardProviderSql = literals(INTERNAL_DELAYED_REWARD_PROVIDERS);
 const ruleSql = `((t.execution_layer = 'L2_SYSTEM2_LLM' and t.model_provider_id in (${internalProviderSql}))
            or (t.execution_layer = 'L0_CODE' and t.model_provider_id in (${internalL0ProviderSql})))`;
-const rewardSql = `t.execution_layer = 'L0_CODE' and t.model_provider_id in (${internalRewardProviderSql})`;
+// 같은 L0라도 공급자가 맡은 업무의 확정 메뉴만 허용한다. 게시 성과만 점수에서 라벨을 다시 만든다.
+const outcomeSql = Object.entries(outcomeSources).map(([provider, { taskSignature, candidateActions }]) =>
+  `(t.model_provider_id = '${provider}' and t.task_signature = '${taskSignature}'
+            and t.candidate_actions = '${JSON.stringify(candidateActions)}'::jsonb
+            and t.chosen_action->>'verdict' in (${literals(candidateActions)}))`).join('\n          or ');
+const rewardSql = `t.execution_layer = 'L0_CODE' and (
+          (t.model_provider_id = 'internal-post-perf' and t.task_signature like 'marketing.post_perf.%')
+          or ${outcomeSql || 'false'})`;
 // 배열이 아닌 jsonb에 jsonb_array_length를 호출하지 않는다.
 const legacyPostSql = `t.task_signature like 'marketing.post_perf.%' and r.trace_id is not null
       and case when jsonb_typeof(t.candidate_actions)='array' then jsonb_array_length(t.candidate_actions)=0 else true end`;
@@ -225,10 +235,12 @@ export const multiEngineExtractionSql = `with candidates as (
     case when ${legacyPostSql} then '["poor","fair","good"]'::jsonb
          when jsonb_typeof(t.candidate_actions)='array' then t.candidate_actions else '[]'::jsonb end as choices,
     case when h.trace_id is not null then h.human_final_payload
-         when t.task_signature like 'marketing.post_perf.%' and r.trace_id is not null and ${rewardSql}
+         when t.model_provider_id = 'internal-post-perf' and r.trace_id is not null
            then jsonb_build_object('verdict',
            case when r.penalty_score = 0 and r.reward_score >= 0.75 then 'good'
                 when r.penalty_score = 0 and r.reward_score >= 0.4 then 'fair' else 'poor' end)
+         when t.model_provider_id in (${literals(Object.keys(outcomeSources)) || 'null'})
+           then jsonb_build_object('verdict', t.chosen_action->>'verdict')
          else t.chosen_action end as action
   from engine.synk_decision_traces t left join engine.synk_human_diffs h using (trace_id)
   left join (
@@ -345,12 +357,14 @@ const hasProvider = row => Object.hasOwn(row, 'provider') || Object.hasOwn(row, 
 
 function inferredSource(row, task) {
   const provider = row.provider ?? row.model_provider_id;
-  if (row.has_human_diff === true || row.execution_layer === 'L3_HUMAN') return 'human_verified';
+  const layer = row.execution_layer ?? row.executionLayer ?? 'L2_SYSTEM2_LLM';
+  if (row.has_human_diff === true || layer === 'L3_HUMAN') return 'human_verified';
   if (row.sovereign_model_id != null || provider === 'synk-sovereign') return 'self_prediction';
   if (row.frontier_assimilation_id != null) return 'external_model';
-  if (hasProvider(row) || row.execution_layer !== undefined) {
-    const layer = row.execution_layer ?? 'L2_SYSTEM2_LLM';
-    if (layer === 'L0_CODE' && row.has_delayed_reward === true && INTERNAL_DELAYED_REWARD_PROVIDERS.includes(provider)) return 'delayed_reward';
+  if (hasProvider(row) || row.execution_layer !== undefined || row.executionLayer !== undefined) {
+    if (layer === 'L0_CODE' && row.has_delayed_reward === true && INTERNAL_DELAYED_REWARD_PROVIDERS.includes(provider) &&
+        (provider === 'internal-post-perf' ? task.startsWith('marketing.post_perf.') : outcomeSources[provider].taskSignature === task))
+      return 'delayed_reward';
     if (layer === 'L2_SYSTEM2_LLM' && INTERNAL_L2_RULE_PROVIDERS.includes(provider)) return 'internal_rule';
     if (layer === 'L0_CODE' && INTERNAL_L0_RULE_PROVIDERS.includes(provider)) return 'internal_rule';
     return 'external_model';
@@ -365,7 +379,9 @@ function observationOf(row) {
   if (!Number.isSafeInteger(epoch) || epoch < 1) return null;
   // SQL 투영은 source만 보낸다. 원시 행은 공급자와 계층을 명시된 출처로 덮어쓸 수 없다.
   const inferred = inferredSource(row, task);
-  const raw = hasProvider(row) || row.execution_layer !== undefined || row.sovereign_model_id != null ||
+  if (row.provider != null && row.model_provider_id != null && row.provider !== row.model_provider_id) return null;
+  if (row.execution_layer != null && row.executionLayer != null && row.execution_layer !== row.executionLayer) return null;
+  const raw = hasProvider(row) || row.execution_layer !== undefined || row.executionLayer !== undefined || row.sovereign_model_id != null ||
     row.frontier_assimilation_id != null || row.has_human_diff === true;
   if (raw && (inferred === 'self_prediction' || inferred === 'external_model' || (row.source != null && row.source !== inferred))) return null;
   const source = row.source ?? inferred;
@@ -377,13 +393,21 @@ function observationOf(row) {
     if (task.startsWith('taste.goreusim.') && (!Array.isArray(human.고름) || human.고름.length !== 1)) return null;
   } else if (row.human_final_payload != null) return null;
   // 원시 보상에는 보정 전후 점수가 함께 올 수 있다. SQL 투영 뒤에는 이미 label만 남는다.
-  const rewardScore = row.clean_reward_score ?? row.reward_score;
+  const rewardScore = row.clean_reward_score ?? row.reward_score ?? row.base_unhinted_score;
   if (source === 'delayed_reward' && ((row.reward_count !== undefined && row.reward_count !== 1) ||
       [rewardScore, row.penalty_score].some(v => v !== undefined && (!Number.isFinite(v) || v < 0 || v > 10)))) return null;
   const chosen = row.chosen_action ?? row.chosenAction ?? {};
   let action = human ?? chosen;
   let choices = row.choices ?? row.candidate_actions ?? row.candidateActions ?? [];
   let state = row.features ?? row.state ?? row.state_snapshot ?? row.stateSnapshot ?? {};
+  const provider = row.provider ?? row.model_provider_id;
+  const outcome = source === 'delayed_reward' && Object.hasOwn(outcomeSources, provider) ? outcomeSources[provider] : null;
+  if (outcome) {
+    if (row.reward_count !== 1 || row.reward_no_user !== 1 || !Number.isFinite(rewardScore) || !Number.isFinite(row.penalty_score) ||
+        !Array.isArray(choices) || choices.length !== outcome.candidateActions.length ||
+        !outcome.candidateActions.every((v, i) => v === choices[i]) || !outcome.candidateActions.includes(chosen.verdict)) return null;
+    action = { verdict: chosen.verdict };
+  }
   // 파일로 받은 원시 행에도 SQL과 같은 좁은 구형 포집 조건을 적용한다.
   if ((row.provider ?? row.model_provider_id) === 'internal-review-capture' && Array.isArray(choices) &&
       choices.length && choices.every(v => v && typeof v === 'object' && !Array.isArray(v))) {
@@ -401,11 +425,11 @@ function observationOf(row) {
   if (!human && postReward) {
     label = delayedRewardVerdict(rewardScore, row.penalty_score ?? 0);
   } else {
-    if (!human) label = row.label ?? row.choice ?? row.verdict ?? row.yes_no ?? row.score;
+    if (!human && !outcome) label = row.label ?? row.choice ?? row.verdict ?? row.yes_no ?? row.score;
     label ??= action.고름?.[0] ?? action.choice ?? action.verdict ?? action.route ?? action.yes_no ?? action.score;
     if (human && label == null) return null;
   }
-  let type = human ? undefined : row.questionType;
+  let type = outcome ? 'choice' : human ? undefined : row.questionType;
   type ??= (!human && row.yes_no !== undefined) || action.yes_no !== undefined || typeof label === 'boolean'
     ? 'yes_no' : typeof label === 'number' ? 'score' : 'choice';
   if (type === 'verdict') type = 'choice';
@@ -413,8 +437,45 @@ function observationOf(row) {
   const key = sovereignInput(task, state, type, choices);
   if (!key || (row.engine !== undefined && row.engine !== key.engine)) return null;
   const verified = { scope: 'SYSTEM_INTERNAL', privacyScrubStatus: 'SCRUBBED_VERIFIED', source };
-  const sample = { parent: row.parent ?? verified, child: row.child ?? verified, label: validLabel(key, label) ? label : null };
+  const sample = { source, parent: row.parent ?? verified, child: row.child ?? verified, label: validLabel(key, label) ? label : null };
   return { key, epoch, sample };
+}
+
+export function wilsonLowerBound(successes, total, z = 1.96) {
+  if (!Number.isSafeInteger(total) || total <= 0 || !Number.isSafeInteger(successes) || successes <= 0 ||
+      successes > total || !Number.isFinite(z) || z < 0) return 0;
+  const p = successes / total;
+  const z2 = z * z;
+  return (p + z2 / (2 * total) - z * Math.sqrt((p * (1 - p) + z2 / (4 * total)) / total)) / (1 + z2 / total);
+}
+
+const round4 = n => Math.round(n * 10000) / 10000;
+
+function assessReward(entry, train, test) {
+  const frequencies = new Map();
+  for (const { label } of train) frequencies.set(label, (frequencies.get(label) ?? 0) + 1);
+  const [top, second] = [...frequencies].sort((a, b) => b[1] - a[1]);
+  const [label, kTrain] = top;
+  const trainRate = kTrain / train.length;
+  if (second?.[1] === kTrain || trainRate < 0.75) return { ...entry, outcome: 'CONFLICT' };
+  const matches = test.filter(r => r.label === label).length;
+  const holdoutRate = matches / test.length;
+  const recentMatches = test.slice(-5).filter(r => r.label === label).length;
+  Object.assign(entry, { matches, kTrain, recentMatches, trainRate: round4(trainRate),
+    holdoutRate: round4(holdoutRate), errorRate: round4(1 - holdoutRate) });
+  if (holdoutRate < 0.70 || recentMatches < 3) return { ...entry, outcome: 'DISAGREEMENT' };
+  const rawConfidence = wilsonLowerBound(kTrain + matches, train.length + test.length);
+  const confidence = round4(rawConfidence);
+  if (rawConfidence < 0.70) return { ...entry, confidence, outcome: 'LOW_CONFIDENCE' };
+  return { ...entry, outcome: 'CANDIDATE', label, confidence, ruleKind: 'probabilistic' };
+}
+
+function allowsProbabilisticRule(key) {
+  if (key.engine === sovereignEngines.guard ||
+      !(key.task.startsWith('marketing.post_perf.') || outcomeTaskSet.has(key.task))) return false;
+  const locale = key.task === outcomeSources['internal-locale-publish']?.taskSignature;
+  return Object.entries(JSON.parse(key.featureKey)).some(([k, v]) =>
+    v != null && k !== 'horizon' && !(locale && k === 'category' && v === 'quality'));
 }
 
 function assessGroup(key, rows, counts, nowMs) {
@@ -423,16 +484,23 @@ function assessGroup(key, rows, counts, nowMs) {
   const training = rows.findIndex(r => r.epoch >= boundary);
   const holdout = rows.length - training;
   const entry = { ...key, training, holdout, matches: 0, outcome: 'INSUFFICIENT', promotable: false };
-  const batch = stageExtractionBatch({ engine: key.engine, nowMs, samples: rows.map(r => r.sample) });
+  // 추출팩의 약관 목록이 바뀌어도 리허설은 자체 정답원만 쓴다. 부모와 자식의 출처도 같아야 한다.
+  const samples = rows.map(({ sample: { source, ...sample } }) =>
+    SELF_SOURCES.includes(source) && sample.parent.source === source && sample.child.source === source ? sample : null);
+  const batch = stageExtractionBatch({ engine: key.engine, nowMs, samples });
   counts[key.engine] += batch.included.length;
   if (training < 20 || holdout < 5) return entry;
+  if (batch.excluded.length) return { ...entry, outcome: 'CONFLICT' };
   const train = batch.included.slice(0, training);
-  if (batch.excluded.length || new Set(train.map(r => r.label)).size !== 1) {
+  const test = batch.included.slice(training);
+  if (allowsProbabilisticRule(key) && rows.every(r => r.sample.source === 'delayed_reward')) {
+    return assessReward(entry, train, test);
+  }
+  if (new Set(train.map(r => r.label)).size !== 1) {
     entry.outcome = 'CONFLICT';
     return entry;
   }
   const label = train[0].label;
-  const test = batch.included.slice(training);
   entry.matches = test.filter(r => r.label === label).length;
   entry.errorRate = (holdout - entry.matches) / holdout;
   if (entry.errorRate > GOLDEN_MAX_FN_RATE || test.slice(-5).some(r => r.label !== label)) {
@@ -441,6 +509,8 @@ function assessGroup(key, rows, counts, nowMs) {
   }
   entry.outcome = 'CANDIDATE';
   entry.label = label;
+  entry.ruleKind = 'deterministic';
+  entry.confidence = Number((entry.matches / holdout).toFixed(4));
   return entry;
 }
 
@@ -498,7 +568,7 @@ export async function runMultiEngineRehearsal(reader, opts = {}) {
 }
 
 // 리포트가 외부에서 바뀐 경우에도 허용한 필드와 값만 새 객체에 담는다.
-function publishableRules({ graduatedRules, verifiedByEngine }) {
+export function publishableRules({ graduatedRules, verifiedByEngine }) {
   const rules = [];
   for (const r of graduatedRules) {
     if (r.outcome !== 'GRADUATED' || r.promotable !== true || !multiTasks.includes(r.task)) continue;
@@ -506,11 +576,24 @@ function publishableRules({ graduatedRules, verifiedByEngine }) {
     if (!key || key.featureKey !== r.featureKey || key.engine !== r.engine || !validLabel(key, r.label) ||
         !Number.isSafeInteger(verifiedByEngine[key.engine]) || verifiedByEngine[key.engine] < MIN_EFFECTIVE_SAMPLES ||
         !Number.isSafeInteger(r.training) || r.training < 20 || !Number.isSafeInteger(r.holdout) || r.holdout < 5 ||
-        !Number.isSafeInteger(r.matches) || r.matches > r.holdout || (r.holdout - r.matches) / r.holdout > GOLDEN_MAX_FN_RATE) {
+        !Number.isSafeInteger(r.matches) || r.matches < 0 || r.matches > r.holdout) {
+      throw Error('INVALID_GRADUATED_RULE');
+    }
+    const ruleKind = r.ruleKind === undefined ? 'deterministic' : r.ruleKind;
+    if (ruleKind === 'probabilistic') {
+      if (!allowsProbabilisticRule(key) || !Number.isFinite(r.confidence) || r.confidence < 0.70 || r.confidence > 1 ||
+          !Number.isSafeInteger(r.kTrain) || r.kTrain > r.training || r.kTrain / r.training < 0.75 ||
+          r.matches / r.holdout < 0.70 || !Number.isSafeInteger(r.recentMatches) || r.recentMatches < 3 || r.recentMatches > 5) {
+        throw Error('INVALID_GRADUATED_RULE');
+      }
+      const rawConfidence = wilsonLowerBound(r.kTrain + r.matches, r.training + r.holdout);
+      if (rawConfidence < 0.70 || r.confidence !== round4(rawConfidence)) throw Error('INVALID_GRADUATED_RULE');
+    } else if (ruleKind !== 'deterministic' || (r.holdout - r.matches) / r.holdout > GOLDEN_MAX_FN_RATE) {
       throw Error('INVALID_GRADUATED_RULE');
     }
     rules.push({ ...key, label: r.label, training: r.training, holdout: r.holdout,
-      confidence: Number((r.matches / r.holdout).toFixed(4)), outcome: 'GRADUATED', promotable: true });
+      ruleKind, confidence: ruleKind === 'probabilistic' ? r.confidence : Number((r.matches / r.holdout).toFixed(4)),
+      outcome: 'GRADUATED', promotable: true });
   }
   return rules;
 }

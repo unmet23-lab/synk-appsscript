@@ -37,8 +37,11 @@ function publish(file, manifest) {
   } finally { fs.rmSync(temp, { force: true }); }
 }
 
-function graduated(r) {
+export function graduated(r) {
   return r?.outcome === 'GRADUATED' && r.promotable === true &&
+    [undefined, 'deterministic', 'probabilistic'].includes(r.ruleKind) &&
+    (r.ruleKind !== 'probabilistic' || (r.engine !== 'SYNK-Guard-1' && r.confidence !== undefined)) &&
+    (r.confidence === undefined || (Number.isFinite(r.confidence) && r.confidence >= 0.70 && r.confidence <= 1)) &&
     Number.isSafeInteger(r.training) && r.training >= 20 &&
     Number.isSafeInteger(r.holdout) && r.holdout >= 5;
 }

@@ -12,6 +12,7 @@
  * 쓸 줄이 없거나 방금 받은 줄 뒤로 공유가 이어질 수 있으면 AI를 부르지 않는다(비용 0).
  *
  *   node tools/크레딧실행.js 작업 팁적용안
+ *   node tools/크레딧작업/팁적용안.js --카드결과백필 [--카드폴더 경로] [--스풀 경로] [--드라이런] [--json]
  */
 const fs = require('fs');
 const os = require('os');
@@ -202,10 +203,11 @@ function 행별자료(목록) {
 }
 
 // 판단과 포집 모두 원래 행의 공개 글만 같은 순서로 잰다. 장부 메모는 L1에 보내지 않는다.
+const 길이구간 = 글 => 글.length < 40 ? 'short' : 글.length < 160 ? 'medium' : 'long';
 function 팁입력(줄, 재료, 분류) {
   const l0 = 분류 ?? L0팁분류(줄, 재료);
   const 글 = 한줄로([줄?.제목, 재료?.본문, 재료?.받아쓰기].filter(Boolean).join(' / '), 2500);
-  const bucket = 글.length < 40 ? 'short' : 글.length < 160 ? 'medium' : 'long';
+  const bucket = 길이구간(글);
   return { 글, l0, 특징: 팁특징(l0.종류, l0.동결, bucket) };
 }
 
@@ -283,7 +285,98 @@ async function 포집팁사람확정({ 게시물ID, 장부줄, 카드, 사람상
   } catch { return { ok: false, reason: 'CAPTURE_FAILED' }; }
 }
 
+// 상태와 종류는 머리말에서만 읽고 본문은 실시간 입력과 같은 길이 구간만 남긴다.
+async function 카드결론(file) {
+  const input = fs.createReadStream(file, { encoding: 'utf8', highWaterMark: 1024 });
+  const lines = require('node:readline').createInterface({ input, crlfDelay: Infinity });
+  const header = Object.create(null);
+  let first = true, verdict, 본문 = '';
+  try {
+    for await (const line of lines) {
+      if (verdict) {
+        본문 = 한줄로(본문 + ' ' + line, 2500);
+        if (본문.length >= 2500) break;
+      } else if (first) {
+        if (line.trim() !== '---') return;
+        first = false;
+      } else if (line.trim() === '---') {
+        const status = /^(적용함|기각)(?=$|\s|[(:—-])/.exec(header.상태)?.[1];
+        if (!status) return;
+        verdict = status === '적용함' ? 'draft' : 'reject';
+      } else {
+        const match = /^(상태|종류|대상):\s*(.*)$/.exec(line);
+        if (match) {
+          if (Object.hasOwn(header, match[1])) return;
+          header[match[1]] = match[2].trim();
+        }
+      }
+    }
+  } finally { lines.close(); input.destroy(); }
+  if (!verdict) return;
+  const l0 = L0팁분류({ 내용: [header.종류, header.대상].filter(Boolean).join(' ') });
+  const 종류 = 팁종류토큰.has(header.종류) ? header.종류 : l0.종류;
+  const { category, bucket } = 팁특징(종류, l0.동결, 길이구간(본문));
+  return { verdict, features: { category, bucket } };
+}
+
+async function 카드결과백필({ cardDir = path.resolve(__dirname, '../../docs/참고카드/카드'), spoolDir, dryRun = false } = {}) {
+  const { sha256Hex } = require('../lib/cortex-common.cjs');
+  const { captureOutcomePair, deterministicUuid, flushLearningCaptures } = require('../lib/고유학습포집.js');
+  const files = fs.readdirSync(cardDir, { withFileTypes: true })
+    .filter(f => f.isFile() && /\.md$/i.test(f.name)).map(f => f.name).sort();
+  const summary = { ok: true, dryRun, total: files.length, targets: 0, skippedExisting: 0, spooled: 0, failed: 0,
+    verdicts: { draft: 0, record: 0, reject: 0 } };
+  const pending = new Set();
+  const dir = spoolDir || 환경.SYNK_LEARNING_SPOOL_DIR || 환경.SYNK_TIER4_SPOOL_DIR ||
+    (!환경.NODE_TEST_CONTEXT && path.join(os.homedir(), 'SYNK_보안', '원장스풀'));
+  try {
+    if (dir && !dryRun) {
+      const { pendingPostRewards } = await import('../원장드레인.mjs');
+      for (const r of pendingPostRewards(dir)) if (r.source === 'internal-tip-outcome') pending.add(r.trace_id);
+    }
+    for (const file of files) {
+      try {
+        const item = await 카드결론(path.join(cardDir, file));
+        if (!item) continue;
+        const { verdict, features } = item;
+        summary.verdicts[verdict]++;
+        summary.targets++;
+        if (dryRun) continue;
+        const seed = 'tip_card_outcome:' + sha256Hex(file);
+        if (pending.has(deterministicUuid('trace:' + seed))) { summary.skippedExisting++; continue; }
+        const result = await captureOutcomePair({ provider: 'internal-tip-outcome', seed, features, verdict, spoolDir,
+          baseUnhintedScore: verdict === 'draft' ? 1 : 0.1 });
+        if (result?.ok && !result.skipped) summary.spooled++;
+        else summary.failed++;
+      } catch { summary.failed++; }
+    }
+  } finally { await flushLearningCaptures(); }
+  summary.ok = summary.failed === 0;
+  return summary;
+}
+
+async function 카드백필실행(argv, log = console.log) {
+  if (!argv.includes('--카드결과백필')) throw Error('TIP_BACKFILL_BAD_ARGS');
+  const opts = { dryRun: argv.includes('--드라이런') };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (['--카드결과백필', '--드라이런', '--json'].includes(arg)) continue;
+    if (!['--카드폴더', '--스풀'].includes(arg) || !argv[i+1] || argv[i+1].startsWith('--')) throw Error('TIP_BACKFILL_BAD_ARGS');
+    opts[arg === '--카드폴더' ? 'cardDir' : 'spoolDir'] = path.resolve(argv[++i]);
+  }
+  const r = await 카드결과백필(opts);
+  log(argv.includes('--json') ? JSON.stringify(r) :
+    `${r.dryRun ? '[드라이런] ' : ''}확정 카드 ${r.targets}장, 기존 ${r.skippedExisting}장, 스풀 기록 ${r.spooled}장, 실패 ${r.failed}장`);
+  return r.ok ? 0 : 1;
+}
+
+if (require.main === module) 카드백필실행(process.argv.slice(2)).then(code => { process.exitCode = code; }, () => {
+  console.error('카드 결과 백필을 완료하지 못했습니다. 인자와 폴더를 확인하세요.');
+  process.exitCode = 1;
+});
+
 module.exports = {
+  카드결과백필, 카드백필실행,
   포집팁사람확정,
   설명: '팁 장부 새 줄 → 시안 · 기록 · 기각 판단과 참고 카드',
   모델: 'claude-opus-5-5',

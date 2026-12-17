@@ -323,6 +323,7 @@ function normalizeRows(ws) {
       const st = r.inboxReplyState || {};
       return {
         id: r.id, revision: r.revision, status: r.status, channelId: r.channelId,
+        lang: r.lang ?? r.language, triageRevision: r.triageRevision,
         platform: String(r.source).slice(4), sourceAccountId: r.sourceAccountId || null, externalId: r.externalId,
         parentExternalId: r.parentExternalId || null, author: r.author || '', text: r.text || '',
         createdAt: r.remoteCreatedAt || null, updatedAt: r.updatedAt || null,

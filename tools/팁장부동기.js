@@ -1073,9 +1073,13 @@ async function 한번(옵션 = {}) {
             결과.옮김++;
             try {
               const 장부줄 = 장부줄들.find(r => Number(r.row) === Number(요청.row) && r.게시물ID === 요청.postId);
-              if (장부줄) await require('./크레딧작업/팁적용안.js').포집팁사람확정({
-                게시물ID: 요청.postId, 장부줄, 카드: 카드찾기(합친, 장부줄.카드), 사람상태: 요청.to, spoolDir: 옵션.spoolDir,
-              });
+              if (장부줄) {
+                try {
+                  await require('./크레딧작업/팁적용안.js').포집팁사람확정({
+                    게시물ID: 요청.postId, 장부줄, 카드: 카드찾기(합친, 장부줄.카드), 사람상태: 요청.to, spoolDir: 옵션.spoolDir,
+                  });
+                } finally { await require('./lib/고유학습포집.js').flushLearningCaptures(); }
+              }
             } catch { /* 포집 오류와 장부 정산은 분리한다. */ }
           } else 결과.어긋남++;
           if (results.length >= 10 && i < requests.length - 1) await 결정정산하기();

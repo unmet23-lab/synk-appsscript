@@ -1,5 +1,6 @@
 mod index;
 mod tree;
+pub(crate) use tree::index_entries;
 use crate::{
     archive::text_reason,
     policy::*,

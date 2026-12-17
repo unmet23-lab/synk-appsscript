@@ -1757,6 +1757,56 @@ function 포집올리기전검사판정(bundle, record, findings, opts = {}) {
   }, opts.spoolDir);
 }
 
+// 현지어 편의 같은 언어를 여러 계정에 올려도 한 번만 센다. 다른 언어 판의 결함은 섞지 않는다.
+function 현지어검사결과(bundle, plates, findings) {
+  const { closedToken, postCohort } = require('./lib/고유학습포집.js');
+  const language = value => {
+    if (typeof value !== 'string') return;
+    const lang = closedToken('lang', value.trim().split(/[-_]/)[0]);
+    if (lang && !['unknown', 'other'].includes(lang)) return lang;
+  };
+  const name = String(bundle.name || path.basename(bundle.dir || ''));
+  const prep = bundle.prep ?? {}, meta = bundle.meta ?? {};
+  const fallback = [prep.lang, prep.language, prep.언어, prep['유튜브 언어'], meta.lang, meta.language, meta.언어,
+    ...(/^LAB_/i.test(name) ? name.split('_').slice(1) : [])].map(language).find(Boolean);
+  const accounts = new Map(), langs = new Set();
+  for (const p of plates ?? prep.판 ?? []) {
+    const account = p.account ?? p.계정;
+    // 게시묶음이 채운 유튜브 공통 언어는 판이나 원고에 명시한 언어와 구분한다.
+    const declared = Object.hasOwn(p, 'declaredLanguage') ? p.declaredLanguage : p.language ?? p.lang ?? p.언어;
+    const lang = language(declared) || language(bundle.accounts?.[account]?.language) ||
+      language(postCohort({ account }).lang) || fallback;
+    if (!lang) continue;
+    if (account) accounts.set(account, lang);
+    langs.add(lang);
+  }
+  if (!langs.size && fallback) langs.add(fallback);
+  const failed = new Set();
+  for (const f of findings) {
+    const code = String(f?.code || '');
+    if (!자체검사항목(f) || (f.level !== FIX && code !== 'rotation-local')) continue;
+    if (!/^(?:language|audio-language|no-text|no-caption|rotation-(?:version-check|local)|screen-text|locale|localization|translat(?:e|ion)|subtitle|caption|현지어|번역|자막)(?:$|-)/i.test(code)) continue;
+    const target = accounts.get(String(f.where || '').split(/\s+/)[0]);
+    if (target) failed.add(target);
+    else for (const lang of langs) failed.add(lang);
+  }
+  return [...langs].filter(lang => lang !== 'ko').map(lang => ({ lang, category: 'quality', passed: !failed.has(lang) }));
+}
+
+async function 포집현지어검사결과(bundle, record, findings, opts = {}, plates) {
+  if (opts.noSave || opts.dryRun || process.env.NODE_TEST_CONTEXT || opts.env?.NODE_TEST_CONTEXT) return;
+  try {
+    const { captureOutcomePair } = require('./lib/고유학습포집.js');
+    const { sha256Hex } = require('./lib/cortex-common.cjs');
+    for (const { lang, category, passed } of 현지어검사결과(bundle, plates, findings)) {
+      const identity = [bundle.name || bundle.dir, (record.파일 || []).map(f => f.sha256 || f.해시), lang, passed];
+      await captureOutcomePair({ provider: 'internal-locale-publish', features: { lang, category }, spoolDir: opts.spoolDir,
+        seed: 'locale_publish:' + sha256Hex(JSON.stringify(identity)), verdict: passed ? 'pass' : 'needs_fix',
+        baseUnhintedScore: passed ? 1 : 0, penaltyScore: passed ? 0 : 1 });
+    }
+  } catch { /* 검사와 학습 기록의 실패를 분리한다. */ }
+}
+
 async function 게시관문권고(fixes, looks, env = process.env, videoCount) {
   try {
     const { tryDecideChoice } = require('./lib/판단모델연결.js');
@@ -1997,6 +2047,7 @@ async function run(dir, opts = {}) {
   let prevLooks = null;
   try { prevLooks = 경고정리.이전경고읽기(bundle.dir, require('./lib/검사이력.js').지문(이력판조각(fileSummaries))); } catch { /* 접지 않는다 */ }
   try { 이력남기기(bundle, result, findings, fileSummaries); } catch { /* 이력은 검사 결과를 바꾸지 않는다 */ }
+  await 포집현지어검사결과(bundle, record, findings, opts, plates);
   try {
     await 포집올리기전검사판정(bundle, record, findings, opts);
     await require('./lib/고유학습포집.js').flushLearningCaptures();
@@ -2082,6 +2133,7 @@ if (require.main === module) main().catch((error) => { console.error(error.stack
 
 module.exports = { run, audienceTestFindings, 게시관문권고, checkVideo, parseArgs, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, stutterReason, stutterFinding, stutterSummary, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices, measureTangle, measureTangleRust, measureTanglePython, pyFixed, 엉킴행맞음,
   scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings, soundRhythmFindings, 소리박자안전, 소리박자끔, 건너뜀목록, 포집올리기전검사판정,
+  현지어검사결과, 포집현지어검사결과,
   visualDiversityFindings, resourcePdfFindings, 시각다양성안전, 자료PDF안전, 시각다양성끔, 자료PDF끔,
   parodyRightsFindings, artistRightsFindings, 패러디권리안전, 인물권리안전, 패러디권리끔, 인물권리끔,
   AI_LABEL_PLATFORMS, AI_POLICY_FIX_FROM, bundleDateInfo, bundleDateYmd, aiEvidenceItems, aiEvidenceOf, aiLabelReason, reasonCoversEvidence, aiLabelFindings, aiLabelBlock,

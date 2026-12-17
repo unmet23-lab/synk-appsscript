@@ -178,6 +178,28 @@ test('알림 줄을 남기고, 나중에 그 줄이 고쳐졌는지 센다', () 
 
 // ── 전체 점검: 파일 목록 공유 · 코드 파일 사전 거르기(2026-12-03) ─────────────────
 
+test('메모 위치 계산이나 목록 읽기가 실패해도 Git 밖의 전달받은 파일은 검사한다', t => {
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'stale-memo-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const previous = process.env.SYNK_MEMORY_DIR;
+  t.after(() => {
+    if (previous === undefined) delete process.env.SYNK_MEMORY_DIR;
+    else process.env.SYNK_MEMORY_DIR = previous;
+  });
+  delete process.env.SYNK_MEMORY_DIR;
+  const common = t.mock.method(require('../tools/lib/공용작업본.js'), '공용작업본', () => { throw Error('no worktree'); });
+  const file = 'docs/계획.md';
+  fs.mkdirSync(path.join(tmp, 'docs'));
+  fs.writeFileSync(path.join(tmp, file), '## 여쭐 것\n- 확인할 내용');
+  const scan = () => n.전체점검(tmp, { 파일목록: [file] });
+  const result = scan();
+  assert.equal(common.mock.callCount(), 1);
+  assert.equal(result.메모, 0);
+  assert.deepEqual(result.계획표.map(x => x.경로), [file]);
+  process.env.SYNK_MEMORY_DIR = path.join(tmp, file);
+  assert.deepEqual(scan(), result);
+});
+
 test('전체점검 — 파일목록 · 폴더집합을 넘겨도 결과가 같고, 코드 원문 사전 거르기는 걸리는 파일과 안 걸리는 파일(템플릿 보간 포함)을 예전과 똑같이 가른다', () => {
   const { execFileSync } = require('node:child_process');
   const os = require('node:os');

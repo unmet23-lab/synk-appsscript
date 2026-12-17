@@ -232,7 +232,8 @@ export function scanSpool(spoolDir) {
     if (c.signatureValid) bump(e.taskSignatures, c.signature, n); else e.invalidSignature += n;
     if (bucket !== 'active') return;
     if (!valid) e.wouldQuarantine += n;
-    else if (c.signatureValid) e.eligibleSamples += n;
+    // 기존 결정에 잇는 사후 보상은 별도 표본이 아니다. 합성 부모를 만드는 게시 보상은 한 건으로 센다.
+    else if (c.signatureValid && !(c.kind === 'delayed_reward' && /^(?:fluency|motif)\./.test(c.signature))) e.eligibleSamples += n;
   }
   for (const e of Object.values(out.engines)) { e.taskSignatures = capSignatures(e.taskSignatures); e.executionLayers = plain(e.executionLayers); e.byKind = plain(e.byKind); }
   out.byKind = plain(out.byKind);

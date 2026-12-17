@@ -217,7 +217,8 @@ function plates(bundle) {
     const blog = ['naver-blog', 'tistory'].includes(platform);
     const { texts, manuscript, manuscriptFile: msFile } = blog ? { texts: {}, manuscript: null, manuscriptFile: null } : plateTexts(bundle, plate, platform);
     const coverPath = resolve(bundle, plate.표지 || (prep.표지 && typeof prep.표지 === 'object' ? prep.표지[account] : prep.표지));
-    const lang = plate.언어 || manuscript?.language || (platform === 'youtube' ? prep['유튜브 언어'] : null)
+    const plateLanguage = plate.언어 || manuscript?.language || null;
+    const lang = plateLanguage || (platform === 'youtube' ? prep['유튜브 언어'] : null)
       || (['synkbrief', 'yuhobuilds'].includes(brand) && ['youtube', 'instagram', 'tiktok'].includes(platform) ? 'ko' : null);
     const first = (...values) => values.find((v) => v !== undefined && v !== null);
     return {
@@ -227,7 +228,7 @@ function plates(bundle) {
       cover: coverPath && fs.existsSync(coverPath) ? coverPath : null,
       texts, manuscriptFile: msFile,
       keywordDm: manuscript?.dm?.keyword || null,
-      language: lang || null,
+      language: lang || null, declaredLanguage: plate.language ?? plate.lang ?? plateLanguage,
       audioLanguage: first(plate.말언어, plate.동영상언어, manuscript?.audioLanguage, lang) || null,
       ai: yesNo(first(plate.AI표시, plate['AI 표시'], prep['AI 표시'], prep.AI표시, manuscript?.alteredContent)),
       kids: yesNo(first(plate.아동용, prep.아동용, manuscript?.madeForKids, bundle.accounts[account]?.madeForKids)),

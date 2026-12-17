@@ -24,7 +24,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { acquireWarmWorktree, releaseWarmWorktree } from './lib/따뜻한사본풀.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createDeadline, formatKstDate, readJsonSafeSync, sha256Hex, stripUtf8Bom, writeFileAtomicSync } from './lib/cortex-common.mjs';
+import { createDeadline, formatKstDate, KST_OFFSET_MS, readJsonSafeSync, sha256Hex, stripUtf8Bom, writeFileAtomicSync } from './lib/cortex-common.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..');
@@ -47,6 +47,8 @@ export function autonomyMode(env = process.env) {
 }
 
 export const kstDay = (ms = Date.now()) => formatKstDate(new Date(ms).getTime());
+// 06시와 18시의 빈 발의를 구분하고 같은 반일 재실행은 기존 UUID를 유지한다.
+export const kstCycleSlot = now => new Date(new Date(now).getTime() + KST_OFFSET_MS).getUTCHours() < 12 ? 'am' : 'pm';
 
 // ── 원장(하루 상한) ──
 
@@ -842,7 +844,7 @@ export async function main(argv, { log = console.log, env = process.env, now = D
       const admittedCount = r.decisions.filter(d => d.status === 'ADMITTED').length;
       const approvalRequiredCount = r.decisions.filter(d => d.status === 'APPROVAL_REQUIRED' || d.status === 'APPROVAL_REQUIRED_DEFERRED').length;
       const route = approvalRequiredCount ? 'require_owner_approval' : admittedCount ? 'admit_autonomous' : 'idle_no_proposal';
-      const slot = new Date(new Date(now).getTime() + 9 * 3600_000).getUTCHours() < 12 ? 'am' : 'pm';
+      const slot = kstCycleSlot(now);
       const digest = sha256Hex(JSON.stringify(r.decisions.map(d => [d.cycle, d.status, d.ledger_key || ''])));
       capture.captureDecisionTrace({
         spoolDir, source: 'origin_autonomy_v3', businessUnit: 'CORE_OPS', taskSignature: 'motif.origin_autonomy.cycle',

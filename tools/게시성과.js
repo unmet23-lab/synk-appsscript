@@ -17,6 +17,8 @@
  *   node tools/게시성과.js --요약              장부만으로 요약을 다시 만든다(서버를 읽지 않는다)
  *   node tools/게시성과.js --고유예측 [--장부 경로] [--전체형식] [--json]  로컬 규칙으로만 형식별 예상 반응을 본다
  *   node tools/게시성과.js --원장보상백필 [--장부 경로] [--기존키파일 JSON] [--스풀 경로] [--드라이런] [--json]
+ *   node tools/게시성과.js --특징보강백필 [--장부 경로] [--실행] [--드라이런] [--json]
+ *     기본은 미리 보기입니다. --실행으로 전송하며 --드라이런을 함께 주면 미리 보기만 합니다.
  *   node tools/게시성과.js --참여비교 [--폴더 경로] [--언어 mn|all] [--json]  정본 장부로 참여형 4채널 성과를 비교한다. 지정한 편 폴더에 게시성과.jsonl이 있으면 그 장부만 쓴다.
  *   node tools/게시성과.js --연결목록 <json> [--실행]  주소·편·계정·구분·근거·이유를 확인해 기존 장부/게시결과에 잇는다(게시 안 함)
  *     게시결과에 다른 번호만 적힌 판(페북 페이지 게시물 번호)에 그 게시물의 주소를 이을 때는 「같은게시물」에 그 줄의 게시물ID를 글자 그대로 적는다
@@ -149,23 +151,126 @@ function 보상배수(line) {
 
 // PostgreSQL round(numeric,5)는 전송된 십진 문자열 기준이다. (0.100005).toFixed(5)는 0.10000으로 내려간다.
 const 보상소수 = new Intl.NumberFormat('en-US', { useGrouping: false, minimumFractionDigits: 5, maximumFractionDigits: 5 });
+function 보상정보(line) {
+  const raw = 보상배수(line);
+  if (raw === null) return null;
+  const base = 성과점수(line);
+  // 신규 포집, 서버 병합, 두 백필이 같은 RPC 상한과 반올림을 쓴다.
+  const seed = `post_perf:${line.post}:${line.point}:${보상소수.format(String(Math.min(1_000_000, raw)))}:${보상소수.format(String(base))}`;
+  return { raw, base, seed };
+}
+
 function 성과보상포집(line, opts = {}, seen) {
   try {
-    const raw = 보상배수(line);
-    if (raw === null) return null;
-    const base = 성과점수(line);
-    // 원장드레인의 RPC 상한도 같은 번호에 반영한다.
-    const seed = `post_perf:${line.post}:${line.point}:${보상소수.format(String(Math.min(1_000_000, raw)))}:${보상소수.format(String(base))}`;
+    const info = 보상정보(line);
+    if (!info) return null;
+    const { raw, base, seed } = info;
     if (seen?.has(seed)) return null;
     seen?.add(seed);
     return require('./lib/고유학습포집.js').captureDelayedReward({
       source: 'post_perf', businessUnit: 'MARKETING', rewardHorizon: 'AD_WATCH_72H',
       postKey: line.post, rawOutcomeValue: raw, baseUnhintedScore: base, penaltyScore: 0,
-      meta: { platform: line.platform, format: line.format, category: line.category },
+      meta: { platform: line.platform, format: line.format, category: line.category,
+        brand: line.brand, account: line.account, lang: line.lang, role: line.role },
       seed,
       ...(opts.spoolDir ? { spoolDir: opts.spoolDir } : {}),
     });
   } catch { return null; }
+}
+
+const featureRpc = 'system_backfill_post_perf_closed_features';
+const cohortKeys = ['brand', 'lang', 'role'];
+
+// DB 쪽에 설치할 RPC 정의다. CLI는 이 DDL을 실행하지 않고 설치된 함수만 호출한다.
+// 동시 변경도 덮지 않도록 누락 판정과 병합을 같은 UPDATE에서 한다.
+function postFeatureBackfillRpcSql() {
+  const { sovereignFeatureTokens } = require('./lib/판단모델연결.js');
+  // 구형 판단 모듈에 brand와 role이 없을 때도 참조 SQL은 정해진 코드만 허용한다.
+  const tokens = {
+    brand: ['lab', 'path', 'pulse', 'shift', 'synkbrief', 'yuhobuilds', 'other'],
+    role: ['reach', 'nurture', 'authority', 'conversion', 'none', 'other'],
+    ...sovereignFeatureTokens,
+  };
+  const missing = key => `nullif(btrim(t.state_snapshot->>'${key}'), '') is null`;
+  const valid = key => `s.${key} in ('${tokens[key].join("','")}')`;
+  const fill = key => `(${missing(key)} and ${valid(key)})`;
+  return `create or replace function engine.${featureRpc}(p_rows jsonb)
+returns bigint language sql security definer set search_path = pg_catalog, pg_temp as $body$
+  with changed as (
+    update engine.synk_decision_traces t
+       set state_snapshot = t.state_snapshot || jsonb_strip_nulls(jsonb_build_object(
+         ${cohortKeys.map(k => `'${k}', case when ${fill(k)} then s.${k} end`).join(',\n         ')}))
+      from jsonb_to_recordset(p_rows) as s(trace_id uuid, brand text, lang text, role text)
+     where jsonb_array_length(p_rows) between 1 and 100 and t.trace_id = s.trace_id
+       and t.actor_scope = 'SYSTEM_INTERNAL' and t.synk_user_id is null
+       and t.execution_layer = 'L0_CODE' and t.model_provider_id = 'internal-post-perf'
+       and t.task_signature = 'marketing.post_perf.ad_watch_72h'
+       and t.sovereign_model_id is null and t.frontier_assimilation_id is null
+       and jsonb_typeof(t.state_snapshot) = 'object'
+       and (${cohortKeys.map(fill).join('\n         or ')})
+    returning 1
+  ) select count(*) from changed
+$body$;
+revoke all on function engine.${featureRpc}(jsonb) from public, anon, authenticated, service_role, tier4_anon_ingestor, tier4_user_backend, tier4_system_worker, tier4_origin_autonomy;
+grant execute on function engine.${featureRpc}(jsonb) to tier4_system_worker;`;
+}
+
+// 서버는 해당 내부 72시간 trace의 누락 키만 한 트랜잭션에서 채운다. 다른 쓰기 경로로 재시도하지 않는다.
+async function sendClosedFeatures(p_rows, { env, fetchImpl }) {
+  const { loadSupabaseConfig, assertSupabaseUrl, resolveAllowedSupabaseRefs } = await import('./원장드레인.mjs');
+  const config = loadSupabaseConfig(env);
+  if (!config?.url || typeof config.key !== 'string' || !config.key || /\s/.test(config.key)) throw Error('TIER4_CONFIG_INVALID');
+  const origin = assertSupabaseUrl(config.url, { allowedRefs: resolveAllowedSupabaseRefs(env) });
+  try {
+    const response = await fetchImpl(`${origin}/functions/v1/tier4-drain/${featureRpc}`, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
+      headers: { 'Content-Type': 'application/json', apikey: config.key, Authorization: 'Bearer ' + config.key },
+      body: JSON.stringify({ p_rows }),
+    });
+    if (!response.ok) throw Error();
+    const body = await response.json();
+    const result = body?.result ?? body?.data;
+    if (body?.ok !== true || body.error || (body.rpc && body.rpc !== featureRpc) ||
+        !Number.isSafeInteger(result) || result < 0 || result > p_rows.length) throw Error();
+    return result;
+  } catch { throw Error('TIER4_FEATURE_BACKFILL_FAILED'); }
+}
+
+async function backfillPostFeatures({ ledgerPath = path.join(REPO_DEFAULT, LEDGER), dryRun = true,
+  env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  const { deterministicUuid, postCohort } = require('./lib/고유학습포집.js');
+  const rows = new Map();
+  const summary = { ok: true, dryRun, total72h: 0, targets: 0, sent: 0, distribution: { brand: {}, lang: {}, role: {} } };
+  // 한 게시물도 점수가 바뀌면 별개 trace다. 같은 시드의 재기록은 키별로 한 번만 센다.
+  for (const line of readLedger(ledgerPath)) {
+    const info = 보상정보(line);
+    if (!info) continue;
+    summary.total72h++;
+    const trace_id = deterministicUuid('trace:' + info.seed);
+    const features = postCohort(line);
+    if (!Object.keys(features).length) continue;
+    const row = rows.get(trace_id) ?? { trace_id };
+    for (const [key, value] of Object.entries(features)) {
+      if (row[key] === undefined || ['other', 'unknown', 'none'].includes(row[key])) row[key] = value;
+    }
+    rows.set(trace_id, row);
+  }
+  const targets = [...rows.values()];
+  summary.targets = targets.length;
+  for (const row of targets) {
+    for (const [key, counts] of Object.entries(summary.distribution)) {
+      if (row[key]) counts[row[key]] = (counts[row[key]] ?? 0) + 1;
+    }
+  }
+  if (dryRun === false) {
+    summary.updated = 0;
+    for (let i = 0; i < targets.length; i += 100) {
+      const batch = targets.slice(i, i + 100);
+      summary.updated += await sendClosedFeatures(batch, { env, fetchImpl });
+      summary.sent += batch.length;
+    }
+  }
+  return summary;
 }
 
 // 받기와 백필이 같은 판정을 고른다. 시각이 없으면 유효한 시각보다 앞에 두고, 동률은 뒤 줄을 쓴다.
@@ -745,6 +850,7 @@ function 인자(argv) {
     else if (a === '--고유예측') o.고유예측 = true;
     else if (a === '--전체형식') o.전체형식 = true;
     else if (a === '--원장보상백필') o.원장보상백필 = true;
+    else if (a === '--특징보강백필') o.특징보강백필 = true;
     else if (a === '--드라이런') o.드라이런 = true;
     else if (['--장부', '--기존키파일', '--스풀'].includes(a)) {
       const file = argv[++i];
@@ -781,8 +887,12 @@ function 인자(argv) {
   }
   if (o.폴더 && !o.참여비교) throw new Error('--폴더는 --참여비교와 함께 사용합니다.');
   if (o.전체형식 && !o.고유예측) throw Error('--전체형식은 --고유예측과 함께 사용합니다.');
-  if (o.고유예측 && o.원장보상백필) throw Error('--고유예측과 --원장보상백필은 따로 실행합니다.');
-  if (!o.원장보상백필 && (o.드라이런 || (o.장부 && !o.고유예측) || o.기존키파일 || o.스풀)) throw Error('--원장보상백필을 함께 지정합니다.');
+  if ([o.고유예측, o.원장보상백필, o.특징보강백필].filter(Boolean).length > 1) throw Error('--고유예측과 --원장보상백필, --특징보강백필은 따로 실행합니다.');
+  if (o.특징보강백필 && (o.값들.length || argv.some(a => a.startsWith('--') &&
+      !['--특징보강백필', '--장부', '--실행', '--드라이런', '--json', '--help'].includes(a)))) {
+    throw Error('--특징보강백필에는 --장부, --실행, --드라이런, --json만 함께 지정합니다.');
+  }
+  if (!o.원장보상백필 && ((!o.특징보강백필 && (o.드라이런 || (o.장부 && !o.고유예측))) || o.기존키파일 || o.스풀)) throw Error('--원장보상백필을 함께 지정합니다.');
   return o;
 }
 
@@ -1066,6 +1176,12 @@ async function main(argv) {
       고유예측마크다운(summary) || `활성 SYNK-Taste-1 규칙 없음 (확인 ${summary.checked}개 형식)`);
     return;
   }
+  if (o.특징보강백필) {
+    const result = await backfillPostFeatures({ ledgerPath: o.장부 || path.join(repo, LEDGER), dryRun: !o.실행 || !!o.드라이런 });
+    console.log(o.json ? JSON.stringify(result) :
+      `${result.dryRun ? '[드라이런] ' : ''}특징 보강 대상 ${result.targets}건, 전송 ${result.sent}건\n${JSON.stringify(result.distribution)}`);
+    return;
+  }
   if (o.원장보상백필) {
     const result = await backfillRewardSpool({ ledgerPath: o.장부 || path.join(repo, LEDGER),
       existingKeysFile: o.기존키파일, spoolDir: o.스풀, dryRun: !!o.드라이런 });
@@ -1166,4 +1282,5 @@ if (require.main === module) {
   });
 }
 
-module.exports = { appendLines, 성과점수, 성과보상포집, 최신보상판정, backfillRewardSpool, 인자, 화면값, run, 실사학습갱신, 실사학습파일, 지문분석, 지문칸, summarize, readLedger, screensOf, latestJudgments, signature, ledgerLine, metaOf, onlyMine, unregisteredOf, LEDGER, SUMMARY };
+module.exports = { appendLines, 성과점수, 성과보상포집, 최신보상판정, backfillRewardSpool, backfillPostFeatures, postFeatureBackfillRpcSql,
+  인자, 화면값, run, 실사학습갱신, 실사학습파일, 지문분석, 지문칸, summarize, readLedger, screensOf, latestJudgments, signature, ledgerLine, metaOf, onlyMine, unregisteredOf, LEDGER, SUMMARY };

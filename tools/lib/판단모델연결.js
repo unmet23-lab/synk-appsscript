@@ -221,6 +221,8 @@ const 고유토큰 = v => typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.tes
   !/\d{7}|^[a-f\d]{16,}$|^(?:sk-|sb_secret_|sbp_|AIza|eyJ)/i.test(v) && !민감한가(v);
 const 범주 = {
   lang: new Set('ko mn ru kk uk ja zh th ar my vi en es fr de id pt other unknown'.split(' ')),
+  brand: new Set(['lab', 'synkbrief', 'yuhobuilds', 'pulse', 'shift', 'path', 'other', 'unknown']),
+  role: new Set(['reach', 'nurture', 'authority', 'conversion', 'none', 'other']),
   platform: new Set('instagram youtube threads facebook tiktok x twitter naver blog linkedin rutube telegram vk xiaohongshu unknown other'.split(' ')),
   format: new Set('youtube-shorts youtube-video instagram-reels instagram-post facebook-reels tiktok-video rutube-video telegram-post threads-post vk-clip naver-blog-post xiaohongshu-note unknown other'.split(' ')),
   category: new Set(('refund_billing business_inquiry legal_copyright dispute_anger abuse_hate personal_sensitive ' +
@@ -252,6 +254,8 @@ function 특징키(task, state) {
   if (task.startsWith('taste.goreusim.')) return '{}';
   const features = {};
   for (const k of sovereignFeatureKeys) {
+    // 과거 현지어 검사 원장에서도 판정값은 학습과 조회의 특징으로 쓰지 않는다.
+    if (k === 'passed' && task === 'fluency.locale_prefilter.verdict') continue;
     if (!Object.hasOwn(state, k) || state[k] === undefined || state[k] === null) continue;
     const v = state[k];
     if (여부칸.includes(k)) {
@@ -268,6 +272,8 @@ function 특징키(task, state) {
       features[k] = v.toLowerCase();
     }
   }
+  // 72시간 진단은 형식과 게시 대상만 안다. 같은 형식에 옛 분류가 따로 붙어도 같은 키를 쓴다.
+  if (task === 'marketing.post_perf.ad_watch_72h' && features.platform && features.format) delete features.category;
   return Object.keys(features).length ? JSON.stringify(features) : null;
 }
 
@@ -320,22 +326,35 @@ function sovereignAnswer(rules, task, state, q, choiceMap, scoreChoices) {
   }
   const key = sovereignInput(task, state, type, choices);
   if (!key) return null;
-  // 원장은 AD_WATCH_72H, 게시 성과 조회는 72h를 쓴다. 두 표기로 규칙이 겹치면 아래 중복 검사에서 거절한다.
-  const post72h = task === 'marketing.post_perf.ad_watch_72h' && state.horizon === '72h';
-  const rewardKey = post72h ? 특징키(task, { ...state, horizon: 'ad_watch_72h' }) : key.featureKey;
-  let hit;
-  for (const r of rules) {
-    if (r?.outcome !== 'GRADUATED' || r.promotable !== true || r.task !== key.task || r.engine !== key.engine ||
-        (r.featureKey !== key.featureKey && r.featureKey !== rewardKey) || r.questionType !== type || !Array.isArray(r.choices) ||
-        r.choices.length !== key.choices.length || !key.choices.every((c, i) => c === r.choices[i])) continue;
-    if (hit) return null;
-    hit = r;
+  const post72h = task === 'marketing.post_perf.ad_watch_72h';
+  const stages = [new Set([key.featureKey])];
+  if (post72h) {
+    const features = JSON.parse(key.featureKey);
+    if (!['72h', 'ad_watch_72h'].includes(features.horizon)) return null;
+    // 원장과 조회의 시점 표기는 같은 단계에서 대조한다. 부분 조합을 추측하지 않는다.
+    const keysFor = s => new Set(['72h', 'ad_watch_72h'].map(horizon => 특징키(task, { ...s, horizon })));
+    stages[0] = keysFor(features);
+    const { platform, format, brand, lang, role } = features;
+    if (platform && format && (brand || lang || role)) stages.push(keysFor({ platform, format }));
   }
-  if (!hit) return null;
+  let hit;
+  for (const keys of stages) {
+    for (const r of rules) {
+      if (r?.outcome !== 'GRADUATED' || r.promotable !== true || r.task !== key.task || r.engine !== key.engine ||
+          !keys.has(r.featureKey) || r.questionType !== type || !Array.isArray(r.choices) ||
+          r.choices.length !== key.choices.length || !key.choices.every((c, i) => c === r.choices[i])) continue;
+      if (hit) return null;
+      hit = r;
+    }
+    if (hit) break;
+  }
+  if (!hit || ![undefined, 'deterministic', 'probabilistic'].includes(hit.ruleKind)) return null;
   const { label, confidence: c } = hit;
-  const validConfidence = Number.isFinite(c) && c >= 0 && c <= 1;
-  if (post72h && !validConfidence) return null;
-  const confidence = validConfidence ? c : 1;
+  const probabilistic = hit.ruleKind === 'probabilistic';
+  if (probabilistic && key.engine === sovereignEngines.guard) return null;
+  if (c !== undefined && (!Number.isFinite(c) || c < 0 || c > 1)) return null;
+  if ((post72h || probabilistic) && (c === undefined || c < 0.70)) return null;
+  const confidence = c ?? 1;
   if (type === 'choice' && key.choices.includes(label)) return { type, choice: reverse?.get(label) ?? label, confidence };
   if (type === 'yes_no' && typeof label === 'boolean') return { type: 'noul', noul: Number(label), confidence };
   if (type === 'score' && Number.isInteger(label) && label >= 0 && label < choices.length) return { type, score: label, confidence };

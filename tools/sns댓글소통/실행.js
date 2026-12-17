@@ -631,14 +631,22 @@ const 포집사유 = new Set([
   'quality_failed_twice', 'multilingual_name_auto', 'mongolian_name_auto', 'mongolian_date_auto', 'korean_birthday_name_auto',
 ]);
 const 포집코드 = (목록, 값) => 목록.has(값) ? 값 : 'other';
+const 이름날짜출처 = new Set([
+  'name_rule', 'date_rule', 'multilingual_name_auto', 'mongolian_name_auto',
+  'mongolian_date_auto', 'korean_birthday_name_auto',
+]);
+const 댓글규칙출처 = new Set([...이름날짜출처, 'rule']);
+const 댓글규칙인가 = fields => 댓글규칙출처.has(fields.source) &&
+  (fields.model == null || (typeof fields.model === 'string' && fields.model.startsWith('deterministic:'))) &&
+  (fields.executionLayer == null || fields.executionLayer === 'L0_CODE');
 
 function 포집댓글판정(key, row, persona, fields, pre, spoolDir) {
   return 고유학습포집.capturePrivateDecision(() => {
     const { safeAsciiToken } = 고유학습포집;
     const { status, reason } = fields;
     const safety = status === 'escalated' || status === 'spam_deleted' || reason === 'spam_suspect';
-    const deterministic = fields.source === 'name_rule' || fields.source === 'date_rule';
-    const rule = deterministic || fields.source === 'rule' || pre?.action === 'ignore' || pre?.action === 'escalate';
+    const rule = 댓글규칙인가(fields) || (!fields.source && pre?.action === 'ignore');
+    const deterministic = rule && 이름날짜출처.has(fields.source);
     return {
       source: 'sns_comment_auto', businessUnit: 'MARKETING',
       taskSignature: safety ? 'guard.sns_comment.safety' : 'fluency.sns_comment.triage',
@@ -662,8 +670,37 @@ function 포집댓글판정(key, row, persona, fields, pre, spoolDir) {
   }, spoolDir);
 }
 
+const 댓글결과 = Object.freeze({ __proto__: null,
+  sent: 'auto_reply', spam_deleted: 'spam_deleted', escalated: 'escalated',
+  hold: 'hold_review', ignored: 'hold_review', failed: 'hold_review',
+  unknown_unresolved: 'hold_review', deleting_unknown_unresolved: 'hold_review',
+});
+
+// 초안이나 모델의 추천은 정답이 아니다. 발송, 삭제, 사람 확인 등 처리 상태가 확정된 뒤에만 부른다.
+function 포집댓글결과(key, row, persona, fields, spoolDir) {
+  try {
+    if (!댓글규칙인가(fields) || (fields.status === 'failed' && fields.reason === 'triage_save_retry')) return;
+    const verdict = 댓글결과[fields.status];
+    if (!verdict) return;
+    const { closedToken, captureOutcomePair } = 고유학습포집;
+    const features = {
+      platform: closedToken('platform', row.platform) || closedToken('platform', key.split(':')[0]) || 'unknown',
+      lang: closedToken('lang', row.lang ?? row.language) || closedToken('lang', persona?.language) || 'unknown',
+      category: closedToken('category', fields.category || fields.spamType || 'general') || 'other',
+      isChildReply: Boolean(row.parentExternalId),
+    };
+    const id = [key, row.triageRevision ?? row.revision ?? 0, ...(fields.attemptId ? [fields.attemptId] : []), verdict];
+    const success = verdict === 'auto_reply' || verdict === 'spam_deleted';
+    return captureOutcomePair({ provider: 'internal-comment-outcome', spoolDir, features, verdict,
+      seed: 'comment_outcome:' + sha256Hex(JSON.stringify(id)),
+      baseUnhintedScore: success ? 1 : verdict === 'escalated' ? 0.5 : 0,
+      penaltyScore: fields.status === 'failed' ? 1 : 0 });
+  } catch { /* 확정된 처리 결과는 그대로 둔다. */ }
+}
+
 /**
  * 한 회차 → { code, report }. deps(시험 · 서버): stateDir · fetchImpl · client · notifyImpl · callClaudeImpl · keyOptions · now · personasDoc · dmIndex · env · log
+ * 판정 원본(learningSpoolDir)과 실제 사후 결과(outcomeSpoolDir)는 따로 주입할 수 있다. 운영 기본값은 같은 원장 스풀이다.
  */
 async function run(opts, deps = {}) {
   const env = deps.env || process.env;
@@ -697,6 +734,8 @@ async function run(opts, deps = {}) {
     const state = 원장읽기(stateDir);
     다듬기(state, now);
     const 저장 = () => { if (!dry) 원장쓰기(stateDir, state); };
+    const 재확인결과 = (key, it) => 포집댓글결과(key, it,
+      doc.personas?.find(p => p.id === it.personaId), it, deps.outcomeSpoolDir);
     const client = deps.client || await 워크.connect({ fetchImpl: deps.fetchImpl, env });
 
     if (opts.mode === 'enable') {
@@ -794,6 +833,7 @@ async function run(opts, deps = {}) {
         세기(끝 ? 'triage_recovered' : 'triage_retry_failed');
         report.items.push({ key, action: 'triage_retry', status: it.status, saved: 끝 });
         저장();
+        if (끝 && it.cardState !== 'card_sent') 재확인결과(key, it);
       }
       for (const [key, it] of Object.entries(state.items)) {
         // sending은 send 도중 멈춘 회차다 — 결과를 모르니 unknown처럼 recheck로만 본다
@@ -802,7 +842,7 @@ async function run(opts, deps = {}) {
         if (!it.attemptId) {
           Object.assign(it, { status: 'unknown_unresolved', unresolvedReason: 'no_attempt_id', unresolvedAt: new Date(now).toISOString() });
           await 종결알림(it); 세기('recheck_unresolved');
-          report.items.push({ key, action: 'recheck', status: it.status }); 저장(); continue;
+          report.items.push({ key, action: 'recheck', status: it.status }); 저장(); 재확인결과(key, it); continue;
         }
         const since = Date.parse(it.unknownAt || it.decidedAt || 0);
         if (now - since < 10 * 60_000) { 세기('recheck_wait'); continue; }
@@ -841,6 +881,7 @@ async function run(opts, deps = {}) {
         }
         report.items.push({ key, action: 'recheck', status: it.status });
         저장();
+        재확인결과(key, it);
       }
       if (opts.mode === 'recheck') { 이름내보내기실행(); return { code: 0, report: { ...report, status: 'ok' } }; }
     }
@@ -955,10 +996,17 @@ async function run(opts, deps = {}) {
 
     const 기록 = (key, row, persona, fields, pre) => {
       const prev = state.items[key] || {};
+      // 앞 회차의 규칙 출처와 시도 ID를 새 모델 답장이나 이관에 물려주지 않는다.
       state.items[key] = { ...prev, key, inboxId: row.id, channelId: row.channelId, externalId: row.externalId,
+        lang: row.lang ?? row.language ?? null, platform: row.platform, revision: row.triageRevision ?? row.revision ?? 0,
+        source: fields.source, attemptId: fields.attemptId, triageRevision: row.triageRevision, reason: fields.reason,
         threadTargetId: row.threadTargetId || row.rootExternalId || prev.threadTargetId || row.parentExternalId || row.externalId, parentExternalId: row.parentExternalId || null,
-        authorKey: authorKeyOf(row), personaId: persona?.id || null, model: 생성.MODEL, promptVersion: doc.promptVersion, decidedAt: new Date(nowFn()).toISOString(), ...fields };
+        authorKey: authorKeyOf(row), personaId: persona?.id || null, model: 댓글규칙인가(fields) ? 'deterministic:' + fields.source : 생성.MODEL,
+        promptVersion: doc.promptVersion, decidedAt: new Date(nowFn()).toISOString(),
+        ...fields };
       저장();
+      // 수신함 저장과 알림이 모두 미결이면 이관이 확정된 시점에만 포집한다.
+      if (opts.mode === 'run' && !fields.needsTriageRetry) 포집댓글결과(key, row, persona, fields, deps.outcomeSpoolDir);
       if (!dry && prev.status !== fields.status && 포집상태.has(fields.status)) {
         포집댓글판정(key, row, persona, fields, pre, deps.learningSpoolDir);
       }
@@ -1013,8 +1061,10 @@ async function run(opts, deps = {}) {
     };
     const 에스컬레이션 = async (key, row, persona, channel, decision, pre) => {
       let d = decision;
+      let source = pre?.action === 'escalate' ? 'rule' : 'model';
       // 사전 분류에서 잡힌 건은 번역 · 추천 답장을 한 번 받아 붙인다(실패해도 사람에게는 넘긴다). 결과로 게시하지는 않는다.
       if (!d.suggestedReply && !키소진 && 생성수 < cfg.maxGenerationsPerRun) {
+        source = 'model';
         const g = await 생성하기(persona, row, channel, { skipSystem1Triage: true });
         if (g && g.keysExhausted) 키소진 = true;
         d = { ...d, commentKo: g.commentKo || d.commentKo, suggestedReply: g.action === 'error' ? '' : (g.suggestedReply || g.replyText || '') };
@@ -1040,8 +1090,8 @@ async function run(opts, deps = {}) {
       // 초안도 분류 메타도 못 남긴 일시 실패(conflict · error)는 표시해 둔다 — 카드까지 하루 상한에 막히면 다음 회차에 다시 분류하고(GC7),
       // 카드가 갔으면 다음 회차 시작 때 저장만 다시 한다(GA20). 그때 쓸 추천 답장 · 분류 메타 · 처음 본 revision을 원장에 같이 남긴다.
       const needsTriageRetry = draft.saved !== true && draft.triageSaved !== true && 초안일시실패(draft);
-      const 복구자료 = needsTriageRetry ? { suggestedReply: String(d.suggestedReply || ''), triage, triageRevision: row.revision, triageAttempts: 0 } : {};
-      기록(key, row, persona, { status: 'escalated', category: d.category, urgent: d.urgent === true, reason: d.reason, draftSaved: draft.saved === true, needsTriageRetry, ...복구자료,
+      const 복구자료 = needsTriageRetry ? { suggestedReply: String(d.suggestedReply || ''), triage, triageRevision: row.triageRevision ?? row.revision, triageAttempts: 0 } : {};
+      기록(key, row, persona, { status: 'escalated', source, category: d.category, urgent: d.urgent === true, reason: d.reason, draftSaved: draft.saved === true, needsTriageRetry, ...복구자료,
         cardState: 'card_pending', card: { text: 카드글({ persona, channel, row, decision: d }), silent: d.urgent !== true } }, pre);
       세기('escalated');
     };
@@ -1053,17 +1103,20 @@ async function run(opts, deps = {}) {
      */
     const 스팸처리 = async (key, row, persona, entry, info, 보고, suspectOnly = false) => {
       const ch = state.channels[row.channelId] || (state.channels[row.channelId] = 빈채널());
+      // 옛 삭제 요청의 spamSource만으로는 외국어 모델 검사 여부를 알 수 없다.
+      const 이어삭제 = ['deleting', 'deleting_unknown'].includes(entry?.status);
+      const source = 이어삭제 && entry.source !== info.source ? undefined : info.source;
       const 까닭 = String(info.reasonKo || '').trim() || '스팸·광고 댓글 삭제';
       const 의심 = async (why) => {
         const saved = await 초안저장(row, '', 분류('spam_suspect', persona, { reasonKo: info.reasonKo || '광고·스팸 의심 — 사람 확인 필요', commentKo: info.commentKo || '', category: 'spam_ad' }));
-        보류(key, row, persona, entry, saved, { reason: 'spam_suspect', holdWhy: why, spamType: info.spamType || null, spamSource: info.source || null });
+        보류(key, row, persona, entry, saved, { source, reason: 'spam_suspect', holdWhy: why, spamType: info.spamType || null, spamSource: info.source || null });
       };
       if (suspectOnly) return 의심('low_confidence');
       // GE7 — 응답이 끊긴(unknown) 삭제는 서버의 정착 대기(10분) 동안 다시 묻지 않는다(서버가 canDelete:false를 내려줘도 spam_suspect로 덮지 않는다). 그 뒤에는 같은 요청 키로만 읽기 재확인한다.
       const 결과모름 = entry?.status === 'deleting_unknown';
       if (결과모름) {
         if (row.deleted === true) {
-          기록(key, row, persona, { status: 'spam_deleted', reason: entry.reason || 'spam', spamType: entry.spamType || null, spamSource: entry.spamSource || null, deleteOutcome: 'already_deleted', attemptId: entry.attemptId || null, deletedAt: new Date(nowFn()).toISOString() });
+          기록(key, row, persona, { status: 'spam_deleted', source, reason: entry.reason || 'spam', spamType: entry.spamType || null, spamSource: entry.spamSource || null, deleteOutcome: 'already_deleted', attemptId: entry.attemptId || null, deletedAt: new Date(nowFn()).toISOString() });
           보고('spam_deleted', 'already_deleted'); return;
         }
         if (opts.mode !== 'run') { 보고('defer', 'delete_unknown_wait'); return; }
@@ -1081,7 +1134,7 @@ async function run(opts, deps = {}) {
       // 이번 회차에 삭제 제한이나 공용 Meta 속도 제한(429 · 쿨다운)이 걸린 채널은 더 지우지 않고 미룬다 — 답글 전용 로컬 예산(150/시간)은 스팸 삭제를 막지 않는다(GC13 · GB1 · GC4)
       if (삭제일시중지채널.has(row.channelId) || 공용속도제한채널.has(row.channelId)) { 보고('defer', 'spam_delete_rate_limited'); return; }
       // 지난 회차가 삭제 요청 중(deleting)에 끊겼거나 결과를 모르면(deleting_unknown) 같은 요청 키로 다시 물어 서버 원장의 결과를 받는다
-      const 이어묻기 = ['deleting', 'deleting_unknown'].includes(entry?.status) && typeof entry.attemptId === 'string' && entry.attemptId ? entry.attemptId : null;
+      const 이어묻기 = 이어삭제 && typeof entry.attemptId === 'string' && entry.attemptId ? entry.attemptId : null;
       // GC4 — 이어묻기라도 그때 산입한 시각이 지금 시간창(ch.deletedAt)에 남아 있을 때만 한도 검사를 건너뛴다.
       // 1시간이 지나 산입 기록이 정리됐으면 한도를 새로 보고 다시 산입한다(31번째 삭제 방지).
       // GE7 — 결과모름(deleting_unknown)의 같은 키 재조회는 새 DELETE가 아니라 서버의 읽기 전용 확인이다 — 한도에 다시 넣지 않는다.
@@ -1105,7 +1158,7 @@ async function run(opts, deps = {}) {
           if (!이미이번시간산입) { 산입시각 = new Date(nowFn()).toISOString(); ch.deletedAt = [...(ch.deletedAt || []), 산입시각]; }
           // 결과모름 재조회는 deleting_unknown 상태(unknownAt · recheckAttempts)를 그대로 두고 저장하지 않는다 — 끊겨도 다음 회차가 같은 키로 다시 묻는다
           if (결과모름) return null;
-          기록(key, row, persona, { status: 'deleting', attemptId, countedInDeleteLimit: true, ...(산입시각 ? { deleteLimitCountedAt: 산입시각 } : {}), reason: info.reason || 'spam', spamType: info.spamType || null, spamSource: info.source || null, failures: entry?.failures || 0 });
+          기록(key, row, persona, { status: 'deleting', source, attemptId, countedInDeleteLimit: true, ...(산입시각 ? { deleteLimitCountedAt: 산입시각 } : {}), reason: info.reason || 'spam', spamType: info.spamType || null, spamSource: info.source || null, failures: entry?.failures || 0 });
           return null;
         },
       });
@@ -1114,12 +1167,12 @@ async function run(opts, deps = {}) {
       if (r.outcome === 'deleted' || r.outcome === 'already_deleted') {
         // 이미 지워져 있던 건(원격 404)은 삭제 호출이 없었다 — 한도에는 실제로 지운 것만 센다
         if (r.outcome === 'already_deleted') 산입되돌리기();
-        기록(key, row, persona, { status: 'spam_deleted', reason: info.reason || 'spam', spamType: info.spamType || null, spamSource: info.source || null, deleteOutcome: r.outcome, attemptId: r.attemptId || null, deletedAt: r.deletedAt || iso });
+        기록(key, row, persona, { status: 'spam_deleted', source, reason: info.reason || 'spam', spamType: info.spamType || null, spamSource: info.source || null, deleteOutcome: r.outcome, attemptId: r.attemptId || null, deletedAt: r.deletedAt || iso });
         보고('spam_deleted', info.reason || info.spamType || 'spam'); return;
       }
       if (r.outcome === 'protected') {
         산입되돌리기();
-        기록(key, row, persona, { status: 'ignored', reason: `delete_protected:${r.errorCode || 'PROTECTED'}`, spamType: info.spamType || null });
+        기록(key, row, persona, { status: 'ignored', source, reason: `delete_protected:${r.errorCode || 'PROTECTED'}`, spamType: info.spamType || null });
         보고('ignore', `delete_protected:${r.errorCode || 'PROTECTED'}`); return;
       }
       // 원격에 나가지 않은 것이 확실한 거절(사전 4xx · 삭제 경로 없음)만 한도에서 뺀다. unknown · 서버가 받은 뒤의 실패는 한도에 남긴다.
@@ -1151,13 +1204,13 @@ async function run(opts, deps = {}) {
       if (r.outcome === 'unknown') {
         const recheckAttempts = (entry?.recheckAttempts || 0) + (이어묻기 ? 1 : 0);
         const 상한 = 결과모름 && recheckAttempts >= 재확인상한;
-        기록(key, row, persona, { status: 상한 ? 'deleting_unknown_unresolved' : 'deleting_unknown', reason: info.reason || entry?.reason || 'spam', errorCode: r.errorCode || null,
+        기록(key, row, persona, { status: 상한 ? 'deleting_unknown_unresolved' : 'deleting_unknown', source, reason: info.reason || entry?.reason || 'spam', errorCode: r.errorCode || null,
           spamType: info.spamType || entry?.spamType || null, spamSource: info.source || entry?.spamSource || null, attemptId: r.attemptId || 이어묻기 || null,
           unknownAt: (결과모름 && entry?.unknownAt) || iso, recheckAttempts, deleteLimitCountedAt: 산입시각 || entry?.deleteLimitCountedAt || null, failures: entry?.failures || 0,
           ...(상한 ? { unresolvedAt: iso } : {}) });
         보고(상한 ? 'failed' : 'defer', 상한 ? 'delete_unknown_unresolved' : 'delete_unknown'); return;
       }
-      기록(key, row, persona, { status: 'failed', reason: `spam_delete_${r.outcome}`, errorCode: r.errorCode || null, spamType: info.spamType || null, attemptId: r.attemptId || null, failures: (entry?.failures || 0) + 1 });
+      기록(key, row, persona, { status: 'failed', source, reason: `spam_delete_${r.outcome}`, errorCode: r.errorCode || null, spamType: info.spamType || null, attemptId: r.attemptId || null, failures: (entry?.failures || 0) + 1 });
       보고('failed', r.errorCode || `spam_delete_${r.outcome}`);
     };
 
@@ -1190,13 +1243,13 @@ async function run(opts, deps = {}) {
       if (dry) { 보고(pre.action, pre.reason); continue; }
       // GE7 — 결과를 모르는 삭제(deleting_unknown)는 다시 분류하지 않고 같은 요청 키 재조회(10분 정착 대기 뒤)로만 이어 간다
       if (entry?.status === 'deleting_unknown') {
-        await 스팸처리(key, row, persona, entry, { reason: entry.reason || 'spam', spamType: entry.spamType || null, reasonKo: entry.reasonKo || '', source: entry.spamSource || 'rule' }, 보고);
+        await 스팸처리(key, row, persona, entry, { reason: entry.reason || 'spam', spamType: entry.spamType || null, reasonKo: entry.reasonKo || '', source: entry.spamSource }, 보고);
         continue;
       }
 
       if (pre.action === 'hold_truncated') {
         const saved = await 초안저장(row, '', 분류('hold', persona, { reason: 'content_truncated', reasonKo: '원댓글이 길어 일부만 수집돼 자동으로 삭제하거나 답장하지 않고 사람 확인으로 남겼어요.' }));
-        보류(key, row, persona, entry, saved, { reason: 'content_truncated' });
+        보류(key, row, persona, entry, saved, { source: 'rule', reason: 'content_truncated' });
         continue;
       }
       if (pre.action === 'delete_spam') {
@@ -1222,11 +1275,12 @@ async function run(opts, deps = {}) {
             await 에스컬레이션(key, row, persona, channel, { category, urgent, reason, commentKo: t.commentKo });
             보고('escalate', reason); continue;
           }
+          info.source = 'model';
           info.commentKo = t.commentKo;
         }
         await 스팸처리(key, row, persona, entry, info, 보고); continue;
       }
-      if (pre.action === 'ignore') { 기록(key, row, persona, { status: 'ignored', reason: pre.reason }, pre); 보고('ignore', pre.reason); continue; }
+      if (pre.action === 'ignore') { 기록(key, row, persona, { status: 'ignored', source: 'rule', reason: pre.reason }, pre); 보고('ignore', pre.reason); continue; }
       if (pre.action === 'skip') {
         if (pre.reason === 'dm_owned') 기록(key, row, persona, { status: 'dm_owned', reason: 'dm_owned' });
         보고('skip', pre.reason); continue;
@@ -1304,6 +1358,7 @@ async function run(opts, deps = {}) {
         ? 몽골날짜답글시도({ persona, row, rows, strippedText, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 날짜게시물: 날짜게시물인가(row, rows, 날짜게시물캐시), 게시물캐시: 날짜게시물캐시 })
         : null;
       const 규칙결정 = 이름결정 || 날짜결정;
+      const 규칙정보 = 규칙결정 ? { source: 규칙결정.source, model: 이름모델(규칙결정) } : {};
       // GB5 — 채널 한도(회차 · 시간)에 걸린 댓글:
       //   ① 결정적 이름 요청(위험 아님)이거나 ② 이미 한 번 분류해 안전(deferred_safe)으로 적어 둔 댓글은 Claude 없이 바로 미룬다.
       //   그 밖의 새 댓글은 생성 예산 안에서 한 번만 분류한다 — 사전 분류가 못 잡은 위험(「이 영상 제가 만든 거랑 똑같네요」)은 바로 사람에게 올리고,
@@ -1337,7 +1392,7 @@ async function run(opts, deps = {}) {
       if (g.action === 'hold') {
         const draftText = g.replyText || g.suggestedReply || '';
         const saved = await 초안저장(row, draftText, 분류('hold', persona, g));
-        보류(key, row, persona, entry, saved, { reason: g.reason, replyText: draftText, issues: g.issues || null });
+        보류(key, row, persona, entry, saved, { reason: g.reason, replyText: draftText, issues: g.issues || null, ...규칙정보 });
         continue;
       }
       // g.action === 'reply' — 채널 한도면 hold로 끝내지 않고 미뤄 다음 회차에 자동 게시한다. 안전 판정만 원장에 남기고(답글 문구는
@@ -1351,7 +1406,7 @@ async function run(opts, deps = {}) {
         const saved = await 초안저장(row, g.replyText, 분류('hold', persona, { ...g, reason: why, reasonKo: '' }));
         let nameRequestId;
         if (이름결정 && why === 'shadow_draft' && !초안일시실패(saved)) { nameRequestId = 이름후보준비(entry, row, g); 세기('name_auto_drafted'); }
-        보류(key, row, persona, entry, saved, { reason: why, replyText: g.replyText, ...(규칙결정 ? { source: g.source, model: 이름모델(g), ...(nameRequestId ? { nameRequestId } : {}) } : {}) });
+        보류(key, row, persona, entry, saved, { reason: why, replyText: g.replyText, ...규칙정보, ...(nameRequestId ? { nameRequestId } : {}) });
         continue;
       }
       // 생성하는 동안(GC5) · preview를 기다리는 동안(GA19) 창(기본 72시간)을 넘겼으면 보내지 않고 초안만
@@ -1359,7 +1414,7 @@ async function run(opts, deps = {}) {
       const 창넘김 = () => !Number.isFinite(댓글시각) || nowFn() - 댓글시각 > opts.hours * 시간;
       const 창넘김보류 = async () => {
         const saved = await 초안저장(row, g.replyText, 분류('hold', persona, { ...g, reason: 'older_than_window', reasonKo: '답글을 만드는 동안 72시간이 지나 자동으로 올리지 않고 초안만 남겼어요.' }));
-        보류(key, row, persona, entry, saved, { reason: 'older_than_window', replyText: g.replyText, ...(규칙결정 ? { source: g.source, model: 이름모델(g) } : {}) });
+        보류(key, row, persona, entry, saved, { reason: 'older_than_window', replyText: g.replyText, ...규칙정보 });
       };
       if (창넘김()) { await 창넘김보류(); continue; }
       const 보류이름후보 = 이름결정 ? 이름후보항목만들기(row, g, entry?.nameRequestId || entry?.pendingNameCandidate?.keyHash) : null;
@@ -1371,7 +1426,7 @@ async function run(opts, deps = {}) {
         onBeforeSend: async ({ attemptId }) => {
           // preview 뒤 send 직전에 창을 다시 본다 — 넘겼으면 sending을 적지 않고 멈춘다(GA19)
           if (창넘김()) return { abort: 'older_than_window' };
-          기록(key, row, persona, { status: 'sending', attemptId, replyText: g.replyText, ...(규칙결정 ? { source: g.source, model: 이름모델(g), ...(이름결정 ? { pendingNameCandidate: 보류이름후보 } : {}) } : {}) });
+          기록(key, row, persona, { status: 'sending', attemptId, replyText: g.replyText, ...규칙정보, ...(이름결정 ? { pendingNameCandidate: 보류이름후보 } : {}) });
           return null;
         },
       });
@@ -1388,7 +1443,7 @@ async function run(opts, deps = {}) {
           if (item && !state.nameQueue[item.keyHash]) state.nameQueue[item.keyHash] = item;
           nameRequestId = item?.keyHash;
         }
-        기록(key, row, persona, { status: 'sent', remoteReplyId: sendResult.remoteReplyId, attemptId: sendResult.attemptId, replyText: g.replyText, sentAt: iso, resolved: sendResult.resolved?.saved === true, countedInRateLimit: true, pendingNameCandidate: undefined, ...(규칙결정 ? { source: g.source, model: 이름모델(g), ...(nameRequestId ? { nameRequestId } : {}) } : {}) });
+        기록(key, row, persona, { status: 'sent', remoteReplyId: sendResult.remoteReplyId, attemptId: sendResult.attemptId, replyText: g.replyText, sentAt: iso, resolved: sendResult.resolved?.saved === true, countedInRateLimit: true, pendingNameCandidate: undefined, ...규칙정보, ...(nameRequestId ? { nameRequestId } : {}) });
         if (이름결정) 세기('name_auto_replied');
         else if (날짜결정) 세기('date_auto_replied');
         보고('sent', 규칙결정 ? g.source : 'ok'); continue;
@@ -1399,14 +1454,14 @@ async function run(opts, deps = {}) {
         한도산입(ch, authorKey, row.channelId, iso);
         // 결과를 모르는 시도가 끼면 COMMENT_UNAVAILABLE 「연속」이 끊긴 것이다 — 연속 3번으로 오판하지 않게 비운다(GA6)
         ch.unavailableHits = [];
-        기록(key, row, persona, { status: 'unknown', attemptId: sendResult.attemptId, replyText: g.replyText, unknownAt: iso, countedInRateLimit: true, ...(규칙결정 ? { source: g.source, model: 이름모델(g), ...(이름결정 ? { pendingNameCandidate: 보류이름후보 } : {}) } : {}) });
+        기록(key, row, persona, { status: 'unknown', attemptId: sendResult.attemptId, replyText: g.replyText, unknownAt: iso, countedInRateLimit: true, ...규칙정보, ...(이름결정 ? { pendingNameCandidate: 보류이름후보 } : {}) });
         if (이름결정) 세기('name_auto_unknown');
         보고('unknown', sendResult.reason || 'unknown'); continue;
       }
       // failed · not_sent — 정책 차단(368) · 반복 429는 채널을 24시간 쉰다
       const code = String(sendResult.errorCode || sendResult.code || sendResult.reason || '');
       if (대댓글종결코드.has(code)) {
-        기록(key, row, persona, { status: 'ignored', reason: code, errorCode: code, attemptId: sendResult.attemptId || null, pendingNameCandidate: undefined });
+        기록(key, row, persona, { status: 'ignored', reason: code, errorCode: code, attemptId: sendResult.attemptId || null, pendingNameCandidate: undefined, ...규칙정보 });
         보고('ignore', code); continue;
       }
       // GB1 — 회차 도중 Meta 사용량 차단(META_USAGE_THROTTLED)은 실패 · 24시간 정지가 아니라 즉시 일시 유예로 전환한다
@@ -1444,7 +1499,7 @@ async function run(opts, deps = {}) {
           try { await notify(`[SNS 댓글 자동 답글] ${persona.personaName} 채널을 24시간 쉬어요(${알림까닭}). 워크스페이스 수신함에서 상태를 봐 주세요.`, { silent: true }); } catch { /* 다음 회차 */ }
         }
       }
-      기록(key, row, persona, { status: 'failed', attemptId: sendResult.attemptId || null, errorCode: code || null, replyText: g.replyText, failures: (entry?.failures || 0) + 1 });
+      기록(key, row, persona, { status: 'failed', attemptId: sendResult.attemptId || null, errorCode: code || null, replyText: g.replyText, failures: (entry?.failures || 0) + 1, ...규칙정보 });
       보고('failed', code || 'failed');
     }
 
@@ -1472,12 +1527,14 @@ async function run(opts, deps = {}) {
           Object.assign(it, { status: 'failed', reason: 'triage_save_retry', failures: (it.failures || 0) + 1 });
           세기('triage_retry');
         }
-        저장(); continue;
+        저장();
+        continue;
       }
       let r;
       try { r = await notify(it.card.text, { silent: it.card.silent !== false }); } catch (e) { r = { ok: false, error: e.message }; }
       if (r?.ok) { it.cardState = 'card_sent'; it.cardSentAt = new Date(nowFn()).toISOString(); if (!긴급 && !운영안내) state.escalations.count += 1; 세기('card_sent'); } else 세기('card_failed');
       저장();
+      if (opts.mode === 'run' && r?.ok && it.status === 'escalated' && it.needsTriageRetry) 재확인결과(it.key, it);
     }
     if (키소진 && state.alerts.keyExhaustedDay !== 오늘) {
       state.alerts.keyExhaustedDay = 오늘;
@@ -1507,4 +1564,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { parseArgs, run, main, 포집댓글판정, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 대댓글자격, 이름안내답글인가, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름문구, 몽골이름답글시도, 몽골날짜답글시도, 이름답글시도, 이름후보내보내기, 이름후보목록, 이름게시물인가, 한국이름게시물인가, 날짜게시물인가 };
+module.exports = { parseArgs, run, main, 포집댓글판정, 포집댓글결과, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 대댓글자격, 이름안내답글인가, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름문구, 몽골이름답글시도, 몽골날짜답글시도, 이름답글시도, 이름후보내보내기, 이름후보목록, 이름게시물인가, 한국이름게시물인가, 날짜게시물인가 };

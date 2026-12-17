@@ -198,6 +198,34 @@ const postFormats = Object.freeze({ __proto__: null,
   공모: 'contest', contest: 'contest', 디자인: 'design', design: 'design', 팁: 'ai_tip', ai_tip: 'ai_tip',
 });
 const postToken = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
+const accountLang = Object.freeze({ __proto__: null,
+  tw: 'zh', us: 'en', nz: 'en', ph: 'en', in: 'en', vn: 'vi', jp: 'ja', br: 'pt', mx: 'es', py: 'es',
+  ru: 'ru', th: 'th', id: 'id', mm: 'my', uz: 'other', kg: 'other', kh: 'other', lk: 'other', np: 'other',
+});
+const postRole = Object.freeze({ __proto__: null, 유입: 'reach', 육성: 'nurture', 권위: 'authority', 전환: 'conversion' });
+
+function closedToken(key, value) {
+  const token = postToken(value);
+  return token && require('./판단모델연결.js').sovereignFeatureTokens[key]?.includes(token) ? token : undefined;
+}
+
+function postCohort(fields = {}) {
+  const account = postToken(fields.account);
+  const prefix = /^(pulse|lab|synkbrief|yuhobuilds|shift|path)-/.exec(account)?.[1];
+  // 계정 없이 옛 한글 형식과 자유 기입 브랜드만 있던 행의 특징은 그대로 둔다.
+  const fmt = postToken(fields.format);
+  const legacyFormat = postFormats[fmt] && !postFormatTypes.has(fmt);
+  const hasBrand = account || (postToken(fields.brand) && !legacyFormat);
+  const brand = closedToken('brand', fields.brand) ?? prefix ?? (hasBrand ? 'other' : undefined);
+  const lang = closedToken('lang', fields.lang) ??
+    (/^(synkbrief|yuhobuilds|pulse|shift)-/.test(account) ? 'ko' :
+      /^lab-(youtube|instagram|facebook|tiktok)$/.test(account) ? 'mn' :
+        accountLang[/^lab-([a-z]{2})-/.exec(account)?.[1]]);
+  const roleToken = postToken(fields.role);
+  const role = !roleToken ? (brand ? 'none' : undefined) :
+    postRole[roleToken] ?? closedToken('role', roleToken) ?? 'other';
+  return { ...(brand && { brand }), ...(lang && { lang }), ...(role && { role }) };
+}
 
 // 새 스풀을 쓸 때와 옛 스풀을 읽을 때 같은 닫힌 값만 채택한다.
 function postRewardFeatures(meta, postKey) {
@@ -209,7 +237,7 @@ function postRewardFeatures(meta, postKey) {
   const format = postFormatTypes.has(fmt) && (fmt.split('-', 1)[0] === platform ||
     (platform === 'blog' && fmt === 'naver-blog-post')) ? fmt : undefined;
   const category = postFormats[postToken(fields.category)] ?? postFormats[fmt];
-  return { ...(platform && { platform }), ...(format && { format }), ...(category && { category }) };
+  return { ...(platform && { platform }), ...(format && { format }), ...(category && { category }), ...postCohort(fields) };
 }
 
 function delayedRewardVerdict(base, penalty) {
@@ -233,6 +261,7 @@ function captureDelayedReward({ source = 'post_perf', businessUnit = 'MARKETING'
     const record = {
       schema: SCHEMA, recordKind: 'delayed_reward', capturedAt: new Date().toISOString(),
       source: String(source), businessUnit, rewardHorizon: String(rewardHorizon),
+      ...(Object.hasOwn(outcomeSources, source) && { taskSignature: outcomeSources[source].taskSignature }),
       postKey: postKey == null ? null : sha256Hex(String(postKey)),
       seed: sha256Hex(String(rewardSeed)), traceSeed: sha256Hex(String(traceSeed || rewardSeed)),
       trace_id: deterministicUuid(`trace:${traceSeed || rewardSeed}`), reward_id: deterministicUuid(`reward:${rewardSeed}`),
@@ -247,11 +276,47 @@ function captureDelayedReward({ source = 'post_perf', businessUnit = 'MARKETING'
   }
 }
 
+// 관측한 결과의 메뉴와 업무를 고정한다. 외부 모델의 판단이나 임의 본문은 받지 않는다.
+const outcomeSources = Object.freeze(Object.fromEntries([
+  ['internal-comment-outcome', 'fluency.sns_comment.triage', 'MARKETING', 'AUTOMATION_ZERO_FAULT',
+    ['auto_reply', 'spam_deleted', 'escalated', 'hold_review'], ['platform', 'lang', 'category', 'isChildReply']],
+  ['internal-locale-publish', 'fluency.locale_prefilter.verdict', 'CONTENTS', 'AUTOMATION_ZERO_FAULT',
+    ['pass', 'needs_fix'], ['lang', 'category']],
+  ['internal-tip-outcome', 'motif.tip_triage.verdict', 'SHIFT', 'D14_FEATURE_OUTCOME',
+    ['draft', 'record', 'reject'], ['category', 'bucket']],
+].map(([provider, taskSignature, businessUnit, rewardHorizon, choices, keys]) => [provider, Object.freeze({
+  taskSignature, businessUnit, rewardHorizon, candidateActions: Object.freeze(choices), keys: Object.freeze(keys),
+})])));
+
+function captureOutcomePair({ provider, features, verdict, seed, baseUnhintedScore, penaltyScore = 0, spoolDir } = {}) {
+  // 바깥 약속도 추적해야 첫 쓰기와 두 번째 쓰기 사이에 flush가 끝나지 않는다.
+  return track((async () => {
+    if (!Object.hasOwn(outcomeSources, provider) || typeof provider !== 'string') return { ok: false };
+    const { taskSignature, businessUnit, rewardHorizon, candidateActions, keys } = outcomeSources[provider];
+    if (!candidateActions.includes(verdict) || !seed || ![baseUnhintedScore, penaltyScore].every(
+      n => Number.isFinite(n) && n >= 0 && n <= 1)) return { ok: false };
+    const stateSnapshot = {};
+    for (const key of keys) {
+      const value = features?.[key];
+      const flag = key === 'isChildReply';
+      if (flag ? typeof value !== 'boolean' : !closedToken(key, value)) return { ok: false };
+      stateSnapshot[key] = flag ? value : postToken(value);
+    }
+    const common = { spoolDir, source: provider, businessUnit, taskSignature };
+    const trace = await captureDecisionTrace({ ...common, provider, executionLayer: 'L0_CODE',
+      stateSnapshot, candidateActions, chosenAction: { verdict }, seed, privateSeed: true });
+    if (!trace?.ok || trace.skipped) return trace;
+    // 드레인은 보상 시드가 부모 시드와 다를 때만 기존 결정에 보상을 잇는다.
+    return captureDelayedReward({ ...common, rewardHorizon, traceSeed: seed, seed: `outcome:${seed}`,
+      rawOutcomeValue: baseUnhintedScore, baseUnhintedScore, penaltyScore });
+  })());
+}
+
 /** 시험 · 짧게 끝나는 CLI용 — 아직 쓰는 중인 포집을 모두 기다린다(던지지 않는다) */
 async function flushLearningCaptures() {
   while (pending.size) await Promise.allSettled([...pending]);
 }
 
 module.exports = { capturePrivateDecision, safeAsciiToken, captureTasteDiff, captureDecisionTrace, captureDelayedReward,
-  postRewardFeatures, postRewardFormats,
+  postRewardFeatures, postRewardFormats, closedToken, postCohort, outcomeSources, captureOutcomePair,
   delayedRewardVerdict, deterministicUuid, signatureSlug, flushLearningCaptures, SCHEMA, NAMESPACE };

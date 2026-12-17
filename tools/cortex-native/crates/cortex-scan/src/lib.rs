@@ -3,6 +3,7 @@ mod policy;
 mod refs;
 pub mod retired;
 mod source;
+mod stale;
 
 use aho_corasick::AhoCorasick;
 use cortex_core::{Deadline, RequestFrame, EXIT_VIOLATION};
@@ -77,6 +78,7 @@ fn execute_with_recent(
         }
         "purge-scan" => purge(payload, deadline),
         "retired-paths" => retired::execute(payload, deadline),
+        "stale-scan" => stale::execute(request, deadline),
         _ => Err("CORTEX_NATIVE_UNKNOWN_COMMAND".into()),
     }
 }

@@ -81,6 +81,44 @@ fn tracked(root: &Path) -> io::Result<Tracked> {
 // Read only the path and flags from ordinary SHA-1 Git indexes. The command
 // fallback handles split/sparse indexes, extensions and unfamiliar formats.
 fn paths(data: &[u8]) -> Option<Tracked> {
+    let mut result = Tracked::default();
+    #[cfg(windows)]
+    {
+        result.ordinary = Some(Vec::new());
+    }
+    index_entries(data, |name, _mode, flags, extended| {
+        #[cfg(windows)]
+        if let Some(names) = &mut result.ordinary {
+            if in_scope(name) || name.eq_ignore_ascii_case(".gitignore") {
+                if !matches!(_mode, 0o100644 | 0o100755)
+                    || flags & 0xf000 != 0
+                {
+                    result.ordinary = None;
+                } else {
+                    names.push(name.to_owned());
+                }
+            }
+        }
+        if (name.starts_with("desktop/")
+            || name.starts_with("experiences/")
+            || name.starts_with("packages/"))
+            && customer(name)
+            && (source(name) || pkg(name))
+        {
+            result.files.insert(
+                name.to_owned(),
+                extended & 0x4000 != 0 || flags & 0xb000 != 0,
+            );
+        }
+        Some(())
+    })?;
+    Some(result)
+}
+
+pub(crate) fn index_entries(
+    data: &[u8],
+    mut visit: impl FnMut(&str, usize, u16, u16) -> Option<()>,
+) -> Option<()> {
     fn be(bytes: &[u8]) -> Option<usize> {
         Some(u32::from_be_bytes(bytes.try_into().ok()?) as usize)
     }
@@ -94,11 +132,6 @@ fn paths(data: &[u8]) -> Option<Tracked> {
     let count = be(data.get(8..12)?)?;
     let mut p = 12usize;
     let mut last = Vec::new();
-    let mut result = Tracked::default();
-    #[cfg(windows)]
-    {
-        result.ordinary = Some(Vec::new());
-    }
     for _ in 0..count {
         let begin = p;
         let flags = u16::from_be_bytes(data.get(p + 60..p + 62)?.try_into().ok()?);
@@ -133,29 +166,8 @@ fn paths(data: &[u8]) -> Option<Tracked> {
             return None;
         }
 
-        #[cfg(windows)]
-        if let Some(names) = &mut result.ordinary {
-            if in_scope(name) || name.eq_ignore_ascii_case(".gitignore") {
-                if !matches!(be(data.get(begin + 24..begin + 28)?)?, 0o100644 | 0o100755)
-                    || flags & 0xf000 != 0
-                {
-                    result.ordinary = None;
-                } else {
-                    names.push(name.to_owned());
-                }
-            }
-        }
-        if (name.starts_with("desktop/")
-            || name.starts_with("experiences/")
-            || name.starts_with("packages/"))
-            && customer(name)
-            && (source(name) || pkg(name))
-        {
-            result.files.insert(
-                name.to_owned(),
-                extended & 0x4000 != 0 || flags & 0xb000 != 0,
-            );
-        }
+        let mode = be(data.get(begin + 24..begin + 28)?)?;
+        visit(name, mode, flags, extended)?;
         p = end + 1;
         if version != 4 {
             p = begin + (p - begin).next_multiple_of(8);
@@ -167,7 +179,7 @@ fn paths(data: &[u8]) -> Option<Tracked> {
         }
         p += 8 + be(data.get(p + 4..p + 8)?)?;
     }
-    (p + 20 == data.len()).then_some(result)
+    (p + 20 == data.len()).then_some(())
 }
 fn tracked_cli(root: &Path) -> io::Result<HashMap<String, bool>> {
     let output = git(root)
