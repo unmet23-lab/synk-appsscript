@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import 판 from '../오리진판.js';
-import { 검수분석 } from './개선기획.mjs';
+import { 다른담당 } from './세션별추천.mjs';
+import { 작업제안, 검수분석 } from './개선기획.mjs';
 import { 업무효과 } from './업무효과.mjs';
 import { 운영반복 } from './성과후속.mjs';
 import { 변화글 } from './개선추적.mjs';
@@ -53,7 +54,7 @@ export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 
   const 관측 = 보고.실적.flatMap(x => Array.isArray(x.장기성과) ? x.장기성과 : []);
   const 효과 = 업무효과(뿌리, 관측, 지금ms);
   let 분석 = null;
-  let 목표;
+  let 목표,별도장=[],사례;
   try {
     const 장들 = 판.판읽기();
     목표 = 기획목표(장들);
@@ -62,6 +63,8 @@ export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 
     const 지난이력 = new Map();
     const 지난반복 = 운영반복(뿌리, 장목록, 성과.검수집계([], 직전끝).시작, 직전끝, 지난이력, 지금ms);
     const 모음 = 사례모음(장들, 지금ms, 보고.화면, 결과들);
+    별도장=장들;
+    사례=모음;
     const 결과 = 검수분석(장들, 지금ms, 보고.반복, 이력, { 지난반복, 지난이력, 모음 });
     if (장들.length === 이름.size && 장들.every(x => 이름.has(x.id))
         && JSON.stringify(보고.검수) === JSON.stringify(결과.이번)) 분석 = 결과;
@@ -89,6 +92,18 @@ export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 
   if (분석) {
     try {
       const 질문 = 질문만들기(분석, 이력, 목표);
+      // 별도 담당의 단서가 깨져도 원래 기획 문항과 순서는 유지한다.
+      const 별도예정=[];
+      for (const 장 of 별도장) {
+        try {
+          if (!(다른담당(장)?.ms<=지금ms)) continue;
+          const p=작업제안(장,보고.반복.첫시험,사례);
+          const 추가=질문만들기({변화:분석.변화,예정:[p]},new Map(),목표);
+          질문.push(...추가.slice(0,Math.max(0,64-질문.length)));
+          별도예정.push(p);
+        } catch { 보고.개선.별도확인필요=(보고.개선.별도확인필요??0)+1; }
+      }
+      if (별도예정.length) 보고.개선.별도예정=별도예정;
       const 판단 = await 일일판단(질문, 갱신 ? 지금ms : 추천시각, 갱신);
       보고.개선.판단 = 판단;
       줄.push(판단글(판단));

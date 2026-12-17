@@ -1,8 +1,8 @@
 // 구현 담당자가 실제로 받은 추천만 기회로 센다. 일반 조회, 화면 표시 가능 여부와 채택 증거는 독립이다.
 import { 이름 as 결정모델 } from './오리진Decision2.mjs';
 
+import {조회일치,맡음} from './세션별추천.mjs';
 const 날짜=t=>new Date(t+32400000).toISOString().slice(0,10);
-const 새벽=t=>(t+32400000)%86400000<245*60000;
 const 키=/^[0-9a-f]{16}$/;
 const 엔진=['taste','fluency','motif','guard'];
 const 일반=['원인','사례','개선'];
@@ -50,16 +50,16 @@ function 대조(r,장,날별,ms) {
     if (전달 && e.글==='판단미채택 '+r.코드) 거절=true;
     const m=/^판단조회 (\d{4}-\d\d-\d\d) (\d{13}) ([0-9a-f]{16}(?:,[0-9a-f]{16})*)$/.exec(e.글??'');
     if (!m || !m[3].split(',').includes(r.코드)) continue;
-    const t=Number(m[2]),원본=날별.get(m[1]);
-    if (!원본 || t<시작 || t<원본.연결 || t>=e.ms+60000 || t>ms) continue;
-    if (m[1]!==날짜(t) && !(새벽(t) && m[1]===날짜(t-86400000) && !(날별.get(날짜(t))?.연결<=t))) continue;
+    const t=Number(m[2]);
+    if (!조회일치(m[1],t,시작,e,날별,ms)) continue;
     if (전달) continue;
     전달={시각:t,순서:i,날:m[1]};
   }
   착수 ||= 만드는중;
   const 채택=r.상태==='적용';
   if (채택 && 전달 && !(전달.순서<r.순서 && 전달.시각<=r.커밋시각)) 전달=null;
-  const 경로일치=채택 && 전달;
+  const 별도적용=채택 && 맡음(장?.전체기록?.slice(0,r.순서).findLast(e=>e.종류==='상태'));
+  const 경로일치=채택 && 전달 && !별도적용 && r.다른세션?.활용!=='확인';
   let 상태;
   if (채택) 상태=경로일치?'채택':'채택 경로 미확인';
   else if (r.상태==='철회') 상태='철회';
@@ -109,8 +109,7 @@ function 요약(rows) {
 }
 
 // 같은 코드가 여러 날에 반복되더라도 기회와 채택은 한 번이다. 마감 뒤 상태가 바뀌어도 과거의 전달은 보존한다.
-export function 기여집계(집계,장들,일별,판단일별,ms,지문,누락찾기,이력=new Map(),자료상태) {
-  const 장표=new Map(장들.map(x=>[x.id,x]));
+export function 추천날짜표(집계,일별,판단일별,ms,지문) {
   const 판단표=new Map(판단일별.map(x=>[x.날,x]));
   const 날짜표=new Map();
   for (const d of 일별) {
@@ -122,10 +121,17 @@ export function 기여집계(집계,장들,일별,판단일별,ms,지문,누락�
       날짜표.get(k).set(d.날,{연결:t,모델:출처(r,d,판단표.get(d.날),지문)});
     }
   }
+  return 날짜표;
+}
+
+export function 기여집계(집계,장들,일별,판단일별,ms,지문,누락찾기,이력=new Map(),자료상태,
+  날짜표=추천날짜표(집계,일별,판단일별,ms,지문)) {
+  const 장표=new Map(장들.map(x=>[x.id,x]));
   const 목록=집계.목록.map(x=>{
     const 날짜들=날짜표.get(x.id+'/'+x.코드)??new Map();
     const 사용=대조(x,장표.get(x.id),날짜들,ms);
     const 모델=날짜들.get(사용.기준일??날짜(x.처음))?.모델??'출처 미확인';
+    if (x.다른세션) x.다른세션.모델=날짜들.get(x.다른세션.사용.기준일??날짜(x.처음))?.모델??'출처 미확인';
     const 기록=자료상태==='정상'&&사용.채택?이력.get(x.id)?.검수시각??[]:[];
     return {...x,모델,사용,이전검수자료:기록.some(t=>t<x.적용시각),
       후속검수자료:기록.some(t=>t>=x.적용시각+60000 && t<=ms)};
@@ -139,5 +145,36 @@ export function 기여집계(집계,장들,일별,판단일별,ms,지문,누락�
     x.사용.후보커밋=커밋;
   }
   const 그룹=key=>Object.fromEntries([...new Set(목록.map(key))].map(k=>[k,요약(목록.filter(x=>key(x)===k))]));
-  return {채택기회:요약(목록),누락대조:누락.상태,모델별:그룹(x=>x.모델),경로별:그룹(x=>x.구분),목록};
+  return {경로비교:경로대조(목록),채택기회:요약(목록),누락대조:누락.상태,모델별:그룹(x=>x.모델),경로별:그룹(x=>x.구분),목록};
+}
+// 두 경로 모두 추천은 작업과 코드마다 한 번, 수정은 처음 채택한 작업마다 한 번만 센다.
+// 일반 구현은 판의 통과 기록, 다른 세션은 검수 파일이 일치한 커밋의 담당자 확인 횟수다.
+function 비교요약(목록,별도) {
+  const 전달=목록.map(x=>({x,u:별도?x.다른세션?.사용:x.사용})).filter(({u})=>u?.전달);
+  const 채택=전달.filter(({u})=>u.채택);
+  const 작업=new Map();
+  for (const {x,u} of 채택) {
+    const 기존=작업.get(x.id);
+    if (!기존 || 기존.순서>x.순서) {
+      const 검수=x.검수;
+      const 수=별도?u.수정횟수:검수?.검수 && !검수.미통과?검수.수정횟수:null;
+      작업.set(x.id,{순서:x.순서,수});
+    }
+  }
+  const 확인=[...작업.values()].filter(x=>Number.isSafeInteger(x.수));
+  const 수정=확인.length?합(확인,x=>x.수):null;
+  const 수=k=>전달.filter(({u})=>u.상태===k).length;
+  return {전달:전달.length,채택:채택.length,채택률:전달.length?채택.length/전달.length:null,
+    검토후미채택:수('검토 후 미채택'),결정미확인:수('조회 후 결정 미확인'),철회:수('철회'),
+    채택작업:작업.size,수정확인작업:확인.length,수정횟수:수정,작업당수정:확인.length?수정/확인.length:null};
+}
+
+function 경로대조(목록) {
+  const 외부=목록.filter(x=>x.다른세션);
+  return {일반구현:비교요약(목록,false),다른세션:{...비교요약(외부,true),
+    표시가능:외부.filter(x=>x.다른세션.표시가능).length,
+    조회미확인:외부.filter(x=>!x.다른세션.사용.전달).length},
+    모델별:Object.fromEntries([...new Set(목록.flatMap(x=>[x.모델,x.다른세션?.모델]).filter(Boolean))].map(k=>[k,{
+      일반구현:비교요약(목록.filter(x=>x.모델===k),false),
+      다른세션:비교요약(외부.filter(x=>x.다른세션.모델===k),true)}]))};
 }

@@ -1,3 +1,4 @@
+import { 추천대상 } from './세션별추천.mjs';
 // 비공개 PC 폴더에 한국 날짜당 한 번만 기록한다. 일반 조회는 전송하거나 쓰지 않는다.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -75,7 +76,7 @@ export async function 일일판단(문항, 지금ms, 갱신 = false, 시험) {
 
 // 구현 담당자가 작업을 맡으면 '예정' 목록에서 빠진다. 오늘 후보와 단서가 같은 경우에만 이어서 읽는다.
 export async function 작업판단(장, 결과, 분석, ms, 시험) {
-  if (!분석 || !장 || 장.id !== 결과.id || !['설계중','기획됨','만드는중'].includes(장.머리.상태)) return [];
+  if (!분석 || !장 || 장.id !== 결과.id || !추천대상(장)) return [];
   const q = 질문만들기({ 변화:분석.변화, 예정:[결과] },new Map(),기획목표([장]));
   return (await 일일판단(q,ms,false,시험)).목록;
 }

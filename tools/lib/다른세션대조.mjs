@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {검수위치,작은파일} from './성과후속.mjs';
 
-const 맡음=e=>e.종류==='상태' && e.상태==='보류' && /^판 밖에서 만든다\s*[:：]/.test(e.글??'');
+import {맡음,다른담당,별도사용} from './세션별추천.mjs';
 const 작업중=(장,ms)=>장.전체기록.filter(e=>e.종류==='상태' && e.ms<=ms).at(-1);
 const 커밋식=/(?:^|[\s(\[「,])(?:커밋\s*[:：]?\s*)?`?([a-f0-9]{7,40})`?(?=[^a-zA-Z0-9]|$)/g;
 const 검수식=/(?:검수(?:묶음)?\s*[:：]?\s*)[`"「]?([a-zA-Z0-9][a-zA-Z0-9_-]{1,95})(?=[^a-zA-Z0-9_-]|$)/g;
@@ -58,7 +58,7 @@ function 회차(장,ms) {
       if (현재) 현재.끝=e.ms;
       현재=null;
       if (맡음(e)) {
-        현재={시작:e.ms,끝:null,기록:[]};
+        현재={담당:e,시작:e.ms,끝:null,기록:[]};
         목록.push(현재);
       }
     } else if (현재 && e.종류==='적음' && e.ms>=현재.시작) 현재.기록.push(e);
@@ -89,12 +89,12 @@ function 판에적용(x,기록,v,장,ms) {
   const 철회=x.사례?'사례철회 '+x.사례:'판단철회 '+x.코드;
   const 확인=기록.find(e=>e.ms===x.적용시각 && e.글?.startsWith(prefix) &&
     /^[0-9a-f]{7,40}$/.test(e.글.slice(prefix.length)) && v.sha.startsWith(e.글.slice(prefix.length)));
-  return !!확인 && !장.전체기록.slice(장.전체기록.indexOf(확인)+1).some(e=>
-    e.종류==='적음' && e.글===철회 && e.ms<=ms);
+  return 확인 && !장.전체기록.slice(장.전체기록.indexOf(확인)+1).some(e=>
+    e.종류==='적음' && e.글===철회 && e.ms<=ms)?확인:null;
 }
 
 // 동일한 작업의 여러 추천과 같은 커밋의 재기록을 각각 한 번만 집계한다.
-export function 다른세션대조(집계,장들,root,ms,확인) {
+export function 다른세션대조(집계,장들,root,ms,확인,날짜표=new Map(),표시표=new Map()) {
   const 목록=[],미확인=new Set(),담당미확인=new Set(),끝=performance.now()+25000;
   const 원격=확인.별도(끝);
   const 대상=new Map();
@@ -115,7 +115,12 @@ export function 다른세션대조(집계,장들,root,ms,확인) {
       catch { 판오류(id); continue; }
       const 구간=회차(장,ms);
       const 현재=맡음(작업중(장,ms)??{}) && 장.머리.상태==='보류';
-      if (p.머리.상태!==장.머리.상태) 판오류(id);
+      const a=다른담당(p),b=다른담당(장);
+      const 동일담당=현재 && a && b && a.ms===b.ms && a.누가===b.누가 && a.글===b.글;
+      if (p.머리.상태!==장.머리.상태 || ((a||b) && !동일담당)) {
+        판오류(id);
+        continue;
+      }
       if (!구간.length) continue;
       const 증거=new Map();
       for (const {시작,끝:마감,기록} of 구간.reverse()) {
@@ -142,12 +147,13 @@ export function 다른세션대조(집계,장들,root,ms,확인) {
           증거.set(v.sha,{v,기록,검수});
         }
       }
-      if (!현재 && !증거.size) continue;
       const 결과={id,현재담당:현재,추천:0,활용확인:0,표식확인:0,반영:[...증거.values()].map(({v,검수})=>
         ({커밋:v.sha,검수파일일치:검수}))};
       for (const x of rows) {
         const 이후=[...증거.values()].filter(({v})=>v.ms>=x.처음);
-        if (!현재 && !이후.length) continue;
+        const 적용=이후.map(({v,검수,기록})=>검수 && 판에적용(x,기록,v,장,ms)).find(Boolean);
+        const 사용=별도사용(x,구간,적용,날짜표.get(id+'/'+x.코드)??new Map(),ms);
+        if (!현재 && !이후.length && !사용.전달) continue;
         if (현재 && x.유효==='작업 보류') {
           x.별도담당=true;
           x.유효='다른 세션 담당';
@@ -155,8 +161,8 @@ export function 다른세션대조(집계,장들,root,ms,확인) {
           집계.유효성['다른 세션 담당']=(집계.유효성['다른 세션 담당']??0)+1;
         }
         const 표식확인=이후.some(({v})=>표시(v,x.코드));
-        const 활용=이후.some(({v,검수,기록})=>검수 && 판에적용(x,기록,v,장,ms));
-        x.다른세션={현재담당:현재,반영확인:!!이후.length,검수파일일치:이후.some(e=>e.검수),
+        const 활용=!!적용;
+        x.다른세션={현재담당:현재,사용,표시가능:!!동일담당 && 표시표.get(id)?.has(x.코드)===true,반영확인:!!이후.length,검수파일일치:이후.some(e=>e.검수),
           표식확인,활용:활용?'확인':'미확인'};
         결과.추천++;
         if (표식확인) 결과.표식확인++;

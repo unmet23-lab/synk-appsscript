@@ -8,7 +8,8 @@ import {createHash} from 'node:crypto';
 import 판 from '../tools/오리진판.js';
 import {다른세션대조,검수대조} from '../tools/lib/다른세션대조.mjs';
 import {근거조회,효과집계} from '../tools/lib/오리진판단효과.mjs';
-import {기여집계} from '../tools/lib/오리진채택기회.mjs';
+import {다른세션기록} from '../tools/lib/세션별추천.mjs';
+import {기여집계,추천날짜표} from '../tools/lib/오리진채택기회.mjs';
 
 const id='261217-ALL-example',날='2026-12-17',t=Date.parse(날+'T11:00:00+09:00'),m=60000;
 const code='a'.repeat(16),sha='b'.repeat(40);
@@ -112,7 +113,9 @@ test('임시 저장소의 원격 판, 담당 시각, 커밋 표식과 검수본�
   fs.writeFileSync(path.join(root,file),head);
   git('add','docs','src');git('commit','-qm','변경 (검수 demo-a) [판단 '+code+']');
   const key=git('rev-parse','HEAD').slice(0,10);
-  const text=head+'- '+날+' 11:06 개발: 적음 — 참고 커밋 '+이전+' aaaaaaaa11111 [판단 '+code+']\n- '+날+' 11:07 개발: 적음 — 판단적용 '+code+' '+key+'\n';
+  const 안내=다른세션기록(판.장풀기(head,file),[{코드:code}],{날},t+m);
+  const text=head+'- '+날+' 11:01 개발: 적음 — '+안내.조회문구+'\n- '+날+' 11:06 개발: 적음 — 참고 커밋 '+이전+' aaaaaaaa11111 [판단 '+code+']\n- '+날+' 11:07 개발: 적음 — 판단적용 '+code+' '+key+'\n'+
+    '- '+날+' 11:08 개발: 적음 — '+안내.검수문구.replace('<커밋>',key).replace('<수정횟수>','2')+'\n';
   fs.writeFileSync(path.join(root,file),text);
   git('commit','-am','기록'); git('update-ref','refs/remotes/origin/master','HEAD');
   git('commit','--allow-empty','-qm','아직 원격에 없음');
@@ -122,7 +125,13 @@ test('임시 저장소의 원격 판, 담당 시각, 커밋 표식과 검수본�
   원격.끝내기();
   const 날들=[{날,시각:new Date(t-m).toISOString(),연결:[{id,코드:code,구분:'원인',유형:'종류'}]}];
   const 집계=효과집계(날들,[p],t+10*m,{확인});
-  const a=다른세션대조(집계,[p],root,t+10*m,확인);
+  const 표=추천날짜표(집계,날들,[],t+10*m,()=>'');
+  const a=다른세션대조(집계,[p],root,t+10*m,확인,표,new Map([[id,new Set([code])]]));
+  const 결과=기여집계(집계,[p],날들,[],t+10*m,()=>'',()=>({상태:'정상',후보:new Map()}));
+  const {일반구현,다른세션}=결과.경로비교;
+  assert.equal(일반구현.전달,0);assert.equal(다른세션.전달,1);
+  assert.equal(다른세션.채택률,1);assert.equal(다른세션.수정횟수,2);
+  assert.equal(다른세션.표시가능,1);
   assert.equal(a.상태,'정상');assert.equal(a.요약.활용확인,1);assert.equal(a.요약.검수대조작업,1);
   assert.ok(!JSON.stringify(a).includes(root));
   assert.equal(git('status','--porcelain','--','src','docs'),'');

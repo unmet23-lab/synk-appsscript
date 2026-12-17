@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 읽기 전용. PC의 반응 판정 한 번으로 기획과 총괄이 함께 볼 근거를 만든다.
 import { createHash } from 'node:crypto';
+import { 다른담당,다른세션기록,추천대상 } from './lib/세션별추천.mjs';
 import { 구현기록 } from './lib/오리진채택기회.mjs';
 import { 미반영확인, 미반영안내 } from './lib/오리진미반영.mjs';
 import { 비교하기 } from './lib/성과비교.mjs';
@@ -9,7 +10,7 @@ import { 개선점검, 상세글 } from './lib/개선점검.mjs';
 import { 사례모음, 사례추천 } from './lib/부서사례.mjs';
 import { 관련점검, 판단중지 } from './lib/오리진엔진대조.mjs';
 import { 미완료, 엔진현황, 엔진이력, 추천원본, 엔진글 } from './lib/오리진엔진기록.mjs';
-import { 근거안내, 추천연결, 판단효과 } from './lib/오리진판단효과.mjs';
+import { 근거안내, 추천연결, 판단효과, 근거조회 } from './lib/오리진판단효과.mjs';
 import { 기록조회, 작업판단 } from './lib/오리진판단기록.mjs';
 import { 작업제안, 사전점검, 협업추천 } from './lib/개선기획.mjs';
 import 판 from './오리진판.js';
@@ -280,6 +281,35 @@ export function 글로(v) {
   return 줄.join('\n');
 }
 
+export async function 작업추천(장,결과,개선,기준,현재ms,root,열기=근거조회) {
+  let 추천장=장;
+  if (다른담당(장)) {
+    // 예약 사본의 갱신이 늦거나 담당이 바뀌었다면 오래된 작업에 문구를 주지 않는다.
+    추천장=undefined;
+    if (root) {
+      const 원격=열기(root).별도(performance.now()+8000);
+      try {
+        const 원장=원격.판읽기(장.id);
+        const a=다른담당(장),b=다른담당(원장);
+        if (b && a.ms<=현재ms && a.ms===b.ms && a.글===b.글 && a.누가===b.누가) 추천장=장;
+      } catch { /* 원격 담당 미확인 */ }
+      finally { 원격.끝내기(); }
+    }
+  }
+  if (장 && !추천장) return {판단:[],엔진점검:[],판단근거:[],추천기준:기준?.추천기준};
+  let 판단 = 추천장 ? await 작업판단(추천장, 결과, 개선?.분석, 기준?.조회시각??현재ms) : 장?[]:undefined;
+  const 당일 = 기준?.엔진;
+  let 엔진점검 = 당일 ? 관련점검(추천장,당일) : undefined;
+  const 판단근거 = !당일 ? undefined : 추천장 ? 근거안내(추천장,결과,판단,당일,개선?.판단) : [];
+  if (당일 && (기준?.추천기준.전날사용 || 다른담당(장))) {
+    판단=판단.filter(x=>판단근거.some(y=>x.구분===y.구분 && x.내용===y.내용));
+    엔진점검=엔진점검.filter(x=>판단근거.some(y=>x.종류===y.구분 && x.우선점검===y.내용));
+  }
+  return { 판단, 엔진점검, 판단근거, 추천기준:기준?.추천기준,
+    다른세션기록:다른세션기록(추천장,판단근거,기준?.추천기준,현재ms),
+    구현기록:구현기록(장,판단근거,기준?.추천기준,현재ms) };
+}
+
 // --작업과 같은 후보를 읽는다. 자료가 없거나 대조하지 못한 장은 변경으로 간주하지 않는다.
 export async function 현재표시(장들,오늘,v,ms,결과들,조회시각=ms) {
   const 표시=new Map(), 당일=v.개선?.판단;
@@ -294,7 +324,7 @@ export async function 현재표시(장들,오늘,v,ms,결과들,조회시각=ms)
   try { 모음=사례모음(장들,ms,v.화면,결과들); }
   catch { return 결과표('사례 조회 실패'); }
   for (const 장 of 장들) {
-    if (!대상.has(장.id) || !['기획됨','설계중','만드는중'].includes(장.머리.상태)) continue;
+    if (!대상.has(장.id) || !추천대상(장)) continue;
     try {
       const 결과=작업제안(장,v.반복.첫시험,모음);
       const 값=await 작업판단(장,결과,v.개선.분석,조회시각);
@@ -347,16 +377,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     } else {
       const 결과 = 장 ? 작업제안(장, 반복.첫시험, 모음) :
         { ...사전점검(args[1], '미정', 반복.첫시험), 협업: 협업추천(args[1]), 사례: 사례추천(모음, args[1]) };
-      let 판단 = 장 ? await 작업판단(장, 결과, 개선?.분석, 기준?.조회시각??현재ms) : undefined;
-      const 당일 = 기준?.엔진;
-      let 엔진점검 = 당일 ? 관련점검(장,당일) : undefined;
-      const 판단근거 = 당일 ? 근거안내(장,결과,판단,당일,개선?.판단) : undefined;
-      if (기준?.추천기준.전날사용) {
-        판단=판단.filter(x=>판단근거.some(y=>x.구분===y.구분 && x.내용===y.내용));
-        엔진점검=엔진점검.filter(x=>판단근거.some(y=>x.종류===y.구분 && x.우선점검===y.내용));
-      }
-      console.log(JSON.stringify({ 지적자료: 반복.상태, ...결과, 판단, 엔진점검, 판단근거, 추천기준:기준?.추천기준,
-        구현기록:구현기록(장,판단근거,기준?.추천기준,현재ms) }, null, 2));
+      const 추천=await 작업추천(장,결과,개선,기준,현재ms,운영뿌리());
+      console.log(JSON.stringify({ 지적자료: 반복.상태, ...결과, ...추천 }, null, 2));
     }
   } else if (args.length && !(args.length === 1 && ['--json','--판단갱신'].includes(args[0]))) {
     console.error('사용법  node tools/오리진성과보고.mjs [--json | --판단갱신 | --판단기록 | --판단효과 | --비교 집계.json | --대조 비교.json | --작업 id | --기획 "고객 목표"]'); process.exitCode = 2;

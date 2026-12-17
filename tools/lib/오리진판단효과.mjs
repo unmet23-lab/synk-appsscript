@@ -5,7 +5,8 @@ import { 관련점검 } from './오리진엔진대조.mjs';
 import 판 from '../오리진판.js';
 import 성과 from './오리진성과.cjs';
 import { 다른세션대조 } from './다른세션대조.mjs';
-import { 기여집계 } from './오리진채택기회.mjs';
+import { 추천대상 } from './세션별추천.mjs';
+import { 기여집계, 추천날짜표 } from './오리진채택기회.mjs';
 import { 기록조회 } from './오리진판단기록.mjs';
 import { 대조항목 } from './추천지적대조.mjs';
 import { 운영반복 } from './성과후속.mjs';
@@ -16,7 +17,7 @@ const 표식=코드=>'[판단 '+코드+']';
 const 종류=['개선','사례','원인','taste','fluency','motif','guard'];
 
 export function 작업권고(장,p,판단,엔진) {
-  if (!장 || !Array.isArray(p?.확인) || !Array.isArray(p?.사례) || p.id!==장.id || !['설계중','기획됨','만드는중'].includes(장.머리.상태)) return [];
+  if (!장 || !Array.isArray(p?.확인) || !Array.isArray(p?.사례) || p.id!==장.id || !추천대상(장)) return [];
   const 결과=[];
   function 추가(구분,선택,내용,유형=null) {
     if (!종류.includes(구분) || !선택 || !내용) return;
@@ -40,7 +41,7 @@ export function 추천연결(장들,개선,엔진) {
   if (!Array.isArray(판단?.목록) || (판단.문항수!==0 &&
       !['성공','일부 변경','기존 기준 유지'].includes(판단.상태))) return null;
   const 장표=new Map(장들.map(p=>[p.id,p]));
-  const 목록=개선.분석.예정.flatMap(p=>작업권고(장표.get(p.id),p,개선.판단,엔진));
+  const 목록=[...개선.분석.예정,...(개선.별도예정??[])].flatMap(p=>작업권고(장표.get(p.id),p,개선.판단,엔진));
   // 안내 문구는 해당 날짜의 두 원본에 있다. 내용 대신 고정 코드와 검수 분류만 둔다.
   return 목록.map(({내용,...r})=>r);
 }
@@ -384,7 +385,8 @@ export function 판단효과(일별,장들,ms,뿌리,사례표,표시,기준날)
   const 집계=효과집계(일별,장들,ms,{확인,이력,사례표,표시,기준날});
   let 판단일별=[];
   try { 판단일별=기록조회(ms).일별; } catch { /* 원본을 읽지 못하면 모델을 추측하지 않는다. */ }
-  const 다른세션=다른세션대조(집계,장들,뿌리,ms,확인);
-  const 사용=기여집계(집계,장들,일별,판단일별,ms,지문,rows=>누락대조(뿌리,rows,ms,확인),이력,지적.상태);
+  const 날짜표=추천날짜표(집계,일별,판단일별,ms,지문);
+  const 다른세션=다른세션대조(집계,장들,뿌리,ms,확인,날짜표,표시);
+  const 사용=기여집계(집계,장들,일별,판단일별,ms,지문,rows=>누락대조(뿌리,rows,ms,확인),이력,지적.상태,날짜표);
   return {...집계,...사용,다른세션,지적자료:지적.상태};
 }
