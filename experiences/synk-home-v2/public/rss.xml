@@ -5,8 +5,15 @@
 <link>https://synk.im/</link>
 <description>SYNK는 버추얼 아티스트와 브랜드 필름, 업무용 AI 앱 솔리오, 한국어 앱 SYNK LEVEL과 SYNK HANGUL 365를 만들고 AI 실무 교육 1기를 사전 모집합니다.</description>
 <language>ko</language>
-<lastBuildDate>Tue, 15 Dec 2026 00:00:00 +0000</lastBuildDate>
+<lastBuildDate>Thu, 17 Dec 2026 00:00:00 +0000</lastBuildDate>
 <atom:link href="https://synk.im/rss.xml" rel="self" type="application/rss+xml"/>
+<item>
+<title>7일 AI 숙제, 하루 5분으로 내 일 줄이기 | SYNK 아카데미</title>
+<link>https://synk.im/shift/ai-homework/</link>
+<guid isPermaLink="true">https://synk.im/shift/ai-homework/</guid>
+<description>1인 사장님이 하루 5분씩 7일 동안 내 가게 일을 AI에 맡겨 보는 무료 웹 과정이에요. 고치고 확인한 시간까지 빼고 진짜 줄어든 시간을 계산해요.</description>
+<pubDate>Thu, 17 Dec 2026 00:00:00 +0000</pubDate>
+</item>
 <item>
 <title>SYNK | 한국어 교육, AI 도구와 강의, 광고 제작</title>
 <link>https://synk.im/</link>
@@ -358,10 +365,10 @@
 <pubDate>Wed, 09 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
-<title>우리 동네 · 나의 서울 드라마</title>
+<title>SYNK LEVEL</title>
 <link>https://synk.im/world/</link>
 <guid isPermaLink="true">https://synk.im/world/</guid>
-<description>함께할 튜터를 고르고 동네의 카페·편의점·버스 정류장을 누르면, 그곳에서 쓰는 한국어를 배웁니다.</description>
+<description>K드라마 주인공이 되어 한국 생활 회화를 즐기며 TOPIK 4급 실력을 지켜요.</description>
 <pubDate>Wed, 09 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 </channel>
