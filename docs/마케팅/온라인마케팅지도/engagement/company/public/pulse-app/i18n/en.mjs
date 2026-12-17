@@ -2916,6 +2916,8 @@ export default {
   "주소 없이 시작합니다":"Starting without a link",
   "제품 이름과 한 줄만":"Just the product name",
   "적어 주시면 됩니다.":"and a short line.",
+  "캡처 한 장만":"Just upload one capture",
+  "올려 주시면 됩니다.":"of your product page.",
   "적어 주신 내용으로 모델과 장면, 한마디를 골라 같은 초안을 만듭니다. 사진이 있으면 함께 올려 주세요. 광고에 그대로 씁니다.":"We'll pick the model, scene and line from what you write and build the same draft. If you have photos, add them too. We'll use them in the ad as they are.",
   "{url}: {why}":"{url}: {why}",
   "예) 데일리 선크림 50ml":"e.g. Daily Sunscreen 50 ml",
@@ -2930,7 +2932,7 @@ export default {
   "지금은 자동으로 고르지 못해 기본 추천으로 짰습니다. 칸마다 바꾸실 수 있습니다.":"We couldn't pick automatically just now, so we used our standard picks. You can change any part.",
   "초안을 만들었습니다. 고칠 칸만 누르세요.":"Your draft is ready. Tap only what you want to change.",
   "주소를 적어 주세요. 주소가 없으시면 아래 「주소가 없어요」를 누르세요.":"Enter a link. If you don't have one, choose “I don't have a link” below.",
-  "주소를 확인해 주세요. 예) https://smartstore.naver.com/…":"Please check the link. e.g. https://smartstore.naver.com/…",
+  "주소를 확인해 주세요. 예) https://mybrand.co.kr/product/123":"Please check the link. e.g. https://mybrand.co.kr/product/123",
   "제품 이름을 적어 주세요.":"Enter the product name.",
   "올리지 못했습니다. 다시 시도해 주세요.":"Upload failed. Please try again.",
   "올렸습니다.":"Uploaded.",
@@ -2968,6 +2970,7 @@ export default {
   "15초 초안이 채워져요":"A 15-second draft fills in",
   "ONDO 오 드 퍼퓸 체온 50ml":"ONDO Eau de Parfum Body Heat 50 ml",
   "주소가 없나요? 캡처나 제품 이름으로 시작하기":"No link? Start with a screenshot or product name",
+  "스마트스토어와 쿠팡은 캡처 한 장이 더 필요해요":"Smartstore and Coupang also need one screenshot.",
   "필요한 일만 골라 맡겨요":"Order only what you need",
   "15초 광고부터 브랜드 전속 모델 제작, 납품 뒤 판매 추적까지 가게 상황에 맞춰 이어 갈 수 있어요.":"From a 15-second ad to custom brand models and sales tracking after delivery, choose what fits your store.",
   "광고 영상과 제품 사진":"Ad videos and product photos",
@@ -2996,6 +2999,6 @@ export default {
   "NOCTIN EP.01":"NOCTIN EP.01",
   "숏폼 · 30초":"Short-form · 30 sec",
   // 12-16 스마트스토어 · 쿠팡 주소는 기다리지 않고 바로 캡처로
-  "캡처로 시작합니다":"Starting with a screenshot",
-  "상세페이지 캡처 한 장만 올려 주시면 똑같은 초안을 만듭니다. 이 쇼핑몰은 주소만으로 내용을 불러올 수 없어 바로 캡처 화면을 열었습니다.":"Upload one screenshot of your product page to get the same draft. This store doesn't share page details by link, so we brought you right here.",
+  "캡처로 시작합니다":"Starting with a capture",
+  "이 쇼핑몰은 주소만으로 내용을 불러올 수 없어 캡처 한 장으로 같은 초안을 만듭니다. 캡처가 없으면 아래에 제품 이름과 한 줄만 적어도 됩니다.":"This store can't be read from a link alone, so one capture builds the same draft. If you don't have a capture, just enter the product name and one line below."
 };

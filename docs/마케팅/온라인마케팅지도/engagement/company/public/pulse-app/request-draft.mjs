@@ -77,6 +77,8 @@ const READ_LIMIT_MS=35000,CAPTURE_LIMIT_MS=60000; // 캡처는 올리는 시간�
 // 12-16 스마트스토어 · 쿠팡처럼 바깥 읽기를 늘 막는 쇼핑몰은 읽기를 기다리지 않고 바로 캡처 올리기로 잇는다(전에는 최대 35초를 기다린 뒤에야 캡처 입구가 나왔다).
 const CAPTURE_FIRST=/(^|\.)(smartstore\.naver\.com|brand\.naver\.com|coupang\.com)$/i;
 const CAPTURE_HOW=k('화면을 캡처해 올려 주시면 그림 속 이름과 값, 특징을 읽어 초안을 만듭니다. 휴대폰 캡처도 됩니다.'),CAPTURE_PASTE=k('컴퓨터에서는 캡처한 뒤 Ctrl V로 바로 붙여 넣으셔도 됩니다.');
+// 12-17 캡처 먼저 화면(197판 최종 검수 F2): 머리 글과 큰 제목이 같은 일(캡처 올리기)을 말하고 초점도 캡처 올리기에 둔다. 이름 칸은 캡처가 없을 때의 길로 아래에 남는다.
+const CAPTURE_FIRST_HEAD=[k('캡처 한 장만'),k('올려 주시면 됩니다.')],CAPTURE_FIRST_NOTE=k('이 쇼핑몰은 주소만으로 내용을 불러올 수 없어 캡처 한 장으로 같은 초안을 만듭니다. 캡처가 없으면 아래에 제품 이름과 한 줄만 적어도 됩니다.');
 export const captureFirst=url=>{try{return CAPTURE_FIRST.test(new URL(url).hostname);}catch{return false;}};
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/,PHONE=/^[0-9+\-(). ]{7,30}$/;
 const COLOR=/^#[0-9a-f]{6}$/i;
@@ -410,7 +412,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     // 스마트스토어처럼 자동 읽기를 바로 막는 곳(401 · 403 · 429)은 같은 말로 알리고 이름으로 잇는다.
     if(/^http_(40[13]|429)$/.test(code))return t('이 페이지는 바깥에서 읽는 것을 막아 두었습니다.');
     if(code==='http_404')return t('그 주소에서 페이지를 찾지 못했습니다.');
-    if(code==='capture-first')return t('상세페이지 캡처 한 장만 올려 주시면 똑같은 초안을 만듭니다. 이 쇼핑몰은 주소만으로 내용을 불러올 수 없어 바로 캡처 화면을 열었습니다.');
+    if(code==='capture-first')return t(CAPTURE_FIRST_NOTE);
     if(code==='capture')return t('캡처에서 제품 이름을 찾지 못했습니다.');
     if(code==='capture-late')return t('캡처를 읽는 데 너무 오래 걸렸습니다.');
     if(['network','dns','private','redirects'].includes(code))return t('주소에 닿지 못했습니다. 주소를 한 번 더 확인해 주세요.');
@@ -419,11 +421,11 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   // 읽기가 막히거나 멈췄을 때 이름 적기 위에 적는 두 마디다. 화면 읽기로도 같은 말을 읽어 준다(startRead).
   const failHead=f=>f?.first?t('캡처로 시작합니다'):f?.capture?t('캡처는 읽지 못했습니다'):f?.url?t('이 주소는 읽지 못했습니다'):'';
   // 바깥 읽기를 늘 막는 쇼핑몰(captureFirst): 주소는 의뢰서에 남기고 캡처 올리기와 이름 적기 화면으로 바로 간다.
-  function toCaptureFirst(url){a.pageUrl=url;view.failed={url,reason:'capture-first',first:true};view.askError='';view.phase='name';render();say(`${failHead(view.failed)}. ${failWhy(view.failed)}`);$('#pq-pn')?.focus();}
+  function toCaptureFirst(url){a.pageUrl=url;view.failed={url,reason:'capture-first',first:true};view.askError='';view.phase='name';render();say(`${failHead(view.failed)}. ${t(CAPTURE_FIRST_NOTE)}`);$('.cap [data-capture]')?.focus();}
   const failWhy=f=>f?.capture?f.say||reasonText(f.reason):f?.url?t('{url}: {why}',{url:hostOf(f.url)||f.url,why:reasonText(f.reason)}):'';
   function nameHTML(){
-    const f=view.failed,ph=photos();
-    return `${rail(true)}<main class="canvas" data-keep="canvas"><section class="ask"><p class="eyebrow">${esc(failHead(f)||t('주소 없이 시작합니다'))}</p><h1 class="big-line"><span class="l1">${esc(t('제품 이름과 한 줄만'))}</span><span class="l2">${esc(t('적어 주시면 됩니다.'))}</span></h1><p class="note">${esc(t('적어 주신 내용으로 모델과 장면, 한마디를 골라 같은 초안을 만듭니다. 사진이 있으면 함께 올려 주세요. 광고에 그대로 씁니다.'))}</p>${castLine()}${failWhy(f)?`<p class="ask-why">${esc(failWhy(f))}</p>`:''}${captureRow()}<form class="ask-f" data-name novalidate><label class="fld${view.nameMiss?' miss':''}"><span>${esc(t('제품 이름'))}</span><input id="pq-pn" value="${esc(view.nameDraft.name)}" maxlength="120" placeholder="${esc(t('예) 데일리 선크림 50ml'))}" autocomplete="off"></label><label class="fld"><span>${esc(t('어떤 제품인지 한 줄'))}</span><textarea id="pq-pnote" rows="2" maxlength="300" placeholder="${esc(t('예) 끈적임 없이 가볍게 발리는 무기자차 선크림입니다.'))}">${esc(view.nameDraft.note)}</textarea></label><div class="nm-ph">${ph.map(src=>`<img src="${esc(src)}" alt="">`).join('')}${upBtn('front',ph.length?t('사진 더 올리기'):t('사진 올리기'))}<small>${esc(t('있으면 올려 주세요. 없어도 됩니다.'))}</small></div>${view.askError?`<p class="ask-err" role="alert">${esc(view.askError)}</p>`:''}<div class="ask-act"><button class="go" type="submit">${esc(t('초안 만들기'))}</button><button class="lk" type="button" data-toask>${esc(f?.url?t('다른 주소 넣기'):t('주소 넣기'))}</button></div></form></section></main>`;
+    const f=view.failed,ph=photos(),first=!!f?.first;
+    return `${rail(true)}<main class="canvas" data-keep="canvas"><section class="ask"><p class="eyebrow">${esc(failHead(f)||t('주소 없이 시작합니다'))}</p><h1 class="big-line"><span class="l1">${esc(first?t(CAPTURE_FIRST_HEAD[0]):t('제품 이름과 한 줄만'))}</span><span class="l2">${esc(first?t(CAPTURE_FIRST_HEAD[1]):t('적어 주시면 됩니다.'))}</span></h1><p class="note">${esc(first?t(CAPTURE_FIRST_NOTE):t('적어 주신 내용으로 모델과 장면, 한마디를 골라 같은 초안을 만듭니다. 사진이 있으면 함께 올려 주세요. 광고에 그대로 씁니다.'))}</p>${castLine()}${!first&&failWhy(f)?`<p class="ask-why">${esc(failWhy(f))}</p>`:''}${captureRow()}<form class="ask-f" data-name novalidate><label class="fld${view.nameMiss?' miss':''}"><span>${esc(t('제품 이름'))}</span><input id="pq-pn" value="${esc(view.nameDraft.name)}" maxlength="120" placeholder="${esc(t('예) 데일리 선크림 50ml'))}" autocomplete="off"></label><label class="fld"><span>${esc(t('어떤 제품인지 한 줄'))}</span><textarea id="pq-pnote" rows="2" maxlength="300" placeholder="${esc(t('예) 끈적임 없이 가볍게 발리는 무기자차 선크림입니다.'))}">${esc(view.nameDraft.note)}</textarea></label><div class="nm-ph">${ph.map(src=>`<img src="${esc(src)}" alt="">`).join('')}${upBtn('front',ph.length?t('사진 더 올리기'):t('사진 올리기'))}<small>${esc(t('있으면 올려 주세요. 없어도 됩니다.'))}</small></div>${view.askError?`<p class="ask-err" role="alert">${esc(view.askError)}</p>`:''}<div class="ask-act"><button class="go" type="submit">${esc(t('초안 만들기'))}</button><button class="lk" type="button" data-toask>${esc(f?.url?t('다른 주소 넣기'):t('주소 넣기'))}</button></div></form></section></main>`;
   }
 
   // 상세페이지 캡처로 읽기(12-15): 스마트스토어나 쿠팡처럼 바깥 읽기를 막는 쪽도 손님 화면의 캡처 한 장이면 같은 초안을 짓는다.
@@ -554,7 +556,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   function submitAsk(){
     const raw=($('#pq-url')?.value||'').trim(),url=startUrlOf(raw);
     if(!raw){view.askError=t('주소를 적어 주세요. 주소가 없으시면 아래 「주소가 없어요」를 누르세요.');render();$('#pq-url')?.focus();return;}
-    if(!url){view.askError=t('주소를 확인해 주세요. 예) https://smartstore.naver.com/…');render();$('#pq-url')?.focus();return;}
+    if(!url){view.askError=t('주소를 확인해 주세요. 예) https://mybrand.co.kr/product/123');render();$('#pq-url')?.focus();return;}
     view.url=raw;if(captureFirst(url)){toCaptureFirst(url);return;}startRead(url);
   }
   function submitName(){
@@ -822,7 +824,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     if(d.noaddr!==undefined){view.failed=null;view.askError='';view.phase='name';render();$('#pq-pn')?.focus();return;}
     if(d.toask!==undefined){view.failed=null;view.askError='';view.nameMiss=false;view.phase='ask';render();$('#pq-url')?.focus();return;}
     if(d.stopread!==undefined){if(view.reading){view.reading.stopped=true;view.reading.ctrl.abort();}return;}
-    if(d.reread!==undefined){const raw=String(view.reUrl??a.pageUrl??'').trim(),url=startUrlOf(raw);if(!url){toast(t('주소를 확인해 주세요. 예) https://smartstore.naver.com/…'));$('[data-pf="url"]')?.focus();return;}
+    if(d.reread!==undefined){const raw=String(view.reUrl??a.pageUrl??'').trim(),url=startUrlOf(raw);if(!url){toast(t('주소를 확인해 주세요. 예) https://mybrand.co.kr/product/123'));$('[data-pf="url"]')?.focus();return;}
       // 늘 막는 쇼핑몰(captureFirst)은 초안에서도 읽기를 기다리지 않는다. 초안은 그대로 두고 주소 줄 바로 아래에 캡처 입구를 세운다.
       if(captureFirst(url)){view.reUrl=raw;view.recap=url;render();say(`${t('이 페이지는 바깥에서 읽는 것을 막아 두었습니다.')} ${t(CAPTURE_HOW)}`);$('[data-recap] input')?.focus();return;}
       view.open=null;startRead(url);return;}

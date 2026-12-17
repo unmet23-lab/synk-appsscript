@@ -44,6 +44,8 @@ const DOOR_SUB=k('모델과 장면, 한마디, 소리, 끝 화면까지 채운 �
 const DOOR_STEPS=[k('상세페이지 주소를 넣어요'),k('사진과 특징을 읽어요'),k('15초 초안이 채워져요')];
 const DOOR_PRODUCT=k('ONDO 오 드 퍼퓸 체온 50ml');
 const DOOR_NO_URL=k('주소가 없나요? 캡처나 제품 이름으로 시작하기');
+// 12-17 주소 칸 아래 한 줄(197판 최종 검수 F3): 주소만으로 못 읽는 쇼핑몰(request-draft.mjs captureFirst)은 캡처가 한 장 더 든다는 것을 넣기 전에 알린다.
+const DOOR_URL_HINT=k('스마트스토어와 쿠팡은 캡처 한 장이 더 필요해요');
 // 2쪽 「맡길 수 있는 일」(12-16): 출연진 쪽을 걷고 손님이 맡길 수 있는 네 가지를 한 줄씩 세운다. 광고 한 편은 1쪽 주소 칸으로, 전속 제작은 맞춤 전속을 고른 의뢰서로 열린다.
 // 납품 뒤 마케팅은 광고 방에서 신청하는 추가 서비스(room-view.mjs ADDON_CATALOG), 진단은 synk.im의 60초 진단이다. 출연진은 맨 아래 작은 얼굴 한 줄과 캐스팅북 링크만 남긴다.
 const SERVICES=[k('필요한 일만 골라 맡겨요'),k('15초 광고부터 브랜드 전속 모델 제작, 납품 뒤 판매 추적까지 가게 상황에 맞춰 이어 갈 수 있어요.')];
@@ -314,7 +316,7 @@ const doorRoom=entryError=>`<p class="sx-body sx-door-lead" data-door-lead>${esc
 // 쓰던 의뢰서가 있거나 접수를 쉬는 동안은 주소 칸과 「주소가 없나요?」를 숨기고 단추만(이어 쓰기) 또는 안내만 선다. 단추 · 안내 짝(data-entry="start" · data-paused)은 1쪽이 먼저다.
 const doorStart=resume=>resume?t('쓰던 의뢰서 이어 쓰기'):t('초안 만들기');
 const doorUrl=({paused,resume,hasTrust})=>{const off=!!paused||!!resume;return `
-        <form class="sx-door-form" data-entry-start novalidate><p class="sx-door-ask" data-door-ask data-start-note${paused?' hidden':''}>${esc(doorAsk(resume))}</p><div class="sx-door-url" data-door-url${off?' hidden':''}><label class="sx-door-url-label" for="door-url">${esc(t('상세페이지 주소'))}</label><input id="door-url" type="url" inputmode="url" autocomplete="url" placeholder="https://" maxlength="1000" aria-describedby="door-url-err"><p class="sx-door-url-err" id="door-url-err" data-door-url-err role="alert" hidden></p></div><button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"${paused?' hidden':''}><span data-door-start-label>${esc(doorStart(resume))}</span>${arrow}</button>${pausedSlot(paused,false,true)}<button type="button" class="sx-door-link sx-small sx-door-nourl" data-entry="start-nourl"${off?' hidden':''}>${esc(t(DOOR_NO_URL))}</button></form>
+        <form class="sx-door-form" data-entry-start novalidate><p class="sx-door-ask" data-door-ask data-start-note${paused?' hidden':''}>${esc(doorAsk(resume))}</p><div class="sx-door-url" data-door-url${off?' hidden':''}><label class="sx-door-url-label" for="door-url">${esc(t('상세페이지 주소'))}</label><input id="door-url" type="url" inputmode="url" autocomplete="url" placeholder="https://" maxlength="1000" aria-describedby="door-url-hint door-url-err"><p class="sx-door-url-hint" id="door-url-hint">${esc(t(DOOR_URL_HINT))}</p><p class="sx-door-url-err" id="door-url-err" data-door-url-err role="alert" hidden></p></div><button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"${paused?' hidden':''}><span data-door-start-label>${esc(doorStart(resume))}</span>${arrow}</button>${pausedSlot(paused,false,true)}<button type="button" class="sx-door-link sx-small sx-door-nourl" data-entry="start-nourl"${off?' hidden':''}>${esc(t(DOOR_NO_URL))}</button></form>
         <ul class="sx-door-checks">${DOOR_CHECKS.map(text=>`<li>${CHECK_MARK}<span>${esc(t(text))}</span></li>`).join('')}</ul>${hasTrust?`\n        <button type="button" class="sx-door-link sx-small sx-trust-open" data-trust-open aria-haspopup="dialog">${esc(t('권리와 안전 안내 보기'))}</button>`:''}`;};
 // 1쪽 오른쪽 검은 면(12-16): 주소 하나로 차는 초안의 예시. 컷 그림 넷이 글 콘티 줄과 함께 천천히 바뀌고(1쪽에 있는 동안만, 움직임 줄이기면 멈춤),
 // 칸 이름과 값은 의뢰서 초안과 같은 말이다. 그림 위에는 글을 얹지 않는다. 첫 그림만 바로 받고 나머지는 보이는 그림이 온 뒤에 한 장씩 부른다(mountShots).
@@ -547,7 +549,7 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
     if(!urlBox||urlBox.hidden||!urlField){onStart?.();return;}
     const raw=urlField.value.trim();
     if(!raw){urlSay('');onStart?.();return;}
-    if(!reqData.startUrlOf?.(raw)){urlSay(t('주소를 확인해 주세요. 예) https://smartstore.naver.com/…'));urlField.focus();return;}
+    if(!reqData.startUrlOf?.(raw)){urlSay(t('주소를 확인해 주세요. 예) https://mybrand.co.kr/product/123'));urlField.focus();return;}
     urlSay('');onStart?.({startUrl:raw});
   });
   const showLink=(open,{focus=false}={})=>{linkForm.hidden=!open;linkButton.setAttribute('aria-expanded',open?'true':'false');if(open&&focus)linkForm.querySelector('input')?.focus();};

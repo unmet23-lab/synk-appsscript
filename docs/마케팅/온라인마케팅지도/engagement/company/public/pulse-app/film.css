@@ -3448,6 +3448,10 @@ html:lang(en) .sx-home.is-book .sx-end .sx-ln:last-child{display:block}
   .sx-home.is-book{--bk-top:36px;--bk-foot:40px}
   .sx-home.is-book .sx-rows li{padding:11px 0}
   .sx-home.is-book .sx-rows .sx-body{line-height:1.55}
+  /* 1쪽: 주소 칸 아래 한 줄(12-17)이 든 만큼 칸 사이를 조금 줄여 1366x768 · 1440x789 노트북 창에서도 권리 안내 줄과 오른쪽 예시 이름까지 첫 창에 든다.
+     760px 아래는 다음 묶음이 더 줄인다(margin-top 22 · 확인 줄 8px). */
+  .sx-home.is-book .sx-door{margin-top:26px}
+  .sx-home.is-book .sx-door-checks li{padding:9px 0}
 }
 /* 낮은 넓은 창(노트북 760px 아래): 위아래 여백과 1쪽 간격을 줄인다. */
 @media (min-width:821px) and (min-aspect-ratio:1001/1000) and (max-height:760px){
@@ -3582,6 +3586,8 @@ html:lang(en) .sx-home.is-book .sx-end .sx-ln:last-child{display:block}
 .sx-home.is-book .sx-door-url input:focus-visible{outline:none;box-shadow:inset 0 -2px 0 var(--bk-ink)}
 .sx-home.is-book .sx-door-url input[aria-invalid="true"]{box-shadow:inset 0 -2px 0 var(--d-warn)}
 .sx-home.is-book .sx-door-url input:-webkit-autofill{-webkit-text-fill-color:var(--bk-ink);box-shadow:inset 0 -1px 0 var(--bk-ink),inset 0 0 0 100px #fff}
+/* 주소 칸 아래 한 줄(12-17): 주소만으로 못 읽는 쇼핑몰은 캡처가 한 장 더 든다는 것을 넣기 전에 알린다. 칸 이름과 같은 13px 옅은 글. */
+.sx-home.is-book .sx-door-url-hint{margin:2px 0 0;font-size:13px;font-weight:500;line-height:1.5;color:var(--bk-soft)}
 .sx-home.is-book .sx-door-url-err{margin:4px 0 0;font-size:13px;font-weight:600;line-height:1.5;color:var(--d-warn)}
 /* 3131행 .sx-door .sx-go.is-solid{margin-top:0}보다 정확히 잡아야 밑줄과 단추가 붙지 않는다 */
 .sx-home.is-book .sx-door .sx-door-form .sx-go.sx-door-start{margin-top:16px}
@@ -3642,6 +3648,10 @@ html:lang(en) .sx-home.is-book .sx-end .sx-ln:last-child{display:block}
 /* 넓은 창: 2쪽은 왼쪽에 제목과 짧은 글, 얼굴 한 줄만 서서 목록 칸을 넓혀 줄이 덜 꺾이게 한다(영어와 낮은 노트북에서 쪽이 창을 넘었다). 진행 여섯 줄은 줄 간격을 줄인다. */
 @media (min-width:821px) and (min-aspect-ratio:1001/1000){
   .sx-home.is-book .sx-p.is-services{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
+  /* 2쪽이 창보다 길면(영어 1024~1180 폭, 거의 정사각형 창) 얼굴 줄과 캐스팅북 링크가 쪽 바닥을 따라 첫 창 밖으로 밀렸다(197판 최종 검수 F1).
+     창 아래 끝에서 쪽 아래 여백(--bk-foot)만큼 위에 붙어 있다가 쪽 끝에 닿으면 제자리에 선다. 쪽이 창 안에 들면 자리가 지금과 같다.
+     붙는 범위는 제 칸(왼쪽 아래 칸)이라 위의 제목과 글을 덮지 않는다. */
+  .sx-home.is-book .sx-svc-cast{position:sticky;bottom:var(--bk-foot)}
   .sx-home.is-book .sx-rows.is-steps li{padding:clamp(10px,1.8vh,18px) 0}
 }
 /* 낮은 넓은 창(노트북 760px 아래): 1쪽은 머리 글을 빼고 제목과 칸을 조금 줄여 확인 세 줄까지 한 화면에 든다. 2쪽 네 줄과 진행 여섯 줄도 간격과 글을 줄인다. */

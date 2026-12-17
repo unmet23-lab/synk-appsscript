@@ -979,9 +979,16 @@ test('늘 막는 쇼핑몰 주소는 읽어 보지 않고 곧장 캡처로 가�
   await withCapture(async({open})=>{
     const asked=[],read=async body=>{asked.push(body);return {read:{...structuredClone(READ),url:body.url||''}};};
     const one=open(read);
+    // 12-17(197판 최종 검수 F2): 머리 글과 큰 제목, 설명이 모두 캡처를 말하고, 초점은 캡처 올리기에 둔다(휴대폰 자판이 캡처 줄을 가리지 않는다).
+    const focused=[];one.fields['.cap [data-capture]']=flowNode({focus(){focused.push('캡처');}});one.fields['#pq-pn']=flowNode({focus(){focused.push('이름');}});
     one.press('toask');one.fields['#pq-url']=flowNode({value:'smartstore.naver.com/ondo/products/1'});one.submit('[data-ask]');await settled();
     assert.equal(asked.length,0,'주소만으로는 읽으러 가지 않는다');
-    assert.equal(one.told.textContent,'캡처로 시작합니다. smartstore.naver.com: 상세페이지 캡처 한 장만 올려 주시면 똑같은 초안을 만듭니다. 이 쇼핑몰은 주소만으로 내용을 불러올 수 없어 바로 캡처 화면을 열었습니다.');
+    assert.equal(one.told.textContent,'캡처로 시작합니다. 이 쇼핑몰은 주소만으로 내용을 불러올 수 없어 캡처 한 장으로 같은 초안을 만듭니다. 캡처가 없으면 아래에 제품 이름과 한 줄만 적어도 됩니다.');
+    assert.deepEqual(focused,['캡처'],'이름 칸이 아니라 캡처 올리기에 초점');
+    const first=one.view.innerHTML;
+    assert.ok(first.includes('<p class="eyebrow">캡처로 시작합니다</p><h1 class="big-line"><span class="l1">캡처 한 장만</span><span class="l2">올려 주시면 됩니다.</span></h1><p class="note">이 쇼핑몰은 주소만으로 내용을 불러올 수 없어 캡처 한 장으로 같은 초안을 만듭니다. 캡처가 없으면 아래에 제품 이름과 한 줄만 적어도 됩니다.</p>'));
+    assert.doesNotMatch(first,/class="ask-why"|제품 이름과 한 줄만<\/span>/,'같은 말을 두 번 하지 않고, 이름 적기 제목을 쓰지 않는다');
+    assert.match(first,/<label class="up"><span>캡처 올리기<\/span><input type="file" accept="image\/\*" data-capture/);assert.match(first,/id="pq-pn"/,'이름 칸은 캡처가 없을 때의 길로 아래에 남는다');
     one.choose({width:1000,height:1500});await settled();one.press('capgo');await settled();
     const sent=asked.at(-1);
     assert.ok(sent?.captures,'캡처로 읽었다');
