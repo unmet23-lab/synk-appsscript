@@ -112,6 +112,10 @@ const SIDE=new RegExp('^(?:'+[
 const WORK=/(?:제작|촬영|작업|편집|디자인|의뢰|발주|납품|진행|준비|주문|구매|구입|예약|신청)$/u;
 // 품목을 목적어로 받는 동사다. 일 낱말에 붙은 동사(「제작해서」, 「주문하고」, 「주문드려요」), 「만들다」, 「필요하다」, 「포함」. 「받고 싶은데」, 「픽업하고 싶은데」는 품목을 받지 않는다.
 const TAKES=/^(?:(?:제작|촬영|작업|편집|디자인|의뢰|발주|납품|주문|구매|구입|예약|신청)(?:해|하|한|할|했|드)|만들|필요|포함)/u;
+// 「쇼츠 제작 문의드리는데」의 「제작」처럼 홀로 쓴 일 낱말, 「쇼츠 관련해서」의 「관련」, 「쿠키 맞추고 싶은데」의 「맞추다」도 앞 이름을 목적어로 받는다.
+// 「제작해 보고 싶은데」의 「보고」처럼 동사 뒤에 붙는 도움 동사는 건너뛴다. 둘 다 품목을 받는 동사를 아직 못 찾았을 때만 쓴다(12-18 재검수 카본 A1).
+const TAKES2=/^(?:(?:제작|촬영|작업|편집|디자인|의뢰|발주|납품|주문|구매|구입|예약|신청)$|관련|맞추|맞춰)/u;
+const AUX=/^(?:보|봐|드리|드려|주|줘)(?:고|서|도|요|면|려고|려는데|는데|니까)$/u;
 // 동사 꼴(「편집해서」, 「싶은데」, 「포함」)에서 품목 자리에 쓴 앞말을 낸다. 일 낱말 앞에 붙인 이름(「쇼츠편집해서」의 「쇼츠」)과
 // 「포함」이나 이음말 「하고」 바로 앞의 이름(「초코쿠키포함」, 「쿠키하고」)만 품목 자리다. 그 밖의 동사 꼴(「필요한데」, 「급하게」)은 빈 말을, 동사 꼴이 아니면 null을 낸다.
 function verbObject(noun){
@@ -124,6 +128,11 @@ function verbObject(noun){
 // 「자막 포함해서」의 「자막」처럼 낱말 전체가 품목에 딸린 사양(포함인지 별도인지 묻는 것)이면 다른 품목이 아니다. 「땅콩쿠키」처럼 사양 낱말을 품은 이름은 품목이다.
 const feature=word=>{const w=word.replace(/(?:만|을|를|은|는|로|도|이|가)$/u,'').toLowerCase();return Object.values(topics).some(re=>{const m=re.exec(w);return !!m&&m[0].length===w.length;});};
 const TOPIC=/(?:규정|정책|일정|방법|절차|조건|안내|문의|가격|비용|견적|기간|시간|날짜|위치|주소|주차|환불|취소|변경|예약|결제|입금|계좌|할인|배송|택배|포장|수정|납기|마감|후기|리뷰|자료|샘플|시안|상담|계약|진행|과정|순서|방식|요금|단가|금액|옵션|구성|사이즈|크기|색상)$/u;
+// 「친구와 함께」, 「아이들과 함께」처럼 사람을 함께 적은 말은 품목이 아니다.
+const PERSON=/^(?:사람|사람들|인원|일행|친구|친구들|가족|가족들|멤버|직원|직원들|학생|학생들|손님|손님들|참석자|참가자|동료|동료들|아이|아이들|애들|아기|자녀|부모|부모님|엄마|아빠|어머니|아버지|남편|아내|와이프|신랑|신부|남친|여친|남자친구|여자친구|연인|동생|언니|오빠|형|누나|지인|팀|팀원|회원|커플|강아지|반려견|저|제|우리|저희)$/u;
+// 「저희 팀과」, 「친구들이랑」처럼 앞에 「저희, 우리」를 붙이거나 이음말 「이랑」의 「이」가 붙어 잡혀도 사람으로 본다.
+const person=word=>{const w=word.replace(/^(?:저희|우리)/u,'');return [word,w,w.replace(/이$/u,'')].some(x=>PERSON.test(x));};
+const sideWord=word=>SIDE.test(word.replace(/(?:만|을|를|은|는|로|도)$/u,'').toLowerCase());
 function conflicts(raw,product,unit){
   const text=raw.normalize('NFKC');
   const direct=text.replace(/(?:견과류?|땅콩|우유|버터|치즈|양파|재료|어린이|아이|아동)(?:\s*[1-9]\d{0,3}\s*(?:명|인))?(?:는|은|은요|만|을|를)?\s*제외하고/gu,' ');
@@ -139,9 +148,20 @@ function conflicts(raw,product,unit){
   if(tail&&!SIDE.test(tail[1])){const object=verbObject(tail[1]);if(object===null||object&&!feature(object)&&other(object,name,s,text))return true;}
   // 다른 품목을 수량과 함께 앞에 쓰고 이음말로 기준 품목을 바로 이으면(「쿠키 2개와 기념일 케이크」, 「쿠키와 케이크 2개」) 그 수량은 기준 품목 것이 아닐 수 있다(12-17 재개 핵심 다시 검수 CA7).
   // 앞쪽의 쉼표는 「안녕하세요, 케이크 2개」처럼 인사나 부름말 뒤에도 오니 보지 않는다.
-  const back=s.includes(name)?new RegExp('([가-힣a-z]{1,12})(?:[0-9]+[가-힣a-z]{0,3})?(?:와|과|하고(?!싶)|랑|이랑|및|또는|그리고|\\+|/|&)'+esc(name),'u').exec(s):null;
-  if(back&&!TOPIC.test(back[1])&&other(back[1],name,s,text))return true;
-  if(s.includes(name)&&!/(?:와|과|하고(?!\s*싶)|랑|또는|및|,|\+|\/)\s*[가-힣]{2,12}\s*\d/u.test(text))return false;
+  // 띄어쓰기를 지운 글에서는 「안녕하세요 쿠키 2개와」가 「안녕하세요쿠키」 한 낱말로 붙어 동사 꼴로 읽히니, 띄어 쓴 글에서도 이음말 바로 앞 낱말만 잡아 한 번 더 본다(12-18 재검수 Claude CA4).
+  if(s.includes(name)){
+    const BACK=new RegExp('([가-힣a-z]{1,12})\\s*(?:[0-9]+\\s*[가-힣a-z]{0,3}\\s*)?(?:와|과|하고(?!\\s*싶)|랑|이랑|및|또는|그리고|\\+|/|&)\\s*'+[...name].map(esc).join('\\s*'),'u');
+    for(const src of [s,text.toLowerCase()]){const back=BACK.exec(src);if(back&&!TOPIC.test(back[1])&&other(back[1],name,s,text))return true;}
+    // 「쇼츠와 함께 홍보 영상 2편」처럼 이음말과 기준 품목 사이에 「함께, 같이」나 때 낱말을 끼워도 앞의 다른 품목을 본다. 「친구와 함께」처럼 사람이면 품목이 아니다(12-18 재검수 카본 A2).
+    const WITH=new RegExp('([가-힣a-z]{1,12})\\s*(?:[0-9]+\\s*[가-힣a-z]{0,3}\\s*)?(?:와|과|하고|랑|이랑|및|또는|그리고)\\s*(?:(?:함께|같이|이번\\s*(?:주|달)|다음\\s*(?:주|달)|이번에|다음에)\\s*)+'+[...name].map(esc).join('\\s*'),'u');
+    for(const src of [s,text.toLowerCase()]){const w=WITH.exec(src);if(w&&!TOPIC.test(w[1])&&!person(w[1])&&other(w[1],name,s,text))return true;}
+  }
+  // 기준 품목 바로 뒤에 이음말을 쓰면 그 뒤의 다른 품목이 동사 꼴(「로고 영상 필요한데」, 「쇼츠 만들고 싶은데」)이나 동사 꼴 뒤(「관련해서 쇼츠」)에 숨을 수 있다.
+  // 그때는 여기서 끝내지 않고 아래 수량 앞 낱말 검사까지 본다(12-18 재검수 Claude CA2).
+  // 다른 낱말과 수량을 기준 품목보다 앞에 쓰면(「쿠키 2개, 기념일 케이크」, 「쇼츠 2편과 다음 달 홍보 영상」) 이음말이 없어도 그 수량이 누구 것인지 아래에서 본다(12-18 재검수 카본 A2).
+  const baseAt=s.includes(name)?new RegExp([...name].map(esc).join('\\s*'),'u').exec(direct.toLowerCase()):null;
+  const before=Boolean(baseAt&&unit&&new RegExp('\\d\\s*'+esc(unit),'u').test(direct.toLowerCase().slice(0,baseAt.index)));
+  if(s.includes(name)&&!before&&!new RegExp(esc(name)+join,'u').test(s)&&!/(?:와|과|하고(?!\s*싶)|랑|또는|및|,|\+|\/)\s*[가-힣]{2,12}\s*\d/u.test(text))return false;
   // 기준 품목 이름이 있어도 「와 · 하고 · ,」로 다른 품목을 수량과 함께 적었으면 충돌이다. 뺀다고 한 것(「아이 1명은 제외하고」)을 걷어 낸 글에서 수량 앞 낱말을 모두 본다(12-17 재개 검수 A4).
   const hits=unit?[...direct.matchAll(new RegExp('([가-힣A-Za-z]{2,30})\\s*(?=\\d+\\s*'+unit+')','gu'))]:[];
   // 수량 바로 앞 말이 동사 꼴이면 그 앞의 동사 꼴을 거꾸로 건너며 품목을 받는 동사(TAKES)가 있는지 본다. 있으면 그 목적어 자리, 곧 바로 앞의 이름 낱말들
@@ -152,8 +172,13 @@ function conflicts(raw,product,unit){
     if(verbObject(hit[1].toLowerCase())===null)return false;
     const head=direct.slice(0,hit.index),cut=head.search(/[.!?。！？\r\n,，、0-9][^.!?。！？\r\n,，、0-9]*$/u);
     const words=[...(cut<0?head:head.slice(cut+1)).split(/[^가-힣A-Za-z]+/u).filter(Boolean),hit[1]].map(w=>w.toLowerCase());
-    let i=words.length-1,takes=false;
-    for(;i>=0&&(verbObject(words[i])!==null||TAKES.test(words[i]));i--)if(TAKES.test(words[i]))takes=true;
+    let i=words.length-1,takes=false,related=true;
+    for(;i>=0;i--){
+      const w=words[i];
+      if(TAKES.test(w)||!takes&&TAKES2.test(w)){takes=true;if(!/^관련/u.test(w))related=false;continue;}
+      if(verbObject(w)!==null||!takes&&AUX.test(w))continue;
+      break;
+    }
     if(!takes)return false;
     const np=[];
     for(;i>=0&&verbObject(words[i])===null&&!/(?:으로|로|에서|에게|에|께|한테|부터|까지|처럼|보다)$/u.test(words[i]);i--)np.unshift(words[i]);
@@ -161,15 +186,17 @@ function conflicts(raw,product,unit){
     let from=0;
     if(at>=0){let len=0;const end=at+name.length;while(from<np.length&&len<end)len+=normalized(np[from++]).length;}
     // 목적어 낱말의 토씨(「영상이」, 「쿠키와」)는 떼고 본다. 뗀 말이 한 글자면 그대로 둔다. 일 낱말만인 말(「제작 의뢰」의 「제작」)과 딸린 사양은 품목이 아니다
-    return np.slice(from).some(w=>{const bare=w.replace(/(?:이랑|이|가|은|는|을|를|도|만|와|과|랑)$/u,''),word=bare.length>=2?bare:w;return word.replace(WORK,'')!==''&&!feature(word)&&other(word,name,s,text);});
+    return np.slice(from).some(w=>{const bare=w.replace(/(?:이랑|이|가|은|는|을|를|도|만|와|과|랑)$/u,''),word=bare.length>=2?bare:w;return word.replace(WORK,'')!==''&&!feature(word)&&!sideWord(word)&&!(related&&TOPIC.test(word))&&other(word,name,s,text);});
   });
 }
 function other(word,name,s,text){
   let noun=word.replace(/(?:만|을|를|은|는|로|도)$/u,'').toLowerCase();
-  if(SIDE.test(noun))return false;
+  // 딸림말(「모두」, 「이번 주까지」)은 기준 품목이 문의에 있을 때만 품목이 아니라고 본다. 기준 품목 없이 「쇼츠 모두 2편」이라 쓰면 딸림말이 앞의 다른 품목을 가리니 바탕 판처럼 그대로 본다(12-18 재검수 Claude CA1).
+  const side=w=>s.includes(name)&&SIDE.test(w);
+  if(side(noun))return false;
   // 동사 꼴은 품목 자리에 쓴 앞말만 품목으로 본다. 앞말이 없거나 딸린 사양이면 품목이 아니고, 따로 띄어 쓴 앞 낱말은 부르는 쪽이 본다(12-17 재개 핵심 다시 검수 카본 A1).
   const object=verbObject(noun);
-  if(object!==null){if(!object||SIDE.test(object)||feature(object))return false;noun=object;}
+  if(object!==null){if(!object||side(object)||feature(object))return false;noun=object;}
   // 「홍보 영상 제작 2편」처럼 기준 품목 바로 뒤에 붙인 일 낱말은 같은 품목이다. 품목 이름 없이 「로고 제작 2편」이면 다른 품목일 수 있어 그대로 본다(12-17 재개 핵심 다시 검수 CA7).
   if(/^(?:제작|촬영|작업|편집|디자인|의뢰|발주|납품|진행|준비)$/u.test(noun)&&s.includes(name+noun))return false;
   if(/^(?:희망일|납기|마감|예정일|마감일|희망|수정|일정|수량|구매|견적|주문|예약|신청|하루|하루에|매주|매월|매달|매일|오늘|우선|이번에|먼저|이번|내일|성인|어른|어린이|인원|저희|원하는|원합니다|합니다|안녕하세요|문의드립니다|주세요|부탁드립니다|각각|개당|추가|버전|변경|수정요청|교체|바꿔서|일단|요청|최종|기준|정도|고객|인치|시간|가능|구독자|팔로워|평점|리뷰|별점|조회수)$/u.test(noun))return false;
