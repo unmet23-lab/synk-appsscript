@@ -39,7 +39,7 @@ const channelOf = (id) => CHANNELS.find((c) => c.id === id) || null;
 const newTab = (T) => `<span class="sr-only"> (${T.L('새 탭에서 열림', 'opens in new tab')})</span>`;
 const promise = (T) => `<p class="sx-fine">${T.L('이 결과는 입학이나 비자, 장학금 선발을 약속하지 않아요. 마지막 판단은 대학과 출입국, 장학 기관이 해요.', 'This does not promise admission, a visa or a scholarship. The university, the immigration office and the scholarship body make the final decision.')}</p>`;
 // 저장이 막힌 브라우저면 눈으로도 보이게 경고로 바꾼다. 로그아웃해도 지워진다.
-const storeLine = (T) => ((T.store === 'blocked' || T.store === 'wait') && T.storeNote
+const storeLine = (T) => ((T.store === 'blocked' || T.store === 'wait' || T.store === 'renew') && T.storeNote
   ? `<p class="sx-fine sx-store-line">${esc(T.storeNote)}</p>`
   : T.store === 'account'
   ? `<p class="sx-fine sx-store-line">${T.L('넣은 날은 계정에 저장돼요. 달력에도 넣어 두면 잊지 않아요.', 'Dates you add are saved to your account. Add them to your calendar too.')}</p>`

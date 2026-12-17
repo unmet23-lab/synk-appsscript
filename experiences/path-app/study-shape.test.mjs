@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateStudyDocument, createStudyDocument, emptyStudyDocument, isStamp, STUDY_SCHEMA, STUDY_DOCUMENT_VERSION, CONSENT_VERSION, MAX_DOCS, MAX_DATES, MAX_TOPIK } from './study-shape.mjs';
+import { validateStudyDocument, createStudyDocument, emptyStudyDocument, isStamp, STUDY_SCHEMA, STUDY_DOCUMENT_VERSION, CONSENT_VERSION, MIN_CONSENT_VERSION, MAX_DOCS, MAX_DATES, MAX_TOPIK } from './study-shape.mjs';
 import { createProfile, normalizeProfile } from './study-profile.mjs';
 import { MAX_TOPIK as DATA_MAX_TOPIK } from './study-data.mjs';
 
@@ -41,6 +41,10 @@ test('유학 준비 문서: 모르는 칸 · 범위 밖 · 중복 · 한도 초�
   validateStudyDocument({ ...full(), consent: adult });
   fails({ ...full(), consent: { ...adult, v: 0 } }, '동의 판 0');
   fails({ ...full(), consent: { ...adult, v: CONSENT_VERSION + 1 } }, '아직 없는 동의 판');
+  // 옛 판 동의 문서도 읽는다: 다시 동의받으려면 낮은 판을 읽고 받아야 한다(가장 낮은 판 아래는 받지 않는다).
+  assert.ok(MIN_CONSENT_VERSION >= 1 && MIN_CONSENT_VERSION <= CONSENT_VERSION);
+  assert.equal(validateStudyDocument({ ...full(), consent: { ...adult, v: MIN_CONSENT_VERSION } }).consent.v, MIN_CONSENT_VERSION);
+  if (MIN_CONSENT_VERSION > 1) fails({ ...full(), consent: { ...adult, v: MIN_CONSENT_VERSION - 1 } }, '받지 않는 옛 동의 판');
   fails({ ...full(), consent: { ...adult, at: '2026-11-22' } }, '동의 시각 꼴');
   fails({ ...full(), consent: { ...adult, minor: 'no' } });
   fails({ ...full(), consent: { ...adult, minor: true } }, '18세 미만인데 보호자 확인이 없다');

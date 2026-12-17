@@ -14,9 +14,12 @@ export const DATE_ID_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
 export const STUDY_SCHEMA = 'synk.path-study';
 export const STUDY_DOCUMENT_VERSION = 1;
 export const STUDY_RESOURCE = 'path-study';
-/** 동의 문장의 판. 화면의 동의 문장을 바꾸면 올리고, 앱은 낮은 판으로 동의한 사람에게 다시 묻는다. */
-export const CONSENT_VERSION = 1;
-/** 서버가 받는 가장 낮은 동의 판. 판을 올려 옛 동의를 더 받지 않을 때 함께 올린다(서버를 먼저 올린다). */
+/**
+ * 동의 문장의 판. 화면의 동의 문장을 바꾸면 올리고, 앱은 낮은 판으로 동의한 사람에게 다시 묻는다(다시 동의하기 전에는 읽기만 된다).
+ * 2(2026-12-17): 저장하는 것 가운데 옛 화면 이름 「끈 채널」을 지금 이름으로 바꿨다. 서버 번들을 앱보다 먼저 올린다.
+ */
+export const CONSENT_VERSION = 2;
+/** 서버가 받는 가장 낮은 동의 판. 옛 판 문서를 읽고 다시 동의받으려면 낮은 판도 받아야 한다. 옛 동의를 더 받지 않을 때만 올린다(서버를 먼저 올린다). */
 export const MIN_CONSENT_VERSION = 1;
 export const CONSENT_LANGS = Object.freeze(['ko', 'en', 'mn']);
 export const MAX_STUDY_DOCUMENT_BYTES = 64 * 1024;

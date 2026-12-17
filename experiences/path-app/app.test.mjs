@@ -203,15 +203,21 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
     if (operation === 'pathLoad') { if (studyGate) await studyGate; if (studyRow.loadDown) throw studyFault(studyRow.loadDown); return studyReply(); }
     const expected = values.expected_revision;
     if (operation === 'pathDelete') {
+      if (studyRow.deleteGate) await studyRow.deleteGate;
+      if (studyRow.deleteDown) throw studyFault(studyRow.deleteDown);
       if (studyRow.state === null && expected === studyRow.revision - 1) return studyReply();
       if (expected !== studyRow.revision) throw studyFault('REVISION_CONFLICT', studyRow.revision);
       studyRow.state = null; studyRow.revision++; return studyReply();
     }
     if (studyRow.down) throw studyFault(studyRow.down);
+    if (studyRow.saveGate) await studyRow.saveGate;
     if (studyRow.failNext) { const code = studyRow.failNext; studyRow.failNext = null; throw studyFault(code); }
     const state = studyShape.validateStudyDocument(values.state);
     // 운영 서버와 같은 차례: 동의 검사가 판 검사(저장)보다 먼저다.
-    if (studyRow.state === null ? state.consent.base !== studyRow.revision : JSON.stringify(studyRow.state.consent) !== JSON.stringify(state.consent)) throw studyFault('PATH_STUDY_CONSENT_STALE', studyRow.revision);
+    // 문서가 있는 행의 동의는 같거나, 더 높은 판을 지금 판 기준(base)으로 준 것(다시 동의)만 받는다.
+    const consentOk = studyRow.state === null ? state.consent.base === studyRow.revision
+      : JSON.stringify(studyRow.state.consent) === JSON.stringify(state.consent) || (state.consent.v > studyRow.state.consent.v && state.consent.base === studyRow.revision);
+    if (!consentOk) throw studyFault('PATH_STUDY_CONSENT_STALE', studyRow.revision);
     if (expected !== studyRow.revision) throw studyFault('REVISION_CONFLICT', studyRow.revision);
     studyRow.state = state; studyRow.revision++; studyRow.saves++; return studyReply();
   }
@@ -1191,7 +1197,7 @@ test('계정 저장 동의: 로그인한 학생이 조건을 넣으면 한 번 �
   assert.equal(save().getAttribute('aria-disabled'), null);
   app.click('consentSave');
   assert.ok(await until(() => app.studyRow.revision === 1), '서버가 받는다');
-  assert.deepEqual({ ...app.studyRow.state.consent, at: 'x' }, { v: 1, at: 'x', minor: true, guardian: true, lang: 'ko', base: 0 });
+  assert.deepEqual({ ...app.studyRow.state.consent, at: 'x' }, { v: studyShape.CONSENT_VERSION, at: 'x', minor: true, guardian: true, lang: 'ko', base: 0 });
   assert.equal(app.studyRow.state.profile.topik, 3);
   assert.ok(await until(() => app.record(STUDY_KEY) === undefined || JSON.parse(app.record(STUDY_KEY)).topik === null), '서버가 받은 뒤 탭을 비운다');
   assert.match(pageText(app), /계정에 저장했어요/);
@@ -1230,7 +1236,7 @@ test('계정 저장 동의를 거부하면 이 탭에만 두고 다시 묻지 �
 });
 
 test('계정에 저장된 조건과 이 탭에서 넣은 조건이 다르면 지우기 전에 어느 쪽을 쓸지 고르게 한다', async t => {
-  const saved = studyShape.createStudyDocument({ ...studyProfile.createProfile(), topik: 5 }, { v: 1, at: '2026-11-22T00:00:00.000Z', minor: false, guardian: false, lang: 'ko', base: 0 });
+  const saved = studyShape.createStudyDocument({ ...studyProfile.createProfile(), topik: 5 }, { v: studyShape.CONSENT_VERSION, at: '2026-11-22T00:00:00.000Z', minor: false, guardian: false, lang: 'ko', base: 0 });
   const keep = await boot(t, { signedIn: true, study: true, studyState: saved, seed: studySeed('guest', { topik: 2 }) });
   assert.ok(await until(() => /이 탭에서 넣은 조건이 계정에 저장된 것과 달라요/.test(pageText(keep))), '고르라고 묻는다');
   assert.equal(JSON.parse(keep.record(STUDY_KEY)).topik, 2, '고르기 전에는 탭의 조건을 지우지 않는다');
@@ -1283,6 +1289,30 @@ test('동의 저장이 서버에 닿지 않으면 동의 화면에 남아 까닭
   assert.equal(app.studyRow.state.profile.topik, 4, '보내지 못한 변경은 계정에 올라가지 않았다');
 });
 
+test('남은 초안을 고르기 전에 로그아웃하면 지워진다고 확인받고, 확인하지 않으면 로그아웃하지 않고 초안을 남긴다', async t => {
+  const saved = studyShape.createStudyDocument({ ...studyProfile.createProfile(), topik: 5 }, { v: studyShape.CONSENT_VERSION, at: '2026-11-22T00:00:00.000Z', minor: false, guardian: false, lang: 'ko', base: 0 });
+  // 다른 탭에서 끊긴 채 남은 두 초안(계정 판 1 위에서 고친 것). 둘 다 계정 것과 달라 고르기를 기다린다.
+  const draft = (at, topik) => { const draftId = globalThis.crypto.randomUUID(); return ['synk-path-study-account:qa-account:draft:' + draftId, JSON.stringify({ version: 1, accountId: 'qa-account', draftId, createdAt: at, baseRevision: 1, state: studyShape.createStudyDocument({ ...studyProfile.createProfile(), topik }, saved.consent), pending: true })]; };
+  const seed = { 'synk-path-study-consent-seen': 'qa-account', ...Object.fromEntries([draft('2026-11-21T09:00:00.000Z', 3), draft('2026-11-21T09:05:00.000Z', 4)]) };
+  const app = await boot(t, { signedIn: true, study: true, studyState: saved, seed });
+  const draftKeys = () => app.keys().filter((k) => k.startsWith('synk-path-study-account:') && k.includes(':draft:'));
+  app.click('nav', '[data-page="profile"]');
+  assert.ok(await until(() => /고르기 전에는 조건을 고칠 수 없어요/.test(pageText(app))), '고르기를 기다린다');
+  assert.equal(draftKeys().length, 2);
+  app.setConfirmation(false);
+  app.click('accountSignOut');
+  assert.ok(await until(() => app.confirmations.length > 0));
+  assert.match(app.confirmations.at(-1), /로그아웃하면 이 변경은 지워져요/);
+  await settle();
+  assert.equal(app.providerSignOuts(), 0, '확인하지 않으면 로그아웃하지 않는다');
+  assert.equal(draftKeys().length, 2, '초안을 남긴다');
+  app.setConfirmation(true);
+  app.click('accountSignOut');
+  assert.ok(await until(() => app.providerSignOuts() === 1));
+  assert.ok(await until(() => draftKeys().length === 0), '확인하면 공용 기기에 초안을 남기지 않는다');
+  assert.equal(app.studyRow.state.profile.topik, 5, '고르지 않은 초안은 계정에 올라가지 않았다');
+});
+
 test('동의 화면 둘레 안내: 남은 초안 고르기, 막힘, 불러오는 중, 연결 오류, 서버 쉼을 저마다 알린다', () => {
   const html = consentUi.renderStudyNotices({ lang: 'ko', drafts: true });
   assert.match(html, /data-action="studyDraftAccount"/); assert.match(html, /data-action="studyDraftPick"/);
@@ -1297,7 +1327,7 @@ test('동의 화면 둘레 안내: 남은 초안 고르기, 막힘, 불러오는
 });
 
 test('이 탭에서 동의를 확인한 학생이 새로 고쳤을 때 계정을 못 불러오면 탭으로 돌아가지 않고 고침을 막으며, 다시 시도로 받으면 탭과 견준다', async t => {
-  const saved = studyShape.createStudyDocument({ ...studyProfile.createProfile(), topik: 5 }, { v: 1, at: '2026-11-22T00:00:00.000Z', minor: false, guardian: false, lang: 'ko', base: 0 });
+  const saved = studyShape.createStudyDocument({ ...studyProfile.createProfile(), topik: 5 }, { v: studyShape.CONSENT_VERSION, at: '2026-11-22T00:00:00.000Z', minor: false, guardian: false, lang: 'ko', base: 0 });
   const app = await boot(t, { signedIn: true, study: true, studyState: saved, studyLoadDown: 'NETWORK', seed: { 'synk-path-study-consent-seen': 'qa-account', ...studySeed('qa-account', { topik: 2 }) } });
   await settle();
   assert.equal(app.record('synk-path-study-consent-seen'), 'qa-account', '불러오는 동안 「동의 확인」을 지우지 않는다');
@@ -2793,10 +2823,10 @@ test('서류 화면: 과정을 고르기 전에는 「대학 보기」 하나 �
 
 test('화면 글에 없어진 화면 이름(오늘 화면, 도움 탭, Schools tab 같은)이 남지 않는다(검수 path-c-move-1216b Opus 대체 F4)', () => {
   // 알려진 후속(범위 밖 파일이거나 범위 밖 시험이 지금 글을 기대해 다음 사슬에서 고칠 글)을 [파일, 글 조각, 까닭]으로 둔다.
-  // 동의 화면 문장은 학생이 동의한 문장 판이라, 다시 동의 받는 길을 지을 때 함께 고친다(검수 path-after-1217a Fable F1 후속).
+  // 동의 문장 판 2에서 「끈 채널」을 고쳤다. 다시 동의 받는 화면만 바뀐 점을 알리려고 옛 이름을 일부러 든다.
   const LATER = [
-    ['consent-ui.mjs', '끈 채널', '동의 문장 판(다시 동의 받는 길과 함께)'],
-    ['consent-ui.mjs', 'channels you turned off', '동의 문장 판(다시 동의 받는 길과 함께)'],
+    ['consent-ui.mjs', '「끈 채널」 이름만', '다시 동의 화면이 바뀐 점으로 옛 이름을 든다'],
+    ['consent-ui.mjs', 'Only the name “channels you turned off”', '같은 까닭(영어)'],
   ];
   const STALE = /오늘 화면|대학 탭|「대학」 탭|준비 탭|탐색 탭|「도움」 탭|도움 탭|「나」 탭|「채널」|채널 모두 보기|이 채널|끈 채널|\b(?:on Today|to Today|Today screen|Today tab|Schools tab|Help tab|Prepare tab|Explore tab|in Prepare|Me tab|this channel|channels you turned off)\b|«Өнөөдөр»|«Тусламж»/;
   const dir = new URL('.', import.meta.url), found = [];
@@ -2934,4 +2964,330 @@ test('index.html에 미리 그린 첫 화면은 앱이 처음 온 사람에게 �
   assert.equal(drawn.isEqualNode(app.root), true, '글뿐 아니라 짜임도 같다');
   const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
   assert.match(css, /@media \(scripting:enabled\)\{#app>\.app-shell\[data-pre\]\{display:none\}\}/);
+});
+
+// 동의 문장 판 2(12-17): 옛 판 동의 문서는 다시 동의하기 전까지 읽기만 되고, 다시 동의하거나 계정에서 지우고 이 탭에 둔다(3단계 설계 P1-9).
+const oldStudyDoc = (topik = 5, more = {}) => studyShape.createStudyDocument({ ...studyProfile.createProfile(), topik, ...more }, { v: studyShape.MIN_CONSENT_VERSION, at: '2026-11-20T09:00:00.000Z', minor: false, guardian: false, lang: 'ko', base: 0 });
+
+test('옛 판 동의 문장에 동의한 계정은 다시 동의를 알리고 고침을 막으며, 다시 동의하면 지금 판으로 계정에 계속 저장한다', async t => {
+  assert.ok(studyShape.CONSENT_VERSION > studyShape.MIN_CONSENT_VERSION, '옛 판이 있을 때 뜻이 있는 시험이다');
+  const app = await boot(t, { signedIn: true, study: true, studyState: oldStudyDoc(5, { target: 'wku-ug' }), seed: studySeed('guest', { topik: 2 }), programs: studyData.programsFor(studyData.PROGRAMS, true) });
+  await settle();
+  app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]');
+  assert.match(pageText(app), /동의 내용이 바뀌었어요\. 다시 동의해야 계정에 계속 저장할 수 있고, 그동안은 계정에 저장한 조건을 보기만 할 수 있어요\./);
+  assert.doesNotMatch(pageText(app), /이 탭에서 넣은 조건이 계정에 저장된 것과 달라요/, '다시 동의하기 전에는 탭과 견주지 않는다');
+  const renewNote = /다시 동의하기 전에는 조건을 고칠 수 없어요\. 위 알림에서 「읽고 정하기」를 눌러 주세요\./;
+  assert.match(app.root.querySelector('.sx-store')?.textContent || '', renewNote, '내 조건 화면도 계정 것을 읽기만 한다고 알린다');
+  assert.doesNotMatch(pageText(app), /이 조건은 이 탭에만 저장돼요/, '계정에 있는 조건을 이 탭에만 있다고 알리지 않는다');
+  app.click('studySet', '[data-key="topik"][data-id="6"]');
+  assert.match(app.announcer.textContent, /다시 동의하기 전에는 조건을 고칠 수 없어요/, '바꾼 것처럼 알리지 않고 막힌 까닭을 알린다');
+  assert.equal(app.studyRow.saves, 0, '고침을 보내지 않는다');
+  assert.equal(JSON.parse(app.record(STUDY_KEY)).topik, 2, '막힌 고침이 탭으로도 가지 않는다');
+  app.click('nav', '[data-page="path"]');
+  assert.match(pageText(app), renewNote, '서류 화면의 표시 안내도 다시 동의를 기다린다고 알린다');
+  assert.doesNotMatch(pageText(app), /표시는 이 탭에만 있어요/);
+  openChannels(app);
+  assert.doesNotMatch(pageText(app), /넣은 날은 이 탭에만 있어요/, '소식의 날짜 안내도 이 탭에만 있다고 알리지 않는다');
+  for (const line of app.root.querySelectorAll('.sx-store-line')) assert.match(line.textContent, renewNote);
+  app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]');
+  app.click('studyConsentOpen');
+  const text = pageText(app);
+  assert.match(text, /동의 내용이 바뀌었어요\. 읽고 다시 정해 주세요\./);
+  assert.match(text, /「끈 채널」 이름만 지금 화면에 맞게 「소식에서 끈 주제」로 바꿨고, 저장하는 것과 쓰는 곳은 그대로예요\./);
+  assert.match(text, /내 길에 넣은 날, 소식에서 끈 주제, 고른 과정/);
+  assert.match(text, /다시 동의하지 않아도 돼요\. 그러면 계정에 저장한 조건은 지우고 이 탭에만 둬요\. 탭을 닫으면 사라져요\./);
+  assert.match(text, /다시 동의하고 계정에 계속 저장/);
+  assert.ok(app.root.querySelector('button[data-action="studyRenewRefuse"]'), '계정에서 지우고 이 탭에 두는 단추');
+  assert.ok(app.root.querySelector('button.sx-back[data-action="consentBack"]'), '돌아가기는 아무것도 바꾸지 않는다');
+  app.click('consentAge', '[data-id="adult"]');
+  app.click('consentSave');
+  assert.ok(await until(() => app.studyRow.state?.consent.v === studyShape.CONSENT_VERSION), '서버가 다시 동의를 받는다');
+  assert.equal(app.studyRow.state.consent.base, 1, '지금 판 번호 기준으로 다시 동의한다');
+  assert.equal(app.studyRow.state.consent.minor, false);
+  assert.equal(app.studyRow.state.profile.topik, 5, '조건은 계정 것 그대로다');
+  assert.ok(await until(() => /다시 동의했어요\. 조건을 계정에 계속 저장해요\./.test(pageText(app))));
+  assert.doesNotMatch(pageText(app), /동의 내용이 바뀌었어요/);
+  assert.match(pageText(app), /이 탭에서 넣은 조건이 계정에 저장된 것과 달라요/, '다시 동의한 뒤에야 탭과 견준다');
+  app.click('studyUseAccount');
+  app.click('studySet', '[data-key="topik"][data-id="6"]');
+  assert.ok(await until(() => app.studyRow.state?.profile.topik === 6, 4000), '다시 동의한 뒤의 고침은 계정 문서로 간다');
+  assert.equal(app.studyRow.state.consent.v, studyShape.CONSENT_VERSION);
+});
+
+test('「나」의 유학 준비 자료 칸도 옛 판 동의를 알리고, 다시 동의 화면의 돌아가기는 아무것도 바꾸지 않는다', async t => {
+  const app = await boot(t, { signedIn: true, study: true, studyState: oldStudyDoc(5) });
+  await settle();
+  app.click('nav', '[data-page="profile"]');
+  assert.match(pageText(app), /2026-11-20에 처음 동의한 뒤 동의 내용이 바뀌었어요\. 다시 동의해야 계정에 계속 저장할 수 있고, 그동안은 계정에 저장한 조건을 보기만 할 수 있어요\./, '내 정보에서도 그동안은 보기만 된다고 말한다');
+  app.click('studyConsentOpen');
+  assert.match(pageText(app), /읽고 다시 정해 주세요/);
+  app.click('consentBack');
+  assert.match(pageText(app), /처음 동의한 뒤 동의 내용이 바뀌었어요/, '연 쪽으로 돌아간다');
+  assert.equal(app.studyRow.state.consent.v, studyShape.MIN_CONSENT_VERSION, '계정 문서는 그대로다');
+  assert.equal(app.studyRow.saves, 0);
+  assert.equal(app.record('synk-path-study-consent-refused') ?? null, null, '돌아가기는 거부가 아니다');
+});
+
+test('다시 동의하지 않으면 확인을 받고 계정 문서를 지운 뒤 그 조건을 이 탭에 옮기며, 다시 묻지 않는다', async t => {
+  const app = await boot(t, { signedIn: true, study: true, studyState: oldStudyDoc(5) });
+  await settle();
+  app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]');
+  app.click('studyConsentOpen');
+  app.setConfirmation(false);
+  app.click('studyRenewRefuse');
+  assert.match(app.confirmations.at(-1), /계정에 저장한 조건을 지우고 이 탭에만 둘까요\? 탭을 닫으면 사라져요\./);
+  await settle();
+  assert.notEqual(app.studyRow.state, null, '확인을 거절하면 아무것도 지우지 않는다');
+  app.setConfirmation(true);
+  app.click('studyRenewRefuse');
+  assert.ok(await until(() => app.studyRow.state === null), '계정 문서를 지운다');
+  assert.ok(await until(() => /계정에서 지우고 이 탭에만 뒀어요\. 탭을 닫으면 사라져요\./.test(pageText(app))));
+  assert.equal(JSON.parse(app.record(STUDY_KEY)).topik, 5, '계정의 조건을 이 탭에 옮긴다');
+  assert.equal(app.record('synk-path-study-consent-refused'), 'qa-account', '거부를 남긴다');
+  assert.doesNotMatch(pageText(app), /동의 내용이 바뀌었어요|다른 곳에서 지워졌어요/);
+  app.click('studySet', '[data-key="topik"][data-id="6"]');
+  assert.equal(JSON.parse(app.record(STUDY_KEY)).topik, 6, '그 뒤 고침은 탭에 간다');
+  assert.doesNotMatch(pageText(app), /이 조건을 계정에 저장하면/, '다시 묻지 않는다');
+  assert.equal(app.studyRow.state, null);
+});
+
+test('다시 묻는 화면을 보는 사이 다른 기기가 먼저 다시 동의했으면 다시 동의를 눌러도 덮지 않고 그 동의를 이어서 쓴다', async t => {
+  const app = await boot(t, { signedIn: true, study: true, studyState: oldStudyDoc(5) });
+  await settle();
+  app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]');
+  app.click('studyConsentOpen');
+  const other = { v: studyShape.CONSENT_VERSION, at: '2026-11-23T09:00:00.000Z', minor: false, guardian: false, lang: 'en', base: 1 };
+  app.studyRow.state = studyShape.createStudyDocument(app.studyRow.state.profile, other); app.studyRow.revision = 2;
+  app.click('consentAge', '[data-id="adult"]');
+  app.click('consentSave');
+  assert.ok(await until(() => /다른 기기에서 이미 다시 동의했어요\. 계정에 저장한 조건을 이어서 써요\./.test(pageText(app))));
+  assert.deepEqual(app.studyRow.state.consent, other, '다른 기기의 동의를 덮지 않는다');
+  assert.equal(app.studyRow.revision, 2);
+  assert.doesNotMatch(pageText(app), /동의 내용이 바뀌었어요|읽고 다시 정해 주세요/);
+});
+
+test('계정에서 지우는 동안에는 저장 단추를 「저장하는 중」으로 바꾸지 않고, 두 단추와 다시 묻는 화면 열기를 막는다', async t => {
+  const refusing = consentUi.renderStudyConsent({ lang: 'ko', minor: false, renew: true, busy: 'refuse' });
+  assert.doesNotMatch(refusing, /저장하는 중/, '지우는 중에 저장한다고 쓰지 않는다');
+  assert.match(refusing, /다시 동의하고 계정에 계속 저장/);
+  assert.equal((refusing.match(/ disabled aria-disabled="true"/g) || []).length, 5, '돌아가기 · 저장 · 지우기 · 나이 두 단추를 모두 꺼 둔다');
+  const savingMinor = consentUi.renderStudyConsent({ lang: 'ko', minor: true, guardian: true, renew: true, busy: 'save' });
+  assert.match(savingMinor, /data-action="consentGuardian" disabled aria-disabled="true"/, '저장하는 동안 보호자 확인도 꺼 둔다');
+  assert.equal((savingMinor.match(/data-action="consentAge" data-id="[a-z]+" disabled aria-disabled="true"/g) || []).length, 2, '저장하는 동안 나이 고르기도 꺼 둔다');
+  assert.doesNotMatch(consentUi.renderStudyConsent({ lang: 'ko', minor: true, guardian: false, renew: true, busy: false }), /data-action="consent(Age|Guardian)"[^>]*disabled/, '쉬는 동안에는 켜 둔다');
+  assert.match(consentUi.renderStudyConsent({ lang: 'ko', minor: false, renew: true, busy: 'save' }), /저장하는 중…/);
+  const settings = consentUi.renderStudyAccountSettings({ lang: 'ko', phase: 'consented', consent: { at: '2026-11-22T09:00:00.000Z' }, busy: 'refuse' });
+  assert.match(settings, /data-action="studyAccountDelete" disabled aria-disabled="true"/, '내 정보의 「계정에서 지우기」도 지우는 동안 꺼 둔다');
+
+  const app = await boot(t, { signedIn: true, study: true, studyState: oldStudyDoc(5) });
+  await settle();
+  app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]');
+  let release; app.studyRow.deleteGate = new Promise(resolve => { release = resolve; });
+  app.setConfirmation(true);
+  app.click('studyRenewRefuse');
+  await settle();
+  for (const action of ['studyConsentOpen', 'studyRenewRefuse']) assert.equal(app.root.querySelector(`[data-action="${action}"]`).getAttribute('aria-disabled'), 'true', '지우는 동안 알림의 단추를 꺼 둔다');
+  // 꺼진 단추는 브라우저가 누름을 보내지 않지만, 화면이 그사이 다시 그려지기 전의 누름도 앱이 막는지 본다.
+  app.event('click', app.root.querySelector('[data-action="studyConsentOpen"]'));
+  assert.doesNotMatch(pageText(app), /읽고 다시 정해 주세요/, '지우는 중에는 다시 묻는 화면을 열지 않는다');
+  release();
+  assert.ok(await until(() => app.studyRow.state === null));
+  assert.ok(await until(() => /계정에서 지우고 이 탭에만 뒀어요\./.test(pageText(app))));
+  assert.equal(JSON.parse(app.record(STUDY_KEY)).topik, 5, '계정의 조건을 이 탭에 옮긴다');
+});
+
+test('조건이 계정에 없을 때는 조건을 다루는 화면 위에 「계정 저장됨」을 두지 않는다: 이 탭에만 있거나 다시 동의를 기다리는 동안 저장된 것으로 읽히지 않게', async t => {
+  const app = await boot(t, { signedIn: true, study: true, studyState: oldStudyDoc(5) });
+  await settle();
+  const cond = () => { app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]'); };
+  app.click('nav', '[data-page="today"]');
+  assert.doesNotMatch(pageText(app), /계정 저장됨/, '다시 동의를 기다리는 동안');
+  cond();
+  assert.match(pageText(app), /보기만 할 수 있어요/);
+  assert.doesNotMatch(pageText(app), /계정 저장됨/);
+  app.setConfirmation(true);
+  app.click('studyRenewRefuse');
+  assert.ok(await until(() => /계정에서 지우고 이 탭에만 뒀어요\./.test(pageText(app))));
+  assert.match(pageText(app), /이 조건은 이 탭에만 저장돼요/);
+  assert.doesNotMatch(pageText(app), /계정 저장됨/, '계정에서 지운 조건 위에 저장됐다고 알리지 않는다');
+  app.click('nav', '[data-page="today"]');
+  assert.doesNotMatch(pageText(app), /계정 저장됨/, '이 탭에만 있는 조건을 보이는 오늘 화면도 같다');
+  app.click('nav', '[data-page="profile"]');
+  assert.match(pageText(app), /계정 저장됨/, '내 정보에는 준비 글(계정 문서)의 저장 상태를 그대로 둔다');
+
+  const fresh = await boot(t, { signedIn: true, study: true });
+  await settle();
+  fresh.click('nav', '[data-page="today"]');
+  assert.match(pageText(fresh), /계정 저장됨/, '넣은 조건이 없으면 오늘 화면의 저장 상태는 그대로다');
+  fresh.click('nav', '[data-page="univ"]'); fresh.click('nav', '[data-page="cond"]');
+  fresh.click('studySet', '[data-key="topik"][data-id="3"]');
+  assert.doesNotMatch(pageText(fresh), /계정 저장됨/);
+  fresh.click('studyConsentOpen'); fresh.click('consentAge', '[data-id="adult"]'); fresh.click('consentSave');
+  assert.ok(await until(() => /계정에 저장했어요\./.test(pageText(fresh))));
+  assert.match(pageText(fresh), /계정 저장됨/, '조건을 계정에 저장한 뒤에는 다시 보인다');
+});
+
+test('처음 동의를 보내는 사이 다른 쪽에서 고친 조건도 잃지 않는다: 이 탭에 두었다가 서버가 동의를 받은 뒤 계정 문서에 이어 적는다', async t => {
+  const app = await boot(t, { signedIn: true, study: true });
+  await settle();
+  app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]');
+  app.click('studySet', '[data-key="topik"][data-id="3"]');
+  app.click('studyConsentOpen');
+  app.click('consentAge', '[data-id="adult"]');
+  let release; app.studyRow.saveGate = new Promise(resolve => { release = resolve; });
+  app.click('consentSave');
+  await settle();
+  app.click('nav', '[data-page="profile"]');
+  assert.equal(app.root.querySelector('[data-action="studyConsentOpen"]').getAttribute('aria-disabled'), 'true', '보내는 동안 동의 단추를 꺼 둔다');
+  app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]');
+  app.click('studySet', '[data-key="topik"][data-id="6"]');
+  assert.equal(JSON.parse(app.record(STUDY_KEY)).topik, 6, '서버가 받기 전의 고침은 이 탭에 남는다');
+  assert.equal(app.studyRow.state, null);
+  app.click('nav', '[data-page="path"]');
+  app.studyRow.saveGate = null; release();
+  assert.ok(await until(() => app.studyRow.state?.profile.topik === 6, 4000), '동의한 뒤 그 고침까지 계정에 간다');
+  assert.equal(app.studyRow.saves, 2, '동의할 때 보인 조건을 먼저, 그 뒤의 고침을 이어서 보낸다');
+  assert.ok(await until(() => /계정에 저장했어요\./.test(pageText(app))));
+  assert.doesNotMatch(pageText(app), /이 탭에서 넣은 조건이 계정에 저장된 것과 달라요/, '같은 탭에서 이어 고친 것이라 다시 묻지 않는다');
+  assert.doesNotMatch(pageText(app), /내 조건을 계정에 저장할까요/, '옮겨 간 쪽에 그대로 있다');
+  assert.ok(app.root.querySelector('[data-action="nav"][data-page="path"][aria-current]') || /서류/.test(pageText(app)));
+  assert.equal(JSON.parse(app.record(STUDY_KEY) || '{}').topik ?? null, null, '계정에 옮긴 뒤 탭을 비운다');
+});
+
+test('다시 묻는 화면을 보는 사이 다른 기기가 지웠으면 다시 동의를 눌러도 되살리지 않고, 지워졌다고 알린 뒤 다시 묻지 않는다', async t => {
+  const app = await boot(t, { signedIn: true, study: true, studyState: oldStudyDoc(5) });
+  await settle();
+  app.click('nav', '[data-page="profile"]');
+  app.click('studyConsentOpen');
+  app.studyRow.state = null; app.studyRow.revision = 2; // 다른 기기에서 지움
+  app.click('consentAge', '[data-id="adult"]');
+  app.click('consentSave');
+  assert.ok(await until(() => /계정의 유학 준비 자료가 다른 곳에서 지워졌어요\. 이제 넣는 조건은 이 탭에만 남아요\./.test(pageText(app))), '내 정보로 돌아가며 까닭을 알린다');
+  assert.doesNotMatch(pageText(app), /읽고 다시 정해 주세요/);
+  assert.equal(app.studyRow.state, null, '지운 문서를 되살리지 않는다');
+  assert.equal(app.record('synk-path-study-consent-refused'), 'qa-account', '동의를 거둔 것으로 남긴다');
+  app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]');
+  app.click('studySet', '[data-key="topik"][data-id="6"]');
+  assert.equal(JSON.parse(app.record(STUDY_KEY)).topik, 6, '이제 넣는 조건은 이 탭에 남는다');
+  assert.doesNotMatch(pageText(app), /이 조건을 계정에 저장하면/, '다시 묻지 않는다');
+});
+
+test('다시 동의가 끊긴 뒤에도 「계정에서 지우고 이 탭에만 두기」가 답한다: 계정 것을 다시 불러와 지우고, 못 불러오면 묻지 않고 알린다', async t => {
+  const app = await boot(t, { signedIn: true, study: true, studyState: oldStudyDoc(5) });
+  await settle();
+  app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]');
+  app.click('studyConsentOpen');
+  app.studyRow.loadDown = 'NETWORK'; app.studyRow.down = 'NETWORK';
+  app.click('consentAge', '[data-id="adult"]');
+  app.click('consentSave');
+  assert.ok(await until(() => /다시 동의를 저장하지 못했어요\./.test(pageText(app))));
+  app.setConfirmation(true);
+  app.click('studyRenewRefuse');
+  assert.ok(await until(() => /지우지 못했어요\. 잠시 뒤 다시 시도해 주세요\./.test(pageText(app))), '누른 단추가 아무 일도 하지 않게 두지 않는다');
+  assert.equal(app.confirmations.length, 0, '지울 수 있는지 모르는 채 묻지 않는다');
+  assert.notEqual(app.studyRow.state, null);
+  app.studyRow.loadDown = null; app.studyRow.down = null;
+  app.click('studyRenewRefuse');
+  assert.ok(await until(() => app.studyRow.state === null), '연결이 돌아오면 다시 불러온 뒤 지운다');
+  assert.match(app.confirmations.at(-1), /계정에 저장한 조건을 지우고 이 탭에만 둘까요\?/);
+  assert.ok(await until(() => /계정에서 지우고 이 탭에만 뒀어요\./.test(pageText(app))));
+  assert.equal(JSON.parse(app.record(STUDY_KEY)).topik, 5);
+});
+
+test('다시 동의가 끊긴 사이 다른 기기가 다시 동의했으면, 「계정에서 지우고 이 탭에만 두기」로 화면이 닫힐 때 이 탭의 조건과 바로 견준다', async t => {
+  const app = await boot(t, { signedIn: true, study: true, studyState: oldStudyDoc(5), seed: studySeed('guest', { topik: 2 }) });
+  await settle();
+  app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]');
+  app.click('studyConsentOpen');
+  app.studyRow.loadDown = 'NETWORK'; app.studyRow.down = 'NETWORK';
+  app.click('consentAge', '[data-id="adult"]');
+  app.click('consentSave');
+  assert.ok(await until(() => /다시 동의를 저장하지 못했어요\./.test(pageText(app))));
+  // 그사이 다른 기기가 지금 판 동의로 다시 동의했다.
+  app.studyRow.state = studyShape.createStudyDocument(app.studyRow.state.profile, { v: studyShape.CONSENT_VERSION, at: '2026-11-23T09:00:00.000Z', minor: false, guardian: false, lang: 'ko', base: 1 }); app.studyRow.revision = 2;
+  app.studyRow.loadDown = null; app.studyRow.down = null;
+  app.setConfirmation(true);
+  app.click('studyRenewRefuse');
+  assert.ok(await until(() => /다른 기기에서 이미 다시 동의했어요/.test(pageText(app))));
+  assert.match(pageText(app), /이 탭에서 넣은 조건이 계정에 저장된 것과 달라요/, '조건을 처음 고칠 때까지 미루지 않고 닫자마자 고르게 한다');
+  assert.equal(app.confirmations.length, 0, '지울지 묻지 않는다');
+  assert.equal(app.studyRow.revision, 2, '다른 기기의 동의를 지우지 않는다');
+});
+
+test('다시 묻는 화면에서 계정에서 지우지 못하면 앞의 실패 글을 지우고 누른 단추 곁에 까닭을 띄운다', async t => {
+  const app = await boot(t, { signedIn: true, study: true, studyState: oldStudyDoc(5) });
+  await settle();
+  app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]');
+  app.click('studyConsentOpen');
+  app.studyRow.failNext = 'NETWORK'; // 다시 동의 저장만 한 번 끊긴다(다시 불러오기는 된다)
+  app.click('consentAge', '[data-id="adult"]');
+  app.click('consentSave');
+  assert.ok(await until(() => /다시 동의를 저장하지 못했어요\./.test(pageText(app))));
+  app.studyRow.deleteDown = 'NETWORK';
+  app.setConfirmation(true);
+  app.click('studyRenewRefuse');
+  const note = () => app.root.querySelector('.sx-store.is-warn')?.textContent || '';
+  assert.ok(await until(() => /지우지 못했어요\. 잠시 뒤 다시 시도해 주세요\./.test(note())), '다시 묻는 화면의 알림 칸(누른 단추 곁)에 띄운다');
+  assert.doesNotMatch(pageText(app), /다시 동의를 저장하지 못했어요\./, '앞의 실패 글을 남기지 않는다');
+  assert.notEqual(app.studyRow.state, null);
+});
+
+test('다시 묻는 화면에서 다른 기기가 지운 것을 알면, 조건 화면으로 돌아가 지워졌다는 알림을 한 번만 띄운다', async t => {
+  // 옛 앱이 남긴 고침 하나가 아직 계정에 닿지 못한 채(보내는 중) 다시 묻는 화면을 연다.
+  const draftId = globalThis.crypto.randomUUID();
+  const seed = { 'synk-path-study-consent-seen': 'qa-account', ['synk-path-study-account:qa-account:draft:' + draftId]: JSON.stringify({ version: 1, accountId: 'qa-account', draftId, createdAt: '2026-11-21T09:00:00.000Z', baseRevision: 1, state: oldStudyDoc(6), pending: true }) };
+  let loaded; const gate = new Promise((resolve) => { loaded = resolve; });
+  const app = await boot(t, { signedIn: true, study: true, studyState: oldStudyDoc(5), seed, studyGate: gate });
+  app.studyRow.down = 'NETWORK'; loaded();
+  await settle();
+  app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]');
+  app.click('studyConsentOpen');
+  app.studyRow.state = null; app.studyRow.revision = 2; app.studyRow.down = null; // 다른 기기에서 지웠고 연결이 돌아왔다
+  app.click('consentAge', '[data-id="adult"]');
+  app.click('consentSave');
+  assert.ok(await until(() => /계정의 유학 준비 자료가 다른 곳에서 지워졌어요/.test(pageText(app))));
+  await settle();
+  assert.equal((pageText(app).match(/계정의 유학 준비 자료가 다른 곳에서 지워졌어요/g) || []).length, 1, '같은 알림을 두 번 띄우지 않는다');
+  assert.equal(app.studyRow.state, null);
+});
+
+test('로그인 전에 이 탭에 넣어 둔 조건이 계정 것과 다르면 「계정에서 지우고 이 탭에만 두기」가 그것이 바뀐다고 미리 묻고, 취소하면 아무것도 바꾸지 않는다', async t => {
+  const app = await boot(t, { signedIn: true, study: true, studyState: oldStudyDoc(5), seed: studySeed('guest', { topik: 2 }) });
+  await settle();
+  app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]');
+  app.click('studyConsentOpen');
+  app.setConfirmation(false);
+  app.click('studyRenewRefuse');
+  assert.ok(await until(() => app.confirmations.length > 0));
+  assert.match(app.confirmations.at(-1), /로그인 전에 이 탭에 넣어 둔 조건은 계정의 조건으로 바뀌어 없어져요\./, '덮이기 전에 알린다');
+  await settle();
+  assert.equal(JSON.parse(app.record(STUDY_KEY)).topik, 2, '취소하면 이 탭의 조건을 그대로 둔다');
+  assert.notEqual(app.studyRow.state, null, '취소하면 계정에서 지우지 않는다');
+  app.setConfirmation(true);
+  app.click('studyRenewRefuse');
+  assert.ok(await until(() => app.studyRow.state === null));
+  assert.ok(await until(() => /계정에서 지우고 이 탭에만 뒀어요\./.test(pageText(app))));
+  assert.equal(JSON.parse(app.record(STUDY_KEY)).topik, 5, '확인하면 계정의 조건을 이 탭에 둔다');
+});
+
+test('이 탭이 고친 사이 다른 기기에서 지웠다가 새로 동의했으면 그 고침을 계정에 올리지 않았다고 알린다', async t => {
+  const app = await boot(t, { signedIn: true, study: true });
+  await settle();
+  app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]');
+  app.click('studySet', '[data-key="topik"][data-id="3"]');
+  app.click('studyConsentOpen');
+  app.click('consentAge', '[data-id="adult"]');
+  app.click('consentSave');
+  assert.ok(await until(() => app.studyRow.revision === 1), '서버가 받는다');
+  // 다른 기기가 지우고(판 2) 새로 동의했다(판 3).
+  app.studyRow.state = studyShape.createStudyDocument({ ...studyProfile.createProfile(), topik: 1 }, { v: studyShape.CONSENT_VERSION, at: '2026-11-23T09:00:00.000Z', minor: false, guardian: false, lang: 'ko', base: 2 });
+  app.studyRow.revision = 3;
+  app.click('studySet', '[data-key="topik"][data-id="6"]');
+  assert.ok(app.layer.querySelector('[data-action="undo"]'), '누른 직후에는 되돌리기가 뜬다');
+  assert.ok(await until(() => /다른 기기에서 계정 저장 동의가 바뀌어, 방금 고친 내용은 계정에 올라가지 않았어요\./.test(pageText(app)), 4000));
+  assert.equal(app.layer.querySelector('[data-action="undo"]'), null, '올라가지 않은 고침의 「했어요 · 되돌리기」는 내린다');
+  assert.equal(app.studyRow.state.profile.topik, 1, '옛 동의로 한 고침은 계정에 올라가지 않는다');
+  assert.equal(app.studyRow.revision, 3);
+  app.click('studyNoticeClose');
+  assert.doesNotMatch(pageText(app), /방금 고친 내용은 계정에 올라가지 않았어요/);
 });

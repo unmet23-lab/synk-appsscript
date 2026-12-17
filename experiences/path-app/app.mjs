@@ -7,7 +7,7 @@ import { PROGRAMS, RULES, rulesAt, programsFor } from './study-data.mjs';
 import { createProfileStore, createProfile, setField, toggleCompare, parseWhole, GUEST_OWNER, MAX_DATES, addDate, removeDate, confirmDate, keepDates, toggleChannel, setTarget, toggleDoc, isAppliedMark, toggleApplied } from './study-profile.mjs';
 import { normalizeProfile as normalizeStudyProfile } from './study-profile.mjs';
 import { createStudyAccount } from './study-account.mjs';
-import { renderStudyConsent, renderStudyNotices, renderStudyAccountSettings } from './consent-ui.mjs';
+import { renderStudyConsent, renderStudyNotices, renderStudyAccountSettings, RENEW_TEXT, DELETED_TEXT } from './consent-ui.mjs';
 import { POSTS, allPosts, findDate, endDay, dateStatus } from './channel-data.mjs';
 import { renderChannels, renderPost, renderUpcoming, renderNews, icsText } from './channel-ui.mjs';
 import { renderPath, renderPathCard, renderPathPick, pathTarget, pathPlanSay, pathCardStage, stageCounts, PATH_TEXT } from './path-ui.mjs';
@@ -201,7 +201,7 @@ const refusedGet = () => { try { return tabStorage()?.getItem(CONSENT_REFUSED_KE
 const refusedSet = (id) => { try { if (id) tabStorage()?.setItem(CONSENT_REFUSED_KEY, id); else tabStorage()?.removeItem(CONSENT_REFUSED_KEY); } catch {} };
 let studyAcctId = null;
 let studyCompared = null;
-let studyGone = false;
+let studyGone = false, studyConsentGone = false;
 const studyAcct = createStudyAccount({ request: (op, v) => session.studyRequest(op, v), storage: tabStorage(), onChange: (sn) => {
   if (!studyAcctId) return;
   // 다른 곳에서 지워진 것을 처음 알았을 때: 앞의 「계정에 저장했어요」 같은 알림을 지우고, 계정에 닿지 못한 이 탭의 고침만 탭에 남긴다.
@@ -213,10 +213,17 @@ const studyAcct = createStudyAccount({ request: (op, v) => session.studyRequest(
     if (op && session.status().accountId === studyAcctId) { const base = tabStudyProfile(); if (study.owner() !== studyAcctId) { study.clear(); study.setOwner(studyAcctId); } try { study.set(op(base)); } catch {} }
   }
   studyGone = !!sn?.deletedElsewhere;
+  // 다른 기기에서 동의가 바뀌어 이 탭의 고침을 버렸으면, 앞서 띄운 「…했어요 · 되돌리기」는 사실이 아니니 내린다.
+  if (sn?.consentChanged && !studyConsentGone) { S.flash = null; if (undoSlot?.kind === 'study') dropUndo(); }
+  studyConsentGone = !!sn?.consentChanged;
   if (sn?.phase === 'none') { if (seenGet() === studyAcctId) seenSet(null); studyCompared = null; S.studyChoice = false; }
   if (sn?.phase === 'choose') seenSet(studyAcctId);
+  // 옛 판 동의 문서는 읽기만 된다: 동의를 확인한 탭으로 남기되(불러오지 못하면 막는다), 이 탭과 견주는 일은 다시 동의한 뒤로 미룬다.
+  if (sn?.phase === 'consented' && sn.outdated) seenSet(studyAcctId);
   // 동의하는 중(서버 확인 전)에는 견주지 않는다: 실패하면 탭의 조건이 그대로 남아야 한다.
-  if (sn?.phase === 'consented' && studyCompared !== studyAcctId && !S.consentBusy) settleStudy(sn);
+  if (sn?.phase === 'consented' && !sn.outdated && studyCompared !== studyAcctId && !S.consentBusy) settleStudy(sn);
+  // 다시 묻는 화면을 보는 사이 다른 곳에서 다시 동의했거나 지웠으면 그 화면을 닫고 알린다(지금 계정 상태와 맞지 않는 글을 남기지 않는다).
+  if (S.page === 'studyConsent' && S.consentRenew && !S.consentBusy && ((sn?.phase === 'consented' && !sn.outdated) || sn?.phase === 'none')) { closeRenew(sn.phase === 'none' ? 'deleted' : 'exists'); return; }
   render(false);
 } });
 // 이 계정의 동의 문서를 처음 받았을 때 한 번: 이 탭의 「동의 확인」을 남기고, 탭에도 넣은 것이 있으면 같으면 비우고 다르면 고르게 한다(고르기 전에는 지우지 않는다).
@@ -249,22 +256,26 @@ function tabStudyProfile() {
   const o = study.owner();
   return o === GUEST_OWNER || o === studyOwnerNow() ? study.get() : createProfile();
 }
-/** 지금 조건을 어디에 두는지: 'account'(동의함) · 'blocked'(남은 초안 고르기, 또는 이 탭에서 동의를 확인했는데 지금 계정을 못 씀) · 'wait'(동의를 확인한 탭에서 불러오는 중) · 'tab'. */
+/**
+ * 지금 조건을 어디에 두는지: 'account'(동의함) · 'renew'(옛 판 동의라 다시 동의하기 전까지 계정 것을 읽기만) · 'blocked'(남은 초안 고르기,
+ * 또는 이 탭에서 동의를 확인했는데 지금 계정을 못 씀) · 'wait'(동의를 확인한 탭에서 불러오는 중) · 'tab'.
+ */
 function studyStore() {
   if (!studyAcctId) return 'tab';
-  const phase = studyAcct.snapshot().phase;
-  if (phase === 'consented') return 'account';
+  const sn = studyAcct.snapshot(), phase = sn.phase;
+  if (phase === 'consented') return sn.outdated ? 'renew' : 'account';
   if (phase === 'choose') return 'blocked';
   if (seenGet() === studyAcctId && phase === 'loading') return 'wait';
   if (seenGet() === studyAcctId && ['paused', 'error'].includes(phase)) return 'blocked';
   return 'tab';
 }
-const studyLocked = () => ['blocked', 'wait'].includes(studyStore());
+const studyLocked = () => ['blocked', 'wait', 'renew'].includes(studyStore());
 // 조건 · 날 · 과정 · 표시 · 비교 · 채널을 바꾸는 동작. 막힌 동안에는 받지 않는다(바꾼 것처럼 알리지 않게).
 const STUDY_WRITE_ACTS = new Set(['channelShow', 'dateToggle', 'dateConfirm', 'datesClean', 'studySet', 'studyClear', 'pathPick', 'docToggle', 'prepApplied', 'studyCompare', 'studyCompareClear']);
 function studyStoreNote() {
   const where = studyStore();
   if (where === 'wait') return accL('계정에 저장한 조건을 불러오는 중이에요.', 'Loading the conditions saved to your account.');
+  if (where === 'renew') return accL(...RENEW_TEXT.note);
   if (where === 'blocked') return studyAcct.snapshot().phase === 'choose'
     ? accL('계정에 올라가지 않은 변경이 남아 있어요. 위에서 어느 쪽을 쓸지 고르면 조건을 고칠 수 있어요.', 'Some changes never reached your account. Choose which to use above, then you can change conditions.')
     : accL('계정에 저장한 조건을 지금 불러오지 못해 고칠 수 없어요. 위의 「다시 시도」를 눌러 주세요.', 'Your saved conditions could not be loaded, so they cannot be changed right now. Press Retry above.');
@@ -273,7 +284,7 @@ function studyStoreNote() {
 function syncStudyAccount() {
   const id = session.status().accountId || null;
   if (id === studyAcctId) return;
-  studyAcctId = id; studyCompared = null; S.consentAsk = false; S.studyChoice = false;
+  studyAcctId = id; studyCompared = null; S.consentAsk = false; S.studyChoice = false; S.consentRenew = false;
   if (refusedGet() && refusedGet() !== id) refusedSet(null);
   S.consentRefused = !!id && refusedGet() === id;
   if (!id) { studyAcct.close(); seenSet(null); refusedSet(null); return; }
@@ -282,7 +293,7 @@ function syncStudyAccount() {
 // 감춰 둔 남의 조건 위에 쓰지 않는다: 주인이 다르면 비우고 지금 주인 것으로 새로 쓴다.
 function studyWrite(next, guard = null) {
   const where = studyStore();
-  if (where === 'blocked' || where === 'wait') return studyProfile();
+  if (where === 'blocked' || where === 'wait' || where === 'renew') return studyProfile();
   if (where === 'account') {
     // 계정과 탭이 다르다고 묻는 중에 계정 쪽 조건을 고치면 계정 것을 고른 것으로 본다(옛 탭 값으로 나중에 덮지 않게).
     if (S.studyChoice) { study.clear(); study.setOwner(studyAcctId); S.studyChoice = false; }
@@ -301,7 +312,7 @@ function studyWrite(next, guard = null) {
 function studyProfile() {
   const where = studyStore();
   if (where === 'blocked' || where === 'wait') return createProfile();
-  const p = where === 'account' ? normalizeStudyProfile({ ...studyAcct.snapshot().profile, v: 1 }) : study.owner() !== studyOwnerNow() ? null : study.get();
+  const p = where === 'account' || where === 'renew' ? normalizeStudyProfile({ ...studyAcct.snapshot().profile, v: 1 }) : study.owner() !== studyOwnerNow() ? null : study.get();
   if (!p) return createProfile();
   return { ...p, compare: p.compare.filter((id) => STUDY_IDS.includes(id)) };
 }
@@ -309,7 +320,8 @@ const STUDY_PAGES = ['today', 'prepare', 'path', 'univ', 'univDetail', 'univComp
 function studyNoticesHtml() {
   if (!STUDY_ON || !studyAcctId || !STUDY_PAGES.includes(S.page)) return '';
   const sn = studyAcct.snapshot();
-  return renderStudyNotices({ lang: state.lang, ask: S.consentAsk && sn.phase === 'none', choice: S.studyChoice && sn.phase === 'consented', drafts: sn.phase === 'choose', deleted: sn.deletedElsewhere, blocked: studyStore() === 'blocked' && sn.phase !== 'choose', pending: sn.phase === 'consented' && sn.sendFailed });
+  const renew = sn.phase === 'consented' && sn.outdated;
+  return renderStudyNotices({ lang: state.lang, busy: !!S.consentBusy, ask: S.consentAsk && sn.phase === 'none', choice: S.studyChoice && sn.phase === 'consented' && !renew, drafts: sn.phase === 'choose', deleted: sn.deletedElsewhere, blocked: studyStore() === 'blocked' && sn.phase !== 'choose', pending: sn.phase === 'consented' && sn.sendFailed, renew, consentChanged: sn.consentChanged });
 }
 const session = createPathSession({
   configUrl: './config.json',
@@ -327,7 +339,7 @@ const session = createPathSession({
 state = session.document()?.state || createInitialState('ko');
 hadDoc = !!session.document()?.state;
 
-const S = { consentAsk: false, consentRefused: false, consentMinor: null, consentGuardian: false, consentBusy: false, consentError: '', consentReturn: null, studyChoice: false, page: state.onboarded ? 'today' : 'onboard', step: 1, draft: null, filter: jobsFilter(state.primaryGoal), compare: [], oppId: null, taskId: null, help: state.primaryGoal || 'study', flash: null, copyMsg: null, error: null, scene: null, practiceOpen: false, univId: null, univFilter: 'all', studyText: {}, studyErrors: {}, channelId: null, postId: null, dateNote: null, docFull: false, ladderFrom: 'today' };
+const S = { consentAsk: false, consentRefused: false, consentMinor: null, consentGuardian: false, consentBusy: false, consentError: '', consentReturn: null, consentRenew: false, studyChoice: false,page: state.onboarded ? 'today' : 'onboard', step: 1, draft: null, filter: jobsFilter(state.primaryGoal), compare: [], oppId: null, taskId: null, help: state.primaryGoal || 'study', flash: null, copyMsg: null, error: null, scene: null, practiceOpen: false, univId: null, univFilter: 'all', studyText: {}, studyErrors: {}, channelId: null, postId: null, dateNote: null, docFull: false, ladderFrom: 'today' };
 activeOwner = ownerKey(); wasOnboarded = !!state.onboarded;
 S.workHours = {}; resetPathDraft(null);
 // 새 겉의 화면 상태는 메모리에만 둔다: 펼친 줄, 미리 보는 걸음, 휴대폰 더 보기, 근거 찾기, 서류 묶음.
@@ -427,6 +439,16 @@ const oppRow = (o) => `<li><button type="button" class="row" data-action="detail
 
 const UNIV_PAGES = ['cond', 'univDetail', 'univCompare'];
 
+// 「계정 저장됨」은 준비 글(계정 문서)의 표시다. 유학 조건이 계정에 없을 때(이 탭에만 · 다시 동의 전 · 못 불러옴) 조건을 다루는 화면에 남으면
+// 조건이 계정에 저장된 것으로 읽힌다(아래 「이 탭에만 저장돼요」 · 「보기만 할 수 있어요」와 엇갈린다). 동의 화면도 같다.
+// 오늘 · 준비는 준비 글도 함께 보이는 쪽이라 넣은 조건이 있을 때만 숨긴다. 저장 실패 · 오류 알림은 어디서나 그대로 둔다.
+function hidesSavedStatus() {
+  if (S.page === 'studyConsent') return true;
+  if (!STUDY_ON || !studyAcctId || !STUDY_PAGES.includes(S.page)) return false;
+  const where = studyStore();
+  return where !== 'account' && (where !== 'tab' || !['today', 'prepare'].includes(S.page) || hasStudyData(studyProfile()));
+}
+
 // quiet = 첫 실행에서는 「로그인하지 않은 상태」 안내를 빼고(첫 화면을 카드에 양보), 오류 · 저장 실패 · 막힘만 보인다
 function notices(quiet = false, noFlash = false) {
   const accSt = session.status();
@@ -435,8 +457,7 @@ function notices(quiet = false, noFlash = false) {
   const guestStore = storageError && !accSt.signedIn;
   const plainGuest = !accSt.signedIn && !accSt.error;
   let h = guestStore || (quiet && plainGuest) ? '' : (renderAccountNotice(accSt, state.lang) || '');
-  // 동의 화면에서는 준비 글의 「계정 저장됨」을 숨긴다(아래 「내 조건을 계정에 저장할까요?」와 엇갈려 읽힌다). 오류 알림은 그대로 둔다.
-  if (S.page === 'studyConsent' && h.includes('data-state="saved"')) h = '';
+  if (hidesSavedStatus() && h.includes('data-state="saved"')) h = '';
   if (blocked) h += `<div class="notice error" role="alert"><p>${t('blocked')}</p><div class="actions"><button type="button" class="secondary" data-action="reset">${t('reset')}</button></div></div>`;
   h += `<div id="store-note" class="notice error" role="status"${storageError ? '' : ' hidden'}><span>${esc(VT('t.storeFail'))}</span>${guestStore ? ` <button type="button" class="text-button" data-action="accountRetry">${accL('다시 시도', 'Retry')}</button>` : ''}</div>`;
   h += studyNoticesHtml();
@@ -564,7 +585,7 @@ function profile() {
 <section class="settings-group"><h2>${t('goal')}</h2><p>${g ? esc(pick(g.label)) : t('none')}</p><button type="button" class="btn-line" data-action="changeGoal">${t('changeGoal')}</button></section>
 <section class="settings-group"><h2 id="me-loc-h">${esc(VT('me.where'))}</h2><select id="me-loc" class="select" data-action="loc" aria-labelledby="me-loc-h">${['abroad', 'korea', 'unknown'].map((v) => `<option value="${v}"${(state.location || 'unknown') === v ? ' selected' : ''}>${esc(VT(`me.${v}`))}</option>`).join('')}</select></section>
 <section class="settings-group"><h2 id="me-lang-h">${t('lang')}</h2><div class="seg" role="group" aria-labelledby="me-lang-h">${[['ko', '한국어'], ['en', 'English']].map(([id, nm]) => `<button type="button" data-action="setLang" data-id="${id}" aria-pressed="${(state.lang === 'en') === (id === 'en')}" lang="${id}">${nm}</button>`).join('')}</div></section>
-<section class="settings-group"><h2>${t('storage')}</h2>${accSt.signedIn ? `<p>${state.lang === 'en' ? 'Syncs to your account. Please check the save status above.' : '계정에 동기화합니다. 위의 저장 상태를 확인해 주세요.'}</p>` : `<p>${t('storageText')}</p><button type="button" class="btn-line danger" data-action="clear">${t('clear')}</button>`}${STUDY_ON ? (studyStore() === 'tab' ? `<p>${t('studyStore')}</p>` : '') : CHANNEL_ON ? `<p>${t('datesStore')}</p>` : ''}${settleOn() ? `<p>${t('settleStore')}</p>` : ''}</section>${STUDY_ON && accSt.signedIn ? renderStudyAccountSettings({ lang: state.lang, phase: studyAcct.snapshot().phase, consent: studyAcct.snapshot().consent, store: studyStore(), errorCode: studyAcct.snapshot().error?.code || null }) : ''}
+<section class="settings-group"><h2>${t('storage')}</h2>${accSt.signedIn ? `<p>${state.lang === 'en' ? 'Syncs to your account. Please check the save status above.' : '계정에 동기화합니다. 위의 저장 상태를 확인해 주세요.'}</p>` : `<p>${t('storageText')}</p><button type="button" class="btn-line danger" data-action="clear">${t('clear')}</button>`}${STUDY_ON ? (studyStore() === 'tab' ? `<p>${t('studyStore')}</p>` : '') : CHANNEL_ON ? `<p>${t('datesStore')}</p>` : ''}${settleOn() ? `<p>${t('settleStore')}</p>` : ''}</section>${STUDY_ON && accSt.signedIn ? renderStudyAccountSettings({ lang: state.lang, busy: !!S.consentBusy, phase: studyAcct.snapshot().phase, consent: studyAcct.snapshot().consent, outdated: studyAcct.snapshot().outdated, store: studyStore(), errorCode: studyAcct.snapshot().error?.code || null }) : ''}
 <section class="settings-group"><h2>${t('helpTitle')}</h2><p>${t('helpLead')}</p><div class="acts"><button type="button" class="btn-line" data-action="nav" data-page="help">${t('helpTitle')}</button><a class="btn-line" href="${RESERVE_URL}" target="_blank" rel="noopener noreferrer">${t('reserve')}<span class="sr-only"> (${t('openNew')})</span></a></div></section>
 <section class="settings-group me-photo"><h2>${esc(VT('me.photo'))}</h2><p>${esc(VT('me.photoText'))}</p><ul class="credits">${Object.values(PHOTOS).filter((p) => p.credit).map((p) => `<li><a href="${esc(p.credit.url)}" target="_blank" rel="noopener noreferrer">${esc(p.credit.file)}<span class="sr-only"> (${t('openNew')})</span></a>, ${esc(p.credit.by)}, ${esc(p.credit.license)}</li>`).join('')}</ul></section></div>`;
 }
@@ -605,7 +626,7 @@ const path = () => {
 const pathHtml = () => (STUDY_ON ? renderPathCard(pathView()) : '');
 const univCompare = () => renderUnivCompare(studyView());
 const cond = () => renderCond(condView());
-const studyConsent = () => renderStudyConsent({ lang: state.lang, minor: S.consentMinor, guardian: S.consentGuardian, busy: S.consentBusy, error: S.consentError });
+const studyConsent = () => renderStudyConsent({ lang: state.lang, minor: S.consentMinor, guardian: S.consentGuardian, busy: S.consentBusy, error: S.consentError, renew: S.consentRenew });
 // 서류 번역 초안(번역초안_설계.md). 원문과 초안은 이 메모리(S.tr)에만 둔다. 탭 저장 · 계정 문서 · 서버 어디에도 남기지 않는다.
 // 다른 쪽으로 가면(초안이 있으면 확인받고) 지우고, 계정이 바뀌거나 로그아웃하면 지우며 그동안 온 응답은 버린다.
 const trDoc = () => {
@@ -947,6 +968,7 @@ function go(page) {
   if (S.page !== page) { dropUndo(); S.peek = null; S.docGroup = null; }
   hands?.closeAll(false);
   S.prepStep = null; S.more = false;
+  if (S.page === 'studyConsent' && page !== 'studyConsent') S.consentRenew = false; // 다시 묻는 화면의 상태는 그 화면을 떠나면 내린다.
   S.page = page; S.flash = null; S.dateNote = null; S.docFull = false; S.error = null; S.copyMsg = null; S.studyText = {}; S.studyErrors = {}; render(); toTop(); }
 
 function ensureTask(oppId) {
@@ -1808,25 +1830,116 @@ function requestCurrentBackup(useRemote, name) {
 const accL = (ko, en) => (state.lang === 'en' ? en : ko);
 const accOk = (r) => r !== false && r?.ok !== false;
 const accStamp = () => new Date().toISOString().slice(0, 10);
+/** 동의 화면을 닫고 돌아갈 쪽: 연 쪽이 학습 화면이나 내 정보면 그 쪽, 아니면 오늘. */
+function consentBackPage() { return STUDY_PAGES.includes(S.consentReturn) || S.consentReturn === 'profile' ? S.consentReturn : 'today'; }
+/** 동의 화면에 있으면 닫고 돌아간다. 보내는 사이 다른 쪽으로 옮겼으면 그 쪽에 그대로 둔다. */
+const leaveConsent = () => { if (S.page === 'studyConsent') go(consentBackPage()); };
+/** 다시 묻는 화면을 닫고 그사이 일어난 일을 알린다: 다른 곳에서 이미 다시 동의함(exists) · 다른 곳에서 지움(deleted, 동의를 거둔 뒤이므로 다시 묻지 않는다). */
+function closeRenew(kind) {
+  S.consentRenew = false; S.consentError = '';
+  // 지워진 것은 아래 알림으로 한 번만 알린다(동기화가 띄우는 「다른 곳에서 지워졌어요」 알림을 함께 남기지 않는다).
+  if (kind === 'deleted') { S.consentAsk = false; S.consentRefused = true; refusedSet(studyAcctId); studyAcct.clearNotice(); }
+  // 다른 곳에서 이미 다시 동의했으면 다시 동의를 누른 것과 같이 계정 것을 이어 쓰고, 이 탭에 넣어 둔 조건과 바로 견준다
+  // (이 화면을 보는 동안 미뤘다. 계정 알림이 이미 견줬으면 건너뛴다).
+  if (kind === 'exists') {
+    seenSet(studyAcctId); refusedSet(null); S.consentRefused = false; S.consentAsk = false;
+    const sn = studyAcct.snapshot();
+    if (sn.phase === 'consented' && !sn.outdated && studyCompared !== studyAcctId) settleStudy(sn);
+  }
+  leaveConsent();
+  S.flash = accL(...(kind === 'deleted' ? DELETED_TEXT : RENEW_TEXT.exists)); render(false); say(S.flash);
+}
+// 계정에서 지우지 못했을 때: 다시 묻는 화면이면 누른 단추 곁의 알림 칸에, 그새 다른 화면으로 옮겼으면 위 알림에 띄운다.
+function refuseFailed() {
+  const msg = accL('지우지 못했어요. 잠시 뒤 다시 시도해 주세요.', 'Could not delete. Please try again later.');
+  if (S.page === 'studyConsent') S.consentError = msg; else S.flash = msg;
+  render(false); say(msg);
+}
+/** 옛 판 동의 문서에 다시 동의한다(동의 화면의 「다시 동의하고 계정에 계속 저장」). 조건은 보이던 것 그대로다. */
+async function renewConsent() {
+  S.consentBusy = 'save'; S.consentError = ''; render(false);
+  const id = studyAcctId, ok = await studyAcct.renew({ minor: S.consentMinor, lang: state.lang === 'en' ? 'en' : 'ko' });
+  S.consentBusy = false;
+  if (id !== studyAcctId) return;
+  const sn = studyAcct.snapshot();
+  if (ok === true || ok === 'exists') {
+    seenSet(id); refusedSet(null); S.consentRefused = false; S.consentAsk = false; S.consentRenew = false;
+    // 다시 동의한 뒤에야 이 탭에 넣어 둔 조건과 견준다(같으면 비우고, 다르면 어느 쪽을 쓸지 고르게 한다).
+    studyCompared = null; if (sn.phase === 'consented' && !sn.outdated) settleStudy(sn);
+    leaveConsent(); S.flash = accL(...(ok === true ? RENEW_TEXT.renewed : RENEW_TEXT.exists)); render(false); say(S.flash); return;
+  }
+  // 그새 다른 곳에서 지워졌으면 다시 묻는 화면은 맞지 않는다: 닫고 알린다. 그 밖의 실패는 이 화면에 까닭을 띄운다.
+  if (sn.phase === 'none') { closeRenew('deleted'); return; }
+  S.consentError = accL(...RENEW_TEXT.error); render(false); say(S.consentError);
+}
 Object.assign(ACT, {
-  studyConsentOpen() { S.consentReturn = S.page === 'studyConsent' ? S.consentReturn : S.page; S.consentMinor = null; S.consentGuardian = false; S.consentError = ''; go('studyConsent'); },
+  studyConsentOpen() {
+    if (S.consentBusy) return; // 계정에서 지우거나 저장하는 중에는 이 화면을 새로 열지 않는다(끝나면 상태가 바뀐다).
+    S.consentReturn = S.page === 'studyConsent' ? S.consentReturn : S.page; S.consentMinor = null; S.consentGuardian = false; S.consentError = '';
+    // 옛 판 동의 문서가 있으면 같은 화면을 「다시 묻기」로 연다(바뀐 점과 계정에서 지우고 이 탭에 두기).
+    const sn = studyAcct.snapshot(); S.consentRenew = sn.phase === 'consented' && sn.outdated === true;
+    go('studyConsent');
+  },
+  consentBack() { if (S.consentBusy) return; S.consentRenew = false; go(consentBackPage()); },
   consentAge(el) { if (S.consentBusy) return; S.consentMinor = el.dataset.id === 'minor'; if (!S.consentMinor) S.consentGuardian = false; S.consentError = ''; render(false); root.querySelector(`[data-action="consentAge"][data-id="${el.dataset.id}"]`)?.focus(); },
   consentGuardian() { if (S.consentBusy) return; S.consentGuardian = !S.consentGuardian; render(false); root.querySelector('[data-action="consentGuardian"]')?.focus(); },
   async consentSave() {
     if (S.consentBusy || S.consentMinor === null || (S.consentMinor && !S.consentGuardian)) return;
-    S.consentBusy = true; S.consentError = ''; render(false);
-    const id = studyAcctId, ok = await studyAcct.give({ profile: tabStudyProfile(), minor: S.consentMinor, lang: state.lang === 'en' ? 'en' : 'ko' });
+    if (S.consentRenew) { await renewConsent(); return; }
+    S.consentBusy = 'save'; S.consentError = ''; render(false);
+    const id = studyAcctId, sent = tabStudyProfile(), ok = await studyAcct.give({ profile: sent, minor: S.consentMinor, lang: state.lang === 'en' ? 'en' : 'ko' });
     S.consentBusy = false;
-    if (ok === 'exists' && id === studyAcctId) {
-      S.consentAsk = false; studyCompared = null; settleStudy(studyAcct.snapshot());
-      go(STUDY_PAGES.includes(S.consentReturn) || S.consentReturn === 'profile' ? S.consentReturn : 'today');
+    if (id !== studyAcctId) return; // 그사이 다른 계정으로 바뀌었다: 앞 계정의 결과를 이 계정에 알리지 않는다.
+    if (ok === 'exists') {
+      S.consentAsk = false; studyCompared = null;
+      const sn = studyAcct.snapshot(); if (sn.phase === 'consented' && !sn.outdated) settleStudy(sn);
+      leaveConsent();
       S.flash = accL('이 계정에는 이미 계정에 저장한 조건이 있어요. 그 조건을 이어서 써요.', 'This account already has saved conditions. Continuing with them.'); render(false); say(S.flash); return;
     }
-    if (ok !== true || id !== studyAcctId) { S.consentError = accL('계정에 저장하지 못했어요. 조건은 이 탭에 그대로 있어요. 잠시 뒤 다시 시도해 주세요.', 'Could not save to your account. Your conditions are still in this tab. Please try again later.'); render(false); say(S.consentError); return; }
-    // 서버가 받은 뒤에만 탭을 비운다.
-    seenSet(id); refusedSet(null); S.consentRefused = false; studyCompared = id; study.clear(); study.setOwner(id); S.consentAsk = false; S.studyChoice = false;
-    const back = STUDY_PAGES.includes(S.consentReturn) || S.consentReturn === 'profile' ? S.consentReturn : 'today';
-    go(back); S.flash = accL('계정에 저장했어요. 다른 기기에서도 이어서 볼 수 있어요.', 'Saved to your account. You can continue on other devices.'); render(false); say(S.flash);
+    if (ok !== true) { S.consentError = accL('계정에 저장하지 못했어요. 조건은 이 탭에 그대로 있어요. 잠시 뒤 다시 시도해 주세요.', 'Could not save to your account. Your conditions are still in this tab. Please try again later.'); render(false); say(S.consentError); return; }
+    seenSet(id); refusedSet(null); S.consentRefused = false; studyCompared = id; S.consentAsk = false; S.studyChoice = false;
+    // 서버가 받은 뒤에만 탭을 비운다. 보내는 사이 다른 쪽에서 더 고친 것은 탭에 있으니, 계정 문서에 이어 적고 비운다(적지 못하면 탭에 두고 고르게 한다).
+    const later = tabStudyProfile();
+    let moved = true;
+    if (!sameStudy(sent, later)) { try { studyAcct.write(normalizeStudyProfile({ ...later, v: 1 }), studyDiff(sent, later)); } catch { moved = false; } }
+    if (moved) { study.clear(); study.setOwner(id); } else S.studyChoice = true;
+    leaveConsent(); S.flash = accL('계정에 저장했어요. 다른 기기에서도 이어서 볼 수 있어요.', 'Saved to your account. You can continue on other devices.'); render(false); say(S.flash);
+  },
+  // 옛 판 동의 문서를 다시 동의하지 않는다: 계정 것을 이 탭에 옮겨 두고 계정에서 지운다(설계 P1-9). 지우지 못하면 아무것도 옮기지 않는다.
+  async studyRenewRefuse() {
+    if (S.consentBusy || !studyAcctId) return;
+    const id = studyAcctId;
+    let sn = studyAcct.snapshot();
+    // 다시 동의가 끊겨 계정 것을 잠깐 못 보는 채(또는 계정에 닿지 못한 채) 이 화면에 남았으면 먼저 다시 불러온다.
+    // 누른 단추가 아무 일도 하지 않게 두지 않고, 지울 수 있는지 모르는 채 지울지 묻지 않는다.
+    if (S.consentRenew && (!(sn.phase === 'consented' && sn.outdated) || sn.error)) {
+      S.consentBusy = 'refuse'; S.consentError = ''; render(false);
+      try { await studyAcct.retry(); } catch { /* 아래에서 상태로 판단한다 */ }
+      S.consentBusy = false;
+      if (id !== studyAcctId) return;
+      sn = studyAcct.snapshot();
+      if (sn.phase === 'none') { closeRenew('deleted'); return; }
+      if (sn.phase === 'consented' && !sn.outdated) { closeRenew('exists'); return; }
+      if (sn.phase !== 'consented' || sn.error) { refuseFailed(); return; }
+      render(false);
+    }
+    if (!(sn.phase === 'consented' && sn.outdated)) return;
+    // 다시 동의 전에는 이 탭과 견주기를 미룬다: 로그인 전에 이 탭에 넣어 둔 조건이 계정 것과 다르면, 지운 뒤 계정 것으로 바뀐다고 미리 알리고 묻는다.
+    const tabP = tabStudyProfile(), replaces = !!sn.profile && hasStudyData(tabP) && !sameStudy(tabP, sn.profile);
+    if (!confirm(accL(...(replaces ? RENEW_TEXT.confirmRefuseReplace : RENEW_TEXT.confirmRefuse)))) return;
+    const keep = sn.profile ? normalizeStudyProfile({ ...sn.profile, v: 1 }) : null;
+    S.consentBusy = 'refuse'; S.consentError = ''; render(false);
+    const ok = await studyAcct.remove();
+    S.consentBusy = false;
+    if (id !== studyAcctId) return;
+    if (ok) {
+      // 지운 계정의 조건을 그 계정 주인의 탭 저장으로 옮긴다(로그아웃하면 탭 저장 규칙대로 지워진다).
+      if (keep && session.status().accountId === id) { study.clear(); study.setOwner(id); try { study.set(keep); } catch {} }
+      seenSet(null); S.consentRefused = true; refusedSet(id); S.studyChoice = false; studyCompared = null; studyAcct.clearNotice();
+      S.consentRenew = false; leaveConsent();
+      S.flash = accL(...RENEW_TEXT.refused); render(false); say(S.flash); return;
+    }
+    refuseFailed();
   },
   consentRefuse() {
     if (S.consentBusy) return;
@@ -1835,8 +1948,13 @@ Object.assign(ACT, {
     S.flash = accL('이 탭에만 둘게요. 내 정보에서 언제든 계정에 저장할 수 있어요.', 'Kept in this tab only. You can save to your account any time on the Profile page.'); render(false); say(S.flash);
   },
   async studyAccountDelete() {
+    if (S.consentBusy) return;
     if (!confirm(accL('계정에 저장한 「내 조건」 · 「다가오는 날」 · 고른 과정 · 서류 표시를 지우고 동의를 거둬요. 지울까요?', 'Delete the conditions, upcoming dates, program and marks saved to your account and withdraw your consent?'))) return;
+    const id = studyAcctId;
+    S.consentBusy = 'refuse'; render(false);
     const ok = await studyAcct.remove();
+    S.consentBusy = false;
+    if (id !== studyAcctId) return;
     // 이 탭에서 지웠으니 지우는 사이 알게 된 「다른 곳에서 지워졌어요」는 끈다(같은 일을 두 번 알리지 않게).
     if (ok) { seenSet(null); S.consentRefused = true; refusedSet(studyAcctId); S.studyChoice = false; studyCompared = null; studyAcct.clearNotice(); }
     S.flash = ok ? accL('계정의 유학 준비 자료를 지웠어요. 이제 넣는 조건은 이 탭에만 남아요.', 'Deleted your study data from the account. Conditions you add now stay in this tab only.') : accL('지우지 못했어요. 잠시 뒤 다시 시도해 주세요.', 'Could not delete. Please try again later.');
@@ -1868,9 +1986,11 @@ Object.assign(ACT, {
   },
   accountSignOut: async () => {
     // 계정에 올라가지 않은 조건 변경이 있으면 한 번 더 보내 보고, 그래도 남으면 확인받고 지운다(공용 기기).
-    if (studyAcct.snapshot().pending) {
-      await studyAcct.retry();
-      if (studyAcct.snapshot().pending) {
+    // 고르기를 기다리는 남은 초안도 올라가지 않은 변경이다(그때 동기화는 보내는 중이 아니라고 알린다).
+    const unsent = () => { const sn = studyAcct.snapshot(); return sn.pending || sn.localDrafts.length > 0; };
+    if (unsent()) {
+      if (studyAcct.snapshot().pending) await studyAcct.retry();
+      if (unsent()) {
         if (!confirm(accL('계정에 아직 올라가지 않은 조건 변경이 있어요. 로그아웃하면 이 변경은 지워져요. 로그아웃할까요?', 'Some condition changes are not in your account yet. Signing out deletes them. Sign out?'))) return;
       }
     }
