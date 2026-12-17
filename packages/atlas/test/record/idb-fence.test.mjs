@@ -4,130 +4,11 @@
 // 한꺼번에 반영되고, abort하면 아무것도 반영되지 않는다. store.clear()는 열쇠 생성기를 되돌리지 않는다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { fakeIndexedDB, fakeKeyRange } from '../support/fake-idb.mjs';
 import { subject } from '../support/subject.mjs';
 
 const { idbPort } = await subject('record/idb.mjs');
 const { GEN_KEY } = await subject('record/port.mjs');
-
-function fakeIndexedDB() {
-  let rows = new Map();
-  let next = 1;
-  const later = fn => setTimeout(fn, 0);
-  const sorted = map => [...map.keys()].sort((a, b) => a - b);
-  // 트랜잭션은 만든 차례로 하나씩 돈다 — 앞 트랜잭션이 끝나야 다음이 시작하고, 시작할 때 저장소를 읽는다. 시작 전에 낸 요청은 기다린다
-  // (4-5 끝 판 GPT GF1 — 만들 때 저장소를 베끼면 겹쳐 돈 두 쓰기의 앞 것이 뒤 것에 덮였다).
-  let busy = false;
-  const waiting = [];
-  const done = () => {
-    busy = false;
-    const start = waiting.shift();
-    if (start) later(start);
-  };
-  function transaction() {
-    const tx = { oncomplete: null, onabort: null, onerror: null, error: null };
-    let staged = null;
-    let stagedNext = 0;
-    let pending = 0;
-    let started = false;
-    let state = 'live'; // live · done · aborted
-    // 요청을 받는 때(실제 IndexedDB의 active 플래그)는 트랜잭션을 만든 차례와 요청마다 onsuccess를 부르는 차례뿐이다 — 그 차례의
-    // 마이크로태스크가 다 돈 뒤 내린다. 내렸을 때 남은 요청이 없으면 곧 커밋한다(자동 커밋). 그 뒤의 차례(타이머 · 다른 작업)에서 낸
-    // 요청은 TransactionInactiveError다(4-5 끝 판 카본 F2 — 끝남과 활성을 한 상태로 합쳐 두면 그런 변경도 시험을 지났다).
-    let active = true;
-    const queued = [];
-    const commit = () => {
-      state = 'done';
-      rows = staged;
-      next = stagedNext;
-      later(() => tx.oncomplete?.());
-      done();
-    };
-    const settle = async () => {
-      for (let tick = 0; tick < 64; tick += 1) await null;
-      active = false;
-      if (state === 'live' && started && pending === 0) commit();
-    };
-    const run = (op, req) =>
-      later(() => {
-        pending -= 1;
-        if (state !== 'live') return;
-        req.result = op();
-        active = true;
-        req.onsuccess?.();
-        void settle();
-      });
-    const start = () => {
-      if (state !== 'live') return;
-      busy = true;
-      started = true;
-      staged = new Map(rows);
-      stagedNext = next;
-      for (const [op, req] of queued.splice(0)) run(op, req);
-      void settle();
-    };
-    const issue = op => {
-      if (state !== 'live' || !active)
-        throw Object.assign(new Error('비활성 트랜잭션'), { name: 'TransactionInactiveError' });
-      const req = { onsuccess: null, onerror: null, result: undefined, error: null };
-      pending += 1;
-      if (started) run(op, req);
-      else queued.push([op, req]);
-      return req;
-    };
-    tx.abort = () => {
-      if (state !== 'live')
-        throw Object.assign(new Error('끝난 트랜잭션'), { name: 'InvalidStateError' });
-      const wasStarted = started;
-      state = 'aborted';
-      active = false;
-      later(() => {
-        tx.error = Object.assign(new Error('aborted'), { name: 'AbortError' });
-        tx.onabort?.();
-      });
-      if (wasStarted) done();
-    };
-    tx.objectStore = () => ({
-      get: key => issue(() => structuredClone(staged.get(key))),
-      add(value) {
-        const copy = structuredClone(value);
-        return issue(() => {
-          const key = stagedNext++;
-          staged.set(key, copy);
-          return key;
-        });
-      },
-      put(value, key) {
-        const copy = structuredClone(value);
-        return issue(() => {
-          staged.set(key, copy);
-          return key;
-        });
-      },
-      delete: key => issue(() => void staged.delete(key)),
-      clear: () => issue(() => void staged.clear()),
-      getAllKeys: () => issue(() => sorted(staged)),
-      getAll: () => issue(() => sorted(staged).map(key => structuredClone(staged.get(key)))),
-    });
-    if (busy) waiting.push(start);
-    else start();
-    void settle(); // 만든 차례 — 요청이 하나도 없는 트랜잭션도 끝난다
-    return tx;
-  }
-  const db = {
-    objectStoreNames: { contains: () => true },
-    transaction,
-    onversionchange: null,
-    close() {},
-  };
-  return {
-    rows: () => rows,
-    open() {
-      const req = { onsuccess: null, onerror: null, result: db };
-      later(() => req.onsuccess?.());
-      return req;
-    },
-  };
-}
 
 test('막이 — 세대가 기대와 다르면 아무것도 쓰지 않고 CLEARED(그때의 세대), 같으면 지우기 · 세대 · 덧붙이기가 한 트랜잭션이다', async () => {
   const fake = fakeIndexedDB();
@@ -246,7 +127,7 @@ test('가짜의 규칙 — 만든 차례와 요청의 onsuccess 차례(마이크
     req.onsuccess = () => resolve(req.result);
   });
   const inactive = error => error?.name === 'TransactionInactiveError';
-  const tx = db.transaction();
+  const tx = db.transaction('log', 'readwrite');
   const store = tx.objectStore();
   await null; // 만든 차례의 마이크로태스크 — 아직 받는다
   const first = store.add({ n: 1 });
@@ -273,13 +154,32 @@ test('가짜의 규칙 — 만든 차례와 요청의 onsuccess 차례(마이크
     [1, 2, 3],
     '받은 요청만 한 번에 커밋했다',
   );
-  const late = db.transaction();
+  const late = db.transaction('log', 'readwrite');
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.throws(
     () => late.objectStore().add({ n: 5 }),
     inactive,
     '만든 차례가 지나면 요청을 받지 않는다',
   );
+});
+
+test('가짜의 규칙 — 읽기 전용으로 연 트랜잭션(모드를 주지 않은 때도)의 쓰기는 ReadOnlyError로 던지고 아무것도 남기지 않는다(엔진 검수 GPT GC3)', async () => {
+  const fake = fakeIndexedDB();
+  const db = await new Promise(resolve => {
+    const req = fake.open();
+    req.onsuccess = () => resolve(req.result);
+  });
+  const readOnly = error => error?.name === 'ReadOnlyError';
+  for (const tx of [db.transaction('log'), db.transaction('log', 'readonly')]) {
+    const store = tx.objectStore();
+    assert.throws(() => store.add({ n: 1 }), readOnly);
+    assert.throws(() => store.put({ n: 2 }, 7), readOnly);
+    assert.throws(() => store.delete(7), readOnly);
+    assert.throws(() => store.clear(), readOnly);
+    assert.equal(typeof store.getAll().onsuccess, 'object', '읽기는 받는다');
+  }
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(sortedKeys(fake), []);
 });
 
 test('막이 — 덧붙이기(append)도 세대가 기대와 다르면 아무것도 쓰지 않고 CLEARED(그때의 세대), 같으면 쓴다(4-5 끝 판 GPT GF2)', async () => {
@@ -327,4 +227,12 @@ test('막이 — 두 탭이 겹쳐 쓰면 차례로 돈다: 비우기(plan)가 �
       assert.equal(settled[1].reason?.code, 'CLEARED', '비운 뒤의 답은 막이에 걸린다');
     else assert.equal(settled[0].status, 'fulfilled', '먼저 쓴 답은 비우기가 함께 지운다');
   }
+});
+
+test('가짜의 규칙 — 범위의 아래 끝이 열쇠가 아니면(null · undefined · NaN) 진짜처럼 DataError로 던진다(엔진 검수 카본 C4)', () => {
+  for (const lower of [null, undefined, Number.NaN, {}])
+    assert.throws(() => fakeKeyRange.lowerBound(lower, true), { name: 'DataError' });
+  const range = fakeKeyRange.lowerBound(3, true);
+  assert.equal(range.includes(3), false);
+  assert.equal(range.includes(4), true);
 });

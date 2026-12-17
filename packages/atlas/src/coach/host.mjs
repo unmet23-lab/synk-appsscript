@@ -245,6 +245,13 @@ function createHost({
     }
   }
 
+  // 이 저장소에서 체험 표시를 켠 앱 하나의 몫이 비워졌다(미리 서울 기록 약속 개정안 5-2) — 다른 탭이 비운 것이든 이 문서가 비운 것이든
+  // 같은 문서의 판들에 알린다. 같은 게임의 판은 세션을 버린다(session.mjs). 셸에는 알리지 않는다 — 다른 체험의 코치는 그대로 쓴다.
+  function appClearedHere(app) {
+    if (state.closed) return;
+    tell('app-cleared', { app });
+  }
+
   // 다른 탭의 알림으로 꼬리를 읽는다 — 닫힌 뒤에는 읽지 않고, 저장소 읽기가 실패해도 처리되지 않은 거절로 새지 않게 계기에만 남긴다
   // (다음 알림 · 다음 열기에 다시 읽는다, 카본 끝 판 B5).
   async function refresh() {
@@ -324,6 +331,35 @@ function createHost({
     return { event: made.event, stored };
   }
 
+  // 판의 결정과 마침을 한 번만 쓴다(미리 서울 기록 약속 개정안 5-1 — 기록부 settleSet). 쓴 번호마다 mine(번호)을 먼저 부르고(그 판이 자기
+  // 쓰기 알림에 다시 서지 않게) 같은 문서의 다른 코치에 알린다. 저장이 실패하면 write와 같이 저장 실패를 적는다. { reserved, done } —
+  // reserved는 이번에 쓰면 쓸 번호, done은 기록부 settleSet의 결과 약속이다(던지지 않는다).
+  function setSaved(result, mine) {
+    for (const id of result.wrote) mine?.(id);
+    if (!result.wrote.length) return;
+    state.unsaved = false;
+    announce();
+    schedule();
+    for (const id of result.wrote) tell('written', { id });
+  }
+  function setUnsaved() {
+    if (!guest && !state.closed && !state.unsaved) void sync.pull({ force: true });
+    state.unsaved = true;
+    state.failedOnce = true;
+  }
+  function writeSet(spec, mine = null) {
+    const run = state.trail.record.settleSet(spec);
+    const done = run.done.then(result => {
+      if (result.ok) setSaved(result, mine);
+      else setUnsaved();
+      return result;
+    });
+    inflight.add(done);
+    const drop = () => inflight.delete(done);
+    done.then(drop, drop);
+    return { reserved: run.reserved, done };
+  }
+
   return {
     key,
     guest,
@@ -341,6 +377,9 @@ function createHost({
       tell('refresh');
       schedule();
     },
+    // 이 문서의 코치가 손님 저장소 전체를 비웠다 — 같은 문서의 판들에 알린다(다른 탭은 꼬리에서 읽고 셸의 은퇴 알림을 받는다). 판 종류를 밝힌
+    // 코치의 판은 열린 판을 버린다(session.mjs — 카본 A1).
+    clearedHere: gen => tell('cleared', { gen }),
     // 이 저장소의 연결이 닫혔다(다른 탭이 판이 오른 저장소를 열어 이 판을 지움 — 포트의 onClosed). 뒤의 저장은 모두 실패하니 셸에 알려 판을
     // 다시 정하게 한다 — 받기의 판 울타리 답을 기다리지 않는다(오프라인이어도). 알림은 호스트마다 한 번이고, 이미 닫은(닫는 중인) 호스트는
     // 알리지 않는다 — 제 탭이 새 판 저장소를 열며 앞 판을 지울 때 닫는 중인 앞 판 호스트에도 versionchange가 온다. 올리는 길 · 기기 길
@@ -404,6 +443,7 @@ function createHost({
         // 설계 주인 11-16 저녁 조건 2). 계정 기록부의 길은 그대로다.
         ...(guest ? { onLocalSaved: () => announce() } : {}),
         onCleared: gen => clearedElsewhere(gen),
+        onAppCleared: app => appClearedHere(app),
       });
       state.channel = channelOf(key, () => void refresh());
       if (globalThis.addEventListener) globalThis.addEventListener('online', online);
@@ -418,6 +458,7 @@ function createHost({
     },
     now: () => state.trail.now(),
     write,
+    writeSet,
     upload,
     // 요약 받기(GET) — force가 아니면 5분에 한 번까지. 첫 받기의 결과는 firstPull(한도)로 기다린다(G4).
     pull: options => (guest ? Promise.resolve(null) : sync.pull(options)),

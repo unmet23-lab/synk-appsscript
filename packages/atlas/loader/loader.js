@@ -35,6 +35,9 @@
     'responses',
     'untell',
     'startSet',
+    'capabilities',
+    'clearPoint',
+    'completeSet',
     'answerLog',
   ];
   const TIMEOUT_MS = 20000;

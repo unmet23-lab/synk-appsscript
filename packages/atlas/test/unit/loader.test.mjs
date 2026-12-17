@@ -131,6 +131,51 @@ test('ready 뒤에는 진짜 코치에 없는 메서드가 보이지 않는다 �
   );
 });
 
+// 개정을 아는 엔진(미리 서울 기록 약속 개정안 5-1 · 8절) — 입구의 겉은 메서드 목록에 든 이름만 내보내므로 두 목록을 견주는 시험은 둘 다에서
+// 빠진 이름을 잡지 못한다. 실제 입구를 거쳐 개정 메서드를 불러 본다.
+const revisedEngine = edition => `export const EDITION = ${JSON.stringify(edition)};
+export function createCoach() {
+  return {
+    ready: Promise.resolve(),
+    capabilities: () => Object.freeze({ setVariants: true, appTag: true, appReset: true }),
+    clearPoint: async () => Object.freeze({ gen: 0, turn: 2 }),
+    completeSet: async ({ setId, variant, point }) =>
+      Object.freeze({ ok: true, completionId: ['done', setId, variant, point && point.gen, point && point.turn].join('-') }),
+    reset: async ({ scope, to } = {}) => ({ ok: true, path: 'guest', scope, point: { gen: 0, turn: to } }),
+    dispose: () => {},
+  };
+}
+`;
+
+test('입구를 거친 코치에서 개정 메서드(capabilities · clearPoint · completeSet)와 reset 결과의 point가 읽히고, 그 메서드가 없는 옛 엔진을 감싼 입구에서는 undefined다', async () => {
+  const { loaderUrl } = editionFolder('2.2.0', revisedEngine('2.2.0'));
+  const atlas = runClassic(documentContext({ scriptSrc: loaderUrl }), withEdition('2.2.0'));
+  const coach = atlas.coach({ setVariants: ['walk'] });
+  await coach.ready;
+  assert.deepEqual(plain(coach.capabilities()), {
+    setVariants: true,
+    appTag: true,
+    appReset: true,
+  });
+  assert.deepEqual(plain(await coach.clearPoint()), { gen: 0, turn: 2 });
+  const point = { gen: 0, turn: 2 };
+  // 입구는 판 번호만이 아니라 판 종류와 비운 자리까지 넘긴다(엔진 검수 GPT GC6 — 가짜가 둘을 읽지 않아 빠뜨려도 지나던 빈틈)
+  assert.deepEqual(plain(await coach.completeSet({ setId: 'set1', variant: 'walk', point })), {
+    ok: true,
+    completionId: 'done-set1-walk-0-2',
+  });
+  const cleared = await coach.reset({ scope: 'app', to: 3 });
+  assert.equal(cleared.scope, 'app', '입구가 scope를 넘긴다');
+  assert.deepEqual(plain(cleared.point), { gen: 0, turn: 3 });
+  coach.dispose();
+  const { loaderUrl: oldUrl } = editionFolder('2.1.1', fakeEngine('2.1.1'));
+  const old = runClassic(documentContext({ scriptSrc: oldUrl }), withEdition('2.1.1')).coach();
+  await old.ready;
+  for (const name of ['capabilities', 'clearPoint', 'completeSet'])
+    assert.equal(old[name], undefined, `${name}는 옛 엔진에서 「없음」으로 읽힌다`);
+  old.dispose();
+});
+
 test('판 묶음이 없으면 LOAD_FAILED로 거절하고, 다시 부르면 새로 받는다', async () => {
   const { folder, loaderUrl } = editionFolder('2.1.0', null);
   const atlas = runClassic(documentContext({ scriptSrc: loaderUrl }), withEdition('2.1.0'));

@@ -14,6 +14,8 @@
 //                    · { kind: 'cleared', gen, at, legacy, carried }(비움 표지 — 단계 4 계획 §22-4. 손님 비우기와 계정 비우기의 넷째 걸음이
 //                      저장소 안을 지울 때 같은 트랜잭션으로 쓴다. gen은 지우기 세대, legacy는 옛 로그의 바닥 { epoch, at }, carried는 옮긴 장부
 //                      칸 { families, items, last }) · { kind: 'gen', gen }(열쇠 0의 머리 기록 — 포트가 막이에 읽는다, port.mjs)
+//                    · { kind: 'apps', turns }(열쇠 -1의 앱 머리 기록 — 앱마다 비운 차례, port.mjs) · { kind: 'app-cleared', app, turn, at }
+//                      (이 앱만 비우기의 비운 줄 — 미리 서울 기록 약속 개정안 5-2. 다른 탭은 꼬리에서 그것을 만나면 통째로 다시 읽는다)
 //   치우기의 합친 표지는 swept: { at }를 싣는다 — 다른 탭은 꼬리에서 그것을 만나면 포트를 통째로 다시 읽는다(단계 4 §18-5-5 A6).
 //   쓰기는 모두 포트의 막이 트랜잭션(swap)으로 한다 — 이 기록부가 읽은 지우기 세대가 저장소의 지금 세대가 아니면(다른 탭이 비웠으면) 쓰지 않고
 //   통째로 다시 읽은 뒤 onCleared로 한 번 알린다(단계 4 계획 §22-4 「늦게 쓰는 탭의 막이」 · 「다른 탭의 은퇴 알림」). 꼬리에서 새 세대의
@@ -25,11 +27,12 @@ import { overlay } from '../fold/device.mjs';
 import { deviceKey, EMPTY_INDEX } from './adapt.mjs';
 import { carriedList } from './carry.mjs';
 import { createClock } from './clock.mjs';
+import { appOf, appRows, rootApp, TAGGED_APPS, uploadGate } from './app.mjs';
 import { createEvent, EVENT_FORM, EVENT_TYPES, eventId, isId, parentOf } from './events.mjs';
 import { foldLines } from './fold-local.mjs';
 import { createGroupIndex } from './groups.mjs';
 import { ownFoldEvents, touchesOf, WAIT } from './own.mjs';
-import { genOf } from './port.mjs';
+import { genOf, turnOf, turnsOf } from './port.mjs';
 import { foldEdition, ISSUED_KEEP_MS } from './server.mjs';
 import {
   applyDelta,
@@ -63,6 +66,27 @@ const isIssued = event => event.type === EVENT_TYPES.presented && isCurrent(even
 function noteSave(health, ok, code) {
   if (health) health.note('save', ok ? { ok: true } : { ok: false, code });
 }
+
+// 판 하나의 결정과 마침(미리 서울 기록 약속 개정안 5-1, 아래 settleSet) — 사건들에서 그 판 번호의 처음 결정 { id, variant }과 그 판의 어느
+// 결정에든 단 마침의 번호를 찾는다. 없으면 null. 결정이 여럿인 옛 기록(앞 판의 다시 쓰기)도 처음 결정을 잇고, 어느 결정에든 마침이 있으면 마친
+// 판이다.
+function setIn(events, experienceId, setId) {
+  const decisions = new Map();
+  for (const event of events) {
+    const decided =
+      event?.type === EVENT_TYPES.setDecided &&
+      event.setId === setId &&
+      event.experienceId === experienceId;
+    if (decided && !decisions.has(event.id))
+      decisions.set(event.id, { id: event.id, variant: event.variant });
+  }
+  const done = events.find(
+    event => event?.type === EVENT_TYPES.setCompleted && decisions.has(event.decisionId),
+  );
+  return { decision: decisions.values().next().value ?? null, completion: done?.id ?? null };
+}
+const tailEvents = rows =>
+  rows.filter(row => row.value?.kind === 'event' && row.value.event).map(row => row.value.event);
 
 // 머리가 다르면(gen) 새 머리의 요약 — 차례를 견주지 않는다(단계 4 §18-5-4 D1 · D2, summary.mjs headOrder). 같은 머리 · 같은 판 묶음이면
 // 갱신 차례가 큰 요약, 차례가 같으면 접은 자리가 같거나 앞선 요약만 — 늦게 붙은 옛 요약(같은 차례 · 덜 접힘)이 새 요약을 덮어
@@ -101,7 +125,8 @@ function createState(guest, now) {
     unsaved: new Set(), // 이 기록부에서 저장에 실패한(또는 부모가 없어 쓰지 않은) 사건 번호
     inflight: new Map(), // 저장 중인 사건 번호 → 그 저장 약속(자식은 부모의 저장이 끝난 뒤 결과를 보고 쓴다)
     lastAttempt: new Map(), // 제시 번호 → 이 기록부가 만든 그 제시의 마지막 답 번호(뒤 답은 앞 답에 기대어 쓴다 — §18-4)
-    made: new Map(), // 이 기록부가 만든 사건 번호 → 그 사건을 지은 때의 지우기 세대(그 뒤 비운 세대의 자식은 쓰지 않는다)
+    made: new Map(), // 이 기록부가 만든 사건 번호 → { gen, app, turn }: 그 사건을 지은 때의 지우기 세대와 몫(체험 표시 게임)과 그 앱의 비운 차례(그 뒤 비운 세대의 자식은 쓰지 않는다)
+    decisions: new Map(), // settleSet이 잡고 아직 맞추지 못한 판의 결정 번호 → { setId, at }(그 번호를 넘긴 다음 맞추기가 그 번호로 쓴다 — GA5). 갚을 마침의 번호는 두지 않는다
     turnDepth: 0, // 호스트가 쥔 차례 안(§18-5-1 R1) — 0보다 크면 기록부가 차례를 다시 청하지 않는다
     saving: null, // 손님 요약 저장(하나씩 — 저장하는 사이 새로 접힌 요약은 dirty로 한 번 더)
     dirty: false,
@@ -112,6 +137,8 @@ function createState(guest, now) {
     marks: [], // 손님 저장소의 경계 표지(포트 열쇠 자리 — §18-5-3)
     // 지우기 세대(단계 4 계획 §22-4) — 이 기록부가 읽은 저장소의 세대(머리 기록 · 비움 표지에서). 쓰기는 이 세대를 막이로 건다. 줄지 않는다.
     gen: 0,
+    turns: {}, // 앱마다 비운 차례(앱 머리 기록 — 통째로 읽을 때 그 값으로 새로 든다, 개정안 5-2)
+    appNoticed: null, // 알린(onAppCleared) 앱 차례 — null이면 처음 읽은 차례라 알리지 않는다
     noticed: 0, // 셸에 알린(onCleared) 가장 큰 세대 — 처음 읽은 세대와 이 기록부가 스스로 비운 세대는 알리지 않는다
     cleared: null, // 가장 늦은 비움 표지 { gen, at, legacy, carried }
     clearedKey: 0,
@@ -143,6 +170,10 @@ function resetRead(state) {
   state.marks = [];
   state.cleared = null; // 세대(gen)는 줄지 않아 그대로 둔다
   state.clearedKey = 0;
+  // 앱 차례는 다시 읽은 앱 머리 기록의 값으로 새로 든다 — 전체 비우기는 앱 머리 기록을 지키지만 옛 엔진 탭의 전체 비우기는 그것까지 지워
+  // 차례가 0이 된다. 앞에서 알던 더 큰 차례를 남기면 그 뒤의 새 답이 영영 막힌다(개정안 5-2 — 제품은 바닥을 보고 to로 다시 올린다).
+  // 머리 기록이 없으면 모두 0이다.
+  state.turns = {};
 }
 
 function takeEvent(state, value, key) {
@@ -258,6 +289,13 @@ function takeCleared(state, value, key) {
   state.clearedKey = key;
 }
 
+// 이 앱만 비우기의 비운 줄(개정안 5-2) — 아는 것보다 큰 차례면 다른 탭이 그 앱을 비운 것이다. 통째로 다시 읽어 지운 사건 · 요약을 버리고
+// 앱 머리 기록의 차례를 새로 든다(세대는 그대로라 은퇴 알림은 없다).
+function takeAppCleared(state, value) {
+  if (typeof value.app !== 'string' || !Number.isSafeInteger(value.turn)) return;
+  if (value.turn > turnOf(state.turns, value.app)) state.resync = true;
+}
+
 function take(state, { key, value }, now, edition) {
   state.lastKey = Math.max(state.lastKey, key);
   if (value.kind === 'event') takeEvent(state, value, key);
@@ -265,6 +303,8 @@ function take(state, { key, value }, now, edition) {
   else if (value.kind === 'summary') takeSummary(state, value, key);
   else if (value.kind === 'local') takeLocal(state, value, key, edition);
   else if (value.kind === 'gen') state.gen = Math.max(state.gen, genOf(value));
+  else if (value.kind === 'apps') state.turns = turnsOf(value);
+  else if (value.kind === 'app-cleared') takeAppCleared(state, value);
   else if (value.kind === 'cleared') takeCleared(state, value, key);
   // 표지는 열쇠로 한 번만 — 내가 쓴 표지는 꼬리를 읽을 때 다시 온다(내 덧붙이기는 읽은 자리를 올리지 않는다).
   else if (value.kind === 'mark' && !state.marks.some(mark => mark.key === key))
@@ -555,9 +595,48 @@ export function createRecord({
   onLocalSaved = null,
   // 다른 탭이 이 저장소를 비웠다(gen — 단계 4 계획 §22-4 다른 탭의 은퇴 알림). 세대마다 한 번 — 호스트가 셸에 알린다.
   onCleared = null,
+  // 어느 탭이든(이 기록부 자신 포함) 그 앱만 비웠다(app — 개정안 5-2). 차례가 오를 때마다 한 번 — 호스트가 같은 게임의 판들에 알린다.
+  onAppCleared = null,
 }) {
   const state = createState(guest, now);
   const edition = () => foldEdition(params, index);
+  const findHeld = id => state.held.get(id)?.event ?? null;
+  // 새 사건의 몫(개정안 5-2) — 부모 사슬의 몫이 먼저다(가장 위 뿌리가 이긴다, app.mjs의 appOf). 부모가 이 기록부에서 저장 중이면 made의 몫을,
+  // 든 사건이면 사슬을 따라 고른다. 부모가 없거나 모르면 그 사건 자신의 뿌리 몫이다.
+  function parentShare(parent) {
+    const made = state.made.get(parent);
+    if (made) return made.app;
+    const held = findHeld(parent);
+    return held ? appOf(held, findHeld) : null;
+  }
+  function shareOf(event) {
+    const parent = parentOf(event);
+    return (parent == null ? null : parentShare(parent)) ?? rootApp(event);
+  }
+  // 올리기 문(개정안 5-2) — accepts를 준 셈에서 지금 보낼 수 없는 사건을 막는다(blocked). 표시 없는 옛 몫은 늘, app 칸이 실린 몫은
+  // 'app'을 받기 전까지. accepts가 없으면(null) 막지 않는다.
+  function gate(event, accepts, blocked) {
+    if (accepts == null) return;
+    const kind = uploadGate(event, findHeld);
+    const takesApp = Array.isArray(accepts) && accepts.includes('app');
+    if (kind === 'never' || (kind === 'app' && !takesApp)) blocked.add(event.id);
+  }
+  // 사건을 지은 때의 막이 — 세대와 몫과 그 앱의 차례.
+  function madeFence(event) {
+    const app = event ? shareOf(event) : null;
+    return { gen: state.gen, app, turn: app == null ? 0 : turnOf(state.turns, app) };
+  }
+  // 손님 요약의 막이 — 체험 표시 게임(머리 기록에 아직 없으면 0)과 아는 앱의 차례 모두(개정안 5-2 — 그 앱의 첫 비우기도 걸리게).
+  const appsFence = () => ({
+    ...Object.fromEntries(TAGGED_APPS.map(app => [app, 0])),
+    ...state.turns,
+  });
+  const savedCode = error =>
+    error?.code === 'CLEARED'
+      ? 'STORE_CLEARED'
+      : error?.code === 'APP_CLEARED'
+        ? 'APP_CLEARED'
+        : 'STORAGE_ERROR';
   state.groups = createGroupIndex(index, edition);
   const accept = row => take(state, row, now, edition());
 
@@ -566,11 +645,14 @@ export function createRecord({
   // 막이를 모르는 포트(제품이 준 옛 꼴)는 둘째 인자를 버리고 막이 없이 덧붙인다. gen은 그 기록을 지은 때의 세대다 — 사건과 손님 요약은 만든(접은)
   // 때의 세대를 넘긴다. 부모의 저장 · 차례를 기다리는 사이 이 탭이 새 세대를 읽었어도 지워진 세상의 기록을 새 세대에 쓰지 않게(4-5 코드 검수
   // GPT GB2).
-  async function put(values, gen = state.gen) {
+  // apps({ 앱: 차례 })를 주면 그 앱들의 비운 차례도 같은 트랜잭션에서 대조한다(개정안 5-2) — 사건은 그 몫의 앱 하나, 손님 요약은 체험 표시
+  // 게임 모두. 다른 탭이 그 앱을 비웠으면(APP_CLEARED) 쓰지 않고 통째로 다시 읽은 뒤 그 거절을 그대로 던진다.
+  async function put(values, gen = state.gen, apps = null) {
     try {
-      return await port.append(values, { expect: gen });
+      return await port.append(values, apps ? { expect: gen, apps } : { expect: gen });
     } catch (error) {
       if (error?.code === 'CLEARED') await caughtUp(error.gen);
+      else if (error?.code === 'APP_CLEARED') await caughtUp(null);
       throw error;
     }
   }
@@ -610,6 +692,7 @@ export function createRecord({
       if (Number.isSafeInteger(gen)) state.gen = Math.max(state.gen, gen);
     }
     noticeCleared();
+    noticeAppCleared();
   }
   // 통째로 다시 읽는다 — 다시 읽는 사이 다른 탭이 또 비웠으면(꼬리에서 새 비움 표지 — resync) 그 세대를 다시 읽는다(refresh와 같은 세 번).
   // 그래도 비워지는 중이면 접지 않고 던진다 — 지운 세대의 사건으로 손님 요약을 접어 새 세대에 쓰면 비운 기록이 요약 사본으로
@@ -622,6 +705,21 @@ export function createRecord({
     throw Object.assign(new Error('Atlas record: 다시 읽는 사이 저장소가 거듭 비워졌다'), {
       code: 'CLEAR_RACE',
     });
+  }
+  // 앱 차례가 알린 것보다 올랐으면 그 앱마다 한 번 알린다(개정안 5-2 — 이 기록부 자신의 비우기도 알린다: 같은 문서의 같은 게임 판도 버린다).
+  // 처음 읽은 차례는 알리지 않는다. 세대가 올라 차례가 0부터 다시 서면 알린 표도 그 값으로 맞춘다(전체 비우기는 onCleared가 알린다).
+  function noticeAppCleared() {
+    const told = state.appNoticed;
+    state.appNoticed = { ...state.turns };
+    if (!told) return;
+    for (const [app, turn] of Object.entries(state.turns)) {
+      if (turn <= turnOf(told, app)) continue;
+      try {
+        onAppCleared?.(app);
+      } catch {
+        // 셸의 알림이 던져도 기록부는 그대로다.
+      }
+    }
   }
   // 이 기록부가 아직 알리지 않은 새 세대를 읽었으면 한 번 알린다.
   function noticeCleared() {
@@ -652,6 +750,113 @@ export function createRecord({
         code: 'STORAGE_UNSUPPORTED',
       });
   };
+  // 꼬리 계획(port.mjs append의 after · plan)을 아는 포트인가 — 판의 결정과 마침을 한 번만 쓰는 settleSet이 기댄다(개정안 5-1).
+  const requireTailPlan = () => {
+    if (port.tailPlan !== true)
+      throw Object.assign(
+        new TypeError('Atlas record: 이 저장소는 판의 결정과 마침을 한 번만 쓰지 못한다'),
+        { code: 'STORAGE_UNSUPPORTED' },
+      );
+  };
+  const liveEvents = () =>
+    [...state.held.values()]
+      .filter(({ event }) => !state.dropped.has(event.id))
+      .map(({ event }) => event);
+  // settleSet의 막이 — point를 주면 그 자리, 세션이 넘긴 결정 번호(decisionId)를 이 기록부가 잡았으면 그때의 막이, 아니면 이 기록부가 아는
+  // 지금 자리다. 판의 결정과 마침은 그 판의 첫 결정을 잡은 세상에만 쓴다 — 그 사이 저장소 전체나 이 앱이 비워졌으면 아무것도 쓰지 않는다
+  // (카본 A1 — 지금 세대로 걸면 지운 판을 비운 뒤에 다시 썼다). kept는 그 결정 번호를 아직 맞추지 못했을 때 잡아 둔 { setId, at }이다.
+  function setFence(share, point, decisionId) {
+    const base = point || decisionId == null ? null : state.made.get(decisionId);
+    if (base) return { fence: base, kept: state.decisions.get(decisionId) ?? null };
+    const turn = share == null ? 0 : point ? point.turn : turnOf(state.turns, share);
+    return { fence: { gen: point ? point.gen : state.gen, app: share, turn }, kept: null };
+  }
+
+  // settleSet의 꼬리 계획 — 든 사건과 꼬리에 그 판의 결정이 있으면 결정을 쓰지 않고, 그 결정에 마침이 있으면 마침을 쓰지 않는다. 결정이
+  // 없으면 variant로 결정부터 쓰고 마침을 단다(한 트랜잭션이라 부모 없는 마침이 남지 않는다). 고른 번호와 쓸 값은 outcome에 둔다.
+  function setPlan({ experienceId, setId, variant, complete }, ids, made, outcome) {
+    return tail => {
+      const found = setIn([...liveEvents(), ...tailEvents(tail)], experienceId, setId);
+      const values = [];
+      let decision = found.decision;
+      if (!decision) {
+        const event = made(EVENT_TYPES.setDecided, { experienceId, variant, setId }, ids.decision);
+        values.push({ kind: 'event', event });
+        decision = { id: event.id, variant };
+      }
+      let completionId = complete ? found.completion : null;
+      if (complete && !completionId) {
+        const fields = { decisionId: decision.id, experienceId, variant: decision.variant, setId };
+        const event = made(EVENT_TYPES.setCompleted, fields, ids.completion);
+        values.push({ kind: 'event', event });
+        completionId = event.id;
+      }
+      Object.assign(outcome, { decisionId: decision.id, completionId, values });
+      return values;
+    };
+  }
+
+  // settleSet의 쓰기가 지난 뒤 — 쓴 줄을 든다. 이미 있어 쓰지 않은 결정 · 마침(다른 탭 · 앞 문서가 쓴 것)도 이 막이의 세상에 있던 것으로
+  // 든다 — 그 번호에 단 자식(판 응답)이 그 뒤의 비우기를 지나 부모 없이 쓰이지 않게(엔진 검수 GPT GA2). 잡은 번호 가운데 저장소에 없는
+  // 번호는 저장하지 못한 번호로 적는다. 쓴 번호들을 돌려준다.
+  function landSet(keys, outcome, fence, reserved) {
+    const wrote = keys.map((key, i) => {
+      const value = outcome.values[i];
+      state.made.set(value.event.id, fence);
+      accept({ key, value });
+      return value.event.id;
+    });
+    const present = [...wrote, outcome.decisionId, outcome.completionId].filter(id => id != null);
+    for (const id of present) {
+      state.unsaved.delete(id);
+      if (!state.made.has(id)) state.made.set(id, fence);
+    }
+    for (const id of reserved) if (!present.includes(id)) state.unsaved.add(id);
+    return wrote;
+  }
+
+  // settleSet의 쓰기를 저장 중인 쓰기로 둔다 — saved()가 기다리고, 그 번호를 겨눈 자식(판 응답)이 저장이 끝난 뒤에 쓴다(store의 부모
+  // 기다리기). writeOnce는 실패를 값으로 답한다 — 그래도 뜻밖의 예외가 나면 저장 실패로 바꿔 거절이 새지 않게 한다. 저장이 실패하지
+  // 않았으면(맞췄거나 막이에 걸려 판이 지워졌다) 잡은 결정 번호를 다시 쓸 일이 없다.
+  function trackSet(writing, reserved, decisionId) {
+    const done = writing.catch(() => {
+      for (const id of reserved) state.unsaved.add(id);
+      return { ok: false, decisionId: null, completionId: null, wrote: [], code: 'STORAGE_ERROR' };
+    });
+    for (const id of reserved) state.inflight.set(id, done);
+    void done.then(result => {
+      for (const id of reserved) if (state.inflight.get(id) === done) state.inflight.delete(id);
+      if (result.code !== 'STORAGE_ERROR') state.decisions.delete(decisionId);
+    });
+    return done;
+  }
+
+  // settleSet의 쓰기 — 막이를 걸고 꼬리를 읽은 트랜잭션에서 plan이 고른 결정 · 마침을 쓰고 쓴 줄을 든다. 막이에 걸리면 통째로 다시 읽는다(put과
+  // 같다). reserved는 미리 잡은 번호들 — 쓰지 않은 번호(이미 있어 쓰지 않았거나 실패)는 저장하지 못한 번호로 적어, 그 번호를 겨눈 자식(판
+  // 응답)이 부모 없이 쓰이지 않게 한다. 저장소에 있는 것으로 맞춘 번호(쓴 것과 이미 있던 것)는 저장하지 못한 번호에서 뺀다 — 앞 맞추기가
+  // 쓰지 못한 결정 번호를 이번에 쓸 수 있다(GA5).
+  async function writeOnce(plan, fence, outcome, reserved) {
+    const apps = fence.app == null ? null : { [fence.app]: fence.turn };
+    let keys;
+    try {
+      keys = await port.append([], { expect: fence.gen, apps, after: state.readKey, plan });
+    } catch (error) {
+      if (error?.code === 'CLEARED') await caughtUp(error.gen);
+      else if (error?.code === 'APP_CLEARED') await caughtUp(null);
+      for (const id of reserved) state.unsaved.add(id);
+      noteSave(health, false, savedCode(error));
+      return { ok: false, decisionId: null, completionId: null, wrote: [], code: savedCode(error) };
+    }
+    const wrote = landSet(keys, outcome, fence, reserved);
+    noteSave(health, true);
+    try {
+      await refoldAfter(EVENT_TYPES.setCompleted);
+    } catch {
+      noteSave(health, false, 'LOCAL_SUMMARY');
+    }
+    const { decisionId, completionId } = outcome;
+    return { ok: true, decisionId, completionId, wrote, code: null };
+  }
 
   // 손님: 든 사건으로 요약을 스스로 접는다(서버와 같은 어댑터 · 근거 줄 · 접기).
   async function refoldGuest() {
@@ -693,7 +898,7 @@ export function createRecord({
     // 보기의 바탕은 이 메모리 요약이다 — 탭 하나여도 차례 없이 선다(s2). 저장은 뒤에서, 아무도 기다리지 않는다(§18-5-1 R2 —
     // coach.ready · 사건의 stored · 판 끝의 folded는 이 계산까지만 기다린다). 접은 때의 세대를 함께 든다 — 저장은 이 세대로 막이를 건다(GB2 ·
     // 4-5 코드 다시 검수 GPT GA8: 앞 저장을 기다리는 사이 다른 탭이 비웠으면 비우기 전 요약을 새 세대에 쓰지 않는다).
-    state.local = { summary: next, until, key: null, gen: state.gen };
+    state.local = { summary: next, until, key: null, gen: state.gen, apps: appsFence() };
     void saveLocal();
   }
 
@@ -707,11 +912,14 @@ export function createRecord({
     state.saving = (async () => {
       // 이 묶음에서 쓴 요약 수 — 하나라도 쓰였으면 묶음이 끝난 뒤 한 번 알린다. 쓰기 · 받기 · 앞 요약 지우기가 다 끝난 뒤다. 건너뛴 저장(차례를
       // 못 얻음 · 실패 · 이미 쓴 요약)은 세지 않는다(설계 주인 11-16 저녁 조건 1). 받는 탭은 꼬리만 다시 읽고 다시 접지 않으므로 되알리지 않는다.
+      // 쓰기가 실패해도 그 사이 새로 접힌 요약이 있으면 그것을 쓴다 — 막이에 걸린 쓰기는 통째로 다시 읽고 다시 접는데(caughtUp → foldLocal),
+      // 그 접기가 부른 저장은 이 고리가 도는 중이라 표시만 남긴다. 실패에서 바로 멈추면 다시 접은 요약이 다음 접기까지 저장되지 않았다
+      // (개정안 5-2 「걸리면 통째로 다시 읽고 다시 접은 요약을 쓴다」, 이 앱만 비우기 시험).
       let wrote = 0;
       do {
         state.dirty = false;
-        if (!(await saveOnce())) break;
-        wrote += 1;
+        if (await saveOnce()) wrote += 1;
+        else if (!state.dirty) break;
       } while (state.dirty);
       if (wrote > 0) announceSaved();
     })().finally(() => {
@@ -736,7 +944,7 @@ export function createRecord({
     const gen = local.gen ?? state.gen;
     const value = { kind: 'local', summary: packSummary(local.summary), until: local.until };
     const write = async () => {
-      const [key] = await put([value], gen);
+      const [key] = await put([value], gen, local.apps ?? appsFence());
       accept({ key, value });
       // 덧붙이고 얹었으면 쓴 저장이다 — 앞 요약 지우기만 실패하면 계기에만 남기고 알린다. 남은 행은 다음 저장의 지우기가 함께 지운다
       // (지우기는 remove가 된 뒤에만 rows에서 뺀다 — 받기 알림 다시 검수 Fable F1 · 설계 주인 11-16 저녁).
@@ -790,19 +998,28 @@ export function createRecord({
   // 자식을 새 세대에 쓰지 않는다. 저장된 부모는 unsaved에 없고 자식은 새 세대를 막이로 걸어 포트도 받았다(4-5 끝 판 카본 D1). 넷째 걸음처럼
   // 옮긴 사건만 지운 비우기 뒤에 남은 부모에는 잇는다 — 세대로만 가르면 남은 제시의 답까지 막혔다(4-5 끝 판 Fable F1). 다시 읽기가
   // 밀렸으면(resync) 저장소를 모르니 지운 것으로 본다.
-  const clearedSince = (id, gen) =>
-    id != null && (state.made.get(id) ?? gen) < gen && (state.resync || !state.held.has(id));
+  // 이 앱만 비우기(개정안 5-2)도 같다 — 부모를 그 앱의 앞 차례에 지었고 다시 읽은 저장소에 없으면 그 사이의 비우기가 지운 것이다. fence는 이
+  // 사건을 지은 때의 { gen, app, turn }(made)이다.
+  const clearedSince = (id, fence) => {
+    if (id == null) return false;
+    const made = state.made.get(id);
+    if (!made) return false;
+    const older =
+      made.gen < fence.gen ||
+      (fence.app != null && made.app === fence.app && made.turn < fence.turn);
+    return older && (state.resync || !state.held.has(id));
+  };
   // 쓰지 않을 까닭(딸린 거절의 코드) — 없으면 null.
-  function blockedBy(event, before, gen) {
+  function blockedBy(event, before, fence) {
     const parent = parentOf(event);
-    if (clearedSince(parent, gen)) return 'PARENT_CLEARED';
+    if (clearedSince(parent, fence)) return 'PARENT_CLEARED';
     if (state.unsaved.has(parent)) return 'PARENT_UNSAVED';
-    if (before != null && (state.unsaved.has(before) || clearedSince(before, gen)))
+    if (before != null && (state.unsaved.has(before) || clearedSince(before, fence)))
       return 'ATTEMPT_UNSAVED';
     return null;
   }
-  async function append(type, event, value, before = null, gen = state.gen) {
-    const blocked = blockedBy(event, before, gen);
+  async function append(type, event, value, before = null, fence = madeFence(null)) {
+    const blocked = blockedBy(event, before, fence);
     if (blocked) {
       state.unsaved.add(event.id);
       remember(state, event);
@@ -810,13 +1027,15 @@ export function createRecord({
       return false;
     }
     try {
-      const [key] = await put([value], gen);
+      const apps = fence.app == null ? null : { [fence.app]: fence.turn };
+      const [key] = await put([value], fence.gen, apps);
       accept({ key, value });
     } catch (error) {
       state.unsaved.add(event.id);
       remember(state, event);
-      // 다른 탭이 저장소를 비운 뒤의 늦은 쓰기(막이) — 저장 실패와 가른다. 셸은 onCleared로 이 탭의 코치를 은퇴시킨다.
-      noteSave(health, false, error?.code === 'CLEARED' ? 'STORE_CLEARED' : 'STORAGE_ERROR');
+      // 다른 탭이 저장소를 비운 뒤의 늦은 쓰기(막이) — 저장 실패와 가른다. 셸은 onCleared로 이 탭의 코치를 은퇴시킨다. 그 앱만 비운 뒤의
+      // 늦은 쓰기는 같은 게임의 판이 onAppCleared로 세션을 버린다(개정안 5-2).
+      noteSave(health, false, savedCode(error));
       return false;
     }
     noteSave(health, true);
@@ -848,9 +1067,10 @@ export function createRecord({
     const before = attempt ? (state.lastAttempt.get(event.presentationId) ?? null) : null;
     if (attempt) state.lastAttempt.set(event.presentationId, event.id);
     // 이 사건을 만든 때의 지우기 세대 — 부모의 저장을 기다리는 사이 다른 탭이 비우고 이 탭이 새 세대를 읽었어도, 그 세대로 막이를 건다(GB2).
-    const gen = state.gen;
-    state.made.set(event.id, gen);
-    const run = () => append(type, event, valueFor(), before, gen);
+    // 사건의 몫(체험 표시 게임)과 그 앱의 차례도 함께 잡는다 — 막이는 코치가 아니라 사건의 몫으로 건다(개정안 5-2).
+    const fence = madeFence(event);
+    state.made.set(event.id, fence);
+    const run = () => append(type, event, valueFor(), before, fence);
     const waits =
       type === EVENT_TYPES.excluded
         ? [...state.inflight.values()]
@@ -899,6 +1119,7 @@ export function createRecord({
     }
     if (reloaded && guest) foldLocal();
     noticeCleared();
+    noticeAppCleared();
   }
 
   // 다른 탭이 치웠다 — 메모리 사본을 버리고 포트를 통째로 다시 읽는다. 표지를 읽기 전에 치워진 사건이 받은 표지 없이 남아 두 번
@@ -922,6 +1143,7 @@ export function createRecord({
       }
       state.resync = false; // 처음부터 통째로 읽었다 — 앞의 치운 표시는 다 반영됐다
       state.noticed = state.gen; // 처음 읽은 세대는 알리지 않는다
+      state.appNoticed = { ...state.turns }; // 처음 읽은 앱 차례도 알리지 않는다
       if (guest) await refoldGuest();
       return this;
     },
@@ -953,13 +1175,17 @@ export function createRecord({
     // 같은 제시의 자식(전달 · 도움 · 답)은 앞 자식에도 기댄다 — 하나를 건너뛰면 그 제시의 뒤 자식도 건너뛴다(고르기와 같은 앞머리 규칙).
     // 1번 없이 2번을 보내면 서버가 EVENT_LINK로 짚어 기기가 멀쩡한 2번을 영구히 버렸고(GPT 끝 판 GE2 · 카본 E2), 건너뛴 도움 없이 답만
     // 올라가면 서버 요약에 혼자 맞힌 답으로 굳는다(설계 주인 11-13).
-    unsent(limit = 256, skip = null) {
+    // accepts(서버가 받기 답에 알린 고를 칸 — 올리기 문, 미리 서울 기록 약속 개정안 5-2)를 주면 체험 표시를 켠 게임의 표시 없는 옛 몫과 그
+    // 자손은 늘(기기 안의 근거로만), app 칸이 실린 사건과 그 자손은 accepts에 'app'이 없는 동안 건너뛴다(버리지 않는다 — 건너뛴 것처럼 자손과
+    // 같은 제시의 뒤 자식도 함께). 주지 않으면(null) 지금처럼 모두 센다 — 올리기의 「지금 보낼 수 없는 사건」 수가 그 차이로 이것을 센다.
+    unsent(limit = 256, skip = null, { accepts = null } = {}) {
       const blocked = new Set(skip ?? []);
       const stalled = new Set(); // 자식 하나가 건너뛰어진 제시
       const out = [];
       for (const item of [...state.held.values()].sort((a, b) => a.key - b.key)) {
         const event = item.event;
         if (!isCurrent(event) || state.acks.has(event.id) || state.dropped.has(event.id)) continue;
+        gate(event, accepts, blocked);
         if (skipped(event, blocked, stalled)) continue;
         out.push(event);
         if (out.length >= limit) break;
@@ -1164,10 +1390,13 @@ export function createRecord({
     // 꼬리부터 읽는다(move.mjs). watermarks: { others, all } — 남이 다녀간 기준 시각 · 자기 결정까지 든 기준 시각(제품의 deviceWatermark).
     // 옮긴 뒤에는 move.mjs가 실제로 옮긴 2판 번호(함께 간 2판 제외 포함)와 옛 POST로 실제로 보낸 옛 꼴 번호를 옮김 표지(ids)에 적는다 —
     // 다음 고르기에서 경계 뒤 자식 · 제외가 그 부모를 따라간다.
+    // 체험 표시를 켠 게임의 몫(표시 없는 옛 몫 포함, 그 자손까지 — app.mjs)은 고르지 않고 손님 저장소에 남긴다(미리 서울 기록 약속 개정안
+    // 5-2). 그 몫은 계정 잇기 묶음이 그 앱의 옮기기를 정할 때까지 손님 기기를 떠나지 않는다 — 그래서 그 앱의 손님 비우기가 모두 지울 수 있고,
+    // 옮김 표지의 ids에도 들지 않아 그 계정의 비우기(dropMoved)가 지우지 않는다. 읽은 자리(until)는 남긴 몫까지 지나간다.
     guestUpload(accountRevision, { account = null, watermarks = {} } = {}) {
       const until = state.readKey;
       const items = [...state.held.values()]
-        .filter(item => item.key <= until)
+        .filter(item => item.key <= until && appOf(item.event, findHeld) == null)
         .sort((a, b) => a.key - b.key);
       const edge = keyEdge(state.marks, account);
       const current = pickCurrent(
@@ -1266,6 +1495,121 @@ export function createRecord({
         await settleCleared(gen);
         return { gen, key };
       });
+    },
+
+    // 이 앱만 비우기(미리 서울 기록 약속 개정안 5-2). 손님 저장소에서 그 앱의 몫(체험 표시 사건과 표시 없는 옛 몫, 그 자손 끝까지 — app.mjs)과
+    // 손님 요약 사본 모두와 그 앱의 앞 비운 줄을 지우고, 그 앱의 차례를 올리고, 비운 줄 { kind: 'app-cleared', app, turn, at }을 덧붙인다 — 막이
+    // 트랜잭션 하나(지울 것은 그 안에서 고른다, dropMoved와 같은 짜임). 저장소의 세대는 올리지 않는다(순간 맞춤 내용 기억 · WORLD의 손님 판 기록
+    // · 나의 서울 드라마의 줄 기록이 세대를 열쇠로 쓴다). 지울 것이 없어도 차례는 올린다 — 저장 중이던 그 앱의 답이 비운 뒤 늦게 쓰이지 않게(앱
+    // 차례 막이). 비우기 자신은 세대만 막이로 걸고 어긋나면 세 번까지 다시 한다(fencedTurn). 비움 표지(cleared)를 쓰지 않으므로 옛 로그의
+    // 바닥과 옮긴 장부 칸은 그대로다. 비운 뒤 남은 기록으로 손님 요약을 다시 접고(손님은 치우지 않아 잃는 근거가 없다), 스스로 비운 것도
+    // onAppCleared로 알린다(같은 문서의 같은 게임 판도 버린다). { dropped, point } — point는 비운 뒤의 자리 { gen, turn }.
+    // to를 주면 새 차례는 그 값이다 — 트랜잭션 안에서 읽은 차례보다 크지 않으면 아무것도 지우지 않고 dropped 0과 지금 자리로 답한다(제품이
+    // 끊긴 비우기를 마저 할 때 — 개정안 5-6 엔진 따라잡기, 그사이 쌓인 새 답을 다시 지우지 않게).
+    async clearApp({ app, to = null }) {
+      if (!guest) throw new TypeError('Atlas record: 이 앱만 비우기는 손님 저장소에서 한다');
+      if (!TAGGED_APPS.includes(app))
+        throw new TypeError(`Atlas record: 체험 표시를 켜지 않은 게임의 비우기(${String(app)})`);
+      if (to !== null && !(Number.isSafeInteger(to) && to >= 1))
+        throw new TypeError(`Atlas record: 비울 차례 to는 1 이상의 정수다(${String(to)})`);
+      requireSwap();
+      if (port.appTurns !== true)
+        throw Object.assign(new Error('Atlas record: 이 저장소는 앱 차례를 모른다'), {
+          code: 'STORAGE_UNSUPPORTED',
+        });
+      return fencedTurn(async () => {
+        const at = stamp();
+        let dropped = 0;
+        let turn = null;
+        const decide = (rows, next, current) => {
+          if (next <= current) {
+            turn = current; // 이미 그만큼 비웠다 — 지우지 않고 지금 자리로 답한다
+            return null;
+          }
+          turn = next;
+          const { drop, events } = appRows(rows, app);
+          dropped = new Set(events.map(event => event.id)).size;
+          const stale = rows
+            .filter(
+              ({ value }) =>
+                value?.kind === 'local' || (value?.kind === 'app-cleared' && value.app === app),
+            )
+            .map(row => row.key);
+          return {
+            remove: [...new Set([...drop, ...stale])],
+            append: [{ kind: 'app-cleared', app, turn: next, at }],
+          };
+        };
+        // 막이로 건 세대가 비운 자리의 세대다 — 저장을 기다리는 사이 꼬리 읽기가 새 세대를 들었어도 그 세대로 적지 않는다.
+        const gen = state.gen;
+        await port.swap({ expect: gen, app, to, plan: decide });
+        await settleCleared(gen);
+        noticeAppCleared();
+        return { dropped, point: { gen, turn } };
+      });
+    },
+
+    // 이 기록부가 아는 그 앱의 비운 자리 { gen, turn }(개정안 5-2 clearPoint) — 손님 기록부만. 통째로 읽거나 꼬리에서 비운 줄을 읽을 때 바뀐다.
+    // 꼬리 읽기가 거듭 밀려 통째로 다시 읽을 차례가 남았으면(resync) 지금 자리를 모른다 — null.
+    appPoint(app) {
+      if (!guest || state.resync) return null;
+      return { gen: state.gen, turn: turnOf(state.turns, app) };
+    },
+
+    // 판의 결정과 마침을 한 번만 쓰는 꼬리 계획(port.mjs append의 after · plan)을 아는 저장소인가(개정안 5-1). 모르는 포트로는 판 종류를
+    // 밝힌 코치를 세우지 않는다(coach/index.mjs).
+    tailPlan: port.tailPlan === true,
+
+    // 판의 결정과 마침을 한 번만 쓴다(개정안 5-1 「한 판에 결정 하나, 한 결정에 마침 하나」). 판 종류를 밝힌 코치의 결정 · 마침 쓰기(첫 제시의
+    // 결정, 세션의 다시 쓰기, 닫기, 갚을 마침)가 모두 이 길이다. 막이(세대와 그 판의 몫의 앱 차례 — point { gen, turn }을 주면 그 자리, 아니면
+    // 이 기록부가 아는 지금 자리)를 대조하는 그 트랜잭션에서 읽은 자리 뒤의 꼬리를 읽어(포트의 꼬리 계획), 든 사건과 그 꼬리에 그 판의 결정이
+    // 있으면 결정을 쓰지 않고 그 결정에 마침이 있으면 마침을 쓰지 않는다. 쓰지 않은 것은 이미 있는 번호로 답한다. 결정이 없으면 variant로
+    // 결정부터 쓰고 마침을 단다 — 둘은 한 트랜잭션이라 부모 없는 마침이 남지 않는다. complete가 거짓이면 결정만 맞춘다. app은 사건에 싣는
+    // 체험 표시다. 돌려주는 값 { reserved, done } — reserved는 이번에 쓰면 쓸 번호 { decisionId, completionId }(부르는 자리에서 바로 안다),
+    // done은 { ok, decisionId, completionId, wrote, code }의 약속이다(던지지 않는다). 막이에 걸리면(다른 탭이 저장소나 그 앱을 비워 그 판이
+    // 지워졌다) 통째로 다시 읽고 code STORE_CLEARED · APP_CLEARED로, 저장소가 실패하면 STORAGE_ERROR로 ok 거짓이다.
+    settleSet({
+      experienceId,
+      setId,
+      variant,
+      complete = true,
+      app = null,
+      point = null,
+      decisionId = null,
+    }) {
+      requireTailPlan();
+      const reserve = () => {
+        const atMs = state.clock.next();
+        return { id: nextId(state, atMs, tag), atMs };
+      };
+      const tagged = fields => (app == null ? fields : { ...fields, app });
+      const { fence, kept } = setFence(shareOf(tagged({ experienceId, setId })), point, decisionId);
+      // 그 결정을 아직 맞추지 못했으면(저장 중 · 실패) 그 번호로 쓴다. 결정이 저장 중일 때 닫고 그 저장만 실패하면 마침의 트랜잭션이 새
+      // 번호로 결정을 써서, 닫기가 돌려준 결정이 저장된 마침의 결정과 달랐다(엔진 검수 GPT GA5).
+      const ids = {
+        decision: kept?.setId === setId ? kept.at : reserve(),
+        completion: complete ? reserve() : null,
+      };
+      // 갚을 마침(point를 준 맞추기 — completeSet)은 결정 번호를 돌려받아 다시 넘기는 길이 없으니 잡아 두지 않는다. 저장이 거듭 실패하면 다시
+      // 쓰지 못할 번호만 쌓였다(다시 검수 GPT GA2).
+      if (point == null) state.decisions.set(ids.decision.id, { setId, at: ids.decision });
+      const made = (type, fields, at) =>
+        createEvent(type, tagged(fields), {
+          id: at.id,
+          atMs: at.atMs,
+          revision: guest ? 0 : revision,
+        });
+      const outcome = { decisionId: null, completionId: null, values: [] };
+      const plan = setPlan({ experienceId, setId, variant, complete }, ids, made, outcome);
+      const reserved = [ids.decision.id, ...(ids.completion ? [ids.completion.id] : [])];
+      // 잡은 번호는 쓰기 전에 지은 때의 막이를 든다 — 저장 중인 마침에 단 자식(판 응답)도 그 마침의 몫과 차례로 막이를 건다. 자식의 칸만으로는
+      // 몫을 모를 때(체험 표시를 끈 코치) 막이 없이 쓰여 비운 뒤에 부모 없는 응답이 남았다(엔진 검수 GPT GA1).
+      for (const id of reserved) state.made.set(id, fence);
+      const done = trackSet(writeOnce(plan, fence, outcome, reserved), reserved, ids.decision.id);
+      return {
+        reserved: { decisionId: ids.decision.id, completionId: ids.completion?.id ?? null },
+        done,
+      };
     },
 
     // 계정 비우기의 넷째 걸음(단계 4 계획 §22-4 올리는 계정 4 — 설계 주인 답 3). 그 계정의 옮김 표지 모두(판과 상관없이)의 번호와 그것에 기댄

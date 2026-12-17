@@ -71,6 +71,23 @@ export async function resetGuest(host, legacy, cleared = null) {
   return { ok: true, path: 'guest', gen, legacy: wiped };
 }
 
+// 이 앱만 비우기(미리 서울 기록 약속 개정안 5-2) — 손님 저장소에서 그 앱의 몫만 한 트랜잭션으로 지운다(record.clearApp). 세대는 올리지
+// 않고 옛 엔진의 손님 로그와 순간 맞춤 내용 기억은 건드리지 않는다. 다른 탭에는 알리고(landed — 다른 탭의 기록부가 꼬리에서 비운 줄을 읽어
+// onAppCleared로 그 문서의 판들에 알린다), 같은 문서의 판들은 기록부가 이미 알렸다. { ok: true, dropped, point }(point는 비운 뒤의 자리 —
+// to를 주면 그 값, 아니면 트랜잭션 안에서 읽은 차례에 하나를 더한 값. to가 이미 지난 차례면 아무것도 지우지 않고 dropped 0과 지금 자리)
+// 또는 { ok: false, code } — 거짓이면 아무것도 지우지 않았다. 차례 기다림(turn.mjs reset)과
+// 막이 세 번으로 끝이 정해져 있어 따로 한도를 두지 않는다.
+export async function resetApp(host, app, to = null) {
+  let done;
+  try {
+    done = await host.turn('reset', () => host.trail.record.clearApp({ app, to }));
+  } catch (error) {
+    return { ok: false, code: codeOf(error, 'STORAGE_ERROR') };
+  }
+  host.landed();
+  return { ok: true, dropped: done.dropped, point: Object.freeze({ ...done.point }) };
+}
+
 // 계정 비우기의 0 걸음(22-4 올리는 계정 0 — 설계 주인 셋째 답 2의 조건). 저장 중인 쓰기를 기다리고 대기열을 다 올린다 — 아직 못 올린 숙제 답이
 // 있을 수 있고 서버는 교실 연결이 문 사건만 남기므로, 먼저 올려야 「선생님께 낸 숙제는 남아요」가 지켜진다. 올리기가 멈췄거나(멈춤 · 쓰기 막힘 ·
 // 스위치 꺼짐) 몇 바퀴 뒤에도 남으면 실패다 — 아무것도 지우지 않는다. 옛 엔진의 올리기 대기열은 입구가 먼저 올린다. 지금 보낼 수 없는 사건

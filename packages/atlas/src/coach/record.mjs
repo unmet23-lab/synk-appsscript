@@ -78,6 +78,7 @@ export function deliveredAt(record, presentationId, answerId) {
 // exclusive: 호스트의 차례(turn) — 기록부가 차례 밖에서 시작된 손님 요약 저장에만 청한다(§18-5-1 R1).
 // onLocalSaved: 손님 요약 저장 묶음이 끝났을 때 — 호스트가 다른 탭에 알린다(받기 알림 설계 검토 D2).
 // onCleared: 다른 탭이 이 저장소를 비웠을 때(세대마다 한 번 — 단계 4 계획 §22-4 다른 탭의 은퇴 알림) — 호스트가 셸에 알린다.
+// onAppCleared: 체험 표시를 켠 앱 하나의 몫이 비워졌을 때(미리 서울 기록 약속 개정안 5-2) — 호스트가 같은 문서의 판들에 알린다.
 export async function openTrail({
   port,
   revision,
@@ -90,6 +91,7 @@ export async function openTrail({
   exclusive,
   onLocalSaved,
   onCleared,
+  onAppCleared,
 }) {
   const record = await openRecord({
     port,
@@ -103,6 +105,7 @@ export async function openTrail({
     ...(exclusive ? { exclusive } : {}),
     ...(onLocalSaved ? { onLocalSaved } : {}),
     ...(onCleared ? { onCleared } : {}),
+    ...(onAppCleared ? { onAppCleared } : {}),
   });
   const clockNow = now ?? (() => Date.now());
   const nowMs = () => Math.round(clockNow() + record.clock.offsetMs);
@@ -120,8 +123,9 @@ export async function openTrail({
     saved: () => record.saved?.() ?? Promise.resolve(),
     // 손님: 지금 든 사건까지 요약을 바로 접는다(판 끝 — 칸에 방금 푼 답이 들게). 계정은 서버가 접으므로 아무것도 안 한다.
     refold: () => record.refold?.() ?? Promise.resolve(),
-    // 보낼 대기열 — skip(이 세션에 건너뛸 번호)과 그것에 기댄 사건은 빼고 그 너머를 읽는다(§18-5-2 R12 · R13).
-    unsent: (limit, skip) => record.unsent(limit, skip),
+    // 보낼 대기열 — skip(이 세션에 건너뛸 번호)과 그것에 기댄 사건은 빼고 그 너머를 읽는다(§18-5-2 R12 · R13). accepts를 주면 올리기 문을
+    // 건다(미리 서울 기록 약속 개정안 5-2 — 기록부 unsent).
+    unsent: (limit, skip, options) => record.unsent(limit, skip, options),
     // 요약을 받을 기준(GET · POST의 since) — 판 묶음 · 줄 차례 · 세대 표지(§18-5-4).
     since: () => record.since(),
     receive: answer =>

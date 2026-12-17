@@ -156,7 +156,8 @@ export function responseRows({
       Object.freeze({
         id: row.id,
         at: row.at,
-        // 판 종류 — 코치 finishSet이 마침에 싣는 variant(short · diagnostic · mock), 모르면 null
+        // 판 종류 — 마침에 실린 variant. 판 종류를 밝히지 않은 코치는 short · diagnostic · mock, 밝힌 코치(setVariants — 미리 서울 기록 약속
+        // 개정안 5-1)는 제품이 밝힌 차례 이름이다. 모르면 null
         kind: sets.get(row.completionId)?.variant ?? row.variant ?? null,
         value: row.value,
         completionId: row.completionId,

@@ -135,8 +135,22 @@ function foldsOf(group, event, index, { failed, excluded }) {
 
 // 닫은 판의 기록 자리가 아직 기록하지 않았고 지금 쓰는 중도 아닌가 — 같은 판을 두 번 기록하지 않는다(아르곤 끝 판 C7 · GPT 최종 GC2).
 const unrecorded = slot => Boolean(slot) && !slot.recorded && !slot.writing;
+// 막이에 걸린 쓰기인가(기록부 settleSet의 code) — 다른 탭이 저장소나 이 앱을 비워 그 판이 지워졌다. 다시 쓸 판이 아니다(개정안 5-1).
+export const clearedCode = code => code === 'STORE_CLEARED' || code === 'APP_CLEARED';
 
-export function createSession({ host, gameId, seed, dayOffset, mapItem }) {
+// variants: 판 종류를 밝힌 코치의 차례 이름(얼린 배열, 미리 서울 기록 약속 개정안 5-1) — 있으면 startSet으로 연 판에서만 문항을 내고, 판의
+// 첫 제시 앞에서 결정을, finishSet에서 마침을 쓴다. app: 체험 표시(5-2) — 이 코치가 쓰는 사건에 싣는 게임 이름(appTag 코치만).
+// onAppCleared: 이 게임의 몫이 비워졌을 때(다른 탭 · 같은 문서의 다른 코치) 제품에 알린다 — 스스로 비우는 동안은 부르지 않는다(mute).
+export function createSession({
+  host,
+  gameId,
+  seed,
+  dayOffset,
+  mapItem,
+  variants = null,
+  app = null,
+  onAppCleared = null,
+}) {
   const params = host.params;
   const memory = host.memory;
   const s = {
@@ -155,11 +169,14 @@ export function createSession({ host, gameId, seed, dayOffset, mapItem }) {
     closed: null, // 닫은 판의 기록 자리 { setId, recorded, writing, decision }
     lastAt: 0,
     tag: coachTag(),
+    unfinished: [], // 마침을 못 쓴 판 { setId, variant } — 판 종류를 밝힌 코치만(개정안 5-1)
+    era: 0, // 이 게임의 몫이 비워질 때마다 오른다 — 비우기 전에 시작한 마침 쓰기가 비운 뒤의 「마침을 못 쓴 판」에 들지 않게
+    muted: 0, // 스스로 비우는 중(개정안 5-2) — 자기 비우기의 알림으로 onAppCleared를 부르지 않는다
   };
 
   // 판을 연다. fallback: 판 없이 부른 메서드가 연 기본 판(판 옵션 없음). 판 열기는 일지가 빈 다시 세우기다(Fable 5.2 권고 — 두 길이
   // 갈릴 자리를 없앤다). 판을 열 때 남기는 것은 시각 · 옵션과, 보기가 아무것도 얹지 못할 때 일지를 다시 돌릴 바탕(base)뿐이다.
-  function openSet(options = {}, { fallback = false } = {}) {
+  function openSet(options = {}, { fallback = false, variant = null } = {}) {
     const now = host.now();
     s.open = {
       now,
@@ -167,6 +184,8 @@ export function createSession({ host, gameId, seed, dayOffset, mapItem }) {
       base: host.view(),
       fallback,
       sign: setSign(options),
+      variant, // 판 종류를 밝힌 코치의 차례(개정안 5-1)
+      decision: null, // 그 판의 결정 { id, setId, variant, saved, stored } — 첫 제시 앞에서 쓴다
     };
     s.journal = [];
     s.failed.clear();
@@ -193,6 +212,11 @@ export function createSession({ host, gameId, seed, dayOffset, mapItem }) {
 
   const ensure = () => {
     const now = host.now();
+    // 판 종류를 밝힌 코치는 판 없이 기본 판을 스스로 열지 않는다(개정안 5-1) — 차례 없이 적히는 판을 두지 않는다.
+    if (variants && !s.learner?.session)
+      throw new TypeError(
+        'Atlas coach: 판 종류를 밝힌 코치는 startSet으로 연 판에서만 문항을 낸다',
+      );
     const learner = s.learner?.session && !stale(now) ? s.learner : openSet({}, { fallback: true });
     s.lastAt = now;
     return learner;
@@ -352,7 +376,44 @@ export function createSession({ host, gameId, seed, dayOffset, mapItem }) {
   }
 
   // 다시 세우기가 던지면 앞 상태를 두고 계기에 남긴다 — 듣는 함수가 던져 그 판이 뒤의 소식(저장 실패 등)을 못 듣는 일이 없게(N2).
+  // 이 게임의 몫이 비워졌다(개정안 5-2) — 열린 판, 마침을 못 쓴 판, 학습자 상태, 고른 줄을 버린다. 비우기 전의 판 번호와 학습자가 새 기록에
+  // 이어지지 않게(다음 판은 비운 뒤의 기록으로 연다). 스스로 비우는 중이 아니면 제품에 알린다 — 제품의 함수가 던져도 판은 그대로 버린다.
+  // 저장소 전체 비우기(quiet)는 버리기만 한다 — 제품은 셸의 은퇴 알림이나 제가 부른 비우기로 이미 안다(카본 A1).
+  function dropCleared(quiet = false) {
+    s.era += 1;
+    s.open = null;
+    s.learner = null;
+    s.journal = [];
+    s.failed.clear();
+    s.excluded.clear();
+    s.chosen.clear();
+    s.groups.clear();
+    s.recheck.clear();
+    s.closed = null;
+    s.unfinished = [];
+    if (quiet || s.muted > 0) return;
+    try {
+      onAppCleared?.({ app: gameId });
+    } catch {
+      // 제품의 알림이 던져도 판은 이미 버렸다
+    }
+  }
+
+  // 비우기 알림이면 판을 버리고 참이다. 이 게임의 몫을 비운 알림만 판을 버린다 — 다른 게임의 비우기는 이 판에 닿지 않는다(record/app.mjs의
+  // 몫 규칙). 저장소 전체를 비웠으면(다른 탭 · 같은 문서의 코치 · 이 코치) 판 종류를 밝힌 코치는 열린 판과 마침을 못 쓴 판도 버린다 — 남겨
+  // 두면 지운 판의 결정과 마침을 비운 뒤의 저장소에 다시 쓰거나, 다른 차례의 판을 열지 못했다(카본 A1).
+  function clearedNote(note) {
+    if (note.kind === 'app-cleared') {
+      if (note.app === gameId) dropCleared();
+      return true;
+    }
+    if (note.kind !== 'cleared' || !variants) return false;
+    dropCleared(true);
+    return true;
+  }
+
   const unsubscribe = host.subscribe(note => {
+    if (clearedNote(note)) return;
     if (note.kind === 'failed') s.failed.add(note.id);
     // 같은 문서 다른 코치의 쓰기만 — 내 쓰기는 이미 판에 들었다. 다시 세울 때 저장 중이던 내 사건(recheck)만 저장이 끝나면 한 번 더 세운다.
     const again = s.recheck.delete(note.id);
@@ -366,10 +427,89 @@ export function createSession({ host, gameId, seed, dayOffset, mapItem }) {
   });
   // 이 코치의 쓰기(호스트에 넘기고 번호를 적어 둔다).
   const write = (type, fields, extra) => {
-    const made = host.write(type, fields, extra);
+    const made = host.write(type, app ? { ...fields, app } : fields, extra);
     s.own.add(made.event.id);
     return made;
   };
+
+  // 판의 결정과 마침을 맞춘다(개정안 5-1 「한 판에 결정 하나, 한 결정에 마침 하나」 — 기록부 settleSet). 저장소의 쓰기 트랜잭션이 꼬리까지
+  // 읽어 그 판의 결정과 마침이 이미 있으면 쓰지 않는다 — 다른 탭이 같은 판을 갚고 있어도 둘이 되지 않는다. complete가 거짓이면 결정만이다.
+  // 쓴 번호는 이 판의 것으로 적어 자기 쓰기 알림에 판을 다시 세우지 않는다. decisionId는 열린 판의 결정이 잡아 둔 번호다 — 그 결정을 아직
+  // 쓰지 못했으면 기록부가 같은 번호로 쓴다(GA5). { reserved, done } — 호스트 writeSet 그대로.
+  const settle = ({ setId, variant, decisionId = null }, complete, point = null) =>
+    host.writeSet(
+      {
+        experienceId: `${gameId}.set`,
+        setId,
+        variant,
+        complete,
+        app,
+        ...(point ? { point } : {}),
+        ...(decisionId ? { decisionId } : {}),
+      },
+      id => s.own.add(id),
+    );
+  // 열린 판의 결정 — 첫 제시 앞에서 맞추고 열린 판이 쥔다. 같은 판의 다음 제시와 finishSet이 함께 보아, 저장이 실패한 것을 알면 다음 제시가
+  // 한 번 다시 맞춘다(그 사이 다른 쓰기가 결정을 남겼으면 기록부가 쓰지 않고 그 번호로 답한다). id는 쓰면 쓸 번호였다가 저장이 끝나면 실제
+  // 결정의 번호다.
+  function decide() {
+    const open = s.open;
+    if (open.decision && open.decision.saved !== false) return open.decision;
+    const run = settle(
+      { setId: s.setId, variant: open.variant, decisionId: open.decision?.id },
+      false,
+    );
+    const decision = { id: run.reserved.decisionId, saved: null, stored: null };
+    decision.stored = run.done.then(result => {
+      decision.saved = result.ok;
+      if (result.ok) decision.id = result.decisionId;
+      return result.ok;
+    });
+    open.decision = decision;
+    return decision;
+  }
+  // 마침을 맞춘다 — 결정이 없으면 기록부가 같은 트랜잭션에서 결정부터 쓴다(부모 없는 마침이 남지 않는다). 저장이 실패하면 그 판을 마침을
+  // 못 쓴 판에 넣어 다음 startSet이나 finishSet이 다시 맞춘다. 막이에 걸렸으면(저장소나 이 앱이 비워져 그 판이 지워졌다) 넣지 않고, 쓰는 사이
+  // 이 게임의 몫이 비워졌어도(era) 넣지 않는다 — 비우기 전의 판이 비운 뒤의 기록에 이어지지 않게.
+  // 다시 맞출 때도 그 판의 결정 번호를 넘겨 첫 결정을 잡은 세상에만 쓴다(카본 A1).
+  function complete(set) {
+    const era = s.era;
+    const run = settle(set, true);
+    const saved = run.done.then(result => {
+      if (!result.ok && era === s.era && !clearedCode(result.code))
+        s.unfinished.push({
+          setId: set.setId,
+          variant: set.variant,
+          decisionId: run.reserved.decisionId,
+        });
+      return result.ok;
+    });
+    return { reserved: run.reserved, saved };
+  }
+  // 마침을 못 쓴 판들의 마침부터 다시 맞춘다(5-1).
+  function retryUnfinished() {
+    for (const set of s.unfinished.splice(0)) complete(set);
+  }
+  // 판 종류를 밝힌 코치의 판 열기(개정안 5-1) — 열린 판과 다른 차례면 아무것도 하기 전에 틀림, 같은 차례면 false. 마침을 못 쓴 앞 판의 마침부터
+  // 다시 쓴 뒤 연다.
+  function startVariant(set, variant) {
+    const open = Boolean(s.open && s.learner?.session);
+    if (open && s.open.variant !== variant)
+      throw new TypeError(
+        'Atlas coach: 열린 판과 다른 차례의 판은 앞 판을 finishSet으로 닫은 뒤 연다',
+      );
+    retryUnfinished();
+    if (open) return false;
+    openSet(set, { variant });
+    return true;
+  }
+  // 판을 닫는다(판 종류를 밝힌 코치) — 닫은 판의 기록 자리(closed)는 두지 않는다. 마침은 finishVariant가 그 자리에서 쓴다.
+  function shut() {
+    s.open = null;
+    if (s.learner) s.learner.session = null;
+    s.chosen.clear();
+    s.groups.clear();
+  }
 
   function pairsOf(candidates, { audio, notNow } = {}) {
     const pairs = candidates
@@ -411,12 +551,19 @@ export function createSession({ host, gameId, seed, dayOffset, mapItem }) {
     rebuild,
     // 판을 연다(startSet — 단계 4 계획 §23-6 · 설계 주인 11-19 밤). 열린 판이 있으면 제시가 있든 없든 열지 않고 false다 — 먼저 낸 제시가
     // PRESENTATION_GONE이 되지 않게(GPT GA3). 낡은 기본 판(날이 바뀜 · 오래 쉼)은 다음 제시가 어차피 새로 여니 이 판으로 연다.
-    start(set) {
+    // 판 종류를 밝힌 코치(variant)는 열린 판이 있으면 같은 차례만 false이고, 다른 차례면 틀림이다 — 숙제 걸음이 장면 판에 적히지 않게
+    // (개정안 5-1). 마침을 못 쓴 앞 판의 마침부터 다시 쓴다.
+    start(set, variant = null) {
+      if (variants) return startVariant(set, variant);
       if (s.open && s.learner?.session && !stale(host.now())) return false;
       openSet(set);
       return true;
     },
     choose(candidates, options = {}) {
+      if (variants && options.set)
+        throw new TypeError(
+          'Atlas coach: 판 종류를 밝힌 코치는 choose에 판 옵션을 넘기지 않는다(startSet으로 연다)',
+        );
       if (options.set && !repeated(options.set)) openSet(options.set);
       else ensure();
       const pairs = pairsOf(candidates, options);
@@ -459,6 +606,7 @@ export function createSession({ host, gameId, seed, dayOffset, mapItem }) {
         firstExposure:
           firstExposure === false || seen === true ? false : seen === false ? true : null,
       });
+      if (variants) decide(); // 판의 결정은 그 판의 첫 제시보다 먼저(개정안 5-1)
       const { event } = write(EVENT_TYPES.presented, fields, { issued: issuedOf(chosenRow) });
       const row = { ...chosenRow, at: Date.parse(event.at) };
       present(s.learner, row, params);
@@ -624,6 +772,38 @@ export function createSession({ host, gameId, seed, dayOffset, mapItem }) {
       if (decision) slot.decision = decision;
       slot.recorded = ok;
       return ok;
+    },
+    // 판 종류를 밝힌 코치의 판 닫기(개정안 5-1). record가 참이면 마침을 못 쓴 앞 판들의 마침부터 다시 맞추고, 이 판에 문항이 나갔으면 그
+    // 판의 마침을 맞춘다(결정이 없으면 결정부터). 문항이 없던 판은 아무것도 쓰지 않는다. 거짓이면 마침 없이 닫는다(결정만 남은 「마치지 않은
+    // 판」). { setId, decisionId, completionId, saved, empty } — 번호는 이 닫기가 쓰면 쓸 번호(결정은 저장이 확인된 열린 판의 것, 저장 중이거나
+    // 실패했으면 마침의 트랜잭션이 같은 번호로 쓴다 — GA5)이고, saved는 마침 저장의 약속이며 쓴 것이 없으면 null이다. empty는 문항이 없던
+    // 판이다(GA7). 다른 탭이 같은 판을 먼저 갚았으면 저장소에는 그 마침이 남고 saved는 참이다.
+    finishVariant(record) {
+      const open = s.open && s.learner?.session ? s.open : null;
+      const setId = open ? s.setId : null;
+      const decision = open?.decision ?? null;
+      shut();
+      const none = { setId, decisionId: null, completionId: null, saved: null, empty: !decision };
+      if (!record) return none;
+      retryUnfinished();
+      if (!decision) return none;
+      const done = complete({ setId, variant: open.variant, decisionId: decision.id });
+      const decisionId = decision.saved === true ? decision.id : done.reserved.decisionId;
+      return { setId, decisionId, completionId: done.reserved.completionId, saved: done.saved };
+    },
+    // 갚을 마침(개정안 5-1, index.mjs completeSet) — 문서가 닫혀 마침을 못 쓴 판의 마침을 그 판을 열 때의 비운 자리(point)를 막이로 걸고
+    // 맞춘다. 기록부 settleSet의 결과 약속 그대로다. 들고 있는 마침을 못 쓴 판은 그대로 둔다 — 다음에 다시 맞춰도 저장소가 둘을 쓰지 않는다.
+    completeOwed({ setId, variant, point }) {
+      return settle({ setId, variant }, true, point).done;
+    },
+    // 스스로 비우는 동안(개정안 5-2) — 자기 비우기의 알림으로 제품의 onAppCleared를 부르지 않는다(판은 그대로 버린다). 돌려준 함수로 푼다.
+    mute() {
+      s.muted += 1;
+      let held = true;
+      return () => {
+        if (held) s.muted -= 1;
+        held = false;
+      };
     },
     dispose() {
       unsubscribe();

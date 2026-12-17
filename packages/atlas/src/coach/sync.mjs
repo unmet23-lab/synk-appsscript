@@ -133,6 +133,9 @@ export function createSync({
     switchOff: false, // 그 계정의 서버 스위치 꺼짐(GET 403 FEATURE_DISABLED)
     paused: false, // 이 세션에 가려낸 사건이 SIFT_CAP을 넘었다
     skipped: new Set(), // 이 세션에 건너뛸 번호(가려낸 사건)
+    // 서버가 받기(GET) 답에 알린 고를 칸(accepts — 미리 서울 기록 약속 개정안 5-2). 'app'이 없는 동안 체험 표시 사건은 대기열에 둔 채 올리지
+    // 않는다(기록부 unsent의 올리기 문). 마지막 받기 답의 값을 따른다.
+    accepts: [],
     failures: 0, // 이어진 offline 실패(물러서기)
     received: false, // 이번 바퀴에 서버의 답을 기록부에 받았다
     lastError: null, // 이번 바퀴를 멈춘 오류
@@ -152,6 +155,10 @@ export function createSync({
     // 막지 않는다(Fable FA3).
     firstTimer: null,
   };
+
+  // 지금 보낼 대기열 — 이 세션에 건너뛸 것과 올리기 문(accepts)에 걸린 것을 뺀다.
+  const queue = (limit, log = trail()) =>
+    log.unsent(limit, state.skipped, { accepts: state.accepts });
 
   // GET · POST 한 줄 — 앞 일이 끝난 뒤에 다음 일을 시작한다(실패해도 줄은 이어진다).
   function inLane(work) {
@@ -218,11 +225,7 @@ export function createSync({
   // 한 묶음을 보낸다 — 보낼 때마다 지금 대기열(건너뛸 것 · 기댄 것 뺌)과 맞춰 거른다(앞 조각에서 가려낸 사건의 자식이 뒤 조각에 있다).
   async function send(batch) {
     if (state.closed) return 'closed'; // 닫힌 뒤에는 가려내기 · 나머지 보내기를 잇지 않는다(카본 · GPT 끝 판 D)
-    const allowed = new Set(
-      trail()
-        .unsent(Number.POSITIVE_INFINITY, state.skipped)
-        .map(e => e.id),
-    );
+    const allowed = new Set(queue(Number.POSITIVE_INFINITY).map(e => e.id));
     const events = batch.filter(event => allowed.has(event.id));
     if (!events.length) return 'ok';
     let answer;
@@ -275,12 +278,7 @@ export function createSync({
       state.failures = 0;
       pullSoonAfterUpload();
       // 한 묶음 넘게 남았거나 올리는 사이에 쓴 것이 있으면 이어서 — 이번에 보낸 것만 남았으면 곧바로 다시 보내지 않는다(헛돌지 않게).
-      if (
-        trail()
-          .unsent(UPLOAD_LIMIT, state.skipped)
-          .some(event => !sent.has(event.id))
-      )
-        schedule();
+      if (queue(UPLOAD_LIMIT).some(event => !sent.has(event.id))) schedule();
       return;
     }
     if (outcome === 'offline') {
@@ -307,7 +305,7 @@ export function createSync({
       note('save', { ok: false, code: 'REFRESH_FAILED' });
     }
     await trail().saved();
-    const events = canPost() ? cutBatch(trail().unsent(UPLOAD_LIMIT, state.skipped)) : [];
+    const events = canPost() ? cutBatch(queue(UPLOAD_LIMIT)) : [];
     if (!events.length) return;
     const outcome = await send(events);
     settle(outcome, new Set(events.map(event => event.id)));
@@ -337,7 +335,7 @@ export function createSync({
   function upload() {
     if (!canPost() || !carrier().post) return state.uploading;
     if (state.uploading) return state.uploading;
-    if (!trail().unsent(1, state.skipped).length) return null;
+    if (!queue(1).length) return null;
     state.uploading = inLane(() =>
       turn('upload', round).catch(error =>
         error?.code === 'TURN_BUSY' ? busy(error, schedule) : broke(error),
@@ -418,6 +416,14 @@ export function createSync({
     }
   }
 
+  // 받기 답의 고를 칸(개정안 5-2) — 글자만 든다. 'app'을 처음 알았으면 참이다.
+  function takeAccepts(answer) {
+    const had = state.accepts.includes('app');
+    state.accepts = Array.isArray(answer?.accepts)
+      ? answer.accepts.filter(field => typeof field === 'string')
+      : [];
+    return !had && state.accepts.includes('app');
+  }
   async function getRound() {
     const { answer, error } = await fetchSummary(carrier().get);
     if (state.closed) return null;
@@ -427,11 +433,13 @@ export function createSync({
       summary: answer?.summary ?? null,
       serverTime: answer?.serverTime ?? null,
     });
+    // 받는 고를 칸(5-2) — 'app'을 처음 알았으면 실패가 없었어도 곧 올리기를 다시 깨운다(대기열에 둔 체험 표시 사건이 간다).
+    const wake = takeAccepts(answer);
     const backing = state.failures > 0;
     state.failures = 0;
     // 물러서는 중이었으면 걸린 긴 기한(60초 · 300초)을 버리고 곧 다시 보낸다 — 서버가 돌아온 것을 받기로 안 뒤에도 그 기한을 끝까지 기다려,
     // 판을 끝내고 화면만 다시 본 사람이 그 안에 탭을 닫으면 그 판이 다음 방문까지 서버에 없었다(Fable 5.2 끝 판 둘째 넘친 #17).
-    if (backing) {
+    if (backing || wake) {
       clearTimeout(state.timer);
       state.timer = null;
       schedule();
@@ -573,15 +581,16 @@ export function createSync({
       void pull();
     },
     // 이 세션에 건너뛴 것을 뺀 대기열이 남았나 — 계정 비우기의 0 걸음(단계 4 계획 §22-4)이 다 올렸는지 본다. 서버가 받지 않아 이 세션에
-    // 건너뛴 사건은 비우기와 상관없이 서버에 가지 않으므로 세지 않는다.
-    left: () => trail()?.unsent(1, state.skipped).length ?? 0,
-    // 이 세션에 보낼 수 없는 사건의 수 — 서버가 받지 않아 건너뛴 사건과 그것에 기댄 자식이다. 쉬는 세션(가려낸 것이 SIFT_CAP을 넘음)이면 남은
-    // 사건 모두다. 계정 비우기의 0 걸음이 이 수를 알려 한 번 더 묻는다(4-5 Opus 대체 설계 검토 F4 · 설계 주인 11-18).
+    // 건너뛴 사건과 올리기 문에 걸린 사건(5-2)은 비우기와 상관없이 지금 서버에 가지 않으므로 세지 않는다.
+    left: () => (trail() ? queue(1).length : 0),
+    // 이 세션에 보낼 수 없는 사건의 수 — 서버가 받지 않아 건너뛴 사건과 그것에 기댄 자식, 올리기 문에 걸린 사건(서버가 'app'을 알리기 전의 체험
+    // 표시 사건, 표시 없는 옛 몫 — 미리 서울 기록 약속 개정안 5-2)이다. 쉬는 세션(가려낸 것이 SIFT_CAP을 넘음)이면 남은 사건 모두다. 계정 비우기의
+    // 0 걸음이 이 수를 알려 한 번 더 묻는다(4-5 Opus 대체 설계 검토 F4 · 설계 주인 11-18).
     held: () => {
       const log = trail();
       if (!log) return 0;
       const all = log.unsent(Number.POSITIVE_INFINITY).length;
-      return state.paused ? all : all - log.unsent(Number.POSITIVE_INFINITY, state.skipped).length;
+      return state.paused ? all : all - queue(Number.POSITIVE_INFINITY, log).length;
     },
     status: () => ({
       stopped: state.stopped,

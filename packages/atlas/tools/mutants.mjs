@@ -17,6 +17,7 @@ import { COACH_MUTANTS } from './mutants/coach.mjs';
 import { FLOW_MUTANTS } from './mutants/flow.mjs';
 import { MAP_MUTANTS } from './mutants/map.mjs';
 import { ME_MUTANTS } from './mutants/me.mjs';
+import { MIRI_MUTANTS } from './mutants/miri.mjs';
 import { RECORD_MUTANTS } from './mutants/record.mjs';
 import { RELEASE_MUTANTS } from './mutants/release.mjs';
 import { testEnv } from './test.mjs';
@@ -33,6 +34,7 @@ export const MUTANTS = [
   ...RECORD_MUTANTS,
   ...COACH_MUTANTS,
   ...ME_MUTANTS,
+  ...MIRI_MUTANTS,
   ...FLOW_MUTANTS,
   ...RELEASE_MUTANTS,
 ];

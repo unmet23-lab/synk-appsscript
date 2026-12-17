@@ -6,6 +6,8 @@
 // 응답 시간 · 글 · 음성은 넣지 않는다(§14-1). 학습자에게서 새로 받는 것은 본인 말 둘과 「모르겠어요」뿐이다.
 // 2판에는 scope · recordedAt이 없다 — 새 길은 계정의 학습 기록 하나뿐이고 기기 시각은 at 하나로 단조다.
 
+import { isGameId } from '../coach/set-id.mjs';
+
 // 사건의 schema 칸. 서버와 기기가 옛 꼴(1)과 새 꼴(2)을 갈라 읽는다(§5-6).
 export const EVENT_FORM = Object.freeze({ legacy: 1, current: 2 });
 
@@ -26,6 +28,10 @@ export const EVENT_TYPES = Object.freeze({
 
 // 2판 사건이면 모두 싣는 칸.
 export const COMMON_FIELDS_V2 = Object.freeze(['schema', 'id', 'type', 'at', 'revision']);
+// 2판 사건이면 모두 실을 수 있는 칸 — 체험 표시(app — 게임 이름 꼴, 미리 서울 기록 약속 개정안 5-2). 코치를 appTag로 만든 제품만 싣는다.
+// 손님 기록을 옮긴 표지(record.carried)는 모든 체험의 옮긴 기록을 함께 덮으므로 싣지 않는다. 서버는 받기 답의 accepts에 'app'을 알린 뒤에만
+// 이 칸을 받는다(partitionLinks의 accepts).
+export const OPTIONAL_COMMON_FIELDS_V2 = Object.freeze(['app']);
 
 // 제시 사건에 더하는 칸(엔진이 낸 값이다). 나머지 칸은 문항 색인과 같은 이름이다(단계 2 계획 §2-1).
 export const PRESENTED_FIELDS_V2 = Object.freeze({
@@ -284,7 +290,8 @@ function attemptOk(event) {
 }
 
 function fieldsOk(event, required, optional) {
-  const allowed = new Set([...COMMON_FIELDS_V2, ...required, ...optional]);
+  const common = event.type === EVENT_TYPES.carried ? [] : OPTIONAL_COMMON_FIELDS_V2;
+  const allowed = new Set([...COMMON_FIELDS_V2, ...common, ...required, ...optional]);
   return (
     Object.keys(event).every(key => allowed.has(key)) &&
     [...COMMON_FIELDS_V2, ...required].every(key => Object.hasOwn(event, key))
@@ -305,6 +312,8 @@ export function checkEvent(event) {
     fail('동의 판 번호(revision)가 없다', event);
   const [required, optional, valuesOk] = shape;
   if (!fieldsOk(event, required, optional)) fail('칸이 모자라거나 남는다', event);
+  if (event.app !== undefined && !isGameId(event.app))
+    fail('체험 표시(app)가 게임 이름이 아니다', event);
   if (!valuesOk(event)) fail('칸의 값이 꼴에 맞지 않는다', event);
   return event;
 }
@@ -374,7 +383,14 @@ export function checkLinks(events, context) {
 // 실패한 답 뒤의 다음 답 …)은 그것과 그 자손만 빼고 나머지를 받는다 — 사건 하나 때문에 그 기기의 올리기가 영영 막히지 않게
 // (Fable 끝 판 P1, 11-11). 받는 쪽은 뺀 번호를 rejected로 돌려주고 기기는 그것을 버린다. 꼴이 틀린 사건과 묶음 안 같은 번호는
 // 기기 잘못이라 그대로 던진다(아르곤 끝 판 C3 — 이미 저장된 번호와의 충돌은 서버가 먼저 거른다).
-export function partitionLinks(events, { find, attemptCount = () => 0 }) {
+// accepts: 받는 쪽이 저장할 수 있는 고를 칸(OPTIONAL_COMMON_FIELDS_V2)의 목록 — 서버는 받기 답에 알리는 값과 같은 값을 한 곳에서 정해 넘긴다
+// (미리 서울 기록 약속 개정안 5-2). 넘기지 않으면 app이 실린 사건(과 그 자손)만 돌려보낸다 — 표에 그 열이 없는 서버가 칸을 말없이 버린 채
+// 저장하지 않게. 기기는 이 검사를 부르지 않는다(올리기 문이 앞에서 막는다 — coach/sync.mjs).
+// 받을 수 있는 고를 칸에 'app'이 없는데 app 칸이 실린 사건인가(미리 서울 기록 약속 개정안 5-2 — 서버가 표에 그 열을 두기 전).
+const refusedApp = (event, accepts) =>
+  event.app !== undefined && !(Array.isArray(accepts) && accepts.includes('app'));
+
+export function partitionLinks(events, { find, attemptCount = () => 0, accepts = [] }) {
   const batch = new Map();
   const attempts = new Map();
   const bad = new Set();
@@ -388,7 +404,11 @@ export function partitionLinks(events, { find, attemptCount = () => 0 }) {
     if (attempt && !attempts.has(event.presentationId))
       attempts.set(event.presentationId, attemptCount(event.presentationId));
     const before = attempt ? attempts.get(event.presentationId) : 0;
-    if (bad.has(parentOf(event)) || !linkOk(event, lookup, attempts)) {
+    if (
+      refusedApp(event, accepts) ||
+      bad.has(parentOf(event)) ||
+      !linkOk(event, lookup, attempts)
+    ) {
       if (attempt) attempts.set(event.presentationId, before);
       bad.add(event.id);
       continue;

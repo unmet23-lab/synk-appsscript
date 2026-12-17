@@ -10,7 +10,8 @@ import { lookbackWindows } from '../memory/lookback.mjs';
 import { EDITION } from '../edition.mjs';
 import { PARAMS } from '../params.mjs';
 import { firstLedgerCells } from '../record/carry.mjs';
-import { EVENT_TYPES, FEEDBACK_VALUES } from '../record/events.mjs';
+import { TAGGED_APPS } from '../record/app.mjs';
+import { EVENT_TYPES, FEEDBACK_VALUES, isId } from '../record/events.mjs';
 import { firstAnswersOf } from '../record/first.mjs';
 import { unitLookback } from '../record/lookback.mjs';
 import { storeName } from '../record/port.mjs';
@@ -24,8 +25,8 @@ import { createLive, presentationFrom, todayOf } from './flow.mjs';
 import { createFlowMemory } from './flow-memory.mjs';
 import { acquireHost, hostScope, releaseHost } from './host.mjs';
 import { keepGuest, moveGuest, noteGuest, planMove } from './move.mjs';
-import { resetAccount, resetGuest, settleAccount } from './reset.mjs';
-import { createSession, learnerOf } from './session.mjs';
+import { resetAccount, resetApp, resetGuest, settleAccount } from './reset.mjs';
+import { clearedCode, createSession, learnerOf } from './session.mjs';
 import { isGameId } from './set-id.mjs';
 import { storeExists } from './stores.mjs';
 
@@ -129,6 +130,72 @@ function exposureIn({ itemKey, familyKey, metFamily }, seen) {
   return { seen: view.met.has(familyKey) || listed || shown ? true : fallback, met };
 }
 
+// 판 종류 이름 목록(미리 서울 기록 약속 개정안 5-1) — 사건 번호 꼴(isId)이고 겹치지 않는 비지 않은 배열. 주지 않으면 null(지금 그대로의 코치).
+function setVariantsOf(value) {
+  if (value === undefined || value === null) return null;
+  const ok =
+    Array.isArray(value) &&
+    value.length > 0 &&
+    Array.from(value).every(isId) && // 빈 칸도 본다 — every는 빈 칸을 건너뛰었다(엔진 검수 GPT GA6)
+    new Set(value).size === value.length;
+  if (!ok)
+    throw new TypeError(
+      'Atlas coach: setVariants는 겹치지 않는 판 종류 이름(사건 번호 꼴)의 배열이다',
+    );
+  return Object.freeze([...value]);
+}
+// 개정의 옵션 셋(개정안 5-1 · 5-2) — 판 종류, 체험 표시(표시를 켠 게임만, record/app.mjs), 비운 알림 함수. 틀리면 만들 때 막는다.
+function revisionOptions(options, gameId) {
+  const variants = setVariantsOf(options.setVariants);
+  if (options.appTag !== undefined && typeof options.appTag !== 'boolean')
+    throw new TypeError('Atlas coach: appTag는 참거짓이다');
+  const appTag = options.appTag === true;
+  if (appTag && !TAGGED_APPS.includes(gameId))
+    throw new TypeError(
+      'Atlas coach: 체험 표시를 켜지 않은 게임이다(record/app.mjs의 TAGGED_APPS)',
+    );
+  const onAppCleared = options.onAppCleared ?? null;
+  if (onAppCleared !== null && typeof onAppCleared !== 'function')
+    throw new TypeError('Atlas coach: onAppCleared는 함수다');
+  // 판 종류를 밝힌 코치는 판의 결정과 마침을 한 번만 쓰는 꼬리 계획(record/port.mjs append의 after · plan)에 기댄다 — 그것을 모르는 포트(제품이
+  // 준 옛 꼴)로는 만들지 않는다(개정안 5-1). 포트를 주지 않으면 엔진의 포트(IndexedDB · 메모리)를 쓰고, 같은 저장소의 호스트가 이미 연 포트는
+  // ready에서 본다.
+  if (variants && options.host?.port && options.host.port.tailPlan !== true)
+    throw new TypeError(
+      'Atlas coach: 판 종류를 밝힌 코치는 판의 결정과 마침을 한 번만 쓰는 포트(tailPlan)로 만든다',
+    );
+  return { variants, appTag, app: appTag ? gameId : null, onAppCleared };
+}
+// 같은 저장소의 호스트가 이미 연 포트가 꼬리 계획을 모르면 판 종류를 밝힌 코치는 서지 않는다(위 revisionOptions와 같은 규칙) — 그 호스트를
+// 놓고 틀림으로 거절한다.
+function requireTailPlan(variants, opened, claim) {
+  if (!variants || !opened.trail || opened.trail.record?.tailPlan === true) return;
+  releaseHost(opened, claim);
+  throw new TypeError(
+    'Atlas coach: 판 종류를 밝힌 코치는 판의 결정과 마침을 한 번만 쓰는 포트(tailPlan)로 만든다',
+  );
+}
+// 비운 자리 { gen, turn }의 꼴(개정안 5-1 completeSet의 point · 5-2 clearPoint) — 둘 다 0 이상의 정수.
+const isPoint = point =>
+  point !== null &&
+  typeof point === 'object' &&
+  Number.isSafeInteger(point.gen) &&
+  point.gen >= 0 &&
+  Number.isSafeInteger(point.turn) &&
+  point.turn >= 0;
+// 갚을 마침의 point — 부른 그때의 값을 떠 둔다. 기다리는 사이 같은 객체가 바뀌어도 그 값으로 막이를 걸지 않는다(엔진 검수 GPT GA4).
+// 비운 자리 꼴이 아니면 null.
+function pointAt(point) {
+  if (point === null || typeof point !== 'object') return null;
+  const at = { gen: point.gen, turn: point.turn };
+  return isPoint(at) ? at : null;
+}
+// 이 개정을 아는 코치의 표(개정안 5-1). setVariants는 판 종류 옵션과 completeSet(), appReset은 reset({ scope: 'app', to }), 그 결과의 point,
+// clearPoint(), 코치 옵션 onAppCleared 넷이다.
+const CAPABILITIES = Object.freeze({ setVariants: true, appTag: true, appReset: true });
+// 서버가 이미 비운 뒤 손님 저장소의 남은 걸음만 하는 reset의 settle 값(reset.mjs settleAccount).
+const SETTLE_STEPS = Object.freeze(['cleared', 'legacy']);
+
 export function createCoach(options = {}) {
   if (options === null || typeof options !== 'object') {
     throw new TypeError('Atlas: coach options must be an object');
@@ -137,6 +204,9 @@ export function createCoach(options = {}) {
   // 게임 이름은 판 번호(set-id.mjs)와 근거 셈이 읽는 꼴이다. 꼴이 틀리면 판은 저장되지만 근거가 되지 못하고, 그 이름으로 물으면 던진다.
   // 그래서 만들 때 막는다(Fable 끝 판 F1 · 설계 주인 11-17 저녁 승인). 지금 쓰는 게임 이름은 tests/atlas-game-ids.test.mjs가 CI에서 본다.
   if (!isGameId(gameId)) throw new TypeError('Atlas: coach gameId must be a game name');
+  const { variants, appTag, app, onAppCleared } = revisionOptions(options, gameId);
+  // 체험 표시(개정안 5-2) — appTag 코치가 쓰는 사건에만 게임 이름을 싣는다.
+  const tagged = fields => (appTag ? { ...fields, app: gameId } : fields);
   const params = options.params ?? PARAMS;
   const dayOffset = options.dayOffset ?? -new Date().getTimezoneOffset();
   const scope = options.scope ?? globalThis; // 시험만 준다(틀 흉내)
@@ -202,6 +272,7 @@ export function createCoach(options = {}) {
       releaseHost(opened, state.claim);
       throw fail('DISPOSED', '준비되기 전에 닫은 코치다');
     }
+    requireTailPlan(variants, opened, state.claim);
     state.map = map;
     state.host = opened;
     state.session = createSession({
@@ -210,6 +281,9 @@ export function createCoach(options = {}) {
       seed: options.seed ?? gameId,
       dayOffset,
       mapItem,
+      variants,
+      app,
+      onAppCleared,
     });
     state.flow = createFlowMemory({
       storage: flowStorage(host.prefs),
@@ -222,6 +296,47 @@ export function createCoach(options = {}) {
   })();
   // 아무도 기다리지 않는 코치의 거절이 처리되지 않은 거절로 새지 않게(기다리는 쪽은 그대로 거절을 받는다).
   ready.catch(() => {});
+
+  // reset의 scope(개정안 5-2) — undefined면 저장소 전체(지금 그대로), 'app'이면 이 앱만(appTag 코치만). 그 밖은 틀림이다.
+  // to(새 차례)는 scope: 'app'과 함께 1 이상의 정수로만 준다.
+  const appScope = (scope, to) => {
+    const badTo = to !== undefined && !(Number.isSafeInteger(to) && to >= 1);
+    if (scope === undefined && to === undefined) return false;
+    if (scope !== 'app' && scope !== undefined)
+      throw new TypeError("Atlas coach: reset의 scope는 'app'만 받는다");
+    if (scope === undefined || badTo)
+      throw new TypeError("Atlas coach: reset의 to는 scope: 'app'과 함께 1 이상의 정수로 준다");
+    if (!appTag) throw new TypeError('Atlas coach: 이 앱만 비우기는 appTag 코치만 한다');
+    return true;
+  };
+  // 이 앱만 비우기(개정안 5-2) — 손님 기록부만 한다. 계정 코치는 계정 잇기 묶음 전까지 아무것도 지우지 않는다. 비우는 동안 이 코치에는
+  // 자기 비우기의 onAppCleared를 부르지 않는다(약속이 풀리기 전에 와서 제품이 다시 세우기를 두 번 돌린다). 판은 그대로 버린다.
+  async function resetThisApp(to) {
+    if (!state.host.guest || options.host?.account != null)
+      return { ok: false, code: 'APP_RESET_UNAVAILABLE' };
+    const release = state.session.mute();
+    try {
+      return await resetApp(state.host, gameId, to ?? null);
+    } finally {
+      release();
+    }
+  }
+  // 판 종류를 밝힌 코치의 판 닫기(개정안 5-1) — 종류는 열 때의 variant라 kind를 주면 틀림이다. 문항이 없던 판은 아무것도 쓰지 않아
+  // 번호 둘과 folded가 null이다. folded는 그 판의 쓰기가 다 저장된 뒤 손님 요약을 다시 접고 마침 저장의 결과로 풀린다.
+  function finishVariant(session, { kind, record }) {
+    if (kind !== undefined)
+      throw new TypeError('Atlas coach: 판 종류를 밝힌 코치는 닫을 때 kind를 주지 않는다');
+    const done = session.finishVariant(record !== false);
+    const ids = { decisionId: done.decisionId, completionId: done.completionId, setId: done.setId };
+    // 문항이 없던 판은 마침 없이 닫아도 folded가 null이다(엔진 검수 GPT GA7).
+    if (done.empty || (record !== false && !done.saved)) return { ...ids, folded: null };
+    const folded = state.host
+      .settled()
+      .then(() => state.host.trail.refold())
+      .then(() => done.saved);
+    folded.catch(() => {});
+    return { ...ids, folded };
+  }
 
   const live = () => {
     if (state.disposed) throw fail('DISPOSED', '이미 닫은 코치다');
@@ -725,12 +840,75 @@ export function createCoach(options = {}) {
     // 판을 연다(단계 4 계획 §23-6 · 설계 주인 11-19 밤). recommend 없이 present만 하는 판(정해진 차례 — 이야기 교실 · 낱말 마법 · 찰칵 ·
     // 하루 도전 등)이 판 길이를 코치에 넘긴다. 새것 한도는 recommend 길(키트 setPlay · 4-1 world-practice-next.mjs)과 같은 3n이다. 이
     // 코치의 판이 이미 열려 있으면 새 판을 열지 않는다(opened: false) — 앞서 낸 제시가 지워지지 않게. 내는 것은 { opened, setId }(얼림).
-    startSet({ length } = {}) {
+    startSet({ length, variant } = {}) {
       const session = live();
       if (!Number.isInteger(length) || length < 1)
         throw new TypeError('Atlas coach: startSet의 length는 1 이상의 정수다');
-      const opened = session.start({ length, newLimit: NEW_PER_ITEM * length });
+      // 판 종류를 밝힌 코치는 밝힌 이름으로만 연다 — 조용히 short로 적히는 길을 두지 않는다(개정안 5-1).
+      if (variants && !variants.includes(variant))
+        throw new TypeError('Atlas coach: startSet의 variant는 setVariants에 밝힌 이름이다');
+      const opened = session.start(
+        { length, newLimit: NEW_PER_ITEM * length },
+        variants ? variant : null,
+      );
       return Object.freeze({ opened, setId: session.setId });
+    },
+
+    // 이 개정을 아는 코치인가(미리 서울 기록 약속 개정안 5-1) — 제품은 ready 뒤에 이것을 보고 나서만 새 옵션을 쓴다. 칸이 아니라 메서드인
+    // 까닭은 입구(loader)의 겉이 메서드 목록의 이름만 내보내기 때문이다.
+    capabilities() {
+      live();
+      return CAPABILITIES;
+    },
+
+    // 이 앱의 비운 자리(개정안 5-2) — 꼬리를 먼저 읽은 뒤 { gen, turn }(얼림)을 돌려준다. 다른 탭이 방금 비운 것을 이 기록부가 아직 읽지
+    // 않았어도 낡은 자리를 내지 않는다. 준비된 손님 기록부의 appTag 코치만 값을 내고, 그 밖이거나 꼬리 읽기가 실패하면 null이다.
+    async clearPoint() {
+      live();
+      const guestOwn =
+        appTag &&
+        state.host.guest &&
+        options.host?.account == null &&
+        options.host?.document !== true;
+      if (!guestOwn) return null;
+      try {
+        await state.host.trail.refresh();
+      } catch {
+        return null;
+      }
+      const point = state.host.trail.record.appPoint(gameId);
+      return point ? Object.freeze(point) : null;
+    },
+
+    // 갚을 마침(개정안 5-1) — 문서가 닫혀 마침을 못 쓴 판(제품이 적어 둔 갚을 마침 { setId, variant, point })의 마침을 쓴다. 판 종류를 밝힌
+    // 코치만. 저장 중인 쓰기를 기다리고 꼬리를 읽은 뒤, 기록부 settleSet이 point의 세대와 이 앱의 차례를 막이로 건 트랜잭션에서 꼬리까지 읽어
+    // 그 판의 결정과 마침을 맞춘다 — 마침이 이미 있으면 그 번호, 결정만 있으면 마침을 써서 그 번호, 결정도 없으면 variant로 결정부터 쓰고 마침을
+    // 달아 그 번호다. 차례나 탭 사이의 자물쇠 없이도 저장소의 쓰기 트랜잭션이 결정과 마침을 하나씩만 남긴다. 그 뒤의 비우기(전체 · 이 앱)가 그
+    // 판을 지웠으면 아무것도 쓰지 않고 { ok: true, completionId: null }이다. 저장소를 읽거나 쓰지 못하면 ok 거짓(제품은 갚을 마침을 남겨 다음에
+    // 다시 갚는다).
+    async completeSet({ setId, variant, point } = {}) {
+      const session = live();
+      if (!variants)
+        throw new TypeError('Atlas coach: completeSet은 판 종류를 밝힌 코치(setVariants)만 한다');
+      // 밝힌 판 종류만 — startSet처럼 쓰기 전에 거절한다(엔진 검수 GPT GA3).
+      if (!isId(setId) || !variants.includes(variant))
+        throw new TypeError(
+          'Atlas coach: completeSet의 setId는 사건 번호 꼴, variant는 밝힌 판 종류다',
+        );
+      const at = pointAt(point);
+      if (!at)
+        throw new TypeError('Atlas coach: completeSet의 point는 비운 자리 { gen, turn }이다');
+      const host = state.host;
+      try {
+        await host.settled();
+        await host.trail.refresh();
+        const result = await session.completeOwed({ setId, variant, point: at });
+        if (result.ok) return Object.freeze({ ok: true, completionId: result.completionId });
+        if (clearedCode(result.code)) return Object.freeze({ ok: true, completionId: null });
+        return Object.freeze({ ok: false, completionId: null });
+      } catch {
+        return Object.freeze({ ok: false, completionId: null });
+      }
     },
 
     // 판을 닫는다. record: false면 판 단위 결정 · 마침 사건 없이 닫기만 한다(판 기록을 두지 않는 제품 길 — WORLD 손님).
@@ -756,14 +934,12 @@ export function createCoach(options = {}) {
         const variant = kept?.variant ?? kind;
         const decided = kept
           ? null
-          : state.host.write(EVENT_TYPES.setDecided, { experienceId, variant, setId });
+          : state.host.write(EVENT_TYPES.setDecided, tagged({ experienceId, variant, setId }));
         const decisionId = kept?.id ?? decided.event.id;
-        const done = state.host.write(EVENT_TYPES.setCompleted, {
-          decisionId,
-          experienceId,
-          variant,
-          setId,
-        });
+        const done = state.host.write(
+          EVENT_TYPES.setCompleted,
+          tagged({ decisionId, experienceId, variant, setId }),
+        );
         ids = { decisionId, completionId: done.event.id };
         saved = Promise.all([decided?.stored ?? true, done.stored]).then(
           ([made, finished]) =>
@@ -786,11 +962,14 @@ export function createCoach(options = {}) {
       live();
       if (!FEEDBACK_VALUES.includes(value) || !set?.completionId)
         throw new TypeError('Atlas coach: 판 응답의 값이 아니다');
-      const { event } = state.host.write(EVENT_TYPES.feedback, {
-        completionId: set.completionId,
-        value,
-        ...(set.decisionId ? { decisionId: set.decisionId } : {}),
-      });
+      const { event } = state.host.write(
+        EVENT_TYPES.feedback,
+        tagged({
+          completionId: set.completionId,
+          value,
+          ...(set.decisionId ? { decisionId: set.decisionId } : {}),
+        }),
+      );
       return event;
     },
 
@@ -830,18 +1009,23 @@ export function createCoach(options = {}) {
       account: settleFor = null,
       allowSkipped = 0,
       skippedElsewhere = 0,
+      scope,
+      to,
     } = {}) {
       live();
+      // 이 앱만 비우기(개정안 5-2) — 모르는 scope, appTag 없는 코치의 'app', 틀린 to는 아무것도 하기 전에 틀림이다.
+      const thisApp = appScope(scope, to);
       // 셸이 연 문서 호스트를 빌린 코치(틀의 게임 — host.document)는 비우지 않는다. 그 호스트의 계정 · 판을 몰라 손님으로 보고 기기 길 계정의
       // 저장소를 비울 수 있었다(4-5 코드 검수 GPT). 비우기는 호스트를 소유한 셸 코치(입구)가 한다 — 아무것도 쓰기 전에 거절한다.
       if (options.host?.document === true)
         return { ok: false, path: 'document', step: 'owner', code: 'NOT_OWNER', known: true };
+      if (thisApp) return resetThisApp(to);
       const host = state.host;
       const account = options.host?.account ?? null;
       const open = () =>
         openGuestAside({ legacy: legacy?.read ?? null, create: false, port: guestPort });
       const whose = account ?? settleFor;
-      if (settle === 'cleared' || settle === 'legacy')
+      if (SETTLE_STEPS.includes(settle))
         return settleAccount(host, {
           account: whose,
           legacy,
@@ -852,7 +1036,10 @@ export function createCoach(options = {}) {
         });
       // 손님 비우기는 저장소 이름이 그대로라 순간 맞춤 내용 기억도 그 저장소에서 비운다(§23-11의 2 · §23-13 — record.clear() 바로 뒤).
       if (host.guest && account == null)
-        return resetGuest(host, legacy, gen => state.flow?.clear(gen));
+        return resetGuest(host, legacy, gen => {
+          state.flow?.clear(gen);
+          host.clearedHere(gen); // 같은 문서의 판 종류 코치가 열린 판을 버린다(카본 A1)
+        });
       const transport = options.host?.transport;
       const call =
         clear ??
@@ -1002,5 +1189,7 @@ export function createCoach(options = {}) {
   };
   // 틀 안 코치는 틀이 사라질 때 스스로 닫는다 — 위 창의 호스트에 듣는 함수 · 쓰는 사람 수를 남기지 않게(Fable 설계 P1-3).
   if (hostScope(scope) !== scope) scope.addEventListener?.('pagehide', coach.dispose);
+  // 판 종류를 밝힌 코치는 판 닫기의 길이 다르다(개정안 5-1, 위 finishVariant) — 지금 코치의 finishSet은 그대로 둔다.
+  if (variants) coach.finishSet = (args = {}) => finishVariant(live(), args);
   return Object.freeze(coach);
 }

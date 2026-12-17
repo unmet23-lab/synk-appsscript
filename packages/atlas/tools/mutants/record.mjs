@@ -432,8 +432,8 @@ export const RECORD_MUTANTS = [
     '기기',
     '같은 제시의 앞 답이 저장되지 못해도 뒤 답을 쓴다(1번 없는 2번 · 손님은 혼자 낸 첫 답으로 — §18-4)',
     LOG,
-    '(state.unsaved.has(before) || clearedSince(before, gen))',
-    'clearedSince(before, gen)',
+    '(state.unsaved.has(before) || clearedSince(before, fence))',
+    'clearedSince(before, fence)',
   ],
   [
     R,
@@ -651,8 +651,8 @@ export const RECORD_MUTANTS = [
     '기기',
     '옮길 계획이 읽은 자리 뒤의 내 사건까지 고른다(옮김 표지의 until보다 큰 것을 다음에 또 고른다)',
     LOG,
-    '        .filter(item => item.key <= until)',
-    '',
+    '        .filter(item => item.key <= until && appOf(item.event, findHeld) == null)',
+    '        .filter(item => appOf(item.event, findHeld) == null)',
   ],
   [
     R,

@@ -35,5 +35,8 @@ export const COACH_METHODS = Object.freeze([
   'responses', // 판 응답 목록 — 「내가 남긴 응답」 · 짧은 연습 길이(단계 4 계획 §22-5)
   'untell', // 본인 말 되돌리기 — { event, stored }, 본인 말 사건만 받는다(단계 4 계획 §22-6 · 4-5 끝 판 GPT GB4)
   'startSet', // 판 열기 — recommend 없이 present만 하는 판의 길이(단계 4 계획 §23-6 · 설계 주인 11-19 밤)
+  'capabilities', // 이 개정을 아는 코치인가(미리 서울 기록 약속 개정안 5-1) — { setVariants, appTag, appReset }
+  'clearPoint', // 이 앱의 비운 자리 { gen, turn }(개정안 5-2) — 꼬리를 읽은 뒤, 손님 appTag 코치만
+  'completeSet', // 갚을 마침 { ok, completionId }(개정안 5-1) — 문서가 닫혀 마침을 못 쓴 판, setVariants 코치만
   'answerLog', // 놓침 기록 — 이 기기의 2판 제시와 첫 판정 답, 창 경계 floor(단계 4 계획 §25-5 — 놓친 곳 카드, 게임 겉에는 주지 않는다)
 ]);
