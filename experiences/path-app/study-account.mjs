@@ -12,8 +12,9 @@ const clone = (v) => (v == null ? null : JSON.parse(JSON.stringify(v)));
 const stamp = (d) => (d instanceof Date ? d : new Date(d)).toISOString();
 
 /**
- * createStudyAccount({ request, storage, onChange, syncFactory, now })
+ * createStudyAccount({ request, storage, onChange, syncFactory, now, sent })
  *   request(operation, values) — account.request(op, values, { resource: 'path-study' })를 묶은 것
+ *   sent — 이 탭이 보낸 동의를 계정마다 담는 곳(기본은 새 Map. 시험이 들여다본다)
  * 돌려주는 것:
  *   open(accountId) · close()
  *   snapshot() → { phase, profile, consent, outdated, pending, error, deletedElsewhere, consentChanged }
@@ -21,7 +22,8 @@ const stamp = (d) => (d instanceof Date ? d : new Date(d)).toISOString();
  *       처음 동의를 보내는 동안에는 서버가 받을 때까지 'none'이다(그사이 고침은 앱이 탭에 둔다).
  *     outdated: 동의한 문서지만 옛 판 동의 문장이다(다시 동의를 보내는 동안에도 켜 둔다). 다시 동의하기 전에는 읽기만 된다
  *       (write가 던지고, 옛 판 문서는 남은 초안 · 다시 시도 · 고르기를 포함해 어느 길로도 보내지 않는다).
- *     consentChanged: 이 탭이 고친 사이 다른 곳에서 동의가 새로 바뀌어, 그 고침을 계정에 올리지 않았다(앱이 알린다).
+ *     consentChanged: 이 탭이 고친 사이 다른 곳에서 동의가 새로 바뀌어, 그 고침을 계정에 올리지 않았다(앱이 알린다). 이 탭에 보이던 조건이
+ *       계정 조건과 같으면(고친 것을 되돌렸다) 알리지 않는다.
  *   write(nextProfile, op) — 동의한 문서의 조건을 바꾼다. op(profile) → profile은 판 충돌 때 계정 것 위에 다시 적용할 마지막 동작.
  *   give({ profile, minor, lang }) — 동의하고 처음 저장한다. 서버가 받은 뒤 true.
  *   renew({ minor, lang }) — 옛 판 동의 문서에 지금 판으로 다시 동의한다. 조건은 보이던 것 그대로다(계정 것, 또는 옛 앱이 이 기기에 남긴 초안을 이어 보이던 중이면 그 초안). 서버가 받은 뒤 true.
@@ -29,7 +31,7 @@ const stamp = (d) => (d instanceof Date ? d : new Date(d)).toISOString();
  *   pickDraft(id) · useAccount() — 남은 초안 고르기
  *   takeOrphan() — 다른 곳에서 지워져 계정에 닿지 못한 이 탭의 고침(op)을 한 번 넘긴다. 앱은 이것을 탭 저장에 남긴다.
  */
-export function createStudyAccount({ request, storage = globalThis.sessionStorage, onChange = () => {}, syncFactory = createDocumentSync, now = () => new Date() } = {}) {
+export function createStudyAccount({ request, storage = globalThis.sessionStorage, onChange = () => {}, syncFactory = createDocumentSync, now = () => new Date(), sent: sentConsents = new Map() } = {}) {
   if (typeof request !== 'function') throw new TypeError('PATH study request required');
   let sync = null, accountId = null, epoch = 0;
   let doc = null, phase = 'closed', status = { status: 'closed', pending: false, error: null, localDrafts: [] };
@@ -53,9 +55,20 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
   let removing = null;
   // 이 탭이 보낸 동의(처음 동의 · 다시 동의)를 계정마다 기억한다. 계정의 동의가 이 가운데 하나면 다른 곳에서 바뀐 것이 아니다:
   // 응답만 잃고 올라간 이 탭의 동의에는 그때 보이던 조건이 함께 올라갔다(그 뒤 다른 기기가 더 고쳤어도 이 탭의 고침을 잃은 것이 아니다).
-  const sentConsents = new Map();
+  // 기록에는 동의 시각과 나이 · 보호자 확인 · 언어가 들어 있어, 계정에서 지우거나(동의 거두기) 로그아웃하면 그 계정의 기록을 버린다(끝 판 GPT GA4).
+  // 다른 기기에서 지웠거나 그 위에 새로 동의한 것을 계정 것으로 알게 될 때도 거둬진 기록을 버린다(forgetBefore).
   const remember = (id, sent) => { if (!sentConsents.has(id)) sentConsents.set(id, new Set()); sentConsents.get(id).add(sent); };
   const sentHere = (id, consent) => !!consent && !!sentConsents.get(id)?.has(typeof consent === 'string' ? consent : JSON.stringify(consent));
+  // 그 계정의 기록 가운데 gone에 든 것만 버린다: 기다리는 사이 같은 계정을 다시 열어 새로 준 동의는 남긴다(카본 A2 · GPT GA3).
+  const forget = (id, gone) => { const set = sentConsents.get(id); if (!set) return; for (const s of gone) set.delete(s); if (!set.size) sentConsents.delete(id); };
+  // 계정 것을 받아 보니 문서가 지워졌거나(빈 행) 계정의 동의가 기록보다 뒤의 판 위에서 준 것이면, 그 기록의 동의는 거둬졌고 다시 계정에 닿을 수 없다.
+  // 다른 기기에서 지운 것도 같으니 버린다(GPT GA2). 동의는 준 판(base) 위에 저장되며 판을 올리고 판은 줄지 않아, 계정에 닿았던 동의는 모두 빈 행의
+  // 지금 판이나 지금 동의의 base보다 앞선 판 위에서 준 것이다. 빈 행의 지금 판 위에서 준 동의(아직 닿을 수 있다)와 지금 계정의 동의는 남긴다.
+  const forgetBefore = (id, revision) => {
+    const set = sentConsents.get(id);
+    if (!set || !Number.isSafeInteger(revision)) return;
+    forget(id, [...set].filter((s) => { try { return !(JSON.parse(s).base >= revision); } catch { return true; } }));
+  };
   // 이 세대의 가장 최근 요청이 받아 온 계정 문서 { revision, consent }(실패했으면 null). 화면의 문서(doc)는 아직 보내지 않은 초안일 수 있어, 계정에 있는지 · 지워졌는지는 이것으로 본다.
   let server = null;
   // unresolved: 판 충돌을 다 풀지 못했다(푸는 중이거나 계정 것을 받다 끊겼다). 다시 시도 · 다시 동의가 이어서 푼다.
@@ -121,6 +134,8 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
     let reply;
     try { reply = await request(operation, values || {}); } catch (error) { if (my === epoch) server = null; throw error; }
     if (my === epoch) server = reply?.ok === true && Number.isSafeInteger(reply.revision) ? { revision: reply.revision, consent: reply.state?.consent ?? null } : null;
+    // 받은 계정 것으로 이미 거둬진 것을 알게 된 이 탭의 동의 기록은 버린다(GPT GA2).
+    if (my === epoch && server && accountId) forgetBefore(accountId, server.consent ? server.consent.base : server.revision);
     return reply;
   };
   // 이 계정의 화면 사본 · 초안 · 복구 기록을 저장소에서 지운다. 동기화를 닫은 뒤에만 부른다(올리는 중인 초안은 동기화가 지우지 않는다).
@@ -137,24 +152,28 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
   // 정리와 가장 새 것 고르기가 동기화의 고르기 목록과 다른 기록을 보면, 옛 꼴 초안이 정리를 비켜 스스로 올라가거나
   // 깨진 기록을 가장 새 것으로 보고 정상 고침을 지운다.
   const DRAFT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, DRAFT_MAX_BYTES = 4 * 1024 * 1024 + 32768;
-  function readDrafts(id) {
+  // strict: 저장소가 읽기 자체를 막으면(키 목록이나 한 기록이라도) 다 읽지 못했다고 null을 돌려준다. 남은 것이 없다고 단정하지 않는다.
+  function readDrafts(id, strict = false) {
     if (!id || !storage) return [];
     const head = STUDY_CACHE_PREFIX + encodeURIComponent(id), out = [];
     try {
       const keys = [];
       for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k === head || (typeof k === 'string' && k.startsWith(head + ':draft:'))) keys.push(k); }
       for (const key of keys.sort()) {
+        let raw;
+        try { raw = storage.getItem(key); } catch { if (strict) return null; continue; }
         try {
-          const raw = storage.getItem(key);
           if (typeof raw !== 'string' || new TextEncoder().encode(raw).byteLength > DRAFT_MAX_BYTES) continue;
           const c = JSON.parse(raw), uuid = typeof c?.draftId === 'string' && DRAFT_UUID.test(c.draftId);
           if (c?.version !== 1 || c.accountId !== id || c.pending !== true) continue;
           if (uuid ? key !== head + ':draft:' + c.draftId || typeof c.createdAt !== 'string' || !Number.isFinite(Date.parse(c.createdAt)) : c.draftId !== undefined || key !== head) continue;
           if (c.baseRevision !== null && !(Number.isSafeInteger(c.baseRevision) && c.baseRevision >= 0)) continue;
-          out.push({ key, id: uuid ? c.draftId : 'legacy', at: typeof c.createdAt === 'string' ? c.createdAt : '', base: c.baseRevision, state: validateStudyDocument(c.state, { allowEmpty: true }) });
+          // group: 동기화가 남은 초안 목록에서 똑같은 사본을 한 묶음으로 묶는 서명(기준 판과 저장된 그대로의 상태). 목록의 항목은 묶음마다 대표 id 하나다.
+          out.push({ key, id: uuid ? c.draftId : 'legacy', at: typeof c.createdAt === 'string' ? c.createdAt : '', base: c.baseRevision, state: validateStudyDocument(c.state, { allowEmpty: true }),
+            group: JSON.stringify({ baseRevision: c.baseRevision, state: c.state }) });
         } catch {}
       }
-    } catch {}
+    } catch { if (strict) return null; }
     return out;
   }
   // 동기화가 고르기에 늘어놓는 차례: 만든 때가 늦은 것, 같으면 id가 앞선 것.
@@ -173,6 +192,35 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
     let best = null;
     for (const d of readDrafts(id)) if (pick(d.state, d.base) && (!best || newer(d, best))) best = d;
     return best;
+  }
+  /**
+   * 저장소에서 치운 초안을 남은 초안 목록(status.localDrafts)에서도 내린다. 동기화는 다음 알림 때에야 저장소를 다시 읽어, 그사이 치운 초안이
+   * 올라가지 않은 변경으로 보인다(고르기에서 「계정 것 쓰기」를 누른 뒤 로그아웃하면 지울 변경이 있다고 묻는 따위). 목록에는 저장소에 남은 초안만 둔다.
+   * 지우지 못한 초안은 남긴다: 로그아웃이 그것을 묻지 않고 지우지 않게(be-r5 카본 A1 · GPT GA3).
+   * 목록의 항목은 사본 묶음이라, 치우기 전에 읽어 둔 초안(before)으로 항목마다 동기화와 같은 묶음 서명을 찾아 그 묶음의 사본이 하나라도 남았으면 남긴다.
+   * 대표 사본만 치웠으면 남은 사본의 id로 바꾼다(카본 A1 · GPT GA4). 저장소를 끝까지 읽지 못했으면 목록을 그대로 둔다(GPT GA5).
+   */
+  function relist(id, before) {
+    const listed = Array.isArray(status.localDrafts) ? status.localDrafts : [];
+    if (!id || !listed.length) return;
+    const after = readDrafts(id, true);
+    if (!after) return;
+    // 남은 묶음마다 동기화처럼 저장소 키가 가장 앞선 사본을 대표로 둔다(readDrafts는 키 차례로 읽는다).
+    const left = new Map();
+    for (const d of after) if (!left.has(d.group)) left.set(d.group, d);
+    const was = new Map(before.map((d) => [d.id, d.group])), matched = new Set(), kept = [], unknown = [];
+    for (const item of listed) {
+      if (!was.has(item?.id)) { unknown.push(item); continue; }
+      const group = was.get(item.id), copy = left.get(group);
+      if (!copy || matched.has(group)) continue;
+      matched.add(group);
+      kept.push(copy.id === item.id ? item : { ...item, id: copy.id, createdAt: copy.at || null });
+    }
+    // 치우기 전에도 저장소에 없던 항목은 어느 묶음인지 모른다: 목록의 어느 항목과도 맞지 않는 묶음이 남았을 때만 그대로 둔다(2회차 GPT GA2).
+    if ([...left.keys()].some((group) => !matched.has(group))) kept.push(...unknown);
+    // 동기화와 같은 차례(만든 때가 늦은 것, 같으면 id가 앞선 것)로 늘어놓는다(2회차 GPT GA1).
+    kept.sort((a, b) => String(b?.createdAt || '').localeCompare(String(a?.createdAt || '')) || String(a?.id).localeCompare(String(b?.id)));
+    status = { ...status, localDrafts: kept };
   }
   /**
    * 같은 기준 판 위의 똑같은 사본이 여럿이면 가장 새 것 하나만 남긴다. 동기화는 똑같은 사본을 한 묶음으로 늘어놓으면서 묶음의 때를
@@ -194,13 +242,17 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
    * 다만 기준 판이 계정의 지금 판인 가장 새 초안은 계정과 같아도 남긴다(혼자 남으면 같은 내용으로 이어 보낸다). 이 탭이 그 판 위로 앞서 보낸 고침
    * (다시 열기 전의 세대나 새로고침 전의 쪽이 보낸 것)이 아직 날아가는 중이면, 치운 뒤에 그것이 계정에 닿아 학생이 되돌린 값을 말없이 덮는다.
    * 같은 내용을 다시 보내면 판이 올라 늦게 닿는 앞선 고침은 판 충돌로 막힌다. 기준 판이 계정 판보다 앞선 초안은 치워도 된다(그 앞에 보낸 고침도
-   * 앞선 판 위라 이제 닿지 못한다). 옛 판 동의 초안은 이 앱이 보내지 않으니 남기지 않는다.
+   * 앞선 판 위라 이제 닿지 못한다).
+   * 옛 판 동의 계정에서도 그 초안을 남긴다(끝 판 GPT GA3). 이 앱은 옛 판 문서를 보내지 않아 같은 내용으로 판을 올릴 수는 없지만, 남긴 초안을
+   * 이어 보이다가(읽기만) 다시 동의할 때 그 위에 지금 판 동의를 얹어 보내면 판이 올라, 그 뒤에 닿는 옛 앱의 고침은 서버가 받지 않는다.
+   * 다시 동의 전에 옛 앱의 고침이 먼저 닿으면 이 초안의 기준 판이 계정 판보다 앞서게 되어, 다시 동의 앞의 맞추기 · 다시 시도 · 다시 열기가
+   * 어느 쪽을 쓸지 고르게 한다. 치우면 학생이 되돌린 값이 어디에도 없이 늦게 닿은 옛 고침에 말없이 덮인다.
    */
   function dropSettled(id) {
     const consent = JSON.stringify(doc.consent), profile = JSON.stringify(doc.profile);
     const mine = (state) => !!state.consent && JSON.stringify(state.consent) === consent;
     const latest = newestDraft(id, mine), settled = !!latest && JSON.stringify(latest.state.profile) === profile;
-    const hold = settled && latest.base === status.revision && latest.state.consent.v >= CONSENT_VERSION ? latest.key : null;
+    const hold = settled && latest.base === status.revision ? latest.key : null;
     return dropDrafts(id, (state, base, key) => key !== hold && mine(state) && (settled || JSON.stringify(state.profile) === profile));
   }
   /**
@@ -213,9 +265,9 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
     if (!id) return;
     if (status.pending === true || status.status === 'local-conflict') { sweep = true; return; }
     sweep = false;
-    // 지운 초안은 남은 초안 목록에서도 내린다. 동기화는 다음 알림 때에야 저장소를 다시 읽어, 그사이 버린 초안이 올라가지 않은 변경으로 보인다
-    // (고르기에서 「계정 것 쓰기」를 누른 뒤 로그아웃하면 지울 변경이 있다고 묻는 따위).
-    if (dropDrafts(id, () => true)) status = { ...status, localDrafts: [] };
+    // 지운 초안은 남은 초안 목록에서도 내린다. 앞서 다른 정리가 치운 것도 남은 초안이 없으면 함께 내린다(relist).
+    const before = readDrafts(id);
+    dropDrafts(id, () => true); relist(id, before);
   }
   // 처음 동의나 다시 동의를 주던 초안. 동의는 base(그때 본 판) 위에 저장되어 판이 하나 오르므로, 그 뒤의 고침은 기준 판이 늘 base보다 크다.
   // 보내는 동안에는 고침을 받지 않아 이 초안에는 동의와 그때 보인 조건만 있다. 옛 판 초안은 여기서 지우지 않는다: 옛 앱은 보내는 사이의 고침도
@@ -248,7 +300,8 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
         // 미뤄 둔 치우기도 여기서 한다. 동기화가 알리는 도중이 아니라 그 일이 끝난 뒤에 치운다(그사이 또 고쳤으면 discard가 다시 미룬다).
         if (next.status === 'synced' && next.pending !== true && (cleanAfterSave || sweep)) {
           cleanAfterSave = false; sweep = true; const my = epoch;
-          setTimeout(() => { if (my === epoch && sweep) discard(); }, 0);
+          // 치워서 남은 초안 목록이 바뀌었으면 앱에 알린다(GPT GA6): 동기화는 다음 알림 때에야 저장소를 다시 읽는다.
+          setTimeout(() => { if (my !== epoch || !sweep) return; const listed = status.localDrafts; discard(); if (status.localDrafts !== listed) emit(); }, 0);
         }
         if (next.status === 'conflict' && !isReapplying()) track(recoverConflict());
         else if (code === 'PATH_STUDY_CONSENT_STALE') track(recoverStale());
@@ -267,6 +320,7 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
     // 계정 것을 받는 동안 동기화가 「맞춤」을 알리면 lastOp가 비워질 수 있어 먼저 잡아 둔다.
     // 고친 것이 어느 동의 아래였는지도 받기 전에 잡아 둔다(받으면 doc이 계정 것으로 바뀐다).
     const my = epoch, id = accountId, pendingOp = lastOp, local = status.pending === true || !!lastOp, mine = doc?.consent ? JSON.stringify(doc.consent) : null;
+    let shown = doc?.consent ? JSON.stringify(doc.profile) : null;
     // 이어 보이던 초안(옛 앱이 남긴 것, 고르지 않고 이어 보내던 것)이 아직 계정에 닿지 않았다.
     const carriedDraft = status.pending === true && (isOutdated() || carried);
     reapplying = my; unresolved = true;
@@ -289,19 +343,21 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
       }
       if (preferLocal) return;
       let got = await sync.resolveRemote();
-      // 받는 사이 이 탭에서 또 고쳤으면 한 번 더 받는다. 두 고침은 lastOp에 이어져 있다.
-      if (!got && my === epoch && status.error?.code === 'LOCAL_CHANGED_DURING_REFRESH') got = await sync.resolveRemote();
+      // 받는 사이 이 탭에서 또 고쳤으면 한 번 더 받는다. 두 고침은 lastOp에 이어져 있다. 알림에 견줄 조건도 그 고침까지 보인 것으로 바꾼다(GPT GA1):
+      // 처음 고침만 새 계정 조건과 같을 때 마지막 고침을 알림 없이 잃지 않게.
+      if (!got && my === epoch && status.error?.code === 'LOCAL_CHANGED_DURING_REFRESH') { if (doc?.consent) shown = JSON.stringify(doc.profile); got = await sync.resolveRemote(); }
       if (!got || my !== epoch) return;
       unresolved = false;
       // 받은 계정 것과 똑같은 복구 사본(응답만 잃고 이미 올라간 고침)은 치운다. 남기면 그 뒤 계정이 지워지거나 동의가 바뀐 다음 열 때
       // 「고친 것이 올라가지 않았다」고 거짓으로 알린다. 같은 동의의 가장 새 사본이 계정과 똑같으면(되돌렸거나 이미 올라갔다) 앞선 사본까지 치운다:
       // 남기면 아래에서 다시 열 때 그것이 가장 새 것이 되어 고르라고 묻고, 고르면 계정 것을 덮는다(dropSettled).
-      // 계정 것과 다른 사본은 아래에서 다시 적용해 올린 뒤에 치운다(cleanAfterSave).
-      if (doc?.consent && !status.pending) dropSettled(id);
+      // 계정 것과 다른 사본은 아래에서 다시 적용해 올린 뒤에 치운다(cleanAfterSave). 치운 사본은 남은 초안 목록에서도 내린다(relist).
+      if (doc?.consent && !status.pending) { const before = readDrafts(id); if (dropSettled(id)) relist(id, before); }
       if (!doc?.consent) { deletedElsewhere = true; orphan = lastOp || pendingOp; lastOp = null; preferLocal = false; discard(); phase = phaseFor(); emit(); return; }
       // 받는 사이 다른 곳에서 동의가 바뀌었으면(지웠다가 새로 동의 · 다시 동의) 옛 동의로 한 고침을 새 동의 위에 다시 쓰지 않는다(recoverStale과 같다).
       // 동의 바뀜을 알아보던 받기 도중 한 번 더 고치면 이 길로 온다(LOCAL_CHANGED_DURING_REFRESH).
-      if (local && mine && JSON.stringify(doc.consent) !== mine) { if (!sentHere(id, doc.consent)) consentChanged = true; lastOp = null; discard(); phase = phaseFor(); emit(); return; }
+      // 알림은 이 탭에 보이던 조건이 계정 조건과 다를 때만 한다(settleRound와 같다): 계정과 같아 남긴 초안(dropSettled)은 잃은 고침이 아니다.
+      if (local && mine && JSON.stringify(doc.consent) !== mine) { if (!sentHere(id, doc.consent) && JSON.stringify(doc.profile) !== shown) consentChanged = true; lastOp = null; discard(); phase = phaseFor(); emit(); return; }
       // 이어 보이던 초안이 계정에 닿기 전에 다른 기기가 계정을 고쳤다: 말없이 계정 것으로 바꾸지 않고, 다시 열어 어느 쪽을 쓸지 고르게 한다
       // (그 초안과 그 위에 이어 고친 것은 저장소에 그대로 있다. 이 초안에는 계정 것 위에 다시 적용할 동작이 없다).
       if (carriedDraft) { reapplying = null; await open(id); return; }
@@ -314,8 +370,11 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
         // 다시 적용해도 바뀌는 것이 없으면 그 고침은 이미 계정에 들어 있다(응답만 잃고 올라갔거나 다른 기기가 같은 고침을 먼저 올렸다).
         // 충돌 때 남긴 복구 사본도 다시 적용해 올린 때처럼 치운다. 남기면 다음에 열 때 이미 들어간 고침을 고르라고 묻고,
         // 그 사본을 고르면 그사이 다른 기기가 고친 칸을 옛 값으로 덮는다.
-        if (changed) { doc = next; cleanAfterSave = true; emit(); } else { lastOp = null; discard(); }
+        if (changed) { doc = next; cleanAfterSave = true; emit(); return; }
+        lastOp = null; discard();
       }
+      // 다시 적용할 것이 없었다(고침이 이미 계정에 들어 있거나 다시 적용할 동작이 없다): 치운 사본을 목록에서 내린 지금 상태를 알린다(be-r5 카본 A1).
+      phase = phaseFor(); emit();
     } catch {} finally { if (reapplying === my) reapplying = null; }
   }
   // 동의가 맞지 않는다는 409: 다른 곳에서 지웠거나 동의가 바뀌었다. 계정 것을 받고, 비었으면 동의 전으로 돌린다.
@@ -323,19 +382,20 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
     // 계정 것을 받으면 동기화가 「맞춤」을 알려 lastOp를 비우므로, 넘길 고침은 받기 전에 잡아 둔다(운영 서버는 동의 검사를 판 검사보다 먼저 한다).
     // 이 탭에 올라가지 않은 고침이 있었는지는 op가 아니라 보내던 것(pending)으로 본다: op 없이 쓴 고침이나 남은 초안을 고른 것도 같다.
     const my = epoch, pendingOp = lastOp, local = status.pending === true || !!lastOp, mine = doc?.consent ? JSON.stringify(doc.consent) : null;
+    const shown = doc?.consent ? JSON.stringify(doc.profile) : null;
     try {
       if (!(await sync.resolveRemote()) || my !== epoch) return;
       if (!doc?.consent) { deletedElsewhere = true; orphan = lastOp || pendingOp; lastOp = null; discard(); }
-      // 다른 곳에서 다시 동의했거나 지웠다가 새로 동의했다: 옛 동의로 한 이 탭의 고침은 계정에 올리지 않고 알린다.
+      // 다른 곳에서 다시 동의했거나 지웠다가 새로 동의했다: 옛 동의로 한 이 탭의 고침은 계정에 올리지 않고 알린다(보이던 조건이 계정 조건과 다를 때만).
       // 옛 사본(복구 기록)도 지운다. 남겨 두면 다음에 열 때 옛 동의의 초안을 고르라고 묻고, 서버는 그 초안을 또 막는다.
-      else if (local && mine && JSON.stringify(doc.consent) !== mine) { if (!sentHere(accountId, doc.consent)) consentChanged = true; lastOp = null; discard(); }
+      else if (local && mine && JSON.stringify(doc.consent) !== mine) { if (!sentHere(accountId, doc.consent) && JSON.stringify(doc.profile) !== shown) consentChanged = true; lastOp = null; discard(); }
       phase = phaseFor(); emit();
     } catch {}
   }
 
   /**
    * 계정 것을 받은 뒤 남은 초안을 정리한다(열 때 · 다시 시도 · 다시 동의 앞). 고르기를 기다리는 때(local-conflict)에만 한다. 한 바퀴(settleRound):
-   *   끝을 보지 못한 처음 동의 · 다시 동의와 빈 초안은 이어 보내지 않고 치운다(열고 난 뒤 다른 탭이 남긴 것도): 이 탭에서 누르지 않은 동의가
+   *   끝을 보지 못한 처음 동의 · 다시 동의와 빈 초안은 이어 보내지 않고 치운다(같은 탭의 앞선 쪽이 남긴 것도): 이 탭에서 누르지 않은 동의가
    *     학생 모르게 올라가지 않게 한다. 똑같은 사본은 가장 새 것 하나만 남긴다(dropCopies).
    *   계정 문서가 다른 곳에서 지워졌으면 그 동의로 고친 초안은 서버가 받지 않는다: 고르게 하지 않고 지운 뒤 지워졌다고 알린다(recoverStale과 같다).
    *   계정과 같은 동의의 초안은 dropSettled로 정리한다(가장 새 것이 계정과 똑같으면 앞선 사본까지).
@@ -367,7 +427,7 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
   }
   async function settleDrafts(id, my) {
     const asked = choices;
-    // 바퀴마다 초안이 줄어 끝이 있다. 다른 탭이 쉬지 않고 초안을 남기면 몇 바퀴에서 멈추고 고르게 둔다(스스로 이어 보내지 않는다).
+    // 바퀴마다 초안이 줄어 끝이 있다. 그래도 저장소에 초안이 쉬지 않고 새로 생기면 몇 바퀴에서 멈추고 고르게 둔다(스스로 이어 보내지 않는다).
     for (let round = 0; ; round++) {
       if (status.status !== 'local-conflict' || !Number.isSafeInteger(status.revision)) return;
       if (!settleRound(id)) break;
@@ -415,6 +475,12 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
     return mine === epoch && accountId === id;
   }
   function close() {
+    // 미뤄 둔 치우기(다시 적용한 저장이나 고른 초안이 계정에 닿은 뒤의 옛 사본 정리)가 아직 돌지 않았으면 닫기 전에 끝낸다. 닫으면 그 치우기가
+    // 사라져, 같은 탭에서 다시 열 때(계정 바뀜 · 세션이 다시 이어짐) 이미 계정에 들어간 옛 사본을 고르라고 묻고, 그것을 고르면 학생이 되돌린 값이
+    // 되살아난다(무작위 시험 씨앗 712386). 보낼 것이 있거나 고르기를 기다리거나, 스스로 푸는 일(판 충돌 · 동의 어긋남)이나 고르기 · 동의 주기 · 지우기가
+    // 아직 돌고 있으면 그 사본이 아직 고침의 기록이라 남긴다(충돌을 풀다 이어 보내던 초안을 고르게 하려고 다시 여는 길도 여기로 온다).
+    const settled = sweep && accountId && !cleanAfterSave && !isReapplying() && !recovering() && !choosing && !isGiving() && !isRenewing() && !isRemoving();
+    if (settled && status.status === 'synced' && status.pending !== true) dropDrafts(accountId, () => true);
     epoch++;
     try { sync?.close(); } catch {}
     accountId = null; doc = null; lastOp = null; orphan = null; preferLocal = false; cleanAfterSave = false; sweep = false; sendFailed = false; consentChanged = false; carried = false; phase = 'closed';
@@ -479,7 +545,7 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
    * 다시 동의가 계정에 닿은 뒤 이 탭에 남은 옛 판 초안(고르지 않은 것)을 치운다. 계정은 이제 옛 판 동의로 고친 것을 받지 않으니 어느 길로도 보낼 수 없고,
    * 남겨 두면 다음에 열 때 「다른 기기에서 동의가 바뀌었다」고 잘못 알린다. 학생은 보이던 조건 위에 다시 동의했다.
    */
-  const dropOldDrafts = (id) => { if (dropDrafts(id, (state) => !!state.consent && state.consent.v < CONSENT_VERSION)) emit(); };
+  const dropOldDrafts = (id) => { const before = readDrafts(id); if (dropDrafts(id, (state) => !!state.consent && state.consent.v < CONSENT_VERSION)) { relist(id, before); emit(); } };
   /**
    * 다시 동의하기 전에 화면의 문서를 계정의 지금 판 위에 맞춘다: 계정 것을 다시 보고(다른 기기가 그새 고쳤거나 지웠을 수 있다), 판 충돌을 끝까지 풀고, 남은 초안을 정리한다.
    * 맞추지 않고 동의를 만들면 동의의 base와 보내는 판이 어긋나 서버가 받지 않는다. 계정 것을 보지 못했거나 다 풀지 못했으면 false.
@@ -551,9 +617,12 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
     if (!sync || !accountId) return false;
     const my = epoch, id = accountId, same = () => my === epoch && accountId === id;
     // 스스로 푸는 일(판 충돌 · 동의 어긋남)이 끝난 뒤에 지운다: 그 일이 지운 뒤에 끝나면 이 탭이 지운 것을 「다른 곳에서 지워졌어요」로 알린다.
-    if (!(await quiet(my)) || isRemoving()) return false;
+    // 기다림이 끝난 뒤 계정을 다시 본다: quiet는 기다림이 끝난 순간의 세대만 보아, 그 뒤 같은 흐름에서 다른 계정을 열면 그 계정의 문서를 지운다(끝 판 GPT GA2).
+    if (!(await quiet(my)) || !same() || isRemoving()) return false;
     removing = my;
     let ok = false;
+    // 지우기 전까지 이 탭이 그 계정에 보낸 동의. 지우기가 닿으면 이것만 버린다(카본 A2 · GPT GA3).
+    const seen = [...(sentConsents.get(id) || [])];
     try {
       try { ok = await sync.remove(); } catch { ok = false; }
       // 이 탭의 지우기가 계정에 닿았으면, 마무리를 기다리는 사이 같은 계정을 다시 열었어도 지운 것이다(새로 연 쪽은 지운 계정을 받는다).
@@ -572,6 +641,9 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
       phase = phaseFor(); emit();
       return ok;
     } finally {
+      // 계정의 문서가 지워졌으면(이 탭의 지우기가 닿았거나 다시 보니 비었다) 지우기 전까지 이 탭이 그 계정에 보낸 동의 기록도 버린다: 거둔 동의를
+      // 탭 메모리에 두지 않는다. 기다리는 사이 같은 계정을 다시 열어 새로 준 동의의 기록은 남긴다(카본 A2 · GPT GA3).
+      if (ok === true) forget(id, seen);
       if (removing === my) {
         removing = null;
         // 지우지 못했다: 지우는 동안 미뤄 둔 충돌 풀기(고른 초안 올리기 · 고침 다시 적용)를 이어 한다. 학생이 다시 시도를 누르지 않아도 멈춰 있지 않게.
@@ -628,7 +700,7 @@ export function createStudyAccount({ request, storage = globalThis.sessionStorag
   };
   const clearNotice = () => { deletedElsewhere = false; consentChanged = false; emit(); };
   const takeOrphan = () => { const op = orphan; orphan = null; return op; };
-  /** 로그아웃 때 올리지 못한 이 문서의 초안 · 복구 기록을 지운다(학생이 확인한 뒤에만, 공용 기기에 성적 · 돈을 남기지 않게). */
-  const discardLocal = (id = accountId) => { if (!id) return; if (accountId === id) close(); wipe(id); emit(); };
+  /** 로그아웃 때 올리지 못한 이 문서의 초안 · 복구 기록과 이 탭이 그 계정에 보낸 동의 기록을 지운다(학생이 확인한 뒤에만, 공용 기기에 성적 · 돈을 남기지 않게). */
+  const discardLocal = (id = accountId) => { if (!id) return; if (accountId === id) close(); wipe(id); sentConsents.delete(id); emit(); };
   return Object.freeze({ open, close, snapshot, write, give, renew, remove, pickDraft, useAccount, retry, clearNotice, discardLocal, takeOrphan });
 }
