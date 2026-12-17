@@ -86,6 +86,16 @@ body.is-recording .stage::before { content: ''; position: absolute; inset: 0; z-
 /* 좁은 화면: 얼굴이 띠에 닿지 않게 영상을 조금 내린다. 회차 표는 12-17부터 내 말 글로 보기 단추가 아랫줄로 내려가 320에서도 들어가므로 숨기지 않고,
    글꼴이 넓게 그려져 언어 단추에 닿을 때는 장면 이름만 줄임표로 줄인다(위아래 여백은 그림자가 잘리지 않게) */
 @media (max-width: 340px) { .ep span { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 8px 0; margin: -8px 0; } .layer { object-position: 50% 4%; } .loop { object-position: 50% 22%; } }
+/* 2화와 3화(이야기판, body.story)의 좁은 화면 회차 표: 회차를 위에 작게, 장면 이름을 아래에 세운다. 한 줄로는 몽골어 이름(「Захирал хүрэлцэн ирлээ」 22자)이
+   글꼴이 넓은 기기에서 언어 단추에 닿아 잘렸다(12-17). 띠 전체 높이(67px)와 언어 단추의 자리는 그대로이고, 글이 두 줄이 된 만큼 줄 사이를 좁힌다.
+   1화는 이름이 짧아 위의 한 줄 그대로 둔다 */
+@media (max-width: 340px) {
+ .story .top { gap: 5px; }
+ .story .top-row { align-items: flex-start; }
+ .story .ep { display: grid; gap: 1px; line-height: 1.15; }
+ .story .ep b { font-size: 12px; }
+ .story .ep span { font-size: 14.5px; }
+}
 
 .app.crowded .subs, .app.crowded .slate, .app.slate-tight .slate { visibility: hidden; }
 /* 회차 표지 · 장면 끝 */
