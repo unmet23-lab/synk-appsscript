@@ -1,0 +1,23 @@
+{
+ "_예산": 60,
+ "M3": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M3",
+  "key": "shakes her head once, small and slow",
+  "ratio": "16:9"
+ },
+ "M18": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "18",
+  "dur": "6초",
+  "proj": "omni",
+  "start": "M18",
+  "key": "the lid comes down onto the base with a soft click",
+  "ratio": "16:9"
+ }
+}
