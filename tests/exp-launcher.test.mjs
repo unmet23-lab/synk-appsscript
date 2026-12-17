@@ -575,7 +575,8 @@ test('3개 체험 앱: 같은 QR 생성기를 /shared-qr/에서 내고, 진행�
   assert.match(team.headers['content-security-policy'], /default-src 'self'; script-src 'self'/);
   assert.equal(team.headers['referrer-policy'], 'no-referrer');
 
-  const read = (app, f) => readFileSync(path.join(ROOT, 'experiences', app, 'public', f), 'utf8');
+  // Windows 사본은 공개 파일을 CRLF로 받는다(core.autocrlf). 아래 정규식은 LF 기준이라 여기서 줄끝을 맞춘다.
+  const read = (app, f) => readFileSync(path.join(ROOT, 'experiences', app, 'public', f), 'utf8').replace(/\r\n/g, '\n');
   // 궤도 04: 방 만든 카드와 진행자 제어판의 역할별 QR, 대기 줄 미리 보기, 확대 모달
   const oApp = read('exp-orbit04', 'app.mjs');
   const oHtml = read('exp-orbit04', 'index.html');
@@ -616,7 +617,8 @@ function divEnd(html, openTag) {
 }
 
 test('화면 교차 검수 반영: 런처 모달과 명령창 격리, 넘침, 모달 안 알림, 쉬운 말, 초점선, 세 앱 QR 모달의 inert와 안전 중단', () => {
-  const read = (app, f) => readFileSync(path.join(ROOT, 'experiences', app, 'public', f), 'utf8');
+  // Windows 사본은 공개 파일을 CRLF로 받는다(core.autocrlf). 아래 정규식은 LF 기준이라 여기서 줄끝을 맞춘다.
+  const read = (app, f) => readFileSync(path.join(ROOT, 'experiences', app, 'public', f), 'utf8').replace(/\r\n/g, '\n');
   const lApp = read('exp-launcher', 'app.mjs');
   const lHtml = read('exp-launcher', 'index.html');
   const lCss = read('exp-launcher', 'styles.css');
