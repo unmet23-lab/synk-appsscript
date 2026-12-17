@@ -115,7 +115,7 @@
 - `canonical`: `https://synk.im/en/guides/ai-video-ad-cost/`
 - `hreflang`: `ko` → `https://synk.im/guides/ai-video-ad-cost/`, `en` → `https://synk.im/en/guides/ai-video-ad-cost/`, `x-default` → `https://synk.im/guides/ai-video-ad-cost/`
 - `og:type`: `article`
-- `og:image`: `https://synk.im/assets/v13/og/studio-en.jpg?v=b187c13ed5`
+- `og:image`: `https://synk.im/assets/v13/og/studio-en.jpg?v=b38e4eb5c1`
 - JSON-LD `@graph`: `Organization(#org)` + `Article(#article, inLanguage: "en", datePublished: "2026-12-10", dateModified: "2026-12-10")` + `FAQPage(#faq, inLanguage: "en")` + `BreadcrumbList` (`Home` → `Practical Guides` → `AI Model Video Ad Pricing and Workflow`)
 
 ### Hero (`section.say.page.short`)

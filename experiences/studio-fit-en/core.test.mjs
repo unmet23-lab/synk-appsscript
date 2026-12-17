@@ -705,7 +705,7 @@ test('index.html: 제목, 설명, canonical, hreflang 셋, OG, 방문 측정 1�
     '<html lang="en">', '<title>60-Second Ad Quote Check | SYNK PULSE</title>', '<link rel="canonical" href="https://synk.im/en/studio/fit/">',
     '<link rel="alternate" hreflang="ko" href="https://synk.im/studio/fit/">', '<link rel="alternate" hreflang="en" href="https://synk.im/en/studio/fit/">',
     '<link rel="alternate" hreflang="x-default" href="https://synk.im/studio/fit/">', '<meta property="og:url" content="https://synk.im/en/studio/fit/">',
-    '<meta property="og:image" content="https://synk.im/assets/v13/og/studio-en.jpg?v=b187c13ed5">', `<meta name="description" content="${COPY.lead}">`,
+    '<meta property="og:image" content="https://synk.im/assets/v13/og/studio-en.jpg?v=b38e4eb5c1">', `<meta name="description" content="${COPY.lead}">`,
   ]) assert.equal(html.split(s).length, 2, s);
   assert.equal((html.match(/visit-count\.js/g) || []).length, 1);
   const graph = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1])['@graph'];
