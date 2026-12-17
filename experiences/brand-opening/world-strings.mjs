@@ -75,7 +75,7 @@ export default {
  // 한 줄은 배경의 두 팀과 내가 무슨 사이인지 알려 준다(12-16 첫 화면 검수 지적). 지금 열린 2화까지의 일만 말한다: 지원서의 팀은 선배를 부르는 말에 따라
  // 정해지기도 하니 「고른다」고 쓰지 않고, 합격과 무대는 3화 뒤의 일이라 되는 일처럼 쓰지 않는다.
  'opening.concert.alt':{ko:'강 건너 도심 불빛과 남산서울타워가 보이는 밤의 한강 둔치 무대에서 조명 아래 춤추며 공연하는 여성 네 명과 응원봉을 든 관객',en:'Four women dancing under light beams on a nighttime Han River stage, with city lights and Namsan Seoul Tower across the water and a crowd holding lightsticks',mn:'Хан мөрний эрэг дээр шөнийн концерт болж, цаана нь хотын гэрэлтсэн барилгууд болон Намсан цамхаг харагдана. Тайзан дээр гэрлийн цацраг дор дөрвөн эмэгтэй бүжиглэн үзүүлбэр үзүүлж, үзэгчид гэрэлт саваа барьж байна'},
- 'opening.concert.line':{ko:'장면마다 한국어로 말하며 리벳이나 녹틴 오디션에 도전해요',en:'Speak Korean in every scene and audition for RIVET or NOCTIN',mn:'Хэсэг бүрд солонгосоор ярьж RIVET эсвэл NOCTIN хамтлагийн шалгаруулалтад ороорой'},
+ 'opening.concert.line':{ko:'장면마다 한국어로 말하며 아이돌 그룹 리벳이나 녹틴의 오디션에 도전해요',en:'Speak Korean in every scene and audition for K-pop group RIVET or NOCTIN',mn:'Хэсэг бүрд солонгосоор ярьж RIVET эсвэл NOCTIN хамтлагийн шалгаруулалтад ороорой'},
  'opening.concert.lang':{ko:'화면 언어 바꾸기. 지금 언어: {lang}',en:'Change screen language. Current: {lang}',mn:'Дэлгэцийн хэл солих. Одоогийн хэл: {lang}'},
 
  // ── 홈: 장소·머리·상태 ──

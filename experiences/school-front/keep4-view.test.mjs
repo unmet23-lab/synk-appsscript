@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {keep4Model,keep4CardText,keep4CardHtml,keep4IcsOf,roundLine,cannotDownload,K4} from './keep4-view.mjs';
+import {keep4Model,keep4CardText,keep4CardHtml,keep4IcsOf,keep4FullMock,roundLine,cannotDownload,K4,MOCK_URL} from './keep4-view.mjs';
 import {keep4State,safeState,HOST_METHODS} from './school-host.mjs';
 import {readTopikCalendar} from '../play-common/topik-calendar.mjs';
 
@@ -60,6 +60,18 @@ test('점검: 짧은 모의로 채우고 「점검」이라 부르지 않는다.
  assert.equal(m.plan.phase,'check');assert.equal(m.todo,'mock');
  const c=keep4CardText(m,'ko');assert.equal(c.todo,'짧은 모의 풀기(10문제, 15분)');
  assert.doesNotMatch(all(m),/이번 달 점검|점검/);
+});
+
+// 12-17 결정: 만료 6개월 전부터 짧은 모의, 시험 8주 전부터 실전 모의. 앱 안 실전 모의가 나오기 전에는 웹 모의시험으로 잇는다.
+test('실전 모의: 시험 8주 전 구간에만 웹 실전 모의시험을 권하고, 시험을 치른 뒤와 점검 구간에는 권하지 않는다',()=>{
+ assert.equal(MOCK_URL,'https://synk.im/korean/topik-mock/');
+ const planned={cycleId:'cy-a',round:113,exam:'2027-07-04',announce:'2027-08-12',at:1};
+ assert.equal(keep4FullMock(model({announced:'2025-12-01',plannedRound:planned},'2027-06-01')),true,'고른 회차 8주 전');
+ assert.equal(keep4FullMock(model({announced:'2025-12-01',plannedRound:planned},'2027-07-10')),false,'시험을 치르고 결과를 기다리는 동안');
+ assert.equal(keep4FullMock(model({announced:'2025-12-01'},'2027-06-10')),false,'만료 6개월 전 점검 구간은 짧은 모의');
+ assert.equal(keep4FullMock(model({announced:'2025-12-01'},'2027-01-10')),false,'평소');
+ assert.equal(keep4FullMock({kind:'empty'}),false);
+ for(const l of ['ko','en','mn'])assert.ok(K4.fullMock[l]&&K4.fullMockNote[l],l);
 });
 
 test('컴백 준비: 고른 회차, 시험까지 남은 주, 발표일. 발표일이 지나면 새 발표일과 「이번에는…」',()=>{

@@ -721,6 +721,7 @@ html:lang(mn) .ri small,html:lang(mn) .ask-q small{letter-spacing:-.015em}
 .k4-get4 h2{margin-top:4px;font-size:20px;font-weight:640;letter-spacing:-.024em}
 .k4-get4 .k4-sub{margin-top:6px;font-size:15px}
 .k4-list{margin-top:14px}
+.k4-top .k4-full{margin-top:16px}.k4-top .k4-full+.k4-sub{margin-top:6px;font-size:14px}
 .k4-list>*{width:100%;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--kl);font-size:15px;font-weight:600;color:var(--k);text-align:left;text-decoration:none}
 /* 칸이 들어와 좁아진 첫 장면: 긴 말(몽골어)은 겹치지 않고 안에서 넘긴다 */
 @media (max-width:899px) and (orientation:portrait){

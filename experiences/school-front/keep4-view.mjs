@@ -60,6 +60,8 @@ export const K4=Object.freeze({
  shortMock:t('짧은 모의 풀기','Short practice test','Богино сорил'),
  forms:t('4급 문형 연습','Level 4 grammar','4-р түвшний дүрэм'),
  freeMock:t('무료 TOPIK 실전 모의시험','Free TOPIK full practice test','TOPIK-ийн үнэгүй бүрэн сорил'),
+ fullMock:t('TOPIK 실전 모의시험 풀기','Take a TOPIK full practice test','TOPIK-ийн бүрэн сорил өгөх'),
+ fullMockNote:t('실제 시험과 같은 순서와 시간으로 푸는 무료 웹 모의시험이에요.','A free web test in the same order and timing as the real one.','Жинхэнэ шалгалттай ижил дараалал, хугацаатай, вэб дээрх үнэгүй сорил.'),
  soon:t('4급 과정은 준비 중이에요. 그동안 아래 연습으로 4급 문제에 익숙해질 수 있어요.','The level 4 course is being prepared. Meanwhile these let you get used to level 4 questions.','4-р түвшний хөтөлбөрийг бэлтгэж байна. Энэ хооронд доорх дасгалуудыг хийж, 4-р түвшний асуултад дасаарай.'),
  resultDate:t('성적 발표일','Result date','Дүн гарсан өдөр'),
  resultHelp:t('성적표에 적힌 발표일만 적어요. 점수나 수험번호는 받지 않아요.','Only the result date on your score report. We don’t ask for scores or test numbers.','Зөвхөн дүнгийн хуудсан дээрх өдрийг бичнэ. Оноо, шалгуулагчийн дугаар авахгүй.'),
@@ -130,6 +132,8 @@ export function keep4Model({keep4,calendar=null,dueCount=0,examDate}={}){
  return {kind:'plan',plan,todo,today,room,dueCount};
 }
 const T=(x,lang)=>x[lang]||x.ko;
+/** 시험 8주 전 구간(prepare)에는 실전 모의를 권한다(12-17 결정: 앱 안 실전 모의가 나오기 전까지는 웹 모의시험으로 잇는다). 시험을 치르고 결과를 기다리는 동안은 권하지 않는다. */
+export const keep4FullMock=m=>m?.kind==='plan'&&m.plan.phase==='prepare'&&m.plan.planned?.state!=='waiting';
 function todoText(m,lang,dueCount){return T(m.todo==='review'?K4.todoReview(dueCount):m.todo==='mock'?K4.todoMock:m.todo==='plan'?K4.todoPlan:m.todo==='new'?K4.todoNew:K4.todoForms,lang);}
 /** 회차 한 줄: 회차, 접수 기간, 시험일, 발표일. */
 export function roundLine(r,lang){
@@ -267,6 +271,7 @@ export function mountKeep4(box,ctx){
   box.innerHTML=`<div class="k4">
    ${p?`<section class="k4-top">${c.date?`<p class="k4-date" tabindex="-1" data-focus><b>${esc(c.date)}</b> <small>${esc(c.dateNote)}</small></p>`:''}${c.sub?`<p class="k4-sub"${c.date?'':' tabindex="-1" data-focus'}>${esc(c.sub)}</p>`:''}${p.enough?`<p class="k4-sub">${esc(L(K4.enoughNote))}</p>`:''}${c.note?`<p class="k4-sub">${esc(c.note)}</p>`:''}${p.targetFrom==='need'?`<p class="k4-sub">${esc(L(K4.target(D3(p.target))))}</p>`:''}
     ${asking?'':`<button type="button" class="ink" data-act="todo"><b>${esc(c.todo)}</b>${ARROW}</button>`}
+    ${keep4FullMock(m)?`<div class="k4-list k4-full"><a href="${MOCK_URL}" target="_blank" rel="noopener">${esc(L(K4.fullMock))}${ARROW}</a></div><p class="k4-sub">${esc(L(K4.fullMockNote))}</p>`:''}
     ${ics?`<div class="k4-ics"><button type="button" class="line-btn" data-act="ics">${esc(L(K4.ics))}</button><small>${esc(L(K4.icsNote))}</small></div>`:''}</section>`
    :`<section class="k4-top"><h2 tabindex="-1" data-focus>${esc(L(K4.haveQ))}</h2><p class="k4-sub">${esc(L(K4.haveNote))}</p></section>`}
    ${asking?`<section class="k4-form">${dateForm}</section>`:''}
