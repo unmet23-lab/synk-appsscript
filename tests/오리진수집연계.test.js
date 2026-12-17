@@ -120,7 +120,7 @@ test('미리 보기는 아무것도 쓰지 않고, --실행은 17칸 줄(바탕�
   const 글 = p.글('ACADEMY');
   assert.equal((await p.돌림()).유입.length, 0);
   assert.equal(p.글('ACADEMY'), 글);
-  assert.deepEqual(fs.readdirSync(p.수집함).sort(), ['ACADEMY.jsonl', 'LIFE.jsonl', '기각색인.json'], '잠금과 임시 파일이 남지 않는다');
+  assert.deepEqual(fs.readdirSync(p.수집함).sort(), ['ACADEMY.jsonl', 'LIFE.jsonl', '기각색인.json', '들인카드.txt'], '잠금과 임시 파일이 남지 않는다');
 });
 
 test('잠금: 다른 쪽이 부서 하나라도 잡고 있으면 아무것도 쓰지 않고, 동시에 둘이 돌아도 줄이 겹치지 않는다', async (t) => {
@@ -1774,4 +1774,370 @@ test('[r3 P1-6] 분해표.핵심흐름에만 하드웨어 제작이 든 옛 줄�
   줄쓰기(p, 카드줄(1), 동결줄, 카드줄(3));
   장(1, 3);
   assert.deepEqual([(await p.돌림()).마감.length, 큐상태(p)], [1, ['answered']]);
+});
+
+/* ── 사람이 지운 줄 ─────────────────────────────────────────── */
+
+const 들인파일 = (p) => path.join(p.수집함, '들인카드.txt');
+const 들인목록 = (p) => { const { 카드, 지움 } = 연계.들인카드읽기(p.수집함); return [...카드].sort().map((id) => (지움.has(id) ? `지움 ${id}` : id)); };
+const 지우기 = (p, 부서, id) => p.쓰기(`${부서}.jsonl`, p.줄(부서).filter((o) => o.수집카드 !== id).map((o) => JSON.stringify(o)).join('\n') + '\n');
+
+test('사람이 지운 줄 ① 기획이 지운 줄은 다음 스냅샷이 같은 카드를 다시 줘도 들이지 않고, 미리 보기와 실행 출력에 부서 · 카드 · 제목을 보인다', async (t) => {
+  const p = 판(t);
+  p.새스냅샷(1, [출처항목(1), 출처항목(2)]);
+  assert.equal((await p.돌림()).유입.length, 2);
+  assert.deepEqual(들인목록(p), ['benchmark:1', 'benchmark:2']);
+  assert.match(fs.readFileSync(들인파일(p), 'utf8'), /^# [^\n]+\n# [^\n]+\nbenchmark:1\nbenchmark:2\n$/);
+  지우기(p, 'ACADEMY', 'benchmark:2'); // 주소가 열리지 않아 기획이 뺐다
+
+  p.새스냅샷(2, [출처항목(1), 출처항목(2), 출처항목(3)]);
+  const 본 = await p.돌림({ 실행: false });
+  assert.deepEqual(본.지운줄, [{ 부서: 'ACADEMY', 수집카드: 'benchmark:2', 제목: '제품 2', 처음: true }]);
+  assert.deepEqual([본.유입.map((x) => x.수집카드), 본.제외['사람이 지움']], [['benchmark:3'], 1]);
+  assert.deepEqual(들인목록(p), ['benchmark:1', 'benchmark:2'], '미리 보기는 목록을 쓰지 않는다');
+  const 부름 = (...a) => spawnSync(process.execPath, [도구, '동기화', ...a, '--원천', p.원천, '--수집함', p.수집함], { encoding: 'utf8', windowsHide: true });
+  for (const [인자, 머리] of [[[], '미리 보기'], [['--실행'], '동기화했다']]) {
+    const 나옴 = 부름(...인자);
+    assert.equal(나옴.status, 0, 나옴.stderr);
+    assert.match(나옴.stdout, new RegExp(`^${머리}.*사람이 지운 줄이라 넣지 않았다 1줄\\(처음 본 것 1줄\\)`));
+    assert.match(나옴.stdout, /\n {2}- ACADEMY benchmark:2 제품 2: 사람이 지운 줄이라 넣지 않았다\(처음 본 삭제다\. [^\n]*동기화 --실행 --되살림 benchmark:2로 다시 들인다\)/);
+  }
+  assert.deepEqual(p.줄('ACADEMY').map((o) => o.수집카드), ['benchmark:1', 'benchmark:3']);
+  assert.deepEqual(들인목록(p), ['benchmark:1', '지움 benchmark:2', 'benchmark:3'], '지운 카드도 목록에 남고 「지움」이 붙는다');
+  // 다음 실행부터는 이미 본 삭제다
+  const 또 = await p.돌림();
+  assert.deepEqual([또.유입.length, 또.지운줄], [0, [{ 부서: 'ACADEMY', 수집카드: 'benchmark:2', 제목: '제품 2', 처음: false }]]);
+  assert.match(부름().stdout, /사람이 지운 줄이라 넣지 않았다 1줄, [\s\S]*\(되살리려면 동기화 --실행 --되살림 benchmark:2\)/);
+  assert.deepEqual(p.줄('ACADEMY').map((o) => o.수집카드), ['benchmark:1', 'benchmark:3']);
+});
+
+test('사람이 지운 줄 ② 요약과 사전채점도 지운 카드를 후보로 다시 올리지 않는다', async (t) => {
+  const p = 판(t);
+  p.새스냅샷(1, [출처항목(1), 출처항목(2)]);
+  await p.돌림();
+  지우기(p, 'ACADEMY', 'benchmark:2');
+  const 요약 = await 요약본(p);
+  assert.deepEqual([요약.보임, 요약.제외['사람이 지움']], [['benchmark:1'], 1]);
+  const RSI = require('../tools/lib/오리진RSI.js');
+  const 채점 = RSI.후보사전채점({ 원천: p.원천, 수집함: p.수집함, 판: p.판폴더, 자산: path.join(p.문서뿌리, 'docs', '오리진', '자산') });
+  assert.equal(채점.제외['사람이 지움'], 1);
+  assert.ok(!JSON.stringify([채점.구현가능, 채점.조사필요]).includes('benchmark:2'));
+  assert.ok(JSON.stringify([채점.구현가능, 채점.조사필요]).includes('benchmark:1'));
+});
+
+test('사람이 지운 줄 ③ 다른 부서로 옮긴 줄과 손으로 되살린 줄은 지운 줄이 아니고, --되살림을 주면 그 실행에 다시 들인다', async (t) => {
+  const p = 판(t);
+  p.새스냅샷(1, [출처항목(1), 출처항목(2), 출처항목(4)]);
+  await p.돌림();
+  const [하나, 넷] = ['benchmark:1', 'benchmark:4'].map((id) => p.줄('ACADEMY').find((o) => o.수집카드 === id));
+  p.쓰기('SHIFT.jsonl', JSON.stringify({ ...하나, 부서: 'SHIFT' }) + '\n'); // 1은 SHIFT로 옮긴다
+  for (const id of ['benchmark:1', 'benchmark:2', 'benchmark:4']) 지우기(p, 'ACADEMY', id);
+  p.새스냅샷(2, [출처항목(1), 출처항목(2), 출처항목(4)]);
+  const 본 = await p.돌림();
+  assert.deepEqual([본.유입.length, 본.지운줄.map((x) => x.수집카드)], [0, ['benchmark:2', 'benchmark:4']]);
+  assert.deepEqual(p.줄('SHIFT').map((o) => o.수집카드), ['benchmark:1']);
+  assert.deepEqual(들인목록(p), ['benchmark:1', '지움 benchmark:2', '지움 benchmark:4']);
+  // 4는 손으로 되살리고, 2는 --되살림으로 다시 들인다
+  p.쓰기('ACADEMY.jsonl', JSON.stringify(넷) + '\n');
+  p.새스냅샷(3, [출처항목(1), 출처항목(2), 출처항목(4)]);
+  const 다시 = await p.돌림({ 되살림: ['benchmark:2'] });
+  assert.deepEqual([다시.유입.map((x) => x.수집카드), 다시.지운줄, 다시.되살린.map((x) => x.수집카드), 다시.알림], [['benchmark:2'], [], ['benchmark:2'], []]);
+  assert.deepEqual([...연계.지운카드들(p.수집함)], []);
+  const 그뒤 = await p.돌림();
+  assert.deepEqual([그뒤.유입, 그뒤.지운줄], [[], []]);
+});
+
+test('사람이 지운 줄 ④ 목록이 없으면 이번에는 가리지 않고 지금 수집함으로 만들고, 카드 id가 아닌 줄(병합 충돌 표시 등)이 있으면 아무것도 쓰지 않고 멈춘다', async (t) => {
+  const p = 판(t);
+  줄쓰기(p, 카드줄(7), { ...카드줄(8), 수집카드: '손으로 적은 이름' }); // 목록이 생기기 전부터 있던 줄, 카드 id 꼴이 아닌 손 id
+  p.새스냅샷(1, [출처항목(1)]);
+  const 없음알림 = /^들인카드\.txt이 없어 이번에는 사람이 지운 줄을 가리지 못했다\. 지운 적이 있으면 git에서 되살린 뒤 다시 돌린다/;
+  const 미리 = await p.돌림({ 실행: false });
+  assert.equal(fs.existsSync(들인파일(p)), false, '미리 보기는 목록을 만들지 않는다');
+  assert.ok(미리.알림.some((x) => 없음알림.test(x)), '[설계 검토] 목록이 없으면 미리 보기도 알린다');
+  const 처음 = await p.돌림();
+  assert.deepEqual([처음.유입.map((x) => x.수집카드), 처음.지운줄], [['benchmark:1'], []]);
+  assert.ok(처음.알림.some((x) => 없음알림.test(x)));
+  assert.ok(!(await p.돌림()).알림.some((x) => 없음알림.test(x)), '목록이 생긴 뒤에는 알리지 않는다');
+  assert.deepEqual(들인목록(p), ['benchmark:1', 'benchmark:7']);
+
+  const 성한 = fs.readFileSync(들인파일(p), 'utf8');
+  // union 병합이 두 쪽 id를 모두 남기고 차례가 섞인 목록도 읽는다
+  fs.writeFileSync(들인파일(p), `${성한}benchmark:0\r\n\r\nbenchmark:1\n`);
+  p.새스냅샷(2, [출처항목(1)]);
+  assert.deepEqual((await p.돌림()).알림, []);
+  assert.deepEqual(들인목록(p), ['benchmark:0', 'benchmark:1', 'benchmark:7'], '알린 적 없는 삭제(스냅샷에 없는 0)에는 「지움」을 붙이지 않는다');
+  for (const 깨진 of ['<<<<<<< ours\nbenchmark:9\n=======\nbenchmark:10\n>>>>>>> theirs\n', '=======\n', 'benchmark:1 benchmark:2\n', '지움\n', '되살림\n', '되살림 지움 benchmark:1\n']) {
+    fs.writeFileSync(들인파일(p), 성한 + 깨진);
+    const 앞 = p.글('ACADEMY');
+    p.새스냅샷(3, [출처항목(1), 출처항목(2)], [], '2026-12-05');
+    await assert.rejects(p.돌림(), (e) => e.코드 === 2 && /들인 카드 목록 \d+째 줄이 카드 id가 아니라 멈췄다/.test(e.message));
+    await assert.rejects(요약본(p), /들인 카드 목록/);
+    assert.equal(p.글('ACADEMY'), 앞);
+    assert.equal(fs.readFileSync(들인파일(p), 'utf8'), 성한 + 깨진);
+    fs.rmSync(path.join(p.원천, '2026-12-05'), { recursive: true, force: true });
+  }
+});
+
+test('사람이 지운 줄 ⑤ [GPT GA2 · 핵심 GA3] 실행 중에 목록에 생긴 줄을 덮지 않고, 실행 중에 깨지면 이번 id를 끝에 덧붙이고 알린다', async (t) => {
+  const p = 판(t);
+  p.새스냅샷(1, [출처항목(1), 출처항목(2)]);
+  await p.돌림();
+  지우기(p, 'ACADEMY', 'benchmark:2');
+  const 원래 = fs.readFileSync;
+  t.after(() => { fs.readFileSync = 원래; });
+  const 걸기 = (몇째, 고침) => {
+    let 번 = 0;
+    fs.readFileSync = function (파일, ...a) {
+      const r = 원래.call(this, 파일, ...a);
+      if (String(파일) === 들인파일(p) && ++번 === 몇째) 고침(파일);
+      return r;
+    };
+  };
+  // 동기화가 목록을 처음 읽은 바로 뒤에 다른 쪽이 9를 덧붙인다
+  걸기(1, (파일) => fs.appendFileSync(파일, 'benchmark:9\n'));
+  p.새스냅샷(2, [출처항목(1), 출처항목(2), 출처항목(3)]);
+  const 본 = await p.돌림();
+  fs.readFileSync = 원래;
+  assert.deepEqual([본.유입.map((x) => x.수집카드), 본.지운줄.map((x) => x.수집카드), 본.알림], [['benchmark:3'], ['benchmark:2'], []]);
+  assert.deepEqual(들인목록(p), ['benchmark:1', '지움 benchmark:2', 'benchmark:3', 'benchmark:9']);
+
+  // 실행 중에 목록이 깨지면(충돌 표시) 이번 줄은 끝에 덧붙이고 알린다. 다음 실행은 멈추고, 표시만 지우면 덧붙인 id가 남아 있다
+  const 성한 = 원래.call(fs, 들인파일(p), 'utf8');
+  걸기(1, (파일) => fs.appendFileSync(파일, '<<<<<<< ours\n'));
+  p.새스냅샷(3, [출처항목(1), 출처항목(2), 출처항목(3), 출처항목(4)]);
+  const 깨짐 = await p.돌림();
+  fs.readFileSync = 원래;
+  assert.deepEqual(깨짐.유입.map((x) => x.수집카드), ['benchmark:4']);
+  assert.deepEqual(깨짐.알림, ['들인카드.txt이 실행 중에 깨졌다(카드 id가 아닌 줄 1개, 다음 실행은 멈춘다). 이번 줄은 끝에 덧붙여 두었으니 충돌 표시만 지운다']);
+  assert.equal(원래.call(fs, 들인파일(p), 'utf8'), `${성한}<<<<<<< ours\n\nbenchmark:4\n`);
+  await assert.rejects(p.돌림(), /들인 카드 목록 \d+째 줄이 카드 id가 아니라 멈췄다/);
+  fs.writeFileSync(들인파일(p), 원래.call(fs, 들인파일(p), 'utf8').replace('<<<<<<< ours\n', ''));
+  지우기(p, 'ACADEMY', 'benchmark:4');
+  const 고친뒤 = await p.돌림();
+  assert.deepEqual([고친뒤.유입, 고친뒤.지운줄.map((x) => [x.수집카드, x.처음])], [[], [['benchmark:2', false], ['benchmark:4', true]]]);
+});
+
+test('사람이 지운 줄 ⑥ [GPT GA3] 알린 적 없는 삭제에는 「지움」을 붙이지 않아, 그 카드가 나중에 다시 오면 처음 본 삭제로 알린다', async (t) => {
+  const p = 판(t);
+  p.새스냅샷(1, [출처항목(1), 출처항목(2)]);
+  await p.돌림();
+  지우기(p, 'ACADEMY', 'benchmark:2');
+  p.새스냅샷(2, [출처항목(1)]); // 2가 빠진 스냅샷
+  const 빠짐 = await p.돌림();
+  assert.deepEqual(빠짐.지운줄, []);
+  assert.deepEqual(들인목록(p), ['benchmark:1', 'benchmark:2']);
+  p.새스냅샷(3, [출처항목(1), 출처항목(2)]);
+  const 옴 = await p.돌림();
+  assert.deepEqual(옴.지운줄, [{ 부서: 'ACADEMY', 수집카드: 'benchmark:2', 제목: '제품 2', 처음: true }]);
+  assert.deepEqual(들인목록(p), ['benchmark:1', '지움 benchmark:2']);
+});
+
+test('사람이 지운 줄 ⑦ [핵심 GPT GA1 · 다시 GA4] 도구는 목록을 다시 쓰지 않고 끝에 덧붙이기만 해서, 사람이 손본 글과 그새 덧붙은 줄을 덮지 않는다', async (t) => {
+  const p = 판(t);
+  p.새스냅샷(1, [출처항목(1), 출처항목(2)]);
+  await p.돌림();
+  지우기(p, 'ACADEMY', 'benchmark:2');
+  // 사람이 손본 글: 주석, 빈 줄, CRLF, 뒤섞인 차례, 끝 줄바꿈 없음
+  const 손본 = '# 손으로 단 주석\r\nbenchmark:2\r\n\r\n# 둘째 주석\r\nbenchmark:1';
+  fs.writeFileSync(들인파일(p), 손본);
+  const 원래 = fs.readFileSync;
+  t.after(() => { fs.readFileSync = 원래; });
+  let 번 = 0;
+  fs.readFileSync = function (파일, ...a) {
+    const r = 원래.call(this, 파일, ...a);
+    // 첫 덧붙이기가 목록을 읽은 바로 뒤(둘째 읽기)에 다른 쪽이 줄을 덧붙인다
+    if (String(파일) === 들인파일(p) && ++번 === 2) fs.appendFileSync(파일, '\nbenchmark:77\n');
+    return r;
+  };
+  p.새스냅샷(2, [출처항목(1), 출처항목(2), 출처항목(3)]);
+  const 본 = await p.돌림();
+  fs.readFileSync = 원래;
+  assert.deepEqual([본.유입.map((x) => x.수집카드), 본.지운줄.map((x) => x.수집카드), 본.알림], [['benchmark:3'], ['benchmark:2'], []]);
+  const 뒤 = 원래.call(fs, 들인파일(p), 'utf8');
+  assert.equal(뒤, `${손본}\nbenchmark:77\n\nbenchmark:3\n\n지움 benchmark:2\n`, '사람 글과 그새 덧붙은 줄은 그대로 앞에 남고, 도구 줄은 끝에만 붙는다');
+  assert.deepEqual(들인목록(p), ['benchmark:1', '지움 benchmark:2', 'benchmark:3', 'benchmark:77']);
+  await p.돌림();
+  assert.equal(원래.call(fs, 들인파일(p), 'utf8'), 뒤, '더할 것이 없으면 건드리지 않는다');
+});
+
+test('사람이 지운 줄 ⑧ [핵심 GPT GA2 · 다시 GA1 · GA3] 되살리기는 파일에 적지 않고 그 실행 한 번의 --되살림으로 하며, 두 PC가 덧붙인 줄은 union 병합에서 모두 남는다', async (t) => {
+  const p = 판(t);
+  p.새스냅샷(1, [출처항목(1), 출처항목(2)]);
+  await p.돌림();
+  지우기(p, 'ACADEMY', 'benchmark:2');
+  await p.돌림();
+  const 목록글 = fs.readFileSync(들인파일(p), 'utf8');
+  const 미리 = await p.돌림({ 실행: false, 되살림: ['benchmark:2'] });
+  assert.deepEqual([미리.유입.map((x) => x.수집카드), 미리.지운줄, 미리.되살린.map((x) => x.수집카드)], [['benchmark:2'], [], ['benchmark:2']]);
+  assert.deepEqual(p.줄('ACADEMY').map((o) => o.수집카드), ['benchmark:1'], '미리 보기는 쓰지 않는다');
+  const 부름 = (...a) => spawnSync(process.execPath, [도구, '동기화', ...a, '--원천', p.원천, '--수집함', p.수집함], { encoding: 'utf8', windowsHide: true });
+  const 나옴 = 부름('--되살림', 'benchmark:2', '--되살림', 'benchmark:1');
+  assert.equal(나옴.status, 0, 나옴.stderr);
+  assert.match(나옴.stdout, /, 되살림 1줄, /);
+  assert.match(나옴.stdout, /\n {2}↺ ACADEMY benchmark:2 제품 2: 사람이 지운 줄이었지만 --되살림으로 다시 들였다/);
+  assert.match(나옴.stdout, /\n {2}! --되살림 benchmark:1: 사람이 지운 줄로 기억한 카드가 아니라 할 일이 없다/);
+  for (const 나쁜 of ['지움', 'a b', '']) assert.equal(부름('--되살림', 나쁜).status, 2, 나쁜);
+  await assert.rejects(p.돌림({ 되살림: ['지움'] }), /--되살림의 값이 카드 id가 아니다/);
+
+  // 실행하면 들이고, 목록은 건드리지 않는다(덧붙일 새 id도 알린 삭제도 없다)
+  const 실행 = await p.돌림({ 되살림: ['benchmark:2'] });
+  assert.deepEqual([실행.유입.map((x) => x.수집카드), 실행.지운줄, 실행.알림], [['benchmark:2'], [], []]);
+  assert.equal(fs.readFileSync(들인파일(p), 'utf8'), 목록글);
+  assert.deepEqual([...연계.지운카드들(p.수집함)], []);
+  assert.equal((await 요약본(p)).제외['사람이 지움'], undefined);
+  const 그뒤 = await p.돌림();
+  assert.deepEqual([그뒤.유입, 그뒤.지운줄], [[], []], '되살림은 저장하지 않으니 다음 실행은 보통 줄로 본다');
+  // 되살린 뒤 다시 지우면 보통 삭제로 막는다(「지움」 줄이 이미 있어 처음 본 삭제로는 알리지 않는다)
+  지우기(p, 'ACADEMY', 'benchmark:2');
+  const 또 = await p.돌림();
+  assert.deepEqual([또.유입, 또.지운줄.map((x) => [x.수집카드, x.처음])], [[], [['benchmark:2', false]]]);
+  // 최신 스냅샷에 없는 카드는 되살리지 못하고 알린다
+  p.새스냅샷(2, [출처항목(1)]);
+  const 없음 = await p.돌림({ 되살림: ['benchmark:2'] });
+  assert.deepEqual([없음.유입, 없음.되살린], [[], []]);
+  assert.match(없음.알림.join('\n'), /--되살림 benchmark:2: 최신 스냅샷에 없거나 다른 거름에 걸려 되살리지 못했다/);
+
+  // 두 PC가 따로 끝에 덧붙인 줄은 union 병합에서 모두 남는다
+  const 바탕 = fs.readFileSync(들인파일(p), 'utf8');
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), '들인병합-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  for (const [이름, 글] of [['우리', `${바탕}benchmark:5\n`], ['바탕', 바탕], ['저쪽', `${바탕}benchmark:6\n지움 benchmark:1\n`]]) fs.writeFileSync(path.join(폴더, 이름), 글);
+  const 병합 = spawnSync('git', ['merge-file', '--union', '-p', '우리', '바탕', '저쪽'], { cwd: 폴더, encoding: 'utf8', windowsHide: true });
+  if (병합.error) { t.skip('git이 없다'); return; }
+  fs.writeFileSync(들인파일(p), 병합.stdout);
+  assert.deepEqual(들인목록(p), ['지움 benchmark:1', '지움 benchmark:2', 'benchmark:5', 'benchmark:6']);
+});
+
+test('사람이 지운 줄 ⑨ [핵심 GPT GA4 · GA5 · 다시 GA2] 통째로 빈 목록은 멈추고, 새 id는 수집함 바로 뒤에, 「지움」은 맨 끝에 붙여 장부 쓰기가 실패해도 들인 기록과 처음 본 삭제 안내를 잃지 않는다', async (t) => {
+  const p = 판(t);
+  p.새스냅샷(1, [출처항목(1), 출처항목(2)]);
+  await p.돌림();
+  const 성한 = fs.readFileSync(들인파일(p), 'utf8');
+  지우기(p, 'ACADEMY', 'benchmark:2');
+  for (const 빈 of ['', ' \r\n\n\t\n']) {
+    fs.writeFileSync(들인파일(p), 빈);
+    p.새스냅샷(2, [출처항목(1), 출처항목(2)], [], '2026-12-05');
+    const 앞 = p.글('ACADEMY');
+    await assert.rejects(p.돌림(), (e) => e.코드 === 2 && /들인 카드 목록이 통째로 비어 멈췄다/.test(e.message));
+    await assert.rejects(요약본(p), /통째로 비어/);
+    assert.equal(p.글('ACADEMY'), 앞);
+    assert.equal(fs.readFileSync(들인파일(p), 'utf8'), 빈);
+    fs.rmSync(path.join(p.원천, '2026-12-05'), { recursive: true, force: true });
+  }
+  fs.writeFileSync(들인파일(p), 성한);
+
+  // 장부 쓰기가 실패해도 새로 든 3은 목록에 남고, 2에는 「지움」이 붙지 않아 다음 실행이 다시 처음 본 삭제로 알린다
+  const 원래 = fs.writeFileSync;
+  t.after(() => { fs.writeFileSync = 원래; });
+  fs.writeFileSync = function (파일, ...a) {
+    if (path.basename(String(파일)).startsWith('.결정장부.json.')) throw Object.assign(new Error('디스크가 찼다'), { code: 'ENOSPC' });
+    return 원래.call(this, 파일, ...a);
+  };
+  p.새스냅샷(3, [출처항목(1), 출처항목(2), 출처항목(3)]);
+  await assert.rejects(p.돌림(), /디스크가 찼다/);
+  fs.writeFileSync = 원래;
+  assert.deepEqual(들인목록(p), ['benchmark:1', 'benchmark:2', 'benchmark:3'], '새 id는 남고 「지움」은 붙지 않았다');
+  지우기(p, 'ACADEMY', 'benchmark:3');
+  p.새스냅샷(4, [출처항목(1), 출처항목(2), 출처항목(3)]);
+  const 다시 = await p.돌림();
+  assert.deepEqual([다시.유입, 다시.지운줄.map((x) => [x.수집카드, x.처음])], [[], [['benchmark:2', true], ['benchmark:3', true]]], '장부 실패 뒤 사람이 지운 3도 다시 들이지 않는다');
+  assert.deepEqual(들인목록(p), ['benchmark:1', '지움 benchmark:2', '지움 benchmark:3']);
+});
+
+test('사람이 지운 줄 ⑩ [설계 검토] 실행 중에 사람이나 git이 쓸 수집함 파일을 바꾸면 처음 읽은 줄로 되쓰지 않고 아무것도 쓰지 않고 멈춘다', async (t) => {
+  const p = 판(t);
+  p.새스냅샷(1, [출처항목(1), 출처항목(2)]);
+  await p.돌림();
+  const 목록글 = fs.readFileSync(들인파일(p), 'utf8');
+  const 파일 = path.join(p.수집함, 'ACADEMY.jsonl');
+  const 사람글 = p.줄('ACADEMY').filter((o) => o.수집카드 !== 'benchmark:1').map((o) => JSON.stringify(o)).join('\n') + '\n';
+  const 원래 = fs.readFileSync;
+  t.after(() => { fs.readFileSync = 원래; });
+  let 번 = 0;
+  fs.readFileSync = function (이름, ...a) {
+    const r = 원래.call(this, 이름, ...a);
+    // 동기화가 ACADEMY를 처음 읽은 바로 뒤에 기획 담당이 1의 줄을 지운다
+    if (String(이름) === 파일 && ++번 === 1) fs.writeFileSync(이름, 사람글);
+    return r;
+  };
+  p.새스냅샷(2, [출처항목(1), 출처항목(2), 출처항목(3)]);
+  await assert.rejects(p.돌림(), (e) => e.코드 === 2 && /실행 중에 수집함 ACADEMY\.jsonl이 바뀌어 아무것도 쓰지 않고 멈췄다/.test(e.message));
+  fs.readFileSync = 원래;
+  assert.equal(fs.readFileSync(파일, 'utf8'), 사람글, '사람이 지운 줄이 돌아오지 않았다');
+  assert.equal(fs.readFileSync(들인파일(p), 'utf8'), 목록글);
+  // 다시 돌리면 1은 사람이 지운 줄로 알리고 3만 들인다
+  const 다시 = await p.돌림();
+  assert.deepEqual([다시.유입.map((x) => x.수집카드), 다시.지운줄.map((x) => [x.수집카드, x.처음])], [['benchmark:3'], [['benchmark:1', true]]]);
+});
+
+test('사람이 지운 줄 ⑪ [핵심 GPT 3회차 GA1 · GA2] 목록 만들기는 그새 생긴 파일을 덮지 않고, 덧붙이기는 늘 줄바꿈으로 시작하며 그새 지워진 파일은 다시 만든다', async (t) => {
+  const 원래읽기 = fs.readFileSync, 원래링크 = fs.linkSync;
+  t.after(() => { fs.readFileSync = 원래읽기; fs.linkSync = 원래링크; });
+  const 걸기 = (p, 몇째, 고침) => {
+    let 번 = 0;
+    fs.readFileSync = function (파일, ...a) {
+      if (String(파일) !== 들인파일(p)) return 원래읽기.call(this, 파일, ...a);
+      번 += 1;
+      try { const r = 원래읽기.call(this, 파일, ...a); if (번 === 몇째) 고침(파일, r); return r; } catch (e) { if (번 === 몇째) 고침(파일, null); throw e; }
+    };
+  };
+  const 남은임시 = (p) => fs.readdirSync(p.수집함).filter((n) => n.endsWith('.tmp'));
+
+  // 만들려고 읽은 바로 뒤(둘째 읽기, 파일 없음)에 다른 쪽이 「지움 benchmark:9」가 있는 목록을 되살린다 → 덮지 않고 그 글에 덧붙인다
+  const 가 = 판(t);
+  줄쓰기(가, 카드줄(1));
+  const 되살린글 = '# 머리\nbenchmark:1\n지움 benchmark:9\n';
+  걸기(가, 2, (파일) => fs.writeFileSync(파일, 되살린글));
+  가.새스냅샷(1, [출처항목(1), 출처항목(3)]);
+  const 본 = await 가.돌림();
+  fs.readFileSync = 원래읽기;
+  assert.deepEqual(본.유입.map((x) => x.수집카드), ['benchmark:3']);
+  assert.equal(fs.readFileSync(들인파일(가), 'utf8'), `${되살린글}\nbenchmark:3\n`, '되살린 글과 「지움 benchmark:9」가 그대로 남는다');
+  assert.deepEqual(남은임시(가), []);
+
+  // 덧붙이기가 읽은 바로 뒤에 다른 쪽이 끝 줄바꿈 없이 덧붙여도 줄이 붙지 않는다
+  const 나 = 판(t);
+  나.새스냅샷(1, [출처항목(1), 출처항목(2)]);
+  await 나.돌림();
+  지우기(나, 'ACADEMY', 'benchmark:2');
+  걸기(나, 2, (파일) => fs.appendFileSync(파일, 'benchmark:9'));
+  나.새스냅샷(2, [출처항목(1), 출처항목(2), 출처항목(3)]);
+  const 붙음 = await 나.돌림();
+  fs.readFileSync = 원래읽기;
+  assert.deepEqual([붙음.유입.map((x) => x.수집카드), 붙음.지운줄.map((x) => x.수집카드), 붙음.알림], [['benchmark:3'], ['benchmark:2'], []]);
+  assert.match(fs.readFileSync(들인파일(나), 'utf8'), /\nbenchmark:9\nbenchmark:3\n\n지움 benchmark:2\n$/);
+  assert.deepEqual(들인목록(나), ['benchmark:1', '지움 benchmark:2', 'benchmark:3', 'benchmark:9']);
+
+  // 덧붙이기가 읽은 바로 뒤에 파일이 지워지면 덧붙이기 열기가 새 파일을 만들지 않고, 처음 읽은 목록으로 다시 만든다
+  const 다 = 판(t);
+  다.새스냅샷(1, [출처항목(1), 출처항목(2)]);
+  await 다.돌림();
+  지우기(다, 'ACADEMY', 'benchmark:2');
+  await 다.돌림();
+  걸기(다, 2, (파일) => fs.rmSync(파일));
+  다.새스냅샷(2, [출처항목(1), 출처항목(2), 출처항목(3)]);
+  const 지워짐 = await 다.돌림();
+  fs.readFileSync = 원래읽기;
+  assert.deepEqual([지워짐.유입.map((x) => x.수집카드), 지워짐.알림], [['benchmark:3'], []]);
+  assert.match(fs.readFileSync(들인파일(다), 'utf8'), /^# [^\n]+\n# [^\n]+\nbenchmark:1\n지움 benchmark:2\nbenchmark:3\n$/, '머리부터 다시 만들고 지움 기억도 지킨다');
+
+  // 하드 링크를 못 거는 파일 시스템이면 있으면 실패하는 열기로 만든다
+  const 라 = 판(t);
+  fs.linkSync = () => { throw Object.assign(new Error('하드 링크 없음'), { code: 'EPERM' }); };
+  라.새스냅샷(1, [출처항목(1)]);
+  await 라.돌림();
+  fs.linkSync = 원래링크;
+  assert.match(fs.readFileSync(들인파일(라), 'utf8'), /^# [^\n]+\n# [^\n]+\nbenchmark:1\n$/);
+  assert.deepEqual(남은임시(라), []);
+
+  // 만들 때마다 그새 생겼다고 나오고 읽으면 없으면 세 번 돌고 알린다(덮지도 만들지도 않는다)
+  const 마 = 판(t);
+  fs.linkSync = () => { throw Object.assign(new Error('있다'), { code: 'EEXIST' }); };
+  마.새스냅샷(1, [출처항목(1)]);
+  const 흔들림 = await 마.돌림();
+  fs.linkSync = 원래링크;
+  assert.ok(흔들림.알림.includes('들인카드.txt이 적는 사이 계속 생기고 없어져 이번에는 적지 못했다(다음 실행이 다시 적는다)'));
+  assert.equal(fs.existsSync(들인파일(마)), false);
+  assert.deepEqual(남은임시(마), []);
 });

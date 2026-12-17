@@ -118,3 +118,6 @@ experiences/synk-ai-manual/src/kit/** text eol=lf
 experiences/synk-ai-manual/src/data/patchnotes*.json text eol=lf
 desktop/assets/books/** text eol=lf
 docs/마케팅/온라인마케팅지도/engagement/company/book-patchnotes*.json text eol=lf
+
+# 오리진 수집 동기화의 들인 카드 목록(tools/오리진수집연계.js)은 한 줄에 카드 id 하나다. 두 쪽이 따로 더한 id는 모두 남는 것이 맞는 병합이다(2026-12-17).
+docs/오리진/수집함/들인카드.txt merge=union text eol=lf
