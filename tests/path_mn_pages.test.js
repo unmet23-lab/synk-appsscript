@@ -127,6 +127,39 @@ test('쪽마다 몽골어, 방문 셈 태그, 60초 확인 단추 하나가 있�
   }
 });
 
+/** 쪽 본문의 바깥 원문 링크(새 탭) 주소들 */
+const sourceLinks = (body) => [...body.matchAll(/<a [^>]*href="(https?:\/\/[^"]+)"[^>]*target="_blank" rel="noopener"/g)].map((m) => m[1]);
+
+test('쪽마다 원문 링크, 확인일, 환율 날짜가 있고 몽골은행 링크는 목록 쪽과 이번 주 쪽의 환율 줄에 붙는다', async (t) => {
+  const data = await loadFile(DATA);
+  const rateUrl = data.MNT_RATE.source.url;
+  const r = await real();
+  const ids = new Set(data.PROGRAMS.filter((p) => p.example === false).map((p) => p.id));
+  for (const [f, html] of r.files) {
+    const body = mainOf(html);
+    const name = path.relative(ROOT, f);
+    assert.ok(sourceLinks(body).length >= 1, `${name}: 원문 링크가 없습니다`);
+    assert.ok(body.includes(data.MNT_RATE.rateDate), `${name}: 환율 날짜가 없습니다`);
+    assert.match(body, /\d{4}-\d{2}-\d{2}/, name);
+    const id = path.basename(path.dirname(f));
+    const rateSrc = (body.match(/class="mn-rate-src"/g) || []).length;
+    if (ids.has(id)) {
+      assert.equal(rateSrc, 0, `${name}: 과정 쪽은 원문 목록에 몽골은행 링크가 따로 있다`);
+      assert.ok(sourceLinks(body).includes(rateUrl), name);
+    } else {
+      assert.equal(rateSrc, 1, `${name}: 환율 줄 끝 몽골은행 링크가 하나여야 한다`);
+      assert.ok(body.includes(`<a class="mn-rate-src" href="${rateUrl}" target="_blank" rel="noopener">${mn.TEXT.srcRate.mn}`), name);
+    }
+  }
+  // 바뀐 것이 하나도 없는 주의 이번 주 쪽도 원문 링크와 환율 날짜를 싣는다
+  const repo = fakeRepo(t, [['2026-12-01', sameData], ['2026-12-05', sameData]]);
+  const out = await mn.render({ root: repo.dir, dataRel: repo.rel, date: '2026-12-08', outDir: path.join(repo.dir, 'out') });
+  const empty = mainOf(out.files.get(path.join(repo.dir, 'out', 'this-week', 'index.html')));
+  assert.ok(empty.includes(mn.TEXT.none.mn), '바뀐 것이 없다는 줄이 있어야 한다');
+  assert.ok(sourceLinks(empty).includes(rateUrl));
+  assert.ok(empty.includes(data.MNT_RATE.rateDate));
+});
+
 test('짓는 주소가 행동 목록, 공개 측정 범위, sitemap의 몽골어 유학 주소와 꼭 같다', async () => {
   const r = await real();
   const routes = [...r.routes].sort();
@@ -240,7 +273,7 @@ test('환율 날짜가 15일 지나면 투그릭 금액이 빠지고 원과 환�
   for (const [f, html] of out.files) {
     const body = mainOf(html);
     assert.doesNotMatch(body, /\d ₮/, f);
-    if (!f.includes(`${path.sep}this-week${path.sep}`)) assert.ok(body.includes('2026-11-20'), f);
+    assert.ok(body.includes('2026-11-20'), f);
   }
   const jb = (await loadFile(repo.file)).PROGRAMS.find((p) => p.id === 'jbnu-ug');
   const total = jb.costs.tuition + (jb.costs.dorm || 0) + (jb.oneTimeCosts || []).reduce((n, x) => n + x.won, 0);

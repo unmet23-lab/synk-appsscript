@@ -325,6 +325,9 @@ main .top{--kr:'SYNK Sans','Pretendard','Apple SD Gothic Neo','Malgun Gothic',sy
 .mn-rows .ended dt,.mn-rows .ended dd{color:#6b6b6b}
 .mn-end{margin-left:10px;font-size:13px;font-weight:700;color:#0a0a0a;white-space:nowrap}
 .mn-note b{font-weight:700;color:var(--ink)}
+.mn-rate-src{display:inline-block;color:var(--ink);font-weight:700;white-space:nowrap;transition:opacity .2s}
+.mn-rate-src:hover{opacity:.62}
+.mn-rate-src i{font-style:normal}
 .mn-sec .tlink{margin-top:14px;color:var(--ink)}
 .mn-src{list-style:none;margin:0;padding:0;border-top:1px solid var(--ink)}
 .mn-src li{border-bottom:1px solid var(--line);padding:14px 0}
@@ -434,10 +437,14 @@ const notice = () => `<p class="mn-notice">${esc(T('notice'))}</p>`;
 const act = () => `<div class="mn-act"><a class="btn" href="${CHECK_URL}" hreflang="mn" data-mn-check>${esc(T('cta'))} <i aria-hidden="true">→</i></a><p>${esc(T('ctaNote'))}</p></div>`;
 const guideLink = (url) => `<a class="tlink" href="${esc(url)}" target="_blank" rel="noopener">${esc(T('openGuide'))} <i aria-hidden="true">↗</i></a>`;
 
-function rateNote(rate, rateRaw, mntDays) {
+// 과정 쪽은 원문 목록에 몽골은행 링크가 따로 있다. 목록 쪽과 이번 주 쪽은 이 줄 끝에 원문 링크를 붙인다.
+function rateNote(rate, rateRaw, mntDays, { source = false } = {}) {
+  const link = source
+    ? ` <a class="mn-rate-src" href="${esc(rateRaw.source.url)}" target="_blank" rel="noopener">${esc(T('srcRate'))} <i aria-hidden="true">↗</i></a>`
+    : '';
   return rate
-    ? `<p class="mn-note">${TH('rateLine', { rate: rateRaw.perWon, date: rateRaw.rateDate })}</p>`
-    : `<p class="mn-note">${TH('rateStale', { date: rateRaw.rateDate, days: mntDays })}</p>`;
+    ? `<p class="mn-note">${TH('rateLine', { rate: rateRaw.perWon, date: rateRaw.rateDate })}${link}</p>`
+    : `<p class="mn-note">${TH('rateStale', { date: rateRaw.rateDate, days: mntDays })}${link}</p>`;
 }
 
 function tail(shell) {
@@ -610,7 +617,7 @@ ${g.rows.join('\n')}
     </ul>`).join('\n')}
     </div>
     <p class="mn-note">${esc(T('costNote'))}${all.some(({ p }) => p.level === 'undergraduate') ? ` ${esc(T('listTuitionNote'))}` : ''}</p>
-    ${rateNote(rate, rateRaw, ctx.mntDays)}
+    ${rateNote(rate, rateRaw, ctx.mntDays, { source: true })}
     <a class="mn-week" href="${WEEK_ROUTE}"><span><b>${esc(T('weekLinkTitle'))}</b><span>${esc(T('weekLinkSub'))}</span></span><i aria-hidden="true">→</i></a>
   </div>
 </section>
@@ -643,7 +650,7 @@ function fieldLabel(key, fmt) {
 }
 
 function weekPage(all, week, ctx) {
-  const { fmt, shell, assets, built } = ctx;
+  const { fmt, rate, rateRaw, shell, assets, built } = ctx;
   const byId = new Map(all.map((x) => [x.p.id, x]));
   const changed = week.programs.filter((c) => byId.has(c.id));
   const latest = all.reduce((m, { p }) => (p.checkedAt && p.checkedAt > m ? p.checkedAt : m), '');
@@ -672,6 +679,7 @@ function weekPage(all, week, ctx) {
     <h2 id="week-t">${esc(T('crumbWeek'))}</h2>
     <div>
     ${blocks.length ? blocks.join('\n    ') : `<p class="mn-empty">${esc(T('none'))}</p><p class="mn-note">${TH('lastChecked', { date: latest })}</p>`}
+    ${rateNote(rate, rateRaw, ctx.mntDays, { source: true })}
     <a class="tlink" href="${LIST_ROUTE}">${esc(T('allPrograms'))} <i aria-hidden="true">→</i></a>
     </div>
   </div>
