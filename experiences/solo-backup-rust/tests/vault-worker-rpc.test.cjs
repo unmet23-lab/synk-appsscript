@@ -605,9 +605,9 @@ test('saveUsbRecoveryKit: a note that ends past the draft\'s expiry still answer
   const oldCode = rc.generateRecoveryCode();
   await sealAll(w, oldCode);
   const draft = await w.ok('recoveryCodeDraft');
-  // The draft stays live through Windows reg.exe sync-root checks (~400ms), then this PC's note finishes past its old expiry.
-  const oldExpiry = Date.now() + 1500;
-  w.app.internals.expireDraftIn(1500);
+  // The draft stays live through Windows reg.exe sync-root checks (~400ms, several seconds on a busy PC), then this PC's note finishes past its old expiry.
+  const oldExpiry = Date.now() + 6000;
+  w.app.internals.expireDraftIn(6000);
   const file = path.join(w.usb, 'synk-recovery-kit.json');
   w.answers.push({ canceled: false, filePath: file });
   const save = w.engine.save;

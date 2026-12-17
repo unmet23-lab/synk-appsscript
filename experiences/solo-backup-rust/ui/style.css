@@ -122,6 +122,7 @@ kbd { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; b
 [data-tone="ok"] .kick .dot { background: var(--ok); }
 [data-tone="warn"] .kick .dot { background: var(--warn); }
 [data-tone="bad"] .kick .dot { background: var(--bad); }
+[data-tone="off"] .kick .dot { background: var(--dim); }
 [data-tone="run"] .kick .dot { animation: blink 1.6s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .25; } }
 

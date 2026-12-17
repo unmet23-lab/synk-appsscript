@@ -14,6 +14,7 @@ async function render(ai, overrides = {}, vt = {}) {
   const ctx = { state, now: NOW, model: homeModel(state, { now: NOW }), vt };
   return {
     body: renderScreen('ai-work', ctx).html,
+    tone: renderScreen('ai-work', ctx).tone,
     home: renderScreen('home', ctx).html,
     drawer: drawer(state),
   };
@@ -127,4 +128,13 @@ test('discovery text is escaped and history requires a separate, in-context conf
   assert.match(confirm,/data-act="ai-restore"/);
   assert.match(confirm,/이후 자료는 제외/);
   assert.doesNotMatch((await render({...ai,context:'different'},{},vt)).body,/data-act="ai-restore"/);
+});
+
+test('switched-off AI work is neutral, not the green of a healthy backup', async () => {
+  const last = { count: 132, excluded: 8, at: '2026-03-10T00:00:00Z' };
+  assert.equal((await render({ enabled: false })).tone, 'off');
+  assert.equal((await render({ enabled: false, last })).tone, 'off');
+  assert.equal((await render({ enabled: true, last })).tone, 'ok');
+  assert.equal((await render({ enabled: false }, {}, { aiConsent: 'A' })).tone, 'warn');
+  assert.equal((await render({ enabled: false, issue: 'failed' })).tone, 'bad');
 });

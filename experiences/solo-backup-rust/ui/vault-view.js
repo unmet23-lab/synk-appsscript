@@ -567,7 +567,7 @@ export function aiWorkScreen(s, vt = {}, now = Date.now()) {
       <p class="foot">기본 위치의 AI 자료만 더합니다. 프로젝트 폴더는 설정에서 따로 고릅니다.</p>`));
   }
 
-  const tone = running ? 'run' : issue === 'failed' ? 'bad' : (asking || errText || issue === 'partial') ? 'warn' : 'ok';
+  const tone = running ? 'run' : issue === 'failed' ? 'bad' : (asking || errText || issue === 'partial') ? 'warn' : !isRestore && !enabled ? 'off' : 'ok'; // 꺼짐은 정상(초록)이 아니다
   return {
     kind: 'flow',
     tone,
