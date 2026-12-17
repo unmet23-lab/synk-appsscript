@@ -1,0 +1,138 @@
+name: windows-stage
+
+# 원격 오푸스 워커 · 일꾼 서버 무대 시험(tests/lib/원격오푸스워커_무대.js)의 윈도우 갈래(12-17). Git Bash, perl로 흉내 낸 flock,
+# detached 끔은 일꾼 서버(리눅스)가 못 본다. 중심 모듈 push에서 이 PC 몫에 남던 시험 가운데 여기서 건너뜀 없이 도는 것(목록의 덧)도 함께 돈다.
+# 이 워크플로가 뜨는 master push에서는 이 PC의 push 전 관련 시험이 tools/윈도우무대시험.json의 파일을 이 PC 몫에서 뺀다.
+# tools/lib/윈도우CI덮음.cjs가 이 파일 전체와 tools/윈도우무대시험.js의 지문을 확인하므로, 둘 가운데 하나라도 바꾸면 그쪽 지문도 함께 바꾼다
+# (그전까지는 덮지 않고 이 PC가 예전처럼 돈다 — tests/윈도우CI덮음.test.js가 알려 준다).
+# paths는 목록의 파일과 띄움, 이 파일을 합한 것과 같아야 한다(tests/윈도우무대시험.test.js가 대조한다).
+# 동시 실행 묶음(concurrency)을 두지 않는다 — 묶음이 기다리던 앞 run을 새 run으로 바꿔 치우면 이 PC가 뺀 시험을 아무도 안 돈다(12-17 검수).
+# 단계마다 시간 한도를 둔다 — 단계 한도에 닿으면 그 단계가 실패로 끝나 빨간불이 알린다. 작업 한도(timeout-minutes)에 닿아 취소된 run은
+# tools/ci빨간불.js가 세지 않으므로, 작업 한도는 단계 한도의 합보다 넉넉히 길게 둔다(tests/윈도우무대시험.test.js가 대조한다).
+on:
+  push:
+    paths:
+      - 'tests/원격오푸스워커_멀티슬롯.test.js'
+      - 'tests/원격오푸스워커_크레딧.test.js'
+      - 'tests/원격오푸스워커_토큰보호.test.js'
+      - 'tests/원격오푸스워커_검수1.test.js'
+      - 'tests/원격오푸스워커_검수2.test.js'
+      - 'tests/원격오푸스워커_검수v2.test.js'
+      - 'tests/원격오푸스워커_실행.test.js'
+      - 'tests/원격오푸스워커_검수3b.test.js'
+      - 'tests/원격오푸스워커_검수3a.test.js'
+      - 'tests/원격오푸스워커_중간회수.test.js'
+      - 'tests/원격오푸스워커_Go엔진.test.cjs'
+      - 'tests/원격오푸스워커.test.js'
+      - 'tests/일꾼서버_확장.test.js'
+      - 'tests/일꾼서버_상시유지.test.js'
+      - 'tests/검수묶음.test.js'
+      - 'tests/공개.test.js'
+      - 'tests/자동화서버.test.js'
+      - 'tests/클로드예약.test.js'
+      - 'tests/GPT워커.test.js'
+      - 'tests/자원장부_및_빌드2트랙.test.js'
+      - 'tests/수집서버_받기.test.js'
+      - 'tests/오푸스라우팅_축2.test.js'
+      - 'tests/conditional-qa.test.cjs'
+      - 'tests/오리진자율_기술흡수_수집TTL.test.mjs'
+      - 'tests/일꾼렌더.test.js'
+      - 'tests/일꾼판본렌더.test.mjs'
+      - 'tests/검사대기최적화.test.js'
+      - 'tests/tmp자동정리-보호문서.test.js'
+      - 'tests/수집모델연동.test.js'
+      - 'tests/일꾼서버.test.js'
+      - 'tests/버려진화면스크립트.test.js'
+      - 'tests/일꾼계산분리.test.js'
+      - 'tests/lib/원격오푸스워커_무대.js'
+      - 'tools/원격오푸스워커.js'
+      - 'tools/오푸스워커.js'
+      - 'tools/일꾼서버.js'
+      - 'tools/일꾼렌더.js'
+      - 'tools/lib/원격고속엔진.cjs'
+      - 'tools/lib/오푸스워커크레딧.js'
+      - 'tools/lib/계정임대.cjs'
+      - 'tools/lib/워커기억주입.js'
+      - 'tools/lib/오푸스라우팅장부.js'
+      - 'tools/lib/클로드구독계정.js'
+      - 'desktop/src/claude-auth-lock.cjs'
+      - 'desktop/src/ai-subscriptions.cjs'
+      - 'tools/remote-ops-go/**'
+      - 'tools/lib/tap실패.js'
+      - 'tools/윈도우무대시험.js'
+      - 'tools/윈도우무대시험.json'
+      - '.github/workflows/windows-stage.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  worker-stage:
+    if: ${{ github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: support long Windows source paths
+        timeout-minutes: 2
+        run: git config --global core.longpaths true
+      - uses: actions/checkout@v5
+        timeout-minutes: 15
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !*.[pP][nN][gG]
+            !*.[jJ][pP][gG]
+            !*.[jJ][pP][eE][gG]
+            !*.[wW][eE][bB][pP]
+            !*.[wW][aA][vV]
+            !*.[mM][pP]3
+            !*.[mM]4[aA]
+            !*.[mM][pP]4
+            !*.[mM][oO][vV]
+            !*.[wW][eE][bB][mM]
+            !*.[oO][nN][nN][xX]
+            !*.[wW][aA][sS][mM]
+            !*.[pP][dD][fF]
+            !*.[hH][dD][rR]
+            !*.[gG][lL][bB]
+            !*.[bB][lL][eE][nN][dD]
+      - uses: actions/setup-node@v5
+        timeout-minutes: 10
+        with:
+          node-version: 24
+      - uses: actions/setup-go@v5
+        timeout-minutes: 10
+        with:
+          go-version-file: tools/remote-ops-go/go.mod
+          cache: false
+      - name: build remote-ops-go binary for the Go engine stage test
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          go_dir="$RUNNER_TEMP/remote-ops-go"
+          node tools/remote-ops-go/install.cjs --install-dir "$go_dir"
+          echo "SYNK_REMOTE_OPS_GO_DIR=$go_dir" >> "$GITHUB_ENV"
+      # 덧 시험(검수묶음 · conditional-qa)이 쓰는 playwright · odiff-bin · acorn — 설치 스크립트는 돌리지 않는다
+      - name: install root npm packages for the extra tests
+        timeout-minutes: 15
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      # 러너의 기본 임시 폴더는 짧은 이름(C:\Users\RUNNER~1\…)이라 git이 돌려주는 긴 경로와 글자가 달라져 경로를 대조하는 시험이 깨진다
+      - name: use a temp folder without 8.3 short names
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      # 도구가 한 몫 전체를 22분에 스스로 끊고(끊은 파일은 15초 더 기다린 뒤 실패로 적는다) 판정 뒤 10초 안에 나간다
+      - name: run the worker stage tests on Windows
+        timeout-minutes: 25
+        run: node tools/윈도우무대시험.js --나눔 ${{ strategy.job-index }}/${{ strategy.job-total }}

@@ -1758,6 +1758,77 @@ test('이PC몫 — 못 보면 멈출 파일부터 돌고, 바꾼 코드는 가�
   assert.deepEqual([환경판.차례.includes('무관.test.js'), 환경판.꼭.has('무관.test.js'), r.차례.includes('무관.test.js')], [true, true, false]);
 });
 
+test('이PC몫 — 이번 push에 뜨는 윈도우 CI가 파일째 도는 시험은 서버가 깨끗이 끝낸 파일에서만 빼고, 느린코드 · 안읽어뺌과 겹쳐 세지 않는다(12-17)', () => {
+  const 시험 = ['느린끝.test.js', '가.test.js', '라.test.js', '건너뜀.test.js', '깨짐.test.js', '전용.test.js', '무관.test.js'];
+  const 원격 = { 이PC전용: ['전용.test.js'], 실패: [{ 이름: 'x', 파일: '깨짐.test.js' }], 서버환경: null };
+  const 서버봄 = { 깨끗: new Set(['느린끝.test.js', '가.test.js', '라.test.js', '건너뜀.test.js', '무관.test.js']),
+    건너뜀: { '건너뜀.test.js': { 무늬: ['/^나$/'] } }, 못본: { '건너뜀.test.js': { 무늬: ['/^가$/'] }, '라.test.js': { 무늬: ['/^라$/'] } },
+    초: { '느린끝.test.js': 40, '가.test.js': 3, '라.test.js': 4, '건너뜀.test.js': 1, '무관.test.js': 1 } };
+  const 가까운 = { 'tools/가.js': ['가.test.js'], 'tools/느림.js': ['느린끝.test.js'] };
+  const 예전 = 관련.이PC몫('없는 폴더', 시험, 원격, 서버봄, 가까운);
+  assert.deepEqual(예전.차례, ['느린끝.test.js', '가.test.js', '라.test.js', '건너뜀.test.js', '깨짐.test.js', '전용.test.js']);
+  assert.deepEqual([예전.윈도우CI, 예전.느린코드], [{ 파일: [] }, ['tools/느림.js']]);
+  assert.deepEqual(관련.이PC몫('없는 폴더', 시험, 원격, 서버봄, 가까운, null, { 파일: new Set() }).차례, 예전.차례, '덮는 것이 없으면 그대로다');
+  const 덮음 = { 파일: new Set(['느린끝.test.js', '가.test.js', '건너뜀.test.js', '깨짐.test.js', '전용.test.js']) };
+  const r = 관련.이PC몫('없는 폴더', 시험, 원격, 서버봄, 가까운, null, 덮음);
+  // 가는 가까운 시험으로 골랐어도, 건너뜀은 이름 몇 개만 돌 파일이었어도 CI가 파일째 돈다. 깨짐(서버 실패)과 전용은 이 PC가 예전처럼 돈다.
+  // 덮지 않은 라는 이름만 돈다
+  assert.deepEqual(r.차례, ['라.test.js', '깨짐.test.js', '전용.test.js']);
+  assert.deepEqual(r.무늬, { '라.test.js': 예전.무늬['라.test.js'] });
+  assert.deepEqual([...r.꼭].sort(), ['깨짐.test.js', '라.test.js', '전용.test.js']);
+  assert.deepEqual([...r.윈도우CI.파일].sort(), ['가.test.js', '건너뜀.test.js', '느린끝.test.js']);
+  // 느린끝은 tools/느림.js의 가까운 시험이 모두 느려 고른 것이었다 — CI가 그 파일을 돌면 「이 PC에서 통째로 돈 코드」가 아니다(12-17 검수 GA15 · A3)
+  assert.deepEqual(r.느린코드, []);
+  // 서버에서 읽지 않아 뺐다가 가까운 시험으로 다시 고른 파일을 CI가 덮으면 안읽어뺌에 겹쳐 세지 않는다
+  const 읽은판 = { 깨끗: new Set(['가.test.js', '나.test.js']), 건너뜀: {}, 못본: { '나.test.js': { 무늬: ['/^나$/'] } }, 초: { '가.test.js': 1, '나.test.js': 1 },
+    읽음: { 읽음: { '가.test.js': ['tools/가.js'], '나.test.js': [] }, 인자: {}, 본: ['가.test.js', '나.test.js'] } };
+  const 읽은원격 = { 실패: [], 서버환경: ['나.test.js'] };
+  const 덮기 = (덮을) => 관련.이PC몫('없는 폴더', ['가.test.js', '나.test.js'], 읽은원격, 읽은판, { 'tools/가.js': ['나.test.js'] }, ['tools/가.js'], { 파일: new Set(덮을) });
+  assert.deepEqual([덮기([]).차례, 덮기([]).안읽어뺌], [['나.test.js'], []], '읽지 않았어도 가까운 시험이라 돈다');
+  const 덮인 = 덮기(['나.test.js']);
+  assert.deepEqual([덮인.차례, 덮인.안읽어뺌, 덮인.윈도우CI.파일], [[], [], ['나.test.js']]);
+  // 같은 시험이 두 번 와도 뺀 목록에는 한 번만 든다 — push 직전 확인(덮음확인)은 같은 경로 둘을 틀린 기록으로 보고 멈춘다(12-17 설계 검토)
+  const 겹친 = 관련.이PC몫('없는 폴더', [...시험, '가.test.js', '느린끝.test.js'], 원격, 서버봄, 가까운, null, 덮음);
+  assert.deepEqual([...겹친.윈도우CI.파일].sort(), ['가.test.js', '건너뜀.test.js', '느린끝.test.js']);
+});
+
+test('일꾼 — 바탕 · 올릴 커밋 · 올릴 가지를 받으면 이번 push에 뜨는 윈도우 CI가 파일째 도는 시험을 이 PC에서 돌지 않고, 이 PC 몫이 없거나 바탕을 모르면 묻지 않는다(12-17)', (t) => {
+  const 갈림 = 'tests/갈림.test.js', 무대 = 'tests/무대.test.js';
+  const { root, 돈것 } = 남기는저장소(t, {
+    [갈림]: "for (const 이름 of ['서버가 봄', '말없이 지남', '윈도우만']) test(이름, () => 남김(이름));\n",
+    [무대]: "test('무대', () => 남김('무대'));\n",
+  });
+  const 머리 = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  const 답 = () => 일꾼답([[일꾼TAP([['서버가 봄', true], ['말없이 지남', true], ['윈도우만', true]]), 0], [일꾼TAP([['무대', true]]), 0]],
+    { 못본: { [갈림]: { 무늬: ['/^말없이 지남$/', '/^윈도우만$/'] }, [무대]: { 전체: '이름으로 못 짚음' } } });
+  const 받은 = [];
+  const 덮음 = (입력) => { 받은.push(입력); return { 파일: new Set([무대]), 흐름: [{ 흐름: 'windows-stage.yml', 뜸: true, 파일: 1 }], 모름: null }; };
+  const 돌리기 = (덧) => 관련.돌리기({ root, 시험: [갈림, 무대], 자리: false, 일꾼: { 실행: 답 }, 머리, 바뀐: ['tools/일꾼서버.js'], 윈도우CI덮음: 덮음, ...덧 });
+  const r = 돌리기({ 올릴바탕: '바탕', 올릴가지: 'master', 올릴원격: 'origin' });
+  assert.equal(r.통과함, true, JSON.stringify(r));
+  assert.deepEqual(돈것(), ['말없이 지남', '윈도우만']);
+  assert.deepEqual(r.일꾼.윈도우CI, { 파일: 1, 흐름: ['windows-stage.yml'], 뺀: [무대] }, '이 PC가 돌지 않은 파일을 적는다(push 바로 앞 덮음확인 · git-publish-core)');
+  assert.equal(r.일꾼.이PC.파일, 1);
+  assert.deepEqual(받은, [{ root, 머리, 앞: '바탕', 가지: 'master', 원격: 'origin' }]);
+  // 바탕이나 올릴 가지를 모르면(예전 엔진 · 가지 밖 재기) 묻지도 빼지도 않는다
+  for (const 덧 of [{}, { 올릴가지: 'master' }, { 올릴바탕: '바탕' }]) {
+    const 모름 = 돌리기(덧);
+    assert.equal(모름.통과함, true, JSON.stringify(모름));
+    assert.deepEqual(돈것(), ['말없이 지남', '무대', '윈도우만']);
+    assert.equal(모름.일꾼.윈도우CI, undefined);
+  }
+  assert.equal(받은.length, 1);
+  // 덮음이 뜨는지 모르면 이 PC가 다 돌고 그 까닭을 적는다
+  const 모르는덮음 = 돌리기({ 올릴바탕: '바탕', 올릴가지: 'master', 윈도우CI덮음: () => ({ 파일: new Set(), 흐름: [], 모름: 'gh 실패' }) });
+  assert.deepEqual(돈것(), ['말없이 지남', '무대', '윈도우만']);
+  assert.deepEqual(모르는덮음.일꾼.윈도우CI, { 파일: 0, 흐름: [], 모름: 'gh 실패' });
+  // 서버가 다 본 판은 이 PC 몫이 없어 묻지 않는다
+  const 다봄 = 관련.돌리기({ root, 시험: [갈림], 자리: false, 머리, 바뀐: ['tools/일꾼서버.js'], 올릴바탕: '바탕', 올릴가지: 'master', 윈도우CI덮음: 덮음,
+    일꾼: { 실행: () => 일꾼답([[일꾼TAP([['서버가 봄', true], ['말없이 지남', true], ['윈도우만', true]]), 0]], { 못본: {} }) } });
+  assert.equal(다봄.통과함, true, JSON.stringify(다봄));
+  assert.deepEqual([받은.length, 다봄.일꾼.윈도우CI, 돈것()], [1, undefined, []]);
+});
+
 test('이PC몫 — 빠른 가까운 시험이 없어도 하나는 파일째 꼭 돈다: 바꾼 도구와 이름이 꼭 같은 시험이 먼저고, 없으면 서버에서 가장 빨랐던 것이다(12-15 · GPT 2차 GA1)', () => {
   const 시험 = ['tests/예약사본.test.js', 'tests/예약사본_남겨둔사본.test.js', 'tests/스스로.test.js', 'tests/아주느림.test.js', 'tests/남.test.js', 'tests/빠름.test.js'];
   const 원격 = { 실패: [], 서버환경: 시험 };
