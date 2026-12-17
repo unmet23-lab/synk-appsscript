@@ -14,6 +14,7 @@ const C = require('../tools/클로드예약/lib/공통.js');
 const 이관 = require('../tools/클로드예약/이관.js');
 const { runScheduledTask } = require('../tools/클로드예약/실행.js');
 const { OS잠금 } = require('../tools/lib/OS잠금.js');
+const { cpuWindow, machineLoad, loaded, loadText } = require('./_부하판정.cjs');
 
 const 워커 = path.join(__dirname, '..', 'tools', '오푸스워커.js');
 const 장부CLI = path.join(__dirname, '..', 'tools', '자원장부.js');
@@ -810,14 +811,31 @@ function 예약판(t, { ledger = true } = {}) {
   f.writeApp = (id, text) => { fs.mkdirSync(path.join(f.appTasksDir, id), { recursive: true }); fs.writeFileSync(path.join(f.appTasksDir, id, 'SKILL.md'), text); };
   f.args = path.join(dir, 'args.json');
   f.boardArgs = path.join(dir, 'board-args.json');
-  f.run = (id, env = {}, 덧 = {}) => {
+  // 본인 전용 폴더 보호(Windows PowerShell)는 실제 코드에서 30초 한도로 끊긴다. 12-17 CPU가 100%인 PC에서 33.7초 만에
+  // ACL_PROTECT_FAILED(종료 null)로 멈춰 시험이 깨졌다. 이 시험들이 보는 것은 슬롯과 계정 판단이라, 그 한도를 넘긴 때만
+  // 실행하는 동안과 그 뒤의 부하로 판정한다(tests/_부하판정.cjs). 측정이 30초를 넘으므로 앞의 부하는 따로 재지 않는다.
+  // 바빴으면 건너뜀을 걸고 같은 오류를 다시 던진다. TAP에는 not ok N - 이름 # SKIP으로 찍히고 node와 tools/관련시험.js 모두 건너뜀으로 센다.
+  f.run = async (id, env = {}, 덧 = {}) => {
     fs.rmSync(f.args, { force: true });
     fs.rmSync(f.boardArgs, { force: true });
     const 바탕 = { ...process.env };
     for (const k of ['SYNK_ORIGIN_TRACK', 'SYNK_REMOTE_SLOT_RANGE', 'SYNK_REMOTE_ALLOWED_SLOT_RANGE', 'SYNK_ORIGIN_REMOTE_ENABLED', 'SYNK_REMOTE_TIMEOUT_SEC']) delete 바탕[k];
-    return runScheduledTask({ id, stateDir: f.stateDir, appTasksDir: f.appTasksDir, repoRoot: f.codeRoot, mainRepo: f.mainRepo, workDir: f.ext,
-      notifyImpl: async () => ({ ok: true }), slotWaitMs: 200, slotPollMs: 20,
-      env: { ...바탕, FAKE_ARGS_OUT: f.args, FAKE_BOARD_ARGS: f.boardArgs, FAKE_BOARD_OUT: JSON.stringify({ 장: [{ id: 'x' }], 뺀것: [] }), ...env }, ...덧 });
+    const 동안 = cpuWindow();
+    try {
+      return await runScheduledTask({ id, stateDir: f.stateDir, appTasksDir: f.appTasksDir, repoRoot: f.codeRoot, mainRepo: f.mainRepo, workDir: f.ext,
+        notifyImpl: async () => ({ ok: true }), slotWaitMs: 200, slotPollMs: 20,
+        env: { ...바탕, FAKE_ARGS_OUT: f.args, FAKE_BOARD_ARGS: f.boardArgs, FAKE_BOARD_OUT: JSON.stringify({ 장: [{ id: 'x' }], 뺀것: [] }), ...env }, ...덧 });
+    } catch (e) {
+      if (e?.code === 'ACL_PROTECT_FAILED' && e.cause?.code === 'ETIMEDOUT') {
+        const 동안값 = 동안();
+        const 뒤 = machineLoad();
+        const 바쁨 = loaded(동안값) || loaded(뒤);
+        const 글 = `${바쁨 ? 'loaded' : 'standalone'}, during cpu ${동안값.cpu ?? '?'}%, after ${loadText(뒤)}`;
+        t.diagnostic(`본인 전용 폴더 보호 30초 한도 missed; ${글}`);
+        if (바쁨) t.skip(`본인 전용 폴더 보호 30초 한도 not judged in a loaded run: ${글}`);
+      }
+      throw e;
+    }
   };
   f.읽기 = () => JSON.parse(fs.readFileSync(f.args, 'utf8'));
   return f;

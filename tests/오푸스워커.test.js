@@ -8,6 +8,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
 const { 자식끄기 } = require('./lib/자식끄기.js');
+const { loadWatch } = require('./_부하판정.cjs');
 
 const 워커 = path.join(__dirname, '..', 'tools', '오푸스워커.js');
 
@@ -1559,22 +1560,29 @@ test('라우팅 auto · 확인 시간 초과면 주소얻기에 넘긴 signal을
 test('라우팅 auto · signal을 존중하는 느린 확인(5초)에 상한 30ms면 자식 프로세스가 이 PC 실행 뒤 곧바로(1초 안) 끝난다', async t => {
   const 뿌리 = 저장소만들기(t);
   const 글 = `const w = require(${JSON.stringify(워커)}); const 원격 = require(${JSON.stringify(path.join(__dirname, '..', 'tools', '원격오푸스워커.js'))});
+    let 울림 = false;
     const 느린 = ({ signal }) => new Promise((resolve, reject) => {
-      const timer = setTimeout(() => resolve('1.2.3.4'), 5000);
+      const timer = setTimeout(() => { 울림 = true; resolve('1.2.3.4'); }, 5000);
       signal?.addEventListener('abort', () => { clearTimeout(timer); const e = new Error('중단'); e.name = 'AbortError'; reject(e); }, { once: true });
     });
     const 시작 = Date.now();
     w.실행(['--작업폴더', ${JSON.stringify(뿌리)}], {}, { 원격, 열쇠있음: () => true, 원래글: '지시',
       일꾼서버: { 서버이름: 'synk-worker-1', 주소얻기: 느린 }, 프로브상한ms: 30,
       실행로컬: async () => { process.stdout.write('로컬실행'); return 7; } }).then(c => { process.exitCode = c; });
-    process.on('exit', () => process.stderr.write('걸린ms=' + (Date.now() - 시작)));`;
+    process.on('exit', () => process.stderr.write('걸린ms=' + (Date.now() - 시작) + ' 울림=' + 울림));`;
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
+  // 5초 타이머를 기다리지 않았는지는 타이머가 울리지 않은 채 끝났는지로 늘 본다(타이머가 살아 있으면 울린 뒤에야 끝난다).
+  // 1초는 한가한 PC의 목표라 못 채웠을 때만 측정 앞, 동안, 뒤의 부하로 판정한다(tests/_부하판정.cjs). 12-17 CPU 100%인 PC에서 2.3초가 걸렸다.
+  const 부하 = loadWatch();
   const 자식 = spawnSync(process.execPath, ['-e', 글], { env, encoding: 'utf8', timeout: 30000 });
   assert.equal(자식.stdout, '로컬실행', 자식.stderr);
   assert.equal(자식.status, 7, 자식.stderr);
   const 걸린 = Number((자식.stderr.match(/걸린ms=(\d+)/) || [])[1]);
-  assert.ok(Number.isFinite(걸린) && 걸린 < 1000, `5초 타이머를 기다리지 않아야 한다: ${자식.stderr}`);
+  assert.ok(Number.isFinite(걸린), 자식.stderr);
+  assert.match(자식.stderr, /울림=false/, `5초 타이머가 울리기 전에 끝나야 한다: ${자식.stderr}`);
+  if (걸린 >= 1000 && 부하.skipIfLoaded(t, `자식이 끝나는 시간(${걸린}ms < 1000)`)) return;
+  assert.ok(걸린 < 1000, `5초 타이머를 기다리지 않아야 한다: ${자식.stderr}`);
 });
 
 test('라우팅 auto · --resume · SYNK_일꾼=끔 · 열쇠 없음 · 비 git · 다른 origin · 긴 인자 · 큰 미커밋 변경은 서버를 묻지 않고 이 PC에서 돈다', async t => {
