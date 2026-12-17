@@ -1384,6 +1384,8 @@ function roadNode(r,D,{now,lock},side,tail='',extra=''){
   return `<div class="${cls.join(' ')}"><span class="txt"><small>${now?`<span class="nw here">${L('지금 여기')}</span>`:''}<span class="nw">${title}</span></small><b>${body}</b><span class="tags"><em>${L(r.goal)}</em>${tail}</span></span>${dot}</div>`;
 }
 const townLine=ko=>`<span class="town">${L(ko)}</span>`,doneTag=ko=>`<span class="done-tag">${L(ko)}</span>`;
+// 싱크타운을 처음 듣는 학생도 무엇이 열리는지 알게 이름 밑에 한 줄 풀어 준다(12-17 맹검 390이 「싱크타운이 열려요」를 이해 못 함으로 짚었다)
+const townOpen=()=>`${townLine('싱크타운이 열려요')}<span class="town-sub">${L('걸으며 말하는 마을')}</span>`;
 // 맨 아래 단추 묶음. 2화를 열 수 있는 학생의 큰 단추는 2화이고, 학교로 가기와 1화 다시 하기는 그 아래 작은 단추다(장 261215-LIFE-seoul-drama-ep2-play).
 function roadStart(cell=null){
   const home=()=>L(HOST?.school?.()?'학교로 가기':HOST?.front?.()?'오늘 마무리하기':'우리 동네로'),again=`<button class="back-btn" id="startEp" type="button">${L('1화 다시 하기')}</button>`;
@@ -1407,7 +1409,7 @@ function buildRoad(){
     const {now,lock}=marks[i];
     if(r.exam){rows.push(examCard(r,D,lock));return;}
     const soon=r.t&&r.t.startsWith('2화');
-    rows.push(roadNode(r,D,{now,lock},side++,`${soon?townLine('곧 열려요'):''}${r.town?townLine('싱크타운이 열려요'):''}${now&&episodeDone()?doneTag('1화 끝'):''}`));
+    rows.push(roadNode(r,D,{now,lock},side++,`${soon?townLine('곧 열려요'):''}${r.town?townOpen():''}${now&&episodeDone()?doneTag('1화 끝'):''}`));
   });
   $('#road').innerHTML=`<div class="goal"><img src="${IMG[state.dream+'Goal']}" alt=""><div class="goal-copy"><i>${L(D.goalEn)}</i><b>${L(D.goal)}</b><span>${L(D.goalSub)}</span><span class="lock">${LOCK_SVG}${L('8화를 마치면 열려요')}</span>${keep4Line()}</div></div>`
     +`<div class="steps">${rows.reverse().join('')}</div>`
@@ -1454,7 +1456,7 @@ function paintEp2(){
   // 첫 오디션은 2화의 셋째 장면이다. 이번 판에서 거기를 지났으면 만나자는 말을 거둔다.
   const met=cell.state==='done'||(cell.state==='continue'&&cell.scene>3);
   put(exam,examCard({...ROAD[exam],soon:met?'':'2화에서 만나요'},D,!met));
-  put(three,roadNode(ROAD[three],D,marks[three],side(three),townLine('곧 열려요')+(ROAD[three].town?townLine('싱크타운이 열려요'):'')));
+  put(three,roadNode(ROAD[three],D,marks[three],side(three),townLine('곧 열려요')+(ROAD[three].town?townOpen():'')));
   const go=$('#ep2Go');if(go){go.onclick=()=>void ep2Press();$('#road .ep2 .dot').onclick=()=>go.click();}
   // 맨 아래 묶음은 글이 달라질 때만 바꾼다(동아리장 알림이 1화 단추에 걸려 있다 — club-call.mjs)
   const html=roadStart(cell);if(html===startShown)return;
@@ -1494,7 +1496,7 @@ function keep4Line(){return typeof HOST?.keep4==='function'?`<button class="keep
 function openKeep4(){if(leaving2)return;const open=HOST?.keep4;if(typeof open!=='function')return;leaving2=true;let ok=false;try{ok=open()!==false;}catch{}if(ok)SND.stopAll(.5);else leaving2=false;}
 let leaving2=false;
 // 길이 멈출 자리. 맨 아래가 기본이고, 위 가장자리 흐림(style.css .road의 16px)에 글 줄이나 칸이 걸려 반쯤 보이면
-// 조금 올리거나(맨 아래 글이 바닥에서 12px 안쪽에 남는 만큼까지), 길과 시작 칸 사이를 80px까지 벌려 길만 조금 올려서
+// 조금 올리거나(맨 아래 글이 바닥에서 12px 안쪽에 남는 만큼까지), 길과 시작 칸 사이를 96px까지 벌려 길만 조금 올려서
 // (시작 단추는 바닥 자리에 그대로 둔다) 아무것도 걸리지 않는 가장 가까운 자리에 둔다. 그런 자리가 없으면 걸린 몫이 가장 적은 자리에 둔다.
 let restAt=NaN,restSize='',roadLeft=true;   // 멈출 자리, 그 자리를 고른 때의 길 크기, 학생이 그 자리를 떠났나(아직 멈춘 적이 없을 때도 떠난 것으로 본다)
 const roadSize=r=>`${r.scrollHeight}/${r.clientHeight}`;
@@ -1510,7 +1512,7 @@ function restSpot(r){
   // 걸린 몫: 칸마다 숨기려면 내려야 할 만큼과 다 보이려면 올려야 할 만큼 가운데 작은 쪽. 맨 위 4px에 남은 글자 밑동도 점선처럼 비치니 끝까지 숨은 것만 숨은 것으로 본다
   const cut=at=>{const c=box.reduce((s,[a0,b0,inFoot])=>{const d=inFoot?Math.max(0,at-max):0,a=a0+d,b=b0+d;return s+(a<at+FADE&&b>at?Math.min(b-at,at+FADE-a):0);},0);return c<=2?0:c;};
   // 후보는 칸마다 숨는 자리와 다 보이는 자리, 그리고 움직일 수 있는 범위의 두 끝이다(칸의 자리가 범위 밖이면 끝이 가장 덜 걸린다)
-  const hi=foot?max+80:max;
+  const hi=foot?max+96:max;   // 96px: 3화 칸의 싱크타운 풀이 줄만큼 더 벌려야 360x796에서 걸리지 않는 자리가 나온다(12-17)
   const [at]=[max,least,hi,...box.flatMap(([a,b])=>[Math.floor(a-FADE),Math.ceil(b)])].filter(t=>t>=least&&t<=hi)
     .map(t=>[t,cut(t)]).sort((x,y)=>x[1]-y[1]||Math.abs(x[0]-max)-Math.abs(y[0]-max))[0]||[max];
   if(at>max)foot.style.paddingTop=`${at-max}px`;

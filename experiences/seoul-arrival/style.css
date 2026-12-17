@@ -740,6 +740,9 @@ body[data-dream="idol"] .goal img{object-position:50% 56%}
 .txt em::before{content:"";flex:none;width:12px;height:1px;background:currentColor;opacity:.45}
 .txt .town{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;font-weight:600;color:var(--dream2)}
 .txt .town::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--dream2);box-shadow:0 0 6px var(--dream2)}
+/* 싱크타운 이름 밑의 풀이 줄: 점 뒤 글자에 맞춰 들이고, 왼쪽 칸에서는 오른쪽 끝에 맞춘다 */
+.txt .town-sub{flex-basis:100%;margin:3px 0 0 12px;font-size:12.5px;font-weight:400;line-height:1.4;color:var(--ink2);text-wrap:balance}
+.node.l .txt .town-sub{margin-left:0}
 .node.dn .dot{width:64px;height:64px;background-size:cover;background-position:center;box-shadow:0 0 0 2px var(--dream),0 0 22px var(--dream),0 0 54px color-mix(in srgb,var(--dream) 45%,transparent)}
 .node.dn .txt small{color:var(--dream2)}
 .node.dn .txt em{color:#fff}

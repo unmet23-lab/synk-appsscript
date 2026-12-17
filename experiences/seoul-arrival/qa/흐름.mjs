@@ -128,7 +128,7 @@ if(FROM==='road'){
  await page.evaluate(({lang,dream,seed})=>{sessionStorage.setItem('synk.brand-opening.v1.seen','1');if(lang!=='ko')localStorage.setItem('synk.world.lang',lang);localStorage.setItem('synk.world.arrival.v1:guest',JSON.stringify({version:1,stage:'card',dream,name:seed.name,nameEn:seed.en,from:'몽골',call:'선배',look:'mn_m',sign:{w:seed.w,s:seed.sign}}));},{lang:LANG,dream:DREAM,seed:{name:SEED_NAME,w:SEED_W,en:SEED_EN,sign:SEED_SIGN}});
  await page.reload({waitUntil:'domcontentloaded'});
  await until('내 길',async()=>!!F()&&await inF(()=>document.querySelector('#s-path')?.classList.contains('on')),30000);
- await sleep(800);
+ await sleep(800);await shot('00-내길');   // --자리 road로 바로 들어와도 --찍기면 내 길을 남긴다
 }else{
 await page.goto(`${base}/mobile.html?${CAND?'seoul=1':'seoulAuto=1'}${FRONT&&!CAND?'&frontAuto=1':''}${LANG!=='ko'&&!PICKER?`&lang=${LANG}`:''}`,{waitUntil:'domcontentloaded'});
 if(!PICKER)await page.evaluate(lang=>{if(lang!=='ko'){localStorage.setItem('synk.world.lang',lang);}},LANG);

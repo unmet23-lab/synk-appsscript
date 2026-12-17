@@ -96,7 +96,7 @@ for(const width of [390,1440])test(`열림 표가 ${width} 너비에서 표대�
   assert.deepEqual(seen.two.slice(-two.length),two,name);assert.deepEqual(seen.foot,foot,name);assert.equal(seen.now,now,name);assert.equal(seen.lock[1],lock,name);
   assert.ok(seen.first>=16&&seen.gap>=11&&seen.gap<=seen.padding+1,name+' 아래 묶음이 흐림 밖이고 바닥에 12px 이상 남는다(반올림 1px 허용): '+seen.gap);
   assert.ok(Math.abs(seen.bottom)<=1||seen.atBottomClipped,name+' 위쪽에 걸리는 칸이 없으면 맨 아래에서 열린다: '+seen.bottom);
-  assert.equal(seen.three.at(-2),'곧 열려요',name);assert.equal(seen.exam.at(-1),['이어하기','2화끝'].includes(name)?L('자기소개 하기'):'2화에서 만나요',name);
+  assert.deepEqual(seen.three.slice(-3),['곧 열려요','싱크타운이 열려요','걸으며 말하는 마을'],name);assert.equal(seen.exam.at(-1),['이어하기','2화끝'].includes(name)?L('자기소개 하기'):'2화에서 만나요',name);
  }
 });
 test('320 너비와 영어, 몽골어에서도 넘치거나 잘리거나 가려진 것이 없고, 한국어가 섞이지 않는다',async t=>{

@@ -9,7 +9,7 @@ import {L,TEXT_TABLES} from '../../seoul-arrival/strings.mjs';
 
 const read=name=>fs.readFileSync(new URL(name,import.meta.url),'utf8').replace(/\r\n/g,'\n');
 const statements=sourceStatements(read('../../seoul-arrival/app.mjs'));
-const PARTS=['DREAM','ROAD','DOT_CROP','dotArt','roadMarks','SHOOT_TITLE','LOCK_SVG','examCard','roadNode','townLine','roadStart','startShown','buildRoad','EP2','EP2_SCENES','ep2Shown','ep2Cell','ep2Now','ep2Opens','ep2Same','ep2Scene','ep2Words','paintEp2','ep2Refresh','restAt','roadSize','roadRest','restSpot','roadRolling','ep2Press',
+const PARTS=['DREAM','ROAD','DOT_CROP','dotArt','roadMarks','SHOOT_TITLE','LOCK_SVG','examCard','roadNode','townLine','townOpen','roadStart','startShown','buildRoad','EP2','EP2_SCENES','ep2Shown','ep2Cell','ep2Now','ep2Opens','ep2Same','ep2Scene','ep2Words','paintEp2','ep2Refresh','restAt','roadSize','roadRest','restSpot','roadRolling','ep2Press',
  'leave','keep4Line','openKeep4','leaving2','playing','EP','episodeDone','NO_FANS','litPeople','litSeats','litCount','nextStage','seatOrder','HALLS'].map(statements.declaration).join('\n');
 const BOOTH={id:'booth',at:1},WRAP={id:'s1e01.wrap',at:2};
 const IS=(state,scene=null)=>({state,scene,reason:null}),WAIT=reason=>({state:'wait',scene:null,reason});
@@ -94,8 +94,8 @@ test('스위치가 닫혀 있으면 내 길에 2화의 새 글도 단추도 없�
  }
  const f=road({scenes:[BOOTH,WRAP]});f.ep2Refresh();void f.ep2Press();assert.deepEqual(f.log,[]);assert.deepEqual(f.foot(),['큰 goHome 학교로 가기','작은 startEp 1화 다시 하기']);
 });
-test('3화 칸은 2화를 열었을 때만 「곧 열려요」이고 싱크타운 줄은 그대로다',()=>{
- for(const cell of [IS('locked'),IS('start'),IS('done'),IS('login'),WAIT('읽지못함')]){const f=road({cell});assert.ok(f.spot(THREE).text.endsWith('곧 열려요|싱크타운이 열려요')&&f.spot(THREE).lock,cell.state);}
+test('3화 칸은 2화를 열었을 때만 「곧 열려요」이고 싱크타운 줄과 그 풀이 줄은 그대로다',()=>{
+ for(const cell of [IS('locked'),IS('start'),IS('done'),IS('login'),WAIT('읽지못함')]){const f=road({cell});assert.ok(f.spot(THREE).text.endsWith('곧 열려요|싱크타운이 열려요|걸으며 말하는 마을')&&f.spot(THREE).lock,cell.state);}
 });
 
 /* ── 기록이 바뀌었다는 알림 ── */
