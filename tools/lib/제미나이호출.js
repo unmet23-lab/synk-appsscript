@@ -85,7 +85,8 @@ async function 구독으로대체(model, prompt, opts, 몫) {
   const 부르기 = typeof opts.구독호출 === 'function' ? opts.구독호출 : require('./제미나이구독호출.js').부르기;
   let 기록;
   try {
-    기록 = await 부르기({ model, prompt, schema: opts.schema || null, thinking: opts.thinking || 'high', timeoutMs: opts.구독타임아웃 });
+    // 구독스튜디오먼저(12-18 몽골어대조.js — 공개 카피 전용)면 같은 Ultra 계정의 AI 스튜디오 놀이터가 먼저 받고, 막히면 agy로 한 번 넘긴다
+    기록 = await 부르기({ model, prompt, schema: opts.schema || null, thinking: opts.thinking || 'high', timeoutMs: opts.구독타임아웃, ...(opts.구독스튜디오먼저 ? { 스튜디오먼저: true } : {}) });
   } catch (e) {
     throw new Error(`429 무료 몫 상한 — 구독 통로로 넘겼지만 실패했다(Vertex로는 가지 않는다): ${e.message}`);
   }
@@ -143,6 +144,7 @@ function 응답읽기(본문, model) {
 /** 답 텍스트(기본) 또는 `opts.상세` 면 { text, modelVersion, finishReason, usage }.
  *  @param opts.용도 '글'(기본 · AI Studio 무료 문) | '돈'(명시 승인 전용 · Vertex)
  *  @param opts.구독대체 true면 무료 몫 429에서 같은 모델로 구독 통로를 부른다(위 설명). 상세에는 `대체`가 붙는다.
+ *  @param opts.구독스튜디오먼저 true면 그 구독 통로 부름을 같은 Ultra 계정의 AI 스튜디오 놀이터가 먼저 받는다(12-18 — 공개 카피만 넣는 몽골어대조.js가 준다).
  *  @param opts.parts 지시문 뒤에 붙일 첨부 조각 배열(예: [{ inlineData: { mimeType: 'audio/mp3', data: base64 } }]).
  *         비어 있지 않으면 contents[0].parts = [{ text: prompt }, ...parts]로 보내고 구독 대체는 하지 않는다. */
 async function 제미나이(key, model, prompt, opts = {}) {

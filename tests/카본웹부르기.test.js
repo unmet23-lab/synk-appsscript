@@ -230,6 +230,9 @@ test('스튜디오검수부르기 · 카본웹묻기 곳 「스튜디오」(12-1
   assert.equal(부름[1].곳, undefined, '웹 길은 곳을 넘기지 않는다(아르곤웹.js)');
   const 긴 = await 웹부르기.카본웹묻기({ 지시: '가'.repeat(5000), 곳: '스튜디오', 받을꼴: 'json', 실행, 방뿌리: 뿌리, 쉼ms: 0 });
   assert.equal(긴.selectedModel, 'gemini-4-carbon-studio', '스튜디오는 지시 4,000자 한도가 없다');
+  const 하 = await 웹부르기.카본웹묻기({ 지시: '직역해라', 곳: '스튜디오', 스튜디오: { 모델: 'gemini-4-hydrogen' }, 받을꼴: '글', 실행, 방뿌리: 뿌리, 쉼ms: 0 });
+  assert.equal(하.selectedModel, 'gemini-4-hydrogen-studio', '스튜디오 답 모델은 고른 모델을 따른다(12-18 판본 대조의 하이드로젠)');
+  assert.deepEqual(작업읽기(부름.at(-1).작업파일).스튜디오, { 모델: 'gemini-4-hydrogen', 검색: false });
   await assert.rejects(웹부르기.카본웹묻기({ 지시: '보라', 곳: '스튜디오', 첨부: [그림], 실행, 방뿌리: 뿌리 }), /글 자료만/);
   await assert.rejects(웹부르기.카본웹묻기({ 지시: '보라', 곳: '앱', 실행, 방뿌리: 뿌리 }), /웹 · 스튜디오/);
   let n = 0, 표시 = '';

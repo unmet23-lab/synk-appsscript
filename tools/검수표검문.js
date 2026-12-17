@@ -267,8 +267,9 @@ async function 태우기() {
      *   파일은 안 채운 글로 써서, 자리표시자가 든 16줄이 **두 번을 태워도 「안 쟀다」로 남았다.** */
     fs.writeFileSync(임시, 넘길글(s), 'utf8');
     // 검문기는 공용 작업본에서 장부를 곧바로 올린다 — 여러 번 부르는 여기서는 자식마다 올리지 않고 끝에 한 번(10-21)
+    // --구독대체의 구독 부름은 AI 스튜디오(12-18)를 거치지 않고 agy로 간다 — 자식을 5분에 끊어 스튜디오 길이면 잘린다(몽골어출구.js와 같다)
     const r = spawnSync(process.execPath, [검문자, '--파일', 임시, ...문플래그], {
-      cwd: 루트, env: { ...process.env, SYNK_장부올리기: '나중' }, encoding: 'utf8', windowsHide: true, timeout: 300_000,
+      cwd: 루트, env: { ...process.env, SYNK_장부올리기: '나중', SYNK_CARBON_ROUTE: 'agy' }, encoding: 'utf8', windowsHide: true, timeout: 300_000,
     });
     const 글 = `${r.stdout || ''}${r.stderr || ''}`;
     /* 종료코드 = 검문자의 자다: 0 통과 · 2 검수 필요 · 1 실행 실패(= 확인 불가). */

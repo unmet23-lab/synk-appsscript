@@ -325,7 +325,8 @@ async function 카본웹묻기({ 지시, 글자료 = [], 첨부 = [], 스키마 
   const 스튜디오칸 = 스튜디오길 ? { 스튜디오: { 모델: String((스튜디오 && 스튜디오.모델) || 'gemini-4-carbon'), 검색: Boolean(스튜디오 && 스튜디오.검색) } } : {};
   fs.writeFileSync(작업파일, JSON.stringify({ files, prompt, out, head: 스튜디오길 ? '카본 스튜디오 답' : '카본 웹 답', ...(답분 ? { answerMin: 답분 } : {}),
     ...스튜디오칸, ...(동의허락 && String(동의허락).trim() ? { 동의허락: String(동의허락).trim() } : {}) }, null, 1), 'utf8');
-  const 답모델 = 스튜디오길 ? 스튜디오모델 : 웹모델;
+  // 스튜디오는 고른 모델 이름에 -studio를 붙인다(카본이면 gemini-4-carbon-studio, 12-18 판본 대조의 하이드로젠이면 gemini-4-hydrogen-studio)
+  const 답모델 = 스튜디오길 ? `${스튜디오칸.스튜디오.모델}-studio` : 웹모델;
   // 스튜디오는 임시 채팅이라 보낸 대화를 다시 읽지 않는다 — 실행기가 줄을 바꿔 세 번까지 보내고, 못 받고 끝나면 여기서 다시 부르지 않고 던진다
   const 표시파일 = 스튜디오길 ? 스튜디오표시경로(out) : 웹.표시경로(out);
 

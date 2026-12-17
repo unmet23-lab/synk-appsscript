@@ -30,7 +30,10 @@
 //            ← 11-11 판본 기록(Fable 5.2 끝 판 검수 P2-4, 아래 「판본 기록」): 그 판본의 글.json을 통째로 대조해 준비.json 「돌림」.판본[키].검수.현지어에 적는다
 //          모델: 문법 = GEMINI_GRAMMAR_MODEL || gemini-4-carbon(high — 11-11 「제미나이 검수는 전부 카본」, agy에는 max가 없다), 역번역 = --역모델 || GEMINI_MODEL
 //          || gemini-4-hydrogen(사고 수준은 모델정책 기본 high — 판정이 아니라 곧이곧대로 옮기는 층. 12-03 agy에서 gemini-3.8-flash가 빠져 그 자리의 hydrogen을 쓴다).
-//          통로는 Google AI 구독(agy 로그인 계정)뿐이다. --묶음 <n>(또는 SYNK_LOCALCHECK_BATCH) 한 번에 보낼 줄 수(기본 4).
+//          통로는 Google AI 구독이다 — 12-18 유호님 「옮겨 줘」부터 같은 Ultra 계정의 AI 스튜디오 놀이터(같은 카본 · 하이드로젠 high)가 먼저 받고,
+//          막히면 agy 로그인 계정으로 한 번 넘긴다(lib/제미나이구독호출.js 「AI 스튜디오 먼저」, 손 스위치 SYNK_CARBON_ROUTE=agy면 처음부터 agy).
+//          --묶음 <n>(또는 SYNK_LOCALCHECK_BATCH) 한 번에 보낼 줄 수(기본 4). --동시 <n>(또는 SYNK_LOCALCHECK_PARALLEL) 나란히 보낼 묶음 수
+//          (스튜디오 길이면 기본 3 — 부름마다 공용 차례 줄을 하나씩 잡는다. agy 길은 1).
 // 종료코드: 0 = 모든 줄 문법 「정상」 · 불편 없음 + 역번역 받음 · 2 = 검수 필요한 줄이 있음(어색·파손·불편·판정불능·역번역 실패) · 1 = 실행 오류
 // ⚠ 우리가 쓴 공개 카피 전용 — 남이 보낸 글은 넣지 않는다(본문이 프롬프트에 실린다).
 'use strict';
@@ -149,6 +152,25 @@ function 묶음크기읽기(argv = [], env = process.env) {
   const n = Number(글);
   if (!/^\d+$/.test(글) || !Number.isSafeInteger(n) || n < 1) {
     throw new Error(`${i > -1 ? '--묶음' : 'SYNK_LOCALCHECK_BATCH'}는 1 이상의 정수여야 한다(받은 값: ${값})`);
+  }
+  return n;
+}
+const 동시상한 = 8; // 공용 차례 gemini 줄 수 — 그보다 많이 서도 줄을 기다릴 뿐이다
+/** --동시 <n> → SYNK_LOCALCHECK_PARALLEL → 기본값. 1 ~ 8의 정수가 아니면 멈춘다(실행 오류). */
+function 동시읽기(argv = [], env = process.env, 기본 = 1) {
+  const i = argv.indexOf('--동시');
+  let 값;
+  if (i > -1) {
+    값 = argv[i + 1];
+    if (값 === undefined || String(값).startsWith('--')) throw new Error('--동시 뒤에 묶음 수(1 ~ 8의 정수)가 없다');
+  } else {
+    값 = env.SYNK_LOCALCHECK_PARALLEL;
+    if (값 === undefined || String(값).trim() === '') return 기본;
+  }
+  const 글 = String(값).trim();
+  const n = Number(글);
+  if (!/^\d+$/.test(글) || !Number.isSafeInteger(n) || n < 1 || n > 동시상한) {
+    throw new Error(`${i > -1 ? '--동시' : 'SYNK_LOCALCHECK_PARALLEL'}는 1 ~ ${동시상한}의 정수여야 한다(받은 값: ${값})`);
   }
   return n;
 }
@@ -354,10 +376,12 @@ async function 문법먼저보기(볼줄, 언어이름, 옵션, 금기검사) {
  * 대조 본체(호출기를 받아 시험할 수 있다). 부름(model, prompt, {schema, thinking}) → 글.
  * 이전결과: Map(열쇠 → 앞 판 줄 결과) — 글이 같고 이어 써도 되는 결과(이을수있나)면 잇고 다시 묻지 않는다.
  * 묶음크기: 한 번에 보낼 줄 수(기본 4).
+ * 동시: 나란히 보낼 묶음 수(기본 1 — 하나씩). 묶음마다 문법 채점 → 역번역 순서는 그대로다.
  */
 async function 대조하기({ 줄들, 언어이름, 부름, 문법모델, 역모델, 역사고 = 'high', 맥락 = null, 문법만 = false, 나라말 = '이 나라', 금기 = '', 이전결과 = null, 묶음크기: 크기 = 묶음크기,
-  선필터 = process.env.SYNK_ENABLE_L1_LOCALCHECK === '1', L1옵션 = {} }) {
+  동시 = 1, 선필터 = process.env.SYNK_ENABLE_L1_LOCALCHECK === '1', L1옵션 = {} }) {
   if (!Number.isSafeInteger(크기) || 크기 < 1) throw new Error(`묶음 크기는 1 이상의 정수여야 한다(받은 값: ${크기})`);
+  if (!Number.isSafeInteger(동시) || 동시 < 1) throw new Error(`동시는 1 이상의 정수여야 한다(받은 값: ${동시})`);
   const 결과 = new Map();
   const 볼줄 = [];
   const 금기검사 = Boolean(금기 && String(금기).trim());
@@ -373,16 +397,29 @@ async function 대조하기({ 줄들, 언어이름, 부름, 문법모델, 역모
   const 역묶음 = 문법만 ? [] : 묶기(섞인.filter((z) => !먼저.get(z)?.파손), 크기);
   const 묶음수 = Math.max(문법묶음.length, 역묶음.length);
   const 문법답 = new Map(), 역답 = new Map(), 호출오류 = [];
-  for (let i = 0; i < 묶음수; i++) {
-    if (문법묶음[i]) 호출오류.push(...await 층묻기({
+  const 묶음오류 = Array.from({ length: 묶음수 }, () => []);
+  const 한묶음 = async (i) => {
+    if (문법묶음[i]) 묶음오류[i].push(...await 층묻기({
       묶음: 문법묶음[i], 부름, 모델: 문법모델, 스키마: 문법스키마, thinking: 'high', 꼴: 문법JSON꼴, 표: 문법답, 유효: 문법유효, 이름: '문법 채점',
       질문만들기: (b) => 문법질문(언어이름, b, { 맥락, 나라말, 금기 }),
     }));
-    if (역묶음[i]) 호출오류.push(...await 층묻기({
+    if (역묶음[i]) 묶음오류[i].push(...await 층묻기({
       묶음: 역묶음[i], 부름, 모델: 역모델, 스키마: 역번역스키마, thinking: 역사고, 꼴: 역번역JSON꼴, 표: 역답, 유효: 역번역유효, 이름: '역번역',
       질문만들기: (b) => 역번역질문(언어이름, b),
     }));
-  }
+  };
+  // 12-18 동시 — AI 스튜디오 길은 부름마다 공용 차례 줄을 하나씩 잡으니 묶음 몇 개를 나란히 보낸다. 묶음끼리 줄이 겹치지 않아 답 표에 쓰는 자리가
+  // 다르고(같은 줄은 한 묶음에만 든다), 오류는 묶음 차례대로 모아 순서가 늘 같다. 하나가 던지면 새 묶음을 더 꺼내지 않고 그 오류로 멈춘다.
+  let 다음 = 0, 던짐 = null;
+  const 일꾼 = async () => {
+    while (!던짐 && 다음 < 묶음수) {
+      const i = 다음++;
+      try { await 한묶음(i); } catch (e) { 던짐 = 던짐 || e; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(동시, Math.max(1, 묶음수)) }, 일꾼));
+  if (던짐) throw 던짐;
+  for (const e of 묶음오류) 호출오류.push(...e);
   for (const z of 볼줄) {
     const k = 열쇠(z);
     // 층묻기가 답을 정식 열쇠로만 적는다 — 맨 id로 다른 묶음 · 다른 파일의 답을 끌어오지 않는다(GA2 · CA1)
@@ -644,8 +681,17 @@ function 호출준비(argv = [], env = process.env) {
   // 시험 이음매: SYNK_LOCALCHECK_CALLER = { 부르기 }를 내보내는 모듈(가짜 응답). 평소엔 Google AI 구독 통로.
   const { 부르기 } = require(env.SYNK_LOCALCHECK_CALLER ? path.resolve(env.SYNK_LOCALCHECK_CALLER) : './lib/제미나이구독호출.js');
   // 12-07 역할 차례 — 현지어 대조는 unmet23 계정부터 쓰고, 막히면 다음 계정으로 넘긴다(tools/lib/제미나이역할.js)
-  const 부름 = async (model, prompt, 옵션 = {}) => String(((await 부르기({ model, prompt, thinking: 옵션.thinking || 'high', schema: 옵션.schema || null, 역할: '현지어대조' })) || {}).text || '');
-  return { 부름, 문법모델, 역모델, 역사고 };
+  // 12-18 유호님 「옮겨 줘」 — 우리가 쓴 공개 카피만 넣는 도구라 AI 스튜디오 놀이터가 먼저 받고(같은 카본 · 하이드로젠 high), 막히면 agy로 한 번 넘긴다.
+  // 이 도구의 답은 늘 JSON이라 스키마 없는 다시 묻기도 JSON이 아닌 스튜디오 답은 버리고 agy로 넘긴다(웹받을꼴 json).
+  const 부름 = async (model, prompt, 옵션 = {}) => String(((await 부르기({ model, prompt, thinking: 옵션.thinking || 'high', schema: 옵션.schema || null, 역할: '현지어대조',
+    스튜디오먼저: true, 웹받을꼴: 'json' })) || {}).text || '');
+  // 두 층이 다 스튜디오로 가는 길이면 묶음 셋을 나란히 보낸다(부름마다 줄을 하나씩 잡는다). 시험 이음매 · agy 길은 예전처럼 하나씩
+  const 스튜디오길 = !env.SYNK_LOCALCHECK_CALLER && (() => {
+    const 구독 = require('./lib/제미나이구독호출.js');
+    return 구독.스튜디오로갈까({ model: 문법모델, thinking: 'high', env }) && 구독.스튜디오로갈까({ model: 역모델, thinking: 역사고, env });
+  })();
+  const 동시 = 동시읽기(argv, env, 스튜디오길 ? 3 : 1);
+  return { 부름, 문법모델, 역모델, 역사고, 동시 };
 }
 
 async function 판본검사(argv) {
@@ -710,7 +756,7 @@ async function 판본검사(argv) {
     for (const id of 이미통과) console.error(`실행 오류: 줄 「${id}」는 거름망을 통과했다 — 통과한 줄에는 판정을 달지 않는다`);
     return 1;
   }
-  const 결과 = await 대조하기({ 줄들, 언어이름: L.이름, 부름: 호출.부름, 문법모델: 호출.문법모델, 역모델: 호출.역모델, 역사고: 호출.역사고, 나라말, 금기, 이전결과, 묶음크기: 크기, 선필터: 선필터사용(argv), L1옵션: { 언어코드: L.코드 } });
+  const 결과 = await 대조하기({ 줄들, 언어이름: L.이름, 부름: 호출.부름, 문법모델: 호출.문법모델, 역모델: 호출.역모델, 역사고: 호출.역사고, 나라말, 금기, 이전결과, 묶음크기: 크기, 동시: 호출.동시, 선필터: 선필터사용(argv), L1옵션: { 언어코드: L.코드 } });
   결과.줄.forEach((r, i) => { r.편 = 줄들[i].편; r.판본 = 키; });
   // 기록 · 준비.json의 모델 = 결과 줄마다 적힌 모델(다시 물은 줄은 이번 설정값, 이은 줄은 그 줄을 낸 모델)을 모은 것. 한 줄도 다시 묻지 않았으면
   // 이번 설정값은 들어가지 않는다(GA6 · 2회차 GA3 · CA2). 호출 0회에 출처 모를 구판 줄만 남으면 부르지 않은 모델을 지어내지 않고 null이다(r5 GA4).
@@ -910,7 +956,7 @@ async function main(argv = process.argv.slice(2)) {
   const 이전 = 인자(argv, '--이전');
   // 이전 결과 중 판정불능 · 역번역 없음(문법만이 아니면 직역 빈 줄까지)은 대조하기가 잇지 않고 다시 묻는다(이을수있나)
   const 이전결과 = 이전결과읽기(이전);
-  const 결과 = await 대조하기({ 줄들, 언어이름, 부름, 문법모델: 호출.문법모델, 역모델: 호출.역모델, 역사고, 맥락, 문법만, 나라말, 금기, 이전결과, 묶음크기: 크기, 선필터: 선필터사용(argv), L1옵션: { 언어코드: L?.코드 } });
+  const 결과 = await 대조하기({ 줄들, 언어이름, 부름, 문법모델: 호출.문법모델, 역모델: 호출.역모델, 역사고, 맥락, 문법만, 나라말, 금기, 이전결과, 묶음크기: 크기, 동시: 호출.동시, 선필터: 선필터사용(argv), L1옵션: { 언어코드: L?.코드 } });
   // 기록의 모델 = 결과 줄마다 적힌 모델을 모은 것 — 이은 줄은 앞 결과(<이전>.대조.json)에서 그 줄을 낸 모델, 다시 본 줄은 이번 설정값
   // (GA6 · 2회차 GA3 · 3회차 GA1 — 판본 기록과 같은 불변식). 호출 0회에 출처 모를 구판 줄만 남으면 null이다(r5 GA4).
   const 문법모델 = 줄모델(결과.줄, '문법모델', { 앞머리: 앞머리(이전결과, '문법모델'), 기본값: (결과.문법묶음수 ?? 결과.묶음수) === 0 ? null : 호출.문법모델 });
@@ -944,4 +990,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { 묶음크기, L0줄검사, L1문법선필터, 기본역모델, 파일분해, 블록줄, 예전꼴줄, 판본글줄, 파일읽기, 섞기, 묶기, 묶음크기읽기, 문법질문, 역번역질문, Opus질문, JSON꺼내기, 줄판정, 이을수있나, 대조하기, 앞결과모으기, 앞모델읽기, 이은모델, 줄모델, 판본판정, 판본결과자리, 호출준비, 판본검사, main };
+module.exports = { 묶음크기, L0줄검사, L1문법선필터, 기본역모델, 파일분해, 블록줄, 예전꼴줄, 판본글줄, 파일읽기, 섞기, 묶기, 묶음크기읽기, 동시읽기, 문법질문, 역번역질문, Opus질문, JSON꺼내기, 줄판정, 이을수있나, 대조하기, 앞결과모으기, 앞모델읽기, 이은모델, 줄모델, 판본판정, 판본결과자리, 호출준비, 판본검사, main };

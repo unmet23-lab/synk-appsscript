@@ -92,7 +92,7 @@ const 문법층 = (prompt) => /문법과 자연스러움/.test(prompt);
 async function 검문돌리기({ argv, env = {}, 기본모델 = 'gemini-3.8-flash', 제미나이, 구독 }) {
   const filename = path.resolve(__dirname, '../tools/몽골어대조.js');
   const source = fs.readFileSync(filename, 'utf8');
-  const logs = [], ledger = [], 호출 = [];
+  const logs = [], ledger = [], 호출 = [], 넘긴옵션 = [];
   const fakeProcess = { argv: ['node', filename, ...argv], env, stdout: { isTTY: false }, exit(code) { throw new Error(`unexpected exit ${code}`); } };
   const fakeFs = { existsSync: () => true, readFileSync: () => 'test-key', mkdirSync() {}, appendFileSync(_file, row) { ledger.push(JSON.parse(row)); } };
   const mockedRequire = (id) => {
@@ -102,6 +102,7 @@ async function 검문돌리기({ argv, env = {}, 기본모델 = 'gemini-3.8-flas
     if (id === './lib/제미나이호출.js') {
       return {
         제미나이: async (_key, model, prompt, options) => {
+          넘긴옵션.push({ 문: '무료', 구독스튜디오먼저: options.구독스튜디오먼저 });
           const 한번 = { 문: '무료', 층: 문법층(prompt) ? '문법' : '역번역', model, prompt, schema: !!options.schema, thinking: options.thinking };
           호출.push(한번);
           return 제미나이(한번, options);
@@ -111,7 +112,8 @@ async function 검문돌리기({ argv, env = {}, 기본모델 = 'gemini-3.8-flas
     }
     if (id === './lib/제미나이구독호출.js' && 구독) {
       return {
-        부르기: async ({ model, prompt, schema, thinking }) => {
+        부르기: async ({ model, prompt, schema, thinking, 스튜디오먼저 }) => {
+          넘긴옵션.push({ 문: '구독', 스튜디오먼저 });
           const 한번 = { 문: '구독', 층: 문법층(prompt) ? '문법' : '역번역', model, prompt, schema: !!schema, thinking };
           호출.push(한번);
           return 구독(한번);
@@ -128,7 +130,7 @@ async function 검문돌리기({ argv, env = {}, 기본모델 = 'gemini-3.8-flas
     require: mockedRequire, module: { exports: {} }, __dirname: path.dirname(filename),
     process: fakeProcess, console: { log: (...args) => logs.push(args.join(' ')), error: (...args) => logs.push(args.join(' ')) }, Buffer,
   }, { filename });
-  return { 끝, logs, ledger, 호출, process: fakeProcess, 모델줄: () => logs.find((l) => l.startsWith('모델:')) || '' };
+  return { 끝, logs, ledger, 호출, 넘긴옵션, process: fakeProcess, 모델줄: () => logs.find((l) => l.startsWith('모델:')) || '' };
 }
 const 빈답 = () => new Error('구독 통로 실패(종료 2) — 확인 불가: 제미나이 구독 호출 실패 — agy가 빈 답을 냈다');
 
@@ -204,4 +206,15 @@ test('GA8 · CA3 — 무료 몫 상한으로 구독 통로에 넘겼을 때 실�
   const 같음 = await 검문돌리기({ argv: ['안녕하세요', 'Сайн байна уу.'], 기본모델: 'gemini-4-carbon', 제미나이: (한번) => 넘김답('gemini-4-carbon-high', 한번) });
   await 같음.끝;
   assert.match(같음.모델줄(), /구독 문으로 넘김\(같은 모델 · /);
+});
+
+test('12-18 「옮겨 줘」 — 구독 부름(--구독)은 AI 스튜디오가 먼저 받게 스튜디오먼저를, 무료 문은 몫 대체가 스튜디오부터 가게 구독스튜디오먼저를 준다', async () => {
+  const 답 = (한번) => ({ text: 한번.층 === '문법' ? JSON.stringify({ 판정: '정상', 이유: '' }) : '안녕하세요', selectedModel: `${한번.model}-studio` });
+  const 구 = await 검문돌리기({ argv: ['안녕하세요', 'Сайн байна уу.', '--구독'], 구독: 답 });
+  await 구.끝;
+  assert.deepStrictEqual(구.넘긴옵션, [{ 문: '구독', 스튜디오먼저: true }, { 문: '구독', 스튜디오먼저: true }]);
+  assert.match(구.모델줄(), /문법 채점은 gemini-4-carbon/);
+  const 무 = await 검문돌리기({ argv: ['안녕하세요', 'Сайн байна уу.'], 제미나이: (한번) => 답(한번) });
+  await 무.끝;
+  assert.deepStrictEqual(무.넘긴옵션, [{ 문: '무료', 구독스튜디오먼저: true }, { 문: '무료', 구독스튜디오먼저: true }]);
 });

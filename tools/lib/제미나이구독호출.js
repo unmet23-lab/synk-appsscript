@@ -14,11 +14,13 @@
  * 막히면 그 계정을 잠깐 쉬게 하고 같은 요청을 다음 계정으로 보낸다(한 요청에 계정 셋까지).
  *
  * 웹 먼저(12-16): 부르기의 웹먼저나 손잡이의 --웹을 준 카본 부름만 Gemini Ultra 웹 카본이 먼저 받고, 웹이 던지면 agy로 한 번 넘긴다(아래 「웹」 절).
+ * AI 스튜디오 먼저(12-18): 부르기의 스튜디오먼저나 손잡이의 --스튜디오를 준 카본 · 하이드로젠 high 부름은 같은 Ultra 계정의 AI 스튜디오 놀이터가
+ * 먼저 받고, 던지면 agy로 한 번 넘긴다(아래 「AI 스튜디오 먼저」 절). 무료 등급이라 공개할 글 · 우리가 쓴 공개 카피만 보낸다.
  *
  * 사용:
  *   node tools/lib/제미나이구독호출.js --model <정책 모델> [--thinking high] [--역할 카본검수]
- *     [--schema <json>] -o <출력> [--timeout <ms>] [--웹]   (프롬프트 = stdin)
- *   const { 부르기 } = require('./제미나이구독호출.js');  → await 부르기({ model, prompt, schema, thinking, 역할, 웹먼저 })
+ *     [--schema <json>] -o <출력> [--timeout <ms>] [--웹 | --스튜디오]   (프롬프트 = stdin)
+ *   const { 부르기 } = require('./제미나이구독호출.js');  → await 부르기({ model, prompt, schema, thinking, 역할, 웹먼저, 스튜디오먼저 })
  */
 
 const fs = require('fs');
@@ -362,6 +364,50 @@ async function 웹으로부르기({ model, thinking = 'high', prompt, schema = n
 
 const 웹막힘줄 = (e) => require('./카본웹먼저.js').막힘줄(e);
 
+/* ── AI 스튜디오 먼저(12-18) ──────────────────────────────────────
+ * 12-17 유호님 「옮겨 줘」 — LAB 판본의 현지어 · 몽골어 대조(tools/현지어대조.js · tools/몽골어대조.js)는 같은 Ultra 계정의 AI 스튜디오 놀이터
+ * (tools/아르곤스튜디오.js — 카본웹부르기.js의 곳 「스튜디오」)가 먼저 받고, 던지면 까닭 한 줄을 남기고 agy로 한 번 넘긴다. 스튜디오먼저(부르기)를 준
+ * 부름만 이렇게 돈다. 놀이터는 API와 같은 맨 모델이라 몽골어대조.js 기본 문(무료 API 키)과 결이 같고, agy가 부를 모델을 이름 그대로 고른다(아르곤은 카본,
+ * 3.8-flash는 하이드로젠으로 올린 뒤). 카본 · 하이드로젠 high만 보낸다 — 놀이터 목록에 있는 것을 12-18에 확인했고, 목록에 없는 이름은 「모델없음」으로
+ * 그 계정 줄의 스튜디오를 12시간 쉬게 하니 보내지 않는다. 무료 등급이라 입력이 검토 · 학습에 쓰일 수 있다 — 우리가 쓴 공개 카피만 넣는 두 도구만
+ * 이 손잡이를 준다(문의 답장처럼 남의 글이 든 부름은 주지 않는다). 먼저 가는 때(Windows · 손 스위치 · 가짜 agy 아님)는 웹먼저와 같다. */
+const 스튜디오모델들 = Object.freeze(['gemini-4-carbon', 'gemini-4-hydrogen']);
+const 스튜디오제한ms = 20 * 60_000; // 줄 기다림까지 친 바닥 — 짧은 대조 글은 보낸 뒤 1분 안팎에 온다(12-18 실측)
+
+/** 놀이터에서 고를 모델 — agy가 부를 이름(아르곤 → 카본, 3.8-flash → 하이드로젠)이 카본 · 하이드로젠의 high일 때만, 아니면 null. */
+function 스튜디오모델고르기(model, thinking = 'high') {
+  let r = 카본올림(model, thinking);
+  r = 하이드로젠올림(r.model, r.thinking);
+  return 스튜디오모델들.includes(String(r.model)) && String(r.thinking || 'high') === 'high' ? String(r.model) : null;
+}
+
+/** 이 부름을 AI 스튜디오가 먼저 받을까 — 보낼 모델이 있고 카본웹먼저.웹먼저인가가 「예」일 때. 시험웹은 웹으로갈까와 같다. */
+function 스튜디오로갈까({ model, thinking = 'high', env = process.env, 플랫폼 = process.platform, 시험웹 = false } = {}) {
+  if (!스튜디오모델고르기(model, thinking)) return false;
+  return require('./카본웹먼저.js').웹먼저인가({ env: 시험웹 ? { ...env, SYNK_AGY_BIN: '' } : env, 플랫폼 });
+}
+
+/** AI 스튜디오에 한 번 묻고 agy 기록과 같은 꼴로 돌려준다(route ai-studio · 통로 스튜디오). 지시 한도가 없어 의뢰를 그대로 싣는다.
+ *  스키마가 없으면 받을꼴 「글」(받을꼴 json이면 JSON 하나 — JSON이 아닌 답은 던져 agy로 넘긴다). */
+async function 스튜디오로부르기({ model, thinking = 'high', prompt, schema = null, 받을꼴 = null, 역할, timeoutMs, 웹묻기 = null, 알리기 = (s) => console.error(s) }) {
+  const 모델 = 스튜디오모델고르기(model, thinking);
+  if (!모델) throw new Error(`AI 스튜디오로 보내지 않는 모델 ${model}/${thinking || 'high'}`);
+  const r = await (웹묻기 || require('./카본웹부르기.js').카본웹묻기)({
+    지시: String(prompt ?? ''),
+    ...(schema ? { 스키마: schema } : { 받을꼴: 받을꼴 === 'json' ? 'json' : '글' }),
+    역할: 제미나이역할.역할정하기(역할), 곳: '스튜디오', 스튜디오: { 모델 }, 제한ms: Math.max(스튜디오제한ms, Number(timeoutMs) || 0), 알리기,
+  });
+  const text = String(r?.text ?? '').trim();
+  if (!text) throw new Error('AI 스튜디오가 빈 답을 냈다');
+  const selectedModel = r.selectedModel || `${모델}-studio`;
+  return {
+    text, modelVersion: selectedModel, finishReason: 'SUCCESS', usage: null, route: 'ai-studio',
+    requestedModel: model, requestedThinking: thinking, selectedModel, 통로: '스튜디오',
+  };
+}
+
+const 스튜디오막힘줄 = (e) => `참고: AI 스튜디오 막힘 — 같은 요청을 agy로 한 번 넘긴다(${String(e?.message || e).replace(/\s+/g, ' ').trim().slice(0, 200)})`;
+
 /* 딸린: 시험이 바꿔 끼운다(읽기 · 웹묻기 · 넘기며 · 플랫폼 · env). */
 async function main(argv = process.argv.slice(2), { 읽기 = () => fs.readFileSync(0, 'utf8'), 웹묻기 = null, 넘기며 = 넘기며부르기, 플랫폼 = process.platform, env = process.env } = {}) {
   const model = 값(argv, '--model');
@@ -389,6 +435,21 @@ async function main(argv = process.argv.slice(2), { 읽기 = () => fs.readFileSy
       return 기록;
     } catch (e) {
       console.error(웹막힘줄(e));
+    }
+  }
+  // --스튜디오(12-18 「옮겨 줘」): AI 스튜디오 놀이터가 먼저 받고, 던지면 까닭 한 줄을 남기고 아래 agy로 한 번 넘긴다(카본 · 하이드로젠 high만,
+  // --웹으로 웹이 이미 맡았으면 오지 않는다). 무료 등급이라 남의 글이 든 의뢰에는 붙이지 않는다 — 질문형 글 주간 회차처럼 공개할 글만
+  let 스튜디오 = false;
+  if (!웹 && argv.includes('--스튜디오')) { try { 스튜디오 = 스튜디오로갈까({ model, thinking, env, 플랫폼, 시험웹: Boolean(웹묻기) }); } catch (e) { console.error(스튜디오막힘줄(e)); } }
+  if (스튜디오) {
+    try {
+      const 기록 = await 스튜디오로부르기({ model, thinking, prompt, schema: schema ? JSON.parse(fs.readFileSync(schema, 'utf8')) : null, 역할, timeoutMs, 웹묻기 });
+      const 절대출력 = path.resolve(out);
+      fs.mkdirSync(path.dirname(절대출력), { recursive: true });
+      fs.writeFileSync(절대출력, JSON.stringify(기록), 'utf8');
+      return 기록;
+    } catch (e) {
+      console.error(스튜디오막힘줄(e));
     }
   }
 
@@ -538,8 +599,9 @@ async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, pro
  * (10-17 몽골어대조.js의 「구독으로부르기」를 여기로 옮겼다 — 손잡이 --구독과 무료 몫 대체가 한 구현을 쓴다.)
  * 역할(12-07)을 주면 자식에 --역할로 넘긴다. 안 주면 자식이 SYNK_AGY_ROLE(이 프로세스의 환경)을 물려받고, 그것도 없으면 기본 차례다.
  * 웹먼저(12-16 「이것도 전부 옮겨」)를 주면 카본 부름은 웹 카본이 이 프로세스에서 먼저 받고, 던지면 까닭 한 줄을 남기고 아래 agy 자식으로 한 번 넘긴다.
- * 웹받을꼴 'json'은 스키마 없는 부름에서 JSON이 아닌 웹 답을 버리고 agy로 넘기게 한다. 웹묻기 · 플랫폼은 시험이 바꿔 끼운다. */
-function 부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs, 역할, 웹먼저 = false, 웹받을꼴 = null, 웹묻기 = null, 플랫폼 = process.platform } = {}) {
+ * 스튜디오먼저(12-18 「옮겨 줘」)를 주면 카본 · 하이드로젠 high 부름은 AI 스튜디오 놀이터가 먼저 받고, 던지면 같은 식으로 agy에 한 번 넘긴다(위 「AI 스튜디오 먼저」).
+ * 웹받을꼴 'json'은 스키마 없는 부름에서 JSON이 아닌 웹 · 스튜디오 답을 버리고 agy로 넘기게 한다. 웹묻기 · 플랫폼은 시험이 바꿔 끼운다. */
+function 부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs, 역할, 웹먼저 = false, 스튜디오먼저 = false, 웹받을꼴 = null, 웹묻기 = null, 플랫폼 = process.platform } = {}) {
   try { if (역할 != null) 제미나이역할.역할정하기(역할); } catch (e) { return Promise.reject(e); }
   const agy로 = () => agy자식부르기({ model, prompt, schema, thinking, timeoutMs, 역할 });
   let 웹 = false;
@@ -547,6 +609,12 @@ function 부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs,
   if (웹) {
     return 웹으로부르기({ model, thinking, prompt, schema, 받을꼴: 웹받을꼴, 역할: 역할 ?? process.env.SYNK_AGY_ROLE, timeoutMs, 웹묻기 })
       .catch((e) => { console.error(웹막힘줄(e)); return agy로(); });
+  }
+  let 스튜디오 = false;
+  try { 스튜디오 = Boolean(스튜디오먼저) && 스튜디오로갈까({ model, thinking, 플랫폼, 시험웹: Boolean(웹묻기) }); } catch (e) { console.error(스튜디오막힘줄(e)); }
+  if (스튜디오) {
+    return 스튜디오로부르기({ model, thinking, prompt, schema, 받을꼴: 웹받을꼴, 역할: 역할 ?? process.env.SYNK_AGY_ROLE, timeoutMs, 웹묻기 })
+      .catch((e) => { console.error(스튜디오막힘줄(e)); return agy로(); });
   }
   return agy로();
 }
@@ -588,7 +656,7 @@ function agy자식부르기({ model, prompt, schema = null, thinking = 'high', t
 
 module.exports = {
   경로표, 카본올림, 하이드로젠올림, 구독모델, 결과읽기, 기록만들기, 비밀환경걷기, 설정파일, 구독설정확인, 임시방지우기, agy받기, 부르기, main, 계정고르기,
-  넘길까닭, 넘기며부르기, 한번부르기, 넘김최대, 긴호출Ms, 웹으로갈까, 웹으로부르기,
+  넘길까닭, 넘기며부르기, 한번부르기, 넘김최대, 긴호출Ms, 웹으로갈까, 웹으로부르기, 스튜디오모델들, 스튜디오모델고르기, 스튜디오로갈까, 스튜디오로부르기,
 };
 
 if (require.main === module) {

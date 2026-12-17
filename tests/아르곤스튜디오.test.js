@@ -28,6 +28,14 @@ test('스튜디오오류꼴: 몫 · 분당 요청 한도 문구는 「한도」,
   for (const s of ['An internal error has occurred', 'Failed to generate content', '', null]) assert.equal(웹.스튜디오오류꼴(s), '오류', String(s));
 });
 
+test('스튜디오약관창: 「AI Studio에 오신 것을 환영합니다 … 약관 … 동의」 창은 참, Drive 저장 창 · 쿠키 띠 · 빈 글은 거짓(12-18 g 줄)', () => {
+  assert.equal(웹.스튜디오약관창("Google AI Studio AI Studio에 오신 것을 환영합니다 Google AI 요금제에는 AI Studio의 최신 모델 및 기능에 대한 액세스가 포함되어 있으며 … '계속'을 클릭하면 Gemini API 추가 서비스 약관 및 Google 개인정보처리방침에 동의하는 것으로 간주됩니다. 계속"), true);
+  assert.equal(웹.스튜디오약관창("Welcome to AI Studio … By clicking 'Continue', you agree to the Gemini API Additional Terms of Service and the Google Privacy Policy. Continue"), true);
+  for (const s of ['Save your conversations in Google Drive Turn on Google Drive Cancel and use Temporary chat', 'Google은 쿠키를 사용합니다 자세히 알아보기 나중에', 'Run settings gemini-4-carbon Thinking level Medium', '', null]) {
+    assert.equal(웹.스튜디오약관창(s), false, String(s));
+  }
+});
+
 test('페이지글: 곳이 「스튜디오」면 스튜디오 페이지 스크립트와 판단 함수를 붙이고, 작업 표식 · 보냄 표시 · 올리기 잠금 없이 지시를 그대로 싣는다', () => {
   const dir = 임시();
   const job = { ...스.작업만들기({ prompt: '의뢰서를 보라', out: '답.md', files: ['검수의뢰.txt'] }, dir, 't'), 줄: 'gemini-c', space: 'synk-argon-studio-c', 보냄표시: path.join(dir, '답.md.스튜디오보냄.json') };
@@ -45,6 +53,8 @@ test('페이지글: 곳이 「스튜디오」면 스튜디오 페이지 스크�
   for (const k of ['표식', 'mark', 'unsentMark', 'upload', 'claimed', 'twins']) assert.equal(k in J, false, k);
   assert.ok(글.includes('const 스튜디오글 = function 스튜디오글'), '판단 함수 스튜디오글');
   assert.ok(글.includes('const 스튜디오오류꼴 = function 스튜디오오류꼴'), '판단 함수 스튜디오오류꼴');
+  assert.ok(글.includes('const 스튜디오약관창 = function 스튜디오약관창'), '판단 함수 스튜디오약관창(12-18)');
+  assert.ok(글.includes('await fail(약관멈춤(약관), "온보딩")'), '약관 창은 누르지 않고 온보딩으로 끝낸다');
   assert.ok(글.includes('카본 스튜디오 — Google AI Studio'), '스튜디오 페이지 스크립트');
   assert.ok(!글.includes('작업 번호'), 'Gemini 앱 페이지가 아니다');
   // Gemini 앱 길은 그대로 — 표식이 붙고 앱 페이지

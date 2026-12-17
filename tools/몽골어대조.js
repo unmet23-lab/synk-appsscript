@@ -101,7 +101,8 @@ const 기본모델 = 제미나이픽.model;
  * 맞춤법 요청이 멈추지 않게). 이 길에서만 가져온다(검문 판정 시험은 정해 둔 의존만 허용한다). */
 async function 구독으로부르기(model, prompt, { schema, thinking } = {}) {
   // 12-07 역할 차례 — 현지어 대조는 unmet23 계정부터 쓰고, 막히면 다음 계정으로 넘긴다(tools/lib/제미나이역할.js)
-  const 기록 = await require('./lib/제미나이구독호출.js').부르기({ model, prompt, schema, thinking: thinking || 'high', 역할: '현지어대조' });
+  // 12-18 유호님 「옮겨 줘」 — 공개 카피 전용 도구라 같은 Ultra 계정의 AI 스튜디오 놀이터(같은 카본 · 하이드로젠 high)가 먼저 받고, 막히면 agy로 한 번 넘긴다
+  const 기록 = await require('./lib/제미나이구독호출.js').부르기({ model, prompt, schema, thinking: thinking || 'high', 역할: '현지어대조', 스튜디오먼저: true });
   // 답한 계정(계정 폴더면 기록.account, 없으면 이 PC의 기본 로그인) — 화면의 구독 문 줄에 적는다
   return { text: String((기록 && 기록.text) || ''), model: 실제구독모델(기록), 계정: 기록 ? (기록.account || '기본 로그인') : null };
 }
@@ -406,7 +407,7 @@ async function main() {
       구독호출[층] = { 요청: 쓸모델, 모델: r.model || 구독모델계산(쓸모델, 옵션.thinking), 계정: r.계정 };
       return r.text;
     }
-    const r = await 제미나이(key, 쓸모델, prompt, { ...옵션, 용도: 열쇠용도, 상세: true, 구독대체: 열쇠용도 === '글' && !대체없음 });
+    const r = await 제미나이(key, 쓸모델, prompt, { ...옵션, 용도: 열쇠용도, 상세: true, 구독대체: 열쇠용도 === '글' && !대체없음, 구독스튜디오먼저: true });
     if (r && typeof r === 'object') {
       if (r.대체) 넘김들.push({ ...r.대체, 층, 요청: 쓸모델, 모델: 실제구독모델(r) || 구독모델계산(쓸모델, 옵션.thinking) });
       return r.text;

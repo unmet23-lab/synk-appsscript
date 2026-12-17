@@ -1714,3 +1714,75 @@ test('R8 GA1 — 실패한 --판정 s1이 이번 채점 결과로 새로 저장�
     판.끝();
   }
 });
+
+test('동시 읽기 — --동시가 먼저, 다음 SYNK_LOCALCHECK_PARALLEL, 없으면 기본값. 1 ~ 8의 정수가 아니면 멈춘다(12-18)', () => {
+  assert.equal(C.동시읽기([], {}), 1);
+  assert.equal(C.동시읽기([], {}, 3), 3);
+  assert.equal(C.동시읽기(['--동시', '2'], { SYNK_LOCALCHECK_PARALLEL: '5' }, 3), 2);
+  assert.equal(C.동시읽기([], { SYNK_LOCALCHECK_PARALLEL: '5' }, 3), 5);
+  assert.equal(C.동시읽기([], { SYNK_LOCALCHECK_PARALLEL: ' ' }, 3), 3);
+  for (const [argv, env] of [[['--동시'], {}], [['--동시', '--묶음'], {}], [['--동시', '0'], {}], [['--동시', '9'], {}], [['--동시', '2.5'], {}], [[], { SYNK_LOCALCHECK_PARALLEL: 'x' }]]) {
+    assert.throws(() => C.동시읽기(argv, env), /(--동시|SYNK_LOCALCHECK_PARALLEL)/, JSON.stringify([argv, env]));
+  }
+});
+
+test('대조 — 동시 3이면 묶음을 나란히 보내되 묶음마다 문법 → 역번역 순서를 지키고, 줄 결과 · 호출 오류는 하나씩 보낸 것과 같다(12-18)', async () => {
+  const 줄들 = Array.from({ length: 10 }, (_, i) => ({ id: `p${i + 1}`, 칸: '뜻', 대조: '직역', 원문: `원문 ${i + 1}`, 글: `글 ${i + 1}`, 장면: '' }));
+  const 만들기 = () => {
+    let 지금 = 0, 최대 = 0;
+    const 차례 = [];
+    const g = 가짜();
+    const 부름 = async (model, prompt, 옵션) => {
+      지금 += 1; 최대 = Math.max(최대, 지금);
+      const 문법 = /문법·맞춤법/.test(prompt);
+      const ids = [...String(prompt).matchAll(/^\[([^\]]+)\]/gm)].map((m) => m[1]);
+      차례.push(`${문법 ? '문법' : '역'}:${ids.join(',')}`);
+      await new Promise((r) => setTimeout(r, 5));
+      try {
+        if (!문법 && ids.includes('p7')) throw new Error('가짜 한도');
+        return await g.부름(model, prompt, 옵션);
+      } finally { 지금 -= 1; }
+    };
+    return { 부름, 차례, 최대: () => 최대 };
+  };
+  const 하나 = 만들기();
+  const r1 = await C.대조하기({ 줄들, 언어이름: '버마어', 부름: 하나.부름, 문법모델: 'a', 역모델: 'f' });
+  const 셋 = 만들기();
+  const r3 = await C.대조하기({ 줄들, 언어이름: '버마어', 부름: 셋.부름, 문법모델: 'a', 역모델: 'f', 동시: 3 });
+  assert.equal(하나.최대(), 1, '기본은 하나씩(agy 길)');
+  assert.equal(셋.최대(), 3, '묶음 셋(4 · 4 · 2줄)을 나란히');
+  assert.deepEqual(r3.줄, r1.줄);
+  assert.ok(r1.호출오류.length > 0 && r1.호출오류.every((e) => /^역번역 실패/.test(e)), r1.호출오류.join('\n'));
+  assert.deepEqual(r3.호출오류, r1.호출오류, '오류는 묶음 차례대로');
+  assert.equal(셋.차례.length, 하나.차례.length);
+  for (const [i, x] of 셋.차례.entries()) {
+    if (!x.startsWith('역:')) continue;
+    assert.ok(셋.차례.slice(0, i).includes(`문법:${x.slice(2)}`), `묶음마다 문법 채점이 먼저(${x})`);
+  }
+  await assert.rejects(C.대조하기({ 줄들, 언어이름: '버마어', 부름: 셋.부름, 문법모델: 'a', 역모델: 'f', 동시: 0 }), /동시는 1 이상의 정수/);
+});
+
+test('호출 준비 — 부름은 AI 스튜디오 먼저(스튜디오먼저 · 웹받을꼴 json · 역할 현지어대조)를 주고, 시험 이음매에서는 동시 1, --동시를 주면 그대로(12-18)', async () => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), '현지어호출-'));
+  const 가짜파일 = path.join(방, '가짜호출.js');
+  fs.writeFileSync(가짜파일, "'use strict';\nmodule.exports.부르기 = async (o) => ({ text: JSON.stringify({ 스튜디오먼저: o.스튜디오먼저, 웹받을꼴: o.웹받을꼴, 역할: o.역할 }) });\n");
+  try {
+    const 기본 = C.호출준비([], { SYNK_LOCALCHECK_CALLER: 가짜파일 });
+    assert.deepEqual(JSON.parse(await 기본.부름('gemini-4-carbon', '질문')), { 스튜디오먼저: true, 웹받을꼴: 'json', 역할: '현지어대조' });
+    assert.equal(기본.동시, 1);
+    assert.equal(C.호출준비(['--동시', '2'], { SYNK_LOCALCHECK_CALLER: 가짜파일 }).동시, 2);
+    assert.throws(() => C.호출준비(['--동시', '0'], { SYNK_LOCALCHECK_CALLER: 가짜파일 }), /--동시는 1 ~ 8의 정수/);
+  } finally {
+    fs.rmSync(방, { recursive: true, force: true });
+  }
+});
+
+test('호출 준비 — 두 층이 다 AI 스튜디오로 가는 길이면 동시 기본 3, 한 층이라도 agy로 가면 1(12-18)', (t) => {
+  const 구독 = require('../tools/lib/제미나이구독호출.js');
+  const 본 = [];
+  t.mock.method(구독, '스튜디오로갈까', ({ model, thinking }) => { 본.push(`${model}/${thinking}`); return model !== 'gemini-4-neon'; });
+  assert.equal(C.호출준비([], {}).동시, 3);
+  assert.deepEqual(본, ['gemini-4-carbon/high', 'gemini-4-hydrogen/high']);
+  assert.equal(C.호출준비([], { GEMINI_MODEL: 'gemini-4-neon' }).동시, 1, '역번역이 agy로 가면 하나씩');
+  assert.equal(C.호출준비(['--동시', '5'], {}).동시, 5);
+});

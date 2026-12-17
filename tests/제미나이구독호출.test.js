@@ -734,3 +734,125 @@ test('손잡이 --웹: 웹 카본이 받으면 -o에 웹 기록을 쓰고, 던�
   assert.equal(안씀.받은.length, 0);
   assert.equal(넘김.length, 5);
 });
+
+/* ── AI 스튜디오 먼저(12-18 유호님 「옮겨 줘」) ─────────────────────────────
+ * 스튜디오먼저(부르기)를 준 카본 · 하이드로젠 high 부름만 AI 스튜디오(바꿔 끼운 웹묻기)가 먼저 받고, 던지면 같은 요청을 agy로 한 번 넘긴다.
+ * 진짜 스튜디오와 agy는 부르지 않는다(agy는 가짜 agy 무대). */
+test('스튜디오모델고르기: agy가 부를 이름(아르곤 → 카본, 3.8-flash → 하이드로젠)이 카본 · 하이드로젠 high일 때만 고른다(12-18)', () => {
+  assert.deepEqual([...구독.스튜디오모델들], ['gemini-4-carbon', 'gemini-4-hydrogen']);
+  assert.equal(구독.스튜디오모델고르기('gemini-4-carbon'), 'gemini-4-carbon');
+  assert.equal(구독.스튜디오모델고르기('gemini-4-hydrogen', 'high'), 'gemini-4-hydrogen');
+  assert.equal(구독.스튜디오모델고르기('gemini-4-argon', 'low'), 'gemini-4-carbon', '아르곤은 수준과 상관없이 카본 high');
+  assert.equal(구독.스튜디오모델고르기('gemini-3.8-flash'), 'gemini-4-hydrogen');
+  assert.equal(구독.스튜디오모델고르기('gemini-3.8-flash-low'), null, '수준 붙은 low는 보내지 않는다');
+  assert.equal(구독.스튜디오모델고르기('gemini-4-carbon', 'medium'), null);
+  assert.equal(구독.스튜디오모델고르기('gemini-4-neon', 'high'), null, '놀이터 목록에서 확인하지 않은 모델');
+});
+
+test('부르기(스튜디오먼저): 카본 · 하이드로젠 high는 AI 스튜디오가 먼저 받아 agy 기록과 같은 꼴로 돌려주고, 의뢰 그대로 · 고른 모델 · 역할 · 제한 20분 바닥을 넘긴다(12-18)', async (t) => {
+  환경바꾸기(t, { SYNK_CARBON_ROUTE: undefined });
+  const 스튜디오 = 웹받이({ text: '{"줄":[]}', 초: 2, selectedModel: 'gemini-4-carbon-studio' });
+  const 틀 = { type: 'object', properties: { 줄: { type: 'array' } }, required: ['줄'] };
+  const 기록 = await 구독.부르기({ model: 'gemini-4-carbon', thinking: 'high', 역할: '현지어대조', timeoutMs: 6 * 60_000, schema: 틀, prompt: '문법을 채점해라 [p1] 글',
+    스튜디오먼저: true, 웹묻기: 스튜디오.묻기, 플랫폼: 'win32' });
+  assert.deepEqual(기록, {
+    text: '{"줄":[]}', modelVersion: 'gemini-4-carbon-studio', finishReason: 'SUCCESS', usage: null, route: 'ai-studio',
+    requestedModel: 'gemini-4-carbon', requestedThinking: 'high', selectedModel: 'gemini-4-carbon-studio', 통로: '스튜디오',
+  });
+  assert.equal(스튜디오.받은.length, 1, '스튜디오는 한 번만');
+  const [r] = 스튜디오.받은;
+  assert.equal(r.지시, '문법을 채점해라 [p1] 글', '지시 한도가 없어 의뢰를 글 파일 없이 그대로 싣는다');
+  assert.equal('글자료' in r, false);
+  assert.deepEqual([r.곳, r.스튜디오, r.역할, r.제한ms, r.스키마], ['스튜디오', { 모델: 'gemini-4-carbon' }, '현지어대조', 20 * 60_000, 틀]);
+  assert.equal('받을꼴' in r, false, '스키마가 있으면 받을꼴을 따로 주지 않는다');
+
+  const 둘 = 웹받이({ text: '직역', 초: 1 });
+  const 하 = await 구독.부르기({ model: 'gemini-4-hydrogen', prompt: '직역해라', 스튜디오먼저: true, 웹묻기: 둘.묻기, 플랫폼: 'win32' });
+  await 구독.부르기({ model: 'gemini-3.8-flash', prompt: '직역해라', 스튜디오먼저: true, 웹받을꼴: 'json', 웹묻기: 둘.묻기, 플랫폼: 'win32' });
+  await 구독.부르기({ model: 'gemini-4-argon', thinking: 'low', prompt: '채점해라', timeoutMs: 30 * 60_000, 스튜디오먼저: true, 웹묻기: 둘.묻기, 플랫폼: 'win32' });
+  assert.deepEqual([하.selectedModel, 하.route, 하.통로], ['gemini-4-hydrogen-studio', 'ai-studio', '스튜디오'], '답에 모델 이름이 없으면 고른 모델에 -studio');
+  assert.deepEqual(둘.받은.map((x) => [x.스튜디오.모델, x.받을꼴, x.제한ms]),
+    [['gemini-4-hydrogen', '글', 20 * 60_000], ['gemini-4-hydrogen', 'json', 20 * 60_000], ['gemini-4-carbon', '글', 30 * 60_000]]);
+
+  const 함께 = 웹받이();
+  assert.equal((await 구독.부르기({ model: 'gemini-4-carbon', prompt: '고쳐 쓸 글', 웹먼저: true, 스튜디오먼저: true, 웹묻기: 함께.묻기, 플랫폼: 'win32' })).route, 'gemini-web',
+    '웹먼저와 함께 주면 카본은 웹이 먼저');
+  assert.equal((await 구독.부르기({ model: 'gemini-4-hydrogen', prompt: '직역해라', 웹먼저: true, 스튜디오먼저: true, 웹묻기: 함께.묻기, 플랫폼: 'win32' })).route, 'ai-studio',
+    '웹은 카본만 받으니 하이드로젠은 스튜디오로');
+  assert.deepEqual(함께.받은.map((x) => x.곳 ?? '웹'), ['웹', '스튜디오']);
+});
+
+test('부르기(스튜디오먼저): 스튜디오가 던지거나 빈 답이면 까닭 한 줄을 남기고 같은 요청을 agy로 한 번 넘긴다(12-18)', { timeout: 60_000 }, async (t) => {
+  const 무대 = 무대만들기('exit');
+  t.after(() => 무대.치우기());
+  환경바꾸기(t, 가짜agy환경(무대));
+  const 줄 = 오류줄받기(t);
+  const 막힘 = 웹받이(new Error('카본 AI 스튜디오로 받지 못했다(실행기가 줄을 바꿔 보내고도 답이 없다)'));
+  const 기록 = await 구독.부르기({ model: 'gemini-4-hydrogen', thinking: 'high', prompt: '직역해라', 스튜디오먼저: true, 웹묻기: 막힘.묻기, 플랫폼: 'win32' });
+  assert.equal(막힘.받은.length, 1);
+  assert.equal(기록.route, 'google-ai-subscription');
+  assert.match(기록.selectedModel, /^gemini-4-hydrogen/);
+  assert.equal(무대.남긴것().length, 1, 'agy는 한 번만 띄운다');
+  assert.ok(줄.some((s) => s.includes('참고: AI 스튜디오 막힘 — 같은 요청을 agy로 한 번 넘긴다(카본 AI 스튜디오로 받지 못했다')), 줄.join('\n'));
+  const 빈 = 웹받이({ text: '   ' });
+  const 둘째 = await 구독.부르기({ model: 'gemini-4-carbon', prompt: '채점해라', 스튜디오먼저: true, 웹묻기: 빈.묻기, 플랫폼: 'win32' });
+  assert.equal(둘째.route, 'google-ai-subscription');
+  assert.equal(무대.남긴것().length, 2);
+  assert.ok(줄.some((s) => /AI 스튜디오가 빈 답을 냈다/.test(s)));
+});
+
+test('부르기: 스튜디오먼저가 없거나, 카본 · 하이드로젠 high가 아니거나, Windows가 아니거나, 손 스위치가 agy거나, 가짜 agy 시험이면 스튜디오를 부르지 않고 agy다(12-18)', { timeout: 60_000 }, async (t) => {
+  const 무대 = 무대만들기('exit');
+  t.after(() => 무대.치우기());
+  환경바꾸기(t, 가짜agy환경(무대));
+  const 스튜디오 = 웹받이();
+  // 바꿔 끼우지 않은 진짜 함수는 가로채 부른 횟수만 센다(가드가 망가져도 시험이 진짜 스튜디오에 가지 않게)
+  const 진짜 = t.mock.method(require('../tools/lib/카본웹부르기.js'), '카본웹묻기', async () => { throw new Error('진짜 스튜디오를 불렀다'); });
+  const 부름 = (더) => 구독.부르기({ model: 'gemini-4-hydrogen', thinking: 'high', prompt: '직역해라', 웹묻기: 스튜디오.묻기, 플랫폼: 'win32', ...더 });
+  assert.equal((await 부름({})).route, 'google-ai-subscription', '스튜디오먼저를 주지 않은 부름(문의 답장 등 남의 글이 든 부름)은 agy 그대로');
+  assert.equal((await 부름({ 스튜디오먼저: true, model: 'gemini-4-neon', thinking: 'xhigh' })).route, 'google-ai-subscription', '놀이터에서 확인하지 않은 모델');
+  assert.equal((await 부름({ 스튜디오먼저: true, thinking: 'low' })).route, 'google-ai-subscription', 'high가 아니면 보내지 않는다');
+  assert.equal((await 부름({ 스튜디오먼저: true, 플랫폼: 'linux' })).route, 'google-ai-subscription');
+  assert.equal((await 구독.부르기({ model: 'gemini-4-hydrogen', prompt: '직역해라', 스튜디오먼저: true, 플랫폼: 'win32' })).route, 'google-ai-subscription',
+    '웹묻기를 바꿔 끼우지 않은 가짜 agy 시험은 진짜 스튜디오에 가지 않는다');
+  process.env.SYNK_CARBON_ROUTE = 'agy';
+  assert.equal((await 부름({ 스튜디오먼저: true })).route, 'google-ai-subscription');
+  assert.equal(스튜디오.받은.length, 0);
+  assert.equal(진짜.mock.callCount(), 0);
+  assert.equal(무대.남긴것().length, 6);
+});
+
+test('손잡이 --스튜디오: AI 스튜디오가 받으면 -o에 스튜디오 기록을 쓰고, 던지면 같은 글과 출력으로 agy(넘기며)에 한 번 넘기며, --스튜디오가 없거나 --웹이 맡으면 스튜디오를 부르지 않는다(12-18)', async (t) => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-studio-cli-'));
+  t.after(() => fs.rmSync(방, { recursive: true, force: true }));
+  const 출력 = path.join(방, 'out', 'answer.json');
+  const 넘김 = [];
+  const 넘기며 = async (요청) => { 넘김.push(요청); return { text: 'agy 답', route: 'google-ai-subscription' }; };
+  const 줄 = 오류줄받기(t);
+  const 인자 = ['--model', 'gemini-4-carbon', '--thinking', 'high', '-o', 출력];
+  const 스튜디오 = 웹받이({ text: '# 제목\n\n본문', 초: 40 });
+  const 기록 = await 구독.main([...인자, '--스튜디오'], { 읽기: () => '질문형 글 지시', 웹묻기: 스튜디오.묻기, 넘기며, 플랫폼: 'win32', env: {} });
+  assert.deepEqual([기록.route, 기록.통로, 기록.selectedModel, 기록.text], ['ai-studio', '스튜디오', 'gemini-4-carbon-studio', '# 제목\n\n본문']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(출력, 'utf8')), 기록);
+  const [r] = 스튜디오.받은;
+  assert.deepEqual([r.지시, r.받을꼴, r.곳, r.스튜디오, r.제한ms], ['질문형 글 지시', '글', '스튜디오', { 모델: 'gemini-4-carbon' }, 20 * 60_000]);
+  assert.equal(넘김.length, 0);
+  fs.rmSync(출력, { force: true });
+  const 막힘 = 웹받이(new Error('카본 AI 스튜디오로 받지 못했다(실행기가 줄을 바꿔 보내고도 답이 없다)'));
+  const 둘째 = await 구독.main([...인자, '--스튜디오'], { 읽기: () => '질문형 글 지시', 웹묻기: 막힘.묻기, 넘기며, 플랫폼: 'win32', env: {} });
+  assert.equal(둘째.route, 'google-ai-subscription');
+  assert.equal(넘김.length, 1);
+  assert.deepEqual([넘김[0].prompt, 넘김[0].out, 넘김[0].model], ['질문형 글 지시', 출력, 'gemini-4-carbon']);
+  assert.ok(줄.some((s) => /AI 스튜디오 막힘 — 같은 요청을 agy로 한 번 넘긴다\(카본 AI 스튜디오로 받지 못했다/.test(s)), 줄.join('\n'));
+  const 안씀 = 웹받이();
+  await 구독.main(인자, { 읽기: () => '의뢰', 웹묻기: 안씀.묻기, 넘기며, 플랫폼: 'win32', env: {} });
+  await 구독.main([...인자, '--스튜디오'], { 읽기: () => '의뢰', 웹묻기: 안씀.묻기, 넘기며, 플랫폼: 'win32', env: { SYNK_CARBON_ROUTE: 'agy' } });
+  await 구독.main([...인자, '--스튜디오'], { 읽기: () => '의뢰', 웹묻기: 안씀.묻기, 넘기며, 플랫폼: 'linux', env: {} });
+  await 구독.main(['--model', 'gemini-4-neon', '--thinking', 'xhigh', '-o', 출력, '--스튜디오'], { 읽기: () => '의뢰', 웹묻기: 안씀.묻기, 넘기며, 플랫폼: 'win32', env: {} });
+  assert.equal(안씀.받은.length, 0);
+  assert.equal(넘김.length, 5);
+  const 웹 = 웹받이({ text: '웹 답', 초: 1 });
+  const 셋째 = await 구독.main([...인자, '--웹', '--스튜디오'], { 읽기: () => '의뢰', 웹묻기: 웹.묻기, 넘기며, 플랫폼: 'win32', env: {} });
+  assert.equal(셋째.route, 'gemini-web', '--웹과 함께 주면 카본은 웹이 맡는다');
+  assert.deepEqual(웹.받은.map((x) => x.곳 ?? '웹'), ['웹']);
+});

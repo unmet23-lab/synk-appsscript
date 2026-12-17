@@ -318,7 +318,9 @@ async function 태우기(인자) {
     // 대량 실행은 무료 몫이 차도 구독으로 넘기지 않는다(10-17 · 구독 몫 보호) — 넘기려면 --구독대체.
     const 넘김플래그 = 인자.includes('--구독대체') ? [] : ['--대체없음'];
     // 검문기는 공용 작업본에서 장부를 곧바로 올린다 — 수백 번 부르는 여기서는 자식마다 올리지 않고 끝에 한 번(10-21)
-    const 자식환경 = { ...process.env, SYNK_장부올리기: '나중' };
+    // --구독대체로 넘긴 구독 부름은 AI 스튜디오(문법과 직역 한 쌍에 4~5분, 줄 기다림 더함, 12-18)를 거치지 않고 예전처럼 agy로 간다.
+    // 자식 하나를 5분에 끊는 대량 실행이라 스튜디오 길이면 거의 다 잘린다
+    const 자식환경 = { ...process.env, SYNK_장부올리기: '나중', SYNK_CARBON_ROUTE: 'agy' };
     if (x.겹 === 5) {
       fs.writeFileSync(임시, `${x.한국어}\n---\n${x.몽골어}\n`, 'utf8');
       r = spawnSync(process.execPath, [path.join(__dirname, '몽골어대조.js'), '--파일', 임시, ...넘김플래그], { cwd: 루트, env: 자식환경, encoding: 'utf8', windowsHide: true, timeout: 300000 });
