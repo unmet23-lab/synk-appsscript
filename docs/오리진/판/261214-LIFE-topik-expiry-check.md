@@ -1,12 +1,12 @@
 # TOPIK 성적 만료일 무료 확인: 발표일 하나로 만료일과 다음 접수를 휴대폰 달력에 넣는다
 
-- 상태: 검수중
+- 상태: 반영됨
 - 부서: LIFE
 - 크기: 중간
 - 차례: 21
 - 만든날: 2026-12-14
-- 결과:
-- 검수:
+- 결과: https://synk.im/study-abroad/topik-expiry/ · 원천 a57e14f8f
+- 검수: 첫 검수 통과
 - 유호님:
 
 ## 한 문장
@@ -142,3 +142,4 @@
 - 2026-12-16 02:40 구현 · slot-1-origin-build-enter-1216-0230: 만드는중 — 설계 「0581677ebc69」 근거 「통과 2026-12-16」
 - 2026-12-16 03:45 구현 · slot-1-origin-build-enter-1216-0230: 검수중
 - 2026-12-16 04:51 구현 · slot-1-origin-build-enter-1216-0230: 놓음 — 다 만들고 검수까지 마쳤으나 master와 synk.im에는 아직 안 올렸다. 검수 묶음 origin-261214-LIFE-topik-expiry-check-a부터 d까지 카본 5건과 Fable 10건, 막는 지적 0건, 배포 조건 충족. 미학 맹검 topik-expiry-1216은 7, 6, 5점 「고쳐서 냄」이라 빈 날짜 칸, 기본 달력 표시, 큰 글자 자간을 고쳤고 맹검을 다시 받지는 않았다. 몽골어 검문은 첫 회 문법 「어색」으로 통과하지 못했고, 고친 문안의 재검문은 시간 초과로 한 번도 끝나지 않았다. 올리기는 지면 SUIT 짝 검사가 180초를 넘겨 멈췄다. 따로 돌리니 docs/마케팅 옛 지면 34벌이 걸렸고 이 장의 HTML은 없다. tools/오리진성과보고.mjs의 행동 이름 한 줄은 성역이라 되돌렸다(서명 승인이 있으면 더한다). keep4-plan.mjs와 topik-calendar.json은 「내 4급」 세션 사본과 바이트가 같다. 남은 첫 일: 이 가지 wsched/origin-build-enter-39c821aedf225c7fcc89219e의 커밋을 최신 master에 얹어 올리고, 공개 사본 셋과 안내 글, sitemap, site-visit-scope를 tools/공개.js로 공개한 뒤 200과 실제 수집을 본다. 안내 글은 라이브 판에 링크 한 줄만 더한다(저장소 판은 자산 번호가 라이브와 다르다). 몽골어 재검문도 남았다
+- 2026-12-18 04:43 구현 · slot-2-origin-build-enter-1218-0230: 반영됨 — 검수 「첫 검수 통과」 검수자 「카본 → Opus 대체(Fable 한도, 12-21 19시 풀림)」 검수묶음 「origin-261214-LIFE-topik-expiry-check-e」 결과 「https://synk.im/study-abroad/topik-expiry/ · 원천 a57e14f8f」 경로 「/study-abroad/topik-expiry/」 글: 12-16 회차 커밋을 최신 master에 합쳐 a57e14f8f로 올리고 synk.im에 공개(22/22 바이트, 200). 몽골어 재검문 다섯 묶음 문법 정상. 후속: 카본 P2 셋(초점 테두리, 한국어 도움말 두 문장), 첫 실제 방문 뒤 행동보기로 topik_expiry_calendar 수집 확인, 느린 회선 사전예약 송신 확인
