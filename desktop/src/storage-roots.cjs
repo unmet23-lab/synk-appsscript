@@ -49,6 +49,7 @@ const ROOTS = Object.freeze([
   {root: 'OfficeTaskRuns', product: 'office', group: 'runs', split: 'records', nameOf: id => sha256(id).slice(0, 16), unit: 'records', keyed: false, why: '실행 폴더 이름에 회원 지문이 들어 있고, 실행이 끝나면 일감이 스스로 지운다.'},
   {root: 'OfficeFeatureRun', product: 'office', group: 'runs', split: 'none', unit: 'records', keyed: false, why: '기능 차례가 파일을 쓰지 않아 늘 비어 있다.'},
   {root: 'SolioPrefs', product: 'prefs', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
+  {root: 'SolioBots', product: 'bots', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'SolioWorkflowConfig', product: 'workflow', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'SolioOps', product: 'ops', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'SolioSiteProbe', product: 'site-probe', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},

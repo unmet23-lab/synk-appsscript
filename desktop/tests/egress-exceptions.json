@@ -149,7 +149,7 @@
    "kind": "service",
    "what": "여러 서비스에 fetch를 넘기고 설치기와 하위 앱을 띄운다. AI 입구를 부르는 자리는 아래 entries가 센다",
    "places": {
-    "fetch": 18,
+    "fetch": 20,
     "modules": 1
    }
   },
@@ -507,6 +507,13 @@
    "places": {
     "child": 1,
     "modules": 1
+   }
+  },
+  "solio-work-server.cjs": {
+   "kind": "service",
+   "what": "정해진 때에 하는 글 일의 SYNK 서버",
+   "places": {
+    "fetch": 1
    }
   },
   "solio-workflow-config.cjs": {

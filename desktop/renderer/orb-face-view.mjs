@@ -767,7 +767,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   }
   /* 내 가게의 요약 한 장(한 목록 설계 4-2 판 2, solio-shop-view.mjs). 계정이 바뀌면 앞 계정의 글을 먼저 지운다 */
   const shopRoom = $('[data-room="solio-shop"]');
-  const shopView = createShopView(shopRoom, arg => onAction('shop', arg), doc, { reduced: () => reduced() });
+  const shopView = createShopView(shopRoom, (arg, values) => onAction('shop', values ? { arg, values } : arg), doc, { reduced: () => reduced() });
   let shopAccount = null;
   function renderShop(sc, account = null) {
     const open = !!sc;

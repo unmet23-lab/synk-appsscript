@@ -348,12 +348,16 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     const form = mk(doc, 'div', 'd-form');
     for (const f of d.fields) {
       const lab = mk(doc, 'label', 'd-f');
-      const input = mk(doc, 'input');
-      input.type = 'text';
-      input.setAttribute('autocomplete', 'off');
-      input.setAttribute('spellcheck', 'false');
-      input.setAttribute('maxlength', String(f.max));
-      input.setAttribute('placeholder', f.hint);
+      const input = mk(doc, Array.isArray(f.options) ? 'select' : 'input');
+      if (Array.isArray(f.options)) {
+        for (const o of f.options) { const opt = mk(doc, 'option', '', o.label); opt.value = o.value; input.append(opt); }
+      } else {
+        input.type = 'text';
+        input.setAttribute('autocomplete', 'off');
+        input.setAttribute('spellcheck', 'false');
+        input.setAttribute('maxlength', String(f.max));
+        input.setAttribute('placeholder', f.hint);
+      }
       input.dataset.field = f.key;
       input.value = f.value;
       lab.append(mk(doc, 'span', '', f.label), input);
@@ -361,7 +365,7 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
       if (other) lab.append(other);
       form.append(lab);
     }
-    return [...headOf(d), form, previewOf(d.preview), ...actsOf(d), noteOf(d)].filter(Boolean);
+    return [...headOf(d), form, previewOf(d.preview), tableOf(d.table), ...actsOf(d), noteOf(d)].filter(Boolean);
   }
   /* 적는 동안에는 칸을 다시 짓지 않는다. 값은 초점이 없는 칸만 바꾸고, 머리 글(몇 번째인지)과 미리 보기, 단추, 쪽글만 새로 놓는다 */
   function patchForm(wrap, d) {
@@ -378,7 +382,7 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     const form = wrap.querySelector('.d-form');
     for (const n of [...wrap.childNodes]) if (n !== form) n.remove();
     for (const n of headOf(d)) wrap.insertBefore(n, form);
-    for (const n of [previewOf(d.preview), ...actsOf(d), noteOf(d)]) if (n) wrap.append(n);
+    for (const n of [previewOf(d.preview), tableOf(d.table), ...actsOf(d), noteOf(d)]) if (n) wrap.append(n);
     return true;
   }
   function fineOf(d) {

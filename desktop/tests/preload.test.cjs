@@ -269,6 +269,38 @@ test('oneclickInspect and siteProbe are frozen, use their own channels, and pass
   assert.deepEqual(listeners.slice(-2).map(x => x[0]), ['synk:oneclick-inspect-changed', 'synk:site-probe-changed']);
 });
 
+test('solioBots crosses only its fixed acts with the page key, each rebuilt with its own fields (12-17)', async () => {
+  const {exposed, calls, listeners} = load();
+  const {solioBots} = exposed[0][1];
+  assert.ok(Object.isFrozen(solioBots));
+  assert.deepEqual(Object.keys(solioBots), ['snapshot', 'act', 'onChanged']);
+  // 부를 때마다 건너간 IPC를 모두 센다. 받은 부탁은 정확히 한 번, 거절한 부탁은 한 번도 건너가지 않는다
+  const crossed = async run => { const from = calls.length; const out = await run(); return {out: plain(out), went: calls.slice(from).map(plain)}; };
+  const once = async (run, expected, label = '') => assert.deepEqual((await crossed(run)).went, [expected], label);
+  const VALUE = {ok: false, code: 'VALUE'}, act = 'synk:solio-bots-act', place = {sido: '경기', sigungu: '수원시'}, no = 'PBLN_000000000000001';
+  const key = '7c0e2b9a-5f1d-4e3a-9b8c-2d4f6a1e3c5b';
+
+  await once(() => solioBots.snapshot('x'), ['synk:solio-bots-snapshot']);
+  const on = {type: 'on', ...place, consent: 1, key, url: 'https://example.com/'};
+  await once(() => solioBots.act(on), [act, {type: 'on', ...place, consent: 1, key}]);
+  assert.notEqual(calls.at(-1)[1], on, 'a new object crosses');
+  await once(() => solioBots.act({type: 'place', sido: '서울', sigungu: '', consent: 1, key}), [act, {type: 'place', sido: '서울', sigungu: '', key}]);
+  await once(() => solioBots.act({type: 'off', no, key}), [act, {type: 'off', key}]);
+  for (const type of ['skip', 'unskip', 'source']) await once(() => solioBots.act({type, no, key, url: 'https://example.com/'}), [act, {type, no, key}], type);
+  for (const bad of [undefined, null, 'on', [], {}, {type: 'run', key}, {type: 'on', ...place, key}, {type: 'on', ...place, consent: '1', key}, {type: 'place', sido: '경기', key},
+    {type: 'place', sido: '경기', sigungu: '가'.repeat(21), key}, {type: 'place', sido: '경기', sigungu: '수원\n시', key}, {type: 'source', key}, {type: 'source', no: 'https://example.com/', key},
+    {type: 'skip', no: '../x', key}, {type: 'skip', no: 'a'.repeat(61), key}, {type: 'unskip', no: 5, key},
+    // 판의 열쇠가 없거나 꼴이 틀리면 어떤 부탁도 건너가지 않는다
+    {type: 'off'}, {type: 'off', key: ''}, {type: 'off', key: 'short'}, {type: 'off', key: 'a'.repeat(65)}, {type: 'off', key: 'a b c d e f'},
+    {type: 'off', key: 12345678}, {type: 'on', ...place, consent: 1, key: '../../x/y'}, {type: 'skip', no, key: {toString: () => key}}]) {
+    const {out, went} = await crossed(() => solioBots.act(bad));
+    assert.deepEqual([out, went], [VALUE, []], JSON.stringify(bad));
+  }
+
+  solioBots.onChanged(() => {});
+  assert.equal(listeners.at(-1)[0], 'synk:solio-bots-changed');
+});
+
 test('solioCanon and solioDesign are frozen, use their own channels, and pass only rebuilt whitelisted values (디자인실 12-08)', async () => {
   const {exposed, calls, listeners} = load();
   const {solioCanon, solioDesign} = exposed[0][1];

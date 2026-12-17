@@ -111,6 +111,8 @@ test('회원 이름 식이 각 서비스의 식과 같다', () => {
   owned(['SolioShortform', 'm-' + memberHashOf(me), 'company', 'store', 'a.json'], 'company', 'shortform');
   for (const root of ['SolioPrefs', 'SolioWorkflowConfig', 'SolioSiteProbe']) owned(path.relative(home, memberFile(path.join(home, root), me)).split(path.sep), '-', ROOTS.find(r => r.root === root).product);
   owned(['SolioPrefs', '.' + path.basename(memberFile('x', me)) + '.1234.tmp'], '-', 'prefs');
+  const bots = path.basename(memberFile('x', me));
+  for (const file of [bots, '.' + bots + '.1234.tmp', bots.replace('.json', '.broken.json')]) owned(['SolioBots', file], '-', 'bots');
   owned(['SolioCanon', memberSubjectHash(me), 'canon.json'], 'company', 'canon');
   owned(['SolioDesign', memberSubjectHash(me), 'meta.json'], 'company', 'design');
   owned(['motif', require('../src/solio-motif-desktop.cjs').subjectHashOf(me), 'company', 'events.enc'], 'company', 'motif');
@@ -132,6 +134,11 @@ test('지울 자리: 회원 삭제는 모든 묶음, 칸 삭제는 그 칸과 co
   const personal = rel(targets(home, {member: me, compartment: 'personal', product: null}));
   assert.deepEqual(personal.sort(), ['Egress/<회원>/personal', `Office/${me}/pick/personal`, `Office/${me}/runs/personal`, 'SolioChief/<회원>/personal', 'SolioShortform/<회원>/personal', 'motif/<회원>/personal', 'motif/tokens.json'].sort());
   const company = rel(targets(home, {member: me, compartment: 'company', product: null}));
+  // 칸 삭제는 봇 자료(SolioBots 자체와 그 아래 모든 경로)를 건드리지 않는다
+  for (const at of [...company, ...personal]) assert.ok(at !== 'SolioBots' && !at.startsWith('SolioBots/'), at);
+  const bots = targets(home, {member: me, compartment: null, product: 'bots'});
+  assert.deepEqual(rel(bots), ['SolioBots']);
+  assert.equal(bots.folder[0].prefix, 'm-' + sha(me));
   for (const root of ['BillingAssistant', 'Estimate', 'DraftRecovery', 'CareNotifications', 'ChatGPTConnection', 'SolioPrefs', 'SolioWorkflowConfig', 'SolioSiteProbe', 'Solio/Mentor']) assert.ok(!company.some(at => at.startsWith(root)), root);
   assert.ok(company.includes('OfficeTaskRuns') && company.includes(`Office/${me}`) && company.includes(`Office/${me}/pick/company`));
 });

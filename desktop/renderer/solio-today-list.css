@@ -131,6 +131,11 @@
 #portal-entry .room-list .d-f{display:grid;align-content:start;gap:7px}
 #portal-entry .room-list .d-f>span{font-size:14px;font-weight:600;color:var(--tl-soft)}
 #portal-entry .room-list .d-f input{width:100%;height:46px;padding:0 14px;border:1px solid var(--td-line);border-radius:8px;background:var(--tl-box);color:var(--td-ink);font:inherit;font-size:16px;letter-spacing:-.01em;outline:none;transition:border-color .2s}
+#portal-entry .room-list .d-f select{width:100%;min-width:0;height:46px;padding:0 38px 0 14px;appearance:none;border:1px solid var(--td-line);border-radius:8px;box-shadow:none;background-color:var(--tl-box);color:var(--td-ink);font:inherit;font-size:16px;font-weight:400;letter-spacing:-.01em;outline:none;cursor:pointer;transition:border-color .2s;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 20px) 21px,calc(100% - 15px) 21px;background-size:5px 5px;background-repeat:no-repeat}
+#portal-entry .room-list .d-f select option{color:#0a0a0a;background:#ffffff}
+#portal-entry .room-list .d-f select:hover{border-color:var(--td-ring)}
+#portal-entry .room-list .d-f select:focus{border-color:var(--td-ink)}
 #portal-entry .room-list .d-f input::placeholder{color:var(--tl-dim)}
 #portal-entry .room-list .d-f input:hover{border-color:var(--td-ring)}
 #portal-entry .room-list .d-f input:focus{border-color:var(--td-ink)}

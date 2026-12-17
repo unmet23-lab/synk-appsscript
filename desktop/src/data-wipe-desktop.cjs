@@ -6,11 +6,11 @@ const {createDataWipe} = require('./data-wipe.cjs');
 const NAMES = Object.freeze({
   chief: '솔리오 치프', shortform: '가게 숏폼', pick: 'Solio Pick', motif: '내 모티프', egress: 'AI 전송 동의 기록',
   office: '사무실과 맡긴 일', bizplan: '사업계획서', canon: '사업계획서 정본', design: '디자인실', mail: '메일 연결과 읽은 기록', handoff: '책상 정리 기록', idea: '아이디어 회의 기록',
-  mentor: '멘토 피드백', prefs: '솔리오 설정', workflow: '협업 흐름 설정', ops: '사업 자료 연결과 처리 기록', 'site-probe': '내 사이트 점검', billing: '결제 비서', chatgpt: 'ChatGPT 연결', estimate: '견적 비서', draft: '쓰던 메모', care: '알림 설정',
+  mentor: '멘토 피드백', prefs: '솔리오 설정', bots: '지원사업 찾기', workflow: '협업 흐름 설정', ops: '사업 자료 연결과 처리 기록', 'site-probe': '내 사이트 점검', billing: '결제 비서', chatgpt: 'ChatGPT 연결', estimate: '견적 비서', draft: '쓰던 메모', care: '알림 설정',
 });
 const BOTH = ['chief', 'pick', 'motif', 'egress'];
 const COMPANY = ['office', 'shortform', 'bizplan', 'canon', 'design', 'mail', 'handoff', 'idea'];
-const MEMBER = ['mentor', 'prefs', 'workflow', 'ops', 'site-probe', 'billing', 'chatgpt', 'estimate', 'draft', 'care'];
+const MEMBER = ['mentor', 'prefs', 'bots', 'workflow', 'ops', 'site-probe', 'billing', 'chatgpt', 'estimate', 'draft', 'care'];
 const nameOf = product => NAMES[product] || product;
 const listed = products => products.map(nameOf).join(', ');
 

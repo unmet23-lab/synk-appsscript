@@ -908,6 +908,28 @@ function solioCanon(){return solioCanonService??=require('./solio-canon.cjs').cr
     return true;
   },
   bizplanPlace:(account,paths)=>solioBizplan().act(account,'drop',{paths}),onChanged:()=>sendDesktop('synk:solio-canon-changed')});}
+// 솔리오가 정해진 때에 스스로 하는 일(12-17). 언제 얼마나 하는지는 회사 서버가 정하고, 이 PC에는 켜고 끈 값과 찾은 줄만 남는다(solio-bots.cjs).
+// 시계는 창을 열지 않은 동안에도 간다. 설치한 앱 하나만 돌아야 같은 일을 두 번 하지 않는다. 소스 실행은 자료 폴더가 따로라 그대로 돈다
+let solioBotsService=null,solioBotsWake=null;
+function solioBots(){
+  if(solioBotsService)return solioBotsService;
+  const {detail}=require('./solio-notice-source.cjs');
+  return solioBotsService=require('./solio-bots.cjs').createSolioBots({
+    userData:app.getPath('userData'),getAuthState:accountStatus,
+    server:require('./solio-work-server.cjs').createWorkServer({getAccessToken:()=>auth.getAccessToken(),fetcher:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null}),
+    reader:require('./solio-bot-notices.cjs').createNoticeReader({fetcher:require('./office-page-fetch.cjs').createPageFetcher()}),
+    canon:()=>solioCanon().snapshot(),openSource:no=>noticeOpener(detail(no),BIZINFO_SOURCES),
+    available:()=>quitSequence.accepting()&&(!packaged||noticeInstallOwner()),changed:()=>sendDesktop('synk:solio-bots-changed')
+  });
+}
+function startSolioBots(){
+  if(runtime.clientId!=='platform'||smoke||solioBotsWake)return;
+  solioBotsWake=()=>solioBotsService?.poke();
+  app.once('will-quit',()=>solioBotsService?.close());
+  // 이 일이 서지 못해도 창은 떠야 한다
+  try{require('electron').powerMonitor.on('resume',solioBotsWake);}catch{}
+  try{writeGuard.outside(solioBots);}catch{}
+}
 function solioDesign(){if(!solioDesignService){solioDesignService=require('./solio-design-desktop.cjs').createDesktopSolioDesign({userData:app.getPath('userData'),getAuthState:accountStatus,getByokApp:()=>solioByok(),
   subscriptions,saveFile:officeSaveFeatureFile,solioCanon:solioCanon(),packaged,deps:{llm:solioDesignAi()},onChanged:()=>sendDesktop('synk:solio-design-changed')});}if(!solioDesignStarted)void solioDesignStart(solioDesignService);return solioDesignService;}
 function solioDesignAccountChanged(state){if(runtime.clientId!=='platform'||smoke)return;checkSolioDeadlines();try{(solioDesignService??(state?.signedIn===true?solioDesign():null))?.accountChanged();}catch{}}
@@ -1217,7 +1239,7 @@ const SELF_WIPE=new Set(['synk:solio-chief-wipe','synk:solio-shortform-wipe']);
 const wipeBlocked=new Set();
 function solioHostCall(make,work){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};const status=accountStatus();if(status?.signedIn!==true||!status.account)return {ok:false,code:'SIGN_IN_REQUIRED'};const refused=handRefusal();if(refused)return {ok:false,code:refused};const held=lifecycle.live();return trackSolioServiceResult('host',solioErrorOwnerKey(),Promise.resolve().then(()=>work(writeGuard.outside(make))).catch(()=>({ok:false,code:'NOT_AVAILABLE'})).then(result=>lifecycle.sameKey(lifecycle.live(),held)?result:{ok:false,code:'AUTH_CHANGED'}));}
 // 워크플로우 지도는 화면을 한 번도 열지 않았어도 만들어 알린다. 외부 CLI에 주는 메모리 상태(Live IPC)를 로그아웃 · 계정 전환 즉시 비활성으로 바꾸고, 콜드 스타트에서 로그인 회원의 배정을 올린다
-function solioHostsAccountChanged(state){agendaService?.accountChanged();checkAgenda();opsService?.accountChanged();designCatalogService?.accountChanged();solioExportService?.accountChanged();pcAuditService?.accountChanged();oneclickInspectorService?.accountChanged();siteProbeService?.accountChanged();solioUserPrefsService?.accountChanged();(solioWorkflowService??(runtime.clientId==='platform'&&!smoke?solioWorkflow():null))?.accountChanged();try{(solioMotifService??(runtime.clientId==='platform'&&!smoke?solioMotif():null))?.accountChanged();}catch{}officeRulesService?.accountChanged();const pickKey=solioPickKeyOf(state??accountStatus());if(pickKey!==solioPickAuthKey){solioPickAuthKey=pickKey;solioPickService?.accountChanged();}if(solioChiefService){solioChiefService.accountChanged();sendDesktop('synk:solio-chief-progress',{compartment:null,runId:null,status:'auth_changed',stepId:null});}if(solioShortformService){let changed=true;try{changed=solioShortformService.accountChanged(state)?.changed!==false;}catch{changed=true;}if(changed)sendDesktop('synk:solio-shortform-progress',{storeId:null,runId:null,status:'auth_changed'});}officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
+function solioHostsAccountChanged(state){agendaService?.accountChanged();checkAgenda();solioBotsService?.accountChanged();opsService?.accountChanged();designCatalogService?.accountChanged();solioExportService?.accountChanged();pcAuditService?.accountChanged();oneclickInspectorService?.accountChanged();siteProbeService?.accountChanged();solioUserPrefsService?.accountChanged();(solioWorkflowService??(runtime.clientId==='platform'&&!smoke?solioWorkflow():null))?.accountChanged();try{(solioMotifService??(runtime.clientId==='platform'&&!smoke?solioMotif():null))?.accountChanged();}catch{}officeRulesService?.accountChanged();const pickKey=solioPickKeyOf(state??accountStatus());if(pickKey!==solioPickAuthKey){solioPickAuthKey=pickKey;solioPickService?.accountChanged();}if(solioChiefService){solioChiefService.accountChanged();sendDesktop('synk:solio-chief-progress',{compartment:null,runId:null,status:'auth_changed',stepId:null});}if(solioShortformService){let changed=true;try{changed=solioShortformService.accountChanged(state)?.changed!==false;}catch{changed=true;}if(changed)sendDesktop('synk:solio-shortform-progress',{storeId:null,runId:null,status:'auth_changed'});}officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
 // 「이 PC의 내 자료 지우기」(설계 5-1절). 치프와 숏폼의 자기 지우기도 같은 차례를 그 제품 범위로 쓴다. 무엇을 지우는지와 차례는 data-wipe.cjs, 묻는 창과 알림은 data-wipe-desktop.cjs다
 const wipeSeeds=()=>{const partner=require('./chatgpt-partner.json');return {configFingerprint:authConfig?.fingerprint||'unconfigured',chatgptClientId:partner?.clientId,chatgptIssuer:partner?.issuer};};
 let dataWipeService=null;
@@ -1246,6 +1268,8 @@ function handWiredWipes(){
     row('design',company,()=>{const service=solioDesignService;solioDesignService=null;solioDesignStarted=false;return service?.close();}),
     row('canon',company,()=>{const service=solioCanonService;solioCanonService=null;service?.accountChanged();}),
     row('mentor',own,()=>{solioMentorService=null;}),
+    // 시계는 남기고 들고 있던 것만 잊는다. 새로 띄운 창이 지운 뒤의 꺼진 상태를 읽는다
+    row('bots',own,()=>solioBotsService?.accountChanged()),
     row('prefs',own,()=>solioUserPrefsService?.accountChanged()),
     row('workflow',own,()=>{const service=solioWorkflowService;solioWorkflowService=null;return service?.dispose();}),
     row('ops',own,()=>{const service=opsService;opsService=null;service?.accountChanged();}),
@@ -1846,6 +1870,7 @@ function initializeAccountServices(){
     careNotifications=createCareNotifications({directory:path.join(app.getPath('userData'),'CareNotifications'),safeStorage,getAccount:accountStatus,loadCare:()=>auth.accountRequest('careLoad',{}),shouldNotify:careReminderDue,Notification,icon:path.join(app.getAppPath(),'assets','platform.ico'),openCare:()=>shell.openExternal('https://synk.im/care/#synk-platform-account='+encodeURIComponent(accountStatus().account.synk_user_id)),enabled:!smoke,configFingerprint:authConfig?.fingerprint||'unconfigured',onChange:value=>sendDesktop('synk:care-notifications-changed',value)});
     careNotifications.start();
   }
+  startSolioBots();
 }
 function createWindow(){
   if(!startupAllowed){showStartupWindow();return;}
@@ -2003,7 +2028,7 @@ function createWindow(){
   window.on('closed',()=>{if(focusClientsTimer){clearTimeout(focusClientsTimer);focusClientsTimer=null;}focusClientsPending=false;});
   window.on('focus',()=>{connectionRecovery?.recoverIfGone?.();scheduleFocusClientsCheck();});
   // 창이 보이거나 초점을 받으면 트레이의 앱 줄도 다시 본다. 설치 생명주기는 설치 · 삭제를 알리지 않는다(PC 0.5.0 설계 검토 D2)
-  if(isPlatform)for(const event of ['show','focus'])window.on(event,()=>void syncTrayApps());
+  if(isPlatform)for(const event of ['show','focus'])window.on(event,()=>{void syncTrayApps();solioBotsService?.opened();});
   // 최소화한 채 되돌려 켠 앱의 미룬 실패는 사람이 작업 표시줄에서 창을 되살릴 때 보인다(0.4.97 엔진 검수 GA2)
   if(isPlatform)window.on('restore',()=>{showKeptFailure();});
   if(isPlatform){
@@ -2164,6 +2189,8 @@ function createWindow(){
     'synk:solio-export-preview':()=>solioHostCall(solioExport,service=>service.preview()),
     'synk:solio-export-run':input=>solioHostCall(solioExport,service=>service.exportBundle(input)),
     'synk:solio-export-open':()=>solioHostCall(solioExport,service=>service.openLastFolder()),
+    'synk:solio-bots-snapshot':()=>solioHostCall(solioBots,service=>service.snapshot()),
+    'synk:solio-bots-act':input=>solioHostCall(solioBots,service=>service.act(input)),
     'synk:solio-canon-snapshot':()=>solioHostCall(solioCanon,service=>service.snapshot()),
     'synk:solio-canon-act':(action,input)=>{const value=solioActInput(input);if(typeof action!=='string'||!SOLIO_CANON_ACTIONS.has(action)||!value)return {ok:false,code:'VALUE'};return solioHostCall(solioCanon,service=>{if(SOLIO_CANON_MUTATING.has(action)){const C=require('./solio-design-common.cjs');const cur=C.sessionStampOf(C.loginOf(accountStatus));if(!cur||value.sessionStamp!==cur)return {ok:false,code:'AUTH_CHANGED'};}return service[action](value);});},
     'synk:solio-design-snapshot':()=>solioHostCall(solioDesign,async service=>{const C=require('./solio-design-common.cjs');const before=C.loginOf(accountStatus);const res=await service.snapshot();if(res&&res.ok!==false){const after=C.loginOf(accountStatus);if(!before||!after||before.id!==after.id||before.generation!==after.generation)return {ok:false,code:'AUTH_CHANGED'};return {...res,sessionStamp:C.sessionStampOf(after)};}return res;}),

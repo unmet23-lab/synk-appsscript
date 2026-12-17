@@ -16,6 +16,7 @@ const SCOPES = Object.freeze([
   [/^synk:solio-design-/, 'design', 'company'],
   [/^synk:solio-mentor-/, 'mentor', NO_COMPARTMENT],
   [/^synk:solio-prefs-/, 'prefs', NO_COMPARTMENT],
+  [/^synk:solio-bots-/, 'bots', NO_COMPARTMENT],
   [/^synk:solio-workflow-/, 'workflow', NO_COMPARTMENT],
   [/^synk:solio-export-/, null, 'company'], // 사무실, 정본, 사업계획서를 함께 읽어 내보낸다
   [/^synk:solio-ops-/, 'ops', NO_COMPARTMENT],

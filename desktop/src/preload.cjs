@@ -345,6 +345,20 @@ const solioInvalid=()=>Promise.resolve({ok:false,code:'VALUE'});
 const solioPlain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 // 솔리오 점검실 · 사무실 원클릭(12-07): 점검 범위와 최신화 대상은 정해진 이름만, 사이트 주소는 http(s) 글만 새 객체로 건너간다. 로컬 경로는 본체에 닿지 않는다
 const ONECLICK_SCOPES=['ai-runtime','pc-hygiene','all'],ONECLICK_TARGETS=['sns','visits'],SITE_PROBE_ID=/^[A-Za-z0-9_-]{4,64}$/;
+// 솔리오가 스스로 하는 일(12-17): 동작마다 정해진 칸만 새 객체로 건너간다. 공고 주소는 화면에 없고 번호만 오간다
+// key는 화면이 읽은 판의 열쇠다. 본체가 지금 로그인의 열쇠와 맞을 때만 적는다
+function solioBotsInput(input){
+  if(!solioPlain(input))return null;
+  const {type,key}=input,word=(v,n)=>typeof v==='string'&&v.length<=n&&!/[\u0000-\u001f\u007f-\u009f]/.test(v);
+  if(typeof key!=='string'||!/^[\w-]{8,64}$/.test(key))return null;
+  if(type==='off')return {type,key};
+  if(type==='on'||type==='place'){
+    if(!word(input.sido,10)||!word(input.sigungu,20))return null;
+    if(type==='place')return {type,sido:input.sido,sigungu:input.sigungu,key};
+    return Number.isSafeInteger(input.consent)?{type,sido:input.sido,sigungu:input.sigungu,consent:input.consent,key}:null;
+  }
+  return ['skip','unskip','source'].includes(type)&&typeof input.no==='string'&&/^[\w-]{1,60}$/.test(input.no)?{type,no:input.no,key}:null;
+}
 function siteProbeAdd(input){
   if(!solioPlain(input))return null;
   const url=input.url,label=input.label;
@@ -653,6 +667,11 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:solio-mentor-snapshot'),
     act:(action,args)=>['prepare','submit','resume','reconcile','cancel','delete','fetch','decide','suggest','apply','rate','dispute'].includes(action)?ipcRenderer.invoke('synk:solio-mentor-act',action,args&&typeof args==='object'&&!Array.isArray(args)?args:{}):Promise.resolve({ok:false,code:'VALUE'}),
     onChanged:callback=>subscribe('synk:solio-mentor-changed',callback),
+  }),
+  solioBots:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:solio-bots-snapshot'),
+    act:input=>{const value=solioBotsInput(input);return value?ipcRenderer.invoke('synk:solio-bots-act',value):solioInvalid();},
+    onChanged:callback=>subscribe('synk:solio-bots-changed',callback),
   }),
   // 솔리오 사업계획서 정본(12-08): 정해진 동작과 값만 건너간다. 정본 내용은 본체(solio-canon.cjs)가 칸마다 다시 거르고 비밀값을 막는다
   solioCanon:(()=>{

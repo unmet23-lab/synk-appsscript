@@ -75,7 +75,7 @@ if(!process.versions.electron){
     const ONLY=String(process.env.ORB_QA_ONLY||'').split(',').map(s=>s.trim()).filter(Boolean);const only=id=>!ONLY.length||ONLY.includes(id);
     Menu.setApplicationMenu(null);
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
-    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false}={}){
+    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false,bots=false}={}){
       const ses=session.fromPartition(partition||('orb-qa-'+Date.now()+Math.random()));
       ses.setPermissionRequestHandler((_c,_p,cb)=>cb(false));ses.setPermissionCheckHandler(()=>false);
       if(!ses.__orbQa){ses.__orbQa=true;ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(details,cb)=>{blockedRequests.push(details.url);cb({cancel:true});});ses.protocol.handle('synk-desktop',createNativeContent({appRoot:root}));}
@@ -86,6 +86,7 @@ if(!process.versions.electron){
       if(shortform)args.push('--orb-qa-shortform');
       if(audit)args.push('--orb-qa-audit');
       if(revenue)args.push('--orb-qa-revenue');
+      if(bots)args.push('--orb-qa-bots');
       const win=new BrowserWindow({width,height,useContentSize:true,show:false,frame:false,backgroundColor:'#000000',webPreferences:{...preferences(path.join(__dirname,'orb-face-fixture.cjs')),session:ses,backgroundThrottling:false,additionalArguments:args}});
       // 화면 없는 Linux(ozone headless)의 숨은 창은 1×1로 시작한다. 만든 크기를 한 번 더 준다(Windows · macOS에서는 이미 그 크기라 바뀌는 것이 없다)
       if(win.getContentSize().join('x')!==width+'x'+height)win.setContentSize(width,height);
@@ -245,6 +246,10 @@ if(!process.versions.electron){
         // 「오늘」의 돈 줄(docs/디자인/솔리오_돈줄_20261216/README.md). 실제 매출 장부를 임시 폴더에 두고 누른다
         if(only('money')&&mode==='main'){
           await require('./solio-money-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests});
+        }
+        // 정해진 때에 솔리오가 스스로 한 일의 줄과 「내 가게」의 그 구역. 실제 본체 모듈을 임시 폴더에 두고 누른다
+        if(only('bots')&&mode==='main'){
+          await require('./solio-bots-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests});
         }
         // 1. 처음 켬(로그아웃)
         if(only('estimate')&&mode==='main'){

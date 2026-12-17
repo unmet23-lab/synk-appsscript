@@ -1,6 +1,7 @@
 /* 솔리오 「내 가게」 판의 장면과 그리기(2026-12-15, docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 4-2절).
    왼쪽 차례와 오른쪽 요약 한 장이다. 내 가게 정보(정본)에 적힌 글을 네 묶음으로 보이고, 솔리오가 그것으로 모은 자료, 일하는 순서, AI 심사를 잇는다.
-   여기서는 고치지 않는다. 「고치기」는 내 가게 정보 방의 그 칸을, 나머지는 지금 있는 방과 창을 연다.
+   내 가게 정보는 여기서 고치지 않는다. 「고치기」는 내 가게 정보 방의 그 칸을, 나머지는 지금 있는 방과 창을 연다.
+   솔리오가 정해진 때에 스스로 하는 일만 그 자리에서 켜고 끄고 바꾼다(구역의 form, solio-bots-model.mjs).
    buildShop은 DOM이 없는 장면이고, createShopView는 그리기와 누름만 맡는다. 화면 글에는 가운뎃점, 줄표를 쓰지 않는다 */
 import { CANON_SECTIONS, CANON_STAGES, cleanUi, emptyCanon } from './solio-design-model.mjs';
 import { COLLECT_ROWS, collectItems, collectHidden } from './solio-collect-model.mjs';
@@ -8,6 +9,7 @@ import { bizplanTodoItems } from './office-bizplan-model.mjs';
 import { clockWords } from './solio-today-schedule.mjs';
 import { SETUP_LABEL } from './solio-places.mjs';
 import { KIND_LABELS } from './solio-ops-panel.mjs';
+import { botSection, BOT_TEXT } from './solio-bots-model.mjs';
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = v => (typeof v === 'string' ? v : '');
@@ -23,7 +25,7 @@ export const SHOP_INFO = Object.freeze([
 /* 왼쪽 차례의 두 묶음과 아래의 「더 손보기」 */
 export const SHOP_GROUPS = Object.freeze([
   Object.freeze({ title: '내 가게 정보', keys: Object.freeze(['work', 'guest', 'price', 'brand']) }),
-  Object.freeze({ title: '솔리오가 쓰는 것', keys: Object.freeze(['found', 'order', 'review']) }),
+  Object.freeze({ title: '솔리오가 쓰는 것', keys: Object.freeze(['found', 'bots', 'order', 'review']) }),
 ]);
 export const SHOP_TEXT = Object.freeze({
   l1: '솔리오는 이 정보를 보고', l2: '점검하고 모읍니다.',
@@ -115,13 +117,13 @@ function reviewSection(bizplan, now) {
   return { ...base, say: read ? SHOP_TEXT.reviewRead : SHOP_TEXT.reviewNone };
 }
 
-/* 장면. canon: { state: 'loading' | 'failed' | 'ready', snap }, can: { motif, export } 두 창을 열 수 있나, sec: 지금 보는 차례 */
-export function buildShop({ canon = null, collect = null, ops = null, bizplan = null, can = {}, now = Date.now() } = {}) {
+/* 장면. canon: { state: 'loading' | 'failed' | 'ready', snap }, bots: { snap, form }, can: { motif, export } 두 창을 열 수 있나 */
+export function buildShop({ canon = null, collect = null, bots = null, ops = null, bizplan = null, can = {}, now = Date.now() } = {}) {
   const head = { l1: SHOP_TEXT.l1, l2: SHOP_TEXT.l2 };
   const doc = canon?.snap?.canon, known = isObj(doc);
   const state = known ? 'ready' : canon?.state === 'failed' ? 'failed' : canon?.state === 'loading' ? 'loading' : 'ready';
   const info = state === 'ready' ? SHOP_INFO.map(s => infoSection(s, known ? doc : {})) : [];
-  const secs = [...info, foundSection(collect, now), orderSection(ops), reviewSection(bizplan, now)].filter(Boolean);
+  const secs = [...info, foundSection(collect, now), botSection(bots?.snap, { form: bots?.form, now }), orderSection(ops), reviewSection(bizplan, now)].filter(Boolean);
   const more = ['design-brand', 'design-refs', 'design-mcp', ...['motif', 'export'].filter(k => !!can[k])].map(key => ({ key, label: SETUP_LABEL[key], line: MORE_LINE[key] }));
   const has = new Set(secs.map(s => s.key));
   return {
@@ -152,7 +154,8 @@ function chev(doc) {
   return svg;
 }
 
-/* host: 스크롤하는 방. send(arg): 누른 것의 열쇠 하나('field:…', 'collect', 'ops', 'review', 'room:…', 'retry') */
+/* host: 스크롤하는 방. send(arg, values): 누른 것의 열쇠 하나('field:…', 'collect', 'ops', 'review', 'room:…', 'retry', 'bot:…').
+   그 자리에서 고르는 칸이 있는 구역의 단추면 그 칸에 적힌 글을 함께 보낸다 */
 export function createShopView(host, send, doc, { reduced = () => false } = {}) {
   if (!host || !doc) return { render() {}, clear() {}, target() { return null; }, dispose() {} };
   host.replaceChildren();
@@ -170,7 +173,7 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
   root.append(nav, main);
   host.append(root);
 
-  let last = '', current = '', jump = 0, jumpTimer = 0;
+  let last = '', current = '', jump = 0, jumpTimer = 0, shown = [];
   const win = doc.defaultView;
   const button = (cls, label, arg, name) => {
     const b = mk(doc, 'button', cls, label);
@@ -179,6 +182,37 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
     if (name) b.setAttribute('aria-label', name);
     return b;
   };
+  /* 그 자리에서 고르는 칸. 적는 글은 화면이 쥐고 있다가 단추를 누를 때 함께 보낸다(적는 동안 장면을 다시 그리지 않는다) */
+  function formOf(f, title) {
+    const box = mk(doc, 'div', 'sh-form');
+    const grid = mk(doc, 'div', 'sh-fields');
+    for (const x of f.fields) {
+      const lab = mk(doc, 'label', 'sh-f'), input = mk(doc, Array.isArray(x.options) ? 'select' : 'input');
+      if (Array.isArray(x.options)) for (const o of x.options) { const opt = mk(doc, 'option', '', o.label); opt.value = o.value; input.append(opt); }
+      else { input.type = 'text'; input.setAttribute('autocomplete', 'off'); input.setAttribute('spellcheck', 'false'); input.setAttribute('maxlength', String(x.max)); input.setAttribute('placeholder', x.hint); }
+      input.dataset.shField = x.key;
+      input.value = x.value;
+      lab.append(mk(doc, 'span', '', x.label), input);
+      grid.append(lab);
+    }
+    box.append(grid);
+    if (f.table.length) {
+      const dl = mk(doc, 'dl', 'sh-dl');
+      for (const [k, v] of f.table) { const w = mk(doc, 'div'); w.append(mk(doc, 'dt', '', k), mk(doc, 'dd', '', v)); dl.append(w); }
+      box.append(dl);
+    }
+    const row = mk(doc, 'div', 'sh-btns');
+    for (const a of f.acts) { const b = button(a.go ? 'sh-act go' : 'sh-act', a.label, a.arg, `${title} ${a.label}`); b.disabled = f.busy === true; row.append(b); }
+    box.append(row);
+    if (f.note) { const p = mk(doc, 'p', f.fail ? 'sh-said fail' : 'sh-said', f.note); p.setAttribute('role', f.fail ? 'alert' : 'status'); box.append(p); }
+    return box;
+  }
+  const fieldsIn = node => [...(node?.querySelectorAll?.('[data-sh-field]') || [])];
+  /* 같은 구역을 다시 지을 때 적던 글을 잇는다 */
+  function carry(from, to) {
+    const was = new Map(fieldsIn(from).map(x => [x.dataset.shField, x.value]));
+    for (const x of fieldsIn(to)) if (was.has(x.dataset.shField)) x.value = was.get(x.dataset.shField);
+  }
   function section(s) {
     const sec = mk(doc, 'section', 'sh-sec');
     sec.dataset.sec = s.key;
@@ -189,9 +223,11 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
     // 제목과 시각 사이에 빈칸을 둔다. 여백만 있으면 읽어 주는 이름과 복사한 글에서 「모은 자료방금」처럼 붙는다(카본 판 2 후속 C2)
     if (s.note) h.append(doc.createTextNode(' '), mk(doc, 'small', '', s.note));
     const top = mk(doc, 'div', 'sh-top');
-    top.append(h, button('sh-act', s.act.label, s.act.arg, s.act.name));
+    top.append(h);
+    if (s.act) top.append(button('sh-act', s.act.label, s.act.arg, s.act.name));
     sec.append(top);
     if (s.say) sec.append(mk(doc, 'p', 'sh-none', s.say));
+    if (s.form) sec.append(formOf(s.form, s.title));
     if (s.rows.length) {
       const dl = mk(doc, 'dl', s.key === 'found' ? 'sh-dl n' : 'sh-dl');
       for (const r of s.rows) {
@@ -239,7 +275,9 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
       return;
     }
     const b = e.target?.closest?.('[data-sh]');
-    if (b && root.contains(b)) send(b.dataset.sh);
+    if (!b || !root.contains(b) || b.disabled) return;
+    const typed = fieldsIn(b.closest('.sh-form'));
+    if (typed.length) send(b.dataset.sh, Object.fromEntries(typed.map(x => [x.dataset.shField, str(x.value)]))); else send(b.dataset.sh);
   };
   host.addEventListener('click', onClick);
   host.addEventListener('scroll', spy, { passive: true });
@@ -251,20 +289,21 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
       // 같은 장면이어도 차례는 지금 자리로 다시 센다. 탭을 오가며 방이 숨었다 다시 서면 스크롤이 맨 위로 돌아가기 때문이다(카본 판 2 후속 C3)
       if (sig === last) { if (host.clientHeight > 0) spy(); return; }
       last = sig;
-      const a = doc.activeElement, had = a && root.contains(a) ? a.dataset?.sh || (a.dataset?.shNav ? 'nav:' + a.dataset.shNav : '') : '';
+      const a = doc.activeElement, had = a && root.contains(a) ? a.dataset?.sh || (a.dataset?.shNav ? 'nav:' + a.dataset.shNav : a.dataset?.shField ? 'in:' + a.dataset.shField : '') : '';
+      // 같은 단추가 두 구역에 설 수 있다(가게 정보가 비었을 때의 「적기」). 초점이 있던 구역을 함께 쥔다
+      const hadSec = had && a.closest ? a.closest('[data-sec]')?.dataset.sec || '' : '';
       const at = host.scrollTop;
       l1.textContent = scene.head.l1;
       l2.textContent = scene.head.l2;
       nav.replaceChildren(...scene.nav.flatMap(g => [mk(doc, 'b', '', g.title), ...g.items.map(i => { const b = mk(doc, 'button', '', i.label); b.type = 'button'; b.dataset.shNav = i.key; return b; })]));
-      const parts = [];
+      // 바뀐 구역만 새로 짓는다. 한 구역에서 고르거나 적는 동안 다른 구역의 자료가 늦게 와도 그 칸이 다시 지어지지 않는다
+      const want = [];
       if (scene.say) {
-        const p = mk(doc, 'p', 'sh-state', scene.say);
-        p.setAttribute('role', 'status');
-        parts.push(p);
-        if (scene.retry) parts.push(button('sh-act', scene.retry.label, scene.retry.arg));
+        want.push(['say', scene.say, () => { const p = mk(doc, 'p', 'sh-state', scene.say); p.setAttribute('role', 'status'); return p; }]);
+        if (scene.retry) want.push(['retry', JSON.stringify(scene.retry), () => button('sh-act', scene.retry.label, scene.retry.arg)]);
       }
-      parts.push(...scene.secs.map(section));
-      if (scene.more.rows.length) {
+      for (const s of scene.secs) want.push(['sec:' + s.key, JSON.stringify(s), () => section(s)]);
+      if (scene.more.rows.length) want.push(['more', JSON.stringify(scene.more), () => {
         const sec = mk(doc, 'section', 'sh-sec sh-more'), h = mk(doc, 'h2', 'sh-h', scene.more.title), ul = mk(doc, 'ul', 'mo-list');
         h.id = 'orb-shop-more';
         sec.setAttribute('aria-labelledby', h.id);
@@ -276,22 +315,36 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
           ul.append(li);
         }
         sec.append(h, ul);
-        parts.push(sec);
-      }
-      body.replaceChildren(...parts);
+        return sec;
+      }]);
+      const was = new Map(shown.map(x => [x.key, x]));
+      const next = want.map(([key, sig, make]) => {
+        const old = was.get(key);
+        if (old && old.sig === sig) return old;
+        const node = make();
+        if (old) carry(old.node, node);
+        return { key, sig, node };
+      });
+      if (next.length === shown.length && next.every((x, i) => x.key === shown[i].key)) next.forEach((x, i) => { if (x.node !== shown[i].node) shown[i].node.replaceWith(x.node); });
+      else body.replaceChildren(...next.map(x => x.node));
+      shown = next;
       const keys = scene.nav.flatMap(g => g.items.map(i => i.key));
       mark(keys.includes(current) ? current : keys[0] || '');
       host.scrollTop = at;
       // 구역이 다시 서면(정보가 뒤늦게 읽혀 맨 위에 구역이 더해지는 때) 지금 보이는 구역으로 차례를 다시 센다(GPT 판 2 GC5)
       if (host.clientHeight > 0) spy();
       if (had) {
-        const back = [...root.querySelectorAll('button')].find(b => (had.startsWith('nav:') ? b.dataset.shNav === had.slice(4) : b.dataset.sh === had));
-        try { (back || say).focus({ preventScroll: true }); } catch { /* 초점을 못 받는 판이다 */ }
+        const find = node => had.startsWith('in:') ? fieldsIn(node).find(x => x.dataset.shField === had.slice(3)) : [...node.querySelectorAll('button')].find(b => (had.startsWith('nav:') ? b.dataset.shNav === had.slice(4) : b.dataset.sh === had));
+        const own = hadSec ? [...body.querySelectorAll('[data-sec]')].find(s => s.dataset.sec === hadSec) : null;
+        // 누른 단추가 그 자리에서 다른 단추로 바뀌었으면(켜기가 닫기로) 그 구역의 첫 칸, 없으면 첫 단추로 간다
+        const back = (own && (find(own) || fieldsIn(own)[0] || own.querySelector('[data-sh]'))) || find(root);
+        // 초점이 그대로 있는 칸은 건드리지 않는다(한글을 적는 중에 조합이 끊기지 않게)
+        if (!back || back !== doc.activeElement) { try { (back || say).focus({ preventScroll: true }); } catch { /* 초점을 못 받는 판이다 */ } }
       }
     },
     /* 계정이 바뀌었다: 앞 계정의 글을 지우고 처음 자리로 돌린다 */
     clear() {
-      last = ''; current = ''; jump = 0;
+      last = ''; current = ''; jump = 0; shown = [];
       if (jumpTimer) { win?.clearTimeout?.(jumpTimer); jumpTimer = 0; }
       nav.replaceChildren();
       body.replaceChildren();
@@ -314,4 +367,4 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
 }
 
 /* 화면 글 검사용(가운뎃점, 줄표, 「Claude Code」) */
-export const allShopStrings = () => [...Object.values(SHOP_TEXT), ...Object.values(MORE_LINE), ...SHOP_INFO.map(s => s.title), ...SHOP_GROUPS.map(g => g.title)];
+export const allShopStrings = () => [...Object.values(SHOP_TEXT), BOT_TEXT.name, ...Object.values(MORE_LINE), ...SHOP_INFO.map(s => s.title), ...SHOP_GROUPS.map(g => g.title)];

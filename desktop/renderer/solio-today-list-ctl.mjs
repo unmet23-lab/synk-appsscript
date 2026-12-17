@@ -3,6 +3,7 @@
    뷰의 메시지를 지금 장면의 단추 열쇠로 풀어 원천별 처리기에 나눈다. 처리기(일감, 사업 점검, 모은 자료, 정본, 점검 줄)는 본체가 run으로 준다.
    이 모듈은 화면과 저장소를 모른다. 모든 비동기 답은 누를 때 본 계정을 들고 가서 답이 올 때 다시 견주고, 다르면 버린다(3-5).
    새 기능은 이 조정기에 단추나 글을 더하지 않고 목록 모듈(solio-today-list.mjs)의 원천에서 줄을 낸다(6-1) */
+import { BOT_FIELD_MAX } from './solio-bots-model.mjs';
 import { buildTodayModel, ledgerOf, ledgerPrune, ledgerMark, ledgerDrop, rememberCheck, keptVerdicts, nextAfter, busyKey, cutTitle, CANON_FIELDS, canonValueAt, COPY_GUARD_MS } from './solio-today-list.mjs';
 
 export const LIST_LEDGER_KEY = 'synk.solio.today.list.';
@@ -42,12 +43,13 @@ const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow
    ops(run, still) → { ok, note, copied, say, gone, undo }: 사업 점검의 고르기, 초안 복사, 견적 비서, 사업 점검 창, 폴더 고르기와 매출 장부의 돈 줄.
      undo는 되돌릴 때 ops에 다시 건넬 부탁이다
    collect({ readId, contestId }, still) → { ok, note }: 모은 공고의 원문 열기(본체가 출처 목록의 도메인일 때만 기본 브라우저로 연다)
+   bot({ type, … }, still) → { ok, note, say }: 정해진 때에 스스로 하는 일의 켜기, 원문 열기, 넘기기와 그 되돌리기
    canonSave({ canon, expectedVersion, sessionStamp }, still) → 정본 다리의 답
    firstrun() → 불리언: 처음 안내 겹창 열기
    sweep(), reread(), time() → 불리언: 점검 단추, 다시 읽기, 시각 바꾸기
    ask(choice) → { ok }: 9시에서 옮길지 묻는 답 */
 export function createTodayListCtl({ now = Date.now, store = null, setTimer = null, clearTimer = null, render = () => {}, account = () => null, run = {} } = {}) {
-  const fresh = (acct, narrow = false) => ({ account: acct, ui: freshUi(narrow), ledger: null, warned: false, form: freshForm(), canon: null, memory: null, seen: '', undo: null, toastTimer: null, timers: new Set(), last: null });
+  const fresh = (acct, narrow = false) => ({ account: acct, ui: freshUi(narrow), ledger: null, warned: false, form: freshForm(), bot: {}, canon: null, memory: null, seen: '', undo: null, toastTimer: null, timers: new Set(), last: null });
   let st = fresh(null), disposed = false;
   const h = (name, ...args) => (typeof run[name] === 'function' ? run[name](...args) : undefined);
 
@@ -119,13 +121,13 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     const f = st.form;
     return { typing: f.typing, values: { ...f.values }, other: { ...f.other }, busy: f.busy, msg: f.msg, fail: f.fail };
   }
-  function scene({ check = null, queue = null, ops = null, collect = null, setup = null, sched = null, note = '', now: t = now() } = {}) {
+  function scene({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, sched = null, note = '', now: t = now() } = {}) {
     sync();
     if (disposed || !st.account) { st.last = null; return null; }
     if (isObj(check)) remember(check);
     st.canon = isObj(setup?.canon) ? setup.canon : null;
     const build = () => buildTodayModel({ check: isObj(check) ? { ...check, memory: st.memory } : null, queue, ops, collect,
-      setup: { ...(isObj(setup) ? setup : {}), form: formScene() }, ledger: ledger(), sched, ui: st.ui, now: t, note });
+      setup: { ...(isObj(setup) ? setup : {}), form: formScene() }, bots: isObj(bots) ? { ...bots, values: { ...st.bot } } : null, ledger: ledger(), sched, ui: st.ui, now: t, note });
     let model = build();
     // 고른 줄이 저절로 빠졌으면(그 자리 단추가 끝났다, 다른 방에서 끝냈다) 맨 위로 뛰지 않고 끝낸 줄처럼 옆 줄을 고른다(3-4)
     const slip = slipOf(st.last?.scene, model.scene);
@@ -188,6 +190,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     if (u.call) return undoCall(u);
     unmark(u);
     if (u.queue) { const r = h('queueDone', u.queue, false); if (r?.saved === false) warnStore(); }
+    if (u.bot) botTell({ ...u.bot, type: 'unskip' });
     st.ui.sel = u.item;
     if (u.ask) st.ui.ask = u.ask;
     toast('');
@@ -205,9 +208,17 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     const prevRow = ledger().rows[owner] || null;
     ledgerWrite(ledgerMark(ledger(), owner, fp, how, now()));
     if (queueKey) { const r = h('queueDone', queueKey, true); if (r?.saved === false) warnStore(); }
+    // 본체의 기록에도 넘긴 것을 적는다. 목록 장부는 한 달이 지나면 잊는다
+    const bot = how === 'skip' && isObj(a.run?.bot) ? { ...a.run.bot } : null;
+    if (bot) botTell(bot);
     delete ui.notes[owner]; delete ui.copied[owner]; delete ui.next[owner];
-    endRow(rec, say, a.undo === true ? { owner, prevRow, queue: queueKey } : null);
+    endRow(rec, say, a.undo === true ? { owner, prevRow, queue: queueKey, bot } : null);
     return true;
+  }
+  /* 답을 기다리지 않고 알린다. 장부에는 이미 적었으므로 본체에 적지 못해도 이번 줄은 빠져 있다 */
+  function botTell(p) {
+    const mine = st, acct = st.account;
+    void Promise.resolve().then(() => h('bot', p, () => !disposed && st === mine && account() === acct)).catch(() => null);
   }
   /* 끝냈을 때의 알림 글: 일감이 아는 말(「한가람님께 견적 답장을 보냈습니다.」)이 있으면 그것, 문의면 그 이름, 아니면 표시의 종류다 */
   function doneSay(rec, how) {
@@ -288,6 +299,15 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     if (r.ledger === 'skip') return endWith(rec, 'skip', str(a.said) || LIST_TEXT.skipped);
     if (isObj(r.open)) { delete ui.notes[owner]; const ok = h('open', r.open) === true; render(); return ok; }
     if (r.firstrun === true) return h('firstrun') === true;
+    if (isObj(r.bot)) {
+      const mine = st;
+      return call(rec, async still => {
+        const res = await h('bot', { ...r.bot }, still);
+        // 켰으면 고른 값은 본체가 쥔다. 다시 여쭐 때 옛 값이 앞서지 않게 비운다
+        if (res?.ok === true && r.bot.type === 'on' && st === mine) mine.bot = {};
+        return res;
+      }, { ends: a.ends === true });
+    }
     if (r.canon === true) return canonSave(rec);
     if (isObj(r.queue)) {
       if (r.queue.kind === 'mark') return endWith(rec, 'done', doneSay(rec, 'done'), r.queue.key);
@@ -308,6 +328,12 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
   const fieldOf = k => CANON_FIELDS.find(x => x.key === k) || null;
   const valueNow = (c, f) => (f.key in st.form.values ? st.form.values[f.key] : str(canonValueAt(c?.canon, f.path)));
   function field(k, value) {
+    if (Object.hasOwn(BOT_FIELD_MAX, k)) {
+      if (typeof value !== 'string') return false;
+      st.bot[k] = value.slice(0, BOT_FIELD_MAX[k]);
+      render();
+      return true;
+    }
     const f = fieldOf(k), c = st.canon;
     if (!f || typeof value !== 'string' || !isObj(c) || c.ok !== true) return false;
     const form = st.form;

@@ -109,6 +109,25 @@
 #portal-entry .sh-none+.sh-dl{margin-top:14px;border-top:1px solid var(--pl-line)}
 #portal-entry .sh-left{padding-top:14px;font-size:13.5px;line-height:1.6;color:var(--pl-mute)}
 #portal-entry .sh-left b{margin-right:6px;font-weight:600;color:var(--pl-ink)}
+/* 그 자리에서 고르는 칸(정해진 때에 솔리오가 하는 일의 켜기와 바꾸기). 칸의 값은 내 가게 정보 채우기(solio-today-list.css의 .d-f)와 같다 */
+#portal-entry .sh-form{padding-top:18px}
+#portal-entry .sh-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 14px}
+#portal-entry .sh-f{display:grid;align-content:start;gap:7px}
+#portal-entry .sh-f>span{font-size:14px;font-weight:600;color:var(--pl-mute)}
+#portal-entry .sh-f :is(input,select){box-sizing:border-box;width:100%;min-width:0;height:46px;margin:0;padding:0 14px;border:1px solid var(--pl-row);border-radius:8px;background-color:var(--pl-hov);box-shadow:none;font:400 16px/1.4 var(--orb-sans);letter-spacing:-.01em;color:var(--pl-ink);outline:none;transition:border-color .2s}
+#portal-entry .sh-f select{padding-right:38px;appearance:none;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 20px) 21px,calc(100% - 15px) 21px;background-size:5px 5px;background-repeat:no-repeat}
+#portal-entry .sh-f select option{color:#0a0a0a;background:#ffffff}
+#portal-entry .sh-f input::placeholder{color:var(--pl-mute)}
+#portal-entry .sh-f :is(input,select):hover{border-color:var(--pl-mute)}
+#portal-entry .sh-f :is(input,select):focus{border-color:var(--pl-ink)}
+#portal-entry .sh-form .sh-dl{margin-top:18px;border-top:1px solid var(--pl-line)}
+#portal-entry .sh-form .sh-dl dd{font-size:14.5px}
+#portal-entry .sh-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+#portal-entry .sh-btns .sh-act{height:40px;padding:0 18px;border-radius:8px;font-size:14.5px}
+#portal-entry .sh-btns .sh-act.go{border-color:var(--pl-go);background:var(--pl-go);color:var(--pl-on-go)}
+#portal-entry .sh-btns .sh-act:disabled{opacity:.5;cursor:default}
+#portal-entry .sh-said{padding-top:12px;font-size:14px;line-height:1.6;color:var(--pl-mute)}
+#portal-entry .sh-said.fail{color:var(--pl-ink);font-weight:600}
 #portal-entry .sh-more .sh-h{padding-bottom:12px}
 
 /* ── 내 가게의 방(정보, 브랜드, 참고 디자인, 외부 도구): 글의 왼쪽 끝이 머리와 맞고, 머리 아래 한 줄 밑에서만 스크롤한다 ── */
@@ -177,6 +196,7 @@
   #portal-entry .sh-say{font-size:30px}
   #portal-entry .sh-sec{margin-top:36px}
   #portal-entry .sh-dl>div{grid-template-columns:104px minmax(0,1fr);gap:14px}
+  #portal-entry .sh-fields{grid-template-columns:minmax(0,1fr)}
   /* 일하는 순서: 고른 업무 종류가 길어도 이름 칸이 밀려 한 글자씩 서지 않게, 종류는 이름 아래 한 줄로 내린다(판 2 최종 검수 후속 F1) */
   #portal-entry .sh-sec[data-sec="order"] .sh-dl>div{grid-template-columns:minmax(0,1fr);gap:2px}
   #portal-entry .sh-sec[data-sec="order"] .sh-dl dd{text-align:left}

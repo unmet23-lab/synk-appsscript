@@ -11,6 +11,7 @@ import { SOLIO_SEAT } from './solio-places.mjs';
 import { collectSourceArgs } from './solio-collect-model.mjs';
 import { dayWords, opsTask, opsDataError, readOps, OPS_DRAFT } from './solio-today-ops.mjs';
 import { readMoney, trimDues } from './solio-today-money.mjs';
+import { readBots } from './solio-bots-model.mjs';
 export { dayWords };
 
 /* ── 계약 ── */
@@ -516,6 +517,17 @@ export function fromCollect(snap, now = Date.now()) {
   });
 }
 
+/* ── ④-2 정해진 때에 솔리오가 스스로 한 일의 줄 ──
+   모은 자료(fromCollect)와 섞지 않는다. 점검 줄은 모은 자료의 수를 세어 판정하므로, 여기서 낸 줄은 그 수(kLive)에 넣지 않는다.
+   글과 차례는 solio-bots-model.mjs가 정하고 여기서는 줄 계약의 꼴로만 세운다 */
+export function fromBots(bots, now = Date.now()) {
+  return readBots(bots?.snap, { values: bots?.values, now }).map(r => {
+    const head = cutTitle(r.head), acts = r.acts.map(a => (a.later ? later() : act(a.id, a.label, a.kind, { ends: a.ends === true, undo: a.undo === true, disabled: a.disabled === true, ...(a.said ? { said: a.said } : {}), run: a.run })));
+    return { id: `${r.src}:${safeKey(r.key)}`, src: r.src, band: r.band, rank: r.rank, title: cutTitle(r.title), line: r.line, meta: r.meta, fp: fpOf(...r.fp), group: null, row: null,
+      detail: { kind: r.kind, head, lead: r.lead, table: r.table, draft: null, note: r.note, ...(r.fields ? { fields: r.fields, preview: null } : {}), acts: goOne(acts, a => r.acts.find(x => x.go === true)?.id === a.id) } };
+  });
+}
+
 /* ── ⑤ 처음 할 일(setup) ── */
 export const CANON_FIELDS = Object.freeze([
   Object.freeze({ key: 'oneLiner', path: Object.freeze(['identity', 'oneLiner']), label: '하는 일', hint: '예: 망원동 1인 사진관', max: 120 }),
@@ -656,6 +668,7 @@ const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => str(v[k]));
 /* ── 목록 장면 ──
    check: { checkup, office, run, fixes, memory, officeTrust, unread, state }   queue: { queue, later, state }   ops: { data, money, state }(money는 매출 장부의 오늘 요약)
    collect: { snap, state }   setup: { canon, form, opsNoFolder, firstrunDue, firstrunOpen, state }
+   bots: { snap, values }(정해진 때에 스스로 한 일의 판과 켜기 칸에 고른 값. 다섯 원천에 넣지 않으므로 읽지 못해도 「읽지 못한 곳」으로 세지 않는다)
    ledger: 목록 장부. sched: { ask, askSay, line, lineKind, ranOnce, first, next }(조정기가 매일 점검 모듈의 scheduleLine, askWords, nextSlotWords로 채운다)
    ui: { sel, week, open, narrow, menu, ask, toast: { text, undo }, busy: { '<임자>#<동작>': true }, notes: { '<임자>': { text, fail } }, copied: { '<임자>': 때 }, next: { '<임자>': { id: '<동작 id>', fp, run } }, storeNote }
    임자는 줄 열쇠이고, 문의 묶음 안에서는 문의 열쇠다.
@@ -675,7 +688,7 @@ function consentOf(c, label) {
     confirm: flat(c.confirm) || label, cancel: flat(c.cancel) || '닫기' };
 }
 
-export function buildTodayModel({ check = null, queue = null, ops = null, collect = null, setup = null, ledger = null, sched = null, ui = null, now = Date.now(), note = '' } = {}) {
+export function buildTodayModel({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, ledger = null, sched = null, ui = null, now = Date.now(), note = '' } = {}) {
   const u = isObj(ui) ? ui : {};
   const src = { check, queue, ops, collect, setup };
   const running = isObj(check?.run) && (check.run.stage === 'checkup' || check.run.stage === 'office');
@@ -697,7 +710,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const planHeld = setup?.planHeld === true || [...(Array.isArray(queue?.queue) ? queue.queue : []), ...(Array.isArray(queue?.later) ? queue.later : [])].some(x => x?.key === FIRSTRUN_PLAN_KEY || x?.key === FIRSTRUN_ASK_KEY);
   const s = fromSetup({ ...(ok('setup') ? setup || {} : {}), setups: c.setups, fixes: check?.fixes || null, planHeld });
 
-  const all = [...c.items, ...q, ...m.items, ...m.rows, ...k, ...s];
+  const all = [...c.items, ...q, ...m.items, ...m.rows, ...k, ...fromBots(bots, now), ...s];
   // 문의 묶음(3-3): 일감의 답장 초안과 견적 비서 문의를 한 줄로. 같은 원천 안에서는 열쇠로 겹침을 지운다
   const replyAsks = [...all.filter(i => i.group === 'reply').map(i => ({ id: i.id, key: i.id, who: i.ask?.who || i.title, when: '', said: i.ask?.said || i.line, draft: i.detail.draft?.text || '', note: i.detail.note, fp: i.fp, acts: i.detail.acts })), ...o.asks]
     .filter((a, i, arr) => arr.findIndex(b => b.id === a.id) === i)

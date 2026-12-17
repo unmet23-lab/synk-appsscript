@@ -1166,6 +1166,24 @@ test('GC6: 실제 preload 다리가 remote_mcp:gemini_web 동의는 통과시키
   assert.equal(calls.length, 3);
 });
 
+test('main: 정해진 때에 하는 일은 창을 열지 않아도 시계가 서고, 로그인 변경 · 깨어남 · 종료 · 지우기가 모두 닿는다(12-17)', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
+  for (const ch of ['snapshot', 'act']) assert.match(main, new RegExp(`^ {4}'synk:solio-bots-${ch}':[^\\n]*=>solioHostCall\\(solioBots,`, 'm'), ch);
+  assert.match(main, /careNotifications\.start\(\);\r?\n {2}\}\r?\n {2}startSolioBots\(\);\r?\n\}/, '로그인 서비스가 선 바로 뒤. 숨은 시작도 이 길을 지난다');
+  assert.match(main, /function startSolioBots\(\)\{\r?\n {2}if\(runtime\.clientId!=='platform'\|\|smoke\|\|solioBotsWake\)return;/);
+  assert.match(main, /solioBotsWake=\(\)=>solioBotsService\?\.poke\(\);\r?\n {2}app\.once\('will-quit',\(\)=>solioBotsService\?\.close\(\)\);/);
+  assert.match(main, /try\{require\('electron'\)\.powerMonitor\.on\('resume',solioBotsWake\);\}catch\{\}\r?\n {2}try\{writeGuard\.outside\(solioBots\);\}catch\{\}\r?\n\}/, '이 일이 서지 못해도 창은 뜬다');
+  assert.match(main, /function solioHostsAccountChanged\(state\)\{[^\n]*solioBotsService\?\.accountChanged\(\);/);
+  assert.match(main, /row\('bots',own,\(\)=>solioBotsService\?\.accountChanged\(\)\)/);
+  // 설치한 앱 하나만 돈다. 원문 주소는 본체가 번호로 짓고 출처 목록을 지난다
+  assert.match(main, /available:\(\)=>quitSequence\.accepting\(\)&&\(!packaged\|\|noticeInstallOwner\(\)\)/);
+  assert.match(main, /openSource:no=>noticeOpener\(detail\(no\),BIZINFO_SOURCES\)/);
+  // 창이 보이거나 초점을 받을 때 연 날을 적는다. 무료 계정이 오래 쉰 뒤 다시 도는 길은 이것뿐이다(화면 다리에는 없다)
+  assert.match(main, /if\(isPlatform\)for\(const event of \['show','focus'\]\)window\.on\(event,\(\)=>\{[^\n]*solioBotsService\?\.opened\(\);\}\);/);
+  const {handWiredScope} = require('../src/hand-wired-scopes.cjs');
+  assert.equal(handWiredScope('synk:solio-bots-act').product, 'bots');
+});
+
 test('main: 정본 · 디자인실은 플랫폼 창 로그인 회원에게 열리고, 로그인 변경과 종료가 소켓 호스트에 닿는다(12-08)', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
   assert.match(main, /function applyHandWiredAuth\(state,\{accountData\}\)\{\r?\n[^\n]*solioDesignAccountChanged\(state\);/);

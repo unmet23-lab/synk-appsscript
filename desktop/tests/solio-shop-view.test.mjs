@@ -16,7 +16,7 @@ test('정본의 칸은 네 묶음 가운데 꼭 하나에 한 번씩 든다', ()
   const all = SHOP_INFO.flatMap(s => s.fields);
   assert.deepEqual([...all].sort(), [...canonFieldPaths()].sort());
   assert.equal(new Set(all).size, all.length);
-  assert.deepEqual(SHOP_GROUPS.flatMap(g => g.keys), [...SHOP_INFO.map(s => s.key), 'found', 'order', 'review']);
+  assert.deepEqual(SHOP_GROUPS.flatMap(g => g.keys), [...SHOP_INFO.map(s => s.key), 'found', 'bots', 'order', 'review']);
 });
 
 test('적힌 칸은 이름과 글로 서고, 빈 칸은 한 줄로 모으며, 고치기는 첫 빈 칸을 연다', () => {
@@ -134,9 +134,39 @@ test('같은 장면이면 다시 그리지 않고, 바뀌면 초점을 그 단�
   assert.ok(host.querySelector('[data-sec]') === first);
   const ops = [...host.querySelectorAll('[data-sh]')].find(b => b.dataset.sh === 'ops');
   ops.focus();
-  view.render({ ...s, say: '바뀜' });
+  // 다른 구역만 바뀌면 이 구역은 그대로 서 있고 초점도 움직이지 않는다
+  view.render({ ...s, secs: s.secs.map(x => (x.key === 'review' ? { ...x, say: '바뀜' } : x)) });
+  assert.ok(doc.activeElement === ops);
+  // 이 구역이 바뀌면 새로 지은 같은 단추로 되돌린다
+  view.render({ ...s, secs: s.secs.map(x => (x.key === 'order' ? { ...x, say: '바뀜' } : x)) });
   assert.ok(doc.activeElement !== ops);
   assert.equal(doc.activeElement.dataset.sh, 'ops');
+});
+
+test('같은 단추가 두 구역에 서도 초점은 있던 구역으로 돌아오고, 누른 단추가 바뀌면 그 구역의 첫 칸이나 단추로 간다(카본 A5)', () => {
+  const { doc, host, view } = mount();
+  const BOT = { ok: true, open: true, on: true, ready: true, consent: 1, place: { sido: '경기', sigungu: '수원시' }, level: 1, rows: [], lastAt: '' };
+  const scene = bots => buildShop({ canon: FILLED, bots, now: NOW, can: { motif: true }, ops: { state: 'ready', data: { source: '', recipes: [] } }, bizplan: { ok: true } });
+  const botsSec = () => [...host.querySelectorAll('[data-sec]')].find(x => x.dataset.sec === 'bots');
+  const btnIn = (node, arg) => [...node.querySelectorAll('[data-sh]')].find(b => b.dataset.sh === arg);
+  // 가게 정보가 비면 맨 위 구역과 이 구역이 같은 「적기」를 세운다. 이 구역의 단추에 둔 초점은 이 구역으로 돌아온다
+  const write = { label: '적기', arg: 'field:identity.oneLiner' };
+  const twin = scene({ snap: BOT });
+  twin.secs = twin.secs.map((x, i) => (i === 0 || x.key === 'bots' ? { ...x, act: write } : x));
+  view.render(twin);
+  btnIn(botsSec(), write.arg).focus();
+  view.render({ ...twin, secs: twin.secs.map(x => (x.key === 'bots' ? { ...x, say: '바뀜' } : x)) });
+  assert.ok(botsSec().contains(doc.activeElement) && doc.activeElement.dataset.sh === write.arg, '앞 구역의 같은 단추로 초점을 뺏기지 않는다');
+  // 바꾸기를 누르면 그 자리에 칸이 열린다. 초점은 열린 칸의 첫 칸으로 간다
+  view.render(scene({ snap: BOT }));
+  btnIn(botsSec(), 'bot:open').focus();
+  view.render(scene({ snap: BOT, form: { open: true } }));
+  assert.equal(doc.activeElement.dataset.shField, 'bot.sido');
+  // 닫기를 누르면 칸이 닫히고, 초점은 그 구역의 바꾸기로 간다
+  btnIn(botsSec(), 'bot:close').focus();
+  view.render(scene({ snap: BOT }));
+  assert.equal(doc.activeElement.dataset.sh, 'bot:open');
+  assert.ok(botsSec().contains(doc.activeElement));
 });
 
 test('여기서 연 방에서 돌아올 단추: 눌렀던 단추이고, 칸을 채워 열쇠가 바뀌었으면 같은 묶음의 단추다', () => {
