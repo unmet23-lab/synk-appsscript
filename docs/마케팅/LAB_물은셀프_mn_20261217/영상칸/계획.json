@@ -50,7 +50,7 @@
     "proj": "omni",
     "start": "s4v3",
     "end": "s4v3e",
-    "key": "gradually shrivels and shrinks, smoothly and steadily"
+    "key": "rapidly shrivels and shrinks, smoothly and steadily"
   },
   "s5": {
     "model": "Omni 1.2 Flash",
@@ -104,6 +104,6 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s10",
-    "key": "proudly carries the whole water dispenser in both arms"
+    "key": "never switches hands"
   }
 }
