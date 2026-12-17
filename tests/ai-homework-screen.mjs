@@ -96,7 +96,8 @@ async function shot(page, log, label) {
   log.shots.push(path.basename(file));
 }
 
-const h1 = (page) => page.locator('h1').innerText();
+// 제목의 붙인 띄어쓰기(「한 장」)는 글로는 같은 띄어쓰기다
+const h1 = async (page) => (await page.locator('h1').innerText()).replace(/\u00a0/g, ' ');
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
 
 async function gotoDay(page, date, search = '?s=2026-12-17') {
@@ -161,6 +162,8 @@ async function walk(browser, name, width, height) {
       await gotoDay(page, `2026-12-${16 + n}T09:05:00`);
       assert.equal(await h1(page), COPY.days[n - 1].title, `${n}일 제목`);
       assert.equal(await page.locator('.where').innerText(), `${n}일째 / 7일`);
+      // F3: 좁은 화면에서도 「한 장」이 두 줄로 갈리지 않는다
+      if (n === 2 || n === 3) assert.ok((await page.locator('h1').textContent()).includes('한\u00a0장'), `${n}일 제목의 「한 장」을 붙여 둔다`);
       if (n === 2) {
         await page.getByRole('button', { name: COPY.common.copy }).click();
         await page.getByText(COPY.common.copied).waitFor();
@@ -194,6 +197,10 @@ async function walk(browser, name, width, height) {
     // 7일: 예약 길 질문, 썼어요, 계산 구간(30분 이상), 기록 카드, 솔리오 한 걸음
     await gotoDay(page, '2026-12-23T09:05:00');
     assert.equal(await h1(page), COPY.day7.title);
+    // F3: 지난 숙제의 일곱 날이 어느 폭에서나 한 줄에 선다(마지막 날 하나만 떨어지지 않는다)
+    const tops = await page.locator('.past a').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    assert.equal(tops.length, 7);
+    assert.equal(new Set(tops).size, 1, `${name} 지난 숙제 일곱 날 ${JSON.stringify(tops)}`);
     assert.equal(await page.locator('#q-ask').innerText(), COPY.day7.q_scheduled);
     await page.getByRole('button', { name: COPY.day7.applied }).click();
     const calc = page.locator('.bands .calc');
@@ -324,19 +331,19 @@ async function inApp(browser) {
     const [pop] = await Promise.all([third.context.waitForEvent('page'), third.page.getByRole('link', { name: COPY.start.google_button }).click()]);
     await pop.close();
     assert.equal(new URL(third.log.calendar.at(-1)).searchParams.get('dates'), '20261230T090000/20261230T091500');
-    await third.page.waitForFunction((t) => document.querySelector('h1')?.innerText === t, COPY.days[1].title);
+    await third.page.waitForFunction((t) => document.querySelector('h1')?.innerText.replace(/\u00a0/g, ' ') === t, COPY.days[1].title);
     const kept2 = await third.page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
     assert.deepEqual([kept2.s, kept2.time, kept2.done], ['2026-12-30', '09:00', [1]]);
     // FA2: 1일째 바닥에서 다시 연 시작 쪽의 「오늘부터 시작」도 날이 바뀌었으면 하던 과정으로 돌아간다
     await third.page.goto(`${START}?s=2026-12-30&cal=1`);
     assert.equal(await third.page.locator('.old-cal').count(), 0);
     await third.page.getByRole('button', { name: COPY.start.today_start }).click();
-    await third.page.waitForFunction((t) => document.querySelector('h1')?.innerText === t, COPY.days[1].title);
+    await third.page.waitForFunction((t) => document.querySelector('h1')?.innerText.replace(/\u00a0/g, ' ') === t, COPY.days[1].title);
     const kept3 = await third.page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
     assert.deepEqual([kept3.s, kept3.time, kept3.done], ['2026-12-30', '09:00', [1]]);
     // FA1: 다시 시작하기 전의 옛 알림(앞선 시작일)은 이 기기 과정을 열고 기록을 지킨다
     await third.page.goto(`${START}?s=2026-12-11`);
-    await third.page.waitForFunction((t) => document.querySelector('h1')?.innerText === t, COPY.days[1].title);
+    await third.page.waitForFunction((t) => document.querySelector('h1')?.innerText.replace(/\u00a0/g, ' ') === t, COPY.days[1].title);
     assert.equal(new URL(third.page.url()).search, '?s=2026-12-30');
     const kept4 = await third.page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
     assert.deepEqual([kept4.s, kept4.time, kept4.done], ['2026-12-30', '09:00', [1]]);
@@ -349,7 +356,7 @@ async function inApp(browser) {
     assert.deepEqual([kept5.s, kept5.done], ['2026-12-30', [1]]);
     // 이 기기 과정보다 늦은 시작일(다른 곳에서 새로 시작한 과정)은 지난 기록을 섞지 않고 비운다
     await third.page.goto(`${START}?s=2026-12-31`);
-    await third.page.waitForFunction((t) => document.querySelector('h1')?.innerText === t, COPY.days[0].title);
+    await third.page.waitForFunction((t) => document.querySelector('h1')?.innerText.replace(/\u00a0/g, ' ') === t, COPY.days[0].title);
     const other = await third.page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
     assert.deepEqual([other.s, other.done, other.task], ['2026-12-31', [], '']);
   } finally { await 닫기(third.context); }
@@ -373,6 +380,77 @@ async function inApp(browser) {
     const fresh = await fourth.page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
     assert.deepEqual([fresh.s, fresh.done, fresh.task], [null, [], '가게 홍보 글']);
   } finally { await 닫기(fourth.context); }
+
+  // A1: 1일째를 하던 중에 다른 일을 들고 와 잇기만 하고 바닥의 달력 넣기를 열면, 시작 쪽은 새 일 이름을 띄우지 않고 하던 일로 이어 간다
+  const fifth = await open(browser, 'keep-entry-390', { width: 390, height: 844, seed: { ...seed, s: '2026-12-17', time: null, done: [], task: '보고서 첫 초안', d1: {}, d4: {}, path: null } });
+  try {
+    await fifth.page.clock.setFixedTime(KST('2026-12-17T10:00:00'));
+    await fifth.page.goto(`${START}?role=shop&task=promo`);
+    assert.equal(await h1(fifth.page), COPY.days[0].title);
+    await fifth.page.locator('.entry-note').waitFor();
+    assert.equal(await fifth.page.locator('#f-task').inputValue(), '보고서 첫 초안');
+    await fifth.page.getByRole('link', { name: COPY.start.calendar_head }).click();
+    await fifth.page.getByRole('button', { name: COPY.start.today_start }).waitFor();
+    assert.equal(await fifth.page.locator('.task-line').count(), 0, '잇는 과정의 시작 쪽에 새 일 이름을 띄우지 않는다');
+    await shot(fifth.page, fifth.log, '0-keep-entry');
+    await fifth.page.getByRole('button', { name: COPY.start.today_start }).click();
+    assert.equal(await h1(fifth.page), COPY.days[0].title);
+    assert.equal(await fifth.page.locator('#f-task').inputValue(), '보고서 첫 초안');
+    const kept = await fifth.page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
+    assert.deepEqual([kept.s, kept.task], ['2026-12-17', '보고서 첫 초안']);
+  } finally { await 닫기(fifth.context); }
+
+  // B1: 들고 온 일로 시작한 뒤 1일째 일 칸을 비워 저장하면, 바닥의 달력 넣기와 다시 그린 1일째가 그 칸을 다시 채우지 않는다
+  const sixth = await open(browser, 'clear-task-390', { width: 390, height: 844 });
+  try {
+    await sixth.page.clock.setFixedTime(KST('2026-12-17T10:00:00'));
+    await sixth.page.goto(`${START}?role=shop&task=promo`);
+    assert.match(await sixth.page.locator('.task-line').innerText(), /가게 홍보 글/);
+    await sixth.page.getByRole('button', { name: COPY.start.today_start }).click();
+    assert.equal(await sixth.page.locator('#f-task').inputValue(), '가게 홍보 글');
+    await sixth.page.locator('#f-task').fill('');
+    await sixth.page.locator('#f-per').fill('3');
+    await sixth.page.getByRole('button', { name: COPY.common.done }).click();
+    await sixth.page.getByRole('link', { name: COPY.start.calendar_head }).click();
+    await sixth.page.getByRole('button', { name: COPY.start.today_start }).waitFor();
+    assert.equal(await sixth.page.locator('.task-line').count(), 0, '비워 둔 과정의 시작 쪽에 옛 일 이름을 띄우지 않는다');
+    await sixth.page.getByRole('button', { name: COPY.start.today_start }).click();
+    assert.equal(await h1(sixth.page), COPY.days[0].title);
+    assert.equal(await sixth.page.locator('#f-task').inputValue(), '');
+    const cleared = await sixth.page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
+    assert.deepEqual([cleared.s, cleared.task, cleared.d1], ['2026-12-17', '', { perWeek: 3 }]);
+  } finally { await 닫기(sixth.context); }
+
+  // C1: 쪽을 쓰는 도중에 저장 공간이 차면 「잘 적어 두었어요」를 붙이지 않고 바닥 안내를 그 자리에서 드러낸다
+  const seventh = await open(browser, 'quota-390', { width: 390, height: 844, seed: { ...seed, s: '2026-12-17', time: null, done: [], task: '', d1: {}, d4: {}, path: null } });
+  try {
+    await seventh.context.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (k === 'synk-ai-homework-v1') throw new DOMException('가득 참', 'QuotaExceededError');
+        return set.call(this, k, v);
+      };
+    });
+    await seventh.page.clock.setFixedTime(KST('2026-12-17T10:00:00'));
+    await seventh.page.goto(START);
+    assert.equal(await h1(seventh.page), COPY.days[0].title);
+    assert.equal(await seventh.page.locator('.storage-note').isVisible(), false);
+    await seventh.page.locator('#f-per').fill('3');
+    await seventh.page.getByRole('button', { name: COPY.common.done }).click();
+    await seventh.page.getByText(COPY.common.storage_note).waitFor();
+    assert.ok(!(await seventh.page.locator('.done-row .status').innerText()).includes(COPY.common.saved_line));
+    await shot(seventh.page, seventh.log, '1-quota');
+  } finally { await 닫기(seventh.context); }
+
+  // 다시 시작해 둔 일(아직 시작 전)이 있어도 「내 일 하나」에서 새로 들고 온 일이 앞선다
+  const eighth = await open(browser, 'pending-entry-390', { width: 390, height: 844, seed: { ...seed, s: null, time: null, done: [], task: '보고서 첫 초안', d1: {}, d4: {}, path: null } });
+  try {
+    await eighth.page.clock.setFixedTime(KST('2026-12-17T10:00:00'));
+    await eighth.page.goto(`${START}?role=shop&task=promo`);
+    assert.match(await eighth.page.locator('.task-line').innerText(), /가게 홍보 글/);
+    await eighth.page.getByRole('button', { name: COPY.start.today_start }).click();
+    assert.equal(await eighth.page.locator('#f-task').inputValue(), '가게 홍보 글');
+  } finally { await 닫기(eighth.context); }
 }
 
 화면시험({ 분: 8 }, async () => {

@@ -319,7 +319,8 @@ export function makeStore(getStorage, key = STORE_KEY) {
     ls.removeItem(`${key}:t`);
   } catch { ok = false; ls = null; }
   return {
-    ok,
+    // 처음 시험 저장은 됐어도 본 저장이 다 차서 막히면 그때부터 쪽을 연 동안만 기억한다
+    get ok() { return ok; },
     load() {
       if (!ok) return normalize(mem);
       try { return normalize(JSON.parse(ls.getItem(key))); } catch { return fresh(); }
@@ -327,7 +328,7 @@ export function makeStore(getStorage, key = STORE_KEY) {
     save(state) {
       mem = JSON.parse(JSON.stringify(state));
       if (!ok) return;
-      try { ls.setItem(key, JSON.stringify(state)); } catch { /* 다 차면 쪽을 연 동안만 기억한다 */ }
+      try { ls.setItem(key, JSON.stringify(state)); } catch { ok = false; }
     },
   };
 }

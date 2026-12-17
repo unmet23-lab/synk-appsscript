@@ -18,7 +18,11 @@ let entryFirst = Boolean(entry); // 「내 일 하나」에서 일을 들고 온
 let entryNote = false;
 let restartedFromCal = false; // 달력을 넣었던 과정을 비우고 새로 여는 첫 그림만
 
-const save = () => store.save(state);
+// 쓰는 도중에 저장 공간이 차면 그 자리에서 바닥의 「이 기기에 남지 않아요」 안내를 드러낸다
+const save = () => {
+  store.save(state);
+  if (!store.ok) for (const note of doc.querySelectorAll('.storage-note')) note.hidden = false;
+};
 const fill = (tpl, vars) => String(tpl).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 
 function h(tag, attrs, ...kids) {
@@ -200,7 +204,7 @@ function doneRow(n, check) {
 function footer(page) {
   const list = page ? [...C.pastDays(page.current), page.current] : [];
   return h('footer', { class: 'foot' }, h('div', { class: 'wrap' },
-    page && !store.ok ? h('p', { class: 'storage-note' }, COPY.common.storage_note) : null,
+    page ? h('p', { class: 'storage-note', hidden: store.ok }, COPY.common.storage_note) : null,
     page && page.current === 1 ? h('p', { class: 'cal-again' }, navLink({ class: 'text-btn', href: `${location.pathname}?${new URLSearchParams({ s: page.start, cal: '1' })}` }, COPY.start.calendar_head, arrow())) : null,
     list.length > 1 ? h('nav', { class: 'past', 'aria-label': COPY.common.past },
       h('b', {}, COPY.common.past),
@@ -223,11 +227,17 @@ function calendarLinks(time, keep = null) {
   return { plan, google, ics: `data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}` };
 }
 
+// 이 시작일로 열면 새 과정인가(이 기기에 과정이 없거나 다른 날 시작한 과정)
+const isNewCourse = (start) => !state.s || state.s !== start;
+// 이 시작일로 열면 숙제에 들어갈 일 이름. 하던 과정을 이으면 그 과정의 일(비워 둔 것도 그대로)이다
+// 새 과정이면 주소로 방금 들고 온 일이 아직 시작하지 않은 옛 일보다 앞선다
+const taskOnBegin = (start) => (isNewCourse(start) ? entry?.title || (state.s ? '' : state.task) || '' : state.task || '');
+
 function beginWith(start, time) {
   const renew = Boolean(state.s && state.s !== start);
+  const task = taskOnBegin(start);
   if (renew) state = C.fresh();
-  state = { ...state, s: start, time: time === undefined ? (renew ? null : state.time) : time };
-  if (entry && !state.task) state = { ...state, task: entry.title };
+  state = { ...state, s: start, time: time === undefined ? (renew ? null : state.time) : time, task };
   save();
 }
 
@@ -286,7 +296,8 @@ function renderStart(focus, keep = null, oldCal = false) {
         h('p', { class: 'kicker' }, s.kicker),
         h('h1', { tabindex: '-1' }, s.title.split('\n').flatMap((part, i) => (i ? [h('br'), part] : [part]))),
         h('p', { class: 'lead' }, s.lead),
-        entry ? h('p', { class: 'task-line' }, fill(s.task_line, { task: entry.title })) : null))),
+        // 들고 온 일이 실제로 숙제에 들어갈 때만 알린다(하던 과정을 이으면 그 과정의 일이 그대로다)
+        entry && taskOnBegin(keep || C.dateKey()) === entry.title ? h('p', { class: 'task-line' }, fill(s.task_line, { task: entry.title })) : null))),
     h('section', { class: 'dk cal' }, h('div', { class: 'wrap' }, h('div', { class: 'row' },
       h('h2', { class: 'row-head' }, s.calendar_head),
       h('div', { class: 'row-body' },
@@ -318,7 +329,8 @@ function hero(n, title, lead, page) {
   return h('section', { class: 'hero' }, h('div', { class: 'wrap' },
     h('p', { class: 'num' }, String(n), h('small', {}, '/ 7')),
     h('div', {},
-      h('h1', { tabindex: '-1' }, title),
+      // 좁은 화면에서 「한 장」 같은 낱말 덩어리가 두 줄로 갈리지 않게 붙여 둔다
+      h('h1', { tabindex: '-1' }, title.replace(/한 장/g, '한\u00a0장')),
       h('p', { class: 'lead' }, lead),
       entryNote ? h('p', { class: 'task-line entry-note' }, fill(COPY.common.entry_kept, { new: entry.title }), ' ',
         h('button', { type: 'button', class: 'text-btn', onclick: restartWithEntry }, fill(COPY.common.entry_restart, { new: entry.title }), arrow())) : null,
@@ -328,7 +340,7 @@ function hero(n, title, lead, page) {
 
 function day1Body() {
   const f = COPY.days[0].fields;
-  const task = h('input', { id: 'f-task', type: 'text', autocomplete: 'off', maxlength: '80', placeholder: f.task_hint, value: state.task || entry?.title || '' });
+  const task = h('input', { id: 'f-task', type: 'text', autocomplete: 'off', maxlength: '80', placeholder: f.task_hint, value: state.task || '' });
   const per = numField('f-per', f.per_week, COPY.common.times_unit, state.d1.perWeek);
   const min = numField('f-min', f.minutes, COPY.common.minutes_unit, state.d1.minutes);
   const won = numField('f-won', f.hourly, COPY.common.won_unit, state.d1.hourly?.toLocaleString('ko-KR'), f.hourly_hint);

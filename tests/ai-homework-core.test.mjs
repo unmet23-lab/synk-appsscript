@@ -159,6 +159,18 @@ test('기기 저장: 틀린 칸은 버리고, 저장이 막혀도 던지지 않�
   assert.deepEqual(ok.load().done, [2]);
   m.set(C.STORE_KEY, '{broken');
   assert.deepEqual(ok.load(), C.fresh());
+
+  // C1: 처음 시험 저장은 됐는데 본 저장에서 다 차면, 그 뒤로는 쪽을 연 동안 기억한 것을 읽고 ok도 내린다
+  const full = new Map([[C.STORE_KEY, JSON.stringify({ ...C.fresh(), s: '2026-12-01' })]]);
+  const quota = C.makeStore(() => ({
+    getItem: (k) => full.get(k) ?? null,
+    setItem: (k, v) => { if (k === C.STORE_KEY) throw new DOMException('가득 참', 'QuotaExceededError'); full.set(k, v); },
+    removeItem: (k) => full.delete(k),
+  }));
+  assert.equal(quota.ok, true);
+  quota.save(C.markDone({ ...C.fresh(), s: '2026-12-17' }, 1));
+  assert.equal(quota.ok, false, '다 찬 뒤에는 저장되지 않는다고 알린다');
+  assert.deepEqual([quota.load().s, quota.load().done], ['2026-12-17', [1]], '옛 저장값 대신 방금 기억한 것을 읽는다');
 });
 
 test('7일째 묻는 차례: 길, 시간, 썼는지, 아직이에요, 구간, 카드', () => {

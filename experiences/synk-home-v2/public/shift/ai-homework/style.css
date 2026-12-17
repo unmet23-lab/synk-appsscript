@@ -156,7 +156,7 @@ select:focus { outline: none; border-color: #fff; box-shadow: 0 0 0 1px #fff; }
 .btn:not(.ghost):focus-visible, .btn[aria-pressed="true"]:focus-visible { outline-color: var(--ink); }
 .dk .btn:not(.ghost):focus-visible, .dk .btn[aria-pressed="true"]:focus-visible { outline-color: #fff; }
 .btn.wide { width: 100%; }
-.btns { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; }
+.btns { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 22px 0 0; }
 .text-btn {
   display: inline-flex; align-items: center; min-height: 48px; padding: 0; border: 0; background: none;
   font-weight: 700; cursor: pointer; text-decoration: none; transition: opacity .2s;
@@ -268,4 +268,7 @@ main { animation: in .18s ease-out both; }
   .bands { grid-template-columns: minmax(0, 1fr); }
   .cal-pick select { width: 100%; }
   .frame { padding: 16px; font-size: 15.5px; }
+  /* 지난 숙제: 머리를 윗줄에 따로 세워 일곱 날이 한 줄에 선다 */
+  .past { column-gap: 14px; }
+  .past b { flex-basis: 100%; margin: 0 0 2px; }
 }
