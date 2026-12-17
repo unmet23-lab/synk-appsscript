@@ -5,7 +5,89 @@ const path = require('node:path');
 const PUSH_MS = 30 * 60_000;
 const MAX_AGE = 72 * 3600_000;
 
-function previousNames(root, id) {
+const POOL_BRANCH = /^refs\/heads\/wsched\/([a-z0-9-]+)-([0-9a-f]{24})$/;
+const SLOT_NAME = /^slot-(\d+)$/;
+const PRESERVED_NAME = /^slot-\d+-\d+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** 비교용 경로 — git은 Windows에서도 C:/… 꼴로 실제 경로를 주므로 둘 다 실제 경로로 풀고 Windows에서는 대소문자를 무시한다. */
+function samePathKey(p, platform = process.platform) {
+  let r = path.resolve(p);
+  try { r = fs.realpathSync.native(r); } catch { /* 사라진 자리 */ }
+  return platform === 'win32' ? r.toLowerCase() : r;
+}
+function defaultPoolDir(mainRepo) { return path.join(path.resolve(mainRepo), '.tmp', '오리진', '_warm_pool'); }
+
+/** `git worktree list --porcelain -z` — 빈 칸으로 나뉜 묶음마다 worktree · HEAD · branch · detached · locked · prunable. */
+function parseWorktreeList(out) {
+  const list = [];
+  let cur = null;
+  for (const field of String(out || '').split('\0')) {
+    if (!field) { cur = null; continue; }
+    const sp = field.indexOf(' ');
+    const key = sp < 0 ? field : field.slice(0, sp), val = sp < 0 ? '' : field.slice(sp + 1);
+    if (key === 'worktree') { cur = { path: val }; list.push(cur); continue; }
+    if (!cur) continue;
+    if (key === 'HEAD') cur.head = val;
+    else if (key === 'branch') cur.branch = val;
+    else if (key === 'detached' || key === 'bare') cur[key] = true;
+    else if (key === 'locked' || key === 'prunable') cur[key] = val || true;
+  }
+  return list;
+}
+
+/** 대여 잠금 판정은 따뜻한사본풀의 poolStatus를 그대로 쓴다. 'free' · 'held' · 'unknown'(빈 · 깨진 잠금이나 읽기 실패). */
+function slotLockState(poolDir, n) {
+  if (!Number.isInteger(n) || n < 1 || n > 16) return { state: 'unknown', why: '자리 번호 ' + n };
+  try {
+    const { poolStatus } = require('../../lib/따뜻한사본풀.mjs');
+    const s = poolStatus({ poolDir, slotCount: n }).at(-1);
+    if (!s) return { state: 'unknown', why: '상태 없음' };
+    if (s.holder === '(빈 잠금)') return { state: 'unknown', why: '빈 잠금 또는 깨진 잠금' };
+    return s.holder ? { state: 'held', why: s.holder } : { state: 'free' };
+  } catch (e) { return { state: 'unknown', why: e.code || e.message }; }
+}
+
+/**
+ * 대여 자리(<poolDir>/slot-N)와 그 보존 자리(<poolDir>-preserved/slot-N-<시각>-<uuid>) 바로 아래에서
+ * 가지가 wsched/<id>-<24자리 16진수>와 꼭 맞는 사본을 git이 아는 목록으로 찾는다. id가 null이면 모든 예약을 본다.
+ * 다른 회차가 쥔 slot-N은 빼고, 잠금을 읽지 못한 slot-N은 「확인 못 함」으로 빼며 로그에 적는다.
+ */
+function poolCopies({ mainRepo, poolDir, id = null, run, say = () => {} }) {
+  const found = [], skipped = [];
+  if (!mainRepo || !run) return { found, skipped, ok: false };
+  const pool = path.resolve(poolDir || defaultPoolDir(mainRepo));
+  const slotRoot = samePathKey(pool), keptRoot = samePathKey(pool + '-preserved');
+  const r = run('git', ['-C', mainRepo, 'worktree', 'list', '--porcelain', '-z'], 15000);
+  if (!r || r.status !== 0) { say('이어올리기 대여 자리 찾기 확인 못 함: git worktree list 종료 ' + (r && r.status)); return { found, skipped, ok: false }; }
+  for (const w of parseWorktreeList(r.stdout)) {
+    const m = POOL_BRANCH.exec(w.branch || '');
+    if (!m || !w.path || (id !== null && m[1] !== id)) continue;
+    const dir = path.resolve(w.path), name = path.basename(dir), parent = samePathKey(path.dirname(dir));
+    const kind = parent === slotRoot && SLOT_NAME.test(name) ? 'slot' : parent === keptRoot && PRESERVED_NAME.test(name) ? 'preserved' : null;
+    if (!kind) continue;
+    const branch = w.branch.slice('refs/heads/'.length);
+    const skip = why => { skipped.push({ dir, branch, why }); say('이어올리기 ' + dir + ' 건너뜀: ' + why); };
+    if (w.prunable) { skip('사라진 자리(prunable)'); continue; }
+    try { if (!fs.lstatSync(dir).isDirectory() || !fs.lstatSync(path.join(dir, '.git')).isFile()) { skip('사본 아님'); continue; } }
+    catch { skip('사본 아님'); continue; }
+    if (kind === 'slot') {
+      const lock = slotLockState(pool, Number(SLOT_NAME.exec(name)[1]));
+      if (lock.state === 'held') { skip('다른 회차가 쓰는 중(' + lock.why + ')'); continue; }
+      if (lock.state !== 'free') { skip('대여 잠금 확인 못 함(' + lock.why + ')'); continue; }
+    }
+    found.push({ dir, branch, id: m[1], warm: false, pool: kind, ...(kind === 'preserved' ? { preservedRoot: pool + '-preserved' } : {}) });
+  }
+  return { found, skipped, ok: true };
+}
+
+/** 보존 자리 사본을 지워도 되는 자리인지 — 보존 자리 바로 아래 · 풀이 쓰는 이름 · 링크 아님. */
+function preservedPathOk(wt) {
+  if (!wt || wt.pool !== 'preserved' || !wt.preservedRoot || !wt.dir) return false;
+  try { if (fs.lstatSync(wt.dir).isSymbolicLink()) return false; } catch { return false; }
+  return samePathKey(path.dirname(path.resolve(wt.dir))) === samePathKey(wt.preservedRoot) && PRESERVED_NAME.test(path.basename(wt.dir));
+}
+
+function previousNames(root, id, pool = {}) {
   if (!/^[a-z0-9-]+$/.test(id)) return [];
   const prefix = 'wsched-' + id + '-';
   const found = [];
@@ -18,10 +100,19 @@ function previousNames(root, id) {
     catch { continue; }
     found.push({ dir, branch: 'wsched/' + id + '-' + (suffix === 'warm' ? suffix : suffix.slice(4)), warm: suffix === 'warm' });
   }
+  if (pool.mainRepo && pool.run) {
+    const seen = new Set(found.map(x => samePathKey(x.dir)));
+    const result = poolCopies({ ...pool, id });
+    pool.onScan?.(result);
+    for (const x of result.found) if (!seen.has(samePathKey(x.dir))) found.push(x);
+  }
   return found;
 }
 
-function resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, run, now, say }) {
+// 같은 사본인지 — 가지가 둘 다 있으면 가지로, 옛 기록(가지 없음)은 폴더로 짝짓는다.
+const sameCopy = (a, b) => Boolean(a && b) && (a.branch && b.branch ? a.branch === b.branch : a.dir === b.dir);
+
+function resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, run, now, say = () => {}, poolDir }) {
   const read = (dir, args) => {
     const r = run('git', ['-C', dir, ...args], 15000);
     return r.status === 0 ? r.stdout.trimEnd() : null;
@@ -49,7 +140,7 @@ function resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, run, now, say })
       }
     }
     const age = now() - latest;
-    return { dir, head, commits: times.length, changes: changes?.length ?? null, latest,
+    return { dir, branch: wt.branch, head, commits: times.length, changes: changes?.length ?? null, latest,
       stale: Boolean(times.length || changes?.length) && !(age >= -60000 && age <= MAX_AGE) };
   }
   function push(wt, info, remaining) {
@@ -59,6 +150,7 @@ function resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, run, now, say })
       say('이어올리기 ' + info.dir + ' ' + info.commits + '개 ' + reason);
       return result;
     };
+    if (wt.pool === 'slot' || info.movable) return finish('moving_slot');
     if (info.stale) return finish('stale');
     if (timeout < 1000) return finish('budget');
     if (inspect(wt)?.head !== info.head) return finish('changed');
@@ -70,15 +162,24 @@ function resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, run, now, say })
     return finish((j.결과 === '올림' && j.원격확인 || j.결과 === '올릴 것 없음') ? 'ok' : 'unverified');
   }
   function find(state = {}) {
-    const all = previousNames(wtRoot,id).map(wt => ({ wt, info: inspect(wt) })).filter(x => x.info);
+    const unknown = [];
+    let failed = false;
+    const onScan = ({ok,skipped}) => { failed = !ok; unknown.push(...skipped); };
+    const all = previousNames(wtRoot,id,{ mainRepo, poolDir, run, say, onScan })
+      .map(wt => ({wt,info:inspect(wt)})).filter(x => {
+        if (!x.info) unknown.push(x.wt);
+        return x.info;
+      });
+    // 빌리기 전의 slot-N은 조회만 한다. 대여 중 옮겨질 수 있어 보존 자리로 이동한 뒤에만 이어 올린다.
+    for (const x of all) if (x.wt.pool === 'slot') x.info.movable = true;
     const left = all.filter(x => x.info.commits || x.info.changes || x.info.changes === null);
     const held = [...(state.blockedPushes || []),state.lastPendingPush];
     for (const {info} of left) {
-      const hold = held.find(x=>x?.fails >= 2 && x.dir === info.dir && x.head === info.head);
+      const hold = held.find(x=>x?.fails >= 2 && sameCopy(x, info) && x.head === info.head);
       if (hold) info.blocked = hold.reason || 'failed';
     }
     left.sort((a,b) => b.info.latest-a.info.latest);
-    return { left, first: left.find(x => x.info.commits && !x.info.stale && !x.info.blocked) };
+    return { left, unknown, failed, first: left.find(x => !x.info.movable && x.info.commits && !x.info.stale && !x.info.blocked) };
   }
   return { inspect, push, find };
 }
@@ -88,18 +189,26 @@ function update(t, round) {
   if (round.left) t.remainingWorktrees = round.left.slice(0, 20);
   if (round.after) t.lastPushAfterWorker = round.after;
   if (!round.left && !round.after && !round.before) return;
-  const pending = new Map();
+  // 폴더가 아니라 가지로 짝짓는다 — 대여 자리에서 보존 자리로 옮겨져도 같은 사본이다. 옛 state.json(가지 없음)은 폴더로 읽는다.
+  const pending = [];
+  const take = x => { for (let i = pending.length - 1; i >= 0; i--) if (sameCopy(pending[i], x)) return pending.splice(i, 1)[0]; return null; };
   for (const p of [...(t.blockedPushes || []), ...(t.pendingPushes || []), t.lastPendingPush]) {
-    if (p?.fails) pending.set(p.dir,p);
+    if (!p?.fails) continue;
+    const i = pending.findIndex(q => sameCopy(q, p));  // Map.set처럼 처음 자리에 덮어쓴다
+    if (i >= 0) pending[i] = p; else pending.push(p);
   }
   for (const x of [round.before,round.after]) {
     if (!x) continue;
-    const p = pending.get(x.dir);
-    pending.delete(x.dir);
-    if (!x.ok) pending.set(x.dir,{...x,fails:1+(p?.head === x.head ? Number(p?.fails)||0 : 0)});
+    const p = take(x);
+    if (!x.ok) pending.push({...x,fails:1+(p?.head === x.head ? Number(p?.fails)||0 : 0)});
   }
-  const left = [...pending.values()].filter(p=>!round.left ||
-    round.left.some(x=>x.dir === p.dir && x.head === p.head && x.commits));
+  const left = [];
+  for (const p of pending) {
+    if (!round.left) { left.push(p); continue; }
+    const now = round.left.find(x=>sameCopy(x,p) && x.head === p.head && x.commits);
+    if (now) left.push({ ...p, dir: now.dir, branch: p.branch || now.branch });
+    else if (!round.left.some(x=>sameCopy(x,p)) && (round.failed || round.unknown?.some(x=>sameCopy(x,p)))) left.push(p);
+  }
   t.blockedPushes = left.filter(p=>p.fails >= 2).slice(-20);
   t.pendingPushes = left.filter(p=>p.fails < 2).slice(-20);
   if (left.length) t.lastPendingPush = left.at(-1);
@@ -111,16 +220,49 @@ function outcome(code, remoteLost, after) {
   return code === 3 ? 'all_limited' : 'failed';
 }
 function heldWork(round) {
-  return (round.left || []).filter(a => !a.stale && a.commits && a.blocked && a.dir !== round.before?.dir)
+  return (round.left || []).filter(a => !a.movable && !a.stale && a.commits && a.blocked && !sameCopy(a, round.before))
     .sort((a,b) => b.latest - a.latest).slice(0,3);
 }
 function handoff(round) {
   const x = round.before;
   const msg = x && !x.ok ? '남은 사본 ' + x.dir + '에 올리지 못한 커밋 ' + x.commits + '개, 까닭 ' + x.reason + '. 새 편을 고르기 전에 이것부터 이 사본으로 옮겨 풀고 올려라. 원본은 건드리지 않는다.\n' : '';
-  const recent = (round.left || []).filter(a => !a.stale).sort((a,b)=>b.latest-a.latest);
+  const recent = (round.left || []).filter(a => !a.movable && !a.stale).sort((a,b)=>b.latest-a.latest);
   const pending = recent.filter(a => a.changes).slice(0,3);
   const held = heldWork(round);
   return msg + held.map(a => '자동 재시도 중단 ' + a.dir + ' 커밋 ' + a.commits + '개 (' + a.blocked + '). 원본과 원격을 대조하고 미반영분만 이어서 처리해라.\n').join('')
     + pending.map(a => '남은 사본 ' + a.dir + '에서 미완성 파일 ' + a.changes + '개의 단계와 게시 주소부터 대조하고 겹치는 작업은 반복하지 마라.\n').join('');
 }
-module.exports = { heldWork, PUSH_MS, previousNames, resumeTools, outcome, update, handoff };
+
+/** 찾기만 — 올리지 않고 대여 자리와 보존 자리에서 찾은 사본을 보인다. node tools/클로드예약/lib/이어올리기.js --찾기만 [예약 id] [--저장소 <경로>] */
+function findOnly(argv, { log = console.log, spawnSyncImpl = require('node:child_process').spawnSync } = {}) {
+  const at = argv.indexOf('--저장소');
+  const repo = at >= 0 ? argv[at + 1] : null;
+  const rest = argv.filter((a, i) => a !== '--찾기만' && a !== '--json' && (at < 0 || (i !== at && i !== at + 1)));
+  if (rest.length>1 || at>=0 && (!repo || repo.startsWith('--'))) { log('예약 id 하나와 저장소 경로를 확인한다'); return 2; }
+  const id = rest[0] || null;
+  if (id !== null && !/^[a-z0-9][a-z0-9-]*$/.test(id)) { log('예약 id가 맞지 않는다: ' + id); return 2; }
+  const mainRepo = path.resolve(repo || require('../../lib/공용작업본.js').공용작업본(path.join(__dirname, '..', '..', '..')));
+  const run = (cmd, args, timeout, cwd) => {
+    const r = spawnSyncImpl(cmd, args, { cwd, timeout, encoding: 'utf8', windowsHide: true });
+    return { status: r.status, stdout: String(r.stdout || ''), error: r.error };
+  };
+  const poolDir = defaultPoolDir(mainRepo), keptDir = poolDir + '-preserved';
+  const lines = [];
+  const { found, skipped, ok } = poolCopies({ mainRepo, poolDir, id, run, say: s => lines.push(s) });
+  let onDisk = [];
+  try { onDisk = fs.readdirSync(keptDir).filter(n => PRESERVED_NAME.test(n)); } catch { /* 없음 */ }
+  const kept = found.filter(x => x.pool === 'preserved');
+  const rows = found.map(x => {
+    const info = resumeTools({ id: x.id, mainRepo, run, now: Date.now }).inspect(x);
+    return { 자리: x.dir, 종류: x.pool, 예약: x.id, 가지: x.branch, 커밋: info?.commits ?? null, 미커밋: info?.changes ?? null, 오래됨: info?.stale ?? null };
+  });
+  const missing = id ? [] : onDisk.filter(n => !kept.some(x => path.basename(x.dir) === n));
+  const out = { 저장소: mainRepo, 예약: id || '(모두)', 찾기됨: ok, 보존자리_폴더수: onDisk.length, 보존자리_찾은수: kept.length,
+    대여자리_찾은수: found.length - kept.length, 같음: id === null ? onDisk.length === kept.length : null, 못찾은_보존폴더: missing, 건너뜀: skipped, 사본: rows, 로그: lines };
+  log(JSON.stringify(out, null, 2));
+  return ok ? 0 : 1;
+}
+
+module.exports = { sameCopy, heldWork, PUSH_MS, previousNames, poolCopies, parseWorktreeList, preservedPathOk, resumeTools, outcome, update, handoff, findOnly };
+
+if (require.main === module && process.argv.includes('--찾기만')) process.exitCode = findOnly(process.argv.slice(2));

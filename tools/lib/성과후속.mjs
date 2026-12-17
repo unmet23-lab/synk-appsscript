@@ -1,3 +1,4 @@
+import { 관련지적 } from './추천지적대조.mjs';
 // PC 일일 보고 전용이다. 원장·웹·서버에 쓰지 않고 입력의 자유 문구는 내보내지 않는다.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -207,6 +208,7 @@ export function 반복확인(폴더, 장목록, 시작, 지금ms, 이력, 대기
       // 유형과 시각, 미리 정한 단서만 같은 실행에 넘긴다. 지적 원문은 저장하지 않는다.
       if (이력 && !이력.has(id)) 이력.set(id, { 최초: ms, 유형: new Map() });
       if (이력) 이력.get(id).최초 = Math.min(ms, 이력.get(id).최초);
+      if (이력) 관련지적(표.지적,ms,이력.get(id));
       const 묶음유형 = new Set();
       for (const i of 표.지적) {
         if (i.처리 !== '반영' || !/^P[0123]$/.test(i.등급)) continue;

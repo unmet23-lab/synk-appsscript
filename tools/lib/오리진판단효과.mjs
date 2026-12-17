@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { 관련점검 } from './오리진엔진대조.mjs';
 import 판 from '../오리진판.js';
 import 성과 from './오리진성과.cjs';
+import { 대조항목 } from './추천지적대조.mjs';
 import { 운영반복 } from './성과후속.mjs';
 
 const 지문=(...items)=>createHash('sha256').update(JSON.stringify(items)).digest('hex').slice(0,16);
@@ -91,9 +92,12 @@ function 유효판정(r,장,오늘,표시) {
 
 // 한 검수 안에서 되풀이된 지적은 한 건이다. 판에 적은 분 안에서는 순서를 추정하지 않는다.
 function 재발대조(결과,r,자료,ms) {
-  if (!결과.검수 || !r.유형) return null;
-  const 최초=자료?.유형?.get(r.유형);
-  const 시각=자료?.유형시각?.get(r.유형)??(Number.isFinite(최초)?[최초]:[]);
+  const 항목=대조항목(r);
+  if (!결과.검수 || !항목 || !자료) return null;
+  const 최초=자료.유형?.get(항목);
+  const 시각=r.유형 ? 자료.유형시각?.get(항목)??(Number.isFinite(최초)?[최초]:[])
+    : 자료.관련시각?.get(항목)??[];
+  if (!r.유형 && !자료.검수시각?.some(t=>t>=결과.적용시각+60000 && t<=ms)) return null;
   const 구간={적용전:0,같은분:0,적용후:0};
   for (const t of 시각) {
     if (!Number.isFinite(t) || t>ms) continue;
@@ -104,7 +108,7 @@ function 재발대조(결과,r,자료,ms) {
   return 구간;
 }
 
-export function 효과집계(일별,장들,ms,{확인,이력=new Map(),사례표=[],표시=new Map()}) {
+export function 효과집계(일별,장들,ms,{확인,이력=new Map(),사례표=[],표시=new Map(),기준날=날짜(ms)}) {
   const 장표=new Map(장들.map(x=>[x.id,x]));
   const 추천=new Map();
   const 기간첫날=날짜(ms-13*86400000);
@@ -117,7 +121,7 @@ export function 효과집계(일별,장들,ms,{확인,이력=new Map(),사례표
     if (d.연결상태) { 연결실패일++; continue; }
     if (!Array.isArray(d.연결)) { if (d.목록) 이전형식++; continue; }
     관측일++;
-    if (d.날===날짜(ms)) 오늘=new Set(d.연결.map(x=>x.id+'/'+x.코드));
+    if (d.날===기준날) 오늘=new Set(d.연결.map(x=>x.id+'/'+x.코드));
     for (const r of d.연결) {
       if (!종류.includes(r.구분) || !/^[0-9a-f]{16}$/.test(r.코드)) continue;
       const key=r.id+'/'+r.코드, 기존=추천.get(key);
@@ -128,9 +132,10 @@ export function 효과집계(일별,장들,ms,{확인,이력=new Map(),사례표
   for (const r of 추천.values()) {
     const 장=장표.get(r.id);
     const 결과=적용기록(r,장,ms,확인,사례표);
-    const 지적대조=재발대조(결과,r,이력.get(r.id),ms);
+    const 대조=재발대조(결과,r,이력.get(r.id),ms);
+    const 지적대조=r.유형?대조:null;
     목록.push({...r,...결과,진행:장?.머리.상태??'장 미확인',유효:유효판정(r,장,오늘,표시),
-      지적대조,같은유형재지적:지적대조?.적용후>0?true:null});
+      대조항목:대조항목(r),관련지적후보:r.유형?null:대조,지적대조,같은유형재지적:지적대조?.적용후>0?true:null});
   }
   // 여러 조언이 하나의 검수로 이어져도 전체 수정 횟수는 한 번만 센다.
   const 작업=new Map();
@@ -154,7 +159,17 @@ export function 효과집계(일별,장들,ms,{확인,이력=new Map(),사례표
   }
   const 재발=[...중복제외.values()];
   const 횟수=k=>재발.reduce((n,x)=>n+x.지적대조[k],0);
-  return {유효성,현재:집계(목록.filter(x=>x.유효==='현재 유효')),
+  const 현재=목록.filter(x=>x.유효==='현재 유효');
+  const 추가=new Map();
+  for(const x of 목록) if(x.관련지적후보) {
+    const key=x.id+'/'+x.대조항목;
+    if(!추가.has(key) || 추가.get(key).적용시각>x.적용시각) 추가.set(key,x);
+  }
+  const 추가횟수=k=>[...추가.values()].reduce((합,x)=>합+x.관련지적후보[k],0);
+  const 재발분석={현재유형:현재.filter(x=>x.유형).length,현재보완:현재.filter(x=>!x.유형 && x.대조항목).length,
+    현재미분류:현재.filter(x=>!x.대조항목).length,관련검수확인:추가.size,
+    관련지적후보:{적용전:추가횟수('적용전'),같은분:추가횟수('같은분'),적용후:추가횟수('적용후')}};
+  return {유효성,현재:집계(현재),재발분석,
     근거확인필요:목록.filter(x=>x.상태==='근거 확인 필요').length,
     지적대조:{작업유형수:재발.length,적용전:횟수('적용전'),같은분:횟수('같은분'),적용후:횟수('적용후'),
       재지적작업:new Set(재발.filter(x=>x.같은유형재지적).map(x=>x.id)).size},
@@ -276,8 +291,8 @@ function 근거조회(뿌리) {
   };
 }
 
-export function 판단효과(일별,장들,ms,뿌리,사례표,표시) {
+export function 판단효과(일별,장들,ms,뿌리,사례표,표시,기준날) {
   const 이력=new Map();
   const 지적=운영반복(뿌리,장들.map(p=>p.id),날짜(ms-13*86400000),ms,이력);
-  return {...효과집계(일별,장들,ms,{확인:근거조회(뿌리),이력,사례표,표시}),지적자료:지적.상태};
+  return {...효과집계(일별,장들,ms,{확인:근거조회(뿌리),이력,사례표,표시,기준날}),지적자료:지적.상태};
 }

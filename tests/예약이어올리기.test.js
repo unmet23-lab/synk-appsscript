@@ -136,3 +136,202 @@ test('겹침과 검사 생략 시도는 원격과 사본을 모두 보존한다'
   assert.equal(m('rev-parse','origin/master'),a);assert.equal(w('rev-parse','HEAD'),b);
   assert.ok(!fs.existsSync(w('rev-parse','--git-path','rebase-merge')));
 });
+
+// ── 대여 자리(_warm_pool/slot-N)와 보존 자리(_warm_pool-preserved/slot-N-<시각>-<uuid>)에서 돈 회차의 사본 ──
+const crypto = require('node:crypto');
+const { cleanupWorktree } = require('../tools/클로드예약/실행.js');
+function poolFixture(t) {
+  const dir = fs.realpathSync(temp(t)), bare = path.join(dir,'remote.git'), main = path.join(dir,'main');
+  const run = (cwd,...args) => execFileSync('git',args,{cwd,windowsHide:true,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+  run(dir,'init','--bare','-b','master',bare); run(dir,'init','-b','master',main);
+  const m = (...a) => run(main,...a);
+  m('config','user.name','tester'); m('config','user.email','test@example.invalid');
+  m('config','commit.gpgSign','false'); m('config','core.autocrlf','false'); m('remote','add','origin',bare);
+  fs.mkdirSync(path.join(main,'tools'));
+  fs.copyFileSync(path.join(__dirname,'../tools/git-storage-policy.json'),path.join(main,'tools/git-storage-policy.json'));
+  fs.writeFileSync(path.join(main,'a.txt'),'base\n'); fs.writeFileSync(path.join(main,'.gitignore'),'.tmp/\nout/\n');
+  m('add','.'); m('commit','-m','base'); m('push','origin','master');
+  const pool = path.join(main,'.tmp','오리진','_warm_pool'), kept = pool + '-preserved';
+  fs.mkdirSync(pool,{recursive:true}); fs.mkdirSync(kept,{recursive:true});
+  // 실행기처럼 slot-N에서 wsched/<id>-<24자리>로 돌고, 남으면 따뜻한사본풀처럼 worktree move로 보존 자리에 옮긴다.
+  const copy = (id, slot, { commit = true, dirty = 0, move = true, token = crypto.randomBytes(12).toString('hex') } = {}) => {
+    let d = path.join(pool,'slot-'+slot);
+    m('worktree','add','-b','wsched/'+id+'-'+token,d,'origin/master');
+    if (commit) { fs.writeFileSync(path.join(d,id+'-'+token+'.txt'),'work\n'); run(d,'add','.'); run(d,'commit','-m','work '+id); }
+    for (let i = 0; i < dirty; i++) fs.writeFileSync(path.join(d,'dirty'+i+'.txt'),'x\n');
+    if (move) { const to = path.join(kept,'slot-'+slot+'-'+Date.now()+'-'+crypto.randomUUID()); m('worktree','move',d,to); d = to; }
+    return { dir: d, branch: 'wsched/'+id+'-'+token, head: run(d,'rev-parse','HEAD') };
+  };
+  const lock = (slot, body) => fs.writeFileSync(path.join(pool,'slot-'+slot+'.slot.lock.json'), body);
+  const said = [];
+  const realRun = (cmd,args,timeout,cwd) => {
+    const r = require('node:child_process').spawnSync(cmd,args,{cwd,timeout,encoding:'utf8',windowsHide:true});
+    return { status: r.status, stdout: String(r.stdout||''), stderr: String(r.stderr||''), error: r.error };
+  };
+  const tools = (id, run = realRun) => R.resumeTools({ id, wtRoot: path.join(dir,'none'), mainRepo: main, repoRoot: path.join(__dirname,'..'),
+    nodeBin: process.execPath, run, now: Date.now, say: s => said.push(s) });
+  return { dir, main, pool, kept, m, run, copy, lock, said, tools, realRun,
+    onOrigin: sha => { try { m('fetch','-q','origin'); m('merge-base','--is-ancestor',sha,'origin/master'); return true; } catch { return false; } } };
+}
+const tick = () => { const until = Date.now() + 5; while (Date.now() < until); };
+
+test('보존 자리에 남은 커밋을 다음 회차가 찾아 올린다. 접두가 겹친 예약 · 쥔 자리 · 잠금이 깨진 자리 · 사라진 자리는 고르지 않는다', async t => {
+  const f = poolFixture(t);
+  const other = f.copy('lab-versions', 1);            // 접두 겹침: wsched/lab-versions-<24자리>
+  tick(); const held = f.copy('lab', 2, { move: false }); // 다른 회차가 쥔 slot-2
+  f.lock(2, JSON.stringify({ holderId: 'wsched/lab', pid: process.pid, host: os.hostname(), token: 'x', acquiredAt: Date.now(), expiresAt: Date.now() + 3600_000 }));
+  tick(); const broken = f.copy('lab', 3, { move: false }); f.lock(3, '{깨진');
+  tick(); const gone = f.copy('lab', 1); fs.rmSync(gone.dir, { recursive: true, force: true }); // prunable
+  tick(); const short = f.copy('lab', 1, { token: 'a'.repeat(23) });   // 꼬리가 24자리가 아니다
+  tick(); const free = f.copy('lab', 4, { move: false, commit: false, dirty: 1 }); // 잠금 없는 slot-4는 센다
+  tick(); const target = f.copy('lab', 1);
+  const r = f.tools('lab');
+  const { left, first } = r.find({});
+  assert.deepEqual(left.map(x => x.wt.dir).sort(), [target.dir, free.dir].sort());
+  assert.equal(first.wt.dir, target.dir); assert.equal(first.wt.branch, target.branch); assert.equal(first.wt.pool, 'preserved');
+  assert.ok(f.said.some(s => s.includes(broken.dir) && s.includes('확인 못 함')), f.said.join('\n'));
+  assert.ok(f.said.some(s => s.includes(held.dir) && s.includes('쓰는 중')));
+  assert.ok(f.said.some(s => s.includes(gone.dir) && s.includes('prunable')));
+  assert.deepEqual(R.previousNames(path.join(f.dir,'none'),'lab-versions',{ mainRepo: f.main, run: f.realRun }).map(x => x.dir), [other.dir]);
+  assert.equal(R.previousNames(path.join(f.dir,'none'),'lab',{}).length, 0, '저장소를 주지 않으면 대여 자리를 보지 않는다');
+  // 워커를 띄우기 전에 그 커밋을 올린다
+  const before = r.push(first.wt, first.info, 3600_000);
+  assert.equal(before.ok, true, JSON.stringify(before));
+  assert.equal(before.branch, target.branch);
+  assert.equal(f.onOrigin(target.head), true);
+  for (const x of [other, held, broken, short, gone]) assert.equal(f.onOrigin(x.head), false, x.branch);
+});
+
+test('대여 자리에서 보존 자리로 옮겨도 같은 가지 · 같은 커밋이면 실패 수가 1→2로 이어지고, 사본이 남는 동안 빠지지 않는다', t => {
+  const f = poolFixture(t);
+  const id = 'lab', token = crypto.randomBytes(12).toString('hex');
+  const slot = f.copy(id, 3, { move: false, token });
+  const slotInfo = f.tools(id).inspect({ dir: slot.dir, branch: slot.branch });
+  assert.equal(slotInfo.commits, 1); assert.equal(slotInfo.branch, slot.branch);
+  // 회차 A: 워커 뒤 이어 올리기가 시간에 걸렸다. 실행기는 옮기기 전 자리(slot-3)를 left에 적는다.
+  assert.equal(f.tools(id).find().first,undefined,'대여 직전 자리는 조회만 한다');
+  assert.equal(R.handoff({left:[{...slotInfo,movable:true,changes:1}]}),'');
+  const state = {};
+  R.update(state, { after: { ...slotInfo, ok: false, reason: 'timeout' }, left: [slotInfo] });
+  assert.deepEqual(state.pendingPushes.map(x => [x.branch, x.fails]), [[slot.branch, 1]]);
+  // 따뜻한사본풀이 다음 대여 때 보존 자리로 옮긴다.
+  const to = path.join(f.kept, 'slot-3-' + Date.now() + '-' + crypto.randomUUID());
+  f.m('worktree', 'move', slot.dir, to);
+  // 이 회차는 올려 보지 못했어도(예: 남은 시간 부족) 남은 사본 목록으로 기록이 새 자리를 따라간다.
+  const moved = f.tools(id).find(state);
+  R.update(state, { left: moved.left.map(x => x.info) });
+  assert.deepEqual(state.pendingPushes.map(x => [x.branch, x.fails, x.dir]), [[slot.branch, 1, to]]);
+  // 회차 B: 새 자리에서 찾고, 올리기가 또 시간에 걸린다.
+  const fail = (cmd, args, ms, cwd) => cmd === process.execPath ? { status: 124, stdout: '' } : f.realRun(cmd, args, ms, cwd);
+  const r = f.tools(id, fail);
+  const b = r.find(state);
+  assert.equal(b.first.wt.dir, to);
+  const before = r.push(b.first.wt, b.first.info, 3600_000);
+  assert.equal(before.reason, 'timeout');
+  R.update(state, { before, left: b.left.map(x => x.info) });
+  assert.deepEqual(state.blockedPushes.map(x => [x.branch, x.fails, x.dir]), [[slot.branch, 2, to]]);
+  assert.deepEqual(state.pendingPushes, []);
+  // 회차 C: 두 번 실패한 사본은 다시 올리지 않되, 남아 있는 동안 목록에 남는다.
+  const c = r.find(state);
+  assert.equal(c.first, undefined); assert.equal(c.left[0].info.blocked, 'timeout');
+  R.update(state, { left: c.left.map(x => x.info) });
+  assert.equal(state.blockedPushes.length, 1); assert.equal(state.lastPendingPush.dir, to);
+  // 옛 state.json(가지 없이 dir만)도 읽는다: 같은 폴더 · 같은 커밋이면 이어 센다.
+  const old = { pendingPushes: [{ dir: to, head: slot.head, commits: 1, fails: 1, ok: false, reason: 'timeout' }] };
+  R.update(old, { before, left: b.left.map(x => x.info) });
+  assert.deepEqual(old.blockedPushes.map(x => [x.branch, x.fails]), [[slot.branch, 2]]);
+  // 조회 실패나 잠금 중은 사본이 사라졌다는 근거가 아니다.
+  R.update(state,{left:[],failed:true});
+  assert.equal(state.blockedPushes.length,1);
+  R.update(state,{left:[{dir:to,branch:'wsched/other',commits:1}],unknown:[slot]});
+  assert.equal(state.blockedPushes.length,1);
+  assert.equal(R.sameCopy(slot,{dir:slot.dir,branch:'wsched/other'}),false);
+  // 사본이 사라지면 그때 빠진다.
+  R.update(state, { left: [] });
+  assert.equal(state.blockedPushes.length, 0); assert.equal(state.lastPendingPush, undefined);
+});
+
+test('올린 뒤 깨끗한 보존 사본만 지우고, 미커밋 · 확인 안 된 무시 파일이 있거나 대여 자리면 남긴다', async t => {
+  const f = poolFixture(t);
+  const end = (cmd, args, o) => args[0] === path.join('tools', '예약사본.js')
+    ? { status: 0, stdout: JSON.stringify({ 결과: '지워도 됨', 남은것: [] }), stderr: '' }
+    : require('node:child_process').spawnSync(cmd, args, { ...o, encoding: 'utf8', windowsHide: true });
+  const log = []; const logStream = { write: s => log.push(s) };
+  const clean = wt => cleanupWorktree({ wt, mainRepo: f.main, wtRoot: path.join(f.dir, 'none'), nodeBin: process.execPath, env: process.env, spawnSyncImpl: end, logStream });
+  const r = f.tools('lab');
+  const pushed = f.copy('lab', 1); tick();
+  const dirty = f.copy('lab', 2); tick();
+  const ignored = f.copy('lab', 3); tick();
+  const slot = f.copy('lab', 4, { move: false });
+  fs.writeFileSync(path.join(dirty.dir, 'new.txt'), 'x\n');
+  fs.mkdirSync(path.join(ignored.dir, 'out')); fs.writeFileSync(path.join(ignored.dir, 'out', '결과.mp4'), 'v');
+  const found = r.find({}).left;
+  assert.equal(found.length, 4);
+  for (const x of found) {
+    const result = r.push(x.wt, x.info, 3600_000);
+    if (x.wt.dir === slot.dir) {
+      assert.equal(result.reason,'moving_slot');
+      assert.equal(f.onOrigin(slot.head),false,'잠금이 없는 대여 자리에서 직접 올리지 않는다');
+    } else assert.equal(result.ok, true, x.wt.dir);
+  }
+  const by = d => found.find(x => x.wt.dir === d).wt;
+  const a = clean(by(pushed.dir));
+  assert.equal(a.removed, true, JSON.stringify(a)); assert.equal(fs.existsSync(pushed.dir), false);
+  assert.equal(f.m('branch', '--list', pushed.branch), '', '검증한 커밋의 가지도 지운다');
+  const b = clean(by(dirty.dir));
+  assert.equal(b.removed, false); assert.equal(b.checks.clean, false); assert.ok(fs.existsSync(path.join(dirty.dir, 'new.txt')));
+  const c = clean(by(ignored.dir));
+  assert.equal(c.removed, false); assert.deepEqual(c.unchecked, ['out/']); assert.ok(fs.existsSync(path.join(ignored.dir, 'out', '결과.mp4')));
+  const d = clean(by(slot.dir));
+  assert.equal(d.removed, false); assert.equal(d.checks.safePath, false); assert.ok(fs.existsSync(slot.dir), 'slot-N 자체는 지우지 않는다');
+  // 보존 자리 이름을 흉내 낸 다른 폴더나 링크는 지울 자리로 보지 않는다.
+  const fake = path.join(f.kept, 'slot-1-x'); fs.mkdirSync(fake);
+  assert.equal(R.preservedPathOk({ ...by(dirty.dir), dir: fake }), false);
+  const link = path.join(f.kept, 'slot-9-1-' + crypto.randomUUID());
+  fs.symlinkSync(dirty.dir, link, 'junction');
+  assert.equal(R.preservedPathOk({ ...by(dirty.dir), dir: link }), false);
+  assert.equal(R.preservedPathOk(by(dirty.dir)), true);
+  assert.equal(R.preservedPathOk({ ...by(dirty.dir), preservedRoot: f.pool }), false);
+});
+
+test('미커밋만 남은 보존 사본은 자리와 파일 수가 다음 워커 지시문 머리에 실린다', t => {
+  const f = poolFixture(t);
+  const retro = f.copy('session-retro', 2, { commit: false, dirty: 5 });
+  const r = f.tools('session-retro');
+  const { left, first } = r.find({});
+  assert.equal(first, undefined, '커밋이 없으면 올리지 않는다');
+  assert.deepEqual(left.map(x => [x.wt.dir, x.info.commits, x.info.changes]), [[retro.dir, 0, 5]]);
+  const head = R.handoff({ left: left.map(x => x.info) });
+  assert.ok(head.startsWith('남은 사본 ' + retro.dir + '에서 미완성 파일 5개'), head);
+});
+
+test('git worktree list --porcelain -z 꼴: Windows 경로 · 잠김 · 사라진 자리 · 분리 HEAD · 빈 출력', () => {
+  const out = ['worktree C:/SYNK/main','HEAD ' + 'a'.repeat(40),'branch refs/heads/master','',
+    'worktree C:/SYNK/main/.tmp/오리진/_warm_pool/slot-1','HEAD ' + 'b'.repeat(40),'detached','',
+    'worktree C:/SYNK/x y','HEAD ' + 'c'.repeat(40),'branch refs/heads/l','locked why','',
+    'worktree C:/SYNK/gone','HEAD ' + 'd'.repeat(40),'branch refs/heads/p','prunable gitdir file points to non-existent location','',''].join('\0');
+  const list = R.parseWorktreeList(out);
+  assert.deepEqual(list.map(x => x.path), ['C:/SYNK/main','C:/SYNK/main/.tmp/오리진/_warm_pool/slot-1','C:/SYNK/x y','C:/SYNK/gone']);
+  assert.equal(list[1].detached, true); assert.equal(list[2].locked, 'why'); assert.match(list[3].prunable, /non-existent/);
+  assert.deepEqual(R.parseWorktreeList(''), []); assert.deepEqual(R.parseWorktreeList(undefined), []);
+  const said = [];
+  assert.deepEqual(R.poolCopies({ mainRepo: '/x', id: 'lab', run: () => ({ status: 128, stdout: '' }), say: s => said.push(s) }).found, []);
+  assert.match(said[0], /확인 못 함/);
+  assert.deepEqual(R.previousNames('/없음', '', {}), []);
+});
+
+test('찾기만은 올리지 않고 보존 자리 폴더 수와 찾은 수를 함께 보인다', t => {
+  const f = poolFixture(t);
+  const a = f.copy('lab', 1); tick(); f.copy('session-retro', 2, { commit: false, dirty: 1 });
+  const logs = [];
+  assert.equal(R.findOnly(['--찾기만', '--저장소', f.main], { log: s => logs.push(s) }), 0);
+  const j = JSON.parse(logs[0]);
+  assert.equal(j.보존자리_폴더수, 2); assert.equal(j.보존자리_찾은수, 2); assert.equal(j.같음, true);
+  assert.equal(f.onOrigin(a.head), false, '찾기만은 올리지 않는다');
+  logs.length = 0;
+  R.findOnly(['--찾기만', 'lab', '--저장소', f.main], { log: s => logs.push(s) });
+  assert.deepEqual(JSON.parse(logs[0]).못찾은_보존폴더,[]);
+  assert.equal(R.findOnly(['--찾기만','--help'],{log:()=>{}}),2);
+  assert.equal(R.findOnly(['--찾기만','--저장소'],{log:()=>{}}),2);
+  assert.deepEqual(JSON.parse(logs[0]).사본.map(x => [x.예약, x.커밋]), [['lab', 1]]);
+});

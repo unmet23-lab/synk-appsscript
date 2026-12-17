@@ -662,7 +662,9 @@ function cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, lo
   try {
     safePath = fs.lstatSync(wt.dir).isDirectory() && (wt.poolLease
       ? wt.dir === wt.poolLease.slotDir && fs.readFileSync(wt.poolLease.markerFile + '.preserve', 'utf8') === wt.poolLease.token
-      : C.isDirectChild(wtRoot, wt.dir) && path.basename(wt.dir).startsWith('wsched-'));
+      // 대여 자리의 보존 사본은 보존 자리 바로 아래 풀 이름일 때만 지운다. 대여 자리(slot-N) 자체는 지우지 않는다.
+      : wt.pool ? wt.pool === 'preserved' && resume.preservedPathOk(wt)
+        : C.isDirectChild(wtRoot, wt.dir) && path.basename(wt.dir).startsWith('wsched-'));
   } catch { safePath = false; }
   const unchecked = ign.status === 0 ? uncheckedIgnored(wt.dir, ign.stdout, { marketingHandled: endOk }) : null;
   const checks = {
@@ -819,13 +821,14 @@ async function runScheduledTask(o = {}) {
     const recovery = resume.resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, now: nowMs, say,
       run: (cmd, args, timeout, cwd) => runSync(spawnSyncImpl, cmd, args, { cwd, timeout, env: baseEnv }) });
     if (!o.workDir && !scheduledRoute(task, skill.text, { env: baseEnv }).remote) {
-      const { left, first } = recovery.find(C.readState(stateDir)?.tasks?.[id]);
+      const { left, first, failed, unknown } = recovery.find(C.readState(stateDir)?.tasks?.[id]);
+      round.failed = failed; round.unknown = unknown;
       round.left = left.map(x => x.info);
       if (first) {
         round.before = recovery.push(first.wt, first.info, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - MIN_WORKER_MS);
         if (round.before.ok) {
           const old = cleanupWorktree({ wt: first.wt, mainRepo, wtRoot, nodeBin, env: baseEnv, spawnSyncImpl, logStream });
-          round.left = round.left.filter(x => x.dir !== first.wt.dir);
+          round.left = round.left.filter(x => !resume.sameCopy(x, first.wt));
           const rest = old.preserved && recovery.inspect(first.wt);
           if (rest) round.left.push(rest);
         }
@@ -1160,17 +1163,17 @@ async function runScheduledTask(o = {}) {
       preserved = cleanup();
       if (preserved && info) {
         const last = round.after?.ok ? recovery.inspect(wt) : info;
-        if (last) round.left = [...(round.left || []).filter(p => p.dir !== last.dir), last];
+        if (last) round.left = [...(round.left || []).filter(p => !resume.sameCopy(p, last)), last];
       }
     }
     for (const previousAttempt of previousAttempts) {
-      if (previousAttempt.dir === wt?.dir) continue;
+      if (resume.sameCopy(previousAttempt, wt)) continue;
       // 작업자가 이전 사본을 해결했으면 회차 시작 때의 실패를 다음 아침까지 남기지 않는다.
       const fresh = recovery.inspect(previousAttempt);
-      if (fresh || !fs.existsSync(previousAttempt.dir)) {
-        const old = round.left.find(x => x.dir === previousAttempt.dir);
+      if (fresh || (!previousAttempt.pool && !fs.existsSync(previousAttempt.dir))) {
+        const old = round.left.find(x => resume.sameCopy(x, previousAttempt));
         if (fresh && old?.blocked && old.head === fresh.head) fresh.blocked = old.blocked;
-        round.left = round.left.filter(x => x.dir !== previousAttempt.dir);
+        round.left = round.left.filter(x => !resume.sameCopy(x, previousAttempt));
         if (fresh && (fresh.commits || fresh.changes || fresh.changes === null)) round.left.push(fresh);
       }
     }

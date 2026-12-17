@@ -1599,6 +1599,38 @@ test('통과 값은 묶음마다 끝까지 읽은 검수자가 있을 때만, �
   assert.deepEqual(판.검수묶음읽기('ok-claude-read'), { 이름: 'ok-claude-read', 폴더: path.join(가짜검수뿌리, 'ok-claude-read'), 종류: '백엔드', 읽은: ['Claude'], 생략: true, 까닭: null });
 });
 
+test('합침 고리 검수 묶음은 앞 검수 고리를 따라가 끝까지 읽은 검수자를 읽는다(12-16 내 4급 장이 합침 고리 f로 반영되지 못했다)', () => {
+  const 합침 = (이름, 종류, 앞) => {
+    const 폴더 = path.join(가짜검수뿌리, 이름);
+    fs.mkdirSync(폴더, { recursive: true });
+    fs.writeFileSync(path.join(폴더, '묶음.json'), JSON.stringify({ 이름, 갈래: '합침', 종류, 앞: 앞 === undefined ? undefined : { 이름: 앞 }, 묶음: [], 검수자들: [] }));
+  };
+  가짜묶음('merge-prev-e', '화면', { GPT: 한도답 }, { 지적표: { 지적: [], 페이블: { 원문: '{"findings":[]}' } } });
+  합침('merge-f', '화면', 'merge-prev-e');
+  합침('merge-g', '화면', 'merge-f');
+  const f = 판.검수묶음읽기('merge-f');
+  assert.equal(f.까닭, null);
+  assert.deepEqual([f.종류, f.읽은], ['화면', ['Fable']]);
+  // 합침 위에 또 합침을 쌓아도 맨 앞 검수 고리까지 따라간다
+  assert.deepEqual(판.검수묶음읽기('merge-g').읽은, ['Fable']);
+  // 반영 판정은 묶음.map(검수묶음읽기)로 부르니 순번이 둘째 인자로 들어와도 읽어야 한다
+  assert.deepEqual(['merge-f'].map(판.검수묶음읽기)[0].읽은, ['Fable']);
+  // 앞이 없거나, 돌거나, 종류가 다르거나, 앞을 못 읽으면 거절한다
+  합침('merge-no-prev', '화면');
+  assert.match(판.검수묶음읽기('merge-no-prev').까닭, /앞 검수 고리.*없다/);
+  합침('merge-loop-a', '화면', 'merge-loop-b');
+  합침('merge-loop-b', '화면', 'merge-loop-a');
+  assert.match(판.검수묶음읽기('merge-loop-a').까닭, /돌거나 너무 길다/);
+  합침('merge-kind', '백엔드', 'merge-prev-e');
+  assert.match(판.검수묶음읽기('merge-kind').까닭, /종류가 다르다/);
+  합침('merge-missing', '화면', 'merge-nowhere');
+  assert.match(판.검수묶음읽기('merge-missing').까닭, /앞 「merge-nowhere」: 묶음 목록/);
+  // 합침이 아닌데 조각이 없는 묶음은 예전처럼 거절한다
+  fs.mkdirSync(path.join(가짜검수뿌리, 'no-pieces'), { recursive: true });
+  fs.writeFileSync(path.join(가짜검수뿌리, 'no-pieces', '묶음.json'), JSON.stringify({ 이름: 'no-pieces', 종류: '화면', 묶음: [] }));
+  assert.equal(판.검수묶음읽기('no-pieces').까닭, '묶음 목록에 조각(A, B …)이 없다');
+});
+
 test('이어받음은 놓였거나 끊긴 장만 받고, 이미 주인이 있으면 그 주인과 때를 보이며 거절한다(두 회차가 함께 쥐지 않게)', (t) => {
   const 폴더 = 임시판(t);
   const id = '261202-ACADEMY-take';
@@ -2298,7 +2330,7 @@ test('구조: 상태 … 반영됨 --미리는 반영 판정을 확인까지 끝
   assert.equal(둘미리.status, 3);
   assert.match(둘미리.stderr, /^거절: 검수묶음 「ok-origin-261202-ACADEMY-both-pre-b」은 끝까지 읽은 검수자가 없다\(필수 검수가 한도로 생략됐다\)/);
   // 쓰는 법에도 보인다
-  assert.match(실행(['모르는명령'], 폴더).stderr, /\[--유호님 "<값>"\] \[--본설계 <보신 설계 지문>\] \[--선점원장 <경로>\] \[--선점안함\] \[--미리\]\n {4}\(--미리는 반영됨으로 옮길 때만/);
+  assert.match(실행(['모르는명령'], 폴더).stderr, /\[--유호님 "<값>"\] \[--본설계 <보신 설계 지문>\] \[--선점원장 <경로>\] \[--선점안함\] \[--확인커밋 <이 장을 올린 커밋>\] \[--미리\]\n {4}\(--미리는 반영됨으로 옮길 때만/);
 });
 
 test('구조: 판 도구가 들고 있는 한도 생략 문장은 tools/lib/검수증명.mjs의 값과 같다(다르면 한도로 생략된 정직한 장이 조용히 거절된다)', async () => {
@@ -3555,4 +3587,84 @@ test('반영됨 진입과 옛 반영됨 이탈 시 측정 경로를 기록 줄�
   장쓰기(폴더, '261202-ACADEMY-snap-extparen', { 상태: '검수중', 검수행: '콘텐츠', 재는값: ['- 감'] });
   판.상태옮기기({ ...공통, id: '261202-ACADEMY-snap-extparen', 새상태: '반영됨', 검수: '첫 검수 통과', 검수자: 'GPT → Fable', 결과: 'https://docs.example.org/issues/(synk.im/korean/idioms/)', 누가: '구현' });
   assert.equal(판.장풀기(읽기(폴더, '261202-ACADEMY-snap-extparen'), '261202-ACADEMY-snap-extparen.md').기록.at(-1).덧말.경로, '없음');
+});
+
+test('--확인커밋은 이미 올라간 커밋의 파일만 임시 자리에 꺼내 검수 확인을 돌리고 자리를 지운다(12-16 내 4급 장이 뒤 장의 고침 때문에 반영되지 못했다)', (t) => {
+  const { execFileSync } = require('node:child_process');
+  const 저장소 = fs.mkdtempSync(path.join(os.tmpdir(), '판확인커밋-'));
+  t.after(() => fs.rmSync(저장소, { recursive: true, force: true }));
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: 저장소, encoding: 'utf8' }).trim();
+  g('init', '-q');
+  fs.mkdirSync(path.join(저장소, 'src'));
+  fs.writeFileSync(path.join(저장소, 'src', 'a.txt'), 'v1');
+  fs.writeFileSync(path.join(저장소, 'big.txt'), 'not needed');
+  g('add', '-A'); g('commit', '-qm', 'one');
+  const c1 = g('rev-parse', 'HEAD');
+  fs.writeFileSync(path.join(저장소, 'src', 'a.txt'), 'v2');
+  g('commit', '-qam', 'two');
+  g('checkout', '-qb', 'side', c1);
+  fs.writeFileSync(path.join(저장소, 'side.txt'), 's');
+  g('add', '-A'); g('commit', '-qm', 'side');
+  const 옆 = g('rev-parse', 'HEAD');
+  g('checkout', '-q', '-');
+  // 가짜 확인: --저장소 자리의 src/a.txt가 v1이고 묶음에 없는 big.txt는 꺼내지 않았을 때만 지난다
+  const 가짜 = path.join(저장소, '..', `판확인커밋-가짜-${process.pid}.cjs`);
+  fs.writeFileSync(가짜, [
+    "const fs = require('fs'); const path = require('path');",
+    "const 자리 = process.argv[process.argv.indexOf('--저장소') + 1];",
+    "const 값 = fs.readFileSync(path.join(자리, 'src', 'a.txt'), 'utf8');",
+    "if (값 === 'v1' && !fs.existsSync(path.join(자리, 'big.txt'))) { console.log(JSON.stringify({ 통과: true, 사유: [] })); process.exit(0); }",
+    "console.log(JSON.stringify({ 통과: false, 사유: ['검수 뒤 파일 변경: src/a.txt'] })); process.exit(1);",
+  ].join('\n'));
+  t.after(() => fs.rmSync(가짜, { force: true }));
+  const 앞값 = process.env.SYNK_ORIGIN_BOARD_REVIEW_CHECK;
+  process.env.SYNK_ORIGIN_BOARD_REVIEW_CHECK = 가짜;
+  t.after(() => { process.env.SYNK_ORIGIN_BOARD_REVIEW_CHECK = 앞값; });
+  const 폴더 = path.join(가짜검수뿌리, 'commit-check-f');
+  fs.mkdirSync(폴더, { recursive: true });
+  fs.writeFileSync(path.join(폴더, '묶음.json'), JSON.stringify({ 이름: 'commit-check-f', 갈래: '합침', 종류: '화면', 앞: { 이름: 'commit-check-e' }, 파일: [{ 경로: 'src/a.txt' }], 묶음: [] }));
+  fs.mkdirSync(path.join(가짜검수뿌리, 'commit-check-e'), { recursive: true });
+  fs.writeFileSync(path.join(가짜검수뿌리, 'commit-check-e', '묶음.json'), JSON.stringify({ 이름: 'commit-check-e', 종류: '화면', 파일: [{ 경로: '../밖' }, { 경로: 'src/a.txt' }], 묶음: [{ 이름: 'A' }] }));
+  assert.deepEqual(판.묶음경로모으기('commit-check-f'), ['src/a.txt']);
+  // 올라간 커밋의 판으로는 지나고, 지금 판(v2)으로는 거절된다
+  g('remote','add','origin',저장소);
+  assert.match(판.커밋판확인('commit-check-f', { 저장소, 확인커밋: c1 }), /origin\/master/);
+  const c2 = g('rev-parse','HEAD');
+  g('update-ref','refs/remotes/origin/master',c2);
+  assert.equal(판.커밋판확인('commit-check-f', { 저장소, 확인커밋: c1 }), null);
+  assert.match(판.커밋판확인('commit-check-f', { 저장소, 확인커밋: 'HEAD' }), /찾지 못했다/);
+  assert.match(판.커밋판확인('commit-check-f', { 저장소, 확인커밋: c2 }), /검수 뒤 파일 변경/);
+  // HEAD의 조상이 아니거나 없는 커밋은 받지 않는다
+  assert.match(판.커밋판확인('commit-check-f', { 저장소, 확인커밋: 옆 }), /origin\/master의 조상이 아니다/);
+  assert.match(판.커밋판확인('commit-check-f', { 저장소, 확인커밋: 'nope123' }), /찾지 못했다/);
+  // 확인커밋 뒤로 묶음 파일을 고친 커밋을 모으고, 이 장 id가 든 커밋이 있으면 거절한다
+  const 뒤 = 판.확인커밋뒤({ 저장소, 확인커밋: c1 }, ['commit-check-f'], '261202-ACADEMY-other');
+  assert.equal(뒤.까닭, null);
+  assert.deepEqual(뒤.커밋들.map((c) => c.글), ['two']);
+  fs.writeFileSync(path.join(저장소, 'src', 'a.txt'), 'v3');
+  const 막힘=()=>판.확인커밋뒤({저장소,확인커밋:c1},['commit-check-f'],'261202-ACADEMY-self').까닭;
+  assert.match(막힘(),/올리지 않은/);
+  g('commit', '-qam', '261202-ACADEMY-self-v2 검수 뒤 손봄');
+  assert.match(막힘(),/올리지 않은/);
+  g('update-ref','refs/remotes/origin/master','HEAD');
+  assert.equal(판.확인커밋뒤({ 저장소, 확인커밋: c1 }, ['commit-check-f'], '261202-ACADEMY-self').까닭, null);
+  assert.match(판.커밋판확인('commit-check-f',{저장소,확인커밋:c1,확인원격:c2}),/바뀌었/);
+  fs.writeFileSync(path.join(저장소, 'src', 'a.txt'), 'v4');
+  g('commit', '-qam', '검수 뒤 손봄','-m','261202-ACADEMY-self');
+  g('update-ref','refs/remotes/origin/master','HEAD');
+  assert.match(판.확인커밋뒤({ 저장소, 확인커밋: c1 }, ['commit-check-f'], '261202-ACADEMY-self').까닭, /이 장\(261202-ACADEMY-self\)이 같은 파일을 고친 커밋/);
+  const 직전 = g('rev-parse','HEAD');
+  g('checkout','-qb','post-review');
+  fs.writeFileSync(path.join(저장소,'src','a.txt'),'v5');
+  g('commit','-qam','다른 제목');
+  g('checkout','-q','-');
+  g('merge','--no-ff','-qm','261202-ACADEMY-self 같은 장 병합','post-review');
+  g('update-ref','refs/remotes/origin/master','HEAD');
+  assert.match(판.확인커밋뒤({저장소,확인커밋:직전},['commit-check-f'],'261202-ACADEMY-self').까닭,/같은 파일/);
+  // 임시 작업 자리는 남지 않는다
+  assert.equal(g('worktree', 'list').split('\n').length, 1);
+  // 반영됨이 아닌 옮김에는 줄 수 없다
+  const 판폴더 = 임시판(t);
+  장쓰기(판폴더, '261202-ACADEMY-commit-check', { 상태: '만드는중' });
+  assert.equal(거절코드(() => 판.상태옮기기({ 폴더: 판폴더, id: '261202-ACADEMY-commit-check', 새상태: '검수중', 누가: '구현 · 시험', 확인커밋: c1, 현재ms: 지금 })), 2);
 });

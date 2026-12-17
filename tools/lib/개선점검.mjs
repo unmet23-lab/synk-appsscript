@@ -48,7 +48,7 @@ export function 판단글(판단) {
     개선.제안 + '건, 다른 부서 사례 ' + 사례.제안 + '건을 제안했습니다. 기존 판정은 유지합니다.';
 }
 
-export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 조회, 결과들 = [], 갱신 = false) {
+export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 조회, 결과들 = [], 갱신 = false, 추천시각 = 지금ms) {
   const 문의 = await 문의대조(조회);
   const 관측 = 보고.실적.flatMap(x => Array.isArray(x.장기성과) ? x.장기성과 : []);
   const 효과 = 업무효과(뿌리, 관측, 지금ms);
@@ -89,7 +89,7 @@ export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 
   if (분석) {
     try {
       const 질문 = 질문만들기(분석, 이력, 목표);
-      const 판단 = await 일일판단(질문, 지금ms, 갱신);
+      const 판단 = await 일일판단(질문, 갱신 ? 지금ms : 추천시각, 갱신);
       보고.개선.판단 = 판단;
       줄.push(판단글(판단));
     } catch { 줄.push('추가 판단을 확인하지 못해 기존 기준을 유지합니다.'); }

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { 일일판단 } from './오리진판단기록.mjs';
 import bridge from './판단모델연결.js';
 import { 대조SQL, 자체대조, 판단중지, 점검문항, 후속선택, 후속정리 } from './오리진엔진대조.mjs';
 
@@ -165,6 +166,28 @@ export async function 엔진현황(ms,갱신=false,test,연결하기) {
       return v;
     } finally { fs.rmSync(tmp,{force:true}); fs.rmSync(lock,{force:true}); }
   } catch { return {날,상태:갱신?'집계 확인 필요':'읽기 실패'}; }
+}
+
+// 새벽 구현은 오늘 자료가 하나도 생기기 전까지만 어제의 확정된 원본을 읽는다.
+// 날짜만 고른다. 후보와 추천 코드의 일치는 현재 작업으로 다시 계산한다.
+const 갱신전=ms=>Math.floor((ms+32400000)%86400000/60000)<4*60+5;
+export function 새벽기준(ms,오늘,전날,금일판단,전일판단) {
+  if (!갱신전(ms) || 오늘?.날!==날짜(ms) || 오늘.상태!=='미관측' || 금일판단!=='조회 전' ||
+      전날?.날!==날짜(ms-86400000) || 전날.상태!=='성공' || 전일판단!=='성공' ||
+      미완료(전날) || !Array.isArray(전날.연결) || !전날.연결.length) return false;
+  const t=Date.parse(전날.연결시각??전날.시각);
+  return Number.isFinite(t) && 날짜(t)===전날.날 && t<=ms;
+}
+
+export async function 추천원본(ms,일별,시험) {
+  const 오늘=일별?.at(-1)??await 엔진현황(ms,false,시험);
+  const 기존={엔진:오늘,조회시각:ms,추천기준:{날:오늘.날,전날사용:false}};
+  if (오늘.상태!=='미관측' || 판단중지(시험?.env??process.env) || !갱신전(ms)) return 기존;
+  const 이전ms=ms-86400000;
+  const 전날=일별?.at(-2)??await 엔진현황(이전ms,false,시험);
+  const 현재=await 일일판단([],ms,false,시험),이전=await 일일판단([],이전ms,false,시험);
+  if (!새벽기준(ms,오늘,전날,현재.상태,이전.상태)) return 기존;
+  return {엔진:전날,조회시각:이전ms,추천기준:{날:전날.날,전날사용:true}};
 }
 
 export async function 엔진이력(ms,test) {
