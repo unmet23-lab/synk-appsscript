@@ -83,33 +83,33 @@
   "lang": "vi",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.15,
-  "hook": "",
+  "hook": "Tuyết + nước = nước mắt?",
   "cardReads": [
     "nun + sa-ram = nun-sa-ram",
     "nun + mul = nun-mul?",
     "nun + mul = nun-mul"
   ],
   "cardMeans": [
-    "",
-    "",
-    ""
+    "tuyết + người = người tuyết",
+    "tuyết + nước = nước mắt?",
+    "mắt + nước = nước mắt"
   ],
   "endNames": [
-    "",
-    ""
+    "tuyết",
+    "mắt"
   ],
-  "endMean": "",
+  "endMean": "Một từ, hai nghĩa!",
   "rowSize": 44,
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Tuyết rơi~!",
+    "Người tuyết!",
+    "Bạn thân của tớ~",
+    "Xuân tới rồi…?!",
+    "Đừng tan mà~!",
+    "Tuyết… thành nước rồi…",
+    "Mắt… chảy nước…",
+    "Tuyết lại rơi! Đắp lại nhé!",
+    "Gặp lại nhau rồi~!"
   ],
   "meanSize": 42,
   "reads": [
@@ -131,6 +131,22 @@
   "helloVo": "눈물, 베트남!",
   "helloSec": 1.25,
   "_원문": {
-    "hello": "눈물 — 이 편의 낱말"
+    "hello": "눈물 — 이 편의 낱말",
+    "hook": "눈 + 물 = 눈물?",
+    "endMean": "한 낱말, 두 뜻!",
+    "cardMeans.0": "눈(내리는 눈) + 사람 = 눈사람",
+    "cardMeans.1": "눈(내리는 눈) + 물 = 눈물?",
+    "cardMeans.2": "눈(몸의 눈) + 물 = 눈물",
+    "endNames.0": "눈(내리는 눈)",
+    "endNames.1": "눈(몸의 눈)",
+    "means.0": "눈이 온다~!",
+    "means.1": "눈사람!",
+    "means.2": "내 좋은 친구~",
+    "means.3": "봄이 왔어…?!",
+    "means.4": "녹지 마~!",
+    "means.5": "눈이… 물이 됐어…",
+    "means.6": "눈에서… 물이 나와…",
+    "means.7": "또 눈이 온다! 다시 (눈사람을) 쌓자!",
+    "means.8": "다시 만났네~!"
   }
 }

@@ -83,33 +83,33 @@
   "lang": "uz",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.15,
-  "hook": "",
+  "hook": "Qor + suv = koʻz yoshi?",
   "cardReads": [
     "nun + sa-ram = nun-sa-ram",
     "nun + mul = nun-mul?",
     "nun + mul = nun-mul"
   ],
   "cardMeans": [
-    "",
-    "",
-    ""
+    "qor + odam = qorbola",
+    "qor + suv = koʻz yoshi?",
+    "koʻz + suv = koʻz yoshi"
   ],
   "endNames": [
-    "",
-    ""
+    "qor",
+    "koʻz"
   ],
-  "endMean": "",
+  "endMean": "Bir soʻz, ikki maʼno!",
   "rowSize": 44,
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Qor yogʻdi~!",
+    "Qorbola!",
+    "Jonajon doʻstim~",
+    "Bahor keldimi…?!",
+    "Erib ketma!",
+    "Qor… suvga aylandi…",
+    "Koʻzimdan… suv…",
+    "Yana qor! Yana yasaymiz!",
+    "Yana koʻrishdik~!"
   ],
   "meanSize": 42,
   "reads": [
@@ -131,6 +131,22 @@
   "helloVo": "눈물, 우즈베키스탄!",
   "helloSec": 1.5,
   "_원문": {
-    "hello": "눈물 — 이 편의 낱말"
+    "hello": "눈물 — 이 편의 낱말",
+    "hook": "눈 + 물 = 눈물?",
+    "endMean": "한 낱말, 두 뜻!",
+    "cardMeans.0": "눈(내리는 눈) + 사람 = 눈사람",
+    "cardMeans.1": "눈(내리는 눈) + 물 = 눈물?",
+    "cardMeans.2": "눈(몸의 눈) + 물 = 눈물",
+    "endNames.0": "눈(내리는 눈)",
+    "endNames.1": "눈(몸의 눈)",
+    "means.0": "눈이 온다~!",
+    "means.1": "눈사람!",
+    "means.2": "내 소중한 친구~",
+    "means.3": "봄이 왔어…?!",
+    "means.4": "녹지 마~!",
+    "means.5": "눈이… 물이 됐어…",
+    "means.6": "내 눈에서… 물이…",
+    "means.7": "또 눈이다! 또 만들자!",
+    "means.8": "또 만났네~!"
   }
 }
