@@ -20,7 +20,7 @@ import { keepLoadLog, readyOffline, startOffline, warmUrls } from './lib/offline
 import { pickTutorLine } from './lib/tutor-pick.mjs';
 import { COPY, OWN } from './week-copy.mjs';
 import { STREET_COPY } from './street-copy.mjs';
-import { ART, BUILT, DAYS, FRIENDS, PICS, SOUND, STOPS, WEEK, WORDS, assetsUpTo, atlasUnits, knownBefore, letterOf, meaningOf, nearSounds, orderOf, partsOf, planOf, signOf, signsOf, soundOf, stepsOf, streetOf, unitOf, wordsOf, wordsUpTo } from './week-days.mjs';
+import { ART, BUILT, DAYS, FRIENDS, NEXT_STREET, PICS, SOUND, STOPS, TOPIK_BASIC, WEEK, WORDS, assetsUpTo, atlasUnits, knownBefore, letterOf, meaningOf, nearSounds, orderOf, partsOf, planOf, signOf, signsOf, soundOf, stepsOf, streetOf, unitOf, wordsOf, wordsUpTo } from './week-days.mjs';
 import { moreSteps } from './week-steps.mjs';
 import { streetSteps } from './street-steps.mjs';
 
@@ -96,7 +96,13 @@ const sleep = (ms) => new Promise((r) => later(r, calm() ? Math.min(ms, 120) : m
 const $ = (q, r = el) => r.querySelector(q);
 // 다음 Day까지 걸음이 쓰는 소리와 그림(아침 길은 지난 Day의 문항을 다른 장면에서 다시 꺼낸다). 연결이 끊겨도 나오게 워커에 넣어 둔다
 const aheadUrls = (day) => assetsUpTo(day, lang());
-const firstTime = (tag) => { if (state.shown.includes(tag)) return false; state = C.markShown(state, tag); save(); return true; };
+// 다른 탭이 먼저 보이고 저장한 것도 본 것으로 친다(두 탭에서 같은 Day를 마쳐도 한 번만 보인다)
+const firstTime = (tag) => {
+  let seen = state.shown.includes(tag);
+  if (!seen) { try { seen = C.load(storage, atTurn).shown.includes(tag); } catch { seen = false; } }
+  state = C.markShown(state, tag); if (!seen) save();
+  return !seen;
+};
 const shuffle = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 
 /* ── 화면 크기: 너비 390을 기준으로 그리고 통째로 맞춘다 ──
@@ -127,9 +133,10 @@ const tone = (day) => {
 };
 // 판이 놓일 자리에서 거꾸로 사진의 크기와 자리를 정한다. 사진은 늘 보이는 네모를 다 덮는다
 //   넓은 화면에서는 판을 사진 칸의 가운데보다 조금 위에 둔다. yd로 높이를 따로 정할 수 있고, all이면 사진 전체가 보이게 줄인다
-function aimOf(name, { bw = 330, yc = 190, sh = 356, yd = null, all = false, hud = false, hudAll = false, keep = null } = {}) {
+//   fit이면 휴대폰에서도 사진 전체가 보이게 줄인다(남는 자리는 같은 그림을 흐리게 깐다). 간판 일곱이 한 화면에 다 보여야 하는 마지막 연출이 쓴다
+function aimOf(name, { bw = 330, yc = 190, sh = 356, yd = null, all = false, fit = false, hud = false, hudAll = false, keep = null } = {}) {
   const P = PICS[name], [l, top, w, h] = P.box, ratio = P.size[1] / P.size[0], wide = dim.pw, ph = dim.desk ? dim.H : dim.H - sh + 40;
-  if (dim.desk && all) { const W = Math.min(wide, ph / ratio); return { W, Hp: W * ratio, x: (wide - W) / 2, y: (ph - W * ratio) / 2, ph }; }
+  if ((dim.desk && all) || fit) { const W = Math.min(wide, ph / ratio); return { W, Hp: W * ratio, x: (wide - W) / 2, y: (ph - W * ratio) / 2, ph }; }
   let W = Math.max((bw * dim.k) / (w / 100), wide);
   if (W * ratio < ph) W = ph / ratio;
   const Hp = W * ratio, mid = dim.desk ? yd ?? dim.H * .43 : yc + dim.st;
@@ -152,14 +159,15 @@ function aim(cut = false) {
   cam.style.transform = `translate(${a.x.toFixed(1)}px,${a.y.toFixed(1)}px) scale(${(a.W / shot.base).toFixed(4)})`;
   if (cut) { cam.getBoundingClientRect(); cam.classList.remove('cut'); }
 }
-// 사진을 놓는다. 같은 사진이면 카메라만 옮기고, 다른 사진이면 새 사진이 위로 떠오른다
+// 사진을 놓는다. 같은 사진이면 카메라만 옮기고, 다른 사진이면 새 사진이 위로 떠오른다. cut이면 떠오르지 않고 바로 바뀐다
 function scene(name, opt = {}) {
   const same = shot.name === name && !opt.fresh;
   shot.opt = { ...opt };
-  // 넓은 화면에서 그림 전체를 보이느라 남는 양옆은 같은 그림을 흐리게 깔아 채운다
+  // 넓은 화면에서 그림 전체를 보이느라 남는 양옆은 같은 그림을 흐리게 깔아 채운다(fit은 휴대폰의 위아래도)
   const stage = $('#stage');
-  stage.classList.toggle('fill', Boolean(opt.all));
-  if (opt.all) stage.style.setProperty('--fill', `url("${new URL(img(PICS[name].src), location.href).href}")`);
+  stage.classList.toggle('fill', Boolean(opt.all || opt.fit));
+  stage.classList.toggle('fit', Boolean(opt.fit));
+  if (opt.all || opt.fit) stage.style.setProperty('--fill', `url("${new URL(img(PICS[name].src), location.href).href}")`);
   if (!same) {
     const P = PICS[name], old = shot.cam, a = aimOf(name, opt);
     const cam = document.createElement('div');
@@ -175,7 +183,8 @@ function scene(name, opt = {}) {
     Object.assign(shot, { cam, name, base: a.W, board: $('.board', cam), word: null });
     aim(true);
     if (old) {
-      if (opt.slide && !calm()) {
+      if (opt.cut) old.remove();
+      else if (opt.slide && !calm()) {
         cam.animate([{ translate: `${dim.pw}px 0` }, { translate: '0 0' }], { duration: 300, easing: 'cubic-bezier(.3,.8,.3,1)' });
         old.animate([{ translate: '0 0' }, { translate: `${-dim.pw}px 0` }], { duration: 300, easing: 'cubic-bezier(.3,.8,.3,1)', fill: 'forwards' });
         setTimeout(() => old.remove(), 320);
@@ -1154,16 +1163,73 @@ async function walk(day, { again = false } = {}) {
   // Day 1을 처음 닫으면 익명 완료 집계 한 줄을 보낸다(synk.im에서 방문 집계를 허락한 브라우저만, 끊겼으면 다음에 열 때, lib/core-action.mjs)
   if (!again) { const first = !C.isDone(state, day); state = C.finish(state, day, now()); save(); sendFirstDayOne(day, first, { store: storage }); warmUrls(aheadUrls(day + 1)); }
   if (!again && day % WEEK === 0) { await lookBack(day); if (mine !== run) return; }
+  // 지은 마지막 Day를 처음 닫으면 첫 거리부터 간판이 차례로 켜진다(장의 흐름 8, 한 번)
+  if (!again && day === BUILT && firstTime(`end:${day}`)) { await glowStreets(); if (mine !== run) return; }
   home({ justDone: again ? 0 : day });
 }
-// 거리 하나를 다 걸은 날, 튜터가 한 주를 한 장으로 돌아본다
+// 거리 하나를 다 걸은 날, 튜터가 한 주를 한 장으로 돌아본다. 지은 마지막 Day면 간판 연출에 쓸 거리 그림을 이때 미리 풀어 둔다
 const lookBack = (day) => until((ok) => {
+  if (day === BUILT) streetPics().forEach(decodePic);
   const signs = Array.from({ length: WEEK }, (_, i) => signOf(day - WEEK + 1 + i, lang())), [small, big] = t2().look[day] ?? ['', ''], next = day < BUILT ? t2().lookNext[day] : '';
   hud('');
   const p = paper(`${tutorRow(tutorLine('week.card', day > WEEK ? HANGUL_WEEK_ONLY : []))}<p class="body soft" style="margin-top:30px">${esc(small)}</p><p class="say" style="font-size:37px;margin-top:4px">${esc(big)}</p><div class="wall signs">${signs.map((w, i) => `<button data-i="${i}" aria-label="${esc(w)}"></button>`).join('')}</div><div class="push"></div>${next ? `<p class="body" style="margin-bottom:14px">${esc(next)}</p>` : ''}${goButton(esc(t().next))}`);
   p.querySelectorAll('[data-i]').forEach((b, i) => { b.appendChild(ink(signs[i], 40, '#000000', { k: .25, pad: 3, s: .42 })); b.onclick = () => speak(signs[i]); });
   $('[data-go]', p).onclick = ok;
 });
+
+/* ── 지은 거리를 모두 걸은 날: 첫 거리부터 마지막 거리까지 간판이 앞에서부터 하나씩 켜진다 ──
+   거리 사이는 자르기로 넘기고 화면을 밀거나 키우지 않는다. 거리 그림은 간판 일곱이 다 보이게 통째로 보인다(fit).
+   움직임 줄이기에서는 한 거리의 간판을 한꺼번에 켜고 멈춘 채 보인다.
+   어디든 누르거나 Enter, 빈칸, Esc를 치면 바로 끝난다(기다리던 시간을 깨운다). 거리 하나에 1.4초 안팎이다.
+   손을 뗀 뒤에 끝나도록 누름(click)으로 받는다 — 누르는 순간(pointerdown)에 끝나면 떼는 손이 첫 화면의 단추를 누른다.
+   연출이 시작된 뒤에 눌린(pointerdown) 누름만 센다 — 돌아보기의 「다음」 누름이 아직 퍼지는 중에 연출이 시작되므로, 그 누름이 위로 퍼져 와도 끝내지 않는다 */
+// 거리 그림을 미리 풀어 둔다. 그림이 늦게 오면 간판 글만 검은 화면에 먼저 뜬다
+const streetPics = () => Array.from({ length: streetOf(BUILT) }, (_, i) => (i ? `street${i + 1}` : 'street'));
+const decoded = new Map();
+const decodePic = (name) => {
+  if (!decoded.has(name)) { const i = new Image(); i.src = img(PICS[name].src); decoded.set(name, i.decode().catch(() => {})); }
+  return decoded.get(name);
+};
+async function glowStreets() {
+  const mine = run, far = streetOf(BUILT), L = lang();
+  let skip = false, armed = false, wake = () => {};
+  const woke = new Promise((r) => { wake = r; });
+  const stop = () => { skip = true; wake(); };
+  const arm = () => { armed = true; }, tap = () => { if (armed) stop(); };
+  const key = (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stop(); } };
+  // 걷기를 버리고 다시 세우면(rebuild) 지운 타이머가 끝나지 않아 아래 finally에 닿지 못한다. 그때는 길을 나갈 때 닫을 것(parting)이 듣개를 뗀다
+  const off = () => { el.removeEventListener('pointerdown', arm); el.removeEventListener('click', tap); removeEventListener('keydown', key, true); };
+  el.addEventListener('pointerdown', arm); el.addEventListener('click', tap); addEventListener('keydown', key, true); parting.add(off);
+  const wait = (p) => Promise.race([p, woke]);
+  try {
+    for (let st = 1; st <= far && !skip; st += 1) {
+      const signs = signsOf(st), from = (st - 1) * WEEK, pic = st === 1 ? 'street' : `street${st}`;
+      await wait(Promise.race([decodePic(pic), pause(800)])); // 보통은 돌아보기 동안 다 풀렸다. 못 받으면 0.8초 뒤 그대로 간다
+      if (mine !== run) return;
+      if (skip) break;
+      hud(''); tone(false);
+      scene(pic, { sh: 132, dim: false, fresh: true, fit: true, cut: true });
+      const a = aimOf(pic, shot.opt);
+      const words = signs.map(([l, top, w, h], i) => {
+        const text = signOf(from + i + 1, L) ?? '', b = document.createElement('div');
+        b.className = 'board'; b.setAttribute('aria-hidden', 'true');
+        Object.assign(b.style, { left: `${l}%`, top: `${top}%`, width: `${w}%`, height: `${h}%` });
+        const bw = (a.W * w) / 100, bh = (a.Hp * h) / 100, px = Math.min(bh * .82, (bw * .86) / (widthOf(text, 1000) / 1000));
+        const lw = liveWord(text, px, { color: COLOR.cream, k: .3 });
+        b.appendChild(lw.el); shot.cam.appendChild(b);
+        return lw;
+      });
+      shot.board.remove();
+      sheet(`<p class="say" style="font-size:30px" role="status">${esc(t2().streets[st])}</p>`);
+      if (calm()) { words.forEach((lw) => { lw.all(COLOR.butter); lw.el.classList.add('lit'); }); await wait(pause(1200)); }
+      else {
+        for (const lw of words) { await wait(sleep(150)); if (mine !== run || skip) break; lw.all(COLOR.butter, { pop: true }); lw.el.classList.add('lit'); }
+        if (!skip) await wait(sleep(380));
+      }
+      if (mine !== run) return;
+    }
+  } finally { off(); parting.delete(off); }
+}
 
 /* ── 이미 읽을 줄 아는 사람: 간판 다섯을 읽어 보이면 여덟째 날을 연다 ── */
 const PROOF = [['한국어', 'cheer'], ['편의점', 'store'], ['떡볶이', 'bunsik'], ['화장실', 'restroom'], ['예약', 'reserve']];
@@ -1260,6 +1326,8 @@ const underHud = (a, signs, all = false) => {
 };
 // 이레 막대는 달력이다. 칸 아래에 요일을 달고, 오늘(맨 오른쪽)만 진하게 쓴다
 const weekdays = () => { const t0 = Date.parse(C.dateOf(now())); return Array.from({ length: 7 }, (_, i) => t().weekdays[new Date(t0 - (6 - i) * 86400000).getUTCDay()]); };
+// 다음 거리가 열리는 날(NEXT_STREET, YYYY-MM-DD)을 화면 언어로 적는다
+const nextText = () => { const [, m, d] = NEXT_STREET.split('-').map(Number); return t2().nextOn(t2().dateOf(m, d)); };
 const daysAway = () => { const last = state.dates.at(-1); return last ? Math.round((Date.parse(C.dateOf(now())) - Date.parse(last)) / 86400000) : 0; };
 function home({ justDone = 0, street = null } = {}) {
   run += 1; walking = 0;
@@ -1305,7 +1373,7 @@ function home({ justDone = 0, street = null } = {}) {
   const r = C.rhythm(state, now());
   const days = Math.max(1, r.total), resume = cur && C.stepOf(state, cur) > 0;
   const n = sheet(away ? `${tutorRow(line)}<p class="say" style="font-size:30px;margin-top:14px">${esc(t2().back)}</p><p class="body" style="margin-top:6px;font-size:17px">${esc(t2().backBody)}</p>${goButton(esc(t2().backGo), 'data-go', 'push')}` :
-    `${tutorRow(line)}<div style="display:flex;align-items:baseline;justify-content:space-between;margin-top:${line ? 14 : 2}px"><p class="say" style="font-size:30px">${esc(cur ? t().day(cur) : t().studied(days))}</p>${cur ? `<p class="mono soft" style="flex:none">${esc(t().studied(days))}</p>` : ''}</div>${cur ? '' : `<p class="body soft" style="margin-top:4px;font-size:16px">${esc(t().soon)}</p>`}<div class="week" style="margin-top:14px" aria-hidden="true">${r.week.map((x) => `<i class="${x ? 'on' : ''}"></i>`).join('')}</div><div class="wd" aria-hidden="true">${weekdays().map((d, i) => `<b${i === 6 ? ' class="now"' : ''}>${esc(d)}</b>`).join('')}</div><div class="push" style="min-height:18px"></div>${cur ? goButton(esc(resume ? t().resume : t().go(cur))) : goButton(esc(t().alley), 'data-alley')}${done ? (cur ? `<button class="txt" data-alley>${esc(t().alley)}</button>` : '') : ''}`);
+    `${tutorRow(line)}<div style="display:flex;align-items:baseline;justify-content:space-between;margin-top:${line ? 14 : 2}px"><p class="say" style="font-size:30px">${esc(cur ? t().day(cur) : t().studied(days))}</p>${cur ? `<p class="mono soft" style="flex:none">${esc(t().studied(days))}</p>` : ''}</div>${cur ? '' : `<p class="body soft" style="margin-top:4px;font-size:16px">${esc(NEXT_STREET ? nextText() : t().soon)}</p>`}<div class="week" style="margin-top:14px" aria-hidden="true">${r.week.map((x) => `<i class="${x ? 'on' : ''}"></i>`).join('')}</div><div class="wd" aria-hidden="true">${weekdays().map((d, i) => `<b${i === 6 ? ' class="now"' : ''}>${esc(d)}</b>`).join('')}</div>${cur ? '' : `<p class="body topik">${esc(t2().topik)} <a href="${TOPIK_BASIC}" target="_blank" rel="noopener">${esc(t2().topikGo)}</a></p>`}<div class="push" style="min-height:18px"></div>${cur ? goButton(esc(resume ? t().resume : t().go(cur))) : goButton(esc(t().alley), 'data-alley')}${done ? (cur ? `<button class="txt" data-alley>${esc(t().alley)}</button>` : '') : ''}`);
   const go = $('[data-go]', n); if (go) go.onclick = () => (away ? comeback() : walk(cur));
   const al = $('[data-alley]', n); if (al) al.onclick = alley;
 }
@@ -1323,9 +1391,10 @@ function settings() {
     // 튜터는 얼굴로 고르고, 고른 튜터가 제 말투로 한마디 한다
     const who = state.prefs.tutor, say = LINES?.lines['day.open'][who]?.find((x) => x.id === SAMPLE[who]);
     const tutors = `<p class="body" style="margin:26px 0 8px;font-weight:700">${esc(T.tutor)}</p><div class="faces">${['both', 'noya', 'yuzu'].map((v) => `<button data-k="tutor" data-v="${v}" aria-pressed="${who === v}"><img src="${img(`f-${v}`)}" alt=""><b>${esc(T.friends[v] ?? T.both)}</b></button>`).join('')}</div><p class="body" style="margin-top:12px;min-height:47px">${esc(say?.[lang()] ?? (who === 'both' ? T.turns : ''))}</p>`;
-    const p = paper(`<p class="say" style="font-size:32px">${esc(T.settings)}</p>${seg(T.language, lang(), [['language', 'mn', 'Монгол'], ['language', 'en', 'English']])}${seg(T.motion, state.prefs.reduceMotion, [['reduceMotion', 'system', T.motionSystem], ['reduceMotion', 'on', T.motionOn]])}${tutors}<div class="push"></div>${behind ? `<p class="body soft" style="margin-bottom:12px">${esc(T.wipeBusy)}</p>` : sure ? `<p class="body" style="margin-bottom:12px">${esc(T.wipeAsk)}</p><div class="two"><button class="go ghost" data-no>${esc(T.no)}</button><button class="go" data-yes>${esc(T.yes)}</button></div>` : `<button class="txt" data-wipe>${esc(T.wipe)}</button>`}`);
-    // 비우는 동안은 설정 단추와 확인 단추를 모두 막는다(다시 그려도 막힌 채로 둔다)
+    const p = paper(`<p class="say" style="font-size:32px">${esc(T.settings)}</p>${seg(T.language, lang(), [['language', 'mn', 'Монгол'], ['language', 'en', 'English']])}${seg(T.motion, state.prefs.reduceMotion, [['reduceMotion', 'system', T.motionSystem], ['reduceMotion', 'on', T.motionOn]])}${tutors}<div class="push"></div>${behind ? `<p class="body soft" style="margin-bottom:12px">${esc(T.wipeBusy)}</p>` : sure ? `<p class="body${busy ? ' soft' : ''}" style="margin-bottom:12px"${busy ? ' role="status"' : ''}>${esc(busy ? T.wipeWorking : T.wipeAsk)}</p><div class="two"><button class="go ghost" data-no>${esc(T.no)}</button><button class="go" data-yes>${esc(T.yes)}</button></div>` : `<button class="txt" data-wipe>${esc(T.wipe)}</button>`}`);
+    // 비우는 동안은 설정 단추와 확인 단추, 머리 줄의 닫기(Esc도 이 단추를 누른다)를 모두 막고 「지우는 중」을 보인다(다시 그려도 막힌 채로 둔다)
     if (busy) p.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    const x = $('#hud [data-x]'); if (x) x.disabled = busy;
     p.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { state = C.setPref(state, b.dataset.k, b.dataset.v); save(); el.classList.toggle('rm', calm()); draw(); }; });
     const on = (q, f) => { const b = $(q, p); if (b) b.onclick = f; };
     on('[data-wipe]', () => { sure = true; draw(); });
@@ -1353,12 +1422,14 @@ function settings() {
         const end = Date.now() + COACH_WAIT;
         await reconcile();
         await Promise.race([coaching ?? Promise.resolve(), pause(end - Date.now())]);
-        toast(behind ? t().wipePending : t().wipeDone);
+        // 엔진이 있는 기기에서는 대조가 엔진의 비운 자리를 확인한 때만(checked) 연습 기록까지 지웠다고 알린다. 확인하지 못했으면(코치가 10초 안에
+        // 서지 않았다) 다음에 열 때 따라잡기가 마저 지우므로 「마저 지워진다」로 알린다
+        toast(behind || (idb && checked == null) ? t().wipePending : t().wipeElsewhere);
         return;
       }
       if (!r.ok) {
         console.warn('비우지 못했다', r.why);
-        if (mine === run) { sure = false; draw(); toast(r.why === 'unsupported' ? t().wipeUnsupported : r.why === 'no-engine' || r.why === 'no-point' ? t().wipeOffline : t().wipeFail); }
+        if (mine === run) { sure = false; draw(); toast(r.why === 'no-storage' ? t().wipeNoStorage : r.why === 'unsupported' ? t().wipeUnsupported : r.why === 'no-engine' || r.why === 'no-point' ? t().wipeOffline : t().wipeFail); }
         return;
       }
       // 새 차례의 칸으로 다시 선다. 화면 언어는 그대로 둔다. 엔진 쪽이 남았으면 따라잡기가 끝날 때까지 설정의 비우기 자리가 그것을 알린다

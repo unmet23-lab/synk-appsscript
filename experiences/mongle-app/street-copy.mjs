@@ -33,6 +33,9 @@ export const STREET_COPY = {
     can: 'Би солонгосоор уншиж чадна', proofYes: 'Та уншиж чадаж байна.', proofYesBody: '8-р өдрөөс эхэлье. Үсгийн гудамж ч нээлттэй хэвээр байна.', proofNo: '1-р өдрөөс эхэлье.', proofNoBody: 'Долоо хоногийн дараа та бүх үсгийг уншдаг болно.',
     back: 'Дахин уулзлаа.', backBody: 'Мэддэг зүйлээсээ зургааг давтаад өдрөө эхэлье.', backGo: 'Эхлэх', backDone: 'Та мартаагүй байна.',
     look: { 7: ['Эхний долоо хоног', 'Та солонгос үсэг уншдаг боллоо.'], 14: ['Хоёр дахь долоо хоног', 'Та кафед ганцаараа захиалга өгдөг боллоо.'], 21: ['Гурав дахь долоо хоног', 'Та хаягийн самбар уншиж, захиалга өгч, өөрийгөө танилцуулдаг боллоо.'] }, lookNext: { 7: 'Дараагийн гудамжинд кафе нээгдлээ.', 14: 'Дараагийн гудамжинд шинэ найзууд хүлээж байна.', 21: '' },
+    // 지은 거리를 모두 걸은 뒤의 첫 화면(장의 흐름 8). 다음 거리 날짜는 정해진 때만 쓴다(week-days.mjs NEXT_STREET)
+    nextOn: (d) => `Дараагийн гудамж нээгдэх өдөр: ${d}`, dateOf: (m, d) => `${m}-р сарын ${d}`,
+    topik: 'TOPIK I-ээс хялбар «TOPIK 기초» шалгалтыг гэрээсээ компьютер дээр үнэгүй өгч болно.', topikGo: 'TOPIK-ийн сайт',
   },
   en: {
     streets: { 1: 'Hangul Street', 2: 'Café Street', 3: 'New Friends Street' }, prev: 'Previous street', after: 'Next street',
@@ -65,5 +68,7 @@ export const STREET_COPY = {
     can: 'I can already read Hangul', proofYes: 'You can already read.', proofYesBody: 'Let’s start on Day 8. The first week’s street stays open too.', proofNo: 'Let’s start on Day 1.', proofNoBody: 'One week from now, you’ll read every letter.',
     back: 'Good to see you again.', backBody: 'Six quick ones you already know, then your next day.', backGo: 'Start', backDone: 'You still remember.',
     look: { 7: ['Week 1', 'You can read Hangul now.'], 14: ['Week 2', 'You can order at a café on your own.'], 21: ['Week 3', 'You can read signs, order, and introduce yourself.'] }, lookNext: { 7: 'On the next street, the café just opened.', 14: 'On the next street, new friends are waiting.', 21: '' },
+    nextOn: (d) => `The next street opens on ${d}.`, dateOf: (m, d) => `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1]} ${d}`,
+    topik: 'TOPIK 기초 is a free starter test, easier than TOPIK I, that you can take at home on a computer.', topikGo: 'TOPIK website',
   },
 };

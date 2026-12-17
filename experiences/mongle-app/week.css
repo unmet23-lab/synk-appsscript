@@ -15,7 +15,7 @@ p,h1,h2{margin:0}
 .phone{--ink:#fff;--bg:#0b0b0b;--line:rgba(255,255,255,.2);--soft:rgba(255,255,255,.72);--coral:#F0664E;--cream:#F4EAD8;--butter:#F7C948;--bleed:0px;--st:0px;--sb:0px;
   position:absolute;left:50%;top:0;width:390px;margin-left:-195px;transform-origin:50% 0;color:var(--ink);font:500 16px/1.4 'Inter Tight','SUIT Variable',sans-serif;word-break:keep-all;overflow-wrap:break-word}
 .phone.day{--ink:#000;--bg:#fff;--line:rgba(0,0,0,.16);--soft:rgba(0,0,0,.66);--coral:#C23B2A}
-button:focus-visible,[role=button]:focus-visible,input:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
+button:focus-visible,[role=button]:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
 
 /* 사진 무대: 카메라(.cam)가 판을 화면 가운데로 데려온다 */
 .photo{position:absolute;left:calc(-1*var(--bleed));right:calc(-1*var(--bleed));top:0;height:var(--ph,520px);overflow:hidden;background:#0b0b0b;transition:height .5s cubic-bezier(.3,.8,.3,1)}
@@ -198,7 +198,13 @@ button:focus-visible,[role=button]:focus-visible,input:focus-visible{outline:3px
 /* 손가락 시범과 짧은 알림 */
 .hand{position:absolute;width:40px;height:48px;z-index:6;pointer-events:none;filter:drop-shadow(0 4px 6px rgba(0,0,0,.45))}
 /* 한 줄 알림: 단추를 가리지 않게 위쪽에 잠깐 뜬다 */
-.toast{position:absolute;left:50%;top:calc(74px + var(--st));transform:translateX(-50%);pointer-events:none;background:var(--ink);color:var(--bg);padding:13px 18px;border-radius:4px;font-size:16px;font-weight:650;z-index:9;width:max-content;max-width:calc(100% - 48px);line-height:1.35;text-align:center;animation:fade .2s ease both}
+.toast{position:absolute;left:50%;top:calc(74px + var(--st));transform:translateX(-50%);pointer-events:none;background:var(--ink);color:var(--bg);padding:13px 18px;border-radius:4px;font-size:16px;font-weight:650;z-index:9;width:max-content;max-width:calc(100% - 48px);line-height:1.35;text-align:center;animation:toastIn .2s ease both}
+/* 알림 상자는 가운데 맞춤(translateX)을 지닌 채 떠오른다. 공용 fade는 transform을 덮어 처음 0.2초 옆에서 미끄러져 들어왔다 */
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,6px)}}
+/* 지은 거리를 다 걸은 뒤 첫 화면의 TOPIK 기초 한 줄. 링크는 굵기로만 가른다(밑줄 없음) */
+.topik{margin-top:12px;font-size:15px;line-height:1.4}
+.topik a{color:inherit;font-weight:750;text-decoration:none;white-space:nowrap}
+.topik a::after{content:' \2197'}
 .rm *,.rm *::before{animation-duration:.01ms!important;transition-duration:.01ms!important}
 
 /* 이름 간판에서 불이 들어온 낱자 */
@@ -252,7 +258,7 @@ button:focus-visible,[role=button]:focus-visible,input:focus-visible{outline:3px
 /* 넓은 화면: 왼쪽 칸은 사진, 오른쪽 칸은 판. 판의 글은 아래쪽에 붙어 단추가 늘 같은 자리에 온다 */
 .desk .photo{left:calc(-1*var(--bleed) - var(--pw));right:auto;width:var(--pw);height:100%;transition:none}
 /* 그림 전체를 보이느라 남는 양옆: 같은 그림을 흐리고 어둡게 깔아 빈 검정이 보이지 않게 한다 */
-.desk #stage.fill::before{content:'';position:absolute;inset:-60px;background:var(--fill) 50% 50%/cover no-repeat;filter:blur(40px) brightness(.36) saturate(.9)}
+.desk #stage.fill::before,#stage.fit::before{content:'';position:absolute;inset:-60px;background:var(--fill) 50% 50%/cover no-repeat;filter:blur(40px) brightness(.36) saturate(.9)}
 .desk .shade,.desk .topshade{display:none}
 .desk .sheet{top:0;height:auto;transition:background-color .55s ease}
 .desk .phone:not(.day) .sheet{background:#0b0b0b}

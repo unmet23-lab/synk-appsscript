@@ -159,12 +159,14 @@ export function persist({ storage, locks }, turn, state, owed = null) {
 //   from: 손님이 비우기를 확인한 때 이 탭이 보던 차례. 자물쇠 안의 바닥이 이보다 크면 그사이 다른 탭이 이미 비운 것이라 다시 비우지 않는다
 //     (그 탭이 비운 뒤 새로 쌓은 진도를 지우지 않는다)
 //   → { ok: true, turn(새 차례), engine: 'cleared'(엔진도 비웠다) | 'pending'(진도는 비웠고 연습 기록은 엔진 따라잡기가 마저 지운다) | 'none'(엔진 기록이 없는 기기) }
-//   | { ok: false, why } — 아무것도 지우지 않았다. why: 'unsupported'(저장이 막혔거나 Web Locks가 없는 브라우저), 'no-engine'(엔진이 서지 않았다),
+//   | { ok: false, why } — 아무것도 지우지 않았다. why: 'no-storage'(진도를 기기에 남기지 못하는 브라우저 — 창을 닫으면 진도가 사라진다),
+//     'unsupported'(Web Locks가 없는 브라우저), 'no-engine'(엔진이 서지 않았다),
 //     'no-point'(비운 자리를 못 읽었다), 'floor'(바닥 쓰기 실패), 'lock'(자물쇠를 얻지 못했다), 'moved'(다른 탭이 먼저 비웠다 — turn에 그 차례)
 // 비우기는 바닥을 쓰는 데서 정해진다. 그 뒤 엔진 쪽이 실패해도 바닥을 되돌리지 않는다 — 되돌리기 전에 다른 탭이 오른 바닥을 보고 지난 칸을 지웠을
 // 수 있어, 비우지 못했다고 알린 뒤에 진도가 사라지는 길이 생기기 때문이다.
 export async function clearApp({ storage, durable, locks, idb }, coach, from = null) {
-  if (!durable || !locks) return { ok: false, why: 'unsupported' };
+  if (!durable) return { ok: false, why: 'no-storage' };
+  if (!locks) return { ok: false, why: 'unsupported' };
   const moved = (floor) => from != null && floor > from;
   if (!idb) {
     let done;

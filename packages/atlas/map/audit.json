@@ -1,9 +1,9 @@
 {
-  "edition": 16,
-  "hash": "10197d528b1e4ef0",
+  "edition": 17,
+  "hash": "940599585cc2acc9",
   "onlyItemByKind": {
     "grammar": 23,
-    "word": 1512,
+    "word": 1511,
     "life": 2
   },
   "onlyItem": [
@@ -1540,7 +1540,6 @@
     "ko.word.w1998",
     "ko.word.w1999",
     "ko.word.w2000",
-    "ko.word.w2001",
     "ko.word.w2003",
     "ko.word.w2006",
     "ko.word.w2007"
@@ -1638,7 +1637,7 @@
   },
   "untagged": {
     "total": 4410,
-    "untagged": 402,
+    "untagged": 400,
     "ratio": 0.091,
     "byBank": {
       "blank-slice": {
@@ -1678,8 +1677,8 @@
       },
       "mongle-app": {
         "total": 748,
-        "untagged": 307,
-        "ratio": 0.41
+        "untagged": 305,
+        "ratio": 0.408
       },
       "order-rush": {
         "total": 26,

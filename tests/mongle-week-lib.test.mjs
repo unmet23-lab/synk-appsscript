@@ -209,9 +209,10 @@ test('바닥보다 작은 차례의 진도와 갚을 마침 칸만 지우고 다
 test('이 앱만 비우기: 저장이 막혔거나 Web Locks가 없거나 엔진이 서지 않았으면 아무것도 지우지 않는다', async () => {
   const before = { [C.STORAGE_KEY]: JSON.stringify(used()), [`${C.OWED_PREFIX}s1`]: JSON.stringify({ turn: 0, variant: 'scene', point: POINT }) };
   const cases = [
-    ['저장이 막힌 브라우저', { durable: false, locks: fakeLocks(), idb: true }, engineCoach(), 'unsupported'],
+    ['저장이 막힌 브라우저', { durable: false, locks: fakeLocks(), idb: true }, engineCoach(), 'no-storage'],
     ['Web Locks 없음', { durable: true, locks: null, idb: true }, engineCoach(), 'unsupported'],
-    ['IndexedDB 없음에 저장 막힘', { durable: false, locks: fakeLocks(), idb: false }, null, 'unsupported'],
+    ['IndexedDB 없음에 저장 막힘', { durable: false, locks: fakeLocks(), idb: false }, null, 'no-storage'],
+    ['저장 막힘에 Web Locks도 없음', { durable: false, locks: null, idb: true }, engineCoach(), 'no-storage'],
     ['엔진이 서지 않음', { durable: true, locks: fakeLocks(), idb: true }, null, 'no-engine'],
     ['옛 엔진(appReset을 알리지 않음)', { durable: true, locks: fakeLocks(), idb: true }, engineCoach({ caps: false }), 'no-engine'],
     ['비운 자리를 못 읽음', { durable: true, locks: fakeLocks(), idb: true }, engineCoach({ point: 'null' }), 'no-point'],

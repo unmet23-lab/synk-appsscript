@@ -21,10 +21,9 @@ const KEY_MAX = 120 - 'family:'.length;
 const mark = (s) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0; return h.toString(36); };
 // 첫 주에 배운 뜻과 거리에서 쓰는 뜻이 갈리는 낱말. 거리에서 다시 만나기 전의 아침 길은 첫 주의 뜻으로 묻고(recall), 그 문항은 열쇠에 뜻 표시 '1'을 단다.
 // 값은 그 뜻의 단위다. 비어 있으면 엔진이 문항 자체를 단위로 쓴다(family:).
-//   개: 첫 주의 개(동물). 지도의 「동물 개」(ko.word.w0041)는 지금 거리의 세는 말 「개」가 쓰고 있어(street-days.mjs WORD_ID) 그 단위를 주면 두 뜻이 다시 합쳐진다.
-//       거리 쪽을 세는 말(w2001)로 고치면 여기를 w0041로 바꾼다.
+//   개: 첫 주의 개(동물)는 지도의 「동물 개」(ko.word.w0041)다. 거리의 세는 말 「개」(한 개, 두 개)는 세는 말 단위(w2001, street-days.mjs WORD_ID)를 쓴다.
 //   한국어: 뜻은 같고 영어 뜻풀이만 다르다(첫 주 Korean, 거리 Korean language). 한 열쇠에 뜻풀이가 둘 들지 않게 가르고 단위는 같은 낱말이다.
-export const FIRST_SENSE = Object.freeze({ 개: Object.freeze([]), 한국어: Object.freeze(['ko.word.w0678']) });
+export const FIRST_SENSE = Object.freeze({ 개: Object.freeze(['ko.word.w0041']), 한국어: Object.freeze(['ko.word.w0678']) });
 const senseUnits = (text, sense) => (sense === '1' && Object.hasOwn(FIRST_SENSE, text) ? [...FIRST_SENSE[text]] : []);
 // sense: 뜻 표시(없으면 null). 열쇠에만 붙고 글과 난도는 그대로다. 표시가 있으면 단위는 그 뜻의 것(senseUnits)이다
 export function itemFor(kind, text, format, sense = null) {
@@ -52,6 +51,8 @@ export function streetSteps(K) {
   // 낱말 하나도 나의 말(hana)로 읽는다. Day 8부터의 새 낱말은 낱말 소리 파일이 없고 말 소리로만 굽는다(street-days.mjs linesIn). 「네,」처럼 끝의 쉼표는 소리에 없다
   const sayWord = (w) => sayMine(String(w).replace(/,$/, ''));
   const sayAs = async (who, text) => (who ? play(`${who}:${text}`) : sayMine(text));
+  // 점원의 말을 듣고 답하는 문항은 그 말이 실제로 난 뒤에 들은 것으로 센다(엔진은 답보다 앞선 마지막 소리만 본다). said: talk()의 staff가 남긴 { text, p }
+  const heardBy = (q, said) => { said?.p.then((r) => { if (r !== null) q?.heard(r); }); };
   // 누르는 물건 그림은 글쇠(Tab으로 가서 Enter나 빈칸)와 화면 읽기 프로그램으로도 누른다
   const live = (x) => { x.classList.add('live'); x.tabIndex = 0; x.setAttribute('role', 'button'); x.setAttribute('aria-label', L2(OB[x.dataset.ob]?.name) || x.dataset.ob || ''); };
   const dead = (x, ...more) => { x.classList.remove('live', ...more); x.removeAttribute('tabindex'); x.removeAttribute('role'); x.onclick = null; };
@@ -328,7 +329,8 @@ export function streetSteps(K) {
     const onshelf = counter(pic, { shelf });
     if (prices && PICS[pic].cards) priceCards(prices, PICS[pic]); // 값표가 붙은 진열장: 값을 보고 말한다
     const S = { who, point: null, shelf: onshelf };
-    const staff = (text) => { const w = lines(text); return sayAs(S.who, text).then(() => w); };
+    // 낸 소리의 결과(끝까지 남 true, 나지 않음 false, 끊김 null)를 판의 글과 함께 S.said에 남긴다. 그 말을 듣고 답하는 걸음이 heardBy로 쓴다
+    const staff = (text) => { const w = lines(text), p = sayAs(S.who, text); S.said = { text, p }; return p.then(() => w); };
     const pointAt = (ob) => S.shelf?.forEach((x) => { x.classList.toggle('picked', x.dataset.ob === ob); x.classList.toggle('faded', Boolean(ob) && x.dataset.ob !== ob); x.classList.remove('taken'); });
     for (const turn of turns) {
       if (turn.s) { if (turn.at) pointAt(turn.at); const p = staff(turn.s); if (turn.wait) { await p; await sleep(260); } } // 점원의 말. 듣는 동안 먼저 답해도 된다
@@ -366,9 +368,8 @@ export function streetSteps(K) {
   // 점원이 하나씩 가리키며 묻는다. 내가 바란 것이면 네, 아니면 아니요
   async function yesNo(S, { yn, want, text }, staff, pointAt) {
     const q = ask('turn', '이거요?', 'binary-choice'); // 무엇을 가리키든 같은 말을 알아듣는 문항이다
-    q.heard(true);
     for (const ob of yn) {
-      pointAt(ob); staff('이거요?');
+      pointAt(ob); staff('이거요?'); heardBy(q, S.said);
       const right = ob === want ? '네' : '아니요';
       await until((ok) => {
         const n = panel(`${head(L2(text) || T().ynWant, [[want, 1]])}<div class="duo push big">${['네', '아니요'].map((w) => `<button data-w="${w}" aria-label="${w}"><span data-ink></span></button>`).join('')}</div>`, talkSh());
@@ -387,7 +388,8 @@ export function streetSteps(K) {
       });
       if (ob === want) break;
     }
-    const w = lines('네!'); sayAs(S.who, '네!'); w.lit();
+    // 점원의 「네!」도 소리 결과를 S.said에 남긴다. 판에 남은 이 말을 듣고 답하는 다음 걸음이 heardBy로 센다
+    const w = lines('네!'); S.said = { text: '네!', p: sayAs(S.who, '네!') }; w.lit();
     clear(); things([[want, 1]]); play('earn'); mate.hop(); pointAt(null); S.shelf?.forEach((x) => x.classList.toggle('taken', x.dataset.ob === want));
     await sleep(1100);
   }
@@ -420,7 +422,7 @@ export function streetSteps(K) {
         }
         const good = free ? !turn.fits || turn.fits(r.items) : sameItems(r.items, goal.map(([ob, k = 1]) => ({ ob, n: k })));
         clear(); things(r.items.map((x) => [x.ob, x.n])); S.shelf?.forEach((x) => x.classList.toggle('taken', x.dataset.ob === S.point && r.items.some((y) => y.ob === S.point)));
-        const w = lines('네!'); sayAs(S.who, '네!'); play('earn');
+        const w = lines('네!'); S.said = { text: '네!', p: sayAs(S.who, '네!') }; play('earn'); // 판에 남는 「네!」를 듣고 고르는 걸음이 센다(Day 9, 11)
         if (good) { w.lit(); mate.hop(); q?.answer({ correct: true, selected: said, right: say_ }); await sleep(1250); return true; }
         wrong(said); mate.puzzled();
         setHead(n, free ? L2(turn.miss) || T().notThat : r.items.some((x) => x.odd) ? T().inCup : T().notThat);
@@ -459,16 +461,22 @@ export function streetSteps(K) {
   }
   async function choose(S, turn) {
     const heard = shot.board.getAttribute('aria-label') ?? '', q = turn.right ? ask('turn', heard ? `${letters(heard)}${letters(turn.right)}` : turn.right, 'single-choice') : null;
-    if (heard) q?.heard(true);
-    await replies({
-      text: L2(turn.text), goal: turn.goal, list: turn.keepOrder ? turn.pick : shuffle(turn.pick), right: turn.right ?? null,
-      judge: async (x, good) => {
-        await sayMine(x);
-        if (!good) { q?.answer({ correct: false, selected: x, right: turn.right }); if (S.who) { await huh(S); if (heard) lines(heard); } return false; }
-        q?.answer({ correct: true, selected: x, right: turn.right ?? x });
-        await sleep(260); return true;
-      },
-    });
+    if (heard && S.said?.text === heard) heardBy(q, S.said); // 판의 말이 점원의 소리로 났을 때만, 그 소리가 끝난 뒤에 센다
+    // 점원의 말은 판을 눌러 다시 듣는다. 틀리면 「네?」 뒤에 점원이 그 말을 한 번 더 한다 — 점원이 말하는 동안 먼저 눌러 첫 소리가 끊겼어도
+    // 다시 끝까지 들은 때 센다(값 고르기의 miss와 같다)
+    const hear = heard && S.who ? () => sayAs(S.who, heard).then((r) => { if (r !== null) q?.heard(r); }) : null;
+    if (hear) shot.board.onclick = hear;
+    try {
+      await replies({
+        text: L2(turn.text), goal: turn.goal, list: turn.keepOrder ? turn.pick : shuffle(turn.pick), right: turn.right ?? null,
+        judge: async (x, good) => {
+          await sayMine(x);
+          if (!good) { q?.answer({ correct: false, selected: x, right: turn.right }); if (S.who) { await huh(S); if (heard) { lines(heard); await hear?.(); } } return false; }
+          q?.answer({ correct: true, selected: x, right: turn.right ?? x });
+          await sleep(260); return true;
+        },
+      });
+    } finally { if (hear && shot.board.onclick === hear) shot.board.onclick = null; }
   }
 
   /* ── 손님의 말을 듣고 내가 내어 준다 ── */
@@ -525,13 +533,14 @@ export function streetSteps(K) {
   // 들은 값을 숫자로 고른다
   async function howMuch(S, { price, text, opts }) {
     const said = shot.board.getAttribute('aria-label'), q = ask('said', sayPrice(price), 'single-choice');
-    q.heard(true);
+    if (S.said?.text === said) heardBy(q, S.said);
     const list = opts ?? [price, ...shuffle([1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 12000].filter((x) => x !== price)).slice(0, 3)].sort((a, b) => a - b);
     await until((ok) => {
       const n = tucked(panel(`<div class="row" style="min-height:54px">${earButton()}<p class="say" style="font-size:24px">${nl(L2(text) || T().howMuch)}</p></div>${four(list.map(won))}`, talkSh()));
-      const hear = () => sayAs(S.who, said);
+      const hear = () => sayAs(S.who, said).then((r) => { if (r !== null) q.heard(r); });
       $('[data-ear]', n).onclick = hear; shot.board.onclick = hear;
-      pickOne(n, q, { right: list.indexOf(price), idOf: (k) => String(list[k]), miss: hear, win: () => play('earn') }, ok);
+      // 걸음을 마치면 판의 다시 듣기를 뗀다(뒤 차례에서 판을 눌러 닫힌 문항의 값을 다시 듣지 않게)
+      pickOne(n, q, { right: list.indexOf(price), idOf: (k) => String(list[k]), miss: hear, win: () => play('earn') }, (v) => { if (shot.board.onclick === hear) shot.board.onclick = null; ok(v); });
     });
   }
   async function cards({ pic, shelf, cards: list, rounds = 4, done = null }) {

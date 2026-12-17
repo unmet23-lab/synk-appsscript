@@ -87,7 +87,7 @@ test('뜻 표시가 붙은 열쇠(첫 주의 개)는 표시 없는 열쇠(거리
   assert.ok(rows.has(marked.familyKey), '뜻 표시 열쇠의 계열 줄');
   assert.deepEqual(rows.get(marked.familyKey)[tAt('units')], marked.units);
   const counted = items.find(
-    item => item.units.includes('ko.word.w0041') && item.itemKey.startsWith('mongle-app.said.'),
+    item => item.units.includes('ko.word.w2001') && item.itemKey.startsWith('mongle-app.said.'),
   );
   assert.ok(counted, '세는 말 개가 든 문항이 은행에 있다');
   assert.ok(

@@ -19987,6 +19987,591 @@
         "added": [],
         "retired": []
       }
+    },
+    {
+      "edition": 17,
+      "hash": "940599585cc2acc9",
+      "items": {
+        "changed": [],
+        "added": [],
+        "retired": []
+      },
+      "templates": {
+        "changed": [
+          {
+            "f": 3737,
+            "from": {
+              "f": 3737,
+              "skillId": "ko.reading.vocabulary",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 3737,
+              "skillId": "ko.reading.vocabulary",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0041"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 3738,
+            "from": {
+              "f": 3738,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 3738,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0041"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 3940,
+            "from": {
+              "f": 3940,
+              "skillId": "ko.reading.grammar",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0008",
+                "ko.word.w0041",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 3940,
+              "skillId": "ko.reading.grammar",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0008",
+                "ko.word.w2001",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 3941,
+            "from": {
+              "f": 3941,
+              "skillId": "ko.reading.grammar",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0041",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 3941,
+              "skillId": "ko.reading.grammar",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w2001",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 3947,
+            "from": {
+              "f": 3947,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0008",
+                "ko.word.w0041",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 3947,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0008",
+                "ko.word.w2001",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 3953,
+            "from": {
+              "f": 3953,
+              "skillId": "ko.reading.grammar",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0008",
+                "ko.word.w0041",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 3953,
+              "skillId": "ko.reading.grammar",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0008",
+                "ko.word.w2001",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 3962,
+            "from": {
+              "f": 3962,
+              "skillId": "ko.reading.vocabulary",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0041"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 3962,
+              "skillId": "ko.reading.vocabulary",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w2001"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 3963,
+            "from": {
+              "f": 3963,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0041"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 3963,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w2001"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 3965,
+            "from": {
+              "f": 3965,
+              "skillId": "ko.reading.vocabulary",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0008",
+                "ko.word.w0041",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 3965,
+              "skillId": "ko.reading.vocabulary",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0008",
+                "ko.word.w2001",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 3966,
+            "from": {
+              "f": 3966,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0008",
+                "ko.word.w0041",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 3966,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0008",
+                "ko.word.w2001",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 3972,
+            "from": {
+              "f": 3972,
+              "skillId": "ko.reading.vocabulary",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0041"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 3972,
+              "skillId": "ko.reading.vocabulary",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w2001"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 4008,
+            "from": {
+              "f": 4008,
+              "skillId": "ko.reading.vocabulary",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0041",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 4008,
+              "skillId": "ko.reading.vocabulary",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w2001",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 4009,
+            "from": {
+              "f": 4009,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0041",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 4009,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w2001",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 4015,
+            "from": {
+              "f": 4015,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0041"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 4015,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w2001"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 4018,
+            "from": {
+              "f": 4018,
+              "skillId": "ko.reading.grammar",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0784",
+                "ko.word.w0041",
+                "ko.word.w0768",
+                "ko.word.w0452",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 4018,
+              "skillId": "ko.reading.grammar",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0784",
+                "ko.word.w2001",
+                "ko.word.w0768",
+                "ko.word.w0452",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 4036,
+            "from": {
+              "f": 4036,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0041",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 4036,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w2001",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 4039,
+            "from": {
+              "f": 4039,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0784",
+                "ko.word.w0041",
+                "ko.word.w0768",
+                "ko.word.w0452",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 4039,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0784",
+                "ko.word.w2001",
+                "ko.word.w0768",
+                "ko.word.w0452",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 4054,
+            "from": {
+              "f": 4054,
+              "skillId": "ko.reading.vocabulary",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0784",
+                "ko.word.w0041",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 4054,
+              "skillId": "ko.reading.vocabulary",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0784",
+                "ko.word.w2001",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 4055,
+            "from": {
+              "f": 4055,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0784",
+                "ko.word.w0041",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 4055,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0784",
+                "ko.word.w2001",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 4070,
+            "from": {
+              "f": 4070,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0041",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 4070,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w2001",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 4073,
+            "from": {
+              "f": 4073,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0452",
+                "ko.word.w0152",
+                "ko.word.w0041",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 4073,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0452",
+                "ko.word.w0152",
+                "ko.word.w2001",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "f": 4098,
+            "from": {
+              "f": 4098,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w0041",
+                "ko.word.w0152",
+                "ko.word.w0011",
+                "ko.word.w0452",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 4098,
+              "skillId": "ko.listening.word",
+              "difficulty": null,
+              "responseFormat": null,
+              "units": [
+                "ko.word.w2001",
+                "ko.word.w0152",
+                "ko.word.w0011",
+                "ko.word.w0452",
+                "ko.word.w0116"
+              ],
+              "unknownOption": false
+            }
+          }
+        ],
+        "added": [],
+        "retired": []
+      }
     }
   ]
 }

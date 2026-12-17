@@ -151,3 +151,12 @@ test('주문을 틀린 까닭으로 머리 글이 길어지면 아래 판을 다
   // 이 가게 차림표를 말하는 두 줄은 주문 그림이 있는 칸에서 세 줄까지 간다(머리 글은 두 줄을 넘으면 세 줄로 줄인다)
   for (const k of ['iced', 'hot']) assert.ok(STREET_COPY.mn.why[k].split('\n').length === 2 && STREET_COPY.en.why[k].split('\n').length === 2, k);
 });
+
+test('점원이 소리 내어 판에 남기는 말은 들은 말(S.said)로 남아, 그 말을 듣고 답하는 다음 걸음이 센다', () => {
+  // 바로 그 자리에서 기다려 끝나는 「네?」 말고는, 점원의 글자 그대로의 말(「네!」)도 소리 결과를 S.said에 남긴다(12-18 Fable F1: Day 9, 11의 「네!」 뒤 고르기)
+  const steps = fs.readFileSync(new URL('street-steps.mjs', APP), 'utf8');
+  const bare = steps.split(/\r?\n/).filter((l) => /sayAs\(S\.who, '[^']+'\)/.test(l)
+    && !/S\.said = \{ text: '([^']+)', p: sayAs\(S\.who, '\1'\) \}/.test(l) && !/await sayAs\(S\.who, '네\?'\)/.test(l));
+  assert.deepEqual(bare, [], '점원의 말을 S.said 없이 내는 줄');
+  assert.equal((steps.match(/S\.said = \{ text: '네!', p: sayAs\(S\.who, '네!'\) \}/g) ?? []).length, 2, '고르기 맞힘(yesNo 끝)과 주문(order)의 「네!」');
+});

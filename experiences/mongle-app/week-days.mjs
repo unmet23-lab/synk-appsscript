@@ -30,6 +30,11 @@ import { fileOf } from './sound.mjs';
 import { fileOfLine } from './lib/voice-key.mjs';
 
 export const BUILT = 21; // 지금 걸을 수 있는 마지막 Day
+// 다음 거리가 열리는 날(YYYY-MM-DD). 날짜가 정해진 때만 적는다. 비어 있으면 화면은 「다음 거리를 짓고 있어요」만 적는다(1년 설계 「따라잡혔을 때」)
+export const NEXT_STREET = null;
+// 지은 거리를 다 걸은 사람에게 권하는 TOPIK 기초의 공식 소개 쪽. 12-18에 다시 봤다: TOPIK I보다 쉬운 기초 단계, PC로 어디서나, 무료.
+// 처음 들어온 사람(누리집 세션 없음)은 누리집 첫 화면으로 넘어가므로 링크 글은 「TOPIK 누리집」이다(street-copy topikGo)
+export const TOPIK_BASIC = 'https://www.topik.go.kr/TWSTDY/TWSTDY0110.do';
 export const WEEK = 7; // 한글 한 주. 그다음부터는 거리마다 이레씩이다
 export const streetOf = (day) => Math.ceil(day / WEEK);
 
