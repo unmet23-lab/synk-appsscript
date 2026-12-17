@@ -48,8 +48,8 @@ SYNK 인쇄물 검사 — 만들어진 PDF 를 직접 열어 브랜드 키트 �
 쓰는 법:
   python docs/tools/인쇄물_키트검사.py <file.pdf> [--pages 1] [--판 바닥선|킷] [--앱색 8B7BFF,F4F5F8] [--forbid lime,kc] [-v]
     --앱색 은 # 을 빼고 적어도 된다(셸이 # 뒤를 주석으로 먹지 않게). 밝힌 색의 앱 정본은 보고에 함께 적는다.
-  예) 나의 서울 드라마 소개서 — 드라마 장면 정본(docs/디자인/드라마_장면/README.md)의 글자 #f4f5f8 · 보라 #8b7bff:
-      python docs/tools/인쇄물_키트검사.py docs/발표물/앱소개서_나의서울드라마_16x9.pdf --pages 13 --앱색 8B7BFF,F4F5F8
+  예) SYNK LEVEL(옛 나의 서울 드라마) 소개서 — 드라마 장면 정본(docs/디자인/드라마_장면/README.md)의 글자 #f4f5f8 · 보라 #8b7bff:
+      python docs/tools/인쇄물_키트검사.py docs/발표물/앱소개서_LEVEL_16x9.pdf --pages 13 --앱색 8B7BFF,F4F5F8
 """
 
 import argparse
