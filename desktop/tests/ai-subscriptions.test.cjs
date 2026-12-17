@@ -1546,6 +1546,9 @@ test('reads by itself every 6 hours, 10 minutes before a weekly reset and on a b
   assert.deepEqual(await s.autoDue(reset-5*60e3),{ids:['r-a']});   // 초기화 10분 전 안, 그 뒤로 안 읽음
   assert.equal(await s.autoDue(reset+60e3),null);                  // 초기화가 지나면 다음 때(6시간)를 기다린다
   assert.deepEqual(await s.autoDue(start-HOUR+6*HOUR),{});          // 마지막 확인에서 6시간
+  // 확인 때가 지금보다 1분 넘게 뒤면(PC 시계를 뒤로 돌림) 따라잡기를 기다리지 않고 바로 전체를 읽는다. 1분 안의 어긋남은 그대로 기다린다(0.6.5 검수 후속)
+  assert.deepEqual(await make({check:start+HOUR,clock:start}).autoDue(start),{});
+  assert.equal(await make({check:start+30e3,clock:start}).autoDue(start),null);
   // 결제일(20일) 아침: 그날 9시 전에 읽었으면 9시 뒤 첫 때에 전체를 읽는다. 9시 뒤에 읽었으면 다시 안 읽는다.
   const bill=new Date(2026,9,20,9,30).getTime();
   assert.deepEqual(await make({check:new Date(2026,9,20,8,0).getTime(),clock:bill}).autoDue(bill),{});

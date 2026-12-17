@@ -358,13 +358,16 @@ export const diagKey = snapshot => [snapshot?.settings?.goal || '', snapshot?.se
    오늘 아직 읽지 않았으면 앞 진단을 그대로 두고, 앞 진단이 없을 때만 지금 자료로 센다. memo는 컨트롤러가 들고 있다 */
 export function dailyDiag(memo, snapshot, groups, now) {
   const at = snapshot?.check?.at || null, key = diagKey(snapshot);
-  const readToday = at !== null && tokenDay(at) === tokenDay(now);
+  // 확인 때가 지금보다 뒤면(PC 시계를 뒤로 돌린 경우) 같은 날이어도 오늘 읽은 자료로 치지 않는다. 그 자료로 센 진단을 그날 것으로 잠그면
+  // 다시 읽어 확인 때가 지금이 된 뒤에도 그날 내내 옛 진단이 남는다(readAhead, 0.6.5 검수 후속 카본 A1)
+  const readToday = at !== null && !readAhead(at, now) && tokenDay(at) === tokenDay(now);
   if (memo?.diag && memo.key === key && (memo.day === tokenDay(now) || !readToday)) return memo;
   return { day: readToday ? tokenDay(now) : null, key, at, diag: briefDiag(snapshot, groups, now) };
 }
-/* 진단 제목 옆의 때: 「오늘 07:12에 읽은 기록으로」, 「어제 23:40에 읽은 기록으로」 */
+/* 진단 제목 옆의 때: 「오늘 07:12에 읽은 기록으로」, 「어제 23:40에 읽은 기록으로」.
+   읽은 때가 지금보다 뒤면(PC 시계를 뒤로 돌린 경우) 아직 오지 않은 시각을 말하지 않는다(readAhead, 0.6.5 검수 후속) */
 export function diagWhen(at, now) {
-  if (!at) return '';
+  if (!at || readAhead(at, now)) return '';
   const d = new Date(at), days = daysBetween(at, now);
   const day = days === 0 ? '오늘' : days === -1 ? '어제' : (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
   return day + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + '에 읽은 기록으로';

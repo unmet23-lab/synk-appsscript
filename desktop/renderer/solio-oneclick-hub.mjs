@@ -321,7 +321,7 @@ export function buildCommandPalette({ query = '', hub = null, checkupSubnav = nu
    읽지 못한 판은 「점검 전」으로 두고 양호로 세지 않는다. 화면 글에는 가운뎃점, 줄표, 「Claude Code」를 쓰지 않는다 */
 import { SOLIO_SEAT, PLACES, PLACE_LABEL, SETUP_ROOMS, SETUP_LABEL, moreItems } from './solio-places.mjs';
 import { startupGroup } from './pc-audit-model.mjs';
-import { ORDER as SUB_ORDER, DAY_MS, accountState, balance, apiCredits, flowCredits, costOf, nextMonthlyBill, serviceGroups as groupServices, poolRunout } from './subscriptions-model.mjs';
+import { ORDER as SUB_ORDER, DAY_MS, accountState, balance, apiCredits, flowCredits, costOf, nextMonthlyBill, serviceGroups as groupServices, poolRunout, readAhead } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, josa } from './solio-today.mjs';
 import { wfWarnings } from './solio-workflow-map-model.mjs';
 import { contestItems } from './office-contests-model.mjs';
@@ -892,7 +892,8 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     else if (lowCreditItem) { value = String(Math.max(0, Math.round(lowCreditItem.credits ?? 0))); unit = `${lowCreditItem.name} 크레딧`; }
     else if (lowestItem) { value = String(Math.round(lowestItem.pct)); unit = `% ${lowestItem.name} 남음`; }
     else if (list.length) { value = String(list.length); unit = '개 연결'; }
-    const checked = agoWords(subs?.check?.at, now);
+    // 확인 때가 지금보다 뒤면(PC 시계를 뒤로 돌린 경우) 「확인 방금」이라 하지 않는다. 판정은 계정 줄과 같은 readAhead다(0.6.5 검수 후속)
+    const checked = readAhead(subs?.check?.at, now) ? '' : agoWords(subs?.check?.at, now);
     // 결제와 정산: 7일 안 결제, 7일 안 사라지는 크레딧, 결제 비서의 결제 실패와 체험 종료, 명세와 영수증 대조
     const money = cockpitMoney({ subs, billing, card, now });
     // 오늘의 「다시 읽기」(orb-face.mjs todayFixesOf)가 서는 조건: 구독 다리가 있고, 다시 읽기가 실패했거나 사용량을 읽은 적이 없거나 6시간 넘게 지났다

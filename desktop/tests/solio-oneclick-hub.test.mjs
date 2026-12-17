@@ -1991,6 +1991,12 @@ test('조건 표 03: 재로그인과 못 읽음은 계정마다 한 칸이고, �
   assert.deepEqual([whyLine('ai', staleLeft), whyWord('ai', staleLeft)], ['Claude, Codex, Gemini, Higgsfield 연결, 확인 7시간 전', '확인 필요']);
   // 다시 읽기가 실패했으면 방금 읽었어도 같다. 구독 다리가 없는 판(subsLive false)에는 다시 읽기가 없으니 알림 조각이다
   assert.deepEqual(ai({ rereadFailed: true }).why.at(-1), { c: 'unread', text: '확인 5분 전', word: '확인 필요' });
+  // 확인 때가 지금보다 1분 넘게 뒤(PC 시계를 뒤로 돌림)면 「확인 방금」이라 하지 않는다. 다시 읽기가 실패했으면 빈 글의 「확인 필요」 칸만 선다.
+  // 1분 안의 어긋남은 그대로 「확인 방금」이다(0.6.5 검수 후속, 계정 줄과 같은 readAhead)
+  const ahead = ai({ subs: { rows, check: { at: CK_NOW + 3 * 60000 } } });
+  assert.ok(!ahead.why.some(w => w.c === 'checked' || w.c === 'unread') && !ahead.line.includes('확인 방금'), JSON.stringify(ahead.why));
+  assert.deepEqual(ai({ rereadFailed: true, subs: { rows, check: { at: CK_NOW + 3 * 60000 } } }).why.at(-1), { c: 'unread', text: '', word: '확인 필요' });
+  assert.deepEqual(ai({ subs: { rows, check: { at: CK_NOW + 30e3 } } }).why.at(-1), { c: 'checked', text: '확인 방금', info: true });
   assert.equal(ai({ subsLive: false, subs: { rows, check: { at: CK_NOW - 7 * 3600e3 } } }).why.at(-1).c, 'checked');
   for (const w of [...r.why, ...stale.why]) assert.ok(!BANNED.test(w.text + (w.word || '')), w.text);
 });

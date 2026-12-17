@@ -410,6 +410,17 @@ test('diagnosis once a day: kept through the day, counted again on a new day rea
   const s4 = snap([{ ...a, plan: 'max_5x' }], { [a.id]: 1 }, { checkAt: later - 60e3 });
   assert.notEqual(dailyDiag(m1, s4, briefGroups(s4, later), later), m1, 'a changed plan counts again');
   assert.equal(diagWhen(NOW - 4 * H, NOW), '어제 23:00에 읽은 기록으로');
+  // 읽은 때가 지금보다 1분 넘게 뒤(PC 시계를 뒤로 돌림)면 아직 오지 않은 시각이나 내일 날짜를 말하지 않는다. 1분 안은 그대로다(0.6.5 검수 후속)
+  assert.deepEqual([diagWhen(NOW + 3 * 60e3, NOW), diagWhen(NOW + D, NOW), diagWhen(NOW + 30e3, NOW)], ['', '', '오늘 03:00에 읽은 기록으로']);
+  // 같은 날 안에서 확인 때가 미래로 적힌 자료로 센 진단은 그날 것으로 잠그지 않는다. 다시 읽어 확인 때가 지금이 되면 다시 센다(0.6.5 검수 후속 카본 A1)
+  const sAhead = snap([a], { [a.id]: 1 }, { checkAt: NOW + 2 * H });
+  const mAhead = dailyDiag(null, sAhead, briefGroups(sAhead, NOW), NOW);
+  assert.equal(mAhead.day, null, 'a check time ahead of the clock is not today’s read');
+  const T = NOW + 5 * 60e3, sRead = snap([a], { [a.id]: 1 }, { checkAt: T });
+  const mRead = dailyDiag(mAhead, sRead, briefGroups(sRead, T), T);
+  assert.notEqual(mRead, mAhead, 'the read after the clock fix counts again');
+  assert.equal(mRead.at, T);
+  assert.equal(dailyDiag(mRead, sRead, briefGroups(sRead, T + H), T + H), mRead, 'and that read is kept through the day');
 });
 
 // Gemini 사용량 조회를 다시 켰다(11-26 결정). Gemini CLI 기록의 토큰은 지금 출력에도 들어간다

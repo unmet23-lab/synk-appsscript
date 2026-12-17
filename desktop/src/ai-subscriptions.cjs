@@ -528,7 +528,9 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
     const b=load(),autos=b.rows.filter(row=>row.source==='auto');
     if(!autos.length)return null;
     const last=b.check?.at||0;
-    if(at-last>=AUTO_EVERY)return {};
+    // 확인 때가 지금보다 1분 넘게 뒤면(PC 시계를 뒤로 돌린 경우) 시계가 따라잡을 때까지 기다리지 않고 바로 전체를 읽는다.
+    // 전체 읽기가 확인 때를 지금으로 다시 적으니 한 번으로 풀린다(0.6.5 검수 후속, 화면의 readAhead와 같은 1분).
+    if(last>at+60e3||at-last>=AUTO_EVERY)return {};
     const morning=new Date(at);morning.setHours(BILL_HOUR,0,0,0);
     const billToday=day=>{const d=new Date(at),lastDay=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();return d.getDate()===Math.min(Number(day),lastDay);};
     if(at>=morning.getTime()&&last<morning.getTime()&&b.rows.some(row=>row.billDay&&billToday(row.billDay)))return {};

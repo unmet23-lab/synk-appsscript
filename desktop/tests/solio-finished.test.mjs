@@ -53,6 +53,9 @@ test('subscriptions: today’s read with the account count, and the earliest res
   const subs = { ok: true, check: { at: NOW - 32 * 60e3 }, rows: [row('a', 'claude', 'work@example.com', NOW + 3 * D), row('b', 'gpt', 'home@example.com', NOW + 12 * H + 48 * 60e3), row('c', 'gemini', 'away@example.com', NOW + H, { state: 'elsewhere' }), { id: 'd', source: 'manual', label: '직접' }] };
   assert.deepEqual(solioFinished({ subs }, NOW).map(x => [x.time, x.where, x.say, x.more]), [['09:40', '구독', '구독 계정 2개의 남은 양을 읽었습니다.', 'Codex home 계정이 가장 먼저 오늘 밤 11시에 초기화됩니다.']]);
   assert.deepEqual(solioFinished({ subs: { ...subs, check: { at: NOW - D } } }, NOW), [], '어제 읽은 값은 오늘 한 일이 아니다');
+  // 확인 때가 지금보다 1분 넘게 뒤(PC 시계를 뒤로 돌림)면 끝낸 일로 쓰지 않는다. 1분 안의 어긋남은 받는다(0.6.5 검수 후속)
+  assert.deepEqual(solioFinished({ subs: { ...subs, check: { at: NOW + 3 * 60e3 } } }, NOW), [], '아직 오지 않은 때의 읽기는 끝낸 일이 아니다');
+  assert.deepEqual(solioFinished({ subs: { ...subs, check: { at: NOW + 30e3 } } }, NOW).map(x => [x.time, x.say]), [['10:12', '구독 계정 2개의 남은 양을 읽었습니다.']]);
 });
 
 test('things finished on the card come from this PC’s note; the whole list runs latest first and the screen folds past six', () => {
