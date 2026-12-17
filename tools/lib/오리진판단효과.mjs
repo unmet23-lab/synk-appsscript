@@ -4,6 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { 관련점검 } from './오리진엔진대조.mjs';
 import 판 from '../오리진판.js';
 import 성과 from './오리진성과.cjs';
+import { 기여집계 } from './오리진채택기회.mjs';
+import { 기록조회 } from './오리진판단기록.mjs';
 import { 대조항목 } from './추천지적대조.mjs';
 import { 운영반복 } from './성과후속.mjs';
 
@@ -71,12 +73,14 @@ function 적용기록(r,장,ms,확인,사례표) {
     if (!commit?.sha || !Number.isFinite(commit.ms) || commit.ms<r.처음 || commit.ms>=e.ms+60000 || commit.ms>ms) {
       적용={상태:'근거 확인 필요',사유:commit?.사유??'커밋 또는 시각 미확인'}; continue;
     }
-    적용={상태:'적용',시각:e.ms,순서:i,커밋:commit.sha};
+    적용={상태:'적용',시각:e.ms,순서:i,커밋:commit.sha,커밋시각:commit.ms};
   }
   if (적용?.상태!=='적용') return 적용??{상태:'적용 미확인'};
+  const 이전=기록.slice(0,적용.순서).filter(x=>x.ms<적용.시각 && x.이전==='검수중');
+  const 이전검수=성과.검수집계([{기록:이전}],ms).전체;
   const 이후=기록.slice(적용.순서+1).filter(x=>x.ms>=적용.시각 && x.ms<=ms && x.이전==='검수중');
   const 검수=성과.검수집계([{기록:이후}],ms).전체;
-  return {상태:'적용',커밋:적용.커밋,적용시각:적용.시각,순서:적용.순서,검수:검수.검수?검수:null};
+  return {상태:'적용',커밋:적용.커밋,커밋시각:적용.커밋시각,적용시각:적용.시각,순서:적용.순서,이전검수:이전검수.검수?이전검수:null,검수:검수.검수?검수:null};
 }
 
 function 유효판정(r,장,오늘,표시) {
@@ -254,10 +258,19 @@ export function 작업범위(장,파일) {
     (설계.includes(f) || !제외.some(p=>!p.includes('/') && f.endsWith('/'+p))));
 }
 
-function 근거조회(뿌리) {
+// 훅이 상속한 다른 저장소 환경보다 확인 대상 사본을 우선한다.
+function 조회환경() {
+  const env={...process.env};
+  for (const k of Object.keys(env)) {
+    if (/^GIT_(?:DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|PREFIX|NAMESPACE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|GRAFT_FILE|SHALLOW_FILE|REPLACE_REF_BASE)$/i.test(k)) delete env[k];
+  }
+  return env;
+}
+
+export function 근거조회(뿌리) {
   const 캐시=new Map();
   function git(...a) {
-    return execFileSync('git',['--no-replace-objects',...a],{cwd:뿌리,encoding:'utf8',timeout:8000,windowsHide:true,
+    return execFileSync('git',['--no-replace-objects',...a],{cwd:뿌리,env:조회환경(),encoding:'utf8',timeout:8000,windowsHide:true,
       maxBuffer:2*1024*1024,stdio:['ignore','pipe','ignore']});
   }
   function 커밋(hash) {
@@ -291,8 +304,40 @@ function 근거조회(뿌리) {
   };
 }
 
+// 판에 적기 줄이 없을 때도 같은 표식과 실제 변경이 모두 남은 커밋을 찾는다. 자동 채택하지 않는다.
+export function 누락대조(root,rows,ms,확인) {
+  const 후보=new Map(), 끝=performance.now()+25000;
+  if (!rows.length) return {후보,상태:'대상 없음'};
+  let 상태='정상';
+  try {
+    const since=Math.floor(Math.min(...rows.map(x=>x.처음))/1000);
+    const log=execFileSync('git',['--no-replace-objects','log','--fixed-strings','--grep=[판단 ',
+      '--no-merges','-n','81','--since-as-filter=@'+since,'--format=%H%x00%B%x00','refs/remotes/origin/master','--'],
+      {cwd:root,env:조회환경(),encoding:'utf8',timeout:10000,maxBuffer:1048576,windowsHide:true,stdio:['ignore','pipe','ignore']}).split('\0');
+    const 찾을것=new Map(rows.map(x=>[x.코드,x]));
+    for (let i=0;i+1<log.length;i+=2) {
+      if (i>=160 || performance.now()>=끝) { 상태='일부 확인 필요'; break; }
+      for (const [,code] of log[i+1].matchAll(/\[판단 ([0-9a-f]{16})\]/g)) {
+        const x=찾을것.get(code);
+        if (!x) continue;
+        if (performance.now()>=끝) { 상태='일부 확인 필요'; break; }
+        const v=확인(log[i].trim(),x);
+        if (!v) { 상태='일부 확인 필요'; continue; }
+        if (!v.sha || !(v.ms>=x.처음 && v.ms<=ms)) continue;
+        후보.set(x.id+'/'+code,v.sha); 찾을것.delete(code);
+      }
+    }
+  } catch { 상태='조회 실패'; }
+  return {후보,상태};
+}
+
 export function 판단효과(일별,장들,ms,뿌리,사례표,표시,기준날) {
   const 이력=new Map();
   const 지적=운영반복(뿌리,장들.map(p=>p.id),날짜(ms-13*86400000),ms,이력);
-  return {...효과집계(일별,장들,ms,{확인:근거조회(뿌리),이력,사례표,표시,기준날}),지적자료:지적.상태};
+  const 확인=근거조회(뿌리);
+  const 집계=효과집계(일별,장들,ms,{확인,이력,사례표,표시,기준날});
+  let 판단일별=[];
+  try { 판단일별=기록조회(ms).일별; } catch { /* 원본을 읽지 못하면 모델을 추측하지 않는다. */ }
+  const 사용=기여집계(집계,장들,일별,판단일별,ms,지문,rows=>누락대조(뿌리,rows,ms,확인),이력,지적.상태);
+  return {...집계,...사용,지적자료:지적.상태};
 }

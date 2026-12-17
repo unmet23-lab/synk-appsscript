@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 읽기 전용. PC의 반응 판정 한 번으로 기획과 총괄이 함께 볼 근거를 만든다.
 import { createHash } from 'node:crypto';
+import { 구현기록 } from './lib/오리진채택기회.mjs';
 import { 미반영확인, 미반영안내 } from './lib/오리진미반영.mjs';
 import { 비교하기 } from './lib/성과비교.mjs';
 import { 비교읽기 } from './lib/업무효과.mjs';
@@ -354,7 +355,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         판단=판단.filter(x=>판단근거.some(y=>x.구분===y.구분 && x.내용===y.내용));
         엔진점검=엔진점검.filter(x=>판단근거.some(y=>x.종류===y.구분 && x.우선점검===y.내용));
       }
-      console.log(JSON.stringify({ 지적자료: 반복.상태, ...결과, 판단, 엔진점검, 판단근거, 추천기준:기준?.추천기준 }, null, 2));
+      console.log(JSON.stringify({ 지적자료: 반복.상태, ...결과, 판단, 엔진점검, 판단근거, 추천기준:기준?.추천기준,
+        구현기록:구현기록(장,판단근거,기준?.추천기준,현재ms) }, null, 2));
     }
   } else if (args.length && !(args.length === 1 && ['--json','--판단갱신'].includes(args[0]))) {
     console.error('사용법  node tools/오리진성과보고.mjs [--json | --판단갱신 | --판단기록 | --판단효과 | --비교 집계.json | --대조 비교.json | --작업 id | --기획 "고객 목표"]'); process.exitCode = 2;
