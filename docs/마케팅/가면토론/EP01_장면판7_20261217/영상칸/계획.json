@@ -1,0 +1,113 @@
+{
+ "_예산": 200,
+ "M5": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M5",
+  "key": "jingles, staying hooked on its curled bracket",
+  "ratio": "16:9"
+ },
+ "M6": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "18",
+  "dur": "6초",
+  "proj": "omni",
+  "start": "M6",
+  "key": "eyes drop to the counter for a moment",
+  "ratio": "16:9"
+ },
+ "M8": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M8",
+  "key": "nudges one crooked bag straight",
+  "ratio": "16:9"
+ },
+ "M9": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M9",
+  "key": "holds the bag up a little toward the camera",
+  "ratio": "16:9"
+ },
+ "M10": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M10",
+  "key": "her head slowly tilts to one side",
+  "ratio": "16:9"
+ },
+ "M12": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M12",
+  "key": "straightens her back and waits",
+  "ratio": "16:9"
+ },
+ "M13": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M13",
+  "key": "stops chewing",
+  "ratio": "16:9"
+ },
+ "M14": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M14",
+  "key": "tips up onto its long side edge",
+  "ratio": "16:9"
+ },
+ "M15": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M15",
+  "key": "the phone stays pressed to her ear to the last frame",
+  "ratio": "16:9"
+ },
+ "M19": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M19",
+  "key": "one corner of her mouth lifts",
+  "ratio": "16:9"
+ },
+ "M20": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M20",
+  "key": "gazes toward the shop door",
+  "ratio": "16:9"
+ }
+}

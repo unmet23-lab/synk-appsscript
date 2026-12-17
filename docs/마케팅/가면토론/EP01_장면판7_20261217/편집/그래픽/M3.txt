@@ -1,0 +1,5 @@
+file 'M3_0.png'
+duration 0.8
+file 'M3_1.png'
+duration 3.4
+file 'M3_1.png'
