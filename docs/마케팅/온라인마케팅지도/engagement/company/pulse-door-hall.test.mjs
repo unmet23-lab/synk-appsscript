@@ -41,7 +41,7 @@ test('1쪽은 흰 종이다(12-15 흰 룩북) — 제목 하나, 주소 한 줄�
   sharedDoor(html,door,'book');
   // 12-16 1쪽은 상세페이지 주소 한 줄로 15초 초안을 받는 칸이다. 적은 주소는 의뢰서가 묻는 화면을 건너 바로 읽고(request-draft.mjs), 주소가 없으면 캡처나 제품 이름으로 시작한다.
   assert.deepEqual(html.match(/<h1\b[\s\S]*?<\/h1>/g),['<h1 class="sx-door-title" data-door-title><span>상세페이지 주소만 넣으면</span> <b>15초 광고 초안이 나와요</b></h1>']);
-  assert.ok(door.includes('<div class="sx-door-url" data-door-url><label class="sx-door-url-label" for="door-url">상세페이지 주소</label><input id="door-url" type="url" inputmode="url" autocomplete="url" placeholder="https://" maxlength="1000" aria-describedby="door-url-err"><p class="sx-door-url-err" id="door-url-err" data-door-url-err role="alert" hidden></p></div>'));
+  assert.ok(door.includes('<div class="sx-door-url" data-door-url><label class="sx-door-url-label" for="door-url">상세페이지 주소</label><input id="door-url" type="url" inputmode="url" autocomplete="url" placeholder="https://" maxlength="1000" aria-describedby="door-url-hint door-url-err"><p class="sx-door-url-hint" id="door-url-hint">스마트스토어와 쿠팡은 캡처 한 장이 더 필요해요</p><p class="sx-door-url-err" id="door-url-err" data-door-url-err role="alert" hidden></p></div>'));
   assert.match(door,/<button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"><span data-door-start-label>초안 만들기<\/span>/);
   assert.ok(door.includes('<button type="button" class="sx-door-link sx-small sx-door-nourl" data-entry="start-nourl">주소가 없나요? 캡처나 제품 이름으로 시작하기</button></form>'));
   // 오른쪽 예시는 주소 하나로 차는 초안이다: 컷 그림 넷과 글 콘티 줄. 그림 위에 글을 얹지 않고 첫 그림만 바로 받는다. 1쪽에 돌던 영상 예시는 작품 쪽으로 옮겼다.
@@ -160,7 +160,7 @@ test('쓰던 의뢰서가 있으면 새 광고 칸의 말이 「쓰던 의뢰서
   assert.ok(home.includes("$$('[data-door-start-label]').forEach(node=>{node.textContent=doorStart(resume);});"));
 });
 
-test('제품 주소 다듬기는 http(s) 주소만 받고, 첫 화면 주소 칸은 다듬어지는 주소만 의뢰서로 넘긴다',()=>{
+test('제품 주소 다듬기는 http(s) 주소만 받고, 첫 화면 주소 칸은 다듬어지는 주소만 의뢰서로 넘긴다',async()=>{
   assert.equal(startUrlOf('smartstore.naver.com/abc'),'https://smartstore.naver.com/abc');
   assert.equal(startUrlOf('  https://www.instagram.com/synk  '),'https://www.instagram.com/synk');
   for(const bad of ['','   ','javascript:alert(1)','ftp://a.com/x','a b.com','localhost','http://localhost:3000','x'.repeat(1001)+'.com','https://user:pw@a.com/x'])assert.equal(startUrlOf(bad),'',bad);
@@ -172,13 +172,45 @@ test('제품 주소 다듬기는 http(s) 주소만 받고, 첫 화면 주소 칸
   const home=read('film-home.mjs'),draft=read('request-draft.mjs'),backend=read('request-backend.mjs');
   assert.ok(home.includes("event.preventDefault();cancelTrustWait();if($('.sx-door-start')?.hidden)return;"),'쉬는 동안은 열지 않는다');
   assert.ok(home.includes("if(!raw){urlSay('');onStart?.();return;}"));
-  assert.ok(home.includes("if(!reqData.startUrlOf?.(raw)){urlSay(t('주소를 확인해 주세요. 예) https://smartstore.naver.com/…'));urlField.focus();return;}"));
+  assert.ok(home.includes("if(!reqData.startUrlOf?.(raw)){urlSay(t('주소를 확인해 주세요. 예) https://example.com/products/12'));urlField.focus();return;}"));
+  // 12-17(197판 최종 검수 F3): 오류 예시는 주소만으로 읽히는 쇼핑몰 주소다. 예전 예시(스마트스토어)는 늘 캡처로 가는 주소라 예시대로 넣은 손님도 캡처 화면을 만났다.
+  // 주소 칸 아래 한 줄이 캡처가 더 드는 쇼핑몰을 넣기 전에 알린다. 의뢰서의 두 오류 자리(주소 칸, 다시 읽기)도 같은 예시를 쓴다.
+  const {captureFirst}=await import('./public/pulse-app/request-draft.mjs'),en=(await import('./public/pulse-app/i18n/en.mjs')).default;
+  const KO_ERR='주소를 확인해 주세요. 예) https://example.com/products/12',example=text=>text.match(/https:\/\/\S+/)?.[0]||'';
+  // 예시 도메인은 누구의 가게도 될 수 없게 예약된 example.com이다(RFC 2606). 처음 고른 mybrand.co.kr은 실제로 등록된 도메인이었다(12-17 Fable 1차).
+  assert.equal(new URL(example(KO_ERR)).hostname,'example.com');
+  for(const text of [KO_ERR,en[KO_ERR]]){const url=example(text);assert.equal(startUrlOf(url),url,text);assert.equal(captureFirst(url),false,text);}
+  assert.equal(example(en[KO_ERR]),example(KO_ERR),'영어 예시도 같은 주소');
+  assert.equal((draft.match(new RegExp(`t\\('${KO_ERR.replace(/[.?*+^$()|[\]\\/]/g,'\\$&')}'\\)`,'g'))||[]).length,2,'의뢰서 두 자리도 같은 예시');
+  for(const url of ['https://smartstore.naver.com/ondo/products/1','https://www.coupang.com/vp/products/1'])assert.equal(captureFirst(url),true,url);
+  assert.ok(home.includes("const DOOR_URL_HINT=k('스마트스토어와 쿠팡은 캡처 한 장이 더 필요해요');"));assert.ok(en['스마트스토어와 쿠팡은 캡처 한 장이 더 필요해요'].includes('Smart Store')&&en['스마트스토어와 쿠팡은 캡처 한 장이 더 필요해요'].includes('Coupang'));
   assert.ok(home.includes("urlSay('');onStart?.({startUrl:raw});"));
   assert.ok(backend.includes("startUrl:typeof startUrl==='string'?startUrl.slice(0,1000):'',startNoUrl:startNoUrl===true,"));
   assert.ok(draft.includes("const first=startUrlOf(backend.startUrl||'');"),'의뢰서도 같은 다듬기로 다시 본다');
   for(const [name,body] of [['film-home.mjs',home],['request-draft.mjs',draft],['request-backend.mjs',backend],['request-data.mjs',read('request-data.mjs')]])
     assert.doesNotMatch(body,/START_URL_KEY|pulse-start-url|handUrl|data-entry-url/,name);
   assert.ok(read('request-flow.mjs').includes("field({bind:'pageUrl',"),'의뢰서 자료 단계의 주소 칸은 그대로');
+});
+
+// 12-17(197판 최종 검수 F1 · F3): 2쪽이 창보다 길면(영어 1024~1180 폭, 거의 정사각형 창) 얼굴 줄과 캐스팅북 링크가 쪽 바닥을 따라 첫 창 밖으로 밀렸다.
+// 넓은 창에서만 창 아래 끝에 붙고(좁은 창과 휴대폰은 글 아래에 그대로 쌓인다), 1쪽은 주소 칸 아래 한 줄이 든 만큼 840px 아래 창에서 칸 사이를 줄인다.
+// 실제 자리(1024~1920 폭 열여섯 크기, 한국어와 영어)는 실제 서버 브라우저 재기가 본다. 여기서는 규칙이 제 묶음에 있는지 본다.
+test('2쪽 캐스팅북 링크는 넓은 창에서 창 아래에 붙어 첫 창에 보이고, 1쪽 주소 칸 아래 한 줄은 낮은 노트북 창에서 칸 사이를 줄여 받는다',()=>{
+  const css=read('film.css').replace(/\r\n/g,'\n');
+  const blockOf=marker=>{const at=css.indexOf(marker);assert.ok(at>0,marker);const open=css.lastIndexOf('@media',at);return {head:css.slice(open,css.indexOf('{',open)).trim(),body:css.slice(open,css.indexOf('\n}',at))};};
+  const wide=blockOf('.sx-home.is-book .sx-p.is-services{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}');
+  assert.equal(wide.head,'@media (min-width:821px) and (min-aspect-ratio:1001/1000)');
+  assert.ok(wide.body.includes('.sx-home.is-book .sx-svc-cast{position:sticky;bottom:var(--bk-foot)}'),'쪽 아래 여백만큼 위에서 붙는다');
+  assert.equal(css.split('position:sticky;bottom:var(--bk-foot)').length-1,1,'좁은 창과 휴대폰에서는 붙지 않는다');
+  assert.match(css,/\.sx-home\.is-book \.sx-svc-cast\{grid-column:1;grid-row:2;align-self:end;/,'붙는 범위는 제 칸(왼쪽 아래)이라 위의 제목과 글을 덮지 않는다');
+  // 800px가 아니라 840px까지다: 폭 1680~1920, 높이 801~822 창에서 예시 이름과 권리 안내 줄이 한 줄만큼 새로 잘렸다(12-17 Fable 1차 뒤에 잼).
+  const low=blockOf('.sx-home.is-book .sx-door{margin-top:26px}');
+  assert.equal(low.head,'@media (min-width:821px) and (min-aspect-ratio:1001/1000) and (max-height:840px)');
+  assert.ok(low.body.includes('.sx-home.is-book .sx-door-checks li{padding:9px 0}'));
+  const lower=blockOf('.sx-home.is-book{--bk-top:28px;--bk-foot:32px}');
+  assert.ok(css.indexOf(lower.body)>css.indexOf(low.body),'760px 아래 묶음이 뒤에 있어 더 줄인 값이 이긴다');
+  assert.ok(lower.body.includes('.sx-home.is-book .sx-door{gap:14px;margin-top:22px}')&&lower.body.includes('.sx-home.is-book .sx-door-checks li{padding:8px 0}'));
+  assert.match(css,/\.sx-home\.is-book \.sx-door-url-hint\{margin:2px 0 0;font-size:13px;font-weight:500;line-height:1\.5;color:var\(--bk-soft\)\}/,'칸 이름과 같은 13px 옅은 글');
 });
 
 test('쪽 번호는 모든 쪽에서 제목 열 왼쪽 끝에 서서 오른쪽 판과 겹치지 않고, 위 줄 띠는 쪽이 창보다 길어 글이 그 밑을 지날 때만 깐다',()=>{
