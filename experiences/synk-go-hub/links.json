@@ -89,7 +89,7 @@
         },
         {
           "title": "SYNK SHIFT 업무 AI 도구 모음",
-          "desc": "1인 사업자 AI 사무실 솔리오, 가게 숏폼 자동 제작, 개인화 엔진 모티프를 한곳에서 확인하세요.",
+          "desc": "업무용 AI PC 앱 솔리오, 연구 중인 개인화 기술 모티프, AI 실무 교육 안내를 한곳에서 확인하세요.",
           "url": "https://synk.im/shift/?from=go-brief",
           "external": false
         },
@@ -122,12 +122,12 @@
       "brandSub": "PULSE",
       "handle": "@synkpulse",
       "headline": "AI models can look real. We make them act.",
-      "subtitle": "AI video ads and short dramas, directed beat by beat by an actor in Seoul.",
+      "subtitle": "AI video ads and short dramas, directed with ten years of experience in entertainment and production.",
       "navLabel": "SYNK PULSE official links",
       "featured": {
         "eyebrow": "CASTING BOOK",
         "title": "Explore the SYNK PULSE Casting Book",
-        "desc": "2 virtual idol groups (8 artists across RIVET and NOCTIN), 3 exclusive solo models (Yunseul, Noah, and Siwoo), 5 original characters, and bespoke brand-exclusive talent with trained LoRA delivery.",
+        "desc": "2 virtual idol groups (8 artists across RIVET and NOCTIN), 2 exclusive solo models (Noah and Siwoo), 5 original characters, and bespoke brand-exclusive talent with trained LoRA delivery.",
         "cta": "Open Casting Book",
         "url": "https://synk.im/en/pulse/casting/?from=go-pulse",
         "external": false
@@ -219,7 +219,7 @@
         },
         {
           "title": "SYNK SHIFT 업무 AI 도구 모음",
-          "desc": "솔리오 PC 앱, 숏폼 자동 제작, 개인화 엔진 모티프까지 SYNK SHIFT의 모든 도구를 모아 두었습니다.",
+          "desc": "SYNK SHIFT의 솔리오 PC 앱, 연구 중인 개인화 기술 모티프, AI 실무 교육을 한곳에서 안내합니다.",
           "url": "https://synk.im/shift/?from=go-yuho",
           "external": false
         },
