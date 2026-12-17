@@ -30,8 +30,22 @@ import { ALLOWED_RPCS, recordToRpcCalls } from '../tools/원장드레인.mjs';
 import * as weekly from '../tools/고유엔진주간증류.mjs';
 import { inspectCanonicalPayload, inspectCanonicalRows, inspectRawTextFragment, runScrubVerification, main as scrub } from '../tools/원장스크럽검증.mjs';
 
-const cargoEnv = () => ({ ...process.env,
-  CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR || path.join(os.tmpdir(), 'synk-cortex-w1-target') });
+function cargoEnv(env = process.env) {
+  // wide-tests의 cargo build와 cargo run이 같은 target 디렉터리를 쓰도록 한다.
+  if (env.GITHUB_ACTIONS === 'true' || env.CARGO_TARGET_DIR) return { ...env };
+  return { ...env, CARGO_TARGET_DIR: path.join(os.tmpdir(), 'synk-cortex-w1-target') };
+}
+
+test('원장 대조는 GitHub의 선행 빌드 경로와 명시한 Cargo 경로를 유지하고 로컬 기본 경로만 공유한다', () => {
+  const ci = { GITHUB_ACTIONS: 'true', PATH: 'test-path' };
+  assert.deepEqual(cargoEnv(ci), ci);
+  assert.deepEqual(cargoEnv({}), { CARGO_TARGET_DIR: path.join(os.tmpdir(), 'synk-cortex-w1-target') });
+  for (const env of [ci, {}]) {
+    const custom = { ...env, CARGO_TARGET_DIR: 'custom-target' };
+    assert.deepEqual(cargoEnv(custom), custom);
+  }
+});
+
 const sha = text => createHash('sha256').update(text, 'utf8').digest('hex');
 function privateTraceId(seed, row) {
   const payload = { t: row.taskSignature, l: row.executionLayer, p: row.provider,
