@@ -12,13 +12,20 @@ export function isCalendarDate(value){
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const https=v=>typeof v==='string'&&v.length<=500&&/^https:\/\/[^\s]+$/.test(v);
 const round=v=>Number.isInteger(v)&&v>0&&v<1000;
+// 몽골 시험장 날짜(선택 칸 abroad.MN). 꼴이 틀리면 이 칸만 버리고 국내 회차는 그대로 읽는다.
+function abroadRow(row,announce){
+ if(!object(row)||![row.receiptStart,row.receiptEnd,row.exam,row.checked].every(isCalendarDate)||!https(row.source))return null;
+ if(!(row.receiptStart<=row.receiptEnd&&row.receiptEnd<row.exam&&row.exam<=announce))return null;
+ return Object.freeze({receiptStart:row.receiptStart,receiptEnd:row.receiptEnd,exam:row.exam,source:row.source,checked:row.checked});
+}
 function pbtRow(row){
  if(!object(row)||!round(row.round))return null;
  const {registerStart,registerEnd,exam,announce}=row;
  if(![registerStart,registerEnd,exam,announce,row.checkedAt].every(isCalendarDate)||!https(row.source))return null;
  // 접수 시작 ≤ 접수 끝 < 시험일 ≤ 발표일. 어긋나면 그 회차만 버린다.
  if(!(registerStart<=registerEnd&&registerEnd<exam&&exam<=announce))return null;
- return Object.freeze({kind:'pbt',round:row.round,registerStart,registerEnd,exam,announce,source:row.source,checkedAt:row.checkedAt});
+ const abroadMN=abroadRow(row.abroad?.MN,announce);
+ return Object.freeze({kind:'pbt',round:row.round,registerStart,registerEnd,exam,announce,source:row.source,checkedAt:row.checkedAt,...(abroadMN?{abroadMN}:{})});
 }
 function ibtRow(row){
  if(!object(row)||!round(row.round)||!isCalendarDate(row.exam)||!isCalendarDate(row.checkedAt)||!https(row.source))return null;

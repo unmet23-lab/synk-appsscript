@@ -100,7 +100,8 @@ export function 수신진단(요약, 행동목록, 지금ms) {
     const r = 집계.find(x => x.쪽 === 쪽)?.날마다.at(-1);
     // 솔리오의 단계별 행동은 각각 확인하되 대표 행동은 상담 경로 선택 한 번이다.
     const 솔리오 = ['/shift/solio/', '/en/shift/'].includes(쪽) && 이름.includes('solio_view');
-    const 기대 = 솔리오 ? Number(이름.includes('solio_contact')) : 이름.length;
+    // 대표 행동이 정해진 화면은 그 하나만 핵심 행동으로 센다.
+    const 기대 = Object.hasOwn(셈.대표행동, 쪽) ? Number(이름.includes(셈.대표행동[쪽])) : 솔리오 ? Number(이름.includes('solio_contact')) : 이름.length;
     결과.set(쪽, 기대 > 0 && r?.핵심행동 === 기대 && 이름.every(k => r.행동별?.[k] === 1) ? '집계 시험 통과' : '집계 시험 실패');
   }
   return 결과;

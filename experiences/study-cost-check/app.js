@@ -7,11 +7,11 @@ import {
   windowText, lineLabel, missingNames, conditionTexts, livingLine, localText, gapSentence, programNotes,
   currencyPatch, proofText, hiddenText, scholarshipPendingText, dataNoteText, conditionsLine, glossaryText,
   hasConditionalScholarship, hasNextPublishedSchedule
-} from './core.mjs?v=11';
+} from './core.mjs?v=12';
 import {
   LANGS, LANG_NAMES, HTML_LANG, CURRENCIES, t, pickData, dataLang, formatWon, formatWonShort, formatGap, regionName, hashLang
-} from './i18n.mjs?v=11';
-import { buildShareCardModel, saveShareCard } from './share-card.mjs?v=11';
+} from './i18n.mjs?v=12';
+import { buildShareCardModel, saveShareCard } from './share-card.mjs?v=12';
 
 const root = document.getElementById('app');
 const store = createStore(() => window.sessionStorage);
@@ -759,7 +759,8 @@ function resultScreen() {
       // 몽골 서류 · 예정 안내는 검정 판 밖, 복사 단추 아래 밝은 안내 줄로 둔다.
       el('div', { class: 'side' }, heroBox, actsBox, notesBox, notice()),
       el('div', { class: 'mine-col' }, mine),
-      el('div', { class: 'main' }, listBox)));
+      el('div', { class: 'main' }, listBox,
+        el('a', { class: 'cta-2 to-expiry', href: '/study-abroad/topik-expiry/#' + state.lang, 'data-expiry': '' }, el('span', { class: 'cta-2-in', text: L('openExpiry') })))));
 }
 
 // 넓은 화면에서는 summary를 숨기므로, 좁을 때 접어 둔 「내 조건」 · 안내가 넓어지는 순간 반드시 펼친다(닫힌 채 숨지 않게).

@@ -4,7 +4,7 @@ import {
   RULES, PROGRAMS, MAX_TOPIK, financeRule, proofRule, announcedRules, staleItems, applyWindow, scholarshipAmount
 } from './generated/study-data.mjs';
 import { MAX_FUNDS_WON } from './generated/study-shape.mjs';
-import { LANGS, CURRENCIES, t, pickData, formatWon, formatWonShort, formatGap, formatLocal, regionName, topikName } from './i18n.mjs?v=11';
+import { LANGS, CURRENCIES, t, pickData, formatWon, formatWonShort, formatGap, formatLocal, regionName, topikName } from './i18n.mjs?v=12';
 
 export { RULES, PROGRAMS, MAX_TOPIK };
 export const STORAGE_KEY = 'synk.studyCostCheck.v1';

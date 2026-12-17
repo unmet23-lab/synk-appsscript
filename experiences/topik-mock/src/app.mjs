@@ -1316,6 +1316,7 @@ function resultView() {
           notes.wrong.length ? h('button', { type: 'button', class: 'go', 'data-key': 'retry', onclick: () => begin({ mode: 'practice', only: notes.wrong.map(x => x.item.id) }) }, T('result.retryWrong')) : null,
           h('button', { type: 'button', class: 'plain', 'data-key': 'again', onclick: () => askRestart('real', () => { ui.pick.scope = s.scope; begin({ mode: 'real' }); }, { here: true, result: true }) }, T('result.again')),
           h('button', { type: 'button', class: 'plain', 'data-key': 'home', onclick: goHome }, T('result.home'))),
+        h('div', { class: 'row-do' }, h('a', { class: 'plain', href: `/study-abroad/topik-expiry/#${ui.lang}` }, T('result.expiry'))),
         h('div', { class: 'row-do' }, langSwitch()))));
 }
 

@@ -6,7 +6,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const 공개도구 = import('../tools/사이트방문/공개사본.mjs');
 
-const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/', 맞춤진단 = '/diagnosis/', 영문진단 = '/en/diagnosis/', 영문광고 = '/en/studio/fit/', 모의시험 = '/korean/topik-mock/';
+const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/', 맞춤진단 = '/diagnosis/', 영문진단 = '/en/diagnosis/', 영문광고 = '/en/studio/fit/', 모의시험 = '/korean/topik-mock/', 만료확인 = '/study-abroad/topik-expiry/';
 // 공개 사본을 만들지 않고 public/assets/v13/hub-action.js가 직접 행동을 보내는 허브 네 쪽
 const 허브들 = ['/entertainment/artist/', '/en/entertainment/artist/', '/entertainment/contents/', '/en/entertainment/contents/'];
 // 공개 사본을 만들지 않고 public/assets/v13/study-home.js가 앱 열기를 직접 보내는 유학 안내 홈 두 쪽
@@ -220,12 +220,13 @@ const 진단감사 = `export const AUDIT_URL = '${진단주소}';\nexport const 
 const 인계주소 = 'https://workspace.synk.im/api/public/handoff/redeem';
 const 진단인계 = `export const HANDOFF_REDEEM_URL = '${인계주소}';\nexport async function redeem({ fetchImpl } = {}) { return fetchImpl ? fetchImpl('x', {}) : null; }\n`;
 
-test('화면 등록표는 여덟 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
+test('화면 등록표는 아홉 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
   const { 화면규칙, 화면앱, 행동모듈 } = await 공개도구;
-  assert.deepEqual([...화면규칙.keys()], [관용구, 업무, 진단, 유학, 맞춤진단, 영문진단, 영문광고, 모의시험]);
+  assert.deepEqual([...화면규칙.keys()], [관용구, 업무, 진단, 유학, 맞춤진단, 영문진단, 영문광고, 모의시험, 만료확인]);
   assert.deepEqual([...화면규칙.values()].map(r => [r.행동, r.방문필수]),
     [['idiom_daily_complete', true], ['ai_one_task_copy', false], ['studio_fit_brief_copy', false], ['path_study_check_copy', false],
-      ['boss_diagnosis_copy', true], ['boss_diagnosis_en_copy', true], ['studio_fit_en_brief_copy', true], ['topik_mock_complete', false]]);
+      ['boss_diagnosis_copy', true], ['boss_diagnosis_en_copy', true], ['studio_fit_en_brief_copy', true], ['topik_mock_complete', false], ['topik_expiry_calendar', false]]);
+  assert.deepEqual([...화면규칙].filter(([, r]) => r.보조행동).map(([쪽]) => 쪽), [만료확인]);
   assert.ok(화면규칙.get(관용구).필수파일.includes('share-card.mjs'));
   assert.ok(화면규칙.get(업무).필수파일.includes('share-card.mjs'));
   assert.deepEqual(화면규칙.get(맞춤진단).필수파일, 맞춤진단필수);
@@ -450,7 +451,7 @@ test('화면 등록표는 허브 네 쪽, 유학 안내 홈 두 쪽과 따로 �
   assert.deepEqual([...따로싣는화면], ['/world/', '/shift/solio/', '/en/shift/', '/korean/mongle/',
     '/study-abroad/mn/', '/study-abroad/mn/jbnu-ug/', '/study-abroad/mn/jbnu-lang/', '/study-abroad/mn/wku-ug/', '/study-abroad/mn/wku-lang/', '/study-abroad/mn/jj-ug/', '/study-abroad/mn/this-week/', '/shift/ai-homework/']);
   assert.deepEqual([...화면규칙.keys(), ...허브들, ...유학홈, ...따로싣는화면].sort(), Object.keys(행동목록).sort());
-  for (const [쪽, 화면] of 화면규칙) assert.deepEqual(행동목록[쪽], [화면.행동], 쪽);
+  for (const [쪽, 화면] of 화면규칙) assert.deepEqual(행동목록[쪽], [화면.행동, ...(화면.보조행동 || [])], 쪽);
   assert.deepEqual(행동목록[유학], ['path_study_check_copy']);
   assert.deepEqual([...화면규칙.get(유학).필수파일], ['index.html', 'app.js', 'core.mjs', 'i18n.mjs', 'share-card.mjs', 'style.css',
     'generated/study-data.mjs', 'generated/study-shape.mjs', 'assets/suit-study-check.woff2',
@@ -944,7 +945,7 @@ test('도구를 넓힌 뒤에도 기존 일곱 화면의 사본은 넓히기 전
     [영문진단, 'boss-diagnosis-en', 복사('const ok = await copyText(d.text);\n    if (ok) {', '      ')],
     [영문광고, 'studio-fit-en', 복사('const ok = await copyText(memoText);\n  if (ok) {', '    ')],
   ];
-  assert.deepEqual(차례.map(([쪽]) => 쪽), [...화면규칙.keys()].filter(쪽 => 쪽 !== 모의시험));
+  assert.deepEqual(차례.map(([쪽]) => 쪽), [...화면규칙.keys()].filter(쪽 => 쪽 !== 모의시험 && 쪽 !== 만료확인));
   const 송신틀 = fs.readFileSync(path.resolve(__dirname, '../tools/사이트방문/행동송신.mjs'), 'utf8');
   차례.forEach(([쪽, 이름, 앱변환], i) => {
     const 원본 = path.resolve(__dirname, '../experiences', 이름), 출력 = path.join(폴더, '판' + i), 규칙 = 화면규칙.get(쪽);
@@ -1259,4 +1260,57 @@ test('모의시험의 그림과 소리는 시험지가 가리키는 이름과 �
   판.적기('fonts/SUIT-OFL.txt', 'x');
   fs.rmSync(path.join(판.원본, 'build.json'));
   assert.ok(판.만들기());
+});
+
+// ── TOPIK 만료일 확인: 한 화면이 행동 셋을 처음 한 번씩 보낸다 ──
+const 만료원본 = t => import('../experiences/topik-expiry/build.mjs').then(({ build }) => {
+  const 자리 = 시험자리(t);
+  return { ...자리, 원본: build(path.join(자리.폴더, 'dist')) };
+});
+const 만료송신 = 행동 => "\n  import('./core-action.mjs').then(module => module.sendCoreAction('" + 행동 + "')).catch(() => {});";
+
+test('만료일 확인 사본은 빌드와 송신 세 줄 · 방문 모듈만 다르고, 목록의 파일만 싣는다', async t => {
+  const { 공개사본, 화면앱, 화면규칙 } = await 공개도구;
+  const { 원본, 기준, 출력 } = await 만료원본(t);
+  공개사본({ 원본, 기준, 출력, 경로: 만료확인 });
+  const 화면 = path.join(출력, 만료확인.slice(1)), 받아 = n => fs.readFileSync(path.join(화면, n), 'utf8'), 원문 = n => fs.readFileSync(path.join(원본, n), 'utf8');
+  assert.deepEqual(파일목록(화면), [...화면규칙.get(만료확인).필수파일, 'core-action.mjs'].sort());
+  assert.deepEqual(파일목록(원본), [...화면규칙.get(만료확인).필수파일].sort());
+  for (const 파일 of 파일목록(원본)) {
+    if (!['app.mjs', 'index.html'].includes(파일)) assert.ok(fs.readFileSync(path.join(화면, 파일)).equals(fs.readFileSync(path.join(원본, 파일))), 파일);
+  }
+  let 기대 = 원문('app.mjs');
+  for (const [표시, 행동] of [['markResult', 'topik_expiry_result'], ['markCalendar', 'topik_expiry_calendar'], ['markReserve', 'topik_expiry_reserve']]) {
+    기대 = 기대.replace('function ' + 표시 + '() {', 머리 => 머리 + 만료송신(행동));
+  }
+  assert.equal(받아('app.mjs'), 기대);
+  assert.equal(받아('index.html'), 원문('index.html').replace('<script type="module" src="./app.mjs"></script>', 앱 => 앱 + 방문줄));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(출력, 'site-visit-scope.json'))).measured, ['/', 만료확인]);
+  assert.throws(() => 화면앱(만료확인, 받아('app.mjs')), /이미/);
+  // 부르는 자리가 옮겨지거나, 값을 넘기거나, 다른 데서도 부르면 멈춘다
+  for (const [앞, 뒤] of [['  markResult();\n', '  if (a) markResult();\n'], ['  markCalendar();\n  render();\n', '  render();\n  markCalendar();\n'],
+    ['  markReserve();\n', '  markReserve(input.value);\n'], ['function markResult() {', 'function markResult(day) {'],
+    ['function markReserve() {\n', 'function markReserve() {\n  read();\n'], ['function showIdle() {\n', 'function showIdle() {\n  markResult();\n']]) {
+    // Windows 작업본은 CRLF로 꺼내므로 바꿀 자리를 LF 꼴로 맞춰 찾는다
+    const 바탕 = 원문('app.mjs').replace(/\r\n/g, '\n'), 수정 = 바탕.replace(앞, () => 뒤);
+    assert.notEqual(수정, 바탕, 앞);
+    assert.throws(() => 화면앱(만료확인, 수정), /부르는 자리/, 뒤);
+  }
+});
+
+test('만료일 확인 송신은 행동마다 처음 한 번만, 정한 세 칸만 보내고 목록 밖 이름은 버린다', async t => {
+  const { 행동모듈 } = await 공개도구;
+  const { 폴더 } = 시험자리(t), 게이트 = path.join(폴더, 'gate.mjs'), 실행 = path.join(폴더, 'action.mjs');
+  fs.writeFileSync(게이트, "export const FORM = { action: 'https://example.invalid/form', record: 'entry.test' };\nexport const pageOf = h => new URL(h).pathname;\nexport const counting = () => true;\n");
+  fs.writeFileSync(실행, 행동모듈(만료확인).replace('/assets/v10/visit-count.js?v=37cff7e301e4', pathToFileURL(게이트).href));
+  const 주소 = new URL('https://synk.im' + 만료확인 + '#mn');
+  const 옛값 = Object.fromEntries(['window', 'location', 'document'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  for (const [k, value] of Object.entries({ window: {}, location: 주소, document: { prerendering: false } })) Object.defineProperty(globalThis, k, { configurable: true, value });
+  t.after(() => { for (const [k, v] of Object.entries(옛값)) { if (v) Object.defineProperty(globalThis, k, v); else delete globalThis[k]; } });
+  const 몸들 = [];
+  t.mock.method(globalThis, 'fetch', async (_, o) => { 몸들.push(JSON.parse(o.body.get('entry.test'))); });
+  const { sendCoreAction } = await import(pathToFileURL(실행));
+  const 차례 = ['topik_expiry_result', 'topik_expiry_calendar', 'topik_expiry_reserve'];
+  for (const 이름 of [...차례, ...차례, '2025-08-20', undefined, 'path_study_check_copy']) await sendCoreAction(이름);
+  assert.deepEqual(몸들, 차례.map(행동 => ({ 판: 'action-v1', 쪽: 만료확인, 행동 })));
 });

@@ -3,8 +3,8 @@
    생활비만 적었으면 범위 이름을 「내 예상 합계 범위」, 초기 정착비까지 적었으면 「내 첫 해 예상 총비용 범위」로 바꿔(화면 줄과 같은 말),
    대학 공개 비용만의 범위와 섞이지 않게 한다.
    한국어, 영어, 몽골어(키릴) 모두 이 화면 글꼴(Study SUIT, Study Inter Tight) 뒤에 시스템 산세리프로 내려간다. */
-import { gapSentence } from './core.mjs?v=11';
-import { LANGS, t, formatWon, formatWonShort, regionName, topikName } from './i18n.mjs?v=11';
+import { gapSentence } from './core.mjs?v=12';
+import { LANGS, t, formatWon, formatWonShort, regionName, topikName } from './i18n.mjs?v=12';
 
 export const CARD_FILE_NAME = 'synk-study-check-result.png';
 export const CARD_URL = 'synk.im/study-abroad/check/';

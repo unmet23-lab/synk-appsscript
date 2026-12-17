@@ -478,7 +478,7 @@ test('60초 진단은 측정 목록에 들어간 뒤 boss_diagnosis_copy만 세�
   // 다섯째 화면을 더해도 기존 네 화면의 차례는 그대로다(요약의 화면별 첫 줄이 관용구)
   assert.deepEqual(Object.keys(require('../tools/사이트방문/핵심행동목록.json')),
     [관용구, 업무, '/studio/fit/', '/study-abroad/check/', 맞춤진단, '/en/diagnosis/', '/en/studio/fit/',
-      '/entertainment/artist/', '/en/entertainment/artist/', '/entertainment/contents/', '/en/entertainment/contents/', '/world/', '/korean/topik-mock/',
+      '/entertainment/artist/', '/en/entertainment/artist/', '/entertainment/contents/', '/en/entertainment/contents/', '/world/', '/korean/topik-mock/', '/study-abroad/topik-expiry/',
       '/shift/solio/', '/en/shift/', '/korean/mongle/', '/study-abroad/', '/en/study-abroad/',
       '/study-abroad/mn/', '/study-abroad/mn/jbnu-ug/', '/study-abroad/mn/jbnu-lang/', '/study-abroad/mn/wku-ug/', '/study-abroad/mn/wku-lang/', '/study-abroad/mn/jj-ug/', '/study-abroad/mn/this-week/', '/shift/ai-homework/']);
   const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
@@ -520,7 +520,7 @@ test('영문 광고 견적과 Artist·Contents 허브 네 쪽은 측정 목록�
   const 쌍 = { '/en/studio/fit/': 'studio_fit_en_brief_copy', '/entertainment/artist/': 'artist_hub_outbound', '/en/entertainment/artist/': 'artist_hub_en_outbound',
     '/entertainment/contents/': 'contents_hub_outbound', '/en/entertainment/contents/': 'contents_hub_en_outbound' };
   const 쪽들 = Object.keys(쌍), 목록 = require('../tools/사이트방문/핵심행동목록.json');
-  assert.equal(Object.keys(목록).length, 26); // 허브·영문 광고 견적 다섯 + 기존 여섯 + WORLD + 모의시험 + 솔리오 두 쪽 + 미리 서울 + 유학 안내 홈 두 쪽 + 몽골어 유학 쪽 일곱 + 7일 AI 숙제
+  assert.equal(Object.keys(목록).length, 27); // 허브·영문 광고 견적 다섯 + 기존 여섯 + WORLD + 모의시험 + 만료일 확인 + 솔리오 두 쪽 + 미리 서울 + 유학 안내 홈 두 쪽 + 몽골어 유학 쪽 일곱 + 7일 AI 숙제
   const 범위 = { version: 1, measured: ['/', 관용구, ...쪽들], excluded: [] };
   const 예 = 'private-value';
   const 행들 = [];
@@ -730,4 +730,14 @@ test('공개 원천의 측정 목록과 사이트맵에 모의시험이 한 번�
     '<?xml version="1.0"?>\n' + 감싸기(바른항목),
     감싸기(바른항목).replace('<urlset', '<?xml-stylesheet href="x"?>\n<urlset'),
   ]) assert.throws(() => 사이트맵항목확인(전체, 주소), /<urlset> 한 덩어리/, 전체);
+});
+
+test('만료일 확인 화면은 달력에 넣은 수만 핵심 행동으로 세고 나머지 둘은 행동별로 남긴다', async t => {
+  const 만료확인 = '/study-abroad/topik-expiry/', 행 = 행동 => 줄({ 판: 'action-v1', 쪽: 만료확인, 행동 });
+  const s = await 모으기(임시폴더(t), [줄({ ...방문, 쪽: 만료확인 }), 줄({ ...방문, 쪽: 만료확인 }), 행('topik_expiry_result'), 행('topik_expiry_result'),
+    행('topik_expiry_calendar'), 행('topik_expiry_reserve'), 줄(완료)], { 범위: { ...공개범위, measured: [...공개범위.measured, 만료확인] } });
+  const 칸 = 쪽 => s.행동.화면별.find(x => x.쪽 === 쪽).날마다.at(-1);
+  assert.deepEqual([칸(만료확인).방문, 칸(만료확인).핵심행동, 칸(만료확인).전환율], [2, 1, 0.5]);
+  assert.deepEqual(칸(만료확인).행동별, { topik_expiry_calendar: 1, topik_expiry_result: 2, topik_expiry_reserve: 1 });
+  assert.equal(칸(관용구).핵심행동, 1);
 });

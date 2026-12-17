@@ -23,6 +23,7 @@ const 맞춤진단 = '/diagnosis/';
 const 영문진단 = '/en/diagnosis/';
 const 영문광고진단 = '/en/studio/fit/';
 const 모의시험 = '/korean/topik-mock/';
+const 만료확인 = '/study-abroad/topik-expiry/';
 // 60초 진단 두 언어 화면이 서로 가리키는 hreflang 대체 주소(rel="alternate" link의 href로만 받는다)
 const 진단대체주소 = ['https://synk.im/diagnosis/', 'https://synk.im/en/diagnosis/'];
 // 60초 광고 견적 진단 두 언어 화면이 서로 가리키는 hreflang 대체 주소
@@ -130,6 +131,24 @@ function 모의시험주입(코드, 문장들) {
   const 자리 = 함수.body.start + 1;
   const 줄끝 = 코드.startsWith('\r\n', 자리) ? '\r\n' : '\n';
   return 코드.slice(0, 자리) + 줄끝 + '  ' + 송신주입 + 코드.slice(자리);
+}
+
+// 만료일 확인: 빈 표시 함수 셋(markResult · markCalendar · markReserve)의 첫 줄에 제 행동 이름을 넘기는 송신 한 줄씩을 넣는다.
+// 표시 함수는 인자가 없고 몸이 비어 있어야 하며, 정한 함수의 맨 위 첫 문장 한 곳에서만 불려야 한다. 조건에 감싸이거나 다른 데서도
+// 부르거나 값을 넘기면 멈춘다(날짜가 송신 쪽으로 건너갈 길을 두지 않는다).
+const 만료확인표시 = [['markResult', 'showResult', 'topik_expiry_result'], ['markCalendar', 'saveCalendar', 'topik_expiry_calendar'],
+  ['markReserve', 'openReserve', 'topik_expiry_reserve']];
+function 만료확인주입(코드, 문장들) {
+  const 수정 = 만료확인표시.map(([표시, 부르는함수, 행동]) => {
+    const 함수 = 하나(문장들.filter(n => n.type === 'FunctionDeclaration' && n.id?.name === 표시), 표시);
+    const 첫문장 = 함수문장(문장들, 부르는함수)[0];
+    if (함수.params.length || 함수.async || 함수.generator || 함수.body.body.length || 이름자리(문장들, 표시).length !== 2 ||
+      !첫문장 || 코드.slice(첫문장.start, 첫문장.end) !== 표시 + '();') {
+      throw new Error(표시 + '를 부르는 자리가 달라졌습니다(' + 부르는함수 + '의 첫 문장 한 곳이어야 합니다).');
+    }
+    return [함수.body.start + 1, "\n  import('./core-action.mjs').then(module => module.sendCoreAction('" + 행동 + "')).catch(() => {});"];
+  });
+  return 수정.sort((a, b) => b[0] - a[0]).reduce((사본, [자리, 글]) => 사본.slice(0, 자리) + 글 + 사본.slice(자리), 코드);
 }
 
 // 유학 확인 화면: 공개할 generated/ 자료가 PATH 정본(experiences/path-app/)과 1바이트라도 다르면 낡은 사본이므로 막는다.
@@ -250,6 +269,19 @@ export const 화면규칙 = new Map([
     // 앱 원문의 줄끝(CRLF 포함)을 바꾸지 않고 송신 한 줄만 더한다. 칸이 없는 기존 화면은 예전처럼 LF로 맞춘 뒤 주입한다.
     줄끝유지: true,
     앱주입: 모의시험주입,
+  }],
+  // 원본은 node experiences/topik-expiry/build.mjs가 지은 experiences/topik-expiry/dist/다.
+  [만료확인, {
+    이름: 'TOPIK 만료일 확인', 행동: 'topik_expiry_calendar', 방문필수: false,
+    // 한 화면이 행동 여럿을 보내면 여기에 더 적는다. 송신 모듈은 이름을 받아 각각 처음 한 번만 보낸다. 대표로 세는 것은 위 「행동」 하나다.
+    보조행동: ['topik_expiry_result', 'topik_expiry_reserve'],
+    앱파일: 'app.mjs',
+    필수파일: ['index.html', 'app.mjs', 'core.mjs', 'engine.mjs', 'i18n.mjs', 'ics.mjs', 'style.css', 'topik-calendar.json',
+      'fonts/InterTight-Variable.woff2', 'fonts/InterTight-OFL.txt'],
+    공용자산: ['/assets/v13/fonts/SUIT.woff2', '/assets/v13/img/favicon.svg', '/assets/favicon-synk-20260919-32.png', '/assets/v13/img/synk-master-dark.svg'],
+    // 원문 줄끝(Windows 작업본의 CRLF 포함)을 바꾸지 않고 송신 한 줄만 더한다(모의시험과 같다).
+    줄끝유지: true,
+    앱주입: 만료확인주입,
   }],
 ]);
 
@@ -804,10 +836,18 @@ export function 화면HTML(문서, 파일들, 쪽) {
   return 문서.slice(0, 자리) + '\n<script type="module" src="' + 방문자산 + '"></script>' + 문서.slice(자리);
 }
 
+// 행동이 여럿인 화면의 송신: 같은 송신 틀에서 이름을 받는 자리만 바꾼다. 목록 밖 이름은 버리고, 같은 이름은 처음 한 번만 보낸다.
+function 여러행동송신(송신, 이름들) {
+  const 바꾸기 = (글, 앞, 뒤) => { if (글.split(앞).length !== 2) throw new Error('행동송신.mjs의 틀이 달라졌습니다: ' + 앞); return 글.replace(앞, () => 뒤); };
+  const 받기 = 바꾸기(송신.replaceAll('\r\n', '\n'), 'export async function sendCoreAction() {\n', 'const waiting = new Set(' + JSON.stringify(이름들) + ');\n\nexport async function sendCoreAction(action) {\n  if (!waiting.delete(action)) return;\n');
+  return 바꾸기(받기, "'__ACTION_NAME__'", 'action');
+}
+
 export function 행동모듈(경로) {
-  const 행동 = 화면규칙.get(경로)?.행동;
-  if (!행동 || !Object.hasOwn(행동목록, 경로) || !행동목록[경로].includes(행동)) throw new Error('화면의 성공 동작이 허용 목록에 없습니다.');
+  const { 행동, 보조행동 } = 화면규칙.get(경로) ?? {};
+  if (!행동 || !Object.hasOwn(행동목록, 경로) || ![행동, ...(보조행동 || [])].every(이름 => 행동목록[경로].includes(이름))) throw new Error('화면의 성공 동작이 허용 목록에 없습니다.');
   const 송신 = fs.readFileSync(path.join(도구폴더, '행동송신.mjs'), 'utf8');
+  if (보조행동) return 여러행동송신(송신, [행동, ...보조행동]).replace('__PAGE_PATH__', 경로);
   return 송신.replace('__PAGE_PATH__', 경로).replace('__ACTION_NAME__', 행동);
 }
 

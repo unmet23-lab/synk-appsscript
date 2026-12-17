@@ -1086,20 +1086,20 @@ test('[S2] 결과 카드: ko · en · mn 모델이 유효하고 금지 문자 ·
   assert.deepEqual(card.CARD_COLORS, { bg: '#0B0B0B', ink: '#FFFFFF', gold: '#FED027', muted: '#A8A8A8', hair: 'rgba(255,255,255,0.18)' });
 });
 
-test('[S2] 화면 원천: ?v=11 통일, canonical · JSON-LD, 카드 단추는 자금이 비면 막히고 서버로 보내지 않으며, 예상치 위에 공식 금액 아님 안내', () => {
+test('[S2] 화면 원천: ?v=12 통일, canonical · JSON-LD, 카드 단추는 자금이 비면 막히고 서버로 보내지 않으며, 예상치 위에 공식 금액 아님 안내', () => {
   const app = readText('app.js');
   const html = readText('index.html');
   const card = readText('share-card.mjs');
   const coreSrc = readText('core.mjs');
-  assert.match(html, /<link rel="stylesheet" href="\.\/style\.css\?v=11">/);
-  assert.match(html, /<script type="module" src="\.\/app\.js\?v=11"><\/script>/);
+  assert.match(html, /<link rel="stylesheet" href="\.\/style\.css\?v=12">/);
+  assert.match(html, /<script type="module" src="\.\/app\.js\?v=12"><\/script>/);
   for (const [f, src] of [['app.js', app], ['core.mjs', coreSrc], ['share-card.mjs', card]]) {
     for (const m of src.matchAll(/from '(\.\/[^']+)'/g)) {
       if (m[1].startsWith('./generated/')) assert.doesNotMatch(m[1], /\?v=/, f + ' ' + m[1]);
-      else assert.match(m[1], /\?v=11$/, f + ' ' + m[1]);
+      else assert.match(m[1], /\?v=12$/, f + ' ' + m[1]);
     }
   }
-  assert.match(app, /^import \{ buildShareCardModel, saveShareCard \} from '\.\/share-card\.mjs\?v=11';$/m);
+  assert.match(app, /^import \{ buildShareCardModel, saveShareCard \} from '\.\/share-card\.mjs\?v=12';$/m);
   assert.match(html, /<link rel="canonical" href="https:\/\/synk\.im\/study-abroad\/check\/">/);
   const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1]);
   const byType = Object.fromEntries(ld['@graph'].map((x) => [x['@type'], x]));

@@ -198,6 +198,7 @@ export const COPY = Object.freeze({
   'result.retryWrong': { ko: '틀린 문제만 연습으로 다시 풀기', en: 'Practice only the ones you got wrong', mn: 'Зөвхөн алдсан асуултаараа дадлага хийх' },
   'result.spent': { ko: '쓴 시간', en: 'Time used', mn: 'Зарцуулсан хугацаа' },
   'result.home': { ko: '처음으로', en: 'Back to start', mn: 'Эхлэл рүү' },
+  'result.expiry': { ko: '내 TOPIK 성적이 끝나는 날 확인하기', en: 'Check when your TOPIK score expires', mn: 'TOPIK-ийн дүнгийн хугацаа хэзээ дуусахыг шалгах' },
   'result.again': { ko: '다시 풀기', en: 'Take it again', mn: 'Шалгалтаа дахин өгөх' },
   'result.question': { ko: '{n}번', en: 'Q{n}', mn: '{n}-р асуулт' },
 

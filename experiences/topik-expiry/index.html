@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TOPIK 성적 만료일 확인, 다음 시험 접수일까지 | SYNK</title>
+<meta name="description" content="TOPIK 성적 발표일만 적으면 성적 유효기간이 끝나는 날과 그 전에 볼 수 있는 시험의 접수 기간이 바로 보여요. 로그인 없이 무료로 확인하고 휴대폰 달력에 넣으세요.">
+<meta property="og:title" content="내 TOPIK 성적, 언제 끝나요?">
+<meta property="og:description" content="성적 발표일만 적으면 끝나는 날과 다음 시험 접수 기간이 바로 보여요.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://synk.im/study-abroad/topik-expiry/">
+<meta name="theme-color" content="#ffffff">
+<link rel="canonical" href="https://synk.im/study-abroad/topik-expiry/">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png">
+<link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/v13/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.mjs"></script>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <section class="ask">
+      <header class="top">
+        <a class="logo" href="/"><img src="/assets/v13/img/synk-master-dark.svg" width="109" height="27" alt="SYNK"></a>
+        <div class="langs" id="langs" role="group" aria-label="화면 언어">
+          <button type="button" data-lang="ko" lang="ko">한국어</button>
+          <button type="button" data-lang="en" lang="en">English</button>
+          <button type="button" data-lang="mn" lang="mn">Монгол</button>
+        </div>
+      </header>
+      <div class="ask-in">
+        <h1><span data-t="ask1">TOPIK 성적 발표일이</span> <b data-t="ask2">언제였나요?</b></h1>
+        <p class="help" id="help" data-t="help">성적표의 발표일을 적어 주세요. 5급과 6급도 같아요.</p>
+        <label class="vh" for="date" data-t="dateLabel">성적 발표일</label>
+        <input id="date" type="date" min="2010-01-01" autocomplete="off" aria-describedby="help error privacy">
+        <p class="error" id="error" role="alert"></p>
+        <p class="privacy" id="privacy" data-t="privacy">적은 날짜는 이 기기 밖으로 보내지 않아요.</p>
+        <fieldset class="sites" id="sites" hidden>
+          <legend data-t="site">시험 볼 곳</legend>
+          <label><input type="radio" name="site" value="kr" checked><span data-t="kr">한국</span></label>
+          <label><input type="radio" name="site" value="mn"><span data-t="mn">몽골</span></label>
+        </fieldset>
+      </div>
+    </section>
+    <section class="answer" id="answer" aria-live="polite">
+      <p class="big idle"><span>TOPIK 성적은</span> <b>발표일부터 2년</b></p>
+      <p class="say">발표일을 적으면 끝나는 날이 여기에 보여요.</p>
+    </section>
+  </div>
+
+  <section class="band keep" id="keep" hidden>
+    <h2><span data-t="save1">잊지 않게</span> <b data-t="save2">달력에 넣어 두세요</b></h2>
+    <div>
+      <button class="go" type="button" id="save" data-t="save">휴대폰 달력에 넣기</button>
+      <p class="note" id="saved" role="status"></p>
+      <p class="note" id="in-app" data-t="inApp" hidden>휴대폰 달력에 직접 적거나, 기본 브라우저로 열면 한 번에 넣을 수 있어요.</p>
+      <ul class="days" id="days"></ul>
+    </div>
+  </section>
+
+  <section class="band drama" id="drama" hidden>
+    <h2 data-t="drama">한국에서 쓰는 한국어를 드라마로 이어 가요.</h2>
+    <div><a class="go" id="reserve" href="/reserve/?from=topik-expiry&amp;lang=ko" data-t="reserve">SYNK LEVEL 사전예약</a></div>
+  </section>
+
+  <section class="band how">
+    <h2 data-t="how">끝나는 날은 이렇게 세요</h2>
+    <div>
+      <p data-t="howBody">TOPIK 성적은 발표일부터 2년 동안 유효해요. 2025년 5월 29일에 발표된 성적이라면 2027년 5월 28일이 마지막 날이에요.</p>
+      <p><a class="out" id="home" href="https://www.topik.go.kr/" target="_blank" rel="noopener noreferrer"><span data-t="home">TOPIK 누리집</span><span aria-hidden="true"> ↗</span></a></p>
+    </div>
+  </section>
+</main>
+</body>
+</html>

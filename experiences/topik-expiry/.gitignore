@@ -1,0 +1,3 @@
+# build.mjs가 만드는 결과물
+/dist/
+/dist.new-*/

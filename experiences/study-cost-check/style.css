@@ -1,5 +1,5 @@
 /* 유학 60초 확인 — SYNK Flagship Design Floor (Pure Black #0b0b0b ↔ Pure White #ffffff, 1px hairlines, #fed027 hover) */
-@font-face{font-family:'Study SUIT';src:url(./assets/suit-study-check.woff2?v=11) format('woff2');font-weight:100 900;font-style:normal;font-display:swap;unicode-range:U+1100-11FF,U+3000-303F,U+3130-318F,U+A960-A97F,U+AC00-D7A3,U+D7B0-D7FF,U+FF00-FFEF}
+@font-face{font-family:'Study SUIT';src:url(./assets/suit-study-check.woff2?v=12) format('woff2');font-weight:100 900;font-style:normal;font-display:swap;unicode-range:U+1100-11FF,U+3000-303F,U+3130-318F,U+A960-A97F,U+AC00-D7A3,U+D7B0-D7FF,U+FF00-FFEF}
 @font-face{font-family:'Study Inter Tight';src:url(./assets/inter-tight-study-check.woff2?v=6) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
 @font-face{font-family:'Study DM Mono';src:url(./assets/dm-mono-study-check.woff2?v=6) format('woff2');font-weight:100 900;font-style:normal;font-display:swap;unicode-range:U+0020-007E}
 
@@ -426,3 +426,5 @@ details.card-more .notes dt:first-child{margin-top:0;padding-top:0;border-top:0}
   .mine-in .seg.is-topik button{padding:4px 10px;min-height:38px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* 목록 끝에서 성적 만료일 확인으로 가는 한 줄 */
+.to-expiry{margin-top:32px}
