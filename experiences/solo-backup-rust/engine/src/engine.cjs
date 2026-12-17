@@ -19,6 +19,12 @@ const resume = require('./ai-resume.cjs');
 const APP = 'solo-work-backup-v1';
 const VERIFIED = 'complete-structure-checked';
 const DAY = 86400000;
+// A scheduled run is started below normal priority on purpose (bin/run.rs) and restic inherits it, so on a PC kept busy by
+// other programs it gets the processor only now and then: a read that takes a second when the PC is idle can take minutes.
+// Nobody waits on a scheduled run, so there every shorter limit becomes this one (`patient`). The window and Solio's backup
+// room keep theirs, since a person waits on those (12-17: 44 of this PC's 61 failed runs had stopped on a 60 or 120 second
+// limit while the PC was busy, none of them a fault of the repository).
+const PATIENT_MS = 15 * 60000;
 // Once promotion is committed, these checks can stop safely. Tag, forget and prune always finish.
 const HANDOFF_READS = new Set(['cat', 'check', 'diff', 'dump', 'ls', 'snapshots', 'stats']);
 /** Folder paths compare as Windows does, without regard to case. */
@@ -815,8 +821,9 @@ function parseKit(text) {
   return kit;
 }
 class BackupEngine extends EventEmitter {
-  constructor({ stateDir, workDir = null, resticPath, secretStore, runner = null, oddWalkHost = null, now = () => Date.now(), intervalMs = 900000, providerType = 'local', forbiddenPaths = [], probe = b2.probeBucket, hostEndSignal = null }) {
+  constructor({ stateDir, workDir = null, resticPath, secretStore, runner = null, oddWalkHost = null, now = () => Date.now(), intervalMs = 900000, providerType = 'local', forbiddenPaths = [], probe = b2.probeBucket, hostEndSignal = null, patient = false }) {
     super();
+    this.patient = patient === true;
     this.stateDir = path.resolve(stateDir); this.resticPath = resticPath; this.secretStore = secretStore;
     // restic's cache and temporary files: a separate local folder when the host gives one
     // (%LOCALAPPDATA%\SynkWorkBackup — STAGE1_DESIGN.md 5.1), else inside the state folder.
@@ -1339,6 +1346,8 @@ class BackupEngine extends EventEmitter {
       return this.runRestic(args, options);
     }
   }
+  /** The limit a restic run gets: its own, or PATIENT_MS when that is longer and this engine works for a scheduled run. */
+  resticLimit(timeoutMs) { return this.patient ? Math.max(timeoutMs, PATIENT_MS) : timeoutMs; }
   async runRestic(args, { repository = this.config.repository, password = this.secret, provider = this.config?.provider, credentials = this.cloudCredentials, timeoutMs = DAY, consumeStdout = null, readOnly = !!this.config?.readOnly, onErrorItem = null, onErrorOther = null, stdinText = null, stderrFails = false, interruptible = false } = {}) {
     if (this.stopping && !this.job) throw new Error('앱을 종료하고 있습니다. 이전 정상 백업은 유지됩니다.');
     if (this.job?.cancelled) throw Object.assign(new Error('되살리기를 그만두었습니다. 만들다 만 폴더는 그대로 두었습니다.'), { code: 'CANCELED' });
@@ -1352,7 +1361,8 @@ class BackupEngine extends EventEmitter {
     const signal = interruptible || (committed && committed === this.config.lastBackup?.id && HANDOFF_READS.has(args[0])) ? this.firstBackupSignal : null;
     signal?.throwIfAborted();
     if (this.resticStartedAt === null) this.resticStartedAt = Date.now();
-    if (this.runner) return this.runner(args, { repository, password, engine: this, consumeStdout, provider, credentials, env, providerArgs, onErrorItem, onErrorOther, stdinText, stderrFails, signal });
+    const limit = this.resticLimit(timeoutMs);
+    if (this.runner) return this.runner(args, { repository, password, engine: this, consumeStdout, provider, credentials, env, providerArgs, onErrorItem, onErrorOther, stdinText, stderrFails, signal, timeoutMs: limit });
     return new Promise((resolve, reject) => {
       const child = spawn(this.resticPath, ['--repo', repository, ...providerArgs, '--retry-lock', '10s', ...args], { env, windowsHide: true, shell: false, stdio: [stdinText === null ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
       this.child = child;
@@ -1363,7 +1373,7 @@ class BackupEngine extends EventEmitter {
       let errors = '', timedOut = false, overflow = false, lastProgress = 0, consumerError = null, forceStop;
       const capture = new ProcessOutput({ structured: ['cat', 'snapshots', 'stats'].includes(args[0]), overflow: () => { overflow = true; child.kill(); }, progress: percent => { if (Date.now() - lastProgress >= 1000 || percent === 100) { lastProgress = Date.now(); this.stage(this.job?.stage, percent); } } });
       const errorDecoder = new StringDecoder('utf8');
-      const timer = setTimeout(() => { timedOut = true; child.kill(); }, timeoutMs);
+      const timer = setTimeout(() => { timedOut = true; child.kill(); }, limit);
       // Binary dump output never enters the text capture or renderer. A consumer
       // failure is handled immediately, then both stream and child must settle.
       const consumed = consumeStdout ? Promise.resolve().then(() => consumeStdout(child.stdout)).catch(e => {
@@ -3889,4 +3899,4 @@ class BackupEngine extends EventEmitter {
     return this.job ? new Promise(resolve => this.once('idle', resolve)) : Promise.resolve();
   }
 }
-module.exports = { BackupEngine, customerVault, AI_LOGIN_FILES, AI_LOGIN_EXCLUDES, aiLoginExcludes, aiLoginPaths, codexAuthForms, isAiLoginTarget, excludeFileLine, secretVaultPathForms, buildSecretExcludeLines, secretVaultExcludes, secretVaultExcludesForRoots, secretVaultStaleWarning, secretVaultSealed, assertSecretVaultReady, secretVaultPriorPlainWarning, secretPathPattern, REBUILDABLE_EXCLUDES, LOGIN_DIRS, inSkippedDir, leftOutFolder, skippedPlace, refuseSkipped, APP, VERIFIED, knownTags, KNOWN_TAGS, DAY, RESTIC_SHA256, parseKit, errorItems, oddName, walkOdd, stillThere, oddReads, topMost, gatherEarlier, restoreBases, checkFill, linked, subtreeOf, lockedVolumes, FILL_SPACING };
+module.exports = { BackupEngine, PATIENT_MS, customerVault, AI_LOGIN_FILES, AI_LOGIN_EXCLUDES, aiLoginExcludes, aiLoginPaths, codexAuthForms, isAiLoginTarget, excludeFileLine, secretVaultPathForms, buildSecretExcludeLines, secretVaultExcludes, secretVaultExcludesForRoots, secretVaultStaleWarning, secretVaultSealed, assertSecretVaultReady, secretVaultPriorPlainWarning, secretPathPattern, REBUILDABLE_EXCLUDES, LOGIN_DIRS, inSkippedDir, leftOutFolder, skippedPlace, refuseSkipped, APP, VERIFIED, knownTags, KNOWN_TAGS, DAY, RESTIC_SHA256, parseKit, errorItems, oddName, walkOdd, stillThere, oddReads, topMost, gatherEarlier, restoreBases, checkFill, linked, subtreeOf, lockedVolumes, FILL_SPACING };

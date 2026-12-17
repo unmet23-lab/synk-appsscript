@@ -52,7 +52,8 @@ async function createRunner({ host, root, workRoot = null, resticPath, publish =
     encrypt: async value => Buffer.from(await host('secret.encrypt', [value]), 'base64'),
     decrypt: async bytes => host('secret.decrypt', [bytes.toString('base64')])
   };
-  const profiles = new Profiles({ root, workRoot, resticPath, secretStore, oddWalkHost: host, protectedPaths: appFolders(root), ...(restic ? { runner: restic } : {}) });
+  // `patient`: nobody waits on a scheduled run, and it runs below normal priority, so short restic limits are raised (engine.cjs PATIENT_MS).
+  const profiles = new Profiles({ root, workRoot, resticPath, secretStore, oddWalkHost: host, protectedPaths: appFolders(root), patient: true, ...(restic ? { runner: restic } : {}) });
   await profiles.open();
   // progress.json for the window: job kind, stage and percent per profile — no
   // paths or settings leave the worker in run mode.

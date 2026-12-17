@@ -327,7 +327,7 @@ fn execute(args: &Args, root: &Path, lock: File, clock: Instant, started: u64, l
     *keep = Some(worker.clone());
     let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().map_err(|_| "RUNTIME")?;
     let result = runtime.block_on(async {
-        worker.call("$boot", json!([]), 120_000).await?;
+        worker.call("$boot", json!([]), BOOT_WAIT_MS).await?;
         let ready = clock.elapsed().as_millis() as u64;
         let value = worker.call("$run", json!([{"trigger": args.trigger, "skipCloud": skip, "rest": rest}]), 0).await?;
         // 4.2 step 9: a partial snapshot left out files another program held. The helper's shadow copy links let the
@@ -485,6 +485,10 @@ fn checks_update(trigger: &str) -> bool { trigger != "request" }
 /// Nor does it scan for 공간 비우기 (4.15), for the same reason: the day's scan waits for the next run of another kind
 /// (설치 세션이 bb36db543과 함께 넘김).
 fn scans_space(trigger: &str) -> bool { trigger != "request" }
+/// How long a run waits for its worker to open the profiles. The run is below normal priority on purpose, so on a busy PC the
+/// worker may get the processor only now and then: 120 seconds ended 17 of this PC's 61 failed runs (12-17) with
+/// REQUEST_TIMEOUT before any backup began. Nobody waits on a scheduled run (engine.cjs PATIENT_MS).
+const BOOT_WAIT_MS: u64 = 15 * 60_000;
 /// How long a run waits for the window app's check: its own feed timeout is a minute.
 const UPDATE_CHECK_WAIT: Duration = Duration::from_secs(120);
 
