@@ -1745,13 +1745,26 @@ test('서버준비.sh: 문법이 맞고, 세 사용자 · 폴더 권한 · 리�
   assert.ok(!s.includes('\r'));
   assert.doesNotMatch(s, /LoadCredentialDirectory|usermod[^\n]*(sudo|docker)|synk-collect/);
   // 외부 서비스 계정은 존재 확인, 자기 스풀의 소유자 지정과 기존 파일 이관에만 쓴다.
+  const argonUser = 'id -u synk-argon-ultra >/dev/null 2>&1 || return 0';
+  const argonHome = 'local home=/home/synk-argon-ultra';
+  const argonMove = 'AGENT=synk-argon-ultra migrate_agent_spool "$home" "$ROOT/data/ledger-spool-argon"';
+  // 계정 이름 없이 $home만 쓰는 추가 명령도 잡도록 함수의 순서와 본문 전체를 확인한다.
+  assert.deepEqual(셸함수('migrate_argon_spool').split('\n').map(l => l.trim()).filter(Boolean), [
+    'migrate_argon_spool() {',
+    argonUser,
+    argonHome,
+    '[ -d "$home/SYNK_보안/원장스풀" ] || return 0',
+    argonMove,
+    '}',
+  ]);
+  assert.match(s, /^  migrate_agent_spool\n  migrate_ops_spool\n  migrate_argon_spool$/m);
   const outsiders = s.split('\n').filter(l => /synk-ops|synk-argon-ultra/.test(l)).map(l => l.trim());
   assert.deepEqual(outsiders, [
     'id -u synk-ops >/dev/null 2>&1 || return 0',
     'AGENT=synk-ops migrate_agent_spool /var/lib/synk-ops "$ROOT/data/ledger-spool-ops"',
-    'id -u synk-argon-ultra >/dev/null 2>&1 || return 0',
-    'local home=/home/synk-argon-ultra',
-    'AGENT=synk-argon-ultra migrate_agent_spool "$home" "$ROOT/data/ledger-spool-argon"',
+    argonUser,
+    argonHome,
+    argonMove,
     ...[['ops', 'synk-ops'], ['argon', 'synk-argon-ultra']].flatMap(([id, user]) => [
       `if id -u ${user} >/dev/null 2>&1; then`,
       ...['', '/deferred', '/quarantine'].map(sub => `d $ROOT/data/ledger-spool-${id}${sub} 2770 ${user} $SPOOL_GROUP -`),
