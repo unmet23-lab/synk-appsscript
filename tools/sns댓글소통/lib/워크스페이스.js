@@ -61,18 +61,60 @@ function readCredential(env = process.env, deps = {}) {
   return { email: v.email.trim(), password: v.password };
 }
 
+const gatewayErrors = new Set([502, 503, 504]);
+const networkErrors = new Set(['ECONNRESET', 'ECONNREFUSED', 'EAI_AGAIN', 'EPIPE', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_SOCKET']);
+const timeoutErrors = new Set(['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT']);
+
+function transientFetch(error, signal) {
+  if (error?.status != null || error?.code === 'LOGIN_NO_SESSION') return null;
+  if (signal.reason?.name === 'TimeoutError') return 'timeout';
+  if (error?.name === 'AbortError') return null;
+  const code = error?.cause?.code ?? error?.code;
+  if (error?.name === 'TimeoutError' || timeoutErrors.has(code)) return 'timeout';
+  if (networkErrors.has(code)) return 'network';
+  // 원인이 있는 fetch failed에는 인증서 오류와 차단한 리디렉션도 포함된다.
+  if (!error?.cause && !code && /^(fetch failed|failed to fetch|network( error| failure| down)?|networkerror|socket hang up)$/i.test(error?.message)) {
+    return 'network';
+  }
+  return null;
+}
+
+// 로그인 요청만 다시 보낸다. 응답을 받은 뒤의 세션 확인과 게시/댓글 POST는 이 반복문 밖에 둔다.
+async function loginResponse(client, { email, password }) {
+  const body = JSON.stringify({ email, password });
+  const delays = (client.retryDelays ?? [1000, 3000]).slice(0, 2);
+  let timeoutRetried = false;
+  for (let attempt = 0; ; attempt++) {
+    if (attempt) await new Promise(resolve => setTimeout(resolve, delays[attempt - 1]));
+    const signal = AbortSignal.timeout(30_000);
+    let response;
+    try {
+      response = await client.fetch(client.base + '/api/login', { method: 'POST', redirect: 'error',
+        headers: { 'content-type': 'application/json', origin: client.origin }, body, signal });
+    } catch (error) {
+      const kind = transientFetch(error, signal);
+      if (!kind || attempt >= delays.length || (kind === 'timeout' && timeoutRetried)) throw error;
+      if (kind === 'timeout') timeoutRetried = true;
+      continue;
+    }
+    if (!gatewayErrors.has(response.status) || attempt >= delays.length) return response;
+    try { await response.body?.cancel?.(); } catch { /* 재시도할 응답은 쓰지 않는다. */ }
+  }
+}
+
 class WorkspaceClient {
-  constructor({ origin = ORIGIN, base = origin, fetchImpl = globalThis.fetch } = {}) {
+  constructor({ origin = ORIGIN, base = origin, fetchImpl = globalThis.fetch, retryDelays } = {}) {
     this.origin = origin.replace(/\/+$/, ''); this.base = base.replace(/\/+$/, ''); this.fetch = fetchImpl; this.cookie = null; this.csrf = null;
+    this.retryDelays = retryDelays;
   }
 
-  async login({ email, password }) {
-    const r = await this.fetch(`${this.base}/api/login`, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json', origin: this.origin }, body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(30_000) });
+  async login(credential) {
+    const r = await loginResponse(this, credential);
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(`작업실 로그인 실패(${r.status})`), { status: r.status, code: 'LOGIN_FAILED' });
     const set = r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || ''];
     const cookie = set.map((c) => String(c).split(';')[0]).find((c) => c.startsWith('synk_company_session='));
-    if (!cookie || !data.csrfToken) throw Object.assign(new Error('작업실 로그인 응답에 세션이 없음'), { code: 'LOGIN_NO_SESSION' });
+    if (!cookie || !data?.csrfToken) throw Object.assign(new Error('작업실 로그인 응답에 세션이 없음'), { code: 'LOGIN_NO_SESSION' });
     this.cookie = cookie; this.csrf = data.csrfToken;
     return data.user;
   }
@@ -109,8 +151,8 @@ class WorkspaceClient {
   updateInbox(id, body) { return this.post(`/api/social/inbox/${encodeURIComponent(id)}`, body); }
 }
 
-async function connect({ origin = ORIGIN, fetchImpl, env = process.env, credentialDeps = {} } = {}) {
-  const client = new WorkspaceClient({ origin, fetchImpl });
+async function connect({ origin = ORIGIN, fetchImpl, retryDelays, env = process.env, credentialDeps = {} } = {}) {
+  const client = new WorkspaceClient({ origin, fetchImpl, retryDelays });
   const cred = readCredential(env, credentialDeps);
   if (!cred) throw Object.assign(new Error('작업실 자격이 없음(SYNK_WORKSPACE_CREDENTIAL_FILE · CREDENTIALS_DIRECTORY/workspace.json · Windows 자격 ' + WINDOWS_CREDENTIAL + ')'), { code: 'NO_CREDENTIAL' });
   await client.login(cred);
@@ -566,4 +608,4 @@ async function saveEscalationOrHoldDraft(client, inboxId, replyDraft, { knownRev
   return { saved: false, reason: 'conflict' };
 }
 
-module.exports = { ORIGIN, latestRow, deepLink, postUrlKey, credentialFile, readCredential, readWindowsCredential, WINDOWS_CREDENTIAL, triageMeta, WorkspaceClient, connect, buildChannels, normalizeRows, enableReadyMetaChannels, markResolved, sendReplySafely, deleteSpamSafely, saveEscalationOrHoldDraft, TRIAGE_STATES };
+module.exports = { ORIGIN, latestRow, deepLink, postUrlKey, credentialFile, readCredential, readWindowsCredential, WINDOWS_CREDENTIAL, triageMeta, WorkspaceClient, loginResponse, connect, buildChannels, normalizeRows, enableReadyMetaChannels, markResolved, sendReplySafely, deleteSpamSafely, saveEscalationOrHoldDraft, TRIAGE_STATES };

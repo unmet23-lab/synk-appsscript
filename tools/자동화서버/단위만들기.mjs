@@ -38,7 +38,7 @@ export const 쓰기자리 = {
   // 드레인은 자격을 들고 앱 묶음 도구만 돌린다 — 공용 리포를 맞추지도 쓰지도 않는다(GA2)
   'ledger-drain': ['data/ledger-spool', 'data/ledger-spool-agent'],
   'sovereign-refresh': ['sovereign'],
-  health: [],
+  health: ['exports/telemetry'],
 };
 
 // 무비용 단위 셋(트랙 5)이 서로 막는 data 칸(GA1)

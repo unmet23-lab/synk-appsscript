@@ -486,6 +486,19 @@ function runNativeCommandSync(options) {
   return observeWal(options, executeSync(options));
 }
 
+function retiredPathsScan({ paths, files, workspaceRoot, env, timeoutMs = 120_000, pinsPath, binDir }) {
+  const frame = runNativeCommandSync({
+    cmd: 'retired-paths-scan', checkCommand: true, payload: { paths, files },
+    workspaceRoot, env, timeoutMs, pinsPath, binDir, jsFallback: () => null,
+  });
+  if (frame.meta.engine === 'js') return null;
+  const result = nativeResult(frame);
+  if (!frame.ok || !Array.isArray(result?.hits) || !Number.isSafeInteger(result.bytes) || result.bytes < 0) {
+    throw Error('INVALID_SCAN_RESULT');
+  }
+  return result;
+}
+
 function staleScan(payload, opts = {}) {
   const frame = runNativeCommandSync({
     jsFallback: () => null,
@@ -699,7 +712,7 @@ function openIsolationStream({ env = process.env, pinsPath, binDir = defaultNati
 }
 
 module.exports = {
-  staleScan,
+  staleScan, retiredPathsScan,
   openIsolationStream, getNativeUsageStats, verifyForCommand, resolveWalTelemetryDir, recordWalTelemetry,
   parseNativeMode, platformKey, defaultNativeBinDir, hashedBinaryName, verifyPinnedBinary,
   pruneOldNativeBinaries, prepareWalProcess, runNativeCommand, runNativeCommandSync, normalizeParityOutput, nativeResult,

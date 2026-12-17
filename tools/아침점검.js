@@ -43,7 +43,7 @@ const { 상태유효검사: 클로드갱신상태유효검사 } = require('./클
 const { 야간QA점검 } = require('./lib/야간QA점검.js');
 const { GCS백업점검 } = require('./lib/GCS백업점검.js');
 const { AI측정점검 } = require('./lib/AI측정점검.js');
-const { 고유엔진건강점검, 고유엔진상태경로, 고유엔진상태저장 } = require('./lib/고유엔진점검.js');
+const { 고유엔진건강점검, 고유엔진상태경로, 고유엔진상태저장, 요약활성Taste예측 } = require('./lib/고유엔진점검.js');
 const 레이더후속 = require('./레이더후속처리.js');
 
 const 대상 = 'telegram:6017495834';
@@ -1330,17 +1330,25 @@ async function 실행(옵션 = {}) {
   }
   const 시험생략 = process.env.NODE_TEST_CONTEXT && !옵션.sovereignManifestPath && !옵션.sovereignPackPath && !옵션.sovereignStateFile;
   const 상태파일 = 시험생략 ? null : 옵션.sovereignStateFile ?? 고유엔진상태경로(옵션.sovereignManifestPath);
+  const 정책경로 = { manifestPath: 옵션.sovereignManifestPath, packPath: 옵션.sovereignPackPath };
   const sovereign = 시험생략
     ? { ok: true, status: 'skipped', activeModels: 0, activeRules: 0, models: [], issues: [], newlyActivated: false }
     : 고유엔진건강점검({
-      manifestPath: 옵션.sovereignManifestPath, packPath: 옵션.sovereignPackPath,
+      ...정책경로, guardAdvisoryStatsFile: 옵션.guardAdvisoryStatsFile,
       stateFile: 상태파일, now, persist: false,
     });
+  const sovereignTaste = sovereign.status === 'active' && sovereign.tasteActive
+    ? await 요약활성Taste예측({ ...정책경로, now, ledgerPath: 옵션.sovereignLedgerPath ?? 옵션.ledgerPath,
+      env: 옵션.env, 연결: 옵션.연결 })
+    : null;
   if (sovereign.status === 'attention') {
     최우선이벤트.push({ id: 'sovereign-health', needs_attention: true, title: 'SYNK 고유 엔진 점검 필요',
       detail: sovereign.issues.join(' ') });
   } else if (sovereign.status === 'active' && sovereign.newlyActivated) {
     최우선이벤트.push({ id: 'sovereign-activated', needs_attention: true,
+      ...(sovereignTaste?.matched > 0 && {
+        detail: `SYNK-Taste-1이 게시 형식 ${sovereignTaste.checked}개 중 ${sovereignTaste.matched}개의 72시간 반응을 예측했어요.`,
+      }),
       title: `SYNK 고유 엔진 활성: ${sovereign.activeModels}개 모델, ${sovereign.activeRules}개 규칙 적용 중` });
   }
   let 실적 = '';
@@ -1375,6 +1383,7 @@ async function 실행(옵션 = {}) {
     archivedNotes,
     workflowBoardSync,
     sovereign,
+    ...(sovereignTaste && { sovereignTaste }),
     counts: {
       backupComponents: backup.components.length,
       snsConnections: sns.connections?.length || 0,

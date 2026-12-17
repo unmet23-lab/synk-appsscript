@@ -62,6 +62,7 @@ const { 공용작업본 } = require('./lib/공용작업본.js');
 const 헤르메스 = require('./lib/헤르메스보내기.js');
 const 실패알림 = require('./lib/등록실패알림.js');
 const 텔레그램한번 = require('./lib/텔레그램_한번보내기.js');
+const { loginResponse } = require('./sns댓글소통/lib/워크스페이스.js');
 
 const ORIGIN = 'https://workspace.synk.im';
 const CREDENTIAL = 'SYNK/SNS/workspace-automation';
@@ -143,15 +144,17 @@ function saveCredentialInteractive() {
 // ── 작업실 API ──
 class Workspace {
   // base는 시험용(서버가 아는 출처와 실제 접속 주소가 다를 때). 보통은 origin과 같다.
-  constructor(origin, { fetchImpl = fetch, base = origin } = {}) { this.origin = origin.replace(/\/+$/, ''); this.base = base.replace(/\/+$/, ''); this.fetch = fetchImpl; this.cookie = null; this.csrf = null; }
+  constructor(origin, { fetchImpl = fetch, base = origin, retryDelays } = {}) {
+    this.origin = origin.replace(/\/+$/, ''); this.base = base.replace(/\/+$/, ''); this.fetch = fetchImpl; this.cookie = null; this.csrf = null;
+    this.retryDelays = retryDelays;
+  }
 
-  async login({ email, password }) {
-    const r = await this.fetch(this.base + '/api/login', { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json', origin: this.origin },
-      body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(30000) });
+  async login(credential) {
+    const r = await loginResponse(this, credential);
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(`작업실 로그인 실패(${r.status}): ${data.error || data.message || ''}`.trim()), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(`작업실 로그인 실패(${r.status}): ${data?.error || data?.message || ''}`.trim()), { status: r.status });
     const cookie = (r.headers.getSetCookie?.() || [r.headers.get('set-cookie') || '']).map((c) => c.split(';')[0]).find((c) => c.startsWith('synk_company_session='));
-    if (!cookie || !data.csrfToken) throw new Error('작업실 로그인 응답에 세션이 없습니다.');
+    if (!cookie || !data?.csrfToken) throw Object.assign(new Error('작업실 로그인 응답에 세션이 없습니다.'), { code: 'LOGIN_NO_SESSION' });
     this.cookie = cookie; this.csrf = data.csrfToken;
     return data.user;
   }
@@ -207,8 +210,8 @@ class Workspace {
   }
 }
 
-async function connect({ origin = ORIGIN, session = process.env.SYNK_WORKSPACE_SESSION, fetchImpl } = {}) {
-  const ws = new Workspace(origin, { fetchImpl });
+async function connect({ origin = ORIGIN, session = process.env.SYNK_WORKSPACE_SESSION, fetchImpl, retryDelays } = {}) {
+  const ws = new Workspace(origin, { fetchImpl, retryDelays });
   if (session) { await ws.useSession(session); return ws; }
   const credential = readCredential();
   if (!credential) throw Object.assign(new Error('작업실 자동화 자격이 없습니다 — 유호님이 `node tools/작업실예약.js 자격`으로 한 번 넣어 주셔야 합니다.'), { code: 'NO_CREDENTIAL' });

@@ -95,8 +95,14 @@ function archivedLog(windows, from, to) {
 }
 
 export async function checkLogs(logs, start, end, archivedWindows = []) {
+  return (await inspectLogs(logs, start, end, archivedWindows)).report;
+}
+
+async function inspectLogs(logs, start, end, archivedWindows) {
   const report = { windows: 0, gaps: 0, pending: 0, errors: 0, denied: 0, quietHours: 0, restored: 0 };
   const archive = archivedWindows.map(logReceipt).sort((a, b) => a.from - b.from);
+  const firstReceipt = archive.find(w => w.from < end)?.from;
+  let expired = 0;
   for (let i = Math.floor(start / HOUR) * HOUR; i < end; i += DAY) {
     const until = Math.min(i + DAY, end);
     report.windows++;
@@ -116,9 +122,15 @@ export async function checkLogs(logs, start, end, archivedWindows = []) {
     } else if (r.hours > 0 && i >= end - DAY) {
       report.quietHours += Math.ceil(hours) - r.hours;
     } else if (!r.hours && !Number.isInteger(hours) && Math.floor(hours) === 0) report.pending++;
-    else report.gaps++;
+    else {
+      report.gaps++;
+      // 첫 보관 시각을 입증할 수 없는 공백이나 보관 시작 뒤 누락은 만료로 단정하지 않는다.
+      if (i < end - DAY && i < firstReceipt) expired++;
+    }
   }
-  return report;
+  const active = report.gaps - expired;
+  return { report, logExpiredGaps: { hasGaps: report.gaps > 0, expired, active,
+    reason: active ? 'ACTIVE_LOG_GAPS' : expired ? 'PRE_ARCHIVER_RETENTION_EXPIRED' : null } };
 }
 
 // 독립 수집기가 제공한 UTC 일별 집계만 판독한다. 없는 날은 0회가 아니다.
@@ -149,6 +161,23 @@ export function walDependency() {
 
 export function exitFor(report) { return report.decision === 'REVIEW' ? 0 : 1; }
 
+function fallbackBlockers(fallbacks, evidence, now) {
+  const end = Math.floor(now / DAY) * DAY;
+  // complete는 관측 일수만 나타낸다. 14일이 다 차도 폴백을 쓴 날이 있으면 보류다.
+  return fallbacks.filter(x => !x.complete || x.uses > 0).map(({ source, days, uses }) => {
+    const rows = evidence.filter(x => {
+      if (x?.source !== source) return false;
+      const from = Date.parse(x.date + 'T00:00:00Z');
+      return from >= end - 14 * DAY && from < end && new Date(from).toISOString().slice(0, 10) === x.date;
+    });
+    const reason = !rows.length ? 'NO_EVIDENCE'
+      : rows.some(x => count(x.fallback) && x.fallback > 0) ? 'FALLBACK_NONZERO'
+      : rows.some(x => count(x.coveredSeconds) && x.coveredSeconds < 86400) ? 'UNDER_24H_CONTINUOUS_UPTIME'
+      : 'INSUFFICIENT_14_DAYS';
+    return { source, days, uses, reason };
+  });
+}
+
 export async function retirement({ query, logs }, evidence = [], isImported = walDependency, archivedWindows = []) {
   if (!Array.isArray(evidence)) ({ evidence, logWindows: archivedWindows } = parseEvidence(evidence));
   const [{ status } = {}] = await query(statusSql);
@@ -173,7 +202,7 @@ export async function retirement({ query, logs }, evidence = [], isImported = wa
       retainedActive: isConditional && !ok && intact && count(r.read_delta) && count(r.write_delta),
     };
   });
-  const log = await checkLogs(logs, Math.min(...times), now, archivedWindows);
+  const { report: log, logExpiredGaps } = await inspectLogs(logs, Math.min(...times), now, archivedWindows);
   const fallbacks = fallbackStatus(evidence, now);
   const logsClear = log.windows > 0 && log.gaps === 0 && log.pending === 0 && log.errors === 0 && log.denied === 0;
   const database = status.all_drop_eligible === true && tables.every(x => x.ok) && logsClear;
@@ -182,9 +211,16 @@ export async function retirement({ query, logs }, evidence = [], isImported = wa
   const retainActiveTables = tables.filter(x => x.retainedActive).map(x => x.table);
   const usageClear = fallbacks.every(x => x.complete && x.uses === 0);
   const walStillImported = isImported() !== false;
-  return { checkedAt: status.checked_at, reviewOnly: true, database, retiredDatabase, dropEligibleTables,
+  const report = { checkedAt: status.checked_at, reviewOnly: true, database, retiredDatabase, dropEligibleTables,
     retainActiveTables, tables, log, fallbacks, usageClear, walStillImported,
     decision: (database || retiredDatabase) && usageClear && !walStillImported ? 'REVIEW' : 'HOLD' };
+  report.diagnostics = {
+    retiredNonZeroReads: tables.filter(x => retiredTargets.includes(x.table) && x.reads > 0)
+      .map(({ table, reads, writes }) => ({ table, reads, writes })),
+    logExpiredGaps,
+    fallbackBlockers: fallbackBlockers(fallbacks, evidence, now),
+  };
+  return report;
 }
 
 export const evidenceFile = path.join(os.homedir(), 'SYNK_보안', '폴백관측_일별집계.json');

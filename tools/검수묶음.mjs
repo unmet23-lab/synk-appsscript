@@ -4227,6 +4227,21 @@ export function 집계하기(목록, 결과들, 표, G결과들 = [], C결과들
   return { 한줄, 아르곤: 아, GPT: 지, 페이블: 페, 묶음상태, G묶음상태, 막힘, G보냄, G막힘, 페이블있음, 열린, 조건, 배포조건충족: !조건.length,
     안함: 표.지적.filter(x => x.처리 && x.처리 !== '반영'), 미정: 표.지적.filter(x => !x.처리) };
 }
+/** 집계 보고용 SYNK-Guard-1 자문 한 줄 — P0·P1을 풀어 통과한 다시 사슬만, 읽기 전용 예측으로 본다.
+ * 적중 통계(기록검수자문적중)는 확인에서만 쌓으므로 여기서는 통과패치자문을 부르지 않는다(중복 집계 방지). 실패하면 빈 줄(Fail-Open). */
+export async function 집계자문줄(확인, 고리들, 옵션 = {}) {
+  try {
+    if (확인?.통과 !== true || !Array.isArray(고리들) || 고리들.length <= 1) return '';
+    const 거리 = 통과패치포집거리(확인, 고리들);
+    if (!거리) return '';
+    const 진단 = require('./lib/검수고유진단.js');
+    const { category, enforce, truncated, passed, findingCount } = 거리.stateSnapshot || {};
+    const answer = await 진단.검수고유예측({ task: 거리.taskSignature, category, enforce, truncated, passed, findingCount, ...옵션 });
+    if (answer?.ok !== true) return '';
+    const { task, verdict, confidence, matchedVariant } = answer;
+    return 진단.검수자문보고줄({ 고유진단: { engine: 'SYNK-Guard-1', task, verdict, confidence, matchedActual: verdict === 'resolved', matchedVariant } });
+  } catch { return ''; }
+}
 function 집계글(목록, 결과들, 표, s) {
   const 셈글 = c => `P0 ${c.등급.P0}·P1 ${c.등급.P1}·P2 ${c.등급.P2}·P3 ${c.등급.P3} · 반영 ${c.반영만}·일부 ${c.일부}·안 함 ${c.안함}·재현 안 됨 ${c.재현안됨}·후속 ${c.후속}${c.한계 ? `·한계 ${c.한계}` : ''}·미정 ${c.미정}`;
   const 상태글 = 상태 => 상태.map(b => `${b.이름} ${b.상태}${b.입력같음 === false ? '(입력 SHA 다름)' : ''}${b.초 != null ? ` ${b.초}초` : ''}${b.빠진항목.length ? `(빠짐 ${b.빠진항목.length})` : ''}`).join(' · ');
@@ -4411,8 +4426,13 @@ async function main(argv) {
   if (목록.갈래 === '합침' && !['확인', '집계'].includes(o.명령)) { 틀림(`${목록.이름}은 합침 고리다 — 검수자를 부르지 않는 기계 대조라 ${o.명령}을 하지 않는다(확인 · 집계만). 고침이 있으면 다시 <새 이름> --앞 ${목록.이름}`); return 2; }
   if (o.명령 === '확인') {
     const { 결과: r, 고리들 } = 검수확인고리포함(폴더, { 저장소: o.저장소 });
-    console.log(JSON.stringify(r, null, 2));
     const 코드 = r.통과 ? 0 : 1;
+    // SYNK-Guard-1 자문은 판정 · 종료 코드가 정해진 뒤 통과한 사슬에만 붙이는 출력용 사본이다(Fail-Open — 실패하거나 활성 규칙이 없으면 r 그대로)
+    let 출력 = r;
+    if (r.통과 === true) {
+      try { const { 통과패치자문 } = require('./lib/검수고유진단.js'); 출력 = (await 통과패치자문(r, { 고리들 })) ?? r; } catch { 출력 = r; }
+    }
+    console.log(JSON.stringify(출력, null, 2));
     // 학습 스풀은 판정 · 출력 · 종료 코드가 정해진 뒤에만, 실패해도 무시한다(Fail-Open)
     try { await 스풀기록_통과패치(r, 고리들); } catch { /* 무시 */ }
     return 코드;
@@ -4569,9 +4589,14 @@ async function main(argv) {
       F결과들: 목록.갈래 === '델타' ? 결과들읽기(폴더, 목록, 'Fable') : [] }));
     try { 목록.한계사슬머리 = 사슬머리이름(폴더); } catch { 목록.한계사슬머리 = null; }
     const s = 집계하기(목록, 결과들, 표, G결과들, C결과들, F결과들);
-    const 확인 = 검수확인(폴더, { 저장소: o.저장소 });
+    const { 결과: 확인, 고리들 } = 검수확인고리포함(폴더, { 저장소: o.저장소 });
     s.조건 = 확인.사유; s.배포조건충족 = 확인.통과; s.다시 = 확인.다시 || null; s.사슬 = 확인.증명?.사슬 || null;
-    const 글 = 집계글(목록, 결과들, 표, s);
+    let 글 = 집계글(목록, 결과들, 표, s);
+    const 자문줄 = await 집계자문줄(확인, 고리들);
+    if (자문줄) {
+      const 줄들 = 글.split('\n'), 자리 = 줄들.findIndex(x => x.startsWith('- 배포 조건'));
+      if (자리 >= 0) { 줄들.splice(자리 + 1, 0, 자문줄); 글 = 줄들.join('\n'); }
+    }
     md쓰기(path.join(폴더, '보고.md'), 글);
     // 첫 덩이(한 줄 집계·묶음·셈·배포 조건)만 — 제목 다음부터 첫 빈 줄까지
     const 줄들 = 글.split('\n').slice(2);

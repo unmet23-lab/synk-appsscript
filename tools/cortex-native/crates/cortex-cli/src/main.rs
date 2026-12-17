@@ -16,10 +16,10 @@ fn main() {
         }
         return;
     }
-    if args == ["--optional-commands"] {
+    if args == ["--optional-commands"] || args == ["--commands"] {
         println!("solio-isolation-stream diff-test-weakening ledger-scrub public-scan stale-scan");
         println!(
-            "vault-encrypt vault-decrypt vault-hash-md5-sha256 secret-token-scan git-diff-classify retired-paths"
+            "vault-encrypt vault-decrypt vault-hash-md5-sha256 secret-token-scan git-diff-classify retired-paths retired-paths-scan"
         );
         return;
     }
@@ -59,7 +59,7 @@ fn main() {
             })
     } else if matches!(
         args[0].as_str(),
-        "retired-paths" | "import-graph" | "ledger-scrub" | "diff-test-weakening" | "public-scan"
+        "retired-paths" | "retired-paths-scan" | "import-graph" | "ledger-scrub" | "diff-test-weakening" | "public-scan"
             | "stale-scan"
     ) {
         // The full index can contain hundreds of MB of JSON strings.

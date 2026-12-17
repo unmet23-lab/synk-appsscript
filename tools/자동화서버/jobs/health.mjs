@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { 목록읽기, JSON읽기, 원자JSON, 상태들, 못돈건너뜀 } from '../lib/공통.mjs';
-import { 시간, 알리기 } from './shared.mjs';
+import { 시간, 알리기, 링크없는폴더 } from './shared.mjs';
+import { exportWal } from './nightly-qa.mjs';
 
 /** 디스크 · 스왑을 읽는다(못 읽으면 null). */
 export function 기계상태(p) {
@@ -46,7 +47,24 @@ async function health(c) {
   let ok = true;
   if (걸림.length) ok = await 알리기(c, [`[SYNK 자동화 서버] 점검에서 ${걸림.length}건이 걸렸어요.`, ...걸림.map((x) => `· ${x.id}: ${x.까닭}`), '자세히: node tools/자동화서버/설치.mjs --확인'].join('\n'));
   원자JSON(file, { firstSeen, checkedAt: new Date(c.now()).toISOString(), issues: 걸림 }, 0o660);
-  return ok ? { status: 'ok', code: 걸림.length ? 'NOTIFIED' : null, detail: { issues: 걸림.length } } : { status: 'failed', code: 'SEND_FAILED', detail: { issues: 걸림.length } };
+  const detail = { issues: 걸림.length };
+  // UTC 자정 직후 전날의 연속 관측을 다시 확인한다. 실패해도 건강 판정과 알림은 유지한다.
+  if (typeof c.run === 'function' && c.p?.repo) {
+    try {
+      const dir = path.join(c.p.repo, 'tools', 'worker-loop');
+      if (링크없는폴더(c.p.repo, dir) === 'ok' && fs.lstatSync(path.join(dir, 'wal-telemetry.cjs'), { throwIfNoEntry: false })?.isFile()) {
+        // 실행기만 주입한 경우에도 부모의 환경이나 자격을 물려주지 않는다.
+        await exportWal(typeof c.childEnv === 'function' ? c : { ...c, node: c.node ?? process.execPath, childEnv: extra => extra });
+        detail.walExport = 'ok';
+      }
+    } catch (error) {
+      // 자식의 출력이나 경로가 섞일 수 있는 오류 문장은 상태 기록에 싣지 않는다.
+      const known = ['WAL_PROBE_MISSING', 'WAL_PROBE_FAILED', 'WAL_TELEMETRY_EMPTY', 'WAL_TELEMETRY_INVALID'];
+      const code = error?.code || (known.includes(error?.message) ? error.message : null);
+      detail.walExport = typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(code) ? code : 'WAL_EXPORT_FAILED';
+    }
+  }
+  return ok ? { status: 'ok', code: 걸림.length ? 'NOTIFIED' : null, detail } : { status: 'failed', code: 'SEND_FAILED', detail };
 }
 
 export { health };

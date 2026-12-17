@@ -78,6 +78,7 @@ fn execute_with_recent(
         }
         "purge-scan" => purge(payload, deadline),
         "retired-paths" => retired::execute(payload, deadline),
+        "retired-paths-scan" => retired::scan(request, deadline),
         "stale-scan" => stale::execute(request, deadline),
         _ => Err("CORTEX_NATIVE_UNKNOWN_COMMAND".into()),
     }
