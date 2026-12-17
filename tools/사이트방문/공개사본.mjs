@@ -149,7 +149,8 @@ function 유학자료검사(파일들) {
 // /korean/mongle/(미리 서울)은 앱이 /atlas/를 절대 경로로 불러 사본을 만들 수 없고, 보내는 코드는 experiences/mongle-app/lib/core-action.mjs다.
 // 몽골어 유학 쪽 일곱(/study-abroad/mn/…)은 tools/build-path-mn-pages.js가 짓고, 보내는 코드는 public/study-abroad/mn/assets/check-action.js다.
 export const 몽골어유학쪽 = Object.freeze(['/study-abroad/mn/', '/study-abroad/mn/jbnu-ug/', '/study-abroad/mn/jbnu-lang/', '/study-abroad/mn/wku-ug/', '/study-abroad/mn/wku-lang/', '/study-abroad/mn/jj-ug/', '/study-abroad/mn/this-week/']);
-export const 따로싣는화면 = new Set(['/world/', '/shift/solio/', '/en/shift/', '/korean/mongle/', ...몽골어유학쪽]);
+// /shift/ai-homework/(7일 AI 숙제)는 홈페이지 public/에 바로 있어 홈과 함께 싣고, 보내는 코드는 public/shift/ai-homework/core-action.mjs다.
+export const 따로싣는화면 = new Set(['/world/', '/shift/solio/', '/en/shift/', '/korean/mongle/', ...몽골어유학쪽, '/shift/ai-homework/']);
 
 // 공개 화면 등록표. 화면을 더할 때는 여기에 한 줄을 더하고 핵심행동목록.json에도 같은 행동을 적는다.
 // (Artist · Contents 허브 네 쪽은 사본을 만들지 않고 public/assets/v13/hub-action.js가 직접 보내므로 목록에만 있다.)

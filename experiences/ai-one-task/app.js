@@ -408,7 +408,7 @@ function renderDone() {
       shareCardRow(buildShareCardModel({
         taskTitle: task.title, roleLabel: roleById(roleId)?.label || '', before, after, totalSaved: t.net > 0 ? t.net : 0, streak: run,
       })),
-      h('p', { class: 'tomorrow' }, '내일 같은 업무에 1번 더 적용하세요'),
+      h('a', { class: 'primary tomorrow', href: '/shift/ai-homework/?' + new URLSearchParams({ role: roleId, task: taskId }) }, '7일 숙제로 이어 가기'),
       store.ok
         ? h('p', { class: 'note center' }, keepLabels.length
           ? `이 페이지를 다시 열면 오늘 입력한 ${keepLabels.join(', ')} 항목이 그대로 유지됩니다.`

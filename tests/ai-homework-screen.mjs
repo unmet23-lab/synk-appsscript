@@ -1,0 +1,402 @@
+// node tests/ai-homework-screen.mjs
+// 7일 AI 숙제(experiences/synk-home-v2/public/shift/ai-homework/)를 실제 Chrome으로 하루씩 넘기며 연다.
+// 공개 묶음에 싣지 않는 시험이다. 사이트는 https://synk.im 을 흉내 낸다: public/ 파일과 방문 셈 자산 대역만 내주고,
+// 그 밖으로 나가는 요청은 막고 적는다. 서버로 가는 것이 행동 이름 일곱뿐인지, 브라우저당 한 번인지도 여기서 본다.
+// 캡처와 결과는 .tmp/ai-homework-screen/<실행>/에 남는다.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { chromium } from 'playwright';
+import { COPY } from '../experiences/synk-home-v2/public/shift/ai-homework/data.mjs';
+import { HOMEWORK_ACTIONS, HOMEWORK_PAGE } from '../experiences/synk-home-v2/public/shift/ai-homework/core-action.mjs';
+
+const require = createRequire(import.meta.url);
+const { 화면시험, 닫기 } = require('../tools/lib/화면시험.cjs');
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const PUBLIC = path.join(ROOT, 'experiences/synk-home-v2/public');
+const SITE = 'https://synk.im';
+const START = `${SITE}${HOMEWORK_PAGE}`;
+const FORM_ACTION = 'https://docs.google.com/forms/d/e/screen-test/formResponse';
+const VISIT_STUB = `export const FORM = { action: '${FORM_ACTION}', record: 'entry.1' };
+export const counting = () => true;
+export const pageOf = (href) => new URL(href).pathname;
+`;
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
+const KST = (s) => new Date(`${s}+09:00`);
+const INSTAGRAM = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 360.0.0.0';
+
+const out = path.join(ROOT, '.tmp/ai-homework-screen');
+fs.mkdirSync(out, { recursive: true });
+const run = fs.mkdtempSync(path.join(out, 'run-'));
+const results = [];
+
+async function open(browser, name, { width, height, blocked = false, ua, seed } = {}) {
+  const context = await browser.newContext({
+    viewport: { width, height }, deviceScaleFactor: 1, isMobile: width < 800, hasTouch: width < 800,
+    serviceWorkers: 'block', reducedMotion: 'reduce', locale: 'ko-KR', timezoneId: 'Asia/Seoul', ...(ua ? { userAgent: ua } : {}),
+  });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SITE });
+  const log = { name, errors: [], unexpected: [], missing: [], actions: [], calendar: [], shots: [] };
+  await context.route('**/*', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.href.startsWith(FORM_ACTION) && req.method() === 'POST') {
+      log.actions.push(JSON.parse(new URLSearchParams(req.postData() || '').get('entry.1')));
+      return route.fulfill({ status: 200, body: '' });
+    }
+    if (url.origin === 'https://calendar.google.com') {
+      log.calendar.push(url.href);
+      return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>calendar</title>' });
+    }
+    if (url.origin !== SITE || req.method() !== 'GET') { log.unexpected.push(`${req.method()} ${url.href}`); return route.abort(); }
+    if (url.pathname === '/assets/v10/visit-count.js') return route.fulfill({ contentType: 'text/javascript', body: VISIT_STUB });
+    let rel = decodeURIComponent(url.pathname);
+    if (rel.endsWith('/')) rel += 'index.html';
+    const file = path.join(PUBLIC, rel);
+    if (!file.startsWith(PUBLIC) || !fs.existsSync(file)) { log.missing.push(rel); return route.fulfill({ status: 404, body: '' }); }
+    return route.fulfill({ contentType: MIME[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file) });
+  });
+  await context.addInitScript(({ blocked, seed }) => {
+    if (blocked) {
+      Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('저장 거부 시험', 'SecurityError'); } });
+    } else if (seed && !sessionStorage.getItem('seeded')) {
+      localStorage.setItem('synk-ai-homework-v1', JSON.stringify(seed));
+      sessionStorage.setItem('seeded', '1');
+    }
+  }, { blocked, seed });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  page.on('console', (m) => { if (m.type() === 'error') log.errors.push(m.text()); });
+  page.on('pageerror', (e) => log.errors.push(e.message));
+  results.push(log);
+  return { context, page, log };
+}
+
+// 가로 넘침: 문서 폭과, 화면 밖으로 나간 요소
+async function overflow(page) {
+  return page.evaluate(() => {
+    const vw = window.visualViewport?.width ?? innerWidth;
+    const wide = [];
+    for (const el of document.querySelectorAll('body *')) {
+      if (el.closest('.vh') || el.tagName === 'TEXTAREA') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width && (r.right > vw + 1 || r.left < -1)) wide.push(`${el.tagName.toLowerCase()}.${el.className || ''} ${Math.round(r.left)}~${Math.round(r.right)}`);
+    }
+    return { doc: document.documentElement.scrollWidth, vw, wide: wide.slice(0, 8) };
+  });
+}
+
+async function shot(page, log, label) {
+  const o = await overflow(page);
+  assert.ok(o.doc <= o.vw + 1 && o.wide.length === 0, `${log.name} ${label} 가로 넘침 ${JSON.stringify(o)}`);
+  const file = path.join(run, `${log.name}-${label}.png`);
+  await page.screenshot({ path: file, fullPage: true });
+  log.shots.push(path.basename(file));
+}
+
+const h1 = (page) => page.locator('h1').innerText();
+const flat = (s) => s.replace(/\s+/g, ' ').trim();
+
+async function gotoDay(page, date, search = '?s=2026-12-17') {
+  await page.clock.setFixedTime(KST(date));
+  await page.goto(`${START}${search}`);
+  await page.locator('h1').waitFor();
+}
+
+// 한 사람이 1일부터 7일까지 걷는다
+async function walk(browser, name, width, height) {
+  const { context, page, log } = await open(browser, name, { width, height });
+  try {
+    await page.clock.setFixedTime(KST('2026-12-17T08:00:00'));
+    await page.goto(`${START}?role=shop&task=promo`);
+    await page.getByRole('button', { name: COPY.start.today_start }).waitFor();
+    assert.equal(flat(await h1(page)), flat(COPY.start.title));
+    assert.match(await page.locator('.task-line').innerText(), /가게 홍보 글/);
+    const ics = decodeURIComponent((await page.getByRole('link', { name: COPY.start.ics_button }).getAttribute('href')).replace(/^data:text\/calendar;charset=utf-8,/, ''));
+    for (const part of ['RRULE:FREQ=DAILY;COUNT=7', 'TRIGGER:PT0M', 'DTSTART:20261217T090000', 'DTEND:20261217T091500', `URL:${START}?s=2026-12-17`]) {
+      assert.ok(ics.includes(part), `.ics에 ${part}`);
+    }
+    await shot(page, log, '0-start');
+
+    const [popup] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: COPY.start.google_button }).click()]);
+    await popup.close();
+    const g = new URL(log.calendar[0]);
+    assert.equal(g.searchParams.get('action'), 'TEMPLATE');
+    assert.equal(g.searchParams.get('recur'), 'RRULE:FREQ=DAILY;COUNT=7');
+    assert.equal(g.searchParams.get('dates'), '20261217T090000/20261217T091500');
+    assert.equal(g.searchParams.get('ctz'), 'Asia/Seoul');
+    assert.ok(g.searchParams.get('details').includes(`${START}?s=2026-12-17`));
+    await page.locator('.confirm').waitFor();
+    assert.match(await page.locator('.confirm').innerText(), /오늘 오전 9:00/);
+    assert.equal(new URL(page.url()).search, '?s=2026-12-17');
+    await shot(page, log, '0-start-added');
+
+    // 1일: 넘어온 일 이름이 채워져 있고, 시간을 적고 「다 했어요」
+    await page.getByRole('link', { name: COPY.start.open_day1 }).click();
+    assert.equal(await h1(page), COPY.days[0].title);
+    assert.equal(await page.locator('#f-task').inputValue(), '가게 홍보 글');
+    await page.locator('#f-task').fill('');
+    await page.getByRole('button', { name: COPY.common.done }).click();
+    assert.equal(await page.locator('.done-row .status').innerText(), COPY.common.done_after);
+    await page.locator('#f-task').fill('가게 홍보 글');
+    await page.locator('#f-per').fill('3');
+    await page.locator('#f-min').fill('abc');
+    await page.getByRole('button', { name: COPY.common.done }).click();
+    assert.equal(await page.locator('.done-row .status').innerText(), COPY.common.number_error);
+    await page.locator('#f-min').fill('30');
+    await page.locator('#f-won').fill('500');
+    await page.getByRole('button', { name: COPY.common.done }).click();
+    assert.equal(await page.locator('.done-row .status').innerText(), COPY.common.won_error);
+    await page.locator('#f-won').fill('20,000');
+    await page.getByRole('button', { name: COPY.common.done }).click();
+    // 달력에 알림을 넣고 시작했으니 내일 알림을 누르라고 한다
+    assert.equal(await page.locator('.done-row .status').innerText(), `${COPY.common.saved_line} ${COPY.common.done_after}`);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
+    assert.deepEqual(saved.d1, { perWeek: 3, minutes: 30, hourly: 20000 });
+    await shot(page, log, '1');
+
+    for (let n = 2; n <= 6; n++) {
+      await gotoDay(page, `2026-12-${16 + n}T09:05:00`);
+      assert.equal(await h1(page), COPY.days[n - 1].title, `${n}일 제목`);
+      assert.equal(await page.locator('.where').innerText(), `${n}일째 / 7일`);
+      if (n === 2) {
+        await page.getByRole('button', { name: COPY.common.copy }).click();
+        await page.getByText(COPY.common.copied).waitFor();
+        // Windows 클립보드는 줄바꿈을 CRLF로 돌려준다
+        assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'), COPY.days[1].template);
+      }
+      if (n === 3) {
+        // 지난 숙제로 1일을 열고 오늘로 돌아온다
+        await page.locator('.past').getByRole('link', { name: '1일' }).click();
+        assert.equal(await h1(page), COPY.days[0].title);
+        assert.match(await page.locator('.hero .task-line').innerText(), /지난 1일째/);
+        assert.equal(await page.locator('#f-min').inputValue(), '30');
+        await page.getByRole('link', { name: COPY.common.today_link }).click();
+        assert.equal(await h1(page), COPY.days[2].title);
+      }
+      if (n === 4) {
+        await page.locator('#f-run').fill('2');
+        await page.locator('#f-fix').fill('700');
+        await page.getByRole('button', { name: COPY.common.done }).click();
+        assert.equal(await page.locator('.done-row .status').innerText(), COPY.common.minutes_error);
+        await page.locator('#f-fix').fill('5');
+      }
+      if (n === 6) {
+        await page.getByRole('button', { name: COPY.days[5].choose_scheduled }).click();
+        await page.getByText(COPY.days[5].chosen).waitFor();
+      }
+      await page.getByRole('button', { name: COPY.common.done }).click();
+      await shot(page, log, String(n));
+    }
+
+    // 7일: 예약 길 질문, 썼어요, 계산 구간(30분 이상), 기록 카드, 솔리오 한 걸음
+    await gotoDay(page, '2026-12-23T09:05:00');
+    assert.equal(await h1(page), COPY.day7.title);
+    assert.equal(await page.locator('#q-ask').innerText(), COPY.day7.q_scheduled);
+    await page.getByRole('button', { name: COPY.day7.applied }).click();
+    const calc = page.locator('.bands .calc');
+    assert.match(await calc.innerText(), new RegExp(COPY.day7.band_30plus));
+    await calc.click();
+    const card = page.locator('.card');
+    await card.waitFor();
+    const text = flat(await card.innerText());
+    for (const part of ['가게 홍보 글', '1시간 9분', '4시간 59분', '99,700원', '전 30분에서 돌린 2분, 고치고 확인한 5분']) assert.ok(text.includes(part), `카드에 ${part}: ${text}`);
+    assert.equal(await page.getByRole('link', { name: COPY.day7.next_solio_button }).getAttribute('href'), '/shift/solio/');
+    assert.equal(await page.getByRole('link', { name: COPY.day7.next_lecture_button }).count(), 0);
+    await shot(page, log, '7-card');
+
+    // 다시 열어도, 8일째에 열어도 7일 쪽이고 행동은 다시 나가지 않는다
+    await gotoDay(page, '2026-12-25T21:00:00');
+    assert.equal(await h1(page), COPY.day7.title);
+    await page.locator('.card').waitFor();
+    await page.waitForTimeout(300);
+    assert.deepEqual(log.actions.map((a) => a.행동), ['ai_homework_calendar', 'ai_homework_day7', 'ai_homework_applied', 'ai_homework_saved_30plus']);
+  } finally { await 닫기(context); }
+  return log;
+}
+
+// 저장이 막힌 브라우저: 달력 없이 오늘부터 시작, 7일째에 길과 시간을 다시 묻고, 줄지 않은 카드와 출강 한 걸음
+async function blockedStorage(browser) {
+  const { context, page, log } = await open(browser, 'blocked-390', { width: 390, height: 844, blocked: true });
+  try {
+    await page.clock.setFixedTime(KST('2026-12-17T10:00:00'));
+    await page.goto(START);
+    const before = await page.evaluate(() => history.length);
+    await page.getByRole('button', { name: COPY.start.today_start }).click();
+    assert.equal(await h1(page), COPY.days[0].title);
+    assert.equal(await page.evaluate(() => history.length), before, '「오늘부터 시작」은 이력을 쌓지 않는다');
+    await page.getByRole('link', { name: COPY.start.calendar_head }).click();
+    await page.getByRole('link', { name: COPY.start.google_button }).waitFor();
+    assert.equal(new URL(page.url()).search, '?s=2026-12-17&cal=1');
+    await page.goBack();
+    assert.equal(await h1(page), COPY.days[0].title);
+    await page.getByText(COPY.common.storage_note).waitFor();
+    await page.getByRole('button', { name: COPY.common.done }).click();
+    // 달력 없이 시작했으니 알림 대신 이 주소를 다시 열라고 한다
+    assert.equal(await page.locator('.done-row .status').innerText(), COPY.common.done_after_nocal);
+    await shot(page, log, '1');
+
+    await gotoDay(page, '2026-12-17T10:00:00', '?s=2026-12-11');
+    assert.equal(await h1(page), COPY.day7.title);
+    await page.getByRole('button', { name: COPY.day7.path_calendar }).click();
+    await page.locator('#t-before').fill('10');
+    await page.locator('#t-per').fill('2');
+    await page.locator('#t-run').fill('5');
+    await page.locator('#t-fix').fill('8');
+    await page.getByRole('button', { name: COPY.day7.times_save }).click();
+    assert.equal(await page.locator('#q-ask').innerText(), COPY.day7.q_calendar);
+    await page.getByRole('button', { name: COPY.day7.applied }).click();
+    await page.locator('.bands .calc').click();
+    await page.locator('.card .zero').waitFor();
+    assert.equal(await page.locator('.card .zero').innerText(), COPY.day7.card_zero);
+    assert.equal(await page.getByRole('link', { name: COPY.day7.card_zero_link }).getAttribute('href'), '/shift/ai-homework/?s=2026-12-11&d=5');
+    assert.equal(await page.getByRole('link', { name: COPY.day7.next_lecture_button }).getAttribute('href'), '/ai/#ask');
+    await shot(page, log, '7-zero');
+    await page.waitForTimeout(300);
+    assert.deepEqual(log.actions.map((a) => a.행동), ['ai_homework_day7', 'ai_homework_applied', 'ai_homework_saved_none']);
+  } finally { await 닫기(context); }
+  return log;
+}
+
+// 인스타그램 안: .ics 대신 안내와 주소 복사. 7일째 「아직이에요」는 4일로 돌아가는 한 줄만
+async function inApp(browser) {
+  const seed = { v: 1, s: '2026-12-11', time: '21:00', task: '', done: [1, 2, 3, 4, 5, 6], d1: { minutes: 30, perWeek: 3 }, d4: { run: 2, fix: 5 }, path: 'calendar', answer: null, band: null };
+  const { context, page, log } = await open(browser, 'instagram-390', { width: 390, height: 844, ua: INSTAGRAM });
+  try {
+    await page.clock.setFixedTime(KST('2026-12-17T08:00:00'));
+    await page.goto(START);
+    await page.getByText(COPY.start.inapp_note).waitFor();
+    assert.equal(await page.getByRole('link', { name: COPY.start.ics_button }).count(), 0);
+    await page.getByRole('button', { name: COPY.start.copy_link }).click();
+    await page.getByText(COPY.start.copied).waitFor();
+    await shot(page, log, '0-start');
+    await page.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: () => Promise.reject(new Error('막힘')) });
+      document.execCommand = () => false;
+    });
+    await page.getByRole('button', { name: COPY.start.copy_link }).click();
+    await page.getByText(COPY.common.copy_fail).waitFor();
+    assert.equal(await page.locator('.url-box').innerText(), page.url());
+    assert.equal(await page.locator('.cal .status.warn').evaluate((el) => getComputedStyle(el).color), 'rgb(255, 138, 138)');
+    await shot(page, log, '0-start-copy-fail');
+  } finally { await 닫기(context); }
+
+  const second = await open(browser, 'not-yet-1440', { width: 1440, height: 900, seed });
+  try {
+    await gotoDay(second.page, '2026-12-17T21:05:00', '?s=2026-12-11');
+    await second.page.getByRole('button', { name: COPY.day7.not_yet }).click();
+    await second.page.getByText(COPY.day7.not_yet_line).waitFor();
+    assert.equal(await second.page.getByRole('link', { name: COPY.day7.not_yet_link }).getAttribute('href'), '/shift/ai-homework/?s=2026-12-11&d=4');
+    assert.equal(await second.page.locator('.bands').count(), 0);
+    await shot(second.page, second.log, '7-not-yet');
+    await second.page.waitForTimeout(300);
+    assert.deepEqual(second.log.actions.map((a) => a.행동), ['ai_homework_day7', 'ai_homework_not_yet']);
+    await second.page.getByRole('link', { name: '3일' }).click();
+    assert.equal(await h1(second.page), COPY.days[2].title);
+    assert.equal(await second.page.locator('.done-row .status').innerText(), COPY.common.done_past);
+    await shot(second.page, second.log, '3-past');
+  } finally { await 닫기(second.context); }
+
+  // 과정이 끝난 브라우저로 「내 일 하나」에서 새 일을 들고 다시 오면 시작 쪽에서 새 과정을 연다
+  const third = await open(browser, 'again-390', { width: 390, height: 844, seed: { ...seed, task: '지난 일' } });
+  try {
+    await third.page.clock.setFixedTime(KST('2026-12-30T10:00:00'));
+    await third.page.goto(`${START}?role=shop&task=promo`);
+    await third.page.getByRole('button', { name: COPY.start.today_start }).waitFor();
+    assert.match(await third.page.locator('.task-line').innerText(), /가게 홍보 글/);
+    assert.equal(await third.page.locator('.old-cal').innerText(), COPY.start.old_calendar_note);
+    await shot(third.page, third.log, '0-again-start');
+    await third.page.getByRole('button', { name: COPY.start.today_start }).click();
+    assert.equal(await h1(third.page), COPY.days[0].title);
+    assert.equal(new URL(third.page.url()).search, '?s=2026-12-30');
+    assert.equal(await third.page.locator('#f-task').inputValue(), '가게 홍보 글');
+    assert.equal(await third.page.locator('.done-row .btn').getAttribute('aria-pressed'), 'false');
+    const kept = await third.page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
+    assert.deepEqual([kept.s, kept.time, kept.done, kept.d1, kept.path], ['2026-12-30', null, [], {}, null]);
+    await shot(third.page, third.log, '0-again');
+    await third.page.getByRole('button', { name: COPY.common.done }).click();
+    assert.equal(await third.page.locator('.done-row .status').innerText(), `${COPY.common.saved_line} ${COPY.common.done_after_nocal}`);
+    // F3: 1일째 바닥에서 다시 연 시작 쪽은 그사이 날이 바뀌어도 하던 과정의 시작일로 달력을 넣고 기록을 지킨다
+    await third.page.getByRole('link', { name: COPY.start.calendar_head }).click();
+    await third.page.clock.setFixedTime(KST('2026-12-31T00:10:00'));
+    const [pop] = await Promise.all([third.context.waitForEvent('page'), third.page.getByRole('link', { name: COPY.start.google_button }).click()]);
+    await pop.close();
+    assert.equal(new URL(third.log.calendar.at(-1)).searchParams.get('dates'), '20261230T090000/20261230T091500');
+    await third.page.waitForFunction((t) => document.querySelector('h1')?.innerText === t, COPY.days[1].title);
+    const kept2 = await third.page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
+    assert.deepEqual([kept2.s, kept2.time, kept2.done], ['2026-12-30', '09:00', [1]]);
+    // FA2: 1일째 바닥에서 다시 연 시작 쪽의 「오늘부터 시작」도 날이 바뀌었으면 하던 과정으로 돌아간다
+    await third.page.goto(`${START}?s=2026-12-30&cal=1`);
+    assert.equal(await third.page.locator('.old-cal').count(), 0);
+    await third.page.getByRole('button', { name: COPY.start.today_start }).click();
+    await third.page.waitForFunction((t) => document.querySelector('h1')?.innerText === t, COPY.days[1].title);
+    const kept3 = await third.page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
+    assert.deepEqual([kept3.s, kept3.time, kept3.done], ['2026-12-30', '09:00', [1]]);
+    // FA1: 다시 시작하기 전의 옛 알림(앞선 시작일)은 이 기기 과정을 열고 기록을 지킨다
+    await third.page.goto(`${START}?s=2026-12-11`);
+    await third.page.waitForFunction((t) => document.querySelector('h1')?.innerText === t, COPY.days[1].title);
+    assert.equal(new URL(third.page.url()).search, '?s=2026-12-30');
+    const kept4 = await third.page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
+    assert.deepEqual([kept4.s, kept4.time, kept4.done], ['2026-12-30', '09:00', [1]]);
+    // 옛 알림의 시작 쪽 주소(cal=1)도 이 기기 과정의 시작일로 달력을 넣는다
+    await third.page.goto(`${START}?s=2026-12-11&cal=1`);
+    const [pop2] = await Promise.all([third.context.waitForEvent('page'), third.page.getByRole('link', { name: COPY.start.google_button }).click()]);
+    await pop2.close();
+    assert.equal(new URL(third.log.calendar.at(-1)).searchParams.get('dates'), '20261230T090000/20261230T091500');
+    const kept5 = await third.page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
+    assert.deepEqual([kept5.s, kept5.done], ['2026-12-30', [1]]);
+    // 이 기기 과정보다 늦은 시작일(다른 곳에서 새로 시작한 과정)은 지난 기록을 섞지 않고 비운다
+    await third.page.goto(`${START}?s=2026-12-31`);
+    await third.page.waitForFunction((t) => document.querySelector('h1')?.innerText === t, COPY.days[0].title);
+    const other = await third.page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
+    assert.deepEqual([other.s, other.done, other.task], ['2026-12-31', [], '']);
+  } finally { await 닫기(third.context); }
+
+  // F5: 과정 중에 「내 일 하나」에서 다른 일을 들고 오면 하던 숙제를 잇고, 새 일로 다시 시작할 수 있다
+  const fourth = await open(browser, 'switch-390', { width: 390, height: 844, seed: { ...seed, s: '2026-12-15', done: [1], task: '지난 일' } });
+  try {
+    await fourth.page.clock.setFixedTime(KST('2026-12-17T10:00:00'));
+    await fourth.page.goto(`${START}?role=shop&task=promo`);
+    assert.equal(await h1(fourth.page), COPY.days[2].title);
+    await fourth.page.locator('.entry-note').waitFor();
+    assert.match(await fourth.page.locator('.entry-note').innerText(), /「가게 홍보 글」/);
+    await shot(fourth.page, fourth.log, '3-switch');
+    // 터치 기기에서는 누른 단추에 hover 노란색이 남지 않는다
+    assert.equal(await fourth.page.evaluate(() => matchMedia('(hover: hover)').matches), false);
+    await fourth.page.getByRole('button', { name: COPY.common.entry_restart }).click();
+    await fourth.page.getByRole('button', { name: COPY.start.today_start }).waitFor();
+    assert.equal(await fourth.page.locator('.old-cal').innerText(), COPY.start.old_calendar_note);
+    await shot(fourth.page, fourth.log, '0-restart');
+    assert.match(await fourth.page.locator('.task-line').innerText(), /가게 홍보 글/);
+    const fresh = await fourth.page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
+    assert.deepEqual([fresh.s, fresh.done, fresh.task], [null, [], '가게 홍보 글']);
+  } finally { await 닫기(fourth.context); }
+}
+
+화면시험({ 분: 8 }, async () => {
+  const browser = await chromium.launch(process.env.SYNK_PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.SYNK_PLAYWRIGHT_CHROMIUM } : { channel: 'chrome' });
+  try {
+    await walk(browser, 'walk-1440', 1440, 900);
+    await walk(browser, 'walk-390', 390, 844);
+    await walk(browser, 'walk-320', 320, 640);
+    await blockedStorage(browser);
+    await inApp(browser);
+  } finally {
+    fs.writeFileSync(path.join(run, 'result.json'), JSON.stringify(results, null, 2));
+    await 닫기(browser);
+  }
+  for (const log of results) {
+    assert.deepEqual(log.errors, [], `${log.name} 콘솔 오류`);
+    assert.deepEqual(log.unexpected, [], `${log.name} 바깥 요청`);
+    assert.deepEqual(log.missing, [], `${log.name} 없는 파일`);
+    for (const a of log.actions) {
+      assert.deepEqual(Object.keys(a), ['판', '쪽', '행동']);
+      assert.equal(a.판, 'action-v1');
+      assert.equal(a.쪽, HOMEWORK_PAGE);
+      assert.ok(HOMEWORK_ACTIONS.includes(a.행동));
+    }
+  }
+  console.log(`통과: ${results.length}벌, 캡처 ${results.reduce((n, l) => n + l.shots.length, 0)}장 → ${path.relative(ROOT, run)}`);
+});

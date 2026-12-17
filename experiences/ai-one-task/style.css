@@ -602,10 +602,9 @@ details.tried-box summary {
   min-height: 1.5em;
   text-align: center;
 }
+/* 끝낸 일을 7일 AI 숙제(/shift/ai-homework/)로 잇는 단추 */
 .tomorrow {
   margin: 24px 0 8px;
-  font-weight: 700;
-  text-align: center;
 }
 .next-help {
   margin: 32px 0 8px;

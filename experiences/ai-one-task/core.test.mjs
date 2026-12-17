@@ -287,7 +287,8 @@ test('절감 시간 카드: 확정 문구와 자리(.done 안의 .share-card-row
 });
 
 test('renderFill의 doCopy 복사 성공 · 실패 구조는 그대로다(공개 사본 송신 주입 계약)', () => {
-  const app = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  // Windows 작업본은 줄끝이 CRLF라 LF로 맞춘 뒤 본다
+  const app = readFileSync(new URL('./app.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.match(app, /    copyBtn\.after\(copyNote\);\n    const ok = await copyText\(p\.text\);\n    if \(ok\) \{\n      if \(!copyBtn\.isConnected\) return;/);
   assert.match(app, /      save\(\);\n    \} else \{\n      if \(!copyBtn\.isConnected\) return;\n      selectNode\(preview\);/);
 });
