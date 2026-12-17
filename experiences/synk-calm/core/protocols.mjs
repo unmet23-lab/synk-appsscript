@@ -1,4 +1,5 @@
 // SYNK Calm 정본 프로토콜과 확정 문구표. 문구는 한 글자도 바꾸지 않는다.
+// 문구는 효과나 치료를 단정하지 않는다. 앱 소개서 13쪽 「약속하지 않는 것」과 맞추고, 연구 요약에는 그 연구가 살핀 것만 적는다(2026-12-18).
 
 const deepFreeze = (obj) => {
   if (obj && typeof obj === 'object' && !Object.isFrozen(obj)) {
@@ -11,8 +12,8 @@ const deepFreeze = (obj) => {
 export const BRAND = deepFreeze({
   name: 'SYNK Calm',
   division: 'SYNK SHIFT',
-  headline: '과열된 뇌를 3분 만에 식힙니다.',
-  subheadline: '과학적 근거가 확인된 호흡 리듬과 주파수 사운드로 자율신경과 집중력을 되돌립니다.',
+  headline: '일을 잠깐 멈추고 화면의 곡선을 따라 숨을 고릅니다.',
+  subheadline: '상황에 맞는 네 가지 장면에서 숨 곡선과 남은 초로 들숨과 날숨을 안내하고 여섯 가지 소리를 섞어 들려줍니다.',
 });
 
 export const LAYER_KEYS = Object.freeze(['brown', 'rain', 'wind', 'train', 'pad', 'breathWave']);
@@ -67,11 +68,11 @@ export const PROTOCOLS = deepFreeze([
     cardImage: './assets/state-reset.webp',
     shortTag: '깊은 한숨과 10초 호흡',
     situation: 'AI 작업으로 머리가 지끈거리고 긴장이 올라올 때',
-    mechanism: '두 번 짧게 들이마시고 길게 내쉬는 호흡으로 긴장을 풀고, 묵직한 저음 노이즈로 머리를 차분히 가라앉힙니다.',
+    mechanism: '두 번 마시고 길게 내쉬는 숨부터 세 단계로 흐르며, 깊은 폭포 저음과 따뜻한 화음, 호흡 물결 소리를 들려줍니다.',
     scienceLine: '순환 한숨 + 0.1Hz 호흡 공명 + 8.5Hz 알파 변조',
     citations: [
-      { authors: 'Balban et al.', year: 2023, journal: 'Cell Reports Medicine', summary: '하루 5분 순환 한숨이 일반 명상보다 호흡수와 생리적 각성을 빠르게 낮춤' },
-      { authors: 'Lehrer & Gevirtz', year: 2014, journal: 'Frontiers in Psychology', summary: '분당 6회(0.1Hz) 호흡이 혈압반사와 심박변이도(HRV)를 최대 공명 상태로 유도' },
+      { authors: 'Balban et al.', year: 2023, journal: 'Cell Reports Medicine', summary: '성인 108명에게 한 달간 매일 5분씩 순환 한숨 등 세 호흡법이나 마음챙김 명상을 하게 하고 기분과 불안, 호흡수, 심박, 심박변이도를 쟀습니다.' },
+      { authors: 'Lehrer & Gevirtz', year: 2014, journal: 'Frontiers in Psychology', summary: '심박변이도 바이오피드백이 작용하는 가능한 원리와 분당 약 6회 호흡의 공명 현상, 그 공명과 혈압반사의 관계, 공명 속도의 개인차를 총설로 정리했습니다.' },
     ],
     durationsSec: [180, 300, 600],
     defaultDurationSec: 180,
@@ -91,10 +92,10 @@ export const PROTOCOLS = deepFreeze([
     cardImage: './assets/state-focus.webp',
     shortTag: '집중을 돕는 리듬과 저음 노이즈',
     situation: '생각이 여러 갈래로 흩어져 한 가지 일에 붙지 않을 때',
-    mechanism: '귀에 거슬리는 고음을 덜어낸 노이즈로 잡념을 덮고, 일정한 진폭 리듬으로 한 가지 일에 초점을 모읍니다.',
+    mechanism: '5초 들숨과 7초 날숨을 안내하며, 높은 소리를 걸러 낸 저음 노이즈에 일정한 빠르기의 진폭 리듬을 얹어 들려줍니다.',
     scienceLine: '14Hz 베타 진폭 변조 + 브라운과 핑크 혼합 노이즈',
     citations: [
-      { authors: 'Woods, Loui et al.', year: 2024, journal: 'Communications Biology', summary: '베타 대역(12~20Hz) 진폭 변조 음악이 주의력 저하 성인의 신경 위상 고정과 지속 집중력을 개선' },
+      { authors: 'Woods, Loui et al.', year: 2024, journal: 'Communications Biology', summary: '진폭 변조 빠르기와 깊이를 바꾼 음악, 핑크 노이즈를 배경으로 주의력 어려움 정도별 성인의 지속 주의 과제 수행과 대학생의 fMRI와 뇌파 반응을 살폈습니다.' },
     ],
     durationsSec: [600, 1500, 2700],
     defaultDurationSec: 600,
@@ -114,10 +115,10 @@ export const PROTOCOLS = deepFreeze([
     cardImage: './assets/state-recover.webp',
     shortTag: '빗소리 결 노이즈와 느린 호흡',
     situation: '긴 화면 작업 뒤 눈과 머리가 묵직하게 지쳤을 때',
-    mechanism: '분당 6회 느린 호흡 리듬과 자연 빗소리 분포의 핑크 노이즈로 지친 눈과 머리의 긴장을 풉니다.',
+    mechanism: '5초 들숨과 5초 날숨에 맞춰 빗소리 결의 핑크 노이즈와 처마 위 빗소리, 새벽 숲 바람을 중심으로 들려줍니다.',
     scienceLine: '0.1Hz 호흡 공명 + 1/f 핑크 노이즈 + 6.5Hz 변조',
     citations: [
-      { authors: 'Lehrer et al.', year: 2020, journal: 'Applied Psychophysiology and Biofeedback', summary: '심박변이도 공명 호흡 훈련이 스트레스와 인지 피로 회복에 유의미한 효과 입증' },
+      { authors: 'Lehrer et al.', year: 2020, journal: 'Applied Psychophysiology and Biofeedback', summary: '심박변이도 바이오피드백 무작위 대조 연구 58편의 체계적 문헌고찰과 메타분석으로 불안, 우울, 수면 등 증상과 운동, 인지, 예술 수행을 분석했습니다.' },
     ],
     durationsSec: [600, 900, 1200],
     defaultDurationSec: 900,
@@ -140,7 +141,7 @@ export const PROTOCOLS = deepFreeze([
     mechanism: '긴 날숨 리듬과 함께 소리의 속도와 밝기가 서서히 낮아지다가 마지막에 조용히 꺼집니다.',
     scienceLine: '4초 들숨과 7초 날숨 + 7Hz에서 2.5Hz 하강 변조',
     citations: [
-      { authors: 'Zaccaro et al.', year: 2018, journal: 'Frontiers in Human Neuroscience', summary: '느리고 긴 날숨 호흡이 미주신경 활성과 부교감신경 전환을 촉진' },
+      { authors: 'Zaccaro et al.', year: 2018, journal: 'Frontiers in Human Neuroscience', summary: '건강한 성인의 분당 10회보다 느린 호흡법 연구 15편을 체계적 문헌고찰로 모아 자율신경 반응과 뇌 활동, 마음 상태가 어떻게 달라지는지 살폈습니다.' },
     ],
     durationsSec: [900, 1200, 1800],
     defaultDurationSec: 1200,
@@ -215,12 +216,12 @@ export const UX_COPY = deepFreeze({
   doneHeading: '회복을 마쳤습니다.',
   doneQuestion: '지금 머리가 얼마나 차분해졌나요',
   bestComboLabel: '가장 잘 맞은 조합',
-  bestComboEmpty: '첫 세션을 마치면 가장 효과가 좋았던 소리 조합이 여기에 기록됩니다.',
+  bestComboEmpty: '세션을 30초 넘게 이어 간 뒤 끝 화면에서 안정감 점수를 고르면 평균이 가장 높은 장면과 소리 조합이 기록됩니다.',
   weeklyMinutesLabel: '이번 주 회복 시간',
   avgCalmLabel: '평균 안정감',
   recent7DaysLabel: '최근 7일 회복 시간',
   recentHistoryLabel: '최근 기록',
-  scienceFooter: 'SYNK SHIFT 사운드 연구',
+  scienceFooter: '위 논문들은 장면 설계에 참고한 외부 연구이며, SYNK Calm 자체를 시험한 것이 아닙니다.',
 });
 
 export const PROTOCOL_IDS = Object.freeze(PROTOCOLS.map((p) => p.id));

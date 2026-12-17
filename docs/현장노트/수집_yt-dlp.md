@@ -41,7 +41,7 @@
 - [네이버 데이터랩은 curl로 부르면 접근 오류 쪽만 온다 — ego 쪽 안에서 page.fetch로 쇼핑인사이트 내부 주소를 부른다](#네이버-데이터랩은-curl로-부르면-접근-오류-쪽만-온다--ego-쪽-안에서-pagefetch로-쇼핑인사이트-내부-주소를-부른다-2026-10-30-claude)
 - [데이터랩 검색어 트렌드는 주·월 단위와 qcType을 받지 않고, 결과 숫자는 그래프 점에만 있다](#데이터랩-검색어-트렌드는-주월-단위와-qctype을-받지-않고-결과-숫자는-그래프-점에만-있다-2026-10-30-claude)
 - [공모전·디자인 레퍼런스 사이트](#공모전디자인-레퍼런스-사이트) — 공모전 모음 사이트 다섯 곳의 목록 주소·API와 본문 자르기, 지자체 공고 첨부 받기(한글 주소 · 새올), Cosmos 공개 컬렉션 GraphQL과 인기 신호
-- [웹 조사(exa · 비메오)](#웹-조사exa--비메오) — exa 무료 몫은 하위 조사 하나가 11~25번에 끝남, 비메오 공개 API
+- [웹 조사(exa · 비메오)](#웹-조사exa--비메오) — exa 무료 몫은 하위 조사 하나가 11~25번에 끝남, 비메오 공개 API, 논문 초록과 공개 본문은 PubMed · PMC 대신 Europe PMC REST로 DOI 조회(12-18)
 - [Steam 리뷰 JSON의 옛 주소(`appreviews`)가 상점 첫 화면으로 302된다 — 상점 페이지가 부르는 `ajaxappreviews`로 받는다](#steam-리뷰-json의-옛-주소-appreviews가-상점-첫-화면으로-302된다--상점-페이지가-부르는-ajaxappreviews로-받는다-2026-10-31-claude)
 - [Steam `ajaxappreviews`에 `day_range`를 붙이면 `filter=all`이 500이 난다 — 옛 평가는 날짜 구간으로](#steam-ajaxappreviews에-day_range를-붙이면-filterall이-500이-난다--옛-평가는-날짜-구간으로-2026-11-04-claude)
 - [App Store 공개 평가는 앱 주소의 id로 RSS를 부른다 — 검색 API는 404, 틀린 id는 오류 없이 0건](#app-store-공개-평가는-앱-주소의-id로-rss를-부른다--검색-api는-404-틀린-id는-오류-없이-0건-2026-11-04-claude)
@@ -201,6 +201,12 @@
 PC 지도에는 공고가 있지만 조사에 쓴 이름이 다르거나 옛 신청 카드에 주소가 비어 있으면 비교표에서 빠졌다. 지도에 있는 번호와 원제목을 통합목록에 대조하고, 조사에서 확인한 공식 접수처를 연결했다. 같은 9회차 원본을 다시 실행해 누락됐던 세 공고가 각각 1건으로 잡히는지 확인했다. 웹 건수는 그 시점에 게시돼 있는 원문을 따로 읽어 확인한다.
 
 ## 웹 조사(exa · 비메오)
+
+### 논문 초록과 본문을 PubMed · PMC에서 자동으로 읽으면 쿠키 동의 창과 reCAPTCHA만 온다 — Europe PMC REST로 DOI를 조회한다 (2026-12-18 Claude)
+- 증상: 12-18 SYNK Calm 작동 원리 화면의 연구 요약을 원문과 대조하려고 다섯 논문(Balban 2023, Lehrer와 Gevirtz 2014, Woods 2024, Lehrer 2020, Zaccaro 2018)을 웹 읽기 하위 에이전트 둘에게 맡기자, PubMed(`pubmed.ncbi.nlm.nih.gov`)는 쿠키 동의 창만, PMC(`pmc.ncbi.nlm.nih.gov`)는 reCAPTCHA 쪽만 돌려줬다. 짐작한 PMCID로 받은 본문 하나는 다른 논문이었다.
+- 원인: NCBI 웹 쪽이 자동 읽기를 봇 확인으로 막는다. 막힘을 피해 가는 일(흉내 · 우회)은 하지 않는다.
+- 고침: 같은 서지와 공개 본문을 API로 내주는 Europe PMC REST를 curl로 부른다. `https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI:"<DOI>"&resultType=core&format=json`의 `resultList.result[0]`에서 `abstractText`, `journalInfo`, `pmcid`, `isOpenAccess`를 읽고, `isOpenAccess`가 `Y`인 논문만 그 `pmcid`로 `https://www.ebi.ac.uk/europepmc/webservices/rest/<PMCID>/fullTextXML`을 받는다. PMCID는 짐작하지 않고 DOI 조회 결과의 값을 쓴다.
+- 다시 확인: 다섯 논문 모두 DOI 조회 한 번에 초록이 왔고, 공개 본문인 네 편(Balban, Lehrer와 Gevirtz, Woods, Zaccaro)은 fullTextXML에서 대상 수와 방법을 읽었다. 공개 본문이 없는 Lehrer 2020은 `pmcid`가 비어 초록만 썼다(12-18).
 
 ## Steam
 

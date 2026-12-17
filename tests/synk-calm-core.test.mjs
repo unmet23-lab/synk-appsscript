@@ -82,8 +82,8 @@ test('BRAND 확정 문구', () => {
   assert.deepEqual({ ...BRAND }, {
     name: 'SYNK Calm',
     division: 'SYNK SHIFT',
-    headline: '과열된 뇌를 3분 만에 식힙니다.',
-    subheadline: '과학적 근거가 확인된 호흡 리듬과 주파수 사운드로 자율신경과 집중력을 되돌립니다.',
+    headline: '일을 잠깐 멈추고 화면의 곡선을 따라 숨을 고릅니다.',
+    subheadline: '상황에 맞는 네 가지 장면에서 숨 곡선과 남은 초로 들숨과 날숨을 안내하고 여섯 가지 소리를 섞어 들려줍니다.',
   });
   assert.ok(Object.isFrozen(BRAND));
 });
@@ -96,9 +96,9 @@ test('PROTOCOLS 순서와 핵심 값', () => {
   assert.deepEqual(P('reset').durationsSec, [180, 300, 600]);
   assert.deepEqual(PROTOCOLS.map((p) => p.shortTag), ['깊은 한숨과 10초 호흡', '집중을 돕는 리듬과 저음 노이즈', '빗소리 결 노이즈와 느린 호흡', '점점 느려지는 밤 호흡']);
   assert.deepEqual(PROTOCOLS.map((p) => p.mechanism), [
-    '두 번 짧게 들이마시고 길게 내쉬는 호흡으로 긴장을 풀고, 묵직한 저음 노이즈로 머리를 차분히 가라앉힙니다.',
-    '귀에 거슬리는 고음을 덜어낸 노이즈로 잡념을 덮고, 일정한 진폭 리듬으로 한 가지 일에 초점을 모읍니다.',
-    '분당 6회 느린 호흡 리듬과 자연 빗소리 분포의 핑크 노이즈로 지친 눈과 머리의 긴장을 풉니다.',
+    '두 번 마시고 길게 내쉬는 숨부터 세 단계로 흐르며, 깊은 폭포 저음과 따뜻한 화음, 호흡 물결 소리를 들려줍니다.',
+    '5초 들숨과 7초 날숨을 안내하며, 높은 소리를 걸러 낸 저음 노이즈에 일정한 빠르기의 진폭 리듬을 얹어 들려줍니다.',
+    '5초 들숨과 5초 날숨에 맞춰 빗소리 결의 핑크 노이즈와 처마 위 빗소리, 새벽 숲 바람을 중심으로 들려줍니다.',
     '긴 날숨 리듬과 함께 소리의 속도와 밝기가 서서히 낮아지다가 마지막에 조용히 꺼집니다.',
   ]);
   // 첫 화면 문구(태그와 작용 설명)에는 전문 표기를 두지 않고, 과학 표기는 근거 줄과 논문에만 남긴다
@@ -109,7 +109,7 @@ test('PROTOCOLS 순서와 핵심 값', () => {
   }
   assert.equal(P('reset').scienceLine, '순환 한숨 + 0.1Hz 호흡 공명 + 8.5Hz 알파 변조');
   assert.equal(P('focus').scienceLine, '14Hz 베타 진폭 변조 + 브라운과 핑크 혼합 노이즈');
-  assert.equal(P('focus').citations[0].summary, '베타 대역(12~20Hz) 진폭 변조 음악이 주의력 저하 성인의 신경 위상 고정과 지속 집중력을 개선');
+  assert.equal(P('focus').citations[0].summary, '진폭 변조 빠르기와 깊이를 바꾼 음악, 핑크 노이즈를 배경으로 주의력 어려움 정도별 성인의 지속 주의 과제 수행과 대학생의 fMRI와 뇌파 반응을 살폈습니다.');
   assert.equal(P('sleep').scienceLine, '4초 들숨과 7초 날숨 + 7Hz에서 2.5Hz 하강 변조');
   assert.deepEqual({ ...P('sleep').audioPreset, chordHz: [...P('sleep').audioPreset.chordHz] }, {
     noiseType: 'brown', noiseLevel: 0.62, padLevel: 0.40, breathWaveLevel: 0.55, amRateHz: 7.0, amEndRateHz: 2.5, amDepth: 0.18,
@@ -144,6 +144,31 @@ test('문구 금지 표현 검사', () => {
   walk({ BRAND, PROTOCOLS, BREATH_COPY, STAGE_COPY, UI_COPY, UX_COPY, LAYER_META, INTENSITY_LEVELS, NSDR_GUIDES, RATING_LABELS });
   const banned = [/528\s*Hz/i, /432\s*Hz/i, /솔페지오/, /우주 주파수/, /치유 주파수/, /해요/, /드려요/, /봐요/, /·/, /—/];
   for (const s of strings) for (const re of banned) assert.ok(!re.test(s), `금지 표현 ${re} 발견: ${s}`);
+});
+
+// 앱 소개서 13쪽 「약속하지 않는 것」(진단과 치료, 스트레스 완화나 숙면이나 집중력 향상 같은 효과, 소리로 생기는 몸의 변화)과
+// 어긋나지 않게, 화면 문구와 검색 결과 · 홈 화면 설명에 효과를 단정하는 말을 두지 않는다(2026-12-18).
+test('효과를 단정하는 말이 문구표와 주소 설명에 없다', () => {
+  const strings = [];
+  const walk = (v) => {
+    if (typeof v === 'string') strings.push(v);
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  };
+  walk({ BRAND, PROTOCOLS, BREATH_COPY, STAGE_COPY, UI_COPY, UX_COPY, LAYER_META, INTENSITY_LEVELS, NSDR_GUIDES, RATING_LABELS });
+  const appDir = path.join(CORE_DIR, '..');
+  const meta = readFileSync(path.join(appDir, 'index.html'), 'utf8').match(/<meta name="description" content="([^"]+)"/);
+  assert.ok(meta, 'index.html에 설명 줄이 있다');
+  const manifest = JSON.parse(readFileSync(path.join(appDir, 'manifest.webmanifest'), 'utf8'));
+  assert.ok(manifest.description, 'manifest에 설명이 있다');
+  strings.push(meta[1], manifest.description);
+  const claims = [/과학적 근거/, /입증/, /개선/, /유의미/, /효과/, /촉진/, /유도/, /치료/, /진단/, /되돌립니다/, /식힙니다/, /가라앉힙니다/];
+  for (const s of strings) for (const re of claims) assert.ok(!re.test(s), `효과 단정 ${re} 발견: ${s}`);
+  // 인용 출처(저자, 해, 학술지)는 지우지 않는다. 소개서 8쪽이 앱 안에 논문 출처를 밝힌다고 쓴다.
+  assert.deepEqual(PROTOCOLS.flatMap((p) => p.citations.map((c) => `${c.authors} ${c.year}`)), [
+    'Balban et al. 2023', 'Lehrer & Gevirtz 2014', 'Woods, Loui et al. 2024', 'Lehrer et al. 2020', 'Zaccaro et al. 2018',
+  ]);
+  for (const p of PROTOCOLS) for (const c of p.citations) assert.ok(c.journal && c.summary, `${c.authors} 학술지와 요약`);
+  assert.equal(UX_COPY.scienceFooter, '위 논문들은 장면 설계에 참고한 외부 연구이며, SYNK Calm 자체를 시험한 것이 아닙니다.');
 });
 
 test('사운드 정본 규칙: 금지 노드와 파형이 소스에 없다', () => {

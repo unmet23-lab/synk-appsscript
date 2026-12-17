@@ -920,7 +920,10 @@ async function desktopJourney(browser, appUrl, errors) {
   await page.locator('#moreMenu [data-open-sheet="science"]').click();
   await page.waitForTimeout(520);
   const sci = await page.locator('#scienceModal').innerText();
-  expect(sci.includes('Balban') && sci.includes('SYNK SHIFT 사운드 연구'), '작동 원리와 논문 근거 시트에 출처가 보인다', `근거 시트 내용 누락: ${sci.slice(0, 100)}`);
+  const { UX_COPY } = await import(pathToFileURL(path.join(APP_DIR, 'core', 'protocols.mjs')).href);
+  expect(sci.includes('Balban') && sci.includes(UX_COPY.scienceFooter), '작동 원리와 논문 근거 시트에 출처와 꼬리말이 보인다', `근거 시트 내용 누락: ${sci.slice(0, 100)}`);
+  const claimHits = ['과학적 근거', '입증', '개선', '유의미', '효과', '촉진', '유도', '치료'].filter((w) => sci.includes(w));
+  expect(claimHits.length === 0, '근거 시트에 효과를 단정하는 말이 없다', `근거 시트에 효과 단정 표현: ${claimHits.join(', ')}`);
   await page.screenshot({ path: path.join(OUT, 'session-1440-science.png') });
   await page.locator('#scienceModal [data-close-sheet]').click();
   await page.waitForTimeout(450);
