@@ -149,7 +149,7 @@
    "kind": "service",
    "what": "여러 서비스에 fetch를 넘기고 설치기와 하위 앱을 띄운다. AI 입구를 부르는 자리는 아래 entries가 센다",
    "places": {
-    "fetch": 20,
+    "fetch": 22,
     "modules": 1
    }
   },
@@ -490,6 +490,13 @@
    "what": "휴대폰 통화 녹음을 이 PC의 음성 인식기(Python)로 받아쓴다. 밖으로 보내지 않는다.",
    "places": {
     "modules": 1
+   }
+  },
+  "solio-plan.cjs": {
+   "kind": "service",
+   "what": "솔리오 요금제와 크레딧의 SYNK 서버",
+   "places": {
+    "fetch": 1
    }
   },
   "solio-shortform-maclock.cjs": {

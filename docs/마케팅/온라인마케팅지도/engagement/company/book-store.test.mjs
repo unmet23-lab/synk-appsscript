@@ -33,12 +33,12 @@ async function tempStore(t) {
    · tossConfirm(body) → { http, code } | null(토스 승인 응답을 오류로 바꾼다). 토스 승인이 성공하면 paymentKey별로 tossPayments에 남아 조회에 쓰인다
    · [R3] cancelThrows(취소 연결 끊김, 생성 값보다 우선) · tossCancel(init) → { http, code } | null(토스 취소 응답을 오류로) · tossLookup(paymentKey) → { http, code } | { body } | null(토스 조회 오류 · 칸 덧씌움)
      · portoneCancelStatus(포트원 취소 응답 상태, 생성 값보다 우선) · portoneAmount(포트원 조회 amount 칸) */
-function pgMock({ total, status, tossStatus = 'DONE', tossCurrency, channelType, cancelHttp = 200, cancelThrows = false, portoneCancelStatus = 'SUCCEEDED', cancelId, tossCancelStatus = 'CANCELED' } = {}) {
+function pgMock({ total, status, tossStatus = 'DONE', tossCurrency, channelType, cancelHttp = 200, cancelThrows = false, portoneCancelStatus = 'SUCCEEDED', cancelId, tossCancelStatus = 'CANCELED', tossKey = TOSS_ENV.TOSS_SECRET_KEY } = {}) {
   const calls = [];
   const state = { status, cancellations: undefined, tossLookupStatus: undefined, lookupThrows: false, tossConfirm: null, tossPayments: new Map(),
     cancelThrows: undefined, tossCancel: null, tossLookup: null, portoneCancelStatus: undefined, portoneAmount: undefined };
   const throwsOnCancel = () => state.cancelThrows ?? cancelThrows;
-  const tossAuthorized = init => init.headers.Authorization === 'Basic ' + Buffer.from(TOSS_ENV.TOSS_SECRET_KEY + ':').toString('base64');
+  const tossAuthorized = init => init.headers.Authorization === 'Basic ' + Buffer.from(tossKey + ':').toString('base64');
   const fetcher = async (url, init = {}) => {
     calls.push({ url, init });
     const parsed = new URL(url);
@@ -55,7 +55,7 @@ function pgMock({ total, status, tossStatus = 'DONE', tossCurrency, channelType,
       // 하위 상점에서도 조회되게 storeId 쿼리가 있어야 한다
       if (parsed.searchParams.get('storeId') !== PORTONE_ENV.PORTONE_STORE_ID) return new Response('{}', { status: 404 });
       const id = decodeURIComponent(rest);
-      return Response.json({ id, status: state.status ?? 'PAID', currency: 'KRW', amount: state.portoneAmount ?? { total: total ?? 39000 },...(channelType ? { channel: { type: channelType } } : {}), ...(state.cancellations ? { cancellations: state.cancellations } : {}) });
+      return Response.json({ id, status: state.status ?? 'PAID', currency: 'KRW', amount: state.portoneAmount ?? { total: total ?? 39000, cancelled: 0 },...(channelType ? { channel: { type: channelType } } : {}), ...(state.cancellations ? { cancellations: state.cancellations } : {}) });
     }
     if (url === 'https://api.tosspayments.com/v1/payments/confirm') {
       if (!tossAuthorized(init)) return new Response('{}', { status: 401 });
@@ -165,6 +165,29 @@ test('3. 예약 모드 주문과 requestId 멱등 재요청, 민감 정보는 �
   await assert.rejects(books.confirmOrder(first.order.orderId, first.receiptToken, {}), error => error.code === 'PG_NOT_READY');
 });
 
+test('[1218d GA1] 포트원이 결제됨이라고 해도 취소가 접수됐거나 취소된 금액이 있으면 확정하지 않고 특전도 주지 않는다', async t => {
+  const store = await tempStore(t), mock = pgMock({ channelType: 'LIVE' });
+  const books = createBookStore({ store, env: PORTONE_ENV, fetcher: mock.fetcher });
+  const made = books.createOrder(order(), { accountId: ALICE, now: NOW });
+  const id = made.order.orderId;
+  for (const [cancellations, amount] of [[[{ id: 'c1', status: 'REQUESTED', totalAmount: 39000 }], undefined], [[{ id: 'c1', status: 'SUCCEEDED', totalAmount: 1000 }], undefined],
+    [undefined, { total: 39000, cancelled: 1000 }], ['x', undefined], [[{ id: 'c1', status: 'WEIRD', totalAmount: 39000 }], undefined],
+    // [1218e GA4] 필수 칸인 취소 누계가 빠졌거나 0으로 읽히지 않으면, 또 취소된 면세액이 있거나 읽을 수 없으면 확정하지 않는다
+    [[], { total: 39000, cancelled: null }], [[], { total: 39000 }], [[], { total: 39000, cancelled: '0' }],
+    [[], { total: 39000, cancelled: 0, cancelledTaxFree: 1000 }], [[], { total: 39000, cancelled: 0, cancelledTaxFree: '0' }]]) {
+    Object.assign(mock.state, { cancellations, portoneAmount: amount });
+    await assert.rejects(books.confirmOrder(id, made.receiptToken, { paymentId: id }, { now: NOW }), error => error.status === 409 && error.code === 'PAYMENT_CANCELLING', JSON.stringify(cancellations));
+    assert.deepEqual([store.get(BOOK_KINDS.orders, id).status, store.count(BOOK_KINDS.entitlements), books.perkUntil(ALICE, NOW)], ['PENDING_PAYMENT', 0, null]);
+  }
+  // 결제사가 취소를 거절한(FAILED) 결제는 그대로 확정되고, 실제 채널의 결제라 특전도 켜진다
+  Object.assign(mock.state, { cancellations: [{ id: 'c1', status: 'FAILED', totalAmount: 39000 }], portoneAmount: { total: 39000, cancelled: 0, cancelledTaxFree: 0 } });
+  const paid = await books.confirmOrder(id, made.receiptToken, { paymentId: id }, { now: NOW });
+  assert.deepEqual([paid.order.status, books.perkUntil(ALICE, NOW)], ['PAID', days(NOW, 30)]);
+  // [1218d GA3] 서재의 직접 구매 줄도 받은 시각 전에는 특전이 꺼져 있다
+  const direct = when => books.library(ALICE, { now: when }).owned.find(row => row.source === 'direct').perk.active;
+  assert.deepEqual([direct(days(NOW, -1)), direct(NOW)], [false, true]);
+});
+
 test('4-a. 포트원 v2: 승인하면 코드 · 내려받기 토큰 · 서재 권한이 한 번에 나오고, 금액 불일치는 거부, 다시 불러도 같다', async t => {
   const store = await tempStore(t), mock = pgMock();
   const books = createBookStore({ store, env: PORTONE_ENV, fetcher: mock.fetcher });
@@ -183,7 +206,7 @@ test('4-a. 포트원 v2: 승인하면 코드 · 내려받기 토큰 · 서재 �
   const unpaid = createBookStore({ store, env: PORTONE_ENV, fetcher: pgMock({ status: 'READY' }).fetcher });
   await assert.rejects(unpaid.confirmOrder(id, made.receiptToken, {}), error => error.code === 'PAYMENT_NOT_CONFIRMED');
   // [GA4] 온라인 결제창으로 연 주문은 관리자 수동 입금 확인으로 확정하지 못한다
-  assert.throws(() => books.settleOrderPaid(id, { paidAmount: 39000, now: NOW }), error => error.status === 409 && error.code === 'ONLINE_PG_ORDER_MANUAL_FORBIDDEN');
+  assert.throws(() => books.settleOrderPaid(id, { pgProvider: 'manual', paidAmount: 39000, now: NOW }), error => error.status === 409 && error.code === 'ONLINE_PG_ORDER_MANUAL_FORBIDDEN');
   assert.equal(store.get(BOOK_KINDS.orders, id).status, 'PENDING_PAYMENT');
   assert.equal(store.count(BOOK_KINDS.codes), 0);
   // [GB1] 토큰 만료 판정이 오늘 날짜가 아니라 NOW 기준이 되게 같은 시각으로 확정한다
@@ -208,7 +231,7 @@ test('4-a. 포트원 v2: 승인하면 코드 · 내려받기 토큰 · 서재 �
   assert.equal(books.verifyDownloadToken(paid.order.downloads.kit, { now: days(NOW, 40) }), null);
   // 다시 불러도 같은 코드, 새 코드나 권한을 만들지 않는다
   const again = await books.confirmOrder(id, made.receiptToken, {}, { now: NOW });
-  const settledAgain = books.settleOrderPaid(id, { paidAmount: 39000 });
+  const settledAgain = books.settleOrderPaid(id, { pgProvider: 'manual', paidAmount: 39000 });
   assert.equal(again.duplicate, true);
   assert.equal(settledAgain.duplicate, true);
   // [A6] 중복 정산 응답도 최초와 같은 모양
@@ -223,7 +246,7 @@ test('4-a. 포트원 v2: 승인하면 코드 · 내려받기 토큰 · 서재 �
   assert.equal(books.library(BOB, { now: NOW }).owned.length, 0);
   // 같은 결제 번호로 다른 주문을 정산하지 못한다
   const second = books.createOrder(order(), { now: NOW });
-  assert.throws(() => books.settleOrderPaid(second.order.orderId, { pgProvider: 'portone-v2', pgPaymentId: id, paidAmount: 39000 }), error => error.code === 'PAYMENT_REUSED');
+  assert.throws(() => books.settleOrderPaid(second.order.orderId, { pgProvider: 'portone-v2', pgPaymentId: id, paidAmount: 39000, payProof: null }), error => error.code === 'PAYMENT_REUSED');
 });
 
 test('4-b. 토스페이먼츠: 승인 API를 서버 금액으로 부르고, 금액이 다르면 거부한다', async t => {
@@ -247,7 +270,8 @@ test('4-b. 토스페이먼츠: 승인 API를 서버 금액으로 부르고, 금�
   assert.equal(store.get(BOOK_KINDS.orders, id).pgPaymentId, 'pk_1');
   // verifyPgPayment는 주입한 fetcher만 쓴다
   const direct = await verifyPgPayment({ id, amount: 59000 }, { paymentKey: 'pk_2' }, { fetcher: mock.fetcher, pgConfig: resolvePgConfig(TOSS_ENV) });
-  assert.deepEqual(direct, { pgProvider: 'toss', pgPaymentId: 'pk_2', paidAmount: 59000 });
+  // 시험 키(test_)로 한 승인이라 실제 돈의 증거는 없다
+  assert.deepEqual(direct, { pgProvider: 'toss', pgPaymentId: 'pk_2', paidAmount: 59000, payProof: null });
 });
 
 test('5. 포트원 웹훅 서명: 정상은 받고 위조 · 오래된 서명은 거부한다', () => {
@@ -267,15 +291,19 @@ test('5. 포트원 웹훅 서명: 정상은 받고 위조 · 오래된 서명은
 
 test('8-a. 환불 가드: 7일 · 내려받기 · 코드 사용이면 제한, force면 환불하고 코드와 권한을 거둔다', async t => {
   const store = await tempStore(t), books = createBookStore({ store, env: {} });
-  const fresh = () => { const made = books.createOrder(order({ paymentMethod: 'transfer' }), { accountId: ALICE, now: NOW }); books.settleOrderPaid(made.order.orderId, { paidAmount: 39000, now: NOW, actor: 'admin' }); return made.order.orderId; };
+  const fresh = () => { const made = books.createOrder(order({ paymentMethod: 'transfer' }), { accountId: ALICE, now: NOW }); books.settleOrderPaid(made.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: NOW, actor: 'admin' }); return made.order.orderId; };
   const ok = fresh();
+  assert.equal(books.perkUntil(ALICE, NOW), days(NOW, 30));
   const refunded = await books.refundOrder(ok, { now: days(NOW, 3) });
   assert.equal(refunded.canRefund, true);
   assert.equal(refunded.order.status, 'REFUNDED');
   assert.ok(store.get(BOOK_KINDS.entitlements, ok).revokedAt);
   assert.ok(store.get(BOOK_KINDS.codes, store.get(BOOK_KINDS.orders, ok).accessCodeHash).revokedAt);
   assert.equal(books.library(ALICE, { now: NOW }).owned.length, 0);
-  assert.throws(() => books.settleOrderPaid(ok, { paidAmount: 39000 }), error => error.code === 'ORDER_REFUNDED');
+  // 환불이 끝나 환불 중 표시가 지워진 뒤에도 환불된 주문과 거둔 권한의 특전은 요금제에 다시 살아나지 않는다
+  assert.equal(store.get(BOOK_KINDS.orders, ok).refundingAt, null);
+  assert.equal(books.perkUntil(ALICE, NOW), null);
+  assert.throws(() => books.settleOrderPaid(ok, { pgProvider: 'manual', paidAmount: 39000 }), error => error.code === 'ORDER_REFUNDED');
   assert.equal((await books.refundOrder(ok, { now: NOW })).duplicate, true);
   const late = fresh();
   await assert.rejects(books.refundOrder(late, { now: days(NOW, 8) }), error => error.code === 'REFUND_RESTRICTED' && error.reasons.includes('WINDOW_EXPIRED'));
@@ -562,14 +590,14 @@ test('[A2] 토스 승인 Idempotency-Key는 paymentKey마다 다르다(첫 카�
 test('[A6] settleOrderPaid 중복 응답에 accessCode · entitled가 최상위에 있다(서재 미연결 · 회수 후 포함)', async t => {
   const store = await tempStore(t), books = createBookStore({ store, env: {} });
   const made = books.createOrder(order({ paymentMethod: 'transfer' }), { now: NOW });
-  const first = books.settleOrderPaid(made.order.orderId, { paidAmount: 39000, now: NOW });
-  const again = books.settleOrderPaid(made.order.orderId, { paidAmount: 39000, now: NOW });
+  const first = books.settleOrderPaid(made.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: NOW });
+  const again = books.settleOrderPaid(made.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: NOW });
   assert.equal(again.duplicate, true);
   assert.equal(again.accessCode, first.accessCode);
   assert.equal(again.entitled, false);
   assert.deepEqual(Object.keys(again).sort(), Object.keys(first).sort());
   books.claimOrderForAccount(BOB, { orderId: made.order.orderId, accessCode: first.accessCode }, NOW);
-  assert.equal(books.settleOrderPaid(made.order.orderId, { now: NOW }).entitled, true);
+  assert.equal(books.settleOrderPaid(made.order.orderId, { pgProvider: 'manual', now: NOW }).entitled, true);
 });
 
 test('[A7] requestId 재전송은 이메일 · 증빙 종류 · 증빙 번호까지 같아야 한다', async t => {
@@ -585,7 +613,7 @@ test('[A7] requestId 재전송은 이메일 · 증빙 종류 · 증빙 번호까
 test('[A8] 서재 연결은 codeActivatedAt을 남기지 않고 7일 환불이 가능하다', async t => {
   const store = await tempStore(t), books = createBookStore({ store, env: {} });
   const made = books.createOrder(order({ paymentMethod: 'transfer' }), { now: NOW });
-  const paid = books.settleOrderPaid(made.order.orderId, { paidAmount: 39000, now: NOW });
+  const paid = books.settleOrderPaid(made.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: NOW });
   books.claimOrderForAccount(ALICE, { orderId: made.order.orderId, accessCode: paid.accessCode }, NOW);
   const row = store.get(BOOK_KINDS.orders, made.order.orderId);
   assert.equal(row.codeActivatedAt, undefined);
@@ -657,7 +685,7 @@ test('[GA1] 토스 환불은 토스 취소 API, 수동 정산은 외부 호출 �
   assert.equal(store.get(BOOK_KINDS.orders, second.order.orderId).status, 'PAID');
   // 수동 정산(국내 PG가 꺼져 있을 때 받은 예약 접수 주문)
   const manual = createBookStore({ store, env: {} }).createOrder(order({ paymentMethod: 'transfer' }), { now: NOW });
-  books.settleOrderPaid(manual.order.orderId, { paidAmount: 39000, now: NOW });
+  books.settleOrderPaid(manual.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: NOW });
   const calls = mock.calls.length;
   const manualRefund = await books.refundOrder(manual.order.orderId, { now: NOW });
   assert.equal(manualRefund.pgCancelRequired, false);
@@ -935,10 +963,10 @@ test('[I18N-MARK-PAID] 관리자 수동 정산: USD · MNT 주문은 주문 통�
   const ko = createBookStore({ store, env: {}, fetcher: failing().fetcher }).createOrder(order({ paymentMethod: 'transfer' }), { accountId: ALICE, now: NOW }).order.orderId;
   const en = books.createOrder(enOrder({ productId: 'ai-manual-en-24w' }), { accountId: ALICE, now: NOW }).order.orderId;
   const mn = books.createOrder(mnOrder({ paymentMethod: 'transfer' }), { accountId: ALICE, now: NOW }).order.orderId;
-  assert.throws(() => books.settleOrderPaid(en, { paidAmount: 29, now: NOW }), error => error.code === 'AMOUNT_MISMATCH');
-  assert.throws(() => books.settleOrderPaid(mn, { paidAmount: 15, now: NOW }), error => error.code === 'AMOUNT_MISMATCH');
+  assert.throws(() => books.settleOrderPaid(en, { pgProvider: 'manual', paidAmount: 29, now: NOW }), error => error.code === 'AMOUNT_MISMATCH');
+  assert.throws(() => books.settleOrderPaid(mn, { pgProvider: 'manual', paidAmount: 15, now: NOW }), error => error.code === 'AMOUNT_MISMATCH');
   for (const [id, paidAmount] of [[ko, 39000], [en, 49], [mn, 49000]]) {
-    const paid = books.settleOrderPaid(id, { paidAmount, now: NOW, actor: 'admin:test' });
+    const paid = books.settleOrderPaid(id, { pgProvider: 'manual', paidAmount, now: NOW, actor: 'admin:test' });
     assert.deepEqual([paid.order.status, paid.entitled, typeof paid.accessCode], ['PAID', true, 'string']);
   }
   const rows = [ko, en, mn].map(id => store.get(BOOK_KINDS.orders, id));
@@ -959,7 +987,7 @@ test('[I18N-MARK-PAID] 관리자 수동 정산: USD · MNT 주문은 주문 통�
 test('[REFUND-FLAG] 수동 정산 주문 환불은 pgCancelRequired=false, 정산 통화 · 금액은 주문 통화 · 결제 금액', async t => {
   const store = await tempStore(t), books = createBookStore({ store, env: {}, fetcher: failing().fetcher });
   const id = books.createOrder(order(), { now: NOW }).order.orderId;
-  books.settleOrderPaid(id, { paidAmount: 39000, now: NOW });
+  books.settleOrderPaid(id, { pgProvider: 'manual', paidAmount: 39000, now: NOW });
   const manual = await books.refundOrder(id, { now: NOW });
   assert.equal(manual.pgCancelRequired, false);
   const row = store.get(BOOK_KINDS.orders, id);
@@ -969,11 +997,11 @@ test('[REFUND-FLAG] 수동 정산 주문 환불은 pgCancelRequired=false, 정�
 test('[SETTLE] settleOrderPaid: 정산 통화 · 금액은 언제나 주문 통화 · 결제 금액이고, 통화별 집계는 정산 칸이 없는 예전 줄도 같게 센다', async t => {
   const store = await tempStore(t), books = createBookStore({ store, env: {}, fetcher: failing().fetcher });
   const a = books.createOrder(mnOrder(), { now: NOW }).order.orderId;
-  books.settleOrderPaid(a, { paidAmount: 49000, now: NOW });
+  books.settleOrderPaid(a, { pgProvider: 'manual', paidAmount: 49000, now: NOW });
   assert.deepEqual([store.get(BOOK_KINDS.orders, a).settledCurrency, store.get(BOOK_KINDS.orders, a).settledAmount], ['MNT', 49000]);
   // 호출하는 쪽이 다른 정산 통화 · 금액을 넣어도 주문 통화 · 금액으로 남는다
   const b = books.createOrder(enOrder(), { now: NOW }).order.orderId;
-  books.settleOrderPaid(b, { paidAmount: 29, settledCurrency: 'MNT', settledAmount: 1, now: NOW });
+  books.settleOrderPaid(b, { pgProvider: 'manual', paidAmount: 29, settledCurrency: 'MNT', settledAmount: 1, now: NOW });
   assert.deepEqual([store.get(BOOK_KINDS.orders, b).settledCurrency, store.get(BOOK_KINDS.orders, b).settledAmount], ['USD', 29]);
   assert.deepEqual(books.adminList({ now: NOW }).totals.paidAmountByCurrency, { MNT: 49000, USD: 29 });
   // 정산 칸이 없는 예전 줄, 엉뚱한 정산 칸이 남은 줄도 주문 통화 · paidAmount로 센다
@@ -1324,20 +1352,21 @@ test('[GA4-MANUAL-RACE] 온라인 결제 대기 주문은 mark-paid 금지, 결�
   const pending = books.createOrder(order(), { now: NOW }), id = pending.order.orderId;
   const confirming = books.confirmOrder(id, pending.receiptToken, {}, { now: NOW });
   await entered;
-  assert.throws(() => books.settleOrderPaid(id, { paidAmount: 39000, now: NOW, actor: 'admin:x' }), error => error.status === 409 && error.code === 'PAYMENT_IN_PROGRESS' && error.retryable === true);
+  assert.throws(() => books.settleOrderPaid(id, { pgProvider: 'manual', paidAmount: 39000, now: NOW, actor: 'admin:x' }), error => error.status === 409 && error.code === 'PAYMENT_IN_PROGRESS' && error.retryable === true);
   release();
   assert.equal((await confirming).order.status, 'PAID');
-  assert.equal(books.settleOrderPaid(id, { paidAmount: 39000, now: NOW }).duplicate, true);
+  assert.equal(books.settleOrderPaid(id, { pgProvider: 'manual', paidAmount: 39000, now: NOW }).duplicate, true);
   assert.equal((await books.confirmOrder(id, pending.receiptToken, {}, { now: NOW })).duplicate, true);
 
-  // 예약 접수 → 수동 입금 확인으로 확정된 주문에 실제 온라인 결제가 또 들어왔다(이중 결제)
+  // 예약 접수 → 수동 입금 확인으로 확정된 주문에 실제 온라인 결제가 또 들어왔다(이중 결제).
+  // 결제사 확인을 거친 실제 경로처럼 결제사 이름과 그 결제사의 증거를 함께 준다
   const reserved = createBookStore({ store, env: {} }).createOrder(order({ paymentMethod: 'transfer' }), { now: NOW }).order.orderId;
-  assert.equal(books.settleOrderPaid(reserved, { paidAmount: 39000, now: NOW, actor: 'admin:x' }).order.status, 'PAID');
-  assert.throws(() => books.settleOrderPaid(reserved, { pgProvider: 'toss', pgPaymentId: 'pk_double', paidAmount: 39000, now: NOW }), error => error.status === 409 && error.code === 'PAYMENT_CONFLICT');
+  assert.equal(books.settleOrderPaid(reserved, { pgProvider: 'manual', paidAmount: 39000, now: NOW, actor: 'admin:x' }).order.status, 'PAID');
+  assert.throws(() => books.settleOrderPaid(reserved, { pgProvider: 'toss', pgPaymentId: 'pk_double', paidAmount: 39000, payProof: 'toss-live', now: NOW }), error => error.status === 409 && error.code === 'PAYMENT_CONFLICT');
   const row = store.get(BOOK_KINDS.orders, reserved);
   assert.deepEqual([row.status, row.pgProvider, row.pgConflicts], ['PAID', 'manual', [{ pgProvider: 'toss', pgPaymentId: 'pk_double', paidAmount: 39000, detectedAt: NOW }]]);
   // 같은 PG 결제라도 다른 결제 번호면 충돌로 남는다
-  assert.throws(() => books.settleOrderPaid(id, { pgProvider: 'portone-v2', pgPaymentId: 'OTHER-PAYMENT', paidAmount: 39000, now: NOW }), error => error.code === 'PAYMENT_CONFLICT');
+  assert.throws(() => books.settleOrderPaid(id, { pgProvider: 'portone-v2', pgPaymentId: 'OTHER-PAYMENT', paidAmount: 39000, payProof: null, now: NOW }), error => error.code === 'PAYMENT_CONFLICT');
   const listed = books.adminList({ now: NOW }).orders;
   assert.equal(listed.find(item => item.orderId === reserved).pgConflicts.length, 1);
   assert.equal(listed.find(item => item.orderId === id).pgConflicts[0].pgPaymentId, 'OTHER-PAYMENT');
@@ -1835,6 +1864,9 @@ test('[READER-1] 부록 2 공용 코드: 연결 · 같은 계정 멱등 · 다�
   assert.throws(() => books.claimReaderCodeForAccount(ALICE, { accessCode: READER_FIXTURE, bookId: 'ai-manual-en-v1', channel: 'kdp' }, days(NOW, 90)), error => error.status === 400 && error.code === 'INVALID_CODE');
   assert.deepEqual(lib.readerPerk, { kind: 'solio_reader_trial', days: 30, grantedAt: NOW, expiresAt: days(NOW, 30), active: true });
   assert.equal(books.library(ALICE, { now: days(NOW, 31) }).readerPerk.active, false);
+  // [1218d GA3] 특전을 받기 전 시각에는 서재의 특전 표시도 꺼져 있다(요금제의 perkUntil과 같은 답)
+  const early = books.library(ALICE, { now: days(NOW, -1) });
+  assert.deepEqual([early.readerPerk?.active, books.perkUntil(ALICE, days(NOW, -1))], [false, null]);
   assert.equal(books.library('33333333-3333-4333-8333-333333333333', { now: NOW }).readerPerk, null);
   assert.equal(store.count(BOOK_KINDS.orders), 0);
   assert.equal(store.count(BOOK_KINDS.entitlements), 2);
@@ -1846,6 +1878,55 @@ test('[READER-1] 부록 2 공용 코드: 연결 · 같은 계정 멱등 · 다�
   // salt를 바꾸면 그 salt로 만든 해시만 맞는다
   const salted = createBookStore({ store, env: { SYNK_BOOK_READER_CODE_SALT: 'synk-ai-manual-v2:', SYNK_BOOK_READER_CODE_HASHES: readerHash(READER_FIXTURE, 'synk-ai-manual-v2:') } });
   assert.equal(salted.claimReaderCodeForAccount('55555555-5555-4555-8555-555555555555', { accessCode: READER_FIXTURE }, NOW).duplicate, false);
+  // [1218d GA2] 소금을 바꿔 같은 코드의 해시를 다시 등록해도 이미 연결한 계정은 같은 행을 찾는다. 특전과 기간이 다시 시작되지 않는다
+  const rows = store.count(BOOK_KINDS.entitlements);
+  const relinked = salted.claimReaderCodeForAccount(ALICE, { accessCode: READER_FIXTURE }, days(NOW, 10));
+  assert.deepEqual([relinked.duplicate, relinked.perk.expiresAt, store.count(BOOK_KINDS.entitlements)], [true, days(NOW, 30), rows]);
+  assert.equal(salted.perkUntil(ALICE, days(NOW, 10)), days(NOW, 30));
+  // [1218e 카본 A1] 소금과 상관없는 열쇠가 생기기 전에 만든 옛 행(열쇠 없음)도 기본 소금의 해시로 찾는다. 특전과 기간이 다시 시작되지 않는다
+  const aliceRow = store.get(BOOK_KINDS.entitlements, first.owned.orderId);
+  assert.ok(aliceRow?.codeKey, '지금 판이 만든 행은 열쇠를 지닌다');
+  const oldRow = { ...aliceRow };
+  delete oldRow.codeKey;
+  store.put(BOOK_KINDS.entitlements, first.owned.orderId, oldRow);
+  const relinkedOld = salted.claimReaderCodeForAccount(ALICE, { accessCode: READER_FIXTURE }, days(NOW, 11));
+  assert.deepEqual([relinkedOld.duplicate, relinkedOld.perk.expiresAt, store.count(BOOK_KINDS.entitlements)], [true, days(NOW, 30), rows]);
+  // [1218e GA2] 찾은 김에 열쇠를 다시 적는다
+  assert.equal(store.get(BOOK_KINDS.entitlements, first.owned.orderId).codeKey, aliceRow.codeKey);
+  // 새 소금으로 만든 행은 소금과 상관없는 열쇠를 지녀, 소금을 또 바꿔도 같은 행을 찾는다
+  const third = createBookStore({ store, env: { SYNK_BOOK_READER_CODE_SALT: 'synk-ai-manual-v3:', SYNK_BOOK_READER_CODE_HASHES: readerHash(READER_FIXTURE, 'synk-ai-manual-v3:') } });
+  const again5 = third.claimReaderCodeForAccount('55555555-5555-4555-8555-555555555555', { accessCode: READER_FIXTURE }, days(NOW, 5));
+  assert.deepEqual([again5.duplicate, again5.perk.expiresAt, store.count(BOOK_KINDS.entitlements)], [true, days(NOW, 30), rows]);
+  // [1218e GA2] 앞 판이 기본값이 아닌 소금(v2)으로 연결해 열쇠가 없는 행도, 소금을 v3로 바꿀 때 앞 소금을 남겨 두면 같은 행을 찾는다
+  const v2Row = store.get(BOOK_KINDS.entitlements, again5.owned.orderId);
+  assert.ok(v2Row?.codeKey);
+  const bare = { ...v2Row };
+  delete bare.codeKey;
+  store.put(BOOK_KINDS.entitlements, v2Row.id, bare);
+  const kept = createBookStore({ store, env: { SYNK_BOOK_READER_CODE_SALT: 'synk-ai-manual-v3:', SYNK_BOOK_READER_CODE_SALT_PREVIOUS: ' synk-ai-manual-v2: , ', SYNK_BOOK_READER_CODE_HASHES: readerHash(READER_FIXTURE, 'synk-ai-manual-v3:') } });
+  const again6 = kept.claimReaderCodeForAccount('55555555-5555-4555-8555-555555555555', { accessCode: READER_FIXTURE }, days(NOW, 6));
+  assert.deepEqual([again6.duplicate, again6.perk.expiresAt, store.count(BOOK_KINDS.entitlements)], [true, days(NOW, 30), rows]);
+  // 찾은 김에 열쇠를 적어, 그 뒤에는 앞 소금을 남기지 않아도 같은 행을 찾는다
+  assert.equal(store.get(BOOK_KINDS.entitlements, v2Row.id).codeKey, v2Row.codeKey);
+  const again7 = third.claimReaderCodeForAccount('55555555-5555-4555-8555-555555555555', { accessCode: READER_FIXTURE }, days(NOW, 7));
+  assert.deepEqual([again7.duplicate, again7.perk.expiresAt, store.count(BOOK_KINDS.entitlements)], [true, days(NOW, 30), rows]);
+  // [1218f GA2] 쉼표가 든 앞 소금도 찾는다. 하나면 그대로 적고, 여럿이면 JSON 배열로 적는다
+  const COMMA = 'synk-ai-manual,v4:', CAROL = '66666666-6666-4666-8666-666666666666';
+  const comma = createBookStore({ store, env: { SYNK_BOOK_READER_CODE_SALT: COMMA, SYNK_BOOK_READER_CODE_HASHES: readerHash(READER_FIXTURE, COMMA) } });
+  const carol = comma.claimReaderCodeForAccount(CAROL, { accessCode: READER_FIXTURE }, NOW);
+  assert.equal(carol.duplicate, false);
+  const all = store.count(BOOK_KINDS.entitlements);
+  const carolRow = store.get(BOOK_KINDS.entitlements, carol.owned.orderId);
+  assert.ok(carolRow?.codeKey);
+  const later = previous => createBookStore({ store, env: { SYNK_BOOK_READER_CODE_SALT: 'synk-ai-manual-v5:', SYNK_BOOK_READER_CODE_SALT_PREVIOUS: previous, SYNK_BOOK_READER_CODE_HASHES: readerHash(READER_FIXTURE, 'synk-ai-manual-v5:') } });
+  for (const [previous, at] of [[COMMA, 3], [JSON.stringify(['synk-ai-manual-v2:', COMMA]), 4]]) {
+    const row = { ...store.get(BOOK_KINDS.entitlements, carolRow.id) };
+    delete row.codeKey;
+    store.put(BOOK_KINDS.entitlements, carolRow.id, row);
+    const back = later(previous).claimReaderCodeForAccount(CAROL, { accessCode: READER_FIXTURE }, days(NOW, at));
+    assert.deepEqual([previous, back.duplicate, back.owned.orderId, back.perk.expiresAt, store.count(BOOK_KINDS.entitlements)], [previous, true, carolRow.id, days(NOW, 30), all]);
+    assert.equal(store.get(BOOK_KINDS.entitlements, carolRow.id).codeKey, carolRow.codeKey);
+  }
   assert.throws(() => books.claimReaderCodeForAccount('not-a-uuid', { accessCode: READER_FIXTURE }, NOW), error => error.status === 401);
 });
 
@@ -1936,7 +2017,7 @@ test('[READER-4] 자체결제 열람 코드를 주문 번호 없이 연결: code
   const { call, token, app } = await companyServer(t, { env: READER_ENV });
   const books = createBookStore({ store: app.store, env: {} });
   const made = books.createOrder(order({ paymentMethod: 'transfer' }), { now: NOW });
-  const paid = books.settleOrderPaid(made.order.orderId, { paidAmount: 39000, now: NOW });
+  const paid = books.settleOrderPaid(made.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: NOW });
   const path = '/api/native/solio/library/claim-reader';
   const claimed = await call('POST', path, { json: { accessCode: paid.accessCode.toLowerCase() }, bearer: token(ALICE) });
   assert.equal(claimed.status, 200);
@@ -1954,7 +2035,7 @@ test('[READER-4] 자체결제 열람 코드를 주문 번호 없이 연결: code
   assert.equal(app.store.get(BOOK_KINDS.orders, made.order.orderId).accountKey, row.accountKey);
   // 환불된 주문의 코드는 통하지 않는다
   const other = books.createOrder(order({ paymentMethod: 'transfer' }), { now: NOW });
-  const otherPaid = books.settleOrderPaid(other.order.orderId, { paidAmount: 39000, now: NOW });
+  const otherPaid = books.settleOrderPaid(other.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: NOW });
   await books.refundOrder(other.order.orderId, { now: NOW });
   assert.equal((await call('POST', path, { json: { accessCode: otherPaid.accessCode }, bearer: token(BOB) })).data.error.code, 'INVALID_CODE');
 });
@@ -1981,7 +2062,7 @@ test('[READER-5] GET /library/updates: 미인증 401, 미보유 403 BOOK_REQUIRE
   assert.equal(reader.headers.get('cache-control'), 'no-store');
   // 자체결제 보유
   const made = books.createOrder(order({ paymentMethod: 'transfer' }), { now: new Date().toISOString() });
-  const paid = books.settleOrderPaid(made.order.orderId, { paidAmount: 39000, now: new Date().toISOString() });
+  const paid = books.settleOrderPaid(made.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: new Date().toISOString() });
   books.claimOrderForAccount(DAVE, { orderId: made.order.orderId, accessCode: paid.accessCode }, new Date().toISOString());
   const direct = await call('GET', path, { bearer: token(DAVE) });
   assert.equal(direct.status, 200);
@@ -2011,7 +2092,7 @@ test('[READER-6] 패치노트 파일이 없거나 형식이 깨지면 503 UPDATE
 test('[READER-7] 자체결제 서재 줄은 기존 칸을 그대로 두고 source · perk만 더한다', async t => {
   const store = await tempStore(t), books = createBookStore({ store, env: {} });
   const made = books.createOrder(order({ paymentMethod: 'transfer' }), { now: NOW });
-  const paid = books.settleOrderPaid(made.order.orderId, { paidAmount: 39000, now: NOW });
+  const paid = books.settleOrderPaid(made.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: NOW });
   books.claimOrderForAccount(ALICE, { orderId: made.order.orderId, accessCode: paid.accessCode }, NOW);
   const lib = books.library(ALICE, { now: NOW });
   const row = lib.owned[0];
@@ -2040,7 +2121,7 @@ test('[READER-8] 회사 서버 패키징 book-patchnotes.json이 웹북 원천�
 test('[READER-GA2] 자체결제 주문으로 인앱 업데이트를 읽으면 codeActivatedAt이 기록되어 일반 환불이 막히고, refundingAt 주문은 열람 차단된다', async t => {
   const store = await tempStore(t), books = createBookStore({ store, env: {}, readPatchnotes: () => PATCHNOTES });
   const made = books.createOrder(order({ paymentMethod: 'transfer' }), { now: NOW });
-  const paid = books.settleOrderPaid(made.order.orderId, { paidAmount: 39000, now: NOW });
+  const paid = books.settleOrderPaid(made.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: NOW });
   books.claimOrderForAccount(ALICE, { orderId: made.order.orderId, accessCode: paid.accessCode }, NOW);
   // 연결만 했을 때는 아직 환불 가능
   assert.equal(books.refundEligibility(books.getOrder(made.order.orderId), days(NOW, 1)).canRefund, true);
@@ -2064,10 +2145,10 @@ test('[READER-R2-GA1-GA3] 환불 기한이 지난 활성 주문이 있으면 신
   const store = await tempStore(t), books = createBookStore({ store, env: multiEnv, readPatchnotes: () => PATCHNOTES });
   // r3 GA1: 일반 환불 기간(7일)이 지난 미사용 24주 주문이 활성인 계정에 최근 산 미사용 12주 주문을 추가하고 읽어도 12주 주문 환불이 유지된다
   const o24 = books.createOrder(order({ productId: 'ai-manual-24w', paymentMethod: 'transfer' }), { now: NOW });
-  const p24 = books.settleOrderPaid(o24.order.orderId, { paidAmount: 59000, now: NOW });
+  const p24 = books.settleOrderPaid(o24.order.orderId, { pgProvider: 'manual', paidAmount: 59000, now: NOW });
   books.claimOrderForAccount(ALICE, { orderId: o24.order.orderId, accessCode: p24.accessCode }, NOW);
   const o12 = books.createOrder(order({ productId: 'ai-manual-12w', paymentMethod: 'transfer' }), { now: days(NOW, 10) });
-  const p12 = books.settleOrderPaid(o12.order.orderId, { paidAmount: 39000, now: days(NOW, 10) });
+  const p12 = books.settleOrderPaid(o12.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: days(NOW, 10) });
   books.claimOrderForAccount(ALICE, { orderId: o12.order.orderId, accessCode: p12.accessCode }, days(NOW, 10));
   books.readUpdatesForAccount(ALICE, { now: days(NOW, 11) });
   assert.equal(books.getOrder(o12.order.orderId).codeActivatedAt ?? null, null);
@@ -2135,7 +2216,7 @@ test('[READER-GA1] HTTP claim-reader: 본문 도착 직전 PC 세션이 바뀌�
 test('[READER-FABLE-P1A] 서재 owned의 updatesActivated는 미사용 7일 이내 자체결제만 false, 열람·7일 경과·독자 코드는 true다', async t => {
   const store = await tempStore(t), books = createBookStore({ store, env: READER_ENV, readPatchnotes: () => PATCHNOTES });
   const o = books.createOrder(order({ productId: 'ai-manual-12w', paymentMethod: 'transfer' }), { now: NOW });
-  const p = books.settleOrderPaid(o.order.orderId, { paidAmount: 39000, now: NOW });
+  const p = books.settleOrderPaid(o.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: NOW });
   books.claimOrderForAccount(ALICE, { orderId: o.order.orderId, accessCode: p.accessCode }, NOW);
   assert.equal(books.library(ALICE, { now: NOW }).owned[0].updatesActivated, false, '서재 연결 직후 미사용 7일 이내 주문은 false');
   assert.equal(books.library(ALICE, { now: days(NOW, 8) }).owned[0].updatesActivated, true, '7일 경과 뒤에는 true');
@@ -2187,7 +2268,7 @@ test('[READER-EN-1] 영어판(ai-manual-en-v1) 독자 코드 연결 · ?bookId=a
   // 판본 간 7일 환불 보호 격리: CAROL은 한국어판 미사용 자체결제 주문 + 영어판 1회용 초대코드를 함께 보유
   const nowIso = new Date().toISOString();
   const koDirect = books.createOrder(order({ productId: 'ai-manual-12w', paymentMethod: 'transfer' }), { now: nowIso });
-  const koPaid = books.settleOrderPaid(koDirect.order.orderId, { paidAmount: 39000, now: nowIso });
+  const koPaid = books.settleOrderPaid(koDirect.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: nowIso });
   books.claimOrderForAccount(CAROL, { orderId: koDirect.order.orderId, accessCode: koPaid.accessCode }, nowIso);
   const enSingle = books.issueReaderCode({ bookId: 'ai-manual-en-v1', channel: 'whop' }, { now: nowIso });
   books.claimReaderCodeForAccount(CAROL, { accessCode: enSingle.accessCode, channel: 'whop', bookId: 'ai-manual-en-v1' }, nowIso);
@@ -2213,10 +2294,10 @@ test('[READER-EN-1] 영어판(ai-manual-en-v1) 독자 코드 연결 · ?bookId=a
   // 또한 CAROL(한국어 direct + 영어 reader_code)이 한국어판을 열람하면 영어 reader_code에 가려지지 않고 한국어 direct 주문에 codeActivatedAt이 찍힌다.
   const EVE = '77777777-7777-4777-8777-777777777777';
   const eveKo = books.createOrder(order({ productId: 'ai-manual-12w', paymentMethod: 'transfer' }), { now: nowIso });
-  const eveKoPaid = books.settleOrderPaid(eveKo.order.orderId, { paidAmount: 39000, now: nowIso });
+  const eveKoPaid = books.settleOrderPaid(eveKo.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: nowIso });
   books.claimOrderForAccount(EVE, { orderId: eveKo.order.orderId, accessCode: eveKoPaid.accessCode }, nowIso);
   const eveEn = books.createOrder(order({ bookId: 'ai-manual-en-v1', productId: 'ai-manual-en-12w', paymentMethod: 'card', receiptType: 'none' }), { now: nowIso });
-  const eveEnPaid = books.settleOrderPaid(eveEn.order.orderId, { paidAmount: 29, now: nowIso });
+  const eveEnPaid = books.settleOrderPaid(eveEn.order.orderId, { pgProvider: 'manual', paidAmount: 29, now: nowIso });
   books.claimOrderForAccount(EVE, { orderId: eveEn.order.orderId, accessCode: eveEnPaid.accessCode }, nowIso);
   const eveEnUpdates = await call('GET', path + '?bookId=ai-manual-en-v1', { bearer: token(EVE) });
   assert.deepEqual([eveEnUpdates.status, eveEnUpdates.data.bookId], [200, 'ai-manual-en-v1']);
@@ -2251,7 +2332,7 @@ test('[READER-EN-1] 영어판(ai-manual-en-v1) 독자 코드 연결 · ?bookId=a
 
   const GRACE = '99999999-9999-4999-8999-999999999999';
   const graceOrder = books.createOrder(order({ bookId: 'ai-manual-en-v1', productId: 'ai-manual-en-12w', paymentMethod: 'card', receiptType: 'none' }), { now: nowIso });
-  const gracePaid = books.settleOrderPaid(graceOrder.order.orderId, { paidAmount: 29, now: nowIso });
+  const gracePaid = books.settleOrderPaid(graceOrder.order.orderId, { pgProvider: 'manual', paidAmount: 29, now: nowIso });
   books.claimOrderForAccount(GRACE, { orderId: graceOrder.order.orderId, accessCode: gracePaid.accessCode }, nowIso);
   for (const badWeek of [{ ...EN_PACKAGED.weeks[0], week: 'TBD' }, { ...EN_PACKAGED.weeks[0], published: '2026-02-30' }]) {
     const badDateStore = createBookStore({ store: app.store, env: READER_ENV, readPatchnotesEn: () => ({ version: 1, season: EN_PACKAGED.season, weeks: [badWeek] }) });
@@ -2365,4 +2446,264 @@ test('[READER-EN-2] 회사 서버 패키징 book-patchnotes.en.json이 웹북 �
   assert.equal(hasDockerCopy(`COPY ["${enRel}", "${enDst}"]`, enRel, enDst), true);
   assert.equal(hasDockerCopy(`# COPY ["${enRel}","${enDst}"]`, enRel, enDst), false);
   assert.match(ignore, /^!docs\/마케팅\/온라인마케팅지도\/engagement\/company\/book-patchnotes\.en\.json$/m);
+});
+
+test('독자 특전은 환불 중인 주문을 건너뛰고 살아 있는 가장 긴 기간만 돌려준다', async t => {
+  const store = await tempStore(t), books = createBookStore({ store, env: {} });
+  // 긴 특전(산 책 30일)을 먼저, 짧은 특전(독자 코드 12일)을 나중에 넣는다. 마지막 줄만 돌려주면 12일이 나온다
+  const { order: { orderId } } = books.createOrder(order({ paymentMethod: 'transfer' }), { now: NOW });
+  const paid = books.settleOrderPaid(orderId, { pgProvider: 'manual', paidAmount: 39000, now: NOW });
+  books.claimOrderForAccount(ALICE, { orderId, accessCode: paid.accessCode }, NOW);
+  const issued = books.issueReaderCode({ perkDays: 12 }, { now: NOW });
+  books.claimReaderCodeForAccount(ALICE, { accessCode: issued.accessCode, channel: 'kmong' }, NOW);
+  // 끝까지 보냈지만 원장 기록이 보류된 내려받기를 하나 둔다. 서재 읽기는 이것을 다시 쓰지만 요금제 읽기는 쓰지 않아야 한다
+  const download = books.beginDownload(orderId, NOW), put = store.put;
+  store.put = function (kind, key, body) {
+    if (kind === BOOK_KINDS.orders && body?.downloadedAt) throw Object.assign(new Error('database is locked'), { code: 'ERR_SQLITE_ERROR' });
+    return put.call(this, kind, key, body);
+  };
+  download.complete(NOW);
+  store.put = put;
+  download.release();
+  // 요금제를 확인하는 읽기는 어떤 주문을 보든 아무것도 쓰지 않는다(보류된 기록 다시 쓰기나 대기 주문 정리 없음).
+  // 내려받기 표는 저장하지 않는 서명 값이라 발급해도 바뀌는 것이 없다.
+  const changes = store.db.prepare('SELECT total_changes() AS n');
+  const quiet = read => {
+    const before = changes.get().n, out = read();
+    assert.equal(changes.get().n, before);
+    return out;
+  };
+  assert.equal(quiet(() => books.perkUntil(ALICE, Date.parse(NOW))), days(NOW, 30));
+  // 특전을 받기 전 시각에는 아직 살아 있는 특전이 없다
+  assert.equal(quiet(() => books.perkUntil(ALICE, Date.parse(NOW) - 86400000)), null);
+  // 관리자의 입금 확인은 그 자체가 증거로 적힌다. 증거 칸이 생기기 전에 사람이 입금을 확인해 확정한 옛 주문(칸이 없다)도 그대로 센다
+  assert.equal(store.get(BOOK_KINDS.orders, orderId).payProof, 'manual');
+  const { payProof: _, ...manual } = store.get(BOOK_KINDS.orders, orderId);
+  store.put(BOOK_KINDS.orders, orderId, manual);
+  assert.equal(quiet(() => books.perkUntil(ALICE, Date.parse(NOW))), days(NOW, 30));
+  store.put(BOOK_KINDS.orders, orderId, { ...books.getOrder(orderId), refundingAt: NOW });
+  assert.equal(quiet(() => books.perkUntil(ALICE, NOW)), days(NOW, 12));
+  assert.equal(quiet(() => books.perkUntil(BOB, NOW)), null);
+  assert.equal(quiet(() => books.perkUntil(ALICE, days(NOW, 12))), null);
+  // 같은 보류 기록을 서재 읽기는 다시 쓴다. 위의 변경 수 검사가 보류 기록 다시 쓰기를 잡을 수 있다는 뜻이다
+  const before = changes.get().n;
+  books.library(ALICE, { now: NOW });
+  assert.ok(changes.get().n > before);
+});
+
+test('독자 특전은 산 책 특전과 독자 코드 특전이 함께 살아 있으면 받은 차례와 상관없이 더 늦게 끝나는 쪽을 돌려준다', async t => {
+  const store = await tempStore(t), books = createBookStore({ store, env: {} });
+  const buy = (account, now) => {
+    const { order: { orderId } } = books.createOrder(order({ paymentMethod: 'transfer' }), { now });
+    const paid = books.settleOrderPaid(orderId, { pgProvider: 'manual', paidAmount: 39000, now });
+    books.claimOrderForAccount(account, { orderId, accessCode: paid.accessCode }, now);
+  };
+  const code = (account, perkDays, now) => {
+    const issued = books.issueReaderCode({ perkDays }, { now });
+    books.claimReaderCodeForAccount(account, { accessCode: issued.accessCode, channel: 'kmong' }, now);
+  };
+  // 산 책 특전(30일)이 25일째일 때 12일짜리 독자 코드를 받으면 37일째까지 이어진다
+  buy(ALICE, NOW);
+  code(ALICE, 12, days(NOW, 25));
+  assert.equal(books.perkUntil(ALICE, days(NOW, 26)), days(NOW, 37));
+  // 40일짜리 독자 코드를 먼저 받고 다음 날 책을 사도 40일째까지다
+  code(BOB, 40, NOW);
+  buy(BOB, days(NOW, 1));
+  assert.equal(books.perkUntil(BOB, days(NOW, 2)), days(NOW, 40));
+  // 서재의 대표 특전도 나중에 받은 31일째 특전이 아니라 요금제와 같은 40일째를 보인다
+  const { readerPerk } = books.library(BOB, { now: days(NOW, 2) });
+  assert.deepEqual([readerPerk.active, readerPerk.expiresAt], [true, days(NOW, 40)]);
+});
+
+test('[1218d B3] 독자 특전은 거둔 독자 코드를 세지 않고, 살아 있는 특전을 뒤늦게 다시 연결하거나 정산해도 처음 받은 날부터 센다', async t => {
+  const store = await tempStore(t), books = createBookStore({ store, env: {} });
+  const CAROL = '55555555-5555-4555-8555-555555555555';
+  // 1회용 독자 코드(40일)를 관리자가 거두면 기간 안이라도 요금제와 서재 모두 특전이 없다
+  const revoked = books.issueReaderCode({ perkDays: 40 }, { now: NOW });
+  books.claimReaderCodeForAccount(CAROL, { accessCode: revoked.accessCode, channel: 'kmong' }, NOW);
+  assert.equal(books.perkUntil(CAROL, days(NOW, 1)), days(NOW, 40));
+  books.revokeReaderCode(revoked.codeId, { now: days(NOW, 1) });
+  assert.equal(books.perkUntil(CAROL, days(NOW, 2)), null);
+  assert.equal(books.library(CAROL, { now: days(NOW, 2) }).readerPerk, null);
+  // 0일째 산 책(30일)을 10일째에 주문 번호로 다시 연결하고, 열람 코드만으로 다시 넣고, 같은 결제로 다시 확정해도 30일째에 끝난다
+  const { order: { orderId } } = books.createOrder(order({ paymentMethod: 'transfer' }), { now: NOW });
+  const paid = books.settleOrderPaid(orderId, { pgProvider: 'manual', paidAmount: 39000, now: NOW });
+  books.claimOrderForAccount(ALICE, { orderId, accessCode: paid.accessCode }, NOW);
+  const late = days(NOW, 10);
+  assert.equal(books.claimOrderForAccount(ALICE, { orderId, accessCode: paid.accessCode }, late).duplicate, true);
+  assert.equal(books.claimReaderCodeForAccount(ALICE, { accessCode: paid.accessCode }, late).duplicate, true);
+  assert.equal(books.settleOrderPaid(orderId, { pgProvider: 'manual', paidAmount: 39000, now: late }).duplicate, true);
+  assert.equal(books.perkUntil(ALICE, late), days(NOW, 30));
+  assert.equal(books.library(ALICE, { now: late }).readerPerk.expiresAt, days(NOW, 30));
+  assert.equal(books.perkUntil(ALICE, days(NOW, 30)), null);
+  // 0일째 받은 1회용 독자 코드(12일)를 10일째에 같은 계정이 다시 넣어도 12일째에 끝난다
+  const single = books.issueReaderCode({ perkDays: 12 }, { now: NOW });
+  books.claimReaderCodeForAccount(BOB, { accessCode: single.accessCode, channel: 'kmong' }, NOW);
+  const again = books.claimReaderCodeForAccount(BOB, { accessCode: single.accessCode, channel: 'kmong' }, late);
+  assert.deepEqual([again.duplicate, again.perk.expiresAt], [true, days(NOW, 12)]);
+  assert.equal(books.perkUntil(BOB, late), days(NOW, 12));
+  assert.equal(books.perkUntil(BOB, days(NOW, 12)), null);
+});
+
+test('시험 채널이나 시험 키로 확정한 책 주문은 서재에는 들어가도 솔리오 독자 특전으로 세지 않는다', async t => {
+  const env = { ...PORTONE_ENV, SYNK_BOOK_ALLOW_TEST_CHANNEL: '1' };
+  const { store, books, mock, id } = await paidPortone(t, { env, mock: pgMock({ channelType: 'TEST' }) });
+  // 시험 채널 결제에는 실제 돈의 증거가 없다
+  assert.deepEqual([store.get(BOOK_KINDS.orders, id).status, store.get(BOOK_KINDS.orders, id).payProof], ['PAID', null]);
+  assert.equal(books.library(ALICE, { now: NOW }).owned.length, 1);
+  assert.equal(books.perkUntil(ALICE, Date.parse(NOW)), null);
+  // 서재의 특전 표시도 요금제와 같은 답이다
+  assert.equal(books.library(ALICE, { now: NOW }).owned[0].perk.active, false);
+  // 시험 설정을 끈 뒤에도 그 주문은 특전이 되지 않는다
+  assert.equal(createBookStore({ store, env: PORTONE_ENV, fetcher: mock.fetcher }).perkUntil(ALICE, Date.parse(NOW)), null);
+  // 실제 채널(LIVE) 결제만 증거가 적히고 특전이 된다
+  const live = await paidPortone(t, { accountId: BOB, mock: pgMock({ channelType: 'LIVE' }) });
+  assert.equal(live.store.get(BOOK_KINDS.orders, live.id).payProof, 'portone-live');
+  assert.equal(live.books.perkUntil(BOB, Date.parse(NOW)), days(NOW, 30));
+  assert.equal(live.books.library(BOB, { now: NOW }).owned[0].perk.active, true);
+  // 증거 칸이 생기기 전에 온라인 결제로 확정한 옛 주문은 실제 돈인지 알 수 없어 세지 않는다. 서재에도 특전이 꺼져 보인다
+  const { payProof: _, ...old } = live.store.get(BOOK_KINDS.orders, live.id);
+  live.store.put(BOOK_KINDS.orders, live.id, old);
+  assert.equal(live.books.perkUntil(BOB, Date.parse(NOW)), null);
+  assert.equal(live.books.library(BOB, { now: NOW }).owned[0].perk.active, false);
+  // 다른 결제사의 증거가 적힌 주문도 세지 않는다(증거는 그 결제사의 것이어야 한다)
+  live.store.put(BOOK_KINDS.orders, live.id, { ...old, payProof: 'toss-live' });
+  assert.equal(live.books.perkUntil(BOB, Date.parse(NOW)), null);
+  // [1218d B2] 관리자의 입금 확인 증거('manual')가 온라인 결제 주문에 적혀 있어도 세지 않는다. 서재에도 특전이 꺼져 보인다
+  live.store.put(BOOK_KINDS.orders, live.id, { ...old, payProof: 'manual' });
+  assert.equal(live.books.perkUntil(BOB, Date.parse(NOW)), null);
+  assert.equal(live.books.library(BOB, { now: NOW }).owned[0].perk.active, false);
+  // 결제사 답에 채널 종류가 없거나 모르는 종류(대소문자가 다른 것 포함)면 증거가 없다. 서재에는 들어가도 특전으로 세지 않는다
+  for (const mock of [pgMock(), pgMock({ channelType: 'SANDBOX' }), pgMock({ channelType: 'live' })]) {
+    const blank = await paidPortone(t, { accountId: BOB, mock });
+    assert.deepEqual([blank.store.get(BOOK_KINDS.orders, blank.id).status, blank.store.get(BOOK_KINDS.orders, blank.id).payProof], ['PAID', null]);
+    assert.equal(blank.books.library(BOB, { now: NOW }).owned.length, 1);
+    assert.equal(blank.books.library(BOB, { now: NOW }).owned[0].perk.active, false);
+    assert.equal(blank.books.perkUntil(BOB, Date.parse(NOW)), null);
+  }
+  // 비회원으로 산 주문을 나중에 서재에 연결할 때도 연결 응답의 특전 표시가 요금제와 같은 답이다.
+  // 시험 채널로 산 주문은 특전이 꺼진 채로, 실제 채널로 산 주문은 요금제가 보는 날까지 켜진 채로 연결된다
+  const guest = await paidPortone(t, { env, mock: pgMock({ channelType: 'TEST' }), accountId: null });
+  const claimed = guest.books.claimOrderForAccount(BOB, { orderId: guest.id, accessCode: guest.paid.accessCode }, NOW);
+  assert.deepEqual([claimed.owned.perk.active, guest.books.perkUntil(BOB, Date.parse(NOW))], [false, null]);
+  const liveGuest = await paidPortone(t, { mock: pgMock({ channelType: 'LIVE' }), accountId: null });
+  const liveClaimed = liveGuest.books.claimOrderForAccount(BOB, { orderId: liveGuest.id, accessCode: liveGuest.paid.accessCode }, NOW);
+  assert.deepEqual([liveClaimed.owned.perk.active, liveClaimed.owned.perk.expiresAt, liveGuest.books.perkUntil(BOB, Date.parse(NOW))], [true, days(NOW, 30), days(NOW, 30)]);
+  // [1218d B2] 주문 번호 없이 열람 코드만 넣어 연결하는 길(claim-reader)도 연결 응답의 특전 표시가 요금제와 같은 답이다
+  for (const [channelType, testEnv, until] of [['TEST', env, null], ['LIVE', PORTONE_ENV, days(NOW, 30)]]) {
+    const coded = await paidPortone(t, { env: testEnv, mock: pgMock({ channelType }), accountId: null });
+    const linked = coded.books.claimReaderCodeForAccount(BOB, { accessCode: coded.paid.accessCode }, NOW);
+    assert.deepEqual([linked.duplicate, linked.owned.source, linked.perk.active, linked.perk.active ? linked.perk.expiresAt : null, coded.books.perkUntil(BOB, Date.parse(NOW))],
+      [false, 'direct', until !== null, until, until], channelType);
+  }
+});
+
+test('토스는 실제 키(live_)로 승인한 결제만 실제 돈의 증거로 적고, 다른 꼴의 키로 승인한 주문은 서재에만 넣는다', async t => {
+  // 고정 시험 값이다. 실제 키와 같은 꼴의 글이 저장소에 그대로 남지 않게 이어 붙인다
+  const liveKey = ['live', 'sk', 'toss', 'fixture'].join('_');
+  // live로 시작해도 live_가 아닌 키, 중간에 live_가 든 키도 증거가 아니다. 앞머리가 정확히 live_일 때만이다
+  const cases = [[liveKey, 'toss-live'], [TOSS_ENV.TOSS_SECRET_KEY, null], ['sk_toss_fixture', null], ['TEST_sk_toss_fixture', null], ['LIVE_sk_toss_fixture', null],
+    ['liveX_sk_toss_fixture', null], ['test_' + liveKey, null]];
+  // 승인 응답으로 확정하는 길, 이미 처리된 승인을 조회로 확정하는 길, 승인 결과를 몰라 조회로 확정하는 길이 모두 같은 증거를 적는다
+  const done = (mock, made, paymentKey) => mock.state.tossPayments.set(paymentKey, { paymentKey, orderId: made.order.orderId, status: 'DONE', currency: 'KRW', totalAmount: 39000 });
+  const routes = {
+    confirm: () => {},
+    already: (mock, made, paymentKey) => { done(mock, made, paymentKey); mock.state.tossConfirm = () => ({ http: 400, code: 'ALREADY_PROCESSED_PAYMENT' }); },
+    lookup: (mock, made, paymentKey) => { done(mock, made, paymentKey); mock.state.tossConfirm = () => ({ http: 500, code: 'FAILED_INTERNAL_SYSTEM_PROCESSING' }); },
+  };
+  for (const [key, proof] of cases) {
+    for (const [route, prepare] of Object.entries(routes)) {
+      const mock = pgMock({ tossKey: key }), store = await tempStore(t), toss = createBookStore({ store, env: { ...TOSS_ENV, TOSS_SECRET_KEY: key }, fetcher: mock.fetcher });
+      const made = toss.createOrder(order(), { accountId: ALICE, now: NOW }), paymentKey = 'pk_' + route, what = key + ' ' + route;
+      prepare(mock, made, paymentKey);
+      await toss.confirmOrder(made.order.orderId, made.receiptToken, { paymentKey }, { now: NOW });
+      const saved = store.get(BOOK_KINDS.orders, made.order.orderId);
+      assert.deepEqual([saved.status, saved.pgProvider, saved.payProof], ['PAID', 'toss', proof], what);
+      assert.equal(toss.library(ALICE, { now: NOW }).owned.length, 1, what);
+      assert.equal(toss.library(ALICE, { now: NOW }).owned[0].perk.active, proof !== null, what);
+      assert.equal(toss.perkUntil(ALICE, Date.parse(NOW)), proof ? days(NOW, 30) : null, what);
+      // 그 길을 실제로 탔다(이미 처리됨과 결과 모름은 조회를 한 번 부른다)
+      assert.equal(mock.calls.filter(call => call.init.method === 'GET').length, route === 'confirm' ? 0 : 1, what);
+    }
+  }
+  // [1218d B2] 증거 칸이 생기기 전에 토스로 확정한 옛 주문도 실제 돈인지 알 수 없어 세지 않는다(옛 주문은 관리자의 입금 확인만 센다). 서재에도 특전이 꺼져 보인다
+  const oldStore = await tempStore(t), oldToss = createBookStore({ store: oldStore, env: { ...TOSS_ENV, TOSS_SECRET_KEY: liveKey }, fetcher: pgMock({ tossKey: liveKey }).fetcher });
+  const oldMade = oldToss.createOrder(order(), { accountId: ALICE, now: NOW });
+  await oldToss.confirmOrder(oldMade.order.orderId, oldMade.receiptToken, { paymentKey: 'pk_old' }, { now: NOW });
+  const { payProof, ...old } = oldStore.get(BOOK_KINDS.orders, oldMade.order.orderId);
+  assert.deepEqual([old.pgProvider, payProof, oldToss.perkUntil(ALICE, Date.parse(NOW))], ['toss', 'toss-live', days(NOW, 30)]);
+  oldStore.put(BOOK_KINDS.orders, oldMade.order.orderId, old);
+  assert.equal(oldToss.perkUntil(ALICE, Date.parse(NOW)), null);
+  assert.equal(oldToss.library(ALICE, { now: NOW }).owned[0].perk.active, false);
+});
+
+test('결제 확정은 결제사 이름과 실제 돈의 증거를 늘 받고, 빠지거나 짝이 맞지 않으면 아무것도 쓰지 않고 거절한다', async t => {
+  const store = await tempStore(t), books = createBookStore({ store, env: {} });
+  const { order: { orderId } } = books.createOrder(order({ paymentMethod: 'transfer' }), { accountId: ALICE, now: NOW });
+  const changes = store.db.prepare('SELECT total_changes() AS n'), before = changes.get().n;
+  const base = { pgPaymentId: 'pay_fixture', paidAmount: 39000, now: NOW };
+  for (const wrong of [{}, { pgProvider: 'portone-v2' }, { pgProvider: 'toss' }, { pgProvider: 'portone-v2', payProof: 'toss-live' }, { pgProvider: 'toss', payProof: 'portone-live' },
+    { pgProvider: 'portone-v2', payProof: 'LIVE' }, { pgProvider: 'portone-v2', payProof: false }, { pgProvider: 'manual', payProof: null }, { pgProvider: 'manual', payProof: 'portone-live' },
+    { pgProvider: 'polar' }, { pgProvider: 'polar', payProof: 'manual' }]) {
+    assert.throws(() => books.settleOrderPaid(orderId, { ...base, ...wrong }), error => error.status === 400 && error.code === 'INVALID_INPUT', JSON.stringify(wrong));
+  }
+  assert.equal(changes.get().n, before);
+  assert.equal(books.getOrder(orderId).status, 'RESERVED');
+  // 증거가 없는 결제(모르는 결제사)도 결제됨이 되고 서재에 들어가지만 특전으로 세지 않는다
+  const paid = books.settleOrderPaid(orderId, { ...base, pgProvider: 'polar', payProof: null });
+  assert.deepEqual([paid.order.status, store.get(BOOK_KINDS.orders, orderId).payProof], ['PAID', null]);
+  assert.equal(books.library(ALICE, { now: NOW }).owned.length, 1);
+  assert.equal(books.library(ALICE, { now: NOW }).owned[0].perk.active, false);
+  assert.equal(books.perkUntil(ALICE, Date.parse(NOW)), null);
+  // 관리자의 입금 확인은 그 자체가 증거다(증거를 따로 주지 않아도, 같은 값을 주어도 된다)
+  for (const proof of [undefined, 'manual']) {
+    const made = books.createOrder(order({ paymentMethod: 'transfer' }), { accountId: BOB, now: NOW });
+    books.settleOrderPaid(made.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: NOW, ...(proof ? { payProof: proof } : {}) });
+    assert.equal(store.get(BOOK_KINDS.orders, made.order.orderId).payProof, 'manual');
+  }
+  assert.equal(books.perkUntil(BOB, Date.parse(NOW)), days(NOW, 30));
+  // [1218d B1] 확정한 결제사와 증거는 뒤에 바꾸지 않는다. 증거 없이 확정한 주문에 같은 결제가 실제 돈의 증거를 들고 다시 오면 처음 답을 돌려주고,
+  // 다른 결제가 오면 대조 기록만 남기고 409로 끝난다. 어느 쪽이든 적힌 결제사와 증거는 그대로다
+  const once = books.createOrder(order({ paymentMethod: 'transfer' }), { now: NOW }).order.orderId;
+  books.settleOrderPaid(once, { ...base, pgProvider: 'portone-v2', pgPaymentId: 'pay_once', payProof: null });
+  const evidence = () => (({ status, pgProvider, pgPaymentId, payProof }) => [status, pgProvider, pgPaymentId, payProof])(store.get(BOOK_KINDS.orders, once));
+  assert.deepEqual(evidence(), ['PAID', 'portone-v2', 'pay_once', null]);
+  assert.equal(books.settleOrderPaid(once, { ...base, pgProvider: 'portone-v2', pgPaymentId: 'pay_once', payProof: 'portone-live' }).duplicate, true);
+  assert.throws(() => books.settleOrderPaid(once, { ...base, pgProvider: 'toss', pgPaymentId: 'pk_other', payProof: 'toss-live' }), error => error.status === 409 && error.code === 'PAYMENT_CONFLICT');
+  assert.deepEqual(evidence(), ['PAID', 'portone-v2', 'pay_once', null]);
+});
+
+test('서재의 대표 특전은 살아 있는 특전 가운데 가장 늦은 것이라, 꺼진 특전이 더 늦게 끝나도 요금제와 같은 날을 보인다', async t => {
+  const store = await tempStore(t), books = createBookStore({ store, env: PORTONE_ENV, fetcher: pgMock().fetcher });
+  const live = createBookStore({ store, env: PORTONE_ENV, fetcher: pgMock({ channelType: 'LIVE' }).fetcher });
+  // 0일째 관리자 입금 확인(30일째까지), 5일째 실제 채널 결제(35일째까지), 6일째 채널 칸이 없는 결제(36일째까지, 증거 없음).
+  // 온라인 결제 설정에서는 계좌 이체도 결제사로 받으므로, 입금 확인 주문은 결제사를 켜지 않은 장부로 같은 저장소에 만든다
+  const desk = createBookStore({ store, env: {} });
+  const manual = desk.createOrder(order({ paymentMethod: 'transfer' }), { accountId: ALICE, now: NOW });
+  desk.settleOrderPaid(manual.order.orderId, { pgProvider: 'manual', paidAmount: 39000, now: NOW });
+  const card = async (shop, now) => {
+    const made = shop.createOrder(order(), { accountId: ALICE, now });
+    await shop.confirmOrder(made.order.orderId, made.receiptToken, {}, { now });
+    return made.order.orderId;
+  };
+  const liveId = await card(live, days(NOW, 5)), blankId = await card(books, days(NOW, 6));
+  assert.deepEqual([store.get(BOOK_KINDS.orders, liveId).payProof, store.get(BOOK_KINDS.orders, blankId).payProof], ['portone-live', null]);
+  const same = (when, expected) => {
+    const { readerPerk } = books.library(ALICE, { now: when }), until = books.perkUntil(ALICE, Date.parse(when));
+    assert.equal(until, expected);
+    assert.equal(readerPerk.active ? readerPerk.expiresAt : null, until);
+  };
+  same(days(NOW, 7), days(NOW, 35));
+  // 실제 채널 결제가 환불 중이면 관리자 입금 확인의 30일째로 돌아간다
+  store.put(BOOK_KINDS.orders, liveId, { ...books.getOrder(liveId), refundingAt: days(NOW, 7) });
+  same(days(NOW, 7), days(NOW, 30));
+  // [1218d B2] 증거 칸이 생기기 전에 입금 확인으로 확정한 옛 주문(칸이 없다)도 서재의 대표 특전이 요금제와 같은 날을 보인다
+  const { payProof, ...legacy } = store.get(BOOK_KINDS.orders, manual.order.orderId);
+  assert.equal(payProof, 'manual');
+  store.put(BOOK_KINDS.orders, manual.order.orderId, legacy);
+  same(days(NOW, 7), days(NOW, 30));
+  // 살아 있는 특전이 없으면 요금제는 무료이고, 대표 특전은 꺼진 것 가운데 가장 늦은 것을 보인다
+  store.put(BOOK_KINDS.orders, manual.order.orderId, { ...books.getOrder(manual.order.orderId), refundingAt: days(NOW, 7) });
+  same(days(NOW, 7), null);
+  assert.equal(books.library(ALICE, { now: days(NOW, 7) }).readerPerk.expiresAt, days(NOW, 36));
 });

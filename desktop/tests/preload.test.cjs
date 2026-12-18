@@ -303,6 +303,52 @@ test('solioBots crosses only its fixed acts with the page key, each rebuilt with
   assert.equal(listeners.at(-1)[0], 'synk:solio-bots-changed');
 });
 
+test('solioPlan crosses only the plan acts the main process accepts, each rebuilt with its own fields and the page key (2단계 설계 10장)', async () => {
+  const {exposed, calls, listeners} = load();
+  const {solioPlan} = exposed[0][1];
+  assert.ok(Object.isFrozen(solioPlan));
+  assert.deepEqual(Object.keys(solioPlan), ['snapshot', 'act', 'terms', 'onChanged']);
+  const crossed = async run => { const from = calls.length; const out = await run(); return {out: plain(out), went: calls.slice(from).map(plain)}; };
+  const once = async (run, expected, label = '') => assert.deepEqual((await crossed(run)).went, [expected], label);
+  const VALUE = {ok: false, code: 'VALUE'}, act = 'synk:solio-plan-act', key = '7c0e2b9a-5f1d-4e3a-9b8c-2d4f6a1e3c5b';
+  const pay = 'so-' + 'a1'.repeat(16) + '-3-1', charge = 'sc-' + 'b2'.repeat(16) + '-1', was = '0123456789abcdef', card = 'fedcba9876543210';
+
+  // 새로 묻기는 참일 때만 참으로 건너간다
+  await once(() => solioPlan.snapshot(true), ['synk:solio-plan-snapshot', true]);
+  await once(() => solioPlan.snapshot('yes'), ['synk:solio-plan-snapshot', false]);
+  await once(() => solioPlan.terms('https://example.com/'), ['synk:solio-plan-terms']);
+  const good = [
+    [{op: 'stop', pay, was}], [{op: 'keep', pay, do: 'up', was}], [{op: 'forget', card}],
+    [{op: 'buy', pack: 300, won: 30000, terms: 'plan-v1', card}], [{op: 'up', won: 79100, terms: 'plan-v1', pay, was}], [{op: 'down', won: 0, terms: 'plan-v1', pay, was}],
+    [{op: 'quit', pay, back: 12300}], [{op: 'refund', pay: charge, won: 19900}],
+    [{op: 'ticket', for: 'card'}], [{op: 'ticket', for: 'join', plan: 'ultra', won: 99000, terms: 'plan-v1'}], [{op: 'ticket', for: 'credits', pack: 1000, won: 100000, terms: 'plan-v1'}],
+  ];
+  for (const [body] of good) {
+    const input = {version: 1, ...body, key, note: 'drop me', url: 'https://example.com/'};
+    await once(() => solioPlan.act(input), [act, {version: 1, ...body, key}], body.op + (body.for ? ':' + body.for : ''));
+    assert.notEqual(calls.at(-1)[1], input, 'a new object crosses');
+  }
+  for (const bad of [undefined, null, 'stop', [], {}, {version: 1, op: 'stop', pay, was},
+    {version: 2, op: 'stop', pay, was, key}, {version: 1, op: 'run', key}, {version: 1, op: 'ticket', for: 'nope', key}, {version: 1, op: 'ticket', key},
+    {version: 1, op: '__proto__', key}, {version: 1, op: 'ticket', for: 'constructor', key}, {version: 1, op: 'toString', key},
+    // 달마다 내는 기간의 번호와 한 번 낸 결제의 번호는 서로 바꿔 쓸 수 없다
+    {version: 1, op: 'stop', pay: charge, was, key}, {version: 1, op: 'refund', pay, won: 1, key}, {version: 1, op: 'stop', pay: pay + '\n', was, key},
+    {version: 1, op: 'stop', pay, was: 'ABCDEF0123456789', key}, {version: 1, op: 'keep', pay, do: 'quit', was, key}, {version: 1, op: 'forget', card: '1234 5678 9012 3456', key},
+    {version: 1, op: 'buy', pack: 0, won: 0, terms: 'plan-v1', card, key}, {version: 1, op: 'buy', pack: 1.5, won: 150, terms: 'plan-v1', card, key},
+    {version: 1, op: 'up', won: -1, terms: 'plan-v1', pay, was, key}, {version: 1, op: 'up', won: '79100', terms: 'plan-v1', pay, was, key}, {version: 1, op: 'up', won: 1, terms: 'plan v1', pay, was, key},
+    {version: 1, op: 'quit', pay, back: -5, key}, {version: 1, op: 'ticket', for: 'join', plan: 'free', won: 0, terms: 'plan-v1', key},
+    {version: 1, op: 'ticket', for: 'credits', pack: 100, won: 10000, key},
+    // 판의 열쇠가 없거나 꼴이 틀리면 어떤 부탁도 건너가지 않는다
+    {version: 1, op: 'forget', card}, {version: 1, op: 'forget', card, key: ''}, {version: 1, op: 'forget', card, key: 'short'}, {version: 1, op: 'forget', card, key: 'a'.repeat(65)},
+    {version: 1, op: 'forget', card, key: '../../x/y'}, {version: 1, op: 'forget', card, key: {toString: () => key}}]) {
+    const {out, went} = await crossed(() => solioPlan.act(bad));
+    assert.deepEqual([out, went], [VALUE, []], JSON.stringify(bad));
+  }
+
+  solioPlan.onChanged(() => {});
+  assert.equal(listeners.at(-1)[0], 'synk:solio-plan-changed');
+});
+
 test('solioCanon and solioDesign are frozen, use their own channels, and pass only rebuilt whitelisted values (디자인실 12-08)', async () => {
   const {exposed, calls, listeners} = load();
   const {solioCanon, solioDesign} = exposed[0][1];

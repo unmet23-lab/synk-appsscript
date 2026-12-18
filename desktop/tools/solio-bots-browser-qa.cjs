@@ -99,7 +99,7 @@ module.exports = async function checkSolioBots({ open, boot, until, wait, captur
     const a = await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 40000 });
     return { w, ok: a.ok };
   }
-  const sec = w => w.js(`(()=>{const s=document.querySelector(${JSON.stringify(SEC)});if(!s)return null;const t=n=>(n?.textContent||'').replace(/\\s+/g,' ').trim();return {say:t(s.querySelector('.sh-none')),rows:[...s.querySelectorAll('.sh-dl>div')].map(d=>t(d.querySelector('dt'))+': '+t(d.querySelector('dd'))),btns:[...s.querySelectorAll('button')].map(b=>t(b)+(b.disabled?' 흐림':'')),fields:[...s.querySelectorAll('[data-sh-field]')].map(x=>x.dataset.shField+'='+x.value),said:t(s.querySelector('.sh-said')),fail:!!s.querySelector('.sh-said.fail')};})()`);
+  const sec = w => w.js(`(()=>{const s=document.querySelector(${JSON.stringify(SEC)});if(!s)return null;const t=n=>(n?.textContent||'').replace(/\\s+/g,' ').trim();return {say:t(s.querySelector('.sh-none')),rows:[...s.querySelectorAll('.sh-dl>div')].map(d=>t(d.querySelector('dt'))+': '+t(d.querySelector('dd'))),btns:[...s.querySelectorAll('button')].map(b=>t(b)+(b.disabled||b.getAttribute('aria-disabled')==='true'?' 흐림':'')),focus:s.contains(document.activeElement)?(document.activeElement.dataset.sh||document.activeElement.dataset.shField||'칸'):'',fields:[...s.querySelectorAll('[data-sh-field]')].map(x=>x.dataset.shField+'='+x.value),said:t(s.querySelector('.sh-said')),fail:!!s.querySelector('.sh-said.fail')};})()`);
   const toShop = async (w, timeout = 5000) => { await w.js(`document.querySelector('#portal-entry [data-places-nav] .place[data-orb-arg="setup"]').click()`); return poll(() => sec(w), v => !!v, { timeout }); };
   const toToday = async w => { await w.js(`document.querySelector('#portal-entry [data-places-nav] .place[data-orb-arg="oneclick"]').click()`); return idle(w); };
 
@@ -156,7 +156,7 @@ module.exports = async function checkSolioBots({ open, boot, until, wait, captur
 
     /* ── 3. 「내 가게」의 그 구역: 보기, 그 자리에서 바꾸기, 잘못 적은 자리 ── */
     const s0 = await toShop(w);
-    check('bots 내 가게 shows when it looks and where the shop is', !!s0 && s0.rows.some(r => /^찾는 때: 매주 월요일/.test(r)) && s0.rows.includes('가게가 있는 곳: 경기 수원시') && s0.btns.join() === '바꾸기', s0);
+    check('bots 내 가게 shows when it looks and where the shop is', !!s0 && s0.rows.some(r => /^찾는 때: 매주 월요일/.test(r)) && s0.rows.includes('가게가 있는 곳: 경기 수원시') && s0.btns.join() === '바꾸기,사무실에서 바꾸기', s0);
     await shots(w, 'shop', { sel: SEC });
     await press(w, SEC + ' [data-sh="bot:open"]');
     const s1 = await poll(() => sec(w), v => v.fields.length === 2, { timeout: 4000 });
@@ -166,11 +166,14 @@ module.exports = async function checkSolioBots({ open, boot, until, wait, captur
     await press(w, SEC + ' [data-sh="bot:place"]');
     const s2 = await poll(() => sec(w), v => v.fail, { timeout: 4000 });
     check('bots a place it cannot read is refused in place and the typing stays', s2.fail && /한글로/.test(s2.said) && s2.fields.includes('bot.sigungu=suwon'), s2);
+    // 키보드로 누른 단추의 초점: 거절되면 그 단추에 남는다(1단계 화면 검수 F2)
+    check('bots after a refused 저장하기 the focus stays on 저장하기', s2.focus === 'bot:place', s2);
     await capture(w, 'bots-shop-refused-1440');
     await pick(w, SEC + ' [data-sh-field="bot.sido"]', '서울'); await type(w, SEC + ' [data-sh-field="bot.sigungu"]', '마포구');
     await press(w, SEC + ' [data-sh="bot:place"]', 700);
     const s3 = await poll(() => sec(w), v => v.rows.includes('가게가 있는 곳: 서울 마포구'), { timeout: 6000 });
     check('bots a new place is kept and the section closes', s3.rows.includes('가게가 있는 곳: 서울 마포구') && s3.fields.length === 0, s3);
+    check('bots after 저장하기 closes the section the focus goes to 바꾸기 there', s3.focus === 'bot:open', s3);
 
     /* ── 4. 끄면 줄이 사라지고 다시 권하지 않는다. 내 가게에서 다시 켠다 ── */
     await press(w, SEC + ' [data-sh="bot:open"]'); await poll(() => sec(w), v => v.fields.length === 2, { timeout: 4000 });
@@ -178,7 +181,13 @@ module.exports = async function checkSolioBots({ open, boot, until, wait, captur
     const s4 = await poll(() => sec(w), v => /꺼져 있습니다/.test(v.say), { timeout: 5000 });
     const v5 = await toToday(w);
     check('bots turned off, its rows leave and it is not offered again', /꺼져 있습니다/.test(s4.say) && s4.btns.join() === '켜기' && !v5.rows.some(r => /bot-/.test(r.id)), { s4, rows: v5.rows.map(r => r.id) });
+    check('bots after 끄기 the focus goes to 켜기 in that section', s4.focus === 'bot:open', s4);
     await toShop(w); await shots(w, 'shop-off', { sel: SEC });
+    // 내 가게에서 다시 켠다. 이대로 켜기를 누른 뒤 초점은 그 구역의 바꾸기로 간다
+    await press(w, SEC + ' [data-sh="bot:open"]'); await poll(() => sec(w), v => v.fields.length === 2, { timeout: 4000 });
+    await press(w, SEC + ' [data-sh="bot:on"]', 700);
+    const s5 = await poll(() => sec(w), v => v.btns.join() === '바꾸기,사무실에서 바꾸기' && v.fields.length === 0, { timeout: 6000 });
+    check('bots turned on again from 내 가게, the focus goes to 바꾸기 there', s5.btns.join() === '바꾸기,사무실에서 바꾸기' && s5.focus === 'bot:open', s5);
     const geo = await w.js(`(()=>{const l=document.querySelector(${JSON.stringify(SHOP)});return {shop:l.scrollWidth-l.clientWidth,doc:document.documentElement.scrollWidth-innerWidth};})()`);
     check('bots nothing runs sideways', geo.shop <= 0 && geo.doc <= 0, geo);
     w.win.destroy();

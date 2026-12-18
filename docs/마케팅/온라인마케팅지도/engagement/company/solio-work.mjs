@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createAttemptLimiter, createClientAddress } from './request-security.mjs';
 import { isEntryFault } from './entry-destinations.mjs';
 import { SOLIO_PLANS, SOLIO_WORK_LIMITS } from './solio-plans.mjs';
-import { spreadMs, slotAt, nextAt, periodKey, resumeAt } from './solio-work-time.mjs';
+import { spreadMs, slotAt, nextAt, periodKey, resumeAt, slotsLeft, monthUnits } from './solio-work-time.mjs';
 import { MODELS, modelKeys, modelRequest, requestBytes, readAnswer, usedTokens, holdTokens, connectionFailure, httpFailure } from './solio-work-models.mjs';
 import { openPack, renderJob } from './solio-work-pack.mjs';
 import { checkAnswer } from './solio-work-check.mjs';
@@ -115,6 +115,16 @@ function totals(row, quota, per, at) {
 function runOf(row, plan, at) {
   const { per, count: limit } = plan.quotas.run;
   return { per, limit, used: totals(row, 'run', per, at).n };
+}
+
+// 이대로면 이번 달 포함된 양의 몇 %인가(2단계 설계 10장). 이번 달 회차 토큰에, 말일까지 남은 회차 수 × 이 세기로 끝낸
+// 최근 열 번의 평균을 더해 한 달 몫으로 나눈다. 끝낸 회차가 셋이 안 되면 기준값을 쓴다. 세기를 바꿔 물으면 그 세기로 다시 센다.
+function useOf(row, plan, level, at, spread, guess) {
+  const { per, tokens } = plan.quotas.run;
+  const done = row.runs.filter(r => r.level === level && r.end).slice(-10);
+  const each = done.length >= 3 ? done.reduce((n, r) => n + r.t, 0) / done.length : guess;
+  const used = row.months[periodKey('month', at)]?.run?.t ?? 0;
+  return { pct: Math.round(100 * (used + slotsLeft(level, at, spread) * each) / (tokens * monthUnits(per, at))) };
 }
 
 function fitsBudget(row, o, rule, spent, hold) {
@@ -430,7 +440,8 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
     if (input.op === 'status') {
       const row = read(user);
       clean(row, at);
-      return { open: true, plan: key, top: plan.top, level, slot: slotAt(level, at, spread), next: iso(nextAt(level, at, spread)), run: runOf(row, plan, at) };
+      return { open: true, plan: key, top: plan.top, level, slot: slotAt(level, at, spread), next: iso(nextAt(level, at, spread)), run: runOf(row, plan, at),
+        use: useOf(row, plan, level, at, spread, L.runGuess) };
     }
     const context = { user, input, plan, level, spread, slot: input.slot };
     if (input.op === 'ask') return ask(context, res);

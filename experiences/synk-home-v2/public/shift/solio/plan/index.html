@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="synk-visit-scope" content="excluded">
+  <meta name="robots" content="noindex">
+  <title>솔리오 요금제 · SYNK SHIFT</title>
+  <style>
+    @font-face { font-family: 'SYNK Sans'; src: url(/assets/v13/fonts/SUIT.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+    @font-face { font-family: 'Inter Tight'; src: url(/assets/v13/fonts/InterTight-Variable.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+
+    :root {
+      --ink: #0a0a0a;
+      --body: #3a3a3a;
+      --mute: #6b6b6b;
+      --line: rgba(10, 10, 10, 0.14);
+      --bad: #c62828;
+      --kr: 'SYNK Sans', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+      --num: 'Inter Tight', 'SYNK Sans', system-ui, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    h1 { text-wrap: balance; }
+    p, dd, .agree span { text-wrap: pretty; }
+
+    html, body {
+      margin: 0;
+      background: #fff;
+      color: var(--ink);
+      font-family: var(--kr);
+      font-size: 15px;
+      line-height: 1.6;
+      letter-spacing: -0.02em;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body { display: flex; flex-direction: column; min-height: 100dvh; }
+
+    .test { margin: 0; padding: 9px 20px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 600; text-align: center; }
+
+    .top { display: flex; align-items: center; gap: 14px; padding: 22px 40px; border-bottom: 1px solid var(--line); }
+    .top img { display: block; width: 92px; height: auto; }
+    .top span { padding-left: 14px; border-left: 1px solid var(--line); color: var(--mute); font-size: 13px; font-weight: 600; }
+
+    main { flex: 1; display: grid; width: 100%; max-width: 1200px; margin: 0 auto; padding: 56px 40px; align-items: center; }
+
+    .pay { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(340px, 0.85fr); gap: 88px; align-items: center; }
+
+    h1 { margin: 0; font-size: clamp(38px, 3.6vw + 14px, 64px); font-weight: 800; line-height: 1.08; letter-spacing: -0.055em; }
+    h1 .thin { font-weight: 300; }
+
+    .price { display: flex; align-items: baseline; gap: 12px; margin: 22px 0 0; }
+    .price strong { font-family: var(--num); font-size: clamp(28px, 1.6vw + 16px, 40px); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; letter-spacing: -0.045em; }
+    .price span { color: var(--mute); font-size: 15px; }
+
+    .lead { max-width: 30em; margin: 14px 0 0; color: var(--body); font-size: 17px; line-height: 1.6; }
+
+    .note { max-width: 34em; margin: 12px 0 0; font-size: 15px; font-weight: 700; line-height: 1.6; }
+
+    dl { margin: 0; }
+    .rows { margin-top: 44px; border-top: 1px solid var(--ink); }
+    .row { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.65; }
+    .row dt { font-weight: 700; }
+    .row dd { margin: 0; color: var(--body); }
+
+    .panel { padding: 30px; border: 1px solid var(--ink); border-radius: 8px; }
+    .sum { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+    .sum dt { color: var(--body); font-size: 14px; }
+    .sum dd { margin: 0; font-family: var(--num); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+    .sum.is-now { padding: 18px 0 20px; }
+    .sum.is-now dt { color: var(--ink); font-size: 15px; font-weight: 700; }
+    .sum.is-now dd { font-size: 26px; font-weight: 800; line-height: 1.1; letter-spacing: -0.04em; }
+
+    .agree { display: flex; align-items: flex-start; gap: 12px; padding: 18px 0 4px; font-size: 14px; font-weight: 600; line-height: 1.55; cursor: pointer; }
+    .agree input { flex: 0 0 20px; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--ink); cursor: inherit; }
+    .terms { display: inline-block; margin: 2px 0 0 32px; color: var(--mute); font-size: 13px; text-underline-offset: 3px; }
+    .terms:hover { color: var(--ink); }
+
+    .go { display: block; width: 100%; min-height: 56px; margin-top: 20px; padding: 14px 20px; border: 1px solid var(--ink); border-radius: 8px; background: var(--ink); color: #fff; font: 700 16px/1.4 var(--kr); letter-spacing: -0.02em; cursor: pointer; transition: background-color 0.18s, color 0.18s, border-color 0.18s; }
+    .go:hover:not(:disabled) { border-color: #fed027; background: #fed027; color: var(--ink); }
+    .go:disabled { border-color: #e5e5e5; background: #efefef; color: #8a8a8a; cursor: not-allowed; }
+    .go[aria-busy="true"] { cursor: progress; }
+    :is(.go, .terms, .agree input):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+    .say { margin: 14px 0 0; font-size: 14px; font-weight: 600; line-height: 1.55; }
+    .say:empty { display: none; }
+    .say[data-bad="true"] { color: var(--bad); }
+    .until { margin: 14px 0 0; color: var(--mute); font-size: 13px; }
+
+    .end { max-width: 760px; outline: none; }
+    .end p { max-width: 34em; margin: 20px 0 0; color: var(--body); font-size: 17px; line-height: 1.65; }
+    .end p:empty { display: none; }
+    .end .go { width: auto; min-width: 200px; margin-top: 32px; }
+    .end[data-state="loading"] h1 { font-weight: 300; color: var(--mute); opacity: 0; animation: late 0.3s 0.5s forwards; }
+    @keyframes late { to { opacity: 1; } }
+
+    @media (max-width: 900px) {
+      .top { padding: 16px 20px; }
+      main { padding: 32px 20px 48px; align-items: start; }
+      .pay { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+      .what { display: contents; }
+      .head { order: 1; }
+      .panel { order: 2; padding: 20px 18px 22px; }
+      .rows { order: 3; margin-top: 4px; }
+      .lead, .end p { font-size: 16px; }
+      .row { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 14px 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .go { transition: none; }
+      .end[data-state="loading"] h1 { animation-duration: 0.01s; }
+    }
+  </style>
+</head>
+<body>
+  <p id="test" class="test" hidden>시험 결제 화면입니다. 실제로 청구되지 않습니다.</p>
+  <header class="top"><img src="/assets/v13/img/synk-master-dark.svg" width="109" height="27" alt="SYNK"><span>솔리오 요금제</span></header>
+  <main>
+    <div id="pay" class="pay" hidden>
+      <div class="what">
+        <div class="head">
+          <h1><span id="thin" class="thin"></span> <span id="bold"></span></h1>
+          <p id="price-row" class="price"><strong id="price"></strong><span id="price-label"></span></p>
+          <p id="lead" class="lead"></p>
+          <p id="note" class="note" hidden></p>
+        </div>
+        <dl id="rows" class="rows"></dl>
+      </div>
+      <section class="panel" aria-label="결제 확인">
+        <dl id="sums"></dl>
+        <label class="agree"><input type="checkbox" id="agree"><span id="agree-text"></span></label>
+        <a id="terms" class="terms" target="_blank" rel="noopener noreferrer">이용과 환불 안내 읽기</a>
+        <button id="go" class="go" type="button" disabled></button>
+        <p id="say" class="say" role="status" aria-live="polite"></p>
+        <p id="until" class="until"></p>
+      </section>
+    </div>
+    <section id="end" class="end" data-state="loading" tabindex="-1" aria-live="polite">
+      <h1 id="end-title">확인하고 있습니다</h1>
+      <p id="end-text"></p>
+      <button id="again" class="go" type="button" hidden></button>
+    </section>
+  </main>
+  <script type="module" src="./plan.mjs"></script>
+</body>
+</html>

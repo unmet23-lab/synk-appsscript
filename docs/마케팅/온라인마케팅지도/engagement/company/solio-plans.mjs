@@ -20,7 +20,7 @@ export const SOLIO_PLANS = freeze({
 export const SOLIO_WORK_LIMITS = Object.freeze({
   runAsks: 45, runCalls: 180, callsPerDay: 3000, liveAsks: 2, perMinute: 60, bodyBytes: 131072, bodyChars: 100000,
   modelMs: 40000, totalMs: 100000, modelRestMs: 300000, modelStrikes: 3, keyRestMs: 3600000,
-  orphanMs: 600000, resumeMs: 86400000, keepDays: 40, keepMonths: 14, keepRuns: 60, keepTasks: 60,
+  orphanMs: 600000, resumeMs: 86400000, keepDays: 40, keepMonths: 14, keepRuns: 60, keepTasks: 60, runGuess: 102000,
 });
 
 export const SOLIO_CREDITS = freeze({
@@ -31,4 +31,14 @@ export const SOLIO_CREDITS = freeze({
   boughtDays: 365,
   returnedDays: { plan: 7, gift: 7, bought: 30 },
   prices: { scene: 30, review: 50 },
+});
+
+// 손님이 보는 요금과 결제 규칙. 실제 돈을 받는 길은 ready의 두 칸이 모두 참일 때만 열린다.
+export const SOLIO_BILLING = freeze({
+  terms: 'plan-v1', won: { basic: 19900, ultra: 99000 }, ultraSeats: 10,
+  selling: true, termsUrl: 'https://synk.im/shift/solio/plan/terms/',
+  hour: 10, grace: { days: 3, tries: 3 }, full: 7, review: 25000,
+  discount: { rate: 10, won: 30000, from: 2 },
+  ticketMs: 900000, ticketsPerDay: 10, resendMs: 600000,
+  pauseMs: 3600000, ready: { issues: false, closeAccount: false },
 });

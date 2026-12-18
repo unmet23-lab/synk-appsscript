@@ -18,6 +18,8 @@ export const READER_PERK_DAYS = 30;
 export const PAYMENT_METHODS = Object.freeze(['card', 'tosspay', 'kakaopay', 'naverpay', 'transfer', 'polar']);
 // 국내 PG(포트원 · 토스)는 원화 결제만 받는다. 다른 통화 주문을 국내 PG 결제창으로 열면 오청구가 된다
 export const DOMESTIC_PG_PROVIDERS = Object.freeze(['portone-v2', 'toss']);
+// 실제 돈이 들어왔다는 증거. 결제사마다 하나다(포트원 LIVE 채널, 토스 실제 키로 한 승인, 관리자의 입금 확인). 솔리오 독자 특전은 이 증거가 적힌 주문만 센다
+export const PAY_PROOF = Object.freeze({ 'portone-v2': 'portone-live', toss: 'toss-live', manual: 'manual' });
 // 통화별 허용 결제 수단(예약 접수 때 받을 희망 결제 수단). USD는 해외 카드 · Polar만, MNT는 해외/재한/현지(카드 · Polar · 토스페이 · 계좌/QPay)
 const USD_PAYMENT_METHODS = Object.freeze(['card', 'polar']);
 const MNT_PAYMENT_METHODS = Object.freeze(['card', 'polar', 'tosspay', 'transfer']);
@@ -156,15 +158,35 @@ export function normalizeReaderCode(value) {
   return /^[0-9A-Z]{12}$/.test(compact) ? compact : null;
 }
 export const hashReaderCode = (compact, salt = READER_CODE_SALT) => createHash('sha256').update(String(salt) + String(compact)).digest('hex');
+/* 공용 코드 하나를 소금과 상관없이 가리키는 열쇠. 소금을 바꿔 해시를 다시 등록해도 이미 연결한 계정의 같은 행을 찾는 데만 쓴다 */
+const readerEditionKey = compact => createHash('sha256').update('synk-reader-edition:' + String(compact)).digest('hex').slice(0, 16);
 /* 환경 변수로 더한 해시 · salt.
    - 출간된 Rev 1.3 한국어판 · 영어판(Direct · KDP) PDF 부록 2에 물리적으로 같은 코드가 인쇄돼 있어 내장 해시(builtinHashes)만 한·영 2개 판본을 허용한다(몽골어판 차단, 한 계정 한 행으로 동시 보유 · 기간 리셋 방지).
    - 환경 변수 SYNK_BOOK_READER_CODE_HASHES의 접두사 없는 64자리 hex는 내장 해시 중복을 제외하면 기본 한국어판(ai-manual-v1) 전용으로 고정하며, 영어판 등 다른 판본은 <bookId>:<64자리 hex> 또는 전용 변수(_KO · _EN)로 명시한다.
-   - 같은 해시에 서로 다른 판본이 중복 지정되면 설정 충돌(conflicts)로 간주하고 해당 해시의 권한 발급을 차단한다(fail-closed). */
+   - 같은 해시에 서로 다른 판본이 중복 지정되면 설정 충돌(conflicts)로 간주하고 해당 해시의 권한 발급을 차단한다(fail-closed).
+   - SYNK_BOOK_READER_CODE_SALT를 바꿀 때는 앞서 쓴 소금을 SYNK_BOOK_READER_CODE_SALT_PREVIOUS에 남긴다. 하나면 그대로 적고(쉼표가 들어 있어도 된다),
+     여럿이면 쉼표로 잇는다. 쉼표가 든 소금이 여럿 가운데 있으면 JSON 배열(["…", "…"])로 적는다.
+     앞 소금으로 연결해 소금과 상관없는 열쇠(codeKey)가 없는 옛 행도 같은 코드로 찾아, 특전과 기간이 다시 시작되지 않는다. */
 const HEX64 = /^[0-9a-f]{64}$/;
 const REV13_SHARED_BOOKS = Object.freeze(['ai-manual-v1', 'ai-manual-en-v1']);
 const DEFAULT_BARE_BOOK = 'ai-manual-v1';
+/* 앞서 쓴 소금 칸을 읽는다. 소금에도 쉼표가 들 수 있으니 적은 값 전체, 쉼표로 나눈 조각, JSON 배열의 글을 모두 후보로 본다.
+   맞지 않는 후보로는 찾는 행이 없을 뿐이다(찾는 행은 같은 계정과 같은 코드의 해시여야 한다) */
+const saltsBefore = value => {
+  const whole = text(value);
+  let listed = [];
+  if (whole.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(whole);
+      if (Array.isArray(parsed)) listed = parsed.map(text);
+    } catch { /* 배열이 아니면 값 전체와 쉼표 조각으로 본다 */ }
+  }
+  return [...new Set([...listed, whole, ...whole.split(',').map(part => part.trim())].filter(Boolean))];
+};
 export function resolveReaderCodeConfig(env = {}, { builtinHashes = READER_CODE_HASHES } = {}) {
   const salt = text(env.SYNK_BOOK_READER_CODE_SALT) || READER_CODE_SALT;
+  // 앞서 쓴 소금들. 지금 소금과 기본 소금은 늘 보니 따로 적지 않아도 된다
+  const previous = Object.freeze(saltsBefore(env.SYNK_BOOK_READER_CODE_SALT_PREVIOUS));
   const byHash = new Map();
   const explicit = new Map();
   const conflicts = new Set();
@@ -211,7 +233,7 @@ export function resolveReaderCodeConfig(env = {}, { builtinHashes = READER_CODE_
   parseList(env.SYNK_BOOK_READER_CODE_HASHES_KO, 'ai-manual-v1');
   parseList(env.SYNK_BOOK_READER_CODE_HASHES_EN, 'ai-manual-en-v1');
   const entries = Object.freeze([...byHash.entries()].map(([hash, allowedBookIds]) => Object.freeze({ hash, allowedBookIds })));
-  return Object.freeze({ salt, hashes: Object.freeze(entries.map(e => e.hash)), entries, conflicts: Object.freeze([...conflicts]), ignored: Object.freeze(ignored) });
+  return Object.freeze({ salt, previous, hashes: Object.freeze(entries.map(e => e.hash)), entries, conflicts: Object.freeze([...conflicts]), ignored: Object.freeze(ignored) });
 }
 const READER_CODE_ID = /^rc_[0-9a-f]{24}$/;
 const readerProductId = book => book.lang === 'en' ? 'ai-manual-en-12w' : book.lang === 'mn' ? 'ai-manual-mn-12w' : 'ai-manual-12w';
@@ -294,13 +316,13 @@ export async function fetchTossPayment(paymentKey, { fetcher = globalThis.fetch,
 
 /* 결제사 통화가 주문 통화와 다르다. 관리자가 대조 · 취소할 수 있게 결제사 값을 실어 보낸다 */
 const currencyMismatch = pgMismatch => Object.assign(fault(400, 'CURRENCY_MISMATCH', '결제 통화가 주문 통화와 달라요.'), { pgMismatch });
-/* 토스 결제 객체(승인 응답 · 단건 조회)를 주문과 맞춘다 */
-function checkTossPayment(order, data, paymentKey) {
+/* 토스 결제 객체(승인 응답 · 단건 조회)를 주문과 맞춘다. proof는 확인하는 쪽이 정한 실제 돈의 증거('toss-live'나 null)다 */
+function checkTossPayment(order, data, paymentKey, proof) {
   if (data.orderId !== undefined && data.orderId !== order.id) throw fault(400, 'PAYMENT_MISMATCH', '결제 번호가 주문과 맞지 않아요.');
   const pgPaymentId = typeof data.paymentKey === 'string' ? data.paymentKey : paymentKey;
   if (data.currency !== currencyOf(order)) throw currencyMismatch({ pgProvider: 'toss', pgPaymentId, pgCurrency: data.currency ?? null, pgAmount: data.totalAmount ?? null });
   if (data.totalAmount !== order.amount) throw fault(400, 'AMOUNT_MISMATCH', '결제 금액이 주문 금액과 달라요.');
-  return { pgProvider: 'toss', pgPaymentId, paidAmount: data.totalAmount };
+  return { pgProvider: 'toss', pgPaymentId, paidAmount: data.totalAmount, payProof: proof };
 }
 
 /* 토스 승인 기본 대기 시간(토스 권장 60초). 더 짧게 끊으면 승인이 끝났는데 결과를 모르는 일이 잦아진다 */
@@ -322,16 +344,27 @@ export async function verifyPgPayment(order, { paymentId, paymentKey, amount } =
     if (id !== order.id) throw fault(400, 'PAYMENT_MISMATCH', '결제 번호가 주문과 맞지 않아요.');
     data = await fetchPortonePayment(id, { fetcher, pgConfig, timeoutMs: lookupTimeoutMs });
     if (data?.status !== 'PAID') throw fault(402, 'PAYMENT_NOT_CONFIRMED', '결제가 끝나지 않았어요.');
+    // 결제됨이어도 취소가 접수됐거나(요청 중) 이미 취소된 금액이 있으면 확정하지 않는다(환불 중인 주문이 특전을 받지 않게 한다).
+    // 취소가 끝나면 웹훅이 환불로 닫고, 결제사가 취소를 거절하면(FAILED) 다음 확인 때 그대로 확정된다. 취소 내역을 읽을 수 없어도 확정하지 않는다.
+    // 취소 누계(amount.cancelled)는 명세의 필수 칸이라 0으로 읽힐 때만 확정하고, 취소된 면세액(cancelledTaxFree, 칸이 없으면 0)이 있어도 확정하지 않는다
+    const cancels = data.cancellations;
+    if ((cancels != null && !Array.isArray(cancels)) || (Array.isArray(cancels) && cancels.some(c => c?.status !== 'FAILED')) || data.amount?.cancelled !== 0 || (data.amount?.cancelledTaxFree ?? 0) !== 0) {
+      throw fault(409, 'PAYMENT_CANCELLING', '결제를 취소하는 중이에요. 잠시 후 다시 확인해 주세요.');
+    }
     // 테스트 채널 결제는 돈이 오가지 않는다. 명시적으로 허용한 환경에서만 받는다
     if (data.channel?.type === 'TEST' && pgConfig.allowTestChannel !== true) throw fault(402, 'TEST_PAYMENT_REJECTED', '테스트 결제는 구매로 인정되지 않아요.');
     const total = data.amount?.total;
     // 통화 칸이 없거나 원화가 아니면 받지 않는다(금액 숫자가 같아도 다른 통화일 수 있다)
     if (data.currency !== 'KRW') throw currencyMismatch({ pgProvider: 'portone-v2', pgPaymentId: id, pgCurrency: data.currency ?? null, pgAmount: total ?? null });
     if (total !== order.amount) throw fault(400, 'AMOUNT_MISMATCH', '결제 금액이 주문 금액과 달라요.');
-    return { pgProvider: 'portone-v2', pgPaymentId: id, paidAmount: total };
+    // 실제 돈의 증거는 채널 종류가 LIVE로 보일 때뿐이다. 시험 채널(시험 설정으로 받은 것)이나 칸이 없거나 모르는 종류면 증거가 없다(null).
+    // 결제는 받되 솔리오 독자 특전으로 세지 않는다
+    return { pgProvider: 'portone-v2', pgPaymentId: id, paidAmount: total, payProof: data.channel?.type === 'LIVE' ? PAY_PROOF['portone-v2'] : null };
   }
   if (provider === 'toss') {
     if (typeof paymentKey !== 'string' || !paymentKey || paymentKey.length > 200 || CONTROL.test(paymentKey)) throw fault(400, 'INVALID_INPUT', '결제 정보를 확인해 주세요.');
+    // 실제 돈의 증거는 이 승인을 실제 키(live_)로 했을 때뿐이다. 시험 키(test_)나 모르는 꼴의 키면 증거가 없다(null). 아래 세 길(승인 응답, 이미 처리됨, 결과 모름)이 같은 값을 쓴다
+    const proof = String(pgSecrets(pgConfig).tossSecretKey || '').startsWith('live_') ? PAY_PROOF.toss : null;
     // 승인 결과를 모를 때(시간 초과 · 연결 끊김 · 처리 중 · 요청 제한 · 5xx · 본문 손상) 단건 조회로 한 번 대조한다.
     // DONE이면 주문과 맞춘 뒤 바로 정산하고, 아직 끝나지 않았거나(READY · IN_PROGRESS · 404) 조회도 일시 오류면 재시도 가능한 503이다
     const recoverByLookup = async () => {
@@ -342,7 +375,7 @@ export async function verifyPgPayment(order, { paymentId, paymentKey, amount } =
       }
       if (found?.status !== 'DONE') throw confirmProcessing();
       if (found.orderId !== order.id) throw fault(400, 'PAYMENT_MISMATCH', '결제 번호가 주문과 맞지 않아요.');
-      return checkTossPayment(order, found, paymentKey);
+      return checkTossPayment(order, found, paymentKey, proof);
     };
     try {
       // 승인 실패 뒤 다른 카드(새 paymentKey)로 다시 내면 새 승인 요청이다. 같은 paymentKey 재전송만 멱등으로 묶는다
@@ -358,10 +391,10 @@ export async function verifyPgPayment(order, { paymentId, paymentKey, amount } =
       const found = await fetchTossPayment(paymentKey, { fetcher, pgConfig, timeoutMs: lookupTimeoutMs });
       if (found?.status !== 'DONE') throw fault(402, 'PAYMENT_NOT_CONFIRMED', '결제가 확인되지 않았어요.');
       if (found.orderId !== order.id) throw fault(400, 'PAYMENT_MISMATCH', '결제 번호가 주문과 맞지 않아요.');
-      return checkTossPayment(order, found, paymentKey);
+      return checkTossPayment(order, found, paymentKey, proof);
     }
     if (!response.ok || data?.status !== 'DONE') throw fault(402, 'PAYMENT_NOT_CONFIRMED', '결제가 확인되지 않았어요.');
-    return checkTossPayment(order, data, paymentKey);
+    return checkTossPayment(order, data, paymentKey, proof);
   }
   throw fault(409, 'PG_NOT_READY', '아직 온라인 결제를 받을 수 없어요.');
 }
@@ -656,7 +689,7 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     return { entitlement: row, duplicate: false };
   }
 
-  function settleOrderPaid(orderId, { pgProvider = 'manual', pgPaymentId = null, paidAmount, now, actor = 'system' } = {}) {
+  function settleOrderPaid(orderId, { pgProvider, pgPaymentId = null, paidAmount, payProof, now, actor = 'system' } = {}) {
     const stamp = at(now);
     const result = store.transaction(() => {
       const order = getOrder(orderId);
@@ -680,6 +713,10 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
       }
       if (!Number.isSafeInteger(paidAmount) || paidAmount !== order.amount) throw fault(400, 'AMOUNT_MISMATCH', '결제 금액이 주문 금액과 달라요.');
       if (typeof pgProvider !== 'string' || !/^[a-z0-9-]{1,20}$/.test(pgProvider)) throw fault(400, 'INVALID_INPUT');
+      // 실제 돈의 증거는 확정하는 이 자리에서 한 번만 적고 뒤에 바꾸지 않는다. 결제사 이름과 증거는 부르는 쪽이 늘 준다(기본값이 없다).
+      // 관리자의 입금 확인(manual)은 그 자체가 증거다. 결제사 확인은 그 결제사의 증거나 null(증거 없음: 시험이나 모름)만 받고, 빠졌거나 짝이 맞지 않으면 받지 않는다
+      const proof = pgProvider === 'manual' ? PAY_PROOF.manual : payProof;
+      if ((payProof !== undefined && payProof !== proof) || !(proof === null || (Object.hasOwn(PAY_PROOF, pgProvider) && proof === PAY_PROOF[pgProvider]))) throw fault(400, 'INVALID_INPUT', '결제 증거를 확인해 주세요.');
       if (pgPaymentId !== null && (typeof pgPaymentId !== 'string' || pgPaymentId.length > 200 || CONTROL.test(pgPaymentId))) throw fault(400, 'INVALID_INPUT');
       if (pgPaymentId) {
         const reused = store.db.prepare("SELECT id FROM documents WHERE kind=? AND json_extract(body,'$.pgProvider')=? AND json_extract(body,'$.pgPaymentId')=? AND id<>?").get(K.orders, pgProvider, pgPaymentId, order.id);
@@ -687,7 +724,7 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
       }
       const code = newAccessCode(), codeHash = sha256(code);
       store.put(K.codes, codeHash, { id: codeHash, orderId: order.id, codeHash, createdAt: stamp, revokedAt: null });
-      const paid = { ...order, status: ORDER_STATUS.paid, pgProvider, pgPaymentId, paidAmount, settledCurrency: currencyOf(order), settledAmount: paidAmount ?? order.amount, paidAt: stamp, paidBy: typeof actor === 'string' ? actor.slice(0, 80) : 'system',
+      const paid = { ...order, status: ORDER_STATUS.paid, pgProvider, pgPaymentId, paidAmount, payProof: proof, settledCurrency: currencyOf(order), settledAmount: paidAmount ?? order.amount, paidAt: stamp, paidBy: typeof actor === 'string' ? actor.slice(0, 80) : 'system',
         accessCodeHash: codeHash, accessCodeSecret: store.encrypt({ code }), updatesUntil: addDays(stamp, order.weeks * 7), updatedAt: stamp };
       store.put(K.orders, order.id, paid);
       let entitlement = null;
@@ -1063,6 +1100,12 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     return Object.assign(() => release(), { complete, release, abort: release });
   }
 
+  // 요금제 특전으로 세는 직접 구매인가. 서재 줄의 특전 표시, 서재의 대표 특전, 요금제(perkUntil)가 모두 이 조건을 쓴다.
+  // 실제 돈의 증거(포트원 LIVE 채널, 토스 실제 키로 한 승인, 관리자의 입금 확인)가 그 결제사의 것으로 적힌 주문만 센다. 증거가 없으면(시험, 모름, 모르는 결제사) 세지 않는다.
+  // 증거 칸이 생기기 전에 확정한 옛 주문은 관리자의 입금 확인만 센다(옛 온라인 결제는 실제 돈인지 알 수 없어 세지 않는다)
+  const perkOrder = order => order?.status === ORDER_STATUS.paid && !order.refundingAt
+    && (Object.hasOwn(order, 'payProof') ? Object.hasOwn(PAY_PROOF, order.pgProvider) && order.payProof === PAY_PROOF[order.pgProvider] : order.pgProvider === 'manual');
+
   function ownedRow(order, entitlement, stamp) {
     const book = BOOK_CATALOG[order.bookId];
     let accessCode = null;
@@ -1072,12 +1115,14 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     return { orderId: order.id, bookId: order.bookId, lang: langOf(order), currency: currencyOf(order), productId: order.productId, title: book?.title || order.title, edition: book?.edition || null, planName: order.planName, weeks: order.weeks,
       grantedAt: entitlement.grantedAt, paidAt: order.paidAt, updatesUntil: order.updatesUntil, updatesActive: !order.refundingAt && Date.parse(order.updatesUntil) > Date.parse(stamp), updatesActivated,
       webbookUrl: book?.webbookUrl || null, downloads: downloadTokens(order, stamp), ...(accessCode ? { accessCode } : {}),
-      source: 'direct', perk: { kind: 'solio_reader_trial', days: READER_PERK_DAYS, grantedAt: entitlement.grantedAt, expiresAt: perkExpiresAt, active: !order.refundingAt && Date.parse(perkExpiresAt) > Date.parse(stamp) } };
+      source: 'direct', perk: { kind: 'solio_reader_trial', days: READER_PERK_DAYS, grantedAt: entitlement.grantedAt, expiresAt: perkExpiresAt,
+        // 요금제(perkUntil)처럼 받은 시각부터 끝나는 시각 전까지만 켜져 있다
+        active: perkOrder(order) && Date.parse(entitlement.grantedAt) <= Date.parse(stamp) && Date.parse(perkExpiresAt) > Date.parse(stamp) } };
   }
   /* 외부 판매처 독자 코드로 연결한 권한(kind: 'reader'). 주문 · 결제 원장과 무관하고 내려받기 토큰을 내지 않는다 */
   function readerOwnedRow(entitlement, stamp) {
     const book = BOOK_CATALOG[entitlement.bookId] || BOOK_CATALOG['ai-manual-v1'];
-    const perk = entitlement.perk ? { ...entitlement.perk, active: Date.parse(entitlement.perk.expiresAt) > Date.parse(stamp) } : null;
+    const perk = entitlement.perk ? { ...entitlement.perk, active: Date.parse(entitlement.grantedAt) <= Date.parse(stamp) && Date.parse(entitlement.perk.expiresAt) > Date.parse(stamp) } : null;
     return { orderId: entitlement.id, source: 'reader_code', channel: entitlement.channel || 'external', bookId: entitlement.bookId, lang: book.lang, currency: book.currency, productId: entitlement.productId,
       title: book.title, edition: book.edition, planName: '서점 구매 독자 인증', weeks: entitlement.weeks || 12, grantedAt: entitlement.grantedAt, paidAt: null,
       updatesUntil: entitlement.updatesUntil, updatesActive: Date.parse(entitlement.updatesUntil) > Date.parse(stamp), updatesActivated: true, webbookUrl: book.webbookUrl, downloads: null, perk };
@@ -1097,6 +1142,29 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     return fixedBook ? { ...entitlement, bookId: fixedBookId, productId: readerProductId(fixedBook) } : entitlement;
   }
 
+  // 요금제를 확인할 때는 내려받기 표를 발급하거나 대기 중인 주문을 바꾸지 않는다.
+  function perkUntil(accountId, now) {
+    if (!UUID.test(String(accountId || ''))) throw fault(401, 'AUTH_REQUIRED');
+    const time = Date.parse(at(now));
+    let latest = null;
+    for (const row of rowsBy(K.entitlements, 'accountKey', accountKey(accountId))) {
+      // 그 시각에 살아 있는 특전만 본다. 아직 계정에 들어오지 않은(그 시각 뒤에 받은) 특전은 세지 않는다.
+      if (row.revokedAt || !(Date.parse(row.grantedAt) <= time)) continue;
+      let expires;
+      if (row.kind === 'reader') {
+        if (!Object.hasOwn(BOOK_CATALOG, resolveEditionEntitlement(row).bookId || '')) continue;
+        expires = row.perk?.expiresAt;
+      } else {
+        const order = store.get(K.orders, row.orderId);
+        // 시험 결제와 시험 여부를 모르는 온라인 결제의 주문은 서재에는 들어가도 요금제 특전으로 세지 않는다(서재의 특전 표시와 같은 조건)
+        if (!perkOrder(order)) continue;
+        expires = addDays(row.grantedAt, READER_PERK_DAYS);
+      }
+      if (Date.parse(expires) > time && (!latest || Date.parse(expires) > Date.parse(latest))) latest = expires;
+    }
+    return latest;
+  }
+
   function library(accountId, { now } = {}) {
     const stamp = at(now);
     if (!UUID.test(String(accountId || ''))) throw fault(401, 'AUTH_REQUIRED');
@@ -1113,8 +1181,10 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
       const order = store.get(K.orders, entitlement.orderId);
       if (order?.status === ORDER_STATUS.paid) owned.push(ownedRow(order, entitlement, stamp));
     }
-    // 가장 늦게 끝나는 특전(활성이 있으면 그것이 가장 늦다)
-    const readerPerk = owned.map(row => row.perk).filter(perk => perk?.expiresAt).sort((a, b) => Date.parse(b.expiresAt) - Date.parse(a.expiresAt))[0] || null;
+    // 대표 특전은 살아 있는 특전 가운데 가장 늦게 끝나는 것이다(요금제의 perkUntil과 같은 날). 살아 있는 것이 없을 때만 꺼진 것 가운데 가장 늦은 것을 보인다.
+    // 꺼진 특전(증거 없는 결제, 환불 중)이 살아 있는 것보다 늦게 끝날 수 있어, 가장 늦은 하나만 고르면 요금제와 다른 답이 된다
+    const perks = owned.map(row => row.perk).filter(perk => perk?.expiresAt).sort((a, b) => Date.parse(b.expiresAt) - Date.parse(a.expiresAt));
+    const readerPerk = perks.find(perk => perk.active) || perks[0] || null;
     const pendingOrders = rowsBy(K.orders, 'accountKey', owner).filter(order => order.status === ORDER_STATUS.reserved || order.status === ORDER_STATUS.pending)
       .map(order => ({ ...publicOrder(order, { now: stamp }), receiptToken: receiptToken(order.id) }));
     return { version: 1, mode: pgConfig.mode, pg: publicPg(pgConfig), globalPg: publicGlobalPg(), catalog: publicCatalog(), owned, pendingOrders, readerPerk };
@@ -1171,15 +1241,28 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
       for (const entry of readerCodes.entries) if (safeEqualHex(entry.hash, hash)) matchedEntry = entry;
       if (matchedEntry) {
         if (!matchedEntry.allowedBookIds.includes(book)) throw READER_CODE_FAULT();
-        const entitlementId = 'reader:edition:' + matchedEntry.hash.slice(0, 16) + ':' + owner;
-        const existing = store.get(K.entitlements, entitlementId);
-        if (existing && !existing.revokedAt) {
+        const entitlementId = 'reader:edition:' + matchedEntry.hash.slice(0, 16) + ':' + owner, codeKey = readerEditionKey(compact);
+        const live = row => !!row && !row.revokedAt;
+        let existing = store.get(K.entitlements, entitlementId);
+        // 소금을 바꿔 해시가 달라져도 같은 코드의 살아 있는 행을 찾는다. 소금과 상관없는 열쇠(codeKey)로 찾고,
+        // 그 열쇠가 없는 옛 행은 기본 소금과 앞서 쓴 소금들의 해시 앞 16자로 찾는다. 찾으면 특전과 기간을 다시 시작하지 않는다
+        if (!live(existing)) {
+          const legacy = new Set([READER_CODE_SALT, ...(readerCodes.previous || [])].map(salt => 'reader:edition:' + hashReaderCode(compact, salt).slice(0, 16) + ':' + owner));
+          existing = rowsBy(K.entitlements, 'accountKey', owner).find(row => row.kind === 'reader' && row.codeType === 'edition' && live(row)
+            && (row.codeKey === codeKey || legacy.has(row.id))) || existing;
+        }
+        if (live(existing)) {
+          // 열쇠가 없는 옛 행에는 찾은 김에 열쇠를 적는다. 다음에 소금을 바꿀 때는 앞 소금을 남기지 않아도 이 행을 찾는다
+          if (!existing.codeKey) {
+            existing = { ...existing, codeKey };
+            store.put(K.entitlements, existing.id, existing);
+          }
           if (existing.bookId === book) return { duplicate: true, ...readerEntitlementView(existing, stamp) };
           const corrected = { ...existing, bookId: book, productId: readerProductId(BOOK_CATALOG[book]), bookIdCorrectedFrom: existing.bookId, correctedAt: stamp };
-          store.put(K.entitlements, entitlementId, corrected);
+          store.put(K.entitlements, existing.id, corrected);
           return { duplicate: true, ...readerEntitlementView(corrected, stamp) };
         }
-        const entitlement = readerEntitlementRow({ id: entitlementId, bookId: book, owner, channel: via, codeType: 'edition', weeks: 12, perkDays: READER_PERK_DAYS, stamp });
+        const entitlement = readerEntitlementRow({ id: entitlementId, bookId: book, owner, channel: via, codeType: 'edition', weeks: 12, perkDays: READER_PERK_DAYS, stamp, extra: { codeKey } });
         store.put(K.entitlements, entitlementId, entitlement);
         return { duplicate: false, ...readerEntitlementView(entitlement, stamp) };
       }
@@ -1349,5 +1432,5 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
   }
 
   return { pgConfig, catalogView, createOrder, readOrder, confirmOrder, settleOrderPaid, handlePortoneWebhook, verifyPgPayment: (order, payment) => verifyPgPayment(order, payment, { fetcher, pgConfig, confirmTimeoutMs, lookupTimeoutMs }),
-    claimOrderForAccount, claimReaderCodeForAccount, issueReaderCode, listReaderCodes, revokeReaderCode, readUpdatesForAccount, recordUsage, refundOrder, reconcileOrder, beginDownload, refundEligibility, library, adminList, verifyReceiptToken, receiptToken, verifyDownloadToken, inspectDownloadToken, getOrder };
+    claimOrderForAccount, claimReaderCodeForAccount, issueReaderCode, listReaderCodes, revokeReaderCode, readUpdatesForAccount, recordUsage, refundOrder, reconcileOrder, beginDownload, refundEligibility, library, perkUntil, adminList, verifyReceiptToken, receiptToken, verifyDownloadToken, inspectDownloadToken, getOrder };
 }

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createAttemptLimiter, createClientAddress } from './request-security.mjs';
 import { isEntryFault } from './entry-destinations.mjs';
+import { SOLIO_CREDITS } from './solio-plans.mjs';
 
 // 솔리오 PC 앱의 사업계획서 무료 심사(결정 12-01 「첫 화면 가 · 사업계획서 원클릭 가 · 무료 심사 3번」,
 // docs/디자인/솔리오_사업계획서_원클릭_20261201/README.md). PC 앱이 SYNK 로그인 토큰(Bearer)으로 부른다.
@@ -40,6 +41,21 @@ import { isEntryFault } from './entry-destinations.mjs';
 //   「계획서 5만 자까지」는 PC 앱이 놓기 전에 지키는 안내다. start의 chars(앱이 알리는 계획서 크기)가 5만 자를 넘으면 표를 열지 않는 것은
 //   정직한 앱에 같은 선을 다시 알려 주는 것일 뿐, 지시문 속 계획서 크기를 지키는 장치가 아니다.
 // - 모든 차례는 Claude Opus 5.5다(묶음 읽기, 평가 항목, 심사위원). 키는 서버 환경 변수에서만 읽는다.
+// - 크레딧 심사(2단계 설계 9장): 무료 3번을 다 쓴 계정이 앱에서 크레딧으로 하기를 확인받아 start에 pay:'credits'를 보내면, 표를 여는
+//   거래에서 크레딧 50개를 잡는다. 무료가 남아 있으면 무엇을 보내든 무료로 연다. 크레딧 표는 무료 횟수를 다시 보지도 바꾸지도 않고
+//   하루 몫(dayTokens)에도 넣지 않는다. 표 하나의 상한과 하루 여덟 번 선은 그대로다.
+//   · 표가 닫히는 것과 크레딧을 끝내는 것은 따로다. 크레딧은 그 표의 첫 finish(ok:false 포함)에서 한 번만 끝낸다. 답이 나간 표이고
+//     되돌리는 조건(ok:false이고 broke이거나 short)에 들지 않으면 쓴 것이고 나머지는 돌려준다. 몫 부족 되돌림 두 번 상한은 쓰지 않는다.
+//   · 차례 도중 기한이 지나 닫힌 크레딧 표는 서버가 답을 끝내기 전에 끊은 것이라 broke로 굳힌다.
+//   · 닫힌 뒤 30분 안에 온 첫 finish만 앱의 ok를 본다. 그 뒤에 온 finish와, 끝내 오지 않아 맞춰 보기(settleDue)가 끝내는 표는
+//     답이 나가지 않았거나 broke면 돌려주고 나머지는 쓴 것으로 둔다.
+//     그 첫 ok는 지갑 쓰기보다 먼저 표에 적는다(said). 지갑 쓰기가 실패해도 다시 부르기와 맞춰 보기가 그 말을 따른다.
+//   · 새 표가 앞 크레딧 표를 일찍 닫으면 그 잡기의 기한을 닫힌 뒤 30분으로 앞당겨 맞춰 보기가 제때 끝낸다.
+//   · 크레딧을 끝내지 않은 닫힌 표는 최근 여덟 개 셈에 넣지 않고 끝날 때까지 남긴다.
+//   · 표를 연 기록(starts)에 크레딧 표인지와 표 번호를 함께 적는다. 닫힌 표 목록에서 밀려난 크레딧 표도 하루 몫에 넣지 않는다.
+//   · 판매를 연 뒤에는 크레딧을 모르는 판(12-17 전)으로 되돌리지 않는다. 꼭 되돌려야 하면 판매를 닫고 70분(표 기한 40분과 기다리는 30분)이
+//     지난 뒤에 한다. 그래도 섞여 표의 크레딧 표시(paid · hold)를 잃은 행이 생기면 되살리지 않는다. 그 잡기는 표가 열려 있는 동안 두었다가
+//     기한에 돌려준다(설계 11장 3번, 크레딧을 잡은 일의 결과를 끝내 모르면 돌려준다).
 export const SOLIO_BIZPLAN_REVIEW_PATH = '/api/native/solio/bizplan-review';
 export const SOLIO_BIZPLAN_MODEL = 'claude-opus-5-5';
 export const SOLIO_BIZPLAN_FREE = 3;
@@ -67,6 +83,7 @@ export const SOLIO_BIZPLAN_LIMITS = Object.freeze({
   ticketMs: 40 * 60000,
   turnMs: 270000,        // 답을 기다리는 시간. 세는 데 쓴 시간은 여기서 빼지 않는다. 둘을 더해도 PC 앱이 기다리는 280초 안이다
   startsPerDay: 8,
+  creditSettleMs: 30 * 60000,  // 크레딧 표가 닫힌 뒤 앱의 finish(ok)를 그대로 받는 시간
   bodyBytes: 600000,
   bodyChars: 300000,
 });
@@ -164,39 +181,57 @@ async function errorBody(response) {
   return null;
 }
 
-// 계정 행. used: 센 심사 수(되돌린 것은 뺀 수), refunds: 되돌린 수, at: 센 시각(최근 20), starts: 24시간 안에 연 표의 시각,
+// 계정 행. used: 센 심사 수(되돌린 것은 뺀 수), refunds: 되돌린 수, at: 센 시각(최근 20), starts: 24시간 40분 안에 연 표({ at, paid, id }. 12-17 전의 줄은 시각 글자만 있고 무료 표다),
 // shorts: 되돌린 수 가운데 몫이 모자란 까닭만으로 되돌린 수, appFaults: 앱 탓 4xx로 끝난 차례 수, kept: 서버 쪽 실패를 겪고 ok:false로
 // 닫혔지만 센 표 수(뒤 둘은 되돌림 판정을 재려고 센다), open: 열린 표, shut: 최근에 닫힌 표(오래된 것부터 버림).
 // 표의 spent는 쓴 양이다(도는 차례는 잡아 둔 양). 12-16 전의 표에는 spent가 없고 그때는 표 하나가 지금보다 많이 쓸 수 있었으니, 그 표는 하루
-// 몫을 다 쓴 것으로 본다. 그래서 새 판이 올라간 날 이미 심사를 연 계정은 하루를 기다린다
+// 몫을 다 쓴 것으로 본다. 그래서 새 판이 올라간 날 이미 심사를 연 계정은 하루를 기다린다.
+// 크레딧 표에는 paid(낸 크레딧 수)와 hold(지갑의 잡기 번호)가 붙고, 닫힌 크레딧 표에는 닫힌 시각(closedAt)과 쓴 크레딧 수(usedCredits)도 남는다.
+// 앱의 첫 finish(said)는 닫힌 크레딧 표에 남고, 지갑이 없는 처리기가 받은 것은 열린 크레딧 표에 남았다가 닫힐 때 옮겨 적는다
 const count = x => (Number.isSafeInteger(x) && x > 0 ? x : 0);
 const spentOf = x => (x == null ? SOLIO_BIZPLAN_LIMITS.dayTokens : count(x));
 const yes = x => x === true;
 const idOf = x => (typeof x === 'string' && UUID.test(x) ? x.toLowerCase() : null);
+const HOLD = /^review:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const paidOf = v => (count(v?.paid) && typeof v.hold === 'string' && HOLD.test(v.hold) ? { paid: count(v.paid), hold: v.hold } : { paid: 0, hold: null });
 function openOf(v) {
   const id = idOf(v?.id);
   if (!id) return null;
+  const p = paidOf(v);
   return { id, exp: Number.isFinite(v.exp) ? v.exp : 0, boot: typeof v.boot === 'string' ? v.boot : '', charged: yes(v.charged), failed: yes(v.failed),
     failMark: count(v.failMark), down: yes(v.down), short: yes(v.short), answers: count(v.answers), fails: count(v.fails), turns: count(v.turns), chars: count(v.chars),
-    spent: spentOf(v.spent), live: Array.isArray(v.live) ? v.live.filter(x => typeof x === 'string').slice(0, 8) : [] };
+    spent: spentOf(v.spent), live: Array.isArray(v.live) ? v.live.filter(x => typeof x === 'string').slice(0, 8) : [], ...p,
+    ...(p.paid && typeof v.said === 'boolean' ? { said: v.said } : {}) };
 }
 function shutOf(v) {
   const id = idOf(v?.id);
-  return id ? { id, spent: spentOf(v.spent), charged: yes(v.charged), broke: yes(v.broke), short: yes(v.short), hurt: yes(v.hurt),
-    counted: yes(v.counted), done: yes(v.done) } : null;
+  if (!id) return null;
+  const s = { id, spent: spentOf(v.spent), charged: yes(v.charged), broke: yes(v.broke), short: yes(v.short), hurt: yes(v.hurt),
+    counted: yes(v.counted), done: yes(v.done), ...paidOf(v) };
+  return s.paid ? { ...s, closedAt: Number.isFinite(v.closedAt) ? v.closedAt : 0, usedCredits: count(v.usedCredits),
+    ...(typeof v.said === 'boolean' ? { said: v.said } : {}) } : s;
+}
+const startOf = x => (typeof x === 'string' ? { at: x, paid: 0, id: null }
+  : x && typeof x.at === 'string' ? { at: x.at, paid: count(x.paid), id: idOf(x.id) } : null);
+// 닫힌 표는 최근 여덟 개만 남긴다. 크레딧을 끝내지 않은 크레딧 표는 그 셈에 넣지 않고 끝날 때까지 남긴다(설계 9장)
+const waiting = s => s.paid > 0 && !s.done;
+function keepShut(list) {
+  const recent = new Set(list.filter(s => !waiting(s)).slice(-KEEP_SHUT));
+  return list.filter(s => waiting(s) || recent.has(s));
 }
 const usageOf = row => ({ used: count(row?.used), refunds: count(row?.refunds), shorts: count(row?.shorts), appFaults: count(row?.appFaults), kept: count(row?.kept),
   at: Array.isArray(row?.at) ? row.at.filter(x => typeof x === 'string').slice(-20) : [],
-  starts: Array.isArray(row?.starts) ? row.starts.filter(x => typeof x === 'string') : [],
-  open: openOf(row?.open), shut: Array.isArray(row?.shut) ? row.shut.map(shutOf).filter(Boolean).slice(-KEEP_SHUT) : [] });
+  starts: Array.isArray(row?.starts) ? row.starts.map(startOf).filter(Boolean) : [],
+  open: openOf(row?.open), shut: Array.isArray(row?.shut) ? keepShut(row.shut.map(shutOf).filter(Boolean)) : [] });
 const freeOf = usage => ({ limit: SOLIO_BIZPLAN_FREE, used: Math.min(usage.used, SOLIO_BIZPLAN_FREE), left: Math.max(0, SOLIO_BIZPLAN_FREE - usage.used) });
 const broke = o => o.failed || o.down || o.fails >= o.answers;
 // 서버 쪽 실패를 적는다. 이 뒤에 예약된 차례(failMark보다 큰 순번)가 끝나야 failed가 지워진다
 const strike = (o, n = 1) => { o.fails += n; o.failed = true; o.failMark = o.turns; };
 
 export function createSolioBizplanReview({ store, identity, env = process.env, fetchImpl = globalThis.fetch, now = () => Date.now(), body, send,
-  stopping = () => false, clientAddress = createClientAddress(), limits = SOLIO_BIZPLAN_LIMITS } = {}) {
+  stopping = () => false, clientAddress = createClientAddress(), limits = SOLIO_BIZPLAN_LIMITS, credits = null } = {}) {
   const L = { ...SOLIO_BIZPLAN_LIMITS, ...limits };
+  const PRICE = SOLIO_CREDITS.prices.review;
   const attempts = createAttemptLimiter({ limit: 120, windowMs: 60_000, maxEntries: 2000, now });
   // 이 프로세스의 기동 표시. 열린 표의 boot가 이것과 다르면 그 표가 열린 사이 서버가 다시 뜬 것이다
   const boot = randomUUID();
@@ -220,14 +255,24 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
   const iso = at => new Date(at).toISOString();
   const stopFor = (id, exp) => { let s = stops.get(id); if (!s) { s = { ac: new AbortController(), exp }; stops.set(id, s); } return s.ac.signal; };
   const tidy = at => { for (const [id, s] of stops) if (s.exp <= at) stops.delete(id); };
-  // 열린 표를 닫아 shut에 남긴다. 닫는 순간의 상태로 되돌림 조건(broke)이 굳는다
-  function shutOpen(row, closed) {
+  // 열린 표를 닫아 shut에 남긴다. 닫는 순간의 상태로 되돌림 조건(broke)이 굳는다.
+  // 크레딧 표가 차례 도중 기한이 지나 닫히면(cut) 서버가 답을 끝내기 전에 끊은 것이라 broke로 굳힌다(설계 9장). 무료 표는 그대로다
+  // 닫힌 시각은 기한을 넘지 않는다. 만료를 늦게 알아챈 거래가 앱의 finish를 받는 30분을 다시 열지 않게 한다
+  function shutOpen(row, closed, at, cut = false) {
     const o = row.open;
     if (!o) return;
-    row.shut = [...row.shut.filter(s => s.id !== o.id), { id: o.id, spent: o.spent, charged: o.charged, broke: o.charged && broke(o), short: o.short,
-      hurt: o.fails > 0 || o.down, counted: o.charged, done: false }].slice(-KEEP_SHUT);
+    // 크레딧 표의 깨짐은 실제로 겪은 서버 쪽 실패만 본다. 표가 열린 사이 다른 프로세스가 장부를 만졌다(down)는 것만으로는 깨지지 않는다.
+    // 그때 돌던 차례가 있었으면 끝을 적지 못한 차례로 이미 실패가 적혀 있다. 무료 표는 전의 규칙 그대로다
+    const fault = o.paid ? o.failed || o.fails >= o.answers : broke(o);
+    // 지갑이 없는 처리기는 크레딧 표를 일찍 닫지 않는다(표 열기와 finish가 막는다). 크레딧 표가 일찍 닫히는 거래에는 늘 지갑이 있어 잡기의 기한을
+    // 닫힌 뒤 30분으로 앞당길 수 있으니, 닫힌 시각은 언제나 실제로 닫힌 때다
+    const closedAt = Math.min(at, o.exp);
+    const entry = { id: o.id, spent: o.spent, charged: o.charged, broke: (o.charged && fault) || (o.paid > 0 && cut), short: o.short,
+      hurt: o.fails > 0 || o.down, counted: o.charged, done: false, paid: o.paid, hold: o.hold,
+      ...(o.paid ? { closedAt, usedCredits: 0, ...(typeof o.said === 'boolean' ? { said: o.said } : {}) } : {}) };
+    row.shut = keepShut([...row.shut.filter(s => s.id !== o.id), entry]);
     row.open = null;
-    closed.push(o.id);
+    closed.push({ id: o.id });
   }
   // 거래마다 맨 앞에서: 서버가 다시 떴는지, 끝을 적지 못한 차례가 있는지, 표가 만료됐는지 본다
   function settleOpen(row, at, closed) {
@@ -236,25 +281,40 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
     if (o.boot !== boot) { o.down = true; o.boot = boot; }
     const lost = o.live.filter(id => !running.has(id));
     if (lost.length) { o.live = o.live.filter(id => running.has(id)); strike(o, lost.length); }
-    if (at >= o.exp) shutOpen(row, closed);
+    if (at >= o.exp) shutOpen(row, closed, at, o.live.length > 0);
   }
   // 계정 행을 읽고 고쳐 쓰는 거래 하나. fn은 결과를 돌려주고 실패는 { error }로 알린다. 던지기는 COMMIT 뒤에 해서
   // 거래 맨 앞의 표 정리(닫기 · 끝을 못 적은 차례)가 실패 답과 함께 사라지지 않게 한다. 닫힌 표의 공급자 부르기는 COMMIT 뒤에 멈춘다
   function mutate(user, fn) {
     const closed = [];
+    let waits = false;
     const out = store.transaction(() => {
       closed.length = 0;
       const row = usageOf(store.get(KIND, user)), at = now();
       settleOpen(row, at, closed);
       const result = fn(row, at, closed);
       store.put(KIND, user, row);
+      waits = row.shut.some(waiting);
       return result;
     });
-    for (const id of closed) { const s = stops.get(id); if (s) { s.ac.abort(); stops.delete(id); } }
+    for (const c of closed) { const s = stops.get(c.id); if (s) { s.ac.abort(); stops.delete(c.id); } }
+    if (credits && waits) syncDue(user);
     if (out?.error) throw out.error;
     return out;
   }
-  function startTicket(user, chars) {
+  // 닫혔지만 크레딧을 끝내지 않은 크레딧 표의 잡기는 닫힌 뒤 30분에 맞춰 보기가 끝내도록 기한을 앞당긴다(이미 앞당겼거나 끝낸 잡기면 아무것도
+  // 바꾸지 않는다). 표 닫기와 앱의 말은 위 거래가 먼저 COMMIT하고 이것은 따로 해, 지갑 쓰기가 실패하거나 예외를 던져도 그 둘은 남는다.
+  // 실패하면 이 계정의 다음 거래가 다시 앞당기고, 그 전까지 잡기는 처음 기한(표가 가장 늦게 닫히는 때 + 30분)에 끝난다
+  function syncDue(user) {
+    try {
+      store.transaction(() => {
+        for (const s of usageOf(store.get(KIND, user)).shut) {
+          if (waiting(s) && s.closedAt) credits.soon(user, { id: s.hold, until: s.closedAt + L.creditSettleMs });
+        }
+      });
+    } catch {}
+  }
+  function startTicket(user, chars, pay) {
     if (!keys().length) throw fault(503, 'NOT_CONFIGURED');
     // 모든 키가 쉬는 중이면(크레딧이 모두 떨어짐 따위) 하루 표 수를 쓰지 않도록 표를 열지 않는다
     if (!usable(now()).length) throw fault(503, 'TEMPORARY_UNAVAILABLE', true);
@@ -263,19 +323,37 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
     if (chars > SOLIO_BIZPLAN_MAX_CHARS) throw fault(413, 'PLAN_TOO_LONG');
     const id = randomUUID();
     return mutate(user, (row, at, closed) => {
-      if (row.used >= SOLIO_BIZPLAN_FREE) return { error: fault(403, 'FREE_USED_UP') };
+      // 무료가 남아 있으면 앱이 무엇을 보내든 무료로 연다. 다 쓴 계정은 앱이 크레딧으로 하기를 확인받아 보냈을 때만 연다(설계 9장)
+      const paid = row.used >= SOLIO_BIZPLAN_FREE ? PRICE : 0;
+      if (paid && (pay !== 'credits' || !credits)) return { error: fault(403, 'FREE_USED_UP') };
+      // 지갑이 없으면 열린 크레딧 표를 새 표로 일찍 닫지 않는다(닫아도 잡기의 기한을 앞당기지 못한다). 앱이 다시 부르면 그때 연다
+      if (row.open?.paid && !credits) return { error: fault(503, 'TEMPORARY_UNAVAILABLE', true) };
       // 첫 답 전에 끊어 세지 않은 표도 쓴 양은 남는다. 하루 몫에 표 하나가 들어갈 자리가 없으면 열지 않는다. 표는 연 뒤 ticketMs까지 쓸 수 있어
       // 하루에 그만큼을 더해 본다. 연 시각과 표는 뒤에서부터 같은 차례이고, 쓴 양이 남아 있지 않은 표는 몫을 다 쓴 것으로 본다
-      const since = ms => row.starts.filter(x => at - Date.parse(x) < ms), recent = since(86400000 + L.ticketMs);
+      const since = ms => row.starts.filter(x => at - Date.parse(x.at) < ms), recent = since(86400000 + L.ticketMs);
       const tickets = [...row.shut, ...(row.open ? [row.open] : [])];
-      const spent = recent.reduce((n, _, i) => n + (tickets.at(i - recent.length)?.spent ?? L.ticketTokens), 0);
-      if (since(86400000).length >= L.startsPerDay || spent + L.ticketTokens > L.dayTokens) return { error: fault(429, 'DAILY_LIMIT') };
-      row.starts = [...recent, iso(at)];
+      // 크레딧 표가 쓴 양은 하루 몫에 넣지 않고, 크레딧 표를 열 때는 하루 몫을 보지 않는다. 하루 여덟 번 선은 그대로다.
+      // 연 기록에 적힌 표 번호로 표를 찾는다(옛 줄은 뒤에서부터 같은 차례의 표). 찾지 못했거나 크레딧 표가 짝지어지면 몫을 다 쓴 것으로 본다
+      const byId = new Map(tickets.map(t => [t.id, t]));
+      const spent = recent.reduce((n, x, i) => {
+        if (x.paid) return n;
+        const t = x.id ? byId.get(x.id) : tickets.at(i - recent.length);
+        return n + (t && !t.paid ? t.spent ?? L.ticketTokens : L.ticketTokens);
+      }, 0);
+      if (since(86400000).length >= L.startsPerDay || (!paid && spent + L.ticketTokens > L.dayTokens)) return { error: fault(429, 'DAILY_LIMIT') };
+      // 크레딧은 표를 여는 이 거래에서 잡는다. 잡기의 기한은 표가 가장 늦게 닫히는 때에 앱의 finish를 받는 시간을 더한 것이다
+      const hold = paid ? 'review:' + id : null;
+      if (hold) {
+        const held = credits.hold(user, { id: hold, what: 'review', n: paid, until: at + L.ticketMs + L.creditSettleMs });
+        if (!held.ok) return { error: held.short ? fault(402, 'CREDITS_SHORT') : fault(503, 'TEMPORARY_UNAVAILABLE', true) };
+      }
+      row.starts = [...recent, { at: iso(at), paid, id }];
       // 계정마다 열린 표는 하나다. 새 표가 앞 표를 닫는다(앞 표가 답을 돌려줬으면 센 채로, finish는 나중에도 받는다).
       // 그래서 세는 표는 언제나 하나뿐이고, 열 때 무료 횟수가 남아 있었으니 무료 3번을 넘겨 세지 않는다
-      shutOpen(row, closed);
-      row.open = { id, exp: at + L.ticketMs, boot, charged: false, failed: false, failMark: 0, down: false, short: false, answers: 0, fails: 0, turns: 0, chars: 0, spent: 0, live: [] };
-      return { ticket: id, free: freeOf(row) };
+      shutOpen(row, closed, at);
+      row.open = { id, exp: at + L.ticketMs, boot, charged: false, failed: false, failMark: 0, down: false, short: false, answers: 0, fails: 0, turns: 0, chars: 0, spent: 0, live: [],
+        paid, hold };
+      return { ticket: id, free: freeOf(row), ...(paid ? { paid } : {}) };
     });
   }
   const headersOf = key => ({ 'content-type': 'application/json', 'x-api-key': key.value, 'anthropic-version': '2023-06-01' });
@@ -422,13 +500,15 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
       // 실패를 덮지 않는다(검수 -d-끝판 A1: 한 표의 두 차례가 함께 돌 때)
       const clears = o => n > o.failMark;
       return mine((o, row, at, closed) => {
-        if (outcome === 'expired') { shutOpen(row, closed); return { error: fault(409, 'TICKET_GONE') }; }
+        if (outcome === 'expired') { shutOpen(row, closed, at, true); return { error: fault(409, 'TICKET_GONE') }; }
         leave(o); o.spent += spent - hold; if (short) o.short = true;
         if (outcome === 'answer') {
-          if (!o.charged) {
+          // 크레딧 표는 무료 횟수를 다시 보지도 세지도 않는다(설계 9장)
+          if (!o.charged && !o.paid) {
             if (row.used >= SOLIO_BIZPLAN_FREE) return { error: fault(403, 'FREE_USED_UP') };
-            row.used += 1; row.at = [...row.at, iso(at)].slice(-20); o.charged = true;
+            row.used += 1; row.at = [...row.at, iso(at)].slice(-20);
           }
+          o.charged = true;
           o.answers += 1; if (clears(o)) o.failed = false;
           return { value, model };
         }
@@ -449,21 +529,98 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
     const id = idOf(input.ticket);
     if (!id) throw fault(400, 'INVALID_INPUT');
     if (typeof input.ok !== 'boolean') throw fault(400, 'INVALID_INPUT');
-    return mutate(user, (row, at, closed) => {
-      if (row.open?.id === id) shutOpen(row, closed);
+    const reply = (row, s) => ({ counted: s.counted, free: freeOf(row), ...(s.paid ? { credits: { paid: s.paid, used: s.usedCredits } } : {}) });
+    // 크레딧 표는 두 거래로 끝낸다. 첫 거래는 표를 닫고 앱의 말을 적어 COMMIT하고, 둘째 거래가 지갑을 쓴다. 지갑 쓰기가 실패하거나
+    // 예외를 던져도 앱의 말은 남아, 다시 부를 때와 맞춰 보기가 그 말을 따른다
+    const first = mutate(user, (row, at, closed) => {
+      if (row.open?.id === id) {
+        // 지갑이 없으면 크레딧 표를 닫지 않는다(닫아도 잡기의 기한을 앞당기지 못한다). 앱의 첫 말은 열린 표에 적어 두어, 앱이 다시 부를 때와
+        // 앱이 다시 부르지 않아 표가 기한에 닫힌 뒤의 맞춰 보기가 그 말을 따른다
+        if (row.open.paid && !credits) {
+          if (row.open.said === undefined) row.open.said = input.ok;
+          return { error: fault(503, 'TEMPORARY_UNAVAILABLE', true) };
+        }
+        shutOpen(row, closed, at);
+      }
       const s = row.shut.find(x => x.id === id);
       if (!s) return { error: fault(409, 'TICKET_GONE') };
+      // 크레딧 표는 닫힌 뒤 30분이 되기 전에 온 첫 finish만 앱의 ok를 본다. 30분이 되는 때부터는 맞춰 보기와 같은 규칙으로 끝낸다
+      if (!s.done && s.paid) {
+        if (s.said === undefined && at - s.closedAt < L.creditSettleMs) s.said = input.ok;
+        return { pay: true };
+      }
       if (!s.done) {
         const refund = !input.ok && s.charged && (s.broke || (s.short && (s.hurt || row.shorts < SHORT_REFUNDS)));
         if (refund) { row.used = Math.max(0, row.used - 1); row.refunds += 1; if (!s.broke && !s.hurt) row.shorts += 1; }
         else if (!input.ok && s.charged && s.hurt) row.kept += 1;
         s.counted = s.charged && !refund; s.done = true;
       }
-      return { counted: s.counted, free: freeOf(row) };
+      return reply(row, s);
+    });
+    if (!first.pay) return first;
+    return mutate(user, (row) => {
+      const s = row.shut.find(x => x.id === id);
+      if (!s) return { error: fault(409, 'TICKET_GONE') };
+      if (!s.done && s.paid) { const failed = settlePaid(user, s, s.said ?? null); if (failed) return failed; }
+      return reply(row, s);
     });
   }
+  // 크레딧 표의 크레딧을 끝낸다. ok가 null이면 앱의 말 없이 끝낸다: 답이 나가지 않았거나 서버가 자기 탓임을 아는 표(broke)는 돌려주고
+  // 나머지는 쓴 것이다. short만 있는 표는 앱의 ok:false가 있어야 되돌리는 조건이라 쓴 것으로 둔다. 같은 거래에서 표를 끝냄으로 적는다
+  function settlePaid(user, s, ok) {
+    if (!credits) return { error: fault(503, 'TEMPORARY_UNAVAILABLE', true) };
+    const back = !s.charged || (ok === null ? s.broke : !ok && (s.broke || s.short));
+    const done = closeHold(user, s.hold, back ? 0 : s.paid, back ? 'review-back' : null);
+    if (!done.ok && done.code !== 'NONE') return { error: fault(503, 'TEMPORARY_UNAVAILABLE', true) };
+    s.usedCredits = done.ok ? done.used : 0; s.counted = s.usedCredits > 0; s.done = true;
+    return null;
+  }
+  // 잡기를 끝낸다. 판매 설정이 바뀌어 다른 MODE에서 잡은 몫이면 쓴 것으로 셀 수 없어 돌려준다. 이미 끝난 잡기면 그 결과를 돌려준다
+  function closeHold(user, id, used, why) {
+    const done = credits.settle(user, { id, used, why });
+    return !done.ok && done.code === 'MODE' ? credits.settle(user, { id, used: 0, why: 'review-mode' }) : done;
+  }
+  // 맞춰 보기(설계 9장): 잡기 기한이 지난 크레딧 표를 그 계정이 다시 오지 않아도 끝낸다. 요금제 1분 차례가 부른다.
+  // 표가 아직 열려 있으면 건드리지 않는다(거래 맨 앞의 정리가 기한이 지난 표를 먼저 닫는다). 끝낸 수와 실패한 수를 돌려준다.
+  // 지금 끝낼 수 없는 잡기(열린 표, 닫힌 뒤 30분이 안 된 표)는 끝낼 수 있게 되는 때까지, 끝내지 못한 잡기는 10분 동안 이 프로세스에서 건너뛴다.
+  // 그래서 기다리는 잡기나 실패가 앞자리를 차지해 뒤의 잡기를 막지 않는다
+  const retry = new Map();
+  function settleDue(limit = 20) {
+    const result = { settled: 0, failed: 0 };
+    if (!credits) return result;
+    const at = now();
+    for (const [key, t] of retry) if (t <= at) retry.delete(key);
+    for (const due of credits.overdue(limit + retry.size, 'review')) {
+      const user = idOf(due.user), key = due.user + ' ' + due.id;
+      if (!user || retry.has(key)) continue;
+      if (result.settled + result.failed >= limit) break;
+      try {
+        const out = mutate(user, (row, at) => {
+          // 잡기 번호에서 표 번호를 읽는다. 크레딧 표시를 잃은 행이어도 열린 표는 그 기한까지 두고, 닫힌 표는 표가 남아 있지 않은 것으로 보아 돌려준다
+          const tid = HOLD.test(due.id) ? due.id.slice('review:'.length) : null;
+          if (tid && row.open?.id === tid) return { skip: true, wait: row.open.exp };
+          const s = tid ? row.shut.find(x => x.id === tid && x.paid) : null;
+          if (s && !s.done) {
+            // 닫힌 뒤 30분 동안은 앱의 끝 알림을 기다린다. 잡기의 기한이 그보다 일찍 왔어도 끝내지 않는다
+            if (at - s.closedAt < L.creditSettleMs) return { skip: true, wait: s.closedAt + L.creditSettleMs };
+            return settlePaid(user, s, s.said ?? null) || {};
+          }
+          // 표가 남아 있지 않으면 답을 돌려줄 수 없었던 것으로 보고 돌려준다. 표는 끝났는데 잡기만 남았으면(복구 따위) 표에 적힌 결과로 끝낸다
+          const done = closeHold(user, due.id, s ? s.usedCredits : 0, s?.usedCredits ? null : s ? 'review-back' : 'review-lost');
+          if (!done.ok && done.code !== 'NONE') return { error: fault(503, 'TEMPORARY_UNAVAILABLE', true) };
+          return done.ok && !done.again ? {} : { skip: true };
+        });
+        if (out?.wait) retry.set(key, out.wait);
+        if (!out?.skip) result.settled += 1;
+      } catch {
+        result.failed += 1;
+        retry.set(key, at + 10 * 60000);
+      }
+    }
+    return result;
+  }
   const exactKeys = (input, keys) => !!input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).every(k => keys.includes(k));
-  return async function solioBizplanReview(req, res, url) {
+  const handler = async function solioBizplanReview(req, res, url) {
     if (url.pathname !== SOLIO_BIZPLAN_REVIEW_PATH) return false;
     try {
       available();
@@ -483,8 +640,9 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
       tidy(now());
       const op = input?.op;
       let result;
-      if (op === 'status' && exactKeys(input, ['op'])) result = { free: freeOf(usageOf(store.get(KIND, user))), maxChars: SOLIO_BIZPLAN_MAX_CHARS, ready: usable(now()).length > 0 };
-      else if (op === 'start' && exactKeys(input, ['op', 'chars'])) result = startTicket(user, input.chars);
+      if (op === 'status' && exactKeys(input, ['op'])) result = { free: freeOf(usageOf(store.get(KIND, user))), maxChars: SOLIO_BIZPLAN_MAX_CHARS, ready: usable(now()).length > 0, ...(credits ? { price: PRICE } : {}) };
+      // 무료가 남아 있으면 pay에 무엇을 보내든(free 포함) 무료로 연다
+      else if (op === 'start' && exactKeys(input, ['op', 'chars', 'pay']) && [undefined, 'free', 'credits'].includes(input.pay)) result = startTicket(user, input.chars, input.pay);
       else if (op === 'turn' && exactKeys(input, ['op', 'ticket', 'prompt', 'schema', 'effort'])) result = await turn(user, input, res);
       else if (op === 'finish' && exactKeys(input, ['op', 'ticket', 'ok'])) result = finish(user, input);
       else throw fault(400, 'INVALID_INPUT');
@@ -496,4 +654,6 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
       return true;
     }
   };
+  handler.settleDue = settleDue;
+  return handler;
 }

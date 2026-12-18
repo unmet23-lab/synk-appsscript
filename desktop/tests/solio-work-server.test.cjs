@@ -42,6 +42,16 @@ test('마친 회차 수(run)가 실린 상태도 칸을 바꾸지 않고 그대�
   }
 });
 
+test('이번 달 쓴 양(use)은 0 이상의 정수 퍼센트일 때만 그 칸만 넘기고, 꼴이 틀리면 칸을 빼고 나머지는 그대로 넘긴다(2단계 설계 10장)', async () => {
+  assert.deepEqual(await create(() => reply({...state, use: {pct: 17, extra: 1}})).status(3), {...state, use: {pct: 17}});
+  assert.deepEqual(await create(() => reply({...state, use: {pct: 0}})).status(3), {...state, use: {pct: 0}});
+  assert.deepEqual(await create(() => reply({...state, use: {pct: 240}})).status(3), {...state, use: {pct: 240}}, '넘친 달도 그대로 건넨다');
+  for (const use of [null, [], 'x', {}, {pct: -1}, {pct: 1.5}, {pct: '17'}, {pct: Number.MAX_SAFE_INTEGER + 2}]) {
+    assert.deepEqual(await create(() => reply({...state, use})).status(3), state, JSON.stringify(use));
+  }
+  assert.deepEqual(await create(() => reply({open: false, use: {pct: 5}})).status(3), {open: false}, '닫힌 답에는 싣지 않는다');
+});
+
 test('토큰이 없거나 받는 도중 계정이 바뀌면 보내지 않는다', async () => {
   let sent = 0;
   const fetcher = () => { sent++; };

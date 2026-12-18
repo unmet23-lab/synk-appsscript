@@ -697,7 +697,7 @@ function consentOf(c, label) {
     confirm: flat(c.confirm) || label, cancel: flat(c.cancel) || '닫기' };
 }
 
-export function buildTodayModel({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, ledger = null, sched = null, ui = null, now = Date.now(), note = '' } = {}) {
+export function buildTodayModel({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, plan = null, ledger = null, sched = null, ui = null, now = Date.now(), note = '' } = {}) {
   const u = isObj(ui) ? ui : {};
   const src = { check, queue, ops, collect, setup };
   const running = isObj(check?.run) && (check.run.stage === 'checkup' || check.run.stage === 'office');
@@ -719,7 +719,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const planHeld = setup?.planHeld === true || [...(Array.isArray(queue?.queue) ? queue.queue : []), ...(Array.isArray(queue?.later) ? queue.later : [])].some(x => x?.key === FIRSTRUN_PLAN_KEY || x?.key === FIRSTRUN_ASK_KEY);
   const s = fromSetup({ ...(ok('setup') ? setup || {} : {}), setups: c.setups, fixes: check?.fixes || null, planHeld });
 
-  const all = [...c.items, ...q, ...m.items, ...m.rows, ...k, ...fromBots(bots, now), ...s];
+  const all = [...c.items, ...q, ...m.items, ...m.rows, ...k, ...fromBots(bots, now), ...(Array.isArray(plan) ? plan : []), ...s];
   // 문의 묶음(3-3): 일감의 답장 초안과 견적 비서 문의를 한 줄로. 같은 원천 안에서는 열쇠로 겹침을 지운다
   const replyAsks = [...all.filter(i => i.group === 'reply').map(i => ({ id: i.id, key: i.id, who: i.ask?.who || i.title, when: '', said: i.ask?.said || i.line, draft: i.detail.draft?.text || '', note: i.detail.note, fp: i.fp, acts: i.detail.acts })), ...o.asks]
     .filter((a, i, arr) => arr.findIndex(b => b.id === a.id) === i)

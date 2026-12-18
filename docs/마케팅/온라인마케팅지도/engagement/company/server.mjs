@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { Store, now, today, token, hash, publicUser, passwordMatches, passwordHashAsync } from './store.mjs';
 import {createJsonCompressor,acceptsGzip} from './json-compression.mjs';
@@ -163,6 +163,9 @@ import { listQuoteAcceptances } from './inquiry-acceptance.mjs';
 import { createCakeInbox } from './solio-cake-inbox.mjs';
 import { createSolioBizplanReview, SOLIO_BIZPLAN_REVIEW_PATH } from './solio-bizplan-review.mjs';
 import { createSolioWork, SOLIO_WORK_PATH } from './solio-work.mjs';
+import { createSolioCredits } from './solio-credits.mjs';
+import { createSolioBilling, PAY_ID, planMode } from './solio-billing.mjs';
+import { createSolioScenes, SOLIO_SCENES_PATH } from './solio-scenes.mjs';
 import sealedWorkPack from './solio-work-pack-data.mjs';
 import { createSolioFeedback, SOLIO_FEEDBACK_PATH } from './solio-feedback.mjs';
 import { createSolioMotifSync, isSolioMotifPath } from './solio-motif-sync.mjs';
@@ -502,7 +505,7 @@ export function createCompanyApp(options={}) {
   });
   // One YouTube owner-check cache for channel collection, post performance and the comment inbox (shared daily quota).
   const youtubeOwnerCache=options.youtubeOwnerCache??createYoutubeOwnerCache(),collector=options.collector??((input,credentials,collectOptions={})=>collectChannel(input,credentials,{...collectOptions,youtubeOwnerCache}));
-  const inflight=new Set();let queue=Promise.resolve();let timer,starterTimer,starterPending,pushTimer,pathCaseTimer,researchSyncTimer,publicationTimer,publicationInboxTimer,publicationLinkTimer,weeklySummaryTimer,automationHealthTimer,deliveryCheckTimer,socialTimer;
+  const inflight=new Set();let queue=Promise.resolve();let timer,starterTimer,starterPending,planTimer,planPending,sceneTimer,scenePending,sceneTurn,pushTimer,pathCaseTimer,researchSyncTimer,publicationTimer,publicationInboxTimer,publicationLinkTimer,weeklySummaryTimer,automationHealthTimer,deliveryCheckTimer,socialTimer;
   let ready=false,startTask=null,shutdownTask=null,stopRequested=false;
   const loginNow=options.loginNow??(()=>Date.now()),loginWork=createConcurrencyGuard(4);
   const loginPair=createAttemptLimiter({limit:8,windowMs:15*60000,now:loginNow});
@@ -963,10 +966,54 @@ export function createCompanyApp(options={}) {
   // 솔리오 PC 앱의 사업계획서 무료 심사(결정 12-01). PC 앱 로그인 토큰만 받고, 계획서 글은 남기지 않고 횟수와 시각만 센다(solio-bizplan-review.mjs).
   const cakeInbox=createCakeInbox({store,origin,body,clientAddress,now:()=>Date.parse(clock()),stopping:()=>stopRequested,
     identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested})});
+  // 솔리오 요금제와 크레딧(2단계 설계). 실제 판매 설정과 시험 계정이 없으면 파는 길은 닫혀 있고, 이미 산 사람의 보기와 환불만 연다.
+  const planEnv = options.solioPlanEnv ?? process.env, planNow = () => Date.parse(clock());
+  // 선물 코드 소금. 복구한 DB의 열쇠가 맞지 않아 읽지 못하면 원본을 덮지 않고, 선물 코드만 닫은 채 뜬다(지갑은 소금이 없으면 CLOSED로 답한다)
+  let salt = null;
+  try {
+    salt = store.secret('solio-gift-salt');
+    if (!salt) {
+      salt = randomBytes(32).toString('hex');
+      store.setSecret('solio-gift-salt', salt);
+    }
+  } catch {
+    salt = null;
+    console.warn('[solio-plan] gift salt unreadable; gift codes stay closed');
+  }
+  const credits = createSolioCredits({ store, now: planNow, mode: planMode(planEnv) || null, salt });
+  // 무료 3번을 다 쓴 계정은 앱에서 확인받아 50크레딧으로 심사를 연다(2단계 설계 9장). 크레딧은 위 지갑에서 잡고 끝낸다.
   const solioBizplanReview=createSolioBizplanReview({store,env:options.solioBizplanEnv??process.env,fetchImpl:options.solioBizplanFetch??globalThis.fetch,
     identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
-    now:()=>Date.parse(clock()),body,send:writeResponse,stopping:()=>stopRequested,clientAddress});
-  const solioWork = createSolioWork({ store, env: options.solioWorkEnv ?? process.env, fetchImpl: options.solioWorkFetch ?? globalThis.fetch,
+    now:()=>Date.parse(clock()),body,send:writeResponse,stopping:()=>stopRequested,clientAddress,credits});
+  const bookStore=createBookStore({store,env:options.bookStoreEnv??process.env,fetcher:options.bookStorePgFetcher??globalThis.fetch,clock});
+  // 끝 알림이 오지 않은 채 기한이 지난 크레딧 심사 표를 끝낸다. 결제 쪽 1분 차례가 바깥 취소 확인까지 마친 뒤 끝으로 부른다(설계 8-10)
+  const settleReviews = () => {
+    try { const due = solioBizplanReview.settleDue(); if (due.failed) console.warn('[solio-review] settle failed ' + due.failed); } catch { console.warn('[solio-review] settle deferred'); }
+  };
+  const solioBilling = createSolioBilling({
+    store, env: planEnv, fetcher: options.solioPlanFetcher ?? globalThis.fetch, now: planNow,
+    identity: createNativeBearerIdentity({ customerConfig, fetch: options.synkEntryIdentityFetch, now: options.synkCustomerIdentityNow, stopping: () => stopRequested }),
+    body, send: writeResponse, stopping: () => stopRequested, clientAddress, credits, perkUntil: bookStore.perkUntil,
+    // 가입 크레딧은 장면 만들기가 열린 뒤에만 준다(설계 7장). 장면은 아래에서 만들고, 이 값은 요청을 받을 때 읽는다
+    giftOpen: () => solioScenes.open(),
+    origins: options.solioPlanOrigins, siteUrl: options.solioPlanSiteUrl, sweep: async () => { settleReviews(); runScenes(); await options.solioPlanSweep?.(); },
+    log: event => console.warn(JSON.stringify(event)),
+  });
+  // 솔리오 장면(2단계 설계 9장). 사진 한 장과 움직임 하나로 30크레딧을 써서 짧은 영상을 만든다. 만드는 쪽이 이어지기 전에는 길이 닫혀 있다
+  const solioScenes = createSolioScenes({ store, credits, producer: options.solioScenesProducer ?? null, now: planNow,
+    identity: createNativeBearerIdentity({ customerConfig, fetch: options.synkEntryIdentityFetch, now: options.synkCustomerIdentityNow, stopping: () => stopRequested }),
+    body, send: writeResponse, stopping: () => stopRequested, clientAddress, log: event => console.warn(JSON.stringify(event)) });
+  // 장면 차례. 결제 차례의 끝(8-10)과 10초 타이머가 함께 부른다. 기한이 지난 잡기는 부를 때마다 그 자리에서 끝내고,
+  // 만드는 쪽에 묻는 일은 한 번에 한 차례만 돈다(도는 차례가 있으면 tick이 그 차례를 돌려준다). 멈출 때와 쉴 때는 가장 최근 차례만 기다린다
+  const runScenes = () => {
+    // 멈추기가 시작된 뒤에는(시작에 실패해 멈출 때도) 새 장면 차례를 열지 않는다
+    if (stopRequested || shutdownTask) return;
+    const turn = solioScenes.tick();
+    if (turn === sceneTurn) return;
+    sceneTurn = turn;
+    scenePending = turn.catch(() => console.warn('[solio-scenes] tick deferred')).finally(() => { if (sceneTurn === turn) scenePending = sceneTurn = undefined; });
+  };
+  const solioWork = createSolioWork({ store, planOf: solioBilling.planOf, env: options.solioWorkEnv ?? process.env, fetchImpl: options.solioWorkFetch ?? globalThis.fetch,
     pack: options.solioWorkPack === undefined ? sealedWorkPack : options.solioWorkPack,
     identity: createNativeBearerIdentity({ customerConfig, fetch: options.synkEntryIdentityFetch, now: options.synkCustomerIdentityNow, stopping: () => stopRequested }),
     now: () => Date.parse(clock()), body, send: writeResponse, stopping: () => stopRequested, clientAddress, log: event => console.warn(JSON.stringify(event)) });
@@ -989,7 +1036,6 @@ export function createCompanyApp(options={}) {
   const solioStarterRoutes=createSolioStarterRoutes({store,send:writeResponse,clientAddress,
     identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
     env:options.solioStarterEnv??process.env,fetcher:options.solioStarterFetcher??globalThis.fetch,now:()=>Date.parse(clock()),stopping:()=>stopRequested});
-  const bookStore=createBookStore({store,env:options.bookStoreEnv??process.env,fetcher:options.bookStorePgFetcher??globalThis.fetch,clock});
   const bookStoreRoutes=createBookStoreRoutes({books:bookStore,
     identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
     staffSession:req=>session(req),origin,send:writeResponse,audit:(user,action,subject)=>audit(user,action,subject),now:()=>Date.parse(clock()),stopping:()=>stopRequested,clientAddress});
@@ -1672,6 +1718,8 @@ export function createCompanyApp(options={}) {
     if((path.startsWith('/solio-cake/')||path.endsWith('/solio/cake-inbox'))&&await cakeInbox.handle(req,res,url))return;
     if(path===SOLIO_BIZPLAN_REVIEW_PATH&&await solioBizplanReview(req,res,url))return;
     if (path === SOLIO_WORK_PATH && await solioWork(req, res, url)) return;
+    if ((path === '/api/native/solio/plan' || path.startsWith('/api/store/solio-plan/')) && await solioBilling.route(req, res, url)) return;
+    if (path === SOLIO_SCENES_PATH && await solioScenes(req, res, url)) return;
     if(path===SOLIO_FEEDBACK_PATH&&await solioFeedback(req,res,url))return;
     if(isSolioMotifPath(path)&&await solioMotif(req,res,url))return;
     if(solioMotifPhase3&&isSolioMotifPhase3Path(path)&&path.startsWith('/api/native/')&&await solioMotifPhase3(req,res,url))return;
@@ -2736,6 +2784,38 @@ export function createCompanyApp(options={}) {
           else if(request?.write&&reached&&error.code!=='REAUTH_REQUIRED')recordGrantWrite(actor,request,error.code,null);
           return send(res,error.status,{error:safeError(error.message),code:error.code,...(error.details?{details:error.details}:{}),...(error.retryable?{retryable:true}:{})});
         }
+      }
+      // 솔리오 요금제의 결제 확인 목록. 관리자 + CSRF + 최신 세션 재확인이고, 처리는 최근 15분 안의 SYNK ID 로그인을 더 본다.
+      // 목록에는 계정 표시 앞 열두 글자만 나간다. 처리 동작은 목록 닫기, 바깥 환불을 확인한 크레딧 풀기와 닫기, 사람이 돌려준 환불 적기,
+      // 포트원에 기록이 없음을 확인한 결제 닫기다.
+      if (path === '/api/admin/solio-money') {
+        if (demoRequest || url.search) throw httpError('실제 관리자 화면에서 요청해 주세요.', 403);
+        const latest = session(req);
+        if (!latest || latest.hash !== auth.hash || latest.body.csrfToken !== req.headers['x-csrf-token']) {
+          throw httpError('로그인 상태를 확인해 주세요.', 401);
+        }
+        if (latest.user.role !== 'admin') throw httpError('관리자만 결제 기록을 확인할 수 있어요.', 403);
+        if (!latest.body.synkIdentity || latest.body.via === 'launch') return send(res, 403, { code: 'SYNK_LOGIN_REQUIRED' });
+        const keys = input && typeof input === 'object' && !Array.isArray(input) ? Object.keys(input).sort().join() : '';
+        if (keys === 'op' && input.op === 'list') return send(res, 200, { ok: true, issues: solioBilling.issues() });
+        const note = typeof input?.note === 'string' && input.note.length <= 1000 ? input.note : null;
+        const pay = typeof input?.pay === 'string' && PAY_ID.test(input.pay) ? input.pay : null;
+        let job = null;
+        if (note === null) job = null;
+        else if (keys === 'id,note,op' && input.op === 'done' && typeof input.id === 'string' && /^[a-f0-9]{32}$/.test(input.id)) {
+          job = by => solioBilling.settleIssue(input.id, by, note);
+        } else if (pay && keys === 'less,note,op,pay,round,seen' && input.op === 'unfreeze' && [input.less, input.round, input.seen].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 100000000)) {
+          // seen과 round: 관리자가 목록에서 본 바깥 취소 합과 풀기 차례. 그사이 바뀌었으면 모듈이 CHANGED로 돌려보내고, 같은 요청이 다시 오면 앞 결과를 돌려준다.
+          job = by => solioBilling.unfreezePay(pay, input.less, input.seen, input.round, by, note);
+        } else if (pay && keys === 'note,op,pay,round,seen' && input.op === 'close' && [input.round, input.seen].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 100000000)) {
+          // 닫기도 관리자가 본 바깥 취소 합과 풀기 차례를 받는다. 그사이 풀렸다가 다시 얼었으면(새 취소, 계정 지우기) 모듈이 CHANGED로 돌려보낸다.
+          job = by => solioBilling.closeFrozen(pay, input.seen, input.round, by, note);
+        } else if (pay && keys === 'note,op,pay' && input.op === 'refunded') job = by => solioBilling.refundDone(pay, by, note);
+        else if (pay && keys === 'note,op,pay' && input.op === 'missing') job = by => solioBilling.closeMissing(pay, by, note);
+        if (!job) throw httpError('결제 처리 내용을 확인해 주세요.', 400);
+        if (!synkIdentity.recentInteractive(latest)) return send(res, 409, { code: 'REAUTH_REQUIRED' });
+        const result = await job(latest.user.id);
+        return send(res, result.ok ? 200 : result.code === 'NONE' || result.code === undefined ? 404 : 409, result);
       }
       // 커뮤니티 신고(커뮤니티 · 사람 멘토 설계 1.3 · 1.4절). 관리자 + CSRF + 같은 출처(위 POST 공통 검사) + 최신 세션 재확인. 데모 · 쿼리 · 시작 링크 세션은 거절한다.
       // 읽기는 SYNK ID 세션, 쓰기는 최근 15분 안의 SYNK ID 브라우저 로그인을 더 본다(이용 권한과 같은 정책). 운영자 함수는 관리자 본인 토큰으로만 부른다.
@@ -3878,10 +3958,10 @@ export function createCompanyApp(options={}) {
     });
   }
   function shutdown(){
-    ready=false;clearInterval(timer);clearInterval(starterTimer);clearInterval(pushTimer);clearInterval(pathCaseTimer);clearInterval(communityOverdueTimer);clearInterval(researchSyncTimer);clearInterval(publicationTimer);clearInterval(publicationInboxTimer);clearInterval(publicationLinkTimer);clearInterval(weeklySummaryTimer);clearInterval(automationHealthTimer);clearInterval(deliveryCheckTimer);clearInterval(socialTimer);clearInterval(pulseAutoReplyTimer);clearInterval(pulseRequestTimer);clearInterval(pulseMailTimer);clearInterval(pulseWaitlistTimer);clearInterval(pulseAuditTimer);clearTimeout(pulseAutoReplySoonTimer);pulseAutoReplyTimer=null;socialAbort.abort();publicationAbort.abort();creativeResearchEvents.stop();pulseLiveEvents.stop();clientNotifications.close();const identityStopped=synkIdentity.close(),customerIdentityStopped=customerIdentity.close();
+    ready=false;clearInterval(timer);clearInterval(starterTimer);clearInterval(planTimer);clearInterval(sceneTimer);clearInterval(pushTimer);clearInterval(pathCaseTimer);clearInterval(communityOverdueTimer);clearInterval(researchSyncTimer);clearInterval(publicationTimer);clearInterval(publicationInboxTimer);clearInterval(publicationLinkTimer);clearInterval(weeklySummaryTimer);clearInterval(automationHealthTimer);clearInterval(deliveryCheckTimer);clearInterval(socialTimer);clearInterval(pulseAutoReplyTimer);clearInterval(pulseRequestTimer);clearInterval(pulseMailTimer);clearInterval(pulseWaitlistTimer);clearInterval(pulseAuditTimer);clearTimeout(pulseAutoReplySoonTimer);pulseAutoReplyTimer=null;socialAbort.abort();publicationAbort.abort();creativeResearchEvents.stop();pulseLiveEvents.stop();clientNotifications.close();const identityStopped=synkIdentity.close(),customerIdentityStopped=customerIdentity.close();
     if(shutdownTask)return shutdownTask;
     shutdownTask=(async()=>{
-      customerHandoff?.stop();await Promise.all([starterPending,dmRegistration.close(),websiteInquiries.close(),websiteInquiryTick,pathCaseTick,pathCases.stop(),pulseAutoReply.stop(),pulseMail.stop(),pulseMailOpen.stop(),pulseWaitlist.stop(),socialPublishMedia.stop(),socialPublishing.stop?.(),socialReplies.stop(),socialProvider.stopHealth?.(),socialReview.stop(),socialAi.stop(),socialInboxRecovery.stop(),socialInboxProvider.stop(),socialTick,socialExtras,socialDistribution.waitForIdle(),deliveryFileInspector.close(),deliveryCheckTick,communityOverdueTick,automationHealthTick,identityStopped,customerIdentityStopped,queue,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.stop(),publicationInbox.stop(),postPerformance.stop(),publicationPackages.stop(),dailyTrends.stop(),creativeResearchSync.stop(),creativeResearch.stop(),computerInterpretation.stop(),deviceNotifications.stop()]);messenger.endConnections();
+      customerHandoff?.stop();await Promise.all([planPending,scenePending,starterPending,dmRegistration.close(),websiteInquiries.close(),websiteInquiryTick,pathCaseTick,pathCases.stop(),pulseAutoReply.stop(),pulseMail.stop(),pulseMailOpen.stop(),pulseWaitlist.stop(),socialPublishMedia.stop(),socialPublishing.stop?.(),socialReplies.stop(),socialProvider.stopHealth?.(),socialReview.stop(),socialAi.stop(),socialInboxRecovery.stop(),socialInboxProvider.stop(),socialTick,socialExtras,socialDistribution.waitForIdle(),deliveryFileInspector.close(),deliveryCheckTick,communityOverdueTick,automationHealthTick,identityStopped,customerIdentityStopped,queue,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.stop(),publicationInbox.stop(),postPerformance.stop(),publicationPackages.stop(),dailyTrends.stop(),creativeResearchSync.stop(),creativeResearch.stop(),computerInterpretation.stop(),deviceNotifications.stop()]);messenger.endConnections();
       for(const listener of [redirectServer,server])if(listener?.listening)await new Promise(resolve=>{listener.close(resolve);listener.closeIdleConnections();});
       // 정상 종료: 마지막 정리 뒤 흐른 가동 시간을 지우는 중인 파일의 나이에 남긴다(명단 그림 · 늦춘 지우기 — GPT pulse-people-media-routes-20261123-b GA2).
       // 요청을 더 받지 않는 때라 한 번만 센다. 하루가 찬 파일은 다음 프로세스의 정리가 지운다.
@@ -3923,6 +4003,24 @@ export function createCompanyApp(options={}) {
         ready=!stopRequested;
         if(ready&&webPushEnabled){pushTimer=setInterval(()=>deviceNotifications.tick().catch(()=>{}),30000);pushTimer.unref();void deviceNotifications.tick().catch(()=>{});}
         // PATH 상담함 보관 정리와 계정 정리: 한 시간마다 정리하고, 계정 정리는 그 안에서 하루 한 번만 묻는다. 스위치와 상관없이 돈다.
+        // 솔리오 요금제: 1분마다 거두기, 환불, 카드 지우기, 맞춰 보기를 한 차례 돈다. 설정이 없으면 볼 줄이 없어 바로 끝난다.
+        // 아래 장면 차례와 함께 배경 작업 스위치와 상관없이 돈다(운영은 배경 작업 0이어도 돈과 크레딧 장부를 맞춘다, server-background-jobs 시험의 허락 목록)
+        // 기한이 지난 크레딧 심사 표는 이 차례의 끝(바깥 취소 확인 뒤)에 결제 쪽이 끝낸다(설계 8-10)
+        if (ready && options.schedule !== false) {
+          const reconcilePlans = () => {
+            if (stopRequested || !ready || planPending) return;
+            planPending = solioBilling.tick().catch(() => console.warn('[solio-plan] tick deferred')).finally(() => { planPending = undefined; });
+          };
+          planTimer = setInterval(reconcilePlans, 60000);
+          planTimer.unref();
+          reconcilePlans();
+        }
+        // 솔리오 장면: 10초마다 맡긴 일을 본다. 만드는 쪽 연결이 빠져 길이 닫혀도 돌아서, 맡겨 둔 장면의 크레딧을 돌려준다
+        if (ready && options.schedule !== false) {
+          const tickScenes = () => { if (!stopRequested && ready) runScenes(); };
+          sceneTimer = setInterval(tickScenes, 10000);
+          sceneTimer.unref();
+        }
         if(ready&&options.schedule!==false&&solioStarterRoutes.reconcile){
           const reconcileStarter=()=>{
             if(stopRequested||!ready||starterPending)return;
@@ -3941,8 +4039,8 @@ export function createCompanyApp(options={}) {
     })();
     return startTask;
   }
-  async function stop(){ready=false;stopRequested=true;clearInterval(timer);clearInterval(starterTimer);clearInterval(pushTimer);clearInterval(pathCaseTimer);clearInterval(communityOverdueTimer);clearInterval(researchSyncTimer);clearInterval(publicationTimer);clearInterval(publicationInboxTimer);clearInterval(publicationLinkTimer);clearInterval(weeklySummaryTimer);clearInterval(automationHealthTimer);clearInterval(deliveryCheckTimer);clearInterval(socialTimer);clearInterval(pulseAutoReplyTimer);clearInterval(pulseRequestTimer);clearInterval(pulseMailTimer);clearInterval(pulseWaitlistTimer);clearInterval(pulseAuditTimer);clearTimeout(pulseAutoReplySoonTimer);pulseAutoReplyTimer=null;socialAbort.abort();publicationAbort.abort();mediaCloud?.stop();if(startTask)await startTask.catch(()=>{});await shutdown();}
-  return {server,store,crmHub,workspaceOps,pathCases,scanPathCases,scanCommunityOverdue,mediaCloud,mediaTrash,pulseRequests,sweepPulseMessageUploads,pulseMail,pulseMailOpen,pulseWaitlist,dmRegistration,researchProduction,websiteInquiries,collectWebsiteInquiries,socialPublishMedia,socialPublishing,socialMarketing,socialProvider,socialDistribution,socialInboxProvider,socialAi,socialRecovery,socialTracking,socialInquiries,staffStories,socialWorkflows,socialReview,socialReplies,socialCapacity,socialCopyInsights,socialFollowups,scanSocialPublishing,clientProjects,pulseAutoReply,scanPulseAutoReplies,clientDelivery,messenger,deviceNotifications,dailyTrends,creativeResearch,creativeResearchSync,computerInterpretation,publicationPackages,publicationInbox,postPerformance,publicationLinks,weeklySummary,scanWeeklySummary,automationHealth,automationNotifications,scanAutomationHealth,scanAutomationHealthScheduled,scanDeliveryChecks,origin,host,port,importLegacy,scheduledTick,collectPublicationPerformance,scanPublicationInbox,scanPublicationLinks,report,enqueueCollection,waitForIdle:async()=>{await socialTick;await Promise.all([starterPending,websiteInquiryTick,pathCaseTick,socialExtras,socialPublishMedia.waitForIdle(),socialPublishing.waitForIdle(),socialReplies.waitForIdle(),socialProvider.waitForHealthIdle?.(),socialReview.waitForIdle(),socialDistribution.waitForIdle(),socialAi.waitForIdle(),socialInboxProvider.waitForIdle(),queue,deliveryCheckTick,automationHealthTick,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.waitForIdle(),publicationInbox.waitForIdle(),postPerformance.waitForIdle(),publicationPackages.waitForIdle(),dailyTrends.waitForIdle(),creativeResearch.waitForIdle(),creativeResearchSync.waitForIdle(),computerInterpretation.waitForIdle()]);},start,stop};
+  async function stop(){ready=false;stopRequested=true;clearInterval(timer);clearInterval(starterTimer);clearInterval(planTimer);clearInterval(sceneTimer);clearInterval(pushTimer);clearInterval(pathCaseTimer);clearInterval(communityOverdueTimer);clearInterval(researchSyncTimer);clearInterval(publicationTimer);clearInterval(publicationInboxTimer);clearInterval(publicationLinkTimer);clearInterval(weeklySummaryTimer);clearInterval(automationHealthTimer);clearInterval(deliveryCheckTimer);clearInterval(socialTimer);clearInterval(pulseAutoReplyTimer);clearInterval(pulseRequestTimer);clearInterval(pulseMailTimer);clearInterval(pulseWaitlistTimer);clearInterval(pulseAuditTimer);clearTimeout(pulseAutoReplySoonTimer);pulseAutoReplyTimer=null;socialAbort.abort();publicationAbort.abort();mediaCloud?.stop();if(startTask)await startTask.catch(()=>{});await shutdown();}
+  return {server,store,crmHub,workspaceOps,pathCases,scanPathCases,scanCommunityOverdue,mediaCloud,mediaTrash,pulseRequests,sweepPulseMessageUploads,pulseMail,pulseMailOpen,pulseWaitlist,dmRegistration,researchProduction,websiteInquiries,collectWebsiteInquiries,socialPublishMedia,socialPublishing,socialMarketing,socialProvider,socialDistribution,socialInboxProvider,socialAi,socialRecovery,socialTracking,socialInquiries,staffStories,socialWorkflows,socialReview,socialReplies,socialCapacity,socialCopyInsights,socialFollowups,scanSocialPublishing,clientProjects,pulseAutoReply,scanPulseAutoReplies,clientDelivery,messenger,deviceNotifications,dailyTrends,creativeResearch,creativeResearchSync,computerInterpretation,publicationPackages,publicationInbox,postPerformance,publicationLinks,weeklySummary,scanWeeklySummary,automationHealth,automationNotifications,scanAutomationHealth,scanAutomationHealthScheduled,scanDeliveryChecks,origin,host,port,importLegacy,scheduledTick,collectPublicationPerformance,scanPublicationInbox,scanPublicationLinks,report,enqueueCollection,waitForIdle:async()=>{await socialTick;await Promise.all([planPending,scenePending,starterPending,websiteInquiryTick,pathCaseTick,socialExtras,socialPublishMedia.waitForIdle(),socialPublishing.waitForIdle(),socialReplies.waitForIdle(),socialProvider.waitForHealthIdle?.(),socialReview.waitForIdle(),socialDistribution.waitForIdle(),socialAi.waitForIdle(),socialInboxProvider.waitForIdle(),queue,deliveryCheckTick,automationHealthTick,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.waitForIdle(),publicationInbox.waitForIdle(),postPerformance.waitForIdle(),publicationPackages.waitForIdle(),dailyTrends.waitForIdle(),creativeResearch.waitForIdle(),creativeResearchSync.waitForIdle(),computerInterpretation.waitForIdle()]);/* 결제 차례가 끝에서 연 장면 차례까지 기다린다 */while(planPending||scenePending)await Promise.all([planPending,scenePending]);},start,stop};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   let app;

@@ -10,6 +10,7 @@ import { clockWords } from './solio-today-schedule.mjs';
 import { SETUP_LABEL } from './solio-places.mjs';
 import { KIND_LABELS } from './solio-ops-panel.mjs';
 import { botSection, BOT_TEXT } from './solio-bots-model.mjs';
+import { planCardNode } from './solio-plan-view.mjs';
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = v => (typeof v === 'string' ? v : '');
@@ -25,7 +26,7 @@ export const SHOP_INFO = Object.freeze([
 /* 왼쪽 차례의 두 묶음과 아래의 「더 손보기」 */
 export const SHOP_GROUPS = Object.freeze([
   Object.freeze({ title: '내 가게 정보', keys: Object.freeze(['work', 'guest', 'price', 'brand']) }),
-  Object.freeze({ title: '솔리오가 쓰는 것', keys: Object.freeze(['found', 'bots', 'order', 'review']) }),
+  Object.freeze({ title: '솔리오가 쓰는 것', keys: Object.freeze(['found', 'bots', 'plan', 'order', 'review']) }),
 ]);
 export const SHOP_TEXT = Object.freeze({
   l1: '솔리오는 이 정보를 보고', l2: '점검하고 모읍니다.',
@@ -118,12 +119,13 @@ function reviewSection(bizplan, now) {
 }
 
 /* 장면. canon: { state: 'loading' | 'failed' | 'ready', snap }, bots: { snap, form }, can: { motif, export } 두 창을 열 수 있나 */
-export function buildShop({ canon = null, collect = null, bots = null, ops = null, bizplan = null, can = {}, now = Date.now() } = {}) {
+export function buildShop({ canon = null, collect = null, bots = null, ops = null, bizplan = null, plan = null, reveal = null, can = {}, now = Date.now() } = {}) {
   const head = { l1: SHOP_TEXT.l1, l2: SHOP_TEXT.l2 };
   const doc = canon?.snap?.canon, known = isObj(doc);
   const state = known ? 'ready' : canon?.state === 'failed' ? 'failed' : canon?.state === 'loading' ? 'loading' : 'ready';
   const info = state === 'ready' ? SHOP_INFO.map(s => infoSection(s, known ? doc : {})) : [];
-  const secs = [...info, foundSection(collect, now), botSection(bots?.snap, { form: bots?.form, now }), orderSection(ops), reviewSection(bizplan, now)].filter(Boolean);
+  // plan: 요금제와 크레딧 구역(solio-plan-ctl.mjs가 지은 장면 그대로). 봇이 쓰는 양과 크레딧이라 봇 구역 바로 뒤에 둔다
+  const secs = [...info, foundSection(collect, now), botSection(bots?.snap, { form: bots?.form, now }), isObj(plan) && plan.key === 'plan' ? plan : null, orderSection(ops), reviewSection(bizplan, now)].filter(Boolean);
   const more = ['design-brand', 'design-refs', 'design-mcp', ...['motif', 'export'].filter(k => !!can[k])].map(key => ({ key, label: SETUP_LABEL[key], line: MORE_LINE[key] }));
   const has = new Set(secs.map(s => s.key));
   return {
@@ -132,6 +134,8 @@ export function buildShop({ canon = null, collect = null, bots = null, ops = nul
     nav: [...SHOP_GROUPS.map(g => ({ title: g.title, items: g.keys.filter(k => has.has(k)).map(k => ({ key: k, label: secs.find(s => s.key === k).title })) })).filter(g => g.items.length),
       { title: SHOP_TEXT.more, items: [], more: true }].filter(g => g.items.length),
     secs, more: { title: SHOP_TEXT.more, rows: more },
+    // 다른 자리에서 「내 가게에서 보기」로 온 구역. 그 구역이 섰을 때만 싣는다
+    reveal: isObj(reveal) && typeof reveal.key === 'string' && has.has(reveal.key) && Number.isSafeInteger(reveal.seq) ? { key: reveal.key, seq: reveal.seq } : null,
   };
 }
 
@@ -173,7 +177,7 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
   root.append(nav, main);
   host.append(root);
 
-  let last = '', current = '', jump = 0, jumpTimer = 0, shown = [];
+  let last = '', current = '', jump = 0, jumpTimer = 0, jumpFrom = 0, jumpMoved = false, shown = [], revealed = 0, hold = null;
   const win = doc.defaultView;
   const button = (cls, label, arg, name) => {
     const b = mk(doc, 'button', cls, label);
@@ -202,7 +206,8 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
       box.append(dl);
     }
     const row = mk(doc, 'div', 'sh-btns');
-    for (const a of f.acts) { const b = button(a.go ? 'sh-act go' : 'sh-act', a.label, a.arg, `${title} ${a.label}`); b.disabled = f.busy === true; row.append(b); }
+    // 하는 중인 단추는 disabled 대신 aria-disabled로 쉰다. disabled 단추는 초점을 받지 못해, 누르는 순간 초점이 문서 처음으로 떨어지고 끝난 뒤에도 돌아오지 않는다(1단계 화면 검수 F2)
+    for (const a of f.acts) { const b = button(a.go ? 'sh-act go' : 'sh-act', a.label, a.arg, `${title} ${a.label}`); if (f.busy === true) b.setAttribute('aria-disabled', 'true'); row.append(b); }
     box.append(row);
     if (f.note) { const p = mk(doc, 'p', f.fail ? 'sh-said fail' : 'sh-said', f.note); p.setAttribute('role', f.fail ? 'alert' : 'status'); box.append(p); }
     return box;
@@ -240,6 +245,8 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
       }
       sec.append(dl);
     }
+    // 요금제 구역의 펼친 카드(solio-plan-view.mjs). 단추는 이 화면의 단추 짓기와 누름 길을 그대로 쓴다
+    if (s.card) sec.append(planCardNode(doc, s.card, s.title, button));
     if (s.left) {
       const p = mk(doc, 'p', 'sh-left');
       p.append(mk(doc, 'b', '', s.left.label), doc.createTextNode(' ' + s.left.text));
@@ -247,6 +254,49 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
     }
     return sec;
   }
+  /* 구역을 방의 맨 위로 올린다. scrollIntoView는 방을 감싼 바깥 틀(넘침을 숨긴 칸)까지 굴려 제목줄과 자리 탭을 위로 밀어 올리므로,
+     방 하나만 구역의 자리로 옮긴다. 구역의 scroll-margin-top은 그대로 지킨다 */
+  function toTop(t, smooth) {
+    const m = parseFloat(win?.getComputedStyle?.(t)?.scrollMarginTop) || 0;
+    const y = Math.max(0, host.scrollTop + t.getBoundingClientRect().top - host.getBoundingClientRect().top - m);
+    try { host.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' }); } catch { host.scrollTop = y; }
+    // 방이 멈출 자리를 돌려준다. 짧은 구역이 맨 위까지 오르지 못하면 방의 끝이다
+    const most = host.scrollHeight - host.clientHeight;
+    return most > 0 ? Math.min(y, most) : 0;
+  }
+  // 구역이 방 안에서 서 있는 자리(방을 굴려도 바뀌지 않는다)
+  const placeOf = key => {
+    const t = [...body.querySelectorAll('[data-sec]')].find(s => s.dataset.sec === key);
+    return t ? host.scrollTop + t.getBoundingClientRect().top - host.getBoundingClientRect().top : NaN;
+  };
+  /* 구역을 올리고 차례에 붙잡는다. 방과 그 구역이 이 자리에 있는 동안은 셈이 다른 구역에 걸려도 이 차례가 남는다
+     (짧은 구역이 맨 위까지 오르지 못해 방이 끝에 닿거나 다음 구역이 위쪽 3분의 1에 들 때).
+     사람이 방을 굴리거나, 탭을 오가 방이 맨 위로 돌아가거나, 위의 칸이 자라 구역이 움직이면 놓고 다시 센다 */
+  function pin(key, t, smooth) {
+    mark(key);
+    const top = toTop(t, smooth);
+    hold = { key, top, at: placeOf(key) };
+  }
+  /* 초점을 옮긴 칸이 방 밖이면 방 하나만 굴려 보이게 한다(낮은 창에서 카드 아래의 실패 글이나 카드 위의 묻는 글이 가려지지 않게).
+     위가 가려졌거나 칸이 방보다 크면 그 위를, 아래가 가려졌으면 그 아래를 맞춘다. 이미 보이면 굴리지 않는다 */
+  function bringIn(el) {
+    if (!(host.clientHeight > 0) || typeof el?.getBoundingClientRect !== 'function') return;
+    const pad = 16, from = host.scrollTop, view = host.clientHeight, r = el.getBoundingClientRect();
+    if (!r.height && !r.width) return;
+    const top = from + r.top - host.getBoundingClientRect().top, bottom = top + r.height;
+    const y = top - pad < from || bottom - top + pad * 2 > view ? top - pad : bottom + pad > from + view ? bottom + pad - view : from;
+    if (Math.abs(y - from) < 1) return;
+    const to = Math.max(0, y);
+    try { host.scrollTo({ top: to, behavior: 'auto' }); } catch { host.scrollTop = to; }
+  }
+  /* 칸이 방의 보이는 자리에 조금이라도 걸쳐 있는가. 자리를 잴 수 없는 판이면 보인다고 친다 */
+  function inRoom(el) {
+    if (typeof el?.getBoundingClientRect !== 'function') return true;
+    const r = el.getBoundingClientRect(), h = host.getBoundingClientRect();
+    return r.bottom >= h.top && r.top <= h.bottom;
+  }
+  /* 다음 초점 표식(묻는 글, 실패 글, 확인을 불렀던 단추)을 가르는 글. 다시 지은 뒤 새 표식이 섰는지 보는 데 쓴다 */
+  const markSig = el => (el ? (el.id || el.dataset?.sh || el.getAttribute?.('role') || '') + '|' + el.textContent : '');
   function mark(key) {
     current = key;
     for (const b of nav.querySelectorAll('button')) {
@@ -256,6 +306,10 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
   /* 지금 읽는 차례: 방의 위쪽 3분의 1을 지난 마지막 구역. 끝까지 내렸으면 마지막 차례다 */
   function spy() {
     if (jump && Date.now() < jump) return;
+    if (hold) {
+      if (Math.abs(host.scrollTop - hold.top) < 2 && Math.abs(placeOf(hold.key) - hold.at) < 2) { if (hold.key !== current) mark(hold.key); return; }
+      hold = null;
+    }
     const secs = [...body.querySelectorAll('[data-sec]')];
     if (!secs.length) return;
     const top = host.getBoundingClientRect().top, line = top + host.clientHeight / 3;
@@ -264,26 +318,55 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
     else for (const s of secs) if (s.getBoundingClientRect().top <= line) key = s.dataset.sec;
     if (key !== current) mark(key);
   }
+  // 차례를 눌러 시작한 굴림이 끝났다(방이 알려 주었거나 정해 둔 시간이 지났다). 그 자리로 차례를 한 번 센다
+  function endJump() {
+    if (!jump) return;
+    jump = 0;
+    jumpMoved = false;
+    if (jumpTimer) { win?.clearTimeout?.(jumpTimer); jumpTimer = 0; }
+    spy();
+  }
+  // 방이 알린 굴림의 끝. 누르기 전에 시작한 굴림(손으로 굴린 직후 바로 누른 때)의 끝 알림이 누른 뒤에 늦게 오면,
+  // 방은 누른 자리에서 아직 움직이지도 목표에 닿지도 않았으니 이번 굴림의 끝이 아니다. 넘기고, 끝내 움직이지 않으면 정해 둔 시간이 센다.
+  // 누른 뒤 방이 한 번이라도 누른 자리를 떠났으면, 사람이 그 자리로 되돌려 놓았어도 이번 굴림의 끝이다(화면 GPT 판 3 GA1)
+  function onScrollEnd() {
+    if (jump && hold && !jumpMoved && Math.abs(host.scrollTop - jumpFrom) < 1 && Math.abs(host.scrollTop - hold.top) >= 2) return;
+    endJump();
+  }
+  // 방이 구른다. 차례를 눌러 시작한 굴림 동안 방이 누른 자리를 떠난 적이 있는지 적어 두고 차례를 센다
+  function onScroll() {
+    if (jump && Math.abs(host.scrollTop - jumpFrom) >= 1) jumpMoved = true;
+    spy();
+  }
   const onClick = e => {
     const n = e.target?.closest?.('[data-sh-nav]');
     if (n && nav.contains(n)) {
       const key = n.dataset.shNav, t = [...body.querySelectorAll('[data-sec]')].find(s => s.dataset.sec === key);
       if (!t) return;
-      const wait = reduced() ? 0 : 700;
-      jump = wait ? Date.now() + wait : 0;
-      mark(key);
-      // 움직임이 끝나면 지금 보이는 구역으로 차례를 다시 센다. 그 사이 손으로 옮긴 것도 놓치지 않는다(GPT 판 2 GC6)
-      if (wait && win?.setTimeout) { if (jumpTimer) win.clearTimeout(jumpTimer); jumpTimer = win.setTimeout(() => { jumpTimer = 0; jump = 0; spy(); }, wait); }
-      try { t.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' }); } catch { /* 스크롤하지 못하는 판이다 */ }
+      // 방이 보낸 자리에 멈췄으면 누른 차례가 남는다(짧은 구역이라 맨 위까지 오르지 못해도)
+      const smooth = !reduced(), from = host.scrollTop;
+      if (jumpTimer) { win?.clearTimeout?.(jumpTimer); jumpTimer = 0; }
+      jump = 0;
+      jumpMoved = false;
+      pin(key, t, smooth);
+      // 부드럽게 구르는 동안은 차례를 다시 세지 않고, 움직임이 끝나면 지금 보이는 구역으로 한 번 센다. 그 사이 손으로 옮긴 것도 놓치지 않는다(GPT 판 2 GC6).
+      // 끝은 방이 알려 주는 굴림의 끝(scrollend)으로 잡는다. 느린 창에서 정해 둔 시간이 먼저 지나 다 구르기 전에 세지 않게 한다. 그 알림이 없는 판은 정해 둔 시간 뒤에 센다
+      if (smooth && Math.abs(hold.top - from) >= 1 && win?.setTimeout) {
+        const wait = 'onscrollend' in host ? 3000 : 700;
+        jump = Date.now() + wait;
+        jumpFrom = from;
+        jumpTimer = win.setTimeout(endJump, wait);
+      }
       return;
     }
     const b = e.target?.closest?.('[data-sh]');
-    if (!b || !root.contains(b) || b.disabled) return;
+    if (!b || !root.contains(b) || b.disabled || b.getAttribute('aria-disabled') === 'true') return;
     const typed = fieldsIn(b.closest('.sh-form'));
     if (typed.length) send(b.dataset.sh, Object.fromEntries(typed.map(x => [x.dataset.shField, str(x.value)]))); else send(b.dataset.sh);
   };
   host.addEventListener('click', onClick);
-  host.addEventListener('scroll', spy, { passive: true });
+  host.addEventListener('scroll', onScroll, { passive: true });
+  host.addEventListener('scrollend', onScrollEnd, { passive: true });
 
   return {
     render(scene) {
@@ -292,9 +375,14 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
       // 같은 장면이어도 차례는 지금 자리로 다시 센다. 탭을 오가며 방이 숨었다 다시 서면 스크롤이 맨 위로 돌아가기 때문이다(카본 판 2 후속 C3)
       if (sig === last) { if (host.clientHeight > 0) spy(); return; }
       last = sig;
-      const a = doc.activeElement, had = a && root.contains(a) ? a.dataset?.sh || (a.dataset?.shNav ? 'nav:' + a.dataset.shNav : a.dataset?.shField ? 'in:' + a.dataset.shField : '') : '';
+      const a = doc.activeElement, had = a && root.contains(a) ? a.dataset?.sh || (a.dataset?.shNav ? 'nav:' + a.dataset.shNav : a.dataset?.shField ? 'in:' + a.dataset.shField : a.dataset?.shFocus ? 'mark:' : '') : '';
       // 같은 단추가 두 구역에 설 수 있다(가게 정보가 비었을 때의 「적기」). 초점이 있던 구역을 함께 쥔다
       const hadSec = had && a.closest ? a.closest('[data-sec]')?.dataset.sec || '' : '';
+      // 초점이 있던 구역에 앞서 서 있던 실패 알림. 다시 지은 뒤 새 알림이 섰는지 가르는 데 쓴다
+      const failBefore = hadSec ? (shown.find(x => x.key === 'sec:' + hadSec)?.node.querySelector('.sh-said.fail')?.textContent || '') : '';
+      const markBefore = hadSec ? markSig(shown.find(x => x.key === 'sec:' + hadSec)?.node.querySelector('[data-sh-focus]')) : '';
+      // 다시 짓기 전에 초점이 있던 칸이 방 안에 보였는지. 방을 굴려 다른 구역을 읽는 동안 그 구역이 다시 지어지면 읽던 자리를 지킨다
+      const seen = had ? inRoom(a) : false;
       const at = host.scrollTop;
       l1.textContent = scene.head.l1;
       l2.textContent = scene.head.l2;
@@ -334,20 +422,33 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
       const keys = scene.nav.flatMap(g => g.items.map(i => i.key));
       mark(keys.includes(current) ? current : keys[0] || '');
       host.scrollTop = at;
+      // 다른 자리에서 「내 가게에서 보기」로 왔으면 그 구역을 한 번 맨 위로 올리고 차례에 붙잡는다
+      if (scene.reveal && scene.reveal.seq !== revealed) {
+        const t = [...body.querySelectorAll('[data-sec]')].find(s => s.dataset.sec === scene.reveal.key);
+        if (t) { revealed = scene.reveal.seq; pin(scene.reveal.key, t, false); }
+      }
       // 구역이 다시 서면(정보가 뒤늦게 읽혀 맨 위에 구역이 더해지는 때) 지금 보이는 구역으로 차례를 다시 센다(GPT 판 2 GC5)
       if (host.clientHeight > 0) spy();
       if (had) {
         const find = node => had.startsWith('in:') ? fieldsIn(node).find(x => x.dataset.shField === had.slice(3)) : [...node.querySelectorAll('button')].find(b => (had.startsWith('nav:') ? b.dataset.shNav === had.slice(4) : b.dataset.sh === had));
         const own = hadSec ? [...body.querySelectorAll('[data-sec]')].find(s => s.dataset.sec === hadSec) : null;
         // 누른 단추가 그 자리에서 다른 단추로 바뀌었으면(켜기가 닫기로) 그 구역의 첫 칸, 없으면 첫 단추로 간다
-        const back = (own && (find(own) || fieldsIn(own)[0] || own.querySelector('[data-sh]'))) || find(root);
+        // 구역이 다음 초점을 정해 두었으면(요금제 구역의 묻는 글, 실패 글, 확인을 불렀던 단추) 누른 단추가 사라졌거나 쉬는 때 그리로 간다
+        const kept = own && find(own), marked = own?.querySelector('[data-sh-focus]') || null;
+        // 이번에 새로 선 실패 알림은 그대로 남은 단추보다 먼저 초점을 받는다(약관을 열지 못함, 예약 취소가 거절됨). 앞서 서 있던 알림이면 단추에 그대로 둔다
+        const fresh = marked?.classList.contains('fail') && marked.textContent !== failBefore ? marked : null;
+        const back = (own && (fresh || (kept && !(kept.disabled && marked) ? kept : null) || marked || fieldsIn(own)[0] || own.querySelector('[data-sh]'))) || find(root);
         // 초점이 그대로 있는 칸은 건드리지 않는다(한글을 적는 중에 조합이 끊기지 않게)
-        if (!back || back !== doc.activeElement) { try { (back || say).focus({ preventScroll: true }); } catch { /* 초점을 못 받는 판이다 */ } }
+        if (!back || back !== doc.activeElement) {
+          try { (back || say).focus({ preventScroll: true }); } catch { /* 초점을 못 받는 판이다 */ }
+          // 보던 자리에서 일어난 일이면 방을 굴려 따라간다. 새로 선 묻는 글과 실패 글은 보던 자리가 아니어도 보이게 한다(화면 Fable 판 2 F2 후속)
+          if (back && (seen || (back === marked && markSig(marked) !== markBefore))) bringIn(back);
+        }
       }
     },
     /* 계정이 바뀌었다: 앞 계정의 글을 지우고 처음 자리로 돌린다 */
     clear() {
-      last = ''; current = ''; jump = 0; shown = [];
+      last = ''; current = ''; jump = 0; jumpMoved = false; shown = []; revealed = 0; hold = null;
       if (jumpTimer) { win?.clearTimeout?.(jumpTimer); jumpTimer = 0; }
       nav.replaceChildren();
       body.replaceChildren();
@@ -356,14 +457,22 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
     /* 여기서 연 방에서 돌아왔을 때의 초점: 눌렀던 단추. 「고치기」는 열었던 칸이 채워져 열쇠가 바뀌었을 수 있어 같은 묶음의 단추를 찾는다 */
     target(arg) {
       const want = str(arg), b = [...root.querySelectorAll('[data-sh]')].find(x => x.dataset.sh === want) || null;
-      if (b || !want.startsWith('field:')) return b;
+      if (b) return b;
+      // 요금제 구역에 그 단추가 없으면(판매가 닫힌 독자 특전 구역에는 접기가 없다) 그 구역의 제목이 초점을 받는다
+      if (want.startsWith('plan:')) {
+        const h = [...body.querySelectorAll('[data-sec]')].find(s => s.dataset.sec === 'plan')?.querySelector('.sh-h') || null;
+        if (h) h.tabIndex = -1;
+        return h;
+      }
+      if (!want.startsWith('field:')) return null;
       const sec = SHOP_INFO.find(s => s.fields.includes(want.slice(6)));
       return (sec && [...body.querySelectorAll('[data-sec]')].find(s => s.dataset.sec === sec.key)?.querySelector('[data-sh]')) || null;
     },
     dispose() {
       if (jumpTimer) { win?.clearTimeout?.(jumpTimer); jumpTimer = 0; }
       host.removeEventListener('click', onClick);
-      host.removeEventListener('scroll', spy);
+      host.removeEventListener('scroll', onScroll);
+      host.removeEventListener('scrollend', onScrollEnd);
       host.replaceChildren();
     },
   };

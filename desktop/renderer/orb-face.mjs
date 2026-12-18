@@ -20,6 +20,7 @@ import { TODAY_CHECKUP_STEPS, TODAY_GROUPS, TODAY_ROW_NAME, todayOfficeSteps, op
 import { TODAY_SCHEDULE_KEY, TODAY_SCHEDULE_TIMING, normalizeSchedule, shouldAutoRun, noteAutoStart, noteRunDone, justSaid, scheduleLine, clockWords, saveSettings, answerAsk, askWords, nextSlotWords, neverRan, slotOf as todaySlotOf, scheduleLevel, saveLevel, extraDue, noteExtraDone, guardNextAt, guardSlotNextAt, EXTRA_TIMING } from './solio-today-schedule.mjs';
 import { safeKey, doneForQueue, joinStates } from './solio-today-list.mjs';
 import { createTodayListCtl } from './solio-today-list-ctl.mjs';
+import { createPlanCtl } from './solio-plan-ctl.mjs';
 import { officeScene, officeLedgerRead, officeLedgerAdd, OFFICE_KEY, OFFICE_KEEP_MS, SAY_MS, BOT_ORDER, isBot, checkBot, collectBot, inboxBot, fullName, lvChangeText, levelOf } from './solio-office-model.mjs';
 import { collectTodoItems, collectSetup, collectConsent, collectSourceSay, COLLECT_TEXT, COLLECT_FEATURES } from './solio-collect-model.mjs';
 import { solioBrief } from './solio-brief.mjs';
@@ -567,6 +568,12 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       reread: () => listReread(), time: () => oneclickRun({ kind: 'aside', key: 'settings', focus: 'today' }), ask: choice => todaySchedule.ask(choice),
     },
   });
+  /* 내 가게의 요금제와 크레딧(2단계 설계 10장). 서버 상태와 돈 일의 차례는 본체(solio-plan.cjs)가, 펼침과 확인 기다림은 이 조종기가 쥔다.
+     오늘 목록의 돈 줄 셋도 이 조종기가 낸다. shopReveal: 오늘 목록에서 「내 가게에서 보기」로 왔을 때 한 번 올려 보일 구역 */
+  const planCtl = createPlanCtl({ api: options.solioPlan && typeof options.solioPlan.snapshot === 'function' ? options.solioPlan : null,
+    account: () => extraAccount() || '', render: () => render(), now });
+  planCtl.start();
+  let shopReveal = null;
   /* 셋째 축 「커스텀」(2026-12-07). customAxis: 지금 커스텀 축 안에 있다(커스텀에서 연 방도 커스텀 탭에 남는다). customActiveKey: 커스텀 하위 탭에서 지금 칸('custom'은 목록 자신).
      customMenuEdit: 목록 편집 중. customMenuError: 저장 실패 글. customNav: 커스텀이 방을 여는 동안 참이라, 그 길의 roomGo 따위가 축을 풀지 않는다.
      customMenuCache: 이 계정의 목록과 저장 회차. savedAt은 마지막으로 받아들인 저장의 updatedAt이다. 그보다 옛 회원 설정 판이 새 목록을 덮지 않는다 */
@@ -2255,6 +2262,14 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'sweep': return runTodaySweep();
       // 오늘의 사업 줄이 솔리오가 모은 것을 셌으면 그 자리는 정본 방의 「모은 자료」다(메뉴 정리 2단계 3-8절)
       case 'collect': return openCollect();
+      // 오늘 목록의 돈 줄: 내 가게를 열고 요금제 구역을 펼쳐 맨 위로 올린 뒤 그 구역의 「접기」에 초점을 둔다(2단계 설계 10장)
+      case 'shop-plan': {
+        if (!planCtl.openCard() || roomGo('setup', { keepFocus: true }) !== true) return false;
+        shopReveal = { key: 'plan', seq: (shopReveal?.seq || 0) + 1, at: now() };
+        focus('shop-arg:plan:fold');
+        render();
+        return true;
+      }
       // 허브의 「부서 만들기」: 사무실을 열고 부서 더하기 칸을 연다(동기 불리언 유지; 커뮤니티 비동기 경로는 community-open-office)
       case 'office-add': { if (!roomGo('office', { keepFocus: true })) return false; office.openAdd(); return true; }
       case 'office-feature': case 'office-idea': {
@@ -2326,6 +2341,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       bots: { snap: extraOf('bots', state), form: shopBot.account === acct ? { open: shopBot.open, busy: shopBot.busy, note: shopBot.note, fail: shopBot.fail } : null },
       ops: opsUsable() ? { data: opsData, state: opsData ? 'ready' : opsStatus === 'error' ? 'failed' : 'loading' } : { state: 'none' },
       bizplan: !readApi.bizplan ? {} : reads.bizplan.account === acct ? reads.bizplan.result : null,
+      plan: planCtl.scene(extraOf('bots', state)), reveal: shopReveal && now() - shopReveal.at < 5000 ? shopReveal : null,
       can: { motif: motifable(state), export: exportable(state) }, now: now(),
     });
   }
@@ -2334,6 +2350,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey || typeof arg !== 'string') return false;
     if (prog !== SHOP || todo.open || aside || inbox.open) return false;
     if (arg.startsWith('bot:')) return shopBotAct(arg.slice(4), payload?.values);
+    if (arg.startsWith('plan:')) return planCtl.act(arg);
     // 지원사업 찾기의 찾는 때: 사무실의 기획 봇을 연다(업무 강도가 찾는 때를 정한다)
     if (arg === 'office:grant') return officeOpenBot('grant');
     const was = shopArg, wasRoom = shopRoom;
@@ -3765,6 +3782,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       ops: { data: opsOn ? opsData : null, money: extraOf('money', state), state: joinStates(!opsOn ? 'none' : opsData ? 'ready' : opsStatus === 'error' ? 'failed' : 'loading', moneyStateOf(acct)) },
       collect: { snap: seat?.snap || null, state: typeof readApi.office?.featureSnapshot !== 'function' ? 'none' : !off ? (readLost('office') ? 'none' : 'loading') : !deskWants(off).some(seatOf) ? 'none' : seat ? 'ready' : desk.loading || desk.from !== off ? 'loading' : 'failed' },
       bots: { snap: extraOf('bots', state) },
+      plan: planCtl.todayRows(),
       setup: { canon: extraOf('canon', state), opsNoFolder: !!opsData && !String(opsData.source || '').trim(), firstrunDue: due, firstrunOpen: todo.open, planHeld: frMemo(acct)?.plan === 'none',
         state: !canonReadApi ? 'ready' : canon.account !== acct || !canon.got ? 'loading' : canon.got === 'failed' ? 'failed' : 'ready' },
       sched: { ask: !!ask, askSay: ask?.say || '', line: line.text, lineKind: line.kind, ranOnce: !neverRan(s), first: next, next },
@@ -6233,6 +6251,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       stopSolio();
       stopReads();
       listCtl.dispose();
+      planCtl.dispose();
       aside = null;
       if (clockTimer !== null) { clearTick(clockTimer); clockTimer = null; }
       if (schedTimer !== null) { clearTick(schedTimer); schedTimer = null; }

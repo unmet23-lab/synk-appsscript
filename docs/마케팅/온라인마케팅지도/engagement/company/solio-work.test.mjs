@@ -191,13 +191,38 @@ test('알 수 없는 요금제는 무료로 보고 세기를 낮춰 회차와 �
   const s = setup({ plan: 'constructor' });
   const status = await s.call({ ...STATUS, level: 3 });
   assert.deepEqual(status, { status: 200, version: 1, now: iso(initial), open: true, plan: 'free', top: 1, level: 1,
-    slot: ASK.slot, next: iso(kst('2026-12-21T07:00') + spread), run: { per: 'week', limit: 45, used: 0 } });
+    slot: ASK.slot, next: iso(kst('2026-12-21T07:00') + spread), run: { per: 'week', limit: 45, used: 0 }, use: { pct: 17 } });
   errorOf(await s.call({ ...ASK, job: 'n3' }), 403, 'NOT_IN_PLAN');
   const result = await s.call({ ...ASK, level: 3 });
   assert.deepEqual(result, { status: 200, version: 1, now: iso(initial), ok: true, answer, run: { per: 'week', limit: 45, used: 1 } });
   assert.equal(s.row().runs[0].level, 1);
   assert.equal(s.row().days[day].run.by['1:luna'].n, 1);
   assert.equal((await setup({ plan: 'basic' }).call({ ...STATUS, level: 3 })).level, 2);
+});
+
+test('이번 달 포함된 양은 이 세기로 끝낸 최근 열 번의 평균으로 남은 회차를 셈하고, 세기를 바꿔 물으면 그 세기로 다시 센다', async () => {
+  const s = setup({ plan: 'ultra' });
+  const runs = [];
+  // 세기 2로 끝낸 회차 열두 번 가운데 앞의 둘은 최근 열 번 밖이다. 끝내지 않은 회차와 세기 3의 두 번은 평균에 넣지 않는다.
+  // 최근 열 번은 오래된 것부터 40,000씩 줄어 평균이 200,000이다. 최근 k번(k는 열 이하)의 평균은 20,000 × k라, 아홉 번으로 세면 20%,
+  // 네 번이면 14%처럼 몇 번을 세느냐에 따라 반올림한 값도 모두 달라진다. 열한 번이면 25%, 열두 번 모두로 세면 28%가 된다
+  const recent = [380000, 340000, 300000, 260000, 220000, 180000, 140000, 100000, 60000, 20000];
+  for (let i = 1; i <= 12; i++) runs.push({ slot: '2026-12-' + String(i).padStart(2, '0') + 'T23', level: 2, at: 1, t: i <= 2 ? 900000 : recent[i - 3], end: 2 });
+  runs.push({ slot: '2026-12-13T23', level: 2, at: 1, t: 5000000, end: 0 });
+  runs.push({ slot: '2026-12-14T07', level: 3, at: 1, t: 1, end: 2 }, { slot: '2026-12-14T13', level: 3, at: 1, t: 1, end: 2 });
+  // 지난달(11월)에 쓴 양은 이번 달 비율에 넣지 않는다
+  const months = { '2026-11': { run: { n: 0, t: 9000000, by: {} } }, '2026-12': { run: { n: 0, t: 2845800, by: {} } } };
+  s.store.put('solioWork', USER, { v: 1, days: {}, months, runs });
+  // 세기 2: (2,845,800 + 남은 16번 × 200,000) ÷ (918,000 × 31) = 21%
+  assert.equal((await s.call({ ...STATUS, level: 2 })).use.pct, 21);
+  // 세기 3은 끝낸 회차가 둘뿐이라 기준값으로 센다: (2,845,800 + 47 × 102,000) ÷ 28,458,000 = 27%
+  assert.equal((await s.call({ ...STATUS, level: 3 })).use.pct, 27);
+  // 세기 3을 한 번 더 끝내 정확히 세 번이 되면 기준값 대신 세 번의 평균(300,000)으로 센다: (2,845,800 + 47 × 300,000) ÷ 28,458,000 = 60%
+  runs.push({ slot: '2026-12-15T07', level: 3, at: 1, t: 899998, end: 2 });
+  s.store.put('solioWork', USER, { ...s.store.get('solioWork', USER), runs });
+  assert.equal((await s.call({ ...STATUS, level: 3 })).use.pct, 60);
+  // 무료는 한 주 상한 × 그달 월요일 수로 나눈다: 2 × 102,000 ÷ (306,000 × 4) = 17%
+  assert.equal((await setup().call({ ...STATUS, level: 3 })).use.pct, 17);
 });
 
 test('지난 회차와 미래의 회차를 거절하고 시작한 회차는 하루 안에 이어받는다', async () => {

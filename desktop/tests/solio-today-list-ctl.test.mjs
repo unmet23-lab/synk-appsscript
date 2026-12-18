@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { createTodayListCtl, LIST_LEDGER_KEY, LIST_SEEN_KEY, LIST_TEXT, LIST_TOAST_MS, LIST_STORE_MS } from '../renderer/solio-today-list-ctl.mjs';
 import { COPY_GUARD_MS, doneForQueue, queueFp } from '../renderer/solio-today-list.mjs';
 import { solioQueue } from '../renderer/solio-queue.mjs';
+import { planTodayItems } from '../renderer/solio-plan-ctl.mjs';
+import { planTodayRows } from '../renderer/solio-plan-model.mjs';
 
 const NOW = Date.parse('2026-12-15T10:00:00+09:00');
 const tick = () => new Promise(r => setImmediate(r));
@@ -18,8 +20,8 @@ const quote = (id, who, draft = `안녕하세요, ${who}님`) => ({ key: 'quote:
 const work = (key, say, kind = 'do') => ({ key, since: NOW - 36e5, say, then: '이 자리에서 끝낼 수 있습니다.', done: '그 일을 마쳤습니다.', acts: [{ id: 'run', label: '다시 시작', kind, run: { task: { id: key, kind: 'resume' } } }, { id: 'done', label: '확인했어요', kind: 'mark' }] });
 
 /* 본체 흉내: 원천 자료와 일감 기록(done)을 쥐고, render가 불릴 때마다 장면을 다시 짓는다 */
-function rig({ cards = [], opsCards = null, canon = null, setup = {}, store = memStore(), run = {}, states = {}, sched = null, check = null, collect = null, bots = null } = {}) {
-  const h = { now: NOW, account: 'a1', renders: 0, timers: new Map(), seq: 0, store, done: {}, cards, opsCards, canon, setup, states, sched, check, collect, bots, calls: [], finished: 0, scene: null };
+function rig({ cards = [], opsCards = null, canon = null, setup = {}, store = memStore(), run = {}, states = {}, sched = null, check = null, collect = null, bots = null, plan = null } = {}) {
+  const h = { now: NOW, account: 'a1', renders: 0, timers: new Map(), seq: 0, store, done: {}, cards, opsCards, canon, setup, states, sched, check, collect, bots, plan, calls: [], finished: 0, scene: null };
   const log = (name, fn) => (...a) => { h.calls.push([name, ...a.filter(x => typeof x !== 'function')]); return fn?.(...a); };
   h.ctl = createTodayListCtl({
     now: () => h.now, store,
@@ -37,7 +39,7 @@ function rig({ cards = [], opsCards = null, canon = null, setup = {}, store = me
     const q = solioQueue(h.cards, h.now, { done: doneForQueue(h.done, h.ctl.ledgerFor(h.account), h.cards) });
     h.scene = h.ctl.scene({ check: h.check, queue: { ...q, state: h.states.queue || 'ready' }, ops: h.opsCards ? { data: { cards: h.opsCards }, state: h.states.ops || 'ready' } : { state: h.states.ops || 'none' },
       setup: { ...h.setup, canon: h.canon, state: h.states.setup || 'ready' }, sched: h.sched, now: h.now, ...(h.collect ? { collect: { snap: h.collect, state: 'ready' } } : {}),
-      ...(h.bots ? { bots: { snap: typeof h.bots === 'function' ? h.bots() : h.bots } } : {}) });
+      ...(h.bots ? { bots: { snap: typeof h.bots === 'function' ? h.bots() : h.bots } } : {}), ...(h.plan ? { plan: h.plan } : {}) });
     return h.scene;
   };
   h.c = id => h.ctl.handle({ act: 'c', id });
@@ -546,4 +548,35 @@ test('답이 오기 전에 다른 문의로 옮겼다가 돌아와도 노란색�
   d.resolve(); await tick(); await tick();
   h.c('ask:queue:quote:q1');
   assert.deepEqual([h.scene.detail.cur, yellow()], ['queue:quote:q1', ['queue:quote:q1:sent']]);
+});
+
+/* ── 요금제 돈 줄(2단계 설계 10장): 요금제 조종기(solio-plan-ctl.mjs)가 줄 계약의 꼴로 세워 건넨다 ── */
+test('요금제 돈 줄: 늦은 결제는 지금 묶음에 서서 내 가게에서 보기만 열기 길로 보내고, 독자 특전 끝은 이번 주에 서서 나중에 하기로 접고 되돌리면 다시 선다', () => {
+  const day = n => new Date(NOW + n * 864e5 + 9 * 3600e3).toISOString().slice(0, 10);
+  const late = { sell: true, bought: true, plan: 'basic', from: 'paid', late: { until: day(5), again: day(1), won: 19900 }, credits: { left: 0 } };
+  const h = rig({ plan: planTodayItems(planTodayRows(late, NOW)) });
+  assert.deepEqual(h.rows(), ['ops:plan-late']);
+  h.c('row:ops:plan-late');
+  assert.deepEqual(h.acts(), ['ops:plan-late:look']);
+  h.c('act:ops:plan-late:look');
+  assert.deepEqual(h.calls.at(-1), ['open', { kind: 'shop-plan' }]);
+  assert.ok(h.rows().includes('ops:plan-late'), '보러 가도 줄은 남는다');
+
+  const reader = { sell: false, bought: false, plan: 'free', from: 'reader', readerUntil: day(2), credits: { left: 0 } };
+  const w = rig({ plan: planTodayItems(planTodayRows(reader, NOW)) });
+  w.c('week');
+  assert.deepEqual(w.rows(), ['ops:plan-reader']);
+  w.c('row:ops:plan-reader');
+  assert.deepEqual(w.acts(), ['ops:plan-reader:look', 'ops:plan-reader:later']);
+  w.c('act:ops:plan-reader:later');
+  assert.deepEqual(w.rows(), []);
+  assert.equal(w.scene.toast?.undo, true);
+  assert.equal(w.c('undo'), true);
+  assert.deepEqual(w.rows(), ['ops:plan-reader']);
+  // 끝나는 날이 바뀌면(지문이 다르면) 넘긴 줄도 다시 선다
+  w.c('row:ops:plan-reader'); w.c('act:ops:plan-reader:later');
+  assert.deepEqual(w.rows(), []);
+  w.plan = planTodayItems(planTodayRows({ ...reader, readerUntil: day(3) }, NOW));
+  w.draw();
+  assert.deepEqual(w.rows(), ['ops:plan-reader']);
 });

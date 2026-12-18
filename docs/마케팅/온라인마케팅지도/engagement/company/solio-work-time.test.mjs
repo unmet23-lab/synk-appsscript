@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { spreadMs, slotAt, nextAt, periodKey, resumeAt } from './solio-work-time.mjs';
+import { spreadMs, slotAt, nextAt, periodKey, resumeAt, slotsLeft, monthUnits } from './solio-work-time.mjs';
 
 const kst = date => Date.parse(date + '+09:00');
 const spread = 12 * 60000;
@@ -25,6 +25,19 @@ test('월요일 아침에는 계정의 시각에 이르러야 다음 회차로 �
   assert.equal(nextAt(1, at, spread), kst('2026-12-21T07:12'));
   assert.equal(slotAt(1, at - spread - 1, 0), '2026-12-07T07');
   assert.equal(slotAt(1, at - spread, 0), '2026-12-14T07');
+});
+
+test('이달 말까지 남은 회차 수와 한 달 몫을 셀 단위의 수를 구한다', () => {
+  const at = kst('2026-12-16T09:30');
+  assert.deepEqual([1, 2, 3].map(level => slotsLeft(level, at, spread)), [2, 16, 47]);
+  assert.equal(slotsLeft(3, kst('2026-12-31T23:11'), spread), 1);
+  assert.equal(slotsLeft(2, kst('2026-12-31T23:30'), spread), 0);
+  assert.equal(slotsLeft(1, kst('2026-12-28T07:11'), spread), 1);
+  assert.equal(slotsLeft(1, kst('2026-12-28T07:12'), spread), 0);
+  assert.deepEqual([monthUnits('day', at), monthUnits('week', at)], [31, 4]);
+  // 2027년 2월과 3월은 월요일로 시작한다. 한국 시간으로 달이 바뀌는 자정 양쪽을 본다.
+  assert.deepEqual([monthUnits('day', kst('2027-02-01T00:00')), monthUnits('week', kst('2027-02-01T00:00'))], [28, 4]);
+  assert.deepEqual([monthUnits('day', kst('2027-01-31T23:59')), monthUnits('week', kst('2027-03-31T23:59'))], [31, 5]);
 });
 
 test('세기별 마지막 회차와 다음 시각을 해가 바뀌는 자정 양쪽에서 구한다', () => {

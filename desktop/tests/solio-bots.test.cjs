@@ -199,6 +199,26 @@ test('미리 본 것이 실패하면 시계가 제때 다시 묻고, 닫혔으�
   assert.equal(shut.calls.length, 2, '여섯 시간이 차면 다시 묻는다');
 });
 
+test('일 서버가 이번 달 쓴 양을 주면 열린 동안 요금제와 함께 화면에 건네고, 닫히면 거둔다(2단계 설계 10장)', async t => {
+  const f = setup(t);
+  let reply = {open: true, level: 1, top: 1, plan: 'basic', slot: f.slot, next: iso(f.next), run: null, now: iso(f.time), use: {pct: 42}};
+  f.server = {status: async () => { f.calls.push({}); return reply; }, ask: () => fit(), done: () => {}};
+  f.start();
+  await f.view();
+  await settle();
+  const view = await f.view();
+  assert.equal(view.open, true);
+  assert.deepEqual([view.plan, view.use], ['basic', {pct: 42}]);
+  reply = {open: false};
+  f.write({});
+  f.start();
+  await f.view();
+  await settle();
+  const shut = await f.view();
+  assert.equal(shut.open, false);
+  assert.equal('use' in shut || 'plan' in shut, false);
+});
+
 test('미리 보는 동안 시계가 돌면 그 차례의 일까지 이어서 한다', async t => {
   let answer;
   const f = setup(t);
