@@ -19,8 +19,9 @@ BOOKS = {
 
 MARK = "/* 앱아이콘: docs/디자인/앱아이콘_20261218 */"
 CSS_ONE_LINE = MARK + "\n.cover h1 .appicon{display:inline-block;width:.9em;height:.9em;vertical-align:-.11em;margin-right:.26em}\n"
-# 두 줄 이름(HANGUL 365)은 아이콘을 이름 위, 같은 왼쪽 선에 둔다. 제목 104px의 0.86배와 0.3배다.
-CSS_TWO_LINE = MARK + "\n.p01 .cv .appicon{display:block;width:89px;height:89px;margin:0 0 31px}\n"
+# HANGUL 365 원고는 표지 틀 이름이 달라(.p01 .name) 같은 크기의 규칙을 그 이름에 건다. 12-19 유호님 「가운데로 맞춰」로
+# 두 줄 왼쪽 정렬이던 표지를 다른 넷과 같은 가운데 한 줄로 바꿨다.
+CSS_HANGUL = MARK + "\n.p01 .name .appicon{display:inline-block;width:.9em;height:.9em;vertical-align:-.11em;margin-right:.26em}\n"
 
 
 def icon_tag(key):
@@ -29,7 +30,8 @@ def icon_tag(key):
 
 
 def strip_old(html):
-    html = re.sub(re.escape(MARK) + r"\n[^\n]*\n", "", html)
+    # 작업본은 CRLF로 풀려 있을 수 있어 줄끝을 가리지 않고 지운다(12-19, LF만 보던 판은 두 번 넣었다)
+    html = re.sub(re.escape(MARK) + r"\r?\n[^\r\n]*\r?\n", "", html)
     return re.sub(r'<img class="appicon" alt="" src="data:image/svg\+xml;base64,[A-Za-z0-9+/=]+">', "", html)
 
 
@@ -42,8 +44,8 @@ def put(name, key):
     tag = icon_tag(key)
     cover = html.find('class="cover')
     if name == "HANGUL365":
-        anchor = '<div class="cv">'
-        css = CSS_TWO_LINE
+        anchor = '<h1 class="name">'
+        css = CSS_HANGUL
     else:
         anchor = '<h1 class="latin"><span class="nb">' if name == "CALM" else '<h1 class="latin">'
         css = CSS_ONE_LINE
@@ -55,7 +57,8 @@ def put(name, key):
     end = at + len(anchor)
     html = html[:end] + tag + html[end:]
     st = html.find("</style>")
-    html = html[:st] + css + html[st:]
+    nl = "\r\n" if "\r\n" in html else "\n"
+    html = html[:st] + css.replace("\n", nl) + html[st:]
     if html != before:
         with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(html)
