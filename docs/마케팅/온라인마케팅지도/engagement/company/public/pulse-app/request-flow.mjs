@@ -2,7 +2,7 @@ import {esc,dropSrcset,aboutDay} from './api.mjs';
 import {t,k,locale,intlLocale,htmlLang} from './i18n.mjs';
 import {localeMenu,offeredLocales,LOCALE_EVENT} from './locale-menu.mjs';
 import {ACTIVE_ROSTER_MODELS,ALL_CASTING_MODELS,IDOL_TEAMS,ACTIVE_SOLO_MODELS,ORIGINAL_CHARACTERS,isOriginalCharacter} from './casting-catalog.mjs';
-import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,PAGE_STEP,ACTION_DEFAULT,applyPageRead,regroupAction,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,photoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet,hasPage,needOf,pageLinkOk} from './request-data.mjs';
+import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,PAGE_STEP,applyPageRead,effectiveAction,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,photoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet,hasPage,needOf,pageLinkOk} from './request-data.mjs';
 import * as reqData from './request-data.mjs';
 const trustItems=({real=false}={})=>typeof reqData.trustGuideFor==='function'?reqData.trustGuideFor({real}):[];
 import {rise,riseAll,sink,revealWords,typeIn,play,ease,reduced} from './motion.mjs';
@@ -258,12 +258,13 @@ function fitCarryBlock(a){
 // 핵심 세 칸(12-18, 설계 docs/마케팅/PULSE_의뢰흐름_20261104/초대손님_상세페이지읽기_설계_20261218.md 4절): 제작 설계의 필수 세 칸
 // (기억했으면 하는 한 가지 → primaryPromise, 믿게 할 사실 → evidence1, 보고 나서 → desiredAction)을 마무리 장 맨 위에 늘 보인다.
 // 상세페이지에서 읽은 한마디가 있으면 칸 아래 고르는 단추로 둔다(ctx.readLines). 비워 보내도 담당자가 써서 미리 보여 준다.
+// 보고 나서 칩은 ctx.action(비어 있으면 갈래 기본값까지 푼 행동)으로 켠다. 답에는 손님이 누른 값만 남는다(설계 검토 1절 나).
 function coreBlock(a,ctx={}){
   const lines=(ctx.readLines||[]).filter(Boolean);
   return field({bind:'oneThing',label:t('보는 사람이 기억했으면 하는 한 가지'),value:a.oneThing,placeholder:t('예) 집에 가는 길에 들르기 좋은 동네 카페'),help:ctx.custom?t('광고가 끝나도 남았으면 하는 말이에요. 화면에 그대로 넣을 글은 아래 「꼭 들어갈 말」에 적어 주세요.'):t('광고가 끝나도 남았으면 하는 말이에요.'),max:300})+
     (lines.length?`<div class="sx-chips sx-core-lines" role="group" aria-label="${esc(t('읽어 온 한마디'))}" data-in>${lines.map((line,i)=>chip(line,a.oneThing===line,`data-do="coreline" data-id="${i}"`)).join('')}</div>`:'')+
     field({bind:'facts',label:t('믿게 할 사실'),value:a.facts,placeholder:t('예) 누적 판매 12만 개, ○○ 인증'),rows:2,max:300})+
-    `<div class="sx-sub" data-in><span class="sx-small">${esc(t('보고 나서 무엇을 하면 좋을까요?'))}</span><div class="sx-chips" role="group" aria-label="${esc(t('보고 나서 무엇을 하면 좋을까요?'))}">${ACTIONS.map(item=>chip(t(item.label),a.action===item.id,`data-do="action" data-id="${item.id}"`)).join('')}</div></div>`;
+    `<div class="sx-sub" data-in><span class="sx-small">${esc(t('보고 나서 무엇을 하면 좋을까요?'))}</span><div class="sx-chips" role="group" aria-label="${esc(t('보고 나서 무엇을 하면 좋을까요?'))}">${ACTIONS.map(item=>chip(t(item.label),(ctx.action??a.action)===item.id,`data-do="action" data-id="${item.id}"`)).join('')}</div></div>`;
 }
 // 방 안 의뢰서 첫 장의 읽기(12-18). 진행 세 줄과 못 읽은 까닭은 공개 새 의뢰서(request-draft.mjs)와 같은 뜻을 이 의뢰서 말투로 쓴다.
 const READ_LIMIT_MS=35000;
@@ -277,6 +278,9 @@ const readWhy=code=>/^http_(40[13]|429)$/.test(code)?'blocked':['network','dns',
 // 스마트스토어 · 쿠팡처럼 바깥 읽기를 늘 막는 쇼핑몰은 기다리지 않고 바로 「직접 적기」로 잇는다(공개 새 의뢰서의 CAPTURE_FIRST와 같은 목록).
 const READ_BLOCKED=/(^|\.)(smartstore\.naver\.com|brand\.naver\.com|coupang\.com)$/i;
 const hostOf=url=>{try{return new URL(url).hostname.replace(/^www\./,'');}catch{return '';}};
+// 첫 장 주 단추가 할 일(설계 검토 1절 가): 단추의 말(pageNextLabel)과 하는 일(actions.next)이 이 하나만 본다.
+// reading 읽는 중, read 아직 읽거나 해 보지 않은 주소, next 읽어 왔거나 해 본 주소, empty 주소 없음.
+export const pageIntent=(r,raw)=>{const url=String(raw||'').trim();return r?.phase==='reading'?'reading':r?.phase!=='done'&&url&&url!==r?.url?'read':url||r?.phase==='done'?'next':'empty';};
 // 읽어 온 것: 읽기가 붙인 사진(정면 사진 넷까지와 로고)과 이름 · 종류 · 특징 · 한마디. 이름과 종류는 지금 답에서 읽어 손님이 고친 것도 그대로 보인다.
 function readGot(a,r){
   // 읽은 사진은 갈래에 맞는 사진 칸(정면, 공간, 화면, 장면)과 로고 칸에 붙는다. 어느 칸이든 읽어 온 것만 사진 먼저, 로고 나중으로 보인다.
@@ -296,9 +300,11 @@ const views={
       `<div class="sx-chips" data-in><button type="button" class="sx-link sx-small" data-do="readstop">${esc(t('멈추기'))}</button></div>`);
     if(r.phase==='done'&&r.result)return ask(step,i,n,t('상세페이지에서 읽어 왔어요'),t('틀린 곳은 다음 장들에서 바로 고치시면 돼요.'),readGot(a,r.result)+
       `<div class="sx-chips" data-in><button type="button" class="sx-link sx-small" data-do="readagain">${esc(t('다른 주소로 다시 읽기'))}</button></div>`);
+    // 시간 넘김, 붐빔, 연결 끊김처럼 잠시 못 읽은 주소는 같은 주소로 한 번 더 읽을 수 있다. 주 단추는 그대로 다음 장으로 간다(설계 검토 2절).
+    const retry=r.phase==='failed'&&['timeout','busy','unreachable'].includes(r.reason)?`<div class="sx-chips" data-in><button type="button" class="sx-link sx-small" data-do="readretry">${esc(t('다시 읽기'))}</button></div>`:'';
     const fail=r.phase==='failed'?`<div class="sx-q-note" role="status" data-read-fail data-in><b>${esc(t('이 주소는 읽지 못했어요'))}</b><p class="sx-small">${esc(t(READ_WHY[r.reason]||READ_WHY.empty))} ${esc(t('다음 장부터 직접 적어 주시면 돼요. 넣으신 주소는 담당자가 열어 볼게요.'))}</p></div>`:'';
     return ask(step,i,n,t('상세페이지 주소가 있으면 먼저 넣어 주세요'),t('사진과 특징을 읽어 의뢰서를 미리 채워 드려요. 틀린 곳만 고치시면 돼요.'),
-      fail+field({bind:'pageUrl',label:t('스마트스토어나 홈페이지, 인스타그램 주소'),value:a.pageUrl,placeholder:'https://',help:t('주소가 없으면 비워 두고 넘어가셔도 돼요.'),type:'url',max:1000,big:true}));
+      fail+retry+field({bind:'pageUrl',label:t('스마트스토어나 홈페이지, 인스타그램 주소'),value:a.pageUrl,placeholder:'https://',help:t('주소가 없으면 비워 두고 넘어가셔도 돼요.'),type:'url',max:1000,big:true}));
   },
   what(a,step,i,n,ctx={}){
     /* 12-18 결제가 확인된 의뢰서(크몽 주문으로 연 방 포함)는 갈래 카드에 「…부터」 가격을 보이지 않는다. 이미 낸 손님에게 값을 다시 묻는 것처럼 읽히지 않게. */
@@ -387,7 +393,8 @@ const views={
       contactLocaleView(a));
   },
   review(a,step,i,n,ctx={}){
-    const rows=withPersonaRow(a,[...reviewRows(a,ctx.hasModel,ctx.hadInactiveModels),...contactLocaleRow(a)],ctx);
+    // 보고 나서 줄은 보낼 값(ctx.action)으로 보인다. 확인 장에 보인 행동과 실제로 보내는 행동이 같다(설계 검토 3절).
+    const rows=withPersonaRow(a,[...reviewRows({...a,action:ctx.action??a.action},ctx.hasModel,ctx.hadInactiveModels),...contactLocaleRow(a)],ctx);
     return ask(step,i,n,t('이대로 보낼까요?'),pkgOf(a)?.photo?t('보내 주시면 저희가 내용을 확인하고 첫 장을 먼저 보내 드려요. 첫 장으로 방향을 맞춘 뒤 나머지 사진을 만들어요.'):t('보내 주시면 저희가 내용을 확인하고 방향 두 안과 값 · 받으실 날을 보내 드려요. 영상을 만들기 전에 방향 · 글 콘티 · 컷마다 장면 이미지를 먼저 보여 드리고, 확인하시기 전에는 영상을 만들지 않아요.'),
       `<div class="sx-q-brief" data-in>${rows.map(item=>`<div class="sx-brief-row ${item.missing?'is-missing':''}"><span class="sx-small">${esc(t(item.key))}</span><span class="sx-brief-val"${item.lang?` lang="${item.lang}"`:''}>${item.missing?`<em>${esc(t(item.missing))}</em>`:esc(item.value)}</span><button type="button" class="sx-small sx-brief-edit" data-do="goto" data-id="${item.step}" aria-label="${esc(t('{label} 고치기',{label:t(item.key)}))}">${esc(t('고치기'))}</button></div>`).join('')}</div>`+
       whenBlock(a,ctx)+
@@ -539,9 +546,9 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   const firstRead=backend.pageRead?.ok?backend.pageRead:null;
   view.read={phase:firstRead?'done':'ask',url:firstRead?.url||'',result:firstRead};
   // 읽기는 서버가 적고 채운 답은 화면이 따로 저장한다. 저장 전에 창이 닫혔으면 다시 열 때 한 번 더 채운다. 채울 세 칸이 모두 비었을 때만(손님이 일부러 지운 칸을 되살리지 않게, 설계 검토 CA8).
-  if(firstRead&&backend.canRead?.()&&!a.name&&!a.facts&&!a.oneThing){const moved=applyPageRead(a,firstRead,null,{locked:ctx.paid||!!ctx.paidPackage,group:view.group});if(moved)view.group=moved;if(!a.pageUrl&&firstRead.url)a.pageUrl=firstRead.url;queueMicrotask(()=>saved());}
-  // 마무리 장이나 그 뒤에서 저장된 의뢰서의 행동이 비어 있으면 손님이 비운 것으로 본다. 기본값은 마무리 장에 들어올 때 go()가 함께 저장하기 때문이다(2회차 CA1).
-  {const moreAt=steps.findIndex(item=>item.id==='more');view.actionOff=!a.action&&moreAt>=0&&index>=moreAt?groupOf(a.kind)?.id||view.group:'';}
+  // 저장 응답으로 늦게 받은 읽기(adoptLate)도 같은 규칙을 쓴다.
+  const fillBlank=read=>{if(a.name||a.facts||a.oneThing)return false;const moved=applyPageRead(a,read,null,{locked:ctx.paid||!!ctx.paidPackage});if(moved)view.group=moved;if(!a.pageUrl&&read.url)a.pageUrl=read.url;return true;};
+  if(firstRead&&backend.canRead?.()&&fillBlank(firstRead))queueMicrotask(()=>saved());
   const readLines=()=>(view.read.result?.lines||[]).map(item=>String(item?.t||'').slice(0,300)).filter(Boolean).slice(0,3);
   const blobs=new Set();
   const step=()=>steps[index];
@@ -550,6 +557,10 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   const setSheet=open=>{host.classList.toggle('sheet-open',open);const sheet=$('[data-slate]');if(open)sheet.querySelector('[data-do="sheet"]')?.focus({preventScroll:true});else if(sheet.contains(document.activeElement))$('.sx-q-open-credits')?.focus({preventScroll:true});};
   // 안내 · 메일 언어: 허락 언어가 둘 이상일 때만 정한다. 손님이 고르기 전에는 지금 화면 언어를 따르고, 고르면 그 값을 지킨다. 하나뿐이면 손대지 않아 보내지도 않는다(지금 운영 그대로).
   let contactPicked=!!a.contactLocale;
+  // 보고 나서 할 일(설계 검토 1절 나): 비어 있으면 갈래 기본값으로 보이고 그 값으로 보낸다. 이미 보낸 의뢰서를 고칠 때(backend.firstSend가 거짓)는 풀지 않아,
+  // 12-18 전에 빈 채 보낸 행동은 담당자가 정한다. 보내기의 두 자리(처음 보내기, 받았는지 확인한 뒤 잇기)가 sendValues로 같은 값을 보낸다.
+  const shownAction=()=>backend.firstSend===false?a.action:effectiveAction(a,view.group);
+  const sendValues=()=>({...a,action:shownAction()});
   const defaultContactLocale=()=>{const list=offeredLocales();if(list.length<2||contactPicked&&list.includes(a.contactLocale)||a.contactLocale===locale())return false;a.contactLocale=locale();return true;};
 
   // 초안이 기한으로 사라졌을 때: 글은 그대로 두고, 함께 지워진 파일만 칸에서 빼고 알린다. 올리는 중인 파일은 새 초안으로 간다.
@@ -567,7 +578,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(saving){saveAgain=true;return saving;}
     saving=(async()=>{
       const mark=$('[data-saved]');let ok=true;
-      try{/* GA2(v4-r2): 저장을 보낸 그 구성만 잠근다 — 저장하는 동안 바꾼 화면 선택은 서버에 잠긴 구성으로 되돌린다. */const savedPkg=a.package;await backend.save?.(a,step().id);if(ctx.paid&&!ctx.paidPackage&&savedPkg&&savedPkg!=='ask'){ctx.paidPackage=savedPkg;if(a.package!==savedPkg){const prevPkg=a.package;a.package=savedPkg;/* GA4(v4-r5): 확인 화면(review)과 사진↔영상 전환(files 슬롯 변경)만 본문을 다시 그리고, 같은 슬롯의 입력 단계는 포커스를 지킨다. */const slotChanged=Boolean(pkgOf({package:prevPkg})?.photo)!==Boolean(pkgOf(a)?.photo);if(step().id==='where')setRows('package',a.package);else if((step().id==='review'||step().id==='files'&&slotChanged)&&!busy)render(0,{focus:false});renderSlate();}}if(syncPaid()&&!busy&&['what','where','review','files'].includes(step().id)){render(0,{focus:false});renderSlate();}mark.classList.remove('is-error');mark.textContent=t('저장됨');mark.getAnimations?.().forEach(item=>item.cancel());play(mark,[{opacity:0},{opacity:1,offset:.2},{opacity:1,offset:.8},{opacity:0}],{duration:1600});}
+      try{/* GA2(v4-r2): 저장을 보낸 그 구성만 잠근다 — 저장하는 동안 바꾼 화면 선택은 서버에 잠긴 구성으로 되돌린다. */const savedPkg=a.package;await backend.save?.(a,step().id);if(ctx.paid&&!ctx.paidPackage&&savedPkg&&savedPkg!=='ask'){ctx.paidPackage=savedPkg;if(a.package!==savedPkg){const prevPkg=a.package;a.package=savedPkg;/* GA4(v4-r5): 확인 화면(review)과 사진↔영상 전환(files 슬롯 변경)만 본문을 다시 그리고, 같은 슬롯의 입력 단계는 포커스를 지킨다. */const slotChanged=Boolean(pkgOf({package:prevPkg})?.photo)!==Boolean(pkgOf(a)?.photo);if(step().id==='where')setRows('package',a.package);else if((step().id==='review'||step().id==='files'&&slotChanged)&&!busy)render(0,{focus:false});renderSlate();}}if(syncPaid()&&!busy&&['what','where','review','files'].includes(step().id)){render(0,{focus:false});renderSlate();}adoptLate();mark.classList.remove('is-error');mark.textContent=t('저장됨');mark.getAnimations?.().forEach(item=>item.cancel());play(mark,[{opacity:0},{opacity:1,offset:.2},{opacity:1,offset:.8},{opacity:0}],{duration:1600});}
       catch{ok=false;mark.getAnimations?.().forEach(item=>item.cancel());mark.classList.add('is-error');mark.textContent=t('저장하지 못했어요. 다시 시도할게요');if(!closed)saveTimer=setTimeout(writeNow,8000);}
       saving=null;
       if(saveAgain){saveAgain=false;return writeNow();}
@@ -585,11 +596,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     showError('');
     if(s.id==='who'||s.id==='review')defaultContactLocale();
     if(s.id==='files')view.hadPage=hasPage(a);
-    // 핵심 세 칸(12-18): 보고 나서 할 일이 비어 있으면 갈래 기본값을 켠다. 손님이 이 갈래에서 직접 비웠으면(view.actionOff) 다시 그려도 켜지 않는다(구현 검수 A1, 2회차 CA1).
-    // 저장은 go()와 손님 조작이 맡는다. 방 안 고치기를 마무리 장으로 열 때 손님 조작 없이 저장하지 않는다(2회차 CA5).
-    if(s.id==='more'&&!a.action){const group=groupOf(a.kind)?.id||view.group,def=ACTION_DEFAULT[group];if(def&&view.actionOff!==group)a.action=def;}
     host.dataset.act=String(s.act||1);
-    form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,read:view.read,readLines:readLines(),hasModel,hadInactiveModels:hadInactiveModels||hadRemovedModels||!!backend.modelStepOpen,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null,sending:!!view.sending});
+    form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,read:view.read,readLines:readLines(),hasModel,hadInactiveModels:hadInactiveModels||hadRemovedModels||!!backend.modelStepOpen,group:view.group,action:shownAction(),guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null,sending:!!view.sending});
     // 제작 자리 한 줄: 확인 화면은 받고 싶은 날 아래에 그 줄이 있어(whenBlock) 머리에 다시 얹지 않는다.
     if(index===seatAt&&backend.seat&&s.id!=='review')(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-q-seat" data-seat data-in>${esc(seatText(backend.seat))}</p>`);
     if(index===0&&backend.fitApplied)(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-fit-banner" data-fit-banner data-in>${esc(t('60초 진단 결과를 미리 채워 두었어요. 자유롭게 바꾸실 수 있어요.'))}</p>`);
@@ -625,7 +633,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(reading){nextButton.disabled=true;nextButton.dataset.readLock='1';}else if(nextButton.dataset.readLock){nextButton.disabled=false;delete nextButton.dataset.readLock;}
   }
   // 첫 장의 주 단추: 읽는 중 · 읽어 옴 · 아직 읽지 않은 주소 · 읽지 못한 주소 · 빈 칸에 따라 말이 바뀐다.
-  function pageNextLabel(){const r=view.read,raw=String(a.pageUrl||'').trim();return r.phase==='reading'?t('읽는 중이에요'):r.phase==='done'?t('다음',null,'step'):raw&&raw!==r.url?t('읽어서 채우기'):raw?t('다음',null,'step'):t('주소 없이 직접 쓸게요');}
+  function pageNextLabel(){const intent=pageIntent(view.read,a.pageUrl);return intent==='reading'?t('읽는 중이에요'):intent==='read'?t('읽어서 채우기'):intent==='next'?t('다음',null,'step'):t('주소 없이 직접 쓸게요');}
   // 읽은 사진을 칸에 맞춘다: 뗀 앞 읽기 사진(dropped)을 빼고 붙인 사진(files)을 더한다. 올리는 중인 파일(id 없음)은 건드리지 않는다.
   function syncPageFiles(files,dropped){
     const gone=new Set(dropped||[]);
@@ -633,6 +641,27 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     for(const file of files||[]){const slot=a.slots[file.slot]||(a.slots[file.slot]={files:[]});if(!slot.files.some(item=>item.id===file.id))slot.files.push(file);if(slot.none)slot.none=false;}
   }
   function paintReadSteps(){const list=form.querySelector('[data-read-steps]');if(!list)return;[...list.children].forEach((li,at)=>{li.className=at<view.read.at?'is-done':at===view.read.at?'is-now':'';});}
+  // 서버에 선 읽기를 화면이 받아들이는 한 길(설계 검토 1절 가). 읽기 요청이 응답 없이 끝난 뒤(멈춤, 시간 넘김, 연결 끊김)와 저장 응답 뒤에 쓴다.
+  // 서버의 읽기가 화면이 아는 마지막 읽기(known)보다 새것일 때만 받는다. 늦게 온 옛 저장 응답이 새 읽기를 되돌리지 않게 적은 시각으로 견준다.
+  // 돌려주는 값은 받은 읽기, 서버의 쪽 사진, 칸에서 뗄 쪽 사진 id(서버 목록에 없는 것)다. 받을 것이 없으면 null이다.
+  const readAt=read=>Date.parse(read?.at||'')||0;
+  function newerRead(live,known){
+    if(!live?.read?.ok||readAt(live.read)<=readAt(known))return null;
+    const keep=new Set((live.files||[]).map(file=>file.id));
+    return {read:live.read,files:live.files||[],dropped:Object.values(a.slots||{}).flatMap(slot=>slot.files||[]).filter(file=>file.source==='page'&&file.id&&!keep.has(file.id)).map(file=>file.id)};
+  }
+  // 저장 응답 뒤: 읽기 응답이 끊긴 사이 서버가 적은 읽기가 있으면 「읽어 온 것」과 칸 사진을 서버에 맞춘다. 답은 다시 열 때와 같은 규칙(fillBlank)으로만 채운다.
+  // 손님이 첫 장에 다른 주소를 적고 있으면 그 주소 칸은 그대로 두고 읽은 결과만 바꿔 둔다.
+  function adoptLate(){
+    const r=view.read;if(closed||r.phase==='reading'||!backend.readNow)return;
+    const got=newerRead(backend.readNow(),r.result);if(!got)return;
+    syncPageFiles(got.files,got.dropped);fillBlank(got.read);
+    const raw=String(a.pageUrl||'').trim();
+    if(!raw||raw===got.read.url||raw===r.url){a.pageUrl=got.read.url||a.pageUrl;view.read={phase:'done',url:got.read.url||'',result:got.read};}else view.read={...r,result:got.read};
+    if(step().id==='page'&&!busy)render(0,{focus:false});else updateNext();renderSlate();saved();
+  }
+  // 응답을 기다리는 짧은 한도: 서버 상태를 다시 읽다 걸려도 첫 장이 「읽고 있어요」에 머물지 않게 한다.
+  const within=(work,ms)=>new Promise(resolve=>{const timer=setTimeout(()=>resolve(null),ms);Promise.resolve(work).then(value=>{clearTimeout(timer);resolve(value);},()=>{clearTimeout(timer);resolve(null);});});
   async function startPageRead(url){
     const ctrl=new AbortController(),before=view.read,r={phase:'reading',url,at:0,ctrl,stopped:false,result:before.result};
     view.read=r;showError('');render(0,{focus:false});say(t('상세페이지를 읽고 있어요'));
@@ -646,17 +675,16 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     // 앞서 읽어 둔 것이 있으면 서버도 그것을 그대로 둔다. 화면도 그 주소와 「읽어 온 것」으로 돌아가, 넣은 주소와 붙은 사진이 어긋나지 않게 한다(설계 검토 CA5 · A3).
     // 앞서 읽은 것이 없으면 넣은 주소를 「해 본 주소」(url)로 둔다. 주 단추가 같은 주소를 다시 읽지 않고 다음 장으로 가며, 주소를 고치면 다시 읽는다(구현 검수 CA1).
     const back=message=>{if(r.result?.ok){a.pageUrl=r.result.url||a.pageUrl;done({phase:'done',url:r.result.url||'',result:r.result});}else{a.pageUrl=url;done({phase:'ask',url,result:r.result});}saved();if(message)showError(message);};
-    // 멈춘 뒤에 답이 이미 와 있으면(서버가 적었으면) 그 읽기를 받는다. 버리면 화면 칸이 서버가 지운 앞 사진을 쥔다(구현 검수 CA2).
-    // 멈춘 요청은 거절되지만, 서버가 이미 적고 답을 보내는 중이었을 수 있다. 프로젝트를 다시 읽어 앞과 다른 읽기가 서 있으면 그것을 받는다(2회차 CA3).
-    if(r.stopped&&!got?.read?.ok){
-      const live=await backend.readState?.().catch(()=>null);
+    // 응답 없이 끝난 읽기(멈춤, 시간 넘김, 연결 끊김)는 서버가 이미 적었을 수 있다. 프로젝트를 다시 읽어 더 새 읽기가 서 있으면 그것을 받는다(구현 검수 CA2 · 2회차 CA3, 설계 검토 1절 가).
+    // 서버가 상태 코드로 답한 거절(400, 409, 429 따위)은 적지 않은 것이 확실해 다시 읽지 않는다.
+    if(!got?.read?.ok&&(r.stopped||error&&!error.status)){
+      const late=newerRead(await within(backend.readState?.(),8000),r.result);
       if(closed||view.read!==r)return;
-      const was=r.result;
-      if(live?.read?.ok&&(live.read.at!==was?.at||live.read.url!==was?.url)){const keep=new Set(live.files.map(file=>file.id));got={read:live.read,files:live.files,dropped:Object.values(a.slots||{}).flatMap(slot=>slot.files||[]).filter(file=>file.source==='page'&&file.id&&!keep.has(file.id)).map(file=>file.id)};}
-      else{back('');toast(t('읽기를 멈췄어요.'));return;}
+      if(late)got=late;
+      else if(r.stopped){back('');toast(t('읽기를 멈췄어요.'));return;}
     }
     if(got?.read?.ok){
-      syncPageFiles(got.files,got.dropped);const group=applyPageRead(a,got.read,r.result,{locked:ctx.paid||!!ctx.paidPackage,group:view.group});if(group){view.group=group;view.actionOff='';}a.pageUrl=url;
+      syncPageFiles(got.files,got.dropped);const group=applyPageRead(a,got.read,r.result,{locked:ctx.paid||!!ctx.paidPackage});if(group)view.group=group;a.pageUrl=url;
       done({phase:'done',url,result:got.read});saved();say(t('상세페이지에서 읽어 왔어요'));
       return;
     }
@@ -731,14 +759,16 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     next(){
       // 첫 장(12-18): 아직 읽지 않은 주소가 있으면 읽고, 그 밖에는 다음 장으로 간다. 바깥 읽기를 늘 막는 쇼핑몰은 기다리지 않고 바로 「직접 적기」로 잇는다.
       if(step().id==='page'){
-        const r=view.read,raw=String(a.pageUrl||'').trim();if(r.phase==='reading')return;
-        if(r.phase!=='done'&&raw&&raw!==r.url){
-          const url=reqData.startUrlOf(raw);
+        const r=view.read,intent=pageIntent(r,a.pageUrl);if(intent==='reading')return;
+        if(intent==='read'){
+          const url=reqData.startUrlOf(String(a.pageUrl||'').trim());
           if(!url){showError(t('주소를 확인해 주세요. 예) https://example.com/products/12'));form.querySelector('[data-bind="pageUrl"]')?.focus();return;}
           if(READ_BLOCKED.test(hostOf(url))&&r.result?.ok){a.pageUrl=r.result.url||url;view.read={phase:'done',url:r.result.url||'',result:r.result};render(0,{focus:false});saved();showError(t('새 주소는 읽지 못해서 앞서 읽은 내용을 그대로 뒀어요.'));return;}
           if(READ_BLOCKED.test(hostOf(url))){a.pageUrl=url;view.read={phase:'failed',url,reason:'blocked',result:r.result};render(0,{focus:false});saved();say(t('이 주소는 읽지 못했어요'));return;}
           startPageRead(url);return;
         }
+        // 「다른 주소로 다시 읽기」를 눌렀다가 읽은 주소 그대로 넘어가면 「읽어 온 것」으로 돌려 둔다. 돌아왔을 때 주소 칸 대신 읽은 내용이 선다.
+        if(r.phase==='ask'&&r.result?.ok&&String(a.pageUrl||'').trim()===r.result.url)view.read={phase:'done',url:r.result.url,result:r.result};
         go(index+1,1);return;
       }
       if(step().id==='review'){
@@ -758,8 +788,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     // 갈래(11-26): 제품이면 업종 칩이 열리고, 다른 갈래는 그 업종으로 바로 정한다. 고른 것이 없으면 그 갈래의 추천 올릴 곳 · 길이를 미리 골라 둔다.
     group(el){
       const group=GROUPS.find(item=>item.id===el.dataset.id);if(!group)return;
-      const changed=view.group!==group.id,was=a.kind||view.group;view.group=group.id;view.peek='';if(changed)view.actionOff='';
-      if(group.id!=='product')a.kind=group.kinds[0];else if(!group.kinds.includes(a.kind))a.kind='';regroupAction(a,was,group.id);
+      const changed=view.group!==group.id;view.group=group.id;view.peek='';
+      if(group.id!=='product')a.kind=group.kinds[0];else if(!group.kinds.includes(a.kind))a.kind='';
       if(changed||!a.package||!a.channels.length){a.channels=[group.channel];/* GB2(v4): 결제가 확인된 구성은 갈래를 바꿔도 그대로 둔다. GA24(v4-r2): 구성이 미정인 결제 건은 추천값으로 채우지 않고 손님이 고르게 한다. */if(!ctx.paidPackage&&!ctx.paid)a.package=group.package;}
       render(0,{focus:false});form.querySelector(`[data-do="group"][data-id="${group.id}"]`)?.focus({preventScroll:true});saved();
     },
@@ -770,6 +800,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     // 12-18: 참고 연출(oneThing)은 핵심 세 칸에서 고치니 「비우기」는 느낌만 비운다.
     clearfit(){a.win='';render(0,{focus:false});form.querySelector('[data-do="finish"]')?.focus({preventScroll:true});renderSlate();saved();},
     readstop(){const r=view.read;if(r.phase!=='reading')return;r.stopped=true;r.ctrl?.abort();},
+    readretry(){const r=view.read;if(r.phase!=='failed'||!r.url)return;startPageRead(r.url);},
     readagain(){view.read={phase:'ask',url:view.read.url||view.read.result?.url||'',result:view.read.result};render(0,{focus:false});const input=form.querySelector('[data-bind="pageUrl"]');input?.focus();input?.select?.();},
     coreline(el){const line=readLines()[Number(el.dataset.id)];if(!line)return;a.oneThing=line;const input=form.querySelector('[data-bind="oneThing"]');if(input)input.value=line;form.querySelectorAll('[data-do="coreline"]').forEach(item=>setChip(item,item===el));updateCopy();renderSlate();saved();},
     end(el){a.endCard=a.endCard===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="end"]').forEach(item=>setChip(item,item.dataset.id===a.endCard));const line=form.querySelector('[data-end-line]');if(line)line.hidden=a.endCard==='logo';renderSlate();saved();},
@@ -780,10 +811,11 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     goto(el){const to=steps.findIndex(item=>item.id===el.dataset.id);if(to>=0)go(to,-1);},
     async later(){if(await writeNow()){backend.later?.(a,step().id);toast(t('저장했어요. 이 기기에서 다시 열면 여기부터 이어서 쓸 수 있어요.'));}else toast(t('지금은 저장하지 못했어요. 인터넷 연결을 확인해 주세요.'));},
     sheet(){setSheet(!host.classList.contains('sheet-open'));},
-    kind(el){const before=a.kind||view.group;a.kind=el.dataset.id;regroupAction(a,before);showError('');form.querySelectorAll('[data-do="kind"]').forEach(item=>setChip(item,item.dataset.id===a.kind));renderSlate();saved();},
+    kind(el){a.kind=el.dataset.id;showError('');form.querySelectorAll('[data-do="kind"]').forEach(item=>setChip(item,item.dataset.id===a.kind));renderSlate();saved();},
     channel(el){toggleIn(a.channels,el.dataset.id);setChip(el,a.channels.includes(el.dataset.id));renderSlate();saved();},
     package(el){if(ctx.paidPackage&&el.dataset.id!==ctx.paidPackage){showError(t('이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.'));return;}a.package=el.dataset.id;setRows('package',a.package);renderSlate();saved();},
-    action(el){a.action=a.action===el.dataset.id?'':el.dataset.id;view.actionOff=a.action?'':groupOf(a.kind)?.id||view.group;form.querySelectorAll('[data-do="action"]').forEach(item=>setChip(item,item.dataset.id===a.action));renderSlate();saved();},
+    // 보고 나서 할 일은 고르는 칩이다. 누른 칩이 손님이 고른 행동이 되고 다시 눌러도 꺼지지 않는다(설계 검토 1절 나: 빈 행동으로 보내지 않는다).
+    action(el){if(!ACTIONS.some(item=>item.id===el.dataset.id))return;a.action=el.dataset.id;form.querySelectorAll('[data-do="action"]').forEach(item=>setChip(item,item.dataset.id===a.action));renderSlate();saved();},
     avoid(el){toggleIn(a.avoid,el.dataset.id);setChip(el,a.avoid.includes(el.dataset.id));saved();},
     // 계속 도는 영상(모델의 4초 · 예시 작품)의 멈춤 · 재생. 큰 칸에서 멈춰 두면 사람을 바꿔도 첫 장면에 선다. 글은 play · pause 사건이 맞춘다.
     filmhold(el){const lead=el.dataset.hold==='lead',film=$(lead?'[data-portrait-film]':'[data-win-film]');if(!film)return;if(lead)filmHeld=!film.paused;if(film.paused)film.play().catch(()=>{});else film.pause();},
@@ -923,12 +955,12 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   async function submit(){
     /* 보내는 동안(GB1)에는 후속 안내 동의 칸도 잠근다 — 보낸 값과 화면의 값이 갈리지 않게. 잠금은 화면 상태(view.sending)라 언어를 바꿔 다시 그려도 그대로다(GB1 v3). */ const button=$('[data-do="next"]'),lock=on=>{view.sending=on;const marketing=form.querySelector('[data-bind="marketingConsent"]');if(marketing)marketing.disabled=on;const email=form.querySelector('[data-bind="email"]');if(email)email.disabled=on;};button.disabled=true;lock(true);$('[data-next-label]').textContent=t('보내는 중');showError('');clearTimeout(saveTimer);saveTimer=0;
     defaultContactLocale();
-    try{const receipt=await backend.submit(a);sent=receipt;view.sending=false;rememberSent(a.name,receipt.at);showReceipt(receipt);}
+    try{const receipt=await backend.submit(sendValues());sent=receipt;view.sending=false;rememberSent(a.name,receipt.at);showReceipt(receipt);}
     catch(error){
       // 응답이 끊긴 실패(GB2 v3 — 서버 상태 코드 없음)는 서버가 이미 받았는지 먼저 본다: 받았으면 같은 보내기를 한 번 더 해 접수증을 받고(서버가 같은 접수로 잇는다),
       // 아직이라고 확인될 때만 동의 칸을 푼다. 알 수 없으면 동의 칸은 잠근 채 「다시 보내기」만 연다(보낸 값과 같은 값으로 다시 보낸다).
       /* CB4(v4): 409도 서버 상태를 확인해 아직 보내지 않았다고 확인될 때만 동의 칸을 푼다. */ const state=(!error?.status||error.status===409)&&backend.sentState?await backend.sentState():'draft';
-      if(state==='sent')try{const receipt=await backend.submit(a);sent=receipt;view.sending=false;rememberSent(a.name,receipt.at);showReceipt(receipt);return;}catch{}
+      if(state==='sent')try{const receipt=await backend.submit(sendValues());sent=receipt;view.sending=false;rememberSent(a.name,receipt.at);showReceipt(receipt);return;}catch{}
       /* 구현 검수 B1: 결제 구성과 달라 돌아온 보내기는 결제 구성으로 맞춘 확인 화면을 다시 보이고, 손님이 확인한 뒤 다시 보내게 한다. */ if(state==='draft'&&error?.status===409&&syncPaid()){lock(false);if(!busy)render(0,{focus:false});renderSlate();const again=$('[data-do="next"]');if(again)again.disabled=false;$('[data-next-label]').textContent=t('다시 보내기');showError(t(error.message));return;}
       $('[data-next-label]').textContent=t('다시 보내기');button.disabled=false;if(state==='draft')lock(false);showError(error.message||t('보내지 못했어요. 다시 시도해 주세요.'));
     }

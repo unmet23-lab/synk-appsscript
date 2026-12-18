@@ -82,13 +82,15 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
   const current=project(),request=current.studio?.request;
   const answers=answersFromServer(request?.answers,request?.files,assetPreview);
   answers.consent=answers.rights=!!request?.consentAt;
+  const readNow=()=>{const request=project()?.studio?.request;return {read:request?.read&&typeof request.read==='object'?request.read:null,files:(request?.files||[]).filter(file=>file?.source==='page').map(file=>({...file,preview:assetPreview(file)}))};};
   const act=async(action,body)=>{
     const call=()=>send('/pulse/api/studio',{csrf:csrf(),body:{revision:project().revision,action,...body}});
     try{const result=await call();accept(result);return result;}
     catch(error){if(error.status!==409)throw error;accept(await send('/pulse/api/project'));const result=await call();accept(result);return result;}
   };
   return {
-    answers,step,personaPhotos:false,personaFlags:()=>personaFlagsOf(features()),
+    // firstSend: 아직 보내지 않은 의뢰서다. 비어 있는 보고 나서 할 일을 갈래 기본값으로 보낸다(보낸 뒤 고칠 때는 풀지 않는다).
+    answers,step,firstSend:!request||request.status==='writing',personaPhotos:false,personaFlags:()=>personaFlagsOf(features()),
     // 지운 모델만 있던 의뢰서를 저장해 모델 칸이 비었을 때 서버가 주는 표시(GA4) — 방을 다시 열어도 모델 단계를 그대로 세운다.
     modelStepOpen:request?.modelStepOpen===true,
     // 크몽 선결제를 이미 확인한 의뢰서(GB6 v3): 확인 전 의뢰서를 다시 열어도 결제 안내 대신 크몽 결제 안내를 보인다.
@@ -107,8 +109,9 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
     canRead(){const live=project()?.studio?.request;return features()?.requestRead===true&&(!live||live.status==='writing');},
     pageRead:request?.read&&typeof request.read==='object'?request.read:null,
     async read(input,{signal}={}){const result=await send('/pulse/api/studio/request-read',{csrf:csrf(),body:{...input,locale:locale()},signal});accept(result);return {read:result.read||null,files:(result.files||[]).map(file=>({...file,preview:assetPreview(file)})),dropped:Array.isArray(result.dropped)?result.dropped:[]};},
-    // 멈춘 읽기를 서버와 맞춘다: 프로젝트를 다시 읽어 지금 서버에 선 읽기와 그 쪽 사진을 돌려준다.
-    async readState(){accept(await send('/pulse/api/project'));const request=project().studio?.request;return {read:request?.read&&typeof request.read==='object'?request.read:null,files:(request?.files||[]).filter(file=>file?.source==='page').map(file=>({...file,preview:assetPreview(file)}))};},
+    // 지금 쥔 프로젝트에 선 읽기와 그 쪽 사진(저장 응답 뒤 화면이 서버와 읽기를 맞출 때). readState는 프로젝트를 새로 읽은 뒤 같은 값을 돌려준다(응답 없이 끝난 읽기 뒤).
+    readNow,
+    async readState(){accept(await send('/pulse/api/project'));return readNow();},
     async upload(slot,file,onProgress){const result=await uploadWithProgress('/pulse/api/studio/request-file',file,{csrf:csrf(),slot,onProgress});accept(result);return {...result.file,preview:assetPreview(result.file)};},
     async remove(id){accept(await send(`/pulse/api/studio/request-file/${encodeURIComponent(id)}`,{method:'DELETE',csrf:csrf()}));},
     async submit(values){const result=await act('request_submit',{answers:answersForServer(values)}),pay=result.project.studio.request?.payment;return {number:result.project.studio.request?.number||'',at:result.project.updatedAt,link:'',paidDue:pay?.status==='confirmed'&&pay.dueDate?pay.dueDate:'',prepaid:pay?.status==='confirmed'&&pay.channel==='kmong'&&pay.prepaid===true};},

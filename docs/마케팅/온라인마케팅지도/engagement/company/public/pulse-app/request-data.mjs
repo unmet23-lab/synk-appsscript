@@ -239,29 +239,27 @@ export const ACTION_DEFAULT=Object.freeze({product:'buy',place:'visit',app:'inst
 // 상세페이지 읽기 결과를 방 안 의뢰서 답에 채운다(12-18, 설계 docs/마케팅/PULSE_의뢰흐름_20261104/초대손님_상세페이지읽기_설계_20261218.md 3절).
 // 공개 새 의뢰서(request-draft.mjs applyRead)와 같은 규칙: 칸이 비었거나 앞 읽기(prev)가 넣은 값 그대로일 때만 바꾼다. 손님이 고쳐 쓴 값은 덮지 않는다.
 // 올릴 곳, 모델, 손님이 고른 구성은 바꾸지 않는다. 종류가 바뀌면 갈래를 따르게 하고, 비어 있는 올릴 곳과 (결제로 잠기지 않았으면) 비어 있는 구성만 그 갈래의 추천으로 채운다.
-// 행동(action)은 마무리 장이 켜 둔 갈래 기본값이면 손님이 고른 값이 아니니 읽은 추천으로 바꿀 수 있다(설계 검토 CA1 · A2).
+// 행동(action)은 비어 있거나 앞 읽기가 넣은 값 그대로일 때만 읽은 추천으로 채운다. 갈래 기본값은 답에 쓰지 않는다(effectiveAction).
 // 돌려주는 값은 종류가 바뀌어 새로 선 갈래 id다(화면의 갈래 고름을 맞춘다). 바뀌지 않았으면 빈 글이다.
 const readFill=r=>({name:String(r?.name||'').slice(0,120),kind:KINDS.some(item=>item.id===r?.rec?.kind)?r.rec.kind:'',
   facts:(Array.isArray(r?.feats)?r.feats:[]).map(item=>String(item||'').slice(0,60)).filter(Boolean).slice(0,4).join('\n').slice(0,300),
   oneThing:String(r?.lines?.[0]?.t||'').slice(0,300),action:ACTIONS.some(item=>item.id===r?.rec?.action)?r.rec.action:''});
-// group: 화면이 고른 갈래 id. 업종이 비어 있을 때 앞 갈래 기본 행동을 알아보는 데 쓴다(구현 검수 A3).
-export function applyPageRead(a,next,prev,{locked=false,group=''}={}){
+export function applyPageRead(a,next,prev,{locked=false}={}){
   const now=readFill(next),was=prev?readFill(prev):{},take=(key,also='')=>{if(now[key]&&(!a[key]||a[key]===was[key]||also&&a[key]===also))a[key]=now[key];};
   take('name');take('facts');take('oneThing');
   let moved='';
   if(now.kind&&now.kind!==a.kind&&(!a.kind||a.kind===was.kind)){
-    const before=a.kind||group;a.kind=now.kind;regroupAction(a,before);const into=groupOf(a.kind);
+    a.kind=now.kind;const into=groupOf(a.kind);
     if(into){moved=into.id;if(!a.channels?.length)a.channels=[into.channel];if(!locked&&!a.package)a.package=into.package;}
   }
-  take('action',actionDefaultOf(a.kind||group));
+  // 행동은 비었거나 앞 읽기가 넣은 값 그대로면 새 읽기를 따른다. 새 읽기에 추천이 없으면 비워 두어 새 갈래 기본값을 따르게 한다.
+  if(!a.action||a.action===was.action)a.action=now.action;
   return moved;
 }
-// 마무리 장은 행동이 비어 있으면 갈래 기본값(ACTION_DEFAULT)을 켜 둔다. 갈래가 바뀌면 앞 갈래의 기본값 그대로인 행동만 비워, 마무리 장에 다시 들어올 때 새 갈래 기본값이 켜지게 한다.
-// 손님이 고른 다른 행동은 그대로 둔다(설계 검토 CA1 · A2: 앱 광고에 「사러 가기」가 남지 않게).
-// before · after는 업종이나 갈래 id 어느 쪽이든 받는다. 제품 갈래만 고르고 업종을 아직 고르지 않았으면 업종이 빈 글이라 갈래 id로 넘긴다(구현 검수 A3).
-const groupIdOf=value=>groupOf(value)?.id||(ACTION_DEFAULT[value]?value:'');
-export const actionDefaultOf=kind=>ACTION_DEFAULT[groupIdOf(kind)]||'';
-export function regroupAction(a,before,after=a.kind){const was=groupIdOf(before),old=ACTION_DEFAULT[was]||'';if(old&&a.action===old&&groupIdOf(after)!==was)a.action='';}
+// 보고 나서 할 일(12-18 핵심 세 칸, 설계 검토 1절 나): 답의 action에는 손님이 누른 값과 읽기가 채운 값만 둔다. 비어 있으면 「갈래 기본값을 따름」 하나만 뜻한다.
+// 마무리 장의 켜짐 표시, 확인 장 요약, 보내는 답만 이 함수로 푼다. 쓰는 중 저장은 빈 글 그대로라 갈래를 바꾸면 기본값도 저절로 새 갈래를 따르고,
+// 닫았다 다시 열어도 손님이 고르지 않은 값이 고른 값처럼 굳지 않는다. group은 화면이 고른 갈래 id다(제품 갈래에서 업종을 아직 고르지 않으면 업종이 빈 글이다).
+export const effectiveAction=(a,group='')=>a?.action||ACTION_DEFAULT[groupOf(a?.kind)?.id||group]||'';
 // 옛 단계 이름으로 저장된 초안은 새 단계에서 연다(이름 화면 → 자료 화면, 날짜 화면 → 확인 화면).
 export const OLD_STEPS=Object.freeze({message:'more',words:'more',feel:'more',contact:'who',name:'files',when:'review'});
 // 만들 것 다섯 갈래 가운데 넷(뮤직비디오는 정가가 정해지면 더한다). 제품은 업종을 한 줄 더 묻는다 — 서버 값(kind)은 그 업종이다.

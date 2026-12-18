@@ -104,8 +104,8 @@ test('the first step’s screen shows the same picture whole, never past 1.47× 
   // 하늘 한 벌(12-04): 첫 막 왼쪽 아래에는 남긴 작품 「시스루」의 한 장면(9:16)이 서고, 업종을 바꿔도 그림을 갈지 않는다. 11-26 세 막의 솔리오 장면과 눈 돌리기는 걷었다.
   assert.ok(flow.includes("const EXAMPLE_AD='./assets/request/still-opalin.webp';"));
   assert.doesNotMatch(flow,/data-scene|lookAt\(|solio-/,'no Solio stage is left');
-  // 12-18: 업종을 바꾸면 앞 갈래의 기본 행동만 비운다(regroupAction, 상세페이지 읽기 설계 검토 CA1). 그림은 그대로다.
-  assert.ok(flow.includes("kind(el){const before=a.kind||view.group;a.kind=el.dataset.id;regroupAction(a,before);showError('');form.querySelectorAll('[data-do=\"kind\"]').forEach(item=>setChip(item,item.dataset.id===a.kind));renderSlate();saved();},"),'changing the business keeps the picture');
+  // 12-18: 업종을 바꿔도 답의 행동은 그대로다. 갈래 기본값은 답에 쓰지 않고 보일 때와 보낼 때 푼다(상세페이지 읽기 설계 검토 1절). 그림은 그대로다.
+  assert.ok(flow.includes("kind(el){a.kind=el.dataset.id;showError('');form.querySelectorAll('[data-do=\"kind\"]').forEach(item=>setChip(item,item.dataset.id===a.kind));renderSlate();saved();},"),'changing the business keeps the picture');
   // 예시 칸은 440px을 넘지 않아(9:16), 그림 960×1706이 화소비 2에서도 실제 화소의 1.47배 안이다.
   assert.ok(css.includes('.sx-q-ex{left:var(--q-pad);bottom:0;display:flex;flex-direction:column;gap:10px;margin:0;height:min(50%,440px,calc(100% - 330px))}'),'the example is capped');
   {const [w,h]=webpSize(readFileSync(new URL('assets/request/still-opalin.webp',appDir)));assert.ok(h*1.47>=440*2&&w*1.47>=440*9/16*2,`still-opalin: ${w}×${h} covers the 440px box at pixel ratio 2`);}

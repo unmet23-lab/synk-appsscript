@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 globalThis.location??=new URL('http://localhost/pulse-app/');
-const {stepView}=await import('./public/pulse-app/request-flow.mjs');
-const {STEPS,PAGE_STEP,ACTION_DEFAULT,applyPageRead,regroupAction,actionDefaultOf,emptyAnswers}=await import('./public/pulse-app/request-data.mjs');
+const {stepView,pageIntent}=await import('./public/pulse-app/request-flow.mjs');
+const data=await import('./public/pulse-app/request-data.mjs');
+const {STEPS,PAGE_STEP,ACTION_DEFAULT,applyPageRead,effectiveAction,emptyAnswers}=data;
 const flow=readFileSync(new URL('./public/pulse-app/request-flow.mjs',import.meta.url),'utf8');
 const backend=readFileSync(new URL('./public/pulse-app/request-backend.mjs',import.meta.url),'utf8');
 
@@ -38,29 +39,23 @@ test('손님이 고른 구성은 종류가 바뀌어도 지우지 않고, 결제
   const locked=fresh();applyPageRead(locked,read(),null,{locked:true});assert.equal(locked.package,'');
 });
 
-test('마무리 장이 켜 둔 갈래 기본 행동은 손님 답이 아니다: 읽은 추천이 바꾸고, 갈래가 바뀌면 비운다(설계 검토 CA1 · A2)',()=>{
+test('보고 나서 할 일은 답에 손님이 누르거나 읽기가 채운 값만 둔다: 비어 있으면 갈래 기본값으로 푼다(설계 검토 1절 나)',()=>{
   assert.deepEqual(ACTION_DEFAULT,{product:'buy',place:'visit',app:'install',brand:'remember'});
-  // 마무리 장을 먼저 본 뒤 첫 장으로 돌아와 읽기: 켜 둔 기본값(사러 가기)을 읽은 추천이 바꾼다.
-  const a=fresh({kind:'food',action:actionDefaultOf('food')});
-  applyPageRead(a,read({rec:{kind:'food',action:'visit'}}),null);assert.equal(a.action,'visit');
-  // 손님이 고른 다른 행동은 둔다.
-  const chose=fresh({kind:'food',action:'ask'});applyPageRead(chose,read({rec:{kind:'food',action:'buy'}}),null);assert.equal(chose.action,'ask');
-  // 무엇을 장에서 갈래를 바꾸면, 앞 갈래 기본값 그대로인 행동만 비운다(마무리 장에서 새 갈래 기본값이 다시 켜진다).
-  const moved=fresh({kind:'food',action:'buy'});moved.kind='app';regroupAction(moved,'food');assert.equal(moved.action,'');
-  const kept=fresh({kind:'food',action:'ask'});kept.kind='app';regroupAction(kept,'food');assert.equal(kept.action,'ask');
-  const same=fresh({kind:'food',action:'buy'});same.kind='beauty';regroupAction(same,'food');assert.equal(same.action,'buy','같은 갈래 안에서는 그대로');
-  // 읽기가 종류를 바꾸고 새 추천 행동이 없으면, 앞 갈래 기본값은 비운다.
-  const read2=fresh();applyPageRead(read2,read({rec:{kind:'food',action:''}}),null);read2.action=actionDefaultOf('food');
-  applyPageRead(read2,read({rec:{kind:'app',action:''}}),read({rec:{kind:'food',action:''}}));assert.equal(read2.kind,'app');assert.equal(read2.action,'');
-  // 무엇을 장의 두 자리가 갈래를 바꿀 때 regroupAction을 부른다.
-  // 제품 갈래만 고르고 업종을 고르지 않았을 때(업종 빈 글)도 앞 갈래 기본 행동을 알아본다(구현 검수 A3).
-  const bare=fresh({kind:'',action:'buy'});bare.kind='app';regroupAction(bare,'product');assert.equal(bare.action,'');
-  const stay=fresh({kind:'',action:'buy'});stay.kind='food';regroupAction(stay,'product');assert.equal(stay.action,'buy','업종을 고르는 것은 같은 갈래');
-  const again=fresh({kind:'',action:'buy'});regroupAction(again,'product','product');assert.equal(again.action,'buy','같은 갈래를 다시 눌러도 그대로');
-  // 읽은 결과에 종류가 없고 행동 추천만 있어도, 업종 없는 제품 갈래의 기본값은 추천으로 바뀐다(카본 2회차 A2).
-  const noKind=fresh({kind:'',action:'buy'});applyPageRead(noKind,read({rec:{kind:'',action:'ask'}}),null,{group:'product'});assert.equal(noKind.kind,'');assert.equal(noKind.action,'ask');
-  const readApp=fresh({action:'buy'});applyPageRead(readApp,read({rec:{kind:'app',action:'install'}}),null,{group:'product'});
-  assert.equal(readApp.kind,'app');assert.equal(readApp.action,'install','제품 갈래 기본값은 앱 읽기의 추천으로 바뀐다');
+  // 비어 있으면 업종의 갈래, 업종이 없으면 화면이 고른 갈래의 기본값이다. 손님 값은 그대로다.
+  assert.equal(effectiveAction(fresh({kind:'food'})),'buy');assert.equal(effectiveAction(fresh({kind:'app'}),'product'),'install','업종이 화면 갈래보다 먼저다');
+  assert.equal(effectiveAction(fresh({kind:''}),'product'),'buy');assert.equal(effectiveAction(fresh({kind:''}),''),'');
+  assert.equal(effectiveAction(fresh({kind:'food',action:'ask'})),'ask');
+  // 읽기는 빈 행동을 추천으로 채우고, 손님이 누른 값은 기본값과 같아도 덮지 않는다(설계 검토 2절 P2).
+  const blank=fresh({kind:'food'});applyPageRead(blank,read({rec:{kind:'food',action:'visit'}}),null);assert.equal(blank.action,'visit');
+  const chose=fresh({kind:'food',action:'buy'});applyPageRead(chose,read({rec:{kind:'food',action:'ask'}}),null);assert.equal(chose.action,'buy','손님이 알고 둔 기본값도 손님 값이다');
+  // 앞 읽기가 넣은 값 그대로면 새 읽기를 따르고, 새 추천이 없으면 비워 새 갈래 기본값을 따른다.
+  const again=fresh();applyPageRead(again,read({rec:{kind:'food',action:'buy'}}),null);assert.equal(again.action,'buy');
+  applyPageRead(again,read({rec:{kind:'app',action:''}}),read({rec:{kind:'food',action:'buy'}}));
+  assert.equal(again.kind,'app');assert.equal(again.action,'');assert.equal(effectiveAction(again),'install');
+  // 종류 없이 행동 추천만 있는 읽기도 빈 행동을 채운다(카본 2회차 A2).
+  const noKind=fresh({kind:''});applyPageRead(noKind,read({rec:{kind:'',action:'ask'}}),null);assert.equal(noKind.kind,'');assert.equal(noKind.action,'ask');
+  // 갈래 기본값을 답에 쓰던 옛 도구는 없다.
+  assert.equal(data.regroupAction,undefined);assert.equal(data.actionDefaultOf,undefined);
 });
 
 test('첫 장은 서버가 읽기를 알고 의뢰서가 아직 없거나 쓰는 중일 때만 선다(설계 검토 CA3 · A1)',()=>{
@@ -197,49 +192,66 @@ test('읽는 동안에는 장을 옮기지 않고 주 단추가 잠기며, 끝�
   });
 });
 
-test('마무리 장의 갈래 기본 행동: 들어올 때 켜고 함께 저장하며, 손님이 이 갈래에서 비운 행동은 다시 그려도 되살리지 않는다(구현 검수 A1, 2회차 CA1)',async()=>{
-  const later=()=>new Promise(done=>setTimeout(done,650));
+// 마무리 장의 보고 나서 칩 가운데 켜진 것들(aria-pressed가 참인 칩의 id).
+const litAction=m=>[...m.form.innerHTML.matchAll(/aria-pressed="true" data-do="action" data-id="(\w+)"/g)].map(hit=>hit[1]);
+const later=()=>new Promise(done=>setTimeout(done,650));
+// 보내기까지 갈 수 있는 답(이름, 연락처, 동의). 보내기는 400으로 돌려보내 접수증 없이 보낸 값만 본다.
+const ready=over=>({...emptyAnswers(),name:'합성 탄산수',package:'s15',channels:['shorts'],contactName:'김합성',email:'buyer@pulse-synthetic.test',consent:true,rights:true,...over});
+const sink=sent=>async values=>{sent.push(structuredClone(values));const error=new Error('잠시 뒤 다시');error.status=400;throw error;};
+
+test('마무리 장의 보고 나서 할 일: 기본값은 켜져 보이지만 답에 쓰지 않고, 손님이 누른 값만 저장한다(설계 검토 1절 나)',async()=>{
   await withFlow(async mount=>{
     const answers={...emptyAnswers(),kind:'food',package:'s15',channels:['shorts']},m=mount(answers,{step:'what'});
-    await later();assert.equal(m.saves.length,0,'열기만 해서는 저장하지 않는다');
     m.click('goto',{id:'more'});await settled();
-    assert.equal(m.step(),'more');assert.equal(answers.action,'buy');
-    await later();assert.equal(m.saves.at(-1)?.action,'buy','들어올 때 켠 기본값은 장을 옮기며 저장한다');
-    m.click('action',{id:'buy'});assert.equal(answers.action,'');
-    m.click('clearfit');m.click('clearfit');m.click('goto',{id:'what'});await settled();m.click('goto',{id:'more'});await settled();
-    assert.equal(m.step(),'more');assert.equal(answers.action,'','다시 그리거나 장을 다녀와도 비운 그대로');
-    // 갈래를 바꾸면 비움 표시도 지운다: 새 갈래의 기본값이 켜진다.
+    assert.equal(m.step(),'more');assert.deepEqual(litAction(m),['buy'],'갈래 기본값이 켜져 보인다');assert.equal(answers.action,'','답에는 쓰지 않는다');
+    await later();assert.equal(m.saves.at(-1)?.action,'','장을 옮기며 저장해도 빈 행동 그대로다');
+    // 누른 칩이 손님 값이 되고, 다시 눌러도 꺼지지 않는다.
+    m.click('action',{id:'ask'});assert.equal(answers.action,'ask');m.click('action',{id:'ask'});assert.equal(answers.action,'ask');
+    await later();assert.equal(m.saves.at(-1)?.action,'ask');
+    // 갈래를 바꿔도 손님이 고른 값은 그대로다.
     m.click('goto',{id:'what'});await settled();m.click('group',{id:'app'});m.click('goto',{id:'more'});await settled();
-    assert.equal(answers.kind,'app');assert.equal(answers.action,'install');
-    // 비웠던 제품 갈래로 돌아와도, 갈래가 바뀌며 표시를 지웠으니 기본값이 다시 켜진다.
-    m.click('goto',{id:'what'});await settled();m.click('group',{id:'product'});m.click('kind',{id:'food'});m.click('goto',{id:'more'});await settled();
-    assert.equal(answers.action,'buy');
+    assert.equal(answers.action,'ask');assert.deepEqual(litAction(m),['ask']);
   });
-  // 갈래를 바꿨다가 돌아오면(앞 기본값은 regroupAction이 비웠다) 손님이 비운 적이 없으니 다시 켠다.
+  // 고르지 않았으면 갈래를 바꿀 때 기본값도 저절로 새 갈래를 따른다. 제품 갈래에서 업종을 고르기 전에도 갈래로 푼다(구현 검수 A3).
   await withFlow(async mount=>{
-    const answers={...emptyAnswers(),kind:'food',package:'s15',channels:['shorts']},m=mount(answers,{step:'what'});
-    m.click('goto',{id:'more'});await settled();assert.equal(answers.action,'buy');
-    m.click('goto',{id:'what'});await settled();m.click('group',{id:'app'});assert.equal(answers.action,'');
-    m.click('group',{id:'product'});m.click('kind',{id:'food'});m.click('goto',{id:'more'});await settled();
-    assert.equal(answers.action,'buy');
+    const answers={...emptyAnswers(),kind:'',package:'s15',channels:['shorts']},m=mount(answers,{step:'what',fitGroup:'product'});
+    m.click('goto',{id:'more'});await settled();assert.deepEqual(litAction(m),['buy']);
+    m.click('goto',{id:'what'});await settled();m.click('group',{id:'app'});m.click('goto',{id:'more'});await settled();
+    assert.equal(answers.kind,'app');assert.deepEqual(litAction(m),['install']);assert.equal(answers.action,'');
   });
-  // 읽기가 채운 행동을 손님이 비워도 되살리지 않는다.
+  // 손님이 누른 값은 뒤에 읽은 추천이 덮지 않는다(설계 검토 2절 P2).
   await withFlow(async mount=>{
-    const answers={...emptyAnswers(),kind:'food',action:'buy',package:'s15',channels:['shorts']},m=mount(answers,{step:'more'});
-    m.click('action',{id:'buy'});m.click('clearfit');m.click('goto',{id:'what'});await settled();m.click('goto',{id:'more'});await settled();
-    assert.equal(answers.action,'');
+    const answers={...emptyAnswers(),kind:'food',package:'s15',channels:['shorts']},m=mount(answers,{step:'more',read:async()=>({read:read({rec:{kind:'food',action:'ask'}}),files:[],dropped:[]})});
+    m.click('action',{id:'buy'});m.click('goto',{id:'page'});await settled();
+    m.type('pageUrl','https://shop.example.com/p/wood');m.click('next');await settled();
+    assert.equal(answers.name,'합성 우드 향수');assert.equal(answers.action,'buy');
   });
-  // 마무리 장에서 저장된 의뢰서의 빈 행동은 손님이 비운 것이다: 다시 열어도 켜지 않고, 손님 조작 없이 저장하지 않는다(2회차 CA5).
+});
+
+test('닫았다 다시 열어도 손님이 고르지 않은 행동이 답으로 굳지 않고, 확인 장에 보인 행동과 보낸 행동이 같다(설계 검토 2절 P1 · 3절)',async()=>{
+  // 쓰는 중인 방을 다시 열면 첫 장부터 열린다: 마무리 장까지 가도 빈 행동을 기본값으로 바꿔 저장하지 않는다.
   await withFlow(async mount=>{
-    const answers={...emptyAnswers(),kind:'food',package:'s15',channels:['shorts']},m=mount(answers,{step:'more'});
-    assert.equal(m.step(),'more');assert.equal(answers.action,'');
-    await later();assert.equal(m.saves.length,0);
+    const answers={...emptyAnswers(),kind:'food',package:'s15',channels:['shorts']},m=mount(answers);
+    m.click('goto',{id:'more'});await settled();await later();
+    assert.deepEqual(litAction(m),['buy']);assert.ok(m.saves.length>0&&m.saves.every(save=>save.action===''),'저장된 행동은 늘 빈 글이다');
   });
-  // 바깥에서 마무리 장으로 옮기면(방 안 고치기의 goto) 기본값은 켜지만 저장은 손님 조작을 기다린다(2회차 CA5).
+  // 보낼 때는 확인 장이 보인 그 값(갈래 기본값)을 보낸다. 답 칸은 그대로 비어 있다.
   await withFlow(async mount=>{
-    const answers={...emptyAnswers(),kind:'food',package:'s15',channels:['shorts']},m=mount(answers,{step:'what'});
-    m.flow.goto('more');assert.equal(m.step(),'more');assert.equal(answers.action,'buy');
-    await later();assert.equal(m.saves.length,0);
+    const sent=[],answers=ready({kind:'food'}),m=mount(answers,{step:'review',submit:sink(sent)});
+    assert.equal(m.step(),'review');assert.ok(m.form.innerHTML.includes('보고 나서')&&m.form.innerHTML.includes('사러 가요'),'확인 장에 기본값이 보인다');
+    m.click('next');await settled();
+    assert.equal(sent.length,1);assert.equal(sent[0].action,'buy');assert.equal(answers.action,'');
+  });
+  // 손님이 고른 값이면 그 값을 보낸다.
+  await withFlow(async mount=>{
+    const sent=[],m=mount(ready({kind:'food',action:'ask'}),{step:'review',submit:sink(sent)});
+    assert.ok(m.form.innerHTML.includes('문의해요'));m.click('next');await settled();assert.equal(sent[0].action,'ask');
+  });
+  // 이미 보낸 의뢰서를 고칠 때(firstSend가 거짓)는 풀지 않는다: 12-18 전에 빈 채 보낸 행동은 담당자가 정한다.
+  await withFlow(async mount=>{
+    const sent=[],m=mount(ready({kind:'food'}),{step:'review',firstSend:false,submit:sink(sent)});
+    assert.equal(m.form.innerHTML.includes('보고 나서'),false);m.click('next');await settled();assert.equal(sent[0].action,'');
+    m.flow.goto('more');assert.deepEqual(litAction(m),[]);
   });
 });
 
@@ -260,12 +272,57 @@ test('멈춘 요청이 거절돼도 서버가 이미 적은 새 읽기가 있으
   });
 });
 
-test('제품 갈래만 고르고 업종을 고르기 전에 켜진 「사러 가기」는 앱 갈래로 바꾸면 비운다(구현 검수 A3)',async()=>{
+test('첫 장 주 단추가 할 일은 한 함수가 정해 말과 일이 같은 판단을 본다(설계 검토 1절 가)',()=>{
+  const u='https://shop.example.com/p/wood';
+  assert.equal(pageIntent({phase:'reading',url:u},u),'reading');
+  assert.equal(pageIntent({phase:'ask',url:''},''),'empty');assert.equal(pageIntent(undefined,' '),'empty');
+  assert.equal(pageIntent({phase:'ask',url:''},u),'read');assert.equal(pageIntent({phase:'ask',url:u},' '+u),'next','해 본 주소는 다시 읽지 않는다');
+  assert.equal(pageIntent({phase:'failed',url:u},u),'next');assert.equal(pageIntent({phase:'failed',url:u},u+'?b'),'read');
+  assert.equal(pageIntent({phase:'done',url:u},''),'next');assert.equal(pageIntent({phase:'done',url:u},u+'?b'),'next','읽어 온 뒤에는 「다른 주소로 다시 읽기」를 눌러야 읽는다');
+});
+
+test('잠시 못 읽은 주소는 「다시 읽기」로 같은 주소를 한 번 더 읽고, 주 단추는 그대로 다음 장으로 간다(설계 검토 2절)',async()=>{
   await withFlow(async mount=>{
-    const answers={...emptyAnswers(),kind:'',action:'buy',package:'s15',channels:['shorts']},m=mount(answers,{step:'what',fitGroup:'product'});
-    assert.equal(m.step(),'what');
-    m.click('group',{id:'app'});
-    assert.equal(answers.kind,'app');assert.equal(answers.action,'');
+    let calls=0;const answers=emptyAnswers(),m=mount(answers,{read:async()=>{calls+=1;if(calls===1){const error=new Error('지금 몰려 있어요');error.status=429;throw error;}return {read:read(),files:[],dropped:[]};}});
+    m.type('pageUrl','https://shop.example.com/p/wood');m.click('next');await settled();
+    assert.equal(m.label(),'다음');assert.ok(m.form.innerHTML.includes('data-do="readretry"'));
+    m.click('readretry');await settled();
+    assert.equal(calls,2);assert.equal(answers.name,'합성 우드 향수');assert.equal(m.label(),'다음');
+  });
+  // 막힌 쇼핑몰이나 찾지 못한 페이지는 다시 읽어도 같으니 두지 않는다.
+  for(const reason of ['blocked','http_404','empty'])assert.equal(stepView('page',fresh(),PAGE_STEP,0,8,{read:{phase:'failed',reason}}).includes('readretry'),false,reason);
+  // 「다른 주소로 다시 읽기」를 눌렀다가 읽은 주소 그대로 넘어가면, 돌아왔을 때 읽어 온 것이 선다.
+  await withFlow(async mount=>{
+    const answers=emptyAnswers(),m=mount(answers,{pageRead:read()});
+    m.click('readagain');m.click('next');await settled();assert.equal(m.step(),'what');
+    m.click('back');await settled();assert.ok(m.form.innerHTML.includes('data-do="readagain"'),'읽어 온 것');
+  });
+});
+
+test('응답 없이 끝난 읽기(연결 끊김)도 서버를 다시 읽어 더 새 읽기를 받고, 저장 응답 뒤에도 서버에 선 새 읽기에 맞춘다(설계 검토 1절 가)',async()=>{
+  await withFlow(async mount=>{
+    const photo=shot('55555555-5555-4555-8555-555555555555'),answers=emptyAnswers();let asked=0;
+    const m=mount(answers,{read:async()=>{throw new Error('연결하지 못했어요');},readState:async()=>{asked+=1;return {read:read({at:'2026-12-18T00:00:05.000Z'}),files:[photo]};}});
+    m.type('pageUrl','https://shop.example.com/p/wood');m.click('next');await settled();
+    assert.equal(asked,1);assert.equal(answers.name,'합성 우드 향수');assert.deepEqual(answers.slots.front.files.map(file=>file.id),[photo.id]);
+  });
+  // 서버가 상태 코드로 거절했으면(적지 않은 것이 확실) 다시 읽지 않는다.
+  await withFlow(async mount=>{
+    let asked=0;const m=mount(emptyAnswers(),{read:async()=>{const error=new Error('지금 몰려 있어요');error.status=429;throw error;},readState:async()=>{asked+=1;return null;}});
+    m.type('pageUrl','https://shop.example.com/p/wood');m.click('next');await settled();assert.equal(asked,0);
+  });
+  // 저장 응답 뒤: 서버만 새 읽기를 적었으면(응답을 잃은 읽기) 칸 사진과 읽어 온 것을 서버에 맞춘다. 손님이 쓴 칸이 있으면 답은 채우지 않는다.
+  await withFlow(async mount=>{
+    const old=shot('66666666-6666-4666-8666-666666666666'),neo=shot('77777777-7777-4777-8777-777777777777'),answers=emptyAnswers();
+    answers.slots={front:{files:[old]}};answers.name='손님 이름';answers.pageUrl='https://shop.example.com/p/wood';
+    let live={read:read(),files:[old]};const m=mount(answers,{pageRead:read(),readNow:()=>live});
+    live={read:read({at:'2026-12-18T00:00:09.000Z',url:'https://shop.example.com/p/new',name:'새 이름'}),files:[neo]};
+    m.type('facts','손님 사실');await later();await settled();
+    assert.deepEqual(answers.slots.front.files.map(file=>file.id),[neo.id],'서버가 뗀 앞 사진은 칸에서도 빠진다');
+    assert.equal(answers.name,'손님 이름');assert.equal(answers.oneThing,'','다시 열 때와 같은 규칙: 손님이 쓴 칸이 있으면 빈 칸도 채우지 않는다');assert.equal(answers.pageUrl,'https://shop.example.com/p/new');
+    // 늦게 온 옛 저장 응답은 새 읽기를 되돌리지 않는다.
+    live={read:read(),files:[old]};m.type('facts','손님 사실 둘');await later();await settled();
+    assert.deepEqual(answers.slots.front.files.map(file=>file.id),[neo.id]);assert.equal(answers.pageUrl,'https://shop.example.com/p/new');
   });
 });
 

@@ -277,3 +277,36 @@ test('읽기 모듈이 없는 서버는 읽기를 알리지 않고, 방 안 읽�
   await assert.rejects(requests.readProjectPage(async()=>{took+=1;return {url:'https://shop.example.com/p/wood'};},{}),error=>error.status===404);
   assert.equal(took,0,'입력을 읽기 전에 멈춘다');
 });
+
+// 설계 검토(pulse-page-read 1절 라): 화면 시험은 손으로 만든 답을 쓰고 서버 시험은 HTTP를 직접 부른다. 그 사이의 이음매인 화면 백엔드(projectBackend)가
+// 진짜 서버 답(쪽 출처, 칸 이름, 읽은 시각, 뗀 사진)을 화면 칸으로 옮기는 길을 한 번 지난다.
+test('진짜 서버 답이 화면 백엔드를 지나 읽기, 다시 맞추기, 저장 뒤 지금 상태로 온다(설계 검토 1절 라)',async t=>{
+  let n=0;const f=await fixture(t,{read:async()=>{n+=1;const got=goodRead('합성 우드 향수',n);got.read={...got.read,at:`2026-12-18T00:00:0${n}.000Z`};return got;}});
+  const r=await f.room(),first=await r.state();
+  globalThis.location??=new URL('http://localhost/pulse-app/');
+  const {projectBackend}=await import('./public/pulse-app/request-backend.mjs');
+  // 화면의 요청(api.mjs)은 상대 주소로 부른다. 이 방 손님의 쿠키와 출처로 실제 서버에 잇는다.
+  const real=globalThis.fetch;
+  globalThis.fetch=async(path,init={})=>{
+    if(typeof path!=='string'||!path.startsWith('/'))return real(path,init);
+    const got=await r.call(path,{body:init.body===undefined?undefined:JSON.parse(init.body),csrf:init.headers?.['X-Pulse-CSRF']||'',signal:init.signal,method:init.method});
+    return new Response(got.text,{status:got.status,headers:{'content-type':got.type||'application/json'}});
+  };
+  t.after(()=>{globalThis.fetch=real;});
+  const s={project:first.project,csrf:first.csrf,features:first.features},accept=result=>{if(result?.project)s.project=result.project;if(result?.csrf)s.csrf=result.csrf;if(result?.features)s.features=result.features;};
+  const backend=projectBackend({project:()=>s.project,csrf:()=>s.csrf,accept,features:()=>s.features});
+  assert.equal(backend.canRead(),true);assert.equal(backend.firstSend,true,'쓰는 중인 의뢰서는 빈 행동을 갈래 기본값으로 보낸다');
+  const got=await backend.read({url:'shop.example.com/p/wood'},{signal:new AbortController().signal});
+  assert.equal(got.read.ok,true);assert.equal(got.read.at,'2026-12-18T00:00:01.000Z');assert.deepEqual(got.dropped,[]);
+  assert.deepEqual(got.files.map(file=>file.slot).sort(),['front','front','logo']);
+  assert.ok(got.files.every(file=>file.source==='page'&&file.preview==='/pulse/api/studio/media/'+encodeURIComponent(file.id)),'칸 사진은 쪽 출처와 미리 보기 주소를 갖는다');
+  // 응답을 잃은 읽기: 서버만 둘째 읽기를 적었다. 다시 맞추기는 더 새 읽기와 지금 서버의 쪽 사진만 돌려준다.
+  const lost=await r.read({url:'shop.example.com/p/wood',locale:'ko'});assert.equal(lost.status,200,lost.text);
+  const now=await backend.readState();
+  assert.equal(now.read.at,'2026-12-18T00:00:02.000Z');assert.deepEqual(now.files.map(file=>file.id).sort(),lost.data.files.map(file=>file.id).sort());
+  assert.equal(now.files.some(file=>got.files.some(old=>old.id===file.id)),false,'앞 읽기 사진은 서버 목록에 없다');
+  assert.ok(now.files.every(file=>file.slot&&file.preview),'칸 이름과 미리 보기 주소가 함께 온다');
+  // 저장 응답 뒤 지금 상태(readNow)도 같은 읽기를 본다. 저장한 행동은 빈 글 그대로다.
+  await backend.save({...backend.answers,name:'합성 우드 향수',action:''});
+  assert.equal(backend.readNow().read.at,'2026-12-18T00:00:02.000Z');assert.equal(r.stored().studio.request.answers.action,'');
+});
