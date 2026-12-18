@@ -92,7 +92,9 @@ function createWorkServer({getAccessToken, fetcher, url = WORK_URL} = {}) {
           !Number.isInteger(data.level) || data.level < 1 || data.level > top ||
           typeof slot !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d$/.test(slot) ||
           !isIso(next) || !isIso(now) || !Object.hasOwn(data, 'run')) throw fail('NETWORK');
-      return {open, plan, top, level: data.level, slot, next, run, now};
+      // 이대로면 이번 달 포함된 양의 몇 %인가(2단계 설계 10장). 꼴이 맞을 때만 싣고, 없으면 화면은 그 줄을 세우지 않는다
+      const use = data.use && typeof data.use === 'object' && Number.isSafeInteger(data.use.pct) && data.use.pct >= 0 ? {pct: data.use.pct} : null;
+      return {open, plan, top, level: data.level, slot, next, run, now, ...(use ? {use} : {})};
     },
     async ask({slot, level, job, store, rows, doc}, options) {
       const data = await call('ask', {slot, level, job, store, ...(job === 'n1' ? {rows} : {doc})}, options);

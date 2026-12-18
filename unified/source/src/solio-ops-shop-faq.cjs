@@ -25,11 +25,20 @@ function questionText(body) {
   }
   return fresh.join('\n').replace(/https?:\/\/\S+|["“「][^"”」\n]*["”」]/g, ' ').trim();
 }
+// 묻는 문장의 꼴. 전화 받아쓰기(solio-phone-calls.cjs)도 이 꼴의 문장만 남겨 같은 규칙으로 센다
+const ASK = /\?|궁금|문의(?:해|합|드|요|$)|알려(?:주세|주실|줄|주시겠)|부탁|얼마|어떻게|(?:나요|까요|는지|됩니까|입니까)[.!~]*$/;
+const pieces = body => body.split(/(?<=[?!。！.])|\n/);
+const asks = body => pieces(String(body)).map(s => s.trim()).filter(s => s && ASK.test(s.replace(/\s/g, '')));
+// 휴대폰 통화를 받아쓴 줄의 표시. 이 PC의 장부에서 온 줄에만 사업 점검(solio-ops-sources.cjs)이 붙인다.
+// 문의 시트에 같은 꼴의 문의번호를 적어도 전화 건수로 세지 않는다. 전화 줄에는 손님 글이 없고 주제 열쇠(주제)만 있다
+const PHONE_ROWS = new WeakSet();
+const phoneRow = row => { PHONE_ROWS.add(row); return row; };
+const TOPIC_KEYS = Object.freeze(topics.map(([key]) => key));
 function subjects(body) {
   const found = new Set();
-  for (const sentence of body.split(/(?<=[?!。！.])|\n/)) {
+  for (const sentence of pieces(body)) {
     const text = sentence.replace(/\s/g, '');
-    if (!/\?|궁금|문의(?:해|합|드|요|$)|알려(?:주세|주실|줄|주시겠)|부탁|얼마|어떻게|(?:나요|까요|는지|됩니까|입니까)[.!~]*$/.test(text)) continue;
+    if (!ASK.test(text)) continue;
     for (const [field, pattern] of topics) {
       if (field === '주소' && /주차/.test(text) && !/가게|매장/.test(text)) continue;
       if (field === '소요시간' && /배송|택배|환불/.test(text)) continue;
@@ -58,29 +67,42 @@ function faq({ today, tables, faqRows }, facts, listed) {
   const start = new Date(Date.parse(today) - 29 * 86400000).toISOString().slice(0, 10);
   const ids = new Map(), seen = new Set(), counts = new Map();
   for (const row of input) ids.set(row.문의번호, (ids.get(row.문의번호) || 0) + 1);
-  let rejected = 0, read = 0;
+  let rejected = 0, read = 0, calls = 0;
   const trend=new Map();
   const refused=require('./solio-order-mail.cjs').refused;
   const suppressed=new Set(input.filter(r=>r.동의==='아니오'||refused.test(r.내용||'')).map(r=>r.건번호).filter(Boolean));
   for (const r of input) {
     if (r.방향 === '발신'||suppressed.has(r.건번호)||r.동의==='아니오'||refused.test(r.내용||'') || (date(r.날짜) && r.날짜 < start)) continue;
-    if (r.방향 !== '수신' || !r.문의번호 || !r.고객 || !r.내용 || !date(r.날짜) || r.날짜 > today ||
-        ids.get(r.문의번호) !== 1 || r.내용.length > 16000) { rejected++; continue; }
-    const body = questionText(r.내용);
-    if (!body) continue;
-    const key = JSON.stringify([r.고객, r.날짜, body.replace(/\s+/g, '')]);
-    if (seen.has(key)) { rejected++; continue; }
-    seen.add(key);
+    const phone = PHONE_ROWS.has(r);
+    if (r.방향 !== '수신' || !r.문의번호 || !r.고객 || (phone ? !Array.isArray(r.주제) : !r.내용) || !date(r.날짜) || r.날짜 > today ||
+        ids.get(r.문의번호) !== 1 || (r.내용 || '').length > 16000) { rejected++; continue; }
+    let fields;
+    if (phone) {
+      // 같은 손님이 같은 날 같은 주제를 다시 물은 통화는 한 번만 센다(같은 녹음을 다시 받아써도 두 번 세지 않는다)
+      const keyOf = field => JSON.stringify(['call', r.고객, r.날짜, field]);
+      fields = r.주제.filter(field => !seen.has(keyOf(field)));
+      if (r.주제.length && !fields.length) { rejected++; continue; }
+      for (const field of fields) seen.add(keyOf(field));
+    } else {
+      const body = questionText(r.내용);
+      if (!body) continue;
+      const key = JSON.stringify([r.고객, r.날짜, body.replace(/\s+/g, '')]);
+      if (seen.has(key)) { rejected++; continue; }
+      seen.add(key);
+      fields = subjects(body);
+    }
     read++;
+    if (phone) calls++;
     const days=(Date.parse(today)-Date.parse(r.날짜))/86400000;
-    for (const field of subjects(body)){
+    for (const field of fields){
       counts.set(field,(counts.get(field)||0)+1);
       const pair=trend.get(field)||[0,0];
       if(days<14)pair[days<7?0:1]++;
       trend.set(field,pair);
     }
   }
-  const detail = [start + '부터 ' + today + '까지 수신한 고객 메시지 ' + read + '건을 살폈습니다. 한 메시지에서 같은 주제는 한 번만 셌습니다.'];
+  const detail = [start + '부터 ' + today + '까지 수신한 고객 메시지 ' + read + '건을 살폈습니다.' +
+    (calls ? ' 그 가운데 ' + calls + '건은 휴대폰 통화를 이 PC에서 받아쓴 것입니다.' : '') + ' 한 메시지에서 같은 주제는 한 번만 셌습니다.'];
   if (rejected) detail.push('중복되거나 번호, 고객, 날짜, 방향, 내용이 불분명한 기록 ' + rejected + '건을 제외했습니다.');
   const repeated = topics.filter(([k]) => counts.get(k) >= 2).sort(([a], [b]) => counts.get(b) - counts.get(a));
   if (!repeated.length) return { ...card, blocked: true, title: read ? '두 번 이상 나온 질문을 찾지 못했습니다' : '집계할 수 있는 최근 질문이 없습니다',
@@ -128,4 +150,4 @@ function replyFor(text, facts) {
   if (groups.some(group => !group.length)) return '';
   return [...new Set(groups.flat().map(item => item.field + ' 안내  ' + item.value))].join('\n');
 }
-module.exports = { faq, replyFor };
+module.exports = { faq, replyFor, asks, subjects, phoneRow, TOPIC_KEYS };

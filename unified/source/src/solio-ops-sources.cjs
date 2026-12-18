@@ -8,6 +8,7 @@ const {inbox,mailProof,refused}=require('./solio-order-mail.cjs');
 const {parseManualCandidate}=require('./billing-assistant-parser.cjs');
 const {parseCardFile}=require('./card-statement-input.cjs');
 const {currencyDigits}=require('./card-currency.cjs');
+const {phoneRow,TOPIC_KEYS}=require('./solio-ops-shop-faq.cjs');
 const {error}=require('./solio-ops-files.cjs');
 const hash=x=>createHash('sha256').update(x).digest('hex').slice(0,24);
 const pad=n=>String(n).padStart(2,'0');
@@ -27,7 +28,22 @@ async function mobileSites(links,signal) {
     } catch {return {url,label,status:'unknown'};}
   }));
 }
-function fromApp({plan,sites,estimate},notices){
+// 휴대폰 통화 녹음을 이 PC에서 받아쓴 줄(solio-phone-calls.cjs). 손님 글 없이 주제 열쇠만 있다. 꼴이 다른 줄은 버리고 반복 질문 입력의 칸만 넘긴다
+const CALL_MAX=1000; // 장부가 30일 동안 받아쓸 수 있는 900통보다 넉넉하게
+function callRows(calls){
+  if(!calls?.ok||!Array.isArray(calls.rows))return [];
+  const rows=[],ids=new Set();
+  for(const r of calls.rows){
+    if(rows.length>=CALL_MAX)break;
+    if(!r||typeof r!=='object'||typeof r.문의번호!=='string'||!/^call-[0-9a-f]{24}$/.test(r.문의번호)||ids.has(r.문의번호)||
+      typeof r.고객!=='string'||!/^P[0-9a-f]{10}$/.test(r.고객)||r.건번호!==r.고객||typeof r.날짜!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.날짜)||
+      r.방향!=='수신'||!Array.isArray(r.주제)||r.주제.some(k=>!TOPIC_KEYS.includes(k))||new Set(r.주제).size!==r.주제.length||(r.동의!==''&&r.동의!=='아니오'))continue;
+    ids.add(r.문의번호);
+    rows.push(phoneRow({문의번호:r.문의번호,건번호:r.건번호,고객:r.고객,날짜:r.날짜,방향:'수신',주제:[...r.주제],동의:r.동의}));
+  }
+  return rows;
+}
+function fromApp({plan,sites,estimate,calls},notices){
   const canon={};
   if(plan?.ok){
     for(const section of ['identity','essence','audience','taste'])
@@ -73,7 +89,7 @@ function fromApp({plan,sites,estimate},notices){
     }
   }
   const boxes=estimate?.ok&&!estimate.data?.closedAt?estimate.data?.boxes||[]:[];
-  return {canon,sites:urls,cards,inbox:items,boxes,watch:estimate?.ok&&estimate.data?.watch};
+  return {canon,sites:urls,cards,inbox:items,boxes,watch:estimate?.ok&&estimate.data?.watch,calls:callRows(calls)};
 }
 function addMail(ctx,notices,cards){
   const mail=[], ids=new Map(), customer=new Map();

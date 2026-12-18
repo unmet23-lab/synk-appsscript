@@ -360,6 +360,26 @@ function solioBotsInput(input){
   }
   return ['skip','unskip','source'].includes(type)&&typeof input.no==='string'&&/^[\w-]{1,60}$/.test(input.no)?{type,no:input.no,key}:null;
 }
+// 솔리오 요금제와 크레딧(2단계 설계 10장): 동작마다 정해진 칸만 새 객체로 건너간다. 금액과 약관 판은 서버가 보여 준 값을 그대로 돌려보내는 것이고,
+// 본체(solio-plan.cjs)와 회사 서버가 다시 맞춰 본다. 카드 번호는 이 길로 오가지 않는다
+const SOLIO_PLAN_FIELDS={stop:['pay','was'],keep:['pay','do','was'],forget:['card'],buy:['pack','won','terms','card'],up:['won','terms','pay','was'],down:['won','terms','pay','was'],quit:['pay','back'],refund:['pay','won']};
+const SOLIO_PLAN_TICKET={card:[],join:['plan','won','terms'],credits:['pack','won','terms']};
+// 결제 번호는 달마다 내는 기간의 번호이고, 돌려받기만 한 번 낸 결제의 번호다(본체 solio-plan.cjs의 PERIOD, CHARGE와 같은 꼴)
+const SOLIO_PLAN_PERIOD=/^so-[a-f0-9]{32}-\d{1,6}-\d{1,6}$/,SOLIO_PLAN_CHARGE=/^sc-[a-f0-9]{32}-1$/;
+const SOLIO_PLAN_OK={pay:(v,op)=>typeof v==='string'&&(op==='refund'?SOLIO_PLAN_CHARGE:SOLIO_PLAN_PERIOD).test(v),was:v=>typeof v==='string'&&/^[a-f0-9]{16}$/.test(v),card:v=>typeof v==='string'&&/^[a-f0-9]{16}$/.test(v),
+  do:v=>v==='stop'||v==='up'||v==='down',plan:v=>v==='basic'||v==='ultra',terms:v=>typeof v==='string'&&/^[\w.-]{1,80}$/.test(v),
+  won:v=>Number.isSafeInteger(v)&&v>=0,back:v=>Number.isSafeInteger(v)&&v>=0,pack:v=>Number.isSafeInteger(v)&&v>0};
+function solioPlanInput(input){
+  if(!solioPlain(input)||input.version!==1||typeof input.op!=='string'||typeof input.key!=='string'||!/^[\w-]{8,64}$/.test(input.key))return null;
+  const op=input.op,ticket=op==='ticket'&&typeof input.for==='string'&&Object.hasOwn(SOLIO_PLAN_TICKET,input.for);
+  const fields=ticket?SOLIO_PLAN_TICKET[input.for]:op!=='ticket'&&Object.hasOwn(SOLIO_PLAN_FIELDS,op)?SOLIO_PLAN_FIELDS[op]:null;
+  if(!fields||fields.some(k=>!SOLIO_PLAN_OK[k](input[k],op)))return null;
+  const out={version:1,op};
+  if(ticket)out.for=input.for;
+  for(const k of fields)out[k]=input[k];
+  out.key=input.key;
+  return out;
+}
 function siteProbeAdd(input){
   if(!solioPlain(input))return null;
   const url=input.url,label=input.label;
@@ -669,6 +689,13 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     // 개발판에서만 봇 기능 목록을 받는다(설치판의 본체는 null을 준다). 받을 값이 없다
     devCaps:()=>ipcRenderer.invoke('synk:solio-bots-dev'),
     onChanged:callback=>subscribe('synk:solio-bots-changed',callback),
+  }),
+  // 솔리오 요금제와 크레딧(2단계 설계 10장): 상태 읽기, 정해진 꼴의 부탁, 약관 열기만 건너간다. 약관 주소는 본체가 서버 상태에서 꺼낸다
+  solioPlan:Object.freeze({
+    snapshot:fresh=>ipcRenderer.invoke('synk:solio-plan-snapshot',fresh===true),
+    act:input=>{const value=solioPlanInput(input);return value?ipcRenderer.invoke('synk:solio-plan-act',value):solioInvalid();},
+    terms:()=>ipcRenderer.invoke('synk:solio-plan-terms'),
+    onChanged:callback=>subscribe('synk:solio-plan-changed',callback),
   }),
   // 솔리오 사업계획서 정본(12-08): 정해진 동작과 값만 건너간다. 정본 내용은 본체(solio-canon.cjs)가 칸마다 다시 거르고 비밀값을 막는다
   solioCanon:(()=>{

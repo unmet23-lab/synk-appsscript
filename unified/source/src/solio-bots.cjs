@@ -580,7 +580,9 @@ function createSolioBots({userData, getAuthState, server, reader, canon, openSou
         place, ready: ready(info), level: s.status?.level || 1, next: future(s.status?.next),
         running: !!s.running && p.on, later: holding(p, time) ? stamp(p.later) : '',
         failed: !s.running && p.failed, lastAt: p.lastAt, posted: p.lastPosted,
-        rows: p.on ? p.rows.filter(row => !p.passed.includes(row.no) && !expired(row, today) && here(row, place)) : []};
+        rows: p.on ? p.rows.filter(row => !p.passed.includes(row.no) && !expired(row, today) && here(row, place)) : [],
+        // 요금제 구역의 「봇이 쓴 양」 줄(2단계 설계 10장): 열린 동안 서버가 준 것만 건넨다
+        ...(s.status?.open && s.status.use ? {plan: s.status.plan, use: {pct: s.status.use.pct}} : {})};
     } catch (error) { return refused(s, error); }
   }
   async function source(s, no) {
