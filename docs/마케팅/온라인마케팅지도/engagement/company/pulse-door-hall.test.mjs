@@ -24,7 +24,7 @@ function sharedDoor(html,door,look){
   assert.equal((html.match(/data-form="mail-open"/g)||[]).length,1);assert.equal((html.match(/data-form="invite"/g)||[]).length,1);
   for(const attr of ['data-entry-mail','data-mail-step="email"','data-mail-step="code"','data-mail-step="pick"','data-mail-go','data-mail-help','data-action="mail-again"','name="website"'])assert.ok(door.includes(attr),`${look} ${attr}`);
   assert.match(door,/<form class="sx-invite-form sx-invite-mail" data-form="mail-open" data-entry-mail data-step="email" data-checking novalidate>/);
-  assert.match(door,/aria-expanded="false" aria-controls="door-invite">담당자에게 받은 링크로 열기<\/button><form class="sx-invite-form" id="door-invite" data-form="invite" hidden>/);
+  assert.match(door,/aria-expanded="false" aria-controls="door-invite">초대코드로 열기<\/button><form class="sx-invite-form" id="door-invite" data-form="invite" hidden>/);
   assert.match(door,/<button type="submit" class="sx-go is-solid" data-mutate><span data-mail-go>코드 받기<\/span>/);
   assert.match(door,/<p class="sr" role="status" data-door-say><\/p>/,'열리는 순간을 한 번 읽는 칸');
   assert.doesNotMatch(door,/style=/,'style 속성 글자 없음(CSP)');

@@ -7,9 +7,11 @@ const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const BLOCKED=new RegExp('['+[[0x00,0x09],[0x0b,0x1f],[0x7f,0x9f],[0x2028,0x2029],[0x202a,0x202e],[0x2066,0x2069]].map(([from,to])=>String.fromCharCode(from)+'-'+String.fromCharCode(to)).join('')+']');
 
-export const KAKAO_TEMPLATE_KEYS=Object.freeze(['received','direction','progress','payment','draft','preview','final','results','nudge']);
+export const KAKAO_TEMPLATE_KEYS=Object.freeze(['kmong','received','direction','progress','payment','draft','preview','final','results','nudge']);
 
 export const DEFAULT_KAKAO_TEMPLATES=Object.freeze({
+  // 12-18 크몽 주문으로 연 방: 크몽 메시지는 바깥 링크를 막을 수 있어 {link} 대신 https 없는 앱 주소와 초대코드를 쓴다(화면 staff-helpers와 한 글자까지 같다).
+  kmong:'안녕하세요 {customer}님, SYNK PULSE입니다. 크몽 주문 확인했어요. workspace.synk.im/pulse-app 첫 화면의 「내 광고 방」에서 초대코드 {code}를 넣으시면 전용 방이 열려요. 제품 사진과 로고, 광고에 담을 이야기를 적어 주시면 바로 시작할게요.',
   received:'안녕하세요 {customer}님, SYNK PULSE입니다. 보내 주신 의뢰서 잘 받았어요. 평일 10시부터 19시 사이에 내용을 살펴보고, 혹시 빠진 것이 있으면 그 칸만 다시 여쭐게요. 아래 전용 링크에서 지금 어디까지 왔는지 편하게 보실 수 있어요.\n{link}',
   direction:'안녕하세요 {customer}님, SYNK PULSE입니다. 보내 주신 의뢰서를 바탕으로 방향 두 안을 준비해 두었어요. 아래 전용 링크에서 편한 쪽을 골라 주시면 바로 글 콘티를 써서 보내 드릴게요.\n{link}',
   progress:'안녕하세요 {customer}님, SYNK PULSE입니다. 현재 {title} 작업을 차분히 이어 가고 있어요. 따로 챙기실 부분은 없으니, 다음 확인하실 내용이 준비되면 다시 말씀드릴게요. 아래 전용 링크에서 지금 어디까지 왔는지도 편하게 보실 수 있어요.\n{link}',

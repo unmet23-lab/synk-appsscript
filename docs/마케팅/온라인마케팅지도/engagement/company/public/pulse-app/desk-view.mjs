@@ -123,7 +123,7 @@ const won=value=>Number.isSafeInteger(value)?(value&&value%10000===0?`${value/10
 // 크몽 선결제(12-07 Track 1): 크몽 손님은 먼저 결제하고 들어온다. 의뢰서 확인 전에도 크몽 주문 번호로 결제를 확인해 두면 글 콘티를 승인해도 결제 안내 · 결제 메일이 다시 뜨지 않는다.
 // 이 서버가 안다고 알릴 때만(kmongPrepaid), 확인한 결제가 없을 때만(GA3 · CA5 — 의뢰서를 먼저 확인했거나 잘못 적은 결제를 취소한 뒤에도).
 function prepaidBlock(r){
-  /* GA4(v3) · GA1(v4-r5): 확인한 결제가 없고 방향 제안 · 시안이 나가기 전인 접수 · 검토 단계에만 크몽 선결제를 연다. */ if(!r.kmongPrepaid||r.payment?.status==='confirmed'||r.direction||(r.rounds||[]).length>0||!['submitted','asking','confirmed'].includes(r.status))return '';
+  /* GA4(v3) · GA1(v4-r5): 확인한 결제가 없고 방향 제안 · 시안이 나가기 전인 접수 · 검토 단계에만 크몽 선결제를 연다. */ if(!r.kmongPrepaid||r.payment?.status==='confirmed'||r.direction||(r.rounds||[]).length>0||!['writing','submitted','asking','confirmed'].includes(r.status))return ''; /* 12-18 크몽 직통 입구: 손님이 쓰는 중(writing)인 의뢰서에도 연다. */
   return `<section class="desk-pay" data-kmong-prepaid><h2>크몽 선결제</h2><p class="desk-at">크몽에서 먼저 결제하고 들어온 주문이면 지금 크몽 주문 번호로 결제를 확인해 두세요. 그러면 글 콘티를 승인해도 손님 방에 결제 안내가 다시 뜨지 않고 결제 메일도 나가지 않아요.</p><div class="desk-actions">${line('크몽 선결제 확인','desk-kmong-prepaid')}</div></section>`;
 }
 // 크몽 메시지 한 줄(12-07 Track 1 — 이중 장부 방어): 크몽 주문은 크몽 대화창에도 같은 매듭이 남아야 분쟁 때 근거가 된다. 네 매듭(방향 제안 · 글 콘티 승인 · 수정 횟수 · 최종본 납품)을
@@ -252,16 +252,19 @@ function reviewBlock(r){
 }
 function kakaoBlock(r){
   if(!r.showHelpers||r.status==='retired')return '';
-  const stage=r.kakaoStage||recommendedKakaoStage(r.roomState||'',{payPhase:r.payPhase||'',reviewPhase:r.reviewPhase||''});
+  const prepaid=r.payment?.status==='confirmed'&&r.payment?.prepaid===true;
+  const stage=r.kakaoStage||recommendedKakaoStage(r.roomState||'',{payPhase:r.payPhase||'',reviewPhase:r.reviewPhase||'',prepaid});
   const hasInvite=!!(r.inviteUrl||r.inviteActive);
-  const message=renderKakaoMessage(stage,r.projectRef||{title:r.title,customerName:'',studio:{request:{number:r.number}}},{templates:r.opsSettings?.kakaoTemplates,inviteUrl:r.inviteUrl||''});
+  const message=renderKakaoMessage(stage,r.projectRef||{title:r.title,customerName:'',studio:{request:{number:r.number}}},{templates:r.opsSettings?.kakaoTemplates,inviteUrl:r.inviteUrl||'',inviteCode:r.inviteCode||''});
+  // 초대코드가 든 문구인데 이 화면이 코드를 모르면(새로고침 · 다른 기기) 글 상자 대신 안내와 「초대코드 만들기」를 둔다(12-18 설계 검토 CA3).
+  const needsCode=!message;
   return `<section class="desk-kakao" data-desk-kakao>
     <h2>카톡 안내 1클릭 복사</h2>
-    <div class="desk-kakao-pills" role="group" aria-label="안내 단계">${KAKAO_STAGES.map(item=>`<button type="button" class="desk-pill${stage===item.key?' is-on':''}" data-action="desk-kakao-stage" data-stage="${item.key}" aria-pressed="${String(stage===item.key)}">${esc(item.label)}</button>`).join('')}</div>
-    <textarea class="desk-kakao-text" data-kakao-text rows="4" aria-label="카톡 안내 문구">${esc(message)}</textarea>
+    <div class="desk-kakao-pills" role="group" aria-label="안내 단계">${KAKAO_STAGES.filter(item=>item.key!=='kmong'||prepaid||r.kmongOrder||stage==='kmong').map(item=>`<button type="button" class="desk-pill${stage===item.key?' is-on':''}" data-action="desk-kakao-stage" data-stage="${item.key}" aria-pressed="${String(stage===item.key)}">${esc(item.label)}</button>`).join('')}</div>
+    ${needsCode?`<p class="desk-at desk-kakao-need" data-kakao-need>${hasInvite?'초대코드는 만든 그 화면에서만 보여요. 이 문구를 보내려면 새 초대코드로 바꿔 주세요. 앞 링크와 코드는 그때 끝나요.':'초대코드를 만들면 이 문구를 복사할 수 있어요.'}</p>`:`<textarea class="desk-kakao-text" data-kakao-text rows="4" aria-label="카톡 안내 문구">${esc(message)}</textarea>`}
     <div class="desk-pay-act">
-      <button type="button" class="btn-main" data-action="desk-kakao-copy"><span>문구 복사하기</span>${arrow}</button>
-      ${!r.inviteUrl&&r.canEdit!==false?`<button type="button" class="btn-line" data-action="invite">${hasInvite?'새 초대 링크로 교체':'초대 링크 먼저 만들기'}</button>`:''}
+      <button type="button" class="btn-main" data-action="desk-kakao-copy"${needsCode?' disabled':''}><span>문구 복사하기</span>${arrow}</button>
+      ${needsCode&&r.canEdit!==false?`<button type="button" class="btn-line" data-action="invite">${hasInvite?'새 초대코드로 교체':'초대코드 만들기'}</button>`:!r.inviteUrl&&r.canEdit!==false?`<button type="button" class="btn-line" data-action="invite">${hasInvite?'새 초대 링크로 교체':'초대 링크 먼저 만들기'}</button>`:''}
     </div>
   </section>`;
 }
@@ -279,8 +282,9 @@ function accessLinksBlock(r){
     <h2>고객 초대 · 팀 공유 링크</h2>
     <div class="desk-access-box">
       <p class="desk-at"><b>고객 전용 방 링크</b> · 이 프로젝트만 열려요.${!r.inviteUrl&&r.inviteActive?' (현재 유효한 초대 링크가 열려 있어요. 교체하면 기존 링크와 손님 접속이 끊겨요.)':''}</p>
+      ${r.inviteCode?`<div class="desk-code" data-invite-code><span class="desk-code-k">초대코드</span><b class="desk-code-v" translate="no">${esc(r.inviteCode)}</b><button type="button" class="btn-line" data-action="copy-invite-code">코드 복사</button></div><p class="desk-at">손님이 앱 첫 화면 「내 광고 방」에서 이 코드를 넣으면 방이 열려요. 코드는 이 화면에서만 보여요.</p>`:''}
       ${r.inviteUrl?`<input type="text" class="desk-url-input" name="invite-url" value="${esc(r.inviteUrl)}" readonly aria-label="고객 초대 링크"><div class="desk-pay-act"><button type="button" class="btn-line" data-action="copy-invite">초대 복사</button><a class="btn-line" href="${esc(r.inviteUrl)}" target="_blank" rel="noopener noreferrer">고객 화면 열기 ↗</a></div>`:''}
-      ${edit?`<div class="desk-pay-act"><button type="button" class="btn-line" data-action="invite">${hasInvite?'새 링크로 교체':'초대 링크 만들기'}</button><button type="button" class="btn-line is-danger" data-action="revoke">접근 끊기</button></div>`:''}
+      ${edit?`<div class="desk-pay-act"><button type="button" class="btn-line" data-action="invite">${hasInvite?'새 코드와 링크로 교체':'초대코드와 링크 만들기'}</button><button type="button" class="btn-line is-danger" data-action="revoke">접근 끊기</button></div>`:''}
     </div>
     <div class="desk-access-box">
       <p class="desk-at"><b>팀원 · 대표님 읽기 전용 공유</b> · ${shareScope}</p>
@@ -306,7 +310,7 @@ export function deskView(r,{bar=true,top=''}={}){
     ${r.projectNav||''}
     <div class="desk-grid">
       <nav class="desk-list" aria-label="새 의뢰"><h2>새 의뢰 <span class="mono">${r.queue.length}</span></h2>${r.queue.map((item,i)=>`<button type="button" class="desk-item ${(item.id?item.id===r.id:i===0)?'is-on':''}" ${item.id?`data-action="open-project" data-id="${esc(item.id)}"`:''}><b>${esc(item.title)}</b><small>${esc(item.meta)}</small><span class="desk-state ${item.tone||''}">${esc(item.state)}</span></button>`).join('')}</nav>
-      <div class="desk-brief">${top}<p class="desk-kicker">${esc(r.number)} · ${esc(r.at)}</p><h1>${esc(r.title)}</h1>
+      <div class="desk-brief">${top}<p class="desk-kicker">${r.number&&r.at?`${esc(r.number)} · ${esc(r.at)}`:r.number||r.at?esc(r.number||r.at):r.status==='writing'?'손님이 의뢰서를 쓰는 중':''}</p><h1>${esc(r.title)}</h1>
         ${r.contact?`<p class="desk-contact">${esc(r.contact)}</p>`:''}
         ${mailBlock(r.mail,r.photo,r.marketing)}
         ${r.links===false?'':'<p class="desk-links"><button type="button" class="btn-text" data-action="tab" data-tab="strategy">제작 설계</button><button type="button" class="btn-text" data-action="tab" data-tab="storyboard">장면 구성</button><button type="button" class="btn-text" data-action="tab" data-tab="review">영상 확인</button><button type="button" class="btn-text" data-action="tab" data-tab="manage">프로젝트 관리</button></p>'}

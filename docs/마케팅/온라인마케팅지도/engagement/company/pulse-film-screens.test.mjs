@@ -44,7 +44,7 @@ test('the server serves every new file and the service worker caches the shell b
   for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-jamkkan','film-rivet-ep01','film-noctin-ep01'","'jamkkan','rivet-ep01','noctin-ep01'","'film-opalin-seethrough','film-opalin-seethrough-v','film-rivet-ep01','film-noctin-ep01','how-still-rivet','how-ondo-pack','how-ondo-scene','check-ondo-linen','check-ondo-gallery','check-ondo-bar','check-ondo-box'","'reel-wide','reel-tall','how-film-rivet'","'film-opalin-seethrough','film-opalin-seethrough-s','film-opalin-seethrough-v','film-opalin-seethrough-v-s','door-opalin'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v104-delivery-addons-20261216';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v105-entry-code-20261218';/);
   // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24). 주석은 제외하고 실제 캐시 본문을 본다.
   const swCode=sw.replace(/^\s*\/\/.*$/gm,'');
   assert.doesNotMatch(swCode,/-(?:loop|wall)\.mp4|wall\.webp/,'the corridor media are not stored on the device');
@@ -303,7 +303,7 @@ test('the reopen forms live on the first page in one set, the link field unfolds
   const door=html.slice(html.indexOf('<section class="sx-p is-door"'),html.indexOf('</section>',html.indexOf('<section class="sx-p is-door"')));
   assert.ok(door.includes('<div class="sx-invite" data-entry-invite>'),'the forms sit in the door, always shown');
   assert.equal((html.match(/data-entry-invite/g)||[]).length,1,'one set of forms only');
-  assert.match(door,/<button type="button" class="sx-door-link sx-small" data-door-link aria-expanded="false" aria-controls="door-invite">담당자에게 받은 링크로 열기<\/button><form class="sx-invite-form" id="door-invite" data-form="invite" hidden>/);
+  assert.match(door,/<button type="button" class="sx-door-link sx-small" data-door-link aria-expanded="false" aria-controls="door-invite">초대코드로 열기<\/button><form class="sx-invite-form" id="door-invite" data-form="invite" hidden>/);
   assert.doesNotMatch(html,/data-entry="close"|sx-invite-close/,'nothing to close');
   const home=read('film-home.mjs');
   assert.ok(home.includes(`if(what==='open'){goDoor();return;}`),'the top button goes to the door');

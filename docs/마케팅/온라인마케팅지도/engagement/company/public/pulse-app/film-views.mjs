@@ -674,6 +674,8 @@ function copyBase(p){
   if(p.state==='review'&&p.photo)return {...ROOM_COPY.review,title:k('사진이 도착했어요'),text:k('사진을 보고 고칠 곳에 의견을 남겨 주세요.'),action:{label:k('사진 보기'),go:'review'}};
   if(p.state==='prepare'&&p.photo)return {turn:'us',title:k('첫 장을 만들고 있어요'),text:k('보내 주신 사진과 의뢰서대로 첫 장을 먼저 보내 드려요. 방향이 맞으면 나머지 장을 만들어요.')};
   if(p.state==='make'&&p.photo)return {turn:'us',title:k('확인하신 첫 장대로 만들고 있어요'),text:k('나머지 장을 같은 결로 만들고 있어요. 다음에 받으실 것은 완성 사진이에요.')};
+  // 크몽 주문으로 연 방(12-18): 결제와 구성은 끝났으니 자료와 이야기만 받는다.
+  if(p.state==='write'&&p.prepaid)return {...ROOM_COPY.write,title:k('크몽 결제를 확인했어요'),text:k('제품 사진과 로고, 광고에 담을 이야기를 적어 주시면 바로 시작해요. 주문하신 구성 그대로 만들어요.')};
   if(p.state==='check'&&p.prepaid&&!p.photo)return {...ROOM_COPY.check,text:k('크몽 결제를 확인했어요. 보내 주신 의뢰서를 평일 10~19시에 보고, 빠진 게 있으면 그 칸만 다시 여쭤요. 확인이 끝나면 방향 두 안을 보내 드려요.')};
   if(p.state==='check'&&p.photo)return {...ROOM_COPY.check,text:k('보내 주신 의뢰서를 확인하고 있어요. 평일 10~19시에 보고, 빠진 게 있으면 그 칸만 다시 여쭤요. 확인이 끝나면 첫 장을 먼저 보내 드려요.')};
   if(p.state==='direction'&&p.options>2)return {...ROOM_COPY.direction,title:k('세 방향 중 하나를 골라 주세요')};

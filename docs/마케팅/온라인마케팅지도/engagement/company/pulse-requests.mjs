@@ -860,10 +860,11 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(request.status==='confirmed'||request.confirmedAt)throw fail('확인이 끝난 의뢰서예요. 바꿀 내용은 담당자에게 알려 주세요.',409);
     // 지금 카탈로그 밖의 과거 모델 ID(지운 모델)가 이미 의뢰서에 남아 있고 화면이 그대로 돌려보내면, 그 ID만 빼고 나머지 칸을 받는다. 처음 보내는 카탈로그 밖 ID는 그대로 400.
     // droppedModels(내부 칸 — requestView로 내리지 않는다): 앞 저장에서 이미 뺀 이 의뢰의 과거 ID. 같은 구 화면이 2차 · 3차 자동 저장 · 제출에서 다시 보내도 400이 나지 않게 기억한다(GC4).
-    const {incoming,stale}=withoutStaleInput(request,input.answers);
+    const {incoming:sent,stale}=withoutStaleInput(request,input.answers);
+    /* 12-18 구현 검수 CB2: 쓰는 중에 결제가 확인된 의뢰서는 결제한 구성으로 먼저 맞춘 뒤 정규화한다 — 구성에 따라 걸러지는 칸(사진 주문의 목소리 · 소리 등)이 화면이 실어 온 앞 구성이 아니라 결제한 구성을 따르게. */ const paidPkg=requestPaid(request)&&request.status==='writing'?request.answers?.package||'':'',moved=paidPkg&&paidPkg!=='ask'&&object(sent)&&sent.package!==paidPkg; /* 구현 검수 B1: 보내기는 손님이 확인한 구성 그대로만 받는다 — 결제 구성과 다르면 바꿔치지 않고 돌려보내 화면이 결제 구성으로 맞춘 확인 화면을 다시 보이게 한다. 자동 저장만 맞춰 받는다. */ if(moved&&action==='request_submit')throw fail('결제하신 구성으로 맞췄어요. 확인한 뒤 다시 보내 주세요.',409); const incoming=moved?{...sent,package:paidPkg}:sent;
     const strict=action==='request_submit',answers=normalizeRequestAnswers(incoming,{strict}),{consent,rights,...kept}=answers;
     if(strict&&!(consent&&rights))throw fail('동의 칸을 확인해 주세요.');
-    /* GD5(v3): 결제를 확인한 의뢰는 확인 전이라도 패키지를 바꾸지 않는다 — 결제한 구성과 만드는 구성이 갈리지 않게. */ const lockedPkg=request.answers?.package||''; /* GE6(v4): 미정('' · ask)으로 결제가 확인된 의뢰는 고객이 실제 구성을 채울 수 있고, 한 번 정해지면 잠근다. */ if(requestPaid(request)&&lockedPkg&&lockedPkg!=='ask'&&(kept.package??'')!==lockedPkg)throw fail('이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.',409);
+    /* GD5(v3): 결제를 확인한 의뢰는 확인 전이라도 패키지를 바꾸지 않는다 — 결제한 구성과 만드는 구성이 갈리지 않게. */ const lockedPkg=request.answers?.package||''; /* GE6(v4): 미정('' · ask)으로 결제가 확인된 의뢰는 고객이 실제 구성을 채울 수 있고, 한 번 정해지면 잠근다. */ if(requestPaid(request)&&lockedPkg&&lockedPkg!=='ask'&&(kept.package??'')!==lockedPkg){/* 12-18 크몽 직통 입구(설계 검토 CA6): 쓰는 중에 담당자가 크몽 선결제를 적으면 손님 화면이 앞 구성을 실어 올 수 있다 — 쓰는 중이면 결제한 구성으로 맞춰 받고, 보낸 뒤에는 지금처럼 막는다. */ if(request.status==='writing')kept.package=lockedPkg;else throw fail('이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.',409);}
     /* GE2(v4 · 설계검토): 저장 중 이메일이 바뀌면 앞 주소에 받은 후속 안내 동의를 끄고, 동의한 주소(marketingConsentEmail)와 다른 주소로는 자동 저장만으로 동의가 다시 켜지지 않게 한다. */ const consentEmail=String(request.marketingConsentEmail??(request.answers?.marketingConsent===true?request.answers?.email:'')??'').trim().toLowerCase(),nextEmail=String(kept.email||'').trim().toLowerCase(); if(!strict&&kept.marketingConsent===true&&(!consentEmail||consentEmail!==nextEmail))kept.marketingConsent=false;
     // 판 4(설계 4-5 · 5판 D8): 방 안 의뢰서는 내 모델 다시 쓰기를 시작하지 않는다(스위치와 상관없이) — 다시 쓰기 의뢰로 생긴 프로젝트가 이미 고른 persona만 그대로 두고 카탈로그 모델 · 헤어를 비운다.
     if(kept.modelChoice==='persona'){if(!(object(row?.workspaceRequest)&&request.answers?.modelChoice==='persona'))throw fail('내 모델 다시 쓰기는 「내 모델」에서 시작해 주세요.',409);kept.models=[];kept.hair='';}
@@ -872,6 +873,9 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     studio.request={...request,answers:kept,...(stale.size?{droppedModels:[...stale].slice(0,4)}:{}),...(strict?{status:'submitted',number:request.number||requestNumber(now),submittedAt:request.submittedAt||now,consentAt:now,marketingConsentEmail:kept.marketingConsent===true?nextEmail:''}:!kept.marketingConsent&&consentEmail&&consentEmail!==nextEmail?{marketingConsentEmail:''}:{}),...audit,updatedAt:now};
     return;
   }
+  /* 크몽 주문 직통 입구(12-18 설계 3절): 손님이 의뢰서를 쓰기 전에도 크몽 선결제를 적는다. 의뢰서 틀이 없으면 손님이 처음 저장할 때와 같은 빈 틀(writing)을 만들고
+     그 위에 결제를 적는다 — 아직 아무것도 오가지 않은 새 프로젝트(의뢰 흐름)만. 결제 확인이 실패하면 트랜잭션이 틀째 되돌린다. */
+  if(!studio.request&&action==='payment_confirm'&&staff&&input.prepaid===true&&usesRequestFlow(row,studio))studio.request={...request};
   if(!studio.request)throw fail('의뢰서가 아직 없어요.',409);
   // 작업 소식(운영 조각 4): 거둔 그림 중 지울 파일 이름을 돌려준다 — 파일은 커밋 뒤에 지운다(pulse-studio.mjs staffMutate → server.mjs).
   if(['progress_save','progress_post','progress_withdraw'].includes(action))return applyProgressAction({studio,row,input,stamp,locale});
@@ -1062,7 +1066,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(input.prepaid!==undefined&&typeof input.prepaid!=='boolean')throw fail('선결제 값을 확인해 주세요.');
     const prepaid=input.prepaid===true;
     if(prepaid&&input.channel!==undefined&&input.channel!=='kmong')throw fail('선결제는 크몽에서 받은 결제만 적을 수 있어요.');
-    if(prepaid?!['submitted','asking','confirmed'].includes(request.status):request.status!=='confirmed')throw fail(prepaid?'접수된 의뢰서에만 크몽 선결제를 적을 수 있어요.':'의뢰서 확인을 먼저 끝내 주세요.',409);
+    /* 12-18 크몽 직통 입구: 손님이 쓰는 중(writing)인 의뢰서에도 크몽 선결제를 적는다 — 받으실 날은 그대로 의뢰서를 확인할 때 센다(GC4). */ if(prepaid?!['writing','submitted','asking','confirmed'].includes(request.status):request.status!=='confirmed')throw fail(prepaid?'접수된 의뢰서에만 크몽 선결제를 적을 수 있어요.':'의뢰서 확인을 먼저 끝내 주세요.',409);
     if(requestPaid(request))throw fail('결제를 이미 확인했어요.',409);
     if(input.kmongOrderNo!==undefined&&(typeof input.kmongOrderNo!=='string'||input.channel!=='kmong'&&!prepaid))throw fail('크몽 주문 번호는 크몽 결제에만 적어 주세요.');
     const kmongOrderNo=kmongOrder(input.kmongOrderNo);
@@ -1070,6 +1074,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(prepaid&&!kmongOrderNo)throw fail('크몽 선결제는 크몽 주문 번호를 함께 적어 주세요.');
     /* GA24(v4-r2): 크몽에서 실제로 산 구성을 담당자가 함께 적으면 의뢰서 구성을 그 구성으로 잠그고 납기도 그 구성으로 센다. */ if(input.package!==undefined&&(!prepaid||!['s15','s30','s60','corp','photo'].includes(input.package)))throw fail('구매 구성을 확인해 주세요.');
     const confirmedPkg=input.package||'';
+    /* 12-18 구현 검수 CB1: 쓰는 중인 의뢰서의 구성 칸은 손님이 고르는 중인 값이라 결제 구성으로 삼지 않는다 — 크몽에서 실제로 산 구성을 함께 받아야 잠근다. */ if(prepaid&&request.status==='writing'&&!confirmedPkg)throw fail('손님이 아직 의뢰서를 쓰는 중이에요. 크몽에서 실제로 산 구성을 함께 골라 주세요.',400);
     /* GA1 · GA2 · GA5(v4-r5): 크몽 선결제는 방향 제안이나 시안이 나가기 전(접수 · 검토 단계)에만 확인한다. 이미 제안 · 시안이 나간 의뢰는 일반 결제 확인을 쓴다. */ if(prepaid&&(request.directionProposal||(request.rounds||[]).length>0))throw fail('이미 방향 제안이나 시안이 나간 의뢰는 일반 결제 확인을 써 주세요.',409);
     /* GA26(v4-r3): 구성이 미정인 의뢰의 크몽 선결제는 실제로 산 구성을 함께 받아야 한다 — 납기가 비고 손님도 못 고치는 상태를 막는다. */ if(prepaid){const finalPkg=confirmedPkg||request.answers?.package||'';if(!finalPkg||finalPkg==='ask')throw fail('의뢰서 구성이 미정이에요. 크몽에서 실제로 구매하신 구성을 골라 주세요.',400);}
     if(input.ref!==undefined&&typeof input.ref!=='string')throw fail('입금 메모를 확인해 주세요.');

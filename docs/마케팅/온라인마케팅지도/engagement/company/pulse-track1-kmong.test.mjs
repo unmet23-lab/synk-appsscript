@@ -33,7 +33,16 @@ test('크몽 선결제: 의뢰서 확인 전에도 크몽 주문 번호로 결�
   assert.throws(()=>act(studio,{action:'payment_confirm',prepaid:'yes'}),/선결제 값/);
   assert.throws(()=>act(studio,{action:'payment_confirm',prepaid:true,kmongOrderNo:'<script>'}),/4~40자/);
   assert.throws(()=>act(studio,{action:'payment_confirm',prepaid:true},{staff:false}),error=>error.status===403);
-  assert.throws(()=>act(studioOf({status:'writing'}),{action:'payment_confirm',prepaid:true}),error=>error.status===409);
+  // 12-18 크몽 직통 입구: 손님이 쓰는 중(writing)인 의뢰서에도 선결제를 적는다. 보내기 전이라 받으실 날은 비워 두고, 끝난 의뢰(취소)는 그대로 막는다.
+  // 쓰는 중인 의뢰서의 구성 칸은 손님이 고르는 중인 값이라 결제 구성으로 삼지 않는다 — 산 구성을 함께 받아야 한다(구현 검수 CB1).
+  assert.throws(()=>act(studioOf({status:'writing'}),{action:'payment_confirm',prepaid:true,kmongOrderNo:'2026-4321'}),error=>error.status===400&&/쓰는 중이에요/.test(error.message));
+  const writing=studioOf({status:'writing'});act(writing,{action:'payment_confirm',prepaid:true,kmongOrderNo:'2026-4321',package:'s30'});assert.deepEqual([writing.request.status,writing.request.payment.status,writing.request.payment.prepaid,writing.request.payment.dueDate,writing.request.answers.package],['writing','confirmed',true,undefined,'s30']);
+  // 쓰는 중에 결제가 확인된 뒤 옛 화면이 앞 구성을 실어 와도 결제한 구성으로 받는다 — 정규화 전에 맞춰 사진 · 영상 칸이 결제 구성을 따른다(구현 검수 CB2).
+  act(writing,{action:'request_save',answers:answers({package:'s15',oneThing:'두 번 톡'})},{staff:false});assert.deepEqual([writing.request.answers.package,writing.request.answers.oneThing],['s30','두 번 톡']);
+  // 보내기는 바꿔치지 않는다: 옛 화면이 앞 구성으로 보내면 409로 돌려보내고 의뢰서는 쓰는 중 그대로 둔다 — 결제 구성으로 맞춘 확인 화면을 본 뒤 다시 보낸다(구현 검수 B1).
+  assert.throws(()=>act(writing,{action:'request_submit',answers:answers({package:'s15',consent:true,rights:true})},{staff:false}),error=>error.status===409&&/결제하신 구성으로 맞췄어요/.test(error.message));assert.deepEqual([writing.request.status,writing.request.answers.package],['writing','s30']);
+  act(writing,{action:'request_submit',answers:answers({package:'s30',consent:true,rights:true})},{staff:false});assert.deepEqual([writing.request.status,writing.request.answers.package],['submitted','s30']);
+  assert.throws(()=>act(studioOf({status:'cancelled'}),{action:'payment_confirm',prepaid:true,kmongOrderNo:'2026-4321'}),error=>error.status===409);
   // 크몽 선결제는 주문 번호가 있어야 한다(GC5).
   assert.throws(()=>act(studioOf(),{action:'payment_confirm',prepaid:true}),error=>error.status===400&&/크몽 주문 번호를 함께/.test(error.message));
   assert.throws(()=>act(studioOf(),{action:'payment_confirm',prepaid:true,kmongOrderNo:''}),/크몽 주문 번호를 함께/);
@@ -621,7 +630,7 @@ test('v4-r3 실전 경계: 구성 변경 차단 · 미정 구성 선결제 · �
     act(free,{action:'request_confirm'});assert.equal(free.request.payment.dueDate,'2026-12-21');
   }
   const src=name=>readFileSync(new URL('./public/pulse-app/'+name,import.meta.url),'utf8'),app=src('app.mjs'),flow=src('request-flow.mjs');
-  assert.ok(app.includes("openDialog('desk-kmong-prepaid',{needPackage:!s.project?.studio?.request?.answers?.package||s.project.studio.request.answers.package==='ask'})"));
+  assert.ok(app.includes("openDialog('desk-kmong-prepaid',{needPackage:s.project?.studio?.request?.status==='writing'||!s.project?.studio?.request?.answers?.package||s.project.studio.request.answers.package==='ask'})"),'쓰는 중이거나 구성 미정이면 산 구성을 반드시 고른다(구현 검수 CB1)');
   assert.match(unescape(dialogContent('desk-kmong-prepaid',{needPackage:true})),/<select name="package" required><option value="">구매한 구성을 골라 주세요<\/option><option value="s15">s15<\/option>/);
   assert.doesNotMatch(unescape(dialogContent('desk-kmong-prepaid',{needPackage:true})),/현재 의뢰서 구성 유지/);
   // GA2 · GA14 · GA18: 보내는 중(응답 미확정 포함)에는 이메일 칸이 잠기고, 오타 수정 단추 · 입력 이벤트가 이메일 · 동의 값을 바꾸지 않는다.

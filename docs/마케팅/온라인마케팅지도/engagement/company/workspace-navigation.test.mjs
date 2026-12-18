@@ -143,7 +143,7 @@ test('when the window refuses to leave (PC Workspace app) the customer is told t
   const stuck=routingGlobals({leaves:false}),f=accessFormFixture({globals:stuck});f.handle(customer);
   const sent=await f.submit('wa-code',{code:token});await settle();
   assert.deepEqual(stuck.waits,[2000]);
-  assert.match(sent.error.textContent,/^PULSE 고객 초대예요\. 고객 방이 열리지 않았다면 .*workspace\.example\.test\/pulse-app\/ 을 열고 「담당자에게 받은 링크로 열기」에 붙여 넣어 주세요\.$/);
+  assert.match(sent.error.textContent,/^PULSE 고객 초대예요\. 고객 방이 열리지 않았다면 .*workspace\.example\.test\/pulse-app\/ 을 열고 「초대코드로 열기」에 넣어 주세요\.$/);
   assert.doesNotMatch(sent.error.textContent,new RegExp(token),'the invite code itself is not repeated on screen');
   const link=accessFormFixture({globals:routingGlobals({leaves:false})});link.handle(customer);
   link.run("state.authMode='join';state.authToken='"+token+"';waInspectInvite()");await settle();

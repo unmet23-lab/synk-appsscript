@@ -93,7 +93,7 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   const seatOf=row=>seats&&row?.studio?.request?seats.seatFor(row):null;
   function customerState(token){const {row}=customer(token),result=clientProjects.read(token),mail=customerMail(row),seat=seatOf(row),persona=personaService?.customerView(row,localeOf(row)),removed=persona?null:personaService?.removedView?.(row);return {...result,project:{...localized(row,{...result.project,studio:view(row),requestFlow:usesRequestFlow(row,studioOf(row)),...(mail?{mail}:{}),...(seat?{seat}:{})}),...(persona?{persona}:{}),...(removed?{personaRemoved:removed}:{})}};}
   function staffState(user,projectId){
-    const row=clientProjects.project(user,projectId),{inviteHash,inviteRevision,notificationEvents,studio,requestRetentionNotice,retirePendingUnlink,...safe}=row;
+    const row=clientProjects.project(user,projectId),{inviteHash,inviteRevision,inviteCodeHash,inviteCodeRevision,notificationEvents,studio,requestRetentionNotice,retirePendingUnlink,...safe}=row;
     let canEdit=true;try{clientProjects.project(user,projectId,true);}catch{canEdit=false;}
     // Staff media must use staff routes. A staff session cannot impersonate
     // a customer's capability merely to render an image or video.
@@ -188,6 +188,20 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   function customerMutate(token,csrf,input){return store.transaction(()=>{const {row}=customerWrite(token,csrf);mutate(row,input);return customerState(token);});}
   // removed: 작업 소식에서 거둬 기록을 뺀 그림 파일(운영 조각 4) — 이 트랜잭션이 커밋된 뒤 부른 쪽(server.mjs)이 디스크에서 지운다. 없으면 키가 없다.
   function staffMutate(user,projectId,input){return store.transaction(()=>{const row=clientProjects.project(user,projectId,true),outcome=mutate(row,input,user),state=staffState(user,projectId);return outcome?.removed?{...state,removed:outcome.removed}:state;});}
+  // 크몽 주문으로 방 열기(12-18 설계 3절 · 설계 검토 CA1): 새 프로젝트와 크몽 선결제를 한 트랜잭션에 적는다 — 결제 확인이 막히면(겹치는 주문 번호 등) 프로젝트도 만들지 않아
+  // 의뢰서 틀 없는 빈 방이 남지 않는다. 초대는 그다음 요청이고, 실패해도 데스크의 「초대 링크 만들기」로 이어 한다.
+  function createKmongProject(user,input){
+    if(!object(input)||!object(input.kmong))throw fail('크몽 주문 칸을 확인해 주세요.');
+    const {kmong,...fields}=input;keys(kmong,['orderNo','package','paidOn']);
+    if(typeof kmong.orderNo!=='string'||!kmong.orderNo.trim())throw fail('크몽 주문 번호를 적어 주세요.');
+    if(typeof kmong.package!=='string'||!kmong.package)throw fail('크몽에서 산 구성을 골라 주세요.');
+    if(kmong.paidOn!==undefined&&typeof kmong.paidOn!=='string')throw fail('결제한 날을 확인해 주세요.');
+    return store.transaction(()=>{
+      const created=clientProjects.save(user,fields),row=clientProjects.project(user,created.project.id,true);
+      mutate(row,{action:'payment_confirm',revision:row.revision,prepaid:true,channel:'kmong',kmongOrderNo:kmong.orderNo,package:kmong.package,...(kmong.paidOn?{paidOn:kmong.paidOn}:{})},user);
+      return {project:staffState(user,row.id).project};
+    });
+  }
   function assertCustomerUpload(token,csrf,value){const {row}=customerWrite(token,csrf);revision(row,value);capacity(studioOf(row).assets,120);return row;}
   // purpose 'progress': 작업 소식 그림 — 의뢰서가 있는 프로젝트에서 소식 전용 그림 40장까지(pulse-progress.mjs).
   function assertStaffUpload(user,projectId,value,{purpose=''}={}){const row=clientProjects.project(user,projectId,true);revision(row,value);const studio=studioOf(row);capacity(studio.assets,120);if(purpose==='progress')assertProgressUpload(studio,{now:clock()});return row;}
@@ -257,5 +271,5 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   // 서버 안에서만 부른다: 자동 안내가 읽는 고객 화면 사실(고객용 프로젝트 보기 + 고객에게 공개된 스튜디오).
   // 자동 안내의 근거(손님 보기). 이 건의 제작 자리(seat)도 손님 방과 같이 싣는다(6-B 서버 검수 GA2).
   function customerSnapshot(projectId){const row=store.get('clientProjects',projectId);if(!row)throw fail('그 프로젝트를 찾지 못했어요.',404);const seat=seatOf(row);return {...clientProjects.customerSnapshot(projectId),studio:view(row),...(seat?{seat}:{})};}
-  return {addRequestFile,removeRequestFile,addMessagePhoto,sweepMessageUploads,customerState,staffState,customerMutate,staffMutate,assertCustomerUpload,assertStaffUpload,customerUpload,staffUpload,customerMedia,staffMedia,customerAction,customerSnapshot};
+  return {addRequestFile,removeRequestFile,addMessagePhoto,sweepMessageUploads,customerState,staffState,customerMutate,staffMutate,createKmongProject,assertCustomerUpload,assertStaffUpload,customerUpload,staffUpload,customerMedia,staffMedia,customerAction,customerSnapshot};
 }

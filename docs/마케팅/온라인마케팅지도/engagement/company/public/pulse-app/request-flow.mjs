@@ -257,20 +257,23 @@ function fitCarryBlock(a){
 }
 const views={
   what(a,step,i,n,ctx={}){
+    /* 12-18 결제가 확인된 의뢰서(크몽 주문으로 연 방 포함)는 갈래 카드에 「…부터」 가격을 보이지 않는다. 이미 낸 손님에게 값을 다시 묻는 것처럼 읽히지 않게. */
     const group=ctx.group||groupOf(a.kind)?.id||'',guess=ctx.guess||{},product=GROUPS[0];
     return ask(step,i,n,t('무엇을 만들까요?'),t('고르신 것에 따라 준비하실 것이 달라져요.'),
-      `<div class="sx-rows is-groups" role="radiogroup" aria-label="${esc(t('만들 것'))}">${GROUPS.map((item,index)=>row({i:index,label:t(item.label),note:t(item.note),on:group===item.id,rec:guess.tried&&guess.group===item.id,attr:`data-do="group" data-id="${item.id}"`,meta:`<span class="sx-small">${esc(t('{price}부터',{price:price(groupPrice(item))}))}</span>`})).join('')}</div>`+
+      `<div class="sx-rows is-groups" role="radiogroup" aria-label="${esc(t('만들 것'))}">${GROUPS.map((item,index)=>row({i:index,label:t(item.label),note:t(item.note),on:group===item.id,rec:guess.tried&&guess.group===item.id,attr:`data-do="group" data-id="${item.id}"`,meta:ctx.paid?'':`<span class="sx-small">${esc(t('{price}부터',{price:price(groupPrice(item))}))}</span>`})).join('')}</div>`+
       (group==='product'?`<div class="sx-sub" data-in data-kind-more><span class="sx-small">${esc(t('어떤 제품인가요?'))}</span><div class="sx-chips" role="group" aria-label="${esc(t('제품 업종'))}">${product.kinds.map(id=>chip(t(KINDS.find(item=>item.id===id).label),a.kind===id,`data-do="kind" data-id="${id}"`)).join('')}</div></div>`:'')+
       guessView(guess));
   },
-  where(a,step,i,n){
-    const group=groupOf(a.kind)||GROUPS[0],ids=[...new Set([...(a.package&&a.package!=='ask'&&!group.packages.includes(a.package)?[a.package]:[]),...group.packages])],pkgs=ids.map(id=>PACKAGES.find(item=>item.id===id)).filter(Boolean);
+  where(a,step,i,n,ctx={}){
+    /* 12-18 결제가 확인된 구성(크몽 주문으로 연 방 포함)은 그 구성 하나만 값 없이 보이고, 추천 · 사진 상품 권유를 빼서 다시 고르는 장처럼 읽히지 않게 한다. 서버와 package()가 바꾸기를 막는 것은 그대로다. */
+    const locked=ctx.paidPackage||'';
+    const group=groupOf(a.kind)||GROUPS[0],ids=locked?[locked]:[...new Set([...(a.package&&a.package!=='ask'&&!group.packages.includes(a.package)?[a.package]:[]),...group.packages])],pkgs=ids.map(id=>PACKAGES.find(item=>item.id===id)).filter(Boolean);
     const shape=item=>item.ratio==='9:16'?t('세로 화면'):item.ratio==='1:1'?t('정사각 화면'):t('가로 화면');
-    return ask(step,i,n,t('어디에 올리고, 얼마나 길게 할까요?'),t('모르시면 추천대로 두셔도 돼요.'),
+    return ask(step,i,n,locked?t('어디에 올릴까요?'):t('어디에 올리고, 얼마나 길게 할까요?'),locked?t('결제하신 구성 그대로 만들어요.'):t('모르시면 추천대로 두셔도 돼요.'),
       `<p class="sx-small sx-q-sub" data-in>${esc(t('올릴 곳 · 여러 곳을 고를 수 있어요'))}</p><div class="sx-tiles is-four" data-in role="group" aria-label="${esc(t('올릴 곳'))}">${CHANNELS.map(item=>tile({on:a.channels.includes(item.id),attr:`data-do="channel" data-id="${item.id}" aria-pressed="${a.channels.includes(item.id)?'true':'false'}"`,pic:screenPic(item),label:t(item.label),note:shape(item),rec:group.channel===item.id})).join('')}</div>`+
-      `<p class="sx-small sx-q-sub" data-in>${esc(t('길이'))}</p><div class="sx-tiles${pkgs.length===4?' is-four':''}" data-in role="radiogroup" aria-label="${esc(t('길이와 구성'))}">${pkgs.map(item=>tile({on:a.package===item.id,attr:`data-do="package" data-id="${item.id}" role="radio" aria-checked="${a.package===item.id?'true':'false'}"`,pic:lenPic(item),label:t(item.label),note:t(item.title),meta:`<span class="sx-small">${esc(t('{price}부터',{price:price(item.price)}))}</span><span class="sx-small sx-row-terms">${esc(termsOf(item))}</span>`,rec:group.package===item.id})).join('')}</div>`+
-      `<p class="sx-small sx-q-why" data-in>${esc(t(group.why))}</p>`+
-      (pkgs.some(item=>item.photo)?`<p class="sx-small sx-q-starter" data-in>${esc(t('영상이 처음이라 부담되시면 사진 상품으로 제품 느낌부터 먼저 확인해 보실 수 있어요. 첫 장을 먼저 보신 뒤 나머지를 만들어요.'))}</p>`:'')+
+      `<p class="sx-small sx-q-sub" data-in>${esc(locked?t('결제하신 구성'):t('길이'))}</p><div class="sx-tiles${pkgs.length===4?' is-four':''}" data-in role="radiogroup" aria-label="${esc(locked?t('결제하신 구성'):t('길이와 구성'))}">${pkgs.map(item=>tile({on:a.package===item.id,attr:`data-do="package" data-id="${item.id}" role="radio" aria-checked="${a.package===item.id?'true':'false'}"`,pic:lenPic(item),label:t(item.label),note:t(item.title),meta:`${locked?'':`<span class="sx-small">${esc(t('{price}부터',{price:price(item.price)}))}</span>`}<span class="sx-small sx-row-terms">${esc(termsOf(item))}</span>`,rec:!locked&&group.package===item.id})).join('')}</div>`+
+      (locked?'':`<p class="sx-small sx-q-why" data-in>${esc(t(group.why))}</p>`)+
+      (!locked&&pkgs.some(item=>item.photo)?`<p class="sx-small sx-q-starter" data-in>${esc(t('영상이 처음이라 부담되시면 사진 상품으로 제품 느낌부터 먼저 확인해 보실 수 있어요. 첫 장을 먼저 보신 뒤 나머지를 만들어요.'))}</p>`:'')+
       `<label class="sx-tick" data-in><input type="checkbox" data-bind="paid" ${a.paid?'checked':''}><span>${esc(t('광고비를 써서 돌릴 거예요'))}</span><small class="sx-small">${esc(t('심사에 필요한 표시와 규격까지 함께 챙겨 드려요.'))}</small></label>`);
   },
   // 광고할 것(3판 12-05): 이름 화면(칸 하나)을 자료 화면 맨 위로 합쳤다. 이름 → 주소 → 파일 칸 차례라, 주소만 적은 손님은 사진 칸이 「있으면」으로 바뀐 것을 바로 본다.
@@ -509,7 +512,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(saving){saveAgain=true;return saving;}
     saving=(async()=>{
       const mark=$('[data-saved]');let ok=true;
-      try{/* GA2(v4-r2): 저장을 보낸 그 구성만 잠근다 — 저장하는 동안 바꾼 화면 선택은 서버에 잠긴 구성으로 되돌린다. */const savedPkg=a.package;await backend.save?.(a,step().id);if(ctx.paid&&!ctx.paidPackage&&savedPkg&&savedPkg!=='ask'){ctx.paidPackage=savedPkg;if(a.package!==savedPkg){const prevPkg=a.package;a.package=savedPkg;/* GA4(v4-r5): 확인 화면(review)과 사진↔영상 전환(files 슬롯 변경)만 본문을 다시 그리고, 같은 슬롯의 입력 단계는 포커스를 지킨다. */const slotChanged=Boolean(pkgOf({package:prevPkg})?.photo)!==Boolean(pkgOf(a)?.photo);if(step().id==='where')setRows('package',a.package);else if((step().id==='review'||step().id==='files'&&slotChanged)&&!busy)render(0,{focus:false});renderSlate();}}mark.classList.remove('is-error');mark.textContent=t('저장됨');mark.getAnimations?.().forEach(item=>item.cancel());play(mark,[{opacity:0},{opacity:1,offset:.2},{opacity:1,offset:.8},{opacity:0}],{duration:1600});}
+      try{/* GA2(v4-r2): 저장을 보낸 그 구성만 잠근다 — 저장하는 동안 바꾼 화면 선택은 서버에 잠긴 구성으로 되돌린다. */const savedPkg=a.package;await backend.save?.(a,step().id);if(ctx.paid&&!ctx.paidPackage&&savedPkg&&savedPkg!=='ask'){ctx.paidPackage=savedPkg;if(a.package!==savedPkg){const prevPkg=a.package;a.package=savedPkg;/* GA4(v4-r5): 확인 화면(review)과 사진↔영상 전환(files 슬롯 변경)만 본문을 다시 그리고, 같은 슬롯의 입력 단계는 포커스를 지킨다. */const slotChanged=Boolean(pkgOf({package:prevPkg})?.photo)!==Boolean(pkgOf(a)?.photo);if(step().id==='where')setRows('package',a.package);else if((step().id==='review'||step().id==='files'&&slotChanged)&&!busy)render(0,{focus:false});renderSlate();}}if(syncPaid()&&!busy&&['what','where','review','files'].includes(step().id)){render(0,{focus:false});renderSlate();}mark.classList.remove('is-error');mark.textContent=t('저장됨');mark.getAnimations?.().forEach(item=>item.cancel());play(mark,[{opacity:0},{opacity:1,offset:.2},{opacity:1,offset:.8},{opacity:0}],{duration:1600});}
       catch{ok=false;mark.getAnimations?.().forEach(item=>item.cancel());mark.classList.add('is-error');mark.textContent=t('저장하지 못했어요. 다시 시도할게요');if(!closed)saveTimer=setTimeout(writeNow,8000);}
       saving=null;
       if(saveAgain){saveAgain=false;return writeNow();}
@@ -795,6 +798,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     const last=next.querySelector('.sx-slot-frame img:last-of-type');if(last)play(last,[{opacity:0,transform:'scale(1.06)'},{opacity:1,transform:'scale(1)'}],{duration:560});
   }
   const loadImage=url=>new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=reject;image.src=url;});
+  /* 구현 검수 B1: 쓰는 중에 담당자가 크몽 결제를 적으면 서버가 쥔 결제 구성으로 화면을 맞춘다 — 값을 감추고 산 구성 하나만 보인다. 바뀐 것이 있으면 참. */
+  function syncPaid(){const live=backend.paidNow?.()||'',prepaid=!!backend.prepaidNow?.();if(!live||ctx.paid&&ctx.paidPackage===live&&a.package===live&&ctx.prepaid===prepaid)return false;ctx.paid=true;ctx.paidPackage=live;ctx.prepaid=prepaid;a.package=live;return true;}
   async function submit(){
     /* 보내는 동안(GB1)에는 후속 안내 동의 칸도 잠근다 — 보낸 값과 화면의 값이 갈리지 않게. 잠금은 화면 상태(view.sending)라 언어를 바꿔 다시 그려도 그대로다(GB1 v3). */ const button=$('[data-do="next"]'),lock=on=>{view.sending=on;const marketing=form.querySelector('[data-bind="marketingConsent"]');if(marketing)marketing.disabled=on;const email=form.querySelector('[data-bind="email"]');if(email)email.disabled=on;};button.disabled=true;lock(true);$('[data-next-label]').textContent=t('보내는 중');showError('');clearTimeout(saveTimer);saveTimer=0;
     defaultContactLocale();
@@ -804,6 +809,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
       // 아직이라고 확인될 때만 동의 칸을 푼다. 알 수 없으면 동의 칸은 잠근 채 「다시 보내기」만 연다(보낸 값과 같은 값으로 다시 보낸다).
       /* CB4(v4): 409도 서버 상태를 확인해 아직 보내지 않았다고 확인될 때만 동의 칸을 푼다. */ const state=(!error?.status||error.status===409)&&backend.sentState?await backend.sentState():'draft';
       if(state==='sent')try{const receipt=await backend.submit(a);sent=receipt;view.sending=false;rememberSent(a.name,receipt.at);showReceipt(receipt);return;}catch{}
+      /* 구현 검수 B1: 결제 구성과 달라 돌아온 보내기는 결제 구성으로 맞춘 확인 화면을 다시 보이고, 손님이 확인한 뒤 다시 보내게 한다. */ if(state==='draft'&&error?.status===409&&syncPaid()){lock(false);if(!busy)render(0,{focus:false});renderSlate();const again=$('[data-do="next"]');if(again)again.disabled=false;$('[data-next-label]').textContent=t('다시 보내기');showError(t(error.message));return;}
       $('[data-next-label]').textContent=t('다시 보내기');button.disabled=false;if(state==='draft')lock(false);showError(error.message||t('보내지 못했어요. 다시 시도해 주세요.'));
     }
   }

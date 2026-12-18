@@ -31,7 +31,7 @@ test('the receiving day counts calendar days and rolls over months and years',()
 test('the request form shows days and revisions next to the price and before sending, without promising a date it cannot keep',()=>{
   const flow=read('request-flow.mjs');
   // 다국어 판 2: 글은 번역 틀을 지나고(한국어 화면은 글자 그대로) 자리 · 조건은 그대로다.
-  assert.ok(flow.includes("meta:`<span class=\"sx-small\">${esc(t('{price}부터',{price:price(item.price)}))}</span><span class=\"sx-small sx-row-terms\">${esc(termsOf(item))}</span>`"));
+  assert.ok(flow.includes("meta:`${locked?'':`<span class=\"sx-small\">${esc(t('{price}부터',{price:price(item.price)}))}</span>`}<span class=\"sx-small sx-row-terms\">${esc(termsOf(item))}</span>`"),'값 옆에 일수와 수정 횟수 · 결제가 확인된 구성(12-18)은 값 없이 일수와 수정 횟수만');
   assert.ok(flow.includes("t('결제는 방향과 글 콘티를 보신 뒤에 해서, 오늘 보내시면 {day}쯤 받으실 수 있어요.',{day:MARK}),dueDay({days:pkg.days+PAY_LEAD}))"),'only the check before sending names a day, and only as an estimate counted from payment');
   assert.ok(flow.includes(":pkg?.days?t('결제한 날부터 {days}일',{days:pkg.days}):pkg?t('구성에 맞춰 함께 정해요'):'']"),'the receipt carries the rule, not a date (a paid order shows the date fixed at payment — GA16 v4-r2)');
   assert.doesNotMatch(flow,/data-cuts-line/,'세 막(11-26): 길이는 그림 칸의 막대로 보여 「컷 0」 줄이 없다');

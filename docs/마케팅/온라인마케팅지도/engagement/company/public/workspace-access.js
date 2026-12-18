@@ -293,9 +293,9 @@ function waPaintInvite(){
 // 공통 조회의 거절(400 · 403)만 「고객 초대가 아님」이다. 한도(429) · 장애(5xx) · 연결 끊김은 초대 종류를 모르는 것이라 만료라고 말하지 않는다.
 // PC의 SYNK Workspace 앱 창은 고객 방 주소로 옮기지 못하고(첫 화면 경로만 허락한다), Platform 창 안의 Workspace 뷰는 옮기지 않고 시스템 브라우저로 연다.
 // 둘 다 이 문서가 남는다. 옮긴 뒤에도 문서가 남아 있으면 브라우저로 여는 길을 알리되, 브라우저가 이미 열었거나 느린 망일 수 있어 단정하지 않는다.
-// 고객 방 첫 화면에는 「초대 코드」 칸이 없다. 초대는 「담당자에게 받은 링크로 열기」에 붙여 넣는다(pulse-app/film-home.mjs).
+// 고객 방 첫 화면의 「초대코드로 열기」 칸이 열두 자리 초대코드(12-18)와 링크를 함께 받는다(pulse-app/film-home.mjs).
 const WA_INVITE_LOOKUP_FAILED='초대 종류를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.',WA_ROUTE_WAIT_MS=2000;
-const waCustomerInviteElsewhere=()=>`PULSE 고객 초대예요. 고객 방이 열리지 않았다면 받은 초대 링크를 휴대폰이나 컴퓨터의 브라우저에서 열어 주세요. 코드만 있다면 브라우저에서 ${location.host}/pulse-app/ 을 열고 「담당자에게 받은 링크로 열기」에 붙여 넣어 주세요.`;
+const waCustomerInviteElsewhere=()=>`PULSE 고객 초대예요. 고객 방이 열리지 않았다면 받은 초대 링크를 휴대폰이나 컴퓨터의 브라우저에서 열어 주세요. 초대코드만 있다면 브라우저에서 ${location.host}/pulse-app/ 을 열고 「초대코드로 열기」에 넣어 주세요.`;
 async function waRouteCustomerInvite(token,still=()=>true){
   let result;
   try{result=await api('/api/invite/inspect',{token});}

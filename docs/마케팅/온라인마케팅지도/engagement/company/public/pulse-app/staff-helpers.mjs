@@ -4,6 +4,7 @@ import {PACKAGES,MODEL_LINES,KINDS} from './request-data.mjs';
 import {CASTING_MODELS} from './casting-catalog.mjs';
 
 export const KAKAO_STAGES=Object.freeze([
+  {key:'kmong',label:'크몽 주문 확인',hint:'크몽 주문으로 방을 만든 뒤 초대코드 안내'},
   {key:'received',label:'접수 확인',hint:'의뢰서를 받고 검토하기 전'},
   {key:'direction',label:'방향 제안',hint:'방향 두 안을 보낸 뒤'},
   {key:'progress',label:'진행 소식',hint:'만들거나 고치는 동안'},
@@ -16,6 +17,8 @@ export const KAKAO_STAGES=Object.freeze([
 ]);
 
 export const DEFAULT_KAKAO_TEMPLATES=Object.freeze({
+  // 크몽 주문 확인(12-18): 크몽 메시지에 붙인다. 링크 대신 사람이 칠 수 있는 초대코드와 https 없는 앱 주소를 쓴다(크몽 메시지가 외부 링크를 거를 수 있다).
+  kmong:'안녕하세요 {customer}님, SYNK PULSE입니다. 크몽 주문 확인했어요. workspace.synk.im/pulse-app 첫 화면의 「내 광고 방」에서 초대코드 {code}를 넣으시면 전용 방이 열려요. 제품 사진과 로고, 광고에 담을 이야기를 적어 주시면 바로 시작할게요.',
   received:'안녕하세요 {customer}님, SYNK PULSE입니다. 보내 주신 의뢰서 잘 받았어요. 평일 10시부터 19시 사이에 내용을 살펴보고, 혹시 빠진 것이 있으면 그 칸만 다시 여쭐게요. 아래 전용 링크에서 지금 어디까지 왔는지 편하게 보실 수 있어요.\n{link}',
   direction:'안녕하세요 {customer}님, SYNK PULSE입니다. 보내 주신 의뢰서를 바탕으로 방향 두 안을 준비해 두었어요. 아래 전용 링크에서 편한 쪽을 골라 주시면 바로 글 콘티를 써서 보내 드릴게요.\n{link}',
   progress:'안녕하세요 {customer}님, SYNK PULSE입니다. 현재 {title} 작업을 차분히 이어 가고 있어요. 따로 챙기실 부분은 없으니, 다음 확인하실 내용이 준비되면 다시 말씀드릴게요. 아래 전용 링크에서 지금 어디까지 왔는지도 편하게 보실 수 있어요.\n{link}',
@@ -68,7 +71,9 @@ export const ADDON_STATUS_LABEL=Object.freeze({
 
 // 우리가 만들거나 고치는 동안에는 「진행 소식」을 권한다. 아직 보내지 않은 것을 도착했다고 하거나, 고객이 할 일이 없는데 확인을 재촉하지 않는다.
 const OUR_TURN=['redirect','prepare','prepare-images','revise','make'];
-export function recommendedKakaoStage(state='',{payPhase='',reviewPhase=''}={}){
+export function recommendedKakaoStage(state='',{payPhase='',reviewPhase='',prepaid=false}={}){
+  // 크몽 선결제로 연 방에서 손님이 아직 의뢰서를 쓰기 전이면 초대코드 안내부터(12-18).
+  if(state==='write'&&prepaid)return 'kmong';
   if(state==='check')return 'received';
   if(OUR_TURN.includes(state))return 'progress';
   if(state==='direction')return 'direction';
@@ -80,17 +85,20 @@ export function recommendedKakaoStage(state='',{payPhase='',reviewPhase=''}={}){
   return 'nudge';
 }
 
-export function renderKakaoMessage(stageKey,project,{templates=null,inviteUrl=''}={}){
+// inviteCode: 화면이 기억하는 초대코드(12-18). {code}가 든 문구는 코드를 모르면 ''를 돌려준다 — 빈칸이나 「{code}」 그대로 손님에게 복사되지 않게(설계 검토 CA3).
+export function renderKakaoMessage(stageKey,project,{templates=null,inviteUrl='',inviteCode=''}={}){
   const key=Object.hasOwn(DEFAULT_KAKAO_TEMPLATES,stageKey)?stageKey:'nudge';
   const raw=(templates&&typeof templates[key]==='string'&&templates[key].trim())?templates[key]:DEFAULT_KAKAO_TEMPLATES[key];
   const r=project?.studio?.request||{};
   const customer=String(r.answers?.contactName||project?.customerName||r.answers?.company||'고객').trim()||'고객';
   const title=String(project?.title||'프로젝트').trim()||'프로젝트';
   const number=String(r.number||'').trim();
-  const link=String(inviteUrl||'').trim();
+  const link=String(inviteUrl||'').trim(),code=String(inviteCode||'').trim();
+  if(raw.includes('{code}')&&!code)return '';
   let filled=raw
     .replaceAll('{customer}',customer)
-    .replaceAll('{title}',title);
+    .replaceAll('{title}',title)
+    .replaceAll('{code}',code);
   if(number){
     filled=filled.replaceAll('{number}',number);
   }else{
