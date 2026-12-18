@@ -5,9 +5,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {createPhoneCalls, parseCallName, keepAsks, rowsOf, checkedDoc, PER_RUN} = require('../src/solio-phone-calls.cjs');
+const {createPhoneCalls, parseCallName, askedTopics, rowsOf, checkedDoc, PER_RUN, VERSION} = require('../src/solio-phone-calls.cjs');
 const {fromApp} = require('../src/solio-ops-sources.cjs');
 const {build} = require('../src/solio-ops-shop.cjs');
+const {phoneRow} = require('../src/solio-ops-shop-faq.cjs');
 
 const today = '2026-12-18';
 const now = () => new Date(2026, 11, 18, 15, 0, 0);
@@ -35,7 +36,7 @@ function fakeStt(answers = {}) {
   return {
     calls,
     ready: () => true,
-    transcribe: async file => { calls.push(path.basename(file)); const a = answers[path.basename(file)]; return typeof a === 'function' ? a() : a || {state: 'done', text: '주차는 어디에 하나요?'}; },
+    transcribe: async file => { calls.push(path.basename(file)); const a = answers[path.basename(file)]; return typeof a === 'function' ? a() : a || {state: 'done', topics: ['주차'], refused: false}; },
   };
 }
 const service = (p, acct, stt, more = {}) => createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, stt, now, ...more});
@@ -53,12 +54,15 @@ test('파일 이름이 번호와 날짜뿐일 때만 번호 통화로 읽고, �
   assert.deepEqual(parseCallName('01012345678_261318_143025.m4a'), {kind: 'contact'}); // 13월은 날짜가 아니라 남은 글이라 열지 않는다
 });
 
-test('받아쓴 글에서 묻는 문장만 남기고 번호와 메일 주소는 지운다', () => {
-  const text = keepAsks(['네 안녕하세요 솔리오 공방입니다.', '주차는 어디에 하나요?', '제 번호는 010-1234-5678이에요.',
-    '010 1234 5678로 문자 주실 수 있나요?', 'a.b@example.com으로 견적 보내 주실 수 있나요?', '카드 4111 1111 1111 1111 결제 가격이 얼마인가요?', '감사합니다.']);
-  assert.equal(text, '주차는 어디에 하나요?\n[번호]로 문자 주실 수 있나요?\n[주소]으로 견적 보내 주실 수 있나요?\n카드 [번호] 결제 가격이 얼마인가요?');
-  assert.equal(keepAsks(['네.', '알겠습니다.']), '');
-  assert.equal(keepAsks('주차 되나요?'), '');
+test('받아쓴 글에서 손님이 물은 주제만 뽑고 글은 넘기지 않는다', () => {
+  assert.deepEqual(askedTopics(['네 안녕하세요 솔리오 공방입니다.', '주차는 어디에 하나요?', '제 번호는 010-1234-5678이에요.',
+    '010 1234 5678로 문자 주실 수 있나요?', 'a.b@example.com으로 견적 보내 주실 수 있나요?', '카드 4111 1111 1111 1111 결제 가격이 얼마인가요?', '감사합니다.']),
+  {topics: ['주차', '가격', '결제'], refused: false});
+  assert.equal(askedTopics(['네.', '알겠습니다.']), null);
+  assert.equal(askedTopics('주차 되나요?'), null);
+  // 물었지만 아는 주제가 없는 통화도 살핀 건수에 들도록 빈 목록으로 넘긴다. 수신 거부 말이 나오면 거부로 넘긴다
+  assert.deepEqual(askedTopics(['혹시 그거 되나요?']), {topics: [], refused: false});
+  assert.deepEqual(askedTopics(['이제 연락하지 마세요.']), {topics: [], refused: true});
 });
 
 test('사업 점검은 휴대폰 폴더나 받아쓰기를 기다리지 않는다', async () => {
@@ -74,7 +78,7 @@ test('사업 점검은 휴대폰 폴더나 받아쓰기를 기다리지 않는�
 
 test('번호 통화만 받아쓰고 연락처 통화는 열지도 적지도 않으며 번호 원문은 장부에 남지 않는다', async () => {
   const p = place(), acct = account(), stt = fakeStt({
-    [`통화 녹음 ${NUMBER_B}_261217_110000.m4a`]: {state: 'done', text: '[번호]로 연락 주실 수 있나요?\n가격이 얼마인가요?'},
+    [`통화 녹음 ${NUMBER_B}_261217_110000.m4a`]: {state: 'done', topics: ['가격'], refused: false},
   });
   p.add(`통화 녹음 ${NUMBER_A}_261218_100000.m4a`);
   p.add(`통화 녹음 ${NUMBER_B}_261217_110000.m4a`);
@@ -136,7 +140,7 @@ test('받아쓰는 사이 계정이 바뀌면 끝난 글을 어느 장부에도 
   await begun;
   assert.equal(stt.calls, 1);
   acct.become('acct-b');
-  release({state: 'done', text: '주차는 어디에 하나요?'});
+  release({state: 'done', topics: ['주차'], refused: false});
   await svc.settle();
   assert.ok(!p.ledgerBytes().includes('주차'));
 
@@ -182,34 +186,42 @@ test('휴대폰 연결이 없거나 녹음 폴더가 없으면 조용히 상태�
   assert.equal((await signedOut.snapshot()).state, 'off');
 });
 
-test('장부 꼴이 다르거나 날짜가 지난 줄은 넘기지 않는다', () => {
+test('장부 꼴이 다르거나 날짜가 지난 줄은 넘기지 않고, 첫 판 장부의 글은 주제로 바꿔 버린다', () => {
   const doc = checkedDoc({version: 1, salt: 'a'.repeat(64), days: {}, calls: {
-    ['a'.repeat(24)]: {day: today, who: 'P' + 'b'.repeat(10), state: 'done', tries: 0, text: '주차 되나요?'},
+    ['a'.repeat(24)]: {day: today, who: 'P' + 'b'.repeat(10), state: 'done', tries: 0, text: '김철수인데 주차 되나요?'},
     ['c'.repeat(24)]: {day: '2026-10-01', who: 'P' + 'b'.repeat(10), state: 'done', tries: 0, text: '주차 되나요?'},
     ['d'.repeat(24)]: {day: today, who: NUMBER_A, state: 'done', tries: 0, text: '주차 되나요?'},
     ['e'.repeat(24)]: {day: today, who: 'P' + 'b'.repeat(10), state: 'skip', tries: 0},
     bad: {day: today, who: 'P' + 'b'.repeat(10), state: 'done', tries: 0, text: 'x'},
   }});
-  assert.deepEqual(rowsOf(doc, today).map(r => r.문의번호), ['call-' + 'a'.repeat(24)]);
+  assert.equal(doc.version, VERSION);
+  assert.deepEqual(rowsOf(doc, today).map(r => [r.문의번호, r.주제]), [['call-' + 'a'.repeat(24), ['주차']]]);
+  assert.doesNotMatch(JSON.stringify(doc), /김철수|되나요/);
   assert.notEqual(checkedDoc({version: 1, salt: 'nope', calls: {}, days: {}}).salt, 'nope');
+  // 지금 판 장부의 모르는 주제 열쇠와 겹친 열쇠는 버린다
+  const v2 = checkedDoc({version: VERSION, salt: 'a'.repeat(64), days: {}, calls: {['a'.repeat(24)]: {day: today, who: 'P' + 'b'.repeat(10), state: 'done', tries: 0, topics: ['가격', '없는주제', '주차', '가격']}}});
+  assert.deepEqual(v2.calls['a'.repeat(24)].topics, ['주차', '가격']);
 });
 
 test('사업 점검은 꼴이 맞는 전화 줄만 받는다', () => {
-  const good = {문의번호: 'call-' + 'a'.repeat(24), 건번호: 'P' + 'b'.repeat(10), 고객: 'P' + 'b'.repeat(10), 날짜: today, 방향: '수신', 내용: '주차 되나요?', 동의: ''};
+  const good = {문의번호: 'call-' + 'a'.repeat(24), 건번호: 'P' + 'b'.repeat(10), 고객: 'P' + 'b'.repeat(10), 날짜: today, 방향: '수신', 주제: ['주차'], 동의: ''};
+  const no = {...good, 문의번호: 'call-' + 'f'.repeat(24), 주제: [], 동의: '아니오'};
   const rows = [good, good, {...good, 문의번호: 'call-x'}, {...good, 문의번호: 'call-' + 'c'.repeat(24), 고객: NUMBER_A, 건번호: NUMBER_A},
-    {...good, 문의번호: 'call-' + 'd'.repeat(24), 방향: '발신'}, {...good, 문의번호: 'call-' + 'e'.repeat(24), 내용: 'x'.repeat(16001)}, null];
-  assert.deepEqual(fromApp({calls: {ok: true, rows}}, []).calls, [good]);
+    {...good, 문의번호: 'call-' + 'd'.repeat(24), 방향: '발신'}, {...good, 문의번호: 'call-' + 'e'.repeat(24), 주제: ['없는주제']},
+    {...good, 문의번호: 'call-' + '1'.repeat(24), 주제: ['주차', '주차']}, {...good, 문의번호: 'call-' + '2'.repeat(24), 주제: '주차'},
+    {...good, 문의번호: 'call-' + '3'.repeat(24), 동의: '네'}, {...good, 문의번호: 'call-' + '4'.repeat(24), 내용: '주차 되나요?', 주제: undefined}, no, null];
+  assert.deepEqual(fromApp({calls: {ok: true, rows}}, []).calls, [good, no]);
   assert.deepEqual(fromApp({calls: {ok: false, rows}}, []).calls, []);
   assert.deepEqual(fromApp({}, []).calls, []);
 });
 
 test('전화와 메일이 함께 있으면 반복 질문이 둘을 합쳐 세고, 메일만 있을 때의 집계는 그대로다', async () => {
   const mail = (id, 내용) => ({문의번호: 'm' + id, 건번호: '건' + id, 고객: '손님' + id, 날짜: today, 방향: '수신', 내용});
-  const call = (id, 내용, who) => ({문의번호: 'call-' + String(id).repeat(24).slice(0, 24), 건번호: who, 고객: who, 날짜: today, 방향: '수신', 내용, 동의: ''});
+  const call = (id, 주제, who, 동의 = '') => phoneRow({문의번호: 'call-' + String(id).repeat(24).slice(0, 24), 건번호: who, 고객: who, 날짜: today, 방향: '수신', 주제, 동의});
   const ctx = more => ({today, nowHHmm: '09:00', tables: {가게정보: [{출처: '기준', 항목: '주차', 내용: '건물 지하 1층을 이용해 주세요.', 확인일: today}],
     문의: [mail(1, '주차는 어디에 하나요?'), mail(2, '주차 되나요? 가격이 얼마인가요?')]}, files: [], sites: [], ...more});
   const [, mailOnly] = await build(ctx());
-  const [, both] = await build(ctx({faqRows: [call('a', '주차는 어디에 하나요?', 'P' + '1'.repeat(10)), call('b', '주차 되나요?\n가격이 얼마인가요?', 'P' + '2'.repeat(10))]}));
+  const [, both] = await build(ctx({faqRows: [call('a', ['주차'], 'P' + '1'.repeat(10)), call('b', ['주차', '가격'], 'P' + '2'.repeat(10))]}));
   assert.match(mailOnly.detail, /고객 메시지 2건을 살폈습니다\. 한 메시지/);
   assert.match(mailOnly.detail, /주차 질문 2건/);
   assert.doesNotMatch(mailOnly.detail, /휴대폰/);
@@ -217,6 +229,12 @@ test('전화와 메일이 함께 있으면 반복 질문이 둘을 합쳐 세고
   assert.match(both.detail, /주차 질문 4건/);
   assert.match(both.detail, /가격 질문 2건/);
   assert.doesNotMatch(JSON.stringify(both), /P1111111111|P2222222222/);
+  // 같은 손님이 같은 날 같은 주제로 다시 건 통화는 한 번만 세고, 수신을 거부한 손님의 통화는 세지 않는다
+  const [, again] = await build(ctx({faqRows: [call('a', ['주차'], 'P' + '1'.repeat(10)), call('c', ['주차'], 'P' + '1'.repeat(10)),
+    call('d', [], 'P' + '3'.repeat(10)), call('e', ['가격'], 'P' + '4'.repeat(10)), call('f', [], 'P' + '4'.repeat(10), '아니오')]}));
+  assert.match(again.detail, /고객 메시지 4건을 살폈습니다\. 그 가운데 2건은 휴대폰 통화를/);
+  assert.match(again.detail, /주차 질문 3건/);
+  assert.match(again.detail, /기록 1건을 제외했습니다/);
 });
 
 /* ── 검수 지적 뒤에 더한 시험(12-18) ── */
@@ -248,17 +266,17 @@ test('받아쓰기 프로세스: 경로는 표준 입력으로만 가고, 종료
     return {...got, call: f.seen[0]};
   };
   const ok = await run(exitWith(0, JSON.stringify({lines: ['주차는', '어디에 하나요?', '제 번호는 010-1234-5678이에요.']})));
-  assert.deepEqual(ok.v, {state: 'done', text: '주차는 어디에 하나요?'});
+  assert.deepEqual(ok.v, {state: 'done', topics: ['주차'], refused: false});
   assert.equal(ok.call.input, file);
   assert.ok(!ok.call.args.some(a => a.includes('5678')));
-  assert.deepEqual((await run(exitWith(0, JSON.stringify({lines: ['네 감사합니다.']})))).v, {state: 'empty', text: ''});
+  assert.deepEqual((await run(exitWith(0, JSON.stringify({lines: ['네 감사합니다.']})))).v, {state: 'empty'});
   assert.equal((await run(exitWith(23))).e, 'STT_SETUP');
-  assert.deepEqual((await run(exitWith(24))).v, {state: 'long', text: ''});
+  assert.deepEqual((await run(exitWith(24))).v, {state: 'long'});
   assert.equal((await run(exitWith(25))).e, 'STT_OPEN');
   assert.equal((await run(exitWith(1))).e, 'STT_FAILED');
   assert.equal((await run(exitWith(0, '{깨짐'))).e, 'STT_FAILED');
   const slow = await run(() => {}, {timeoutMs: 30});
-  assert.deepEqual(slow.v, {state: 'long', text: ''});
+  assert.deepEqual(slow.v, {state: 'long'});
   assert.ok(slow.call.proc.killed);
   const gone = await run(() => {}, {alive: () => false});
   assert.equal(gone.e, 'STT_CANCELLED');
@@ -273,18 +291,13 @@ test('파일 이름의 머리말은 맨 앞 한 번만 빼고, 국제 번호 뒤
   assert.deepEqual(parseCallName('통화 녹음 +821012051230_261218_143025.m4a'), {kind: 'number', number: '01012051230', day: '2026-12-18'}); // 번호가 달력에 맞아도 날짜로 읽지 않는다. 공개허용: 시험이 지어낸 번호로 어디에도 걸거나 보내지 않는다.
 });
 
-test('말로 부르거나 쉼표로 끊어 부른 번호도 지우고, 평서문은 묻는 문장으로 세지 않는다', () => {
-  assert.equal(keepAsks(['공일공 일이삼사 오육칠팔로 연락 주실 수 있나요?', '010, 1234, 5678로 문자 주실 수 있나요?', '010에 1234에 5678로 주실 수 있나요?']),
-    '[번호]로 연락 주실 수 있나요?\n[번호]로 문자 주실 수 있나요?\n[번호]로 주실 수 있나요?');
-  // 한 자씩 띄어 부르거나, 숫자와 말이 섞이거나, 「에」로 끊어 불러도 지운다
-  assert.equal(keepAsks(['공일공 일 이 삼 사 오 육 칠 팔로 연락 주실 수 있나요?', '010 일이삼사 5678로 문자 주실 수 있나요?', '공일공에 일이삼사에 오육칠팔로 연락 주실 수 있나요?']),
-    '[번호]로 연락 주실 수 있나요?\n[번호]로 문자 주실 수 있나요?\n[번호]로 연락 주실 수 있나요?');
-  assert.equal(keepAsks(['주차장은 얼마 전에 옮겼습니다.', '주차는 어떻게 하시면 됩니다.']), '');
+test('평서문은 묻는 문장으로 세지 않고, 평서형이어도 문의하고 부탁하는 말은 센다', () => {
+  assert.equal(askedTopics(['주차장은 얼마 전에 옮겼습니다.', '주차는 어떻게 하시면 됩니다.']), null);
   // 묻는 낱말만 있고 평서문으로 끝나는 안내는 빼고, 평서형이어도 문의하고 부탁하는 말은 남긴다
-  assert.equal(keepAsks(['주차비는 얼마 안 나와요.', '주차비는 얼마 안 받아요.', '주차는 어떻게든 돼요.']), '');
-  assert.equal(keepAsks(['주차 관련해서 문의드립니다.', '주차 가능한지 궁금합니다.', '주차 안내 부탁드립니다.', '주차비 얼마인지 문의해요.', '주차비는 얼마인가요.']),
-    '주차 관련해서 문의드립니다.\n주차 가능한지 궁금합니다.\n주차 안내 부탁드립니다.\n주차비 얼마인지 문의해요.\n주차비는 얼마인가요.');
-  assert.equal(keepAsks(['이사 오면 주차 어떻게 하나요?', '3일 이상 맡기면 얼마인가요?']), '이사 오면 주차 어떻게 하나요?\n3일 이상 맡기면 얼마인가요?');
+  assert.equal(askedTopics(['주차비는 얼마 안 나와요.', '주차비는 얼마 안 받아요.', '주차는 어떻게든 돼요.']), null);
+  for (const line of ['주차 관련해서 문의드립니다.', '주차 가능한지 궁금합니다.', '주차 안내 부탁드립니다.', '주차비 얼마인지 문의해요.', '주차비는 얼마인가요.'])
+    assert.deepEqual(askedTopics([line]), {topics: ['주차'], refused: false}, line);
+  assert.deepEqual(askedTopics(['이사 오면 주차 어떻게 하나요?', '3일 이상 맡기면 얼마인가요?']), {topics: ['주차', '가격'], refused: false});
 });
 
 test('휴대폰 폴더 찾기는 대소문자를 가리지 않고 깊이 상한 밖은 찾지 않는다', async () => {
@@ -296,15 +309,13 @@ test('휴대폰 폴더 찾기는 대소문자를 가리지 않고 깊이 상한 
   assert.equal((await findCallFolder(fs.promises, deep)).state, 'no-folder');
 });
 
-test('장부가 상한을 넘으면 오래된 줄의 글부터 덜고 번호는 남겨 다시 받아쓰지 않는다', () => {
-  const doc = checkedDoc({version: 1, salt: 'a'.repeat(64), days: {}, calls: {}});
-  const long = ('주차는 어디에 하나요? ' + '가'.repeat(280) + '?\n').repeat(13).slice(0, 4000);
-  for (let i = 0; i < 120; i++) doc.calls[String(i).padStart(24, '0')] = {day: `2026-12-${String(1 + (i % 18)).padStart(2, '0')}`, who: 'P' + 'b'.repeat(10), state: 'done', tries: 0, text: long};
+test('장부가 상한을 넘으면 가장 오래된 줄부터 던다', () => {
+  const doc = checkedDoc({version: VERSION, salt: 'a'.repeat(64), days: {}, calls: {}});
+  for (let i = 0; i < 12000; i++) doc.calls[String(i).padStart(24, '0')] = {day: `2026-12-${String(1 + (i % 18)).padStart(2, '0')}`, who: 'P' + 'b'.repeat(10), state: 'done', tries: 0, topics: ['주차', '가격']};
   prune(doc, today);
   assert.ok(Buffer.byteLength(JSON.stringify(doc)) <= TRIM_AT);
-  assert.equal(Object.keys(doc.calls).length, 120);
-  assert.ok(Object.values(doc.calls).filter(c => c.state === 'empty').every(c => !c.text));
-  assert.ok(Object.values(doc.calls).some(c => c.day === '2026-12-18' && c.state === 'done'));
+  assert.ok(Object.values(doc.calls).some(c => c.day === '2026-12-18'));
+  assert.ok(!Object.values(doc.calls).some(c => c.day === '2026-12-01'));
 });
 
 test('장부의 한 칸이 상해도 받아쓴 줄은 살린다', () => {
@@ -313,12 +324,34 @@ test('장부의 한 칸이 상해도 받아쓴 줄은 살린다', () => {
   assert.match(kept.salt, /^[0-9a-f]{64}$/);
 });
 
+// 폴더가 오늘 녹음을 맨 뒤에 돌려주는 경우(휴대폰 폴더가 이름을 돌려주는 차례는 정해져 있지 않다)
+const lastOne = (folder, target) => ({...fs.promises, readdir: async (dir, opts) => {
+  const list = await fs.promises.readdir(dir, opts);
+  return dir === folder ? [...list.filter(d => d.name !== target), ...list.filter(d => d.name === target)] : list;
+}});
 test('큰 녹음 폴더에서도 오늘 녹음을 놓치지 않는다', async () => {
   const p = place(), acct = account(), stt = fakeStt();
-  for (let i = 0; i < 2500; i++) fs.writeFileSync(path.join(p.folder, `통화 녹음 손님${String(i).padStart(4, '0')}_261101_100000.m4a`), '');
-  p.add(`통화 녹음 ${NUMBER_A}_261218_100000.m4a`);
-  await run(service(p, acct, stt));
-  assert.deepEqual(stt.calls, [`통화 녹음 ${NUMBER_A}_261218_100000.m4a`]);
+  // 지난달의 번호 통화 2,500개가 앞에 오고 오늘 녹음이 맨 뒤에 온다. 이름을 먼저 잘랐다면 오늘 녹음이 빠진다
+  for (let i = 0; i < 2500; i++) fs.writeFileSync(path.join(p.folder, `010${90000000 + i}_261101_100000.m4a`), '');
+  const target = `통화 녹음 ${NUMBER_A}_261218_100000.m4a`;
+  p.add(target);
+  await run(service(p, acct, stt, {io: lastOne(p.folder, target)}));
+  assert.deepEqual(stt.calls, [target]);
+});
+
+test('이름에 날짜가 없는 지난 녹음이 많아도 오늘 녹음을 읽고, 30일 밖으로 본 이름은 다시 읽지 않는다', async () => {
+  const p = place(), acct = account(), stt = fakeStt();
+  for (let i = 0; i < 2100; i++) p.add(`0109${String(i).padStart(7, '0')}.m4a`, new Date(2026, 9, 1));
+  const target = `${NUMBER_A}.m4a`;
+  p.add(target);
+  let stats = 0;
+  const io = {...lastOne(p.folder, target), lstat: (...a) => { stats++; return fs.promises.lstat(...a); }};
+  const svc = service(p, acct, stt, {io, gapMs: 0});
+  await run(svc);
+  assert.deepEqual(stt.calls, [target]);
+  stats = 0;
+  await run(svc);
+  assert.ok(stats < 50, `둘째 회차가 시각을 ${stats}번 읽었다`);
 });
 
 test('주인 파일이 상하면 다른 계정이 휴대폰 녹음을 가져가지 않는다', async () => {
@@ -333,6 +366,7 @@ test('주인 파일이 상하면 다른 계정이 휴대폰 녹음을 가져가�
   await run(other);
   assert.equal(stt.calls.length, 0);
   assert.equal(fs.readFileSync(owner, 'utf8'), '{상함');
+  assert.equal((await other.snapshot()).state, 'storage'); // 「점검 중」에 머물지 않고 저장소 문제로 보인다
 });
 
 test('휴대폰이 끊겨 있어도 30일 지난 받아쓴 글은 지운다', async () => {
@@ -357,7 +391,7 @@ test('받아쓰는 사이 꺼지면 받아쓰기를 물리고 장부를 지운�
   await begun;
   on = false;
   assert.equal((await svc.snapshot()).state, 'off');
-  release({state: 'done', text: '주차는 어디에 하나요?'});
+  release({state: 'done', topics: ['주차'], refused: false});
   await new Promise(r => setTimeout(r, 50));
   assert.doesNotMatch(p.ledgerBytes(), /주차/);
 });
@@ -382,11 +416,11 @@ test('휴대폰 폴더 읽기가 멈추면 다음 점검이 그 회차를 물리
 test('사업 점검: 업무 폴더 없이도 전화 줄이 반복 질문 카드에 들어가고 글에 전화 건수가 나온다', async t => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'solio-calls-ops-'));
   t.after(() => fs.rmSync(home, {recursive: true, force: true}));
-  const row = (id, who, 내용) => ({문의번호: 'call-' + id.repeat(24), 건번호: who, 고객: who, 날짜: '2026-12-14', 방향: '수신', 내용, 동의: ''});
+  const row = (id, who, 주제) => ({문의번호: 'call-' + id.repeat(24), 건번호: who, 고객: who, 날짜: '2026-12-14', 방향: '수신', 주제, 동의: ''});
   const api = createOps({userData: home, getAuthState: () => ({signedIn: true, account: {synk_user_id: 'owner'}, sessionGeneration: 1}),
     pick: async () => null, open: async () => '', now: () => new Date(2026, 11, 14, 10), checkSites: async u => u.map(x => ({...x, mobile: true, status: 'down'})),
     readApp: async () => ({plan: {ok: true, canon: {identity: {brandName: '연습관'}}},
-      calls: {ok: true, rows: [row('a', 'P' + '1'.repeat(10), '주차는 어디에 하나요?'), row('b', 'P' + '2'.repeat(10), '주차 되나요?')]}})});
+      calls: {ok: true, rows: [row('a', 'P' + '1'.repeat(10), ['주차']), row('b', 'P' + '2'.repeat(10), ['주차'])]}})});
   const r = await api.snapshot();
   assert.ok(r.ok);
   const faq = r.data.cards.find(c => c.kind === 'faq');
@@ -407,4 +441,123 @@ test('회원 자료를 지우면 돌던 회차를 물리고, 그 계정이 쥔 �
   await calls.forget('member-a');
   assert.equal(fs.existsSync(owner), false);
   await calls.forget(undefined); // 회원 번호 없이 불려도 RAM만 비우고 끝난다
+});
+
+/* ── GPT 재검수 지적 뒤에 더한 시험(12-18) ── */
+test('머리말 바로 뒤에 괄호로 감싼 번호도 번호 통화로 읽는다', () => {
+  assert.deepEqual(parseCallName(`통화 녹음(${NUMBER_A})_261218_143025.m4a`), {kind: 'number', number: NUMBER_A, day: '2026-12-18'});
+  assert.deepEqual(parseCallName('통화 녹음(김민수)_261218_143025.m4a'), {kind: 'contact'});
+});
+
+test('묻는 낱말로 끝나는 말은 물음표가 없어도 세고, 묻는 낱말 뒤에 다른 말로 끝나는 안내는 뺀다', () => {
+  for (const line of ['주차 요금은 얼마예요', '주차가 가능한지 궁금해요', '주차는 몇 시간에 얼마예요.'])
+    assert.deepEqual(askedTopics([line]), {topics: ['주차'], refused: false}, line);
+  assert.equal(askedTopics(['주차장은 얼마 전에 옮겼다.', '주차장은 얼마 전에 옮겼는데요.', '주차비는 얼마 안 돼요.']), null);
+});
+
+test('처음 연 빈 장부에서도 같은 번호는 회차가 달라도 같은 손님으로 적는다', async () => {
+  const p = place(), acct = account();
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  const svc = service(p, acct, fakeStt(), {gapMs: 0});
+  await run(svc);
+  p.add(`${NUMBER_A}_261218_120000.m4a`);
+  await run(svc);
+  const rows = (await svc.snapshot()).rows;
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].고객, rows[1].고객);
+});
+
+test('문의 시트에 전화 꼴의 문의번호를 적어도 전화 건수로 세지 않는다', async () => {
+  const sheet = {문의번호: 'call-0123456789abcdef01234567', 건번호: '건1', 고객: '손님1', 날짜: today, 방향: '수신', 내용: '주차는 어디에 하나요?'};
+  const [, card] = await build({today, nowHHmm: '09:00', files: [], sites: [], tables: {가게정보: [{출처: '기준', 항목: '주차', 내용: '건물 지하 1층을 이용해 주세요.', 확인일: today}],
+    문의: [sheet, {...sheet, 문의번호: 'm2', 건번호: '건2', 고객: '손님2'}]}});
+  assert.match(card.detail, /고객 메시지 2건을 살폈습니다\. 한 메시지/);
+  assert.doesNotMatch(card.detail, /휴대폰/);
+});
+
+test('꺼 둘 때 주인 파일을 잠깐 못 읽으면 다 지웠다고 적지 않고 다음 점검에서 다시 놓는다', async () => {
+  const p = place();
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  await run(service(p, account('acct-a'), fakeStt()));
+  const dir = path.join(p.userData, 'SolioCalls');
+  const owner = fs.readdirSync(dir).map(n => path.join(dir, n)).find(f => /"owner"/.test(fs.readFileSync(f, 'utf8')));
+  let busy = true;
+  const io = {...fs.promises, open: (file, ...a) => (busy && path.resolve(String(file)) === path.resolve(owner) ? Promise.reject(Object.assign(new Error('busy'), {code: 'EBUSY'})) : fs.promises.open(file, ...a))};
+  const off = service(p, account('acct-a'), fakeStt(), {io, enabled: () => false});
+  const failed = await off.snapshot();
+  assert.deepEqual([failed.ok, failed.state], [false, 'storage']); // 못 지운 것을 「꺼짐」으로 덮지 않고 알린다
+  assert.equal(fs.existsSync(owner), true);
+  busy = false;
+  assert.equal((await off.snapshot()).state, 'off');
+  assert.equal(fs.existsSync(owner), false);
+});
+
+test('회원 자료를 지울 때 주인 파일을 잠깐 못 읽으면 지우기 결과에 실패로 남긴다', async () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'solio-forget-'));
+  const owner = path.join(userData, 'SolioCalls', 'm-' + require('node:crypto').createHash('sha256').update('solio-phone-owner').digest('hex') + '.json');
+  fs.mkdirSync(path.dirname(owner), {recursive: true});
+  fs.writeFileSync(owner, JSON.stringify({version: 1, owner: require('node:crypto').createHash('sha256').update('solio-phone-owner:member-a').digest('hex')}));
+  const io = {...fs.promises, open: () => Promise.reject(Object.assign(new Error('busy'), {code: 'EBUSY'}))};
+  const calls = createPhoneCalls({userData, getAuthState: () => null, home: userData, io, stt: fakeStt()});
+  await assert.rejects(calls.forget('member-a'));
+  assert.equal(fs.existsSync(owner), true);
+  fs.writeFileSync(owner, '{상함');
+  // 상한 주인 파일은 누구 것인지 몰라 지우지 않고 실패로 남긴다(지우면 다른 계정이 새 주인이 될 수 있다)
+  await assert.rejects(createPhoneCalls({userData, getAuthState: () => null, home: userData, stt: fakeStt()}).forget('member-a'));
+  assert.equal(fs.readFileSync(owner, 'utf8'), '{상함');
+});
+
+/* ── 셋째 회차 GPT 지적 뒤에 더한 시험(12-18) ── */
+test('장부에는 받아쓴 글이 한 글자도 남지 않고, 첫 판 장부는 다음 점검에서 덮인다', async () => {
+  const p = place(), acct = account();
+  const said = ['제 번호는 공일공 일이삼사 오육칠팔이고 김철수예요.', '서울시 강남구 테헤란로 12길 5로 배송 되나요?', '주차는 어디에 하나요?'];
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  const svc = service(p, acct, {ready: () => true, transcribe: async () => ({state: 'done', ...askedTopics(said)})}, {gapMs: 0});
+  await run(svc);
+  const first = await svc.snapshot();
+  await svc.settle();
+  assert.deepEqual(first.rows[0].주제, ['주차', '배송']);
+  for (const secret of ['공일공', '김철수', '테헤란로', '어디에', '되나요']) assert.ok(!p.ledgerBytes().includes(secret), secret);
+  // 첫 판(글을 두던 장부)으로 되돌려 놓아도 다음 점검이 주제만 남기고 글을 지운다. 휴대폰 녹음을 다른 계정이 쥐고 있어도 같다
+  const dir = path.join(p.userData, 'SolioCalls');
+  const ledger = fs.readdirSync(dir).map(n => path.join(dir, n)).find(f => !/"owner"/.test(fs.readFileSync(f, 'utf8')));
+  const doc = JSON.parse(fs.readFileSync(ledger, 'utf8'));
+  doc.version = 1;
+  for (const c of Object.values(doc.calls)) { delete c.topics; c.text = '김철수인데 주차는 어디에 하나요?'; }
+  fs.writeFileSync(ledger, JSON.stringify(doc));
+  const owner = fs.readdirSync(dir).map(n => path.join(dir, n)).find(f => /"owner"/.test(fs.readFileSync(f, 'utf8')));
+  fs.writeFileSync(owner, JSON.stringify({version: 1, owner: 'f'.repeat(64)}));
+  await run(svc);
+  assert.doesNotMatch(fs.readFileSync(ledger, 'utf8'), /김철수|어디에/);
+  assert.equal(JSON.parse(fs.readFileSync(ledger, 'utf8')).version, VERSION);
+});
+
+test('끄는데 상한 주인 파일이 있으면 누구 것인지 모르니 지우지 않고 저장소 문제로 알린다', async () => {
+  const p = place();
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  await run(service(p, account('acct-a'), fakeStt()));
+  const dir = path.join(p.userData, 'SolioCalls');
+  const owner = fs.readdirSync(dir).map(n => path.join(dir, n)).find(f => /"owner"/.test(fs.readFileSync(f, 'utf8')));
+  fs.writeFileSync(owner, '{상함');
+  const off = service(p, account('acct-b'), fakeStt(), {enabled: () => false});
+  const got = await off.snapshot();
+  assert.deepEqual([got.ok, got.state], [false, 'storage']);
+  assert.equal(fs.readFileSync(owner, 'utf8'), '{상함');
+  // 그 뒤 B가 다시 켜도 A의 휴대폰 녹음을 가져가지 않는다
+  const stt = fakeStt();
+  await run(service(p, account('acct-b'), stt));
+  assert.equal(stt.calls.length, 0);
+  assert.equal(fs.readFileSync(owner, 'utf8'), '{상함');
+});
+
+test('날짜 없는 이름에 새 녹음이 덮이면 다음 점검에서 읽는다', async () => {
+  const p = place(), acct = account(), stt = fakeStt();
+  const file = p.add(`${NUMBER_A}.m4a`, new Date(2026, 9, 1));
+  const svc = service(p, acct, stt, {gapMs: 0});
+  await run(svc);
+  assert.equal(stt.calls.length, 0);
+  fs.writeFileSync(file, 'audio:새 통화');
+  fs.utimesSync(file, now(), now());
+  await run(svc);
+  assert.deepEqual(stt.calls, [`${NUMBER_A}.m4a`]);
 });
