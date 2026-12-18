@@ -263,6 +263,6 @@ function findOnly(argv, { log = console.log, spawnSyncImpl = require('node:child
   return ok ? 0 : 1;
 }
 
-module.exports = { sameCopy, heldWork, PUSH_MS, previousNames, poolCopies, parseWorktreeList, preservedPathOk, resumeTools, outcome, update, handoff, findOnly };
+module.exports = { sameCopy, heldWork, PUSH_MS, MAX_AGE, previousNames, poolCopies, parseWorktreeList, preservedPathOk, resumeTools, outcome, update, handoff, findOnly };
 
 if (require.main === module && process.argv.includes('--찾기만')) process.exitCode = findOnly(process.argv.slice(2));

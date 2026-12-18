@@ -37,8 +37,17 @@ function fixture(t) {
     m('worktree', 'add', '-b', branch, wt, 'origin/master');
     return { wt, branch, w: (...a) => run(wt, ...a) };
   };
-  const 정리 = (옵션 = {}, 주입 = {}) => P.정리({ 저장소: main, 대기, 시간: 6, ...옵션 }, { 명령줄들: () => '', now: () => NOW, ...주입 });
-  return { main, 대기, m, copy, 정리 };
+  const 상태 = path.join(dir, 'sched');
+  fs.mkdirSync(상태);
+  /** 예약 상태 파일(실행.js state.json) — { 예약 id: { lastSuccessAt } } */
+  const 상태쓰기 = (tasks) => fs.writeFileSync(path.join(상태, 'state.json'), JSON.stringify({ tasks }));
+  const 정리 = (옵션 = {}, 주입 = {}) => P.정리({ 저장소: main, 대기, 상태, 시간: 6, ...옵션 }, { 명령줄들: () => '', now: () => NOW, ...주입 });
+  return { main, 대기, m, copy, 정리, 상태쓰기 };
+}
+
+/** 사본의 .git 파일과 고친 파일의 시각을 ms로 되돌린다(이어올리기 inspect의 latest가 이것을 본다). */
+function 오래(wt, ms, ...rels) {
+  for (const rel of ['.git', ...rels]) fs.utimesSync(path.join(wt, ...rel.split('/')), ms / 1000, ms / 1000);
 }
 
 function 결과물(wt, rel, 글) {
@@ -134,8 +143,83 @@ test('지우기 직전에 결과물이 바뀌면 챙긴 것은 두고 사본도 
   assert.ok(fs.existsSync(c.wt));
 });
 
+test('미커밋만 남은 사본은 같은 예약이 그 뒤에 정상으로 끝났을 때 바뀐 파일과 차이를 챙기고 치운다', (t) => {
+  const { m, copy, 정리, 상태쓰기 } = fixture(t);
+  const c = copy('publish', NOW - 7 * HOUR);
+  fs.writeFileSync(path.join(c.wt, 'a.txt'), 'edited\n');
+  fs.writeFileSync(path.join(c.wt, 'new.txt'), 'new\n');
+  결과물(c.wt, 'out/r.mp4', 'render');
+  오래(c.wt, NOW - 8 * HOUR, 'a.txt', 'new.txt');
+
+  상태쓰기({ publish: { lastSuccessAt: new Date(NOW - 7.5 * HOUR).toISOString() } });  // 보존되기 전에 끝난 회차는 대조하지 않았다
+  let 답 = 정리({ 실행: true });
+  assert.equal(답.치움.length, 0, JSON.stringify(답));
+  assert.match(답.남김[0].까닭, /미커밋 변경 2개 — 같은 예약의 다음 회차가 대조하기 전/);
+
+  상태쓰기({ publish: { lastSuccessAt: new Date(NOW - 1 * HOUR).toISOString() }, other: {} });
+  const 미리 = 정리();
+  assert.equal(미리.치움[0].미커밋, 2, JSON.stringify(미리));
+  assert.equal(미리.치움[0].미커밋까닭, '다음 회차가 대조함');
+  assert.ok(fs.existsSync(c.wt), '미리 보기는 아무것도 지우지 않는다');
+
+  답 = 정리({ 실행: true });
+  assert.equal(답.치움.length, 1, JSON.stringify(답));
+  assert.ok(!fs.existsSync(c.wt), '사본이 사라진다');
+  const 곳 = 답.치움[0].챙긴곳;
+  assert.equal(fs.readFileSync(path.join(곳, '미커밋', 'a.txt'), 'utf8'), 'edited\n');
+  assert.equal(fs.readFileSync(path.join(곳, '미커밋', 'new.txt'), 'utf8'), 'new\n');
+  assert.equal(fs.readFileSync(path.join(곳, 'out', 'r.mp4'), 'utf8'), 'render', '무시된 결과물도 그대로 챙긴다');
+  assert.match(fs.readFileSync(path.join(곳, '미커밋.patch'), 'utf8'), /^\+edited$/m);
+  assert.match(fs.readFileSync(path.join(곳, '미커밋상태.txt'), 'utf8'), /new\.txt/);
+  assert.equal(답.치움[0].가지지움, true);
+  assert.equal(m('branch', '--list', c.branch), '');
+  assert.match(P.글로(답), /미커밋 파일 2개 챙김\(다음 회차가 대조함\)/);
+});
+
+test('72시간이 지난 미커밋 사본은 다음 회차 기록이 없어도 지운 파일까지 차이로 챙기고 치운다', (t) => {
+  const { copy, 정리 } = fixture(t);
+  const c = copy('stale', NOW - 80 * HOUR);
+  fs.rmSync(path.join(c.wt, 'a.txt'));
+  오래(c.wt, NOW - 80 * HOUR);
+  const 답 = 정리({ 실행: true });
+  assert.equal(답.치움.length, 1, JSON.stringify(답));
+  assert.equal(답.치움[0].미커밋까닭, '72시간 지남');
+  assert.ok(!fs.existsSync(c.wt));
+  assert.match(fs.readFileSync(path.join(답.치움[0].챙긴곳, '미커밋.patch'), 'utf8'), /deleted file mode/);
+});
+
+test('챙긴 뒤 지우기 직전에 미커밋 파일이 또 바뀌면 사본을 남긴다', (t) => {
+  const { copy, 정리, 상태쓰기 } = fixture(t);
+  const c = copy('busy', NOW - 7 * HOUR);
+  fs.writeFileSync(path.join(c.wt, 'a.txt'), 'edited\n');
+  오래(c.wt, NOW - 8 * HOUR, 'a.txt');
+  상태쓰기({ busy: { lastSuccessAt: new Date(NOW - 1 * HOUR).toISOString() } });
+  let 부름 = 0;
+  const run = (cmd, args, timeout) => {
+    if (args.includes('--porcelain=v1') && ++부름 === 2) fs.writeFileSync(path.join(c.wt, 'a.txt'), 'edited again\n');
+    const { spawnSync } = require('node:child_process');
+    const r = spawnSync(cmd, args, { timeout, encoding: 'utf8', windowsHide: true });
+    return { status: r.status, stdout: String(r.stdout || ''), stderr: String(r.stderr || '') };
+  };
+  const 답 = 정리({ 실행: true }, { run });
+  assert.equal(답.치움.length, 0, JSON.stringify(답));
+  assert.match(답.남김[0].까닭, /재확인/);
+  assert.equal(fs.readFileSync(path.join(c.wt, 'a.txt'), 'utf8'), 'edited again\n');
+});
+
+test('미커밋판정 — 성공 시각은 보존과 마지막 변경 뒤여야 하고, 없으면 72시간을 기다린다', () => {
+  const 앞 = { latest: NOW - 2 * HOUR };
+  assert.equal(P.미커밋판정(앞, NOW - 3 * HOUR, NOW - 1 * HOUR, NOW).됨, true);
+  assert.equal(P.미커밋판정(앞, NOW - 3 * HOUR, NOW - 2.5 * HOUR, NOW).됨, false, '마지막 변경 전에 끝난 회차');
+  assert.equal(P.미커밋판정(앞, NOW - 1 * HOUR, NOW - 1.5 * HOUR, NOW).됨, false, '보존 전에 끝난 회차');
+  assert.equal(P.미커밋판정(앞, NOW - 3 * HOUR, NaN, NOW).됨, false);
+  assert.equal(P.미커밋판정({ latest: NOW - 73 * HOUR }, NOW - 73 * HOUR, NaN, NOW).됨, true);
+  assert.equal(P.미커밋판정({ latest: 0 }, 0, NaN, NOW).됨, false, '시각을 모르면 기다린다');
+});
+
 test('인자 · 쓰는 법', () => {
   assert.deepEqual(P.인자읽기(['--실행', '--시간', '12', '--json']).시간, 12);
+  assert.equal(P.인자읽기(['--상태', 'x']).상태, path.resolve('x'));
   assert.throws(() => P.인자읽기(['--모름']), /모르는 인자/);
   assert.throws(() => P.인자읽기(['--시간']), /값이 없다/);
   const 줄 = [];

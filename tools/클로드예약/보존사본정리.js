@@ -2,25 +2,33 @@
 'use strict';
 /**
  * 예약 보존 사본 정리 — 예약 회차가 끝난 뒤 따뜻한 사본 풀이 남긴 보존 사본(.tmp/오리진/_warm_pool-preserved/slot-N-<시각>-<uuid>) 가운데
- * 커밋도 미커밋 변경도 남지 않은 것을, 결과물만 챙기고 치운다(2026-12-18 유호님 「공간확보 부탁해」 → 「고쳐 줘」).
+ * 올리지 않은 커밋이 없는 것을, 결과물(과 다음 회차가 대조한 미커밋 변경)만 챙기고 치운다(2026-12-18 유호님 「공간확보 부탁해」 → 「고쳐 줘」).
  *
  * 왜: 회차가 git이 무시하는 결과물(렌더 · 그림 · 소리)을 남기면 실행기는 사본을 통째(12GB 안팎)로 보존 자리에 옮긴다. 이어올리기는 커밋이나
  *   미커밋 변경이 있는 사본만 다시 집으므로, 다 올라간 사본은 아무도 치우지 않고 쌓였다. 12-17~18 하루 사이 C: 여유가 81GB에서 25GB로 줄었고
  *   보존 사본 다섯이 54GB였다. 그 가운데 다 올라간 셋(39GB)의 결과물은 거의 전부(2.9GB 가운데 174MB 빼고) 공용 작업본에 같은 파일로 있었다.
  *
+ * 미커밋만 남은 사본(12-18 둘째, 유호님 「응, 고쳐 줘」): 게시 예약은 끊기거나 시간이 모자라면 게시 기록 파일을 커밋하지 못한 채 사본을
+ *   남긴다. 다음 회차가 그 파일을 대조(이어올리기 handoff)하고 제 일을 올리지만 사본은 아무도 치우지 않아 12GB씩 쌓였다. 그래서 커밋은 없고
+ *   미커밋 변경만 있는 사본은 ① 같은 예약이 그 사본이 보존된 뒤 · 마지막으로 고쳐진 뒤에 정상으로 끝났거나(그 회차가 대조했다)
+ *   ② 마지막 변경에서 72시간(이어올리기 MAX_AGE — 그 뒤로는 이어올리기도 손을 놓는다)이 지났으면, 바뀐 파일과 차이를 챙기고 치운다.
+ *   올리지 않은 커밋이 있는 사본은 이어올리기 몫이라 여전히 건드리지 않는다.
+ *
  * 하는 일:
- *   1. 고르기 — git이 아는 보존 사본 가운데 보존한 지 N시간(기본 6)이 지났고, 이어올리기가 세는 커밋 · 미커밋이 0개이며,
- *      실행 중인 명령줄에 그 폴더가 보이지 않는 것.
+ *   1. 고르기 — git이 아는 보존 사본 가운데 보존한 지 N시간(기본 6)이 지났고, 올리지 않은 커밋이 0개이며, 미커밋 변경이 없거나
+ *      위 ①②를 채우고, 실행 중인 명령줄에 그 폴더가 보이지 않는 것.
  *   2. 챙기기 — 무시된 파일 가운데 버려도 되는 폴더(실행.js DISPOSABLE_DIRS와 같음) 밖의 것을 공용 작업본의 같은 경로와 크기 · SHA-256으로
  *      대조하고, 다르거나 없는 것만 정리 대기(<대기>/<날짜>_예약보존결과물/<사본 이름>/<경로>)로 복사해 다시 대조한다.
- *      정리 대기는 원본창고 정리대기보내기.py가 Drive에 올려 대조한 뒤 로컬에서 내린다.
- *   3. 치우기 — 지우기 직전에 커밋 · 미커밋 · 무시 파일이 그대로인지 다시 보고, 안의 연결(junction · symlink)만 끊은 뒤
- *      `git worktree remove`(--force 없이)로 지운다. 가지는 그 커밋이 origin/master에 그대로 들어 있을 때만 지운다.
- *   추적 파일은 원격에, 무시 결과물은 공용 작업본이나 정리 대기에 남으므로 이 도구로 영구히 잃는 것은 없다.
+ *      미커밋 변경은 바뀐 파일 전부를 같은 자리의 미커밋/<경로>로, 추적 파일 차이를 미커밋.patch(git diff --binary HEAD)로,
+ *      상태 줄을 미커밋상태.txt로 챙긴다. 정리 대기는 원본창고 정리대기보내기.py가 Drive에 올려 대조한 뒤 로컬에서 내린다.
+ *   3. 치우기 — 지우기 직전에 커밋 · 미커밋 파일 · 무시 파일이 그대로인지 다시 보고, 안의 연결(junction · symlink)만 끊은 뒤
+ *      `git worktree remove`로 지운다(--force는 챙긴 미커밋 변경이 있을 때만). 가지는 그 커밋이 origin/master에 그대로 들어 있을 때만 지운다.
+ *   추적 파일은 원격에, 무시 결과물과 미커밋 변경은 공용 작업본이나 정리 대기에 남으므로 이 도구로 영구히 잃는 것은 없다.
  *
  *   node tools/클로드예약/보존사본정리.js            미리 보기(고르고 대조만 한다 — 아무것도 바꾸지 않는다)
  *   node tools/클로드예약/보존사본정리.js --실행     챙기고 치운다
- *   선택지: --시간 N(기본 6) · --저장소 <경로>(기본 공용 작업본) · --대기 <정리 대기 뿌리>(기본 D:/SYNK_정리대기) · --제한분 N(기본 25) · --json
+ *   선택지: --시간 N(기본 6) · --저장소 <경로>(기본 공용 작업본) · --대기 <정리 대기 뿌리>(기본 D:/SYNK_정리대기) · --제한분 N(기본 25)
+ *           · --상태 <예약 상태 폴더>(기본 실행.js와 같은 %LOCALAPPDATA%/synk/claude-sched) · --json
  * 공간 지킴이(원본창고 공간지킴이.py)가 점검마다 운영 사본에서 `--실행 --json`으로 부른다. 끝 코드: 0 정상 · 1 멈춤 · 2 인자 오류.
  */
 const fs = require('node:fs');
@@ -29,6 +37,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const resume = require('./lib/이어올리기.js');
+const 예약공통 = require('./lib/공통.js');
 const { 공용작업본 } = require('../lib/공용작업본.js');
 
 // 실행.js DISPOSABLE_DIRS와 같다 — 이 칸이 경로에 들면 지워도 잃지 않는 것으로 본다.
@@ -47,12 +56,14 @@ const 쓰는법 = [
   '  --저장소 <경로>      공용 작업본(기본: 이 도구가 든 작업본의 공용 작업본)',
   '  --대기 <경로>        결과물을 챙길 정리 대기 뿌리(기본 D:/SYNK_정리대기, 없으면 ~/SYNK_정리대기)',
   '  --제한분 N           이 시간이 지나면 새 사본을 시작하지 않는다(기본 25)',
+  '  --상태 <경로>        예약 상태 폴더 — 미커밋만 남은 사본을 다음 회차가 대조했는지 본다(기본 실행.js와 같음)',
   '  --json               결과를 JSON으로 찍는다',
+  '미커밋 변경만 남은 사본은 같은 예약이 그 뒤에 정상으로 끝났거나 72시간이 지났을 때만, 바뀐 파일과 차이를 챙기고 치운다.',
   '모르는 인자를 주면 아무것도 하지 않고 이 쓰는 법을 찍고 2로 끝난다.',
 ].join('\n');
 
 function 인자읽기(argv) {
-  const o = { 실행: false, json: false, 시간: 6, 저장소: null, 대기: null, 제한분: 25 };
+  const o = { 실행: false, json: false, 시간: 6, 저장소: null, 대기: null, 상태: null, 제한분: 25 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const 값 = () => { const v = argv[++i]; if (v === undefined || v.startsWith('--')) throw new Error(`${a} 뒤에 값이 없다`); return v; };
@@ -64,6 +75,7 @@ function 인자읽기(argv) {
       o[a.slice(2)] = n;
     } else if (a === '--저장소') o.저장소 = path.resolve(값());
     else if (a === '--대기') o.대기 = path.resolve(값());
+    else if (a === '--상태') o.상태 = path.resolve(값());
     else if (a === '--help' || a === '-h') o.도움 = true;
     else throw new Error(`모르는 인자: ${a}`);
   }
@@ -143,6 +155,64 @@ function 무시결과물(사본, run) {
 const 같은목록 = (a, b) => Boolean(a && b) && a.size === b.size
   && [...a].every(([k, v]) => b.has(k) && b.get(k).크기 === v.크기 && b.get(k).시각 === v.시각);
 
+/**
+ * 미커밋 변경(추적 파일 수정 · 삭제와 새 파일) → Map(경로 → { 크기, 시각 }). 지운 파일은 { 크기: -1, 시각: 0 }.
+ * git을 못 읽거나, 상한을 넘거나, 파일이 아닌 변경(연결 · 하위 모듈)이 있거나, 사본 밖을 가리키면 null(fail-closed — 사본을 남긴다).
+ */
+function 미커밋목록(사본, run) {
+  const r = run('git', ['-C', 사본, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'], 300_000);
+  if (r.status !== 0) return null;
+  let 실제뿌리;
+  try { 실제뿌리 = fs.realpathSync.native(사본); } catch { return null; }
+  const 목록 = new Map();
+  let 바이트 = 0;
+  for (const 칸 of r.stdout.split('\0')) {
+    if (!칸) continue;
+    const rel = 칸.slice(3);
+    if (!rel || path.isAbsolute(rel) || rel.split('/').includes('..')) return null;
+    const abs = path.join(사본, ...rel.split('/'));
+    let st = null;
+    try { st = fs.lstatSync(abs); } catch { /* 지운 파일 */ }
+    if (!st) { 목록.set(rel, { 크기: -1, 시각: 0 }); continue; }
+    if (!st.isFile()) return null;
+    try {
+      const rel실제 = path.relative(실제뿌리, fs.realpathSync.native(abs));
+      if (!rel실제 || rel실제.startsWith('..') || path.isAbsolute(rel실제)) return null;
+    } catch { return null; }
+    목록.set(rel, { 크기: st.size, 시각: st.mtimeMs });
+    바이트 += st.size;
+    if (목록.size > 결과물상한.개수 || 바이트 > 결과물상한.바이트) return null;
+  }
+  return 목록;
+}
+
+/**
+ * 미커밋만 남은 사본을 치워도 되나. ① 같은 예약이 보존 · 마지막 변경 뒤에 정상으로 끝났으면(그 회차가 이어올리기 handoff로 대조했다)
+ * ② 마지막 변경 · 보존에서 이어올리기 MAX_AGE(72시간)가 지났으면(이어올리기도 손을 놓는다) 된다.
+ */
+function 미커밋판정(앞, 보존ms, 성공ms, 지금) {
+  const 마지막 = Math.max(Number(앞.latest) || 0, Number(보존ms) || 0);
+  if (Number.isFinite(성공ms) && 성공ms > 마지막) return { 됨: true, 까닭: '다음 회차가 대조함' };
+  if (마지막 > 0 && 지금 - 마지막 >= resume.MAX_AGE) return { 됨: true, 까닭: `${resume.MAX_AGE / 3600_000}시간 지남` };
+  return { 됨: false };
+}
+
+function 예약상태읽기(폴더) {
+  try { return 예약공통.readState(폴더, { strict: true }); } catch { return null; }
+}
+
+/** 미커밋 변경을 챙긴다 — 바뀐 파일 전부(미커밋/<경로>, 다시 대조), 추적 파일 차이(미커밋.patch), 상태 줄(미커밋상태.txt). 어긋나면 던진다. */
+function 미커밋챙기기(사본, 미커밋, 대기폴더, run) {
+  fs.mkdirSync(대기폴더, { recursive: true });
+  챙기기(사본, [...미커밋].filter(([, v]) => v.크기 >= 0).map(([rel, v]) => ({ rel, 크기: v.크기 })), path.join(대기폴더, '미커밋'));
+  const 차이 = run('git', ['-c', 'core.quotepath=false', '-C', 사본, 'diff', '--binary', 'HEAD'], 300_000);
+  if (차이.status !== 0) throw new Error(`git diff를 읽지 못했다: ${차이.stderr.trim().slice(0, 200)}`);
+  fs.writeFileSync(path.join(대기폴더, '미커밋.patch'), 차이.stdout);
+  const 상태 = run('git', ['-c', 'core.quotepath=false', '-C', 사본, 'status', '--short', '--untracked-files=all', '--no-renames'], 300_000);
+  if (상태.status !== 0) throw new Error('git status를 읽지 못했다');
+  fs.writeFileSync(path.join(대기폴더, '미커밋상태.txt'), 상태.stdout);
+}
+
 /** 공용 작업본에 같은 경로 · 크기 · SHA-256으로 있는 것과 없는 것으로 나눈다. */
 function 대조(사본, 목록, 메인) {
   const 같음 = [], 챙길 = [];
@@ -207,6 +277,8 @@ function 정리(옵션 = {}, 주입 = {}) {
   const 명령줄 = (주입.명령줄들 || 기본명령줄들)();
   if (명령줄 === null) return { ...답, 멈춤: '실행 중인 프로세스 목록을 읽지 못했다' };
   const 도구 = resume.resumeTools({ mainRepo: 메인, run, now });
+  const 예약상태 = 예약상태읽기(옵션.상태 || 예약공통.defaultStateDir());
+  const 성공시각 = (id) => Date.parse(예약상태?.tasks?.[id]?.lastSuccessAt);
 
   for (const wt of 보존들) {
     const 이름 = path.basename(wt.dir);
@@ -221,27 +293,45 @@ function 정리(옵션 = {}, 주입 = {}) {
     const 앞 = 도구.inspect(wt);
     if (!앞) { 남김(wt.dir, 'git 상태를 확인하지 못함'); continue; }
     if (앞.commits) { 남김(wt.dir, `올리지 않은 커밋 ${앞.commits}개`); continue; }
-    if (앞.changes !== 0) { 남김(wt.dir, `미커밋 변경 ${앞.changes ?? '미확인'}개`); continue; }
+    if (앞.changes === null) { 남김(wt.dir, '미커밋 변경을 확인하지 못함'); continue; }
+    let 미커밋 = null, 미커밋까닭 = null;
+    if (앞.changes > 0) {
+      const 판정 = 미커밋판정(앞, Number(m[1]), 성공시각(wt.id), now());
+      if (!판정.됨) {
+        남김(wt.dir, `미커밋 변경 ${앞.changes}개 — 같은 예약의 다음 회차가 대조하기 전(${resume.MAX_AGE / 3600_000}시간이 지나면 챙기고 치운다)`);
+        continue;
+      }
+      미커밋 = 미커밋목록(wt.dir, run);
+      if (!미커밋 || !미커밋.size) { 남김(wt.dir, '미커밋 파일을 다 읽지 못함(상한 넘음 · 파일 아닌 변경 포함)'); continue; }
+      미커밋까닭 = 판정.까닭;
+    }
     const 목록 = 무시결과물(wt.dir, run);
     if (!목록) { 남김(wt.dir, '무시된 결과물을 다 읽지 못함(또는 상한 넘음)'); continue; }
     const { 같음, 챙길 } = 대조(wt.dir, 목록, 메인);
     const 잰것 = 걷기(wt.dir);
     const 줄 = { 사본: 이름, 예약: wt.id, 가지: wt.branch, GB: 기가(잰것.바이트), 결과물: 목록.size, 같음: 같음.length,
-      챙김: 챙길.length, 챙김MB: 메가(챙길.reduce((a, x) => a + x.크기, 0)) };
+      챙김: 챙길.length, 챙김MB: 메가(챙길.reduce((a, x) => a + x.크기, 0)),
+      ...(미커밋 ? { 미커밋: 미커밋.size, 미커밋까닭 } : {}) };
     if (!옵션.실행) { 답.치움.push({ ...줄, 미리보기: true }); continue; }
 
     const 대기폴더 = path.join(대기뿌리, `${날이름(now())}_예약보존결과물`, 이름);
-    try { 챙기기(wt.dir, 챙길, 대기폴더); } catch (e) { 남김(wt.dir, '결과물을 정리 대기로 챙기지 못함', { 오류: e.message }); continue; }
-    if (챙길.length) 줄.챙긴곳 = 대기폴더;
+    try {
+      챙기기(wt.dir, 챙길, 대기폴더);
+      if (미커밋) 미커밋챙기기(wt.dir, 미커밋, 대기폴더, run);
+    } catch (e) { 남김(wt.dir, '결과물을 정리 대기로 챙기지 못함', { 오류: e.message }); continue; }
+    if (챙길.length || 미커밋) 줄.챙긴곳 = 대기폴더;
 
     // 지우기 직전 재확인 — 그새 커밋 · 변경 · 결과물이 생겼거나 바뀌었으면 남긴다(챙긴 사본은 정리 대기에 그대로 둔다).
     const 뒤 = 도구.inspect(wt);
     const 뒤목록 = 무시결과물(wt.dir, run);
-    if (!뒤 || 뒤.head !== 앞.head || 뒤.commits || 뒤.changes !== 0 || !같은목록(목록, 뒤목록)) {
+    const 뒤미커밋 = 미커밋 ? 미커밋목록(wt.dir, run) : null;
+    if (!뒤 || 뒤.head !== 앞.head || 뒤.commits || 뒤.changes !== 앞.changes || !같은목록(목록, 뒤목록)
+      || (미커밋 && !같은목록(미커밋, 뒤미커밋))) {
       남김(wt.dir, '지우기 직전 재확인에서 바뀐 것을 찾음'); continue;
     }
     try { 연결끊기(잰것.연결); } catch (e) { 남김(wt.dir, '안의 연결을 끊지 못함', { 오류: e.message }); continue; }
-    const rm = run('git', ['-C', 메인, 'worktree', 'remove', wt.dir], 900_000);
+    // 미커밋 변경은 방금 챙기고 다시 대조했다 — 그때만 --force(없으면 git이 수정 파일 때문에 거절한다).
+    const rm = run('git', ['-C', 메인, 'worktree', 'remove', ...(미커밋 ? ['--force'] : []), wt.dir], 900_000);
     if (rm.status !== 0) { 남김(wt.dir, 'git worktree remove가 거절함', { 오류: rm.stderr.trim().slice(0, 300) }); continue; }
     const 앞섬 = run('git', ['-C', 메인, 'rev-list', '--count', `origin/master..${앞.head}`], 30_000);
     if (앞섬.status === 0 && 앞섬.stdout.trim() === '0') {
@@ -270,7 +360,7 @@ function 글로(답) {
   줄.push(`${머리} ${답.치움.length}개 · ${답.실행 ? 답.풀림GB : +답.치움.reduce((a, x) => a + x.GB, 0).toFixed(2)}GB`);
   for (const x of 답.치움) {
     줄.push(`  - ${x.예약} · ${x.GB}GB · 결과물 ${x.결과물}개 가운데 공용 작업본과 같음 ${x.같음} · 정리 대기로 챙김 ${x.챙김}개(${x.챙김MB}MB)`
-      + (x.챙긴곳 ? ` → ${x.챙긴곳}` : ''));
+      + (x.미커밋 ? ` · 미커밋 파일 ${x.미커밋}개 챙김(${x.미커밋까닭})` : '') + (x.챙긴곳 ? ` → ${x.챙긴곳}` : ''));
   }
   for (const x of 답.남김) 줄.push(`  남김: ${x.사본} — ${x.까닭}${x.오류 ? ` (${x.오류})` : ''}`);
   return 줄.join('\n');
@@ -297,6 +387,6 @@ function 실행(argv, 주입 = {}) {
   return 답.멈춤 ? 1 : 0;
 }
 
-module.exports = { 정리, 실행, 인자읽기, 무시결과물, 대조, 걷기, 같은목록, 글로, 쓰는법, 버려도되는폴더 };
+module.exports = { 정리, 실행, 인자읽기, 무시결과물, 미커밋목록, 미커밋판정, 미커밋챙기기, 대조, 걷기, 챙기기, 연결끊기, 같은목록, 글로, 쓰는법, 버려도되는폴더 };
 
 if (require.main === module) process.exitCode = 실행(process.argv.slice(2));
