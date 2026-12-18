@@ -32,7 +32,7 @@ function 원장셈(조건, 원장) {
   const 줄 = [];
   for (const [k, x] of 항목들) {
     if (!x || typeof x !== 'object') continue;
-    const 때 = Date.parse(x.decidedAt);
+    const 때 = typeof x.decidedAt === 'string' ? Date.parse(x.decidedAt) : NaN;
     if (!(때 >= 조건.since) || !조건.personas.includes(x.personaId)) continue;
     const 플랫폼 = 플랫폼of(k, x);
     if (!조건.platforms.includes(플랫폼)) continue;
@@ -51,7 +51,8 @@ function 읽고셈(조건글, 읽기 = () => fs.readFileSync(원장자리, 'utf8
   if (조건검사(조건)) return { ok: false, 까닭: 'BAD_INPUT' };
   let 원장;
   try { 원장 = JSON.parse(읽기()); } catch (e) { return { ok: false, 까닭: e && e.code === 'ENOENT' ? 'NO_LEDGER' : 'READ_FAILED' }; }
-  return 원장셈(조건, 원장);
+  // 셈 도중 예외도 꼴 있는 실패 한 줄로 낸다(12-19 아스트라 r2 GA1).
+  try { return 원장셈(조건, 원장); } catch { return { ok: false, 까닭: 'READ_FAILED' }; }
 }
 
 module.exports = { 원장셈, 읽고셈, 원장자리 };

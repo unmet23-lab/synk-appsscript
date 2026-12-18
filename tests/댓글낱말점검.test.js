@@ -37,6 +37,14 @@ test('대상은 계정열쇠가 닿는 페르소나와 플랫폼이고, 이름�
   const 인스타만 = await m.점검({ 지금: 시('2026-12-21T00:00:00Z'), 낱말: 낱말틀([줄({ accountKeys: ['lab-instagram'] })]),
     읽기: async () => [행('낱말', '2026-12-20T05:00:00Z', 'facebook'), 행('낱말', '2026-12-19T05:00:00Z')] });
   assert.equal(인스타만.셈들[0].셈.모두, 1);
+  // 페르소나 둘이 플랫폼을 하나씩 맡으면, A의 페이스북 기록은 합집합(A·B × 인스타·페북)으로는 들어가도 짝으로는 빠진다(12-19 아스트라 r2 GA3)
+  const 둘 = m.대상(줄({ accountKeys: ['a-ig', 'b-fb'] }), {
+    페르소나: { personas: [{ id: 'A', match: { accountIds: ['a-ig'] } }, { id: 'B', match: { accountIds: ['b-fb'] } }] },
+    계정: { accounts: { 'a-ig': { platform: 'instagram' }, 'b-fb': { platform: 'facebook' } } },
+  });
+  assert.deepEqual(둘.짝들, ['A|instagram', 'B|facebook']);
+  const 섞임 = [행('낱말', '2026-12-19T05:00:00Z', 'instagram', 'A'), 행('낱말', '2026-12-19T05:00:00Z', 'facebook', 'B'), 행('낱말', '2026-12-19T06:00:00Z', 'facebook', 'A')];
+  assert.equal(m.셈(줄(), 둘, 섞임, 시('2026-12-21T00:00:00Z')).모두, 2);
 });
 
 test('서버 쪽 원장셈: 낱말은 dm_owned 최상위, 답글은 부모가 원장에 없거나 dm_owned인 우리 답글이고, 글 · 사람 · id는 내보내지 않는다', () => {
@@ -77,6 +85,8 @@ test('서버 쪽 읽기는 조건을 먼저 보고 틀리면 원장을 읽지 �
   assert.deepEqual(읽고셈(맞는조건, () => { throw Object.assign(new Error('x'), { code: 'ENOENT' }); }), { ok: false, 까닭: 'NO_LEDGER' });
   assert.deepEqual(읽고셈(맞는조건, () => '{깨짐'), { ok: false, 까닭: 'READ_FAILED' });
   assert.deepEqual(읽고셈(맞는조건, 세는읽기('{"items":{}}')), { ok: true, 줄: [] });
+  // 이상한 decidedAt도 셈을 깨지 않는다(12-19 아스트라 r2 GA1)
+  assert.deepEqual(읽고셈(맞는조건, () => JSON.stringify({ items: { 'instagram:1:x': { personaId: 'lab-mn', platform: 'instagram', status: 'dm_owned', decidedAt: { toString: null } } } })), { ok: true, 줄: [] });
   // 실제 명령도 틀린 조건이면 어느 환경에서나 원장을 보지 않고 BAD_INPUT 한 줄을 낸다(12-19 아스트라 GA6)
   const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', '댓글낱말원장.cjs')], { input: '{}', encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
