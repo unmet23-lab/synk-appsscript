@@ -396,6 +396,43 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
     for(const file of result.old){await unlink(inDraft(file.diskName)).catch(()=>{});await unlink(inMedia(file.diskName)).catch(()=>{});}
     return {read:result.read||result.draft.read,draft:result.draft};
   }
+  // 방 안 의뢰서 읽기(12-18 초대 손님, 설계 docs/마케팅/PULSE_의뢰흐름_20261104/초대손님_상세페이지읽기_설계_20261218.md 2절).
+  // 공개 readPage와 같은 차례다: 번호표(ticket), 몸통 받기(take), 입력 보기, 시작(begin), 읽기, 사진 쓰기, 적기(finish).
+  // 방의 기록을 바꾸는 세 고리는 pulse-studio.mjs가 낸다(startRequestRead · beginRequestRead · finishRequestRead). 사진은 방 파일과 같은 미디어 폴더에 쓴다.
+  // 문턱과 AI 하루 상한은 공개 읽기와 함께 센다. 쪽을 못 읽어도 200이고(read.ok:false), 주소만 넣은 읽기가 실패하면 앞서 읽은 사진과 결과를 그대로 둔다.
+  // 방 안 읽기(12-18 초대 손님): 주소 읽기만 받는다(이름으로 읽기는 부르는 화면이 없어 열지 않는다, 설계 검토 CA6).
+  // 몸통 꼴과 문턱을 먼저 보고 나서 번호표를 받는다. 400 · 429로 끝나는 요청은 방 기록을 바꾸지 않는다(설계 검토 CA4 · A5).
+  // 번호표는 방과 번호의 짝이다(ticket → {room,turn}). 시작과 적기는 같은 방의 같은 번호일 때만 지나간다(설계 검토 CA10).
+  async function readProjectPage(take,{ticket,begin,finish,client='',signal}={}){
+    if(!reader)throw fail('의뢰서 요청을 확인해 주세요.',404);
+    const input=await take();
+    if(!object(input)||Object.keys(input).some(key=>!['url','locale'].includes(key)))throw fail('의뢰서 입력 항목을 확인해 주세요.');
+    const url=link(input.url,true,'제품 페이지 주소를 확인해 주세요.'),locale=one(input.locale,LOCALES)||'ko';
+    if(!url)throw fail('제품 페이지 주소를 확인해 주세요.');
+    countRead(client);
+    const readId=ticket(),aborted=()=>!!signal?.aborted;
+    begin(readId,aborted);
+    const got=await reader.read({url,name:'',note:'',locale,spend:spendRead});
+    const keepOld=!got.read?.ok;
+    const incoming=keepOld?[]:[...(got.photos||[]).map((item,index)=>({...item,slot:'front',fileName:`page-${index+1}`})),...(got.logo?[{...got.logo,slot:'logo',fileName:'page-logo'}]:[])];
+    const written=[];
+    if(incoming.length&&await assertDisk().then(()=>true,()=>false)){
+      await mkdir(media(),{recursive:true,mode:0o700});
+      for(const item of incoming){
+        if(!['image/png','image/jpeg'].includes(item.mimeType)||!Buffer.isBuffer(item.bytes)||!item.bytes.length||item.bytes.length>REQUEST_LIMITS.fileBytes)continue;
+        const id=randomUUID(),extension=item.mimeType==='image/png'?'png':'jpg',diskName=`${id}.${extension}`;let handle=null;
+        try{handle=await open(inMedia(diskName),'wx',0o600);await handle.writeFile(item.bytes);await handle.close();handle=null;}
+        catch{await handle?.close().catch(()=>{});await unlink(inMedia(diskName)).catch(()=>{});continue;}
+        written.push({id,slot:item.slot,diskName,fileName:`${item.fileName}.${extension}`,mimeType:item.mimeType,byteSize:item.bytes.length,sha256:digest(item.bytes),inline:true,at:clock()});
+      }
+    }
+    let result;
+    try{result=finish(readId,{read:got.read,written,keepOld,aborted,maxFiles:REQUEST_LIMITS.filesPerDraft*2});}
+    catch(error){for(const file of written)await unlink(inMedia(file.diskName)).catch(()=>{});throw error;}
+    for(const file of written)if(!result.kept.includes(file.id))await unlink(inMedia(file.diskName)).catch(()=>{});
+    for(const diskName of result.removed||[])await unlink(inMedia(diskName)).catch(()=>{});
+    return result.state;
+  }
   async function removeFile(raw,csrf,fileId){
     const removed=store.transaction(()=>{
       const {row,auth}=draftOf(raw,csrf,{write:true});
@@ -672,7 +709,8 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
     }catch(error){await handle.close().catch(()=>{});await unlink(temporary).catch(()=>{});throw error;}
   }
   const discardProjectFile=async file=>{await unlink(inMedia(file.diskName)).catch(()=>{});};
-  return {start,read,save,readPage,receive,removeFile,draftFilePath,submit,pruneDrafts,retireUnconfirmed,receiveProjectFile,receivePersonaFile,receiveMessagePhoto,discardProjectFile,limits:REQUEST_LIMITS};
+  // canRead: 이 서버에 읽기 모듈이 붙어 있다(손님 상태 features.requestRead — 방 안 의뢰서가 읽기 장을 연다).
+  return {start,read,save,readPage,readProjectPage,canRead:()=>!!reader,receive,removeFile,draftFilePath,submit,pruneDrafts,retireUnconfirmed,receiveProjectFile,receivePersonaFile,receiveMessagePhoto,discardProjectFile,limits:REQUEST_LIMITS};
 }
 export async function streamDraftFile(res,{paths,file},req){
   let path,info;
@@ -1418,9 +1456,12 @@ export function requestView(studio,{staff=false}={}){
   // paymentLog(결제 이력 — 취소 까닭 · 담당자 이름 · 크몽 주문 번호 · 실수령)는 직원만 본다. 여기서 빼지 않으면 request가 통째로 손님에게 내려간다.
   // 작업 소식(운영 조각 4)은 studio.progress에 있다(request 밖 — 앞 판 서버로 되돌려도 새지 않게, pulse-progress.mjs). 혹시 request에 같은 이름 칸이 있어도 내리지 않는다.
   // droppedModels(앞 저장에서 뺀 과거 모델 ID)는 서버 안에서만 쓰는 칸이라 어느 보기에도 내리지 않는다.
-  const {notes,contact,paymentLog,progress,droppedModels:_dropped,...safe}=request,pendingRound=studio.pendingDraft&&typeof studio.pendingDraft==='object'?studio.pendingDraft:null;
+  // readSeq · readId(12-18 방 안 읽기의 번호표)도 서버 안에서만 쓴다. 읽은 결과(read)는 손님과 직원 모두 본다.
+  const {notes,contact,paymentLog,progress,droppedModels:_dropped,readSeq:_readSeq,readId:_readId,...safe}=request,pendingRound=studio.pendingDraft&&typeof studio.pendingDraft==='object'?studio.pendingDraft:null;
   // modelStepOpen(GA4): 지운 모델만 있던 의뢰를 저장해 모델 칸이 비었으면, 다시 열어도 모델 단계가 보이게 불리언 하나만 내린다(뺀 ID는 내리지 않는다).
   if(modelStepOpenOf(request))safe.modelStepOpen=true;
+  // 읽어 온 사진(read.images · logo)은 아직 의뢰서에 붙어 있는 파일만 내린다. 손님이 자료 장에서 지운 사진이 깨진 그림으로 남지 않게(설계 검토 CA7).
+  if(safe.read&&typeof safe.read==='object'){const ids=new Set((safe.files||[]).map(file=>file.id));safe.read={...safe.read,images:(Array.isArray(safe.read.images)?safe.read.images:[]).filter(id=>ids.has(id)),logo:ids.has(safe.read.logo)?safe.read.logo:''};}
   // 진단서의 담당자 이름(by)은 손님 보기에 내리지 않는다(CC5).
   if(!staff&&safe.auditCard&&typeof safe.auditCard==='object'){const {by:_by,coreHash:_core,...card}=safe.auditCard;safe.auditCard=card;}
   // 담당자가 고친 메일 주소 · 끈 사실은 손님 보기에 내리지 않는다(고객 방은 초대 링크를 가진 누구나 연다).

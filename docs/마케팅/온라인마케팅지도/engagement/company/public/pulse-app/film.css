@@ -2785,6 +2785,22 @@ button.sx-team-teaser{padding:0;border:0;background:none;font-family:inherit;cur
 .sx-q-note{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px 18px;border-radius:var(--q-r);background:var(--q-fill);box-shadow:inset 0 0 0 1px var(--q-line)}
 .sx-q-note b{font-size:17px;font-weight:800;letter-spacing:-.03em}
 .sx-q-note p{margin:0;font-size:15px;color:var(--sx-dim)}
+/* 12-18 방 안 의뢰서 첫 장: 상세페이지 읽기의 진행 세 줄, 읽어 온 사진 줄, 마무리 장의 「나머지는 추천대로」 머리와 읽어 온 한마디 단추 */
+.sx-read-steps{display:grid;margin:0;padding:0;list-style:none;counter-reset:rd}
+.sx-read-steps li{display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;padding:15px 0;border-top:1px solid var(--q-line,rgba(255,255,255,.26));font-size:16px;font-weight:500;color:var(--sx-dim);counter-increment:rd}
+.sx-read-steps li:last-child{border-bottom:1px solid var(--q-line,rgba(255,255,255,.26))}
+.sx-read-steps li::before{content:counter(rd,decimal-leading-zero);font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
+.sx-read-steps li.is-done{color:#fff}
+.sx-read-steps li.is-now{color:#fff;font-weight:800;animation:sx-read-now 1.6s ease-in-out infinite}
+@keyframes sx-read-now{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.sx-read-steps li.is-now{animation:none}}
+.sx-read-shots{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.sx-read-shots img{flex:0 0 auto;width:96px;height:96px;object-fit:cover;border-radius:var(--q-r,10px);background:#fff;box-shadow:inset 0 0 0 1px var(--q-line,rgba(255,255,255,.26))}
+.sx-read-none{margin:0;color:var(--sx-dim)}
+/* 휴대폰: 사진 넷과 로고가 한 줄 다섯 칸에 꼭 맞게 앉는다(밀려서 잘린 로고가 오류처럼 보이지 않게). */
+@media (max-width:560px){.sx-read-shots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible}.sx-read-shots img{width:100%;height:auto;aspect-ratio:1}}
+.sx-rec-head{margin:8px 0 -6px;font-weight:800;color:#fff}
+.sx-core-lines .sx-chip{height:auto;min-height:40px;padding:9px 14px;white-space:normal;text-align:left;line-height:1.4}
 .sx-q-mailfix .sx-link{margin-left:6px}
 /* 자료 칸 */
 .sx-q[data-act] .sx-slots{gap:10px;border:0}

@@ -21,13 +21,18 @@ test('words to avoid are asked once and the feel to avoid once, both on the fini
 });
 
 // 3판(12-05, 진단 12-03 「같은 질문 세 번」): 「딱 하나만 남긴다면」 칸은 「꼭 들어갈 말」(screenText)에 합쳐 빠졌다.
-// 믿게 할 사실은 누가 찾는지 바로 아래, 접힌 칸에 남고 이름도 요약 줄과 같은 「믿게 할 사실」이 됐다.
-test('the facts that back the message sit right under who it is for, folded',()=>{
-  const more=view('more');
-  assert.equal(more.includes("bind:'oneThing'"),false,'the one-thing field folded into the words that must appear');
+// 12-18 핵심 세 칸(설계 docs/마케팅/PULSE_의뢰흐름_20261104/초대손님_상세페이지읽기_설계_20261218.md 4절): 기억했으면 하는 한 가지(oneThing) · 믿게 할 사실(facts) ·
+// 보고 나서(action)는 제작 설계의 필수 세 칸이라 마무리 장 맨 위(coreBlock)에 추천대로와 직접 고를 때 모두 늘 보이고, 접힌 칸에서는 빠진다.
+// 「꼭 들어갈 말」은 화면에 그대로 넣을 글로 따로 남는다. 이름은 요약 줄과 같은 「믿게 할 사실」이다.
+test('the three core answers sit on top of the finish step, outside the fold',()=>{
+  const more=view('more'),from=flow.indexOf('function coreBlock('),core=flow.slice(from,flow.indexOf('\n}',from));
   assert.match(more,/field\(\{bind:'screenText',label:t\('꼭 들어갈 말'\)/);
-  assert.match(more,/bind:'audience'[^\n]*\n\s+field\(\{bind:'facts',label:t\('믿게 할 사실'\)/);
-  assert.ok(more.indexOf("bind:'facts'")>more.indexOf('<details class="sx-q-more"'),'inside the fold');
+  assert.match(core,/field\(\{bind:'oneThing',label:t\('보는 사람이 기억했으면 하는 한 가지'\)/);
+  assert.match(core,/field\(\{bind:'facts',label:t\('믿게 할 사실'\)/);
+  assert.match(core,/data-do="action"/);
+  assert.ok(more.includes('coreBlock(a,ctx)')&&more.includes('coreBlock(a,{...ctx,custom:true})'),'both the recommended and the custom screens');
+  const fold=more.slice(more.indexOf('<details class="sx-q-more"'));
+  assert.equal(fold.includes("bind:'facts'")||fold.includes('data-do="action"'),false,'not asked twice inside the fold');
   // 저장 칸은 그대로라 서버는 바뀌지 않는다. 요약 줄은 칸과 같은 이름으로 그 칸이 선 화면으로 데려간다(Fable F5).
   assert.equal(emptyAnswers().facts,'');
   const row=briefRows({...emptyAnswers(),facts:'누적 12만 개'}).find(item=>item.key==='믿게 할 사실');

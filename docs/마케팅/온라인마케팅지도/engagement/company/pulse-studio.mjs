@@ -211,6 +211,56 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   function customerMedia(token,assetId){const {row}=customer(token),studio=studioOf(row),found=studio.assets.find(value=>value.id===id(assetId));if(!found||!visibleAssetIds(studio).has(found.id))throw fail('자료를 찾지 못했어요.',404);return found;}
   function staffMedia(user,projectId,assetId){const row=clientProjects.project(user,projectId),found=studioOf(row).assets.find(value=>value.id===id(assetId));if(!found)throw fail('자료를 찾지 못했어요.',404);return found;}
   // 접수 뒤 손님이 보낸 파일을 프로젝트에 붙인다. 화면에 띄울 수 있는 형식은 자료함으로, 나머지는 내려받기 전용(intake)으로 간다.
+  // 방 안 의뢰서 읽기(12-18 초대 손님, pulse-requests.mjs readProjectPage)의 세 고리. 쓰는 중(writing)인 의뢰서에만 열고, 번호표로 앞뒤를 가린다.
+  // 번호표(readSeq)와 시작 표시(readId)는 서버 안 칸이라 리비전을 올리지 않고 행에 바로 적는다(문의 사진 거두기와 같은 길). 의뢰서 틀이 없으면 커밋으로 만든다.
+  const READ_LATE='화면을 새로 고친 뒤 다시 시도해 주세요.';
+  // 읽은 사진을 붙일 칸: 그 갈래의 자료 장에 보이는 사진 칸(설계 검토 CA13). 매장 · 앱 · 브랜드에는 정면 사진 칸이 없다.
+  // 종류는 화면의 채우기 규칙과 같이 고른다: 손님이 정한 종류가 있으면 그것, 앞 읽기가 넣은 종류 그대로이거나 비었으면 이번 읽기의 추천.
+  const PAGE_PHOTO_SLOT={food:'front',beauty:'front',living:'front',fashion:'front',place:'space',app:'screens',brand:'scene'};
+  const pagePhotoSlot=(request,read)=>{const mine=request?.answers?.kind||'',was=request?.read?.rec?.kind||'',next=read?.rec?.kind||'';return PAGE_PHOTO_SLOT[mine&&mine!==was?mine:next||mine]||'front';};
+  function readableRequest(row){
+    if(row.stage==='archived')throw fail('보관된 프로젝트예요.',409);
+    const request=row.studio?.request;
+    if(request&&request.status!=='writing')throw fail('이미 보낸 의뢰서예요.',409);
+    return request;
+  }
+  function startRequestRead(token,csrf){return store.transaction(()=>{
+    const {row}=customerWrite(token,csrf),request=readableRequest(row);
+    if(!request){const studio=studioOf(row);studio.request={schemaVersion:1,number:'',status:'writing',answers:{},files:[],asks:[],notes:[],rounds:[],readSeq:1};commit(row,studio,'PULSE 제작 request_read_start',actor(row));return {room:row.id,turn:1};}
+    const turn=(Number(request.readSeq)||0)+1;
+    store.put('clientProjects',row.id,{...row,studio:{...row.studio,request:{...request,readSeq:turn}}});
+    return {room:row.id,turn};
+  });}
+  function beginRequestRead(token,csrf,ticket,aborted){store.transaction(()=>{
+    const {row}=customerWrite(token,csrf),request=readableRequest(row);
+    if(!request||row.id!==ticket?.room||aborted()||Number(request.readId)>ticket.turn)throw fail(READ_LATE,409);
+    store.put('clientProjects',row.id,{...row,studio:{...row.studio,request:{...request,readId:ticket.turn}}});
+  });}
+  // 적기: 다시 상태 · 번호 · 연결을 본다. 주소만 넣은 읽기가 실패했으면(keepOld) 앞서 읽은 것을 그대로 둔다.
+  // 성공하면 앞선 읽기가 붙인 파일(source 'page'이고 손님 자산이며 장면 · 되묻기 · 문의 사진에 쓰이지 않는 것)을 떼고 새 파일을 붙인다. 뗀 파일은 늦춘 지우기에 맡긴다.
+  function finishRequestRead(token,csrf,ticket,{read,written=[],keepOld=false,aborted=()=>false,maxFiles=60}){return store.transaction(()=>{
+    const {row}=customerWrite(token,csrf);readableRequest(row);
+    const studio=studioOf(row),who=actor(row),request=studio.request;
+    if(!request||row.id!==ticket?.room||aborted()||request.readId!==ticket.turn)throw fail(READ_LATE,409);
+    if(keepOld)return {state:{...customerState(token),read:{...read,images:[],logo:''},files:[],dropped:[]},kept:[],removed:[]};
+    const inUse=id=>studio.scenes.some(scene=>scene.assetId===id)||(request.asks||[]).some(ask=>ask.fileId===id)||attachedPhotoIds(row).has(id);
+    const old=(request.files||[]).filter(file=>file.source==='page'&&!inUse(file.id)&&studio.assets.some(asset=>asset.id===file.id&&asset.author==='customer'));
+    const oldIds=new Set(old.map(file=>file.id)),oldDisk=studio.assets.filter(asset=>oldIds.has(asset.id)).map(asset=>asset.diskName).filter(Boolean);
+    const files=(request.files||[]).filter(file=>!oldIds.has(file.id));
+    studio.assets=studio.assets.filter(asset=>!oldIds.has(asset.id));
+    const kept=[],shown=[],photoSlot=pagePhotoSlot(request,read);
+    for(const file of written){
+      if(files.length>=maxFiles||studio.assets.length>=120)continue;
+      const slot=file.slot==='logo'?'logo':photoSlot,view={id:file.id,slot,fileName:file.fileName,mimeType:file.mimeType,byteSize:file.byteSize,inline:true,source:'page'};
+      files.push(view);studio.assets.push({id:file.id,diskName:file.diskName,fileName:file.fileName,mimeType:file.mimeType,byteSize:file.byteSize,slot,...who,at:file.at});
+      kept.push(file.id);shown.push(view);
+    }
+    const pageRead={...read,images:shown.filter(file=>file.slot!=='logo').map(file=>file.id),logo:shown.find(file=>file.slot==='logo')?.id||''};
+    studio.request={...request,files,read:pageRead};
+    commit(row,studio,'PULSE 제작 request_read',who);
+    const removed=oldDisk.length?deferMedia(oldDisk,{from:'request-read',at:clock(),owner:'project:'+row.id}):[];
+    return {state:{...customerState(token),read:pageRead,files:shown,dropped:[...oldIds]},kept,removed};
+  });}
   function addRequestFile(token,csrf,file){return store.transaction(()=>{
     const {row}=customerWrite(token,csrf),studio=studioOf(row),who=actor(row),request=studio.request||{schemaVersion:1,number:'',status:'writing',answers:{},files:[],asks:[],notes:[],rounds:[]};
     const shown={id:file.id,slot:file.slot,fileName:file.fileName,mimeType:file.mimeType,byteSize:file.byteSize,inline:file.inline};
@@ -271,5 +321,5 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   // 서버 안에서만 부른다: 자동 안내가 읽는 고객 화면 사실(고객용 프로젝트 보기 + 고객에게 공개된 스튜디오).
   // 자동 안내의 근거(손님 보기). 이 건의 제작 자리(seat)도 손님 방과 같이 싣는다(6-B 서버 검수 GA2).
   function customerSnapshot(projectId){const row=store.get('clientProjects',projectId);if(!row)throw fail('그 프로젝트를 찾지 못했어요.',404);const seat=seatOf(row);return {...clientProjects.customerSnapshot(projectId),studio:view(row),...(seat?{seat}:{})};}
-  return {addRequestFile,removeRequestFile,addMessagePhoto,sweepMessageUploads,customerState,staffState,customerMutate,staffMutate,createKmongProject,assertCustomerUpload,assertStaffUpload,customerUpload,staffUpload,customerMedia,staffMedia,customerAction,customerSnapshot};
+  return {startRequestRead,beginRequestRead,finishRequestRead,addRequestFile,removeRequestFile,addMessagePhoto,sweepMessageUploads,customerState,staffState,customerMutate,staffMutate,createKmongProject,assertCustomerUpload,assertStaffUpload,customerUpload,staffUpload,customerMedia,staffMedia,customerAction,customerSnapshot};
 }

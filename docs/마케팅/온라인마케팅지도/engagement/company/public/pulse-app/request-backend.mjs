@@ -1,5 +1,5 @@
 import {request as send,PulseError,serverError} from './api.mjs';
-import {t,k} from './i18n.mjs';
+import {t,k,locale} from './i18n.mjs';
 import {emptyAnswers,answersFromServer,answersForServer,DRAFT_FILES_GONE,applyFitPrefill} from './request-data.mjs';
 
 // 의뢰서 화면과 서버 사이. 파일 목록은 서버가 쥐고, 화면은 그 목록을 칸마다 묶어 보여 줄 뿐이다.
@@ -102,6 +102,11 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
     prepaidNow(){const pay=project()?.studio?.request?.payment;return pay?.status==='confirmed'&&pay.channel==='kmong'&&pay.prepaid===true;},
     // 방 안 저장은 담당자가 보는 답에 바로 적히므로 보내기와 같은 규칙을 쓴다(사진 주문에 목소리 · 소리 · 끝 화면을 남기지 않음, 11-14 결정과 12-14 최종 검수 참고).
     async save(values){await act('request_save',{answers:answersForServer(values)});},
+    // 상세페이지 읽기(12-18 초대 손님): 서버가 읽기를 알고(features.requestRead) 의뢰서를 아직 쓰는 중일 때만 첫 장을 연다.
+    // pageRead는 앞서 읽은 결과(다시 열었을 때 「읽어 온 것」을 다시 보인다). read는 읽은 사진을 칸 파일로 돌려준다(files는 붙인 것, dropped는 뗀 앞 읽기 사진).
+    canRead(){const live=project()?.studio?.request;return features()?.requestRead===true&&(!live||live.status==='writing');},
+    pageRead:request?.read&&typeof request.read==='object'?request.read:null,
+    async read(input,{signal}={}){const result=await send('/pulse/api/studio/request-read',{csrf:csrf(),body:{...input,locale:locale()},signal});accept(result);return {read:result.read||null,files:(result.files||[]).map(file=>({...file,preview:assetPreview(file)})),dropped:Array.isArray(result.dropped)?result.dropped:[]};},
     async upload(slot,file,onProgress){const result=await uploadWithProgress('/pulse/api/studio/request-file',file,{csrf:csrf(),slot,onProgress});accept(result);return {...result.file,preview:assetPreview(result.file)};},
     async remove(id){accept(await send(`/pulse/api/studio/request-file/${encodeURIComponent(id)}`,{method:'DELETE',csrf:csrf()}));},
     async submit(values){const result=await act('request_submit',{answers:answersForServer(values)}),pay=result.project.studio.request?.payment;return {number:result.project.studio.request?.number||'',at:result.project.updatedAt,link:'',paidDue:pay?.status==='confirmed'&&pay.dueDate?pay.dueDate:'',prepaid:pay?.status==='confirmed'&&pay.channel==='kmong'&&pay.prepaid===true};},

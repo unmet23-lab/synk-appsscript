@@ -587,7 +587,7 @@ export function createCompanyApp(options={}) {
   const pulseMarketing=pulseMarketingModules?createPulseMarketing({store,clientProjects,features:pulseFeatures,salesUploads:pulseSalesUploads,clock}):null;
   // 인플루언서 광고 창(11-21 조각 ①): 스위치가 켜졌고 고를 수 있는 채널이 있을 때만 손님 방에 people이 참이다(pulse-people.mjs).
   const canCustomerSalesUpload=proj=>!!pulseMarketing&&pulseFeatures.read().marketing===true&&!!proj&&proj.stage!=='archived'&&(proj.stage==='delivered'||(proj.versions||[]).some(v=>v.kind==='final')||!!store.get('pulseSalesLinks',proj.id)||pulseSalesUploads.customerList(proj.id).length>0);
-  const customerStateWithFeatures=token=>{const state=pulseStudio.customerState(token);const canSalesUpload=canCustomerSalesUpload(state.project);return {...state,features:{...pulseFeatures.projectView(state.project?.studio?.request?.answers),...(pulseMarketing?{marketing:pulseMarketing.visible(state.project?.id)}:{}),...(canSalesUpload?{salesUpload:true}:{}),people:pulsePeople.visible()}};};
+  const customerStateWithFeatures=token=>{const state=pulseStudio.customerState(token);const canSalesUpload=canCustomerSalesUpload(state.project);return {...state,features:{...pulseFeatures.projectView(state.project?.studio?.request?.answers),...(pulseMarketing?{marketing:pulseMarketing.visible(state.project?.id)}:{}),...(canSalesUpload?{salesUpload:true}:{}),...(pulseRequests.canRead?.()?{requestRead:true}:{}),people:pulsePeople.visible()}};};
   const pulseAutoReplySchedule=options.pulseAutoReplySchedule??(workroomScheduleEnabled&&options.schedule!==false);
   let pulseAutoReplyTimer=null,pulseAutoReplySoonTimer=null;
   const scanPulseAutoReplies=()=>pulseAutoReply.tick().catch(()=>{});
@@ -1885,6 +1885,13 @@ export function createCompanyApp(options={}) {
           const csrf=req.headers['x-pulse-csrf'];
           const file=await pulseRequests.receiveProjectFile(req,{session:()=>{const context=clientProjects.session(customerToken);if(typeof csrf!=='string'||context.auth.body.csrf!==csrf)throw httpError('고객 화면을 다시 열어 주세요.',403);return context;},client:clientAddress(req)});
           try{const result=pulseStudio.addRequestFile(customerToken,csrf,file);renewCustomerDevice();return send(res,201,result);}catch(error){await pulseRequests.discardProjectFile(file);throw error;}
+        }
+        // 방 안 의뢰서 읽기(12-18 초대 손님): 상세페이지 주소를 읽어 의뢰서를 채운다. 공개 읽기와 같은 차례와 문턱이고, 세션과 CSRF는 번호표를 받을 때 본다.
+        // 손님이 읽기를 멈추거나 창을 닫으면 연결이 끊기고, 받을 화면이 없는 읽기는 의뢰서에 적지 않는다.
+        if(path==='/pulse/api/studio/request-read'){
+          const csrf=req.headers['x-pulse-csrf'],open=new AbortController();res.once('close',()=>open.abort());
+          const result=await pulseRequests.readProjectPage(()=>body(req,{maxBytes:40000,maxChars:20000}),{ticket:()=>pulseStudio.startRequestRead(customerToken,csrf),begin:(turn,aborted)=>pulseStudio.beginRequestRead(customerToken,csrf,turn,aborted),finish:(turn,input)=>pulseStudio.finishRequestRead(customerToken,csrf,turn,input),client:clientAddress(req),signal:open.signal});
+          renewCustomerDevice();return send(res,200,result);
         }
         // 문의 사진(운영 조각 8-B): 담당자에게 묻는 글에 붙일 JPG · PNG 한 장. 메시지 전용 자산으로 두고, 글에 붙이는 것은 문의 보내기(support의 photos)다.
         // 보내기 전에 끊긴 채 한 시간 지난 사진은 이때 거둬(removed) 커밋 뒤 디스크에서 지운다.

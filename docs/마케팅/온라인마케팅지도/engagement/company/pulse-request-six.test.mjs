@@ -63,7 +63,8 @@ test('느낌 · 과감함 · 목소리는 의뢰서에서 묻지 않고, 마무�
   const more=render('more',{kind:'food',package:'s15',finish:'custom'});
   assert.ok(more.includes('느낌과 목소리는 방향 두 안을 보신 뒤에 정하셔도 돼요.'));
   assert.equal(/함께 골라요/.test(more),false,'방향 판에 목소리 칸이 생기기 전에는 고른다고 약속하지 않는다');
-  assert.ok(more.indexOf('data-bind="screenText"')>0&&!more.includes('data-bind="oneThing"')&&!more.includes('data-bind="endLine"'),'꼭 들어갈 말 한 칸');
+  // 12-18 핵심 세 칸: 기억했으면 하는 한 가지(oneThing)는 맨 위 세 칸에 한 번만 있고, 꼭 들어갈 말은 화면에 그대로 넣을 글로 따로 한 칸이다.
+  assert.ok(more.indexOf('data-bind="screenText"')>0&&more.split('data-bind="oneThing"').length===2&&more.indexOf('data-bind="oneThing"')<more.indexOf('data-bind="screenText"')&&!more.includes('data-bind="endLine"'),'꼭 들어갈 말 한 칸');
   // 비워 두면: 추천 목록의 「문구 한 줄 · 담당자가 써서 미리 보여 드려요」와 같은 약속(3판 검수 Fable P2).
   assert.ok(more.includes('비워 두시면 담당자가 써서 미리 보여 드려요.'));assert.equal(more.includes('이름만 얹어요'),false);
   // 사진 주문에는 방향 두 안도 목소리도 없다. 첫 장을 먼저 보여 드린다(3판 검수 A1 · Fable P1).

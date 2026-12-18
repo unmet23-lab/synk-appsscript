@@ -232,6 +232,33 @@ export const STEPS=Object.freeze([
   {id:'files',part:k('적기'),act:2},{id:'more',part:k('적기'),act:2},{id:'model',part:k('적기'),act:2},{id:'who',part:k('적기'),act:2},
   {id:'review',part:k('보내기'),act:3},
 ]);
+// 방 안 의뢰서 첫 장(12-18 초대 손님): 상세페이지 주소를 읽어 의뢰서를 채운다. 서버가 읽기를 아는 방 안 의뢰서(backend.canRead)에서만 맨 앞에 선다.
+export const PAGE_STEP=Object.freeze({id:'page',part:k('고르기'),act:1});
+// 보고 나서 할 일의 갈래별 기본값(12-18 핵심 세 칸). 서버 읽기(pulse-request-read.mjs GROUP_ACTION)와 새 의뢰서(request-draft.mjs ACTION_OF)와 같은 표다.
+export const ACTION_DEFAULT=Object.freeze({product:'buy',place:'visit',app:'install',brand:'remember'});
+// 상세페이지 읽기 결과를 방 안 의뢰서 답에 채운다(12-18, 설계 docs/마케팅/PULSE_의뢰흐름_20261104/초대손님_상세페이지읽기_설계_20261218.md 3절).
+// 공개 새 의뢰서(request-draft.mjs applyRead)와 같은 규칙: 칸이 비었거나 앞 읽기(prev)가 넣은 값 그대로일 때만 바꾼다. 손님이 고쳐 쓴 값은 덮지 않는다.
+// 올릴 곳, 모델, 손님이 고른 구성은 바꾸지 않는다. 종류가 바뀌면 갈래를 따르게 하고, 비어 있는 올릴 곳과 (결제로 잠기지 않았으면) 비어 있는 구성만 그 갈래의 추천으로 채운다.
+// 행동(action)은 마무리 장이 켜 둔 갈래 기본값이면 손님이 고른 값이 아니니 읽은 추천으로 바꿀 수 있다(설계 검토 CA1 · A2).
+// 돌려주는 값은 종류가 바뀌어 새로 선 갈래 id다(화면의 갈래 고름을 맞춘다). 바뀌지 않았으면 빈 글이다.
+const readFill=r=>({name:String(r?.name||'').slice(0,120),kind:KINDS.some(item=>item.id===r?.rec?.kind)?r.rec.kind:'',
+  facts:(Array.isArray(r?.feats)?r.feats:[]).map(item=>String(item||'').slice(0,60)).filter(Boolean).slice(0,4).join('\n').slice(0,300),
+  oneThing:String(r?.lines?.[0]?.t||'').slice(0,300),action:ACTIONS.some(item=>item.id===r?.rec?.action)?r.rec.action:''});
+export function applyPageRead(a,next,prev,{locked=false}={}){
+  const now=readFill(next),was=prev?readFill(prev):{},take=(key,also='')=>{if(now[key]&&(!a[key]||a[key]===was[key]||also&&a[key]===also))a[key]=now[key];};
+  take('name');take('facts');take('oneThing');
+  let moved='';
+  if(now.kind&&now.kind!==a.kind&&(!a.kind||a.kind===was.kind)){
+    const before=a.kind;a.kind=now.kind;regroupAction(a,before);const group=groupOf(a.kind);
+    if(group){moved=group.id;if(!a.channels?.length)a.channels=[group.channel];if(!locked&&!a.package)a.package=group.package;}
+  }
+  take('action',actionDefaultOf(a.kind));
+  return moved;
+}
+// 마무리 장은 행동이 비어 있으면 갈래 기본값(ACTION_DEFAULT)을 켜 둔다. 갈래가 바뀌면 앞 갈래의 기본값 그대로인 행동만 비워, 마무리 장에 다시 들어올 때 새 갈래 기본값이 켜지게 한다.
+// 손님이 고른 다른 행동은 그대로 둔다(설계 검토 CA1 · A2: 앱 광고에 「사러 가기」가 남지 않게).
+export const actionDefaultOf=kind=>ACTION_DEFAULT[groupOf(kind)?.id]||'';
+export function regroupAction(a,before){const old=actionDefaultOf(before);if(old&&a.action===old&&groupOf(a.kind)?.id!==groupOf(before)?.id)a.action='';}
 // 옛 단계 이름으로 저장된 초안은 새 단계에서 연다(이름 화면 → 자료 화면, 날짜 화면 → 확인 화면).
 export const OLD_STEPS=Object.freeze({message:'more',words:'more',feel:'more',contact:'who',name:'files',when:'review'});
 // 만들 것 다섯 갈래 가운데 넷(뮤직비디오는 정가가 정해지면 더한다). 제품은 업종을 한 줄 더 묻는다 — 서버 값(kind)은 그 업종이다.
@@ -326,13 +353,13 @@ export function briefRows(a){
     {key:k('길이 · 구성'),step:'where',value:pkg?t('{label} · {title} · {price}부터 · {terms}',{label:t(pkg.label),title:t(pkg.title),price:price(pkg.price),terms:termsOf(pkg)}):a.package==='ask'?t('추천해 주세요'):'',missing:a.package?'':k('모르면 저희가 제안해요')},
     {key:k('받은 자료'),step:'files',value:[fileCount?t('파일 {count}개',{count:fileCount}):'',...written,missing.length?t('아직 없음: {list}',{list:missing.join(', ')}):''].filter(Boolean).join(' · '),missing:fileCount||written.length?'':k('아직 없어요. 받기 전까지는 자리만 잡아 둘게요')},
     {key:k('마무리'),step:'more',value:a.finish==='custom'?endShown(a).join(' · ')||t('직접 고른 대로'):a.finish==='rec'?t('추천대로'):'',missing:a.finish?'':k('저희가 추천대로 해요')},
-    {key:k('보는 사람'),step:'more',value:a.audience,missing:a.audience?'':k('저희가 제안해요')},
     {key:k('남길 것'),step:'more',value:a.oneThing,missing:a.oneThing?'':k('저희가 한 문장으로 제안해요')},
+    {key:k('믿게 할 사실'),step:'more',value:a.facts,missing:a.facts?'':k('없음')},
+    {key:k('보는 사람'),step:'more',value:a.audience,missing:a.audience?'':k('저희가 제안해요')},
     {key:k('보고 나서'),step:'more',value:a.action&&ACTIONS.find(item=>item.id===a.action)?t(ACTIONS.find(item=>item.id===a.action).label):undefined,missing:a.action?'':k('저희가 제안해요')},
     {key:k('화면 글자'),step:'more',value:a.screenText,missing:a.screenText?'':k('담당자가 써서 미리 보여 드려요')},
     {key:k('피할 말'),step:'more',value:[...a.avoid.map(claimText),a.avoidNote].filter(Boolean).join(', '),missing:(a.avoid.length||a.avoidNote)?'':k('없음')},
     {key:k('꼭 붙일 표시'),step:'more',value:a.notice==='none'?t('해당 없음'):a.notice==='unsure'?t('잘 모르겠어요 · 저희가 확인해요'):noticeOn(a)?[t(noticeLabel(a.notice)),a.noticeText].filter(Boolean).join(' · '):'',missing:a.notice?'':k('저희가 확인해요')},
-    {key:k('믿게 할 사실'),step:'more',value:a.facts,missing:a.facts?'':k('없음')},
     {key:k('무엇으로'),step:'more',value:win&&t(win),missing:win?'':k('저희가 제안해요')},
     {key:k('얼마나 과감하게'),step:'more',value:BOLD.find(item=>item.id===a.bold)?t(BOLD.find(item=>item.id===a.bold).label):undefined,missing:a.bold?'':k('저희가 제안해요')},
     {key:k('참고 광고'),step:'more',value:refs,missing:refs?'':k('없음')},
