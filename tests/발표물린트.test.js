@@ -34,6 +34,18 @@ test('lint — 정본 덱은 위반이 없고, 폐기 표기 · @page 없는 파
   assert.ok(r.bad.some((b) => /@page 용지 선언 없음/.test(b)));
 });
 
+test('12-14 정본의 공개 부서 PULSE와 STUDIOS는 걸지 않고, 옛 이름 SYNK STUDIO는 그대로 건다(2026-12-19)', (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), '발표물린트-')); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const 쓰기 = (이름, 글) => {
+    const f = path.join(d, 이름);
+    fs.writeFileSync(f, `<!doctype html><html><head><style>@page{size:338.667mm 190.5mm}</style></head><body><p>${글}</p></body></html>`);
+    return 린트.lint(f).bad;
+  };
+  const 이름규칙 = (bad) => bad.filter((b) => /비노출|옛 이름/.test(b));
+  assert.deepEqual(이름규칙(쓰기('부서.html', 'SYNK PULSE 앱으로 광고를 맡기고, STUDIOS가 콘텐츠를 만듭니다.')), []);
+  assert.deepEqual(이름규칙(쓰기('옛이름.html', 'SYNK STUDIO 광고 제작')), ['옛 이름: SYNK STUDIO — 2026-09-07 에 SYNK PULSE 로 갈았다(계보 v1.5 부록 6)']);
+});
+
 test('CLI는 그대로 — 인자 없으면 2와 사용법, 위반이면 1과 🔴, 깨끗하면 0과 ✅', (t) => {
   const 없음 = spawnSync(process.execPath, [도구], { encoding: 'utf8' });
   assert.equal(없음.status, 2);

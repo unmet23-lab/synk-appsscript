@@ -1,0 +1,72 @@
+{
+  "설명": "앱 소개서 감시 목록(2026-12-19 유호님 「응, 붙여 줘」). 아침 점검이 tools/앱소개서점검.mjs로 매일 읽는다. 약속은 소개서가 출시 예정으로 적은 것이고, 신호(판의 장, 장찾기, 결정찾기, 날)가 와도 원고에 약속 줄(표지와 글이 한 문장에 함께 있는 줄)이 남아 있을 때만 알린다. 출시 예정 줄을 더하거나 고치면 같은 커밋에서 이 목록도 고치고, 다 고친 약속에는 끝(날짜와 커밋)을 적는다. 거짓 신호는 찾기 낱말을 좁혀 끈다. 찾기 낱말은 정규식이고 띄어쓰기를 지운 제목에 맞춘다. 소개서 원고를 새로 만들면 여기에 등록한다(시험이 본다).",
+  "부터": "2026-12-19",
+  "소개서": [
+    { "id": "level", "이름": "SYNK LEVEL", "원고": "docs/발표물/_src_앱소개서_LEVEL_16x9.html", "pdf": "docs/발표물/앱소개서_LEVEL_16x9.pdf", "홈": "experiences/synk-home-v2/public/apps/synk-level.pdf", "주소": "https://synk.im/apps/synk-level.pdf", "허용": ["출시 예정인 것"] },
+    { "id": "hangul-365", "이름": "SYNK HANGUL 365", "원고": "docs/발표물/_src_앱소개서_HANGUL365_16x9.html", "pdf": "docs/발표물/앱소개서_HANGUL365_16x9.pdf", "홈": "experiences/synk-home-v2/public/apps/synk-hangul-365.pdf", "주소": "https://synk.im/apps/synk-hangul-365.pdf" },
+    { "id": "path", "이름": "SYNK PATH", "원고": "docs/발표물/_src_앱소개서_PATH_16x9.html", "pdf": "docs/발표물/앱소개서_PATH_16x9.pdf", "홈": "experiences/synk-home-v2/public/apps/synk-path.pdf", "주소": "https://synk.im/apps/synk-path.pdf" },
+    { "id": "path-agency", "이름": "SYNK PATH 유학원 판", "원고": "docs/발표물/_src_앱소개서_PATH_유학원_16x9.html", "pdf": "docs/발표물/앱소개서_PATH_유학원_16x9.pdf" },
+    { "id": "pulse", "이름": "SYNK PULSE", "원고": "docs/발표물/_src_앱소개서_PULSE_16x9.html", "pdf": "docs/발표물/앱소개서_PULSE_16x9.pdf", "홈": "experiences/synk-home-v2/public/apps/synk-pulse.pdf", "주소": "https://synk.im/apps/synk-pulse.pdf" },
+    { "id": "calm", "이름": "SYNK Calm", "원고": "docs/발표물/_src_앱소개서_CALM_16x9.html", "pdf": "docs/발표물/앱소개서_CALM_16x9.pdf", "홈": "experiences/synk-home-v2/public/apps/synk-calm.pdf", "주소": "https://synk.im/apps/synk-calm.pdf" }
+  ],
+  "약속": [
+    {
+      "id": "level-monthly-check",
+      "무엇": "SYNK LEVEL 달마다 하는 35분 점검",
+      "소개서": ["level"],
+      "글": ["35분 점검", "달마다 하는 점검"],
+      "신호": [
+        { "장찾기": ["SYNK LEVEL|-level-|내 4급", "35분 점검|달마다.{0,6}점검|monthly"] },
+        { "결정찾기": ["SYNK LEVEL|내 4급", "35분 점검|달마다.{0,6}점검"] }
+      ]
+    },
+    {
+      "id": "level-comeback",
+      "무엇": "SYNK LEVEL 「컴백 준비」",
+      "소개서": ["level"],
+      "글": ["컴백 준비"],
+      "신호": [
+        { "장찾기": ["SYNK LEVEL|-level-|내 4급", "컴백 준비|comeback"] },
+        { "결정찾기": ["SYNK LEVEL|내 4급", "컴백 준비"] }
+      ]
+    },
+    {
+      "id": "hangul-365-in-app-mock",
+      "무엇": "SYNK HANGUL 365 앱 안 모의시험",
+      "소개서": ["hangul-365"],
+      "글": ["모의시험", "총 14회"],
+      "신호": [
+        { "장찾기": ["HANGUL 365|hangul-365|hangul365", "모의|mock"] },
+        { "결정찾기": ["HANGUL 365", "모의"] }
+      ]
+    },
+    {
+      "id": "hangul-365-more-languages",
+      "무엇": "SYNK HANGUL 365 베트남어와 우즈베크어 화면",
+      "소개서": ["hangul-365"],
+      "글": ["베트남어", "우즈베크어"],
+      "신호": [
+        { "장찾기": ["HANGUL 365|hangul-365|hangul365", "베트남어|우즈베크어|vietnam|uzbek|-vi-|-uz-"] },
+        { "결정찾기": ["HANGUL 365", "베트남어|우즈베크어"] }
+      ]
+    },
+    {
+      "id": "launch-2027-02",
+      "무엇": "2027년 2월 정식 출시",
+      "소개서": ["level", "hangul-365", "path", "path-agency"],
+      "글": ["2027년 2월", "사전예약"],
+      "신호": [
+        { "날": "2027-02-01" }
+      ]
+    },
+    {
+      "id": "solio-launch",
+      "무엇": "솔리오 정식 출시",
+      "소개서": [],
+      "비공개": "git 밖 비공개 자리 docs/_ops/NEXT/솔리오_소개서_20261217/의 인계.md",
+      "신호": [
+        { "날": "2027-02-01" }
+      ]
+    }
+  ]
+}

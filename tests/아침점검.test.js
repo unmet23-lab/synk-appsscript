@@ -1220,6 +1220,39 @@ test('판매처 공개 화면: 알릴 것이 있는 날에만 맨 앞에 싣고,
   }
 });
 
+test('앱 소개서 점검: 알릴 것이 있는 날에만 맨 앞 묶음에 싣고, 마른 실행은 기록을 쓰지 않게 넘기며, 점검이 깨져도 끝까지 간다(12-19)', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 받은 = [];
+    const 줄 = { id: 'app-intro-promise-level-comeback', kind: 'app_intro', needs_attention: true, notify: true,
+      title: 'SYNK LEVEL 소개서 9쪽과 12쪽을 고칠 때예요', detail: 'SYNK LEVEL 「컴백 준비」가 열렸다는 신호가 있어요.' };
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      introCheck: async (o) => { 받은.push(o); return { 이벤트들: [줄] }; } });
+    assert.equal(r.status, 'dryrun');
+    assert.equal(받은.length, 1);
+    assert.equal(typeof 받은[0].지금, 'number');
+    assert.equal(받은[0].쓰기, false, '마른 실행은 처음 본 날 기록을 남기지 않는다');
+    assert.ok(r.attentionIds.indexOf('app-intro-promise-level-comeback') >= 0 && r.attentionIds.indexOf('app-intro-promise-level-comeback') < 3, r.attentionIds.join());
+    assert.match(r.text, /SYNK LEVEL 소개서 9쪽과 12쪽을 고칠 때예요/);
+    // 알릴 것이 없는 날, 끄기, 주입 없는 시험 실행은 조용하다(시험은 synk.im을 부르지 않는다)
+    for (const 옵션 of [{ introCheck: () => ({ 이벤트들: [] }) }, { introCheck: () => ({ 이벤트들: [줄] }), skipIntroCheck: true }, {}]) {
+      const 조용 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, ...옵션 });
+      assert.ok(!조용.attentionIds.some((id) => String(id).startsWith('app-intro-')), 조용.attentionIds.join());
+    }
+    const 깨짐 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      introCheck: () => { throw Object.assign(new Error('C:\\Users\\someone\\감시 목록 깨짐'), { code: 'SHAPE_CHANGED' }); } });
+    assert.ok(['ok', 'dryrun'].includes(깨짐.status), 깨짐.status);
+    assert.ok(깨짐.attentionIds.includes('app-intro-check-failed'), 깨짐.attentionIds.join());
+    assert.match(깨짐.text, /앱 소개서 점검 확인 못 함/);
+    assert.match(깨짐.text, /SHAPE_CHANGED/);
+    assert.doesNotMatch(깨짐.text, /someone/);
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
 test('cs미응답점검: 주소와 운영 값이 모두 있을 때만 읽고, 실패해도 0건으로 조용히 돌아온다', async () => {
   const 호출 = [];
   const fetchImpl = async (url, opts) => { 호출.push({ url, auth: opts.headers.Authorization }); return { ok: true, json: async () => ({ count: 1, items: [{ id: 'web-1', tier: 'urgent', dept: 'SHIFT', overdueHours: 5, createdAt: '2026-12-06T00:00:00Z', email: 'x@example.test' }] }) }; };

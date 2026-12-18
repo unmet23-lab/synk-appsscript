@@ -1368,6 +1368,27 @@ async function 실행(옵션 = {}) {
         detail: `계정 낱말 파일이나 셈 도구를 읽지 못했어요(${까닭}). node tools/댓글낱말점검.mjs로 지금 상태를 볼 수 있어요.` });
     }
   }
+
+  // 12-19 앱 소개서(tools/앱소개서점검.mjs, 유호님 「응, 붙여 줘」): 소개서가 출시 예정으로 적은 기능이 열렸는지와
+  //   소개서 PDF 세 사본(저장소 판, 홈 사본, synk.im 파일)이 같은지 본다. 열렸는데 출시 예정 줄이 남았으면 고칠 소개서와 쪽을
+  //   날마다 싣고, 사본 다름과 못 읽음은 둘째 날부터(파일 없음은 바로) 싣는다. 문제가 없는 날은 아무것도 싣지 않는다.
+  //   여덟 줄 자르기에 묻히지 않게 최우선이벤트에 싣는다(드물게만 생긴다). 시험에서는 함수를 넘겼을 때만 본다.
+  if (옵션.skipIntroCheck !== true && (옵션.introCheck || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      let 결과;
+      if (옵션.introCheck) 결과 = await 옵션.introCheck({ 지금: now.getTime(), 쓰기: !dryRun });
+      else {
+        const 소개서 = await import(require('node:url').pathToFileURL(path.join(__dirname, '앱소개서점검.mjs')).href);
+        결과 = await 소개서.점검({ 지금: now.getTime(), 쓰기: !dryRun });
+      }
+      for (const e of 결과?.이벤트들 || []) if (e?.id && e?.title) 최우선이벤트.push(e);
+    } catch (e) {
+      const 까닭 = String(e?.code || e?.name || 'UNKNOWN').slice(0, 60);
+      최우선이벤트.push({ id: 'app-intro-check-failed', kind: 'app_intro', needs_attention: true, notify: true,
+        title: '앱 소개서 점검 확인 못 함',
+        detail: `앱 소개서 자동 점검이 멈췄어요(${까닭}). node tools/앱소개서점검.mjs로 지금 상태를 볼 수 있어요.` });
+    }
+  }
   const 시험생략 =process.env.NODE_TEST_CONTEXT && !옵션.sovereignManifestPath && !옵션.sovereignPackPath && !옵션.sovereignStateFile;
   const 상태파일 = 시험생략 ? null : 옵션.sovereignStateFile ?? 고유엔진상태경로(옵션.sovereignManifestPath);
   const 정책경로 = { manifestPath: 옵션.sovereignManifestPath, packPath: 옵션.sovereignPackPath };
