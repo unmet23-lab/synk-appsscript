@@ -51,6 +51,19 @@
       "주소": "https://www.threads.com/@yuhobuilds/post/DhDIPwHEXJA",
       "방법": "ego 스레드 웹 바로 게시(AI 레이블) — ~/ego/threads-daily/th-post.mjs, 예약 작업 synk-daily-threads",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시)"
+    },
+    {
+      "계정": "shift-tistory",
+      "상태": "예약됨",
+      "시각": "2026-12-21T21:30+09:00",
+      "주소": "https://yuhobuilds.tistory.com/61",
+      "확인": "글 관리 15:17 KST: /61 [예약] 사진 한 장으로 움직이는 연말 카드 만들기, 구글 안티그래비티 banana3-25d-parallax 적용기 · 2026-12-21 21:30 · AI 사용법",
+      "방법": "Aside 기본 프로필(u0) · C:/Users/q1212/ego/publish-20261218-1500/blog/(res-gen.cjs · res-1 · res-2 · res-3, 본보기 pub-20261217-blog)",
+      "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과 · 최종 확인 「작은 흠 — 등록 가능」",
+      "후속": [
+        "쇼츠 칸은 빼고 걸었다 — 같은 편 유튜브 쇼츠가 공개된 뒤 발행된 글을 「수정」으로 열어 쇼츠 칸 넣기"
+      ],
+      "기록시각": "2026-12-18T06:17:45.000Z"
     }
   ]
 }
