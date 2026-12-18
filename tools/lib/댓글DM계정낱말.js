@@ -35,8 +35,18 @@ const 주소들 = (s) => {
   const 글 = String(s);
   return [...(글.match(스킴주소꼴) || []), ...(글.replace(스킴주소꼴, ' ').match(맨주소꼴) || [])];
 };
-/** 메타에 거는 낱말과 두 문구의 지문. tools/메타댓글자동화.js 장부의 지문(키워드 · 메시지 · 공개 답글)과 같은 꼴이다. */
-const 등록지문 = (r) => crypto.createHash('sha256').update(String(JSON.stringify([r.word, r.dmText, r.publicReply]))).digest('hex').slice(0, 16);
+// 메타 「메시지에 댓글 달기」 키워드는 대소문자를 가린다(12-18 수신 시험: 「ТЕСТ」만 DM이 가고 「Тест」 · 「тест」는 15분이 지나도 아무것도 없었다).
+// 서버 댓글 거르기는 대소문자를 가리지 않고 낱말 댓글을 DM 몫으로 비워 두므로, 휴대폰 자판이 첫 글자를 키운 댓글은 DM도 답글도 못 받는다.
+// 그래서 낱말 그대로, 소문자, 첫 글자만 대문자, 대문자를 겹침 없이 키워드로 함께 건다(메타 상한 10개).
+/** 계정 낱말 하나 → 메타에 함께 거는 키워드 꼴들(낱말 그대로가 맨 앞). */
+const 메타낱말들 = (w) => {
+  const 낱말 = String(w ?? '');
+  const 작게 = 낱말.toLowerCase();
+  const [첫 = '', ...나머지] = Array.from(작게);
+  return [...new Set([낱말, 작게, 첫.toUpperCase() + 나머지.join(''), 낱말.toUpperCase()])].filter(Boolean);
+};
+/** 메타에 거는 키워드 꼴들과 두 문구의 지문. tools/메타댓글자동화.js가 L 줄 장부에 적는 지문과 같다. 키워드 꼴이 바뀌면 지문도 바뀐다. */
+const 등록지문 = (r) => crypto.createHash('sha256').update(String(JSON.stringify([메타낱말들(r.word), r.dmText, r.publicReply]))).digest('hex').slice(0, 16);
 const DM상한 = 120; // 첫 메시지는 끝 한 줄과 링크까지 넣어 120자 아래(장의 설계 · 업체 자료의 짧은 첫 메시지)
 
 function 날짜인가(v) {
@@ -161,4 +171,4 @@ function 끝줄낼수있나(r, 지금) {
   return 지금 instanceof Date && Number.isFinite(+지금) && +지금 >= 날시작(r.automationOn) && +지금 < 날끝(r.captionUntil);
 }
 
-module.exports = { 기본파일, 읽기, 판끝줄후보, 자동화켜짐, 계정낱말들, 판줄찾기, 끝줄낼수있나, 등록지문, 낱말꼴, 날시작, 날끝, 주소들, DM상한 };
+module.exports = { 기본파일, 읽기, 판끝줄후보, 자동화켜짐, 계정낱말들, 판줄찾기, 끝줄낼수있나, 등록지문, 메타낱말들, 낱말꼴, 날시작, 날끝, 주소들, DM상한 };

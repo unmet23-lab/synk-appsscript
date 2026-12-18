@@ -194,6 +194,8 @@ test('12-18 — 승인한 날이 있는 L 줄만 SYNK 페이지에 걸고, 걸�
   assert.match(도구.사람글(b), /liveHash [0-9a-f]{16}를 적는다/);
   assert.equal(받은[0].페이지, '1140051542527584');
   assert.equal(받은[0].message, 'Туршаарай.\nhttps://synk.im/korean/topik-mock/#mn');
+  // 12-18 수신 시험: 메타 키워드는 대소문자를 가린다 — 낱말 그대로, 소문자, 첫 글자만 대문자를 함께 건다.
+  assert.deepEqual(받은[0].keywords, ['ТЕСТ', 'тест', 'Тест']);
   assert.equal(JSON.parse(fs.readFileSync(장부, 'utf8')).items.L0001.페이지, '1140051542527584');
   assert.match(도구.이고스크립트(받은[0]), /"포트폴리오":"1057004986835568","페이지":"1140051542527584"/);
   // 대응표에 없는 계정열쇠가 있으면 아무것도 누르지 않고 실패로 끝난다(종료 2).
@@ -204,5 +206,18 @@ test('12-18 — 승인한 날이 있는 L 줄만 SYNK 페이지에 걸고, 걸�
 test('12-18 — @yuhobuilds 걸 안과 ego 스크립트는 고치기 전과 같다', () => {
   assert.equal(도구.이고스크립트({ D: 'D0021', name: 'x' }).split('\n')[1], 'await 걸기({"D":"D0021","name":"x","포트폴리오":"1057004986835568","페이지":"1534270013112464"});');
   const 안 = 도구.안만들기(줄들());
-  assert(안.every((a) => !('페이지' in a) && !('포트폴리오' in a) && !a.실패 && !a.이미));
+  assert(안.every((a) => !('페이지' in a) && !('포트폴리오' in a) && !('keywords' in a) && !a.실패 && !a.이미));
+  // 화면은 keywords가 없는 캠페인 줄(D)에 keyword 하나만 친다.
+  const 화면 = fs.readFileSync(path.join(__dirname, '..', 'tools', 'lib', '메타댓글자동화_화면.mjs'), 'utf8');
+  assert.match(화면, /Array\.isArray\(안\.keywords\) && 안\.keywords\.length \? 안\.keywords : \[안\.keyword\]/);
+});
+
+test('12-18 수신 시험 — 메타가 대소문자를 가려 L 줄은 낱말 꼴 셋을 함께 걸고, 꼴 하나만 건 옛 지문은 바뀜이다', async (t) => {
+  const 낱말 = require('../tools/lib/댓글DM계정낱말.js');
+  const 옛지문 = (r) => require('node:crypto').createHash('sha256').update(JSON.stringify([r.word, r.dmText, r.publicReply])).digest('hex').slice(0, 16);
+  assert.notEqual(낱말.등록지문(낱말줄()), 옛지문(낱말줄()));
+  const 미리 = (rows) => 도구.실행({ L고른: ['L0001'], 낱말읽기: 낱말읽기(...rows), 장부: 빈장부(t) });
+  assert.deepEqual((await 미리([걸린낱말({ liveHash: 옛지문(낱말줄()) })])).바뀜, ['L0001']);
+  assert.deepEqual((await 미리([걸린낱말()])).이미, ['L0001']);
+  assert.deepEqual(도구.L안만들기([낱말줄()], ['L0001'])[0].keywords, ['ТЕСТ', 'тест', 'Тест']);
 });
