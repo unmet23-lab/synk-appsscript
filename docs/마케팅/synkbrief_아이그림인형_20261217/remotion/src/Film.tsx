@@ -36,7 +36,8 @@ const LOW: View = { k: 1, px: 540, py: PH / 2, sx: 540, sy: 300 + PH / 2 + 200 }
 // 훅 — 공룡 전체(머리 끝까지)가 화면 안에 들어오게 조금 작게
 const HOOK: View = { k: 0.94, px: 540, py: PH / 2, sx: 540, sy: 1250 };
 // 끝 3초 — 같은 전후를 조금 더 크게(해가 큰 글 아래에 남게)
-const ENDV: View = { k: 1.06, px: 540, py: 820, sx: 540, sy: 1370 };
+// 12-18 최종 확인 작은 흠: 1.06배에서는 발 다섯 개가 화면 아래로 잘렸다 → 해 끝(사진 y 65)부터 발끝(y 1365)까지 다 들어오게
+const ENDV: View = { k: 1.0, px: 540, py: 1365, sx: 540, sy: 1880 }; // 발끝을 기준으로 위로만 커진다(폭은 화면 가득)
 // 사진 속 같은 곳(1080 × 1620 기준) — 그대로인 곳을 나란히 짚을 때 쓴다
 const SPOT: Record<string, { legs: Pt; body: Pt; face: Pt; sun?: Pt }> = {
   before: { legs: { x: 475, y: 1185 }, body: { x: 470, y: 905 }, face: { x: 905, y: 595 }, sun: { x: 833, y: 330 } },
@@ -171,7 +172,7 @@ const SunTurn: React.FC<{ from: number }> = ({ from }) => {
   );
 };
 
-// 자료 안내 속 전후 한 장 — 0.4~1.2초 크레용 그림 → 해까지 있는 인형, 2.0~2.8초 다시 그림(선이 오간다)
+// 자료 안내 속 전후 한 장 — 0.4~1.2초 크레용 그림 → 해까지 있는 인형 한 번만 밀고, 결과(인형)에서 멈춘다(12-18 최종 확인: 그림으로 되돌아가면 엔딩 앞이 출발점이 된다)
 const CtaSweep: React.FC<{ f: number; style: React.CSSProperties }> = ({ f, style }) => {
   const t = f / FPS;
   const W = 912;
@@ -179,15 +180,14 @@ const CtaSweep: React.FC<{ f: number; style: React.CSSProperties }> = ({ f, styl
   const k = (W / PW) * 0.92;
   const cy = 700;
   const p1 = interpolate(t, [0.4, 1.2], [0, 1], { ...clamp, easing: EASE_IO });
-  const p2 = interpolate(t, [2.0, 2.8], [0, 1], { ...clamp, easing: EASE_IO });
-  const back = p2 > 0;
-  const x = Math.round(W * (back ? p2 : p1));
-  const moving = (p1 > 0 && p1 < 1) || (p2 > 0 && p2 < 1);
-  const im: React.CSSProperties = { position: 'absolute', left: W / 2 - 540 * k, top: H / 2 - cy * k, width: PW * k, height: PH * k };
+  const x = Math.round(W * p1);
+  const moving = p1 > 0 && p1 < 1;
+  const z = 1 + Math.max(0, t - 1.2) * 0.03;
+  const im: React.CSSProperties = { position: 'absolute', left: W / 2 - 540 * k, top: H / 2 - cy * k, width: PW * k, height: PH * k, transform: `scale(${z})`, transformOrigin: `${540 * k}px ${cy * k}px` };
   return (
     <div style={{ position: 'absolute', left: 84, width: W, height: H, overflow: 'hidden', borderRadius: 18, ...style }}>
-      <Img src={img(back ? 'h1' : 'before')} style={im} />
-      <Img src={img(back ? 'before' : 'h1')} style={{ ...im, clipPath: `inset(0 ${W - x}px 0 0)` }} />
+      <Img src={img('before')} style={im} />
+      <Img src={img('h1')} style={{ ...im, clipPath: `inset(0 ${(W - x) / z}px 0 0)` }} />
       {moving ? <div style={{ position: 'absolute', left: x - 4, top: 0, width: 8, height: H, background: 'rgba(255,255,255,0.92)' }} /> : null}
     </div>
   );
@@ -313,8 +313,8 @@ export const Scene: React.FC = () => {
       </Sequence>
       <TagLine b={second ? '예시 이야기' : 'ChatGPT 그림'} i={second ? '한 줄 더 보냈더니' : '아이 그림 · 받은 사진'} />
       {second
-        ? <BigBlock lines={t < SCENE.thud ? ['“해는?”'] : ['[해까지] 인형이 됐어요']} at={[0]} size={t < SCENE.thud ? 120 : 96} from={0} />
-        : <BigBlock lines={['아이 공룡 그림이,', '[진짜 인형]이 됐어요']} at={[0, 0]} size={104} from={0} />}
+        ? <BigBlock lines={t < SCENE.thud ? ['“해는?”'] : ['[해까지] 같이', '인형 사진이 됐어요']} at={[0, 0]} size={t < SCENE.thud ? 120 : 96} from={0} />
+        : <BigBlock lines={['아이 공룡 그림이,', '[인형 사진]이 됐어요']} at={[0, 0]} size={104} from={0} />}
       <Audio src={staticFile('bgm.wav')} volume={(fr) => interpolate(fr, [0, 8, sec(SCENE_DUR) - 20, sec(SCENE_DUR)], [0.06, 0.085, 0.085, 0], clamp) * MASTER} />
       <Sequence from={sec(SCENE.sweep[0] - 0.03)} durationInFrames={45}><Audio src={staticFile('sfx/swish.wav')} volume={0.18 * MASTER} /></Sequence>
       <Sequence from={sec(SCENE.thud - 0.02)} durationInFrames={45}><Audio src={staticFile('sfx/thud.wav')} volume={0.24 * MASTER} /></Sequence>
@@ -331,7 +331,7 @@ export const Cover: React.FC = () => (
     <TagLine b="ChatGPT 그림" i="아이 그림 한 장으로" top={278} />
     <div style={{ position: 'absolute', left: X, top: TEXT_TOP, fontFamily: KO, fontWeight: 800, fontSize: 108, letterSpacing: '-0.045em', lineHeight: 1.1, color: '#fff', whiteSpace: 'nowrap', zIndex: 5 }}>
       <div>아이 공룡 그림,</div>
-      <div><span style={{ color: BUTTER }}>그대로 인형</span>으로</div>
+      <div><span style={{ color: BUTTER }}>인형 사진</span>으로</div>
     </div>
   </AbsoluteFill>
 );

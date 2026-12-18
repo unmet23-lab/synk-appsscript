@@ -52,12 +52,12 @@ export const TAGS: { from: number; to: number; b: string; i: string }[] = [
 // 큰 글 = 말. at = 줄마다 뜨는 초(첫 줄은 구성 첫 프레임부터). [ ] = 버터 글자(화면마다 한 곳 · 어절째)
 export type Line = { lines: string[]; from: number; to: number; at: number[]; size: number };
 export const LINES: Line[] = [
-  { lines: ['아이 공룡 그림이,', '[진짜 인형]이 됐어요'], from: S.a, to: S.b, at: [0, S.aPunch], size: 104 },
+  { lines: ['아이 공룡 그림이,', '[인형 사진]이 됐어요'], from: S.a, to: S.b, at: [0, S.aPunch], size: 104 },
   { lines: ['“이 그림 그대로,', '[다리 개수랑 색]은', '바꾸지 마”'], from: S.b, to: S.c, at: [S.b, 4.0 + 3.99, 4.0 + 4.78], size: 100 },
   { lines: ['다리 다섯 개, 점, 입까지', '[그대로]'], from: S.c, to: S.d, at: [S.c, 10.75 + 2.18], size: 92 },
   { lines: ['그런데 아이가,', '“[해는?]”'], from: S.d, to: S.dBack, at: [S.d, S.dAsk], size: 112 },
   { lines: ['“해도 같이”', '한 줄 더 보냈더니'], from: S.dBack, to: S.dThud - 0.05, at: [S.dBack, S.dBack], size: 108 },
-  { lines: ['[해까지] 인형이 됐어요'], from: S.dThud - 0.05, to: S.g, at: [S.dThud - 0.05], size: 96 },
+  { lines: ['[해까지] 같이', '인형 사진이 됐어요'], from: S.dThud - 0.05, to: S.g, at: [S.dThud - 0.05, S.dThud - 0.05], size: 100 },
   { lines: ['아이 그림 그대로,', '[한 줄]이면 돼요'], from: S.g, to: CTA_FROM, at: [S.g, S.gSweep[1]], size: 108 },
 ];
 
