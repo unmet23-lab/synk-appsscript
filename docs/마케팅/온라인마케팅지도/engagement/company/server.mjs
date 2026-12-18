@@ -3542,12 +3542,6 @@ export function createCompanyApp(options={}) {
         const rows=store.all('crmInquiryMeta');
         return send(res,200,{byId:Object.fromEntries(rows.map(r=>[r.id,r]))});
       }
-      // 솔리오 글에 함께 온 화면 사진(관리자만, solio-feedback.mjs). 받은 JPG 그대로 내준다(no-store · nosniff)
-      const inquiryShot=path.match(/^\/api\/website-inquiries\/([a-f0-9]{64})\/shots\/([0-2])$/);
-      if(inquiryShot){
-        if(demoRequest||url.search)throw httpError('실제 작업실의 문의 접수 주소를 확인해 주세요.');
-        return send(res,200,websiteInquiries.shot(user,inquiryShot[1],Number(inquiryShot[2])),'image/jpeg');
-      }
       if(path==='/api/website-inquiries'||/^\/api\/website-inquiries\/[^/]+$/.test(path)){
         if(demoRequest||url.search)throw httpError('실제 작업실의 문의 접수 주소를 확인해 주세요.');
         return send(res,200,path==='/api/website-inquiries'?{...websiteInquiries.workspace(user),schedulerEnabled:automationHealthSchedule}:websiteInquiries.get(user,path.split('/').at(-1)));
