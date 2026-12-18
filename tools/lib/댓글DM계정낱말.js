@@ -8,25 +8,33 @@
  *   - tools/sns댓글소통/lib/검증.js        : 자동화가 걸려 있는 동안 그 계정의 낱말 든 댓글은 길이와 상관없이 DM 몫으로 가린다.
  * 줄의 두 상태는 따로 적는다. 「걸어도 됨」은 approvedOn, 「끝줄 켜짐」은 captionOn(자동화를 걸고 실제 수신 시험을 통과한 뒤에만 켠다).
  * 자동화가 걸려 있는 동안은 automationOn이 있고 automationOff가 없을 때다. 계정 id와 페이지 id는 이 파일에 적지 않는다.
- * liveWord는 메타에 실제로 등록한 낱말이고 automationOn과 함께 적는다. 건 뒤에 word를 고치면 다시 걸 때까지 서버는 liveWord로 거르고,
- * 끝줄은 word와 liveWord가 같을 때만 낸다(12-18 아스트라 GA1).
+ * liveWord와 liveHash는 메타에 실제로 등록한 낱말과 지문(낱말 · DM · 공개 답글, 걸기 도구 장부의 지문과 같은 꼴)이고 automationOn과 함께 적는다.
+ * 건 뒤에 word나 문구를 고치면 다시 걸고 확인할 때까지 서버는 liveWord로 거르고, 끝줄은 지금 줄의 지문이 liveHash와 같을 때만 낸다(12-18 아스트라 GA1).
  * 파일이 없거나 한 줄이라도 틀리면 { ok: false }다 — 부르는 쪽이 각자 실패 방향(주소 줄 · 종료 3)을 정한다.
  */
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const path = require('node:path');
 
 const 기본파일 = path.join(__dirname, '..', '..', 'docs', '마케팅', '댓글DM_계정낱말.json');
 const 파일자리 = (파일) => 파일 || process.env.SYNK_ACCOUNT_WORDS_FILE || 기본파일;
 const 칸들 = ['id', 'accountKeys', 'captionFor', 'word', 'lang', 'link', 'dmText', 'publicReply', 'captionLine',
-  'approvedOn', 'automationOn', 'automationOff', 'liveWord', 'captionOn', 'captionUntil'];
+  'approvedOn', 'automationOn', 'automationOff', 'liveWord', 'liveHash', 'captionOn', 'captionUntil'];
 const 글자수 = (s) => [...String(s)].length;
 // 서버 댓글 거르기(검증.js normalize)와 같은 꼴: NFKC · 소문자 · 폭 없는 문자와 빈칸 · 문장부호 · 기호 지움.
 const 폭없음 = /[\u200B-\u200D\u2060\uFEFF]/;
 const 낱말꼴 = (w) => String(w).normalize('NFKC').toLowerCase().replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').replace(/[\u02BB\u02BC]/g, '').replace(/[\s\p{P}\p{S}]+/gu, '');
 const 낱말틀림 = (w) => typeof w !== 'string' || !w || w !== w.trim() || /\s/.test(w) || 폭없음.test(w) || w !== w.normalize('NFKC') || 글자수(낱말꼴(w)) < 2 || 글자수(w) > 30;
-// 주소는 스킴 대소문자와 상관없이, 스킴 없는 도메인(synk.im/…)도 센다(12-18 아스트라 GA5).
-const 주소꼴 = /(?:https?:\/\/)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#][^\s]*)?/giu;
-const 주소들 = (s) => String(s).match(주소꼴) || [];
+// 주소는 스킴 대소문자와 상관없이 스킴부터 빈칸까지 한 토큰으로 먼저 세고(https://https://… 도 한 토큰), 나머지 글에서
+// 스킴 없는 도메인(synk.im/…)과 IP 주소를 더 센다(12-18 아스트라 GA5 · 재검수 GA1).
+const 스킴주소꼴 = /[a-z][a-z0-9+.-]*:\/\/\S+/giu;
+const 맨주소꼴 = /(?:\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})(?::\d+)?(?:[/?#]\S*)?/giu;
+const 주소들 = (s) => {
+  const 글 = String(s);
+  return [...(글.match(스킴주소꼴) || []), ...(글.replace(스킴주소꼴, ' ').match(맨주소꼴) || [])];
+};
+/** 메타에 거는 낱말과 두 문구의 지문. tools/메타댓글자동화.js 장부의 지문(키워드 · 메시지 · 공개 답글)과 같은 꼴이다. */
+const 등록지문 = (r) => crypto.createHash('sha256').update(String(JSON.stringify([r.word, r.dmText, r.publicReply]))).digest('hex').slice(0, 16);
 const DM상한 = 120; // 첫 메시지는 끝 한 줄과 링크까지 넣어 120자 아래(장의 설계 · 업체 자료의 짧은 첫 메시지)
 
 function 날짜인가(v) {
@@ -76,8 +84,10 @@ function 줄틀림(r, i) {
   if (r.automationOff && !r.automationOn) return `${r.id}: 자동화 건 날 없이 끈 날이 있다`;
   if (r.captionOn && (!r.automationOn || !r.captionUntil)) return `${r.id}: 끝줄을 켜려면 자동화 건 날과 끝줄 끝나는 날이 있어야 한다`;
   const 등록낱말 = r.liveWord ?? null;
-  if ((r.automationOn === null) !== (등록낱말 === null)) return `${r.id}: 자동화 건 날과 메타에 등록한 낱말(liveWord)은 함께 적는다`;
+  const 등록지문값 = r.liveHash ?? null;
+  if ((r.automationOn === null) !== (등록낱말 === null) || (r.automationOn === null) !== (등록지문값 === null)) return `${r.id}: 자동화 건 날과 메타에 등록한 낱말 · 지문(liveWord · liveHash)은 함께 적는다`;
   if (등록낱말 !== null && 낱말틀림(등록낱말)) return `${r.id}.liveWord가 틀렸다`;
+  if (등록지문값 !== null && (typeof 등록지문값 !== 'string' || !/^[0-9a-f]{16}$/.test(등록지문값))) return `${r.id}.liveHash는 16자리 지문이어야 한다`;
   // 날짜는 차례대로만 선다: 승인 ≤ 건 날 ≤ 끈 날, 건 날 ≤ 끝줄 끝나는 날(12-18 아스트라 GA8).
   if (r.automationOn && r.automationOn < r.approvedOn) return `${r.id}: 자동화 건 날이 승인한 날보다 앞이다`;
   if (r.automationOff && r.automationOff < r.automationOn) return `${r.id}: 자동화 끈 날이 건 날보다 앞이다`;
@@ -116,10 +126,10 @@ function 판줄찾기(rows, { brand, channel, lang } = {}) {
   return 맞음.length === 1 ? 맞음[0] : null;
 }
 
-/** 끝줄 켜짐이고, 자동화가 걸려 있고, 등록한 낱말이 지금 낱말과 같고, 게시 예정 시각이 건 날부터 끝줄 끝나는 날 안인가. */
+/** 끝줄 켜짐이고, 자동화가 걸려 있고, 메타에 등록한 낱말 · 문구가 지금 줄과 같고, 게시 예정 시각이 건 날부터 끝줄 끝나는 날 안인가. */
 function 끝줄낼수있나(r, 지금) {
-  if (!r || r.captionOn !== true || !자동화켜짐(r) || !r.captionUntil || r.word !== r.liveWord || 글자수(낱말꼴(r.word || '')) < 2) return false;
+  if (!r || r.captionOn !== true || !자동화켜짐(r) || !r.captionUntil || r.word !== r.liveWord || r.liveHash !== 등록지문(r) || 글자수(낱말꼴(r.word || '')) < 2) return false;
   return 지금 instanceof Date && Number.isFinite(+지금) && +지금 >= 날시작(r.automationOn) && +지금 < 날끝(r.captionUntil);
 }
 
-module.exports = { 기본파일, 읽기, 자동화켜짐, 계정낱말들, 판줄찾기, 끝줄낼수있나, 날시작, 날끝, 주소들, DM상한 };
+module.exports = { 기본파일, 읽기, 자동화켜짐, 계정낱말들, 판줄찾기, 끝줄낼수있나, 등록지문, 낱말꼴, 날시작, 날끝, 주소들, DM상한 };

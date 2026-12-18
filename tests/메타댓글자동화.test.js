@@ -97,6 +97,7 @@ const 낱말줄 = (o = {}) => ({ id: 'L0001', accountKeys: ['lab-instagram', 'la
   word: 'ТЕСТ', lang: 'mn', link: 'https://synk.im/korean/topik-mock/#mn', dmText: 'Туршаарай.\nhttps://synk.im/korean/topik-mock/#mn', publicReply: 'Чатаа шалгаарай.',
   captionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.', approvedOn: '2026-12-18', automationOn: null, automationOff: null, captionOn: false, captionUntil: null, ...o });
 const 낱말읽기 = (...rows) => () => ({ ok: true, rows });
+const 걸린낱말 = (o = {}) => { const r = 낱말줄({ automationOn: '2026-12-18', liveWord: 'ТЕСТ', ...o }); return { liveHash: require('../tools/lib/댓글DM계정낱말.js').등록지문(낱말줄()), ...r }; };
 function 빈장부(t) {
   const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'meta-ctm-L-'));
   t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
@@ -126,7 +127,7 @@ test('12-18 카본 A5 · A6 — 같은 페이지의 계정열쇠가 빠진 줄�
   const 빠짐 = await 미리([낱말줄({ accountKeys: ['lab-instagram'] })]);
   assert.match(빠짐.실패[0].reason, /lab-facebook.*빠졌다/);
   assert.deepEqual([빠짐.걸것, 빠짐.이미], [[], []]);
-  const 걸린 = 낱말줄({ automationOn: '2026-12-18', liveWord: 'ТЕСТ' });
+  const 걸린 = 걸린낱말();
   fs.writeFileSync(장부, JSON.stringify({ items: { L0001: { hash: 'old' } } }));
   assert.deepEqual([(await 미리([걸린])).바뀜, (await 미리([걸린])).이미], [['L0001'], []]);
   // 같은 문구로 건 장부면 그대로 이미다.
@@ -136,13 +137,13 @@ test('12-18 카본 A5 · A6 — 같은 페이지의 계정열쇠가 빠진 줄�
 
 test('12-18 아스트라 GA1 · GA3 · GA4 — 낱말을 고치면 바뀜, 보류된 줄도 문구가 바뀌면 바뀜, 이미 있던 자동화는 지문 없이 확인 필요다', async (t) => {
   // GA1: 건 뒤에 낱말을 고쳤으면 메타의 옛 낱말과 다르므로 이미가 아니라 바뀜이다.
-  const 고친 = 낱말줄({ automationOn: '2026-12-18', liveWord: 'ТЕСТ', word: 'ШАЛГАЛТ', captionLine: 'ШАЛГАЛТ гэж бич.' });
+  const 고친 = 걸린낱말({ word: 'ШАЛГАЛТ', captionLine: 'ШАЛГАЛТ гэж бич.' });
   const 미리고친 = await 도구.실행({ L고른: ['L0001'], 낱말읽기: 낱말읽기(고친), 장부: 빈장부(t) });
   assert.deepEqual([미리고친.바뀜, 미리고친.이미], [['L0001'], []]);
   // GA4: 다른 낱말과 겹쳐 보류된 줄도 장부의 지문과 다르면 바뀜으로 알리고 종료 코드에 들어간다.
   const 장부 = 빈장부(t);
   fs.writeFileSync(장부, JSON.stringify({ items: { L0001: { hash: 'old' } } }));
-  const 겹침 = await 도구.실행({ L고른: ['L0001'], 낱말읽기: 낱말읽기(낱말줄({ automationOn: '2026-12-18', liveWord: 'ТЕСТ' }), 낱말줄({ id: 'L0002', word: 'ТЕСТ2', captionLine: 'ТЕСТ2 гэж бич.' })), 장부 });
+  const 겹침 = await 도구.실행({ L고른: ['L0001'], 낱말읽기: 낱말읽기(걸린낱말(), 낱말줄({ id: 'L0002', word: 'ТЕСТ2', captionLine: 'ТЕСТ2 гэж бич.' })), 장부 });
   assert.deepEqual([겹침.바뀜, 겹침.보류.map((x) => x.D)], [['L0001'], ['L0001']]);
   // GA3: 화면이 이미 있다고 한 자동화는 문구를 대조하지 못했으니 지문을 적지 않고 확인 필요다.
   const 새장부 = 빈장부(t);
@@ -174,11 +175,13 @@ test('12-18 — 승인한 날이 있는 L 줄만 SYNK 페이지에 걸고, 걸�
   const 장부 = 빈장부(t);
   const 미리 = (rows, 고른 = ['L0001']) => 도구.실행({ L고른: 고른, 낱말읽기: 낱말읽기(...rows), 장부 });
   assert.deepEqual((await 미리([낱말줄({ approvedOn: null })])).보류.map((x) => x.까닭), ['승인한 날이 없다(유호님 승인을 장 기록에 적은 뒤 적는다)']);
-  assert.deepEqual((await 미리([낱말줄({ automationOn: '2026-12-18', automationOff: '2026-12-19', liveWord: 'ТЕСТ' })])).보류.map((x) => x.까닭), ['자동화를 끈 줄이다']);
+  assert.deepEqual((await 미리([걸린낱말({ automationOff: '2026-12-19' })])).보류.map((x) => x.까닭), ['자동화를 끈 줄이다']);
   assert.match((await 미리([낱말줄({ word: 'Т', captionLine: 'Т гэж бич.' })])).보류[0].까닭, /한 글자/);
   const 품음 = await 미리([낱말줄(), 낱말줄({ id: 'L0002', word: 'тестийн', captionLine: 'тестийн гэж бич.' })]);
   assert.match(품음.보류[0].까닭, /L0002/);
-  assert.deepEqual((await 미리([낱말줄({ automationOn: '2026-12-18', liveWord: 'ТЕСТ' })])).이미, ['L0001']);
+  assert.deepEqual((await 미리([걸린낱말()])).이미, ['L0001']);
+  // 12-18 아스트라 재검수 GA2: 낱말은 그대로 두고 DM만 고치면 등록 지문과 달라 바뀜이다.
+  assert.deepEqual((await 미리([걸린낱말({ dmText: 'Өөр.\nhttps://synk.im/korean/topik-mock/#mn' })])).바뀜, ['L0001']);
   const 모름 = await 미리([낱말줄({ accountKeys: ['lab-instagram', 'lab-tiktok'] })]);
   assert.match(모름.실패[0].reason, /대응표에 없는 계정열쇠\(lab-tiktok\)/);
   assert.deepEqual((await 미리([낱말줄()], ['L0009'])).실패.map((x) => x.reason), ['계정 낱말 파일에 없는 번호다']);
@@ -187,7 +190,8 @@ test('12-18 — 승인한 날이 있는 L 줄만 SYNK 페이지에 걸고, 걸�
 
   const 받은 = [];
   const b = await 도구.실행({ write: true, L고른: ['L0001'], 낱말읽기: 낱말읽기(낱말줄()), 장부, 걸기: async (a) => { 받은.push(a); return { ok: true }; } });
-  assert.deepEqual(b.걸음, [{ D: 'L0001', keyword: 'ТЕСТ', already: false }]);
+  assert.deepEqual(b.걸음, [{ D: 'L0001', keyword: 'ТЕСТ', already: false, liveHash: require('../tools/lib/댓글DM계정낱말.js').등록지문(낱말줄()) }]);
+  assert.match(도구.사람글(b), /liveHash [0-9a-f]{16}를 적는다/);
   assert.equal(받은[0].페이지, '1140051542527584');
   assert.equal(받은[0].message, 'Туршаарай.\nhttps://synk.im/korean/topik-mock/#mn');
   assert.equal(JSON.parse(fs.readFileSync(장부, 'utf8')).items.L0001.페이지, '1140051542527584');

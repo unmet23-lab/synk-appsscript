@@ -500,7 +500,7 @@ test('12-18 아스트라 GA2: 텍스트 원고에 지금 낼 수 없는 댓글 �
   const 낱말파일 = path.join(편, '낱말.json');
   fs.writeFileSync(낱말파일, JSON.stringify({ version: 1, rows: [{ id: 'L0001', accountKeys: ['lab-instagram', 'lab-facebook'], captionFor: [{ brand: 'lab', channel: 'instagram', lang: 'mn' }],
     word: 'ТЕСТ', lang: 'mn', link: 모의 + '#mn', dmText: 'Туршаарай.\n' + 모의 + '#mn', publicReply: 'Чатаа шалгаарай.', captionLine: 낱말끝,
-    approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: '2026-12-19', liveWord: 'ТЕСТ', captionOn: true, captionUntil: '2027-01-17' }] }));
+    approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: '2026-12-19', liveWord: 'ТЕСТ', liveHash: '0123456789abcdef', captionOn: true, captionUntil: '2027-01-17' }] }));
   const 만들기 = (입력, 출력) => spawnSync(process.execPath, [CLI, 입력, 출력, '--브랜드', 'LAB', '--채널', 'instagram', '--언어', 'mn', '--설정', 설정],
     { encoding: 'utf8', env: { ...process.env, SYNK_ACCOUNT_WORDS_FILE: 낱말파일 } });
   const 남은 = 만들기(초안('남은.txt', 'Өнөөдрийн үг\n\n' + 낱말끝 + '\n'), path.join(게시, '남은.txt'));

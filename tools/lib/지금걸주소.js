@@ -403,8 +403,17 @@ function 남은낱말줄(본문, 선택, 옵션 = {}) {
   const 읽음 = 계정낱말.읽기(옵션.낱말파일);
   if (!읽음.ok) return null;
   const 줄 = 계정낱말.판줄찾기(읽음.rows, { brand: 대상.brand, channel: 대상.채널, lang: 대상.lang });
-  if (!줄 || !본문.split(/\r?\n/).some(x => x.trim() === 줄.captionLine)) return null;
-  return 지금걸주소(선택, { ...옵션, 알림: undefined }).낱말 ? null : 줄.captionLine;
+  if (!줄 || 지금걸주소(선택, { ...옵션, 알림: undefined }).낱말) return null;
+  const 꼴 = 계정낱말.낱말꼴;
+  const 줄들 = 본문.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  // 지금 끝줄과 문장부호 · 빈칸만 다른 줄은 어디에 있든 옛 낱말 줄이다(12-18 아스트라 재검수 GA3).
+  const 같은 = 줄들.find(x => 꼴(x) === 꼴(줄.captionLine));
+  if (같은) return 같은;
+  // 한 번이라도 걸었던 줄이면 끝줄 문구가 그사이 바뀌었을 수 있다. 끝줄은 늘 마지막 문단으로 붙으므로, 주소 없이 낱말이 든 마지막 줄도 옛 낱말 줄로 본다.
+  if (!줄.automationOn) return null;
+  const 낱말들 = [줄.word, 줄.liveWord].filter(w => typeof w === 'string').map(꼴).filter(w => [...w].length >= 2);
+  const 마지막 = 줄들[줄들.length - 1];
+  return 마지막 && !계정낱말.주소들(마지막).length && 낱말들.some(w => 꼴(마지막).includes(w)) ? 마지막 : null;
 }
 
 function 주소붙이기(원문, 선택, 옵션) {

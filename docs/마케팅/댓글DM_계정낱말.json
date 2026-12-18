@@ -24,6 +24,7 @@
       "automationOn": null,
       "automationOff": null,
       "liveWord": null,
+      "liveHash": null,
       "captionOn": false,
       "captionUntil": null
     }

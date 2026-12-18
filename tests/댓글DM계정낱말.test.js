@@ -68,7 +68,14 @@ test('틀린 줄은 { ok: false }와 까닭이다', (t) => {
     // 12-18 아스트라 GA1: 건 날에는 메타에 등록한 낱말을 함께 적는다.
     [{ approvedOn: '2026-12-18', automationOn: '2026-12-18' }, /liveWord/],
     [{ approvedOn: '2026-12-18', liveWord: 'ТЕСТ' }, /liveWord/],
-    [{ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'Т' }, /liveWord가 틀렸다/],
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'Т', liveHash: 'a'.repeat(16) }, /liveWord가 틀렸다/],
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ' }, /liveHash/],
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ', liveHash: 'XYZ' }, /16자리 지문/],
+    // 12-18 아스트라 재검수 GA1: 스킴은 빈칸까지 한 토큰이고, IP 주소도 주소다.
+    [{ dmText: 'Туршаарай.\nhttps://' + 링크 }, /link 하나만/],
+    [{ dmText: 'Туршаарай.\n' + 링크 + '\nhttps://1.1.1.1/' }, /link 하나만/],
+    [{ dmText: 'Туршаарай.\n' + 링크 + '\n1.1.1.1/a' }, /link 하나만/],
+    [{ publicReply: 'Чат 10.0.0.1 үз.' }, /publicReply/],
     // 12-18 아스트라 GA5: 대문자 스킴과 스킴 없는 도메인도 주소다.
     [{ dmText: 'Туршаарай.\n' + 링크 + '\nHTTPS://example.org/' }, /link 하나만/],
     [{ dmText: 'Туршаарай.\n' + 링크 + '\nexample.org/a' }, /link 하나만/],
@@ -76,9 +83,9 @@ test('틀린 줄은 { ok: false }와 까닭이다', (t) => {
     [{ publicReply: 'Чат HTTPS://synk.im/' }, /publicReply/],
     [{ captionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээд example.org үз.' }, /주소 없는 한 줄/],
     // 12-18 아스트라 GA8: 날짜는 차례대로만 선다.
-    [{ approvedOn: '2026-12-18', automationOn: '2026-12-17', liveWord: 'ТЕСТ' }, /승인한 날보다 앞/],
-    [{ approvedOn: '2026-12-18', automationOn: '2026-12-19', automationOff: '2026-12-18', liveWord: 'ТЕСТ' }, /끈 날이 건 날보다 앞/],
-    [{ approvedOn: '2026-12-18', automationOn: '2026-12-19', liveWord: 'ТЕСТ', captionOn: true, captionUntil: '2026-12-18' }, /끝줄 끝나는 날이 자동화 건 날보다 앞/],
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-17', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16) }, /승인한 날보다 앞/],
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-19', automationOff: '2026-12-18', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16) }, /끈 날이 건 날보다 앞/],
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-19', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16), captionOn: true, captionUntil: '2026-12-18' }, /끝줄 끝나는 날이 자동화 건 날보다 앞/],
     [{ 메모: 'x' }, /모르는 칸/],
     [{ accountKeys: [] }, /accountKeys/],
     [{ captionFor: [{ brand: 'lab', channel: 'instagram' }] }, /captionFor/],
@@ -91,7 +98,7 @@ test('틀린 줄은 { ok: false }와 까닭이다', (t) => {
 });
 
 test('자동화가 걸려 있는 동안만 계정 낱말이고, 끝줄은 켜짐 · 걸림 · 기한 안일 때만 낸다', () => {
-  const 걸림 = 줄({ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ' });
+  const 걸림 = 줄({ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ', liveHash: 낱말.등록지문(줄()) });
   assert.deepEqual(낱말.계정낱말들([줄()], 'lab-instagram'), []);
   assert.deepEqual(낱말.계정낱말들([걸림], 'lab-instagram'), ['ТЕСТ']);
   assert.deepEqual(낱말.계정낱말들([걸림], 'lab-youtube'), []);
@@ -101,7 +108,13 @@ test('자동화가 걸려 있는 동안만 계정 낱말이고, 끝줄은 켜짐
   const 고친 = { ...걸림, word: 'ШАЛГАЛТ', captionLine: 'Сэтгэгдлээр ШАЛГАЛТ гэж бичээрэй.', captionOn: true, captionUntil: '2027-01-17' };
   assert.deepEqual(낱말.계정낱말들([고친], 'lab-instagram'), ['ТЕСТ']);
   assert.equal(낱말.끝줄낼수있나(고친, new Date('2026-12-21T00:00:00Z')), false);
-  assert.equal(낱말.끝줄낼수있나({ ...고친, liveWord: 'ШАЛГАЛТ' }, new Date('2026-12-21T00:00:00Z')), true);
+  assert.equal(낱말.끝줄낼수있나({ ...고친, liveWord: 'ШАЛГАЛТ' }, new Date('2026-12-21T00:00:00Z')), false, '지문은 옛 낱말의 것');
+  assert.equal(낱말.끝줄낼수있나({ ...고친, liveWord: 'ШАЛГАЛТ', liveHash: 낱말.등록지문(고친) }, new Date('2026-12-21T00:00:00Z')), true);
+  // 12-18 아스트라 재검수 GA2: 낱말과 링크는 그대로 두고 DM이나 공개 답글만 고쳐도 다시 걸고 확인하기 전에는 끝줄을 내지 않는다.
+  const 켜둔 = { ...걸림, captionOn: true, captionUntil: '2027-01-17' };
+  assert.equal(낱말.끝줄낼수있나(켜둔, new Date('2026-12-21T00:00:00Z')), true);
+  assert.equal(낱말.끝줄낼수있나({ ...켜둔, dmText: 켜둔.dmText + '\nХариу.' }, new Date('2026-12-21T00:00:00Z')), false);
+  assert.equal(낱말.끝줄낼수있나({ ...켜둔, publicReply: 'Өөр.' }, new Date('2026-12-21T00:00:00Z')), false);
   const 켜짐 = { ...걸림, captionOn: true, captionUntil: '2027-01-17' };
   assert.equal(낱말.끝줄낼수있나(켜짐, new Date('2027-01-17T14:59:59.999Z')), true);
   assert.equal(낱말.끝줄낼수있나(켜짐, new Date('2027-01-17T15:00:00Z')), false, '한국 날짜가 끝나면 끝');

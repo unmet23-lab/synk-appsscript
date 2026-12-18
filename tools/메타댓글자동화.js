@@ -87,8 +87,7 @@ function L안만들기(rows, 고른 = []) {
   for (const L of [...new Set(고른)]) { // 같은 번호를 두 번 주어도 한 번만 건다(12-18 카본 핵심 A5)
     const r = rows.find((x) => x.id === L);
     if (!r) { 안들.push({ D: L, keyword: '', 실패: '계정 낱말 파일에 없는 번호다' }); continue; }
-    const 안 = { D: r.id, keyword: r.word, name: `${r.id} ${r.word} · 계정 낱말`.slice(0, 100), message: r.dmText, public_reply: r.publicReply, hash: null };
-    안.hash = 지문(JSON.stringify([안.keyword, 안.message, 안.public_reply]));
+    const 안 = { D: r.id, keyword: r.word, name: `${r.id} ${r.word} · 계정 낱말`.slice(0, 100), message: r.dmText, public_reply: r.publicReply, hash: 계정낱말().등록지문(r) };
     const 모름 = 대응(r).filter((x) => !x.곳).map((x) => x.k);
     const 곳들 = 페이지들(r);
     if (모름.length) 안.실패 = `대응표에 없는 계정열쇠(${모름.join(', ')})`;
@@ -112,6 +111,7 @@ function L안만들기(rows, 고른 = []) {
     else if (r.automationOn) 안.이미 = true;
     // 건 뒤에 낱말을 고쳤으면 메타에는 옛 낱말이 걸려 있다. 다시 걸 때까지 바뀜으로 알린다(12-18 아스트라 GA1).
     if (r.automationOn && r.liveWord !== r.word) 안.바뀜 = `메타에 등록한 낱말(${r.liveWord})과 지금 낱말(${r.word})이 다르다`;
+    else if (r.automationOn && r.liveHash !== 안.hash) 안.바뀜 = '메타에 등록한 문구의 지문(liveHash)과 지금 문구가 다르다';
     안들.push(안);
   }
   return 안들;
@@ -214,7 +214,7 @@ async function 실행(opts = {}) {
       장부.items[a.D] = { name: a.name, keyword: a.keyword, hash: r.already ? null : a.hash, at: new Date().toISOString(), already: Boolean(r.already),
         ...(r.already ? { 확인필요: '이미 있던 자동화라 낱말과 문구를 대조하지 못했다' } : {}), ...(a.페이지 ? { 페이지: a.페이지 } : {}) };
       장부쓰기(파일, 장부);
-      보고.걸음.push({ D: a.D, keyword: a.keyword, already: Boolean(r.already) });
+      보고.걸음.push({ D: a.D, keyword: a.keyword, already: Boolean(r.already), ...(/^L/.test(a.D) && !r.already ? { liveHash: a.hash } : {}) });
       if (r.already) 보고.확인필요.push(a.D);
     } else {
       보고.실패.push({ D: a.D, keyword: a.keyword, reason: (r && r.reason) || '알 수 없음' });
@@ -226,7 +226,7 @@ async function 실행(opts = {}) {
 
 function 사람글(b) {
   const 줄 = [`메타 댓글 자동화(${b.mode}) — 이미 ${b.이미.length}건`];
-  for (const x of b.걸음) 줄.push(`  걸음 ${x.D} 「${x.keyword}」${x.already ? ' (이미 있던 자동화를 장부에 적음)' : ''}`);
+  for (const x of b.걸음) 줄.push(`  걸음 ${x.D} 「${x.keyword}」${x.already ? ' (이미 있던 자동화를 장부에 적음)' : ''}${x.liveHash ? ` — 수신 시험 뒤 계정 낱말 파일에 automationOn · liveWord ${x.keyword} · liveHash ${x.liveHash}를 적는다` : ''}`);
   if (b.mode === '미리보기' && b.걸것.length) 줄.push(`  걸 것 ${b.걸것.join(', ')}`);
   if (b.미룸.length) 줄.push(`  다음 회차로 ${b.미룸.join(', ')}`);
   for (const x of b.실패) 줄.push(`  ⚠ 실패 ${x.D} 「${x.keyword}」 — ${x.reason}`);

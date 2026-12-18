@@ -376,7 +376,8 @@ const 인스타몽골 = { 브랜드: 'lab', 언어: 'mn', 채널: 'instagram' };
 const 낱말끝 = 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.';
 const 켜진낱말 = { id: 'L0001', accountKeys: ['lab-instagram', 'lab-facebook'], captionFor: [{ brand: 'lab', channel: 'instagram', lang: 'mn' }],
   word: 'ТЕСТ', lang: 'mn', link: 모의쪽 + '#mn', dmText: 'Туршаарай.\n' + 모의쪽 + '#mn', publicReply: 'Чатаа шалгаарай.', captionLine: 낱말끝,
-  approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: null, liveWord: 'ТЕСТ', captionOn: true, captionUntil: '2027-01-17' };
+  approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: null, liveWord: 'ТЕСТ', captionOn: true, captionUntil: '2027-01-17',
+  liveHash: require('../tools/lib/댓글DM계정낱말.js').등록지문({ word: 'ТЕСТ', dmText: 'Туршаарай.\n' + 모의쪽 + '#mn', publicReply: 'Чатаа шалгаарай.' }) };
 const 기한안 = new Date('2026-12-20T01:00:00Z');
 // 고치기 전(12-18 아침) 동봉 설정. LAB 몽골어 네 채널이 한 줄이었다.
 const 고치기전설정 = { version: 1, links: [
@@ -451,6 +452,16 @@ test('12-18 아스트라 GA7 · GA2: 게시 시각을 넘기지 않으면 낱말
   낱말쓰기({ ...켜진낱말, automationOff: '2026-12-19' });
   assert.equal(남은낱말줄(남은.replace(/\n/g, '\r\n'), 인스타몽골, 옵션()), 낱말끝);
   assert.equal(남은낱말줄(남은, { ...인스타몽골, 채널: 'youtube' }, 옵션()), null, '낱말 줄이 없는 판');
+  // 12-18 아스트라 재검수 GA3: 끝줄 문구를 고친 뒤에도 옛 낱말 줄을 알아본다.
+  낱말쓰기({ ...켜진낱말, automationOff: '2026-12-19', captionLine: 낱말끝.replace(/\.$/, '!') });
+  assert.equal(남은낱말줄(남은, 인스타몽골, 옵션()), 낱말끝, '문장부호만 다르다');
+  낱말쓰기({ ...켜진낱말, automationOff: '2026-12-19', captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.' });
+  assert.equal(남은낱말줄(남은, 인스타몽골, 옵션()), 낱말끝, '걸었던 줄은 낱말이 든 주소 없는 마지막 줄도 본다');
+  assert.equal(남은낱말줄(남은 + '\n\n' + 몽골주소줄, 인스타몽골, 옵션()), null, '마지막 줄이 주소 줄이면 옛 줄로 보지 않는다');
+  assert.equal(남은낱말줄('Өнөөдөр тест бэлдье.\n\nДараа нь.', 인스타몽골, 옵션()), null, '마지막 줄이 아니면 본문 낱말은 건드리지 않는다');
+  const { automationOn: _a, automationOff: _b, liveWord: _c, liveHash: _d, ...안건 } = 켜진낱말;
+  낱말쓰기({ ...안건, automationOn: null, automationOff: null, liveWord: null, liveHash: null, captionOn: false, captionUntil: null, captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.' });
+  assert.equal(남은낱말줄('Өнөөдөр ТЕСТ бэлдье.', 인스타몽골, 옵션()), null, '한 번도 걸지 않은 줄은 같은 줄만 본다');
 });
 
 test('낱말 줄과 주소 줄 사이를 오가며 다시 만든 원고에는 끝줄이 하나뿐이다', t => {
