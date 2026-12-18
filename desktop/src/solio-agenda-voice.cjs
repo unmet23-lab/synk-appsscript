@@ -99,4 +99,4 @@ function createVoice({python=pythonPath,launch=spawn,timeoutMs=75000}={}){
   }
   return {listen,stop:()=>active?.()};
 }
-module.exports={createVoice};
+module.exports={createVoice,pythonPath};
