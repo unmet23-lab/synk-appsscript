@@ -1,0 +1,24 @@
+{
+  "schema": "synk-sns-publish-result/v1",
+  "plan": "docs/마케팅/가면토론/EP01_게시/게시계획.json",
+  "items": {
+    "02-synkbrief-youtube": {
+      "contentHash": "2ff945975e22497ccbfc36104cd378c0fa34664ff56ae3d628230dea744f34bb",
+      "publicationHash": "670ba2ced47086588ed4cf236d579e570f6e965d9db907d186d147aebbdca1b0",
+      "startedAt": "2026-12-18T00:05:49.305Z",
+      "state": "private",
+      "id": "N2lEEuqcQzY",
+      "url": "https://www.youtube.com/watch?v=N2lEEuqcQzY",
+      "thumbnail": true,
+      "captions": [],
+      "playlist": {
+        "id": "PLUsHZo6-GlmQ",
+        "title": "가면 토론",
+        "created": true,
+        "itemId": "UExVc0habzYtR2xtUS41NkI0NEY2RDEwNTU3Q0M2",
+        "url": "https://www.youtube.com/playlist?list=PLUsHZo6-GlmQ"
+      },
+      "finishedAt": "2026-12-18T00:06:14.218Z"
+    }
+  }
+}

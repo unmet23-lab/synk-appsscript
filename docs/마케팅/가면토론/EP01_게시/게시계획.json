@@ -1,0 +1,81 @@
+{
+  "schema": "synk-sns-publish-plan/v1",
+  "createdAt": "2026-12-17T23:31:52.185Z",
+  "sourceRoot": "docs/마케팅/가면토론/EP01_게시",
+  "accountsFile": "docs/마케팅/sns-계정.json",
+  "accountsSha256": "9c66031d4d3be9633fee941df06c08c14166c0d9ca53124b72f1e4951bb8d59a",
+  "reviewPolicy": {
+    "defaultReview": "final-review",
+    "allowUnreviewedPublicPublishing": false,
+    "credentialStore": "windows-credential-manager",
+    "results": "next-to-plan"
+  },
+  "items": [
+    {
+      "id": "02-synkbrief-youtube",
+      "accountKey": "synkbrief-youtube",
+      "brand": "synkbrief",
+      "platform": "youtube",
+      "platformName": "YouTube",
+      "account": "SYNK 브리핑",
+      "format": "longform",
+      "language": "ko",
+      "audioLanguage": "ko",
+      "title": "GPT vs 클로드 vs 제미나이, 이름 가린 AI 8개의 카페 살리기 토론",
+      "text": "진짜 AI 여덟이 A부터 H까지 글자 가면을 쓰고 한 카페 사장님의 고민을 두고 토론합니다.\n서로 투표해 떨어뜨리고, 탈락하는 순간 가면이 벗겨져 어느 회사의 어떤 AI였는지 드러납니다.\n\n돈을 내고 쓰는 최상위 AI 넷과 누구나 무료로 받아 쓰는 공개 AI 넷이 같은 조건으로 붙었습니다. 돈 내는 AI가 정말 더 나은지, 이름을 가린 채 확인해 봤습니다.\n\n[오늘의 고민]\n6년째 동네 카페를 하는 사장님. 아메리카노는 4,500원인데, 300m 안에 1,500~2,000원짜리 저가 커피가 두 곳 생긴 뒤 평일 손님이 30% 줄었습니다. 값을 올릴까, 내릴까, 그대로 둘까.\n\n[참가 AI 여덟 (가면 글자와 무관)]\n유료 최상위 AI: Claude Fable 5.2, GPT 6.3 Astra, Gemini 4 Carbon, Grok 4.7\n무료 공개 AI: DeepSeek V4.1 Flash, Gemma 4 26B, Qwen 3.6 35B, gpt-oss 120B\n\n[정직하게 만든 규칙]\n가면 글자 A부터 H까지는 제비뽑기로 정했고, 맞장마다 찬반도 추첨했습니다.\n투표와 심사도 AI끼리 했습니다. 먼저 떨어진 AI들이 심사위원과 배심원이 됩니다.\n여덟 AI를 실제로 불러 받은 답은 고치지 않고 그대로 썼습니다. 좋은 답이 나올 때까지 다시 뽑지 않았고, 긴 답은 원래 답의 문장을 그대로 골라 화면에 실었습니다.\n진행 목소리는 AI 음성이고, 진행 글은 Claude가 썼습니다. 이 사실은 영상 안에서도 결과 발표 전에 밝힙니다.\n\n[재연 장면 안내]\nAI들이 낸 방법을 카페 사장님이 실제로 해 보는 장면은 AI로 만든 재연입니다. 영상 속 사장님과 손님은 실존 인물이 아니라 AI로 만든 배우입니다.\n\n[챕터]\n0:00 카페 사장님의 고민\n0:30 첫 답과 첫 탈락\n1:35 2천 원 포장 낼까\n2:59 낮 3시간 문 닫을까\n4:26 배달 앱에 들어갈까\n6:00 탈락한 세 가면 공개\n6:41 결승, 내일 딱 하나\n7:59 마지막 투표와 정체\n9:05 사장님의 다음 날 아침\n\n여러분이 이 카페 사장님이라면 어느 가면의 의견에 표를 주시겠어요? 댓글로 알려 주세요.\n\n#가면토론 #AI토론 #SYNK브리핑\n\n직접 해보기 https://synk.im/shift/ai-one-task/",
+      "alt": [],
+      "link": "",
+      "folder": "docs/마케팅/가면토론/EP01_게시/02-synkbrief-youtube",
+      "video": "docs/마케팅/가면토론/EP01_게시/02-synkbrief-youtube/video.mp4",
+      "images": [],
+      "thumbnail": "docs/마케팅/가면토론/EP01_게시/02-synkbrief-youtube/thumbnail.jpg",
+      "document": null,
+      "subtitles": [],
+      "playlist": {
+        "title": "가면 토론",
+        "description": "이름을 가린 AI 여덟이 같은 고민을 두고 토론하고, 떨어질 때마다 정체가 드러납니다.",
+        "visibility": "private",
+        "language": "ko"
+      },
+      "dependencies": [
+        {
+          "role": "metadata",
+          "path": "docs/마케팅/가면토론/EP01_게시/02-synkbrief-youtube/원고.json",
+          "bytes": 3810,
+          "sha256": "da4f982255be0f1316a45e77e070c5a8b7a796b9d8113be0418ab640b0fb32eb",
+          "mime": "application/octet-stream"
+        },
+        {
+          "role": "video",
+          "path": "docs/마케팅/가면토론/EP01_게시/02-synkbrief-youtube/video.mp4",
+          "bytes": 149466487,
+          "sha256": "0467832d3c68f3c71383204452d069b3932454bdfaeec338a62535304c46d900",
+          "mime": "video/mp4"
+        },
+        {
+          "role": "thumbnail",
+          "path": "docs/마케팅/가면토론/EP01_게시/02-synkbrief-youtube/thumbnail.jpg",
+          "bytes": 84193,
+          "sha256": "ccd9f72edfaa1fe3ba1ea0913228c462341e5d8db8bfa281a3603a82af293ede",
+          "mime": "image/jpeg"
+        }
+      ],
+      "contentHash": "2ff945975e22497ccbfc36104cd378c0fa34664ff56ae3d628230dea744f34bb",
+      "publisher": "direct",
+      "connection": "connected-direct-oauth-2026-12-04",
+      "publish": {
+        "visibility": "private",
+        "publishAt": null,
+        "notifySubscribers": false
+      },
+      "approval": {
+        "version": 2,
+        "contentHash": "2ff945975e22497ccbfc36104cd378c0fa34664ff56ae3d628230dea744f34bb",
+        "publicationHash": "670ba2ced47086588ed4cf236d579e570f6e965d9db907d186d147aebbdca1b0",
+        "approvedAt": "2026-12-18T00:05:17.523Z",
+        "note": "유호님 12-18 「웅」(SYNK 브리핑 유튜브에 9분 48초 완성판을 이 제목, 설명, 썸네일로 비공개 업로드해도 되는지 물음에 답하심). 비공개로만 올리고 공개는 보신 뒤"
+      },
+      "errors": []
+    }
+  ]
+}
