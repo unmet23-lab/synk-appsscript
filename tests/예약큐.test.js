@@ -577,7 +577,7 @@ test('실제 sns-계정.json — 모든 계정이 매일 판 줄 · 매일 판 �
 });
 
 // 11-10 LAB 하루 두 편 · 39계정(설계 1): LAB 모든 계정에 줄 · 현지 칸 · IANA 시간대 · 언어 · 나라 · 예약 경로가 있다 — 예약큐 · 검사 ⑩ · ⑫ · ⑯ · 돌림표가 읽는다.
-test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡, 12-03 네팔 · 우즈베키스탄 유튜브와 베트남 인스타가 더해짐) 모두 줄(12-03부터 20곳은 발행 중단 · 옛 줄 보존) · 현지 칸(13:00 이야기 · 21:00 노래, 텔레그램은 21:00 노래 하나 — 11-10 밤 퀴즈에서 노래로, 우즈베크 텔레그램은 11-20부터 13:00 이야기도) · 시간대 · 언어 · 경로', () => {
+test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡, 12-03 네팔 · 우즈베키스탄 유튜브와 베트남 인스타가 더해짐) 모두 줄(12-18 해외 유튜브를 매일 줄에서 분리하고 옛 줄 보존) · 현지 칸(13:00 이야기 · 21:00 노래, 텔레그램은 21:00 노래 하나 — 11-10 밤 퀴즈에서 노래로, 우즈베크 텔레그램은 11-20부터 13:00 이야기도) · 시간대 · 언어 · 경로', () => {
   const T = require('../tools/lib/계정시간.js');
   const real = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'docs', '마케팅', 'sns-계정.json'), 'utf8').replace(/^﻿/, '')).accounts;
   const lab = Object.entries(real).filter(([, a]) => a.brand === 'LAB');
@@ -585,25 +585,41 @@ test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡, 12-03 네�
   // 12-03 유호님 확정 — 중복 제재 · 반응 부진 23곳은 매일 판에서 뺐다(계정은 원장에 둔다). 매일 판 LAB은 17곳에 새 유튜브 둘과 베트남 인스타를 더해 20곳
   // (베트남 인스타는 12-03 낮에 줄에만 들고 dailyFrom 「미정」이었다가, 그날 저녁 프로필 세팅과 작업실 Meta 연결을 확인해 3일 워밍업 뒤 12-06에 연다)
   // 12-17부터 판본 쉬기(tools/판본쉬기.js — 28일 8편 이상 · 조회 가운데값 10회 미만 · 최고 200회 미만)가 쉬게 하고 되살리는 계정은 도구의 표식으로 센다
-  // (12-17 멕시코 유튜브 · 네팔 페이스북 둘 — 되살리거나 더 쉬게 해도 이 시험을 손으로 고치지 않게)
+  // 12-18 멕시코도 아래 유튜브 보류로 전환했다. 자동 쉼과 유호님이 정한 보류를 따로 센다.
+  const 유튜브보류 = ['np', 'uz', 'mx', 'vn'].map(k => 'lab-' + k + '-youtube');
+  const 전용원작 = ['us', 'br', 'jp', 'tw'].map(k => 'lab-' + k + '-youtube');
+  const 돌림제외 = [...유튜브보류, ...전용원작];
+  const { blockedWhy } = require('../tools/게시장부.js');
+  for (const id of [...유튜브보류, 'lab-in-youtube', 'lab-nz-youtube']) {
+    assert.equal(real[id].dailyLine, undefined, id);
+    assert.ok(real[id].dailyOff && blockedWhy(real[id]), id);
+  }
+  for (const id of 전용원작) {
+    assert.equal(real[id].dailyLine, undefined, id);
+    assert.ok(real[id].dailyOff && !blockedWhy(real[id]), id);
+  }
+  assert.deepEqual(lab.filter(([, a]) => a.platform === 'youtube' && a.dailyLine).map(([id]) => id), ['lab-youtube']);
+  for (const id of ['pulse-youtube', 'lab-ca-youtube', 'lab-au-youtube', 'synkbrief-youtube', 'yuhobuilds-youtube']) {
+    assert.ok(real[id] && !blockedWhy(real[id]), id);
+  }
   const 판본쉼 = lab.filter(([, a]) => String(a.dailyBlocked || '').includes('판본 쉼(tools/판본쉬기.js')).length;
-  assert.equal(lab.filter(([, a]) => a.dailyLine).length, 20 - 판본쉼, '매일 판 LAB 계정 수(20곳에서 판본 쉬기만큼 뺌)');
+  assert.equal(lab.filter(([, a]) => a.dailyLine).length, 20 - 돌림제외.length - 판본쉼, '매일 판 LAB 계정 수');
   assert.equal(real['lab-vn-instagram'].dailyFrom, '2026-12-06', '베트남 인스타는 12-06 현지 13:00 이야기 칸부터');
   // 12-03 보강 세 계정은 모두 작업실(공식 API) 경로로 건다 — 네팔 · 우즈베키스탄 유튜브는 YouTube 직접, 베트남 인스타는 Meta 직접
   for (const id of ['lab-np-youtube', 'lab-uz-youtube', 'lab-vn-instagram']) {
     assert.equal(real[id].postRoute, 'workspace', `${id}: 작업실 경로`);
     // 12-07 14시 게시 회차: 우즈베키스탄 유튜브 첫 판(미안죄송합니다 12-06)을 로그인 없이 공개 대조해 true로 열었다
-    const firstVerified = { 'lab-uz-youtube': true };
+    const firstVerified = { 'lab-uz-youtube': true, 'lab-np-youtube': true }; // 12-18 네팔 첫 편도 공개 확인
     assert.equal(real[id].postRouteVerified, firstVerified[id] ?? '첫판', `${id}: 첫 판 확인 상태`);
     assert.ok(real[id].workspaceChannelId, `${id}: 작업실 채널 ID`);
   }
-  assert.equal(lab.filter(([, a]) => a.dailyOff).length, 20 + 판본쉼, '발행 중단 LAB 계정 수(12-03 20곳 · 판본 쉬기)');
+  assert.equal(lab.filter(([, a]) => a.dailyOff).length, 20 + 돌림제외.length + 판본쉼, '매일 판 밖 LAB 계정 수');
   for (const [key, a] of lab) {
     // 중단한 계정은 줄을 지우고 옛 줄을 previousDailyLine에 남기며, 남은 미예약 판이 걸리지 않게 dailyBlocked도 함께 적는다
     if (a.dailyOff) {
       assert.equal(a.dailyLine, undefined, `${key}: 중단한 계정은 줄이 없다`);
       assert.ok(a.previousDailyLine, `${key}: 옛 줄 보존`);
-      assert.ok(a.dailyBlocked, `${key}: 중단한 계정은 막힘도 적는다`);
+      if (!전용원작.includes(key)) assert.ok(a.dailyBlocked, key);
     } else assert.ok(a.dailyLine, `${key}: 줄`);
     const line = a.dailyLine || a.previousDailyLine;
     assert.ok(T.validZone(a.timeZone) && /\//.test(a.timeZone), `${key}: IANA 시간대 ${a.timeZone}`);
@@ -646,7 +662,7 @@ test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡, 12-03 네�
   assert.deepEqual(lab.filter(([, a]) => a.audience === 'global').map(([key]) => key), [], '11-21부터 전 세계 계정은 없다(@synkkorean은 몽골 MN)');
   // 11-21 유호님 — @synkkorean은 몽골 줄(몽골 다섯 계정과 같은 시각), 영어 원본은 11-26 점검까지 @synklabusa 현지 21:00 한 칸
   assert.deepEqual([real['lab-youtube'].countryCode, real['lab-youtube'].language, real['lab-youtube'].dailyLine], ['MN', 'mn', 'LAB 몽골']);
-  assert.deepEqual(lab.filter(([, a]) => a.dailyLine === 'LAB 영어').map(([key]) => key), ['lab-us-youtube'], 'LAB 영어 줄은 @synklabusa 하나');
+  assert.deepEqual(lab.filter(([, a]) => a.previousDailyLine === 'LAB 영어').map(([key]) => key), ['lab-us-youtube'], '미국의 옛 영어 줄 보존');
   assert.deepEqual(T.slotsOn(real['lab-us-youtube'], '2026-11-23').map((s) => s.time), ['21:00'], '13:00 돌림 칸은 닫고 21:00 칸만 — 열어 두면 13시 돌림 빈 칸이 LAB 영어 빈 칸으로 보인다');
   assert.equal(real['lab-us-youtube'].rotationSeed, undefined, '영어 편은 돌림 원본이 아니라 씨앗을 켜지 않는다(켜면 판본할일이 이 계정을 뺀다)');
   // 같은 나라 · 같은 플랫폼에 계정이 둘이면 안 된다(나라를 헷갈려 같은 영상이 두 번 나간다)
