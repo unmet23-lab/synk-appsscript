@@ -9,7 +9,7 @@ wait_task = adapter["wait_task"]
 
 
 class TicketTest(unittest.TestCase):
-    def simulate(self, free, order=("a", "d", "e"), batch=""):
+    def simulate(self, free, order=("a", "d", "e"), batch="", history=None):
         times = [0, 119.999, 120, 132, 180]
         now, writes, owners = [0], [], []
 
@@ -20,8 +20,11 @@ class TicketTest(unittest.TestCase):
             def spec(self, name):
                 return self.pick[:2]
 
+            def order(self, name):
+                return [k for k in self.pick[2] if k in self.pick[1]]
+
             def lane_for(self, name):
-                return next((SimpleNamespace(key=k) for k in self.pick[2]
+                return next((SimpleNamespace(key=k) for k in self.order(name)
                              if k in self.spec(name)[1] and k in free(now[0])), None)
 
         def wait(res, name, what, pick):
@@ -37,6 +40,8 @@ class TicketTest(unittest.TestCase):
             self.assertIs(res.pick, pick)
             self.assertEqual(owners, [name])
             writes.append(now[0])
+            if history is not None:
+                history.append(set(pick[1]))
 
         queue = dict(Res=Fake, MULTI="multi", wait=wait, mark_pick=changed)
         result = wait_task(queue, "argonweb-123abc", "test", list(order), lambda: now[0], batch)
@@ -63,11 +68,29 @@ class TicketTest(unittest.TestCase):
         self.assertEqual(self.simulate(lambda t: [] if t < 180 else ["a"], batch="2/2"), ((180, "a"), [180]))
 
     def test_still_waiting(self):
-        self.assertEqual(self.simulate(lambda t: ["z"] if t < 180 else ["e"]), ((180, "e"), [120]))
-        self.assertEqual(self.simulate(lambda t: ["z"]), (None, [120]))
+        self.assertEqual(self.simulate(lambda t: ["z"] if t < 180 else ["e"]), ((180, "e"), [180]))
+        self.assertEqual(self.simulate(lambda t: ["z"]), (None, []))
         for invalid in [("a", "z", "x"), ("a", "a"), ("a", ""), ("a",)]:
             with self.assertRaises(ValueError):
                 self.simulate(lambda t: ["a"], invalid)
+
+    def test_single_claims_just_one_extra_in_registered_order(self):
+        history = []
+        got = self.simulate(lambda t: ["d", "e"], order=("a", "e", "d"), history=history)
+        self.assertEqual(got, ((120, "e"), [120]))
+        self.assertEqual(history, [{"a", "e"}])
+
+    def test_delayed_single_and_batch_release_lost_candidate(self):
+        # 조회 때 보였던 d가 표를 쓰는 사이 사라진다. 다음 차례에는 e만 비었다.
+        for batch in ("", "1/3"):
+            history = []
+            def free(t):
+                if t == 120 and not history:
+                    return ["d"]
+                return ["e"] if t == 180 else []
+            got = self.simulate(free, batch=batch, history=history)
+            self.assertEqual(got, ((180, "e"), [120, 132, 180]))
+            self.assertEqual(history, [{"a", "d"}, {"a"}, {"a", "e"}])
 
 
 if __name__ == "__main__":

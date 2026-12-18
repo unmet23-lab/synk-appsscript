@@ -25,7 +25,8 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch=""):
         raise ValueError("태스크 줄 확인 필요")
     # 대기열 잠금, 순서, 표 갱신과 획득은 기존 공용 차례가 맡는다.
     # 매분 갱신하는 원래 표의 후보도 함께 바꿔 첫 줄로 되돌아가지 않게 한다.
-    pick = (queue["MULTI"], initial(keys, batch), keys)
+    assigned = initial(keys, batch)
+    pick = (queue["MULTI"], assigned.copy(), keys)
 
     class TaskQueue(queue["Res"]):
         checking = False
@@ -36,23 +37,29 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch=""):
             # 실제 획득은 반드시 공용 표를 갱신한 뒤 원래 규칙으로 다시 확인한다.
             return (kind, set(keys)) if self.checking and owner == name else (kind, current)
 
+        def order(self, owner):
+            return keys if self.checking and owner == name else super().order(owner)
+
         def lane_for(self, owner):
             lane = super().lane_for(owner)
-            if owner == name and not lane and len(pick[1]) < len(keys) and clock() - start >= 120:
-                if batch:
-                    # 앞선 표에 전부 막힌 동안에는 병렬 업무끼리 같은 줄에 서지 않는다.
-                    self.checking = True
-                    try:
-                        available = super().lane_for(owner)
-                    finally:
-                        self.checking = False
-                    if not available or available.key not in keys or available.key in pick[1]:
-                        return None
-                    pick[1].add(available.key)
-                else:
-                    pick[1].update(keys)
+            if owner == name and not lane and len(assigned) < len(keys) and clock() - start >= 120:
+                # 한 건도 모든 계정 맨 앞에 서지 않는다. 확인 중 자리가 사라지면
+                # 처음 고른 줄만 남기고, 새로 가능한 자리가 생겼을 때 그 하나만 더한다.
+                self.checking = True
+                try:
+                    available = super().lane_for(owner)
+                finally:
+                    self.checking = False
+                wanted = assigned.copy()
+                if available and available.key in keys:
+                    wanted.add(available.key)
+                if wanted == pick[1]:
+                    return None
+                pick[1].clear()
+                pick[1].update(wanted)
                 queue["mark_pick"](self, name, False, False, pick)
-                print("태스크가 2분을 기다려 같은 번호표로 다음 빈 줄도 확인한다", flush=True)
+                if available and available.key in wanted:
+                    print("태스크가 2분을 기다려 같은 번호표로 다음 빈 줄도 확인한다", flush=True)
                 lane = super().lane_for(owner)
             if lane and lane.key not in pick[1]:
                 raise RuntimeError("등록된 후보 밖의 줄 배정 중지")
