@@ -21,13 +21,13 @@
       "publicReply": "Хувийн зурвасаа шалгаарай. Харагдахгүй бол зурвасын хүсэлт (Requests) хэсгийг хараарай.",
       "captionLine": "Сэтгэгдлээр ТЕСТ гэж бичвэл TOPIK-ийн үнэгүй жишиг шалгалтын холбоосыг зурвасаар илгээнэ.",
       "approvedOn": "2026-12-18",
-      "automationOn": null,
+      "automationOn": "2026-12-18",
       "automationOff": null,
-      "liveWord": null,
-      "liveHash": null,
+      "liveWord": "ТЕСТ",
+      "liveHash": "a9db1763ba9d103d",
       "captionOn": false,
       "captionUntil": null,
-      "liveCaptionLine": null
+      "liveCaptionLine": "Сэтгэгдлээр ТЕСТ гэж бичвэл TOPIK-ийн үнэгүй жишиг шалгалтын холбоосыг зурвасаар илгээнэ."
     }
   ]
 }
