@@ -296,6 +296,41 @@ test('세션이 끊기면 로그인 표시와 이름 카드와 탭 세션을 지
   assert.equal(C.load(e.local, 0, ID).name, null); assert.equal(C.isDone(C.load(e.local, 0, ID), 2), true);
 });
 
+test('세션 갱신을 기다리는 사이 세션이 끊기거나 로그아웃해 버린 세션은 갱신이 끝나도 되살리지 않는다(카본 화면 A1)', async () => {
+  const sv = server();
+  let release;
+  sv.kit.refreshMongleSession = (config, s) => new Promise((done) => { release = () => done({ ...s, access_token: `${s.access_token}.r` }); });
+  const e = env({ kit: async () => sv.kit }); A.writeSession(e.tab, session());
+  const open = await A.openSession(e);
+  const pending = sv.s.hooks.refresh();
+  await A.sessionLost(e, ID, open.link);
+  release();
+  assert.equal(await pending, null, '갱신한 토큰을 돌려주지 않는다');
+  assert.equal(open.link.session(), null);
+  assert.equal(A.readSession(e.tab), null, '지운 탭 세션을 다시 적지 않는다');
+  assert.throws(() => sv.s.hooks.guard(), (err) => err.code === 'AUTH_REQUIRED');
+});
+
+test('로그아웃 직전의 진도는 다른 기기가 먼저 올려 서버 판이 앞서도 합쳐 올리고, 서버가 받았으니 지운다(카본 화면 A2)', async () => {
+  const sv = server();
+  const e = env({ kit: async () => sv.kit }); A.writeSession(e.tab, session());
+  const open = await A.openSession(e);
+  await A.link(e, open.who, open.link);
+  const docs = [];
+  const up = A.uploader(e, open.who, open.link, () => C.readFloor(e.local, ID), { onDoc: (d) => docs.push(d) });
+  await C.persist({ storage: e.local, locks: e.locks }, 0, C.finish(C.load(e.local, 0, ID), 1, T0), null, { ns: ID });
+  assert.equal(await up.flush(1000), 1);
+  // 다른 기기가 Day 4를 올려 서버 판이 앞선 채로, 이 기기에서 Day 2를 마치고 모아 올리기 전에 바로 로그아웃한다
+  sv.s.doc = { ...sv.s.doc, days: { ...sv.s.doc.days, 4: { doneAt: T0 + 9 } } }; sv.s.version += 1;
+  await C.persist({ storage: e.local, locks: e.locks }, 0, C.finish(C.load(e.local, 0, ID), 2, T0), null, { ns: ID });
+  const r = await A.logout(e, open.who, open.link, up);
+  assert.equal(r.dropped, true, '서버가 받았으니 진도를 지운다');
+  const doc = C.parse(sv.s.doc);
+  assert.deepEqual([1, 2, 4].map((d) => C.isDone(doc, d)), [true, true, true], '이 기기의 Day 2와 다른 기기의 Day 4가 다 남는다');
+  assert.equal(docs.length, 0, '로그아웃 중에는 화면에 합친 문서를 알리지 않는다');
+  assert.equal(C.signedIn(e.local, ID), false);
+});
+
 test('옮기기는 세대를 다시 받아 요지가 같을 때만 표지를 쓰고 넘기며, 세대를 받지 못하거나 요지가 다르면 옮기지 않는다(D5 · 3-GB7)', async () => {
   const sv = server({ gen: 0 });
   const e = env({ kit: async () => sv.kit }); A.writeSession(e.tab, session());
@@ -333,12 +368,75 @@ test('옮기기는 세대를 다시 받아 요지가 같을 때만 표지를 쓰
   assert.deepEqual(acct.name, { ko: '사라', own: 'Сара' }, '누른 탭이 곧바로 넘길 때는 이름 카드도 간다');
   assert.equal(C.isDone(acct, 1), true);
   assert.notEqual(C.load(e.local, 0).book, 'book-m-0001');
-  // 표지를 쓰지 못하면 아무것도 바뀌지 않는다
-  const e3 = env(); C.save(e3.local, book, 0);
-  const bad = { books: guest.books, moveBook: async () => ({ ok: false, code: 'NO_GUEST' }) };
-  const g3 = { ...C.gist(book, { count: 7, last: 'e7' }), gen: 1 };
-  assert.equal((await A.moveBook(e3, open.who, open.link, 0, g3, { guest: bad }, { books: bad.books, uuid: e3.uuid })).why, 'failed');
-  assert.deepEqual(C.load(e3.local, 0), book);
+  // 표지를 쓰지 못하면 아무것도 바뀌지 않는다. 표지가 없는 독립 대역으로 본다(GPT 화면 GE4). 계정 코치가 받은 세대보다 새 세대를 이미 알아
+  // 거절하면 이 세대로는 옮기지 않고 새 요약으로 다시 묻는다(GPT 화면 GC2)
+  for (const [code, why] of [['NO_GUEST', 'failed'], ['GEN_CHANGED', 'changed']]) {
+    const e3 = env(); C.save(e3.local, book, 0); C.markSignedIn(e3.local, ID, T0);
+    const tried = [];
+    const bad = { books: async () => ({ current: { count: 7, last: 'e7' }, marked: [] }), moveBook: async (m) => { tried.push(m); return { ok: false, code }; } };
+    const g3 = { ...C.gist(book, { count: 7, last: 'e7' }), gen: 1 };
+    const r3 = await A.moveBook(e3, open.who, open.link, 0, g3, { guest: bad }, { books: bad.books, uuid: e3.uuid });
+    assert.equal(r3.why, why, code);
+    assert.equal(tried.length, 1, `${code}: 표지 쓰기를 한 번 불렀다`);
+    assert.deepEqual(C.load(e3.local, 0), book, `${code}: 손님 책은 그대로다`);
+    if (code === 'GEN_CHANGED') assert.equal(r3.gist, null);
+  }
+});
+
+test('옮기기 부름이 던지면 「옮기는 중」 칸을 바로 지우지 않고 표지로 가리며, 이미 다른 계정이나 세대의 표지가 있으면 그 표지를 따라 넘긴다(Fable 화면 F2)', async () => {
+  const sv = server({ gen: 1 });
+  const e = env({ kit: async () => sv.kit }); A.writeSession(e.tab, session());
+  const open = await A.openSession(e);
+  await A.link(e, open.who, open.link);
+  const book = C.setName(C.finish({ ...C.fresh(), book: 'book-t-0001' }, 1, T0), '사라', 'Сара');
+  const cur = { count: 7, last: 'e7' };
+  const want = { ...C.gist(book, cur), gen: 1 };
+  const OTHER = 'acct-other-0001';
+  const fresh = () => { const x = env(); C.save(x.local, book, 0); C.markSignedIn(x.local, ID, T0); C.catchUp(x.local, ID, 1); return x; };
+  const coach = (marks, { write = true, read = true, answer = null } = {}) => ({
+    books: async () => { if (!read) throw new Error('idb'); return { current: cur, marked: marks }; },
+    moveBook: async (m) => { if (answer) return answer; if (write) marks.push({ app: 'mongle-app', ...m }); throw new Error('idb'); },
+  });
+  // 표지를 쓴 뒤 던졌다 — 표지를 읽어 지금 계정으로 넘기고, 사건은 아직 넣지 못한 것으로 본다
+  const e1 = fresh(), m1 = [], c1 = coach(m1);
+  const r1 = await A.moveBook(e1, open.who, open.link, 0, want, { guest: c1 }, { books: c1.books, uuid: e1.uuid });
+  assert.equal(r1.ok, true); assert.equal(r1.moved, false); assert.equal(m1.length, 1);
+  assert.equal(C.isDone(C.load(e1.local, 1, ID), 1), true, '진도는 표지의 계정과 세대로 갔다');
+  assert.notEqual(C.load(e1.local, 0).book, 'book-t-0001');
+  // 표지를 쓰기 전에 던졌다 — 아무것도 바뀌지 않는다
+  const e2 = fresh(), c2 = coach([], { write: false });
+  assert.deepEqual(await A.moveBook(e2, open.who, open.link, 0, want, { guest: c2 }, { books: c2.books, uuid: e2.uuid }), { ok: false, why: 'failed' });
+  assert.deepEqual(C.load(e2.local, 0), book);
+  // 던진 뒤 꼬리도 못 읽었다 — 「옮기는 중」 칸을 둔 채 다음 자물쇠의 settleIn이 가린다
+  const e3 = fresh(), m3 = [], c3 = coach(m3, { read: true });
+  const broken = { books: async () => { if (m3.length) throw new Error('idb'); return { current: cur, marked: m3 }; }, moveBook: c3.moveBook };
+  assert.deepEqual(await A.moveBook(e3, open.who, open.link, 0, want, { guest: broken }, { books: broken.books, uuid: e3.uuid }), { ok: false, why: 'failed' });
+  assert.equal(C.load(e3.local, 0).moving?.account, ID, '칸을 지우지 않았다');
+  assert.equal(C.load(e3.local, 0).book, 'book-t-0001');
+  const settled = await C.settleIn(e3.local, 0, { books: async () => ({ current: cur, marked: m3 }), uuid: e3.uuid });
+  assert.deepEqual(settled.moved, { account: ID, gen: 1, book: 'book-t-0001' }, '다음 자물쇠가 표지를 따라 마친다');
+  // 이미 다른 계정의 표지가 있다 — 진도와 이름 카드를 지금 계정으로 넘기지 않고 표지의 계정 칸으로 넘긴 뒤 다시 묻는다
+  const e4 = fresh();
+  const theirs = { ok: true, existing: true, mark: { app: 'mongle-app', id: MARK_ID, book: 'book-t-0001', account: OTHER, gen: 0, revision: 0 } };
+  const c4 = coach([], { answer: theirs });
+  assert.deepEqual(await A.moveBook(e4, open.who, open.link, 0, want, { guest: c4 }, { books: c4.books, uuid: e4.uuid }), { ok: false, why: 'changed', gist: null });
+  assert.equal(C.isDone(C.load(e4.local, 1, ID), 1), false, '지금 계정에는 넘기지 않았다');
+  assert.equal(C.isDone(C.load(e4.local, 0, OTHER), 1), true, '표지의 계정 칸으로 넘겼다');
+  assert.equal(C.load(e4.local, 0, OTHER).name, null, '이름 카드는 버린다');
+  assert.notEqual(C.load(e4.local, 0).book, 'book-t-0001');
+  // 같은 계정이어도 표지의 세대가 지금 세대보다 옛것이면 그 계정이 그 뒤 비운 것이라 합치지 않는다
+  const e5 = fresh();
+  const older = { ...theirs, mark: { ...theirs.mark, account: ID, gen: 0 } };
+  const c5 = coach([], { answer: older });
+  assert.equal((await A.moveBook(e5, open.who, open.link, 0, want, { guest: c5 }, { books: c5.books, uuid: e5.uuid })).why, 'changed');
+  assert.equal(C.isDone(C.load(e5.local, 1, ID), 1), false); assert.equal(C.isDone(C.load(e5.local, 0, ID), 1), false);
+  // 같은 계정과 세대의 표지(앞서 이 탭이 쓴 것)면 그대로 이어서 넘긴다
+  const e6 = fresh();
+  const same = { ...theirs, mark: { ...theirs.mark, account: ID, gen: 1 } };
+  const c6 = coach([], { answer: same });
+  const r6 = await A.moveBook(e6, open.who, open.link, 0, want, { guest: c6 }, { books: c6.books, uuid: e6.uuid });
+  assert.equal(r6.ok, true);
+  assert.deepEqual(C.load(e6.local, 1, ID).name, { ko: '사라', own: 'Сара' }, '누른 탭이 넘기니 이름 카드도 간다');
 });
 
 test('계정에 남은 이 앱 기록 지우기는 서버의 이 앱 몫과 이 기기의 그 계정 낮은 세대 칸, 옮긴 사본을 지우고 손님 책은 남긴다(D4 · 7-GA8)', async () => {
@@ -442,4 +540,134 @@ test('권유 스위치는 꺼진 채로 나가고, 앱은 엔진의 dropEarlier�
   walk('');
   assert.ok(files.includes('week.mjs') && files.includes('lib/account.mjs'));
   for (const f of files) assert.ok(!/\bdropEarlier\b/.test(fs.readFileSync(new URL(f, app), 'utf8')), f);
+});
+
+test('계정을 읽는 사이 다른 탭이 로그아웃하면 그 세션은 버리고 폐기를 부르며, 처음 잇기도 로그인 표시를 다시 적지 않는다(GPT 화면 GA3)', async () => {
+  // 열 때 계정을 읽는 사이 다른 탭이 로그아웃했다(다시 로그인 길을 거친 세션이라도 그 탭이 새로 적은 「다시 확인」 표시는 남긴다)
+  const sv = server();
+  const e = env({ kit: async () => sv.kit }); A.writeSession(e.tab, session({ relogin: true })); markRelogin(e.local, T0 - 5);
+  sv.s.fail.load = () => { noteSignedOut(e.local, T0 + 10); markRelogin(e.local, T0 + 10); return null; };
+  assert.deepEqual(await A.openSession(e), { mode: 'guest', dropped: 'stale' });
+  assert.equal(readSession(e.tab), null);
+  assert.equal(reloginAt(e.local), T0 + 10);
+  await new Promise((res) => setTimeout(res, 0));
+  assert.deepEqual(sv.s.revoked, ['sess-1']);
+  // 처음 잇기가 세대를 읽는 사이 다른 탭이 로그아웃했다
+  const sv2 = server();
+  const e2 = env({ kit: async () => sv2.kit }); A.writeSession(e2.tab, session());
+  const open = await A.openSession(e2);
+  assert.equal(open.mode, 'account');
+  sv2.s.fail.appState = () => { noteSignedOut(e2.local, T0 + 20); return null; };
+  assert.deepEqual(await A.link(e2, open.who, open.link), { ok: false, why: 'signed-out' });
+  assert.equal(C.signedIn(e2.local, ID), false, '그 탭이 지운 로그인 표시를 다시 적지 않는다');
+  assert.equal(linkedAt(e2.local), null, '이은 기기 표지도 적지 않는다');
+  assert.equal(e2.local.m.has(C.slotKey(0, ID)), false, '계정 칸도 쓰지 않는다');
+  assert.equal(await A.dropStale(e2, open.who, open.link), true);
+  assert.equal(readSession(e2.tab), null);
+  assert.deepEqual(sv2.s.revoked, ['sess-1']);
+});
+
+test('옮기기는 자물쇠를 기다리는 사이 다른 탭이 로그아웃했으면 넘기지 않고, 책의 사건을 못 읽으면 옮기기와 두기 모두 다시 묻는다(GPT 화면 GA4 · GA11)', async () => {
+  const sv = server({ gen: 0 });
+  const e = env({ kit: async () => sv.kit }); A.writeSession(e.tab, session());
+  const open = await A.openSession(e);
+  await A.link(e, open.who, open.link);
+  const book = C.setName(C.finish({ ...C.fresh(), book: 'book-g-0001' }, 1, T0), '사라', 'Сара');
+  C.save(e.local, book, 0);
+  const marks = [];
+  const guest = { books: async () => ({ current: { count: 2, last: 'e2' }, marked: marks }), moveBook: async (m) => { marks.push(m); return { ok: true, mark: m }; } };
+  const settle = { books: guest.books, uuid: e.uuid };
+  const sum = A.summaryOf(C.load(e.local, 0), { count: 2, last: 'e2' }, open.who, 0);
+  // 다른 탭의 로그아웃이 먼저 자물쇠를 잡았다
+  await A.signOutMarks(e, ID, null);
+  assert.deepEqual(await A.moveBook(e, open.who, open.link, 0, sum.gist, { guest }, settle), { ok: false, why: 'signed-out' });
+  assert.equal(marks.length, 0);
+  assert.deepEqual(C.load(e.local, 0), book, '손님 책은 그대로다');
+  assert.equal(C.load(e.local, 0, ID).name, null, '로그아웃한 계정 칸에 이름 카드가 들지 않는다');
+  // 다시 로그인한 뒤, 책의 사건을 못 읽으면 빈 책으로 보지 않고 다시 묻는다
+  C.markSignedIn(e.local, ID, T0 + 30);
+  const broken = { books: async () => { throw new Error('idb'); }, moveBook: guest.moveBook };
+  const r = await A.moveBook(e, open.who, open.link, 0, sum.gist, { guest: broken }, settle);
+  assert.equal(r.why, 'changed'); assert.equal(marks.length, 0);
+  const k = await C.keepBook({ storage: e.local, locks: e.locks }, 0, A.withoutGen(sum.gist), { books: broken.books, uuid: e.uuid });
+  assert.equal(k.why, 'changed'); assert.equal(C.load(e.local, 0).kept === true, false);
+});
+
+test('로그아웃의 진도 지우기는 같은 계정이 그사이 다시 로그인했거나 세대가 바뀌었으면 하지 않는다(GPT 화면 GA5)', async () => {
+  const sv = server({ gen: 0 });
+  const e = env({ kit: async () => sv.kit }); A.writeSession(e.tab, session());
+  const open = await A.openSession(e);
+  await A.link(e, open.who, open.link);
+  const up = A.uploader(e, open.who, open.link, () => C.readFloor(e.local, ID));
+  await C.persist({ storage: e.local, locks: e.locks }, 0, C.finish(C.load(e.local, 0, ID), 1, T0), null, { ns: ID });
+  // 폐기를 기다리는 사이 다른 탭이 같은 계정으로 다시 로그인해 새 세대(1)로 따라잡고, 아직 못 올린 첫 걸음을 같은 저장 번호(1)로 적었다
+  sv.s.fail.revokeSession = () => {
+    C.markSignedIn(e.local, ID, T0 + 50);
+    C.catchUp(e.local, ID, 1);
+    C.save(e.local, { ...C.finish(C.fresh(), 2, T0), sync: { saved: 1, acked: 0, got: 0, vers: {}, dirty: [] } }, 1, ID);
+    return null;
+  };
+  const r = await A.logout(e, open.who, open.link, up);
+  assert.equal(r.dropped, false);
+  assert.equal(C.isDone(C.load(e.local, 1, ID), 2), true, '다시 로그인한 탭의 새 걸음이 남는다');
+  // 세대만 바뀐 때도 지우지 않는다(지우는 칸은 받은 사본의 세대 칸뿐이다)
+  const st = store();
+  C.save(st, { ...C.fresh(), sync: { saved: 4, acked: 4, got: 1, vers: {}, dirty: [] } }, 0, ID);
+  assert.equal(C.dropIfAcked(st, ID, 4, 1), false);
+  assert.equal(C.dropIfAcked(st, ID, 4, 0), true);
+});
+
+test('같은 세대에서 이미 받은 판보다 낡은 서버 문서와 늦은 받음은 설정과 판을 되돌리지 않는다(GPT 화면 GA6)', () => {
+  // 다른 탭이 강사를 노야로 바꿔 2판까지 받아 적은 칸
+  const local = { ...C.setPref(C.fresh(), 'tutor', 'noya'), sync: { saved: 2, acked: 2, got: 2, vers: { 'prefs.tutor': 2 }, dirty: [] } };
+  const old = C.toServer({ ...C.setPref(C.fresh(), 'tutor', 'yuzu'), sync: { saved: 1, acked: 1, got: 0, vers: {}, dirty: ['prefs.tutor'] } });
+  const merged = C.mergeServer(local, { version: 1, doc: old });
+  assert.equal(merged.prefs.tutor, 'noya');
+  assert.equal(merged.sync.got, 2);
+  // 늦게 온 1판의 받음은 받은 번호만 올리고 got과 칸마다의 version은 내리지 않는다
+  const sent = { ...C.setPref(C.fresh(), 'tutor', 'yuzu'), sync: { saved: 3, acked: 2, got: 0, vers: {}, dirty: ['prefs.tutor'] } };
+  const late = C.acknowledge(local, sent, 1);
+  assert.equal(late.sync.got, 2); assert.deepEqual(late.sync.vers, { 'prefs.tutor': 2 }); assert.equal(late.sync.acked, 3);
+  // 새 판은 그대로 합친다
+  const newer = C.toServer({ ...C.setPref(C.fresh(), 'tutor', 'yuzu'), sync: { saved: 0, acked: 0, got: 2, vers: { 'prefs.tutor': 2 }, dirty: ['prefs.tutor'] } });
+  const next = C.mergeServer(local, { version: 3, doc: newer });
+  assert.equal(next.prefs.tutor, 'yuzu'); assert.equal(next.sync.got, 3);
+});
+
+test('마지막 전체 비우기를 못 읽거나 세대가 없는 답이면 잇지 않고, 인증 오류는 인증 처리로 간다(GPT 화면 GA7 · GA10)', async () => {
+  const sv = server({ fail: { lastClear: { status: 401, code: 'AUTH_REQUIRED' } } });
+  const e = env({ kit: async () => sv.kit }); A.writeSession(e.tab, session());
+  const open = await A.openSession(e);
+  assert.deepEqual(await A.link(e, open.who, open.link), { ok: false, why: 'auth' });
+  sv.s.fail.lastClear = { code: 'NETWORK' };
+  assert.deepEqual(await A.link(e, open.who, open.link), { ok: false, why: 'offline' });
+  assert.equal(C.signedIn(e.local, ID), false, '잇지 않았으니 로그인 표시도 없다');
+  delete sv.s.fail.lastClear;
+  sv.s.fail.appState = () => ({ app: 'mongle-app', version: 0, doc: null });
+  assert.deepEqual(await A.link(e, open.who, open.link), { ok: false, why: 'offline' });
+  assert.equal(C.signedIn(e.local, ID), false);
+  delete sv.s.fail.appState;
+  assert.equal((await A.link(e, open.who, open.link)).ok, true);
+});
+
+test('기기 저장소가 가득 차 표시를 못 적어도 로그아웃과 「나중에」는 로그인 표시와 탭 세션을 지우고 폐기를 부른다(GPT 화면 GA9)', async () => {
+  const full = (st) => { const set = st.setItem; st.setItem = (k, v) => { if (k === RELOGIN_KEY || k === SIGNED_OUT_KEY) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); return set(k, v); }; };
+  const sv = server();
+  const e = env({ kit: async () => sv.kit }); A.writeSession(e.tab, session());
+  const open = await A.openSession(e);
+  await A.link(e, open.who, open.link);
+  full(e.local);
+  const r = await A.logout(e, open.who, open.link, null);
+  assert.equal(r.revoked, true);
+  assert.equal(readSession(e.tab), null);
+  assert.equal(C.signedIn(e.local, ID), false);
+  assert.deepEqual(sv.s.revoked, ['sess-1']);
+  const sv2 = server({ learning: false });
+  const e2 = env({ kit: async () => sv2.kit }); A.writeSession(e2.tab, session());
+  const o2 = await A.openSession(e2);
+  assert.equal(o2.mode, 'consent');
+  full(e2.local);
+  assert.equal(await A.later(e2, o2.who, o2.link), true);
+  assert.equal(readSession(e2.tab), null);
+  assert.deepEqual(sv2.s.revoked, ['sess-1']);
 });

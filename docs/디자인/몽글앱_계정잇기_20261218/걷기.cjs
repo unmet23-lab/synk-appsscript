@@ -8,13 +8,15 @@
 //
 // 장면
 //   ① Day 5까지 한 손님(이름 카드 있음)에게 세션이 생기면 돌아옴 물음이 서고, 옮기면 계정 칸 홈으로 간다. 설정에 계정 줄이 있고 로그아웃한다.
-//      서버로 나간 앱 문서에는 이름 카드와 책 이름이 없다(GB10).
+//      서버로 나간 앱 문서와 사건 몸에는 두 이름과 책 이름이 없다(GB10). 로그인한 설정의 비우기 확인 단추가 화면 안에서 눌린다(GPT 화면 GB7).
 //   ② 새 기기에서 같은 계정으로 들어가면 묻지 않고 Day 5가 이어진다. 이름 카드는 오지 않는다.
 //   ③ ①의 기기에서 둘째 사람이 손님으로 Day 1을 하고 다른 계정으로 들어가면 그 책만 그 계정으로 간다.
 //   ④ 두 탭 — 한 탭이 옮기면 다른 손님 탭은 「다른 창에서 옮겼다」를 보이고 새 책에 선다.
 //   ⑩ 두 탭 로그아웃 — 계정으로 연 두 탭 중 한 탭이 로그아웃하면 다른 탭은 그 계정 칸에 쓰지 않고 손님으로 돌아간다(3-B8, 5-GA12).
-//   ⑤ 학습 저장이 꺼진 계정은 묻고, 「나중에」는 로그인 표시와 이은 기기 표지를 적지 않고 탭 세션을 지운다(6-GA17).
+//   ⑤ 학습 저장이 꺼진 계정은 묻고, 기록 지우기는 가린 이메일과 함께 한 번 더 묻는다(GPT 화면 GB6). 「나중에」는 로그인 표시와 이은 기기 표지를
+//      적지 않고 탭 세션을 지운다(6-GA17).
 //   ⑥ learningSync가 꺼진 계정은 안내하고 손님으로 잇는다.
+//   ⑪ 진도가 없는 계정으로 로그인해도 첫 화면에 설정 단추가 있어 계정을 보고 로그아웃할 수 있다(GPT 화면 GB3). 그때 머리줄은 앱 이름과 설정 단추이고 한 줄이다.
 //   ⑨ 계정으로 공부하는 중에 다른 곳에서 저장을 끄면, 다음 올리기에서 알아채 손님으로 돌아가고 진도는 계정 칸에 남는다(2-A6).
 //   ⑦ 권유 스위치를 켠 판: 이은 기기를 세션 없이 열면 「SYNK ID로 이어서 하기」와 손님 줄, 손님 설정의 「계정에 저장하기」,
 //      이은 기기의 손님 비우기는 「이 기기의 기록만」으로 알린다(F5).
@@ -55,7 +57,8 @@ const FAKE = `(() => {
       revokeSession: async (id) => { const [sub, s] = hit('revokeSession', { id }); s.revoked.push(id); write(sub, s); return { refreshRevoked: true }; },
       trail: {
         get: async () => { throw net(); },
-        post: async () => { throw net(); },
+        // 사건 올리기는 늘 끊긴 것으로 답하되, 나가려던 몸은 적어 둔다(이름과 책 이름이 없는지 본다, GPT 화면 GA12)
+        post: async (events) => { hit('post', Array.isArray(events) ? events : null); throw net(); },
         appState: async () => { const [, s] = hit('appState'); return { app: 'mongle-app', gen: s.gen, version: s.version, doc: s.doc }; },
         saveAppState: async (q) => {
           const [sub, s] = hit('saveAppState', { gen: q.gen, version: q.version, doc: q.doc });
@@ -103,6 +106,20 @@ const settle = (page) => page.evaluate(() => Promise.race([
 ]));
 const shot = async (page, name) => { await settle(page); return page.screenshot({ path: path.join(OUT, `${String(++shotN).padStart(2, '0')}-${name}.png`) }); };
 const press = async (page, sel) => { await page.locator(sel).first().click(); };
+// 판 안의 단추가 (내려서라도) 화면 안에 들어오고 다른 것에 가리지 않아 실제로 눌리는 자리인지 본다(GPT 화면 GB7)
+// 머리줄의 글(앱 이름과 단추)이 낱말 가운데서 끊기지 않고 저마다 한 줄인가 — 글 범위의 줄 상자 윗변이 하나뿐이면 한 줄이다
+const headOneLine = (page) => page.evaluate(() => [...document.querySelectorAll('#hud .brand, #hud button')].filter((n) => n.textContent.trim()).every((n) => {
+  const r = document.createRange(); r.selectNodeContents(n);
+  return new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size <= 1;
+}));
+const reachable = (page, sel) => page.evaluate((q) => {
+  const b = document.querySelector(q); if (!b) return false;
+  b.scrollIntoView({ block: 'nearest' });
+  const r = b.getBoundingClientRect(), h = window.visualViewport ? window.visualViewport.height : innerHeight;
+  if (r.top < 0 || r.bottom > h + 0.5) return false;
+  const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  return Boolean(hit && hit.closest(q));
+}, sel);
 const localOf = (page) => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])));
 const serverOf = async (page, sub) => JSON.parse((await page.evaluate((k) => localStorage.getItem(k), `fake.server.${sub}`)) ?? 'null');
 
@@ -179,12 +196,21 @@ async function main() {
     check(next != null && next.book && next.book !== 'book-walk-0001' && C.isEmpty(next) && next.prefs?.language === L, '① 손님 칸에는 화면 언어만 남은 새 이름의 빈 책이 섰다');
     check(local[C.onKey(ID)] != null && local[LINKED] != null, '① 로그인 표시와 이은 기기 표지가 있다');
     await wait(4000); // 모아 올리는 때
-    const sent = (await serverOf(page, ID)).calls.filter((c) => c.name === 'saveAppState');
+    const calls = (await serverOf(page, ID)).calls;
+    const sent = calls.filter((c) => c.name === 'saveAppState');
     check(sent.length > 0, '① 계정 칸을 서버에 올렸다');
-    check(sent.every((c) => !JSON.stringify(c.body).includes('사라') && !JSON.stringify(c.body).includes('Sara') && !JSON.stringify(c.body).includes('book-')), '① 올린 앱 문서에 이름 카드와 책 이름이 없다(GB10)');
+    // 이 장면이 넣은 두 이름(한국어와 화면 언어의 것)과 책 이름이 앱 문서와 사건 올리기의 몸 어디에도 없다(GB10, GPT 화면 GA12)
+    const clean = (c) => !['사라', 'Sara', 'Сара', 'book-'].some((bad) => JSON.stringify(c.body).includes(bad));
+    check(sent.every(clean), '① 올린 앱 문서에 이름 카드와 책 이름이 없다(GB10)');
+    check(calls.filter((c) => c.name === 'post').every(clean), '① 나가려던 사건 몸에 이름 카드와 책 이름이 없다(GPT 화면 GA12)');
     await press(page, '[data-set]'); await wait(500);
     check((await textOf(page)).includes(T.signedInAs('s•••@e•••')), '① 설정에 로그인한 계정 줄이 있다');
     await shot(page, '설정-계정줄');
+    // 로그인한 설정에서 비우기 확인을 열어도 두 단추가 화면 안에서 눌린다(GPT 화면 GB7)
+    await press(page, '[data-wipe]'); await wait(300);
+    check(await reachable(page, '[data-yes]') && await reachable(page, '[data-no]'), '① 로그인한 설정의 비우기 확인 단추가 화면 안에서 눌린다(GB7)');
+    await shot(page, '설정-계정비우기확인');
+    await press(page, '[data-no]'); await wait(300);
     await press(page, '[data-signout]');
     check(await seen(page, T.signedOut), '① 로그아웃하면 알린다');
     await wait(600);
@@ -295,6 +321,13 @@ async function main() {
       check(await seen(p5, T.consent), '⑤ 저장 동의를 묻는다');
       check((await textOf(p5)).includes(T.clearServer), '⑤ 계정에 남은 이 앱 기록 지우기 줄이 있다');
       await shot(p5, '동의-물음');
+      // 계정에 남은 기록 지우기는 어느 계정의 무엇을 지우는지 보이고 한 번 더 묻는다. 취소하면 서버를 부르지 않는다(GPT 화면 GB6)
+      await press(p5, '[data-clear]'); await wait(300);
+      const ask5 = await textOf(p5);
+      check(ask5.includes(T.signedInAs('s•••@e•••')) && ask5.includes(T.wipeAccountAsk) && await reachable(p5, '[data-clearyes]'), '⑤ 기록 지우기는 가린 이메일과 함께 한 번 더 묻는다(GB6)');
+      await shot(p5, '동의-기록지우기확인');
+      await press(p5, '[data-clearno]'); await wait(300);
+      check(!(await serverOf(p5, ID)).calls.some((c) => c.name === 'clearApp'), '⑤ 취소하면 서버의 이 앱 기록을 지우지 않는다(GB6)');
       await press(p5, '[data-later]');
       check(await seen(p5, T.later), '⑤ 「나중에」는 이 기기에서 잇는다고 알린다');
       local = await localOf(p5);
@@ -314,6 +347,28 @@ async function main() {
       await press(p6, '[data-later]');
       await wait(400);
       check(await p6.evaluate((k) => sessionStorage.getItem(k), SESSION_KEY) == null, '⑥ 탭 세션을 지웠다');
+      await ctx.close();
+    });
+
+    // ⑪ 진도가 없는 계정으로 로그인해도 첫 화면에 설정 단추가 있어 계정을 보고 로그아웃할 수 있다(GPT 화면 GB3)
+    await scene('⑪', async () => {
+      const ctx = await device();
+      const p11 = await start(ctx, '⑪', { [`fake.server.${ID}`]: JSON.stringify(serverState()) });
+      await p11.goto(`${BASE}/`); await wait(800);
+      await signIn(p11, 'sara@example.com', ID);
+      await wait(1500);
+      check(await p11.locator('#hud [data-set]').count() === 1, '⑪ 로그인한 빈 첫 화면의 머리줄에 설정 단추가 있다(GB3)');
+      check(await p11.locator('#hud [data-l]').count() === 0, '⑪ 그때 언어는 진도가 있는 홈처럼 설정에서 바꾼다');
+      check(await headOneLine(p11), '⑪ 머리줄의 글이 끊기지 않고 한 줄이다');
+      await shot(p11, '빈계정-첫화면');
+      await press(p11, '#hud [data-set]'); await wait(500);
+      check((await textOf(p11)).includes(T.signedInAs('s•••@e•••')), '⑪ 설정에 로그인한 계정 줄이 있다');
+      await press(p11, '[data-signout]');
+      check(await seen(p11, T.signedOut), '⑪ 그 자리에서 로그아웃된다');
+      await wait(400);
+      check(await p11.locator('#hud [data-set]').count() === 0, '⑪ 로그아웃한 빈 첫 화면에는 설정 단추가 없다');
+      check(await p11.locator('#hud [data-l]').count() === 2, '⑪ 로그아웃하면 언어 단추 둘이 돌아온다');
+      check(await headOneLine(p11), '⑪ 로그아웃한 머리줄도 한 줄이다');
       await ctx.close();
     });
 
@@ -374,6 +429,7 @@ async function main() {
     server.kill();
   }
   console.log(findings.join('\n'));
-  if (faults.length) { console.log(`\n콘솔 · 요청 (${new Set(faults).size})`); console.log([...new Set(faults)].join('\n')); }
+  // 쪽 오류, 콘솔 오류, 실패한 요청, 400 이상 응답이 하나라도 있으면 실패로 끝낸다(카본 화면 A4)
+  if (faults.length) { console.log(`\n콘솔 · 요청 (${new Set(faults).size})`); console.log([...new Set(faults)].join('\n')); process.exitCode = 1; }
 }
 화면시험({ 분: 9 }, main);

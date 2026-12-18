@@ -275,6 +275,12 @@ export function createCoach(options = {}) {
       return null;
     }
   };
+  // 준비하는 사이 코치를 닫았으면 연 호스트를 놓고 서지 않는다 — 닫을 때는 아직 state.host가 없어 놓지 못했다.
+  const leaveIfDisposed = opened => {
+    if (!state.disposed) return;
+    releaseHost(opened, state.claim);
+    throw fail('DISPOSED', '준비되기 전에 닫은 코치다');
+  };
 
   const ready = (async () => {
     const map = await loadMap(options);
@@ -304,14 +310,13 @@ export function createCoach(options = {}) {
       },
       scope,
     );
-    if (state.disposed) {
-      releaseHost(opened, state.claim);
-      throw fail('DISPOSED', '준비되기 전에 닫은 코치다');
-    }
+    leaveIfDisposed(opened);
     requireTailPlan(variants, opened, state.claim);
     // 계정 잇기(설계 5절) — 손님 코치는 책 이름을 기록부에 건네고, 계정 코치는 이 앱 차례를 만들 때 받은 세대까지 맞춘다. 맞추기 전에는 판을
     // 열지 않는다(D6 열 때의 차례 · 5-A3 — 맞추지 못하면 호스트를 놓고 서지 않는다).
     await settleBooks(opened);
+    // 맞추는 사이(이 앱 비우기의 저장) 코치를 닫았으면 호스트를 놓고 서지 않는다 — 닫을 때는 아직 state.host가 없어 놓지 못했다(카본 화면 C1).
+    leaveIfDisposed(opened);
     state.map = map;
     state.host = opened;
     state.session = createSession({
@@ -341,6 +346,19 @@ export function createCoach(options = {}) {
     host.guest && options.host?.account == null && options.host?.document !== true;
   // 계정 코치(서버 길)인가 — 이 앱 세대 · 옮긴 책 넣기 · 계정 쪽 이 앱만 비우기의 몫이다.
   const accountOwn = host => appTag && !host.guest && options.host?.document !== true;
+  // 계정 코치의 표지 쓰기(moveBook) 앞 대조 — 제 계정 · 판으로만 쓴다. 이 계정 저장소가 이미 더 새 이 앱 세대를 알면(제품이 세대를 받은 뒤
+  // 다른 기기가 비운 결과가 먼저 닿았다) 이 세대로 쓴 표지는 넣기에서 넣지 않을 책으로 갈려 손님 기록을 잃으니 쓰지 않고 GEN_CHANGED로
+  // 답한다 — 제품이 새 세대로 다시 요약해 묻는다(GPT 화면 GC2). 받은 뒤 이 대조 사이에 닿는 비우기는 설계 10절 한계 2-1이다. 써도 되면 null.
+  async function accountMarkStale({ account, revision, gen }) {
+    if (!accountOwn(state.host))
+      throw new TypeError('Atlas coach: moveBook은 손님 코치나 계정 코치만 한다');
+    if (account !== state.host.account || revision !== state.host.revision)
+      throw new TypeError('Atlas coach: 계정 코치의 moveBook은 제 계정 · 판으로만 쓴다');
+    await state.host.trail.refresh();
+    return state.host.trail.record.appTurn(gameId) > gen
+      ? { ok: false, code: 'GEN_CHANGED' }
+      : null;
+  }
   async function settleBooks(opened) {
     try {
       await alignBooks(opened);
@@ -359,17 +377,26 @@ export function createCoach(options = {}) {
   }
 
   // 옮긴 책 넣기(계정 잇기 설계 D5 옮기기 6) — 계정 코치가 서면 한 번, 그 뒤로는 넣은 사본이 서버의 답을 기다리는 동안 받기 알림마다 다시 돈다.
-  // 한 번에 하나만 돈다(돌고 있으면 다음 한 번만 걸어 둔다). 손님 저장소가 없으면 아무것도 하지 않는다.
-  const moving = { running: null, again: false, waiting: false };
+  // 한 번에 하나만 돈다. 돌고 있는 바퀴는 이 부름보다 먼저 손님 저장소를 읽었을 수 있어(그 뒤에 쓴 표지를 못 본다), 그때는 다음 한 바퀴를 걸어
+  // 그 결과를 돌려준다 — 여러 번 불러도 걸어 두는 바퀴는 하나다(카본 화면 C2). 손님 저장소가 없으면 아무것도 하지 않는다.
+  const moving = { running: null, queued: null, waiting: false };
   function moveBooks() {
     if (moving.running) {
-      moving.again = true;
-      return moving.running;
+      moving.queued ??= moving.running.then(() => {
+        moving.queued = null;
+        return state.disposed ? { ok: false, code: 'DISPOSED' } : moveBooks();
+      });
+      return moving.queued;
     }
+    // 바퀴가 끝나기 전에는 기다리는 사본이 있다고 본다 — 도는 사이 온 받기 알림과 실패한 바퀴 뒤의 받기 알림도 다시 돌린다(카본 화면 C2).
+    moving.waiting = true;
     moving.running = (async () => {
       if (state.disposed) return { ok: false, code: 'DISPOSED' };
       const aside = await openGuestAside({ create: false });
-      if (!aside) return { ok: true, imported: 0, dropped: 0, waiting: 0 };
+      if (!aside) {
+        moving.waiting = false;
+        return { ok: true, imported: 0, dropped: 0, waiting: 0 };
+      }
       try {
         const done = await takeMoved(aside, state.host, { app: gameId, clearedRevision });
         moving.waiting = done.waiting > 0;
@@ -388,10 +415,6 @@ export function createCoach(options = {}) {
       })
       .finally(() => {
         moving.running = null;
-        if (moving.again && !state.disposed) {
-          moving.again = false;
-          void moveBooks();
-        }
       });
     return moving.running;
   }
@@ -1026,10 +1049,8 @@ export function createCoach(options = {}) {
         throw new TypeError('Atlas coach: moveBook은 appTag 코치만 한다');
       const fields = { app: gameId, id, account, revision, gen, book: name };
       if (guestOwn(state.host)) return markBook(state.host, fields);
-      if (!accountOwn(state.host))
-        throw new TypeError('Atlas coach: moveBook은 손님 코치나 계정 코치만 한다');
-      if (account !== state.host.account || revision !== state.host.revision)
-        throw new TypeError('Atlas coach: 계정 코치의 moveBook은 제 계정 · 판으로만 쓴다');
+      const stale = await accountMarkStale(fields);
+      if (stale) return stale;
       const aside = await openGuestAside({ create: false });
       if (!aside) return { ok: false, code: 'NO_GUEST' };
       let marked;

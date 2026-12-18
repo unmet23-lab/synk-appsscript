@@ -176,6 +176,7 @@ test('6-GA9 — 같은 IndexedDB 저장소를 옛 엔진의 LEVEL 손님 탭과 
   });
   await oldLevel.ready;
   const newPort = await idbPort('t', { indexedDB: fake });
+  const mongleKey = newKey();
   const mongle = createCoach({
     gameId: MONGLE,
     appTag: true,
@@ -183,7 +184,7 @@ test('6-GA9 — 같은 IndexedDB 저장소를 옛 엔진의 LEVEL 손님 탭과 
     map: MAP,
     seed: 'new-tab',
     dayOffset: 0,
-    host: { guest: true, port: newPort, key: newKey(), now: time.now },
+    host: { guest: true, port: newPort, key: mongleKey, now: time.now },
   });
   await mongle.ready;
   const early = await practise(oldLevel, [W_ITEMS[0]], time);
@@ -198,6 +199,17 @@ test('6-GA9 — 같은 IndexedDB 저장소를 옛 엔진의 LEVEL 손님 탭과 
   // 새 탭은 옛 탭의 쓰기를 읽고 옮긴 책을 손님 보기에서 뺀다
   const books = await mongle.books();
   assert.equal(books.marked[0].count, moved.length);
+  // 표지 뒤의 옛 탭 쓰기는 새 탭의 기록부(같은 문서 호스트)가 실제로 읽어 손님 보기에 든다 — 다른 포트로 연 확인만으로는 새 탭이 못 읽어도
+  // 지나갔다(GPT 화면 GE3)
+  const host = await acquireHost({ key: mongleKey, params: PARAMS, now: time.now, guest: true });
+  try {
+    await host.trail.refresh();
+    const held = new Set(host.trail.record.heldEvents().map(event => event.id));
+    for (const id of late) assert.ok(held.has(id), `새 탭이 읽었다 ${id}`);
+    for (const id of moved) assert.equal(held.has(id), false, `옮긴 책은 손님 보기에 없다 ${id}`);
+  } finally {
+    releaseHost(host);
+  }
   for (const coach of [oldLevel, mongle]) coach.dispose();
 });
 

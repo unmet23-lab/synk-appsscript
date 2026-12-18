@@ -303,10 +303,11 @@ test('옮긴 책은 그 계정 코치가 서면 계정 저장소에 들고, 서�
   w.route.hold();
   const port = memoryPort();
   const account = await w.accountTab({ port });
-  const moved = await account.takeMoved(); // 선 뒤 스스로 돈 첫 넣기
+  // 선 뒤 스스로 돈 첫 넣기가 넣고, takeMoved는 그 바퀴가 끝난 뒤에 한 바퀴 더 돈다 — 같은 번호는 두 번 넣지 않는다(카본 화면 C2)
+  const moved = await account.takeMoved();
   assert.deepEqual(
     { ok: moved.ok, imported: moved.imported, dropped: moved.dropped, waiting: moved.waiting },
-    { ok: true, imported: first.length, dropped: 0, waiting: first.length },
+    { ok: true, imported: 0, dropped: 0, waiting: first.length },
   );
   assert.ok(await has(port, first), '계정 저장소에 들었다');
   assert.ok(await has(w.guestPort, first), '서버가 받기 전에는 손님 사본이 남는다');
@@ -351,6 +352,23 @@ test('계정 코치의 moveBook은 옆으로 연 손님 저장소에 제 계정 
   assert.equal(done.moved.ok, true);
   assert.ok(await has(port, ids));
   await until(async () => lacks(w.guestPort, ids), '올라간 뒤 손님 사본 지움');
+});
+
+test('계정 코치가 이미 더 새 이 앱 세대를 알면 moveBook은 그 아래 세대의 표지를 쓰지 않는다 — 넣기에서 버려질 표지로 손님 기록을 잃지 않는다(GPT 화면 GC2)', async t => {
+  const w = linkWorld(t, 819);
+  w.route.gen = 1;
+  const guest = await w.guestTab({ book: 'b1' });
+  const ids = await practise(guest, M_ITEMS.slice(0, 2), w.time);
+  const port = memoryPort();
+  const account = await w.accountTab({ port, appGen: 1 });
+  const refused = await account.moveBook(moveOf('b1', { gen: 0 }));
+  assert.deepEqual(refused, { ok: false, code: 'GEN_CHANGED' });
+  assert.deepEqual((await guest.books()).marked, [], '표지를 쓰지 않았다');
+  assert.ok(await has(w.guestPort, ids), '손님 사본이 그대로다');
+  const done = await account.moveBook(moveOf('b1', { gen: 1 }));
+  assert.equal(done.ok, true);
+  assert.equal(done.moved.ok, true);
+  assert.ok(await has(port, ids), '새 세대의 표지로는 넣는다');
 });
 
 test('넣은 뒤 서버가 받기 전에 판이 올라 앞 판 계정 저장소가 버려져도, 다음에 연 새 판 계정 코치가 남은 사본을 새 판으로 다시 넣고 그사이 다른 탭이 단 늦은 자손도 함께 올라간다(6-GA8 · 6-GA16)', async t => {
@@ -664,4 +682,93 @@ test('계정 비우기의 일부만 된 결과 — 서버 답이 끊기면 known
   assert.equal(partly.guest.ok, false, '손님 쪽은 다음에 같은 세대로 지운다');
   assert.ok(await lacks(port, second));
   w.main.guestFault = null;
+});
+
+test('계정 코치가 이 앱 차례를 맞추는 사이 닫으면 계정 저장소를 놓고, ready는 DISPOSED로 거절한다(카본 화면 C1)', async t => {
+  const w = linkWorld(t, 808);
+  w.route.gen = 1;
+  const port = memoryPort();
+  const swap = port.swap.bind(port);
+  let coach = null;
+  // 이 앱 비우기(맞추기)의 저장 — 그 사이 코치를 닫는다
+  port.swap = options => {
+    if (options?.app === MONGLE) coach?.dispose();
+    return swap(options);
+  };
+  const key = `${storeName({ account: ACCOUNT, revision: 1 })}.${w.id}`;
+  coach = createCoach({
+    gameId: MONGLE,
+    appTag: true,
+    appGen: 1,
+    map: MAP,
+    seed: 'link',
+    dayOffset: 0,
+    scope: w.main.top,
+    host: {
+      guest: false,
+      account: ACCOUNT,
+      revision: 1,
+      key,
+      port,
+      transport: w.route,
+      now: w.time.now,
+    },
+  });
+  await assert.rejects(coach.ready, { code: 'DISPOSED' });
+  await sleep(0);
+  assert.equal(w.main.top.__synkAtlasHosts.has(key), false, '계정 저장소 자리가 남지 않는다');
+});
+
+test('넣기가 도는 사이 쓴 표지도 계정 코치의 moveBook이 넣은 결과를 돌려준다 — 도는 바퀴가 아니라 걸어 둔 다음 바퀴를 기다린다(카본 화면 C2)', async t => {
+  const w = linkWorld(t, 809);
+  const first = await w.guestTab({ book: 'b1' });
+  const one = await practise(first, M_ITEMS.slice(0, 2), w.time);
+  await first.moveBook(moveOf('b1'));
+  const second = await w.guestTab({ book: 'b2' });
+  const two = await practise(second, [M_ITEMS[2]], w.time);
+  w.route.hold();
+  const port = memoryPort();
+  // 선 뒤 스스로 도는 첫 바퀴가 b1을 계정 저장소에 쓰다 멈춘다
+  const append = port.append.bind(port);
+  let gate = null;
+  let open = null;
+  port.append = (values, options) => {
+    if (!gate && values.some(value => value.kind === 'event' && one.includes(value.event.id))) {
+      gate = new Promise(resolve => {
+        open = resolve;
+      });
+      return gate.then(() => append(values, options));
+    }
+    return append(values, options);
+  };
+  const account = await w.accountTab({ port });
+  await until(() => gate !== null, '첫 바퀴가 b1을 넣다 멈춘다');
+  const moving = account.moveBook(moveOf('b2'));
+  await until(
+    async () => (await marksIn(w.guestPort)).some(mark => mark.book === 'b2'),
+    'b2 표지를 썼다',
+  );
+  open();
+  const done = await moving;
+  assert.equal(done.ok, true);
+  assert.equal(done.moved.ok, true);
+  assert.equal(done.moved.imported, two.length, '표지를 쓴 뒤에 돈 바퀴의 결과다');
+  assert.ok(await has(port, [...one, ...two]), 'b2도 이미 계정 저장소에 들었다');
+});
+
+test('옮긴 책 넣기가 손님 저장소를 못 열어 실패해도, 다음 받기 알림에서 다시 돌아 넣는다(카본 화면 C2)', async t => {
+  const w = linkWorld(t, 810);
+  const guest = await w.guestTab({ book: 'b1' });
+  const ids = await practise(guest, M_ITEMS.slice(0, 2), w.time);
+  await guest.moveBook(moveOf('b1'));
+  guest.dispose();
+  w.main.guestFault = fault(0, 'STORAGE_BLOCKED');
+  const port = memoryPort();
+  const account = await w.accountTab({ port });
+  await sleep(50); // 선 뒤 스스로 돈 첫 넣기는 손님 저장소를 못 열었다
+  assert.ok(await lacks(port, ids), '첫 넣기는 실패했다');
+  w.main.guestFault = null;
+  // 계정 코치의 새 답이 올라가 받기 알림이 온다 — 그때 다시 돈다
+  await practise(account, [M_ITEMS[2]], w.time);
+  await until(async () => has(port, ids), '다음 받기 알림에서 넣었다');
 });

@@ -63,11 +63,12 @@ export const REAUTH_KEY = 'synk.id.reauth.v1', REAUTH_TTL = 300000, ADMIN_REAUTH
 const REAUTH_FIELDS = new Set(['client_id', 'redirect_uri', 'response_type', 'state', 'code_challenge', 'code_challenge_method', 'scope']);
 const REAUTH_PRODUCTS = new Set(['messenger', 'world']);
 // The service that asked, for its lines: Workspace, or SYNK HANGUL 365 when this tab is on that app's sign-in trip (its intent names
-// the client). Any other WORLD request is named as the registered product.
-export function reauthService(clientId, config, store, now = Date.now()) {
+// the client and, given the state of the authorize address being followed, that very request). Any other WORLD request is named as
+// the registered product.
+export function reauthService(clientId, config, store, now = Date.now(), state = null) {
   const product = authorizationProduct(clientId, config);
   if (product === 'messenger') return { name: 'Workspace', button: '「SYNK ID로 다시 로그인」을' };
-  if (product === 'world' && mongleTrip(store, clientId, now)) return { name: 'SYNK HANGUL 365', button: '「SYNK ID로 이어서 하기」를' };
+  if (product === 'world' && mongleTrip(store, clientId, now, state)) return { name: 'SYNK HANGUL 365', button: '「SYNK ID로 이어서 하기」를' };
   return { name: PRODUCTS[product] || 'SYNK 서비스', button: '「SYNK ID로 로그인」을' };
 }
 const reauthLine = ({ name }) => `${name}에서 다시 확인을 요청했어요. SYNK ID로 한 번 더 로그인해 주세요.`;
@@ -307,7 +308,7 @@ export async function mountPortal({ config, sdk, accountFactory = createAccountC
     if (!target) reauthProblem = REAUTH_REFUSED_TEXT;
     else {
       let tabStore = null;try { tabStore = window.sessionStorage; } catch { /* named as the registered product */ }
-      const service = reauthService(target.clientId, config, tabStore, cooldownClock.now());
+      const service = reauthService(target.clientId, config, tabStore, cooldownClock.now(), new URL(target.href).searchParams.get('state'));
       notice(reauthLeavingText(service), false, false, 'pending');
       if (await signedOutForReauth(sdk, cooldownClock)) {
         try { window.sessionStorage?.setItem(REAUTH_KEY, JSON.stringify({ v: 1, clientId: target.clientId, until: cooldownClock.now() + REAUTH_TTL, authorizationId: null })); } catch { /* the line is a courtesy; the trip still goes */ }

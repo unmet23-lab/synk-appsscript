@@ -953,23 +953,38 @@ export function createRecord({
   // settleSet의 꼬리 계획 — 든 사건과 꼬리에 그 판의 결정이 있으면 결정을 쓰지 않고, 그 결정에 마침이 있으면 마침을 쓰지 않는다. 결정이
   // 없으면 variant로 결정부터 쓰고 마침을 단다(한 트랜잭션이라 부모 없는 마침이 남지 않는다). 고른 번호와 쓸 값은 outcome에 둔다.
   // book은 새 결정이 달 책 이름(지금 책)이다. 마침은 그 결정의 책을 단다 — 이미 있는 결정이면 그 줄의 책(계정 잇기 설계 D5).
-  function setPlan({ experienceId, setId, variant, complete }, ids, made, outcome, book = null) {
+  // gone({ id, book })은 이 기록부가 저장한 그 판의 결정이 옮긴 책에 있었다는 표시다. 든 사건과 꼬리에 그 결정이 없으면(서버가 받아 사본을
+  // 지웠다) 새 결정을 짓지 않고 그 결정에 그 책 이름으로 마침만 단다 — 판 도중에 책이 바뀐 뒤 마쳐도 새 책에 새 결정이 붙어 다른 계정으로
+  // 옮겨지지 않고, 그 마침은 다음 넣기에서 그 계정의 결정에 이어진다(GPT 화면 GD2).
+  function setPlan(
+    { experienceId, setId, variant, complete },
+    ids,
+    made,
+    outcome,
+    book = null,
+    gone = null,
+  ) {
     const row = (event, name) => ({ kind: 'event', event, ...(name ? { book: name } : {}) });
-    return tail => {
-      const found = setIn([...liveEvents(), ...tailEvents(tail)], experienceId, setId);
-      const values = [];
-      let decision = found.decision;
-      let named = book;
-      if (!decision) {
-        const event = made(EVENT_TYPES.setDecided, { experienceId, variant, setId }, ids.decision);
-        values.push(row(event, named));
-        decision = { id: event.id, variant };
-      } else if (book != null) {
+    // 그 판의 결정과 마침이 달 책 — 든 사건과 꼬리에 결정이 있으면 그 결정(지금 책을 밝힌 쓰기면 그 줄의 책), 없고 옮긴 책에 저장했던
+    // 결정이면 그 결정과 그 책(gone), 둘 다 아니면 variant로 새 결정을 values에 짓는다.
+    const decide = (found, tail, values) => {
+      const decision = found.decision;
+      if (decision && book == null) return { decision, named: book };
+      if (decision) {
         const entry =
           tail.find(each => each.value?.kind === 'event' && each.value.event.id === decision.id)
             ?.value ?? findItem(decision.id);
-        named = entry?.book ?? state.made.get(decision.id)?.book ?? null;
+        return { decision, named: entry?.book ?? state.made.get(decision.id)?.book ?? null };
       }
+      if (gone) return { decision: { id: gone.id, variant }, named: gone.book };
+      const event = made(EVENT_TYPES.setDecided, { experienceId, variant, setId }, ids.decision);
+      values.push(row(event, book));
+      return { decision: { id: event.id, variant }, named: book };
+    };
+    return tail => {
+      const found = setIn([...liveEvents(), ...tailEvents(tail)], experienceId, setId);
+      const values = [];
+      const { decision, named } = decide(found, tail, values);
       let completionId = complete ? found.completion : null;
       if (complete && !completionId) {
         const fields = { decisionId: decision.id, experienceId, variant: decision.variant, setId };
@@ -979,6 +994,26 @@ export function createRecord({
       }
       Object.assign(outcome, { decisionId: decision.id, completionId, values });
       return values;
+    };
+  }
+
+  // settleSet이 세션이 넘긴 결정을 이을 때 — 이 기록부가 그 결정을 옮긴 책에 저장했으면(저장이 끝났고 실패하지 않았다) { id, book }. 그
+  // 사본이 지워졌어도 그 결정을 잇는다(GPT 화면 GD2). 아직 맞추지 못한 결정(kept)은 그 번호로 쓰니 따로 잇지 않는다.
+  function goneDecision(share, decisionId, kept) {
+    if (decisionId == null || kept) return null;
+    const prior = state.made.get(decisionId);
+    if (prior?.book == null || state.unsaved.has(decisionId)) return null;
+    return movedBook(share, prior.book) ? { id: decisionId, book: prior.book } : null;
+  }
+
+  // 막이에 걸려 다시 읽은 뒤 그 판이 옮긴 책의 것인가(GPT 화면 GD3) — 다시 읽은 저장소에 그 판의 결정이 있으면 그 줄의 책, 없으면 이번에
+  // 달 책(named). 몫이 없는 판(share null)은 보지 않는다.
+  function movedSet(share, experienceId, setId, named) {
+    if (share == null) return null;
+    return () => {
+      const found = setIn(liveEvents(), experienceId, setId).decision;
+      const item = found ? findItem(found.id) : null;
+      return movedBook(share, item ? bookIn(item, findItem) : named);
     };
   }
 
@@ -1017,18 +1052,31 @@ export function createRecord({
     return done;
   }
 
+  // writeOnce가 막이(비우기)에 걸렸을 때 — 통째로 다시 읽고(put과 같다), moved()가 그 판을 옮긴 책의 것으로 보면 지금 자리의 막이를 돌려준다.
+  // 막이가 아닌 실패, 옮긴 책이 아닌 판, 다시 읽기가 밀린 때(resync — 저장소를 모른다)는 null이다(GPT 화면 GD3).
+  async function refenced(error, fence, moved) {
+    if (error?.code === 'CLEARED') await caughtUp(error.gen);
+    else if (error?.code === 'APP_CLEARED') await caughtUp(null);
+    else return null;
+    if (moved == null || state.resync || !moved()) return null;
+    return { ...fence, gen: state.gen, turn: turnOf(state.turns, fence.app) };
+  }
+
   // settleSet의 쓰기 — 막이를 걸고 꼬리를 읽은 트랜잭션에서 plan이 고른 결정 · 마침을 쓰고 쓴 줄을 든다. 막이에 걸리면 통째로 다시 읽는다(put과
   // 같다). reserved는 미리 잡은 번호들 — 쓰지 않은 번호(이미 있어 쓰지 않았거나 실패)는 저장하지 못한 번호로 적어, 그 번호를 겨눈 자식(판
   // 응답)이 부모 없이 쓰이지 않게 한다. 저장소에 있는 것으로 맞춘 번호(쓴 것과 이미 있던 것)는 저장하지 못한 번호에서 뺀다 — 앞 맞추기가
   // 쓰지 못한 결정 번호를 이번에 쓸 수 있다(GA5).
-  async function writeOnce(plan, fence, outcome, reserved) {
+  // moved는 그 판이 옮긴 책의 것인지 다시 읽은 뒤 보는 함수다. 막이에 걸려 다시 읽었는데 그 판이 옮긴 책의 것이면(손님 비우기 둘이 그 책의
+  // 결정을 남긴다) 보통 사건의 movedLate처럼 지금 자리로 한 번 다시 쓴다 — 낡은 탭의 판 마침이 손님 비우기에 막혀 사라지지 않게(GPT 화면
+  // GD3). 다시 읽기가 밀렸으면(resync) 저장소를 모르니 다시 쓰지 않는다.
+  async function writeOnce(plan, fence, outcome, reserved, moved = null) {
     const apps = fence.app == null ? null : { [fence.app]: fence.turn };
     let keys;
     try {
       keys = await port.append([], { expect: fence.gen, apps, after: state.readKey, plan });
     } catch (error) {
-      if (error?.code === 'CLEARED') await caughtUp(error.gen);
-      else if (error?.code === 'APP_CLEARED') await caughtUp(null);
+      const again = await refenced(error, fence, moved);
+      if (again) return writeOnce(plan, again, outcome, reserved);
       for (const id of reserved) state.unsaved.add(id);
       noteSave(health, false, savedCode(error));
       return { ok: false, decisionId: null, completionId: null, wrote: [], code: savedCode(error) };
@@ -1834,12 +1882,25 @@ export function createRecord({
           revision: guest ? 0 : revision,
         });
       const outcome = { decisionId: null, completionId: null, values: [] };
-      const plan = setPlan({ experienceId, setId, variant, complete }, ids, made, outcome, book);
+      const gone = goneDecision(share, decisionId, kept);
+      const plan = setPlan(
+        { experienceId, setId, variant, complete },
+        ids,
+        made,
+        outcome,
+        book,
+        gone,
+      );
       const reserved = [ids.decision.id, ...(ids.completion ? [ids.completion.id] : [])];
       // 잡은 번호는 쓰기 전에 지은 때의 막이를 든다 — 저장 중인 마침에 단 자식(판 응답)도 그 마침의 몫과 차례로 막이를 건다. 자식의 칸만으로는
       // 몫을 모를 때(체험 표시를 끈 코치) 막이 없이 쓰여 비운 뒤에 부모 없는 응답이 남았다(엔진 검수 GPT GA1).
       for (const id of reserved) state.made.set(id, { ...fence, book: fence.book ?? book });
-      const done = trackSet(writeOnce(plan, fence, outcome, reserved), reserved, ids.decision.id);
+      const moved = movedSet(share, experienceId, setId, gone?.book ?? fence.book ?? book);
+      const done = trackSet(
+        writeOnce(plan, fence, outcome, reserved, moved),
+        reserved,
+        ids.decision.id,
+      );
       return {
         reserved: { decisionId: ids.decision.id, completionId: ids.completion?.id ?? null },
         done,

@@ -67,6 +67,9 @@ let generation = 0, session, view, closed = false, entry = 0;
 let browserConfig = null, browserProduct = null, retryButton = null, recoveryNeeded = false, checking = false;
 let callbackHandled = false, pendingExchange = null, verification = null;
 let studyReturn = null, mongleReturn = null, platformReturn = null;
+// 이 문서가 SYNK HANGUL 365의 로그인 콜백으로 열렸는지. 콜백 주소를 비운 뒤의 「연결 다시 확인」과 오류 뒤 로그인도 그 앱으로 돌아가게 문서가 살아 있는
+// 동안 기억한다. 콜백이 아닌 주소로 새로 연 화면은 남은 쓰임을 보지 않는다(카본 화면 B2)
+let mongleDoc = false;
 let platformEntry = null;
 const AUTH_ERRORS = new Set(['AUTH_REQUIRED', 'AUTH_SESSION_MISSING', 'SESSION_REVOKED']);
 const accountChanged = () => Object.assign(new Error('계정 연결이 바뀌었어요.'), { code: 'ACCOUNT_CHANGED' });
@@ -210,7 +213,9 @@ async function start(attempt) {
   if (product !== 'platform') releasePlatformPortalBoot();
   const studyEntry=product==='world'&&!!(pendingExchange&&studyReturn||studyCallbackIntent({storage:sessionStorage,url:location.href,product}));
   // SYNK HANGUL 365(/korean/mongle/)도 WORLD 클라이언트를 빌린다(계정 잇기 설계 D2). 콜백이 취소나 오류로 끝나도 쓰임은 남아 이 화면의 로그인이 앱으로 돌아간다.
-  const mongleEntry=product==='world'&&!studyEntry&&!!(pendingExchange&&mongleReturn||mongleIntent({storage:sessionStorage,url:location.href,product}));
+  // 쓰임은 콜백 주소에서만 읽고, 그 문서의 다시 시작은 mongleDoc이 잇는다(카본 화면 B2)
+  const mongleEntry=product==='world'&&!studyEntry&&!!(pendingExchange&&mongleReturn||mongleDoc||mongleIntent({storage:sessionStorage,url:location.href,product}));
+  if(mongleEntry)mongleDoc=true;
   $('product-label').textContent = PRODUCTS[product];$('product-copy').textContent = product === 'world' ? '로그인하면 게임 진도와 코인을 다른 기기에서도 이어 써요.' : '로그인하면 내 소속과 이용 권한, 로그인한 기기를 볼 수 있어요.';
   document.getElementById('app-manifest').href = product === 'world' ? './world.webmanifest' : './platform.webmanifest';
   document.querySelector('link[rel="apple-touch-icon"]').href = product === 'world' ? './assets/app-world.png' : './assets/app-platform.png';

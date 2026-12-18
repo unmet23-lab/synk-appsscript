@@ -8,7 +8,8 @@
 //   체험 표시 앱(계정 잇기 설계 D7): 받는 문 'app-gen'을 연 서버에 보내는 묶음마다 post의 셋째 인자 { apps: { 앱: 세대 } }로 체험 표시
 //   앱마다의 세대를 싣는다. 답의 apps({ 앱: { gen } })가 저장소의 차례보다 크면 요약을 받기 전에 그 앱만 비우고(기록부 catchUpApps), 답의 appRejected { ids, code }는 그
 //   번호만 버린다(coach/record.mjs).
-import { opensApps } from '../record/app.mjs';
+import { opensApps, TAGGED_APPS } from '../record/app.mjs';
+import { APP_DOOR } from '../record/events.mjs';
 
 export const UPLOAD_LIMIT = 256;
 export const BATCH_BYTES = 200_000; // 서버 본문 상한 262,144의 약 4분의 3(봉투 · since 몫을 남긴다)
@@ -436,12 +437,22 @@ export function createSync({
     }
   }
 
-  // 받기 답의 받는 문(개정안 5-2 · 계정 잇기 설계 D7) — 글자만 든다. 체험 표시 사건의 문을 처음 알았으면 참이다.
+  // 받기 답의 받는 문(개정안 5-2 · 계정 잇기 설계 D7) — 글자만 든다. 체험 표시 앱마다의 서버 세대(apps의 { gen })가 함께 오지 않은 답에서는
+  // 그 문을 열지 않는다 — 세대를 모르는 채 이 앱 사건을 올리지 않고 기기에 둔다(계정 잇기 설계 10절 한계 잣대 3, GPT 화면 GC6). 체험 표시
+  // 사건의 문을 처음 알았으면 참이다.
+  const knowsGens = apps =>
+    apps != null &&
+    typeof apps === 'object' &&
+    TAGGED_APPS.every(app => {
+      const gen = Object.hasOwn(apps, app) ? apps[app]?.gen : null;
+      return Number.isSafeInteger(gen) && gen >= 0;
+    });
   function takeAccepts(answer) {
     const had = opensApps(state.accepts);
-    state.accepts = Array.isArray(answer?.accepts)
+    const fields = Array.isArray(answer?.accepts)
       ? answer.accepts.filter(field => typeof field === 'string')
       : [];
+    state.accepts = knowsGens(answer?.apps) ? fields : fields.filter(field => field !== APP_DOOR);
     return !had && opensApps(state.accepts);
   }
   async function getRound() {

@@ -179,3 +179,63 @@ test('그림을 기다리는 동안 앞 화면은 눌리지 않고, 옛 화면�
   assert.match(app, /async function wipe\(\) \{[\s\S]{0,240}P\.clearPracticeRecords\(storage\)/);
   assert.doesNotMatch(app, /coaching|coach\./);
 });
+
+test('계정은 첫 화면을 그린 뒤에 읽고, 판이 올라 다시 잇다 실패하면 계정 모드를 정리한다(카본 화면 B1 · B3)', () => {
+  const week = read('week.mjs');
+  // 글꼴과 그림보다 먼저 끝난 계정 물음을 첫 화면이 덮지 않는다
+  assert.match(week, /\r?\n  home\(\);\r?\n  \/\/ [^\r\n]*\r?\n  opened\.then\(\(\) => startAccount\(\)\)/);
+  assert.equal(week.match(/opened\.then\(\(\) => startAccount\(\)\)/g)?.length, 1);
+  // 이미 계정으로 선 탭의 실패는 세션 끊김, 로그아웃, 저장 꺼짐으로 정리하고, 끊긴 것이면 지금 업로더를 둔다
+  assert.match(week, /if \(acct\) \{\r?\n\s+if \(r\.why === 'auth'\) await lostSession\(\); else if \(r\.why === 'signed-out'\) leaveAccount\(\); else if \(r\.why === 'off'\) await turnOff\(\);\r?\n\s+return;\r?\n\s+\}/);
+  assert.doesNotMatch(week, /up\?\.stop\(\); up = null;\r?\n\s+await enterAccount/);
+});
+
+test('권유 스위치는 들어가는 길 셋(Day 마침 권유, 첫 화면의 이어서 하기, 설정의 계정에 저장하기)을 모두 막는다(GPT 화면 GA13)', () => {
+  const week = read('week.mjs');
+  assert.match(week, /if \(!again && A\.INVITE_ON && !acct && locks && C\.inviteDue\(state, day\)/);
+  assert.match(week, /const resume = A\.INVITE_ON && !acct && locks && A\.linkedAt\(storage\) != null;/);
+  assert.match(week, /: A\.INVITE_ON && locks && !state\.kept \?/);
+  assert.equal(week.match(/A\.INVITE_ON/g)?.length, 3, '스위치를 보는 곳은 이 셋뿐이다');
+});
+
+test('로그인한 화면의 빠진 길과 겹친 판을 막는다 — 빈 첫 화면의 설정, 안내 중 다른 탭 로그아웃, 지우기 확인, 판 뒤 사진 막기, 내림, 로그아웃 때 확인 닫기, Enter 기본 단추(GPT 화면 GB3 · GB4 · GB6 · GB7 · GB8 · GB11 · GB12)', () => {
+  const week = read('week.mjs'), css = read('week.css');
+  // GB3: 로그인한 채 진도가 없는 첫 화면에도 설정 단추가 있다(로그아웃 길). 진도가 있는 홈처럼 그때 언어는 설정에서 바꾼다(휴대폰 폭에 셋이 들지 않는다)
+  assert.match(week, /\$\{acct \? `<div style="flex:1"><\/div><button class="ic" data-set aria-label="\$\{esc\(t\(\)\.settings\)\}">\$\{ICON\.set\}<\/button>` : `<div class="lang" role="group"/);
+  assert.match(week, /\r?\n  const set = \$\('#hud \[data-set\]'\); if \(set\) set\.onclick = settings;/);
+  // GB4: 계정을 잇기 전 안내가 떠 있는 동안 다른 탭의 로그아웃을 받으면 그 세션을 지우고 폐기한 뒤 안내를 닫는다
+  assert.match(week, /noting = \{ who, handle, run \};/);
+  assert.match(week, /if \(!acct && noting\?\.run === run && A\.signedOutBy\(e, noting\.who\.id\)\) \{\r?\n\s+const n = noting; noting = null;\r?\n\s+A\.dropStale\(env, n\.who, n\.handle\)/);
+  // GB6: 안내의 「계정에 남은 이 앱 기록 지우기」는 가린 이메일과 함께 한 번 더 묻고, 확인을 눌러야 서버를 비운다
+  assert.match(week, /on\('\[data-clear\]', \(\) => \{ if \(busy\) return; sure = true; draw\(\); \}\);/);
+  assert.match(week, /on\('\[data-clearyes\]', async \(\) => \{[\s\S]{0,120}A\.clearServerApp\(/);
+  assert.doesNotMatch(week, /on\('\[data-clear\]', async/);
+  // GB7: 판이 길면 판 안에서 내려 확인 단추에 닿는다
+  assert.match(css, /\.page\{[^}]*overflow-y:auto;overscroll-behavior:contain;scroll-padding:calc\(64px \+ var\(--st\)\) 0 calc\(22px \+ var\(--sb\)\)\}/);
+  // Fable F1: 비우기 확인을 열면 물음과 단추가 보이는 자리로 판을 밀고, 다시 그려도 보던 자리를 지킨다. 스크롤된 글은 머리 줄의 판 색 띠 밑으로 지나
+  // 닫기 단추와 겹치지 않는다(띠는 판과 같은 너비, 머리 줄 높이)
+  assert.match(week, /const top = drawn \? \$\('#over \.page'\)\?\.scrollTop \?\? 0 : 0;/);
+  assert.match(week, /p\.scrollTop = top;/);
+  assert.match(week, /on\('\[data-wipe\]', \(\) => \{\r?\n\s+sure = true; draw\(\);[\s\S]{0,200}yes\?\.scrollIntoView\(\{ block: 'nearest' \}\);/);
+  assert.match(week, /\$\('#over'\)\.replaceChildren\(p, cap\);/);
+  // 계정 상태표 점검(화면 설계 검토 12-18): 로그아웃이나 저장 끄기로 계정을 놓는 동안에는 판 · 세대 알림이 계정을 다시 잇지 않고, 세션 끊김 알림이
+  // 「다시 로그인」으로 덮지 않으며, 두 번째 놓기를 시작하지 않는다
+  assert.match(week, /let leaving = null;/);
+  for (const [name, call] of [['signOut', 'A\\.logout\\(env, who, handle, u, \\{ settle: settleWith\\(\\) \\}\\)'], ['turnOff', 'A\\.logout\\(env, who, handle, u, \\{ settle: settleWith\\(\\), keep: true \\}\\)']]) {
+    assert.match(week, new RegExp(`async function ${name}\\(\\) \\{\\r?\\n  if \\(!acct \\|\\| leaving === acct\\) return;\\r?\\n  const who = acct, handle = link, u = up;\\r?\\n  up = null; leaving = who;[\\s\\S]{0,40}try \\{ await ${call}; \\} catch \\(e\\) \\{ console\\.warn\\(e\\); \\} finally \\{ if \\(leaving === who\\) leaving = null; \\}`), name);
+  }
+  assert.match(week, /async function lostSession\(\) \{\r?\n  if \(!acct \|\| leaving === acct\) return;/);
+  assert.match(week, /function recheckAccount\(\) \{\r?\n  if \(!acct \|\| leaving === acct \|\| rereading\) return rereading;/);
+  assert.match(week, /function recheckGen\(\) \{\r?\n  if \(!acct \|\| leaving === acct \|\| regen\) return regen;/);
+  // Fable F3: 옮기기가 받은 서버 세대가 이 탭의 세대와 다르면(다른 기기가 비웠다) 그 세대로 먼저 다시 선 뒤 다시 묻는다 — 같은 옛 세대로 되풀이하지 않는다
+  assert.match(week, /const again = async \(gist\) => \{\r?\n\s+if \(Number\.isSafeInteger\(gist\?\.gen\) && gist\.gen !== atTurn\) \{\r?\n\s+const who = acct;\r?\n\s+await recheckGen\(\); await Promise\.race\(\[Promise\.resolve\(coaching\)/);
+  assert.match(week, /if \(r\.why === 'changed'\) \{ await again\(r\.gist\); return; \}/);
+  assert.match(css, /\.pagecap\{position:absolute;left:calc\(-1\*var\(--bleed\)\);right:calc\(-1\*var\(--bleed\)\);top:0;height:calc\(56px \+ var\(--st\)\);background:var\(--bg\);z-index:2;pointer-events:none\}/);
+  // GB8: 판이 열린 동안 사진 속 단추는 눌리지도 초점을 받지도 않고, 판을 닫으면 풀린다
+  assert.match(week, /\$\('\.photo'\)\.inert = true;\r?\n  return p;/);
+  assert.match(week, /\$\('#hud'\)\.classList\.remove\('ink'\);\r?\n  \$\('\.photo'\)\.inert = false;/);
+  // GB11: 로그아웃을 누르면 열려 있던 비우기 확인을 닫는다
+  assert.match(week, /on\('\[data-signout\]', async \(\) => \{ if \(busy \|\| !acct\) return; busy = true; sure = false; draw\(\);/);
+  // GB12: 첫 화면에 이어서 하기가 큰 단추로 서면 Enter가 그것을 누른다
+  assert.match(week, /if \(e\.key === 'Enter'\) tap\('#sheet \[data-login\]\.push, #sheet \[data-go\], #over \[data-go\]'\);/);
+});

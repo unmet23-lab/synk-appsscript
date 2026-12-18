@@ -172,7 +172,9 @@ button:focus-visible,[role=button]:focus-visible,input:focus-visible,a:focus-vis
 .tline p{text-wrap:pretty}
 .tline b{display:block;font-size:14px;line-height:1.3;font-weight:760;letter-spacing:0}
 /* 이름 */
-.page{position:absolute;inset:0 calc(-1*var(--bleed)) 0;background:var(--bg);color:var(--ink);padding:calc(64px + var(--st)) calc(24px + var(--bleed)) calc(22px + var(--sb));display:flex;flex-direction:column;z-index:2}
+.page{position:absolute;inset:0 calc(-1*var(--bleed)) 0;background:var(--bg);color:var(--ink);padding:calc(64px + var(--st)) calc(24px + var(--bleed)) calc(22px + var(--sb));display:flex;flex-direction:column;z-index:2;overflow-y:auto;overscroll-behavior:contain;scroll-padding:calc(64px + var(--st)) 0 calc(22px + var(--sb))}
+/* 머리 줄 밑의 판 색 띠 — 스크롤된 글이 닫기 단추와 겹치지 않는다 */
+.pagecap{position:absolute;left:calc(-1*var(--bleed));right:calc(-1*var(--bleed));top:0;height:calc(56px + var(--st));background:var(--bg);z-index:2;pointer-events:none}
 .field{width:100%;height:68px;border:0;border-bottom:2px solid var(--ink);background:none;font-size:36px;font-weight:720;letter-spacing:-.03em;margin-top:22px;outline:0;border-radius:0;user-select:text;-webkit-user-select:text}
 .field:focus-visible{outline:0}
 .field::placeholder{color:var(--soft);opacity:1;font-size:.74em}

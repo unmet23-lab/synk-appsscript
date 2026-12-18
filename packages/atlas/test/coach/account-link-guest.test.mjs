@@ -7,6 +7,7 @@ import test from 'node:test';
 import {
   EVENT_TYPES,
   eventIds,
+  eventsOf,
   gated,
   M_ITEMS,
   MONGLE,
@@ -319,6 +320,74 @@ test('옮긴 책의 사본을 지울 때 지우는 사건을 부모나 겨눈 �
   releaseHost(host);
   w.close();
 });
+
+test('판 도중에 그 책이 옮겨지고 서버가 받아 결정 사본이 지워진 뒤 마쳐도, 새 책에 새 결정을 짓지 않고 옮긴 책의 그 결정에 마침을 단다(GPT 화면 GD2)', async () => {
+  const w = world('memory');
+  const port = await w.store.connect();
+  const key = newKey();
+  const a = await w.tab({ port, key, book: 'b1', setVariants: VARIANTS });
+  a.startSet({ length: 2, variant: 'walk' });
+  const first = await practise(a, [M_ITEMS[0]], w.time); // 첫 제시에 결정(b1)
+  await w.idle();
+  const decision = (await eventsOf(port)).find(event => event.type === EVENT_TYPES.setDecided);
+  assert.ok(decision, '첫 제시에 결정을 썼다');
+  assert.equal((await a.moveBook(moveOf('b1'))).ok, true);
+  // 계정 코치가 넣고 서버가 받아 손님 저장소의 사본(결정과 제시, 답)을 지웠다
+  const host = await hostOf(w, key);
+  await host.turn('move', () => host.trail.record.dropCopies([decision.id, ...first]));
+  releaseHost(host);
+  a.setBook('b2');
+  const set = a.finishSet();
+  assert.equal(await set.folded, true);
+  await w.idle();
+  const events = await eventsOf(port);
+  assert.deepEqual(
+    events.filter(event => event.type === EVENT_TYPES.setDecided),
+    [],
+    '새 결정을 짓지 않았다',
+  );
+  const done = events.filter(event => event.type === EVENT_TYPES.setCompleted);
+  assert.equal(done.length, 1);
+  assert.equal(done[0].decisionId, decision.id, '옮긴 책의 그 결정에 단다');
+  assert.equal((await booksIn(port)).get(done[0].id), 'b1', '마침은 옮긴 책의 몫이다');
+  const books = await a.books();
+  assert.equal(books.current.count, 0, '새 책에는 아무것도 들지 않는다');
+  assert.equal(books.marked[0].count, 1, '마침이 옮긴 책에 들어 다음 넣기에서 그 계정으로 간다');
+  w.close();
+});
+
+for (const kind of ['memory', 'indexedDB']) {
+  test(`${kind} — 낡은 탭의 판 마침 저장을 기다리는 사이 다른 탭이 책을 옮기고 손님 기록을 비워도 옮긴 책의 판 마침은 지금 자리로 다시 써 남는다. 표지가 없는 책의 판 마침은 지금처럼 막힌다(GPT 화면 GD3)`, async () => {
+    for (const markFirst of [true, false]) {
+      const w = world(kind);
+      const slow = gated(await w.store.connect());
+      const stale = await w.tab({ port: slow, book: 'b1', setVariants: VARIANTS });
+      const other = await w.tab({ port: await w.store.connect(), book: 'b1' });
+      stale.startSet({ length: 2, variant: 'walk' });
+      const first = await practise(stale, [M_ITEMS[0]], w.time); // 첫 제시에 결정(b1)
+      await w.idle();
+      slow.hold();
+      const set = stale.finishSet();
+      await slow.caught();
+      if (markFirst) assert.equal((await other.moveBook(moveOf('b1'))).ok, true);
+      assert.equal((await other.reset()).ok, true, '손님 전체 비우기');
+      slow.open();
+      const stored = await set.folded;
+      await w.idle();
+      const left = await eventIds(await w.store.connect());
+      if (markFirst) {
+        assert.equal(stored, true, '옮긴 책의 판 마침은 지금 자리로 다시 써 남는다');
+        for (const id of [...first, set.decisionId, set.completionId]) assert.ok(left.has(id), id);
+        const book = await booksIn(await w.store.connect());
+        assert.equal(book.get(set.completionId), 'b1');
+      } else {
+        assert.equal(stored, false, '표지가 없는 책의 판 마침은 지금처럼 막힌다');
+        for (const id of [...first, set.completionId]) assert.equal(left.has(id), false, id);
+      }
+      w.close();
+    }
+  });
+}
 
 test('책 이름 · 표지의 꼴 — setBook은 appTag 손님 코치만, 빈 이름 · 틀린 표지 칸은 틀림이다', async () => {
   const w = world('memory');

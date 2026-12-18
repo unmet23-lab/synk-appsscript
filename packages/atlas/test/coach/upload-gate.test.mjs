@@ -70,7 +70,13 @@ function routeOf(server) {
     },
     async get(since) {
       const answer = { summary: await server.summary(since), serverTime: server.now };
-      return route.accepts == null ? answer : { ...answer, accepts: [...route.accepts] };
+      if (route.accepts == null) return answer;
+      // 문(app-gen)을 연 서버는 체험 표시 앱마다의 세대를 함께 싣는다(서버 doors()와 같다). gens가 false면 세대를 뺀 답이다(GPT 화면 GC6).
+      const gens =
+        route.accepts.includes('app-gen') && route.gens !== false
+          ? { apps: { [APP]: { gen: 0 } } }
+          : {};
+      return { ...answer, accepts: [...route.accepts], ...gens };
     },
   };
   return route;
@@ -254,6 +260,20 @@ test("받기 답에서 accepts: ['app-gen']을 처음 받으면 새 쓰기와 �
   assert.equal(s.handle.unsentHeld(), s.legacy.size, '보류한 수에는 옛 몫만 남는다');
   assert.deepEqual(idsOf(s.handle.trail.unsent(Number.POSITIVE_INFINITY)), s.legacy);
   assert.equal(s.handle.syncStatus().paused, false);
+  close(s);
+});
+
+test("받기 답이 받는 문 'app-gen'을 알려도 체험 표시 앱마다의 세대(apps)를 싣지 않으면 문을 열지 않고 그 몫을 대기열에 둔다 — 세대가 함께 오면 그 받기 답으로 올라간다(계정 잇기 설계 10절 한계 잣대 3, GPT 화면 GC6)", async () => {
+  const w = world(609, ['app-gen']);
+  w.route.gens = false;
+  const s = await scene(w);
+  await s.handle.pull({ force: true });
+  await s.handle.upload();
+  await sleep(UPLOAD_DELAY_MS + 300);
+  assertHeld(w, s, '세대 없는 답');
+  w.route.gens = true;
+  await s.handle.pull({ force: true });
+  assert.ok(await landed(w, [...s.tagged]), '세대가 함께 온 받기 답으로 올라갔다');
   close(s);
 });
 

@@ -33,19 +33,46 @@ test('앱이 시작한 WORLD 로그인에 쓰임을 묶고, 그 콜백에서만 
   assert.equal(storage.getItem(MONGLE_INTENT), null);
 });
 
-test('콜백이 취소나 오류로 끝나도 쓰임을 지우지 않는다 — 다시 연 이 화면도 이 갈래이고, 로그인 단추가 새 state에 다시 묶는다(5-A8)', () => {
+test('콜백이 취소나 오류로 끝나도 쓰임을 지우지 않는다 — 로그인 단추가 새 state에 다시 묶고, 콜백이 아닌 주소로 새로 연 화면은 가로채지 않는다(5-A8 · 카본 화면 B2)', () => {
   const storage = memory();
   pending(storage);
   rememberMongleLogin(storage, { now: T });
   assert.ok(mongleIntent({ storage, url: at(`error=access_denied&state=${STATE}`), product: 'world', now: T + 1000 }));
   storage.removeItem('synk.oauth.pending.world'); // consumeCallback이 요청을 쓰고 지운 뒤
-  assert.ok(mongleIntent({ storage, url: CALLBACK, product: 'world', now: T + 2000 }), '주소를 비운 뒤 「연결 다시 확인」에서도 이 갈래');
+  // 주소를 비운 뒤의 「연결 다시 확인」은 그 문서가 기억한다(client.mjs mongleDoc). 같은 탭에서 SYNK LEVEL 계정 화면을 새로 열면 쓰임을 보지 않되 지우지도 않는다
+  assert.equal(mongleIntent({ storage, url: CALLBACK, product: 'world', now: T + 2000 }), null, '콜백이 아닌 주소는 가로채지 않는다');
+  assert.notEqual(storage.getItem(MONGLE_INTENT), null, '쓰임은 남는다');
   const next = 'n'.repeat(40);
   pending(storage, { state: next, createdAt: T + 3000 });
-  assert.equal(rememberMongleLogin(storage, { now: T + 3000 }).state, next);
+  const again = rememberMongleLogin(storage, { now: T + 3000 });
+  assert.equal(again.state, next);
+  assert.deepEqual(mongleIntent({ storage, url: at(`code=c&state=${next}`), product: 'world', now: T + 4000 }), again);
   // 쓰임은 시작한 뒤 10분까지만 산다
-  assert.equal(mongleIntent({ storage, url: CALLBACK, product: 'world', now: T + 3000 + 600001 }), null);
+  assert.equal(mongleIntent({ storage, url: at(`error=access_denied&state=${next}`), product: 'world', now: T + 3000 + 600001 }), null);
   assert.equal(storage.getItem(MONGLE_INTENT), null);
+});
+
+test('취소한 뒤 같은 탭에서 새로 연 WORLD 로그인은 앞 쓰임을 이어받지 않는다 — 새 요청의 콜백은 코드든 취소든 state가 달라 쓰임을 버린다(GPT 화면 GB9)', () => {
+  for (const callback of ['code=c', 'error=access_denied']) {
+    const storage = memory();
+    pending(storage);
+    rememberMongleLogin(storage, { now: T });
+    assert.ok(mongleIntent({ storage, url: at(`error=access_denied&state=${STATE}`), product: 'world', now: T + 1000 }), '취소한 콜백은 이 앱 갈래다');
+    storage.removeItem('synk.oauth.pending.world'); // consumeCallback이 요청을 쓰고 지운 뒤
+    // 같은 탭에서 일반 WORLD 연결 주소를 새로 연다 — 콜백이 아니라 가로채지 않고, WORLD가 새 요청을 적는다(쓰임은 다시 묶지 않는다)
+    assert.equal(mongleIntent({ storage, url: CALLBACK, product: 'world', now: T + 2000 }), null);
+    const world = 'w'.repeat(40);
+    pending(storage, { state: world, createdAt: T + 2000 });
+    assert.equal(mongleTrip(storage, null, T + 2500), false, '포털도 이 앱의 이름을 쓰지 않는다');
+    assert.equal(mongleIntent({ storage, url: at(`${callback}&state=${world}`), product: 'world', now: T + 3000 }), null, `${callback}: 새 요청의 콜백은 이 앱 갈래가 아니다`);
+    assert.equal(storage.getItem(MONGLE_INTENT), null, `${callback}: 앞 쓰임을 버렸다`);
+  }
+});
+
+test('계정 화면은 쓰임을 콜백 주소에서만 읽고, 그 문서의 다시 시작만 기억해 이 앱으로 돌아간다(카본 화면 B2)', () => {
+  const src = fs.readFileSync(new URL('../src/client.mjs', import.meta.url), 'utf8');
+  assert.match(src, /^let mongleDoc = false;\r?$/m);
+  assert.match(src, /const mongleEntry=product==='world'&&!studyEntry&&!!\(pendingExchange&&mongleReturn\|\|mongleDoc\|\|mongleIntent\(\{storage:sessionStorage,url:location\.href,product\}\)\);\s*if\(mongleEntry\)mongleDoc=true;/);
 });
 
 test('코드 콜백은 요청과 쓰임의 클라이언트와 돌아온 주소가 같아야 한다', () => {
@@ -128,6 +155,9 @@ test('포털이 이 앱의 이름을 쓰는 것은 살아 있는 쓰임이 지�
   assert.equal(mongleTrip(storage, 'world-client', T + 1), true);
   assert.equal(mongleTrip(storage, 'other-client', T + 1), false);
   assert.equal(mongleTrip(storage, null, T + 600001), false, '10분이 지난 쓰임');
+  // 포털이 따라갈 authorize 주소의 state를 주면 그 주소도 같은 요청이어야 한다(GPT 화면 GC7)
+  assert.equal(mongleTrip(storage, 'world-client', T + 1, STATE), true);
+  assert.equal(mongleTrip(storage, 'world-client', T + 1, 'x'.repeat(40)), false);
   // 같은 탭에서 SYNK LEVEL 로그인을 새로 시작하면(요청의 state가 바뀜) 이 앱의 길이 아니다
   pending(storage, { state: 'l'.repeat(40) });
   assert.equal(mongleTrip(storage, null, T + 1), false);

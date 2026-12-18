@@ -93,8 +93,8 @@ export const MIRI_MUTANTS = [
     KIND,
     '판을 맞출 때 있는 결정을 보지 않는다 — 한 판에 결정이 둘',
     LOG,
-    '      let decision = found.decision;\n',
-    '      let decision = null;\n',
+    '      const decision = found.decision;\n',
+    '      const decision = null;\n',
   ],
   [
     R,

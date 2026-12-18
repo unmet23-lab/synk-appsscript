@@ -209,7 +209,8 @@ test('a signed-out browser leaves at once', async t => {
 
 // SYNK HANGUL 365 takes the same trip with the WORLD web client after a sign-out on its device (계정 잇기 설계 D3). Its intent in this tab
 // (synk.mongle.login.intent) names the app in the lines; the WORLD app address on a device is never followed.
-const WORLD_AUTHORIZE = authorize({ client_id: 'world-web', redirect_uri: WORLD_CALLBACK });
+// The authorize address carries the state of the request in progress in this tab, as beginOAuth writes it (GPT 화면 GC7).
+const WORLD_AUTHORIZE = authorize({ client_id: 'world-web', redirect_uri: WORLD_CALLBACK, state: 'm'.repeat(40) });
 const mongleIntent = (fields = {}) => JSON.stringify({ v: 1, state: 'm'.repeat(40), createdAt: NOW - 1000, redirectUri: WORLD_CALLBACK, clientId: 'world-web', relogin: true, ...fields });
 // The WORLD request in progress in this tab (beginOAuth's PKCE record). The app's intent names the app only while bound to it.
 const worldPending = (fields = {}) => JSON.stringify({ product: 'world', state: 'm'.repeat(40), verifier: 'v'.repeat(43), clientId: 'world-web', redirectUri: WORLD_CALLBACK, createdAt: NOW - 1000, ...fields });
@@ -228,6 +229,13 @@ test('on the SYNK HANGUL 365 trip the page says that app asked, then leaves for 
   assert.deepEqual(page.destinations, [['replace', WORLD_AUTHORIZE]]);
   assert.equal(JSON.parse(page.store.getItem(REAUTH_KEY)).clientId, 'world-web');
   assert.equal(page.notice.textContent, 'SYNK HANGUL 365에서 다시 확인을 요청했어요. 로그인 화면으로 옮기고 있어요…');
+});
+
+test("a WORLD authorize address for another request is named as the registered product, though this tab's intent is bound to the request in progress (GPT 화면 GC7)", async t => {
+  const other = authorize({ client_id: 'world-web', redirect_uri: WORLD_CALLBACK, state: 'x'.repeat(40) });
+  const page = await mount(t, { href: reauthUrl(other), store: mongleTab() });
+  assert.deepEqual(page.destinations, [['replace', other]]);
+  assert.equal(page.notice.textContent, 'SYNK LEVEL에서 다시 확인을 요청했어요. 로그인 화면으로 옮기고 있어요…');
 });
 
 for (const [name, store] of [

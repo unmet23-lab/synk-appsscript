@@ -42,6 +42,8 @@ let base = state;
 // 이은 계정(D3). 있으면 진도는 그 계정 칸(atTurn은 그 계정의 이 앱 세대)에, 사건은 계정 코치에 쌓인다.
 // link는 계정 서버를 부르는 손잡이, up은 계정 칸 올리기, acctGen은 지금 계정 코치를 만든 세대다
 let acct = null, link = null, up = null, acctGen = null;
+// 계정을 잇기 전 안내(동의, learningSync 꺼짐)가 떠 있는 동안의 사람과 손잡이 { who, handle, run } — 다른 탭의 로그아웃을 받으면 함께 정리한다(GPT 화면 GB4)
+let noting = null;
 const tabStore = safeTab();
 const env = { local: storage, tab: tabStore, locks, now: () => Date.now(), uuid: () => crypto.randomUUID(), kit: loadKit };
 const ns = () => acct?.id ?? null;
@@ -319,6 +321,7 @@ function sheet(html, { fade = true, cls = '' } = {}) {
   $('#sheet').replaceChildren(n);
   $('#over').replaceChildren();
   $('#hud').classList.remove('ink');
+  $('.photo').inert = false;
   n.querySelectorAll('.row .say, .told .say').forEach((p) => fitLines(p));
   growSheet(n);
   return n;
@@ -336,7 +339,11 @@ function growSheet(n) {
 const paper = (html) => {
   tone(true); sheet('');
   const p = document.createElement('div'); p.className = 'page'; p.innerHTML = html;
-  $('#over').replaceChildren(p); $('#hud').classList.add('ink');
+  // 판이 길어 스크롤되면 글이 머리 줄의 닫기 단추 밑으로 지나간다. 머리 줄 높이만큼 판 색 띠를 판 위에 두어 둘이 겹쳐 보이지 않게 한다(Fable 화면 F1)
+  const cap = document.createElement('div'); cap.className = 'pagecap'; cap.setAttribute('aria-hidden', 'true');
+  $('#over').replaceChildren(p, cap); $('#hud').classList.add('ink');
+  // 판이 열린 동안 사진 속 Day 단추는 눌리지도 초점을 받지도 않는다. 넓은 화면에서 옆에 보여도 계정 물음을 두고 걷기를 시작하지 못한다(GPT 화면 GB8)
+  $('.photo').inert = true;
   return p;
 };
 const hud = (html) => { $('#hud').innerHTML = html; $('#hud [data-x]')?.addEventListener('click', leave); };
@@ -1372,7 +1379,10 @@ function title() {
   tone(false);
   const L = lang();
   document.documentElement.lang = L; el.lang = L;
-  hud(`<b class="brand">SYNK HANGUL 365</b><div class="lang" role="group" aria-label="${esc(t().language)}">${[['mn', 'Монгол'], ['en', 'English']].map(([v, n]) => `<button data-l="${v}" aria-pressed="${L === v}">${n}</button>`).join('')}</div>`);
+  // 로그인한 채 진도가 없는 첫 화면(이 앱 기록을 비운 뒤나 빈 계정)에서도 설정으로 계정을 보고 로그아웃할 수 있게 설정 단추를 둔다(GPT 화면 GB3).
+  // 진도가 있는 홈처럼 언어는 설정 안에서 바꾼다 — 휴대폰 폭에서 언어 단추 둘과 설정 단추가 한 줄에 들지 않아 낱말이 끊긴다.
+  hud(`<b class="brand">SYNK HANGUL 365</b>${acct ? `<div style="flex:1"></div><button class="ic" data-set aria-label="${esc(t().settings)}">${ICON.set}</button>` : `<div class="lang" role="group" aria-label="${esc(t().language)}">${[['mn', 'Монгол'], ['en', 'English']].map(([v, n]) => `<button data-l="${v}" aria-pressed="${L === v}">${n}</button>`).join('')}</div>`}`);
+  const set = $('#hud [data-set]'); if (set) set.onclick = settings;
   scene('sign1', { bw: 356, yc: 142, sh: 250, low: true });
   put(signOf(1, L), { color: offOf('sign1') });
   const intent = inapp?.android ? chromeIntentOf(location.href) : null;
@@ -1459,8 +1469,11 @@ function settings() {
   run += 1;
   tone(true);
   hud(`<button class="ic" data-x aria-label="${esc(t().close)}">${ICON.x}</button>`);
-  let sure = false, busy = false;
+  let sure = false, busy = false, drawn = false;
   const draw = () => {
+    // 다시 그려도 보던 자리를 지킨다. 처음 그릴 때만 맨 위에서 연다(Fable 화면 F1)
+    const top = drawn ? $('#over .page')?.scrollTop ?? 0 : 0;
+    drawn = true;
     const T = t();
     const seg = (name, value, list) => `<p class="body" style="margin:26px 0 8px;font-weight:700">${esc(name)}</p><div class="two" style="grid-template-columns:repeat(${list.length},1fr)">${list.map(([k, v, label]) => `<button class="go ghost" data-k="${k}" data-v="${v}" aria-pressed="${value === v}" style="min-height:52px;padding:0 12px;font-size:16px;line-height:1.15;${value === v ? 'background:#000!important;color:#fff' : ''}">${esc(label)}</button>`).join('')}</div>`;
     // 튜터는 얼굴로 고르고, 고른 튜터가 제 말투로 한마디 한다
@@ -1472,13 +1485,21 @@ function settings() {
       : A.INVITE_ON && locks && !state.kept ? `<p class="body" style="margin:26px 0 8px;font-weight:700">${esc(TA.account)}</p><button class="txt" data-login style="margin-top:6px">${esc(TA.saveToAccount)}</button>` : '';
     const p = paper(`<p class="say" style="font-size:32px">${esc(T.settings)}</p>${seg(T.language, lang(), [['language', 'mn', 'Монгол'], ['language', 'en', 'English']])}${seg(T.motion, state.prefs.reduceMotion, [['reduceMotion', 'system', T.motionSystem], ['reduceMotion', 'on', T.motionOn]])}${tutors}${account}<div class="push"></div>${behind ? `<p class="body soft" style="margin-bottom:12px">${esc(T.wipeBusy)}</p>` : sure ? `<p class="body${busy ? ' soft' : ''}" style="margin-bottom:12px"${busy ? ' role="status"' : ''}>${esc(busy ? T.wipeWorking : acct ? TA.wipeAccountAsk : T.wipeAsk)}</p><div class="two"><button class="go ghost" data-no>${esc(T.no)}</button><button class="go" data-yes>${esc(T.yes)}</button></div>` : `<button class="txt" data-wipe>${esc(T.wipe)}</button>`}`);
     // 비우는 동안은 설정 단추와 확인 단추, 머리 줄의 닫기(Esc도 이 단추를 누른다)를 모두 막고 「지우는 중」을 보인다(다시 그려도 막힌 채로 둔다)
+    p.scrollTop = top;
     if (busy) p.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     const x = $('#hud [data-x]'); if (x) x.disabled = busy;
     p.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { state = C.setPref(state, b.dataset.k, b.dataset.v); save(); el.classList.toggle('rm', calm()); draw(); }; });
     const on = (q, f) => { const b = $(q, p); if (b) b.onclick = f; };
-    on('[data-wipe]', () => { sure = true; draw(); });
+    // 확인을 열면 물음과 두 단추가 보이는 자리로 판을 민다. 계정 줄이 더해진 판은 화면보다 길어 단추가 접힘 아래에 남는다(Fable 화면 F1)
+    on('[data-wipe]', () => {
+      sure = true; draw();
+      const page = $('#over .page'), yes = page && $('[data-yes]', page);
+      yes?.closest('.two')?.previousElementSibling?.scrollIntoView({ block: 'nearest' });
+      yes?.scrollIntoView({ block: 'nearest' });
+    });
     on('[data-login]', () => { login(); });
-    on('[data-signout]', async () => { if (busy || !acct) return; busy = true; draw(); await signOut(); busy = false; });
+    // 로그아웃을 누르면 열려 있던 비우기 확인은 닫는다. 로그아웃하는 동안 「지우는 중」을 보이지 않는다(GPT 화면 GB11)
+    on('[data-signout]', async () => { if (busy || !acct) return; busy = true; sure = false; draw(); await signOut(); busy = false; });
     on('[data-no]', () => { sure = false; draw(); });
     // 이 앱만 비운다(개정안 5-6): 바닥을 먼저 올려 지난 차례의 칸을 지우고, 엔진에서 이 앱의 기록을 지운 뒤 다시 선다.
     // 저장이 막혔거나 탭 사이의 자물쇠가 없는 브라우저, 엔진이 서지 않았을 때는 아무것도 지우지 않고 까닭을 알린다
@@ -1596,7 +1617,15 @@ function startAccount() {
 async function enterAccount(who, handle) {
   const r = await A.link(env, who, handle, settleWith());
   if (!r.ok) {
+    // 이미 계정으로 선 탭이 판이 올라 다시 잇다 실패하면 계정 모드를 정리한다. 끊긴 것이면 지금 업로더를 그대로 두어 다음 올리기가 다시
+    // 읽게 한다(카본 화면 B3)
+    if (acct) {
+      if (r.why === 'auth') await lostSession(); else if (r.why === 'signed-out') leaveAccount(); else if (r.why === 'off') await turnOff();
+      return;
+    }
     if (r.why === 'auth') { await A.sessionLost(env, who.id, handle); toast(ta().relogin); } else if (r.why === 'off') accountNote(who, handle, 'off');
+    // 계정을 읽는 사이 다른 탭이 로그아웃했다. 이 세션은 그 앞의 것이라 지우고 폐기를 부르며 손님으로 이어 간다(GPT 화면 GA3)
+    else if (r.why === 'signed-out') await A.dropStale(env, who, handle);
     return;
   }
   up?.stop();
@@ -1641,8 +1670,16 @@ function askMove(sum, turn) {
     const on = (q, f) => { const b = $(q, p); if (b) b.onclick = f; };
     on('[data-keep]', () => { keeping = true; draw(); });
     on('[data-back]', () => { keeping = false; draw(); });
-    // 다시 요약해 묻는다(요지가 바뀌었다). 이미 정해진 책이면 묻지 않고 길로 돌아간다
-    const again = async () => { home(); if (await offerMove()) toast(ta().changed); };
+    // 다시 요약해 묻는다(요지가 바뀌었다). 이미 정해진 책이면 묻지 않고 길로 돌아간다. 옮기기가 받은 서버 세대가 이 탭의 세대와 다르면(다른
+    // 기기가 비웠다) 그 세대로 먼저 다시 선 뒤 묻는다 — 그러지 않으면 같은 옛 세대로 요약해 「다시 보여 드려요」만 되풀이된다(Fable 화면 F3)
+    const again = async (gist) => {
+      if (Number.isSafeInteger(gist?.gen) && gist.gen !== atTurn) {
+        const who = acct;
+        await recheckGen(); await Promise.race([Promise.resolve(coaching).catch(() => null), pause(10000)]); // 엔진이 서기를 10초까지 기다린다
+        if (acct !== who) return;
+      }
+      home(); if (await offerMove()) toast(ta().changed);
+    };
     on('[data-move]', async () => {
       if (busy || !acct) return;
       busy = true; draw();
@@ -1659,7 +1696,9 @@ function askMove(sum, turn) {
         up?.kick({ now: true });
         return;
       }
-      if (r.why === 'changed') { await again(); return; }
+      if (r.why === 'changed') { await again(r.gist); return; }
+      // 다른 탭이 로그아웃했다. 이 탭도 그 알림으로 손님으로 돌아가니 물음만 닫는다(GPT 화면 GA4)
+      if (r.why === 'signed-out') { home(); return; }
       draw();
       toast(r.why === 'offline' ? ta().offline : r.why === 'moving' ? ta().movingElsewhere : ta().moveFail);
     });
@@ -1683,15 +1722,21 @@ function accountNote(who, handle, kind) {
   run += 1;
   tone(true);
   hud('');
-  let busy = false;
+  // 이 안내가 떠 있는 동안 다른 탭이 로그아웃하면 이 세션도 그 앞의 것이라 함께 정리한다(storage 알림이 본다, GPT 화면 GB4)
+  noting = { who, handle, run };
+  let busy = false, sure = false;
   const draw = () => {
     const T = ta();
     const head = kind === 'consent' ? `<p class="say" style="font-size:30px">${esc(T.consent)}</p><p class="body" style="margin-top:14px">${esc(T.consentBody)}</p>` : `<p class="say" style="font-size:28px">${esc(T.syncOff)}</p>`;
     const act = kind === 'consent' ? `<div class="two"><button class="go ghost" data-later>${esc(T.notNow)}</button><button class="go" data-yes>${esc(T.consentYes)}</button></div>` : goButton(esc(T.ok), 'data-later');
-    const p = paper(`${head}<div class="push"></div>${act}<button class="txt" data-clear style="margin-top:6px;font-size:14px;font-weight:600">${esc(T.clearServer)}</button>`);
+    // 계정에 남은 이 앱 기록 지우기는 어느 계정의 무엇을 지우는지 보이고 한 번 더 묻는다. 설정의 계정 비우기와 같은 글과 단추다(GPT 화면 GB6)
+    const clear = sure
+      ? `${who.email ? `<p class="body soft" style="margin-bottom:8px">${esc(T.signedInAs(who.email))}</p>` : ''}<p class="body${busy ? ' soft' : ''}" style="margin-bottom:12px"${busy ? ' role="status"' : ''}>${esc(busy ? t().wipeWorking : T.wipeAccountAsk)}</p><div class="two"><button class="go ghost" data-clearno>${esc(t().no)}</button><button class="go" data-clearyes>${esc(t().yes)}</button></div>`
+      : `${act}<button class="txt" data-clear style="margin-top:6px;font-size:14px;font-weight:600">${esc(T.clearServer)}</button>`;
+    const p = paper(`${head}<div class="push"></div>${clear}`);
     if (busy) p.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     const on = (q, f) => { const b = $(q, p); if (b) b.onclick = f; };
-    const asGuest = async (msg) => { try { await A.later(env, who, handle, settleWith()); } catch (e) { console.warn(e); } home(); if (msg) toast(msg); };
+    const asGuest = async (msg) => { noting = null; try { await A.later(env, who, handle, settleWith()); } catch (e) { console.warn(e); } home(); if (msg) toast(msg); };
     on('[data-later]', async () => { if (busy) return; busy = true; draw(); await asGuest(kind === 'consent' ? ta().later : null); });
     on('[data-yes]', async () => {
       if (busy) return;
@@ -1700,16 +1745,19 @@ function accountNote(who, handle, kind) {
       busy = false;
       if (!w) { draw(); toast(ta().offline); return; }
       if (!w.sync) { accountNote(w, handle, 'off'); return; }
+      noting = null;
       home();
       await enterAccount(w, handle);
     });
-    on('[data-clear]', async () => {
+    on('[data-clear]', () => { if (busy) return; sure = true; draw(); });
+    on('[data-clearno]', () => { if (busy) return; sure = false; draw(); });
+    on('[data-clearyes]', async () => {
       if (busy) return;
       busy = true; draw();
       const r = await A.clearServerApp(env, who, handle, acct ? null : coach, settleWith());
       busy = false;
       if (r.ok) { await asGuest(ta().clearServerDone); return; }
-      if (r.why === 'auth') { await A.sessionLost(env, who.id, handle); home(); toast(ta().relogin); return; }
+      if (r.why === 'auth') { noting = null; await A.sessionLost(env, who.id, handle); home(); toast(ta().relogin); return; }
       draw();
       toast(ta().clearServerFail);
     });
@@ -1722,13 +1770,16 @@ function backToGuest(msg) {
   rebuild(C.readFloor(storage));
   if (msg) toast(msg);
 }
+// 이 탭이 로그아웃이나 저장 끄기로 놓는 중인 계정. 계정 코치는 손님으로 다시 설 때까지 열려 있어 그사이 판이나 세대가 오른다는 알림이 올 수 있는데,
+// 그 알림으로 계정을 다시 잇거나 「다시 로그인」을 알리지 않는다 — 놓기가 끝나면 손님으로 선다(계정 상태표 점검, 화면 설계 검토 12-18)
+let leaving = null;
 // 로그아웃(D3) — 1 표지, 2 올려 보기, 3 탭 세션 지우기와 폐기, 4 서버가 받은 만큼만 진도 지우기, 5 이은 기기 표지 지우기 뒤 손님으로 돌아간다
 async function signOut() {
-  if (!acct) return;
+  if (!acct || leaving === acct) return;
   const who = acct, handle = link, u = up;
-  up = null;
+  up = null; leaving = who;
   endSet(false);
-  try { await A.logout(env, who, handle, u, { settle: settleWith() }); } catch (e) { console.warn(e); }
+  try { await A.logout(env, who, handle, u, { settle: settleWith() }); } catch (e) { console.warn(e); } finally { if (leaving === who) leaving = null; }
   if (acct !== who) return;
   acct = null; link = null;
   backToGuest(ta().signedOut);
@@ -1746,7 +1797,7 @@ function leaveAccount() {
 }
 // 이 탭의 세션이 끊겼다(D3, 5-A7) — 그 계정의 로그인 표시와 이름 카드를 지우고 탭 세션을 지운 뒤 손님으로 돌아가 다시 로그인을 알린다
 async function lostSession() {
-  if (!acct) return;
+  if (!acct || leaving === acct) return;
   const who = acct, handle = link;
   up?.stop(); up = null;
   try { await A.sessionLost(env, who.id, handle); } catch (e) { console.warn(e); }
@@ -1756,11 +1807,11 @@ async function lostSession() {
 }
 // 열린 탭에서 이 계정의 학습 기록 저장이 꺼졌다(D4) — 계정 코치를 닫고 로그아웃의 1, 3, 4, 5를 밟는다(올리지 않고 진도는 남긴다)
 async function turnOff() {
-  if (!acct) return;
+  if (!acct || leaving === acct) return;
   const who = acct, handle = link, u = up;
-  up = null;
+  up = null; leaving = who;
   endSet(false);
-  try { await A.logout(env, who, handle, u, { settle: settleWith(), keep: true }); } catch (e) { console.warn(e); }
+  try { await A.logout(env, who, handle, u, { settle: settleWith(), keep: true }); } catch (e) { console.warn(e); } finally { if (leaving === who) leaving = null; }
   if (acct !== who) return;
   acct = null; link = null;
   backToGuest(ta().turnedOff);
@@ -1769,7 +1820,7 @@ async function turnOff() {
 // 새 판으로 다시 잇는다. 같은 판에서 켜져 있으면 그대로 둔다(엔진이 다시 올려 본다)
 let rereading = null;
 function recheckAccount() {
-  if (!acct || rereading) return rereading;
+  if (!acct || leaving === acct || rereading) return rereading;
   rereading = (async () => {
     const who = acct, handle = link;
     let data;
@@ -1780,8 +1831,7 @@ function recheckAccount() {
     const revision = Number.isSafeInteger(data.learning?.revision) ? data.learning.revision : who.revision;
     if (revision === who.revision) return;
     const { cleared, ...rest } = who;
-    up?.stop(); up = null;
-    await enterAccount({ ...rest, revision }, handle);
+    await enterAccount({ ...rest, revision }, handle); // 업로더는 다시 이은 뒤에 enterAccount가 바꾼다
   })().catch((e) => console.warn(e)).finally(() => { rereading = null; });
   return rereading;
 }
@@ -1789,7 +1839,7 @@ function recheckAccount() {
 // 따라잡고 그 칸으로 다시 선다. 세대가 그대로면 대조로 기록을 다시 잇는다
 let regen = null;
 function recheckGen() {
-  if (!acct || regen) return regen;
+  if (!acct || leaving === acct || regen) return regen;
   regen = (async () => {
     const who = acct;
     const r = await A.link(env, who, link, settleWith(), { again: true });
@@ -1855,7 +1905,8 @@ function onKeyboard(e) {
   }
   if (/^[1-9]$/.test(e.key) && tap('#sheet .four button, #sheet .duo [data-w]', Number(e.key) - 1)) return;
   if (document.activeElement && document.activeElement !== document.body) return; // 단추에 초점이 있으면 브라우저가 누른다
-  if (e.key === 'Enter') tap('#sheet [data-go], #over [data-go]'); else if (e.code === 'Space') tap('#sheet [data-ear]') || tap('#sheet [data-go]');
+  // 첫 화면에 「SYNK ID로 이어서 하기」가 큰 단추로 서면 그것이 기본 동작이다(손님 시작은 작은 단추다, GPT 화면 GB12)
+  if (e.key === 'Enter') tap('#sheet [data-login].push, #sheet [data-go], #over [data-go]'); else if (e.code === 'Space') tap('#sheet [data-ear]') || tap('#sheet [data-login].push, #sheet [data-go]');
 }
 
 /* ── 시작 ── */
@@ -1898,6 +1949,13 @@ async function boot() {
     if (e.key === C.FLOOR_KEY || e.key === null) reconcile();
     // 다른 탭이 로그아웃했거나 세션이 끊겼다(D3) — 같은 탭 정리를 하고 손님으로 돌아간다
     if (acct && A.signedOutBy(e, acct.id)) { leaveAccount(); return; }
+    // 계정을 잇기 전 안내가 떠 있는 동안 다른 탭이 로그아웃했다. 이 세션은 그 앞의 것이라 지우고 폐기를 부르며 안내를 닫는다(GPT 화면 GB4)
+    if (!acct && noting?.run === run && A.signedOutBy(e, noting.who.id)) {
+      const n = noting; noting = null;
+      A.dropStale(env, n.who, n.handle).catch((err) => console.warn(err));
+      home(); toast(ta().signedOut);
+      return;
+    }
     // 다른 탭이 이 책을 옮겨 손님 칸의 책 이름이 바뀌었다(D5 「낡은 탭」) — 기록을 멈추고 새 책으로 첫 화면을 연다
     if (!acct && book && e.key === C.slotKey(atTurn)) { const d = C.load(storage, atTurn); if (d.book && d.book !== book) movedAway(); }
   });
@@ -1911,10 +1969,11 @@ async function boot() {
   // 손님으로 열고(책 이름부터), 그다음 이 탭에 세션이 있으면 계정을 읽어 어디로 열지 정한다(D3 · D4)
   coaching = openGuest();
   const opened = coaching;
-  opened.then(() => startAccount()).catch((e) => console.warn(e));
   await Promise.all([loadPaths('assets/glyph/paths.json'), document.fonts.load('760 48px "SUIT Variable"', '가'), document.fonts.load('700 20px "Inter Tight"', 'Aя'), loadFelt(img('felt')), (async () => { const i = new Image(); i.src = img(C.doneCount(state) || C.stepOf(state, 1) ? 'w-street' : 'w-sign1'); await i.decode().catch(() => {}); })()]);
   const lines = fetch('tutor/lines.json').then((r) => (r.ok ? r.json() : null)).then((j) => { LINES = j; if (j && $('.week')) home(); }).catch((e) => console.warn(e));
   home();
+  // 계정은 첫 화면을 그린 뒤에 읽는다. 글꼴과 그림보다 먼저 끝난 계정 물음(동의, 꺼짐, 옮기기)을 첫 화면이 덮지 않게 한다(카본 화면 B1)
+  opened.then(() => startAccount()).catch((e) => console.warn(e));
   // 연결이 끊겨도 다시 열 수 있게 워커를 부르고, 다음 Day까지의 낱말 소리와 그림을 넣어 두라고 알린다(synk.im에서만, lib/offline.mjs)
   startOffline({ more: () => aheadUrls(C.doneCount(state) + 1) });
   // 끊긴 채 Day 1을 마쳐 못 보낸 익명 완료 집계가 있으면 지금의 허락을 보고 한 번 보낸다(lib/core-action.mjs)

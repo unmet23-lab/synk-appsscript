@@ -45,8 +45,8 @@ const syncOf = (s) => ({
   saved: isWhole(s?.saved) ? s.saved : 0,
   acked: isWhole(s?.acked) ? s.acked : 0,
   got: isWhole(s?.got) ? s.got : 0,
-  vers: Object.fromEntries(Object.entries(isObject(s?.vers) ? s.vers : {}).filter(([k, v]) => isChoice(k) && isWhole(v))),
-  dirty: [...new Set((Array.isArray(s?.dirty) ? s.dirty : []).filter(isChoice))],
+  vers: Object.fromEntries(Object.entries(isObject(s?.vers) ? s.vers : {}).filter(([k, v]) => SERVER_FIXED.includes(k) && isWhole(v))),
+  dirty: [...new Set((Array.isArray(s?.dirty) ? s.dirty : []).filter((k) => SERVER_FIXED.includes(k)))],
 });
 
 // 문서 하나를 읽는다(칸에서 읽은 값이나 서버 문서). 꼴이 틀린 칸은 버리고 기본값을 쓴다
@@ -92,11 +92,10 @@ export function load(storage, turn = 0, ns = null) {
 export const save = (storage, state, turn = 0, ns = null) => storage.setItem(slotKey(turn, ns), JSON.stringify(state));
 
 /* ── 고르는 칸(D5 「합치기」 · D6) ──
-   설정 셋, 이름 카드, 알림 시각과 걸음마다의 고른 말이 고르는 칸이다. 칸 이름은 'prefs.language'처럼 점으로 잇는다. 이름 카드는 기기에만 두는
-   칸이라 서버 문서의 칸(SERVER_CHOICES)에는 없다. */
+   설정 셋, 이름 카드, 알림 시각과 걸음마다의 고른 말이 고르는 칸이다. 칸 이름은 'prefs.language'처럼 점으로 잇는다. 이름 카드와 고른 말은 기기에만
+   두는 칸이라 서버 문서의 고르는 칸(SERVER_FIXED: 설정 셋과 알림 시각)에는 없다(서버 설계 검토 C안). */
 const FIXED = Object.freeze(['prefs.language', 'prefs.tutor', 'prefs.reduceMotion', 'remind', 'name']);
 const SERVER_FIXED = Object.freeze(FIXED.filter((k) => k !== 'name'));
-function isChoice(k) { return typeof k === 'string' && (FIXED.includes(k) || (k.startsWith('mine.') && SAVE_KEY.test(k.slice(5)))); }
 const choicesOf = (doc, fixed = FIXED) => [...fixed, ...Object.keys(doc?.mine ?? {}).map((k) => `mine.${k}`)];
 const getChoice = (doc, k) => {
   if (k.startsWith('prefs.')) return doc?.prefs?.[k.slice(6)];
@@ -178,21 +177,23 @@ export function newBook(doc, name) {
 export const gist = (doc, current) => ({ book: doc.book, rev: doc.rev, kept: doc.kept === true, empty: isEmpty(doc), count: current?.count ?? 0, last: current?.last ?? null });
 export const sameGist = (a, b) => same(a, b);
 
-// 옮기는 책(D5 옮기기 5)과 낡은 탭의 한 걸음(D5 「낡은 탭」)을 계정 칸에 합친다(D6 「옮기는 책」). 늘기만 하는 칸은 합치고, 고르는 칸은 그 계정이
-// 바꾼 적이 없는 칸만 채운다 — 바꾼 적은 칸의 바뀐 서버 version이 0보다 큰지와 기기의 「내가 바꿈」 표시로 가린다. 채운 칸은 「내가 바꿈」으로
-// 적어 서버에 올라가게 한다. 이름 카드는 name이 참일 때(옮기기를 누른 탭이 곧바로 이어서 넘길 때)만, 계정 칸에 이름이 없으면 채운다(7-GA6).
-// 몇 번 해도 결과가 같다
+// 옮기는 책(D5 옮기기 5)과 낡은 탭의 한 걸음(D5 「낡은 탭」)을 계정 칸에 합친다(D6 「옮기는 책」). 늘기만 하는 칸은 합치고, 설정과 알림 시각은 그
+// 계정이 바꾼 적이 없는 칸만 채운다 — 바꾼 적은 칸의 바뀐 서버 version이 0보다 큰지와 기기의 「내가 바꿈」 표시로 가린다. 채운 칸은 「내가 바꿈」으로
+// 적어 서버에 올라가게 한다. 고른 말은 서버에 올리지 않아 version으로 가리지 못하므로 계정 칸에 그 걸음의 고른 말이 없을 때만 책의 것을 채운다.
+// 이름 카드는 name이 참일 때(옮기기를 누른 탭이 곧바로 이어서 넘길 때)만, 계정 칸에 이름이 없으면 채운다(7-GA6). 몇 번 해도 결과가 같다
 export function moveInto(account, book, { name = false } = {}) {
   const sync = account.sync ?? syncOf(null);
   const out = grow(account, { ...book, prefs: account.prefs, remind: account.remind, name: account.name, mine: account.mine });
   const dirty = new Set(sync.dirty);
-  for (const k of union(choicesOf(account, SERVER_FIXED), choicesOf(book, SERVER_FIXED))) {
+  for (const k of SERVER_FIXED) {
     if ((sync.vers[k] ?? 0) > 0 || dirty.has(k)) continue;
     const v = getChoice(book, k);
     if (v === undefined || same(v, getChoice(account, k))) continue;
     setChoice(out, k, v);
     dirty.add(k);
   }
+  out.mine = { ...account.mine };
+  for (const [k, v] of Object.entries(book.mine ?? {})) if (!Object.hasOwn(out.mine, k)) out.mine[k] = [...v];
   out.first = account.first ?? book.first ?? null;
   out.name = name && !account.name && book.name ? book.name : account.name ?? null;
   out.book = null; out.rev = account.rev ?? 0; out.kept = false; out.moving = null;
@@ -405,7 +406,7 @@ export function persist({ storage, locks }, turn, state, owed = null, opts = {})
       const sync = stored.sync ?? syncOf(null);
       // 이 탭이 바꾼 고르는 칸은 「내가 바꿈」으로 적는다(서버에 올릴 때 그 칸의 바뀐 version을 올린다, D6)
       const dirty = new Set(sync.dirty);
-      for (const k of choicesOf(merged, SERVER_FIXED)) if (!same(getChoice(merged, k), getChoice(stored, k))) dirty.add(k);
+      for (const k of SERVER_FIXED) if (!same(getChoice(merged, k), getChoice(stored, k))) dirty.add(k);
       merged.sync = { ...sync, saved: sync.saved + 1, dirty: [...dirty] };
     }
     save(storage, merged, turn, ns);
@@ -422,8 +423,9 @@ export function keepBook({ storage, locks }, turn, want, settle) {
   return locks.request(LOCK_NAME, async () => {
     const s = await settleIn(storage, turn, settle);
     if (!s.ok) return { ok: false, why: 'moving' };
-    let read = null;
-    try { read = await settle.books(); } catch { read = null; }
+    let read;
+    // 책의 사건을 못 읽으면 요약과 견주지 못한 것이다. 빈 책으로 보아 통과시키지 않고 다시 묻는다(GPT 화면 GA11)
+    try { read = await settle.books(); } catch { return { ok: false, why: 'changed', doc: s.doc, gist: null }; }
     const now = gist(s.doc, read?.current);
     if (!sameGist(now, want)) return { ok: false, why: 'changed', doc: s.doc, gist: now };
     if (isEmpty(s.doc)) return { ok: false, why: 'empty' };
@@ -434,9 +436,11 @@ export function keepBook({ storage, locks }, turn, want, settle) {
 }
 
 // 로그아웃 4(D3, 3-GB9) — 자물쇠 안에서 부른다. 그 계정의 지금 세대 칸의 저장 번호가 서버가 받은 번호(acked)와 같을 때만 그 칸을 지운다. 다르면(받지
-// 못했거나, 그 뒤에 다른 탭의 걸음이나 옮기다 만 책이 넘어왔다) 남겨 같은 계정이 다시 로그인할 때 서버 문서와 합쳐 올린다. → 지웠는지
-export function dropIfAcked(storage, id, acked) {
+// 못했거나, 그 뒤에 다른 탭의 걸음이나 옮기다 만 책이 넘어왔다) 남겨 같은 계정이 다시 로그인할 때 서버 문서와 합쳐 올린다. at을 주면 그 계정의 세대가
+// 그대로일 때만 지운다(받은 사본의 세대와 다른 칸을 같은 저장 번호로 지우지 않는다, GPT 화면 GA5). → 지웠는지
+export function dropIfAcked(storage, id, acked, at = null) {
   const gen = readFloor(storage, id);
+  if (at != null && gen !== at) return false;
   if (!isWhole(acked) || storage.getItem(slotKey(gen, id)) == null) return false;
   if (load(storage, gen, id).sync.saved !== acked) return false;
   storage.removeItem(slotKey(gen, id));
@@ -545,63 +549,61 @@ export async function reconcile({ storage, locks }, coach, ns = null) {
 }
 
 /* ── 서버 문서(D6) ──
-   서버는 (계정, 앱)마다 문서 하나를 두고 version이 같을 때만 받는다. 칸마다 바뀐 version은 기기가 문서 안(vers)에 적는다. 문서에는 늘기만 하는
-   칸과 고르는 칸(이름 카드 빼고)과 권함 기록만 싣는다 — 이름 카드와 쓴 글은 싣지 않는다(GB10 · D8). */
-// 문서를 묶는다(3-GB15). 서버 상한(64KB, UTF-8 바이트)의 절반 안에 들게 칸마다 개수와 길이를 둔다 — 고른 말은 지금 있는 걸음의 열쇠(keys)만,
-// 걸음마다 낱말 10개(한 걸음의 조각 수)와 낱말마다 12자까지, 공부한 날은 마지막 366일, 보인 안내와 한 말은 끝의 몇 개와 32자까지.
-// 마친 Day는 마친 시각만, 걷던 Day는 걸음만 싣는다(읽을 때 parse가 빈 칸을 채운다)
-export const BOUND = Object.freeze({ days: 400, dates: 366, alley: 40, said: 40, shown: 48, id: 32, mine: 16, pick: 10, word: 12 });
-export function bound(doc, keys = null) {
-  const short = (s) => typeof s === 'string' && s.length <= BOUND.id;
-  const days = Object.entries(doc.days).filter(([k, d]) => /^\d{1,4}$/.test(k) && (Number.isFinite(d.doneAt) || d.step > 0))
+   서버는 (계정, 앱)마다 문서 하나를 두고 version이 같을 때만 받는다. 칸마다 바뀐 version은 기기가 문서 안(vers)에 적는다. 문서에는 Day의 걸음과
+   마친 시각, 공부한 날, 골목 기록, 건너뛴 Day, 첫 간판 시간, 설정 셋과 알림 시각만 싣는다. 이름 카드, 쓴 글, 고른 말, 한 말, 보인 안내는 기기에만
+   둔다 — 문서에 글이 들어갈 자리가 없어 서버에 이름이나 쓴 글이 남지 않는다(GB10 · D8, 서버 설계 검토 C안). */
+// 문서를 묶는다(3-GB15). 서버 상한(64KB, UTF-8 바이트)의 절반 안에 들게 칸마다 개수를 둔다 — 공부한 날은 마지막 366일, 골목 기록은 끝의 40개.
+// 마친 Day는 마친 시각만, 걷던 Day는 걸음만 싣는다(읽을 때 parse가 빈 칸을 채운다). 서버도 같은 꼴(SYNK-talk lib/atlas-trail-service.js MONGLE_DOC)만 받는다
+export const BOUND = Object.freeze({ days: 400, dates: 366, alley: 40 });
+export function bound(doc) {
+  const days = Object.entries(doc.days).filter(([k, d]) => /^\d{1,4}$/.test(k) && (Number.isFinite(d.doneAt) || (Number.isSafeInteger(d.step) && d.step > 0)))
     .sort(([a], [b]) => Number(a) - Number(b)).slice(0, BOUND.days)
     .map(([k, d]) => [k, Number.isFinite(d.doneAt) ? { doneAt: d.doneAt } : { step: d.step }]);
-  const mine = Object.entries(doc.mine).filter(([k]) => !keys || keys.includes(k)).slice(0, BOUND.mine)
-    .map(([k, v]) => [k, v.slice(0, BOUND.pick).map((w) => w.slice(0, BOUND.word))]);
   return {
     ...doc,
     days: Object.fromEntries(days),
     dates: doc.dates.slice(-BOUND.dates),
     alley: doc.alley.slice(-BOUND.alley).map(({ at, lit, day }) => ({ at, lit, ...(Number.isInteger(day) ? { day } : {}) })),
-    said: doc.said.filter(short).slice(-BOUND.said),
-    shown: doc.shown.filter(short).slice(-BOUND.shown),
-    mine: Object.fromEntries(mine),
   };
 }
 // 올릴 문서 — 계정 칸 → 서버 문서. 받은 뒤 내가 바꾼 칸은 이번에 받을 version(got + 1)으로 적는다
-export function toServer(doc, keys = null) {
-  const b = bound(doc, keys);
+export function toServer(doc) {
+  const b = bound(doc);
   const sync = doc.sync ?? syncOf(null);
   const vers = {};
   const dirty = new Set(sync.dirty);
-  for (const k of choicesOf(b, SERVER_FIXED)) {
+  for (const k of SERVER_FIXED) {
     const v = dirty.has(k) ? sync.got + 1 : sync.vers[k] ?? 0;
     if (v > 0) vers[k] = v;
   }
   return {
-    v: 1, prefs: b.prefs, days: b.days, dates: b.dates, alley: b.alley, said: b.said, shown: b.shown, from: b.from, first: b.first,
-    remind: b.remind, mine: b.mine, vers,
+    v: 1, prefs: b.prefs, days: b.days, dates: b.dates, alley: b.alley, from: b.from, first: Number.isSafeInteger(b.first) ? b.first : null,
+    remind: b.remind, vers,
   };
 }
-// 서버 문서 → 문서(계정 칸 꼴, 이름 없음)와 칸마다 바뀐 version
+// 서버 문서 → 문서(계정 칸 꼴, 이름 없음)와 칸마다 바뀐 version. 서버 문서에 한 말, 보인 안내, 고른 말이 있어도(옛 꼴이나 손으로 넣은 문서) 버린다
 export function fromServer(raw) {
   const doc = parse(raw);
-  const vers = Object.fromEntries(Object.entries(isObject(raw?.vers) ? raw.vers : {}).filter(([k, v]) => isChoice(k) && k !== 'name' && isWhole(v)));
-  return { doc: { ...doc, name: null, book: null, rev: 0, kept: false, moving: null }, vers };
+  const vers = Object.fromEntries(Object.entries(isObject(raw?.vers) ? raw.vers : {}).filter(([k, v]) => SERVER_FIXED.includes(k) && isWhole(v)));
+  return { doc: { ...doc, said: [], shown: [], mine: {}, name: null, book: null, rev: 0, kept: false, moving: null }, vers };
 }
 // 측정 동의처럼 양쪽이 다 바꿨을 때 끈 쪽이 이기는 칸(넷째 차례 ④에서 생긴다). 지금은 없다
 const OFF_WINS = Object.freeze({});
-// 계정 칸과 서버 문서를 합친다(D6) — 늘기만 하는 칸은 합치고, 고르는 칸은 내가 바꾸지 않은 칸은 서버 값을, 내가 바꾼 칸은 서버가 내가 받은 뒤로
-// 바꾸지 않았으면 내 값을, 양쪽이 다 바꿨으면 서버가 먼저 받은 값을 쓴다(OFF_WINS 칸은 끈 쪽). 이름 카드는 기기의 것을 둔다.
+// 계정 칸과 서버 문서를 합친다(D6) — 늘기만 하는 칸은 합치고, 서버의 고르는 칸(설정 셋과 알림 시각)은 내가 바꾸지 않은 칸은 서버 값을, 내가 바꾼
+// 칸은 서버가 내가 받은 뒤로 바꾸지 않았으면 내 값을, 양쪽이 다 바꿨으면 서버가 먼저 받은 값을 쓴다(OFF_WINS 칸은 끈 쪽). 이름 카드, 고른 말,
+// 한 말, 보인 안내는 서버에 없으니 기기의 것을 그대로 둔다.
 // server: { version, doc } — doc가 null이면 서버에 문서가 없다. → 합친 계정 칸(sync.got은 server.version, 아직 올릴 칸은 dirty에 남는다)
 export function mergeServer(local, server) {
   const sync = local.sync ?? syncOf(null);
+  // 같은 세대에서 이미 받은 판보다 낡은 서버 문서는 합치지 않는다. 그 문서를 받는 사이 다른 탭이 더 새 판을 받아 적었으면 설정을 옛 값으로 되돌리거나
+  // got을 내리게 된다. 세대가 바뀐 칸은 got이 0부터 다시 선다(GPT 화면 GA6)
+  if ((server?.version ?? 0) < sync.got) return local;
   if (!server?.doc) return { ...local, sync: { ...sync, got: server?.version ?? 0, vers: {} } };
   const { doc: theirs, vers } = fromServer(server.doc);
   const out = grow(theirs, { ...local });
   const dirty = new Set(sync.dirty);
   const still = [];
-  for (const k of union(choicesOf(local, SERVER_FIXED), choicesOf(theirs, SERVER_FIXED))) {
+  for (const k of SERVER_FIXED) {
     const mine = getChoice(local, k), their = getChoice(theirs, k);
     if (!dirty.has(k)) { setChoice(out, k, their); continue; }
     const off = OFF_WINS[k];
@@ -615,20 +617,24 @@ export function mergeServer(local, server) {
 }
 // 서버가 사본(sent, 올리기 직전에 읽은 계정 칸)을 version으로 받았다 — 지금 계정 칸(current)에 받은 번호, 받은 version, 칸마다의 version을 적고, 올린
 // 「내가 바꿈」 가운데 그 뒤로 다시 바꾸지 않은 칸만 지운다. 그사이 다른 탭이 저장한 것(저장 번호가 더 크다)은 다음 올리기가 싣는다
-export function acknowledge(current, sent, version, keys = null) {
+export function acknowledge(current, sent, version) {
   const sync = current.sync ?? syncOf(null);
   const sentSync = sent.sync ?? syncOf(null);
   const sentDirty = new Set(sentSync.dirty);
   const dirty = sync.dirty.filter((k) => !(sentDirty.has(k) && same(getChoice(current, k), getChoice(sent, k))));
-  return { ...current, sync: { ...sync, acked: Math.max(sync.acked, sentSync.saved), got: version, vers: toServer(sent, keys).vers, dirty } };
+  const acked = Math.max(sync.acked, sentSync.saved);
+  // 늦게 온 받음이다. 그사이 다른 탭이 이 사본 뒤의 판을 받아 적었으면 got과 칸마다의 version은 그 판의 것을 둔다(GPT 화면 GA6)
+  if (version < sync.got) return { ...current, sync: { ...sync, acked, dirty } };
+  return { ...current, sync: { ...sync, acked, got: version, vers: toServer(sent).vers, dirty } };
 }
 
-// 서버에 올릴 것이 있는지 — 아직 올리지 않은 고르는 칸이 있거나, 합친 문서가 서버 문서와 다르다
-export function differs(local, server, keys = null) {
+// 서버에 올릴 것이 있는지 — 아직 올리지 않은 고르는 칸이 있거나, 합친 문서가 서버 문서와 다르다. 서버에 없는 칸(이름 카드, 고른 말, 한 말,
+// 보인 안내)만 바뀌었으면 올릴 것이 없다
+export function differs(local, server) {
   if ((local.sync?.dirty ?? []).length) return true;
-  if (!server?.doc) return !isEmpty({ ...local, name: null });
+  if (!server?.doc) return !isEmpty({ ...local, name: null, said: [], shown: [], mine: {} });
   const strip = (d) => { const { vers, ...rest } = d; return rest; };
-  return !same(strip(toServer(local, keys)), strip(toServer({ ...fromServer(server.doc).doc, sync: local.sync }, keys)));
+  return !same(strip(toServer(local)), strip(toServer({ ...fromServer(server.doc).doc, sync: local.sync })));
 }
 
 export const setPref = (state, key, value) => {
