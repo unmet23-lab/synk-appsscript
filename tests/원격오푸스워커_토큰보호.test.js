@@ -485,9 +485,12 @@ test('구독 차례에서 잡은 실제 계정 임대가 만료 임박 사전 �
   저장(계정, 'tok-aaa', 1);
   const 판 = 로컬무대(t, 계정, {}, `
     const db = new (require('node:sqlite').DatabaseSync)(process.env.SYNK_OPUS_WORKER_STATE);
-    const lease = db.prepare('SELECT lease_id, pid FROM account_leases').get();
-    db.close();
-    if (lease?.lease_id !== process.env.SYNK_OPUS_PARENT_LEASE_ID || lease.pid !== process.ppid) throw Error('missing lease');
+    try {
+      // 부모가 방금 띄운 자식의 PID를 장부에 적는 동안에는 실제 임대 장부와 같은 시간만큼 기다린다.
+      db.exec('PRAGMA busy_timeout = 5000');
+      const lease = db.prepare('SELECT lease_id, pid FROM account_leases').get();
+      if (lease?.lease_id !== process.env.SYNK_OPUS_PARENT_LEASE_ID || lease.pid !== process.ppid) throw Error('missing lease');
+    } finally { db.close(); }
     ${갱신코드}`);
   const root = path.dirname(path.dirname(계정.configDir));
   Object.assign(판.env, { CLAUDE_CONFIG_DIR: 계정.configDir, SYNK_CLAUDE_NO_ROTATE: '1',
