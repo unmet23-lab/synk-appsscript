@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const { 이름무늬, 묶기, 건너뛴시험, 못나온무늬, tap초, 말없는시험 } = require('../tools/lib/서버못본시험.cjs');
+const { 이름무늬, 묶기, 건너뛴시험, 못나온무늬, 더있을수있나, 돈시험무늬, 빼고실을수있나, 볼것밖, 이름판밖, 다돈판, 셈맞음, 훅있나, tap초, 말없는시험 } = require('../tools/lib/서버못본시험.cjs');
 
 function 폴더(t, 파일) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-못본-'));
@@ -19,9 +19,10 @@ function 폴더(t, 파일) {
   }
   return root;
 }
-function 돌기(root, 파일, 무늬 = [], 덧환경 = {}) {
+function 돌기(root, 파일, 무늬 = [], 덧환경 = {}, 뺄 = []) {
   const env = { ...process.env, ...덧환경 }; delete env.NODE_TEST_CONTEXT;
-  return spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...무늬.map((x) => `--test-name-pattern=${x}`), 파일], { cwd: root, env, encoding: 'utf8' });
+  return spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...무늬.map((x) => `--test-name-pattern=${x}`), ...뺄.map((x) => `--test-skip-pattern=${x}`), 파일],
+    { cwd: root, env, encoding: 'utf8' });
 }
 const 머리 = "const { test, describe, it } = require('node:test'); const assert = require('node:assert/strict');\n";
 
@@ -57,6 +58,216 @@ test('서버에서만 건너뜀', { skip: process.env.SYNK_가짜서버 ? '서�
   assert.ok(건너뛴시험(처음.stdout.replace(/^# skipped 5$/m, '# skipped 6')).전체, '요약보다 적게 찾았으면 파일 전체다');
   assert.equal(tap초('# duration_ms 23600.5\n'), 23.6005);
   assert.equal(tap초('ok 1 - 가\n'), null);
+});
+
+test('돈시험무늬 — 서버에서 몸이 돈 시험만 빼고 돌면 윈도우에서만 등록하는 시험(맨 위 갈래 · 묶음 안 갈래)과 서버에서 건너뛰거나 할 일로 남은 시험만 돌고, 속 시험은 바깥 시험과 함께 빠진다(12-17)', (t) => {
+  // 서버(리눅스)와 이 PC(윈도우)를 표식 하나로 가른다 — 어느 운영체제에서 돌든 두 판을 실제 Node로 돈다.
+  // 표식 이름이 「윈도우판」인 까닭: conditional-qa.test.cjs의 정적 훑기는 줄머리의 test( 줄에 「!윈도우」가 있으면 이 파일의 맨 위
+  // 윈도우 전용 시험으로 읽어 등록을 요구한다(12-17 push에서 걸림). 아래 줄은 고정물 글이라 이 파일의 시험이 아니다
+  const root = 폴더(t, { '가.test.js': `${머리}const 남김 = (x) => require('node:fs').appendFileSync(process.env.SYNK_남김, x + '\\n');
+const 윈도우판 = process.env.SYNK_윈도우인척 === '1';
+test('양쪽', () => 남김('양쪽'));
+if (윈도우판) test('맨 위 윈도우만', () => 남김('맨 위 윈도우만'));
+describe('묶음', () => {
+  it('안쪽', () => 남김('묶음 안쪽'));
+  if (윈도우판) it('안쪽 윈도우만', () => 남김('묶음 안쪽 윈도우만'));
+});
+test('바깥 (a+b)|*', async (t) => { 남김('바깥'); await t.test('속', () => 남김('속')); });
+test('속이 건너뜀', async (t) => { 남김('속이 건너뜀'); await t.test('속2', { skip: !윈도우판 }, () => 남김('속2')); });
+test('서버에서 건너뜀', { skip: !윈도우판 }, () => 남김('서버에서 건너뜀'));
+test('할 일', { todo: !윈도우판 }, () => 남김('할 일'));
+` });
+  const 남김 = path.join(root, '남김');
+  const 판 = (윈도우, 뺄 = []) => {
+    fs.rmSync(남김, { force: true });
+    const r = 돌기(root, '가.test.js', [], { SYNK_남김: 남김, SYNK_윈도우인척: 윈도우 ? '1' : '0' }, 뺄);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return { tap: r.stdout, 돈것: fs.readFileSync(남김, 'utf8').trim().split('\n').sort() };
+  };
+  const 서버 = 판(false), 뺄 = 돈시험무늬(서버.tap);
+  assert.equal(뺄, '/^(?:묶음 안쪽|바깥 \\(a\\+b\\)\\|\\*|양쪽)$/', '묶음만 거친 첫 시험의 이름을 조상까지 이어 빼고, 건너뛰거나 할 일로 남은 줄기는 남긴다');
+  const 여기 = 판(true, [뺄]);
+  assert.deepEqual(여기.돈것, ['맨 위 윈도우만', '묶음 안쪽 윈도우만', '서버에서 건너뜀', '속2', '속이 건너뜀', '할 일'].sort());
+  assert.deepEqual(못나온무늬(건너뛴시험(서버.tap).무늬, 여기.tap), [], '서버에서 건너뛴 이름은 이 PC에서 나온다');
+
+  // Node는 무늬를 제 이름에도 맞춘다 — 서버가 돈 맨 위 「B」를 빼면 같은 이름의 묶음과 그 안의 다른 이름, 건너뛴 「S B」, 덜 돈 시험의 속 시험 「B」까지 빠진다.
+  // 묶음 「저장」 안에서 윈도우에서만 등록하는 「기본」은 맨 위 「저장 기본」과 온이름이 같고, 통째로 건너뛴 묶음은 속 시험 이름이 TAP에 없다.
+  // 이름이 겹칠 수 있으면 파일 전체다
+  const 겹침 = 폴더(t, {
+    '묶음.test.js': `${머리}test('B', () => {});\ndescribe('B', () => { it('E', () => {}); });\n`,
+    '건너뜀.test.js': `${머리}test('B', () => {});\ndescribe('S', () => { it('B', { skip: true }, () => {}); it('C', () => {}); });\n`,
+    '속시험.test.js': `${머리}test('B', () => {});\ntest('바깥', async (t) => { await t.test('B', () => {}); await t.test('속', { skip: true }, () => {}); });\n`,
+    '이은이름.test.js': `${머리}test('저장 기본', () => {});\ndescribe('저장', () => { it('다른', () => {}); });\n`,
+    '묶음째.test.js': `${머리}test('B', () => {});\ndescribe('S', { skip: true }, () => { it('B', () => {}); });\n`,
+    '안겹침.test.js': `${머리}test('저장', () => {});\ntest('저장 기본', () => {});\ndescribe('저장소', () => { it('기본', () => {}); });\n`,
+    '다건너뜀.test.js': `${머리}test.skip('가', () => {});\n`,
+    // 찾는 판은 서버가 건너뛴 이름도 뺀다 — 건너뛴 맨 위 「저장 확인」은 묶음 「저장」 안의 윈도우 전용 「확인」과 온이름이 같고, 건너뛴 「저장」은
+    // 묶음 「저장」을 통째로 뺀다(2회차 GPT GA2 · GA5). 빈칸 앞까지 같지 않은 「저장소」는 겹치지 않는다
+    '건너뛴이은이름.test.js': `${머리}test('준비', () => {});\ndescribe('저장', () => { it('읽기', () => {}); });\ntest('저장 확인', { skip: true }, () => {});\n`,
+    '건너뛴묶음이름.test.js': `${머리}test('준비', () => {});\ntest('저장', { skip: true }, () => {});\ndescribe('저장', () => { it('읽기', () => {}); });\n`,
+    '건너뜀안겹침.test.js': `${머리}test('준비', () => {});\ndescribe('저장소', () => { it('읽기', () => {}); });\ntest('저장 확인', { skip: true }, () => {});\n`,
+  });
+  for (const 파일 of ['묶음.test.js', '건너뜀.test.js', '속시험.test.js', '이은이름.test.js', '묶음째.test.js', '건너뛴이은이름.test.js', '건너뛴묶음이름.test.js']) {
+    assert.equal(돈시험무늬(돌기(겹침, 파일).stdout), null, 파일);
+  }
+  assert.equal(돈시험무늬(돌기(겹침, '건너뜀안겹침.test.js').stdout), '/^(?:저장소 읽기|준비)$/');
+  assert.equal(돈시험무늬(돌기(겹침, '안겹침.test.js').stdout), '/^(?:저장|저장 기본|저장소 기본)$/');
+  assert.equal(돈시험무늬(돌기(겹침, '다건너뜀.test.js').stdout), '', '뺄 것이 없다');
+  // 명령줄에 못 싣는 이름과 한도를 넘는 무늬는 파일 전체다
+  assert.equal(돈시험무늬('TAP version 13\nok 1 - 가\u0001나\n1..1\n# tests 1\n# suites 0\n'), null);
+  const 많음 = Array.from({ length: 700 }, (_, i) => `ok ${i + 1} - ${'긴이름'.repeat(10)} ${i}`).join('\n');
+  assert.equal(돈시험무늬(`TAP version 13\n${많음}\n1..700\n# tests 700\n# suites 0\n`), null);
+  assert.equal(돈시험무늬(`TAP version 13\n${많음.split('\n').slice(0, 300).join('\n')}\n1..300\n# tests 300\n# suites 0\n`).length < 24000, true);
+});
+
+test('더있을수있나 — 파일 전체로 짚혔거나, 짚힌 이름이 실행 중에 정해지거나 서버에서 끝까지 돌지 않았으면 서버 TAP에 흔적이 없는 시험이 더 있을 수 있다(12-17 · GPT GA3 · 카본 A1)', (t) => {
+  const root = 폴더(t, { '가.test.js': `${머리}
+test('포트 1번', () => {});
+test('a.*b', () => {});
+test('건너뜀', { skip: true }, () => {});
+test('할 일', { todo: true }, () => { throw Error('앞에서 깨져도 종료 0이다'); });
+` });
+  const r = 돌기(root, '가.test.js'), 글 = r.stdout;
+  assert.equal(r.status, 0, 글 + r.stderr);
+  const 더 = (...무늬) => 더있을수있나({ 무늬 }, 글, 건너뛴시험(글));
+  assert.equal(더있을수있나({ 전체: '시험 밖 문장이 환경에 닿는다' }, 글, 건너뛴시험(글)), true);
+  assert.deepEqual([더('/^포트 1번$/', 이름무늬(['a.*b'])), 더('/^건너뜀$/')], [false, false], '서버에서 끝까지 돌았거나, 건너뛰어 이미 이름으로 도는 시험이다');
+  assert.deepEqual([더(이름무늬([['포트 ', '번']])), 더('/^윈도우에서만 등록$/'), 더('/^할 일$/')], [true, true, true]);
+  assert.deepEqual(못나온무늬(['/^포트 1번$/', '/^할 일$/'], 글), ['/^할 일$/'], '할 일로 남은 시험은 이름이 나왔어도 본 것이 아니다');
+});
+
+test('볼것밖 — 빼고 돈 판에 볼 이름 밖의 시험이 하나라도 나왔는지 본다: 이 PC에서도 건너뛴 시험은 나온 것이고, 시험이 모두 빠져 파일 이름만 남은 판은 아니다(12-17 · GPT GA1)', (t) => {
+  const root = 폴더(t, { '가.test.js': `${머리}
+const 판 = process.env.SYNK_판;
+test('서버가 봄', () => {});
+if (판 === '볼') test('볼 것', () => {});
+if (판 === '숨음') describe('묶음', () => { it('숨은 시험', () => {}); });
+if (판 === '건너뜀') test('숨은 시험', (t) => t.skip('앞 시험이 남긴 준비가 없다'));
+if (판 === '파일이름묶음') describe('묶음', () => { it('가.test.js', (t) => t.skip('앞 시험이 남긴 준비가 없다')); });
+if (판 === '파일이름맨위') test('가.test.js', (t) => t.skip('앞 시험이 남긴 준비가 없다'));
+` });
+  const 밖 = (판, ...볼) => {
+    const r = 돌기(root, '가.test.js', [], { SYNK_판: 판 }, ['/^(?:서버가 봄)$/']);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return 볼것밖(볼, r.stdout, '가.test.js');
+  };
+  assert.deepEqual([밖('없음'), 밖('볼', '/^볼 것$/')], [false, false]);
+  assert.deepEqual([밖('볼'), 밖('숨음', '/^볼 것$/'), 밖('건너뜀')], [true, true, true]);
+  // 이름이 파일 경로와 같은 실제 시험은 Node가 적는 파일 이름 줄이 아니다 — 묶음 안에 있거나, 맨 위 하나뿐이어도 파일이 낸 계획 1..0이 없다(2회차 GPT GA1 · GA4)
+  assert.deepEqual([밖('파일이름묶음'), 밖('파일이름맨위')], [true, true]);
+});
+
+test('다돈판 — 이름으로 돈 판에 다시 건너뛰거나 할 일로 남거나 깨진 마디가 하나라도 있으면 다 본 판이 아니다(2회차 GPT GA2 · GA5)', () => {
+  const 판 = (...줄) => ['TAP version 13', ...줄, `1..${줄.length}`, `# tests ${줄.length}`, '# suites 0', ''].join('\n');
+  assert.equal(다돈판(판('ok 1 - 저장 확인', 'ok 2 - 준비')), true);
+  for (const 줄 of ['ok 2 - 확인 # SKIP 준비 없음', 'ok 2 - 확인 # TODO 할 일', 'not ok 2 - 확인', 'ok 2 - 확인 # EXPECTED FAILURE', 'ok 2 - 확인 # SKIP 준비\u2028없음']) {
+    assert.equal(다돈판(판('ok 1 - 저장 확인', 줄)), false, 줄);
+  }
+  assert.equal(다돈판(판('ok 1 - 저장 확인').replace('# tests 1', '# tests 2')), false, '결과 줄을 다 읽지 못한 판은 다 본 판이 아니다');
+});
+
+test('셈맞음과 지시 — 요약의 tests와 suites의 합이 읽은 결과 줄 수와 같아야 다 읽은 판이고, 이름과 까닭의 U+2028에서 끊기지 않으며, 빈칸 뒤의 맨 #은 SKIP · TODO가 아니어도 지시다. 서버 TAP의 파일 이름 줄은 뺄 이름이 아니다(새 사슬 1회차 GPT GA2 · GA3 · GA4)', (t) => {
+  assert.deepEqual(['TAP version 13\nok 1 - 가\n1..1\n', 'TAP version 13\nok 1 - 가\n1..1\n# tests 2\n# suites 0\n', 'TAP version 13\nok 1 - 가\n1..1\n# tests 1\n'].map((글) => 셈맞음(글)),
+    [false, false, false], '요약이 없거나 수가 다르면 다 읽은 판이 아니다');
+  assert.equal(셈맞음('TAP version 13\r\nok 1 - 가\r\n1..1\r\n# tests 1\r\n# suites 0\r\n'), true);
+  // 다 읽지 못한 판은 찾는 판의 「시험이 안 나옴」으로도, 뺄 무늬의 바탕으로도 쓰지 않는다
+  assert.equal(볼것밖([], 'TAP version 13\n1..0\n# Subtest: 가.test.js\nok 1 - 가.test.js\n1..1\n# tests 2\n# suites 0\n', '가.test.js'), true);
+  assert.equal(볼것밖([], 'TAP version 13\n1..0\n# Subtest: 가.test.js\nok 1 - 가.test.js\n1..1\n# tests 1\n# suites 0\n', '가.test.js'), false);
+  assert.deepEqual(['# tests 2', '# tests 1'].map((줄) => 돈시험무늬(`TAP version 13\nok 1 - 가\n1..1\n${줄}\n# suites 0\n`)), [null, '/^(?:가)$/']);
+  const root = 폴더(t, {
+    // 윈도우에서만 등록하는 시험이 준비가 없으면 까닭에 U+2028을 넣어 건너뛴다(GA3)
+    'tests/줄나눔.test.js': `${머리}const 윈도우 = process.env.SYNK_윈도우인척 === '1';\ntest('서버가 봄', () => {});\ntest('줄\\u2028이름', () => {});\nif (윈도우) test('숨은', (t) => t.skip('준비\\u2028없음'));\n`,
+    // 리눅스에서만 기대한 실패로 등록하는 「저장」과, 윈도우에서만 등록하는 이름 「저장 # EXPECTED FAILURE」(GA4)
+    'tests/기대실패.test.js': `${머리}const 윈도우 = process.env.SYNK_윈도우인척 === '1';\ntest('서버가 봄', () => {});\n(윈도우 ? test : test.expectFailure)('저장', () => { if (!윈도우) throw new Error('리눅스에서만 기대한 실패'); });\nif (윈도우) test('저장 # EXPECTED FAILURE', () => {});\n`,
+    // 서버에서는 시험을 하나도 등록하지 않는다 — Node가 파일 이름으로 통과 한 줄을 적는다(GA2)
+    'tests/빈.test.js': `${머리}if (process.env.SYNK_윈도우인척 === '1') test('숨은', () => {});\n`,
+  });
+  const 판 = (파일, 윈도우, 뺄 = []) => {
+    const r = 돌기(root, 파일, [], { SYNK_윈도우인척: 윈도우 ? '1' : '0' }, 뺄);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return r.stdout;
+  };
+  const 줄나눔 = 판('tests/줄나눔.test.js', false);
+  assert.equal(셈맞음(줄나눔), true, 줄나눔);
+  assert.equal(돈시험무늬(줄나눔, 'tests/줄나눔.test.js'), '/^(?:서버가 봄|줄\u2028이름)$/');
+  const 숨은판 = 판('tests/줄나눔.test.js', true, ['/^(?:서버가 봄|줄\u2028이름)$/']);
+  assert.match(숨은판, /# SKIP 준비\u2028없음/);
+  assert.equal(볼것밖([], 숨은판, 'tests/줄나눔.test.js'), true, '까닭에 U+2028이 든 건너뜀 줄도 나온 시험이다');
+  assert.equal(다돈판(숨은판), false);
+  const 기대 = 판('tests/기대실패.test.js', false);
+  assert.match(기대, /^ok \d+ - 저장 # EXPECTED FAILURE$/m);
+  assert.equal(돈시험무늬(기대, 'tests/기대실패.test.js'), '/^(?:서버가 봄)$/', '기대한 실패는 몸이 끝까지 돈 시험이 아니다 — 지시를 이름에 붙여 빼지 않는다');
+  const 기대숨은 = 판('tests/기대실패.test.js', true, ['/^(?:서버가 봄)$/']);
+  assert.equal(볼것밖([], 기대숨은, 'tests/기대실패.test.js'), true, 기대숨은);
+  const 빈 = 판('tests/빈.test.js', false);
+  assert.equal(셈맞음(빈), true, 빈);
+  assert.equal(돈시험무늬(빈, 'tests/빈.test.js'), null, '파일 이름 줄은 서버에서 몸이 돈 시험이 아니다');
+  const 다듬은 = 빈.replace(/^(# Subtest: |ok 1 - ).*빈\.test\.js$/gm, '$1tests/빈.test.js');
+  assert.match(다듬은, /^ok 1 - tests\/빈\.test\.js$/m);
+  assert.deepEqual([셈맞음(다듬은), 돈시험무늬(다듬은, 'tests/빈.test.js'), 돈시험무늬(다듬은, 'tests/딴.test.js')], [true, null, '/^(?:tests\\/빈\\.test\\.js)$/'],
+    '서버가 저장소 기준으로 다듬은 이름도 그 파일 자리면 뺄 이름이 아니다');
+});
+
+test('이름판밖 — 찾는 판 뒤 이름 돌기에 건너뛴 그 시험 말고 다른 시험이 함께 나왔나: 제 이름이 볼 이름과 같은 윈도우 전용 묶음 안 시험이나 같은 온이름의 두 번째 시험이 나오면 참이다(새 사슬 1회차 카본 A3)', (t) => {
+  const 묶음 = (윈도우만) => `${머리}const 윈도우 = process.env.SYNK_윈도우인척 === '1';\ntest('준비', () => {});\ntest('check', { skip: !윈도우 }, () => {});\n${윈도우만}\n`;
+  const root = 폴더(t, {
+    'tests/혼자.test.js': 묶음(''),
+    'tests/묶음안.test.js': 묶음("if (윈도우) describe('win', () => { it('check', () => {}); });"),
+    'tests/두번째.test.js': 묶음("if (윈도우) test('check', () => {});"),
+    'tests/속시험.test.js': `${머리}const 윈도우 = process.env.SYNK_윈도우인척 === '1';\ntest('check', { skip: !윈도우 }, async (t) => { await t.test('속', () => {}); });\n`,
+  });
+  const 이름판 = (파일) => {
+    const r = 돌기(root, 파일, ['/^check$/'], { SYNK_윈도우인척: '1' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return r.stdout;
+  };
+  assert.deepEqual(['tests/혼자.test.js', 'tests/묶음안.test.js', 'tests/두번째.test.js', 'tests/속시험.test.js'].map((파일) => 이름판밖(['/^check$/'], 이름판(파일))),
+    [false, true, true, false]);
+  assert.equal(이름판밖(['/^check$/'], 'TAP version 13\nok 1 - check\n1..1\n'), true, '결과 줄을 다 읽지 못했으면 참이다');
+});
+
+test('훅있나 — node:test 훅을 가리키는 곳이 파일이나 그 파일이 상대 경로로 부르는 모듈에 있으면 찾는 판이 파일의 통과를 대신하지 못한다(12-17 3회차 GPT GA1 · GA2)', (t) => {
+  const 꼴 = {
+    // 걸리는 꼴 — 받기만 해도, 별명 · 셈 속성 · 갈래 별명 · 넘김 · 도우미 · 다시 내보내기 · 선언 없는 부름 · 못 읽음
+    'a/이름받음.test.js': [true, "const { test, before } = require('node:test');\ntest('a', () => {});\n"],
+    'a/별명.test.mjs': [true, "import { test, after as 뒤 } from 'node:test';\ntest('a', () => {});\n"],
+    'a/속성.test.js': [true, "const test = require('node:test');\nif (process.platform === 'win32') test.before(() => {});\ntest('a', () => {});\n"],
+    'a/셈속성.test.mjs': [true, "import * as nt from 'node:test';\nnt['afterEach'](() => {});\nnt.test('a', () => {});\n"],
+    'a/동적.test.mjs': [true, "const nt = await import('node:test');\nnt.default.beforeEach(() => {});\n"],
+    'a/약속.test.mjs': [true, "import('node:test').then(({ before }) => before(() => {}));\n"],
+    'a/만든require.test.mjs': [true, "import { createRequire } from 'node:module';\nconst 부르기 = createRequire(import.meta.url);\n부르기('node:test').after(() => {});\n"],
+    'a/겹친구조.test.js': [true, "const { test: { after } } = require('node:test');\n"],
+    'a/갈래별명.test.js': [true, "const { test } = require('node:test');\nconst 시험 = process.env.X ? test : test.skip;\n시험.after(() => {});\n"],
+    'a/나중대입.test.js': [true, "let 시험;\n시험 = require('node:test');\nfunction 걸기() { 시험.before(() => {}); }\n걸기();\n"],
+    'a/인자대입.test.js': [true, "const { test } = require('node:test');\nfunction f(h) { h = require('node:test'); h.before(() => {}); }\nf();\ntest('x', () => {});\n"],
+    'a/선언없는대입.test.js': [true, "g = require('node:test');\ng.after(() => {});\n"],
+    'a/넘김.test.js': [true, "const { test } = require('node:test');\nrequire('./도우미/거는.js')(test);\n"],
+    'a/도우미.test.js': [true, "const { test } = require('node:test');\nrequire('./도우미/훅.cjs').준비();\ntest('a', () => {});\n"],
+    'a/다시내보냄.test.mjs': [true, "import { test } from 'node:test';\nimport { after } from './도우미/내보냄.mjs';\nafter(() => {});\ntest('a', () => {});\n"],
+    'a/선언없음.test.js': [true, "const { test } = require('node:test');\nbefore(() => {});\ntest('a', () => {});\n"],
+    'a/깨진글.test.js': [true, "const { test } = require('node:test');\ntest('a', () => {\n"],
+    // 걸리지 않는 꼴 — 시험 맥락의 훅, 같은 이름의 지역 이름과 인자, node:test 밖의 mock
+    'a/맥락.test.js': [false, "const { test, describe, mock } = require('node:test');\ndescribe('s', () => { test('a', (t) => { t.after(() => {}); t.beforeEach(() => {}); const before = 1, after = before; return after; }); });\ntest.skip('b', () => {});\nmock.method(Math, 'random');\n"],
+    'a/가린이름.test.js': [false, "const { test } = require('node:test');\nconst 짓기 = (test) => ({ scripts: { test } });\ntest('a', () => { const before = () => 1; before(); 짓기('x'); });\n"],
+    'a/없음.test.mjs': [false, "import test from 'node:test';\nimport './도우미/정리.mjs';\ntest('a', () => {});\n"],
+  };
+  const root = 폴더(t, {
+    ...Object.fromEntries(Object.entries(꼴).map(([p, [, 글]]) => [p, 글])),
+    'a/도우미/거는.js': "module.exports = (t) => t.before(() => {});\n",
+    'a/도우미/훅.cjs': "const { before } = require('node:test');\nmodule.exports = { 준비: () => before(() => {}) };\n",
+    'a/도우미/내보냄.mjs': "export { after } from 'node:test';\n",
+    'a/도우미/정리.mjs': "process.on('exit', () => {});\n",
+  });
+  assert.deepEqual(Object.keys(꼴).map((p) => [p, 훅있나(root, p)]), Object.entries(꼴).map(([p, [기대]]) => [p, 기대]));
+  assert.equal(훅있나(root, 'a/없는.test.js'), true, '못 읽으면 걸린 것으로 본다');
+});
+
+test('빼고실을수있나 — 찾는 판은 뺄 무늬와 서버가 건너뛴 이름 무늬를 한 명령줄에 싣는다: 둘의 합(따옴표와 \\는 둘로 센다)이 한도를 넘으면 처음부터 파일 전체다(12-17 Fable 설계 검토)', () => {
+  const 뺄 = `/^(?:${'가'.repeat(23000)})$/`;
+  assert.equal(빼고실을수있나(뺄), true);
+  assert.equal(빼고실을수있나(뺄, ['/^나$/']), true);
+  assert.equal(빼고실을수있나(뺄, [`/^${'나'.repeat(1000)}$/`]), false);
+  assert.equal(빼고실을수있나(`/^(?:${'\\\\'.repeat(11999)})$/`), false, '탈출 글자는 둘로 센다');
 });
 
 test('이름무늬 · 묶기 — 이름으로 쓸 수 없거나 너무 많으면 파일 전체다', () => {
