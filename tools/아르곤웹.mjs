@@ -136,11 +136,21 @@ const state = () => page.evaluate(() => {
   const text = document.body.innerText;
   const 옛질문 = [...document.querySelectorAll("user-query")];
   const uqs = 옛질문.length ? 옛질문 : [...document.querySelectorAll('[data-test-id="user-query"]')];
+  // 입력한 예문의 「한도는 … 초기화」를 실제 경고로 보면 전송 직전 계정이 3시간 쉰다.
+  // 글이 나온 횟수만큼만 빼야 같은 문구가 실제 경고에도 있을 때 그 경고는 남는다.
+  const 한도문구 = /한도는 .*초기화|사용량 한도/;
+  let 안내 = text;
+  if (한도문구.test(text)) {
+    for (const 칸 of [ed, ...uqs]) {
+      const 글 = 칸?.innerText?.trim();
+      if (글 && 한도문구.test(글)) 안내 = 안내.replace(글, "\n");
+    }
+  }
   return {
     mode, chips, busy, busyLabel: 중지[0] || "", len, path: location.pathname, uqN: uqs.length,
     uq: uqs.length ? uqs[uqs.length - 1].innerText.slice(0, 3000) : "",
     failed: /업로드에 실패|실패한 파일/.test(text),
-    limit: /한도는 .*초기화|사용량 한도/.test(text),
+    limit: 한도문구.test(안내),
     consent: /동영상 제작에 관한 알림|필요한 권리가 있는지 확인/.test(text) && /동의/.test(text),
   };
 });

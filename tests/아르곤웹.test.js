@@ -207,6 +207,27 @@ const 덩이 = (s, 머리) => {
   const m = /\n(?:const |let |if \(mode)/.exec(뒤);
   return s.slice(i, i + 머리.length + (m ? m.index : 뒤.length));
 };
+test('태스크 입력과 보낸 질문에 적은 한도 예문은 제외하고 별도 경고는 남긴다', () => {
+  const 읽기 = new Function('page', 'document', 'location', 덩이(페이지(), 'const state = () =>') + '\nreturn state();');
+  function 확인(초안, 질문, 경고, 옛화면 = false) {
+    const doc = {
+      body: { innerText: [질문, 초안, 경고].filter(Boolean).join('\n') },
+      querySelector: s => 초안 && s.includes(옛화면 ? '프롬프트 입력' : 'prompt-input') ? { innerText: 초안 } : null,
+      querySelectorAll: s => 질문 && s === (옛화면 ? 'user-query' : '[data-test-id="user-query"]') ? [{ innerText: 질문 }] : [],
+    };
+    return 읽기({ evaluate: fn => fn() }, doc, { pathname: '/app' }).limit;
+  }
+  const 예문 = '가의 한도는 중간에 정기 초기화됐다. 계산해 줘.';
+  for (const 옛화면 of [true, false]) {
+    assert.equal(확인(예문, '', '', 옛화면), false);
+    assert.equal(확인('', 예문, '', 옛화면), false);
+    assert.equal(확인('사용량 한도', 예문, '', 옛화면), false);
+    assert.equal(확인(예문, '', '사용량 한도에 도달했습니다', 옛화면), true);
+    assert.equal(확인('사용량 한도', '', '사용량 한도', 옛화면), true);
+    assert.equal(확인('', 예문, '한도는 오후 6시에 초기화됩니다', 옛화면), true);
+  }
+});
+
 test('오리진 태스크는 알림 권한을 바꾸지 않고 긴 계획과 멈춘 중간 답을 건너뛰어 완료 후 안정된 답만 받는다', async () => {
   const s = 페이지();
   const 모의대기 = new Function('J', 'page', 'answerNow', '답기다림알림', 'answerMs',
