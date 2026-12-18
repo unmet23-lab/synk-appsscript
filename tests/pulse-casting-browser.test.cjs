@@ -753,6 +753,11 @@ test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { ti
     const pathname = new URL(req.url, 'http://local').pathname;
     const page = pathname === '/pulse/casting/' ? koHtml : pathname === '/en/pulse/casting/' ? enHtml : null;
     if (page) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
+    // 운영 도메인에서만 동작하는 공용 방문 모듈이다. 로컬 시안 서버에서는 계측하지 않는다.
+    if (pathname === '/assets/v10/visit-count.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+      return res.end('export {};');
+    }
     // 사이트 공용 파비콘은 미디어가 아니다 — mediaHits에 넣지 않는다
     if (serveFavicon(pathname, res, built)) return;
     // 영문판 폴더에는 문서 한 장만 — 그림 · 영상 · 소리 · 글꼴은 /pulse/casting/ 아래에서만 받는다

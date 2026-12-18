@@ -31,14 +31,14 @@ test('dist/ 산출물이 links.json 최신 판과 100% 일치한다 (--check)', 
   assert.deepEqual(issues, []);
 });
 
-test('모든 생성 HTML은 synk-visit-scope=excluded, noindex, Clarity를 포함하고 visit-count.js를 배제한다', () => {
+test('프로필이 연결되는 허브만 방문을 측정하며 noindex와 Clarity는 유지한다', () => {
   const { files } = hub.generateArtifacts(loadRealConfig());
   for (const [rel, content] of files.entries()) {
     if (!rel.endsWith('.html')) continue;
     assert.match(content, /<meta name="robots" content="noindex">/, rel);
-    assert.match(content, /<meta name="synk-visit-scope" content="excluded">/, rel);
+    assert.equal(content.includes('<meta name="synk-visit-scope" content="excluded">'), rel === 'index.html', rel);
     assert.match(content, /clarity\.ms\/tag\/"\+i[\s\S]*z67ez8kfp3/, rel);
-    assert.doesNotMatch(content, /visit-count\.js/i, rel);
+    assert.equal(content.split('<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>').length - 1, rel === 'index.html' ? 0 : 1, rel);
   }
 });
 
@@ -48,7 +48,7 @@ test('모든 생성 HTML이 사이트방문범위(checkCandidate)를 통과한�
   for (const [rel, content] of files.entries()) {
     changed.set(`go/${rel}`, { 전: null, 후: Buffer.from(content, 'utf8') });
   }
-  const fakeScope = JSON.stringify({ version: 1, measured: ['/'], excluded: [], retiredMeasured: [] });
+  const fakeScope = JSON.stringify({ version: 1, measured: ['/', '/go/brief/', '/go/yuho/', '/go/pulse/'], excluded: [], retiredMeasured: [] });
   const fakeSitemap = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://synk.im/</loc></url></urlset>';
   const read = (p) => {
     if (p === 'site-visit-scope.json') return fakeScope;

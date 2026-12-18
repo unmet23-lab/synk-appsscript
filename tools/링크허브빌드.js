@@ -698,7 +698,7 @@ function renderPage(page, { baseUrl, ogImage, clarityId, cssHash, canonicalPath 
   <title>${escHtml(page.pageTitle)}</title>
   <meta name="description" content="${escHtml(page.metaDescription)}">
   <meta name="robots" content="noindex">
-  <meta name="synk-visit-scope" content="excluded">
+  ${canonicalPath === '/go/' ? '<meta name="synk-visit-scope" content="excluded">' : '<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>'}
   <link rel="canonical" href="${escHtml(canonical)}">
   <meta property="og:type" content="website">
   <meta property="og:url" content="${escHtml(canonical)}">
@@ -774,8 +774,8 @@ function generateArtifacts(rawConfig) {
     if (bad) {
       throw new Error(`출력 파일(${relPath})에 공개 금지어가 포함되었습니다: ${bad[0]}`);
     }
-    if (/visit-count\.js/i.test(content)) {
-      throw new Error(`출력 파일(${relPath})에 제외 페이지 금지 스크립트(visit-count.js)가 포함되었습니다.`);
+    if (relPath.endsWith('.html') && (content.match(/visit-count\.js/gi) || []).length !== (relPath === 'index.html' ? 0 : 1)) {
+      throw new Error(`출력 파일(${relPath})의 방문 측정 스크립트 수가 올바르지 않습니다.`);
     }
   }
 

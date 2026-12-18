@@ -155,11 +155,16 @@
     "/en/korean/idioms/w/mure-ppajin-saengjwi/",
     "/en/korean/idioms/w/bul-bodeut-ppeonhada/",
     "/en/korean/idioms/w/mul-geonneogada/",
-    "/world/"
+    "/world/",
+    "/go/brief/",
+    "/go/yuho/",
+    "/go/pulse/",
+    "/reserve/",
+    "/en/pulse/casting/",
+    "/nombre/"
   ],
   "excluded": [
     "/ub/",
-    "/reserve/",
     "/reserve/play/",
     "/reserve/path/",
     "/reserve/solio/",
@@ -174,7 +179,6 @@
     "/path/vr/",
     "/path/app/",
     "/pulse/casting/",
-    "/en/pulse/casting/",
     "/pulse/casting/proposal/",
     "/en/pulse/casting/proposal/",
     "/try/travel/",
