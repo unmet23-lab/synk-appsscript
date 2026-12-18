@@ -154,7 +154,8 @@
     "/en/korean/idioms/w/haega-seojjogeseo-tteuda/",
     "/en/korean/idioms/w/mure-ppajin-saengjwi/",
     "/en/korean/idioms/w/bul-bodeut-ppeonhada/",
-    "/en/korean/idioms/w/mul-geonneogada/"
+    "/en/korean/idioms/w/mul-geonneogada/",
+    "/world/"
   ],
   "excluded": [
     "/ub/",
@@ -177,7 +178,6 @@
     "/pulse/casting/proposal/",
     "/en/pulse/casting/proposal/",
     "/try/travel/",
-    "/world/",
     "/world/desktop.html",
     "/world/mobile.html",
     "/privacy/",

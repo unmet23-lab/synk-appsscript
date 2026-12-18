@@ -9,6 +9,7 @@ import {DIAG_RACING_WORDS,racingWordAudio} from '../experiences/synk-world-app/w
 import {publicBank} from './build-world-writing-items.mjs';
 import {LEARN_SOON} from '../experiences/synk-world-app/world-learn-soon.mjs';
 import {멤버자리,자리사람,팀값} from '../experiences/drama/s1/인물표.mjs';
+import {WORLD_PAGE,VISIT_ASSET} from '../experiences/synk-world-app/world-core-action.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 // 공용 three.js 정본(experiences/play-common/vendor)이 있으면 그것을, 없으면 홈 scene-assets 사본을 쓴다. 공개본의 /scene-assets/는 홈 사본이 그대로 실리고
 // 게임들은 바이트가 같을 때만 그 공용 사본을 부르므로, 홈 사본이 있는데 정본과 1바이트라도 다르면 멈춘다(산출물이 어느 쪽을 써도 같아야 한다).
@@ -94,6 +95,15 @@ export function lessonMedia(value,found=new Set()){
  if(typeof value==='string'){if(value.startsWith('media/'))found.add(value);}
  else if(value&&typeof value==='object')for(const item of Object.values(value))lessonMedia(item,found);
  return [...found];
+}
+// ── /world/ 첫 쪽의 방문 셈(장 261218-ALL-world-actions-counted) ──
+// 첫 쪽(index.html)에만 공개 방문 셈 자산의 표준 module 태그 한 줄을 싣는다. 앱이 핵심 행동을 보낼 때 부르는 자산(VISIT_ASSET)과 같은 주소라 한 번만 받는다.
+// 같은 문서로 짓는 desktop.html과 mobile.html은 공개 측정 목록(experiences/synk-home-v2/public/site-visit-scope.json)의 excluded에 그대로 두고 태그를 싣지 않는다.
+// /world/가 아닌 자리로 짓는 판(--base-path)은 세지 않으므로 셋 모두 태그 없이 둔다. 태그와 목록이 어긋나면 공개 도구의 범위 검사가 공개를 멈춘다.
+export const WORLD_VISIT_TAG=`<script type="module" src="${VISIT_ASSET}"></script>`;
+export function worldEntryPages(html,basePath=WORLD_PAGE){
+ if(typeof html!=='string'||html.split('</head>').length!==2||/visit-count|synk-visit-scope/i.test(html))throw Error('WORLD entry head shape changed');
+ return {'index.html':basePath===WORLD_PAGE?html.replace('</head>',WORLD_VISIT_TAG+'</head>'):html,'mobile.html':html,'desktop.html':html};
 }
 /** 지원서 조각이 실행 중에 부르는 그림: 두 팀 멤버의 얼굴과 팀마다 기념 영상 틀 한 장. 조각 파일에서 본 주소다. */
 export const applyPictures=()=>팀값.flatMap(team=>[...멤버자리.map(seat=>`./얼굴/${자리사람(team,seat).pulse}.webp`),`./틀/${team}.webp`]);
@@ -254,7 +264,7 @@ const threeSource=name=>resolveWorldThreeSource(root,home,name);
 stageWorldHomeThree({rootDir:root,homeDir:home,copyTreeFn:copyTree,copyFileFn:copyFile});
 const indexSource=path.join(root,'experiences/brand-opening/home.html'),indexBytes=fs.readFileSync(indexSource);sourceHashes.set(indexSource,sha(indexBytes));
 const html=rewrite(renderWorldDocument(indexBytes.toString('utf8'),config));
-for(const name of ['index.html','mobile.html','desktop.html'])write(name,Buffer.from(html),indexSource);
+for(const [name,page] of Object.entries(worldEntryPages(html,config.basePath)))write(name,Buffer.from(page),indexSource);
 // 놓친 곳 카드(11-14): 「내 위치」 판에 셸이 끼우는 묶음 밖 모듈 — 입장 검사 원고 · 규칙을 그 게임 사본(./entry-check/)에서 읽는다(rewrite).
 // 「내 위치」 2판(11-16): 판 한 장(world-position-page.mjs)도 같은 묶음 밖 모듈이다 — world-learning-ui.mjs가 정적으로 부르므로 빠지면 「내 위치」가 열리지 않는다.
 for(const name of ['world-learning-followups.mjs','world-followup-items.json','world-missed-spot.mjs','world-position-page.mjs'])copyFile(path.join(root,'experiences/synk-world-app',name),name);
@@ -451,7 +461,10 @@ function checkReference(from,value){
 }
 for(const entry of entries){
  if(!/\.(?:html|mjs|js|css)$/.test(entry.path))continue;
- const text=fs.readFileSync(path.join(payload,entry.path),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+ let text=fs.readFileSync(path.join(payload,entry.path),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+ // 첫 쪽의 방문 셈 태그(worldEntryPages)는 홈페이지가 싣는 사이트 공용 자산을 부르고 이 묶음에 들지 않는다. 그 한 줄만 글자 그대로 걷어 내고 나머지 참조를 본다.
+ // 태그가 한 글자라도 다르면 걷히지 않아 「WORLD 밖」으로 걸린다. checkReference는 떼어 돌리는 시험이 있어 바깥 이름을 두지 않는다.
+ if(entry.path==='index.html')text=text.replace(WORLD_VISIT_TAG,'');
  const patterns=entry.path.endsWith('.html')?[/\b(?:src|href)\s*=\s*["']([^"']+)["']/g]:entry.path.endsWith('.css')?[/url\(\s*["']?([^"')]+)["']?\s*\)/g]:[/\b(?:from|import)\s*["']([^"']+)["']/g,/import\(\s*["']([^"']+)["']\s*\)/g,/new URL\(\s*["']([^"']+)["']/g];
  for(const pattern of patterns)for(const match of text.matchAll(pattern))checkReference(entry.path,match[1]);
 }
