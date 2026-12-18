@@ -1,0 +1,11 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE WIDE SHOT OF THE SAME ELEVATOR a moment earlier — copy the stage and both passengers' faces, hair and clothes from it. (2) IAN reference. (3) HARIN reference.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, bright clean white morning ceiling light inside the same small Korean apartment elevator: brushed stainless-steel hairline walls, a steel handrail along the side walls, a tall vertical mirror strip on one side wall, a plain white ceiling light panel.
+
+REACTION SHOT FROM THE BUTTON PANEL: the camera now stands right where the elevator button panel is, beside the doors, and looks back INTO the elevator toward its back wall, at chest height. The two tired morning commuters have just whipped round toward the panel and stare STRAIGHT INTO THE LENS, frozen in shock:
+- HARIN is nearer, on the LEFT of the picture, her shoulder still against the side wall: long brown hair with bangs, cream wool coat, grey knit scarf; her eyes are suddenly wide open and her mouth is a small round O.
+- IAN is a little further back, on the RIGHT of the picture, against the opposite wall (the one with the mirror strip behind him): wavy brown hair, navy knit crew sweater, grey felt trousers; his jaw has dropped, eyes wide, and his right wrist with its one small watch is frozen halfway up in front of his chest.
+Both faces are big and clear, chest-up, side by side with a little gap, both looking right at us. Nobody else appears: no grandma, no robot, no mascot. Keep the TOP 15% calm (plain ceiling). Keep faces away from the bottom 20%.
+Absolutely NO text, letters, numbers, signs, speech bubbles, emoji or watermarks anywhere.

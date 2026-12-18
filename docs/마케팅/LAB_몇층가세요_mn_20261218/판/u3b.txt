@@ -1,0 +1,6 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE SHOT TO EDIT.
+
+EDIT IMAGE 1 and keep it IDENTICAL in every way — same camera, framing, lens, light, same elevator, same HARIN on the left and IAN on the right in the same places, same clothes, same open mouths, IAN's watch wrist still frozen halfway up in front of his chest, same handmade needle-felt miniature look. Change ONLY their eyes and heads: both have slowly tipped their heads back a little and rolled their wide eyes UP toward the ceiling just above the camera (where the floor display is), with the dawning dread of two people who now know the elevator will stop at every single floor. HARIN's eyebrows tilt up in despair; IAN's shoulders sag a little.
+Nobody else appears. Absolutely NO text, letters, numbers, signs, speech bubbles, emoji or watermarks anywhere.

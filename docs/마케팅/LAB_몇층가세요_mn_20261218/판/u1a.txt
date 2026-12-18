@@ -1,0 +1,10 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE WIDE SHOT TO EDIT. (2) A close shot of the same button panel — copy its look of LIT buttons (warm orange ring light) and DARK buttons (plain unlit brushed steel). (3) GRANDMA reference. (4) BITO reference.
+
+EDIT IMAGE 1 and keep the same wide camera, framing, lens, light, the same open doors and bright hallway behind, the same brushed-steel elevator, the same button panel on the right of the doors with the same engraved numerals 1 to 15 in the same places (plain steel to the right of button 8, plain round door buttons), the same IAN on the far left with exactly one watch on his right wrist, the same HARIN leaning tired against the right wall with her eyes closed, and the same handmade needle-felt miniature look. Change ONLY these things:
+1. BUTTON LIGHTS: ONLY buttons 7, 9 and 12 glow with the warm orange ring light of image 2. Every other number button (1, 2, 3, 4, 5, 6, 8, 10, 11, 13, 14, 15) is DARK, plain unlit steel.
+2. GRANDMA has just stepped INSIDE the elevator: she stands on the floor just inside the doors, on the RIGHT half of the doorway, close to the button panel, facing the camera, holding her cloth shopping bag with green leeks in the hand on the LEFT side of the picture (her right hand). Her other hand hangs relaxed. She smiles warmly down at BITO.
+3. BITO stands on the floor directly below the button panel, at GRANDMA's right (picture right), seen three-quarters from behind, bowing politely toward her (toward the left) with one gloved hand held out like a polite host. His helmet top is lower than the bottom of the button panel, so the whole panel stays visible above him. Smooth round helmet: no ear discs, no antenna.
+4. IAN droops tired on the far left and glances down at the watch on his right wrist, his wrist raised a little in front of his chest.
+Nobody else appears. Absolutely NO text other than the engraved button numerals, no speech bubbles, no watermarks.

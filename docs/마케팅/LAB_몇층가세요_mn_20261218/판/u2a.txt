@@ -1,0 +1,10 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE SHOT TO EDIT — a close shot of an elevator button panel. (2) GRANDMA reference. (3) The wide shot of the same moment — GRANDMA's cream knit turtleneck sleeve and felt hand.
+
+EDIT IMAGE 1 and keep the same camera, framing, lens, light, the same brushed-steel panel and wall, the same orange dot floor display, the same round buttons with the same engraved numerals in the same places, and the same handmade needle-felt miniature look. Change ONLY these things:
+1. BITO is gone completely — no helmet, no arm, no part of him anywhere.
+2. Add the missing button 8: one more round button engraved 8 directly below button 7 in the LEFT column, with plain brushed steel to its right (no button there). The two round door buttons sit a little lower, below button 8. The grid from top to bottom is now: 1 | 9, 2 | 10, 3 | 11, 4 | 12, 5 | 13, 6 | 14, 7 | 15, 8 | (plain steel). Every number 1 to 15 appears exactly once.
+3. BUTTON LIGHTS: ONLY buttons 7, 9 and 12 glow with the warm orange ring light. Every other number button, including 2, is dark plain unlit steel.
+4. GRANDMA's felt hand comes in diagonally from the lower LEFT edge of the picture, reaching up on tiptoe: a short forearm in her chunky cream knit turtleneck sleeve, and her open hand laid FLAT on the panel at the TOP row, fingers together pointing to the right, palm and fingers lying across BOTH buttons 1 and 9 at once. A soft, slightly wrinkled grandmother's felt hand, natural doll size, never stretched. Nobody else appears.
+Absolutely NO text other than the engraved button numerals, no speech bubbles, no watermarks.

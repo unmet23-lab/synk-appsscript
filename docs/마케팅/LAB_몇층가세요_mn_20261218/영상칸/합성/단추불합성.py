@@ -3,7 +3,7 @@
 - 단추 자리: 깨끗한 판에서 원 찾기(HoughCircles)
 - 불빛: 켜진 단추(이미 켜진 것들)의 고리 부분과 꺼진 단추 고리의 평균 차이(숫자가 있는 안쪽 원은 건드리지 않음)
 - 가림: 지금 프레임이 깨끗한 판과 크게 다른 곳(팔 · 손)은 불을 얹지 않는다
-인자: 입력 mp4, 출력 mp4, 켜짐표 json ({"번호": 프레임, ...}), 이미 켜진 번호 쉼표목록, 확인그림 출력 jpg
+인자: 입력 mp4, 출력 mp4, 켜짐표 json ({"번호": 프레임, ...}), 이미 켜진 번호 쉼표목록, 확인그림 출력 jpg, [깨끗한 판 나눔 y], [밝기 배수], [바깥 번짐 반지름 배수(기본 2.1)]
 """
 import sys, json, subprocess, numpy as np, cv2
 
@@ -56,7 +56,8 @@ print('반지름', round(R, 1))
 S = int(R * 2.2)  # 패치 반경
 yy, xx = np.mgrid[-S:S + 1, -S:S + 1]
 rr = np.sqrt(xx ** 2 + yy ** 2)
-ann = np.clip((rr - R * 0.72) / (R * 0.12), 0, 1) * np.clip((R * 2.1 - rr) / (R * 0.5), 0, 1)  # 고리 + 바깥 번짐
+OUTER = float(sys.argv[8]) if len(sys.argv) > 8 else 2.1  # 바깥 번짐 끝(반지름 배수). 이웃 단추 테두리가 옮겨 붙으면 줄인다(12-19 u2)
+ann = np.clip((rr - R * 0.72) / (R * 0.12), 0, 1) * np.clip((R * OUTER - rr) / (R * 0.5), 0, 1)  # 고리 + 바깥 번짐
 
 
 def patch(img, n):

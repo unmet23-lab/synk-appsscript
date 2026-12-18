@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE SHOT TO EDIT. (2) GRANDMA reference.
+
+EDIT IMAGE 1 and keep it IDENTICAL in every way — same camera, framing, lens, light, same panel, same floor display, same round buttons with the same engraved numerals in the same places (8 alone in the bottom row of the left column, plain steel to its right, two plain door buttons with no symbols below), same handmade needle-felt miniature look and EXACTLY the same button lights: only buttons 7, 9 and 12 glow, every other button stays dark. Change ONLY where GRANDMA's hand is:
+her same flat open hand, in the same chunky cream knit sleeve coming in from the LEFT edge (the forearm now nearly level), has slid straight DOWN the panel and now lies flat across the BOTTOM row, covering button 8 and the plain steel to its right, fingers together pointing to the right. The forearm is lower too, never stretched. Buttons 1 to 7 and 9 to 15 above her hand are all fully visible.
+Nobody else appears. Absolutely NO text other than the engraved button numerals, no speech bubbles, no watermarks.

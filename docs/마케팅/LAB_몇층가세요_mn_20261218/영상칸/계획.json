@@ -1,5 +1,5 @@
 {
- "_예산": 360,
+ "_예산": 400,
  "_배우는말": [
   {
    "말": "몇 층 가세요",
@@ -73,5 +73,35 @@
   "start": "s10a",
   "end": "s10c",
   "key": "Same hand holds the leek bag from first frame to last"
+ },
+ "u1": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "u1a2",
+  "end": "u1b2",
+  "key": "Polite question, right hand up"
+ },
+ "u2": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "u2a",
+  "end": "u2c",
+  "key": "Palm sweep, then the full panel"
+ },
+ "u3": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "u3a",
+  "end": "u3b",
+  "key": "Frozen commuters with a still scarf, then slow dread"
  }
 }

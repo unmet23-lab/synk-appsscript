@@ -1,0 +1,6 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE SHOT TO EDIT.
+
+EDIT IMAGE 1 and keep it IDENTICAL in every way — same camera, framing, lens, light, same panel, same orange dot floor display, same GRANDMA hand and knit sleeve in the same place, same round number buttons with the same engraved numerals in the same places and EXACTLY the same button lights (only 7, 9 and 12 glow, every other button dark), same handmade needle-felt miniature look. Change ONLY ONE thing: the two round door buttons at the very bottom of the panel are plain smooth brushed-steel buttons with NO symbols, NO arrows and NO marks on them at all.
+Absolutely NO text other than the engraved button numerals, no speech bubbles, no watermarks.
