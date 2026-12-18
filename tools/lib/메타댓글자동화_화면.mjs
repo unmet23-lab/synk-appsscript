@@ -8,6 +8,20 @@
 
 const 줄이기 = (s) => String(s || '').replace(/​/g, '').replace(/\s+/g, ' ').trim();
 
+/** 키워드 칸(data-ctm="kw")에 칩을 친다. 계정 낱말 줄은 메타가 대소문자를 가려서 낱말의 꼴 여럿(keywords)을, 캠페인 줄(D)은 keyword 하나 그대로를 친다. 친 목록을 돌려준다. */
+export async function 키워드칩치기(page, 안) {
+  const 키워드들 = Array.isArray(안.keywords) && 안.keywords.length ? 안.keywords : [안.keyword];
+  for (const k of 키워드들) {
+    await page.click('loc=css:input[data-ctm="kw"]', { label: 'focus keyword box' });
+    await page.keyboard.type(k);
+    // 제안 목록이 뜨기 전에 Enter를 치면 칩이 안 생긴다(12-15 D0010 「PDF」) — 제안이 뜨기를 잠깐 기다린다
+    await page.waitForTimeout(2000);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(1500);
+  }
+  return 키워드들;
+}
+
 async function 글쓰기(page, 표, 글) {
   await page.click(`loc=css:[data-ctm="${표}"]`, { label: `focus ${표} box` });
   await page.keyboard.press('ControlOrMeta+a');
@@ -70,23 +84,15 @@ export async function 걸기(안) {
     if (!칸.채널.length || 칸.채널.some((c) => !c)) return 끝({ ok: false, reason: `채널 확인란이 예상과 다르다 ${JSON.stringify(칸.채널)}` });
 
     // 키워드를 Enter로 칩으로 만든다. 칩이 생기면 칸의 안내 글이 사라지고, 이름 칸이 비어 있으면 메타가 키워드로 채운다(12-15 확인) — 이름은 그 뒤에 넣는다
-    // 계정 낱말 줄은 메타가 대소문자를 가려서 낱말의 꼴 여럿(keywords)을 칩으로 함께 건다. 캠페인 줄(D)은 keyword 하나 그대로다.
-    const 키워드들 = Array.isArray(안.keywords) && 안.keywords.length ? 안.keywords : [안.keyword];
-    for (const k of 키워드들) {
-      await page.click('loc=css:input[data-ctm="kw"]', { label: 'focus keyword box' });
-      await page.keyboard.type(k);
-      // 제안 목록이 뜨기 전에 Enter를 치면 칩이 안 생긴다(12-15 D0010 「PDF」) — 제안이 뜨기를 잠깐 기다린다
-      await page.waitForTimeout(2000);
-      await page.keyboard.press('Enter');
-      await page.waitForTimeout(1500);
-    }
+    const 키워드들 = await 키워드칩치기(page, 안);
     const 칩 = await page.evaluate((ks) => {
       const box = document.querySelector('input[data-ctm="kw"]');
       let p = box; for (let i = 0; i < 6 && p; i++) p = p.parentElement;
-      const 글 = p ? p.innerText.replace(/​/g, '').split(/\s+/) : [];
-      return { 남은글: box ? box.value : null, 빠진칩: ks.filter((k) => !글.includes(k)) };
+      const 글 = p ? p.innerText.replace(/​/g, '').split(/\s+/).filter(Boolean) : [];
+      // 지문에 든 꼴만 칩이어야 한다 — 빠진 칩도, 원고에 없는 칩도 멈춘다(12-18 아스트라 GA1)
+      return { 남은글: box ? box.value : null, 빠진칩: ks.filter((k) => !글.includes(k)), 남는칩: 글.filter((k) => !ks.includes(k)) };
     }, 키워드들);
-    if (칩.빠진칩.length || 칩.남은글 !== '') return 끝({ ok: false, reason: `키워드 칩이 만들어지지 않았다 ${JSON.stringify(칩)}` });
+    if (칩.빠진칩.length || 칩.남는칩.length || 칩.남은글 !== '') return 끝({ ok: false, reason: `키워드 칩이 원고와 다르다 ${JSON.stringify(칩)}` });
     await page.fill('loc=css:input[placeholder="이름을 입력하세요"]', 안.name);
     await page.waitForTimeout(500);
     const 이름 = await page.evaluate(() => document.querySelector('input[placeholder="이름을 입력하세요"]')?.value);
