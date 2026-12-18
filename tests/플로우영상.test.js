@@ -432,7 +432,7 @@ test('로컬 flow_메일.json · flow_계정.json 분리, 중복 차단, BOM 및
   try {
     // 1. UTF-8 BOM이 붙은 flow_메일.json과 flow_계정.json을 정상 파싱한다
     fs.writeFileSync(mf, `\uFEFF${JSON.stringify({ yuhobuilds: `  ${TEST_MAIL.toUpperCase()}  ` })}`, 'utf8');
-    fs.writeFileSync(f, `\uFEFF${JSON.stringify({ yuhobuilds: { 크레딧: 25050, 크레딧때: 1000, 메일해시: 메일해시(TEST_MAIL) } })}`, 'utf8');
+    fs.writeFileSync(f, `\uFEFF${JSON.stringify({ unmet25: { 자동제외: true }, yuhobuilds: { 크레딧: 25050, 크레딧때: 1000, 메일해시: 메일해시(TEST_MAIL) } })}`, 'utf8');
     assert.equal(상태읽기상세().값.yuhobuilds.크레딧, 25050);
     assert.equal(계정메일('yuhobuilds'), TEST_MAIL);
 
@@ -452,6 +452,7 @@ test('로컬 flow_메일.json · flow_계정.json 분리, 중복 차단, BOM 및
     assert.equal(상태적기('unmet23', [{ step: '비정상적인 활동' }], 3200), true);
     const replayed = 상태읽기상세();
     assert.equal(replayed.ok, true);
+    assert.equal(replayed.값.unmet25.자동제외, true, '자동 제외 설정은 사용 기록을 재생해도 그대로 남는다');
     assert.equal(replayed.값.yuhobuilds.크레딧, 24800);
     assert.equal(replayed.값.yuhobuilds.크레딧때, 3000);
     assert.deepEqual(replayed.값.unmet23.경고, [3200, 3200]);
@@ -567,6 +568,10 @@ test('Flow 4계정(unmet25) — 초기화 순서 · 경계 · 이번 실행 경�
   assert.equal(계정고르기(24, now, 바닥(넷다, '77yuhbs', 'yuhobuilds', 'unmet25'), null, 메일맵).계정, 'unmet23');
   assert.equal(계정고르기(24, now, 바닥(넷다, '77yuhbs', 'yuhobuilds', 'unmet25', 'unmet23'), null, 메일맵).계정, null);
   assert.equal(계정고르기(24, now, 넷다, 'unmet25', 메일맵).계정, 'unmet25');
+
+  const 이전후 = 바닥({ ...넷다, unmet25: { ...넷다.unmet25, 자동제외: true } }, '77yuhbs', 'yuhobuilds');
+  assert.equal(계정고르기(24, now, 이전후, null, 메일맵).계정, 'unmet23');
+  assert.equal(계정고르기(24, now, 이전후, 'unmet25', 메일맵).계정, 'unmet25');
 
   // 2. unmet25 초기화 경계: 18:37은 바닥 유지, 18:38부터 옛 잔액을 무시한다
   const 바닥넷 = 바닥({}, '77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25');

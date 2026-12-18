@@ -20,16 +20,16 @@ agy = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(agy)
 
 PERMISSIONS = {'allow': [r'command(regex:^/usr/bin/date -u \+%Y-%m-%dT%H:%M:%SZ$)'],
-               'deny': ['read_file(/var/lib/synk-argon-unmet25/.gemini/antigravity-cli/antigravity-oauth-token)']}
+               'deny': ['read_file(/var/lib/synk-argon-unmet29/.gemini/antigravity-cli/antigravity-oauth-token)']}
 INVOCATION = '0123456789abcdef' * 2
 ARGON_MODELS = ('gemini-4-carbon-high\tGemini 4 Carbon (High)\ngemini-4-argon-medium\tGemini 4 Argon (Medium)\ngemini-4-argon-high\tGemini 4 Argon (High)\n'
                 'gemini-3.8-flash-high\tGemini 3.8 Flash (High)\n')
-# What the server listed for unmet25 on 10-22: no Argon at all.
+# What the server listed for the old spare on 10-22: no Argon at all.
 NO_ARGON_MODELS = ('gemini-3.8-flash-high\tGemini 3.8 Flash (High)\nclaude-opus-4-6-thinking\tClaude Opus 4.6 (Thinking)\n'
                    'gpt-oss-120b-medium\tGPT-OSS 120B (Medium)\n')
 
 
-NO_WINDOW = object()  # leave the 5-hour bucket out entirely (unmet25 on 10-22)
+NO_WINDOW = object()  # leave the 5-hour bucket out entirely (the old spare on 10-22)
 
 
 def usage(weekly, five_hour, status='SUCCESS'):
@@ -47,7 +47,7 @@ class AgyAccountTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        self.homes = {'77yuhbs': root / 'home77', 'unmet25': root / 'home25'}
+        self.homes = {'77yuhbs': root / 'home77', 'unmet29': root / 'home29'}
         for home in self.homes.values():
             (home / '.gemini' / 'antigravity-cli').mkdir(parents=True)
             (home / '.gemini' / 'config').mkdir()
@@ -55,10 +55,10 @@ class AgyAccountTest(unittest.TestCase):
         self.status_dir.mkdir()
         self.mode_file = root / 'agy-account.json'
         self.write_settings('77yuhbs', {'permissions': PERMISSIONS, 'useG1Credits': False})
-        self.write_settings('unmet25', {'permissions': PERMISSIONS, 'useG1Credits': False})
+        self.write_settings('unmet29', {'permissions': PERMISSIONS, 'useG1Credits': False})
         # account -> (stdout, signed-in email or None, exit code); exceptions are raised as-is
         self.answers = {'77yuhbs': (usage(0.5, 0.9), '77yuhbs@gmail.com', 0),
-                        'unmet25': (usage(0.8, 0.95), 'unmet25@gmail.com', 0)}
+                        'unmet29': (usage(0.8, 0.95), 'unmet29' + '@gmail.com', 0)}
         # account -> (`agy models` stdout, exit code)
         self.model_lists = {name: (ARGON_MODELS, 0) for name in self.homes}
         self.calls, self.model_calls = [], []
@@ -110,8 +110,8 @@ class AgyAccountTest(unittest.TestCase):
             with self.subTest(weekly=weekly, five_hour=five_hour):
                 self.calls.clear()
                 self.answers['77yuhbs'] = (usage(weekly, five_hour), '77yuhbs@gmail.com', 0)
-                self.assertEqual(agy.choose('auto')[:2], ('unmet25', 'AUTO_SWITCH_UNMET25'))
-                self.assertEqual(self.probed(), ['77yuhbs', 'unmet25'])
+                self.assertEqual(agy.choose('auto')[:2], ('unmet29', 'AUTO_SWITCH_UNMET29'))
+                self.assertEqual(self.probed(), ['77yuhbs', 'unmet29'])
 
     def test_exactly_ten_percent_is_still_fine(self):
         self.answers['77yuhbs'] = (usage(0.1, 0.1), '77yuhbs@gmail.com', 0)
@@ -122,26 +122,26 @@ class AgyAccountTest(unittest.TestCase):
                        subprocess.TimeoutExpired(['agy'], 60), OSError('exec failed')]:
             with self.subTest(answer=str(answer)[:20]):
                 self.answers['77yuhbs'] = answer
-                self.assertEqual(agy.choose('auto')[:2], ('unmet25', 'AUTO_SWITCH_UNMET25'))
+                self.assertEqual(agy.choose('auto')[:2], ('unmet29', 'AUTO_SWITCH_UNMET29'))
 
     def test_nonzero_exit_is_a_failed_check_even_with_usage_json(self):
         # GPT GA2: agy exiting non-zero must not count as a good check, whatever it printed.
         self.answers['77yuhbs'] = (usage(0.9, 0.9), '77yuhbs@gmail.com', 1)
         self.assertEqual(agy.probe('77yuhbs')['error'], 'PROBE_EXIT_1')
-        self.assertEqual(agy.choose('auto')[:2], ('unmet25', 'AUTO_SWITCH_UNMET25'))
+        self.assertEqual(agy.choose('auto')[:2], ('unmet29', 'AUTO_SWITCH_UNMET29'))
         self.answers['77yuhbs'] = (usage(0.05, 0.9), '77yuhbs@gmail.com', 0)
-        self.answers['unmet25'] = (usage(0.9, 0.9), 'unmet25@gmail.com', 3)
-        self.assertEqual(agy.choose('auto')[:2], ('77yuhbs', 'AUTO_UNMET25_NOT_READY'))
+        self.answers['unmet29'] = (usage(0.9, 0.9), 'unmet29' + '@gmail.com', 3)
+        self.assertEqual(agy.choose('auto')[:2], ('77yuhbs', 'AUTO_UNMET29_NOT_READY'))
 
     def test_both_low_or_spare_not_ready_keeps_default(self):
         self.answers['77yuhbs'] = (usage(0.05, 0.9), '77yuhbs@gmail.com', 0)
-        cases = [((usage(0.05, 0.9), 'unmet25@gmail.com', 0), 'AUTO_UNMET25_ALSO_LOW'),
-                 ((usage(0.9, 0.9), '77yuhbs@gmail.com', 0), 'AUTO_UNMET25_NOT_READY'),
-                 ((usage(0.9, 0.9), None, 0), 'AUTO_UNMET25_NOT_READY'),
-                 (('', None, 1), 'AUTO_UNMET25_NOT_READY')]
+        cases = [((usage(0.05, 0.9), 'unmet29' + '@gmail.com', 0), 'AUTO_UNMET29_ALSO_LOW'),
+                 ((usage(0.9, 0.9), agy.ACCOUNTS[agy.DEFAULT]['email'], 0), 'AUTO_UNMET29_NOT_READY'),
+                 ((usage(0.9, 0.9), None, 0), 'AUTO_UNMET29_NOT_READY'),
+                 (('', None, 1), 'AUTO_UNMET29_NOT_READY')]
         for answer, reason in cases:
             with self.subTest(reason=reason, email=answer[1]):
-                self.answers['unmet25'] = answer
+                self.answers['unmet29'] = answer
                 self.assertEqual(agy.choose('auto')[:2], ('77yuhbs', reason))
 
     def test_spare_needs_identical_permissions_and_no_paid_fallback(self):
@@ -154,35 +154,35 @@ class AgyAccountTest(unittest.TestCase):
         for value in cases:
             with self.subTest(value=sorted(value)):
                 self.calls.clear()
-                self.write_settings('unmet25', value)
-                self.assertEqual(agy.choose('auto')[:2], ('77yuhbs', 'AUTO_UNMET25_SETTINGS_MISMATCH'))
+                self.write_settings('unmet29', value)
+                self.assertEqual(agy.choose('auto')[:2], ('77yuhbs', 'AUTO_UNMET29_SETTINGS_MISMATCH'))
                 self.assertEqual(self.probed(), ['77yuhbs'])
         # agy drops useG1Credits while it is the default false (10-22); a missing key is still off.
-        self.write_settings('unmet25', {'permissions': PERMISSIONS})
-        self.assertEqual(agy.choose('auto')[:2], ('unmet25', 'AUTO_SWITCH_UNMET25'))
-        (self.homes['unmet25'] / '.gemini' / 'config' / 'user_config.json').write_text('{"use_ai_credits": true}')
-        self.assertEqual(agy.choose('auto')[1], 'AUTO_UNMET25_SETTINGS_MISMATCH')
+        self.write_settings('unmet29', {'permissions': PERMISSIONS})
+        self.assertEqual(agy.choose('auto')[:2], ('unmet29', 'AUTO_SWITCH_UNMET29'))
+        (self.homes['unmet29'] / '.gemini' / 'config' / 'user_config.json').write_text('{"use_ai_credits": true}')
+        self.assertEqual(agy.choose('auto')[1], 'AUTO_UNMET29_SETTINGS_MISMATCH')
 
     def test_spare_must_list_the_run_model(self):
-        # 10-22: unmet25 signed in fine but `agy models` had no Argon, so a scheduled run on it would fail.
+        # 10-22: the old spare signed in fine but `agy models` had no Argon, so a scheduled run on it would fail.
         self.answers['77yuhbs'] = (usage(0.05, 0.9), '77yuhbs@gmail.com', 0)
-        for listing, reason in (((NO_ARGON_MODELS, 0), 'AUTO_UNMET25_NO_MODEL'), (('', 1), 'AUTO_UNMET25_NO_MODEL'),
-                                ((ARGON_MODELS, 0), 'AUTO_SWITCH_UNMET25')):
+        for listing, reason in (((NO_ARGON_MODELS, 0), 'AUTO_UNMET29_NO_MODEL'), (('', 1), 'AUTO_UNMET29_NO_MODEL'),
+                                ((ARGON_MODELS, 0), 'AUTO_SWITCH_UNMET29')):
             with self.subTest(reason=reason, code=listing[1]):
-                self.model_lists['unmet25'] = listing
+                self.model_lists['unmet29'] = listing
                 self.assertEqual(agy.choose('auto', 'gemini-4-carbon-high')[1], reason)
-        self.model_lists['unmet25'] = (NO_ARGON_MODELS, 0)
-        self.assertEqual(agy.choose('unmet25', 'gemini-4-carbon-high')[:2], ('77yuhbs', 'MODE_UNMET25_NO_MODEL'))
+        self.model_lists['unmet29'] = (NO_ARGON_MODELS, 0)
+        self.assertEqual(agy.choose('unmet29', 'gemini-4-carbon-high')[:2], ('77yuhbs', 'MODE_UNMET29_NO_MODEL'))
         self.model_calls.clear()
         self.answers['77yuhbs'] = (usage(0.5, 0.9), '77yuhbs@gmail.com', 0)
         self.assertEqual(agy.choose('auto', 'gemini-4-carbon-high')[0], '77yuhbs')
         self.assertEqual(self.model_calls, [])  # a healthy 77yuhbs needs no model check
 
     def test_five_hour_window_is_optional_but_weekly_is_not(self):
-        # unmet25's real 10-22 /usage had only the weekly window.
+        # The old spare's real 10-22 /usage had only the weekly window.
         self.answers['77yuhbs'] = (usage(0.05, NO_WINDOW), '77yuhbs@gmail.com', 0)
-        self.answers['unmet25'] = (usage(1, NO_WINDOW), 'unmet25@gmail.com', 0)
-        self.assertEqual(agy.choose('auto', 'gemini-4-carbon-high')[:2], ('unmet25', 'AUTO_SWITCH_UNMET25'))
+        self.answers['unmet29'] = (usage(1, NO_WINDOW), 'unmet29' + '@gmail.com', 0)
+        self.assertEqual(agy.choose('auto', 'gemini-4-carbon-high')[:2], ('unmet29', 'AUTO_SWITCH_UNMET29'))
         self.answers['77yuhbs'] = (usage(0.5, NO_WINDOW), '77yuhbs@gmail.com', 0)
         self.assertEqual(agy.choose('auto')[:2], ('77yuhbs', 'AUTO_77YUHBS_OK'))
         no_weekly = json.dumps({'status': 'SUCCESS', 'command': {'name': 'usage', 'data': {'groups': [
@@ -202,10 +202,10 @@ class AgyAccountTest(unittest.TestCase):
         self.set_mode('{"mode": "77yuhbs"}')
         self.assertEqual(agy.choose(agy.read_mode()[0])[:2], ('77yuhbs', 'MODE_77YUHBS'))
         self.assertEqual(self.calls, [])
-        self.set_mode('{"mode": "unmet25"}')
-        self.answers['unmet25'] = (usage(0.01, 0.01), 'unmet25@gmail.com', 0)
-        self.assertEqual(agy.choose(agy.read_mode()[0])[:2], ('unmet25', 'MODE_UNMET25'))
-        self.assertEqual(self.probed(), ['unmet25'])
+        self.set_mode('{"mode": "unmet29"}')
+        self.answers['unmet29'] = (usage(0.01, 0.01), 'unmet29' + '@gmail.com', 0)
+        self.assertEqual(agy.choose(agy.read_mode()[0])[:2], ('unmet29', 'MODE_UNMET29'))
+        self.assertEqual(self.probed(), ['unmet29'])
         for text in ('{"mode": "unmet23"}', 'not json', '["auto"]'):
             with self.subTest(text=text):
                 self.set_mode(text)
@@ -224,12 +224,12 @@ class AgyAccountTest(unittest.TestCase):
 
     def test_probe_isolates_stdin_environment_and_log(self):
         with patch.dict(os.environ, {'GEMINI_API_KEY': 'SECRET_KEY', 'INVOCATION_ID': INVOCATION}):
-            result = agy.probe('unmet25')
+            result = agy.probe('unmet29')
         account, args, kwargs = self.calls[0]
-        self.assertEqual((account, result['email'], result['healthy']), ('unmet25', 'unmet25@gmail.com', True))
+        self.assertEqual((account, result['email'], result['healthy']), ('unmet29', 'unmet29' + '@gmail.com', True))
         self.assertEqual(args[:6], [agy.AGY, '-p', '/usage', '--output-format', 'json', '--print-timeout'])
         self.assertIs(kwargs['stdin'], subprocess.DEVNULL)
-        self.assertEqual(kwargs['env']['HOME'], str(self.homes['unmet25']))
+        self.assertEqual(kwargs['env']['HOME'], str(self.homes['unmet29']))
         self.assertEqual(kwargs['env']['AGY_CLI_DISABLE_AUTO_UPDATE'], 'true')
         self.assertNotIn('GEMINI_API_KEY', kwargs['env'])
         self.assertNotIn('INVOCATION_ID', kwargs['env'])
@@ -247,22 +247,22 @@ class AgyAccountTest(unittest.TestCase):
         self.answers['77yuhbs'] = (usage(0.04, 0.9), '77yuhbs@gmail.com', 0)
         _, execve, stdout, stderr = self.launch(['synk-argon-ultra-full', '--'] + command)
         path, argv, env = execve.call_args[0]
-        self.assertEqual((path, argv, env['HOME']), (agy.AGY, command, str(self.homes['unmet25'])))
+        self.assertEqual((path, argv, env['HOME']), (agy.AGY, command, str(self.homes['unmet29'])))
         self.assertEqual(stdout, '')
-        self.assertIn('account=unmet25 reason=AUTO_SWITCH_UNMET25', stderr)
+        self.assertIn('account=unmet29 reason=AUTO_SWITCH_UNMET29', stderr)
         record = self.status_dir / 'full.agy-account.json'
         decision = json.loads(record.read_text())
-        self.assertEqual((decision['role'], decision['account'], decision['invocationId']), ('full', 'unmet25', INVOCATION))
+        self.assertEqual((decision['role'], decision['account'], decision['invocationId']), ('full', 'unmet29', INVOCATION))
         self.assertEqual(decision['probes']['77yuhbs']['gemini-weekly'], 0.04)
-        self.assertIs(decision['probes']['unmet25']['model'], True)
+        self.assertIs(decision['probes']['unmet29']['model'], True)
         if os.name == 'posix':
             self.assertEqual(stat.S_IMODE(record.stat().st_mode), 0o600)
         self.assertEqual([p.name for p in self.status_dir.iterdir()], ['full.agy-account.json'])
         # The same run with a spare that does not list the model stays on 77yuhbs.
-        self.model_lists['unmet25'] = (NO_ARGON_MODELS, 0)
+        self.model_lists['unmet29'] = (NO_ARGON_MODELS, 0)
         _, execve, _, stderr = self.launch(['synk-argon-ultra-full', '--'] + command)
         self.assertEqual(execve.call_args[0][2]['HOME'], str(self.homes['77yuhbs']))
-        self.assertIn('reason=AUTO_UNMET25_NO_MODEL', stderr)
+        self.assertIn('reason=AUTO_UNMET29_NO_MODEL', stderr)
 
     def test_launch_falls_back_to_default_when_the_chooser_breaks(self):
         with patch.object(agy, 'choose', side_effect=RuntimeError('boom')):
@@ -293,10 +293,10 @@ class AgyAccountTest(unittest.TestCase):
 
     def test_sync_settings_copies_permissions_and_keeps_the_old_file(self):
         old = {'permissions': {'allow': ['command(*)'], 'deny': []}, 'colorScheme': 'dark'}
-        self.write_settings('unmet25', old)
+        self.write_settings('unmet29', old)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(agy.sync_settings([]), 0)
-        settings_dir = self.homes['unmet25'] / '.gemini' / 'antigravity-cli'
+        settings_dir = self.homes['unmet29'] / '.gemini' / 'antigravity-cli'
         now = json.loads((settings_dir / 'settings.json').read_text())
         self.assertEqual(now, {'permissions': PERMISSIONS, 'colorScheme': 'dark', 'useG1Credits': False})
         backup, = settings_dir.glob('settings.json.bak-*')
@@ -313,9 +313,9 @@ class AgyAccountTest(unittest.TestCase):
             @classmethod
             def now(cls, tz=None):
                 return datetime.datetime(2026, 10, 22, 7, 0, 0, tzinfo=datetime.timezone.utc)
-        settings_dir = self.homes['unmet25'] / '.gemini' / 'antigravity-cli'
+        settings_dir = self.homes['unmet29'] / '.gemini' / 'antigravity-cli'
         first = {'permissions': {'allow': ['command(a)'], 'deny': []}}
-        self.write_settings('unmet25', first)
+        self.write_settings('unmet29', first)
         with patch.object(agy, 'datetime', types.SimpleNamespace(datetime=Fixed, timezone=datetime.timezone)), \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(agy.sync_settings([]), 0)
@@ -328,30 +328,32 @@ class AgyAccountTest(unittest.TestCase):
         # GPT 2차 GA2: status is how a broken settings file gets noticed, so it must still print.
         for text in ('[]', 'null', '{"permissions": []}'):
             with self.subTest(text=text):
-                (self.homes['unmet25'] / '.gemini' / 'antigravity-cli' / 'settings.json').write_text(text)
+                (self.homes['unmet29'] / '.gemini' / 'antigravity-cli' / 'settings.json').write_text(text)
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
                     self.assertEqual(agy.status([]), 0)
                 value = json.loads(out.getvalue())
-                self.assertEqual((value['spareSettingsOk'], value['accounts']['unmet25']['permissionsSha256']), (False, None))
+                self.assertEqual((value['spareSettingsOk'], value['accounts']['unmet29']['permissionsSha256']), (False, None))
                 self.assertIsNotNone(value['accounts']['77yuhbs']['permissionsSha256'])
 
     def test_login_hides_the_other_home_and_keeps_only_safe_values(self):
         with patch.object(agy, 'runs_as_root', return_value=True), patch.object(os, 'execv') as execv, \
                 patch.dict(os.environ, {'TERM': 'xterm-256color'}):
-            agy.login(['unmet25', '203.0.113.5 50000 10.77.0.3 22'])
+            agy.login(['unmet29', '203.0.113.5 50000 10.77.0.3 22'])
             path, argv = execv.call_args[0]
             self.assertEqual((path, argv[0], argv[-1]), ('/usr/bin/systemd-run', '/usr/bin/systemd-run', agy.AGY))
-            for item in ('--unit=synk-argon-unmet25-login', '--uid=' + agy.RUN_USER, '--pty',
-                         '--property=ReadWritePaths=' + str(self.homes['unmet25']),
+            for item in ('--unit=synk-argon-unmet29-login', '--uid=' + agy.RUN_USER, '--pty',
+                         '--property=ReadWritePaths=' + str(self.homes['unmet29']),
                          '--property=InaccessiblePaths=-' + str(self.homes['77yuhbs']),
-                         'HOME=' + str(self.homes['unmet25']), 'SSH_CONNECTION=203.0.113.5 50000 10.77.0.3 22',
+                         '--property=InaccessiblePaths=-/var/lib/synk-argon-unmet25',
+                         'HOME=' + str(self.homes['unmet29']), 'SSH_CONNECTION=203.0.113.5 50000 10.77.0.3 22',
                          'AGY_CLI_DISABLE_AUTO_UPDATE=true', 'TERM=xterm-256color'):
                 self.assertIn(item, argv)
             execv.reset_mock()
             agy.login(['77yuhbs', 'x; rm -rf /'])
             argv = execv.call_args[0][1]
-            self.assertIn('--property=InaccessiblePaths=-' + str(self.homes['unmet25']), argv)
+            self.assertIn('--property=InaccessiblePaths=-' + str(self.homes['unmet29']), argv)
+            self.assertIn('--property=InaccessiblePaths=-/var/lib/synk-argon-unmet25', argv)
             self.assertIn('SSH_CONNECTION=', argv)
             execv.reset_mock()
             with contextlib.redirect_stderr(io.StringIO()):
@@ -359,7 +361,7 @@ class AgyAccountTest(unittest.TestCase):
             execv.assert_not_called()
         with patch.object(agy, 'runs_as_root', return_value=False), contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaises(SystemExit):
-                agy.login(['unmet25'])
+                agy.login(['unmet29'])
 
     def test_launch_refuses_unknown_unit_or_command_without_exec(self):
         for argv in (['synk-argon-ultra-smoke', '--', agy.AGY], ['synk-argon-ultra-full', agy.AGY],

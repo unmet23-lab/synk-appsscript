@@ -2,14 +2,14 @@
 """Pick the Ultra login for one scheduled Argon run, then exec the official CLI; no LLM calls.
 
 The run user keeps two agy logins in separate 0700 HOMEs: 77yuhbs (default, the run tree itself) and
-unmet25 (2026-10-22 spare). `launch` keeps 77yuhbs unless its Gemini quota is under the rule - weekly
-or 5-hour remaining below 10%, or the usage check failing - and unmet25 is healthy, signed in as
+unmet29 (2026-12-18 spare). `launch` keeps 77yuhbs unless its Gemini quota is under the rule - weekly
+or 5-hour remaining below 10%, or the usage check failing - and unmet29 is healthy, signed in as
 itself and has the same tool permissions with no paid fallback. `/usage` spends no model tokens.
 
   agy-account.py launch UNIT -- /opt/synk-argon-77yuhbs/bin/agy ...   role service ExecStart
   agy-account.py status [--usage]                                     mode, logins, last choices
-  agy-account.py mode auto|77yuhbs|unmet25                            root
-  agy-account.py sync-settings                                        unmet25 gets 77yuhbs permissions
+  agy-account.py mode auto|77yuhbs|unmet29                            root
+  agy-account.py sync-settings                                        unmet29 gets 77yuhbs permissions
   agy-account.py login ACCOUNT [SSH_CONNECTION]                       root, from an ssh -tt session: sign-in
                                                                       screen with the other HOME hidden
 
@@ -33,17 +33,17 @@ UNIT_PREFIX = 'synk-argon-ultra-'
 AGY = '/opt/synk-argon-77yuhbs/bin/agy'
 RUN_USER = 'synk-argon-ultra'
 DEFAULT = '77yuhbs'
-SPARE = 'unmet25'
+SPARE = 'unmet29'
 ACCOUNTS = {
     DEFAULT: {'home': Path('/var/lib/synk-argon-77yuhbs'), 'email': '77yuhbs@gmail.com'},
-    SPARE: {'home': Path('/var/lib/synk-argon-unmet25'), 'email': 'unmet25@gmail.com'},
+    SPARE: {'home': Path('/var/lib/synk-argon-' + SPARE), 'email': SPARE + '@gmail.com'},
 }
 RUN_STATUS = Path('/var/lib/synk-argon-77yuhbs/run-status')
 MODE_FILE = Path('/etc/synk-argon-77yuhbs/agy-account.json')
 MODE_OWNER_UID = 0
 MODES = ('auto', DEFAULT, SPARE)
 # 2026-10-22 rule: move off 77yuhbs only when a Gemini window is under 10% or the check fails.
-# Every account shows the weekly window; the 5-hour one only on some plans (unmet25 had none on 10-22).
+# Every account shows the weekly window; the 5-hour one only on some plans (the old spare had none on 10-22).
 MIN_REMAINING = {'gemini-weekly': 0.10, 'gemini-5h': 0.10}
 REQUIRED_WINDOWS = ('gemini-weekly',)
 RUN_MODEL = 'gemini-4-carbon-high'  # the role services' --model; status shows whether each login lists it (2026-11-11: argon -> carbon, agy has no carbon max)
@@ -141,7 +141,7 @@ def probe(account):
 def models(account):
     """Model slugs `agy models` lists for that login (no tokens); None when the call fails.
 
-    A spare login can sign in fine yet not offer the run's model: on 10-22 unmet25 (Ultra family)
+    A spare login can sign in fine yet not offer the run's model: on 10-22 the old spare (Ultra family)
     listed only Gemini 3.8 Flash, Claude 4.6 and GPT-OSS, so a run on it would fail at start.
     """
     home = ACCOUNTS[account]['home']
@@ -158,7 +158,7 @@ def models(account):
 
 
 def spare_settings_ok():
-    """unmet25 runs only with 77yuhbs's exact tool permissions and no paid fallback.
+    """unmet29 runs only with 77yuhbs's exact tool permissions and no paid fallback.
 
     agy rewrites settings.json and drops `useG1Credits` while it holds the default false (seen 10-22),
     so a missing key counts as off; true or an API `modelProvider` does not.
@@ -178,7 +178,7 @@ def spare_settings_ok():
 
 def choose(mode, model=None):
     """(account, reason, probes). Every doubt keeps the 77yuhbs default. `model` is the run's --model,
-    which unmet25 must list before it can take the run."""
+    which unmet29 must list before it can take the run."""
     probes = {}
     if mode == DEFAULT:
         return DEFAULT, 'MODE_77YUHBS', probes
@@ -188,20 +188,20 @@ def choose(mode, model=None):
         if probes[DEFAULT]['healthy']:
             return DEFAULT, 'AUTO_77YUHBS_OK', probes
     if not spare_settings_ok():
-        return DEFAULT, prefix + '_UNMET25_SETTINGS_MISMATCH', probes
+        return DEFAULT, prefix + '_UNMET29_SETTINGS_MISMATCH', probes
     probes[SPARE] = spare = probe(SPARE)
     if not spare['ok'] or spare.get('email') != ACCOUNTS[SPARE]['email']:
-        return DEFAULT, prefix + '_UNMET25_NOT_READY', probes
+        return DEFAULT, prefix + '_UNMET29_NOT_READY', probes
     if model:
         listed = models(SPARE)
         spare['model'] = bool(listed and model in listed)
         if not spare['model']:
-            return DEFAULT, prefix + '_UNMET25_NO_MODEL', probes
+            return DEFAULT, prefix + '_UNMET29_NO_MODEL', probes
     if mode == SPARE:
-        return SPARE, 'MODE_UNMET25', probes
+        return SPARE, 'MODE_UNMET29', probes
     if spare['healthy']:
-        return SPARE, 'AUTO_SWITCH_UNMET25', probes
-    return DEFAULT, 'AUTO_UNMET25_ALSO_LOW', probes
+        return SPARE, 'AUTO_SWITCH_UNMET29', probes
+    return DEFAULT, 'AUTO_UNMET29_ALSO_LOW', probes
 
 
 def write_json(path, value, mode=0o600, owner=None):
@@ -308,7 +308,7 @@ def status(argv):
 def set_mode(argv):
     require_root()
     if len(argv) != 1 or argv[0] not in MODES:
-        print('agy-account: mode auto|77yuhbs|unmet25', file=sys.stderr)
+        print('agy-account: mode auto|77yuhbs|unmet29', file=sys.stderr)
         return 2
     before = read_mode()
     write_json(MODE_FILE, {'mode': argv[0], 'changedAt': now()}, mode=0o644, owner=('root', 'root'))
@@ -317,7 +317,7 @@ def set_mode(argv):
 
 
 def sync_settings(argv):
-    """Copy 77yuhbs's tool permissions into unmet25's settings.json; the old file stays beside it."""
+    """Copy 77yuhbs's tool permissions into unmet29's settings.json; the old file stays beside it."""
     base = json.loads((cli_dir(DEFAULT) / 'settings.json').read_text(encoding='utf-8'))
     target = cli_dir(SPARE) / 'settings.json'
     spare = json.loads(target.read_text(encoding='utf-8')) if target.exists() else {}
@@ -346,7 +346,7 @@ def login(argv):
     picks that Google account and pastes the code back; the other account's HOME is not visible."""
     require_root()
     if len(argv) not in (1, 2) or argv[0] not in ACCOUNTS:
-        print('agy-account: login 77yuhbs|unmet25 [SSH_CONNECTION]', file=sys.stderr)
+        print('agy-account: login 77yuhbs|unmet29 [SSH_CONNECTION]', file=sys.stderr)
         return 2
     home = ACCOUNTS[argv[0]]['home']
     other = next(info['home'] for name, info in ACCOUNTS.items() if name != argv[0])
@@ -356,7 +356,9 @@ def login(argv):
                '--working-directory=' + str(home), '--pty', '--wait', '--collect',
                '--property=NoNewPrivileges=yes', '--property=ProtectSystem=strict', '--property=ProtectHome=yes',
                '--property=PrivateTmp=yes', '--property=ReadWritePaths=' + str(home),
-               '--property=InaccessiblePaths=-' + str(other), '--property=UMask=0077',
+               '--property=InaccessiblePaths=-' + str(other),
+               # The previous spare still holds its own CLI login.
+               '--property=InaccessiblePaths=-/var/lib/synk-argon-unmet25', '--property=UMask=0077',
                '/usr/bin/env', '-i', 'HOME=' + str(home), 'USER=' + RUN_USER, 'LOGNAME=' + RUN_USER,
                'PATH=/usr/local/bin:/usr/bin:/bin', 'TERM=' + term, 'LANG=C.UTF-8', 'AGY_CLI_DISABLE_AUTO_UPDATE=true',
                'SSH_CONNECTION=' + connection, AGY]

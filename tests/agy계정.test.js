@@ -736,3 +736,17 @@ test('고르기(서버 홈, GPT r2 GA3): 첫 홈 몫 바닥이 확인되고 둘�
   assert.equal(넘김.이름, 'unmet25');
   assert.notEqual(넘김.서버홈, 홈('77yuhbs'));
 });
+
+test('자동선택.off가 있는 PC 계정은 자동으로 확인하지 않고 직접 지정할 때만 쓴다', (t) => {
+  const root = 무대(t);
+  const 목록 = [{ 이름: '기본', 집: null }, { 이름: 'unmet25', 집: root }, { 이름: 'unmet29', 집: path.join(root, 'new') }];
+  const 몫 = { 주간: 0.95, 다섯시간: 0.95 };
+  const 확인한 = [];
+  const 고름 = () => 계정.고르기({ 목록, 역할: '카본검수', 읽기: () => 몫, 기본있음: () => true,
+    확인하기: (a) => { 확인한.push(a.이름); return { 확인: true, 몫 }; }, 부르는중: 안붐빔 });
+  fs.writeFileSync(path.join(root, '자동선택.off'), '');
+  assert.equal(고름().이름, 'unmet29');
+  assert.ok(!확인한.includes('unmet25'));
+  process.env.SYNK_AGY_ACCOUNT = 'unmet25';
+  assert.equal(고름().이름, 'unmet25');
+});

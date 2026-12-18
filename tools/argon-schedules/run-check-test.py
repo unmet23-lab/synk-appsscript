@@ -296,7 +296,8 @@ class RunCheckTest(unittest.TestCase):
     def test_receipt_records_launcher_account_only_for_same_invocation(self):
         # agy-account.py (10-22) writes ROLE.agy-account.json before agy starts; stale or foreign records are ignored.
         decision = self.home / 'run-status' / (ROLE + '.agy-account.json')
-        cases = [({'role': ROLE, 'account': 'unmet25'}, 'complete', 'unmet25'),
+        cases = [({'role': ROLE, 'account': 'unmet29'}, 'complete', 'unmet29'),
+                 ({'role': ROLE, 'account': 'unmet25'}, 'complete', 'unmet25'),
                  ({'role': ROLE, 'account': '77yuhbs'}, 'failed', '77yuhbs'),
                  ({'role': ROLE, 'account': 'unmet25', 'invocationId': 'f' * 32}, 'complete', None),
                  ({'role': 'full', 'account': 'unmet25'}, 'complete', None),

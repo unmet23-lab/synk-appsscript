@@ -184,6 +184,11 @@ YouTube의 응답이 배열이나 null이거나 중간 메타데이터가 잘못
 - **PC가 꺼져 있어도 서치가 돌게 하려던 10-19의 까닭.** 그때 수집을 서버로 옮긴 것은 느린 웹 서치를 PC와 Claude 세션 밖에서 돌리려던 것이고, 그 까닭은 그대로다. 다만 지금 느린 서치는 매일 스캔의 `tools/수요스캔/스캔.js`(yt-dlp)이고 PC에서 돈다. 세 역할이 돌아도 그 서치를 대신하지 못했다. 그 수집을 서버로 옮기는 일은 따로 본다(YouTube가 데이터센터 IP에 봇 확인을 더 자주 거는지부터). → 10-25 실측: 이 서버에서는 영상 재생 응답만 봇 확인에 걸려 길이가 비고 나머지는 읽혔다. 옮겨도 시간은 거의 그대로라, PC에서 유튜브 숫자를 Data API로 읽어 호출 수를 줄이게 바꿨다(네 브랜드 18.6분 → 7.6분, [수요 스캔 · 서버](../수요스캔/서버.md)).
 - **다시 켜기.** 먼저 매일 수요 스캔이 결과를 읽도록 예약 지시문을 고친다(유호님 승인). 그다음 다른 역할이 돌지 않을 때 `sudo systemctl enable --now synk-argon-ultra-scan-<역할>.timer`를 하나씩 하고, `paused.json`과 아래 예약 표에서 그 역할을 고친다(`tests/argon-역할목록.test.js`가 둘을 맞춰 본다). timer를 시작한 그 자리에서 회차가 돌 수 있다([현장 노트](../../docs/현장노트/AI_CLI.md) 「timer 재시작」).
 
+<a id="spare-1218"></a>
+## 2026-12-18 예비 계정 변경
+
+현재 `full` 회차는 77yuhbs로 시작하고 예비로 unmet29를 쓴다. 예비 계정에서 로그인, 권한 일치, 유료 전환 차단, 요청 모델과 주간 및 5시간 잔량을 확인한다. 자동 선택 기준은 종전과 같이 10%다. 과거 영수증에서 unmet25를 인식하되 새로 고르지는 않는다. 로그인할 때 이전 계정의 홈도 가린다. 아래 10월 기록은 당시 상황이다.
+
 ## 2026-10-22 · unmet25 예비 로그인과 회차별 계정 고르기
 
 - **왜.** 유호님이 unmet25를 Google AI Ultra 가족 계정으로 더했다(Gemini 웹 몫은 계정마다 따로지만 공식 CLI 몫은 같은 몫이다 — 아래, [결정](../../docs/_ops/결정.md) 10-22). 77yuhbs의 Gemini 주간 남은 몫이 10% 아래이거나 막히면 unmet25로 바꿔 쓴다. 이 두 Ultra 계정 말고 다른 계정·모델·유료 API로는 넘기지 않는다.
@@ -203,12 +208,12 @@ YouTube의 응답이 배열이나 null이거나 중간 메타데이터가 잘못
 
   ```sh
   sudo python3 /opt/synk-argon-77yuhbs/agy-account.py status --usage   # 모드·두 로그인·몫·역할별 마지막 고르기
-  sudo python3 /opt/synk-argon-77yuhbs/agy-account.py mode unmet25     # unmet25로 고정
+  sudo python3 /opt/synk-argon-77yuhbs/agy-account.py mode unmet29     # unmet29로 고정
   sudo python3 /opt/synk-argon-77yuhbs/agy-account.py mode auto        # 기본(위 규칙)
   sudo python3 /opt/synk-argon-77yuhbs/agy-account.py mode 77yuhbs     # 확인 없이 77yuhbs만(이전 동작)
   ```
 
-  권한 줄을 바꾸면 `sync-settings`로 unmet25 settings에 같은 권한을 옮긴다(옮기기 전 사본은 같은 폴더의 `settings.json.bak-<UTC>`). 권한이 다르면 unmet25를 고르지 않는다. `status`·`sync-settings`는 root로 불러도 실행 사용자로 다시 돌아, root가 실행 사용자 폴더의 링크를 따라가지 않는다. 완전히 되돌릴 때는 7역할 `service.d/60-agy-account.conf`를 지우고 `systemctl daemon-reload`만 한다(timer는 재시작하지 않는다).
+  권한 줄을 바꾸면 `sync-settings`로 현재 예비 계정 settings에 같은 권한을 옮긴다(옮기기 전 사본은 같은 폴더의 `settings.json.bak-<UTC>`). 권한이 다르면 예비 계정을 고르지 않는다. `status`·`sync-settings`는 root로 불러도 실행 사용자로 다시 돌아, root가 실행 사용자 폴더의 링크를 따라가지 않는다. 완전히 되돌릴 때는 7역할 `service.d/60-agy-account.conf`를 지우고 `systemctl daemon-reload`만 한다(timer는 재시작하지 않는다).
 - **로그인(다시 할 때도).** 10-22 16:55 KST 무렵 unmet25로 로그인했다(`lastSignedIn` unmet25@gmail.com, 토큰 0600, 77yuhbs HOME은 가린 채). 다시 할 때는 PC 터미널에서 `node tools/argon-schedules/agy-login.cjs unmet25`를 친다. 그러면 서버의 `agy-account.py login unmet25`가 그 계정 HOME에서만 도는 대화형 로그인 화면을 띄운다(77yuhbs HOME은 가림). 「1. Google OAuth」에서 Enter → 뜬 주소에서 unmet25로 허용 → 브라우저에 나온 코드를 붙여 넣고 Enter. 끝나면 Ctrl+D 두 번으로 나온다. `-p`로 띄우면 60초만 기다리므로 쓰지 않는다([현장 노트](../../docs/현장노트/AI_CLI.md)). 유호님이 원격이라 앱 터미널이 안 보였던 10-22에는 다른 방법을 썼다. 로그인 화면을 서버 안 임시 unit에서 띄우고, PC 바탕화면의 「unmet25 로그인 코드」 창이 받은 코드를 ssh로 그 화면에 넣었다(코드는 Claude를 거치지 않음, 현장 노트 같은 항목). 확인은 `status --usage`의 `lastSignedIn`·`usage`·`runModelListed`다.
 - **설치·확인(10-22).**
   - 준비: 15:12 KST에 설정을 백업했다(`config-backups/20261022T061207Z-unmet25-login`). unmet25 HOME을 만들고 두 settings의 거절 목록을 맞췄으며, 이때 77yuhbs 토큰 파일은 그대로였다.
@@ -244,7 +249,7 @@ YouTube의 응답이 배열이나 null이거나 중간 메타데이터가 잘못
 
 2026-10-18 사용자 확정: 예약을 포함한 모든 아르곤 실행은 `77yuhbs@gmail.com` Ultra, 업무 문서 저장은 `unmet23@gmail.com`으로 통일한다. 상위 기준은 [AI 운영 원칙](../../docs/AI_운영원칙.md#역할)이다. PC의 웹·앱·CLI에서도 아르곤 작업을 시작할 때 실제 실행 계정을 확인한다. unmet23의 Argon 권한 해결·실행 계정 이전은 현재 후속 작업에서 종료했다.
 
-2026-10-22 사용자 확정으로 Ultra 가족 계정 `unmet25@gmail.com`이 예비로 더해졌다. 예약은 77yuhbs로 돌고, 77yuhbs의 Gemini 주간·5시간 남은 몫이 10% 아래이거나 확인이 실패한 회차만 unmet25로 돈다(위 「2026-10-22」). Docs 저장 계정은 어느 쪽이든 unmet23이다.
+2026-10-22 사용자 확정으로 당시 Ultra 가족 계정이 예비로 더해졌다. 12월 18일부터는 [현재 예비 계정 기준](#spare-1218)을 따른다. Docs 저장 계정은 어느 쪽이든 unmet23이다.
 
 ## 실행 구조
 
@@ -277,7 +282,7 @@ YouTube의 응답이 배열이나 null이거나 중간 메타데이터가 잘못
 | `configuration/paused.json` | 꺼 둔 역할 → 끈 날(10-25 월요일 스캔 셋). 서버에 넣지 않는다 — 헤르메스 상태판이 이 역할의 꺼진 timer를 알리지 않게 PC에서만 읽는다. 끄거나 다시 켤 때 아래 예약 표와 함께 고친다 |
 | `weekly-scan-prompts.py` | 월요일 스캔 세 역할의 지시문 생성기(저장소에서만 실행, LLM 호출 없음) |
 | `scan-read.cjs` | PC에서 월요일 스캔 결과를 읽는 도구(읽기 전용, SSH). 셋을 끈 10-25부터는 10-19 마지막 결과만 읽힌다. 주소 읽기·호스트 키를 `agy-login.cjs`에 내보낸다 |
-| `agy-login.cjs` | PC에서 서버 agy 로그인 화면을 이 터미널에 띄우는 도구(10-22, `node tools/argon-schedules/agy-login.cjs unmet25`). 비밀번호·토큰은 지나가지 않는다 |
+| `agy-login.cjs` | PC에서 서버 agy 로그인 화면을 이 터미널에 띄우는 도구(12-18, `node tools/argon-schedules/agy-login.cjs unmet29`). 비밀번호·토큰은 지나가지 않는다 |
 | `configuration/agy-settings.example.json` | 아래 복원 설명에 따라 별도 HOME의 `settings.json`에 반영하는 비밀값 없는 설정 예시 |
 
 예약 시각은 모두 `Asia/Seoul`이다. `Persistent=false`라 서버 중단 중 놓친 실행을 재부팅 때 몰아서 실행하지 않는다.

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
-/* 서버 아르곤 예약의 agy 로그인 창을 이 터미널에 띄운다 (2026-10-22, unmet25 예비 로그인).
+/* 서버 아르곤 예약의 agy 로그인 창을 이 터미널에 띄운다 (2026-12-18, unmet29 예비 로그인).
  *
- *   node tools/argon-schedules/agy-login.cjs unmet25     (또는 77yuhbs)
+ *   node tools/argon-schedules/agy-login.cjs unmet29     (또는 77yuhbs)
  *
  * 자동화 노드 synk-auto-1(옛 standby synk-company-2에서 2026-12-04 이전)의 지금 주소를 GCE API로 읽고
  * (scan-read.cjs와 같은 길·같은 정본 대조·같은 호스트 키 synk-auto), ssh -tt로 붙어
@@ -14,12 +14,12 @@
 const { spawn } = require('node:child_process');
 const { currentAddress, KEY, KNOWN, ALIAS } = require('./scan-read.cjs');
 
-const ACCOUNTS = new Set(['77yuhbs', 'unmet25']);
+const ACCOUNTS = new Set(['77yuhbs', 'unmet29']);
 
 async function main() {
   const account = process.argv[2];
   if (!ACCOUNTS.has(account)) {
-    console.error('사용: node tools/argon-schedules/agy-login.cjs unmet25|77yuhbs');
+    console.error('사용: node tools/argon-schedules/agy-login.cjs unmet29|77yuhbs');
     process.exitCode = 2;
     return;
   }
