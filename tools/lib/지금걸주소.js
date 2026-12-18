@@ -106,7 +106,15 @@ function 지금걸주소(선택, { 파일, 지금 = new Date(), 게시시각미�
     알림?.('게시 시각이 정해지지 않아 만료일이 있는 주소를 생략합니다.');
     return 빈값;
   }
-  return { 주소: 행.url, 끝줄: 안내[lang] + ' ' + 행.url };
+  let link = 행.url;
+  if (선택.계정) {
+    const accounts = require('../../docs/마케팅/sns-계정.json').accounts;
+    const account = accounts[선택.계정];
+    // 원장의 brand는 담당 조직이다. SHIFT 소속 두 제작 브랜드는 계정 키로 구분한다.
+    if (account?.platform !== 채널 || 선택.계정.split('-')[0] !== brand) throw Error('계정과 브랜드 또는 채널이 다릅니다.');
+    link = require('../SNS편성확인.cjs').accountLink(선택.계정, link, accounts);
+  }
+  return { 주소: link, 끝줄: 안내[lang] + ' ' + link };
 }
 
 function 원고해시(글) {
@@ -115,7 +123,13 @@ function 원고해시(글) {
 }
 
 function 이전끝줄제외(원문, 기록) {
-  if (!관리끝줄.has(기록?.문단) || 기록.원고해시 !== 원고해시(원문)) return 원문;
+  const 줄 = 기록?.문단;
+  if (typeof 줄 !== 'string' || 기록.원고해시 !== 원고해시(원문)) return 원문;
+  if (!관리끝줄.has(줄)) {
+    const tag = /\?from=([a-z0-9-]{1,40})$/.exec(줄);
+    if (!tag || !관리끝줄.has(줄.slice(0,tag.index)) ||
+        require('../../docs/마케팅/sns-계정.json').accounts[tag[1]]?.visitTag !== tag[1]) return 원문;
+  }
   const 글 = 원문.replace(/\r?\n$/, '');
   if (!글.endsWith(기록.문단)) return 원문;
   const 앞글 = 글.slice(0, -기록.문단.length);
@@ -321,14 +335,15 @@ function 원고주소적용(원문, 선택, 옵션) {
   let 본문 = 이전끝줄제외(원문, 옵션?.이전끝줄);
   const { 주소, 끝줄 } = 지금걸주소(선택, 옵션);
   if (!주소 || !본문.trim()) return { 본문, 자동끝줄: null };
-  const 정리 = 수집끄기정리(본문, 주소);
+  const 기본주소 = 주소.split('?')[0];
+  const 정리 = 수집끄기정리(본문, 기본주소);
   if (정리.바꿈.length) {
     본문 = 정리.글;
     옵션?.알림?.('체험 주소에서 수집 끄기 매개변수(nocount)를 제거했습니다.');
   }
   const 바꿈칸 = 정리.바꿈.length ? { 수집끄기바꿈: 정리.바꿈 } : {};
   // 기존 글만 비교한다. 다른 사이트 URL의 경로나 쿼리에 들어 있는 주소는 그 링크 전체에 속한다.
-  const 비교주소 = 주소.slice('https://'.length).replace(/\/$/, '');
+  const 비교주소 = 기본주소.slice('https://'.length).replace(/\/$/, '');
   for (const { 위치, 토큰, 명시 } of 링크찾기(본문)) {
     const { 주소토큰 } = 링크분리(본문, 위치, 토큰, 명시);
     if (수집끄기링크(주소토큰)) continue;

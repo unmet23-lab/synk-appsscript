@@ -144,7 +144,9 @@ function 제이슨판(문서, 선택, 옵션) {
   if (원고대상?.brand !== 대상.brand || 원고대상.채널 !== 대상.채널 || 원고대상.lang !== 대상.lang) {
     throw Error('원고.json의 브랜드, 채널 또는 언어가 대상 판과 다릅니다. 그 판의 초안을 입력해 주세요.');
   }
-  const 판 = 원고주소적용(원고.caption, 선택, { ...옵션, 이전끝줄: 원고.자동끝줄 });
+  if (선택.계정 && 원고.account && 선택.계정 !== 원고.account) throw Error('원고와 대상 계정이 다릅니다.');
+  const 계정 = 선택.계정 || (원고.account && require('../docs/마케팅/sns-계정.json').accounts[원고.account]?.visitTag);
+  const 판 = 원고주소적용(원고.caption, { ...선택, 계정 }, { ...옵션, 이전끝줄: 원고.자동끝줄 });
   if (판.본문 === 원고.caption && 판.자동끝줄?.문단 === 원고.자동끝줄?.문단
       && 판.자동끝줄?.원고해시 === 원고.자동끝줄?.원고해시) return 문서;
   원고.caption = 판.본문;
@@ -210,7 +212,7 @@ function 같은파일(원본, 대상) {
 function 실행(argv) {
   const 문자열 = { type: 'string' };
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true,
-    options: { 브랜드: 문자열, 채널: 문자열, 언어: 문자열, 시각: 문자열, 설정: 문자열 } });
+    options: { 브랜드: 문자열, 채널: 문자열, 언어: 문자열, 시각: 문자열, 설정: 문자열, 계정: 문자열 } });
   const [초안, 새파일] = positionals;
   if (초안 === '설정고정') {
     if (positionals.length !== 2 || path.extname(새파일).toLowerCase() !== '.json'
@@ -229,7 +231,7 @@ function 실행(argv) {
       : '이미 저장한 이 편의 주소 설정을 사용합니다.');
     return;
   }
-  const 선택 = { 브랜드: values.브랜드, 채널: values.채널, 언어: values.언어 };
+  const 선택 = { 브랜드: values.브랜드, 채널: values.채널, 언어: values.언어, 계정: values.계정 };
   if (positionals.length !== 2 || !주소선택(선택)) throw Error(사용법);
   const 형식 = path.extname(초안).toLowerCase();
   const 허용형식 = 선택.브랜드 === 'shift_blog' ? ['.md'] : ['.json', '.txt'];

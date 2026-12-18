@@ -588,13 +588,14 @@ test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡, 12-03 네�
   // 12-18 멕시코도 아래 유튜브 보류로 전환했다. 자동 쉼과 유호님이 정한 보류를 따로 센다.
   const 유튜브보류 = ['np', 'uz', 'mx', 'vn'].map(k => 'lab-' + k + '-youtube');
   const 전용원작 = ['us', 'br', 'jp', 'tw'].map(k => 'lab-' + k + '-youtube');
-  const 돌림제외 = [...유튜브보류, ...전용원작];
+  const 개별편성 = ['lab-uz-instagram','lab-mm-tiktok','lab-jp-instagram','lab-vn-instagram'];
+  const 돌림제외 = [...유튜브보류, ...전용원작, ...개별편성];
   const { blockedWhy } = require('../tools/게시장부.js');
   for (const id of [...유튜브보류, 'lab-in-youtube', 'lab-nz-youtube']) {
     assert.equal(real[id].dailyLine, undefined, id);
     assert.ok(real[id].dailyOff && blockedWhy(real[id]), id);
   }
-  for (const id of 전용원작) {
+  for (const id of [...전용원작, ...개별편성]) {
     assert.equal(real[id].dailyLine, undefined, id);
     assert.ok(real[id].dailyOff && !blockedWhy(real[id]), id);
   }
@@ -619,7 +620,7 @@ test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡, 12-03 네�
     if (a.dailyOff) {
       assert.equal(a.dailyLine, undefined, `${key}: 중단한 계정은 줄이 없다`);
       assert.ok(a.previousDailyLine, `${key}: 옛 줄 보존`);
-      if (!전용원작.includes(key)) assert.ok(a.dailyBlocked, key);
+      if (!전용원작.includes(key) && !개별편성.includes(key)) assert.ok(a.dailyBlocked, key);
     } else assert.ok(a.dailyLine, `${key}: 줄`);
     const line = a.dailyLine || a.previousDailyLine;
     assert.ok(T.validZone(a.timeZone) && /\//.test(a.timeZone), `${key}: IANA 시간대 ${a.timeZone}`);
