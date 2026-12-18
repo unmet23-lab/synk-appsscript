@@ -11,7 +11,8 @@ test('둘째 예약 대화가 열리지 않아도 첫째 자료를 보존한다'
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'synk-chat-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   let n=0,done=false;
-  const page={goto:async()=>{if(++n===2)throw Error('timeout')},waitForSelector:async()=>{},click:async()=>{},waitForFunction:async()=>{},
+  const page={goto:async url=>{if(++n===2)throw Error('timeout'); page.href=url},url:async()=>page.href,
+    waitForSelector:async()=>{},click:async()=>{},waitForFunction:async()=>{},
     evaluate:async()=>[['SYNK-COLLECT-BEGIN first\n{"cards":[],"report":"ok"}\nSYNK-COLLECT-END first','']]};
   const file=path.join(dir,'data.json');
   await collect(async()=>({page:()=>page,finish:async()=>{done=true}}),['first','second'].map(key=>({slot:0,label:key,key})),file,undefined,가리기주소);

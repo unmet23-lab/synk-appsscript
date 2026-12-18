@@ -82,11 +82,12 @@ function missing(c, now, exists = fs.existsSync, done = null) {
 // 이 함수는 글로 옮겨 ego 브라우저에서 돌리므로 밖의 이름을 쓰지 않는다. 꼴은 카드 스키마(카드스키마.json)다 — 답은 스키마에 있는 칸만 옮겨
 // 연락처 같은 모르는 칸을 PC 임시 파일에도 서버에도 넘기지 않는다(12-18 GB1). 옮긴 칸의 글도 서버와 같은 가리기(lib/가리기.mjs, 주소로 받는다)를
 // 거친 뒤에 임시 파일에 쓴다 — 보고서에 섞인 메일 · 전화번호가 PC에 가리기 전 글로 남지 않게(12-18 수집 서버 검수 b GB1).
-async function collect(taskSpace, items, file, 꼴, 가리기주소) {
+async function collect(createTaskSpace, items, file, 꼴, 가리기주소) {
   const 맞춤=(v,s)=>{if(v==null||!s)return v;if(Array.isArray(v))return s.items?v.map(x=>맞춤(x,s.items)):v.filter(x=>x===null||typeof x!=='object');if(typeof v==='object'){const o={};for(const k of Object.keys(s.properties||{}))if(Object.hasOwn(v,k))o[k]=맞춤(v[k],s.properties[k]);return o}return v};
   const {모두가리기} = await import(가리기주소);
   const fs = await import('node:fs/promises');
-  const task = await taskSpace('SYNK 수집 누락 확인');
+  // 예약 계정 번호는 로그인한 프로필 안에서만 유효하다. 이전 실행이 남긴 공간은 재사용하지 않는다.
+  const task = await createTaskSpace('SYNK 수집 누락 확인 '+Date.now(), {profileId:'Profile 7'});
   const data = [];
   try {
     const p = task.page('p1');
@@ -95,11 +96,15 @@ async function collect(taskSpace, items, file, 꼴, 가리기주소) {
     for (const label of [...new Set(items.map(x=>x.label))]) {
       const group = items.filter(x=>x.label===label);
       try {
-      await p.goto('https://gemini.google.com/u/'+group[0].slot+'/scheduled?hl=en',{timeout:40000,waitUntil:'domcontentloaded'});
-      await p.waitForSelector('text=SYNK 수집 · '+label,{timeout:18000});
-      await p.click('text=SYNK 수집 · '+label);
-      await p.waitForSelector('text=Go to chat',{timeout:15000});
-      await p.click('text=Go to chat');
+      const 예약 = new URL('https://gemini.google.com/u/'+group[0].slot+'/scheduled?hl=en');
+      const 단추 = 'loc=role:button[name*="SYNK 수집 · '+label+'"]';
+      await p.goto(예약.href,{timeout:40000,waitUntil:'domcontentloaded'});
+      await p.waitForSelector(단추,{timeout:18000});
+      const 현재 = new URL(await p.url());
+      if (현재.origin!==예약.origin || 현재.pathname!==예약.pathname) throw Error('예약 계정 이동');
+      await p.click(단추);
+      await p.waitForSelector('loc=role:button[name="Go to chat"]',{timeout:15000});
+      await p.click('loc=role:button[name="Go to chat"]');
       // 끝 표식을 기다리다 시간이 다 돼도 읽는다 — 시작 표식만 보이는 잘린 회차를 「읽지 못함」으로 세려고(12-18 GB3). 아무 회차도 보이지 않으면 실패로 센다.
       // 끝 표식은 이번에 받을 회차의 것만 센다 — 앞 회차 답의 끝 표식으로 기다림이 바로 끝나 오늘 답을 놓치지 않게(12-18 수집 서버 검수 b GB11).
       // 받을 회차가 여럿이면(70시간 창) 모든 회차의 끝 표식이 보일 때까지 기다린다 — 어제 답이 먼저 보였다고 늦게 그려지는 오늘 답을 놓치지 않게
@@ -169,7 +174,7 @@ async function 받아넘기기(waiting, slots, now) {
   try {
     const 꼴=JSON.parse(fs.readFileSync(path.join(__dirname,'카드스키마.json'),'utf8'));
     const 가리기주소=pathToFileURL(path.join(__dirname,'lib','가리기.mjs')).href;
-    fs.writeFileSync(script,'await ('+collect.toString()+')(taskSpace,'+JSON.stringify(items)+','+JSON.stringify(file)+','+JSON.stringify(꼴)+','+JSON.stringify(가리기주소)+');',{flag:'wx'});
+    fs.writeFileSync(script,'await ('+collect.toString()+')(createTaskSpace,'+JSON.stringify(items)+','+JSON.stringify(file)+','+JSON.stringify(꼴)+','+JSON.stringify(가리기주소)+');',{flag:'wx'});
     const r=spawnSync('ego-browser',['nodejs','-e','await import('+JSON.stringify(pathToFileURL(script).href)+')'],{windowsHide:true,timeout:240000});
     if (r.status!==0 || !fs.existsSync(file)) throw Error('browser');
     const {data,failed,unreadable=0,unseen=0}=JSON.parse(fs.readFileSync(file,'utf8'));

@@ -380,14 +380,15 @@ const 새화면답 = (key, json, { 끝 = true } = {}) => new 요소('model-respo
 const 가리기주소 = pathToFileURL(path.join(코드, 'lib', '가리기.mjs')).href;
 // 판정을 주면 조건 함수의 답(참 · 거짓)과 시간이 다 된 것('시간 초과')을 차례로 적고, 불림을 주면 기다림을 부른 인자(받을 회차 열쇠들)를 적는다
 // (수집 서버 d 검수 GPT B3: 기다림이 어떤 글에서 끝나고 일마다 몇 번 불리는지까지 본다).
-const 대화읽기 = async (t, 답들, keys, 꼴, { 늦게 = [], 판정 = [], 불림 = [] } = {}) => {
+const 대화읽기 = async (t, 답들, keys, 꼴, { 늦게 = [], 판정 = [], 불림 = [], 이동, 누름 = [], 기다림 = [] } = {}) => {
   const { collect } = require('../tools/수집서버/대화복구.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-chat-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const 전 = globalThis.document;
   globalThis.document = { querySelectorAll: (sel) => (sel === 'model-response' ? 답들 : []), createTextNode: (글) => new 글마디(글) };
   const page = {
-    goto: async () => {}, waitForSelector: async () => {}, click: async () => {},
+    goto: async (url) => { page.href = 이동 ?? url; }, url: async () => page.href,
+    waitForSelector: async (s) => { 기다림.push(s); }, click: async (s) => { 누름.push(s); },
     // 실제처럼 조건 함수를 문서에 돌리고, 끝 표식이 없으면 시간이 다 된 것으로 던진다. 늦게 줄 답이 있으면 첫 판정이 거짓일 때 화면에 더하고
     // 다시 본다(기다리는 사이에 늦게 그려지는 답, 수집 서버 c 검수 GB3).
     waitForFunction: async (fn, arg) => {
@@ -403,10 +404,30 @@ const 대화읽기 = async (t, 답들, keys, 꼴, { 늦게 = [], 판정 = [], �
   };
   const file = path.join(dir, 'data.json');
   const items = keys.map((d) => ({ slot: 8, label: 'lecturer-gemini', key: `lecturer-gemini@${d}`, section: 'lecturer' }));
-  try { await collect(async () => ({ page: () => page, finish: async () => {} }), items, file, 꼴, 가리기주소); }
+  try { await collect(async (name, options) => {
+    assert.equal(options.profileId, 'Profile 7');
+    return { page: () => page, finish: async () => {} };
+  }, items, file, 꼴, 가리기주소); }
   finally { if (전 === undefined) delete globalThis.document; else globalThis.document = 전; }
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 };
+
+test('PC 대화 받기: 로그인한 프로필의 예약 단추와 대화 단추를 차례로 기다리고 누른다', async (t) => {
+  const 누름 = [], 기다림 = [];
+  await 대화읽기(t, [], ['2026-12-19T08:00'], undefined, { 누름, 기다림 });
+  const 단추 = ['loc=role:button[name*="SYNK 수집 · lecturer-gemini"]', 'loc=role:button[name="Go to chat"]'];
+  assert.deepEqual(기다림, 단추);
+  assert.deepEqual(누름, 단추);
+});
+
+test('PC 대화 받기: 다른 계정이나 로그인 화면으로 이동하면 같은 이름의 예약이 보여도 열지 않는다', async (t) => {
+  for (const 이동 of ['https://gemini.google.com/u/0/scheduled', 'https://accounts.google.com/u/8/scheduled']) {
+    const 누름 = [];
+    const 답 = await 대화읽기(t, [], ['2026-12-19T08:00'], undefined, { 이동, 누름 });
+    assert.deepEqual(누름, []);
+    assert.deepEqual(답, { data: [], failed: 1, unreadable: 0, unseen: 0 });
+  }
+});
 
 test('PC 대화 받기(GA9 · GB1): 새 Gemini 화면의 접힌 코드 칸 속 JSON을 실제 읽기 함수로 읽고, 카드 스키마에 없는 칸(연락처 같은)은 넘기지 않는다', async (t) => {
   const 꼴 = JSON.parse(fs.readFileSync(path.join(코드, '카드스키마.json'), 'utf8'));
