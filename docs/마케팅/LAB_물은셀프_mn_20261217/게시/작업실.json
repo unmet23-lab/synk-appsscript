@@ -1,0 +1,29 @@
+{
+  "도구": "tools/작업실예약.js",
+  "작업실": "https://workspace.synk.im",
+  "시작": "2026-12-18T22:21:43.315Z",
+  "자산": {
+    "docs/마케팅/LAB_물은셀프_mn_20261217/게시/01-ig-fb-mn/video.mp4": "673f0208-d903-4b10-9a4b-e7fcff367a5f"
+  },
+  "판": [
+    {
+      "계정": "lab-instagram",
+      "채널": "cb94bc7e-54e1-465f-8cc5-d64f41bb4c9a",
+      "작업": "8d4d76dae8d828b8ebb88181da3d678733502285d110612cb36f2332df0bb5fd",
+      "시각": "2026-12-19T21:00:00+09:00",
+      "영상": "docs/마케팅/LAB_물은셀프_mn_20261217/게시/01-ig-fb-mn/video.mp4",
+      "지문": "191ae6588c8708cafb0e59ef3fd8edb44260e0315702837e9af3f8cbb0f7e57b"
+    },
+    {
+      "계정": "lab-youtube",
+      "채널": "26ee82b6-9206-4ebe-959c-d9183755a3ad",
+      "작업": "9f3f4c9df9374b7528731f7d6dccddb95562917ecdecc70cfcf27daee06d21b5",
+      "시각": "2026-12-19T21:00:00+09:00",
+      "영상": "docs/마케팅/LAB_물은셀프_mn_20261217/게시/01-ig-fb-mn/video.mp4",
+      "지문": "191ae6588c8708cafb0e59ef3fd8edb44260e0315702837e9af3f8cbb0f7e57b"
+    }
+  ],
+  "postId": "a24e5747-4f30-47e5-a474-7a95106e9fb1",
+  "자동게시": true,
+  "끝": "2026-12-18T22:21:47.982Z"
+}
