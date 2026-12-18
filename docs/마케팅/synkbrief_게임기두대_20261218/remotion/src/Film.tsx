@@ -64,7 +64,7 @@ export const Crack: React.FC<{ from: number; at: number; cx: number; cy: number;
   const t = from + f / FPS;
   const p = interpolate(t, [at, at + 0.35], [0, 1], { ...clamp, easing: EASE_OUT });
   if (p <= 0) return null;
-  const flash = interpolate(t, [at, at + 0.05, at + 0.25], [0, 0.35, 0], clamp);
+  const flash = interpolate(t, [at, at + 0.05, at + 0.25], [0, 0.55, 0], clamp);
   const len = 520 * scale;
   return (
     <AbsoluteFill style={{ zIndex: 4, pointerEvents: 'none' }}>
@@ -76,7 +76,7 @@ export const Crack: React.FC<{ from: number; at: number; cx: number; cy: number;
           const my = cy + Math.sin(a) * L * 0.5 + (i % 3 ? -10 : 12) * scale;
           const ex = cx + Math.cos(a) * L;
           const ey = cy + Math.sin(a) * L;
-          return <polyline key={i} points={`${cx},${cy} ${mx},${my} ${ex},${ey}`} fill="none" stroke="rgba(255,255,255,0.92)" strokeWidth={(i % 3 ? 3 : 5) * scale} strokeLinejoin="miter" style={{ filter: 'drop-shadow(0 0 3px rgba(0,0,0,0.65))' }} />;
+          return <polyline key={i} points={`${cx},${cy} ${mx},${my} ${ex},${ey}`} fill="none" stroke="rgba(255,255,255,0.92)" strokeWidth={(i % 3 ? 5 : 8) * scale} strokeLinejoin="miter" style={{ filter: 'drop-shadow(0 0 3px rgba(0,0,0,0.65))' }} />;
         })}
         {[60, 120].map((r, i) => (
           <circle key={`r${i}`} cx={cx} cy={cy} r={r * scale * p} fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth={2 * scale} strokeDasharray={`${18 * scale} ${26 * scale}`} />
@@ -138,7 +138,7 @@ const Card: React.FC = () => {
       <Img src={staticFile('img/i_lookup.jpg')} style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 1920, objectFit: 'cover', opacity: 0.55, transform: `scale(${1.04 + (f / FPS) * 0.02})` }} />
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(10,10,10,1) 0px, rgba(10,10,10,0.95) 720px, rgba(10,10,10,0.6) 1300px, rgba(10,10,10,0.4) 100%)' }} />
       <p style={{ position: 'absolute', left: X, top: 292, margin: 0, fontFamily: KO, fontSize: 34, fontWeight: 700, letterSpacing: '0.01em', lineHeight: 1.2, whiteSpace: 'nowrap', color: '#fff' }}>
-        창구 확인 세 줄<span style={{ fontWeight: 500, opacity: 0.7, marginLeft: 16 }}>저장해 두세요</span>
+        우리 가게에서 막으려면<span style={{ fontWeight: 500, opacity: 0.7, marginLeft: 16 }}>저장해 두세요</span>
       </p>
       <div style={{ position: 'absolute', inset: 0, transform: `scale(${1 + (f / FPS) * 0.015})`, transformOrigin: '84px 600px' }}>
         <div style={line(400, 100)}>{rich(CARD.head[0])}</div>
@@ -214,7 +214,7 @@ export const Cover: React.FC = () => (
   <AbsoluteFill style={{ background: BG }}>
     <Img src={staticFile('img/i_counter.jpg')} style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 1920, objectFit: 'cover' }} />
     <TopShade h={760} />
-    <TagLine b="AI 재연" i="2026년 11월 미국에서 실제로 있었던 일" />
+    <TagLine b="AI 재연 장면" i="2026년 11월 미국 실제 사건" />
     <div style={{ position: 'absolute', left: X, top: TEXT_TOP, fontFamily: KO, fontWeight: 800, fontSize: 108, letterSpacing: '-0.045em', lineHeight: 1.1, color: '#fff', whiteSpace: 'nowrap', zIndex: 5 }}>
       <div>휴대폰 화면 하나로</div>
       <div>게임기 <span style={{ color: BUTTER }}>두 대</span></div>

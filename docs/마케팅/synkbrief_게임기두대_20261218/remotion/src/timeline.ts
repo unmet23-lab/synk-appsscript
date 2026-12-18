@@ -20,7 +20,7 @@ export const VO: { id: string; t: number }[] = [
 ];
 
 export const BEAT = {
-  crack: 1.5, // 첫 2초 안 — 체크 화면에 금
+  crack: 1.1, // 첫 2초 안 — 체크 화면에 금(r1 GPT 무음 「작음」 → 앞당기고 굵게)
   two: 0.15 + 1.87, // 「두 대」
   dollar: 6.8 + 0.05, // 「1,168달러어치」
   free: 6.8 + 1.21, // 「계산도 안 했는데」
@@ -44,39 +44,40 @@ export const CUTS: Cut[] = [
   { a: 11.3, b: 13.85, vid: 'o_lookup', from: 0, k: 1, y: 260, push: 0.06, shadeH: 760, zoomAt: BEAT.nobody, zoomTo: 1.18, zoomO: '78% 25%' }, // 반전 — 빈 조회 화면
   { a: 13.85, b: 17.35, vid: 'o_counter2', from: 0.5, k: 1.35, x: -190, y: -160, push: 0.06, shadeH: 760 }, // 폰 체크를 크게 — 「AI로」에 금이 번진다
   { a: 17.35, b: CARD_FROM, vid: 'o_car', from: 0, k: 1, y: 220, push: 0.05, shadeH: 760 }, // 차 뒷좌석의 상자들
-  { a: SHARE_FROM, b: END_FROM, vid: 'o_lookup', from: 1.2, k: 1.12, x: -80, y: 120, push: 0.05, shadeH: 760, zoomO: '70% 40%' }, // 끝 3초 — 키패드에 주문 번호
+  { a: SHARE_FROM, b: END_FROM, vid: 'o_counter2', from: 1.5, k: 1.35, x: -190, y: -160, push: 0.06, shadeH: 760 }, // 끝 3초 — 금 간 체크 화면을 크게 다시(r1 haiku · GPT 「흐지부지」)
 ];
 
 // 화면 금 — 그 칸 안의 초(시작 · 다 퍼짐)와 중심
 export const CRACKS: { a: number; b: number; at: number; cx: number; cy: number; scale: number }[] = [
   { a: 0, b: 3.6, at: BEAT.crack, cx: 600, cy: 1260, scale: 1 },
   { a: 13.85, b: 17.35, at: BEAT.ai, cx: 640, cy: 1080, scale: 1.4 },
+  { a: SHARE_FROM, b: END_FROM, at: SHARE_FROM - 0.4, cx: 640, cy: 1240, scale: 1.05 }, // 금이 큰 글을 가로지르지 않게
 ];
 
 // 위 작은 줄 — 칸마다 무엇인지 밝힌다(재연 · 출처)
 export type Tag = { a: number; b: number; head: string; tail: string };
 export const TAGS: Tag[] = [
-  { a: 0, b: 3.6, head: 'AI 재연', tail: '2026년 11월 미국에서 실제로 있었던 일' },
-  { a: 3.6, b: 6.8, head: 'AI 재연', tail: '20대 여성, 계산하지 않은 게임기' },
-  { a: 6.8, b: 11.3, head: 'AI 재연', tail: 'PS5 한 대와 스위치 한 대' },
-  { a: 11.3, b: 13.85, head: '경찰', tail: '주문한 사람도, 배달 기사도 없었다' },
+  { a: 0, b: 3.6, head: 'AI 재연 장면', tail: '2026년 11월 미국 실제 사건' },
+  { a: 3.6, b: 6.8, head: 'AI 재연 장면', tail: '20대 여성, 계산하지 않은 게임기' },
+  { a: 6.8, b: 11.3, head: 'AI 재연 장면', tail: 'PS5 한 대와 스위치 한 대' },
+  { a: 11.3, b: 13.85, head: '경찰 조사', tail: '주문한 사람도, 배달 기사도 없었다' },
   { a: 13.85, b: 17.35, head: '직원들의 판단', tail: 'AI로 만든 앱으로 보인다' },
   { a: 17.35, b: CARD_FROM, head: '출처', tail: '미국 KFOR 보도(2026년 12월)' },
-  { a: SHARE_FROM, b: END_FROM, head: 'AI 재연', tail: '창구에서 주문 번호로 확인' },
+  { a: SHARE_FROM, b: END_FROM, head: 'AI 재연 장면', tail: '2026년 11월 미국 실제 사건' },
 ];
 
 // 큰 글 = 말. at = 줄마다 뜨는 초(첫 줄은 구성 첫 프레임부터). [ ] = 버터 글자(화면마다 한 곳)
 export type Line = { lines: string[]; from: number; to: number; at: number[]; size: number };
 export const LINES: Line[] = [
-  { lines: ['휴대폰 화면 하나로'], from: 0, to: BEAT.two - 0.25, at: [0], size: 112 },
-  { lines: ['휴대폰 화면 하나로', '게임기 [두 대]'], from: BEAT.two - 0.25, to: 3.6, at: [0, BEAT.two - 0.25], size: 112 },
+  { lines: ['휴대폰 화면 하나로'], from: 0, to: BEAT.crack, at: [0], size: 112 },
+  { lines: ['가짜 폰 화면 하나로', '게임기 [두 대]'], from: BEAT.crack, to: 3.6, at: [BEAT.crack, BEAT.crack + 0.25], size: 112 }, // r1 sonnet · GPT 「금이 왜 가나」
   { lines: ['마트 창구에서', '[배달 기사 앱] 화면을'], from: 3.6, to: 6.8, at: [3.6, 3.6 + 1.3], size: 108 },
   { lines: ['[1,168달러]어치', '계산도 안 하고'], from: 6.8, to: 6.8 + 2.25, at: [6.8, BEAT.free - 0.05], size: 112 },
   { lines: ['직원은 모르고', '그냥 보내 줬다'], from: 6.8 + 2.25, to: 11.3, at: [6.8 + 2.25, 6.8 + 3.55], size: 112 },
-  { lines: ['그 주문', '[아무도] 안 했다'], from: 11.3, to: 13.85, at: [11.3, BEAT.nobody - 0.05], size: 116 },
+  { lines: ['나중에 확인해 보니', '[아무도] 주문 안 했다'], from: 11.3, to: 13.85, at: [11.3, BEAT.nobody - 0.05], size: 108 }, // r1 sonnet · GPT 「왜 다시 창구에서 조회하나」
   { lines: ['그 앱 화면은', '[AI로 만든] 가짜 같다'], from: 13.85, to: 17.35, at: [13.85, BEAT.ai - 0.05], size: 104 },
   { lines: ['그날 바로 [체포]', '차에선 새 상자 여럿'], from: 17.35, to: CARD_FROM, at: [17.35, BEAT.boxes - 0.05], size: 108 },
-  { lines: ['우리 화면에서', '[주문 번호]로 확인'], from: SHARE_FROM, to: SHARE_FROM + 1.05, at: [SHARE_FROM, SHARE_FROM], size: 112 },
+  { lines: ['폰 화면 말고', '[주문 번호]로 확인'], from: SHARE_FROM, to: SHARE_FROM + 1.05, at: [SHARE_FROM, SHARE_FROM], size: 112 },
   { lines: ['카운터에서 일하는', '[가족]에게 보내 주세요'], from: SHARE_FROM + 1.05, to: END_FROM, at: [SHARE_FROM + 1.05, SHARE_FROM + 1.05], size: 104 },
 ];
 
