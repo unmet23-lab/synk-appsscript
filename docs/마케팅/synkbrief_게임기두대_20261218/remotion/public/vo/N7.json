@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N7",
+ "text": "손님 폰 화면 말고, 우리 화면에서 주문 번호로 확인하세요.",
+ "dur": 3.143,
+ "words": [
+  {
+   "text": "손님",
+   "start": 0.03,
+   "end": 0.309
+  },
+  {
+   "text": "폰",
+   "start": 0.353,
+   "end": 0.456
+  },
+  {
+   "text": "화면",
+   "start": 0.515,
+   "end": 0.706
+  },
+  {
+   "text": "말고,",
+   "start": 0.75,
+   "end": 0.97
+  },
+  {
+   "text": "우리",
+   "start": 1.396,
+   "end": 1.513
+  },
+  {
+   "text": "화면에서",
+   "start": 1.572,
+   "end": 1.909
+  },
+  {
+   "text": "주문",
+   "start": 1.968,
+   "end": 2.203
+  },
+  {
+   "text": "번호로",
+   "start": 2.247,
+   "end": 2.482
+  },
+  {
+   "text": "확인하세요.",
+   "start": 2.526,
+   "end": 3.143
+  }
+ ],
+ "source": {
+  "key": "d6f2532a570aa8b3733b0cbe1096f356",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1219,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 157
+ }
+}

@@ -1,0 +1,89 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "마트 직원들은 그 앱 화면이 AI로 만든 가짜 같다고 봤어요.",
+ "dur": 3.23,
+ "words": [
+  {
+   "text": "마트",
+   "start": 0.03,
+   "end": 0.215
+  },
+  {
+   "text": "직원들은",
+   "start": 0.254,
+   "end": 0.704
+  },
+  {
+   "text": "그",
+   "start": 0.928,
+   "end": 0.994
+  },
+  {
+   "text": "앱",
+   "start": 1.047,
+   "end": 1.166
+  },
+  {
+   "text": "화면이",
+   "start": 1.206,
+   "end": 1.497
+  },
+  {
+   "text": "AI로",
+   "start": 1.602,
+   "end": 1.933
+  },
+  {
+   "text": "만든",
+   "start": 1.972,
+   "end": 2.184
+  },
+  {
+   "text": "가짜",
+   "start": 2.237,
+   "end": 2.461
+  },
+  {
+   "text": "같다고",
+   "start": 2.501,
+   "end": 2.739
+  },
+  {
+   "text": "봤어요.",
+   "start": 2.778,
+   "end": 3.23
+  }
+ ],
+ "source": {
+  "key": "dcb43d89e58923bd6ae4d28f456bb52d",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1219,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 129
+ }
+}

@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "그날 바로 붙잡혔는데, 차에선 뜯지 않은 상자가 여럿 나왔죠.",
+ "dur": 3.168,
+ "words": [
+  {
+   "text": "그날",
+   "start": 0.02,
+   "end": 0.226
+  },
+  {
+   "text": "바로",
+   "start": 0.265,
+   "end": 0.419
+  },
+  {
+   "text": "붙잡혔는데,",
+   "start": 0.471,
+   "end": 1.037
+  },
+  {
+   "text": "차에선",
+   "start": 1.372,
+   "end": 1.656
+  },
+  {
+   "text": "뜯지",
+   "start": 1.694,
+   "end": 1.913
+  },
+  {
+   "text": "않은",
+   "start": 1.952,
+   "end": 2.081
+  },
+  {
+   "text": "상자가",
+   "start": 2.119,
+   "end": 2.39
+  },
+  {
+   "text": "여럿",
+   "start": 2.441,
+   "end": 2.635
+  },
+  {
+   "text": "나왔죠.",
+   "start": 2.673,
+   "end": 3.168
+  }
+ ],
+ "source": {
+  "key": "d880012a4cb1f51ce782088ffffbe49b",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1219,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 162
+ }
+}

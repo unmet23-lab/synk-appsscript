@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "미국의 한 마트 창구에서, 배달 기사 앱 화면을 내밀었죠.",
+ "dur": 2.97,
+ "words": [
+  {
+   "text": "미국의",
+   "start": 0.02,
+   "end": 0.28
+  },
+  {
+   "text": "한",
+   "start": 0.334,
+   "end": 0.43
+  },
+  {
+   "text": "마트",
+   "start": 0.471,
+   "end": 0.662
+  },
+  {
+   "text": "창구에서,",
+   "start": 0.703,
+   "end": 1.155
+  },
+  {
+   "text": "배달",
+   "start": 1.373,
+   "end": 1.606
+  },
+  {
+   "text": "기사",
+   "start": 1.647,
+   "end": 1.811
+  },
+  {
+   "text": "앱",
+   "start": 1.893,
+   "end": 2.016
+  },
+  {
+   "text": "화면을",
+   "start": 2.057,
+   "end": 2.331
+  },
+  {
+   "text": "내밀었죠.",
+   "start": 2.372,
+   "end": 2.97
+  }
+ ],
+ "source": {
+  "key": "5a31e081da86a42f324450bac7c7ee59",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1219,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 148
+ }
+}

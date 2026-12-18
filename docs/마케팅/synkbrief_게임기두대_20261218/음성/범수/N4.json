@@ -1,0 +1,74 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "그런데 그 주문, 아무도 한 적이 없었어요.",
+ "dur": 2.269,
+ "words": [
+  {
+   "text": "그런데",
+   "start": 0.02,
+   "end": 0.291
+  },
+  {
+   "text": "그",
+   "start": 0.367,
+   "end": 0.427
+  },
+  {
+   "text": "주문,",
+   "start": 0.487,
+   "end": 0.774
+  },
+  {
+   "text": "아무도",
+   "start": 1.166,
+   "end": 1.377
+  },
+  {
+   "text": "한",
+   "start": 1.422,
+   "end": 1.497
+  },
+  {
+   "text": "적이",
+   "start": 1.543,
+   "end": 1.693
+  },
+  {
+   "text": "없었어요.",
+   "start": 1.739,
+   "end": 2.269
+  }
+ ],
+ "source": {
+  "key": "559ff7b711f3fe7083f976c9512eabc6",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1219,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 139
+ }
+}

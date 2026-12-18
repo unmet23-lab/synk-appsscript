@@ -1,0 +1,94 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "휴대폰 화면 하나 보여 주고, 게임기 두 대를 그냥 들고 나갔어요.",
+ "dur": 3.198,
+ "words": [
+  {
+   "text": "휴대폰",
+   "start": 0.03,
+   "end": 0.358
+  },
+  {
+   "text": "화면",
+   "start": 0.397,
+   "end": 0.568
+  },
+  {
+   "text": "하나",
+   "start": 0.607,
+   "end": 0.725
+  },
+  {
+   "text": "보여",
+   "start": 0.764,
+   "end": 0.922
+  },
+  {
+   "text": "주고,",
+   "start": 0.961,
+   "end": 1.132
+  },
+  {
+   "text": "게임기",
+   "start": 1.485,
+   "end": 1.8
+  },
+  {
+   "text": "두",
+   "start": 1.866,
+   "end": 1.931
+  },
+  {
+   "text": "대를",
+   "start": 1.984,
+   "end": 2.18
+  },
+  {
+   "text": "그냥",
+   "start": 2.22,
+   "end": 2.403
+  },
+  {
+   "text": "들고",
+   "start": 2.442,
+   "end": 2.626
+  },
+  {
+   "text": "나갔어요.",
+   "start": 2.665,
+   "end": 3.198
+  }
+ ],
+ "source": {
+  "key": "9f589e1f5524f0989424ba0b455b295c",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1219,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 157
+ }
+}

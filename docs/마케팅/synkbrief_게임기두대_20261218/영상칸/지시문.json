@@ -1,0 +1,25 @@
+{
+ "공통": "One continuous shot, no cuts, for the whole clip. The camera is locked off exactly as in the start frame except a very slow push-in: no pan, no tilt, no shake. Keep the exact photorealistic cinematic look, light, colours and every object of the start frame to the last frame. No faces ever appear: heads of all people stay out of frame above the top edge for the whole shot; no new people come in. Hands keep exactly the same skin, age and sleeves from the first to the last frame, each hand always has exactly five fingers. Any phone screen keeps exactly what it shows in the start frame, sharp and unchanged; any monitor keeps its plain screen; no text appears anywhere. All grey and white boxes keep the same plain surfaces with no printing. Only small, natural, believable movement, as written in ACTION. Nobody speaks. No subtitles, no logos. No music.",
+ "클립": [
+  {
+   "id": "o_counter",
+   "prompt": "ACTION: from 0 s the customer's hand holds the phone steady toward the clerk while the clerk's thumbs-up hand gives one small confident nod-like bob; at 1.5 s the clerk lowers the thumbs-up hand out of frame; at 2 s the customer's hand draws the phone back toward herself and her other hand in the same black puffer sleeve reaches in from the bottom left and slides the two stacked grey boxes toward herself off the edge of the counter. Very slow push-in toward the green check."
+  },
+  {
+   "id": "o_counter2",
+   "prompt": "ACTION: the whole shot is calm. From 0 s the customer's hand slides the phone a little closer across the counter toward the clerk and holds it there steady, the green check screen always facing up toward the camera and fully inside the frame; the clerk's thumbs-up hand stays up and still for the whole clip. The stacked grey boxes do not move. Very slow push-in toward the green check, the phone stays centred."
+  },
+  {
+   "id": "o_exit",
+   "prompt": "ACTION: from 0 s the customer walks steadily toward the open doors with small even steps, the two stacked grey boxes held against her chest, her head always out of frame above the top edge; the glass doors stay open. The camera follows slowly behind her at the same distance."
+  },
+  {
+   "id": "o_car",
+   "prompt": "ACTION: from 0 s the gloved hand swings the rear door further open by a little and holds it; at 1.5 s the other gloved hand lifts the top small white box slightly and sets it back down. All other boxes stay still in their wrapping. Very slow push-in toward the pile of boxes."
+  },
+  {
+   "id": "o_lookup",
+   "prompt": "ACTION: from 0 s the clerk's right index finger presses four keys one by one on the keypad at an even pace; the monitor stays plain white with the same empty grey box; the customer's hand holding the phone face down does not move. Very slow push-in toward the keypad and the monitor."
+  }
+ ]
+}

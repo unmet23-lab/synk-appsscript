@@ -1,0 +1,48 @@
+{
+ "_예산": 240,
+ "o_counter": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_counter",
+  "key": "draws the phone back"
+ },
+ "o_counter2": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_counter",
+  "key": "slides the phone a little closer"
+ },
+ "o_exit": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_exit",
+  "key": "walks steadily toward the open doors"
+ },
+ "o_car": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_car",
+  "key": "swings the rear door further open"
+ },
+ "o_lookup": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_lookup",
+  "key": "presses four keys one by one"
+ }
+}

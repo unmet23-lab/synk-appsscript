@@ -1,0 +1,64 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N8",
+ "text": "카운터에서 일하는 가족에게 보내 주세요.",
+ "dur": 1.914,
+ "words": [
+  {
+   "text": "카운터에서",
+   "start": 0.02,
+   "end": 0.526
+  },
+  {
+   "text": "일하는",
+   "start": 0.57,
+   "end": 0.823
+  },
+  {
+   "text": "가족에게",
+   "start": 0.868,
+   "end": 1.24
+  },
+  {
+   "text": "보내",
+   "start": 1.3,
+   "end": 1.463
+  },
+  {
+   "text": "주세요.",
+   "start": 1.508,
+   "end": 1.914
+  }
+ ],
+ "source": {
+  "key": "0d62408dbc13aa3547cea64e88d15c58",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1219,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 151
+ }
+}
