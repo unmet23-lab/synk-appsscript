@@ -222,12 +222,22 @@ test('harness inventory, analysis and host summary agree across engines, includi
   assert.ok(original.files.some(f => f.path === 'orphan.js' && f.category === 'orphan'));
 });
 
-test('the first entry beyond the project limit returns the complete allowed prefix', async t => {
+// Creating 50,000 files is setup, not the work under test. On a busy Windows
+// system disk it alone outlasted the related-test runner's 120 s per-test
+// default (12-18). Each scan keeps 120 s, the deadline the product gives one
+// harness inventory call, so a slow or stuck engine still fails. Only the
+// fixture may take up to 14 minutes, just under the runner's 15-minute batch
+// limit, which still bounds the whole run.
+test('the first entry beyond the project limit returns the complete allowed prefix', {timeout: 840000}, async t => {
   const dir = fixture(t);
   const {LIMITS} = require('../desktop/src/harness-clean-fs.cjs');
   const max = LIMITS.maxEntries;
+  const made = performance.now();
   for (let i = 0; i < max; i++) fs.writeFileSync(path.join(dir, i + '.txt'), '');
-  const scan = async mode => (await native.harnessFastInventory(dir, {env: env(mode)})).inventory;
+  t.diagnostic('limit fixture ' + max + ' files ' + Math.round(performance.now() - made) + ' ms');
+  const scanned = performance.now();
+  const scan = async mode =>
+    (await native.harnessFastInventory(dir, {env: env(mode), signal: AbortSignal.timeout(120000)})).inventory;
   const full = await scan(modes[0]);
   assert.equal(full.files.length, max);
   assert.deepEqual(full.issues, []);
@@ -243,6 +253,7 @@ test('the first entry beyond the project limit returns the complete allowed pref
     assert.equal(accepted.size, max);
     assert.deepEqual(names.filter(name => !accepted.has(name)), [partial.issues[0].path]);
   }
+  t.diagnostic('limit scans ' + Math.round(performance.now() - scanned) + ' ms');
 });
 
 test('verify ignores control messages and aborts without consuming cancel as a check', {timeout: 30000}, async t => {
