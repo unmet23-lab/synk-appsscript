@@ -253,18 +253,27 @@ test('장면 그림과 문의 사진에 쓰인 앞 읽기 사진은 다시 읽�
   const row=r.stored();
   f.app.store.put('clientProjects',row.id,{...row,messages:[...(row.messages||[]),{id:'00000000-0000-4000-8000-0000000000aa',text:'이 사진으로요',visibility:'customer',author:'customer',authorName:'합성 고객',at:'2026-12-18T00:00:00.000Z',resolved:false,photos:[photo]}]});
   next=goodRead('둘째 읽기',2);
+  const disk=new Set(await f.files());
   const second=await r.read({url:'https://shop.example.com/p/wood2'});assert.equal(second.status,200,second.text);
   assert.deepEqual(second.data.dropped,[logo],'쓰이지 않은 로고만 뗀다');
   const ids=r.stored().studio.request.files.map(file=>file.id);
   assert.ok(ids.includes(scene),'장면 그림에 쓰인 사진은 남는다');assert.ok(ids.includes(photo),'문의 사진은 남는다');
+  // 의뢰서 칸만이 아니라 자산과 디스크 파일, 미디어 주소도 남는다(아스트라 1218 GA11). 디스크에서 사라진 것은 뗀 로고 하나뿐이다.
+  const assets=r.stored().studio.assets.map(asset=>asset.id);
+  assert.ok(assets.includes(scene)&&assets.includes(photo),'남긴 사진의 자산');assert.equal(assets.includes(logo),false,'뗀 로고는 자산에서도 빠진다');
+  const after=new Set(await f.files());assert.equal([...disk].filter(name=>!after.has(name)).length,1,'디스크에서 지운 파일은 뗀 로고 하나');
+  for(const id of [scene,photo])assert.equal((await r.call('/pulse/api/studio/media/'+encodeURIComponent(id))).status,200,'남긴 사진은 그대로 열린다');
+  assert.equal((await r.call('/pulse/api/studio/media/'+encodeURIComponent(logo))).status,404,'뗀 로고는 열리지 않는다');
 });
 
 test('읽어 온 사진 가운데 PNG · JPEG가 아니거나, 비었거나, 바이트가 아니거나, 한도를 넘는 것은 붙이지 않는다(구현 검수 CA6)',async t=>{
-  const big=Buffer.alloc(100*1024**2+1),ok=Buffer.concat([png,Buffer.from([9])]);
+  // 정상 후보는 서명이 맞는 JPEG 바이트다(PNG를 JPEG라 부르지 않는다, 아스트라 1218h GB3). 붙은 것이 큰 후보가 아니라 이것인지 크기로 본다.
+  const big=Buffer.alloc(100*1024**2+1),ok=Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0,0x00,0x10,0x4a,0x46,0x49,0x46,0x00,0x01]),Buffer.alloc(32,7),Buffer.from([0xff,0xd9])]);
   const f=await fixture(t,{read:async()=>({...goodRead(),photos:[{bytes:png,mimeType:'image/webp'},{bytes:Buffer.alloc(0),mimeType:'image/png'},{bytes:'not bytes',mimeType:'image/png'},{bytes:big,mimeType:'image/jpeg'},{bytes:ok,mimeType:'image/jpeg'}],logo:{bytes:png,mimeType:'image/gif'}})});
   const r=await f.room(),before=new Set(await f.files());
   const got=await r.read({url:'https://shop.example.com/p/wood'});assert.equal(got.status,200,got.text);
   assert.equal(got.data.files.length,1);assert.equal(got.data.files[0].slot,'front');
+  assert.equal(r.stored().studio.request.files.find(file=>file.id===got.data.files[0].id).byteSize,ok.length,'붙은 것은 정상 후보의 바이트');
   const added=(await f.files()).filter(name=>!before.has(name));
   assert.equal(added.length,1);assert.match(added[0],/\.jpg$/);
 });
@@ -310,7 +319,12 @@ test('진짜 서버 답이 화면 백엔드를 지나 읽기, 다시 맞추기, 
   // 화면이 기다림을 그만두면(멈춤, 한도) 다시 맞추는 요청도 끊기고, 끊긴 요청은 쥔 프로젝트를 바꾸지 않는다(3회차 카본 A3).
   const held=s.project,quit=new AbortController();quit.abort();
   await assert.rejects(()=>backend.readState({signal:quit.signal}),{name:'AbortError'});assert.equal(s.project,held);
-  // 저장 응답 뒤 지금 상태(readNow)도 같은 읽기를 본다. 저장한 행동은 빈 글 그대로다.
+  // 화면 백엔드를 지나는 다시 읽기는 서버가 뗀 앞 읽기 사진을 그대로 돌려준다(화면이 그 사진을 칸에서 뺀다, 아스트라 1218h GB4).
+  const third=await backend.read({url:'shop.example.com/p/wood'},{signal:new AbortController().signal});
+  assert.equal(third.read.at,'2026-12-18T00:00:03.000Z');assert.deepEqual([...third.dropped].sort(),lost.data.files.map(file=>file.id).sort(),'뗀 사진이 화면까지 온다');
+  // 화면이 모르는 넷째 읽기(응답을 잃음)를 저장 응답이 처음 알린다(아스트라 1218h GB5). 저장한 행동은 빈 글 그대로다.
+  const unseen=await r.read({url:'shop.example.com/p/wood',locale:'ko'});assert.equal(unseen.status,200,unseen.text);
+  assert.notEqual(backend.readNow().read.at,'2026-12-18T00:00:04.000Z','저장 전 화면은 넷째 읽기를 모른다');
   await backend.save({...backend.answers,name:'합성 우드 향수',action:''});
-  assert.equal(backend.readNow().read.at,'2026-12-18T00:00:02.000Z');assert.equal(r.stored().studio.request.answers.action,'');
+  assert.equal(backend.readNow().read.at,'2026-12-18T00:00:04.000Z','저장 응답의 프로젝트로 넷째 읽기를 받는다');assert.equal(r.stored().studio.request.answers.action,'');
 });

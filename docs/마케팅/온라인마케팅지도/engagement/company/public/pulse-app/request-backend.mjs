@@ -102,6 +102,8 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
     // 쓰는 중에 담당자가 결제를 적으면(크몽 주문 확인) 저장이나 보내기 뒤 앱이 새로 쥔 프로젝트에서 결제 구성을 다시 읽는다.
     paidNow(){const live=project()?.studio?.request;return live?.payment?.status==='confirmed'&&live.answers?.package&&live.answers.package!=='ask'?live.answers.package:'';},
     prepaidNow(){const pay=project()?.studio?.request?.payment;return pay?.status==='confirmed'&&pay.channel==='kmong'&&pay.prepaid===true;},
+    // 결제가 지금도 확인 상태인지(쓰는 중에 담당자가 결제를 취소하면 거짓). 미정 구성(ask) 결제와 가르려고 구성 말고 상태로 본다.
+    paidLive(){return project()?.studio?.request?.payment?.status==='confirmed';},
     // 방 안 저장은 담당자가 보는 답에 바로 적히므로 보내기와 같은 규칙을 쓴다(사진 주문에 목소리 · 소리 · 끝 화면을 남기지 않음, 11-14 결정과 12-14 최종 검수 참고).
     async save(values){await act('request_save',{answers:answersForServer(values)});},
     // 상세페이지 읽기(12-18 초대 손님): 서버가 읽기를 알고(features.requestRead) 의뢰서를 아직 쓰는 중일 때만 첫 장을 연다.

@@ -76,6 +76,16 @@ test('a PULSE customer invite pasted into the staff entry goes to the customer r
     assert.equal(f.context.location.href,home+'pulse-app/#invite='+token,'the invite travels only in the fragment');
     assert.equal(sent.error.textContent,'');assert.equal(f.state.authMode,'login');assert.equal(f.state.authToken,undefined);
   }
+  // 손님의 열두 자리 초대코드를 직원 입구에 붙여 넣어도 같은 길로 손님 방에 간다(소문자 · 띄어쓰기 · 하이픈 · O와 0을 가리지 않는다, 아스트라 초대코드 GA2).
+  {
+    const f=accessFormFixture();f.handle(staffRefuses({version:1,kind:'customer',destination:'/pulse-app/'}));
+    const sent=await f.submit('wa-code',{code:' k7m3 q9x2-ht4o '});
+    assert.deepEqual(f.calls.map(call=>call.path),['/api/workspace-invite/inspect','/api/invite/inspect']);
+    assert.equal(f.calls[1].input.token,'K7M3Q9X2HT40','손님 방과 같은 규칙으로 읽은 코드');
+    assert.equal(f.context.location.href,home+'pulse-app/#invite='+encodeURIComponent('K7M3Q9X2HT40'));assert.equal(sent.error.textContent,'');
+    const short=accessFormFixture(),bad=await short.submit('wa-code',{code:'K7M3-Q9X2-HT4'});
+    assert.deepEqual(short.calls,[],'열한 자리는 묻지 않는다');assert.match(bad.error.textContent,/다시 확인해 주세요/);
+  }
   // Neither kind, a forged destination, another kind or a newer contract: stay here and show the staff refusal.
   for(const reply of [Object.assign(new Error('초대를 확인하지 못했어요.'),{status:403}),{version:1,kind:'customer',destination:'https://elsewhere.example.test/'},{version:1,kind:'customer',destination:'/'},{version:1,kind:'employee',destination:'/'},{version:2,kind:'customer',destination:'/pulse-app/'},null]){
     const f=accessFormFixture();f.handle(staffRefuses(reply));

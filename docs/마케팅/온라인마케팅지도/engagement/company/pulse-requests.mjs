@@ -127,7 +127,7 @@ const DRAFT_SLOTS=[...REQUEST_SLOTS,...PERSONA_SLOTS];
 // 다국어 · 전용 인물 판 1(2026-11-09, 기획 12-2 「답 구조」 — 더하기만): 고른 모델의 헤어(캐스팅북 헤어 1 · 2 · 3), 소통 언어,
 // 납품 언어, 대상 나라(ISO 두 글자), 견적을 보일 통화(표시만 — 값과 결제는 원화 그대로). 옛 화면이 안 보내면 빈 값으로 채운다.
 // 옷(outfit, 2026-11-10 옷 · 머리 고르기): 고른 모델의 옷 세 벌(fullbody 기본 옷 · look-1 · look-2). 의뢰서에는 칸이 없고 방향을 고를 때 받는다.
-const ANSWER_FIELDS=['name','kind','channels','paid','package','slots','size','useNote','pageUrl','driveUrl','audience','oneThing','action','screenText','avoid','avoidNote','facts','notice','noticeText','win','bold','refs','avoidFeel','models','modelChoice','hair','outfit','voice','date','dateFree','approver','approverName','contactName','company','email','phone','consent','rights','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent','scene','music'];
+const ANSWER_FIELDS=['name','kind','channels','paid','package','slots','size','useNote','pageUrl','driveUrl','audience','oneThing','action','screenText','avoid','avoidNote','facts','notice','noticeText','win','bold','refs','avoidFeel','models','modelChoice','hair','outfit','voice','date','dateFree','approver','approverName','contactName','company','email','phone','consent','rights','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent','scene','music','actionPicked'];
 // 12-08 3축 개편: 오리지널 캐릭터(IP01~IP05)도 정식 출연진이다. 유효한 모델 코드는 카탈로그 전체(ALL_CASTING_MODELS: M03 · 아이돌 · 솔로 · 퇴역 다섯 · 오리지널 캐릭터)이고, 2026-12-09 지운 옛 스톡모델 12명의 코드는 더 이상 받지 않는다.
 const MODEL_IDS=ALL_CASTING_MODELS.map(model=>model.id);
 const HAIRS=HAIR_IDS,OUTFITS=OUTFIT_IDS,CURRENCIES=['KRW','USD','JPY','EUR'];
@@ -142,7 +142,7 @@ function personaRequestOf(value){
 }
 const markets=value=>{const out=many(value,null,8,2);if(out.some(code=>!/^[A-Z]{2}$/.test(code)))throw fail('고른 값을 확인해 주세요.');return out;};
 
-export function emptyRequestAnswers(){return {name:'',kind:'',channels:[],paid:false,package:'',slots:{},size:'',useNote:'',pageUrl:'',driveUrl:'',audience:'',oneThing:'',action:'',screenText:'',avoid:[],avoidNote:'',facts:'',notice:'',noticeText:'',win:'',bold:'',refs:[],avoidFeel:'',models:[],modelChoice:'',hair:'',outfit:'',voice:'',date:'',dateFree:false,approver:'',approverName:'',contactName:'',company:'',email:'',phone:'',consent:false,rights:false,contactLocale:'',outputLocales:[],targetMarket:[],quoteCurrency:'',personaRequest:emptyPersonaRequest(),finish:'',endCard:'',endLine:'',marketingConsent:false,scene:'',music:''};}
+export function emptyRequestAnswers(){return {name:'',kind:'',channels:[],paid:false,package:'',slots:{},size:'',useNote:'',pageUrl:'',driveUrl:'',audience:'',oneThing:'',action:'',screenText:'',avoid:[],avoidNote:'',facts:'',notice:'',noticeText:'',win:'',bold:'',refs:[],avoidFeel:'',models:[],modelChoice:'',hair:'',outfit:'',voice:'',date:'',dateFree:false,approver:'',approverName:'',contactName:'',company:'',email:'',phone:'',consent:false,rights:false,contactLocale:'',outputLocales:[],targetMarket:[],quoteCurrency:'',personaRequest:emptyPersonaRequest(),finish:'',endCard:'',endLine:'',marketingConsent:false,scene:'',music:'',actionPicked:false};}
 // 저장(strict 아님)은 길이 · 제어문자 · 고르는 값만 본다. 칸을 쓰는 중에 형식 때문에 자동 저장이 끊기면 안 된다.
 // 형식(메일 · 번호 · 주소 · 날짜)은 보낼 때 본다. 파일 목록은 서버가 쥐고, 답에서는 「지금 없어요」 표시만 받는다.
 export function normalizeRequestAnswers(input,{strict=false}={}){
@@ -167,6 +167,8 @@ export function normalizeRequestAnswers(input,{strict=false}={}){
     finish:one(input.finish,FINISHES),endCard:one(input.endCard,ENDS),endLine:text(input.endLine,80),
     // 후속 안내 메일 동의(선택, 12-07 Track 1): 접수 · 제작 동의(consent · rights)와 따로다. 비워도 접수 · 제작에 아무 차이가 없고, 납품 뒤 3일 · 14일 후속 메일만 이 값을 본다.
     marketingConsent:input.marketingConsent===true,
+    // 손님이 「보고 나서 할 일」을 직접 눌렀다(12-19). 그 뒤 상세페이지를 다시 읽어도 행동을 바꾸지 않는다(다시 열어도 같게 저장한다).
+    actionPicked:input.actionPicked===true,
     scene:one(input.scene,SCENES),music:one(input.music,MUSIC),
   };
 }
@@ -912,7 +914,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     // 지금 카탈로그 밖의 과거 모델 ID(지운 모델)가 이미 의뢰서에 남아 있고 화면이 그대로 돌려보내면, 그 ID만 빼고 나머지 칸을 받는다. 처음 보내는 카탈로그 밖 ID는 그대로 400.
     // droppedModels(내부 칸 — requestView로 내리지 않는다): 앞 저장에서 이미 뺀 이 의뢰의 과거 ID. 같은 구 화면이 2차 · 3차 자동 저장 · 제출에서 다시 보내도 400이 나지 않게 기억한다(GC4).
     const {incoming:sent,stale}=withoutStaleInput(request,input.answers);
-    /* 12-18 구현 검수 CB2: 쓰는 중에 결제가 확인된 의뢰서는 결제한 구성으로 먼저 맞춘 뒤 정규화한다 — 구성에 따라 걸러지는 칸(사진 주문의 목소리 · 소리 등)이 화면이 실어 온 앞 구성이 아니라 결제한 구성을 따르게. */ const paidPkg=requestPaid(request)&&request.status==='writing'?request.answers?.package||'':'',moved=paidPkg&&paidPkg!=='ask'&&object(sent)&&sent.package!==paidPkg; /* 구현 검수 B1: 보내기는 손님이 확인한 구성 그대로만 받는다 — 결제 구성과 다르면 바꿔치지 않고 돌려보내 화면이 결제 구성으로 맞춘 확인 화면을 다시 보이게 한다. 자동 저장만 맞춰 받는다. */ if(moved&&action==='request_submit')throw fail('결제하신 구성으로 맞췄어요. 확인한 뒤 다시 보내 주세요.',409); const incoming=moved?{...sent,package:paidPkg}:sent;
+    /* 12-18 구현 검수 CB2: 쓰는 중에 결제가 확인된 의뢰서는 화면이 실어 온 앞 구성 대신 결제한 구성으로 받는다. 정규화는 구성에 따라 칸을 거르지 않는다 — 사진 주문에서 목소리 · 소리 · 끝 화면을 빼는 것은 화면(answersForServer)이고, 화면은 저장 뒤 결제 구성으로 다시 맞춘다(12-19 검수 GB2). */ const paidPkg=requestPaid(request)&&request.status==='writing'?request.answers?.package||'':'',moved=paidPkg&&paidPkg!=='ask'&&object(sent)&&sent.package!==paidPkg; /* 구현 검수 B1: 보내기는 손님이 확인한 구성 그대로만 받는다 — 결제 구성과 다르면 바꿔치지 않고 돌려보내 화면이 결제 구성으로 맞춘 확인 화면을 다시 보이게 한다. 자동 저장만 맞춰 받는다. */ if(moved&&action==='request_submit')throw fail('결제하신 구성으로 맞췄어요. 확인한 뒤 다시 보내 주세요.',409); const incoming=moved?{...sent,package:paidPkg}:sent;
     const strict=action==='request_submit',answers=normalizeRequestAnswers(incoming,{strict}),{consent,rights,...kept}=answers;
     if(strict&&!(consent&&rights))throw fail('동의 칸을 확인해 주세요.');
     /* GD5(v3): 결제를 확인한 의뢰는 확인 전이라도 패키지를 바꾸지 않는다 — 결제한 구성과 만드는 구성이 갈리지 않게. */ const lockedPkg=request.answers?.package||''; /* GE6(v4): 미정('' · ask)으로 결제가 확인된 의뢰는 고객이 실제 구성을 채울 수 있고, 한 번 정해지면 잠근다. */ if(requestPaid(request)&&lockedPkg&&lockedPkg!=='ask'&&(kept.package??'')!==lockedPkg){/* 12-18 크몽 직통 입구(설계 검토 CA6): 쓰는 중에 담당자가 크몽 선결제를 적으면 손님 화면이 앞 구성을 실어 올 수 있다 — 쓰는 중이면 결제한 구성으로 맞춰 받고, 보낸 뒤에는 지금처럼 막는다. */ if(request.status==='writing')kept.package=lockedPkg;else throw fail('이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.',409);}

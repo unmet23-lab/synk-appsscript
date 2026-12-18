@@ -668,7 +668,9 @@ document.addEventListener('submit',event=>{
   const run=async()=>{
     if(form.dataset.form==='wa-code'){
       let token=values.code.trim();if(token.includes('#')){try{token=new URL(token,location.origin).hash.slice(1);token=new URLSearchParams(token).get('invite')||'';}catch{token='';}}
-      if(!/^[A-Za-z0-9_-]{32,200}$/.test(token))throw new Error('받은 초대 코드나 링크를 다시 확인해 주세요.');
+      // 손님의 열두 자리 초대코드(12-18)도 받는다: 손님 방과 같은 규칙으로 대소문자 · 띄어쓰기 · 하이픈을 가리지 않고 O는 0, I와 L은 1로 읽는다(pulse-app/entry-code.mjs).
+      // 직원 초대 조회는 짧은 코드를 모르니 거절(403)하고, 공통 초대 조회가 손님 초대로 알아보면 손님 방으로 넘긴다.
+      if(!/^[A-Za-z0-9_-]{32,200}$/.test(token)){const code=token.length<=40?token.toUpperCase().replace(/[\s-]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1'):'';if(!/^[0-9A-HJKMNP-TV-Z]{12}$/.test(code))throw new Error('받은 초대 코드나 링크를 다시 확인해 주세요.');token=code;}
       const request=++wa.inviteRequest;let details;
       try{details=await api('/api/workspace-invite/inspect',{token});}
       catch(inspectError){

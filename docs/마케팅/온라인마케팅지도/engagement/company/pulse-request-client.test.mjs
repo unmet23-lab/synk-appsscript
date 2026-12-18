@@ -57,7 +57,7 @@ test('request tabs: a photo order has no voice — no brief line, nothing sent, 
   const flow=await readFile(new URL('./public/pulse-app/request-flow.mjs',import.meta.url),'utf8');
   // 3판(12-05, 진단 12-03 「흐름 줄이기」): 의뢰서는 목소리를 아예 묻지 않는다. 방향 두 안을 보신 뒤에 정한다. 옛 초안의 목소리 값만 위 줄처럼 요약과 서버로 간다.
   assert.equal(/voiceBlock|data-do="voice"/.test(flow),false,'no voice question in the form, for photos or films');
-  assert.ok(flow.includes("const group=slotsFor(a.kind),slots=group.filter(slot=>slot.id!=='sound'||!pkgOf(a)?.photo||filesOf(a,slot.id).length);"),'no sound slot for photos, unless a sound file is already there to see and remove');
+  assert.ok(flow.includes("const group=slotsShown(a),slots=group.filter(slot=>slot.id!=='sound'||!pkgOf(a)?.photo||filesOf(a,slot.id).length);"),'no sound slot for photos, unless a sound file is already there to see and remove');
   // 걸러 낸 배열은 늘 새 배열이라, 제품 묶음의 크기 칸은 거르기 전 묶음으로 정한다(11-14 다시 검수 P1: 크기 칸이 모든 구성에서 사라졌다).
   // 11-21: 음료 · 화장품은 slotsFor가 칸 이름을 바꾼 새 배열을 돌려준다 — 크기 칸은 배열이 아니라 업종 묶음 이름으로 정한다.
   assert.ok(flow.includes("((KINDS.find(item=>item.id===a.kind)?.group||'product')==='product'?field({bind:'size',"),'the size field still shows for product kinds');

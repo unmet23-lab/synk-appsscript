@@ -11,7 +11,7 @@ import {strategyView,strategySummary,strategyHistory,strategyConfirmDialog,strat
 import {FINISHED_FILMS,filmLine,filmNote,filmsView,hasFinishedFilms,filmTitle} from './films-view.mjs';
 import {arrow} from './film-home.mjs';
 import {entryView,roomView,roomHead,exampleHead,draftView,directionView as directionScreen,journalView,briefView,headBrief,whoMark,HEAD_ICON,shareCard,addonsCard} from './film-views.mjs';
-import {keepDay,usesRoom,roomModel,roomState,roomStage,roomTab,draftModel,deskModel,deskQueue,journalModel,journalNew,staffBoard,marketingLine,peopleRequests,openRequest,mainFinal,finalGroups,inCurrentBundle,awaitsNewFinal} from './room-view.mjs';
+import {keepDay,usesRoom,roomModel,roomState,roomStage,roomTab,draftModel,deskModel,draftSendOpen,deskQueue,journalModel,journalNew,staffBoard,marketingLine,peopleRequests,openRequest,mainFinal,finalGroups,inCurrentBundle,awaitsNewFinal} from './room-view.mjs';
 import {ACTIVE_ROSTER_MODELS,rosterWith} from './casting-catalog.mjs';
 import {MODEL_LINES,PACKAGES,BOLD,noticeLabel} from './request-data.mjs';
 import {t,k} from './i18n.mjs';
@@ -906,7 +906,7 @@ function staffStudioScreen(s){
         <a href="#studio-scenes" class="${focus==='storyboard'?'is-on':''}">01 장면 구성 (${scenes})</a>
         <a href="#studio-review" class="${focus==='review'?'is-on':''}">02 시안 · 최종본 (${versions})</a>
         <a href="#studio-history" class="${focus==='history'?'is-on':''}">03 납품 · 기록 (${finals})</a>
-        ${s.canEdit?`<button type="button" class="button primary small-button" data-action="desk-send">${s.project?.studio?.request?.draftReview&&!s.project?.draftReviewer?'1차안 · 대표 검수 요청':'1차안 · 새 판 보내기'}</button>`:''}
+        ${s.canEdit&&draftSendOpen(deskModel(p))?`<button type="button" class="button primary small-button" data-action="desk-send">${s.project?.studio?.request?.draftReview&&!s.project?.draftReviewer?'1차안 · 대표 검수 요청':'1차안 · 새 판 보내기'}</button>`:''}
       </div>
       <section class="staff-studio-sec" id="studio-scenes">
         <header class="staff-studio-sec-h"><span class="mono">01</span><h2>장면 구성 · 콘티</h2></header>

@@ -15,6 +15,46 @@ const read=(over={})=>({at:'2026-12-18T00:00:00.000Z',url:'https://shop.example.
   feats:['우드 향','6시간 지속'],lines:[{t:'가까이 올수록 따뜻한 향',why:''},{t:'하루 끝까지 남는 잔향',why:''}],color:'',rec:{kind:'beauty',action:'buy'},images:[],logo:'',ai:false,...over});
 const fresh=(over={})=>({...emptyAnswers(),...over});
 
+test('손님이 직접 누른 행동은 읽기 추천과 우연히 같았어도 다음 읽기가 비우지 않는다(아스트라 1218h GA2)',async()=>{
+  const readA=read({rec:{kind:'food',action:'ask'}}),readB=read({rec:{kind:'food',action:'buy'}});
+  const picked=fresh({kind:'food',action:'ask',actionPicked:true});applyPageRead(picked,readA,null);applyPageRead(picked,readB,readA);
+  assert.equal(picked.action,'ask');
+  const filled=fresh({kind:'food'});applyPageRead(filled,readA,null);assert.equal(filled.action,'ask');applyPageRead(filled,readB,readA);
+  assert.equal(filled.action,'','읽기가 채운 행동은 다음 읽기를 따른다');
+  await withFlow(async mount=>{
+    const answers=fresh({name:'바삭칩',kind:'food',package:'s15',channels:['shorts'],finish:'rec'});const m=mount(answers,{step:'more',canRead:()=>false});
+    m.click('action',{id:'ask'});assert.equal(answers.action,'ask');assert.equal(answers.actionPicked,true,'누른 것을 답에 남긴다');
+  });
+  const {normalizeRequestAnswers}=await import('./pulse-requests.mjs');
+  assert.equal(normalizeRequestAnswers({...data.answersForServer(fresh({action:'ask',actionPicked:true}))}).actionPicked,true,'서버도 받아 다시 열어도 같다');
+  assert.equal(Object.hasOwn(data.answersForServer(fresh()),'actionPicked'),false,'누르지 않았으면 보내지 않는다');
+});
+
+test('잘못 읽은 앞 제품의 특징과 한마디는 다음 읽기에 그 값이 없어도 남지 않는다. 손님이 고친 칸은 그대로다(아스트라 1218 GA5)',()=>{
+  const wrong=read({name:'다른 제품',feats:['6시간 지속'],lines:[{t:'앞 제품의 한마디'}]}),right=read({name:'맞는 제품',feats:[],lines:[]}),later=read({name:'맞는 제품',feats:['시더우드'],lines:[{t:'새 한마디'}]});
+  const a=fresh();applyPageRead(a,wrong,null);assert.equal(a.facts,'6시간 지속');
+  applyPageRead(a,right,wrong);assert.equal(a.name,'맞는 제품');assert.equal(a.facts,'','특징이 없는 새 쪽이면 앞 제품의 특징을 비운다');assert.equal(a.oneThing,'');
+  applyPageRead(a,later,right);assert.equal(a.facts,'시더우드','다음 읽기가 다시 채운다');assert.equal(a.oneThing,'새 한마디');
+  const mine=fresh();applyPageRead(mine,wrong,null);mine.facts='손님이 적은 특징';applyPageRead(mine,right,wrong);assert.equal(mine.facts,'손님이 적은 특징','손님이 고친 칸은 그대로 둔다');
+});
+
+test('종류를 바꿔도 다른 종류의 칸에 남은 사진은 자료 장에 보이고 지울 수 있다(아스트라 1218 GA8)',async()=>{
+  const {slotsShown,slotsFor}=data;
+  const placed=fresh({kind:'place',slots:{front:{files:[{id:'p1',fileName:'page-1.png',source:'page',preview:'blob:p1'}]}}});
+  assert.equal(slotsFor('place').some(slot=>slot.id==='front'),false,'매장 칸에는 정면 칸이 없다');
+  const shown=slotsShown(placed);assert.ok(shown.some(slot=>slot.id==='front'&&slot.need===false),'남은 정면 칸을 꼭 낼 칸이 아닌 채로 그린다');
+  assert.deepEqual(slotsShown(fresh({kind:'place'})).map(slot=>slot.id),slotsFor('place').map(slot=>slot.id),'남은 파일이 없으면 지금 종류의 칸 그대로');
+  const html=stepView('files',placed,STEPS.find(step=>step.id==='files'),0,STEPS.length,{});
+  assert.match(html,/data-do="removefile" data-slot-id="front"/,'그 사진을 지울 수 있다');
+  await withFlow(async mount=>{
+    const removed=[],answers=fresh({name:'합성 카페',kind:'place',package:'s15',channels:['shorts'],slots:{front:{files:[{id:'p1',fileName:'page-1.png',mimeType:'image/png',byteSize:10,source:'page',preview:'blob:p1'}]}}});
+    const m=mount(answers,{step:'files',canRead:()=>false,remove:id=>{removed.push(id);return Promise.resolve();}});
+    const key=m.form.innerHTML.match(/data-do="removefile" data-slot-id="front" data-at="0" data-key="([^"]+)"/)?.[1];assert.ok(key,'자료 장에 그 사진의 지우기 단추');
+    m.click('removefile',{slotId:'front',at:'0',key});await settled();
+    assert.deepEqual(removed,['p1'],'다른 종류의 칸에 남은 사진도 지운다');
+  });
+});
+
 test('빈 칸만 채운다: 이름 · 특징 · 한마디 · 종류 · 행동, 그리고 비어 있는 올릴 곳과 구성은 갈래 추천으로',()=>{
   const a=fresh();
   assert.equal(applyPageRead(a,read(),null),'product');
@@ -45,7 +85,7 @@ test('보고 나서 할 일은 답에 손님이 누르거나 읽기가 채운 �
   assert.deepEqual(ACTION_DEFAULT,{product:'buy',place:'visit',app:'install',brand:'remember'});
   // 비어 있으면 업종의 갈래, 업종이 없으면 화면이 고른 갈래의 기본값이다. 손님 값은 그대로다.
   assert.equal(effectiveAction(fresh({kind:'food'})),'buy');assert.equal(effectiveAction(fresh({kind:'app'}),'product'),'install','업종이 화면 갈래보다 먼저다');
-  assert.equal(effectiveAction(fresh({kind:''}),'product'),'buy');assert.equal(effectiveAction(fresh({kind:''}),''),'');
+  assert.equal(effectiveAction(fresh({kind:''}),'product'),'buy');assert.equal(effectiveAction(fresh({kind:''}),''),'buy','종류도 갈래도 없으면 제품 기본값(빈 행동으로 보내지 않는다, 아스트라 1218h GA6)');
   assert.equal(effectiveAction(fresh({kind:'food',action:'ask'})),'ask');
   // 읽기는 빈 행동을 추천으로 채우고, 손님이 누른 값은 기본값과 같아도 덮지 않는다(설계 검토 2절 P2).
   const blank=fresh({kind:'food'});applyPageRead(blank,read({rec:{kind:'food',action:'visit'}}),null);assert.equal(blank.action,'visit');
@@ -112,7 +152,7 @@ async function withFlow(run){
     const root=node({querySelector:q=>q==='.sx-q'?host:null});
     const saves=[];
     const flow=mountRequestFlow(root,{backend:{answers,save(value){saves.push(structuredClone(value));return Promise.resolve();},canRead:()=>true,pageRead:null,...backend}});flows.push(flow);
-    const click=(what,data={})=>host.dispatchEvent({type:'click',target:{closest:q=>q==='[data-do]'?{dataset:{do:what,...data}}:null}});
+    const click=(what,data={},text)=>host.dispatchEvent({type:'click',target:{closest:q=>q==='[data-do]'?{dataset:{do:what,...data},...(text===undefined?{}:{textContent:text})}:null}});
     const type=(bind,value)=>host.dispatchEvent({type:'input',target:{dataset:{bind},value,type:'text'}});
     return {flow,host,named,form,click,type,saves,step:()=>host.dataset.step,label:()=>named['[data-next-label]']?.textContent,error:()=>named['[data-error]']?.textContent||''};
   };
@@ -340,8 +380,37 @@ test('읽어 온 한마디 칩을 누르면 옆 미리 보기 문구도 바뀐�
   await withFlow(async mount=>{
     const answers={...emptyAnswers(),kind:'beauty',package:'s15',channels:['shorts']},m=mount(answers,{step:'more',pageRead:read()});
     const shown=[];m.named['[data-copy]']=node({append:line=>shown.push(line.textContent)});
-    m.click('coreline',{id:'1'});
+    m.click('coreline',{id:'1'},'하루 끝까지 남는 잔향');
     assert.equal(answers.oneThing,'하루 끝까지 남는 잔향');assert.deepEqual(shown,['하루 끝까지 남는 잔향']);
+    // 늦게 받은 읽기로 읽기 결과가 바뀌어도 화면에 남은 칩을 누르면 그 칩의 글이 저장된다(아스트라 1218h GA3).
+    m.click('coreline',{id:'0'},'옛 제품의 한마디');assert.equal(answers.oneThing,'옛 제품의 한마디');
+  });
+});
+
+test('사진 줄의 단추는 그 파일의 표로 찾는다: 옛 줄의 단추가 다른 사진을 지우지 않는다(아스트라 1218h GA1)',async()=>{
+  await withFlow(async mount=>{
+    const removed=[],mine={id:'u1',fileName:'mine.jpg',mimeType:'image/jpeg',byteSize:10,preview:'blob:u1'};
+    const answers={...emptyAnswers(),name:'바삭칩',kind:'food',package:'s15',channels:['shorts'],slots:{front:{files:[mine]}}};
+    const m=mount(answers,{step:'files',canRead:()=>false,remove:id=>{removed.push(id);return Promise.resolve();}});
+    m.click('removefile',{slotId:'front',at:'0',key:'옛-줄의-표'});await settled();
+    assert.deepEqual(removed,[],'표가 맞지 않는 옛 단추는 같은 순번의 다른 사진을 지우지 않는다');assert.equal(answers.slots.front.files.length,1);
+  });
+});
+
+test('쓰는 중에 결제 구성이 바뀌거나 취소되면 그 장을 맞춘다(아스트라 초대코드 GA3 · GA5)',async()=>{
+  await withFlow(async mount=>{
+    let paid='';const answers={...emptyAnswers(),name:'바삭칩',kind:'food',package:'s15',channels:['shorts'],finish:'custom',endCard:'logo'};
+    const m=mount(answers,{step:'more',canRead:()=>false,paidNow:()=>paid,prepaidNow:()=>!!paid,paidLive:()=>!!paid,save(){paid='photo';return Promise.resolve();}});
+    assert.match(m.form.innerHTML,/data-do="end"/);
+    m.type('screenText','두 번 톡');await new Promise(done=>setTimeout(done,700));await settled();
+    assert.equal(answers.package,'photo');assert.doesNotMatch(m.form.innerHTML,/data-do="end"/,'사진으로 결제되면 직접 고르기 장의 끝 화면 칩이 사라진다');
+  });
+  await withFlow(async mount=>{
+    let live=true;const answers={...emptyAnswers(),name:'바삭칩',kind:'food',package:'s30',channels:['shorts']};
+    const m=mount(answers,{step:'where',canRead:()=>false,paid:true,paidPackage:'s30',paidNow:()=>live?'s30':'',prepaidNow:()=>false,paidLive:()=>live,save(){live=false;return Promise.resolve();}});
+    assert.equal((m.form.innerHTML.match(/data-do="package"/g)||[]).length,1,'결제한 구성 하나만');
+    m.type('size','30초');await new Promise(done=>setTimeout(done,700));await settled();
+    assert.ok((m.form.innerHTML.match(/data-do="package"/g)||[]).length>1,'담당자가 결제를 취소하면 구성을 다시 고를 수 있다');
   });
 });
 

@@ -108,6 +108,12 @@ test('결제가 확인된 의뢰서: 갈래 카드에 값이 없고, 길이 장�
   assert.doesNotMatch(paidWhere,/만원부터/,'값 없이');assert.match(paidWhere,/수정\s\d회/,'일수와 수정 횟수는 그대로');
   const photo=draw('where',{package:'photo'},{paid:true,paidPackage:'photo'});
   assert.deepEqual([...photo.matchAll(/data-do="package" data-id="([^"]+)"/g)].map(m=>m[1]),['photo'],'사진 주문도 그 구성 하나');assert.doesNotMatch(photo,/길이와 구성/,'사진 주문에 길이를 말하지 않는다');
+  // 확인 장과 보낸 뒤 방의 의뢰서 요약도 결제한 손님에게는 「…부터」 시작가를 보이지 않는다(아스트라 초대코드 GA6).
+  const ready={name:'바삭칩',package:'s30',channels:['shorts']};
+  assert.match(draw('review',ready,{}),/만원부터/,'결제 전 확인 장에는 시작가');
+  const paidReview=draw('review',ready,{paid:true,paidPackage:'s30'});assert.doesNotMatch(paidReview,/만원부터/,'결제 뒤 확인 장에는 시작가가 없다');assert.match(paidReview,/수정\s\d회/,'조건은 그대로');
+  const sentRoom=paid=>roomModel(kmongRoom({status:'submitted',number:'P-1',submittedAt:'2026-12-18T00:00:00.000Z',answers:{...emptyAnswers(),...ready},...(paid?{}:{paymentFlow:false,kmongPrepaid:false,payment:null})})).brief.find(([key])=>key==='길이 · 구성')?.[1]||'';
+  assert.match(sentRoom(false),/만원부터/,'결제 전 방 요약에는 시작가');assert.ok(sentRoom(true));assert.doesNotMatch(sentRoom(true),/만원부터/,'결제한 방 요약에는 시작가가 없다');
 });
 
 // 구현 검수 B1: 쓰는 중에 담당자가 크몽 결제를 적으면 방 의뢰서는 저장 뒤 · 돌아온 보내기 뒤 앱이 새로 쥔 프로젝트에서 결제 구성을 다시 읽어 화면을 맞춘다.
@@ -120,8 +126,8 @@ test('방 의뢰서: 결제 구성은 앱이 지금 쥔 프로젝트에서 읽�
   assert.equal(backend.paidNow(),'s30','담당자가 결제를 적은 뒤 새로 쥔 프로젝트의 구성');
   current.studio.request.answers.package='ask';assert.equal(backend.paidNow(),'','미정은 잠그지 않는다');
   const flow=readFileSync(new URL('./public/pulse-app/request-flow.mjs',import.meta.url),'utf8');
-  assert.match(flow,/function syncPaid\(\)\{const live=backend\.paidNow\?\.\(\)/);
-  assert.match(flow,/if\(syncPaid\(\)&&!busy&&\['what','where','review','files'\]\.includes\(step\(\)\.id\)\)/,'저장 뒤 맞춤');
+  assert.match(flow,/function syncPaid\(\)\{if\(ctx\.paid&&backend\.paidLive&&!backend\.paidLive\(\)\)\{ctx\.paid=false;[^}]*return true;\}const live=backend\.paidNow\?\.\(\)/);
+  assert.match(flow,/if\(syncPaid\(\)\)\{if\(!busy&&\['what','where','review','files','more'\]\.includes\(step\(\)\.id\)\)\{if\(typing\(\)\)patchStep\(\);else render\(0,\{focus:false\}\);\}renderSlate\(\);\}/,'저장 뒤 맞춤');
   assert.match(flow,/state==='draft'&&error\?\.status===409&&syncPaid\(\)\)\{lock\(false\);/,'돌아온 보내기 뒤 맞춤');
 });
 
@@ -149,4 +155,16 @@ test('방 의뢰서 보내기 고리: 409 → 새로 읽고 한 번 더 → 409�
   const flow=readFileSync(new URL('./public/pulse-app/request-flow.mjs',import.meta.url),'utf8');
   assert.match(flow,/prepaid=!!backend\.prepaidNow\?\.\(\)/,'맞출 때 크몽 선결제 표시도 함께');
   assert.match(flow,/const again=\$\('\[data-do="next"\]'\);if\(again\)again\.disabled=false;\$\('\[data-next-label\]'\)\.textContent=t\('다시 보내기'\);showError\(t\(error\.message\)\);return;\}/,'다시 그리지 못해도 단추를 되살린다(2차 구현 검수 CA4)');
+});
+
+// 직원 화면의 초대코드(아스트라 초대코드 GA4 · GA7): 다른 직원 창이 초대를 새로 만들거나 끊으면 이 창의 낡은 코드를 비우고,
+// 보드의 안부 복사는 코드를 몰라 빈 글이 되면 복사하지 않고 알린다.
+test('직원 화면: 코드를 받은 초대가 바뀌면 낡은 코드를 비우고, 빈 안부 문구는 복사하지 않는다',async()=>{
+  const app=readFileSync(new URL('./public/pulse-app/app.mjs',import.meta.url),'utf8');
+  assert.equal((app.match(/s\.inviteFor=typeof result\.project\?\.inviteExpiresAt==='string'\?result\.project\.inviteExpiresAt:'';/g)||[]).length,2,'코드를 받는 두 자리(크몽 주문 방 · 데스크)가 그 초대의 기한을 적는다');
+  assert.match(app,/s\.project=result\.project;\/\*[^*]*\*\/if\(s\.mode==='staff'&&s\.inviteFor&&\(s\.project\.inviteExpiresAt\|\|''\)!==s\.inviteFor\)\{s\.inviteUrl='';s\.inviteCode='';s\.inviteFor='';\}/,'새로 받은 프로젝트의 초대가 다르면 비운다');
+  assert.match(app,/after:async\(\)=>\{s\.inviteUrl='';s\.inviteCode='';s\.inviteFor='';closeDialog\(\);/,'끊을 때도 함께 비운다');
+  assert.match(app,/const msg=h\.renderKakaoMessage\('nudge',proj,\{templates:s\.opsSettings\?\.kakaoTemplates\}\);\s*\/\/[^\n]*\n\s*if\(!msg\)\{notice\('이 안부 문구에는 초대코드가 들어가요\.[^']*'\);return;\}\s*return copyText\(msg\)/,'빈 안부 문구는 복사하지 않는다');
+  // 코드 자리가 든 틀에 코드가 없으면 빈 글이 된다(보드가 기대는 규칙).
+  assert.equal(renderKakaoMessage('nudge',kmongRoom(),{templates:{nudge:'{customer}님, 초대코드 {code}로 들어와 주세요.'}}),'');
 });

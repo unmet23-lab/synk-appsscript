@@ -83,6 +83,8 @@ export default {
   '받으실 날':'Delivery',
   '광고비 집행':'Paid media',
   '{label} · {title} · {price}부터 · {terms}':'{label} · {title} · from {price} · {terms}',
+  '{label} · {title} · {terms}':'{label} · {title} · {terms}',
+  '{label} · {terms}':'{label} · {terms}',
   '파일 {count}개':{one:'{count} file',other:'{count} files'},
   '아직 없음: {list}':'Still missing: {list}',
   '정해진 날짜 없음':'No fixed date',

@@ -119,6 +119,15 @@ test('after picking, the room shows the chosen direction with terms and a way ba
   const waiting=roomView(roomModel(project({direction:open({round:2,status:'declined',answer:'아직'})})));
   assert.match(waiting,/담당자가 직접 연락드려요/);
 });
+test('the staff studio draft button follows the desk: hidden before a direction is decided (Astra GA5)',async()=>{
+  const {projectView}=await import('./public/pulse-app/views.mjs');
+  const studio=extra=>projectView({mode:'staff',tab:'storyboard',canEdit:true,project:project(extra)});
+  assert.doesNotMatch(studio(),/data-action="desk-send"/,'no direction yet');
+  assert.doesNotMatch(studio({direction:open()}),/data-action="desk-send"/,'direction still open');
+  assert.doesNotMatch(studio({status:'submitted'}),/data-action="desk-send"/,'not confirmed');
+  assert.match(studio({direction:open({status:'chosen',chosenId:'b'})}),/data-action="desk-send"/);
+  assert.match(studio({answers:{package:'photo'}}),/data-action="desk-send"/,'photo orders keep the old path');
+});
 test('the desk leads with the direction, settles after a second no, and opens the first draft only once a direction is decided',()=>{
   const desk=extra=>deskView({...deskModel(project(extra)),queue:[]});
   assert.match(desk(),/data-action="desk-direction"><span>방향 제안 보내기<\/span>/);

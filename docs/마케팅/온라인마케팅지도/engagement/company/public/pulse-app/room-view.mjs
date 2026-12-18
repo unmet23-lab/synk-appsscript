@@ -202,7 +202,7 @@ const screenShots=(p,state)=>(state==='review'?previews(p).slice(-1):state==='de
 // 11-13에 의뢰서에 더한 세 줄은 이 여덟 줄 요약에 넣지 않는다(11-14) — 앞쪽 칸을 비운 손님에게서 「받고 싶은 날」 · 「최종 확인」을 요약 밖으로 밀어냈다. 의뢰서 전체(확인 화면 · 직원 화면)에는 그대로 보인다.
 const ROOM_BRIEF_SKIP=['꼭 붙일 표시','얼마나 과감하게','목소리']; // i18n-skip
 function roomBrief(r,answers,waiting=false){
-  const rows=briefRows(answers).filter(row=>!row.missing&&!ROOM_BRIEF_SKIP.includes(row.key)).slice(0,8).map(row=>[row.key,row.value]),pkg=pkgOf(answers),at=rows.findIndex(([key])=>key==='길이 · 구성'); // i18n-skip
+  const rows=briefRows(answers,{paid:r?.payment?.status==='confirmed'}).filter(row=>!row.missing&&!ROOM_BRIEF_SKIP.includes(row.key)).slice(0,8).map(row=>[row.key,row.value]),pkg=pkgOf(answers),at=rows.findIndex(([key])=>key==='길이 · 구성'); // i18n-skip
   // 날짜는 방향을 보내 드릴 때 한 번 정해 보인다(결제 · 자료 시점이 정해지기 전 달력 날짜를 약속하지 않는다 — 설계 검토 3).
   // 방향 제안이 오면 거기 적힌 날 하나만 보인다(같은 화면에 날짜 둘이 서지 않게 — 설계 검토 9).
   // 판 4(화면 검수 F1): 결제를 확인한 뒤에는 그때 정한 날(payment.dueDate — 결제일 + 기간, 담당자가 고칠 수 있음), 결제 차례에는 날짜 대신 결제 카드와 같은 「결제한 날부터 N일」.
@@ -777,6 +777,13 @@ export function deskBonus(b){
   return {state:b.state,plan:{reel:plan.reel||'',seconds:Number(plan.seconds)||0,main:!!plan.main,feed:!!plan.feed},reel:file(b.reel),thumbnails:(Array.isArray(b.thumbnails)?b.thumbnails:[]).map(file).filter(Boolean),
     captions:(Array.isArray(b.captions)?b.captions:[]).map(value=>typeof value==='string'?value:''),hashtags:typeof b.hashtags==='string'?b.hashtags:'',missing:Array.isArray(b.missing)?b.missing:[],used:Number(b.used)||0,
     delivered:!!b.delivered,stale:!!b.stale,revision:Number(b.revision)||0,updatedAt:b.updatedAt||'',postedAt:b.postedAt||'',withdrawnAt:b.withdrawnAt||''};
+}
+// 1차안을 보내거나 검수 요청할 수 있는 때(내부 확인 화면의 단추와 같은 조건): 확인을 마쳤고, 방향을 정했고(방향을 보낼 수 있는데 아직 없으면 안 됨), 사진 판을 승인받은 뒤가 아니다.
+// 작업실 「컷 · 영상」의 1차안 단추도 이 조건을 따른다(검수 GA5). r은 deskModel의 결과다.
+export function draftSendOpen(r){
+  if(!r)return true;
+  const last=r.rounds?.at(-1),d=r.direction;
+  return r.confirmed&&!(last?.approvedAt&&last.kind==='images')&&(!d||['chosen','settled'].includes(d.status))&&!(r.canDirect&&!d);
 }
 export function deskModel(p){
   const r=requestOf(p);if(!r)return null;

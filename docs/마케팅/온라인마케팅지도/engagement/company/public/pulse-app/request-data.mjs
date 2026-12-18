@@ -98,6 +98,9 @@ const USE_OF={
   beauty:{label:k('내용물 · 바른 모습'),why:k('제형의 색과 질감, 바르는 법은 겉 사진으로 알 수 없어요. 찍어 둔 게 없으면 한 줄로 적어 주세요.'),note:k('예) 손등에 펴 바르면 투명하게 스며들어요')},
 };
 export const slotsFor=kind=>{const group=SLOTS[KINDS.find(item=>item.id===kind)?.group||'product'],use=USE_OF[kind];return use?group.map(slot=>slot.id==='use'?{...slot,...use}:slot):group;};
+// 자료 장에 그릴 칸: 지금 종류의 칸에 더해, 다른 종류의 칸에 파일이 남아 있으면 그 칸도 그린다(꼭 낼 칸은 아니다).
+// 읽기가 제품으로 보고 정면 칸에 붙인 사진을 손님이 매장으로 바로잡은 뒤에도, 보내는 사진을 보고 지울 수 있게(검수 1218 GA8).
+export const slotsShown=a=>{const own=slotsFor(a?.kind),ids=new Set(own.map(slot=>slot.id)),extra=[];for(const group of Object.values(SLOTS))for(const slot of group)if(!ids.has(slot.id)&&(a?.slots?.[slot.id]?.files||[]).length){ids.add(slot.id);extra.push({...slot,need:false});}return extra.length?[...own,...extra]:own;};
 // 맞춤 인물 사진 칸(판 3 — 스위치 personaRequest가 켜진 공개 의뢰서에서만 그린다). id는 서버 pulse-personas.mjs PERSONA_SLOTS와 같다.
 // 이 칸의 사진은 프로젝트 자료가 아니라 인물 검토 자료라 받은 자료 수 · 스크린의 「보내 주신 사진」에 넣지 않는다.
 // 「같은 사람」 칸은 실제 인물 출연일 때만 연다(가상 인물에 남의 얼굴을 재현하는 길이 되지 않게 — 의뢰서 권리 칸 「실존 인물을 닮게 만드는 요청은 받지 않아요」와 같은 약속).
@@ -248,7 +251,8 @@ const readFill=r=>({name:String(r?.name||'').slice(0,120),kind:KINDS.some(item=>
   oneThing:String(r?.lines?.[0]?.t||'').slice(0,300),action:readAction(r)});
 const readAction=r=>{const group=KINDS.some(item=>item.id===r?.rec?.kind)?groupOf(r.rec.kind):null,action=ACTIONS.some(item=>item.id===r?.rec?.action)?r.rec.action:'';return action&&action!==ACTION_DEFAULT[group?.id||'product']?action:'';};
 export function applyPageRead(a,next,prev,{locked=false}={}){
-  const now=readFill(next),was=prev?readFill(prev):{},take=(key,also='')=>{if(now[key]&&(!a[key]||a[key]===was[key]||also&&a[key]===also))a[key]=now[key];};
+  // 빈 칸은 새 읽기로 채우고, 앞 읽기가 넣은 그대로인 칸은 새 읽기를 따른다. 새 쪽에 그 값이 없으면 비운다 — 잘못 읽은 앞 제품의 특징이 다음 읽기에도 남지 않게(검수 1218 GA5).
+  const now=readFill(next),was=prev?readFill(prev):{},take=(key,also='')=>{if(!a[key]?now[key]:a[key]===was[key]||also&&a[key]===also)a[key]=now[key];};
   take('name');take('facts');take('oneThing');
   let moved='';
   if(now.kind&&now.kind!==a.kind&&(!a.kind||a.kind===was.kind)){
@@ -256,13 +260,15 @@ export function applyPageRead(a,next,prev,{locked=false}={}){
     if(into){moved=into.id;if(!a.channels?.length)a.channels=[into.channel];if(!locked&&!a.package)a.package=into.package;}
   }
   // 행동은 비었거나 앞 읽기가 넣은 값 그대로면 새 읽기를 따른다. 새 읽기에 추천이 없으면 비워 두어 새 갈래 기본값을 따르게 한다.
-  if(!a.action||a.action===was.action)a.action=now.action;
+  // 손님이 행동을 직접 누른 뒤에는(actionPicked) 읽기 추천이 우연히 같았어도 다음 읽기가 바꾸지 않는다(검수 1218h GA2).
+  if(!a.actionPicked&&(!a.action||a.action===was.action))a.action=now.action;
   return moved;
 }
 // 보고 나서 할 일(12-18 핵심 세 칸, 설계 검토 1절 나): 답의 action에는 손님이 누른 값과 읽기가 채운 값만 둔다. 비어 있으면 「갈래 기본값을 따름」 하나만 뜻한다.
 // 마무리 장의 켜짐 표시, 확인 장 요약, 보내는 답만 이 함수로 푼다. 쓰는 중 저장은 빈 글 그대로라 갈래를 바꾸면 기본값도 저절로 새 갈래를 따르고,
 // 닫았다 다시 열어도 손님이 고르지 않은 값이 고른 값처럼 굳지 않는다. group은 화면이 고른 갈래 id다(제품 갈래에서 업종을 아직 고르지 않으면 업종이 빈 글이다).
-export const effectiveAction=(a,group='')=>a?.action||ACTION_DEFAULT[groupOf(a?.kind)?.id||group]||'';
+// 종류도 갈래도 고르지 않고 보내면 제품 기본값(사러 가요)으로 푼다 — 빈 행동으로 보내지 않는다(설계 검토 4절 나, 상세페이지 읽기 검수 GA6). 서버 읽기의 종류 모르는 추천(actionOfKind)과 같다.
+export const effectiveAction=(a,group='')=>a?.action||ACTION_DEFAULT[groupOf(a?.kind)?.id||group||'product']||'';
 // 옛 단계 이름으로 저장된 초안은 새 단계에서 연다(이름 화면 → 자료 화면, 날짜 화면 → 확인 화면).
 export const OLD_STEPS=Object.freeze({message:'more',words:'more',feel:'more',contact:'who',name:'files',when:'review'});
 // 만들 것 다섯 갈래 가운데 넷(뮤직비디오는 정가가 정해지면 더한다). 제품은 업종을 한 줄 더 묻는다 — 서버 값(kind)은 그 업종이다.
@@ -295,7 +301,7 @@ export const FEEL_LABELS=Object.freeze({story:k('뭉클하게'),impact:k('「와
 export const emptyAnswers=()=>({
   name:'',kind:'',channels:[],paid:false,package:'',
   slots:{},size:'',useNote:'',pageUrl:'',driveUrl:'',
-  audience:'',oneThing:'',action:'',
+  audience:'',oneThing:'',action:'',actionPicked:false,
   screenText:'',avoid:[],avoidNote:'',facts:'',notice:'',noticeText:'',
   win:'',bold:'',refs:[{url:'',points:[],why:''}],avoidFeel:'',
   models:[],modelChoice:'',hair:'',outfit:'',voice:'',
@@ -315,7 +321,7 @@ export const emptyAnswers=()=>({
 // 의뢰서 탭(11-13)의 과감함 · 꼭 붙일 표시 · 고지 문구 · 목소리도 같다.
 // 세 막(11-26)의 마무리 칸(finish · endCard · endLine)도 같다.
 // 후속 안내 메일 동의(12-07)는 켰을 때만 보낸다 — 이 칸을 모르는 옛 서버가 자동 저장을 거절하지 않게(끈 값은 서버가 빈 값으로 채운다).
-const LATER_FIELDS=['bold','notice','noticeText','voice','hair','outfit','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent','scene','music'];
+const LATER_FIELDS=['bold','notice','noticeText','voice','hair','outfit','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent','scene','music','actionPicked'];
 const blank=value=>value===''||value==null||Array.isArray(value)&&!value.length||typeof value==='object'&&!Array.isArray(value)&&Object.values(value).every(item=>item===''||item==null);
 // 이미지 원본 점검(브라우저에서 바로). 막지 않고, 어느 컷에 어떤 영향이 있는지만 말한다. 글은 부를 때의 언어다(화면은 그릴 때마다 다시 부른다).
 export function photoAdvice(width,height,kind){
@@ -345,7 +351,8 @@ export const pageLinkOk=value=>{
   try{const url=new URL(full);return /^https?:$/.test(url.protocol)&&!url.username&&!url.password&&!/[%\s<>^|\\]/.test(url.hostname);}catch{return false;}
 };
 // 의뢰서 한 장. 비어 있으면 막지 않고, 없으면 어떻게 하는지를 그 자리에 쓴다.
-export function briefRows(a){
+// paid: 결제를 이미 확인한 의뢰서(크몽 선결제 등)는 「…부터」 시작가 대신 구성과 조건만 보인다(값은 이미 정해졌다, 초대코드 검수 GA6).
+export function briefRows(a,{paid=false}={}){
   // 줄 이름(key)과 빈칸 안내(missing)는 한국어 키 그대로 두고 그리는 자리에서 번역한다(내부 확인이 그 글로 견준다). 값의 고정 낱말은 여기서 번역한다.
   const pkg=pkgOf(a),slots=slotsFor(a.kind),missing=slots.filter(slot=>needOf(a,slot)&&!filesOf(a,slot.id).length).map(slot=>t(slot.label));
   const win=WIN.find(item=>item.id===a.win)?.label||(a.win==='ask'?k('맡길게요'):'');
@@ -354,7 +361,7 @@ export function briefRows(a){
   const rows=[
     {key:k('광고할 것'),step:'files',value:[a.name,kindOf(a)&&t(kindOf(a).label)].filter(Boolean).join(' · '),missing:a.name?'':k('이름을 알려 주세요')},
     {key:k('올릴 곳'),step:'where',value:[channelText(a),a.paid?t('광고비 집행'):''].filter(Boolean).join(' · '),missing:a.channels.length?'':k('모르면 저희가 제안해요')},
-    {key:k('길이 · 구성'),step:'where',value:pkg?t('{label} · {title} · {price}부터 · {terms}',{label:t(pkg.label),title:t(pkg.title),price:price(pkg.price),terms:termsOf(pkg)}):a.package==='ask'?t('추천해 주세요'):'',missing:a.package?'':k('모르면 저희가 제안해요')},
+    {key:k('길이 · 구성'),step:'where',value:pkg?paid?t('{label} · {title} · {terms}',{label:t(pkg.label),title:t(pkg.title),terms:termsOf(pkg)}):t('{label} · {title} · {price}부터 · {terms}',{label:t(pkg.label),title:t(pkg.title),price:price(pkg.price),terms:termsOf(pkg)}):a.package==='ask'?t('추천해 주세요'):'',missing:a.package?'':k('모르면 저희가 제안해요')},
     {key:k('받은 자료'),step:'files',value:[fileCount?t('파일 {count}개',{count:fileCount}):'',...written,missing.length?t('아직 없음: {list}',{list:missing.join(', ')}):''].filter(Boolean).join(' · '),missing:fileCount||written.length?'':k('아직 없어요. 받기 전까지는 자리만 잡아 둘게요')},
     {key:k('마무리'),step:'more',value:a.finish==='custom'?endShown(a).join(' · ')||t('직접 고른 대로'):a.finish==='rec'?t('추천대로'):'',missing:a.finish?'':k('저희가 추천대로 해요')},
     {key:k('남길 것'),step:'more',value:a.oneThing,missing:a.oneThing?'':k('저희가 한 문장으로 제안해요')},

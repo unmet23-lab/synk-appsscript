@@ -204,6 +204,11 @@ test('배포 전에 보낸 옛 판(사본 없음)은 지금 장면으로 그대�
   assert.ok(room.project.studio.assets.some(asset=>asset.id===c));assert.equal((await o.media(c)).status,200);
   await o.customerAct({action:'submit_draft_review',round:1,items:[{sceneId:live.id,status:'changes',text:'병을 더 크게'}]});
   assert.equal((await o.room()).project.studio.sceneReviews.at(-1).title,'컷 1');
+  // 보낸 뒤 직원이 같은 장면을 새 그림으로 고쳐도(대표 검수 전) 손님은 보낸 때의 판을 본다(아스트라 GA1).
+  const d=await o.upload('d.png');await o.act(scene({assetId:d,id:live.id,title:'고친 컷'}));
+  const after=await o.room();
+  assert.deepEqual(after.project.studio.scenes.map(card=>[card.id,card.title,card.assetId,card.revision]),[[live.id,'컷 1',c,live.revision]]);
+  assert.ok(!after.project.studio.assets.some(asset=>asset.id===d));assert.equal((await o.media(d)).status,404);
 });
 
 test('같은 장면을 새 그림으로 다시 보내도 앞 판의 그림은 손님에게 계속 열린다',async t=>{
@@ -326,7 +331,7 @@ test('화면: 직원은 검수 요청, 대표는 검수하고 보내기, 돌려�
   // 검수 창: 손님 방 순서, 올린 때 모습, 고친 컷 표시, 승인 · 돌려보내기 단추, 손님 언어 번역
   const model=deskModel(boss);
   const review=dialogContent('desk-review',{pending:model.pending,round:1,tr:{locale:'en'}});
-  assert.ok(review.indexOf('1. 운동 끝')<review.indexOf('2. 첫 기포'));assert.match(review,/올린 때 설명/);assert.doesNotMatch(review,/지금 설명/);
+  const one=review.indexOf('1. 운동 끝'),two=review.indexOf('2. 첫 기포');assert.ok(one>=0&&two>one,'두 컷 제목이 화면 순서대로 있다(아스트라 GA10)');assert.match(review,/올린 때 설명/);assert.doesNotMatch(review,/지금 설명/);
   assert.match(review,/class="is-changed"/);assert.match(review,/value="release">승인하고 보내기/);assert.match(review,/value="return">돌려보내기/);assert.match(review,/name="pendingId" value="pd1"/);
   const en=deskModel(project({pendingRound:pending({translation:{oneLine:'First sip after the workout',note:''},scenes:[{id:'s1',revision:2,title:'운동 끝',description:'올린 때 설명',duration:2.5,tr:{title:'After the run',description:'A towel on the bench'}}]})},{draftReviewer:true})).pending;
   const enReview=dialogContent('desk-review',{pending:en,round:1,tr:{locale:'en'}});

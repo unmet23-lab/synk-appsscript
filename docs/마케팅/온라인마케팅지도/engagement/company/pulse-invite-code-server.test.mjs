@@ -47,7 +47,7 @@ test('직원이 초대를 만들면 코드가 함께 나오고, 손님은 친 �
   assert.match(issued.code,CODE,'응답의 코드는 4자리씩 묶인 열두 자리');
   assert.match(issued.invite,/^[A-Za-z0-9_-]{43}$/,'링크 토큰은 그대로');
   assert.doesNotMatch(JSON.stringify(issued),/inviteCode(Hash|Revision)/,'만들기 응답에 해시 없음');
-  for(const path of ['/api/client-projects','/api/client-projects/'+id+'/studio']){const seen=await f.staff(path);assert.equal(seen.status,200,path+' '+seen.text);assert.ok(seen.text.includes(id),path+' 그 프로젝트가 든 응답을 본다(구현 검수 CA4)');assert.doesNotMatch(seen.text,/inviteCode(Hash|Revision)|inviteHash/,path+' 직원 보기에 해시 없음');}
+  for(const path of ['/api/client-projects','/api/client-projects/'+id+'/studio']){const seen=await f.staff(path);assert.equal(seen.status,200,path+' '+seen.text);assert.ok(seen.text.includes(id),path+' 그 프로젝트가 든 응답을 본다(구현 검수 CA4)');assert.ok(!seen.text.includes(issued.code.replace(/-/g,''))&&!seen.text.includes(issued.code),path+' 직원 보기에 코드 원문 없음(아스트라 GB3)');assert.doesNotMatch(seen.text,/inviteCode(Hash|Revision)|inviteHash/,path+' 직원 보기에 해시 없음');}
   const stored=f.app.store.get('clientProjects',id);
   assert.match(stored.inviteCodeHash,/^[a-f0-9]{64}$/);
   assert.notEqual(stored.inviteCodeHash,createHash('sha256').update(issued.code.replace(/-/g,'')).digest('hex'),'코드는 sha256 한 번으로 두지 않는다(설계 검토 CA2)');
@@ -72,7 +72,8 @@ test('직원이 초대를 만들면 코드가 함께 나오고, 손님은 친 �
 // 구현 검수 CA4: 열두 자리(60비트) 코드의 첫 방어선은 주소별 시도 제한이다. 코드 길도 링크 길과 같은 제한에 걸린다(실패만 센다).
 test('틀린 코드를 거듭 넣으면 손님 열기와 공통 조회가 주소별로 막힌다',async t=>{
   const f=await fixture(t),id=(await f.create()).data.project.id,issued=await f.invite(id);
-  const wrong=index=>{const plain=issued.code.replace(/-/g,'');return plain.slice(0,8)+[...'0123'].map((_,i)=>INVITE_CODE_ALPHABET[(index*7+i*3+5)%32]).join('');};
+  // 만든 값이 우연히 맞는 코드와 같으면 마지막 자리를 한 칸 옮긴다(아스트라 GB4 — 발급이 무작위라 드물게 같은 값이 나왔다).
+  const wrong=index=>{const plain=issued.code.replace(/-/g,''),made=plain.slice(0,8)+[...'0123'].map((_,i)=>INVITE_CODE_ALPHABET[(index*7+i*3+5)%32]).join('');return made===plain?made.slice(0,11)+INVITE_CODE_ALPHABET[(INVITE_CODE_ALPHABET.indexOf(made[11])+1)%32]:made;};
   let blocked=null;for(let i=0;i<40&&!blocked;i++){const tried=await f.open(wrong(i));if(tried.status===429)blocked=i;else assert.equal(tried.status,401,tried.text);}
   assert.ok(blocked!==null&&blocked>=5,'손님 열기: 틀린 코드가 쌓이면 429');
   assert.equal((await f.open(issued.code)).status,429,'막힌 동안은 맞는 코드도 받지 않는다');
