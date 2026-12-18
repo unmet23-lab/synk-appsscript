@@ -90,21 +90,21 @@ test('BRAND 확정 문구', () => {
 
 test('PROTOCOLS 순서와 핵심 값', () => {
   assert.deepEqual(PROTOCOLS.map((p) => p.id), ['reset', 'focus', 'recover', 'sleep']);
-  assert.deepEqual(PROTOCOLS.map((p) => p.name), ['급속 진정', '산만함 정리', '깊은 휴식', '수면 전환']);
+  // 화면에 쓰지 않던 옛 칸(장면의 다른 이름, 짧은 태그, 상황 설명)은 지웠다. 장면 이름은 cardTitle, 쓰는 때는 cardFeeling만 둔다(2026-12-18).
+  for (const p of PROTOCOLS) for (const k of ['name', 'shortTag', 'situation']) assert.ok(!(k in p), `${p.id}에 옛 칸 ${k}`);
   assert.deepEqual(PROTOCOLS.map((p) => p.breathProfile), ['reset-3stage', 'steady-focus', 'resonance-0.1hz', 'sleep-descent']);
   assert.deepEqual(PROTOCOLS.map((p) => p.defaultDurationSec), [180, 600, 900, 1200]);
   assert.deepEqual(P('reset').durationsSec, [180, 300, 600]);
-  assert.deepEqual(PROTOCOLS.map((p) => p.shortTag), ['깊은 한숨과 10초 호흡', '집중을 돕는 리듬과 저음 노이즈', '빗소리 결 노이즈와 느린 호흡', '점점 느려지는 밤 호흡']);
   assert.deepEqual(PROTOCOLS.map((p) => p.mechanism), [
     '두 번 마시고 길게 내쉬는 숨부터 세 단계로 흐르며, 깊은 폭포 저음과 따뜻한 화음, 호흡 물결 소리를 들려줍니다.',
     '5초 들숨과 7초 날숨을 안내하며, 높은 소리를 걸러 낸 저음 노이즈에 일정한 빠르기의 진폭 리듬을 얹어 들려줍니다.',
     '5초 들숨과 5초 날숨에 맞춰 빗소리 결의 핑크 노이즈와 처마 위 빗소리, 새벽 숲 바람을 중심으로 들려줍니다.',
     '긴 날숨 리듬과 함께 소리의 속도와 밝기가 서서히 낮아지다가 마지막에 조용히 꺼집니다.',
   ]);
-  // 첫 화면 문구(태그와 작용 설명)에는 전문 표기를 두지 않고, 과학 표기는 근거 줄과 논문에만 남긴다
+  // 첫 화면 문구(장면 이름, 쓰는 때, 작용 설명)에는 전문 표기를 두지 않고, 과학 표기는 근거 줄과 논문에만 남긴다
   for (const p of PROTOCOLS) {
     for (const w of ['Hz', '바이노럴', '공명', 'SYNK SHIFT']) {
-      assert.ok(!p.shortTag.includes(w) && !p.mechanism.includes(w), `${p.id} 첫 화면 문구에 「${w}」`);
+      assert.ok(![p.cardTitle, p.cardFeeling, p.mechanism].some((s) => s.includes(w)), `${p.id} 첫 화면 문구에 「${w}」`);
     }
   }
   assert.equal(P('reset').scienceLine, '순환 한숨 + 0.1Hz 호흡 공명 + 8.5Hz 알파 변조');
