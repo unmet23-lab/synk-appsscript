@@ -652,24 +652,32 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   // 저장 응답 뒤: 읽기 응답이 끊긴 사이 서버가 적은 읽기가 있으면 「읽어 온 것」과 칸 사진을 서버에 맞춘다. 답은 읽는 중에 다시 맞출 때(startPageRead)와 같은 규칙으로,
   // 앞 읽기가 넣은 값 그대로인 칸과 빈 칸만 새 읽기로 바꾼다. 그래야 다음 읽기가 견줄 앞 읽기(result)와 답을 채운 읽기가 같다(3회차 CA4).
   // 손님이 첫 장에 다른 주소를 적고 있으면 그 주소 칸은 그대로 두고 읽은 결과만 바꿔 두며, 적는 칸의 초점을 지키려고 다시 그리지 않는다(3회차 CA5).
-  // 다른 장에 있으면 바뀐 갈래, 사진, 요약이 보이게 그 장을 다시 그린다(3회차 카본 A1). 글을 적는 중이면 초점과 한글 조합을 지키려고 장을 갈아 끼우지 않고,
-  // 그 장의 다른 글 칸과 종류, 행동 칩만 그 자리에서 답에 맞춘다(4회차 CA1 · 카본 A1). 초점이 빠질 때 다시 그리면 단추에 초점을 주지 않는 브라우저에서
-  // 누르던 단추가 지워지므로 그 길은 쓰지 않는다(5회차 CA1 · CA2). 갈래가 바뀐 장의 짜임과 사진 칸, 한마디 고르기 줄은 장을 옮길 때 맞는다.
+  // 다른 장에 있으면 바뀐 갈래, 사진 칸, 한마디 고르기 줄, 요약이 보이게 그 장을 다시 그린다(3회차 카본 A1). 글을 적는 중이면 그 칸에 초점과 커서 자리를
+  // 되돌린다(6회차 CA3). 한글을 조합하는 중에만 장을 갈아 끼우지 않고 다른 칸과 칩을 그 자리에서 맞추며(4회차 CA1 · 카본 A1), 적는 칸은 보이는 값을 답으로
+  // 둔다(6회차 CA1). 초점이 빠질 때 다시 그리는 길은 단추에 초점을 주지 않는 브라우저에서 누르던 단추를 지워 쓰지 않는다(5회차 CA1 · CA2).
   function adoptLate(){
     const r=view.read;if(closed||r.phase==='reading'||!backend.readNow)return;
     const got=newerRead(backend.readNow(),r.result);if(!got)return;
     syncPageFiles(got.files,got.dropped);const moved=applyPageRead(a,got.read,r.result,{locked:ctx.paid||!!ctx.paidPackage});if(moved)view.group=moved;
     const raw=String(a.pageUrl||'').trim(),shown=!raw||raw===got.read.url||raw===r.url;
     if(shown){a.pageUrl=got.read.url||a.pageUrl;view.read={phase:'done',url:got.read.url||'',result:got.read};}else view.read={...r,result:got.read};
-    const hold=step().id!=='page'&&typing();
-    if((step().id==='page'?shown:!hold)&&!busy)render(0,{focus:false});else{if(hold)patchStep();updateNext();}renderSlate();saved();
+    const at=step().id!=='page'&&typing()?document.activeElement:null,keep=at?{bind:at.dataset?.bind||'',from:at.selectionStart,to:at.selectionEnd}:null;
+    if(keep&&view.composing){patchStep();updateNext();}
+    else if((step().id==='page'?shown:true)&&!busy){render(0,{focus:false});if(keep?.bind)refocus(keep);}else updateNext();
+    renderSlate();saved();
   }
-  // 글을 적는 칸은 그대로 두고 같은 장의 나머지 칸과 칩만 답으로 고쳐 쓴다. 장을 갈아 끼우지 않으니 초점과 누르는 단추가 그대로다.
+  // 다시 그린 장에서 적던 칸에 초점과 커서 자리를 돌려준다.
+  function refocus({bind,from,to}){
+    const el=form.querySelector?.(`[data-bind="${bind}"]`);if(!el?.focus)return;el.focus({preventScroll:true});
+    if(typeof from==='number'){const end=String(el.value||'').length;try{el.setSelectionRange?.(Math.min(from,end),Math.min(typeof to==='number'?to:from,end));}catch{}}
+  }
+  // 한글을 조합하는 중: 장을 갈아 끼우지 않고 같은 장의 나머지 칸과 칩만 답으로 고쳐 쓴다. 적는 칸은 화면에 보이는 값을 답으로 둔다.
   function patchStep(){
     const at=document.activeElement;
-    form.querySelectorAll('[data-bind]').forEach(el=>{const bind=el.dataset.bind;if(el===at||bind==='refUrl'||bind.startsWith('persona.')||!['INPUT','TEXTAREA'].includes(el.tagName)||['checkbox','radio','file'].includes(el.type))return;const value=a[bind];if(typeof value==='string'&&el.value!==value)el.value=value;});
+    form.querySelectorAll('[data-bind]').forEach(el=>{const bind=el.dataset.bind;if(el===at){if(typeof a[bind]==='string'&&el.value!==a[bind])a[bind]=el.value;return;}if(bind==='refUrl'||bind.startsWith('persona.')||!['INPUT','TEXTAREA'].includes(el.tagName)||['checkbox','radio','file'].includes(el.type))return;const value=a[bind];if(typeof value==='string'&&el.value!==value)el.value=value;});
     const mark=(sel,on)=>form.querySelectorAll(sel).forEach(item=>{const yes=on(item);item.classList.toggle('is-on',yes);item.setAttribute('aria-pressed',yes?'true':'false');});
     mark('[data-do="kind"]',item=>item.dataset.id===a.kind);mark('[data-do="action"]',item=>item.dataset.id===shownAction());mark('[data-do="coreline"]',item=>item.textContent===a.oneThing);
+    updateCopy();
   }
   const typing=()=>{const el=document.activeElement;return !!el&&!!form.contains?.(el)&&(el.tagName==='TEXTAREA'||el.tagName==='INPUT'&&!['checkbox','radio','button'].includes(el.type));};
   // 응답을 기다리는 짧은 한도: 서버 상태를 다시 읽다 걸려도 첫 장이 「읽고 있어요」에 머물지 않게 한다. 한도가 지나면 그 요청도 끊어(ctrl),
@@ -1069,6 +1077,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   const leaveCast=event=>{if(!event.target.closest?.('.sx-cast')||event.relatedTarget?.closest?.('.sx-cast'))return;clearTimeout(castBack);if(!choiceText(a)&&!a.models.length)return;castBack=setTimeout(()=>{if(host.isConnected)showChoice();},160);};
   host.addEventListener('mouseover',previewCast);host.addEventListener('focusin',previewCast);
   host.addEventListener('mouseout',leaveCast);host.addEventListener('focusout',leaveCast);
+  host.addEventListener('compositionstart',()=>{view.composing=true;});host.addEventListener('compositionend',()=>{view.composing=false;});
   // 출연진 탭은 화살표 · Home · End로 옮긴다(탭 목록의 키 규칙). 옮긴 탭을 누른 것과 같다.
   host.addEventListener('keydown',event=>{const tab=event.target.closest?.('[data-do="casttab"]');if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const list=[...host.querySelectorAll('[data-do="casttab"]')],at=list.indexOf(tab),next=event.key==='Home'?list[0]:event.key==='End'?list.at(-1):list[(at+(event.key==='ArrowRight'?1:-1)+list.length)%list.length];next?.click();});
   host.addEventListener('mouseover',event=>{const tile=event.target.closest?.('.sx-wall .sx-cast');if(!tile||tile.contains(event.relatedTarget))return;clearTimeout(tileTimer);tileTimer=setTimeout(()=>startTile(tile),150);});

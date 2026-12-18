@@ -456,14 +456,35 @@ test('다른 장에 있을 때 늦게 받은 읽기는 그 장을 다시 그려 
     const m=mount(answers,{readNow:()=>live,read:async()=>{throw new Error('연결하지 못했어요');},readState:async()=>null});
     m.type('pageUrl','https://shop.example.com/p/wood');m.click('next');await settled();m.click('next');await settled();
     live={read:read({at:'2026-12-18T00:00:05.000Z'}),files:[]};
-    // 글을 적는 칸(초점)과 같은 장의 다른 칸, 칩. 장을 갈아 끼우지 않고 초점 밖의 칸과 칩만 답에 맞춘다(4회차 CA1 · 카본 A1, 5회차 CA1 · CA2).
-    const writing=node({tagName:'INPUT',type:'text',dataset:{bind:'audience'},value:'20대 적는 중'}),nameBox=node({tagName:'INPUT',type:'text',dataset:{bind:'name'},value:''});
-    const kinds=['beauty','food'].map(id=>node({dataset:{do:'kind',id}})),acts=['buy','ask'].map(id=>node({dataset:{do:'action',id}}));
-    m.form.contains=()=>true;m.form.querySelectorAll=q=>q==='[data-bind]'?[writing,nameBox]:q==='[data-do="kind"]'?kinds:q==='[data-do="action"]'?acts:[];globalThis.document.activeElement=writing;
+    // 글을 적는 중이면 장을 다시 그려 사진 칸과 칩, 한마디 줄을 맞추고, 적던 칸에 초점과 커서 자리를 돌려준다(6회차 CA3).
+    const writing=node({tagName:'INPUT',type:'text',dataset:{bind:'audience'},value:'20대',selectionStart:1,selectionEnd:2}),again=node({tagName:'INPUT',type:'text',dataset:{bind:'audience'},value:'20대'});
+    const picks=[];let focused=null;again.focus=()=>{focused=again;};again.setSelectionRange=(from,to)=>picks.push([from,to]);
+    m.form.contains=()=>true;m.form.querySelector=q=>q==='[data-bind="audience"]'?again:q==='[data-title]'?node():null;globalThis.document.activeElement=writing;
     m.form.innerHTML='적는 중';m.type('audience','20대');await later();await settled();
-    assert.equal(m.form.innerHTML,'적는 중','글을 적는 칸의 초점을 지킨다');assert.equal(answers.name,'합성 우드 향수','답은 맞춘다');
-    assert.equal(writing.value,'20대 적는 중','적는 칸은 건드리지 않는다');assert.equal(nameBox.value,'합성 우드 향수','같은 장의 다른 칸은 답으로 맞춘다');
+    assert.notEqual(m.form.innerHTML,'적는 중','장을 다시 그린다');assert.equal(answers.name,'합성 우드 향수','답은 맞춘다');
+    assert.equal(focused,again,'적던 칸에 초점을 돌려준다');assert.deepEqual(picks,[[1,2]],'커서 자리도 돌려준다');
+  });
+  await withFlow(async mount=>{
+    const answers=emptyAnswers();let live={read:null,files:[]};
+    const m=mount(answers,{readNow:()=>live,read:async()=>{throw new Error('연결하지 못했어요');},readState:async()=>null});
+    m.type('pageUrl','https://shop.example.com/p/wood');m.click('next');await settled();m.click('next');await settled();
+    live={read:read({at:'2026-12-18T00:00:05.000Z'}),files:[]};
+    // 한글을 조합하는 중에는 장을 갈아 끼우지 않고 다른 칸과 칩만 그 자리에서 답에 맞춘다(4회차 CA1 · 카본 A1, 5회차 CA1 · CA2).
+    // 적는 칸(빈 이름 칸)은 화면에 보이는 값을 답으로 둔다. 손님이 보지 못한 읽은 이름이 저장되지 않는다(6회차 CA1).
+    const nameBox=node({tagName:'INPUT',type:'text',dataset:{bind:'name'},value:''}),other=node({tagName:'INPUT',type:'text',dataset:{bind:'audience'},value:''});
+    const kinds=['beauty','food'].map(id=>node({dataset:{do:'kind',id}})),acts=['buy','ask'].map(id=>node({dataset:{do:'action',id}}));
+    const lines=read().lines.map(line=>line.t),cores=lines.map(text=>node({dataset:{do:'coreline'},textContent:text}));
+    m.form.contains=()=>true;m.form.querySelectorAll=q=>q==='[data-bind]'?[nameBox,other]:q==='[data-do="kind"]'?kinds:q==='[data-do="action"]'?acts:q==='[data-do="coreline"]'?cores:[];globalThis.document.activeElement=nameBox;
+    kinds[1].classList.add('is-on');acts[1].classList.add('is-on');
+    m.host.dispatchEvent({type:'compositionstart'});
+    m.form.innerHTML='적는 중';m.type('audience','20대');await later();await settled();
+    assert.equal(m.form.innerHTML,'적는 중','조합 중에는 갈아 끼우지 않는다');assert.equal(answers.name,'','적는 칸은 보이는 값');assert.equal(nameBox.value,'');
+    assert.equal(other.value,'20대','같은 장의 다른 칸은 답으로 맞춘다');
     assert.deepEqual(kinds.map(item=>item.getAttribute('aria-pressed')),['true','false']);assert.deepEqual(acts.map(item=>item.getAttribute('aria-pressed')),['true','false'],'행동 칩은 보이는 기본값');
+    assert.deepEqual(cores.map(item=>item.getAttribute('aria-pressed')),lines.map(line=>line===answers.oneThing?'true':'false'));
+    // 켜짐 차림(is-on)도 같이 옮긴다. 앞서 켜 둔 음식 칩은 꺼진다(6회차 카본 A2).
+    assert.deepEqual([...kinds,...acts,...cores].map(item=>item.classList.contains('is-on')),[...kinds,...acts,...cores].map(item=>item.getAttribute('aria-pressed')==='true'));
+    m.host.dispatchEvent({type:'compositionend'});
     // 장을 옮기면 그 장은 맞는 답으로 그려진다.
     globalThis.document.activeElement=null;m.click('back');await settled();assert.notEqual(m.form.innerHTML,'적는 중');
   });
@@ -498,4 +519,13 @@ test('끊긴 읽기 뒤 서버를 다시 읽는 요청은 8초 한도가 지나�
     m.type('pageUrl','https://shop.example.com/p/wood');m.click('next');await settled();
     assert.equal(seen.length,1);m.flow.unmount();assert.equal(seen[0].aborted,true,'닫으면 그 요청도 끊는다');
   });
+});
+
+// 6회차 CA2: 조합 중에 칩을 맞추는 선택자와 켜짐 표시가 실제로 그리는 칩 마크업과 같다.
+test('제자리 맞추기가 고르는 칩 선택자와 켜짐 표시는 그리는 칩과 같다(6회차 CA2)',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const src=await readFile(new URL('./public/pulse-app/request-flow.mjs',import.meta.url),'utf8');
+  assert.match(src,/const chip=\(label,on,attr\)=>`<button type="button" class="sx-chip \$\{on\?'is-on':''\}" aria-pressed="\$\{on\?'true':'false'\}" \$\{attr\}>/);
+  for(const call of ['chip(t(KINDS.find(item=>item.id===id).label),a.kind===id,`data-do="kind" data-id="${id}"`','chip(t(item.label),(ctx.action??a.action)===item.id,`data-do="action" data-id="${item.id}"`','chip(line,a.oneThing===line,`data-do="coreline" data-id="${i}"`'])assert.ok(src.includes(call),call);
+  for(const sel of [`mark('[data-do="kind"]',item=>item.dataset.id===a.kind)`,`mark('[data-do="action"]',item=>item.dataset.id===shownAction())`,`mark('[data-do="coreline"]',item=>item.textContent===a.oneThing)`])assert.ok(src.includes(sel),sel);
 });
