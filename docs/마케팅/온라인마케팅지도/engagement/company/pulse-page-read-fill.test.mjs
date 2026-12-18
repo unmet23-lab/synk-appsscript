@@ -53,9 +53,12 @@ test('마무리 장이 켜 둔 갈래 기본 행동은 손님 답이 아니다: 
   const read2=fresh();applyPageRead(read2,read({rec:{kind:'food',action:''}}),null);read2.action=actionDefaultOf('food');
   applyPageRead(read2,read({rec:{kind:'app',action:''}}),read({rec:{kind:'food',action:''}}));assert.equal(read2.kind,'app');assert.equal(read2.action,'');
   // 무엇을 장의 두 자리가 갈래를 바꿀 때 regroupAction을 부른다.
-  assert.match(flow,/group\(el\)\{[\s\S]*?const before=a\.kind;[^\n]*regroupAction\(a,before\)/);
-  assert.match(flow,/kind\(el\)\{const before=a\.kind;a\.kind=el\.dataset\.id;regroupAction\(a,before\)/);
-  assert.match(flow,/if\(s\.id==='more'&&!a\.action\)\{const def=ACTION_DEFAULT\[/);
+  // 제품 갈래만 고르고 업종을 고르지 않았을 때(업종 빈 글)도 앞 갈래 기본 행동을 알아본다(구현 검수 A3).
+  const bare=fresh({kind:'',action:'buy'});bare.kind='app';regroupAction(bare,'product');assert.equal(bare.action,'');
+  const stay=fresh({kind:'',action:'buy'});stay.kind='food';regroupAction(stay,'product');assert.equal(stay.action,'buy','업종을 고르는 것은 같은 갈래');
+  const again=fresh({kind:'',action:'buy'});regroupAction(again,'product','product');assert.equal(again.action,'buy','같은 갈래를 다시 눌러도 그대로');
+  const readApp=fresh({action:'buy'});applyPageRead(readApp,read({rec:{kind:'app',action:'install'}}),null,{group:'product'});
+  assert.equal(readApp.kind,'app');assert.equal(readApp.action,'install','제품 갈래 기본값은 앱 읽기의 추천으로 바뀐다');
 });
 
 test('첫 장은 서버가 읽기를 알고 의뢰서가 아직 없거나 쓰는 중일 때만 선다(설계 검토 CA3 · A1)',()=>{
@@ -76,12 +79,145 @@ test('첫 장: 주소 칸, 읽는 중 세 단계와 멈추기, 읽어 온 것은
   const failed=view({pageUrl:'https://shop.example.com/p/none'},{read:{phase:'failed',reason:'blocked'}});assert.ok(failed.includes('data-read-fail'));
 });
 
-test('읽기가 실패하거나 멈추면 앞서 읽은 주소와 「읽어 온 것」으로 돌아간다(설계 검토 CA5 · A3). 다시 열 때 세 칸이 모두 비었으면 한 번 더 채운다(CA8)',()=>{
-  const from=flow.indexOf('async function startPageRead('),body=flow.slice(from,flow.indexOf('\n  }\n',from));
-  assert.match(body,/const back=message=>\{if\(r\.result\?\.ok\)\{a\.pageUrl=r\.result\.url\|\|a\.pageUrl;done\(\{phase:'done'/);
-  assert.match(body,/if\(r\.stopped\)\{back\(''\)/);
-  assert.match(body,/if\(r\.result\?\.ok\)\{back\(t\('새 주소는 읽지 못해서 앞서 읽은 내용을 그대로 뒀어요\.'\)\);return;\}/);
-  assert.match(flow,/if\(firstRead&&backend\.canRead\?\.\(\)&&!a\.name&&!a\.facts&&!a\.oneThing\)\{const moved=applyPageRead\(a,firstRead,null/);
+// 구현 검수(pulse-page-read-impl-1218) CA1 · CA2 · CA3 · CA4: 첫 장의 상태를 글자 대조가 아니라 mountRequestFlow를 최소 DOM 대역으로 실제로 돌려 잰다(외부 패키지 없음).
+function node(extra={}){
+  const listeners=new Map(),attrs=new Map(),classes=new Set();
+  const self={dataset:{},style:{setProperty(){},removeProperty(){}},hidden:false,open:false,disabled:false,innerHTML:'',textContent:'',value:'',offsetHeight:0,clientHeight:0,scrollTop:0,children:[],
+    classList:{add:(...a)=>a.forEach(c=>classes.add(c)),remove:(...a)=>a.forEach(c=>classes.delete(c)),toggle:(c,on)=>on===undefined?(classes.has(c)?classes.delete(c):classes.add(c)):on?classes.add(c):classes.delete(c),contains:c=>classes.has(c)},
+    setAttribute(k,v){attrs.set(k,String(v));},getAttribute(k){return attrs.has(k)?attrs.get(k):null;},removeAttribute(k){attrs.delete(k);},hasAttribute(k){return attrs.has(k);},toggleAttribute(){},
+    addEventListener(type,fn){(listeners.get(type)||listeners.set(type,[]).get(type)).push(fn);},removeEventListener(type,fn){const list=listeners.get(type);if(list&&list.includes(fn))list.splice(list.indexOf(fn),1);},
+    dispatchEvent(event){if(!('target' in event))event.target=self;for(const fn of [...(listeners.get(event.type)||[])])fn(event);return true;},
+    querySelector(){return null;},querySelectorAll(){return [];},closest(){return null;},matches(){return false;},focus(){},select(){},scrollIntoView(){},insertAdjacentHTML(){},remove(){},append(){},
+    ...extra};
+  return self;
+}
+const settled=async()=>{for(let i=0;i<12;i++)await new Promise(done=>setImmediate(done));};
+async function withFlow(run){
+  const keys=['document','addEventListener','removeEventListener','matchMedia','history','Image'],prev=Object.fromEntries(keys.map(key=>[key,globalThis[key]])),flows=[];
+  globalThis.addEventListener=()=>{};globalThis.removeEventListener=()=>{};globalThis.matchMedia=()=>({matches:false});globalThis.history={state:{},pushState(){}};
+  globalThis.Image=class{decode(){return Promise.resolve();}};
+  globalThis.document={documentElement:node(),readyState:'complete',hidden:false,activeElement:null,querySelector:()=>null,createElement:()=>{const key=node(),value=node();return node({querySelector:q=>q==='.v'?value:q==='.k'?key:null});}};
+  const {mountRequestFlow}=await import('./public/pulse-app/request-flow.mjs');
+  const mount=(answers,backend={})=>{
+    const named={},form=node({querySelector:q=>q==='[data-title]'?node():null}),mon=node(),lines=node({querySelectorAll:()=>[]});
+    const fixed={'[data-ask]':form,'[data-mon]':mon,'[data-lines]':lines};
+    const host=node({querySelector:q=>q==='[data-portrait-film]'?null:fixed[q]||(named[q]??=node()),querySelectorAll:()=>[]});
+    const root=node({querySelector:q=>q==='.sx-q'?host:null});
+    const saves=[];
+    const flow=mountRequestFlow(root,{backend:{answers,save(value){saves.push(structuredClone(value));return Promise.resolve();},canRead:()=>true,pageRead:null,...backend}});flows.push(flow);
+    const click=(what,data={})=>host.dispatchEvent({type:'click',target:{closest:q=>q==='[data-do]'?{dataset:{do:what,...data}}:null}});
+    const type=(bind,value)=>host.dispatchEvent({type:'input',target:{dataset:{bind},value,type:'text'}});
+    return {flow,host,named,form,click,type,saves,step:()=>host.dataset.step,label:()=>named['[data-next-label]']?.textContent,error:()=>named['[data-error]']?.textContent||''};
+  };
+  try{await run(mount);}finally{for(const flow of flows)flow.unmount();for(const key of keys){if(prev[key]===undefined)delete globalThis[key];else globalThis[key]=prev[key];}}
+}
+// 서버 길을 흉내 낸 읽기: 멈추면(signal) AbortError로 끊긴다. hold가 참이면 손으로 풀 때까지 기다린다.
+function reader(){
+  const calls=[],gates=[];
+  const read=(input,{signal}={})=>{calls.push(input.url);return new Promise((done,fail)=>{gates.push(done);signal?.addEventListener('abort',()=>{const error=new Error('aborted');error.name='AbortError';fail(error);});});};
+  return {calls,gates,read};
+}
+const shot=(id,slot='front')=>({id,slot,fileName:'page-1.png',mimeType:'image/png',byteSize:10,inline:true,source:'page',preview:'blob:'+id});
+
+test('멈추면 넣은 주소는 해 본 주소로 남아, 주 단추가 같은 주소를 다시 읽지 않고 다음 장으로 간다(구현 검수 CA1)',async()=>{
+  await withFlow(async mount=>{
+    const r=reader(),answers=emptyAnswers(),m=mount(answers,{read:r.read});
+    assert.equal(m.step(),'page');assert.equal(m.label(),'주소 없이 직접 쓸게요');
+    m.type('pageUrl','shop.example.com/p/wood');
+    m.click('next');assert.equal(r.calls.length,1);assert.equal(m.label(),'읽는 중이에요');
+    m.click('readstop');await settled();
+    assert.equal(answers.pageUrl,'https://shop.example.com/p/wood');assert.equal(m.label(),'다음');
+    m.click('next');await settled();
+    assert.equal(r.calls.length,1,'같은 주소를 다시 읽지 않는다');assert.equal(m.step(),'what');
+  });
+});
+
+test('멈춘 뒤에 답이 이미 와 있으면 그 읽기를 받는다: 서버가 적은 사진과 이름이 화면 칸에도 선다(구현 검수 CA2)',async()=>{
+  await withFlow(async mount=>{
+    const answers=emptyAnswers(),photo=shot('11111111-1111-4111-8111-111111111111');
+    const m=mount(answers,{read:async()=>({read:read(),files:[photo],dropped:[]})});
+    m.type('pageUrl','https://shop.example.com/p/wood');
+    m.click('next');m.click('readstop');await settled();
+    assert.equal(answers.name,'합성 우드 향수');assert.deepEqual(answers.slots.front.files.map(file=>file.id),[photo.id]);
+    assert.equal(m.label(),'다음');assert.equal(m.step(),'page');
+  });
+});
+
+test('앞서 읽은 것이 있으면 새 주소를 못 읽어도 앞 주소와 답이 그대로다. 409는 같은 주소를 되풀이해 읽지 않는다(설계 검토 CA5 · 구현 검수 CA1)',async()=>{
+  await withFlow(async mount=>{
+    const first=read(),answers=emptyAnswers(),m=mount(answers,{pageRead:first,read:async()=>({read:{...read(),ok:false,reason:'http_403',url:'https://shop.example.com/p/other'},files:[],dropped:[]})});
+    assert.equal(answers.name,'합성 우드 향수','다시 열 때 세 칸이 모두 비었으면 앞 읽기로 채운다(설계 검토 CA8)');
+    assert.equal(m.label(),'다음');m.click('readagain');assert.equal(m.label(),'다음','다른 주소로 다시 읽기를 눌러도 주소를 고치기 전에는 다음 장으로 간다');
+    m.type('pageUrl','https://shop.example.com/p/other');assert.equal(m.label(),'읽어서 채우기');
+    m.click('next');await settled();
+    assert.equal(answers.pageUrl,first.url,'넣은 주소가 앞 주소로 돌아간다');assert.equal(answers.name,'합성 우드 향수');
+    assert.equal(m.error(),'새 주소는 읽지 못해서 앞서 읽은 내용을 그대로 뒀어요.');assert.equal(m.label(),'다음');
+  });
+  await withFlow(async mount=>{
+    let calls=0;const answers=emptyAnswers(),m=mount(answers,{read:async()=>{calls+=1;const error=new Error('이미 보낸 의뢰서예요.');error.status=409;throw error;}});
+    m.type('pageUrl','https://shop.example.com/p/wood');
+    m.click('next');await settled();
+    assert.equal(m.error(),'이미 보낸 의뢰서예요.');assert.equal(m.label(),'다음');
+    m.click('next');await settled();assert.equal(calls,1);assert.equal(m.step(),'what');
+  });
+  await withFlow(async mount=>{
+    const answers=emptyAnswers();answers.name='손님 이름';
+    mount(answers,{pageRead:read()});assert.equal(answers.name,'손님 이름','손님이 쓴 칸이 하나라도 있으면 다시 채우지 않는다');assert.equal(answers.facts,'');
+  });
+});
+
+test('바깥 읽기를 늘 막는 쇼핑몰은 읽지 않고 바로 직접 적기로 잇는다',async()=>{
+  await withFlow(async mount=>{
+    const r=reader(),answers=emptyAnswers(),m=mount(answers,{read:r.read});
+    m.type('pageUrl','https://smartstore.naver.com/shop/products/12');
+    m.click('next');await settled();
+    assert.equal(r.calls.length,0);assert.equal(m.label(),'다음');
+    m.click('next');await settled();assert.equal(m.step(),'what');
+  });
+});
+
+test('읽는 동안에는 장을 옮기지 않고 주 단추가 잠기며, 끝나면 첫 장이 읽어 온 것으로 선다(구현 검수 CA3)',async()=>{
+  await withFlow(async mount=>{
+    const r=reader(),answers=emptyAnswers(),m=mount(answers,{read:r.read});
+    m.type('pageUrl','https://shop.example.com/p/wood');
+    m.click('next');const button=m.named['[data-do="next"]'];
+    assert.equal(button.disabled,true);
+    m.flow.goto('files');m.click('goto',{id:'files'});m.click('back');await settled();
+    assert.equal(m.step(),'page','읽는 중에는 다른 장으로 가지 않는다');assert.equal(r.calls.length,1);
+    r.gates[0]({read:read(),files:[shot('22222222-2222-4222-8222-222222222222')],dropped:[]});await settled();
+    assert.equal(button.disabled,false);assert.equal(answers.name,'합성 우드 향수');assert.equal(m.label(),'다음');
+    m.click('next');await settled();assert.equal(m.step(),'what');
+  });
+});
+
+test('마무리 장의 갈래 기본 행동은 한 갈래에 한 번만 켜고 그때 저장한다. 손님이 눌러 비운 행동은 다시 그려도 되살아나지 않는다(구현 검수 A1)',async()=>{
+  await withFlow(async mount=>{
+    const answers={...emptyAnswers(),kind:'food',package:'s15',channels:['shorts']},m=mount(answers,{step:'more'});
+    assert.equal(m.step(),'more');assert.equal(answers.action,'buy');
+    await new Promise(done=>setTimeout(done,650));
+    assert.equal(m.saves.at(-1)?.action,'buy','처음 켠 기본값은 저장한다');
+    m.click('action',{id:'buy'});assert.equal(answers.action,'');
+    m.click('clearfit');m.click('clearfit');m.click('back');await settled();m.click('next');await settled();
+    assert.equal(m.step(),'more');assert.equal(answers.action,'','다시 그리거나 장을 다녀와도 비운 그대로');
+  });
+});
+
+test('제품 갈래만 고르고 업종을 고르기 전에 켜진 「사러 가기」는 앱 갈래로 바꾸면 비운다(구현 검수 A3)',async()=>{
+  await withFlow(async mount=>{
+    const answers={...emptyAnswers(),kind:'',action:'buy',package:'s15',channels:['shorts']},m=mount(answers,{step:'what',fitGroup:'product'});
+    assert.equal(m.step(),'what');
+    m.click('group',{id:'app'});
+    assert.equal(answers.kind,'app');assert.equal(answers.action,'');
+  });
+});
+
+test('읽어 온 한마디 칩을 누르면 옆 미리 보기 문구도 바뀐다(구현 검수 A4)',async()=>{
+  await withFlow(async mount=>{
+    const answers={...emptyAnswers(),kind:'beauty',package:'s15',channels:['shorts']},m=mount(answers,{step:'more',pageRead:read()});
+    const shown=[];m.named['[data-copy]']=node({append:line=>shown.push(line.textContent)});
+    m.click('coreline',{id:'1'});
+    assert.equal(answers.oneThing,'하루 끝까지 남는 잔향');assert.deepEqual(shown,['하루 끝까지 남는 잔향']);
+  });
 });
 
 test('마무리 장 맨 위의 세 칸: 읽은 한마디 칩, 행동 단추, 추천대로와 직접 고를 때 모두',()=>{
@@ -89,9 +225,10 @@ test('마무리 장 맨 위의 세 칸: 읽은 한마디 칩, 행동 단추, 추
   const html=stepView('more',fresh({kind:'beauty',package:'s15',action:'buy',oneThing:'가까이 올수록 따뜻한 향'}),more,5,8,{readLines:['가까이 올수록 따뜻한 향','하루 끝까지 남는 잔향']});
   assert.ok(html.includes('data-bind="oneThing"'));assert.ok(html.includes('data-bind="facts"'));assert.ok(html.includes('data-do="action"'));
   assert.equal((html.match(/data-do="coreline"/g)||[]).length,2);
-  assert.ok(html.indexOf('data-bind="oneThing"')<html.indexOf('data-bind="screenText"')||!html.includes('data-bind="screenText"'));
+  assert.equal(html.includes('data-bind="screenText"'),false,'추천대로 화면에는 꼭 들어갈 말 칸이 없다');
   const custom=stepView('more',fresh({kind:'beauty',package:'s15',finish:'custom',action:'buy'}),more,5,8,{});
   assert.ok(custom.includes('data-bind="oneThing"')&&custom.includes('data-bind="facts"'));
+  assert.ok(custom.includes('data-bind="screenText"')&&custom.indexOf('data-bind="oneThing"')<custom.indexOf('data-bind="screenText"'),'직접 고를 때 세 칸이 꼭 들어갈 말보다 위다(구현 검수 CA4)');
   // 미리 채운 느낌 비우기 단추는 느낌(win)이 있을 때만(설계 검토 A6).
   assert.equal(html.includes('data-do="clearfit"'),false);
   assert.ok(stepView('more',fresh({kind:'beauty',package:'s15',win:'story',oneThing:'x'}),more,5,8,{}).includes('data-do="clearfit"'));

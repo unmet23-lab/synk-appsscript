@@ -48,9 +48,13 @@ test('방 안 읽기: 읽은 사진과 로고가 방 파일로 붙고 읽은 결
   const seen=[];const f=await fixture(t,{read:async input=>{seen.push(input);return goodRead();}});
   const r=await f.room();
   const before=await r.state();assert.equal(before.features.requestRead,true,'읽기를 아는 서버는 손님 상태에 알린다');
+  // 손님이 먼저 써 둔 답(읽은 결과와 다른 값). 읽은 뒤에도 서버가 그대로 두는지 잰다(구현 검수 CA5).
+  const mine={...ANSWERS,name:'손님이 쓴 이름',oneThing:'손님이 쓴 한마디',facts:'손님이 쓴 사실',action:'ask'};
+  const wrote=await r.call('/pulse/api/studio',{body:{revision:before.project.revision,action:'request_save',answers:mine},csrf:before.csrf});assert.equal(wrote.status,200,wrote.text);
+  const answersBefore=structuredClone(r.stored().studio.request.answers);
   const got=await r.read({url:'shop.example.com/p/wood',locale:'ko'});
   assert.equal(got.status,200,got.text);
-  assert.equal(seen.length,1);assert.equal(seen[0].url,'https://shop.example.com/p/wood','주소는 공개 읽기와 같은 법으로 고쳐 읽는다');assert.equal(typeof seen[0].spend,'function','AI 하루 상한을 함께 센다');
+  assert.equal(seen.length,1);assert.equal(seen[0].url,'https://shop.example.com/p/wood','주소는 공개 읽기와 같은 법으로 고쳐 읽는다');assert.equal(typeof seen[0].spend,'function','AI 하루 상한을 함께 센다');assert.ok(seen[0].signal instanceof AbortSignal,'손님이 멈추면 읽기 모듈도 멈추게 신호를 넘긴다(구현 검수 CB1)');
   assert.equal(got.data.read.ok,true);assert.equal(got.data.files.length,3);assert.deepEqual(got.data.dropped,[]);
   assert.deepEqual(got.data.files.map(file=>file.slot).sort(),['front','front','logo']);
   assert.ok(got.data.files.every(file=>file.source==='page'&&file.inline===true));
@@ -58,13 +62,14 @@ test('방 안 읽기: 읽은 사진과 로고가 방 파일로 붙고 읽은 결
   assert.equal(request.status,'writing');assert.equal(request.files.length,3);
   assert.equal(request.read.images.length,2);assert.ok(request.read.logo);
   assert.equal(request.readSeq,1);assert.equal(request.readId,1);
+  assert.equal(answersBefore.oneThing,'손님이 쓴 한마디');
   assert.equal(r.stored().studio.assets.filter(asset=>request.files.some(file=>file.id===asset.id)).length,3,'방 자산으로도 붙는다');
   assert.equal(got.data.project.studio.request.read.name,'합성 우드 향수');
   for(const view of [got.data.project.studio.request,(await r.state()).project.studio.request,(await f.staff('/api/client-projects/'+r.id+'/studio')).data.project.studio.request]){
     assert.equal('readSeq' in view,false);assert.equal('readId' in view,false);
   }
   const media=await r.call('/pulse/api/studio/media/'+got.data.files[0].id);assert.equal(media.status,200);assert.match(media.type,/image\/png/);
-  assert.deepEqual(request.answers,r.stored().studio.request.answers,'서버는 답을 채우지 않는다(채우기는 화면이 손님이 쓴 값을 보며 한다)');
+  assert.deepEqual(request.answers,answersBefore,'서버는 답을 채우지 않는다(채우기는 화면이 손님이 쓴 값을 보며 한다)');
 });
 
 test('다시 읽기: 앞 읽기 사진만 떼고 디스크에서도 지운다. 주소만 넣은 읽기가 실패하면 앞서 읽은 것을 그대로 둔다',async t=>{
@@ -178,15 +183,16 @@ test('저장해도 번호표와 쪽 사진 표시는 남아, 저장 뒤 다시 �
   const r=await f.room();
   const first=await r.read({url:'https://shop.example.com/p/wood'});assert.equal(first.status,200,first.text);
   let state=await r.state();
-  const saved=await r.call('/pulse/api/studio',{body:{revision:state.project.revision,action:'request_save',answers:{...ANSWERS,package:'photo',oneThing:'가까이 올수록 따뜻한 향',facts:'우드 향\n6시간 지속',action:'buy'}},csrf:state.csrf});
+  const saved=await r.call('/pulse/api/studio',{body:{revision:state.project.revision,action:'request_save',answers:{...ANSWERS,package:'photo',oneThing:'손님이 고친 한마디',facts:'손님이 고친 사실',action:'buy'}},csrf:state.csrf});
   assert.equal(saved.status,200,saved.text);
   const stored=r.stored().studio.request;
   assert.equal(stored.readId,1);assert.ok(stored.files.every(file=>file.source==='page'));
-  assert.equal(stored.answers.oneThing,'가까이 올수록 따뜻한 향');assert.equal(stored.answers.facts,'우드 향\n6시간 지속');assert.equal(stored.answers.action,'buy');
+  assert.equal(stored.answers.oneThing,'손님이 고친 한마디');assert.equal(stored.answers.facts,'손님이 고친 사실');assert.equal(stored.answers.action,'buy');
+  const answersBefore=structuredClone(stored.answers);
   next=goodRead('둘째 읽기',2);
   const second=await r.read({url:'https://shop.example.com/p/wood2'});assert.equal(second.status,200,second.text);
   assert.deepEqual([...second.data.dropped].sort(),first.data.files.map(file=>file.id).sort());
-  assert.equal(r.stored().studio.request.answers.oneThing,'가까이 올수록 따뜻한 향','서버는 답을 덮지 않는다');
+  assert.deepEqual(r.stored().studio.request.answers,answersBefore,'서버는 답을 덮지 않는다(구현 검수 A5)');
 });
 
 test('읽은 사진은 갈래의 사진 칸에 붙는다: 매장은 공간, 앱은 화면, 손님이 정한 종류가 읽은 추천보다 먼저다(설계 검토 CA13)',async t=>{
@@ -214,7 +220,7 @@ test('보관된 방은 409, 400 · 429로 끝난 요청은 방 기록을 바꾸�
   let reads=0;const g=await fixture(t,{read:async()=>{reads+=1;return goodRead();}}),kept=await g.room(),keptCsrf=(await kept.state()).csrf;
   g.app.store.put('clientProjects',kept.id,{...kept.stored(),stage:'archived'});
   const shut=await kept.read({url:'https://shop.example.com/p/wood'},{csrf:keptCsrf});
-  assert.ok(shut.status>=400&&shut.status<500,shut.text);assert.equal(reads,0);assert.equal(kept.stored().studio?.request?.read,undefined);
+  assert.equal(shut.status,401,shut.text);assert.equal(reads,0);assert.equal(kept.stored().studio?.request?.read,undefined);
 });
 
 test('읽기 문턱은 공개 새 의뢰서와 한 통으로 센다: 방 안에서 스무 번 읽은 주소는 공개 읽기도 429(설계 검토 CA9 ⑤)',async t=>{
@@ -224,4 +230,50 @@ test('읽기 문턱은 공개 새 의뢰서와 한 통으로 센다: 방 안에�
   const pub=f.customer(),draft=await pub('/pulse/api/request/start',{body:{}});assert.equal(draft.status,201,draft.text);
   const open=await pub('/pulse/api/request/read',{body:{url:'https://shop.example.com/p/public'},csrf:draft.data.draft.csrf});
   assert.equal(open.status,429,open.text);
+});
+
+test('읽는 도중 방이 보관되면 적지 않고 그 사이 쓴 사진도 지운다(구현 검수 CA6)',async t=>{
+  const gates=[];const f=await fixture(t,{read:()=>new Promise(done=>gates.push(done))});
+  const r=await f.room(),csrf=(await r.state()).csrf,before=(await f.files()).sort();
+  const pending=r.read({url:'https://shop.example.com/p/wood'},{csrf});
+  await until(()=>gates.length===1,'읽기 시작');
+  f.app.store.put('clientProjects',r.id,{...r.stored(),stage:'archived'});
+  gates[0](goodRead());
+  const shut=await pending;assert.equal(shut.status,401,shut.text);
+  assert.equal(r.stored().studio.request.read,undefined);assert.equal(r.stored().studio.request.files.length,0);
+  assert.deepEqual((await f.files()).sort(),before,'쓴 사진은 남지 않는다');
+});
+
+test('장면 그림과 문의 사진에 쓰인 앞 읽기 사진은 다시 읽어도 떼지 않고, 쓰이지 않은 것만 뗀다(구현 검수 CA6)',async t=>{
+  let next=goodRead('첫 읽기',1);const f=await fixture(t,{read:async()=>next});
+  const r=await f.room();
+  const first=await r.read({url:'https://shop.example.com/p/wood'});assert.equal(first.status,200,first.text);
+  const [scene,photo]=first.data.files.filter(file=>file.slot!=='logo').map(file=>file.id),logo=first.data.files.find(file=>file.slot==='logo').id;
+  put(f,r,studio=>{studio.scenes=[{id:'scene-1',assetId:scene}];});
+  const row=r.stored();
+  f.app.store.put('clientProjects',row.id,{...row,messages:[...(row.messages||[]),{id:'00000000-0000-4000-8000-0000000000aa',text:'이 사진으로요',visibility:'customer',author:'customer',authorName:'합성 고객',at:'2026-12-18T00:00:00.000Z',resolved:false,photos:[photo]}]});
+  next=goodRead('둘째 읽기',2);
+  const second=await r.read({url:'https://shop.example.com/p/wood2'});assert.equal(second.status,200,second.text);
+  assert.deepEqual(second.data.dropped,[logo],'쓰이지 않은 로고만 뗀다');
+  const ids=r.stored().studio.request.files.map(file=>file.id);
+  assert.ok(ids.includes(scene),'장면 그림에 쓰인 사진은 남는다');assert.ok(ids.includes(photo),'문의 사진은 남는다');
+});
+
+test('읽어 온 사진 가운데 PNG · JPEG가 아니거나, 비었거나, 바이트가 아니거나, 한도를 넘는 것은 붙이지 않는다(구현 검수 CA6)',async t=>{
+  const big=Buffer.alloc(100*1024**2+1),ok=Buffer.concat([png,Buffer.from([9])]);
+  const f=await fixture(t,{read:async()=>({...goodRead(),photos:[{bytes:png,mimeType:'image/webp'},{bytes:Buffer.alloc(0),mimeType:'image/png'},{bytes:'not bytes',mimeType:'image/png'},{bytes:big,mimeType:'image/jpeg'},{bytes:ok,mimeType:'image/jpeg'}],logo:{bytes:png,mimeType:'image/gif'}})});
+  const r=await f.room(),before=new Set(await f.files());
+  const got=await r.read({url:'https://shop.example.com/p/wood'});assert.equal(got.status,200,got.text);
+  assert.equal(got.data.files.length,1);assert.equal(got.data.files[0].slot,'front');
+  const added=(await f.files()).filter(name=>!before.has(name));
+  assert.equal(added.length,1);assert.match(added[0],/\.jpg$/);
+});
+
+test('읽기 모듈이 없는 서버는 읽기를 알리지 않고, 방 안 읽기 길은 없는 주소(404)다(구현 검수 CA6)',async()=>{
+  const {createPulseRequests}=await import('./pulse-requests.mjs');
+  const requests=createPulseRequests({store:null,clientProjects:null,reader:null});
+  assert.equal(requests.canRead(),false);
+  let took=0;
+  await assert.rejects(requests.readProjectPage(async()=>{took+=1;return {url:'https://shop.example.com/p/wood'};},{}),error=>error.status===404);
+  assert.equal(took,0,'입력을 읽기 전에 멈춘다');
 });

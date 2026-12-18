@@ -539,7 +539,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   const firstRead=backend.pageRead?.ok?backend.pageRead:null;
   view.read={phase:firstRead?'done':'ask',url:firstRead?.url||'',result:firstRead};
   // 읽기는 서버가 적고 채운 답은 화면이 따로 저장한다. 저장 전에 창이 닫혔으면 다시 열 때 한 번 더 채운다. 채울 세 칸이 모두 비었을 때만(손님이 일부러 지운 칸을 되살리지 않게, 설계 검토 CA8).
-  if(firstRead&&backend.canRead?.()&&!a.name&&!a.facts&&!a.oneThing){const moved=applyPageRead(a,firstRead,null,{locked:ctx.paid||!!ctx.paidPackage});if(moved)view.group=moved;if(!a.pageUrl&&firstRead.url)a.pageUrl=firstRead.url;queueMicrotask(()=>saved());}
+  if(firstRead&&backend.canRead?.()&&!a.name&&!a.facts&&!a.oneThing){const moved=applyPageRead(a,firstRead,null,{locked:ctx.paid||!!ctx.paidPackage,group:view.group});if(moved)view.group=moved;if(!a.pageUrl&&firstRead.url)a.pageUrl=firstRead.url;queueMicrotask(()=>saved());}
   const readLines=()=>(view.read.result?.lines||[]).map(item=>String(item?.t||'').slice(0,300)).filter(Boolean).slice(0,3);
   const blobs=new Set();
   const step=()=>steps[index];
@@ -583,8 +583,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     showError('');
     if(s.id==='who'||s.id==='review')defaultContactLocale();
     if(s.id==='files')view.hadPage=hasPage(a);
-    // 핵심 세 칸(12-18): 보고 나서 할 일이 비어 있으면 갈래 기본값을 켠다(go가 그린 뒤 저장한다).
-    if(s.id==='more'&&!a.action){const def=ACTION_DEFAULT[groupOf(a.kind)?.id||view.group];if(def)a.action=def;}
+    // 핵심 세 칸(12-18): 보고 나서 할 일이 비어 있으면 갈래 기본값을 켠다. 한 갈래에 한 번만 켜서, 손님이 눌러 비운 행동은 다시 그려도 되살리지 않는다(구현 검수 A1).
+    if(s.id==='more'&&!a.action){const group=groupOf(a.kind)?.id||view.group,def=ACTION_DEFAULT[group];if(def&&view.actionFor!==group){a.action=def;view.actionFor=group;saved();}}
     host.dataset.act=String(s.act||1);
     form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,read:view.read,readLines:readLines(),hasModel,hadInactiveModels:hadInactiveModels||hadRemovedModels||!!backend.modelStepOpen,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null,sending:!!view.sending});
     // 제작 자리 한 줄: 확인 화면은 받고 싶은 날 아래에 그 줄이 있어(whenBlock) 머리에 다시 얹지 않는다.
@@ -605,7 +605,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     say(t('{n}번째 질문 · {title}',{n:index+1,title:form.querySelector('[data-title]').getAttribute('aria-label')}));
   }
   function go(to,direction,after){
-    if(busy||to<0||to>=steps.length)return;busy=true;
+    // 상세페이지를 읽는 동안에는 장을 옮기지 않는다. 읽기가 끝나며 채운 답과 사진을 첫 장이 그린다(구현 검수 CA3).
+    if(busy||view.read?.phase==='reading'||to<0||to>=steps.length)return;busy=true;
     Promise.all([...form.children].map(el=>sink(el,{duration:150}))).then(()=>{index=to;render(direction);busy=false;saved();after?.();});
   }
   // 보내기 단추는 막지 않는다. 빠진 게 있으면 단추에 무엇인지 쓰고, 누르면 그 칸으로 데려간다.
@@ -640,10 +641,12 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(closed||view.read!==r)return;
     const onPage=step().id==='page',done=next=>{view.read=next;if(onPage)render(0,{focus:false});else updateNext();renderSlate();};
     // 앞서 읽어 둔 것이 있으면 서버도 그것을 그대로 둔다. 화면도 그 주소와 「읽어 온 것」으로 돌아가, 넣은 주소와 붙은 사진이 어긋나지 않게 한다(설계 검토 CA5 · A3).
-    const back=message=>{if(r.result?.ok){a.pageUrl=r.result.url||a.pageUrl;done({phase:'done',url:r.result.url||'',result:r.result});saved();}else done({phase:'ask',url:'',result:r.result});if(message)showError(message);};
-    if(r.stopped){back('');toast(t('읽기를 멈췄어요.'));return;}
+    // 앞서 읽은 것이 없으면 넣은 주소를 「해 본 주소」(url)로 둔다. 주 단추가 같은 주소를 다시 읽지 않고 다음 장으로 가며, 주소를 고치면 다시 읽는다(구현 검수 CA1).
+    const back=message=>{if(r.result?.ok){a.pageUrl=r.result.url||a.pageUrl;done({phase:'done',url:r.result.url||'',result:r.result});}else{a.pageUrl=url;done({phase:'ask',url,result:r.result});}saved();if(message)showError(message);};
+    // 멈춘 뒤에 답이 이미 와 있으면(서버가 적었으면) 그 읽기를 받는다. 버리면 화면 칸이 서버가 지운 앞 사진을 쥔다(구현 검수 CA2).
+    if(r.stopped&&!got?.read?.ok){back('');toast(t('읽기를 멈췄어요.'));return;}
     if(got?.read?.ok){
-      syncPageFiles(got.files,got.dropped);const group=applyPageRead(a,got.read,r.result,{locked:ctx.paid||!!ctx.paidPackage});if(group)view.group=group;a.pageUrl=url;
+      syncPageFiles(got.files,got.dropped);const group=applyPageRead(a,got.read,r.result,{locked:ctx.paid||!!ctx.paidPackage,group:view.group});if(group)view.group=group;a.pageUrl=url;
       done({phase:'done',url,result:got.read});saved();say(t('상세페이지에서 읽어 왔어요'));
       return;
     }
@@ -745,8 +748,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     // 갈래(11-26): 제품이면 업종 칩이 열리고, 다른 갈래는 그 업종으로 바로 정한다. 고른 것이 없으면 그 갈래의 추천 올릴 곳 · 길이를 미리 골라 둔다.
     group(el){
       const group=GROUPS.find(item=>item.id===el.dataset.id);if(!group)return;
-      const changed=view.group!==group.id;view.group=group.id;view.peek='';
-      const before=a.kind;if(group.id!=='product')a.kind=group.kinds[0];else if(!group.kinds.includes(a.kind))a.kind='';regroupAction(a,before);
+      const changed=view.group!==group.id,was=a.kind||view.group;view.group=group.id;view.peek='';
+      if(group.id!=='product')a.kind=group.kinds[0];else if(!group.kinds.includes(a.kind))a.kind='';regroupAction(a,was,group.id);
       if(changed||!a.package||!a.channels.length){a.channels=[group.channel];/* GB2(v4): 결제가 확인된 구성은 갈래를 바꿔도 그대로 둔다. GA24(v4-r2): 구성이 미정인 결제 건은 추천값으로 채우지 않고 손님이 고르게 한다. */if(!ctx.paidPackage&&!ctx.paid)a.package=group.package;}
       render(0,{focus:false});form.querySelector(`[data-do="group"][data-id="${group.id}"]`)?.focus({preventScroll:true});saved();
     },
@@ -757,8 +760,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     // 12-18: 참고 연출(oneThing)은 핵심 세 칸에서 고치니 「비우기」는 느낌만 비운다.
     clearfit(){a.win='';render(0,{focus:false});form.querySelector('[data-do="finish"]')?.focus({preventScroll:true});renderSlate();saved();},
     readstop(){const r=view.read;if(r.phase!=='reading')return;r.stopped=true;r.ctrl?.abort();},
-    readagain(){view.read={phase:'ask',url:'',result:view.read.result};render(0,{focus:false});const input=form.querySelector('[data-bind="pageUrl"]');input?.focus();input?.select?.();},
-    coreline(el){const line=readLines()[Number(el.dataset.id)];if(!line)return;a.oneThing=line;const input=form.querySelector('[data-bind="oneThing"]');if(input)input.value=line;form.querySelectorAll('[data-do="coreline"]').forEach(item=>setChip(item,item===el));renderSlate();saved();},
+    readagain(){view.read={phase:'ask',url:String(a.pageUrl||'').trim(),result:view.read.result};render(0,{focus:false});const input=form.querySelector('[data-bind="pageUrl"]');input?.focus();input?.select?.();},
+    coreline(el){const line=readLines()[Number(el.dataset.id)];if(!line)return;a.oneThing=line;const input=form.querySelector('[data-bind="oneThing"]');if(input)input.value=line;form.querySelectorAll('[data-do="coreline"]').forEach(item=>setChip(item,item===el));updateCopy();renderSlate();saved();},
     end(el){a.endCard=a.endCard===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="end"]').forEach(item=>setChip(item,item.dataset.id===a.endCard));const line=form.querySelector('[data-end-line]');if(line)line.hidden=a.endCard==='logo';renderSlate();saved();},
     day(el){if(el.disabled)return;a.date=el.dataset.id;a.dateFree=false;form.querySelectorAll('[data-do="day"]').forEach(item=>item.setAttribute('aria-pressed',item===el?'true':'false'));syncDatePicks();updateDateAdvice();skyDate();renderSlate();saved();},
     calmove(el){view.page=Math.max(0,Math.min(3,view.page+Number(el.dataset.id)));const cal=form.querySelector('[data-cal]');if(cal){const box=document.createElement('div');box.innerHTML=calendarView(a,view.page);cal.replaceWith(box.firstElementChild);form.querySelector(`[data-do="calmove"][data-id="${el.dataset.id}"]`)?.focus({preventScroll:true});}},
@@ -767,7 +770,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     goto(el){const to=steps.findIndex(item=>item.id===el.dataset.id);if(to>=0)go(to,-1);},
     async later(){if(await writeNow()){backend.later?.(a,step().id);toast(t('저장했어요. 이 기기에서 다시 열면 여기부터 이어서 쓸 수 있어요.'));}else toast(t('지금은 저장하지 못했어요. 인터넷 연결을 확인해 주세요.'));},
     sheet(){setSheet(!host.classList.contains('sheet-open'));},
-    kind(el){const before=a.kind;a.kind=el.dataset.id;regroupAction(a,before);showError('');form.querySelectorAll('[data-do="kind"]').forEach(item=>setChip(item,item.dataset.id===a.kind));renderSlate();saved();},
+    kind(el){const before=a.kind||view.group;a.kind=el.dataset.id;regroupAction(a,before);showError('');form.querySelectorAll('[data-do="kind"]').forEach(item=>setChip(item,item.dataset.id===a.kind));renderSlate();saved();},
     channel(el){toggleIn(a.channels,el.dataset.id);setChip(el,a.channels.includes(el.dataset.id));renderSlate();saved();},
     package(el){if(ctx.paidPackage&&el.dataset.id!==ctx.paidPackage){showError(t('이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.'));return;}a.package=el.dataset.id;setRows('package',a.package);renderSlate();saved();},
     action(el){a.action=a.action===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="action"]').forEach(item=>setChip(item,item.dataset.id===a.action));renderSlate();saved();},
@@ -1051,6 +1054,6 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   if(hadInactiveModels||hadRemovedModels){if(hadInactiveModels)saved();if(typeof host.append==='function')toast(t('종료된 모델 선택을 비워 두었어요. 현재 출연진에서 다시 골라 주세요.'));}
   // 첫 화면 출연진에서 모델을 고르고 열었는데 쓰던 초안이 지금 의뢰서 몫이면(fitsDraft 거짓) 초안은 그대로 두고 까닭만 알린다(화면 검수 3회차 F1).
   if(!(hadInactiveModels||hadRemovedModels)&&backend.castPick&&!(a.models||[]).includes(backend.castPick)&&typeof host.append==='function')toast(t('쓰던 의뢰서를 먼저 열었어요. 고르신 모델은 모델 단계에서 바꿀 수 있어요.'));
-  return {answers:a,goto:id=>{const to=steps.findIndex(item=>item.id===(OLD_STEPS[id]||id));if(to>=0){index=to;render(1);}},receipt:showReceipt,
+  return {answers:a,goto:id=>{if(view.read?.phase==='reading')return;const to=steps.findIndex(item=>item.id===(OLD_STEPS[id]||id));if(to>=0){index=to;render(1);}},receipt:showReceipt,
     unmount(){closed=true;removeEventListener('keydown',onSheetKey);removeEventListener('popstate',onPop);removeEventListener(LOCALE_EVENT,onLocale);if(view.read.phase==='reading')view.read.ctrl?.abort();if(saveTimer)writeNow();clearTimeout(slateTimer);clearTimeout(toastTimer);blobs.forEach(url=>URL.revokeObjectURL(url));blobs.clear();}};
 }

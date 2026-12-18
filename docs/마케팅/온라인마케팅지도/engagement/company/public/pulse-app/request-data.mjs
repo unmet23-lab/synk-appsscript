@@ -244,21 +244,24 @@ export const ACTION_DEFAULT=Object.freeze({product:'buy',place:'visit',app:'inst
 const readFill=r=>({name:String(r?.name||'').slice(0,120),kind:KINDS.some(item=>item.id===r?.rec?.kind)?r.rec.kind:'',
   facts:(Array.isArray(r?.feats)?r.feats:[]).map(item=>String(item||'').slice(0,60)).filter(Boolean).slice(0,4).join('\n').slice(0,300),
   oneThing:String(r?.lines?.[0]?.t||'').slice(0,300),action:ACTIONS.some(item=>item.id===r?.rec?.action)?r.rec.action:''});
-export function applyPageRead(a,next,prev,{locked=false}={}){
+// group: 화면이 고른 갈래 id. 업종이 비어 있을 때 앞 갈래 기본 행동을 알아보는 데 쓴다(구현 검수 A3).
+export function applyPageRead(a,next,prev,{locked=false,group=''}={}){
   const now=readFill(next),was=prev?readFill(prev):{},take=(key,also='')=>{if(now[key]&&(!a[key]||a[key]===was[key]||also&&a[key]===also))a[key]=now[key];};
   take('name');take('facts');take('oneThing');
   let moved='';
   if(now.kind&&now.kind!==a.kind&&(!a.kind||a.kind===was.kind)){
-    const before=a.kind;a.kind=now.kind;regroupAction(a,before);const group=groupOf(a.kind);
-    if(group){moved=group.id;if(!a.channels?.length)a.channels=[group.channel];if(!locked&&!a.package)a.package=group.package;}
+    const before=a.kind||group;a.kind=now.kind;regroupAction(a,before);const into=groupOf(a.kind);
+    if(into){moved=into.id;if(!a.channels?.length)a.channels=[into.channel];if(!locked&&!a.package)a.package=into.package;}
   }
   take('action',actionDefaultOf(a.kind));
   return moved;
 }
 // 마무리 장은 행동이 비어 있으면 갈래 기본값(ACTION_DEFAULT)을 켜 둔다. 갈래가 바뀌면 앞 갈래의 기본값 그대로인 행동만 비워, 마무리 장에 다시 들어올 때 새 갈래 기본값이 켜지게 한다.
 // 손님이 고른 다른 행동은 그대로 둔다(설계 검토 CA1 · A2: 앱 광고에 「사러 가기」가 남지 않게).
-export const actionDefaultOf=kind=>ACTION_DEFAULT[groupOf(kind)?.id]||'';
-export function regroupAction(a,before){const old=actionDefaultOf(before);if(old&&a.action===old&&groupOf(a.kind)?.id!==groupOf(before)?.id)a.action='';}
+// before · after는 업종이나 갈래 id 어느 쪽이든 받는다. 제품 갈래만 고르고 업종을 아직 고르지 않았으면 업종이 빈 글이라 갈래 id로 넘긴다(구현 검수 A3).
+const groupIdOf=value=>groupOf(value)?.id||(ACTION_DEFAULT[value]?value:'');
+export const actionDefaultOf=kind=>ACTION_DEFAULT[groupIdOf(kind)]||'';
+export function regroupAction(a,before,after=a.kind){const was=groupIdOf(before),old=ACTION_DEFAULT[was]||'';if(old&&a.action===old&&groupIdOf(after)!==was)a.action='';}
 // 옛 단계 이름으로 저장된 초안은 새 단계에서 연다(이름 화면 → 자료 화면, 날짜 화면 → 확인 화면).
 export const OLD_STEPS=Object.freeze({message:'more',words:'more',feel:'more',contact:'who',name:'files',when:'review'});
 // 만들 것 다섯 갈래 가운데 넷(뮤직비디오는 정가가 정해지면 더한다). 제품은 업종을 한 줄 더 묻는다 — 서버 값(kind)은 그 업종이다.

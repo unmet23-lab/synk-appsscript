@@ -264,9 +264,10 @@ export function createPulseRequestReader({env=process.env,fetchImpl=globalThis.f
   const kstDay=stamp=>new Date(stamp+9*3600000).toISOString().slice(0,10);
   function takeDaily(){const today=kstDay(now());if(today!==day){day=today;used=0;}if(used>=limits.aiPerDay)return false;used++;return true;}
   // spend: 하루 상한을 기록으로 세는 바깥 셈(pulse-requests.mjs). 없으면(시험 · 혼자 쓰기) 이 읽기 안의 메모리로 센다.
-  async function ask(prompt,locale,ms,spend,schema=READ_SCHEMA){
-    if(!(ms>1000)||!usable(now()).length||!(spend?spend(limits.aiPerDay):takeDaily()))return null;
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);timer.unref?.();
+  // signal: 부른 쪽이 그만두면(방 안 읽기에서 손님이 멈추거나 창을 닫음) 하루 상한을 쓰기 전이면 묻지 않고, 묻는 중이면 끊는다.
+  async function ask(prompt,locale,ms,spend,schema=READ_SCHEMA,signal=null){
+    if(signal?.aborted||!(ms>1000)||!usable(now()).length||!(spend?spend(limits.aiPerDay):takeDaily()))return null;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms),stop=()=>controller.abort();timer.unref?.();signal?.addEventListener('abort',stop,{once:true});
     const payload=JSON.stringify({model:READ_MODEL,max_tokens:2000,system:systemPrompt(locale),fallbacks:'default',output_config:{effort:'low',format:{type:'json_schema',schema:apiSchema(schema)}},messages:[{role:'user',content:prompt}]});
     try{
       for(const tried=new Set();;){
@@ -282,7 +283,7 @@ export function createPulseRequestReader({env=process.env,fetchImpl=globalThis.f
         if(!keyRefusal(response.status,body))return null;
         resting.set(key.name,now()+SOLIO_BIZPLAN_KEY_REST_MS);
       }
-    }catch{return null;}finally{clearTimeout(timer);}
+    }catch{return null;}finally{clearTimeout(timer);signal?.removeEventListener('abort',stop);}
   }
   // 앞 후보가 막히거나(404 · 작은 그림 · WebP) 같은 사진이면 남은 시간 안에서 다음 후보로 채운다(검수 GA8). 같은 사진은 바이트 전체의 해시로 가린다(검수 GA11).
   async function images(urls,logoUrl,ms){
@@ -299,7 +300,8 @@ export function createPulseRequestReader({env=process.env,fetchImpl=globalThis.f
   // url이 있으면 쪽을 읽고, 없으면 name · note로 짓는다. 돌려주는 read는 초안에 적을 꼴, photos · logo는 바이트다.
   // spend는 AI 하루 상한을 세는 바깥 셈이다(ask 위 설명). captures([{bytes, mimeType}])는 손님이 올린 상세페이지 캡처다. 캡처가 있으면 그림만 보고 읽는다
   // (적은 이름을 함께 보내면 AI가 그 이름을 옮겨도 그림에서 읽은 것으로 보인다).
-  async function read({url='',name='',note='',locale='ko',spend=null,captures=[]}={}){
+  // signal(방 안 읽기): 쪽을 연 뒤 그만뒀으면 AI와 사진 받기를 건너뛴다. 돌려주는 값은 부른 쪽이 적지 않는다.
+  async function read({url='',name='',note='',locale='ko',spend=null,captures=[],signal=null}={}){
     const started=now(),left=()=>limits.totalMs-(now()-started);
     const shots=asList(captures).filter(item=>Buffer.isBuffer(item?.bytes)&&item.bytes.length>0&&item.bytes.length<=limits.captureBytes&&['image/png','image/jpeg'].includes(item.mimeType)&&validMediaSignature(item.mimeType,item.bytes.subarray(0,16))).slice(0,limits.captures),shot=shots.length>0;
     if(shot)name=note='';
@@ -314,8 +316,8 @@ export function createPulseRequestReader({env=process.env,fetchImpl=globalThis.f
     const prompt=shot?[...shots.map(item=>({type:'image',source:{type:'base64',media_type:item.mimeType,data:item.bytes.toString('base64')}})),{type:'text',text:words}]:words;
     // 캡처는 쪽을 열지 않으니 그 시간까지 AI에 준다(그림 읽기는 글보다 느리다).
     const [ai,got]=await Promise.all([
-      readable?ask(prompt,locale,Math.min(shot?limits.totalMs-2000:limits.aiMs,left()-1000),spend,shot?CAPTURE_SCHEMA:READ_SCHEMA):Promise.resolve(null),
-      page?.ok?images(facts.images,facts.logo,left()-1000):Promise.resolve({photos:[],logo:null}),
+      readable&&!signal?.aborted?ask(prompt,locale,Math.min(shot?limits.totalMs-2000:limits.aiMs,left()-1000),spend,shot?CAPTURE_SCHEMA:READ_SCHEMA,signal):Promise.resolve(null),
+      page?.ok&&!signal?.aborted?images(facts.images,facts.logo,left()-1000):Promise.resolve({photos:[],logo:null}),
     ]);
     // 열린 쪽에서 제품 이름을 얻지 못했으면(사이트 이름뿐인 제목 포함) 못 읽은 것으로 낸다. 주소만 넣은 다시 읽기가 앞서 읽은 초안을 비우지 않게(검수 GA4 · GA6).
     // 손님이 이름을 적어 다시 읽은 때는 열린 쪽의 사진을 함께 쓴다.

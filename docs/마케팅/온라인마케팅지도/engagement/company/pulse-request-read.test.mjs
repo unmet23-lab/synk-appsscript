@@ -329,3 +329,17 @@ test('캡처 읽기: AI가 답하지 못하면(키 없음, 하루 상한, 장애
   assert.equal('from' in named.read,false);
   assert.equal(named.read.name,'데일리 선크림');
 });
+
+test('read: 부른 쪽이 그만두면(signal) 하루 상한을 쓰지 않고 AI와 사진 받기를 건너뛰며, AI에 묻는 중이면 그 요청도 끊는다(방 안 읽기 구현 검수 CB1)',async()=>{
+  let called=0,spent=0,shots=0;const stop=new AbortController();
+  const reader=createPulseRequestReader({env:{PULSE_READ_ANTHROPIC_API_KEY:KEY},fetchImpl:async()=>{called++;return {ok:false,status:500,json:async()=>({})};},fetchPage:async()=>{stop.abort();return PAGE;},fetchImage:async()=>{shots++;return JPEG();}});
+  const got=await reader.read({url:PAGE.url,spend:()=>{spent++;return true;},signal:stop.signal});
+  assert.equal(called,0);assert.equal(spent,0);assert.equal(shots,0);assert.equal(got.read.ai,false);assert.deepEqual(got.photos,[]);
+  const later=new AbortController();let seen=null;
+  const slow=createPulseRequestReader({env:{PULSE_READ_ANTHROPIC_API_KEY:KEY},fetchImpl:(url,init)=>{seen=init.signal;return new Promise((done,fail)=>init.signal.addEventListener('abort',()=>fail(new Error('aborted'))));},fetchPage:async()=>PAGE,fetchImage:async()=>JPEG()});
+  const pending=slow.read({url:PAGE.url,spend:()=>true,signal:later.signal});
+  for(let i=0;i<200&&!seen;i++)await new Promise(done=>setImmediate(done));
+  assert.ok(seen,'AI에 묻기 시작했다');assert.equal(seen.aborted,false);
+  later.abort();assert.equal(seen.aborted,true,'그만두는 그 자리에서 AI 요청도 끊는다(시간 한도를 기다리지 않는다)');
+  const out=await pending;assert.equal(out.read.ai,false);
+});
