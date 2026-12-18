@@ -54,14 +54,35 @@ test('페이지글: 곳이 「스튜디오」면 스튜디오 페이지 스크�
   assert.ok(글.includes('const 스튜디오글 = function 스튜디오글'), '판단 함수 스튜디오글');
   assert.ok(글.includes('const 스튜디오오류꼴 = function 스튜디오오류꼴'), '판단 함수 스튜디오오류꼴');
   assert.ok(글.includes('const 스튜디오약관창 = function 스튜디오약관창'), '판단 함수 스튜디오약관창(12-18)');
-  assert.ok(글.includes('await fail(약관멈춤(약관), "화면다름")'), '약관 창은 누르지 않고 화면다름(2시간 쉼)으로 끝낸다');
-  assert.ok(!글.includes('kind_ = "온보딩"'), '약관 창을 12시간 쉼(온보딩)으로 바꾸지 않는다 — 한 번 뜨고 몇 시간 뒤 사라진다(12-18 g · f · b 줄)');
+  assert.equal('약관허락' in J, false, '허락 원문이 없는 작업은 JOB에 싣지 않는다 — 페이지가 약관 창을 누르지 않는다');
+  assert.ok(글.includes('await 약관살피기("처음")') && 글.includes('await 약관살피기("사고 수준 앞")') && 글.includes('await 약관살피기("보내기 앞")'), '약관 창은 처음, 설정 단계마다, 보내기 앞에서 본다(12-18)');
+  assert.ok(글.includes('if (!J.약관허락 || 약관누름 >= 2) return false;'), '허락 원문이 있을 때만, 한 실행에 두 번까지 누른다');
+  assert.ok(글.includes('/^(계속|Continue)$/i.test(납작(b.innerText))') && 글.includes('if (단추.length !== 1) return { 수: 단추.length };'), '그 창 안에서 글이 꼭 「계속」인 단추가 하나일 때만');
+  assert.ok(글.includes('return fail(약관멈춤(글), "화면다름");'), '넘기지 못하면 화면다름(2시간 쉼)으로 끝낸다');
+  assert.ok(!글.includes('kind_ = "온보딩"'), '약관 창을 12시간 쉼(온보딩)으로 바꾸지 않는다');
   assert.ok(글.includes('카본 스튜디오 — Google AI Studio'), '스튜디오 페이지 스크립트');
   assert.ok(!글.includes('작업 번호'), 'Gemini 앱 페이지가 아니다');
   // Gemini 앱 길은 그대로 — 표식이 붙고 앱 페이지
   const 앱 = 웹.페이지글(웹.작업만들기({ prompt: '질문', out: '답.md' }, dir, 't'), 3, '보내기', '77unmet');
   assert.match(앱.split('\n')[0], /작업 번호 [0-9a-f]{8}번/);
   assert.ok(!앱.includes('카본 스튜디오 — Google AI Studio'));
+});
+
+test('약관허락(12-18): Ultra 여덟 계정이면 유호님 허락 원문, 그 밖 계정 · 빈 값은 빈 글 · 페이지글은 있을 때만 JOB에 싣는다', () => {
+  assert.equal(스.약관허락계정.length, 8);
+  for (const a of ['77yuhbs', 'unmet25', '77unmet', 'synk.yuh', 'unmet22', 'yuhobuilds', 'unmet23', 'unmet29']) assert.equal(스.약관허락(a), 스.기본약관허락, a);
+  for (const a of ['', null, undefined, 'someone', 'unmet2', 'UNMET23']) assert.equal(스.약관허락(a), '', String(a));
+  assert.match(스.기본약관허락, /2026-12-18.*여덟 계정 모두 자동으로/);
+  const dir = 임시();
+  const job = { ...스.작업만들기({ prompt: 'p', out: '답.md' }, dir, 't'), 약관허락: 스.약관허락('unmet23') };
+  const J = JSON.parse(웹.페이지글(job, 0, '보내기', 'unmet23').split('\n')[0].replace(/^globalThis\.JOB = /, '').replace(/;$/, ''));
+  assert.equal(J.약관허락, 스.기본약관허락);
+});
+
+test('결과가르기(12-18): 약관 창의 「계속」을 누른 횟수를 「약관」으로 붙인다 · 누르지 못한 terms는 세지 않는다', () => {
+  assert.deepEqual(스.결과가르기('{"step":"terms","눌림":true}\n{"step":"done","url":"u","chars":10}'), { 결과: '받음', 글자: 10, url: 'u', 약관: 1 });
+  assert.deepEqual(스.결과가르기('{"step":"terms","눌림":false,"단추":0}\n{"step":"fail","kind":"화면다름","why":"w"}'), { 결과: '실패', 꼴: '화면다름', 까닭: 'w' });
+  assert.equal(스.결과가르기('{"step":"terms","눌림":true}\n{"step":"terms","눌림":true}\n{"step":"fail","kind":"화면다름","why":"w"}').약관, 2);
 });
 
 test('작업만들기 · 작업문제: 스튜디오 칸 기본값(gemini-4-carbon · High · 131,072 · 검색 끔)과 --모델 · --검색, 글 파일만 · 겹친 이름 · 모델 꼴 · 사고 수준 · 크기', () => {
@@ -186,7 +207,9 @@ process.stdin.on('end', () => {
   const J = JSON.parse(s.split('\\n')[0].replace(/^globalThis\\.JOB = /, '').replace(/;$/, ''));
   const 판단 = s.includes('const 스튜디오글 = function 스튜디오글') && s.includes('카본 스튜디오 — Google AI Studio');
   fs.appendFileSync(path.join(process.env.FAKE_DIR, 'ego부름.log'), JSON.stringify({ 곳: J.곳 || null, mode: J.mode, u: J.u, account: J.account, space: J.space, profile: J.profile,
-    줄: J.줄 || null, 스튜디오: J.스튜디오 || null, 표식: J.표식 || null, upload: Boolean(J.upload), mark: J.mark || null, 보냄표시: J.보냄표시 || null, prompt: J.prompt, 판단, out: path.basename(J.out) }) + '\\n');
+    줄: J.줄 || null, 스튜디오: J.스튜디오 || null, 표식: J.표식 || null, upload: Boolean(J.upload), mark: J.mark || null, 보냄표시: J.보냄표시 || null, prompt: J.prompt, 판단, out: path.basename(J.out),
+    약관허락: J.약관허락 || null }) + '\\n');
+  if ((process.env.FAKE_TERMS || '').split(',').includes(J.account) && J.약관허락) console.error(JSON.stringify({ step: 'terms', 언제: '처음', 눌림: true, 닫힘: true }));
   const 꼴 = JSON.parse(process.env.FAKE_STUDIO || '{}')[J.account];
   if (꼴 === '권한창') { console.error('Error: task.listTabs: A browser permission prompt for notifications has appeared.'); process.exit(1); }
   if (꼴) { console.error(JSON.stringify({ step: 'fail', kind: 꼴, why: '가짜 — ' + 꼴 })); return; }
@@ -196,7 +219,7 @@ process.stdin.on('end', () => {
   console.error(JSON.stringify({ step: 'done', url: 'https://aistudio.google.com/u/' + J.u + '/prompts/new_chat', chars: 40, 초: 300 }));
 });
 `;
-const 가짜환경 = ['FAKE_DIR', 'FAKE_LANE', 'FAKE_STUDIO'];
+const 가짜환경 = ['FAKE_DIR', 'FAKE_LANE', 'FAKE_STUDIO', 'FAKE_TERMS'];
 const 줄시험 = async (fn, { 환경 = {} } = {}) => {
   const dir = 임시();
   const 앞설정 = { ...웹.설정 };
@@ -247,6 +270,17 @@ test('돌리기: 카본검수 역할 차례의 첫 줄(b unmet25)로 스튜디�
     assert.equal(fs.existsSync(path.join(dir, '잡음.txt')), false, '차례를 내려놓는다');
     assert.ok(찍힘.some((l) => /받음 — .*답1\.md/.test(l)), 찍힘.join('\n'));
   });
+});
+
+test('돌리기(12-18): 허락받은 계정 줄이면 JOB에 약관 허락 원문을 싣고, 페이지가 약관 창의 「계속」을 누르면 쓰임 기록에 「약관」 횟수가 남는다', async () => {
+  await 줄시험(async (dir, 찍힘, 본) => {
+    const job = 작업(dir, 1);
+    assert.equal(await 스.돌리기([job], { _: [], 역할: '카본검수', 이름: 'studio-terms' }), 0, 찍힘.join('\n'));
+    const e = 본.ego();
+    assert.deepEqual(e.map((x) => [x.account, x.약관허락]), [['unmet25', 스.기본약관허락]]);
+    assert.deepEqual(본.쓰임().map((x) => [x.줄, x.곳, x.결과, x.약관 || null]), [['gemini-b', '스튜디오', '받음', 1]]);
+    assert.equal(fs.existsSync(path.join(dir, 'gemini-b.스튜디오쉼')), false, '약관 창을 넘기고 받은 줄은 쉬지 않는다');
+  }, { 환경: { FAKE_TERMS: 'unmet25' } });
 });
 
 test('돌리기: 한도로 실패한 줄은 스튜디오를 3시간 쉬게 하고 다음 줄(c)로 다시 보내 받는다 · 쓰임 기록에 실패 꼴', async () => {
