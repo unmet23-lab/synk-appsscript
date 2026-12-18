@@ -287,6 +287,30 @@ test('로그아웃은 첫 자물쇠에서 표지를 거두고, 서버가 받은 
   assert.equal(A.signedOutBy({ key: C.slotKey(0, ID), newValue: '{}' }, ID), false);
 });
 
+test('로그아웃이 마지막 올리기를 기다리는 사이 다른 탭이 새로 로그인해 적은 이은 기기 표지는 남긴다(계정 떼기 검수 GPT GA7)', async () => {
+  const sv = server();
+  const e = env({ kit: async () => sv.kit }); A.writeSession(e.tab, session());
+  const open = await A.openSession(e);
+  await A.link(e, open.who, open.link);
+  const first = A.linkedAt(e.local);
+  assert.notEqual(first, null);
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const up = { flush: async () => { await gate; return null; }, stop() {} };
+  const out = A.logout(e, open.who, open.link, up);
+  A.markLinked(e.local, first + 5000); // 다른 탭이 새로 로그인해 이었다
+  release();
+  await out;
+  assert.equal(A.linkedAt(e.local), first + 5000, '새로 적은 표지는 남는다');
+  // 그사이 아무도 다시 잇지 않았으면 지운다(앞 시험과 같다)
+  const sv2 = server();
+  const e2 = env({ kit: async () => sv2.kit }); A.writeSession(e2.tab, session());
+  const o2 = await A.openSession(e2);
+  await A.link(e2, o2.who, o2.link);
+  await A.logout(e2, o2.who, o2.link, { flush: async () => null, stop() {} });
+  assert.equal(A.linkedAt(e2.local), null);
+});
+
 test('세션이 끊기면 로그인 표시와 이름 카드와 탭 세션을 지우고 진도는 남긴다(5-A7)', async () => {
   const e = env(); A.writeSession(e.tab, session());
   C.markSignedIn(e.local, ID, T0);
@@ -528,8 +552,8 @@ test('두기는 요약의 요지에서 세대만 빼고 확인한다(D5 「이 �
   assert.equal(C.undecided(C.load(e.local, 0)), false);
 });
 
-test('권유 스위치는 꺼진 채로 나가고, 앱은 엔진의 dropEarlier를 부르지 않는다(3-GA2 · 11절 「앱」)', () => {
-  assert.equal(A.INVITE_ON, false, '들어가는 길 셋(권유, 첫 화면, 설정)은 모든 조각을 낸 뒤 마지막에 켠다');
+test('권유 스위치는 구조 정리 뒤에 켜져 있고, 앱은 엔진의 dropEarlier를 부르지 않는다(3-GA2 · 11절 「앱」)', () => {
+  assert.equal(A.INVITE_ON, true, '들어가는 길 셋(권유, 첫 화면, 설정)은 계정 화면 떼기와 계정 상태표 시험 뒤에 켰다(설계 9절). 손님에게 닿는 것은 앱 첫 공개 때다');
   const app = new URL('../experiences/mongle-app/', import.meta.url);
   const files = [];
   const walk = (rel) => {

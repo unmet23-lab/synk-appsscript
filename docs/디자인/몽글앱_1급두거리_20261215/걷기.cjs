@@ -162,6 +162,8 @@ async function walk(page, shot) {
     if (s.field) { await page.locator('.field').fill(L === 'mn' ? 'Болормаа' : 'Sardor'); await wait(400); await click('.nameline .go'); await wait(2400); continue; }
     // 거리 하나를 다 걸은 날(7의 배수)의 한 주 돌아보기 판: 다음을 누르면 집으로 간다
     if (s.page && s.done && (await page.locator('#over .page [data-go]').count())) { await wait(900); await click('#over .page [data-go]'); await wait(1200); continue; }
+    // Day 1, 7, 21을 닫으면 집 앞에 계정 권유 한 장이 뜬다(계정 잇기 D4, 12-19에 INVITE_ON을 켰다). 손님 길은 「나중에」로 지나간다
+    if (s.done && (await page.evaluate(() => Boolean(document.querySelector('[data-later]') && document.querySelector('[data-login]'))))) { await wait(900); await pic('invite'); await click('[data-later]'); await wait(1200); continue; }
     // 글자판
     if (s.keys.length && kind === 'write') {
       if (!first('친다')) { if (stuck && stuck % 14 === 0) marks = {}; continue; }

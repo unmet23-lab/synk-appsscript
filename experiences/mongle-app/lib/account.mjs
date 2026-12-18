@@ -85,7 +85,9 @@ export function emailOf(token) {
 /* ── 흐름 ──
    env: { local, tab, locks, now(), uuid(), kit(): 계정 입구(window.SynkMongleAccount)를 불러 준다 — 못 부르면 null }
    who: { id, revision, learning(학습 기록 동의), sync(learningSync), sessionId, email(가린 것) } — 계정을 읽은 뒤의 사람 */
-export const INVITE_ON = false; // 권유 스위치(D4). 운영에 서버가 서고 learningSync가 모두에게 켜진 것을 확인하고, 계정 화면 떼기와 계정 상태표 시험(설계 9절 「켜기 전에 할 구조 정리」)을 마친 뒤에 켠다(B13)
+// 권유 스위치(D4, B13). 계정 화면 떼기와 계정 상태표 시험(설계 9절 「켜기 전에 할 구조 정리」)을 마치고 12-19에 켰다. 앱이 아직 비공개라 손님에게 닿는 것은
+// 앱 첫 공개 때다. 그 공개에 계정 화면의 갈래(설계 9절 3)를 함께 내고, 공개 직전에 learningSync 운영 값을 다시 확인한다(꺼져 있으면 「지금은 저장할 수 없어요」 안내로 손님으로 잇는다)
+export const INVITE_ON = true;
 export const ASK_WAIT = 5000; // 옮기기 2의 세대 다시 받기 한도
 export const UPLOAD_WAIT = 4000; // 로그아웃 2의 올리기 한도
 export const UPLOAD_DELAY = 3000; // 계정 칸이 바뀐 뒤 모아 올리는 때(D6 「올리는 때」)
@@ -319,6 +321,9 @@ function dropAndRevoke(env, who, handle) {
 // 로그아웃(D3) — 1 표지, 2 올려 보기, 3 탭 세션 지우기와 폐기, 4 서버가 받은 만큼만 진도 지우기, 5 이은 기기 표지 지우기.
 // keep: 진도를 지우지 않는다(D4 「열린 탭에서 꺼지면」 — 서버가 받지 않으므로 2도 건너뛴다). → { revoked, dropped }
 export async function logout(env, who, handle, up, { settle = null, keep = false } = {}) {
+  // 5는 이 로그아웃을 시작할 때의 이은 기기 표지만 지운다. 마지막 올리기와 폐기를 기다리는 사이 다른 탭이 새로 로그인해 다시 적은 표지는
+  // 남긴다(계정 떼기 검수 GPT GA7)
+  const linked = linkedAt(env.local);
   // 1이 실패해도(저장소가 가득 찼다) 3까지는 한다(GPT 화면 GA9)
   await signOutMarks(env, who.id, settle).catch(() => {});
   const at = C.readFloor(env.local, who.id);
@@ -328,7 +333,7 @@ export async function logout(env, who, handle, up, { settle = null, keep = false
   // 4는 받은 사본의 세대가 그대로이고 그사이 같은 계정이 이 기기에서 다시 로그인하지 않았을 때만 한다. 다시 로그인한 탭이 새 세대에서 아직 못 올린
   // 칸의 저장 번호가 우연히 같아도 지우지 않는다(GPT 화면 GA5)
   const dropped = keep ? false : await C.locked(env.locks, () => !C.signedIn(env.local, who.id) && C.dropIfAcked(env.local, who.id, acked, at));
-  dropLinked(env.local);
+  await C.locked(env.locks, () => { if (linkedAt(env.local) === linked) dropLinked(env.local); });
   return { revoked, dropped };
 }
 

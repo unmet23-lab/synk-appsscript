@@ -18,9 +18,10 @@
 //   ⑥ learningSync가 꺼진 계정은 안내하고 손님으로 잇는다.
 //   ⑪ 진도가 없는 계정으로 로그인해도 첫 화면에 설정 단추가 있어 계정을 보고 로그아웃할 수 있다(GPT 화면 GB3). 그때 머리줄은 앱 이름과 설정 단추이고 한 줄이다.
 //   ⑨ 계정으로 공부하는 중에 다른 곳에서 저장을 끄면, 다음 올리기에서 알아채 손님으로 돌아가고 진도는 계정 칸에 남는다(2-A6).
-//   ⑦ 권유 스위치를 켠 판: 이은 기기를 세션 없이 열면 「SYNK ID로 이어서 하기」와 손님 줄, 손님 설정의 「계정에 저장하기」,
+//   ⑦ 권유 스위치를 켠 판(12-19부터 나가는 판): 이은 기기를 세션 없이 열면 「SYNK ID로 이어서 하기」와 손님 줄, 손님 설정의 「계정에 저장하기」,
 //      이은 기기의 손님 비우기는 「이 기기의 기록만」으로 알린다(F5).
-//   ⑧ 권유 스위치가 꺼진 판(나가는 판)에는 들어가는 길 셋이 없다.
+//   ⑧ 권유 스위치를 끈 판에는 들어가는 길 셋이 없다(스위치가 길 셋을 모두 닫는지 본다).
+//   두 장면은 스위치를 쪽에 넣을 때 바꿔 친다. 나머지 장면은 나가는 판의 스위치 그대로 걷는다.
 // 찍은 그림은 저장소 밖에 둔다.
 const path = require('node:path');
 const fs = require('node:fs');
@@ -140,15 +141,18 @@ async function main() {
   await wait(800);
   const browser = await chromium.launch({ channel: 'chrome', args: ['--font-render-hinting=none', '--force-color-profile=srgb', '--hide-scrollbars'] });
   try {
-    const device = async ({ invite = false } = {}) => {
+    // invite: true · false면 권유 스위치를 그 값으로 바꿔 친다. 주지 않으면 나가는 판의 스위치 그대로다
+    const device = async ({ invite } = {}) => {
       // 서비스 워커는 막는다 — 워커가 받은 요청은 아래 바꿔치기(route)를 거치지 않는다
       // 걷는 말의 휴대폰처럼 연다 — 손님 칸에 말이 없는 장면(⑤ ⑥ ⑦)도 그 말로 선다
       const context = await browser.newContext({ ...SCREEN, serviceWorkers: 'block', locale: L === 'mn' ? 'mn-MN' : 'en-US' });
       await context.addInitScript(FAKE);
-      if (invite) {
+      if (typeof invite === 'boolean') {
         await context.route('**/lib/account.mjs', async (route) => {
           const r = await route.fetch();
-          await route.fulfill({ response: r, body: (await r.text()).replace('export const INVITE_ON = false', 'export const INVITE_ON = true') });
+          const body = (await r.text()).replace(/export const INVITE_ON = (true|false);/, `export const INVITE_ON = ${invite};`);
+          if (!body.includes(`export const INVITE_ON = ${invite};`)) throw new Error('lib/account.mjs에서 권유 스위치 줄을 못 찾았다');
+          await route.fulfill({ response: r, body });
         });
       }
       return context;
@@ -302,6 +306,8 @@ async function main() {
       check(await seen(b, T.signedOut), '⑩ 다른 탭도 로그아웃했다고 알린다');
       check(await b.evaluate((k) => sessionStorage.getItem(k), SESSION_KEY) == null, '⑩ 다른 탭의 탭 세션도 지웠다');
       await shot(b, '다른탭-로그아웃-손님');
+      // 로그아웃은 맨 끝에 이은 기기 표지를 지운다. 먼저 손님으로 선 다른 탭의 첫 화면도 그 표지를 따라 다시 선다(스위치를 켠 판)
+      check(!(await textOf(b)).includes(T.resume), '⑩ 로그아웃이 끝나면 다른 탭의 첫 화면에도 「SYNK ID로 이어서 하기」가 없다');
       // 손님 책이 비어 있어 첫 화면이 선다(설정 단추가 없다). 손님으로 걸음을 시작해도 그 계정에는 쓰지 않는다
       await press(b, '[data-go]'); await wait(4500);
       const after = (await serverOf(b, ID)).calls.slice(before);
@@ -412,9 +418,9 @@ async function main() {
       await ctx.close();
     });
 
-    // ⑧ 권유 스위치가 꺼진 판: 들어가는 길 셋이 없다
+    // ⑧ 권유 스위치를 끈 판: 들어가는 길 셋이 없다
     await scene('⑧', async () => {
-      const ctx = await device();
+      const ctx = await device({ invite: false });
       const p8 = await start(ctx, '⑧', { [LINKED]: JSON.stringify({ v: 1, at: now }) });
       await p8.goto(`${BASE}/`); await wait(1500);
       check(!(await textOf(p8)).includes(T.resume), '⑧ 스위치가 꺼지면 「SYNK ID로 이어서 하기」가 없다');

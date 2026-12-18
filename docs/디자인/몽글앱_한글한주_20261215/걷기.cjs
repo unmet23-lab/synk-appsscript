@@ -112,6 +112,8 @@ async function walk(page, shot) {
     }, [DAY, L]);
     if (s.week) await page.evaluate(() => { window.__seg += 1; }); // 집 앞의 판(돌아온 날 복습)과 그날 걸음을 나눠 센다
     if (s.week && s.done) { await wait(1700); await pic('home-after'); console.log('집까지', ((Date.now() - t0) / 1000).toFixed(0), '초'); return; }
+    // Day 1, 7, 21을 닫으면 집 앞에 계정 권유 한 장이 뜬다(계정 잇기 D4, 12-19에 INVITE_ON을 켰다). 손님 길은 「나중에」로 지나간다
+    if (s.done && (await page.evaluate(() => Boolean(document.querySelector('[data-later]') && document.querySelector('[data-login]'))))) { await wait(900); await pic('invite'); await click('[data-later]'); await wait(1200); continue; }
     // 한 주를 다 걸은 날(Day 7)의 돌아보기 판: 다음을 누르면 집으로 간다(1급두거리 걷기와 같다)
     if (s.done && !s.week && (await page.locator('#over .page [data-go]').count())) { await wait(900); await pic('look-back'); await click('#over .page [data-go]'); await wait(1200); continue; }
     if (s.step >= UNTIL) return;
