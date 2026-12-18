@@ -194,7 +194,7 @@ test('두 공급자의 응답 해석과 모델명, 확률 오류 시 거절을 �
   }
 });
 
-test('운영 PC의 공개 광고만 자동 처리하고 애매한 응답과 연락처는 기존 경로를 유지한다',async t=>{
+test('운영 PC의 공개 광고와 연락처 모두 검증 전에는 추가 모델로 보내지 않는다',async t=>{
   t.mock.method(운영,'운영자리',()=> 'pc');
   t.mock.method(운영,'무료사용',(_,role)=>role==='공개마케팅분류');
   let n=0;
@@ -207,9 +207,9 @@ test('운영 PC의 공개 광고만 자동 처리하고 애매한 응답과 연�
   const 캐시={};
   const opt={종류:'광고',설정:{업종:'패션'},캐시,항목:['가을 패션','새 코트','a@example.com'].map((글,i)=>({글,키:String(i)})),보내기:async()=>{throw Error('no network');}};
   const r=await 나누기(opt);
-  assert.equal(n,2);assert.deepEqual(r.표['0'],['기타']);assert.deepEqual(r.낱말로,['1','2']);
-  await 나누기({...opt,항목:opt.항목.slice(0,1)});assert.equal(n,2);
-  await 나누기({...opt,설정:{판단모델사용:false},캐시:{}});assert.equal(n,2);
+  assert.equal(n,0);assert.deepEqual(r.표['0'],['기타']);assert.deepEqual(r.낱말로,['0','1','2']);
+  await 나누기({...opt,항목:opt.항목.slice(0,1)});assert.equal(n,0);
+  await 나누기({...opt,설정:{판단모델사용:false},캐시:{}});assert.equal(n,0);
 });
 
 test('기기 배정 총액과 Jev 공개 전용 허용 및 무료 전용 지시',()=>{

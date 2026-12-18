@@ -8,9 +8,9 @@ import hf from '../tools/lib/허깅페이스추론.js';
 import {선별돌리기} from '../tools/수집서버/lib/선별.mjs';
 import {답꼴} from '../tools/수집서버/lib/판정.mjs';
 import assert from 'node:assert/strict';
-import {분류} from '../tools/수집서버/lib/공개분류.mjs';
+import {분류,기준기록,기회검사} from '../tools/수집서버/lib/공개분류.mjs';
 import {검증필요,사용집계} from '../tools/수집서버/lib/분류실적.mjs';
-import {수집검사,효율문구} from '../tools/lib/판단사용.mjs';
+import {수집검사,효율문구,경로집계} from '../tools/lib/판단사용.mjs';
 import 효율 from '../tools/lib/판단효율.js';
 import 주제 from '../tools/업종브리핑/공개주제.js';
 import 나누기 from '../tools/업종브리핑/나누기.js';
@@ -121,7 +121,9 @@ function 임시(t) {
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   return dir;
 }
-test('선별기가 대조용 제안을 숨겨 보낸 뒤 실제 답에서 불일치와 대기 시간을 읽는다',async t=>{
+for(const 모드 of ['대조','운영','기본폴더'])test(모드==='대조'?'선별기가 대조용 제안을 숨겨 보낸 뒤 실제 답에서 불일치와 대기 시간을 읽는다':
+  모드+' 선별은 추가 호출 없이 1회 처리한 정밀 답만 기록한다',async t=>{
+  const 기준=모드!=='대조';
   const 뿌리=임시(t);
   const write=(lane,name,data)=>{
     const dir=path.join(뿌리,'inbox',lane);
@@ -138,6 +140,16 @@ test('선별기가 대조용 제안을 숨겨 보낸 뒤 실제 답에서 불일
   t.mock.method(효율,'대조차례',()=>true);
   const opt={뿌리,지금:()=>now,설정:{},근거읽기:async url=>({됨:true,끝주소:url,글:'<html><body><p>'+quote+'</p><p>'+'신작 공연 영상 '.repeat(50)+'</p></body></html>'}),
     공개분류:{env,효율우선:true,decide:r=>({...yes(r),model:'gemini-decision-2'})}};
+  let extra=0;
+  if(기준){
+    if(모드==='기본폴더'){
+      const old=process.env.SYNK_COLLECT_ROOT;
+      t.after(()=>{if(old==null)delete process.env.SYNK_COLLECT_ROOT;else process.env.SYNK_COLLECT_ROOT=old;});
+      process.env.SYNK_COLLECT_ROOT=뿌리;
+      opt.공개분류.decide=()=>{extra++;return {ok:false};};
+    }else delete opt.공개분류.decide;
+    t.mock.method(연결,'tryDecideChoice',async()=>{extra++;return {ok:false};});
+  }
   const r=await 선별돌리기(opt);
   assert.equal(r.묶음.length,1);
   const pending=path.join(뿌리,'judge','pending');
@@ -149,7 +161,9 @@ test('선별기가 대조용 제안을 숨겨 보낸 뒤 실제 답에서 불일
     results:[{id:batch.cards[0].id,verdict:'filtered',reason:'근거 부족'}]});
   await 선별돌리기({...opt,지금:()=>now+60000});
   const m=JSON.parse(fs.readFileSync(path.join(뿌리,'decision-usage.json'))).효율;
-  assert.equal(m.전체.상위,1);assert.equal(m.전체.비교,1);assert.equal(m.전체.불일치,1);
+  assert.equal(extra,0);
+  assert.equal(m.전체.상위,1);assert.equal(m.전체.비교,기준?0:1);assert.equal(m.전체.불일치,기준?0:1);
+  if(기준){assert.equal(m.전체.검토회차,1);assert.equal(m.전체.시도,0);assert.equal(m.전체.자동,0);}
   assert.ok(m.전체.상위ms>=100);assert.equal(m.미완료,0);
 });
 function 공개PC(t){
@@ -158,24 +172,20 @@ function 공개PC(t){
   t.mock.method(운영,'공개키',()=> 'test-key-pc-decision-only');
   t.mock.method(효율,'대조차례',()=>false);
 }
-test('운영 브리핑이 확정한 광고는 바로 쓰고 대조 표본은 상위 응답의 토큰과 비용을 남긴다',async t=>{
+test('운영 브리핑은 미검증 분류와 이전 분류 캐시를 사용하지 않고 원래 비용을 측정한다',async t=>{
   공개PC(t);
-  let sent=0;
-  t.mock.method(연결,'tryDecideYesNoBatch',async({questions})=>({ok:true,model:'subq-snap-1.3',dataClass:연결.PUBLIC,
-    answers:Object.fromEntries(Object.keys(questions).map((k,i)=>[k,{type:'noul',noul:i===0?.99:.01}]))}));
-  const opt={효율우선:true,종류:'광고',설정:{업종:'패션'},항목:[{글:'코트 할인',키:'a'}],보내기:async()=>{
-    sent++;return {응답:{content:[{type:'text',text:JSON.stringify({결과:[{번호:0,주제:['기타']}]})}],usage:{input_tokens:500,output_tokens:30}}};
-  }};
-  const a=await 나누기.나누기(opt);
-  assert.equal(sent,0);assert.deepEqual(a.표.a,['할인·쿠폰']);assert.equal(a.측정.생략,1);
+  let sent=0,extra=0;
+  t.mock.method(연결,'tryDecideYesNoBatch',async()=>{extra++;});
+  const 설정={업종:'패션'},key=나누기.지문('광고',나누기.주제목록('광고',설정),'코트 할인');
+  const a=await 나누기.나누기({효율우선:true,종류:'광고',설정,캐시:{['topic2_'+key]:['할인·쿠폰']},
+    항목:[{글:'코트 할인',키:'a'}],보내기:async()=>{
+      sent++;return {응답:{content:[{type:'text',text:JSON.stringify({결과:[{번호:0,주제:['기타']}]})}],usage:{input_tokens:500,output_tokens:30}}};
+    }});
+  assert.equal(sent,1);assert.equal(extra,0);assert.deepEqual(a.표.a,['기타']);
+  assert.equal(a.측정.생략,0);assert.equal(a.측정.상위입력토큰,500);assert.ok(a.측정.상위단가USD>0);
   assert.equal(효율.검증필요('광고',now,()=>({업무:{광고:{불일치:1}}})),true);
   assert.equal(효율.검증필요('영상',now,()=>({업무:{광고:{불일치:1}}})),false);
   assert.equal(효율.검증필요('영상',now,()=>({업무:{},누락:1})),true);
-  const key=나누기.지문('광고',나누기.주제목록('광고',opt.설정),'코트 할인');
-  const 캐시={['topic2_'+key]:['할인·쿠폰']};
-  t.mock.method(효율,'검증필요',종류=>종류==='광고');
-  const b=await 나누기.나누기({...opt,캐시});
-  assert.equal(sent,1);assert.equal(b.측정.불일치,1);assert.equal(b.측정.상위입력토큰,500);assert.ok(b.측정.상위단가USD>0);
 });
 test('일반 공개 분류에서 상위 한도에 막혀도 선분류 비용이 남고 중단 지시를 지킨다',async t=>{
   공개PC(t);
@@ -189,6 +199,8 @@ test('일반 공개 분류에서 상위 한도에 막혀도 선분류 비용이 
   t.mock.method(연결,'tryDecideChoice',async()=>({ok:true,model:'subq-snap-1.3',dataClass:연결.PUBLIC,
     meter:{input:200,usd:.0001},answers:{tag:{type:'choice',choice:'v0',confidence:++n===1?.99:.8}}}));
   const classify=()=>hf.분류하기('새 상품 할인',['판촉','교육'],{공개:true});
+  await assert.rejects(classify);assert.equal(n,0);
+  t.mock.method(효율,'운영분류',()=>true);
   assert.equal((await classify()).분류,'판촉');
   await assert.rejects(classify);
   assert.equal(rows.length,2);assert.equal(rows[1].상위누락,1);assert.equal(rows[1].판단단가USD,.0001);
@@ -206,19 +218,62 @@ test('회차가 있는 한도 밖 카드는 재전송 때 유지하고 미호출
   assert.equal((await go([c],yes,{now:now+2000})).length,0);
   assert.equal(c.triage.reason,'applied');
 });
-test('같은 홍보 문구는 한 번만 물어 같은 지문의 모든 행에 적용한다',async t=>{
+test('묶음마다 같은 글은 한 번만 처리하되 글자 하나가 다르거나 실패한 경우를 구별한다',async t=>{
   공개PC(t);
-  const 설정={업종:'패션'},목록=나누기.주제목록('광고',설정);
-  let count=0;
-  t.mock.method(연결,'tryDecideYesNoBatch',async({questions})=>{
-    count+=Object.keys(questions).length;
-    return {ok:true,model:'subq-snap-1.3',dataClass:연결.PUBLIC,answers:Object.fromEntries(
-      Object.keys(questions).map((k,i)=>[k,{type:'noul',noul:i===0?.99:.01}]))};
-  });
-  const b=await 나누기.나누기({효율우선:true,종류:'광고',설정,항목:Array.from({length:10},(_,키)=>({키,글:'코트 할인'})),
-    보내기:async()=>{throw Error('상위 호출 불필요')}});
-  assert.equal(count,목록.length);assert.equal(b.측정.항목,1);assert.equal(b.측정.자동,10);assert.equal(b.부름,0);
-  assert.deepEqual(b.표[9],['할인·쿠폰']);
+  const 항목=Array.from({length:101},(_,키)=>({키,글:키?'코트 할인':'코트 할인!'}));
+  const opt={효율우선:true,종류:'광고',항목,설정:{업종:'패션'}};
+  let req;
+  const b=await 나누기.나누기({...opt,보내기:async body=>{
+    req=body;return {응답:{content:[{type:'text',text:JSON.stringify({결과:[{번호:0,주제:['기타']},{번호:1,주제:['할인·쿠폰']}]})}]}};
+  }});
+  assert.match(req.messages[0].content,/글 2개/);
+  assert.equal(b.측정.반복재사용,99);assert.equal(b.측정.자동,0);assert.equal(b.측정.생략,0);
+  assert.equal(b.측정.중복묶음감소,1);assert.equal(b.부름,1);
+  assert.deepEqual(b.표[0],['기타']);assert.deepEqual(b.표[100],['할인·쿠폰']);
+  const c=await 나누기.나누기({...opt,보내기:async()=>{throw Error('HTTP 400')}});
+  assert.equal(c.낱말로.length,101);assert.equal(c.측정.중복묶음감소,0);assert.equal(c.측정.반복재사용,0);
+});
+test('분류 채택은 독립 정확도, 호출 감소, 소요 시간과 원가까지 모두 확인한다',()=>{
+  const good={독립확정:30,오답:0,자동제외:0,요청감소:1,절감USD:.01,절감ms:12};
+  assert.equal(효율.채택판정(good),'적용');
+  for(const change of [{독립확정:29},{자동제외:1},{오답:1},{요청감소:0},{절감USD:null},{절감ms:-1}]){
+    assert.notEqual(효율.채택판정({...good,...change}),'적용');
+  }
+  for(const tag of ['content','contest','benchmark','info','공개분류'])
+    for(const provider of ['snap','gemini-decision'])assert.equal(효율.운영분류(tag,provider),false);
+});
+test('업무별 보고에서 누락한 시간과 과거 기록, 재사용, 미확인 비용을 구분한다',()=>{
+  const PC=효율.합산([{업무:'영상',대상:2,상위:1,상위누락:1},{업무:'영상',반복재사용:1,중복묶음감소:1},
+    {업무:'공개분류',Snap:1,판단ms:1200},{업무:'광고',Gemini:2,생략:1},{업무:'댓글',Gemini:1,불일치:1}]);
+  const v={PC,자동화:{상태:'정상',메일:{처리:2,규칙:1,자동:0},공유팁:{비교:1}}};
+  const routes=경로집계(v);
+  assert.equal(routes[0].상위처리ms,null);
+  assert.deepEqual(routes.map(r=>r.결과),['추가 호출 없음','생략 미확인','요청 감소','불일치']);
+  const cost=m=>경로집계({PC:{업무:{공개분류:{Snap:1,...m}}}})[0].판단단가USD;
+  for(const m of [{},{판단단가USD:-1},{판단단가USD:NaN},{판단단가USD:.01,원가누락:1}])assert.equal(cost(m),null);
+  assert.equal(cost({판단단가USD:.01}),.01);
+  const msg=효율문구(v);
+  for(const part of ['같은 문구 1건','1.2초','메일 2건 중 규칙 1건','실제 청구 차이는 미확인'])assert.ok(msg.includes(part),msg);
+});
+test('같은 후보도 전체 묶음이 줄어들 수 있을 때만 가능 회차로 본다',()=>{
+  const a=card(1),b=card(2,true);
+  assert.equal(기회검사('content',[a,b],[],[],20).가능회차,0);
+  assert.equal(기회검사('content',[a,b],[],[],1).가능회차,1);
+  assert.equal(기회검사('contest',[a],[],[],20),null);
+  assert.equal(기회검사('content',[{...a,batch:'retry'}],[],[],20),null);
+  assert.equal(기회검사('content',[a],[{...a}],[],20).가능회차,0);
+});
+test('새 수집 회차는 별도 모델도 자동 통과도 없이 상위 처리량만 추적한다',()=>{
+  const rows=[card('x'),card('y')];
+  기준기록('content',rows,now);
+  for(const c of rows){
+    c.judgedSha=c.contentSha;c.screen={status:'pass',by:'GPT',at};
+    c.triage.upper={id:'same',ms:584,by:'GPT'};
+  }
+  const m=사용집계({content:rows},now);
+  assert.equal(m.전체.자동,0);assert.equal(m.전체.정밀,2);
+  assert.equal(m.효율.전체.상위,1);assert.equal(m.효율.전체.상위ms,584);
+  assert.equal(m.효율.전체.항목,0);assert.equal(m.효율.차이.시간쌍,0);
 });
 test('14일 기록에서 동일 업무 재집계만 한 번으로 세고 새 요청 비용은 합친다',t=>{
   const dir=임시(t);

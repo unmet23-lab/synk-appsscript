@@ -59,6 +59,30 @@ function 준비(c,section,비교) {
   return {instructions,criteria:선택지};
 }
 
+// 기준 경로도 완료된 응답에서만 시간을 센다. 분류를 생략한 것을 모델의 성과로 기록하지 않는다.
+// 경량 분류를 보내지 않고도 20개 단위 요청이 하나라도 줄 수 있는 회차를 센다.
+// 분할 전 전체와 비교한다. 대기열 한도나 재시도가 섞인 회차는 예상치에서 뺀다.
+export function 기회검사(section,cards,all,cases,size){
+  if(!허용.has(section)||!cards.length||!Number.isSafeInteger(size)||size<1||
+    cards.some(c=>c.decision||c.triage?.run||c.batch))return null;
+  const 비교=[...all,...cases].map(c=>[c,특징(c)]);
+  let 후보=0;
+  for(const c of cards){
+    if(typeof 준비(c,section,비교)!=='string')후보++;
+    if(후보>=60)break;
+  }
+  const 필요=(cards.length-1)%size+1;
+  return {검토회차:1,기회후보:후보,가능회차:Number(후보>=필요)};
+}
+export function 기준기록(section,rows,now,기회){
+  if(!['contest','content','benchmark','info'].includes(section)||!rows.length)return;
+  const at=iso(now);
+  const fresh=rows.filter(c=>!c.triage?.run||c.triage.hash!==분류지문(c));
+  if(!fresh.length)return;
+  const run=sha256('base/'+section+'/'+at+'/'+fresh.map(c=>c.id).join('/')).slice(0,24);
+  for(const c of fresh)c.triage={run,at,reason:'baseline',hash:분류지문(c)};
+  fresh[0].triage.stats={...효율.새회차(section,fresh.length,0),...기회};
+}
 // 재시도에서 저장된 분야를 다시 쓸 때도 새로 호출할 때와 같은 운영 설정을 확인한다.
 export function 공개분류켜짐(env){
   return env.SYNK_ENABLE_GEMINI_DECISION==='1' &&
@@ -66,8 +90,14 @@ export function 공개분류켜짐(env){
     env.SYNK_DECISION_MODEL!=='off' && env.SYNK_AGENT_LOOP_V1!=='off';
 }
 
+export function 운영모델(section,env=process.env){
+  if(!공개분류켜짐(env)||!허용.has(section))return null;
+  const provider=env.SYNK_DECISION_PROVIDER||(section==='info'?'gemini-decision':'snap');
+  return 효율.운영분류(section,provider)?provider:null;
+}
+
 // 기존 판정은 사람 선택, 저장 성공, 원문의 현재 버전을 확인할 때만 실적에 포함한다.
-export async function 분류({section,cards,all,criteria,cases,now,decide,env=process.env,limit=60,snapKey=운영.공개키(),효율우선=false,묶음크기=20,대조선택=효율.대조차례,검증중=false}) {
+export async function 분류({section,cards,all,criteria,cases,now,decide,env=process.env,limit=60,snapKey=운영.공개키(),효율우선=false,묶음크기=20,대조선택=효율.대조차례,검증중=false,분야분류=true}) {
   if ((!허용.has(section) && !(효율우선 && section==='contest')) || !criteria?.trim() || !cards.length || !공개분류켜짐(env)) return cards;
   const 비교=[...all,...(cases||[])].map(c=>[c,특징(c)]);
   const 대상=[];
@@ -81,6 +111,7 @@ export async function 분류({section,cards,all,criteria,cases,now,decide,env=pr
       if (!['applied','limit','no_gain'].includes(c.triage.reason)) continue;
     }
     const 부분=효율우선 && (section==='contest'||(section==='content'&&c.debate?.motion));
+    if(부분&&!분야분류){c.triage={at,hash,reason:'context'};continue;}
     const q=부분 ? (카드동결판정(c).동결?'context':부분질문(c,section)) : 준비(c,section,비교);
     c.triage={at,hash,reason:typeof q==='string'?q:'limit'};
     if (typeof q!=='string' && 대상.length<limit) 대상.push([c,q]);

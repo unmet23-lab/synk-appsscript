@@ -82,24 +82,19 @@ test('기기와 중단 스위치',()=>{
   assert.equal(p.켜짐({},'collect'),false);
   for(const key of ['SYNK_DECISION_PROVIDER','SYNK_DECISION_MODEL','SYNK_AGENT_LOOP_V1'])assert.equal(p.켜짐({[key]:'off'},'pc'),false);
 });
-test('나누기 실제 경로에서 캐시와 단순 질문만 있을 때 호출하지 않고 대조와 고유 주제면 기존 분류로 보낸다',async t=>{
-  t.mock.method(p,'켜짐',()=>true);
-  const 효율=require('../tools/lib/판단효율.js');
-  let 대조=false,calls=0;
-  t.mock.method(효율,'대조차례',()=>대조);
+test('단순 댓글도 자동으로 주제를 강제하지 않고 확정한 캐시만 다시 쓴다',async()=>{
   const 설정={업종:'예시'},항목=[{키:'one',글:'가격 알려주세요'},{키:'old',글:'별도'}];
   const 캐시={[k.지문('댓글',k.주제목록('댓글',설정),'별도')]:['기타']};
+  let calls=0;
   const 보내기=async()=>{calls++;return {응답:{content:[{type:'text',text:JSON.stringify({결과:[{번호:0,주제:['기타']}]})}]}};};
   const run=o=>k.나누기({종류:'댓글',효율우선:true,항목,설정,캐시,보내기,...o});
   const a=await run({});
-  assert.equal(calls,0);assert.deepEqual(a.표.one,['가격·가성비']);assert.equal(a.측정.생략,1);
-  assert.equal(Object.keys(캐시).length,1);
-  대조=true;
+  assert.equal(calls,1);assert.deepEqual(a.표.one,['기타']);assert.equal(a.측정.생략,0);
+  assert.equal(a.측정.재사용,1);
   const b=await run({});
-  assert.equal(calls,1);assert.equal(b.측정.불일치,1);assert.equal(b.측정.생략,0);
-  대조=false;
-  const c=await run({설정:{...설정,주제:{댓글고유:[{이름:'요구',설명:'자료 요청'}]}},항목:항목.slice(0,1)});
-  assert.equal(calls,2);assert.equal(c.측정,undefined);
+  assert.equal(calls,1);assert.equal(b.측정.재사용,2);assert.equal(b.측정.생략,0);
+  await run({설정:{...설정,주제:{댓글고유:[{이름:'요구',설명:'자료 요청'}]}},항목:항목.slice(0,1)});
+  assert.equal(calls,2);
 });
 test('실패 로그에서 같은 시험만 반복 실적에 넣고 새 시험은 진단에서 구분한다',()=>{
   const ci=require('../tools/ci빨간불.js');

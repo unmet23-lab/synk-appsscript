@@ -12,9 +12,9 @@ import { 합치기, 따라가기, 내용해시, 자리색인, 이웃찾기, 앞�
 import { 근거확인기, 카드들확인, 확인끝났나 } from './근거확인.mjs';
 import { 일단계 } from './거르기.mjs';
 import { 전달자료, 조각크기 } from './예비판정.mjs';
-import { 검토지원, 대조반영, 기록정리 } from './자료대조.mjs';
+import { 대조반영, 기록정리 } from './자료대조.mjs';
 import { 남은판정 } from './부분판정.mjs';
-import { 분류, 분류지문, 공개분류켜짐 } from './공개분류.mjs';
+import { 분류, 분류지문, 공개분류켜짐, 운영모델, 기준기록, 기회검사 } from './공개분류.mjs';
 import { 사용집계, 검증필요 } from './분류실적.mjs';
 import * as 판정 from './판정.mjs';
 import { 판만들기 } from './판만들기.mjs';
@@ -494,18 +494,28 @@ export async function 선별돌리기(옵션 = {}) {
     const 기준 = 조건표(칸);
     const env=옵션.공개분류?.env??process.env;
     const 검증중단=옵션.공개분류?.효율우선!==true||!공개분류켜짐(env)||검증필요(cards,now);
-    if (옵션.공개분류) {
+    // 주입한 비교기는 격리된 재현용이다. 실제 선별은 승인된 업무와 모델 조합만 사용한다.
+    const provider=운영모델(칸,env);
+    const 비교실행=Boolean(process.env.NODE_TEST_CONTEXT && 옵션.뿌리 &&
+      path.resolve(뿌리)!==path.resolve(기본뿌리()) && typeof 옵션.공개분류?.decide==='function');
+    const 기준경로=옵션.공개분류?.효율우선===true && !비교실행 && (!provider||검증중단);
+    if (옵션.공개분류 && (비교실행 || (provider && !검증중단))) {
       const 전 = 보낼.length;
       try {
         보낼 = await 분류({ section:칸, cards:보낼, all:Object.values(cards), criteria:기준, cases:예, now,
-          decide:옵션.공개분류.decide, env:옵션.공개분류.env, 묶음크기:판정.묶음크기,
-          효율우선:옵션.공개분류.효율우선===true, 검증중:검증중단 });
+          decide:비교실행?옵션.공개분류.decide:undefined, env:비교실행?env:{...env,SYNK_DECISION_PROVIDER:provider}, 묶음크기:판정.묶음크기,
+          효율우선:옵션.공개분류.효율우선===true, 검증중:검증중단, 분야분류:비교실행 });
       } catch {
         // 이미 확정된 항목은 다시 묻지 않는다.
         보낼 = 보낼.filter(c => c.screen?.status==='pending');
         알림(선별,'TRIAGE_FAILED','공개 분류를 완료하지 못해 기존 판정으로 넘겼습니다.',now);
       }
       판정대기수 -= 전-보낼.length;
+    }
+    let 기회;
+    if(기준경로 && 공개분류켜짐(env) && 보낼.length<=남은묶음자리*판정.묶음크기){
+      try{기회=기회검사(칸,보낼,Object.values(cards),예,판정.묶음크기);}
+      catch{ /* 통계가 없어도 정밀 검토를 계속한다. */ }
     }
     const 차례 = (c) => (마감칸들.includes(칸) && 판정.임박일(c, now)) || '9999-12-31';
     보낼.sort((a, b) => 차례(a).localeCompare(차례(b)) || a.firstSeenAt.localeCompare(b.firstSeenAt));
@@ -518,15 +528,11 @@ export async function 선별돌리기(옵션 = {}) {
         .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt)).slice(0, 150);
       for (const id of new Set(이번.flatMap((c) => c.related || []))) if (!이번id.has(id) && cards[id] && !견줄.includes(cards[id])) 견줄.push(cards[id]);
       const live = 견줄.map((c) => ({ id: c.id, title: c.title, organizer: c.organizer, deadline: c.deadline }));
-      let checks={};
-      if(옵션.공개분류?.효율우선===true){
-        try{ checks=await 검토지원({section:칸,cards:이번,store:cards,live,now,env,decide:옵션.공개분류.decide,중단:검증중단,기록:기록들[칸]}); }
-        catch { 알림(선별,'ASSIST_FAILED','자료 대조를 건너뛰고 기존 판정을 유지했습니다.',now); }
-      }
+      if(기준경로)기준기록(칸,이번,now,i===0?기회:null);
       const queuedAt=Date.now();
-      const 부분=new Map(이번.filter(c=>c.triage?.reason==='part'&&c.triage.run&&c.triage.hash===분류지문(c)&&!검증중단)
-        .map(c=>[c.id,c.triage.part]));
-      const batchId = 판정.묶음쓰기(뿌리, { section: 칸, cards: 이번, criteria: 기준, cases: 예, live, now, 부분, checks });
+      const 부분=new Map(이번.filter(c=>비교실행&&!검증중단&&c.triage?.reason==='part'&&
+        c.triage.run&&c.triage.hash===분류지문(c)).map(c=>[c.id,c.triage.part]));
+      const batchId = 판정.묶음쓰기(뿌리, { section: 칸, cards: 이번, criteria: 기준, cases: 예, live, now, 부분 });
       for (const c of 이번) {
         c.batch = batchId; c.batchAt = iso(now);
         if(c.triage?.run)c.triage.queuedAt??=queuedAt;

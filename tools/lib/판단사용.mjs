@@ -112,7 +112,25 @@ export async function 실제사용(집계,root,ms) {
   if(!자리()) return undefined;
   const 수집=await 서버조회();
   const 추천=적용대조(집계.목록,읽기(ms),ms,rows=>누락대조(root,rows,ms,근거조회(root)));
-  return {시각:new Date(ms).toISOString(),수집,추천,PC:효율.최근(ms),자동화:await 자동화집계(ms)};
+  const PC=효율.최근(ms),자동화=await 자동화집계(ms);
+  const v={시각:new Date(ms).toISOString(),수집,추천,PC,자동화};
+  return {...v,경로별:경로집계(v)};
+}
+// 실제 수집 선택은 수집 서버의 사람 결정에서만 읽는다. 제안이나 캐시 적중을 모델 사용으로 세지 않는다.
+export function 경로집계(v){
+  const routes=[];
+  for(const [구분,group] of [['수집',v.수집?.효율],['보조',v.수집?.보조],['PC',v.PC]]){
+    for(const [업무,m] of Object.entries(group?.업무??{})){
+      const n=k=>Number.isSafeInteger(m[k])&&m[k]>=0?m[k]:0;
+      const 호출=n('Snap')+n('Gemini');
+      routes.push({구분,업무,대상:n('대상'),기존캐시:n('재사용'),반복재사용:n('반복재사용'),중복묶음감소:n('중복묶음감소'),
+        검토회차:n('검토회차'),기회후보:n('기회후보'),가능회차:n('가능회차'),
+        Snap:n('Snap'),Gemini:n('Gemini'),자동:n('자동'),반영:n('반영'),상위:n('상위'),생략:n('생략'),
+        모델처리ms:n('판단ms'),상위처리ms:n('상위누락')?null:n('상위ms'),판단단가USD:호출&&!n('원가누락')&&Number.isFinite(m.판단단가USD)&&m.판단단가USD>=0?m.판단단가USD:null,
+        비교:n('비교'),불일치:n('불일치'),장애:n('장애'),결과:호출?(n('불일치')?'불일치':n('생략')?'요청 감소':'생략 미확인'):'추가 호출 없음'});
+    }
+  }
+  return routes;
 }
 export function 효율문구(v){
   const sets=[v.수집?.효율,v.PC].filter(Boolean);
@@ -122,16 +140,21 @@ export function 효율문구(v){
   const change=(x,unit)=>Math.abs(x).toFixed(unit==='초'?1:5)+unit+(x>=0?' 감소':' 증가');
   const 분류생략=sets.flatMap(x=>Object.entries(x.업무??{})).reduce((n,[업무,m])=>n+(['content','benchmark','info','광고','영상','공개분류'].includes(업무)?m.생략:0),0);
   const parts=v.수집?.효율?.전체;
-  const 부분문구=parts?.부분반영!=null?' 공모와 토론 분야 일치 '+parts.분야일치+'건, 불일치 '+parts.분야불일치+'건, 상위 검토에 반영 '+parts.부분반영+'건, 이 중 사용 예정 '+parts.부분사용예정+'건, 직접 사용 '+parts.부분직접사용+'건. 상위 입력 '+parts.상위감소바이트+'바이트 감소.':'';
+  const 기회=parts?.검토회차?' 수집 '+parts.검토회차+'회 중 '+parts.가능회차+'회는 후보를 충분히 확정하면 상위 요청을 줄일 수 있었습니다.':'';
+  const 부분문구=parts?.부분반영?' 공모와 토론 분야 일치 '+parts.분야일치+'건, 불일치 '+parts.분야불일치+'건, 상위 검토에 반영 '+parts.부분반영+'건, 이 중 사용 예정 '+parts.부분사용예정+'건, 직접 사용 '+parts.부분직접사용+'건. 상위 입력 '+parts.상위감소바이트+'바이트 감소.':'';
   const checks=v.수집?.보조?.전체;
   const 검토문구=checks?.항목?' 자료 대조 '+checks.항목+'건 중 검토에 반영 '+checks.반영+'건, 직접 사용 '+checks.부분직접사용+'건. 중복 후보 독립 대조 '+checks.독립대조+'건 중 이견 '+checks.독립이견+'건. 호출 장애 '+checks.장애+'회. 추가 분류 '+(checks.판단ms/1000).toFixed(1)+'초, 단가 환산 '+checks.판단단가USD.toFixed(6)+'달러.':'';
   const pc=v.PC?.전체;
-  const 사내문구=pc?.분류제안?' PC 업무 분류 제안 '+pc.분류제안+'건 중 결과물 반영 '+pc.연결확인+'건.':'';
-  return 부분문구+검토문구+사내문구+' 최근 14일 공개 분류로 상위 요청 '+분류생략+'회 생략, 그 외 선검사와 규칙으로 '+(total('전체','생략')-분류생략)+'회 생략. 대조 '+total('전체','비교')+'건 중 불일치 '+total('전체','불일치')+'건. '+
+  const 사내문구=pc?.분류제안?' 사내 참고 제안 '+pc.분류제안+'건.':'';
+  const 반복문구=pc?.반복재사용||pc?.재사용?' 기존 분류 '+(pc.재사용||0)+'건, 같은 문구 '+(pc.반복재사용||0)+'건을 다시 사용해 새 요청을 산정할 때 '+(pc.중복묶음감소||0)+'묶음 감소.':'';
+  const 부가=경로집계(v).filter(r=>r.Snap+r.Gemini);
+  const 미확인=부가.filter(r=>r.결과==='생략 미확인');
+  const 점검=미확인.length?' 상위 요청 감소가 확인되지 않은 '+미확인.length+'개 경로에서 추가 분류에 '+(미확인.reduce((s,r)=>s+r.모델처리ms,0)/1000).toFixed(1)+'초 소요.':'';
+  return 반복문구+점검+기회+부분문구+검토문구+사내문구+' 최근 14일 공개 분류로 상위 요청 '+분류생략+'회 생략, 그 외 선검사와 규칙으로 '+(total('전체','생략')-분류생략)+'회 생략. 대조 '+total('전체','비교')+'건 중 불일치 '+total('전체','불일치')+'건. '+
     (pair?'같은 규모 '+pair+'쌍에서 모델 처리 시간 '+change(total('차이','소요차이ms')/1000,'초')+'. ':'시간 비교 표본 수집 중. ')+
     (priced?'단가 기준 '+change(total('차이','단가차이USD'),'달러')+'. ':'')+
     (paid?'API에서 확인한 요청별 금액 차이 '+change(total('차이','실제청구절감USD'),'달러')+'.':'실제 청구 차이는 미확인.')+
-    (v.자동화?.상태==='정상'?' 메일 자동 처리 '+v.자동화.메일.자동+'건, 공유 팁 대조 '+v.자동화.공유팁.비교+'건.':' 자동화 서버 실적 미확인.');
+    (v.자동화?.상태==='정상'?' 메일 '+v.자동화.메일.처리+'건 중 규칙 '+v.자동화.메일.규칙+'건, 모델 자동 처리 '+v.자동화.메일.자동+'건, 공유 팁 대조 '+v.자동화.공유팁.비교+'건.':' 자동화 서버 실적 미확인.');
 }
 
 export function 아침문구(now) {

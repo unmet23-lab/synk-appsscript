@@ -156,39 +156,35 @@ async function 나누기({ 보내기, 종류, 설정, 항목, 캐시 = {}, 알�
   const 주제들 = 주제목록(종류, 설정);
   const 표 = {};
   const 남은 = [];
-  const 운영=require('../lib/판단운영.js');
-  const 묶음자동=효율우선 && !판단기 && ['광고','영상'].includes(종류) && 설정?.판단모델사용==null && decisionModelEnabled() &&
-    운영.운영자리()==='pc' && 운영.무료사용(process.env,'공개마케팅분류');
-  const 로컬=종류==='댓글'&&효율우선&&!판단기&&설정?.판단모델사용==null&&!설정?.주제?.댓글고유?.length&&decisionModelEnabled()&&
-    require('../lib/업무판단.js').켜짐();
-  const 새판=로컬?require('../lib/업무판단.js').댓글분류({크기:묶음크기,
-    항목:항목.filter(h=>!캐시[지문(종류,주제들,h.글)]),낱말:글=>낱말나누기(주제들,글)}):묶음자동?await require('./공개주제.js').분류({종류,캐시,주제:주제들,업종:설정.업종,크기:묶음크기,
-    항목:항목.map(h=>({...h,지문:지문(종류,주제들,h.글)})),낱말:글=>낱말나누기(주제들,글)}):null;
-  const 자동 = !효율우선 && 종류 === '광고' && 설정?.판단모델사용 == null && require('../lib/판단운영.js').운영자리()==='pc' &&
-    require('../lib/판단운영.js').무료사용(process.env,'공개마케팅분류');
-  const 판정 = decisionModelEnabled() ? (판단기 ?? (자동 || 설정?.판단모델사용 === true ? tryDecideYesNoBatch : null)) : null;
+  // 새 글은 같은 업종, 같은 주제표 안에서 원문이 완전히 같을 때만 한 번 보낸다.
+  const 대표=new Map(),반복=[];
+  const 측정=효율우선&&!판단기&&설정?.판단모델사용==null?
+    require('../lib/판단효율.js').새회차(종류,항목.length,0):null;
+  const 판정 = decisionModelEnabled() ? (판단기 ?? (설정?.판단모델사용 === true ? tryDecideYesNoBatch : null)) : null;
   const 호출 = typeof 판정 === 'function' ? 판정 : 판정?.decideYesNoBatch?.bind(판정);
   const 질문 = 호출 && Object.fromEntries(주제들.map((t, i) => [
     'topic_' + i, '글에 다음 주제가 해당하는가? ' + t.이름 + ': ' + t.설명,
   ]));
   for (const h of 항목) {
     const k = 지문(종류, 주제들, h.글);
-    if (캐시[k]) { 표[h.키] = 캐시[k]; continue; }
-    if (새판?.확정.has(h.키)) { 표[h.키]=새판.확정.get(h.키); continue; }
+    if (캐시[k]) { 표[h.키] = 캐시[k]; if(측정)측정.재사용++; continue; }
+    if (측정 && typeof h.글==='string' && h.글.trim()) {
+      if(대표.has(h.글)){반복.push([h.키,대표.get(h.글)]);continue;}
+      대표.set(h.글,h.키);
+    }
     if (호출) {
-      const 판단키 = (자동 && !판단기 ? 's1_public90_' : 's1_') + k;
+      const 판단키 = 's1_' + k;
       let 고른 = 캐시[판단키];
       if (!고른) {
         try {
           const 글 = String(h.글).toWellFormed();
           const 공개 = 종류 === '광고' && !containsSensitiveOrPii(글);
-          if (자동 && !판단기 && !공개) throw Error('PRIVATE_INPUT');
           const r = await 호출({ state: { text: 글, industry: 설정?.업종 ?? '', kind: 종류 },
             questions: 질문, role: '공개마케팅분류', dataClass: 공개 ? 'public_non_pii' : 'user_or_sensitive', ...(공개 && { allowPaid: false }),
             consentVerified: Array.isArray(설정?.국외처리동의) && 설정.국외처리동의.includes('snap') });
           if (r?.ok === true && !r.skipped) {
             const 점수 = Object.keys(질문).map((id) => r.answers?.[id]?.noul ?? r.answers?.[id]?.score);
-            if (점수.every((s) => typeof s === 'number' && s >= 0 && s <= 1 && (자동 && !판단기 ? s <= 0.1 || s >= 0.9 : s < 0.30 || s >= 0.65))) {
+            if (점수.every((s) => typeof s === 'number' && s >= 0 && s <= 1 && (s < 0.30 || s >= 0.65))) {
               const 채택 = 주제들.filter((t, i) => 점수[i] >= 0.65 && t.이름 !== '기타').map((t) => t.이름);
               고른 = 캐시[판단키] = 채택.length ? 채택 : ['기타'];
             }
@@ -201,7 +197,7 @@ async function 나누기({ 보내기, 종류, 설정, 항목, 캐시 = {}, 알�
     }
     남은.push({ ...h, 지문: k });
   }
-  const 측정=새판?.m;
+  if(측정)측정.대상=남은.length+반복.length;
   const 셈 = { 부름: 0, 측정 };
   const 낱말로 = [];
   const 측정보내기=async(...args)=>{
@@ -224,15 +220,17 @@ async function 나누기({ 보내기, 종류, 설정, 항목, 캐시 = {}, 알�
     for (const h of r.실패) { 표[h.키] = 낱말나누기(주제들, h.글); 낱말로.push(h.키); }
     알림(`나누기 ${종류} ${Math.min(i + 묶음크기, 남은.length)}/${남은.length}${r.실패.length ? ` (낱말로 ${r.실패.length})` : ''}`);
   }
+  const 실패=new Set(낱말로);
+  for(const [키,원본] of 반복){
+    표[키]=[...표[원본]];
+    if(실패.has(원본))낱말로.push(키);
+    else if(측정)측정.반복재사용++;
+  }
   if(측정){
-    측정.규칙=낱말로.length;측정.상위=셈.부름;
+    측정.규칙=낱말로.length;
+    측정.상위=셈.부름;
     측정.완료=!낱말로.length;
-    if(측정.완료&&측정.자동)측정.생략=Math.max(0,Math.ceil(측정.대상/묶음크기)-셈.부름);
-    for(const [key,topics] of 새판.비교){
-      if(!표[key]||낱말로.includes(key))continue;
-      측정.비교++;
-      if(JSON.stringify([...표[key]].sort())!==JSON.stringify([...topics].sort()))측정.불일치++;
-    }
+    if(측정.완료)측정.중복묶음감소=Math.max(0,Math.ceil(측정.대상/묶음크기)-셈.부름);
   }
   return { 표, 낱말로, ...(측정&&{측정}), 부름: 셈.부름, 주제: 주제들.map((t) => t.이름), 못나눔: [] };
 }

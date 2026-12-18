@@ -385,12 +385,12 @@ test('B5 L0 수요 스캔 · 공모 감시 · 게시 — 인계 없음은 완결
   } finally { rm(repo); }
 });
 
-test('B6 클로드예약 목록 — 단순 편성 4잡에 l0Runner가 붙고 스키마 검사를 통과한다', () => {
+test('B6 클로드예약 목록 — 단순 편성 다섯 건과 공모 발표 확인이 해당 실행기를 쓴다', () => {
   const cat = 공통.loadCatalog();
   const with0 = cat.tasks.filter((t) => t.l0Runner).map((t) => t.id).sort();
-  assert.deepEqual(with0, ['synk-beginner-collect', 'synk-contest-stall-watch', 'synk-daily-publish', 'synk-daily-threads', 'synk-monday-trend-scan-2']);
+  assert.deepEqual(with0, ['synk-beginner-collect', 'synk-contest-result-watch', 'synk-contest-stall-watch', 'synk-daily-publish', 'synk-daily-threads', 'synk-monday-trend-scan-2']);
   for (const t of cat.tasks.filter((x) => x.l0Runner)) {
-    assert.equal(t.l0Runner, 'tools/단순편성실행.mjs');
+    assert.equal(t.l0Runner, t.id==='synk-contest-result-watch' ? 'tools/공모발표확인.js' : 'tools/단순편성실행.mjs');
     assert.ok(fs.existsSync(path.join(ROOT, t.l0Runner)));
   }
   assert.equal(예약.parseArgs(['synk-daily-threads', '--건너뜀L0']).skipL0, true);
