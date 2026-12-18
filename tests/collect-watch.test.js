@@ -301,6 +301,17 @@ test('감시 스크립트 파이썬 시험이 통과하고 임시 폴더를 남�
   assert.deepEqual(fs.readdirSync(임시), []);
 });
 
+test('감시 칸 목록이 워크스페이스 수집 칸과 같고, 이 시험이 워크스페이스 목록을 직접 읽는다', () => {
+  // 파이썬 시험(test_status_names_match_the_workspace)도 같은 대조를 하지만 파이썬이 연 파일은 관련 시험 지도(tools/ci읽기기록.cjs)에 남지 않아,
+  // 워크스페이스에 칸만 더한 push가 이 시험을 고르지 못했다(12-18 「강사 모집」 c4b2768e4 뒤 master 안전 시험이 깨짐). Node에서 읽어 지도에 잇는다.
+  const 워크스페이스 = fs.readFileSync(path.join(__dirname, '..', 'docs', '마케팅', '온라인마케팅지도', 'engagement', 'company', 'collected.mjs'), 'utf8')
+    .match(/export const COLLECTED_SECTIONS=Object\.freeze\(\[([^\]]*)\]\)/);
+  assert.ok(워크스페이스, 'collected.mjs에서 COLLECTED_SECTIONS를 찾지 못했다');
+  const 감시 = fs.readFileSync(path.join(폴더, 'watch.py'), 'utf8').match(/^SECTIONS = \{([^}]*)\}/m);
+  assert.ok(감시, 'watch.py에서 SECTIONS를 찾지 못했다');
+  assert.deepEqual([...감시[1].matchAll(/'([a-z]+)':/g)].map((m) => m[1]), [...워크스페이스[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]));
+});
+
 test('깔 파일 셋의 자리와 해시가 저장소 바이트와 같고 LF다', () => {
   const 파일 = 설치.깔파일();
   assert.deepEqual(파일.map((f) => f.path), ['/opt/synk-collect-watch/watch.py', '/etc/systemd/system/synk-collect-watch.service', '/etc/systemd/system/synk-collect-watch.timer']);
