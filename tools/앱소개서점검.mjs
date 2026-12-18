@@ -5,6 +5,7 @@
 //   출시 예정으로 적고 있었다. 그런 일을 사람이 기억하지 않아도 알아채게 하려는 점검이다. 감시 목록은 docs/발표물/앱소개서_감시.json에 있다.
 //
 //   약속 줄: 원고(docs/발표물/_src_앱소개서_*.html)의 한 문장 안에 표지(출시 예정, 정식 출시, 사전예약 따위)와 약속 낱말이 함께 있는 줄.
+//     한국어가 아닌 판(몽골어 판 따위)은 감시 목록의 그 소개서에 그 말의 표지를 더 적는다. 약속 낱말과 허용은 띄어쓰기와 대소문자를 가리지 않는다.
 //     쪽은 class에 sl이 있는 칸을 차례로 센다(여섯 권 모두 PDF 쪽 수와 같다). 알림이 고칠 쪽을 이 셈으로 알려 준다.
 //   기능이 열렸다는 신호: 판의 장이 반영됨이나 닫음이 됨(닫음은 반영됨 뒤에만 온다), 제목 낱말로 찾은 장이 그렇게 됨,
 //     판 밖에서 만들어 보류에 머문 장에 「공개함」 같은 적음이 생김, 결정 표에 그 기능을 공개했다는 행이 생김, 정해 둔 날이 옴.
@@ -62,6 +63,10 @@ const 정규식 = (r, 자리) => {
   try { return new RegExp(띄움없이(r), 'i'); } catch { throw 꼴오류(`정규식 꼴: ${자리}`); }
 };
 const 모두맞음 = (rs, 글) => { const d = 띄움없이(글); return rs.every((r) => r.test(d)); };
+// 약속 낱말과 허용은 띄어쓰기와 대소문자를 지운 글끼리 견준다(몽골어 판의 키릴 문자도 대소문자 없이).
+const 맞춤 = (s) => 띄움없이(s).toLowerCase();
+// 그 소개서의 표지: 기본 표지에 감시 목록의 그 소개서가 더 적은 표지(그 판의 말로 쓴 정규식)를 더한다.
+export const 소개서표지 = (x) => (x?.표지 ? 정규식(`(?:${표지.source})|(?:${x.표지})`, `${x.id}/표지`) : 표지);
 export const 쪽말 = (쪽들) => {
   const 말 = [...new Set(쪽들)].sort((a, b) => a - b).map((n) => `${n}쪽`);
   return 말.length === 2 ? `${말[0]}과 ${말[1]}` : 말.join(', ');
@@ -80,6 +85,8 @@ export function 설정읽기(파일 = 기본설정파일) {
     if (x.주소 && !/^https:\/\/synk\.im\/apps\/[a-z0-9-]+\.pdf$/.test(x.주소)) throw 꼴오류(`주소 꼴: ${x.id}`);
     if (x.홈 && (!/^experiences\/synk-home-v2\/public\/apps\/[a-z0-9-]+\.pdf$/.test(x.홈) || path.posix.basename(x.홈) !== path.posix.basename(x.주소))) throw 꼴오류(`홈 꼴: ${x.id}`);
     if (x.허용 !== undefined && !(Array.isArray(x.허용) && x.허용.every((w) => typeof w === 'string' && w.trim()))) throw 꼴오류(`허용 꼴: ${x.id}`);
+    // 더 적은 표지는 정규식이어야 하고, 빈 글에 맞으면 모든 문장이 약속 줄이 되므로 받지 않는다
+    if (x.표지 !== undefined && !(typeof x.표지 === 'string' && x.표지.trim() && !소개서표지(x).test(''))) throw 꼴오류(`표지 꼴: ${x.id}`);
     ids.add(x.id);
   }
   const 약속ids = new Set();
@@ -140,14 +147,14 @@ export function 쪽나누기(html) {
   return 시작.map((s, i) => ({ 쪽: i + 1, 문장: 문장들(깨끗.slice(s, 시작[i + 1] ?? 깨끗.length)) }));
 }
 
-// 약속이 적힌 자리: 표지와 약속 낱말이 한 문장에 함께 있는 문장들
-export function 약속자리(쪽들, 글) {
-  const 낱말 = 글.map(띄움없이);
+// 약속이 적힌 자리: 표지와 약속 낱말이 한 문장에 함께 있는 문장들. 표는 그 소개서의 표지(소개서표지)다.
+export function 약속자리(쪽들, 글, 표 = 표지) {
+  const 낱말 = 글.map(맞춤);
   const 나온 = [];
   for (const { 쪽, 문장 } of 쪽들) {
     for (const s of 문장) {
-      const d = 띄움없이(s);
-      if (표지.test(d) && 낱말.some((w) => d.includes(w))) 나온.push({ 쪽, 문장: s });
+      const d = 맞춤(s);
+      if (표.test(d) && 낱말.some((w) => d.includes(w))) 나온.push({ 쪽, 문장: s });
     }
   }
   return 나온;
@@ -155,14 +162,14 @@ export function 약속자리(쪽들, 글) {
 
 // 표지가 있는데 어느 약속 낱말도 없고 허용한 문장(띄어쓰기와 끝의 쪽 번호 「3 / 15」를 빼고 통째로 같은 문장)도 아닌 문장.
 // 감시 목록에 없는 새 약속이다. 허용은 「출시 예정인 것」 같은 머리글에만 쓴다.
-export function 맡지않은줄(쪽들, 낱말들, 허용 = []) {
-  const 낱 = 낱말들.map(띄움없이);
-  const 허 = new Set(허용.map(띄움없이));
+export function 맡지않은줄(쪽들, 낱말들, 허용 = [], 표 = 표지) {
+  const 낱 = 낱말들.map(맞춤);
+  const 허 = new Set(허용.map(맞춤));
   const 나온 = [];
   for (const { 쪽, 문장 } of 쪽들) {
     for (const s of 문장) {
-      const d = 띄움없이(s);
-      if (표지.test(d) && !낱.some((w) => d.includes(w)) && !허.has(d.replace(/\d+\/\d+$/, ''))) 나온.push({ 쪽, 문장: s });
+      const d = 맞춤(s);
+      if (표.test(d) && !낱.some((w) => d.includes(w)) && !허.has(d.replace(/\d+\/\d+$/, ''))) 나온.push({ 쪽, 문장: s });
     }
   }
   return 나온;
@@ -273,7 +280,7 @@ export function 판정({ 설정, 원고들 = {}, 판 = [], 결정 = [], 사본 =
   for (const p of 설정.약속) {
     if (p.끝) { 줄들.push(`약속 ${p.id}: 끝(${p.끝})`); continue; }
     const 근거 = 신호판정(p, { 판, 결정, 오늘, 부터: 설정.부터 });
-    const 자리 = p.소개서.filter(읽힘).map((i) => ({ i, 쪽: 약속자리(원고들[i], p.글).map((x) => x.쪽) })).filter((x) => x.쪽.length);
+    const 자리 = p.소개서.filter(읽힘).map((i) => ({ i, 쪽: 약속자리(원고들[i], p.글, 소개서표지(소개서.get(i))).map((x) => x.쪽) })).filter((x) => x.쪽.length);
     const 자리말 = 자리.map((x) => `${이름(x.i)}(${쪽말(x.쪽)})`).join(', ');
     줄들.push(`약속 ${p.id}(${p.무엇}): ${근거 ? `신호 있음, ${근거.근거}` : '신호 없음'}. ${p.소개서.length ? (자리말 ? `적힌 곳 ${자리말}` : '적힌 곳 없음') : `비공개 소개서(${p.비공개})`}`);
     if (!근거) continue;
