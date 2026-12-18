@@ -87,6 +87,9 @@ test('틀린 줄은 { ok: false }와 까닭이다', (t) => {
     [{ approvedOn: '2026-12-18', automationOn: '2026-12-19', automationOff: '2026-12-18', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16) }, /끈 날이 건 날보다 앞/],
     [{ approvedOn: '2026-12-18', automationOn: '2026-12-19', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16), captionOn: true, captionUntil: '2026-12-18' }, /끝줄 끝나는 날이 자동화 건 날보다 앞/],
     [{ 메모: 'x' }, /모르는 칸/],
+    [{ retiredCaptionLines: 'x' }, /retiredCaptionLines/],
+    [{ retiredCaptionLines: ['Сэтгэгдлээр ТЕСТ гэж бичээрэй.'] }, /retiredCaptionLines/],
+    [{ retiredCaptionLines: [' Хуучин.'] }, /retiredCaptionLines/],
     [{ accountKeys: [] }, /accountKeys/],
     [{ captionFor: [{ brand: 'lab', channel: 'instagram' }] }, /captionFor/],
   ]) {

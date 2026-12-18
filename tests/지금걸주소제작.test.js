@@ -507,6 +507,11 @@ test('12-18 아스트라 GA2: 텍스트 원고에 지금 낼 수 없는 댓글 �
   assert.notEqual(남은.status, 0);
   assert.match(남은.stderr, /댓글 낱말 안내 줄이 남아 있는데/);
   assert.equal(fs.existsSync(path.join(게시, '남은.txt')), false);
+  // 문장부호만 다른 옛 줄도 멈추고, 낱말이 들어 있기만 한 본문은 그대로 만든다(12-18 아스트라 재검수 GA3 · 셋째 판 GA1).
+  const 변형 = 만들기(초안('변형.txt', 'Өнөөдрийн үг\n\n' + 낱말끝.replace(/\.$/, ' !') + '\n'), path.join(게시, '변형.txt'));
+  assert.notEqual(변형.status, 0);
+  const 본문낱말 = 만들기(초안('본문낱말.txt', 'Өнөөдөр тест бэлдье.\n'), path.join(게시, '본문낱말.txt'));
+  assert.equal(본문낱말.status, 0, 본문낱말.stderr);
   const 깨끗 = 만들기(초안('깨끗.txt', 'Өнөөдрийн үг\n'), path.join(게시, '깨끗.txt'));
   assert.equal(깨끗.status, 0, 깨끗.stderr);
   assert.equal(fs.readFileSync(path.join(게시, '깨끗.txt'), 'utf8'), 'Өнөөдрийн үг\n\nЭнд туршаарай ' + 모의 + '\n');

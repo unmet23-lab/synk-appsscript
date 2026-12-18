@@ -10,6 +10,7 @@
  * 자동화가 걸려 있는 동안은 automationOn이 있고 automationOff가 없을 때다. 계정 id와 페이지 id는 이 파일에 적지 않는다.
  * liveWord와 liveHash는 메타에 실제로 등록한 낱말과 지문(낱말 · DM · 공개 답글, 걸기 도구 장부의 지문과 같은 꼴)이고 automationOn과 함께 적는다.
  * 건 뒤에 word나 문구를 고치면 다시 걸고 확인할 때까지 서버는 liveWord로 거르고, 끝줄은 지금 줄의 지문이 liveHash와 같을 때만 낸다(12-18 아스트라 GA1).
+ * 한 번 낸 끝줄 문구를 바꿀 때는 옛 문구를 retiredCaptionLines(없어도 됨)에 옮긴다. 원고주소가 옛 끝줄이 남은 원고를 알아보고 새 판을 멈춘다.
  * 파일이 없거나 한 줄이라도 틀리면 { ok: false }다 — 부르는 쪽이 각자 실패 방향(주소 줄 · 종료 3)을 정한다.
  */
 const fs = require('node:fs');
@@ -19,7 +20,7 @@ const path = require('node:path');
 const 기본파일 = path.join(__dirname, '..', '..', 'docs', '마케팅', '댓글DM_계정낱말.json');
 const 파일자리 = (파일) => 파일 || process.env.SYNK_ACCOUNT_WORDS_FILE || 기본파일;
 const 칸들 = ['id', 'accountKeys', 'captionFor', 'word', 'lang', 'link', 'dmText', 'publicReply', 'captionLine',
-  'approvedOn', 'automationOn', 'automationOff', 'liveWord', 'liveHash', 'captionOn', 'captionUntil'];
+  'approvedOn', 'automationOn', 'automationOff', 'liveWord', 'liveHash', 'captionOn', 'captionUntil', 'retiredCaptionLines'];
 const 글자수 = (s) => [...String(s)].length;
 // 서버 댓글 거르기(검증.js normalize)와 같은 꼴: NFKC · 소문자 · 폭 없는 문자와 빈칸 · 문장부호 · 기호 지움.
 const 폭없음 = /[\u200B-\u200D\u2060\uFEFF]/;
@@ -78,6 +79,8 @@ function 줄틀림(r, i) {
   if (typeof r.captionLine !== 'string' || !r.captionLine.trim() || r.captionLine !== r.captionLine.trim() || /[\r\n]/.test(r.captionLine) || 글자수(r.captionLine) > 200
     || /https?:\/\/|synk\.im/i.test(r.captionLine) || 주소들(r.captionLine).length || !r.captionLine.includes(r.word)) return `${r.id}.captionLine은 낱말이 든 주소 없는 한 줄이어야 한다`;
   for (const k of ['approvedOn', 'automationOn', 'automationOff', 'captionUntil']) if (!빈날짜또는날짜(r[k])) return `${r.id}.${k}는 null이나 YYYY-MM-DD여야 한다`;
+  if (r.retiredCaptionLines !== undefined && (!Array.isArray(r.retiredCaptionLines) || r.retiredCaptionLines.length > 20
+    || r.retiredCaptionLines.some((x) => typeof x !== 'string' || !x.trim() || x !== x.trim() || /[\r\n]/.test(x) || 글자수(x) > 200 || x === r.captionLine))) return `${r.id}.retiredCaptionLines는 지금 끝줄이 아닌 한 줄 글의 목록이어야 한다`;
   if (typeof r.captionOn !== 'boolean') return `${r.id}.captionOn은 true나 false여야 한다`;
   // 상태는 차례대로만 선다: 승인 → 자동화 건 날 → 끝줄 켜짐(기한과 함께). 끈 날은 건 날이 있어야 적는다.
   if (r.automationOn && !r.approvedOn) return `${r.id}: 승인한 날 없이 자동화 건 날이 있다`;

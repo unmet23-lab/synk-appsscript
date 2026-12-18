@@ -406,14 +406,10 @@ function 남은낱말줄(본문, 선택, 옵션 = {}) {
   if (!줄 || 지금걸주소(선택, { ...옵션, 알림: undefined }).낱말) return null;
   const 꼴 = 계정낱말.낱말꼴;
   const 줄들 = 본문.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-  // 지금 끝줄과 문장부호 · 빈칸만 다른 줄은 어디에 있든 옛 낱말 줄이다(12-18 아스트라 재검수 GA3).
-  const 같은 = 줄들.find(x => 꼴(x) === 꼴(줄.captionLine));
-  if (같은) return 같은;
-  // 한 번이라도 걸었던 줄이면 끝줄 문구가 그사이 바뀌었을 수 있다. 끝줄은 늘 마지막 문단으로 붙으므로, 주소 없이 낱말이 든 마지막 줄도 옛 낱말 줄로 본다.
-  if (!줄.automationOn) return null;
-  const 낱말들 = [줄.word, 줄.liveWord].filter(w => typeof w === 'string').map(꼴).filter(w => [...w].length >= 2);
-  const 마지막 = 줄들[줄들.length - 1];
-  return 마지막 && !계정낱말.주소들(마지막).length && 낱말들.some(w => 꼴(마지막).includes(w)) ? 마지막 : null;
+  // 지금 끝줄이나 물린 끝줄(retiredCaptionLines)과 문장부호 · 빈칸만 다른 줄은 어디에 있든 옛 낱말 줄이다(12-18 아스트라 재검수 GA3).
+  // 낱말이 들어 있기만 한 본문 줄은 막지 않는다 — 몽골어 「тест」는 흔한 말이다(12-18 아스트라 셋째 판 GA1).
+  const 끝줄꼴들 = new Set([줄.captionLine, ...(줄.retiredCaptionLines || [])].map(꼴));
+  return 줄들.find(x => 끝줄꼴들.has(꼴(x))) || null;
 }
 
 function 주소붙이기(원문, 선택, 옵션) {

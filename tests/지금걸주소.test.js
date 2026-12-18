@@ -455,13 +455,13 @@ test('12-18 아스트라 GA7 · GA2: 게시 시각을 넘기지 않으면 낱말
   // 12-18 아스트라 재검수 GA3: 끝줄 문구를 고친 뒤에도 옛 낱말 줄을 알아본다.
   낱말쓰기({ ...켜진낱말, automationOff: '2026-12-19', captionLine: 낱말끝.replace(/\.$/, '!') });
   assert.equal(남은낱말줄(남은, 인스타몽골, 옵션()), 낱말끝, '문장부호만 다르다');
-  낱말쓰기({ ...켜진낱말, automationOff: '2026-12-19', captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.' });
-  assert.equal(남은낱말줄(남은, 인스타몽골, 옵션()), 낱말끝, '걸었던 줄은 낱말이 든 주소 없는 마지막 줄도 본다');
-  assert.equal(남은낱말줄(남은 + '\n\n' + 몽골주소줄, 인스타몽골, 옵션()), null, '마지막 줄이 주소 줄이면 옛 줄로 보지 않는다');
-  assert.equal(남은낱말줄('Өнөөдөр тест бэлдье.\n\nДараа нь.', 인스타몽골, 옵션()), null, '마지막 줄이 아니면 본문 낱말은 건드리지 않는다');
-  const { automationOn: _a, automationOff: _b, liveWord: _c, liveHash: _d, ...안건 } = 켜진낱말;
-  낱말쓰기({ ...안건, automationOn: null, automationOff: null, liveWord: null, liveHash: null, captionOn: false, captionUntil: null, captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.' });
-  assert.equal(남은낱말줄('Өнөөдөр ТЕСТ бэлдье.', 인스타몽골, 옵션()), null, '한 번도 걸지 않은 줄은 같은 줄만 본다');
+  // 문구를 바꿨으면 옛 문구를 retiredCaptionLines에 옮겨 두고, 그 줄도 알아본다.
+  낱말쓰기({ ...켜진낱말, automationOff: '2026-12-19', captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.', retiredCaptionLines: [낱말끝] });
+  assert.equal(남은낱말줄(남은, 인스타몽골, 옵션()), 낱말끝, '물린 끝줄');
+  // 12-18 아스트라 셋째 판 GA1: 낱말이 들어 있기만 한 본문 줄은 막지 않는다.
+  for (const 본문 of ['Өнөөдөр тест бэлдье.', 'Өнөөдөр ТЕСТ бэлдье.\n\nДараа нь.', 'ТЕСТ']) {
+    assert.equal(남은낱말줄(본문, 인스타몽골, 옵션()), null, 본문);
+  }
 });
 
 test('낱말 줄과 주소 줄 사이를 오가며 다시 만든 원고에는 끝줄이 하나뿐이다', t => {
