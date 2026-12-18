@@ -202,7 +202,9 @@ test('장면 — 0~3초는 0.5초마다, 그 뒤는 2초마다, 끝 장면 하�
   assert.equal(at[at.length - 2], 22);
   assert.equal(at[at.length - 1], 23.9, '끝에서 0.3초 앞');
   assert.equal(shotTimes(24.2)[1].label, '0.5s');
-  assert.equal(shotTimes(4.1).map((s) => s.at).join(','), '0,0.5,1,1.5,2,2.5,3,3.8');
+  assert.equal(shotTimes(4.1).map((s) => s.at).join(','), '0,0.5,1,1.5,2,2.5,3,3.5,4', '한 장면 길이(6.5초 이하)는 끝까지 0.5초마다');
+  assert.equal(shotTimes(6.0).map((s) => s.at).join(','), '0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.5');
+  assert.equal(shotTimes(7.0).map((s) => s.at).join(','), '0,0.5,1,1.5,2,2.5,3,4,6.7', '한 장면보다 길면 3초 뒤는 2초마다');
   assert.equal(shotTimes(3.4).map((s) => s.at).join(','), '0,0.5,1,1.5,2,2.5,3', '끝 장면이 마지막 칸과 0.5초 안이면 더하지 않는다');
 });
 

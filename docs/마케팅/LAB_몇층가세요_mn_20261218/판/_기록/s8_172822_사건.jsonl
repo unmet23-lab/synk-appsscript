@@ -1,0 +1,8 @@
+{"type":"thread.started","thread_id":"01a28844-40d3-7913-844a-f18cf04a71f6"}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 1/5 (exceeded retry limit, last status: 429 Too Many Requests)"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one image with the open doors, empty hallway, and tired poses, matching the supplied character references.\n","phase":"commentary"}}
+{"type":"item.started","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28844-40d3-7913-844a-f18cf04a71f6","receiver_thread_ids":["01a28847-77a2-73d2-9a98-aa686dba2c7b"],"prompt":null,"agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28844-40d3-7913-844a-f18cf04a71f6","receiver_thread_ids":["01a28847-77a2-73d2-9a98-aa686dba2c7b"],"prompt":null,"agents_states":{},"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"IAN checks his watch, HARIN sighs against the wall, and BITO waits beside the open doors to an empty hallway.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":92363,"cached_input_tokens":76216,"cache_write_input_tokens":0,"output_tokens":1908,"reasoning_output_tokens":516}}

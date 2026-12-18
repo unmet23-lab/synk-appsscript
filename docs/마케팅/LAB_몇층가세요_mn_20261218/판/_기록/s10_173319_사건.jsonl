@@ -1,0 +1,8 @@
+{"type":"thread.started","thread_id":"01a28848-c898-7ca0-bfeb-62a6600101a7"}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 1/5 (exceeded retry limit, last status: 429 Too Many Requests)"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one image of the group dancing in the elevator, using the references for their appearance and the setting.","phase":"commentary"}}
+{"type":"item.started","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28848-c898-7ca0-bfeb-62a6600101a7","receiver_thread_ids":["01a2884c-3196-7003-b73a-967740cb227c"],"prompt":null,"agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28848-c898-7ca0-bfeb-62a6600101a7","receiver_thread_ids":["01a2884c-3196-7003-b73a-967740cb227c"],"prompt":null,"agents_states":{},"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"Grandma leads a joyful elevator dance as everyone joins in beneath the glowing buttons.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":109647,"cached_input_tokens":91279,"cache_write_input_tokens":0,"output_tokens":1974,"reasoning_output_tokens":244}}

@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE WIDE SHOT TO EDIT. (2) A CLOSER SHOT OF THE SAME MOMENT: copy the left-right arrangement of GRANDMA and BITO from it. (3) GRANDMA reference. (4) BITO reference.
+
+EDIT IMAGE 1 and keep the same wide camera, framing, lens, light, the same open doors and bright hallway, the same fully lit button panel with the same engraved numerals 1 to 15 in the same places (plain steel to the right of button 8, plain round door buttons), the same IAN drooping tired on the far left with one watch on his right wrist, the same HARIN leaning tired on the right wall with her eyes closed, and the same handmade needle-felt miniature look. Change ONLY this:
+GRANDMA stands on the LEFT side of the open doorway, just outside, holding her leek shopping bag, her eyes on the glowing button panel and a wide mischievous grin on her face. BITO stands inside on the RIGHT side of the doorway, between her and the button panel, seen three-quarters from behind, bowing politely toward her (toward the left) with one gloved hand held out like a polite host, exactly like image 2. Smooth round helmet: no ear discs, no antenna.
+Nobody else appears. Absolutely NO text other than the engraved button numerals, no speech bubbles, no watermarks.

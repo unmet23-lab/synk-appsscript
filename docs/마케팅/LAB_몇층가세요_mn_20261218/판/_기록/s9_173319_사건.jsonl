@@ -1,0 +1,8 @@
+{"type":"thread.started","thread_id":"01a28848-c7d7-7fb2-a6ea-37ca27dd8c09"}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 1/5 (exceeded retry limit, last status: 429 Too Many Requests)"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll use the image generation tool to create one close shot of BITO welcoming Grandma through the open elevator doors.\n","phase":"commentary"}}
+{"type":"item.started","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28848-c7d7-7fb2-a6ea-37ca27dd8c09","receiver_thread_ids":["01a2884c-2317-7582-8ac1-91202ad7f8a5"],"prompt":null,"agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28848-c7d7-7fb2-a6ea-37ca27dd8c09","receiver_thread_ids":["01a2884c-2317-7582-8ac1-91202ad7f8a5"],"prompt":null,"agents_states":{},"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"BITO bows politely, welcoming Grandma and her groceries through the open elevator doors.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":112410,"cached_input_tokens":92082,"cache_write_input_tokens":0,"output_tokens":1477,"reasoning_output_tokens":99}}

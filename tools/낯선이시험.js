@@ -93,6 +93,7 @@ function readSpeech(file) {
 }
 
 function 장면안내(cuts) {
+  if (cuts === '장면') return '처음부터 끝까지 0.5초마다 찍었다. 각 칸 왼쪽 위 숫자가 영상의 초다.';
   if (cuts === '자동') return '0~3초는 0.5초마다, 그 뒤는 2초마다 찍고, 그 사이에 잠깐 지나가는 짧은 칸은 칸마다 한 장(그 칸의 가운데 장면)을 더 넣었다. 마지막 칸은 끝 장면이다. 각 칸 왼쪽 위 숫자가 영상의 초다 — 숫자 사이가 좁은 칸은 그만큼 잠깐 지나간다.';
   return cuts
     ? '컷이 바뀔 때마다 한 장(그 컷의 가운데 장면), 각 칸 왼쪽 위 숫자는 그 컷이 화면에 나오는 초(시작-끝)다 — 짧은 컷은 그만큼 잠깐 지나간다.'
@@ -214,10 +215,14 @@ function probe(video) {
 }
 
 // 찍을 장면: 0~3초는 0.5초마다(첫 장면에서 넘길지가 갈린다), 그 뒤는 2초마다, 그리고 끝에서 0.3초 앞 장면(끝 카드).
+// 「한 장면 먼저」(제작 절차, 3~6초) 길이면 장면 심사 질문대로 끝까지 0.5초마다 찍는다. 12-18 M114 장면 v2 · v3에 --컷 0,2.1을
+// 주자 컷마다 가운데 한 장, 두 칸만 심사관에게 가서 「두 칸뿐이라 움직임은 판단하지 못했다」며 넘김을 받았다.
+const 장면길이 = 6.5;
 function shotTimes(duration) {
   const out = [];
-  for (let t = 0; t <= 3 + 1e-9 && t < duration; t += 0.5) out.push(Math.round(t * 10) / 10);
-  for (let t = 4; t < duration - 1; t += 2) out.push(t);
+  const 촘촘끝 = duration <= 장면길이 ? duration : 3;
+  for (let t = 0; t <= 촘촘끝 + 1e-9 && t < duration; t += 0.5) out.push(Math.round(t * 10) / 10);
+  for (let t = 4; 촘촘끝 === 3 && t < duration - 1; t += 2) out.push(t);
   const end = Math.max(0, Math.round((duration - 0.3) * 10) / 10);
   if (end - out[out.length - 1] >= 0.5) out.push(end);
   return out.map((t) => ({ at: t, label: `${Number.isInteger(t) ? t : t.toFixed(1)}s` }));
@@ -462,7 +467,10 @@ function main(argv) {
   if (end !== null && (end > info.duration + 0.005 || args['컷'])) throw new Error('첫 컷 구간은 실제 영상 안에서 고르고 --컷은 생략한다.');
   const 컷끔 = args['컷'] === '끔';
   const 컷줌 = args['컷'] !== undefined && !컷끔;
-  let shots = 컷줌 ? cutShots(parseCuts(args['컷'], info.duration), info.duration) : shotTimes(info.duration);
+  // 한 장면 길이는 --컷을 줘도 0.5초 칸이 모든 컷을 덮으니 컷 가운데 한 장으로 줄이지 않는다(shotTimes 머리)
+  const 장면 = end === null && info.duration <= 장면길이;
+  if (컷줌) parseCuts(args['컷'], info.duration);
+  let shots = 컷줌 && !장면 ? cutShots(parseCuts(args['컷'], info.duration), info.duration) : shotTimes(info.duration);
   let 자동글 = '';
   let 자동더함 = 0;
   if (end !== null) {
@@ -470,7 +478,7 @@ function main(argv) {
       const at = start + shot.at;
       return { at, label: `${at.toFixed(2)}s` };
     });
-  } else if (!컷줌 && !컷끔) {
+  } else if (!컷줌 && !컷끔 && !장면) {
     // 자동 칸 — 실패해도 예전 장면으로 시험한다(끝 코드는 그대로)
     try {
       let bounds = null;
@@ -494,7 +502,7 @@ function main(argv) {
       자동글 = `  자동 칸: 장면 바뀜을 못 읽어 기본 장면만 찍었다 — ${String(e.message || e).slice(0, 160)}`;
     }
   }
-  const cuts = 컷줌 ? true : (자동더함 ? '자동' : false);
+  const cuts = 장면 ? '장면' : 컷줌 ? true : (자동더함 ? '자동' : false);
   const sheets = makeSheets(src, shots, info.landscape ? 가로칸 : 세로칸, (k) => path.join(out, `정지컷_${String(k).padStart(2, '0')}.jpg`));
 
   const want = args['지난'] === undefined ? '자동' : String(args['지난']);

@@ -1,0 +1,6 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE SHOT TO EDIT. (2) GRANDMA reference.
+
+EDIT IMAGE 1 and keep it IDENTICAL in every way: same camera, framing, lens, light, same open doors and hallway, same BITO bowing in the same pose, the same fully lit button panel with the same engraved numerals 1 to 15 in the same places, the same handmade needle-felt miniature look. This is one second later. Change ONLY GRANDMA's face: her eyes have turned to look at the glowing button panel on the right side of the frame, her eyebrows lifted, and a slow mischievous grin spreading wide across her face, as if she just had a fun idea. Same clothes, same leek shopping bag, same place in the doorway.
+Absolutely NO text other than the engraved button numerals, no speech bubbles, no watermarks.

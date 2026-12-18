@@ -1,0 +1,9 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE WIDE SHOT TO EDIT. (2) GRANDMA reference. (3) BITO reference.
+
+EDIT IMAGE 1 and keep the same wide camera, framing, lens, light, the same fully lit button panel with the same engraved numerals 1 to 15 in the same places (plain steel to the right of button 8, plain round door buttons), the same orange three-dot floor display, the same clothes and places for everyone, and the same handmade needle-felt miniature look. This is a split second later. Change ONLY these things:
+1. IAN, GRANDMA and HARIN have just landed back on the floor: both feet flat on the floor, knees slightly bent in a little bounce, still laughing with eyes crinkled. GRANDMA still holds her leek shopping bag up high. IAN still has one fist raised (exactly one watch, on his right wrist). HARIN still has both fists at her shoulders.
+2. BITO floats a little lower beside the button panel, music-note eyes, arms out.
+3. The two elevator doors behind them are now almost fully closed, with only a very thin line of hallway light between them.
+Absolutely NO text other than the engraved button numerals, no speech bubbles, no watermarks.

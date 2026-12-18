@@ -1,0 +1,8 @@
+{"type":"thread.started","thread_id":"01a28849-2106-7240-864b-056b940b37be"}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 1/5 (exceeded retry limit, last status: 429 Too Many Requests)"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one close-up panel with BITO pressing the buttons and a short trail of warm amber lights.\n","phase":"commentary"}}
+{"type":"item.started","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28849-2106-7240-864b-056b940b37be","receiver_thread_ids":["01a2884c-1b70-7bc1-b4c0-ef405fc651ef"],"prompt":null,"agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28849-2106-7240-864b-056b940b37be","receiver_thread_ids":["01a2884c-1b70-7bc1-b4c0-ef405fc651ef"],"prompt":null,"agents_states":{},"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"BITO presses an elevator button as warm amber lights glow along the miniature panel.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":133396,"cached_input_tokens":114000,"cache_write_input_tokens":0,"output_tokens":1726,"reasoning_output_tokens":555}}

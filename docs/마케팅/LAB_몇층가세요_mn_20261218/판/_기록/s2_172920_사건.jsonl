@@ -1,0 +1,8 @@
+{"type":"thread.started","thread_id":"01a28845-224b-7a70-b532-ed0b99c7a345"}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 1/5 (exceeded retry limit, last status: 429 Too Many Requests)"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"이미지 생성 도구로 이안이 7층 버튼을 누르며 몽글을 바라보는 세로 클로즈업 한 장을 만들겠습니다.\n","phase":"commentary"}}
+{"type":"item.started","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28845-224b-7a70-b532-ed0b99c7a345","receiver_thread_ids":["01a28847-93dd-7a43-9904-a682e2cf71ea"],"prompt":null,"agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28845-224b-7a70-b532-ed0b99c7a345","receiver_thread_ids":["01a28847-93dd-7a43-9904-a682e2cf71ea"],"prompt":null,"agents_states":{},"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"이안이 7층 버튼을 누르며 자신을 올려다보는 몽글에게 다정한 눈길을 보내는 펠트 디오라마입니다.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":92585,"cached_input_tokens":78649,"cache_write_input_tokens":0,"output_tokens":1908,"reasoning_output_tokens":444}}

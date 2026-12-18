@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a288b8-6a40-7863-b8cb-28ddd107d0c8"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll keep the shot unchanged and give Grandma a raised-brow, mischievous grin as she looks toward the glowing buttons.\n","phase":"commentary"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Grandma glances toward the glowing buttons with raised eyebrows and a wide, mischievous grin.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":64588,"cached_input_tokens":52809,"cache_write_input_tokens":0,"output_tokens":902,"reasoning_output_tokens":91}}

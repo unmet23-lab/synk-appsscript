@@ -1,0 +1,8 @@
+{"type":"thread.started","thread_id":"01a28844-4119-7983-b99e-c92aa44bbd85"}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 1/5 (exceeded retry limit, last status: 429 Too Many Requests)"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"같은 엘리베이터 구도와 캐릭터를 유지해, 비토의 버튼 장난과 두 사람의 불안한 표정이 드러나는 한 장을 만들겠습니다.\n","phase":"commentary"}}
+{"type":"item.started","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28844-4119-7983-b99e-c92aa44bbd85","receiver_thread_ids":["01a28847-7e34-7073-b96f-d1c9d6666621"],"prompt":null,"agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28844-4119-7983-b99e-c92aa44bbd85","receiver_thread_ids":["01a28847-7e34-7073-b96f-d1c9d6666621"],"prompt":null,"agents_states":{},"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"비토와 몽글이 들썩이는 엘리베이터에서 하린과 이안이 불안하게 표시등을 올려다보는 장면입니다.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":74104,"cached_input_tokens":59583,"cache_write_input_tokens":0,"output_tokens":1881,"reasoning_output_tokens":368}}

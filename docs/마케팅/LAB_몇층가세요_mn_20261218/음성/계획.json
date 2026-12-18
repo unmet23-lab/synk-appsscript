@@ -1,0 +1,53 @@
+{
+  "note": "LAB 몽골 M114 「몇 층 가세요?」(2026-12-22 21:00 KST) — 오리지널 5종 비토 · 몽글 자동 정본 음색, 할머니 = 미선(M51 시장 할머니 · M60 하숙집 할머니와 같은 목소리). speed 감속 없음. 한 장면 시험(7칸, 9~10칸)부터 굽고 나머지 줄은 장면 통과 뒤 더한다.",
+  "voice": "bito",
+  "defaults": {
+    "lang": "ko",
+    "seed": 1222,
+    "lufs": -16
+  },
+  "voices": {
+    "bito": "bito",
+    "mongle": "mongle",
+    "grandma": {
+      "id": "tc_65a8c7e1915a6295614f775b",
+      "name": "미선"
+    }
+  },
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    {
+      "id": "s7",
+      "role": "bito",
+      "text": "삐빅! 다 눌렀어요!",
+      "emotion": "happy",
+      "intensity": 1.0,
+      "ping": false,
+      "dsp": false,
+      "tempo": 1.0,
+      "seed": 7114
+    },
+    {
+      "id": "s9",
+      "role": "bito",
+      "text": "몇 층 가세요~?",
+      "emotion": "happy",
+      "intensity": 1.0,
+      "ping": false,
+      "dsp": false,
+      "tempo": 1.0,
+      "seed": 9114
+    },
+    {
+      "id": "s10",
+      "role": "grandma",
+      "text": "다 가자~!",
+      "emotion": "smart",
+      "tempo": 1.0,
+      "seed": 10114,
+      "prev": "엘리베이터 문이 열리자 장바구니를 든 할머니가 단추가 전부 켜진 단추판을 보고 장난스럽게 씩 웃으며, 신나서 장바구니를 번쩍 들고 외친다.",
+      "next": ""
+    }
+  ]
+}

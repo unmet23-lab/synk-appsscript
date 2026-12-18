@@ -1,0 +1,9 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE WIDE SHOT TO EDIT (elevator doors closed). (2) THE CLOSE SHOT that comes right before it — copy BITO's and IAN's poses from here. (3) BITO reference.
+
+EDIT IMAGE 1 and keep the same wide camera, framing, lens, light, the same closed brushed-steel doors, the same fully lit button panel with the same engraved numerals 1 to 15 in the same places (plain steel to the right of button 8), the same orange dot floor display, the same clothes and the same handmade needle-felt miniature look. This is the very same instant as image 2, seen wide. Change ONLY these things:
+1. BITO stands on the floor right beside the button panel, facing the camera, both gloved hands on his hips, chest puffed out, his ice-blue dot eyes shaped as two happy little arcs — exactly the pose of image 2. Smooth round helmet: no ear discs, no antenna.
+2. IAN stands in his spot with both arms hanging down, his eyes wide and his mouth open in a small round O, staring at the button panel — exactly the face of image 2.
+3. HARIN leans her shoulder against the side wall in her spot, eyes wide open, staring at the button panel in disbelief.
+Absolutely NO text other than the engraved button numerals, no speech bubbles, no watermarks.

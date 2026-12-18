@@ -1,0 +1,10 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE SHOT TO EDIT. (2) BITO reference. (3) IAN reference.
+
+EDIT IMAGE 1 and keep the same camera, framing, lens, light, the same elevator interior, the same fully lit button panel with the same engraved numerals 1 to 15 in the same places (plain steel to the right of button 8), the same orange dot floor display, the same people and clothes, and the same handmade needle-felt miniature look. This is the moment a second BEFORE the doors open. Change ONLY these things:
+1. The two brushed-steel elevator doors are fully CLOSED in the middle: no hallway is visible at all.
+2. IAN stands in the same spot with both arms hanging down, looking up at the floor display with tired, impatient eyes (no watch check yet).
+3. HARIN leans her shoulder against the side wall in the same spot, eyes open, looking tired.
+4. BITO stands on the floor in the middle of the elevator a step in front of the closed doors, facing the doors with his back three-quarters to us, his coral backpack visible. Smooth round helmet: no ear discs, no antenna.
+Absolutely NO text other than the engraved button numerals, no speech bubbles, no watermarks.

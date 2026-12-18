@@ -1,0 +1,51 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s10",
+ "text": "다 가자~!",
+ "dur": 1.395,
+ "words": [
+  {
+   "text": "다",
+   "start": 0.07,
+   "end": 0.211
+  },
+  {
+   "text": "가자~!",
+   "start": 0.392,
+   "end": 1.395
+  }
+ ],
+ "source": {
+  "key": "6e7024d9e8761603823f3db7fcb10255",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_65a8c7e1915a6295614f775b",
+   "name": "미선",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 10114,
+   "lufs": -16,
+   "voiceId": "tc_65a8c7e1915a6295614f775b",
+   "prev": "엘리베이터 문이 열리자 장바구니를 든 할머니가 단추가 전부 켜진 단추판을 보고 장난스럽게 씩 웃으며, 신나서 장바구니를 번쩍 들고 외친다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 367
+ }
+}

@@ -1,0 +1,8 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE SHOT TO EDIT — a close shot of an elevator button panel with BITO pressing a button. (2) BITO reference.
+
+EDIT IMAGE 1 and keep it IDENTICAL in every way — same camera, same framing, same lens, same light, same brushed-steel panel, same button grid and the same engraved numerals in the same places, same orange dot floor display, same handmade needle-felt miniature look, and EXACTLY the same button lights: only buttons 2, 7, 9 and 12 glow; every other button stays dark. Change ONLY these things:
+1. BITO's two ice-blue dot-matrix LCD eyes behind the black visor are now shaped like two small music notes.
+2. BITO's steel-blue gloved hand (short toy-proportioned arm, never stretched) now touches button 14 near the bottom of the right column instead of button 2, his helmet tilted a little as if bobbing to a beat.
+BITO's helmet stays the smooth round steel-blue helmet of the reference: no antenna, no ear discs. Nobody else appears. Absolutely NO text other than the engraved button numerals, no speech bubbles, no watermarks.

@@ -1,0 +1,10 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE SHOT TO EDIT (doors closed). (2) The same elevator with its doors OPEN onto the empty hallway — copy that open doorway and hallway exactly.
+
+EDIT IMAGE 1 and keep the same camera, framing, lens, light, the same fully lit button panel with the same engraved numerals 1 to 15 in the same places (plain steel to the right of button 8), the same orange dot floor display, the same people in the same spots with the same clothes, and the same handmade needle-felt miniature look. This is four seconds later. Change ONLY these things:
+1. The two elevator doors are now fully OPEN, slid to the sides, showing the same bright, silent, completely empty hallway as image 2 (pale walls, a grey door, a potted plant); nobody is there.
+2. BITO stands in the open doorway with his back three-quarters to us, peering out into the empty hallway, his coral backpack visible. Smooth round helmet: no ear discs, no antenna.
+3. IAN stands in his spot, his head drooping and shoulders slumped in tired defeat, both arms hanging down; exactly ONE wristwatch, on his RIGHT wrist (the hand on the left side of the picture).
+4. HARIN leans the back of her head against the side wall with her eyes closed, weary.
+Absolutely NO text other than the engraved button numerals, no speech bubbles, no watermarks.

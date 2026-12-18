@@ -1,0 +1,77 @@
+{
+ "_예산": 360,
+ "_배우는말": [
+  {
+   "말": "몇 층 가세요",
+   "한글": "몇 층 가세요?",
+   "읽기": "мёчын гасэё?",
+   "뜻": "Хэдэн давхарт очих вэ?",
+   "초": 2.8,
+   "칸": [
+    "s4"
+   ],
+   "음성": [
+    "s4"
+   ]
+  }
+ ],
+ "s4": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "s4",
+  "key": "floats beside the top of the panel and gives a polite little bow"
+ },
+ "s5": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "s5",
+  "key": "Hand-only glissando, lights frozen",
+  "end": "s5f"
+ },
+ "s7": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "s7",
+  "end": "s7e",
+  "key": "Reveal of a panel that was already full"
+ },
+ "s8": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "s8e",
+  "key": "Proud bounce, doors open on nobody",
+  "end": "s8f"
+ },
+ "s9": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "s9a",
+  "end": "s9c",
+  "key": "Doors open on a grandma"
+ },
+ "s10": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "s10a",
+  "end": "s10c",
+  "key": "Same hand holds the leek bag from first frame to last"
+ }
+}

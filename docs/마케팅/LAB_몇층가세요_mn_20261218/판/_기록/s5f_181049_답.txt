@@ -1,0 +1,1 @@
+BITO touches button 14 with glowing music-note eyes; only buttons 2, 7, 9, and 12 remain lit.

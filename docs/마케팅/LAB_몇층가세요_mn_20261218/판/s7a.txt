@@ -1,0 +1,8 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE SHOT TO EDIT — a close shot inside an elevator: IAN (felt boy, navy sweater) on the left, BITO (steel-blue felt astronaut with a coral backpack) in front, and the elevator button panel on the right. (2) BITO reference. (3) IAN reference.
+
+EDIT IMAGE 1 and keep the same camera, framing, lens, light, the same brushed-steel walls and the same button panel position, the same orange dot floor display above it, and the same handmade needle-felt miniature look. Change ONLY these things — this is the moment just BEFORE the reveal:
+1. BITO is now floating right in front of the button panel, seen from behind at a three-quarter angle: his round steel-blue helmet and his coral backpack COVER the whole grid of number buttons, so no button and no numeral can be seen. His short gloved arm reaches into the panel past his helmet, mid-press. Only a warm orange glow spills out around the edges of his body onto the steel, hinting at many lit buttons hidden behind him. BITO keeps the smooth round helmet of the reference: no antenna, no ear discs.
+2. IAN stands behind on the left, same face, hair and navy sweater as the reference, looking UP at the floor display with worried eyebrows and a tight, closed mouth — uneasy, not shocked yet.
+Nobody else appears. Absolutely NO text anywhere (no numerals visible at all, since BITO hides the panel), no speech bubbles, no watermarks.

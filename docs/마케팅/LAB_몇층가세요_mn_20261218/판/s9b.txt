@@ -1,0 +1,9 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE SHOT TO EDIT. (2) BITO reference. (3) A close shot of the same button panel, fully lit — copy its lit look.
+
+EDIT IMAGE 1 and keep it IDENTICAL in every way — same camera, framing, light, same GRANDMA smiling in the open doorway with her leek shopping bag, same BITO bowing to her, same hallway, same handmade needle-felt miniature look, same engraved numerals 1 to 15 in the same places. Change ONLY these three things:
+1. EVERY number button 1 to 15 on the panel is glowing with the same warm orange ring light as image 3 — all fifteen lit, none dark.
+2. The spot to the right of button 8 has NO button at all, just plain brushed steel. The two round door buttons at the very bottom are plain, with no symbols.
+3. BITO's round steel-blue helmet is perfectly smooth on its sides like the reference: no ear discs, no antenna.
+Absolutely NO text other than the engraved button numerals, no speech bubbles, no watermarks.
