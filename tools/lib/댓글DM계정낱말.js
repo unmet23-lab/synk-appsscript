@@ -10,7 +10,7 @@
  * 자동화가 걸려 있는 동안은 automationOn이 있고 automationOff가 없을 때다. 계정 id와 페이지 id는 이 파일에 적지 않는다.
  * liveWord와 liveHash는 메타에 실제로 등록한 낱말과 지문(낱말 · DM · 공개 답글, 걸기 도구 장부의 지문과 같은 꼴)이고 automationOn과 함께 적는다.
  * 건 뒤에 word나 문구를 고치면 다시 걸고 확인할 때까지 서버는 liveWord로 거르고, 끝줄은 지금 줄의 지문이 liveHash와 같을 때만 낸다(12-18 아스트라 GA1).
- * liveCaptionLine은 끝줄을 켤 때 고정하는 실제로 내는 끝줄이다. 끝줄은 captionLine이 이 줄과 같을 때만 나가고, 이 줄이 captionLine과 다르면
+ * liveCaptionLine은 자동화를 걸 때 liveWord · liveHash와 함께 고정하는, 실제로 내는 끝줄이다(건 날이 있으면 끈 뒤에도 남는다). 끝줄은 captionLine이 이 줄과 같을 때만 나가고, 이 줄이 captionLine과 다르면
  * retiredCaptionLines에 있어야 파일을 읽어 준다 — 문구를 바꾸면 옛 문구가 목록에 남는다. 원고주소가 그 목록으로 옛 끝줄이 남은 원고를 알아보고 새 판을 멈춘다(12-18 아스트라 넷째 판 GA1).
  * 파일이 없거나 한 줄이라도 틀리면 { ok: false }다 — 부르는 쪽이 각자 실패 방향(주소 줄 · 종료 3)을 정한다.
  */
@@ -98,25 +98,29 @@ function 줄틀림(r, i) {
   if (r.automationOn && r.captionUntil && r.captionUntil < r.automationOn) return `${r.id}: 끝줄 끝나는 날이 자동화 건 날보다 앞이다`;
   // 실제로 내는 끝줄은 고정하고, 문구를 바꾸면 옛 문구를 물린 목록에 남긴다(12-18 아스트라 넷째 판 GA1).
   const 낸끝줄 = r.liveCaptionLine ?? null;
-  if (r.captionOn && 낸끝줄 === null) return `${r.id}: 끝줄을 켜려면 실제로 낼 끝줄(liveCaptionLine)을 적는다`;
-  if (낸끝줄 !== null && !r.automationOn) return `${r.id}: 자동화 건 날 없이 liveCaptionLine이 있다`;
+  // 건 날 · 등록한 낱말 · 지문 · 낸 끝줄은 한 묶음이다. 자동화를 끈 뒤에도 지우지 않아, 한 번이라도 걸었던 줄은 낸 끝줄 기록을 늘 갖는다(12-18 아스트라 다섯째 판 GA1 · GA2).
+  if ((r.automationOn === null) !== (낸끝줄 === null)) return `${r.id}: 자동화 건 날과 낸 끝줄(liveCaptionLine)은 함께 적는다`;
+  if (낸끝줄 !== null && (typeof 낸끝줄 !== 'string' || !낸끝줄.trim() || 낸끝줄 !== 낸끝줄.trim() || /[\r\n]/.test(낸끝줄))) return `${r.id}.liveCaptionLine은 한 줄 글이어야 한다`;
   if (낸끝줄 !== null && 낸끝줄 !== r.captionLine && !(r.retiredCaptionLines || []).includes(낸끝줄)) return `${r.id}: 낸 끝줄(liveCaptionLine)이 지금 끝줄과 다르면 retiredCaptionLines에 옮겨 둔다`;
   return null;
 }
 
-/** 검사를 통과하지 못한 파일에서도 이 판의 끝줄 후보(captionLine · liveCaptionLine · retiredCaptionLines)를 느슨하게 모은다.
- *  파일이 틀린 동안에는 낱말 줄을 낼 수 없으니, 원고에 옛 끝줄이 남았는지만 알아보는 데 쓴다. JSON부터 깨졌으면 빈 목록이다. */
+/** 검사를 통과하지 못한 파일에서도 이 판의 끝줄 후보(captionLine · liveCaptionLine · retiredCaptionLines)를 느슨하게 모은다 → { 줄들, 기록없음 }.
+ *  파일이 틀린 동안에는 낱말 줄을 낼 수 없으니, 원고에 옛 끝줄이 남았는지만 알아보는 데 쓴다. 건 날이 있는데 낸 끝줄 기록이 없으면 기록없음이 참이다
+ *  — 그때는 옛 끝줄을 알아볼 수 없다. JSON부터 깨졌으면 빈 목록이다. */
 function 판끝줄후보(파일, { brand, channel, lang } = {}) {
   let 원;
-  try { 원 = JSON.parse(fs.readFileSync(파일자리(파일), 'utf8').replace(/^﻿/, '')); } catch { return []; }
+  try { 원 = JSON.parse(fs.readFileSync(파일자리(파일), 'utf8').replace(/^﻿/, '')); } catch { return { 줄들: [], 기록없음: false }; }
   const 줄들 = Array.isArray(원 && 원.rows) ? 원.rows : [];
   const 글들 = [];
+  let 기록없음 = false;
   for (const r of 줄들) {
     if (!r || typeof r !== 'object' || !Array.isArray(r.captionFor)) continue;
     if (!r.captionFor.some((c) => c && c.brand === brand && c.channel === channel && c.lang === lang)) continue;
+    if (r.automationOn && !(typeof r.liveCaptionLine === 'string' && r.liveCaptionLine.trim())) 기록없음 = true;
     for (const x of [r.captionLine, r.liveCaptionLine, ...(Array.isArray(r.retiredCaptionLines) ? r.retiredCaptionLines : [])]) if (typeof x === 'string' && x.trim()) 글들.push(x.trim());
   }
-  return [...new Set(글들)];
+  return { 줄들: [...new Set(글들)], 기록없음 };
 }
 
 /** 파일 → { ok: true, rows } | { ok: false, 까닭 } */

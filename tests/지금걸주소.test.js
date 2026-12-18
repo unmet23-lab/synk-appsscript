@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { 지금걸주소, 원고주소적용, 주소붙이기, 남은낱말줄 } = require('../tools/lib/지금걸주소.js');
+const { 지금걸주소, 원고주소적용, 주소붙이기, 남은낱말줄, 끝줄기록없음 } = require('../tools/lib/지금걸주소.js');
 const { load, plates } = require('../tools/lib/게시묶음.js');
 
 const 한국어쪽 = 'https://synk.im/korean/idioms/';
@@ -462,6 +462,15 @@ test('12-18 아스트라 GA7 · GA2: 게시 시각을 넘기지 않으면 낱말
   낱말쓰기({ ...켜진낱말, automationOff: '2026-12-19', captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.' });
   assert.equal(남은낱말줄(남은, 인스타몽골, 옵션()), 낱말끝);
   assert.equal(남은낱말줄('Өнөөдөр тест бэлдье.', 인스타몽골, 옵션()), null);
+  // 12-18 아스트라 다섯째 판 GA1 · GA2: 두 기록(liveCaptionLine · retiredCaptionLines)이 모두 지워진 채 문구를 바꾼 파일이면 옛 끝줄을 알아볼 수 없으니
+  // 낱말이 든 줄이 있든 없든 멈춘다. 한 번도 걸지 않은 줄은 낸 끝줄이 없으니 그대로다.
+  const { liveCaptionLine: _l, ...기록없는 } = 켜진낱말;
+  낱말쓰기({ ...기록없는, automationOff: '2026-12-19', captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.' });
+  assert.equal(남은낱말줄(남은, 인스타몽골, 옵션()), 끝줄기록없음);
+  assert.equal(남은낱말줄('Өнөөдрийн үг', 인스타몽골, 옵션()), 끝줄기록없음);
+  assert.deepEqual(지금걸주소(인스타몽골, 옵션()), { 주소: 모의쪽, 끝줄: 몽골주소줄 }, '주소 줄 판정은 그대로(파일이 틀리면 주소 줄과 경고)');
+  낱말쓰기({ ...기록없는, automationOn: null, liveWord: null, liveHash: null, captionOn: false, captionUntil: null, captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.' });
+  assert.equal(남은낱말줄(남은, 인스타몽골, 옵션()), null, '한 번도 걸지 않은 줄');
   // 12-18 Fable 설계 검토: 낱말 줄을 낼 수 있을 때도 물린 끝줄이 남은 원고는 멈춘다(옛 줄과 새 줄이 함께 나가지 않게).
   낱말쓰기({ ...켜진낱말, captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.', liveCaptionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.', retiredCaptionLines: [낱말끝] });
   assert.equal(지금걸주소(인스타몽골, 옵션()).낱말, true);

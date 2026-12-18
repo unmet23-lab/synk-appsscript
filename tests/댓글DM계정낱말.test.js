@@ -92,7 +92,10 @@ test('틀린 줄은 { ok: false }와 까닭이다', (t) => {
     [{ retiredCaptionLines: [' Хуучин.'] }, /retiredCaptionLines/],
     // 12-18 아스트라 넷째 판 GA1: 끝줄을 켤 때 낸 끝줄을 고정하고, 문구를 바꾸면 옛 문구가 물린 목록에 있어야 한다.
     [{ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16), captionOn: true, captionUntil: '2027-01-17' }, /liveCaptionLine/],
-    [{ liveCaptionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.' }, /자동화 건 날 없이 liveCaptionLine/],
+    [{ liveCaptionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.' }, /건 날과 낸 끝줄\(liveCaptionLine\)은 함께/],
+    // 12-18 아스트라 다섯째 판: 자동화를 걸면 끝줄을 켜기 전에도 낸 끝줄을 함께 고정하고, 끈 뒤에도 지우지 않는다.
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16) }, /건 날과 낸 끝줄\(liveCaptionLine\)은 함께/],
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: '2026-12-19', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16) }, /건 날과 낸 끝줄\(liveCaptionLine\)은 함께/],
     [{ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16), captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.', liveCaptionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.' }, /retiredCaptionLines에 옮겨/],
     [{ accountKeys: [] }, /accountKeys/],
     [{ captionFor: [{ brand: 'lab', channel: 'instagram' }] }, /captionFor/],
@@ -106,9 +109,12 @@ test('틀린 줄은 { ok: false }와 까닭이다', (t) => {
   const 옮김 = { approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16), captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.', liveCaptionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.' };
   assert.equal(낱말.읽기(파일(t, { version: 1, rows: [줄({ ...옮김, retiredCaptionLines: ['Сэтгэгдлээр ТЕСТ гэж бичээрэй.'] })] })).ok, true);
   const 틀린 = 파일(t, { version: 1, rows: [줄(옮김)] });
-  assert.deepEqual(낱말.판끝줄후보(틀린, { brand: 'lab', channel: 'instagram', lang: 'mn' }), ['ТЕСТ гэж бичвэл холбоос ирнэ.', 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.']);
-  assert.deepEqual(낱말.판끝줄후보(틀린, { brand: 'lab', channel: 'youtube', lang: 'mn' }), []);
-  assert.deepEqual(낱말.판끝줄후보(파일(t, '{'), { brand: 'lab', channel: 'instagram', lang: 'mn' }), []);
+  const 판 = { brand: 'lab', channel: 'instagram', lang: 'mn' };
+  assert.deepEqual(낱말.판끝줄후보(틀린, 판), { 줄들: ['ТЕСТ гэж бичвэл холбоос ирнэ.', 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.'], 기록없음: false });
+  assert.deepEqual(낱말.판끝줄후보(틀린, { ...판, channel: 'youtube' }), { 줄들: [], 기록없음: false });
+  assert.deepEqual(낱말.판끝줄후보(파일(t, '{'), 판), { 줄들: [], 기록없음: false });
+  const { liveCaptionLine: _l, ...기록지움 } = 옮김;
+  assert.deepEqual(낱말.판끝줄후보(파일(t, { version: 1, rows: [줄({ ...기록지움, automationOff: '2026-12-19' })] }), 판), { 줄들: ['ТЕСТ гэж бичвэл холбоос ирнэ.'], 기록없음: true });
 });
 
 test('자동화가 걸려 있는 동안만 계정 낱말이고, 끝줄은 켜짐 · 걸림 · 기한 안일 때만 낸다', () => {
