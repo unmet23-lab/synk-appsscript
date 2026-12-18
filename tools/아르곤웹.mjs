@@ -190,9 +190,11 @@ const answerNow = (p) => p.evaluate(() => {
   // 멈춤 단추가 안 보이는 사이 그 글을 답으로 읽지 않게 상태도 함께 본다. 처음 보는 상태는 단추만 믿는다
   const 답상태 = el && !옛답.length ? el.getAttribute("data-turn-status") || "" : "";
   const 답중 = /^(streaming|pending)$/.test(답상태);
-  const 진행 = document.querySelector('[data-test-id="remy-plan-pill"]');
+  const 진행 = document.querySelector(옛답.length ? 'remy-plan-pill button' : '[data-test-id="remy-plan-pill"]');
   const 완료 = 진행 && /^(완료|Completed|Done)$/im.test(진행.innerText.trim());
-  return { text, 태스크완료: !!완료 && 답상태 === "settled", busy: 중지.length > 0 || 답중, busyLabel: 중지[0] || (답중 ? `답 상태 ${답상태}` : ""), uqN: 옛질문수 || document.querySelectorAll('[data-test-id="user-query"]').length, 끝남: 답상태 === "settled", path: location.pathname };
+  // 구형 화면은 settled 대신 답이 끝나면 복사 버튼이 생긴다. 계획의 '완료'만으로는 받지 않는다.
+  const 태스크완료 = !!완료 && (옛답.length ? !!el.querySelector('message-actions copy-button button:not(:disabled)') : 답상태 === "settled");
+  return { text, 태스크완료, busy: 중지.length > 0 || 답중, busyLabel: 중지[0] || (답중 ? `답 상태 ${답상태}` : ""), uqN: 옛질문수 || document.querySelectorAll('[data-test-id="user-query"]').length, 끝남: 답상태 === "settled", path: location.pathname };
 });
 // 보낸 글마다 글 전체와 보이는 그림 수(썸네일 크기만 — 작은 아이콘은 뺀다)
 const 보낸글읽기 = (p) => p.evaluate(() => [...(document.querySelectorAll("user-query").length ? document.querySelectorAll("user-query") : document.querySelectorAll('[data-test-id="user-query"]'))].map((q) => ({
@@ -561,7 +563,7 @@ const 첫화면 = async () => {
   let who = await whoNow();
   for (let i = 0; i < 5 && !/@/.test(who); i++) { await page.waitForTimeout(2000); who = await whoNow(); }
   if (!J.태스크) log({ step: "account", u, account: account || null, profile, who: who.replace(/\s+/g, " ").slice(0, 120) });
-  if (J.태스크 && (!account || !who.includes(`${account}@`))) await fail("태스크 계정 확인 필요", "멈춤");
+  if (J.태스크 && (!account || !who.toLowerCase().split(/[\s()<>]+/).includes(account.toLowerCase() + "@gmail.com"))) await fail("태스크 계정 확인 필요", "멈춤");
   if (account && !who.includes(`${account}@`)) await fail(`계정이 ${account}가 아님(/u/${u} · 공간 ${space}): ${who.replace(/\s+/g, " ").slice(0, 120) || "계정 표시 없음 — 로그아웃 화면일 수 있다"}`, "멈춤");
   return s;
 };
@@ -796,6 +798,8 @@ if (mode === "읽기") {
     }
     if (await 태스크상태() !== "선택") await fail("태스크 탭을 확인하지 못해 보내지 않음", "멈춤");
     s = await state();
+    if (s.limit) await fail("태스크 사용량 한도 도달", "멈춤");
+    if (await page.evaluate(() => [...document.querySelectorAll('h1,h2,h3')].some(e => e.innerText.includes('새로운 에이전트를 사용해 보세요')))) await fail("태스크 초기 안내 승인 필요", "멈춤");
     if (s.len > 0 || s.uqN || s.chips) await fail("빈 태스크가 아니어서 보내지 않음", "멈춤");
   }
   // 입력창을 옛 이름 · 새 이름으로 다 못 찾으면 올리기까지 가 봐야 보내지 못한다 — 여기서 끝내 부르는 쪽이 다른 줄로 다시 세우게 한다(12-16 새 화면에서 본 일)
@@ -983,7 +987,8 @@ if (mode === "읽기") {
       }
       log({ step: "upload-wait", 초, 상한초, 빙글: 본.빙글, 꺼짐: 본.꺼짐, 올리는중: 본.올리는중, MB: Math.round(올릴바이트 / 104857.6) / 10 });
     }
-    if (J.태스크 && (!OK(s.mode) || s.chips || s.limit || await 태스크상태() !== "선택")) await fail("보내기 직전 태스크, 카본, 첨부 없음, 사용량 확인 실패", "멈춤");
+    if (J.태스크 && s.limit) await fail("태스크 사용량 한도 도달", "멈춤");
+    if (J.태스크 && (!OK(s.mode) || s.chips || await 태스크상태() !== "선택")) await fail("보내기 직전 태스크, 카본, 첨부 없음 확인 실패", "멈춤");
     // 올리기 마감을 넘겼으면 표시를 쓰지 않고 그만둔다(감시가 이미 탭을 닫았을 수 있다). 이 검사와 「누름」 사이에는 await가 없어 감시가 끼어들지 못한다
     if (넘김 || (upDeadline && Date.now() > upDeadline)) await fail("올리기 마감을 넘겨 보내지 않는다(표시 안 씀) — 다시 돌려도 된다", "올리기넘김");
     누름 = true;
@@ -1004,6 +1009,7 @@ if (mode === "읽기") {
       // 권한 창으로 공간이 사람 몫이 됐으면 3분을 헛기다리지 않는다(12-09 02:40 — 「보낸 글도 대화 주소도 안 보임」으로 끝났다). 맨 끝 catch가 「권한창」으로 적는다
       const st = await state().catch((e) => { if (사람넘김(e)) throw e; return null; });
       if (!st) continue;
+      if (J.태스크 && st.limit) await fail("보내기 시도 후 사용량 한도 확인. 기존 접수 여부 확인 필요", "멈춤");
       url = await page.url().catch(() => url);
       if (st.consent && await 동의누르기()) continue; // 허락이 있으면 눌렀다 — 창이 닫히고 보내기가 이어지는지 다시 본다
       if (st.consent) await fail("보낸 뒤 영상 권리 동의 창 — 누르지 않고 멈춤(유호님 손)", "멈춤");

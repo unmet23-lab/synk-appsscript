@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const 웹 = require('../tools/아르곤웹.js');
-const { 분배, 작업내용, 공개문안, 결과읽기 } = require('../tools/오리진업무.js');
+const { 분배, 작업내용, 공개문안, 결과읽기, 태스크인자 } = require('../tools/오리진업무.js');
 const 글 = '재고 10개에서 3개를 팔고 1개를 반품받았다. 남은 재고와 검산 방법을 적어 줘.';
 const 주소 = 'https://gemini.google.com/u/2/app/abc0123456789def';
 const 사용 = () => true;
@@ -21,6 +21,25 @@ function 답쓰기(out, id, 본문 = '8개', url = 주소) {
   const 몸 = ['진행 상황', 'START-' + id, 본문, 'END-' + id].join('\n');
   fs.writeFileSync(out, 웹.답파일글('오리진 태스크', '오늘', url, '', 몸));
 }
+
+test('가족 설정은 등록된 계정만 순서대로 허용하고 로그인 변경이나 미등록 대화, 중복 설정을 거부한다', async t => {
+  const 폴더 = 임시(t);
+  const 설정 = path.join(폴더, 'family.json');
+  const 등록 = ['a', 'd', 'e'].map(key => ({ key, id: 웹.태스크계정값('test' + key) }));
+  fs.writeFileSync(설정, JSON.stringify(등록));
+  const 인자 = 태스크인자(폴더);
+  assert.equal(인자[1], 'a,d,e');
+  const 그룹 = 웹.태스크가족(인자[1].split(','), 인자[3]);
+  assert.equal(그룹.맞음('gemini-a', 'testa', ''), true);
+  assert.equal(그룹.맞음('gemini-a', 'testd', ''), false);
+  assert.equal(그룹.맞음('gemini-a', 'testa', '다른서버'), false);
+  assert.equal(그룹.맞음('gemini-z', 'testa', ''), false);
+  assert.equal(태스크인자(폴더, { 줄: 'gemini-e', 계정이름: 'teste' })[1], 'e');
+  assert.throws(() => 태스크인자(폴더, { 줄: 'gemini-e', 계정이름: '다름' }), /확인 필요/);
+  assert.deepEqual(그룹.첫줄(['gemini-e', 'gemini-a', 'gemini-d'], () => false), ['gemini-a']);
+  fs.writeFileSync(설정, JSON.stringify([등록[0], 등록[0]]));
+  await assert.rejects(분배({ 글 }, { 폴더, 사용, 실행: () => assert.fail() }), /가족 계정 설정/);
+});
 
 test('공개 과제만 받고 전송 전 미리보기, 웹을 못 쓰는 환경에서는 외부 호출이 없다', async t => {
   const 폴더 = 임시(t), 실행 = () => assert.fail('전송하면 안 된다');
