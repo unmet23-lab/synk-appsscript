@@ -217,6 +217,22 @@ test('미커밋판정 — 성공 시각은 보존과 마지막 변경 뒤여야 
   assert.equal(P.미커밋판정({ latest: 0 }, 0, NaN, NOW).됨, false, '시각을 모르면 기다린다');
 });
 
+test('이어올리기 inspect의 git도 이 도구에서는 5분까지 기다린다', (t) => {
+  const { copy, 정리 } = fixture(t);
+  copy('slow', NOW - 7 * HOUR);
+  const 한도 = [];
+  const run = (cmd, args, timeout) => {
+    if (args.includes('status') || args.includes('--cherry-pick')) 한도.push(timeout);
+    const { spawnSync } = require('node:child_process');
+    const r = spawnSync(cmd, args, { timeout, encoding: 'utf8', windowsHide: true });
+    return { status: r.status, stdout: String(r.stdout || ''), stderr: String(r.stderr || '') };
+  };
+  const 답 = 정리({}, { run });
+  assert.equal(답.치움.length, 1, JSON.stringify(답));
+  assert.ok(한도.length >= 2, JSON.stringify(한도));
+  assert.ok(한도.every((ms) => ms >= 300_000), JSON.stringify(한도));
+});
+
 test('인자 · 쓰는 법', () => {
   assert.deepEqual(P.인자읽기(['--실행', '--시간', '12', '--json']).시간, 12);
   assert.equal(P.인자읽기(['--상태', 'x']).상태, path.resolve('x'));

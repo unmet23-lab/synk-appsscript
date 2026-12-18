@@ -254,6 +254,10 @@ function 연결끊기(연결들) {
   }
 }
 
+// 이어올리기 inspect는 git 한 번에 15초를 준다. C:가 붐빌 때(12-18 저녁 디스크 쉬는 틈 0%) 12GB 사본의 git status가 그보다 오래 걸려
+// 「미커밋 변경을 확인하지 못함」으로 남았다 — 이 도구에서만 git 한 번에 5분까지 기다린다(실행기의 이어올리기 한도는 그대로).
+const 느긋하게 = (run) => (cmd, args, timeout, cwd) => run(cmd, args, Math.max(Number(timeout) || 0, 300_000), cwd);
+
 /**
  * 고르고(미리 보기) 또는 챙기고 치운다(--실행). 주입: run · 명령줄들 · now(시험용).
  * 답: { 실행, 저장소, 대기, 치움[], 남김[], 풀림GB, 멈춤? }
@@ -276,7 +280,7 @@ function 정리(옵션 = {}, 주입 = {}) {
   if (!보존들.length) return 답;
   const 명령줄 = (주입.명령줄들 || 기본명령줄들)();
   if (명령줄 === null) return { ...답, 멈춤: '실행 중인 프로세스 목록을 읽지 못했다' };
-  const 도구 = resume.resumeTools({ mainRepo: 메인, run, now });
+  const 도구 = resume.resumeTools({ mainRepo: 메인, run: 느긋하게(run), now });
   const 예약상태 = 예약상태읽기(옵션.상태 || 예약공통.defaultStateDir());
   const 성공시각 = (id) => Date.parse(예약상태?.tasks?.[id]?.lastSuccessAt);
 
