@@ -1,0 +1,302 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * 예약 보존 사본 정리 — 예약 회차가 끝난 뒤 따뜻한 사본 풀이 남긴 보존 사본(.tmp/오리진/_warm_pool-preserved/slot-N-<시각>-<uuid>) 가운데
+ * 커밋도 미커밋 변경도 남지 않은 것을, 결과물만 챙기고 치운다(2026-12-18 유호님 「공간확보 부탁해」 → 「고쳐 줘」).
+ *
+ * 왜: 회차가 git이 무시하는 결과물(렌더 · 그림 · 소리)을 남기면 실행기는 사본을 통째(12GB 안팎)로 보존 자리에 옮긴다. 이어올리기는 커밋이나
+ *   미커밋 변경이 있는 사본만 다시 집으므로, 다 올라간 사본은 아무도 치우지 않고 쌓였다. 12-17~18 하루 사이 C: 여유가 81GB에서 25GB로 줄었고
+ *   보존 사본 다섯이 54GB였다. 그 가운데 다 올라간 셋(39GB)의 결과물은 거의 전부(2.9GB 가운데 174MB 빼고) 공용 작업본에 같은 파일로 있었다.
+ *
+ * 하는 일:
+ *   1. 고르기 — git이 아는 보존 사본 가운데 보존한 지 N시간(기본 6)이 지났고, 이어올리기가 세는 커밋 · 미커밋이 0개이며,
+ *      실행 중인 명령줄에 그 폴더가 보이지 않는 것.
+ *   2. 챙기기 — 무시된 파일 가운데 버려도 되는 폴더(실행.js DISPOSABLE_DIRS와 같음) 밖의 것을 공용 작업본의 같은 경로와 크기 · SHA-256으로
+ *      대조하고, 다르거나 없는 것만 정리 대기(<대기>/<날짜>_예약보존결과물/<사본 이름>/<경로>)로 복사해 다시 대조한다.
+ *      정리 대기는 원본창고 정리대기보내기.py가 Drive에 올려 대조한 뒤 로컬에서 내린다.
+ *   3. 치우기 — 지우기 직전에 커밋 · 미커밋 · 무시 파일이 그대로인지 다시 보고, 안의 연결(junction · symlink)만 끊은 뒤
+ *      `git worktree remove`(--force 없이)로 지운다. 가지는 그 커밋이 origin/master에 그대로 들어 있을 때만 지운다.
+ *   추적 파일은 원격에, 무시 결과물은 공용 작업본이나 정리 대기에 남으므로 이 도구로 영구히 잃는 것은 없다.
+ *
+ *   node tools/클로드예약/보존사본정리.js            미리 보기(고르고 대조만 한다 — 아무것도 바꾸지 않는다)
+ *   node tools/클로드예약/보존사본정리.js --실행     챙기고 치운다
+ *   선택지: --시간 N(기본 6) · --저장소 <경로>(기본 공용 작업본) · --대기 <정리 대기 뿌리>(기본 D:/SYNK_정리대기) · --제한분 N(기본 25) · --json
+ * 공간 지킴이(원본창고 공간지킴이.py)가 점검마다 운영 사본에서 `--실행 --json`으로 부른다. 끝 코드: 0 정상 · 1 멈춤 · 2 인자 오류.
+ */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const resume = require('./lib/이어올리기.js');
+const { 공용작업본 } = require('../lib/공용작업본.js');
+
+// 실행.js DISPOSABLE_DIRS와 같다 — 이 칸이 경로에 들면 지워도 잃지 않는 것으로 본다.
+const 버려도되는폴더 = new Set(['.tmp', 'tmp', 'node_modules', '__pycache__', '.cache', 'dist', 'build', '.claude']);
+const 보존이름 = /^slot-\d+-(\d+)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const 결과물상한 = { 개수: 50000, 바이트: 40 * 1024 ** 3 };
+const GB = 1024 ** 3, MB = 1024 ** 2;
+const 기가 = (b) => +(b / GB).toFixed(2);
+const 메가 = (b) => +(b / MB).toFixed(1);
+
+const 쓰는법 = [
+  '쓰는 법 — node tools/클로드예약/보존사본정리.js [선택지]',
+  '  (선택지 없음)        미리 보기 — 치울 사본과 챙길 결과물만 보인다',
+  '  --실행               결과물을 정리 대기로 챙기고 다 올라간 보존 사본을 치운다',
+  '  --시간 N             보존한 지 N시간 넘은 사본만(기본 6)',
+  '  --저장소 <경로>      공용 작업본(기본: 이 도구가 든 작업본의 공용 작업본)',
+  '  --대기 <경로>        결과물을 챙길 정리 대기 뿌리(기본 D:/SYNK_정리대기, 없으면 ~/SYNK_정리대기)',
+  '  --제한분 N           이 시간이 지나면 새 사본을 시작하지 않는다(기본 25)',
+  '  --json               결과를 JSON으로 찍는다',
+  '모르는 인자를 주면 아무것도 하지 않고 이 쓰는 법을 찍고 2로 끝난다.',
+].join('\n');
+
+function 인자읽기(argv) {
+  const o = { 실행: false, json: false, 시간: 6, 저장소: null, 대기: null, 제한분: 25 };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const 값 = () => { const v = argv[++i]; if (v === undefined || v.startsWith('--')) throw new Error(`${a} 뒤에 값이 없다`); return v; };
+    if (a === '--실행') o.실행 = true;
+    else if (a === '--json') o.json = true;
+    else if (a === '--시간' || a === '--제한분') {
+      const n = Number(값());
+      if (!Number.isFinite(n) || n < 0) throw new Error(`${a} 값이 숫자가 아니다`);
+      o[a.slice(2)] = n;
+    } else if (a === '--저장소') o.저장소 = path.resolve(값());
+    else if (a === '--대기') o.대기 = path.resolve(값());
+    else if (a === '--help' || a === '-h') o.도움 = true;
+    else throw new Error(`모르는 인자: ${a}`);
+  }
+  return o;
+}
+
+function 기본돌리기(cmd, args, timeout = 60_000, cwd) {
+  const r = spawnSync(cmd, args, { cwd, timeout, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28 });
+  return { status: r.status, stdout: String(r.stdout || ''), stderr: String(r.stderr || ''), error: r.error };
+}
+
+/** 실행 중인 모든 프로세스의 명령줄(소문자, 빗금은 /). 못 읽으면 null. tmp자동정리.js 명령줄들과 같은 방식. */
+function 기본명령줄들() {
+  if (process.platform !== 'win32') return '';
+  const r = spawnSync('powershell', ['-NoProfile', '-Command',
+    '[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-CimInstance Win32_Process | ForEach-Object { $_.CommandLine }) -join "`n"'],
+  { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 26, timeout: 120_000 });
+  if (r.status !== 0 || typeof r.stdout !== 'string' || !r.stdout.trim()) return null;
+  return r.stdout.toLowerCase().replace(/\\+/g, '/');
+}
+
+function 해시(파일) {
+  const h = crypto.createHash('sha256');
+  const fd = fs.openSync(파일, 'r');
+  try {
+    const buf = Buffer.allocUnsafe(4 * MB);
+    for (let n; (n = fs.readSync(fd, buf, 0, buf.length, null)) > 0;) h.update(buf.subarray(0, n));
+  } finally { fs.closeSync(fd); }
+  return h.digest('hex');
+}
+
+/** 폴더 안 파일 크기 합(연결은 따라가지 않는다)과 연결 목록. */
+function 걷기(뿌리) {
+  let 바이트 = 0;
+  const 연결 = [];
+  const stack = [뿌리];
+  while (stack.length) {
+    const d = stack.pop();
+    let 항목;
+    try { 항목 = fs.readdirSync(d, { withFileTypes: true }); } catch { continue; }
+    for (const e of 항목) {
+      const p = path.join(d, e.name);
+      if (e.isSymbolicLink()) { 연결.push(p); continue; }
+      if (e.isDirectory()) { stack.push(p); continue; }
+      try { 바이트 += fs.lstatSync(p).size; } catch { /* 사라짐 */ }
+    }
+  }
+  return { 바이트, 연결 };
+}
+
+/**
+ * 무시된 파일 가운데 버려도 되는 폴더 밖의 것 → Map(경로 → { 크기, 시각 }). 연결 너머의 파일은 사본 것이 아니므로 뺀다.
+ * git을 읽지 못하거나 상한을 넘으면 null(fail-closed).
+ */
+function 무시결과물(사본, run) {
+  const r = run('git', ['-C', 사본, 'ls-files', '--others', '--ignored', '--exclude-standard', '-z'], 300_000);
+  if (r.status !== 0) return null;
+  let 실제뿌리;
+  try { 실제뿌리 = fs.realpathSync.native(사본); } catch { return null; }
+  const 안인가 = (p) => { const rel = path.relative(실제뿌리, p); return rel && !rel.startsWith('..') && !path.isAbsolute(rel); };
+  const 목록 = new Map();
+  let 바이트 = 0;
+  for (const rel of r.stdout.split('\0')) {
+    if (!rel || rel.split('/').some((seg) => 버려도되는폴더.has(seg))) continue;
+    const abs = path.join(사본, ...rel.split('/'));
+    let st;
+    try { st = fs.lstatSync(abs); } catch { continue; }
+    if (!st.isFile()) continue;
+    try { if (!안인가(fs.realpathSync.native(abs))) continue; } catch { continue; }
+    목록.set(rel, { 크기: st.size, 시각: st.mtimeMs });
+    바이트 += st.size;
+    if (목록.size > 결과물상한.개수 || 바이트 > 결과물상한.바이트) return null;
+  }
+  return 목록;
+}
+
+const 같은목록 = (a, b) => Boolean(a && b) && a.size === b.size
+  && [...a].every(([k, v]) => b.has(k) && b.get(k).크기 === v.크기 && b.get(k).시각 === v.시각);
+
+/** 공용 작업본에 같은 경로 · 크기 · SHA-256으로 있는 것과 없는 것으로 나눈다. */
+function 대조(사본, 목록, 메인) {
+  const 같음 = [], 챙길 = [];
+  for (const [rel, { 크기 }] of 목록) {
+    const 원 = path.join(사본, ...rel.split('/'));
+    const 짝 = path.join(메인, ...rel.split('/'));
+    let 짝st = null;
+    try { 짝st = fs.lstatSync(짝); } catch { /* 없음 */ }
+    if (짝st && 짝st.isFile() && 짝st.size === 크기 && 해시(원) === 해시(짝)) 같음.push(rel);
+    else 챙길.push({ rel, 크기 });
+  }
+  return { 같음, 챙길 };
+}
+
+function 날이름(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** 챙길 파일을 정리 대기로 복사하고 크기 · SHA-256을 다시 대조한다. 하나라도 어긋나면 던진다. */
+function 챙기기(사본, 챙길, 대기폴더) {
+  for (const { rel, 크기 } of 챙길) {
+    const 원 = path.join(사본, ...rel.split('/'));
+    const 갈 = path.join(대기폴더, ...rel.split('/'));
+    fs.mkdirSync(path.dirname(갈), { recursive: true });
+    fs.copyFileSync(원, 갈);
+    if (fs.statSync(갈).size !== 크기 || 해시(갈) !== 해시(원)) throw new Error(`챙긴 파일이 원본과 다르다: ${rel}`);
+  }
+}
+
+/** 사본 안의 연결만 끊는다(가리키는 원본은 그대로). 끊은 뒤 원본이 사라졌으면 던진다. */
+function 연결끊기(연결들) {
+  for (const p of 연결들) {
+    let 대상 = null;
+    try { 대상 = path.resolve(path.dirname(p), fs.readlinkSync(p)); } catch { /* 읽지 못함 */ }
+    const 있었음 = 대상 ? fs.existsSync(대상) : false;
+    try { fs.unlinkSync(p); } catch { fs.rmdirSync(p); }
+    if (있었음 && !fs.existsSync(대상)) throw new Error(`연결을 끊다가 원본이 사라졌다: ${대상}`);
+  }
+}
+
+/**
+ * 고르고(미리 보기) 또는 챙기고 치운다(--실행). 주입: run · 명령줄들 · now(시험용).
+ * 답: { 실행, 저장소, 대기, 치움[], 남김[], 풀림GB, 멈춤? }
+ */
+function 정리(옵션 = {}, 주입 = {}) {
+  const run = 주입.run || 기본돌리기;
+  const now = 주입.now || Date.now;
+  const 시작 = now();
+  const 메인 = path.resolve(옵션.저장소 || 공용작업본(path.resolve(__dirname, '..', '..')));
+  const 대기뿌리 = 옵션.대기 || (fs.existsSync('D:/') ? 'D:/SYNK_정리대기' : path.join(os.homedir(), 'SYNK_정리대기'));
+  const 시간ms = (옵션.시간 ?? 6) * 3600_000;
+  const 제한ms = (옵션.제한분 ?? 25) * 60_000;
+  const 답 = { 실행: Boolean(옵션.실행), 저장소: 메인, 대기: 대기뿌리, 시간: 옵션.시간 ?? 6, 치움: [], 남김: [], 풀림GB: 0 };
+  const 남김 = (사본, 까닭, 덧 = {}) => 답.남김.push({ 사본: path.basename(사본), 까닭, ...덧 });
+
+  const poolDir = path.join(메인, '.tmp', '오리진', '_warm_pool');
+  const 찾음 = resume.poolCopies({ mainRepo: 메인, poolDir, run });
+  if (!찾음.ok) return { ...답, 멈춤: 'git worktree list를 읽지 못했다' };
+  const 보존들 = 찾음.found.filter((x) => x.pool === 'preserved');
+  if (!보존들.length) return 답;
+  const 명령줄 = (주입.명령줄들 || 기본명령줄들)();
+  if (명령줄 === null) return { ...답, 멈춤: '실행 중인 프로세스 목록을 읽지 못했다' };
+  const 도구 = resume.resumeTools({ mainRepo: 메인, run, now });
+
+  for (const wt of 보존들) {
+    const 이름 = path.basename(wt.dir);
+    if (now() - 시작 > 제한ms) { 남김(wt.dir, '시간 제한 — 다음 회차로 넘김'); continue; }
+    const m = 보존이름.exec(이름);
+    if (!m || !resume.preservedPathOk(wt)) { 남김(wt.dir, '보존 자리 이름이 아님'); continue; }
+    const 나이 = now() - Number(m[1]);
+    if (!(나이 >= 시간ms)) { 남김(wt.dir, `보존한 지 ${답.시간}시간 안 됨`); continue; }
+    if (명령줄.includes(path.resolve(wt.dir).toLowerCase().replace(/\\+/g, '/')) || 명령줄.includes(이름.toLowerCase())) {
+      남김(wt.dir, '실행 중인 명령줄에 보임'); continue;
+    }
+    const 앞 = 도구.inspect(wt);
+    if (!앞) { 남김(wt.dir, 'git 상태를 확인하지 못함'); continue; }
+    if (앞.commits) { 남김(wt.dir, `올리지 않은 커밋 ${앞.commits}개`); continue; }
+    if (앞.changes !== 0) { 남김(wt.dir, `미커밋 변경 ${앞.changes ?? '미확인'}개`); continue; }
+    const 목록 = 무시결과물(wt.dir, run);
+    if (!목록) { 남김(wt.dir, '무시된 결과물을 다 읽지 못함(또는 상한 넘음)'); continue; }
+    const { 같음, 챙길 } = 대조(wt.dir, 목록, 메인);
+    const 잰것 = 걷기(wt.dir);
+    const 줄 = { 사본: 이름, 예약: wt.id, 가지: wt.branch, GB: 기가(잰것.바이트), 결과물: 목록.size, 같음: 같음.length,
+      챙김: 챙길.length, 챙김MB: 메가(챙길.reduce((a, x) => a + x.크기, 0)) };
+    if (!옵션.실행) { 답.치움.push({ ...줄, 미리보기: true }); continue; }
+
+    const 대기폴더 = path.join(대기뿌리, `${날이름(now())}_예약보존결과물`, 이름);
+    try { 챙기기(wt.dir, 챙길, 대기폴더); } catch (e) { 남김(wt.dir, '결과물을 정리 대기로 챙기지 못함', { 오류: e.message }); continue; }
+    if (챙길.length) 줄.챙긴곳 = 대기폴더;
+
+    // 지우기 직전 재확인 — 그새 커밋 · 변경 · 결과물이 생겼거나 바뀌었으면 남긴다(챙긴 사본은 정리 대기에 그대로 둔다).
+    const 뒤 = 도구.inspect(wt);
+    const 뒤목록 = 무시결과물(wt.dir, run);
+    if (!뒤 || 뒤.head !== 앞.head || 뒤.commits || 뒤.changes !== 0 || !같은목록(목록, 뒤목록)) {
+      남김(wt.dir, '지우기 직전 재확인에서 바뀐 것을 찾음'); continue;
+    }
+    try { 연결끊기(잰것.연결); } catch (e) { 남김(wt.dir, '안의 연결을 끊지 못함', { 오류: e.message }); continue; }
+    const rm = run('git', ['-C', 메인, 'worktree', 'remove', wt.dir], 900_000);
+    if (rm.status !== 0) { 남김(wt.dir, 'git worktree remove가 거절함', { 오류: rm.stderr.trim().slice(0, 300) }); continue; }
+    const 앞섬 = run('git', ['-C', 메인, 'rev-list', '--count', `origin/master..${앞.head}`], 30_000);
+    if (앞섬.status === 0 && 앞섬.stdout.trim() === '0') {
+      const del = run('git', ['-C', 메인, 'update-ref', '-d', `refs/heads/${wt.branch}`, 앞.head], 30_000);
+      줄.가지지움 = del.status === 0;
+    } else 줄.가지지움 = false;
+    답.치움.push(줄);
+    답.풀림GB = +(답.풀림GB + 줄.GB).toFixed(2);
+  }
+  if (옵션.실행 && 답.치움.length) 장부쓰기(메인, 답, now());
+  return 답;
+}
+
+function 장부쓰기(메인, 답, ms) {
+  try {
+    const 파일 = path.join(메인, 'output', '크레딧작업', '보존사본정리', '장부.jsonl');
+    fs.mkdirSync(path.dirname(파일), { recursive: true });
+    fs.appendFileSync(파일, JSON.stringify({ at: new Date(ms).toISOString(), 풀림GB: 답.풀림GB, 치움: 답.치움, 남김: 답.남김 }) + '\n');
+  } catch { /* 장부를 못 써도 정리 결과는 그대로다 */ }
+}
+
+function 글로(답) {
+  const 줄 = [];
+  if (답.멈춤) 줄.push(`멈춤: ${답.멈춤}`);
+  const 머리 = 답.실행 ? '치운 보존 사본' : '[미리 보기] 치울 수 있는 보존 사본';
+  줄.push(`${머리} ${답.치움.length}개 · ${답.실행 ? 답.풀림GB : +답.치움.reduce((a, x) => a + x.GB, 0).toFixed(2)}GB`);
+  for (const x of 답.치움) {
+    줄.push(`  - ${x.예약} · ${x.GB}GB · 결과물 ${x.결과물}개 가운데 공용 작업본과 같음 ${x.같음} · 정리 대기로 챙김 ${x.챙김}개(${x.챙김MB}MB)`
+      + (x.챙긴곳 ? ` → ${x.챙긴곳}` : ''));
+  }
+  for (const x of 답.남김) 줄.push(`  남김: ${x.사본} — ${x.까닭}${x.오류 ? ` (${x.오류})` : ''}`);
+  return 줄.join('\n');
+}
+
+function 실행(argv, 주입 = {}) {
+  const log = 주입.log || console.log;
+  let o;
+  try { o = 인자읽기(argv); } catch (e) { log(`${e.message}\n${쓰는법}`); return 2; }
+  if (o.도움) { log(쓰는법); return 0; }
+  let 답;
+  try {
+    const { OS잠금 } = require('../lib/OS잠금.js');
+    const 메인 = path.resolve(o.저장소 || 공용작업본(path.resolve(__dirname, '..', '..')));
+    const 잠금 = 주입.잠금없이 ? null : OS잠금(path.join(메인, 'output', '크레딧작업', '보존사본정리', '잠금.sqlite'));
+    if (잠금 && 잠금.busy) 답 = { 실행: o.실행, 치움: [], 남김: [], 풀림GB: 0, 멈춤: '다른 정리가 도는 중' };
+    else {
+      try { 답 = 정리(o, 주입); } finally { if (잠금) 잠금.풀기(); }
+    }
+  } catch (e) {
+    답 = { 실행: o.실행, 치움: [], 남김: [], 풀림GB: 0, 멈춤: `오류: ${e.message}` };
+  }
+  log(o.json ? JSON.stringify(답) : 글로(답));
+  return 답.멈춤 ? 1 : 0;
+}
+
+module.exports = { 정리, 실행, 인자읽기, 무시결과물, 대조, 걷기, 같은목록, 글로, 쓰는법, 버려도되는폴더 };
+
+if (require.main === module) process.exitCode = 실행(process.argv.slice(2));
