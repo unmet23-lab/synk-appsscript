@@ -60,6 +60,14 @@
       ],
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과 · 최종 확인 「작은 흠 — 등록 가능」",
       "기록시각": "2026-12-18T06:17:45.000Z"
+    },
+    {
+      "계정": "yuhobuilds-threads",
+      "상태": "게시됨",
+      "시각": "2026-12-18T21:00+09:00",
+      "주소": "https://www.threads.com/@yuhobuilds/post/DhFtCsrkZju",
+      "방법": "Windows 예약 「SYNK 스레드 21시 게시」(tools/스레드예약/게시.js) — 21:38 예약 작업 synk-daily-threads가 th-post.mjs already 확인",
+      "승인": "유호님 11-02 「묻지 말고 걸어」(상시)"
     }
   ]
 }
