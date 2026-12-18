@@ -1,14 +1,14 @@
 {
   "판": [
     {
-      "상태": "예약됨",
-      "기록시각": "2026-12-15T05:30:16.763Z",
+      "상태": "게시됨",
+      "기록시각": "2026-12-18T05:53:51.076Z",
       "계정": "lab-us-youtube",
       "시각": "2026-12-17T21:00:00-05:00",
       "지문": "301c42538a9496425349754e88a10764edb68b8b0c0da0d7a5e232d0dc4ea16e",
       "게시글지문": "b335a52468d3963a31286cab272cc814cf187e6c13bc5f3a99a0c0dfcf33f26a",
       "방법": "ego",
-      "확인": "기존 항목 확인 youtube 「My Korean friend replied ㄱㅇㅇ to my s」 KST 2026-12-18 11:00 AI 표시 끔 @synkkorean 원복 완료",
+      "확인": "2026-12-18 14:53 YouTube Data API에서 @synklabusa의 영상 ID와 공개 상태 확인",
       "게시물ID": "maKs0ENb_Tg",
       "주소": "https://youtube.com/shorts/maKs0ENb_Tg"
     }

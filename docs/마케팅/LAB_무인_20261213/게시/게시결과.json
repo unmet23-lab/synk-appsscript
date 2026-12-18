@@ -1,14 +1,14 @@
 {
   "판": [
     {
-      "상태": "예약됨",
-      "기록시각": "2026-12-15T05:27:26.979Z",
+      "상태": "게시됨",
+      "기록시각": "2026-12-18T05:53:51.080Z",
       "계정": "lab-us-youtube",
       "시각": "2026-12-15T21:00:00-05:00",
       "지문": "84b2af0985f3391086f24fcd6d4acf837c786171b1af9ad98b625709d4d03769",
       "게시글지문": "cbe4b83354b8905514bc2f3478729b47d9fa6db2dcf6f2a83edac68008f6cdfe",
       "방법": "ego",
-      "확인": "기존 항목 확인 youtube 「2AM ramen in Korea with NO staff?! 무」 KST 2026-12-16 11:00 AI 표시 끔 @synkkorean 원복 완료",
+      "확인": "2026-12-18 14:53 YouTube Data API에서 @synklabusa의 영상 ID와 공개 상태 확인",
       "게시물ID": "BT5fajb6_dw",
       "주소": "https://youtube.com/shorts/BT5fajb6_dw"
     }
