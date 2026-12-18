@@ -128,6 +128,10 @@ module.exports = async function checkSolioOffice({ open, boot, until, wait, capt
       // 발치 줄은 옛 더 보기 줄의 여백을 그대로 쓰고, 오른쪽 화살표가 목록 끝선을 넘지 않는다
       && s1.footFit.length >= 2 && s1.footFit.every(f => f.pad >= 12 && f.over <= 0),
       { ok, p, s1 });
+    // 움직임을 켠 창(점검 캡처가 효과를 끄기 전)에서도 사무실 판이 방을 꽉 채운다. 들어설 때 떠오르는 효과가 그릇을 판의 기준 상자로 만들어 판이 높이 0으로 접혔었다(12-18)
+    const rise = await w.js(`(()=>{const room=document.querySelector('#portal-entry [data-room="solio-more"]'),host=room.querySelector('[data-office-host]'),of=room.querySelector('.of');return {an:getComputedStyle(host).animationName,room:[room.clientWidth,room.clientHeight],of:[of.offsetWidth,of.offsetHeight]};})()`);
+    // 떠오르는 효과의 이동과 크기(translate, scale)에 흔들리지 않게 화면 위 자리가 아니라 배치 크기를 견준다
+    check('office 1b with the rise effect on, the office still fills its room', rise.an === 'orb-room-up' && rise.room[1] > 0 && Math.abs(rise.of[0] - rise.room[0]) <= 1 && Math.abs(rise.of[1] - rise.room[1]) <= 1, rise);
     check('office 2 the dev build shows the dev line, the switch to the release view and the list of what the selected bot can do',
       !!s1d.dev && s1d.dev.includes('개발판') && s1d.dev.includes('출시판으로 보기') && s1d.d.caps >= 3 && s1d.d.job.includes(MARK) && s1d.d.pic && s1d.d.cells.length === 3, { dev: s1d.dev, d: s1d.d });
     check('office 3 no text is cut and nothing runs over the width at 1440', !s1d.wide && s1d.cut.length === 0, { wide: s1d.wide, cut: s1d.cut });

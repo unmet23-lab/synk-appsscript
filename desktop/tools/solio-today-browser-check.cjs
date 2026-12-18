@@ -11,11 +11,12 @@ const ROOT = '#portal-entry [data-room=solio-oneclick] [data-tl]';
 const C = id => `${ROOT} [data-c="${id}"]`;
 // 숨은 창은 1초에 한 번만 그려서 여닫는 움직임이 늦게 끝난다. 찍거나 누르기 전에 끝이 있는 움직임이 모두 끝나기를 3초까지 기다린다
 const settle = w => w.js(`Promise.race([Promise.all(document.getAnimations().filter(a=>a.playState==='running'&&Number.isFinite(a.effect?.getComputedTiming?.().endTime)).map(a=>a.finished.catch(()=>null))),new Promise(r=>setTimeout(r,3000))]).then(()=>true)`);
+// 줄의 who는 그 줄을 올린 봇의 친구 이름(.t-who)이고, line은 그 이름을 뺀 둘째 줄의 글이다(사무실 설계 5절).
 const look = w => w.js(`(()=>{
   const vis=b=>!!b&&!b.hidden&&!b.closest('[hidden],[inert]')&&b.getClientRects().length>0&&getComputedStyle(b).visibility!=='hidden';
   const q=s=>document.querySelector(s),txt=n=>(n?.textContent||'').replace(/\\s+/g,' ').trim();
   const st=q('#portal-entry .orb-stage'),tl=q(${JSON.stringify(ROOT)}),on=vis(tl),pane=tl?.querySelector('.tl-detail'),wrap=pane?.querySelector('.d-wrap'),sn=q('#portal-entry [data-office-subnav]'),mo=q('#portal-entry [data-room="solio-more"]'),sh=q('#portal-entry [data-room="solio-shop"]');
-  const row=li=>{const b=li.querySelector('[data-c]');return {id:(b?.dataset.c||'').slice(4),title:txt(li.querySelector('.t-t')),line:txt(li.querySelector('.t-d')),meta:txt(li.querySelector('.t-meta')),sel:b?.getAttribute('aria-current')==='true'};};
+  const row=li=>{const b=li.querySelector('[data-c]'),d=li.querySelector('.t-d'),wh=d?.querySelector('.t-who');return {id:(b?.dataset.c||'').slice(4),title:txt(li.querySelector('.t-t')),who:txt(wh),line:d?[...d.childNodes].filter(n=>n!==wh).map(n=>n.textContent).join('').replace(/\\s+/g,' ').trim():'',meta:txt(li.querySelector('.t-meta')),sel:b?.getAttribute('aria-current')==='true'};};
   const btn=b=>({id:b.dataset.c,text:txt(b),go:b.classList.contains('go'),off:b.disabled});
   const list=on?[...tl.querySelectorAll('.t-item:not(.leave)')].filter(vis).map(row):[];
   const a=document.activeElement;
@@ -508,7 +509,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     // 펼침: 「SOLIO」 이름을 누르면 같은 자리 셋이 서고 지금 자리를 말한다. 펼침이 선 동안 머리 탭은 쉰다
     await press(w, '#portal-entry .here-name');
     const f1 = await poll(() => look(w), v => v.fan && v.fanRooms.length > 0, { timeout: 3000 });
-    check('places the 「SOLIO」 fan lists the same three places with the current one marked, and the head tabs step back', f1.fan && JSON.stringify(f1.fanRooms.map(r => r.split(':')[0])) === JSON.stringify(['oneclick', 'setup', 'more']) && f1.fanRooms[2].endsWith('*') && f1.places.length === 0, { rooms: f1.fanRooms, places: f1.places });
+    check('places the 「SOLIO」 fan lists the same three places with the current one marked, and the head tabs step back', f1.fan && JSON.stringify(f1.fanRooms.map(r => r.split(':')[0])) === JSON.stringify(['oneclick', 'more', 'setup']) && !!f1.fanRooms.find(r => r.startsWith('more:'))?.endsWith('*') && f1.places.length === 0, { rooms: f1.fanRooms, places: f1.places });
     await shots(w, 'fan', { light: false });
     await key(w, 'Escape'); await wait(300);
 

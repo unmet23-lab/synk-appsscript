@@ -45,6 +45,7 @@ import { createCustomMenuView } from './solio-custom-menu-view.mjs';
 import { mountSolioDesign } from './solio-design-view.mjs';
 import { createShopView } from './solio-shop-view.mjs';
 import { createOfficeView } from './solio-office-view.mjs';
+import { PLACE_LABEL } from './solio-places.mjs';
 import { DESIGN_AXIS_PROGS } from './solio-oneclick-hub.mjs';
 
 /* window로 보낸 합성 이벤트처럼 Node가 아닌 대상은 contains에 넘기지 않는다(Electron 화면 검수) */
@@ -3358,7 +3359,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 단추와 방이 같은 이름을 쓴다. 맞춰 주는 기능이 없는 계정에도 맞는 유호님의 이름이다(Fable 다시 검수 r3 FA1)
     if (s.layer === 'app' && s.aside === 'pc') return '내 PC 진단';
     if (s.layer === 'app' && s.space === 'solio' && s.room?.prog === 'bizplan' && !s.aside && !s.room?.todo?.open) return 'AI 심사';
-    if (s.layer === 'app' && s.space === 'solio' && s.room?.more?.open) return '더 보기';
+    // 사무실 자리는 옛 더 보기의 열쇠(more)를 그대로 쓴다. 머리말은 머리 탭과 같은 이름이다(사무실 설계 3절)
+    if (s.layer === 'app' && s.space === 'solio' && s.room?.more?.open) return PLACE_LABEL.more;
     if (s.layer === 'app') return s.space === 'solio' ? '솔리오' : s.space === 'workspace' ? 'Workspace' : 'PULSE';
     if (s.phase === 'welcome') return 'SYNK Platform';
     return '';

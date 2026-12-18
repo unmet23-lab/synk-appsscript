@@ -14,6 +14,8 @@
   --of-lv:#626262;--of-lv-hov:#0a0a0a}
 
 /* ── 자리: 방은 스크롤하지 않고 칸마다 따로 스크롤한다 ── */
+/* 그릇이 방을 꽉 채운다. 방에 들어설 때 떠오르는 효과(.room.enter > *의 translate와 scale)가 그릇을 판의 기준 상자로 만들어도 판이 높이 0으로 접히지 않는다 */
+#portal-entry .room-more .of-host{position:absolute;inset:0}
 #portal-entry .room-more .of{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) 44px;container:of/inline-size;color:var(--of-ink);font-family:var(--orb-sans);word-break:keep-all;-webkit-font-smoothing:antialiased}
 /* 사무실이 지은 단추만 맨바탕으로 되돌린다. 발치 줄(.mo-row)은 solio-places.css의 여백과 바깥 여백을 그대로 쓴다 */
 #portal-entry .room-more .of button:where(:not(.mo-row)){font:inherit;color:inherit;background:none;border:0;margin:0;padding:0;cursor:pointer;text-align:left;-webkit-app-region:no-drag;app-region:no-drag}
