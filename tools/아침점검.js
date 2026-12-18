@@ -1352,7 +1352,23 @@ async function 실행(옵션 = {}) {
         detail: `숨고와 크몽 공개 화면 대조가 멈췄어요(${까닭}). node tools/판매처점검.mjs로 지금 상태를 볼 수 있어요.` });
     }
   }
-  const 시험생략 = process.env.NODE_TEST_CONTEXT && !옵션.sovereignManifestPath && !옵션.sovereignPackPath && !옵션.sovereignStateFile;
+  // 12-19 계정 낱말 댓글 셈(tools/댓글낱말점검.mjs): @synk.mn 「ТЕСТ」 같은 계정 낱말 줄이 걸려 있는 동안 서버 댓글 원장을 읽기만 해서,
+  //   건 날에서 사흘마다 다섯 번 셈을, 끝줄 끝나는 날 이틀 전에 이어 갈지를, 자동 공개 답글이 끊긴 날에는 멈춤 의심을 싣는다.
+  //   원장을 못 읽은 날은 셈을 싣는 날에만 알린다. 시험에서는 함수를 넘겼을 때만 본다(서버를 부르지 않게).
+  if (옵션.skipAccountWordCheck !== true && (옵션.accountWordCheck || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      const 결과 = 옵션.accountWordCheck
+        ? await 옵션.accountWordCheck({ 지금: now.getTime() })
+        : await (await import(require('node:url').pathToFileURL(path.join(__dirname, '댓글낱말점검.mjs')).href)).점검({ 지금: now.getTime() });
+      for (const e of 결과?.이벤트들 || []) if (e?.id && e?.title) 최우선이벤트.push(e);
+    } catch (e) {
+      const 까닭 = String(e?.code || e?.name || 'UNKNOWN').slice(0, 60);
+      최우선이벤트.push({ id: 'account-word-check-failed', kind: 'account_word', needs_attention: true, notify: true,
+        title: '계정 낱말 댓글 셈 확인 못 함',
+        detail: `계정 낱말 파일이나 셈 도구를 읽지 못했어요(${까닭}). node tools/댓글낱말점검.mjs로 지금 상태를 볼 수 있어요.` });
+    }
+  }
+  const 시험생략 =process.env.NODE_TEST_CONTEXT && !옵션.sovereignManifestPath && !옵션.sovereignPackPath && !옵션.sovereignStateFile;
   const 상태파일 = 시험생략 ? null : 옵션.sovereignStateFile ?? 고유엔진상태경로(옵션.sovereignManifestPath);
   const 정책경로 = { manifestPath: 옵션.sovereignManifestPath, packPath: 옵션.sovereignPackPath };
   const sovereign = 시험생략

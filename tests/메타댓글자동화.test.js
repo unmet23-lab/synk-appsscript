@@ -226,12 +226,12 @@ test('12-18 수신 시험 — 메타가 대소문자를 가려 L 줄은 낱말 �
 test('12-18 아스트라 GA3 — 화면은 L 줄의 꼴마다 칩을 치고, 캠페인 줄(D)에는 keyword 하나만 친다', async () => {
   const { 키워드칩치기 } = await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'tools', 'lib', '메타댓글자동화_화면.mjs')).href);
   const 가짜 = () => { const 친 = []; return { 친, click: async (s) => 친.push(['click', s]), waitForTimeout: async () => {}, keyboard: { type: async (k) => 친.push(['type', k]), press: async (k) => 친.push(['press', k]) } }; };
-  const 글만 = (p) => p.친.filter(([종류]) => 종류 !== 'click').map(([, 값]) => 값);
+  // 칩마다 키워드 칸을 먼저 누르고 친 뒤 Enter — 누르기를 빼거나 순서를 바꾸면 깨진다(12-18 아스트라 GA1).
+  const 칩 = (k) => [['click', 'loc=css:input[data-ctm="kw"]'], ['type', k], ['press', 'Enter']];
   const L = 가짜();
   assert.deepEqual(await 키워드칩치기(L, 도구.L안만들기([낱말줄()], ['L0001'])[0]), ['ТЕСТ', 'тест', 'Тест']);
-  assert.deepEqual(글만(L), ['ТЕСТ', 'Enter', 'тест', 'Enter', 'Тест', 'Enter']);
-  assert.ok(L.친.filter(([종류]) => 종류 === 'click').every(([, s]) => s === 'loc=css:input[data-ctm="kw"]'));
+  assert.deepEqual(L.친, [...칩('ТЕСТ'), ...칩('тест'), ...칩('Тест')]);
   const D = 가짜();
   assert.deepEqual(await 키워드칩치기(D, { D: 'D0010', keyword: 'PDF' }), ['PDF']);
-  assert.deepEqual(글만(D), ['PDF', 'Enter']);
+  assert.deepEqual(D.친, 칩('PDF'));
 });

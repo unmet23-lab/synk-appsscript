@@ -1137,6 +1137,35 @@ test('첫 연락 묶음: 승인을 기다리는 카드가 있는 날에만 「�
   }
 });
 
+test('계정 낱말 댓글 셈: 알릴 것이 있는 날에만 맨 앞에 싣고, 끄거나 주입 없는 시험은 조용하며, 셈이 깨져도 끝까지 간다(12-19)', async () => {
+  const 환경 = 임시장환경('2026-12-21T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 받은 = [];
+    const 줄 = { id: 'account-word-L0001-count-2026-12-21', kind: 'account_word', needs_attention: true, notify: true,
+      title: '@synk.mn 「ТЕСТ」 댓글 1번째 셈', detail: '지난 사흘 서버가 본 낱말 댓글과 자동 공개 답글은 인스타그램 3건과 3건이에요.' };
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      accountWordCheck: async (o) => { 받은.push(o); return { 이벤트들: [줄] }; } });
+    assert.equal(받은.length, 1);
+    assert.equal(typeof 받은[0].지금, 'number');
+    assert.ok(r.attentionIds.indexOf(줄.id) >= 0 && r.attentionIds.indexOf(줄.id) < 3, r.attentionIds.join());
+    assert.match(r.text, /「ТЕСТ」 댓글 1번째 셈/);
+    for (const 옵션 of [{ accountWordCheck: () => ({ 이벤트들: [] }) }, { accountWordCheck: () => ({ 이벤트들: [줄] }), skipAccountWordCheck: true }, {}]) {
+      const 조용 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, ...옵션 });
+      assert.ok(!조용.attentionIds.some((id) => String(id).startsWith('account-word-')), 조용.attentionIds.join());
+    }
+    const 깨짐 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      accountWordCheck: () => { throw Object.assign(new Error('C:\\Users\\someone\\낱말 깨짐'), { code: 'ROWS_INVALID' }); } });
+    assert.ok(['ok', 'dryrun'].includes(깨짐.status), 깨짐.status);
+    assert.ok(깨짐.attentionIds.includes('account-word-check-failed'), 깨짐.attentionIds.join());
+    assert.match(깨짐.text, /ROWS_INVALID/);
+    assert.doesNotMatch(깨짐.text, /someone/);
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
 test('판매처 공개 화면: 알릴 것이 있는 날에만 맨 앞에 싣고, 마른 실행은 알림 기록을 쓰지 않게 넘기며, 점검이 깨져도 끝까지 간다(12-18)', async () => {
   const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
   try {
