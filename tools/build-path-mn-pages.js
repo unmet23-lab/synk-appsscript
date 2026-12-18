@@ -303,7 +303,7 @@ main .top{--kr:'SYNK Sans','Pretendard','Apple SD Gothic Neo','Malgun Gothic',sy
 .mn-band{background:#0a0a0a;color:#fff;padding:clamp(48px,7vw,88px) var(--pad)}
 .mn-band .mn-act{margin-top:0}
 .mn-act{display:flex;flex-wrap:wrap;align-items:center;gap:14px 28px;margin-top:clamp(28px,4vh,40px)}
-.mn-act .btn{background:#fff;color:#0b0b0b;white-space:normal;height:auto;min-height:48px;padding:12px 20px;text-align:left;line-height:1.3}
+.mn-act .btn{background:#fff;color:#0b0b0b;white-space:normal;height:auto;min-height:48px;padding:12px 20px;text-align:left;line-height:1.3;text-wrap:balance}
 .mn-act .btn:hover{background:var(--solio);color:#0b0b0b}
 .mn-act p{font-family:var(--kr);font-size:14px;font-weight:400;line-height:1.55;color:#a8a8a8;max-width:30em}
 .mn-sec{padding:clamp(48px,5.6vw,84px) var(--pad);border-top:1px solid var(--line)}
@@ -656,7 +656,7 @@ function weekPage(all, week, ctx) {
   const latest = all.reduce((m, { p }) => (p.checkedAt && p.checkedAt > m ? p.checkedAt : m), '');
   const blocks = [];
   if (week.rate) {
-    blocks.push(`<article class="mn-change"><h3>${esc(T('rateTitle'))}</h3><p class="when">${TH('changedOn', { date: week.rate.changedOn })}</p><dl class="mn-rows two"><div><dt>${esc(T('rateTitle'))}</dt><dd>${esc(T('rateChange', { before: week.rate.before, after: week.rate.after }))}</dd></div></dl></article>`);
+    blocks.push(`<article class="mn-change"><h3>${esc(T('rateTitle'))}</h3><p class="when">${TH('changedOn', { date: week.rate.changedOn })}</p><dl class="mn-rows two"><div><dt>${esc(T('srcRate'))}</dt><dd>${esc(T('rateChange', { before: week.rate.before, after: week.rate.after }))}</dd></div></dl></article>`);
   }
   for (const c of changed) {
     const { p, n } = byId.get(c.id);

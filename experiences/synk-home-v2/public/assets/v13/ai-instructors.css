@@ -37,7 +37,8 @@
 .ip-dl dd{font-family:var(--kr);font-size:16px;font-weight:500;line-height:1.65;letter-spacing:-.02em;text-wrap:pretty;word-break:keep-all}
 .ip-out{list-style:none;margin:0;padding:0}
 .ip-out li+li{margin-top:6px}
-.ip-links{display:flex;flex-wrap:wrap;gap:4px 22px}
+/* 접힐 때 줄 간격 20px = 위아래 여백 10px 둘: 44px 누름 칸끼리 겹치지 않게 */
+.ip-links{display:flex;flex-wrap:wrap;gap:20px 22px}
 .ip-links a{display:inline-block;padding:10px 0;margin:-10px 0;color:inherit;transition:opacity .2s}
 .ip-links a:hover{opacity:.6}
 .ip-links i{font-style:normal}
@@ -90,6 +91,9 @@
   .ip-grid>.ip-act{margin-top:0}
   .ip-dl>div{grid-template-columns:1fr;gap:2px;padding:14px 0}
   .ip-dl dd{font-size:15px}
+  /* 대표 채널은 한 줄에 하나씩: 45px 누름 칸이 맞닿되 겹치지 않고, 이름표와의 간격은 위 칸들과 같게 */
+  .ip-links{flex-direction:column;align-items:flex-start;gap:0;margin:-10px 0}
+  .ip-links a{margin:0}
   /* 영상은 폭을 다 써서 누르기 쉽게, 책은 작은 표지 옆에 글을 둔다 */
   .ip-made-row{grid-template-columns:1fr;gap:20px}
   .ip-book{display:grid;grid-template-columns:104px minmax(0,1fr);gap:16px;align-items:center}
