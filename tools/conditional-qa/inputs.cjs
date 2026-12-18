@@ -121,23 +121,72 @@ function appSnapshot(state, root, commit, manifest, tracked) {
   const rows = inputsAtCommit(root, commit, manifest.files.filter(row => row.area === 'app'));
   return { pinned: materialize(state, rows, root, { tracked }), hashes: rows.map(row => row.sha256) };
 }
-function materialize(state, rows, target, { tracked = new Set() } = {}) {
-  const copied = [];
+// S474 reads the validator and the server that returns extraRecords as one pair.
+// The rehearsal file and S474 first shipped together in 5afd1c5ee8.
+// Older checkouts still use their audited pair. Never edit the audit or the homework inputs.
+const PLAY_COMMIT = '94eedaa2cd8618a8f4eb82577962c4956525cfdb';
+const PLAY_FILES = new Map([
+  ['lib/synk-play-server.js', 'abaf648a52002a3f337b4f2fc8879724608243c25b9b749007388f1fdcddc7ea'],
+  ['supabase/functions/_shared/synk-play-runtime.js', 'e88449ad59133dec659fa4deffd7a9090146034510cd5f0916a465cea1bdce5c']
+]);
+function talkSnapshot(state, target, manifest, tracked, readTalk, files = PLAY_FILES) {
+  const fullMock = tracked.has('experiences/synk-world-app/qa/world-full-mock-browser.test.mjs');
+  const rows = manifest.files.filter(row => row.area === 'talk'), sources = new Map();
+  if (fullMock) {
+    for (const [file, expected] of files) {
+      const pair = rows.filter(row => row.file === file);
+      if (pair.length !== 1) throw Error('Missing or duplicate Talk input: ' + file);
+      verifyBlob(state, pair[0]);
+      const data = readTalk(PLAY_COMMIT, file);
+      if (sha256(data) !== expected) throw Error('Pinned Talk source mismatch: ' + file);
+      sources.set(file, data);
+    }
+  }
+  const selected = rows.map(row => {
+    const next = files.get(row.file);
+    if (!next || row.sha256 === next) return row;
+    const replaced = [...(row.replaced || []), { sha256: fullMock ? row.sha256 : next }];
+    if (!fullMock) return { ...row, replaced };
+    return { ...row, sha256: next, bytes: sources.get(row.file).length, replaced };
+  });
+  return { pinned: materialize(state, selected, target, { sources }), playCommit: fullMock ? PLAY_COMMIT : undefined };
+}
+function checkExisting(row, found) {
+  if (found !== row.sha256 && !(row.replaced || []).some(old => old.sha256 === found))
+    throw Error(`Existing fixture changed: ${row.file}`);
+}
+function materialize(state, rows, target, { tracked = new Set(), sources = new Map() } = {}) {
+  // Preflight every source and destination before writing. A disk error stops
+  // prepare before any test starts; a retry accepts only known versions.
+  const copied = [], pending = [];
   for (const row of rows) {
-    const source = verifyBlob(state, row), destination = path.join(target, row.file);
+    const data = sources.get(row.file), destination = path.join(target, row.file);
+    const source = data ? null : verifyBlob(state, row);
+    if (data && sha256(data) !== row.sha256) throw Error('Input mismatch: ' + row.file);
     if (!within(target, destination)) throw Error('Input escapes target');
     // Current tracked source always wins over a historical compatibility fixture.
     if (tracked.has(row.file)) continue;
-    if (fs.existsSync(destination)) {
-      const found = hashFile(destination);
-      // A re-registered input (reregister.cjs) replaces only bytes this worker itself registered earlier for that file; anything else is still a changed fixture.
-      if (found !== row.sha256) {
-        if (!(row.replaced || []).some(old => old.sha256 === found)) throw Error(`Existing fixture changed: ${row.file}`);
-        fs.copyFileSync(source, destination + '.cqa-new'); replaceFile(destination + '.cqa-new', destination);
-      }
+    const found = fs.existsSync(destination) ? hashFile(destination) : null;
+    if (found !== row.sha256) {
+      if (found) checkExisting(row, found);
+      pending.push({ row, source, destination, data, found });
     }
-    else { fs.mkdirSync(path.dirname(destination), { recursive: true }); fs.copyFileSync(source, destination, fs.constants.COPYFILE_EXCL); }
     copied.push({ file: destination, sha256: row.sha256 });
+  }
+  for (const { row, source, destination, data, found } of pending) {
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    if (!data && !found) fs.copyFileSync(source, destination, fs.constants.COPYFILE_EXCL);
+    else {
+      const temp = destination + '.cqa-new-' + require('node:crypto').randomUUID();
+      try {
+        if (data) fs.writeFileSync(temp, data, { flag: 'wx' });
+        else fs.copyFileSync(source, temp, fs.constants.COPYFILE_EXCL);
+        if (found) {
+          if (hashFile(destination) !== found) throw Error('Existing fixture changed: ' + row.file);
+          replaceFile(temp, destination);
+        } else fs.linkSync(temp, destination);
+      } finally { fs.rmSync(temp, { force: true }); }
+    }
   }
   return copied;
 }
@@ -208,7 +257,6 @@ function prepare(config, commit, { overlay, refreshTalk = true, temp } = {}) {
   const { pinned, hashes } = appSnapshot(state, root, commit, manifest, tracked);
   const pair = path.join(state, 'workspace'), localTalk = path.join(pair, 'SYNK-talk'), homeworkTalk = path.join(state, 'homework/SYNK-talk');
   // The runtime and homework snapshots are explicit compatibility inputs from the completed audit.
-  pinned.push(...materialize(state, manifest.files.filter(row => row.area === 'talk'), localTalk));
   pinned.push(...materialize(state, manifest.files.filter(row => row.area === 'homework'), homeworkTalk));
   pinned.push(...materialize(state, manifest.files.filter(row => row.area === 'tools'), path.join(state, 'tools')));
   siblingLink(path.dirname(homeworkTalk), root);
@@ -216,6 +264,16 @@ function prepare(config, commit, { overlay, refreshTalk = true, temp } = {}) {
   if (!/^(?:https:\/\/github\.com\/|git@github\.com:)unmet23-lab\/SYNK-talk(?:\.git)?$/i.test(git(config.talkRepo, ['remote', 'get-url', 'origin']))) throw Error('Unexpected Talk source remote');
   if (refreshTalk) git(config.talkRepo, ['fetch', 'origin', 'master']);
   const talkCommit = git(config.talkRepo, ['rev-parse', 'refs/remotes/origin/master']); validCommit(talkCommit);
+  const talk = talkSnapshot(state, localTalk, manifest, overlay ? new Set([...tracked, ...overlay.files]) : tracked, (rev, file) => {
+    const readFile = () => git(config.talkRepo, ['show', rev + ':' + file], { encoding: 'buffer', stdio: ['ignore', 'pipe', 'pipe'] });
+    try { return readFile(); }
+    catch (error) {
+      if (!refreshTalk) throw error;
+      git(config.talkRepo, ['fetch', 'origin', rev]);
+      return readFile();
+    }
+  });
+  pinned.push(...talk.pinned);
   const scope = git(config.talkRepo, ['show', `${talkCommit}:lib/town-scope.js`], { encoding: 'buffer' });
   const scopePath = path.join(localTalk, 'lib/town-scope.js');
   fs.mkdirSync(path.dirname(scopePath), { recursive: true }); fs.writeFileSync(scopePath, scope);
@@ -226,7 +284,8 @@ function prepare(config, commit, { overlay, refreshTalk = true, temp } = {}) {
   const atlas = path.join(root, 'packages', 'atlas');
   if (tracked.has('packages/atlas/package-lock.json')) dependencyInstall(atlas, state);
   const context = { version: 1, root, localTalk, homeworkTalk, candidate: Boolean(overlay), pinned, talkCommit,
-    inputDigest: sha256(JSON.stringify({ manifest, appInputs: hashes, talkCommit, scopeHash: sha256(scope) })),
+    playCommit: talk.playCommit,
+    inputDigest: sha256(JSON.stringify({ manifest, appInputs: hashes, talkCommit, playCommit: talk.playCommit, scopeHash: sha256(scope) })),
     env: { ...(temp && { TEMP: temp, TMP: temp }), SYNK_QA_CADDY: path.join(state, 'tools/caddy.exe'), SYNK_QA_CRYPTO_MODULE: path.join(state, 'tools/crypto.cjs'),
       NODE_PATH: [path.join(localTalk, 'node_modules'), path.join(root, 'node_modules')].join(path.delimiter) } };
   write(path.join(state, 'context.json'), context); return context;
@@ -428,7 +487,7 @@ function release(state) {
     return receipt;
   } finally { fs.rmSync(lock, { force: true }); }
 }
-module.exports = { read, write, git, hashFile, provision, loadConfig, realFolder, clone, prepare, postcheck, withLocalTemp, appSnapshot, materialize, verifyBlob, dependencyInstall, assertOwned, candidate, withCandidate, release, releasePreview, provisionSlot, slotConfigs, slotState, repairCheckout, ensureTestedTree, CHECKOUT_MS };
+module.exports = { read, write, git, hashFile, provision, loadConfig, realFolder, clone, prepare, postcheck, withLocalTemp, appSnapshot, talkSnapshot, materialize, verifyBlob, dependencyInstall, assertOwned, candidate, withCandidate, release, releasePreview, provisionSlot, slotConfigs, slotState, repairCheckout, ensureTestedTree, CHECKOUT_MS };
 if (require.main === module) {
   const [command, state, flag] = process.argv.slice(2);
   if (!['release', 'slot'].includes(command) || !state) { console.error('usage: node tools/conditional-qa/inputs.cjs release <candidate state> [--preview]\n       node tools/conditional-qa/inputs.cjs slot <worker state> <2-9>'); process.exitCode = 2; }
