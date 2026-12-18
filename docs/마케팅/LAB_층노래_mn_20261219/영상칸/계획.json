@@ -1,0 +1,47 @@
+{
+ "_예산": 360,
+ "_배우는말": [
+  {
+   "말": "일이삼사 오육칠팔 구십",
+   "한글": "일이삼사 오육칠팔 구십",
+   "읽기": "ил и сам са о юг чил пал гү шиб",
+   "뜻": "1 2 3 4 5 6 7 8 9 10",
+   "초": 3.0,
+   "칸": [
+    "b"
+   ],
+   "음성": [
+    "song"
+   ],
+   "_노래": "말은 노래(Suno)가 부른다 — 끊어 부르기(단추 칸 p, 한 박에 한 숫자)와 이어 부르기(건물 칸 b, 3초). 타입캐스트 목소리 없음"
+  }
+ ],
+ "p": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "24",
+  "dur": "8초",
+  "proj": "omni",
+  "start": "p1",
+  "end": "p2",
+  "key": "Ten taps up the column"
+ },
+ "m": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "m1",
+  "key": "Two listeners on the beat"
+ },
+ "b": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "b0",
+  "key": "The tower at dusk, windows dark"
+ }
+}

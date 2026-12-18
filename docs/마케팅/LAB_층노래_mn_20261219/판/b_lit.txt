@@ -1,0 +1,5 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached image: (1) THE SHOT TO EDIT — a miniature felt apartment tower at dusk with all windows dark.
+
+EDIT IMAGE 1 and keep it IDENTICAL in every way — same camera, same framing, same tower in exactly the same place and size, the same ten rows of three windows with the same cream felt frames, same dusk sky, same tree, lamp-post and street, same handmade needle-felt miniature look. Change ONLY this: ALL THIRTY WINDOWS are now LIT from inside with a warm cosy yellow-orange home light (soft glowing glass, a faint warm glow spilling onto the felt facade right around each window frame). Every window glows with the same brightness. The entrance and everything else stay exactly as they are. No people, no curtains with patterns, no text, no watermarks.

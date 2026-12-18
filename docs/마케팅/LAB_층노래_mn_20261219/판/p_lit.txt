@@ -1,0 +1,8 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached image: (1) THE SHOT TO EDIT — a close shot of an elevator button panel with BITO pressing the lowest button.
+
+EDIT IMAGE 1 and keep it IDENTICAL in every way — same camera, same framing, same lens, same light, same brushed-steel walls and doors, the same single column of ten buttons with the same engraved numerals 1 (lowest) to 10 (highest) in exactly the same places and sizes, same floor display, same handmade miniature look. Change ONLY these two things:
+1. Remove BITO completely: the spot where he stood now shows the plain brushed-steel elevator doors and the speckled floor, continuing naturally.
+2. ALL TEN buttons are now LIT the way a pressed elevator button lights up: the metal ring around each button glows a warm amber-orange light with a soft halo on the steel just around it, and the numeral on each button stays clearly readable. All ten glow with the same brightness.
+Absolutely NO other change, no text other than the engraved button numerals, no watermarks.

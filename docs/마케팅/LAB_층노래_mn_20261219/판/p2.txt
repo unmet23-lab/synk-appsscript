@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) THE SHOT TO EDIT — a close shot of an elevator button panel with BITO pressing the lowest button. (2) BITO reference.
+
+EDIT IMAGE 1 and keep it IDENTICAL in every way — same camera, same framing, same lens, same light, same brushed-steel panel, the same single column of ten buttons with the same engraved numerals 1 (lowest) to 10 (highest) in exactly the same places, same floor display, same handmade needle-felt miniature look, and ALL TEN BUTTONS STILL UNLIT. Change ONLY this:
+1. BITO has floated straight up beside the panel on a tiny puff from his coral backpack (his boots now off the floor, a few wisps of soft felt vapour under the backpack), so that his helmet is now at the middle-left of the frame and his short toy-proportioned right arm reaches up so that his gloved index fingertip is pressing button 10, the HIGHEST button at the top of the column.
+BITO keeps the same smooth round steel-blue helmet as the reference: no antenna, no ear discs, the same two ice-blue dot-matrix LCD eyes. Nobody else appears. Absolutely NO text other than the engraved button numerals, no speech bubbles, no watermarks.
