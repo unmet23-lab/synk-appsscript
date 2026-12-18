@@ -118,13 +118,17 @@ function summarize(rows) {
 
 // Preserve completed observations on interruption without treating a partial
 // series as a benchmark or retrying a transaction.
-function collect(n, take, verify, meta) {
+function collect(n, take, verify, meta, checkpoint) {
   const rows = [];
   let progress;
   try {
     for (let i = 0; i < n; i++) {
       progress = { attempt: i + 1 };
       rows.push(take(progress));
+      if (checkpoint) {
+        progress.step = 'checkpoint';
+        checkpoint(rows.at(-1));
+      }
     }
     progress = { step: 'verify' };
     verify(rows);
@@ -136,7 +140,7 @@ function collect(n, take, verify, meta) {
   }
 }
 
-function measure(n) {
+function measure(n, checkpoint) {
   if (!Number.isSafeInteger(n) || n < 1 || n > 1000) throw Error('Usage: node tools/cortex-cold-times.cjs [1..1000]');
   const { verifyPinnedBinary } = require('./lib/cortex-native-bridge.cjs');
   const pin = verifyPinnedBinary();
@@ -156,7 +160,7 @@ function measure(n) {
     const current = verifyPinnedBinary();
     assert.equal(index(), sealed);
     assert.ok(current.available && current.sha256 === pin.sha256 && rows.every(row => row.files === rows[0].files));
-  }, { startedAt, platform: process.platform, node: process.version, binary: pin.sha256, index: sealed });
+  }, { startedAt, platform: process.platform, node: process.version, binary: pin.sha256, index: sealed }, checkpoint);
 }
 
 if (require.main === module) {
@@ -174,4 +178,4 @@ if (require.main === module) {
     process.exitCode = 2;
   }
 }
-module.exports = { summarize, collect };
+module.exports = { summarize, collect, measure };
