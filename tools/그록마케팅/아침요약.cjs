@@ -21,6 +21,9 @@ function morning(day, dir=path.join(os.homedir(),'Documents','SYNK-보관함','�
     add(v.open,'남은 구매 질문');add(v.human,'댓글 직접 확인');add(v.alert,'평판 확인');
     add(v.pendingQuote,'견적 후속');add(v.pendingConsult,'상담 후속');add(v.staleReply,'미발송 24시간 경과');
     add(v.submitted,'실제 제출 판정');add(v.observed,'조사 전용 판정');
+    if(valid(v.ready))notes.push('자격과 원가 근거 충족 '+v.ready+'건');
+    if(valid(v.abroad)&&valid(v.holdAbroad)&&v.holdAbroad<=v.abroad)notes.push('해외 영상 '+v.abroad+'건 중 조건 확인 '+v.holdAbroad+'건');
+    add(v.warm,'상담 또는 견적 후속 대상');
     if(v.brand==='수정'||v.brand==='보류')notes.push('홍보안 '+v.brand);
     // v.days는 전날 회사 보고 기준이다. 지난 날짜를 오늘의 만료일로 표시하지 않는다.
     if(valid(v.days)&&v.days<=8){
@@ -55,13 +58,14 @@ function snapshot(date,context,fallback,incomplete){
   const top=(data.계정별성과||[]).filter(x=>x.기간[0]?.댓글집계수===x.기간[0]?.게시물&&x.기간[0]?.댓글>0)
     .sort((a,b)=>b.기간[0].댓글-a.기간[0].댓글)[0];
   return {date,owner:fallback?'PC':'뮤즈',received:data.오늘웹봇수??0,held:ranked.filter(x=>x.plan).length,
-    newItems:ranked.filter(x=>x.day===date).length,research:ranked.filter(x=>x.day===date&&x.row.상태==='조사 전용').length,
+    newItems:ranked.filter(x=>x.day===date&&!x.older).length,research:ranked.filter(x=>x.day===date&&!x.older&&x.row.상태==='조사 전용').length,
     pending:followup?.문의답장승인대기??null,reviews:list.length,positive:list.filter(x=>['추가 조사','후속 검토'].includes(x.판정)).length,
     stopped:list.filter(x=>x.판정==='중단').length,sources:Object.values(data.해외조사).filter(x=>x.보충).length,
     top:top?{id:top.계정,comments:top.기간[0].댓글}:null,incomplete,
     recovered:context.flow?.today?.복구,excluded:context.flow?.today?.검증보류,aged:data.승인?.하루경과,
     open:data.댓글7일?.미처리질문,human:data.댓글7일?.사람확인,alert:data.댓글7일?.미처리주의,
     pendingQuote:data.후속?.견적후확인,pendingConsult:data.후속?.상담후확인,staleReply:data.후속?.답장하루경과,
+    ready:data.수주검토?.근거충족,abroad:data.수주검토?.해외영상?.확인,holdAbroad:data.수주검토?.해외영상?.조건보류,warm:data.후속?.우선확인,
     submitted:list.filter(x=>x.구분==='제출').length,observed:list.filter(x=>x.구분==='조사').length,
     paired:context.analysis?.pair.summary.paired,compare:context.analysis?.pair.summary,brand:context.analysis?.assessment.verdict,
     days:context.subscription?.summary.days,week:context.flow?.weeks[0]?.담당};

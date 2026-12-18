@@ -4,6 +4,32 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {mailStats,offset,scheduleCounts} from './인계자료.mjs';
 import {DAY} from './선별.mjs';
+import {expirations} from './구독점검.mjs';
+
+export function eveningCheck(dir,day){
+  try{
+    const stamp=fs.readFileSync(path.join(dir,day+'.저녁확인'),'utf8').trim();
+    const first=fs.readFileSync(path.join(dir,'오늘.md'),'utf8').split(/\r?\n/,1)[0];
+    if(first==='# '+day+' 개인 비서 메모'&&stamp===day)return {결과:'받음'};
+  }catch{}
+  return {결과:'미완료',까닭:'저녁 개인 비서 점검 누락 또는 자료 미확인'};
+}
+
+// 이 정보는 개인 메모에만 붙인다. 회사 보고, 모델 요청과 캐시에 섞지 않는다.
+export function preparation(dir,day,book){
+  const lines=[],yesterday=offset(day,1);
+  let present=false;
+  try{
+    const first=fs.readFileSync(path.join(dir,yesterday+'.md'),'utf8').split(/\r?\n/,1)[0];
+    present=first==='# '+yesterday+' 개인 비서 메모';
+  }catch{}
+  if(!present)lines.push('전날 개인 메모가 없습니다. 저녁 예약과 PC 실행 여부를 확인하세요.');
+  try{
+    const dates=expirations(fs.readFileSync(book,'utf8'),day).filter(x=>x.days>=0&&x.days<=7);
+    for(const d of dates)lines.push(d.name+' '+d.date+' '+d.kind+(d.cancelled?' (자동 갱신 해지 기록)':'')+'. 구독 장부 기준입니다.');
+  }catch{lines.push('구독 만료 일정을 읽지 못했습니다.');}
+  return lines;
+}
 
 const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=99999;
 export function calendarRisk(values,after=0){
@@ -29,7 +55,7 @@ export function personalCheck(dir,day,calendar,extra,now=Date.now()){
   const intervals=calendarRisk(extra.busy,Math.max(0,(now-start)/60000));
   if(intervals&&known&&extra.busy.length>total)throw Error('일정 수 확인');
   // 기존 건수 입력도 유지한다. 두 날을 모두 확인해 일정이 한 건 이하라면 서로 겹칠 두 일정이 없다.
-  const risk=!known?null:intervals??(total<=1?{겹침:0,준비부족:0}:null);
+  const risk=!known?null:total<=1?{겹침:0,준비부족:0}:extra.busy?.length===total?intervals:null;
   // 과거 초안은 보낸 편지함과 대조하지 않았으므로 답장 지연으로 분류하지 않는다.
   let old=0,seen=0;
   for(let i=1;i<=3;i++){

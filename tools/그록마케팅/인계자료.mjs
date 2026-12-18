@@ -6,6 +6,7 @@ import {feedback,ledger,readJson} from './성과.mjs';
 import posts from '../게시성과.js';
 import {products} from './역할.mjs';
 import {plans,comparePlan,planText} from './기획대조.mjs';
+import {fit} from './협업.mjs';
 
 export const offset=(day,i)=>new Date(Date.parse(day)-i*DAY).toISOString().slice(0,10);
 const platforms=['instagram','facebook','threads'];
@@ -93,13 +94,47 @@ export function radar(repo,day,dir){
   return {seen,result};
 }
 
+// 공개 주소는 이력의 키다. 기본 조건과 근거는 별도로 비교해 초안의 출처와 현재 검토 자격을 분리한다.
+const terms=c=>JSON.stringify([c.desk,c.product,c.date||null,c.deadline||null]);
+
+// 최근 관측이 실패한 경우에만 미확인이다. 중간 날짜의 실패로 새 성공이나 원래 초안을 덮지 않는다.
+function resolveHistory(history,event,day,seen,index){
+  if(['거절','계약','제외','보류'].includes(event?.stage))return;
+  const follow=['제출','회신','문의','상담'].includes(event?.stage);
+  const current=history.find(x=>x.valid);
+  const stale=!history[0].valid;
+  if(!current||(stale&&!follow))return;
+  const now=current.card;
+  if(now.deadline&&now.deadline<day&&!event)return;
+  const original=history.find(x=>x.valid&&!x.card.older);
+  const same=original&&terms(now)===terms(original.card);
+  const source=original&&(follow||same)?original:current;
+  const {card:c,url,age,draft}=source;
+  // 재확인 카드에 붙인 예시와 info 경로는 실험의 원본이 아니다.
+  // 발췌와 페이지 버전은 최신 지문에만 반영한다. 새 증빙까지 막지 않는다.
+  const observed=same&&now.older?{...now,idea:c.idea,route:now.originalRoute||c.route}:now;
+  const plan=comparePlan(c,index)||c.plan;
+  const state=event?.stage||(plan?'기획 보류':c.older?'기존 공고 재확인':c.watch?'조사 전용':draft?'초안 검토':'조건 확인');
+  const row={구분:c.desk,제품:c.product,방식:c.older&&follow?'원본 미확인':category(c.idea),경과일:age,상태:state,서버와중복:seen.has(c.id),
+    마감까지:now.deadline?Math.round((Date.parse(now.deadline)-Date.parse(day))/DAY):null};
+  if(plan)row.장부대조=plan.level;
+  if(stale)row.최근원문미확인=true;
+  if(original&&!same)row.근거변경=true;
+  if(now.attachment)row.공고첨부=true;
+  const item={id:c.id,day:source.day,row,fit:fit(observed,day),plan:planText(plan),site:key(new URL(url).hostname.replace(/^www\./,''))};
+  if(same&&now.older&&item.fit.stamp!==fit(c,day).stamp)item.revised=true;
+  if(c.older)item.older=true;
+  if(source!==original&&original?.draft)item.draftDay=original.day;
+  return item;
+}
+
 export function handoff(root,day,seen=new Set(),index=null,foreignDir=null){
   const events=new Map();
   const when=e=>Date.parse(e.time)||Date.parse(e.at+'T00:00:00+09:00');
   for(const dir of [foreignDir,root,path.dirname(root)].filter(Boolean))for(const e of feedback(dir,day)){
     if(!events.has(e.id)||when(events.get(e.id))<=when(e))events.set(e.id,e);
   }
-  const items=new Map(),counts={};
+  const items=new Map(),counts={},histories=new Map();
   let received=null;
   for(let i=0;i<30;i++){
     const file=path.join(root,offset(day,i),'결과.json');
@@ -107,23 +142,20 @@ export function handoff(root,day,seen=new Set(),index=null,foreignDir=null){
     const r=readJson(file);
     if(r.day!==offset(day,i)||r.run!=='daily')continue;
     if(!i)received=Object.keys(r.received).length;
-    for(const c of r.cards){
-      if(c.status!=='근거 일치'||!Object.hasOwn(products,c.product)||!['lead','promo','partner','market'].includes(c.desk))continue;
-      const url=publicUrl(c.url);
-      if(!url||key(url)!==c.id||items.has(c.id))continue;
-      const event=events.get(c.id);
-      if(['거절','계약','제외','보류'].includes(event?.stage))continue;
-      if(c.deadline&&c.deadline<day&&!event)continue;
-      const plan=comparePlan(c,index)||c.plan;
-      const state=event?.stage||(plan?'기획 보류':c.watch?'조사 전용':r.drafts.some(d=>d.id===c.id)?'초안 검토':'조건 확인');
-      const row={구분:c.desk,제품:c.product,방식:category(c.idea),경과일:i,상태:state,서버와중복:seen.has(c.id),
-        마감까지:c.deadline?Math.round((Date.parse(c.deadline)-Date.parse(day))/DAY):null};
-      if(plan)row.장부대조=plan.level;
-      if(c.attachment)row.공고첨부=true;
-      items.set(c.id,{id:c.id,day:r.day,row,plan:planText(plan),site:key(new URL(url).hostname.replace(/^www\./,''))});
-      counts[state]=(counts[state]||0)+1;
+    for(const card of r.cards){
+      const url=publicUrl(card.url);
+      if(!url)continue;
+      const id=key(url);
+      const valid=card.id===id&&card.status==='근거 일치'&&Object.hasOwn(products,card.product)&&['lead','promo','partner','market'].includes(card.desk);
+      if(!histories.has(id))histories.set(id,[]);
+      histories.get(id).push({card,url,valid,day:r.day,age:i,draft:r.drafts?.some(d=>d.id===id)});
     }
   }
+  for(const [id,history] of histories){
+    const item=resolveHistory(history,events.get(id),day,seen,index);
+    if(item)items.set(id,item);
+  }
+  for(const {row} of items.values())counts[row.상태]=(counts[row.상태]||0)+1;
   const priority=x=>['문의','회신','상담'].includes(x.row.상태)?0:x.row.상태==='초안 검토'?1:x.row.상태==='제출'?2:3;
   const ranked=[...items.values()].sort((a,b)=>priority(a)-priority(b)||(a.row.마감까지??999)-(b.row.마감까지??999)||a.row.경과일-b.row.경과일);
   return {received,counts,ranked};

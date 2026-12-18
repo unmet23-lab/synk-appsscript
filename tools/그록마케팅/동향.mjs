@@ -15,6 +15,7 @@ const forums=new Map(Object.entries({
   'community.smartsheet.com':'Smartsheet','community.intuit.com':'QuickBooks','quickbooks.intuit.com':'QuickBooks'
 }));
 const categories={
+  '전환 의향':/looking for (?:an? )?alternative|switch(?:ing)? (?:away )?from|migrat(?:e|ing) (?:away )?from|대체할|옮기고 싶|갈아타/i,
   '내보내기':/export|download|extract|내보내|다운로드/i,
   '대량 처리':/bulk|batch|one at a time|one by one|일괄|한 번에/i,
   '중복 처리':/duplica|twice|중복/i,'과금과 한도':/pricing|credits|quota|billing|요금|한도/i,
@@ -22,6 +23,7 @@ const categories={
   '권한 관리':/permission|access|sharing|권한|공유/i,'반복 작업':/manually|every time|repetitive|수작업|반복/i
 };
 const examples={
+  '전환 의향':'같은 업무를 옮길 때 누락되는 자료와 다시 설정해야 하는 단계 수',
   '내보내기':'가상 견적 세 건을 한 번에 내려받을 때 걸리는 단계',
   '대량 처리':'가상 문의 열 건에 똑같은 조작을 반복하는 횟수',
   '중복 처리':'같은 가상 의뢰를 다시 읽었을 때 생기는 중복 건수',
@@ -36,16 +38,23 @@ export function complaint(c){
   if(!url||typeof e!=='string'||e.length<12||e.length>90||/[@<>]|https?:|[\r\n]|\d{7,}/.test(e))return null;
   const u=new URL(url),product=forums.get(u.hostname);
   if(!product||u.pathname.length<9||!/\d/.test(u.pathname)||/\/(?:profile|users?|search|author|people)\//i.test(u.pathname))return null;
-  const negative=/can['’]?t|cannot|not able|unable|doesn['’]?t|not work|no (?:option|way)|only|issue|problem|fail|error|manually|every time|difficult|frustrat|wish|have to|need to|불편|오류|실패|안 됩|수 없/i.test(e);
+  const switching=categories['전환 의향'].test(e);
+  if(switching){
+    const lower=e.toLowerCase(),brand=product.toLowerCase();
+    const from=lower.match(/(?:(?:switch(?:ing)?|migrat(?:e|ing))\s+(?:away\s+)?from|alternative to)\s+(?:using\s+)?([a-z0-9.-]+(?: automate)?)/)?.[1]?.replace(/\.$/,'');
+    const known=[...forums.values()].map(x=>x.toLowerCase());
+    if(from&&known.includes(from.replace(/\.com$/,''))&&from.replace(/\.com$/,'')!==brand)return null;
+  }
+  const negative=switching||/can['’]?t|cannot|not able|unable|doesn['’]?t|not work|no (?:option|way)|only|issue|problem|fail|error|manually|every time|difficult|frustrat|wish|have to|need to|불편|오류|실패|안 됩|수 없/i.test(e);
   if(!negative&&!/(?:check(?:ing)? for|remove|prevent|avoid|creates?|created) duplicate|duplicate (?:rows|data|records)|export all|bulk update/i.test(e))return null;
-  const topic=Object.keys(categories).find(k=>categories[k].test(e));
+  const topic=switching?'전환 의향':Object.keys(categories).find(k=>categories[k].test(e));
   if(!topic)return null;
   u.search='';
   const canonical=u.hostname+u.pathname.replace(/(\/t\/[^/]+\/\d+)\/\d+\/?$/,'$1').replace(/\/$/,'');
   return {id:key(canonical),url,product,topic,negative,quoteHash:key(e.toLowerCase().replace(/\s+/g,''))};
 }
 export async function seek(){
-  const prompt=[safety,'Find public user complaints about manual work, duplicate records, bulk processing or export in Make or n8n. Use only public threads under community.make.com/t/ or community.n8n.io/t/. Search for two independent threads on one problem. Choose a quote that explicitly mentions difficulty OR an unwanted duplicate in a user post. Only use visible text. Do not infer dates or invent URLs.',
+  const prompt=[safety,'Prefer first-person requests for an alternative, migration or switching after a price increase, discontinued feature or quota change. A vendor announcement alone is not churn. Find public user complaints about manual work, duplicate records, bulk processing or export in Make or n8n. Use only public threads under community.make.com/t/ or community.n8n.io/t/. Search for two independent threads on one problem. Choose a quote that explicitly mentions switching, difficulty OR an unwanted duplicate in a user post. Only use visible text. Do not infer dates or invent URLs.',
     'Return one JSON object {"items":[{"url":"https URL","evidence":"verbatim substring from user post, 20-85 chars"}]}. Up to 4 threads. Include the problem and the operation in the quote. No names or contact details. Return an empty array if unavailable.'].join('\n');
   const r=await grok.부르기({프롬프트:prompt,웹:true,노력:'low',턴:12,시간초:175});
   const v=r.구조답??grok.마지막JSON(r.글);

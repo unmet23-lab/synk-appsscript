@@ -35,6 +35,120 @@ function 준비(t) {
   return { 뿌리, 추가, 돌기, 상태, 적기, 지금: () => now, 후: m => { now += m * 분; } };
 }
 
+test('20건을 작게 나눠 중복 참조는 보존하고 마지막에 한 번만 쓴다',async t=>{
+  const p=준비(t),ids=Array.from({length:20},(_,i)=>'a01012345678b'+i);
+  묶음쓰기(p.뿌리,{section:'content',criteria:'조건',cases:[],now:p.지금(),
+    cards:ids.map((id,i)=>({id,title:i===19?'공고0':i===1?'제외 대상':'공고'+i,organizer:'기관'})),live:[{id:'known'}]});
+  await p.돌기('gpt');
+  const nonces=new Set();
+  for(const [count,live] of [[7,1],[7,7],[6,14]]){
+    const q=p.상태().judge.request;
+    assert.ok(!nonces.has(q.nonce));nonces.add(q.nonce);
+    assert.equal(q.input.cards.length,count);assert.equal(q.input.live.length,live);
+    assert.ok(!q.input.live.some(x=>x.id==='ref-2'||x.id==='ref-20'));
+    assert.ok(!JSON.stringify(q).includes('01012345678'));
+    const results=q.input.cards.map(c=>{
+      const match=q.input.live.find(x=>x.organizer===c.organizer&&x.title===c.title);
+      return match?{...답(c.id,'filtered'),dupOf:match.id}:c.title==='제외 대상'?답(c.id,'filtered'):답(c.id);
+    });
+    await p.돌기('muse',{무스부르기:async()=>({됨:true,답:{results}})});
+    const r=await p.돌기('gpt');
+    if(count===7){
+      assert.equal(r.한일,'judge-wait');
+      assert.equal(p.상태().judge.answered.length,0);
+      assert.equal(p.상태().judge.history.filter(x=>x.result==='ok').length,0);
+    }else assert.equal(r.judged,20);
+  }
+  const dir=path.join(p.뿌리,'inbox/gpt');
+  assert.equal(fs.readdirSync(dir).length,1);
+  const body=JSON.parse(fs.readFileSync(path.join(dir,fs.readdirSync(dir)[0])));
+  assert.deepEqual(body.results.map(x=>x.id),ids);assert.equal(body.results[19].dupOf,ids[0]);
+  assert.equal(body.results[0].verdict,'pass');assert.equal(body.results[19].verdict,'filtered');
+});
+
+test('GPT가 파일을 다시 읽을 때도 앞 조각과 상호 참조를 대조하며 유효한 중복만 쓴다',async t=>{
+  for(const mode of ['통과','변조','순환','미판정']){
+    const p=준비(t);
+    묶음쓰기(p.뿌리,{section:'content',criteria:'조건',cases:[],now:p.지금(),
+      cards:Array.from({length:9},(_,i)=>({id:'x'+i,title:'공고'})),live:[]});
+    await p.돌기('gpt');
+    function reply(results){
+      const s=p.상태('muse'),{batchId,nonce}=p.상태().judge.request;
+      s.judge.reply={batchId,nonce,at:iso(p.지금()),code:null,results};
+      p.적기('muse',s);
+    }
+    const first=[0,1,2,3,4].map(i=>답('x'+i));
+    if(mode==='미판정')first[0]={...답('x0','filtered'),dupOf:'x8'};
+    if(mode==='순환'){
+      first[0]={...답('x0','filtered'),dupOf:'x1'};
+      first[1]={...답('x1','filtered'),dupOf:'x0'};
+    }
+    reply(first);
+    const next=await p.돌기('gpt');
+    if(['순환','미판정'].includes(mode)){assert.equal(next.provider,'grok');continue;}
+    assert.equal(next.provider,'muse');
+    if(mode==='변조'){
+      const g=p.상태();g.judge.request.parts[0][0].id='x8';p.적기('gpt',g);
+    }
+    reply([답('x5'),답('x6'),답('x7'),{...답('x8','filtered'),dupOf:'x0'}]);
+    const r=await p.돌기('gpt');
+    if(mode==='변조')assert.equal(r.provider,'grok');
+    else assert.equal(r.judged,9);
+  }
+});
+
+test('중간 답에 앞 조각의 번호가 섞이면 다음 담당에게 처음부터 맡기고 이전 부분 답을 폐기한다',async t=>{
+  const p=준비(t);
+  묶음쓰기(p.뿌리,{section:'content',criteria:'조건',cases:[],now:p.지금(),
+    cards:Array.from({length:10},(_,i)=>({id:'x'+i,title:'공고'})),live:[]});
+  await p.돌기('gpt');
+  const results=p.상태().judge.request.input.cards.map(x=>답(x.id));
+  const run=()=>p.돌기('muse',{무스부르기:async()=>({됨:true,답:{results}})});
+  await run();await p.돌기('gpt');
+  assert.equal(p.상태().judge.request.parts.length,1);
+  assert.equal((await run()).code,'BAD_OUTPUT');
+  assert.equal((await p.돌기('gpt')).provider,'grok');
+  const q=p.상태().judge.request;
+  assert.deepEqual(q.parts,[]);assert.equal(q.input.cards[0].id,'x0');
+});
+
+test('전화번호 모양이 겹치는 카드 두 개와 살아 있는 중복 참조를 답 순서와 무관하게 복원한다', async t => {
+  const p = 준비(t);
+  // 실사용 연락처 없이 순번으로 마스킹과 충돌하는 가상 카드 번호를 만든다.
+  const ids = [1,2,3].map(n => 'a010'+String(n).padStart(8,'0')+'b'.repeat(20));
+  묶음쓰기(p.뿌리, { section:'content', criteria:'조건', cases:[], now:p.지금(),
+    cards:ids.slice(0,2).map((id,i)=>({id,title:'문의 010-1234-5678 '+i})),live:[{id:ids[2]}] });
+  await p.돌기('gpt');
+  const {input} = p.상태().judge.request;
+  assert.deepEqual(input.cards.map(c=>c.id), ['ref-1','ref-2']);
+  assert.equal(input.live[0].id,'ref-3');
+  assert.ok(!JSON.stringify(input).includes('010'));
+  const bad = await p.돌기('muse',{무스부르기:async()=>({됨:true,답:{results:[답(ids[0]),답('ref-2')]}})});
+  assert.equal(bad.code,'BAD_OUTPUT');
+  assert.equal((await p.돌기('gpt')).provider,'grok');
+  const results = [{...답('ref-2','filtered'),dupOf:'ref-3'},답('ref-1')];
+  await p.돌기('grok',{그록부르기:async()=>({됨:true,답:{results}})});
+  assert.equal((await p.돌기('gpt')).judged,2);
+  const dir=path.join(p.뿌리,'inbox/gpt');
+  const body=JSON.parse(fs.readFileSync(path.join(dir,fs.readdirSync(dir)[0])));
+  assert.deepEqual(body.results.map(r=>[r.id,r.dupOf]),[[ids[1],ids[2]],[ids[0],null]]);
+});
+
+test('대체 응답 파일이 잘못된 원본 번호나 없는 중복 참조를 담아도 최종 단계에서 거절한다', async t => {
+  for (const wrong of ['id','dupOf']) {
+    const p=준비(t), id='a010'+'0'.repeat(7)+'1'+'b'.repeat(20);
+    const batchId=p.추가(id);
+    await p.돌기('gpt');
+    const q=p.상태().judge.request;
+    const s=p.상태(q.lane);
+    s.judge.reply={nonce:q.nonce,batchId,at:iso(p.지금()),code:null,
+      results:[{...답('ref-1'),[wrong]:wrong==='id'?id:'ref-9'}]};
+    p.적기(q.lane,s);
+    assert.equal((await p.돌기('gpt')).provider,'grok');
+    assert.deepEqual(p.상태().judge.answered,[]);
+  }
+});
+
 test('한도 조회 실패 → Muse 단독 인계 → GPT 줄만 결과를 쓰고 다른 줄은 같은 묶음을 다시 부르지 않는다', async t => {
   const p = 준비(t); const id = p.추가();
   assert.equal((await p.돌기('gpt')).provider, 'muse');

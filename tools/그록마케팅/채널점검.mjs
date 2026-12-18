@@ -10,6 +10,9 @@ import {readJson} from './성과.mjs';
 import {offset,isPendingReply} from './인계자료.mjs';
 
 const intents={
+  제작의뢰:/(?:영상|광고|숏폼|편집|제작).{0,16}(?:맡기|맡길|의뢰|외주|제작 가능|제작해 주실)|(?:can you|could you).{0,18}(?:make|edit|produce) (?:a |an |my |our )?(?:video|ad|reel)\b|бичлэг хийлгэх|動画制作を依頼/i,
+  신청:/어디(?:서|에서).{0,8}(?:신청|등록)|(?:수강|수업|강의|참가)\s*신청.{0,9}(?:링크|어디|방법|가능|하고 싶|받고 싶)|(?:신청|등록)\s*링크.{0,8}(?:주세요|있나요)|(?:where|how).{0,18}(?:sign up|enrol|register|apply)\b|(?:хаана|яаж).{0,12}бүртгүүл|申し込みたい|どこで申し込|đăng ký ở đâu/i,
+  체험:/무료인가요|체험판.{0,8}(?:있|신청|가능)|(?:데모|시연).{0,8}(?:가능|요청|신청)|(?:is there|can i (?:see|try)).{0,8}(?:demo|free trial)|үнэгүй юу|体験できますか/i,
   견적:/견적|제안서|quotation|request (?:a )?quote|үнийн санал|見積|báo giá/i,
   도입:/도입|구매하고|구입하고|신청하고|이용하고 싶|계약하고|how (?:can|do) (?:i|we) (?:buy|order|book|subscribe)|худалдаж ав|захиал(?:ъя|маар|ах)|導入したい|購入したい|tôi muốn mua/i,
   가격:/얼마(?:인가|에요|예요|죠|야|입|인지|정도)|가격|요금|비용|수강료|how much|pricing|price\b|what does .{0,30}cost|үнэ (?:нь|хэд)|хэдэн төгрөг|いくら|料金|値段|bao nhiêu tiền/i,
@@ -27,32 +30,45 @@ const current=(d,now,n)=>Number.isFinite(d)&&d<=now&&seoul(d)>=offset(seoul(now)
 const plus=(x,k)=>{x[k]=(x[k]||0)+1;};
 export function socialSignals(rows,now){
   if(!Array.isArray(rows))return null;
-  const seen=new Set(),out={수집댓글:0,구매질문:0,미처리질문:0,사람확인:0,유형:{},주의:{},미처리주의:0,채널:{},날짜누락:0};
+  const seen=new Set(),out={수집댓글:0,구매질문:0,미처리질문:0,사람확인:0,유형:{},주의:{},미처리주의:0,채널:{},날짜누락:0,반복요청:{}};
+  const requests={};
+  const tokenOf=r=>r.externalId?r.platform+'|'+r.externalId:r.id;
+  const excluded=r=>r.deleted||r.isOwnComment||r.isAccountReply||
+    ['ignored','spam_suspect','dm_owned'].includes(r.autoTriage?.state)||
+    ['spam_ad','minor_safety','personal_sensitive','abuse_hate','deleted_abuse','dm_keyword'].includes(r.autoTriage?.category);
+  const suppressed=new Set(rows.filter(r=>r?.id&&excluded(r)).map(tokenOf));
+  const handled=r=>r.outboundSent||r.alreadyAnswered||r.externalReplyEvidence||r.autoTriage?.state==='auto_replied'||r.status==='closed';
+  const done=new Set(rows.filter(r=>r?.id&&handled(r)).map(tokenOf));
   for(const r of rows){
-    if(!r||!['instagram','facebook','threads'].includes(r.platform)||r.isOwnComment||r.isAccountReply||r.deleted||!r.id)continue;
+    if(!r?.id||!['instagram','facebook','threads'].includes(r.platform))continue;
     const tri=r.autoTriage||{};
-    if(['ignored','spam_suspect','dm_owned'].includes(tri.state)||['spam_ad','minor_safety','personal_sensitive','abuse_hate','deleted_abuse','dm_keyword'].includes(tri.category))continue;
-    const token=r.externalId?r.platform+'|'+r.externalId:r.id;
-    if(seen.has(token))continue;
+    const token=tokenOf(r);
+    if(suppressed.has(token)||seen.has(token))continue;
     const ts=시각읽기(r.createdAt);
     if(ts===null){out.날짜누락++;continue;}
     if(!current(ts,now,7))continue;
     seen.add(token);out.수집댓글++;
-    const open=r.status==='open'&&!r.outboundSent&&!r.alreadyAnswered&&!r.externalReplyEvidence&&tri.state!=='auto_replied';
+    const open=r.status==='open'&&!done.has(token);
     if(open&&tri.state==='needs_human')out.사람확인++;
     // 번역과 원문을 둘 다 쓰더라도 한 댓글은 유형별 한 번만 센다.
     const s=[r.text,tri.commentKo].map(v=>typeof v==='string'?v.slice(0,500):'').join(' ').normalize('NFKC');
     const risk=Object.hasOwn(categoryRisk,tri.category)?categoryRisk[tri.category]:match(risks,s);
-    const intent=match(intents,s)||(tri.category==='business_inquiry'?'사업문의':null);
+    const terse=/^(?:얼마|가격|수강료|үнэ|une|price|cost|いくら)\s*[?？!]*$/i.test(String(r.text||'').trim());
+    const label=match(intents,s)||(terse?'가격':null);
+    const request=/[?？]|얼마|어떻|궁금|문의|알려|알고\s*싶|안내|공유|부탁|좀요|주세|주셔|주실|보내|디엠|쪽지|요청|있나|있을까|되나|되죠|인가요|how much|what.*cost|\b(?:dm|please|send|share)\b|хэд|хэдэн|хэлж|явуул|いくら|教えて|ください|bao nhiêu/i;
+    const remark=label==='가격'&&!terse&&!request.test(s);
+    const intent=(!remark&&label)||(tri.category==='business_inquiry'?'사업문의':null);
     if(risk){plus(out.주의,risk);if(open)out.미처리주의++;}
     if(intent){
       plus(out.유형,intent);
+      if(!risk)plus(requests,intent);
       if(intent!=='사용법'&&!risk){
         out.구매질문++;plus(out.채널,r.platform);
         if(open)out.미처리질문++;
       }
     }
   }
+  for(const [type,count] of Object.entries(requests))if(count>=2)out.반복요청[type]=count;
   return out;
 }
 
@@ -74,7 +90,8 @@ export function followupCounts(items,sent,cards,now){
     if(!quotes.has(c.sendRowId))quotes.set(c.sendRowId,[]);
     quotes.get(c.sendRowId).push({at,confirmed});
   }
-  const stats={발송확인견적:quotes?0:null,견적후확인:quotes?0:null,상담후확인:0,답장하루경과:0};
+  const stats={발송확인견적:quotes?0:null,견적후확인:quotes?0:null,상담후확인:0,답장하루경과:0,우선확인:0};
+  const priority=new Set();
   for(const x of items){
     if(!current(시각읽기(x.createdAt),now,60)||x.classification?.isTest||['test','privacy','solio-app'].includes(x.classification?.category)||
       x.registration?.waitlistOnly||x.salesPurpose?.decision==='privacy'||권리행인가(x))continue;
@@ -85,10 +102,14 @@ export function followupCounts(items,sent,cards,now){
     if(x.status==='closed'||x.salesOutcome?.contract||x.salesPurpose?.decision!=='product'||x.salesPurpose?.eligible!==true)continue;
     const consult=x.salesOutcome?.consultation;
     const since=typeof consult==='string'?Date.parse(consult+'T00:00:00+09:00'):NaN;
-    if(Number.isFinite(since)&&since<=now-3*DAY&&(!x.salesOutcome.checkedOn||x.salesOutcome.checkedOn<offset(seoul(now),2)))stats.상담후확인++;
-    else if(isQuote&&!consult&&when<=now-2*DAY&&(!x.salesOutcome?.checkedOn||x.salesOutcome.checkedOn<offset(seoul(now),1)))stats.견적후확인++;
+    if(Number.isFinite(since)&&since<=now-3*DAY&&(!x.salesOutcome.checkedOn||x.salesOutcome.checkedOn<offset(seoul(now),2))){
+      stats.상담후확인++;priority.add(x.id);
+    }else if(isQuote&&!consult&&when<=now-2*DAY&&(!x.salesOutcome?.checkedOn||x.salesOutcome.checkedOn<offset(seoul(now),1))){
+      stats.견적후확인++;priority.add(x.id);
+    }
     if(!when&&!['replied','closed'].includes(x.status)&&ageHours(시각읽기(x.createdAt),now)>=24)stats.답장하루경과++;
   }
+  stats.우선확인=priority.size;
   return stats;
 }
 
@@ -128,6 +149,10 @@ export function channelReport({댓글7일:x,승인:a,후속:f}){
     '',...(x?[
       '최근 7일 수신함에서 본 Meta 공개 댓글 '+x.수집댓글+'건 중 구매 관련 질문 후보 '+x.구매질문+'건, 미처리 '+x.미처리질문+'건. 공식 접수와 구분합니다.',
       '질문 분류  '+list(x.유형)+'. 구매 질문이 보인 채널  '+list(x.채널)+'.',
+      ...Object.entries(x.반복요청||{}).map(([k,n])=>'- '+k+' 관련 댓글 '+n+'건. 다음 검증 후보는 '+({
+        사용법:'한 장짜리 실습 안내',신청:'신청 절차를 보여 주는 교육 체험',제작의뢰:'업종별 15초 제작 예시',
+        체험:'바로 따라 하는 시연',가격:'기본 제공 범위와 추가 작업 비교',견적:'견적 준비 체크리스트'
+      }[k]||'도입 준비 안내')+'입니다.'),
       '평판 확인  '+list(x.주의)+'. 미처리 주의 '+x.미처리주의+'건. 별도 사람 확인 표시 '+x.사람확인+'건.',
       ...Object.entries(x.주의).filter(([,n])=>n>=2).map(([k,n])=>k+' 관련 표현이 '+n+'건입니다. 담당자가 원문과 안내 내용을 대조해 주세요.'),
       '공개 댓글에서 표현을 찾은 결과입니다. 같은 사람이 여러 번 썼을 수 있고, 게시물 첫 24시간 통계와 수집 기간이 다릅니다.',
