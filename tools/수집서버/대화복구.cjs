@@ -58,16 +58,23 @@ async function collect(taskSpace, items, file) {
   } finally { await task.finish({keep:[]}); }
 }
 
+// 같은 분야라도 시각별로 다른 계정이 예약을 소유할 수 있다. 일치하는 예외가 깨졌으면 다른 계정으로 가지 않는다.
+function 받기계정(slots, item) {
+  const 예외 = slots.byLabel;
+  const slot = 예외 && Object.hasOwn(예외, item.label) ? 예외[item.label] : slots[item.section];
+  return Number.isInteger(slot) && slot >= 0 && slot <= 99 ? slot : null;
+}
+
 async function recover(c, now=Date.now()) {
   const config = path.join(process.env.LOCALAPPDATA || os.homedir(),'synk','gemini-receive.json');
   if (!fs.existsSync(config)) return;
   const slots=JSON.parse(fs.readFileSync(config,'utf8'));
-  const waiting=missing(c,now).filter(x=>Number.isInteger(slots[x.section]) && slots[x.section]>=0 && slots[x.section]<=99);
+  const waiting=missing(c,now).filter(x=>받기계정(slots,x)!==null);
   if (!waiting.length) return;
   const queue=[...new Set(waiting.map(x=>x.label))];
   const index=queue.length<=2 ? 0 : Math.floor(now/3600000)%queue.length;
   const labels=queue.concat(queue).slice(index,index+2);
-  const items=waiting.filter(x=>labels.includes(x.label)).map(x=>({...x,slot:slots[x.section]}));
+  const items=waiting.filter(x=>labels.includes(x.label)).map(x=>({...x,slot:받기계정(slots,x)}));
   const folder=fs.mkdtempSync(path.join(os.homedir(),'ego','synk-receive-'));
   const script=path.join(folder,'read.mjs'), file=path.join(folder,'result.json');
   try {
@@ -89,4 +96,4 @@ async function recover(c, now=Date.now()) {
     try { fs.rmdirSync(folder); } catch {}
   }
 }
-module.exports={missing,recover,collect};
+module.exports={missing,recover,collect,받기계정};
