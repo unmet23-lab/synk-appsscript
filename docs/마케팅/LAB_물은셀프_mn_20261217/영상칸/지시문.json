@@ -4,7 +4,7 @@
   "클립": [
     {
       "id": "s1",
-      "prompt": "Warm opening beat: THE OWNER sets the bubbling red stew pot down in front of MONGLE and gently slides the striped straw into the stew, smiling kindly, then steps back. MONGLE bounces once happily on his cushion, bead eyes shining. Soft bubbles rise in the stew. NOYA stays calm at the right table."
+      "prompt": "Warm opening beat: THE OWNER has just set the bubbling red stew pot down in front of MONGLE; she turns the striped straw in the stew toward MONGLE, smiling kindly, then steps back. MONGLE bounces once happily on his cushion, bead eyes shining. Soft bubbles rise in the stew. NOYA stays calm at the right table."
     },
     {
       "id": "s2",
@@ -24,11 +24,11 @@
     },
     {
       "id": "s6",
-      "prompt": "Action beat: MONGLE, having no arms, hugs the dispenser with his whole little body to press the lever; clear water pours into the paper cup and the cup fills up. MONGLE then leans to the straw in the cup. Outside the glass door BITO watches with curious blinking ice-blue LCD eyes, tilting his helmet."
+      "prompt": "Action beat: the small coral felt dome MONGLE presses himself against the white water cooler and squashes onto it to push the blue tap; clear water streams into the paper cup until it is full. MONGLE then tilts over to the striped straw in the cup and the water level drops. Snow keeps falling softly outside the glass door."
     },
     {
       "id": "s7",
-      "prompt": "Payoff: MONGLE pops back to his full plump fluffy size with a springy bounce, his cream hem fluttering, small felt sparkles twinkling around him. He stretches tall proudly and looks up at the red sign with bright happy bead eyes."
+      "prompt": "Payoff: the tiny shriveled MONGLE beside the empty cup quivers once, then at about 0.5 seconds pops up to his full plump fluffy size with one big springy bounce, his cream hem fluttering, small felt sparkles twinkling out around him. He keeps bouncing softly, stretches tall proudly and turns his bright happy bead eyes up toward the red sign, still gently wobbling until the last frame."
     },
     {
       "id": "s8",
@@ -36,11 +36,19 @@
     },
     {
       "id": "s9",
-      "prompt": "MONGLE leans his whole body eagerly toward the water dispenser like a proud little teacher. Behind him BITO turns toward the dispenser; a tiny dot-matrix picture of a blob hugging a dispenser glows on the visor and blinks once, then BITO nods firmly."
+      "prompt": "Lively and moving until the last frame, nobody ever freezes: MONGLE bounces twice and leans his whole dome eagerly toward the water dispenser like a proud teacher, wobbling. BITO looks back and forth between MONGLE and the dispenser; the tiny dot-matrix picture on his visor blinks twice, then he nods firmly three times and raises both gloved fists in determination, his backpack bobbing."
     },
     {
       "id": "s10",
       "prompt": "Punchline: BITO proudly takes two big waddling steps toward the round table hugging the whole water dispenser in both arms, the big water jug on top sloshing wildly, and at the middle of the shot sets it down beside the table with one solid bouncing thud. THE OWNER at the back counter holds her ladle in her raised right hand the entire time and never switches hands; at the thud her eyes pop wide, her jaw drops and the ladle in her right hand shakes and wobbles nervously until the end, while her left hand flaps once. At the same thud MONGLE jumps up off his cushion with huge round shocked bead eyes, then squashes back down and keeps trembling. NOYA calmly lowers its gaze."
+    },
+    {
+      "id": "s10s",
+      "prompt": "Punchline in one continuous shot: BITO holds the whole water dispenser high above his helmet with both arms straight up and marches with three big proud stomping steps to the left toward the round table, the water jug on top sloshing wildly, then slams it down on the floor right beside the table with one heavy bouncing thud and hugs it proudly with both arms. At the thud MONGLE hops straight up off his cushion with huge round shocked bead eyes, then squashes back down and keeps trembling. At the same thud THE OWNER, who was stirring her pot with her back turned, spins around to face the room; the ladle stays in her RIGHT hand the whole time, never moving to the other hand; she freezes with eyes wide and mouth in a small O, ladle raised high. NOYA slowly closes its eyes."
+    },
+    {
+      "id": "s10t",
+      "prompt": "Punchline, fast and full of motion: in the first half second BITO, holding the whole water dispenser high above his helmet, marches two big stomping steps to the left, then at about 1 second drops it beside the round table with a heavy bouncing thud, water sloshing up inside the jug, and proudly hugs it. MONGLE, a legless armless coral felt dome, jolts and squashes flat in shock then wobbles like jelly, staying on his cushion. THE OWNER at the back spins around at the thud, gripping the ladle in her RIGHT hand only; she gasps, takes one step back and keeps waving the ladle in her right hand in disbelief until the end. BITO keeps patting the jug happily and his LCD eyes blink into two proud arcs. Everyone keeps moving until the last frame."
     }
   ]
 }

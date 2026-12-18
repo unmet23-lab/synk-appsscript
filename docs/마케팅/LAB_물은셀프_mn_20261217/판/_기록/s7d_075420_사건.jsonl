@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a28636-b406-7b93-83a3-f7ad929bec8c"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll recreate the same shot with Mongle shriveled to one-third size, the cup empty, and no sparkles.\n","phase":"commentary"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Tiny, shriveled Mongle sits beside the empty cup in the warm felt restaurant, with no sparkles.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":75376,"cached_input_tokens":58128,"cache_write_input_tokens":0,"output_tokens":1052,"reasoning_output_tokens":286}}

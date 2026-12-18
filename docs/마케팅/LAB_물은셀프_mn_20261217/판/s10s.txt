@@ -1,0 +1,16 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, warm winter-evening interior light of a small felt Korean stew restaurant.
+
+CHARACTERS (keep identical to references): MONGLE = coral wool-felt bell-shaped dome, cream stitched hem, two glossy black bead eyes, NO nose, NO mouth, NO arms, NO legs. NOYA = slim seated midnight-indigo velvet cat spirit, half-closed amber glass eyes, cream tail tip. BITO = 2.5-head-tall steel-blue spacesuit astronaut with a coral backpack and a curved black helmet visor showing ONLY two glowing ice-blue retro dot-matrix LCD eyes (no human face). THE OWNER = a Korean woman in her fifties as a felted doll: short dark permed hair, cream T-shirt, LIGHT GREEN apron, gentle rosy felt face.
+
+Attached images in order: (1) THE SAME ROOM, SAME CAMERA — copy this exact wide shot, room, furniture, round table with the stew pot, lamp, red sign and lighting. (2) MONGLE reference. (3) BITO reference. (4) NOYA reference.
+
+SCENE — the moment ONE SECOND BEFORE image 1 (same camera, same framing, same room):
+- BITO stands at the FAR RIGHT EDGE of the frame, full body visible, feet planted wide, and is hoisting the ENTIRE white water dispenser (the big clear water jug on top, half full, water sloshing) HIGH ABOVE HIS HELMET with both gloved arms straight up, like a weightlifter. His LCD eyes are two proud determined ice-blue dots. He is clearly about to march left toward the round table.
+- MONGLE sits on his cushion at the round table in the left-center foreground with the stew pot and striped straw in front of him, his whole dome turned toward BITO, bead eyes a little wide, not yet shocked.
+- THE OWNER is at the back counter on the left with her BACK TURNED to the room, stirring a big pot on the stove with a ladle in her RIGHT hand, not noticing anything.
+- NOYA sits calmly on its small table at the back right, half-closed eyes watching BITO.
+- The wall spot where the water dispenser usually stands is now EMPTY: only a small stack of paper cups remains there under the blank red sign.
+
+LAYOUT & RULES: keep the TOP 22% calm and uncluttered (wall only). Keep faces away from the bottom 15%. The dispenser above BITO must be fully inside the frame (not cropped at the top). Absolutely NO text, letters, numbers, writing on the red sign, speech bubbles, emoji or watermarks anywhere.

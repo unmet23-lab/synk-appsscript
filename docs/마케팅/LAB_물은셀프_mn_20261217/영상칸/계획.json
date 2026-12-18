@@ -22,7 +22,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s1",
-    "key": "gently slides the striped straw into the stew"
+    "key": "turns the striped straw in the stew toward MONGLE"
   },
   "s2": {
     "model": "Omni 1.2 Flash",
@@ -68,7 +68,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s6",
-    "key": "hugs the dispenser with his whole little body to press the lever"
+    "key": "squashes onto it to push the blue tap"
   },
   "s7": {
     "model": "Omni 1.2 Flash",
@@ -76,8 +76,9 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "s7",
-    "key": "pops back to his full plump fluffy size with a springy bounce"
+    "start": "s7d",
+    "key": "pops up to his full plump fluffy size",
+    "end": "s7"
   },
   "s8": {
     "model": "Omni 1.2 Flash",
@@ -95,7 +96,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s9",
-    "key": "a tiny dot-matrix picture of a blob hugging a dispenser glows on the visor"
+    "key": "raises both gloved fists in determination"
   },
   "s10": {
     "model": "Omni 1.2 Flash",
@@ -105,5 +106,24 @@
     "proj": "omni",
     "start": "s10",
     "key": "never switches hands"
+  },
+  "s10s": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s10s",
+    "end": "s10",
+    "key": "slams it down on the floor right beside the table"
+  },
+  "s10t": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s10s",
+    "key": "drops it beside the round table with a heavy bouncing thud"
   }
 }
