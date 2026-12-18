@@ -23,8 +23,8 @@ async function fixture(t,extra={}){
     remember(response);const bytes=Buffer.from(await response.arrayBuffer());let data=null;try{data=JSON.parse(bytes.toString());}catch{}
     return {status:response.status,data,bytes,headers:response.headers};
   }
-  async function staff(path,{body,method=body===undefined?'GET':'POST'}={}){
-    const response=await fetch(base+path,{method,headers:{Cookie:'synk_company_session='+token,'X-CSRF-Token':'staff-csrf',Origin:app.origin,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
+  async function staff(path,{body,raw,headers={},method=body===undefined&&raw===undefined?'GET':'POST'}={}){
+    const response=await fetch(base+path,{method,headers:{Cookie:'synk_company_session='+token,'X-CSRF-Token':'staff-csrf',Origin:app.origin,...(body===undefined?{}:{'Content-Type':'application/json'}),...headers},body:raw??(body===undefined?undefined:JSON.stringify(body))});
     const bytes=Buffer.from(await response.arrayBuffer());let data=null;try{data=JSON.parse(bytes.toString());}catch{}return {status:response.status,data,bytes,headers:response.headers};
   }
   const start=async()=>{const result=await call('/pulse/api/request/start',{body:{}});assert.equal(result.status,201,JSON.stringify(result.data));return result.data.draft;};
@@ -335,6 +335,15 @@ test('staff confirm, ask, draft round and customer approval move the project on'
   assert.equal(row.studio.strategy.data.primaryPromise,'한 캔에 맛이 다섯 번 바뀐다');
   const media=await f.staff('/api/client-projects/'+id+'/studio');row=media.data.project;
   await act({action:'save_scene',title:'컷 1',description:'벤치 위 캔',narration:'',screenText:'다섯 가지 맛, 톡.',duration:3,visibility:'customer'});
+  // 첫 영상 판은 손님이 방향을 고른 뒤에만 보낸다(12-19 검수 GA1): 방향 없이 보내면 409.
+  assert.match(JSON.stringify((await f.staff('/api/client-projects/'+id+'/studio',{body:{revision:row.revision,action:'send_draft',oneLine:'한 줄',note:''}})).data),/방향을 먼저 정해 주세요/);
+  const picture=async name=>{const result=await f.staff(`/api/client-projects/${id}/studio/media`,{raw:png,headers:{'Content-Type':'image/png','X-File-Name':encodeURIComponent(name),'X-Project-Revision':String(row.revision)}});assert.equal(result.status,201,JSON.stringify(result.data));row=result.data.project;return result.data.asset.id;};
+  const pick=(assetId,name)=>({name,sentence:'캔 따는 소리 한 번에 맛이 바뀌어요.',flow:[{at:'0:00',text:'벤치 위 캔'}],why:'다섯 가지 맛이 한 번에 보여요.',assetId,recommended:name==='가'});
+  const due=new Date(Date.now()+10*864e5).toISOString().slice(0,10);
+  await act({action:'propose_direction',lead:'두 방향이에요.',options:[pick(await picture('a.png'),'가'),pick(await picture('b.png'),'나')],modelId:'M11',price:390000,dueDate:due,revisions:2});
+  room=(await f.call('/pulse/api/project')).data;
+  await customerAct({action:'answer_direction',optionId:room.project.studio.request.directionProposal.options[0].id});
+  row=(await f.staff('/api/client-projects/'+id+'/studio')).data.project;
   await act({action:'send_draft',oneLine:'운동 끝 첫 모금, 다섯 가지 맛이 톡.',note:''});
   assert.equal(row.studio.request.rounds.length,1);
   assert.equal(row.studio.request.rounds[0].kind,'script','no pictures yet: the first round is words only');

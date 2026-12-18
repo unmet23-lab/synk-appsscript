@@ -60,7 +60,7 @@ test('직원이 초대를 만들면 코드가 함께 나오고, 손님은 친 �
   for(const typed of [issued.code,plain,plain.toLowerCase(),` ${plain.slice(0,4)} ${plain.slice(4,8)} ${plain.slice(8)} `,fuzzy]){
     const opened=await f.open(typed);assert.equal(opened.status,200,typed+' '+opened.text);assert.equal(opened.data.project.id,id);
     assert.doesNotMatch(opened.text,/inviteCode|inviteHash/,'손님 보기에 해시 없음');
-    const room=await opened.call('/pulse/api/project');assert.equal(room.status,200,'코드로 연 세션으로 방을 읽는다');assert.doesNotMatch(room.text,/inviteCode|inviteHash/,'손님 방 보기에 해시 없음');assert.ok(!room.text.includes(plain),'손님 방 보기에 코드 원문 없음');
+    const room=await opened.call('/pulse/api/project');assert.equal(room.status,200,'코드로 연 세션으로 방을 읽는다');assert.doesNotMatch(room.text,/inviteCode|inviteHash/,'손님 방 보기에 해시 없음');for(const needle of [plain,issued.code,plain.toLowerCase()]){assert.ok(!room.text.includes(needle),'손님 방 보기에 코드 원문 없음(하이픈 표기 포함, 12-19 검수 GA8)');assert.ok(!opened.text.includes(needle),'처음 열기 응답에도 코드 원문 없음');}
   }
   const flip=plain.slice(0,11)+INVITE_CODE_ALPHABET[(INVITE_CODE_ALPHABET.indexOf(plain[11])+1)%32];
   assert.equal((await f.open(flip)).status,401,'한 글자 다른 코드');
@@ -95,6 +95,13 @@ test('링크를 새로 만들거나 닫거나 기한이 지나거나 보관하�
   const third=await f.invite(id),stored=f.app.store.get('clientProjects',id);
   f.app.store.put('clientProjects',id,{...stored,inviteExpiresAt:'2000-01-01T00:00:00Z'});
   assert.equal((await f.open(third.code)).status,401,'기한 지난 코드');
+  // 기한을 읽지 못하는 초대(빈 칸 · 깨진 날짜)도 끝난 것으로 본다: 링크 · 코드 · 공통 조회 모두 닫힌다(12-19 검수 GA1).
+  for(const broken of [null,'','not-a-date']){
+    f.app.store.put('clientProjects',id,{...stored,inviteExpiresAt:broken});
+    assert.equal((await f.open(third.code)).status,401,'기한을 읽지 못하는 코드 '+JSON.stringify(broken));
+    assert.equal((await f.open(third.invite)).status,401,'기한을 읽지 못하는 링크 '+JSON.stringify(broken));
+    assert.equal((await f.inspect(third.code)).status,403,'공통 조회도 닫힌다 '+JSON.stringify(broken));
+  }
   f.app.store.put('clientProjects',id,stored);
   assert.equal((await f.open(third.code)).status,200,'기한을 되돌리면 다시 열린다');
   row=(await f.staff('/api/client-projects/'+id+'/studio')).data.project;

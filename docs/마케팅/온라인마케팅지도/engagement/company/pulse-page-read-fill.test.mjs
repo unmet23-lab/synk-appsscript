@@ -36,6 +36,11 @@ test('잘못 읽은 앞 제품의 특징과 한마디는 다음 읽기에 그 �
   applyPageRead(a,right,wrong);assert.equal(a.name,'맞는 제품');assert.equal(a.facts,'','특징이 없는 새 쪽이면 앞 제품의 특징을 비운다');assert.equal(a.oneThing,'');
   applyPageRead(a,later,right);assert.equal(a.facts,'시더우드','다음 읽기가 다시 채운다');assert.equal(a.oneThing,'새 한마디');
   const mine=fresh();applyPageRead(mine,wrong,null);mine.facts='손님이 적은 특징';applyPageRead(mine,right,wrong);assert.equal(mine.facts,'손님이 적은 특징','손님이 고친 칸은 그대로 둔다');
+  // 손님이 먼저 쓴 값이 첫 읽기와 우연히 같아도 읽기가 채운 값이 아니다. 다음 읽기에 그 값이 없어도 지우지 않는다(12-19 검수 GA4).
+  const typed=fresh({name:'다른 제품',facts:'6시간 지속',oneThing:'앞 제품의 한마디'});applyPageRead(typed,wrong,null);assert.deepEqual(typed.readFilled,[],'손님 값과 같은 읽기는 표시하지 않는다');
+  applyPageRead(typed,read({name:'',feats:[],lines:[]}),wrong);
+  assert.deepEqual([typed.name,typed.facts,typed.oneThing],['다른 제품','6시간 지속','앞 제품의 한마디'],'손님이 먼저 쓴 값은 다음 읽기가 비우지 않는다');
+  const filled=fresh();applyPageRead(filled,wrong,null);assert.deepEqual(filled.readFilled,['name','facts','oneThing'],'읽기가 채운 칸만 표시한다');
 });
 
 test('종류를 바꿔도 다른 종류의 칸에 남은 사진은 자료 장에 보이고 지울 수 있다(아스트라 1218 GA8)',async()=>{
@@ -52,6 +57,8 @@ test('종류를 바꿔도 다른 종류의 칸에 남은 사진은 자료 장에
     const key=m.form.innerHTML.match(/data-do="removefile" data-slot-id="front" data-at="0" data-key="([^"]+)"/)?.[1];assert.ok(key,'자료 장에 그 사진의 지우기 단추');
     m.click('removefile',{slotId:'front',at:'0',key});await settled();
     assert.deepEqual(removed,['p1'],'다른 종류의 칸에 남은 사진도 지운다');
+    assert.doesNotMatch(m.form.innerHTML,/data-slot-id="front"/,'마지막 사진을 지우면 다른 종류의 칸은 장에서 빠진다(12-19 검수 GA5)');
+    assert.deepEqual(answers.slots.front?.files||[],[]);
   });
 });
 
@@ -411,6 +418,27 @@ test('쓰는 중에 결제 구성이 바뀌거나 취소되면 그 장을 맞춘
     assert.equal((m.form.innerHTML.match(/data-do="package"/g)||[]).length,1,'결제한 구성 하나만');
     m.type('size','30초');await new Promise(done=>setTimeout(done,700));await settled();
     assert.ok((m.form.innerHTML.match(/data-do="package"/g)||[]).length>1,'담당자가 결제를 취소하면 구성을 다시 고를 수 있다');
+  });
+});
+
+test('적는 중에 결제가 바뀌어도 장을 다시 그리고 적던 칸과 커서를 돌려준다. 보내는 사이 결제가 취소되면 접수증도 결제 전 값으로 그린다(12-19 검수 GA2 · GA3)',async()=>{
+  await withFlow(async mount=>{
+    let paid='';const answers={...emptyAnswers(),name:'바삭칩',kind:'food',package:'s15',channels:['shorts'],finish:'custom',endCard:'logo'};
+    const m=mount(answers,{step:'more',canRead:()=>false,paidNow:()=>paid,prepaidNow:()=>!!paid,paidLive:()=>!!paid,save(){paid='photo';return Promise.resolve();}});
+    assert.match(m.form.innerHTML,/data-do="end"/);
+    const at=[],box=node({tagName:'TEXTAREA',dataset:{bind:'screenText'},value:'두 번 톡',selectionStart:2,selectionEnd:2,focus(){at.push('focus');},setSelectionRange(from,to){at.push([from,to]);}});
+    m.form.contains=()=>true;m.form.querySelector=q=>q==='[data-bind="screenText"]'?box:q==='[data-title]'?node():null;globalThis.document.activeElement=box;
+    m.type('screenText','두 번 톡');await new Promise(done=>setTimeout(done,700));await settled();
+    assert.equal(answers.package,'photo');assert.doesNotMatch(m.form.innerHTML,/data-do="end"/,'적는 중이어도 사진 결제면 끝 화면 칩이 사라진다');
+    assert.deepEqual(at,['focus',[2,2]],'적던 칸에 초점과 커서를 돌려준다');assert.equal(answers.screenText,'두 번 톡');
+    globalThis.document.activeElement=null;
+  });
+  await withFlow(async mount=>{
+    let live=true;const made=[],make=globalThis.document.createElement;globalThis.document.createElement=(...args)=>{const item=make(...args),inner=item.querySelector;item.querySelector=q=>q==='.sx-rc-paper'?node():inner(q);made.push(item);return item;};
+    const m=mount(ready({kind:'food'}),{step:'review',canRead:()=>false,paid:true,paidPackage:'s15',paidNow:()=>live?'s15':'',prepaidNow:()=>false,paidLive:()=>live,submit:async()=>{live=false;return {number:'P-1219-AAAA',at:'2026-12-19T01:00:00.000Z'};}});
+    m.click('next');await settled();
+    const receipt=made.find(item=>item.className==='sx-rc');assert.ok(receipt,'접수증을 그렸다');
+    assert.match(receipt.innerHTML,/만원부터/,'보내는 사이 결제가 취소되면 길이 줄이 결제 전 시작가로 보인다');
   });
 });
 

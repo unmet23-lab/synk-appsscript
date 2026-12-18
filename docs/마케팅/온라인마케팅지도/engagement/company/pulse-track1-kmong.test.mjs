@@ -42,6 +42,8 @@ test('크몽 선결제: 의뢰서 확인 전에도 크몽 주문 번호로 결�
   // 보내기는 바꿔치지 않는다: 옛 화면이 앞 구성으로 보내면 409로 돌려보내고 의뢰서는 쓰는 중 그대로 둔다 — 결제 구성으로 맞춘 확인 화면을 본 뒤 다시 보낸다(구현 검수 B1).
   assert.throws(()=>act(writing,{action:'request_submit',answers:answers({package:'s15',consent:true,rights:true})},{staff:false}),error=>error.status===409&&/결제하신 구성으로 맞췄어요/.test(error.message));assert.deepEqual([writing.request.status,writing.request.answers.package],['writing','s30']);
   act(writing,{action:'request_submit',answers:answers({package:'s30',consent:true,rights:true})},{staff:false});assert.deepEqual([writing.request.status,writing.request.answers.package],['submitted','s30']);
+  // 보낸 뒤에도 쓰는 중에 적은 선결제(상태 · 선결제 · 크몽 주문 번호)가 그대로 남는다(12-19 검수 GA5).
+  assert.deepEqual([writing.request.payment.status,writing.request.payment.prepaid,writing.request.payment.kmongOrderNo],['confirmed',true,'2026-4321']);
   assert.throws(()=>act(studioOf({status:'cancelled'}),{action:'payment_confirm',prepaid:true,kmongOrderNo:'2026-4321'}),error=>error.status===409);
   // 크몽 선결제는 주문 번호가 있어야 한다(GC5).
   assert.throws(()=>act(studioOf(),{action:'payment_confirm',prepaid:true}),error=>error.status===400&&/크몽 주문 번호를 함께/.test(error.message));

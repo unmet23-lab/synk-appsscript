@@ -268,7 +268,9 @@ test('장면 그림과 문의 사진에 쓰인 앞 읽기 사진은 다시 읽�
 
 test('읽어 온 사진 가운데 PNG · JPEG가 아니거나, 비었거나, 바이트가 아니거나, 한도를 넘는 것은 붙이지 않는다(구현 검수 CA6)',async t=>{
   // 정상 후보는 서명이 맞는 JPEG 바이트다(PNG를 JPEG라 부르지 않는다, 아스트라 1218h GB3). 붙은 것이 큰 후보가 아니라 이것인지 크기로 본다.
-  const big=Buffer.alloc(100*1024**2+1),ok=Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0,0x00,0x10,0x4a,0x46,0x49,0x46,0x00,0x01]),Buffer.alloc(32,7),Buffer.from([0xff,0xd9])]);
+  // 큰 후보도 JPEG 서명을 갖춘다 — 서명 검사만 남고 용량 검사가 빠져도 이 시험이 잡는다(12-19 검수 GB1).
+  const big=Buffer.alloc(100*1024**2+1);Buffer.from([0xff,0xd8,0xff,0xe0,0x00,0x10,0x4a,0x46,0x49,0x46,0x00,0x01]).copy(big);big[big.length-2]=0xff;big[big.length-1]=0xd9;
+  const ok=Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0,0x00,0x10,0x4a,0x46,0x49,0x46,0x00,0x01]),Buffer.alloc(32,7),Buffer.from([0xff,0xd9])]);
   const f=await fixture(t,{read:async()=>({...goodRead(),photos:[{bytes:png,mimeType:'image/webp'},{bytes:Buffer.alloc(0),mimeType:'image/png'},{bytes:'not bytes',mimeType:'image/png'},{bytes:big,mimeType:'image/jpeg'},{bytes:ok,mimeType:'image/jpeg'}],logo:{bytes:png,mimeType:'image/gif'}})});
   const r=await f.room(),before=new Set(await f.files());
   const got=await r.read({url:'https://shop.example.com/p/wood'});assert.equal(got.status,200,got.text);

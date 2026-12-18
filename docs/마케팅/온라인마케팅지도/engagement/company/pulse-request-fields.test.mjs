@@ -31,7 +31,10 @@ test('the three core answers sit on top of the finish step, outside the fold',()
   assert.match(core,/field\(\{bind:'facts',label:t\('믿게 할 사실'\)/);
   assert.match(core,/data-do="action"/);
   assert.ok(more.includes('coreBlock(a,ctx)')&&more.includes('coreBlock(a,{...ctx,custom:true})'),'both the recommended and the custom screens');
-  const fold=more.slice(more.indexOf('<details class="sx-q-more"'));
+  const foldAt=more.indexOf('<details class="sx-q-more"');
+  assert.ok(foldAt>=0,'the fold is still there');
+  assert.ok(more.indexOf('coreBlock(a,ctx)')>=0&&more.indexOf('coreBlock(a,ctx)')<foldAt&&more.indexOf('coreBlock(a,{...ctx,custom:true})')<foldAt,'the core block is called before the fold opens (12-19 review GA4)');
+  const fold=more.slice(foldAt);
   assert.equal(fold.includes("bind:'facts'")||fold.includes('data-do="action"'),false,'not asked twice inside the fold');
   // 저장 칸은 그대로라 서버는 바뀌지 않는다. 요약 줄은 칸과 같은 이름으로 그 칸이 선 화면으로 데려간다(Fable F5).
   assert.equal(emptyAnswers().facts,'');

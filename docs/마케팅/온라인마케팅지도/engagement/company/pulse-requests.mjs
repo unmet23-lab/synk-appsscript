@@ -127,7 +127,7 @@ const DRAFT_SLOTS=[...REQUEST_SLOTS,...PERSONA_SLOTS];
 // 다국어 · 전용 인물 판 1(2026-11-09, 기획 12-2 「답 구조」 — 더하기만): 고른 모델의 헤어(캐스팅북 헤어 1 · 2 · 3), 소통 언어,
 // 납품 언어, 대상 나라(ISO 두 글자), 견적을 보일 통화(표시만 — 값과 결제는 원화 그대로). 옛 화면이 안 보내면 빈 값으로 채운다.
 // 옷(outfit, 2026-11-10 옷 · 머리 고르기): 고른 모델의 옷 세 벌(fullbody 기본 옷 · look-1 · look-2). 의뢰서에는 칸이 없고 방향을 고를 때 받는다.
-const ANSWER_FIELDS=['name','kind','channels','paid','package','slots','size','useNote','pageUrl','driveUrl','audience','oneThing','action','screenText','avoid','avoidNote','facts','notice','noticeText','win','bold','refs','avoidFeel','models','modelChoice','hair','outfit','voice','date','dateFree','approver','approverName','contactName','company','email','phone','consent','rights','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent','scene','music','actionPicked'];
+const ANSWER_FIELDS=['name','kind','channels','paid','package','slots','size','useNote','pageUrl','driveUrl','audience','oneThing','action','screenText','avoid','avoidNote','facts','notice','noticeText','win','bold','refs','avoidFeel','models','modelChoice','hair','outfit','voice','date','dateFree','approver','approverName','contactName','company','email','phone','consent','rights','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent','scene','music','actionPicked','readFilled'];
 // 12-08 3축 개편: 오리지널 캐릭터(IP01~IP05)도 정식 출연진이다. 유효한 모델 코드는 카탈로그 전체(ALL_CASTING_MODELS: M03 · 아이돌 · 솔로 · 퇴역 다섯 · 오리지널 캐릭터)이고, 2026-12-09 지운 옛 스톡모델 12명의 코드는 더 이상 받지 않는다.
 const MODEL_IDS=ALL_CASTING_MODELS.map(model=>model.id);
 const HAIRS=HAIR_IDS,OUTFITS=OUTFIT_IDS,CURRENCIES=['KRW','USD','JPY','EUR'];
@@ -142,7 +142,7 @@ function personaRequestOf(value){
 }
 const markets=value=>{const out=many(value,null,8,2);if(out.some(code=>!/^[A-Z]{2}$/.test(code)))throw fail('고른 값을 확인해 주세요.');return out;};
 
-export function emptyRequestAnswers(){return {name:'',kind:'',channels:[],paid:false,package:'',slots:{},size:'',useNote:'',pageUrl:'',driveUrl:'',audience:'',oneThing:'',action:'',screenText:'',avoid:[],avoidNote:'',facts:'',notice:'',noticeText:'',win:'',bold:'',refs:[],avoidFeel:'',models:[],modelChoice:'',hair:'',outfit:'',voice:'',date:'',dateFree:false,approver:'',approverName:'',contactName:'',company:'',email:'',phone:'',consent:false,rights:false,contactLocale:'',outputLocales:[],targetMarket:[],quoteCurrency:'',personaRequest:emptyPersonaRequest(),finish:'',endCard:'',endLine:'',marketingConsent:false,scene:'',music:'',actionPicked:false};}
+export function emptyRequestAnswers(){return {name:'',kind:'',channels:[],paid:false,package:'',slots:{},size:'',useNote:'',pageUrl:'',driveUrl:'',audience:'',oneThing:'',action:'',screenText:'',avoid:[],avoidNote:'',facts:'',notice:'',noticeText:'',win:'',bold:'',refs:[],avoidFeel:'',models:[],modelChoice:'',hair:'',outfit:'',voice:'',date:'',dateFree:false,approver:'',approverName:'',contactName:'',company:'',email:'',phone:'',consent:false,rights:false,contactLocale:'',outputLocales:[],targetMarket:[],quoteCurrency:'',personaRequest:emptyPersonaRequest(),finish:'',endCard:'',endLine:'',marketingConsent:false,scene:'',music:'',actionPicked:false,readFilled:[]};}
 // 저장(strict 아님)은 길이 · 제어문자 · 고르는 값만 본다. 칸을 쓰는 중에 형식 때문에 자동 저장이 끊기면 안 된다.
 // 형식(메일 · 번호 · 주소 · 날짜)은 보낼 때 본다. 파일 목록은 서버가 쥐고, 답에서는 「지금 없어요」 표시만 받는다.
 export function normalizeRequestAnswers(input,{strict=false}={}){
@@ -169,6 +169,8 @@ export function normalizeRequestAnswers(input,{strict=false}={}){
     marketingConsent:input.marketingConsent===true,
     // 손님이 「보고 나서 할 일」을 직접 눌렀다(12-19). 그 뒤 상세페이지를 다시 읽어도 행동을 바꾸지 않는다(다시 열어도 같게 저장한다).
     actionPicked:input.actionPicked===true,
+    // 상세페이지 읽기가 채운 칸(12-19 검수 GA4): 다음 읽기는 이 칸만 바꾸고, 손님이 직접 쓴 칸은 읽은 글과 같아도 덮거나 비우지 않는다.
+    readFilled:Array.isArray(input.readFilled)?['name','facts','oneThing'].filter(key=>input.readFilled.includes(key)):[],
     scene:one(input.scene,SCENES),music:one(input.music,MUSIC),
   };
 }
@@ -1325,6 +1327,9 @@ function draftGate(studio,request){
   if(request.status!=='confirmed')throw fail('의뢰서 확인을 먼저 끝내 주세요.',409);
   const direction=request.directionProposal;
   if(direction&&!['chosen','settled'].includes(direction.status))throw fail('방향을 먼저 정해 주세요.',409);
+  // 첫 영상 판은 방향 제안이 아직 없어도 막는다 — 화면(데스크 · 작업실의 canDirect)과 같은 조건이다. 사진 상품, 이미 판을 보낸 방,
+  // 방향 단계 전의 옛 길(모델 제안으로 모델을 정한 방)은 그대로 간다(12-19 검수 GA1).
+  if(!direction&&!(request.rounds||[]).length&&!photoPackage(request)&&!request.modelProposal)throw fail('방향을 먼저 정해 주세요. 첫 판은 손님과 방향을 맞춘 뒤 보내요.',409);
   // 모델이 정해졌는지: 고른 방향, 또는 손님이 고르거나 받아들인 모델 · 사람 없이 · 승인한 전용 인물(castingOf).
   const modelReady=direction||castingOf(request,studio.strategy?.data?.castingSelection).agreed;
   if(!modelReady)throw fail('모델을 먼저 제안해 확인받아 주세요.',409);

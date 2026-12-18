@@ -737,13 +737,22 @@ test('운영 조각 8-A 운영판 장부: 읽을 수 있는 프로젝트만 · �
 test('1차안 대표 검수: 대표가 스스로 올린 검수 대기 판으로는 손님 메일과 검수 요청 알림이 없고, 승인하면 글 콘티 메일이 한 통 나간다',async t=>{
   const f=await fixture(t);await f.connect();const o=await f.order();
   await o.act(scene());
-  const before=f.fake.sent.length,drain=async()=>{f.advance(1);await f.app.pulseMail.tick();f.advance(3);await f.app.pulseMail.tick();};
+  const drain=async()=>{f.advance(1);await f.app.pulseMail.tick();f.advance(3);await f.app.pulseMail.tick();};
+  await drain();// 의뢰 접수 메일처럼 앞 단계에서 나갈 메일을 먼저 내보낸 뒤부터 센다
+  const before=f.fake.sent.length;
   const drafts=()=>f.fake.sent.slice(before).filter(mail=>mail.subject.includes('글 콘티가 왔어요'));
   await o.act({action:'draft_submit',oneLine:'운동 끝 첫 모금',note:'',kind:'script'});
   await drain();
   assert.equal(drafts().length,0,JSON.stringify(f.fake.sent.slice(before).map(mail=>mail.subject)));
+  // 제목만 세지 않는다: 대기 판 동안에는 어떤 메일도 나가지 않는다(12-19 검수 GA3).
+  assert.deepEqual(f.fake.sent.slice(before).map(mail=>mail.subject),[],'승인 전에는 다른 제목의 안내도 없다');
+  const released=f.fake.sent.length;
   assert.equal(f.app.store.get('clientProjects',o.id).notificationEvents.filter(event=>event.type==='draft_review_requested').length,0,'대표가 스스로 올린 판은 검수 요청 알림이 없다');
   await o.act({action:'draft_release',pendingId:o.row.studio.request.pendingRound.id});
   await drain();
   assert.equal(drafts().length,1,JSON.stringify(f.fake.sent.slice(before).map(mail=>mail.subject)));
+  // 승인 뒤에 나간 메일은 그 한 통뿐이고, 손님의 메일 주소로 간다.
+  const after=f.fake.sent.slice(released);
+  assert.deepEqual(after.map(mail=>mail.subject.includes('글 콘티가 왔어요')),[true],JSON.stringify(after.map(mail=>mail.subject)));
+  assert.equal(after[0].to,f.app.store.get('clientProjects',o.id).studio.request.answers.email,'손님 주소로');
 });

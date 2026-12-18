@@ -578,7 +578,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(saving){saveAgain=true;return saving;}
     saving=(async()=>{
       const mark=$('[data-saved]');let ok=true;
-      try{/* GA2(v4-r2): 저장을 보낸 그 구성만 잠근다 — 저장하는 동안 바꾼 화면 선택은 서버에 잠긴 구성으로 되돌린다. */const savedPkg=a.package;await backend.save?.(a,step().id);if(ctx.paid&&!ctx.paidPackage&&savedPkg&&savedPkg!=='ask'){ctx.paidPackage=savedPkg;if(a.package!==savedPkg){const prevPkg=a.package;a.package=savedPkg;/* GA4(v4-r5): 확인 화면(review)과 사진↔영상 전환(files 슬롯 변경)만 본문을 다시 그리고, 같은 슬롯의 입력 단계는 포커스를 지킨다. */const slotChanged=Boolean(pkgOf({package:prevPkg})?.photo)!==Boolean(pkgOf(a)?.photo);if(step().id==='where')setRows('package',a.package);else if((step().id==='review'||step().id==='files'&&slotChanged)&&!busy)render(0,{focus:false});renderSlate();}}/* 결제 구성이 바뀌면 그 장을 다시 그린다. 직접 고르기 장(more)도 같다(초대코드 검수 GA5). 글을 적는 중에는 장을 갈아 끼우지 않고 제자리에서 맞춘다(37bd993b5와 같은 규칙). */if(syncPaid()){if(!busy&&['what','where','review','files','more'].includes(step().id)){if(typing())patchStep();else render(0,{focus:false});}renderSlate();}adoptLate();mark.classList.remove('is-error');mark.textContent=t('저장됨');mark.getAnimations?.().forEach(item=>item.cancel());play(mark,[{opacity:0},{opacity:1,offset:.2},{opacity:1,offset:.8},{opacity:0}],{duration:1600});}
+      try{/* GA2(v4-r2): 저장을 보낸 그 구성만 잠근다 — 저장하는 동안 바꾼 화면 선택은 서버에 잠긴 구성으로 되돌린다. */const savedPkg=a.package;await backend.save?.(a,step().id);if(ctx.paid&&!ctx.paidPackage&&savedPkg&&savedPkg!=='ask'){ctx.paidPackage=savedPkg;if(a.package!==savedPkg){const prevPkg=a.package;a.package=savedPkg;/* GA4(v4-r5): 확인 화면(review)과 사진↔영상 전환(files 슬롯 변경)만 본문을 다시 그리고, 같은 슬롯의 입력 단계는 포커스를 지킨다. */const slotChanged=Boolean(pkgOf({package:prevPkg})?.photo)!==Boolean(pkgOf(a)?.photo);if(step().id==='where')setRows('package',a.package);else if((step().id==='review'||step().id==='files'&&slotChanged)&&!busy)render(0,{focus:false});renderSlate();}}/* 결제 구성이 바뀌면 그 장을 다시 그린다. 직접 고르기 장(more)도 같다(초대코드 검수 GA5). 글을 적는 중에는 장을 갈아 끼우지 않고 제자리에서 맞춘다(37bd993b5와 같은 규칙). */if(syncPaid()){if(!busy&&['what','where','review','files','more'].includes(step().id))renderKeep();renderSlate();}adoptLate();mark.classList.remove('is-error');mark.textContent=t('저장됨');mark.getAnimations?.().forEach(item=>item.cancel());play(mark,[{opacity:0},{opacity:1,offset:.2},{opacity:1,offset:.8},{opacity:0}],{duration:1600});}
       catch{ok=false;mark.getAnimations?.().forEach(item=>item.cancel());mark.classList.add('is-error');mark.textContent=t('저장하지 못했어요. 다시 시도할게요');if(!closed)saveTimer=setTimeout(writeNow,8000);}
       saving=null;
       if(saveAgain){saveAgain=false;return writeNow();}
@@ -675,6 +675,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     mark('[data-do="kind"]',item=>item.dataset.id===a.kind);mark('[data-do="action"]',item=>item.dataset.id===shownAction());mark('[data-do="coreline"]',item=>item.textContent===a.oneThing);
     updateCopy();
   }
+  // 결제가 바뀌어 장의 짜임(구성 칩 · 끝 화면 칩 · 시작가)이 달라질 때: 적는 중이어도 장을 다시 그리고, 적던 칸과 커서를 그대로 돌려준다(12-19 검수 GA2).
+  function renderKeep(){const at=typing()?document.activeElement:null,bind=at?.dataset?.bind||'',from=at?.selectionStart,to=at?.selectionEnd;if(bind&&typeof a[bind]==='string'&&at.value!==a[bind])a[bind]=at.value;render(0,{focus:false});if(!bind)return;const el=form.querySelector(`[data-bind="${bind}"]`);if(!el)return;el.focus?.({preventScroll:true});try{if(Number.isInteger(from))el.setSelectionRange?.(from,to);}catch{}}
   const typing=()=>{const el=document.activeElement;return !!el&&!!form.contains?.(el)&&(el.tagName==='TEXTAREA'||el.tagName==='INPUT'&&!['checkbox','radio','button'].includes(el.type));};
   // 응답을 기다리는 짧은 한도: 서버 상태를 다시 읽다 걸려도 첫 장이 「읽고 있어요」에 머물지 않게 한다. 한도가 지나면 그 요청도 끊어(ctrl),
   // 늦게 온 옛 프로젝트가 그사이 저장한 새 프로젝트를 덮지 않게 한다(3회차 카본 A3).
@@ -824,7 +826,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     readretry(){const r=view.read;if(r.phase!=='failed')return;const raw=String(a.pageUrl||'').trim();if(raw&&raw!==r.url)return actions.next();if(r.url)startPageRead(r.url);},
     readagain(){view.read={phase:'ask',url:view.read.url||view.read.result?.url||'',result:view.read.result};render(0,{focus:false});const input=form.querySelector('[data-bind="pageUrl"]');input?.focus();input?.select?.();},
     // 칩에 보이는 글을 그대로 답으로 둔다. 글을 적는 중 늦게 받은 읽기로 읽기 결과가 바뀌어도 누른 칩과 다른 문구가 저장되지 않게(상세페이지 읽기 검수 GA3).
-    coreline(el){const line=String(el.textContent||'').slice(0,300);if(!line)return;a.oneThing=line;const input=form.querySelector('[data-bind="oneThing"]');if(input)input.value=line;form.querySelectorAll('[data-do="coreline"]').forEach(item=>setChip(item,item===el));updateCopy();renderSlate();saved();},
+    coreline(el){const line=String(el.textContent||'').slice(0,300);if(!line)return;a.oneThing=line;if(Array.isArray(a.readFilled)&&a.readFilled.includes('oneThing'))a.readFilled=a.readFilled.filter(key=>key!=='oneThing');const input=form.querySelector('[data-bind="oneThing"]');if(input)input.value=line;form.querySelectorAll('[data-do="coreline"]').forEach(item=>setChip(item,item===el));updateCopy();renderSlate();saved();},
     end(el){a.endCard=a.endCard===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="end"]').forEach(item=>setChip(item,item.dataset.id===a.endCard));const line=form.querySelector('[data-end-line]');if(line)line.hidden=a.endCard==='logo';renderSlate();saved();},
     day(el){if(el.disabled)return;a.date=el.dataset.id;a.dateFree=false;form.querySelectorAll('[data-do="day"]').forEach(item=>item.setAttribute('aria-pressed',item===el?'true':'false'));syncDatePicks();updateDateAdvice();skyDate();renderSlate();saved();},
     calmove(el){view.page=Math.max(0,Math.min(3,view.page+Number(el.dataset.id)));const cal=form.querySelector('[data-cal]');if(cal){const box=document.createElement('div');box.innerHTML=calendarView(a,view.page);cal.replaceWith(box.firstElementChild);form.querySelector(`[data-do="calmove"][data-id="${el.dataset.id}"]`)?.focus({preventScroll:true});}},
@@ -877,6 +879,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
       try{if(file.id&&!file.error)await backend.remove?.(file.id);}
       catch(error){el.disabled=false;showError(error.message||t('지우지 못했어요. 다시 시도해 주세요.'));return;}
       const at=state.files.indexOf(file);if(at>=0)state.files.splice(at,1);if(file.preview?.startsWith('blob:')){URL.revokeObjectURL(file.preview);blobs.delete(file.preview);}
+      // 종류를 바꾼 뒤 남은 다른 종류 칸(slotsShown의 덧칸)은 마지막 사진을 지우면 장에서 빠진다 — 칸만 다시 그리면 받을 곳 없는 업로드 칸이 남는다(12-19 검수 GA5).
+      if(!slotOf(slot.id)){renderSlate();saved();if(step().id==='files'){if(!busy)render(0,{focus:false});renderMonitor('files');}return;}
       redrawSlot(slot);renderSlate();saved();if(step().id==='files')renderMonitor('files');if(slot.persona)showChoice();
     },
   };
@@ -980,12 +984,12 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   async function submit(){
     /* 보내는 동안(GB1)에는 후속 안내 동의 칸도 잠근다 — 보낸 값과 화면의 값이 갈리지 않게. 잠금은 화면 상태(view.sending)라 언어를 바꿔 다시 그려도 그대로다(GB1 v3). */ const button=$('[data-do="next"]'),lock=on=>{view.sending=on;const marketing=form.querySelector('[data-bind="marketingConsent"]');if(marketing)marketing.disabled=on;const email=form.querySelector('[data-bind="email"]');if(email)email.disabled=on;};button.disabled=true;lock(true);$('[data-next-label]').textContent=t('보내는 중');showError('');clearTimeout(saveTimer);saveTimer=0;
     defaultContactLocale();
-    try{const receipt=await backend.submit(sendValues());sent=receipt;view.sending=false;rememberSent(a.name,receipt.at);showReceipt(receipt);}
+    try{const receipt=await backend.submit(sendValues());sent=receipt;view.sending=false;rememberSent(a.name,receipt.at);syncPaid();showReceipt(receipt);}
     catch(error){
       // 응답이 끊긴 실패(GB2 v3 — 서버 상태 코드 없음)는 서버가 이미 받았는지 먼저 본다: 받았으면 같은 보내기를 한 번 더 해 접수증을 받고(서버가 같은 접수로 잇는다),
       // 아직이라고 확인될 때만 동의 칸을 푼다. 알 수 없으면 동의 칸은 잠근 채 「다시 보내기」만 연다(보낸 값과 같은 값으로 다시 보낸다).
       /* CB4(v4): 409도 서버 상태를 확인해 아직 보내지 않았다고 확인될 때만 동의 칸을 푼다. */ const state=(!error?.status||error.status===409)&&backend.sentState?await backend.sentState():'draft';
-      if(state==='sent')try{const receipt=await backend.submit(sendValues());sent=receipt;view.sending=false;rememberSent(a.name,receipt.at);showReceipt(receipt);return;}catch{}
+      if(state==='sent')try{const receipt=await backend.submit(sendValues());sent=receipt;view.sending=false;rememberSent(a.name,receipt.at);syncPaid();showReceipt(receipt);return;}catch{}
       /* 구현 검수 B1: 결제 구성과 달라 돌아온 보내기는 결제 구성으로 맞춘 확인 화면을 다시 보이고, 손님이 확인한 뒤 다시 보내게 한다. */ if(state==='draft'&&error?.status===409&&syncPaid()){lock(false);if(!busy)render(0,{focus:false});renderSlate();const again=$('[data-do="next"]');if(again)again.disabled=false;$('[data-next-label]').textContent=t('다시 보내기');showError(t(error.message));return;}
       $('[data-next-label]').textContent=t('다시 보내기');button.disabled=false;if(state==='draft')lock(false);showError(error.message||t('보내지 못했어요. 다시 시도해 주세요.'));
     }
@@ -1052,6 +1056,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     else if(bind.startsWith('persona.'))a.personaRequest[bind.slice(8)]=el.value;
     else if(el.type==='checkbox'){/* GA3(v4-r2): 보내는 동안에는 동의 칸이 잠긴다. */if(!(bind==='marketingConsent'&&view.sending))a[bind]=el.checked;}
     else a[bind]=el.value;
+    if(Array.isArray(a.readFilled)&&a.readFilled.includes(bind))a.readFilled=a.readFilled.filter(key=>key!==bind);
     if(bind==='email'){if(!view.sending)a.marketingConsent=false;const box=$('[data-mail-fix]');if(box&&!box.hidden){box.hidden=true;box.textContent='';}}
     if(bind==='name'&&view.sameName){view.sameName='';form.querySelector('[data-same-name]')?.remove();}
     if(bind==='screenText'||bind==='oneThing'||bind==='name')updateCopy();

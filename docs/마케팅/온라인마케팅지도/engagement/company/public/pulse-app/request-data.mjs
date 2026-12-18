@@ -239,6 +239,8 @@ export const STEPS=Object.freeze([
 export const PAGE_STEP=Object.freeze({id:'page',part:k('고르기'),act:1});
 // 보고 나서 할 일의 갈래별 기본값(12-18 핵심 세 칸). 서버 읽기(pulse-request-read.mjs GROUP_ACTION)와 새 의뢰서(request-draft.mjs ACTION_OF)와 같은 표다.
 export const ACTION_DEFAULT=Object.freeze({product:'buy',place:'visit',app:'install',brand:'remember'});
+// 상세페이지 읽기가 채우는 칸. 읽기가 채운 칸은 답의 readFilled에 적고, 손님이 그 칸을 고쳐 쓰면 표시를 뗀다(12-19 검수 GA4).
+export const READ_FILLED=Object.freeze(['name','facts','oneThing']);
 // 상세페이지 읽기 결과를 방 안 의뢰서 답에 채운다(12-18, 설계 docs/마케팅/PULSE_의뢰흐름_20261104/초대손님_상세페이지읽기_설계_20261218.md 3절).
 // 공개 새 의뢰서(request-draft.mjs applyRead)와 같은 규칙: 칸이 비었거나 앞 읽기(prev)가 넣은 값 그대로일 때만 바꾼다. 손님이 고쳐 쓴 값은 덮지 않는다.
 // 올릴 곳, 모델, 손님이 고른 구성은 바꾸지 않는다. 종류가 바뀌면 갈래를 따르게 하고, 비어 있는 올릴 곳과 (결제로 잠기지 않았으면) 비어 있는 구성만 그 갈래의 추천으로 채운다.
@@ -251,9 +253,12 @@ const readFill=r=>({name:String(r?.name||'').slice(0,120),kind:KINDS.some(item=>
   oneThing:String(r?.lines?.[0]?.t||'').slice(0,300),action:readAction(r)});
 const readAction=r=>{const group=KINDS.some(item=>item.id===r?.rec?.kind)?groupOf(r.rec.kind):null,action=ACTIONS.some(item=>item.id===r?.rec?.action)?r.rec.action:'';return action&&action!==ACTION_DEFAULT[group?.id||'product']?action:'';};
 export function applyPageRead(a,next,prev,{locked=false}={}){
-  // 빈 칸은 새 읽기로 채우고, 앞 읽기가 넣은 그대로인 칸은 새 읽기를 따른다. 새 쪽에 그 값이 없으면 비운다 — 잘못 읽은 앞 제품의 특징이 다음 읽기에도 남지 않게(검수 1218 GA5).
-  const now=readFill(next),was=prev?readFill(prev):{},take=(key,also='')=>{if(!a[key]?now[key]:a[key]===was[key]||also&&a[key]===also)a[key]=now[key];};
+  // 빈 칸, 그리고 읽기가 채운 표시(readFilled)가 있고 앞 읽기가 넣은 값 그대로인 칸은 새 읽기를 따른다. 새 쪽에 그 값이 없으면 비운다 — 잘못 읽은 앞 제품의 특징이 다음 읽기에도 남지 않게(검수 1218 GA5).
+  // 손님이 직접 쓴 칸은 표시가 없어, 앞 읽기와 글이 우연히 같아도 덮거나 비우지 않는다(12-19 검수 GA4). 표시가 있어도 손님이 고쳐 앞 읽기와 달라진 칸은 그대로 둔다.
+  const now=readFill(next),was=prev?readFill(prev):{},filled=new Set((Array.isArray(a.readFilled)?a.readFilled:[]).filter(key=>READ_FILLED.includes(key)));
+  const take=key=>{if(a[key]&&!(filled.has(key)&&a[key]===was[key])){filled.delete(key);return;}a[key]=now[key];if(now[key])filled.add(key);else filled.delete(key);};
   take('name');take('facts');take('oneThing');
+  a.readFilled=READ_FILLED.filter(key=>filled.has(key));
   let moved='';
   if(now.kind&&now.kind!==a.kind&&(!a.kind||a.kind===was.kind)){
     a.kind=now.kind;const into=groupOf(a.kind);
@@ -301,7 +306,7 @@ export const FEEL_LABELS=Object.freeze({story:k('뭉클하게'),impact:k('「와
 export const emptyAnswers=()=>({
   name:'',kind:'',channels:[],paid:false,package:'',
   slots:{},size:'',useNote:'',pageUrl:'',driveUrl:'',
-  audience:'',oneThing:'',action:'',actionPicked:false,
+  audience:'',oneThing:'',action:'',actionPicked:false,readFilled:[],
   screenText:'',avoid:[],avoidNote:'',facts:'',notice:'',noticeText:'',
   win:'',bold:'',refs:[{url:'',points:[],why:''}],avoidFeel:'',
   models:[],modelChoice:'',hair:'',outfit:'',voice:'',
@@ -321,7 +326,7 @@ export const emptyAnswers=()=>({
 // 의뢰서 탭(11-13)의 과감함 · 꼭 붙일 표시 · 고지 문구 · 목소리도 같다.
 // 세 막(11-26)의 마무리 칸(finish · endCard · endLine)도 같다.
 // 후속 안내 메일 동의(12-07)는 켰을 때만 보낸다 — 이 칸을 모르는 옛 서버가 자동 저장을 거절하지 않게(끈 값은 서버가 빈 값으로 채운다).
-const LATER_FIELDS=['bold','notice','noticeText','voice','hair','outfit','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent','scene','music','actionPicked'];
+const LATER_FIELDS=['bold','notice','noticeText','voice','hair','outfit','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent','scene','music','actionPicked','readFilled'];
 const blank=value=>value===''||value==null||Array.isArray(value)&&!value.length||typeof value==='object'&&!Array.isArray(value)&&Object.values(value).every(item=>item===''||item==null);
 // 이미지 원본 점검(브라우저에서 바로). 막지 않고, 어느 컷에 어떤 영향이 있는지만 말한다. 글은 부를 때의 언어다(화면은 그릴 때마다 다시 부른다).
 export function photoAdvice(width,height,kind){

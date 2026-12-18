@@ -217,7 +217,7 @@ test('글 콘티 판에 컷 그림을 룩 보드로 넣으면 막고, 사진 상
 
 test('영어 프로젝트: 칸 설명은 그 언어 번역이 있어야 보내고, 한국어 설명을 고치면 번역이 낡아 막히며, 손님은 굳힌 영어를 보고 tr은 떨어진다',()=>{
   const studio=emptyPulseStudio();
-  studio.request={schemaVersion:1,number:'P-1',status:'confirmed',confirmedAt:'2026-12-18T00:00:00.000Z',answers:{...emptyRequestAnswers(),modelChoice:'none',contactLocale:'en'},files:[],asks:[],notes:[],rounds:[]};
+  studio.request={schemaVersion:1,number:'P-1',status:'confirmed',confirmedAt:'2026-12-18T00:00:00.000Z',answers:{...emptyRequestAnswers(),modelChoice:'none',contactLocale:'en'},directionProposal:{round:1,status:'chosen',options:[]},files:[],asks:[],notes:[],rounds:[]};
   studio.assets=[{id:'img1',mimeType:'image/png',fileName:'a.png',byteSize:10,author:'staff'},{id:'snd1',mimeType:'audio/wav',fileName:'v.wav',byteSize:10,author:'staff'}];
   const tr=(source,text)=>({sourceHash:sourceHash(source),sourceLocale:'ko',targetLocale:'en',text,status:'reviewed'});
   studio.scenes=[{id:'s1',title:'첫 컷',description:'병',narration:'',screenText:'',visibility:'customer',revision:1,duration:3}];
@@ -251,7 +251,7 @@ test('영어 프로젝트: 칸 설명은 그 언어 번역이 있어야 보내�
 
 test('사진 상품으로 바뀐 뒤 승인하면 대기 판의 소리는 손님 판에 실리지 않는다',()=>{
   const studio=emptyPulseStudio();
-  studio.request={schemaVersion:1,number:'P-1',status:'confirmed',confirmedAt:'2026-12-18T00:00:00.000Z',answers:{...emptyRequestAnswers(),modelChoice:'none',package:'s15'},files:[],asks:[],notes:[],rounds:[]};
+  studio.request={schemaVersion:1,number:'P-1',status:'confirmed',confirmedAt:'2026-12-18T00:00:00.000Z',answers:{...emptyRequestAnswers(),modelChoice:'none',package:'s15'},directionProposal:{round:1,status:'chosen',options:[]},files:[],asks:[],notes:[],rounds:[]};
   studio.assets=[{id:'img1',mimeType:'image/png',fileName:'a.png',byteSize:10,author:'staff'},{id:'snd1',mimeType:'audio/wav',fileName:'v.wav',byteSize:10,author:'staff'}];
   studio.scenes=[{id:'s1',title:'첫 컷',description:'병',narration:'',screenText:'',visibility:'customer',revision:1,duration:3}];
   const row={id:'p1',studio,messages:[],versions:[],title:'합성',summary:'',terms:'',nextStep:''};

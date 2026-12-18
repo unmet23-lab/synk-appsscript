@@ -36,8 +36,9 @@ test('전용 인물이 붙은 프로젝트는 방향 제안 · 제작 시작 때
   assert.throws(()=>act(r,direction(),{personas:()=>{throw Object.assign(new Error('전용 인물 판이 바뀌었어요. 최신 내용을 불러와 주세요.'),{status:409});}}),/전용 인물 판/);
   const seen=[];act(r,direction(),{personas:(ref,row)=>{seen.push([ref,row.id]);}});
   assert.deepEqual(seen,[[REF,'p1']],'검사 함수는 참조와 프로젝트를 받는다');
-  // 글 콘티 보내기: 인물 참조가 붙어 있으면 모델이 정해진 것으로 본다(방향을 거치지 않아도).
+  // 글 콘티 보내기: 첫 영상 판은 손님이 방향을 고른 뒤에 보낸다(12-19 검수 GA1). 인물 참조가 붙은 방도 같다.
   const draft=room({casting:{personaRef:REF}});draft.studio.scenes=[{id:'s1',revision:1,visibility:'customer',title:'컷 1',assetId:IMAGE}];
+  act(draft,direction(),{personas:()=>{}});act(draft,{action:'answer_direction',optionId:draft.studio.request.directionProposal.options[0].id},{staff:false,personas:()=>{}});
   // 판 4: 장면 이미지 판은 크몽 결제를 확인한 뒤에 보낸다.
   act(draft,{action:'payment_confirm'});
   act(draft,{action:'send_draft',oneLine:'한 문장',note:''});assert.equal(draft.studio.request.rounds.length,1);

@@ -47,6 +47,14 @@ test('카톡 「크몽 주문 확인」: 코드와 https 없는 앱 주소를 �
   assert.equal(renderKakaoMessage('kmong',project,{}),'','코드를 모르면 복사할 문구가 없다');
   assert.equal(renderKakaoMessage('kmong',project,{templates:{kmong:'코드는 {code}예요'}}),'','고친 문구도 같다');
   assert.doesNotMatch(renderKakaoMessage('received',project,{}),/\{code\}/);
+  // 이름에 든 {code} · {link} 같은 글은 다시 풀지 않는다: 틀에 없는 초대코드 · 링크가 문구에 실리지 않는다(12-19 검수 GA2).
+  const curly={title:'신작 {code} {link}',customerName:'{title}',studio:{request:{number:''}}};
+  const progress=renderKakaoMessage('progress',curly,{inviteCode:'K7M3-Q9X2-HT4P',inviteUrl:'https://workspace.synk.im/pulse-app/#invite=abc'});
+  assert.doesNotMatch(progress,/K7M3/,progress);
+  assert.equal(progress.split('#invite=abc').length-1,1,'링크는 틀이 부른 자리에만 한 번');
+  assert.match(progress,/신작 \{code\} \{link\}/,'이름은 글 그대로 남는다');
+  const kmong=renderKakaoMessage('kmong',curly,{inviteCode:'K7M3-Q9X2-HT4P'});
+  assert.equal(kmong.split('K7M3-Q9X2-HT4P').length-1,1,'틀이 부른 자리에만 한 번');
   assert.equal(recommendedKakaoStage('write',{prepaid:true}),'kmong');
   assert.equal(recommendedKakaoStage('write',{}),'nudge','크몽이 아닌 쓰는 중 방은 그대로');
 });
@@ -127,7 +135,7 @@ test('방 의뢰서: 결제 구성은 앱이 지금 쥔 프로젝트에서 읽�
   current.studio.request.answers.package='ask';assert.equal(backend.paidNow(),'','미정은 잠그지 않는다');
   const flow=readFileSync(new URL('./public/pulse-app/request-flow.mjs',import.meta.url),'utf8');
   assert.match(flow,/function syncPaid\(\)\{if\(ctx\.paid&&backend\.paidLive&&!backend\.paidLive\(\)\)\{ctx\.paid=false;[^}]*return true;\}const live=backend\.paidNow\?\.\(\)/);
-  assert.match(flow,/if\(syncPaid\(\)\)\{if\(!busy&&\['what','where','review','files','more'\]\.includes\(step\(\)\.id\)\)\{if\(typing\(\)\)patchStep\(\);else render\(0,\{focus:false\}\);\}renderSlate\(\);\}/,'저장 뒤 맞춤');
+  assert.match(flow,/if\(syncPaid\(\)\)\{if\(!busy&&\['what','where','review','files','more'\]\.includes\(step\(\)\.id\)\)renderKeep\(\);renderSlate\(\);\}/,'저장 뒤 맞춤: 적는 중이어도 장을 다시 그린다(12-19 검수 GA2)');
   assert.match(flow,/state==='draft'&&error\?\.status===409&&syncPaid\(\)\)\{lock\(false\);/,'돌아온 보내기 뒤 맞춤');
 });
 

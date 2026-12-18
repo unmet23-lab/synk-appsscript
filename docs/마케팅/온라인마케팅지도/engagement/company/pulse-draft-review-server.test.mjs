@@ -264,7 +264,7 @@ test('대표 판정: 주인이 있으면 주인 한 명, 없으면 하나뿐인 
 
 test('영어 프로젝트: 보낸 판의 장면 번역은 보낼 때 굳혀, 보낸 뒤 장면과 번역을 고쳐도 손님은 보낸 판의 영어를 본다',()=>{
   const studio=emptyPulseStudio();
-  studio.request={schemaVersion:1,number:'P-1',status:'confirmed',confirmedAt:'2026-12-18T00:00:00.000Z',answers:{...emptyRequestAnswers(),modelChoice:'none',contactLocale:'en'},files:[],asks:[],notes:[],rounds:[]};
+  studio.request={schemaVersion:1,number:'P-1',status:'confirmed',confirmedAt:'2026-12-18T00:00:00.000Z',answers:{...emptyRequestAnswers(),modelChoice:'none',contactLocale:'en'},directionProposal:{round:1,status:'chosen',options:[]},files:[],asks:[],notes:[],rounds:[]};
   const sceneId=randomUUID();
   studio.scenes=[{id:sceneId,title:'첫 컷',description:'병을 따는 소리',narration:'',screenText:'',visibility:'customer',revision:1,duration:3}];
   const tr=(source,text)=>({sourceHash:sourceHash(source),sourceLocale:'ko',targetLocale:'en',text,status:'reviewed'});
