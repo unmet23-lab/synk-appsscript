@@ -1,0 +1,113 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_6731b2b2478a48710ecc9158",
+  "name": "진희",
+  "provider": "typecast",
+  "character": null
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 0.98,
+  "seed": 2201,
+  "lufs": -16
+ },
+ "made": "2026-12-18T06:06:08.829Z",
+ "lines": [
+  {
+   "id": "s1",
+   "text": "맛있게 드세요~",
+   "dur": 1.218,
+   "syllablesPerSec": 4.93,
+   "src": "s1.wav",
+   "key": "8ae21a87187ac4a684f2dd5d2240fc2c",
+   "words": 2
+  },
+  {
+   "id": "s2",
+   "text": "매워!",
+   "dur": 0.626,
+   "syllablesPerSec": 3.19,
+   "src": "s2.wav",
+   "key": "6dc7c84e8cbd64002fbb3f0aae791f4b",
+   "words": 1
+  },
+  {
+   "id": "s3",
+   "text": "물… 언제 와요?",
+   "dur": 1.156,
+   "syllablesPerSec": 4.33,
+   "src": "s3.wav",
+   "key": "4f0acb1bef1091abfd325fa149f5fab9",
+   "words": 3
+  },
+  {
+   "id": "s4",
+   "text": "무울…",
+   "dur": 0.694,
+   "syllablesPerSec": 2.88,
+   "src": "s4.wav",
+   "key": "cdfe8d30a80bf520352ce65237195b68",
+   "words": 1
+  },
+  {
+   "id": "s5",
+   "text": "음… 물은 셀프야.",
+   "dur": 2.194,
+   "syllablesPerSec": 2.73,
+   "src": "s5.wav",
+   "key": "626a017af9f511ccad7329bb88744785",
+   "words": 3
+  },
+  {
+   "id": "s7",
+   "text": "물은 셀프!",
+   "dur": 1.148,
+   "syllablesPerSec": 3.48,
+   "src": "s7.wav",
+   "key": "655b4a895c72b100fa04cc4921b9a692",
+   "words": 2
+  },
+  {
+   "id": "s8",
+   "text": "삐빅! 냉각수 필요!",
+   "dur": 1.817,
+   "syllablesPerSec": 3.85,
+   "src": "s8.wav",
+   "key": "fb13f167cc1d5599716b3a0e544497a9",
+   "words": 3
+  },
+  {
+   "id": "s9",
+   "text": "비토, 물은 셀프!",
+   "dur": 1.323,
+   "syllablesPerSec": 4.54,
+   "src": "s9.wav",
+   "key": "cbf5c806105b372e030605a96d5062d7",
+   "words": 3
+  },
+  {
+   "id": "s10a",
+   "text": "셀프, 확인!",
+   "dur": 1.404,
+   "syllablesPerSec": 2.85,
+   "src": "s10a.wav",
+   "key": "496095be3eab58dde7f34804323841af",
+   "words": 2
+  },
+  {
+   "id": "s10b",
+   "text": "컵만 가져가요~!",
+   "dur": 1.227,
+   "syllablesPerSec": 4.89,
+   "src": "s10b.wav",
+   "key": "1837071caac21120477378e581c82fae",
+   "words": 2
+  }
+ ]
+}

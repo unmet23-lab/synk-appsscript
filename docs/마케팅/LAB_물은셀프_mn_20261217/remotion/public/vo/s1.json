@@ -1,0 +1,51 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s1",
+ "text": "맛있게 드세요~",
+ "dur": 1.218,
+ "words": [
+  {
+   "text": "맛있게",
+   "start": 0.13,
+   "end": 0.454
+  },
+  {
+   "text": "드세요~",
+   "start": 0.535,
+   "end": 1.218
+  }
+ ],
+ "source": {
+  "key": "8ae21a87187ac4a684f2dd5d2240fc2c",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_6731b2b2478a48710ecc9158",
+   "name": "진희",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.98,
+   "seed": 2201,
+   "lufs": -16,
+   "voiceId": "tc_6731b2b2478a48710ecc9158",
+   "prev": "작은 찌개 식당 아주머니 사장님이 김이 오르는 김치찌개를 손님 앞에 내려놓으며 정겹고 시원시원하게 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 398
+ }
+}

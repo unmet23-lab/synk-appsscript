@@ -1,0 +1,25 @@
+{
+  "note": "LAB 몽골 M112 「물은 셀프」(2026-12-19 21:00 KST) — 오리지널 3종(mongle, noya, bito) 정본 음색+DSP + 고정 펠트 한국인 은정 사장님 배역 목소리(진희). speed 감속 없음.",
+  "voice": "mongle",
+  "defaults": { "lang": "ko", "seed": 1219, "lufs": -16 },
+  "voices": {
+    "mongle": "mongle",
+    "noya": "noya",
+    "bito": "bito",
+    "owner": { "id": "tc_6731b2b2478a48710ecc9158", "name": "진희" }
+  },
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    { "id": "s1", "role": "owner", "text": "맛있게 드세요~", "emotion": "smart", "prev": "작은 찌개 식당 아주머니 사장님이 김이 오르는 김치찌개를 손님 앞에 내려놓으며 정겹고 시원시원하게 말한다.", "tempo": 0.98, "seed": 2201 },
+    { "id": "s2", "role": "mongle", "text": "매워!", "emotion": "normal", "intensity": 0.9, "tempo": 0.96, "seed": 1202 },
+    { "id": "s3", "role": "mongle", "text": "물… 언제 와요?", "emotion": "normal", "intensity": 0.7, "tempo": 0.96, "seed": 1203 },
+    { "id": "s4", "role": "mongle", "text": "무울…", "emotion": "sad", "intensity": 0.7, "tempo": 0.95, "seed": 1204 },
+    { "id": "s5", "role": "noya", "text": "음… 물은 셀프야.", "seed": 3205 },
+    { "id": "s7", "role": "mongle", "text": "물은 셀프!", "emotion": "happy", "intensity": 0.8, "tempo": 0.95, "seed": 1207 },
+    { "id": "s8", "role": "bito", "text": "삐빅! 냉각수 필요!", "emotion": "normal", "intensity": 0.8, "tempo": 0.98, "seed": 5208 },
+    { "id": "s9", "role": "mongle", "text": "비토, 물은 셀프!", "emotion": "normal", "intensity": 0.8, "tempo": 1.0, "seed": 1209 },
+    { "id": "s10a", "role": "bito", "text": "셀프, 확인!", "emotion": "normal", "intensity": 0.8, "ping": false, "tempo": 1.0, "seed": 5210 },
+    { "id": "s10b", "role": "owner", "text": "컵만 가져가요~!", "emotion": "smart", "prev": "손님 로봇이 정수기를 통째로 껴안고 와서 탁자 옆에 쿵 내려놓자, 국자를 든 식당 아주머니 사장님이 깜짝 놀라 다급하고 웃기게 외친다.", "tempo": 1.0, "seed": 2211 }
+  ]
+}
