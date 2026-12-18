@@ -373,3 +373,23 @@ test('main: 보내기 <작업.json>은 작업 파일의 스튜디오 칸과 --�
     try { assert.equal(await 스.main([]), 2); } finally { console.error = 원래; }
   });
 });
+
+test('설줄(12-19): 해지한 구독이 끝난 계정의 줄은 끝나는 날 0시(서울)부터 뺀다 — 고른 줄이어도(날은 SYNK_GEMINI_SUB_NOW)', () => {
+  const dir = 임시();
+  const 앞 = process.env.SYNK_CHARYE_PY;
+  const 앞때 = process.env.SYNK_GEMINI_SUB_NOW;
+  process.env.SYNK_CHARYE_PY = path.join(dir, '차례.py');
+  try {
+    const 줄들 = [['a', '77yuhbs'], ['b', 'unmet25'], ['c', '77unmet'], ['d', 'synk.yuh'], ['e', 'unmet22'], ['f', 'yuhobuilds'], ['g', 'unmet23'], ['h', 'unmet29']]
+      .map(([키, 계정]) => ({ 줄: `gemini-${키}`, 키, 계정 }));
+    const 키들 = (때, o = {}) => { process.env.SYNK_GEMINI_SUB_NOW = `${때}+09:00`; return 스.설줄(줄들, '카본검수', o).map((l) => l.키).join(','); };
+    assert.equal(키들('2027-01-03T23:59:00'), 'b,h,f,c,a,g,d,e', '끝나기 전에는 해지한 계정도 남은 기간을 쓴다');
+    assert.equal(키들('2027-01-04T00:00:00'), 'b,h,c,a,g,d,e', '1월 4일 0시부터 yuhobuilds(f)');
+    assert.equal(키들('2027-01-05T00:00:00'), 'h,c,a,g,d,e', '1월 5일 unmet25(b)');
+    assert.equal(키들('2027-01-09T00:00:00'), 'h,a,g,d,e', '1월 9일 77unmet(c) — 남는 셋과 가족 둘');
+    assert.equal(키들('2027-01-09T00:00:00', { 고른: ['c', 'f'] }), '', '고른 줄이 다 끝났으면 설 줄이 없다');
+  } finally {
+    if (앞 === undefined) delete process.env.SYNK_CHARYE_PY; else process.env.SYNK_CHARYE_PY = 앞;
+    if (앞때 === undefined) delete process.env.SYNK_GEMINI_SUB_NOW; else process.env.SYNK_GEMINI_SUB_NOW = 앞때;
+  }
+});

@@ -2511,3 +2511,24 @@ test('화면 영상 맹검 자기 제외(CA4) — 세로 화면 영상은 원래
   assert.equal(await 맹검.main(['--화면영상', 넓은클립, '--참고', '없음=시험', '--본보기창고', 창고, '--이름', 'r4-ga1-wide-mp4'], 넓은손), 0);
   assert.equal(넓은옵션.대상띠격자들.length, 1, '1568×640 MP4의 첫 장 격자가 대상띠격자들에 중복/오염 추가되지 않아야 한다');
 });
+
+test('줄꺼짐(12-19): 해지한 구독이 끝난 계정의 줄은 꺼진 줄처럼 센다 — 켜진 줄이 끝난 줄뿐이면 막힘(날은 SYNK_GEMINI_SUB_NOW)', async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), '줄꺼짐-'));
+  const 앞때 = process.env.SYNK_GEMINI_SUB_NOW;
+  t.after(() => {
+    fs.rmSync(d, { recursive: true, force: true });
+    if (앞때 === undefined) delete process.env.SYNK_GEMINI_SUB_NOW; else process.env.SYNK_GEMINI_SUB_NOW = 앞때;
+  });
+  const 차례 = path.join(d, '차례.py');
+  const 됨 = async () => ({ 됨: true, 까닭: '붙음' });
+  const 줄들 = [['a', '77yuhbs'], ['c', '77unmet'], ['f', 'yuhobuilds']].map(([k, 계정]) => ({ 줄: `gemini-${k}`, 키: k, 계정, ego: '' }));
+  process.env.SYNK_GEMINI_SUB_NOW = '2027-01-10T00:00:00+09:00';
+  assert.equal(await 맹검.줄꺼짐(차례, 됨, 줄들), null, 'a가 켜져 있으면 간다');
+  fs.writeFileSync(path.join(d, 'gemini-a.off'), '2027-01-10 00:00:00 시험 · a 끔\n');
+  process.env.SYNK_GEMINI_SUB_NOW = '2027-01-03T12:00:00+09:00';
+  assert.equal(await 맹검.줄꺼짐(차례, 됨, 줄들), null, '끝나기 전에는 c · f로 간다');
+  process.env.SYNK_GEMINI_SUB_NOW = '2027-01-10T00:00:00+09:00';
+  const m = await 맹검.줄꺼짐(차례, 됨, 줄들);
+  assert.equal(m.꼴, '줄 꺼짐');
+  assert.equal(m.첫줄, 'a 줄: 2027-01-10 00:00:00 시험 · a 끔 · c,f 줄: 계정 구독이 끝남(tools/lib/제미나이역할.js 구독끝)');
+});

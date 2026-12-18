@@ -104,6 +104,7 @@ function 웹자리있나({ env = process.env, 지금 = Date.now(), 상태파일 
  * 지금 새 보내기를 받을 수 있는 gemini 줄 수 — 공용 차례의 줄 가운데 꺼지지 않고(.off) 아무도 쥐지 않았고 쉬지 않는(.쉼) 줄(12-17).
  * 줄들을 주지 않으면 tools/아르곤웹.js 줄들읽기(차례.py gemini 줄들, 1초 남짓)로 읽는다. 못 읽거나 줄이 하나도 없으면 null(모름).
  * 시험 맥락(NODE_TEST_CONTEXT)에서 줄들을 주지 않으면 실제 공용 차례를 읽지 않고 null이다.
+ * 해지한 Ultra 구독이 끝난 계정의 줄은 끝나는 날 0시(서울)부터 세지 않는다(12-19 — 아르곤웹이 그 줄로 보내지 않는다, tools/lib/제미나이역할.js 구독끝).
  */
 function 빈줄수({ 줄들 = null, 줄쉼 = null, 지금 = Date.now(), env = process.env } = {}) {
   try {
@@ -112,7 +113,8 @@ function 빈줄수({ 줄들 = null, 줄쉼 = null, 지금 = Date.now(), env = pr
     const 목록 = Array.isArray(줄들) ? 줄들 : 웹.줄들읽기();
     if (!Array.isArray(목록) || !목록.length) return null;
     const 쉼 = typeof 줄쉼 === 'function' ? 줄쉼 : (줄) => 웹.줄쉼(줄, 지금);
-    return 목록.filter((l) => l && l.줄 && !l.꺼짐 && !l.쥔이 && !쉼(l.줄)).length;
+    const { 구독끝남 } = require('./제미나이역할.js');
+    return 목록.filter((l) => l && l.줄 && !l.꺼짐 && !l.쥔이 && !쉼(l.줄) && !구독끝남(l.계정)).length;
   } catch { return null; }
 }
 

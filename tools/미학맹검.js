@@ -997,9 +997,11 @@ function 지난정리(화면들, 지난, { 눈 = '아르곤', 뺌 = [], 아르�
 /** 아르곤웹 공용 차례에서 미학맹검이 설 줄이 모두 막혔나 → 막힘 한 줄 또는 null. 11-12부터 미학맹검은 --여러줄로 모든 줄(a 77yuhbs · b unmet25 ·
  *  c 77unmet · d synk.yuh · e unmet22 — 차례 `줄들`) 가운데 먼저 비는 줄에 서니, 메인 ego 줄이 하나라도 켜져 있으면 간다. 켜진 줄이 모두 이름 붙은
  *  ego 줄이면 그 ego를 준비해 보고(아르곤웹.js 서버준비 — 안 떠 있으면 띄우고 붙어 본다) 못 쓰면 막힘, 다 꺼졌으면 막힘(꺼진 줄의 끝 줄 — 까닭이 같으면
- *  한 번만). 줄 목록을 못 읽는 옛 차례.py면 끔 파일 a · b만 본다. 줄들은 시험에서 넘긴다. */
+ *  한 번만). 줄 목록을 못 읽는 옛 차례.py면 끔 파일 a · b만 본다. 줄들은 시험에서 넘긴다.
+ *  해지한 Ultra 구독이 끝난 계정의 줄(12-19, tools/lib/제미나이역할.js 구독끝)은 아르곤웹이 보내지 않으니 꺼진 줄처럼 센다. */
 async function 줄꺼짐(차례py = process.env.SYNK_CHARYE_PY || path.join(os.homedir(), 'Documents', 'synk-vendor', '_공용차례', '차례.py'),
   서버준비 = (서버) => require('./아르곤웹.js').서버준비(서버), 줄들 = null) {
+  const 끝남 = (l) => require('./lib/제미나이역할.js').구독끝남(l.계정);
   const 끈것 = (k) => {
     const f = path.join(path.dirname(차례py), `gemini-${k}.off`);
     let 글 = '';
@@ -1014,7 +1016,7 @@ async function 줄꺼짐(차례py = process.env.SYNK_CHARYE_PY || path.join(os.h
     try { 목록 = JSON.parse(String(r.stdout || '').trim().split(/\r?\n/).pop()); } catch { 목록 = null; }
     if (!Array.isArray(목록)) 목록 = ['a', 'b'].map((k) => ({ 줄: `gemini-${k}`, 키: k, ego: '' }));
   }
-  const 켜짐 = 목록.filter((l) => !l.꺼짐 && !끈것(l.키));
+  const 켜짐 = 목록.filter((l) => !l.꺼짐 && !끈것(l.키) && !끝남(l));
   if (켜짐.some((l) => !l.ego)) return null;
   const 못씀 = [];
   for (const 서버 of new Set(켜짐.map((l) => l.ego))) {
@@ -1023,7 +1025,8 @@ async function 줄꺼짐(차례py = process.env.SYNK_CHARYE_PY || path.join(os.h
     if (r && r.됨) return null;
     못씀.push(`${켜짐.filter((l) => l.ego === 서버).map((l) => l.키).join(',')} 줄은 ego 서버 ${서버}를 못 씀: ${r ? r.까닭 : '모름'}`);
   }
-  const 꺼진 = 목록.map((l) => ({ 키: l.키, f: 끈것(l.키) || (l.꺼짐 ? { 끈때: null, 첫줄: l.꺼진까닭 || '꺼짐' } : null) })).filter((x) => x.f);
+  const 꺼진 = 목록.map((l) => ({ 키: l.키, f: 끈것(l.키) || (l.꺼짐 ? { 끈때: null, 첫줄: l.꺼진까닭 || '꺼짐' } : null)
+    || (끝남(l) ? { 끈때: null, 첫줄: '계정 구독이 끝남(tools/lib/제미나이역할.js 구독끝)' } : null) })).filter((x) => x.f);
   const 까닭별 = new Map();
   for (const x of 꺼진) 까닭별.set(x.f.첫줄, [...(까닭별.get(x.f.첫줄) || []), x.키]);
   const 글 = [...[...까닭별].map(([첫줄, 키들]) => `${키들.length === 목록.length ? '모든 줄' : `${키들.join(',')} 줄`}: ${첫줄}`), ...못씀].join(' · ');

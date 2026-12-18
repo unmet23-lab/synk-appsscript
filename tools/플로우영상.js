@@ -60,6 +60,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { pathToFileURL } = require('node:url');
 const os = require('node:os');
 const 현장주입 = require('./현장주입.js');
+const 제미나이역할 = require('./lib/제미나이역할.js');
 const { MAX_4K_COST, pick4kMenuItem, isValid4kDims, hasUpscaleErrorText, matchesExpected4kDownloadName } = require('./플로우영상/up4k-match.cjs');
 
 const 실행기 = path.join(__dirname, '플로우영상');
@@ -1016,6 +1017,8 @@ function 계정고르기스냅샷(값, now, 실상태, 고정, mRes, 제외 = nu
   const 미기록 = (계정) => 센수(실행 && 실행.미기록샷수, 계정);
   const 후보 = (고정 ? [고정] : 계정들).filter((계정) => {
     if (!고정 && 실상태[계정]?.자동제외 === true) { 까닭.push(`${계정} 자동 선택 제외`); return false; }
+    // 해지한 Ultra 구독이 끝나는 날 0시(서울)부터는 Flow 크레딧도 끊기니 자동으로 고르지 않는다(12-19, tools/lib/제미나이역할.js 구독끝). --계정 고정은 그대로
+    if (!고정 && 제미나이역할.구독끝남(계정)) { 까닭.push(`${계정} 구독 끝남(${제미나이역할.구독끝[계정]}부터 자동 선택 제외)`); return false; }
     if (제외 && 제외.has(계정)) { 까닭.push(`${계정} 이번 실행에서 「비정상적인 활동」 — 세션 재부팅 후 건너뜀`); return false; }
     if (건너뜀.has(계정)) { 까닭.push(`${계정} 이번 샷에서 이미 씀`); return false; }
     if (!Object.hasOwn(기본메일, 계정) && 메일오류) { 까닭.push(`${계정} ${메일오류}`); return false; }

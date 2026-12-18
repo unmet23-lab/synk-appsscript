@@ -3607,3 +3607,43 @@ test('공간 정리 스크립트(권한 창 12-09) — 같은 줄의 이름 식�
   const 바꾼것만 = await 정리돌려({ spaces: [{ id: 21, name: `${바탕}~2`, ownership: 'agent' }], 쪽표: { 21: [] }, space: 바탕 });
   assert.deepEqual(바꾼것만.찍힘.map((x) => [x.step, x.space]), [['space-finished', `${바탕}~2`]], '원래 공간이 없어졌으면 「공간이 없다」를 따로 찍지 않는다');
 });
+
+// 12-19 유호님 「정리해 줘」 — 해지한 Ultra 구독(yuhobuilds 1월 4일 · unmet25 1월 5일 · 77unmet 1월 9일)이 끝나는 날 0시(서울)부터
+// 그 계정의 줄로 새로 보내지 않는다(tools/lib/제미나이역할.js 구독끝). 날은 SYNK_GEMINI_SUB_NOW로 정한다(구독시계).
+// 가짜 차례의 줄은 a 77yuhbs · b unmet25 · c 77unmet · d synk.yuh · e unmet22
+test('구독이 끝난 계정의 줄(12-19) — 끝나는 날 0시(서울)부터 새 보내기에 서지 않고(고른 줄도), 끝나기 전에 그 줄로 보낸 대화는 끝난 뒤에도 그 줄에서 읽는다', async (t) => {
+  const 앞때 = process.env.SYNK_GEMINI_SUB_NOW;
+  t.after(() => { if (앞때 === undefined) delete process.env.SYNK_GEMINI_SUB_NOW; else process.env.SYNK_GEMINI_SUB_NOW = 앞때; });
+  const 끝난뒤 = '2027-01-10T09:00:00+09:00';
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    process.env.SYNK_GEMINI_SUB_NOW = 끝난뒤;
+    assert.equal(await 웹.돌리기([줄작업(dir, 1)], { _: [], 파일: [], 이름: 'ended-skip' }, '보내기'), 0, 찍힘.join('\n'));
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'a,d,e']], '기본 역할 차례(c · b가 먼저)에서 끝난 c · b를 뺀다');
+    assert.deepEqual(본.ego().map((x) => [x.mode, x.account, x.줄]), [['보내기', '77yuhbs', 'gemini-a']]);
+  });
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    process.env.SYNK_GEMINI_SUB_NOW = 끝난뒤;
+    const 코드 = await 웹.돌리기([줄작업(dir, 1)], { _: [], 파일: [], 이름: 'ended-only', 줄: 'c,b' }, '보내기');
+    assert.notEqual(코드, 0, 찍힘.join('\n'));
+    assert.deepEqual(본.차례(), [], '끝난 줄만 골랐으면 줄에 서지 않는다');
+    assert.deepEqual(본.ego(), [], '보내지 않는다');
+    assert.match(찍힘.join('\n'), /안 함 {2}작업1 — 고른 줄\(c,b\)을 지금 못 쓴다\(꺼짐 · 못 붙음 · b,c 구독 끝남\)/);
+    assert.match(찍힘.join('\n'), /멈춤: 보낼 줄이 없다 — 고른 줄\(c,b\)이 꺼졌거나 계정 구독이 끝났다\(b,c 줄 구독 끝남 — /);
+  });
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const j = 줄작업(dir, 1);
+    process.env.SYNK_GEMINI_SUB_NOW = '2027-01-08T09:00:00+09:00';
+    process.env.FAKE_LATE = '77unmet';
+    assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'ended-read' }, '보내기'), 1, 찍힘.join('\n'));
+    delete process.env.FAKE_LATE;
+    process.env.SYNK_GEMINI_SUB_NOW = 끝난뒤;
+    process.env.FAKE_LANE = 'a';
+    assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'ended-read' }, '보내기'), 0, 찍힘.join('\n'));
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'c,a,d,e'], ['--줄', 'c']], '1월 8일에는 unmet25(b)만 끝났고, 끝난 뒤에도 보낸 c에서 읽는다');
+    assert.deepEqual(본.ego().map((x) => [x.mode, x.account]), [['보내기', '77unmet'], ['읽기', '77unmet']]);
+  }, { 환경: { FAKE_LANE: 'c' } });
+  assert.equal(웹.구독끝난줄({ 계정: 'yuhobuilds' }, Date.parse('2027-01-04T00:00:00+09:00')), true);
+  assert.equal(웹.구독끝난줄({ 계정: 'yuhobuilds' }, Date.parse('2027-01-03T23:59:59+09:00')), false);
+  assert.equal(웹.구독끝난줄({ 계정: 'unmet29' }, Date.parse('2030-01-01T00:00:00+09:00')), false, '유지 계정은 표에 없다');
+  assert.equal(웹.구독끝난줄(null), false);
+});

@@ -4123,3 +4123,23 @@ test('12-15부터 가장 긴 줄만 초당 13자로 재고, 계획과 편 코드
   assert.match(검사(2, {}, 2, '20261214'), /자가 초당/);
   assert.equal(검사(3.6, {}, 3.6, '20261214'), '');
 });
+
+test('Flow 계정 고르기(12-19) — 해지한 Ultra 구독이 끝난 계정은 끝나는 날 0시(서울)부터 자동으로 고르지 않고, --계정 고정은 그대로(날은 SYNK_GEMINI_SUB_NOW)', (t) => {
+  const 앞때 = process.env.SYNK_GEMINI_SUB_NOW;
+  t.after(() => { if (앞때 === undefined) delete process.env.SYNK_GEMINI_SUB_NOW; else process.env.SYNK_GEMINI_SUB_NOW = 앞때; });
+  const 서울 = (s) => { process.env.SYNK_GEMINI_SUB_NOW = `${s}+09:00`; return Date.parse(`${s}+09:00`); };
+  const 메일맵 = { yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4 };
+  const 상태 = (now) => ({
+    '77yuhbs': { 크레딧: 310, 크레딧때: now },
+    unmet23: { 크레딧: 310, 크레딧때: now },
+    yuhobuilds: { 크레딧: 25050, 크레딧때: now },
+    unmet25: { 크레딧: 310, 크레딧때: now },
+  });
+  const 전 = 서울('2027-01-03T23:59:00');
+  assert.equal(계정고르기(24, 전, 상태(전), null, 메일맵).계정, 'yuhobuilds', '끝나기 전에는 남은 크레딧을 쓴다');
+  const 후 = 서울('2027-01-04T00:00:00');
+  const r = 계정고르기(24, 후, 상태(후), null, 메일맵);
+  assert.equal(r.계정, null, '남은 계정이 모두 바닥이어도 끝난 yuhobuilds로 넘어가지 않는다');
+  assert.match(r.까닭, /yuhobuilds 구독 끝남\(2027-01-04부터 자동 선택 제외\)/);
+  assert.equal(계정고르기(24, 후, 상태(후), 'yuhobuilds', 메일맵).계정, 'yuhobuilds', '--계정 고정은 그대로');
+});

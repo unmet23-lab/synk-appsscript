@@ -750,3 +750,23 @@ test('자동선택.off가 있는 PC 계정은 자동으로 확인하지 않고 �
   process.env.SYNK_AGY_ACCOUNT = 'unmet25';
   assert.equal(고름().이름, 'unmet25');
 });
+
+test('해지한 Ultra 구독이 끝난 계정(12-19)은 끝나는 날 0시(서울)부터 자동으로 확인하지 않고, 직접 지정하면 쓴다(날은 SYNK_GEMINI_SUB_NOW)', (t) => {
+  const root = 무대(t);
+  const 앞때 = process.env.SYNK_GEMINI_SUB_NOW;
+  t.after(() => { if (앞때 === undefined) delete process.env.SYNK_GEMINI_SUB_NOW; else process.env.SYNK_GEMINI_SUB_NOW = 앞때; });
+  const 목록 = [{ 이름: '기본', 집: null }, { 이름: 'yuhobuilds', 집: path.join(root, 'yb') }, { 이름: 'unmet29', 집: path.join(root, 'u29') }];
+  const 몫 = { 주간: 0.95, 다섯시간: 0.95 };
+  const 확인한 = [];
+  const 고름 = (때) => {
+    process.env.SYNK_GEMINI_SUB_NOW = `${때}+09:00`;
+    return 계정.고르기({ 지금: Date.parse(`${때}+09:00`), 목록, 역할: '기본', 읽기: () => 몫, 기본있음: () => true,
+      확인하기: (a) => { 확인한.push(a.이름); return { 확인: true, 몫 }; }, 부르는중: 안붐빔 });
+  };
+  assert.equal(고름('2027-01-03T23:59:00').이름, 'yuhobuilds', '끝나기 전에는 해지한 계정도 남은 기간을 쓴다');
+  확인한.length = 0;
+  assert.equal(고름('2027-01-04T00:00:00').이름, 'unmet29');
+  assert.ok(!확인한.includes('yuhobuilds'), `끝난 계정은 몫도 읽지 않는다: ${확인한.join(',')}`);
+  process.env.SYNK_AGY_ACCOUNT = 'yuhobuilds';
+  assert.equal(고름('2027-01-04T00:00:00').이름, 'yuhobuilds', '직접 지정은 그대로');
+});

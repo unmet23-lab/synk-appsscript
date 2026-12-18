@@ -258,3 +258,16 @@ test('핵심까닭확인: 핵심 경로가 없는 --등급 핵심 백엔드는 �
   assert.equal(핵심까닭확인({ ...백, 배포후보: 'x' }, ['a.js']), null, '배포 후보는 배포 관문이라 묻지 않는다');
   assert.equal(인자읽기(['준비', 'x', '--핵심까닭', '결제: 환불']).핵심까닭, '결제: 환불');
 });
+
+test('빈줄수(12-19): 해지한 구독이 끝난 계정의 줄은 끝나는 날 0시(서울)부터 세지 않는다(날은 SYNK_GEMINI_SUB_NOW)', (t) => {
+  const { 빈줄수 } = require('../tools/lib/카본웹부르기.js');
+  const 앞때 = process.env.SYNK_GEMINI_SUB_NOW;
+  t.after(() => { if (앞때 === undefined) delete process.env.SYNK_GEMINI_SUB_NOW; else process.env.SYNK_GEMINI_SUB_NOW = 앞때; });
+  const 여덟 = [['a', '77yuhbs'], ['b', 'unmet25'], ['c', '77unmet'], ['d', 'synk.yuh'], ['e', 'unmet22'], ['f', 'yuhobuilds'], ['g', 'unmet23'], ['h', 'unmet29']]
+    .map(([k, 계정]) => ({ 줄: `gemini-${k}`, 계정, 꺼짐: false, 쥔이: null }));
+  const 셈 = (때) => { process.env.SYNK_GEMINI_SUB_NOW = `${때}+09:00`; return 빈줄수({ 줄들: 여덟, 줄쉼: () => null }); };
+  assert.equal(셈('2027-01-03T23:59:00'), 8);
+  assert.equal(셈('2027-01-04T00:00:00'), 7, 'yuhobuilds');
+  assert.equal(셈('2027-01-05T00:00:00'), 6, 'unmet25');
+  assert.equal(셈('2027-01-09T00:00:00'), 5, '77unmet — 남는 셋과 가족 둘');
+});
