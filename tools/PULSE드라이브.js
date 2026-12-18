@@ -178,12 +178,15 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
   if (!찾음.뿌리 || !fs.existsSync(찾음.뿌리)) return { ...결과, 알림: '드라이브 폴더 없음' };
   let 폴더목록 = [];
   try { 폴더목록 = fs.readdirSync(찾음.뿌리, { withFileTypes: true }).filter((d) => d.isDirectory() && 번호폴더꼴.test(d.name)); } catch { return { ...결과, 알림: '드라이브 폴더를 읽지 못함' }; }
+  // 뿌리에 있는 번호 폴더 이름 전부(번호로 거르기 전) — 회차 끝에 사라진 폴더의 지문 기억만 지우려고 둔다(구현 검수 GA1 · CA1).
+  const 있는폴더 = new Set(폴더목록.map((d) => d.name));
   if (번호) 폴더목록 = 폴더목록.filter((d) => 번호폴더꼴.exec(d.name)[1] === 번호);
   if (!폴더목록.length) return 결과;
   const 풀기 = 실행 ? 잠그기(방, 지금) : () => {};
   if (!풀기) return { ...결과, 알림: '다른 회차가 가져오는 중' };
   // 보이기만 하는 회차도 실패 장부를 읽는다 — 거절된 그대로인 파일을 올릴 파일로 세지 않게(아스트라 GC10). 쓰는 것은 실행 회차뿐이다.
-  const 장부 = 장부읽기(방), 지문표 = 지문표읽기(방), 본열쇠 = new Set();
+  // 본열쇠: 이번 회차에 목록까지 읽은 폴더(훑은)에 지금 있는 파일의 열쇠. 회차 끝에 훑은 폴더의 다른 열쇠와 사라진 폴더의 열쇠만 지운다.
+  const 장부 = 장부읽기(방), 지문표 = 지문표읽기(방), 본열쇠 = new Set(), 훑은 = new Set();
   let 지문바뀜 = false;
   const 끝때 = Date.now() + 한도.시간;
   let 남은파일 = 한도.파일, 남은바이트 = 한도.바이트, 장부바뀜 = false;
@@ -202,8 +205,7 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
       const r = project.studio?.request;
       if (!r?.draftKit) { 결과.건너뜀.push(`${의뢰번호}: 서버가 아직 1차안 꾸러미를 모름`); continue; }
       if (판매시작(r)) { 결과.건너뜀.push(`${의뢰번호}: 제작을 시작한 의뢰`); continue; }
-      const 방폴더 = path.join(찾음.뿌리, d.name), 모음 = {}, 소리글열쇠 = `#소리글/${d.name}`;let 소리받는중 = 0;
-      본열쇠.add(소리글열쇠);
+      const 방폴더 = path.join(찾음.뿌리, d.name), 모음 = {};let 소리받는중 = 0;
       for (const [칸이름, 칸] of Object.entries(칸들)) {
         const f = 파일들(path.join(방폴더, 칸이름), 칸, 지금);
         모음[칸] = f.후보;결과.미룸 += f.미룸.length;if (칸 === 'sound') 소리받는중 = f.미룸.length;
@@ -217,10 +219,12 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
       if (사진상품(r) && 모음.sound.length) 결과.건너뜀.push(`${의뢰번호}/가편집: 사진 상품이라 가편집 소리를 쓰지 않음`);
       const 소리후보 = 사진상품(r) || 소리받는중 ? null : 모음.sound.sort((a, b) => b.파일때 - a.파일때)[0] || null;
       const 차례 = [...모음.look, ...(소리후보 ? [소리후보] : []), ...모음.file];
+      // 이 폴더는 목록을 다 읽었다. 지금 있는 파일(고르지 않은 옛 소리 포함)의 열쇠를 먼저 다 넣어 둔다 — 올리다 서버 문제로 회차가 멈춰도 뒤 파일의 기억이 지워지지 않게(구현 검수 CA1).
+      훑은.add(d.name);
+      for (const 후보 of [...모음.look, ...모음.sound, ...모음.file]) 본열쇠.add(장부열쇠(찾음.뿌리, 후보.파일));
       const 자료 = new Map(비교자료(project).map((a) => [a.sha256, a])), 넣음 = new Map(), 미리 = new Set();let 시작됨 = false;
       for (const 후보 of 차례) {
         const 열쇠 = 장부열쇠(찾음.뿌리, 후보.파일), 표 = `${후보.크기}:${Math.round(후보.수정)}:${Math.round(후보.변경)}`;
-        본열쇠.add(열쇠);
         // 서버가 거절한 그 파일 그대로 — 바뀔 때까지 다시 올리지 않고, 까닭은 회차마다 결과에 남긴다(Claude 구현 검수 CC1).
         if (거절된그대로(장부[열쇠], 표)) { 결과.묵힘.push(`${의뢰번호}/${후보.이름}: ${장부[열쇠]?.까닭 || '서버가 거절함'}`); continue; }
         let bytes = null, 이지문 = 지문표[열쇠]?.표 === 표 ? 지문표[열쇠].sha : '';
@@ -272,11 +276,13 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
       const 지금꾸러미 = () => project.studio?.draftKit || { look: [], sound: null, seen: [] };
       const 짓기 = () => {
         const kit = 지금꾸러미(), 본 = new Set([...(kit.seen || []), ...(kit.look || []).map((x) => x.assetId)]), 이름 = new Map((project.studio?.assets || []).map((a) => [a.id, path.parse(String(a.fileName || '')).name.normalize('NFC')])), 지문들 = new Map((project.studio?.assets || []).map((a) => [a.id, a.sha256 || '']));
-        const look = [], 짝 = [];
+        const look = [], 짝 = [], 이번 = new Set();
         let 빈자리 = Math.max(0, 8 - (kit.look || []).length);
         for (const 후보 of 모음.look) {
           const id = 넣음.get(후보);
-          if (!id || 본.has(id)) continue;
+          // 같은 묶음에 이미 넣은 자료(내용이 똑같은 파일 둘)는 건너뛴다 — 두 파일이 같은 장 기억을 나눠 가져 남의 장을 갈아 끼우지 않게(Fable 설계 검토 1218c).
+          if (!id || 본.has(id) || 이번.has(id)) continue;
+          이번.add(id);
           // 갈아 끼울 장: 이 자리 파일이 넣은 내용이 든 장, 없으면 같은 이름의 자료가 든 장.
           const 같은이름 = (후보.옛장 && (kit.look || []).find((x) => x.assetId !== id && 지문들.get(x.assetId) === 후보.옛장)) || (kit.look || []).find((x) => x.assetId !== id && 이름.get(x.assetId) === path.parse(후보.이름).name.normalize('NFC'));
           if (같은이름) { look.push({ assetId: id, aspect: 갈래(후보.이름), note: '', replaces: 같은이름.assetId });짝.push([후보, id]); continue; }
@@ -284,10 +290,9 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
           빈자리--;look.push({ assetId: id, aspect: 갈래(후보.이름), note: 후보.설명 });짝.push([후보, id]);
         }
         const 소리id = 소리후보 && 넣음.get(소리후보);
-        // 소리 설명은 설명 파일이 지난번 보낸 글과 달라졌을 때만 보낸다 — 직원이 앱에서 고친 설명과 번역을 옛 설명 파일로 되돌리지 않게(구현 검수 GA8 · GA11 · CA4).
-        const 글지문 = 지문(Buffer.from(소리후보?.설명 || '', 'utf8')), 같은글 = !!kit.sound && 지문표[소리글열쇠]?.글 === 글지문;
-        const sound = 소리id && !사진상품(project.studio?.request) && !본.has(소리id) && kit.sound?.assetId !== 소리id ? { assetId: 소리id, note: 같은글 ? '' : 소리후보.설명 } : null;
-        return { look: look.slice(0, 20), sound, 짝, 글지문 };
+        // 소리 설명은 늘 보낸다. 지금 소리에 설명이 있으면 서버가 그 설명과 번역을 지킨다 — PC 기억에 기대지 않는다(구현 검수 GA8 · GA11 · CA4, Fable 설계 검토 1218c).
+        const sound = 소리id && !사진상품(project.studio?.request) && !본.has(소리id) && kit.sound?.assetId !== 소리id ? { assetId: 소리id, note: 소리후보.설명 } : null;
+        return { look: look.slice(0, 20), sound, 짝 };
       };
       let 몸 = 짓기();
       if (!몸.look.length && !몸.sound) continue;
@@ -297,7 +302,7 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
         try { 답 = await 보내기(); } catch (e) { if (!판어긋남(e)) throw e; project = await 프로젝트(ws, row.id);if (판매시작(project.studio?.request)) { 결과.건너뜀.push(`${의뢰번호}: 제작을 시작한 의뢰`); continue; }몸 = 짓기();if (!몸.look.length && !몸.sound) continue;답 = await 보내기(); }
         const 전 = (지금꾸러미().look || []).length;project = 답.project || project;
         결과.더함 += Math.max(0, (지금꾸러미().look || []).length - 전) || 0;
-        if (몸.sound && 지금꾸러미().sound?.assetId === 몸.sound.assetId) { 결과.소리 = true;지문표[소리글열쇠] = { 글: 몸.글지문 };지문바뀜 = true; }
+        if (몸.sound && 지금꾸러미().sound?.assetId === 몸.sound.assetId) 결과.소리 = true;
         // 실제로 룩 보드에 든 장만 그 자리 파일의 「넣은 내용」으로 적는다.
         const 든 = new Set((지금꾸러미().look || []).map((x) => x.assetId));
         for (const [후보, id] of 몸.짝) if (든.has(id) && 후보.지문 && 지문표[후보.열쇠]) { 지문표[후보.열쇠] = { ...지문표[후보.열쇠], 장: 후보.지문 };지문바뀜 = true; }
@@ -309,8 +314,12 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
     }
   } finally {
     if (실행 && 장부바뀜) { try { 장부쓰기(방, 장부); } catch { /* 다음 회차에 다시 거절당하면 그때 */ } }
-    // 지문 기억은 이번 회차에 본 파일만 남긴다(지운 파일 · 다른 회차가 건너뛴 폴더의 옛 줄이 쌓이지 않게). 시험 회차(실행 아님)는 쓰지 않는다.
-    if (실행 && (지문바뀜 || Object.keys(지문표).some((k) => !본열쇠.has(k)))) { try { 장부쓰기(방, Object.fromEntries(Object.entries(지문표).filter(([k]) => 본열쇠.has(k))), '지문.json'); } catch { /* 다음 회차에 다시 읽는다 */ } }
+    // 지문 기억 정리: 이번 회차에 목록을 다 읽은 폴더에서 사라진 파일과, 뿌리에서 사라진 폴더의 기억만 지운다.
+    // 들르지 않은 의뢰(번호 지정 실행, 건너뛴 의뢰, 서버 문제로 멈춘 뒤의 폴더)의 기억은 그대로 둔다(구현 검수 GA1 · CA1). 시험 회차(실행 아님)는 쓰지 않는다.
+    // 「#소리글/<폴더>」는 앞 판이 남긴 소리 설명 기억이다(지금은 쓰지 않음). 그 폴더를 훑거나 폴더가 사라지면 저절로 지워진다.
+    const 주인 = (k) => (k.startsWith('#소리글/') ? k.slice('#소리글/'.length) : k.split('/')[0]);
+    const 버림 = (k) => !본열쇠.has(k) && (훑은.has(주인(k)) || !있는폴더.has(주인(k)));
+    if (실행 && (지문바뀜 || Object.keys(지문표).some(버림))) { try { 장부쓰기(방, Object.fromEntries(Object.entries(지문표).filter(([k]) => !버림(k))), '지문.json'); } catch { /* 다음 회차에 다시 읽는다 */ } }
     풀기();
   }
   return 결과;

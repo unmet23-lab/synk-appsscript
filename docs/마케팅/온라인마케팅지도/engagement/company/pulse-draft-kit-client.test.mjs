@@ -9,7 +9,7 @@ const {draftModel,deskModel}=await import('./public/pulse-app/room-view.mjs');
 const {draftView}=await import('./public/pulse-app/film-views.mjs');
 const {dialogContent}=await import('./public/pulse-app/views.mjs');
 const {deskView}=await import('./public/pulse-app/desk-view.mjs');
-const {draftKitPanel,kitImages,kitSounds,draftKitValues}=await import('./public/pulse-app/preview-view.mjs');
+const {draftKitPanel,kitImages,kitSounds,draftKitValues,kitUploadMemory,fileSha256}=await import('./public/pulse-app/preview-view.mjs');
 
 const at=new Date(Date.now()-3600000).toISOString();
 const media=(id,mimeType,extra={})=>({id,fileName:`${id}.${mimeType.split('/')[1]}`,mimeType,byteSize:10,url:`/pulse/api/studio/media/${id}`,...extra});
@@ -145,10 +145,38 @@ test('구현 검수 고침: 가편집 시계는 소리를 기다리는 동안 �
   assert.ok(film.includes("if(audio&&broken){broken=false;try{audio.load();}catch{}}")&&film.includes("if(error?.name==='NotAllowedError'){silent(from,t('브라우저가 소리 재생을 막아서 소리 없이 흐름을 보여 드려요.'));return;}")&&film.includes("mine!==run||!playing||!voiced||error?.name==='AbortError'"));
   // 소리를 못 읽으면 화면에 보이던 시각에서 잇는다 — 다시 불러오다 실패한 소리의 0초로 되감기지 않게(카본 A4)
   assert.ok(film.includes("if(playing&&voiced)silent(held,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));")&&film.includes('held=from;let waitSince=performance.now();'));
-  // 다시 누른 올리기는 올라간 자료를 쓰고, 저장한 뒤에는 그 기억을 지운다(CA3 · GA2). 편집 권한이 없으면 보내지 않는다(CA4)
-  assert.ok(app.includes('ids.push(await kitUpload(file,keys))')&&app.includes('await kitUpload(file,keys):picked')&&app.includes('for(const key of keys)kitUploads.delete(key)'));
+  // 다시 누른 올리기 기억(kitUploadMemory)을 쓰고 저장이 끝나면 지운다(CA3 · GA2 · GA3 · GA8). 편집 권한이 없으면 보내지 않는다(CA4)
+  assert.ok(app.includes('kitUploadMemory({hash:fileSha256,upload:file=>uploadStaffMedia(file)})')&&app.includes('ids.push(await kitUpload(file))')&&app.includes('await kitUpload(file):picked')&&app.includes('kitUploads?.clear();')&&app.includes("mutate(()=>kitSaved(studioAction('draft_kit_save',kit)),{message})"));
   assert.ok(app.includes('{if(s.canEdit&&!s.demo)await draftKitSubmit(type,form,values);return;}')&&app.includes('{if(s.canEdit&&!s.demo)await draftKitMove('));
   // 빈 소리 파일은 알리고, 사진 상품은 소리 번역 빠짐을 세지 않고, 고칠 곳이 남으면 승인을 보내지 않는다(카본)
   assert.ok(app.includes("if(file&&!file.size){notice('빈 파일이에요. 다른 소리 파일을 골라 주세요.');return;}")&&app.includes('!photo&&!!kit.sound?.trMissing')&&app.includes("onApprove:(state,parts={})=>{"));
   assert.ok(film.includes("playAll(event.target.closest('[data-draft-do]'))"),'누른 단추로 초점을 돌려준다');
+});
+
+test('꾸러미 올리기 다시 누르기 기억: 내용까지 같은 파일만 올라간 자료를 다시 쓰고, 저장 뒤에는 모두 잊는다(구현 검수 GA3 · GA8)',async()=>{
+  const sums=new Map(),sent=[];let next=0;
+  const memory=kitUploadMemory({hash:async file=>sums.get(file)??'',upload:async file=>{sent.push(file.name);return `asset-${++next}`;}});
+  const file=(name,sum,extra={})=>{const value={name,size:10,lastModified:1000,...extra};sums.set(value,sum);return value;};
+  const a=file('질감.png','aaa'),again=file('질감.png','aaa'),other=file('질감.png','bbb'),blind=file('질감.png','');
+  const first=await memory.put(a,'P1',[]);
+  assert.equal(first,'asset-1');
+  // 저장이 409로 막힌 뒤 같은 파일을 다시 고르면 올라간 자료를 쓴다
+  assert.equal(await memory.put(again,'P1',[{id:'asset-1'}]),'asset-1');
+  // 서버에 없는 자료는 다시 쓰지 않는다
+  assert.equal(await memory.put(again,'P1',[]),'asset-2');
+  // 이름 · 크기 · 시각이 같아도 내용이 다른 파일은 새로 올린다
+  assert.equal(await memory.put(other,'P1',[{id:'asset-2'}]),'asset-3');
+  // 지문을 못 만들면 다시 쓰지 않는다
+  assert.equal(await memory.put(blind,'P1',[{id:'asset-3'}]),'asset-4');
+  assert.equal(await memory.put(blind,'P1',[{id:'asset-4'}]),'asset-5');
+  // 기억은 프로젝트마다 따로다
+  assert.equal(await memory.put(again,'P2',[{id:'asset-5'}]),'asset-6');
+  assert.equal(await memory.put(again,'P2',[{id:'asset-6'}]),'asset-6');
+  // 저장이 끝나면 모두 잊는다 — 같은 파일도 다음에는 새로 올린다
+  memory.clear();assert.equal(memory.size,0);
+  assert.equal(await memory.put(again,'P2',[{id:'asset-6'}]),'asset-7');
+  assert.equal(sent.length,7);
+  // 브라우저 지문: 내용의 sha256, 지문을 못 만들면 빈 글
+  assert.equal(await fileSha256(new Blob(['abc'])),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  assert.equal(await fileSha256({arrayBuffer:async()=>{throw new Error('읽기 실패');}}),'');
 });

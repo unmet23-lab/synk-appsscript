@@ -90,7 +90,8 @@ export function applyDraftKitAction({studio,input,staff,stamp,locale='ko'}){
   studio.draftKit={revision:before.revision+1,look,sound,seen:remember(before.seen,[...look.map(item=>item.assetId),sound?.assetId]),at:stamp.at,by:stamp.authorName};
 }
 // 드라이브 가져오기의 더하기: 룩 보드 장은 넣어 본 적 없는 그림만 끝에 더하고(여덟 장까지), replaces가 지금 꾸러미의 그림이면 그 장의 그림만 갈아 끼운다
-// (같은 이름의 파일을 고쳐 넣은 때 — 갈래 · 설명 · 번역은 그대로, 설명이 새로 왔으면 설명을 바꾸고 번역을 뗀다). 소리는 넣어 본 적 없는 파일일 때만 바꾼다.
+// (같은 이름의 파일을 고쳐 넣은 때 — 갈래 · 설명 · 번역은 그대로, 설명이 빈 장만 새 설명을 받는다). 소리는 넣어 본 적 없는 파일일 때만 바꾸고,
+// 지금 소리에 설명이 있으면 그 설명과 번역을 그대로 둔다. 직원이 앱에서 적은 글은 드라이브가 어떤 길로도 바꾸지 않는다(Fable 설계 검토 1218c).
 // 꾸러미를 읽은 때와 쓰는 때가 한 트랜잭션이라, 그사이 직원이 고친 설명 · 번역을 덮지 않는다(Fable 설계 검토 CA6).
 function addFromDrive(studio,request,before,input,stamp){
   if(!Array.isArray(input.look)||input.look.length>20)throw fail('더할 룩 보드 칸을 확인해 주세요.');
@@ -103,7 +104,8 @@ function addFromDrive(studio,request,before,input,stamp){
     const note=clean(item.note,LOOK_NOTE,'룩 보드 설명');
     if(look.some(value=>value.assetId===asset.id)||seen.has(asset.id))continue;
     const old=typeof item.replaces==='string'?look.find(value=>value.assetId===item.replaces):null;
-    if(old){old.assetId=asset.id;if(note&&note!==old.note){old.note=note;delete old.tr;}seen.add(asset.id);changed=true;continue;}
+    // 갈아 끼울 때는 그림만 바꾸고 직원이 적은 설명과 번역은 지킨다. 설명이 빈 장만 새 설명을 받는다(구현 검수 GA2 · GA6 · GA9).
+    if(old){old.assetId=asset.id;if(note&&!old.note){old.note=note;delete old.tr;}seen.add(asset.id);changed=true;continue;}
     if(look.length>=LOOK_MAX)continue;
     look.push({id:randomUUID(),assetId:asset.id,aspect:item.aspect,note});seen.add(asset.id);changed=true;
   }
@@ -111,9 +113,10 @@ function addFromDrive(studio,request,before,input,stamp){
   if(input.sound!==undefined&&input.sound!==null){
     if(!object(input.sound)||Object.keys(input.sound).some(key=>!['assetId','note'].includes(key)))throw fail('가편집 소리 칸을 확인해 주세요.');
     const asset=kitAsset(studio,input.sound.assetId,'sound');
-    // 고친 가편집을 새 파일로 넣은 때: 설명이 새로 왔으면 설명을 바꾸고 번역을 떼고, 오지 않았으면 직원이 적은 설명과 번역을 그대로 둔다(Claude 구현 검수 CB1).
+    // 고친 가편집을 새 파일로 넣은 때: 지금 소리에 설명이 있으면 그 설명과 번역을 그대로 둔다(Claude 구현 검수 CB1, Fable 설계 검토 1218c).
+    // 소리가 없었거나 설명이 비어 있을 때만 새 설명을 받는다 — PC 기억을 잃어도 옛 설명 파일이 직원 글을 덮지 않게.
     const note=clean(input.sound.note,SOUND_NOTE,'가편집 설명');
-    if(!photoPackage(request)&&before.sound?.assetId!==asset.id&&!seen.has(asset.id)){const kept=before.sound&&(!note||note===before.sound.note)?{note:before.sound.note||'',...(before.sound.tr?{tr:before.sound.tr}:{})}:{note};sound={assetId:asset.id,...kept};seen.add(asset.id);changed=true;}
+    if(!photoPackage(request)&&before.sound?.assetId!==asset.id&&!seen.has(asset.id)){const kept=before.sound?.note?{note:before.sound.note,...(before.sound.tr?{tr:before.sound.tr}:{})}:{note};sound={assetId:asset.id,...kept};seen.add(asset.id);changed=true;}
   }
   if(!changed)return;
   studio.draftKit={revision:before.revision+1,look,sound,seen:remember([],[...seen]),at:stamp.at,by:stamp.authorName};

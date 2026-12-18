@@ -56,8 +56,8 @@ test('가져오기: 보이기만은 올리지 않고, 실행은 룩 보드 · �
   const call = async (p, body, csrf = '') => { const r = await fetch(base + p, { method: 'POST', headers: { Origin: app.origin, 'Content-Type': 'application/json', ...(jar.length ? { Cookie: jar.join('; ') } : {}), ...(csrf ? { 'X-Pulse-CSRF': csrf } : {}) }, body: JSON.stringify(body) }); for (const line of r.headers.getSetCookie?.() || []) jar.push(line.split(';')[0]); return r.json(); };
   const draft = (await call('/pulse/api/request/start', {})).draft;
   const sent = await call('/pulse/api/request/submit', { answers: ANSWERS }, draft.csrf);
-  const 보낸 = [], 판409글 = '그사이 다른 창이나 고객이 내용을 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.';let 가짜409 = 0, 사이에 = null, 가짜409글 = 판409글, 가짜시작 = false;
-  const ws = new Workspace(app.origin, { base, fetchImpl: async (url, init = {}) => { 보낸.push({ url: String(url), method: init.method || 'GET', body: typeof init.body === 'string' ? init.body : '' }); if (가짜409 > 0 && init.method === 'POST' && /studio\/media$/.test(String(url))) { 가짜409--; if (사이에) { const 할일 = 사이에; 사이에 = null; await 할일(); } return new Response(JSON.stringify({ error: 가짜409글 }), { status: 409, headers: { 'content-type': 'application/json' } }); } if (가짜시작 && !init.method && /\/studio$/.test(String(url))) { const r = await fetch(url, init), j = await r.json();j.project.studio.request.rounds = [...(j.project.studio.request.rounds || []), { kind: 'images', approvedAt: '2026-12-19T00:00:00.000Z' }];return new Response(JSON.stringify(j), { status: r.status, headers: { 'content-type': 'application/json' } }); } return fetch(url, init); } });
+  const 보낸 = [], 판409글 = '그사이 다른 창이나 고객이 내용을 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.';let 가짜409 = 0, 사이에 = null, 가짜409글 = 판409글, 가짜시작 = false, 가짜상태 = 409;
+  const ws = new Workspace(app.origin, { base, fetchImpl: async (url, init = {}) => { 보낸.push({ url: String(url), method: init.method || 'GET', body: typeof init.body === 'string' ? init.body : '' }); if (가짜409 > 0 && init.method === 'POST' && /studio\/media$/.test(String(url))) { 가짜409--; if (사이에) { const 할일 = 사이에; 사이에 = null; await 할일(); } return new Response(JSON.stringify({ error: 가짜409글 }), { status: 가짜상태, headers: { 'content-type': 'application/json' } }); } if (가짜시작 && !init.method && /\/studio$/.test(String(url))) { const r = await fetch(url, init), j = await r.json();j.project.studio.request.rounds = [...(j.project.studio.request.rounds || []), { kind: 'images', approvedAt: '2026-12-19T00:00:00.000Z' }];return new Response(JSON.stringify(j), { status: r.status, headers: { 'content-type': 'application/json' } }); } return fetch(url, init); } });
   await ws.useSession(token);
   const 줄들 = await 의뢰.목록(ws);
   // 드라이브(임시 폴더): 룩보드 셋(하나는 설명) · 가편집 둘(늦은 것이 소리) · 자료 영상 하나 · 받지 않는 형식 · 바로가기 · 숨김
@@ -292,7 +292,7 @@ test('가져오기: 보이기만은 올리지 않고, 실행은 룩 보드 · �
   assert.equal(올림수(), 전올림5 + 1, '409를 받은 한 번뿐이다');assert.equal(자료이름('시작사이.png').length, 0);
   assert.ok(시작.건너뜀.some((s) => s.endsWith('제작을 시작한 의뢰')));
   fs.rmSync(path.join(칸('자료'), '시작사이.png'));
-  // GA8 · GA11 · CA4: 직원이 앱에서 고친 소리 설명과 번역은, 설명 파일을 그대로 둔 채 같은 이름의 소리만 다시 내보내도 지킨다. 설명 파일을 고치면 그 설명을 보낸다
+  // GA8 · GA11 · CA4: 직원이 앱에서 고친 소리 설명과 번역은, 같은 이름의 소리를 다시 내보내도, 설명 파일을 고쳐도 지킨다. 서버가 설명이 있는 소리의 글을 지킨다(Fable 설계 검토 1218c)
   for (const 이름 of fs.readdirSync(칸('가편집'))) fs.rmSync(path.join(칸('가편집'), 이름));
   const 소리 = path.join(칸('가편집'), '가편집.wav'), 소리글 = path.join(칸('가편집'), '가편집.txt'), 때맞춤 = (ms) => { for (const f of [소리, 소리글]) if (fs.existsSync(f)) fs.utimesSync(f, new Date(지금2 - ms), new Date(지금2 - ms)); };
   fs.writeFileSync(소리, wav(11));fs.writeFileSync(소리글, '첫 소리');때맞춤(200000);
@@ -306,11 +306,35 @@ test('가져오기: 보이기만은 올리지 않고, 실행은 룩 보드 · �
   assert.equal(꾸러미().sound.note, '목소리와 음악', '설명 파일이 그대로면 직원 설명을 지킨다');
   fs.writeFileSync(소리, wav(13));fs.writeFileSync(소리글, '새로 고친 설명');때맞춤(100000);
   await 드라이브.가져오기(ws, 줄들, 옵2);
-  assert.equal(자료지문(꾸러미().sound.assetId), sha(wav(13)));assert.equal(꾸러미().sound.note, '새로 고친 설명', '설명 파일을 고치면 그 설명을 보낸다');
+  assert.equal(자료지문(꾸러미().sound.assetId), sha(wav(13)));assert.equal(꾸러미().sound.note, '목소리와 음악', '설명이 있는 소리는 설명 파일을 고쳐도 직원 설명을 지킨다(PC 기억에 기대지 않는다)');
   // CA2: 오래된 빈 설명 파일은 빈 설명으로 읽고, 오래된 빈 소리 파일은 까닭과 함께 건너뛰어 가편집 소리를 막지 않는다
   fs.writeFileSync(path.join(칸('자료'), '오래빈설명.png'), 그림('old-empty-note'));fs.writeFileSync(path.join(칸('자료'), '오래빈설명.txt'), '');
   fs.writeFileSync(path.join(칸('가편집'), '빈소리.wav'), '');fs.writeFileSync(소리, wav(14));때맞춤(90000);
   const 오래빈 = await 드라이브.가져오기(ws, 줄들, { ...옵2, 지금: Date.now() + 11 * 60 * 1000 }); // 빈 파일들이 10분 넘게 그대로인 회차
   assert.equal(자료이름('오래빈설명.png').length, 1, '오래된 빈 설명 파일은 그림을 막지 않는다');
   assert.ok(오래빈.건너뜀.some((s) => /빈소리\.wav: 빈 파일/.test(s)));assert.equal(자료지문(꾸러미().sound.assetId), sha(wav(14)), '빈 소리 파일이 가편집 소리를 막지 않는다');
+  // GA1 · CA1: 들르지 않은 의뢰의 지문 기억(넣은 내용, 앞 판이 남긴 소리 설명 줄)은 지우지 않는다 — 건너뛴 폴더, 번호를 준 실행, 서버 문제로 멈춘 회차. 뿌리에서 사라진 폴더의 기억만 지운다
+  const 남폴더 = 'P-0000-0A0B 남의 의뢰', 남열쇠 = `${남폴더}/룩보드/질감.png`, 남글열쇠 = `#소리글/${남폴더}`;
+  fs.mkdirSync(path.join(뿌리, 남폴더, '룩보드'), { recursive: true });
+  fs.writeFileSync(path.join(장부방, '지문.json'), JSON.stringify({ ...지문들(), [남열쇠]: { 표: '1:2:3', sha: 'a'.repeat(64), 장: 'b'.repeat(64) }, [남글열쇠]: { 글: 'c'.repeat(64) } }));
+  const 남기억 = () => [지문들()[남열쇠]?.장, 지문들()[남글열쇠]?.글];
+  const 건너뜀회차 = await 드라이브.가져오기(ws, 줄들, 옵2);
+  assert.ok(건너뜀회차.건너뜀.some((s) => s.startsWith('P-0000-0A0B: 작업실에 없는 의뢰')));
+  assert.deepEqual(남기억(), ['b'.repeat(64), 'c'.repeat(64)], '건너뛴 의뢰의 기억은 그대로');
+  await 드라이브.가져오기(ws, 줄들, { ...옵2, 번호: sent.number });
+  assert.deepEqual(남기억(), ['b'.repeat(64), 'c'.repeat(64)], '번호를 준 실행은 다른 의뢰의 기억을 지우지 않는다');
+  // 룩 보드 맨 앞 차례의 새 그림을 올리다 서버가 500으로 멈추면, 그 뒤 차례 파일(질감_결.png)의 기억과 다른 의뢰의 기억이 그대로다
+  const 앞그림 = path.join(칸('룩보드'), '가_새.png');fs.writeFileSync(앞그림, 그림('first500'));fs.utimesSync(앞그림, new Date(지금2 - 120000), new Date(지금2 - 120000));
+  const 결기억 = 지문들()[결열쇠];assert.ok(결기억?.장);
+  가짜상태 = 500;가짜409 = 1;
+  await assert.rejects(드라이브.가져오기(ws, 줄들, 옵2), (e) => e.status === 500);
+  가짜상태 = 409;가짜409 = 0;
+  assert.deepEqual(지문들()[결열쇠], 결기억, '멈춘 회차가 뒤 차례 파일의 기억을 지우지 않는다');
+  assert.deepEqual(남기억(), ['b'.repeat(64), 'c'.repeat(64)]);
+  fs.rmSync(앞그림);
+  // 뿌리에서 사라진 폴더의 기억은 지운다
+  fs.rmSync(path.join(뿌리, 남폴더), { recursive: true, force: true });
+  await 드라이브.가져오기(ws, 줄들, 옵2);
+  assert.deepEqual(남기억(), [undefined, undefined], '사라진 폴더의 기억은 지운다');
+  assert.deepEqual(지문들()[결열쇠], 결기억, '훑은 폴더에 남은 파일의 기억은 그대로');
 });

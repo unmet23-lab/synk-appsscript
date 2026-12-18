@@ -93,6 +93,24 @@ export function draftKitPanel(s){
     <p class="small kit-drive">드라이브 <b>SYNK PULSE 1차안/${esc(number)}/룩보드</b>${photo?'':'나 <b>가편집</b>'} 폴더에 넣으면 10분 안에 여기로 들어와요. 앱에서 뺀 그림은 다시 들어오지 않아요.</p>
   </section>`;
 }
+// 꾸러미 올리기의 다시 누르기 기억: 여러 장을 올리다 끊기거나 저장이 막힌 뒤 같은 파일을 다시 고르면 올라간 자료를 다시 쓴다(구현 검수 CA3).
+// 이름 · 크기 · 시각에 내용 지문까지 같은 파일만 다시 쓰고(같은 꼴의 다른 파일은 새로 올린다), 저장이 끝나면 모두 잊는다(구현 검수 GA3 · GA8).
+export function kitUploadMemory({hash,upload}){
+  const known=new Map();
+  return {
+    async put(file,projectId,assets=[]){
+      const key=`${projectId}:${file.name}:${file.size}:${file.lastModified}`,seen=known.get(key),sum=await hash(file);
+      if(seen&&sum&&seen.sum===sum&&assets.some(asset=>asset.id===seen.id))return seen.id;
+      const id=await upload(file);known.set(key,{id,sum});return id;
+    },
+    clear(){known.clear();},
+    get size(){return known.size;},
+  };
+}
+// 파일 내용의 sha256(16진). 브라우저가 지문을 못 만들면 빈 글 — 그때는 다시 쓰지 않고 새로 올린다.
+export async function fileSha256(file){
+  try{const subtle=globalThis.crypto?.subtle;if(!subtle)return '';const bytes=new Uint8Array(await subtle.digest('SHA-256',await file.arrayBuffer()));return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');}catch{return '';}
+}
 // 꾸러미 폼의 지금 값 → 서버 draft_kit_save 꼴. order: 줄 순서를 바꾼 목록(앞으로 · 빼기), sound: undefined면 폼 그대로, null이면 뺀다.
 export function draftKitValues(form,{order=null,sound,tr=false}={}){
   const rows=[...form.querySelectorAll('[data-kit-row]')].map(row=>{const value=name=>row.querySelector(`[name="${name}"]`)?.value??'';return {...(row.dataset.id?{id:row.dataset.id}:{}),assetId:row.dataset.asset,aspect:value('aspect'),note:value('note').trim(),...(tr?{translation:{note:value('noteTr').trim(),...(row.querySelector('[name="trOk"]')?.checked?{confirm:true}:{})}}:{})};});

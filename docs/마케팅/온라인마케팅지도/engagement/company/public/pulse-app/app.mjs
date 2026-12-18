@@ -1,5 +1,5 @@
 import {request as networkRequest,parseInvite,PulseError,clock,esc,marketingList,marketingReport,peopleList,errorText} from './api.mjs';
-import {draftKitValues} from './preview-view.mjs';
+import {draftKitValues,kitUploadMemory,fileSha256} from './preview-view.mjs';
 import {createCompanyEntryReceiver} from './entry-handoff.mjs';
 import {formatInviteCode} from './entry-code.mjs';
 import {refreshCasting,takeCastingValues,syncCastingChoices,readCastingCode,applyCastingItem,castingCodeResult} from './casting-view.mjs';
@@ -360,29 +360,25 @@ const draftBoss=()=>s.mode==='staff'&&!!s.project?.studio?.request?.draftReview&
 // 1차안 꾸러미(12-18 설계 룩보드_가편집_드라이브_설계_20261218.md): 꾸러미 칸(preview-view.mjs draftKitPanel)의 동작. 저장은 draft_kit_save 하나다.
 const kitForm=()=>main.querySelector('form[data-form="draft-kit"]');
 const kitNow=()=>{const form=kitForm(),tr=!!staffLocale();return form?draftKitValues(form,{tr}):{look:[],sound:null};};
-const kitSave=(kit,message)=>mutate(()=>studioAction('draft_kit_save',kit),{message});
-// 여러 장을 올리다 끊기거나 저장이 409로 막힌 뒤 다시 누르면, 이미 올라간 파일은 그 자료를 다시 쓴다(구현 검수 CA3).
-// 저장이 끝나면 그 기억을 지운다 — 기억은 끊긴 뒤 다시 누를 때만 쓴다. 이름 · 크기 · 시각이 같은 다른 파일을 나중에 고르면 새로 올린다(구현 검수 GA2).
-const kitUploads=new Map();
-async function kitUpload(file,keys){
-  const key=`${s.project?.id}:${file.name}:${file.size}:${file.lastModified}`,known=kitUploads.get(key);keys.push(key);
-  if(known&&(s.project?.studio?.assets||[]).some(asset=>asset.id===known))return known;
-  const id=await uploadStaffMedia(file);kitUploads.set(key,id);return id;
-}
-const kitSaved=async(keys,saving)=>{const result=await saving;for(const key of keys)kitUploads.delete(key);return result;};
+// 다시 누른 올리기는 내용까지 같은 파일만 올라간 자료를 다시 쓰고, 꾸러미 저장이 끝나면 그 기억을 모두 지운다(구현 검수 CA3 · GA2 · GA3 · GA8).
+// 처음 쓸 때 만든다(모듈을 읽는 때는 아무것도 부르지 않는다).
+let kitUploads=null;
+const kitUpload=file=>(kitUploads??=kitUploadMemory({hash:fileSha256,upload:file=>uploadStaffMedia(file)})).put(file,s.project?.id,s.project?.studio?.assets||[]);
+const kitSaved=async saving=>{const result=await saving;kitUploads?.clear();return result;};
+const kitSave=(kit,message)=>mutate(()=>kitSaved(studioAction('draft_kit_save',kit)),{message});
 async function draftKitSubmit(type,form,values){
   if(type==='draft-kit'){await kitSave(draftKitValues(form,{tr:!!staffLocale()}),'1차안 꾸러미를 저장했어요. 손님에게는 대표 승인 뒤에 보여요.');return;}
   if(type==='draft-kit-add'){
     const files=Array.from(form.elements.files?.files||[]),picked=String(values.assetId||''),kit=kitNow();
     if(!files.length&&!picked){notice('더할 그림을 올리거나 골라 주세요.');return;}
     if(kit.look.length+files.length+(picked?1:0)>8){notice('룩 보드는 8장까지 넣을 수 있어요.');return;}
-    await mutate(async()=>{for(const file of files)validateFile(file,{imageOnly:true});const ids=picked?[picked]:[],keys=[];for(const file of files)ids.push(await kitUpload(file,keys));return kitSaved(keys,studioAction('draft_kit_save',{...kit,look:[...kit.look,...ids.map(assetId=>({assetId,aspect:values.aspect||'mood',note:''}))]}));},{form,message:'룩 보드에 더했어요.'});
+    await mutate(async()=>{for(const file of files)validateFile(file,{imageOnly:true});const ids=picked?[picked]:[];for(const file of files)ids.push(await kitUpload(file));return kitSaved(studioAction('draft_kit_save',{...kit,look:[...kit.look,...ids.map(assetId=>({assetId,aspect:values.aspect||'mood',note:''}))]}));},{form,message:'룩 보드에 더했어요.'});
     return;
   }
   const file=form.elements.file?.files?.[0],picked=String(values.assetId||''),kit=kitNow();
   if(!file&&!picked){notice('소리 파일을 올리거나 골라 주세요.');return;}
   if(file&&!file.size){notice('빈 파일이에요. 다른 소리 파일을 골라 주세요.');return;}
-  await mutate(async()=>{if(file){if(file.size>100*1024*1024)throw new PulseError('파일은 100MB까지 올릴 수 있어요.');if(!['audio/mpeg','audio/wav','audio/x-wav'].includes(file.type))throw new PulseError('가편집 소리는 MP3나 WAV 파일로 골라 주세요.');}const keys=[],assetId=file?await kitUpload(file,keys):picked,same=kit.sound?.assetId===assetId;return kitSaved(keys,studioAction('draft_kit_save',{...kit,sound:same?kit.sound:{assetId,note:''}}));},{form,message:'가편집 소리를 두었어요.'});
+  await mutate(async()=>{if(file){if(file.size>100*1024*1024)throw new PulseError('파일은 100MB까지 올릴 수 있어요.');if(!['audio/mpeg','audio/wav','audio/x-wav'].includes(file.type))throw new PulseError('가편집 소리는 MP3나 WAV 파일로 골라 주세요.');}const assetId=file?await kitUpload(file):picked,same=kit.sound?.assetId===assetId;return kitSaved(studioAction('draft_kit_save',{...kit,sound:same?kit.sound:{assetId,note:''}}));},{form,message:'가편집 소리를 두었어요.'});
 }
 async function draftKitMove(action,index){
   const kit=kitNow();

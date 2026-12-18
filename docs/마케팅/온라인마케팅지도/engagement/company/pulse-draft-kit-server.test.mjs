@@ -278,10 +278,10 @@ test('영어 프로젝트의 드라이브 더하기: 같은 이름 그림 · 새
   assert.deepEqual([studio.draftKit.look[0].assetId,studio.draftKit.look[0].note,studio.draftKit.look[0].tr.note],['img2','따뜻한 색','Warm colors']);
   assert.deepEqual([studio.draftKit.sound.assetId,studio.draftKit.sound.note,studio.draftKit.sound.tr.note],['snd2','목소리','Voice']);
   assert.equal(fresh().look[0].trMissing,undefined);assert.equal(fresh().sound.trMissing,undefined);
-  // 새 설명이 오면 설명을 바꾸고 번역을 뗀다 — 직원 보기가 번역을 다시 넣으라고 알린다
+  // 갈아 끼우는 그림과 새 소리 파일은 새 설명이 와도 직원이 적은 설명과 번역을 지킨다(구현 검수 GA2 · GA6 · GA9, Fable 설계 검토 1218c)
   run({action:'draft_kit_add',look:[{assetId:'img3',aspect:'mood',note:'차가운 유리',replaces:'img2'}],sound:{assetId:'snd3',note:'새 목소리'}});
-  assert.equal(studio.draftKit.look[0].note,'차가운 유리');assert.equal('tr' in studio.draftKit.look[0],false);assert.equal(fresh().look[0].trMissing,true);
-  assert.equal(studio.draftKit.sound.note,'새 목소리');assert.equal('tr' in studio.draftKit.sound,false);assert.equal(fresh().sound.trMissing,true);
+  assert.deepEqual([studio.draftKit.look[0].assetId,studio.draftKit.look[0].note,studio.draftKit.look[0].tr.note],['img3','따뜻한 색','Warm colors']);assert.equal(fresh().look[0].trMissing,undefined);
+  assert.deepEqual([studio.draftKit.sound.assetId,studio.draftKit.sound.note,studio.draftKit.sound.tr.note],['snd3','목소리','Voice']);assert.equal(fresh().sound.trMissing,undefined);
   // 한국어만 고친 낡은 번역: 같은 글로 다시 저장해도 낡은 채이고, 「맞아요」에 표시하면 지금 설명의 번역이 된다(CB3)
   const id=studio.draftKit.look[0].id;
   run({action:'draft_kit_save',look:[{id,assetId:'img3',aspect:'mood',note:'차가운 유리',translation:{note:'Cold glass'}}],sound:null});
@@ -306,4 +306,25 @@ test('영어 프로젝트의 드라이브 더하기: 같은 이름 그림 · 새
   assert.deepEqual(fresh().look.map(item=>item.trMissing),[true,undefined],'다른 장의 id를 붙여도 옛 영어는 새 설명의 번역이 아니다');
   // 같은 장 id를 두 장에 주면 막는다
   assert.throws(()=>run({action:'draft_kit_save',look:[{id,assetId:'img3',aspect:'mood',note:'가',translation:{note:'A'}},{id,assetId:'img1',aspect:'color',note:'나',translation:{note:'B'}}],sound:null}),err=>err.status===400);
+});
+
+test('드라이브 더하기: 설명이 빈 장과 소리만 새 설명을 받고, 설명이 있는 장과 소리는 그대로다(구현 검수 GA2, Fable 설계 검토 1218c)',()=>{
+  const studio=emptyPulseStudio();
+  studio.request={schemaVersion:1,number:'P-1',status:'confirmed',confirmedAt:'2026-12-18T00:00:00.000Z',answers:{...emptyRequestAnswers(),modelChoice:'none',contactLocale:'ko'},files:[],asks:[],notes:[],rounds:[]};
+  studio.assets=['a1','a2','b1','b2'].map(id=>({id,mimeType:'image/png',fileName:id+'.png',byteSize:10,author:'staff'}));
+  const stamp={author:'staff',authorId:'u1',authorName:'담당자',at:'2026-12-18T01:00:00.000Z'};
+  const run=input=>applyDraftKitAction({studio,input,staff:true,stamp,locale:'ko'});
+  run({action:'draft_kit_save',look:[{assetId:'a1',aspect:'texture',note:''},{assetId:'b1',aspect:'color',note:'직원 설명'}],sound:null});
+  run({action:'draft_kit_add',look:[{assetId:'a2',aspect:'mood',note:'드라이브 설명',replaces:'a1'},{assetId:'b2',aspect:'mood',note:'옛 설명 파일',replaces:'b1'}]});
+  assert.deepEqual(studio.draftKit.look.map(item=>[item.assetId,item.aspect,item.note]),[['a2','texture','드라이브 설명'],['b2','color','직원 설명']]);
+  studio.assets.push(...['s1','s2','s3'].map(id=>({id,mimeType:'audio/wav',fileName:id+'.wav',byteSize:10,author:'staff'})));
+  const look=()=>studio.draftKit.look.map(({id,assetId,aspect,note})=>({id,assetId,aspect,note}));
+  run({action:'draft_kit_add',look:[],sound:{assetId:'s1',note:'드라이브 소리'}});
+  assert.equal(studio.draftKit.sound.note,'드라이브 소리','소리가 없었으면 설명 파일의 설명을 받는다');
+  run({action:'draft_kit_save',look:look(),sound:{assetId:'s1',note:''}});
+  run({action:'draft_kit_add',look:[],sound:{assetId:'s2',note:'새 설명'}});
+  assert.equal(studio.draftKit.sound.note,'새 설명','설명이 빈 소리는 새 설명을 받는다');
+  run({action:'draft_kit_save',look:look(),sound:{assetId:'s2',note:'직원 소리 설명'}});
+  run({action:'draft_kit_add',look:[],sound:{assetId:'s3',note:'옛 설명 파일'}});
+  assert.deepEqual([studio.draftKit.sound.assetId,studio.draftKit.sound.note],['s3','직원 소리 설명'],'설명이 있는 소리는 새 파일이 와도 직원 설명을 지킨다');
 });
