@@ -420,17 +420,18 @@ const 줄키 = (줄) => (/^gemini-([a-z]+)$/.exec(String(줄 || '')) || [])[1] |
 
 const 태스크계정값 = (계정) => crypto.createHash('sha256').update(String(계정 || '').trim().toLowerCase()).digest('hex');
 
-// 오리진에서 확인한 가족만, 등록 순으로 한 계정씩. 일반 웹 작업의 역할별 빈자리 선택은 유지한다.
+// 오리진에서 확인한 계정만 등록 순으로 후보에 넣는다. 일반 웹 작업의 역할별 빈자리 선택은 유지한다.
 function 태스크가족(고른, 대조) {
   if (대조 === undefined) return null;
   const 값 = String(대조).split(',');
   if (!고른?.length || 값.length !== 고른.length || 값.some(v => !/^[a-f0-9]{64}$/.test(v))
     || new Set(고른).size !== 고른.length || new Set(값).size !== 값.length) throw Error('태스크 가족 계정 확인 필요');
   const 표 = new Map(고른.map((k, i) => ['gemini-' + k, 값[i]]));
+  const 후보줄 = (후보, 쉼) => [...표.keys()].filter(줄 => 후보.includes(줄) && !쉼(줄));
   return {
     등록: 고른.map((key, i) => ({ key, id: 값[i] })),
     맞음: (줄, 계정, 서버) => !서버 && !!계정 && 표.get(줄) === 태스크계정값(계정),
-    첫줄: (후보, 쉼) => [...표.keys()].filter(줄 => 후보.includes(줄) && !쉼(줄)).slice(0, 1),
+    후보줄, 첫줄: (후보, 쉼) => 후보줄(후보, 쉼).slice(0, 1),
   };
 }
 
@@ -772,11 +773,13 @@ function 차례(args) {
 
 // 서기 = ''(첫 줄 a만) · '여러줄'(모든 줄 가운데 먼저 비는 줄) · '줄:c,d'(그 줄만 — 보낸 줄 읽기 · 고른 줄) — 차례.py 기다리기의 --여러줄 · --줄(11-12).
 // 옛 이름 '두줄' · 'b줄만'(11-12 19시 판)도 받는다
-function 차례기다리기(이름, 할일, 서기 = '') {
+function 차례기다리기(이름, 할일, 서기 = '', 태스크 = null) {
   if (서기 === true) 서기 = '여러줄'; // 옛 부름(참거짓)
   const 깃발 = 서기 === '여러줄' || 서기 === '두줄' ? ['--여러줄'] : 서기 === 'b줄만' ? ['--줄', 'b'] : /^줄:[a-z,]+$/.test(서기) ? ['--줄', 서기.slice(2)] : [];
   return new Promise((resolve, reject) => {
-    const args = ['-X', 'utf8', 차례경로(), 'gemini', '기다리기', 이름, 할일, ...깃발];
+    const args = 태스크 && 깃발[0] === '--줄' && 깃발[1].includes(',')
+      ? ['-X', 'utf8', '-B', path.join(__dirname, 'lib', '태스크차례.py'), 차례경로(), 이름, 할일, 깃발[1], ...(태스크.병렬 ? [태스크.병렬] : [])]
+      : ['-X', 'utf8', 차례경로(), 'gemini', '기다리기', 이름, 할일, ...깃발];
     const child = spawn('python', args, { windowsHide: true });
     const 흘림 = (d) => { for (const l of String(d).split(/\r?\n/)) if (l.trim()) console.log(`  차례 · ${l.trim()}`); };
     child.stdout.on('data', 흘림);
@@ -998,7 +1001,7 @@ function 태스크기록(j, r) {
   const 태스크 = path.basename(path.dirname(j.out));
   if (!/^[0-9a-f]{24}$/.test(태스크)) return {};
   const 한도 = 쉼까닭(r) === '한도';
-  return { 태스크, ...(한도 ? { 꼴: '한도', 전송전: j.할일 === '보내기' && !r.보냄 && !fs.existsSync(표시경로(j.out)) } : {}) };
+  return { 태스크, ...(j.시간기록 || {}), ...(한도 ? { 꼴: '한도', 전송전: j.할일 === '보내기' && !r.보냄 && !fs.existsSync(표시경로(j.out)) } : {}) };
 }
 
 function 쓰임기록(줄, 계정, 이름, j, r, 역할 = '', 곳 = '') {
@@ -1433,6 +1436,10 @@ async function 한건(job, u, mode, 계정, 전체 = [job], 선택 = {}) {
   if (run.그만) return { 결과: '실패', 까닭: '차례를 잃어 올리기 잠금 기다리기를 그만뒀다(보내지 않음)' };
   const 붙기실패 = /Failed to connect|ego_cli bootstrap/i.test(run.출력); // 이름 붙은 ego가 꺼졌거나 판이 다르다(브라우저 노트 11-09)
   let r = 결과가르기(run.출력, fs.existsSync(표시경로(job.out)), 새답(job.out, 시작));
+  if (job.시간기록 && mode === '보내기') {
+    const t = Number(/^\s*\{"step":"clicking","전송시도":(\d{13}),/m.exec(run.출력)?.[1]);
+    if (t >= 시작 && t <= Date.now()) job.시간기록.전송시도 = t;
+  }
   // 마감 뒤 풀림 · 끔인데 결과가 「실패」 — 실행기를 껐거나 실패 줄이 없으면 올리기 시간 넘김. 마감 즈음 제 까닭으로 실패한 건(실패 줄이 있음)은 실패 그대로(한 번 다시 한다)
   if (run.넘김 === '올리기' && r.결과 === '실패' && (run.죽임 || !/"step":"fail"/.test(run.출력))) r = { 결과: '올리기 시간 넘김', 까닭: `올리기가 상한 ${run.상한분}분 안에 보내기 앞까지 못 갔다 — 실행기를 끄고 잠금을 풀었다(보내지 않음 · 다시 부르면 다시 보낸다)` };
   if (r.결과 === '받음') fs.rmSync(표시경로(job.out), { force: true }); // 답을 썼는데 표시가 남은 판 — 다음 부름이 읽기로 가지 않게
@@ -1525,7 +1532,7 @@ async function 돌리기(jobs, o, 처음) {
   // 큰 일 오류가 난 줄(j.피할줄 — 12-17)은 그 일의 보내기에서 비켜 간다. 비켜 갈 줄이 하나도 없으면 그대로 쓴다(그것 때문에 멈추지 않는다)
   const 가능줄 = (j, 쉬어도 = '') => {
     const 다 = 쓸줄(j, 보낼줄(쉬어도), 줄계정).filter((줄) => !줄안됨(줄));
-    if (가족 && j.할일 === '보내기') return 가족.첫줄(다, 줄 => 줄 !== 쉬어도 && 줄쉼(줄));
+    if (가족 && j.할일 === '보내기') return 가족.후보줄(다, 줄 => 줄 !== 쉬어도 && 줄쉼(줄));
     if (j.할일 === '읽기' || !(j.피할줄 || []).length) return 다;
     const 남 = 다.filter((x) => !j.피할줄.includes(x));
     return 남.length ? 남 : 다;
@@ -1581,20 +1588,21 @@ async function 돌리기(jobs, o, 처음) {
       if (!남은.length) break;
       const 설줄 = new Set(남은.flatMap((j) => 가능줄(j)));
       // 역할이 먼저 쓸 계정 차례로 쓴다(12-07) — 차례.py가 빈 줄이 여럿이면 이 차례로 잡는다. 읽기만 남았으면 보낸 줄뿐이다
-      const 설 = 역할줄차례(줄들, 역할).filter((l) => 설줄.has(l.줄));
+      const 설 = 가족 ? [...설줄].map(줄 => 줄들.find(l => l.줄 === 줄)) : 역할줄차례(줄들, 역할).filter((l) => 설줄.has(l.줄));
       서기 = `줄:${설.map((l) => l.키).join(',')}`;
       // 설 때 쉬지 않던 줄 — 잡고 보니 쉬고 있으면 줄에서 기다리는 사이 쉬게 된 것이다(아래 쉼 헛잡음). 읽기 때문에 선 쉬는 줄과 모든 줄이 쉬어 선 줄은 빠진다
       설안쉼 = 설.filter((l) => !줄쉼(l.줄)).map((l) => l.줄);
     }
     let u = Number(o.u), 계정 = o.계정 || '', 줄 = 'gemini-a', 서버 = '';
     if (!o.차례없이) {
-      await 차례기다리기(이름, 할일글, 서기);
+      const 새태스크 = 가족 && 남은[0].할일 === '보내기';
+      await 차례기다리기(이름, 할일글, 서기, 새태스크 ? { 병렬: o.태스크병렬 } : null);
       const 줄글 = 차례(['계정', 이름]).out;
       u = 계정번호(줄글);
       계정 = 계정이름(줄글);
       줄 = 줄표(줄글) || 'gemini-a';
       서버 = 줄서버(줄글);
-      if (가족 && !가족.맞음(줄, 계정, 서버)) {
+      if (가족 && (!가족.맞음(줄, 계정, 서버) || !서기.slice(2).split(',').includes(줄키(줄)))) {
         차례(['내려놓기', 이름]);
         throw Error('대기 중 태스크 가족 계정이 바뀌어 전송 중지. 계정 확인 필요');
       }
@@ -1626,6 +1634,10 @@ async function 돌리기(jobs, o, 처음) {
         if (k < 0) break;
         const j0 = 남은.splice(k, 1)[0];
         const j = o.차례없이 ? j0 : { ...j0, ...줄자리(줄, j0, 서버), ...(가족 ? { 등록: 가족.등록 } : {}) };
+        if (가족 && j.할일 === '보내기') {
+          const 배정방식 = o.태스크병렬 ? '병렬' : 줄 === 설안쉼[0] ? '순서' : '대기확장';
+          j.시간기록 = { 배정방식, 대기시작: 처음시각, 배정시각: 시작 };
+        }
         if (!o.차례없이) 쓴공간.set(j.space, j.서버 || '');
         건 += 1;
         한일 += 1;

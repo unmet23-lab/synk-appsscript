@@ -1,6 +1,6 @@
 'use strict';
 
-// Claude Code와 Codex의 공용 입구. 공개 가능한 독립 과제 한 건만 stdin으로 받는다.
+// Claude Code와 Codex의 공용 입구. 공개 가능한 독립 과제를 표준 입력으로 받는다.
 // 브라우저, 계정 대기열과 보냄 표시는 아르곤웹이 맡는다. 파일 첨부와 API 대체 호출은 없다.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -13,7 +13,7 @@ const { 웹먼저인가 } = require('./lib/카본웹먼저.js');
 const 샌드박스 = path.join(os.homedir(), 'workspace', 'mcp-sandbox');
 const 기본폴더 = path.join(샌드박스, 'origin-tasks');
 const 번호꼴 = /^[a-f0-9]{24}$/;
-const 안내 = '공개 가능한 독립 과제를 UTF-8 표준 입력으로 주고 --공개업무 또는 --미리보기, 이미 맡긴 일은 --회수 <번호>를 쓴다.';
+const 안내 = 'UTF-8 표준 입력으로 한 건은 --공개업무 또는 --미리보기, 독립적인 글 2~5개의 JSON 배열은 --병렬업무, 기존 요청은 --회수 <번호>를 쓴다.';
 
 function 공개문안(글) {
   const 본문 = String(글 || '').replace(/\r\n?/g, '\n').trim();
@@ -76,7 +76,7 @@ function 결과읽기(out, 번호) {
   return { 상태: '완료', 번호, 대화, 답 };
 }
 
-async function 분배({ 글, 회수, 미리보기 = false }, {
+async function 분배({ 글, 회수, 미리보기 = false, 병렬 = false }, {
   폴더 = 기본폴더, 실행 = 아르곤웹돌리기, 사용 = 웹먼저인가, 알림 = () => {},
 } = {}) {
   if (회수 !== undefined && !번호꼴.test(회수)) throw Error('회수 번호를 확인해 주세요.');
@@ -108,8 +108,9 @@ async function 분배({ 글, 회수, 미리보기 = false }, {
     const 원문 = 기록.prompt.split('\n').slice(3).join('\n');
     if (JSON.stringify(작업내용(원문, 번호)) !== JSON.stringify(기록)) throw Error('의뢰 기록이 변경돼 중단했습니다.');
   }
-  알림('오리진 태스크 ' + 번호 + (회수 ? ' 결과 확인' : ' 대기열 등록'));
+  알림('오리진 태스크 ' + 번호 + (회수 ? ' 결과 확인' : ' 대기열 등록'), 번호);
   const 인자 = [require.resolve('./아르곤웹.js'), 회수 ? '읽기' : '보내기', 작업파일, '--역할', '기본', ...계정인자];
+  if (병렬 && !회수) 인자.push('--태스크병렬', 병렬);
   const { 꼬리 } = await 실행({ 작업파일, 인자, 표시파일: 표시, 보낸뒤ms: 25 * 60000 });
   if (자리확인(out, false)) return 결과읽기(out, 번호);
   const 사유 = /권한 창|권한창|permission prompt|초기 안내 승인 필요/i.test(꼬리) ? '권한 확인 필요' :
@@ -121,14 +122,42 @@ async function 분배({ 글, 회수, 미리보기 = false }, {
   return { 상태: 대기 ? '대기' : 보냄 || 사유.includes('확인 필요') ? '확인필요' : '로컬', 번호, 사유 };
 }
 
+async function 동시분배(글들, 설정 = {}) {
+  if (!Array.isArray(글들) || 글들.length < 2 || 글들.length > 5 || !Array.from(글들).every(x => typeof x === 'string')) throw Error(안내);
+  // 전부 검사하기 전에는 첫 건도 넘기지 않는다. 한 건이 실패해도 다른 결과는 입력 순서대로 보존한다.
+  const 목록 = 글들.map(공개문안);
+  if (new Set(목록.map(x => x.normalize('NFKC').replace(/\s+/g, ' '))).size !== 목록.length) throw Error('같은 업무가 두 번 들어 있습니다.');
+  const 결과 = await Promise.all(목록.map(async (글, i) => {
+    let 번호;
+    try {
+      return await 분배({ 글, 병렬: `${i + 1}/${목록.length}` }, { ...설정, 알림: (말, id) => {
+        번호 = id;
+        설정.알림?.(`[${i + 1}/${목록.length}] ${말}`, id);
+      } });
+    } catch {
+      return 번호 ? { 상태: '확인필요', 번호, 사유: '처리 중단. 다시 보내지 말고 이 번호로만 확인하세요.' }
+        : { 상태: '로컬', 사유: '전송 전 등록과 작업 위치 확인 필요' };
+    }
+  }));
+  const 상태 = ['확인필요', '로컬', '대기'].find(s => 결과.some(r => r.상태 === s)) || '완료';
+  return { 상태, 결과 };
+}
+
 async function main(args) {
   const [명령, 번호] = args;
   const 회수 = 명령 === '--회수';
-  if (회수 ? args.length !== 2 : (args.length !== 1 || !['--공개업무', '--미리보기'].includes(명령) || process.stdin.isTTY)) throw Error(안내);
-  const r = await 분배({ 글: 회수 ? undefined : fs.readFileSync(0, 'utf8'), 회수: 번호, 미리보기: 명령 === '--미리보기' }, { 알림: s => console.error(s) });
+  if (회수 ? args.length !== 2 : (args.length !== 1 || !['--공개업무', '--병렬업무', '--미리보기'].includes(명령) || process.stdin.isTTY)) throw Error(안내);
+  const 글 = 회수 ? undefined : fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, '');
+  const 설정 = { 알림: s => console.error(s) };
+  let r;
+  if (명령 === '--병렬업무') {
+    let 목록;
+    try { 목록 = JSON.parse(글); } catch { throw Error(안내); }
+    r = await 동시분배(목록, 설정);
+  } else r = await 분배({ 글, 회수: 번호, 미리보기: 명령 === '--미리보기' }, 설정);
   console.log(JSON.stringify(r));
   if (!['완료', '미리보기'].includes(r.상태)) process.exitCode = r.상태 === '대기' ? 3 : 2;
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exitCode = 2; });
-module.exports = { 분배, 공개문안, 작업내용, 결과읽기, 태스크인자 };
+module.exports = { 분배, 동시분배, 공개문안, 작업내용, 결과읽기, 태스크인자 };

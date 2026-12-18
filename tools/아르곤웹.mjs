@@ -1017,7 +1017,7 @@ if (mode === "읽기") {
     누름 = true;
     if (감시) clearTimeout(감시);
     await writeMark(null); // 이 뒤로 끝나면 부르는 쪽은 다시 보내지 않는다
-    log({ step: "clicking", 첨부칩: s.chips, 모드: s.mode });
+    log({ step: "clicking", ...(J.태스크 ? { 전송시도: Date.now() } : {}), 첨부칩: s.chips, 모드: s.mode });
     await 올리기풀기(); // 올리기 · 썸네일 뒤 기다림 · 지시문 넣기가 끝났다 — 누르기 전에 다음 올리기에 넘긴다(답을 기다리는 동안 쥐지 않는다)
     let clickErr = "";
     await 알림막기(); // 누르기 바로 앞 — Gemini가 보낸 직후 알림 권한을 묻는다(12-09). 다른 줄 실행이 끝나며 풀렸을 수 있어 다시 건다

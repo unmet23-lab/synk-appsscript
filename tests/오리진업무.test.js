@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const 웹 = require('../tools/아르곤웹.js');
-const { 분배, 작업내용, 공개문안, 결과읽기, 태스크인자 } = require('../tools/오리진업무.js');
+const { 분배, 동시분배, 작업내용, 공개문안, 결과읽기, 태스크인자 } = require('../tools/오리진업무.js');
 const 글 = '재고 10개에서 3개를 팔고 1개를 반품받았다. 남은 재고와 검산 방법을 적어 줘.';
 const 주소 = 'https://gemini.google.com/u/2/app/abc0123456789def';
 const 사용 = () => true;
@@ -38,6 +38,8 @@ test('가족 설정은 등록된 계정만 순서대로 허용하고 로그인 �
   assert.equal(태스크인자(폴더, { 줄: 'gemini-e', 계정이름: 'teste' })[1], 'e');
   assert.throws(() => 태스크인자(폴더, { 줄: 'gemini-e', 계정이름: '다름' }), /확인 필요/);
   assert.deepEqual(그룹.첫줄(['gemini-e', 'gemini-a', 'gemini-d'], () => false), ['gemini-a']);
+  assert.deepEqual(그룹.후보줄(['gemini-e', 'gemini-z', 'gemini-a', 'gemini-d'], x => x === 'gemini-d'), ['gemini-a', 'gemini-e']);
+  assert.deepEqual(그룹.후보줄(['gemini-a', 'gemini-d'], () => true), []);
   fs.writeFileSync(설정, JSON.stringify([등록[0], 등록[0]]));
   await assert.rejects(분배({ 글 }, { 폴더, 사용, 실행: () => assert.fail() }), /가족 계정 설정/);
 });
@@ -99,6 +101,41 @@ test('실제 한도 문구만 기록하고 보내기 이후와 서버 오류, �
   assert.deepEqual(웹.태스크기록(일, { 결과: '멈춤', 까닭: '계정 확인 필요' }), { 태스크: 번호 });
   assert.deepEqual(웹.태스크기록(일, { 결과: 'Gemini 오류', 까닭: '오류가 발생했습니다' }), { 태스크: 번호 });
   assert.deepEqual(웹.태스크기록({ ...일, 태스크: false }, 한도), {});
+});
+
+test('병렬 업무는 중복과 민감한 항목 한 개도 전체 등록 전에 거부한다', async t => {
+  const 폴더 = 임시(t, true);
+  let calls = 0;
+  for (const 묶음 of [[글], [글, 글.replace(' ', '  ')], [글, '.env'], [글, null], Array(6).fill(글), 글]) {
+    await assert.rejects(동시분배(묶음, { 폴더, 사용, 실행: () => { calls++; } }));
+  }
+  assert.equal(calls, 0);
+  assert.deepEqual(fs.readdirSync(폴더), ['family.json']);
+});
+
+test('병렬은 각자 한 번씩 전송하고 늦은 답과 미확정 건을 입력 순서대로 돌려준다', async t => {
+  const 폴더 = 임시(t, true), 호출 = [];
+  let release;
+  const 응답 = new Promise(resolve => { release = resolve; });
+  const 실행 = async ({ 작업파일, 인자 }) => {
+    const id = path.basename(path.dirname(작업파일));
+    const i = 호출.push({ id, 인자 });
+    if (i === 1) await 응답;
+    if (i === 2) throw Error('실행 중단');
+    답쓰기(웹.작업읽기(작업파일).out, id, '결과 ' + i);
+    return { 꼬리: '' };
+  };
+  const p = 동시분배([글, '두 번째', '세 번째'], { 폴더, 사용, 실행 });
+  assert.equal(호출.length, 3);
+  assert.deepEqual(호출.map(x => 웹.parseArgs(x.인자.slice(1)).태스크병렬), ['1/3', '2/3', '3/3']);
+  assert.ok(호출.every(x => x.인자[1] === '보내기'));
+  assert.equal(new Set(호출.map(x => x.id)).size, 3);
+  release();
+  const r = await p;
+  assert.equal(r.상태, '확인필요');
+  assert.deepEqual(r.결과.map(x => x.번호), 호출.map(x => x.id));
+  assert.deepEqual(r.결과.map(x => x.답 || x.상태), ['결과 1', '확인필요', '결과 3']);
+  assert.equal(호출.length, 3);
 });
 
 test('웹 대기열로 한 번 전송하고 답이 사라진 경우 같은 번호로만 회수한다. 완료 답은 양쪽 세션이 다시 읽는다', async t => {

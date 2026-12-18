@@ -2218,6 +2218,13 @@ const 가짜차례py = [
   "    남김({'cmd': cmd, '키': a[2], '까닭': ' '.join(a[3:])})",
   "elif cmd == '보기':",
   "    for k, v in 줄.items(): print(f'[gemini-{k} {v[0]}] 잠금: 비어 있음')",
+  "MULTI = '여러줄'",
+  "class Res:",
+  "    def __init__(self, name): self.keys = list(줄)",
+  "def wait(res, name, what, pick):",
+  "    import subprocess",
+  "    keys = ','.join(k for k in pick[2] if k in pick[1])",
+  "    return subprocess.call([sys.executable, '-X', 'utf8', __file__, 'gemini', '기다리기', name, what, '--줄', keys])",
 ].join('\n');
 // 가짜 ego — 어느 ego(메인 · 서버 이름)로 불렸는지와 JOB(u · 계정 · 공간 · 프로필 · 줄)을 남기고, 보내기는 표시(줄 · 계정 이름)를 쓴 뒤 답을 쓴다.
 // FAKE_WRONG_ACCOUNT=<계정 이름>이면 그 계정 확인에서 멈추고, FAKE_SORRY=<계정 이름>이면 로봇 확인으로 멈추고, FAKE_NO_CONNECT=<ego>면 「Failed to connect」로
@@ -3278,11 +3285,29 @@ test('권한 창 결과(12-09) — 보내기 전이면 「권한창」(그 줄 3
   assert.equal(웹.쉼분.권한창, 30);
 });
 
-test('오리진 가족 태스크는 한도 전에는 첫 계정에만 서고, 전송 전 한도를 확인할 때만 다음 계정에 한 번 맡긴다', async () => {
+test('오리진 병렬 업무는 쉬는 줄을 제외한 등록 순으로 빈 줄을 찾고 보낸 계정에서만 답을 읽는다', async () => {
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const 목록 = 웹.줄들읽기();
+    const 줄 = ['d', 'a', 'e'].map(k => 목록.find(l => l.키 === k));
+    웹.줄쉬게('gemini-a', '서버오류');
+    const 옵션 = { 태스크병렬: '2/2', 줄: 'd,a,e', 태스크대조: 줄.map(l => 웹.태스크계정값(l.계정)).join(',') };
+    const j = 웹.작업만들기({ 태스크: true, files: [], prompt: '공개 계산', out: 'batch.md' }, dir, '계산');
+    assert.equal(await 웹.돌리기([j], 옵션, '보내기'), 0, 찍힘.join('\n'));
+    assert.deepEqual(본.차례().map(x => x.깃발), [['--줄', 'e']]);
+    assert.deepEqual(본.쓰임().map(x => x.줄), ['gemini-e']);
+    const j2 = { ...j, out: path.join(dir, 'pending.md') };
+    fs.writeFileSync(웹.표시경로(j2.out), JSON.stringify({ 줄: 줄[0].줄, 계정이름: 줄[0].계정, 대화: 'https://gemini.google.com/u/4/app/fedcba98' }));
+    await 웹.돌리기([j2], 옵션, '읽기');
+    assert.deepEqual(본.차례().at(-1).깃발, ['--줄', 'd']);
+    assert.equal(본.ego().at(-1).mode, '읽기');
+  }, { 환경: { FAKE_LANE: 'e' } });
+});
+
+test('오리진 가족 태스크는 첫 계정부터 기다리고 전송 전 한도에서 다음 계정에 한 번 맡긴다', async () => {
   await 여러줄시험(async (dir, 찍힘, 본) => {
     const 계정 = 웹.줄들읽기().filter(l => ['a', 'd', 'e'].includes(l.키));
     process.env.FAKE_LIMIT = 계정[0].계정;
-    const 옵션 = { 이름: 'family-test', 줄: 계정.map(l => l.키).join(','), 태스크대조: 계정.map(l => 웹.태스크계정값(l.계정)).join(',') };
+    const 옵션 = { 줄: 계정.map(l => l.키).join(','), 태스크대조: 계정.map(l => 웹.태스크계정값(l.계정)).join(',') };
     const 작업 = n => 웹.작업만들기({ 태스크: true, files: [], prompt: '공개 계산', out: n + '.md' }, dir, '계산');
     assert.equal(await 웹.돌리기([작업(1)], 옵션, '보내기'), 0, 찍힘.join('\n'));
     assert.deepEqual(본.차례().map(x => x.깃발), [['--줄', 'a'], ['--줄', 'd']]);
