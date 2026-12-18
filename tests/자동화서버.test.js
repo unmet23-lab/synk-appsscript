@@ -6253,9 +6253,13 @@ test('팁 판단의 실제 포집분을 공유 스풀에서 찾아 기본 스풀
     assert.equal(fs.statSync(trace).mode & 0o777, 0o660);
   }
   write(path.join(primary, 'deferred', 'seg-1-1.jsonl'), '{}\n');
+  // 드레인은 서비스 홈(HOME)의 SYNK_보안/원장스풀도 함께 센다. Git Bash가 HOME을 넘기는 Windows PC처럼
+  // 실제 홈 스풀이 있는 곳에서도 시험이 그 스풀을 읽지 않게, process.env의 HOME 대신 빈 임시 홈을 준다.
+  const home = path.join(w.d, 'home');
+  fs.mkdirSync(home);
   const called = [];
   const d = await 실행('ledger-drain', {}, { ...m.deps,
-    env: { ...m.deps.env, SYNK_SUPABASE_URL: 'https://local.invalid', SYNK_SUPABASE_SERVICE_ROLE_KEY: 'dummy' },
+    env: { ...m.deps.env, HOME: home, SYNK_SUPABASE_URL: 'https://local.invalid', SYNK_SUPABASE_SERVICE_ROLE_KEY: 'dummy' },
     run: async (_, args) => {
       assert.equal(args[1], '--스풀');
       called.push(args[2]);
