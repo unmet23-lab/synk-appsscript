@@ -201,6 +201,13 @@ test('원격정리명령: 남은 작업의 세션을 멈춘 뒤 폴더를 지우
   const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : '/bin/bash';
   if (!fs.existsSync(bash)) return t.skip('bash 없음');
   // ps · pkill만 가짜로 바꾸고, 살아 있는 진짜 프로세스의 /proc 시작 시각과 견준다(Git Bash도 /proc이 있다).
+  // 정리 앞의 표식 파일과 /proc 시작 시각, 정리 뒤의 시작 시각을 표준 오류로 남겨, 깨진 판에서 어느 조건이 어긋났는지 보이게 한다
+  // (12-18 윈도우 CI에서 「시작 시각이 같으면 멈춘다」가 한 번 빈 출력으로 깨졌는데 이 PC에서는 재현되지 않았다). 세션은 위의 가짜 ps가
+  // 정하는 값이라 남기지 않는다.
+  let 진단 = '';
+  const 시작시각읽기 = '$(sed "s/^.*) //" /proc/$W/stat 2>/dev/null | awk \'{print $20}\')';
+  const 정리앞진단 = `DM=$(cat ~/render-jobs/r-1-abc/.active.pid 2>/dev/null); DA=${시작시각읽기}`;
+  const 진단줄 = `printf '진단 W=[%s] T=[%s] 표식=[%s] 정리앞시작=[%s] 정리뒤시작=[%s]\\n' "$W" "$T" "$DM" "$DA" "${시작시각읽기}" >&2`;
   const 돌림 = (작업세션, 표식) => {
     const 집 = 임시폴더(t);
     const 일 = path.join(집, 'render-jobs', 'r-1-abc');
@@ -213,12 +220,13 @@ test('원격정리명령: 남은 작업의 세션을 멈춘 뒤 폴더를 지우
       `ps() { if [ "$4" = "$W" ]; then echo " ${작업세션}"; else echo " 99"; fi; }`,
       'pkill() { echo "PKILL $*"; }',
     ].join('\n');
-    const r = require('node:child_process').spawnSync(bash, ['-c', `${앞}\n${s}\nkill $W`], { env: { ...process.env, HOME: 집.replace(/\\/g, '/') }, encoding: 'utf8', windowsHide: true, timeout: 60000 });
+    const r = require('node:child_process').spawnSync(bash, ['-c', `${앞}\n${정리앞진단}\n${s}\n${진단줄}\nkill $W`], { env: { ...process.env, HOME: 집.replace(/\\/g, '/') }, encoding: 'utf8', windowsHide: true, timeout: 60000 });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(fs.existsSync(일), false, '작업 폴더를 지운다');
+    진단 = String(r.stderr || '').trim();
     return r.stdout.trim();
   };
-  assert.equal(돌림('77', '$W $T'), 'PKILL -KILL -s 77', '시작 시각이 같으면 멈춘다');
+  assert.equal(돌림('77', '$W $T'), 'PKILL -KILL -s 77', `시작 시각이 같으면 멈춘다 · ${진단}`);
   assert.equal(돌림('77', '$W 1$T'), '', '시작 시각이 다름(PID 재할당)');
   assert.equal(돌림('77', '$W'), '', '시작 시각 없음');
   assert.equal(돌림('77', '$W x'), '', '시작 시각 꼴이 틀림');
