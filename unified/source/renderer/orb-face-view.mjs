@@ -842,7 +842,9 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (disposed || !options.solioFeedback) return false;
     let storage = null;
     try { storage = win.localStorage || null; } catch { storage = null; }
-    if (!fbView) fbView = mountSolioFeedback({ doc, api: options.solioFeedback, storage, reduced: () => reduced(), onClose: () => onAction('feedback-closed') });
+    // settle: 창이 이 앱 화면을 찍기 전에, 메뉴가 닫히며 줄어드는 구를 서둘러 끝내고(0.32초 안) 멎기를 기다린다(화면 사진, 12-18)
+    if (!fbView) fbView = mountSolioFeedback({ doc, api: options.solioFeedback, storage, reduced: () => reduced(), onClose: () => onAction('feedback-closed'),
+      settle: () => { if (!stage.moving) return null; stage.hurry(stage.pose); return new Promise(resolve => { const t0 = Date.now(), tick = () => (!stage.moving || Date.now() - t0 > 900 ? resolve() : win.setTimeout(tick, 30)); tick(); }); } });
     return fbView.open();
   }
   /* 기능별 첫 진입 안내: 내 PC 진단 판 위와 작업 지침 내보내기 창 앞. 누르면 컨트롤러(feature-tour)가 저장한다 */

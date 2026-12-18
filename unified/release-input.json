@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "product": "platform",
   "channel": "preview",
-  "version": "0.6.9",
-  "releaseId": "platform-preview-0.6.9",
-  "buildId": "20261218.3",
+  "version": "0.6.10",
+  "releaseId": "platform-preview-0.6.10",
+  "buildId": "20261219.1",
   "manifestUrl": "https://synk.im/desktop/releases/preview.json",
   "baselines": [
     {
@@ -63,7 +63,7 @@
     }
   ],
   "electronVersion": "44.10.0",
-  "sourceHash": "22918f212b2c37d4b8360541f6f5a295bd4a7d125442b0d0c1409bcda82ffaef",
+  "sourceHash": "f7c78bef926f78ad5a7a1cd8024af77eb4f8e06780bf05e9a7331466999e07ea",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -1122,8 +1122,8 @@
     },
     {
       "path": "renderer/orb-face-view.mjs",
-      "bytes": 308298,
-      "sha256": "b64026d9e1e0d155d3d3268b99eda19eced58f3ecdca1544e2578f5fda976029"
+      "bytes": 308714,
+      "sha256": "8a6d4bd0369305029c251908311a4e810e33eba756a8f139655c5c188d4ea68c"
     },
     {
       "path": "renderer/orb-face.css",
@@ -1422,18 +1422,18 @@
     },
     {
       "path": "renderer/solio-feedback-view.mjs",
-      "bytes": 13172,
-      "sha256": "ef68a912f3d289347394ada76e61bd348a654c612999f9a79c6bed2e8360adbb"
+      "bytes": 25599,
+      "sha256": "b83a3bdd2b759f72eb23ea132071dc7b0f787ba765cec8640c719415abf5e6c1"
     },
     {
       "path": "renderer/solio-feedback.css",
-      "bytes": 13994,
-      "sha256": "bb56a834555b472f998cd3d55749bc6511b621021d300defd34c00a2e392c7da"
+      "bytes": 20318,
+      "sha256": "827bf0030ba8fe9d77d4f3b708b1bd7581492ceb48d3bd57439af5ddc6d3ad15"
     },
     {
       "path": "renderer/solio-feedback.mjs",
-      "bytes": 11506,
-      "sha256": "494212be6128d8f67bd309f5f2bf8208b5cab61b9bbfb8229fe3996b9011f3d6"
+      "bytes": 22130,
+      "sha256": "af6acf379401dc32cfc53ae82e6b48299b3470b07dab61ecda4568a66aa60cc5"
     },
     {
       "path": "renderer/solio-finished.mjs",
@@ -2012,8 +2012,8 @@
     },
     {
       "path": "src/channel-owners.json",
-      "bytes": 11724,
-      "sha256": "198250a071be5840f7e3fa9a0e507d869c142df4784cf3d85ea401cd21aaeb55"
+      "bytes": 11803,
+      "sha256": "4b411a6160e3e9c7270bb2541cc066ac9cf88abf74ea318369630e63d4c34df9"
     },
     {
       "path": "src/chatgpt-connection.cjs",
@@ -2412,8 +2412,8 @@
     },
     {
       "path": "src/main.cjs",
-      "bytes": 251872,
-      "sha256": "91a1b40f11a41adf8dcb20cb9dad2c3d754219707616b9b28d5045de6a236d42"
+      "bytes": 252441,
+      "sha256": "a26e16f7dbfced1df9e449fcd1ab184d04af15697351b304957a4118ba7fd862"
     },
     {
       "path": "src/messenger-teacher.cjs",
@@ -3132,8 +3132,8 @@
     },
     {
       "path": "src/preload.cjs",
-      "bytes": 147573,
-      "sha256": "a726c0500484f7593f14e07b9a922622701a13cc195fee9a446f26601925da8f"
+      "bytes": 148347,
+      "sha256": "79418480504ffcd7670d62a2943af690dd415309ce99cfc2cb423d5af89c241f"
     },
     {
       "path": "src/product-main.cjs",
@@ -3527,8 +3527,8 @@
     },
     {
       "path": "src/solio-feedback.cjs",
-      "bytes": 5811,
-      "sha256": "0ab1ebe047ded06c3d4a803fba6e6c8ff1bcb8c30cf06013dbcdaec7850abca2"
+      "bytes": 10837,
+      "sha256": "2ebd9781379945ca4058bd5a4a92e6f3205f32b0b9962f8bd7cb69bcee840ad9"
     },
     {
       "path": "src/solio-journey-text.cjs",
