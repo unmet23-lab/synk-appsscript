@@ -1416,6 +1416,26 @@ test('GPT 계정 고르기(11-18 — 90% 문턱 없음): Pro이고 주간 · 5�
   assert.equal(GPT계정가리기([계정(null, 'pro', 30), 계정('bake3', 'pro', 50)]).이름, null, '덜 쓴 계정부터');
   assert.equal(GPT계정가리기([계정(null, 'pro', 100), 계정('bake3', 'pro', null)]), null, '다 쓴 계정과 못 읽은 계정은 고르지 않는다');
   assert.equal(GPT계정가리기([계정(null, 'pro', 40, 100), 계정('bake2', 'pro', 95, 10)]).이름, 'bake2', '5시간 몫이 다 찬 계정은 넘긴다');
+  // 12-18 실제 값: 본 계정 · bake2 prolite 4% · bake1 · bake3 pro 100% — Pro Lite도 Pro 구독이라 몫이 남은 prolite를 고른다
+  assert.equal(GPT계정가리기([계정(null, 'prolite', 4), 계정('bake3', 'pro', 100), 계정('bake2', 'prolite', 4), 계정('bake1', 'pro', 100)]).이름, null, '몫이 남은 prolite 계정을 고른다');
+  assert.equal(GPT계정가리기([계정('bake2', 'ProLite', 10), 계정('bake1', 'pro', 50)]).이름, 'bake2', '요금제 글의 대소문자는 가리지 않는다');
+  assert.equal(GPT계정가리기([계정(null, 'plus', 0), 계정('bake2', 'free', 0), 계정('bake3', '', 0), 계정('bake1', null, 0)]), null, 'plus · free · 빈 값 · 미확인은 여전히 고르지 않는다');
+  assert.equal(GPT계정가리기([계정('bake2', ['prolite'], 4), 계정('bake3', { toString: () => 'pro' }, 4)]), null, '문자열이 아닌 요금제는 글로 바꿔 받지 않는다(GA1)');
+});
+
+test('GPT 골라부르기(12-18 prolite GA2): 사진에서 몫을 못 읽은 Pro Lite 계정도 따로 다시 읽어, 몫이 남았으면 그 계정을 부른다', async () => {
+  const api = await tool();
+  const 계정 = (이름, 요금제, 주간사용) => ({ 이름, home: 이름, 요금제, 주간사용, 다섯시간사용: 0, 응답: true });
+  const 읽은 = [], 부른 = [];
+  const r = await api.GPT골라부르기({ prompt: 'x' }, {
+    읽기: async () => [계정(null, 'prolite', null), 계정('bake1', 'pro', 100)],
+    하나읽기: async 이름 => { 읽은.push(이름); return 계정(이름, 'prolite', 7); },
+    부르기: async ({ 계정: a }) => { 부른.push(a.이름); return { text: '{}', selectedModel: `m · ${a.이름}`, invocationStarted: true }; },
+    몫읽기: async () => ({ 주간: 0.07 }),
+  });
+  assert.deepEqual(읽은, [null], '몫을 못 읽은 prolite 본 계정만 따로 다시 읽는다');
+  assert.deepEqual(부른, [null], '다시 읽어 몫이 남은 prolite 계정을 부른다');
+  assert.equal(r.selectedModel, 'm · null');
 });
 
 test('보내는 중 표시·지적표 잠금: 답을 기다리는 묶음은 관문을 막고, 주인 없는 표시·잠금은 걷는다, GPT 0건이어도 GPT지적표.md', async t => {
@@ -1848,6 +1868,8 @@ test('GPT 한도 생략 후속(11-18 GA1~GA7): 까닭 글 · 옛 90% 기록 · �
   assert.equal(종류(api.GPT계정없음글([계정('bake2', 'pro', 100), 계정('bake3', 'pro', 40, 100)])), '한도');
   assert.equal(종류(api.GPT계정없음글([계정(null, 'pro', null), 계정('bake3', 'pro', 100)])), null, '몫을 못 읽은 Pro 계정이 있으면 한도가 아니다');
   assert.equal(종류(api.GPT계정없음글([계정('bake1', 'plus', 0)])), '로그인', 'Pro 로그인이 없으면 로그인 막힘이다');
+  assert.equal(종류(api.GPT계정없음글([계정('bake2', 'prolite', 100), 계정('bake1', 'plus', 0)])), '한도', 'prolite만 있고 다 찼으면 로그인이 아니라 한도다');
+  assert.equal(종류(api.GPT계정없음글([계정('bake2', 'prolite', null), 계정('bake3', 'pro', 100)])), null, '몫을 못 읽은 prolite 계정이 있으면 한도가 아니다');
   assert.equal(종류(api.GPT계정없음글([])), '로그인');
   // GA2: 11-17까지 90% 문턱이 남긴 옛 글은 한도 증거지만 생략 증거는 아니다
   const 옛 = 증명.막힘증거('GPT', 'GPT quota — 주간 90% 아래인 Pro 계정이 없다');

@@ -1333,9 +1333,13 @@ export async function GPT계정들읽기() {
   for (const 이름 of [null, ...장부.filter(a => !a.로그인필요).map(a => a.이름)]) 목록.push(await GPT계정읽기(이름));
   return 목록;
 }
-/** Pro이고 주간 · 5시간 몫이 모두 100%에 닿지 않은 계정 가운데 주간을 가장 덜 쓴 것(90% 같은 문턱은 없다). 없으면 null(한도로 적히고 GPT 검수는 생략된다). */
+/** GPT 검수에 쓰는 Pro 구독 요금제. prolite(Pro Lite)도 같은 Pro 구독이라 아스트라 xhigh가 돈다(12-18 본 계정으로 실측, GPT워커.js 허용Pro요금제와 같은 뜻).
+ *  plus · free · 미확인 · 빈 값은 넣지 않는다 — API 크레딧이나 다른 모델로 바꾸는 길이 아니다. */
+const 검수Pro요금제 = new Set(['pro', 'prolite']);
+const Pro계열인가 = 요금제 => typeof 요금제 === 'string' && 검수Pro요금제.has(요금제.toLowerCase());
+/** Pro 계열(pro · prolite)이고 주간 · 5시간 몫이 모두 100%에 닿지 않은 계정 가운데 주간을 가장 덜 쓴 것(90% 같은 문턱은 없다). 없으면 null(한도로 적히고 GPT 검수는 생략된다). */
 export function GPT계정가리기(목록) {
-  return 목록.filter(a => a.요금제 === 'pro' && a.주간사용 != null && !다씀(a.주간사용) && !다씀(a.다섯시간사용))
+  return 목록.filter(a => Pro계열인가(a.요금제) && a.주간사용 != null && !다씀(a.주간사용) && !다씀(a.다섯시간사용))
     .sort((x, y) => x.주간사용 - y.주간사용 || (x.다섯시간사용 ?? 0) - (y.다섯시간사용 ?? 0))[0] || null;
 }
 const 계정말 = 계정 => (계정?.이름 ? `굽기 장부 ${계정.이름}` : '본 계정(~/.codex)');
@@ -1345,13 +1349,13 @@ const 계정말 = 계정 => (계정?.이름 ? `굽기 장부 ${계정.이름}` :
 export function GPT계정없음글(목록) {
   const 무응답 = (목록 || []).filter(a => a.응답 === false);
   if (무응답.length) return `GPT 계정 읽기 실패 — 답하지 않은 계정이 있어 한도나 로그인으로 치지 않는다(${무응답.map(계정말).join(', ')})`;
-  const 프로 = (목록 || []).filter(a => a.요금제 === 'pro');
+  const 프로 = (목록 || []).filter(a => Pro계열인가(a.요금제));
   if (!프로.length) return 'GPT login 필요 — Pro 계정이 로그인돼 있지 않다(not logged in)';
   if (프로.every(a => 다씀(a.주간사용) || 다씀(a.다섯시간사용))) return GPT한도생략문장;
   return `GPT 몫 읽기 실패 — 몫을 읽지 못한 계정이 있어 한도로 치지 않는다(${프로.filter(a => a.주간사용 == null).map(계정말).join(', ')})`;
 }
 const 남음비 = v => (Number.isFinite(v) ? Math.max(0, 1 - v / 100) : null);
-const 못읽음 = a => a.응답 === false || (a.요금제 === 'pro' && a.주간사용 == null);
+const 못읽음 = a => a.응답 === false || (Pro계열인가(a.요금제) && a.주간사용 == null);
 const GPT부르는중한도 = /^GPT 한도\(quota\) — /;
 /** 묶음 하나의 GPT 계정 일을 모두 맡는다.
  *  부를 때마다 모든 계정을 한 번에 읽은 사진 한 장으로 고르고, 앞 몫과 「고를 계정 없음」의 까닭도 그 사진으로 낸다. 사진에서 못 읽은 계정은 한 번 더 읽는다.
