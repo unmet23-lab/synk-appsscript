@@ -87,7 +87,7 @@ function L안만들기(rows, 고른 = []) {
   for (const L of [...new Set(고른)]) { // 같은 번호를 두 번 주어도 한 번만 건다(12-18 카본 핵심 A5)
     const r = rows.find((x) => x.id === L);
     if (!r) { 안들.push({ D: L, keyword: '', 실패: '계정 낱말 파일에 없는 번호다' }); continue; }
-    const 안 = { D: r.id, keyword: r.word, name: `${r.id} ${r.word} · 계정 낱말`.slice(0, 100), message: r.dmText, public_reply: r.publicReply, hash: 계정낱말().등록지문(r) };
+    const 안 = { D: r.id, keyword: r.word, keywords: 계정낱말().메타낱말들(r.word), name: `${r.id} ${r.word} · 계정 낱말`.slice(0, 100), message: r.dmText, public_reply: r.publicReply, hash: 계정낱말().등록지문(r) };
     const 모름 = 대응(r).filter((x) => !x.곳).map((x) => x.k);
     const 곳들 = 페이지들(r);
     if (모름.length) 안.실패 = `대응표에 없는 계정열쇠(${모름.join(', ')})`;
@@ -111,7 +111,7 @@ function L안만들기(rows, 고른 = []) {
     else if (r.automationOn) 안.이미 = true;
     // 건 뒤에 낱말을 고쳤으면 메타에는 옛 낱말이 걸려 있다. 다시 걸 때까지 바뀜으로 알린다(12-18 아스트라 GA1).
     if (r.automationOn && r.liveWord !== r.word) 안.바뀜 = `메타에 등록한 낱말(${r.liveWord})과 지금 낱말(${r.word})이 다르다`;
-    else if (r.automationOn && r.liveHash !== 안.hash) 안.바뀜 = '메타에 등록한 문구의 지문(liveHash)과 지금 문구가 다르다';
+    else if (r.automationOn && r.liveHash !== 안.hash) 안.바뀜 = '메타에 등록한 문구의 지문(liveHash)과 지금 문구가 다르다(낱말의 대소문자 꼴을 함께 거는지도 지문에 든다)';
     안들.push(안);
   }
   return 안들;
