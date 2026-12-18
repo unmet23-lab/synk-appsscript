@@ -196,6 +196,192 @@ test('명령 — 주인 확인이 안 되면 끝 코드 2로 멈추고 아무것
   assert.ok(lines.some((x) => /최근 활동을 읽지 못함\(need_owner · login\)/.test(x)));
 });
 
+// ── 공개 글 쪽(12-19) — 최근 활동에 맞는 글이 없는 판은 예약 번호의 로그인 없는 공개 글 쪽 JSON-LD 하나로 읽는다(Fable 설계 검토 반영)
+const UGC = '7536662225143435266';
+const 공개id = idAt('2026-11-29T21:00:20+09:00');
+const 공개쪽 = ({ ugc = UGC, id = 공개id, handle = 'yuhobuilds', caption = 원고.하나, ld = {}, extraLd = [], extraHtml = '', status = 200, url, redirected = false } = {}) => {
+  const post = { '@context': 'http://schema.org', '@type': 'VideoObject', '@id': `https://kr.linkedin.com/posts/${handle}_slug-activity-${id}-v1J2`,
+    datePublished: new Date(L.활동시각(id)).toISOString(), creator: { '@type': 'Person', url: `https://kr.linkedin.com/in/${handle}` },
+    description: caption.replace(/https?:\/\/\S+/g, 'https://lnkd.in/gAbCdEf'), comment: [], ...ld };
+  const blocks = [post, ...extraLd].map((x) => `<script type="application/ld+json">${typeof x === 'string' ? x : JSON.stringify(x)}</script>`).join('');
+  return { status, url: url ?? L.공개글주소(ugc), redirected, body: `<html><head><meta property="og:url" content="https://www.linkedin.com/feed/update/urn:li:ugcPost:${ugc}/">${blocks}</head><body><div data-x="urn:li:activity:${id}"></div>${extraHtml}</body></html>` };
+};
+
+test('공개 글 풀기 — 우리 계정 글의 JSON-LD 하나만 읽고, 핸들 · 주소 · 번호 · 시각 · 덩이 수가 하나라도 어긋나면 잇지 않는다(Fable 설계 검토 2 · 3 · 4)', () => {
+  const 풀기 = (page) => L.공개글풀기(page, { handle: 'yuhobuilds', ugc: UGC });
+  const ok = 풀기(공개쪽());
+  assert.equal(ok.글.id, 공개id);
+  assert.deepEqual(ok.글.urns, [`urn:li:activity:${공개id}`, `urn:li:ugcPost:${UGC}`]);
+  assert.equal(ok.글.via, 'public');
+  assert.equal(L.공개글풀기(공개쪽(), { handle: 'YuhoBuilds', ugc: UGC }).글.id, 공개id, '핸들은 대소문자를 가리지 않는다');
+  const 안됨 = {
+    '응답 999': 공개쪽({ status: 999 }),
+    '돌려보냄': 공개쪽({ redirected: true }),
+    '다른 주소': 공개쪽({ url: 'https://www.linkedin.com/feed/update/urn:li:ugcPost:7536662225143435267/' }),
+    '남의 글 주소': 공개쪽({ ld: { '@id': `https://kr.linkedin.com/posts/someone_slug-activity-${공개id}-v1J2` } }),
+    '비슷한 핸들 작성자': 공개쪽({ ld: { creator: { url: 'https://kr.linkedin.com/in/yuhobuilds2' } } }),
+    '바깥 주소 작성자': 공개쪽({ ld: { creator: { url: 'https://example.org/in/yuhobuilds' } } }),
+    '주소 속 링크드인 꼴': 공개쪽({ ld: { creator: { url: 'https://example.org/x/linkedin.com/in/yuhobuilds' } } }),
+    '작성자 둘': 공개쪽({ ld: { creator: [{ url: 'https://kr.linkedin.com/in/yuhobuilds' }, { url: 'https://kr.linkedin.com/in/someone' }] } }),
+    '글 주소에 활동 번호 둘': 공개쪽({ ld: { '@id': `https://kr.linkedin.com/posts/yuhobuilds_a-activity-${공개id}-b-activity-${공개id}-v1J2` } }),
+    '글 덩이 둘': 공개쪽({ extraLd: [{ '@type': 'SocialMediaPosting', '@id': `https://kr.linkedin.com/posts/someone_x-activity-${공개id}-zz`, description: '남의 글' }] }),
+    'graph 속 글 덩이 하나 더': 공개쪽({ extraLd: [{ '@graph': [{ '@type': 'Article', articleBody: '다른 글' }] }] }),
+    '깨진 덩이': 공개쪽({ extraLd: ['{"@type":'] }),
+    '쪽의 활동 번호 둘': 공개쪽({ extraHtml: '<a href="/feed/update/urn:li:activity:7530000000000000000/">더 보기</a>' }),
+    '예약 번호 없음': (() => { const p = 공개쪽(); p.body = p.body.split(`urn:li:ugcPost:${UGC}`).join('urn:li:ugcPost:7530000000000000001'); return p; })(),
+    '게시 시각 어긋남': 공개쪽({ ld: { datePublished: new Date(L.활동시각(공개id) + 120000).toISOString() } }),
+    '본문 없음': 공개쪽({ ld: { description: '  ' } }),
+    '너무 큰 쪽': { ...공개쪽(), tooBig: true },
+    '글 JSON-LD 없음': { status: 200, url: L.공개글주소(UGC), redirected: false, body: `<html>urn:li:ugcPost:${UGC} urn:li:activity:${공개id}</html>` },
+  };
+  for (const [name, page] of Object.entries(안됨)) assert.ok(풀기(page).까닭, `${name} — 잇지 않는다`);
+  // 남의 댓글 칸은 읽지 않는다 — 본문은 그 덩이의 description뿐이다
+  const 댓글 = 풀기(공개쪽({ caption: '다른 글입니다.', ld: { comment: [{ '@type': 'Comment', text: 원고.하나 }] } }));
+  assert.equal(댓글.글.text, '다른 글입니다.');
+});
+
+function 공개판(t, rows = [예약줄('2026-11-29T21:00+09:00', { 처음게시물ID: `urn:li:ugcPost:${UGC}` })]) {
+  const s = 저장소(t);
+  const file = s.편('a', 'yuhobuilds-linkedin', 원고.하나, rows);
+  // 최근 활동에는 다른 글만 있다(분석 보기 링크가 아직 없거나 읽은 범위 밖)
+  const 옛글 = { id: idAt('2026-11-28T21:00:10+09:00'), urns: [], text: 칸(원고.둘) };
+  return { s, file, 옛글 };
+}
+
+test('명령 — 최근 활동에 맞는 글이 없으면 예약 번호의 공개 글 쪽으로 닫고, 읽은 곳을 사실대로 적는다(Fable 설계 검토 5)', (t) => {
+  const { s, file, 옛글 } = 공개판(t);
+  const asked = [], lines = [];
+  const code = main(['--저장소', s.repo, '--실행'], { now: NOW, log: (x) => lines.push(x), 읽기함수: () => ({ posts: [옛글] }), 공개글함수: (url) => { asked.push(url); return 공개쪽(); } });
+  assert.equal(code, 0);
+  assert.deepEqual(asked, [L.공개글주소(UGC)]);
+  assert.ok(lines.some((x) => x.startsWith('✓ a yuhobuilds-linkedin') && x.includes(공개id) && x.includes('공개 글 쪽')));
+  const row = JSON.parse(fs.readFileSync(file, 'utf8')).판[0];
+  assert.equal(row.주소, `https://www.linkedin.com/feed/update/urn:li:activity:${공개id}/`);
+  assert.equal(row.처음게시물ID, `urn:li:ugcPost:${UGC}`);
+  assert.match(row.주소확인, new RegExp(`예약 번호 urn:li:ugcPost:${UGC}의 로그인 없는 공개 글 쪽 JSON-LD`));
+  assert.doesNotMatch(row.주소확인, /최근 활동 글 칸|글 칸의 번호와 같다/, '읽지 않은 곳 · 순환 확인을 적지 않는다');
+  assert.ok(!lines.join('\n').includes('남이 쓴'), '본문은 출력하지 않는다');
+});
+
+test('명령 — 공개 글 쪽을 받지 않는 판: 최근 활동에서 맞은 판 · 옮긴 판 · 예약 번호 없는 판 · 계정을 못 읽은 판 · --읽기파일(받기 함수를 안 줬을 때)', (t) => {
+  const 받기 = (asked) => (url) => { asked.push(url); return 공개쪽(); };
+  // 최근 활동에서 맞으면 받지 않는다
+  { const { s } = 공개판(t); const asked = [];
+    main(['--저장소', s.repo], { now: NOW, log: () => {}, 읽기함수: () => ({ posts: [{ id: 공개id, urns: [], text: 칸(원고.하나) }] }), 공개글함수: 받기(asked) });
+    assert.deepEqual(asked, []); }
+  // 같은 원고 글이 둘이라 손으로 가릴 판 — 공개 쪽으로 더 읽어 가리지 않는다
+  // (옆 편 b는 맞는 글이 없어 공개 쪽을 받는다 — 받는 단계가 돌아도 가릴 판 a의 번호로는 받지 않는다)
+  { const { s } = 공개판(t); const asked = [];
+    s.편('b', 'yuhobuilds-linkedin', 원고.셋, [예약줄('2026-11-29T21:00+09:00', { 처음게시물ID: 'urn:li:ugcPost:7536662225143435999' })]);
+    const 둘 = [{ id: idAt('2026-11-29T21:00:30+09:00'), urns: [], text: 칸(원고.하나) }, { id: idAt('2026-11-29T21:00:40+09:00'), urns: [], text: 칸(원고.하나) }];
+    assert.equal(main(['--저장소', s.repo], { now: NOW, log: () => {}, 읽기함수: () => ({ posts: 둘 }), 공개글함수: 받기(asked) }), 1);
+    assert.deepEqual(asked, [L.공개글주소('7536662225143435999')]); }
+  // 예약 번호가 없는 판
+  { const { s, 옛글 } = 공개판(t, [예약줄('2026-11-29T21:00+09:00')]); const asked = [];
+    main(['--저장소', s.repo], { now: NOW, log: () => {}, 읽기함수: () => ({ posts: [옛글] }), 공개글함수: 받기(asked) });
+    assert.deepEqual(asked, []); }
+  // 옮긴 판 — 줄의 옛 예약 번호로 받지 않는다
+  { const { s, file, 옛글 } = 공개판(t); const asked = [];
+    const prepFile = path.join(path.dirname(file), '준비.json'), prep = JSON.parse(fs.readFileSync(prepFile, 'utf8'));
+    prep.판[0].시각 = '2026-11-29T22:00+09:00'; fs.writeFileSync(prepFile, JSON.stringify(prep));
+    main(['--저장소', s.repo], { now: NOW, log: () => {}, 읽기함수: () => ({ posts: [옛글] }), 공개글함수: 받기(asked) });
+    assert.deepEqual(asked, []); }
+  // 계정을 못 읽은 판 — 끝 코드 2 그대로, 받지 않는다
+  { const { s } = 공개판(t); const asked = [];
+    assert.equal(main(['--저장소', s.repo], { now: NOW, log: () => {}, 읽기함수: () => ({ reason: 'need_owner', where: 'login' }), 공개글함수: 받기(asked) }), 2);
+    assert.deepEqual(asked, []); }
+  // --읽기파일은 받기 함수를 안 주면 공개 글 쪽 단계를 건너뛴다(네트워크를 타지 않는다)
+  { const { s, 옛글 } = 공개판(t); const read = path.join(s.repo, '읽음.json'), lines = [];
+    fs.writeFileSync(read, JSON.stringify({ 'yuhobuilds-linkedin': [옛글] }));
+    main(['--저장소', s.repo, '--읽기파일', read], { now: NOW, log: (x) => lines.push(x) });
+    assert.ok(!lines.some((x) => x.startsWith('공개 글 쪽')));
+    assert.ok(lines.some((x) => /놓침 의심 .*다음 빈 날로 옮긴다/.test(x)), '공개 글 쪽을 안 본 판은 지금 안내 그대로'); }
+});
+
+test('명령 — 공개 글 쪽을 못 읽거나 원고와 안 맞으면 닫지 않고, 다음 날로 옮기라는 안내 대신 그 쪽을 손으로 먼저 보게 한다(Fable 설계 검토 6)', (t) => {
+  for (const [name, page, 덧] of [
+    ['못 받음', null, /공개 글 쪽\(.*\)을 못 읽었다\(받지 못했다\) — 나간 글을 다시 예약하지 않게 그 쪽을 손으로 먼저 본다/],
+    ['로그인 벽', { status: 200, url: L.공개글주소(UGC), redirected: false, body: '<html>authwall</html>' }, /못 읽었다\(글 JSON-LD가 없다/],
+    ['다른 글', 공개쪽({ caption: 원고.셋 }), /의 글\(\d+\)로도 닫지 못했다 — 나간 글을 다시 예약하지 않게/],
+  ]) {
+    const { s, file, 옛글 } = 공개판(t);
+    const before = fs.readFileSync(file, 'utf8'), lines = [];
+    assert.equal(main(['--저장소', s.repo, '--실행'], { now: NOW, log: (x) => lines.push(x), 읽기함수: () => ({ posts: [옛글] }), 공개글함수: () => page }), 0, name);
+    assert.equal(fs.readFileSync(file, 'utf8'), before, `${name} — 쓰지 않는다`);
+    const line = lines.find((x) => x.includes('a yuhobuilds-linkedin 판'));
+    assert.ok(line.startsWith('!') && 덧.test(line), `${name}: ${line}`);
+    assert.doesNotMatch(line, /다음 빈 날로 옮긴다/, `${name} — 다시 예약 안내를 붙이지 않는다`);
+  }
+});
+
+test('명령 — 공개 글 쪽의 활동 번호가 이미 읽은 글이면 더하지 않고 손으로 가린다(Fable 설계 검토 1) · 한 회차에 받는 곳은 10곳까지', (t) => {
+  const { s, file } = 공개판(t);
+  const before = fs.readFileSync(file, 'utf8'), lines = [];
+  // 최근 활동의 같은 번호 글(원고가 안 맞는 칸)과 공개 쪽 글이 함께 있으면 한 번호가 두 판에 쓰일 수 있다
+  const 같은번호 = { id: 공개id, urns: [], text: 칸(원고.둘) };
+  assert.equal(main(['--저장소', s.repo, '--실행'], { now: NOW, log: (x) => lines.push(x), 읽기함수: () => ({ posts: [같은번호] }), 공개글함수: () => 공개쪽() }), 1);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  assert.ok(lines.some((x) => x.startsWith('!') && /공개 글 쪽의 글\(\d+\)이 이미 읽은 글이다 — 손으로 가린다/.test(x)));
+
+  // 한도 — 판 열하나에 예약 번호가 모두 다르면 열 곳만 받고 나머지는 손으로 보게 남긴다
+  const s2 = 저장소(t), asked = [], out = [];
+  for (let i = 0; i < 11; i += 1) {
+    s2.편(`p${String(i).padStart(2, '0')}`, 'yuhobuilds-linkedin', `${i}번째 판 원고입니다. ${원고.셋}`, [예약줄('2026-11-29T21:00+09:00', { 처음게시물ID: `urn:li:ugcPost:75366622251434352${String(i).padStart(2, '0')}` })]);
+  }
+  main(['--저장소', s2.repo], { now: NOW, log: (x) => out.push(x), 읽기함수: () => ({ posts: [{ id: idAt('2026-11-28T21:00:10+09:00'), urns: [], text: 칸(원고.둘) }] }), 공개글함수: (url) => { asked.push(url); return null; } });
+  assert.equal(asked.length, 10);
+  assert.equal(out.filter((x) => /한 회차 10곳을 넘어 받지 않았다/.test(x)).length, 1);
+});
+
+test('명령 — 공개 글 쪽 글은 그 쪽을 받은 판에만 잇고, 읽은 범위를 넓히지 않으며, 계정마다 작성자를 따로 본다(GPT GA2 · GA3 · GA4 · GA6)', (t) => {
+  // GA3 — 예약 번호 X를 가진 판 A의 공개 글이 예약 번호 없는 판 B의 원고와 맞아도 B를 그 글로 닫지 않는다(손으로 가린다)
+  { const s = 저장소(t), lines = [];
+    const fa = s.편('a', 'yuhobuilds-linkedin', 원고.셋, [예약줄('2026-11-29T21:00+09:00', { 처음게시물ID: `urn:li:ugcPost:${UGC}` })]);
+    const fb = s.편('b', 'yuhobuilds-linkedin', 원고.하나, [예약줄('2026-11-29T21:00+09:00')]);
+    const before = [fs.readFileSync(fa, 'utf8'), fs.readFileSync(fb, 'utf8')];
+    assert.equal(main(['--저장소', s.repo, '--실행'], { now: NOW, log: (x) => lines.push(x), 읽기함수: () => ({ posts: [{ id: idAt('2026-11-28T21:00:10+09:00'), urns: [], text: 칸(원고.둘) }] }), 공개글함수: () => 공개쪽() }), 1);
+    assert.deepEqual([fs.readFileSync(fa, 'utf8'), fs.readFileSync(fb, 'utf8')], before, '둘 다 쓰지 않는다');
+    assert.ok(lines.some((x) => x.startsWith('! b ') && /다른 판 예약 번호의 공개 글 쪽 글\(\d+\)이 이 원고와 맞는다 — 손으로 가린다/.test(x)));
+    assert.ok(!lines.some((x) => x.startsWith('! b ') && /다음 빈 날로 옮긴다/.test(x))); }
+  // GA4 — 공개 글이 더 옛날이어도 최근 활동을 읽은 범위는 그대로다(B는 「범위 밖」이지 「놓침 의심」이 아니다)
+  { const s = 저장소(t), lines = [];
+    const 옛판id = idAt('2026-11-28T21:00:20+09:00');
+    s.편('a', 'yuhobuilds-linkedin', 원고.하나, [예약줄('2026-11-28T21:00+09:00', { 처음게시물ID: `urn:li:ugcPost:${UGC}` })]);
+    s.편('b', 'yuhobuilds-linkedin', 원고.셋, [예약줄('2026-11-29T21:00+09:00')]);
+    main(['--저장소', s.repo], { now: NOW, log: (x) => lines.push(x), 읽기함수: () => ({ posts: [{ id: idAt('2026-11-29T23:00:10+09:00'), urns: [], text: 칸(원고.둘) }] }), 공개글함수: () => 공개쪽({ id: 옛판id }) });
+    assert.ok(lines.some((x) => x.startsWith('✓ a ') && x.includes(옛판id)));
+    const b = lines.find((x) => x.includes(' b yuhobuilds-linkedin 판'));
+    assert.match(b, /읽은 범위 밖이다\(읽은 가장 옛 글 11-29 23:00\)/);
+    assert.doesNotMatch(b, /놓침 의심|다음 빈 날로 옮긴다/); }
+  // 그 판 자신의 공개 글이 원고와 안 맞아도 읽은 범위는 넓어지지 않는다(「놓침 의심」으로 바뀌지 않는다)
+  { const s = 저장소(t), lines = [];
+    s.편('a', 'yuhobuilds-linkedin', 원고.하나, [예약줄('2026-11-28T21:00+09:00', { 처음게시물ID: `urn:li:ugcPost:${UGC}` })]);
+    main(['--저장소', s.repo], { now: NOW, log: (x) => lines.push(x), 읽기함수: () => ({ posts: [{ id: idAt('2026-11-29T23:00:10+09:00'), urns: [], text: 칸(원고.둘) }] }), 공개글함수: () => 공개쪽({ id: idAt('2026-11-28T21:00:20+09:00'), caption: 원고.셋 }) });
+    const a = lines.find((x) => x.includes(' a yuhobuilds-linkedin 판'));
+    assert.match(a, /읽은 범위 밖이다\(읽은 가장 옛 글 11-29 23:00\)/);
+    assert.doesNotMatch(a, /놓침 의심|다음 빈 날로 옮긴다/); }
+  // GA2 — 다른 계정 줄에 같은 예약 번호가 있어도 그 계정 핸들로 다시 본다(작성자가 다르면 닫지 않는다)
+  { const s = 저장소(t), lines = [];
+    const acc = path.join(s.repo, 'docs', '마케팅', 'sns-계정.json'), a = JSON.parse(fs.readFileSync(acc, 'utf8'));
+    a.accounts['other-linkedin'] = { platform: 'linkedin', publicUrl: 'https://www.linkedin.com/in/otherhandle/', egoProfile: 'Profile 9' };
+    fs.writeFileSync(acc, JSON.stringify(a));
+    s.편('a', 'yuhobuilds-linkedin', 원고.셋, [예약줄('2026-11-29T21:00+09:00', { 처음게시물ID: `urn:li:ugcPost:${UGC}` })]);
+    const fb = s.편('b', 'other-linkedin', 원고.하나, [{ ...예약줄('2026-11-29T21:00+09:00', { 처음게시물ID: `urn:li:ugcPost:${UGC}` }), 계정: 'other-linkedin' }]);
+    const before = fs.readFileSync(fb, 'utf8'), asked = [];
+    main(['--저장소', s.repo, '--실행'], { now: NOW, log: (x) => lines.push(x), 읽기함수: () => ({ posts: [{ id: idAt('2026-11-28T21:00:10+09:00'), urns: [], text: 칸(원고.둘) }] }), 공개글함수: (url) => { asked.push(url); return 공개쪽(); } });
+    assert.equal(fs.readFileSync(fb, 'utf8'), before, '다른 계정 판은 그 계정 글이 아니면 닫지 않는다');
+    assert.equal(asked.length, 2, '계정마다 따로 받아 본다');
+    assert.ok(lines.some((x) => x.startsWith('! b other-linkedin') && /작성자가 그 계정이 아니다|글 주소가 그 계정 것이 아니다/.test(x))); }
+  // GA6 — 공개 글이 원고와 맞는데 다른 편에 이미 적힌 번호면, 원고가 안 맞는다고 적지 않는다
+  { const s = 저장소(t), lines = [];
+    s.편('a', 'yuhobuilds-linkedin', 원고.하나, [예약줄('2026-11-29T21:00+09:00', { 처음게시물ID: `urn:li:ugcPost:${UGC}` })]);
+    s.편('z', 'yuhobuilds-linkedin', 원고.둘, [{ 계정: 'yuhobuilds-linkedin', 상태: '게시됨', 시각: '2026-11-20T21:00+09:00', 주소: L.글주소(공개id) }]);
+    assert.equal(main(['--저장소', s.repo], { now: NOW, log: (x) => lines.push(x), 읽기함수: () => ({ posts: [{ id: idAt('2026-11-28T21:00:10+09:00'), urns: [], text: 칸(원고.둘) }] }), 공개글함수: () => 공개쪽() }), 1);
+    const a = lines.find((x) => x.includes(' a yuhobuilds-linkedin 판'));
+    assert.match(a, /이미 z yuhobuilds-linkedin 줄에 적혀 있다/);
+    assert.doesNotMatch(a, /원고와 맞지 않는다/); }
+});
+
 test('예약 큐 — 시각이 지났는데 실제 글 주소가 없는 링크드인 판을 경고한다(이은 판 · 쉬는 계정은 뺀다)', (t) => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), '예약큐-링크드인-'));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
