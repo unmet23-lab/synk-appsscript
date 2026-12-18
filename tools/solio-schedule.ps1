@@ -28,8 +28,10 @@ foreach ($job in $jobs) {
     $spec = New-ScheduledTaskAction -Execute $action.Execute -Argument $action.Arguments -WorkingDirectory $ops
     $triggers = @($job.At | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ })
     $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds ($job.Limit + 120))
+    # Match normal interactive measurements. Keep the build at its background priority.
+    if ($job.Key -eq 'watch') { $settings.Priority = 5 }
     if (!$Apply) {
-        Write-Output "$name $($job.At -join ',') $($action.Execute) $($action.Arguments)"
+        Write-Output "$name priority=$($settings.Priority) $($job.At -join ',') $($action.Execute) $($action.Arguments)"
         continue
     }
     $existing = Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction SilentlyContinue
