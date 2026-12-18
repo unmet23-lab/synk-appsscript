@@ -689,7 +689,7 @@ export async function streamDraftFile(res,{paths,file},req){
 
 // ── 프로젝트 안의 의뢰서 액션(pulse-studio의 mutate 확장 — 다른 액션과 같은 트랜잭션 · 판 검사를 탄다) ──
 const FIELDS={
-  request_note:['note'],request_ask:['items'],request_confirm:[],propose_model:['modelId','note','translation'],send_draft:['oneLine','note','translation','kind'],
+  request_note:['note'],request_ask:['items'],request_confirm:[],propose_model:['modelId','note','translation'],send_draft:['oneLine','note','translation','kind'],draft_submit:['oneLine','note','translation','kind'],draft_release:['pendingId'],draft_return:['pendingId','note'],
   request_answer:['askId','text','fileId'],answer_model:['accept','modelId','note','outfit','hair'],request_save:['answers'],request_submit:['answers'],submit_draft_review:['round','items'],approve_draft:['round','terms'],
   propose_direction:['lead','options','modelId','price','dueDate','revisions','translation'],request_contact:['email','mailOff','marketingConsent'],settle_direction:['optionId','note','modelId'],answer_direction:['optionId','modelId','note','neither','outfit','hair'],
   payment_request:['amount','overSeat','guide','translation'],payment_confirm:['ref','dueDate','amount','channel','net','paidOn','prepaid','kmongOrderNo','package'],request_audit:['auditCard','ifUnset','manual','expectedCoreHash'],payment_cancel:['note'],due_change:['dueDate','reason','note'],
@@ -697,7 +697,7 @@ const FIELDS={
   ...PROGRESS_FIELDS,
 };
 export const requestActions=action=>Object.hasOwn(FIELDS,action)?FIELDS[action]:undefined;
-const STAFF_ONLY=['request_audit','request_note','request_ask','request_confirm','propose_model','send_draft','propose_direction','settle_direction','request_contact','payment_request','payment_confirm','payment_cancel','due_change','progress_save','progress_post','progress_withdraw'],CUSTOMER_ONLY=['request_answer','answer_model','request_save','request_submit','submit_draft_review','approve_draft','answer_direction'];
+const STAFF_ONLY=['request_audit','request_note','request_ask','request_confirm','propose_model','send_draft','draft_submit','draft_release','draft_return','propose_direction','settle_direction','request_contact','payment_request','payment_confirm','payment_cancel','due_change','progress_save','progress_post','progress_withdraw'],CUSTOMER_ONLY=['request_answer','answer_model','request_save','request_submit','submit_draft_review','approve_draft','answer_direction'];
 // 카탈로그 모델로 정할 때는 붙어 있던 전용 인물 참조를 뗀다(「카탈로그로 바꿀 때만 교체」 — 기획 12-2 「선택 값」).
 // 옷 · 머리(2026-11-10): 값은 모델마다 다르다(머리 2는 그 모델의 헤어 2). 모델이 바뀌면 옛 모델의 값을 비우고, 손님이 이번에 보낸 값(look)만 쓴다.
 // 방향 고르기 · 직원 정리 · 글 콘티의 「다른 모델로 바꾸기」가 모두 이 한 자리를 지난다(설계 검토 1).
@@ -851,7 +851,7 @@ const photoPackage=request=>request?.answers?.package==='photo';
 const photoSheetApproved=request=>photoPackage(request)&&(request.rounds||[]).some(round=>round.kind==='images'&&round.approvedAt);
 // locale: 이 프로젝트의 소통 언어(pulse-locale.mjs). 한국어가 아니면 손님에게 보일 직원 글은 번역을 함께 받아야 보낸다(pulse-translations.mjs).
 // seat(운영 조각 6-B): 그 프로젝트의 지금 자리(pulse-capacity.mjs seatFor — 자리가 모자라면 {state:'queue', noticeDate}, 있으면 null). 방향 제안이 보내는 순간에 굳힌다.
-export function applyRequestAction({studio,row,input,staff,stamp,personas,locale='ko',seat=null,hasKmongOrderNo=null}){
+export function applyRequestAction({studio,row,input,staff,stamp,personas,locale='ko',seat=null,hasKmongOrderNo=null,reviewer=false}){
   const action=input.action,now=stamp.at;
   if(STAFF_ONLY.includes(action)&&!staff)throw fail('담당자 화면에서만 할 수 있어요.',403);
   if(CUSTOMER_ONLY.includes(action)&&staff)throw fail('고객 화면에서만 할 수 있어요.',403);
@@ -1138,27 +1138,40 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     // 거둔 요청의 결제 안내(guide)는 저장본에만 남고 손님 결제 카드에서 사라진다(requestView) — 옛 「결제해 주세요」 알림은 pulse-live가 뺀다.
     return;
   }
+  // 1차안 대표 검수(12-18 설계 docs/마케팅/PULSE_의뢰흐름_20261104/1차안_대표검수_설계_20261218.md): 직원은 검수 대기 판(pendingRound)만 만들고,
+  // 손님 판(rounds)은 대표(reviewer — 회사 주인, 주인 기록이 없으면 활성 관리자)가 승인할 때 생긴다. 판에는 그 순간의 장면 사본(스냅숏)을 굳혀,
+  // 보낸 뒤 장면을 고쳐도 손님이 본 판 · 의견을 단 판 · 승인한 판이 바뀌지 않는다. 옛 send_draft는 대표만 부르고 같은 스냅숏으로 바로 보낸다.
   if(action==='send_draft'){
-    if(request.status!=='confirmed')throw fail('의뢰서 확인을 먼저 끝내 주세요.',409);
-    const answers=request.answers||{},direction=request.directionProposal;
-    if(direction&&!['chosen','settled'].includes(direction.status))throw fail('방향을 먼저 정해 주세요.',409);
-    // 모델이 정해졌는지: 고른 방향, 또는 손님이 고르거나 받아들인 모델 · 사람 없이 · 승인한 전용 인물(castingOf).
-    const modelReady=direction||castingOf(request,studio.strategy?.data?.castingSelection).agreed;
-    if(!modelReady)throw fail('모델을 먼저 제안해 확인받아 주세요.',409);
-    const scenes=studio.scenes.filter(scene=>scene.visibility==='customer');
-    if(!scenes.length)throw fail('고객에게 보이는 장면을 먼저 준비해 주세요.',409);
-    const oneLine=text(input.oneLine,300)||studio.strategy?.data?.primaryPromise||'';if(!oneLine)throw fail('이 광고가 남길 한 문장을 적어 주세요.');
-    // 그림이 빠진 컷이 있으면 글 콘티 판이고, 모든 컷에 장면 이미지가 있어야 제작을 시작할 수 있는 판이다.
-    // 담당자는 그림이 다 붙어 있어도 글 콘티 판으로 보낼 수 있다(kind:'script'). 장면 이미지 판은 결제를 확인한 뒤에만 보낸다(사진은 첫 장 승인 전 판은 예외).
-    if(input.kind!==undefined&&input.kind!=='script')throw fail('보낼 판을 확인해 주세요.');
-    const kind=input.kind==='script'?'script':scenes.every(scene=>scene.assetId||scene.imageUrl)?'images':'script';
-    if(kind==='images'&&!requestPaid(request)&&!(photoPackage(request)&&!photoSheetApproved(request)))throw fail('결제가 확인된 뒤에 장면 이미지를 보낼 수 있어요.',409);
-    const round={round:request.rounds.length+1,kind,oneLine,note:text(input.note,600),sentAt:now,by:stamp.authorName,scenes:scenes.map(scene=>({id:scene.id,revision:scene.revision}))};
-    // 영어 프로젝트: 한 문장 · 메모의 영어를 함께 받고, 보낼 장면의 제목 · 설명에도 reviewed 번역이 있어야 한다(광고 문구인 내레이션 · 화면 글은 출력 언어 그대로).
-    const said=inlineObject(input.translation,['oneLine','note']);
-    applyInlineTranslations(studio,[{key:`round:${round.round}:oneLine`,source:round.oneLine,max:300,text:said.oneLine},{key:`round:${round.round}:note`,source:round.note,max:600,text:said.note}],{locale,stamp});
-    if(missingTranslations(studio,row,locale,scenes.flatMap(scene=>[`scene:${scene.id}:title`,`scene:${scene.id}:description`])).length)throw fail('보낼 장면의 제목 · 설명에 손님 언어 번역이 빠졌어요. 장면마다 번역을 넣은 뒤 보내 주세요.',409);
-    studio.request={...request,rounds:[...request.rounds,round]};
+    if(!reviewer)throw fail('1차안은 대표 검수를 거쳐 보내요. 「대표 검수 요청」으로 올려 주세요.',403);
+    const draft=draftCheck(studio,row,request,input,locale);
+    releaseRound(studio,request,{...draft,by:stamp.authorName},{now,reviewer:stamp.authorName,locale,stamp});
+    return;
+  }
+  // 검수 대기 판은 request 밖(studio.pendingDraft)에 둔다 — 서버를 앞 판으로 되돌려도 앞 판의 requestView가 손님에게 통째로 싣지 않게(작업 소식과 같은 까닭).
+  // basedOn: 요청할 때의 앞 판과 그 판의 손님 답. 대기하는 사이 손님이 앞 판에 의견을 보내거나 확인하면 그 답 전에 굳힌 판을 내보내지 않는다(Fable 설계 검토 CA4).
+  if(action==='draft_submit'){
+    const {kind,oneLine,note,said,scenes}=draftCheck(studio,row,request,input,locale);
+    studio.pendingDraft={id:randomUUID(),kind,oneLine,note,...(locale!=='ko'?{translation:{oneLine:typeof said.oneLine==='string'?said.oneLine.trim():'',note:typeof said.note==='string'?said.note.trim():''}}:{}),scenes,basedOn:basedOn(request),submittedAt:now,submittedBy:stamp.authorName,...(typeof stamp.authorId==='string'&&stamp.authorId?{submittedById:stamp.authorId}:{}),...(reviewer?{byApprover:true}:{}),status:'waiting'};
+    studio.request=request;
+    return;
+  }
+  if(action==='draft_release'||action==='draft_return'){
+    if(!reviewer)throw fail('대표만 1차안을 승인하거나 돌려보낼 수 있어요.',403);
+    const pending=studio.pendingDraft;
+    if(!pending||pending.status!=='waiting'||typeof input.pendingId!=='string'||input.pendingId!==pending.id)throw fail('검수할 판이 바뀌었어요. 최신 내용을 불러와 주세요.',409);
+    if(action==='draft_return'){
+      const note=text(input.note,300);if(!note)throw fail('돌려보내는 까닭을 한 줄 적어 주세요.');
+      studio.pendingDraft={...pending,status:'returned',returnNote:note,returnedAt:now,returnedBy:stamp.authorName};studio.request=request;
+      return;
+    }
+    // 요청한 뒤 바뀌었을 수 있는 것만 다시 본다(의뢰서 확인 · 방향 · 모델 · 장면 이미지 판의 결제 — 그사이 결제를 거뒀을 수 있다). 장면과 한 문장은 요청 때 굳힌 사본이다.
+    draftGate(studio,request);
+    const was=pending.basedOn||{},now_=basedOn(request);
+    if(now_.round!==was.round||now_.feedbackAt!==was.feedbackAt||now_.approvedAt!==was.approvedAt)throw fail('검수를 요청한 뒤 손님이 앞 판에 답했어요. 손님 답을 반영해 다시 요청받아 주세요.',409);
+    // 요청한 뒤 손님 언어가 바뀌었으면 굳힌 장면 번역이 없을 수 있다 — 지금 언어로 보일 번역이 다 있어야 내보낸다(카본 설계 검토 A3). 한 문장 · 말은 releaseRound가 본다.
+    if(locale&&locale!=='ko'&&pending.scenes.some(snap=>['title','description'].some(field=>typeof snap[field]==='string'&&snap[field].trim()&&!(snap.tr?.locale===locale&&typeof snap.tr?.[field]==='string'&&snap.tr[field].trim()))))throw fail('손님 언어 번역이 빠진 장면이 있어요. 장면마다 번역을 넣은 뒤 다시 요청받아 주세요.',409);
+    if(pending.kind==='images'&&!imagesAllowed(request))throw fail('결제가 확인된 뒤에 장면 이미지를 보낼 수 있어요. 결제를 확인하거나 글 콘티 판으로 다시 요청받아 주세요.',409);
+    releaseRound(studio,request,{kind:pending.kind,oneLine:pending.oneLine,note:pending.note||'',said:pending.translation||{},scenes:pending.scenes,by:pending.submittedBy},{now,reviewer:stamp.authorName,locale,stamp});
     return;
   }
   const round=request.rounds.at(-1);
@@ -1170,18 +1183,20 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(studio.sceneReviews.length+input.items.length>240)throw fail('이 프로젝트의 기록이 가득 찼어요. 담당자에게 알려 주세요.',409);
     const items=input.items.map(item=>{if(!object(item)||!['confirmed','changes'].includes(item.status))throw fail('의견을 확인해 주세요.');const ref=round.scenes.find(value=>value.id===item.sceneId);if(!ref)throw fail('이 판에 없는 컷이에요.',404);const note=text(item.text,1000);if(item.status==='changes'&&!note)throw fail('고칠 내용을 적어 주세요.');return {ref,status:item.status,text:note};});
     for(const item of items){
-      const scene=studio.scenes.find(value=>value.id===item.ref.id),review={id:randomUUID(),sceneId:item.ref.id,sceneRevision:item.ref.revision,title:scene?.title||'',status:item.status,text:item.text,...stamp,author:'customer',round:round.round};
+      const scene=studio.scenes.find(value=>value.id===item.ref.id),review={id:randomUUID(),sceneId:item.ref.id,sceneRevision:item.ref.revision,title:typeof item.ref.title==='string'?item.ref.title:scene?.title||'',status:item.status,text:item.text,...stamp,author:'customer',round:round.round};
       studio.sceneReviews.push(review);
       row.sceneRequestWorkflows=recordSceneReview({...row,studio},review,{at:now})||row.sceneRequestWorkflows;
     }
     studio.request={...request,rounds:request.rounds.map(value=>value.round===round.round?{...value,feedbackAt:now,changes:items.filter(item=>item.status==='changes').length}:value)};
+    dropStalePending(studio,request,round);
     return;
   }
   if(action==='approve_draft'){
     if(round.approvedAt)throw fail('이미 확인한 판이에요.',409);
     if(round.feedbackAt&&round.changes)throw fail('보내 주신 의견을 반영한 판을 곧 보내 드려요. 그 판에서 확인해 주세요.',409);
     // 판 전체 승인은 이 판에 든 장면의 열린 수정 요청(「장면을 고쳐 달래요」 일감)을 함께 닫는다(P2-5). 승인이 실제로 남는 길에서만 부른다.
-    const closeRoundRequests=()=>{row.sceneRequestWorkflows=closeSceneRequestsByRound({...row,studio},round,{at:now})||row.sceneRequestWorkflows;};
+    // 손님이 마지막 판을 확인하면 그 앞에서 굳힌 검수 대기 판은 더는 보낼 수 없다 — 승인이 남는 길마다 함께 비운다(카본 구현 검수 A1).
+    const closeRoundRequests=()=>{row.sceneRequestWorkflows=closeSceneRequestsByRound({...row,studio},round,{at:now})||row.sceneRequestWorkflows;dropStalePending(studio,request,round);};
     if(round.kind==='script'){studio.request={...request,rounds:request.rounds.map(value=>value.round===round.round?{...value,approvedAt:now,approvedBy:stamp.authorName}:value),scriptApprovedAt:now};closeRoundRequests();return;}
     // 제작이 시작되는 승인: 맞춤 제작이라 시작 뒤에는 환불 대신 수정 횟수로 고친다는 안내에 손님이 동의해야 한다(크몽 판매 이용약관 12조 — 사전 고지와 서면 동의).
     if(input.terms!==true)throw fail('제작을 시작하기 전에 취소 · 환불 안내를 확인해 주세요.');
@@ -1197,6 +1212,70 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     return;
   }
   throw fail('의뢰서 요청을 확인해 주세요.');
+}
+// ── 1차안 대표 검수 · 보낸 판 고정(12-18) ──
+// 검수 대기 판은 요청 때의 마지막 판과 그 판의 손님 답(basedOn) 위에 굳힌다. 손님이 마지막 판에 의견을 보내거나 확인하면 그 판은 승인할 수 없으니(release가 409)
+// 기다리거나 돌려받은 판을 함께 지운다 — 데스크에 닫을 수 없는 「대표 검수」 칸이 남지 않고, 직원은 손님 답을 반영해 새로 요청한다(카본 구현 검수 A1).
+function dropStalePending(studio,request,round){if(studio.pendingDraft&&round.round===request.rounds.at(-1)?.round)delete studio.pendingDraft;}
+// 장면 사본에 굳히는 칸: 손님 방(room-view.mjs draftModel)이 그리는 것 전부. 손님 언어가 한국어가 아니면 그때의 검수된 번역(tr)도 함께 둔다 —
+// 보낸 뒤 장면을 고치면 번역 표의 원문이 바뀌어 옛 판의 번역을 다시 찾을 수 없다.
+const SNAPSHOT_KEYS=['title','description','narration','screenText','duration','assetId','imageUrl'];
+export const isSceneSnapshot=ref=>!!ref&&typeof ref==='object'&&typeof ref.title==='string';
+// 글 콘티 판(script)은 손님 방이 그림을 그리지 않으므로 그림(assetId · imageUrl)을 굳히지 않는다 — 결제 전 손님 API와 미디어 주소로 장면 그림이 열리지 않게(Fable 설계 검토 CA3).
+function sceneSnapshot(studio,scene,locale,kind){
+  const snap={id:scene.id,revision:scene.revision};
+  for(const key of SNAPSHOT_KEYS)if(scene[key]!==undefined&&scene[key]!==null&&scene[key]!==''&&!(kind==='script'&&(key==='assetId'||key==='imageUrl')))snap[key]=scene[key];
+  if(typeof snap.title!=='string')snap.title='';
+  if(locale&&locale!=='ko'){const tr={};for(const field of ['title','description']){const said=freshTranslation(studio.translations,`scene:${scene.id}:${field}`,scene[field],locale);if(said)tr[field]=said;}if(Object.keys(tr).length)snap.tr={...tr,locale};}
+  return snap;
+}
+const basedOn=request=>{const last=request.rounds.at(-1);return {round:last?.round||0,feedbackAt:last?.feedbackAt||'',approvedAt:last?.approvedAt||''};};
+const imagesAllowed=request=>requestPaid(request)||photoPackage(request)&&!photoSheetApproved(request);
+// 보내기 · 검수 요청 · 승인이 함께 보는 앞 조건.
+function draftGate(studio,request){
+  if(request.status!=='confirmed')throw fail('의뢰서 확인을 먼저 끝내 주세요.',409);
+  const direction=request.directionProposal;
+  if(direction&&!['chosen','settled'].includes(direction.status))throw fail('방향을 먼저 정해 주세요.',409);
+  // 모델이 정해졌는지: 고른 방향, 또는 손님이 고르거나 받아들인 모델 · 사람 없이 · 승인한 전용 인물(castingOf).
+  const modelReady=direction||castingOf(request,studio.strategy?.data?.castingSelection).agreed;
+  if(!modelReady)throw fail('모델을 먼저 제안해 확인받아 주세요.',409);
+}
+// 보낼 판을 검사하고 장면 사본을 만든다(쓰지 않는다). 번역은 빠졌는지만 본다 — 판 번호 키로 넣는 것은 손님 판이 생길 때(releaseRound).
+function draftCheck(studio,row,request,input,locale){
+  draftGate(studio,request);
+  const scenes=studio.scenes.filter(scene=>scene.visibility==='customer');
+  if(!scenes.length)throw fail('고객에게 보이는 장면을 먼저 준비해 주세요.',409);
+  const oneLine=text(input.oneLine,300)||studio.strategy?.data?.primaryPromise||'';if(!oneLine)throw fail('이 광고가 남길 한 문장을 적어 주세요.');
+  // 그림이 빠진 컷이 있으면 글 콘티 판이고, 모든 컷에 장면 이미지가 있어야 제작을 시작할 수 있는 판이다.
+  // 담당자는 그림이 다 붙어 있어도 글 콘티 판으로 보낼 수 있다(kind:'script'). 장면 이미지 판은 결제를 확인한 뒤에만 보낸다(사진은 첫 장 승인 전 판은 예외).
+  if(input.kind!==undefined&&input.kind!=='script')throw fail('보낼 판을 확인해 주세요.');
+  const kind=input.kind==='script'?'script':scenes.every(scene=>scene.assetId||scene.imageUrl)?'images':'script';
+  if(kind==='images'&&!imagesAllowed(request))throw fail('결제가 확인된 뒤에 장면 이미지를 보낼 수 있어요.',409);
+  const note=text(input.note,600);
+  // 영어 프로젝트: 한 문장 · 메모의 영어를 함께 받고, 보낼 장면의 제목 · 설명에도 reviewed 번역이 있어야 한다(광고 문구인 내레이션 · 화면 글은 출력 언어 그대로).
+  const said=inlineObject(input.translation,['oneLine','note']);
+  applyInlineTranslations({translations:{}},[{key:'round:check:oneLine',source:oneLine,max:300,text:said.oneLine},{key:'round:check:note',source:note,max:600,text:said.note}],{locale,stamp:null});
+  if(missingTranslations(studio,row,locale,scenes.flatMap(scene=>[`scene:${scene.id}:title`,`scene:${scene.id}:description`])).length)throw fail('보낼 장면의 제목 · 설명에 손님 언어 번역이 빠졌어요. 장면마다 번역을 넣은 뒤 보내 주세요.',409);
+  return {kind,oneLine,note,said,scenes:scenes.map(scene=>sceneSnapshot(studio,scene,locale,kind))};
+}
+// 손님 판 하나를 더한다 — 이때 처음 손님에게 열리고 알림 · 메일(draft_ready)이 나간다. 열린 검수 대기 판은 지운다.
+function releaseRound(studio,request,draft,{now,reviewer,locale,stamp}){
+  const round={round:request.rounds.length+1,kind:draft.kind,oneLine:draft.oneLine,note:draft.note||'',sentAt:now,by:draft.by,reviewedAt:now,reviewedBy:reviewer,scenes:draft.scenes};
+  applyInlineTranslations(studio,[{key:`round:${round.round}:oneLine`,source:round.oneLine,max:300,text:draft.said?.oneLine},{key:`round:${round.round}:note`,source:round.note,max:600,text:draft.said?.note}],{locale,stamp});
+  delete studio.pendingDraft;
+  studio.request={...request,rounds:[...request.rounds,round]};
+}
+// 손님 보기의 장면(의뢰서 프로젝트): 보낸 판의 사본(같은 장면은 가장 최근 판의 것). 사본 없는 옛 판에 든 장면만 지금 장면 카드(손님에게 보이는 것)로 둔다.
+// 판에 들지 않은 장면은 「고객에게 보이기」여도 싣지 않는다 — 대표 검수 전 장면 · 그림이 손님 API로 나가지 않게.
+export function sentSceneCards(studio){
+  const out=new Map();
+  for(const round of studio?.request?.rounds||[])for(const ref of Array.isArray(round?.scenes)?round.scenes:[]){
+    if(!ref||typeof ref.id!=='string')continue;
+    if(isSceneSnapshot(ref)){out.delete(ref.id);out.set(ref.id,{...ref,visibility:'customer'});continue;}
+    const live=(studio.scenes||[]).find(scene=>scene.id===ref.id&&scene.visibility==='customer');
+    if(live){out.delete(ref.id);out.set(ref.id,live);}
+  }
+  return [...out.values()];
 }
 // 방향 안: 두세 안, 추천은 하나까지, 그림은 이 프로젝트의 이미지 자산, 견본은 영상 자산. 안 id는 보낼 때마다 새로 만든다(밀린 화면이 옛 id로 다른 안을 고르지 못하게).
 function directionOptions(list,studio){
@@ -1334,7 +1413,7 @@ export function requestView(studio,{staff=false}={}){
   // paymentLog(결제 이력 — 취소 까닭 · 담당자 이름 · 크몽 주문 번호 · 실수령)는 직원만 본다. 여기서 빼지 않으면 request가 통째로 손님에게 내려간다.
   // 작업 소식(운영 조각 4)은 studio.progress에 있다(request 밖 — 앞 판 서버로 되돌려도 새지 않게, pulse-progress.mjs). 혹시 request에 같은 이름 칸이 있어도 내리지 않는다.
   // droppedModels(앞 저장에서 뺀 과거 모델 ID)는 서버 안에서만 쓰는 칸이라 어느 보기에도 내리지 않는다.
-  const {notes,contact,paymentLog,progress,droppedModels:_dropped,...safe}=request;
+  const {notes,contact,paymentLog,progress,droppedModels:_dropped,...safe}=request,pendingRound=studio.pendingDraft&&typeof studio.pendingDraft==='object'?studio.pendingDraft:null;
   // modelStepOpen(GA4): 지운 모델만 있던 의뢰를 저장해 모델 칸이 비었으면, 다시 열어도 모델 단계가 보이게 불리언 하나만 내린다(뺀 ID는 내리지 않는다).
   if(modelStepOpenOf(request))safe.modelStepOpen=true;
   // 진단서의 담당자 이름(by)은 손님 보기에 내리지 않는다(CC5).
@@ -1351,7 +1430,7 @@ export function requestView(studio,{staff=false}={}){
   // 직원 화면은 이것이 있을 때만 안내 칸 · 입금한 날 칸을 보내고(없으면 옛 결제 창 그대로), 손님 화면은 이것이 없으면(옛 서버) 옛 「나눈 말」 안내 글을 그대로 둔다.
   // paymentAmounts(결제 확인 설계 검토 ③-4): 이번 결제 차례(마지막 결제 확인 뒤)에 요청한 금액이 둘 이상이면 그 금액들을 요청한 차례대로 직원 보기에만 내린다.
   // 직원 확인 창은 이것이 있으면 받은 금액 칸을 마지막 요청 금액으로 채우지 않고 안내한 금액들을 보여, 손님이 실제로 보낸 금액을 담당자가 적게 한다.
-  if(staff){const amounts=[...payCycle(request).amounts];return {...safe,notes:notes||[],contact:contact||null,paymentLog:paymentLogOf(request),progress:progressOf(studio),paymentFlow:true,castingLooks:true,modelProposalLooks:true,paymentLedger:true,progressFeed:true,dueChange:true,messagePhotos:true,paymentGuide:true,kmongPrepaid:true,auditCards:true,...(amounts.length>1?{paymentAmounts:amounts}:{})};}
+  if(staff){const amounts=[...payCycle(request).amounts];return {...safe,...(pendingRound?{pendingRound}:{}),draftReview:true,notes:notes||[],contact:contact||null,paymentLog:paymentLogOf(request),progress:progressOf(studio),paymentFlow:true,castingLooks:true,modelProposalLooks:true,paymentLedger:true,progressFeed:true,dueChange:true,messagePhotos:true,paymentGuide:true,kmongPrepaid:true,auditCards:true,...(amounts.length>1?{paymentAmounts:amounts}:{})};}
   // 결제는 상태 · 때 · 값 · 받으실 날 · 받으실 날을 고친 때만 내린다(크몽 주문 번호 · 취소 사유 · 담당자 이름은 직원만).
   // 결제 안내(guide — 받는 계좌)는 요청 상태일 때만 내린다. 거두거나 확인하면 저장본에 남아도 손님 결제 카드에서 사라진다(12-03 서버 검수 GB1).
   // 크몽 결제(12-07 Track 1): 확인한 크몽 결제는 받은 곳 · 선결제 · 크몽 주문 번호만 더 내린다 — 손님 방이 「크몽 결제 확인됨」을 띄우고 계좌 · 다른 금액 안내를 띄우지 않게.
@@ -1367,6 +1446,8 @@ export function requestView(studio,{staff=false}={}){
     :{kind:entry.kind,at:entry.at,...(paymentAmount(entry.amount)?{amount:entry.amount}:{}),...(entry.kind==='confirmed'&&typeof entry.dueDate==='string'&&entry.dueDate?{dueDate:entry.dueDate}:{}),...(entry.kind==='requested'&&entry.revised===true?{revised:true}:{})});
   // paymentFlow: 이 서버가 결제 상태와 제작 시작 동의(terms)를 안다 — 화면은 이것이 있을 때만 terms를 보낸다(서버보다 화면 묶음이 먼저 나가도 승인이 막히지 않게).
   // 작업 소식: 올린 것만 {id, at, stage?, text, assets}로(pulse-progress.mjs progressCustomerView) request.progress 자리에 싣는다. 하나도 없으면 칸을 싣지 않는다.
+  // 1차안 대표 검수(12-18): 검수 대기 판(studio.pendingDraft)은 직원 보기에만 pendingRound로 싣는다. 판을 승인한 대표 이름(reviewedBy)도 손님 보기에 내리지 않는다.
+  if(Array.isArray(safe.rounds))safe.rounds=safe.rounds.map(round=>{if(!round||typeof round!=='object')return round;const {reviewedBy:_reviewer,...rest}=round;return rest;});
   const shown=progressCustomerView(studio);
   // 결제 줄의 revised: 열린 요청의 안내를 고쳐 다시 보낸 줄(일지가 「결제 안내를 고쳤어요」로 읽는다).
   return {...safe,...(trail.length?{paymentTrail:trail}:{}),...(shown.length?{progress:shown}:{}),paymentFlow:true,castingLooks:true,modelProposalLooks:true,messagePhotos:true,paymentGuide:true};

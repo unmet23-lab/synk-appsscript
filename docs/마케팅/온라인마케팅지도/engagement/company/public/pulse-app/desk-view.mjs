@@ -228,7 +228,27 @@ function actions(r){
   const last=r.rounds?.at(-1),d=r.direction,decided=!d||['chosen','settled'].includes(d.status),waitingDirection=r.canDirect&&!d;
   // 영상 전 확인 1/3은 방향과 모델이다. 방향을 정하기 전에는 1차안 보내기를 띄우지 않는다(옛 프로젝트 · 사진 상품은 그대로).
   const direction=r.canSettle?main('손님과 정한 안으로 정리','desk-settle'):r.canDirect?(d?.status==='open'?line('방향 고쳐 보내기','desk-direction'):main(d?'두 번째 방향 보내기':'방향 제안 보내기','desk-direction')):'';
-  return direction+(r.needsModel?line('모델 제안하기','desk-propose'):'')+line('빠진 것 다시 묻기','desk-ask')+line('장면 구성 열기','tab','data-tab="storyboard"')+(last?.approvedAt&&last.kind==='images'||!decided||waitingDirection?'':main(r.rounds?.length?'새 판 보내기':'1차안 보내기','desk-send'));
+  return direction+(r.needsModel?line('모델 제안하기','desk-propose'):'')+line('빠진 것 다시 묻기','desk-ask')+line('장면 구성 열기','tab','data-tab="storyboard"')+(last?.approvedAt&&last.kind==='images'||!decided||waitingDirection?'':sendButtons(r));
+}
+// 1차안 대표 검수(12-18): 직원은 「검수 요청」만, 대표는 바로 보내거나 기다리는 판을 손님 화면 순서로 검수한다. 서버가 이 흐름을 모르면(draftReview 없음) 옛 단추 그대로.
+function sendButtons(r){
+  const again=!!r.rounds?.length;
+  if(!r.draftReview)return main(again?'새 판 보내기':'1차안 보내기','desk-send');
+  const pending=r.pending;
+  if(pending?.status==='waiting'&&pending.stale)return main(r.reviewer?(again?'새 판 만들기':'1차안 만들기'):'손님 답 반영해 다시 검수 요청','desk-send');
+  if(pending?.status==='waiting')return r.reviewer?main('검수하고 보내기','desk-review'):line('검수 요청 고쳐 올리기','desk-send');
+  if(r.reviewer)return main(again?'새 판 보내기':'1차안 보내기','desk-send');
+  return main(pending?.status==='returned'?'고쳐서 다시 검수 요청':again?'새 판 검수 요청':'1차안 검수 요청','desk-send');
+}
+const KIND_LABEL=(kind,photo)=>kind==='images'?(photo?'첫 장':'장면 이미지'):'글 콘티';
+const shortAt=value=>{const ms=Date.parse(value||'');if(!Number.isFinite(ms))return '';const d=new Date(ms+9*36e5);return `${d.getUTCMonth()+1}월 ${d.getUTCDate()}일 ${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`;};
+// 대표 검수 칸: 기다리는 판(누가 언제 올렸는지 · 요청 뒤 고쳐진 컷 수)이나 돌려보낸 까닭. 대표에게는 검수 창 단추가 아래 단추 줄에 있다.
+function reviewBlock(r){
+  const pending=r.pending;if(!r.draftReview||!pending)return '';
+  const next=(r.rounds?.length||0)+1,changed=pending.cuts.filter(cut=>cut.changed).length;
+  if(pending.status==='returned')return `<section data-desk-review><h2>대표 검수 <span class="desk-at">${esc(shortAt(pending.returnedAt))}</span></h2><ul class="checks"><li><i class="led is-wait"></i><div><b>${next}판 · ${esc(KIND_LABEL(pending.kind,r.photo))} · 돌려받았어요</b><small>${esc(pending.returnedBy||'대표')}: ${esc(pending.returnNote)}</small></div></li></ul></section>`;
+  const say=pending.stale?'올린 뒤 손님이 앞 판에 답했어요. 손님 답을 반영해 다시 검수를 요청해 주세요. 이 판은 손님에게 가지 않아요.':r.approverMissing?'승인할 대표가 정해져 있지 않아 이 판을 보낼 수 없어요. 관리 화면에서 회사 주인을 확인해 주세요.':r.reviewer?'손님에게 가기 전에 확인해 주세요.':'대표 확인을 기다려요. 손님에게는 아직 가지 않았어요.';
+  return `<section data-desk-review><h2>대표 검수 <span class="desk-at">${esc(shortAt(pending.submittedAt))}</span></h2><ul class="checks"><li><i class="led is-wait"></i><div><b>${next}판 · ${esc(KIND_LABEL(pending.kind,r.photo))} · ${pending.cuts.length}${r.photo?'장':'컷'}</b><small>${esc(pending.submittedBy||'담당')}님이 올렸어요. ${say}${changed?` 올린 뒤 고친 ${r.photo?'장':'컷'} ${changed}개는 올린 때 모습으로 보내요.`:''}</small></div></li></ul></section>`;
 }
 function kakaoBlock(r){
   if(!r.showHelpers||r.status==='retired')return '';
@@ -304,6 +324,7 @@ export function deskView(r,{bar=true,top=''}={}){
         ${r.asks?.length?`<section><h2>되물은 것</h2><ul class="checks">${r.asks.map(ask=>`<li><i class="led ${ask.status==='answered'?'is-ok':'is-wait'}"></i><div><b>${esc(ask.label)}</b><small>${esc(ask.status==='answered'?(ask.answer||ask.fileName||'파일로 답했어요'):'답을 기다려요')}</small></div></li>`).join('')}</ul></section>`:''}
         ${r.direction?`<section><h2>방향 제안 · ${r.direction.round}회차</h2><p class="desk-sum">${esc(r.direction.names.join(' · '))} · ${esc({open:'고객 답을 기다려요',chosen:`고객이 「${r.direction.chosen}」 골랐어요`,settled:`「${r.direction.chosen}」로 정리했어요`,declined:'모두 아니래요'}[r.direction.status]||'')}</p>${r.direction.look?`<p class="desk-sum" data-desk-look>${esc(r.direction.look)}</p>`:''}${r.direction.answer?`<p>${esc(r.direction.answer)}</p>`:''}</section>`:''}
         ${proposal?`<section><h2>모델 제안</h2><p class="desk-sum">${esc(proposal.modelName||proposal.modelId||'')} · ${esc(proposalText)}</p>${proposal.lookText?`<p class="desk-sum" data-desk-model-look>${esc(proposal.lookText)}</p>`:''}${proposal.answer?`<p>${esc(proposal.answer)}</p>`:''}</section>`:''}
+        ${reviewBlock(r)}
         ${r.rounds?.length?`<section><h2>보낸 판</h2><ul class="checks">${r.rounds.map(round=>`<li><i class="led ${round.approvedAt?'is-ok':'is-wait'}"></i><div><b>${round.round}판 · ${round.kind==='images'?(r.photo?'첫 장':'장면 이미지'):'글 콘티'}</b><small>${esc(ROUND_STATE(round))}</small></div></li>`).join('')}</ul></section>`:''}
         ${prepaidBlock(r)}${paymentBlock(r)}${kmongBlock(r)}
         ${progressBlock(r)}

@@ -217,8 +217,9 @@ for(const writes of [false,true])test(`작업 소식 · 다른 참조가 있는 
   // 소식 전용 그림이 손님에게 공개된 장면으로 보일 때도 직원 파일 이름은 내리지 않는다(소식에 안 붙어 있어도).
   const sceneShot=await o.image('비공개-장면캡처.png');
   await o.act({action:'save_scene',title:'컷 2',description:'손님 공개 장면',narration:'',screenText:'',duration:3,visibility:'customer',assetId:sceneShot});
+  // 1차안 대표 검수(12-18)부터 의뢰서 프로젝트의 장면은 보낸 판에 들어야 손님에게 보인다 — 판에 들지 않은 이 장면 그림은 손님 자산에 아예 없다.
   const viaScene=(await o.room()).project.studio.assets.find(asset=>asset.id===sceneShot);
-  assert.equal(viaScene?.fileName,'progress.png','장면으로 보여도 소식 전용 그림 이름은 형식만');assert.doesNotMatch((await f.call('/pulse/api/project')).raw,/비공개-장면캡처/);
+  assert.equal(viaScene,undefined,'판에 들지 않은 장면 그림은 손님 자산에 없다(보낸 판 사본으로 열릴 때의 이름 가리기는 pulse-draft-review-server 시험이 본다)');assert.doesNotMatch((await f.call('/pulse/api/project')).raw,/비공개-장면캡처/);
   // ② 두 소식이 함께 쓰는 그림: 하나를 거두면 남고, 둘 다 거두면 지운다.
   const both=await o.image('both.png');
   await o.save({text:'첫 소식',assets:[both]});const b1=o.progress().at(-1).id;await o.post(b1);

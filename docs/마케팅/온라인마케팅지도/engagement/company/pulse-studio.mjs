@@ -8,7 +8,8 @@ import {deliverableActions,applyDeliverableAction,deliverableView} from './pulse
 import {feedbackRoundActions,applyFeedbackRoundAction,feedbackRoundsView} from './pulse-feedback-rounds.mjs';
 import {previewActions,applyPreviewAction,previewsView,visiblePreviewAssetIds} from './pulse-previews.mjs';
 import {buildCustomerPreviewApproval} from './client-preview-approval.mjs';
-import {requestActions,applyRequestAction,requestView,usesRequestFlow,kmongRefTokens} from './pulse-requests.mjs';
+import {requestActions,applyRequestAction,requestView,usesRequestFlow,kmongRefTokens,sentSceneCards,isSceneSnapshot} from './pulse-requests.mjs';
+import {draftApproverId} from './workspace-owner.mjs';
 import {peopleActions,applyPeopleAction,peopleRequestsView} from './pulse-people-requests.mjs';
 import {addonActions,applyAddonAction,addonRequestsView} from './pulse-addons.mjs';
 import {bumpCrmRevIfContactChanged} from './pulse-crm.mjs';
@@ -49,9 +50,17 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   function customerWrite(token,csrf){const context=customer(token);if(typeof csrf!=='string'||context.auth.body.csrf!==csrf)throw fail('고객 화면을 다시 열어 주세요.',403);return context;}
   function revision(row,value){if(!Number.isSafeInteger(value)||value!==row.revision)throw fail('그사이 프로젝트가 바뀌었어요. 최신 내용을 불러온 뒤 다시 저장해 주세요.',409);}
   function actor(row,user){return user?{author:'staff',authorId:user.id,authorName:store.get('users',user.id)?.name||'담당자'}:{author:'customer',authorId:'customer',authorName:row.customerName};}
+  // 1차안 대표 검수(12-18): 의뢰서 프로젝트의 손님 장면은 보낸 판의 사본(sentSceneCards)뿐이고, 장면의 옛 판 기록(history의 장면 칸)도 손님에게 열지 않는다.
+  // 대표 검수 전 장면 그림이 손님 자산 목록 · 손님 미디어 주소로 나가지 않게. 의뢰서가 없는 옛 프로젝트는 그대로다.
+  const customerScenes=studio=>studio.request?sentSceneCards(studio):studio.scenes.filter(card=>card.visibility==='customer');
+  const customerHistory=studio=>studio.history.filter(card=>card.visibility==='customer'&&!(studio.request&&card.type==='scene'));
+  // 대표: 회사 주인 한 명(주인이 없으면 하나뿐인 활성 관리자 — workspace-owner.mjs draftApproverId). 여럿이거나 없으면 아무도 승인하지 못한다.
+  function draftReviewer(user){return !!user?.id&&draftApproverId(store)===user.id;}
   function visibleAssetIds(studio){
     const ids=new Set(studio.assets.filter(asset=>asset.author==='customer').map(asset=>asset.id));
-    for(const value of [...studio.references,...studio.concepts.filter(card=>card.visibility==='customer'),...studio.scenes.filter(card=>card.visibility==='customer'),...studio.history.filter(card=>card.visibility==='customer')])if(value.assetId)ids.add(value.assetId);
+    for(const value of [...studio.references,...studio.concepts.filter(card=>card.visibility==='customer'),...customerScenes(studio),...customerHistory(studio)])if(value.assetId)ids.add(value.assetId);
+    // 앞서 보낸 판(승인한 판 · 의견을 단 판)의 사본 그림도 손님이 이미 본 것이라 계속 연다(Fable 구현 검수 CB3 — 같은 장면을 새 그림으로 다시 보내도 앞 판의 컷이 비지 않게).
+    for(const round of studio.request?.rounds||[])for(const ref of Array.isArray(round?.scenes)?round.scenes:[])if(isSceneSnapshot(ref)&&ref.assetId)ids.add(ref.assetId);
     for(const value of visiblePreviewAssetIds(studio))ids.add(value);
     // 보낸 방향 제안(지금 회차)의 그림 · 움직임 견본. 갈아 끼운 옛 안의 자산은 다시 숨는다.
     for(const option of studio.request?.directionProposal?.options||[]){ids.add(option.assetId);if(option.filmAssetId)ids.add(option.filmAssetId);}
@@ -68,12 +77,12 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
     const posted=new Set(postedProgressAssetIds(studio));
     const assetMap=new Map(studio.assets.filter(asset=>staff||visible.has(asset.id)).map(asset=>[asset.id,media(row,asset,staff,posted.has(asset.id)&&asset.author!=='customer')]));
     const card=value=>{const {authorId,...safe}=value;return {...safe,...(value.assetId&&assetMap.has(value.assetId)?{media:assetMap.get(value.assetId)}:{})};};
-    const concepts=studio.concepts.filter(value=>staff||value.visibility==='customer'),scenes=studio.scenes.filter(value=>staff||value.visibility==='customer');
+    const concepts=studio.concepts.filter(value=>staff||value.visibility==='customer'),scenes=staff?studio.scenes:customerScenes(studio);
     const publicTarget=(type,target)=>type==='project'||(type==='concept'?concepts:scenes).some(value=>value.id===target);
     const selection=value=>value?{...card(value),current:concepts.some(item=>item.id===value.conceptId&&item.revision===value.conceptRevision&&item.visibility==='customer')}:null;
     const peopleView=peopleRequestsView(studio,{staff});
     const addonsView=addonRequestsView(studio,{staff});
-    return {schemaVersion:1,request:requestView(studio,{staff}),...(peopleView?{people:peopleView}:{}),...(addonsView?{addons:addonsView}:{}),preferences:studio.preferences,strategy:strategyView(studio.strategy),deliverables:deliverableView(studio,row,staff),feedbackRounds:feedbackRoundsView(studio,row,staff),previews:previewsView(studio,row,staff),assets:[...assetMap.values()],references:studio.references.map(card),concepts:concepts.map(card),scenes:scenes.map(card),selectedConcept:selection(studio.selectedConcept),conceptSelections:studio.conceptSelections.map(selection),sceneReviews:studio.sceneReviews.filter(value=>staff||scenes.some(scene=>scene.id===value.sceneId)).map(value=>({...card(value),current:scenes.some(item=>item.id===value.sceneId&&item.revision===value.sceneRevision&&item.visibility==='customer')})),comments:studio.comments.filter(value=>staff||value.visibility==='customer'&&publicTarget(value.targetType,value.targetId)).map(card),cardRevisions:studio.history.filter(value=>staff||value.visibility==='customer').map(card)};
+    return {schemaVersion:1,request:requestView(studio,{staff}),...(peopleView?{people:peopleView}:{}),...(addonsView?{addons:addonsView}:{}),preferences:studio.preferences,strategy:strategyView(studio.strategy),deliverables:deliverableView(studio,row,staff),feedbackRounds:feedbackRoundsView(studio,row,staff),previews:previewsView(studio,row,staff),assets:[...assetMap.values()],references:studio.references.map(card),concepts:concepts.map(card),scenes:scenes.map(card),selectedConcept:selection(studio.selectedConcept),conceptSelections:studio.conceptSelections.map(selection),sceneReviews:studio.sceneReviews.filter(value=>staff||scenes.some(scene=>scene.id===value.sceneId)).map(value=>({...card(value),current:scenes.some(item=>item.id===value.sceneId&&item.revision===value.sceneRevision&&item.visibility==='customer')})),comments:studio.comments.filter(value=>staff||value.visibility==='customer'&&publicTarget(value.targetType,value.targetId)).map(card),cardRevisions:(staff?studio.history:customerHistory(studio)).map(card)};
   }
   // 메일 알림(판 2): 손님 보기에는 켜졌는지와 가린 주소만, 직원 보기에는 연결 · 순간별 상태.
   const customerMail=row=>{try{return mailState?.customer?.(row)||null;}catch{return null;}};
@@ -93,11 +102,12 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
     const seat=seatOf(row),seatsNow=seats&&row.studio?.request?seats.seatsNow():null;
     // 의뢰 기록 90일 시계(판 4 설계 11-7): 예고가 나갔거나 날짜를 못 읽을 때만 데스크가 한 줄로 보인다. requestRetentionNotice(저장된 예고)는 낡을 수 있어 싣지 않는다.
     const clock90=requestClock(store,row,clock()),requestRetention=clock90&&(clock90.unclear||clock90.noticed)?clock90:null;
-    return {project:{...safe,requestFlow:usesRequestFlow(row,studioOf(row)),...(requestRetention?{requestRetention}:{}),...(mail?{mail}:{}),...(seat?{seat}:{}),...(seatsNow?{seats:seatsNow}:{}),...(translation?{translation}:{}),...(personaList.length?{personas:personaList}:{}),...(listed?.removed?{personaRemoved:listed.removed}:{}),versions,kickoff:buildClientKickoff(row,{now:clock(),canEdit}),changes:buildClientChanges(row,{now:clock(),canEdit}),sceneRequests:buildSceneRequests(row,clientProjects.sceneRequestContext(row,user)),schedule:buildClientSchedule(row,{now:clock(),canEdit,reviewerId:clientProjects.sceneRequestContext(row,user).reviewerId}),ownerName:store.get('users',row.ownerId)?.name||'담당자',reviewerName:store.get('users',row.reviewerId)?.name||'',inviteActive:!!inviteHash&&Date.parse(row.inviteExpiresAt)>Date.parse(clock()),studio:view(row,true)},canEdit};
+    return {project:{...safe,requestFlow:usesRequestFlow(row,studioOf(row)),draftReviewer:draftReviewer(user),draftApproverSet:draftApproverId(store)!==null,...(requestRetention?{requestRetention}:{}),...(mail?{mail}:{}),...(seat?{seat}:{}),...(seatsNow?{seats:seatsNow}:{}),...(translation?{translation}:{}),...(personaList.length?{personas:personaList}:{}),...(listed?.removed?{personaRemoved:listed.removed}:{}),versions,kickoff:buildClientKickoff(row,{now:clock(),canEdit}),changes:buildClientChanges(row,{now:clock(),canEdit}),sceneRequests:buildSceneRequests(row,clientProjects.sceneRequestContext(row,user)),schedule:buildClientSchedule(row,{now:clock(),canEdit,reviewerId:clientProjects.sceneRequestContext(row,user).reviewerId}),ownerName:store.get('users',row.ownerId)?.name||'담당자',reviewerName:store.get('users',row.reviewerId)?.name||'',inviteActive:!!inviteHash&&Date.parse(row.inviteExpiresAt)>Date.parse(clock()),studio:view(row,true)},canEdit};
   }
   function asset(studio,assetId,{image=false}={}){if(!assetId)return null;const found=studio.assets.find(value=>value.id===id(assetId));if(!found||image&&!found.mimeType.startsWith('image/'))throw fail(image?'프로젝트의 이미지 자료를 선택해 주세요.':'이 프로젝트의 자료를 선택해 주세요.',404);return found;}
   function pointer(studio,input,{image=false}={}){const found=asset(studio,input.assetId,{image});return {assetId:found?.id||null,imageUrl:image?url(input.imageUrl):undefined};}
-  function published(studio,type,targetId,targetRevision){const found=studio[type].find(value=>value.id===id(targetId));if(!found||found.visibility!=='customer')throw fail('이 카드를 찾지 못했어요. 최신 내용을 불러와 주세요.',404);if(found.revision!==targetRevision)throw fail('카드 내용이 바뀌었어요. 최신 내용을 불러와 주세요.',409);return found;}
+  // 손님 쓰기의 장면은 손님이 보는 장면(의뢰서 프로젝트는 보낸 판 사본)에서 찾는다 — 승인 뒤 직원이 장면을 고쳐도 손님이 본 판에 의견을 남길 수 있다(Fable 구현 검수 CB1).
+  function published(studio,type,targetId,targetRevision,customerSide=false){const found=(customerSide&&type==='scenes'?customerScenes(studio):studio[type]).find(value=>value.id===id(targetId));if(!found||found.visibility!=='customer')throw fail('이 카드를 찾지 못했어요. 최신 내용을 불러와 주세요.',404);if(found.revision!==targetRevision)throw fail('카드 내용이 바뀌었어요. 최신 내용을 불러와 주세요.',409);return found;}
   function commit(row,studio,event,who){
     if(Buffer.byteLength(JSON.stringify(studio),'utf8')>1500000)throw fail('이 프로젝트의 기록이 가득 찼어요. 새 프로젝트로 이어 가 주세요.',409);
     const at=clock();clientProjects.commitWorkflow({...row,studio,revision:row.revision+1,updatedAt:at,history:[...row.history,{id:randomUUID(),action:event,actor:who.authorId,at}].slice(-300)});
@@ -111,7 +121,7 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
     const action=input.action;
     // 확장 동작이 돌려준 removed(작업 소식에서 거둔 그림의 파일 이름)는 deferMedia에 넘기고, 돌려받은 이름만 커밋 뒤에 지우도록 부른 쪽으로 넘긴다
     // (쓰기가 켜졌으면 같은 트랜잭션에서 늦춘 지우기에 적혀 하루 뒤 지워진다 — studio-media-trash.mjs).
-    if(extension){const prevRow=structuredClone(row);const outcome=extension.apply({studio,row,input,staff:!!user,stamp,personas,locale:localeOf(row),seat:seats?seatRow=>seats.seatFor(seatRow):null,people,hasKmongOrderNo});if(action==='request_submit'&&personaService)personaService.afterProjectSubmit(row,studio.request.answers);bumpCrmRevIfContactChanged(store,prevRow,{...row,studio},at);commit(row,studio,'PULSE 제작 '+action,who);const now=Array.isArray(outcome?.removed)&&outcome.removed.length?deferMedia(outcome.removed.map(file=>file.diskName),{from:'progress',at,owner:'project:'+row.id}):[];return now.length?{removed:now.map(diskName=>({diskName}))}:undefined;}
+    if(extension){const prevRow=structuredClone(row);const outcome=extension.apply({studio,row,input,staff:!!user,reviewer:draftReviewer(user),stamp,personas,locale:localeOf(row),seat:seats?seatRow=>seats.seatFor(seatRow):null,people,hasKmongOrderNo});if(action==='request_submit'&&personaService)personaService.afterProjectSubmit(row,studio.request.answers);bumpCrmRevIfContactChanged(store,prevRow,{...row,studio},at);commit(row,studio,'PULSE 제작 '+action,who);const now=Array.isArray(outcome?.removed)&&outcome.removed.length?deferMedia(outcome.removed.map(file=>file.diskName),{from:'progress',at,owner:'project:'+row.id}):[];return now.length?{removed:now.map(diskName=>({diskName}))}:undefined;}
     // 담당자 글 번역 하나 넣기 · 고치기(다국어 판 2). 키는 지금 손님에게 보이는 직원 글 칸이어야 하고, 빈 글자면 그 번역을 지운다.
     if(action==='save_translation'){
       if(!user)throw fail('담당자 화면에서만 할 수 있어요.',403);
@@ -158,7 +168,7 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
       const concept=published(studio,'concepts',input.conceptId,input.conceptRevision);if(!concept.assetId&&!concept.imageUrl)throw fail('그림이 준비된 콘셉트만 고를 수 있어요.',409);capacity(studio.conceptSelections,120);
       studio.selectedConcept={id:randomUUID(),conceptId:concept.id,conceptRevision:concept.revision,title:concept.title,text:text(input.text),...stamp};studio.conceptSelections.push(studio.selectedConcept);
     }else if(action==='review_scene'){
-      const scene=published(studio,'scenes',input.sceneId,input.sceneRevision);if(!['confirmed','changes','comment'].includes(input.status))throw fail('장면 의견 종류를 골라 주세요.');
+      const scene=published(studio,'scenes',input.sceneId,input.sceneRevision,!user);if(!['confirmed','changes','comment'].includes(input.status))throw fail('장면 의견 종류를 골라 주세요.');
       const review={id:randomUUID(),sceneId:scene.id,sceneRevision:scene.revision,title:scene.title,status:input.status,text:text(input.text,3000,input.status!=='confirmed'),...stamp},context={...clientProjects.sceneRequestContext(row),at};
       // 이 장면 판의 마지막 기록이 이미 확인이고 이 확인을 기다리는 수정 요청도 없으면, 같은 확인은 기록·버전·알림을 만들지 않는다(11-02 — 누를 때마다 같은 확인이 쌓였다).
       // 담당자 제출 전에 미리 확인해 둔 판이라도, 제출 뒤의 확인은 수정 요청을 끝내는 새 확인이다(client-scene-requests).
@@ -168,7 +178,7 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
     }else if(action==='comment'){
       if(!['project','concept','scene'].includes(input.targetType))throw fail('의견을 남길 곳을 찾지 못했어요.');
       let target=null;if(input.targetType!=='project'){
-        const list=input.targetType==='concept'?'concepts':'scenes';target=studio[list].find(value=>value.id===id(input.targetId));
+        const list=input.targetType==='concept'?'concepts':'scenes';target=(list==='scenes'&&!user?customerScenes(studio):studio[list]).find(value=>value.id===id(input.targetId));
         if(!target||!user&&target.visibility!=='customer')throw fail('이 카드를 찾지 못했어요.',404);if(target.revision!==input.targetRevision)throw fail('카드 내용이 바뀌었어요. 최신 내용을 불러와 주세요.',409);
       }else if(input.targetId!=null||input.targetRevision!=null)throw fail('프로젝트 의견에는 별도 장면을 지정하지 마세요.');
       capacity(studio.comments,200);studio.comments.push({id:randomUUID(),targetType:input.targetType,targetId:target?.id||null,targetRevision:target?.revision||null,visibility:target?.visibility==='internal'?'internal':'customer',text:text(input.text,3000,true),...stamp});

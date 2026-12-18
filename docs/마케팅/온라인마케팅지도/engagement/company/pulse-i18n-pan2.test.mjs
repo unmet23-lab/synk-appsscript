@@ -99,12 +99,12 @@ test('번역 지도: 영어 프로젝트의 직원 글은 영어 없이 못 보�
   const proposal=studio.request.directionProposal;
   // 글 콘티: 장면 제목 · 설명 번역이 없으면 못 보낸다
   studio.request.directionProposal={...proposal,status:'chosen',chosenId:proposal.options[0].id};
-  assert.throws(()=>applyRequestAction({studio,row,input:{action:'send_draft',oneLine:'한 문장',translation:{oneLine:'One line'}},staff:true,stamp,locale:'en'}),err=>err.status===409&&/장면/.test(err.message));
+  assert.throws(()=>applyRequestAction({studio,row,input:{action:'send_draft',oneLine:'한 문장',translation:{oneLine:'One line'}},staff:true,reviewer:true,stamp,locale:'en'}),err=>err.status===409&&/장면/.test(err.message));
   const scene=studio.scenes[0];
   studio.translations={...studio.translations,[`scene:${scene.id}:title`]:{sourceHash:sourceHash(scene.title),sourceLocale:'ko',targetLocale:'en',text:'First cut',status:'reviewed'},[`scene:${scene.id}:description`]:{sourceHash:sourceHash(scene.description),sourceLocale:'ko',targetLocale:'en',text:'The can pops',status:'draft'}};
-  assert.throws(()=>applyRequestAction({studio,row,input:{action:'send_draft',oneLine:'한 문장',translation:{oneLine:'One line'}},staff:true,stamp,locale:'en'}),err=>err.status===409,'초안(draft) 번역으로는 못 보낸다');
+  assert.throws(()=>applyRequestAction({studio,row,input:{action:'send_draft',oneLine:'한 문장',translation:{oneLine:'One line'}},staff:true,reviewer:true,stamp,locale:'en'}),err=>err.status===409,'초안(draft) 번역으로는 못 보낸다');
   studio.translations[`scene:${scene.id}:description`].status='reviewed';
-  applyRequestAction({studio,row,input:{action:'send_draft',oneLine:'한 문장',translation:{oneLine:'One line'}},staff:true,stamp,locale:'en'});
+  applyRequestAction({studio,row,input:{action:'send_draft',oneLine:'한 문장',translation:{oneLine:'One line'}},staff:true,reviewer:true,stamp,locale:'en'});
   // 손님 보기
   const view=localizeCustomerProject({stageLabel:'접수',ownerName:'담당자',nextStep:'새 시안을 보시고 의견이나 승인을 남겨 주세요.',title:'합성',studio:{request:studio.request,scenes:studio.scenes}},{map:studio.translations,locale:'en',text:value=>serverText('en',value),producer:'Your producer'});
   assert.equal(view.stageLabel,'Received');assert.equal(view.ownerName,'Your producer');assert.equal(view.nextStep,'Take a look at the new preview and leave notes or approve it.');
