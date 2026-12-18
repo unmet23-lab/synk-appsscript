@@ -1137,6 +1137,60 @@ test('첫 연락 묶음: 승인을 기다리는 카드가 있는 날에만 「�
   }
 });
 
+test('판매처 공개 화면: 알릴 것이 있는 날에만 맨 앞에 싣고, 마른 실행은 알림 기록을 쓰지 않게 넘기며, 점검이 깨져도 끝까지 간다(12-18)', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 받은 = [];
+    const 줄 = { id: 'storefront-passed-soomgo', kind: 'storefront', needs_attention: true, notify: true,
+      title: '숨고 포트폴리오 「잠깐」 심사 통과', detail: '로그인 없이 보는 공개 목록에 1,290,000원으로 보여요. https://soomgo.com/profile/users/19609288' };
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      storefrontCheck: async (o) => { 받은.push(o); return { 이벤트들: [줄] }; } });
+    assert.equal(r.status, 'dryrun');
+    assert.equal(받은.length, 1);
+    assert.equal(typeof 받은[0].지금, 'number');
+    assert.equal(받은[0].쓰기, false, '마른 실행은 심사 통과 기록을 남기지 않는다');
+    assert.ok(r.attentionIds.indexOf('storefront-passed-soomgo') >= 0 && r.attentionIds.indexOf('storefront-passed-soomgo') < 3, r.attentionIds.join());
+    assert.match(r.text, /숨고 포트폴리오 「잠깐」 심사 통과/);
+    // 알릴 것이 없는 날, 끄기, 주입 없는 시험 실행은 조용하다(시험은 공개 화면을 부르지 않는다)
+    for (const 옵션 of [{ storefrontCheck: () => ({ 이벤트들: [] }) }, { storefrontCheck: () => ({ 이벤트들: [줄] }), skipStorefrontCheck: true }, {}]) {
+      const 조용 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, ...옵션 });
+      assert.ok(!조용.attentionIds.some((id) => String(id).startsWith('storefront-')), 조용.attentionIds.join());
+    }
+    const 깨짐 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      storefrontCheck: () => { throw Object.assign(new Error('C:\\Users\\someone\\설정 깨짐'), { code: 'SHAPE_CHANGED' }); } });
+    assert.ok(['ok', 'dryrun'].includes(깨짐.status), 깨짐.status);
+    assert.ok(깨짐.attentionIds.includes('storefront-check-failed'), 깨짐.attentionIds.join());
+    assert.match(깨짐.text, /판매처 공개 화면 점검 확인 못 함/);
+    assert.match(깨짐.text, /SHAPE_CHANGED/);
+    assert.doesNotMatch(깨짐.text, /someone/);
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+  // 심사 통과는 알림이 실제로 나간 뒤 본문에 실린 것만 기록한다. 마른 실행과 보내기 실패는 기록하지 않아 다음 점검에 다시 실린다.
+  const 판 = { 이벤트들: [{ id: 'storefront-passed-soomgo', kind: 'storefront', needs_attention: true, notify: true, title: '숨고 포트폴리오 「잠깐」 심사 통과', detail: '공개 목록에 보여요.' }],
+    새통과: [{ 열쇠: 'soomgo/a2', 자리: 'soomgo' }], 오늘: '2026-12-08' };
+  for (const [보냄, 기대] of [[true, 1], [false, 0]]) {
+    const 새환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+    try {
+      const 기록 = [];
+      const sent = [];
+      const 공통 = { ...계기판공통(새환경, sent), skipWorkflowBoardSync: true, storefrontCheck: async () => 판, storefrontRecord: async (a) => { 기록.push(a); } };
+      if (!보냄) 공통.sender = async () => ({ ok: false, error: 'offline' });
+      const r = await 아침점검.실행(공통);
+      assert.equal(r.status, 보냄 ? 'sent' : 'failed', r.status);
+      assert.equal(기록.length, 기대, `보냄 ${보냄}`);
+      if (보냄) {
+        assert.equal(기록[0].판, 판);
+        assert.ok(기록[0].알린id.has('storefront-passed-soomgo'));
+      }
+    } finally {
+      새환경.지우기();
+    }
+  }
+});
+
 test('cs미응답점검: 주소와 운영 값이 모두 있을 때만 읽고, 실패해도 0건으로 조용히 돌아온다', async () => {
   const 호출 = [];
   const fetchImpl = async (url, opts) => { 호출.push({ url, auth: opts.headers.Authorization }); return { ok: true, json: async () => ({ count: 1, items: [{ id: 'web-1', tier: 'urgent', dept: 'SHIFT', overdueHours: 5, createdAt: '2026-12-06T00:00:00Z', email: 'x@example.test' }] }) }; };

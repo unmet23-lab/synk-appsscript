@@ -1,0 +1,196 @@
+// 판매처 공개 화면 대조(tools/판매처점검.mjs, 2026-12-18). 네트워크 없이 판정과 알림 기록만 본다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { 판정, 점검, 통과기록, 설정읽기, 숨고편들, 크몽편들, 상품자료, 한국날, 기본설정파일 } from '../tools/판매처점검.mjs';
+
+const 설정 = {
+  옛말: ['첨벙', 'AI 모델 21명'],
+  자리: [
+    { id: 'soomgo', 이름: '숨고 포트폴리오', 꼴: '숨고목록', 주소: 'https://example.test/soomgo', 보는곳: 'https://example.test/s',
+      편: [
+        { id: 'a1', 이름: 'NOCTIN', 금액: 290000 },
+        { id: 'a2', 이름: '잠깐', 금액: 1290000, 심사: { 낸날: '2026-12-17', 기한: '2026-12-21' } },
+      ] },
+    { id: 'kmong-portfolio', 이름: '크몽 포트폴리오', 꼴: '크몽목록', 주소: 'https://example.test/kmong', 보는곳: 'https://example.test/k',
+      편: [{ id: '358061', 이름: '잠깐', 심사: { 낸날: '2026-12-17', 기한: '2026-12-31' } }] },
+    { id: 'kmong-gig', 이름: '크몽 상품', 꼴: '크몽상품', 주소: 'https://example.test/gig/898976', 보는곳: 'https://example.test/g',
+      상품: { 가장싼값: 290000, 가장비싼값: 1290000, 대표그림: 'new123' },
+      있어야: [{ 글: '정해진 AI 모델 중에서', 뜻: '판매자 소개 글' }],
+      없어야: [{ 글: 'old-photo', 뜻: '옛 프로필 사진' }] },
+  ],
+};
+const 숨고 = (...편) => ({ ok: true, 편들: 편.map(([id, 금액, 제목 = id, 본문 = '']) => ({ id, 제목, 금액, 글: `${제목}\n${본문}` })) });
+const 크몽 = (...편) => ({ ok: true, 편들: 크몽편들({ portfolios: 편 }) });
+const 상품쪽 = ({ 싼 = 290000, 비싼 = 1290000, 그림 = 'https://cdn.test/gigs/new123.png', 소개 = '컷마다 먼저 보여 드립니다', 더 = '정해진 AI 모델 중에서', 추천 = '', sku = 'gig-898976' } = {}) => ({ ok: true,
+  html: `<script type="application/ld+json">{"@type":"Product","sku":"${sku}","name":"AI 광고영상","description":"${소개}","image":"${그림}","offers":{"lowPrice":${싼},"highPrice":${비싼}}}</script>${더}${추천}` });
+const 좋은결과 = () => ({ soomgo: 숨고(['a1', 290000]), 'kmong-portfolio': 크몽(), 'kmong-gig': 상품쪽() });
+const 날 = (d, 시 = '09:00') => Date.parse(`${d}T${시}:00+09:00`);
+const 아이디 = (판) => 판.이벤트들.map((e) => e.id);
+
+test('심사 중인 편은 기한 전에는 조용하고, 줄에만 심사 중으로 남는다', () => {
+  const 판 = 판정({ 설정, 결과들: 좋은결과(), 지금: 날('2026-12-18') });
+  assert.deepEqual(판.이벤트들, []);
+  assert.ok(판.줄들.some((줄) => /「잠깐」: 심사 중\(12월 17일에 냄, 기한 12월 21일\)/.test(줄)), 판.줄들.join('\n'));
+  assert.ok(판.줄들.includes('크몽 상품: 기대대로'));
+});
+
+test('심사 통과는 알림이 나가 기록될 때까지 싣고, 기록된 뒤에는 싣지 않으며, 사라지면 빠짐, 다시 내면 새로 센다', () => {
+  const 결과들 = { ...좋은결과(), soomgo: 숨고(['a1', 290000], ['a2', 1290000]) };
+  const 첫날 = 판정({ 설정, 결과들, 지금: 날('2026-12-19') });
+  const 통과 = 첫날.이벤트들.find((e) => e.id === 'storefront-passed-soomgo');
+  assert.ok(통과, 아이디(첫날).join());
+  assert.equal(통과.title, '숨고 포트폴리오 「잠깐」 심사 통과');
+  assert.match(통과.detail, /공개 목록에 1,290,000원으로 보여요\. https:\/\/example\.test\/s$/);
+  assert.deepEqual(첫날.새통과, [{ 열쇠: 'soomgo/a2', 자리: 'soomgo' }]);
+  assert.equal(첫날.새상태.통과['soomgo/a2'], undefined, '판정은 통과를 기록하지 않는다(알림이 나간 뒤 통과기록이 적는다)');
+  // 알림이 못 나가 기록되지 않았으면 다음 날 다시 싣는다
+  assert.ok(아이디(판정({ 설정, 결과들, 상태: 첫날.새상태, 지금: 날('2026-12-20') })).includes('storefront-passed-soomgo'));
+  // 기록된 뒤에는 싣지 않는다
+  const 기록됨 = { 통과: { 'soomgo/a2': '2026-12-19' } };
+  assert.deepEqual(판정({ 설정, 결과들, 상태: 기록됨, 지금: 날('2026-12-20') }).이벤트들, []);
+  // 기록된 편이 사라지면 빠짐으로 알린다
+  const 사라짐 = 판정({ 설정, 결과들: 좋은결과(), 상태: 기록됨, 지금: 날('2026-12-22') });
+  assert.deepEqual(아이디(사라짐), ['storefront-missing-soomgo']);
+  assert.match(사라짐.이벤트들[0].title, /숨고 포트폴리오에서 「잠깐」 안 보임/);
+  // 다시 심사에 내며 낸날을 새로 적으면 그 앞의 통과 기록은 없는 것으로 본다(심사 중에는 조용, 다시 보이면 통과)
+  const 다시낸 = structuredClone(설정);
+  다시낸.자리[0].편[1].심사 = { 낸날: '2026-12-23', 기한: '2026-12-27' };
+  assert.deepEqual(판정({ 설정: 다시낸, 결과들: 좋은결과(), 상태: 기록됨, 지금: 날('2026-12-24') }).이벤트들, []);
+  assert.ok(아이디(판정({ 설정: 다시낸, 결과들, 상태: 기록됨, 지금: 날('2026-12-25') })).includes('storefront-passed-soomgo'));
+});
+
+test('기한이 지나도 안 보이면 날마다 기한 지남을 싣고, 한국 날짜로 센다', () => {
+  assert.deepEqual(판정({ 설정, 결과들: 좋은결과(), 지금: 날('2026-12-21', '23:59') }).이벤트들, []);
+  const 판 = 판정({ 설정, 결과들: 좋은결과(), 지금: 날('2026-12-22', '00:01') });
+  assert.deepEqual(아이디(판), ['storefront-overdue-soomgo']);
+  assert.match(판.이벤트들[0].detail, /^12월 17일에 낸 뒤 5일째 공개 목록에 없어요/);
+  assert.equal(한국날(Date.parse('2026-12-21T15:01:00Z')), '2026-12-22');
+});
+
+test('번호 칸이 있으면 번호로만 맞추고, 번호 칸이 없을 때만 편 글에서 번호를 경계 있게 찾는다', () => {
+  const 칸이름다름 = 판정({ 설정, 결과들: { ...좋은결과(), 'kmong-portfolio': 크몽({ PID: 358061, title: '대상' }) }, 지금: 날('2026-12-29') });
+  assert.ok(아이디(칸이름다름).includes('storefront-passed-kmong-portfolio'), 아이디(칸이름다름).join());
+  const 칸없음 = 판정({ 설정, 결과들: { ...좋은결과(), 'kmong-portfolio': 크몽({ title: '대상', link: '/portfolio/view/358061' }) }, 지금: 날('2026-12-29') });
+  assert.ok(아이디(칸없음).includes('storefront-passed-kmong-portfolio'), 아이디(칸없음).join());
+  // 다른 편 글 속의 번호(관련 편, 긴 번호)에는 맞추지 않고 기대에 없는 편으로 본다
+  for (const 편 of [{ id: 999, title: '남의 편', related: [358061] }, { no: 1358061, title: '남의 편' }]) {
+    const 판 = 판정({ 설정, 결과들: { ...좋은결과(), 'kmong-portfolio': 크몽(편) }, 지금: 날('2026-12-29') });
+    assert.ok(!아이디(판).includes('storefront-passed-kmong-portfolio'), JSON.stringify(편));
+    assert.ok(아이디(판).includes('storefront-unexpected-kmong-portfolio'), 아이디(판).join());
+  }
+});
+
+test('빠진 편, 다른 금액, 안 보이는 금액, 기대에 없는 편, 옛 이름은 보이는 날마다 싣는다', () => {
+  const 결과들 = { ...좋은결과(), soomgo: 숨고(['a1', 490000], ['zz', 100000, '첨벙댕 광고', '옛 영상']) };
+  const 판 = 판정({ 설정, 결과들, 지금: 날('2026-12-18') });
+  assert.deepEqual(아이디(판).sort(), ['storefront-amount-soomgo', 'storefront-oldword-soomgo', 'storefront-unexpected-soomgo'].sort());
+  assert.match(판.이벤트들.find((e) => e.id === 'storefront-amount-soomgo').detail, /「NOCTIN」 490,000원\(기대 290,000원\)/);
+  assert.match(판.이벤트들.find((e) => e.id === 'storefront-oldword-soomgo').detail, /「첨벙댕 광고」 안에 「첨벙」/);
+  const 금액없음 = 판정({ 설정, 결과들: { ...좋은결과(), soomgo: 숨고(['a1', null]) }, 지금: 날('2026-12-18') });
+  assert.match(금액없음.이벤트들[0].detail, /「NOCTIN」 금액 안 보임\(기대 290,000원\)/);
+  assert.deepEqual(아이디(판정({ 설정, 결과들: { ...좋은결과(), soomgo: 숨고() }, 지금: 날('2026-12-18') })), ['storefront-missing-soomgo']);
+});
+
+test('크몽 상품 쪽은 우리 상품 번호의 구조화 자료로만 값, 대표 그림, 옛 이름을 보고, 추천 상품으로 대신하지 않는다', () => {
+  const 추천 = '<div>다른 판매자 1,490,000원 첨벙</div><script type="application/ld+json">{"@type":"Product","sku":"gig-1","description":"첨벙","offers":{"lowPrice":1,"highPrice":1490000}}</script>';
+  assert.deepEqual(판정({ 설정, 결과들: { ...좋은결과(), 'kmong-gig': 상품쪽({ 추천 }) }, 지금: 날('2026-12-18') }).이벤트들, []);
+  const 판 = 판정({ 설정, 결과들: { ...좋은결과(), 'kmong-gig': 상품쪽({ 비싼: 1490000, 그림: 'old.png', 소개: '첨벙댕 광고', 더: 'old-photo' }) }, 지금: 날('2026-12-18') });
+  assert.deepEqual(아이디(판), ['storefront-page-kmong-gig']);
+  assert.match(판.이벤트들[0].detail, /값 29만원부터 149만원\(기대 29만원부터 129만원\), 대표 그림이 바뀜, 상품 소개에 옛 이름 「첨벙」, 판매자 소개 글 안 보임, 옛 프로필 사진 다시 보임/);
+  // 우리 상품 번호의 자료가 없으면 추천 상품 자료가 있어도 그것으로 대신하지 않는다
+  const 번호없음 = 판정({ 설정, 결과들: { ...좋은결과(), 'kmong-gig': 상품쪽({ sku: 'gig-2', 추천 }) }, 지금: 날('2026-12-18') });
+  assert.match(번호없음.이벤트들[0].detail, /^우리 상품 구조화 자료 안 보임\./);
+  assert.equal(상품자료('<script type="application/ld+json">{"@graph":[{"@type":"Product","sku":"gig-9"}]}</script><script type="application/ld+json">{깨짐</script>').length, 1);
+});
+
+test('읽기 실패는 첫날 조용하고 둘째 날부터 며칠째인지 싣고, 404는 바로 싣고, 한 번 읽히면 기록을 지운다', () => {
+  const 실패 = { ...좋은결과(), soomgo: { ok: false, 까닭: 'HTTP_503' } };
+  const 첫날 = 판정({ 설정, 결과들: 실패, 지금: 날('2026-12-18') });
+  assert.deepEqual(첫날.이벤트들, []);
+  assert.ok(첫날.줄들.includes('숨고 포트폴리오: 읽지 못함(HTTP_503)'));
+  assert.deepEqual(첫날.새상태.실패.soomgo, { 처음: '2026-12-18', 마지막: '2026-12-18', 까닭: 'HTTP_503' });
+  assert.deepEqual(판정({ 설정, 결과들: 실패, 상태: 첫날.새상태, 지금: 날('2026-12-18', '15:00') }).이벤트들, []);
+  const 둘째날 = 판정({ 설정, 결과들: 실패, 상태: 첫날.새상태, 지금: 날('2026-12-19') });
+  assert.equal(둘째날.이벤트들[0].title, '숨고 포트폴리오 공개 화면 2일째 못 읽음');
+  const 셋째날 = 판정({ 설정, 결과들: 실패, 상태: 둘째날.새상태, 지금: 날('2026-12-20') });
+  assert.deepEqual(아이디(셋째날), ['storefront-read-soomgo']);
+  assert.equal(셋째날.이벤트들[0].title, '숨고 포트폴리오 공개 화면 3일째 못 읽음');
+  assert.match(셋째날.이벤트들[0].detail, /^12월 18일부터 읽지 못했어요\(까닭 HTTP_503\)/);
+  // 점검이 하루 넘게 비었다가 한 번 실패하면 옛 기록을 잇지 않고 오늘부터 다시 센다(조용)
+  const 빈뒤 = 판정({ 설정, 결과들: 실패, 상태: 첫날.새상태, 지금: 날('2026-12-21') });
+  assert.deepEqual(빈뒤.이벤트들, []);
+  assert.equal(빈뒤.새상태.실패.soomgo.처음, '2026-12-21');
+  const 회복 = 판정({ 설정, 결과들: 좋은결과(), 상태: 셋째날.새상태, 지금: 날('2026-12-21') });
+  assert.equal(회복.새상태.실패.soomgo, undefined);
+  const 없어짐 = 판정({ 설정, 결과들: { ...좋은결과(), 'kmong-gig': { ok: false, 까닭: 'HTTP_404' } }, 지금: 날('2026-12-18') });
+  assert.deepEqual(아이디(없어짐), ['storefront-read-kmong-gig']);
+  assert.equal(없어짐.이벤트들[0].title, '크몽 상품 공개 화면 없어짐');
+  assert.match(없어짐.이벤트들[0].detail, /^없는 쪽이라는 응답\(HTTP 404\)이 와요/);
+  // 미래 날짜로 깨진 기록은 오늘부터 다시 센다
+  const 미래 = 판정({ 설정, 결과들: 실패, 상태: { 실패: { soomgo: { 처음: '2027-01-05' } } }, 지금: 날('2026-12-18') });
+  assert.equal(미래.새상태.실패.soomgo.처음, '2026-12-18');
+  assert.deepEqual(미래.이벤트들, []);
+});
+
+test('목록 꼴이 바뀌면 그 자리의 실패로 치고, 금액이 글자로 오면 숫자만 읽는다', () => {
+  assert.throws(() => 숨고편들({ response: {} }), { code: 'SHAPE_CHANGED' });
+  assert.throws(() => 크몽편들({ total: 0 }), { code: 'SHAPE_CHANGED' });
+  assert.deepEqual(숨고편들({ response: { items: [{ id: 'x', title: 't', serviceAmount: 5, contentText: 'c' }] } }),
+    [{ id: 'x', 제목: 't', 금액: 5, 글: 't\nc' }]);
+  assert.deepEqual(숨고편들({ response: { items: [{ id: 'x', serviceAmount: '1,290,000원' }, { id: 'y', serviceAmount: '가격 문의' }] } }).map((p) => p.금액), [1290000, null]);
+});
+
+test('점검은 쓰기 때 실패 기록만 남기고, 심사 통과는 알림이 나간 편만 통과기록이 적으며, 깨진 기록은 옆에 두고 새로 시작한다', async () => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-판매처-'));
+  try {
+    const 설정파일 = path.join(방, '설정.json');
+    fs.writeFileSync(설정파일, JSON.stringify(설정));
+    const 상태파일 = path.join(방, '상태', '판매처점검.json');
+    const 받은 = [];
+    const fetchImpl = async (주소) => {
+      받은.push(주소);
+      if (주소.endsWith('/soomgo')) return { ok: true, json: async () => ({ response: { items: [{ id: 'a1', title: 'N', serviceAmount: 290000 }, { id: 'a2', title: '잠깐', serviceAmount: 1290000 }] } }) };
+      if (주소.endsWith('/kmong')) return { ok: false, status: 503 };
+      return { ok: true, text: async () => 상품쪽().html };
+    };
+    const 미리 = await 점검({ 설정파일, 상태파일, fetchImpl, 지금: 날('2026-12-19') });
+    assert.equal(받은.length, 3);
+    assert.ok(아이디(미리).includes('storefront-passed-soomgo'));
+    assert.ok(!fs.existsSync(상태파일), '미리 보기는 기록을 쓰지 않는다');
+    const 씀 = await 점검({ 설정파일, 상태파일, fetchImpl, 지금: 날('2026-12-19'), 쓰기: true });
+    let 기록 = JSON.parse(fs.readFileSync(상태파일, 'utf8'));
+    assert.equal(기록.실패['kmong-portfolio'].까닭, 'HTTP_503');
+    assert.deepEqual(기록.통과, {}, '점검은 통과를 적지 않는다');
+    // 알림에 실리지 않은 통과는 적지 않고, 실린 것만 적는다
+    assert.equal(통과기록({ 판: 씀, 알린id: new Set(['storefront-read-kmong-portfolio']) }), 0);
+    assert.equal(통과기록({ 판: 씀, 알린id: new Set(['storefront-passed-soomgo']) }), 1);
+    기록 = JSON.parse(fs.readFileSync(상태파일, 'utf8'));
+    assert.equal(기록.통과['soomgo/a2'], '2026-12-19');
+    assert.equal(기록.실패['kmong-portfolio'].처음, '2026-12-19', '통과기록이 실패 기록을 지우지 않는다');
+    const 다음날 = await 점검({ 설정파일, 상태파일, fetchImpl, 지금: 날('2026-12-20'), 쓰기: true });
+    assert.deepEqual(아이디(다음날), ['storefront-read-kmong-portfolio']);
+    // 깨진 기록: 미리 보기는 건드리지 않고, 쓰기 회차는 옆에 옮겨 두고 새로 시작하며 한 줄 알린다
+    fs.writeFileSync(상태파일, '{깨짐');
+    const 깨짐미리 = await 점검({ 설정파일, 상태파일, fetchImpl, 지금: 날('2026-12-21') });
+    assert.equal(fs.readFileSync(상태파일, 'utf8'), '{깨짐');
+    assert.ok(아이디(깨짐미리).includes('storefront-state-reset'));
+    const 깨짐 = await 점검({ 설정파일, 상태파일, fetchImpl, 지금: 날('2026-12-21'), 쓰기: true });
+    assert.equal(아이디(깨짐)[0], 'storefront-state-reset');
+    assert.ok(fs.readdirSync(path.dirname(상태파일)).some((f) => f.startsWith('판매처점검.json.broken-')));
+    assert.deepEqual(JSON.parse(fs.readFileSync(상태파일, 'utf8')).통과, {});
+  } finally {
+    fs.rmSync(방, { recursive: true, force: true });
+  }
+});
+
+test('저장소의 기대값 파일이 꼴에 맞고, 공개 저장소에 둘 수 없는 값이 없다', () => {
+  const s = 설정읽기(기본설정파일);
+  assert.deepEqual(s.자리.map((z) => z.id), ['soomgo', 'kmong-portfolio', 'kmong-gig']);
+  for (const z of s.자리) for (const p of z.편 || []) if (p.심사) assert.ok(p.심사.낸날 <= p.심사.기한, `${z.id}/${p.id}`);
+  const 글 = fs.readFileSync(기본설정파일, 'utf8');
+  assert.doesNotMatch(글, /@[a-z0-9.-]+\.[a-z]{2,}|token|password|비밀번호/i);
+  assert.throws(() => 설정읽기(path.join(os.tmpdir(), '없는-판매처-설정.json')));
+});
