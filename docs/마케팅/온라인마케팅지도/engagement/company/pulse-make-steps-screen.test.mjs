@@ -141,6 +141,11 @@ test('크게 보기: 묶음이 바뀌면 닫고, 닫기는 한 길, 초점은 �
   assert.match(css,/\.sx-lightbox-count\{[^}]*pointer-events:none/);
   assert.match(film,/function playStageFilms\(films,covered\)\{\s*films\.forEach\(\(video,i\)=>\{if\(!covered&&i===0&&!reduced\(\)\)/);
   assert.equal((film.match(/playStageFilms\(/g)||[]).length,3,'정의 하나 + 제작 중 방 + 다른 단계 방');
+  // 넘기는 칸의 「소식 보기」도 지금 장만 탭 순서에 — 그리기, 넘기기, 크게 보기를 닫을 때 모두(구현 검수 1218h GB1).
+  assert.match(film,/\$\{journalLink\(item\.newsId,n>0\)\}/);
+  assert.equal((film.match(/querySelectorAll\('\[data-lightbox\],\[data-journal-target\]'\)/g)||[]).length,3,'sync · 넘기기 초점 · 크게 보기 닫기');
+  // 예시 클립의 구간 앞으로 옮기면 구간 시작으로 돌린다(GB3).
+  assert.match(film,/addEventListener\('seeking',\(\)=>\{if\(video\.currentTime<start-0\.05\)video\.currentTime=start;\}\)/);
   // 크게 보기 맞추기는 화면 그리기 끝에서도 돈다 — 방이 아닌 1차안 · 영상 화면의 일지도 같은 규칙(설계 검토 12-18).
   const app=readFileSync(new URL('./public/pulse-app/app.mjs',import.meta.url),'utf8');
   assert.match(app,/setBriefOpen\(!!s\.briefOpen&&roomCustomer\(\)\);\s*\/\/[^\n]*\n\s*syncLightbox\(document\);\s*\}/);

@@ -224,7 +224,8 @@ function makeItems(p){
   const clean=list=>list.map(item=>({...item,src:safeUrl(item.src,{media:true})})).filter(item=>item.src);
   return p.make.steps.map(step=>clean(step.media));
 }
-const journalLink=id=>`<button type="button" class="sx-link" data-room-do="journal" data-journal-target="n:${esc(id)}">${esc(t('소식 보기'))}</button>`;
+// away: 넘기는 칸의 지금 장이 아닌 장 — 탭 순서에서 뺀다(넘기기가 지금 장만 0으로 맞춘다, 구현 검수 1218h GB1).
+const journalLink=(id,away=false)=>`<button type="button" class="sx-link" data-room-do="journal" data-journal-target="n:${esc(id)}"${away?' tabindex="-1"':''}>${esc(t('소식 보기'))}</button>`;
 function makeBand(p,items){
   const m=p.make;
   const cells=m.steps.map((step,i)=>`<li><button type="button" class="sx-make-cell is-${esc(step.state)}" data-make-pick="${esc(step.id)}" aria-pressed="${i===m.now?'true':'false'}"${i===m.now?' aria-current="step"':''}><i class="sx-make-bar" aria-hidden="true"></i><span class="sx-no">${esc(step.no)}</span><span class="sx-make-name">${esc(t(step.name))}</span></button></li>`).join('');
@@ -249,7 +250,7 @@ function makeStage(p,items,fall){
   const m=p.make,time=at=>stamp(at)?`<time datetime="${esc(at)}">${esc(stamp(at))}</time>`:'';
   const panel=(step,i)=>{
     const list=items[i];if(!list.length)return '';
-    const slides=list.map((item,n)=>`<li class="sx-make-slide">${lightboxButton(item,n,list.length,'sx-make-open',{eager:i===m.now,loop:true})}<p class="sx-small sx-make-cap"><span class="sx-make-line"><b>${esc(t('작업 중인 화면이에요 · 완성본이 아니에요'))}</b> ${time(item.at)}${item.text?` <span class="sx-make-text">${esc(item.text)}</span>`:''}</span>${journalLink(item.newsId)}</p></li>`).join('');
+    const slides=list.map((item,n)=>`<li class="sx-make-slide">${lightboxButton(item,n,list.length,'sx-make-open',{eager:i===m.now,loop:true})}<p class="sx-small sx-make-cap"><span class="sx-make-line"><b>${esc(t('작업 중인 화면이에요 · 완성본이 아니에요'))}</b> ${time(item.at)}${item.text?` <span class="sx-make-text">${esc(item.text)}</span>`:''}</span>${journalLink(item.newsId,n>0)}</p></li>`).join('');
     const nav=list.length>1?`<div class="sx-make-nav"><button type="button" class="sx-make-move" data-make-move="-1" aria-label="${esc(t('이전 자료'))}" disabled>${chevron(-1)}</button><span class="sx-no" data-make-count aria-hidden="true">1 / ${list.length}</span><button type="button" class="sx-make-move" data-make-move="1" aria-label="${esc(t('다음 자료'))}">${chevron(1)}</button></div>`:'';
     return `<div class="sx-make-panel" data-make-panel="${esc(step.id)}" data-lightbox-set${i===m.now?'':' hidden'}><ul class="sx-make-track" data-make-track tabindex="0" aria-label="${esc(t('{name} 자료 {count}개',{name:t(step.name),count:list.length}))}">${slides}</ul>${nav}</div>`;
   };
@@ -296,7 +297,7 @@ function openLightbox(opener){
   const reachable=el=>el.getClientRects().length>0&&!el.closest('[hidden],[inert]');
   // 넘기기 판 안의 단추면 그 장으로 판을 먼저 옮기고 탭 차례를 맞춘 뒤 초점을 준다 — 다시 그려 판이 첫 장으로 돌아갔어도 보이는 장과 초점이 같게(구현 검수 2회차 B3).
   box.addEventListener('close',()=>{media.querySelector('video')?.pause();box.remove();doc.documentElement.classList.remove('has-lightbox');const back=opener.isConnected&&reachable(opener)?opener:[...doc.querySelectorAll('[data-lightbox]')].find(el=>el.dataset.lightboxSrc===from&&reachable(el));
-    const track=back?.closest?.('[data-make-track]');if(track){const n=[...track.children].findIndex(slide=>slide.contains(back));if(n>=0){track.scrollLeft=n*track.clientWidth;for(const other of track.querySelectorAll('[data-lightbox]'))other.tabIndex=other===back?0:-1;}}
+    const track=back?.closest?.('[data-make-track]');if(track){const n=[...track.children].findIndex(slide=>slide.contains(back));if(n>=0){track.scrollLeft=n*track.clientWidth;for(const other of track.querySelectorAll('[data-lightbox],[data-journal-target]'))other.tabIndex=track.children[n].contains(other)?0:-1;}}
     back?.focus?.({preventScroll:true});},{once:true});
   box.sxCurrent=()=>items[index]?.src||'';box.sxSrcs=()=>items.map(item=>item.src);box.sxShut=shut;box.sxKey=lightboxSetKey(opener.closest('[data-lightbox-set]'));
   doc.body.append(box);doc.documentElement.classList.add('has-lightbox');show(index);
@@ -310,6 +311,8 @@ function segmentLoop(video,loop=true){
   // 브라우저는 구간 끝에서 스스로 멈추기도 한다 — 그 멈춤(끝 바로 앞)도 같은 끝으로 본다. 숨은 칸의 클립은 다시 틀지 않는다.
   const back=()=>{video.currentTime=start;if(!(loop||video.loop)){video.pause();return;}if(video.paused&&!video.closest('[hidden]')&&!reduced())video.play?.().catch(()=>{});};
   video.addEventListener('timeupdate',()=>{if(video.currentTime>=end-0.08)back();});
+  // 재생 막대로 구간 앞을 골라도 구간 시작으로 돌린다 — 긴 예시 영상의 다른 단계 장면이 섞이지 않게(구현 검수 1218h GB3).
+  video.addEventListener('seeking',()=>{if(video.currentTime<start-0.05)video.currentTime=start;});
   video.addEventListener('pause',()=>{if(video.currentTime>=end-0.05)back();});
 }
 // 제작 띠 움직이기(mountRoom이 부른다): 고른 칸 바꾸기, 자료 넘기기, 고른 칸에서 지금 보이는 클립만 소리 없이 되풀이, 앞으로 넘어간 칸의 띠 채우기.
@@ -336,7 +339,8 @@ function mountMake(host){
     const slides=[...track.children],i=Math.min(slides.length-1,Math.max(0,at(track)));
     const count=panel.querySelector('[data-make-count]');if(count)count.textContent=`${i+1} / ${slides.length}`;
     panel.querySelectorAll('[data-make-move]').forEach(button=>{button.disabled=button.dataset.makeMove==='-1'?i===0:i===slides.length-1;});
-    slides.forEach((slide,n)=>{const open=slide.querySelector('[data-lightbox]');if(open)open.tabIndex=n===i?0:-1;const video=slide.querySelector('video[data-make-clip]');if(!video)return;if(n===i&&!panel.hidden&&!reduced())video.play?.().catch(()=>{});else{video.pause?.();if(n===i&&!panel.hidden)standStill(video);}});
+    // 지금 장의 단추(크게 보기 · 소식 보기)만 탭 순서에 둔다 — 다른 장의 「소식 보기」로 초점이 가면 엉뚱한 소식이 열린다(구현 검수 1218h GB1).
+    slides.forEach((slide,n)=>{for(const el of slide.querySelectorAll('[data-lightbox],[data-journal-target]'))el.tabIndex=n===i?0:-1;const video=slide.querySelector('video[data-make-clip]');if(!video)return;if(n===i&&!panel.hidden&&!reduced())video.play?.().catch(()=>{});else{video.pause?.();if(n===i&&!panel.hidden)standStill(video);}});
   };
   // 판 아래 바탕(이 판 전 무대)의 클립: 판이 보이는 동안 멈추고, 판 없는 칸을 고르면 다시 튼다(움직임 줄이기면 멈춘 채).
   const fallFilms=stageFilms(stage);
@@ -360,7 +364,7 @@ function mountMake(host){
     let frame=0;track.addEventListener('scroll',()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>sync(panel));},{passive:true});
     const move=(dir,focus=false)=>{const slides=[...track.children],i=Math.min(slides.length-1,Math.max(0,at(track)+dir));track.scrollTo({left:i*track.clientWidth,behavior:reduced()?'auto':'smooth'});
       // 키보드로 넘기면 초점도 그 자료의 단추로 옮긴다 — 화면만 넘어가고 Enter가 앞 자료를 여는 일이 없게.
-      if(focus){const open=slides[i]?.querySelector('[data-lightbox]');if(open){for(const other of track.querySelectorAll('[data-lightbox]'))other.tabIndex=other===open?0:-1;open.focus({preventScroll:true});}}};
+      if(focus){const open=slides[i]?.querySelector('[data-lightbox]');if(open){for(const other of track.querySelectorAll('[data-lightbox],[data-journal-target]'))other.tabIndex=slides[i].contains(other)?0:-1;open.focus({preventScroll:true});}}};
     panel.addEventListener('click',event=>{const button=event.target.closest('[data-make-move]');if(button&&!button.disabled)move(Number(button.dataset.makeMove));});
     track.addEventListener('keydown',event=>{if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();move(event.key==='ArrowLeft'?-1:1,true);}});
   }

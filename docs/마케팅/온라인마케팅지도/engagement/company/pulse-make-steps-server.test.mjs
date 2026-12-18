@@ -27,7 +27,7 @@ async function fixture(t){
   const remember=response=>{for(const line of response.headers.getSetCookie?.()||[]){const [pair,...rest]=line.split(';'),[name,value]=pair.split('=');if(value&&!/max-age=0/i.test(rest.join(';')))jar.set(name,value);else jar.delete(name);}};
   const parse=async response=>{const raw=await response.text();let data=null;try{data=JSON.parse(raw);}catch{}return {status:response.status,data,raw,headers:response.headers};};
   const call=async(path,{body,csrf=''}={})=>{const response=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{...(jar.size?{Cookie:[...jar].map(([k,v])=>`${k}=${v}`).join('; ')}:{}),Origin:app.origin,...(csrf?{'X-Pulse-CSRF':csrf}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{})},body:body===undefined?undefined:JSON.stringify(body)});remember(response);return parse(response);};
-  const staff=async(path,{body,raw,headers={}}={})=>parse(await fetch(base+path,{method:body===undefined&&raw===undefined?'GET':'POST',headers:{Cookie:'synk_company_session='+token,'X-CSRF-Token':'staff-csrf',Origin:app.origin,...(body!==undefined?{'Content-Type':'application/json'}:{}),...headers},body:raw??(body===undefined?undefined:JSON.stringify(body))}));
+  const staff=async(path,{body,raw,headers={}}={})=>parse(await fetch(base+path,{method:body===undefined&&raw===undefined?'GET':'POST',headers:{Cookie:'synk_company_session='+token,'X-CSRF-Token':'staff-csrf',Origin:app.origin,...(body!==undefined?{'Content-Type':'application/json'}:{}),...headers},body:raw??(body===undefined?undefined:JSON.stringify(body)),...(raw instanceof ReadableStream?{duplex:'half'}:{})}));
   // 의뢰 하나: 접수 → 확인. make:true면 장면 이미지 승인(request.approvedAt)까지 둔 것으로 기록을 옮겨 제작 중으로 만든다.
   async function order({make=true,answers={}}={}){
     jar.clear();
@@ -86,6 +86,10 @@ test('세부 단계 · 바꾸기는 직원만, 제작 중에만, 지금 칸(from
   await o.step('cuts','sound');
   assert.deepEqual(o.make().trail.map(item=>[item.from,item.step]),[['sound','cuts']],'모르는 칸 · 망가진 자국은 버린다');
   o.patch(request=>({...request,make:{...request.make,trail:[...request.make.trail,{step:'cuts',from:'bogus',at:'2026-12-18T00:00:00.000Z'},{step:'cuts',from:'sound',at:'2026-12-18T00:00:01.000Z',by:'내부 기록'}]}}));
+  // 다음 단계 변경 전에도 손님 · 직원 보기는 아는 칸만 내린다(구현 검수 1218h GC1).
+  {const seen=(await o.room()).project.studio.request.make;assert.doesNotMatch(JSON.stringify(seen),/내부 기록|bogus/,'손님 보기에 덧붙은 칸 · 모르는 칸이 없다');
+   for(const item of seen.trail)assert.deepEqual(Object.keys(item).sort(),['at','from','step']);
+   assert.doesNotMatch(JSON.stringify((await o.refresh()).studio.request.make),/내부 기록/,'직원 보기도 같다');}
   await o.step('words','cuts');await o.step('cuts','words');
   for(const item of o.make().trail)assert.deepEqual(Object.keys(item).sort(),['at','from','step'],'옛 자국의 덧붙은 칸도 버린다');
   assert.ok(!o.make().trail.some(item=>item.from==='bogus'),'모르는 from의 자국은 버린다');
@@ -202,6 +206,23 @@ test('작업 소식 · 세부 단계는 제작 소식에만, 손님 보기에는
   assert.equal(shown[0].step,undefined);
 });
 
+test('합친 공개 규칙 · 소식으로만 열린 직원 그림은 손님 참고자료로 붙잡지 못하고, 보낸 판 꾸러미 그림은 소식을 거둬도 열린다',async t=>{
+  // 구현 검수 1218h GC2: 새 바탕(1차안 꾸러미)과 합치며 손으로 푼 visibleAssetIds — news 칸은 올린 소식만 가르고, 보낸 판 꾸러미는 news와 상관없이 연다.
+  const f=await fixture(t),o=await f.order();
+  const newsPic=await o.asset('소식만-그림.png',{purpose:null}),kitPic=await o.asset('꾸러미-그림.png',{purpose:null});
+  await o.act({action:'progress_save',text:'두 그림',stage:'make',step:'cuts',assets:[newsPic,kitPic]});
+  const news=o.progress().at(-1).id;await o.act({action:'progress_post',id:news});
+  assert.equal((await o.media(newsPic)).status,200,'올린 소식의 그림은 열린다');
+  const held=await o.customerCall({action:'save_reference',label:'소식 그림',preference:'like',assetId:newsPic});
+  assert.equal(held.status,409,JSON.stringify(held.data));
+  o.patch(request=>({...request,rounds:[...(request.rounds||[]),{round:1,kind:'film',at:new Date().toISOString(),look:[{assetId:kitPic}]}]}));
+  const kept=await o.customerCall({action:'save_reference',label:'룩 보드 그림',preference:'like',assetId:kitPic});
+  assert.equal(kept.status,200,JSON.stringify(kept.data));
+  await o.act({action:'progress_withdraw',id:news});
+  assert.equal((await o.media(newsPic)).status,404,'소식으로만 열린 그림은 거두면 닫힌다');
+  assert.equal((await o.media(kitPic)).status,200,'보낸 판 꾸러미 그림은 소식을 거둬도 열린다');
+});
+
 test('작업 소식 클립 · MP4 · WebM만, 20MB까지, 프로젝트당 12개, 소식 전용만 붙이고 이름을 숨기며 거두면 손님에게 404',async t=>{
   const f=await fixture(t),o=await f.order();
   const voice=Buffer.concat([Buffer.from('RIFF'),Buffer.alloc(4),Buffer.from('WAVE'),Buffer.alloc(32)]);
@@ -307,4 +328,15 @@ test('자동 안내 사실 · 소식에 붙은 자료를 그림과 클립으로 
   assert.deepEqual(progressFacts(r,false,assets).map(item=>[item.그림,item.클립]),[[undefined,'1개'],['1장','1개'],[undefined,undefined]]);
   const gone={progress:[{id:'n4',at:'2026-12-18T04:00:00.000Z',stage:'make',text:'지워진 자료',assets:['gone']}]};
   assert.deepEqual(progressFacts(gone,false,[]).map(item=>[item.그림,item.클립]),[[undefined,undefined]],'손님 보기에 없는 자산은 세지 않는다');
+});
+
+test('작업 소식 클립 · 길이 머리 없이 나눠 들어와도 받은 양으로 20MB에서 끊는다',async t=>{
+  // 길이 머리 없이 나눠 들어오는 클립도 받은 양으로 20MB에서 끊는다 — 정확히 20MB는 받고, 1바이트라도 넘으면 413이고 남는 것이 없다(구현 검수 1218h GC3).
+  const f=await fixture(t),s=await f.order(),limit=20*1024*1024;
+  const stream=size=>{let left=size;return new ReadableStream({pull(controller){if(left<=0){controller.close();return;}const n=Math.min(left,1<<20),chunk=Buffer.alloc(n);if(left===size)mp4.copy(chunk);left-=n;controller.enqueue(chunk);}});};
+  const over=await s.upload('over.mp4',{bytes:stream(limit+1),type:'video/mp4'});
+  assert.equal(over.status,413,JSON.stringify(over.data));assert.match(over.data.error,/20MB/);
+  assert.equal((await s.refresh()).studio.assets.length,0,'넘친 클립은 남지 않는다');
+  const exact=await s.upload('exact.mp4',{bytes:stream(limit),type:'video/mp4'});
+  assert.equal(exact.status,201,JSON.stringify(exact.data));assert.equal(exact.data.asset.byteSize,limit);
 });

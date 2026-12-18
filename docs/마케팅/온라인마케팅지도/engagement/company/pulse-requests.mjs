@@ -890,6 +890,15 @@ function logPayment(request,entry,{opens=false}={}){
   return [...log,entry];
 }
 const photoPackage=request=>request?.answers?.package==='photo';
+// 제작 단계 자국(make)에서 아는 칸만 남긴다: 단계 step, 본 때 at(since가 견주는 값이라 글이면 그대로), 자국 trail(아는 칸 · 제자리 아님 · 읽히는 때),
+// 되돌린 때 back(아는 칸 · 읽히는 때). 저장(make_step)과 보기(requestView)가 같이 쓴다(구현 검수 1218h GC1).
+function cleanMake(request){
+  const make=object(request?.make)?request.make:null;if(!make)return null;
+  const known=new Set(makeStepsOf(photoPackage(request)).map(item=>item.id)),readable=value=>typeof value==='string'&&Number.isFinite(Date.parse(value));
+  const trail=(Array.isArray(make.trail)?make.trail:[]).filter(item=>object(item)&&known.has(item.step)&&known.has(item.from)&&item.from!==item.step&&readable(item.at)).map(item=>({step:item.step,from:item.from,at:item.at}));
+  const back=Object.fromEntries(Object.entries(object(make.back)?make.back:{}).filter(([id,when])=>known.has(id)&&readable(when)));
+  return {...(typeof make.step==='string'?{step:make.step}:{}),...(typeof make.at==='string'?{at:make.at}:{}),trail,...(Object.keys(back).length?{back}:{})};
+}
 const photoSheetApproved=request=>photoPackage(request)&&(request.rounds||[]).some(round=>round.kind==='images'&&round.approvedAt);
 // locale: 이 프로젝트의 소통 언어(pulse-locale.mjs). 한국어가 아니면 손님에게 보일 직원 글은 번역을 함께 받아야 보낸다(pulse-translations.mjs).
 // seat(운영 조각 6-B): 그 프로젝트의 지금 자리(pulse-capacity.mjs seatFor — 자리가 모자라면 {state:'queue', noticeDate}, 있으면 null). 방향 제안이 보내는 순간에 굳힌다.
@@ -935,12 +944,11 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(typeof input.since!=='string')throw fail('단계를 새로 불러온 뒤 다시 골라 주세요.');
     if(input.from!==current.id||input.since!==(typeof prev.at==='string'?prev.at:''))throw fail('다른 분이 그사이 단계를 바꿨어요. 새로 불러와 주세요.',409);
     if(at===current.index)throw fail('지금 단계예요. 바꿀 단계를 골라 주세요.',409);
-    const known=new Set(steps.map(item=>item.id));
-    const trail=(Array.isArray(prev.trail)?prev.trail:[]).filter(item=>object(item)&&known.has(item.step)&&known.has(item.from)&&item.from!==item.step&&typeof item.at==='string'&&Number.isFinite(Date.parse(item.at))).map(item=>({step:item.step,from:item.from,at:item.at}));
+    const kept=cleanMake(request),trail=kept?.trail||[];
     // 바꾼 때는 앞 기록보다 늘 뒤다 — 같은 밀리초에 두 번 바뀌어도 since가 앞뒤를 가르고, 알림 취소(pulse-live)도 때로 가른다(구현 검수 2회차 카본 C2).
     const prevMs=Date.parse(typeof prev.at==='string'?prev.at:''),nowMs=Date.parse(now),madeAt=Number.isFinite(prevMs)&&!(nowMs>prevMs)?new Date(prevMs+1).toISOString():now;
     // back: 칸마다 마지막으로 그 칸보다 앞 칸으로 돌아간 때. 그 칸의 알림이 이보다 앞이면 취소된 알림이다(pulse-live). 칸 수만큼만 남는다(구현 검수 3회차 GA2).
-    const back=Object.fromEntries(Object.entries(object(prev.back)?prev.back:{}).filter(([id,when])=>known.has(id)&&typeof when==='string'&&Number.isFinite(Date.parse(when))));
+    const back={...(kept?.back||{})};
     if(at<current.index)for(const step of steps.slice(at+1))back[step.id]=madeAt;
     studio.request={...request,make:{step:input.step,at:madeAt,trail:[...trail,{step:input.step,from:current.id,at:madeAt}].slice(-40),...(Object.keys(back).length?{back}:{})}};
     return;
@@ -1495,6 +1503,8 @@ export function requestView(studio,{staff=false}={}){
   const {notes,contact,paymentLog,progress,droppedModels:_dropped,readSeq:_readSeq,readId:_readId,...safe}=request,pendingRound=studio.pendingDraft&&typeof studio.pendingDraft==='object'?studio.pendingDraft:null;
   // modelStepOpen(GA4): 지운 모델만 있던 의뢰를 저장해 모델 칸이 비었으면, 다시 열어도 모델 단계가 보이게 불리언 하나만 내린다(뺀 ID는 내리지 않는다).
   if(modelStepOpenOf(request))safe.modelStepOpen=true;
+  // make(제작 단계 자국)는 아는 칸만 내린다 — 손으로 고친 기록의 다른 칸이 보기로 새지 않게(구현 검수 1218h GC1). 저장(make_step)과 같은 정리다.
+  if(object(request.make))safe.make=cleanMake(request);
   // 읽어 온 사진(read.images · logo)은 아직 의뢰서에 붙어 있는 파일만 내린다. 손님이 자료 장에서 지운 사진이 깨진 그림으로 남지 않게(설계 검토 CA7).
   if(safe.read&&typeof safe.read==='object'){const ids=new Set((safe.files||[]).map(file=>file.id));safe.read={...safe.read,images:(Array.isArray(safe.read.images)?safe.read.images:[]).filter(id=>ids.has(id)),logo:ids.has(safe.read.logo)?safe.read.logo:''};}
   // 진단서의 담당자 이름(by)은 손님 보기에 내리지 않는다(CC5).
