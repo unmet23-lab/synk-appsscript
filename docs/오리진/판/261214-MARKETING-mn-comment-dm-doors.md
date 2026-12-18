@@ -182,3 +182,4 @@ LAB 몽골 게시물의 조회는 크지만 사람을 체험 화면으로 데려
 - 2026-12-18 19:21 Claude Opus 5.5 곁 세션, claude/mn-comment-dm-doors-d7d6ee: 적음 — 별도검수 e5abce59aad00124 8c75680d87 7
 - 2026-12-19 00:44 Claude Opus 5.5 곁 세션, claude/mn-dm-count-auto-f60aa5: 적음 — 판 밖에서 이어 만든다: 낱말 댓글 수 자동 세기
 - 2026-12-19 01:37 Claude Opus 5.5 곁 세션, claude/mn-comment-dm-doors-d7d6ee: 적음 — 낱말 댓글 수 자동 세기를 아침 점검에 실었다(5f3757cf2 a901c8689 2ef807bd6 b6d5d64e2, 문서 4def04d33): 12-21 · 24 · 27 · 30 · 1-2 셈, 다섯째에 14일 판정(10건 기준), 1-15 끝줄 이어 갈지 물음, 플랫폼마다 자동 답글 끊김과 못 읽은 날 알림. 검수 mn-word-check-1219-core-r3 통과(아스트라 · 카본 0건), 관련 시험 83/83. 같은 일을 시작한 곁 세션 mn-dm-count-auto에는 겹치지 않게 알렸다.
+- 2026-12-19 01:52 Claude Opus 5.5 곁 세션, claude/mn-dm-count-auto-f60aa5: 적음 — 중복이라 멈춤: 같은 기능이 1bd50b22a로 먼저 올라갔고, 빠진 두 가지(읽는 날 셈을 장 기록에 적기, 서버 겹침 답글 알림)는 몽골어 DM 세션이 이어 고친다
