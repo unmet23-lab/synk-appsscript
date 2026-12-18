@@ -311,6 +311,22 @@
       "l0Runner": "tools/단순편성실행.mjs"
     },
     {
+      "id": "synk-contest-result-watch",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 synk-contest-result-watch",
+      "schedule": {
+        "type": "daily",
+        "times": [
+          "10:10"
+        ]
+      },
+      "worktree": "light",
+      "concurrencyGroup": "general",
+      "timeoutMin": 90,
+      "model": "claude-opus-5-5",
+      "l0Runner": "tools/공모발표확인.js"
+    },
+    {
       "id": "synk-daily-mail-sweep",
       "mode": "server-stopped",
       "target": "synk-auto-1",
