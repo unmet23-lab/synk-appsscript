@@ -25,31 +25,39 @@ function 원장셈(조건, 원장) {
   if (틀림) return { ok: false, 까닭: 'BAD_INPUT' };
   if (!원장 || typeof 원장 !== 'object' || !원장.items || typeof 원장.items !== 'object' || Array.isArray(원장.items)) return { ok: false, 까닭: 'NO_ITEMS' };
   const 항목들 = Object.entries(원장.items);
+  // 부모 상태는 같은 플랫폼 안에서만 찾는다 — 다른 플랫폼의 같은 id가 덮지 않게(12-19 아스트라 GA3).
+  const 플랫폼of = (k, x) => x.platform || String(k).split(':')[0];
   const 상태 = new Map();
-  for (const [, x] of 항목들) if (x && x.externalId) 상태.set(x.externalId, x.status);
+  for (const [k, x] of 항목들) if (x && x.externalId) 상태.set(`${플랫폼of(k, x)}\u0000${x.externalId}`, x.status);
   const 줄 = [];
   for (const [k, x] of 항목들) {
     if (!x || typeof x !== 'object') continue;
     const 때 = Date.parse(x.decidedAt);
     if (!(때 >= 조건.since) || !조건.personas.includes(x.personaId)) continue;
-    const 플랫폼 = x.platform || String(k).split(':')[0];
+    const 플랫폼 = 플랫폼of(k, x);
     if (!조건.platforms.includes(플랫폼)) continue;
+    const 부모 = `${플랫폼}\u0000${x.parentExternalId}`;
     if (x.status === 'dm_owned' && !x.parentExternalId) 줄.push({ 페르소나: x.personaId, 플랫폼, 종류: '낱말', 때 });
-    else if (x.reason === 'self_comment' && x.parentExternalId && (!상태.has(x.parentExternalId) || 상태.get(x.parentExternalId) === 'dm_owned'))
+    else if (x.reason === 'self_comment' && x.parentExternalId && (!상태.has(부모) || 상태.get(부모) === 'dm_owned'))
       줄.push({ 페르소나: x.personaId, 플랫폼, 종류: '답글', 때 });
   }
   return { ok: true, 줄 };
 }
 
-module.exports = { 원장셈, 원장자리 };
+/** 조건 글을 먼저 보고, 맞을 때만 원장을 읽는다(12-19 아스트라 GA5). 읽기는 시험에서 바꿔 넣는다. */
+function 읽고셈(조건글, 읽기 = () => fs.readFileSync(원장자리, 'utf8')) {
+  let 조건;
+  try { 조건 = JSON.parse(조건글); } catch { return { ok: false, 까닭: 'BAD_INPUT' }; }
+  if (조건검사(조건)) return { ok: false, 까닭: 'BAD_INPUT' };
+  let 원장;
+  try { 원장 = JSON.parse(읽기()); } catch (e) { return { ok: false, 까닭: e && e.code === 'ENOENT' ? 'NO_LEDGER' : 'READ_FAILED' }; }
+  return 원장셈(조건, 원장);
+}
+
+module.exports = { 원장셈, 읽고셈, 원장자리 };
 
 if (require.main === module) {
-  let 답;
-  try {
-    const 조건 = JSON.parse(fs.readFileSync(0, 'utf8'));
-    답 = 원장셈(조건, JSON.parse(fs.readFileSync(원장자리, 'utf8')));
-  } catch (e) {
-    답 = { ok: false, 까닭: e && e.code === 'ENOENT' ? 'NO_LEDGER' : 'READ_FAILED' };
-  }
-  process.stdout.write(JSON.stringify(답) + '\n');
+  let 조건글 = '';
+  try { 조건글 = fs.readFileSync(0, 'utf8'); } catch { /* 빈 입력은 BAD_INPUT */ }
+  process.stdout.write(JSON.stringify(읽고셈(조건글)) + '\n');
 }
