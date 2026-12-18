@@ -155,17 +155,26 @@ test('동봉본은 공개 확인 시각부터 SHIFT를 승인하고, 최신 제�
   const 조회 = (때, 앞요약) => 범위읽기({ 설정, 지금: new Date(때), 앞요약, 공개확인: false });
   const 구판 = await 조회(직전);
   const 신판 = await 조회(공개, { 범위: { ...구판, 확인때: 직전 } });
-  assert.deepEqual(구판.measured, require('../tools/사이트방문/site-visit-scope-20261202.json').measured);
+  // SYNK LEVEL 첫 쪽(/world/)은 12-18 공개 전까지 동봉본 두 벌 모두에서 excluded로 읽힌다.
+  const 월드뺌 = 목록 => 목록.filter(p => p !== '/world/');
+  assert.deepEqual(구판.measured, 월드뺌(require('../tools/사이트방문/site-visit-scope-20261202.json').measured));
   assert.ok(!구판.measured.includes(업무));
+  assert.ok(구판.excluded.includes('/world/'));
   // 업무 공개 시각의 동봉본은 광고 진단 공개(12-04) 전이라 /studio/fit/만 뺀 현재 동봉 목록이다.
   const 동봉정본 = require('../tools/사이트방문/site-visit-scope.json').measured;
-  assert.deepEqual(신판.measured, 동봉정본.filter(p => p !== '/studio/fit/'));
+  assert.deepEqual(신판.measured, 월드뺌(동봉정본).filter(p => p !== '/studio/fit/'));
   assert.ok(신판.measured.includes(업무));
   assert.ok(동봉정본.includes('/studio/fit/'));
   const 진단공개 = await 조회('2026-12-04T15:30:42.000Z');
-  assert.deepEqual(진단공개.measured, 동봉정본);
+  assert.deepEqual(진단공개.measured, 월드뺌(동봉정본));
   assert.equal(진단공개.동봉적용때, '2026-12-04T15:30:42.000Z');
   assert.ok(!(await 조회('2026-12-04T15:30:41.999Z')).measured.includes('/studio/fit/'));
+  const 월드공개 = await 조회('2026-12-18T04:48:26.000Z'), 월드직전 = await 조회('2026-12-18T04:48:25.999Z');
+  assert.deepEqual(월드공개.measured, 동봉정본);
+  assert.ok(동봉정본.includes('/world/') && !월드공개.excluded.includes('/world/'));
+  assert.equal(월드공개.동봉적용때, '2026-12-18T04:48:26.000Z');
+  assert.ok(!월드직전.measured.includes('/world/') && 월드직전.excluded.includes('/world/'));
+  assert.equal(월드직전.동봉적용때, '2026-12-04T15:30:42.000Z');
   assert.deepEqual(구판.excluded, 신판.excluded);
   assert.deepEqual(구판.retiredMeasured, 신판.retiredMeasured);
   assert.equal(신판.확인때, null);
@@ -459,6 +468,31 @@ test('동봉본은 광고 진단 공개 뒤 오프라인 회차에도 /studio/fi
   assert.match(행동보기글(복구, 진단), /방문 1회, 핵심 행동 1건 .*전환율 100%/);
 });
 
+test('동봉본은 SYNK LEVEL 공개 뒤 오프라인 회차에도 /world/ 행동을 보존하고 공개 전 행은 소급하지 않는다', async t => {
+  const 월드 = '/world/', 월드공개 = '2026-12-18T04:48:26.000Z';
+  const 월드방문 = { ...방문, 쪽: 월드 }, 월드행동 = { 판: 'action-v1', 쪽: 월드, 행동: 'world_keep4_date' };
+  // 공개 전 행(옛 앱의 송신)과 공개 뒤 행. 공개 1밀리초 전 행도 세지 않는다.
+  const 공개전 = '2026-12-18T13:30:00+09:00', 직전 = '2026-12-18T04:48:25.999Z', 공개뒤 = '2026-12-18T15:00:00+09:00';
+  const 행들 = [줄(월드방문, 공개전), 줄(월드행동, 공개전), 줄(월드행동, 직전), 줄(월드방문, 공개뒤), 줄(월드행동, 공개뒤)];
+  const 폴더 = 임시폴더(t);
+  const 오프라인 = await 모으기(폴더, 행들, { 범위: null, 지금: '2026-12-18T16:00:00+09:00' });
+  assert.equal(오프라인.범위.상태, '동봉 목록 사용');
+  assert.equal(오프라인.범위.동봉적용때, 월드공개);
+  assert.ok(오프라인.범위.measured.includes(월드));
+  assert.equal(오프라인.행동수집범위.하한[월드], 월드공개);
+  assert.match(행동보기글(오프라인, 월드), /방문 1회, 핵심 행동 1건/);
+  // 공개 전 시각에 돈 오프라인 회차는 /world/를 승인하지 않는다
+  const 전회차 = await 모으기(임시폴더(t), 행들, { 범위: null, 지금: '2026-12-18T13:40:00+09:00' });
+  assert.ok(!전회차.범위.measured.includes(월드) && 전회차.범위.excluded.includes(월드));
+  assert.match(행동보기글(전회차, 월드), /범위 밖/);
+  // 공개본을 다시 읽어도 오프라인 회차가 세운 하한은 그대로다
+  const 복구 = await 모으기(폴더, 행들, { 범위: { version: 1, measured: ['/', 관용구, 업무, 월드], excluded: [] },
+    앞요약: 오프라인, 지금: '2026-12-18T17:00:00+09:00' });
+  assert.equal(복구.범위.상태, '공개본 확인');
+  assert.equal(복구.행동수집범위.하한[월드], 월드공개);
+  assert.match(행동보기글(복구, 월드), /방문 1회, 핵심 행동 1건 .*전환율 100%/);
+});
+
 test('요약 없이 하루 장부만 남아도 장부에 적힌 첫 행동 수신을 이어 다음 날 0건을 센다', async t => {
   const 첫판 = await 모으기(임시폴더(t), [줄(방문), 줄(완료)]);
   const 장부줄 = 숫자줄(첫판);
@@ -740,4 +774,67 @@ test('만료일 확인 화면은 달력에 넣은 수만 핵심 행동으로 세
   assert.deepEqual([칸(만료확인).방문, 칸(만료확인).핵심행동, 칸(만료확인).전환율], [2, 1, 0.5]);
   assert.deepEqual(칸(만료확인).행동별, { topik_expiry_calendar: 1, topik_expiry_result: 2, topik_expiry_reserve: 1 });
   assert.equal(칸(관용구).핵심행동, 1);
+});
+
+// SYNK LEVEL(/world/, 장 261218-ALL-world-actions-counted). 범위는 공개할 측정 목록 파일을 그대로 준다.
+// 그 파일에서 /world/를 measured에서 빼면(고친 줄을 되돌리면) 아래 두 시험이 깨진다.
+const 월드 = '/world/';
+const 공개목록 = () => JSON.parse(fs.readFileSync(path.resolve(__dirname, '../experiences/synk-home-v2/public/site-visit-scope.json'), 'utf8'));
+
+test('SYNK LEVEL(/world/)은 공개 측정 목록대로 행동 이름 여덟을 세고, 주소 꼬리 · 추가 칸 · 날짜를 붙인 이름 · 다른 쪽을 섞은 행은 버린다', async t => {
+  const 범위 = 공개목록();
+  assert.ok(범위.measured.includes(월드) && !범위.excluded.includes(월드));
+  for (const 독립 of ['/world/desktop.html', '/world/mobile.html']) assert.ok(범위.excluded.includes(독립) && !범위.measured.includes(독립), 독립);
+  const 이름들 = require('../tools/사이트방문/핵심행동목록.json')[월드];
+  assert.equal(이름들.length, 8);
+  const 학생 = '홍길동', 행 = (행동, 덧 = {}) => 줄({ 판: 'action-v1', 쪽: 월드, 행동, ...덧 });
+  const 행들 = [줄({ ...방문, 쪽: 월드 }), 줄({ ...방문, 쪽: 월드 }, '2026-12-02T10:00:00+09:00'), ...이름들.map(이름 => 행(이름)),
+    // 쪽에 주소 꼬리를 붙이거나 목록 밖 쪽(독립 쪽, 경로 꾸밈)을 쓴 행: 화면 경로
+    줄({ 판: 'action-v1', 쪽: '/world/?keep4=1', 행동: 'world_keep4_date' }), 줄({ 판: 'action-v1', 쪽: '/world/mobile.html', 행동: 'world_keep4_date' }),
+    줄({ 판: 'action-v1', 쪽: '/world/../korean/topik-mock/', 행동: 'world_keep4_date' }),
+    // 날짜 값, 학생 이름, 계정을 넷째 칸으로 실은 행: 추가 필드
+    행('world_keep4_date', { 날짜: '2026-12-20' }), 행('world_apply_submit', { 이름: 학생 }), 행('world_keep4_plan', { account: 'acct-private-1' }),
+    // 날짜를 붙인 이름, 다른 쪽의 이름, 다른 쪽에 /world/의 이름: 행동 이름
+    행('world_keep4_date_2026-12-20'), 행('topik_mock_complete'), 줄({ 판: 'action-v1', 쪽: '/korean/topik-mock/', 행동: 'world_keep4_date' }),
+    // 주소 꼬리가 붙은 쪽의 방문 줄은 /world/의 방문이 아니다
+    줄({ ...방문, 쪽: '/world/?keep4=1' })];
+  const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
+  const s = await 모으기(폴더, 행들, { 범위 });
+  요약쓰기(s, 자리);
+  const 칸 = s.행동.화면별.find(x => x.쪽 === 월드).날마다.at(-1);
+  assert.deepEqual([칸.방문, 칸.핵심행동], [2, 8]);
+  assert.deepEqual(칸.행동별, Object.fromEntries(이름들.map(이름 => [이름, 1])));
+  assert.deepEqual(s.행동.버림까닭, { '화면 경로': 3, '추가 필드': 3, '행동 이름': 3 });
+  const cli = 조회(자리, '--경로', 월드);
+  assert.equal(cli.status, 0);
+  assert.match(cli.stdout.trim(), /^2026-12-02 \/world\/ 방문 2회, 핵심 행동 8건 \(/);
+  const 남은글 = JSON.stringify([s, 숫자줄(s), fs.readFileSync(자리, 'utf8')]);
+  for (const 값 of [학생, 'keep4=1', 'acct-private-1', '2026-12-20']) assert.ok(!남은글.includes(값), 값);
+});
+
+test('SYNK LEVEL(/world/)은 같은 장부에서 범위에 들기 전의 행을 소급하지 않고, 한국 자정에 선 하한의 앞뒤를 1밀리초로 가른다', async t => {
+  const 지금목록 = 공개목록();
+  const 전목록 = { ...지금목록, measured: 지금목록.measured.filter(p => p !== 월드), excluded: [...지금목록.excluded, 월드] };
+  const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
+  // 범위에 들기 전 마지막 수집이 한국 자정에 돌았다. 그 수집의 받은때가 /world/의 하한이 된다(UTC로는 전날 15시).
+  const 등록전때 = '2026-12-02T00:00:00+09:00', 직전 = '2026-12-01T23:59:59.999+09:00';
+  const 월드방문 = { ...방문, 쪽: 월드 }, 날짜저장 = { 판: 'action-v1', 쪽: 월드, 행동: 'world_keep4_date' };
+  const 과거행 = [줄(월드방문, '2026-12-01T20:00:00+09:00'), 줄(날짜저장, '2026-12-01T20:00:00+09:00'), 줄(월드방문, 직전), 줄(날짜저장, 직전)];
+  const 등록전 = await 모으기(폴더, 과거행, { 범위: 전목록, 지금: 등록전때 });
+  assert.ok(!등록전.행동수집범위.measured.includes(월드));
+  assert.ok(!등록전.행동.화면별.some(x => x.쪽 === 월드));
+  const 새행 = [줄(월드방문, 등록전때), 줄(날짜저장, 등록전때), 줄(날짜저장, '2026-12-02T00:00:01+09:00')];
+  const 등록후 = await 모으기(폴더, [...과거행, ...새행], { 범위: 지금목록, 앞요약: 등록전, 지금: 마감 });
+  assert.equal(등록후.행동수집범위.하한[월드], new Date(등록전때).toISOString());
+  const 날마다 = 등록후.행동.화면별.find(x => x.쪽 === 월드).날마다;
+  // 하한 앞의 날(12-01)은 셈 칸이 없다(아직 못 잼). 12-02는 하한과 같은 시각의 줄부터 센다.
+  assert.equal(날마다.find(r => r?.날 === '2026-12-01'), undefined);
+  const 오늘 = 날마다.at(-1);
+  assert.deepEqual([오늘.날, 오늘.방문, 오늘.핵심행동, 오늘.행동별.world_keep4_date], ['2026-12-02', 1, 2, 2]);
+  // 같은 마감을 한 번 더 모아도 두 번 세지 않는다
+  const 다시 = await 모으기(폴더, [...과거행, ...새행], { 범위: 지금목록, 앞요약: 등록후, 지금: 마감 });
+  assert.deepEqual(다시.행동.화면별.find(x => x.쪽 === 월드).날마다.at(-1), 오늘);
+  요약쓰기(등록후, 자리);
+  assert.match(조회(자리, '--경로', 월드).stdout.trim(),
+    /^2026-12-02 \/world\/ 방문 1회, 핵심 행동 2건 \([^)]*\bworld_keep4_date 2건[^)]*\), 전환율 200% \(한국 시간 12:00:00 마감\)$/);
 });

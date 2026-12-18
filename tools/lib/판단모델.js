@@ -13,7 +13,7 @@ const SOVEREIGN = 'synk-sovereign';
 const LOCAL_ORIGIN = 'http://127.0.0.1:4317';
 const PROVIDERS = Object.freeze({
   snap: { host: 'api.subq.ai', endpoint: '/v1/systemone', model: 'subq-snap-1.3', key: 'SUBQ_API_KEY', inputRate: 0.04, outputRate: 0 },
-  jev: { host: 'api.typesafe.ai', endpoint: '/v1/systemone', model: 'jev-1.14.0', key: 'TYPESAFE_API_KEY', inputRate: 0.042, outputRate: 0 },
+  jev: { host: 'api.typesafe.ai', endpoint: '/v1/systemone', model: 'jev-1.16.0', key: 'TYPESAFE_API_KEY', inputRate: 0.042, outputRate: 0 },
   'gemini-decision': { host: 'generativelanguage.googleapis.com', endpoint: '/v1beta/models/gemini-3.5-flash-lite:generateContent',
     model: 'gemini-3.5-flash-lite', key: 'GEMINI_API_KEY', inputRate: 0.3, outputRate: 2.5 },
 });
@@ -294,7 +294,7 @@ async function external(input, request, name, now, reqId) {
   const v2 = gemini && meta.무료프로모션 === true;
   const provider = v2 ? DECISION2 : PROVIDERS[name];
   const url = externalUrl(input.url ?? ('https://' + provider.host + provider.endpoint), provider);
-  requireThat(!gemini || process.env.SYNK_ENABLE_GEMINI_DECISION === '1', 'GEMINI_DECISION_DISABLED');
+  requireThat(!gemini || require('./판단운영.js').무료사용(process.env, v2 && request.dataClass===PUBLIC ? input.role : undefined), 'GEMINI_DECISION_DISABLED');
   const fetchImpl = input.fetchImpl ?? defaultFetch;
   const realFetch = fetchImpl === defaultFetch || fetchImpl === globalThis.fetch;
   if (realFetch) now = Date.now;
@@ -348,6 +348,7 @@ async function external(input, request, name, now, reqId) {
   }
   let payload;
   let actualUsd = reservation.reservedWorstCaseUsd;
+  let meter;
   try {
     checkResponse(response, url, 'DECISION_HOST_FORBIDDEN');
     requireThat(response.ok, 'DECISION_HTTP_' + response.status);
@@ -357,6 +358,8 @@ async function external(input, request, name, now, reqId) {
     if (v2) requireThat(Number.isSafeInteger(usage.input) && usage.input > 0, 'DECISION_INVALID_USAGE');
     if (usage) {
       actualUsd = Math.max(0, (usage.input * inputRate + usage.output * outputRate) / 1_000_000);
+      if (input.measure === true) meter = { input:usage.input, output:usage.output, usd:actualUsd,
+        ...(Number.isFinite(payload?.usage?.cost) && payload.usage.cost>=0 && payload.usage.cost<=worstCaseUsd ? {reportedUsd:payload.usage.cost}: {}) };
       if (usage.input + usage.output > request.worstCaseTokens) {
         ledger.haltDecisionCircuit({ ...ledgerOptions(), provider: name, reqId, reason: 'DECISION_TOKEN_LIMIT_EXCEEDED' });
         actualUsd = Math.max(actualUsd, reservation.reservedWorstCaseUsd);
@@ -369,7 +372,7 @@ async function external(input, request, name, now, reqId) {
   }
   if (v2) {
     const answers = decision2Answers(payload, wire.questions, request.questions);
-    return { ...result({ answers }, request, name, reqId), model: DECISION2.model,
+    return { ...result({ answers }, request, name, reqId), model: DECISION2.model, ...(meter && { meter }),
       inputTokens: payload.usage.total_input_tokens ?? payload.usage.totalInputTokens };
   }
   if (gemini) {
@@ -380,7 +383,19 @@ async function external(input, request, name, now, reqId) {
     }
     catch { throw error('DECISION_INVALID_RESPONSE'); }
   }
-  return result(payload, request, name, reqId);
+  const parsed=result(payload, request, name, reqId);
+  if (name==='snap' || name==='jev') {
+    if (input.strictChoice) {
+      for (const [id,q] of Object.entries(request.questions)) {
+        const a=payload.answers[id], p=a.probabilities, keys=Object.keys(q.criteria);
+        requireThat(a.type==='choice' && probability(a.confidence) && plain(p) && keys.length===Object.keys(p).length &&
+          keys.every(k=>Object.hasOwn(p,k) && probability(p[k]) && p[k]<=p[a.choice]) &&
+          Math.abs(Object.values(p).reduce((n,x)=>n+x,0)-1)<0.02, 'DECISION_INVALID_RESPONSE');
+      }
+    }
+    return { ...parsed,model:provider.model,...(meter && {meter}) };
+  }
+  return parsed;
 }
 
 function manifestModel(input, nowMs) {

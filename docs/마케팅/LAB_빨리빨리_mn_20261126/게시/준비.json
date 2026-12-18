@@ -68,39 +68,6 @@
       "두채널자동": true
     },
     {
-      "계정": "lab-ru-rutube",
-      "파일": "게시/판본/RU/video.mp4",
-      "시각": "2026-12-17T13:00:00+03:00",
-      "언어": "ru",
-      "돌림": true,
-      "표지": "게시/판본/RU/cover.png",
-      "원고": "게시/판본/RU/원고_rutube.json",
-      "AI표시": false,
-      "지문": "8a27ad6c07ad96773313091ed4799b7159e92664bceafd03e8c67795a45a73ca"
-    },
-    {
-      "계정": "lab-np-facebook",
-      "파일": "게시/판본/NP/video.mp4",
-      "시각": "2026-12-19T13:00:00+05:45",
-      "언어": "ne",
-      "돌림": true,
-      "표지": "게시/판본/NP/cover.png",
-      "원고": "게시/판본/NP/원고_facebook.json",
-      "AI표시": false,
-      "지문": "552c90f544767358ad82108ec9c386717550de2e2e25bbd6eb8e3d5458d76388"
-    },
-    {
-      "계정": "lab-vn-youtube",
-      "파일": "게시/판본/VN/video.mp4",
-      "시각": "2026-12-19T13:00:00+07:00",
-      "언어": "vi",
-      "돌림": true,
-      "표지": "게시/판본/VN/cover.png",
-      "원고": "게시/판본/VN/원고_youtube.json",
-      "AI표시": false,
-      "지문": "ac51c53f94429645b0d6ba91423b6e97c0b30199e16244e7fdc55e7957d70581"
-    },
-    {
       "계정": "lab-uz-instagram",
       "파일": "게시/판본/UZ/video.mp4",
       "시각": "2026-12-18T13:00:00+05:00",
@@ -110,28 +77,6 @@
       "원고": "게시/판본/UZ/원고_instagram.json",
       "AI표시": false,
       "지문": "a063abc6b8ae60b68156b90302b13f871680409d338dc2e72a0c7303267fd4d7"
-    },
-    {
-      "계정": "lab-br-youtube",
-      "파일": "게시/판본/BR/video.mp4",
-      "시각": "2026-12-18T13:00:00-03:00",
-      "언어": "pt-BR",
-      "돌림": true,
-      "표지": "게시/판본/BR/cover.png",
-      "원고": "게시/판본/BR/원고_youtube.json",
-      "AI표시": false,
-      "지문": "824c2e9ca73ff46ef103543fca38024660a698e400ff1df88d5b82c42fd21c75"
-    },
-    {
-      "계정": "lab-jp-youtube",
-      "파일": "게시/판본/JP/video.mp4",
-      "시각": "2026-12-18T13:00:00+09:00",
-      "언어": "ja",
-      "돌림": true,
-      "표지": "게시/판본/JP/cover.png",
-      "원고": "게시/판본/JP/원고_youtube.json",
-      "AI표시": false,
-      "지문": "d6e5797f03dd06e425b322511f90ee2ac329090aaf46a506d685ecd27c5b53e4"
     },
     {
       "계정": "lab-jp-instagram",
@@ -154,39 +99,6 @@
       "원고": "게시/판본/CN/원고_douyin.json",
       "AI표시": false,
       "지문": "35fbecba3f03241501733258fbfb6b0fd13e37dac90c24d0e1532befaf713bb0"
-    },
-    {
-      "계정": "lab-tw-youtube",
-      "파일": "게시/판본/TW/video.mp4",
-      "시각": "2026-12-21T13:00:00+08:00",
-      "언어": "zh-Hant",
-      "돌림": true,
-      "표지": "게시/판본/TW/cover.png",
-      "원고": "게시/판본/TW/원고_youtube.json",
-      "AI표시": false,
-      "지문": "2224fc581037ca6548bcf7fc9b9a76985e7b1f17b0ea37ba76613106ca4804a9"
-    },
-    {
-      "계정": "lab-uz-youtube",
-      "파일": "게시/판본/UZ/video.mp4",
-      "시각": "2026-12-21T13:00:00+05:00",
-      "언어": "uz",
-      "돌림": true,
-      "표지": "게시/판본/UZ/cover.png",
-      "원고": "게시/판본/UZ/원고_youtube.json",
-      "AI표시": false,
-      "지문": "a063abc6b8ae60b68156b90302b13f871680409d338dc2e72a0c7303267fd4d7"
-    },
-    {
-      "계정": "lab-mx-youtube",
-      "파일": "게시/판본/MX/video.mp4",
-      "시각": "2026-12-22T13:00:00-06:00",
-      "언어": "es",
-      "돌림": true,
-      "표지": "게시/판본/MX/cover.png",
-      "원고": "게시/판본/MX/원고_youtube.json",
-      "AI표시": false,
-      "지문": "b106a388ca1c917223f76d5701767a7d23b7f2a6a3a395b74d61d85db932fd78"
     }
   ],
   "미룰편": [],

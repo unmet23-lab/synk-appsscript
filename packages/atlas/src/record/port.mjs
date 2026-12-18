@@ -26,7 +26,9 @@
 //                        plan(rows)을 주면 막이를 지난 같은 트랜잭션에서 머리 기록 말고 지금 든 기록을 모두 읽어 넘기고, plan이 돌려준
 //                        { remove, append }로 지우고 덧붙인다(remove · append 인자 대신). plan이 null을 돌려주면 아무것도 쓰지 않고 세대도 그대로
 //                        둔다([]). plan은 동기 함수다 — 고른 뒤 다른 탭이 덧붙인 기록이 고르기에서 빠지지 않게 읽기와 쓰기 사이를 비우지 않는다
-//                        (계정 비우기의 넷째 걸음 — 4-5 코드 검수 GPT GB1).
+//                        (계정 비우기의 넷째 걸음 — 4-5 코드 검수 GPT GB1). plan은 put([{ key, value }])도 돌려줄 수 있다 — 읽은 기록의 값을 그 열쇠
+//                        그대로 바꾼다(열쇠 차례가 그대로라 자식의 차례도 그대로다, 계정 잇기 설계 D5 옮김 표지 · 옮긴 책 넣기). 열쇠는 plan이 받은
+//                        기록의 것만 준다. 지우는 열쇠와 머리 기록의 열쇠는 바꾸지 않고, removeAll과 함께면 버린다.
 //   close()
 // 지우기 세대는 열쇠 0(GEN_KEY)의 머리 기록 { kind: 'gen', gen }에 둔다 — read()는 그것을 맨 앞에 내고, range()는 내지 않는다(다른 탭은 비울 때
 // 함께 덧붙이는 비움 표지로 안다). 머리 기록이 없으면 세대는 0이다. 비워도 열쇠 번호는 이어진다(IndexedDB의 열쇠 생성기처럼).
@@ -137,6 +139,28 @@ export function memoryPort({ failWith = null } = {}) {
     values.forEach((value, i) => rows.push({ key: keys[i], value }));
     return keys;
   };
+  // 비우기의 계획 — plan이 있으면 든 기록의 사본으로 고르게 하고, 없으면 준 remove · append 그대로다.
+  const decideSwap = (plan, turn, current, given) =>
+    plan
+      ? planned(() =>
+          plan(
+            rows.map(row => ({ key: row.key, value: copy(row.value) })),
+            turn,
+            current,
+          ),
+        )
+      : given;
+  // 제자리 바꾸기(put) — 지우는 열쇠와 머리 기록은 빼고 읽은 기록의 열쇠 그대로 값을 바꾼다. 복제는 바꾸기 전에 해 둔다(putsOf).
+  const putsOf = (decided, gone) =>
+    (decided.put ?? [])
+      .filter(({ key }) => key > GEN_KEY && !gone.has(key))
+      .map(({ key, value }) => ({ key, value: copy(value) }));
+  const replace = puts => {
+    for (const { key, value } of puts) {
+      const row = rows.find(each => each.key === key);
+      if (row) row.value = value;
+    }
+  };
   // 비우기의 몸통 — 줄을 선 뒤에 부른다(swap).
   const swapNow = ({
     expect = null,
@@ -150,19 +174,14 @@ export function memoryPort({ failWith = null } = {}) {
   }) => {
     check(expect);
     const { current, turn, late } = nextTurn(turns, app, to);
-    const decided = plan
-      ? planned(() =>
-          plan(
-            rows.map(row => ({ key: row.key, value: copy(row.value) })),
-            turn,
-            current,
-          ),
-        )
-      : { remove, append };
+    const decided = decideSwap(plan, turn, current, { remove, append });
     if (!decided || late) return [];
     const values = (decided.append ?? []).map(copy);
+    const gone = new Set(decided.remove ?? []);
+    const puts = removeAll ? [] : putsOf(decided, gone);
     if (removeAll) rows.length = 0;
-    else drop(decided.remove ?? []);
+    else drop(gone);
+    replace(puts);
     if (gen !== null) generation = gen;
     if (turn !== null) turns = { ...turns, [app]: turn };
     return push(values);

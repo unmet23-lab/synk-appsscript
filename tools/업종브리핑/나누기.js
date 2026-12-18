@@ -128,7 +128,10 @@ async function 쪼개며나누기(묶음, 공통인자, 알림, 셈) {
   for (let 번 = 0; 번 < 2; 번++) {
     try {
       셈.부름++;
-      const r = await 묶음나누기({ ...공통인자, 글들: 묶음.map((h) => h.글) });
+      const start=Date.now();
+      let r;
+      try{ r=await 묶음나누기({ ...공통인자, 글들: 묶음.map((h) => h.글) }); }
+      finally{ if(셈.측정)셈.측정.상위ms+=Date.now()-start; }
       return { 표: Object.fromEntries(묶음.map((h, i) => [h.키, r[i]])), 실패: [] };
     } catch (e) {
       오류 = e;
@@ -149,11 +152,18 @@ async function 쪼개며나누기(묶음, 공통인자, 알림, 셈) {
  * 항목들([{키, 글}])을 나눈다 → {표: {키: [주제]}, 낱말로: [키], 부름: n, 주제: [이름]}
  * 캐시: {지문: [주제]} — 넘겨받아 고쳐 쓴다(같은 글은 다시 부르지 않는다). Claude로 끝내 안 된 글은 낱말 규칙으로(캐시에 넣지 않는다).
  */
-async function 나누기({ 보내기, 종류, 설정, 항목, 캐시 = {}, 알림 = () => {}, 판단기 = null }) {
+async function 나누기({ 보내기, 종류, 설정, 항목, 캐시 = {}, 알림 = () => {}, 판단기 = null, 효율우선=false }) {
   const 주제들 = 주제목록(종류, 설정);
   const 표 = {};
   const 남은 = [];
-  const 판정 = decisionModelEnabled() ? (판단기 ?? (설정?.판단모델사용 === true ? tryDecideYesNoBatch : null)) : null;
+  const 운영=require('../lib/판단운영.js');
+  const 묶음자동=효율우선 && !판단기 && ['광고','영상'].includes(종류) && 설정?.판단모델사용==null && decisionModelEnabled() &&
+    운영.운영자리()==='pc' && 운영.무료사용(process.env,'공개마케팅분류');
+  const 새판=묶음자동?await require('./공개주제.js').분류({종류,캐시,주제:주제들,업종:설정.업종,크기:묶음크기,
+    항목:항목.map(h=>({...h,지문:지문(종류,주제들,h.글)})),낱말:글=>낱말나누기(주제들,글)}):null;
+  const 자동 = !효율우선 && 종류 === '광고' && 설정?.판단모델사용 == null && require('../lib/판단운영.js').운영자리()==='pc' &&
+    require('../lib/판단운영.js').무료사용(process.env,'공개마케팅분류');
+  const 판정 = decisionModelEnabled() ? (판단기 ?? (자동 || 설정?.판단모델사용 === true ? tryDecideYesNoBatch : null)) : null;
   const 호출 = typeof 판정 === 'function' ? 판정 : 판정?.decideYesNoBatch?.bind(판정);
   const 질문 = 호출 && Object.fromEntries(주제들.map((t, i) => [
     'topic_' + i, '글에 다음 주제가 해당하는가? ' + t.이름 + ': ' + t.설명,
@@ -161,19 +171,21 @@ async function 나누기({ 보내기, 종류, 설정, 항목, 캐시 = {}, 알�
   for (const h of 항목) {
     const k = 지문(종류, 주제들, h.글);
     if (캐시[k]) { 표[h.키] = 캐시[k]; continue; }
+    if (새판?.확정.has(h.키)) { 표[h.키]=새판.확정.get(h.키); continue; }
     if (호출) {
-      const 판단키 = 's1_' + k;
+      const 판단키 = (자동 && !판단기 ? 's1_public90_' : 's1_') + k;
       let 고른 = 캐시[판단키];
       if (!고른) {
         try {
           const 글 = String(h.글).toWellFormed();
           const 공개 = 종류 === '광고' && !containsSensitiveOrPii(글);
+          if (자동 && !판단기 && !공개) throw Error('PRIVATE_INPUT');
           const r = await 호출({ state: { text: 글, industry: 설정?.업종 ?? '', kind: 종류 },
             questions: 질문, role: '공개마케팅분류', dataClass: 공개 ? 'public_non_pii' : 'user_or_sensitive', ...(공개 && { allowPaid: false }),
             consentVerified: Array.isArray(설정?.국외처리동의) && 설정.국외처리동의.includes('snap') });
           if (r?.ok === true && !r.skipped) {
             const 점수 = Object.keys(질문).map((id) => r.answers?.[id]?.noul ?? r.answers?.[id]?.score);
-            if (점수.every((s) => typeof s === 'number' && s >= 0 && s <= 1 && (s < 0.30 || s >= 0.65))) {
+            if (점수.every((s) => typeof s === 'number' && s >= 0 && s <= 1 && (자동 && !판단기 ? s <= 0.1 || s >= 0.9 : s < 0.30 || s >= 0.65))) {
               const 채택 = 주제들.filter((t, i) => 점수[i] >= 0.65 && t.이름 !== '기타').map((t) => t.이름);
               고른 = 캐시[판단키] = 채택.length ? 채택 : ['기타'];
             }
@@ -186,9 +198,22 @@ async function 나누기({ 보내기, 종류, 설정, 항목, 캐시 = {}, 알�
     }
     남은.push({ ...h, 지문: k });
   }
-  const 셈 = { 부름: 0 };
+  const 측정=새판?.m;
+  const 셈 = { 부름: 0, 측정 };
   const 낱말로 = [];
-  const 공통인자 = { 보내기, 종류, 업종: 설정.업종, 주제들 };
+  const 측정보내기=async(...args)=>{
+    let res;
+    try{res=await 보내기(...args);return res;}
+    finally{
+      try{
+        const usage=res?.응답?.usage;
+        const usd=require('../lib/클로드키.js').추정USD(모델,usage);
+        if(Number.isFinite(usd))측정.상위단가USD+=usd;else 측정.원가누락++;
+        if(Number.isSafeInteger(usage?.input_tokens))측정.상위입력토큰+=usage.input_tokens;
+      }catch{측정.원가누락++;}
+    }
+  };
+  const 공통인자 = { 보내기:측정?측정보내기:보내기, 종류, 업종: 설정.업종, 주제들 };
   for (let i = 0; i < 남은.length; i += 묶음크기) {
     const 묶음 = 남은.slice(i, i + 묶음크기);
     const r = await 쪼개며나누기(묶음, 공통인자, 알림, 셈);
@@ -196,7 +221,17 @@ async function 나누기({ 보내기, 종류, 설정, 항목, 캐시 = {}, 알�
     for (const h of r.실패) { 표[h.키] = 낱말나누기(주제들, h.글); 낱말로.push(h.키); }
     알림(`나누기 ${종류} ${Math.min(i + 묶음크기, 남은.length)}/${남은.length}${r.실패.length ? ` (낱말로 ${r.실패.length})` : ''}`);
   }
-  return { 표, 낱말로, 부름: 셈.부름, 주제: 주제들.map((t) => t.이름), 못나눔: [] };
+  if(측정){
+    측정.규칙=낱말로.length;측정.상위=셈.부름;
+    측정.완료=!낱말로.length;
+    if(측정.완료&&측정.자동)측정.생략=Math.max(0,Math.ceil(측정.대상/묶음크기)-셈.부름);
+    for(const [key,topics] of 새판.비교){
+      if(!표[key]||낱말로.includes(key))continue;
+      측정.비교++;
+      if(JSON.stringify([...표[key]].sort())!==JSON.stringify([...topics].sort()))측정.불일치++;
+    }
+  }
+  return { 표, 낱말로, ...(측정&&{측정}), 부름: 셈.부름, 주제: 주제들.map((t) => t.이름), 못나눔: [] };
 }
 
 module.exports = { 공통, 주제목록, 지문, 스키마, 묶음나누기, 낱말나누기, 나누기, 모델 };

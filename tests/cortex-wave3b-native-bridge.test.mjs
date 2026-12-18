@@ -55,6 +55,16 @@ test('같은 지문은 한 번 해시하고 같은 크기 변조, 핀 뒷자리 
   assert.equal(verify().reason, 'BINARY_SYMLINK_OR_NOT_FILE');
 });
 
+test('실행 파일의 마지막 부분에서 같은 길이로 한 바이트가 바뀌어도 검증에 실패한다', t => {
+  const bytes = Buffer.alloc(2 * 512 * 1024 + 1, 90);
+  const f = fixture(t, bytes);
+  assert.equal(bridge.verifyPinnedBinary(f).available, true);
+  bytes[bytes.length - 1] ^= 1;
+  fs.writeFileSync(f.file, bytes);
+  fs.utimesSync(f.file, 1, 1);
+  assert.equal(bridge.verifyPinnedBinary(f).reason, 'BINARY_HASH_MISMATCH');
+});
+
 test('사용 시각을 매번 쓰지 않고 동기와 비동기 호출을 파일 생성 없이 센다', async t => {
   const f = fixture(t);
   const before = bridge.getNativeUsageStats();

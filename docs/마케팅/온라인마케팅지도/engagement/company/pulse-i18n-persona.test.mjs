@@ -22,7 +22,7 @@ function room({answers={},casting={},confirmed=true}={}){
   return {studio,row:{id:'p1',stage:'received'}};
 }
 const direction=extra=>({action:'propose_direction',lead:'두 안이에요',options:[{name:'가',sentence:'한 문장',flow:[{at:'0:00',text:'시작'}],assetId:IMAGE},{name:'나',sentence:'두 문장',flow:[{at:'0:00',text:'시작'}],assetId:IMAGE}],price:390000,dueDate:'2026-11-20',revisions:2,...extra});
-const act=(r,input,{staff=true,personas}={})=>applyRequestAction({studio:r.studio,row:r.row,input,staff,stamp:staff?stamp:guest,personas});
+const act=(r,input,{staff=true,personas}={})=>applyRequestAction({studio:r.studio,row:r.row,input,staff,reviewer:staff,stamp:staff?stamp:guest,personas});
 
 test('방향 제안: 사람 없이 · 새 전용 인물 · 이미 있는 전용 인물을 고른 의뢰는 카탈로그 모델 없이 보낸다',()=>{
   for(const modelChoice of ['none','custom','persona']){const r=room({answers:{modelChoice}});act(r,direction());assert.equal(r.studio.request.directionProposal.modelId,undefined,modelChoice);}

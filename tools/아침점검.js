@@ -1328,6 +1328,30 @@ async function 실행(옵션 = {}) {
         detail: `첫 연락 보관함이나 승인 상태를 읽지 못했어요(${까닭}). node tools/영업자동화/cli.mjs 첫연락으로 상태를 확인해 주세요.` });
     }
   }
+  // 12-18 판매처 공개 화면(tools/판매처점검.mjs): 숨고와 크몽의 대표 작업과 값이 로그인 없이 보는 화면에 기대대로 있는지 본다.
+  //   심사 통과는 알림이 실제로 나간 뒤에만 기록해 한 번 싣고(아래 보낸 뒤 판매처통과기록), 기한 지남 · 빠짐 · 기대에 없는 편 · 옛 이름 ·
+  //   다른 값은 보이는 날마다, 못 읽음은 둘째 날부터(404 · 410은 바로) 싣는다. 문제가 없는 날은 아무것도 싣지 않는다.
+  //   시험에서는 함수를 넘겼을 때만 본다(공개 화면을 부르지 않게).
+  let 판매처판 = null;
+  let 판매처통과기록 = 옵션.storefrontRecord || null;
+  if (옵션.skipStorefrontCheck !== true && (옵션.storefrontCheck || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      let 결과;
+      if (옵션.storefrontCheck) 결과 = await 옵션.storefrontCheck({ 지금: now.getTime(), 쓰기: !dryRun });
+      else {
+        const 판매처 = await import(require('node:url').pathToFileURL(path.join(__dirname, '판매처점검.mjs')).href);
+        판매처통과기록 = 판매처통과기록 || 판매처.통과기록;
+        결과 = await 판매처.점검({ 지금: now.getTime(), 쓰기: !dryRun });
+      }
+      판매처판 = 결과 || null;
+      for (const e of 결과?.이벤트들 || []) if (e?.id && e?.title) 최우선이벤트.push(e);
+    } catch (e) {
+      const 까닭 = String(e?.code || e?.name || 'UNKNOWN').slice(0, 60);
+      최우선이벤트.push({ id: 'storefront-check-failed', kind: 'storefront', needs_attention: true, notify: true,
+        title: '판매처 공개 화면 점검 확인 못 함',
+        detail: `숨고와 크몽 공개 화면 대조가 멈췄어요(${까닭}). node tools/판매처점검.mjs로 지금 상태를 볼 수 있어요.` });
+    }
+  }
   const 시험생략 = process.env.NODE_TEST_CONTEXT && !옵션.sovereignManifestPath && !옵션.sovereignPackPath && !옵션.sovereignStateFile;
   const 상태파일 = 시험생략 ? null : 옵션.sovereignStateFile ?? 고유엔진상태경로(옵션.sovereignManifestPath);
   const 정책경로 = { manifestPath: 옵션.sovereignManifestPath, packPath: 옵션.sovereignPackPath };
@@ -1361,6 +1385,15 @@ async function 실행(옵션 = {}) {
       수집이벤트.unshift(...요약.결과);
     } catch { 수집이벤트.push({ id: 'result-error', needs_attention: true, title: '어제 진행 기록을 읽지 못했어요' }); }
   }
+  let 판단요약='';
+  if (!process.env.NODE_TEST_CONTEXT && 업무루트) {
+    try {
+      const {아침문구}=await import('./lib/판단사용.mjs');
+      const title=아침문구(now.getTime());
+      if (title && (!title.startsWith('최근 14일') || /확인 필요|미확인/.test(title))) 수집이벤트.push({id:'decision-usage',title,needs_attention:true});
+      else 판단요약=title;
+    } catch { /* 다른 아침 점검은 그대로 계속한다. */ }
+  }
   수집이벤트.unshift(...최우선이벤트);
   // git 잠금 치움 안내: 이미 한 번 알린 notice id는 다시 알리지 않는다.
   const 본알림파일 = path.join(점검방, 'seen-notices.json');
@@ -1377,6 +1410,7 @@ async function 실행(옵션 = {}) {
   const 요약 = {
     checkedAt: now.toISOString(),
     day: kst날짜(now),
+    ...(판단요약 && {decisionUsage:판단요약}),
     dryRun,
     revived: 되살림?.예약 ? { task: 되살림.예약, result: 되살림.결과 } : null,
     sweptTemp: 임시정리.지움,
@@ -1409,6 +1443,7 @@ async function 실행(옵션 = {}) {
   }
 
   let text = 본문만들기(알림항목, 되살림, 실적);
+  if (판단요약 && text.length + 판단요약.length<4090) text+='\n'+판단요약;
   if (dryRun) {
     return { ...요약, status: 'dryrun', sent: false, text };
   }
@@ -1451,6 +1486,11 @@ async function 실행(옵션 = {}) {
     attentionIds: 요약.attentionIds,
     shownIds: 요약.shownIds,
   });
+
+  // 판매처 심사 통과도 발송 성공 뒤 본문에 실린 것만 기록한다. 못 나갔거나 8건 밖으로 잘린 통과는 다음 점검에 다시 실린다.
+  if (sendResult?.ok === true && 판매처판?.새통과?.length && 판매처통과기록) {
+    try { await 판매처통과기록({ 판: 판매처판, 알린id: new Set(요약.shownIds) }); } catch { /* 다음 점검에 다시 싣는다 */ }
+  }
 
   // 발송 성공 후 실제로 본문에 표시한 묶음만 알림 완료로 처리한다.
   if (sendResult?.ok === true && sovereign.newlyActivated && 요약.shownIds.includes('sovereign-activated')) {

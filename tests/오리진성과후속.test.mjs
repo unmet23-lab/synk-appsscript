@@ -99,6 +99,24 @@ test('범위, 화면 수신, 이름 변경, 오래된 수신은 고객 이탈로
   assert.equal(보고하기(r, now, 표).우선, '행동 자료 수신 확인');
 });
 
+// 장 261218-ALL-world-actions-counted: 공개할 측정 목록 파일을 그대로 범위로 준다. 그 파일에서 /world/를 빼면(고친 줄을 되돌리면) 첫 판정이 깨진다.
+test('SYNK LEVEL(/world/)은 공개할 측정 목록으로 돌린 수신 진단에서 범위 누락이 아니고, 행동 이름마다 /world/의 행동으로 한 번씩 세어진다', () => {
+  const 월드 = '/world/';
+  const 공개 = JSON.parse(fs.readFileSync(new URL('../experiences/synk-home-v2/public/site-visit-scope.json', import.meta.url), 'utf8'));
+  const 진단 = (목록, 이름표 = 행동목록) => {
+    const s = 자료(), 승인 = Object.keys(행동목록).filter(p => 목록.measured.includes(p));
+    s.범위 = { ...s.범위, measured: 목록.measured, retiredMeasured: 목록.retiredMeasured };
+    s.행동수집범위 = { ...s.행동수집범위, measured: 승인 };
+    s.행동.화면별 = 승인.map(쪽 => ({ 쪽, 날마다: [{ 날: '2026-12-14', 핵심행동: null }] }));
+    return 수신진단(s, 이름표, now).get(월드);
+  };
+  assert.ok(행동목록[월드].length >= 6);
+  assert.equal(진단(공개), '집계 시험 통과');
+  assert.equal(진단({ ...공개, measured: 공개.measured.filter(p => p !== 월드) }), '집계 범위 누락');
+  // 목록에 없는 이름이 섞이면 실제 집계기가 버리므로 통과하지 않는다
+  assert.equal(진단(공개, { ...행동목록, [월드]: [...행동목록[월드], 'world_unlisted'] }), '집계 시험 실패');
+});
+
 function 임시(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-aggregate-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

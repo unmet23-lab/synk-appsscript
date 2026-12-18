@@ -354,17 +354,6 @@
       "원고": "게시/판본/MX/원고_youtube.json",
       "AI표시": false,
       "지문": "49d0501aa6071268d73137a62c4df37bb599990fe543b5aa16ef8d292fecbd42"
-    },
-    {
-      "계정": "lab-uz-youtube",
-      "파일": "게시/판본/UZ/video.mp4",
-      "시각": "2026-12-22T13:00:00+05:00",
-      "언어": "uz",
-      "돌림": true,
-      "표지": "게시/판본/UZ/cover.png",
-      "원고": "게시/판본/UZ/원고_youtube.json",
-      "AI표시": false,
-      "지문": "7c98a2f715a50571e1df0750f8ffbc34176ec111ac549a094ab4cdf43eb4d6be"
     }
   ],
   "미룰편": [],

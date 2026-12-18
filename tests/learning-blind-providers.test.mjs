@@ -29,7 +29,7 @@ const raw = provider => {
 
 test('three pinned providers expose public transport metadata without reading keys or environment', async () => {
   assert.deepEqual(Object.keys(PROVIDERS), ['openai', 'anthropic', 'typesafe']);
-  assert.equal(PROVIDERS.typesafe.model, 'jev-1.13.0');
+  assert.equal(PROVIDERS.typesafe.model, 'jev-1.16.0');
   assert.equal(PROVIDERS.typesafe.maxOutputTokens, null);
   assert.equal(PROVIDERS.anthropic.headers['anthropic-version'], '2023-06-01');
   assert.ok(Object.isFrozen(PROVIDERS) && Object.values(PROVIDERS).every(Object.isFrozen));

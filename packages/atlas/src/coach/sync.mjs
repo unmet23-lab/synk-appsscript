@@ -5,6 +5,10 @@
 //   건너뛴다 — 버리지 않고(talk가 따라오면 저절로 간다) 그것에 기댄 사건도 함께(기록부 unsent의 skip — R12 · R13). 버리는 것은 서버가
 //   번호를 짚었을 때뿐이다(409 EVENT_REVISION · EVENT_CONFLICT + ids). 사건 하나가 뒤 대기열을 막지 않는다.
 //   GET과 POST는 한 줄(lane)로 선다 — 머리가 바뀌는 사이 늦은 답이 앞 답을 덮지 않게(B5). 둘 다 호스트의 차례(turn) 안에서 돈다.
+//   체험 표시 앱(계정 잇기 설계 D7): 받는 문 'app-gen'을 연 서버에 보내는 묶음마다 post의 셋째 인자 { apps: { 앱: 세대 } }로 체험 표시
+//   앱마다의 세대를 싣는다. 답의 apps({ 앱: { gen } })가 저장소의 차례보다 크면 요약을 받기 전에 그 앱만 비우고(기록부 catchUpApps), 답의 appRejected { ids, code }는 그
+//   번호만 버린다(coach/record.mjs).
+import { opensApps } from '../record/app.mjs';
 
 export const UPLOAD_LIMIT = 256;
 export const BATCH_BYTES = 200_000; // 서버 본문 상한 262,144의 약 4분의 3(봉투 · since 몫을 남긴다)
@@ -68,13 +72,15 @@ export function failureOf(error, method) {
   return status === 400 ? 'bad-since' : 'other';
 }
 
+// post(events, since, extra?) — extra는 받는 문 'app-gen'을 연 서버에 보내는 묶음에 { apps }(계정 잇기 설계 D7 — 체험 표시 앱마다 그 앱
+// 사건을 지은 세대)로 붙는다.
 export function carrierOf(transport) {
   if (!transport) return { post: null, get: null };
   if (typeof transport === 'function') return { post: transport, get: null };
   return {
     post:
       typeof transport.post === 'function'
-        ? (events, since) => transport.post(events, since)
+        ? (events, since, ...extra) => transport.post(events, since, ...extra)
         : null,
     get: typeof transport.get === 'function' ? since => transport.get(since) : null,
   };
@@ -133,8 +139,8 @@ export function createSync({
     switchOff: false, // 그 계정의 서버 스위치 꺼짐(GET 403 FEATURE_DISABLED)
     paused: false, // 이 세션에 가려낸 사건이 SIFT_CAP을 넘었다
     skipped: new Set(), // 이 세션에 건너뛸 번호(가려낸 사건)
-    // 서버가 받기(GET) 답에 알린 고를 칸(accepts — 미리 서울 기록 약속 개정안 5-2). 'app'이 없는 동안 체험 표시 사건은 대기열에 둔 채 올리지
-    // 않는다(기록부 unsent의 올리기 문). 마지막 받기 답의 값을 따른다.
+    // 서버가 받기(GET) 답에 알린 받는 문(accepts — 미리 서울 기록 약속 개정안 5-2, 계정 잇기 설계 D7의 'app-gen'). 그 문이 없는 동안 체험
+    // 표시 사건은 대기열에 둔 채 올리지 않는다(기록부 unsent의 올리기 문). 마지막 받기 답의 값을 따른다.
     accepts: [],
     failures: 0, // 이어진 offline 실패(물러서기)
     received: false, // 이번 바퀴에 서버의 답을 기록부에 받았다
@@ -210,10 +216,21 @@ export function createSync({
     return state.skipped.size > SIFT_CAP ? 'paused' : 'ok';
   }
 
+  // 받기 · 올리기 답의 apps(계정 잇기 설계 D7 「다른 기기」) — 그 앱의 서버 세대가 이 저장소의 차례보다 크면 요약을 받기 전에 그 세대까지 이
+  // 앱만 비운다(비우기가 버린 요약 사본 대신 이 답의 요약을 받게).
+  // 따라잡았으면 참이다.
+  async function catchUp(answer) {
+    if (!answer?.apps || typeof answer.apps !== 'object') return false;
+    return ((await trail().catchUpApps?.(answer.apps)) ?? []).length > 0;
+  }
+
   async function receive(answer) {
     if (state.closed) return; // 닫힌 뒤 돌아온 답은 받지 않는다 — 서버는 받았으니 다음에 같은 번호가 「받음」으로 돌아온다
+    const caught = await catchUp(answer);
     await trail().receive(answer);
     state.received = true;
+    // 따라잡기가 요약 사본을 버렸는데 이 답에 새 요약이 없으면 곧 받는다(보기가 「확인 중」에 머물지 않게 — 받기 줄은 이 회차 뒤에 선다).
+    if (caught && !answer?.summary) void pull({ force: true });
   }
 
   async function split(events) {
@@ -228,9 +245,12 @@ export function createSync({
     const allowed = new Set(queue(Number.POSITIVE_INFINITY).map(e => e.id));
     const events = batch.filter(event => allowed.has(event.id));
     if (!events.length) return 'ok';
+    // 서버가 받는 문(app-gen)을 연 뒤에는 체험 표시 앱의 세대를 묶음마다 싣는다(계정 잇기 설계 D7) — 다르면 서버가 그 앱 사건만
+    // appRejected로 돌려준다. 문을 열지 않은 서버에는 싣지 않는다(그 앱 사건도 보내지 않는다).
+    const apps = opensApps(state.accepts) ? (trail().appsOf?.() ?? null) : null;
     let answer;
     try {
-      answer = await carrier().post(events, trail().since());
+      answer = await carrier().post(events, trail().since(), ...(apps ? [{ apps }] : []));
     } catch (error) {
       if (state.closed) return 'closed';
       return refused(events, error);
@@ -416,24 +436,25 @@ export function createSync({
     }
   }
 
-  // 받기 답의 고를 칸(개정안 5-2) — 글자만 든다. 'app'을 처음 알았으면 참이다.
+  // 받기 답의 받는 문(개정안 5-2 · 계정 잇기 설계 D7) — 글자만 든다. 체험 표시 사건의 문을 처음 알았으면 참이다.
   function takeAccepts(answer) {
-    const had = state.accepts.includes('app');
+    const had = opensApps(state.accepts);
     state.accepts = Array.isArray(answer?.accepts)
       ? answer.accepts.filter(field => typeof field === 'string')
       : [];
-    return !had && state.accepts.includes('app');
+    return !had && opensApps(state.accepts);
   }
   async function getRound() {
     const { answer, error } = await fetchSummary(carrier().get);
     if (state.closed) return null;
     if (error) return getFailed(failureOf(error, 'get'), error);
+    await catchUp(answer);
     const before = trail().summary();
     await trail().receive({
       summary: answer?.summary ?? null,
       serverTime: answer?.serverTime ?? null,
     });
-    // 받는 고를 칸(5-2) — 'app'을 처음 알았으면 실패가 없었어도 곧 올리기를 다시 깨운다(대기열에 둔 체험 표시 사건이 간다).
+    // 받는 문(5-2) — 처음 알았으면 실패가 없었어도 곧 올리기를 다시 깨운다(대기열에 둔 체험 표시 사건이 간다).
     const wake = takeAccepts(answer);
     const backing = state.failures > 0;
     state.failures = 0;

@@ -54,7 +54,7 @@ export function 눈가림(card) {
 export function 묶음쓰기(뿌리, { section, cards, criteria, cases, live, now }) {
   const batchId = `${section}-${회차표(now)}${String(new Date(now).getUTCSeconds()).padStart(2, '0')}-${무작위(4)}`;
   const contentSha = Object.fromEntries(cards.map((c) => [c.id, c.contentSha ?? null]));
-  const body = { schema: 묶음꼴, batchId, section, createdAt: iso(now), criteria, cases, live, cards: cards.map(눈가림), contentSha };
+  const body = { schema: 묶음꼴, batchId, section, createdAt: iso(now), criteria, cases, live, cards: cards.map(눈가림), contentSha, ...(cards.some(c=>c.triage) && {triaged:true}) };
   폴더(묶음자리(뿌리));
   원자쓰기(path.join(묶음자리(뿌리), batchId + '.json'), body);
   return batchId;
@@ -296,7 +296,7 @@ export async function 운영선판정(batch, options) {
   // 공모 조건, 마감, 이전에 사람이 살린 예나 중복 대조가 걸린 원문은 한 줄 적합도 점수로 걸러내지 않는다.
   let provider, reason;
   // 여러 카드는 서로 다른 주소의 같은 글일 수 있다. L1은 중복을 고를 수 없어 한 장일 때만 쓴다.
-  if (batch.cards.length === 1 && batch.section !== 'contest' && !batch.live?.length && !batch.cases?.length && !options.skipL1) {
+  if (!batch.triaged && batch.cards.length === 1 && batch.section !== 'contest' && !batch.live?.length && !batch.cases?.length && !options.skipL1) {
     const cards = remaining.filter(c => !c.aiClause && !c.deadline && !c.labels?.length && !c.facts?.length && !c.motion);
     if (cards.length) {
       const r = await 판정모델로판정({ ...batch, cards }, { ...options, allowPaid: false });

@@ -1,13 +1,13 @@
 'use strict';
-// 수집 자료(2026-12-01, 2판 2026-12-03): 바깥에서 모은 정보를 칸 여섯으로 나눠 보고, 카드마다 「써 볼 것 · 써 봄 · 보류 · 안 씀」을 남긴다.
+// 수집 자료(2026-12-01, 2판 2026-12-03): 바깥에서 모은 정보를 칸 일곱으로 나눠 보고, 카드마다 「써 볼 것 · 써 봄 · 보류 · 안 씀」을 남긴다.
 // 관리자만 쓴다(판 1). 자료는 /api/collected 한 벌이고 계약은 COLLECTED.md, 흐름은 docs/수집서버_24시간_설계.md 6-12.
-// 보기 넷: 새로 들어옴(판단 없고 선별 통과 · 판정 전) · 판단함 · 걸러짐(까닭을 보이고 살릴 수 있다) · 지남. 공모전 칸은 마감 가까운 순, 나머지는 새것 순.
+// 보기 넷: 새로 들어옴(판단 없고 선별 통과 · 판정 전) · 판단함 · 걸러짐(까닭을 보이고 살릴 수 있다) · 지남. 공모전 칸은 마감 가까운 순, 강사 모집 칸은 다가오는 마감 · 상시 모집 · 지난 마감 순, 나머지는 새것 순.
 // 칸 머리의 「수집 상태」 한 줄은 요약에 실린 수집 서버 소식 문서(summary.status)에서 그 칸 일들의 오늘 회차를 읽는다.
 // 카드의 칸을 다른 이름으로 나눠 보인다: 「가져올 것」(take, 조사관 의견) · 「직접 읽은 값」 또는 「사실과 근거」(facts) · 「README에 적힌 것」(readme).
 // skipping: 「안 씀」을 눌러 까닭을 고르는 중인 카드(까닭을 고르면 판단과 메모를 한 번에 보낸다)
 const collected={userId:null,summary:null,views:{},section:'contest',view:'new',loading:false,queued:false,error:'',busy:new Set(),request:0,loadedAt:0,triedAt:0,badgeOrder:0,readFailed:false,focus:'',painted:'',notes:new Set(),drafts:new Map(),skipping:new Set(),stash:new Map(),contestMap:null,contestMapLoading:false,contestMapError:'',mapFilter:'rec',design:collectedDesignFresh(),modalPainted:''};
-const COLLECTED_SECTIONS=[['contest','공모전과 지원사업'],['content','콘텐츠 소재'],['info','정보'],['benchmark','벤치마킹'],['design','디자인 참고'],['opensource','오픈소스와 도구']];
-// PC가 사흘마다 올리는 칸(설계 6-8 「한 칸은 한 곳만 올린다」). 나머지 넷은 수집 서버가 올린다.
+const COLLECTED_SECTIONS=[['contest','공모전과 지원사업'],['content','콘텐츠 소재'],['info','정보'],['benchmark','벤치마킹'],['design','디자인 참고'],['opensource','오픈소스와 도구'],['lecturer','강사 모집']];
+// PC가 사흘마다 올리는 칸(설계 6-8 「한 칸은 한 곳만 올린다」). 나머지 다섯은 수집 서버가 올린다.
 const COLLECTED_PC_SECTIONS=['design','opensource'];
 const COLLECTED_STATUSES=['써 볼 것','써 봄','보류','안 씀'];
 const COLLECTED_VIEWS=[['new','새로 들어옴'],['decided','판단함'],['filtered','걸러짐'],['expired','지남']];
@@ -225,16 +225,17 @@ function collectedViewOf(row){
   return status==='filtered'?'filtered':status==='expired'?'expired':'new';
 }
 // 공모전 칸은 마감이 가까운 순(다가오는 마감, 지난 마감, 마감 없음), 나머지 칸은 처음 본 날이 늦은 순.
+// 강사 모집 칸(12-18)은 다가오는 마감, 상시 모집(마감 없음), 정정 공지(마감 없이 바뀐 점만 있음), 지난 마감 순이다. 상시 모집은 지금도 지원할 수 있는 공고라 지난 마감보다 앞에 둔다.
 function collectedSorted(rows,section){
   const newest=(a,b)=>String(b.firstSeenAt||'').localeCompare(String(a.firstSeenAt||''))||String(b.collectedAt||'').localeCompare(String(a.collectedAt||''));
-  if(section!=='contest')return [...rows].sort(newest);
-  const today=collectedToday();
-  const rank=row=>!/^\d{4}-\d\d-\d\d$/.test(String(row.deadline||''))?2:row.deadline>=today?0:1;
+  if(section!=='contest'&&section!=='lecturer')return [...rows].sort(newest);
+  const today=collectedToday(),order=section==='lecturer'?{soon:0,none:1,note:2,past:3}:{soon:0,past:1,none:2};
+  const rank=row=>!/^\d{4}-\d\d-\d\d$/.test(String(row.deadline||''))?(section==='lecturer'&&!row.deadline&&collectedNotice(row)?order.note:order.none):row.deadline>=today?order.soon:order.past;
   return [...rows].sort((a,b)=>{
     const ra=rank(a),rb=rank(b);
     if(ra!==rb)return ra-rb;
-    if(ra===0)return a.deadline.localeCompare(b.deadline)||newest(a,b);
-    if(ra===1)return b.deadline.localeCompare(a.deadline)||newest(a,b);
+    if(ra===order.soon)return a.deadline.localeCompare(b.deadline)||newest(a,b);
+    if(ra===order.past)return b.deadline.localeCompare(a.deadline)||newest(a,b);
     return newest(a,b);
   });
 }
@@ -309,10 +310,12 @@ function collectedFacts(row){
   // 확인되지 않은 주최는 머리에 올리지 않고 여기 남겨 확인 표시와 근거를 함께 보인다(카본 collected-v2-screen A3).
   const facts=(row.facts||[]).filter(fact=>!(fact.label==='주최'&&collectedHostShown(fact)));
   if(!facts.length)return '';
+  // 강사 모집 칸의 「제출물」은 「제출 서류」로 보인다(수집 서버 판만들기도 같은 이름으로 올린다)
+  const label=fact=>collected.section==='lecturer'&&fact.label==='제출물'?'제출 서류':fact.label;
   const checked=facts.some(fact=>fact.check||fact.source);
   const mark=fact=>{const check=COLLECTED_CHECKS[fact.check];return check?` <span class="cl-check ${check[1]}">${escape(check[0])}</span>`:'';};
   const proof=fact=>fact.source?` ${collectedLink(fact.source,'근거','cl-fact-link')}`:'';
-  return `<div class="cl-block"><p class="cl-block-title">${checked?'사실과 근거':'직접 읽은 값'}</p><dl class="cl-facts">${facts.map(fact=>`<div><dt>${escape(fact.label)}</dt><dd>${escape(fact.value)}${mark(fact)}${proof(fact)}</dd></div>`).join('')}</dl></div>`;
+  return `<div class="cl-block"><p class="cl-block-title">${checked?'사실과 근거':'직접 읽은 값'}</p><dl class="cl-facts">${facts.map(fact=>`<div><dt>${escape(label(fact))}</dt><dd>${escape(fact.value)}${mark(fact)}${proof(fact)}</dd></div>`).join('')}</dl></div>`;
 }
 function collectedReadme(row){
   if(!row.readme)return '';
@@ -349,9 +352,13 @@ function collectedTrail(row){
   return lines.length?`<div class="cl-trail">${lines.join('')}</div>`:'';
 }
 function collectedHost(href){try{return new URL(href).hostname;}catch{return '원본';}}
+// 마감이 없는데 「바뀐 점」이 있는 강사 모집 카드(따로 올라온 취소 · 조기 마감 · 분야 추가 공지)는 열린 모집인지 가를 수 없어 「정정 공지」로
+// 보이고, 상시 모집 다음 지난 마감 앞에 둔다(12-18 수집 서버 c 검수 GA2).
+function collectedNotice(row){return (Array.isArray(row?.facts)?row.facts:[]).some(fact=>fact&&fact.label==='바뀐 점'&&String(fact.value??'').trim());}
 function collectedDue(row){
   const left=collectedDaysLeft(row.deadline);
-  if(left===null)return '';
+  // 강사 모집 공고는 마감이 없으면 상시 모집이다(수집 서버가 마감 칸을 비워 올린다). 다만 바뀐 점이 있으면 정정 공지다(collectedNotice)
+  if(left===null)return collected.section==='lecturer'&&!row.deadline?(collectedNotice(row)?'<span class="cl-due is-note">정정 공지</span>':'<span class="cl-due is-open">상시 모집</span>'):'';
   const date=escape(collectedDay(row.deadline));
   if(left<0)return `<span class="cl-due is-past">${date} 마감 지남</span>`;
   if(left===0)return '<span class="cl-due is-soon"><b>오늘 마감</b></span>';
@@ -1212,7 +1219,7 @@ function collectedPage(){
       <div class="cl-head-copy">
         <p class="cl-eyebrow">바깥에서 모은 것</p>
         <h1 id="collected-title">수집 자료</h1>
-        <p class="cl-desc">공모전부터 오픈소스까지 바깥에서 모은 자료를 칸마다 나눠 두었어요. 써 볼지 골라 두면 안 쓰기로 한 것은 다시 올라오지 않아요.</p>
+        <p class="cl-desc">공모전부터 강사 모집까지 바깥에서 모은 자료를 칸마다 나눠 두었어요. 써 볼지 골라 두면 안 쓰기로 한 것은 다시 올라오지 않아요.</p>
       </div>
       <div class="cl-head-actions"><span data-cl-fresh>${collectedFresh()}</span><button type="button" class="btn small quiet" data-cl-action="refresh" data-cl-key="refresh" ${collected.loading?'disabled':''}>${icon('refresh')}새로고침</button></div>
     </header>

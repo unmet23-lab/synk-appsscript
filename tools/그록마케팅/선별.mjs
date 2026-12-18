@@ -31,13 +31,24 @@ export function publicUrl(raw) {
   }catch{return '';}
 }
 
+export const rejectionTypes=['제품 코드 확인','발주처 확인','수요 근거 확인','시연 아이디어 확인','접수 창구 확인','출처 사용 제한','게시일 미확인','게시 후 3일 경과'];
+export function missingField(item,role,day){
+  if(!Object.hasOwn(products,item.product))return rejectionTypes[0];
+  const fields=['org','signal','idea','channel'];
+  const i=fields.findIndex(k=>!clean(item[k],k==='org'?70:240));
+  if(i>=0)return rejectionTypes[i+1];
+  if(!스크래핑출처차단검사([item.url,item.org,item.signal]).ok)return rejectionTypes[5];
+  if(role==='사냥꾼'&&!item.date)return rejectionTypes[6];
+  if(role==='사냥꾼'&&Date.parse(day)-Date.parse(item.date)>3*DAY)return rejectionTypes[7];
+  return '시점 또는 필수 항목 확인';
+}
 export function prepare(item,role,day,origin='그록') {
   if(!Object.hasOwn(desks,role)||!item||!Object.hasOwn(products,item.product))return;
   const x=Object.fromEntries(cardFields.map(k=>[k,k==='url'?publicUrl(item[k]):clean(item[k],k==='org'?70:240)]));
   if(!x.url||!x.org||!x.signal||!x.idea||!x.channel||x.evidence.length<10||x.evidence.length>120||
      !스크래핑출처차단검사([x.url,x.org,x.signal]).ok)return;
   if(x.date&&(!/^\d{4}-\d\d-\d\d$/.test(x.date)||!Number.isFinite(Date.parse(x.date))||x.date>day))return;
-  if(origin!=='서버'&&role==='사냥꾼'&&(!x.date||Date.parse(day)-Date.parse(x.date)>3*DAY)&&
+  if(origin!=='서버'&&origin!=='기존 공고 재확인'&&role==='사냥꾼'&&(!x.date||Date.parse(day)-Date.parse(x.date)>3*DAY)&&
      !/상시|수시|등록|모집 중|rolling|ongoing|open call|always open/i.test(x.evidence+' '+x.signal))return;
   return {...x,id:key(x.url),role,origin};
 }

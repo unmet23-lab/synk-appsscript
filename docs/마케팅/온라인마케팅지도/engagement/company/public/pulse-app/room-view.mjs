@@ -333,7 +333,8 @@ export function directionModel(p){
 export function draftModel(p){
   const st=p?.studio||{},r=requestOf(p),round=lastRound(r);
   if(!round)return null;
-  const scenes=round.scenes.map(ref=>(st.scenes||[]).find(scene=>scene.id===ref.id)).filter(Boolean);
+  // 1차안 대표 검수(12-18): 보낸 판은 그 순간의 장면 사본(title이 있는 칸)을 그린다. 사본이 없는 옛 판만 지금 장면을 찾는다.
+  const scenes=round.scenes.map(ref=>typeof ref?.title==='string'?ref:(st.scenes||[]).find(scene=>scene.id===ref.id)).filter(Boolean);
   if(!scenes.length)return null;
   const casting=castingOf(r,st.strategy?.data?.castingSelection),modelId=casting.modelId;
   const assetSrc=scene=>scene.assetId?assetUrl((st.assets||[]).find(asset=>asset.id===scene.assetId)):'';
@@ -551,7 +552,9 @@ const DESK_STATE={write:'의뢰서 쓰는 중',check:'새 의뢰',ask:'답을 �
 const DESK_STATE_PHOTO={'prepare-images':'첫 장 준비 중',images:'첫 장을 보는 중',review:'사진 확인 중'};
 // 결제 차례는 결제 단계로 가른다(판 4 화면 검수 F3 — 결제 확인은 담당자 손 단계라 목록에서 보여야 한다). 받는 계좌 없이 열린 요청(preparing)은 담당자가 다시 보낼 차례다(12-03 결제 카드).
 const PAY_DESK={open:'결제 안내 보냄',legacy:'결제 안내 보냄',preparing:'결제 안내 다시 보낼 차례',cancelled:'결제 취소'};
-const deskState=(p,state=roomState(p))=>{const r=p.studio.request,a=r.answers||{};return state==='pay'&&PAY_DESK[payPhase(r,seatOf(p))]||a.package==='photo'&&DESK_STATE_PHOTO[state]||DESK_STATE[state]||'';};
+const pendingStale=(r,pending)=>{const last=(r.rounds||[]).at(-1),was=pending.basedOn;return pending.status==='waiting'&&!!was&&((last?.round||0)!==was.round||(last?.feedbackAt||'')!==(was.feedbackAt||'')||(last?.approvedAt||'')!==(was.approvedAt||''));};
+// 1차안 대표 검수(12-18): 준비 중인 판이 대표 검수를 기다리거나 돌려받았으면 보드 줄도 그렇게 읽는다(직원 보기에만 pendingRound가 있다).
+const deskState=(p,state=roomState(p))=>{const r=p.studio.request,a=r.answers||{},pending=r.pendingRound;if(pending&&!['make','review','deliver','done'].includes(state))return pending.status==='returned'?'대표가 돌려보냈어요':pendingStale(r,pending)?'손님 답 반영 뒤 다시 요청':'대표 검수 대기';return state==='pay'&&PAY_DESK[payPhase(r,seatOf(p))]||a.package==='photo'&&DESK_STATE_PHOTO[state]||DESK_STATE[state]||'';};
 export function deskQueue(projects=[],when=value=>value){
   return projects.filter(p=>p.studio?.request&&p.studio.request.status!=='retired'&&!['archived','delivered'].includes(p.stage)).sort((a,b)=>String(b.studio.request.submittedAt||b.updatedAt).localeCompare(String(a.studio.request.submittedAt||a.updatedAt))).map(p=>{const state=roomState(p),a=p.studio.request.answers||{};return {id:p.id,title:p.title,meta:[KINDS.find(item=>item.id===a.kind)?.label,when(p.studio.request.submittedAt)].filter(Boolean).join(' · '),state:deskState(p,state),tone:state==='check'?'is-new':''};});
 }
@@ -682,6 +685,19 @@ export function deskChecks(p){
 }
 // 직원 화면(한국어만)의 결제 안내 때 — 손님 결제 카드 줄과 같은 말(「11월 20일쯤」 · 「자리가 나는 대로」, 6-B 카본 A2).
 const seatWhen=day=>{const m=/^\d{4}-(\d{2})-(\d{2})$/.exec(day||'');return m?`${Number(m[1])}월 ${Number(m[2])}일쯤`:'자리가 나는 대로';}; // i18n-skip
+// 1차안 대표 검수(12-18): 직원 보기의 검수 대기 판을 검수 창이 그릴 꼴로. 컷은 손님 방과 같은 순서(사본 순서)이고, 그림은 장면 이미지 판일 때만 붙는다.
+// 요청한 뒤 직원이 그 장면을 고쳤거나 지웠으면 changed — 대표는 손님이 받을 사본을 보지만, 지금 장면과 달라졌다는 것을 안다.
+// tr은 영어 같은 손님 언어 프로젝트에서 손님이 실제로 받을 번역(카본 설계 검토 A4).
+export function pendingOf(pending,p){
+  const st=p?.studio||{},assets=st.assets||[],live=new Map((st.scenes||[]).map(scene=>[scene.id,scene]));
+  // 기다리는 사이 손님이 앞 판에 답했으면(요청 때의 앞 판 · 손님 답과 지금이 다르면) 서버가 승인을 409로 막는다 — 화면도 그 판을 「다시 요청할 판」으로 읽는다(구현 검수 CA6).
+  const last=(st.request?.rounds||[]).at(-1),was=pending.basedOn||{},stale=pending.status==='waiting'&&!!pending.basedOn&&((last?.round||0)!==was.round||(last?.feedbackAt||'')!==(was.feedbackAt||'')||(last?.approvedAt||'')!==(was.approvedAt||''));
+  const src=snap=>pending.kind==='images'?(snap.assetId?assetUrl(assets.find(asset=>asset.id===snap.assetId)):'')||snap.imageUrl||'':'';
+  return {id:pending.id,kind:pending.kind,status:pending.status,...(stale?{stale:true}:{}),oneLine:pending.oneLine||'',note:pending.note||'',submittedBy:pending.submittedBy||'',submittedAt:pending.submittedAt||'',
+    ...(pending.translation?{translation:{oneLine:pending.translation.oneLine||'',note:pending.translation.note||''}}:{}),
+    ...(pending.status==='returned'?{returnNote:pending.returnNote||'',returnedBy:pending.returnedBy||'',returnedAt:pending.returnedAt||''}:{}),
+    cuts:(pending.scenes||[]).map(snap=>{const now=live.get(snap.id);return {id:snap.id,title:snap.title||'',seconds:Number(snap.duration)||3,what:snap.description||snap.title||'',say:snap.narration||'',text:snap.screenText||'',src:src(snap),...(snap.tr?{tr:{title:snap.tr.title||'',what:snap.tr.description||''}}:{}),...(!now||Number(now.revision)!==Number(snap.revision)?{changed:true}:{})};})};
+}
 export function deskModel(p){
   const r=requestOf(p);if(!r)return null;
   const note=(r.notes||[]).at(-1)||null,assets=p?.studio?.assets||[],a=r.answers||{},proposal=r.modelProposal,direction=r.directionProposal;
@@ -709,6 +725,8 @@ export function deskModel(p){
     addons:Array.isArray(p?.studio?.addons?.requests)?p.studio.addons.requests:[],
     roomState:roomState(p),...(roomState(p)==='review'?{reviewPhase:reviewPhase(p)}:{}),
     pendingSalesUploads:Number(p?.pendingSalesUploads||0),
+    // 1차안 대표 검수(12-18): 이 직원이 대표인지 · 검수 대기 판(직원 보기 pendingRound). 대기 판의 컷은 손님 방과 같은 순서로 그림 주소와 요청 뒤 고쳐졌는지를 붙인다.
+    reviewer:!!p?.draftReviewer,...(p?.draftApproverSet===false?{approverMissing:true}:{}),...(r.draftReview?{draftReview:true}:{}),...(r.pendingRound?{pending:pendingOf(r.pendingRound,p)}:{}),
     // 사진 상품: 내부 확인 화면이 판 이름 · 단계 이름 · 결제 안내를 사진 말로 쓴다(영상 상품은 키가 없다).
     ...(a.package==='photo'?{photo:true}:{})};
 }

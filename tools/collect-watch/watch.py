@@ -70,7 +70,7 @@ TEXT_LIMIT = 4000                         # 텔레그램 한 통은 4,096자(UTF
 LANES = ('gpt', 'grok', 'docs', 'muse')
 LANE_NAMES = {'gpt': 'GPT', 'grok': '그록', 'docs': 'Gemini 문서 읽기', 'muse': 'Muse'}
 SECTIONS = {'contest': '공모전과 지원사업', 'content': '콘텐츠 소재', 'info': '정보', 'benchmark': '벤치마킹',
-            'design': '디자인 참고', 'opensource': '오픈소스와 도구'}
+            'design': '디자인 참고', 'opensource': '오픈소스와 도구', 'lecturer': '강사 모집'}
 LANE_STATES = ('idle', 'running', 'stopped')
 WHO = ('gpt', 'grok', 'gemini', 'muse')
 RESULTS = ('ok', 'empty', 'failed', 'skipped', 'late', 'pending')

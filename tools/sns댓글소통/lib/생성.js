@@ -87,7 +87,7 @@ function parseJsonObject(text) {
 function 기본호출(keyOptions = {}) {
   return async (body, 용도) => {
     const 클로드키 = require('../../lib/클로드키.js');
-    const r = await 클로드키.보내기(body, { 용도, 시간제한: 120_000, 한도키제외: true, ...keyOptions });
+    const r = await 클로드키.보내기(body, { 시간제한: 120_000, ...keyOptions, 용도, 한도키제외: true, 운영전용: true });
     return r.응답;
   };
 }

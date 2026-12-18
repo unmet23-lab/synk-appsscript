@@ -7,7 +7,7 @@
   "lang": "uz",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "Metroda «잠시만요!»?",
+  "head": "«잠시만요!» nima degani?",
   "headSize": 42,
   "tops": [
     "Keyingi bekat…"
@@ -16,7 +16,7 @@
     52
   ],
   "pills": [
-    "✗ «Toʻxta» emas",
+    "✗ «Kuting» emas",
     "✓ Yoʻl bering!"
   ],
   "reads": [
@@ -26,10 +26,10 @@
     52
   ],
   "means": [
-    "«Kuting»mi?",
-    "«Biroz kuting»mi?",
+    "Soʻzma-soʻz: «Kuting»",
+    "Biroz kutingmi?",
     "Bip-bip! Toʻxtadik!",
-    "Yoʻl bering!!",
+    "Tushaman!!",
     "Oʻtkazib yuboring!",
     "Rahmat!",
     "Shu bekatda tushaman!",
@@ -56,14 +56,14 @@
   "helloVo": "잠시만요, 우즈베키스탄!",
   "helloSec": 2.1,
   "_원문": {
-    "head": "지하철에서 「잠시만요!」라고 하면?",
+    "head": "「잠시만요!」는 무슨 뜻?",
     "tops.0": "다음 역…",
-    "pills.0": "✗ 「멈춰라」가 아님",
+    "pills.0": "✗ 「기다리세요」가 아님",
     "pills.1": "✓ 길 비켜 주세요!",
-    "means.0": "「기다리세요」인가?",
-    "means.1": "「잠깐 기다려요」인가?",
+    "means.0": "글자 그대로: 「기다리세요」",
+    "means.1": "잠깐 기다리라는 건가?",
     "means.2": "삐빅! 멈췄습니다!",
-    "means.3": "길 비켜 주세요!!",
+    "means.3": "내려요!!",
     "means.4": "지나가게 길 좀 비켜 주세요!",
     "means.5": "고맙습니다!",
     "means.6": "이 역에서 내려요!",

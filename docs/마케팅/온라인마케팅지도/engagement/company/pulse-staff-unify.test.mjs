@@ -285,7 +285,8 @@ test('카톡 안내 단계는 서버 · 화면 · 관리자 저장 목록이 같
   assert.deepEqual({...DEFAULT_KAKAO_TEMPLATES},{...server.DEFAULT_KAKAO_TEMPLATES},'기본 문구도 한 글자까지 같다');
   const source=await readFile(new URL('./public/pulse-app/app.mjs',import.meta.url),'utf8'),saved=source.match(/kakaoTemplates:Object\.fromEntries\(\[([^\]]+)\]/);
   assert.ok(saved);assert.deepEqual(saved[1].split(',').map(key=>key.trim().slice(1,-1)),keys,'관리자 화면이 저장할 때 보내는 칸');
-  for(const text of Object.values(DEFAULT_KAKAO_TEMPLATES))assert.ok(text.length<=500&&text.endsWith('\n{link}'));
+  // 크몽 주문 확인(12-18)은 크몽 메시지로 보내므로 링크 대신 https 없는 앱 주소와 초대코드를 쓴다. 나머지는 전용 링크로 끝난다.
+  for(const [key,text] of Object.entries(DEFAULT_KAKAO_TEMPLATES))assert.ok(text.length<=500&&(key==='kmong'?text.includes('{code}')&&!/\{link\}|https?:/.test(text):text.endsWith('\n{link}')),key);
   // 같은 문구를 영상 주문과 사진 주문에 함께 쓴다. 글 콘티 이야기는 방향 두 안을 고르는 영상 주문에만 나간다.
   for(const [key,text] of Object.entries(DEFAULT_KAKAO_TEMPLATES))if(key!=='direction')assert.doesNotMatch(text,/영상|재생|콘티|장면|컷/,key);
 });

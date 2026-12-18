@@ -67,17 +67,6 @@
       "AI표시": false
     },
     {
-      "계정": "lab-np-facebook",
-      "파일": "게시/판본/NP/video.mp4",
-      "시각": "2026-12-17T13:00:00+05:45",
-      "언어": "ne",
-      "돌림": true,
-      "표지": "게시/판본/NP/cover.png",
-      "원고": "게시/판본/NP/원고_facebook.json",
-      "AI표시": false,
-      "지문": "0c9181c0bd22f310ba7790de3e3d8593a5b5f7b4758014e5ae852755621b6a0a"
-    },
-    {
       "계정": "lab-ru-rutube",
       "파일": "게시/판본/RU/video.mp4",
       "시각": "2026-12-18T13:00:00+03:00",
@@ -100,39 +89,6 @@
       "지문": "820bb813a698e5ca45e51f7d06635775e13008f612e7bced77d8e1a62e72f35f"
     },
     {
-      "계정": "lab-tw-youtube",
-      "파일": "게시/판본/TW/video.mp4",
-      "시각": "2026-12-19T13:00:00+08:00",
-      "언어": "zh-Hant",
-      "돌림": true,
-      "표지": "게시/판본/TW/cover.png",
-      "원고": "게시/판본/TW/원고_youtube.json",
-      "AI표시": false,
-      "지문": "6dd5d1f9ecad54b22aad30a6db3de91c1a9db45591cedde8551e57dacd727d77"
-    },
-    {
-      "계정": "lab-jp-youtube",
-      "파일": "게시/판본/JP/video.mp4",
-      "시각": "2026-12-20T13:00:00+09:00",
-      "언어": "ja",
-      "돌림": true,
-      "표지": "게시/판본/JP/cover.png",
-      "원고": "게시/판본/JP/원고_youtube.json",
-      "AI표시": false,
-      "지문": "5ce7975930c13fbd2e0b1395508dcf5bb1dd94530c57c130799e356c195b3414"
-    },
-    {
-      "계정": "lab-br-youtube",
-      "파일": "게시/판본/BR/video.mp4",
-      "시각": "2026-12-21T13:00:00-03:00",
-      "언어": "pt-BR",
-      "돌림": true,
-      "표지": "게시/판본/BR/cover.png",
-      "원고": "게시/판본/BR/원고_youtube.json",
-      "AI표시": false,
-      "지문": "92868c731454d9ee7dfadc9699ff5cff3c0b7c243d1913aef0e1286ad55b0467"
-    },
-    {
       "계정": "lab-jp-instagram",
       "파일": "게시/판본/JP/video.mp4",
       "시각": "2026-12-22T13:00:00+09:00",
@@ -142,17 +98,6 @@
       "원고": "게시/판본/JP/원고_instagram.json",
       "AI표시": false,
       "지문": "5ce7975930c13fbd2e0b1395508dcf5bb1dd94530c57c130799e356c195b3414"
-    },
-    {
-      "계정": "lab-vn-youtube",
-      "파일": "게시/판본/VN/video.mp4",
-      "시각": "2026-12-22T13:00:00+07:00",
-      "언어": "vi",
-      "돌림": true,
-      "표지": "게시/판본/VN/cover.png",
-      "원고": "게시/판본/VN/원고_youtube.json",
-      "AI표시": false,
-      "지문": "127d31a1723c5cb38970ae1a4dba06edc914fc8f1b92fae8faf98b5b9eb9411a"
     }
   ],
   "미룰편": [],

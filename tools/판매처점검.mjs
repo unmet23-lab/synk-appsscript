@@ -1,0 +1,256 @@
+#!/usr/bin/env node
+// 판매처 공개 화면 대조(2026-12-18, 유호님 「마케팅관련 더 이어서 할거 없어? 자동화로 해야해」).
+//   숨고와 크몽에 올린 대표 작업과 값이 로그인 없이 누구나 보는 화면에 기대대로 있는지 아침 점검(tools/아침점검.js)이 매일 본다.
+//   심사를 기다리는 편은 공개된 것을 알림이 실제로 나간 뒤에 한 번만 기록하고, 기한이 지나도 안 보이면 알린다.
+//   빠진 편, 기대에 없는 편, 옛 이름, 다른 값은 보이는 날마다 알린다. 못 읽음은 둘째 날부터, 404와 410은 그날 바로 알린다.
+//   읽기만 하고 로그인, 브라우저, AI를 쓰지 않는다. 기대값은 docs/마케팅/판매처_공개점검.json에 있다.
+//   node tools/판매처점검.mjs [--json]   지금 상태를 보인다(알림 기록은 쓰지 않는다)
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const 여기 = path.dirname(fileURLToPath(import.meta.url));
+export const 기본설정파일 = path.join(여기, '..', 'docs', '마케팅', '판매처_공개점검.json');
+const 하루ms = 86_400_000;
+const 날꼴 = /^\d{4}-\d\d-\d\d$/;
+const 꼴들 = new Set(['숨고목록', '크몽목록', '크몽상품']);
+const 없어짐 = new Set(['HTTP_404', 'HTTP_410']);
+const 머리 = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'accept-language': 'ko' };
+
+export const 기본상태파일 = (env = process.env) =>
+  path.join(env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', '판매처점검.json');
+export const 한국날 = (ms) => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
+const 날차 = (a, b) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 하루ms);
+const 날말 = (d) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
+const 원 = (n) => `${Number(n).toLocaleString('ko-KR')}원`;
+const 만원 = (n) => (Number(n) % 10_000 === 0 ? `${Number(n) / 10_000}만원` : 원(n));
+const 꺾쇠 = (이름) => `「${이름}」`;
+const 자르기 = (s, n) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));
+const 꼴오류 = (말) => Object.assign(new Error(말), { code: 'SHAPE_CHANGED' });
+export const 통과알림id = (자리id) => `storefront-passed-${자리id}`;
+
+export function 설정읽기(파일 = 기본설정파일) {
+  const s = JSON.parse(fs.readFileSync(파일, 'utf8'));
+  if (!Array.isArray(s?.자리) || !s.자리.length) throw 꼴오류('자리가 없다');
+  const 본id = new Set();
+  for (const z of s.자리) {
+    if (!z?.id || !z.이름 || !꼴들.has(z.꼴) || !/^https:\/\//.test(z.주소 || '') || 본id.has(z.id)) throw 꼴오류(`자리 꼴: ${z?.id}`);
+    본id.add(z.id);
+    for (const p of z.편 || []) {
+      if (!p?.id || !p.이름) throw 꼴오류(`편 꼴: ${z.id}`);
+      if (p.심사 && !(날꼴.test(p.심사.낸날 || '') && 날꼴.test(p.심사.기한 || ''))) throw 꼴오류(`심사 날짜 꼴: ${z.id}/${p.id}`);
+    }
+  }
+  return s;
+}
+
+// 금액은 숫자로 오는 것이 지금 꼴이고, 글자로 와도 숫자만 뽑아 맞춘다. 읽을 수 없으면 null(기대 금액이 있으면 알린다).
+const 금액읽기 = (v) => {
+  if (Number.isFinite(v)) return v;
+  if (typeof v === 'string') { const d = v.replace(/[^0-9]/g, ''); return d ? Number(d) : null; }
+  return null;
+};
+// 목록 꼴마다 편을 { id, 제목, 금액, 글 } 하나로 맞춘다. 글은 번호 칸이 없을 때의 번호 찾기와 옛말 찾기에만 쓴다.
+export function 숨고편들(j) {
+  const items = j?.response?.items;
+  if (!Array.isArray(items)) throw 꼴오류('숨고 목록 꼴이 바뀌었다');
+  return items.map((x) => ({ id: String(x?.id ?? ''), 제목: String(x?.title ?? ''), 금액: 금액읽기(x?.serviceAmount),
+    글: `${x?.title ?? ''}\n${x?.contentText ?? ''}` }));
+}
+export function 크몽편들(j) {
+  const items = j?.portfolios;
+  if (!Array.isArray(items)) throw 꼴오류('크몽 목록 꼴이 바뀌었다');
+  // 승인된 편의 꼴은 아직 본 적이 없어서(12-18에 0편) 번호 칸 이름을 여럿 본다. 번호 칸이 아예 없을 때만 편 글에서 번호를 찾는다(맞음).
+  return items.map((x) => ({ id: String(x?.id ?? x?.portfolioId ?? x?.portfolio_id ?? x?.PID ?? ''),
+    제목: String(x?.title ?? x?.name ?? ''), 금액: null, 글: JSON.stringify(x ?? {}) }));
+}
+const 경계 = (글, 번호) => new RegExp(`(^|[^0-9A-Za-z])${String(번호).replace(/[^0-9A-Za-z]/g, '')}([^0-9A-Za-z]|$)`).test(글);
+const 맞음 = (편, 기대) => (편.id ? 편.id === 기대.id : 경계(편.글, 기대.id));
+
+export function 상품자료(html) {
+  const 상품들 = [];
+  for (const m of String(html).matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)) {
+    try {
+      const j = JSON.parse(m[1]);
+      for (const x of Array.isArray(j) ? j : (j?.['@graph'] || [j])) if (x?.['@type'] === 'Product') 상품들.push(x);
+    } catch { /* 깨진 조각은 건너뛴다 */ }
+  }
+  return 상품들;
+}
+
+function 상품판정(z, html, 옛말, 알림, 줄들, 끝) {
+  const 문제 = [];
+  const 번호 = (z.주소.match(/gig\/(\d+)/) || [])[1];
+  // 같은 쪽에 다른 판매자의 추천 상품도 Product로 섞여 있어, 우리 상품 번호와 맞는 것만 본다(다른 상품으로 대신하지 않는다).
+  const 상품 = 상품자료(html).find((x) => String(x?.sku || '') === `gig-${번호}`);
+  const 기대 = z.상품 || {};
+  if (!상품) 문제.push('우리 상품 구조화 자료 안 보임');
+  else {
+    const o = 상품.offers || {};
+    const 싼 = Number(o.lowPrice ?? o.price), 비싼 = Number(o.highPrice ?? o.price);
+    if (Number.isFinite(기대.가장싼값) && Number.isFinite(기대.가장비싼값)) {
+      if (!Number.isFinite(싼) || !Number.isFinite(비싼)) 문제.push('값을 못 읽음');
+      else if (싼 !== 기대.가장싼값 || 비싼 !== 기대.가장비싼값) {
+        문제.push(`값 ${만원(싼)}부터 ${만원(비싼)}(기대 ${만원(기대.가장싼값)}부터 ${만원(기대.가장비싼값)})`);
+      }
+    }
+    if (기대.대표그림 && !JSON.stringify(상품.image ?? '').includes(기대.대표그림)) 문제.push('대표 그림이 바뀜');
+    const 상품글 = `${상품.name ?? ''}\n${상품.description ?? ''}`;
+    for (const w of 옛말) if (상품글.includes(w)) 문제.push(`상품 소개에 옛 이름 ${꺾쇠(w)}`);
+  }
+  // 아래 글은 우리 소개 문장과 사진 파일 이름처럼 다른 판매자 글과 겹치지 않는 것만 둔다(쪽 전체에서 찾는다).
+  for (const x of z.있어야 || []) if (!html.includes(x.글)) 문제.push(`${x.뜻} 안 보임`);
+  for (const x of z.없어야 || []) if (html.includes(x.글)) 문제.push(`${x.뜻} 다시 보임`);
+  줄들.push(`${z.이름}: ${문제.length ? 문제.join(', ') : '기대대로'}`);
+  if (문제.length) 알림(`storefront-page-${z.id}`, `${z.이름} 공개 화면이 기대와 다름`, `${문제.join(', ')}.${끝}`);
+}
+
+// 읽은 결과와 지난 기록으로 오늘 알릴 것을 정한다. 네트워크와 파일을 만지지 않는다.
+//   결과들[자리 id] = { ok: true, 편들 } | { ok: true, html } | { ok: false, 까닭 }
+//   상태 = { 통과: { '자리/편': 알림이 나간 날 }, 실패: { 자리: { 처음, 까닭 } } }
+//   새상태에는 실패 기록만 바뀌어 있다. 심사 통과는 새통과로 돌려주고, 알림이 실제로 나간 뒤 통과기록이 적는다.
+export function 판정({ 설정, 결과들 = {}, 상태 = {}, 지금 = Date.now() }) {
+  const 오늘 = 한국날(지금);
+  const 통과들 = { ...(상태?.통과 || {}) };
+  const 새상태 = { 통과: 통과들, 실패: { ...(상태?.실패 || {}) } };
+  const 이벤트들 = [];
+  const 줄들 = [];
+  const 새통과 = [];
+  const 알림 = (id, title, detail) => 이벤트들.push({ id, kind: 'storefront', needs_attention: true, notify: true, title, detail });
+  const 옛말 = (설정.옛말 || []).filter(Boolean);
+  for (const z of 설정.자리) {
+    const r = 결과들[z.id];
+    const 끝 = z.보는곳 ? ` ${z.보는곳}` : '';
+    if (!r?.ok) {
+      const 전 = 새상태.실패[z.id];
+      // 어제나 오늘까지 이어 실패한 기록만 잇는다. 점검이 하루 넘게 비었거나 날짜가 깨졌으면 오늘부터 다시 센다.
+      const 마지막 = 날꼴.test(전?.마지막 || '') ? 전.마지막 : 전?.처음;
+      const 이어짐 = 날꼴.test(전?.처음 || '') && 날꼴.test(마지막 || '') && 전.처음 <= 마지막 && 마지막 <= 오늘 && 날차(오늘, 마지막) <= 1;
+      const 처음 = 이어짐 ? 전.처음 : 오늘;
+      const 까닭 = 자르기(r?.까닭 || 'UNKNOWN', 60);
+      새상태.실패[z.id] = { 처음, 마지막: 오늘, 까닭 };
+      줄들.push(`${z.이름}: 읽지 못함(${까닭})`);
+      if (없어짐.has(까닭)) {
+        알림(`storefront-read-${z.id}`, `${z.이름} 공개 화면 없어짐`, `없는 쪽이라는 응답(${까닭.replace('_', ' ')})이 와요. 내려갔거나 주소가 바뀌었는지 확인이 필요해요.${끝}`);
+      } else if (날차(오늘, 처음) >= 1) {
+        알림(`storefront-read-${z.id}`, `${z.이름} 공개 화면 ${날차(오늘, 처음) + 1}일째 못 읽음`,
+          `${날말(처음)}부터 읽지 못했어요(까닭 ${까닭}). 주소나 화면 꼴이 바뀌었는지 확인이 필요해요.${끝}`);
+      }
+      continue;
+    }
+    delete 새상태.실패[z.id];
+    if (z.꼴 === '크몽상품') { 상품판정(z, String(r.html ?? ''), 옛말, 알림, 줄들, 끝); continue; }
+    const 편들 = Array.isArray(r.편들) ? r.편들 : [];
+    const 통과 = [], 기한넘김 = [], 빠짐 = [], 값다름 = [];
+    for (const 기대 of z.편 || []) {
+      const 열쇠 = `${z.id}/${기대.id}`;
+      // 다시 심사에 내며 낸날을 새로 적었으면 그 앞의 통과 기록은 없는 것으로 본다
+      const 통과함 = Boolean(기대.심사 && 날꼴.test(통과들[열쇠] || '') && 통과들[열쇠] >= 기대.심사.낸날);
+      const 찾음 = 편들.find((p) => 맞음(p, 기대));
+      if (찾음) {
+        if (기대.심사 && !통과함) { 통과.push({ 기대, 찾음 }); 새통과.push({ 열쇠, 자리: z.id }); }
+        if (Number.isFinite(기대.금액) && 찾음.금액 == null) 값다름.push(`${꺾쇠(기대.이름)} 금액 안 보임(기대 ${원(기대.금액)})`);
+        else if (Number.isFinite(기대.금액) && 찾음.금액 !== 기대.금액) 값다름.push(`${꺾쇠(기대.이름)} ${원(찾음.금액)}(기대 ${원(기대.금액)})`);
+        줄들.push(`${z.이름} ${꺾쇠(기대.이름)}: 공개${찾음.금액 != null ? ` ${원(찾음.금액)}` : ''}`);
+      } else if (기대.심사 && !통과함) {
+        if (오늘 > 기대.심사.기한) 기한넘김.push(기대);
+        줄들.push(`${z.이름} ${꺾쇠(기대.이름)}: 심사 중(${날말(기대.심사.낸날)}에 냄, 기한 ${날말(기대.심사.기한)})`);
+      } else {
+        빠짐.push(기대);
+        줄들.push(`${z.이름} ${꺾쇠(기대.이름)}: 공개 목록에 없음`);
+      }
+    }
+    const 이름들 = (목록) => 목록.map((x) => 꺾쇠(x.이름)).join(', ');
+    if (통과.length) {
+      const 값 = 통과.length === 1 && 통과[0].찾음.금액 != null ? `에 ${원(통과[0].찾음.금액)}으로` : '에';
+      알림(통과알림id(z.id), `${z.이름} ${이름들(통과.map((x) => x.기대))} 심사 통과`, `로그인 없이 보는 공개 목록${값} 보여요.${끝}`);
+    }
+    if (기한넘김.length) {
+      const 처음 = 기한넘김.map((x) => x.심사.낸날).sort()[0];
+      알림(`storefront-overdue-${z.id}`, `${z.이름} ${이름들(기한넘김)} 심사 기한 지남`,
+        `${날말(처음)}에 낸 뒤 ${날차(오늘, 처음)}일째 공개 목록에 없어요. 반려됐는지 판매자 화면의 내 포트폴리오에서 확인이 필요해요.${끝}`);
+    }
+    if (빠짐.length) {
+      알림(`storefront-missing-${z.id}`, `${z.이름}에서 ${이름들(빠짐)} 안 보임`, `공개 목록에 있어야 할 편이 없어요. 숨겨졌거나 다시 심사 중인지 확인이 필요해요.${끝}`);
+    }
+    if (값다름.length) 알림(`storefront-amount-${z.id}`, `${z.이름} 금액이 기대와 다름`, `${값다름.join(', ')}.${끝}`);
+    const 낯선 = 편들.filter((p) => !(z.편 || []).some((기대) => 맞음(p, 기대)));
+    if (낯선.length) {
+      알림(`storefront-unexpected-${z.id}`, `${z.이름}에 기대에 없는 편 ${낯선.length}개`,
+        `${낯선.slice(0, 3).map((p) => 꺾쇠(자르기(p.제목 || p.id || '제목 없음', 30))).join(', ')}. 대표 작업 기준(수상작과 현역 아이돌 최근 영상)에 맞는지 봐야 해요.${끝}`);
+    }
+    const 걸림 = [];
+    for (const p of 편들) for (const w of 옛말) if (p.글.includes(w)) 걸림.push(`${꺾쇠(자르기(p.제목 || p.id, 24))} 안에 ${꺾쇠(w)}`);
+    if (걸림.length) 알림(`storefront-oldword-${z.id}`, `${z.이름}에 옛 이름`, `${걸림.slice(0, 3).join(', ')}. 지금 기준에서 뺀 옛 이름이에요.${끝}`);
+  }
+  return { 이벤트들, 줄들, 새상태, 새통과, 오늘 };
+}
+
+async function 받기(주소, fetchImpl, 꼴) {
+  const r = await fetchImpl(주소, { headers: { ...머리, accept: 꼴 === 'json' ? 'application/json' : 'text/html' }, signal: AbortSignal.timeout(20_000) });
+  if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { code: `HTTP_${r.status}` });
+  return 꼴 === 'json' ? r.json() : r.text();
+}
+
+// 기록 파일이 없으면 처음이다. 있는데 깨졌으면 쓰기 회차만 옆에 따로 두고 새로 시작한다(그날 한 줄로 알린다).
+function 상태읽기(파일, { 쓰기 = false, 지금 = Date.now() } = {}) {
+  let 글;
+  try { 글 = fs.readFileSync(파일, 'utf8'); } catch { return { 상태: {}, 깨짐: false }; }
+  try {
+    const j = JSON.parse(글);
+    if (j && typeof j === 'object' && !Array.isArray(j)) return { 상태: j, 깨짐: false };
+  } catch { /* 아래에서 깨짐으로 다룬다 */ }
+  if (쓰기) { try { fs.renameSync(파일, `${파일}.broken-${지금}`); } catch { /* 옮기지 못해도 새 기록으로 덮는다 */ } }
+  return { 상태: {}, 깨짐: true };
+}
+function 상태쓰기(파일, 값) {
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  const 임시 = `${파일}.${process.pid}.tmp`;
+  fs.writeFileSync(임시, `${JSON.stringify(값, null, 2)}\n`, 'utf8');
+  fs.renameSync(임시, 파일);
+}
+
+// 쓰기를 주면 실패 기록만 남긴다(둘째 날 알림에 쓴다). 심사 통과는 통과기록이 알림이 나간 뒤에 남긴다.
+export async function 점검({ 설정파일 = 기본설정파일, fetchImpl = globalThis.fetch, 상태파일 = 기본상태파일(), 지금 = Date.now(), 쓰기 = false } = {}) {
+  const 설정 = 설정읽기(설정파일);
+  const 결과들 = Object.fromEntries(await Promise.all(설정.자리.map(async (z) => {
+    try {
+      if (z.꼴 === '크몽상품') return [z.id, { ok: true, html: await 받기(z.주소, fetchImpl, 'text') }];
+      const j = await 받기(z.주소, fetchImpl, 'json');
+      return [z.id, { ok: true, 편들: z.꼴 === '숨고목록' ? 숨고편들(j) : 크몽편들(j) }];
+    } catch (e) {
+      return [z.id, { ok: false, 까닭: String(e?.code || e?.cause?.code || e?.name || 'UNKNOWN') }];
+    }
+  })));
+  const { 상태, 깨짐 } = 상태읽기(상태파일, { 쓰기, 지금 });
+  const 판 = 판정({ 설정, 결과들, 상태, 지금 });
+  if (깨짐) {
+    판.이벤트들.unshift({ id: 'storefront-state-reset', kind: 'storefront', needs_attention: true, notify: true,
+      title: '판매처 점검 기록 새로 시작', detail: '알림 기록 파일이 깨져 옆에 따로 두고 새로 시작했어요. 이미 알린 심사 통과가 한 번 더 실릴 수 있어요.' });
+  }
+  if (쓰기) 상태쓰기(상태파일, 판.새상태);
+  return { ...판, 상태파일 };
+}
+
+// 아침 점검이 알림을 실제로 보낸 뒤 부른다. 본문에 실려 나간 통과 알림의 편만 적어, 못 나간 것은 다음 점검에 다시 싣는다.
+export function 통과기록({ 판, 알린id, 상태파일 = 판?.상태파일 || 기본상태파일() }) {
+  const 적을 = (판?.새통과 || []).filter((x) => 알린id?.has(통과알림id(x.자리)));
+  if (!적을.length) return 0;
+  const { 상태 } = 상태읽기(상태파일);
+  const 다음 = { 통과: { ...(상태.통과 || {}) }, 실패: { ...(상태.실패 || {}) } };
+  for (const x of 적을) 다음.통과[x.열쇠] = 판.오늘;
+  상태쓰기(상태파일, 다음);
+  return 적을.length;
+}
+
+const 직접실행 = process.argv[1] && path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
+if (직접실행) {
+  const 판 = await 점검({ 쓰기: false });
+  if (process.argv.includes('--json')) console.log(JSON.stringify({ 오늘: 판.오늘, 줄들: 판.줄들, 이벤트들: 판.이벤트들 }, null, 2));
+  else {
+    for (const 줄 of 판.줄들) console.log(줄);
+    console.log(판.이벤트들.length ? `\n아침 점검에 실을 것 ${판.이벤트들.length}건` : '\n아침 점검에 실을 것 없음');
+    for (const e of 판.이벤트들) console.log(`- ${e.title}: ${e.detail}`);
+  }
+}

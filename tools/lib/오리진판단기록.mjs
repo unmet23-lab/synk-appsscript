@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { 이름, 결정 } from './오리진Decision2.mjs';
+import 효율 from './판단효율.js';
 import { 권고, 판단요약, 질문만들기, 기획목표 } from './오리진판단.mjs';
 
 const 날짜 = ms => new Date(ms+32400000).toISOString().slice(0,10);
@@ -69,6 +70,9 @@ export async function 일일판단(문항, 지금ms, 갱신 = false, 시험) {
       const 결과 = 대조(문항,기록);
       fs.writeFileSync(임시, JSON.stringify(기록), {flag:'wx',mode:0o600});
       fs.renameSync(임시,파일);
+      if(!시험)효율.기록({업무:'업무추천',대상:문항.length,후보:대상.length,항목:대상.length,시도:1,
+        판단ms:기록.소요ms,입력토큰:기록.입력토큰,Gemini:r.ok?1:0,장애:r.ok?0:1,
+        판단단가USD:기록.입력토큰*0.10/1e6,원가누락:r.ok?0:1});
       return 결과;
     } finally { fs.rmSync(잠금,{force:true}); }
   } catch { return { ...대조(문항,null), 상태:'판단 확인 필요' }; }

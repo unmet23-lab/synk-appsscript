@@ -1,5 +1,6 @@
 /* 앱 소개서 자리(2026-12-18): 홈 #apps 칸과 LIFE 쪽, PULSE 쪽 바로가기 줄. 선과 흐린 글은 띠 바탕을 따르는 --hl, --mute를 쓴다.
-   제목은 라틴 글자를 Inter Tight로 그린다(SUIT 라틴 글자가 섞인 줄은 크롬에서 같은 700인데도 한글만 있는 줄보다 가늘게 그려진다). */
+   제목은 라틴 글자를 Inter Tight로 그린다(SUIT 라틴 글자가 섞인 줄은 크롬에서 같은 700인데도 한글만 있는 줄보다 가늘게 그려진다).
+   자간을 조이면 낱말 사이 빈칸도 함께 줄어 앱 이름이 한 낱말처럼 붙어 보이므로, 앱 이름에는 낱말 간격을 조금 연다. */
 #apps .look-head h2{font-family:var(--mix)}
 .apps-grid{list-style:none;margin:clamp(48px,6vw,88px) 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(44px,4.4vw,72px) clamp(20px,2vw,32px)}
 .apps-cover{display:block;border-radius:8px;overflow:hidden;background:var(--ink)}
@@ -7,7 +8,7 @@
 .apps-cover:hover img,.apps-item:focus-within .apps-cover img{transform:scale(1.025)}
 .apps-meta{padding-top:18px}
 .apps-dept{display:block;font-family:var(--logo);font-size:12px;font-weight:600;letter-spacing:.16em;color:var(--mute)}
-.apps-meta h3{font-family:var(--mix);font-size:clamp(22px,1.75vw,28px);font-weight:800;letter-spacing:-.035em;line-height:1.2;margin:4px 0 0}
+.apps-meta h3{font-family:var(--mix);font-size:clamp(22px,1.75vw,28px);font-weight:800;letter-spacing:-.035em;word-spacing:.1em;line-height:1.2;margin:4px 0 0}
 .apps-meta p{font-family:var(--kr);font-size:15px;font-weight:400;letter-spacing:-.01em;line-height:1.6;color:var(--mute);margin:4px 0 0;text-wrap:pretty}
 .apps-links{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:14px;padding-top:14px;border-top:1px solid var(--hl)}
 .apps-links a{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:24px;font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em;color:inherit}
@@ -20,7 +21,7 @@
 .apps-short a:hover{border-color:var(--mute)}
 .apps-short img{flex:none;width:112px;height:63px;border-radius:4px;object-fit:cover;outline:1px solid var(--hl);outline-offset:-1px}
 .apps-short span{min-width:0}
-.apps-short b{display:block;font-family:var(--mix);font-size:17px;font-weight:800;letter-spacing:-.025em;line-height:1.3}
+.apps-short b{display:block;font-family:var(--mix);font-size:17px;font-weight:800;letter-spacing:-.025em;word-spacing:.08em;line-height:1.3}
 .apps-short small{display:block;font-family:var(--kr);font-size:13px;font-weight:500;color:var(--mute);margin-top:3px}
 .apps-row.one .apps-short{grid-template-columns:minmax(0,420px)}
 @media (max-width:760px){

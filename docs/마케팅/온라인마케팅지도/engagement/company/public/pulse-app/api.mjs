@@ -46,9 +46,11 @@ export function marketingReport(kind,run,{signal}={}){
   if(!MARKETING_KINDS.includes(kind)||!marketingRunOk(run))return Promise.reject(new PulseError(t('요청 주소를 확인해 주세요.'),400));
   return request(`/pulse/api/marketing/report?kind=${encodeURIComponent(kind)}&run=${encodeURIComponent(run)}`,{signal});
 }
+// 링크 토큰, 링크 전체, 짧은 초대코드(12-18 · 대소문자 · 띄어쓰기 · 하이픈 무시)를 받는다. 코드는 K7M3-Q9X2-HT4P 꼴로 돌려주고 서버가 같은 규칙으로 다시 읽는다.
 export function parseInvite(value){
   const text=String(value||'').trim();if(/^[A-Za-z0-9_-]{16,500}$/.test(text))return text;
-  try{const url=new URL(text);if(!['https:','http:'].includes(url.protocol))return '';const token=new URLSearchParams(url.hash.slice(1)).get('invite');return /^[A-Za-z0-9_-]{16,500}$/.test(token||'')?token:'';}catch{return '';}
+  const code=formatInviteCode(text);if(code)return code;
+  try{const url=new URL(text);if(!['https:','http:'].includes(url.protocol))return '';const token=new URLSearchParams(url.hash.slice(1)).get('invite');return /^[A-Za-z0-9_-]{16,500}$/.test(token||'')?token:formatInviteCode(token||'');}catch{return '';}
 }
 // 미디어(media:true)는 이 서비스 주소 말고는 SYNK 공개 미디어 CDN만 받는다(12-07): cdn.synk.im 전체와, GCS 공개 버킷 둘의 경로 접두사.
 // 사용자정보 · http · 다른 호스트 · 다른 버킷은 그대로 막는다. 접두사는 URL이 정규화한 href(점 경로가 풀린 뒤)에 맞춘다.
@@ -58,6 +60,7 @@ export function safeUrl(value,{media=false}={}){
   try{const url=new URL(value,location.origin);if(url.username||url.password)return '';if(url.origin===location.origin&&['http:','https:'].includes(url.protocol))return url.href;if(!media&&url.protocol==='https:')return url.href;if(media&&url.protocol==='https:'&&MEDIA_CDN_PREFIXES.some(prefix=>url.href.startsWith(prefix)))return url.href;return '';}catch{return '';}
 }
 import {t,k,locale,intlLocale} from './i18n.mjs';
+import {formatInviteCode} from './entry-code.mjs';
 export const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 // 날짜는 「10월 13일 오전 8:54」처럼 읽는 말로 쓴다. 올해가 아니면 연도를 붙인다(2026-10-13 글자 2판).
 // 영어 화면은 같은 내용을 그 언어의 꼴로(「Nov 13, 8:54 AM」).

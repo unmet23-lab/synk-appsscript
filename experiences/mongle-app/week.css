@@ -187,6 +187,8 @@ button:focus-visible,[role=button]:focus-visible,input:focus-visible,a:focus-vis
 .wall button{height:46px}
 .mono{font-size:15px;font-weight:650;letter-spacing:-.005em}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+/* 두 단추 줄의 글이 길면(몽골어 「이 기기에만 두기」처럼) 단추가 글을 따라 높아진다 — 정해진 높이에서는 글이 단추 밖으로 넘쳤다 */
+.two .go{height:auto;min-height:58px;padding:8px 12px;line-height:1.2}
 .week{display:flex;gap:6px}
 .week i{flex:1;height:6px;background:var(--line)}
 /* 이레 막대 아래 요일: 달력으로 읽히게. 오늘만 진하게 */

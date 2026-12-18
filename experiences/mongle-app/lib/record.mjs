@@ -73,6 +73,25 @@ export function itemOf({ kind = 'read', text, sense = null, units = [], format =
 // 켠다(개정안 5-1, 5-2). 비운 알림(onAppCleared)과 저장소 알림(host.onAccount)은 화면이 연다(week.mjs openCoach).
 // label은 주지 않는다: 엔진에서는 이름을 찾아 주는 함수라서, 글자를 넘기면 고르는 일(recommend)이 통째로 멈춘다(2026-12-10에 겪음).
 export const COACH_OPTIONS = Object.freeze({ gameId: GAME_ID, banks: Object.freeze(['mongle-app']), words: true, setVariants: SET_VARIANTS, appTag: true, host: Object.freeze({ guest: true }) });
+// 손님 코치의 여는 조건(계정 잇기 설계 D5) — 이 탭의 책 이름을 싣는다. 엔진이 이 앱의 뿌리 사건 줄에 그 이름을 달아, 옮기기와 두기와 비우기가 그 이름으로
+// 사건을 고른다. 이름이 없으면(Web Locks가 없는 브라우저) 싣지 않는다 — 그 브라우저는 묻지도 옮기지도 않는다
+export const guestOptions = (book) => (book ? Object.freeze({ ...COACH_OPTIONS, book }) : COACH_OPTIONS);
+// 계정 코치의 여는 조건(D3 · D6 · D7) — 그 계정의 번호와 판과 나르개, 판을 열기 전에 맞출 이 앱 세대(appGen), 옮긴 책 넣기에서 넣지 않을 책을 가르는
+// 마지막 전체 비우기의 판(clearedRevision). 손님 표시(guest)는 싣지 않는다. 기기 길 저장소(동의 꺼진 계정의 손님 길)는 열지 않는다(2-A6)
+export function accountOptions({ account, revision, transport, onAccount = null, appGen, clearedRevision = 0 }) {
+  const { host, ...rest } = COACH_OPTIONS;
+  return { ...rest, host: { account, revision, transport, ...(onAccount ? { onAccount } : {}) }, appGen, clearedRevision };
+}
+// 계정 나르개(D2 「권한」) — 받기, 올리기, 이 앱 비우기 셋만 싣는다. 계정 전체 연습 기록 비우기(clear)는 넣지 않는다: 그러면 계정 코치의 인자 없는
+// reset()은 앞의 올리기만 하고 엔진이 NO_CLEAR로 끝내, 이 앱의 코드가 실수로 계정 전체 기록에 닿지 않는다. client는 계정 클라이언트(createAccountClient)다
+export function accountTransport(client, revision) {
+  return Object.freeze({
+    get: (since) => client.trail.get({ revision, since }),
+    // 셋째 인자는 받는 문 'app-gen'을 연 서버에 보내는 묶음의 { apps }(체험 표시 앱마다 그 앱 사건을 지은 세대, D7)다
+    post: (events, since, extra) => client.trail.post({ revision, events, since, ...(extra?.apps ? { apps: extra.apps } : {}) }),
+    trailClearApp: ({ revision: r, app, gen }) => client.trail.clearApp({ revision: r, app, gen }),
+  });
+}
 // 이 개정을 아는 코치인지(개정안 5-1). 셋을 모두 알리지 않는 코치(앱보다 옛 엔진)로는 기록하지 않고 엔진 없이 수업을 잇는다 —
 // 표시 없는 사건을 새로 쓰거나 손님 저장소를 통째로 비우는 옛 reset()을 부르지 않기 위해서다.
 const REVISION = Object.freeze(['setVariants', 'appTag', 'appReset']);

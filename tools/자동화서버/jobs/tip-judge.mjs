@@ -100,7 +100,7 @@ async function tipJudge(c) {
       if (!못적음) fs.rmSync(팁이어받기(c), { force: true });
       let sent = true;
       for (const t of 알림들) sent = (await 알리기(c, t)) && sent;
-      return { status: 못적음 ? 'failed' : 'ok', code: 못적음 ? 'LEDGER_WRITE' : null, detail: { recorded: r.기록 ?? 0, judged: r.판단 || [], sent, problems: (r.문제 || []).length } };
+      return { status: 못적음 ? 'failed' : 'ok', code: 못적음 ? 'LEDGER_WRITE' : null, detail: { recorded: r.기록 ?? 0, ...(r.비교&&{compared:r.비교,different:r.불일치,decisionMs:r.분류ms}), judged: r.판단 || [], sent, problems: (r.문제 || []).length } };
     };
 
     // 카드 패치는 나갔는데 시트 기록 전에 멈춘 회차: 모델을 다시 부르지 않고 기록만 잇는다.

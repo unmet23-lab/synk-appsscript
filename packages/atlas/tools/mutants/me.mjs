@@ -74,8 +74,8 @@ const CLEAR_MUTANTS = [
     '비우기(4-5)',
     '막이에 걸린 기록부가 다시 읽은 뒤 요약을 다시 접지 않는다',
     LOG,
-    '      if (guest) foldLocal();\n',
-    '',
+    '  async function caughtUp(gen) {\n    try {\n      await reloadSettled();\n      if (guest) foldLocal();\n',
+    '  async function caughtUp(gen) {\n    try {\n      await reloadSettled();\n',
   ],
   [
     R,
@@ -90,8 +90,8 @@ const CLEAR_MUTANTS = [
     '비우기(4-5)',
     '손님 비우기가 저장소를 통째로 비우지 않는다 — 사건 · 표지가 남는다',
     LOG,
-    '        const [key] = await port.swap({ expect: state.gen, gen, removeAll: true, append: [value] });\n',
-    '        const [key] = await port.swap({ expect: state.gen, gen, append: [value] });\n',
+    '            remove: rows.filter(each => !kept(each)).map(each => each.key),\n',
+    '            remove: [],\n',
   ],
   [
     R,
@@ -274,7 +274,7 @@ const CLEAR_MUTANTS = [
     '비우기(4-5)',
     '셸의 호스트를 빌린 코치(틀의 게임)도 비운다 — 기기 길 계정의 저장소를 손님으로 보고 비운다(4-5 코드 검수 GPT)',
     COACH,
-    "      if (options.host?.document === true)\n        return { ok: false, path: 'document', step: 'owner', code: 'NOT_OWNER', known: true };\n",
+    "    if (options.host?.document === true)\n      return { ok: false, path: 'document', step: 'owner', code: 'NOT_OWNER', known: true };\n",
     '',
   ],
   [
@@ -547,8 +547,8 @@ const CLEAR_MUTANTS = [
     '비우기(4-5)',
     '부모를 기다리던 사건을 쓸 때의 세대로 막이를 건다 — 기다리는 사이 새 세대를 읽었으면 지워진 제시의 답이 새 세대에 쓰인다(4-5 코드 검수 GPT GB2)',
     LOG,
-    '      const [key] = await put([value], fence.gen, apps);\n      accept({ key, value });\n    } catch (error) {\n',
-    '      const [key] = await put([value], state.gen, apps);\n      accept({ key, value });\n    } catch (error) {\n',
+    '        [key] = await put([value], fence.gen, apps);\n      } catch (error) {\n        if (!movedLate(error, value, fence)) throw error;\n',
+    '        [key] = await put([value], state.gen, apps);\n      } catch (error) {\n        if (!movedLate(error, value, fence)) throw error;\n',
   ],
   [
     R,
@@ -603,7 +603,7 @@ const CLEAR_MUTANTS = [
     '비우기(4-5)',
     '넷째 걸음처럼 옮긴 사건만 지운 세대에서 남은 부모도 지운 것으로 본다 — 남은 제시 · 앞 답에 이은 답이 저장되지 않는다(4-5 끝 판 Fable F1)',
     LOG,
-    ' && (state.resync || !state.held.has(id))',
+    ' && (state.resync || !(state.held.has(id) || state.away.has(id)))',
     '',
   ],
   [
@@ -611,7 +611,7 @@ const CLEAR_MUTANTS = [
     '비우기(4-5)',
     '손님 코치가 남은 걸음(넷째 걸음)을 한 뒤 그 걸음이 지우지 않은 제시의 답을 받지 않는다(4-5 끝 판 Fable F1)',
     LOG,
-    ' && (state.resync || !state.held.has(id))',
+    ' && (state.resync || !(state.held.has(id) || state.away.has(id)))',
     '',
   ],
   [
@@ -619,15 +619,15 @@ const CLEAR_MUTANTS = [
     '비우기(4-5)',
     '다시 읽기가 밀린 동안 낡은 메모리 사본을 믿는다 — 다른 탭이 지운 제시에 답을 새 세대로 잇는다(4-5 끝 판 Fable F1의 바닥)',
     LOG,
-    '(state.resync || !state.held.has(id))',
-    '!state.held.has(id)',
+    '(state.resync || !(state.held.has(id) || state.away.has(id)))',
+    '!(state.held.has(id) || state.away.has(id))',
   ],
   [
     R,
     '비우기(4-5)',
     '다시 읽은 뒤에도 지운 부모를 남은 것으로 본다 — 비우기로 지운 제시에 답을 새 세대로 잇는다(4-5 끝 판 Fable F1 · 카본 D1)',
     LOG,
-    '(state.resync || !state.held.has(id))',
+    '(state.resync || !(state.held.has(id) || state.away.has(id)))',
     'state.resync',
   ],
   [

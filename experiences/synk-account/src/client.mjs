@@ -10,6 +10,7 @@ import { createAccountWorkspace } from './account-classroom.mjs';
 import { rememberWorldPlayEntry } from './world-play-entry.mjs';
 import { createPlatformEntry } from './platform-entry.mjs';
 import { studyCallbackIntent, finishStudyLogin, rememberStudyLogin, STUDY_INTENT } from './study-login.mjs';
+import { finishMongleLogin, mongleIntent, mongleRelogin, reloginAddress, rememberMongleLogin } from './mongle-login.mjs';
 import {
   PLATFORM_LOGIN_NOTICE,
   clearPlatformAutoLoginPause,
@@ -65,13 +66,13 @@ const notice = (text, error = false) => { $('notice').textContent = text;$('noti
 let generation = 0, session, view, closed = false, entry = 0;
 let browserConfig = null, browserProduct = null, retryButton = null, recoveryNeeded = false, checking = false;
 let callbackHandled = false, pendingExchange = null, verification = null;
-let studyReturn = null, platformReturn = null;
+let studyReturn = null, mongleReturn = null, platformReturn = null;
 let platformEntry = null;
 const AUTH_ERRORS = new Set(['AUTH_REQUIRED', 'AUTH_SESSION_MISSING', 'SESSION_REVOKED']);
 const accountChanged = () => Object.assign(new Error('계정 연결이 바뀌었어요.'), { code: 'ACCOUNT_CHANGED' });
 if (isClientDocument) syncPlatformPortalBootOrb();
 // Register before configuration/authentication can await a network response.
-if (isClientDocument) window.addEventListener('pagehide', () => { closed = true;entry++;generation++;platformBootOrb?.pause?.();view?.stop();view = null;session = null;verification = null;pendingExchange = null;studyReturn = null;platformReturn = null; });
+if (isClientDocument) window.addEventListener('pagehide', () => { closed = true;entry++;generation++;platformBootOrb?.pause?.();view?.stop();view = null;session = null;verification = null;pendingExchange = null;studyReturn = null;mongleReturn = null;platformReturn = null; });
 function recoveryControl() {
   if (!retryButton) { retryButton = document.createElement('button');retryButton.id = 'retry-connect';retryButton.type = 'button';retryButton.className = 'sb-btn soft';retryButton.textContent = '연결 다시 확인';retryButton.hidden = true;retryButton.onclick = () => { void reconnect(); };$('connect').before(retryButton); }
   return retryButton;
@@ -83,10 +84,10 @@ function reportConnectionError(error) {
   recoveryNeeded = true;let text = error.message || '계정 연결을 확인하지 못했어요. 「연결 다시 확인」을 눌러 주세요.';
   const revoked = AUTH_ERRORS.has(error?.code);
   if (error?.code === 'PLATFORM_ACCOUNT_MISMATCH') {
-    generation++;view?.stop();view = null;session = null;verification = null;pendingExchange = null;studyReturn = null;platformReturn = null;
+    generation++;view?.stop();view = null;session = null;verification = null;pendingExchange = null;studyReturn = null;mongleReturn = null;platformReturn = null;
   }
   if (revoked) {
-    generation++;view?.stop();view = null;session = null;verification = null;pendingExchange = null;studyReturn = null;platformReturn = null;
+    generation++;view?.stop();view = null;session = null;verification = null;pendingExchange = null;studyReturn = null;mongleReturn = null;platformReturn = null;
     try { sessionStorage.removeItem(`synk.oauth.session.${browserProduct}`); }
     catch { text = '현재 화면의 연결은 종료했지만 브라우저 저장을 지우지 못했어요. 이 창을 닫아 주세요.'; }
   } else if (session?.access_token && error.retryable !== false) text += ' 로그인 정보는 유지했으니 「연결 다시 확인」을 눌러 주세요.';
@@ -208,14 +209,17 @@ async function start(attempt) {
   const product = new URL(location.href).searchParams.get('product') || 'platform';if (!PRODUCTS[product]) throw new Error('등록된 SYNK 제품 주소를 확인해 주세요.');
   if (product !== 'platform') releasePlatformPortalBoot();
   const studyEntry=product==='world'&&!!(pendingExchange&&studyReturn||studyCallbackIntent({storage:sessionStorage,url:location.href,product}));
+  // SYNK HANGUL 365(/korean/mongle/)도 WORLD 클라이언트를 빌린다(계정 잇기 설계 D2). 콜백이 취소나 오류로 끝나도 쓰임은 남아 이 화면의 로그인이 앱으로 돌아간다.
+  const mongleEntry=product==='world'&&!studyEntry&&!!(pendingExchange&&mongleReturn||mongleIntent({storage:sessionStorage,url:location.href,product}));
   $('product-label').textContent = PRODUCTS[product];$('product-copy').textContent = product === 'world' ? '로그인하면 게임 진도와 코인을 다른 기기에서도 이어 써요.' : '로그인하면 내 소속과 이용 권한, 로그인한 기기를 볼 수 있어요.';
   document.getElementById('app-manifest').href = product === 'world' ? './world.webmanifest' : './platform.webmanifest';
   document.querySelector('link[rel="apple-touch-icon"]').href = product === 'world' ? './assets/app-world.png' : './assets/app-platform.png';
   if(studyEntry){$('product-label').textContent='SYNK 한국어 공부';$('product-copy').textContent='로그인을 마치면 쓰던 한국어 공부 화면으로 돌아가요.';}
+  if(mongleEntry){$('product-label').textContent='SYNK HANGUL 365';$('product-copy').textContent='로그인을 마치면 SYNK HANGUL 365로 돌아가요.';}
   if (product === 'messenger') throw new Error('SYNK Workspace는 Workspace 로그인 화면에서 들어가 주세요.');
   if (typeof window.synkDesktop?.authStatus === 'function') { await startDesktop(product, window.synkDesktop);return; }
   browserProduct = product;recoveryControl().hidden = true;
-  if (product === 'world'&&!studyEntry) {
+  if (product === 'world'&&!studyEntry&&!mongleEntry) {
     platformEntry ||= createPlatformEntry({ clientKey: 'world', getUrl: () => location.href, replaceUrl: url => history.replaceState(null, '', url) });
     platformEntry.capture(() => sessionStorage);platformEntry.restore(sessionStorage);
   }
@@ -235,9 +239,9 @@ async function start(attempt) {
   const connect = async (explicit = true) => {
     releasePlatformPortalBoot();
     const intent = ++generation;view?.stop();view = null;session = null;verification = null;
-    $('connect').disabled = true;recoveryControl().hidden = true;pendingExchange = null;studyReturn = null;platformReturn = null;
+    $('connect').disabled = true;recoveryControl().hidden = true;pendingExchange = null;studyReturn = null;mongleReturn = null;platformReturn = null;
     notice('SYNK ID 로그인 화면으로 이동하고 있어요…');
-    try { if (explicit) { platformEntry?.resume();platformEntry?.stop(); }const destination = await beginOAuth({ config, product, storage: sessionStorage });if (closed || attempt !== entry || intent !== generation) throw accountChanged();if(studyEntry)rememberStudyLogin(sessionStorage);location.assign(destination); }
+    try { if (explicit) { platformEntry?.resume();platformEntry?.stop(); }const destination = await beginOAuth({ config, product, storage: sessionStorage });if (closed || attempt !== entry || intent !== generation) throw accountChanged();if(studyEntry)rememberStudyLogin(sessionStorage);if(mongleEntry){const relogin=mongleRelogin();rememberMongleLogin(sessionStorage,{relogin});if(relogin){location.assign(reloginAddress(destination,config.portalUrl));return;}}location.assign(destination); }
     catch (error) { if (!closed && attempt === entry && intent === generation) { notice(error.message, true);$('connect').hidden = false;$('connect').disabled = false; } }
   };
   $('connect').onclick = () => connect(true);
@@ -254,11 +258,13 @@ async function start(attempt) {
       } else {
         platformReturn = platformCallbackIntent({ storage: sessionStorage, url: callbackUrl, product, config });
         studyReturn = studyCallbackIntent({ storage: sessionStorage, url: callbackUrl, product });
+        mongleReturn = studyReturn ? null : mongleIntent({ storage: sessionStorage, url: callbackUrl, product });
         pendingExchange = consumeCallback({ config, product, url: callbackUrl, storage: sessionStorage });
       }
     } catch (error) {
       platformReturn = null;
       studyReturn = null;
+      mongleReturn = null;
       throw error;
     } finally {
       const clean = new URL(location.href);
@@ -280,6 +286,13 @@ async function start(attempt) {
       location.replace(destination);
       return;
     }
+    if (mongleReturn) {
+      const destination = finishMongleLogin(sessionStorage, session, mongleReturn);
+      pendingExchange = null;
+      mongleReturn = null;
+      location.replace(destination);
+      return;
+    }
     sessionStorage.setItem(key, JSON.stringify(session));
     if (product === 'platform') {
       try { clearPlatformAutoLoginPause(localStorage); } catch {}
@@ -294,7 +307,7 @@ async function start(attempt) {
     }
     releasePlatformPortalBoot();
   }
-  else { releasePlatformPortalBoot();if(studyEntry){$('connect').hidden=false;$('connect').disabled=false;notice('한국어 공부로 돌아가려면 SYNK ID를 다시 연결해 주세요.');return;}
+  else { releasePlatformPortalBoot();if(studyEntry){$('connect').hidden=false;$('connect').disabled=false;notice('한국어 공부로 돌아가려면 SYNK ID를 다시 연결해 주세요.');return;}if(mongleEntry){$('connect').hidden=false;$('connect').disabled=false;notice('SYNK HANGUL 365로 돌아가려면 SYNK ID로 다시 로그인해 주세요.');return;}
     try { session = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch { throw Object.assign(new Error('브라우저가 저장 공간을 막아 로그인 정보를 못 읽었어요. 사이트 데이터 저장을 허용한 뒤 다시 열어 주세요.'), { code: 'STORAGE' }); } }
   if (!session?.access_token) { if (platformEntry?.beginAttempt()) { await connect(false);return; }$('connect').hidden = false;notice('SYNK ID로 로그인하면 이 화면으로 돌아와요.');return; }
   const token = ++generation, guard = () => { if (closed || attempt !== entry || token !== generation || !session) throw accountChanged(); };

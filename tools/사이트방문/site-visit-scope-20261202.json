@@ -17,7 +17,8 @@
     "/en/job/",
     "/en/community/",
     "/en/ai/",
-    "/en/studio/"
+    "/en/studio/",
+    "/world/"
   ],
   "excluded": [
     "/ub/",
@@ -39,7 +40,6 @@
     "/pulse/casting/proposal/",
     "/en/pulse/casting/proposal/",
     "/try/travel/",
-    "/world/",
     "/world/desktop.html",
     "/world/mobile.html",
     "/privacy/",

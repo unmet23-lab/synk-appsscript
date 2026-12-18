@@ -335,6 +335,19 @@ test('untracked entry points can make tracked helpers runtime dependencies acros
   assert.ok(result.violations.some(v => v.file === helper));
   put('experiences/demo/main.js', 'require("./lib/00000.js");');
   assert.equal(parity({ repoRoot }).scannedSourceFiles, 146);
+  // Keep findings from different parallel batches attached
+  // to the original names, including on an equal-length edit at the end.
+  const large = 'experiences/demo/lib/99.js', small = 'experiences/demo/lib/10.js';
+  const prefix = '// ' + 'x'.repeat(160 * 1024) + '\n';
+  put(large, prefix + '// origin-garden');
+  put(small, '// origin-kernel');
+  const first = parity({ repoRoot }, 'origin_kernel_token');
+  assert.deepEqual(first.violations.map(v => v.file), [small]);
+  put(large, prefix + '// origin-kernel');
+  const both = parity({ repoRoot }, 'origin_kernel_token');
+  assert.deepEqual(both.violations.map(v => v.file), [small, large]);
+  put(large, 'export {};');
+  put(small, 'export {};');
   put('experiences/demo/lib/130.js', 'require("../../../shared/hop.cjs");');
   put('shared/hop.cjs', 'require("../tools/private.js");');
   parity({ repoRoot }, 'transitive_internal_tool_reference');

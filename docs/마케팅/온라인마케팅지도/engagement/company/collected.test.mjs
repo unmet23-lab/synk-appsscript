@@ -16,7 +16,8 @@ const TOKEN_SHA=createHash('sha256').update(TOKEN).digest('hex');
 const OTHER_TOKEN='synthetic-collect-push-token-for-tests-0002';
 const OTHER_SHA=createHash('sha256').update(OTHER_TOKEN).digest('hex');
 const PUSH={tokenSha256:TOKEN_SHA,sections:'contest,content'};
-const SIX=['contest','content','info','benchmark','design','opensource'];
+// 칸 일곱(12-18 강사 모집 추가). 이름은 예전 그대로 SIX로 둔다
+const SIX=['contest','content','info','benchmark','design','opensource','lecturer'];
 
 function fixture(t,{push}={}){
   const directory=mkdtempSync(join(tmpdir(),'synk-collected-')),store=new Store(directory);
@@ -88,7 +89,7 @@ test('only admins read or write; sections start empty',t=>{
   assert.throws(()=>f.service.view(f.admin,'trends'),{status:404});
   const empty=f.service.sections(f.admin);
   assert.deepEqual(empty.sections.map(s=>[s.section,s.label,s.ready,s.count,s.undecided]),[['contest','공모전과 지원사업',false,0,0],['content','콘텐츠 소재',false,0,0],['info','정보',false,0,0],
-    ['benchmark','벤치마킹',false,0,0],['design','디자인 참고',false,0,0],['opensource','오픈소스와 도구',false,0,0]]);
+    ['benchmark','벤치마킹',false,0,0],['design','디자인 참고',false,0,0],['opensource','오픈소스와 도구',false,0,0],['lecturer','강사 모집',false,0,0]]);
   assert.equal(empty.status,null,'no collect-server news yet');
   assert.deepEqual(f.service.view(f.admin,'opensource'),{section:'opensource',label:'오픈소스와 도구',ready:false,generatedAt:null,receivedAt:null,canDecide:false,rows:[]});
 });
@@ -583,6 +584,39 @@ test('the status doc names only the sections bound to the token, because the scr
   assert.deepEqual(Object.keys(f.service.sections(f.admin).status.outbox),['contest','content']);
 });
 
+// 강사 모집 칸(12-18, docs/SHIFT/강사관리와_모집공고_설계_20261218.md 4절): 수집 서버가 토큰으로 올리는 다섯째 칸이다.
+// 상시 모집 공고는 수집 서버 판만들기가 마감 열쇠를 빼고 올리므로(tools/수집서버/lib/판만들기.mjs) 마감 없는 줄도 그대로 받아야 한다.
+test('the lecturer section (12-18) takes token boards, decisions and status jobs, and keeps an open call that has no deadline',async t=>{
+  const h=routeHarness(t,{push:{tokenSha256:TOKEN_SHA,sections:'lecturer'}}),{f}=h;
+  const notice='https://lecturer.example.test/notice/';
+  const lec=(n,over={})=>card({id:`lecturer:synthetic-${n}`,title:`합성 강사 모집 ${n}`,url:notice+n,source:'합성 공고 게시판',
+    facts:[{label:'기관',value:'합성 구청',source:notice+n,check:'확인됨'},{label:'지역',value:'서울 마포구',source:notice+n,check:'확인됨'},{label:'제출물',value:'강의 계획서',source:notice+n,check:'인용 없음'}],
+    summary:'구청 직원에게 AI 문서 작성을 가르칠 강사를 모집해요.',...over});
+  const {deadline:_,...open}=lec(2,{title:'어르신 스마트폰 교육 강사 상시 모집'});
+  const pushed=await h.token({path:'/api/collected/lecturer/push',payload:board(f,[lec(1,{deadline:'2026-12-20'}),open])});
+  assert.equal(pushed.status,200);assert.equal(pushed.payload.stored,true);
+  const view=f.service.view(f.admin,'lecturer');
+  assert.equal(view.ready,true);
+  assert.deepEqual(view.rows.map(row=>[row.id,row.deadline??null]),[['lecturer:synthetic-1','2026-12-20'],['lecturer:synthetic-2',null]]);
+  // 이 토큰은 강사 모집 칸만 맡는다
+  assert.equal((await h.token({path:'/api/collected/contest/push',payload:board(f,[card()])})).error.code,'SYNK_COLLECTED_PUSH_SECTION');
+  // 사람이 고른 판단을 수집 서버가 받아 가고, 요약에는 칸 이름과 판단 전 수가 선다
+  f.service.decide(f.admin,'lecturer',{id:'lecturer:synthetic-2',status:'써 볼 것'});
+  const decisions=await h.token({method:'GET',path:'/api/collected/lecturer/decisions'});
+  assert.deepEqual(decisions.payload,{section:'lecturer',decisions:[{id:'lecturer:synthetic-2',status:'써 볼 것',note:'',decidedAt:f.iso()}]});
+  const row=f.service.sections(f.admin).sections.find(item=>item.section==='lecturer');
+  assert.deepEqual([row.label,row.ready,row.count,row.undecided],['강사 모집',true,2,1]);
+  // 소식 문서는 강사 모집 회차와 올릴 판을 말할 수 있고, 맡지 않은 칸이 섞이면 여전히 통째로 거절한다
+  const entry={pendingSince:null,lastOkAt:f.iso(),failures:0},job={...statusDoc(f).jobs[0],id:'lecturer-gemini-0800',section:'lecturer',who:'gemini',newCards:2};
+  f.advance(1000);
+  assert.equal((await h.token({path:'/api/collected/status',payload:statusDoc(f,{jobs:[job],outbox:{lecturer:entry}})})).status,200);
+  const status=f.service.sections(f.admin).status;
+  assert.deepEqual([status.jobs[0].section,status.jobs[0].who,Object.keys(status.outbox)],['lecturer','gemini',['lecturer']]);
+  f.advance(1000);
+  const mixed=await h.token({path:'/api/collected/status',payload:statusDoc(f,{jobs:[job,{...job,id:'contest-gpt-1030',section:'contest',who:'gpt'}],outbox:{lecturer:entry}})});
+  assert.equal(mixed.error?.code,'SYNK_COLLECTED_PUSH_SECTION');
+});
+
 test('a token request is judged by one reading of the token setting, so an old token never gets the sections of a setting that replaced it mid-request (GPT collect-server-backend b GA1)',t=>{
   // 첫 읽기는 옛 설정(옛 토큰 · contest만), 그다음 읽기부터는 새 설정(새 토큰 · info만)이다 — 요청을 처리하는 사이에 운영자가 설정 파일을 바꾼 것과 같다
   const swapped=()=>{let reads=0;return ()=>reads++===0?{hash:TOKEN_SHA,sections:['contest']}:{hash:OTHER_SHA,sections:['info']};};
@@ -685,7 +719,7 @@ test('with bundled on, a missing collected-push.json falls back to the setting s
   t.after(()=>{assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
   // 판에 실린 설정은 해시 꼴과 칸이 맞고, 원문 토큰이 아니라 64자리 해시다
   assert.match(COLLECTED_PUSH_BUNDLED.tokenSha256,/^[0-9a-f]{64}$/);
-  assert.deepEqual(collectedPushFileDoc(COLLECTED_PUSH_BUNDLED),{hash:COLLECTED_PUSH_BUNDLED.tokenSha256,sections:['contest','content','info','benchmark']});
+  assert.deepEqual(collectedPushFileDoc(COLLECTED_PUSH_BUNDLED),{hash:COLLECTED_PUSH_BUNDLED.tokenSha256,sections:['contest','content','info','benchmark','lecturer']});
   const logs=[],source=collectedPushSource({env:{},file,bundled:true,log:line=>logs.push(line)});
   assert.equal(source().hash,COLLECTED_PUSH_BUNDLED.tokenSha256,'no file: the shipped setting');
   assert.deepEqual(logs,[]);
@@ -803,7 +837,7 @@ test('the real company server serves the collected API to an admin login with it
         return {status:r.status,body:await r.json().catch(()=>null)};
       };
       const tool=await login(),person={...await login(),browser:true};
-      assert.equal((await call(person,'/api/collected')).body.sections.length,6);
+      assert.equal((await call(person,'/api/collected')).body.sections.length,7);
       const item={id:'site:example',title:'Example studio',url:'https://example.test/',source:'Awwwards',collectedAt:'2026-12-02',firstSeenAt:'2026-12-02',
         facts:[{label:'제목 글꼴',value:'Inter 72px 700'}],readme:null,take:{where:'홈 첫 화면',how:'',gain:'',cost:'',risk:''},reviewers:['SOL'],localPath:''};
       const pushed=await call(tool,'/api/collected/design/snapshot','POST',{version:1,generatedAt:new Date().toISOString(),rows:[item],expectedExclusionsSeq:0});

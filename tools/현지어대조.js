@@ -391,7 +391,9 @@ async function 대조하기({ 줄들, 언어이름, 부름, 문법모델, 역모
     if (앞 && 앞.번역 === z.글 && 이을수있나(앞, 문법만, 금기검사)) 결과.set(열쇠(z), { ...앞, ...줄출처(앞, 파일모델(이전결과, 열쇠(z))), 이음: true });
     else 볼줄.push(z);
   }
+  const 분류시작=Date.now();
   const 먼저 = 선필터 ? await 문법먼저보기(볼줄, 언어이름, L1옵션, 금기검사) : new Map();
+  const 분류ms=Date.now()-분류시작;
   const 섞인 = 섞기(볼줄, 볼줄.map((z) => `${열쇠(z)}|${z.글}`).join('\n'));
   const 문법묶음 = 묶기(섞인.filter((z) => !먼저.has(z)), 크기);
   const 역묶음 = 문법만 ? [] : 묶기(섞인.filter((z) => !먼저.get(z)?.파손), 크기);
@@ -450,6 +452,12 @@ async function 대조하기({ 줄들, 언어이름, 부름, 문법모델, 역모
         executionLayer: 'L2_SYSTEM2_LLM', provider: String(문법모델 || 'system2-grammar').slice(0, 40), 항목지문, spoolDir: L1옵션.spoolDir,
       });
     } catch { /* 포집용 지문을 만들지 못해도 대조 결과는 그대로 준다. */ }
+  }
+  if(선필터 && 볼줄.length){
+    const 자동=줄결과.filter(r=>!r.이음&&Number.isFinite(r.L1점수)).length;
+    const 규칙=Array.from(먼저.values()).filter(v=>v.파손).length;
+    require('./lib/판단효율.js').기록({업무:'문장대조',대상:볼줄.length,자동,반영:자동,규칙,판단ms:분류ms,
+      생략:Math.max(0,묶기(섞인,크기).length-문법묶음.length)});
   }
   return { 줄: 줄결과, 묶음수, 문법묶음수: 문법묶음.length, 역묶음수: 역묶음.length, 묶음크기: 크기, 다시본줄: 볼줄.length, 이은줄: 줄들.length - 볼줄.length, 호출오류 };
 }

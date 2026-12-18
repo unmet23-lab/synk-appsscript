@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// 읽기 전용. PC의 반응 판정 한 번으로 기획과 총괄이 함께 볼 근거를 만든다.
+// 운영 PC의 --작업은 조회한 추천의 코드와 시각만 별도 기록한다. PC의 반응 판정 한 번으로 기획과 총괄이 함께 볼 근거를 만든다.
+import { 조회남기기, 실제사용, 매일집계 } from './lib/판단사용.mjs';
+import { 월배정확인 } from './판단예산발급.mjs';
 import { createHash } from 'node:crypto';
 import { 다른담당,다른세션기록,추천대상 } from './lib/세션별추천.mjs';
 import { 구현기록 } from './lib/오리진채택기회.mjs';
@@ -355,7 +357,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const v=await 운영보고(원본,ms,담당표(),root,async()=>null,false,조회시각,장들);
       const {표시,유효성조회}=await 현재표시(장들,엔진,v,ms,원본.결과,조회시각);
       const 집계=판단효과(일별,장들,ms,root,v.개선?.분석?.사례공유?.적용기록??[],표시,추천기준.날);
-      console.log(JSON.stringify({...집계,유효성조회,추천기준,미반영:미반영확인(root,ms)},null,2));
+      console.log(JSON.stringify({...집계,실제사용:await 실제사용(집계,root,ms),유효성조회,추천기준,미반영:미반영확인(root,ms)},null,2));
       if (유효성조회.상태.endsWith('실패')) process.exitCode=1;
     }
   } else if (args.length === 2 && args[0] === '--비교' && !args[1].startsWith('--')) {
@@ -383,6 +385,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const 결과 = 장 ? 작업제안(장, 반복.첫시험, 모음) :
         { ...사전점검(args[1], '미정', 반복.첫시험), 협업: 협업추천(args[1]), 사례: 사례추천(모음, args[1]) };
       const 추천=await 작업추천(장,결과,개선,기준,현재ms,운영뿌리());
+      if (장 && 운영뿌리()) 조회남기기(추천.판단근거,현재ms);
       console.log(JSON.stringify({ 지적자료: 반복.상태, ...결과, ...추천 }, null, 2));
     }
   } else if (args.length && !(args.length === 1 && ['--json','--판단갱신'].includes(args[0]))) {
@@ -394,6 +397,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       console.log(JSON.stringify({상태:'중지'}));
       process.exit(0);
     }
+    if(갱신 && 운영뿌리()) { try { 월배정확인(); } catch { console.error('판단 월 배정 확인 실패'); } }
     const 값 = await 운영보고(반응.판정하기({ 장부미갱신: true, 성과: true, 현재ms, 보고근거: true }), 현재ms, 담당표(), 운영뿌리(), 갱신 ? async()=>null : undefined, 갱신);
     // 이 명령의 무료 판단만 활성화한다. 03:50 장부, 함수로 불러온 보고와 일반 조회는 호출하지 않는다.
     if (갱신 && 운영뿌리()) process.env.SYNK_ENABLE_GEMINI_DECISION ??= '1';
@@ -401,7 +405,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (값.개선 && 엔진) 값.개선.엔진=엔진;
     if (갱신) {
       const 판단 = 값.개선?.판단;
-      console.log(JSON.stringify({...(판단 ?? { 상태:'기준 자료 확인 필요' }),엔진,미반영:값.미반영},null,2));
+      let 사용;
+      if (운영뿌리()) { try { 사용=매일집계(process.argv[1]); } catch { 사용={상태:'확인 필요'}; } }
+      console.log(JSON.stringify({실제사용:사용,...(판단 ?? { 상태:'기준 자료 확인 필요' }),엔진,미반영:값.미반영},null,2));
       if (!['성공','로컬 점검','중지'].includes(엔진?.상태)) process.exitCode=1;
       if (미완료(엔진)) process.exitCode=1;
       if (!판단 || (판단.문항수 && !['성공','일부 변경'].includes(판단.상태))) process.exitCode=1;

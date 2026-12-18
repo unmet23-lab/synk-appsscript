@@ -3257,6 +3257,29 @@ test('권한 창 결과(12-09) — 보내기 전이면 「권한창」(그 줄 3
   assert.equal(웹.쉼분.권한창, 30);
 });
 
+test('오리진 가족 태스크는 한도 전에는 첫 계정에만 서고, 전송 전 한도를 확인할 때만 다음 계정에 한 번 맡긴다', async () => {
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const 계정 = 웹.줄들읽기().filter(l => ['a', 'd', 'e'].includes(l.키));
+    process.env.FAKE_LIMIT = 계정[0].계정;
+    const 옵션 = { 이름: 'family-test', 줄: 계정.map(l => l.키).join(','), 태스크대조: 계정.map(l => 웹.태스크계정값(l.계정)).join(',') };
+    const 작업 = n => 웹.작업만들기({ 태스크: true, files: [], prompt: '공개 계산', out: n + '.md' }, dir, '계산');
+    assert.equal(await 웹.돌리기([작업(1)], 옵션, '보내기'), 0, 찍힘.join('\n'));
+    assert.deepEqual(본.차례().map(x => x.깃발), [['--줄', 'a'], ['--줄', 'd']]);
+    assert.deepEqual(본.쓰임().map(x => [x.줄, x.결과]), [['gemini-a', '멈춤'], ['gemini-d', '받음']]);
+    process.env.FAKE_LIMIT = 계정[1].계정;
+    assert.equal(await 웹.돌리기([작업(2)], 옵션, '보내기'), 0);
+    assert.deepEqual(본.차례().slice(2).map(x => x.깃발), [['--줄', 'd'], ['--줄', 'e']]);
+    웹.줄쉬게('gemini-e', '한도');
+    assert.equal(await 웹.돌리기([작업(3)], 옵션, '보내기'), 1);
+    assert.equal(본.차례().length, 4, '세 계정 모두 한도면 다른 계정이나 쉬는 줄로 보내지 않는다');
+    const j = 작업(4);
+    fs.writeFileSync(웹.표시경로(j.out), JSON.stringify({ 줄: 계정[1].줄, 계정이름: 계정[1].계정, 대화: 'https://gemini.google.com/u/4/app/fedcba98' }));
+    await 웹.돌리기([j], 옵션, '읽기');
+    assert.deepEqual(본.차례().at(-1).깃발, ['--줄', 'd']);
+    assert.equal(본.ego().at(-1).mode, '읽기');
+  });
+});
+
 test('사용량 한도(12-07) — 첫 화면에서 한도로 보내지 않았으면 그 줄을 쉬게 하고 묶음을 멈추지 않고 다른 계정 줄로 다시 서서 보낸다 · 고른 줄뿐이면 옛날처럼 멈춘다', async () => {
   await 여러줄시험(async (dir, 찍힘, 본) => {
     const j = 줄작업(dir, 1);

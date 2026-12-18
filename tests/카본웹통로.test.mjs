@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { 카본부르기만들기, 후캡처고르기, 인자읽기, 핵심까닭확인 } from '../tools/검수묶음.mjs';
+import { 카본부르기만들기, 카본자리보기만들기, 후캡처고르기, 인자읽기, 핵심까닭확인 } from '../tools/검수묶음.mjs';
 import { carbonWatchFiles } from '../tools/영상직시청관문.mjs';
 import { createRequire } from 'node:module';
 
@@ -86,6 +86,47 @@ test('카본부르기만들기(12-17): 자리보기가 「스튜디오」면 AI 
     agy부르기: async () => ({ text: '{}', selectedModel: 'gemini-4-carbon-high' }), 웹부르기: async () => { throw new Error('불리면 안 된다'); } });
   assert.equal((await 옛({ prompt: 'x' })).selectedModel, 'gemini-4-carbon-high');
   assert.ok(말.some((m) => /카본 AI 스튜디오 길이 없어 이 묶음은 agy로 먼저 보낸다/.test(m)), 말.join(' | '));
+});
+
+test('카본자리보기만들기(12-18): 그림 없는 의뢰서는 크기와 상관없이 AI 스튜디오 먼저 · 후 캡처가 붙는 화면 묶음만 Gemini 앱', () => {
+  let 물음 = 0;
+  const 자리 = { 있음: true };
+  const 자리있나 = () => { 물음 += 1; return 자리.있음; };
+  const 작은 = { prompt: '가'.repeat(30_000) }, 큰 = { prompt: '가'.repeat(40_000) }; // 90KB · 120KB
+  // 백엔드: 100KB 이하도 줄 자리가 있으면 스튜디오(전에는 Gemini 앱), 자리가 차 있으면 까닭 글 → agy 먼저, 100KB 넘으면 자리를 묻지 않고 늘 스튜디오
+  const 백 = 카본자리보기만들기({ 통로: '웹', 종류: '백엔드', 그림수: 0, 자리있나 });
+  assert.equal(백.자리보기(작은), '스튜디오');
+  assert.equal(물음, 1);
+  자리.있음 = false;
+  assert.match(백.자리보기(작은), /자리가 차 있어/);
+  assert.equal(백.자리보기(큰), '스튜디오');
+  assert.equal(물음, 2, '100KB 넘는 의뢰서에는 줄 자리를 묻지 않는다');
+  assert.match(백.알림, /그림 없는 의뢰서라 AI 스튜디오 놀이터 카본 먼저/);
+  // 화면: 후 캡처 그림이 붙으면 Gemini 앱(자리보기 없음), 없으면 늘 스튜디오
+  const 그림있는화면 = 카본자리보기만들기({ 통로: '웹', 종류: '화면', 그림수: 3, 자리있나 });
+  assert.equal(그림있는화면.자리보기, null);
+  assert.match(그림있는화면.알림, /Gemini Ultra 웹 여덟 줄\(후 캡처 그림 3장을 붙인다/);
+  const 그림없는화면 = 카본자리보기만들기({ 통로: '웹', 종류: '화면', 그림수: 0, 자리있나 });
+  assert.equal(그림없는화면.자리보기(작은), '스튜디오');
+  assert.match(그림없는화면.알림, /후 캡처 그림이 없어 AI 스튜디오/);
+  // 손 스위치: --통로 스튜디오는 자리가 차 있어도 스튜디오, --통로 웹은 웹 줄에서 기다린다, agy 통로는 자리보기 · 알림 없음
+  assert.equal(카본자리보기만들기({ 통로: '웹', 종류: '백엔드', 손통로: '스튜디오', 자리있나 }).자리보기(작은), '스튜디오');
+  assert.equal(카본자리보기만들기({ 통로: '웹', 종류: '백엔드', 손통로: '웹', 자리있나 }).자리보기, null);
+  assert.deepEqual(카본자리보기만들기({ 통로: 'agy', 종류: '백엔드', 자리있나 }), { 자리보기: null, 알림: '' });
+  assert.equal(물음, 2, '손 스위치와 화면 묶음은 줄 자리를 묻지 않는다');
+});
+
+test('카본자리보기만들기 + 카본부르기만들기(12-18): 줄 자리가 있는 작은 백엔드 의뢰서는 스튜디오가 받고 Gemini 앱과 agy는 부르지 않는다', async () => {
+  const 말 = [];
+  let 스튜디오 = 0, agy = 0, 웹 = 0;
+  const { 자리보기 } = 카본자리보기만들기({ 통로: '웹', 종류: '백엔드', 그림수: 0, 자리있나: () => true });
+  const call = 카본부르기만들기({ 통로: '웹', 알리기: (m) => 말.push(m), 자리보기,
+    스튜디오부르기: async () => { 스튜디오 += 1; return { text: '{}', selectedModel: 'gemini-4-carbon-studio', 방: 'r2' }; },
+    agy부르기: async () => { agy += 1; return { text: '{}', selectedModel: 'gemini-4-carbon-high' }; },
+    웹부르기: async () => { 웹 += 1; return { text: '{}', selectedModel: 'gemini-4-carbon-web' }; } });
+  assert.equal((await call({ prompt: '작은 백엔드 의뢰' })).selectedModel, 'gemini-4-carbon-studio');
+  assert.deepEqual([스튜디오, agy, 웹], [1, 0, 0]);
+  assert.ok(말.some((m) => /카본 AI 스튜디오로 받음\(agy 몫을 쓰지 않음\) · r2/.test(m)), 말.join(' | '));
 });
 
 test('카본부르기만들기: 웹 자리가 없는데 agy가 한도 · 로그인으로 막히면 그 묶음을 버리지 않고 웹 줄에 선다 · 다른 오류는 그대로 던진다', async () => {

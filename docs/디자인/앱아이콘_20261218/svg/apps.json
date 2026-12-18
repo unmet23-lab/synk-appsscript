@@ -1,0 +1,29 @@
+{
+ "level": {
+  "name": "SYNK LEVEL",
+  "dark": "#8B7BFF",
+  "light": "#6F5FF0"
+ },
+ "hangul-365": {
+  "name": "SYNK HANGUL 365",
+  "dark": "#F0664E",
+  "light": "#E2513A"
+ },
+ "path": {
+  "name": "SYNK PATH",
+  "dark": "#FFFFFF",
+  "light": "#0A0A0A",
+  "dot": "#FED027",
+  "dot_light": "#F2A900"
+ },
+ "pulse": {
+  "name": "SYNK PULSE",
+  "dark": "#E36FA2",
+  "light": "#CF4A88"
+ },
+ "calm": {
+  "name": "SYNK Calm",
+  "dark": "#6EC4A4",
+  "light": "#2F9A75"
+ }
+}

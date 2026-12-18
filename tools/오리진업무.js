@@ -44,6 +44,23 @@ function 자리확인(자리, 폴더) {
   return true;
 }
 
+// 가족 공유 화면과 대조한 계정만 이 PC에 등록한다. 줄 번호가 다른 계정으로 바뀌어도 넘기지 않는다.
+function 태스크인자(폴더, 표시) {
+  const 파일 = path.join(폴더, 'family.json');
+  if (!자리확인(파일, false)) throw Error('가족 계정 설정이 없습니다. 보내지 않았습니다.');
+  let 등록;
+  try { 등록 = JSON.parse(fs.readFileSync(파일, 'utf8')); }
+  catch { throw Error('가족 계정 설정을 읽지 못했습니다. 보내지 않았습니다.'); }
+  if (!Array.isArray(등록) || !등록.length ||
+      등록.some(x => typeof x?.key !== 'string' || !/^[a-z]$/.test(x.key) || typeof x?.id !== 'string' || !/^[a-f0-9]{64}$/.test(x.id)) ||
+      new Set(등록.map(x => x.key)).size !== 등록.length || new Set(등록.map(x => x.id)).size !== 등록.length) {
+    throw Error('가족 계정 설정을 확인해 주세요. 보내지 않았습니다.');
+  }
+  const 대상 = 표시 ? 등록.filter(x => 'gemini-' + x.key === 표시.줄 && x.id === 웹.태스크계정값(표시.계정이름)) : 등록;
+  if (!대상.length) throw Error('기존 태스크를 접수한 가족 계정 확인 필요. 다른 계정으로 보내지 않았습니다.');
+  return ['--줄', 대상.map(x => x.key).join(','), '--태스크대조', 대상.map(x => x.id).join(',')];
+}
+
 function 결과읽기(out, 번호) {
   const 원문 = fs.readFileSync(out, 'utf8');
   const 대화 = /^대화: (https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?app\/[a-f0-9]+)\s*$/m.exec(원문.split('\n')[2] || '')?.[1];
@@ -78,6 +95,10 @@ async function 분배({ 글, 회수, 미리보기 = false }, {
     if (!자리확인(표시, false) || !웹.대화아이디(웹.표시읽기(out)?.대화)) return { 상태: '확인필요', 번호, 사유: '기록된 대화 주소가 없어 다시 보내지 않았습니다.' };
   }
   if (!사용()) return { 상태: '로컬', 사유: '현재 환경에서 Gemini 웹을 사용할 수 없습니다.' };
+  if (!자리확인(path.join(폴더, 'family.json'), false)) {
+    return { 상태: 회수 ? '확인필요' : '로컬', ...(회수 ? { 번호 } : {}), 사유: '등록된 가족 계정 설정이 없습니다.' };
+  }
+  const 계정인자 = 태스크인자(폴더, 회수 ? 웹.표시읽기(out) : null);
   if (!회수) {
     fs.mkdirSync(폴더, { recursive: true });
     fs.mkdirSync(dir);
@@ -88,11 +109,12 @@ async function 분배({ 글, 회수, 미리보기 = false }, {
     if (JSON.stringify(작업내용(원문, 번호)) !== JSON.stringify(기록)) throw Error('의뢰 기록이 변경돼 중단했습니다.');
   }
   알림('오리진 태스크 ' + 번호 + (회수 ? ' 결과 확인' : ' 대기열 등록'));
-  const 인자 = [require.resolve('./아르곤웹.js'), 회수 ? '읽기' : '보내기', 작업파일, '--역할', '기본', '--줄', 'a'];
+  const 인자 = [require.resolve('./아르곤웹.js'), 회수 ? '읽기' : '보내기', 작업파일, '--역할', '기본', ...계정인자];
   const { 꼬리 } = await 실행({ 작업파일, 인자, 표시파일: 표시, 보낸뒤ms: 25 * 60000 });
   if (자리확인(out, false)) return 결과읽기(out, 번호);
-  const 사유 = /권한 창|권한창|permission prompt/i.test(꼬리) ? '권한 확인 필요' :
+  const 사유 = /권한 창|권한창|permission prompt|초기 안내 승인 필요/i.test(꼬리) ? '권한 확인 필요' :
     /사용량 한도|한도에 도달/.test(꼬리) ? '웹 한도 도달' :
+    /가족 계정 대기/.test(꼬리) ? '현재 사용할 수 있는 가족 계정 없음' :
     /로그인|계정이 |계정 확인 필요/.test(꼬리) ? '로그인 확인 필요' : '웹 태스크 결과 미확인';
   const 보냄 = 자리확인(표시, false);
   const 대기 = 보냄 && 웹.대화아이디(웹.표시읽기(out)?.대화) && !사유.includes('확인 필요');
@@ -109,4 +131,4 @@ async function main(args) {
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exitCode = 2; });
-module.exports = { 분배, 공개문안, 작업내용, 결과읽기 };
+module.exports = { 분배, 공개문안, 작업내용, 결과읽기, 태스크인자 };

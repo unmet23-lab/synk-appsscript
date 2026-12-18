@@ -136,15 +136,9 @@ function 올리기응답(p, 경고 = console.warn) {
   return null;
 }
 
-/** 일꾼을 켜고 꾸러미를 올린다 → { 실행(입력), 한도ms } 또는 { 못씀: 까닭 }. 머리는 바탕의 자손이고, 바탕은 GitHub origin에 있는 커밋이어야 한다. */
-async function 준비({ root, 머리, 바탕, 원격 = 'origin', 켜기기다림초 = 150 }) {
-  const 까닭 = 못쓰는까닭(root, 원격);
-  if (까닭) return { 못씀: 까닭 };
-  const 서버 = require('./일꾼서버.js');
-  const 시작 = Date.now();
-  let 주소;
-  try { 주소 = await 서버.주소얻기({ 켜기: true, 최대기다림초: 켜기기다림초 }); } catch (e) { return { 못씀: `서버 확인 실패 — ${e.message}` }; }
-  if (!주소) return { 못씀: '서버를 켜지 못했다(스팟 자리 없음일 수 있다)' };
+/** 머리 커밋의 꾸러미를 새 작업 이름으로 만들어 일꾼 서버의 ~/jobs에 올린다 → { 작업 } 또는 { 못씀: 까닭, 늘못씀? }.
+ *  늘못씀: 다시 올려도 같다(꾸러미가 너무 크다). 올림: ssh를 부르는 함수(시험이 끼운다). */
+function 꾸러미올리기({ root, 머리, 바탕, 주소, ssh인자, 올림 = spawnSync }) {
   const 작업 = `${Date.now()}-${process.pid}-${crypto.randomBytes(3).toString('hex')}`;
   const 참조 = `refs/synk-worker/${작업}`;
   const 파일 = path.join(os.tmpdir(), `synk-일꾼-${작업}.bundle`);
@@ -160,18 +154,56 @@ async function 준비({ root, 머리, 바탕, 원격 = 'origin', 켜기기다림
     }
     if (b.status !== 0) return { 못씀: `꾸러미를 못 만들었다 — ${(b.stderr || '').trim().slice(0, 160)}` };
     const 크기 = fs.statSync(파일).size;
-    if (크기 > 꾸러미한도) return { 못씀: `꾸러미가 ${Math.round(크기 / 1048576)}MB라 이 PC에서 돈다` };
-    const up = spawnSync('ssh', [...서버.ssh인자(주소), 올리기명령(작업)],
+    if (크기 > 꾸러미한도) return { 못씀: `꾸러미가 ${Math.round(크기 / 1048576)}MB라 이 PC에서 돈다`, 늘못씀: true };
+    const up = 올림('ssh', [...ssh인자(주소), 올리기명령(작업)],
       { input: fs.readFileSync(파일), windowsHide: true, timeout: 10 * 60e3, maxBuffer: 1 << 20 });
-    const 실패 = 올리기응답(up);
-    if (실패) return 실패;
+    return 올리기응답(up) || { 작업 };
   } finally {
     try { fs.rmSync(파일, { force: true }); } catch { /* 이미 없다 */ }
   }
+}
+
+/** 준비가 돌려주는 실행 — 첫 판은 준비가 올린 꾸러미로 돌고, 그 뒤 판은 꾸러미를 새로 올려 돈다(12-18).
+ *  시험.sh는 끝날 때(되돌림이어도) 꾸러미를 지우므로, 관련시험.js가 일꾼이 되돌았을 때 한 번 더 도는 판은 새 꾸러미가 있어야 한다.
+ *  다시 올리는 데 든 초는 그 판의 초에 더한다. 올리기(): { 작업 } | { 못씀 } · 돌기(입력, 작업): 실행의 답 — 시험이 끼운다. */
+function 판마다꾸러미({ 작업, 올리기, 돌기 }) {
+  let 쓴 = false;
+  return (입력) => {
+    let 이번 = 작업, 올린초 = 0;
+    if (쓴) {
+      const 시작 = Date.now();
+      let 새;
+      try { 새 = 올리기(); } catch (e) { 새 = { 못씀: e.message }; }
+      올린초 = Math.round((Date.now() - 시작) / 1000);
+      if (!새 || !새.작업) return { 되돌림: `꾸러미를 다시 올리지 못했다 — ${(새 && 새.못씀) || '까닭 모름'}` };
+      이번 = 새.작업;
+    }
+    쓴 = true;
+    const r = 돌기(입력, 이번);
+    return 올린초 && r && Number.isFinite(r.초) ? { ...r, 초: r.초 + 올린초 } : r;
+  };
+}
+
+/** 일꾼을 켜고 꾸러미를 올린다 → { 실행(입력), 한도ms } 또는 { 못씀: 까닭, 늘못씀? }. 머리는 바탕의 자손이고, 바탕은 GitHub origin에 있는 커밋이어야 한다.
+ *  늘못씀: 이 PC에서는 다시 해도 일꾼을 못 쓴다(꺼 둠 · 열쇠 없음 · 다른 저장소 · 너무 큰 꾸러미) — 관련 시험은 그때 이 PC에서 다 돈다.
+ *  그 밖의 못씀(서버를 못 켬 · 멎음 · 올리기 실패)은 git-publish-core가 관련시험.js에 일꾼못씀으로 넘겨, 이 PC가 한도 안에 다 돌 수 없는 판이면 시작하지 않고 멈춘다(12-18). */
+async function 준비({ root, 머리, 바탕, 원격 = 'origin', 켜기기다림초 = 150 }) {
+  const 까닭 = 못쓰는까닭(root, 원격);
+  if (까닭) return { 못씀: 까닭, 늘못씀: true };
+  const 서버 = require('./일꾼서버.js');
+  const 시작 = Date.now();
+  let 상세;
+  try { 상세 = await 서버.주소얻기상세({ 켜기: true, 최대기다림초: 켜기기다림초 }); } catch (e) { return { 못씀: `서버 확인 실패 — ${e.message}` }; }
+  const 주소 = 상세 && 상세.주소;
+  // 멎음과 스팟 자리 없음을 갈라 할 일까지 적는다 — 「스팟 자리 없음」은 서버가 실제로 켜지지 않았을 때만 쓴다(일꾼서버.못씀글)
+  if (!주소) return { 못씀: 서버.못씀글(상세) };
+  const 올리기 = () => 꾸러미올리기({ root, 머리, 바탕, 주소, ssh인자: 서버.ssh인자 });
+  const 첫 = 올리기();
+  if (!첫.작업) return 첫;
   const 준비초 = Math.round((Date.now() - 시작) / 1000);
-  return { 주소, 작업, 머리, 준비초, 한도ms: 서버한도초 * 1000,
+  return { 주소, 작업: 첫.작업, 머리, 준비초, 한도ms: 서버한도초 * 1000,
     대형한도ms: require('./lib/ego차례.js').가드꺼짐(process.env) ? 서버한도초 * 1000 : 대형한도초 * 1000,
-    실행: (입력) => 실행({ ...입력, 주소, 작업, 머리, ssh인자: 서버.ssh인자 }) };
+    실행: 판마다꾸러미({ 작업: 첫.작업, 올리기, 돌기: (입력, 작업) => 실행({ ...입력, 주소, 작업, 머리, ssh인자: 서버.ssh인자 }) }) };
 }
 
 const b64 = (줄들) => Buffer.from(줄들.join('\n'), 'utf8').toString('base64');
@@ -1253,7 +1285,7 @@ async function main(argv = process.argv.slice(2)) {
   return 깨진판 || 차이 ? 1 : 0;
 }
 
-module.exports = { 개발자동시험, 개발시험자리, 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙, 격리설치폴더, 사본안설치경로,
+module.exports = { 개발자동시험, 개발시험자리, 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 꾸러미올리기, 판마다꾸러미, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙, 격리설치폴더, 사본안설치경로,
   격리Git인자, 격리전용부모, 작업본패치수집, 작업본실행, 작업본원격명령, 작업본적용글, 작업본로컬돌림, 패치묶기, 희소무늬맞나, 본문비밀있나 };
 
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });

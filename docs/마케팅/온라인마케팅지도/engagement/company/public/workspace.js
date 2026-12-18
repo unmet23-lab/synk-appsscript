@@ -3,9 +3,9 @@
 // A persistent same-origin module keeps conversations and drafts alive across tabs.
 const workspaceModule={userId:null,host:null,frame:null,ready:false,loadTimer:null,loadGeneration:0,loadDelayed:false,loadRetries:0,loadStartedAt:null,share:null,open:null,summary:null,summaryPending:false,summaryCoalescedForce:false,summaryLastStartAt:0,summaryLastStartOrder:0,summaryAborts:[],summaryFailed:false,summaryAt:0,summaryOrder:0,readOrder:0,summaryGen:0,timer:null,unreadTimer:null,observer:null,slot:null,preload:false,messengerView:'list',voice:null,voiceTimer:null,voiceProbe:0};
 const workspaceViewNames={overview:'마케팅 현황',analysis:'성과 분석',history:'전체 추이',content:'콘텐츠 기획'};
-// 허용 화면 목록: 사무실, 고객, 메신저, 만들기, SNS, 사람, 수집함, 한국어 수업(보관), LIFE 유학 상담, ACADEMY AI 강의.
-const workspacePrimaryTabs=[['home','오늘','sun'],['crm','고객','users'],['messenger','메신저','chat'],['workroom','작업실','edit'],['social','SNS','megaphone'],['members','사람·조직','users'],['research','수집함','inbox'],['path','LIFE 유학 상담','compass'],['lectures','ACADEMY AI 강의','presentation']];
-const workspaceNavDisplayLabel=(id,label)=>({home:'사무실',crm:'고객',research:'수집함',workroom:'만들기',members:'사람',path:'LIFE 유학 정착 상담',lectures:'ACADEMY AI 강의',admin:'관리자','ops-health':'운영 현황'})[id]||label;
+// 허용 화면 목록: 사무실, 고객, 메신저, 만들기, SNS, 사람, 수집함, 한국어 수업(보관), LIFE 유학 상담, ACADEMY AI 강의, ACADEMY 강사(12-18, 관리자만).
+const workspacePrimaryTabs=[['home','오늘','sun'],['crm','고객','users'],['messenger','메신저','chat'],['workroom','작업실','edit'],['social','SNS','megaphone'],['members','사람·조직','users'],['research','수집함','inbox'],['path','LIFE 유학 상담','compass'],['lectures','ACADEMY AI 강의','presentation'],['trainers','ACADEMY 강사','user']];
+const workspaceNavDisplayLabel=(id,label)=>({home:'사무실',crm:'고객',research:'수집함',workroom:'만들기',members:'사람',path:'LIFE 유학 정착 상담',lectures:'ACADEMY AI 강의',trainers:'ACADEMY 강사',admin:'관리자','ops-health':'운영 현황'})[id]||label;
 // 「내 차례」 받은편지함(2026-11-24 시안 F): ?tab=home&section=inbox&room=… — 방은 이 다섯만 받는다(오프라인 학원의 lab 방은 2026-12-16에 걷어 냈다).
 const WORKSPACE_ROOM_IDS=['shift','pulse','path','desk','lounge'];
 // 12-13 클라이언트: open은 결재판이 「모달이 열렸다」로 읽는 값이라 늘 false다. 고른 일(sel), 휴대폰 자세히(detail), 목록 갈래(view), 수정 요청에 적던 글(drafts), 처음 고름 표시(firstPick).
@@ -59,6 +59,8 @@ const WORKSPACE_SHELL_GLYPHS={
   // 강의: 글 줄이 적힌 화면(네 갈래 별표 같은 AI 상투 그림을 쓰지 않는다)
   lecture:'<path class="gb" d="M3.5 4.5h17v11h-17z"/><path class="gk" d="M7.5 8.5h7M7.5 11.5h4.5"/><path class="gd" d="M12 15.5v4M8.5 19.5h7"/>',
   // 영상 일: 화면 판과 재생 삼각(고리 없이). 그림 첨부: 판과 산 선 하나(해 동그라미 없이)
+  // 강사 명부: 글 줄이 적힌 작은 화면 앞에 선 한 사람(강의 화면과 한 사람 그림을 그대로 돌려 쓰지 않는다)
+  trainer:'<path class="gb" d="M9.5 3.5h7.5l3.5 3.5v8H9.5z"/><path class="gk" d="M12.5 7.5h5M12.5 10.5h3"/><path class="gd" d="M6 13a2.2 2.2 0 1 0 0-4.4A2.2 2.2 0 0 0 6 13zM2.5 20.5v-2.3L4.7 16h2.6l2.2 2.2v2.3"/>',
   film:'<path class="gb" d="M3.5 5.5h17v13h-17z"/><path class="gk" d="M10.5 9.5v5l4-2.5z"/>',
   image:'<path class="gb" d="M3.5 5.5h17v13h-17z"/><path class="gk" d="M6.5 15.5l4-4.5 3 3 2-2 2.5 3"/>',
 };
@@ -331,7 +333,7 @@ function workspaceStatusPaint(){
   const late=document.querySelector('[data-ws-status-late]');
   if(late){late.hidden=!info.late;if(late.dataset.total!==String(info.late)){late.dataset.total=String(info.late);late.innerHTML=workspaceStatusLateHtml(info.late);}}
 }
-function wsAfterRender(){wsSideSync();wsClientClamp();wsNetPaint();if(typeof wsOfficeAfterRender==='function')wsOfficeAfterRender();workspaceStatusKeysPaint();wsShellPaint();}
+function wsAfterRender(){wsSideSync();wsClientClamp();wsNetPaint();if(typeof wsOfficeAfterRender==='function')wsOfficeAfterRender();if(typeof trainersAfterRender==='function')trainersAfterRender();workspaceStatusKeysPaint();wsShellPaint();}
 // 고른 칸 그림의 뚫린 세부(gk)는 그 자리의 실제 바탕색이다. 반투명 바탕을 겹쳐 계산해 CSSOM으로 넣는다(사이드바와 아래 탭은 --v5e-knock, 탭 막대는 --v5f-knock)
 function wsSolidBg(el){
   const parse=text=>{const n=(String(text).match(/[\d.]+/g)||[]).map(Number);return {r:n[0]||0,g:n[1]||0,b:n[2]||0,a:n.length>3?n[3]:(n.length?1:0)};};
@@ -443,6 +445,7 @@ function workspaceSideNav(demoMode=false){
   const companyRows=[
     has('path')?row('LIFE 유학 정착 상담','flag','tab','data-tab="path"',{href:'/?tab=path',current:view==='path'}):'',
     has('lectures')?row('ACADEMY AI 강의','lecture','tab','data-tab="lectures"',{href:'/?tab=lectures',current:view==='lectures'}):'',
+    has('trainers')?row('ACADEMY 강사','trainer','tab','data-tab="trainers"',{href:'/?tab=trainers',current:view==='trainers'}):'',
   ].join('');
   const feedback=typeof waFeature==='function'&&waFeature('feedback')?`<li><a class="ws-side-link" href="/trial-feedback/"><span class="ws-side-ic" aria-hidden="true">${workspaceShellGlyph('feedback')}</span><span class="ws-side-label">체험 의견</span></a></li>`:'';
   const utility=workspaceUtilityTabs().map(([id])=>id);
@@ -667,6 +670,8 @@ function selectWorkspaceView(view,section='',teamId=undefined,draftId=undefined)
     }else normalizeMarketingScope();
   }else if([...(typeof workspaceOpenableTabs==='function'?workspaceOpenableTabs():workspaceAvailableTabs()),...workspaceMarketingTabs.filter(([id])=>waViewAllowed(id)),...workspaceUtilityTabsAll()].some(row=>row[0]===view)||(view==='workroom'&&typeof waWorkroomViewAllowed==='function'&&waWorkroomViewAllowed(section))||(waViewAllowed(view)&&(view==='tips'||(view==='collected'&&typeof collectedPage==='function')||(view==='workflow-board'&&typeof workflowBoardPage==='function')||(view==='rsi'&&typeof rsiHealthPage==='function')))){
     state.tab=view;
+    // ACADEMY 강사의 안쪽 탭(강사 명부 · 모집 공고). 칸 이름이 없으면 보던 탭을 그대로 둔다
+    if(view==='trainers'&&typeof trainersSelectTab==='function')trainersSelectTab(section);
     if(view==='workroom'&&typeof wr!=='undefined'){
       const freshWorkroom=typeof wrIdentity==='function'&&Boolean(state.user)&&wr.userId!==state.user.id;
       if(typeof wrIdentity==='function'&&state.user)wrIdentity();
@@ -721,7 +726,7 @@ function workspaceInboxFromLocation(){
   if(key){workspaceInbox.sel=key;workspaceInbox.firstPick=false;workspaceInbox.detail=true;}else workspaceInbox.detail=false;
   workspaceInbox.noteFor='';workspaceInbox.chatConfirm='';
 }
-function workspaceSection(){if(state.tab==='home')return '';if(state.tab==='crm'&&typeof crmHubState!=='undefined')return crmHubState.section||'customers';if(state.tab==='research'&&typeof opsResearchState!=='undefined')return opsResearchState.researchSection||(typeof opsrDefaultResearchSection==='function'?opsrDefaultResearchSection():(typeof isAdmin==='function'&&isAdmin()?'tips':'trends'));if(state.tab==='ops-health'&&typeof opsResearchState!=='undefined')return opsResearchState.opsSection||'overview';if(state.tab==='social')return typeof socialWorkspaceSection==='function'?socialWorkspaceSection():'overview';return state.tab==='overview'&&state.marketingView==='channels'?'channels':['overview','analysis','history'].includes(state.tab)?marketingScope():state.tab==='content'?cp.view:state.tab==='workroom'&&typeof wr!=='undefined'?wr.view:'';}
+function workspaceSection(){if(state.tab==='home')return '';if(state.tab==='crm'&&typeof crmHubState!=='undefined')return crmHubState.section||'customers';if(state.tab==='research'&&typeof opsResearchState!=='undefined')return opsResearchState.researchSection||(typeof opsrDefaultResearchSection==='function'?opsrDefaultResearchSection():(typeof isAdmin==='function'&&isAdmin()?'tips':'trends'));if(state.tab==='ops-health'&&typeof opsResearchState!=='undefined')return opsResearchState.opsSection||'overview';if(state.tab==='social')return typeof socialWorkspaceSection==='function'?socialWorkspaceSection():'overview';if(state.tab==='trainers')return typeof trainers!=='undefined'&&trainers.tab==='postings'?'postings':'roster';return state.tab==='overview'&&state.marketingView==='channels'?'channels':['overview','analysis','history'].includes(state.tab)?marketingScope():state.tab==='content'?cp.view:state.tab==='workroom'&&typeof wr!=='undefined'?wr.view:'';}
 function syncWorkspaceLocation(){
   if(!state.user)return;
   const url=new URL(location.href),hash=new URLSearchParams(url.hash.slice(1));

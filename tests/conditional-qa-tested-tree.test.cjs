@@ -127,6 +127,24 @@ function repository(t) {
   const commit = message => { run('add', '-A'); run('commit', '-q', '--allow-empty', '-m', message); return run('rev-parse', 'HEAD').trim(); };
   return { dir, run, put, commit };
 }
+test('S474 can rebuild the mock with exactly its four brand assets and detects changes to each', t => {
+  const g = repository(t), folder = 'docs/디자인/브랜드로고_정본_20261209/';
+  const assets = ['svg/synk-master-white.svg', 'svg/favicon.svg', 'favicon-synk-im/assets/favicon-synk-20260919-32.png', 'png/apple-touch-icon.png']
+    .map(file => folder + file);
+  const other = folder + 'svg/unrelated.svg';
+  for (const file of [...assets, other]) g.put(file, 'before');
+  const base = g.commit('brand');
+  const edits = assets.map(file => { g.put(file, 'after'); return g.commit('mock input'); });
+  g.put(other, 'after');
+  const nearby = g.commit('unrelated'), changes = testedChanges(g.dir, base, nearby, git);
+  ensureTestedTree(g.dir);
+  for (const [i, file] of assets.entries()) {
+    assert.equal(fs.readFileSync(path.join(g.dir, file), 'utf8'), 'after', file);
+    assert.equal(changes.get(edits[i]).unchanged, false, file);
+  }
+  assert.equal(fs.existsSync(path.join(g.dir, other)), false);
+  assert.equal(changes.get(nearby).unchanged, true);
+});
 test('casting photo inputs stay readable and any photo change requires a fresh verification', t => {
   const g = repository(t), folder = 'docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/';
   const photos = ['img/F04/hero-s.webp', 'img/M01/hair-2-s.webp', 'img/M21/look-2-s.webp'].map(file => folder + file);

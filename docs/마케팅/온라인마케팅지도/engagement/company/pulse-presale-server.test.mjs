@@ -322,8 +322,9 @@ test('판 4 GPT GA1 · GA2: 고르기 표는 고를 때 초대 판 · 받는 주
   assert.equal((await f.call('/pulse/api/mail-open/pick',{body:{ticket:choose.data.choices.ticket,projectId:b.id}})).status,401);
   // 검토자가 있는 프로젝트: 새 시안에 의견을 자동으로 묶지 않는다(지금처럼 담당자가 검토 요청)
   assert.equal((await a.open()).status,200);
-  const reviewer=f.app.store.createUser({name:'검토',email:'reviewer@pulse-synthetic.test',role:'admin'});
   await a.act(scene({imageUrl:'https://example.com/cut-1.png'}));await a.act({action:'payment_confirm'});await a.act({action:'send_draft',oneLine:'한 문장',note:''});
+  // 검토자(두 번째 관리자)는 1차안을 보낸 뒤에 만든다 — 주인 기록이 없는 시험 바탕에서 관리자가 둘이면 1차안을 승인할 대표가 없다(12-18 1차안 대표 검수).
+  const reviewer=f.app.store.createUser({name:'검토',email:'reviewer@pulse-synthetic.test',role:'admin'});
   await a.customerAct({action:'approve_draft',round:1,terms:true});
   const live=f.app.store.get('clientProjects',a.id);f.app.store.put('clientProjects',a.id,{...live,reviewerId:reviewer.id});
   const version=async label=>{const current=await a.refresh();const result=await f.staff(`/api/client-projects/${a.id}/versions`,{body:{revision:current.revision,kind:'preview',label,url:`https://example.com/${label}.mp4`}});assert.equal(result.status,200,JSON.stringify(result.data));return a.refresh();};
@@ -730,4 +731,19 @@ test('운영 조각 8-A 운영판 장부: 읽을 수 있는 프로젝트만 · �
   const list=(await f.staff('/api/client-projects')).data.projects,project=list.find(item=>item.id===paid.id);
   assert.equal(project.dueDate,'');assert.equal(project.schedule.agreedDueDate,confirmed.dueDate);assert.equal(project.schedule.agreedDueSource,'payment');
   assert.deepEqual([project.schedule.status,project.schedule.pendingCount],['disabled',0]);
+});
+
+// 1차안 대표 검수(12-18, 설계 docs/마케팅/PULSE_의뢰흐름_20261104/1차안_대표검수_설계_20261218.md): 손님 메일은 판이 손님에게 갈 때(승인) 처음 나간다.
+test('1차안 대표 검수: 대표가 스스로 올린 검수 대기 판으로는 손님 메일과 검수 요청 알림이 없고, 승인하면 글 콘티 메일이 한 통 나간다',async t=>{
+  const f=await fixture(t);await f.connect();const o=await f.order();
+  await o.act(scene());
+  const before=f.fake.sent.length,drain=async()=>{f.advance(1);await f.app.pulseMail.tick();f.advance(3);await f.app.pulseMail.tick();};
+  const drafts=()=>f.fake.sent.slice(before).filter(mail=>mail.subject.includes('글 콘티가 왔어요'));
+  await o.act({action:'draft_submit',oneLine:'운동 끝 첫 모금',note:'',kind:'script'});
+  await drain();
+  assert.equal(drafts().length,0,JSON.stringify(f.fake.sent.slice(before).map(mail=>mail.subject)));
+  assert.equal(f.app.store.get('clientProjects',o.id).notificationEvents.filter(event=>event.type==='draft_review_requested').length,0,'대표가 스스로 올린 판은 검수 요청 알림이 없다');
+  await o.act({action:'draft_release',pendingId:o.row.studio.request.pendingRound.id});
+  await drain();
+  assert.equal(drafts().length,1,JSON.stringify(f.fake.sent.slice(before).map(mail=>mail.subject)));
 });

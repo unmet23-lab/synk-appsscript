@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {offset} from './인계자료.mjs';
-import {publicUrl,key,seoul} from './선별.mjs';
+import {publicUrl,key,seoul,rejectionTypes} from './선별.mjs';
 import {readJson} from './성과.mjs';
+import {fit} from './협업.mjs';
 
 const jobs={'pulse-briefs-grok':'해외영상','shift-b2b-leads-grok':'해외기업','engine-news-grok':'엔진소식'};
 const read=f=>{try{return readJson(f);}catch{return null;}};
@@ -23,6 +24,8 @@ const kind=(x)=>{
 
 // 첫 관찰만 센다. 같은 날짜에 두 봇이 같은 자료를 주면 공유 자료로 두고 실적을 중복 귀속하지 않는다.
 export function pipeline({repo,dir,root,day,events=[]}){
+  const videos=new Map();
+  let hasVideo=false;
   const sources=new Map(),reasons={},today={},foreign={},topics={},recent=[],covered=new Set(),webDays=new Set();
   const topicsBefore={},journal=[],lookup={'그록':new Set(),'뮤즈':new Set()};
   const see=(url,owner,date,type,signal)=>{
@@ -50,7 +53,7 @@ export function pipeline({repo,dir,root,day,events=[]}){
         let m=0;
         // 구판에서 복구한 결과에는 복구 전 제외 사유가 그대로 남아 있을 수 있다.
         for(const [r,v] of Object.entries(detail)){
-          if(!['공개 원문 주소 조건','날짜 조건','접수 방식 미확인','인용 형식','시점 또는 필수 항목 확인'].includes(r)||!Number.isInteger(v)||v<=0)continue;
+          if(!['공개 원문 주소 조건','날짜 조건','접수 방식 미확인','인용 형식','시점 또는 필수 항목 확인',...rejectionTypes].includes(r)||!Number.isInteger(v)||v<=0)continue;
           const n=Math.min(count-m,v);
           if(n>0){mark(batch,r,n);m+=n;}
         }
@@ -63,7 +66,7 @@ export function pipeline({repo,dir,root,day,events=[]}){
         if(!n&&c.recoveredAt)mark(today,'복구');
         if(!n&&c.attachment)mark(today,'공고첨부');
         if(c.plan){mark(batch,'기획 중복 또는 미확인');continue;}
-        if(c.desk==='market')continue;
+        if(c.desk==='market'||c.older)continue;
         if(publicUrl(c.url)&&c.id===key(publicUrl(c.url)))see(c.url,'그록',date,'웹봇',c.watch?'조사':'조건 검토');
       }
       if(n<14)for(const [k,v] of Object.entries(batch))mark(reasons,k,v);
@@ -83,7 +86,15 @@ export function pipeline({repo,dir,root,day,events=[]}){
         const r=read(path.join(folder,f));
         if(r?.schema!=='synk-collect-radar/v1'||r.job!==job||!['muse','grok'].includes(r.finder)||!Array.isArray(r.answer?.cards))continue;
         found=true;lookup[r.finder==='muse'?'뮤즈':'그록'].add(date);
+        if(!n&&name==='해외영상')hasVideo=true;
         for(const c of r.answer.cards){
+          if(!n&&name==='해외영상'){
+            const url=publicUrl(c.url)||publicUrl(c.officialUrl);
+            if(url){
+              const id=key(url),{issues}=fit(c,day,true);
+              videos.set(id,{id,issues:[...new Set([...(videos.get(id)?.issues||[]),...issues])]});
+            }
+          }
           see(publicUrl(c.url)||publicUrl(c.officialUrl),r.finder==='muse'?'뮤즈':'그록',date,name,kind(c));
         }
       }
@@ -153,7 +164,7 @@ export function pipeline({repo,dir,root,day,events=[]}){
       '| '+[w.시작+' ~ '+w.끝,k,v.기록일수,v.기록일수?v.기회:'미확인',v.문의,v.회신,v.상담,v.계약,v.절약초==null?'미측정':v.절약초+'초 ('+v.시간기록일+'일 측정)'].join(' | ')+' |')),
     '','[해외 자료와 확인용 식별자](./'+day+'.해외자료.md)',''];
   const comparable=Object.values(foreign).every(x=>x.최근수신일===7&&x.직전수신일===7);
-  return {today,failures:rank(reasons),foreign:{비교가능:comparable,주제:rank(topics),이전주제:rank(topicsBefore),유형:foreign},sources,tracking,weeks,lines};
+  return {today,video:hasVideo?[...videos.values()]:null,failures:rank(reasons),foreign:{비교가능:comparable,주제:rank(topics),이전주제:rank(topicsBefore),유형:foreign},sources,tracking,weeks,lines};
 }
 export function foreignPage(day,p){
   return ['# '+day+' 기준 해외 조사 원문','', '같은 출처는 30일에 한 번만 표시합니다. 별도 접수나 연락을 하지 않습니다.','',

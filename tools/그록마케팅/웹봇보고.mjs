@@ -26,7 +26,18 @@ export function report({day,run,received,cards,top,drafts,issues,invalid,checks=
     if(received[desk]===undefined)lines.push('보고서를 받지 못했습니다.','');
     else if(!received[desk])lines.push('오늘 새로 보고한 항목이 없습니다.','');
     if(invalid[desk])lines.push('형식이나 출처 조건을 충족하지 않은 '+invalid[desk]+'건을 제외했습니다.','');
-    for(const [reason,n] of Object.entries(checks[desk]?.reasons||{}))lines.push('- '+reason+' '+n+'건');
+    for(const [reason,n] of Object.entries(checks[desk]?.reasons||{})){
+      const action={
+        '게시 후 3일 경과':'최근 사흘 안에 새로 게시된 공고 확인',
+        '게시일 미확인':'발주처가 표시한 최초 게시일 확인',
+        '출처 사용 제한':'공식 발주처의 허용된 원문으로 재조사',
+        '접수 창구 확인':'제안 전용 창구를 확인하고 일반 연락처는 제외',
+        '인용 형식':'원문에서 12자 이상 90자 이하로 직접 인용',
+        '수요 근거 확인':'추측을 빼고 발주나 출시를 뒷받침하는 사실 확인',
+        '시연 아이디어 확인':'고객에게 보여 줄 결과물 한 가지 제시'
+      }[reason]||'다음 조사에서 원문과 입력 형식 대조';
+      lines.push('- '+reason+' '+n+'건. '+action);
+    }
     if(checks[desk]?.corrected)lines.push('- 날짜와 주소 표기를 정리해 다시 확인한 후보 '+checks[desk].corrected+'건');
     for(const c of cards.filter(x=>x.desk===desk)){
       const ok=c.status==='근거 일치';
@@ -36,6 +47,7 @@ export function report({day,run,received,cards,top,drafts,issues,invalid,checks=
       if(c.attachment&&ok)lines.push('  - 나라장터 공고의 발주처와 인용을 대조했습니다. '+(c.dateMentioned?'문서에 보고된 날짜가 있습니다. ':'마감일 대조가 필요합니다. ')+
         (c.bid?'전자입찰 조건, ':'')+(c.deskReview?'방문 또는 우편 제출 조건, ':'')+'참가 자격과 정확한 접수 시각을 먼저 확인하세요. 첨부 주소는 접수처로 사용하지 않습니다.');
       if(c.retried)lines.push('  - 원문을 다시 조회했습니다.');
+      if(c.older)lines.push('  - 이전 공고입니다. 접수 기한 확인용으로만 남기며 아래 시연은 제품별 기본 예시입니다.');
       if(ok)lines.push('  - 원문에서 “'+safe(c.evidence)+'” 문구를 확인했습니다.','  - **검토 아이디어**  '+safe(c.idea));
     }
     lines.push('');

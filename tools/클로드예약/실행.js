@@ -841,8 +841,13 @@ async function runScheduledTask(o = {}) {
     // L0 편성 — 결정론 판정만으로 끝나는 회차는 슬롯 · 워크트리 · 워커를 건너뛴다(exit 124 근절). 판정이 워커를 원하면 그대로 이어 간다.
     // --작업폴더가 있으면 그 폴더 기준으로 판정한다. 워커로 넘어가면 까닭 · 진단을 실행 기록에 남긴다.
     if (task.l0Runner && !o.skipL0) {
+      const 분류시작=Date.now();
       const l0 = runL0Gate({ task, repoRoot, mainRepo, workDir: o.workDir || null, nodeBin, env: baseEnv, spawnSyncImpl });
-      if (l0.completed) return finish('l0_completed', 0, { l0: { 판정: l0.verdict.판정, 까닭: l0.reason } });
+      if (l0.completed) {
+        const result=finish('l0_completed', 0, { l0: { 판정: l0.verdict.판정, 까닭: l0.reason } });
+        try{require('../lib/판단효율.js').기록({업무:'예약편성',대상:1,규칙:1,생략:1,판단ms:Date.now()-분류시작});}catch{}
+        return result;
+      }
       if (l0.ran) precheckNotes.push(`L0 편성 워커로 넘김 · ${l0.verdict && l0.verdict.판정 ? `판정 ${l0.verdict.판정} · ` : ''}까닭 ${l0.reason}${l0.diag ? ` · 진단 ${l0.diag}` : ''}`);
       else if (l0.reason && l0.reason !== 'no_l0_runner') precheckNotes.push(`L0 편성 건너뜀 · ${l0.reason}`);
     }

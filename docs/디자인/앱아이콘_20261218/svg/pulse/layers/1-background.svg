@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<title>SYNK PULSE</title><defs>
+<linearGradient id="bg" x1="0" y1="0" x2=".22" y2="1"><stop offset="0" stop-color="#222225"/><stop offset="1" stop-color="#101012"/></linearGradient>
+<linearGradient id="fr" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="790"><stop offset="0" stop-color="#E67EAC"/><stop offset="1" stop-color="#E26B9F"/></linearGradient>
+<linearGradient id="hi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,255,255,.26)"/><stop offset=".32" stop-color="rgba(255,255,255,0)"/></linearGradient>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000" flood-opacity=".55"/></filter>
+<clipPath id="m"><path d="M0 0 H1024 V1024 H0 Z"/></clipPath>
+<linearGradient id="bk1" gradientUnits="userSpaceOnUse" x1="376.0" y1="548.0" x2="462.0" y2="352.0"><stop offset="0" stop-color="#8E3C6E"/><stop offset="1" stop-color="#70325A"/></linearGradient>
+<linearGradient id="bk3" gradientUnits="userSpaceOnUse" x1="566.0" y1="668.0" x2="650.0" y2="548.0"><stop offset="0" stop-color="#8E3C6E"/><stop offset="1" stop-color="#70325A"/></linearGradient>
+</defs>
+<path d="M0 0 H1024 V1024 H0 Z" fill="url(#bg)"/>
+</svg>

@@ -61,17 +61,19 @@ function cpu() {
   return { idle, total };
 }
 
-function sample() {
+function sample(progress) {
   const before = cpu();
   function call(args) {
+    const step = args[0] === scanPath ? 'solio-isolation' : 'wal-commit';
+    progress.step = step;
     const env = { ...process.env, SYNK_CORTEX_NATIVE: 'require' };
     const start = clock();
     const r = spawnSync(process.execPath, args, { cwd: root, env, windowsHide: true,
       timeout: 90_000, encoding: 'utf8' });
     const elapsed = clock() - start;
+    progress[step] = { elapsed, pid: r.pid, status: r.status, signal: r.signal };
     if (r.error) throw r.error;
     if (!r.pid || r.status !== 0) {
-      const step = args[0] === scanPath ? 'solio-isolation' : 'wal-commit';
       let reason = r.stderr?.trim();
       if (!reason && step === 'solio-isolation') {
         try {
@@ -86,6 +88,8 @@ function sample() {
   }
   const scan = call([scanPath, '--저장소', root, '--json']);
   assert.ok(scan.value.ok && scan.value.meta.engine === 'rust' && scan.value.scannedSourceFiles > 0);
+  progress.scanMs = scan.elapsed;
+  progress.files = scan.value.scannedSourceFiles;
   const one = call([__filename, '--one']);
   assert.equal(one.pid, one.value.pid);
   const end = cpu();
@@ -112,6 +116,26 @@ function summarize(rows) {
   return { scan, single, ok: scan.under === rows.length && single.under === rows.length };
 }
 
+// Preserve completed observations on interruption without treating a partial
+// series as a benchmark or retrying a transaction.
+function collect(n, take, verify, meta) {
+  const rows = [];
+  let progress;
+  try {
+    for (let i = 0; i < n; i++) {
+      progress = { attempt: i + 1 };
+      rows.push(take(progress));
+    }
+    progress = { step: 'verify' };
+    verify(rows);
+    const busy = rows.filter(row => row.cpuPercent >= 90);
+    return { ...meta, ...summarize(rows), cpuAtLeast90: busy.length ? summarize(busy) : null, rows };
+  } catch (error) {
+    return { ...meta, ok: false, requested: n, completed: rows.length,
+      notStarted: n - (progress.attempt ?? n), failed: { ...progress, code: error.code, message: error.message }, rows };
+  }
+}
+
 function measure(n) {
   if (!Number.isSafeInteger(n) || n < 1 || n > 1000) throw Error('Usage: node tools/cortex-cold-times.cjs [1..1000]');
   const { verifyPinnedBinary } = require('./lib/cortex-native-bridge.cjs');
@@ -128,13 +152,11 @@ function measure(n) {
   };
   const sealed = index();
   const startedAt = new Date().toISOString();
-  const rows = Array.from({ length: n }, sample);
-  const current = verifyPinnedBinary();
-  assert.equal(index(), sealed);
-  assert.ok(current.available && current.sha256 === pin.sha256 && rows.every(row => row.files === rows[0].files));
-  const busy = rows.filter(row => row.cpuPercent >= 90);
-  return { startedAt, platform: process.platform, node: process.version, binary: pin.sha256, index: sealed,
-    ...summarize(rows), cpuAtLeast90: busy.length ? summarize(busy) : null, rows };
+  return collect(n, sample, rows => {
+    const current = verifyPinnedBinary();
+    assert.equal(index(), sealed);
+    assert.ok(current.available && current.sha256 === pin.sha256 && rows.every(row => row.files === rows[0].files));
+  }, { startedAt, platform: process.platform, node: process.version, binary: pin.sha256, index: sealed });
 }
 
 if (require.main === module) {
@@ -143,10 +165,13 @@ if (require.main === module) {
     const child = process.argv[2] === '--one';
     const data = child ? writeOne() : measure(Number(process.argv[2] ?? 30));
     process.stdout.write(JSON.stringify(data, null, 2) + '\n');
-    if (!child && !data.ok) process.exitCode = 1;
+    if (data.failed) {
+      console.error(data.failed.message);
+      process.exitCode = 2;
+    } else if (!child && !data.ok) process.exitCode = 1;
   } catch (err) {
     console.error(err.message);
     process.exitCode = 2;
   }
 }
-module.exports = { summarize };
+module.exports = { summarize, collect };

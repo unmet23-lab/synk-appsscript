@@ -15,12 +15,14 @@
  *   - 줄 쉼은 Gemini 앱 몫과 따로 둔다(공용차례 폴더의 <줄>.스튜디오쉼) — 놀이터 한도가 앱 한도와 다르다.
  *   - 지시문 4,300자 한도가 없다 — 글 파일은 지시 뒤에 이름 머리와 함께 붙여 넣는다(tools/아르곤웹.js 스튜디오글).
  *   - 이름 붙은 ego 줄(Default 프로필)은 쓰지 않는다 — 놀이터 첫 약관 동의는 Profile 7에서만 했다(12-17 여덟 계정).
+ *   - 쓰던 계정에 사라졌다 다시 뜨는 「AI Studio에 오신 것을 환영합니다」 약관 창(12-18)은 Ultra 여덟 계정이면 허락 원문(기본약관허락)을 JOB에 실어
+ *     페이지가 그 창의 「계속」만 누르고 잇게 한다(유호님 12-18 「여덟 계정 모두 자동으로」). 누른 횟수는 쓰임 기록의 「약관」 칸에 남는다.
  *
  * 쓰기:
  *   node tools/아르곤스튜디오.js 보내기 <작업.json…> [--역할 <카본검수|기본|…>] [--줄 <c,d…>] [--이름 <차례 이름>] [--모델 <모델 이름>] [--검색] [--덮어쓰기]
  *   작업.json = { files(글 파일), prompt | promptFile, out, head?, answerMin?, 스튜디오?: { 모델, 검색, 사고, 출력 } }
  *   --모델(기본 gemini-4-carbon) · --검색(Google 검색 근거 켬, 기본 끔)은 작업 파일의 스튜디오 칸보다 앞선다.
- * 부르는 곳: tools/lib/카본웹부르기.js 카본웹묻기({ 곳: '스튜디오' }) · 스튜디오검수부르기(검수묶음 100KB 넘는 백엔드 의뢰서).
+ * 부르는 곳: tools/lib/카본웹부르기.js 카본웹묻기({ 곳: '스튜디오' }) · 스튜디오검수부르기(검수묶음의 그림 없는 의뢰서 — 12-17 100KB 넘는 백엔드, 12-18 크기와 상관없이).
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -38,6 +40,12 @@ const 글아닌붙임 = /\.(?:png|jpe?g|webp|gif|bmp|heic|heif|mp4|mov|webm|mkv|
 // 쉼(분) — 한도는 놀이터 몫이 몇 시간 단위로 돌아와 3시간, 계정 일(온보딩 · 계정 다름 · 로그인 · 모델 없음)은 사람이 고칠 때까지 12시간,
 // 화면이 바뀌어 누를 자리를 못 찾은 줄은 2시간, 그 밖(오류 · 빈 답 · 늦음 · 안 보내짐 · 권한 창)은 30분, 까닭을 모르는 실패는 15분
 const 쉼분 = Object.freeze({ 한도: 180, 온보딩: 720, 계정다름: 720, 로그인: 720, 모델없음: 720, 화면다름: 120, 권한창: 30, 오류: 30, 빈답: 30, 늦음: 30, 안보내짐: 30, 실패: 15 });
+// 약관 창 허락(12-18) — 「AI Studio에 오신 것을 환영합니다 … '계속'을 클릭하면 Gemini API 추가 서비스 약관 및 Google 개인정보처리방침에 동의」 창이
+// 쓰던 계정에도 사라졌다 다시 떠(12-18 03:29 ~ 11:09 g · f · b · h 줄) 그 줄의 스튜디오를 2시간씩 놀렸다. 유호님이 Ultra 여덟 계정 모두 실행기가
+// 「계속」을 누르게 고르셨다. 이 허락은 그 창 하나와 아래 여덟 계정에만 쓴다 — 처음 쓰는 계정의 /onboarding, 다른 창, 체크 칸은 그대로 누르지 않는다
+const 기본약관허락 = '유호님 2026-12-18 「AI 스튜디오 약관 창을 실행기가 만나면 「계속」을 누르고 넘어가게 할까요?」에 「여덟 계정 모두 자동으로」';
+const 약관허락계정 = Object.freeze(['77yuhbs', 'unmet25', '77unmet', 'synk.yuh', 'unmet22', 'yuhobuilds', 'unmet23', 'unmet29']);
+const 약관허락 = (계정) => (약관허락계정.includes(String(계정 || '')) ? 기본약관허락 : '');
 const 설정 = {
   최대시도: 3, // 한 작업이 설 줄 수(실패한 줄은 비켜 다른 계정 줄로)
   살핌: 150_000, // 차례 살아있음을 알리는 간격
@@ -65,14 +73,17 @@ function 스튜디오쉬게(줄, 꼴, 까닭 = '', 누가 = '', 지금 = Date.no
 // 실패 꼴 → 쉼 꼴(쉼분의 열쇠). 모르는 꼴은 「실패」(15분)
 const 쉼꼴 = (꼴) => (Object.prototype.hasOwnProperty.call(쉼분, 꼴) ? 꼴 : '실패');
 
-// 실행기 출력 → 결과. 페이지는 {"step":"done"} 또는 {"step":"fail","kind":…}를 남긴다. 받았는지는 이번 실행에 새로 써진 답 파일(받은답)로도 본다
+// 실행기 출력 → 결과. 페이지는 {"step":"done"} 또는 {"step":"fail","kind":…}를 남긴다. 받았는지는 이번 실행에 새로 써진 답 파일(받은답)로도 본다.
+// 약관 창의 「계속」을 누른 횟수(12-18, {"step":"terms","눌림":true})는 결과의 「약관」으로 붙여 쓰임 기록에 남긴다(허락이 언제 쓰였나 보기)
 function 결과가르기(출력, 받은답 = null) {
   const 줄들 = String(출력 || '').split(/\r?\n/);
   const steps = 줄들.map((l) => { const s = l.trim(); if (!s.startsWith('{')) return null; try { return JSON.parse(s); } catch { return null; } }).filter((x) => x && x.step);
+  const 약관 = steps.filter((x) => x.step === 'terms' && x.눌림 === true).length;
+  const 붙임 = 약관 ? { 약관 } : {};
   const done = steps.find((x) => x.step === 'done');
-  if (done || 받은답) return { 결과: '받음', 글자: done ? done.chars : 받은답.글자, url: (done && done.url) || '', ...(done && done.초 ? { 초: done.초 } : {}) };
+  if (done || 받은답) return { 결과: '받음', 글자: done ? done.chars : 받은답.글자, url: (done && done.url) || '', ...(done && done.초 ? { 초: done.초 } : {}), ...붙임 };
   const f = steps.find((x) => x.step === 'fail');
-  if (f) return { 결과: '실패', 꼴: String(f.kind || '실패'), 까닭: String(f.why || ''), ...(f.kind === '권한창' ? { 권한창: f.권한 || '?' } : {}) };
+  if (f) return { 결과: '실패', 꼴: String(f.kind || '실패'), 까닭: String(f.why || ''), ...(f.kind === '권한창' ? { 권한창: f.권한 || '?' } : {}), ...붙임 };
   const 권한 = 웹.권한창꼴(출력);
   if (권한) return { 결과: '실패', 꼴: '권한창', 권한창: 권한, 까닭: `브라우저 권한 창(${권한})이 떠 ego가 작업 공간을 사람에게 넘겼다(창은 누르지 않음)` };
   const 꼬리 = 줄들.filter((l) => l.trim() && !l.trim().startsWith('{"step"')).slice(-2).join(' / ');
@@ -164,7 +175,8 @@ async function 돌리기(jobs, o = {}) {
       const 줄 = 웹.줄표(줄글) || 'gemini-a';
       const 서버 = 웹.줄서버(줄글);
       if (u === null || !계정) { 웹.차례(['내려놓기', 이름]); throw new Error(`잡은 줄의 계정 주소 · 이름을 못 읽음: ${줄글}`); }
-      const j = { ...job, 줄, 서버, space: 스튜디오공간(줄), profile: 서버 ? 웹.다른에고프로필 : (job.profile || 웹.기본프로필), 보냄표시: 보냄표시경로(job.out) };
+      const j = { ...job, 줄, 서버, space: 스튜디오공간(줄), profile: 서버 ? 웹.다른에고프로필 : (job.profile || 웹.기본프로필), 보냄표시: 보냄표시경로(job.out),
+        약관허락: 약관허락(계정) }; // 허락받은 여덟 계정이면 페이지가 약관 창의 「계속」을 누른다(12-18)
       let 잃음 = false;
       const 살 = setInterval(() => { if (웹.차례(['살아있음', 이름]).code !== 0) 잃음 = true; }, 설정.살핌);
       if (typeof 살.unref === 'function') 살.unref();
@@ -222,6 +234,7 @@ async function main(argv) {
 
 module.exports = {
   기본모델, 기본사고, 기본출력, 글상한, 쉼분, 설정, 스튜디오공간, 보냄표시경로, 쉼파일, 스튜디오쉼, 스튜디오쉬게, 쉼꼴, 결과가르기,
+  기본약관허락, 약관허락계정, 약관허락,
   스튜디오칸, 작업만들기, 작업읽기, 작업문제, 설줄, 줄이름, 돌리기, 보고, main,
 };
 

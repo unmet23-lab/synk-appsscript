@@ -132,17 +132,6 @@
       "원고": "게시/판본/JP/원고_youtube.json",
       "AI표시": false,
       "지문": "c2cf366ee807a0d3dc7d37f005e7b1439e8b18e52997b6f6ca715ac6166c07e7"
-    },
-    {
-      "계정": "lab-np-facebook",
-      "파일": "게시/판본/NP/video.mp4",
-      "시각": "2026-12-21T13:00:00+05:45",
-      "언어": "ne",
-      "돌림": true,
-      "표지": "게시/판본/NP/cover.png",
-      "원고": "게시/판본/NP/원고_facebook.json",
-      "AI표시": false,
-      "지문": "b502e9ddb7f9a60066c4c59999be93b4f95ee5352a7ded507abe328e3ca45141"
     }
   ],
   "빠진판": {},

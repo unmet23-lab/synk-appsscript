@@ -1077,7 +1077,9 @@ export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now
           const L1예산 = Math.min(15_000, Math.max(0, 요약마감 - 시계() - 30_000));
           if (L1예산 > 0) {
             const 동의계정 = new Set(계정들.filter((a) => 계정국외처리동의(a)).map((a) => String(a.email).toLowerCase()));
+            const 분류시작=Date.now();
             const l1 = await L1메일선분류(검토, { decide: 판단, env: 판단env, timeoutMs: L1예산, 동의함: (m) => 동의계정.has(String(m?.계정 || '').toLowerCase()) });
+            if(l1.ok)detail.decisionMs=Date.now()-분류시작;
             if (l1.ok && l1.일상.length) {
               for (const m of l1.일상) L1일상.add(m);
               검토 = 검토.filter((m) => !L1일상.has(m));

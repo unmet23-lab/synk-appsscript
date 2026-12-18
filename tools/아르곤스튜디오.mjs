@@ -1,7 +1,7 @@
 // 카본 스튜디오 — Google AI Studio(aistudio.google.com) 놀이터에서 카본(gemini-4-carbon · 사고 High · 출력 131,072)으로 글 묶음 하나를 보내 답을 파일로 받는 ego 페이지 스크립트.
 // 부르는 쪽: tools/아르곤스튜디오.js(공용 차례 gemini 줄을 잡고 tools/아르곤웹.js 페이지글()로 globalThis.JOB과 판단 함수를 앞에 붙여 `ego-browser nodejs` 표준 입력으로 돌린다).
 //   JOB = { mode: "보내기", 곳: "스튜디오", files(글 파일만), prompt, out, shots, u, account, space, profile, head, failShot, answerMin, 줄?, 답기다림?, 보냄표시?,
-//           스튜디오: { 모델, 사고, 출력, 검색 } }
+//           약관허락?(12-18 — 있을 때만 약관 창의 「계속」을 누른다), 스튜디오: { 모델, 사고, 출력, 검색 } }
 // 왜(12-17 시험, docs/현장노트/AI_CLI.md#ai-studio-web-20261217): Gemini 앱은 100KB 넘는 검수 묶음을 자주 놓쳤는데, 놀이터는 출력 길이를 131,072로 올리면 같은 200KB 묶음을
 //   6~9분에 검수 답꼴 그대로 냈다. 기본 32,768에서는 생각만으로 출력 한도를 다 써 빈 답이었다.
 // - 임시 채팅이다: 첫 실행 뒤 뜨는 「Google Drive에 대화 저장」 창은 설정을 바꾸지 않는 「Cancel and use Temporary chat」으로 닫는다(Drive 켜기는 설정 변경이라 누르지 않는다).
@@ -10,9 +10,12 @@
 // - 화면(12-17 짜임 시험): 질문 차례는 ms-chat-turn.user-turn, 답 차례는 ms-chat-turn.agent-turn — 첫 답 차례는 생각(.activity-trace-turn), 그 뒤가 답이다.
 //   코드 칸(ms-code-block)은 긴 답에서 접혀 그려지지 않아 code의 textContent로 읽는다. 실행 단추 글은 도는 동안 「Stop」, 끝나면 「Run」이다.
 // - 처음 쓰는 계정은 /onboarding(시작하기 · 약관)으로 간다. 여기서는 누르지 않고 「온보딩」으로 끝낸다(약관 동의는 유호님 허락이 있을 때만 — 12-17 여덟 계정 모두 마침).
-// - 쓰던 계정에도 「AI Studio에 오신 것을 환영합니다 … '계속'을 클릭하면 Gemini API 추가 서비스 약관에 동의」 창이 한 번 뜬다(12-18 g · f · b 줄).
-//   누르지 않아도 몇 시간 뒤 다시 열면 뜨지 않았다(세 줄 모두 2~5시간 뒤 받음). 그래서 누르지 않고 「화면다름」으로 끝내 그 줄을 2시간만 쉬게 하고,
-//   까닭에 창 글을 붙인다(판단은 tools/아르곤웹.js 스튜디오약관창). 창이 가려 설정을 못 바꾼 「화면다름」에도 약관 창이 보이면 그 글을 붙인다.
+// - 쓰던 계정에도 「AI Studio에 오신 것을 환영합니다 … '계속'을 클릭하면 Gemini API 추가 서비스 약관에 동의」 창이 뜬다. 사라졌다가 다시 뜬다
+//   (12-18 03:29 g, 04:26 f, 04:57 b, 11:04 g, 11:06 h, 11:09 b — g는 08:16과 11:10에 열었을 때는 없었다). 유호님 12-18 「여덟 계정 모두 자동으로」로,
+//   부르는 쪽(tools/아르곤스튜디오.js)이 허락 원문을 JOB.약관허락에 실으면 그 창 안에서 글이 꼭 「계속」(Continue)인 단추 하나만 누르고(체크 칸 · 다른 단추는
+//   그대로, 한 실행에 두 번까지) 하던 일을 잇는다. 허락이 없거나 넘기지 못하면 「화면다름」으로 끝내 그 줄을 2시간 쉬게 하고 까닭에 창 글을 붙인다
+//   (판단은 tools/아르곤웹.js 스튜디오약관창). 창은 페이지를 연 뒤 늦게 뜨기도 해(03:29 g는 사고 수준을 고르는 사이에 가렸다) 설정 단계마다 앞에서 보고,
+//   단계가 가려 실패하면 창을 넘긴 뒤 그 단계를 한 번 더 한다. 실행을 누른 뒤 가려 실행이 시작되지 않았으면 넘기고 실행을 한 번 더 누른다.
 // - 무료 등급이라 프롬프트와 답이 검토 · 학습에 쓰일 수 있다(약관 화면 문구) — 공개 자료만 보낸다. 무엇을 보낼지는 부르는 쪽 몫이다.
 const fs = await import("node:fs/promises");
 const J = globalThis.JOB;
@@ -45,16 +48,48 @@ const 약관창글 = async () => {
     .filter((e) => e.getClientRects().length).map((e) => (e.innerText || "").replace(/\s+/g, " ").trim()).filter(Boolean)).catch(() => []);
   return (글들 || []).find((t) => 스튜디오약관창(t)) || "";
 };
-const 약관멈춤 = (글, 원래 = "") => `/u/${u}${account ? ` ${account}` : ""} 계정의 AI 스튜디오에 약관 창이 떠 있다(「${글.slice(0, 80)}…」) — 「계속」은 약관 동의라 누르지 않는다. 한 번 뜨는 안내라 몇 시간 뒤면 뜨지 않는다${원래 ? ` · 원래 걸림: ${원래}` : ""}`;
+let 약관누름 = 0;
+const 약관멈춤 = (글, 원래 = "") => `/u/${u}${account ? ` ${account}` : ""} 계정의 AI 스튜디오에 약관 창이 떠 있다(「${글.slice(0, 80)}…」) — ${J.약관허락 ? `「계속」으로 넘기지 못했다(누른 횟수 ${약관누름})` : "허락 원문이 없는 계정이라 「계속」을 누르지 않는다"}${원래 ? ` · 원래 걸림: ${원래}` : ""}`;
 const fail = async (why, kind_ = "실패", more = {}) => {
-  // 12-18 g · f · b 줄 — 약관 창이 가려 설정을 못 바꾼 것은 까닭에 창 글을 붙인다. 쉼은 「화면다름」(2시간) 그대로 둔다 — 한 번 뜨는 창이라
-  // 세 줄 모두 누르지 않고도 2~5시간 뒤 다시 받았다(처음 판의 「온보딩」 12시간은 그 줄을 반나절 놀렸다)
-  if (page && kind_ === "화면다름") { const 약관 = await 약관창글(); if (약관) why = 약관멈춤(약관, why); }
+  // 12-18 — 약관 창이 가려 설정을 못 바꾼 것은 까닭에 창 글을 붙인다(이미 붙인 까닭은 두 번 감싸지 않는다). 쉼은 「화면다름」(2시간) 그대로
+  if (page && kind_ === "화면다름" && !String(why).includes("약관 창이 떠 있다")) { const 약관 = await 약관창글(); if (약관) why = 약관멈춤(약관, why); }
   if (page) await page.screenshot({ path: failShot }).catch(() => {});
   log({ step: "fail", kind: kind_, why, ...more });
   const e = new Error(why);
   e.kind = kind_;
   throw e;
+};
+// 약관 창 「계속」(12-18 유호님 「여덟 계정 모두 자동으로」) — JOB.약관허락이 있을 때만, 스튜디오약관창으로 본 그 창 안에서 글이 꼭 「계속」(Continue)인
+// 단추가 하나이고 켜져 있을 때만 누른다(체크 칸 · 다른 단추는 건드리지 않는다). 한 실행에 두 번까지. 누른 뒤 창이 닫혔으면 참
+const 약관계속 = async (글, 언제) => {
+  if (!J.약관허락 || 약관누름 >= 2) return false;
+  const 표 = await page.evaluate((맞은글) => {
+    const 보임 = (e) => e.getClientRects().length > 0;
+    const 납작 = (t) => String(t || "").replace(/\s+/g, " ").trim();
+    document.querySelectorAll('[data-synk="terms-continue"]').forEach((e) => e.removeAttribute("data-synk"));
+    const 창들 = [...document.querySelectorAll("mat-dialog-container, .mat-mdc-dialog-container, [role=dialog], [role=alertdialog], .cdk-overlay-pane")]
+      .filter((e) => 보임(e) && 납작(e.innerText) === 맞은글);
+    if (!창들.length) return { 수: -1 };
+    창들.sort((a, b) => a.querySelectorAll("*").length - b.querySelectorAll("*").length); // 같은 글을 품은 바깥 판보다 안쪽 창
+    const 단추 = [...창들[0].querySelectorAll("button, [role=button]")].filter((b) => 보임(b) && /^(계속|Continue)$/i.test(납작(b.innerText)));
+    if (단추.length !== 1) return { 수: 단추.length };
+    단추[0].setAttribute("data-synk", "terms-continue");
+    return { 수: 1, 꺼짐: !!단추[0].disabled || 단추[0].getAttribute("aria-disabled") === "true" };
+  }, 글).catch(() => ({ 수: -2 }));
+  if (표.수 !== 1 || 표.꺼짐) { log({ step: "terms", 언제, 눌림: false, 단추: 표.수, 꺼짐: !!표.꺼짐 }); return false; }
+  약관누름 += 1;
+  await page.click('loc=css:[data-synk="terms-continue"]', { timeout: 15000, label: "AI Studio terms continue" }).catch(() => {});
+  let 남음 = 글;
+  for (let i = 0; i < 10 && 남음; i++) { await 쉬기(2000); 남음 = await 약관창글(); }
+  log({ step: "terms", 언제, 눌림: true, 닫힘: !남음, 번째: 약관누름, 허락: String(J.약관허락).slice(0, 80) });
+  return !남음;
+};
+// 약관 창이 떠 있으면 넘긴다 — 넘겼으면 참, 창이 없으면 거짓, 넘기지 못하면(허락 없음 · 단추 이상 · 눌러도 남음) 「화면다름」으로 끝낸다
+const 약관살피기 = async (언제) => {
+  const 글 = await 약관창글();
+  if (!글) return false;
+  if (await 약관계속(글, 언제)) return true;
+  return fail(약관멈춤(글), "화면다름");
 };
 // 보이는 단추 · 항목 하나에 표를 달고 누른다 — 무늬에 맞는 것 가운데 글이 가장 짧은 것(같은 글을 품은 바깥 칸을 고르지 않게)
 const 표달기 = (무늬, 표, 고를 = "button, [role=button], [role=option], mat-option, [role=menuitem], [role=switch], a") => page.evaluate(({ 무늬, 표, 고를 }) => {
@@ -153,8 +188,10 @@ const 설정판열기 = async () => {
   log({ step: "run-settings", 열림: false, 눌림 });
 };
 
-// 사고 수준 — 「Thinking level」 칸의 고르기를 열어 바람(High)을 고른다. 칸이 없는 모델이면 그냥 간다
-const 사고맞추기 = async () => {
+// 사고 수준 — 「Thinking level」 칸의 고르기를 열어 바람(High)을 고른다. 칸이 없는 모델이면 그냥 간다.
+// 약관 창이 가려 못 바꿨으면(12-18 03:29 g) 창을 넘기고 한 번 더 한다
+const 사고맞추기 = async (다시 = true) => {
+  await 약관살피기("사고 수준 앞");
   const 지금 = await page.evaluate(() => {
     document.querySelectorAll('[data-synk="think"]').forEach((e) => e.removeAttribute("data-synk"));
     const 제목 = [...document.querySelectorAll("*")].find((e) => e.childElementCount === 0 && /^(Thinking level|사고 수준)$/.test((e.innerText || "").trim()) && e.getClientRects().length);
@@ -173,11 +210,15 @@ const 사고맞추기 = async () => {
   const 됨 = await 누르기(`^${사고}$`, "thinklv", "[role=option], mat-option, [role=menuitem], li");
   const 뒤 = await page.evaluate(() => ((document.querySelector('[data-synk="think"]') || {}).innerText || "").trim().split("\n")[0].trim()).catch(() => "");
   log({ step: "thinking", 앞: 지금, 고름: 뒤, 됨 });
-  if (!new RegExp(`^${사고}$`, "i").test(뒤)) await fail(`사고 수준을 ${사고}로 못 바꿨다(지금 「${뒤 || 지금}」)`, "화면다름");
+  if (!new RegExp(`^${사고}$`, "i").test(뒤)) {
+    if (다시 && (await 약관살피기("사고 수준 뒤"))) return 사고맞추기(false);
+    await fail(`사고 수준을 ${사고}로 못 바꿨다(지금 「${뒤 || 지금}」)`, "화면다름");
+  }
 };
 
 // 출력 길이 — 고급 설정을 열고 「Maximum output tokens」 칸에 바람(131,072)을 넣는다. 칸의 max가 더 작으면 max로
-const 출력맞추기 = async (꼭) => {
+const 출력맞추기 = async (꼭, 다시 = true) => {
+  await 약관살피기("출력 길이 앞");
   const 고급 = await page.evaluate(() => {
     document.querySelectorAll('[data-synk="adv"]').forEach((e) => e.removeAttribute("data-synk"));
     if ([...document.querySelectorAll("input")].some((i) => i.getAttribute("aria-label") === "Maximum output tokens" && i.getClientRects().length)) return "열림";
@@ -193,7 +234,10 @@ const 출력맞추기 = async (꼭) => {
   }).catch(() => null);
   if (!칸) {
     log({ step: "output-length", 있음: false, 고급 });
-    if (꼭) await fail("출력 길이 칸(Maximum output tokens)을 못 찾았다 — 큰 묶음은 기본 32,768에서 빈 답이 난다", "화면다름");
+    if (꼭) {
+      if (다시 && (await 약관살피기("출력 길이 뒤"))) return 출력맞추기(꼭, false);
+      await fail("출력 길이 칸(Maximum output tokens)을 못 찾았다 — 큰 묶음은 기본 32,768에서 빈 답이 난다", "화면다름");
+    }
     return;
   }
   const 바람 = 칸.max ? Math.min(출력, 칸.max) : 출력;
@@ -206,11 +250,15 @@ const 출력맞추기 = async (꼭) => {
   }
   const 뒤 = await page.evaluate(() => { const i = [...document.querySelectorAll("input")].find((x) => x.getAttribute("aria-label") === "Maximum output tokens"); return i ? Number(i.value) : 0; }).catch(() => 0);
   log({ step: "output-length", 앞: Number(칸.값), 바람, 뒤 });
-  if (꼭 && 뒤 !== 바람) await fail(`출력 길이를 ${바람}로 못 바꿨다(지금 ${뒤})`, "화면다름");
+  if (꼭 && 뒤 !== 바람) {
+    if (다시 && (await 약관살피기("출력 길이 뒤"))) return 출력맞추기(꼭, false);
+    await fail(`출력 길이를 ${바람}로 못 바꿨다(지금 ${뒤})`, "화면다름");
+  }
 };
 
 // 검색 근거(Grounding with Google Search) — 바람(기본 끔)과 다르면 그 줄의 스위치만 누른다
-const 검색맞추기 = async () => {
+const 검색맞추기 = async (다시 = true) => {
+  await 약관살피기("검색 근거 앞");
   const 읽기 = () => page.evaluate(() => {
     document.querySelectorAll('[data-synk="ground"]').forEach((e) => e.removeAttribute("data-synk"));
     const 스위치들 = [...document.querySelectorAll('[role=switch], button[role=switch], mat-slide-toggle button, input[type=checkbox]')].filter((e) => e.getClientRects().length);
@@ -223,13 +271,19 @@ const 검색맞추기 = async () => {
   const 앞 = await 읽기();
   if (앞 === null) {
     log({ step: "grounding", 있음: false });
-    if (검색) await fail("검색 근거 스위치를 못 찾았다", "화면다름");
+    if (검색) {
+      if (다시 && (await 약관살피기("검색 근거 뒤"))) return 검색맞추기(false);
+      await fail("검색 근거 스위치를 못 찾았다", "화면다름");
+    }
     return;
   }
   if (앞 !== 검색) { await page.click('loc=css:[data-synk="ground"]', { timeout: 15000, label: 검색 ? "grounding on" : "grounding off" }).catch(() => {}); await 쉬기(1000); }
   const 뒤 = await 읽기();
   log({ step: "grounding", 앞, 뒤, 바람: 검색 });
-  if (뒤 !== 검색) await fail(`검색 근거를 ${검색 ? "켜지" : "끄지"} 못했다`, "화면다름");
+  if (뒤 !== 검색) {
+    if (다시 && (await 약관살피기("검색 근거 뒤"))) return 검색맞추기(false);
+    await fail(`검색 근거를 ${검색 ? "켜지" : "끄지"} 못했다`, "화면다름");
+  }
 };
 
 // ── 본문 ──
@@ -281,7 +335,7 @@ try {
   if (account && !s.계정.includes(account)) await fail(`계정이 ${account}가 아님(/u/${u}): ${s.계정.join(" · ") || "계정 표시 없음"}`, "계정다름");
   if (await 누르기("^(나중에|Later|Not now)$", "later", "button")) log({ step: "dismiss", what: "쿠키 띠 — 나중에" });
   await 창닫기();
-  { const 약관 = await 약관창글(); if (약관) await fail(약관멈춤(약관), "화면다름"); }
+  await 약관살피기("처음");
   // 모델 — 주소의 model= 이 그 계정에 없으면 다른 모델이 골라진다
   await 설정판열기();
   s = await 화면().catch(() => s);
@@ -306,6 +360,7 @@ try {
   await 쉬기(Math.min(8000, 2500 + Math.round(보낼글.length / 50_000) * 1000)); // 토큰 셈이 따라오게
 
   // 보내기 — 실행 단추(「Run Ctrl …」), 없으면 Ctrl+Enter. 누르기 직전에 보냄표시를 쓴다(부르는 쪽이 기다림을 늘린다)
+  await 약관살피기("보내기 앞");
   if (J.보냄표시) await fs.writeFile(J.보냄표시, JSON.stringify({ 시각: now(), 곳: "스튜디오", 줄: J.줄 || null, 계정: u, 계정이름: account || null, 모델, 답: out }) + "\n", "utf8").catch(() => {});
   const 시작 = Date.now();
   if (!(await 누르기("^(Run|실행)(?!\\s*(settings|설정))(\\s|$)", "run", "button"))) {
@@ -313,10 +368,16 @@ try {
     await page.keyboard.press("ControlOrMeta+Enter").catch(() => {});
     log({ step: "run", via: "Ctrl+Enter" });
   } else log({ step: "run", via: "단추" });
-  let 시작됨 = false;
+  let 시작됨 = false, 다시누름 = false;
   for (let i = 0; i < 15 && !시작됨; i++) {
     await 쉬기(2000);
     await 창닫기();
+    // 실행을 누른 뒤 약관 창이 가렸으면 넘기고, 질문 차례가 없고 도는 중도 아니면(단추가 「Stop」이 아니면) 실행을 한 번 더 누른다
+    if (await 약관살피기("보낸 뒤")) {
+      const r0 = await 화면().catch(() => null);
+      if (!다시누름 && r0 && !r0.돈다 && !r0.사용자 && (await 누르기("^(Run|실행)(?!\\s*(settings|설정))(\\s|$)", "run", "button"))) { 다시누름 = true; log({ step: "run", via: "단추(약관 창을 넘긴 뒤 다시)" }); }
+      continue;
+    }
     const r = await 화면().catch(() => null);
     시작됨 = !!(r && (r.돈다 || (r.사용자 && r.본답 + r.생각 > 0)));
     if (r && r.오류.length && !r.돈다) await fail(`실행하자마자 오류: ${r.오류[0].slice(0, 200)}`, 스튜디오오류꼴(r.오류.join(" ")));

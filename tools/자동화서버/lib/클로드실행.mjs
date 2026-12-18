@@ -140,7 +140,7 @@ export async function 클로드API요약({ credFile, stateDir, system, 입력, m
   return 키폴더로(credFile, async (목록) => {
     try {
       const r = await 클로드.보내기({ model: 모델, max_tokens: maxTokens, ...(effort ? { output_config: { effort } } : {}), ...(system ? { system } : {}), messages: [{ role: 'user', content: 입력 }] },
-        { ...자리(stateDir, 목록, { fetch, 지금 }), 용도, 한도키제외: true, 시간제한 });
+        { ...자리(stateDir, 목록, { fetch, 지금 }), 용도, 한도키제외: true, 운영전용: true, 시간제한 });
       // 200 응답이면 키 자체는 정상이다. 잘린 답은 키 탓이 아니다.
       키건강(stateDir, true);
       // 사고 토큰이 예산을 다 써서 텍스트가 0이든, 일부만 나왔든 잘린 답은 받지 않는다.

@@ -155,7 +155,11 @@ if ($tz.BaseUtcOffset -ne [TimeSpan]::FromHours(9)) { throw "This PC is not on K
 $helperPath = Join-Path (Split-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) -Parent) 'lib\숨김실행찾기.ps1'
 if (-not (Test-Path -LiteralPath $helperPath -PathType Leaf)) { $helperPath = Join-Path $ops 'tools\lib\숨김실행찾기.ps1' }
 . $helperPath
-$resolved = Resolve-SynkHiddenRunAction -RepoRoot $ops -ScriptPath $script -LimitSeconds 1800 -ScriptArgs $scriptArgs
+# 첫 연락은 그날 첫 회차가 고칠 점이 달린 카드를 웹 카본으로 다시 쓰고, 웹 한 번이 최대 73분 걸린다(tools/lib/카본웹먼저.js).
+#   그래서 12-18 다시 켜며 숨김 실행 한도를 90분, 작업 제한을 100분으로 늘렸다. 팔로업은 AI를 쓰지 않아 30분 그대로다.
+$limitSeconds = if ($Outreach) { 5400 } else { 1800 }
+$taskLimitMinutes = if ($Outreach) { 100 } else { 40 }
+$resolved = Resolve-SynkHiddenRunAction -RepoRoot $ops -ScriptPath $script -LimitSeconds $limitSeconds -ScriptArgs $scriptArgs
 if ($resolved.Mode -eq 'python') {
     if (-not (Test-SynkHiddenRunRegularFile -Path $resolved.Execute)) { throw "pythonw.exe not found: $($resolved.Execute)" }
     foreach ($f in @($resolved.Launcher, $script)) {
@@ -185,7 +189,7 @@ if ($Outreach) {
 }
 $principal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Limited
 # 첫 연락은 놓친 회차를 밤늦게 몰아 돌리지 않는다(30분마다 도는 반복이 다음 회차를 맡는다)
-$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable:(-not $Outreach) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 40)
+$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable:(-not $Outreach) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes $taskLimitMinutes)
 $task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description $marker
 Register-ScheduledTask -TaskPath '\' -TaskName $name -InputObject $task -Force:([bool]$existing) | Out-Null
 Write-Output "Installed: $name"

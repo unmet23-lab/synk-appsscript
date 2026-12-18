@@ -1,0 +1,161 @@
+// 공개 저장소에는 남기지 않는 작업별 조회 기록. 코드는 작업과 추천 내용을 함께 식별한다.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { 누락대조, 근거조회 } from './오리진판단효과.mjs';
+import 효율 from './판단효율.js';
+import 운영 from './판단운영.js';
+
+const dir=path.join(os.homedir(),'SYNK_보안','오리진판단','사용');
+const 날짜=ms=>new Date(ms+32400000).toISOString().slice(0,10);
+const 꼴=/^[0-9a-f]{16}$/;
+const 자리=()=>운영.운영자리()==='pc';
+export function 조회남기기(근거,ms) {
+  if(!자리() || !근거?.length) return;
+  const codes=[...new Set(근거.map(r=>r.코드).filter(k=>꼴.test(k)))];
+  if(!codes.length) return;
+  try {
+    fs.mkdirSync(dir,{recursive:true,mode:0o700});
+    fs.appendFileSync(path.join(dir,날짜(ms)+'.jsonl'),JSON.stringify({ms,codes})+'\n',{mode:0o600});
+  } catch { console.error('판단 추천 조회 기록을 저장하지 못했습니다.'); }
+}
+
+function 읽기(ms) {
+  const rows=[];
+  for(let d=0;d<14;d++) {
+    const day=날짜(ms-d*86400000);
+    try {
+      const data=fs.readFileSync(path.join(dir,day+'.jsonl'),'utf8');
+      for(const line of data.split('\n')) {
+        if (!line.trim()) continue;
+        try {
+          const v=JSON.parse(line);
+          if(!Number.isSafeInteger(v?.ms) || 날짜(v.ms)!==day || !Array.isArray(v.codes) || !v.codes.every(k=>typeof k==='string' && 꼴.test(k))) throw Error('BAD_LINE');
+          rows.push(v);
+        } catch { rows.일부누락=true; }
+      }
+    } catch(e) { if(e.code!=='ENOENT') return null; }
+  }
+  return rows;
+}
+
+export function 적용대조(목록,조회,ms,찾기) {
+  const 처음=new Map(목록.map(x=>[x.코드,x.처음]));
+  const 본것=new Map();
+  for(const v of 조회??[]) for(const k of v.codes) {
+    if(꼴.test(k) && v.ms>=처음.get(k) && v.ms<=ms && (!본것.has(k)||본것.get(k)>v.ms)) 본것.set(k,v.ms);
+  }
+  const 열람=목록.filter(x=>본것.get(x.코드)>=x.처음);
+  const 대상=열람.filter(x=>x.상태==='적용 미확인').map(x=>({...x,처음:본것.get(x.코드)}));
+  const {후보,상태}=찾기(대상);
+  const 확인=목록.filter(x=>x.상태==='적용').length;
+  const 파일대조=대상.filter(x=>후보.has(x.id+'/'+x.코드));
+  const 채택=열람.filter(x=>x.상태==='적용' && x.커밋시각>=본것.get(x.코드)).length;
+  return {상태:조회===null?'조회 기록 확인 필요':조회.일부누락?'조회 기록 일부 누락':상태,추천:목록.length,조회:조회===null?null:열람.length,
+    확인,표식과파일일치:조회===null?null:파일대조.length,조회후확인:조회===null?null:채택,
+    확인비율:!조회?.일부누락 && 열람.length ? 채택/열람.length : null};
+}
+
+// 서버의 비식별 숫자만 읽는다. 원본 카드와 키를 요청하지 않는다.
+export function 수집검사(v,ms) {
+  if(v?.판!==1 || !(Date.parse(v.시각)<=ms+60000 && ms-Date.parse(v.시각)<3600000)) throw Error('STALE');
+  const 전체={};
+  for(const k of ['분류완료','자동','정밀','대기','코드','기타','통과','제외','Snap','Gemini','불확실','장애','직접사용','사용예정','판단변경','보류','미선택']) {
+    const n=v.전체?.[k];
+    if(!Number.isSafeInteger(n)||n<0) throw Error('BAD_COUNT');
+    전체[k]=n;
+  }
+  if(전체.자동+전체.정밀!==전체.분류완료 || 전체.통과+전체.제외!==전체.자동 || 전체.Snap+전체.Gemini!==전체.자동) throw Error('TOTAL');
+  return {상태:'정상',시각:v.시각,...전체,효율:효율.보고검사(v.효율),분류비율:전체.분류완료?전체.자동/전체.분류완료:null};
+}
+
+async function 서버조회() {
+  try {
+    const {address,sshArgs}=await import('../수집서버/설치.mjs');
+    const raw=execFileSync('ssh',[...sshArgs(),'synk@'+await address(),'cat /srv/synk-collect/decision-usage.json'],
+      {encoding:'utf8',windowsHide:true,timeout:18000,maxBuffer:65536,stdio:['ignore','pipe','ignore']});
+    return 수집검사(JSON.parse(raw),Date.now());
+  } catch { return {상태:'최근 수집 실적 미확인'}; }
+}
+
+// 서버 안에서 합계만 만들어 가져온다. 원본 메일과 팁, 이력 파일은 PC로 가져오지 않는다.
+export async function 자동화집계(ms){
+  try{
+    const {currentAddress,sshArgs}=await import('../자동화서버/노드.mjs');
+    const start=Date.parse(날짜(ms-13*86400000)+'T00:00:00+09:00');
+    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(ms))throw Error('CLOCK');
+    const input=`import json,datetime
+groups={'mail-sweep':[0]*6,'tip-judge':[0]*6}
+for line in open('/srv/synk-auto/state/history.jsonl'):
+ try:
+  v=json.loads(line)
+  t=datetime.datetime.fromisoformat(v['at'].replace('Z','+00:00')).timestamp()*1000
+  if not ${start}<=t<=${ms} or v.get('status')!='ok' or v.get('id') not in groups or 'counts' not in v:continue
+  values=v['counts']
+  if len(values)!=4 or any(type(n)!=int or n<0 for n in values): continue
+  a=groups[v['id']]
+  for k,n in enumerate(values+[1,v.get('ms') or 0]): a[k]+=n
+ except (ValueError,TypeError,KeyError):continue
+print(json.dumps(list(groups.values())))`;
+    const raw=execFileSync('ssh',[...sshArgs(await currentAddress()),'sudo -n -u synk-auto -g synk-auto-shared -- /usr/bin/python3 -I -'],{input,encoding:'utf8',timeout:18000,maxBuffer:4096,windowsHide:true,stdio:['pipe','pipe','ignore']});
+    const x=JSON.parse(raw);
+    if(!Array.isArray(x)||x.length!==2||!x.every(a=>Array.isArray(a)&&a.length===6&&a.every(n=>Number.isSafeInteger(n)&&n>=0)))throw Error('SHAPE');
+    const [m,t]=x;
+    return {상태:'정상',메일:{처리:m[0],규칙:m[1],자동:m[2],판단ms:m[3],회차:m[4],전체ms:m[5]},
+      공유팁:{기록:t[0],비교:t[1],불일치:t[2],판단ms:t[3],회차:t[4],전체ms:t[5]}};
+  }catch{return {상태:'자동화 실적 미확인'};}
+}
+
+export async function 실제사용(집계,root,ms) {
+  if(!자리()) return undefined;
+  const 수집=await 서버조회();
+  const 추천=적용대조(집계.목록,읽기(ms),ms,rows=>누락대조(root,rows,ms,근거조회(root)));
+  return {시각:new Date(ms).toISOString(),수집,추천,PC:효율.최근(ms),자동화:await 자동화집계(ms)};
+}
+export function 효율문구(v){
+  const sets=[v.수집?.효율,v.PC].filter(Boolean);
+  if(!sets.length)return '';
+  const total=(field,key)=>sets.reduce((n,x)=>n+(x[field]?.[key]??0),0);
+  const pair=total('차이','시간쌍'), priced=total('차이','원가쌍'),paid=total('차이','청구쌍');
+  const change=(x,unit)=>Math.abs(x).toFixed(unit==='초'?1:5)+unit+(x>=0?' 감소':' 증가');
+  const 분류생략=sets.flatMap(x=>Object.entries(x.업무??{})).reduce((n,[업무,m])=>n+(['content','benchmark','info','광고','영상','공개분류'].includes(업무)?m.생략:0),0);
+  return ' 최근 14일 공개 분류로 상위 요청 '+분류생략+'회 생략, 그 외 선검사와 규칙으로 '+(total('전체','생략')-분류생략)+'회 생략. 대조 '+total('전체','비교')+'건 중 불일치 '+total('전체','불일치')+'건. '+
+    (pair?'같은 규모 '+pair+'쌍에서 모델 처리 시간 '+change(total('차이','소요차이ms')/1000,'초')+'. ':'시간 비교 표본 수집 중. ')+
+    (priced?'단가 기준 '+change(total('차이','단가차이USD'),'달러')+'. ':'')+
+    (paid?'API에서 확인한 요청별 금액 차이 '+change(total('차이','실제청구절감USD'),'달러')+'.':'실제 청구 차이는 미확인.')+
+    (v.자동화?.상태==='정상'?' 메일 자동 처리 '+v.자동화.메일.자동+'건, 공유 팁 대조 '+v.자동화.공유팁.비교+'건.':' 자동화 서버 실적 미확인.');
+}
+
+export function 아침문구(now) {
+  if (!자리()) return '';
+  try {
+    const v=JSON.parse(fs.readFileSync(path.join(dir,'최근.json'),'utf8'));
+    if(!(now-Date.parse(v.시각)>=0 && now-Date.parse(v.시각)<86400000)) return '판단 실적 갱신을 확인해 주세요.';
+    const s=v.수집, r=v.추천;
+    return (s.상태==='정상' ? '최근 14일 수집 분류 '+s.분류완료+'건 중 자동 '+s.자동+'건, 정밀 '+s.정밀+'건, 자동 분류 후 직접 사용 '+s.직접사용+'건. ' : '수집 실적 미확인. ')+
+      '업무 추천 '+r.추천+'건 중 반영 확인 '+r.확인+'건. '+
+      (r.표식과파일일치==null || !['정상','대상 없음'].includes(r.상태)?'추천 조회 기록 확인 필요.':'표식과 파일만 일치 '+r.표식과파일일치+'건.')+
+      (v.유효성미확인?' 추천 유효성 미확인.':'')+효율문구(v);
+  } catch { return '아직 판단 실적을 확인하지 못했습니다.'; }
+}
+
+export function 매일집계(script) {
+  if(!자리()) return;
+  let text,실패=false;
+  try {
+    text=execFileSync(process.execPath,[script,'--판단효과'],{encoding:'utf8',windowsHide:true,timeout:150000,maxBuffer:8*1024*1024});
+  } catch(e) {
+    if(e.status!==1 || !e.stdout) throw e;
+    text=e.stdout; 실패=true;
+  }
+  const {실제사용:v,유효성조회}=JSON.parse(text);
+  if(!v || 실패 && !유효성조회?.상태?.endsWith('실패')) throw Error('USAGE_UNAVAILABLE');
+  if(실패) v.유효성미확인=true;
+  fs.mkdirSync(dir,{recursive:true,mode:0o700});
+  const tmp=path.join(dir,randomUUID());
+  fs.writeFileSync(tmp,JSON.stringify(v),{flag:'wx',mode:0o600});
+  fs.renameSync(tmp,path.join(dir,'최근.json'));
+  return v;
+}

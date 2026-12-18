@@ -97,6 +97,9 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
     paid:request?.payment?.status==='confirmed',
     paidDue:request?.payment?.status==='confirmed'&&request.payment.dueDate?request.payment.dueDate:'',
     paidPackage:request?.payment?.status==='confirmed'&&request.answers?.package&&request.answers.package!=='ask'?request.answers.package:'',
+    // 쓰는 중에 담당자가 결제를 적으면(크몽 주문 확인) 저장이나 보내기 뒤 앱이 새로 쥔 프로젝트에서 결제 구성을 다시 읽는다.
+    paidNow(){const live=project()?.studio?.request;return live?.payment?.status==='confirmed'&&live.answers?.package&&live.answers.package!=='ask'?live.answers.package:'';},
+    prepaidNow(){const pay=project()?.studio?.request?.payment;return pay?.status==='confirmed'&&pay.channel==='kmong'&&pay.prepaid===true;},
     // 방 안 저장은 담당자가 보는 답에 바로 적히므로 보내기와 같은 규칙을 쓴다(사진 주문에 목소리 · 소리 · 끝 화면을 남기지 않음, 11-14 결정과 12-14 최종 검수 참고).
     async save(values){await act('request_save',{answers:answersForServer(values)});},
     async upload(slot,file,onProgress){const result=await uploadWithProgress('/pulse/api/studio/request-file',file,{csrf:csrf(),slot,onProgress});accept(result);return {...result.file,preview:assetPreview(result.file)};},

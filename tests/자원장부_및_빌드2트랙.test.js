@@ -1017,9 +1017,11 @@ test('클로드예약 P1-16 · P3-1 · 공용 origin-build 앱 원본 일괄 이
       '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)',
       '& $env:SYNK_TEST_INSTALLER -Remove -Only origin-build -DryRun -RepoRoot $env:SYNK_TEST_ROOT',
     ].join('\n');
+    // 끊김 한도는 멈춘 판을 막는 안전장치다. 윈도우 CI 러너에서는 Windows PowerShell과 작업 스케줄러 조회가 30초를 넘겨 아무것도 내지 못한 채
+    // 끊긴 일이 있어(12-18 f5eb74b74 시도 2, 이 PC에서는 2초 안팎) 시험 한도(120초) 안에서 넉넉히 둔다. 종료 코드와 출력 판정은 그대로다.
     const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', 명령], {
       env: { ...process.env, SYNK_TEST_INSTALLER: ps1Path, SYNK_TEST_ROOT: path.join(__dirname, '..') },
-      encoding: 'utf8', windowsHide: true, timeout: 30_000,
+      encoding: 'utf8', windowsHide: true, timeout: 90_000,
     });
     assert.equal(r.status, 0, r.stderr || r.stdout);
     assert.match(r.stdout, /Would remove deprecated: SYNK 클로드예약 origin-build/);

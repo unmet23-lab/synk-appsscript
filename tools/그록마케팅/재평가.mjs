@@ -66,7 +66,7 @@ function followup(root,trial,category,index){
     let unverified=false;
     for(const c of x.cards){
       if(c.recoveredAt&&Date.parse(c.recoveredAt)>trial.end)continue;
-      if(c.product!==trial.product||category(c.idea)!==trial.method)continue;
+      if(c.older||c.product!==trial.product||category(c.idea)!==trial.method)continue;
       const u=publicUrl(c.url);
       if(!u||key(u)!==c.id||c.status==='원문 미확인'){unverified=true;continue;}
       const plan=index(c)||c.plan;
@@ -78,7 +78,26 @@ function followup(root,trial,category,index){
   });
 }
 
-export function tracking({dir,root,day,ranked,category,index,now=Date.now()}){
+// 같은 제출을 이후에 다시 기록해도 첫 제출부터 48시간만 비교한다.
+export function lessons(trials,events,now){
+  const rows=new Map(),seen=new Set();
+  for(const t of trials){
+    if(t.research||seen.has(t.id))continue;
+    const {submittedAt,end}=observation(t,events,now);
+    if(!submittedAt||end>now||end<now-30*DAY)continue;
+    seen.add(t.id);
+    const k=t.product+'|'+t.method;
+    const s=rows.get(k)??{제품:t.product,방식:t.method,제출:0,응답:0,거절:0,상담:0,계약:0};
+    const stages=new Set(events.filter(x=>x.id===t.id&&safeEvent(x,submittedAt,end)).map(x=>x.stage));
+    s.제출++;
+    if([...stages].some(evidence))s.응답++;
+    for(const stage of ['거절','상담','계약'])if(stages.has(stage))s[stage]++;
+    rows.set(k,s);
+  }
+  return [...rows.values()];
+}
+
+export function tracking({dir,root,day,ranked,category,index,now=Date.now(),missing=false}){
   const file=path.join(dir,'실험기록.json');
   const trials=fs.existsSync(file)?readJson(file):[];
   const events=[...feedback(root,day),...feedback(path.dirname(root),day),...feedback(dir,day)];
@@ -107,24 +126,28 @@ export function tracking({dir,root,day,ranked,category,index,now=Date.now()}){
     if(t.reviewed===day)done.push({기준일:t.day,제품:t.product,방식:t.method,구분:t.research?'조사':t.submittedAt?'제출':'제출 미확인',...t.result});
   }
   const prior=new Set(trials.map(x=>x.id));
-  const fresh=ranked.find(x=>!prior.has(x.id)&&!x.row.서버와중복&&!x.row.장부대조&&
+  const fresh=ranked.find(x=>!prior.has(x.id)&&!x.row.서버와중복&&!x.row.장부대조&&!x.row.근거변경&&!x.row.최근원문미확인&&
+    !x.fit?.issues.some(s=>s!=='발주 전 신호'||x.row.상태!=='조사 전용')&&
     !trials.some(t=>t.product===x.row.제품&&t.method===x.row.방식&&(!t.result||(t.result.판정==='중단'&&t.reviewed>=offset(day,6))))&&
     ['조건 확인','초안 검토','조사 전용'].includes(x.row.상태)&&x.row.방식!=='기타');
   let slot=trials.find(x=>x.day===day&&!x.submittedOnly);
-  if(!slot&&fresh&&stamp(day)<=now){
+  if(!missing&&!slot&&fresh&&stamp(day)<=now){
     slot={day,id:fresh.id,product:fresh.row.제품,method:fresh.row.방식,start:stamp(day),end:stamp(day)+2*DAY,
-      research:fresh.row.상태==='조사 전용',known:[...new Set(ranked.map(x=>x.site))]};
+      research:fresh.row.상태==='조사 전용',stamp:fresh.fit?.stamp,known:[...new Set(ranked.map(x=>x.site))]};
   }
-  const active=slot?{제품:slot.product,방식:slot.method,기한:slot.research||slot.submittedAt?clock(slot.end):'첫 제출 확인 후 48시간 뒤',
+  // 재실행 사이에 거절, 제외, 원문 변경, 중복이 확인되면 오래된 안에 새 의견을 붙이지 않는다.
+  const stillCurrent=!missing&&slot&&ranked.some(x=>x.id===slot.id&&!x.row.서버와중복&&!x.row.장부대조&&!x.row.최근원문미확인&&!x.row.근거변경&&
+    x.row.제품===slot.product&&x.row.방식===slot.method&&(slot.stamp?slot.stamp===x.fit?.stamp:!x.revised));
+  const active=stillCurrent?{제품:slot.product,방식:slot.method,기한:slot.research||slot.submittedAt?clock(slot.end):'첫 제출 확인 후 48시간 뒤',
     기준:slot.research?'이틀간 같은 제품과 방식의 새 출처가 한 곳 이상 확인되면 추가 조사. 없으면 중단. 판매 반응과 구분':
     '첫 제출 시각부터 48시간 동안 해당 후보에 직접 문의, 회신, 상담 또는 계약이 생기면 후속 검토. 거절은 중단. 제출 근거가 없으면 판단 보류'}:null;
   const waiting=trials.filter(t=>t.submittedAt&&!t.result).map(t=>({제품:t.product,방식:t.method,기한:clock(t.end)}));
-  return {file,active,done,waiting,events,recent:trials.filter(t=>t.result&&t.reviewed>=offset(day,6)).map(t=>({
+  return {file,activeId:active?slot.id:null,active,done,waiting,events,lessons:lessons(trials,events,now),recent:trials.filter(t=>t.result&&t.reviewed>=offset(day,6)).map(t=>({
     제품:t.product,방식:t.method,판정:t.result.판정,근거:t.result.근거
   })),counts:eventCounts(events,day),commit(result,save){
-    if(slot&&result&&!trials.some(x=>x.day===day&&!x.submittedOnly)){
+    if(active&&result&&!trials.some(x=>x.day===day&&!x.submittedOnly)){
       slot.analysis=result.analysis;slot.owner=result.local?'PC':'그록';trials.push(slot);
-    }else if(slot?.owner==='PC'&&result&&!result.local){
+    }else if(active&&slot?.owner==='PC'&&result&&!result.local){
       slot.analysis=result.analysis;slot.owner='그록';
     }
     save(file,JSON.stringify(trials,null,2)+'\n');

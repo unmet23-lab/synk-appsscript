@@ -307,7 +307,9 @@ test('끝까지 · 다른 슬롯이 구독 계정을 빌려 쓰고 있을 때는
   원격.계정임대풀기(판.상태파일, 남들[1].열쇠, 남들[1].leaseId);
   const r = await 일;
   assert.equal(r.code, 0, r.stderr);
-  assert.equal(r.stdout, 'done:bbb\n');
+  // 종료 0인데 출력이 비면 원격 경로를 끝까지 못 가고 로컬 대체(이 시험에서는 흉내)로 빠진 것이다. 그 까닭은 원격 워커의 알림에 있어
+  // 메시지로 남긴다(12-18 윈도우 CI에서 한 번 이렇게 깨졌지만 알림이 남지 않아 까닭을 짚지 못했다).
+  assert.equal(r.stdout, 'done:bbb\n', r.stderr);
   assert.match(r.stderr, /모두 다른 원격 작업이 쓰고 있어 기다린다/);
   assert.deepEqual(판.사전, []);
   assert.ok(!판.기록().some(x => x.who === 'key-later'), '3단계 키가 돌았다');

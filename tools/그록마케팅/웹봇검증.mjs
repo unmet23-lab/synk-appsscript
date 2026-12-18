@@ -1,5 +1,6 @@
 import page from '../lib/공개쪽읽기.js';
-import {dedupe,eligibleDraft,key,prepare,publicUrl,verify} from './선별.mjs';
+import {dedupe,eligibleDraft,key,prepare,publicUrl,verify,missingField,DAY} from './선별.mjs';
+import {fit} from './협업.mjs';
 import {review,shortlist,quickDrafts,writeDrafts} from './검토.mjs';
 import {sources} from './웹봇읽기.mjs';
 import {noticeUrl,noticeEvidence} from './공고원문.mjs';
@@ -22,8 +23,13 @@ export function sanitize(item,desk,day) {
   if(!Object.hasOwn(sources,desk)||!item||!['form','email','info'].includes(item.route)||
      !validDate(item.date)||!validDate(item.deadline)||typeof item.evidence!=='string'||
      item.evidence.length<12||item.evidence.length>90)return;
-  const c=prepare(item,sources[desk].role,day,'그록 웹봇');
-  if(c)return {...c,desk,route:item.route,deadline:item.deadline};
+  const normal=prepare(item,sources[desk].role,day,'그록 웹봇');
+  if(normal)return {...normal,desk,route:item.route,deadline:item.deadline};
+  // 일반 검증에서 빠졌지만 기한이 남은 옛 공고는 원문만 다시 본다.
+  if(desk==='lead'&&item.date&&Date.parse(day)-Date.parse(item.date)>3*DAY&&item.deadline>day){
+    const c=prepare({...item,idea:fit({product:item.product},day).sample},sources.lead.role,day,'기존 공고 재확인');
+    if(c)return {...c,desk,route:'info',originalRoute:item.route,deadline:item.deadline,older:true,watch:true};
+  }
 }
 
 // 보고서에 남길 것은 오류 종류뿐이다. 날짜 표기가 분명할 때와 공개 주소 끝 공백만 바로잡는다.
@@ -39,7 +45,7 @@ export function validateBatch(items,desk,day){
       cards.push(card);continue;
     }
     const reason=!publicUrl(x.url)?'공개 원문 주소 조건':!validDate(x.date)||!validDate(x.deadline)||x.date>day?'날짜 조건':
-      !['email','form','info'].includes(x.route)?'접수 방식 미확인':typeof x.evidence!=='string'||x.evidence.length<12||x.evidence.length>90?'인용 형식':'시점 또는 필수 항목 확인';
+      !['email','form','info'].includes(x.route)?'접수 방식 미확인':typeof x.evidence!=='string'||x.evidence.length<12||x.evidence.length>90?'인용 형식':missingField(x,sources[desk]?.role,day);
     reasons[reason]=(reasons[reason]||0)+1;
   }
   return {cards,count:items.length,corrected,reasons};
@@ -66,13 +72,13 @@ export async function inspect(c,day,read=page.읽기) {
   const sample=excerpt(doc.글,c.evidence);
   if(closed.test(c.evidence)||closed.test(sample))return hold('접수 제한 확인 필요');
   if(c.route==='email'&&(!email.test(c.evidence)||!purpose.test(c.evidence)))return hold('이메일 제안 접수 근거 부족');
-  const watch=c.route==='info'||!['lead','partner'].includes(c.desk);
-  return {...c,status:'근거 일치',watch,...(watch?{}:{excerpt:sample})};
+  const watch=c.route==='info'||!['lead','partner'].includes(c.desk)||fit(c,day).issues.length>0;
+  return {...c,status:'근거 일치',sourceVersion:key(sample),watch,...(watch?{}:{excerpt:sample})};
 }
 
 // 전날과 다른 실행에서도 문자열로 들어온 제안이나 가짜 ID가 검증 절차를 건너뛸 수 없게 한다.
 export async function compose(cards,{history=[],blocked=new Set(),day,rank=review,write=quickDrafts,backup=write===quickDrafts?writeDrafts:null,cache={}}) {
-  const active=cards.filter(x=>x.status==='근거 일치'&&!x.watch&&!blocked.has(x.id));
+  const active=cards.filter(x=>x.status==='근거 일치'&&!x.watch&&!x.older&&!blocked.has(x.id)&&!fit(x,day).issues.length);
   const candidates=dedupe(active.sort((a,b)=>Number(b.route==='email')-Number(a.route==='email')),history);
   const fingerprint=key(JSON.stringify([day,candidates]));
   if(!candidates.length)return {top:[],drafts:[],issues:[]};

@@ -107,8 +107,8 @@ function snap경로(env, { 유료만 = false, allowPaid = true, nowMs = Date.now
   return null;
 }
 
-function gemini경로(env, nowMs) {
-  if (env.SYNK_ENABLE_GEMINI_DECISION !== '1') return null;
+function gemini경로(env, nowMs, role) {
+  if (!require('./판단운영.js').무료사용(env, role)) return null;
   const 만료일 = 글값(env.SYNK_GEMINI_FREE_EXPIRES_KST) || 기본무료만료일;
   if (!프로모션살아있나(만료일, nowMs)) return null;
   const apiKey = loadGeminiFreeKey(env);
@@ -125,7 +125,7 @@ function gemini경로(env, nowMs) {
  * 유료 키는 allowPaid === true 또는 SYNK_SNAP_PAID_VERIFIED=1로 유료 사용을 명시해야 고른다.
  * allowPaid === false(구독 · 무료 전용 회차)이면 환경 설정과 무관하게 유료 키를 고르지 않는다.
  */
-function resolveDecisionRoute({ dataClass = PUBLIC, consentVerified = false, provider, env = process.env, allowPaid, nowMs = Date.now() } = {}) {
+function resolveDecisionRoute({ dataClass = PUBLIC, consentVerified = false, provider, role, env = process.env, allowPaid, nowMs = Date.now() } = {}) {
   env = env || {};
   if (!스위치켜짐(env)) return { available: false, reason: 'switch_off' };
   const 유료승인 = allowPaid === true || (allowPaid === undefined && env.SYNK_SNAP_PAID_VERIFIED === '1');
@@ -142,11 +142,15 @@ function resolveDecisionRoute({ dataClass = PUBLIC, consentVerified = false, pro
     }
     return { available: false, reason: 'sensitive_requires_paid_no_training' };
   }
+  // Jev는 공개 자료만, 별도 승인된 키만 사용한다. 무료 전용·명시 공급자는 그대로 존중한다.
+  const jev = () => allowPaid === true && env.SYNK_JEV_PAID_VERIFIED === '1' && 글값(env.TYPESAFE_API_KEY)
+    ? { available: true, provider: 'jev', apiKey: 글값(env.TYPESAFE_API_KEY), providerMeta: { paid:true } } : null;
+  if (요청 === 'jev') return jev() || {available:false,reason:'no_provider_configured'};
   const 길옵션 = { allowPaid: 유료승인, nowMs };
   if (요청 === 'snap') return snap경로(env, 길옵션) || { available: false, reason: 'no_provider_configured' };
-  if (요청 === 'gemini-decision') return gemini경로(env, nowMs) || { available: false, reason: 'no_provider_configured' };
+  if (요청 === 'gemini-decision') return gemini경로(env, nowMs, role) || { available: false, reason: 'no_provider_configured' };
   if (요청 !== undefined) return { available: false, reason: 'no_provider_configured' };
-  return snap경로(env, { nowMs, allowPaid: false }) || gemini경로(env, nowMs) ||
+  return snap경로(env, { nowMs, allowPaid: false }) || gemini경로(env, nowMs, role) || jev() ||
     snap경로(env, { ...길옵션, 유료만: true }) || { available: false, reason: 'no_provider_configured' };
 }
 
@@ -477,7 +481,7 @@ async function 시도(함수이름, input = {}) {
       } catch { /* 파일이나 판정 오류는 기존 공급자 선택과 분리한다. */ }
     }
     if (고유전용) return 물러남('SOVEREIGN_UNAVAILABLE_LOCAL_FALLBACK', { dataClass, provider: 'synk-sovereign' });
-    const 경로 = resolveDecisionRoute({ dataClass, consentVerified: input.consentVerified === true, provider: input.provider, env,
+    const 경로 = resolveDecisionRoute({ dataClass, consentVerified: input.consentVerified === true, provider: input.provider, role:input.role, env,
       allowPaid: input.allowPaid, ...(Number.isFinite(input.nowMs) ? { nowMs: input.nowMs } : {}) });
     if (!경로.available) return 물러남(경로.reason, { dataClass });
     let 부르기 = typeof decisionFn === 'function' ? decisionFn : null;

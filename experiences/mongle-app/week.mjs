@@ -11,7 +11,9 @@ import { createSound } from './sound.mjs';
 import { keyboard, liftOf } from './keys.mjs';
 import { isSyllable, join, split, strokesOf, typedAt, unshift } from './lib/compose.mjs';
 import * as C from './lib/course.mjs';
-import { COACH_OPTIONS, createRecord, itemOf, revised } from './lib/record.mjs';
+import { COACH_OPTIONS, accountOptions, accountTransport, createRecord, guestOptions, itemOf, revised } from './lib/record.mjs';
+import * as A from './lib/account.mjs';
+import { ACCOUNT_COPY } from './account-copy.mjs';
 import { maxAsks } from './lib/bank.mjs';
 import { cardOf, searchNames } from './lib/names.mjs';
 import { chromeIntentOf, inAppNoticeDue, isAndroid } from './lib/inapp.mjs';
@@ -34,6 +36,15 @@ const now = () => Date.now();
 // 이 탭이 읽은 진도의 차례(개정안 5-6의 state.turn). 처음에는 바닥의 칸으로 첫 화면을 그린다
 let atTurn = C.readFloor(storage);
 let state = C.load(storage, atTurn);
+// 이 탭의 손님 책 이름과, 고르는 칸을 합칠 바탕(이 탭이 마지막으로 저장하거나 읽은 문서). 책 이름은 열 때 자물쇠 안에서 정한다(계정 잇기 설계 D5)
+let book = state.book;
+let base = state;
+// 이은 계정(D3). 있으면 진도는 그 계정 칸(atTurn은 그 계정의 이 앱 세대)에, 사건은 계정 코치에 쌓인다.
+// link는 계정 서버를 부르는 손잡이, up은 계정 칸 올리기, acctGen은 지금 계정 코치를 만든 세대다
+let acct = null, link = null, up = null, acctGen = null;
+const tabStore = safeTab();
+const env = { local: storage, tab: tabStore, locks, now: () => Date.now(), uuid: () => crypto.randomUUID(), kit: loadKit };
+const ns = () => acct?.id ?? null;
 let dim = { H: 844, bleed: 0, st: 0, sb: 0, desk: false, pw: 390, k: 1 };
 const quiet = createRecord(); // 기록하지 않고 걷는 판을 여는 기록 다리
 let record = quiet;
@@ -69,6 +80,23 @@ function safeStorage() {
     return { store: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, keys: () => [...m.keys()] }, durable: false };
   }
 }
+// 이 탭에만 두는 저장소(계정 세션). 막힌 브라우저에서는 이번에 연 동안만 기억한다
+function safeTab() {
+  try { const s = window.sessionStorage; s.getItem('x'); return s; } catch {
+    const m = new Map();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); } };
+  }
+}
+// 계정 화면의 입구(/account/dist/mongle.js)를 부른다. 없거나 끊겼으면 null이고 손님으로 쓴다
+async function loadKit() {
+  if (window.SynkMongleAccount) return window.SynkMongleAccount;
+  try { await import('/account/dist/mongle.js'); } catch { return null; }
+  return window.SynkMongleAccount ?? null;
+}
+// 자물쇠를 잡을 때마다 옮기다 만 책을 가리는 데 쓰는 엔진 책 읽기(D5). 계정 코치는 손님 저장소를 옆으로 열어 읽는다. 코치가 서지 않았거나 이 개정을
+// 모르면 읽지 못한다 — 그때 「옮기는 중」 칸이 있는 손님 책에는 쓰지 않는다
+const canMove = (c) => { try { return c?.capabilities?.()?.appMove === true; } catch { return false; } };
+const settleWith = () => ({ books: coach && canMove(coach) ? () => coach.books() : null, uuid: env.uuid });
 // 진도는 이 탭의 차례 칸에, 탭 사이의 자물쇠 안에서 바닥을 다시 본 뒤 쓴다. 바닥이 앞서 있으면 쓰지 않고 대조로 다시 선다(개정안 5-6).
 // owed를 주면 그 판의 갚을 마침을 같은 자물쇠 안에서 먼저 적는다(5-1). 걸음을 마친 뒤 판을 닫는 곳은 이 약속을 기다린다(5-4)
 const save = (owed = null) => {
@@ -76,13 +104,35 @@ const save = (owed = null) => {
   // 저장할 진도를 알린다. 사람 대신 걸어 보는 시험(걷기.cjs)이 이것으로 지금 걸음을 읽는다 — 저장 자체는 자물쇠를 기다려 늦게 닿는다.
   // 시험이 읽는 Day의 걸음과 마침만 싣는다(이름 같은 손님 정보는 싣지 않는다)
   document.dispatchEvent(new CustomEvent('miri:save', { detail: { days: s.days } }));
-  return C.persist({ storage, locks }, turn, s, owed).then((ok) => { if (!ok) reconcile(); return ok; }, (e) => { console.warn(e); return false; });
+  // 손님은 이 탭의 책 이름과 칸의 이름을 견줘 낡은 탭을 막고(D5 「낡은 탭」, 아직 이름을 모르는 탭은 견주지 않는다), 계정은 그 계정 칸에 로그인 표시를
+  // 다시 본 뒤 쓴다(D3)
+  const id = ns(), from = base;
+  let told = null;
+  return C.persist({ storage, locks }, turn, s, owed, { ns: id, base: from, book: id ? undefined : (book ?? undefined), settle: settleWith(), done: (r) => { told = r; } })
+    .then((ok) => { if (ok) saved(told, s, turn, id); else unsaved(told); return ok; }, (e) => { console.warn(e); return false; });
 };
+// 저장한 뒤: 합친 문서를 새 바탕으로 삼는다. 저장을 기다리는 사이 이 탭이 더 바꾼 것은 그대로 둔다. 계정 칸이면 몇 초 모아 올린다(D6)
+function saved(r, s, turn, id) {
+  if (!r?.doc || turn !== atTurn || id !== ns()) return;
+  state = state === s ? r.doc : C.merge(r.doc, state, s);
+  base = r.doc;
+  if (id) up?.kick();
+}
+// 쓰지 못한 까닭마다: 비운 뒤(바닥)는 대조로 다시 서고, 다른 탭이 이 책을 옮겼으면 새 책으로 가고, 옮기는 중이면 그 걸음을 버리고 알리며,
+// 다른 탭이 로그아웃했으면 손님으로 돌아간다
+let movingTold = 0;
+function unsaved(r) {
+  if (r?.why === 'stale') { setTimeout(() => movedAway(), 0); return; }
+  if (r?.why === 'moving') { if (Date.now() - movingTold > 8000) { movingTold = Date.now(); toast(ta().movingElsewhere); } return; }
+  if (r?.why === 'signed-out') { setTimeout(() => leaveAccount(), 0); return; }
+  reconcile();
+}
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const nl = (s) => esc(s).replace(/\n/g, '<br>');
 const lang = () => state.prefs.language ?? (/^mn\b/i.test(navigator.language || '') ? 'mn' : 'en');
 const t = () => COPY[lang()];
 const t2 = () => STREET_COPY[lang()];
+const ta = () => ACCOUNT_COPY[lang()];
 const mean = (w) => meaningOf(w, lang());
 const own = (u) => OWN[lang()][u] ?? [u, ''];
 const img = (k) => `assets/img/${k}.webp`;
@@ -99,7 +149,7 @@ const aheadUrls = (day) => assetsUpTo(day, lang());
 // 다른 탭이 먼저 보이고 저장한 것도 본 것으로 친다(두 탭에서 같은 Day를 마쳐도 한 번만 보인다)
 const firstTime = (tag) => {
   let seen = state.shown.includes(tag);
-  if (!seen) { try { seen = C.load(storage, atTurn).shown.includes(tag); } catch { seen = false; } }
+  if (!seen) { try { seen = C.load(storage, atTurn, ns()).shown.includes(tag); } catch { seen = false; } }
   state = C.markShown(state, tag); if (!seen) save();
   return !seen;
 };
@@ -376,27 +426,27 @@ function endSet(done) { const s = set; set = null; span = null; relink = false; 
 // 걸음을 마친 뒤 판을 닫을 때: 그 판의 갚을 마침과 진도를 한 번의 저장으로 적고, 그 저장과 마침 쓰기가 끝나기를 기다린다(5-4).
 // 마침이 저장되었거나 쓸 것이 없었으면 갚을 마침 칸을 지운다
 async function settleSet() {
-  const s = set, at = span;
+  const s = set, at = span, id = ns();
   const owed = s && s.setId != null && s.shown > 0 && at?.point ? { setId: s.setId, variant: s.variant, point: at.point } : null;
   const saved = await save(owed);
   if (s !== set) return null; // 그 사이 걷기를 버렸다(다시 세우기, 나가기)
   const done = await endSet(saved);
-  if (owed && done !== false) C.dropOwed(storage, owed.setId);
+  if (owed && done !== false) C.dropOwed(storage, owed.setId, id);
   return done;
 }
 // 지금 차례의 갚을 마침을 completeSet으로 갚는다. 기록하는 조건이 선 뒤(코치를 이은 뒤, 다음 판을 열기 전)에만 부른다(5-1)
 const paying = new Set();
 function payOwed() {
   if (!recordOn()) return;
-  const c = coach;
-  for (const o of C.owedAt(storage, atTurn)) {
+  const c = coach, id = ns();
+  for (const o of C.owedAt(storage, atTurn, id)) {
     if (paying.has(o.setId)) continue;
     paying.add(o.setId);
     // 다음 판을 열기 전에 엔진에 부른다(그 자리에서 부르고, 던진 틀림도 같은 길로 받는다)
     let paid;
     try { paid = Promise.resolve(c.completeSet(o)); } catch (e) { paid = Promise.reject(e); }
     paid
-      .then((r) => { if (r?.ok) C.dropOwed(storage, o.setId); }, (e) => { if (e instanceof TypeError) C.dropOwed(storage, o.setId); else console.warn('갚을 마침', e); })
+      .then((r) => { if (r?.ok) C.dropOwed(storage, o.setId, id); }, (e) => { if (e instanceof TypeError) C.dropOwed(storage, o.setId, id); else console.warn('갚을 마침', e); })
       .finally(() => paying.delete(o.setId));
   }
 }
@@ -427,7 +477,7 @@ function reconcile() {
       recheck = false;
       const c = coach && revised(coach) ? coach : null;
       let r;
-      try { r = await C.reconcile({ storage, locks }, c); } catch (e) { console.warn(e); r = { view: Math.max(atTurn, C.readFloor(storage)), engine: null, point: null, behind: false }; }
+      try { r = acct ? accountCheck(c) : await C.reconcile({ storage, locks }, c); } catch (e) { console.warn(e); r = { view: Math.max(atTurn, C.readFloor(storage, ns())), engine: null, point: null, behind: false }; }
       if (c !== (coach && revised(coach) ? coach : null)) { recheck = true; continue; } // 그 사이 코치가 바뀌었다
       if (r.view !== atTurn) { rebuild(r.view); return; }
       checked = r.engine; checkedPoint = r.point; behind = r.behind === true;
@@ -436,6 +486,13 @@ function reconcile() {
     } while (recheck);
   })().finally(() => { checking = null; });
   return checking;
+}
+// 계정 칸의 대조(D6 「열 때의 차례」) — 계정 코치는 판을 열기 전에 저장소의 이 앱 차례를 만든 세대까지 맞춘다. 엔진은 계정 코치의 비운 자리를 내지
+// 않으므로(손님 코치만 낸다), 그 코치가 선 동안은 이 기기가 아는 그 계정의 세대를 기록할 차례로 보고 갚을 마침은 적지 않는다. 그 세대보다 낮은 칸은 지운다
+function accountCheck(c) {
+  const floor = C.readFloor(storage, acct.id);
+  C.sweep(storage, floor, acct.id);
+  return { view: floor, engine: c && acctGen === floor ? floor : null, point: null, behind: false };
 }
 // 걷기를 버리고, 열린 판을 마침 없이 닫고, 코치를 놓았다가 새로 세우고, 보는 차례의 칸을 읽어 홈으로 간다
 let coachGen = 0;
@@ -448,22 +505,35 @@ function rebuild(view) {
   coachGen += 1;
   try { old?.dispose?.(); } catch (e) { console.warn(e); }
   atTurn = view;
-  state = C.load(storage, view);
+  state = C.load(storage, view, ns());
+  base = state;
+  if (!acct) book = state.book;
   // 다른 탭이 비운 새 칸에는 아직 화면 언어가 없을 수 있다. 보던 말을 그대로 둔다
   if (!state.prefs.language) state = C.setPref(state, 'language', keep);
   el.classList.toggle('rm', calm());
   home();
-  coaching = openCoach();
+  coaching = acct ? openCoach() : openGuest();
   return coaching;
 }
+// 손님으로 열 때: 자물쇠 안에서 책 이름부터 정하고(D5 「책」, 비운 뒤의 새 칸도 이때 이름을 받는다) 그 이름으로 코치를 연다. 옮기다 만 책이라
+// 엔진 꼬리가 필요하면 코치가 선 뒤 한 번 더 가린다. 그사이 다시 섰으면 이 길의 코치는 열지 않는다
+function openGuest() {
+  const gen = coachGen;
+  const opened = nameBook({ early: true }).catch((e) => console.warn(e)).then(() => (gen === coachGen ? openCoach() : null));
+  opened.then(() => (gen === coachGen && bookPending && !acct ? nameBook() : null)).catch((e) => console.warn(e));
+  return opened;
+}
 // 엔진이 이 앱의 비운 줄을 알리면 그 자리에서 기록을 멈추고 대조한다(그 알림은 세션을 버리는 호출 안에서 온다)
-const onAppCleared = () => { checked = null; checkedPoint = null; syncRecord({ inEngine: true }); setTimeout(reconcile, 0); };
+const onAppCleared = () => { checked = null; checkedPoint = null; syncRecord({ inEngine: true }); setTimeout(acct ? recheckGen : reconcile, 0); };
 // 다른 체험이 손님 기록을 통째로 비웠거나 저장소가 닫혔으면 다시 세운다. 이 앱의 차례는 그대로라 진도는 같은 칸에 남는다
 let closedAt = -Infinity;
 const onAccount = (d) => {
+  // 계정 코치: 세션이 끊겼으면 손님으로 돌아가고(D3), 판이나 쓰기 허용이 바뀌었으면 계정을 다시 읽는다(D4 「열린 탭에서 꺼지면」)
+  if (acct && d?.kind === 'auth') { setTimeout(() => lostSession(), 0); return; }
+  if (acct && ['account', 'writes', 'switch', 'other'].includes(d?.kind)) { setTimeout(() => recheckAccount(), 0); return; }
   if (d?.code !== 'STORE_CLEARED' && d?.code !== 'STORE_CLOSED') return;
   if (d.code === 'STORE_CLOSED') { if (now() - closedAt < 5000) return; closedAt = now(); } // 닫힘이 거듭되면 엔진 없이 걷는다
-  setTimeout(() => rebuild(Math.max(atTurn, C.readFloor(storage))), 0);
+  setTimeout(() => rebuild(Math.max(atTurn, C.readFloor(storage, ns()))), 0);
 };
 // 걷기 전에: 코치를 서게 하고(입구 파일 받기 포함) 대조를 마치기까지 모두 합쳐 10초까지 기다린다. 그 안에 끝나지 않으면 기록 없이 걷고,
 // 늦게 끝난 대조가 다음 문항 앞에서 잇는다(5-4)
@@ -1165,6 +1235,8 @@ async function walk(day, { again = false } = {}) {
   if (!again && day % WEEK === 0) { await lookBack(day); if (mine !== run) return; }
   // 지은 마지막 Day를 처음 닫으면 첫 거리부터 간판이 차례로 켜진다(장의 흐름 8, 한 번)
   if (!again && day === BUILT && firstTime(`end:${day}`)) { await glowStreets(); if (mine !== run) return; }
+  // 계정 권유(D4) — Day 1, 7, 21을 처음 닫을 때 한 번씩. 손님이고, 이 기기에만 두기로 정한 책이 아니고, 자물쇠가 있는 브라우저일 때만
+  if (!again && A.INVITE_ON && !acct && locks && C.inviteDue(state, day) && firstTime(`invite:${day}`)) { await invite(); if (mine !== run) return; }
   home({ justDone: again ? 0 : day });
 }
 // 거리 하나를 다 걸은 날, 튜터가 한 주를 한 장으로 돌아본다. 지은 마지막 Day면 간판 연출에 쓸 거리 그림을 이때 미리 풀어 둔다
@@ -1305,13 +1377,16 @@ function title() {
   put(signOf(1, L), { color: offOf('sign1') });
   const intent = inapp?.android ? chromeIntentOf(location.href) : null;
   const note = !inapp ? '' : `<div class="inapp" role="note"><p>${esc(intent ? t().inapp : `${t().inapp} ${t().inappIos}`)}</p>${intent ? `<a class="txt" href="${esc(intent)}">${esc(t().inappChrome)}</a>` : ''}<button class="txt" data-copy>${esc(t().inappCopy)}</button></div>`;
-  const n = sheet(`<p class="say" style="font-size:33px;line-height:1.08;margin-top:-34px">${nl(t().title)}</p>${goButton(esc(t().start), 'data-go', 'push')}${BUILT > WEEK ? `<button class="txt" data-can>${esc(t2().can)}</button>` : ''}${note}`);
+  const resume = A.INVITE_ON && !acct && locks && A.linkedAt(storage) != null;
+  const go = resume ? `${goButton(esc(ta().resume), 'data-login', 'push')}<button class="txt" data-go>${esc(ta().guest)}</button>` : goButton(esc(t().start), 'data-go', 'push');
+  const n = sheet(`<p class="say" style="font-size:33px;line-height:1.08;margin-top:-34px">${nl(t().title)}</p>${go}${BUILT > WEEK ? `<button class="txt" data-can>${esc(t2().can)}</button>` : ''}${note}`);
   // 앱 안 브라우저 안내는 첫 화면에 실제로 붙인 뒤에야 보였다고 적는다(글꼴을 기다리다 닫으면 다음에 다시 뜬다)
   if (inapp && !state.shown.includes('inapp')) { state = C.markShown(state, 'inapp'); save(); }
   const copy = $('[data-copy]', n); if (copy) copy.onclick = copyLink;
   const can = $('[data-can]', n); if (can) can.onclick = () => { sound.unlock(); proof(); };
   el.querySelectorAll('[data-l]').forEach((b) => { b.onclick = () => { state = C.setPref(state, 'language', b.dataset.l); save(); title(); }; });
   $('[data-go]', n).onclick = () => { sound.unlock(); walk(1); };
+  const li = $('[data-login]', n); if (li) li.onclick = () => { sound.unlock(); login(); };
 }
 // 설정 단추(오른쪽 20px 안쪽의 44px 네모)와 겹치는 간판이 있으면, 그 간판 윗변이 단추 아래로 내려오려면 사진을 몇 px 내려야 하는지
 // 거리가 둘 넘게 열려 거리 이름 줄이 위에 서면(all) 위쪽 띠 전체를 본다
@@ -1387,22 +1462,48 @@ function settings() {
   let sure = false, busy = false;
   const draw = () => {
     const T = t();
-    const seg = (name, value, list) => `<p class="body" style="margin:26px 0 8px;font-weight:700">${esc(name)}</p><div class="two" style="grid-template-columns:repeat(${list.length},1fr)">${list.map(([k, v, label]) => `<button class="go ghost" data-k="${k}" data-v="${v}" aria-pressed="${value === v}" style="height:52px;padding:0 12px;font-size:16px;line-height:1.15;${value === v ? 'background:#000!important;color:#fff' : ''}">${esc(label)}</button>`).join('')}</div>`;
+    const seg = (name, value, list) => `<p class="body" style="margin:26px 0 8px;font-weight:700">${esc(name)}</p><div class="two" style="grid-template-columns:repeat(${list.length},1fr)">${list.map(([k, v, label]) => `<button class="go ghost" data-k="${k}" data-v="${v}" aria-pressed="${value === v}" style="min-height:52px;padding:0 12px;font-size:16px;line-height:1.15;${value === v ? 'background:#000!important;color:#fff' : ''}">${esc(label)}</button>`).join('')}</div>`;
     // 튜터는 얼굴로 고르고, 고른 튜터가 제 말투로 한마디 한다
     const who = state.prefs.tutor, say = LINES?.lines['day.open'][who]?.find((x) => x.id === SAMPLE[who]);
     const tutors = `<p class="body" style="margin:26px 0 8px;font-weight:700">${esc(T.tutor)}</p><div class="faces">${['both', 'noya', 'yuzu'].map((v) => `<button data-k="tutor" data-v="${v}" aria-pressed="${who === v}"><img src="${img(`f-${v}`)}" alt=""><b>${esc(T.friends[v] ?? T.both)}</b></button>`).join('')}</div><p class="body" style="margin-top:12px;min-height:47px">${esc(say?.[lang()] ?? (who === 'both' ? T.turns : ''))}</p>`;
-    const p = paper(`<p class="say" style="font-size:32px">${esc(T.settings)}</p>${seg(T.language, lang(), [['language', 'mn', 'Монгол'], ['language', 'en', 'English']])}${seg(T.motion, state.prefs.reduceMotion, [['reduceMotion', 'system', T.motionSystem], ['reduceMotion', 'on', T.motionOn]])}${tutors}<div class="push"></div>${behind ? `<p class="body soft" style="margin-bottom:12px">${esc(T.wipeBusy)}</p>` : sure ? `<p class="body${busy ? ' soft' : ''}" style="margin-bottom:12px"${busy ? ' role="status"' : ''}>${esc(busy ? T.wipeWorking : T.wipeAsk)}</p><div class="two"><button class="go ghost" data-no>${esc(T.no)}</button><button class="go" data-yes>${esc(T.yes)}</button></div>` : `<button class="txt" data-wipe>${esc(T.wipe)}</button>`}`);
+    const TA = ta();
+    const account = acct
+      ? `<p class="body" style="margin:26px 0 8px;font-weight:700">${esc(TA.account)}</p>${acct.email ? `<p class="body soft">${esc(TA.signedInAs(acct.email))}</p>` : ''}<button class="txt" data-signout style="margin-top:6px">${esc(TA.signOut)}</button>`
+      : A.INVITE_ON && locks && !state.kept ? `<p class="body" style="margin:26px 0 8px;font-weight:700">${esc(TA.account)}</p><button class="txt" data-login style="margin-top:6px">${esc(TA.saveToAccount)}</button>` : '';
+    const p = paper(`<p class="say" style="font-size:32px">${esc(T.settings)}</p>${seg(T.language, lang(), [['language', 'mn', 'Монгол'], ['language', 'en', 'English']])}${seg(T.motion, state.prefs.reduceMotion, [['reduceMotion', 'system', T.motionSystem], ['reduceMotion', 'on', T.motionOn]])}${tutors}${account}<div class="push"></div>${behind ? `<p class="body soft" style="margin-bottom:12px">${esc(T.wipeBusy)}</p>` : sure ? `<p class="body${busy ? ' soft' : ''}" style="margin-bottom:12px"${busy ? ' role="status"' : ''}>${esc(busy ? T.wipeWorking : acct ? TA.wipeAccountAsk : T.wipeAsk)}</p><div class="two"><button class="go ghost" data-no>${esc(T.no)}</button><button class="go" data-yes>${esc(T.yes)}</button></div>` : `<button class="txt" data-wipe>${esc(T.wipe)}</button>`}`);
     // 비우는 동안은 설정 단추와 확인 단추, 머리 줄의 닫기(Esc도 이 단추를 누른다)를 모두 막고 「지우는 중」을 보인다(다시 그려도 막힌 채로 둔다)
     if (busy) p.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     const x = $('#hud [data-x]'); if (x) x.disabled = busy;
     p.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { state = C.setPref(state, b.dataset.k, b.dataset.v); save(); el.classList.toggle('rm', calm()); draw(); }; });
     const on = (q, f) => { const b = $(q, p); if (b) b.onclick = f; };
     on('[data-wipe]', () => { sure = true; draw(); });
+    on('[data-login]', () => { login(); });
+    on('[data-signout]', async () => { if (busy || !acct) return; busy = true; draw(); await signOut(); busy = false; });
     on('[data-no]', () => { sure = false; draw(); });
     // 이 앱만 비운다(개정안 5-6): 바닥을 먼저 올려 지난 차례의 칸을 지우고, 엔진에서 이 앱의 기록을 지운 뒤 다시 선다.
     // 저장이 막혔거나 탭 사이의 자물쇠가 없는 브라우저, 엔진이 서지 않았을 때는 아무것도 지우지 않고 까닭을 알린다
     on('[data-yes]', async () => {
       if (busy) return;
+      // 로그인을 이어 둔 계정은 그 계정의 이 앱 기록을 비운다(D7): 계정 코치로 서버부터 비우고 이 기기의 그 계정 몫을 지운 뒤 새 세대로 다시 선다.
+      // 서버는 비웠는데 이 기기 몫이 남았으면 「마저 지우는 중」을 알리고, 다음에 열 때 계정 코치가 같은 세대로 마저 지운다
+      if (acct) {
+        busy = true; draw();
+        const mine = run, keep = lang(), who = acct;
+        endSet(false);
+        if (!coach) await Promise.race([coaching ?? Promise.resolve(), pause(COACH_WAIT)]);
+        let r = { ok: false, why: 'server' };
+        if (acct === who && coach?.capabilities?.()?.appReset === true) { try { r = await A.clearAccountApp(env, who, coach, { settle: settleWith() }); } catch (e) { console.warn(e); } }
+        busy = false;
+        if (acct !== who) return;
+        if (r.ok || r.why === 'device') {
+          rebuild(r.gen);
+          state = C.setPref(state, 'language', keep); save();
+          toast(r.ok && r.guest ? TA.wipeAccountDone : TA.wipeAccountPending);
+          return;
+        }
+        if (mine === run) { sure = false; draw(); toast(r.why === 'moving' ? TA.movingElsewhere : t().wipeFail); }
+        return;
+      }
       // 앞선 비우기를 엔진이 아직 마저 지우는 중이면 다시 비우지 않고 그 안내를 보인다
       if (behind) { sure = false; draw(); return; }
       busy = true; draw();
@@ -1415,7 +1516,7 @@ function settings() {
         if (!coach && settled) await Promise.race([(coaching = openCoach()), pause(end - Date.now())]);
       }
       if (behind) { busy = false; if (mine === run) { sure = false; draw(); } return; }
-      const r = await C.clearApp({ storage, durable, locks, idb }, coach, from);
+      const r = await C.clearApp({ storage, durable, locks, idb }, coach, from, settleWith());
       busy = false;
       if (!r.ok && r.why === 'moved') { // 다른 탭이 먼저 비웠다. 대조로 그 차례에 다시 서고(새 코치의 대조까지 10초 안에서 기다린다), 비운 것을 알린다
         if (mine === run) { sure = false; draw(); }
@@ -1429,17 +1530,289 @@ function settings() {
       }
       if (!r.ok) {
         console.warn('비우지 못했다', r.why);
-        if (mine === run) { sure = false; draw(); toast(r.why === 'no-storage' ? t().wipeNoStorage : r.why === 'unsupported' ? t().wipeUnsupported : r.why === 'no-engine' || r.why === 'no-point' ? t().wipeOffline : t().wipeFail); }
+        if (mine === run) { sure = false; draw(); toast(r.why === 'moving' ? ta().movingElsewhere : r.why === 'no-storage' ? t().wipeNoStorage : r.why === 'unsupported' ? t().wipeUnsupported : r.why === 'no-engine' || r.why === 'no-point' ? t().wipeOffline : t().wipeFail); }
         return;
       }
       // 새 차례의 칸으로 다시 선다. 화면 언어는 그대로 둔다. 엔진 쪽이 남았으면 따라잡기가 끝날 때까지 설정의 비우기 자리가 그것을 알린다
       rebuild(r.turn);
       if (r.engine === 'pending') behind = true;
       state = C.setPref(state, 'language', keep); save();
-      toast(r.engine === 'pending' ? t().wipePending : t().wipeDone);
+      // 이은 기기에서 세션 없이 비웠으면 이 기기 몫만 지운 것이다(F5). 계정 기록은 로그인한 뒤 지운다
+      toast(A.linkedAt(storage) != null ? ta().wipeDeviceOnly : r.engine === 'pending' ? t().wipePending : t().wipeDone);
     });
   };
   draw();
+}
+
+/* ── SYNK ID로 이어 쓰기(계정 잇기 설계 D3 · D4 · D5 · D7, docs/디자인/몽글앱_계정잇기_20261218/README.md) ── */
+// 열 때 손님 책 이름 정하기(D5 「책」) — 자물쇠 안에서 옮기다 만 책을 먼저 가리고, 칸에 문서가 없거나 이름 없는 문서면 새 이름을 적는다.
+// 옮기다 만 책을 가리려면 엔진 꼬리를 읽어야 해서, 엔진이 서기 전이면 그 책에는 쓰지 않고(bookPending) 코치가 선 뒤 한 번 더 한다
+let bookPending = false;
+async function nameBook({ early = false } = {}) {
+  if (acct || !locks) return;
+  const turn = atTurn;
+  const r = await C.openBook({ storage, locks }, turn, settleWith());
+  if (acct || turn !== atTurn) return;
+  bookPending = r.why === 'moving';
+  if (r.why) return;
+  if (r.moved) { // 닫힌 탭이 옮기기로 정한 책을 마저 넘겼다 — 새 책으로 선다
+    toast(ta().movedElsewhere);
+    if (early) { state = r.doc; base = r.doc; book = r.doc.book; if ($('.week')) home(); } else rebuild(atTurn);
+    return;
+  }
+  state = C.merge(r.doc, state, base); base = r.doc; book = r.doc.book;
+  if (!early && book && typeof coach?.setBook === 'function') { try { coach.setBook(book); } catch (e) { console.warn(e); } }
+}
+// 다른 탭이 이 손님 책을 계정으로 옮겨 손님 칸에 새 책이 섰다(D5 「낡은 탭」) — 기록을 멈추고 새 책으로 첫 화면을 연다
+function movedAway() {
+  if (acct) return;
+  const d = C.load(storage, atTurn);
+  if (!d.book || d.book === book) return;
+  rebuild(atTurn);
+  toast(ta().movedElsewhere);
+}
+// SYNK ID 로그인으로 간다(D2). 이 기기에 「다시 확인」 표시가 있으면 계정 화면이 다시 로그인 길로 보낸다(D3)
+async function login() {
+  const kit = await loadKit();
+  const config = kit ? await kit.loadConfig().catch(() => null) : null;
+  if (!config) { toast(ta().offline); return; }
+  try { location.assign(await kit.startMongleLogin({ config, storage: tabStore, local: storage })); } catch (e) { console.warn(e); toast(ta().offline); }
+}
+// 이 탭에 세션이 있으면 계정을 읽어 어디로 열지 정한다(D3 · D4). 세션이 없거나 계정을 못 읽으면 손님으로 쓰고 다음에 열 때 다시 본다
+let starting = null;
+function startAccount() {
+  if (starting) return starting;
+  starting = (async () => {
+    const r = await A.openSession(env);
+    if (r.mode === 'lost') toast(ta().relogin);
+    else if (r.mode === 'consent') accountNote(r.who, r.link, 'consent');
+    else if (r.mode === 'sync-off') accountNote(r.who, r.link, 'off');
+    else if (r.mode === 'account') await enterAccount(r.who, r.link);
+  })().catch((e) => console.warn(e)).finally(() => { starting = null; });
+  return starting;
+}
+// 로그인을 이어 둔다(D3 · D6 「열 때의 차례」) — 서버의 세대와 문서를 먼저 읽어 그 계정 칸을 맞춘 뒤 그 칸과 계정 코치로 다시 서고, 계정 칸을 올린다.
+// 받기가 안 되면 잇지 않고 손님처럼 쓴다
+async function enterAccount(who, handle) {
+  const r = await A.link(env, who, handle, settleWith());
+  if (!r.ok) {
+    if (r.why === 'auth') { await A.sessionLost(env, who.id, handle); toast(ta().relogin); } else if (r.why === 'off') accountNote(who, handle, 'off');
+    return;
+  }
+  up?.stop();
+  acct = { ...who, cleared: r.clearedRevision }; link = handle;
+  up = A.uploader(env, who, handle, () => atTurn, { onGen: () => setTimeout(recheckGen, 0), onOff: () => setTimeout(recheckAccount, 0), onAuth: () => setTimeout(lostSession, 0), onDoc: serverDoc });
+  await rebuild(r.gen);
+  if (acct?.id !== who.id) return;
+  up.kick({ now: true });
+  await offerMove();
+}
+// 올리다 서버 문서와 합쳤다(D6) — 이 탭이 그 뒤로 바꾼 것은 두고 합친 문서를 새 바탕으로 삼는다
+function serverDoc(doc) {
+  if (!acct || C.readFloor(storage, acct.id) !== atTurn) return;
+  state = C.merge(doc, state, base); base = doc;
+}
+// 돌아옴 물음(D5 「언제 묻나」) — 정하지 않은 손님 책이 있으면 요약을 보이고 묻는다. 자물쇠가 없거나 엔진이 이 개정을 모르면 묻지 않고 다음에 본다
+async function offerMove() {
+  if (!acct || !locks || !coach || !canMove(coach)) return false;
+  const turn = C.readFloor(storage), doc = C.load(storage, turn), c = coach;
+  if (!C.undecided(doc)) return false;
+  let read = null;
+  try { read = await c.books(); } catch (e) { console.warn(e); return false; }
+  const sum = acct && c === coach ? A.summaryOf(doc, read?.current, acct, atTurn) : null;
+  if (!sum) return false;
+  askMove(sum, turn);
+  return true;
+}
+// 이 기기의 손님 기록을 요약하고 옮길 계정을 가린 이메일로 함께 보인다. 답은 책 전체에 대한 둘이다(옮기기, 이 기기에만 두기)
+function askMove(sum, turn) {
+  run += 1;
+  tone(true);
+  hud(`<button class="ic" data-x aria-label="${esc(t().close)}">${ICON.x}</button>`);
+  let keeping = false, busy = false;
+  const draw = () => {
+    const T = ta();
+    const facts = [sum.day >= 1 ? T.moveDay(sum.day) : T.moveStarted, sum.name ? T.moveName : null].filter(Boolean);
+    const p = paper(`<p class="say" style="font-size:30px">${esc(T.moveAsk)}</p><p class="body" style="margin-top:16px;font-weight:700">${esc(facts.join(', '))}</p>${sum.email ? `<p class="body soft" style="margin-top:8px">${esc(T.moveTo(sum.email))}</p>` : ''}<div class="push"></div>${keeping
+      ? `<p class="body" style="margin-bottom:12px">${esc(T.keepAsk)}</p><div class="two"><button class="go ghost" data-back>${esc(T.back)}</button><button class="go" data-keepyes>${esc(T.keepYes)}</button></div>`
+      : `<div class="two"><button class="go ghost" data-keep>${esc(T.keep)}</button><button class="go" data-move>${esc(T.move)}</button></div>`}`);
+    if (busy) p.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    const x = $('#hud [data-x]'); if (x) x.disabled = busy;
+    const on = (q, f) => { const b = $(q, p); if (b) b.onclick = f; };
+    on('[data-keep]', () => { keeping = true; draw(); });
+    on('[data-back]', () => { keeping = false; draw(); });
+    // 다시 요약해 묻는다(요지가 바뀌었다). 이미 정해진 책이면 묻지 않고 길로 돌아간다
+    const again = async () => { home(); if (await offerMove()) toast(ta().changed); };
+    on('[data-move]', async () => {
+      if (busy || !acct) return;
+      busy = true; draw();
+      const who = acct, c = coach;
+      let r;
+      try { r = await A.moveBook(env, who, link, turn, sum.gist, { guest: null, account: c && canMove(c) ? c : null }, settleWith()); } catch (e) { console.warn(e); r = { ok: false, why: 'failed' }; }
+      busy = false;
+      if (acct !== who) return;
+      if (r.ok) {
+        const doc = C.load(storage, atTurn, ns());
+        state = C.merge(doc, state, base); base = doc;
+        home();
+        toast(r.moved ? ta().moved : ta().moving);
+        up?.kick({ now: true });
+        return;
+      }
+      if (r.why === 'changed') { await again(); return; }
+      draw();
+      toast(r.why === 'offline' ? ta().offline : r.why === 'moving' ? ta().movingElsewhere : ta().moveFail);
+    });
+    on('[data-keepyes]', async () => {
+      if (busy) return;
+      busy = true; draw();
+      let r;
+      try { r = await C.keepBook({ storage, locks }, turn, A.withoutGen(sum.gist), settleWith()); } catch (e) { console.warn(e); r = { ok: false, why: 'moving' }; }
+      busy = false;
+      if (r.ok || r.why === 'empty' || r.why === 'unsupported') { home(); return; }
+      if (r.why === 'changed') { await again(); return; }
+      draw();
+      toast(ta().movingElsewhere);
+    });
+  };
+  draw();
+}
+// 학습 기록 저장이 꺼진 계정(D4) — 「저장하기」는 동의를 켜고 잇는다. 「나중에」와 learningSync가 꺼진 계정은 로그인을 이어 두지 않고 손님으로 이어 간다.
+// 두 안내 아래의 작은 줄은 켜져 있던 동안 이 계정에 올라간 이 앱 기록을 지운다(손님 책은 지우지 않는다)
+function accountNote(who, handle, kind) {
+  run += 1;
+  tone(true);
+  hud('');
+  let busy = false;
+  const draw = () => {
+    const T = ta();
+    const head = kind === 'consent' ? `<p class="say" style="font-size:30px">${esc(T.consent)}</p><p class="body" style="margin-top:14px">${esc(T.consentBody)}</p>` : `<p class="say" style="font-size:28px">${esc(T.syncOff)}</p>`;
+    const act = kind === 'consent' ? `<div class="two"><button class="go ghost" data-later>${esc(T.notNow)}</button><button class="go" data-yes>${esc(T.consentYes)}</button></div>` : goButton(esc(T.ok), 'data-later');
+    const p = paper(`${head}<div class="push"></div>${act}<button class="txt" data-clear style="margin-top:6px;font-size:14px;font-weight:600">${esc(T.clearServer)}</button>`);
+    if (busy) p.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    const on = (q, f) => { const b = $(q, p); if (b) b.onclick = f; };
+    const asGuest = async (msg) => { try { await A.later(env, who, handle, settleWith()); } catch (e) { console.warn(e); } home(); if (msg) toast(msg); };
+    on('[data-later]', async () => { if (busy) return; busy = true; draw(); await asGuest(kind === 'consent' ? ta().later : null); });
+    on('[data-yes]', async () => {
+      if (busy) return;
+      busy = true; draw();
+      const w = await A.enableLearning(who, handle);
+      busy = false;
+      if (!w) { draw(); toast(ta().offline); return; }
+      if (!w.sync) { accountNote(w, handle, 'off'); return; }
+      home();
+      await enterAccount(w, handle);
+    });
+    on('[data-clear]', async () => {
+      if (busy) return;
+      busy = true; draw();
+      const r = await A.clearServerApp(env, who, handle, acct ? null : coach, settleWith());
+      busy = false;
+      if (r.ok) { await asGuest(ta().clearServerDone); return; }
+      if (r.why === 'auth') { await A.sessionLost(env, who.id, handle); home(); toast(ta().relogin); return; }
+      draw();
+      toast(ta().clearServerFail);
+    });
+  };
+  draw();
+}
+// 계정을 놓고 손님 칸과 손님 코치로 다시 선다
+function backToGuest(msg) {
+  acctGen = null;
+  rebuild(C.readFloor(storage));
+  if (msg) toast(msg);
+}
+// 로그아웃(D3) — 1 표지, 2 올려 보기, 3 탭 세션 지우기와 폐기, 4 서버가 받은 만큼만 진도 지우기, 5 이은 기기 표지 지우기 뒤 손님으로 돌아간다
+async function signOut() {
+  if (!acct) return;
+  const who = acct, handle = link, u = up;
+  up = null;
+  endSet(false);
+  try { await A.logout(env, who, handle, u, { settle: settleWith() }); } catch (e) { console.warn(e); }
+  if (acct !== who) return;
+  acct = null; link = null;
+  backToGuest(ta().signedOut);
+}
+// 다른 탭이 로그아웃했거나 세션이 끊겼다(D3) — 같은 탭 정리(계정 코치 닫기, 메모리 버리기, 자기 탭 세션 지우기와 폐기 부르기) 뒤 손님으로 돌아간다
+function leaveAccount() {
+  if (!acct) return;
+  const who = acct, handle = link;
+  up?.stop(); up = null;
+  const session = handle?.session?.() ?? A.readSession(tabStore);
+  A.dropSession(tabStore); handle?.drop?.();
+  A.revoke(handle?.kit, handle?.config, session, who.sessionId); // 기다리지 않는다
+  acct = null; link = null;
+  backToGuest(ta().signedOut);
+}
+// 이 탭의 세션이 끊겼다(D3, 5-A7) — 그 계정의 로그인 표시와 이름 카드를 지우고 탭 세션을 지운 뒤 손님으로 돌아가 다시 로그인을 알린다
+async function lostSession() {
+  if (!acct) return;
+  const who = acct, handle = link;
+  up?.stop(); up = null;
+  try { await A.sessionLost(env, who.id, handle); } catch (e) { console.warn(e); }
+  if (acct !== who) return;
+  acct = null; link = null;
+  backToGuest(ta().relogin);
+}
+// 열린 탭에서 이 계정의 학습 기록 저장이 꺼졌다(D4) — 계정 코치를 닫고 로그아웃의 1, 3, 4, 5를 밟는다(올리지 않고 진도는 남긴다)
+async function turnOff() {
+  if (!acct) return;
+  const who = acct, handle = link, u = up;
+  up = null;
+  endSet(false);
+  try { await A.logout(env, who, handle, u, { settle: settleWith(), keep: true }); } catch (e) { console.warn(e); }
+  if (acct !== who) return;
+  acct = null; link = null;
+  backToGuest(ta().turnedOff);
+}
+// 계정의 판이나 쓰기 허용이 바뀌었다는 알림(엔진 onAccount, 올리기의 403) — 계정을 다시 읽어 저장이 꺼졌으면 손님으로 이어 가고, 판만 올랐으면
+// 새 판으로 다시 잇는다. 같은 판에서 켜져 있으면 그대로 둔다(엔진이 다시 올려 본다)
+let rereading = null;
+function recheckAccount() {
+  if (!acct || rereading) return rereading;
+  rereading = (async () => {
+    const who = acct, handle = link;
+    let data;
+    try { data = await handle.client.load(); } catch (e) { if (e?.code === 'AUTH_REQUIRED' || e?.status === 401) await lostSession(); return; }
+    if (acct !== who) return;
+    if (data?.account?.synk_user_id !== who.id) { leaveAccount(); return; }
+    if (data.learning?.enabled !== true || data.capabilities?.learningSync !== true) { await turnOff(); return; }
+    const revision = Number.isSafeInteger(data.learning?.revision) ? data.learning.revision : who.revision;
+    if (revision === who.revision) return;
+    const { cleared, ...rest } = who;
+    up?.stop(); up = null;
+    await enterAccount({ ...rest, revision }, handle);
+  })().catch((e) => console.warn(e)).finally(() => { rereading = null; });
+  return rereading;
+}
+// 그 계정의 이 앱 세대가 올랐다(다른 기기의 비우기, 앱 문서의 409 APP_GEN, 엔진의 비운 알림 — D7 「다른 기기」) — 서버의 세대와 문서를 다시 받아
+// 따라잡고 그 칸으로 다시 선다. 세대가 그대로면 대조로 기록을 다시 잇는다
+let regen = null;
+function recheckGen() {
+  if (!acct || regen) return regen;
+  regen = (async () => {
+    const who = acct;
+    const r = await A.link(env, who, link, settleWith(), { again: true });
+    if (acct !== who) return;
+    if (!r.ok) {
+      if (r.why === 'auth') await lostSession(); else if (r.why === 'signed-out') leaveAccount(); else if (r.why === 'off') await recheckAccount();
+      return;
+    }
+    if (r.gen !== atTurn) rebuild(r.gen); else { state = C.merge(r.doc, state, base); base = r.doc; reconcile(); }
+    up?.kick({ now: true });
+  })().catch((e) => console.warn(e)).finally(() => { regen = null; });
+  return regen;
+}
+// 계정 권유 한 장(D4). 「SYNK ID로 저장하기」는 로그인으로 가고, 「나중에」는 길로 돌아간다
+function invite() {
+  return until((done) => {
+    tone(true);
+    hud('');
+    const T = ta();
+    const p = paper(`<p class="say" style="font-size:30px">${esc(T.invite)}</p><p class="body" style="margin-top:14px">${esc(T.inviteBody)}</p><div class="push"></div>${goButton(esc(T.save), 'data-login')}<button class="txt" data-later style="margin-top:6px">${esc(T.notNow)}</button>`);
+    $('[data-login]', p).onclick = () => { sound.unlock(); login(); };
+    $('[data-later]', p).onclick = () => done();
+  });
 }
 
 // 복사가 막힌 브라우저(앱 안 브라우저에서 흔하다)에서는 안내 칸 안에 주소를 고를 수 있는 칸으로 보인다. 알림은 복사했을 때만 쓴다
@@ -1494,9 +1867,14 @@ async function openCoach() {
   try {
     const loaded = await import('/atlas/loader.js');
     const Atlas = loaded?.SynkAtlas ?? window.SynkAtlas;
-    c = Atlas.coach({ ...COACH_OPTIONS, banks: [...COACH_OPTIONS.banks], setVariants: [...COACH_OPTIONS.setVariants], onAppCleared, host: { ...COACH_OPTIONS.host, onAccount } });
+    const gen = acct ? atTurn : null;
+    const opts = acct
+      ? accountOptions({ account: acct.id, revision: acct.revision, transport: accountTransport(link.client, acct.revision), onAccount, appGen: gen, clearedRevision: acct.cleared ?? 0 })
+      : { ...guestOptions(book), host: { ...COACH_OPTIONS.host, onAccount } };
+    c = Atlas.coach({ ...opts, banks: [...COACH_OPTIONS.banks], setVariants: [...COACH_OPTIONS.setVariants], onAppCleared });
     await c.ready;
     if (mine !== coachGen) { c.dispose?.(); return; }
+    acctGen = gen;
     if (!revised(c)) console.info('이 앱보다 옛 학습 엔진이라 기록하지 않는다');
     coach = c;
     await reconcile();
@@ -1516,13 +1894,24 @@ async function boot() {
   addEventListener('keydown', onKeyboard);
   // 대조하는 때(개정안 5-6): 바닥 칸이 다른 탭에서 바뀌었을 때와 화면이 다시 보일 때. 코치는 선 뒤에만 부른다(coach는 ready 뒤에 선다)
   document.addEventListener('visibilitychange', () => { if (document.hidden) sound.stop(); else reconcile(); });
-  addEventListener('storage', (e) => { if (e.key === C.FLOOR_KEY || e.key === null) reconcile(); });
+  addEventListener('storage', (e) => {
+    if (e.key === C.FLOOR_KEY || e.key === null) reconcile();
+    // 다른 탭이 로그아웃했거나 세션이 끊겼다(D3) — 같은 탭 정리를 하고 손님으로 돌아간다
+    if (acct && A.signedOutBy(e, acct.id)) { leaveAccount(); return; }
+    // 다른 탭이 이 책을 옮겨 손님 칸의 책 이름이 바뀌었다(D5 「낡은 탭」) — 기록을 멈추고 새 책으로 첫 화면을 연다
+    if (!acct && book && e.key === C.slotKey(atTurn)) { const d = C.load(storage, atTurn); if (d.book && d.book !== book) movedAway(); }
+  });
+  // 계정 칸은 화면이 가려질 때와 다시 연결될 때도 올린다(D6 「올리는 때」)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) up?.kick({ now: true }); });
+  addEventListener('online', () => up?.kick({ now: true }));
   keepLoadLog();
   const ua = navigator.userAgent || '';
   if (inAppNoticeDue(ua, state.shown)) inapp = { android: isAndroid(ua) };
   reconcile(); // 처음 열 때: 바닥 아래 칸을 지운다. 첫 화면은 이미 바닥의 칸으로 그렸고 바닥은 내려가지 않는다
-  coaching = openCoach();
+  // 손님으로 열고(책 이름부터), 그다음 이 탭에 세션이 있으면 계정을 읽어 어디로 열지 정한다(D3 · D4)
+  coaching = openGuest();
   const opened = coaching;
+  opened.then(() => startAccount()).catch((e) => console.warn(e));
   await Promise.all([loadPaths('assets/glyph/paths.json'), document.fonts.load('760 48px "SUIT Variable"', '가'), document.fonts.load('700 20px "Inter Tight"', 'Aя'), loadFelt(img('felt')), (async () => { const i = new Image(); i.src = img(C.doneCount(state) || C.stepOf(state, 1) ? 'w-street' : 'w-sign1'); await i.decode().catch(() => {}); })()]);
   const lines = fetch('tutor/lines.json').then((r) => (r.ok ? r.json() : null)).then((j) => { LINES = j; if (j && $('.week')) home(); }).catch((e) => console.warn(e));
   home();

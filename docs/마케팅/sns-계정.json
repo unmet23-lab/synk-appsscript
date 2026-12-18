@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-15",
+  "updatedAt": "2026-12-18",
   "registrationStatus": "계정_가입현황.md",
   "labInternationalSetup": "온라인마케팅지도/youtube-setup-20260920.json",
   "labInternationalSocialSetup": "온라인마케팅지도/intl-social/execution-20260920.json",
@@ -432,8 +432,7 @@
         "노래"
       ],
       "previousDailyLine": "LAB 나라별",
-      "dailyOff": "2026-12-17 판본 쉼(tools/판본쉬기.js · 유호님 12-14 지시) — 28일 12편 · 조회 가운데값 1회 · 최고 19회(기준: 8편 이상이고 가운데값 10회 미만이고 최고 200회 미만). 되살리기: node tools/판본쉬기.js --되살리기 lab-mx-youtube",
-      "dailyBlocked": "2026-12-17 판본 쉼(tools/판본쉬기.js · 유호님 12-14 지시) — 28일 12편 · 조회 가운데값 1회 · 최고 19회(기준: 8편 이상이고 가운데값 10회 미만이고 최고 200회 미만). 되살리기: node tools/판본쉬기.js --되살리기 lab-mx-youtube",
+      "dailyOff": "2026-12-18 유호님 결정으로 유튜브 신규 제작과 게시 보류. 기존 영상과 계정, 성과 수집 유지. 자동 재개하지 않음.",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -447,7 +446,8 @@
       "profileCheckNote": "2026-11-18 LAB 39 프로필 점검 — 채널 설명을 13:00 이야기 편에 맞춰 바꿨다(카본 · Opus 직역 · Fable 5.2 세 겹, 스튜디오를 다시 열어 같은 글 확인). 배너 · 사진은 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md",
       "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
       "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
-      "avatarVerifiedAt": "2026-12-09"
+      "avatarVerifiedAt": "2026-12-09",
+      "dailyBlocked": "2026-12-18 유호님 결정으로 유튜브 신규 제작과 게시 보류. 기존 영상과 계정, 성과 수집 유지. 자동 재개하지 않음."
     },
     "lab-br-youtube": {
       "brand": "LAB",
@@ -533,7 +533,8 @@
           "노래"
         ]
       },
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "브라질 전용 원작만 2주간 최대 6편 시험. 유튜브편성확인 표를 따르고 2027-01-01 14:00 KST부터 신규 제작과 게시 보류. 번역판 자동 편성 금지.",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정",
@@ -1209,7 +1210,7 @@
       "language": "en",
       "timeZone": "Asia/Seoul",
       "previousDailyLine": "LAB 나라별",
-      "dailyOff": "SYNK 엔터테인먼트 보이그룹 NOCTIN 공식 유튜브 채널(2026-12-09 휴면 LAB 캐나다 전환 · 매일 판 밖)",
+      "dailyOff": "NOCTIN 공식 유튜브 채널. 2026-12-18부터 공식 발매 때만 운영하고 별도 정기 제작은 하지 않는다.",
       "postRoute": "youtube-studio",
       "postRouteVerified": true,
       "postRoutePolicy": "browser-tos-prohibited",
@@ -1301,7 +1302,8 @@
       "metricsState": "unconfirmed",
       "publicProfileComplete": true,
       "profileCheckedAt": "2026-12-09",
-      "profileCheckNote": "2026-12-09 유호님 승인으로 휴면 LAB 뉴질랜드 유튜브(구독자 0 · 기존 쇼츠 13편 비공개 전환)를 오리지널 5종 전용 채널(@synkoriginals)로 전환하고 몽글 정본 아바타·SYNK Entertainment 배너·워터마크·영문 소개·링크·대한민국 국가·키워드 및 공개 HTTP 200을 확인했다."
+      "profileCheckNote": "2026-12-09 유호님 승인으로 휴면 LAB 뉴질랜드 유튜브(구독자 0 · 기존 쇼츠 13편 비공개 전환)를 오리지널 5종 전용 채널(@synkoriginals)로 전환하고 몽글 정본 아바타·SYNK Entertainment 배너·워터마크·영문 소개·링크·대한민국 국가·키워드 및 공개 HTTP 200을 확인했다.",
+      "dailyBlocked": "2026-12-18 유호님 결정으로 유튜브 신규 제작과 게시 보류. 기존 영상과 계정, 성과 수집 유지. 자동 재개하지 않음."
     },
     "lab-py-youtube": {
       "brand": "LAB",
@@ -1377,7 +1379,7 @@
       "language": "en",
       "timeZone": "Asia/Seoul",
       "previousDailyLine": "LAB 나라별",
-      "dailyOff": "SYNK 엔터테인먼트 걸그룹 RIVET 공식 유튜브 채널(2026-12-09 휴면 LAB 호주 전환 · 매일 판 밖)",
+      "dailyOff": "RIVET 공식 유튜브 채널. 2026-12-18부터 공식 발매 때만 운영하고 별도 정기 제작은 하지 않는다.",
       "postRoute": "youtube-studio",
       "postRouteVerified": true,
       "postRoutePolicy": "browser-tos-prohibited",
@@ -1508,7 +1510,8 @@
           "손글씨이름"
         ]
       },
-      "dailyLine": "LAB 영어",
+      "previousDailyLine": "LAB 영어",
+      "dailyOff": "미국 전용 원작만 2주간 최대 4편 시험. 유튜브편성확인 표를 따르고 2027-01-01 14:00 KST부터 신규 제작과 게시 보류. 번역판 자동 편성 금지.",
       "lineNote": "2026-11-26 유호님 결정(「LAB 나라별 유튜브 2주 점검」에서 「그대로 이어 가기」) — 영어 원본(E편)을 이 채널 현지 21:00 칸에 먼저 올린다. 11-21에 임시로 시작한 방식을 그대로 굳혔다. 13:00 나라별 돌림 칸은 닫아 둔다(dailyTimesFrom 「미정」 = 맨 끝 칸만 연다). 21:00 칸은 원장 형식 이름이 노래지만 E편이 채운다(dailyFormatsFrom 노래 = E편 첫날). 씨앗(rotationSeed)은 켜지 않는다 — E편은 돌림 원본이 아니다. 11-20까지는 LAB 나라별 줄(13:00 US 판본)",
       "dailyFrom": "2026-11-12",
       "dailyTimesFrom": "미정",
@@ -1850,7 +1853,8 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-18 유튜브 번역본 자동 편성 종료. 현지 전용 원작만 별도 검토.",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정"
@@ -1901,7 +1905,8 @@
           "노래"
         ]
       },
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-18 유튜브 번역본 자동 편성 종료. 현지 전용 원작만 별도 검토.",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정",
@@ -2015,7 +2020,8 @@
           "노래"
         ]
       },
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-18 유호님 결정으로 유튜브 신규 제작과 게시 보류. 기존 영상과 계정, 성과 수집 유지. 자동 재개하지 않음.",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
         "노래": "미정",
@@ -2094,7 +2100,8 @@
       "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
       "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
       "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
-      "avatarVerifiedAt": "2026-12-09"
+      "avatarVerifiedAt": "2026-12-09",
+      "dailyBlocked": "2026-12-18 유호님 결정으로 유튜브 신규 제작과 게시 보류. 기존 영상과 계정, 성과 수집 유지. 자동 재개하지 않음."
     },
     "lab-np-youtube": {
       "brand": "LAB",
@@ -2146,13 +2153,14 @@
         "이야기",
         "노래"
       ],
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-18 유호님 결정으로 유튜브 신규 제작과 게시 보류. 기존 영상과 계정, 성과 수집 유지. 자동 재개하지 않음.",
       "dailyFrom": "2026-12-04",
       "dailyFormatsFrom": {
         "노래": "미정"
       },
       "postRoute": "workspace",
-      "postRouteVerified": "첫판",
+      "postRouteVerified": true,
       "postRoutePolicy": "official-api",
       "metricsRoute": "server",
       "metricsState": "reading",
@@ -2160,7 +2168,9 @@
       "profileCheckNote": "2026-12-03 개설한 날 공개 화면에서 배너 · LAB 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크(SYNK LAB)를 확인했다. 거주 국가 네팔로 「설정 저장됨」 확인. 첫 판은 13:00 이야기 칸 하나만 걸고(postRouteVerified 「첫판」), 나간 판을 공개 화면에서 확인하면 true로 바꾼다. 같은 날 저녁 작업실 라이브 API에서 YouTube 직접 자동 게시(빠진 권한 없음)와 정기 수집 연결이 켜져 있음을 확인했다. 기록 docs/마케팅/LAB_5개국보강_20261203/README.md",
       "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
       "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
-      "avatarVerifiedAt": "2026-12-09"
+      "avatarVerifiedAt": "2026-12-09",
+      "postRouteVerificationNote": "2026-12-18 첫 편 TARH60-hcws의 @synklabnepal 공개를 확인했다. 이 확인은 신규 제작 재개 승인이 아니다.",
+      "dailyBlocked": "2026-12-18 유호님 결정으로 유튜브 신규 제작과 게시 보류. 기존 영상과 계정, 성과 수집 유지. 자동 재개하지 않음."
     },
     "lab-uz-youtube": {
       "brand": "LAB",
@@ -2218,7 +2228,8 @@
           "노래"
         ]
       },
-      "dailyLine": "LAB 나라별",
+      "previousDailyLine": "LAB 나라별",
+      "dailyOff": "2026-12-18 유호님 결정으로 유튜브 신규 제작과 게시 보류. 기존 영상과 계정, 성과 수집 유지. 자동 재개하지 않음.",
       "dailyFrom": "2026-12-04",
       "dailyFormatsFrom": {
         "노래": "미정",
@@ -2295,7 +2306,8 @@
       "profileCheckNote": "2026-12-03 개설한 날 공개 화면에서 배너 · LAB 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크(SYNK LAB)를 확인했다. 유튜브 거주 국가 목록(129개국)에 우즈베키스탄이 없어 기본값을 그대로 둠. 첫 판은 13:00 이야기 칸 하나만 걸고(postRouteVerified 「첫판」), 나간 판을 공개 화면에서 확인하면 true로 바꾼다. 같은 날 저녁 작업실 라이브 API에서 YouTube 직접 자동 게시(빠진 권한 없음)와 정기 수집 연결이 켜져 있음을 확인했다. 기록 docs/마케팅/LAB_5개국보강_20261203/README.md",
       "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
       "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
-      "avatarVerifiedAt": "2026-12-09"
+      "avatarVerifiedAt": "2026-12-09",
+      "dailyBlocked": "2026-12-18 유호님 결정으로 유튜브 신규 제작과 게시 보류. 기존 영상과 계정, 성과 수집 유지. 자동 재개하지 않음."
     },
     "lab-vn-instagram": {
       "brand": "LAB",
@@ -3960,7 +3972,7 @@
       "publisher": "direct-after-connection",
       "connection": "needs-oauth-verification",
       "loginVerifiedAt": "2026-11-09",
-      "dailyOff": "PULSE 채널이라 매일 판이 아니다. 11-09의 게시 · 예약 금지는 11-17에 풀었다(유호님 「유튜브 게시 금지 풀어. 낡은 규칙이야」). PULSE 영어 편을 주 2편 올린다. 게시 연결은 아직 검증 전",
+      "dailyOff": "2026-12-18 주력 4곳 중 PULSE. 매일 돌림 밖에서 아티스트와 무대를 우선 제작한다. 캐릭터 영상 중복 배포 금지. 공식 발매 일정과 게시 연결 확인.",
       "profileStatus": "owner-verified; approved-logo-current-bio-homepage-saved; banner-C-lamp-applied-20261118; phone-verification-deferred; english-first-description-and-link-en-20261113; 2026-12-08-description-updated-to-3axis-roster(4팀-16명·오리지널-5종·브랜드-맞춤)+casting-book-link-added-and-public-reread-verified; 2026-12-09-channel-links-unified-to-go-pulse(https://synk.im/go/pulse/)+en-casting-book(https://synk.im/en/pulse/casting/)-published-and-public-reread-verified; 2026-12-09-description-updated-to-2teams-8idols(RIVET,NOCTIN)-3solos(윤슬,노아,시우)-5characters+en-casting-link-published-and-public-reread-verified; 2026-12-09-home-tab-enabled-trailer-noctin-ateIWyyKIic-returning-rivet-EOUr1dv8cgg-published-verified; 2026-12-15-public-shorts-audited-zero-old-face-idol-videos-new-rivet-AQSesHhCqWU-noctin-nc0wngklxjw-top2-verified",
       "profileEvidence": "프로필설정_20261108/README.md",
       "loginIdentityRef": "unmet23",

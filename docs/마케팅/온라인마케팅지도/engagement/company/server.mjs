@@ -60,6 +60,8 @@ import { createPulseAutoReplyService } from './pulse-auto-reply.mjs';
 import { createPulseFeatures } from './pulse-features.mjs';
 import { createPulsePeople } from './pulse-people.mjs';
 import { createPulsePeopleRoutes } from './pulse-people-routes.mjs';
+import { createShiftTrainers } from './shift-trainers.mjs';
+import { createShiftTrainerRoutes } from './shift-trainers-routes.mjs';
 import { receivePeopleImage, commitPeopleImage, discardPeopleImage, removePeopleImageFile } from './pulse-people-media.mjs';
 import { createMediaTrash } from './studio-media-trash.mjs';
 import { createPulseCapacity } from './pulse-capacity.mjs';
@@ -835,6 +837,9 @@ export function createCompanyApp(options={}) {
   const pulseCrmRoutes=createPulseCrmRoutes({service:pulseCrm,body,send,session,origin,audit,isStopped:()=>stopRequested});
   // 명단 그림(조각 ③): 작업실 파일 자리(studio-media)에 두고 같은 내주기(serveStudioMedia — 버킷에서 받아 놓기 · nosniff · sandbox)를 쓴다.
   const pulsePeopleRoutes=createPulsePeopleRoutes({service:pulsePeople,body,send,session,origin,audit,isStopped:()=>stopRequested,media:{receive:req=>receivePeopleImage(req,store.directory),commit:upload=>commitPeopleImage(upload,store.directory),discard:upload=>discardPeopleImage(upload,store.directory),remove:name=>removePeopleImageFile(store.directory,name),serve:(req,res,doc,authorize)=>serveStudioMedia(req,res,store.directory,doc,authorize)}});
+  // SHIFT 강사 명부(관리자만, 체험 막음). docs/SHIFT/강사관리와_모집공고_설계_20261218.md
+  const shiftTrainers=createShiftTrainers({store,clock});
+  const shiftTrainerRoutes=createShiftTrainerRoutes({service:shiftTrainers,body,send,session,origin,audit,isStopped:()=>stopRequested});
   const publicationLinkSchedule=options.publicationLinkSchedule??(workroomScheduleEnabled&&options.schedule!==false);
   // Validated with the other schedule options before opening data.
   const linksRuntime=runtimeJob('links',publicationLinkSchedule,60000),performanceRuntime=runtimeJob('performance',publicationPerformanceSchedule,60000);
@@ -2101,6 +2106,7 @@ export function createCompanyApp(options={}) {
       throw httpError('공유 링크 요청을 확인해 주세요.',405);
     }
     if((path==='/api/pulse-people'||path.startsWith('/api/pulse-people/'))&&await pulsePeopleRoutes(req,res,{url,demoRequest}))return;
+    if((path==='/api/shift-trainers'||path.startsWith('/api/shift-trainers/'))&&await shiftTrainerRoutes(req,res,{url,demoRequest}))return;
     if(path==='/trial-feedback'&&['GET','HEAD'].includes(method)){res.writeHead(302,{Location:'/trial-feedback/','Cache-Control':'no-store'});res.end();return;}
     if(path==='/api/client-search'){
       if(!auth)throw httpError('먼저 로그인해 주세요.',401);
@@ -2444,7 +2450,7 @@ export function createCompanyApp(options={}) {
       if(sceneRequestsRoute)return send(res,200,clientProjects.sceneRequests(user,sceneRequestsRoute[1],input));
       const scheduleRoute=path.match(/^\/api\/client-projects\/([a-f0-9-]{36})\/schedule$/);
       if(scheduleRoute)return send(res,200,clientProjects.schedule(user,scheduleRoute[1],input));
-      if(path==='/api/client-projects')return send(res,201,clientProjects.save(user,input));
+      /* 크몽 주문으로 방 열기(12-18): kmong 칸이 있으면 프로젝트와 크몽 선결제를 한 트랜잭션에 적는다(pulse-studio.mjs createKmongProject). */ if(path==='/api/client-projects')return send(res,201,input&&typeof input==='object'&&!Array.isArray(input)&&Object.hasOwn(input,'kmong')?pulseStudio.createKmongProject(user,input):clientProjects.save(user,input));
       const pulseStudioRoute=path.match(/^\/api\/client-projects\/([a-f0-9-]{36})\/studio$/);
       // 작업 소식을 거두면 기록은 트랜잭션 안에서 빠지고, 지울 그림 파일(removed)은 커밋 뒤 여기서 지운다(운영 조각 4 — 기록 먼저 · 파일 나중). 응답에는 싣지 않는다.
       if(pulseStudioRoute){const {removed,...result}=pulseStudio.staffMutate(user,pulseStudioRoute[1],input);for(const file of removed||[])await pulseRequests.discardProjectFile(file).catch(()=>{});return send(res,200,result);}
@@ -3536,6 +3542,12 @@ export function createCompanyApp(options={}) {
         const rows=store.all('crmInquiryMeta');
         return send(res,200,{byId:Object.fromEntries(rows.map(r=>[r.id,r]))});
       }
+      // 솔리오 글에 함께 온 화면 사진(관리자만, solio-feedback.mjs). 받은 JPG 그대로 내준다(no-store · nosniff)
+      const inquiryShot=path.match(/^\/api\/website-inquiries\/([a-f0-9]{64})\/shots\/([0-2])$/);
+      if(inquiryShot){
+        if(demoRequest||url.search)throw httpError('실제 작업실의 문의 접수 주소를 확인해 주세요.');
+        return send(res,200,websiteInquiries.shot(user,inquiryShot[1],Number(inquiryShot[2])),'image/jpeg');
+      }
       if(path==='/api/website-inquiries'||/^\/api\/website-inquiries\/[^/]+$/.test(path)){
         if(demoRequest||url.search)throw httpError('실제 작업실의 문의 접수 주소를 확인해 주세요.');
         return send(res,200,path==='/api/website-inquiries'?{...websiteInquiries.workspace(user),schedulerEnabled:automationHealthSchedule}:websiteInquiries.get(user,path.split('/').at(-1)));
@@ -3614,6 +3626,7 @@ export function createCompanyApp(options={}) {
     const files={'/automation-health.js':['public/automation-health.js','text/javascript; charset=utf-8'],'/automation-health.css':['public/automation-health.css','text/css; charset=utf-8'],'/weekly-summary.js':['public/weekly-summary.js','text/javascript; charset=utf-8'],'/weekly-summary.css':['public/weekly-summary.css','text/css; charset=utf-8'],'/studio.js':['public/studio.js','text/javascript; charset=utf-8'],'/studio.css':['public/studio.css','text/css; charset=utf-8'],'/studio-review.js':['public/studio-review.js','text/javascript; charset=utf-8'],'/studio-review.css':['public/studio-review.css','text/css; charset=utf-8'],'/studio-board.js':['public/studio-board.js','text/javascript; charset=utf-8'],'/studio-board.css':['public/studio-board.css','text/css; charset=utf-8'],'/benchmark.js':['public/benchmark.js','text/javascript; charset=utf-8'],'/benchmark.css':['public/benchmark.css','text/css; charset=utf-8'],'/content.js':['public/content.js','text/javascript; charset=utf-8'],'/content.css':['public/content.css','text/css; charset=utf-8'],'/wordmark.svg':['public/wordmark.svg','image/svg+xml'],'/pages.css':['public/pages.css','text/css; charset=utf-8'],'/dialogs.css':['public/dialogs.css','text/css; charset=utf-8'],'/':['public/index.html','text/html; charset=utf-8'],'/app.js':['public/app.js','text/javascript; charset=utf-8'],'/style.css':['public/style.css','text/css; charset=utf-8'],'/font.woff2':['../../../../브랜드_폰트/SUIT/SUIT-Variable.woff2','font/woff2'],'/inter.ttf':['../../../../브랜드_폰트/InterTight/InterTight-Regular.ttf','font/ttf'],'/inter-semibold.ttf':['../../../../브랜드_폰트/InterTight/InterTight-SemiBold.ttf','font/ttf'],'/mono.ttf':['../../../../브랜드_폰트/DM_Mono/DMMono-Regular.ttf','font/ttf'],'/brand-logo.svg':['public/brand-logo.svg','image/svg+xml'],'/favicon.svg':['public/favicon.svg','image/svg+xml']};
     if(tipShareRoutes)Object.assign(files,{'/tip-shares.js':['public/tip-shares.js','text/javascript; charset=utf-8'],'/tip-shares.css':['public/tip-shares.css','text/css; charset=utf-8']});
     if(collectedRoutes)Object.assign(files,{'/collected.js':['public/collected.js','text/javascript; charset=utf-8'],'/collected.css':['public/collected.css','text/css; charset=utf-8']});
+    Object.assign(files,{'/shift-trainers.js':['public/shift-trainers.js','text/javascript; charset=utf-8'],'/shift-trainers.css':['public/shift-trainers.css','text/css; charset=utf-8']});
     if(workflowBoardRoutes)Object.assign(files,{'/workflow-board.js':['public/workflow-board.js','text/javascript; charset=utf-8'],'/workflow-board.css':['public/workflow-board.css','text/css; charset=utf-8']});
     if(opsApprovalRoutes)Object.assign(files,{'/ops-approvals.js':['public/ops-approvals.js','text/javascript; charset=utf-8'],'/ops-approvals.css':['public/ops-approvals.css','text/css; charset=utf-8']});
     if(rsiHealthRoutes)Object.assign(files,{'/rsi-health.js':['public/rsi-health.js','text/javascript; charset=utf-8'],'/rsi-health.css':['public/rsi-health.css','text/css; charset=utf-8']});
@@ -3659,7 +3672,7 @@ export function createCompanyApp(options={}) {
     files['/entry/']=['public/entry/index.html','text/html; charset=utf-8'];
     files['/entry/entry.mjs']=['public/entry/entry.mjs','text/javascript; charset=utf-8'];
     files['/entry/entry.css']=['public/entry/entry.css','text/css; charset=utf-8'];
-    for(const file of ['production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','app.mjs','views.mjs','casting-view.mjs','casting-catalog.mjs','films-view.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','push-sw.js','sw.js','motion.mjs','request-data.mjs','request-flow.mjs','request-backend.mjs','request-draft.mjs','film-views.mjs','film-home.mjs','hall.mjs','film-review.mjs','room-view.mjs','marketing-view.mjs','people-view.mjs','people-roster-view.mjs','desk-view.mjs','results-board-view.mjs','demo-film.mjs','i18n.mjs','i18n/en.mjs','staff-helpers.mjs','staff-crm-view.mjs','staff-admin-view.mjs','share-view.mjs','casting-choice.mjs','locale-menu.mjs','ledger-view.mjs','persona-view.mjs','my-models.mjs','brand-desk-view.mjs','boot-locale.js'])files['/pulse-app/'+file]=['public/pulse-app/'+file,'text/javascript; charset=utf-8'];
+    for(const file of ['production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','app.mjs','views.mjs','casting-view.mjs','casting-catalog.mjs','films-view.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','push-sw.js','sw.js','motion.mjs','request-data.mjs','request-flow.mjs','request-backend.mjs','request-draft.mjs','film-views.mjs','film-home.mjs','hall.mjs','film-review.mjs','room-view.mjs','marketing-view.mjs','people-view.mjs','people-roster-view.mjs','desk-view.mjs','results-board-view.mjs','demo-film.mjs','i18n.mjs','i18n/en.mjs','staff-helpers.mjs','staff-crm-view.mjs','entry-code.mjs','staff-admin-view.mjs','share-view.mjs','casting-choice.mjs','locale-menu.mjs','ledger-view.mjs','persona-view.mjs','my-models.mjs','brand-desk-view.mjs','boot-locale.js'])files['/pulse-app/'+file]=['public/pulse-app/'+file,'text/javascript; charset=utf-8'];
     if(!pulseMarketing)delete files['/pulse-app/marketing-view.mjs'];
     // 의뢰 흐름(2026-11-04) 스타일 · 그림. 영상 둘은 mp4라 git 밖 — 운영 원문은 회사 릴리스 후보(완성 광고 영상과 같은 길).
     for(const file of ['slate.css','slate-screens.css','slate-legacy.css','film.css','film-legacy.css','staff.css'])files['/pulse-app/'+file]=['public/pulse-app/'+file,'text/css; charset=utf-8'];

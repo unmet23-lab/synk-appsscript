@@ -286,6 +286,18 @@
 .tr-note{margin:14px 0 6px}
 .tr-stale{font-style:normal;font-weight:600;color:var(--berry)}
 .tr-source{display:block;margin:2px 0 4px;color:var(--ink-3);font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+/* 1차안 대표 검수 창(12-18): 손님 방과 같은 순서의 컷 목록. 그림은 왼쪽 작은 세로 칸, 올린 뒤 고친 컷은 왼쪽 선으로만 표시한다. */
+.desk-review-cuts{display:grid;gap:0;margin:14px 0 16px;padding:0;list-style:none;border-top:1px solid var(--hair-p);max-height:52vh;overflow:auto}
+.desk-review-cuts li{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--hair-p)}
+.desk-review-cuts li:not(:has(img)){grid-template-columns:1fr}
+.desk-review-cuts img{width:72px;aspect-ratio:9/16;object-fit:cover;background:var(--paper-3)}
+.desk-review-cuts b{display:block;font-size:14px;font-weight:700;color:var(--ink)}
+.desk-review-cuts small{display:block;margin:2px 0 6px;font-size:12.5px;color:var(--ink-3)}
+.desk-review-cuts p{margin:0 0 4px;font-size:13.5px;line-height:1.55;color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere}
+.desk-review-cuts li.is-changed{padding-left:10px;border-left:3px solid var(--berry)}
+.desk-review-cuts li.is-changed small{color:var(--berry);font-weight:600}
+.desk-review-note{margin:10px 0 0;padding:10px 14px;border-left:3px solid var(--hair-p);background:var(--paper-3);font-size:13.5px;line-height:1.55;color:var(--ink-2);white-space:pre-wrap}
+.desk-review-tr{margin:4px 0 0;font-size:12.5px;line-height:1.5;color:var(--ink-3);overflow-wrap:anywhere}
 .desk-files li{padding:4px 0}
 .desk-files a{color:var(--berry)}
 .desk-brief h1{margin:0 0 18px;font-size:clamp(28px,3vw,44px);font-weight:680;letter-spacing:-.04em;line-height:1.12}

@@ -28,9 +28,9 @@ const WSCMD_KIND_LABELS = {
 
 // 명령창 줄 앞의 종류 그림(여섯째 판, 한 줄 40px). 제목 글자로 고르지 않는다(이름에 「운영」, 「강의」가 들어 있으면 엉뚱한 그림이 붙었다).
 // 메뉴는 탭 이름으로 사이드바와 같은 그림을, 검색 결과는 종류로, 빠른 실행은 할 일 이름으로 고르고, 없으면 여는 그림이다
-const WSCMD_TAB_GLYPHS = { home: 'office', crm: 'people', messenger: 'chat', social: 'sns', workroom: 'make', members: 'person', research: 'collect', path: 'flag', lectures: 'lecture', admin: 'admin', 'ops-approvals': 'approvals', 'origin-board': 'board', 'ops-health': 'health', settings: 'settings' };
+const WSCMD_TAB_GLYPHS = { home: 'office', crm: 'people', messenger: 'chat', social: 'sns', workroom: 'make', members: 'person', research: 'collect', path: 'flag', lectures: 'lecture', trainers: 'trainer', admin: 'admin', 'ops-approvals': 'approvals', 'origin-board': 'board', 'ops-health': 'health', settings: 'settings' };
 const WSCMD_KIND_GLYPHS = { customer: 'people', project: 'film', inquiry: 'web', path: 'flag', lecture: 'lecture', member: 'person', channel: 'chat' };
-const WSCMD_ACTION_GLYPHS = { 'daily-wrapup': 'wrap', 'crm-customers': 'people', 'crm-reminders': 'clock', 'new-project': 'film', 'origin-directive': 'flag', 'origin-board': 'board', 'ops-health': 'health', 'research-hub': 'collect', 'my-stories': 'make', 'pulse-deep-search': 'search' };
+const WSCMD_ACTION_GLYPHS = { 'daily-wrapup': 'wrap', 'crm-customers': 'people', 'crm-reminders': 'clock', 'new-project': 'film', 'origin-directive': 'flag', 'origin-board': 'board', 'ops-health': 'health', 'research-hub': 'collect', 'trainers-roster': 'trainer', 'trainers-postings': 'collect', 'trainers-new': 'trainer', 'my-stories': 'make', 'pulse-deep-search': 'search' };
 function wscmdGlyph(name) {
   if (typeof workspaceShellGlyph !== 'function') return '';
   return `<span class="v6-cmd-g" aria-hidden="true">${workspaceShellGlyph(name || 'open')}</span>`;
@@ -67,6 +67,14 @@ function wscmdQuickActions() {
   if (canResearch) {
     list.push({ id: 'research-hub', title: '수집함 열기', subtitle: '공유한 게시물, 수집 자료, 오늘 트렌드 통합 보기', badge: '이동' });
   }
+  // ACADEMY 강사(12-18): 관리자만, 체험 화면에는 없다. 화면 파일(shift-trainers.js)이 있을 때만 보인다
+  const canTrainers = typeof isAdmin === 'function' && isAdmin() && !(typeof isDemoMode === 'function' && isDemoMode())
+    && typeof trainersPage === 'function' && (typeof waViewAllowed !== 'function' || waViewAllowed('trainers'));
+  if (canTrainers) {
+    list.push({ id: 'trainers-roster', title: '강사 명부 열기', subtitle: '출강할 강사의 과목, 지역, 강사료, 다음 할 일을 봐요', badge: '이동', keywords: '강사 명부 아카데미 강사 academy shift 시프트 출강' });
+    list.push({ id: 'trainers-postings', title: '강사 모집 공고 열기', subtitle: '매일 모은 외부 강사 모집 공고와 우리 강사를 견줘 봐요', badge: '이동', keywords: '강사 모집 공고 출강 강사 채용 아카데미' });
+    list.push({ id: 'trainers-new', title: '새 강사 추가', subtitle: '강사 명부에 새 강사를 적어요', badge: '실행', keywords: '강사 추가 새 강사 등록 명부' });
+  }
   if (typeof waViewAllowed === 'function' && waViewAllowed('workroom', 'stories')) {
     list.push({ id: 'my-stories', title: '내 글감과 제보 열기', subtitle: '직접 올릴 소재와 독자 제보를 정리하는 화면으로 이동해요', badge: '이동' });
   }
@@ -84,6 +92,7 @@ function wscmdLocalMenus(q) {
     // 메뉴 이름이 부서 이름으로 바뀐 뒤에도 손에 익은 옛 이름과 한글 발음으로 찾아지게 한다(2026-12-15 부서 이름)
     path: 'path 패스 라이프 상담 정착 유학 유학생',
     lectures: 'shift 시프트 아카데미 강의 특강',
+    trainers: '강사 명부 강사 모집 공고 아카데미 강사 academy shift 시프트 출강 trainers',
     members: '사람 조직 직원',
     crm: '고객 고객관리 통합함 문의 유학 상담 프로젝트',
     research: '수집함 공유한 게시물 수집 자료 오늘 트렌드 팁 공모전',
@@ -253,6 +262,8 @@ function wscmdRunAction(actionId) {
   if (actionId === 'origin-board') { selectWorkspaceView('origin-board'); render(); window.scrollTo(0, 0); return; }
   if (actionId === 'ops-health') { selectWorkspaceView('ops-health'); render(); return; }
   if (actionId === 'research-hub') { selectWorkspaceView('research'); render(); return; }
+  if (actionId === 'trainers-roster' || actionId === 'trainers-postings') { selectWorkspaceView('trainers', actionId === 'trainers-postings' ? 'postings' : 'roster'); render(); return; }
+  if (actionId === 'trainers-new') { if (typeof trainersNew === 'function') trainersNew(); return; }
   if (actionId === 'my-stories') { selectWorkspaceView('workroom', 'stories'); render(); return; }
   if (actionId === 'toggle-theme') {
     const cur = document.documentElement?.dataset?.lobbyTheme === 'paper' ? 'paper' : 'night';

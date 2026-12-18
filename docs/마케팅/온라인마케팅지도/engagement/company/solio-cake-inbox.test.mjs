@@ -25,6 +25,24 @@ function fixture(t){
   return {web:()=>api,user,post:(v,h)=>call(publicPath,v,null,h),a,b,rows,writes,tick:n=>{clock+=n;},restart(){api=createCakeInbox(ops);},
     open:(id=a)=>user({action:'open',revision:'new'},id)};
 }
+// 무작위 링크에는 우연히 paid 같은 글자가 섞일 수 있다. 링크는 발급값과
+// 형식을 따로 검증하고 다른 모든 필드와 중첩된 값에는 기존 검사를 적용한다.
+function assertInquiryOnly(rows,issued){
+  assert.equal(rows.size,1);
+  const [{link,...data}]=rows.values();
+  assert.match(link,/^[A-Za-z0-9_-]{32}$/);
+  assert.equal(link,issued);
+  assert.doesNotMatch(JSON.stringify(data),/payment|paid|acorn|balance|금액|입금/);
+}
+test('문의 링크에 우연히 paid가 섞여도 중첩된 결제 필드와 값은 구별한다',()=>{
+  const link='abcpaid'+'Z'.repeat(25);
+  const check=(item,issued=link)=>assertInquiryOnly(new Map([['a',{link,rows:[item]}]]),issued);
+  check({fields:null});
+  assert.throws(()=>check({paid:false}),assert.AssertionError);
+  assert.throws(()=>check({fields:{note:'입금'}}),assert.AssertionError);
+  assert.throws(()=>check({link:'payment'}),assert.AssertionError);
+  assert.throws(()=>check({},'Z'.repeat(32)),assert.AssertionError);
+});
 test('문의, 재시작, 응답 재시도와 조회에서 결제 상태 변경도 없고 다른 회원에게 노출되지 않는다',async t=>{
   const f=fixture(t);
   assert.equal((await f.user(undefined,'')).status,401);
@@ -45,7 +63,7 @@ test('문의, 재시작, 응답 재시도와 조회에서 결제 상태 변경�
   assert.deepEqual(await f.post(request),reply);
   assert.equal((await f.post({...request,amount:3})).status,409);
   assert.deepEqual([...new Set(f.writes)],['solioCakeLinksV1']);
-  assert.doesNotMatch(JSON.stringify([...f.rows.values()]),/payment|paid|acorn|balance|금액|입금/);
+  assertInquiryOnly(f.rows,link);
 });
 test('날짜, 동의, 출처와 필드 검사 후 저장하고 다른 본문을 같은 키로 제출하면 거절한다',async t=>{
   const f=fixture(t),{link}=await f.open(),request=sample(link);

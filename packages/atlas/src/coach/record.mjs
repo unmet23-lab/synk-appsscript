@@ -128,16 +128,24 @@ export async function openTrail({
     unsent: (limit, skip, options) => record.unsent(limit, skip, options),
     // 요약을 받을 기준(GET · POST의 since) — 판 묶음 · 줄 차례 · 세대 표지(§18-5-4).
     since: () => record.since(),
-    receive: answer =>
-      record.receive({
+    receive: answer => {
+      // 세대가 맞지 않아 받지 않은 체험 표시 앱 사건(appRejected { ids, code } — 계정 잇기 설계 D7)도 그 번호만 버린다. 까닭은 부모 · 판 거절이
+      // 없을 때만 그 코드로 남긴다(한 답에 까닭이 여럿이면 앞의 것).
+      const apart = Array.isArray(answer?.appRejected?.ids) ? answer.appRejected.ids : [];
+      const code = answer?.rejectedCode ?? (apart.length ? answer.appRejected.code : null);
+      return record.receive({
         accepted: answer?.accepted ?? [],
         clamped: answer?.clamped ?? [],
-        rejected: answer?.rejected ?? [],
+        rejected: [...(answer?.rejected ?? []), ...apart],
         // 서버가 뺀 까닭(200 답의 rejectedCode — EVENT_LINK 등) — 계기 코드가 맞게 그대로 넘긴다. 없으면 기록부의 기본(옛 동의 판).
-        ...(answer?.rejectedCode ? { rejectedCode: answer.rejectedCode } : {}),
+        ...(typeof code === 'string' && code ? { rejectedCode: code } : {}),
         summary: answer?.summary ?? null,
         serverTime: answer?.serverTime ?? null,
-      }),
+      });
+    },
+    // 올리기 몸의 apps와 답의 apps 따라잡기(계정 잇기 설계 D7 — 기록부 appsOf · catchUpApps).
+    appsOf: () => record.appsOf(),
+    catchUpApps: apps => record.catchUpApps(apps),
     heldEvent: id => record.heldEvent(id),
     heldEvents: () => record.heldEvents(),
     // 받은 표지 — 서버가 받은 사건의 서버 순번(아직 받지 않았으면 undefined). 판 응답 목록이 상한에서 멈춘 읽기가 닿지 못한 내 응답을 가른다(§22-5).

@@ -143,7 +143,7 @@ test('when the window refuses to leave (PC Workspace app) the customer is told t
   const stuck=routingGlobals({leaves:false}),f=accessFormFixture({globals:stuck});f.handle(customer);
   const sent=await f.submit('wa-code',{code:token});await settle();
   assert.deepEqual(stuck.waits,[2000]);
-  assert.match(sent.error.textContent,/^PULSE 고객 초대예요\. 고객 방이 열리지 않았다면 .*workspace\.example\.test\/pulse-app\/ 을 열고 「담당자에게 받은 링크로 열기」에 붙여 넣어 주세요\.$/);
+  assert.match(sent.error.textContent,/^PULSE 고객 초대예요\. 고객 방이 열리지 않았다면 .*workspace\.example\.test\/pulse-app\/ 을 열고 「초대코드로 열기」에 넣어 주세요\.$/);
   assert.doesNotMatch(sent.error.textContent,new RegExp(token),'the invite code itself is not repeated on screen');
   const link=accessFormFixture({globals:routingGlobals({leaves:false})});link.handle(customer);
   link.run("state.authMode='join';state.authToken='"+token+"';waInspectInvite()");await settle();
@@ -300,8 +300,9 @@ test('resize before the app state script loads does not break workspace initiali
 
 test('people remains available within the server member scope for every signed-in role',()=>{
   // 오프라인 한국어 학원(수업 · 학생 관리 · 회사 안내)은 2026-12-16에 화면까지 걷어 냈다(WORKSPACE.md#offline-korean-removed-20261216).
+  // ACADEMY 강사(12-18)는 관리자에게만 메뉴 줄이 있다(강사 연락처와 강사료가 있어서)
   for(const [role,count] of [['admin',3],['manager',0],['member',0],['viewer',0]]){
-    const f=fixture(role);assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research']);
+    const f=fixture(role);assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research',...(role==='admin'?['trainers']:[])]);
     assert.equal(f.run('workspaceUtilityTabs().length'),count);
     f.run("selectWorkspaceView('members');syncWorkspaceLocation()");
     assert.equal(f.state.tab,'members');assert.equal(f.location.searchParams.get('tab'),'members');
@@ -322,7 +323,7 @@ test('the shared posts screen opens only for admins and keeps its address',()=>{
 
 test('server computed admin access includes all company tabs',()=>{
   const f=fixture('admin');f.state.user.workspaceAccess=workspaceAccess({...f.state.user,active:true});
-  assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research','path','lectures']);
+  assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research','path','lectures','trainers']);
   assert.deepEqual(Array.from(f.run('workspaceUtilityTabs().map(row=>row[0])')),['admin','ops-health','settings']);
   // 보관 목록이 없어져 열 수 있는 목록(이동 허용과 제목 찾기)이 곧 메뉴다.
   assert.deepEqual(Array.from(f.run('workspaceOpenableTabs().map(row=>row[0])')),Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')));

@@ -149,7 +149,9 @@ function verifyPinnedBinary({
     if (Number(st.size) !== pin.size) return unavailable('BINARY_SIZE_MISMATCH');
     const key = `${binPath}\0${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`;
     if (verifiedBinaryCache.get(key) !== sha256) {
-      if (sha256FileSync(binPath) !== sha256) return unavailable('BINARY_HASH_MISMATCH');
+      // Bound the cold Windows read buffer. The digest still covers every byte through EOF.
+      const readOptions = platform === 'win32' ? { chunkSize: 512 * 1024 } : undefined;
+      if (sha256FileSync(binPath, readOptions) !== sha256) return unavailable('BINARY_HASH_MISMATCH');
       remember(verifiedBinaryCache, key, sha256);
     }
     return { available: true, binPath, sha256, size: pin.size, protocolVersion };

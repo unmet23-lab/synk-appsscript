@@ -82,7 +82,10 @@ function createAccountClient({ url, anonKey, product, appVersion = '0.2.0', getA
         messages[code] || (data?.error?.message !== code && data?.error?.message) || '계정 정보를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.',
         response.status === 429 || response.status >= 500,
         // ids: 서버가 짚은 사건 번호(409 EVENT_REVISION · EVENT_CONFLICT — Atlas 새 기록 길의 기기가 그 번호만 버린다).
-        { status: response.status, revision: data?.revision, ...(Array.isArray(data?.ids) ? { ids: data.ids } : {}) });
+        // gen · version · doc: 앱 세대와 앱 문서(409 APP_GEN은 지금 세대, APP_STATE_VERSION은 지금 세대 · version · 문서 — 기기가 합쳐 다시 쓴다).
+        { status: response.status, revision: data?.revision, ...(Array.isArray(data?.ids) ? { ids: data.ids } : {}),
+          ...(Number.isSafeInteger(data?.gen) ? { gen: data.gen } : {}), ...(Number.isSafeInteger(data?.version) ? { version: data.version } : {}),
+          ...(data !== null && typeof data === 'object' && Object.prototype.hasOwnProperty.call(data, 'doc') ? { doc: data.doc } : {}) });
     }
     return data;
   }
@@ -161,7 +164,8 @@ function createAccountClient({ url, anonKey, product, appVersion = '0.2.0', getA
       get: ({ revision, since = null, signal }) => request(`synk-learning?view=trail&revision=${encodeURIComponent(revision)}${since
         ? `&edition=${encodeURIComponent(since.edition)}&since=${encodeURIComponent(since.seq)}${since.gen ? `&gen=${encodeURIComponent(since.gen)}` : ''}` : ''}`,
         undefined, { signal }),
-      post: ({ revision, events, since = null, signal }) => request('synk-learning?view=trail', { revision, events, ...(since ? { since } : {}) }, { signal }),
+      // apps = { <앱>: 그 묶음의 이 앱 사건을 지은 세대 }(SYNK HANGUL 365 계정 잇기 D7) — 서버는 세대가 다르거나 없는 이 앱 사건을 appRejected로 돌려준다.
+      post: ({ revision, events, since = null, apps = null, signal }) => request('synk-learning?view=trail', { revision, events, ...(since ? { since } : {}), ...(apps ? { apps } : {}) }, { signal }),
       clear: ({ revision, signal }) => request('synk-learning?view=trail-clear', { revision }, { signal }),
       // 30일째 문장의 돌아보기 읽기(단계4_계획 §21-22). offset = 기기의 현지 시각 − UTC(분, −720 ~ 840). 답은 complete · reason? · summaryAt ·
       // lookback({ windows, month? }) — 접기가 끝까지 갔을 때만 month가 있다.
@@ -176,6 +180,15 @@ function createAccountClient({ url, anonKey, product, appVersion = '0.2.0', getA
       // 얹지 않는다) · seenFrom(줄 상한에서 멈췄으면 마지막으로 읽은 순번, 창 안을 다 읽었으면 null) · responses([{ id, at, value, completionId,
       // decisionId, experienceId, variant }] — 30일 안, 뺀 것 제외, 새것부터).
       responses: ({ revision, signal }) => request(`synk-learning?view=trail-responses&revision=${encodeURIComponent(revision)}`, undefined, { signal }),
+      // SYNK HANGUL 365 계정 잇기(SYNK-appsscript docs/디자인/몽글앱_계정잇기_20261218 D6 · D7). app = 표시 앱 이름(지금 'mongle-app').
+      // 앱 문서 받기 — 답은 app · gen(지금 세대) · version(없으면 0) · doc(없으면 null) · updatedAt.
+      appState: ({ revision, app, signal }) => request(`synk-learning?view=app-state&revision=${encodeURIComponent(revision)}&app=${encodeURIComponent(app)}`, undefined, { signal }),
+      // 앱 문서 쓰기 — 같은 세대 · 같은 version일 때만 받고 답의 version이 하나 오른다. 409 APP_GEN(오류의 gen) · APP_STATE_VERSION(gen · version · doc).
+      saveAppState: ({ revision, app, gen, version, doc, signal }) => request('synk-learning?view=app-state', { revision, app, gen, version, doc }, { signal }),
+      // 이 앱만 비우기 — 답은 gen(새 세대) · removed · kept · revision(그대로). 넘긴 세대가 낡았으면 409 APP_GEN(오류의 gen).
+      clearApp: ({ revision, app, gen, signal }) => request('synk-learning?view=trail-clear-app', { revision, app, gen }, { signal }),
+      // 마지막 이 앱 비우기 읽기 — 판을 묻지 않는다. 답은 gen(지금 세대) · lastClear({ gen, at } — 비운 적이 없으면 null).
+      lastClearApp: ({ app, signal }) => request(`synk-learning?view=trail-clear-app&app=${encodeURIComponent(app)}`, undefined, { signal }),
     }),
     // Core memory (lib/atlas/memory-sync.js): chosen presentation, content memories, declined offers.
     memory: Object.freeze({

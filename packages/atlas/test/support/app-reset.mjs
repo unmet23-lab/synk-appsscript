@@ -49,7 +49,8 @@ export const STORES = {
 let stores = 0;
 export const newKey = () => `synk-atlas:app-reset-${process.pid}-${(stores += 1)}`;
 
-// 탭 하나의 코치. game이 미리 서울이면 체험 표시를 켠다(appTag: false면 표시 없는 옛 코치). key가 같으면 같은 문서다.
+// 탭 하나의 코치. game이 미리 서울이면 체험 표시를 켠다(appTag: false면 표시 없는 옛 코치). key가 같으면 같은 문서다. book은 그 탭의 지금
+// 손님 책 이름(계정 잇기 설계 D5 — 주지 않으면 이름 없이 짓는다).
 export async function openTab(
   port,
   {
@@ -62,12 +63,14 @@ export async function openTab(
     health = null,
     prefs = null,
     setVariants = undefined,
+    book = undefined,
   },
 ) {
   const coach = createCoach({
     gameId: game,
     appTag,
     setVariants,
+    ...(book === undefined ? {} : { book }),
     onAppCleared,
     map: MAP,
     seed: 'app-reset',

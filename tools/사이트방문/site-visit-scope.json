@@ -29,7 +29,8 @@
     "/shift/solio/business-plan/",
     "/shift/solio/grants/",
     "/shift/ai-homework/",
-    "/study-abroad/topik-expiry/"
+    "/study-abroad/topik-expiry/",
+    "/world/"
   ],
   "excluded": [
     "/ub/",
@@ -51,7 +52,6 @@
     "/pulse/casting/proposal/",
     "/en/pulse/casting/proposal/",
     "/try/travel/",
-    "/world/",
     "/world/desktop.html",
     "/world/mobile.html",
     "/privacy/",

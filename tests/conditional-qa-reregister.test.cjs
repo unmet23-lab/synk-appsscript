@@ -2,13 +2,69 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), cp = require('node:child_process');
 const { reregisterInputs, parse } = require('../tools/conditional-qa/reregister.cjs');
-const { write, read, appSnapshot, materialize } = require('../tools/conditional-qa/inputs.cjs');
+const { write, read, appSnapshot, materialize, talkSnapshot, postcheck } = require('../tools/conditional-qa/inputs.cjs');
 const { acquire } = require('../tools/conditional-qa/worker.cjs');
 const { REPO } = require('../tools/conditional-qa/github.cjs');
 const { sha256 } = require('../tools/conditional-qa/contract.cjs');
 
 // 11-06 6051236295 repackaged four git-ignored PATH films and the tracked manifest followed; the worker kept the 11-01 bytes and every later commit failed S063-S067.
 const FILM = 'experiences/path-vr/assets/interview/film/strict-question-720p.mp4';
+function playFixture(t) {
+  const { state, dir, old } = fixture(t), target = path.join(dir, 'talk');
+  const values = new Map([['lib/server.js', Buffer.from('server')], ['runtime.js', Buffer.from('runtime')]]);
+  const files = new Map([...values].map(([key, value]) => [key, sha256(value)]));
+  const rows = [...files.keys(), 'other.js'].map(file => ({ area: 'talk', file, sha256: sha256(old), bytes: old.length }));
+  const manifest = { files: [...rows, { ...rows[0], area: 'homework' }] };
+  const render = (modern, load = (_, file) => values.get(file)) => talkSnapshot(state, target, manifest,
+    new Set(modern ? ['experiences/synk-world-app/qa/world-full-mock-browser.test.mjs'] : []), load, files);
+  return { target, manifest, old, render, values };
+}
+test('S474 selects both Talk files together, and earlier checkouts get the audited bytes back', t => {
+  const { target, manifest, old, render, values } = playFixture(t), snapshot = JSON.stringify(manifest);
+  const content = file => fs.readFileSync(path.join(target, file));
+  const legacy = render(false, assert.fail);
+  const current = render(true);
+  assert.match(current.playCommit, /^[a-f0-9]{40}$/);
+  assert.equal(current.pinned.length, 3);
+  for (const [file, data] of values) assert.deepEqual(content(file), data);
+  assert.deepEqual(content('other.js'), old);
+  assert.equal(postcheck(current), true);
+  assert.deepEqual(render(true), current);
+  assert.deepEqual(render(false, assert.fail), legacy);
+  assert.equal(postcheck(legacy), true);
+  assert.throws(() => postcheck(current), /changed/);
+  assert.equal(JSON.stringify(manifest), snapshot);
+});
+test('S474 refuses incomplete or corrupt pairs before installing and preserves unrelated local edits', t => {
+  const { target, manifest, render, values } = playFixture(t);
+  const legacy = render(false);
+  assert.throws(() => render(true, (_, file) => file === 'runtime.js' ? Buffer.from('changed') : values.get(file)), /mismatch/);
+  assert.equal(postcheck(legacy), true);
+  const server = path.join(target, 'lib/server.js');
+  fs.writeFileSync(server, 'local');
+  assert.throws(() => render(true), /Existing fixture changed/);
+  assert.equal(fs.readFileSync(server, 'utf8'), 'local');
+  manifest.files.splice(1, 1);
+  assert.throws(() => render(true), /Missing or duplicate/);
+});
+test('S474 starts in a clean slot and checks the second destination before changing the first', t => {
+  const { target, old, values, render } = playFixture(t);
+  const fresh = render(true);
+  assert.equal(postcheck(fresh), true);
+  for (const [file, data] of values) assert.deepEqual(fs.readFileSync(path.join(target, file)), data);
+  render(false);
+  const runtime = path.join(target, 'runtime.js');
+  fs.writeFileSync(runtime, 'unregistered');
+  assert.throws(() => render(true), /Existing fixture changed: runtime.js/);
+  assert.deepEqual(fs.readFileSync(path.join(target, 'lib/server.js')), old);
+  assert.equal(fs.readFileSync(runtime, 'utf8'), 'unregistered');
+  fs.writeFileSync(runtime, old);
+  const unrelated = path.join(target, 'other.js');
+  fs.writeFileSync(unrelated, 'keep');
+  assert.throws(() => render(true), /Existing fixture changed: other.js/);
+  for (const file of values.keys()) assert.deepEqual(fs.readFileSync(path.join(target, file)), old);
+  assert.equal(fs.readFileSync(unrelated, 'utf8'), 'keep');
+});
 function fixture(t) {
   const tmp = fs.realpathSync.native(os.tmpdir()), dir = fs.mkdtempSync(path.join(tmp, 'synk-qa-reregister-'));
   t.after(() => { const real = fs.realpathSync.native(dir); assert.ok(real.startsWith(tmp + path.sep) && path.basename(real).startsWith('synk-qa-reregister-')); fs.rmSync(real, { recursive: true, force: true }); });

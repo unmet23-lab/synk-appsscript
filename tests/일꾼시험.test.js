@@ -436,6 +436,68 @@ test('올리기 응답은 여유가 5GB 미만이면 성공과 실패 모두에 
   }
 });
 
+test('꾸러미올리기 — 부를 때마다 새 작업 이름의 꾸러미를 만들어 올리고 임시 참조와 파일을 남기지 않는다, 올리기 실패는 늘못씀이 아니다(12-18)', (t) => {
+  // 이 시험은 모듈의 git(process.env)으로 임시 저장소에 참조를 만든다 — 훅에서 불려 GIT_DIR 따위가 있으면 다른 저장소를 건드리지 않게 잠시 뺀다
+  const 뺀 = Object.entries(process.env).filter(([k]) => /^git_/i.test(k));
+  for (const [k] of 뺀) delete process.env[k];
+  t.after(() => { for (const [k, v] of 뺀) process.env[k] = v; });
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-꾸러미-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=시험', '-c', 'user.email=test@example.invalid', ...a], { cwd: root, encoding: 'utf8', env: git환경 }).trim();
+  g('init', '-q', '-b', 'master');
+  fs.writeFileSync(path.join(root, 'a.txt'), '1\n');
+  g('add', '-A');
+  g('commit', '-q', '-m', '바탕');
+  fs.writeFileSync(path.join(root, 'a.txt'), '2\n');
+  g('commit', '-q', '-am', '머리');
+  const 바탕 = g('rev-parse', 'HEAD~1'), 머리 = g('rev-parse', 'HEAD');
+  const 받음 = [];
+  const 올림 = (명령, 인자, 옵션) => { 받음.push({ 명령, 원격: 인자[인자.length - 1], 입력: 옵션.input }); return { status: 0, stdout: '@@free-bytes 99999999999\n', stderr: '' }; };
+  const 입력 = { root, 머리, 바탕, 주소: '203.0.113.7', ssh인자: (a) => [`runner@${a}`], 올림 };
+  const 하나 = 일꾼.꾸러미올리기(입력), 둘 = 일꾼.꾸러미올리기(입력);
+  assert.match(하나.작업, /^\d{13}-\d+-[0-9a-f]{6}$/, JSON.stringify(하나));
+  assert.match(둘.작업, /^\d{13}-\d+-[0-9a-f]{6}$/, JSON.stringify(둘));
+  assert.notEqual(하나.작업, 둘.작업, '시험.sh가 지운 꾸러미 자리를 다시 쓰지 않게 새 이름으로 올린다');
+  assert.deepEqual(받음.map((x) => x.명령), ['ssh', 'ssh']);
+  assert.ok(받음[0].원격.includes(`~/jobs/'${하나.작업}'.bundle`) && 받음[1].원격.includes(`~/jobs/'${둘.작업}'.bundle`));
+  assert.match(받음[0].입력.subarray(0, 20).toString('latin1'), /^# v[23] git bundle/);
+  assert.equal(g('for-each-ref', 'refs/synk-worker/'), '', '임시 참조를 지운다');
+  for (const x of [하나, 둘]) assert.equal(fs.existsSync(path.join(os.tmpdir(), `synk-일꾼-${x.작업}.bundle`)), false, '임시 꾸러미 파일을 지운다');
+  // 올리기가 실패하면 못씀이지만 늘못씀은 아니다 — git-publish-core가 관련시험.js에 일꾼못씀으로 넘긴다
+  const 실패 = 일꾼.꾸러미올리기({ ...입력, 올림: () => ({ status: 1, stdout: '', stderr: 'disk full' }) });
+  assert.deepEqual(실패, { 못씀: '꾸러미를 못 올렸다 — disk full' });
+});
+
+test('판마다꾸러미 — 첫 판은 준비가 올린 꾸러미로, 그 뒤 판은 새로 올린 꾸러미로 돈다 · 다시 올리지 못하면 돌지 않고 되돌린다(12-18)', () => {
+  const 올림 = [], 돎 = [];
+  const 새것 = [{ 작업: '1700000000001-1-bbbbbb' }, { 못씀: '꾸러미를 못 올렸다 — disk full' }];
+  const 실행 = 일꾼.판마다꾸러미({ 작업: '1700000000000-1-aaaaaa', 올리기: () => { 올림.push(1); return 새것.shift(); },
+    돌기: (입력, 작업) => { 돎.push([입력.시험, 작업]); return { 몰이: { status: 0 }, 초: 3 }; } });
+  assert.deepEqual(실행({ 시험: ['a'] }), { 몰이: { status: 0 }, 초: 3 });
+  assert.equal(올림.length, 0, '첫 판은 다시 올리지 않는다');
+  assert.equal(실행({ 시험: ['b'] }).초, 3);
+  assert.deepEqual(돎, [[['a'], '1700000000000-1-aaaaaa'], [['b'], '1700000000001-1-bbbbbb']]);
+  const 셋째 = 실행({ 시험: ['c'] });
+  assert.deepEqual(셋째, { 되돌림: '꾸러미를 다시 올리지 못했다 — 꾸러미를 못 올렸다 — disk full' });
+  assert.equal(돎.length, 2, '다시 올리지 못하면 돌지 않는다');
+  // 관련시험.js는 다시 올리기 실패를 또 다시 돌지 않는다
+  assert.equal(require('../tools/관련시험.js').다시돌만한가(셋째, 1), false);
+  const 던짐 = 일꾼.판마다꾸러미({ 작업: 'a', 올리기: () => { throw new Error('git 없음'); }, 돌기: () => ({ 초: 1 }) });
+  던짐({ 시험: [] });
+  assert.deepEqual(던짐({ 시험: [] }), { 되돌림: '꾸러미를 다시 올리지 못했다 — git 없음' });
+});
+
+test('준비 — 이 PC에서 늘 못 쓰는 까닭(꺼 둠 · 열쇠 없음 · 다른 저장소)에는 늘못씀을 붙인다(12-18)', async (t) => {
+  const 옛 = process.env.SYNK_일꾼;
+  t.after(() => { if (옛 === undefined) delete process.env.SYNK_일꾼; else process.env.SYNK_일꾼 = 옛; });
+  process.env.SYNK_일꾼 = '끔';
+  assert.deepEqual(await 일꾼.준비({ root: 가짜저장소(t, 'https://example.invalid/other.git'), 머리: 'x', 바탕: 'y' }), { 못씀: 'SYNK_일꾼=끔', 늘못씀: true });
+  delete process.env.SYNK_일꾼;
+  const 남 = await 일꾼.준비({ root: 가짜저장소(t, 'https://example.invalid/other.git'), 머리: 'x', 바탕: 'y' });
+  assert.equal(남.늘못씀, true, JSON.stringify(남));
+  assert.match(남.못씀, /열쇠가 없다|GitHub의 이 저장소가 아니다/);
+});
+
 test('자리마다 시험 커밋의 희소 규칙을 적용하고 지운 자리만 같은 규칙으로 복구한다', (t) => {
   const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-worker-slot-'));
   t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));

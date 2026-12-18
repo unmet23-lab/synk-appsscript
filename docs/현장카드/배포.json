@@ -225,15 +225,15 @@
     {
       "id": "DEP-PC-02",
       "단계": ["배포", "PC앱"],
-      "도구": ["desktop/src", "publish-platform-release.cjs", "watch-auto-update.cjs"],
+      "도구": ["desktop/src", "publish-platform-release.cjs", "watch-auto-update.cjs", "build-platform-release.cjs", "run-macos-qa.cjs"],
       "스택": "solio_signed_feed",
       "상태": "활성",
       "중요도": "높음",
-      "확인일": "2026-10-31",
+      "확인일": "2026-12-18",
       "유통일": 60,
-      "제목": "하위 앱 창 동작은 플랫폼 PC 판만으로 안 실리고, HKCU 설치 등록은 Bash에서 낡은 값이 나온다",
-      "행동": "WORLD·Workspace 창 동작 고침은 하위 앱 얹기와 refreshBundledClients 판까지 낸다. 이 PC 설치 등록 조회는 Bash 대신 pwsh로 읽고, 디버깅 포트 없는 실행 앱은 강제 종료하지 말고 watch-auto-update.cjs로 확인한다.",
-      "원문": "docs/현장노트/배포_공개.md#workspace-창-동작을-바꾸는-desktopsrc-고침도-플랫폼-pc-판만으로는-안-실린다--하위-앱-얹기를-더하고-refreshbundledclients-판을-내야-하며-사용자가-라이브러리에서-올려야-바뀐다-2026-10-31-claude"
+      "제목": "하위 앱은 12-18부터 플랫폼 설치본에 싣지 않고, HKCU 설치 등록은 Bash에서 낡은 값이 나온다",
+      "행동": "하위 앱(Workspace 11-23, WORLD 12-18)은 거뒀다. 판 정의에 refreshBundledClients를 넣지 않고, WORLD 창 고침은 PC 판으로 나가지 않는다(synk.im/world). 하위 앱 구성을 바꾸면 pc-release 가지의 unified/tools와 qa/를 함께 고친다. 설치 등록 조회는 Bash 대신 pwsh로 읽고, 디버깅 포트 없는 실행 앱은 강제 종료하지 말고 watch-auto-update.cjs로 확인한다.",
+      "원문": "docs/현장노트/배포_공개.md#pc-release-branch-20261218"
     },
     {
       "id": "DEP-PC-03",

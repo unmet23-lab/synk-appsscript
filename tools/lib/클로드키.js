@@ -154,11 +154,16 @@ function 상태고치기(상태경로, 이름, 새값, { 목록경로 = null, �
   } finally { 잠금.풀기(); }
 }
 
-function 목록읽기(목록경로) {
-  const 목록 = JSON읽기(목록경로, null);
+function 목록읽기(목록경로, 요청 = null, 목록 = JSON읽기(목록경로, null)) {
   if (!목록) throw new Error(`키 목록이 없다: ${목록경로}`);
   // 빈 배열은 오류가 아니라 「지금 쓸 크레딧 키 없음」이다(새 조직 키를 넣기 전) — 고르기는 null, 보내기는 키 없음으로 멈춘다.
   if (!Array.isArray(목록.키)) throw new Error('키 목록에 「키」 배열이 없다');
+  // 운영 전용 목록은 등록한 작업만 사용한다. 상태 조회와 이미 보낸 배치의 회수는 유지한다.
+  if (요청 && Object.hasOwn(목록, '허용용도') &&
+      (!Array.isArray(목록.허용용도) || typeof 요청.용도 !== 'string' ||
+       !목록.허용용도.includes(요청.용도) || 요청.검수전용키 !== undefined)) {
+    return Object.assign([], { 용도제한: true });
+  }
   if (목록.한도키 != null && !Array.isArray(목록.한도키)) throw new Error('키 목록의 「한도키」는 배열이어야 한다');
   const 이름들 = new Set();
   return [...목록.키.map((항목) => [항목, false]), ...(목록.한도키 || []).map((항목) => [항목, true])].map(([항목, 한도칸], i) => {
@@ -451,6 +456,48 @@ function 오류(code, 메시지, 덧붙임 = {}) {
   return Object.assign(new Error(메시지), { code }, 덧붙임);
 }
 
+// systemd가 이 두 서비스에만 읽기 전용으로 제공하는 별도 목록이다.
+// 일반 키 목록, 검수, CLI, 배치에는 넣지 않는다. 두 서비스의 장부와 배정액은 서로 분리한다.
+const 운영단위 = new Map([
+  ['sns-comment-reply', 'sns-comment'], ['sns-comment-translate', 'sns-comment'],
+  ['sns-reply-backtranslate', 'sns-comment'], ['mail-sweep', 'mail-sweep'], ['mail-draft', 'mail-sweep'],
+]);
+function 운영자격경로(단위, {기록경로, 상태경로, 지금}) {
+  if (!['mail-sweep', 'sns-comment'].includes(단위) || 지금 !== undefined) return null;
+  const 장부 = 단위 === 'mail-sweep' ? '/srv/synk-auto/state/mail' : '/srv/synk-auto/state';
+  if (기록경로 !== 장부 + '/claude-key-ledger.jsonl' || 상태경로 !== 장부 + '/claude-key-state.json') return null;
+  return `/run/credentials/synk-auto-${단위}.service`;
+}
+function 운영프로모션(옵션, 지금) {
+  const 단위 = 운영단위.get(옵션.용도);
+  if (!단위 || 옵션.운영전용 !== true || 옵션.검수전용키 !== undefined) return [];
+  const 자리 = 경로들(옵션);
+  const 폴더 = process.env.NODE_TEST_CONTEXT ? 옵션.시험운영폴더 :
+    process.platform === 'linux' && 운영자격경로(단위, {...자리, 지금:옵션.지금});
+  if (!폴더) return [];
+  const 목록경로 = path.join(폴더, 'automation-promo.json');
+  try {
+    const 목록 = JSON읽기(목록경로, null);
+    if (!목록 || 목록.단위 !== 단위 || !Array.isArray(목록.키) || 목록.키.length || !Array.isArray(목록.한도키)) return [];
+    // 자동충전과 구매 잔액을 확인한 회차만 한시 허용한다. 다음 결제 주기로 자동 연장하지 않는다.
+    const 확인 = Date.parse(목록.확인시각), 종료 = Date.parse(목록.종료시각);
+    if (목록.자동충전꺼짐 !== true || 목록.구매잔액0 !== true ||
+        !(확인 <= +지금 && +지금 < 종료 && 종료 - 확인 <= 31 * 하루)) return [];
+    if (목록.한도키.some(k => !/^promo-[a-z0-9-]+$/.test(k.이름) ||
+        k.키파일 !== k.이름 + '.txt' || k.한도시작 !== 목록.확인시각 ||
+        !(k.한도USD > 0 && k.한도USD <= 200) || k.갱신일 != null)) return [];
+    // 기존 운영 장부가 사라지거나 잘렸으면 잔액을 원래 한도로 돌리지 않는다.
+    const 원장 = fs.readFileSync(자리.기록경로, 'utf8');
+    if (!원장.endsWith('\n') || 원장.split('\n').some(s=>s.trim() && !온전한줄(JSON.parse(s)))) return [];
+    return 목록읽기(목록경로, 옵션, 목록).map(k => ({
+      ...k, 운영전용: 목록경로, 만료: new Date(Math.min(종료, k.만료?.getTime() ?? 종료)),
+    }));
+  } catch {
+    // 잘못된 보조 설정은 원문이나 비밀값을 출력하지 않고 제외한다.
+    return [];
+  }
+}
+
 /**
  * 요청 본문을 크레딧이 남은 키로 보낸다. 성공하면 { 응답, 키이름, http, 건너뛴키 }.
  * 옵션: 용도(기록용 이름), 목록경로·상태경로·기록경로, fetch(시험용), 지금(Date, 시험용), 시간제한(ms)
@@ -461,18 +508,21 @@ async function 보내기(본문, 옵션 = {}) {
   const { 목록경로, 상태경로, 기록경로 } = 경로들(옵션);
   const 보낼것 = 옵션.fetch || globalThis.fetch;
   const 지금 = 옵션.지금 || new Date();
-  const 목록키 = 목록읽기(목록경로);
+  const 목록키 = 목록읽기(목록경로, 옵션);
   const 고른키 = 옵션.검수전용키 === undefined ? 목록키
     : 목록키.filter(키 => 키.한도USD == null && 옵션.검수전용키.includes(키.이름));
   // 한도키제외: 카드가 붙은 「한도키」를 빼고 결제 수단 없는 무료 키만 돈다(자동 검수의 무료 API 대체).
-  const 키들 = 옵션.한도키제외 === true ? 고른키.filter(키 => 키.한도USD == null) : 고른키;
+  const 일반키 = 옵션.한도키제외 === true ? 고른키.filter(키 => 키.한도USD == null) : 고른키;
+  const 키들 = [...운영프로모션(옵션, 지금), ...일반키];
   const 상태 = JSON읽기(상태경로, {});
-  const 건너뛴키 = [];
+  const 건너뛴키 = 목록키.용도제한 ? [{ 이름:'일반목록', 이유:'허용용도 밖' }] : [];
   const 본문글 = JSON.stringify(본문);
   const 기록 = 한도키있음(키들) ? 기록읽기(기록경로) : [];
   const 어림 = 요청어림USD(본문);
 
-  for (const 키 of 순서(키들, 상태, 지금, 기록, { 어림USD: 어림 })) {
+  // 다른 작업에 쓸 수 없는 단기 프로모션을 먼저 쓰고, 일반 키는 기존 순서대로 둔다.
+  const 후보 = 순서(키들, 상태, 지금, 기록, { 어림USD: 어림 });
+  for (const 키 of 후보.sort((a, b) => Number(!!b.운영전용) - Number(!!a.운영전용))) {
     const 값 = 키값(키);
     if (!값) { 건너뛴키.push({ 이름: 키.이름, 이유: '키파일없음' }); continue; }
     // 앞 키의 응답을 기다리는 사이 날이 바뀌었을 수 있다 — 보내기 직전 만료를 다시 본다.
@@ -500,7 +550,7 @@ async function 보내기(본문, 옵션 = {}) {
     if (크레딧부족(응답.status, body) || 응답.status === 401) {
       if (예약) 예약취소(키, 예약, { 기록경로, 지금 });
       const 키오류 = 응답.status === 401;
-      표시하기(키, 키오류 ? '키오류' : '소진', { 상태경로, 지금, 상태, 값, 목록경로 });
+      표시하기(키, 키오류 ? '키오류' : '소진', { 상태경로, 지금, 상태, 값, 목록경로: 키.운영전용 || 목록경로 });
       건너뛴키.push({ 이름: 키.이름, 이유: 키오류 ? '키오류' : '크레딧소진' });
       continue;
     }
@@ -517,6 +567,10 @@ async function 보내기(본문, 옵션 = {}) {
     }) + '\n');
 
     if (!응답.ok) {
+      if (키.운영전용 && !usage && [403, 429].includes(응답.status)) {
+        건너뛴키.push({ 이름: 키.이름, 이유: 'HTTP ' + 응답.status });
+        continue;
+      }
       throw 오류('클로드키_요청실패', `${키.이름}: HTTP ${응답.status} ${가리기(body?.error?.type ?? '', [값])} ${가리기(body?.error?.message ?? 글.slice(0, 300), [값])}`.trim(),
         { 키이름: 키.이름, http: 응답.status, 응답: body });
     }
@@ -535,7 +589,8 @@ function 뺀키들(키들, 건너뛴키, 상태, 지금, 기록, 옵션) {
 function 상태보기(옵션 = {}) {
   const { 목록경로, 상태경로, 기록경로 } = 경로들(옵션);
   const 지금 = 옵션.지금 || new Date();
-  const 키들 = 목록읽기(목록경로);
+  const 목록 = JSON읽기(목록경로, null);
+  const 키들 = 목록읽기(목록경로, null, 목록);
   const 상태 = JSON읽기(상태경로, {});
   const 기록 = 기록읽기(기록경로);
   const 순번 = new Map(순서(키들, 상태, 지금, 기록).map((키, i) => [키.이름, i + 1]));
@@ -546,6 +601,7 @@ function 상태보기(옵션 = {}) {
     const 까닭 = 뺄까닭(키, 상태, 지금, 기록);
     return {
       이름: 키.이름,
+      ...(Object.hasOwn(목록,'허용용도') ? {허용용도:목록.허용용도} : {}),
       키파일: 키값(키) ? '있음' : '없음/형식다름',
       갱신일: 키.갱신일,
       다음갱신: 다음갱신(키.갱신일, 지금)?.toISOString().slice(0, 10) ?? null,
@@ -578,9 +634,9 @@ async function 키고르기(옵션 = {}) {
   const { 목록경로, 상태경로, 기록경로 } = 경로들(옵션);
   const 보낼것 = 옵션.fetch || globalThis.fetch;
   const 지금 = 옵션.지금 || new Date();
-  const 키들 = 목록읽기(목록경로);
+  const 키들 = 목록읽기(목록경로, 옵션);
   const 상태 = JSON읽기(상태경로, {});
-  const 건너뛴키 = [];
+  const 건너뛴키 = 키들.용도제한 ? [{ 이름:'일반목록', 이유:'허용용도 밖' }] : [];
   const 기록 = 한도키있음(키들) ? 기록읽기(기록경로) : [];
   // 확인 요청도 그 키로 돈이 나가므로 한도 판정에 그 위 어림을 더한다. 빼고: 부르는 쪽이 이미 해 본 키 이름들.
   const 판정어림 = (옵션.어림USD ?? 0) + (옵션.한도키는확인없이 ? 0 : 요청어림USD(확인본문));
@@ -788,7 +844,7 @@ async function 배치결과(배치id, 키이름, 옵션 = {}) {
   return { 결과, 합계 };
 }
 
-module.exports = { 보내기, 상태보기, 풀기, 상태잠금, 바꿔넣기, 키고르기, 키읽기, 소진표시, 기록남기기, 다음갱신, 순서, 크레딧부족, 추정USD, 단가,
+module.exports = { 운영자격경로, 보내기, 상태보기, 풀기, 상태잠금, 바꿔넣기, 키고르기, 키읽기, 소진표시, 기록남기기, 다음갱신, 순서, 크레딧부족, 추정USD, 단가,
   배치보내기, 배치보기, 배치결과, 누적USD, 요청어림USD, 상태고치기 };
 
 if (require.main === module) {

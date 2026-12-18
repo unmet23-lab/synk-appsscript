@@ -34,3 +34,16 @@ test('words: only known screen text changes; names and unknown text stay as writ
   assert.equal(englishFor('Already English'), null);
   assert.equal(englishFor(null), null);
 });
+
+test('words: the SYNK HANGUL 365 return lines and the portal reauth lines, whichever service asked', () => {
+  assert.equal(englishFor('로그인을 마치면 SYNK HANGUL 365로 돌아가요.'), 'When you finish signing in, you go back to SYNK HANGUL 365.');
+  assert.equal(englishFor('SYNK HANGUL 365로 돌아가려면 SYNK ID로 다시 로그인해 주세요.'), 'To go back to SYNK HANGUL 365, sign in with SYNK ID again.');
+  for (const name of ['Workspace', 'SYNK HANGUL 365', 'SYNK LEVEL']) {
+    assert.equal(englishFor(`${name}에서 다시 확인을 요청했어요. SYNK ID로 한 번 더 로그인해 주세요.`), `${name} asked to confirm it is you. Sign in with SYNK ID once more.`);
+    assert.equal(englishFor(`${name}에서 다시 확인을 요청했어요. 로그인 화면으로 옮기고 있어요…`), `${name} asked to confirm it is you. Taking you to sign-in…`);
+  }
+  assert.equal(englishFor('이 브라우저에서 로그아웃하지 못해 다시 로그인을 시작하지 못했어요. Workspace로 돌아가 「SYNK ID로 다시 로그인」을 한 번 더 눌러 주세요.'),
+    'This browser could not sign out, so signing in again did not start. Go back to Workspace and press “Sign in again with SYNK ID” once more.');
+  assert.equal(englishFor('이 브라우저에서 로그아웃하지 못해 다시 로그인을 시작하지 못했어요. SYNK HANGUL 365로 돌아가 「SYNK ID로 이어서 하기」를 한 번 더 눌러 주세요.'),
+    'This browser could not sign out, so signing in again did not start. Go back to SYNK HANGUL 365 and press “Continue with SYNK ID” once more.');
+});
