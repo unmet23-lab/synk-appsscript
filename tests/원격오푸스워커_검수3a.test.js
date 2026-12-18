@@ -8,6 +8,17 @@ const {
   설정방, 가짜claude, 가짜flock, 가짜ps, 가짜sudo, 가짜pkill, 가짜id, 가짜stat, 그냥됨,
   첫EPERM, 디스크오류, 잠금자리, 회수엿보기, 회수돌리기, 추적풀기, 길더하기, 파일글,
 } = require('./lib/원격오푸스워커_무대.js');
+/**
+ * 진짜로 잠금을 쥔 작업의 멈추기 대조. 실제 워커(두번시켜보기)처럼, synk_stop이 멈춤을 확인하지 못해 낸 1만 한 번 더 시켜 본다.
+ * 잠금 확인이 막은 판정(92)과 그 밖의 종료는 다시 시키지 않는다. 두 번 다 실패하면 두 판의 종료 코드와 표준 오류를 메시지로 남긴다.
+ * 12-18 윈도우 CI에서 잠금 확인은 지나고(92가 아니다) synk_stop만 1로 빠진 일이 있었다. 시험이 10.6초 만에 끝나 남은 프로세스를
+ * 끝까지 죽이다 실패한 꼴(그 되풀이만 10초를 넘긴다)은 아니었고, 다시 돌리니 통과했다.
+ */
+const 멈추기대조 = (판, id) => {
+  const 판들 = [];
+  do 판들.push(판.셸(원격.멈추기명령(id, 판.덧))); while (판들.length < 2 && 판들.at(-1).status === 1);
+  return { status: 판들.at(-1).status, 글: 판들.map((r, i) => `${i + 1}번째 종료 ${r.status} · ${String(r.stderr || '').trim()}`).join(' / ') };
+};
 // ── 10a) GPT r3 · Fable r4 설계/격리/기준 인덱스 ─────────────────────
 test('r3 GA1 · GA12 · Fable r4 · 모든 SSH가 runner로 열리고 쥔 작업은 runner 전용 자리에만 적힌다 · claude-worker 쪽 위조나 링크는 믿지 않는다', 끝까지, async t => {
   const 판 = 무대(t);
@@ -23,7 +34,8 @@ test('r3 GA1 · GA12 · Fable r4 · 모든 SSH가 runner로 열리고 쥔 작업
   fs.mkdirSync(path.join(판.서버집, 'claude-jobs', 'c-1'), { recursive: true });
   fs.mkdirSync(path.join(판.서버집, 'claude-jobs', 'c-other'), { recursive: true });
   const 쥠 = await 판.잠금쥐기(t, 'c-other');
-  assert.equal(판.셸(원격.멈추기명령('c-other', 판.덧)).status, 0, '대조: 진짜로 쥔 작업은 통과해야 한다');
+  const 대조 = 멈추기대조(판, 'c-other');
+  assert.equal(대조.status, 0, `대조: 진짜로 쥔 작업은 통과해야 한다 · ${대조.글}`);
   // claude-worker 구역에 예전 자리의 표시를 적어도(위조) 잠금을 쥔 것으로 보지 않는다.
   쓰기(판.서버집, 'claude-jobs/.coding.owner', 'c-1');
   assert.equal(판.셸(원격.멈추기명령('c-1', 판.덧)).status, 92, '예전 자리의 위조 표시를 믿었다');
@@ -37,7 +49,8 @@ test('r3 GA1 · GA12 · Fable r4 · 모든 SSH가 runner로 열리고 쥔 작업
     assert.equal(판.셸(원격.멈추기명령('c-other', 판.덧)).status, 92, '링크로 바꾼 표시를 믿었다');
     fs.rmSync(표시);
     fs.writeFileSync(표시, 'c-other');
-    assert.equal(판.셸(원격.멈추기명령('c-other', 판.덧)).status, 0, '대조: 링크를 걷으면 다시 통과한다');
+    const 걷은뒤 = 멈추기대조(판, 'c-other');
+    assert.equal(걷은뒤.status, 0, `대조: 링크를 걷으면 다시 통과한다 · ${걷은뒤.글}`);
   }
   await 쥠.놓기();
 });
@@ -64,7 +77,8 @@ test('Fable r4 P2 · 잠금 확인은 쥔 작업 표시만이 아니라 coding.l
   let 글 = '';
   잠금.stdout.on('data', d => { 글 += d; });
   await 나올때까지(() => 글, /^@@LOCKED$/m);
-  assert.equal(판.셸(원격.멈추기명령('c-2', 판.덧)).status, 0, '쥔 동안에는 통과해야 한다');
+  const 쥔동안 = 멈추기대조(판, 'c-2');
+  assert.equal(쥔동안.status, 0, `쥔 동안에는 통과해야 한다 · ${쥔동안.글}`);
   잠금.kill('SIGKILL');
   await 잠금.닫힘();
   await 잠깐(200);
@@ -72,7 +86,8 @@ test('Fable r4 P2 · 잠금 확인은 쥔 작업 표시만이 아니라 coding.l
   assert.equal(판.셸(원격.멈추기명령('c-2', 판.덧)).status, 92, '죽은 잠금 셸의 낡은 표시를 믿었다');
   // ③ flock 명령이 없거나 다른 까닭으로 실패해도(충돌 75가 아니면) 막는다.
   const 쥠 = await 판.잠금쥐기(t, 'c-1');
-  assert.equal(판.셸(원격.멈추기명령('c-1', 판.덧)).status, 0);
+  const 쥔대조 = 멈추기대조(판, 'c-1');
+  assert.equal(쥔대조.status, 0, 쥔대조.글);
   assert.equal(판.셸(`flock() { return 127; }\n${원격.멈추기명령('c-1', 판.덧)}`).status, 92, 'flock이 없는데 통과했다');
   await 쥠.놓기();
 });
