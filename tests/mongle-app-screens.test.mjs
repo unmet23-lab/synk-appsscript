@@ -149,7 +149,16 @@ test('코치를 여는 조건: 이름표(label)는 주지 않거나 함수다. �
   assert.equal(COACH_OPTIONS.gameId, 'mongle-app');
   assert.deepEqual([COACH_OPTIONS.setVariants, COACH_OPTIONS.appTag, [...COACH_OPTIONS.banks]], [SET_VARIANTS, true, ['mongle-app']]);
   // 코치는 새 한글 주 화면만 연다. 옛 화면은 엔진을 열지 않고 손님 기록 전체를 비우는 옛 reset()을 부르지 않는다(기록 약속 개정안 5-5, 5-6)
-  assert.match(read('week.mjs'), /Atlas\.coach\(\{ \.\.\.COACH_OPTIONS,/);
+  // 여는 조건은 손님이면 guestOptions(책 이름), 계정이면 accountOptions다. 둘 다 COACH_OPTIONS에서 나온다(계정 잇기 설계 D5, D3)
+  const week = read('week.mjs');
+  assert.match(week, /Atlas\.coach\(\{ \.\.\.opts, banks: \[\.\.\.COACH_OPTIONS\.banks\], setVariants: \[\.\.\.COACH_OPTIONS\.setVariants\]/);
+  assert.match(week, /\? accountOptions\(\{/);
+  assert.match(week, /: \{ \.\.\.guestOptions\(book\), host: \{ \.\.\.COACH_OPTIONS\.host, onAccount \} \}/);
+  const { guestOptions, accountOptions } = await import('../experiences/mongle-app/lib/record.mjs');
+  assert.equal(guestOptions(null), COACH_OPTIONS);
+  assert.deepEqual({ ...guestOptions('b1') }, { ...COACH_OPTIONS, book: 'b1' });
+  const acct = accountOptions({ account: 'a1', revision: 3, transport: {}, appGen: 0 });
+  assert.deepEqual([acct.gameId, acct.appTag, acct.host.account, 'guest' in acct.host], ['mongle-app', true, 'a1', false]);
   assert.doesNotMatch(read('app.mjs'), /atlas\/loader|Atlas\.coach|COACH_OPTIONS|\.reset\(/);
 });
 
