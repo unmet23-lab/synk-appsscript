@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { summarize } = require('../tools/cortex-cold-times.cjs');
+const { summarize, collect } = require('../tools/cortex-cold-times.cjs');
 
 test('새 실행의 전체 시간과 실제 한 건의 확정 시간에 각각 엄격한 기준을 적용한다', () => {
   const result = summarize([
@@ -30,4 +30,61 @@ test('반올림하거나 느린 표본을 버리지 않고 누락된 측정값�
     assert.throws(() => summarize([{ scanMs: bad, singleMs: 1 }]));
     assert.throws(() => summarize([{ scanMs: 1, singleMs: bad }]));
   }
+});
+
+test('단건 시간 초과 직전까지의 표본과 미실행 횟수를 명시하고 다시 실행하지 않는다', () => {
+  let calls = 0;
+  const result = collect(5, progress => {
+    if (++calls === 2) {
+      progress.step = 'wal-commit';
+      progress.scanMs = 311;
+      throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' });
+    }
+    return { scanMs: 320, singleMs: 9 };
+  }, () => assert.fail('incomplete'));
+  assert.equal(calls, 2);
+  assert.equal(result.ok, false);
+  assert.equal(result.completed, 1);
+  assert.equal(result.notStarted, 3);
+  assert.deepEqual(result.rows, [{ scanMs: 320, singleMs: 9 }]);
+  assert.equal(result.failed.code, 'ETIMEDOUT');
+  assert.equal(result.failed.scanMs, 311);
+  assert.equal(result.failed.step, 'wal-commit');
+  assert.equal(result.single, undefined);
+});
+
+test('측정이 끝나도 최종 대조가 실패하면 전 회차 통과로 보지 않는다', () => {
+  const take = () => ({ scanMs: 200, singleMs: 4, cpuPercent: 90 });
+  const result = collect(1, take, () => { throw Error('changed'); });
+  assert.equal(result.failed.step, 'verify');
+  assert.equal(result.ok, false);
+  assert.equal(result.notStarted, 0);
+  assert.equal(result.rows.length, 1);
+  assert.equal(collect(1, take, () => {}).cpuAtLeast90.ok, true);
+});
+
+test('측정 명령은 격리 검사 중단을 목표 미달과 구분해 종료 코드 2로 보고한다', t => {
+  const fs = require('node:fs'), path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cold-exit-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const cli = path.join(dir, 'cortex-cold-times.cjs');
+  fs.copyFileSync(require.resolve('../tools/cortex-cold-times.cjs'), cli);
+  fs.mkdirSync(path.join(dir, 'lib'));
+  fs.mkdirSync(path.join(dir, 'cortex-native'));
+  const hash = require('node:crypto').createHash('sha256').update('fixture').digest('hex');
+  const digest = process.platform === 'linux' ? 'solio-index-linux.sha256' : 'solio-index.sha256';
+  fs.writeFileSync(path.join(dir, 'cortex-native', digest), hash);
+  fs.writeFileSync(path.join(dir, 'lib', 'fixture.refs'), 'fixture');
+  fs.writeFileSync(path.join(dir, 'lib', 'cortex-native-bridge.cjs'),
+    "exports.verifyPinnedBinary = () => ({ available: true, binPath: __dirname + '/fixture' });");
+  fs.writeFileSync(path.join(dir, 'check-solio-isolation.mjs'), 'process.exitCode = 23;');
+  const child = require('node:child_process').spawnSync(process.execPath, [cli, '3'],
+    { cwd: dir, encoding: 'utf8', windowsHide: true, timeout: 30000 });
+  assert.equal(child.status, 2, child.stderr);
+  const report = JSON.parse(child.stdout);
+  assert.equal(report.failed.step, 'solio-isolation');
+  assert.equal(report.failed['solio-isolation'].status, 23);
+  assert.equal(report.completed, 0);
+  assert.equal(report.notStarted, 2);
+  assert.equal(report.ok, false);
 });
