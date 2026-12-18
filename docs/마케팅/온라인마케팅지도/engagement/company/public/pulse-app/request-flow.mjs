@@ -546,7 +546,6 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   const firstRead=backend.pageRead?.ok?backend.pageRead:null;
   view.read={phase:firstRead?'done':'ask',url:firstRead?.url||'',result:firstRead};
   // 읽기는 서버가 적고 채운 답은 화면이 따로 저장한다. 저장 전에 창이 닫혔으면 다시 열 때 한 번 더 채운다. 채울 세 칸이 모두 비었을 때만(손님이 일부러 지운 칸을 되살리지 않게, 설계 검토 CA8).
-  // 저장 응답으로 늦게 받은 읽기(adoptLate)도 같은 규칙을 쓴다.
   const fillBlank=read=>{if(a.name||a.facts||a.oneThing)return false;const moved=applyPageRead(a,read,null,{locked:ctx.paid||!!ctx.paidPackage});if(moved)view.group=moved;if(!a.pageUrl&&read.url)a.pageUrl=read.url;return true;};
   if(firstRead&&backend.canRead?.()&&fillBlank(firstRead))queueMicrotask(()=>saved());
   const readLines=()=>(view.read.result?.lines||[]).map(item=>String(item?.t||'').slice(0,300)).filter(Boolean).slice(0,3);
@@ -650,18 +649,23 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     const keep=new Set((live.files||[]).map(file=>file.id));
     return {read:live.read,files:live.files||[],dropped:Object.values(a.slots||{}).flatMap(slot=>slot.files||[]).filter(file=>file.source==='page'&&file.id&&!keep.has(file.id)).map(file=>file.id)};
   }
-  // 저장 응답 뒤: 읽기 응답이 끊긴 사이 서버가 적은 읽기가 있으면 「읽어 온 것」과 칸 사진을 서버에 맞춘다. 답은 다시 열 때와 같은 규칙(fillBlank)으로만 채운다.
-  // 손님이 첫 장에 다른 주소를 적고 있으면 그 주소 칸은 그대로 두고 읽은 결과만 바꿔 둔다.
+  // 저장 응답 뒤: 읽기 응답이 끊긴 사이 서버가 적은 읽기가 있으면 「읽어 온 것」과 칸 사진을 서버에 맞춘다. 답은 읽는 중에 다시 맞출 때(startPageRead)와 같은 규칙으로,
+  // 앞 읽기가 넣은 값 그대로인 칸과 빈 칸만 새 읽기로 바꾼다. 그래야 다음 읽기가 견줄 앞 읽기(result)와 답을 채운 읽기가 같다(3회차 CA4).
+  // 손님이 첫 장에 다른 주소를 적고 있으면 그 주소 칸은 그대로 두고 읽은 결과만 바꿔 두며, 적는 칸의 초점을 지키려고 다시 그리지 않는다(3회차 CA5).
+  // 다른 장에 있으면 바뀐 갈래, 사진, 요약이 보이게 그 장을 다시 그린다. 글을 적는 중이면 초점을 지키고 다음에 그릴 때 맞춘다(3회차 카본 A1).
   function adoptLate(){
     const r=view.read;if(closed||r.phase==='reading'||!backend.readNow)return;
     const got=newerRead(backend.readNow(),r.result);if(!got)return;
-    syncPageFiles(got.files,got.dropped);fillBlank(got.read);
-    const raw=String(a.pageUrl||'').trim();
-    if(!raw||raw===got.read.url||raw===r.url){a.pageUrl=got.read.url||a.pageUrl;view.read={phase:'done',url:got.read.url||'',result:got.read};}else view.read={...r,result:got.read};
-    if(step().id==='page'&&!busy)render(0,{focus:false});else updateNext();renderSlate();saved();
+    syncPageFiles(got.files,got.dropped);const moved=applyPageRead(a,got.read,r.result,{locked:ctx.paid||!!ctx.paidPackage});if(moved)view.group=moved;
+    const raw=String(a.pageUrl||'').trim(),shown=!raw||raw===got.read.url||raw===r.url;
+    if(shown){a.pageUrl=got.read.url||a.pageUrl;view.read={phase:'done',url:got.read.url||'',result:got.read};}else view.read={...r,result:got.read};
+    const redraw=step().id==='page'?shown:!typing();
+    if(redraw&&!busy)render(0,{focus:false});else updateNext();renderSlate();saved();
   }
-  // 응답을 기다리는 짧은 한도: 서버 상태를 다시 읽다 걸려도 첫 장이 「읽고 있어요」에 머물지 않게 한다.
-  const within=(work,ms)=>new Promise(resolve=>{const timer=setTimeout(()=>resolve(null),ms);Promise.resolve(work).then(value=>{clearTimeout(timer);resolve(value);},()=>{clearTimeout(timer);resolve(null);});});
+  const typing=()=>{const el=document.activeElement;return !!el&&!!form.contains?.(el)&&(el.tagName==='TEXTAREA'||el.tagName==='INPUT'&&!['checkbox','radio','button'].includes(el.type));};
+  // 응답을 기다리는 짧은 한도: 서버 상태를 다시 읽다 걸려도 첫 장이 「읽고 있어요」에 머물지 않게 한다. 한도가 지나면 그 요청도 끊어(ctrl),
+  // 늦게 온 옛 프로젝트가 그사이 저장한 새 프로젝트를 덮지 않게 한다(3회차 카본 A3).
+  const within=(work,ms,ctrl)=>new Promise(resolve=>{const timer=setTimeout(()=>{ctrl?.abort();resolve(null);},ms);Promise.resolve(work).then(value=>{clearTimeout(timer);resolve(value);},()=>{clearTimeout(timer);resolve(null);});});
   async function startPageRead(url){
     const ctrl=new AbortController(),before=view.read,r={phase:'reading',url,at:0,ctrl,stopped:false,result:before.result};
     view.read=r;showError('');render(0,{focus:false});say(t('상세페이지를 읽고 있어요'));
@@ -678,14 +682,16 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     // 응답 없이 끝난 읽기(멈춤, 시간 넘김, 연결 끊김)는 서버가 이미 적었을 수 있다. 프로젝트를 다시 읽어 더 새 읽기가 서 있으면 그것을 받는다(구현 검수 CA2 · 2회차 CA3, 설계 검토 1절 가).
     // 서버가 상태 코드로 답한 거절(400, 409, 429 따위)은 적지 않은 것이 확실해 다시 읽지 않는다.
     if(!got?.read?.ok&&(r.stopped||error&&!error.status)){
-      const late=newerRead(await within(backend.readState?.(),8000),r.result);
+      r.sync=new AbortController();
+      const late=newerRead(await within(backend.readState?.({signal:r.sync.signal}),8000,r.sync),r.result);
       if(closed||view.read!==r)return;
       if(late)got=late;
       else if(r.stopped){back('');toast(t('읽기를 멈췄어요.'));return;}
     }
     if(got?.read?.ok){
-      syncPageFiles(got.files,got.dropped);const group=applyPageRead(a,got.read,r.result,{locked:ctx.paid||!!ctx.paidPackage});if(group)view.group=group;a.pageUrl=url;
-      done({phase:'done',url,result:got.read});saved();say(t('상세페이지에서 읽어 왔어요'));
+      // 주소는 서버가 적은 주소(옮겨진 뒤의 주소)로 맞춘다. 다시 열 때와 늦게 받을 때도 같은 주소를 써서, 그대로 넘어가도 같은 쪽을 또 읽지 않는다(3회차 카본 A4).
+      syncPageFiles(got.files,got.dropped);const group=applyPageRead(a,got.read,r.result,{locked:ctx.paid||!!ctx.paidPackage});if(group)view.group=group;const at=got.read.url||url;a.pageUrl=at;
+      done({phase:'done',url:at,result:got.read});saved();say(t('상세페이지에서 읽어 왔어요'));
       return;
     }
     // 서버가 요청을 돌려보냈으면(주소 꼴, 이미 보낸 의뢰서, 화면을 새로 고쳐야 함) 그 말을 그대로 알리고 주소 칸으로 돌아간다.
@@ -768,6 +774,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
           startPageRead(url);return;
         }
         // 「다른 주소로 다시 읽기」를 눌렀다가 읽은 주소 그대로 넘어가면 「읽어 온 것」으로 돌려 둔다. 돌아왔을 때 주소 칸 대신 읽은 내용이 선다.
+        // 읽은 뒤의 주소는 어디서나 서버가 적은 주소(result.url)라 꼴이 갈리지 않는다(3회차 CA7 · 카본 A4).
         if(r.phase==='ask'&&r.result?.ok&&String(a.pageUrl||'').trim()===r.result.url)view.read={phase:'done',url:r.result.url,result:r.result};
         go(index+1,1);return;
       }
@@ -799,8 +806,9 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     fitfeel(el){a.win=a.win===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="fitfeel"]').forEach(item=>setChip(item,item.dataset.id===a.win));renderSlate();saved();},
     // 12-18: 참고 연출(oneThing)은 핵심 세 칸에서 고치니 「비우기」는 느낌만 비운다.
     clearfit(){a.win='';render(0,{focus:false});form.querySelector('[data-do="finish"]')?.focus({preventScroll:true});renderSlate();saved();},
-    readstop(){const r=view.read;if(r.phase!=='reading')return;r.stopped=true;r.ctrl?.abort();},
-    readretry(){const r=view.read;if(r.phase!=='failed'||!r.url)return;startPageRead(r.url);},
+    readstop(){const r=view.read;if(r.phase!=='reading')return;r.stopped=true;r.ctrl?.abort();r.sync?.abort();},
+    // 다시 읽기: 못 읽은 주소를 한 번 더 읽는다. 손님이 칸의 주소를 고쳤으면 주 단추와 같이 고친 주소를 읽는다(3회차 CA2).
+    readretry(){const r=view.read;if(r.phase!=='failed')return;const raw=String(a.pageUrl||'').trim();if(raw&&raw!==r.url)return actions.next();if(r.url)startPageRead(r.url);},
     readagain(){view.read={phase:'ask',url:view.read.url||view.read.result?.url||'',result:view.read.result};render(0,{focus:false});const input=form.querySelector('[data-bind="pageUrl"]');input?.focus();input?.select?.();},
     coreline(el){const line=readLines()[Number(el.dataset.id)];if(!line)return;a.oneThing=line;const input=form.querySelector('[data-bind="oneThing"]');if(input)input.value=line;form.querySelectorAll('[data-do="coreline"]').forEach(item=>setChip(item,item===el));updateCopy();renderSlate();saved();},
     end(el){a.endCard=a.endCard===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="end"]').forEach(item=>setChip(item,item.dataset.id===a.endCard));const line=form.querySelector('[data-end-line]');if(line)line.hidden=a.endCard==='logo';renderSlate();saved();},
@@ -1097,5 +1105,5 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   // 첫 화면 출연진에서 모델을 고르고 열었는데 쓰던 초안이 지금 의뢰서 몫이면(fitsDraft 거짓) 초안은 그대로 두고 까닭만 알린다(화면 검수 3회차 F1).
   if(!(hadInactiveModels||hadRemovedModels)&&backend.castPick&&!(a.models||[]).includes(backend.castPick)&&typeof host.append==='function')toast(t('쓰던 의뢰서를 먼저 열었어요. 고르신 모델은 모델 단계에서 바꿀 수 있어요.'));
   return {answers:a,goto:id=>{if(view.read?.phase==='reading')return;const to=steps.findIndex(item=>item.id===(OLD_STEPS[id]||id));if(to>=0){index=to;render(1);}},receipt:showReceipt,
-    unmount(){closed=true;removeEventListener('keydown',onSheetKey);removeEventListener('popstate',onPop);removeEventListener(LOCALE_EVENT,onLocale);if(view.read.phase==='reading')view.read.ctrl?.abort();if(saveTimer)writeNow();clearTimeout(slateTimer);clearTimeout(toastTimer);blobs.forEach(url=>URL.revokeObjectURL(url));blobs.clear();}};
+    unmount(){closed=true;removeEventListener('keydown',onSheetKey);removeEventListener('popstate',onPop);removeEventListener(LOCALE_EVENT,onLocale);if(view.read.phase==='reading'){view.read.ctrl?.abort();view.read.sync?.abort();}if(saveTimer)writeNow();clearTimeout(slateTimer);clearTimeout(toastTimer);blobs.forEach(url=>URL.revokeObjectURL(url));blobs.clear();}};
 }

@@ -289,6 +289,7 @@ test('진짜 서버 답이 화면 백엔드를 지나 읽기, 다시 맞추기, 
   const real=globalThis.fetch;
   globalThis.fetch=async(path,init={})=>{
     if(typeof path!=='string'||!path.startsWith('/'))return real(path,init);
+    if(init.signal?.aborted)throw Object.assign(new Error('aborted'),{name:'AbortError'});
     const got=await r.call(path,{body:init.body===undefined?undefined:JSON.parse(init.body),csrf:init.headers?.['X-Pulse-CSRF']||'',signal:init.signal,method:init.method});
     return new Response(got.text,{status:got.status,headers:{'content-type':got.type||'application/json'}});
   };
@@ -306,6 +307,9 @@ test('진짜 서버 답이 화면 백엔드를 지나 읽기, 다시 맞추기, 
   assert.equal(now.read.at,'2026-12-18T00:00:02.000Z');assert.deepEqual(now.files.map(file=>file.id).sort(),lost.data.files.map(file=>file.id).sort());
   assert.equal(now.files.some(file=>got.files.some(old=>old.id===file.id)),false,'앞 읽기 사진은 서버 목록에 없다');
   assert.ok(now.files.every(file=>file.slot&&file.preview),'칸 이름과 미리 보기 주소가 함께 온다');
+  // 화면이 기다림을 그만두면(멈춤, 한도) 다시 맞추는 요청도 끊기고, 끊긴 요청은 쥔 프로젝트를 바꾸지 않는다(3회차 카본 A3).
+  const held=s.project,quit=new AbortController();quit.abort();
+  await assert.rejects(()=>backend.readState({signal:quit.signal}),{name:'AbortError'});assert.equal(s.project,held);
   // 저장 응답 뒤 지금 상태(readNow)도 같은 읽기를 본다. 저장한 행동은 빈 글 그대로다.
   await backend.save({...backend.answers,name:'합성 우드 향수',action:''});
   assert.equal(backend.readNow().read.at,'2026-12-18T00:00:02.000Z');assert.equal(r.stored().studio.request.answers.action,'');

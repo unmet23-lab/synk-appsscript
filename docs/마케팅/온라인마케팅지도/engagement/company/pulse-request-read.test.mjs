@@ -2,7 +2,7 @@
 // 설계: docs/디자인/PULSE_의뢰서_퀀텀점프_20261214/라이브_설계.md 3절. 네트워크는 쓰지 않는다(쪽 · 사진 · AI 모두 바꿔 끼운다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPulseRequestReader,cleanAi,pageFacts,noteFacts,plainRec,priceText,READ_MODEL,ROSTER_IDS,READ_SCENES,READ_LIMITS} from './pulse-request-read.mjs';
+import {createPulseRequestReader,cleanAi,pageFacts,noteFacts,plainRec,priceText,fetchPublicImage,READ_MODEL,ROSTER_IDS,READ_SCENES,READ_LIMITS} from './pulse-request-read.mjs';
 
 const LD=JSON.stringify({'@context':'https://schema.org','@type':'Product',name:'우드 오 드 퍼퓸 50ml',brand:{'@type':'Brand',name:'ONDO'},
   description:'6시간 넘게 은은하게 남는 우드 향. 가까이 올수록 따뜻한 향',image:['https://shop.example.com/p/1.jpg','/p/2.jpg'],
@@ -351,4 +351,22 @@ test('read: 부른 쪽이 그만두면(signal) 하루 상한을 쓰지 않고 AI
   const asked=signals.length,stopped=Date.now(),out=await pending;assert.equal(out.read.ai,false);
   assert.ok(asked>0&&signals.every(signal=>signal?.aborted),'받던 사진 요청도 끊는다');assert.equal(signals.length,asked,'그만둔 뒤 다음 후보를 받지 않는다');
   assert.ok(Date.now()-stopped<1500,'사진 받기를 기다리지 않고 돌아온다');
+});
+
+// 3회차 구현 검수(pulse-page-read-impl-1218c) CA6: 가짜 fetchImage가 아니라 실제 fetchPublicImage가 부른 쪽 신호를 따르는지 잰다.
+test('사진 받기는 부른 쪽 신호를 따른다: 미리 끊겼으면 묻지도 않고, 받는 중에 끊기면 그 요청도 끊으며, 끝나면 듣던 것을 뗀다(3회차 CA6)',async()=>{
+  const lookup=async()=>[{address:'93.184.216.34',family:4}],url='https://img.example.com/a.png';
+  const watch=signal=>{const on=new Set(),add=signal.addEventListener.bind(signal),off=signal.removeEventListener.bind(signal);
+    signal.addEventListener=(type,fn,opt)=>{on.add(fn);add(type,fn,opt);};signal.removeEventListener=(type,fn,opt)=>{on.delete(fn);off(type,fn,opt);};return {signal,on};};
+  const tick=async()=>{for(let i=0;i<8;i++)await new Promise(done=>setImmediate(done));};
+  let asked=0;const gone=new AbortController();gone.abort();
+  assert.equal(await fetchPublicImage(url,{signal:gone.signal,lookup:async()=>{asked+=1;return [];},get:async()=>{asked+=1;throw new Error('묻지 않는다');}}),null);assert.equal(asked,0);
+  const stop=new AbortController(),held=watch(stop.signal),inner=[];
+  const pending=fetchPublicImage(url,{signal:held.signal,lookup,timeoutMs:5000,get:(target,{signal})=>{inner.push(signal);return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(new Error('aborted'))));}});
+  await tick();assert.equal(inner.length,1);assert.equal(held.on.size,1,'받는 동안 부른 쪽 신호를 듣는다');
+  stop.abort();assert.equal(await pending,null);assert.equal(inner[0].aborted,true,'받던 요청도 끊는다');assert.equal(held.on.size,0,'끝나면 듣던 것을 뗀다');
+  const png=Buffer.alloc(64);Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,13,0x49,0x48,0x44,0x52]).copy(png);png.writeUInt32BE(800,16);png.writeUInt32BE(800,20);
+  const keep=watch(new AbortController().signal);
+  const got=await fetchPublicImage(url,{signal:keep.signal,lookup,get:async()=>({status:200,headers:{'content-type':'image/png'},body:(async function*(){yield png;})()})});
+  assert.equal(got?.mimeType,'image/png');assert.equal(got.width,800);assert.equal(keep.on.size,0,'다 받은 뒤에도 듣던 것을 뗀다');
 });

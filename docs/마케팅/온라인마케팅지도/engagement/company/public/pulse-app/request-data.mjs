@@ -240,10 +240,13 @@ export const ACTION_DEFAULT=Object.freeze({product:'buy',place:'visit',app:'inst
 // 공개 새 의뢰서(request-draft.mjs applyRead)와 같은 규칙: 칸이 비었거나 앞 읽기(prev)가 넣은 값 그대로일 때만 바꾼다. 손님이 고쳐 쓴 값은 덮지 않는다.
 // 올릴 곳, 모델, 손님이 고른 구성은 바꾸지 않는다. 종류가 바뀌면 갈래를 따르게 하고, 비어 있는 올릴 곳과 (결제로 잠기지 않았으면) 비어 있는 구성만 그 갈래의 추천으로 채운다.
 // 행동(action)은 비어 있거나 앞 읽기가 넣은 값 그대로일 때만 읽은 추천으로 채운다. 갈래 기본값은 답에 쓰지 않는다(effectiveAction).
+// 읽기의 행동도 그 읽기가 정한 종류의 갈래 기본값과 같으면 「기본값을 따름」(빈 글)으로 받는다. 그래야 손님이 갈래를 바꿨을 때 새 갈래 기본값을 따르고,
+// 손님이 누른 값이 앞 읽기의 기본 추천과 우연히 같아도 다음 읽기가 덮지 않는다(3회차 CA1 · CA3). 종류를 모르는 읽기에는 서버가 제품 기본값(사러 가요)을 두니(pulse-request-read.mjs actionOfKind) 그 값만 기본값으로 보고, 다른 추천은 채운다(카본 2회차 A2).
 // 돌려주는 값은 종류가 바뀌어 새로 선 갈래 id다(화면의 갈래 고름을 맞춘다). 바뀌지 않았으면 빈 글이다.
 const readFill=r=>({name:String(r?.name||'').slice(0,120),kind:KINDS.some(item=>item.id===r?.rec?.kind)?r.rec.kind:'',
   facts:(Array.isArray(r?.feats)?r.feats:[]).map(item=>String(item||'').slice(0,60)).filter(Boolean).slice(0,4).join('\n').slice(0,300),
-  oneThing:String(r?.lines?.[0]?.t||'').slice(0,300),action:ACTIONS.some(item=>item.id===r?.rec?.action)?r.rec.action:''});
+  oneThing:String(r?.lines?.[0]?.t||'').slice(0,300),action:readAction(r)});
+const readAction=r=>{const group=KINDS.some(item=>item.id===r?.rec?.kind)?groupOf(r.rec.kind):null,action=ACTIONS.some(item=>item.id===r?.rec?.action)?r.rec.action:'';return action&&action!==ACTION_DEFAULT[group?.id||'product']?action:'';};
 export function applyPageRead(a,next,prev,{locked=false}={}){
   const now=readFill(next),was=prev?readFill(prev):{},take=(key,also='')=>{if(now[key]&&(!a[key]||a[key]===was[key]||also&&a[key]===also))a[key]=now[key];};
   take('name');take('facts');take('oneThing');

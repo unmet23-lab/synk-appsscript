@@ -111,7 +111,8 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
     async read(input,{signal}={}){const result=await send('/pulse/api/studio/request-read',{csrf:csrf(),body:{...input,locale:locale()},signal});accept(result);return {read:result.read||null,files:(result.files||[]).map(file=>({...file,preview:assetPreview(file)})),dropped:Array.isArray(result.dropped)?result.dropped:[]};},
     // 지금 쥔 프로젝트에 선 읽기와 그 쪽 사진(저장 응답 뒤 화면이 서버와 읽기를 맞출 때). readState는 프로젝트를 새로 읽은 뒤 같은 값을 돌려준다(응답 없이 끝난 읽기 뒤).
     readNow,
-    async readState(){accept(await send('/pulse/api/project'));return readNow();},
+    // 끊긴 읽기 뒤 화면이 기다리는 한도가 지나거나 손님이 멈추면 signal로 이 요청도 끊는다. 끊긴 응답은 받아들이지 않는다.
+    async readState({signal}={}){accept(await send('/pulse/api/project',{signal}));return readNow();},
     async upload(slot,file,onProgress){const result=await uploadWithProgress('/pulse/api/studio/request-file',file,{csrf:csrf(),slot,onProgress});accept(result);return {...result.file,preview:assetPreview(result.file)};},
     async remove(id){accept(await send(`/pulse/api/studio/request-file/${encodeURIComponent(id)}`,{method:'DELETE',csrf:csrf()}));},
     async submit(values){const result=await act('request_submit',{answers:answersForServer(values)}),pay=result.project.studio.request?.payment;return {number:result.project.studio.request?.number||'',at:result.project.updatedAt,link:'',paidDue:pay?.status==='confirmed'&&pay.dueDate?pay.dueDate:'',prepaid:pay?.status==='confirmed'&&pay.channel==='kmong'&&pay.prepaid===true};},
