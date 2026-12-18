@@ -1741,3 +1741,48 @@ test('AI 인용 측정(12-16): 받아 온 요약에 막힌 서비스가 있으�
     t.지우기();
   }
 });
+
+test('남은 일 날짜 알림: 여덟 자리를 쓰지 않고 맨 끝 칸에 상한까지 싣고, 묵은 줄 수만 있는 날은 보내지 않는다(12-19)', async () => {
+  const 날짜줄 = (n) => ({ id: `track-due-${String(n).padStart(10, '0')}`, kind: 'track_due', needs_attention: true, notify: true,
+    title: `오늘 12-2${n % 10} · 날짜 줄 ${n}`, detail: `남은 일: ${n}번 회차 결과를 본다.` });
+  const 묵은 = { id: 'track-due-older', kind: 'track_due', needs_attention: true, notify: true, title: '날짜가 일주일 넘게 지난 열린 줄 3개', detail: '트랙에서 닫거나 남은 조각만 남겨요.' };
+  const 일반 = Array.from({ length: 9 }, (_, i) => ({ id: `g${i}`, needs_attention: true, title: `일반 경보 ${i}`, detail: 'x'.repeat(300) }));
+  const 본문 = 아침점검.본문만들기([...일반, ...Array.from({ length: 8 }, (_, i) => 날짜줄(i)), 묵은]);
+  assert.ok(본문.indexOf('날이 된 남은 일') > 본문.indexOf('일반 경보 7'), '날짜 칸은 일반 경보 뒤에 온다');
+  assert.equal((본문.match(/날짜 줄 \d/g) || []).length, 6, '날이 된 줄은 여섯 줄까지');
+  assert.match(본문, /날짜가 일주일 넘게 지난 열린 줄 3개/);
+  assert.match(본문, /그 밖에 1건 더 있어요\./);
+  assert.match(본문, /날이 된 남은 일이 2줄 더 있어요\(node tools\/남은일날짜\.js\)\./);
+  assert.ok(본문.length < 3900, `한 통 한도 안: ${본문.length}`);
+  // 날짜 칸이 없으면 예전 본문과 같다
+  assert.doesNotMatch(아침점검.본문만들기(일반), /날이 된 남은 일/);
+
+  const 환경 = 임시장환경('2026-12-19T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 받은 = [];
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      trackDueCheck: async (o) => { 받은.push(o); return { 이벤트들: [날짜줄(1), 묵은] }; } });
+    assert.equal(r.status, 'dryrun');
+    assert.equal(typeof 받은[0].지금, 'number');
+    assert.ok(r.attentionIds.includes('track-due-0000000001') && r.attentionIds.includes('track-due-older'), r.attentionIds.join());
+    assert.match(r.text, /날이 된 남은 일\n- 오늘 12-21 · 날짜 줄 1/);
+    // 묵은 줄 수만 있으면 조용하다. 끄기와 주입 없는 시험 실행도 트랙을 읽지 않는다.
+    for (const 옵션 of [{ trackDueCheck: () => ({ 이벤트들: [묵은] }) }, { trackDueCheck: () => ({ 이벤트들: [날짜줄(1)] }), skipTrackDueCheck: true }, {}]) {
+      const 조용 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, ...옵션 });
+      assert.equal(조용.status, 'ok', JSON.stringify(조용.attentionIds));
+    }
+    // 트랙 파일을 넘기면 실제 도구로 읽는다(오늘 날이 된 줄 하나)
+    const 트랙 = path.join(환경.dir, '트랙.md');
+    fs.writeFileSync(트랙, '# 이어갈 작업\n- **시험 줄 (12월 18일)** 했다. 남은 일: 12-19 첫 회차 결과를 본다.\n', 'utf8');
+    const 읽음 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, trackFile: 트랙 });
+    assert.match(읽음.text, /날이 된 남은 일\n- 오늘 12-19 · 시험 줄 \(12월 18일\)\n  남은 일: 12-19 첫 회차 결과를 본다\./);
+    const 깨짐 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      trackDueCheck: () => { throw Object.assign(new Error('C:\\Users\\someone\\트랙'), { code: 'EACCES' }); } });
+    assert.match(깨짐.text, /남은 일 날짜 알림 확인 못 함/);
+    assert.doesNotMatch(깨짐.text, /someone/);
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});

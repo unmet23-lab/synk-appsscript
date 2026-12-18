@@ -223,11 +223,17 @@ function JSON쓰기(파일, 값) {
 
 // 영업은 일반 점검의 여덟 자리를 쓰지 않는다. 표시와 발송 영수증은 같은 목록을 사용한다.
 const 영업알림 = new Set(['pulse-brief-radar', 'shift-b2b-lead-radar', 'inquiry-approval', 'cs-overdue']);
+// 12-19 트랙 남은 일의 날짜 알림(tools/남은일날짜.js)도 여덟 자리를 쓰지 않고 맨 끝 「날이 된 남은 일」 칸에 따로 싣는다.
+const 날짜알림 = (x) => x?.kind === 'track_due';
+const 날짜알림상한 = require('./남은일날짜.js').아침상한;
 function 보고항목(목록) {
   const 기회 = 목록.filter(x => 영업알림.has(x.id));
-  const 일반 = 목록.filter(x => !영업알림.has(x.id)).slice(0, 8);
-  // 이 단계에서 원래 우선 경보 여덟 개는 유지한다. 고객 문의와 영업 기회는 별도다.
-  return [...기회, ...일반];
+  const 일반 = 목록.filter(x => !영업알림.has(x.id) && !날짜알림(x)).slice(0, 8);
+  const 날 = 목록.filter(날짜알림);
+  // 날이 된 줄은 상한까지, 일주일 넘게 묵은 줄의 수(track-due-older)는 늘 맨 끝에 싣는다.
+  const 날표시 = [...날.filter(x => x.id !== 'track-due-older').slice(0, 날짜알림상한), ...날.filter(x => x.id === 'track-due-older')];
+  // 이 단계에서 원래 우선 경보 여덟 개는 유지한다. 고객 문의와 영업 기회, 날이 된 남은 일은 별도다.
+  return [...기회, ...일반, ...날표시];
 }
 
 function 본문만들기(항목들, 되살림, 실적 = '') {
@@ -237,18 +243,29 @@ function 본문만들기(항목들, 되살림, 실적 = '') {
   }
   const 표시 = 보고항목(항목들);
   const 영업수 = 표시.filter(x => 영업알림.has(x.id)).length;
+  const 날표시 = 표시.filter(날짜알림);
+  // 날이 된 남은 일 칸의 길이만큼 일반 설명을 줄여, 날짜 칸이 붙어도 한 통 한도(3,900자) 안에 든다. 날짜 칸이 없으면 예전 그대로다.
+  const 날블록 = 날표시.length ? 날표시.reduce((s, x) => s + Math.min(150, String(x.title || '').length) + Math.min(90, String(x.detail || '').length) + 8, 16) : 0;
+  const 일반상한 = 표시.length - 날표시.length > 8 ? Math.max(75, Math.floor((3400 - 영업수 * 396) / 8) - 157) : 240;
+  const 줄인상한 = 날블록 ? Math.max(75, Math.min(일반상한, Math.floor((3400 - 영업수 * 396 - 날블록) / 8) - 157)) : 일반상한;
   if (영업수) 줄들.push('오늘 볼 영업 기회');
   // 텔레그램 한 통 한도 이내에서 모든 제목, 초안 위치와 재시작 안내를 보장한다.
+  let 날머리 = false;
   for (const [번호, x] of 표시.entries()) {
-    if (영업수 && 번호 === 영업수) 줄들.push('확인할 일');
+    if (영업수 && 번호 === 영업수 && !날짜알림(x)) 줄들.push('확인할 일');
+    if (날짜알림(x) && !날머리) { 줄들.push('날이 된 남은 일'); 날머리 = true; }
     const 제목 = clean(x.title, 150);
-    const 설명 = x.detail ? clean(x.detail, 표시.length > 8 && !영업알림.has(x.id) ? Math.max(75, Math.floor((3400 - 영업수 * 396) / 8) - 157) : 240) : '';
+    const 상한 = 날짜알림(x) ? 90 : 영업알림.has(x.id) ? 240 : 줄인상한;
+    const 설명 = x.detail ? clean(x.detail, 상한) : '';
     줄들.push(`- ${제목}${설명 ? `\n  ${설명}` : ''}`);
   }
   if (실적) 줄들.push(clean(실적, 240));
-  if (항목들.length > 표시.length) {
-    줄들.push(`그 밖에 ${항목들.length - 표시.length}건 더 있어요.`);
+  const 날넘침 = 항목들.filter(날짜알림).length - 날표시.length;
+  const 일반넘침 = 항목들.length - 표시.length - 날넘침;
+  if (일반넘침 > 0) {
+    줄들.push(`그 밖에 ${일반넘침}건 더 있어요.`);
   }
+  if (날넘침 > 0) 줄들.push(`날이 된 남은 일이 ${날넘침}줄 더 있어요(node tools/남은일날짜.js).`);
   return 줄들.join('\n');
 }
 
@@ -1389,6 +1406,22 @@ async function 실행(옵션 = {}) {
         detail: `앱 소개서 자동 점검이 멈췄어요(${까닭}). node tools/앱소개서점검.mjs로 지금 상태를 볼 수 있어요.` });
     }
   }
+  // 12-19 남은 일 날짜 알림(tools/남은일날짜.js): 트랙의 열린 「남은 일」 칸에 적힌 날이 됐거나 지난 줄을 맨 끝 「날이 된 남은 일」 칸에
+  //   한 줄씩 싣는다. 일주일 안에 날이 된 줄만 한 줄씩(본문에는 6줄까지), 더 묵은 줄은 수 한 줄. 한 번짜리 예약 이름(-YYYYMMDD)이 붙은 날은
+  //   그 예약이 하므로 이튿날부터 싣는다. 읽기만 하고, 시험에서는 함수나 트랙 파일을 넘겼을 때만 본다.
+  if (옵션.skipTrackDueCheck !== true && (옵션.trackDueCheck || 옵션.trackFile || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      const 결과 = 옵션.trackDueCheck
+        ? await 옵션.trackDueCheck({ 지금: now.getTime() })
+        : require('./남은일날짜.js').아침점검줄({ ...(옵션.trackFile ? { 트랙파일: 옵션.trackFile } : {}), 지금: now });
+      for (const e of 결과?.이벤트들 || []) if (e?.id && e?.title) 수집이벤트.push({ ...e, kind: 'track_due' });
+    } catch (e) {
+      const 까닭 = String(e?.code || e?.name || 'UNKNOWN').slice(0, 60);
+      수집이벤트.push({ id: 'track-due-check-failed', kind: 'track_due', needs_attention: true, notify: true,
+        title: '남은 일 날짜 알림 확인 못 함',
+        detail: `트랙을 읽지 못했어요(${까닭}). node tools/남은일날짜.js로 확인해 주세요.` });
+    }
+  }
   const 시험생략 =process.env.NODE_TEST_CONTEXT && !옵션.sovereignManifestPath && !옵션.sovereignPackPath && !옵션.sovereignStateFile;
   const 상태파일 = 시험생략 ? null : 옵션.sovereignStateFile ?? 고유엔진상태경로(옵션.sovereignManifestPath);
   const 정책경로 = { manifestPath: 옵션.sovereignManifestPath, packPath: 옵션.sovereignPackPath };
@@ -1439,10 +1472,12 @@ async function 실행(옵션 = {}) {
 
   // 문서·장부 크기 점검(doc-bloat-audit)은 세션이 고칠 일이라 유호님 텔레그램 본문에서는 뺀다(12-07 헤르메스 소음 정리). 반환값 docBloatAudit에는 남긴다.
   const 문서비대 = 수집이벤트.find((e) => e.id === 'doc-bloat-audit') || null;
-  const 알림항목 = [
+  const 모은항목 = [
     ...수집이벤트.filter((e) => e.needs_attention === true && e.notify !== false && e.id !== 'doc-bloat-audit'),
     ...잠금안내,
   ];
+  // 일주일 넘게 묵은 날짜 줄의 수는 다른 알릴 것이 있는 날에만 덧붙인다 — 그 수 하나로 매일 한 통이 나가지 않게(12-19).
+  const 알림항목 = 모은항목.every((e) => e.id === 'track-due-older') ? [] : 모은항목;
 
   const 요약 = {
     checkedAt: now.toISOString(),
