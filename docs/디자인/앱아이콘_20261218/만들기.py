@@ -2,7 +2,8 @@
 # 문법: 회사 심볼(블레이드 패싯)처럼 굵기가 같은 리본 한 줄을 접는다. 끝은 41도로 자르고,
 # 꺾이는 곳마다 접혀 뒷면이 한 톤 깊어진다. 그림자와 광택 없이 평평한 두 톤으로 깊이를 낸다.
 # 판은 초타원(n=5) 스쿼클, 1px 테두리, 위쪽에만 옅은 빛. 64px 아래는 획을 20% 굵힌 작은 판을 쓴다.
-#   python 만들기.py            -> svg/<앱>/ 에 dark, light, mono 와 fullbleed, small, layers 를 쓴다
+#   python 만들기.py            -> svg/<앱>/ 에 dark, light, mono 와 fullbleed, small, favicon, layers 를 쓴다
+#   (favicon: 작은 판을 점 96개 테두리와 정수 좌표로 줄인 3KB 남짓의 브라우저 탭용. 첫 쪽에 글로 바로 넣을 수 있다)
 #   python 만들기.py --measure  -> 앱마다 잉크 면적과 중심을 잰다(9~11%, 중심 512 근처가 기준)
 import math, os, json, colorsys, sys
 
@@ -12,6 +13,8 @@ S = 1024
 CUT = math.radians(41)
 
 # ---------------------------------------------------------------- geometry
+PREC = 2  # 좌표 소수 자리. favicon을 쓸 때만 0으로 낮춘다
+
 def sq_path(cx=512, cy=512, a=512, n=5.0, steps=720):
     pts = []
     for i in range(steps):
@@ -21,7 +24,7 @@ def sq_path(cx=512, cy=512, a=512, n=5.0, steps=720):
     return P(pts)
 
 def P(pts):
-    return "M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in pts) + " Z"
+    return "M" + " L".join(f"{x:.{PREC}f} {y:.{PREC}f}" for x, y in pts) + " Z"
 
 def norm(v):
     m = math.hypot(*v) or 1
@@ -210,18 +213,27 @@ def palette(app, variant):
     return c
 
 # ---------------------------------------------------------------- svg
-def build(key, variant, masked=True, layer=None, small=False):
+def build(key, variant, masked=True, layer=None, small=False, lite=False):
+    global PREC
+    PREC = 0 if lite else 2
+    try:
+        return _build(key, variant, masked, layer, small, lite)
+    finally:
+        PREC = 2
+
+def _build(key, variant, masked, layer, small, lite):
     app = APPS[key]; parts = app["glyph"](1.2 if small else 1.0); c = palette(app, variant)
+    steps = 96 if lite else 720
     if small:  # small master: glyph a touch larger in the tile, no hairlines that would only blur
         parts = [(k, g) for k, g in parts if k != "crease"]
-    shape = sq_path() if masked else f"M0 0 H{S} V{S} H0 Z"
+    shape = sq_path(steps=steps) if masked else f"M0 0 H{S} V{S} H0 Z"
     scale = 1.06 if small else 1.0
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {S} {S}" width="{S}" height="{S}">',
          f'<title>{app["name"]}</title><defs>',
          f'<linearGradient id="bg" x1="0" y1="0" x2=".22" y2="1"><stop offset="0" stop-color="{c["bg0"]}"/><stop offset="1" stop-color="{c["bg1"]}"/></linearGradient>',
          f'<linearGradient id="fr" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="790"><stop offset="0" stop-color="{c["f0"]}"/><stop offset="1" stop-color="{c["f1"]}"/></linearGradient>',
          f'<linearGradient id="hi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{c["hi"] or "rgba(0,0,0,0)"}"/><stop offset=".32" stop-color="rgba(255,255,255,0)"/></linearGradient>',
-         f'<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="{8 if small else 14}" stdDeviation="{10 if small else 18}" flood-color="#000" flood-opacity="{c["shadow"]}"/></filter>',
+         '' if lite else f'<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="{8 if small else 14}" stdDeviation="{10 if small else 18}" flood-color="#000" flood-opacity="{c["shadow"]}"/></filter>',
          f'<clipPath id="m"><path d="{shape}"/></clipPath>']
     # back faces: each gets its own gradient running along the face, darker as it turns away
     backs = []
@@ -254,11 +266,11 @@ def build(key, variant, masked=True, layer=None, small=False):
                 o.append(f'<circle cx="{g[0]:.1f}" cy="{g[1]:.1f}" r="{g[2]:.1f}" fill="{c["dot"]}"/>')
         o.append('</g></g>')
     if layer is None and masked:
-        o.append(f'<path d="{sq_path(a=511)}" fill="none" stroke="{c["rim"]}" stroke-width="2"/>')
+        o.append(f'<path d="{sq_path(a=511, steps=steps)}" fill="none" stroke="{c["rim"]}" stroke-width="2"/>')
         if c["hi"]:
-            o.append(f'<path d="{sq_path(a=510)}" fill="none" stroke="url(#hi)" stroke-width="2.5"/>')
+            o.append(f'<path d="{sq_path(a=510, steps=steps)}" fill="none" stroke="url(#hi)" stroke-width="2.5"/>')
     o.append('</svg>')
-    return "\n".join(o)
+    return "\n".join(x for x in o if x)
 
 def poly_area(p):
     return abs(sum(p[i][0] * p[(i + 1) % len(p)][1] - p[(i + 1) % len(p)][0] * p[i][1] for i in range(len(p)))) / 2
@@ -284,6 +296,7 @@ if __name__ == "__main__":
             open(os.path.join(d, f"{key}-{v}.svg"), "w", encoding="utf-8").write(build(key, v))
             open(os.path.join(d, f"{key}-{v}-fullbleed.svg"), "w", encoding="utf-8").write(build(key, v, masked=False))
             open(os.path.join(d, f"{key}-{v}-small.svg"), "w", encoding="utf-8").write(build(key, v, small=True))
+        open(os.path.join(d, f"{key}-favicon.svg"), "w", encoding="utf-8").write(build(key, "dark", small=True, lite=True))
         for n, lay in (("1-background", "background"), ("2-back", "back"), ("3-front", "front"), ("4-dot", "dot")):
             if lay == "dot" and not APPS[key].get("dot"): continue
             open(os.path.join(d, "layers", f"{n}.svg"), "w", encoding="utf-8").write(build(key, "dark", masked=False, layer=lay))

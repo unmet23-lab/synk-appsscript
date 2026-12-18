@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import manifestGate from '../tools/lib/묶음명세.cjs';
-import { preparePathAppPublic, validatePathConfig, bundlePathApp, checkAssetCalls, PATH_PUBLIC_URL, UI_IMAGES } from '../tools/prepare-path-app-public.mjs';
+import { preparePathAppPublic, validatePathConfig, bundlePathApp, checkAssetCalls, PATH_PUBLIC_URL, UI_IMAGES, APP_ICONS } from '../tools/prepare-path-app-public.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEMP = path.join(ROOT, '.tmp', 'path-public-test-' + randomUUID());
@@ -64,6 +64,8 @@ before(async () => {
   // 화면 꾸밈 그림(UI_IMAGES)은 앱 폴더의 승인된 파일을 그대로 싣는다.
   await fs.mkdir(path.join(app, 'assets'), { recursive: true });
   for (const name of UI_IMAGES) await fs.copyFile(path.join(ROOT, 'experiences/path-app', name), path.join(app, name));
+  // 앱 아이콘(APP_ICONS)도 같다.
+  for (const name of APP_ICONS) await fs.copyFile(path.join(ROOT, 'experiences/path-app', name), path.join(app, name));
   built = await preparePathAppPublic({ root: fixture, out: output(), config: config() });
 });
 
@@ -139,9 +141,9 @@ test('승인 목록의 그림과 글꼴을 모두 싣는다: 되살린 원본 �
   // 저장소에서 바로 지을 때: 아무도 부르지 않아도 목록의 파일이 하나라도 없으면 멈춘다
   await fs.writeFile(path.join(candidateApp, 'styles.css'), "/* 예전에 쓰던 assets/DMMono-Medium.woff2 */ @font-face{font-family:SUIT;src:url('/assets/SUIT-Variable.woff2')} .a{content:'/*'}");
   await entry(`window.scene = './${UI_IMAGES[0]}#top';`);
-  assert.equal(shipped(await build('all')).length, 9 + UI_IMAGES.length);
+  assert.equal(shipped(await build('all')).length, 9 + UI_IMAGES.length + APP_ICONS.length);
   // 공개본의 원본만 되살린 자리처럼, 그 판에 없는 그림과 글꼴은 파일이 아예 없다
-  for (const name of UI_IMAGES.slice(2)) await fs.rm(path.join(candidateApp, name));
+  for (const name of [...UI_IMAGES.slice(2), ...APP_ICONS]) await fs.rm(path.join(candidateApp, name));
   await fs.rm(path.join(root, 'docs/브랜드_폰트/플랫폼_웹'), { recursive: true });
   await assert.rejects(build('missing'), { code: 'ENOENT' });
   const old = await restored('old-look');

@@ -30,14 +30,28 @@
 - `-light.svg`, `-mono.svg`: 밝은 판, 한 색 판(틴트 모드)
 - `-fullbleed.svg`: 판 없이 꽉 채운 판. App Store, Icon Composer, apple-touch-icon, PWA처럼 운영체제가 제 모양으로 깎는 곳에 쓴다.
 - `-small.svg`: 64px 아래용
+- `-favicon.svg`: 작은 판을 테두리 점 96개와 정수 좌표로 줄인 5KB 남짓의 브라우저 탭용. 16px에서 작은 판과 거의 같다.
 - `layers/`: Icon Composer에 넣는 겹(바탕, 뒷면, 앞면, PATH의 점)
 - `svg/apps.json`: 앱 이름과 색
 
-PNG는 `node docs/디자인/앱아이콘_20261218/내보내기.cjs`로 `png/`에 굽는다(앱마다 1024부터 16까지 15장, 모두 75장). `png/`는 언제든 다시 구울 수 있어 Git에 넣지 않는다. 모양을 고칠 때는 `만들기.py`를 고치고 `python 만들기.py`로 SVG를 다시 쓴다.
+PNG는 `node docs/디자인/앱아이콘_20261218/내보내기.cjs`로 `png/`에 굽는다(앱마다 1024부터 16까지 16장, 모두 80장. maskable용 `-dark-fullbleed-512.png` 포함). `png/`는 언제든 다시 구울 수 있어 Git에 넣지 않는다. 모양을 고칠 때는 `만들기.py`를 고치고 `python 만들기.py`로 SVG를 다시 쓴다.
 
 ## 소개서 표지에 넣은 방식
 
 다섯 원고(PATH는 유학원 판까지 여섯 벌)의 표지 제목에 `<img class="appicon">`로 어두운 판 SVG를 그대로 심었다. 한 줄 이름은 이름 앞에 글자 크기의 0.9배로, 두 줄 이름인 HANGUL 365는 같은 왼쪽 선 위에 0.86배로 둔다. 다시 넣을 때는 `python docs/디자인/앱아이콘_20261218/표지에넣기.py`를 돌리고(몇 번을 돌려도 한 번만 들어간다) `tools/발표물빌드.js`로 굽는다.
+
+## 앱에 넣은 곳
+
+12월 19일 유호님 「네 앱 다 바꿔」로 네 앱의 브라우저 탭과 휴대폰 홈 화면 아이콘을 바꿨다. 파일은 앱 폴더에 사본으로 둔다. 모양을 고치면 `png/`를 다시 굽고 아래 사본을 같은 이름으로 덮는다.
+
+| 앱 | 원천 | 탭 | 아이폰 홈 | 안드로이드 홈 |
+|---|---|---|---|---|
+| LEVEL | `experiences/brand-opening/home.html` | `assets/home/level-icon-32.png` | `level-icon-180.png`(꽉 채운 판) | `level-icon-192.png` |
+| PATH | `experiences/path-app/index.html` | `assets/path-icon-32.png` | `path-icon-180.png` | `path-icon-192.png` |
+| Calm | `experiences/synk-calm/` | `assets/brand/favicon.svg`(favicon 판) | `assets/apple-touch-icon-180.png` | 매니페스트 `icon-192.png`, `icon-512.png`, maskable `icon-maskable-512.png` |
+| PULSE | 회사 서버 `public/pulse-app/icons/` | `synk.svg`(favicon 판) | `icon-192.png` | 매니페스트 `icon-192.png`, `icon-512.png` |
+
+LEVEL 공개판은 빌드가 따옴표 안의 png, webp만 옮겨 실어서 SVG 대신 PNG로 넣었다. PATH는 공개 묶음 도구의 `APP_ICONS` 목록에 이름이 있어야 실린다. PULSE는 회사 서버가 `icons/`의 세 이름만 내보내서 같은 이름의 내용만 바꿨다(서버 코드를 고치지 않으려고 maskable은 넣지 않았다).
 
 ## 검수 경과
 

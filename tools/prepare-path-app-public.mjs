@@ -75,6 +75,8 @@ export const UI_IMAGES = Object.freeze([
   'assets/startup-vr.webp',
   'assets/trade-vr.webp',
 ]);
+/** PATH 앱 아이콘: 브라우저 탭(32), 안드로이드 홈 화면(192), 아이폰 홈 화면(180). 정본은 docs/디자인/앱아이콘_20261218이고 앱 폴더의 사본을 그대로 싣는다(2026-12-19). */
+export const APP_ICONS = Object.freeze(['assets/path-icon-32.png', 'assets/path-icon-192.png', 'assets/path-icon-180.png']);
 /** 자료가 과정 그림으로 이름을 댈 수 있는 파일 전부. 공개본이나 되돌릴 앞 판의 자료가 아직 부르는 이름은 승인 목록에서 지우지 않는다. 지우면 그 자료를 되살려 짓지 못한다. */
 export const COURSE_IMAGES = Object.freeze(IMAGE_IDS.map(id => 'assets/' + id + '.webp'));
 /** 공개판에 싣는 과정이 쓰는 그림만 싣는다. 그림 이름은 자료의 승인 목록(IMAGE_IDS)에 있어야 한다. 예시 과정은 공개판에 없으므로 그 그림도 싣지 않는다. */
@@ -482,6 +484,7 @@ export async function preparePathAppPublic({ out, config, targetUrl = PATH_PUBLI
   for (const [name, source] of Object.entries(FONTS)) if (present(source)) await add(name, source);
   for (const name of publicImages(programs)) await add(name, `${APP}/${name}`); // 자료가 이름을 댄 그림이라 되살린 자리에도 있어야 한다.
   for (const name of UI_IMAGES) if (present(`${APP}/${name}`)) await add(name, `${APP}/${name}`);
+  for (const name of APP_ICONS) if (present(`${APP}/${name}`)) await add(name, `${APP}/${name}`);
   files.set('styles.css', publicCss(css, files));
   files.set('config.json', JSON.stringify(publicConfig, null, 2) + '\n');
   // 유학 안내 홈이 읽는 과정 자료. 앱에 실은 것과 같은 후보 자료로 짓는다.
