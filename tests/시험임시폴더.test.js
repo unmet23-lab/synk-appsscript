@@ -64,13 +64,13 @@ test('등록한 시험 폴더만 사용하고 별도 지정한 TEMP나 쓸 수 �
   assert.equal(make(normal), null);
 });
 
-test('브라우저가 뜨거나 실패해도 원래 TEMP와 TMP를 복원하고 실행을 중복하지 않는다', {
-  skip: process.platform !== 'win32' || process.env.NODE_TEST_CONTEXT !== 'child-v8'
-}, async t => {
+test('브라우저가 뜨거나 실패해도 원래 TEMP와 TMP를 복원하고 실행을 중복하지 않는다', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-launch-'));
-  const { TEMP, TMP, LOCALAPPDATA } = process.env;
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  const { TEMP, TMP, LOCALAPPDATA, NODE_TEST_CONTEXT, SYNK_LOAD_GUARD } = process.env;
   t.after(() => {
-    for (const [key, value] of Object.entries({ TEMP, TMP, LOCALAPPDATA })) {
+    Object.defineProperty(process, 'platform', platform);
+    for (const [key, value] of Object.entries({ TEMP, TMP, LOCALAPPDATA, NODE_TEST_CONTEXT, SYNK_LOAD_GUARD })) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
@@ -80,7 +80,17 @@ test('브라우저가 뜨거나 실패해도 원래 TEMP와 TMP를 복원하고 
   process.env.LOCALAPPDATA = root;
   process.env.TEMP = path.join(root, 'Temp');
   delete process.env.TMP;
+  delete process.env.SYNK_LOAD_GUARD;
+  // Windows에서는 실제 os.tmpdir()을 확인한다. 다른 OS에서는 이 시험 안에서만
+  // Windows의 TEMP 선택 규칙을 재현하고 같은 폴더 생성과 복원 검사를 실행한다.
+  if (platform.value !== 'win32') {
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+    t.mock.method(os, 'tmpdir', () => process.env.TEMP || process.env.TMP);
+  }
   const before = os.tmpdir(), dirs = [];
+  delete process.env.NODE_TEST_CONTEXT;
+  assert.equal(await withBrowserTemp(() => os.tmpdir()), before);
+  process.env.NODE_TEST_CONTEXT = 'child-v8';
   const start = async env => {
     assert.equal(env.TEMP, before);
     assert.equal(env.TMP, undefined);
