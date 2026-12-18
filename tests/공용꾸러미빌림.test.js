@@ -4,6 +4,8 @@
 // 관련 시험으로 뽑히면 「Cannot find module 'tar-stream'」으로 깨져 push가 멈췄다. 임시 공용 작업본과 그 워크트리를 만들어, 관련 시험이
 // 공용 작업본의 꾸러미 node_modules를 빌려 통과하고, 워크트리에는 정션도 폴더도 만들지 않으며, 꾸러미 밖 파일의 찾기는 CI처럼 그대로인지 본다.
 // 12-19부터 새 Atlas 엔진(packages/atlas)의 ts-fsrs도 빌린다 — 엔진 원천을 경로로 부르는 시험에서만 걸고, 얼린 옛 엔진(atlas/)만 적은 시험으로는 걸지 않는다.
+// 같은 날 desktop도 빌린다 — 「Cannot find module '@electron/asar'」로 깨지던 desktop 시험과, Electron 실행 파일 자리, 시험이 띄운 자식의 찾기,
+// 뿌리 꾸러미(esbuild) 찾기를 본다.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -259,4 +261,86 @@ test('새 Atlas 엔진 — 엔진 원천을 부르는 시험을 고르면 ts-fsr
   assert.deepEqual([r.통과함, r.시험, r.실패수], [true, 2, 0], JSON.stringify(r.실패));
   assert.equal(없나(path.join(사본, ...아틀라스.split('/'), 'node_modules')), true, '정션도 폴더도 만들지 않는다');
   assert.equal(깃(사본, 'status', '--porcelain', '--ignored'), '', '워크트리에 남은 것이 없다');
+});
+
+const 데스크 = 'desktop';
+const 데스크시험 = `${데스크}/tests/asar.test.cjs`;
+const 데스크뿌리시험 = 'tests/shell-path.test.js';
+const 맨뿌리시험 = 'tests/plain.test.js';
+
+/** desktop 꾸러미만 든 공용 작업본과 그 워크트리. 가짜 @electron/asar와 제 자리로 실행 파일 경로를 정하는 electron은 공용 쪽 desktop
+ *  node_modules에만 있고 git이 무시한다. 뿌리 꾸러미 esbuild는 두 작업본의 부모 폴더(D:/SYNK-worktrees/SYNK-appsscript/node_modules 자리)에만 있다. */
+function 데스크세상(t) {
+  const 바닥 = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-꾸러미빌림-데스크-')));
+  t.after(() => 지우기(바닥));
+  const 공용 = path.join(바닥, '공용'), 사본 = path.join(바닥, '사본');
+  fs.mkdirSync(공용);
+  const 파일 = {
+    '.gitignore': 'node_modules/\n',
+    [`${데스크}/package.json`]: JSON.stringify({ name: 'synk-desktop-shell', private: true, devDependencies: { '@electron/asar': '4.2.0', electron: '44.10.0' } }),
+    [`${데스크}/src/asar-name.cjs`]: "module.exports = require('@electron/asar').빌림;\n",
+    [`${데스크}/src/probe.cjs`]: "process.stdout.write(require('./asar-name.cjs'));\n",
+    [데스크시험]: [
+      "const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), { spawnSync } = require('node:child_process');",
+      "test('desktop 시험이 @electron/asar와 Electron 실행 파일 자리를 찾는다', async () => {",
+      "  assert.equal(require('@electron/asar').빌림, '공용 desktop asar');",
+      "  assert.equal((await import('@electron/asar')).default.빌림, '공용 desktop asar');",
+      // electron 꾸러미가 제 자리로 실행 파일 경로를 정한다 — 빌리면 공용 작업본에 깔린 실행 파일이다(정션 때와 같다)
+      "  const 표 = require.resolve('electron/package.json');",
+      "  assert.equal(require(표).빌림, '공용 desktop electron');",
+      "  assert.equal(require('electron'), path.join(path.dirname(표), 'dist', 'electron.exe'));",
+      "  assert.ok(path.relative(path.join(__dirname, '..'), require('electron')).startsWith('..'), '사본 밖(공용 작업본)의 실행 파일');",
+      // 묶음 도구 esbuild는 뿌리 꾸러미다 — desktop 안에서도 전처럼 뿌리 것을 찾는다
+      "  assert.equal(require('esbuild').빌림, '바깥 esbuild');",
+      "  assert.equal(require(require.resolve('esbuild', { paths: [path.join(__dirname, '..')] })).빌림, '바깥 esbuild');",
+      // 시험이 띄운 자식(Electron 본 프로세스 자리)도 NODE_OPTIONS로 훅을 받아 desktop 안 파일이 같은 자리에서 찾는다
+      "  const env = { ...process.env }; delete env.NODE_TEST_CONTEXT;",
+      "  const p = spawnSync(process.execPath, [path.join(__dirname, '..', 'src', 'probe.cjs')], { env, encoding: 'utf8', windowsHide: true });",
+      "  assert.equal(p.status, 0, p.stderr);",
+      "  assert.equal(p.stdout, '공용 desktop asar');",
+      '});', ''].join('\n'),
+    // 글에 묶음 이름만 적고 path.join으로 desktop 원천을 부르는 뿌리 시험 — 표시 없는 꾸러미라 이 판에도 훅이 붙는다
+    [데스크뿌리시험]: [
+      "const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');",
+      "test('뿌리 시험이 경로로 부른 원천도 @electron/asar를 찾는다', () => {",
+      "  assert.equal(require(path.join(__dirname, '..', 'desktop', 'src', 'asar-name.cjs')), '공용 desktop asar');",
+      '});', ''].join('\n'),
+    [맨뿌리시험]: "require('node:test')('뿌리', () => {});\n",
+  };
+  for (const [rel, 글] of Object.entries(파일)) 쓰기(공용, rel, 글);
+  깃(공용, 'init', '-q', '-b', 'master');
+  깃(공용, 'add', '-A');
+  깃(공용, '-c', 'user.name=시험', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', '바탕');
+  const 꾸러미 = (뿌리, 이름, 글, 덧 = {}) => {
+    쓰기(뿌리, `${이름}/package.json`, JSON.stringify({ name: 이름.split('node_modules/').pop(), version: '0.0.0', main: 'index.js', ...덧 }));
+    쓰기(뿌리, `${이름}/index.js`, 글);
+  };
+  꾸러미(공용, `${데스크}/node_modules/@electron/asar`, "exports.빌림 = '공용 desktop asar';\n");
+  꾸러미(공용, `${데스크}/node_modules/electron`, "module.exports = require('node:path').join(__dirname, 'dist', 'electron.exe');\n", { 빌림: '공용 desktop electron' });
+  꾸러미(바닥, 'node_modules/esbuild', "exports.빌림 = '바깥 esbuild';\n");
+  깃(공용, 'worktree', 'add', '-q', '--detach', 사본);
+  return { 공용, 사본 };
+}
+
+test('desktop — 새 워크트리에서 desktop 시험과 desktop 원천을 경로로 부르는 뿌리 시험이 @electron/asar와 Electron 실행 파일 자리를 빌려 통과하고, 뿌리 꾸러미 찾기와 워크트리는 그대로다', (t) => {
+  const { 공용, 사본 } = 데스크세상(t);
+  const 줄 = 빌림.빌릴꾸러미.find((x) => x.꾸러미 === 데스크);
+  assert.ok(줄 && 줄.묶음 === 데스크 && !줄.표시, '빌릴 꾸러미에 있고, 표시 없이 묶음 이름 desktop으로 가린다');
+  const 짝 = [[fs.realpathSync(path.join(사본, 데스크)), fs.realpathSync(path.join(공용, 데스크))]];
+  assert.deepEqual(JSON.parse(빌림.빌림환경({ root: 사본, 시험: [데스크시험] })[빌림.환경이름]), 짝);
+  assert.deepEqual(JSON.parse(빌림.빌림환경({ root: 사본, 시험: [데스크뿌리시험] })[빌림.환경이름]), 짝, '글에 desktop을 적은 뿌리 시험도 건다');
+  assert.equal(빌림.빌림환경({ root: 사본, 시험: [맨뿌리시험] }), null, 'desktop과 무관한 판에는 걸지 않는다');
+
+  // 고치기 전 꼴(12-18 installations-asar · release-pipeline): 빌림 없이 돌면 @electron/asar를 못 찾아 깨진다
+  for (const 시험 of [데스크시험, 데스크뿌리시험]) {
+    const 맨 = spawnSync(process.execPath, ['--test', '--test-reporter=tap', 시험], { cwd: 사본, env: 맨환경(), encoding: 'utf8', windowsHide: true });
+    assert.notEqual(맨.status, 0, `${시험}은 빌리지 않으면 깨진다`);
+    assert.match(`${맨.stdout}${맨.stderr}`, /Cannot find module '@electron\/asar'/);
+  }
+
+  const r = 관련.돌리기({ root: 사본, 시험: [데스크시험, 데스크뿌리시험, 맨뿌리시험], 워크트리: true, 자리: false, 한도ms: 180e3 });
+  assert.deepEqual([r.통과함, r.시험, r.실패수], [true, 3, 0], JSON.stringify(r.실패));
+  assert.equal(없나(path.join(사본, 데스크, 'node_modules')), true, 'desktop에 정션도 폴더도 만들지 않는다');
+  assert.equal(깃(사본, 'status', '--porcelain', '--ignored'), '', '워크트리에 남은 것이 없다');
+  assert.equal(fs.existsSync(path.join(공용, 데스크, 'node_modules', '@electron', 'asar', 'index.js')), true, '공용 작업본 것은 그대로다');
 });
