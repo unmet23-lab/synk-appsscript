@@ -103,15 +103,12 @@ function observe(config){
         // 방이 다 드러난 뒤 찍는다. 곧바로 찍으면 도착 움직임 도중이라 문장이 아직 보이지 않았다(0.4.95 대역 빌드 캡처, Windows 검사기와 같다)
         await waitFor("(()=>{const s=document.querySelector('#portal-entry .orb-stage'),say=document.querySelector('#portal-entry [data-layer=app] [data-say]');return !!s&&!!say&&s.classList.contains('settled')&&getComputedStyle(say.closest('.rise')||say).opacity==='1';})()",'orb-solio-shown');
         await screenshot('platform-orb-solio');
-        // 거둔 Workspace 앱은 준비하지 않는다(SYNK-appsscript 4단계 구현 설계 14절)
+        // 거둔 하위 앱은 준비하지 않는다. Workspace는 11-23에(SYNK-appsscript 4단계 구현 설계 14절), WORLD는 12-18에 거뒀다(결정 12-18).
+        // 플랫폼 꾸러미가 WORLD 판을 싣지 않아 WORLD는 「판 없음」으로 보이고 띄울 수 없다
         const retired=await run("window.synkDesktop.prepareClient('messenger')");check('retired Workspace app is never prepared',retired?.ok===false,retired);
-        for(const id of ['world']){
-          const installed=state.clients.find(x=>x.id===id);check(id+' managed DMG copy recognized by real hash verifier',installed?.status==='installed'&&installed?.canLaunch===true&&installed?.version===config.bundles[id].version,installed);
-          const prepared=await run(`window.synkDesktop.prepareClient(${JSON.stringify(id)})`);check(id+' embedded DMG preparation starts',prepared.ok===true);
-          await waitFor(`window.synkDesktop.getClients().then(list=>list.find(c=>c.id===${JSON.stringify(id)}).installer.status==='ready')`,id+'-installer-ready',60000);
-          const ready=await run(`window.synkDesktop.getClients().then(list=>list.find(c=>c.id===${JSON.stringify(id)}).installer)`);check(id+' real DMG bytes copied and hash verified',ready.status==='ready'&&ready.progress===100&&ready.transferredBytes===ready.totalBytes&&ready.canOpen===true,ready);
-        }
-        // DMG 준비가 띄운 알림 띠(5.5~12초)가 사라진 뒤 공간 고르기로 간다. 알림 띠가 「설정」을 덮어 첫 빌드 Mac arm64가 떨어졌다
+        const world=state.clients.find(x=>x.id==='world');check('retired WORLD app has no bundled release and cannot launch',world?.status==='unavailable'&&world?.canLaunch===false&&world?.reason==='RELEASE_UNAVAILABLE',world);
+        const retiredWorld=await run("window.synkDesktop.prepareClient('world')");check('retired WORLD app is never prepared',retiredWorld?.ok===false&&retiredWorld?.code==='RELEASE_UNAVAILABLE',retiredWorld);
+        // 앞 판들은 DMG 준비가 띄운 알림 띠(5.5~12초)가 「설정」을 덮어 첫 빌드 Mac arm64가 떨어졌다. 띠가 사라진 것을 보고 공간 고르기로 간다
         await waitFor("(()=>{const t=document.getElementById('toast');return !t||t.hidden||getComputedStyle(t).display==='none';})()",'toast-gone',20000);
         // 작은 구 → 구 곁의 펼침 → 「설정」 → 새 얼굴의 설정 방(0.4.98 검정 구 2단계). 옛 설정 화면과 내려받기, 보관함 보기로 가는 길은 없다(Windows 검사기와 같다)
         await clickVisible('#portal-entry .here-orb','orb small orb visible and unobscured');
