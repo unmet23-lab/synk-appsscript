@@ -66,7 +66,7 @@ export const CUSTOM_MENU_CATALOG = Object.freeze([
   item('tools', 'books', 'SYNK 서재', '보유한 도서와 읽기 링크를 확인합니다.', { kind: 'room', key: 'books' }, 'books', ['서재', '도서', '책', 'books']),
   item('tools', 'community', '커뮤니티', '다른 사용자의 규칙과 활용 사례를 봅니다.', { kind: 'nav', target: 'community' }, 'community', ['커뮤니티', 'community']),
   // SYNK Calm(2026-12-08): 본체가 띄우는 Calm 전용 창을 연다(orb-face.mjs openCalm). 그 다리가 있는 PC에서만 고를 수 있다
-  item('rest', 'calm', 'SYNK Calm', '호흡 리듬과 소리로 과열된 머리를 식힙니다.', { kind: 'calm' }, 'calm', ['calm', '캄', '명상', '호흡', '휴식', '쉼', '소리', '두통', '피로', '집중', '수면']),
+  item('rest', 'calm', 'SYNK Calm', '숨 곡선으로 들숨과 날숨을 안내하고 소리를 섞어 들려줍니다.', { kind: 'calm' }, 'calm', ['calm', '캄', '명상', '호흡', '휴식', '쉼', '소리', '집중', '수면']),
   item('app', 'settings', '설정', '화면 테마, 보고 스타일, 업데이트와 앱 환경을 설정합니다.', { kind: 'aside', key: 'settings' }, 'member', ['설정', 'settings', '테마']),
   item('app', 'account', '내 계정', '로그인 정보와 계정 설정을 확인합니다.', { kind: 'aside', key: 'account' }, 'account', ['계정', 'account', '로그인']),
   // 합류한 제품의 항목은 명세에서 만들어 뒤에 붙인다(tools/preload-build.cjs). 손으로 적지 않는다

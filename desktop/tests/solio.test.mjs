@@ -63,8 +63,12 @@ test('SYNK Calm is one public address shared by the web row and the PC window, f
   assert.ok(Object.isFrozen(SOLIO_CALM));
   // Calm 화면 문구 규칙: 가운뎃점 · 줄표를 새 글에 쓰지 않는다
   assert.doesNotMatch(SOLIO_CALM.headline+SOLIO_CALM.statusLabel,/[·—]/);
+  // 입구 문구도 앱 문구표처럼 효과를 단정하지 않는다(2026-12-18, 앱 소개서 「약속하지 않는 것」). 앱이 보여 주고 들려주는 것만 적는다
+  assert.doesNotMatch(SOLIO_CALM.headline,/식히|식혀|식힙|가라앉|되돌|효과|개선|입증|유도|촉진|치료|진단|과학적 근거/);
   const ids=query=>solioSearch(query).map(item=>item.id);
-  for(const word of ['명상','호흡','쉼','calm','Calm','두통'])assert.ok(ids(word).includes('solio-calm'),word);
+  for(const word of ['명상','호흡','쉼','calm','Calm','수면'])assert.ok(ids(word).includes('solio-calm'),word);
+  // 증상 이름으로는 Calm을 찾지 않는다(2026-12-18, 앱 소개서 「약속하지 않는 것」)
+  for(const word of ['두통','피로'])assert.ok(!ids(word).includes('solio-calm'),word);
   assert.equal(SOLIO_SEARCH.find(item=>item.id==='solio-calm').hash,'#solio');
 });
 

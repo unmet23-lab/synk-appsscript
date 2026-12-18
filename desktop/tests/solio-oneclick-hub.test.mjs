@@ -1867,10 +1867,14 @@ test('command palette: SYNK Calm stands in 사무실 between 커뮤니티 and �
   assert.equal(buildCommandPalette({}).items.some(i => i.id === 'calm'), false, 'Calm 창 다리가 없으면 줄이 없다');
   const all = buildCommandPalette({ calmOn: true, communityOn: true });
   const calm = all.items.find(i => i.id === 'calm');
-  assert.deepEqual([calm.section, calm.label, calm.hint, calm.run], ['사무실', 'SYNK Calm', '호흡과 소리로 머리를 식힙니다', { kind: 'calm' }]);
+  assert.deepEqual([calm.section, calm.label, calm.hint, calm.run], ['사무실', 'SYNK Calm', '숨 곡선과 섞어 들려주는 소리', { kind: 'calm' }]);
+  // 입구 문구는 효과를 단정하지 않는다(2026-12-18, Calm 앱 소개서 「약속하지 않는 것」)
+  assert.doesNotMatch(calm.hint, /식히|식혀|식힙|가라앉|되돌|효과|개선|입증|유도|촉진|치료|진단|과학적 근거/);
   assert.deepEqual(all.items.map(i => i.id).slice(-5), ['more:community', 'calm', 'settings', 'account', 'theme']);
   assert.doesNotMatch(calm.label + calm.hint, /[·—]|해요|드려요/);
-  for (const query of ['calm', 'Calm', '명상', '호흡', '두통', '쉼', '수면']) assert.equal(buildCommandPalette({ query, calmOn: true }).items[0]?.id, 'calm', query);
+  for (const query of ['calm', 'Calm', '명상', '호흡', '쉼', '수면']) assert.equal(buildCommandPalette({ query, calmOn: true }).items[0]?.id, 'calm', query);
+  // 증상 이름으로는 Calm을 찾지 않는다(2026-12-18): Calm은 증상을 다루겠다고 약속하지 않는다(앱 소개서 「약속하지 않는 것」)
+  for (const query of ['두통', '피로']) assert.equal(buildCommandPalette({ query, calmOn: true }).items.some(i => i.id === 'calm'), false, query);
   // 얼굴 화면이 방 장면의 calmOn을 팔레트까지 그대로 넘기고, 찾기 화면은 받은 모델을 통째로 넘긴다
   assert.ok(fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8').includes('calmOn: ocRoom?.calmOn === true'));
   assert.ok(fs.readFileSync(new URL('../renderer/solio-oneclick-hub-view.mjs', import.meta.url), 'utf8').includes('buildCommandPalette({ ...m, query: input.value'));

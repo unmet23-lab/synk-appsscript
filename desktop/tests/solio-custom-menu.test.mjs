@@ -57,7 +57,10 @@ test('model: 36 keys in six groups with the fixed names, the same list as the pr
   assert.deepEqual([byKey.idea.run, byKey.community.run, byKey.books.run, byKey.account.run], [{ kind: 'office-idea' }, { kind: 'nav', target: 'community' }, { kind: 'room', key: 'books' }, { kind: 'aside', key: 'account' }]);
   assert.equal(byKey.settings.desc, '화면 테마, 보고 스타일, 업데이트와 앱 환경을 설정합니다.');
   // SYNK Calm(12-08): 「휴식」 묶음의 하나뿐인 항목이다. 본체가 Calm 창 다리를 줄 때(can.calm)만 고를 수 있다
-  assert.deepEqual([byKey.calm.group, byKey.calm.label, byKey.calm.desc, byKey.calm.run, byKey.calm.need], ['rest', 'SYNK Calm', '호흡 리듬과 소리로 과열된 머리를 식힙니다.', { kind: 'calm' }, 'calm']);
+  assert.deepEqual([byKey.calm.group, byKey.calm.label, byKey.calm.desc, byKey.calm.run, byKey.calm.need], ['rest', 'SYNK Calm', '숨 곡선으로 들숨과 날숨을 안내하고 소리를 섞어 들려줍니다.', { kind: 'calm' }, 'calm']);
+  // 입구 문구는 효과를 단정하지 않고, 증상 이름으로 찾게 하지 않는다(2026-12-18, Calm 앱 소개서 「약속하지 않는 것」)
+  assert.doesNotMatch(byKey.calm.desc, /식히|식혀|식힙|가라앉|되돌|효과|개선|입증|유도|촉진|치료|진단|과학적 근거/);
+  assert.deepEqual(byKey.calm.keywords.filter(k => ['두통', '피로'].includes(k)), []);
   assert.deepEqual([customMenuAvailable('calm', {}), customMenuAvailable('calm', { calm: true })], [false, true]);
   // 솔리오 치프(12-08): 사무실 묶음의 방 하나. Calm처럼 본체가 치프 다리를 줄 때(can.chief)만 고를 수 있고 창은 orb-face.mjs가 연다(카본 검수 CB6)
   assert.deepEqual({ ...byKey.chief, run: { ...byKey.chief.run }, keywords: [...byKey.chief.keywords] }, { key: 'chief', group: 'office', label: '솔리오 치프', desc: '목표 한 줄로 부서 실무 기능을 조합해 실행하고 결과를 한 장으로 정리합니다.', run: { kind: 'room', key: 'chief' }, need: 'chief', keywords: ['치프', 'chief', '목표', '요약', '실행'] });
@@ -317,7 +320,7 @@ test('controller: SYNK Calm opens its own window from 더 보기 and from Ctrl K
   const h = await enter(t, rich(prefs, { onOpenCalm: async () => { opened++; return answer; } }));
   let r = h.room();
   assert.equal(r.calmOn, true);
-  assert.deepEqual(r.more.items.find(i => i.key === 'calm'), { key: 'calm', label: 'SYNK Calm', line: '호흡과 소리로 머리를 식힙니다', count: 0 }, '더 보기에 Calm 줄이 선다');
+  assert.deepEqual(r.more.items.find(i => i.key === 'calm'), { key: 'calm', label: 'SYNK Calm', line: '숨 곡선과 섞어 들려주는 소리', count: 0 }, '더 보기에 Calm 줄이 선다');
   assert.equal(h.face.handle('more', 'calm'), false, '더 보기가 서 있지 않으면 그 줄도 없다');
   assert.equal(h.face.handle('place', 'more'), true);
   await settle();

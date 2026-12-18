@@ -270,7 +270,7 @@ const PALETTE_MORE_WORDS = Object.freeze({
   inbox: ['알림', '알림함', '소식', '새소식', 'inbox', 'notification'],
   books: ['synk서재', '서재', '책', '매뉴얼', 'books'],
   community: ['커뮤니티', '질문', '사장님', 'community'],
-  calm: ['calm', '캄', '명상', '호흡', '휴식', '쉼', '두통', '수면', '머리식히기'],
+  calm: ['calm', '캄', '명상', '호흡', '휴식', '쉼', '수면', '머리식히기'],
   settings: ['설정', '환경설정', '알림설정', '업데이트', '점검시각', '테마설정', 'settings', 'preferences', 'config'],
   account: ['내계정', '계정', '프로필', '로그인', 'account', 'profile'],
 });
