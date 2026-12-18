@@ -93,7 +93,13 @@ function L안만들기(rows, 고른 = []) {
     const 곳들 = 페이지들(r);
     if (모름.length) 안.실패 = `대응표에 없는 계정열쇠(${모름.join(', ')})`;
     else if (곳들.size !== 1) 안.hold = '서로 다른 페이지의 계정열쇠가 한 줄에 있다';
-    else Object.assign(안, 계정대응[r.accountKeys[0]]);
+    else {
+      // 메타 자동화는 페이지에 이어진 채널 모두(메신저와 인스타그램)에 걸린다. 같은 페이지의 계정열쇠가 빠지면 그 채널 댓글에 공개 답글이 겹치므로 막는다(12-18 카본 A5).
+      const 페이지 = [...곳들][0];
+      const 빠진 = Object.keys(계정대응).filter((k) => 계정대응[k].페이지 === 페이지 && !r.accountKeys.includes(k));
+      if (빠진.length) 안.실패 = `같은 페이지의 계정열쇠(${빠진.join(', ')})가 빠졌다 — 자동화는 페이지의 모든 채널에 걸린다`;
+      else Object.assign(안, 계정대응[r.accountKeys[0]]);
+    }
     if (안.실패) { 안들.push(안); continue; }
     const 낮춤 = (w) => String(w).normalize('NFKC').toLowerCase();
     const 겹침 = rows.filter((x) => x.id !== r.id && !x.automationOff && (x.approvedOn || x.automationOn)
@@ -128,9 +134,10 @@ function 나누기(안들, 장부, 고른 = []) {
     const 있던 = 장부.items && 장부.items[a.D];
     if (a.실패) { (판.실패 = 판.실패 || []).push(a); continue; }
     if (a.hold) 판.보류.push(a);
+    // 건 뒤에 문구를 고쳤으면 건 날이 적혀 있어도 바뀜으로 알린다(12-18 카본 A6).
+    else if (있던 && 있던.hash !== a.hash) 판.바뀜.push(a);
     else if (a.이미) 판.이미.push(a);
-    else if (있던 && 있던.hash === a.hash) 판.이미.push(a);
-    else if (있던) 판.바뀜.push(a);
+    else if (있던) 판.이미.push(a);
     else 판.걸것.push(a);
   }
   return 판;

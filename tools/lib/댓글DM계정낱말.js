@@ -43,7 +43,7 @@ function 줄틀림(r, i) {
     || new Set(r.accountKeys).size !== r.accountKeys.length) return `${r.id}.accountKeys가 틀렸다`;
   if (!Array.isArray(r.captionFor) || r.captionFor.some((c) => !c || typeof c !== 'object' || Object.keys(c).sort().join() !== 'brand,channel,lang'
     || ![c.brand, c.channel, c.lang].every((x) => typeof x === 'string' && /^[a-z0-9_-]{1,20}$/.test(x)))) return `${r.id}.captionFor가 틀렸다`;
-  if (typeof r.word !== 'string' || !r.word || r.word !== r.word.trim() || /[\r\n\t]/.test(r.word) || 글자수(r.word) > 30) return `${r.id}.word가 틀렸다`;
+  if (typeof r.word !== 'string' || !r.word || r.word !== r.word.trim() || /\s/.test(r.word) || 글자수(r.word) > 30) return `${r.id}.word가 틀렸다`;
   if (typeof r.lang !== 'string' || !/^[a-z]{2}$/.test(r.lang)) return `${r.id}.lang이 틀렸다`;
   if (typeof r.link !== 'string' || !/^https:\/\/synk\.im\/[^\s?]*$/.test(r.link) || r.link.length > 200) return `${r.id}.link는 쿼리 없는 https://synk.im 주소여야 한다`;
   if (typeof r.dmText !== 'string' || !r.dmText.trim()) return `${r.id}.dmText가 비었다`;
@@ -52,7 +52,7 @@ function 줄틀림(r, i) {
   if (링크들.length !== 1 || 링크들[0] !== r.link) return `${r.id}.dmText에는 link 하나만 있어야 한다`;
   if (r.lang !== 'ko' && /[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(r.dmText + r.publicReply + r.captionLine)) return `${r.id}의 글에 한국어가 섞였다`;
   if (typeof r.publicReply !== 'string' || !r.publicReply.trim() || 글자수(r.publicReply) > 500 || /https?:\/\//i.test(r.publicReply)) return `${r.id}.publicReply가 틀렸다`;
-  if (typeof r.captionLine !== 'string' || !r.captionLine.trim() || /[\r\n]/.test(r.captionLine) || 글자수(r.captionLine) > 200
+  if (typeof r.captionLine !== 'string' || !r.captionLine.trim() || r.captionLine !== r.captionLine.trim() || /[\r\n]/.test(r.captionLine) || 글자수(r.captionLine) > 200
     || /https?:\/\/|synk\.im/i.test(r.captionLine) || !r.captionLine.includes(r.word)) return `${r.id}.captionLine은 낱말이 든 주소 없는 한 줄이어야 한다`;
   for (const k of ['approvedOn', 'automationOn', 'automationOff', 'captionUntil']) if (!빈날짜또는날짜(r[k])) return `${r.id}.${k}는 null이나 YYYY-MM-DD여야 한다`;
   if (typeof r.captionOn !== 'boolean') return `${r.id}.captionOn은 true나 false여야 한다`;

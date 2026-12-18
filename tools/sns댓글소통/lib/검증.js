@@ -525,7 +525,7 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
   // 낱말 파일의 계정열쇠(lab-instagram)는 우리 계정 목록의 열쇠다. 작업실 채널은 제 id(UUID)를 쓰므로 계정 목록의 플랫폼과 핸들로도 적어 둔다.
   const accountWords = new Map();
   const 넣기 = (열쇠, ws) => { if (!열쇠) return; const s = accountWords.get(열쇠) || new Set(); for (const w of ws) s.add(w); accountWords.set(열쇠, s); };
-  const 낱말 = 계정낱말.읽기(accountWordsFile || path.join(repoRoot, 'docs', '마케팅', '댓글DM_계정낱말.json'));
+  const 낱말 = 계정낱말.읽기(accountWordsFile || process.env.SYNK_ACCOUNT_WORDS_FILE || path.join(repoRoot, 'docs', '마케팅', '댓글DM_계정낱말.json'));
   if (낱말.ok) {
     const 계정목록 = JSON읽기(accountsFile || path.join(repoRoot, 'docs', '마케팅', 'sns-계정.json'))?.accounts || {};
     for (const r of 낱말.rows) {
@@ -600,10 +600,16 @@ function accountWordsFor(dmIndex, account) {
  * 키워드 일치 또는 짧은 키워드 단독 요청이면 SYNK-talk 소유(공개 답글 금지).
  * 그 채널에 걸린 계정 낱말이 든 댓글은 길이와 상관없이 DM 몫이다 — Meta 자동화가 DM과 공개 답글을 함께 단다.
  */
-function isDmOwnedComment(row, dmIndex, account) {
+// 계정 낱말(메타 자동화가 계정 전체 댓글에 거는 낱말)이 든 댓글인가. 메타가 길이와 상관없이 낱말만 보고 답하므로 길이를 보지 않는다.
+function isAccountWordComment(row, dmIndex, account) {
   const t = normalize(row?.text);
   if (!t) return false;
-  if ([...accountWordsFor(dmIndex, account)].some((w) => { const k = normalize(w); return 글자수(k) >= 2 && t.includes(k); })) return true;
+  return [...accountWordsFor(dmIndex, account)].some((w) => { const k = normalize(w); return 글자수(k) >= 2 && t.includes(k); });
+}
+// 게시물 캠페인 키워드(캡션의 DM 키워드)를 단 짧은 요청 댓글인가.
+function isCampaignDmComment(row, dmIndex) {
+  const t = normalize(row?.text);
+  if (!t) return false;
   const kws = dmKeywordsFor(row, dmIndex);
   if (!kws.length) return false;
   return kws.some((kw) => {
@@ -613,6 +619,9 @@ function isDmOwnedComment(row, dmIndex, account) {
     // 짧은 댓글(키워드 + 몇 글자 — 「한줄 주세요」, "한줄!!")은 요청으로 본다
     return t.includes(k) && 글자수(t) <= 글자수(k) + 12;
   });
+}
+function isDmOwnedComment(row, dmIndex, account) {
+  return isAccountWordComment(row, dmIndex, account) || isCampaignDmComment(row, dmIndex);
 }
 
 // ───────── 사전 분류 ─────────
@@ -674,13 +683,15 @@ function preFilterComment(row, ctx = {}) {
   if (hard && (!row?.parentExternalId || hard.urgent === true)) return { action: 'escalate', category: hard.category, urgent: hard.urgent, reason: hard.reason };
   const text = String(row?.text ?? '');
   // 대댓글은 DM 소유가 아니다 — 원댓글만 DM 키워드를 본다(대댓글 스팸 삭제는 그대로)
-  if (!hard && !row?.parentExternalId && isDmOwnedComment(row, ctx.dmIndex, ctx.account ?? ctx.accountKey)) return { action: 'skip', reason: 'dm_owned' };
+  if (!hard && !row?.parentExternalId && isCampaignDmComment(row, ctx.dmIndex)) return { action: 'skip', reason: 'dm_owned' };
   // GE7 · GA10 — 수신함에서 잘린(contentTruncated) 댓글은 뒷부분의 질문 어미 · 위험 문맥을 모르므로 자동 삭제도 무시도 하지 않고 사람 확인으로 넘긴다
   if (row?.contentTruncated === true) return { action: 'hold_truncated', reason: 'content_truncated' };
   if (!hard) {
     const sp = classifySpam(text, { allowedLinks: ctx.allowedLinks || [] });
     if (sp.deletable) return { action: 'delete_spam', reason: `hard_spam:${sp.spamType}`, spamType: sp.spamType, reasonKo: sp.reasonKo };
   }
+  // 계정 낱말은 길이를 보지 않고 낱말만 보므로, 잘린 댓글의 사람 확인과 명백한 스팸 삭제를 먼저 하고 그 뒤에 메타 몫으로 넘긴다(12-18 카본 A2).
+  if (!hard && !row?.parentExternalId && isAccountWordComment(row, ctx.dmIndex, ctx.account ?? ctx.accountKey)) return { action: 'skip', reason: 'dm_owned' };
   if (row?.parentExternalId && (!childAllowed || hard)) return { action: 'skip', reason: 'nested_reply' };
   if (!text.trim() || classifySpam(text, { allowedLinks: ctx.allowedLinks || [] }).isSpam) return { action: 'ignore', reason: 'empty_or_spam' };
   const maxAgeHours = Number.isFinite(ctx.maxAgeHours) ? ctx.maxAgeHours : 72;
@@ -1426,7 +1437,7 @@ function validateReplyOutput(output, ctx = {}) {
 
 module.exports = {
   normalize, maskPii, hasPii, PII_MASK, detectHardEscalation, URGENT_CATEGORIES, isSpam, classifySpam, SPAM_TYPES, TRIAGED_STATES,
-  postKeyOf, loadDmCampaignIndex, extractCaptionDmKeywords, dmKeywordsFor, isDmOwnedComment, accountWordsFor, 채널핸들열쇠,
+  postKeyOf, loadDmCampaignIndex, extractCaptionDmKeywords, dmKeywordsFor, isDmOwnedComment, isAccountWordComment, isCampaignDmComment, accountWordsFor, 채널핸들열쇠,
   handleKey, extractMentions, stripLeadingMention, isSelfComment, alreadyAnswered, alreadyTriaged, preFilterComment, commentLanguageAllowed, languageKey, 허용주소만인가,
   SLOP_PHRASES, ZERO_WIDTH_RE, hasNonHangulLetters, guessLanguage, scriptCounts, scriptMismatch, jaccard, tooSimilar, linkAllowed, unverifiedPromise, normalizeMoney, findUrls, checkReplyQuality, validateReplyOutput,
 };

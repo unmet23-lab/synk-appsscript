@@ -120,6 +120,20 @@ test('12-18 — 인자: --L은 L0001 꼴만 받고, --L이 없으면 인자 모�
   assert.throws(() => 도구.인자(['--L', 'D0001']), /L0001 꼴/);
 });
 
+test('12-18 카본 A5 · A6 — 같은 페이지의 계정열쇠가 빠진 줄은 걸지 않고, 건 뒤 문구가 바뀌면 건 날이 적혀 있어도 바뀜이다', async (t) => {
+  const 장부 = 빈장부(t);
+  const 미리 = (rows) => 도구.실행({ L고른: ['L0001'], 낱말읽기: 낱말읽기(...rows), 장부 });
+  const 빠짐 = await 미리([낱말줄({ accountKeys: ['lab-instagram'] })]);
+  assert.match(빠짐.실패[0].reason, /lab-facebook.*빠졌다/);
+  assert.deepEqual([빠짐.걸것, 빠짐.이미], [[], []]);
+  const 걸린 = 낱말줄({ automationOn: '2026-12-18' });
+  fs.writeFileSync(장부, JSON.stringify({ items: { L0001: { hash: 'old' } } }));
+  assert.deepEqual([(await 미리([걸린])).바뀜, (await 미리([걸린])).이미], [['L0001'], []]);
+  // 같은 문구로 건 장부면 그대로 이미다.
+  const 지금 = (await 도구.실행({ L고른: ['L0001'], 낱말읽기: 낱말읽기(낱말줄({ approvedOn: '2026-12-18' })), 장부: 빈장부(t), 걸기: async () => ({ ok: true }), write: true }));
+  assert.deepEqual(지금.걸음.map((x) => x.D), ['L0001']);
+});
+
 test('12-18 — 승인한 날이 있는 L 줄만 SYNK 페이지에 걸고, 걸린 줄 · 끈 줄 · 한 글자 · 서로 품는 낱말은 걸지 않는다', async (t) => {
   const 장부 = 빈장부(t);
   const 미리 = (rows, 고른 = ['L0001']) => 도구.실행({ L고른: 고른, 낱말읽기: 낱말읽기(...rows), 장부 });

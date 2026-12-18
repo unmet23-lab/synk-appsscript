@@ -30,7 +30,7 @@ function 안내키맞음(키, lang) {
 
 // 자동으로 붙인 낱말 줄의 꼴. 주소가 없는 한 줄이라 관리끝줄 표에는 없고, 원고에 남긴 기록의 열쇠와 원고 해시로 알아본다.
 function 낱말줄꼴(문단) {
-  return typeof 문단 === 'string' && 문단.trim() === 문단 && 문단.length > 0 && 문단.length <= 200
+  return typeof 문단 === 'string' && 문단.trim() === 문단 && 문단.length > 0 && [...문단].length <= 200
     && !/[\r\n]/.test(문단) && !/https?:\/\/|synk\.im/i.test(문단);
 }
 

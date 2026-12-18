@@ -6364,9 +6364,25 @@ test('12-18 계정 낱말: 자동화가 걸려 있는 동안 그 계정의 낱�
     assert.notEqual(검증.preFilterComment(행({ text: 'ТЕСТ', parentExternalId: 'p1' }), ctx).reason, 'dm_owned');
     // 위험 낱말 검사가 먼저다 — 낱말이 들어 있어도 위험 댓글은 사람에게 간다.
     assert.equal(검증.preFilterComment(행({ text: '환불해 주세요 тест 사기' }), ctx).action, 'escalate');
+    // 12-18 카본 A2: 잘린 댓글의 사람 확인과 명백한 스팸 삭제가 계정 낱말보다 먼저다.
+    assert.equal(검증.preFilterComment(행({ text: 긴댓글, contentTruncated: true }), ctx).action, 'hold_truncated');
+    const 스팸 = 'тест 👉 https://bit.ly/free-followers-now 무료 팔로워 늘리기';
+    assert.equal(검증.classifySpam(스팸, { allowedLinks: [] }).deletable, true, '시험 문장이 지울 스팸이어야 한다');
+    assert.equal(검증.preFilterComment(행({ text: 스팸 }), ctx).action, 'delete_spam');
     // 답글 본문 키워드 금지(자동 DM이 다시 걸리지 않게)에도 들어간다.
     assert(idx.keywordsByAccount.get('lab-facebook').has('ТЕСТ'));
   }
+});
+
+test('12-18 카본 A7: 낱말 파일을 따로 주지 않으면 SYNK_ACCOUNT_WORDS_FILE을 다른 두 도구와 같이 따른다', (t) => {
+  const { 파일 } = 낱말색인(t);
+  const 빈곳 = fs.mkdtempSync(path.join(os.tmpdir(), 'sns댓글-빈곳-'));
+  t.after(() => fs.rmSync(빈곳, { recursive: true, force: true }));
+  const 전 = process.env.SYNK_ACCOUNT_WORDS_FILE;
+  t.after(() => { if (전 === undefined) delete process.env.SYNK_ACCOUNT_WORDS_FILE; else process.env.SYNK_ACCOUNT_WORDS_FILE = 전; });
+  process.env.SYNK_ACCOUNT_WORDS_FILE = 파일;
+  const idx = 검증.loadDmCampaignIndex({ repoRoot: 빈곳, publicationsDir: null, accountsFile: path.join(path.dirname(파일), 'sns-계정.json') });
+  assert.deepEqual([...(idx.accountWords.get('lab-instagram') || [])], ['ТЕСТ']);
 });
 
 test('12-18 계정 낱말: 걸기 전 · 끈 뒤 · 파일이 깨졌을 때는 가리지 않고, 깨짐은 색인에 까닭을 남긴다', (t) => {
