@@ -6,7 +6,7 @@
       "contentHash": "2ff945975e22497ccbfc36104cd378c0fa34664ff56ae3d628230dea744f34bb",
       "publicationHash": "670ba2ced47086588ed4cf236d579e570f6e965d9db907d186d147aebbdca1b0",
       "startedAt": "2026-12-18T00:05:49.305Z",
-      "state": "private",
+      "state": "public",
       "id": "N2lEEuqcQzY",
       "url": "https://www.youtube.com/watch?v=N2lEEuqcQzY",
       "thumbnail": true,
@@ -16,9 +16,13 @@
         "title": "가면 토론",
         "created": true,
         "itemId": "UExVc0habzYtR2xtUS41NkI0NEY2RDEwNTU3Q0M2",
-        "url": "https://www.youtube.com/playlist?list=PLUsHZo6-GlmQ"
+        "url": "https://www.youtube.com/playlist?list=PLUsHZo6-GlmQ",
+        "visibility": "public"
       },
-      "finishedAt": "2026-12-18T00:06:14.218Z"
+      "finishedAt": "2026-12-18T00:06:14.218Z",
+      "publicAt": "2026-12-18T18:32:42.628Z",
+      "publicNote": "유호님 12-19 「웅 공개해」(비공개로 올린 가면 토론 1회를 보시고 공개로 바꿀지 묻는 물음에 답하심). 장면이 AI 재연이라 합성 표시를 켬",
+      "containsSyntheticMedia": true
     }
   }
 }
