@@ -305,4 +305,11 @@ describe('Rust N-API fast_scan (win32-x64 live addon)', { skip: !IS_WIN_X64 }, (
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  // 모델별 토큰은 12-18에 걷어냈다. 실린 모듈을 다시 지어 그 명령이 남지 않았는지 본다
+  it('the shipped addon no longer knows token_scan_jsonl (removed 12-18)', () => {
+    const addon = nativeAudit.verifyAndLoadNative();
+    assert.deepEqual(JSON.parse(addon.run(JSON.stringify({ cmd: 'token_scan_jsonl', jobs: [] }))), { ok: false, error: 'unknown-command' });
+    assert.notEqual(JSON.parse(addon.run(JSON.stringify({ cmd: 'office_scan_jsonl' }))).error, 'unknown-command', 'the office scanner that shares the file stays');
+  });
 });

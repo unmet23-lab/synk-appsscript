@@ -259,12 +259,6 @@ fn dispatch(input: &str, cancel: Option<&Arc<AtomicBool>>, asynchronous: bool) -
             Ok(scan_req) => fast_scan::office_scan_jsonl(scan_req, deadline, cancel),
             Err(_) => Err("invalid-request".to_owned()),
         },
-        "token_scan_jsonl" => match serde_json::from_value::<fast_scan::TokenScanRequest>(
-            JsonValue::Object(req.extra),
-        ) {
-            Ok(scan_req) => fast_scan::token_scan_jsonl(scan_req, deadline, cancel),
-            Err(_) => Err("invalid-request".to_owned()),
-        },
         _ => Err("unknown-command".to_owned()),
     };
 
@@ -288,6 +282,12 @@ mod tests {
             serde_json::from_str(&dispatch_command(r#"{"cmd":"nonexistent"}"#)).unwrap();
         assert_eq!(unknown["ok"], false);
         assert_eq!(unknown["error"], "unknown-command");
+
+        // The token usage scanner was removed with the Solio per-model token feature (2026-12-18).
+        let removed: JsonValue =
+            serde_json::from_str(&dispatch_command(r#"{"cmd":"token_scan_jsonl","jobs":[]}"#))
+                .unwrap();
+        assert_eq!(removed["error"], "unknown-command");
 
         let timed_out: JsonValue = serde_json::from_str(&dispatch_command(
             r#"{"cmd":"startup_run_keys","timeoutMs":0}"#,
