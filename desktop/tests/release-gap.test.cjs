@@ -66,6 +66,15 @@ const LOOK_ADDED = ['.panel-body { padding: 12px; }', '.panel-foot { padding: 8p
 const MOTIF_NOW = FIRST['packages/motif/src/index.mjs'] + 'export const motifVersion = 2;\n';
 const HELPER_NOW = FIRST['desktop/src/helper.cjs'] + 'exports.helperOne = 1;\nexports.helperTwo = 2;\nexports.helperThree = 3;\n';
 
+// trackIndex는 날짜를 걸러내려고 숫자만 있는 낱말을 무시한다. 시험에 쓰는
+// 커밋 번호가 우연히 숫자로 시작하면 첫 글자(a-f)까지 적어 줄 위치를 검사한다.
+function trackToken(hash) {
+  return hash.slice(0, Math.max(9, hash.search(/[a-f]/) + 1));
+}
+test('트랙 시험은 숫자 아홉 자리로 시작하는 커밋도 첫 영문자까지 적는다', () => {
+  assert.equal(trackToken('374473121665b3b5ef5a8414a1566a7e7343e370'), '374473121665b');
+  assert.equal(trackToken('a3153f821fee67d44e0664967420322073f3ea70'), 'a3153f821');
+});
 // git 저장소는 한 번만 만들어 시험들이 나눠 쓴다(Windows에서 git을 부를 때마다 느리다). 시험마다 앱 원천은 새로 쓴다.
 // 첫 판 커밋만 40일 전으로 적어 기본 기간(30일) 밖에 둔다.
 let made = null;
@@ -85,7 +94,7 @@ function scenario() {
   hash.picAdd = repo.commit('그림 둘 넣기', { 'desktop/assets/pic2.png': Buffer.from([5, 0, 5]) });
   hash.picDel = repo.commit('그림 둘 빼기', {}, ['desktop/assets/pic2.png']);
   hash.picReadd = repo.commit('그림 둘 다시 넣기', { 'desktop/assets/pic2.png': Buffer.from([6, 0, 6]) });
-  repo.commit('트랙', { 'docs/_ops/트랙.md': `# 트랙\n- 빠진 고침 \`${hash.missing.slice(0, 9)}\`. 남은 일: 다음 PC 판\n` });
+  repo.commit('트랙', { 'docs/_ops/트랙.md': `# 트랙\n- 빠진 고침 \`${trackToken(hash.missing)}\`. 남은 일: 다음 PC 판\n` });
   // 앱 원천: 첫 판 위에 일부만 실린 고침의 세 줄, 실린 고침, 두 파일 고침의 한 파일만 얹었다. 바뀌지 않은 파일 하나는 CRLF로 둔다.
   const app = {
     'src/main.cjs': FIRST['desktop/src/main.cjs'],
