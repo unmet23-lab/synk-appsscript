@@ -1333,8 +1333,12 @@ export async function GPT계정들읽기() {
   return 목록;
 }
 /** Pro이고 주간 · 5시간 몫이 모두 100%에 닿지 않은 계정 가운데 주간을 가장 덜 쓴 것(90% 같은 문턱은 없다). 없으면 null(한도로 적히고 GPT 검수는 생략된다). */
+// 실시간 planType이 Pro 계열인가. GPT 워커(tools/GPT워커.js 허용Pro요금제)와 같은 목록이다.
+// Pro를 낮은 단계로 바꾼 계정은 planType이 prolite로 읽힌다 — 이것을 빼면 몫이 남은 Pro 계정을 두고 한도로 막혔다(12-18 유호님 「q121235계정에 지금 한도 빵빵한데」).
+const Pro계열요금제 = new Set(['pro', 'prolite', 'team', 'enterprise']);
+export const Pro계열인가 = a => Pro계열요금제.has(String(a?.요금제 || '').toLowerCase());
 export function GPT계정가리기(목록) {
-  return 목록.filter(a => a.요금제 === 'pro' && a.주간사용 != null && !다씀(a.주간사용) && !다씀(a.다섯시간사용))
+  return 목록.filter(a => Pro계열인가(a) && a.주간사용 != null && !다씀(a.주간사용) && !다씀(a.다섯시간사용))
     .sort((x, y) => x.주간사용 - y.주간사용 || (x.다섯시간사용 ?? 0) - (y.다섯시간사용 ?? 0))[0] || null;
 }
 const 계정말 = 계정 => (계정?.이름 ? `굽기 장부 ${계정.이름}` : '본 계정(~/.codex)');
@@ -1344,13 +1348,13 @@ const 계정말 = 계정 => (계정?.이름 ? `굽기 장부 ${계정.이름}` :
 export function GPT계정없음글(목록) {
   const 무응답 = (목록 || []).filter(a => a.응답 === false);
   if (무응답.length) return `GPT 계정 읽기 실패 — 답하지 않은 계정이 있어 한도나 로그인으로 치지 않는다(${무응답.map(계정말).join(', ')})`;
-  const 프로 = (목록 || []).filter(a => a.요금제 === 'pro');
+  const 프로 = (목록 || []).filter(Pro계열인가);
   if (!프로.length) return 'GPT login 필요 — Pro 계정이 로그인돼 있지 않다(not logged in)';
   if (프로.every(a => 다씀(a.주간사용) || 다씀(a.다섯시간사용))) return GPT한도생략문장;
   return `GPT 몫 읽기 실패 — 몫을 읽지 못한 계정이 있어 한도로 치지 않는다(${프로.filter(a => a.주간사용 == null).map(계정말).join(', ')})`;
 }
 const 남음비 = v => (Number.isFinite(v) ? Math.max(0, 1 - v / 100) : null);
-const 못읽음 = a => a.응답 === false || (a.요금제 === 'pro' && a.주간사용 == null);
+const 못읽음 = a => a.응답 === false || (Pro계열인가(a) && a.주간사용 == null);
 const GPT부르는중한도 = /^GPT 한도\(quota\) — /;
 /** 묶음 하나의 GPT 계정 일을 모두 맡는다.
  *  부를 때마다 모든 계정을 한 번에 읽은 사진 한 장으로 고르고, 앞 몫과 「고를 계정 없음」의 까닭도 그 사진으로 낸다. 사진에서 못 읽은 계정은 한 번 더 읽는다.

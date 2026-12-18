@@ -1416,6 +1416,10 @@ test('GPT 계정 고르기(11-18 — 90% 문턱 없음): Pro이고 주간 · 5�
   assert.equal(GPT계정가리기([계정(null, 'pro', 30), 계정('bake3', 'pro', 50)]).이름, null, '덜 쓴 계정부터');
   assert.equal(GPT계정가리기([계정(null, 'pro', 100), 계정('bake3', 'pro', null)]), null, '다 쓴 계정과 못 읽은 계정은 고르지 않는다');
   assert.equal(GPT계정가리기([계정(null, 'pro', 40, 100), 계정('bake2', 'pro', 95, 10)]).이름, 'bake2', '5시간 몫이 다 찬 계정은 넘긴다');
+  // 12-18 실제 값: bake3 pro 100% · bake1 pro 100% · bake2 prolite 10% · 본 계정 prolite 5% — Pro 계열(prolite)도 고른다
+  assert.equal(GPT계정가리기([계정('bake3', 'pro', 100), 계정('bake1', 'pro', 100), 계정('bake2', 'prolite', 10), 계정(null, 'prolite', 5)]).이름, null, 'prolite도 Pro 계열이라 덜 쓴 것부터 고른다');
+  assert.equal(GPT계정가리기([계정('bake3', 'pro', 100), 계정('bake2', 'prolite', 10)]).이름, 'bake2');
+  assert.equal(GPT계정가리기([계정('bake2', 'plus', 0), 계정('bake1', 'free', 0), 계정('bake3', null, 0)]), null, 'plus · free · 모름은 고르지 않는다');
 });
 
 test('보내는 중 표시·지적표 잠금: 답을 기다리는 묶음은 관문을 막고, 주인 없는 표시·잠금은 걷는다, GPT 0건이어도 GPT지적표.md', async t => {
@@ -1848,6 +1852,9 @@ test('GPT 한도 생략 후속(11-18 GA1~GA7): 까닭 글 · 옛 90% 기록 · �
   assert.equal(종류(api.GPT계정없음글([계정('bake2', 'pro', 100), 계정('bake3', 'pro', 40, 100)])), '한도');
   assert.equal(종류(api.GPT계정없음글([계정(null, 'pro', null), 계정('bake3', 'pro', 100)])), null, '몫을 못 읽은 Pro 계정이 있으면 한도가 아니다');
   assert.equal(종류(api.GPT계정없음글([계정('bake1', 'plus', 0)])), '로그인', 'Pro 로그인이 없으면 로그인 막힘이다');
+  // 12-18: prolite 계정이 다 찼을 때만 한도이고, prolite에 몫을 못 읽었으면 한도가 아니다.
+  assert.equal(종류(api.GPT계정없음글([계정('bake3', 'pro', 100), 계정('bake2', 'prolite', 100)])), '한도');
+  assert.equal(종류(api.GPT계정없음글([계정('bake3', 'pro', 100), 계정('bake2', 'prolite', null)])), null);
   assert.equal(종류(api.GPT계정없음글([])), '로그인');
   // GA2: 11-17까지 90% 문턱이 남긴 옛 글은 한도 증거지만 생략 증거는 아니다
   const 옛 = 증명.막힘증거('GPT', 'GPT quota — 주간 90% 아래인 Pro 계정이 없다');
