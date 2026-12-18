@@ -38,6 +38,7 @@ if (!L.takeLock(R)) {
       return { n: hit.length };
     });
     const openChooser = async () => {
+      await L.skipTour(page);   // 12-16: 변경 로그 안내 창(「새로운 소식 … 시작하기」)이 화면을 연 뒤 늦게 떠 「소재 추가」를 가렸다
       const agent = await L.agentComposer(page);
       const plus = agent ? { n: 0 } : await markPlus();
       // 늦게 뜬 새 화면은 위 ensureClassicComposer가 /animate로 바꿔 두기도 한다 — 예전 「미디어 추가」 단추가 없고 /animate면 새 화면 길로 올린다

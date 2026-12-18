@@ -1,0 +1,104 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "쓰는 건 쉰여덟 개, 나머지 칠십이 개, 이백십팔 메가는 아무 데서도 안 썼죠.",
+ "dur": 4.069,
+ "words": [
+  {
+   "text": "쓰는",
+   "start": 0.04,
+   "end": 0.269
+  },
+  {
+   "text": "건",
+   "start": 0.311,
+   "end": 0.391
+  },
+  {
+   "text": "쉰여덟",
+   "start": 0.432,
+   "end": 0.756
+  },
+  {
+   "text": "개,",
+   "start": 0.796,
+   "end": 0.877
+  },
+  {
+   "text": "나머지",
+   "start": 1.296,
+   "end": 1.539
+  },
+  {
+   "text": "칠십이",
+   "start": 1.593,
+   "end": 1.917
+  },
+  {
+   "text": "개,",
+   "start": 1.971,
+   "end": 2.052
+  },
+  {
+   "text": "이백십팔",
+   "start": 2.444,
+   "end": 2.836
+  },
+  {
+   "text": "메가는",
+   "start": 2.876,
+   "end": 3.16
+  },
+  {
+   "text": "아무",
+   "start": 3.213,
+   "end": 3.321
+  },
+  {
+   "text": "데서도",
+   "start": 3.362,
+   "end": 3.564
+  },
+  {
+   "text": "안",
+   "start": 3.605,
+   "end": 3.659
+  },
+  {
+   "text": "썼죠.",
+   "start": 3.7,
+   "end": 4.069
+  }
+ ],
+ "source": {
+  "key": "c1591dad880e08cf7fafc959cbcde44d",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1218,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 144
+ }
+}

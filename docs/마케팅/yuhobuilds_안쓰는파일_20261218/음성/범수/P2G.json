@@ -1,0 +1,89 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2G",
+ "text": "세어 달라는 요청 한 줄과 점검표는, 게시글 주소에서 PDF로 받으세요.",
+ "dur": 3.312,
+ "words": [
+  {
+   "text": "세어",
+   "start": 0.02,
+   "end": 0.153
+  },
+  {
+   "text": "달라는",
+   "start": 0.19,
+   "end": 0.445
+  },
+  {
+   "text": "요청",
+   "start": 0.481,
+   "end": 0.675
+  },
+  {
+   "text": "한",
+   "start": 0.712,
+   "end": 0.76
+  },
+  {
+   "text": "줄과",
+   "start": 0.797,
+   "end": 0.966
+  },
+  {
+   "text": "점검표는,",
+   "start": 1.016,
+   "end": 1.489
+  },
+  {
+   "text": "게시글",
+   "start": 1.683,
+   "end": 1.974
+  },
+  {
+   "text": "주소에서",
+   "start": 2.011,
+   "end": 2.364
+  },
+  {
+   "text": "PDF로",
+   "start": 2.449,
+   "end": 2.837
+  },
+  {
+   "text": "받으세요.",
+   "start": 2.874,
+   "end": 3.312
+  }
+ ],
+ "source": {
+  "key": "b29889517c54ebcbdca863f19f142a39",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1218,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 161
+ }
+}

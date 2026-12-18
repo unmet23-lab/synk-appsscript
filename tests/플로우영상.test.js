@@ -3557,6 +3557,7 @@ const page = {
     if (s.includes('data-synk-ov')) { 화면(); return fn(arg); }
     if (s.includes('새 프로젝트') && s.includes('home:')) return { url: 'https://labs.google/fx/ko/tools/flow', home: false };
     if (s.includes('grid_view')) return { n: 0 }; // 12-15 새 첫 화면의 「프로젝트」 탭 찾기 — 가짜 화면엔 탭이 없다
+    if (s.includes('data-synk-tour')) return 0; // 12-16 skipTour — 가짜 화면엔 투어 · 변경 로그 안내 창이 없다
     if (s.includes('/asb/')) { 화면(); return fn(arg); }
     if (s.includes('div.batch-container')) return rows;
     기록.unknown.push(s.slice(0, 80));

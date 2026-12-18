@@ -1,0 +1,89 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "그래도 바로 지우지 않고, 칠십이 개는 먼저 따로 보관해 뒀어요.",
+ "dur": 2.777,
+ "words": [
+  {
+   "text": "그래도",
+   "start": 0.02,
+   "end": 0.221
+  },
+  {
+   "text": "바로",
+   "start": 0.28,
+   "end": 0.433
+  },
+  {
+   "text": "지우지",
+   "start": 0.469,
+   "end": 0.706
+  },
+  {
+   "text": "않고,",
+   "start": 0.765,
+   "end": 0.954
+  },
+  {
+   "text": "칠십이",
+   "start": 1.203,
+   "end": 1.499
+  },
+  {
+   "text": "개는",
+   "start": 1.533,
+   "end": 1.688
+  },
+  {
+   "text": "먼저",
+   "start": 1.723,
+   "end": 1.889
+  },
+  {
+   "text": "따로",
+   "start": 1.924,
+   "end": 2.09
+  },
+  {
+   "text": "보관해",
+   "start": 2.137,
+   "end": 2.362
+  },
+  {
+   "text": "뒀어요.",
+   "start": 2.409,
+   "end": 2.777
+  }
+ ],
+ "source": {
+  "key": "2d1087663bef465de3cda7e5304b197b",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1218,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 162
+ }
+}

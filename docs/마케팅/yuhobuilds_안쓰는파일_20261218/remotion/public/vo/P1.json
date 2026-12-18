@@ -1,0 +1,99 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P1",
+ "text": "홈페이지 파일 백삼십 개 중에, 칠십이 개는 어느 페이지에서도 안 쓰고 있었어요.",
+ "dur": 3.646,
+ "words": [
+  {
+   "text": "홈페이지",
+   "start": 0.03,
+   "end": 0.381
+  },
+  {
+   "text": "파일",
+   "start": 0.418,
+   "end": 0.582
+  },
+  {
+   "text": "백삼십",
+   "start": 0.619,
+   "end": 0.958
+  },
+  {
+   "text": "개",
+   "start": 1.008,
+   "end": 1.058
+  },
+  {
+   "text": "중에,",
+   "start": 1.095,
+   "end": 1.284
+  },
+  {
+   "text": "칠십이",
+   "start": 1.659,
+   "end": 1.973
+  },
+  {
+   "text": "개는",
+   "start": 2.01,
+   "end": 2.21
+  },
+  {
+   "text": "어느",
+   "start": 2.26,
+   "end": 2.399
+  },
+  {
+   "text": "페이지에서도",
+   "start": 2.449,
+   "end": 2.875
+  },
+  {
+   "text": "안",
+   "start": 2.937,
+   "end": 3
+  },
+  {
+   "text": "쓰고",
+   "start": 3.037,
+   "end": 3.176
+  },
+  {
+   "text": "있었어요.",
+   "start": 3.213,
+   "end": 3.646
+  }
+ ],
+ "source": {
+  "key": "520994fa2c61353d1d501040bfcd0044",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1218,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 146
+ }
+}

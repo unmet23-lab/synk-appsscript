@@ -1,0 +1,89 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V6",
+ "text": "지우기 전에, 이 파일 쓰는 곳이 있나부터 세어 달라고 하세요.",
+ "dur": 2.883,
+ "words": [
+  {
+   "text": "지우기",
+   "start": 0.02,
+   "end": 0.274
+  },
+  {
+   "text": "전에,",
+   "start": 0.316,
+   "end": 0.499
+  },
+  {
+   "text": "이",
+   "start": 1.091,
+   "end": 1.105
+  },
+  {
+   "text": "파일",
+   "start": 1.175,
+   "end": 1.302
+  },
+  {
+   "text": "쓰는",
+   "start": 1.345,
+   "end": 1.556
+  },
+  {
+   "text": "곳이",
+   "start": 1.599,
+   "end": 1.725
+  },
+  {
+   "text": "있나부터",
+   "start": 1.767,
+   "end": 2.077
+  },
+  {
+   "text": "세어",
+   "start": 2.119,
+   "end": 2.26
+  },
+  {
+   "text": "달라고",
+   "start": 2.303,
+   "end": 2.528
+  },
+  {
+   "text": "하세요.",
+   "start": 2.57,
+   "end": 2.883
+  }
+ ],
+ "source": {
+  "key": "9e75b64ae79113b3eb595fa41a9c7ce5",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1218,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 150
+ }
+}
