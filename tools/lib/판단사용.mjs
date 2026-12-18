@@ -5,6 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { 누락대조, 근거조회 } from './오리진판단효과.mjs';
+import 효율 from './판단효율.js';
 import 운영 from './판단운영.js';
 
 const dir=path.join(os.homedir(),'SYNK_보안','오리진판단','사용');
@@ -67,7 +68,7 @@ export function 수집검사(v,ms) {
     전체[k]=n;
   }
   if(전체.자동+전체.정밀!==전체.분류완료 || 전체.통과+전체.제외!==전체.자동 || 전체.Snap+전체.Gemini!==전체.자동) throw Error('TOTAL');
-  return {상태:'정상',시각:v.시각,...전체,분류비율:전체.분류완료?전체.자동/전체.분류완료:null};
+  return {상태:'정상',시각:v.시각,...전체,효율:효율.보고검사(v.효율),분류비율:전체.분류완료?전체.자동/전체.분류완료:null};
 }
 
 async function 서버조회() {
@@ -79,12 +80,54 @@ async function 서버조회() {
   } catch { return {상태:'최근 수집 실적 미확인'}; }
 }
 
+// 서버 안에서 합계만 만들어 가져온다. 원본 메일과 팁, 이력 파일은 PC로 가져오지 않는다.
+export async function 자동화집계(ms){
+  try{
+    const {currentAddress,sshArgs}=await import('../자동화서버/노드.mjs');
+    const start=Date.parse(날짜(ms-13*86400000)+'T00:00:00+09:00');
+    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(ms))throw Error('CLOCK');
+    const input=`import json,datetime
+groups={'mail-sweep':[0]*6,'tip-judge':[0]*6}
+for line in open('/srv/synk-auto/state/history.jsonl'):
+ try:
+  v=json.loads(line)
+  t=datetime.datetime.fromisoformat(v['at'].replace('Z','+00:00')).timestamp()*1000
+  if not ${start}<=t<=${ms} or v.get('status')!='ok' or v.get('id') not in groups or 'counts' not in v:continue
+  values=v['counts']
+  if len(values)!=4 or any(type(n)!=int or n<0 for n in values): continue
+  a=groups[v['id']]
+  for k,n in enumerate(values+[1,v.get('ms') or 0]): a[k]+=n
+ except (ValueError,TypeError,KeyError):continue
+print(json.dumps(list(groups.values())))`;
+    const raw=execFileSync('ssh',[...sshArgs(await currentAddress()),'sudo -n -u synk-auto -g synk-auto-shared -- /usr/bin/python3 -I -'],{input,encoding:'utf8',timeout:18000,maxBuffer:4096,windowsHide:true,stdio:['pipe','pipe','ignore']});
+    const x=JSON.parse(raw);
+    if(!Array.isArray(x)||x.length!==2||!x.every(a=>Array.isArray(a)&&a.length===6&&a.every(n=>Number.isSafeInteger(n)&&n>=0)))throw Error('SHAPE');
+    const [m,t]=x;
+    return {상태:'정상',메일:{처리:m[0],규칙:m[1],자동:m[2],판단ms:m[3],회차:m[4],전체ms:m[5]},
+      공유팁:{기록:t[0],비교:t[1],불일치:t[2],판단ms:t[3],회차:t[4],전체ms:t[5]}};
+  }catch{return {상태:'자동화 실적 미확인'};}
+}
+
 export async function 실제사용(집계,root,ms) {
   if(!자리()) return undefined;
   const 수집=await 서버조회();
   const 추천=적용대조(집계.목록,읽기(ms),ms,rows=>누락대조(root,rows,ms,근거조회(root)));
-  return {시각:new Date(ms).toISOString(),수집,추천};
+  return {시각:new Date(ms).toISOString(),수집,추천,PC:효율.최근(ms),자동화:await 자동화집계(ms)};
 }
+export function 효율문구(v){
+  const sets=[v.수집?.효율,v.PC].filter(Boolean);
+  if(!sets.length)return '';
+  const total=(field,key)=>sets.reduce((n,x)=>n+(x[field]?.[key]??0),0);
+  const pair=total('차이','시간쌍'), priced=total('차이','원가쌍'),paid=total('차이','청구쌍');
+  const change=(x,unit)=>Math.abs(x).toFixed(unit==='초'?1:5)+unit+(x>=0?' 감소':' 증가');
+  const 분류생략=sets.flatMap(x=>Object.entries(x.업무??{})).reduce((n,[업무,m])=>n+(['content','benchmark','info','광고','영상','공개분류'].includes(업무)?m.생략:0),0);
+  return ' 최근 14일 공개 분류로 상위 요청 '+분류생략+'회 생략, 그 외 선검사와 규칙으로 '+(total('전체','생략')-분류생략)+'회 생략. 대조 '+total('전체','비교')+'건 중 불일치 '+total('전체','불일치')+'건. '+
+    (pair?'같은 규모 '+pair+'쌍에서 모델 처리 시간 '+change(total('차이','소요차이ms')/1000,'초')+'. ':'시간 비교 표본 수집 중. ')+
+    (priced?'단가 기준 '+change(total('차이','단가차이USD'),'달러')+'. ':'')+
+    (paid?'API에서 확인한 요청별 금액 차이 '+change(total('차이','실제청구절감USD'),'달러')+'.':'실제 청구 차이는 미확인.')+
+    (v.자동화?.상태==='정상'?' 메일 자동 처리 '+v.자동화.메일.자동+'건, 공유 팁 대조 '+v.자동화.공유팁.비교+'건.':' 자동화 서버 실적 미확인.');
+}
+
 export function 아침문구(now) {
   if (!자리()) return '';
   try {
@@ -94,7 +137,7 @@ export function 아침문구(now) {
     return (s.상태==='정상' ? '최근 14일 수집 분류 '+s.분류완료+'건 중 자동 '+s.자동+'건, 정밀 '+s.정밀+'건, 자동 분류 후 직접 사용 '+s.직접사용+'건. ' : '수집 실적 미확인. ')+
       '업무 추천 '+r.추천+'건 중 반영 확인 '+r.확인+'건. '+
       (r.표식과파일일치==null || !['정상','대상 없음'].includes(r.상태)?'추천 조회 기록 확인 필요.':'표식과 파일만 일치 '+r.표식과파일일치+'건.')+
-      (v.유효성미확인?' 추천 유효성 미확인.':'');
+      (v.유효성미확인?' 추천 유효성 미확인.':'')+효율문구(v);
   } catch { return '아직 판단 실적을 확인하지 못했습니다.'; }
 }
 

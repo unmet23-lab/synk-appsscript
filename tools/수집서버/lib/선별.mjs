@@ -12,7 +12,7 @@ import { 합치기, 따라가기, 내용해시, 자리색인, 이웃찾기 } fro
 import { 근거확인기, 카드들확인, 확인끝났나 } from './근거확인.mjs';
 import { 일단계 } from './거르기.mjs';
 import { 분류, 분류지문 } from './공개분류.mjs';
-import { 사용집계 } from './분류실적.mjs';
+import { 사용집계, 검증필요 } from './분류실적.mjs';
 import * as 판정 from './판정.mjs';
 import { 판만들기 } from './판만들기.mjs';
 import { 내보내기, 내보내기정리, 같은글로쓰기 } from './내보내기.mjs';
@@ -255,6 +255,11 @@ function 판정받기(뿌리, ans, stores, aliases, now) {
         const 이유 = 출처.has(r.id) ? r.reason.replace(/^L[01]:\s*/, '') : r.reason;
         card.screen = { status: r.verdict === 'pass' ? 'pass' : 'filtered', reason: 한줄((이유 || (r.verdict === 'pass' ? '조건에 맞아요.' : '조건에 맞지 않아요.')) + 같은, 200), by: 출처.get(r.id) || 담당, at: iso(now) };
       }
+      if(card.triage?.run && card.triage.hash===분류지문(card)){
+        const elapsed=Date.parse(ans.finishedAt)-card.triage.queuedAt;
+        card.triage.upper={id:ans.batchId,ms:Number.isSafeInteger(elapsed)&&elapsed>=0&&elapsed<=3*시간?elapsed:null,by:담당};
+        if(card.triage.reason==='audit'&&!출처.has(r.id))card.triage.match=card.screen.status===card.triage.suggestion;
+      }
       card.judgedSha = card.contentSha;
       card.batch = null;
     }
@@ -453,7 +458,8 @@ export async function 선별돌리기(옵션 = {}) {
       const 전 = 보낼.length;
       try {
         보낼 = await 분류({ section:칸, cards:보낼, all:Object.values(cards), criteria:기준, cases:예, now,
-          decide:옵션.공개분류.decide, env:옵션.공개분류.env });
+          decide:옵션.공개분류.decide, env:옵션.공개분류.env, 묶음크기:판정.묶음크기,
+          효율우선:옵션.공개분류.효율우선===true, 검증중:검증필요(cards,now) });
       } catch {
         // 이미 확정된 항목은 다시 묻지 않는다.
         보낼 = 보낼.filter(c => c.screen?.status==='pending');
@@ -472,8 +478,12 @@ export async function 선별돌리기(옵션 = {}) {
         .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt)).slice(0, 150);
       for (const id of new Set(이번.flatMap((c) => c.related || []))) if (!이번id.has(id) && cards[id] && !견줄.includes(cards[id])) 견줄.push(cards[id]);
       const live = 견줄.map((c) => ({ id: c.id, title: c.title, organizer: c.organizer, deadline: c.deadline }));
+      const queuedAt=Date.now();
       const batchId = 판정.묶음쓰기(뿌리, { section: 칸, cards: 이번, criteria: 기준, cases: 예, live, now });
-      for (const c of 이번) { c.batch = batchId; c.batchAt = iso(now); }
+      for (const c of 이번) {
+        c.batch = batchId; c.batchAt = iso(now);
+        if(c.triage?.run)c.triage.queuedAt??=queuedAt;
+      }
       만든묶음.push(batchId);
     }
   }

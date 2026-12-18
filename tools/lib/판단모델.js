@@ -348,6 +348,7 @@ async function external(input, request, name, now, reqId) {
   }
   let payload;
   let actualUsd = reservation.reservedWorstCaseUsd;
+  let meter;
   try {
     checkResponse(response, url, 'DECISION_HOST_FORBIDDEN');
     requireThat(response.ok, 'DECISION_HTTP_' + response.status);
@@ -357,6 +358,8 @@ async function external(input, request, name, now, reqId) {
     if (v2) requireThat(Number.isSafeInteger(usage.input) && usage.input > 0, 'DECISION_INVALID_USAGE');
     if (usage) {
       actualUsd = Math.max(0, (usage.input * inputRate + usage.output * outputRate) / 1_000_000);
+      if (input.measure === true) meter = { input:usage.input, output:usage.output, usd:actualUsd,
+        ...(Number.isFinite(payload?.usage?.cost) && payload.usage.cost>=0 && payload.usage.cost<=worstCaseUsd ? {reportedUsd:payload.usage.cost}: {}) };
       if (usage.input + usage.output > request.worstCaseTokens) {
         ledger.haltDecisionCircuit({ ...ledgerOptions(), provider: name, reqId, reason: 'DECISION_TOKEN_LIMIT_EXCEEDED' });
         actualUsd = Math.max(actualUsd, reservation.reservedWorstCaseUsd);
@@ -369,7 +372,7 @@ async function external(input, request, name, now, reqId) {
   }
   if (v2) {
     const answers = decision2Answers(payload, wire.questions, request.questions);
-    return { ...result({ answers }, request, name, reqId), model: DECISION2.model,
+    return { ...result({ answers }, request, name, reqId), model: DECISION2.model, ...(meter && { meter }),
       inputTokens: payload.usage.total_input_tokens ?? payload.usage.totalInputTokens };
   }
   if (gemini) {
@@ -390,7 +393,7 @@ async function external(input, request, name, now, reqId) {
           Math.abs(Object.values(p).reduce((n,x)=>n+x,0)-1)<0.02, 'DECISION_INVALID_RESPONSE');
       }
     }
-    return { ...parsed,model:provider.model };
+    return { ...parsed,model:provider.model,...(meter && {meter}) };
   }
   return parsed;
 }

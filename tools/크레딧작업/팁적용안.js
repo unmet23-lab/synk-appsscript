@@ -419,10 +419,11 @@ module.exports = {
     } catch (e) { 자료오류 = String(e?.message || e).slice(0, 200); }
     const 모두워크스페이스 = 접수들.every((x) => x.워크스페이스);
     // 사전 분류 힌트(L0 규칙 + 쓸 수 있으면 L1 판단모델). 실패해도 판단은 그대로 돈다.
+    const 분류시작=Date.now();
     let 트리아지힌트 = null;
     try { 트리아지힌트 = (await L1팁트리아지(이번, 재료, { decide: ctx.판단, env: ctx.판단env })).힌트; } catch { 트리아지힌트 = null; }
     return { 할일: true, 줄: 이번, 남은줄: Math.max(0, 줄.length - 최대줄),
-      판단문서: fs.readFileSync(문서, 'utf8'), 카드형식: 카드형식(루트), 지도, 재료, 자료오류, 트리아지힌트,
+      판단문서: fs.readFileSync(문서, 'utf8'), 카드형식: 카드형식(루트), 지도, 재료, 자료오류, 트리아지힌트, 분류ms:Date.now()-분류시작,
       받기그림: 모두워크스페이스 ? null : 받기그림확인(접수들.map((x) => x.시각)) };
   },
 
@@ -585,7 +586,12 @@ ${자료.트리아지힌트 && 트리아지힌트글(자료.트리아지힌트) 
         ctx.실행(process.execPath, ['tools/팁장부동기.js', '--실행', '--조용히', '--카드뿌리', ctx.루트 || '.']);
       } catch { /* 동기화 실패가 판단 결과를 깨뜨리지 않는다 */ }
     }
-    return { 기록: 기록한.length, 판단: 기록한.map((x) => `${x.row}:${x.판단}`), 커밋: 커밋결과,
+    const 대조=기록한.filter(x=>자료.트리아지힌트?.[String(x.row)]?.L1?.확신>=L1팁확신);
+    const 불일치=대조.filter(x=>자료.트리아지힌트[String(x.row)].L1.판단!==x.판단).length;
+    if(대조.length && !선내보내기){
+      try{require('../lib/판단효율.js').기록({업무:'공유팁',대상:기록한.length,비교:대조.length,불일치,판단ms:자료.분류ms});}catch{}
+    }
+    return { 기록: 기록한.length, ...(대조.length&&{비교:대조.length,불일치,분류ms:자료.분류ms}), 판단: 기록한.map((x) => `${x.row}:${x.판단}`), 커밋: 커밋결과,
       받기그림: 자료.받기그림 ? 자료.받기그림.수 : '모름', 문제 };
   },
 };

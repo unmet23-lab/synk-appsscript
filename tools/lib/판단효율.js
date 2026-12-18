@@ -1,0 +1,112 @@
+'use strict';
+// 이 모듈에는 숫자와 미리 정한 업무 코드만 들어온다. 사용자가 쓴 원문과 외부 ID는 저장하지 않는다.
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { createHash, randomUUID } = require('node:crypto');
+const 운영 = require('./판단운영.js');
+const 일 = 86400000;
+const 날짜 = ms => new Date(ms+32400000).toISOString().slice(0,10);
+const 업무들 = ['content','benchmark','info','광고','영상','댓글','공유팁','업무추천','공개분류','대표노트','문장대조','공모자격','SNS','예약편성','기타'];
+const 수치 = ['대상','후보','시도','항목','자동','비교','불일치','반영','보류','장애','규칙','재사용','상위','생략','판단ms','상위ms','입력토큰','상위입력토큰','원가누락','상위누락','Snap','Gemini','내부'];
+const 금액 = ['판단단가USD','상위단가USD'];
+const 청구 = n=>Number.isFinite(n)&&n>=0;
+const 유효수 = x=>Number.isSafeInteger(x)&&x>=0;
+const 수 = x=>유효수(x)?x:0;
+const 지문 = x=>createHash('sha256').update(String(x)).digest('hex');
+const 대조차례 = x=>parseInt(지문('audit1/'+x).slice(0,8),16)%5===0;
+const 빈값 = () => Object.fromEntries([...수치,...금액].map(k=>[k,0]));
+const 새회차 = (업무,대상,후보,대조=false)=>({업무,대상,후보,대조,...Object.fromEntries([...수치.slice(2),...금액].map(k=>[k,0]))});
+function 호출(m,r,n,ms){
+  m.시도++; m.항목+=n; m.판단ms+=수(ms);
+  if(!r?.ok)m.장애++;
+  const model = r?.model;
+  if(model==='subq-snap-1.3')m.Snap++;
+  else if(model==='gemini-decision-2')m.Gemini++;
+  else if(r?.provider==='synk-sovereign')m.내부++;
+  m.입력토큰+=수(r?.meter?.input);
+  if(!청구(r?.meter?.reportedUsd))delete m.판단청구USD;
+  else if(m.시도===1||청구(m.판단청구USD))m.판단청구USD=(m.판단청구USD??0)+r.meter.reportedUsd;
+  if(Number.isFinite(r?.meter?.usd)&&r.meter.usd>=0)m.판단단가USD+=r.meter.usd;
+  else if(r?.provider!=='synk-sovereign')m.원가누락++;
+}
+function 정리(m){
+  if(!업무들.includes(m?.업무))return null;
+  const v={업무:m.업무,대조:m.대조===true,완료:m.완료===true};
+  for(const k of 수치)v[k]=수(m[k]);
+  for(const k of 금액)v[k]=Number.isFinite(m[k])&&m[k]>=0?m[k]:0;
+  for(const k of ['판단청구USD','상위청구USD'])if(청구(m[k]))v[k]=m[k];
+  return v;
+}
+// 같은 업무, 신규 건수, 모델 후보 수가 같은 완료 회차끼리만 비교한다.
+// 대조군에서 추가로 돌린 판단기는 품질 측정 비용이다. 대조군의 원래 경로 시간에는 더하지 않는다.
+function 합산(rows){
+  const 업무={}, 전체=빈값(), 짝=new Map();
+  for(const row of rows){
+    const v=정리(row); if(!v)continue;
+    const b=업무[v.업무]??=빈값();
+    for(const k of [...수치,...금액]){b[k]+=v[k];전체[k]+=v[k];}
+    if(!v.완료||!v.후보||!v.시도||v.상위누락||!v.대상)continue;
+    const key=[v.업무,v.대상,v.후보].join('/');
+    if(!짝.has(key))짝.set(key,[[],[]]);
+    짝.get(key)[+v.대조].push(v);
+  }
+  const 차이={시간쌍:0,소요차이ms:null,원가쌍:0,단가차이USD:null,청구쌍:0,실제청구절감USD:null};
+  for(const [적용,대조] of 짝.values()){
+    for(let i=0;i<Math.min(적용.length,대조.length);i++){
+      const a=적용[i], b=대조[i];
+      차이.시간쌍++;
+      차이.소요차이ms=(차이.소요차이ms??0)+b.상위ms-a.상위ms-a.판단ms;
+      if(청구(b.상위청구USD)&&청구(a.판단청구USD)&&(!a.상위||청구(a.상위청구USD))){
+        차이.청구쌍++;
+        차이.실제청구절감USD=(차이.실제청구절감USD??0)+b.상위청구USD-(a.상위청구USD??0)-a.판단청구USD;
+      }
+      if(a.원가누락||b.원가누락)continue;
+      차이.원가쌍++;
+      차이.단가차이USD=(차이.단가차이USD??0)+b.상위단가USD-a.상위단가USD-a.판단단가USD;
+    }
+  }
+  return {전체,업무,차이};
+}
+const dir=path.join(os.homedir(),'SYNK_보안','오리진판단','효율');
+function 기록(m,작업){
+  if(process.env.NODE_TEST_CONTEXT||process.env.CI||운영.운영자리()!=='pc')return;
+  try{
+    const v=정리(m);if(!v)return;
+    const now=Date.now();
+    fs.mkdirSync(dir,{recursive:true,mode:0o700});
+    const id=작업?지문(v.업무+'/'+작업):randomUUID();
+    fs.appendFileSync(path.join(dir,날짜(now)+'.jsonl'),JSON.stringify({id,now,...v})+'\n',{mode:0o600});
+  }catch{ /* 측정 실패가 본 업무의 재실행으로 이어지지 않게 한다. */ }
+}
+function 최근(ms,폴더=dir){
+  const seen=new Map();let 누락=0;
+  for(let i=13;i>=0;i--){
+    try{
+      const lines=fs.readFileSync(path.join(폴더,날짜(ms-i*일)+'.jsonl'),'utf8').split('\n');
+      for(const line of lines)if(line)try{
+        const v=JSON.parse(line);
+        if(v.now<=ms && 날짜(v.now)===날짜(ms-i*일)&&/^[0-9a-f-]{36,64}$/.test(v.id)&&정리(v))seen.set(v.id,v);
+        else 누락++;
+      }catch{누락++;}
+    }catch(e){if(e.code!=='ENOENT')누락++;}
+  }
+  return {...합산(seen.values()),누락};
+}
+// 이전 대조에서 다른 결론이 나온 작업은 다음 14일 동안 자동 확정과 그 캐시를 모두 쉬게 한다.
+function 검증필요(업무,ms=Date.now(),조회=최근){
+  if(조회===최근&&(process.env.NODE_TEST_CONTEXT||process.env.CI))return false;
+  try{
+    const v=조회(ms);
+    return v.누락>0 || (v.업무[업무]?.불일치??0)>0;
+  }catch{return true;}
+}
+function 보고검사(v){
+  if(!v?.전체||!v?.업무||!v?.차이)return null;
+  const shape=o=>Object.fromEntries([...수치,...금액].map(k=>[k,금액.includes(k)?청구(o[k])?o[k]:0:수(o[k])]));
+  const 업무=Object.fromEntries(업무들.filter(k=>v.업무[k]).map(k=>[k,shape(v.업무[k])]));
+  const 차이=Object.fromEntries(['시간쌍','원가쌍','청구쌍','소요차이ms','단가차이USD','실제청구절감USD'].map(k=>[k,
+    k.endsWith('쌍')?수(v.차이[k]):Number.isFinite(v.차이[k])?v.차이[k]:null]));
+  return {전체:shape(v.전체),업무,차이,미완료:수(v.미완료),누락:수(v.누락)};
+}
+module.exports={새회차,호출,기록,합산,최근,대조차례,정리,업무들,보고검사,검증필요};

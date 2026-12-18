@@ -582,14 +582,21 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
     연속막힘 = 0;
     물음++;
     // 카본이 답한 뒤 여유가 있으면 원문만 무료로 따로 대조한다. 실패한 묶음에는 시간을 더 쓰지 않는다.
+    const 대조시작=Date.now();
     const 보조 = L0켜짐 && batch.length <= 4 && until - Date.now() > 95000
       ? await Promise.all(batch.map(job => L1자격보조판정(job, { decide, env, allowPaid: false, timeoutMs: 1500 }))) : [];
+    const 대조시간=Date.now()-대조시작;
+    let 비교수=0,불일치수=0;
     대조.보조 += 보조.filter(r => r.ok).length;
     대조.미사용 += 보조.filter(r => !r.ok).length;
     for (const [i, job] of batch.entries()) {
       const 답 = 답읽기(cases.find(x => x?.id === job.id), job.text);
-      if (보조[i]?.ok && 답?.quote && Object.entries(보조[i].확정).some(([k, v]) =>
-        (k === '유료툴필수' ? 답.공고?.유료툴필수 === true : 답.제한?.[k] === true) !== v)) 대조.불일치++;
+      if (보조[i]?.ok && 답?.quote && Object.keys(보조[i].확정).length){
+        const 다름=Object.entries(보조[i].확정).some(([k, v]) =>
+          (k === '유료툴필수' ? 답.공고?.유료툴필수 === true : 답.제한?.[k] === true) !== v);
+        비교수++;
+        if(다름){대조.불일치++;불일치수++;}
+      }
       if (답 && !답.quote && 답.공고?.조기마감 === true) {
         // 자격 문장이 없어도 원문이 이미 닫혔다고 하면 「확인 필요」로 미루지 않고 「안 됨」으로 정한다(12-08).
         기록(job.key, job.제목, { ...조기마감판정, quote: 답.공고.조기마감quote, url: job.url, 공고: 답.공고 });
@@ -608,6 +615,9 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
       }
       const 출처 = [job.모음 && '공모 모음 사이트', job.첨부출처 && `${job.첨부출처.종류}(${job.첨부출처.이름})`].filter(Boolean).join(' · ');
       기록(job.key, job.제목, { ...판정하기(답.제한, 조건, 답.공고), quote: 답.quote, url: job.url, 제한: 답.제한, 공고: 답.공고, ...(출처 && { 출처 }) });
+    }
+    if(보조.length){
+      try{require('./판단효율.js').기록({업무:'공모자격',대상:batch.length,비교:비교수,불일치:불일치수,판단ms:대조시간});}catch{}
     }
     // 묶음마다 저장한다. 한 시간 넘게 도는 회차가 도중에 끊겨도 받은 판정은 남는다.
     판정저장(folder, 판정);

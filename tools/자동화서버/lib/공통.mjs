@@ -322,7 +322,12 @@ export function 상태기록(p, id, { status, startedAt, endedAt = new Date().to
   };
   원자JSON(file, next, 0o660);
   fs.mkdirSync(path.dirname(p.history), { recursive: true });
-  fs.appendFileSync(p.history, JSON.stringify({ at: endedAt, id, status, code, ms: next.durationMs, ...(next.lastError ? { error: next.lastError } : {}) }) + '\n', { mode: 0o660 });
+  // 성공한 업무의 개수만 보존한다. 계정, 제목, 본문, 행 번호는 이력에 넣지 않는다.
+  const 숫자=k=>Number.isSafeInteger(detail?.[k])&&detail[k]>=0?detail[k]:0;
+  const counts=status!=='ok'?null:id==='mail-sweep'&&!detail?.summaryInvalidFallback?
+    [숫자('summarized'),숫자('l0Routine'),숫자('l1Routine'),숫자('decisionMs')]:
+    id==='tip-judge'?[숫자('recorded'),숫자('compared'),숫자('different'),숫자('decisionMs')]:null;
+  fs.appendFileSync(p.history, JSON.stringify({ at: endedAt, id, status, code, ms: next.durationMs, ...(counts&&{counts}), ...(next.lastError ? { error: next.lastError } : {}) }) + '\n', { mode: 0o660 });
   // 세 서비스 사용자가 함께 덧붙일 수 있게 그룹 쓰기를 연다(주인일 때만 된다).
   try { fs.chmodSync(p.history, 0o660); } catch { /* 남의 파일 */ }
   return next;

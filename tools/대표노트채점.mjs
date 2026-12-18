@@ -398,10 +398,15 @@ export async function 채점돌리기(채점할, { o, 장부, 메타, 보조함�
   const 선확정 = { L0: 0, L1: 0, LLM: 0 };
   await 나눠돌리기(채점할, o.동시 ?? 1, async (r) => {
     const 저장됨 = !!장부.찾기(장부.열쇠(o, '대표노트-채점', 답꼴, r.글));
+    const 시작시각=Date.now();
     const 보조 = o.전체LLM || 저장됨 ? null : await 보조함수(r, r.spec, r.맥, { 코치결과: r.코치판정, 메타 }).catch(() => null);
     if (보조?.resolved) {
       r.채점 = 채점결정(보조.답); r.채점출처 = 보조.by; 선확정[보조.by === 'L0_드라마판정' ? 'L0' : 'L1'] += 1;
       r.맞댐 = 맞대기(r.코치, r.채점, r.spec);
+      if(r.채점&&보조함수===L0L1채점보조){
+        const l1=보조.by==='L1_판단모델'?1:0;
+        try{createRequire(import.meta.url)('./lib/판단효율.js').기록({업무:'대표노트',대상:1,자동:l1,반영:l1,규칙:1-l1,생략:1,판단ms:Date.now()-시작시각});}catch{ /* 채점 결과는 유지한다. */ }
+      }
       return;
     }
     선확정.LLM += 1;

@@ -1,4 +1,6 @@
 import { 하루, 서울날, iso } from './바탕.mjs';
+import 효율 from '../../lib/판단효율.js';
+import { 묶음크기 } from './판정.mjs';
 import { 분류지문 } from './공개분류.mjs';
 
 const 빈칸 = () => ({
@@ -6,8 +8,51 @@ const 빈칸 = () => ({
   직접사용:0, 사용예정:0, 판단변경:0, 보류:0, 미선택:0, 분류비율:null,
 });
 
+// 자동 판정이 뒤집혔거나 대조에서 어긋난 분야는 이후 표본까지 정밀 판정한다.
+export function 검증필요(cards,now){
+  return Object.values(cards).some(c=>{
+    const t=c.triage;
+    if(!t?.run || !(Date.parse(t.at)>=now-14*하루) || t.hash!==분류지문(c))return false;
+    return t.match===false || (t.reason==='applied' && c.decision?.status==='안 씀' && !c.decisionConflict && Date.parse(c.decision.decidedAt)>=Date.parse(t.at));
+  });
+}
+
+function 회차집계(회차){
+  const rows=[];
+  let 미완료=0,누락=0;
+  for(const list of 회차.values()){
+    const 원본=list.find(x=>x.t.stats)?.t.stats;
+    if(!원본){누락++;continue;}
+    const m=효율.정리(원본);
+    if(!m){누락++;continue;}
+    const upper=new Map();
+    let saved=0;
+    for(const {t,자동,c} of list){
+      if(자동){m.자동++;m.반영++;saved++;}
+      else if(t.upper && c.contentSha===c.judgedSha && ['pass','filtered'].includes(c.screen.status)){
+        upper.set(t.upper.id,t.upper);saved++;
+        if(typeof t.match==='boolean'){m.비교++;if(!t.match)m.불일치++;}
+      }
+      if(t.reason==='uncertain')m.보류++;
+    }
+    m.상위=upper.size;
+    for(const u of upper.values()){
+      if(Number.isSafeInteger(u.ms))m.상위ms=Math.max(m.상위ms,u.ms);
+      else m.상위누락++;
+      // 여러 묶음이 겹치면 가장 오래 걸린 묶음의 시간만 쓴다.
+      // 상위 구독 호출은 요청별 청구액을 제공하지 않는다.
+      m.원가누락++;
+    }
+    m.완료=saved===m.대상;
+    if(m.완료 && m.자동)m.생략=Math.max(0,Math.ceil(m.대상/묶음크기)-m.상위);
+    if(!m.완료)미완료++;
+    rows.push(m);
+  }
+  return {...효율.합산(rows),미완료,누락};
+}
+
 export function 사용집계(stores,now) {
-  const 시작=서울날(now-13*하루), 전체=빈칸(), 일별={};
+  const 시작=서울날(now-13*하루), 전체=빈칸(), 일별={}, 회차=new Map();
   for (const cards of Object.values(stores)) for (const c of Object.values(cards)) {
     const s=c.screen, t=c.triage;
     if (!s) continue;
@@ -15,6 +60,10 @@ export function 사용집계(stores,now) {
     const 자동=일치 && t.reason==='applied' && ['gemini-decision-2','subq-snap-1.3'].includes(t.model) &&
       ['pass','filtered'].includes(t.verdict) && c.judgedSha===c.contentSha &&
       ((s.by==='L1' && s.status===t.verdict && s.at===t.at) || (s.by==='사람' && c.revivedAt && t.verdict==='filtered'));
+    if(일치 && t.run && Date.parse(t.at)<=now && 서울날(Date.parse(t.at))>=시작){
+      if(!회차.has(t.run))회차.set(t.run,[]);
+      회차.get(t.run).push({c,t,자동});
+    }
     const when=Date.parse(자동?t.at:s.at);
     if (!Number.isFinite(when) || when>now || 서울날(when)<시작) continue;
     const day=서울날(when);
@@ -39,5 +88,5 @@ export function 사용집계(stores,now) {
     }
   }
   for(const r of [전체,...Object.values(일별)]) if(r.분류완료) r.분류비율=r.자동/r.분류완료;
-  return {판:1,시각:iso(now),시작,끝:서울날(now),전체,일별};
+  return {판:1,시각:iso(now),시작,끝:서울날(now),전체,일별,효율:회차집계(회차)};
 }
