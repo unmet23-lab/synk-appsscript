@@ -10,11 +10,20 @@ const 업무화면 = '/shift/ai-one-task/';
 // 광고 진단(커밋 086dc4b5cd)을 공개 목록에 올린 시각. 동봉본은 이때부터 이 화면을 승인한다.
 const 진단공개때 = '2026-12-04T15:30:42.000Z';
 const 진단화면 = '/studio/fit/';
+// SYNK LEVEL 첫 쪽(장 261218-ALL-world-actions-counted)을 공개 목록의 measured로 옮긴 시각(synk.im 목록의 Last-Modified).
+// 동봉본 두 벌은 이때부터 이 화면을 승인하고, 그 전 시각에는 지금처럼 excluded로 본다.
+const 월드공개때 = '2026-12-18T04:48:26.000Z';
+const 월드화면 = '/world/';
 // 동봉본이나 확인 캐시만으로는 공개 시각 전 행을 소급 승인하지 않는 화면들.
-const 오프라인하한 = [[업무화면, 업무공개때], [진단화면, 진단공개때]];
+const 오프라인하한 = [[업무화면, 업무공개때], [진단화면, 진단공개때], [월드화면, 월드공개때]];
 
 function 동봉적용때(설정, 시각) {
-  return [진단공개때, 업무공개때, 관용구공개때, 설정.측정범위변경?.적용때].find(때 => Date.parse(때) <= 시각) || null;
+  return [월드공개때, 진단공개때, 업무공개때, 관용구공개때, 설정.측정범위변경?.적용때].find(때 => Date.parse(때) <= 시각) || null;
+}
+// 월드 공개 전 시각의 동봉본: 그때 공개 목록은 /world/를 세지 않았다(excluded 끝에 되돌린다).
+function 월드전(목록) {
+  return { ...목록, measured: 목록.measured.filter(p => p !== 월드화면),
+    excluded: 목록.excluded.includes(월드화면) ? 목록.excluded : [...목록.excluded, 월드화면] };
 }
 function 공개경로(p) {
   if (typeof p !== 'string' || p.length > 80) return false;
@@ -87,12 +96,13 @@ async function 범위읽기({ 설정, 앞요약, fetch기, 지금, 공개확인 
 
 // 11:15의 운영 스냅샷과 16:50의 공개 변경은 서로 다른 목록이다.
 function 동봉범위(설정, 시각) {
-  if (시각 >= Date.parse(진단공개때)) return 범위검사(require('./site-visit-scope.json'));
+  if (시각 >= Date.parse(월드공개때)) return 범위검사(require('./site-visit-scope.json'));
+  if (시각 >= Date.parse(진단공개때)) return 월드전(범위검사(require('./site-visit-scope.json')));
   if (시각 >= Date.parse(업무공개때)) {
-    const 정본 = 범위검사(require('./site-visit-scope.json'));
+    const 정본 = 월드전(범위검사(require('./site-visit-scope.json')));
     return { ...정본, measured: 정본.measured.filter(p => p !== 진단화면) };
   }
-  if (시각 >= Date.parse(관용구공개때)) return 범위검사(require('./site-visit-scope-20261202.json'));
+  if (시각 >= Date.parse(관용구공개때)) return 월드전(범위검사(require('./site-visit-scope-20261202.json')));
   const 변경 = 설정.측정범위변경;
   const 이후 = 변경 && 시각 >= Date.parse(변경.적용때);
   const retiredMeasured = 이후 ? 변경.퇴역한쪽.map(path => ({ path, until: 변경.적용때 })) : [];
