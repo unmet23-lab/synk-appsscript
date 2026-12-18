@@ -158,8 +158,7 @@ const 서체를심은지면 = [
   'docs/12축이_못만드는것_2026-08-18.html',
   'docs/SHIFT/배너/시안.html',
   'docs/SHIFT/프로필/시안.html',
-  'docs/SYNK_로드맵.html',
-  'docs/SYNK_이야기.html',
+  /* SYNK_로드맵 · SYNK_이야기 두 벌은 12-18에 지웠다(몽골 학원이 뼈대인 9월 판 · 유호 「둘 다 지워」). */
   'docs/tools/_bracket_probe/before_after.html',
   'docs/tools/_bracket_probe/index.html',
   'docs/게임_시안/게임_4종_화면.html',
