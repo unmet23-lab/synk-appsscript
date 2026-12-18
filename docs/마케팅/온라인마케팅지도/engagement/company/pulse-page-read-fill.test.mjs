@@ -456,14 +456,16 @@ test('다른 장에 있을 때 늦게 받은 읽기는 그 장을 다시 그려 
     const m=mount(answers,{readNow:()=>live,read:async()=>{throw new Error('연결하지 못했어요');},readState:async()=>null});
     m.type('pageUrl','https://shop.example.com/p/wood');m.click('next');await settled();m.click('next');await settled();
     live={read:read({at:'2026-12-18T00:00:05.000Z'}),files:[]};
-    m.form.contains=()=>true;globalThis.document.activeElement={tagName:'INPUT',type:'text'};
+    // 글을 적는 칸(초점)과 같은 장의 다른 칸, 칩. 장을 갈아 끼우지 않고 초점 밖의 칸과 칩만 답에 맞춘다(4회차 CA1 · 카본 A1, 5회차 CA1 · CA2).
+    const writing=node({tagName:'INPUT',type:'text',dataset:{bind:'audience'},value:'20대 적는 중'}),nameBox=node({tagName:'INPUT',type:'text',dataset:{bind:'name'},value:''});
+    const kinds=['beauty','food'].map(id=>node({dataset:{do:'kind',id}})),acts=['buy','ask'].map(id=>node({dataset:{do:'action',id}}));
+    m.form.contains=()=>true;m.form.querySelectorAll=q=>q==='[data-bind]'?[writing,nameBox]:q==='[data-do="kind"]'?kinds:q==='[data-do="action"]'?acts:[];globalThis.document.activeElement=writing;
     m.form.innerHTML='적는 중';m.type('audience','20대');await later();await settled();
     assert.equal(m.form.innerHTML,'적는 중','글을 적는 칸의 초점을 지킨다');assert.equal(answers.name,'합성 우드 향수','답은 맞춘다');
-    // 초점이 의뢰서 안의 다른 칸으로 옮겨 가면 더 기다리고, 밖이나 빈 곳으로 나가면 그 장을 다시 그린다(4회차 CA1 · 카본 A1).
-    m.host.dispatchEvent({type:'focusout',target:m.host,relatedTarget:{tagName:'BUTTON'}});assert.equal(m.form.innerHTML,'적는 중','누르는 단추를 지우지 않는다');
-    globalThis.document.activeElement=null;m.host.dispatchEvent({type:'focusout',target:m.host,relatedTarget:null});
-    assert.notEqual(m.form.innerHTML,'적는 중','초점이 나가면 다시 그린다');
-    m.form.innerHTML='그린 뒤';m.host.dispatchEvent({type:'focusout',target:m.host,relatedTarget:null});assert.equal(m.form.innerHTML,'그린 뒤','한 번 그리면 다시 미루지 않는다');
+    assert.equal(writing.value,'20대 적는 중','적는 칸은 건드리지 않는다');assert.equal(nameBox.value,'합성 우드 향수','같은 장의 다른 칸은 답으로 맞춘다');
+    assert.deepEqual(kinds.map(item=>item.getAttribute('aria-pressed')),['true','false']);assert.deepEqual(acts.map(item=>item.getAttribute('aria-pressed')),['true','false'],'행동 칩은 보이는 기본값');
+    // 장을 옮기면 그 장은 맞는 답으로 그려진다.
+    globalThis.document.activeElement=null;m.click('back');await settled();assert.notEqual(m.form.innerHTML,'적는 중');
   });
 });
 
