@@ -10,7 +10,7 @@
 .apps-meta h3{font-family:var(--mix);font-size:clamp(22px,1.75vw,28px);font-weight:800;letter-spacing:-.035em;line-height:1.2;margin:4px 0 0}
 .apps-meta p{font-family:var(--kr);font-size:15px;font-weight:400;letter-spacing:-.01em;line-height:1.6;color:var(--mute);margin:4px 0 0;text-wrap:pretty}
 .apps-links{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:14px;padding-top:14px;border-top:1px solid var(--hl)}
-.apps-links a{display:inline-flex;align-items:center;gap:6px;min-height:24px;font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em;color:inherit}
+.apps-links a{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:24px;font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em;color:inherit}
 .apps-links a.sub{font-weight:500;color:var(--mute);transition:color .25s var(--ease)}
 .apps-links a.sub:hover{color:inherit}
 .apps-row{margin:clamp(40px,4vw,56px) 0 0}
@@ -24,9 +24,14 @@
 .apps-short small{display:block;font-family:var(--kr);font-size:13px;font-weight:500;color:var(--mute);margin-top:3px}
 .apps-row.one .apps-short{grid-template-columns:minmax(0,420px)}
 @media (max-width:760px){
+  .apps-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 16px}
+  .apps-short,.apps-row.one .apps-short{grid-template-columns:1fr}
+  .apps-short img{width:96px;height:54px}
+}
+@media (max-width:520px){.apps-grid{grid-template-columns:minmax(0,1fr)}}
+/* 옆으로 넘기는 카드는 터치 기기에서만. 마우스로 좁힌 창이나 크게 확대한 화면은 위 격자로 본다. */
+@media (max-width:760px) and (pointer:coarse){
   .apps-grid{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:84%;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;margin-right:calc(-1 * var(--pad));padding-right:var(--pad);scrollbar-width:none}
   .apps-grid::-webkit-scrollbar{display:none}
   .apps-item{scroll-snap-align:start}
-  .apps-short,.apps-row.one .apps-short{grid-template-columns:1fr}
-  .apps-short img{width:96px;height:54px}
 }
