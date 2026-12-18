@@ -17,6 +17,8 @@
  * 보류: 메타 자동화는 게시물을 고를 수 없고 계정 전체 댓글에서 키워드가 「들어 있기만」 하면 반응한다.
  *   한 글자 키워드(팔 · 눈 · 폰)와 다른 키워드를 품거나 그 안에 들어가는 키워드는 엉뚱한 댓글에도 걸리므로 걸지 않는다.
  * 장부: ~/SYNK_보안/메타댓글자동화/장부.json — 번호마다 이름 · 키워드 · 문구 지문 · 건 시각. 문구가 바뀐 번호는 다시 걸지 않고 「문구 바뀜」으로 알린다.
+ *   메타 키워드는 대소문자를 가린다. 건 뒤 수정 화면에서 꼴을 더한 번호(12-19 D0010 PDF · pdf · Pdf)는 장부의 keywords에 그 꼴들을 적고,
+ *   그 번호의 지문은 L 줄처럼 꼴 목록을 담는다. 꼴을 적지 않은 번호의 지문은 고치기 전과 같다.
  * 계정 낱말(L 줄, 12-18): 계정 전체 댓글에 거는 낱말 하나(장 261214-MARKETING-mn-comment-dm-doors). --L이 있을 때만 낱말 파일을 읽고,
  *   그때는 Talk를 읽지 않는다. --L이 없는 실행(예약 회차 포함)은 낱말 파일을 아예 읽지 않는다. 승인한 날이 없는 줄,
  *   자동화를 끈 줄, 한 글자 낱말, 같은 페이지에 걸린 다른 낱말과 서로 품는 낱말은 보류다. 대응표에 없는 계정열쇠는 실패(종료 2)다.
@@ -54,12 +56,25 @@ function 문구만들기(r) {
 
 function 지문(글) { return crypto.createHash('sha256').update(String(글)).digest('hex').slice(0, 16); }
 
-/** 켜진 @yuhobuilds 캠페인 줄 → 걸 안(번호 · 이름 · 키워드 · 문구 · 공개 답글)과 보류 */
-function 안만들기(rows) {
+/** 장부에 적힌 꼴 목록이 키워드 그대로로 시작하고 그 키워드의 대소문자 꼴로만 된 둘 이상이면 돌려준다. 아니면 null(12-19 D0010). */
+function 적힌꼴들(keyword, 있던) {
+  const 꼴들 = 있던 && 있던.keywords;
+  if (!Array.isArray(꼴들) || 꼴들.length < 2 || 꼴들[0] !== keyword || new Set(꼴들).size !== 꼴들.length) return null;
+  const 낮춤 = (w) => String(w).normalize('NFKC').toLowerCase();
+  return 꼴들.every((w) => typeof w === 'string' && 낮춤(w) === 낮춤(keyword)) ? [...꼴들] : null;
+}
+
+/** 켜진 @yuhobuilds 캠페인 줄 → 걸 안(번호 · 이름 · 키워드 · 문구 · 공개 답글)과 보류. 장부는 꼴을 더한 번호를 알 때만 준다. */
+function 안만들기(rows, 장부 = null) {
   const 켜짐 = rows.filter((r) => r && r.enabled && String(r.account_id) === 유호빌드계정 && String(r.keyword || '').trim());
-  const 키들 = 켜짐.map((r) => String(r.keyword).trim());
-  return 켜짐.map((r) => {
-    const D = `D${String(r.routing_id).padStart(4, '0')}`;
+  const 번호 = (r) => `D${String(r.routing_id).padStart(4, '0')}`;
+  // 겹침은 메타에 실제로 걸린 꼴 모두로 본다 — 장부에 pdf · Pdf를 더한 D0010은 「pdf자료」 같은 새 키워드와도 겹친다(12-19 아스트라 GA1).
+  const 키꼴들 = 켜짐.map((r) => {
+    const k = String(r.keyword).trim();
+    return { k, 꼴들: 적힌꼴들(k, 장부 && 장부.items && 장부.items[번호(r)]) || [k] };
+  });
+  return 켜짐.map((r, i) => {
+    const D = 번호(r);
     const keyword = String(r.keyword).trim();
     const message = 문구만들기(r);
     const 안 = {
@@ -68,10 +83,14 @@ function 안만들기(rows) {
       message, public_reply: r.public_reply_text || 'DM으로 자료 보내 드렸어요 🙌 안 보이면 메시지 요청함을 확인해 주세요!',
       hash: null,
     };
-    안.hash = 지문(JSON.stringify([안.keyword, 안.message, 안.public_reply]));
+    const 꼴들 = 키꼴들[i].꼴들.length > 1 ? 키꼴들[i].꼴들 : null;
+    if (꼴들) 안.keywords = 꼴들;
+    안.hash = 지문(JSON.stringify([꼴들 || 안.keyword, 안.message, 안.public_reply]));
     if ([...keyword].length < 2) 안.hold = '한 글자 키워드라 다른 댓글(예: 팔로우 · 눈물 · 아이폰)에도 걸린다';
     else {
-      const 겹침 = 키들.filter((k) => k !== keyword && (k.includes(keyword) || keyword.includes(k)) && [...k].length >= 2);
+      const 품음 = (a, b) => (a.includes(b) || b.includes(a)) && [...a].length >= 2 && [...b].length >= 2;
+      // 자기 자신은 번호(자리)로만 뺀다 — 대표 키워드가 같은 두 번호도 한 댓글에 두 자료가 나가므로 겹침이다(12-19 아스트라 r2 GA1).
+      const 겹침 = [...new Set(키꼴들.filter((o, j) => j !== i && o.꼴들.some((g) => 키꼴들[i].꼴들.some((f) => 품음(f, g)))).map((o) => o.k))];
       if (겹침.length) 안.hold = `다른 키워드(${겹침.join(', ')})와 겹쳐 한 댓글에 두 자료가 나간다`;
     }
     if (message.length > 1000) 안.hold = `메시지가 ${message.length}자라 메타 상한 1,000자를 넘는다`;
@@ -199,7 +218,7 @@ async function 실행(opts = {}) {
     판 = 나누기(L안만들기(낱말.rows, opts.L고른), 장부, opts.L고른);
   } else {
     const rows = opts.rows || await 캠페인읽기({ env });
-    판 = 나누기(안만들기(rows), 장부, opts.고른 || []);
+    판 = 나누기(안만들기(rows, 장부), 장부, opts.고른 || []);
   }
   const 보고 = { mode: opts.write ? '실행' : '미리보기', 걸음: [], 실패: (판.실패 || []).map((a) => ({ D: a.D, keyword: a.keyword, reason: a.실패 })), 미룸: [], 이미: 판.이미.map((a) => a.D), 바뀜: 판.바뀜.map((a) => a.D), 확인필요: [], 보류: 판.보류.map((a) => ({ D: a.D, keyword: a.keyword, 까닭: a.hold })), 걸것: 판.걸것.map((a) => a.D) };
   if (!opts.write || 보고.실패.length) return 보고;

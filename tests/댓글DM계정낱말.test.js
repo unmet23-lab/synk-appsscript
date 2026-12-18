@@ -87,6 +87,10 @@ test('틀린 줄은 { ok: false }와 까닭이다', (t) => {
     [{ approvedOn: '2026-12-18', automationOn: '2026-12-19', automationOff: '2026-12-18', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16) }, /끈 날이 건 날보다 앞/],
     [{ approvedOn: '2026-12-18', automationOn: '2026-12-19', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16), captionOn: true, captionUntil: '2026-12-18' }, /끝줄 끝나는 날이 자동화 건 날보다 앞/],
     [{ 메모: 'x' }, /모르는 칸/],
+    // 12-19: 셈 기록을 적을 장 id는 판 id 꼴만 받는다(tools/댓글낱말점검.mjs).
+    [{ originCard: 'docs/오리진/판/x.md' }, /originCard/],
+    [{ originCard: 261214 }, /originCard/],
+    [{ originCard: '' }, /originCard/],
     [{ retiredCaptionLines: 'x' }, /retiredCaptionLines/],
     [{ retiredCaptionLines: ['Сэтгэгдлээр ТЕСТ гэж бичээрэй.'] }, /retiredCaptionLines/],
     [{ retiredCaptionLines: [' Хуучин.'] }, /retiredCaptionLines/],
@@ -105,6 +109,7 @@ test('틀린 줄은 { ok: false }와 까닭이다', (t) => {
     assert.match(r.까닭, 까닭, JSON.stringify(o));
   }
   assert.match(낱말.읽기(파일(t, { version: 1, rows: [줄(), 줄()] })).까닭, /같은 id/);
+  assert.equal(낱말.읽기(파일(t, { version: 1, rows: [줄({ originCard: '261214-MARKETING-mn-comment-dm-doors' })] })).ok, true);
   // 옮겨 두면 읽힌다. 틀린 파일에서도 이 판의 끝줄 후보는 느슨하게 모인다.
   const 옮김 = { approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16), captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.', liveCaptionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.' };
   assert.equal(낱말.읽기(파일(t, { version: 1, rows: [줄({ ...옮김, retiredCaptionLines: ['Сэтгэгдлээр ТЕСТ гэж бичээрэй.'] })] })).ok, true);

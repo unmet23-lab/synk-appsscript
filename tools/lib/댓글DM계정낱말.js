@@ -12,6 +12,7 @@
  * 건 뒤에 word나 문구를 고치면 다시 걸고 확인할 때까지 서버는 liveWord로 거르고, 끝줄은 지금 줄의 지문이 liveHash와 같을 때만 낸다(12-18 아스트라 GA1).
  * liveCaptionLine은 자동화를 걸 때 liveWord · liveHash와 함께 고정하는, 실제로 내는 끝줄이다(건 날이 있으면 끈 뒤에도 남는다). 끝줄은 captionLine이 이 줄과 같을 때만 나가고, 이 줄이 captionLine과 다르면
  * retiredCaptionLines에 있어야 파일을 읽어 준다 — 문구를 바꾸면 옛 문구가 목록에 남는다. 원고주소가 그 목록으로 옛 끝줄이 남은 원고를 알아보고 새 판을 멈춘다(12-18 아스트라 넷째 판 GA1).
+ * originCard(있으면)는 아침 점검이 사흘마다 낱말 댓글 셈을 적는 오리진 장 id다(tools/댓글낱말점검.mjs).
  * 파일이 없거나 한 줄이라도 틀리면 { ok: false }다 — 부르는 쪽이 각자 실패 방향(주소 줄 · 종료 3)을 정한다.
  */
 const fs = require('node:fs');
@@ -21,7 +22,7 @@ const path = require('node:path');
 const 기본파일 = path.join(__dirname, '..', '..', 'docs', '마케팅', '댓글DM_계정낱말.json');
 const 파일자리 = (파일) => 파일 || process.env.SYNK_ACCOUNT_WORDS_FILE || 기본파일;
 const 칸들 = ['id', 'accountKeys', 'captionFor', 'word', 'lang', 'link', 'dmText', 'publicReply', 'captionLine',
-  'approvedOn', 'automationOn', 'automationOff', 'liveWord', 'liveHash', 'captionOn', 'captionUntil', 'liveCaptionLine', 'retiredCaptionLines'];
+  'approvedOn', 'automationOn', 'automationOff', 'liveWord', 'liveHash', 'captionOn', 'captionUntil', 'liveCaptionLine', 'retiredCaptionLines', 'originCard'];
 const 글자수 = (s) => [...String(s)].length;
 // 서버 댓글 거르기(검증.js normalize)와 같은 꼴: NFKC · 소문자 · 폭 없는 문자와 빈칸 · 문장부호 · 기호 지움.
 const 폭없음 = /[\u200B-\u200D\u2060\uFEFF]/;
@@ -93,6 +94,8 @@ function 줄틀림(r, i) {
   if (r.retiredCaptionLines !== undefined && (!Array.isArray(r.retiredCaptionLines) || r.retiredCaptionLines.length > 20
     || r.retiredCaptionLines.some((x) => typeof x !== 'string' || !x.trim() || x !== x.trim() || /[\r\n]/.test(x) || 글자수(x) > 200 || x === r.captionLine))) return `${r.id}.retiredCaptionLines는 지금 끝줄이 아닌 한 줄 글의 목록이어야 한다`;
   if (typeof r.captionOn !== 'boolean') return `${r.id}.captionOn은 true나 false여야 한다`;
+  // originCard는 셈 기록을 적을 오리진 장 id다(tools/댓글낱말점검.mjs, 12-19). 없으면 셈을 알림으로 보낸다.
+  if (r.originCard !== undefined && (typeof r.originCard !== 'string' || !/^\d{6}-[A-Z]+-[a-z0-9-]+$/.test(r.originCard))) return `${r.id}.originCard는 YYMMDD-부서-slug 꼴 장 id여야 한다`;
   // 상태는 차례대로만 선다: 승인 → 자동화 건 날 → 끝줄 켜짐(기한과 함께). 끈 날은 건 날이 있어야 적는다.
   if (r.automationOn && !r.approvedOn) return `${r.id}: 승인한 날 없이 자동화 건 날이 있다`;
   if (r.automationOff && !r.automationOn) return `${r.id}: 자동화 건 날 없이 끈 날이 있다`;

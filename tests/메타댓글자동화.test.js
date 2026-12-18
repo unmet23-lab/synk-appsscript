@@ -223,6 +223,45 @@ test('12-18 수신 시험 — 메타가 대소문자를 가려 L 줄은 낱말 �
   assert.deepEqual(도구.L안만들기([낱말줄()], ['L0001'])[0].keywords, ['ТЕСТ', 'тест', 'Тест']);
 });
 
+test('12-19 — 수정 화면에서 꼴을 더한 @yuhobuilds 번호는 장부의 꼴 목록을 지문에 담고, 꼴을 적지 않은 번호의 지문은 그대로다', async () => {
+  const 지문 = (x) => require('node:crypto').createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
+  const 줄들2 = () => [...줄들(), 줄({ routing_id: 10, keyword: 'PDF', title: 'PDF 자료', opening_message: '「PDF」 https://synk.im/prompts/#pdf' }), 줄({ routing_id: 22, keyword: '3D', title: '3D 자료', opening_message: '「3D」 https://synk.im/prompts/#3d' })];
+  const 옛 = Object.fromEntries(도구.안만들기(줄들2()).map((a) => [a.D, a]));
+  const PDF꼴 = ['PDF', 'pdf', 'Pdf'];
+  const 장부 = { items: { D0010: { keywords: PDF꼴 }, D0022: {} } };
+  const 새 = Object.fromEntries(도구.안만들기(줄들2(), 장부).map((a) => [a.D, a]));
+  assert.deepEqual(새.D0010.keywords, PDF꼴);
+  assert.equal(새.D0010.hash, 지문([PDF꼴, 옛.D0010.message, 옛.D0010.public_reply]));
+  assert.notEqual(새.D0010.hash, 옛.D0010.hash);
+  // 꼴을 적지 않은 번호(3D)와 다른 번호의 지문 · 꼴은 고치기 전과 같다
+  for (const D of Object.keys(옛).filter((d) => d !== 'D0010')) assert.deepEqual(새[D], 옛[D]);
+  // 꼴 목록이 키워드로 시작하지 않거나, 다른 낱말이 섞이거나, 겹치거나, 하나뿐이면 쓰지 않는다
+  for (const 틀린 of [['pdf', 'PDF'], ['PDF', 'pdfs'], ['PDF', 'pdf', 'pdf'], ['PDF'], 'PDF', [null, 'PDF']]) {
+    const a = 도구.안만들기(줄들2(), { items: { D0010: { keywords: 틀린 } } }).find((x) => x.D === 'D0010');
+    assert.deepEqual([a.hash, 'keywords' in a], [옛.D0010.hash, false], JSON.stringify(틀린));
+  }
+  // 실행 미리보기: 장부에 꼴과 새 지문이 있으면 이미, 꼴만 적고 지문이 옛것이면 바뀜
+  const 파일 = (items) => { const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ctm-')), '장부.json'); fs.writeFileSync(f, JSON.stringify({ items })); return f; };
+  const 이미 = await 도구.실행({ rows: 줄들2(), 장부: 파일({ D0010: { keywords: PDF꼴, hash: 새.D0010.hash }, D0022: { hash: 옛.D0022.hash } }) });
+  // 3D는 이 시험 줄의 「사진3D」와 서로 품어 보류로 가므로 이미에는 D0010만 선다
+  assert.deepEqual([이미.이미, 이미.바뀜, 이미.보류.some((x) => x.D === 'D0022')], [['D0010'], [], true]);
+  const 바뀜 = await 도구.실행({ rows: 줄들2(), 장부: 파일({ D0010: { keywords: PDF꼴, hash: 옛.D0010.hash } }) });
+  assert.deepEqual(바뀜.바뀜, ['D0010']);
+  // 겹침은 장부에 적힌 꼴 모두로 본다(12-19 아스트라 GA1): 메타는 대소문자를 가려 「PDF」만 건 동안은 「pdf자료」와 겹치지 않지만,
+  // pdf · Pdf를 더하면 「pdf자료」 댓글에 두 자료가 나가므로 둘 다 보류다
+  const 줄들3 = () => [...줄들2(), 줄({ routing_id: 30, keyword: 'pdf자료', title: 'pdf 자료', opening_message: '「pdf자료」 https://synk.im/prompts/#pdf2' })];
+  const 홀로 = Object.fromEntries(도구.안만들기(줄들3()).map((a) => [a.D, a]));
+  assert.deepEqual([홀로.D0010.hold, 홀로.D0030.hold], [undefined, undefined]);
+  const 꼴더함 = Object.fromEntries(도구.안만들기(줄들3(), 장부).map((a) => [a.D, a]));
+  assert.match(꼴더함.D0010.hold, /pdf자료/);
+  assert.match(꼴더함.D0030.hold, /PDF/);
+  // 대표 키워드가 같은 두 번호도 겹침이다 — 자기 자신은 번호로만 뺀다(12-19 아스트라 r2 GA1)
+  const 같은키 = Object.fromEntries(도구.안만들기([...줄들2(), 줄({ routing_id: 31, keyword: 'PDF', title: 'PDF 둘째', opening_message: '「PDF」 https://synk.im/prompts/#pdf3' })]).map((a) => [a.D, a]));
+  assert.match(같은키.D0010.hold, /PDF/);
+  assert.match(같은키.D0031.hold, /PDF/);
+  assert.equal(Object.fromEntries(도구.안만들기(줄들2()).map((a) => [a.D, a])).D0010.hold, undefined, '혼자인 PDF는 자기 자신과 겹치지 않는다');
+});
+
 test('12-18 아스트라 GA3 — 화면은 L 줄의 꼴마다 칩을 치고, 캠페인 줄(D)에는 keyword 하나만 친다', async () => {
   const { 키워드칩치기 } = await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'tools', 'lib', '메타댓글자동화_화면.mjs')).href);
   const 가짜 = () => { const 친 = []; return { 친, click: async (s) => 친.push(['click', s]), waitForTimeout: async () => {}, keyboard: { type: async (k) => 친.push(['type', k]), press: async (k) => 친.push(['press', k]) } }; };
