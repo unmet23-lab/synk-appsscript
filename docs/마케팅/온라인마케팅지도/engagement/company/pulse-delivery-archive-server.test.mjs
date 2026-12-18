@@ -202,11 +202,25 @@ test('손님 전체 받기: 준비가 멈추거나 손님이 떠나면 408로 �
   await limit((async()=>{for(;;){const {done,value}=await reader.next();if(done)break;kept.push(value);}})(),5000,'②-1 끝까지');assert.equal(Buffer.concat(kept).length,started.contentLength);
   // ③ 같은 파일(640KB 최종본)을 보내는 도중 거두면, 조각마다 다시 보기가 그 파일이 끝나기 전에 409로 끊는다 — 따로 도는 재검사는 꺼 둔 서비스로 잰다.
   const chunked=createCustomerDeliveryArchiveService({store:f.app.store,clientProjects:f.app.clientProjects,limits:{idleMs:5000,guardMs:0,watchMs:60000}});
-  //    첫 항목이 그 최종본인지(머리 · 이름) 보고, 본문을 두 조각 읽은 때 거둔다 — 항목 경계에서만 보는 구현은 본문이 다 나간 뒤에야 끊는다(3회차 아스트라).
-  started=await chunked.download(o.token(),{fingerprint:fp()});reader=started.stream[Symbol.asyncIterator]();let body=0;
-  const head=(await reader.next()).value,nameChunk=(await reader.next()).value;
-  assert.equal(head.readUInt32LE(0),0x04034b50,'첫 조각은 첫 항목의 머리');assert.equal(head.readUInt16LE(26),nameChunk.length);assert.match(nameChunk.toString('utf8'),/\.mp4$/,'첫 항목은 640KB 최종본');
-  for(let i=0;i<2;i+=1)body+=(await reader.next()).value.length;assert.ok(body>0&&body<640*1024,'최종본 본문을 읽는 도중: '+body);
+  // 바이트 스트림에서는 ZIP 머리와 이름, 파일 본문이 합쳐지거나 나뉠 수 있다.
+  // 첫 항목의 머리에서 이름 길이를 읽고 본문을 128KiB 이상 받은 시점에 거둔다.
+  started=await chunked.download(o.token(),{fingerprint:fp()});reader=started.stream[Symbol.asyncIterator]();
+  const prefix=[];let received=0;
+  async function readThrough(size){
+    while(received<size){
+      const {done,value}=await reader.next();
+      assert.ok(!done&&value.length>0,'첫 납품 파일을 읽는 도중에 ZIP이 끝났다');
+      prefix.push(value);received+=value.length;
+    }
+  }
+  await readThrough(30);
+  const head=Buffer.concat(prefix,30);
+  assert.equal(head.readUInt32LE(0),0x04034b50,'첫 항목의 ZIP 머리');
+  const nameEnd=30+head.readUInt16LE(26),bodyStart=nameEnd+head.readUInt16LE(28);
+  await readThrough(bodyStart+128*1024);
+  assert.match(Buffer.concat(prefix,nameEnd).toString('utf8',30),/\.mp4$/,'첫 항목은 640KB 최종본');
+  let body=received-bodyStart;
+  assert.ok(body>=128*1024&&body<640*1024,'최종본 본문을 읽는 도중: '+body);
   await o.act({action:'bonus_withdraw'});
   await assert.rejects(limit((async()=>{for(;;){const {done,value}=await reader.next();if(done)break;body+=value.length;}})(),5000,'③ 거둔 뒤'),error=>error.status===409);
   assert.ok(body<640*1024,'최종본 본문이 다 나가기 전에 끊는다: '+body);
