@@ -1,0 +1,9 @@
+{
+  "공통": "One continuous shot, no cuts. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the exact handmade needle-felt miniature diorama look of the start frame in every frame: fine wool felt fibres, visible craft textures, matte felt surfaces. MONGLE is the coral wool-felt dome with ONLY two glossy black bead eyes: NO nose, NO mouth, NO arms, NO legs, NO hands and NO feet, ever; it moves only by tilting, squashing, stretching and hopping its whole dome body. NOYA is the slim seated midnight-indigo velvet cat spirit with half-closed amber glass eyes and a cream tail tip; it has no mouth. THE CLERK keeps the exact felted doll face, black short bob hair, white T-shirt and green vest from the start frame. No text, no letters, no numbers, no logos, no smoke, no cartoon speed lines. No sound.",
+  "클립": [
+    {
+      "id": "s5",
+      "prompt": "Physical comedy, already moving in the very first frame: MONGLE is a legless felt dome whose scalloped cream hem stays pressed flat on the floor in EVERY frame — the dome never lifts off the floor, never hops, and nothing (no feet, no stubs, no bumps) ever appears under the hem. With the tall teetering snack tower on its head, MONGLE scoots left toward the glass door by sliding along the shiny tiles like a felt slipper on ice, body wobbling like jelly. The tower sways left and right like a pendulum, wider and wider, and the red cup noodle on the very top tips over further each time, about to fall. MONGLE leans its dome sideways to catch each sway, bead eyes wide. Behind the counter THE CLERK reacts continuously the whole time: he flaps both hands, leans left and right following the tower's sway, and covers his mouth with one hand, never holding still. The tower never falls completely."
+    }
+  ]
+}

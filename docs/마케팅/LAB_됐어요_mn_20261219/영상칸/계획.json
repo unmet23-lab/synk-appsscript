@@ -1,0 +1,27 @@
+{
+  "_예산": 300,
+  "_배우는말": [
+    {
+      "말": "됐어요",
+      "한글": "됐어요!",
+      "읽기": "дуэссоё",
+      "뜻": "Хэрэггүй ээ!",
+      "초": 2.0,
+      "칸": [
+        "s5"
+      ],
+      "음성": [
+        "s10"
+      ]
+    }
+  ],
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "scoots left toward the glass door by sliding along the shiny tiles like a felt slipper on ice"
+  }
+}

@@ -1,0 +1,5 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, bright clean white fluorescent light of a small felt Korean neighborhood convenience store at a winter night.
+
+CHARACTERS (keep identical to references): MONGLE = coral wool-felt bell-shaped dome, cream stitched hem, two glossy black bead eyes, NO nose, NO mouth, NO arms, NO legs. NOYA = slim seated midnight-indigo velvet cat spirit, half-closed amber glass eyes, cream tail tip, NO mouth. THE CLERK = a Korean man in his twenties as a felted doll: neat black short bob hair, white T-shirt under a GREEN store vest with a small blank name tag, gentle rosy felt face.
