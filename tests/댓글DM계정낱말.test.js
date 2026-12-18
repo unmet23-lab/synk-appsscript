@@ -65,6 +65,20 @@ test('틀린 줄은 { ok: false }와 까닭이다', (t) => {
     [{ approvedOn: '2026-12-18', automationOff: '2026-12-19' }, /건 날 없이 끈 날/],
     [{ approvedOn: '2026-12-18', automationOn: '2026-12-18', captionOn: true }, /끝줄 끝나는 날/],
     [{ approvedOn: '2026-12-18', captionOn: true, captionUntil: '2027-01-17' }, /자동화 건 날/],
+    // 12-18 아스트라 GA1: 건 날에는 메타에 등록한 낱말을 함께 적는다.
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-18' }, /liveWord/],
+    [{ approvedOn: '2026-12-18', liveWord: 'ТЕСТ' }, /liveWord/],
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'Т' }, /liveWord가 틀렸다/],
+    // 12-18 아스트라 GA5: 대문자 스킴과 스킴 없는 도메인도 주소다.
+    [{ dmText: 'Туршаарай.\n' + 링크 + '\nHTTPS://example.org/' }, /link 하나만/],
+    [{ dmText: 'Туршаарай.\n' + 링크 + '\nexample.org/a' }, /link 하나만/],
+    [{ publicReply: 'Чатаа шалгаарай synk.im/korean/topik-mock/' }, /publicReply/],
+    [{ publicReply: 'Чат HTTPS://synk.im/' }, /publicReply/],
+    [{ captionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээд example.org үз.' }, /주소 없는 한 줄/],
+    // 12-18 아스트라 GA8: 날짜는 차례대로만 선다.
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-17', liveWord: 'ТЕСТ' }, /승인한 날보다 앞/],
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-19', automationOff: '2026-12-18', liveWord: 'ТЕСТ' }, /끈 날이 건 날보다 앞/],
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-19', liveWord: 'ТЕСТ', captionOn: true, captionUntil: '2026-12-18' }, /끝줄 끝나는 날이 자동화 건 날보다 앞/],
     [{ 메모: 'x' }, /모르는 칸/],
     [{ accountKeys: [] }, /accountKeys/],
     [{ captionFor: [{ brand: 'lab', channel: 'instagram' }] }, /captionFor/],
@@ -77,18 +91,26 @@ test('틀린 줄은 { ok: false }와 까닭이다', (t) => {
 });
 
 test('자동화가 걸려 있는 동안만 계정 낱말이고, 끝줄은 켜짐 · 걸림 · 기한 안일 때만 낸다', () => {
-  const 걸림 = 줄({ approvedOn: '2026-12-18', automationOn: '2026-12-18' });
+  const 걸림 = 줄({ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ' });
   assert.deepEqual(낱말.계정낱말들([줄()], 'lab-instagram'), []);
   assert.deepEqual(낱말.계정낱말들([걸림], 'lab-instagram'), ['ТЕСТ']);
   assert.deepEqual(낱말.계정낱말들([걸림], 'lab-youtube'), []);
   assert.deepEqual(낱말.계정낱말들([{ ...걸림, automationOff: '2026-12-20' }], 'lab-instagram'), []);
-  assert.deepEqual(낱말.계정낱말들([{ ...걸림, word: 'Т' }], 'lab-instagram'), [], '한 글자는 가리지 않는다');
+  assert.deepEqual(낱말.계정낱말들([{ ...걸림, word: 'Т', liveWord: 'Т' }], 'lab-instagram'), [], '한 글자는 가리지 않는다');
+  // 12-18 아스트라 GA1: 건 뒤에 word를 고쳐도 서버는 메타에 등록한 낱말로 거르고, 끝줄은 다시 걸 때까지 내지 않는다.
+  const 고친 = { ...걸림, word: 'ШАЛГАЛТ', captionLine: 'Сэтгэгдлээр ШАЛГАЛТ гэж бичээрэй.', captionOn: true, captionUntil: '2027-01-17' };
+  assert.deepEqual(낱말.계정낱말들([고친], 'lab-instagram'), ['ТЕСТ']);
+  assert.equal(낱말.끝줄낼수있나(고친, new Date('2026-12-21T00:00:00Z')), false);
+  assert.equal(낱말.끝줄낼수있나({ ...고친, liveWord: 'ШАЛГАЛТ' }, new Date('2026-12-21T00:00:00Z')), true);
   const 켜짐 = { ...걸림, captionOn: true, captionUntil: '2027-01-17' };
   assert.equal(낱말.끝줄낼수있나(켜짐, new Date('2027-01-17T14:59:59.999Z')), true);
   assert.equal(낱말.끝줄낼수있나(켜짐, new Date('2027-01-17T15:00:00Z')), false, '한국 날짜가 끝나면 끝');
   assert.equal(낱말.끝줄낼수있나({ ...켜짐, automationOff: '2026-12-20' }, new Date('2026-12-21T00:00:00Z')), false);
   assert.equal(낱말.끝줄낼수있나({ ...켜짐, captionOn: false }, new Date('2026-12-21T00:00:00Z')), false);
   assert.equal(낱말.끝줄낼수있나(켜짐, new Date('x')), false);
+  // 12-18 아스트라 GA8: 자동화를 건 한국 날짜보다 앞선 게시 시각에는 끝줄을 내지 않는다.
+  assert.equal(낱말.끝줄낼수있나(켜짐, new Date('2026-12-17T14:59:59.999Z')), false);
+  assert.equal(낱말.끝줄낼수있나(켜짐, new Date('2026-12-17T15:00:00Z')), true);
   assert.equal(낱말.판줄찾기([켜짐], { brand: 'lab', channel: 'instagram', lang: 'mn' }), 켜짐);
   assert.equal(낱말.판줄찾기([켜짐], { brand: 'lab', channel: 'facebook', lang: 'mn' }), null);
   assert.equal(낱말.판줄찾기([켜짐, { ...켜짐, id: 'L0002' }], { brand: 'lab', channel: 'instagram', lang: 'mn' }), null, '둘이면 고르지 않는다');

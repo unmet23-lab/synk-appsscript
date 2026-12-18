@@ -445,7 +445,8 @@ function 하위폴더(dir) { try { return fs.readdirSync(dir, { withFileTypes: t
 function 채널핸들열쇠(platform, handle) {
   const p = String(platform || '').trim().toLowerCase();
   const 앞 = String(handle || '').normalize('NFKC').trim().toLowerCase()
-    .replace(/^https?:\/\//, '').replace(/^(?:www\.|m\.)/, '').replace(/^(?:instagram|facebook|tiktok|threads)\.(?:com|net)\//, '');
+    // www. · m.은 플랫폼 주소 앞에서만 뗀다. 핸들 「m.synk.mn」의 점은 이름이다(12-18 아스트라 GA6).
+    .replace(/^https?:\/\//, '').replace(/^(?:(?:www|m)\.)?(?:instagram|facebook|tiktok|threads)\.(?:com|net)\//, '');
   // 슬러그 없는 페이스북 주소(profile.php?id=…)는 id가 이름이다. 쿼리를 지우면 서로 다른 페이지가 한 열쇠로 합쳐진다(12-18 카본 핵심 A2).
   const 아이디 = /^profile\.php\?(?:[^#]*&)?id=(\d+)/.exec(앞);
   if (아이디) return p ? `${p}:id:${아이디[1]}` : null;
@@ -528,7 +529,8 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
   // 낱말 파일의 계정열쇠(lab-instagram)는 우리 계정 목록의 열쇠다. 작업실 채널은 제 id(UUID)를 쓰므로 계정 목록의 플랫폼과 핸들로도 적어 둔다.
   const accountWords = new Map();
   const 넣기 = (열쇠, ws) => { if (!열쇠) return; const s = accountWords.get(열쇠) || new Set(); for (const w of ws) s.add(w); accountWords.set(열쇠, s); };
-  const 낱말 = 계정낱말.읽기(accountWordsFile || process.env.SYNK_ACCOUNT_WORDS_FILE || path.join(repoRoot, 'docs', '마케팅', '댓글DM_계정낱말.json'));
+  const 지정낱말 = accountWordsFile || process.env.SYNK_ACCOUNT_WORDS_FILE || null;
+  const 낱말 = 계정낱말.읽기(지정낱말 || path.join(repoRoot, 'docs', '마케팅', '댓글DM_계정낱말.json'));
   // 작업실 채널은 채널 열쇠로만 이어지므로, 이어지지 않는 켜진 계정은 조용히 넘기지 않고 회차 보고에 남긴다(12-18 카본 핵심 A1).
   const 못이음 = [];
   if (낱말.ok) {
@@ -548,7 +550,9 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
       }
     }
   }
+  // 기본 자리의 파일이 없는 것만 평소 상태로 본다. 일부러 가리킨 파일이 없으면 설정 오류로 남긴다(12-18 아스트라 GA9).
   const 까닭 = !낱말.ok && 낱말.까닭 !== '파일 없음' ? 낱말.까닭
+    : !낱말.ok && 지정낱말 ? '지정한 계정 낱말 파일이 없다(옵션이나 SYNK_ACCOUNT_WORDS_FILE)'
     : 못이음.length ? `계정 목록에서 채널(플랫폼과 핸들)로 잇지 못한 켜진 계정: ${[...new Set(못이음)].join(', ')}` : null;
   return { posts, keywordsByAccount, accountWords, accountWordsError: 까닭 };
 }

@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { 지금걸주소, 원고주소적용, 주소붙이기 } = require('../tools/lib/지금걸주소.js');
+const { 지금걸주소, 원고주소적용, 주소붙이기, 남은낱말줄 } = require('../tools/lib/지금걸주소.js');
 const { load, plates } = require('../tools/lib/게시묶음.js');
 
 const 한국어쪽 = 'https://synk.im/korean/idioms/';
@@ -376,7 +376,7 @@ const 인스타몽골 = { 브랜드: 'lab', 언어: 'mn', 채널: 'instagram' };
 const 낱말끝 = 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.';
 const 켜진낱말 = { id: 'L0001', accountKeys: ['lab-instagram', 'lab-facebook'], captionFor: [{ brand: 'lab', channel: 'instagram', lang: 'mn' }],
   word: 'ТЕСТ', lang: 'mn', link: 모의쪽 + '#mn', dmText: 'Туршаарай.\n' + 모의쪽 + '#mn', publicReply: 'Чатаа шалгаарай.', captionLine: 낱말끝,
-  approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: null, captionOn: true, captionUntil: '2027-01-17' };
+  approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: null, liveWord: 'ТЕСТ', captionOn: true, captionUntil: '2027-01-17' };
 const 기한안 = new Date('2026-12-20T01:00:00Z');
 // 고치기 전(12-18 아침) 동봉 설정. LAB 몽골어 네 채널이 한 줄이었다.
 const 고치기전설정 = { version: 1, links: [
@@ -438,6 +438,19 @@ test('꺼졌거나 기한이 지났거나 게시 시각이 없으면 주소 줄,
   확인({}, /계정 낱말 파일을 읽지 못해 주소 줄로 냅니다\(JSON이 깨졌다\)/);
   fs.rmSync(낱말파일);
   확인({}, /계정 낱말 파일을 읽지 못해 주소 줄로 냅니다\(파일 없음\)/);
+});
+
+test('12-18 아스트라 GA7 · GA2: 게시 시각을 넘기지 않으면 낱말 줄을 내지 않고, 낼 수 없는 옛 낱말 줄이 원고에 남았는지 알려 준다', t => {
+  const { 옵션, 낱말쓰기 } = 낱말마당(t);
+  const { 지금: _, ...시각없는 } = 옵션();
+  assert.deepEqual(지금걸주소(인스타몽골, 시각없는), { 주소: 모의쪽, 끝줄: 몽골주소줄 });
+  const 남은 = 'Өнөөдрийн үг\n\n' + 낱말끝;
+  assert.equal(남은낱말줄(남은, 인스타몽골, 옵션()), null, '지금 낼 수 있는 줄은 남은 줄이 아니다');
+  assert.equal(남은낱말줄('Өнөөдрийн үг', 인스타몽골, 옵션({ 게시시각미정: true })), null, '줄이 없으면 null');
+  assert.equal(남은낱말줄(남은, 인스타몽골, 옵션({ 게시시각미정: true })), 낱말끝);
+  낱말쓰기({ ...켜진낱말, automationOff: '2026-12-19' });
+  assert.equal(남은낱말줄(남은.replace(/\n/g, '\r\n'), 인스타몽골, 옵션()), 낱말끝);
+  assert.equal(남은낱말줄(남은, { ...인스타몽골, 채널: 'youtube' }, 옵션()), null, '낱말 줄이 없는 판');
 });
 
 test('낱말 줄과 주소 줄 사이를 오가며 다시 만든 원고에는 끝줄이 하나뿐이다', t => {

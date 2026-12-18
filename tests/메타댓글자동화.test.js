@@ -126,12 +126,34 @@ test('12-18 카본 A5 · A6 — 같은 페이지의 계정열쇠가 빠진 줄�
   const 빠짐 = await 미리([낱말줄({ accountKeys: ['lab-instagram'] })]);
   assert.match(빠짐.실패[0].reason, /lab-facebook.*빠졌다/);
   assert.deepEqual([빠짐.걸것, 빠짐.이미], [[], []]);
-  const 걸린 = 낱말줄({ automationOn: '2026-12-18' });
+  const 걸린 = 낱말줄({ automationOn: '2026-12-18', liveWord: 'ТЕСТ' });
   fs.writeFileSync(장부, JSON.stringify({ items: { L0001: { hash: 'old' } } }));
   assert.deepEqual([(await 미리([걸린])).바뀜, (await 미리([걸린])).이미], [['L0001'], []]);
   // 같은 문구로 건 장부면 그대로 이미다.
   const 지금 = (await 도구.실행({ L고른: ['L0001'], 낱말읽기: 낱말읽기(낱말줄({ approvedOn: '2026-12-18' })), 장부: 빈장부(t), 걸기: async () => ({ ok: true }), write: true }));
   assert.deepEqual(지금.걸음.map((x) => x.D), ['L0001']);
+});
+
+test('12-18 아스트라 GA1 · GA3 · GA4 — 낱말을 고치면 바뀜, 보류된 줄도 문구가 바뀌면 바뀜, 이미 있던 자동화는 지문 없이 확인 필요다', async (t) => {
+  // GA1: 건 뒤에 낱말을 고쳤으면 메타의 옛 낱말과 다르므로 이미가 아니라 바뀜이다.
+  const 고친 = 낱말줄({ automationOn: '2026-12-18', liveWord: 'ТЕСТ', word: 'ШАЛГАЛТ', captionLine: 'ШАЛГАЛТ гэж бич.' });
+  const 미리고친 = await 도구.실행({ L고른: ['L0001'], 낱말읽기: 낱말읽기(고친), 장부: 빈장부(t) });
+  assert.deepEqual([미리고친.바뀜, 미리고친.이미], [['L0001'], []]);
+  // GA4: 다른 낱말과 겹쳐 보류된 줄도 장부의 지문과 다르면 바뀜으로 알리고 종료 코드에 들어간다.
+  const 장부 = 빈장부(t);
+  fs.writeFileSync(장부, JSON.stringify({ items: { L0001: { hash: 'old' } } }));
+  const 겹침 = await 도구.실행({ L고른: ['L0001'], 낱말읽기: 낱말읽기(낱말줄({ automationOn: '2026-12-18', liveWord: 'ТЕСТ' }), 낱말줄({ id: 'L0002', word: 'ТЕСТ2', captionLine: 'ТЕСТ2 гэж бич.' })), 장부 });
+  assert.deepEqual([겹침.바뀜, 겹침.보류.map((x) => x.D)], [['L0001'], ['L0001']]);
+  // GA3: 화면이 이미 있다고 한 자동화는 문구를 대조하지 못했으니 지문을 적지 않고 확인 필요다.
+  const 새장부 = 빈장부(t);
+  const 이미 = await 도구.실행({ write: true, L고른: ['L0001'], 낱말읽기: 낱말읽기(낱말줄()), 장부: 새장부, 걸기: async () => ({ ok: true, already: true }) });
+  assert.deepEqual(이미.확인필요, ['L0001']);
+  const 적힌 = JSON.parse(fs.readFileSync(새장부, 'utf8')).items.L0001;
+  assert.equal(적힌.hash, null);
+  assert.match(적힌.확인필요, /대조하지 못했다/);
+  assert.match(도구.사람글(이미), /확인 필요 L0001/);
+  const 다음 = await 도구.실행({ L고른: ['L0001'], 낱말읽기: 낱말읽기(낱말줄()), 장부: 새장부 });
+  assert.deepEqual([다음.바뀜, 다음.걸것, 다음.이미], [['L0001'], [], []]);
 });
 
 test('12-18 카본 핵심 A5 · A6 — 같은 번호를 두 번 주어도 한 번만 걸고, 주입한 환경의 낱말 파일을 읽는다', async (t) => {
@@ -152,11 +174,11 @@ test('12-18 — 승인한 날이 있는 L 줄만 SYNK 페이지에 걸고, 걸�
   const 장부 = 빈장부(t);
   const 미리 = (rows, 고른 = ['L0001']) => 도구.실행({ L고른: 고른, 낱말읽기: 낱말읽기(...rows), 장부 });
   assert.deepEqual((await 미리([낱말줄({ approvedOn: null })])).보류.map((x) => x.까닭), ['승인한 날이 없다(유호님 승인을 장 기록에 적은 뒤 적는다)']);
-  assert.deepEqual((await 미리([낱말줄({ automationOn: '2026-12-18', automationOff: '2026-12-19' })])).보류.map((x) => x.까닭), ['자동화를 끈 줄이다']);
+  assert.deepEqual((await 미리([낱말줄({ automationOn: '2026-12-18', automationOff: '2026-12-19', liveWord: 'ТЕСТ' })])).보류.map((x) => x.까닭), ['자동화를 끈 줄이다']);
   assert.match((await 미리([낱말줄({ word: 'Т', captionLine: 'Т гэж бич.' })])).보류[0].까닭, /한 글자/);
   const 품음 = await 미리([낱말줄(), 낱말줄({ id: 'L0002', word: 'тестийн', captionLine: 'тестийн гэж бич.' })]);
   assert.match(품음.보류[0].까닭, /L0002/);
-  assert.deepEqual((await 미리([낱말줄({ automationOn: '2026-12-18' })])).이미, ['L0001']);
+  assert.deepEqual((await 미리([낱말줄({ automationOn: '2026-12-18', liveWord: 'ТЕСТ' })])).이미, ['L0001']);
   const 모름 = await 미리([낱말줄({ accountKeys: ['lab-instagram', 'lab-tiktok'] })]);
   assert.match(모름.실패[0].reason, /대응표에 없는 계정열쇠\(lab-tiktok\)/);
   assert.deepEqual((await 미리([낱말줄()], ['L0009'])).실패.map((x) => x.reason), ['계정 낱말 파일에 없는 번호다']);

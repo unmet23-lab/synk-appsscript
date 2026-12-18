@@ -8,6 +8,8 @@
  *   - tools/sns댓글소통/lib/검증.js        : 자동화가 걸려 있는 동안 그 계정의 낱말 든 댓글은 길이와 상관없이 DM 몫으로 가린다.
  * 줄의 두 상태는 따로 적는다. 「걸어도 됨」은 approvedOn, 「끝줄 켜짐」은 captionOn(자동화를 걸고 실제 수신 시험을 통과한 뒤에만 켠다).
  * 자동화가 걸려 있는 동안은 automationOn이 있고 automationOff가 없을 때다. 계정 id와 페이지 id는 이 파일에 적지 않는다.
+ * liveWord는 메타에 실제로 등록한 낱말이고 automationOn과 함께 적는다. 건 뒤에 word를 고치면 다시 걸 때까지 서버는 liveWord로 거르고,
+ * 끝줄은 word와 liveWord가 같을 때만 낸다(12-18 아스트라 GA1).
  * 파일이 없거나 한 줄이라도 틀리면 { ok: false }다 — 부르는 쪽이 각자 실패 방향(주소 줄 · 종료 3)을 정한다.
  */
 const fs = require('node:fs');
@@ -16,11 +18,15 @@ const path = require('node:path');
 const 기본파일 = path.join(__dirname, '..', '..', 'docs', '마케팅', '댓글DM_계정낱말.json');
 const 파일자리 = (파일) => 파일 || process.env.SYNK_ACCOUNT_WORDS_FILE || 기본파일;
 const 칸들 = ['id', 'accountKeys', 'captionFor', 'word', 'lang', 'link', 'dmText', 'publicReply', 'captionLine',
-  'approvedOn', 'automationOn', 'automationOff', 'captionOn', 'captionUntil'];
+  'approvedOn', 'automationOn', 'automationOff', 'liveWord', 'captionOn', 'captionUntil'];
 const 글자수 = (s) => [...String(s)].length;
 // 서버 댓글 거르기(검증.js normalize)와 같은 꼴: NFKC · 소문자 · 폭 없는 문자와 빈칸 · 문장부호 · 기호 지움.
 const 폭없음 = /[\u200B-\u200D\u2060\uFEFF]/;
 const 낱말꼴 = (w) => String(w).normalize('NFKC').toLowerCase().replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').replace(/[\u02BB\u02BC]/g, '').replace(/[\s\p{P}\p{S}]+/gu, '');
+const 낱말틀림 = (w) => typeof w !== 'string' || !w || w !== w.trim() || /\s/.test(w) || 폭없음.test(w) || w !== w.normalize('NFKC') || 글자수(낱말꼴(w)) < 2 || 글자수(w) > 30;
+// 주소는 스킴 대소문자와 상관없이, 스킴 없는 도메인(synk.im/…)도 센다(12-18 아스트라 GA5).
+const 주소꼴 = /(?:https?:\/\/)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#][^\s]*)?/giu;
+const 주소들 = (s) => String(s).match(주소꼴) || [];
 const DM상한 = 120; // 첫 메시지는 끝 한 줄과 링크까지 넣어 120자 아래(장의 설계 · 업체 자료의 짧은 첫 메시지)
 
 function 날짜인가(v) {
@@ -29,6 +35,12 @@ function 날짜인가(v) {
   return Number.isFinite(+d) && d.toISOString().slice(0, 10) === v;
 }
 const 빈날짜또는날짜 = (v) => v === null || 날짜인가(v);
+
+/** 한국 날짜 하나가 시작하는 순간(그날 00:00 KST)의 ms. */
+function 날시작(날) {
+  if (!날짜인가(날)) return NaN;
+  return Date.parse(`${날}T00:00:00Z`) - 9 * 3600_000;
+}
 
 /** 한국 날짜 하나가 끝나는 순간(다음 날 00:00 KST)의 ms. 지금걸주소의 expiresOn과 같은 규칙이다. */
 function 날끝(날) {
@@ -46,23 +58,30 @@ function 줄틀림(r, i) {
     || new Set(r.accountKeys).size !== r.accountKeys.length) return `${r.id}.accountKeys가 틀렸다`;
   if (!Array.isArray(r.captionFor) || r.captionFor.some((c) => !c || typeof c !== 'object' || Object.keys(c).sort().join() !== 'brand,channel,lang'
     || ![c.brand, c.channel, c.lang].every((x) => typeof x === 'string' && /^[a-z0-9_-]{1,20}$/.test(x)))) return `${r.id}.captionFor가 틀렸다`;
-  if (typeof r.word !== 'string' || !r.word || r.word !== r.word.trim() || /\s/.test(r.word) || 폭없음.test(r.word) || r.word !== r.word.normalize('NFKC') || 글자수(낱말꼴(r.word)) < 2 || 글자수(r.word) > 30) return `${r.id}.word가 틀렸다`;
+  if (낱말틀림(r.word)) return `${r.id}.word가 틀렸다`;
   if (typeof r.lang !== 'string' || !/^[a-z]{2}$/.test(r.lang)) return `${r.id}.lang이 틀렸다`;
   if (typeof r.link !== 'string' || !/^https:\/\/synk\.im\/[^\s?]*$/.test(r.link) || r.link.length > 200) return `${r.id}.link는 쿼리 없는 https://synk.im 주소여야 한다`;
   if (typeof r.dmText !== 'string' || !r.dmText.trim()) return `${r.id}.dmText가 비었다`;
   if (글자수(r.dmText) >= DM상한) return `${r.id}.dmText가 ${글자수(r.dmText)}자라 ${DM상한}자 아래가 아니다`;
-  const 링크들 = r.dmText.match(/https?:\/\/\S+/g) || [];
+  const 링크들 = 주소들(r.dmText);
   if (링크들.length !== 1 || 링크들[0] !== r.link) return `${r.id}.dmText에는 link 하나만 있어야 한다`;
   if (r.lang !== 'ko' && /[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(r.dmText + r.publicReply + r.captionLine)) return `${r.id}의 글에 한국어가 섞였다`;
-  if (typeof r.publicReply !== 'string' || !r.publicReply.trim() || 글자수(r.publicReply) > 500 || /https?:\/\//i.test(r.publicReply)) return `${r.id}.publicReply가 틀렸다`;
+  if (typeof r.publicReply !== 'string' || !r.publicReply.trim() || 글자수(r.publicReply) > 500 || /https?:\/\//i.test(r.publicReply) || 주소들(r.publicReply).length) return `${r.id}.publicReply가 틀렸다`;
   if (typeof r.captionLine !== 'string' || !r.captionLine.trim() || r.captionLine !== r.captionLine.trim() || /[\r\n]/.test(r.captionLine) || 글자수(r.captionLine) > 200
-    || /https?:\/\/|synk\.im/i.test(r.captionLine) || !r.captionLine.includes(r.word)) return `${r.id}.captionLine은 낱말이 든 주소 없는 한 줄이어야 한다`;
+    || /https?:\/\/|synk\.im/i.test(r.captionLine) || 주소들(r.captionLine).length || !r.captionLine.includes(r.word)) return `${r.id}.captionLine은 낱말이 든 주소 없는 한 줄이어야 한다`;
   for (const k of ['approvedOn', 'automationOn', 'automationOff', 'captionUntil']) if (!빈날짜또는날짜(r[k])) return `${r.id}.${k}는 null이나 YYYY-MM-DD여야 한다`;
   if (typeof r.captionOn !== 'boolean') return `${r.id}.captionOn은 true나 false여야 한다`;
   // 상태는 차례대로만 선다: 승인 → 자동화 건 날 → 끝줄 켜짐(기한과 함께). 끈 날은 건 날이 있어야 적는다.
   if (r.automationOn && !r.approvedOn) return `${r.id}: 승인한 날 없이 자동화 건 날이 있다`;
   if (r.automationOff && !r.automationOn) return `${r.id}: 자동화 건 날 없이 끈 날이 있다`;
   if (r.captionOn && (!r.automationOn || !r.captionUntil)) return `${r.id}: 끝줄을 켜려면 자동화 건 날과 끝줄 끝나는 날이 있어야 한다`;
+  const 등록낱말 = r.liveWord ?? null;
+  if ((r.automationOn === null) !== (등록낱말 === null)) return `${r.id}: 자동화 건 날과 메타에 등록한 낱말(liveWord)은 함께 적는다`;
+  if (등록낱말 !== null && 낱말틀림(등록낱말)) return `${r.id}.liveWord가 틀렸다`;
+  // 날짜는 차례대로만 선다: 승인 ≤ 건 날 ≤ 끈 날, 건 날 ≤ 끝줄 끝나는 날(12-18 아스트라 GA8).
+  if (r.automationOn && r.automationOn < r.approvedOn) return `${r.id}: 자동화 건 날이 승인한 날보다 앞이다`;
+  if (r.automationOff && r.automationOff < r.automationOn) return `${r.id}: 자동화 끈 날이 건 날보다 앞이다`;
+  if (r.automationOn && r.captionUntil && r.captionUntil < r.automationOn) return `${r.id}: 끝줄 끝나는 날이 자동화 건 날보다 앞이다`;
   return null;
 }
 
@@ -85,10 +104,10 @@ function 읽기(파일) {
 /** 자동화가 걸려 있는 동안인가(건 날이 있고 끈 날이 없다). 끝줄 켜짐과는 따로 본다. */
 const 자동화켜짐 = (r) => Boolean(r && r.automationOn && !r.automationOff);
 
-/** 이 계정열쇠에 지금 걸려 있는 낱말들. 두 글자 아래 낱말은 엉뚱한 댓글을 다 가리므로 뺀다. */
+/** 이 계정열쇠에 지금 걸려 있는 낱말들 — 메타에 실제로 등록한 낱말(liveWord)이다. 두 글자 아래 낱말은 엉뚱한 댓글을 다 가리므로 뺀다. */
 function 계정낱말들(rows, 계정열쇠) {
   if (!계정열쇠) return [];
-  return rows.filter((r) => 자동화켜짐(r) && r.accountKeys.includes(계정열쇠) && 글자수(r.word) >= 2).map((r) => r.word);
+  return rows.filter((r) => 자동화켜짐(r) && r.accountKeys.includes(계정열쇠) && typeof r.liveWord === 'string' && 글자수(낱말꼴(r.liveWord)) >= 2).map((r) => r.liveWord);
 }
 
 /** 캡션 판(brand · channel · lang)에 맞는 줄. 하나가 아니면 null(어느 줄을 낼지 모른다). */
@@ -97,10 +116,10 @@ function 판줄찾기(rows, { brand, channel, lang } = {}) {
   return 맞음.length === 1 ? 맞음[0] : null;
 }
 
-/** 끝줄 켜짐이고, 자동화가 걸려 있고, 게시 예정 시각이 끝줄 끝나는 날 안인가. */
+/** 끝줄 켜짐이고, 자동화가 걸려 있고, 등록한 낱말이 지금 낱말과 같고, 게시 예정 시각이 건 날부터 끝줄 끝나는 날 안인가. */
 function 끝줄낼수있나(r, 지금) {
-  if (!r || r.captionOn !== true || !자동화켜짐(r) || !r.captionUntil || 글자수(낱말꼴(r.word || '')) < 2) return false;
-  return 지금 instanceof Date && Number.isFinite(+지금) && +지금 < 날끝(r.captionUntil);
+  if (!r || r.captionOn !== true || !자동화켜짐(r) || !r.captionUntil || r.word !== r.liveWord || 글자수(낱말꼴(r.word || '')) < 2) return false;
+  return 지금 instanceof Date && Number.isFinite(+지금) && +지금 >= 날시작(r.automationOn) && +지금 < 날끝(r.captionUntil);
 }
 
-module.exports = { 기본파일, 읽기, 자동화켜짐, 계정낱말들, 판줄찾기, 끝줄낼수있나, 날끝, DM상한 };
+module.exports = { 기본파일, 읽기, 자동화켜짐, 계정낱말들, 판줄찾기, 끝줄낼수있나, 날시작, 날끝, 주소들, DM상한 };

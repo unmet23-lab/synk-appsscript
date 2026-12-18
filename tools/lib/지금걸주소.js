@@ -133,7 +133,10 @@ function 낱말끝줄({ brand, lang, 채널 }, 행, { 낱말파일, 지금, 게�
   return 줄.captionLine;
 }
 
-function 지금걸주소(선택, { 파일, 낱말파일, 지금 = new Date(), 게시시각미정 = false, 알림 } = {}) {
+function 지금걸주소(선택, 옵션 = {}) {
+  const { 파일, 낱말파일, 지금 = new Date(), 게시시각미정 = false, 알림 } = 옵션;
+  // 낱말 줄은 기한이 있어 부르는 쪽이 게시 예정 시각을 꼭 넘긴다. 시각을 빼면 지금으로 치지 않고 주소 줄로 낸다(12-18 아스트라 GA7).
+  const 낱말시각없음 = 게시시각미정 || 옵션.지금 === undefined;
   const 대상 = 주소선택(선택);
   if (!대상) return 빈값;
   const { brand, lang, 채널 } = 대상;
@@ -149,7 +152,7 @@ function 지금걸주소(선택, { 파일, 낱말파일, 지금 = new Date(), �
     return 빈값;
   }
   if (행.messageKey === 낱말열쇠) {
-    const 낱말줄 = 낱말끝줄(대상, 행, { 낱말파일, 지금, 게시시각미정, 알림 });
+    const 낱말줄 = 낱말끝줄(대상, 행, { 낱말파일, 지금, 게시시각미정: 낱말시각없음, 알림 });
     if (낱말줄) return { 주소: 행.url, 끝줄: 낱말줄, 낱말: true };
   }
   const 안내 = 안내문구[행.messageKey === 낱말열쇠 ? 'try_here' : 행.messageKey];
@@ -392,8 +395,20 @@ function 원고주소적용(원문, 선택, 옵션) {
   return { 본문: 새원고, 자동끝줄, ...바꿈칸 };
 }
 
+/** 원고에 이 판의 계정 낱말 줄이 남아 있는데 지금은 그 줄을 낼 수 없으면 그 줄을 돌려준다. 없거나 낼 수 있으면 null이다.
+ *  텍스트 원고는 이전 자동 끝줄 기록이 없어 옛 낱말 줄을 지우지 못한다 — 꺼진 자동화를 안내하는 글이 게시되지 않게 부르는 쪽이 만들기를 멈춘다(12-18 아스트라 GA2). */
+function 남은낱말줄(본문, 선택, 옵션 = {}) {
+  const 대상 = 주소선택(선택);
+  if (!대상 || typeof 본문 !== 'string') return null;
+  const 읽음 = 계정낱말.읽기(옵션.낱말파일);
+  if (!읽음.ok) return null;
+  const 줄 = 계정낱말.판줄찾기(읽음.rows, { brand: 대상.brand, channel: 대상.채널, lang: 대상.lang });
+  if (!줄 || !본문.split(/\r?\n/).some(x => x.trim() === 줄.captionLine)) return null;
+  return 지금걸주소(선택, { ...옵션, 알림: undefined }).낱말 ? null : 줄.captionLine;
+}
+
 function 주소붙이기(원문, 선택, 옵션) {
   return 원고주소적용(원문, 선택, 옵션).본문;
 }
 
-module.exports = { 기본파일, 지금걸주소, 원고주소적용, 주소붙이기, 주소선택, 주소설정읽기, 편별주소설정, 편설정재사용가능 };
+module.exports = { 기본파일, 지금걸주소, 원고주소적용, 남은낱말줄, 주소붙이기, 주소선택, 주소설정읽기, 편별주소설정, 편설정재사용가능 };

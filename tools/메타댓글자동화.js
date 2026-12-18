@@ -110,6 +110,8 @@ function L안만들기(rows, 고른 = []) {
     else if (겹침.length) 안.hold = `같은 페이지의 다른 낱말(${겹침.map((x) => x.id).join(', ')})과 서로 품는다`;
     else if (안.message.length > 1000) 안.hold = `메시지가 ${안.message.length}자라 메타 상한 1,000자를 넘는다`;
     else if (r.automationOn) 안.이미 = true;
+    // 건 뒤에 낱말을 고쳤으면 메타에는 옛 낱말이 걸려 있다. 다시 걸 때까지 바뀜으로 알린다(12-18 아스트라 GA1).
+    if (r.automationOn && r.liveWord !== r.word) 안.바뀜 = `메타에 등록한 낱말(${r.liveWord})과 지금 낱말(${r.word})이 다르다`;
     안들.push(안);
   }
   return 안들;
@@ -133,11 +135,12 @@ function 나누기(안들, 장부, 고른 = []) {
     if (고른.length && !고른.includes(a.D)) continue;
     const 있던 = 장부.items && 장부.items[a.D];
     if (a.실패) { (판.실패 = 판.실패 || []).push(a); continue; }
+    // 건 뒤에 문구를 고쳤으면 건 날이 적혀 있어도 바뀜으로 알린다(12-18 카본 A6). 보류 사유와 따로 본다(12-18 아스트라 GA4).
+    const 다름 = Boolean(a.바뀜) || Boolean(있던 && 있던.hash !== a.hash);
+    if (다름) 판.바뀜.push(a);
     if (a.hold) 판.보류.push(a);
-    // 건 뒤에 문구를 고쳤으면 건 날이 적혀 있어도 바뀜으로 알린다(12-18 카본 A6).
-    else if (있던 && 있던.hash !== a.hash) 판.바뀜.push(a);
-    else if (a.이미) 판.이미.push(a);
-    else if (있던) 판.이미.push(a);
+    else if (다름) continue;
+    else if (a.이미 || 있던) 판.이미.push(a);
     else 판.걸것.push(a);
   }
   return 판;
@@ -198,7 +201,7 @@ async function 실행(opts = {}) {
     const rows = opts.rows || await 캠페인읽기({ env });
     판 = 나누기(안만들기(rows), 장부, opts.고른 || []);
   }
-  const 보고 = { mode: opts.write ? '실행' : '미리보기', 걸음: [], 실패: (판.실패 || []).map((a) => ({ D: a.D, keyword: a.keyword, reason: a.실패 })), 미룸: [], 이미: 판.이미.map((a) => a.D), 바뀜: 판.바뀜.map((a) => a.D), 보류: 판.보류.map((a) => ({ D: a.D, keyword: a.keyword, 까닭: a.hold })), 걸것: 판.걸것.map((a) => a.D) };
+  const 보고 = { mode: opts.write ? '실행' : '미리보기', 걸음: [], 실패: (판.실패 || []).map((a) => ({ D: a.D, keyword: a.keyword, reason: a.실패 })), 미룸: [], 이미: 판.이미.map((a) => a.D), 바뀜: 판.바뀜.map((a) => a.D), 확인필요: [], 보류: 판.보류.map((a) => ({ D: a.D, keyword: a.keyword, 까닭: a.hold })), 걸것: 판.걸것.map((a) => a.D) };
   if (!opts.write || 보고.실패.length) return 보고;
   const 최대 = opts.최대 || 2;
   const 걸기 = opts.걸기 || ((a) => 이고로걸기(a, { env }));
@@ -207,9 +210,12 @@ async function 실행(opts = {}) {
     const r = await 걸기(a);
     if (r && (r.ok || r.already)) {
       장부.items = 장부.items || {};
-      장부.items[a.D] = { name: a.name, keyword: a.keyword, hash: a.hash, at: new Date().toISOString(), already: Boolean(r.already), ...(a.페이지 ? { 페이지: a.페이지 } : {}) };
+      // 화면이 이미 있다고 한 자동화는 이름만 같을 수 있다. 낱말과 문구를 대조하지 못했으니 지문을 적지 않고 확인 필요로 둔다(12-18 아스트라 GA3).
+      장부.items[a.D] = { name: a.name, keyword: a.keyword, hash: r.already ? null : a.hash, at: new Date().toISOString(), already: Boolean(r.already),
+        ...(r.already ? { 확인필요: '이미 있던 자동화라 낱말과 문구를 대조하지 못했다' } : {}), ...(a.페이지 ? { 페이지: a.페이지 } : {}) };
       장부쓰기(파일, 장부);
       보고.걸음.push({ D: a.D, keyword: a.keyword, already: Boolean(r.already) });
+      if (r.already) 보고.확인필요.push(a.D);
     } else {
       보고.실패.push({ D: a.D, keyword: a.keyword, reason: (r && r.reason) || '알 수 없음' });
       break; // 화면이 바뀌었을 수 있어 같은 회차에 더 누르지 않는다
@@ -224,6 +230,7 @@ function 사람글(b) {
   if (b.mode === '미리보기' && b.걸것.length) 줄.push(`  걸 것 ${b.걸것.join(', ')}`);
   if (b.미룸.length) 줄.push(`  다음 회차로 ${b.미룸.join(', ')}`);
   for (const x of b.실패) 줄.push(`  ⚠ 실패 ${x.D} 「${x.keyword}」 — ${x.reason}`);
+  for (const d of b.확인필요 || []) 줄.push(`  ⚠ 확인 필요 ${d} — 이미 있던 자동화라 낱말과 문구를 대조하지 못했다. Business Suite에서 확인한 뒤 장부의 hash를 맞춘다`);
   for (const d of b.바뀜) 줄.push(`  ⚠ 문구 바뀜 ${d} — Business Suite 자동화를 손으로 고친 뒤 장부를 맞춘다`);
   for (const x of b.보류) 줄.push(`  보류 ${x.D} 「${x.keyword}」 — ${x.까닭}`);
   return 줄.join('\n');
@@ -251,7 +258,7 @@ async function main(argv = process.argv.slice(2)) {
   let b;
   try { b = await 실행(o); } catch (e) { console.error(`메타 댓글 자동화: 자료를 읽지 못했다 — ${e.message}`); return 3; }
   console.log(o.json ? JSON.stringify(b) : 사람글(b));
-  return b.실패.length || b.바뀜.length ? 2 : 0;
+  return b.실패.length || b.바뀜.length || (b.확인필요 || []).length ? 2 : 0;
 }
 
 module.exports = { 안만들기, L안만들기, 계정대응, 나누기, 문구만들기, 실행, 사람글, 인자, 마지막json, 이고스크립트, 유호빌드계정, 이름머리 };

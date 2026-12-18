@@ -23,6 +23,7 @@
       "approvedOn": "2026-12-18",
       "automationOn": null,
       "automationOff": null,
+      "liveWord": null,
       "captionOn": false,
       "captionUntil": null
     }

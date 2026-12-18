@@ -6335,14 +6335,14 @@ function 낱말색인(t, 더 = {}, accountKeys = ['lab-instagram', 'lab-facebook
     'lab-instagram': { brand: 'LAB', platform: 'instagram', handle: '@synk.mn' }, 'lab-facebook': { brand: 'LAB', platform: 'facebook', handle: 'facebook.com/synkworld' } } }));
   fs.writeFileSync(파일, JSON.stringify({ version: 1, rows: [{ id: 'L0001', accountKeys, captionFor: [{ brand: 'lab', channel: 'instagram', lang: 'mn' }],
     word: 'ТЕСТ', lang: 'mn', link: 'https://synk.im/korean/topik-mock/#mn', dmText: 'Туршаарай.\nhttps://synk.im/korean/topik-mock/#mn', publicReply: 'Чатаа шалгаарай.',
-    captionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.', approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: null, captionOn: true, captionUntil: '2027-01-17', ...더 }] }));
+    captionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.', approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: null, liveWord: 'ТЕСТ', captionOn: true, captionUntil: '2027-01-17', ...더 }] }));
   return { repo, 파일, idx: 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null }) };
 }
 
 test('12-18 계정 낱말: 자동화가 걸려 있는 동안 그 계정의 낱말 든 원댓글은 길이와 상관없이 dm_owned, 끝줄이 꺼진 뒤에도 같다', (t) => {
   const 긴댓글 = 'Сайн байна уу! Би тест гэж бичлээ, надад холбоосоо явуулаарай. Маш их баярлалаа, таны бичлэг их хэрэгтэй байна';
   const 행 = (o) => ({ id: 'r', platform: 'instagram', externalId: 'c1', author: 'viewer1', text: 'ТЕСТ', createdAt: 시간전(1), post: { url: 'https://www.instagram.com/reel/Mn1/', text: 'Өнөөдрийн үг' }, ...o });
-  for (const 더 of [{}, { captionOn: false }, { captionOn: false, captionUntil: '2026-12-01' }]) {
+  for (const 더 of [{}, { captionOn: false }, { captionOn: false, captionUntil: '2026-12-18' }]) { // 끝줄 기한이 지나도 같다(기한은 건 날보다 앞일 수 없다, 12-18 아스트라 GA8)
     const { idx } = 낱말색인(t, 더);
     assert.deepEqual([...idx.accountWords.get('lab-instagram')], ['ТЕСТ'], JSON.stringify(더));
     const ctx = { dmIndex: idx, accountKey: 'lab-instagram', now: NOW, maxAgeHours: 72 };
@@ -6401,11 +6401,30 @@ test('12-18 카본 핵심 A1 · A2: 채널로 잇지 못한 켜진 계정은 회
   assert.notEqual(검증.채널핸들열쇠('facebook', 'https://www.facebook.com/profile.php?id=1'), 검증.채널핸들열쇠('facebook', 'https://www.facebook.com/profile.php?id=2'));
   assert.equal(검증.채널핸들열쇠('facebook', 'https://www.facebook.com/profile.php'), null);
   assert.equal(검증.채널핸들열쇠('facebook', 'facebook.com/synkworld'), 'facebook:synkworld');
+  // 12-18 아스트라 GA6: www. · m.은 플랫폼 주소 앞에서만 뗀다. 핸들의 점은 이름이다.
+  assert.equal(검증.채널핸들열쇠('instagram', 'm.synk.mn'), 'instagram:m.synk.mn');
+  assert.equal(검증.채널핸들열쇠('instagram', '@m.synk.mn'), 'instagram:m.synk.mn');
+  assert.equal(검증.채널핸들열쇠('instagram', 'www.synk.mn'), 'instagram:www.synk.mn');
+  assert.equal(검증.채널핸들열쇠('instagram', 'https://m.instagram.com/synk.mn/'), 'instagram:synk.mn');
+  assert.equal(검증.채널핸들열쇠('facebook', 'https://m.facebook.com/synkworld'), 'facebook:synkworld');
+});
+
+test('12-18 아스트라 GA9: 일부러 가리킨 계정 낱말 파일이 없으면 색인에 까닭을 남기고, 기본 자리의 파일이 없는 것은 평소 상태다', (t) => {
+  const 빈곳 = fs.mkdtempSync(path.join(os.tmpdir(), 'words-missing-'));
+  t.after(() => fs.rmSync(빈곳, { recursive: true, force: true }));
+  const 없는 = path.join(빈곳, '없음.json');
+  assert.match(String(검증.loadDmCampaignIndex({ repoRoot: 빈곳, publicationsDir: null, accountWordsFile: 없는 }).accountWordsError), /지정한 계정 낱말 파일이 없다/);
+  const 전 = process.env.SYNK_ACCOUNT_WORDS_FILE;
+  t.after(() => { if (전 === undefined) delete process.env.SYNK_ACCOUNT_WORDS_FILE; else process.env.SYNK_ACCOUNT_WORDS_FILE = 전; });
+  process.env.SYNK_ACCOUNT_WORDS_FILE = 없는;
+  assert.match(String(검증.loadDmCampaignIndex({ repoRoot: 빈곳, publicationsDir: null }).accountWordsError), /지정한 계정 낱말 파일이 없다/);
+  delete process.env.SYNK_ACCOUNT_WORDS_FILE;
+  assert.equal(검증.loadDmCampaignIndex({ repoRoot: 빈곳, publicationsDir: null }).accountWordsError, null);
 });
 
 test('12-18 계정 낱말: 걸기 전 · 끈 뒤 · 파일이 깨졌을 때는 가리지 않고, 깨짐은 색인에 까닭을 남긴다', (t) => {
   const 행 = { id: 'r', platform: 'instagram', externalId: 'c1', author: 'viewer1', text: 'ТЕСТ', createdAt: 시간전(1), post: { url: 'https://www.instagram.com/reel/Mn1/' } };
-  for (const 더 of [{ automationOn: null, captionOn: false, captionUntil: null }, { automationOff: '2026-12-19' }]) {
+  for (const 더 of [{ automationOn: null, liveWord: null, captionOn: false, captionUntil: null }, { automationOff: '2026-12-19' }]) {
     const { idx } = 낱말색인(t, 더);
     assert.equal(idx.accountWords.size, 0, JSON.stringify(더));
     assert.equal(idx.accountWordsError, null);
