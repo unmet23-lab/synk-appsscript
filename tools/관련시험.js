@@ -1288,6 +1288,10 @@ function 희소결과(r, 판, 확정) {
     이유: [걸림글, r.이유, 못봄글].filter(Boolean).join(' · '), 희소: 판, ...(r.면제없음 || 확정 ? { 면제없음: true } : {}) };
 }
 
+/** 공용 꾸러미 빌림(tools/lib/공용꾸러미빌림.cjs)을 한판돌리기 안에서만 부른다 — 맨 위에서 부르다 그 파일이 없으면 이 도구 전체가 불러지지 않고,
+ *  git-publish-core의 있으면()은 그것을 「관련 시험 도구 없음」으로 보아 관련 시험을 건너뛴다. 없거나 던지면 null(빌리지 않고 전처럼 돈다). */
+function 꾸러미빌림() { try { return require('./lib/공용꾸러미빌림.cjs'); } catch { return null; } }
+
 function 한판돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 60e3, 새파일 = [], 자리 = undefined, 일꾼 = null, 가까운 = null, 바뀐 = null, 무늬 = null, 가벼움 = false, 파일별셈, 읽기 = null, 추가환경 = null, 격리커밋 = false,
   머리 = null, 올릴바탕 = null, 올릴가지 = null, 올릴원격 = null, 윈도우CI덮음 = null, 실패TAP뿌리 = null, 일꾼못씀 = null }) {
   if (!시험.length) return { 통과함: true, 시험: 0, 통과: 0, 실패수: 0, 실패: [], 초: 0 };
@@ -1375,6 +1379,9 @@ function 한판돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 6
   const env = { ...process.env };
   // node --test 안에서 부르면(시험·훅) 부모 실행기의 표시가 따라와 자식이 TAP 파일 대신 부모에게 결과를 보낸다 — 0건으로 읽힌다.
   delete env.NODE_TEST_CONTEXT;
+  // 바깥 판(이 판을 시험 속에서 부른 관련 시험)이 건 공용 꾸러미 빌림은 벗기고, 아래에서 이 판의 뿌리로 다시 정한다
+  const 빌림 = 꾸러미빌림();
+  if (빌림) { try { 빌림.벗기기(env); } catch { /* 그대로 둔다 */ } }
   if (워크트리) env.CI = '1';
   // 격리 사본(일꾼시험.격리희소시험)에서는 시험 속 git이 바깥 저장소를 가리키지 않게 저장소 지정 GIT_* 를 뺀다(훅에서 부른 경우)
   if (격리커밋) for (const k of Object.keys(env)) if (/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|PREFIX|NAMESPACE)$/i.test(k)) delete env[k];
@@ -1385,6 +1392,10 @@ function 한판돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 6
       env[k] = k === 'NODE_OPTIONS' ? [env.NODE_OPTIONS, String(v)].filter(Boolean).join(' ') : String(v);
     }
   }
+  // 워크트리에 하위 꾸러미(백업 엔진과 옛 백업)의 node_modules가 없으면 그 꾸러미 안 파일만 공용 작업본의 node_modules를 빌려 찾는다(12-18,
+  // tools/lib/공용꾸러미빌림.cjs — 정션을 만들지 않는다). 격리 사본은 커밋 그대로 npm ci하고 모듈 경계를 거므로 빌리지 않는다.
+  // 판정이 던지면 빌리지 않고 전처럼 돈다 — 엔진 시험이 예전처럼 깨질 뿐 덜 돌지는 않는다.
+  if (빌림 && !격리커밋) { try { Object.assign(env, 빌림.빌림환경({ root, 시험, env }) || {}); } catch { /* 빌리지 않는다 */ } }
   if (새파일.length) env.SYNK_새파일 = JSON.stringify(새파일);
   // CI가 시험마다 붙이는 읽기 기록(tools/ci읽기기록.cjs)을 이 PC에서도 붙인다 — 돌리기가 CI 희소 체크아웃 밖 읽기를 가른다(12-07).
   if (읽기 && 읽기.폴더) Object.assign(env, require('./lib/희소읽기.cjs').기록환경(읽기.폴더, env.NODE_OPTIONS));
