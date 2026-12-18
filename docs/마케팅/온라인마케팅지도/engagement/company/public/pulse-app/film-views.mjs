@@ -1345,19 +1345,20 @@ export function mountDraft(root,d,{animate=true,state:kept,parts:keptParts,at:st
   function playAll(button=null){
     if(playing){stop();return;}
     if(!$('.sx-dr-play')&&!audio)return;
-    const mine=++run,opened=phone()&&view&&host.dataset.zoom!=='true';
+    const mine=++run;
     if(phone()&&view)zoom(true,button||$('.sx-dr-play')||$('[data-draft-do="listen"]'));
     playing=true;host.dataset.playing='true';$('.sx-dr-play')?.classList.add('is-playing');playLabel(true);say('');
     const from=startOf(at);startTime=performance.now()-from*1000;
-    // 미리 읽다가 소리를 못 불러온 때도 알린다(구현 검수 CA1). 소리가 컷 합보다 짧아 고른 컷이 소리 끝 뒤면 처음부터 소리 없이 잇는다(CA2).
-    if(audio&&broken)say(t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));
+    // 미리 읽다가 소리를 못 불러온 판은 누를 때마다 한 번 더 불러 본다. 또 못 읽으면 error가 소리 없이 잇고 알린다(구현 검수 CA1, 구현 검수 GA4).
+    // 소리가 컷 합보다 짧아 고른 컷이 소리 끝 뒤면 처음부터 소리 없이 잇는다(CA2).
+    if(audio&&broken){broken=false;try{audio.load();}catch{}}
     const past=audio&&Number.isFinite(audio.duration)&&audio.duration>0&&from>=audio.duration-0.05;
     if(audio&&!broken&&!past){
       voiced=true;voicedFrom=from;
       try{audio.currentTime=from;}catch{}
       // 길이를 아직 모르는 소리(메타데이터 전): 길이를 안 뒤 고른 컷 자리로 옮기고, 소리 끝 뒤면 소리 없이 잇는다.
       if(from>0&&audio.readyState<1)audio.addEventListener('loadedmetadata',()=>{if(mine!==run||!playing||!voiced)return;if(Number.isFinite(audio.duration)&&from>=audio.duration-0.05){audio.pause();silent(from);return;}try{audio.currentTime=from;}catch{}},{once:true});
-      audio.play()?.catch?.(error=>{if(mine!==run||!playing||!voiced||error?.name==='AbortError')return;if(error?.name==='NotAllowedError'){if(opened)zoom(false);stop();say(t('브라우저가 소리 재생을 막았어요. 다시 눌러 주세요.'));return;}broken=true;silent(from,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));});
+      audio.play()?.catch?.(error=>{if(mine!==run||!playing||!voiced||error?.name==='AbortError')return;if(error?.name==='NotAllowedError'){silent(from,t('브라우저가 소리 재생을 막아서 소리 없이 흐름을 보여 드려요.'));return;}broken=true;silent(from,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));});
     }
     const tick=now=>{const time=voiced&&audio&&audio.readyState>0?audio.currentTime:(now-startTime)/1000;if(time>=total){stop();show(0);clock(0);return;}moveHead(time);clock(time);const tc=$('[data-tc]');if(tc)tc.textContent=moment(time);let index=d.cuts.length-1;for(let i=0;i<d.cuts.length;i++){if(time<startOf(i+1)){index=i;break;}}if(index!==at)show(index,{quick:true});timer=requestAnimationFrame(tick);};
     timer=requestAnimationFrame(tick);
@@ -1377,8 +1378,14 @@ export function mountDraft(root,d,{animate=true,state:kept,parts:keptParts,at:st
   }
   // 큰 그림은 src 없이 그려 둔다(빈 src는 앱 공통 미디어 오류 처리가 숨긴다). 고를 때마다 다시 보이게 하고, 못 불러온 그림만 숨긴다.
   box?.querySelector('[data-look-big]')?.addEventListener('error',event=>{event.target.hidden=true;});
-  function openLook(index,from){if(!box)return;stop();lookOpener=from;showLook(index);box.hidden=false;document.documentElement.classList.add('has-look-box');box.querySelector('[data-look-do="close"]').focus({preventScroll:true});}
-  function closeLook(){if(!box||box.hidden)return;box.hidden=true;document.documentElement.classList.remove('has-look-box');lookOpener?.focus?.({preventScroll:true});lookOpener=null;}
+  // 크게 보는 동안 뒤 화면은 inert로 잠근다 — Tab으로 가려진 보내기 단추까지 가서 의견을 보내는 일이 없게(구현 검수 GA3). 닫으면 이 창이 잠근 것만 푼다.
+  let behind=[];
+  const lockBehind=on=>{
+    if(!on){for(const node of behind)node.inert=false;behind=[];return;}
+    for(let el=box;el?.parentElement&&el!==document.body;el=el.parentElement)for(const node of el.parentElement.children)if(node!==el&&!node.inert&&!node.matches('script,style,link,.notice,#notice')){node.inert=true;behind.push(node);}
+  };
+  function openLook(index,from){if(!box)return;stop();lookOpener=from;showLook(index);box.hidden=false;lockBehind(true);document.documentElement.classList.add('has-look-box');box.querySelector('[data-look-do="close"]').focus({preventScroll:true});}
+  function closeLook(){if(!box||box.hidden)return;box.hidden=true;lockBehind(false);document.documentElement.classList.remove('has-look-box');lookOpener?.focus?.({preventScroll:true});lookOpener=null;}
   host.addEventListener('click',event=>{
     if(event.target.closest('[data-journal],.sx-j-scrim'))return;
     if(box&&event.target.closest('[data-look-box]')){const look=event.target.closest('[data-look-do]')?.dataset.lookDo;if(look==='prev')showLook(lookAt-1);else if(look==='next')showLook(lookAt+1);else if(look==='close'||!event.target.closest('img,figcaption'))closeLook();return;}

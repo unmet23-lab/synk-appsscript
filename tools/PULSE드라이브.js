@@ -82,8 +82,12 @@ const 지문 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex'
 const 바뀐때 = (st) => Math.max(st.mtimeMs || 0, st.ctimeMs || 0, st.birthtimeMs || 0);
 function 설명(파일, 길이) {
   const txt = path.join(path.dirname(파일), path.parse(파일).name + '.txt');
-  let fd;
-  try { fd = fs.openSync(txt, 'r'); const buf = Buffer.alloc(4096), n = fs.readSync(fd, buf, 0, buf.length, 0); return { 글: buf.subarray(0, n).toString('utf8').replace(/^﻿/, '').split(/\r?\n/)[0].replace(/\s+/g, ' ').trim().slice(0, 길이), 때: 바뀐때(fs.fstatSync(fd)) }; } catch { return { 글: '', 때: 0 }; } finally { if (fd !== undefined) fs.closeSync(fd); }
+  let fd, st;
+  try { st = fs.lstatSync(txt); } catch { return { 글: '', 때: 0 }; }
+  // 링크인 설명은 따라가지 않는다(다른 의뢰 폴더의 글을 읽지 않게, 아스트라 GC3). 0바이트이거나 못 읽는 설명은 동기화 중일 수 있어 그림까지 미룬다(GC8).
+  if (!st.isFile()) return { 글: '', 때: 0 };
+  if (!st.size) return { 글: '', 때: 바뀐때(st), 받는중: true };
+  try { fd = fs.openSync(txt, 'r'); const buf = Buffer.alloc(4096), n = fs.readSync(fd, buf, 0, buf.length, 0); return { 글: buf.subarray(0, n).toString('utf8').replace(/^﻿/, '').split(/\r?\n/)[0].replace(/\s+/g, ' ').trim().slice(0, 길이), 때: 바뀐때(fs.fstatSync(fd)) }; } catch { return { 글: '', 때: 바뀐때(st), 받는중: true }; } finally { if (fd !== undefined) fs.closeSync(fd); }
 }
 // 이름 앞머리로 갈래를 고른다. 그 밖의 이름은 분위기.
 function 갈래(이름) {
@@ -96,6 +100,8 @@ function 갈래(이름) {
 /** 한 칸 폴더의 파일 목록: 미룰 것(0바이트 · 1분 안에 바뀜), 건너뛸 것(형식 · 100MB 초과), 올릴 후보. */
 function 파일들(폴더경로, 칸, 지금) {
   let 칸목록 = [];
+  // 칸 폴더가 링크(정션)면 읽지 않는다 — 다른 의뢰 폴더를 가리켜 그 자료가 이 의뢰로 올라가지 않게(아스트라 GC3). 파일 링크는 아래 isFile에서 빠진다.
+  try { if (!fs.lstatSync(폴더경로).isDirectory()) return { 후보: [], 미룸: [], 건너뜀: [{ 파일: 폴더경로, 까닭: '링크 폴더라 읽지 않음' }] }; } catch { return { 후보: [], 미룸: [], 건너뜀: [] }; }
   try { 칸목록 = fs.readdirSync(폴더경로, { withFileTypes: true }); } catch { return { 후보: [], 미룸: [], 건너뜀: [] }; }
   const 후보 = [], 미룸 = [], 건너뜀 = [];
   for (const d of 칸목록) {
@@ -106,8 +112,9 @@ function 파일들(폴더경로, 칸, 지금) {
     let st;try { st = fs.statSync(파일); } catch { continue; }
     if (st.size > 최대바이트) { 건너뜀.push({ 파일, 까닭: '100MB 넘음' }); continue; }
     const 글 = 설명(파일, 칸 === 'sound' ? 200 : 120), 때 = Math.max(바뀐때(st), 글.때);
-    if (!st.size || 지금 - 때 < 숨은때) { 미룸.push({ 파일 }); continue; }
-    후보.push({ 파일, 이름, 칸, 크기: st.size, 수정: st.mtimeMs, 때, 설명: 글.글, 형식: 형식[끝] });
+    if (!st.size || 지금 - 때 < 숨은때 || 글.받는중) { 미룸.push({ 파일 }); continue; }
+    // 파일때: 그 파일 자체가 바뀐 때(설명 파일은 빼고) — 가편집 소리는 이것으로 가장 나중 파일을 고른다(설명만 고친 옛 소리가 뽑히지 않게, 아스트라 GC5).
+    후보.push({ 파일, 이름, 칸, 크기: st.size, 수정: st.mtimeMs, 때, 파일때: 바뀐때(st), 설명: 글.글, 형식: 형식[끝] });
   }
   후보.sort((a, b) => a.이름.localeCompare(b.이름, 'ko'));
   return { 후보, 미룸, 건너뜀 };
@@ -167,7 +174,8 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
   if (!폴더목록.length) return 결과;
   const 풀기 = 실행 ? 잠그기(방, 지금) : () => {};
   if (!풀기) return { ...결과, 알림: '다른 회차가 가져오는 중' };
-  const 장부 = 실행 ? 장부읽기(방) : {}, 지문표 = 지문표읽기(방), 본열쇠 = new Set();
+  // 보이기만 하는 회차도 실패 장부를 읽는다 — 거절된 그대로인 파일을 올릴 파일로 세지 않게(아스트라 GC10). 쓰는 것은 실행 회차뿐이다.
+  const 장부 = 장부읽기(방), 지문표 = 지문표읽기(방), 본열쇠 = new Set();
   let 지문바뀜 = false;
   const 끝때 = Date.now() + 한도.시간;
   let 남은파일 = 한도.파일, 남은바이트 = 한도.바이트, 장부바뀜 = false;
@@ -196,29 +204,44 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
       // 가편집 칸에 아직 받는 중이거나 방금 바뀐 파일이 있으면 그게 최신일 수 있다 — 이번 회차는 소리를 고르지 않는다(남은 옛 소리로 덮지 않게, 카본 C2).
       // 사진 상품은 가편집 소리를 쓰지 않으므로 올리지도 않고 알린다(카본 C4).
       if (사진상품(r) && 모음.sound.length) 결과.건너뜀.push(`${의뢰번호}/가편집: 사진 상품이라 가편집 소리를 쓰지 않음`);
-      const 소리후보 = 사진상품(r) || 소리받는중 ? null : 모음.sound.sort((a, b) => b.때 - a.때)[0] || null;
+      const 소리후보 = 사진상품(r) || 소리받는중 ? null : 모음.sound.sort((a, b) => b.파일때 - a.파일때)[0] || null;
       const 차례 = [...모음.look, ...(소리후보 ? [소리후보] : []), ...모음.file];
-      const 자료 = new Map(비교자료(project).map((a) => [a.sha256, a])), 넣음 = new Map();
+      const 자료 = new Map(비교자료(project).map((a) => [a.sha256, a])), 넣음 = new Map(), 미리 = new Set();
       for (const 후보 of 차례) {
         const 열쇠 = 장부열쇠(찾음.뿌리, 후보.파일), 표 = `${후보.크기}:${Math.round(후보.수정)}`;
         본열쇠.add(열쇠);
         // 서버가 거절한 그 파일 그대로 — 바뀔 때까지 다시 올리지 않고, 까닭은 회차마다 결과에 남긴다(Claude 구현 검수 CC1).
         if (거절된그대로(장부[열쇠], 표)) { 결과.묵힘.push(`${의뢰번호}/${후보.이름}: ${장부[열쇠]?.까닭 || '서버가 거절함'}`); continue; }
         let bytes = null, 이지문 = 지문표[열쇠]?.표 === 표 ? 지문표[열쇠].sha : '';
-        const 읽기 = () => { bytes = fs.readFileSync(후보.파일); 이지문 = 지문(bytes); 지문표[열쇠] = { 표, sha: 이지문 }; 지문바뀜 = true; };
-        if (!이지문) { try { 읽기(); } catch { 결과.미룸++; continue; } }
+        // 같은 자리 파일의 앞 지문: 내용을 바꿔 넣은 그림이 앞 내용으로 룩 보드에 든 장을 찾는 데 쓴다(이름이 다른 자료로 먼저 올라갔어도, 아스트라 GC6).
+        if (지문표[열쇠]?.sha && 지문표[열쇠].표 !== 표) 후보.옛지문 = 지문표[열쇠].sha;
+        // 읽은 뒤 크기와 수정 시각을 다시 본다 — 목록을 만든 뒤 동기화가 다시 시작된 파일의 반쪽을 올리지 않게(아스트라 GC2).
+        const 읽기 = () => {
+          const 읽은 = fs.readFileSync(후보.파일), 뒤 = fs.statSync(후보.파일);
+          if (읽은.length !== 후보.크기 || 뒤.size !== 후보.크기 || 뒤.mtimeMs !== 후보.수정) throw new Error('읽는 사이 바뀜');
+          bytes = 읽은; 이지문 = 지문(bytes); 지문표[열쇠] = { 표, sha: 이지문 }; 지문바뀜 = true;
+        };
+        // 회차 시간이 지났으면 새로 읽지도 않는다(읽기와 지문 계산도 시간을 쓴다, 아스트라 GC9).
+        if (!이지문) { if (실행 && Date.now() > 끝때) { 결과.미룸++; continue; } try { 읽기(); } catch { 결과.미룸++; continue; } }
         const 있던 = 자료.get(이지문);
         if (있던) { 넣음.set(후보, 있던.id); continue; }
-        if (!실행) { 결과.할일.push(`${의뢰번호}/${path.basename(path.dirname(후보.파일))}/${후보.이름}`); continue; }
+        if (!실행) { if (!미리.has(이지문)) { 미리.add(이지문); 결과.할일.push(`${의뢰번호}/${path.basename(path.dirname(후보.파일))}/${후보.이름}`); } continue; }
         if (남은파일 <= 0 || 남은바이트 < 후보.크기 || Date.now() > 끝때) { 결과.미룸++; continue; }
         if (!bytes) { try { 읽기(); } catch { 결과.미룸++; continue; } if (자료.get(이지문)) { 넣음.set(후보, 자료.get(이지문).id); continue; } }
+        // 회차 한도는 보낸 파일마다 뺀다 — 서버가 거절해도(깨진 파일 스물한 개가 한 회차에 다 나가지 않게, 아스트라 GC9).
+        남은파일--;남은바이트 -= bytes.length;
         try {
           let data;
           try { data = await 올리기(ws, project, 후보, bytes); } catch (e) {
             if (e.status !== 409) throw e;
-            project = await 프로젝트(ws, row.id);data = await 올리기(ws, project, 후보, bytes);
+            project = await 프로젝트(ws, row.id);
+            // 그사이 직원이 같은 내용을 올렸으면 다시 보내지 않고 그 자료를 쓴다(아스트라 GC4).
+            for (const a of 비교자료(project)) if (!자료.has(a.sha256)) 자료.set(a.sha256, a);
+            const 그사이 = 자료.get(이지문);
+            if (그사이) { 넣음.set(후보, 그사이.id); continue; }
+            data = await 올리기(ws, project, 후보, bytes);
           }
-          project = data.project || project;남은파일--;남은바이트 -= bytes.length;결과.가져옴++;
+          project = data.project || project;결과.가져옴++;
           const 새것 = data.asset || {};
           if (새것.id) { 자료.set(이지문, { ...새것, sha256: 이지문 }); 넣음.set(후보, 새것.id); }
           if (장부[열쇠]) { delete 장부[열쇠]; 장부바뀜 = true; }
@@ -233,13 +256,14 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
       // 꾸러미 더하기: 넣어 본 적 없는 그림만(직원이 앱에서 뺀 그림은 돌아오지 않는다). 같은 이름의 그림이 지금 룩 보드에 있으면 그 장만 갈아 끼운다.
       const 지금꾸러미 = () => project.studio?.draftKit || { look: [], sound: null, seen: [] };
       const 짓기 = () => {
-        const kit = 지금꾸러미(), 본 = new Set([...(kit.seen || []), ...(kit.look || []).map((x) => x.assetId)]), 이름 = new Map((project.studio?.assets || []).map((a) => [a.id, path.parse(String(a.fileName || '')).name.normalize('NFC')]));
+        const kit = 지금꾸러미(), 본 = new Set([...(kit.seen || []), ...(kit.look || []).map((x) => x.assetId)]), 이름 = new Map((project.studio?.assets || []).map((a) => [a.id, path.parse(String(a.fileName || '')).name.normalize('NFC')])), 지문들 = new Map((project.studio?.assets || []).map((a) => [a.id, a.sha256 || '']));
         const look = [];
         let 빈자리 = Math.max(0, 8 - (kit.look || []).length);
         for (const 후보 of 모음.look) {
           const id = 넣음.get(후보);
           if (!id || 본.has(id)) continue;
-          const 같은이름 = (kit.look || []).find((x) => x.assetId !== id && 이름.get(x.assetId) === path.parse(후보.이름).name.normalize('NFC'));
+          // 갈아 끼울 장: 같은 자리 파일의 앞 내용이 든 장, 없으면 같은 이름의 자료가 든 장.
+          const 같은이름 = (후보.옛지문 && (kit.look || []).find((x) => x.assetId !== id && 지문들.get(x.assetId) === 후보.옛지문)) || (kit.look || []).find((x) => x.assetId !== id && 이름.get(x.assetId) === path.parse(후보.이름).name.normalize('NFC'));
           if (같은이름) { look.push({ assetId: id, aspect: 갈래(후보.이름), note: '', replaces: 같은이름.assetId }); continue; }
           if (빈자리 <= 0) continue;
           빈자리--;look.push({ assetId: id, aspect: 갈래(후보.이름), note: 후보.설명 });

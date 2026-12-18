@@ -44,7 +44,7 @@ test('손님 1차안 판: 룩 보드 격자와 크게 보기 판, 가편집 칸�
   assert.match(html,/data-draft-do="listen"/);assert.match(html,/data-play-label>소리와 함께 보기/,'소리가 있으면 무대 재생도 소리와 함께');
   assert.match(html,/data-look-box[^>]*hidden/);assert.match(html,/data-look-do="prev"/);
   assert.equal((html.match(/data-kit-do="fix"/g)||[]).length,2);assert.match(html,/data-part-input/);
-  assert.ok(html.indexOf('data-kits')<html.indexOf('data-cuts'),'칸은 컷 목록 위');
+  assert.ok(html.includes('data-kits')&&html.includes('data-cuts')&&html.indexOf('data-kits')<html.indexOf('data-cuts'),'칸은 컷 목록 위');
   // 꾸러미가 없는 판은 예전 그대로
   const plain=draftView(draftModel(project({rounds:[round({look:undefined,sound:undefined})]})));
   assert.doesNotMatch(plain,/data-kits|data-look-box|data-kit-audio/);assert.match(plain,/data-play-label>차례로 보기/);
@@ -115,12 +115,16 @@ test('대표 검수 창은 굳힌 룩 보드와 소리를 손님이 받을 그�
 test('구현 검수 고침: 소리를 못 읽은 채 누르면 알리고, 소리 끝 뒤의 컷은 소리 없이 잇고, 다시 누른 올리기는 올라간 자료를 쓰며, 편집 권한이 없으면 꾸러미를 보내지 않는다',async()=>{
   const {readFile}=await import('node:fs/promises');
   const film=await readFile(new URL('./public/pulse-app/film-views.mjs',import.meta.url),'utf8'),app=await readFile(new URL('./public/pulse-app/app.mjs',import.meta.url),'utf8');
-  assert.ok(film.includes("if(audio&&broken)say(t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));"),'미리 읽다 못 불러온 소리도 누를 때 알린다(CA1)');
+  // 미리 읽다 못 불러온 소리는 누를 때 한 번 더 불러 보고, 또 못 읽으면 error가 소리 없이 잇고 알린다(CA1, 아스트라 GA4)
+  assert.ok(film.includes("if(audio&&broken){broken=false;try{audio.load();}catch{}}")&&film.includes("audio?.addEventListener('error',()=>{broken=true;if(playing&&voiced)silent(audio.currentTime||0,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));});"),'못 불러온 소리는 다시 불러 보고 알린다(CA1)');
   assert.ok(film.includes('from>=audio.duration-0.05')&&film.includes('if(audio&&!broken&&!past){')&&film.includes('silent(Math.max(audio.currentTime||0,voicedFrom))'),'소리 끝 뒤에서 시작하면 앞 컷으로 되돌아가지 않는다(CA2)');
   assert.ok(app.includes('ids.push(await kitUpload(file))')&&app.includes('await kitUpload(file):picked'),'다시 누른 올리기는 같은 파일을 또 올리지 않는다(CA3)');
   assert.ok(app.includes('{if(s.canEdit&&!s.demo)await draftKitSubmit(type,form,values);return;}')&&app.includes('{if(s.canEdit&&!s.demo)await draftKitMove('),'편집 권한이 없으면 꾸러미를 보내지 않는다(CA4)');
-  // 카본: 앞 회차의 늦은 재생 거절은 무시하고, 길이를 모르는 소리는 길이를 안 뒤 고른 컷으로 옮기며, 휴대폰에서 막히면 연 무대를 닫는다
-  assert.ok(film.includes("mine!==run||!playing||!voiced||error?.name==='AbortError'")&&film.includes("if(from>0&&audio.readyState<1)audio.addEventListener('loadedmetadata'")&&film.includes("if(opened)zoom(false);stop();"));
+  // 카본: 앞 회차의 늦은 재생 거절은 무시하고, 길이를 모르는 소리는 길이를 안 뒤 고른 컷으로 옮긴다.
+  // 아스트라 GA2: 브라우저가 소리를 막으면 멈추지 않고 소리 없이 흐름을 잇는다(다음에 누르면 다시 소리를 틀어 본다)
+  assert.ok(film.includes("mine!==run||!playing||!voiced||error?.name==='AbortError'")&&film.includes("if(from>0&&audio.readyState<1)audio.addEventListener('loadedmetadata'")&&film.includes("if(error?.name==='NotAllowedError'){silent(from,t('브라우저가 소리 재생을 막아서 소리 없이 흐름을 보여 드려요.'));return;}"));
+  // 아스트라 GA3: 룩 보드를 크게 보는 동안 뒤 화면은 inert로 잠그고, 닫으면 잠근 것만 푼다
+  assert.ok(film.includes("box.hidden=false;lockBehind(true);")&&film.includes("box.hidden=true;lockBehind(false);")&&film.includes("for(const node of behind)node.inert=false;"),'크게 보기 뒤 화면 잠금');
   assert.ok(film.includes("playAll(event.target.closest('[data-draft-do]'))"),'누른 단추로 초점을 돌려준다');
   // 카본: 빈 소리 파일은 고른 소리로 바꿔치지 않고 알리며, 사진 상품은 소리 번역 빠짐을 세지 않는다. 고칠 곳이 남으면 승인을 보내지 않는다
   assert.ok(app.includes("if(file&&!file.size){notice('빈 파일이에요. 다른 소리 파일을 골라 주세요.');return;}")&&app.includes('!photo&&!!kit.sound?.trMissing')&&app.includes("onApprove:(state,parts={})=>{"));

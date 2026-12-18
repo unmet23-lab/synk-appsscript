@@ -15,7 +15,7 @@ import {personaHoldsProject,PERSONA_SLOTS,requestClock,backfillOriginActivity,st
 import {workspaceMediaNames,personaMediaNameSet} from './workspace-media.mjs';
 import {applyInlineTranslations,missingTranslations,inlineObject,freshTranslation} from './pulse-translations.mjs';
 import {PROGRESS_FIELDS,applyProgressAction,progressOf,progressCustomerView} from './pulse-progress.mjs';
-import {kitSnapshot,kitOfRound,assertKitTranslations,readPartReviews,isPartReview} from './pulse-draft-kit.mjs';
+import {kitSnapshot,kitOfRound,assertKitTranslations,assertNoCutInLook,readPartReviews,isPartReview} from './pulse-draft-kit.mjs';
 import {auditFromAnswers,normalizeAuditCard,auditCoreHash,AUDIT_CORE_FIELDS} from './pulse-audit.mjs';
 import {kmongPaidRequest,roomStateOf,makeStepsOf,makeStepOf} from './pulse-room-facts.mjs';
 import {READ_LIMITS} from './pulse-request-read.mjs';
@@ -1253,6 +1253,8 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     // 룩 보드 · 가편집 설명의 굳힌 번역도 지금 손님 언어여야 한다(장면 사본과 같은 까닭).
     assertKitTranslations(pending,locale);
     if(pending.kind==='images'&&!imagesAllowed(request))throw fail('결제가 확인된 뒤에 장면 이미지를 보낼 수 있어요. 결제를 확인하거나 글 콘티 판으로 다시 요청받아 주세요.',409);
+    // 글 콘티 판: 요청한 뒤 대기 판의 룩 보드 그림을 컷에 붙였으면 결제 전에 그 그림이 열린다 — 승인 때 지금 컷과 다시 견준다(아스트라 GB2).
+    if(pending.kind!=='images')assertNoCutInLook(studio,pending.look);
     releaseRound(studio,request,{kind:pending.kind,oneLine:pending.oneLine,note:pending.note||'',said:pending.translation||{},scenes:pending.scenes,...kitOfRound(pending,request),by:pending.submittedBy},{now,reviewer:stamp.authorName,locale,stamp});
     return;
   }
@@ -1358,8 +1360,12 @@ export function sentSceneCards(studio){
   for(const round of studio?.request?.rounds||[])for(const ref of Array.isArray(round?.scenes)?round.scenes:[]){
     if(!ref||typeof ref.id!=='string')continue;
     if(isSceneSnapshot(ref)){out.delete(ref.id);out.set(ref.id,{...ref,visibility:'customer'});continue;}
-    const live=(studio.scenes||[]).find(scene=>scene.id===ref.id&&scene.visibility==='customer');
-    if(live){out.delete(ref.id);out.set(ref.id,live);}
+    // 판 번호가 적힌 옛 판은 그 판 그대로: 보낸 뒤 직원이 고친 장면(대표 검수 전)은 지금 카드가 아니라 장면 기록의 같은 판을 쓰고, 없으면 싣지 않는다.
+    const same=card=>card?.id===ref.id&&card.visibility==='customer'&&(!Number.isInteger(ref.revision)||card.revision===ref.revision);
+    const live=(studio.scenes||[]).find(same);
+    const kept=live?null:(studio.history||[]).findLast(card=>card?.type==='scene'&&Number.isInteger(ref.revision)&&same(card));
+    const found=live||(kept?(({type,...card})=>card)(kept):null);
+    if(found){out.delete(ref.id);out.set(ref.id,found);}
   }
   return [...out.values()];
 }

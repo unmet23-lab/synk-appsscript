@@ -49,6 +49,8 @@ async function fixture(t){
     const customerAct=async body=>{const result=await customerCall(body);assert.equal(result.status,200,JSON.stringify(result.data));return result.data;};
     const upload=async(name,{body=png,type='image/png',who='member',extra={}}={})=>{const row=await read(who);const result=await staff[who](`/api/client-projects/${id}/studio/media`,{raw:body,headers:{'Content-Type':type,'X-File-Name':encodeURIComponent(name),'X-Project-Revision':String(row.revision),...extra}});assert.equal(result.status,201,JSON.stringify(result.data));return result.data.project.studio.assets.at(-1).id;};
     const media=assetId=>call('/pulse/api/studio/media/'+assetId);
+    // 손님 미디어 응답의 머리 — 내려받기 이름(Content-Disposition)에 직원 파일 이름이 실리지 않는지 본다(아스트라 GB9).
+    const mediaHead=async assetId=>{const response=await fetch(base+'/pulse/api/studio/media/'+assetId,{headers:{...(jar.size?{Cookie:[...jar].map(([k,v])=>`${k}=${v}`).join('; ')}:{}),Origin:app.origin}});await response.arrayBuffer();return {status:response.status,disposition:decodeURIComponent(response.headers.get('content-disposition')||'')};};
     const events=type=>(app.store.get('clientProjects',id).notificationEvents||[]).filter(event=>event.type===type);
     await act({action:'request_confirm'});
     const a=await upload('a.png'),b=await upload('b.png');
@@ -58,7 +60,7 @@ async function fixture(t){
       await act({action:'propose_direction',lead:'두 방향으로 나눴어요.',options:[option(a,'두 번'),option(b,'톡')],modelId:'M11',price:290000,dueDate:kst.toISOString().slice(0,10),revisions:2});
       await customerAct({action:'answer_direction',optionId:(await room()).project.studio.request.directionProposal.options[0].id});
     }
-    return {id,read,send,act,room,customerCall,customerAct,upload,media,events,staff:who=>staff[who]};
+    return {id,read,send,act,room,customerCall,customerAct,upload,media,mediaHead,events,staff:who=>staff[who]};
   }
   return {app,order};
 }
@@ -124,6 +126,7 @@ test('검수 요청 때 꾸러미를 굳히고, 승인하면 손님 판에 룩 �
   assert.equal(room.project.studio.assets.find(asset=>asset.id===look1).fileName,'look.png');
   assert.equal(room.project.studio.assets.find(asset=>asset.id===voice).fileName,'sound.wav');
   assert.doesNotMatch(JSON.stringify(room),/비공개-질감|비공개-가편집/);
+  for(const assetId of [look1,voice]){const head=await o.mediaHead(assetId);assert.equal(head.status,200);assert.doesNotMatch(head.disposition,/비공개/,'내려받기 이름에도 직원 파일 이름이 없다');}
   assert.equal('kitRevision' in round,false,'대기 판 번호는 손님 판에 싣지 않는다');
 });
 
@@ -178,13 +181,23 @@ test('글 콘티 판에 컷 그림을 룩 보드로 넣으면 막고, 사진 상
   await o.act({action:'draft_kit_save',look:[{assetId:c,aspect:'mood',note:''}],sound:null});
   await o.act({action:'draft_submit',oneLine:'첫 판',note:'',kind:'script'},{expected:409});
   await o.act({action:'send_draft',oneLine:'첫 판',note:'',kind:'script'},{who:'boss',expected:409});
+  // 같은 그림을 다시 올려 자료 번호만 다른 것도 컷 그림이다(아스트라 GB1)
+  const again=await o.upload('c-다시.png');
+  await o.act({action:'draft_kit_save',look:[{assetId:again,aspect:'mood',note:''}],sound:null});
+  await o.act({action:'draft_submit',oneLine:'첫 판',note:'',kind:'script'},{expected:409});
+  await o.act({action:'send_draft',oneLine:'첫 판',note:'',kind:'script'},{who:'boss',expected:409});
+  await o.act({action:'draft_kit_save',look:[{assetId:c,aspect:'mood',note:''}],sound:null});
   // 장면 이미지 판(결제 뒤)이면 컷 그림이 룩 보드에 있어도 된다 — 이미 그 판에 그림이 실린다
   await o.act({action:'payment_confirm'},{who:'boss'});
   await o.act({action:'draft_submit',oneLine:'첫 판',note:''});
   await o.act({action:'draft_return',pendingId:(await o.read()).studio.request.pendingRound.id,note:'다시'},{who:'boss'});
-  const other=await o.upload('결.png');
+  const other=await o.upload('결.png',{body:Buffer.concat([png,Buffer.from([7])])});
   await o.act({action:'draft_kit_save',look:[{assetId:other,aspect:'mood',note:''}],sound:null});
   await o.act({action:'draft_submit',oneLine:'첫 판',note:'',kind:'script'});
+  // 요청한 뒤 대기 판의 룩 보드 그림을 컷에 붙이면 대표 승인이 막는다(아스트라 GB2)
+  await o.act(scene({title:'컷 2',assetId:other}));
+  const late=await o.send({action:'draft_release',pendingId:(await o.read()).studio.request.pendingRound.id},'boss');
+  assert.equal(late.status,409,JSON.stringify(late.data));assert.match(late.data.error,/컷 그림/);
   // 옛 가편집 · 비교 예시를 손님에게 보이기로 저장하는 길은 막혀 있다
   const voice=await o.upload('v.wav',{body:wav(),type:'audio/wav'});
   await o.act({action:'preview_save_animatic',audioAssetId:voice,visibility:'customer'},{expected:409});
@@ -279,4 +292,7 @@ test('영어 프로젝트의 드라이브 더하기: 같은 이름 그림 · 새
   run({action:'draft_kit_save',look:[{id,assetId:'img3',aspect:'mood',note:'차가운 유리 질감',translation:{note:'Cold glass',confirm:true}}],sound:null});
   assert.equal(fresh().look[0].trMissing,undefined,'「맞아요」로 확인하면 풀린다');
   assert.throws(()=>run({action:'draft_kit_save',look:[{id,assetId:'img3',aspect:'mood',note:'차가운 유리 질감',translation:{note:'Cold glass',confirm:'yes'}}],sound:null}),err=>err.status===400);
+  // id 없이 한국어만 바꿔 같은 영어로 저장해도 낡은 번역이다 — 같은 자료의 앞 장을 앞 판으로 본다(아스트라 GB4)
+  run({action:'draft_kit_save',look:[{assetId:'img3',aspect:'mood',note:'따뜻한 나무 질감',translation:{note:'Cold glass'}}],sound:null});
+  assert.equal(studio.draftKit.look[0].id,id,'같은 자료의 장은 id를 잇는다');assert.equal(fresh().look[0].trMissing,true);
 });

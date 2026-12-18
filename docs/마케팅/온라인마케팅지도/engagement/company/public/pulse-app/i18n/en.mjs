@@ -1046,7 +1046,7 @@ export default {
   "목소리와 음악":"Voice and music",
   "목소리와 음악을 입힌 임시 편집이에요. 완성 영상 전에 소리를 먼저 맞춰요.":"A temporary edit with voice and music. We settle the sound before the final video.",
   "소리와 함께 보기":"Play with sound",
-  "브라우저가 소리 재생을 막았어요. 다시 눌러 주세요.":"Your browser blocked the sound. Please tap again.",
+  "브라우저가 소리 재생을 막아서 소리 없이 흐름을 보여 드려요.":"Your browser blocked the sound, so we're showing the flow without it.",
   "소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.":"We couldn’t load the sound. Showing the flow without it.",
   "룩 보드에서 무엇을 바꾸면 좋을까요?":"What should we change in the look board?",
   "목소리나 음악에서 무엇을 바꾸면 좋을까요?":"What should we change in the voice or music?",

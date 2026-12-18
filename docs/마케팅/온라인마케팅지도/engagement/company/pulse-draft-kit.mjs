@@ -70,7 +70,8 @@ export function applyDraftKitAction({studio,input,staff,stamp,locale='ko'}){
     if(seen.has(asset.id))throw fail('같은 그림을 룩 보드에 두 번 넣었어요.',409);
     seen.add(asset.id);
     if(!LOOK_ASPECTS.includes(item.aspect))throw fail('룩 보드 그림의 갈래(질감 · 색감 · 조명 · 분위기)를 골라 주세요.');
-    const prev=typeof item.id==='string'?before.look.find(value=>value.id===item.id):null;
+    // id 없이 온 장은 같은 자료의 앞 장을 앞 판으로 본다 — 앞 번역을 지금 설명의 새 번역으로 잘못 인정하지 않게(아스트라 GB4).
+    const prev=typeof item.id==='string'?before.look.find(value=>value.id===item.id):before.look.find(value=>value.assetId===asset.id)||null;
     const note=clean(item.note,LOOK_NOTE,'룩 보드 설명'),tr=trOf(item.translation,{locale,max:LOOK_NOTE,note,prev});
     return {id:prev?.id||randomUUID(),assetId:asset.id,aspect:item.aspect,note,...(tr?{tr}:{})};
   });
@@ -119,13 +120,23 @@ export function assertKitTranslations(part,locale){
   const missing=value=>object(value)&&typeof value.note==='string'&&!!value.note.trim()&&!trFresh(value,locale);
   if((Array.isArray(part?.look)?part.look:[]).some(missing)||missing(part?.sound))throw fail('손님 언어 번역이 빠졌거나 한국어 설명을 고친 뒤 번역을 다시 넣지 않은 룩 보드나 가편집 칸이 있어요. 1차안 꾸러미에서 번역을 넣은 뒤 다시 보내 주세요.',409);
 }
+// 룩 보드에 지금 컷 그림이 들었는지: 같은 자료이거나, 같은 그림을 다시 올려 자료 번호만 다른 것(같은 sha256)도 컷 그림으로 본다(아스트라 GB1).
+// 글 콘티 판은 검수 요청 때와 대표 승인 때 모두 본다 — 요청한 뒤 대기 판의 룩 보드 그림을 컷에 붙일 수 있다(아스트라 GB2).
+export function lookHasCut(studio,look){
+  const assets=studio?.assets||[],sha=id=>{const value=assets.find(asset=>asset.id===id)?.sha256;return typeof value==='string'?value:'';};
+  const cuts=(studio?.scenes||[]).map(scene=>scene?.assetId).filter(Boolean),ids=new Set(cuts),shas=new Set(cuts.map(sha).filter(Boolean));
+  return (Array.isArray(look)?look:[]).some(item=>ids.has(item?.assetId)||shas.has(sha(item?.assetId)));
+}
+export function assertNoCutInLook(studio,look){
+  if(lookHasCut(studio,look))throw fail('룩 보드에 컷 그림이 들어 있어요. 글 콘티 판에는 컷 그림을 싣지 않아요. 룩 보드에서 빼거나 다른 그림으로 바꿔 주세요.',409);
+}
 // 검수 요청 · 바로 보내기 때의 사본: 지금 꾸러미에서 자료가 그대로 있는 장만, 사진 상품은 소리 없이. 빈 칸은 싣지 않는다.
 // 글 콘티 판(kind script)은 장면 그림을 굳히지 않는다 — 룩 보드에 컷 그림이 들어 있으면 결제 전에 그 그림이 열리므로 막는다(Fable 설계 검토 CA9).
 export function kitSnapshot(studio,request,locale,kind){
   const kit=kitOf(studio),assets=studio.assets||[],alive=(id,part)=>fits(assets.find(asset=>asset.id===id),part);
   const look=kit.look.filter(item=>alive(item.assetId,'look')).map(({trMissing:_t,...item})=>structuredClone(item));
   const sound=kit.sound&&!photoPackage(request)&&alive(kit.sound.assetId,'sound')?structuredClone(kit.sound):null;
-  if(kind==='script'){const cut=new Set((studio.scenes||[]).map(scene=>scene.assetId).filter(Boolean));if(look.some(item=>cut.has(item.assetId)))throw fail('룩 보드에 컷 그림이 들어 있어요. 글 콘티 판에는 컷 그림을 싣지 않아요. 룩 보드에서 빼거나 다른 그림으로 바꿔 주세요.',409);}
+  if(kind==='script')assertNoCutInLook(studio,look);
   assertKitTranslations({look,sound},locale);
   return {...(look.length?{look}:{}),...(sound?{sound}:{}),kitRevision:kit.revision};
 }
