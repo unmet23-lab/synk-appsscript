@@ -2,7 +2,7 @@
   "version": 1,
   "sdk": "2.117.2",
   "sha256": {
-    "src/generated/account-client.cjs": "532ef134751cd958f3582d0ca26c3f6be8e929abcd5c93931c12616553b2c3d6",
+    "src/generated/account-client.cjs": "e10bacc9673f9a293664d86da6aaeda9c887c6488261387b2f3f6d84efd07d15",
     "src/generated/wardrobe-client.cjs": "469079cbd12824fcf966ab3917081023818548f7e156a5f5cb80b3839c4c908f",
     "src/generated/wardrobe-catalog.cjs": "0fef5b0338a2b20fac30b7d60d87feb8cbd1aaaea027fa98ab5d49b50aef6a0c",
     "src/generated/world-learning-host.cjs": "bb6ba191d5ba89a85f2952a26d6175c2a282c583d66b31d6351f2836a978a7f5",
@@ -69,12 +69,13 @@
     "assets/InterTight-Medium.ttf": "04a8f56b61c7c10447693b50074c1e55290069c00509b3656ba9f91f527e36b1",
     "assets/DMMono-Medium.ttf": "fd327daf461db87b44a87def475d251bf03b997f7c07d9680592d75dbbfaad0b",
     "dist/wardrobe-three.js": "dba92d5835477d89a68c90dc6bcc1026d78c8bfa1b3aaa0c8dd47d9b83aa7e9a",
-    "dist/app.js": "b02733d3d46e14e323b9fcd07455c140f9a5706ecd0b1b9b8ca7a0bd75dbdb80",
-    "dist/client.js": "ec2da2228f2327194e30134b791e54c225ddfb291e63da4ce9dde991ae0f9a25",
-    "dist/preview.js": "a64fec82c189fd4474c918fd9240ec08a3b7393ad43c2c7d07f3ddbb0868cc20",
-    "dist/platform.js": "abf8de3a1588a0cdfcc55d3e76328b8d6f2d62fa9430d4ae0dd504268ab1819b",
+    "dist/app.js": "2cf6d9603d6282e443d8a12d3c9ad1d239be44f29b88a513180f9084803791fc",
+    "dist/client.js": "672aa1364df65dc2f014ec7aad3c6371cb1bd23e5428969fcfb45b235751cdd7",
+    "dist/preview.js": "f9b03598f8791aece1344852ecd25c5611b45bea5ae3d4c8cdcfb92eee4c7795",
+    "dist/platform.js": "dd8d0b63a5c2e43ff5a85efd88b871e19078882dc317c9c2f648bb7b8db1810a",
     "dist/local-world.js": "95a2f0cf50fe9c2ef694af022cebbc4a7978b99e69e948162b61090b53777d7c",
     "dist/teacher.js": "5f62304d565a6361cc27dad6b3e717a9d598b67a79c96bb40551e11101e40156",
+    "dist/mongle.js": "5b9f734d93c4f521882b9dedf48bf8fb2fc5e27e1fe2056b3fea7afe5005335c",
     "preview.html": "6d110b24bb51f7faa99c48c8ac79dd30820d8927b8ebe5efce50abd5b02cff10"
   }
 }

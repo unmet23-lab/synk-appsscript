@@ -79,7 +79,12 @@ const WORDS = new Map(Object.entries({
   'SYNK ID로 로그인하고 기록을 이어 가요.': 'Sign in with SYNK ID and pick up where you left off.', '로그인하면 내 소속과 이용 권한, 로그인한 기기를 볼 수 있어요.': 'Sign in to see your membership, access and signed-in devices.',
   'SYNK ID로 로그인하면 이 화면으로 돌아와요.': 'After you sign in with SYNK ID you come back to this screen.', '기본 학습': 'Basic learning', 'SYNK LEVEL로 돌아가기': 'Back to SYNK LEVEL', '로그인과 학습 기록 연결은 따로 정해요.': 'Sign-in and linking learning records are chosen separately.',
   'SYNK 내 홈': 'SYNK home', 'SYNK ID 로그인 상태': 'SYNK ID sign-in status',
+  // SYNK HANGUL 365가 빌린 WORLD 클라이언트의 갈래(계정 잇기 설계 D2 · D3)
+  '로그인을 마치면 SYNK HANGUL 365로 돌아가요.': 'When you finish signing in, you go back to SYNK HANGUL 365.',
+  'SYNK HANGUL 365로 돌아가려면 SYNK ID로 다시 로그인해 주세요.': 'To go back to SYNK HANGUL 365, sign in with SYNK ID again.',
 }));
+// 포털의 「SYNK ID로 다시 로그인」 길이 부르는 단추 이름(portal.mjs reauthService)
+const REAUTH_BUTTON = { 'SYNK ID로 다시 로그인': 'Sign in again with SYNK ID', 'SYNK ID로 이어서 하기': 'Continue with SYNK ID', 'SYNK ID로 로그인': 'Sign in with SYNK ID' };
 const PLACE = { '웹': 'the web', 'PC 앱': 'the PC app' }, THEME = { '낮': 'light', '밤': 'dark', '기기 설정': 'system' };
 const RULES = [
   [/^(.+) 님$/, (_, name) => name],
@@ -90,6 +95,11 @@ const RULES = [
   [/^화면 테마: (낮|밤|기기 설정)\. 누르면 (낮|밤|기기 설정)\(으\)로 바꿔요$/, (_, now, next) => `Theme: ${THEME[now]}. Press to switch to ${THEME[next]}`],
   [/^화면 테마: (낮|밤|기기 설정)$/, (_, now) => `Theme: ${THEME[now]}`],
   [/^(.+) · SYNK 플랫폼$/, (_, page) => `${WORDS.get(page) || page} · SYNK Platform`],
+  // 포털의 다시 로그인 길 — 앞의 이름은 그 길을 부른 서비스다(Workspace, SYNK HANGUL 365, 등록된 제품 이름)
+  [/^(.+)에서 다시 확인을 요청했어요\. SYNK ID로 한 번 더 로그인해 주세요\.$/, (_, name) => `${name} asked to confirm it is you. Sign in with SYNK ID once more.`],
+  [/^(.+)에서 다시 확인을 요청했어요\. 로그인 화면으로 옮기고 있어요…$/, (_, name) => `${name} asked to confirm it is you. Taking you to sign-in…`],
+  [/^이 브라우저에서 로그아웃하지 못해 다시 로그인을 시작하지 못했어요\. (.+)로 돌아가 「(.+)」(?:을|를) 한 번 더 눌러 주세요\.$/,
+    (_, name, button) => `This browser could not sign out, so signing in again did not start. Go back to ${name} and press “${REAUTH_BUTTON[button] || button}” once more.`],
 ];
 const HANGUL = /[가-힣]/, ATTRS = ['aria-label', 'placeholder', 'title', 'alt'];
 

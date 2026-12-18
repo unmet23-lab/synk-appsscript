@@ -1,5 +1,6 @@
 import { createAccountClient } from './generated/account-client.cjs';
 import { PRODUCTS, authorizationProduct, firstPartyAuthorization, trustedConsentRedirect } from './core.mjs';
+import { mongleTrip } from './mongle-login.mjs';
 import { createPortalAccount } from './portal-account.mjs';
 import { createGoogleAccess } from './google-auth.mjs';
 import { createSignupConversion } from './social-signup-conversion.mjs';
@@ -56,12 +57,23 @@ const SIGNUP_CONFIRM_KEY = 'synk.id.signup-confirm.v1', SIGNUP_CONFIRM_TTL = 600
 // Workspace's 「SYNK ID로 다시 로그인」 (관리자 직접 부여 설계 2절 「최근 대화형 로그인 15분」): its server sends the browser to
 // ?reauth=1&next=<authorize address>. The central counts only a real sign-in, and Auth's authorize hands this page nothing but an
 // authorization_id, so this page signs this browser out first and follows next only when it is Workspace's own authorize request.
+// SYNK HANGUL 365 borrows the WORLD web client and takes the same trip after a sign-out on its device (계정 잇기 설계 D3), so a WORLD
+// request to a registered web address is followed too. The trip opens nothing new: it only signs this browser out before sign-in.
 export const REAUTH_KEY = 'synk.id.reauth.v1', REAUTH_TTL = 300000, ADMIN_REAUTH_MARK_WAIT = 4000;
 const REAUTH_FIELDS = new Set(['client_id', 'redirect_uri', 'response_type', 'state', 'code_challenge', 'code_challenge_method', 'scope']);
-const REAUTH_LINE = 'Workspace에서 다시 확인을 요청했어요. SYNK ID로 한 번 더 로그인해 주세요.';
-const REAUTH_LEAVING_TEXT = 'Workspace에서 다시 확인을 요청했어요. 로그인 화면으로 옮기고 있어요…';
+const REAUTH_PRODUCTS = new Set(['messenger', 'world']);
+// The service that asked, for its lines: Workspace, or SYNK HANGUL 365 when this tab is on that app's sign-in trip (its intent names
+// the client). Any other WORLD request is named as the registered product.
+export function reauthService(clientId, config, store, now = Date.now()) {
+  const product = authorizationProduct(clientId, config);
+  if (product === 'messenger') return { name: 'Workspace', button: '「SYNK ID로 다시 로그인」을' };
+  if (product === 'world' && mongleTrip(store, clientId, now)) return { name: 'SYNK HANGUL 365', button: '「SYNK ID로 이어서 하기」를' };
+  return { name: PRODUCTS[product] || 'SYNK 서비스', button: '「SYNK ID로 로그인」을' };
+}
+const reauthLine = ({ name }) => `${name}에서 다시 확인을 요청했어요. SYNK ID로 한 번 더 로그인해 주세요.`;
+const reauthLeavingText = ({ name }) => `${name}에서 다시 확인을 요청했어요. 로그인 화면으로 옮기고 있어요…`;
 const REAUTH_REFUSED_TEXT = '이 다시 로그인 요청이 등록된 SYNK 서비스에서 왔는지 확인하지 못해 따르지 않았어요. 사용하던 화면에서 다시 시작해 주세요.';
-const REAUTH_SIGNOUT_TEXT = '이 브라우저에서 로그아웃하지 못해 다시 로그인을 시작하지 못했어요. Workspace로 돌아가 「SYNK ID로 다시 로그인」을 한 번 더 눌러 주세요.';
+const reauthSignoutText = ({ name, button }) => `이 브라우저에서 로그아웃하지 못해 다시 로그인을 시작하지 못했어요. ${name}로 돌아가 ${button} 한 번 더 눌러 주세요.`;
 // The authorize address to leave for, or null. next was decoded once (by URLSearchParams) and is never decoded again: a doubly encoded,
 // relative or javascript: value is not an https address of this project's Auth.
 export function reauthTarget(value, config) {
@@ -71,7 +83,7 @@ export function reauthTarget(value, config) {
     if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.origin !== new URL(config.supabaseUrl).origin || url.pathname !== '/auth/v1/oauth/authorize') return null;
     if ([...params.keys()].some(key => !REAUTH_FIELDS.has(key) || params.getAll(key).length !== 1)) return null;
     const clientId = one('client_id'), scopes = (one('scope') || '').split(' ');
-    if (!clientId || authorizationProduct(clientId, config) !== 'messenger' || one('response_type') !== 'code' || !one('state') || !one('code_challenge') || one('code_challenge_method') !== 'S256') return null;
+    if (!clientId || !REAUTH_PRODUCTS.has(authorizationProduct(clientId, config)) || one('response_type') !== 'code' || !one('state') || !one('code_challenge') || one('code_challenge_method') !== 'S256') return null;
     if (!scopes.includes('openid') || new Set(scopes).size !== scopes.length || scopes.some(scope => !['openid', 'email', 'profile'].includes(scope))) return null;
     // Exactly one of the addresses registered for this client, as the consent card will check after sign-in, and only a web one:
     // an address on this device (a local company server or the PC app) is never the end of this trip.
@@ -294,12 +306,14 @@ export async function mountPortal({ config, sdk, accountFactory = createAccountC
     const target = window.top === window.self && flags.length === 1 && flags[0] === '1' && nexts.length === 1 && !entry.search ? reauthTarget(nexts[0], config) : null;
     if (!target) reauthProblem = REAUTH_REFUSED_TEXT;
     else {
-      notice(REAUTH_LEAVING_TEXT, false, false, 'pending');
+      let tabStore = null;try { tabStore = window.sessionStorage; } catch { /* named as the registered product */ }
+      const service = reauthService(target.clientId, config, tabStore, cooldownClock.now());
+      notice(reauthLeavingText(service), false, false, 'pending');
       if (await signedOutForReauth(sdk, cooldownClock)) {
         try { window.sessionStorage?.setItem(REAUTH_KEY, JSON.stringify({ v: 1, clientId: target.clientId, until: cooldownClock.now() + REAUTH_TTL, authorizationId: null })); } catch { /* the line is a courtesy; the trip still goes */ }
         location.replace(target.href);return;
       }
-      reauthProblem = REAUTH_SIGNOUT_TEXT;
+      reauthProblem = reauthSignoutText(service);
     }
   }
   const requestedView = new URL(location.href).searchParams.get('view');
@@ -774,7 +788,7 @@ export async function mountPortal({ config, sdk, accountFactory = createAccountC
     $('auth-heading').textContent = heading || ({ reset: '새 비밀번호를 정해 주세요.', 'email-change': '이메일 변경을 확인해요.' })[mode];
     $('auth-copy').textContent = mode === 'reset' ? resetCopy()
       : mode === 'email-change' ? '메일에서 연 이메일 변경 확인 링크예요. 아래 단추를 누르면 이 주소를 확인해요. 두 주소로 간 메일을 모두 확인하면 로그인 이메일이 바뀌어요.'
-      : mode === 'login' && reauthPrompt ? REAUTH_LINE : copy;
+      : mode === 'login' && reauthPrompt ? reauthLine(reauthService(reauthPrompt.clientId, config, recoveryStorage, cooldownClock.now())) : copy;
   }
   // The pair of buttons and the e-mail fields under them. The e-mail button says the same thing as the Google one
   // (「○○로 로그인」 / 「○○로 가입」) and tells whether its fields are open.
@@ -893,7 +907,9 @@ export async function mountPortal({ config, sdk, accountFactory = createAccountC
   function showConsent({ product, destination, scopes, native, webConfirm = false, expiresAt = null }) {
     let address = null;try { address = new URL(destination); } catch { /* shown as text only */ }
     // The production Care client was registered under the shared platform product.
-    $('consent-name').textContent = address?.origin === 'https://synk.im' && address.pathname === '/care/' ? 'SYNK 플레저' : PRODUCTS[product] || 'SYNK 서비스';
+    // SYNK HANGUL 365 borrows the WORLD client (계정 잇기 설계 D2): on that app's sign-in trip in this tab the card names the app.
+    $('consent-name').textContent = address?.origin === 'https://synk.im' && address.pathname === '/care/' ? 'SYNK 플레저'
+      : product === 'world' && mongleTrip(recoveryStorage, null, cooldownClock.now()) ? 'SYNK HANGUL 365' : PRODUCTS[product] || 'SYNK 서비스';
     $('consent-destination').textContent = destination;
     $('scopes').replaceChildren(...scopes.map(scope => { const li = document.createElement('li');li.textContent = ({ openid: '계정을 구분하는 정보', email: '이메일 주소', profile: '기본 프로필' })[scope] || scope;return li; }));
     const showAccountConfirm = Boolean(native || webConfirm);

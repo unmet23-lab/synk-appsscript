@@ -6,13 +6,16 @@ import { readConfig } from '../src/core.mjs';
 // Workspace's 「SYNK ID로 다시 확인」: ?reauth=1&next=<authorize address>. Synthetic DOM, SDK and storage only: no network or real credentials.
 const AUTH = 'https://auth.example.test', WEB_CALLBACK = 'https://work.example.test/api/synk-id/callback', PC_CALLBACK = 'http://127.0.0.1:43823/synk/oauth/messenger/callback';
 const LOCAL_CALLBACK = 'http://127.0.0.1:4191/api/synk-id/callback', PLATFORM_CALLBACK = 'https://id.example.test/account/client.html?product=platform';
+// The WORLD web client that SYNK HANGUL 365 borrows (계정 잇기 설계 D2 · D3).
+const WORLD_CALLBACK = 'https://id.example.test/account/client.html?product=world';
 const PORTAL = 'https://id.example.test/id/', NOW = 1800000000000;
 const PLAIN_COPY = '이메일과 비밀번호로 로그인해요. 처음이면 아래 「가입하기」를 눌러 주세요.';
 const LINE = 'Workspace에서 다시 확인을 요청했어요. SYNK ID로 한 번 더 로그인해 주세요.';
 const REFUSED = '이 다시 로그인 요청이 등록된 SYNK 서비스에서 왔는지 확인하지 못해 따르지 않았어요. 사용하던 화면에서 다시 시작해 주세요.';
 const SIGNOUT_FAILED = '이 브라우저에서 로그아웃하지 못해 다시 로그인을 시작하지 못했어요. Workspace로 돌아가 「SYNK ID로 다시 로그인」을 한 번 더 눌러 주세요.';
 const config = readConfig({ version: 1, supabaseUrl: AUTH, supabasePublishableKey: 'sb_publishable_synthetic', portalUrl: PORTAL,
-  clients: { messenger: { clientId: 'messenger-web', redirectUri: WEB_CALLBACK }, platform: { clientId: 'platform-web', redirectUri: PLATFORM_CALLBACK } },
+  clients: { messenger: { clientId: 'messenger-web', redirectUri: WEB_CALLBACK }, platform: { clientId: 'platform-web', redirectUri: PLATFORM_CALLBACK },
+    world: { clientId: 'world-web', redirectUri: WORLD_CALLBACK } },
   // Like the public config: the Workspace web client also keeps a local company server's address.
   authorizationClients: [{ product: 'messenger', clientId: 'messenger-web', redirectUris: [LOCAL_CALLBACK, WEB_CALLBACK] }, { product: 'messenger', clientId: 'messenger-pc', redirectUris: [PC_CALLBACK] },
     { product: 'world', clientId: 'world-app', redirectUris: ['synktalk://oauth/callback'] }] }, PORTAL);
@@ -202,6 +205,57 @@ test('a signed-out browser leaves at once', async t => {
   assert.deepEqual(page.calls, ['getSession']);
   assert.deepEqual(page.destinations, [['replace', authorize({ scope: 'openid profile' })]]);
   assert.equal(JSON.parse(page.store.getItem(REAUTH_KEY)).clientId, 'messenger-web');
+});
+
+// SYNK HANGUL 365 takes the same trip with the WORLD web client after a sign-out on its device (계정 잇기 설계 D3). Its intent in this tab
+// (synk.mongle.login.intent) names the app in the lines; the WORLD app address on a device is never followed.
+const WORLD_AUTHORIZE = authorize({ client_id: 'world-web', redirect_uri: WORLD_CALLBACK });
+const mongleIntent = (fields = {}) => JSON.stringify({ v: 1, state: 'm'.repeat(40), createdAt: NOW - 1000, redirectUri: WORLD_CALLBACK, clientId: 'world-web', relogin: true, ...fields });
+// The WORLD request in progress in this tab (beginOAuth's PKCE record). The app's intent names the app only while bound to it.
+const worldPending = (fields = {}) => JSON.stringify({ product: 'world', state: 'm'.repeat(40), verifier: 'v'.repeat(43), clientId: 'world-web', redirectUri: WORLD_CALLBACK, createdAt: NOW - 1000, ...fields });
+const mongleTab = (extra = {}) => memoryStore({ 'synk.mongle.login.intent': mongleIntent(), 'synk.oauth.pending.world': worldPending(), ...extra });
+
+test('reauthTarget also follows the WORLD web client that SYNK HANGUL 365 borrows, never its app address or another client\'s', () => {
+  assert.deepEqual({ ...reauthTarget(WORLD_AUTHORIZE, config) }, { href: WORLD_AUTHORIZE, clientId: 'world-web' });
+  assert.equal(reauthTarget(authorize({ client_id: 'world-app', redirect_uri: 'synktalk://oauth/callback' }), config), null);
+  assert.equal(reauthTarget(authorize({ client_id: 'world-web', redirect_uri: WEB_CALLBACK }), config), null);
+  assert.equal(reauthTarget(authorize({ client_id: 'world-web', redirect_uri: PLATFORM_CALLBACK }), config), null);
+});
+
+test('on the SYNK HANGUL 365 trip the page says that app asked, then leaves for the WORLD authorize address', async t => {
+  const page = await mount(t, { href: reauthUrl(WORLD_AUTHORIZE), session: sessionFor('account-a'), store: mongleTab() });
+  assert.deepEqual(page.calls, ['getSession', ['signOut', { scope: 'local' }], 'getSession']);
+  assert.deepEqual(page.destinations, [['replace', WORLD_AUTHORIZE]]);
+  assert.equal(JSON.parse(page.store.getItem(REAUTH_KEY)).clientId, 'world-web');
+  assert.equal(page.notice.textContent, 'SYNK HANGUL 365에서 다시 확인을 요청했어요. 로그인 화면으로 옮기고 있어요…');
+});
+
+for (const [name, store] of [
+  ['an old intent', () => mongleTab({ 'synk.mongle.login.intent': mongleIntent({ createdAt: NOW - 600001 }) })],
+  ['a SYNK LEVEL sign-in started later in this tab', () => mongleTab({ 'synk.oauth.pending.world': worldPending({ state: 'l'.repeat(40) }) })],
+  ['no intent', () => memoryStore({ 'synk.oauth.pending.world': worldPending() })],
+]) test(`a WORLD trip that is not the app's own is named as the registered product: ${name}`, async t => {
+  const page = await mount(t, { href: reauthUrl(WORLD_AUTHORIZE), store: store() });
+  assert.deepEqual(page.destinations, [['replace', WORLD_AUTHORIZE]]);
+  assert.equal(page.notice.textContent, 'SYNK LEVEL에서 다시 확인을 요청했어요. 로그인 화면으로 옮기고 있어요…');
+});
+
+test('when this browser cannot sign out, the SYNK HANGUL 365 trip stops and says to press its own button again', async t => {
+  const page = await mount(t, { href: reauthUrl(WORLD_AUTHORIZE), session: sessionFor('account-a'), sessionAfterSignOut: sessionFor('account-a'),
+    store: mongleTab() });
+  assert.deepEqual(page.destinations, []);
+  assert.equal(page.store.getItem(REAUTH_KEY), null);
+  assert.equal(page.notice.textContent, '이 브라우저에서 로그아웃하지 못해 다시 로그인을 시작하지 못했어요. SYNK HANGUL 365로 돌아가 「SYNK ID로 이어서 하기」를 한 번 더 눌러 주세요.');
+});
+
+test('back on the SYNK HANGUL 365 request the login step names that app', async t => {
+  const store = mongleTab({ [REAUTH_KEY]: mark({ clientId: 'world-web' }) });
+  const page = await mount(t, { href: `${PORTAL}?authorization_id=auth-1`, store,
+    details: { client: { id: 'world-web', name: 'SYNK LEVEL' }, redirect_uri: WORLD_CALLBACK, scope: 'openid email profile' }, approveUrl: `${WORLD_CALLBACK}&code=synthetic-code&state=${'m'.repeat(40)}` });
+  assert.equal(page.get('auth-copy').textContent, 'SYNK HANGUL 365에서 다시 확인을 요청했어요. SYNK ID로 한 번 더 로그인해 주세요.');
+  await page.submit();
+  assert.equal(page.get('consent-name').textContent, 'SYNK HANGUL 365', 'the card names the app on its trip');
+  assert.deepEqual(page.marks, [], 'the Workspace approval note is for Workspace only');
 });
 
 test('a sign-out whose server call fails still leaves once the session here is gone', async t => {
