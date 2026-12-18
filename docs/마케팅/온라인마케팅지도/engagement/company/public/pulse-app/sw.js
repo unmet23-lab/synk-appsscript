@@ -114,7 +114,9 @@
 // v104(12-16): 납품과 추가 서비스 뒤따름. 패키지마다 필요한 납품 파일, 숫자 볼 날, 맞는 추가 서비스만 펼치고 나머지는 접기(film-views.mjs · views.mjs · room-view.mjs · app.mjs · 직원 화면 · slate-screens.css),
 //   허리 위 룩과 장면 사진은 칸을 채우고 전신 사진만 통째로 담기(casting.css), 크게 보기 창이 떠 있으면 Esc가 뒤의 의뢰서 판을 닫지 않기(request-flow.mjs).
 // v105(12-18): 짧은 초대코드 — 코드 읽기 규칙 entry-code.mjs를 더하고(이름에 invite를 넣지 않는다: 셸 목록은 초대 경로를 담지 않는다는 시험 규칙), 첫 화면 다시 열기 칸이 코드와 링크를 함께 받는다.
-const CACHE = 'synk-pulse-shell-v105-entry-code-20261218';
+// v106(12-18): 1차안 룩 보드와 가편집 — 손님 1차안 판에 룩 보드 격자와 크게 보기, 소리와 함께 보기(film-views.mjs · room-view.mjs · film.css · app.mjs · i18n/en.mjs),
+//   직원 장면 구성 칸의 1차안 꾸러미와 검수 창(preview-view.mjs · views.mjs · 직원 책상 · slate-screens.css). 목록은 그대로이고 판만 올린다.
+const CACHE = 'synk-pulse-shell-v106-draft-kit-20261218';
 const BASE = '/pulse-app/';
 const FILES = ['production.css','preview.css','production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','index.html','app.css','casting.css','casting-view.mjs','casting-catalog.mjs','films-view.mjs','assets/casting/m03.webp','app.mjs','entry-handoff.mjs','views.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','manifest.webmanifest','assets/brand-pulse.webp','assets/InterTight.woff2','assets/SYNKLatin-Regular.woff2','assets/SYNKLatin-SemiBold.woff2','assets/SYNKLatin-Bold.woff2','assets/DMMono.ttf','assets/stage/hero-camera.webp','assets/stage/stage-strategy.webp','assets/stage/stage-direction.webp','assets/stage/stage-concepts.webp','assets/stage/stage-storyboard.webp','assets/stage/stage-review.webp','assets/stage/stage-history.webp','icons/icon-192.png','icons/icon-512.png'].map(name=>BASE+name);
 // 11-03 아이돌 두 팀 여덟 명 · 12-08 아이돌 2호 두 팀 여덟 명도 셸에 둔다.

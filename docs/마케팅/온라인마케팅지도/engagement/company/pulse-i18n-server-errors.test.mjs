@@ -54,6 +54,8 @@ const MODULES=[
   {file:'pulse-sales-upload.mjs',scope:['decodeFileName','receiveUpload']},
   // 문의 사진(운영 조각 8-B): 손님 문의 보내기(support의 photos)와 사진 올리기가 부르는 확인 — 모두 손님 길이다.
   {file:'pulse-message-photos.mjs',scope:'*'},
+  // 1차안 꾸러미(12-18): 손님이 룩 보드 · 가편집 칸에 다는 의견 검사(submit_draft_review가 부른다). 꾸러미 저장 · 사본 · 번역 검사는 직원 길이다.
+  {file:'pulse-draft-kit.mjs',scope:['said','readPartReviews']},
   {file:'pulse-feedback-rounds.mjs',scope:['text','seconds','requiredId','currentPreview','findDraft','applyFeedbackRoundAction'],
     actions:{customer:['save_feedback_draft','remove_feedback_draft_item','submit_feedback_round'],staff:['classify_feedback_round']},staffFlags:['staff'],
     exclude:{'수정 범위는 담당자만 정리할 수 있어요.':'직원 액션(분류)을 부를 때의 역할 막음','의견 초안과 보내기는 고객 화면에서만 할 수 있어요.':'직원이 손님 액션을 부를 때'}},

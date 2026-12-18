@@ -1,0 +1,175 @@
+'use strict';
+
+// PULSE 1차안 드라이브 가져오기(12-18 설계 docs/마케팅/PULSE_의뢰흐름_20261104/룩보드_가편집_드라이브_설계_20261218.md 6절).
+// 임시 폴더를 드라이브 뿌리로 삼고, 임시 폴더에 띄운 회사 서버(합성 의뢰 하나)에 대고 돈다. 운영 작업실 · 실제 구글 드라이브는 건드리지 않는다.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const 드라이브 = require('../tools/PULSE드라이브.js');
+const 의뢰 = require('../tools/PULSE의뢰.js');
+const { Workspace } = require('../tools/작업실예약.js');
+const 회사 = path.join(__dirname, '..', 'docs', '마케팅', '온라인마케팅지도', 'engagement', 'company');
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+const 그림 = (꼬리) => Buffer.concat([png, Buffer.from(String(꼬리))]);
+const wav = (tail = 0) => Buffer.concat([Buffer.from('RIFF'), Buffer.from([36, 0, 0, 0]), Buffer.from('WAVEfmt '), Buffer.alloc(24, tail)]);
+const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(12)]);
+const ANSWERS = { name: '합성 탄산수', kind: 'food', channels: ['shorts'], package: 's15', audience: '운동 끝나고 목마른 20대', oneThing: '한 캔에 맛이 다섯 번 바뀐다', action: 'buy', screenText: '다섯 가지 맛, 톡.', avoid: [], win: 'story', refs: [], models: [], modelChoice: 'ask', date: '', dateFree: true, approver: 'one', contactName: '김합성', company: '합성 음료', email: 'buyer@pulse-synthetic.test', phone: '', consent: true, rights: true, slots: {} };
+
+test('뿌리 찾기: 환경 변수가 먼저, 「내 드라이브」 가운데 폴더가 있는 하나, 둘이면 쓰지 않는다. 폴더 명령은 세 칸과 넣는 법을 만든다', () => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-drive-root-'));
+  try {
+    const a = path.join(방, 'A', '내 드라이브'), b = path.join(방, 'B', '내 드라이브');
+    fs.mkdirSync(a, { recursive: true });fs.mkdirSync(b, { recursive: true });
+    assert.deepEqual(드라이브.뿌리찾기({ env: {}, 후보: [a, b] }), { 없음: true });
+    assert.throws(() => 드라이브.폴더('P-2026-AB12', { env: {}, 후보: [a, b] }), /SYNK_PULSE_DRIVE/, '내 드라이브가 둘이면 만들지 않는다');
+    const r = 드라이브.폴더('P-2026-AB12', { env: {}, 후보: [a] });
+    for (const 칸 of ['룩보드', '가편집', '자료']) assert.ok(fs.statSync(path.join(r.방, 칸)).isDirectory());
+    const 안내 = fs.readFileSync(path.join(r.방, '넣는 법.txt'), 'utf8');
+    assert.match(안내, /공유 링크는 손님에게 보내지 말아/);assert.doesNotMatch(안내, /[·—]/, '안내에는 기록용 가운뎃점과 줄표를 쓰지 않는다');
+    assert.equal(드라이브.뿌리찾기({ env: {}, 후보: [a, b] }).뿌리, path.join(a, 드라이브.뿌리이름));
+    fs.mkdirSync(path.join(b, 드라이브.뿌리이름));
+    assert.ok(드라이브.뿌리찾기({ env: {}, 후보: [a, b] }).여럿, '두 드라이브에 다 있으면 고르지 않는다');
+    assert.equal(드라이브.뿌리찾기({ env: { SYNK_PULSE_DRIVE: b }, 후보: [a] }).뿌리, path.resolve(b));
+    assert.throws(() => 드라이브.폴더('P-26-1', { env: {}, 후보: [a] }), /번호 꼴/);
+    // 같은 번호로 시작하는 폴더가 있으면 새로 만들지 않고 그 폴더를 쓴다. 둘 이상이면 멈춘다(카본 C1)
+    const 뿌리a = path.join(a, 드라이브.뿌리이름);fs.mkdirSync(path.join(뿌리a, 'P-2026-CD34 합성 탄산수'), { recursive: true });
+    assert.equal(path.basename(드라이브.폴더('P-2026-CD34', { env: {}, 후보: [a] }).방), 'P-2026-CD34 합성 탄산수');
+    assert.ok(!fs.existsSync(path.join(뿌리a, 'P-2026-CD34')));
+    fs.mkdirSync(path.join(뿌리a, 'P-2026-CD34 (1)'));
+    assert.throws(() => 드라이브.폴더('P-2026-CD34', { env: {}, 후보: [a] }), /둘 이상/);
+    assert.deepEqual(['질감_벽.png', '색감 2.jpg', '색.png', '조명.png', '빛 새벽.png', '하늘.png'].map(드라이브.갈래), ['texture', 'color', 'color', 'light', 'light', 'mood']);
+  } finally { fs.rmSync(방, { recursive: true, force: true }); }
+});
+
+test('가져오기: 보이기만은 올리지 않고, 실행은 룩 보드 · 가편집 · 자료를 올려 꾸러미에 더한다. 같은 내용은 다시 올리지 않고, 뺀 그림은 돌아오지 않는다', async (t) => {
+  const { createCompanyApp } = await import(path.join(회사, 'server.mjs').replace(/\\/g, '/').replace(/^([A-Za-z]):/, 'file:///$1:'));
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-drive-tool-'));
+  const app = createCompanyApp({ dataDir: path.join(방, 'server'), clientIntakeDir: path.join(방, 'inbox'), host: '127.0.0.1', port: 0, origin: 'http://127.0.0.1:0', allowTestHost: true, schedule: false, workNotificationsEnabled: false, webPushEnabled: false, synkIdentityConfig: null, synkCustomerIdentityConfig: null, pulseRequestFreeBytes: async () => 100 * 1024 ** 3 });
+  const address = await app.start(), base = 'http://127.0.0.1:' + address.port;
+  t.after(async () => { await app.stop(); fs.rmSync(방, { recursive: true, force: true }); });
+  const admin = app.store.createUser({ name: '관리자', email: 'founder@pulse-synthetic.test', role: 'admin' });
+  const token = app.store.mint('session', admin.id, { csrfToken: 'staff-csrf' }, 120);
+  const jar = [];
+  const call = async (p, body, csrf = '') => { const r = await fetch(base + p, { method: 'POST', headers: { Origin: app.origin, 'Content-Type': 'application/json', ...(jar.length ? { Cookie: jar.join('; ') } : {}), ...(csrf ? { 'X-Pulse-CSRF': csrf } : {}) }, body: JSON.stringify(body) }); for (const line of r.headers.getSetCookie?.() || []) jar.push(line.split(';')[0]); return r.json(); };
+  const draft = (await call('/pulse/api/request/start', {})).draft;
+  const sent = await call('/pulse/api/request/submit', { answers: ANSWERS }, draft.csrf);
+  const 보낸 = [];let 가짜409 = 0;
+  const ws = new Workspace(app.origin, { base, fetchImpl: async (url, init = {}) => { 보낸.push({ url: String(url), method: init.method || 'GET', body: typeof init.body === 'string' ? init.body : '' }); if (가짜409 > 0 && init.method === 'POST' && /studio\/media$/.test(String(url))) { 가짜409--; return new Response(JSON.stringify({ error: '판 번호가 바뀌었어요.' }), { status: 409, headers: { 'content-type': 'application/json' } }); } return fetch(url, init); } });
+  await ws.useSession(token);
+  const 줄들 = await 의뢰.목록(ws);
+  // 드라이브(임시 폴더): 룩보드 셋(하나는 설명) · 가편집 둘(늦은 것이 소리) · 자료 영상 하나 · 받지 않는 형식 · 바로가기 · 숨김
+  const 뿌리 = path.join(방, 'drive'), 칸 = (이름) => path.join(뿌리, `${sent.number} 합성 탄산수`, 이름);
+  for (const 이름 of ['룩보드', '가편집', '자료']) fs.mkdirSync(칸(이름), { recursive: true });
+  fs.writeFileSync(path.join(칸('룩보드'), '질감_유리.png'), 그림('a'));fs.writeFileSync(path.join(칸('룩보드'), '질감_유리.txt'), '﻿거친 유리 질감\r\n둘째 줄은 쓰지 않는다');
+  fs.writeFileSync(path.join(칸('룩보드'), '조명.png'), 그림('b'));fs.writeFileSync(path.join(칸('룩보드'), '하늘.png'), 그림('c'));
+  fs.writeFileSync(path.join(칸('룩보드'), '메모.gdoc'), '{}');fs.writeFileSync(path.join(칸('룩보드'), '.숨김.png'), 그림('h'));fs.writeFileSync(path.join(칸('룩보드'), '설명서.pdf'), 'pdf');
+  fs.writeFileSync(path.join(칸('가편집'), '옛소리.wav'), wav(1));
+  const 지금 = Date.now() + 5 * 60 * 1000; // 1분 미루기를 지나 보이게 시계를 앞으로
+  const 새소리 = path.join(칸('가편집'), '가편집_v2.wav');fs.writeFileSync(새소리, wav(2));fs.utimesSync(새소리, new Date(지금 - 120000), new Date(지금 - 120000));
+  fs.writeFileSync(path.join(칸('자료'), '컷1.mp4'), mp4);
+  const 꾸러미 = () => app.store.get('clientProjects', sent.projectId).studio.draftKit;
+  const 자료수 = () => app.store.get('clientProjects', sent.projectId).studio.assets.length;
+  const 장부방 = path.join(방, 'ledger'), 옵션 = { 뿌리, 방: 장부방, 지금 };
+
+  // 보이기만: POST 없음
+  const 보기 = await 드라이브.가져오기(ws, 줄들, 옵션);
+  assert.equal(보낸.filter((x) => x.method === 'POST').length, 0, '보이기만은 아무것도 올리지 않는다');
+  assert.equal(보기.할일.length, 5, '룩보드 셋, 가장 늦은 가편집 하나, 자료 하나');
+  assert.ok(보기.건너뜀.some((s) => /설명서\.pdf: 받지 않는 형식/.test(s)));
+
+  // 실행
+  const r = await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true });
+  assert.equal(r.가져옴, 5);assert.equal(r.더함, 3);assert.equal(r.소리, true);assert.deepEqual(r.실패, []);
+  const kit = 꾸러미(), 이름 = (id) => app.store.get('clientProjects', sent.projectId).studio.assets.find((a) => a.id === id)?.fileName;
+  assert.deepEqual(kit.look.map((x) => [이름(x.assetId), x.aspect, x.note]), [['조명.png', 'light', ''], ['질감_유리.png', 'texture', '거친 유리 질감'], ['하늘.png', 'mood', '']], '이름 순서, 앞머리 갈래, 같은 이름 .txt의 첫 줄');
+  assert.equal(이름(kit.sound.assetId), '가편집_v2.wav', '가장 늦게 바뀐 소리 하나');
+  assert.ok(app.store.get('clientProjects', sent.projectId).studio.assets.some((a) => a.fileName === '컷1.mp4'), '자료는 올리기만');
+  assert.ok(!보낸.some((x) => /drive\.google|googleusercontent/.test(x.url)), '드라이브 공개 링크를 쓰지 않는다');
+
+  // 다시: 같은 내용은 올리지 않고 꾸러미도 그대로
+  const 전자료 = 자료수(), 전판 = 꾸러미().revision;
+  const 원래읽기 = fs.readFileSync;let 읽음 = 0;
+  fs.readFileSync = function (p, ...rest) { if (String(p).startsWith(뿌리)) 읽음++; return 원래읽기.call(this, p, ...rest); };
+  let 다시;try { 다시 = await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true }); } finally { fs.readFileSync = 원래읽기; }
+  assert.equal(다시.가져옴, 0);assert.equal(자료수(), 전자료);assert.equal(꾸러미().revision, 전판);
+  assert.equal(읽음, 0, '크기와 수정 시각이 그대로인 파일은 지문 기억으로 견주고 다시 읽지 않는다(드라이브 스트리밍 모드의 내려받기)');
+  assert.ok(Object.keys(JSON.parse(fs.readFileSync(path.join(장부방, '지문.json'), 'utf8'))).length >= 5);
+
+  // 직원이 앱에서 한 장을 빼면 다음 회차에 돌아오지 않는다
+  const 프로젝트 = (await ws.get(`/api/client-projects/${sent.projectId}/studio`)).project, 남길 = 프로젝트.studio.draftKit.look.filter((x) => 이름(x.assetId) !== '하늘.png');
+  await ws.post(`/api/client-projects/${sent.projectId}/studio`, { revision: 프로젝트.revision, action: 'draft_kit_save', look: 남길.map(({ trMissing: _t, ...x }) => x), sound: 프로젝트.studio.draftKit.sound });
+  await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true });
+  assert.deepEqual(꾸러미().look.map((x) => 이름(x.assetId)), ['조명.png', '질감_유리.png']);
+  {const 지금본 = (await ws.get(`/api/client-projects/${sent.projectId}/studio`)).project;
+   await ws.post(`/api/client-projects/${sent.projectId}/studio`, { revision: 지금본.revision, action: 'draft_kit_save', look: 지금본.studio.draftKit.look.map(({ trMissing: _t, ...x }) => x), sound: null });}
+  await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true });
+  assert.equal(꾸러미().sound, null, '직원이 뺀 가편집 소리는 다음 회차에 돌아오지 않는다');
+
+  // 같은 이름의 그림을 새 내용으로 바꾸면 그 장의 그림만 갈아 끼운다(갈래 · 설명 유지)
+  {const 지금본 = (await ws.get(`/api/client-projects/${sent.projectId}/studio`)).project, look = 지금본.studio.draftKit.look.map(({ trMissing: _t, ...x }) => x);look[1].note = '작업실에서 고친 설명';
+   await ws.post(`/api/client-projects/${sent.projectId}/studio`, { revision: 지금본.revision, action: 'draft_kit_save', look, sound: null });}
+  const 옛id = 꾸러미().look[1].assetId;
+  fs.writeFileSync(path.join(칸('룩보드'), '질감_유리.png'), 그림('a2'));
+  const 갈이 = await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true });
+  assert.equal(갈이.가져옴, 1);
+  const 장 = 꾸러미().look[1];assert.notEqual(장.assetId, 옛id);assert.equal(이름(장.assetId), '질감_유리.png');assert.equal(장.aspect, 'texture');assert.equal(장.note, '작업실에서 고친 설명', '같은 이름 .txt가 있어도 갈아 끼울 때는 작업실 설명을 지킨다');
+
+  // 서버가 거절한 파일(속이 PNG가 아님)은 장부에 남고, 바뀌기 전에는 다시 올리지 않는다
+  fs.writeFileSync(path.join(칸('룩보드'), '깨진.png'), Buffer.from('not a png at all'));
+  const 거절 = await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true });
+  assert.equal(거절.실패.length, 1);assert.match(거절.실패[0], /깨진\.png/);
+  const 올림수 = () => 보낸.filter((x) => x.method === 'POST' && /studio\/media$/.test(x.url)).length, 전올림 = 올림수();
+  const 또 = await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true });
+  assert.equal(또.실패.length, 0);assert.equal(올림수(), 전올림, '같은 파일은 다시 올리지 않는다');
+  assert.equal(또.묵힘.length, 1);assert.match(또.묵힘[0], /깨진\.png: .+/, '거절된 채 남은 파일은 까닭과 함께 회차마다 보인다');
+  assert.ok(JSON.parse(fs.readFileSync(path.join(장부방, '실패.json'), 'utf8'))[`${path.basename(path.dirname(칸('룩보드')))}/룩보드/깨진.png`].까닭);
+  // 409(올리는 사이 판 번호가 바뀜)가 두 번 나면 장부에 넣지 않고 다음 회차로 미룬다(CC2)
+  fs.writeFileSync(path.join(칸('자료'), '판번호.png'), 그림('rev'));가짜409 = 2;
+  const 충돌 = await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true });
+  assert.equal(충돌.실패.length, 0);assert.ok(충돌.미룸 >= 1);assert.equal(가짜409, 0);
+  const 다음 = await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true });
+  assert.equal(다음.가져옴, 1, '다음 회차에 다시 올린다');
+
+  // 1분 안에 바뀐 파일은 미룬다. 잠금이 잡혀 있으면 회차를 건너뛴다.
+  fs.writeFileSync(path.join(칸('자료'), '방금.png'), 그림('now'));
+  const 미룸 = await 드라이브.가져오기(ws, 줄들, { 뿌리, 방: 장부방, 실행: true, 지금: Date.now() });
+  assert.ok(미룸.미룸 >= 1);assert.ok(!app.store.get('clientProjects', sent.projectId).studio.assets.some((a) => a.fileName === '방금.png'));
+  fs.writeFileSync(path.join(장부방, '잠금'), '1');
+  const 잠김 = await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true });
+  assert.equal(잠김.알림, '다른 회차가 가져오는 중');
+  fs.rmSync(path.join(장부방, '잠금'));
+
+  // 회차 상한: 파일 하나만 허락하면 하나만 올리고 나머지는 미룬다
+  fs.writeFileSync(path.join(칸('자료'), '추가1.png'), 그림('x1'));fs.writeFileSync(path.join(칸('자료'), '추가2.png'), 그림('x2'));
+  const 상한 = await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true, 한도: { 파일: 1, 바이트: 1e9, 시간: 60000 } });
+  assert.equal(상한.가져옴, 1);assert.ok(상한.미룸 >= 1);
+
+  // 룩 보드 빈자리만큼만 더한다: 두 장이 있는 꾸러미에 일곱 장을 넣으면 여섯 장만 들어가 여덟 장이 된다(CC6)
+  for (let i = 0; i < 7; i++) fs.writeFileSync(path.join(칸('룩보드'), `분위기${i}.png`), 그림(`m${i}`));
+  const 빈자리 = await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true });
+  assert.equal(꾸러미().look.length, 8);assert.equal(빈자리.더함, 6);assert.deepEqual(빈자리.실패, []);
+  // 가편집 칸에 받는 중인 새 소리가 있으면 그 회차는 옛 소리로 덮지 않는다(카본 C2)
+  {const 지금본 = (await ws.get(`/api/client-projects/${sent.projectId}/studio`)).project;
+   await ws.post(`/api/client-projects/${sent.projectId}/studio`, { revision: 지금본.revision, action: 'draft_kit_save', look: 지금본.studio.draftKit.look.map(({ trMissing: _t, ...x }) => x), sound: null });}
+  const 셋째 = path.join(칸('가편집'), '가편집_v3.wav');fs.writeFileSync(셋째, wav(3));fs.utimesSync(셋째, new Date(지금 - 120000), new Date(지금 - 120000));
+  const 받는중 = path.join(칸('가편집'), '가편집_v4.wav');fs.writeFileSync(받는중, wav(4));fs.utimesSync(받는중, new Date(지금 - 10000), new Date(지금 - 10000));
+  const 덮기 = await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true });
+  assert.equal(덮기.소리, false);assert.equal(꾸러미().sound, null, '받는 중인 소리가 있으면 남은 소리로 바꾸지 않는다');
+  fs.rmSync(받는중);
+  // 같은 번호 폴더가 둘이면(복사본) 어느 쪽도 올리지 않고 알린다(카본 C1)
+  const 복사 = path.join(뿌리, `${sent.number} 합성 탄산수 - 복사본`, '룩보드');fs.mkdirSync(복사, { recursive: true });fs.writeFileSync(path.join(복사, '다른의뢰.png'), 그림('other'));
+  const 전올림2 = 올림수(), 겹침 = await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true });
+  assert.equal(올림수(), 전올림2);assert.equal(겹침.건너뜀.filter((s) => s.includes('같은 번호 폴더가 둘 이상')).length, 1);
+  fs.rmSync(path.dirname(복사), { recursive: true, force: true });
+  // 사진 상품은 가편집 소리를 올리지 않고 알린다(카본 C4)
+  {const raw = app.store.get('clientProjects', sent.projectId);raw.studio.request.answers.package = 'photo';app.store.put('clientProjects', sent.projectId, raw);}
+  const 사진 = await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true });
+  assert.ok(사진.건너뜀.some((s) => /가편집: 사진 상품이라/.test(s)));assert.ok(!app.store.get('clientProjects', sent.projectId).studio.assets.some((a) => a.fileName === '가편집_v3.wav'), '사진 상품은 소리를 올리지 않는다');
+  // 작업실에 없는 번호 폴더는 건너뛴다
+  fs.mkdirSync(path.join(뿌리, 'P-2026-FFFF', '룩보드'), { recursive: true });
+  const 없음 = await 드라이브.가져오기(ws, 줄들, { ...옵션, 실행: true });
+  assert.ok(없음.건너뜀.includes('P-2026-FFFF: 작업실에 없는 의뢰'));
+});

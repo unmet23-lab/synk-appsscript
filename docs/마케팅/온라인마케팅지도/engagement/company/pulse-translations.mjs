@@ -114,11 +114,15 @@ export function translationStaffView(studio,row,locale){
 // 손님 보기: 직원 글을 번역으로 바꾸고 담당자 이름을 영문 표시 이름으로. 한국어면 그대로 돌려준다.
 // producer는 프로젝트 머리의 담당자 이름, staffName은 직원 글마다 저장된 작성자 이름을 옮기는 함수(없으면 모두 producer — 옛 부르는 쪽).
 // 손님 보기의 장면 카드와 보낸 판 사본에서 굳힌 번역 칸(tr)을 뗀다. 뗄 것이 없으면 같은 객체를 돌려준다.
+// 보낸 판의 룩 보드 · 가편집 소리(12-18)도 굳힌 번역(tr)을 쓴다: 지금 손님 언어의 것이면 설명(note)을 바꾸고, 어느 언어든 tr은 뗀다.
+const kitNote=(value,locale)=>{if(!object(value))return value;const {tr,...rest}=value,said=locale&&object(tr)&&tr.locale===locale&&typeof tr.note==='string'&&tr.note.trim()?tr.note:null;return said?{...rest,note:said}:rest;};
+const kitRound=(round,locale)=>({...round,...(Array.isArray(round.look)?{look:round.look.map(item=>kitNote(item,locale))}:{}),...(object(round.sound)?{sound:kitNote(round.sound,locale)}:{})});
+const kitFrozen=round=>object(round)&&((Array.isArray(round.look)&&round.look.some(item=>object(item)&&Object.hasOwn(item,'tr')))||object(round.sound)&&Object.hasOwn(round.sound,'tr'));
 function withoutFrozen(project){
   const studio=project.studio,has=list=>Array.isArray(list)&&list.some(scene=>object(scene)&&Object.hasOwn(scene,'tr'));
-  if(!object(studio)||!has(studio.scenes)&&!(studio.request?.rounds||[]).some(round=>has(round?.scenes)))return project;
+  if(!object(studio)||!has(studio.scenes)&&!(studio.request?.rounds||[]).some(round=>has(round?.scenes)||kitFrozen(round)))return project;
   const strip=list=>Array.isArray(list)?list.map(scene=>{if(!object(scene))return scene;const {tr:_tr,...rest}=scene;return rest;}):list;
-  return {...project,studio:{...studio,...(Array.isArray(studio.scenes)?{scenes:strip(studio.scenes)}:{}),...(object(studio.request)&&Array.isArray(studio.request.rounds)?{request:{...studio.request,rounds:studio.request.rounds.map(round=>object(round)?{...round,scenes:strip(round.scenes)}:round)}}:{})}};
+  return {...project,studio:{...studio,...(Array.isArray(studio.scenes)?{scenes:strip(studio.scenes)}:{}),...(object(studio.request)&&Array.isArray(studio.request.rounds)?{request:{...studio.request,rounds:studio.request.rounds.map(round=>object(round)?{...kitRound(round,null),scenes:strip(round.scenes)}:round)}}:{})}};
 }
 export function localizeCustomerProject(project,{map,locale,text:tx,producer,staffName=()=>producer}){
   // 보낸 판 사본에 굳힌 번역(tr)은 어느 언어로 보든 손님 보기에 남기지 않는다(Fable 구현 검수 CB4 — 한국어 길은 번역 없이 그대로 돌려주던 곳).
@@ -154,7 +158,7 @@ export function localizeCustomerProject(project,{map,locale,text:tx,producer,sta
           options:(d.options||[]).map(option=>({...option,name:pick(`option:${option.id}:name`,option.name),sentence:pick(`option:${option.id}:sentence`,option.sentence),why:pick(`option:${option.id}:why`,option.why),...(option.filmNote!==undefined?{filmNote:pick(`option:${option.id}:filmNote`,option.filmNote)}:{}),flow:(option.flow||[]).map((line,index)=>({...line,text:pick(`option:${option.id}:flow:${index}`,line.text)}))})),
           ...(object(d.prior)?{prior:{...d.prior,names:(d.prior.names||[]).map((name,index)=>Array.isArray(d.prior.ids)&&d.prior.ids[index]?pick(`option:${d.prior.ids[index]}:name`,name):name),...(d.prior.by!==undefined?{by:staffName(d.prior.by)}:{})}}:{})};
       }
-      if(Array.isArray(request.rounds))r.rounds=request.rounds.map(round=>({...round,oneLine:pick(`round:${round.round}:oneLine`,round.oneLine),note:pick(`round:${round.round}:note`,round.note),...by(round.by),...(Array.isArray(round.scenes)?{scenes:round.scenes.map(ref=>object(ref)&&typeof ref.title==='string'?{...plain(ref),title:sceneText(ref,'title'),...(typeof ref.description==='string'?{description:sceneText(ref,'description')}:{})}:ref)}:{})}));
+      if(Array.isArray(request.rounds))r.rounds=request.rounds.map(round=>({...kitRound(round,locale),oneLine:pick(`round:${round.round}:oneLine`,round.oneLine),note:pick(`round:${round.round}:note`,round.note),...by(round.by),...(Array.isArray(round.scenes)?{scenes:round.scenes.map(ref=>object(ref)&&typeof ref.title==='string'?{...plain(ref),title:sceneText(ref,'title'),...(typeof ref.description==='string'?{description:sceneText(ref,'description')}:{})}:ref)}:{})}));
       // 작업 소식(손님 보기는 이미 올린 것만 — requestView): 글을 확인한 번역으로.
       if(Array.isArray(request.progress))r.progress=request.progress.map(item=>object(item)&&typeof item.text==='string'?{...item,text:pick(`progress:${item.id}:text`,item.text)}:item);
       if(request.confirmedBy!==undefined)r.confirmedBy=staffName(request.confirmedBy);

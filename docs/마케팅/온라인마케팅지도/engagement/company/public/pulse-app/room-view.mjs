@@ -188,6 +188,8 @@ export function lookOf(modelId,{outfit='',hair=''}={}){
 // 「옷 스트라이프 원피스 · 머리 맡김」 — 고른 카드 · 글 콘티 · 일지 · 방향 화면 요약이 같은 한 줄을 쓴다.
 export const lookLine=look=>t('옷 {outfit} · 머리 {hair}',{outfit:look.outfitLabel?t(look.outfitLabel):t('맡김'),hair:look.hairLabel?t(look.hairLabel):t('맡김')});
 const assetUrl=asset=>asset?.media?.url||asset?.url||'';
+// 룩 보드 그림의 갈래(서버 pulse-draft-kit.mjs LOOK_ASPECTS와 같은 넷). 화면 이름은 film-views.mjs가 붙인다.
+export const LOOK_ASPECTS=['texture','color','light','mood'];
 function slotsWithFiles(answers,files=[]){const slots={...(answers.slots||{})};for(const file of files){slots[file.slot]={...slots[file.slot],files:[...(slots[file.slot]?.files||[]),file]};}return slots;}
 const filled=r=>({...emptyAnswers(),...(r?.answers||{}),slots:slotsWithFiles(r?.answers||{},r?.files)});
 // 영상이 도착한 상태면 고객 방 스크린에 그 영상을 소리 없이 튼다.
@@ -349,7 +351,13 @@ export function draftModel(p){
   // 확인을 마친 판은 의견이 없는 컷을 「좋아요」로 둔다. 아직 열린 판에는 없다(그 판의 반응은 화면이 쥔다).
   const reviews=round.feedbackAt||round.approvedAt?(st.sceneReviews||[]).filter(review=>review?.author==='customer'&&review.round===round.round):[];
   const sentOf=scene=>{if(!round.feedbackAt&&!round.approvedAt)return null;const last=reviews.filter(review=>review.sceneId===scene.id).at(-1);return last?{react:last.status==='changes'?'fix':'ok',note:String(last.text||'')}:round.approvedAt?{react:'ok',note:''}:null;};
-  return {round:round.round,kind:round.kind,oneLine:round.oneLine,note:round.note||'',approved:!!round.approvedAt,feedbackAt:round.feedbackAt||'',...(r.answers?.package==='photo'&&round.kind==='images'?{photo:true}:{}),model:modelCard(modelId),...(persona?{persona}:{}),...(showLook?{look}:{}),ratio:ratioOf({channels:r.answers?.channels||[]}),
+  // 1차안 꾸러미(12-18 룩 보드 · 가편집 소리): 대표가 승인한 판에 굳힌 칸. 룩 보드는 board로 싣는다(look은 위의 모델 옷 · 머리가 쓴다).
+  // 손님 보기 자산에 있는 것만 그리고, 사진 상품은 소리를 그리지 않는다. 잠긴 판의 칸마다 보낸 표시는 판의 parts(없으면 확인을 마친 판은 「좋아요」).
+  const assetOf=id=>(st.assets||[]).find(asset=>asset.id===id),partSent=part=>{if(!round.feedbackAt&&!round.approvedAt)return null;const last=(Array.isArray(round.parts)?round.parts:[]).find(value=>value?.part===part);return last?{react:last.status==='changes'?'fix':'ok',note:String(last.text||'')}:round.approvedAt?{react:'ok',note:''}:null;};
+  const items=(Array.isArray(round.look)?round.look:[]).map(item=>({id:String(item?.id||''),aspect:LOOK_ASPECTS.includes(item?.aspect)?item.aspect:'mood',note:typeof item?.note==='string'?item.note:'',src:assetUrl(assetOf(item?.assetId))})).filter(item=>item.src);
+  const soundSrc=round.sound&&r.answers?.package!=='photo'?assetUrl(assetOf(round.sound.assetId)):'';
+  const board=items.length?{items,...(partSent('look')?{sent:partSent('look')}:{})}:null,sound=soundSrc?{src:soundSrc,note:typeof round.sound.note==='string'?round.sound.note:'',...(partSent('sound')?{sent:partSent('sound')}:{})}:null;
+  return {round:round.round,kind:round.kind,oneLine:round.oneLine,note:round.note||'',approved:!!round.approvedAt,feedbackAt:round.feedbackAt||'',...(r.answers?.package==='photo'&&round.kind==='images'?{photo:true}:{}),model:modelCard(modelId),...(persona?{persona}:{}),...(showLook?{look}:{}),...(board?{board}:{}),...(sound?{sound}:{}),ratio:ratioOf({channels:r.answers?.channels||[]}),
     cuts:scenes.map(scene=>({id:scene.id,revision:scene.revision,seconds:Number(scene.duration)||3,what:scene.description||scene.title||'',say:scene.narration||'',text:scene.screenText||'',src:round.kind==='images'?scene.media?.url||assetSrc(scene)||scene.imageUrl||'':'',...(sentOf(scene)?{sent:sentOf(scene)}:{})}))};
 }
 // ── 작업 소식(운영 조각 4 · 설계 S1) ──
@@ -688,6 +696,15 @@ const seatWhen=day=>{const m=/^\d{4}-(\d{2})-(\d{2})$/.exec(day||'');return m?`$
 // 1차안 대표 검수(12-18): 직원 보기의 검수 대기 판을 검수 창이 그릴 꼴로. 컷은 손님 방과 같은 순서(사본 순서)이고, 그림은 장면 이미지 판일 때만 붙는다.
 // 요청한 뒤 직원이 그 장면을 고쳤거나 지웠으면 changed — 대표는 손님이 받을 사본을 보지만, 지금 장면과 달라졌다는 것을 안다.
 // tr은 영어 같은 손님 언어 프로젝트에서 손님이 실제로 받을 번역(카본 설계 검토 A4).
+// 대기 판의 꾸러미 사본 → 검수 창 꼴. 그림 · 소리 주소는 직원 보기 자산에서 찾는다(직원 화면이라 갈래 이름은 한국어 그대로).
+const KIT_LOOK_NAME={texture:'질감',color:'색감',light:'조명',mood:'분위기'}; // i18n-skip
+function kitOfPending(pending,st,assets){
+  const url=id=>assetUrl(assets.find(asset=>asset.id===id));
+  const board=(Array.isArray(pending.look)?pending.look:[]).map(item=>({aspect:KIT_LOOK_NAME[item?.aspect]||KIT_LOOK_NAME.mood,note:String(item?.note||''),tr:item?.tr?.note||'',src:url(item?.assetId)})).filter(item=>item.src);
+  const sound=pending.sound&&url(pending.sound.assetId)?{src:url(pending.sound.assetId),note:String(pending.sound.note||''),tr:pending.sound.tr?.note||''}:null;
+  const changed=Number.isSafeInteger(pending.kitRevision)&&Number(st.draftKit?.revision||0)!==pending.kitRevision;
+  return {...(board.length?{board}:{}),...(sound?{sound}:{}),...(changed&&pending.status==='waiting'?{kitChanged:true}:{})};
+}
 export function pendingOf(pending,p){
   const st=p?.studio||{},assets=st.assets||[],live=new Map((st.scenes||[]).map(scene=>[scene.id,scene]));
   // 기다리는 사이 손님이 앞 판에 답했으면(요청 때의 앞 판 · 손님 답과 지금이 다르면) 서버가 승인을 409로 막는다 — 화면도 그 판을 「다시 요청할 판」으로 읽는다(구현 검수 CA6).
@@ -696,7 +713,9 @@ export function pendingOf(pending,p){
   return {id:pending.id,kind:pending.kind,status:pending.status,...(stale?{stale:true}:{}),oneLine:pending.oneLine||'',note:pending.note||'',submittedBy:pending.submittedBy||'',submittedAt:pending.submittedAt||'',
     ...(pending.translation?{translation:{oneLine:pending.translation.oneLine||'',note:pending.translation.note||''}}:{}),
     ...(pending.status==='returned'?{returnNote:pending.returnNote||'',returnedBy:pending.returnedBy||'',returnedAt:pending.returnedAt||''}:{}),
-    cuts:(pending.scenes||[]).map(snap=>{const now=live.get(snap.id);return {id:snap.id,title:snap.title||'',seconds:Number(snap.duration)||3,what:snap.description||snap.title||'',say:snap.narration||'',text:snap.screenText||'',src:src(snap),...(snap.tr?{tr:{title:snap.tr.title||'',what:snap.tr.description||''}}:{}),...(!now||Number(now.revision)!==Number(snap.revision)?{changed:true}:{})};})};
+    cuts:(pending.scenes||[]).map(snap=>{const now=live.get(snap.id);return {id:snap.id,title:snap.title||'',seconds:Number(snap.duration)||3,what:snap.description||snap.title||'',say:snap.narration||'',text:snap.screenText||'',src:src(snap),...(snap.tr?{tr:{title:snap.tr.title||'',what:snap.tr.description||''}}:{}),...(!now||Number(now.revision)!==Number(snap.revision)?{changed:true}:{})};}),
+    // 1차안 꾸러미(12-18): 요청 때 굳힌 룩 보드와 가편집 소리. 대표는 손님이 받을 그대로 보고, 요청 뒤 꾸러미가 바뀌었으면 kitChanged로 안다.
+    ...kitOfPending(pending,st,assets)};
 }
 export function deskModel(p){
   const r=requestOf(p);if(!r)return null;

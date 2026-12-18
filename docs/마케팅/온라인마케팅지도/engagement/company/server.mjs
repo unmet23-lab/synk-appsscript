@@ -2349,7 +2349,7 @@ export function createCompanyApp(options={}) {
         if(purpose===null)throw httpError('올리는 자리를 확인해 주세요.',400);
         if(purpose&&!['image/png','image/jpeg'].includes(String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase()))throw httpError('작업 소식에는 PNG · JPG 그림만 올릴 수 있어요.',415);
         const recheck=()=>{const latest=session(req);if(!latest||latest.hash!==originalHash)throw httpError('로그인 상태를 다시 확인해 주세요.',401);pulseStudio.assertStaffUpload(latest.user,projectId,revision,{purpose});return latest.user;};
-        try{recheck();upload=await receiveStudioMedia(req,store.directory,{allowAudio:!purpose});recheck();await commitStudioMedia(upload,store.directory);const result=pulseStudio.staffUpload(recheck(),projectId,revision,{...upload.metadata,...(purpose?{purpose}:{})});upload=null;return send(res,201,result);}catch(error){await discardStudioMedia(upload,store.directory);throw error;}
+        try{recheck();upload=await receiveStudioMedia(req,store.directory,{allowAudio:!purpose,hash:true});recheck();await commitStudioMedia(upload,store.directory);const result=pulseStudio.staffUpload(recheck(),projectId,revision,{...upload.metadata,...(purpose?{purpose}:{})});upload=null;return send(res,201,result);}catch(error){await discardStudioMedia(upload,store.directory);throw error;}
       }
       const personaUpload=path.match(/^\/api\/personas\/([a-f0-9-]{36})\/revisions\/([a-f0-9-]{36})\/media$/);
       if(personaUpload){

@@ -15,6 +15,7 @@ import {personaHoldsProject,PERSONA_SLOTS,requestClock,backfillOriginActivity,st
 import {workspaceMediaNames,personaMediaNameSet} from './workspace-media.mjs';
 import {applyInlineTranslations,missingTranslations,inlineObject,freshTranslation} from './pulse-translations.mjs';
 import {PROGRESS_FIELDS,applyProgressAction,progressOf,progressCustomerView} from './pulse-progress.mjs';
+import {kitSnapshot,kitOfRound,assertKitTranslations,readPartReviews,isPartReview} from './pulse-draft-kit.mjs';
 import {auditFromAnswers,normalizeAuditCard,auditCoreHash,AUDIT_CORE_FIELDS} from './pulse-audit.mjs';
 import {kmongPaidRequest} from './pulse-room-facts.mjs';
 import {READ_LIMITS} from './pulse-request-read.mjs';
@@ -412,7 +413,8 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
     countRead(client);
     const readId=ticket(),aborted=()=>!!signal?.aborted;
     begin(readId,aborted);
-    const got=await reader.read({url,name:'',note:'',locale,spend:spendRead});
+    // 손님이 멈추거나 창을 닫으면(signal) 읽기 모듈도 AI 호출과 사진 받기를 건너뛰거나 끊는다(구현 검수 CB1).
+    const got=await reader.read({url,name:'',note:'',locale,spend:spendRead,signal});
     const keepOld=!got.read?.ok;
     const incoming=keepOld?[]:[...(got.photos||[]).map((item,index)=>({...item,slot:'front',fileName:`page-${index+1}`})),...(got.logo?[{...got.logo,slot:'logo',fileName:'page-logo'}]:[])];
     const written=[];
@@ -1187,14 +1189,15 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
   if(action==='send_draft'){
     if(!reviewer)throw fail('1차안은 대표 검수를 거쳐 보내요. 「대표 검수 요청」으로 올려 주세요.',403);
     const draft=draftCheck(studio,row,request,input,locale);
-    releaseRound(studio,request,{...draft,by:stamp.authorName},{now,reviewer:stamp.authorName,locale,stamp});
+    releaseRound(studio,request,{...draft,...kitOfRound(draft.kit,request),by:stamp.authorName},{now,reviewer:stamp.authorName,locale,stamp});
     return;
   }
   // 검수 대기 판은 request 밖(studio.pendingDraft)에 둔다 — 서버를 앞 판으로 되돌려도 앞 판의 requestView가 손님에게 통째로 싣지 않게(작업 소식과 같은 까닭).
   // basedOn: 요청할 때의 앞 판과 그 판의 손님 답. 대기하는 사이 손님이 앞 판에 의견을 보내거나 확인하면 그 답 전에 굳힌 판을 내보내지 않는다(Fable 설계 검토 CA4).
   if(action==='draft_submit'){
-    const {kind,oneLine,note,said,scenes}=draftCheck(studio,row,request,input,locale);
-    studio.pendingDraft={id:randomUUID(),kind,oneLine,note,...(locale!=='ko'?{translation:{oneLine:typeof said.oneLine==='string'?said.oneLine.trim():'',note:typeof said.note==='string'?said.note.trim():''}}:{}),scenes,basedOn:basedOn(request),submittedAt:now,submittedBy:stamp.authorName,...(typeof stamp.authorId==='string'&&stamp.authorId?{submittedById:stamp.authorId}:{}),...(reviewer?{byApprover:true}:{}),status:'waiting'};
+    const {kind,oneLine,note,said,scenes,kit}=draftCheck(studio,row,request,input,locale);
+    // kitRevision: 굳힌 때의 꾸러미 판 번호 — 검수 창이 「올린 뒤 꾸러미가 바뀜」을 알린다(보내는 것은 굳힌 사본이다).
+    studio.pendingDraft={id:randomUUID(),kind,oneLine,note,...(locale!=='ko'?{translation:{oneLine:typeof said.oneLine==='string'?said.oneLine.trim():'',note:typeof said.note==='string'?said.note.trim():''}}:{}),scenes,...kitOfRound(kit,request),kitRevision:kit.kitRevision,basedOn:basedOn(request),submittedAt:now,submittedBy:stamp.authorName,...(typeof stamp.authorId==='string'&&stamp.authorId?{submittedById:stamp.authorId}:{}),...(reviewer?{byApprover:true}:{}),status:'waiting'};
     studio.request=request;
     return;
   }
@@ -1213,8 +1216,10 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(now_.round!==was.round||now_.feedbackAt!==was.feedbackAt||now_.approvedAt!==was.approvedAt)throw fail('검수를 요청한 뒤 손님이 앞 판에 답했어요. 손님 답을 반영해 다시 요청받아 주세요.',409);
     // 요청한 뒤 손님 언어가 바뀌었으면 굳힌 장면 번역이 없을 수 있다 — 지금 언어로 보일 번역이 다 있어야 내보낸다(카본 설계 검토 A3). 한 문장 · 말은 releaseRound가 본다.
     if(locale&&locale!=='ko'&&pending.scenes.some(snap=>['title','description'].some(field=>typeof snap[field]==='string'&&snap[field].trim()&&!(snap.tr?.locale===locale&&typeof snap.tr?.[field]==='string'&&snap.tr[field].trim()))))throw fail('손님 언어 번역이 빠진 장면이 있어요. 장면마다 번역을 넣은 뒤 다시 요청받아 주세요.',409);
+    // 룩 보드 · 가편집 설명의 굳힌 번역도 지금 손님 언어여야 한다(장면 사본과 같은 까닭).
+    assertKitTranslations(pending,locale);
     if(pending.kind==='images'&&!imagesAllowed(request))throw fail('결제가 확인된 뒤에 장면 이미지를 보낼 수 있어요. 결제를 확인하거나 글 콘티 판으로 다시 요청받아 주세요.',409);
-    releaseRound(studio,request,{kind:pending.kind,oneLine:pending.oneLine,note:pending.note||'',said:pending.translation||{},scenes:pending.scenes,by:pending.submittedBy},{now,reviewer:stamp.authorName,locale,stamp});
+    releaseRound(studio,request,{kind:pending.kind,oneLine:pending.oneLine,note:pending.note||'',said:pending.translation||{},scenes:pending.scenes,...kitOfRound(pending,request),by:pending.submittedBy},{now,reviewer:stamp.authorName,locale,stamp});
     return;
   }
   const round=request.rounds.at(-1);
@@ -1223,14 +1228,17 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(round.approvedAt)throw fail('이미 확인한 판이에요.',409);
     if(round.feedbackAt)throw fail('이 판의 의견은 이미 보내셨어요. 반영한 판을 곧 보내 드려요.',409);
     if(!Array.isArray(input.items)||!input.items.length||input.items.length>60)throw fail('의견을 확인해 주세요.');
-    if(studio.sceneReviews.length+input.items.length>240)throw fail('이 프로젝트의 기록이 가득 찼어요. 담당자에게 알려 주세요.',409);
-    const items=input.items.map(item=>{if(!object(item)||!['confirmed','changes'].includes(item.status))throw fail('의견을 확인해 주세요.');const ref=round.scenes.find(value=>value.id===item.sceneId);if(!ref)throw fail('이 판에 없는 컷이에요.',404);const note=text(item.text,1000);if(item.status==='changes'&&!note)throw fail('고칠 내용을 적어 주세요.');return {ref,status:item.status,text:note};});
+    // 룩 보드 · 가편집 칸의 의견({part, status, text} — 12-18)은 판의 parts에 남기고 장면 기록(sceneReviews)과 장면 요청 일감에는 넣지 않는다. 칸 의견만 보내도 된다.
+    const parts=readPartReviews(round,input.items.filter(isPartReview)),sceneItems=input.items.filter(item=>!isPartReview(item));
+    if(studio.sceneReviews.length+sceneItems.length>240)throw fail('이 프로젝트의 기록이 가득 찼어요. 담당자에게 알려 주세요.',409);
+    const items=sceneItems.map(item=>{if(!object(item)||!['confirmed','changes'].includes(item.status))throw fail('의견을 확인해 주세요.');const ref=round.scenes.find(value=>value.id===item.sceneId);if(!ref)throw fail('이 판에 없는 컷이에요.',404);const note=text(item.text,1000);if(item.status==='changes'&&!note)throw fail('고칠 내용을 적어 주세요.');return {ref,status:item.status,text:note};});
     for(const item of items){
       const scene=studio.scenes.find(value=>value.id===item.ref.id),review={id:randomUUID(),sceneId:item.ref.id,sceneRevision:item.ref.revision,title:typeof item.ref.title==='string'?item.ref.title:scene?.title||'',status:item.status,text:item.text,...stamp,author:'customer',round:round.round};
       studio.sceneReviews.push(review);
       row.sceneRequestWorkflows=recordSceneReview({...row,studio},review,{at:now})||row.sceneRequestWorkflows;
     }
-    studio.request={...request,rounds:request.rounds.map(value=>value.round===round.round?{...value,feedbackAt:now,changes:items.filter(item=>item.status==='changes').length}:value)};
+    const changes=items.filter(item=>item.status==='changes').length+parts.filter(part=>part.status==='changes').length;
+    studio.request={...request,rounds:request.rounds.map(value=>value.round===round.round?{...value,feedbackAt:now,changes,...(parts.length?{parts}:{})}:value)};
     dropStalePending(studio,request,round);
     return;
   }
@@ -1299,11 +1307,12 @@ function draftCheck(studio,row,request,input,locale){
   const said=inlineObject(input.translation,['oneLine','note']);
   applyInlineTranslations({translations:{}},[{key:'round:check:oneLine',source:oneLine,max:300,text:said.oneLine},{key:'round:check:note',source:note,max:600,text:said.note}],{locale,stamp:null});
   if(missingTranslations(studio,row,locale,scenes.flatMap(scene=>[`scene:${scene.id}:title`,`scene:${scene.id}:description`])).length)throw fail('보낼 장면의 제목 · 설명에 손님 언어 번역이 빠졌어요. 장면마다 번역을 넣은 뒤 보내 주세요.',409);
-  return {kind,oneLine,note,said,scenes:scenes.map(scene=>sceneSnapshot(studio,scene,locale,kind))};
+  // 1차안 꾸러미(12-18 룩 보드 · 가편집 소리): 그 순간의 꾸러미를 장면과 함께 사본으로 굳힌다(pulse-draft-kit.mjs). 빈 꾸러미면 칸이 없다.
+  return {kind,oneLine,note,said,scenes:scenes.map(scene=>sceneSnapshot(studio,scene,locale,kind)),kit:kitSnapshot(studio,request,locale,kind)};
 }
 // 손님 판 하나를 더한다 — 이때 처음 손님에게 열리고 알림 · 메일(draft_ready)이 나간다. 열린 검수 대기 판은 지운다.
 function releaseRound(studio,request,draft,{now,reviewer,locale,stamp}){
-  const round={round:request.rounds.length+1,kind:draft.kind,oneLine:draft.oneLine,note:draft.note||'',sentAt:now,by:draft.by,reviewedAt:now,reviewedBy:reviewer,scenes:draft.scenes};
+  const round={round:request.rounds.length+1,kind:draft.kind,oneLine:draft.oneLine,note:draft.note||'',sentAt:now,by:draft.by,reviewedAt:now,reviewedBy:reviewer,scenes:draft.scenes,...kitOfRound(draft)};
   applyInlineTranslations(studio,[{key:`round:${round.round}:oneLine`,source:round.oneLine,max:300,text:draft.said?.oneLine},{key:`round:${round.round}:note`,source:round.note,max:600,text:draft.said?.note}],{locale,stamp});
   delete studio.pendingDraft;
   studio.request={...request,rounds:[...request.rounds,round]};
@@ -1476,7 +1485,8 @@ export function requestView(studio,{staff=false}={}){
   // 직원 화면은 이것이 있을 때만 안내 칸 · 입금한 날 칸을 보내고(없으면 옛 결제 창 그대로), 손님 화면은 이것이 없으면(옛 서버) 옛 「나눈 말」 안내 글을 그대로 둔다.
   // paymentAmounts(결제 확인 설계 검토 ③-4): 이번 결제 차례(마지막 결제 확인 뒤)에 요청한 금액이 둘 이상이면 그 금액들을 요청한 차례대로 직원 보기에만 내린다.
   // 직원 확인 창은 이것이 있으면 받은 금액 칸을 마지막 요청 금액으로 채우지 않고 안내한 금액들을 보여, 손님이 실제로 보낸 금액을 담당자가 적게 한다.
-  if(staff){const amounts=[...payCycle(request).amounts];return {...safe,...(pendingRound?{pendingRound}:{}),draftReview:true,notes:notes||[],contact:contact||null,paymentLog:paymentLogOf(request),progress:progressOf(studio),paymentFlow:true,castingLooks:true,modelProposalLooks:true,paymentLedger:true,progressFeed:true,dueChange:true,messagePhotos:true,paymentGuide:true,kmongPrepaid:true,auditCards:true,...(amounts.length>1?{paymentAmounts:amounts}:{})};}
+  // draftKit(12-18 룩 보드 · 가편집): 이 서버가 1차안 꾸러미(draft_kit_save)를 안다 — 직원 화면은 이것이 있을 때만 꾸러미 칸을 그린다. 꾸러미 자체는 studio.draftKit(직원 보기)에 있다.
+  if(staff){const amounts=[...payCycle(request).amounts];return {...safe,...(pendingRound?{pendingRound}:{}),draftReview:true,draftKit:true,notes:notes||[],contact:contact||null,paymentLog:paymentLogOf(request),progress:progressOf(studio),paymentFlow:true,castingLooks:true,modelProposalLooks:true,paymentLedger:true,progressFeed:true,dueChange:true,messagePhotos:true,paymentGuide:true,kmongPrepaid:true,auditCards:true,...(amounts.length>1?{paymentAmounts:amounts}:{})};}
   // 결제는 상태 · 때 · 값 · 받으실 날 · 받으실 날을 고친 때만 내린다(크몽 주문 번호 · 취소 사유 · 담당자 이름은 직원만).
   // 결제 안내(guide — 받는 계좌)는 요청 상태일 때만 내린다. 거두거나 확인하면 저장본에 남아도 손님 결제 카드에서 사라진다(12-03 서버 검수 GB1).
   // 크몽 결제(12-07 Track 1): 확인한 크몽 결제는 받은 곳 · 선결제 · 크몽 주문 번호만 더 내린다 — 손님 방이 「크몽 결제 확인됨」을 띄우고 계좌 · 다른 금액 안내를 띄우지 않게.

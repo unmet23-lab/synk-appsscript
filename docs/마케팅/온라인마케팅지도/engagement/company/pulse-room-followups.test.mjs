@@ -66,7 +66,7 @@ test('2판 ② · ③ 카본 고침: 서랍 스크롤 · summary 초점, 컷 목
   assert.equal((script.match(/data-draft-do="ok" aria-pressed="false"/g)||[]).length,2,'every cut has its own answer buttons');
   // B3
   // 카본 b B3: 잠긴 판의 진행 줄은 보낸 표시가 있을 때만, 「컷마다」라고 단정하지 않는다.
-  assert.ok(src.includes("locked?(d.cuts.some(cut=>cut.sent?.react)?t('보내 주신 표시는 그대로 남아 있어요.'):''):decideNote(d,photo)"));
+  assert.ok(src.includes("locked?(d.cuts.some(cut=>cut.sent?.react)||d.board?.sent?.react||d.sound?.sent?.react?t('보내 주신 표시는 그대로 남아 있어요.'):''):decideNote(d,photo)"),'룩 보드 · 가편집 칸에 보낸 표시만 있어도 잠긴 판이 그 줄을 보인다(12-18)');
   assert.doesNotMatch(src,/컷마다 보내 주신 표시/);
   // 카본 b B1 · B2 · B4 · C2
   assert.ok(src.includes("ui.focus!==start.focus||!d.options.some(o=>o.recommended)&&!!ui.picked||")&&src.includes("if(pick){ui.picked=true;setFocus("),'with no recommendation, picking the first option still counts as a choice');

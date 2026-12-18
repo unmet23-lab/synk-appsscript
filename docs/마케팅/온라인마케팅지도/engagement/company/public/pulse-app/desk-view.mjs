@@ -116,6 +116,8 @@ function personaOne(p,canEdit){
     ${p.history?.length?`<details class="desk-persona-more"><summary>기록 ${p.history.length}줄</summary><ul class="desk-files">${p.history.slice(-30).reverse().map(entry=>`<li>${esc(mailAt(entry.at))} · ${esc(entry.action)} · ${esc(entry.actorKind==='customer'?'손님':entry.actorKind==='staff'?'직원':'서버')}${entry.from!==entry.to?` · ${esc(P_STATUS[entry.from]||entry.from||'—')} → ${esc(P_STATUS[entry.to]||entry.to)}`:''}</li>`).join('')}</ul></details>`:''}
   </section>`;
 }
+// 손님이 룩 보드 · 가편집 소리 칸에 남긴 의견(12-18 — 판의 parts): 칸마다 한 줄.
+const ROUND_PARTS=round=>(Array.isArray(round.parts)?round.parts:[]).map(part=>`<small class="desk-part">${part.part==='sound'?'가편집 소리':'룩 보드'}${part.status==='changes'?` 의견: ${esc(part.text||'')}`:': 좋아요'}</small>`).join('');
 const ROUND_STATE=round=>round.approvedAt?'확인 끝':round.feedbackAt?`의견 ${round.changes||0}개`:'고객이 보는 중';
 // 결제(판 4, 12-03 결제 카드): 손님이 글 콘티를 승인 → 담당자가 「결제 안내 보냄」 창에 받는 계좌를 적어 보내면 금액과 함께 손님 방 결제 카드에 보인다 → 입금을 보고 입금한 날과 함께 결제 확인.
 // 장면 이미지 판 · 시안은 결제 확인 뒤에만 보낸다(서버 문턱). 안내를 결제 상태의 칸으로 받지 않는 앞 판 서버(paymentGuide 없음)에는 앞 판 그대로 「나눈 말」에 금액과 계좌를 남긴 뒤 누르라고 쓴다.
@@ -329,7 +331,7 @@ export function deskView(r,{bar=true,top=''}={}){
         ${r.direction?`<section><h2>방향 제안 · ${r.direction.round}회차</h2><p class="desk-sum">${esc(r.direction.names.join(' · '))} · ${esc({open:'고객 답을 기다려요',chosen:`고객이 「${r.direction.chosen}」 골랐어요`,settled:`「${r.direction.chosen}」로 정리했어요`,declined:'모두 아니래요'}[r.direction.status]||'')}</p>${r.direction.look?`<p class="desk-sum" data-desk-look>${esc(r.direction.look)}</p>`:''}${r.direction.answer?`<p>${esc(r.direction.answer)}</p>`:''}</section>`:''}
         ${proposal?`<section><h2>모델 제안</h2><p class="desk-sum">${esc(proposal.modelName||proposal.modelId||'')} · ${esc(proposalText)}</p>${proposal.lookText?`<p class="desk-sum" data-desk-model-look>${esc(proposal.lookText)}</p>`:''}${proposal.answer?`<p>${esc(proposal.answer)}</p>`:''}</section>`:''}
         ${reviewBlock(r)}
-        ${r.rounds?.length?`<section><h2>보낸 판</h2><ul class="checks">${r.rounds.map(round=>`<li><i class="led ${round.approvedAt?'is-ok':'is-wait'}"></i><div><b>${round.round}판 · ${round.kind==='images'?(r.photo?'첫 장':'장면 이미지'):'글 콘티'}</b><small>${esc(ROUND_STATE(round))}</small></div></li>`).join('')}</ul></section>`:''}
+        ${r.rounds?.length?`<section><h2>보낸 판</h2><ul class="checks">${r.rounds.map(round=>`<li><i class="led ${round.approvedAt?'is-ok':'is-wait'}"></i><div><b>${round.round}판 · ${round.kind==='images'?(r.photo?'첫 장':'장면 이미지'):'글 콘티'}</b><small>${esc(ROUND_STATE(round))}</small>${ROUND_PARTS(round)}</div></li>`).join('')}</ul></section>`:''}
         ${prepaidBlock(r)}${paymentBlock(r)}${kmongBlock(r)}
         ${progressBlock(r)}
         ${peopleBlock(r)}

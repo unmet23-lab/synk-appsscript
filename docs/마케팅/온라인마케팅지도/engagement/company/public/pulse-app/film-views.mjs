@@ -1009,9 +1009,32 @@ function draftCut(cut,i,{photo,sent,locked,from}){
   const answer=locked?'<p class="sx-small sx-cut-sent" data-cut-sent hidden></p>':`<div class="sx-cut-react" role="group" aria-label="${name}">${react('ok',t('좋아요'))}${react('fix',t('고칠 곳'))}</div><label class="sx-field sx-cut-comment" data-comment hidden><span class="sx-small">${esc(photo?t('이 장에서 무엇을 바꾸면 좋을까요?'):t('이 컷에서 무엇을 바꾸면 좋을까요?'))}</span><textarea rows="2" maxlength="1000" placeholder="${esc(t('예) 강아지가 조금 더 크게 보이면 좋겠어요'))}" data-comment-input></textarea></label>`;
   return `<li class="sx-cut${i===0?' is-on':''}" data-cut="${i}"${sent?` data-state="${esc(sent)}"`:''}>${pic}<div class="sx-cut-body"><p class="sx-cut-what">${esc(cut.what)}</p>${cut.say?`<p class="sx-cut-say">${esc(t('「{name}」',{name:cut.say}))}</p>`:''}${cut.text?`<p class="sx-small sx-cut-word">${esc(t('화면 글자'))} <b>${esc(cut.text)}</b></p>`:''}${answer}</div></li>`;
 }
+// ── 1차안 꾸러미(12-18 설계 docs/마케팅/PULSE_의뢰흐름_20261104/룩보드_가편집_드라이브_설계_20261218.md): 룩 보드와 가편집 ──
+// 장면 목록 위에 칸 둘. 룩 보드는 질감 · 색감 · 조명 · 분위기 그림 격자이고 누르면 검은 바탕에 크게 선다(앞뒤 · 좌우 화살표 · Esc).
+// 가편집은 목소리와 음악을 입힌 소리 한 줄이고, 「소리와 함께 보기」가 그 소리를 시계로 장면을 넘긴다(글 콘티 판은 목록의 줄만 옮긴다).
+// 칸마다 「좋아요 · 고칠 곳」 하나 — 컷 의견과 함께 보내고(submit_draft_review의 part 항목), 잠긴 판은 보낸 표시만 남긴다.
+const lookNames=()=>({texture:t('질감'),color:t('색감'),light:t('조명'),mood:t('분위기')});
+const KIT_PARTS=d=>[...(d.board?['look']:[]),...(d.sound?['sound']:[])];
+function kitAnswer(part,locked,label){
+  if(locked)return '<p class="sx-small sx-cut-sent" data-part-sent hidden></p>';
+  const react=(what,text)=>`<button type="button" class="sx-react" data-kit-do="${what}" aria-pressed="false">${REACT_ICON[what]}${esc(text)}</button>`;
+  const look=part==='look';
+  return `<div class="sx-cut-react" role="group" aria-label="${esc(label)}">${react('ok',t('좋아요'))}${react('fix',t('고칠 곳'))}</div><label class="sx-field sx-cut-comment" data-part-comment hidden><span class="sx-small">${esc(look?t('룩 보드에서 무엇을 바꾸면 좋을까요?'):t('목소리나 음악에서 무엇을 바꾸면 좋을까요?'))}</span><textarea rows="2" maxlength="1000" placeholder="${esc(look?t('예) 색이 조금 더 따뜻했으면 좋겠어요'):t('예) 목소리가 조금 더 차분했으면 좋겠어요'))}" data-part-input></textarea></label>`;
+}
+function draftKit(d,{locked}){
+  const names=lookNames(),out=[];
+  if(d.board)out.push(`<section class="sx-kit" data-part="look" aria-label="${esc(t('룩 보드'))}"><div class="sx-kit-head"><h2 class="sx-kit-t">${esc(t('룩 보드'))}</h2><span class="sx-small sx-no">${esc(t('{count}장',{count:d.board.items.length}))}</span></div><p class="sx-small sx-kit-lede">${esc(t('이 결로 만들어요. 질감과 색, 빛의 기준이에요.'))}</p><ul class="sx-kit-grid">${d.board.items.map((item,i)=>`<li><button type="button" class="sx-kit-pic" data-look-see="${i}" aria-label="${esc(t('{aspect} 크게 보기',{aspect:names[item.aspect]}))}"><img src="${esc(item.src)}" alt="" loading="lazy" decoding="async"></button><b class="sx-small sx-kit-aspect">${esc(names[item.aspect])}</b>${item.note?`<span class="sx-small sx-kit-note">${esc(item.note)}</span>`:''}</li>`).join('')}</ul>${kitAnswer('look',locked,t('룩 보드'))}</section>`);
+  if(d.sound)out.push(`<section class="sx-kit" data-part="sound" aria-label="${esc(t('가편집'))}"><div class="sx-kit-head"><h2 class="sx-kit-t">${esc(t('가편집'))}</h2><span class="sx-small">${esc(t('목소리와 음악'))}</span></div><p class="sx-small sx-kit-lede">${esc(t('목소리와 음악을 입힌 임시 편집이에요. 완성 영상 전에 소리를 먼저 맞춰요.'))}</p><audio preload="metadata" src="${esc(d.sound.src)}" data-kit-audio></audio><div class="sx-kit-play"><button type="button" class="sx-kit-listen" data-draft-do="listen" aria-pressed="false"><i aria-hidden="true"></i><span data-listen-label>${esc(t('소리와 함께 보기'))}</span></button><span class="sx-small sx-no sx-kit-time" data-kit-time>0:00</span><button type="button" class="sx-quiet" data-draft-do="mute" aria-pressed="false">${esc(t('소리 끄기'))}</button></div><p class="sx-small sx-kit-msg" data-kit-msg role="status" hidden></p>${d.sound.note?`<p class="sx-small sx-kit-note">${esc(d.sound.note)}</p>`:''}${kitAnswer('sound',locked,t('가편집'))}</section>`);
+  return out.length?`<div class="sx-kits" data-kits>${out.join('')}</div>`:'';
+}
+// 룩 보드를 크게 보는 판: 검은 바탕 한 장, 갈래와 설명, 앞뒤 단추. mountDraft가 열고 닫는다.
+const LOOK_ARROW={prev:'<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M12.5 4l-6 6 6 6"/></svg>',next:'<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M7.5 4l6 6-6 6"/></svg>'};
+const boardBox=d=>d.board?`<div class="sx-look-box" data-look-box role="dialog" aria-modal="true" aria-label="${esc(t('룩 보드'))}" hidden><figure class="sx-look-fig"><img alt="" decoding="async" data-look-big><figcaption class="sx-look-cap"><b data-look-aspect></b><span data-look-note></span><span class="sx-no" data-look-no></span></figcaption></figure>${d.board.items.length>1?`<button type="button" class="sx-look-nav is-prev" data-look-do="prev" aria-label="${esc(t('앞 그림'))}">${LOOK_ARROW.prev}</button><button type="button" class="sx-look-nav is-next" data-look-do="next" aria-label="${esc(t('다음 그림'))}">${LOOK_ARROW.next}</button>`:''}<button type="button" class="sx-look-shut" data-look-do="close">${esc(t('닫기'))}</button></div>`:'';
 // 무대: 장면 이미지는 보는 장면을 크게(차례로 보기 · 휴대폰은 누르면 화면 가득), 글 콘티는 고르신 방향의 그림이나 고르신 모델.
+// 가편집 소리가 있으면 무대의 재생 단추가 「소리와 함께 보기」다(소리가 시계).
+const playName=d=>d.sound?t('소리와 함께 보기'):t('차례로 보기');
 function draftStage(d,room,{script,photo}){
-  if(!script){const cut=d.cuts[0];return `<div class="sx-cut-view" data-cut-view><img src="${esc(cut.src||'')}" alt="" decoding="async" data-cut-big><p class="sx-cut-line" data-cut-line></p><i class="sx-cut-head" data-head aria-hidden="true"></i>${photo?'':`<button type="button" class="sx-dr-play sx-cut-play" data-draft-do="play"><i aria-hidden="true"></i><span data-play-label>${esc(t('차례로 보기'))}</span></button>`}<button type="button" class="sx-cut-shut" data-draft-do="shut">${esc(t('닫기'))}</button></div><p class="sx-small sx-room-cap"><b class="sx-no" data-cut-no>1</b> / ${d.cuts.length}${photo?'':` <span class="sx-no" data-tc>0:00</span>`}</p>`;}
+  if(!script){const cut=d.cuts[0];return `<div class="sx-cut-view" data-cut-view><img src="${esc(cut.src||'')}" alt="" decoding="async" data-cut-big><p class="sx-cut-line" data-cut-line></p><i class="sx-cut-head" data-head aria-hidden="true"></i>${photo?'':`<button type="button" class="sx-dr-play sx-cut-play" data-draft-do="play"><i aria-hidden="true"></i><span data-play-label>${esc(playName(d))}</span></button>`}<button type="button" class="sx-cut-shut" data-draft-do="shut">${esc(t('닫기'))}</button></div><p class="sx-small sx-room-cap"><b class="sx-no" data-cut-no>1</b> / ${d.cuts.length}${photo?'':` <span class="sx-no" data-tc>0:00</span>`}</p>`;}
   const dir=room?.direction?.chosen,src=stageSrc(dir?.src);
   if(src)return `${stageImg(src)}<p class="sx-small sx-room-cap">${esc(dir.name)}</p>`;
   if(d.persona?.image)return `<img class="sx-q-fill" src="${esc(d.persona.image)}" data-cap alt="" decoding="async"><p class="sx-small sx-room-cap">${esc(d.persona.name)}</p>`;
@@ -1042,6 +1065,7 @@ export function draftView(d,{top='',head='',journal='',room=null}={}){
       <div class="sx-room-side">
         <div class="sx-room-main">
           ${d.note?`<figure class="sx-room-say sx-draft-note" data-room-in><blockquote class="sx-body">${esc(d.note)}</blockquote><figcaption class="sx-small"><b>${esc(room?.manager||t('담당자'))}</b></figcaption>${whoMark(room?.manager)}</figure>`:''}
+          ${draftKit(d,{locked})}
           <div class="sx-cuts-box"><p class="sx-small sx-cut-facts">${facts}</p>
           <ol class="sx-cuts" data-cuts aria-label="${esc(photo?t('사진 목록'):t('컷 목록'))}">${d.cuts.map((cut,i)=>{const row=draftCut(cut,i,{photo,sent:sentOf(cut),locked,from});from+=cut.seconds;return row;}).join('')}</ol>
           <p class="sx-small sx-draft-warn">${esc(warn)}</p></div>
@@ -1049,20 +1073,26 @@ export function draftView(d,{top='',head='',journal='',room=null}={}){
         </div>
         <div class="sx-room-side-foot">
           ${locked?'':`<div class="sx-room-go sx-draft-go"><button type="button" class="sx-go is-solid" data-draft-do="send" hidden><span>${withMarks(t('고칠 곳 {n}개 보내기'),{n:'<b class="sx-no" data-count>0</b>'})}</span>${arrow}</button><button type="button" class="sx-go is-solid" data-draft-do="approve"><span>${esc(approve)}</span>${arrow}</button></div>`}
-          <p class="sx-small sx-draft-progress" data-decide-note>${esc(locked?(d.cuts.some(cut=>cut.sent?.react)?t('보내 주신 표시는 그대로 남아 있어요.'):''):decideNote(d,photo))}</p>${due}
+          <p class="sx-small sx-draft-progress" data-decide-note>${esc(locked?(d.cuts.some(cut=>cut.sent?.react)||d.board?.sent?.react||d.sound?.sent?.react?t('보내 주신 표시는 그대로 남아 있어요.'):''):decideNote(d,photo))}</p>${due}
         </div>
       </div>
     </section>
     ${journal}
+    ${boardBox(d)}
   </div>`;
 }
-// 컷마다 남긴 의견은 부른 쪽이 쥘 수 있게 state로 받는다(실시간 갱신으로 화면을 다시 그려도 잃지 않게).
-export function mountDraft(root,d,{animate=true,state:kept,at:startAt=0,onChange,onBack,onApprove,onSend,onRecast}={}){
+// 컷마다 남긴 의견은 부른 쪽이 쥘 수 있게 state로 받는다(실시간 갱신으로 화면을 다시 그려도 잃지 않게). 룩 보드 · 가편집 칸의 의견은 parts로 따로 받는다.
+export function mountDraft(root,d,{animate=true,state:kept,parts:keptParts,at:startAt=0,onChange,onBack,onApprove,onSend,onRecast}={}){
   const host=root.querySelector('.sx-draft');if(!host)return {stop(){},unmount(){}};
   const $=selector=>host.querySelector(selector),{script,photo}=draftKind(d),locked=host.matches('.is-locked');
   // 잠긴 판은 보낸 표시(서버의 컷 의견 — draftModel sent)를, 열린 판은 이 화면에서 남긴 반응을 그린다.
   const state=locked?d.cuts.map(cut=>({react:cut.sent?.react||'',note:cut.sent?.note||''})):kept?.length===d.cuts.length?kept:d.cuts.map(()=>({react:'',note:''}));
+  const partList=KIT_PARTS(d),sentPart=part=>(part==='look'?d.board:d.sound)?.sent;
+  const parts=Object.fromEntries(partList.map(part=>[part,locked?{react:sentPart(part)?.react||'',note:sentPart(part)?.note||''}:keptParts?.[part]?{react:keptParts[part].react||'',note:keptParts[part].note||''}:{react:'',note:''}]));
   let at=Math.min(startAt,d.cuts.length-1),timer=0,nextTimer=0,playing=false,startTime=0,opener=null;
+  // 소리 시계: voiced면 소리의 지금 시각이 장면 시각이다. 소리가 장면 합보다 짧아 끝나면 조용히 이어 가고, 못 읽으면 소리 없이 흐름만 보인다.
+  const audio=$('[data-kit-audio]');let voiced=false,voicedFrom=0,broken=false,lookAt=0,lookOpener=null;
+  const say=text=>{const box=$('[data-kit-msg]');if(box){box.hidden=!text;box.textContent=text||'';}};
   const rows=[...host.querySelectorAll('[data-cut]')],total=d.cuts.reduce((sum,cut)=>sum+cut.seconds,0),view=$('[data-cut-view]'),big=$('[data-cut-big]');
   const [rw,rh]=String(d.ratio||'9:16').split(':').map(Number),ratio=rw>0&&rh>0?rw/rh:9/16;
   const phone=()=>!!globalThis.matchMedia?.(JOURNAL_SHEET)?.matches;
@@ -1097,14 +1127,31 @@ export function mountDraft(root,d,{animate=true,state:kept,at:startAt=0,onChange
       el.querySelectorAll('.sx-react').forEach(button=>{const on=button.dataset.draftDo===s.react;button.classList.toggle('is-on',on);button.setAttribute('aria-pressed',on?'true':'false');});
       const input=el.querySelector('[data-comment-input]');el.querySelector('[data-comment]').hidden=s.react!=='fix';if(input.value!==s.note)input.value=s.note;
     });
+    syncParts();
     if(locked)return;
-    onChange?.(state,at);
-    const fixes=state.filter(item=>item.react==='fix'),blank=fixes.filter(item=>!item.note.trim()).length,seen=state.filter(item=>item.react).length,all=seen===d.cuts.length;
+    onChange?.(state,at,parts);
+    // 고칠 곳 수와 확인 판정은 컷과 칸을 함께 센다. 「n컷 중 m컷」은 컷만 세고, 컷을 다 봤는데 칸이 남았으면 그 칸을 부른다(카본 설계 검토 A8).
+    const partFixes=partList.filter(part=>parts[part].react==='fix'),left=partList.filter(part=>!parts[part].react);
+    const fixes=state.filter(item=>item.react==='fix'),count=fixes.length+partFixes.length,blank=fixes.filter(item=>!item.note.trim()).length+partFixes.filter(part=>!parts[part].note.trim()).length,seen=state.filter(item=>item.react).length,cutsDone=seen===d.cuts.length,all=cutsDone&&!left.length;
     const send=$('[data-draft-do="send"]'),approve=$('[data-draft-do="approve"]');
-    $('[data-count]').textContent=fixes.length;send.hidden=!fixes.length;approve.hidden=!!fixes.length;
-    $('[data-decide-note]').textContent=blank?t('고칠 곳 {total}개 중 {count}개가 비어 있어요. 무엇을 바꾸면 좋을지 적어 주세요.',{total:fixes.length,count:blank}):fixes.length?t('고칠 곳 {count}개를 모았어요. 보내 주시면 반영한 판을 다시 보여 드려요.',{count:fixes.length}):all?(photo?t('다 확인하셨어요. 이대로 괜찮으면 이 첫 장대로 진행해요.'):script?t('모든 컷을 확인하셨어요. 이대로 괜찮으면 장면 이미지를 만들어요.'):t('모든 컷을 확인하셨어요. 이대로 괜찮으면 제작을 시작해요.')):seen?(photo?t('{total}장 중 {count}장을 확인하셨어요.',{total:d.cuts.length,count:seen}):t('{total}컷 중 {count}컷을 확인하셨어요.',{total:d.cuts.length,count:seen})):decideNote(d,photo);
+    $('[data-count]').textContent=count;send.hidden=!count;approve.hidden=!!count;
+    $('[data-decide-note]').textContent=blank?t('고칠 곳 {total}개 중 {count}개가 비어 있어요. 무엇을 바꾸면 좋을지 적어 주세요.',{total:count,count:blank}):count?t('고칠 곳 {count}개를 모았어요. 보내 주시면 반영한 판을 다시 보여 드려요.',{count}):cutsDone&&left.length?(left.length>1?t('룩 보드와 가편집도 확인해 주세요.'):left[0]==='look'?t('룩 보드도 확인해 주세요.'):t('가편집도 확인해 주세요.')):all?(photo?t('다 확인하셨어요. 이대로 괜찮으면 이 첫 장대로 진행해요.'):script?t('모든 컷을 확인하셨어요. 이대로 괜찮으면 장면 이미지를 만들어요.'):t('모든 컷을 확인하셨어요. 이대로 괜찮으면 제작을 시작해요.')):seen?(photo?t('{total}장 중 {count}장을 확인하셨어요.',{total:d.cuts.length,count:seen}):t('{total}컷 중 {count}컷을 확인하셨어요.',{total:d.cuts.length,count:seen})):decideNote(d,photo);
   }
-  const playLabel=on=>{const label=$('[data-play-label]');if(label)label.textContent=on?t('멈춤'):t('차례로 보기');};
+  // 칸의 반응과 고칠 말 칸, 잠긴 판의 보낸 표시.
+  function syncParts(){
+    for(const part of partList){
+      const box=host.querySelector(`[data-part="${part}"]`),s=parts[part];if(!box)continue;
+      if(s.react)box.dataset.state=s.react;else delete box.dataset.state;
+      if(locked){const sent=box.querySelector('[data-part-sent]');if(sent){sent.hidden=!s.react;sent.textContent=s.react==='fix'?t('고칠 곳으로 보내셨어요 · {note}',{note:s.note}):s.react==='ok'?t('좋아요로 보내셨어요'):'';}continue;}
+      box.querySelectorAll('[data-kit-do]').forEach(button=>{const on=button.dataset.kitDo===s.react;button.classList.toggle('is-on',on);button.setAttribute('aria-pressed',on?'true':'false');});
+      const input=box.querySelector('[data-part-input]');box.querySelector('[data-part-comment]').hidden=s.react!=='fix';if(input.value!==s.note)input.value=s.note;
+    }
+  }
+  const playLabel=on=>{
+    const label=$('[data-play-label]');if(label)label.textContent=on?t('멈춤'):playName(d);
+    const listen=$('[data-draft-do="listen"]');if(listen){listen.setAttribute('aria-pressed',on?'true':'false');listen.querySelector('[data-listen-label]').textContent=on?t('멈춤'):t('소리와 함께 보기');}
+  };
+  const clock=time=>{const box=$('[data-kit-time]');if(box)box.textContent=`${moment(time)} / ${moment(total)}`;};
   // 휴대폰: 작은 그림을 누르면 무대가 화면을 채운다(목록 자리는 그대로). 닫기 · 그림 누르기 · Esc로 돌아온다.
   function zoom(on,from=null){
     if(!view||on===(host.dataset.zoom==='true'))return;
@@ -1112,25 +1159,62 @@ export function mountDraft(root,d,{animate=true,state:kept,at:startAt=0,onChange
     else{stop();delete host.dataset.zoom;opener?.focus?.({preventScroll:true});opener=null;}
     document.documentElement.classList.toggle('has-cut-zoom',on);
   }
-  function stop(){clearTimeout(nextTimer);playing=false;delete host.dataset.playing;cancelAnimationFrame(timer);$('.sx-dr-play')?.classList.remove('is-playing');playLabel(false);}
-  function playAll(){
+  function stop(){clearTimeout(nextTimer);playing=false;voiced=false;delete host.dataset.playing;cancelAnimationFrame(timer);audio?.pause();$('.sx-dr-play')?.classList.remove('is-playing');playLabel(false);}
+  // 소리 없이 이어 갈 때: 지금 시각에서 화면 시계로 넘긴다.
+  const silent=(time,message='')=>{voiced=false;startTime=performance.now()-time*1000;if(message)say(message);};
+  // 누를 때마다 회차를 새로 센다: 빠르게 멈췄다 다시 누르면 앞 회차의 재생 거절(AbortError)이 늦게 와도 지금 회차를 건드리지 않는다(구현 검수, 카본).
+  let run=0;
+  function playAll(button=null){
     if(playing){stop();return;}
-    if(!$('.sx-dr-play'))return;
-    if(phone())zoom(true,$('.sx-dr-play'));
-    playing=true;host.dataset.playing='true';$('.sx-dr-play').classList.add('is-playing');playLabel(true);
-    startTime=performance.now()-startOf(at)*1000;
-    const tick=now=>{const time=(now-startTime)/1000;if(time>=total){stop();show(0);return;}moveHead(time);const tc=$('[data-tc]');if(tc)tc.textContent=moment(time);let index=d.cuts.length-1;for(let i=0;i<d.cuts.length;i++){if(time<startOf(i+1)){index=i;break;}}if(index!==at)show(index,{quick:true});timer=requestAnimationFrame(tick);};
+    if(!$('.sx-dr-play')&&!audio)return;
+    const mine=++run,opened=phone()&&view&&host.dataset.zoom!=='true';
+    if(phone()&&view)zoom(true,button||$('.sx-dr-play')||$('[data-draft-do="listen"]'));
+    playing=true;host.dataset.playing='true';$('.sx-dr-play')?.classList.add('is-playing');playLabel(true);say('');
+    const from=startOf(at);startTime=performance.now()-from*1000;
+    // 미리 읽다가 소리를 못 불러온 때도 알린다(구현 검수 CA1). 소리가 컷 합보다 짧아 고른 컷이 소리 끝 뒤면 처음부터 소리 없이 잇는다(CA2).
+    if(audio&&broken)say(t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));
+    const past=audio&&Number.isFinite(audio.duration)&&audio.duration>0&&from>=audio.duration-0.05;
+    if(audio&&!broken&&!past){
+      voiced=true;voicedFrom=from;
+      try{audio.currentTime=from;}catch{}
+      // 길이를 아직 모르는 소리(메타데이터 전): 길이를 안 뒤 고른 컷 자리로 옮기고, 소리 끝 뒤면 소리 없이 잇는다.
+      if(from>0&&audio.readyState<1)audio.addEventListener('loadedmetadata',()=>{if(mine!==run||!playing||!voiced)return;if(Number.isFinite(audio.duration)&&from>=audio.duration-0.05){audio.pause();silent(from);return;}try{audio.currentTime=from;}catch{}},{once:true});
+      audio.play()?.catch?.(error=>{if(mine!==run||!playing||!voiced||error?.name==='AbortError')return;if(error?.name==='NotAllowedError'){if(opened)zoom(false);stop();say(t('브라우저가 소리 재생을 막았어요. 다시 눌러 주세요.'));return;}broken=true;silent(from,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));});
+    }
+    const tick=now=>{const time=voiced&&audio&&audio.readyState>0?audio.currentTime:(now-startTime)/1000;if(time>=total){stop();show(0);clock(0);return;}moveHead(time);clock(time);const tc=$('[data-tc]');if(tc)tc.textContent=moment(time);let index=d.cuts.length-1;for(let i=0;i<d.cuts.length;i++){if(time<startOf(i+1)){index=i;break;}}if(index!==at)show(index,{quick:true});timer=requestAnimationFrame(tick);};
     timer=requestAnimationFrame(tick);
   }
+  audio?.addEventListener('ended',()=>{if(playing&&voiced)silent(Math.max(audio.currentTime||0,voicedFrom));});
+  audio?.addEventListener('error',()=>{broken=true;if(playing&&voiced)silent(audio.currentTime||0,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));});
+  // 다른 소리 · 영상이 재생되면 멈춘다.
+  const onOtherPlay=event=>{if(playing&&event.target!==audio&&event.target instanceof HTMLMediaElement)stop();};
+  document.addEventListener('play',onOtherPlay,true);
+  // 룩 보드 크게 보기.
+  const box=$('[data-look-box]');
+  function showLook(index){
+    const items=d.board?.items||[];if(!box||!items.length)return;
+    lookAt=(index+items.length)%items.length;const item=items[lookAt];
+    const big=box.querySelector('[data-look-big]');big.hidden=false;big.src=item.src;box.querySelector('[data-look-aspect]').textContent=lookNames()[item.aspect];
+    box.querySelector('[data-look-note]').textContent=item.note||'';box.querySelector('[data-look-no]').textContent=`${lookAt+1} / ${items.length}`;
+  }
+  // 큰 그림은 src 없이 그려 둔다(빈 src는 앱 공통 미디어 오류 처리가 숨긴다). 고를 때마다 다시 보이게 하고, 못 불러온 그림만 숨긴다.
+  box?.querySelector('[data-look-big]')?.addEventListener('error',event=>{event.target.hidden=true;});
+  function openLook(index,from){if(!box)return;stop();lookOpener=from;showLook(index);box.hidden=false;document.documentElement.classList.add('has-look-box');box.querySelector('[data-look-do="close"]').focus({preventScroll:true});}
+  function closeLook(){if(!box||box.hidden)return;box.hidden=true;document.documentElement.classList.remove('has-look-box');lookOpener?.focus?.({preventScroll:true});lookOpener=null;}
   host.addEventListener('click',event=>{
     if(event.target.closest('[data-journal],.sx-j-scrim'))return;
+    if(box&&event.target.closest('[data-look-box]')){const look=event.target.closest('[data-look-do]')?.dataset.lookDo;if(look==='prev')showLook(lookAt-1);else if(look==='next')showLook(lookAt+1);else if(look==='close'||!event.target.closest('img,figcaption'))closeLook();return;}
+    const see=event.target.closest('[data-look-see]');if(see){openLook(Number(see.dataset.lookSee),see);return;}
+    const kit=event.target.closest('[data-kit-do]');
+    if(kit){if(locked)return;const part=kit.closest('[data-part]').dataset.part,what=kit.dataset.kitDo;parts[part].react=parts[part].react===what?'':what;syncReact();if(parts[part].react==='fix')host.querySelector(`[data-part="${part}"] [data-part-input]`)?.focus();return;}
     const row=event.target.closest('[data-cut]'),index=row?Number(row.dataset.cut):at,what=event.target.closest('[data-draft-do]')?.dataset.draftDo;
     if(!what){
       if(event.target.closest('[data-cut-view]')){if(phone()){stop();zoom(host.dataset.zoom!=='true');}return;}
       if(row&&!event.target.closest('textarea,label')){stop();show(index,{scroll:false});const pic=event.target.closest('[data-cut-see]');if(pic&&phone())zoom(true,pic);}
       return;
     }
-    if(what==='play')playAll();
+    if(what==='play'||what==='listen')playAll(event.target.closest('[data-draft-do]'));
+    if(what==='mute'&&audio){audio.muted=!audio.muted;const mute=event.target.closest('[data-draft-do="mute"]');mute.setAttribute('aria-pressed',audio.muted?'true':'false');mute.textContent=audio.muted?t('소리 켜기'):t('소리 끄기');}
     if(what==='shut')zoom(false);
     if(what==='back')onBack?.();
     if(what==='recast')onRecast?.();
@@ -1141,14 +1225,21 @@ export function mountDraft(root,d,{animate=true,state:kept,at:startAt=0,onChange
     if(what==='send'){
       const blank=state.findIndex(item=>item.react==='fix'&&!item.note.trim());
       if(blank>=0){stop();show(blank,{quick:true,scroll:false});const input=rows[blank].querySelector('[data-comment-input]');rows[blank].scrollIntoView({block:'center',behavior:reduced()?'auto':'smooth'});input.focus({preventScroll:true});return;}
-      onSend?.(state);
+      const part=partList.find(name=>parts[name].react==='fix'&&!parts[name].note.trim());
+      if(part){stop();const input=host.querySelector(`[data-part="${part}"] [data-part-input]`);input.scrollIntoView({block:'center',behavior:reduced()?'auto':'smooth'});input.focus({preventScroll:true});return;}
+      onSend?.(state,parts);
     }
-    if(what==='approve')onApprove?.(state);
+    if(what==='approve')onApprove?.(state,parts);
   });
-  host.addEventListener('input',event=>{if(event.target.matches('[data-comment-input]')){const index=Number(event.target.closest('[data-cut]').dataset.cut);state[index].note=event.target.value;syncReact();}});
+  host.addEventListener('input',event=>{
+    if(event.target.matches('[data-comment-input]')){const index=Number(event.target.closest('[data-cut]').dataset.cut);state[index].note=event.target.value;syncReact();}
+    if(event.target.matches('[data-part-input]')){parts[event.target.closest('[data-part]').dataset.part].note=event.target.value;syncReact();}
+  });
   // 좌우 화살표로 장면을 옮긴다(글 칸 · 입력 칸에 초점이 있거나 대화상자 · 서랍 · 「더 보기」가 열려 있으면 받지 않는다). Esc는 크게 본 그림을 닫는다.
   const onKey=event=>{
     if(!host.isConnected)return;
+    // 룩 보드를 크게 보고 있으면 Esc는 닫고, 좌우 화살표는 그림을 넘긴다.
+    if(box&&!box.hidden){if(event.key==='Escape'){event.stopPropagation();closeLook();}else if(event.key==='ArrowRight'){event.preventDefault();showLook(lookAt+1);}else if(event.key==='ArrowLeft'){event.preventDefault();showLook(lookAt-1);}return;}
     // Esc 차례는 방향 판과 같다(확인 창 → 나눈 말 · 의뢰서 서랍 → 「더 보기」 → 크게 본 그림). 앞의 것이 열려 있으면 그쪽(app.mjs)에 맡긴다(12-05 검수).
     if(event.key==='Escape'&&host.dataset.zoom==='true'){if(document.querySelector('dialog[open],.sx-round-sheet[open],[data-journal].is-open,[data-brief].is-open,.sx-more:not([hidden])'))return;event.stopPropagation();zoom(false);return;}
     if(!['ArrowLeft','ArrowRight'].includes(event.key)||event.altKey||event.ctrlKey||event.metaKey)return;
@@ -1157,7 +1248,7 @@ export function mountDraft(root,d,{animate=true,state:kept,at:startAt=0,onChange
     if(event.key==='ArrowLeft'&&at>0){stop();show(at-1,{quick:true});}
   };
   document.addEventListener('keydown',onKey,true);addEventListener('resize',place);
-  place();show(at,{quick:true,scroll:false});
+  place();show(at,{quick:true,scroll:false});clock(startOf(at));
   document.fonts?.ready?.then(()=>{if(host.isConnected)place();});
-  return {stop,unmount(){stop();document.documentElement.classList.remove('has-cut-zoom');document.removeEventListener('keydown',onKey,true);removeEventListener('resize',place);}};
+  return {stop,unmount(){stop();closeLook();document.documentElement.classList.remove('has-cut-zoom');document.removeEventListener('keydown',onKey,true);document.removeEventListener('play',onOtherPlay,true);removeEventListener('resize',place);}};
 }

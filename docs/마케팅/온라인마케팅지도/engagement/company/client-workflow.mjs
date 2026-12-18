@@ -87,7 +87,9 @@ function requestTask(row,seatFor){
   // 방향이나 모델을 정하며 함께 남긴 말 가운데 늦게 온 것. 담당자가 정리한 방향(settled)의 글은 고객 말이 아니다.
   const noted=[direction?.status==='chosen'?direction:null,['accepted','declined'].includes(request.modelProposal?.status)?request.modelProposal:null].filter(value=>saidOf(value?.answer)).reduce(laterAnswer,null);
   // 고칠 말: 지금 판의 컷 의견에, 그 의견을 보낸 뒤 모델을 고르며 남긴 말이 있으면 앞에 붙인다.
-  const revise=[...(noted&&timeOf(noted.answeredAt)>timeOf(round?.feedbackAt)?[noted.answer]:[]),...changes.map(review=>review.text)];
+  // 룩 보드 · 가편집 소리 칸의 고칠 곳(12-18 — 판의 parts)도 「룩 보드: …」 · 「가편집 소리: …」로 함께 잇는다.
+  const partChanges=(Array.isArray(round?.parts)?round.parts:[]).filter(part=>part?.status==='changes'&&saidOf(part.text)).map(part=>`${part.part==='sound'?'가편집 소리':'룩 보드'}: ${saidOf(part.text)}`);
+  const revise=[...(noted&&timeOf(noted.answeredAt)>timeOf(round?.feedbackAt)?[noted.answer]:[]),...partChanges,...changes.map(review=>review.text)];
   const mine=(title,guide,statusLabel,since,{group='next',tab='desk',said=''}={})=>({group,status:state,title,text:saidOf(said),guide,statusLabel,since,tab});
   const theirs=(title,guide,since)=>({group:'waiting',status:'waiting_customer',title,text:'',guide,statusLabel:'고객 차례',since,tab:'desk'});
   switch(state){

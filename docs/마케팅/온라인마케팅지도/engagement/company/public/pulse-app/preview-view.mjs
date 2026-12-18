@@ -23,6 +23,85 @@ export function animaticPanel(s){
   return `<section class="panel-card section-gap preview-animatic" data-preview-section aria-labelledby="animatic-title"><span class="eyebrow ko">움직이는 콘티</span><h3 id="animatic-title">움직이는 콘티로 흐름을 확인해요.</h3><p>장면을 정한 길이대로 이어서 보여 드려요. 소리는 흐름을 보려고 넣은 임시 소리예요.</p>${a?`${a.visibility==='internal'?'<span class="tag warn">제작자만 보는 준비 화면</span>':''}<p class="detail-copy">${esc(a.note)}</p><div data-animatic-player></div>${a.audio?`<p class="small">임시 소리: ${esc(a.audio.fileName)}</p>`:'<p class="small">임시 소리가 아직 없어 소리 없이 재생해요.</p>'}${a.visibility==='customer'?confirmation(s,'flow',a):''}<section class="preview-test-section"><h4>5~10초 실제 시험 장면</h4><p class="small">실제로 만든 짧은 구간에서 인물과 움직임, 카메라, 목소리를 확인해요. 위 콘티와 따로 확인해 주세요.</p>${a.testClip&&safeUrl(a.testClip.url,{media:true})?`<video data-preview-test src="${esc(safeUrl(a.testClip.url,{media:true}))}" controls playsinline preload="metadata" aria-label="실제 제작 시험 장면"></video><p class="small">확인할 구간: ${a.testClipStart}초부터 ${a.testClipDuration}초 · ${esc(a.testClip.fileName)}</p><button type="button" class="button" data-action="preview-test-play">시험 구간 재생</button><p class="small" data-preview-test-status role="status"></p><p class="detail-copy">${esc(a.testNote)}</p>${a.visibility==='customer'?confirmation(s,'test',a):''}`:'<p class="empty-note">시험 장면이 준비되면 여기서 따로 볼 수 있어요.</p>'}</section>`:'<p class="empty-note">담당자가 장면과 임시 소리를 준비하면 여기서 전체 흐름을 재생할 수 있어요.</p>'}${editing?`${upload(s,'animatic')}<details class="form-panel section-gap"><summary>전체 흐름·시험 장면 준비</summary><form data-form="preview-animatic"><label class="field">임시 음성·음악 파일<select name="audioAssetId"><option value="">무음으로 확인</option>${assetOptions(st(s).assets,a?.audioAssetId,'audio')}</select><small>MP3·WAV 또는 MP4·WebM의 소리를 장면과 함께 재생해요.</small></label>${field('전체 흐름에서 확인할 점','note',a?.note,{textarea:true})}<label class="field">실제 제작 시험 영상<select name="testClipAssetId"><option value="">아직 준비 전</option>${assetOptions(st(s).assets,a?.testClipAssetId,'video')}</select></label><div class="field-grid">${field('시험 구간 시작(초)','testClipStart',a?.testClipStart??0,{type:'number',extra:'min="0" max="36000" step="0.1"'})}${field('시험 구간 길이(초)','testClipDuration',a?.testClipDuration??7,{type:'number',extra:'min="5" max="10" step="0.1"'})}</div>${field('실제 시험 장면에서 확인할 점','testNote',a?.testNote,{textarea:true,placeholder:'예: 얼굴 유지, 손동작, 카메라 이동, 실제 목소리를 확인해 주세요.'})}${visibility(a?.visibility)}<p class="small">고객에게 보이는 장면만 재생해요. 장면·순서·소리·시험 영상을 바꾸면 전에 받은 확인은 기록으로만 남아요.</p>${submit('저장')}</form></details>`:''}</section>`;
 }
 
+// ── 1차안 꾸러미(12-18 설계 docs/마케팅/PULSE_의뢰흐름_20261104/룩보드_가편집_드라이브_설계_20261218.md) ──
+// 의뢰서 프로젝트의 직원 화면에서 옛 「움직이는 콘티」 칸 대신 선다. 룩 보드 그림(여덟 장까지, 갈래와 짧은 설명)과 가편집 소리(MP3 · WAV 하나)를
+// 준비해 두면 대표 검수 요청 때 장면과 함께 굳혀 올라가고, 손님에게는 대표가 승인한 뒤에만 보인다. 저장은 손님에게 아무것도 보내지 않는다.
+const KIT_ASPECTS=[['texture','질감'],['color','색감'],['light','조명'],['mood','분위기']];
+const KIT_MAX=8;
+const kitOf=s=>{const kit=st(s).draftKit;return {look:Array.isArray(kit?.look)?kit.look:[],sound:kit?.sound||null,revision:kit?.revision||0,at:kit?.at||'',by:kit?.by||''};};
+const kitAsset=(s,id)=>(st(s).assets||[]).find(asset=>asset.id===id)||null;
+// 꾸러미에 넣을 수 있는 자료: 이 프로젝트에 올린 PNG · JPEG(룩 보드)와 MP3 · WAV(소리). 작업 소식 전용 그림과 손님 문의 사진은 빼고 고른다.
+const kitUsable=asset=>!!asset&&asset.purpose!=='progress'&&asset.purpose!=='message';
+export const kitImages=s=>(st(s).assets||[]).filter(asset=>kitUsable(asset)&&['image/png','image/jpeg'].includes(asset.mimeType));
+export const kitSounds=s=>(st(s).assets||[]).filter(asset=>kitUsable(asset)&&['audio/mpeg','audio/wav'].includes(asset.mimeType));
+const kitSeconds=s=>(st(s).scenes||[]).filter(scene=>scene.visibility==='customer').reduce((sum,scene)=>sum+(Number(scene.duration)||0),0);
+const kitPhoto=s=>st(s).request?.answers?.package==='photo';
+// 번역 안내: 번역이 비었으면 넣어 달라고, 한국어 설명을 고친 뒤 그대로인 번역이면 고치거나 맞다고 확인하게 한다(구현 검수 CB3 — 같은 글로 다시 저장해도 풀리지 않던 일).
+function kitTrWarn(item,tr,name,off){
+  if(!item?.trMissing)return '';
+  if(!(item.tr?.locale===tr.locale&&item.tr?.note))return '<p class="small kit-warn">번역이 필요해요. 한국어 설명에 맞는 영어를 넣어 주세요.</p>';
+  return `<p class="small kit-warn">한국어 설명이 바뀌었어요. 영어를 고치거나, 그대로 맞으면 확인에 표시하고 저장해 주세요.</p><label class="kit-tr-ok"><input type="checkbox" name="${name}"${off}> 영어가 지금 설명에 맞아요</label>`;
+}
+function kitRow(s,item,i,count,tr,editing){
+  const off=editing?'':' disabled';
+  const asset=kitAsset(s,item.assetId),src=safeUrl(asset?.url,{media:true});
+  return `<li class="kit-row" data-kit-row data-id="${esc(item.id||'')}" data-asset="${esc(item.assetId)}"${item.trMissing?' data-tr-missing':''}>
+    <span class="kit-thumb">${src?`<img src="${esc(src)}" alt="" loading="lazy">`:'<span class="small">자료 없음</span>'}</span>
+    <div class="kit-fields">
+      <div class="kit-line"><label class="field kit-aspect">갈래<select name="aspect"${off}>${KIT_ASPECTS.map(([value,label])=>`<option value="${value}" ${item.aspect===value?'selected':''}>${label}</option>`).join('')}</select></label>
+      <label class="field kit-note">설명 <small>120자</small><input name="note" maxlength="120" value="${esc(item.note||'')}"${off} placeholder="예: 거친 유리 질감, 차가운 새벽빛"></label></div>
+      ${tr?`<label class="field kit-note">설명 (영어)<input name="noteTr" maxlength="240" value="${esc(item.tr?.locale===tr.locale?item.tr.note:'')}"${off}></label>${kitTrWarn(item,tr,'trOk',off)}`:''}
+      <p class="small kit-name">${esc(asset?.fileName||'')}</p>
+    </div>
+    ${editing?`<div class="kit-acts"><button type="button" class="button quiet small-button" data-action="kit-up" data-index="${i}" ${i===0?'disabled':''}>앞으로</button><button type="button" class="button quiet small-button" data-action="kit-remove" data-index="${i}">빼기</button></div>`:''}
+  </li>`;
+}
+export function draftKitPanel(s){
+  if(!st(s).request?.draftKit)return '';
+  const kit=kitOf(s),editing=s.mode==='staff'&&s.canEdit&&!s.demo,tr=s.project?.translation||null,photo=kitPhoto(s),number=st(s).request?.number||'<접수 번호>';
+  const sound=kit.sound,soundAsset=sound?kitAsset(s,sound.assetId):null,soundSrc=safeUrl(soundAsset?.url,{media:true}),seconds=kitSeconds(s);
+  const inLook=new Set(kit.look.map(item=>item.assetId)),pick=kitImages(s).filter(asset=>!inLook.has(asset.id)),sounds=kitSounds(s);
+  const head=`룩 보드 ${kit.look.length}/${KIT_MAX}장${photo?'':`, 가편집 소리 ${sound?'있음':'없음'}`}`;
+  return `<section class="panel-card section-gap draft-kit" data-draft-kit aria-labelledby="draft-kit-title">
+    <span class="eyebrow ko">1차안 꾸러미</span><h3 id="draft-kit-title">${esc(head)}</h3>
+    <p>대표 검수를 요청하면 장면과 함께 그때 모습 그대로 올라가요. 손님에게는 대표가 승인한 뒤에 보여요. 저장만으로는 손님에게 아무것도 가지 않아요.</p>
+    ${kit.at?`<p class="small">마지막 저장 ${esc(stamp(kit.at))}, ${esc(kit.by||'담당자')}</p>`:''}
+    <form data-form="draft-kit" data-revision="${kit.revision}">
+      <h4 class="kit-h">룩 보드 <span class="small">질감, 색감, 조명, 분위기의 기준 그림</span></h4>
+      ${kit.look.length?`<ol class="kit-rows">${kit.look.map((item,i)=>kitRow(s,item,i,kit.look.length,tr,editing)).join('')}</ol>`:'<p class="small">아직 룩 보드 그림이 없어요. 아래에서 그림을 올리거나 올린 그림에서 더해 주세요.</p>'}
+      ${photo?'<p class="small">사진 상품에는 가편집 소리가 없어요.</p>':`<h4 class="kit-h">가편집 소리 <span class="small">목소리와 음악을 입힌 임시 소리</span></h4>
+      ${sound?`<div class="kit-sound" data-kit-sound-box${sound.trMissing?' data-tr-missing':''}>${soundSrc?`<audio controls preload="metadata" src="${esc(soundSrc)}" data-kit-sound data-total="${seconds}"></audio>`:'<p class="small">소리 파일을 찾지 못했어요.</p>'}<p class="small" data-kit-length>컷 합 ${seconds.toFixed(1)}초</p><p class="small kit-name">${esc(soundAsset?.fileName||'')}</p>
+        <label class="field kit-note">설명 <small>200자</small><input name="soundNote" maxlength="200" value="${esc(sound.note||'')}"${editing?'':' disabled'} placeholder="예: 차분한 여성 목소리, 잔잔한 피아노"></label>
+        ${tr?`<label class="field kit-note">설명 (영어)<input name="soundNoteTr" maxlength="400" value="${esc(sound.tr?.locale===tr.locale?sound.tr.note:'')}"${editing?'':' disabled'}></label>${kitTrWarn(sound,tr,'soundTrOk',editing?'':' disabled')}`:''}
+        <input type="hidden" name="soundAsset" value="${esc(sound.assetId)}">
+        ${editing?'<button type="button" class="button quiet small-button" data-action="kit-sound-remove">소리 빼기</button>':''}</div>`:'<p class="small">아직 가편집 소리가 없어요.</p>'}`}
+      ${editing&&(kit.look.length||sound)?'<button type="submit" class="button primary" data-mutate>꾸러미 저장</button>':''}
+    </form>
+    ${editing?`<div class="kit-adds">
+      <form data-form="draft-kit-add" class="kit-add"><h4 class="kit-h">그림 더하기</h4>
+        <label class="field">갈래<select name="aspect">${KIT_ASPECTS.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
+        <label class="field">그림 올리기<input type="file" name="files" accept="image/png,image/jpeg" multiple><small>PNG나 JPEG 여러 장, 한 장에 100MB까지</small></label>
+        ${pick.length?`<label class="field">또는 올린 그림에서<select name="assetId"><option value="">고르지 않음</option>${pick.map(asset=>`<option value="${esc(asset.id)}">${esc(asset.fileName)}</option>`).join('')}</select></label>`:''}
+        <button type="submit" class="button small-button" data-mutate ${kit.look.length>=KIT_MAX?'disabled':''}>룩 보드에 더하기</button>
+      </form>
+      ${photo?'':`<form data-form="draft-kit-sound" class="kit-add"><h4 class="kit-h">${sound?'소리 바꾸기':'소리 넣기'}</h4>
+        <label class="field">소리 올리기<input type="file" name="file" accept="audio/mpeg,audio/wav,audio/x-wav"><small>MP3나 WAV, 100MB까지. 영상 파일은 받지 않아요.</small></label>
+        ${sounds.length?`<label class="field">또는 올린 소리에서<select name="assetId"><option value="">고르지 않음</option>${sounds.map(asset=>`<option value="${esc(asset.id)}" ${sound?.assetId===asset.id?'selected':''}>${esc(asset.fileName)}</option>`).join('')}</select></label>`:''}
+        <button type="submit" class="button small-button" data-mutate>가편집 소리로 두기</button>
+      </form>`}
+    </div>`:''}
+    <p class="small kit-drive">드라이브 <b>SYNK PULSE 1차안/${esc(number)}/룩보드</b>${photo?'':'나 <b>가편집</b>'} 폴더에 넣으면 10분 안에 여기로 들어와요. 앱에서 뺀 그림은 다시 들어오지 않아요.</p>
+  </section>`;
+}
+// 꾸러미 폼의 지금 값 → 서버 draft_kit_save 꼴. order: 줄 순서를 바꾼 목록(앞으로 · 빼기), sound: undefined면 폼 그대로, null이면 뺀다.
+export function draftKitValues(form,{order=null,sound,tr=false}={}){
+  const rows=[...form.querySelectorAll('[data-kit-row]')].map(row=>{const value=name=>row.querySelector(`[name="${name}"]`)?.value??'';return {...(row.dataset.id?{id:row.dataset.id}:{}),assetId:row.dataset.asset,aspect:value('aspect'),note:value('note').trim(),...(tr?{translation:{note:value('noteTr').trim(),...(row.querySelector('[name="trOk"]')?.checked?{confirm:true}:{})}}:{})};});
+  const look=order?order.map(index=>rows[index]).filter(Boolean):rows;
+  const field=name=>form.querySelector(`[name="${name}"]`)?.value??'';
+  const kept=field('soundAsset')?{assetId:field('soundAsset'),note:field('soundNote').trim(),...(tr?{translation:{note:field('soundNoteTr').trim(),...(form.querySelector('[name="soundTrOk"]')?.checked?{confirm:true}:{})}}:{})}:null;
+  return {look,sound:sound===undefined?kept:sound};
+}
+
 export function previewSubmission(form){
   const values=Object.fromEntries(new FormData(form)),type=form.dataset.form;
   if(type==='preview-sample')return {action:'preview_save_sample',...(form.dataset.id?{id:form.dataset.id}:{}),title:values.title,referenceId:values.referenceId||null,assetId:values.assetId||null,aspects:Object.fromEntries(Object.keys(aspects).map(key=>[key,values['aspect_'+key]||''])),description:values.description,visibility:values.visibility};

@@ -37,6 +37,8 @@ export function applyPreviewAction({studio,row,input,staff,stamp}){
     const prior=input.id?p.samples.find(sample=>sample.id===input.id):null;
     if(input.id&&!prior)throw fail('비교 예시를 찾지 못했어요.',404);
     if(!['internal','customer'].includes(input.visibility))throw fail('예시 공개 범위를 선택해 주세요.');
+    // 의뢰서 프로젝트(12-18): 비교 예시도 손님에게 열지 않는다 — 대표 검수 없이 그림 · 소리가 손님 미디어 주소로 나가는 길이 되지 않게(Fable 설계 검토 CA1).
+    if(input.visibility==='customer'&&studio.request)throw fail('의뢰서 프로젝트는 손님에게 보일 그림을 1차안 꾸러미로 올려 대표 검수를 거쳐요.',409);
     if(!!input.referenceId===!!input.assetId)throw fail('기존 참고자료 또는 파일 중 하나를 선택해 주세요.');
     const reference=input.referenceId?(studio.references||[]).find(ref=>ref.id===input.referenceId):null;
     if(input.referenceId&&!reference)throw fail('참고자료를 찾지 못했어요.',404);
@@ -49,7 +51,7 @@ export function applyPreviewAction({studio,row,input,staff,stamp}){
     const sample={id:prior?.id||randomUUID(),revision:(prior?.revision||0)+1,title:txt(input.title,160,true),referenceId:reference?.id||null,assetId:sourceAsset?.id||null,url:reference?.url||'',sourceLabel:reference?.label||sourceAsset?.fileName||'',aspects,description:txt(input.description),visibility:input.visibility,...stamp};
     if(prior)p.samples[p.samples.indexOf(prior)]=sample;else p.samples.push(sample);
   }else if(input.action==='preview_choose_sample'){
-    const sample=p.samples.find(value=>value.id===input.sampleId&&value.visibility==='customer');
+    const sample=studio.request?null:p.samples.find(value=>value.id===input.sampleId&&value.visibility==='customer');
     if(!sample)throw fail('비교 예시를 찾지 못했어요.',404);
     if(sample.revision!==input.sampleRevision)throw fail('비교 예시가 바뀌었어요. 최신 내용을 불러와 주세요.',409);
     const chosen=values=>{if(!Array.isArray(values)||values.length>ASPECTS.length||new Set(values).size!==values.length||values.some(key=>!Object.hasOwn(sample.aspects,key)))throw fail('이 예시에 있는 비교 요소를 선택해 주세요.');return values;};
@@ -59,6 +61,8 @@ export function applyPreviewAction({studio,row,input,staff,stamp}){
     list(p.sampleChoices,240);p.sampleChoices.push({id:randomUUID(),sampleId:sample.id,sampleRevision:sample.revision,title:sample.title,aspects:structuredClone(sample.aspects),liked,avoided,reason,...stamp});
   }else if(input.action==='preview_save_animatic'){
     if(!['internal','customer'].includes(input.visibility))throw fail('시안 공개 범위를 선택해 주세요.');
+    // 의뢰서 프로젝트(12-18): 손님에게 보일 가편집은 1차안 꾸러미(pulse-draft-kit.mjs)로 올려 대표 검수를 거친다 — 이 길로는 손님에게 열지 않는다.
+    if(input.visibility==='customer'&&studio.request)throw fail('의뢰서 프로젝트의 가편집은 1차안 꾸러미로 올려 대표 검수를 거쳐요.',409);
     if(input.visibility==='customer'&&!publicScenes(studio).length)throw fail('고객에게 공개한 장면을 먼저 준비해 주세요.',409);
     const audio=asset(studio,input.audioAssetId,'audio'),clip=asset(studio,input.testClipAssetId,'video');
     const start=input.testClipStart??0,duration=input.testClipDuration??7;
@@ -66,7 +70,7 @@ export function applyPreviewAction({studio,row,input,staff,stamp}){
     if(p.animatic){list(p.animaticHistory,100);p.animaticHistory.push(p.animatic);}
     p.animatic={revision:(p.animatic?.revision||0)+1,visibility:input.visibility,audioAssetId:audio?.id||null,testClipAssetId:clip?.id||null,testClipStart:start,testClipDuration:duration,note:txt(input.note),testNote:txt(input.testNote),...stamp};
   }else if(input.action==='preview_confirm_animatic'){
-    if(p.animatic?.visibility!=='customer'||!publicScenes(studio).length)throw fail('공개된 전체 흐름 시안을 먼저 확인해 주세요.',404);
+    if(studio.request||p.animatic?.visibility!=='customer'||!publicScenes(studio).length)throw fail('공개된 전체 흐름 시안을 먼저 확인해 주세요.',404);
     const key=signature(studio,p.animatic);
     if(input.signature!==key)throw fail('장면·순서·소리·시험 영상이 바뀌었어요. 바뀐 내용을 다시 확인해 주세요.',409);
     if(!['flow','test'].includes(input.scope)||input.scope==='test'&&!p.animatic.testClipAssetId)throw fail('확인할 전체 흐름 또는 실제 시험 장면을 선택해 주세요.');
@@ -77,17 +81,20 @@ export function applyPreviewAction({studio,row,input,staff,stamp}){
   studio.previews=p;return true;
 }
 
+// 의뢰서 프로젝트의 옛 가편집과 비교 예시는 앞서 「고객에게 보이기」로 저장했어도 손님에게 열지 않는다(12-18 — 대표 검수를 비켜 가지 않게).
+const customerAnimatic=(studio,p)=>!studio.request&&p.animatic?.visibility==='customer';
+const customerSample=(studio,sample)=>!studio.request&&sample.visibility==='customer';
 export function visiblePreviewAssetIds(studio){
   const p=state(studio),ids=new Set();
-  for(const sample of p.samples)if(sample.visibility==='customer'&&sample.assetId)ids.add(sample.assetId);
-  if(p.animatic?.visibility==='customer')for(const id of [p.animatic.audioAssetId,p.animatic.testClipAssetId])if(id)ids.add(id);
+  for(const sample of p.samples)if(customerSample(studio,sample)&&sample.assetId)ids.add(sample.assetId);
+  if(customerAnimatic(studio,p))for(const id of [p.animatic.audioAssetId,p.animatic.testClipAssetId])if(id)ids.add(id);
   return ids;
 }
 
 export function previewsView(studio,row,staff=false){
-  const p=state(studio),samples=p.samples.filter(sample=>staff||sample.visibility==='customer');
+  const p=state(studio),samples=p.samples.filter(sample=>staff||customerSample(studio,sample));
   const choices=p.sampleChoices.filter(choice=>staff||samples.some(sample=>sample.id===choice.sampleId));
-  const a=p.animatic&&(staff||p.animatic.visibility==='customer')?p.animatic:null;
+  const a=p.animatic&&(staff||customerAnimatic(studio,p))?p.animatic:null;
   const key=a?signature(studio,a):'';
   const sampleView=sample=>({...author(sample),media:media(studio,row,sample.assetId,staff)});
   // Histories deliberately omit media pointers. Withdrawing a preview must
@@ -95,7 +102,7 @@ export function previewsView(studio,row,staff=false){
   return {
     samples:samples.map(sampleView),
     sampleChoices:choices.map(choice=>({...author(choice),current:samples.some(sample=>sample.id===choice.sampleId&&sample.revision===choice.sampleRevision&&sample.visibility==='customer')})),
-    sampleHistory:p.sampleHistory.filter(sample=>staff||samples.some(current=>current.id===sample.id)&&sample.visibility==='customer').map(sample=>({id:sample.id,revision:sample.revision,title:sample.title,aspects:sample.aspects,description:sample.description,at:sample.at})),
+    sampleHistory:p.sampleHistory.filter(sample=>staff||samples.some(current=>current.id===sample.id)&&customerSample(studio,sample)).map(sample=>({id:sample.id,revision:sample.revision,title:sample.title,aspects:sample.aspects,description:sample.description,at:sample.at})),
     animatic:a?{...author(a),signature:key,audio:media(studio,row,a.audioAssetId,staff),testClip:media(studio,row,a.testClipAssetId,staff),scenes:publicScenes(studio).map(scene=>({id:scene.id,revision:scene.revision,title:scene.title,description:scene.description,narration:scene.narration,screenText:scene.screenText,duration:scene.duration,imageUrl:scene.imageUrl||'',media:media(studio,row,scene.assetId,staff)}))}:null,
     confirmations:p.confirmations.filter(()=>staff||!!a).map(confirmation=>({...author(confirmation),current:confirmation.signature===key&&a?.visibility==='customer'})),
   };

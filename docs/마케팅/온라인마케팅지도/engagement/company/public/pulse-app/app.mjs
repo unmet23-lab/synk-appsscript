@@ -1,4 +1,5 @@
 import {request as networkRequest,parseInvite,PulseError,clock,esc,marketingList,marketingReport,peopleList} from './api.mjs';
+import {draftKitValues} from './preview-view.mjs';
 import {createCompanyEntryReceiver} from './entry-handoff.mjs';
 import {formatInviteCode} from './entry-code.mjs';
 import {refreshCasting,takeCastingValues,syncCastingChoices,readCastingCode,applyCastingItem,castingCodeResult} from './casting-view.mjs';
@@ -316,12 +317,15 @@ function setMore(open,{focus=false}={}){
 const closeMore=(options)=>{if(s.moreOpen)setMore(false,options);};
 function mountDraftScreen(model,animate){
   const key=[identity(),'draft-review',model.round].join(':'),kept=drafts.get(key);
-  draftHandle=mountDraft(main,model,{animate,state:kept?.state,at:kept?.at||0,
-    onChange:(state,at)=>{if(state.some(item=>item.react||item.note.trim()))drafts.set(key,{values:{},revision:(drafts.get(key)?.revision||0)+1,state,at});else drafts.delete(key);},
+  // 룩 보드 · 가편집 칸의 반응(parts, 12-18)도 컷 반응과 함께 쥔다 — 실시간 갱신으로 다시 그려도 잃지 않게.
+  draftHandle=mountDraft(main,model,{animate,state:kept?.state,parts:kept?.parts,at:kept?.at||0,
+    onChange:(state,at,parts={})=>{if(state.some(item=>item.react||item.note.trim())||Object.values(parts).some(item=>item.react||item.note.trim()))drafts.set(key,{values:{},revision:(drafts.get(key)?.revision||0)+1,state,parts,at});else drafts.delete(key);},
     onBack:()=>goRoom('overview'),
     onRecast:()=>openDialog('recast'),
-    onSend:state=>{const items=model.cuts.map((cut,i)=>({cut,item:state[i]})).filter(({item})=>item.react).map(({cut,item})=>({sceneId:cut.id,status:item.react==='fix'?'changes':'confirmed',text:item.react==='fix'?item.note.trim():''}));return mutate(()=>studioAction('submit_draft_review',{round:model.round,items}),{message:t('의견을 보냈어요. 반영한 판을 다시 보내 드릴게요.'),after:()=>{drafts.delete(key);s.tab='overview';}});},
-    onApprove:state=>{
+    onSend:(state,parts={})=>{const items=[...model.cuts.map((cut,i)=>({cut,item:state[i]})).filter(({item})=>item.react).map(({cut,item})=>({sceneId:cut.id,status:item.react==='fix'?'changes':'confirmed',text:item.react==='fix'?item.note.trim():''})),...Object.entries(parts).filter(([,item])=>item.react).map(([part,item])=>({part,status:item.react==='fix'?'changes':'confirmed',text:item.react==='fix'?item.note.trim():''}))];return mutate(()=>studioAction('submit_draft_review',{round:model.round,items}),{message:t('의견을 보냈어요. 반영한 판을 다시 보내 드릴게요.'),after:()=>{drafts.delete(key);s.tab='overview';}});},
+    onApprove:(state,parts={})=>{
+      // 고칠 곳이 남은 컷이나 칸이 있으면 승인 단추가 숨는다. 그래도 들어오면 보내지 않는다(구현 검수, 카본).
+      if([...(state||[]),...Object.values(parts)].some(item=>item?.react==='fix'))return;
       // 사진 상품의 첫 장(model.photo): 승인해도 결제가 확인되기 전에는 제작이 시작되지 않는다 — 알림도 그렇게 말한다.
       // 판 4: 제작이 시작되는 승인에는 취소 · 환불 안내 동의를 함께 보낸다 — 서버가 결제 상태를 아는 판(paymentFlow)일 때만(앞 판 서버는 모르는 칸을 거절한다).
       const terms=model.kind!=='script'&&s.project?.studio?.request?.paymentFlow?{terms:true}:{};
@@ -344,6 +348,43 @@ const trOf=()=>{const tr=staffLocale();return tr?{tr}:{};};
 const draftAsks=()=>s.mode==='staff'&&!!s.project?.studio?.request?.draftReview&&!s.project?.draftReviewer;
 // 대표가 직접 준비한 판도 같은 길을 탄다(설계 2절 4항): 보내기를 누르면 검수 대기 판을 만들고 곧바로 손님 화면 순서의 검수 창을 연다.
 const draftBoss=()=>s.mode==='staff'&&!!s.project?.studio?.request?.draftReview&&!!s.project?.draftReviewer;
+// 1차안 꾸러미(12-18 설계 룩보드_가편집_드라이브_설계_20261218.md): 꾸러미 칸(preview-view.mjs draftKitPanel)의 동작. 저장은 draft_kit_save 하나다.
+const kitForm=()=>main.querySelector('form[data-form="draft-kit"]');
+const kitNow=()=>{const form=kitForm(),tr=!!staffLocale();return form?draftKitValues(form,{tr}):{look:[],sound:null};};
+const kitSave=(kit,message)=>mutate(()=>studioAction('draft_kit_save',kit),{message});
+// 여러 장을 올리다 끊기거나 저장이 409로 막힌 뒤 다시 누르면, 이미 올라간 파일은 그 자료를 다시 쓴다(구현 검수 CA3).
+const kitUploads=new Map();
+async function kitUpload(file){
+  const key=`${s.project?.id}:${file.name}:${file.size}:${file.lastModified}`,known=kitUploads.get(key);
+  if(known&&(s.project?.studio?.assets||[]).some(asset=>asset.id===known))return known;
+  const id=await uploadStaffMedia(file);kitUploads.set(key,id);return id;
+}
+async function draftKitSubmit(type,form,values){
+  if(type==='draft-kit'){await kitSave(draftKitValues(form,{tr:!!staffLocale()}),'1차안 꾸러미를 저장했어요. 손님에게는 대표 승인 뒤에 보여요.');return;}
+  if(type==='draft-kit-add'){
+    const files=Array.from(form.elements.files?.files||[]),picked=String(values.assetId||''),kit=kitNow();
+    if(!files.length&&!picked){notice('더할 그림을 올리거나 골라 주세요.');return;}
+    if(kit.look.length+files.length+(picked?1:0)>8){notice('룩 보드는 8장까지 넣을 수 있어요.');return;}
+    await mutate(async()=>{for(const file of files)validateFile(file,{imageOnly:true});const ids=picked?[picked]:[];for(const file of files)ids.push(await kitUpload(file));return studioAction('draft_kit_save',{...kit,look:[...kit.look,...ids.map(assetId=>({assetId,aspect:values.aspect||'mood',note:''}))]});},{form,message:'룩 보드에 더했어요.'});
+    return;
+  }
+  const file=form.elements.file?.files?.[0],picked=String(values.assetId||''),kit=kitNow();
+  if(!file&&!picked){notice('소리 파일을 올리거나 골라 주세요.');return;}
+  if(file&&!file.size){notice('빈 파일이에요. 다른 소리 파일을 골라 주세요.');return;}
+  await mutate(async()=>{if(file){if(file.size>100*1024*1024)throw new PulseError('파일은 100MB까지 올릴 수 있어요.');if(!['audio/mpeg','audio/wav','audio/x-wav'].includes(file.type))throw new PulseError('가편집 소리는 MP3나 WAV 파일로 골라 주세요.');}const assetId=file?await kitUpload(file):picked,same=kit.sound?.assetId===assetId;return studioAction('draft_kit_save',{...kit,sound:same?kit.sound:{assetId,note:''}});},{form,message:'가편집 소리를 두었어요.'});
+}
+async function draftKitMove(action,index){
+  const kit=kitNow();
+  if(action==='kit-sound-remove'){await kitSave({...kit,sound:null},'가편집 소리를 뺐어요.');return;}
+  const order=kit.look.map((_,i)=>i);
+  if(action==='kit-remove')order.splice(index,1);
+  if(action==='kit-up'&&index>0)[order[index-1],order[index]]=[order[index],order[index-1]];
+  await kitSave({...kit,look:order.map(i=>kit.look[i])},action==='kit-remove'?'룩 보드에서 뺐어요.':'순서를 바꿨어요.');
+}
+// 보내기 창의 꾸러미 한 줄: 몇 장 · 소리 · 번역 빠짐 · 컷 그림이 룩 보드에 있음(글 콘티 판이면 서버가 막는다).
+const kitSummary=(st,scenes)=>{const kit=st.draftKit||{},look=Array.isArray(kit.look)?kit.look:[],cut=new Set(scenes.map(scene=>scene.assetId).filter(Boolean)),photo=st.request?.answers?.package==='photo';return {look:look.length,sound:!!kit.sound&&!photo,trMissing:look.some(item=>item.trMissing)||!photo&&!!kit.sound?.trMissing,cutInLook:look.some(item=>cut.has(item.assetId))};};
+// 가편집 소리의 길이를 컷 합과 견준다(1초 넘게 다르면 알린다). 막지는 않는다.
+document.addEventListener('loadedmetadata',event=>{const audio=event.target;if(!audio?.matches?.('audio[data-kit-sound]'))return;const line=audio.closest('[data-kit-sound-box]')?.querySelector('[data-kit-length]'),total=Number(audio.dataset.total)||0,sound=audio.duration;if(!line||!Number.isFinite(sound))return;line.textContent=`소리 ${sound.toFixed(1)}초, 컷 합 ${total.toFixed(1)}초${Math.abs(sound-total)>1?'. 길이가 1초 넘게 달라요':''}`;line.classList.toggle('kit-warn',Math.abs(sound-total)>1);},true);
 function openDraftReview(){const d=deskModel(s.project);if(!d?.pending||d.pending.status!=='waiting'||d.pending.stale){notice('검수할 판이 없어요.');return;}openDialog('desk-review',{...trOf(),pending:d.pending,round:(d.rounds?.length||0)+1,...(d.photo?{photo:true}:{})});} // i18n-skip
 const trText=value=>String(value??'').trim();
 function needEnglish(pairs){const gap=pairs.find(([korean,english])=>trText(korean)&&!trText(english));if(gap)throw new PulseError(`영어 프로젝트예요. 「${gap[2]}」의 영어도 함께 적어 주세요.`);}
@@ -1894,6 +1935,8 @@ document.addEventListener('submit',async event=>{
   // 작업 소식(운영 조각 4): 그림을 먼저 소식 전용으로 올리고(넷까지) 초안으로 저장한다. 손님에게는 「손님에게 올리기」를 눌러야 보인다.
   // 빈 글이면 그림을 올리기 전에 멈추고, 올린 그림은 파일마다(이름 · 크기 · 고친 때) 창에 적어 두어 중간에 실패한 뒤 다시 눌러도 같은 파일을 또 올리지 않는다
   // (화면 검수 A2 · F3 — 못 붙인 그림은 서버가 한 시간 뒤 정리). 넷까지 셈은 붙인 그림 + 지금 고른 파일이다.
+  // 1차안 꾸러미(12-18): 저장 · 그림 더하기 · 소리 두기. 더하기와 소리는 꾸러미 칸에 적어 둔 설명을 함께 저장한다(적은 글을 잃지 않게).
+  if(s.mode==='staff'&&(type==='draft-kit'||type==='draft-kit-add'||type==='draft-kit-sound')){if(s.canEdit&&!s.demo)await draftKitSubmit(type,form,values);return;} // i18n-skip
   if(type==='desk-progress'){const text=String(values.text||'').trim();if(!text){form.elements.text?.focus();notice('손님에게 보일 소식 글을 적어 주세요.');return;}await mutate(async()=>{const tr=staffLocale();if(tr)needEnglish([[text,values.textTr,'손님에게 보일 글']]);const keep=new FormData(form).getAll('keep').map(String),files=Array.from(form.elements.files?.files||[]),sign=file=>[file.name,file.size,file.lastModified].join('|');let done={};try{done=JSON.parse(form.dataset.uploaded||'{}')||{};}catch{done={};}if(keep.length+files.length>4)throw new PulseError('그림은 넷까지 붙일 수 있어요. 붙인 그림의 체크를 풀거나 고른 파일을 줄여 주세요.');if(files.some(file=>!['image/png','image/jpeg'].includes(file.type)))throw new PulseError('작업 소식에는 PNG · JPG 그림만 붙일 수 있어요.');const ids=[...keep];for(const file of files){const key=sign(file);if(!done[key]){done[key]=await uploadStaffMedia(file,{purpose:'progress'});form.dataset.uploaded=JSON.stringify(done);}if(!ids.includes(done[key]))ids.push(done[key]);}return studioAction('progress_save',{...(form.dataset.id?{id:form.dataset.id}:{}),text,stage:values.stage||'',assets:ids,...(tr?{translation:{text:trText(values.textTr)}}:{})});},{form,message:'초안을 저장했어요. 「손님에게 올리기」를 눌러야 손님에게 보여요.',after:closeDialog});return;} // i18n-skip
   // 인플루언서 광고 의뢰(조각 ②): desk 칸의 양식 다섯 — 값 안내 · 결제 확인 · 게시 · 결과 · 닫기. 영어 프로젝트면 손님에게 보일 글의 영어를 함께 보낸다.
   if(type==='desk-people-quote'){const amount=wonAmount(values.amount),includes=String(values.includes||'').trim();if(!Number.isSafeInteger(amount)||amount<10000||amount>100000000){notice('금액은 1만 원에서 1억 원 사이로 적어 주세요(예: 350000 · 35만).');form.querySelector('[name=amount]')?.focus();return;}await mutate(()=>{const tr=staffLocale();if(tr)needEnglish([[includes,values.includesTr,'포함된 것']]);return studioAction('people_quote',{requestId:form.dataset.id,amount,includes,postBy:String(values.postBy||''),...(tr?{translation:{includes:trText(values.includesTr)}}:{})});},{form,message:'손님에게 값을 보냈어요. 알림과 메일이 가요.'});return;} // i18n-skip
@@ -2119,7 +2162,8 @@ document.addEventListener('click',async event=>{
   if(action==='desk-settle'){const d=s.project.studio?.request?.directionProposal;openDialog('desk-settle',{options:d?.options||[]});return;}
   if(action==='desk-propose'){openDialog('desk-propose',{...trOf(),kind:s.project.studio?.request?.answers?.kind||'',modelId:s.project.studio?.request?.modelProposal?.modelId||''});return;}
   if(action==='desk-review'){openDraftReview();return;}
-  if(action==='desk-send'){const st=s.project.studio||{},scenes=(st.scenes||[]).filter(scene=>scene.visibility==='customer'),round=st.request?.rounds?.at(-1);openDialog('desk-send',{...trOf(),...(st.request?.answers?.package==='photo'?{photo:true,confirmed:st.request?.payment?.status==='confirmed'}:{}),flow:!!st.request?.paymentFlow,paid:!st.request?.paymentFlow||st.request?.payment?.status==='confirmed'||st.request?.answers?.package==='photo'&&!(st.request?.rounds||[]).some(item=>item.kind==='images'&&item.approvedAt),trMissing:sceneTrMissing(scenes),count:scenes.length,kind:scenes.length&&scenes.every(scene=>scene.assetId||scene.imageUrl)?'images':'script',...(st.request?.pendingRound?.note?{note:st.request.pendingRound.note}:{}),oneLine:st.request?.pendingRound?.oneLine||round?.oneLine||st.strategy?.data?.primaryPromise||deskModel(s.project)?.note?.lines?.[0]||'',...(draftAsks()?{review:true}:draftBoss()?{preview:true}:{}),...(st.request?.pendingRound?.translation?{trSaid:st.request.pendingRound.translation}:{}),...(st.request?.answers?{notice:st.request.answers.notice||'',noticeText:st.request.answers.noticeText||''}:{})});return;}
+  if(s.mode==='staff'&&(action==='kit-up'||action==='kit-remove'||action==='kit-sound-remove')){if(s.canEdit&&!s.demo)await draftKitMove(action,Number(button.dataset.index));return;}
+  if(action==='desk-send'){const st=s.project.studio||{},scenes=(st.scenes||[]).filter(scene=>scene.visibility==='customer'),round=st.request?.rounds?.at(-1);openDialog('desk-send',{...trOf(),...(st.request?.answers?.package==='photo'?{photo:true,confirmed:st.request?.payment?.status==='confirmed'}:{}),flow:!!st.request?.paymentFlow,paid:!st.request?.paymentFlow||st.request?.payment?.status==='confirmed'||st.request?.answers?.package==='photo'&&!(st.request?.rounds||[]).some(item=>item.kind==='images'&&item.approvedAt),trMissing:sceneTrMissing(scenes),count:scenes.length,kind:scenes.length&&scenes.every(scene=>scene.assetId||scene.imageUrl)?'images':'script',...(st.request?.pendingRound?.note?{note:st.request.pendingRound.note}:{}),oneLine:st.request?.pendingRound?.oneLine||round?.oneLine||st.strategy?.data?.primaryPromise||deskModel(s.project)?.note?.lines?.[0]||'',...(draftAsks()?{review:true}:draftBoss()?{preview:true}:{}),...(st.request?.pendingRound?.translation?{trSaid:st.request.pendingRound.translation}:{}),...(st.request?.draftKit?{kit:kitSummary(st,scenes)}:{}),...(st.request?.answers?{notice:st.request.answers.notice||'',noticeText:st.request.answers.noticeText||''}:{})});return;}
   if(action==='open-round-submit'){const box=main.querySelector('.round-submit');if(box){box.open=true;box.scrollIntoView({block:'center'});box.querySelector('[name=representativeName]')?.focus({preventScroll:true});}return;}
   if((action.startsWith('round-')||action.startsWith('deliverable-'))&&(busy||loading))return;
   if(await production.click(button))return;
