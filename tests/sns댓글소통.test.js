@@ -6335,7 +6335,7 @@ function 낱말색인(t, 더 = {}, accountKeys = ['lab-instagram', 'lab-facebook
     'lab-instagram': { brand: 'LAB', platform: 'instagram', handle: '@synk.mn' }, 'lab-facebook': { brand: 'LAB', platform: 'facebook', handle: 'facebook.com/synkworld' } } }));
   fs.writeFileSync(파일, JSON.stringify({ version: 1, rows: [{ id: 'L0001', accountKeys, captionFor: [{ brand: 'lab', channel: 'instagram', lang: 'mn' }],
     word: 'ТЕСТ', lang: 'mn', link: 'https://synk.im/korean/topik-mock/#mn', dmText: 'Туршаарай.\nhttps://synk.im/korean/topik-mock/#mn', publicReply: 'Чатаа шалгаарай.',
-    captionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.', approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: null, liveWord: 'ТЕСТ', liveHash: '0123456789abcdef', captionOn: true, captionUntil: '2027-01-17', ...더 }] }));
+    captionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.', approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: null, liveWord: 'ТЕСТ', liveHash: '0123456789abcdef', captionOn: true, captionUntil: '2027-01-17', liveCaptionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.', ...더 }] }));
   return { repo, 파일, idx: 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null }) };
 }
 
@@ -6424,7 +6424,7 @@ test('12-18 아스트라 GA9: 일부러 가리킨 계정 낱말 파일이 없으
 
 test('12-18 계정 낱말: 걸기 전 · 끈 뒤 · 파일이 깨졌을 때는 가리지 않고, 깨짐은 색인에 까닭을 남긴다', (t) => {
   const 행 = { id: 'r', platform: 'instagram', externalId: 'c1', author: 'viewer1', text: 'ТЕСТ', createdAt: 시간전(1), post: { url: 'https://www.instagram.com/reel/Mn1/' } };
-  for (const 더 of [{ automationOn: null, liveWord: null, liveHash: null, captionOn: false, captionUntil: null }, { automationOff: '2026-12-19' }]) {
+  for (const 더 of [{ automationOn: null, liveWord: null, liveHash: null, captionOn: false, captionUntil: null, liveCaptionLine: null }, { automationOff: '2026-12-19' }]) {
     const { idx } = 낱말색인(t, 더);
     assert.equal(idx.accountWords.size, 0, JSON.stringify(더));
     assert.equal(idx.accountWordsError, null);

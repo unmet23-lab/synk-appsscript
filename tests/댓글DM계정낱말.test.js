@@ -90,6 +90,10 @@ test('틀린 줄은 { ok: false }와 까닭이다', (t) => {
     [{ retiredCaptionLines: 'x' }, /retiredCaptionLines/],
     [{ retiredCaptionLines: ['Сэтгэгдлээр ТЕСТ гэж бичээрэй.'] }, /retiredCaptionLines/],
     [{ retiredCaptionLines: [' Хуучин.'] }, /retiredCaptionLines/],
+    // 12-18 아스트라 넷째 판 GA1: 끝줄을 켤 때 낸 끝줄을 고정하고, 문구를 바꾸면 옛 문구가 물린 목록에 있어야 한다.
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16), captionOn: true, captionUntil: '2027-01-17' }, /liveCaptionLine/],
+    [{ liveCaptionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.' }, /자동화 건 날 없이 liveCaptionLine/],
+    [{ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16), captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.', liveCaptionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.' }, /retiredCaptionLines에 옮겨/],
     [{ accountKeys: [] }, /accountKeys/],
     [{ captionFor: [{ brand: 'lab', channel: 'instagram' }] }, /captionFor/],
   ]) {
@@ -98,6 +102,13 @@ test('틀린 줄은 { ok: false }와 까닭이다', (t) => {
     assert.match(r.까닭, 까닭, JSON.stringify(o));
   }
   assert.match(낱말.읽기(파일(t, { version: 1, rows: [줄(), 줄()] })).까닭, /같은 id/);
+  // 옮겨 두면 읽힌다. 틀린 파일에서도 이 판의 끝줄 후보는 느슨하게 모인다.
+  const 옮김 = { approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ', liveHash: 'a'.repeat(16), captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.', liveCaptionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.' };
+  assert.equal(낱말.읽기(파일(t, { version: 1, rows: [줄({ ...옮김, retiredCaptionLines: ['Сэтгэгдлээр ТЕСТ гэж бичээрэй.'] })] })).ok, true);
+  const 틀린 = 파일(t, { version: 1, rows: [줄(옮김)] });
+  assert.deepEqual(낱말.판끝줄후보(틀린, { brand: 'lab', channel: 'instagram', lang: 'mn' }), ['ТЕСТ гэж бичвэл холбоос ирнэ.', 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.']);
+  assert.deepEqual(낱말.판끝줄후보(틀린, { brand: 'lab', channel: 'youtube', lang: 'mn' }), []);
+  assert.deepEqual(낱말.판끝줄후보(파일(t, '{'), { brand: 'lab', channel: 'instagram', lang: 'mn' }), []);
 });
 
 test('자동화가 걸려 있는 동안만 계정 낱말이고, 끝줄은 켜짐 · 걸림 · 기한 안일 때만 낸다', () => {
@@ -112,13 +123,16 @@ test('자동화가 걸려 있는 동안만 계정 낱말이고, 끝줄은 켜짐
   assert.deepEqual(낱말.계정낱말들([고친], 'lab-instagram'), ['ТЕСТ']);
   assert.equal(낱말.끝줄낼수있나(고친, new Date('2026-12-21T00:00:00Z')), false);
   assert.equal(낱말.끝줄낼수있나({ ...고친, liveWord: 'ШАЛГАЛТ' }, new Date('2026-12-21T00:00:00Z')), false, '지문은 옛 낱말의 것');
-  assert.equal(낱말.끝줄낼수있나({ ...고친, liveWord: 'ШАЛГАЛТ', liveHash: 낱말.등록지문(고친) }, new Date('2026-12-21T00:00:00Z')), true);
+  assert.equal(낱말.끝줄낼수있나({ ...고친, liveWord: 'ШАЛГАЛТ', liveHash: 낱말.등록지문(고친) }, new Date('2026-12-21T00:00:00Z')), false, '낸 끝줄은 옛 문구');
+  assert.equal(낱말.끝줄낼수있나({ ...고친, liveWord: 'ШАЛГАЛТ', liveHash: 낱말.등록지문(고친), liveCaptionLine: 고친.captionLine }, new Date('2026-12-21T00:00:00Z')), true);
   // 12-18 아스트라 재검수 GA2: 낱말과 링크는 그대로 두고 DM이나 공개 답글만 고쳐도 다시 걸고 확인하기 전에는 끝줄을 내지 않는다.
-  const 켜둔 = { ...걸림, captionOn: true, captionUntil: '2027-01-17' };
+  const 켜둔 = { ...걸림, captionOn: true, captionUntil: '2027-01-17', liveCaptionLine: 걸림.captionLine };
+  // 12-18 아스트라 넷째 판 GA1: 끝줄 문구만 바꿔도 낸 끝줄을 다시 고정하기 전에는 내지 않는다.
+  assert.equal(낱말.끝줄낼수있나({ ...켜둔, captionLine: 'ТЕСТ гэж бич.', retiredCaptionLines: [켜둔.captionLine] }, new Date('2026-12-21T00:00:00Z')), false);
   assert.equal(낱말.끝줄낼수있나(켜둔, new Date('2026-12-21T00:00:00Z')), true);
   assert.equal(낱말.끝줄낼수있나({ ...켜둔, dmText: 켜둔.dmText + '\nХариу.' }, new Date('2026-12-21T00:00:00Z')), false);
   assert.equal(낱말.끝줄낼수있나({ ...켜둔, publicReply: 'Өөр.' }, new Date('2026-12-21T00:00:00Z')), false);
-  const 켜짐 = { ...걸림, captionOn: true, captionUntil: '2027-01-17' };
+  const 켜짐 = { ...걸림, captionOn: true, captionUntil: '2027-01-17', liveCaptionLine: 걸림.captionLine };
   assert.equal(낱말.끝줄낼수있나(켜짐, new Date('2027-01-17T14:59:59.999Z')), true);
   assert.equal(낱말.끝줄낼수있나(켜짐, new Date('2027-01-17T15:00:00Z')), false, '한국 날짜가 끝나면 끝');
   assert.equal(낱말.끝줄낼수있나({ ...켜짐, automationOff: '2026-12-20' }, new Date('2026-12-21T00:00:00Z')), false);

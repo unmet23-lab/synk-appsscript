@@ -400,17 +400,22 @@ function 원고주소적용(원문, 선택, 옵션) {
 function 남은낱말줄(본문, 선택, 옵션 = {}) {
   const 대상 = 주소선택(선택);
   if (!대상 || typeof 본문 !== 'string') return null;
-  const 읽음 = 계정낱말.읽기(옵션.낱말파일);
-  if (!읽음.ok) return null;
-  const 줄 = 계정낱말.판줄찾기(읽음.rows, { brand: 대상.brand, channel: 대상.채널, lang: 대상.lang });
-  if (!줄) return null;
+  const 판 = { brand: 대상.brand, channel: 대상.채널, lang: 대상.lang };
   const 꼴 = 계정낱말.낱말꼴;
   const 줄들 = 본문.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  const 읽음 = 계정낱말.읽기(옵션.낱말파일);
+  if (!읽음.ok) {
+    // 파일이 틀린 동안은 낱말 줄을 낼 수 없다. 느슨하게 모은 이 판의 끝줄 후보가 원고에 남았으면 멈춘다(12-18 아스트라 넷째 판 GA1).
+    const 후보꼴 = new Set(계정낱말.판끝줄후보(옵션.낱말파일, 판).map(꼴));
+    return 줄들.find(x => 후보꼴.has(꼴(x))) || null;
+  }
+  const 줄 = 계정낱말.판줄찾기(읽음.rows, 판);
+  if (!줄) return null;
   // 지금 끝줄이나 물린 끝줄(retiredCaptionLines)과 문장부호 · 빈칸만 다른 줄은 어디에 있든 옛 낱말 줄이다(12-18 아스트라 재검수 GA3).
   // 낱말이 들어 있기만 한 본문 줄은 막지 않는다 — 몽골어 「тест」는 흔한 말이다(12-18 아스트라 셋째 판 GA1).
   const 지금꼴 = 꼴(줄.captionLine);
   // 물린 끝줄은 지금 낱말 줄을 낼 수 있을 때도 멈춘다 — 낱말을 바꿔 다시 걸었으면 옛 줄은 메타에 없는 낱말을 약속한다(12-18 Fable 설계 검토).
-  const 물린꼴 = new Set((줄.retiredCaptionLines || []).map(꼴).filter(x => x !== 지금꼴));
+  const 물린꼴 = new Set([...(줄.retiredCaptionLines || []), 줄.liveCaptionLine].filter(x => typeof x === 'string').map(꼴).filter(x => x !== 지금꼴));
   const 물린 = 줄들.find(x => 물린꼴.has(꼴(x)));
   if (물린) return 물린;
   if (지금걸주소(선택, { ...옵션, 알림: undefined }).낱말) return null;

@@ -10,7 +10,8 @@
  * 자동화가 걸려 있는 동안은 automationOn이 있고 automationOff가 없을 때다. 계정 id와 페이지 id는 이 파일에 적지 않는다.
  * liveWord와 liveHash는 메타에 실제로 등록한 낱말과 지문(낱말 · DM · 공개 답글, 걸기 도구 장부의 지문과 같은 꼴)이고 automationOn과 함께 적는다.
  * 건 뒤에 word나 문구를 고치면 다시 걸고 확인할 때까지 서버는 liveWord로 거르고, 끝줄은 지금 줄의 지문이 liveHash와 같을 때만 낸다(12-18 아스트라 GA1).
- * 한 번 낸 끝줄 문구를 바꿀 때는 옛 문구를 retiredCaptionLines(없어도 됨)에 옮긴다. 원고주소가 옛 끝줄이 남은 원고를 알아보고 새 판을 멈춘다.
+ * liveCaptionLine은 끝줄을 켤 때 고정하는 실제로 내는 끝줄이다. 끝줄은 captionLine이 이 줄과 같을 때만 나가고, 이 줄이 captionLine과 다르면
+ * retiredCaptionLines에 있어야 파일을 읽어 준다 — 문구를 바꾸면 옛 문구가 목록에 남는다. 원고주소가 그 목록으로 옛 끝줄이 남은 원고를 알아보고 새 판을 멈춘다(12-18 아스트라 넷째 판 GA1).
  * 파일이 없거나 한 줄이라도 틀리면 { ok: false }다 — 부르는 쪽이 각자 실패 방향(주소 줄 · 종료 3)을 정한다.
  */
 const fs = require('node:fs');
@@ -20,7 +21,7 @@ const path = require('node:path');
 const 기본파일 = path.join(__dirname, '..', '..', 'docs', '마케팅', '댓글DM_계정낱말.json');
 const 파일자리 = (파일) => 파일 || process.env.SYNK_ACCOUNT_WORDS_FILE || 기본파일;
 const 칸들 = ['id', 'accountKeys', 'captionFor', 'word', 'lang', 'link', 'dmText', 'publicReply', 'captionLine',
-  'approvedOn', 'automationOn', 'automationOff', 'liveWord', 'liveHash', 'captionOn', 'captionUntil', 'retiredCaptionLines'];
+  'approvedOn', 'automationOn', 'automationOff', 'liveWord', 'liveHash', 'captionOn', 'captionUntil', 'liveCaptionLine', 'retiredCaptionLines'];
 const 글자수 = (s) => [...String(s)].length;
 // 서버 댓글 거르기(검증.js normalize)와 같은 꼴: NFKC · 소문자 · 폭 없는 문자와 빈칸 · 문장부호 · 기호 지움.
 const 폭없음 = /[\u200B-\u200D\u2060\uFEFF]/;
@@ -95,7 +96,27 @@ function 줄틀림(r, i) {
   if (r.automationOn && r.automationOn < r.approvedOn) return `${r.id}: 자동화 건 날이 승인한 날보다 앞이다`;
   if (r.automationOff && r.automationOff < r.automationOn) return `${r.id}: 자동화 끈 날이 건 날보다 앞이다`;
   if (r.automationOn && r.captionUntil && r.captionUntil < r.automationOn) return `${r.id}: 끝줄 끝나는 날이 자동화 건 날보다 앞이다`;
+  // 실제로 내는 끝줄은 고정하고, 문구를 바꾸면 옛 문구를 물린 목록에 남긴다(12-18 아스트라 넷째 판 GA1).
+  const 낸끝줄 = r.liveCaptionLine ?? null;
+  if (r.captionOn && 낸끝줄 === null) return `${r.id}: 끝줄을 켜려면 실제로 낼 끝줄(liveCaptionLine)을 적는다`;
+  if (낸끝줄 !== null && !r.automationOn) return `${r.id}: 자동화 건 날 없이 liveCaptionLine이 있다`;
+  if (낸끝줄 !== null && 낸끝줄 !== r.captionLine && !(r.retiredCaptionLines || []).includes(낸끝줄)) return `${r.id}: 낸 끝줄(liveCaptionLine)이 지금 끝줄과 다르면 retiredCaptionLines에 옮겨 둔다`;
   return null;
+}
+
+/** 검사를 통과하지 못한 파일에서도 이 판의 끝줄 후보(captionLine · liveCaptionLine · retiredCaptionLines)를 느슨하게 모은다.
+ *  파일이 틀린 동안에는 낱말 줄을 낼 수 없으니, 원고에 옛 끝줄이 남았는지만 알아보는 데 쓴다. JSON부터 깨졌으면 빈 목록이다. */
+function 판끝줄후보(파일, { brand, channel, lang } = {}) {
+  let 원;
+  try { 원 = JSON.parse(fs.readFileSync(파일자리(파일), 'utf8').replace(/^﻿/, '')); } catch { return []; }
+  const 줄들 = Array.isArray(원 && 원.rows) ? 원.rows : [];
+  const 글들 = [];
+  for (const r of 줄들) {
+    if (!r || typeof r !== 'object' || !Array.isArray(r.captionFor)) continue;
+    if (!r.captionFor.some((c) => c && c.brand === brand && c.channel === channel && c.lang === lang)) continue;
+    for (const x of [r.captionLine, r.liveCaptionLine, ...(Array.isArray(r.retiredCaptionLines) ? r.retiredCaptionLines : [])]) if (typeof x === 'string' && x.trim()) 글들.push(x.trim());
+  }
+  return [...new Set(글들)];
 }
 
 /** 파일 → { ok: true, rows } | { ok: false, 까닭 } */
@@ -131,8 +152,9 @@ function 판줄찾기(rows, { brand, channel, lang } = {}) {
 
 /** 끝줄 켜짐이고, 자동화가 걸려 있고, 메타에 등록한 낱말 · 문구가 지금 줄과 같고, 게시 예정 시각이 건 날부터 끝줄 끝나는 날 안인가. */
 function 끝줄낼수있나(r, 지금) {
-  if (!r || r.captionOn !== true || !자동화켜짐(r) || !r.captionUntil || r.word !== r.liveWord || r.liveHash !== 등록지문(r) || 글자수(낱말꼴(r.word || '')) < 2) return false;
+  if (!r || r.captionOn !== true || !자동화켜짐(r) || !r.captionUntil || r.word !== r.liveWord || r.liveHash !== 등록지문(r)
+    || r.captionLine !== r.liveCaptionLine || 글자수(낱말꼴(r.word || '')) < 2) return false;
   return 지금 instanceof Date && Number.isFinite(+지금) && +지금 >= 날시작(r.automationOn) && +지금 < 날끝(r.captionUntil);
 }
 
-module.exports = { 기본파일, 읽기, 자동화켜짐, 계정낱말들, 판줄찾기, 끝줄낼수있나, 등록지문, 낱말꼴, 날시작, 날끝, 주소들, DM상한 };
+module.exports = { 기본파일, 읽기, 판끝줄후보, 자동화켜짐, 계정낱말들, 판줄찾기, 끝줄낼수있나, 등록지문, 낱말꼴, 날시작, 날끝, 주소들, DM상한 };

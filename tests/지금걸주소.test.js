@@ -376,7 +376,7 @@ const 인스타몽골 = { 브랜드: 'lab', 언어: 'mn', 채널: 'instagram' };
 const 낱말끝 = 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.';
 const 켜진낱말 = { id: 'L0001', accountKeys: ['lab-instagram', 'lab-facebook'], captionFor: [{ brand: 'lab', channel: 'instagram', lang: 'mn' }],
   word: 'ТЕСТ', lang: 'mn', link: 모의쪽 + '#mn', dmText: 'Туршаарай.\n' + 모의쪽 + '#mn', publicReply: 'Чатаа шалгаарай.', captionLine: 낱말끝,
-  approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: null, liveWord: 'ТЕСТ', captionOn: true, captionUntil: '2027-01-17',
+  approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: null, liveWord: 'ТЕСТ', captionOn: true, captionUntil: '2027-01-17', liveCaptionLine: 낱말끝,
   liveHash: require('../tools/lib/댓글DM계정낱말.js').등록지문({ word: 'ТЕСТ', dmText: 'Туршаарай.\n' + 모의쪽 + '#mn', publicReply: 'Чатаа шалгаарай.' }) };
 const 기한안 = new Date('2026-12-20T01:00:00Z');
 // 고치기 전(12-18 아침) 동봉 설정. LAB 몽골어 네 채널이 한 줄이었다.
@@ -458,8 +458,12 @@ test('12-18 아스트라 GA7 · GA2: 게시 시각을 넘기지 않으면 낱말
   // 문구를 바꿨으면 옛 문구를 retiredCaptionLines에 옮겨 두고, 그 줄도 알아본다.
   낱말쓰기({ ...켜진낱말, automationOff: '2026-12-19', captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.', retiredCaptionLines: [낱말끝] });
   assert.equal(남은낱말줄(남은, 인스타몽골, 옵션()), 낱말끝, '물린 끝줄');
+  // 12-18 아스트라 넷째 판 GA1: 낸 끝줄을 물린 목록에 옮기지 않고 문구만 바꾸면 파일이 틀린 것이고, 그래도 옛 줄은 알아본다.
+  낱말쓰기({ ...켜진낱말, automationOff: '2026-12-19', captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.' });
+  assert.equal(남은낱말줄(남은, 인스타몽골, 옵션()), 낱말끝);
+  assert.equal(남은낱말줄('Өнөөдөр тест бэлдье.', 인스타몽골, 옵션()), null);
   // 12-18 Fable 설계 검토: 낱말 줄을 낼 수 있을 때도 물린 끝줄이 남은 원고는 멈춘다(옛 줄과 새 줄이 함께 나가지 않게).
-  낱말쓰기({ ...켜진낱말, captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.', retiredCaptionLines: [낱말끝] });
+  낱말쓰기({ ...켜진낱말, captionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.', liveCaptionLine: 'ТЕСТ гэж бичвэл холбоос ирнэ.', retiredCaptionLines: [낱말끝] });
   assert.equal(지금걸주소(인스타몽골, 옵션()).낱말, true);
   assert.equal(남은낱말줄(남은, 인스타몽골, 옵션()), 낱말끝);
   assert.equal(남은낱말줄('Өнөөдрийн үг\n\nТЕСТ гэж бичвэл холбоос ирнэ.', 인스타몽골, 옵션()), null, '지금 끝줄은 낼 수 있으면 남은 줄이 아니다');

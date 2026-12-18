@@ -26,7 +26,8 @@
       "liveWord": null,
       "liveHash": null,
       "captionOn": false,
-      "captionUntil": null
+      "captionUntil": null,
+      "liveCaptionLine": null
     }
   ]
 }
