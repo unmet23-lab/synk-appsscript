@@ -26,6 +26,8 @@ const 최대바이트 = 100 * 1024 * 1024;
 const 회차 = { 파일: 20, 바이트: 500 * 1024 * 1024, 시간: 4 * 60 * 1000 };
 const 잠금낡음 = 20 * 60 * 1000;
 const 숨은때 = 60 * 1000;
+// 빈 파일은 동기화가 쓰는 중일 수 있어 이만큼만 기다린다. 그 뒤에도 비었으면 정말 빈 파일로 본다(구현 검수 CA2 — 빈 설명이나 빈 소리 하나가 가편집을 영영 막지 않게).
+const 빈때 = 10 * 60 * 1000;
 const 기본방 = path.join(__dirname, '..', '.tmp', 'pulse-drive');
 
 // ── 뿌리 폴더 ──
@@ -80,13 +82,14 @@ function 폴더(번호, { env = process.env, 후보 } = {}) {
 // ── 파일 읽기 ──
 const 지문 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const 바뀐때 = (st) => Math.max(st.mtimeMs || 0, st.ctimeMs || 0, st.birthtimeMs || 0);
-function 설명(파일, 길이) {
+function 설명(파일, 길이, 지금 = Date.now()) {
   const txt = path.join(path.dirname(파일), path.parse(파일).name + '.txt');
   let fd, st;
   try { st = fs.lstatSync(txt); } catch { return { 글: '', 때: 0 }; }
-  // 링크인 설명은 따라가지 않는다(다른 의뢰 폴더의 글을 읽지 않게, 아스트라 GC3). 0바이트이거나 못 읽는 설명은 동기화 중일 수 있어 그림까지 미룬다(GC8).
+  // 링크인 설명은 따라가지 않는다(다른 의뢰 폴더의 글을 읽지 않게, 구현 검수 GC3). 0바이트이거나 못 읽는 설명은 동기화 중일 수 있어 그림까지 미룬다(GC8).
+  // 0바이트가 빈때보다 오래되면 빈 설명으로 읽는다.
   if (!st.isFile()) return { 글: '', 때: 0 };
-  if (!st.size) return { 글: '', 때: 바뀐때(st), 받는중: true };
+  if (!st.size) return { 글: '', 때: 바뀐때(st), ...(지금 - 바뀐때(st) < 빈때 ? { 받는중: true } : {}) };
   try { fd = fs.openSync(txt, 'r'); const buf = Buffer.alloc(4096), n = fs.readSync(fd, buf, 0, buf.length, 0); return { 글: buf.subarray(0, n).toString('utf8').replace(/^﻿/, '').split(/\r?\n/)[0].replace(/\s+/g, ' ').trim().slice(0, 길이), 때: 바뀐때(fs.fstatSync(fd)) }; } catch { return { 글: '', 때: 바뀐때(st), 받는중: true }; } finally { if (fd !== undefined) fs.closeSync(fd); }
 }
 // 이름 앞머리로 갈래를 고른다. 그 밖의 이름은 분위기.
@@ -111,10 +114,11 @@ function 파일들(폴더경로, 칸, 지금) {
     if (!받는형식[칸].includes(끝)) { 건너뜀.push({ 파일, 까닭: '받지 않는 형식' }); continue; }
     let st;try { st = fs.statSync(파일); } catch { continue; }
     if (st.size > 최대바이트) { 건너뜀.push({ 파일, 까닭: '100MB 넘음' }); continue; }
-    const 글 = 설명(파일, 칸 === 'sound' ? 200 : 120), 때 = Math.max(바뀐때(st), 글.때);
+    if (!st.size && 지금 - 바뀐때(st) >= 빈때) { 건너뜀.push({ 파일, 까닭: '빈 파일' }); continue; }
+    const 글 = 설명(파일, 칸 === 'sound' ? 200 : 120, 지금), 때 = Math.max(바뀐때(st), 글.때);
     if (!st.size || 지금 - 때 < 숨은때 || 글.받는중) { 미룸.push({ 파일 }); continue; }
     // 파일때: 그 파일 자체가 바뀐 때(설명 파일은 빼고) — 가편집 소리는 이것으로 가장 나중 파일을 고른다(설명만 고친 옛 소리가 뽑히지 않게, 아스트라 GC5).
-    후보.push({ 파일, 이름, 칸, 크기: st.size, 수정: st.mtimeMs, 때, 파일때: 바뀐때(st), 설명: 글.글, 형식: 형식[끝] });
+    후보.push({ 파일, 이름, 칸, 크기: st.size, 수정: st.mtimeMs, 변경: st.ctimeMs, 때, 파일때: 바뀐때(st), 설명: 글.글, 형식: 형식[끝] });
   }
   후보.sort((a, b) => a.이름.localeCompare(b.이름, 'ko'));
   return { 후보, 미룸, 건너뜀 };
@@ -124,7 +128,9 @@ function 파일들(폴더경로, 칸, 지금) {
 const 장부경로 = (방) => path.join(방, '실패.json');
 function 장부읽기(방) { try { const v = JSON.parse(fs.readFileSync(장부경로(방), 'utf8')); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } }
 function 장부쓰기(방, 장부, 이름 = '실패.json') { fs.mkdirSync(방, { recursive: true }); const 곳 = path.join(방, 이름), tmp = 곳 + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(장부, null, 1)); fs.renameSync(tmp, 곳); }
-// 지문 기억: 열쇠(뿌리 기준 경로) → { 표(크기:수정 시각), sha }. 표가 같으면 파일을 다시 읽지 않는다 — 드라이브 스트리밍 모드에서 읽기는 내려받기라 10분마다 전부 읽지 않게(Claude 구현 검수 CC3).
+// 지문 기억: 열쇠(뿌리 기준 경로) → { 표(크기:수정 시각:바뀐 시각), sha, 장 }. 표가 같으면 파일을 다시 읽지 않는다 — 드라이브 스트리밍 모드에서 읽기는 내려받기라 10분마다 전부 읽지 않게(Claude 구현 검수 CC3).
+// 표에 바뀐 시각(ctime)도 넣는다 — 수정 시각을 그대로 둔 채 같은 길이의 다른 파일로 덮어도 다시 읽게(구현 검수 GA3).
+// 장: 이 자리 파일이 룩 보드에 마지막으로 넣거나 갈아 끼운 내용의 지문. 실제로 넣은 때만 바뀐다 — 읽기만 한 지문으로 다른 장을 갈아 끼우지 않게(구현 검수 GA4 · CA3).
 function 지문표읽기(방) { try { const v = JSON.parse(fs.readFileSync(path.join(방, '지문.json'), 'utf8')); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } }
 // 실패 장부의 값은 { 표, 까닭 }(예전 판은 표 글만). 표가 같으면 서버가 거절한 그 파일 그대로다.
 const 거절된그대로 = (값, 표) => 값 === 표 || (값 && typeof 값 === 'object' && 값.표 === 표);
@@ -157,7 +163,9 @@ const 비교자료 = (project) => (project.studio?.assets || []).filter((a) => a
 const 판매시작 = (r) => (r?.rounds || []).some((x) => x.kind === 'images' && x.approvedAt);
 const 사진상품 = (r) => r?.answers?.package === 'photo';
 // 파일 탓이 아닌 잠깐의 거절: 판 번호 어긋남(409), 시간 초과(408), 너무 이름(425), 요청 제한(429). 장부에 넣지 않고 다음 회차에 다시 한다.
-const 잠깐거절 = (e) => [408, 409, 425, 429].includes(e?.status);
+// 409는 판 번호가 어긋난 것(서버의 「그사이 … 바꿨어요」)만 잠깐 거절로 본다. 검사에 걸린 409는 파일 탓이라 장부에 남긴다(구현 검수 CA1).
+const 판어긋남 = (e) => e?.status === 409 && /그사이/.test(String(e?.message || ''));
+const 잠깐거절 = (e) => [408, 425, 429].includes(e?.status) || 판어긋남(e);
 
 /**
  * 가져오기. 줄들은 tools/PULSE의뢰.js 목록(ws)의 줄(예약은 이미 읽은 것을 넘긴다).
@@ -194,10 +202,13 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
       const r = project.studio?.request;
       if (!r?.draftKit) { 결과.건너뜀.push(`${의뢰번호}: 서버가 아직 1차안 꾸러미를 모름`); continue; }
       if (판매시작(r)) { 결과.건너뜀.push(`${의뢰번호}: 제작을 시작한 의뢰`); continue; }
-      const 방폴더 = path.join(찾음.뿌리, d.name), 모음 = {};let 소리받는중 = 0;
+      const 방폴더 = path.join(찾음.뿌리, d.name), 모음 = {}, 소리글열쇠 = `#소리글/${d.name}`;let 소리받는중 = 0;
+      본열쇠.add(소리글열쇠);
       for (const [칸이름, 칸] of Object.entries(칸들)) {
         const f = 파일들(path.join(방폴더, 칸이름), 칸, 지금);
         모음[칸] = f.후보;결과.미룸 += f.미룸.length;if (칸 === 'sound') 소리받는중 = f.미룸.length;
+        // 미룬 파일의 지문 기억은 남긴다 — 고친 직후라 미룬 회차에 앞 기억이 지워지지 않게(구현 검수 GA10 · CA3).
+        for (const m of f.미룸) 본열쇠.add(장부열쇠(찾음.뿌리, m.파일));
         for (const s of f.건너뜀) 결과.건너뜀.push(`${의뢰번호}/${칸이름}/${path.basename(s.파일)}: ${s.까닭}`);
       }
       // 가편집은 가장 늦게 바뀐 파일 하나만 소리 후보로. 나머지 소리 파일은 자료처럼 올리기만 하지 않고 둔다(다음에 그 파일이 가장 늦으면 그때).
@@ -206,23 +217,24 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
       if (사진상품(r) && 모음.sound.length) 결과.건너뜀.push(`${의뢰번호}/가편집: 사진 상품이라 가편집 소리를 쓰지 않음`);
       const 소리후보 = 사진상품(r) || 소리받는중 ? null : 모음.sound.sort((a, b) => b.파일때 - a.파일때)[0] || null;
       const 차례 = [...모음.look, ...(소리후보 ? [소리후보] : []), ...모음.file];
-      const 자료 = new Map(비교자료(project).map((a) => [a.sha256, a])), 넣음 = new Map(), 미리 = new Set();
+      const 자료 = new Map(비교자료(project).map((a) => [a.sha256, a])), 넣음 = new Map(), 미리 = new Set();let 시작됨 = false;
       for (const 후보 of 차례) {
-        const 열쇠 = 장부열쇠(찾음.뿌리, 후보.파일), 표 = `${후보.크기}:${Math.round(후보.수정)}`;
+        const 열쇠 = 장부열쇠(찾음.뿌리, 후보.파일), 표 = `${후보.크기}:${Math.round(후보.수정)}:${Math.round(후보.변경)}`;
         본열쇠.add(열쇠);
         // 서버가 거절한 그 파일 그대로 — 바뀔 때까지 다시 올리지 않고, 까닭은 회차마다 결과에 남긴다(Claude 구현 검수 CC1).
         if (거절된그대로(장부[열쇠], 표)) { 결과.묵힘.push(`${의뢰번호}/${후보.이름}: ${장부[열쇠]?.까닭 || '서버가 거절함'}`); continue; }
         let bytes = null, 이지문 = 지문표[열쇠]?.표 === 표 ? 지문표[열쇠].sha : '';
-        // 같은 자리 파일의 앞 지문: 내용을 바꿔 넣은 그림이 앞 내용으로 룩 보드에 든 장을 찾는 데 쓴다(이름이 다른 자료로 먼저 올라갔어도, 아스트라 GC6).
-        if (지문표[열쇠]?.sha && 지문표[열쇠].표 !== 표) 후보.옛지문 = 지문표[열쇠].sha;
+        // 같은 자리 파일이 룩 보드에 넣은 내용: 내용을 바꿔 넣은 그림이 앞 내용으로 든 장을 찾는 데 쓴다(이름이 다른 자료로 먼저 올라갔어도, 구현 검수 GC6).
+        후보.열쇠 = 열쇠;후보.옛장 = 지문표[열쇠]?.장 || '';
         // 읽은 뒤 크기와 수정 시각을 다시 본다 — 목록을 만든 뒤 동기화가 다시 시작된 파일의 반쪽을 올리지 않게(아스트라 GC2).
         const 읽기 = () => {
           const 읽은 = fs.readFileSync(후보.파일), 뒤 = fs.statSync(후보.파일);
           if (읽은.length !== 후보.크기 || 뒤.size !== 후보.크기 || 뒤.mtimeMs !== 후보.수정) throw new Error('읽는 사이 바뀜');
-          bytes = 읽은; 이지문 = 지문(bytes); 지문표[열쇠] = { 표, sha: 이지문 }; 지문바뀜 = true;
+          bytes = 읽은; 이지문 = 지문(bytes); 지문표[열쇠] = { ...지문표[열쇠], 표, sha: 이지문 }; 지문바뀜 = true;
         };
         // 회차 시간이 지났으면 새로 읽지도 않는다(읽기와 지문 계산도 시간을 쓴다, 아스트라 GC9).
         if (!이지문) { if (실행 && Date.now() > 끝때) { 결과.미룸++; continue; } try { 읽기(); } catch { 결과.미룸++; continue; } }
+        후보.지문 = 이지문;
         const 있던 = 자료.get(이지문);
         if (있던) { 넣음.set(후보, 있던.id); continue; }
         if (!실행) { if (!미리.has(이지문)) { 미리.add(이지문); 결과.할일.push(`${의뢰번호}/${path.basename(path.dirname(후보.파일))}/${후보.이름}`); } continue; }
@@ -233,8 +245,10 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
         try {
           let data;
           try { data = await 올리기(ws, project, 후보, bytes); } catch (e) {
-            if (e.status !== 409) throw e;
+            if (!판어긋남(e)) throw e;
             project = await 프로젝트(ws, row.id);
+            // 그사이 손님이 장면 이미지 판을 승인해 제작이 시작됐으면 이 의뢰는 여기서 멈춘다(구현 검수 GA5).
+            if (판매시작(project.studio?.request)) { 시작됨 = true; break; }
             // 그사이 직원이 같은 내용을 올렸으면 다시 보내지 않고 그 자료를 쓴다(아스트라 GC4).
             for (const a of 비교자료(project)) if (!자료.has(a.sha256)) 자료.set(a.sha256, a);
             const 그사이 = 자료.get(이지문);
@@ -252,35 +266,41 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
           장부[열쇠] = { 표, 까닭: String(e.message || '').slice(0, 200) };장부바뀜 = true;결과.실패.push(`${의뢰번호}/${후보.이름}: ${e.message}`);
         }
       }
+      if (시작됨) { 결과.건너뜀.push(`${의뢰번호}: 제작을 시작한 의뢰`); continue; }
       if (!실행) continue;
       // 꾸러미 더하기: 넣어 본 적 없는 그림만(직원이 앱에서 뺀 그림은 돌아오지 않는다). 같은 이름의 그림이 지금 룩 보드에 있으면 그 장만 갈아 끼운다.
       const 지금꾸러미 = () => project.studio?.draftKit || { look: [], sound: null, seen: [] };
       const 짓기 = () => {
         const kit = 지금꾸러미(), 본 = new Set([...(kit.seen || []), ...(kit.look || []).map((x) => x.assetId)]), 이름 = new Map((project.studio?.assets || []).map((a) => [a.id, path.parse(String(a.fileName || '')).name.normalize('NFC')])), 지문들 = new Map((project.studio?.assets || []).map((a) => [a.id, a.sha256 || '']));
-        const look = [];
+        const look = [], 짝 = [];
         let 빈자리 = Math.max(0, 8 - (kit.look || []).length);
         for (const 후보 of 모음.look) {
           const id = 넣음.get(후보);
           if (!id || 본.has(id)) continue;
-          // 갈아 끼울 장: 같은 자리 파일의 앞 내용이 든 장, 없으면 같은 이름의 자료가 든 장.
-          const 같은이름 = (후보.옛지문 && (kit.look || []).find((x) => x.assetId !== id && 지문들.get(x.assetId) === 후보.옛지문)) || (kit.look || []).find((x) => x.assetId !== id && 이름.get(x.assetId) === path.parse(후보.이름).name.normalize('NFC'));
-          if (같은이름) { look.push({ assetId: id, aspect: 갈래(후보.이름), note: '', replaces: 같은이름.assetId }); continue; }
+          // 갈아 끼울 장: 이 자리 파일이 넣은 내용이 든 장, 없으면 같은 이름의 자료가 든 장.
+          const 같은이름 = (후보.옛장 && (kit.look || []).find((x) => x.assetId !== id && 지문들.get(x.assetId) === 후보.옛장)) || (kit.look || []).find((x) => x.assetId !== id && 이름.get(x.assetId) === path.parse(후보.이름).name.normalize('NFC'));
+          if (같은이름) { look.push({ assetId: id, aspect: 갈래(후보.이름), note: '', replaces: 같은이름.assetId });짝.push([후보, id]); continue; }
           if (빈자리 <= 0) continue;
-          빈자리--;look.push({ assetId: id, aspect: 갈래(후보.이름), note: 후보.설명 });
+          빈자리--;look.push({ assetId: id, aspect: 갈래(후보.이름), note: 후보.설명 });짝.push([후보, id]);
         }
         const 소리id = 소리후보 && 넣음.get(소리후보);
-        const sound = 소리id && !사진상품(project.studio?.request) && !본.has(소리id) && kit.sound?.assetId !== 소리id ? { assetId: 소리id, note: 소리후보.설명 } : null;
-        return { look: look.slice(0, 20), sound };
+        // 소리 설명은 설명 파일이 지난번 보낸 글과 달라졌을 때만 보낸다 — 직원이 앱에서 고친 설명과 번역을 옛 설명 파일로 되돌리지 않게(구현 검수 GA8 · GA11 · CA4).
+        const 글지문 = 지문(Buffer.from(소리후보?.설명 || '', 'utf8')), 같은글 = !!kit.sound && 지문표[소리글열쇠]?.글 === 글지문;
+        const sound = 소리id && !사진상품(project.studio?.request) && !본.has(소리id) && kit.sound?.assetId !== 소리id ? { assetId: 소리id, note: 같은글 ? '' : 소리후보.설명 } : null;
+        return { look: look.slice(0, 20), sound, 짝, 글지문 };
       };
       let 몸 = 짓기();
       if (!몸.look.length && !몸.sound) continue;
       const 보내기 = () => ws.post(`/api/client-projects/${project.id}/studio`, { revision: project.revision, action: 'draft_kit_add', look: 몸.look, ...(몸.sound ? { sound: 몸.sound } : {}) });
       try {
         let 답;
-        try { 답 = await 보내기(); } catch (e) { if (e.status !== 409) throw e; project = await 프로젝트(ws, row.id);몸 = 짓기();if (!몸.look.length && !몸.sound) continue;답 = await 보내기(); }
+        try { 답 = await 보내기(); } catch (e) { if (!판어긋남(e)) throw e; project = await 프로젝트(ws, row.id);if (판매시작(project.studio?.request)) { 결과.건너뜀.push(`${의뢰번호}: 제작을 시작한 의뢰`); continue; }몸 = 짓기();if (!몸.look.length && !몸.sound) continue;답 = await 보내기(); }
         const 전 = (지금꾸러미().look || []).length;project = 답.project || project;
         결과.더함 += Math.max(0, (지금꾸러미().look || []).length - 전) || 0;
-        if (몸.sound && 지금꾸러미().sound?.assetId === 몸.sound.assetId) 결과.소리 = true;
+        if (몸.sound && 지금꾸러미().sound?.assetId === 몸.sound.assetId) { 결과.소리 = true;지문표[소리글열쇠] = { 글: 몸.글지문 };지문바뀜 = true; }
+        // 실제로 룩 보드에 든 장만 그 자리 파일의 「넣은 내용」으로 적는다.
+        const 든 = new Set((지금꾸러미().look || []).map((x) => x.assetId));
+        for (const [후보, id] of 몸.짝) if (든.has(id) && 후보.지문 && 지문표[후보.열쇠]) { 지문표[후보.열쇠] = { ...지문표[후보.열쇠], 장: 후보.지문 };지문바뀜 = true; }
       } catch (e) {
         if (!e.status || e.status === 401 || e.status >= 500) throw e;
         if (잠깐거절(e)) { 결과.미룸++; continue; }

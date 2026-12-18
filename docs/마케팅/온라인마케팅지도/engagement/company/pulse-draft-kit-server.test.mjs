@@ -292,7 +292,18 @@ test('영어 프로젝트의 드라이브 더하기: 같은 이름 그림 · 새
   run({action:'draft_kit_save',look:[{id,assetId:'img3',aspect:'mood',note:'차가운 유리 질감',translation:{note:'Cold glass',confirm:true}}],sound:null});
   assert.equal(fresh().look[0].trMissing,undefined,'「맞아요」로 확인하면 풀린다');
   assert.throws(()=>run({action:'draft_kit_save',look:[{id,assetId:'img3',aspect:'mood',note:'차가운 유리 질감',translation:{note:'Cold glass',confirm:'yes'}}],sound:null}),err=>err.status===400);
-  // id 없이 한국어만 바꿔 같은 영어로 저장해도 낡은 번역이다 — 같은 자료의 앞 장을 앞 판으로 본다(아스트라 GB4)
+  // id 없이 한국어만 바꿔 같은 영어로 저장해도 낡은 번역이다 — 같은 자료의 앞 장을 앞 판으로 본다(구현 검수 GB4)
   run({action:'draft_kit_save',look:[{assetId:'img3',aspect:'mood',note:'따뜻한 나무 질감',translation:{note:'Cold glass'}}],sound:null});
   assert.equal(studio.draftKit.look[0].id,id,'같은 자료의 장은 id를 잇는다');assert.equal(fresh().look[0].trMissing,true);
+  // 빈 id나 다른 장의 id를 붙여 와도 옛 번역 글은 낡은 채다 — 장 id로 찾은 장과 같은 자료의 장 모두와 견준다(구현 검수 GA9 · CA7)
+  const both=(a,b)=>run({action:'draft_kit_save',look:[{id,assetId:'img3',aspect:'mood',note:a,translation:{note:'Cold glass',confirm:true}},{...(b?{id:b}:{}),assetId:'img1',aspect:'color',note:'따뜻한 색',translation:{note:'Warm colors',confirm:true}}],sound:null});
+  both('차가운 유리 질감');const other=studio.draftKit.look[1].id;
+  assert.deepEqual(fresh().look.map(item=>item.trMissing),[undefined,undefined]);
+  run({action:'draft_kit_save',look:[{id:'',assetId:'img3',aspect:'mood',note:'푸른 유리',translation:{note:'Cold glass'}},{id:other,assetId:'img1',aspect:'color',note:'따뜻한 색',translation:{note:'Warm colors'}}],sound:null});
+  assert.equal(studio.draftKit.look[0].id,id,'빈 id는 같은 자료의 장으로 잇는다');assert.deepEqual(fresh().look.map(item=>item.trMissing),[true,undefined]);
+  both('차가운 유리 질감',other);
+  run({action:'draft_kit_save',look:[{id:other,assetId:'img3',aspect:'mood',note:'새 유리',translation:{note:'Cold glass'}},{id,assetId:'img1',aspect:'color',note:'따뜻한 색',translation:{note:'Warm colors'}}],sound:null});
+  assert.deepEqual(fresh().look.map(item=>item.trMissing),[true,undefined],'다른 장의 id를 붙여도 옛 영어는 새 설명의 번역이 아니다');
+  // 같은 장 id를 두 장에 주면 막는다
+  assert.throws(()=>run({action:'draft_kit_save',look:[{id,assetId:'img3',aspect:'mood',note:'가',translation:{note:'A'}},{id,assetId:'img1',aspect:'color',note:'나',translation:{note:'B'}}],sound:null}),err=>err.status===400);
 });

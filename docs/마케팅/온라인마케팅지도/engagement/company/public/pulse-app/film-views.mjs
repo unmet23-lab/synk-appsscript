@@ -1191,6 +1191,23 @@ function draftCut(cut,i,{photo,sent,locked,from}){
 // 장면 목록 위에 칸 둘. 룩 보드는 질감 · 색감 · 조명 · 분위기 그림 격자이고 누르면 검은 바탕에 크게 선다(앞뒤 · 좌우 화살표 · Esc).
 // 가편집은 목소리와 음악을 입힌 소리 한 줄이고, 「소리와 함께 보기」가 그 소리를 시계로 장면을 넘긴다(글 콘티 판은 목록의 줄만 옮긴다).
 // 칸마다 「좋아요 · 고칠 곳」 하나 — 컷 의견과 함께 보내고(submit_draft_review의 part 항목), 잠긴 판은 보낸 표시만 남긴다.
+// 가편집 시계의 한 걸음(시험이 동작을 본다). 소리로 가는 중이면 소리 시각을 쓴다. 소리를 기다리는 동안(메타데이터 전, 고른 자리로 옮기는 중, 재생 시작 전)은
+// 세워 둔 시각(held)에 머문다 — 화면이 먼저 가다가 소리가 오면 고른 컷으로 되감기지 않게(구현 검수 GA1 · CA5).
+export function draftClockStep({voiced,audio,now,startTime,held}){
+  if(!voiced||!audio)return {time:(now-startTime)/1000,wait:false};
+  if(audio.readyState>0&&!audio.seeking&&!audio.paused)return {time:audio.currentTime,wait:false};
+  return {time:held,wait:true};
+}
+// 고른 컷이 소리 끝 뒤인지: 길이를 아는 소리만 본다(모르면 메타데이터가 온 뒤 다시 본다).
+export const draftPastSound=(audio,from)=>!!audio&&Number.isFinite(audio.duration)&&audio.duration>0&&from>=audio.duration-0.05;
+// 소리 정보조차 이만큼 오지 않으면 소리 없이 잇는다.
+export const DRAFT_SOUND_WAIT=8000;
+// 크게 보기 창 뒤를 잠그거나 푼다: 창에서 body까지 올라가며 형제 노드에 inert를 걸고, 건 것만 기억했다가 푼다(구현 검수 GA3).
+export function holdBehind(box,behind,on,body=globalThis.document?.body){
+  if(!on){for(const node of behind)node.inert=false;behind.length=0;return behind;}
+  for(let el=box;el?.parentElement&&el!==body;el=el.parentElement)for(const node of el.parentElement.children)if(node!==el&&!node.inert&&!node.matches('script,style,link,.notice,#notice')){node.inert=true;behind.push(node);}
+  return behind;
+}
 const lookNames=()=>({texture:t('질감'),color:t('색감'),light:t('조명'),mood:t('분위기')});
 const KIT_PARTS=d=>[...(d.board?['look']:[]),...(d.sound?['sound']:[])];
 function kitAnswer(part,locked,label){
@@ -1269,7 +1286,7 @@ export function mountDraft(root,d,{animate=true,state:kept,parts:keptParts,at:st
   const parts=Object.fromEntries(partList.map(part=>[part,locked?{react:sentPart(part)?.react||'',note:sentPart(part)?.note||''}:keptParts?.[part]?{react:keptParts[part].react||'',note:keptParts[part].note||''}:{react:'',note:''}]));
   let at=Math.min(startAt,d.cuts.length-1),timer=0,nextTimer=0,playing=false,startTime=0,opener=null;
   // 소리 시계: voiced면 소리의 지금 시각이 장면 시각이다. 소리가 장면 합보다 짧아 끝나면 조용히 이어 가고, 못 읽으면 소리 없이 흐름만 보인다.
-  const audio=$('[data-kit-audio]');let voiced=false,voicedFrom=0,broken=false,lookAt=0,lookOpener=null;
+  const audio=$('[data-kit-audio]');let voiced=false,voicedFrom=0,held=0,broken=false,lookAt=0,lookOpener=null;
   const say=text=>{const box=$('[data-kit-msg]');if(box){box.hidden=!text;box.textContent=text||'';}};
   const rows=[...host.querySelectorAll('[data-cut]')],total=d.cuts.reduce((sum,cut)=>sum+cut.seconds,0),view=$('[data-cut-view]'),big=$('[data-cut-big]');
   const [rw,rh]=String(d.ratio||'9:16').split(':').map(Number),ratio=rw>0&&rh>0?rw/rh:9/16;
@@ -1352,7 +1369,7 @@ export function mountDraft(root,d,{animate=true,state:kept,parts:keptParts,at:st
     // 미리 읽다가 소리를 못 불러온 판은 누를 때마다 한 번 더 불러 본다. 또 못 읽으면 error가 소리 없이 잇고 알린다(구현 검수 CA1, 구현 검수 GA4).
     // 소리가 컷 합보다 짧아 고른 컷이 소리 끝 뒤면 처음부터 소리 없이 잇는다(CA2).
     if(audio&&broken){broken=false;try{audio.load();}catch{}}
-    const past=audio&&Number.isFinite(audio.duration)&&audio.duration>0&&from>=audio.duration-0.05;
+    const past=draftPastSound(audio,from);
     if(audio&&!broken&&!past){
       voiced=true;voicedFrom=from;
       try{audio.currentTime=from;}catch{}
@@ -1360,11 +1377,14 @@ export function mountDraft(root,d,{animate=true,state:kept,parts:keptParts,at:st
       if(from>0&&audio.readyState<1)audio.addEventListener('loadedmetadata',()=>{if(mine!==run||!playing||!voiced)return;if(Number.isFinite(audio.duration)&&from>=audio.duration-0.05){audio.pause();silent(from);return;}try{audio.currentTime=from;}catch{}},{once:true});
       audio.play()?.catch?.(error=>{if(mine!==run||!playing||!voiced||error?.name==='AbortError')return;if(error?.name==='NotAllowedError'){silent(from,t('브라우저가 소리 재생을 막아서 소리 없이 흐름을 보여 드려요.'));return;}broken=true;silent(from,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));});
     }
-    const tick=now=>{const time=voiced&&audio&&audio.readyState>0?audio.currentTime:(now-startTime)/1000;if(time>=total){stop();show(0);clock(0);return;}moveHead(time);clock(time);const tc=$('[data-tc]');if(tc)tc.textContent=moment(time);let index=d.cuts.length-1;for(let i=0;i<d.cuts.length;i++){if(time<startOf(i+1)){index=i;break;}}if(index!==at)show(index,{quick:true});timer=requestAnimationFrame(tick);};
+    // 소리를 기다리는 동안은 고른 자리에 세워 두고, 소리 정보가 DRAFT_SOUND_WAIT 안에 오지 않으면 소리 없이 잇는다.
+    held=from;let waitSince=performance.now();
+    const tick=now=>{const step=draftClockStep({voiced,audio,now,startTime,held}),time=step.time;if(step.wait){startTime=now-held*1000;if(audio.readyState<1&&now-waitSince>DRAFT_SOUND_WAIT){broken=true;audio.pause();silent(held,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));}}else{held=time;waitSince=now;}if(time>=total){stop();show(0);clock(0);return;}moveHead(time);clock(time);const tc=$('[data-tc]');if(tc)tc.textContent=moment(time);let index=d.cuts.length-1;for(let i=0;i<d.cuts.length;i++){if(time<startOf(i+1)){index=i;break;}}if(index!==at)show(index,{quick:true});timer=requestAnimationFrame(tick);};
     timer=requestAnimationFrame(tick);
   }
   audio?.addEventListener('ended',()=>{if(playing&&voiced)silent(Math.max(audio.currentTime||0,voicedFrom));});
-  audio?.addEventListener('error',()=>{broken=true;if(playing&&voiced)silent(audio.currentTime||0,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));});
+  // 소리를 못 읽으면 화면에 보이던 시각(held)에서 소리 없이 잇는다 — 다시 불러오다 실패한 소리의 currentTime(0)으로 처음 컷까지 되감기지 않게(카본 A4).
+  audio?.addEventListener('error',()=>{broken=true;if(playing&&voiced)silent(held,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));});
   // 다른 소리 · 영상이 재생되면 멈춘다.
   const onOtherPlay=event=>{if(playing&&event.target!==audio&&event.target instanceof HTMLMediaElement)stop();};
   document.addEventListener('play',onOtherPlay,true);
@@ -1379,11 +1399,7 @@ export function mountDraft(root,d,{animate=true,state:kept,parts:keptParts,at:st
   // 큰 그림은 src 없이 그려 둔다(빈 src는 앱 공통 미디어 오류 처리가 숨긴다). 고를 때마다 다시 보이게 하고, 못 불러온 그림만 숨긴다.
   box?.querySelector('[data-look-big]')?.addEventListener('error',event=>{event.target.hidden=true;});
   // 크게 보는 동안 뒤 화면은 inert로 잠근다 — Tab으로 가려진 보내기 단추까지 가서 의견을 보내는 일이 없게(구현 검수 GA3). 닫으면 이 창이 잠근 것만 푼다.
-  let behind=[];
-  const lockBehind=on=>{
-    if(!on){for(const node of behind)node.inert=false;behind=[];return;}
-    for(let el=box;el?.parentElement&&el!==document.body;el=el.parentElement)for(const node of el.parentElement.children)if(node!==el&&!node.inert&&!node.matches('script,style,link,.notice,#notice')){node.inert=true;behind.push(node);}
-  };
+  const behind=[],lockBehind=on=>holdBehind(box,behind,on);
   function openLook(index,from){if(!box)return;stop();lookOpener=from;showLook(index);box.hidden=false;lockBehind(true);document.documentElement.classList.add('has-look-box');box.querySelector('[data-look-do="close"]').focus({preventScroll:true});}
   function closeLook(){if(!box||box.hidden)return;box.hidden=true;lockBehind(false);document.documentElement.classList.remove('has-look-box');lookOpener?.focus?.({preventScroll:true});lookOpener=null;}
   host.addEventListener('click',event=>{

@@ -112,20 +112,43 @@ test('대표 검수 창은 굳힌 룩 보드와 소리를 손님이 받을 그�
   assert.match(desk,/룩 보드 의견: 색을 따뜻하게/);assert.match(desk,/가편집 소리: 좋아요/);
 });
 
-test('구현 검수 고침: 소리를 못 읽은 채 누르면 알리고, 소리 끝 뒤의 컷은 소리 없이 잇고, 다시 누른 올리기는 올라간 자료를 쓰며, 편집 권한이 없으면 꾸러미를 보내지 않는다',async()=>{
+test('구현 검수 고침: 가편집 시계는 소리를 기다리는 동안 고른 자리에 서고, 소리 끝 뒤의 컷은 소리 없이 잇고, 크게 보기 뒤 화면은 잠갔다가 잠근 것만 푼다',async()=>{
+  const {draftClockStep,draftPastSound,holdBehind,DRAFT_SOUND_WAIT}=await import('./public/pulse-app/film-views.mjs');
+  // 넷째 컷(20초)을 골랐는데 소리 정보가 늦게 오는 경우: 6초가 지나도 화면은 20초에 머문다(GA1 · CA5 — 먼저 가다가 되감기지 않는다)
+  const start=1000,held=20,startTime=start-20000;
+  assert.deepEqual(draftClockStep({voiced:true,audio:{readyState:0,seeking:false,paused:false,currentTime:20},now:start+6000,startTime,held}),{time:20,wait:true},'메타데이터 전에는 고른 자리에 머문다');
+  assert.deepEqual(draftClockStep({voiced:true,audio:{readyState:1,seeking:true,paused:false,currentTime:0},now:start+6500,startTime,held}),{time:20,wait:true},'고른 자리로 옮기는 중에도 머문다');
+  assert.deepEqual(draftClockStep({voiced:true,audio:{readyState:4,seeking:false,paused:false,currentTime:20.4},now:start+7000,startTime,held}),{time:20.4,wait:false},'소리가 나면 소리 시각을 따른다');
+  assert.deepEqual(draftClockStep({voiced:false,audio:{readyState:0,seeking:false,paused:true,currentTime:0},now:start+3000,startTime,held}),{time:23,wait:false},'소리 없이 갈 때는 화면 시계');
+  assert.ok(DRAFT_SOUND_WAIT>=5000&&DRAFT_SOUND_WAIT<=15000,'소리 정보를 기다리는 한도');
+  // 소리 끝 뒤 판정: 15초 소리에 20초 컷은 끝 뒤, 길이를 모르면 판정하지 않는다(CA2 · GA1)
+  assert.equal(draftPastSound({duration:15},20),true);
+  assert.equal(draftPastSound({duration:15},10),false);
+  assert.equal(draftPastSound({duration:NaN},20),false);
+  assert.equal(draftPastSound(null,20),false);
+  // 크게 보기 뒤 화면 잠금(GA3): 창에서 body까지 형제를 잠그고, 이미 잠긴 것과 알림 자리는 건드리지 않으며, 풀 때는 잠근 것만 푼다
+  const node=(name,{inert=false,notice=false}={})=>({name,inert,parentElement:null,children:[],matches:selector=>notice&&selector.includes('.notice')});
+  const tie=(parent,...kids)=>{parent.children=kids;for(const kid of kids)kid.parentElement=parent;};
+  const body=node('body'),main=node('main'),header=node('header'),dialog=node('dialog',{inert:true}),toast=node('toast',{notice:true}),stage=node('stage'),box=node('box');
+  tie(body,header,main,dialog,toast);tie(main,stage,box);
+  const behind=[];
+  holdBehind(box,behind,true,body);
+  assert.deepEqual(behind.map(item=>item.name).sort(),['header','stage']);
+  assert.ok(header.inert&&stage.inert&&!box.inert&&!main.inert&&!toast.inert);
+  holdBehind(box,behind,false,body);
+  assert.ok(!header.inert&&!stage.inert&&behind.length===0);assert.equal(dialog.inert,true,'원래 잠겨 있던 것은 그대로');
+  // 연결: 재생과 크게 보기가 이 함수들을 쓴다. app.mjs는 브라우저 전용이라 글로 본다
   const {readFile}=await import('node:fs/promises');
   const film=await readFile(new URL('./public/pulse-app/film-views.mjs',import.meta.url),'utf8'),app=await readFile(new URL('./public/pulse-app/app.mjs',import.meta.url),'utf8');
-  // 미리 읽다 못 불러온 소리는 누를 때 한 번 더 불러 보고, 또 못 읽으면 error가 소리 없이 잇고 알린다(CA1, 아스트라 GA4)
-  assert.ok(film.includes("if(audio&&broken){broken=false;try{audio.load();}catch{}}")&&film.includes("audio?.addEventListener('error',()=>{broken=true;if(playing&&voiced)silent(audio.currentTime||0,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));});"),'못 불러온 소리는 다시 불러 보고 알린다(CA1)');
-  assert.ok(film.includes('from>=audio.duration-0.05')&&film.includes('if(audio&&!broken&&!past){')&&film.includes('silent(Math.max(audio.currentTime||0,voicedFrom))'),'소리 끝 뒤에서 시작하면 앞 컷으로 되돌아가지 않는다(CA2)');
-  assert.ok(app.includes('ids.push(await kitUpload(file))')&&app.includes('await kitUpload(file):picked'),'다시 누른 올리기는 같은 파일을 또 올리지 않는다(CA3)');
-  assert.ok(app.includes('{if(s.canEdit&&!s.demo)await draftKitSubmit(type,form,values);return;}')&&app.includes('{if(s.canEdit&&!s.demo)await draftKitMove('),'편집 권한이 없으면 꾸러미를 보내지 않는다(CA4)');
-  // 카본: 앞 회차의 늦은 재생 거절은 무시하고, 길이를 모르는 소리는 길이를 안 뒤 고른 컷으로 옮긴다.
-  // 아스트라 GA2: 브라우저가 소리를 막으면 멈추지 않고 소리 없이 흐름을 잇는다(다음에 누르면 다시 소리를 틀어 본다)
-  assert.ok(film.includes("mine!==run||!playing||!voiced||error?.name==='AbortError'")&&film.includes("if(from>0&&audio.readyState<1)audio.addEventListener('loadedmetadata'")&&film.includes("if(error?.name==='NotAllowedError'){silent(from,t('브라우저가 소리 재생을 막아서 소리 없이 흐름을 보여 드려요.'));return;}"));
-  // 아스트라 GA3: 룩 보드를 크게 보는 동안 뒤 화면은 inert로 잠그고, 닫으면 잠근 것만 푼다
-  assert.ok(film.includes("box.hidden=false;lockBehind(true);")&&film.includes("box.hidden=true;lockBehind(false);")&&film.includes("for(const node of behind)node.inert=false;"),'크게 보기 뒤 화면 잠금');
-  assert.ok(film.includes("playAll(event.target.closest('[data-draft-do]'))"),'누른 단추로 초점을 돌려준다');
-  // 카본: 빈 소리 파일은 고른 소리로 바꿔치지 않고 알리며, 사진 상품은 소리 번역 빠짐을 세지 않는다. 고칠 곳이 남으면 승인을 보내지 않는다
+  assert.ok(film.includes('const past=draftPastSound(audio,from);')&&film.includes('draftClockStep({voiced,audio,now,startTime,held})')&&film.includes('lockBehind=on=>holdBehind(box,behind,on)')&&film.includes('box.hidden=false;lockBehind(true);')&&film.includes('box.hidden=true;lockBehind(false);'));
+  // 못 읽은 소리는 누를 때 한 번 더 불러 보고(CA1 · GA4), 브라우저가 소리를 막으면 소리 없이 잇고(GA2), 앞 회차의 늦은 거절은 무시한다(카본)
+  assert.ok(film.includes("if(audio&&broken){broken=false;try{audio.load();}catch{}}")&&film.includes("if(error?.name==='NotAllowedError'){silent(from,t('브라우저가 소리 재생을 막아서 소리 없이 흐름을 보여 드려요.'));return;}")&&film.includes("mine!==run||!playing||!voiced||error?.name==='AbortError'"));
+  // 소리를 못 읽으면 화면에 보이던 시각에서 잇는다 — 다시 불러오다 실패한 소리의 0초로 되감기지 않게(카본 A4)
+  assert.ok(film.includes("if(playing&&voiced)silent(held,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));")&&film.includes('held=from;let waitSince=performance.now();'));
+  // 다시 누른 올리기는 올라간 자료를 쓰고, 저장한 뒤에는 그 기억을 지운다(CA3 · GA2). 편집 권한이 없으면 보내지 않는다(CA4)
+  assert.ok(app.includes('ids.push(await kitUpload(file,keys))')&&app.includes('await kitUpload(file,keys):picked')&&app.includes('for(const key of keys)kitUploads.delete(key)'));
+  assert.ok(app.includes('{if(s.canEdit&&!s.demo)await draftKitSubmit(type,form,values);return;}')&&app.includes('{if(s.canEdit&&!s.demo)await draftKitMove('));
+  // 빈 소리 파일은 알리고, 사진 상품은 소리 번역 빠짐을 세지 않고, 고칠 곳이 남으면 승인을 보내지 않는다(카본)
   assert.ok(app.includes("if(file&&!file.size){notice('빈 파일이에요. 다른 소리 파일을 골라 주세요.');return;}")&&app.includes('!photo&&!!kit.sound?.trMissing')&&app.includes("onApprove:(state,parts={})=>{"));
+  assert.ok(film.includes("playAll(event.target.closest('[data-draft-do]'))"),'누른 단추로 초점을 돌려준다');
 });

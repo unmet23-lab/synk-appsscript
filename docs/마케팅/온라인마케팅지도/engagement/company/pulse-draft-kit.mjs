@@ -39,8 +39,9 @@ function trOf(value,{locale,max,note,prev}){
   if(!said)return null;
   // 앞 저장과 같은 번역 글이면 그때의 원문 지문을 그대로 둔다 — 한국어만 고친 저장이 번역을 새것으로 만들지 않게.
   // 다만 직원이 꾸러미 칸에서 「영어가 지금 설명에 맞아요」에 표시하면(confirm) 지금 설명의 번역으로 친다(Claude 구현 검수 CB3 — 같은 글로 다시 저장해도 풀리지 않던 일).
-  const same=value.confirm!==true&&object(prev?.tr)&&prev.tr.locale===locale&&prev.tr.note===said&&typeof prev.tr.source==='string';
-  return {locale,note:said,source:same?prev.tr.source:sourceHash(note)};
+  // 앞 판 후보가 여럿이면(장 id로 찾은 장과 같은 자료의 장) 어느 쪽의 옛 번역 글과 같아도 그 원문 지문을 잇는다 — 다른 장의 id를 붙여 와도 낡은 번역이 새것이 되지 않게(구현 검수 GA9 · CA7).
+  const same=value.confirm!==true?(Array.isArray(prev)?prev:[prev]).find(item=>object(item?.tr)&&item.tr.locale===locale&&item.tr.note===said&&typeof item.tr.source==='string'):null;
+  return {locale,note:said,source:same?same.tr.source:sourceHash(note)};
 }
 export function kitOf(studio){
   const kit=object(studio?.draftKit)?studio.draftKit:{};
@@ -63,16 +64,20 @@ export function applyDraftKitAction({studio,input,staff,stamp,locale='ko'}){
   if(input.action==='draft_kit_add')return addFromDrive(studio,request,before,input,stamp);
   if(!Array.isArray(input.look))throw fail('룩 보드 칸을 확인해 주세요.');
   if(input.look.length>LOOK_MAX)throw fail(`룩 보드는 ${LOOK_MAX}장까지 넣어요.`,409);
-  const seen=new Set();
+  const seen=new Set(),ids=new Set();
   const look=input.look.map(item=>{
     if(!object(item)||Object.keys(item).some(key=>!['id','assetId','aspect','note','translation'].includes(key)))throw fail('룩 보드 칸을 확인해 주세요.');
     const asset=kitAsset(studio,item.assetId,'look');
     if(seen.has(asset.id))throw fail('같은 그림을 룩 보드에 두 번 넣었어요.',409);
     seen.add(asset.id);
     if(!LOOK_ASPECTS.includes(item.aspect))throw fail('룩 보드 그림의 갈래(질감 · 색감 · 조명 · 분위기)를 골라 주세요.');
-    // id 없이 온 장은 같은 자료의 앞 장을 앞 판으로 본다 — 앞 번역을 지금 설명의 새 번역으로 잘못 인정하지 않게(아스트라 GB4).
-    const prev=typeof item.id==='string'?before.look.find(value=>value.id===item.id):before.look.find(value=>value.assetId===asset.id)||null;
-    const note=clean(item.note,LOOK_NOTE,'룩 보드 설명'),tr=trOf(item.translation,{locale,max:LOOK_NOTE,note,prev});
+    // id가 없거나 비었거나 모르는 id인 장은 같은 자료의 앞 장을 앞 판으로 본다 — 앞 번역을 지금 설명의 새 번역으로 잘못 인정하지 않게(구현 검수 GB4 · GA9).
+    // 같은 장 id를 두 장에 주면 막는다(CA7).
+    const byId=typeof item.id==='string'&&item.id?before.look.find(value=>value.id===item.id)||null:null,byAsset=before.look.find(value=>value.assetId===asset.id)||null;
+    if(byId&&ids.has(byId.id))throw fail('룩 보드 칸을 확인해 주세요.');
+    const prev=byId||(byAsset&&!ids.has(byAsset.id)?byAsset:null);
+    if(prev)ids.add(prev.id);
+    const note=clean(item.note,LOOK_NOTE,'룩 보드 설명'),tr=trOf(item.translation,{locale,max:LOOK_NOTE,note,prev:[byId,byAsset]});
     return {id:prev?.id||randomUUID(),assetId:asset.id,aspect:item.aspect,note,...(tr?{tr}:{})};
   });
   let sound=null;
