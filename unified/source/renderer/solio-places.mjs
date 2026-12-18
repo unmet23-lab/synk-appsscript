@@ -87,7 +87,7 @@ export function moreItems({ shortform = false, office = false, books = false, co
     { key: 'inbox', label: '알림 모두 보기', line: n ? `새 알림 ${n}건` : '지난 7일 동안 일어난 일', count: n },
     ...(books ? [{ key: 'books', label: 'SYNK 서재', line: '실전 AI 매뉴얼과 작업 폴더', count: 0 }] : []),
     ...(community ? [{ key: 'community', label: '커뮤니티', line: '다른 사장님들의 질문과 답', count: 0 }] : []),
-    ...(calm ? [{ key: 'calm', label: 'SYNK Calm', line: '호흡과 소리로 머리를 식힙니다', count: 0 }] : []),
+    ...(calm ? [{ key: 'calm', label: 'SYNK Calm', line: '숨 곡선과 섞어 들려주는 소리', count: 0 }] : []),
     { key: 'settings', label: '설정', line: '매일 점검 시각, 알림, 테마, 업데이트', count: 0 },
     ...(account ? [{ key: 'account', label: '내 계정', line: '로그인과 계정 정보', count: 0 }] : []),
   ];
