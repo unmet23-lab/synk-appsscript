@@ -122,7 +122,7 @@ Windows 64비트와 Mac(Apple Silicon, Intel, macOS 13 이상)용 Preview 0.5.97
 - SYNK 엔터테인먼트: https://synk.im/entertainment/ | English: https://synk.im/en/entertainment/
 - 엔터테인먼트 세 부서 상세(STUDIOS, LIFE, PULSE English) https://synk.im/en/entertainment/artist/ , https://synk.im/en/entertainment/contents/ , https://synk.im/en/entertainment/life/ , https://synk.im/en/entertainment/marketing/
 - SYNK SHIFT: https://synk.im/shift/ | English: https://synk.im/en/shift/
-- 회사 소개 및 창업자 양유호: https://synk.im/founder/ | English: https://synk.im/en/founder/
+- 회사 소개와 수상작: https://synk.im/founder/ | English: https://synk.im/en/founder/
 - SHIFT 아카데미 AI 실무 교육: https://synk.im/ai/ | English: https://synk.im/en/ai/
 - 광고 스튜디오 PULSE: https://synk.im/studio/ | English: https://synk.im/en/studio/
 - 라이프 어학 준비: https://synk.im/korean/ | English: https://synk.im/en/korean/

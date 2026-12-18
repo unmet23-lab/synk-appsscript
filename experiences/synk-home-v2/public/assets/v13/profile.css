@@ -1,4 +1,4 @@
-/* 회사 소개(/founder/, /en/founder/) 전용: lando.css 짜임 위에 여섯 팀, 수업과 제품, 대표 이력, 작품, 문의만 더한다 */
+/* 회사 소개(/founder/, /en/founder/) 전용: lando.css 짜임 위에 여섯 팀, 수업과 제품, 수상과 작품, 문의만 더한다 */
 
 /* 첫 화면 아래 쪽 목차 */
 .say .toc{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 40px;width:100%;max-width:1240px;margin:clamp(28px,3.4vw,44px) auto 0;padding-top:clamp(18px,2vw,24px);border-top:1px solid rgba(255,255,255,.16);font-family:var(--kr);font-size:15px;font-weight:600;letter-spacing:-.01em}
@@ -11,7 +11,6 @@
 /* 철학 */
 .look-head .lede.em{color:inherit;font-weight:700}
 #contact .label{text-transform:uppercase}
-.profile h3+.who{margin-top:10px}
 
 /* 철학 아래 수업과 제품 사례 */
 .proof{margin-top:clamp(56px,6vw,96px)}
@@ -41,23 +40,15 @@
 .org-list a:hover i{transform:translateX(4px)}
 @media (min-width:861px){.org-sub{min-height:3.2em}}
 
-/* 대표 이력 */
-.profile>img{aspect-ratio:1/1}
-.profile .lede+.lede{margin-top:14px}
-.cv-h{font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em;color:var(--mute);margin-top:40px}
+/* 수상과 제작지원 선정: 대표 사진과 약력 없이 회사가 만든 작품의 이력으로 보인다(12-19 유호님 「대놓고 대표 있으니까 이상해」).
+   제목 칸 옆 목록이 더 길어 위끝을 맞춘다 */
+.look-head.awards{align-items:start}
+.cv-h{font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em;color:var(--mute)}
 :lang(en) .cv-h{font-family:var(--mix)}
-.profile .rows.cv{margin-top:12px}
-.profile .rows.cv>li{grid-template-columns:minmax(0,7.5em) minmax(0,6.5em) minmax(0,1fr);gap:4px 20px;padding:18px 0}
-:lang(en) .profile .rows.cv>li{grid-template-columns:minmax(0,8.5em) minmax(0,6.5em) minmax(0,1fr)}
-.profile .rows.cv p{color:inherit}
-.cv-more{margin-top:0}
-.cv-more summary{display:flex;align-items:center;justify-content:space-between;gap:16px;cursor:pointer;list-style:none;padding:18px 0;border-bottom:1px solid var(--hl);font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em}
-:lang(en) .cv-more summary{font-family:var(--mix)}
-.cv-more summary::-webkit-details-marker{display:none}
-.cv-more summary::after{content:"+";font-family:var(--mix);font-size:22px;font-weight:300;line-height:1}
-.cv-more[open] summary::after{content:"\2212"}
-.cv-more summary:hover{opacity:.66}
-.cv-more .cv-h{margin-top:28px}
+.awards .rows.cv{margin-top:12px}
+.awards .rows.cv>li{grid-template-columns:minmax(0,3.2em) minmax(0,5em) minmax(0,1fr);gap:4px 20px;padding:18px 0}
+:lang(en) .awards .rows.cv>li{grid-template-columns:minmax(0,4em) minmax(0,5.6em) minmax(0,1fr)}
+.awards .rows.cv p{color:inherit}
 
 /* 연출작 */
 .works{margin-top:clamp(64px,7vw,112px)}
@@ -90,8 +81,8 @@
   .org{grid-template-columns:1fr}
   .org-div,.org-div+.org-div{border-left:0;padding:28px 0 0}
   .org-div+.org-div{margin-top:40px;border-top:1px solid var(--hl)}
-  .profile .rows.cv>li,:lang(en) .profile .rows.cv>li{grid-template-columns:auto minmax(0,1fr);gap:2px 14px}
-  .profile .rows.cv p{grid-column:1 / -1}
+  .awards .rows.cv>li,:lang(en) .awards .rows.cv>li{grid-template-columns:auto minmax(0,1fr);gap:2px 14px}
+  .awards .rows.cv p{grid-column:1 / -1}
   .films{grid-template-columns:1fr}
   .films>li:nth-child(n+2){margin-top:40px}
   .ct-mail{font-size:min(11.6vw,56px)}
@@ -103,6 +94,3 @@
 /* 영문 쪽: 본문 칸의 라틴 글자는 Inter Tight로 그린다(DESIGN.md 글자 역할). 굵은 큰 제목은 낱말 사이를 조금 띄운다 */
 :lang(en) main{--kr:var(--mix);font-family:var(--mix)}
 :lang(en) main :is(h1,h2,h3){word-spacing:.05em}
-/* 창업자 칸: 대표 제목은 h2, 첫 경력 소제목은 h3(이전 h3, h4와 같은 모양) */
-.profile #who-t{font-family:var(--kr);font-size:clamp(26px,2.8vw,44px);font-weight:700;line-height:1.3;letter-spacing:-.045em;margin-top:12px;text-wrap:balance}
-.profile h3.cv-h{font-size:15px;line-height:normal;letter-spacing:-.01em;margin-top:40px;text-wrap:wrap}

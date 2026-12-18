@@ -571,7 +571,7 @@ test('Wave 4B lando.css 해시: 스타일을 쓰는 모든 쪽에서 같은 ?v=�
   for (const f of linked) assert.ok(fs.readFileSync(f, 'utf8').includes(`/assets/v13/lando.css?v=${h}"`), path.relative(PUBLIC, f));
 });
 
-test('첫 화면에서 한국어와 AI 강의, 광고 제작으로 바로 이동하고 메뉴에서 두 사업부와 회사를 찾는다', () => {
+test('첫 화면에서 AI 강의와 광고 제작으로 바로 이동하고 메뉴에서 두 사업부와 회사를 찾는다', () => {
   for (const base of ['/', '/en/']) {
     const home = page(base);
     const cover = home.split('id="gate"')[0];
@@ -579,8 +579,8 @@ test('첫 화면에서 한국어와 AI 강의, 광고 제작으로 바로 이동
     const menu = cover.match(/<nav id="gnb"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || '';
     assert.deepEqual(links(menu).slice(0, 3), ['entertainment/', 'shift/', 'founder/'].map((r) => base + r));
     const services = [...cover.matchAll(/<a class="service [^"]+"[\s\S]*?<\/a>/g)].map((m) => m[0]);
-    assert.deepEqual(services.flatMap(links), ['korean/', 'ai/', 'studio/'].map((r) => base + r));
-    const names = base === '/' ? [/한국어/, /AI 활용/, /광고/] : [/Korean/, /AI/, /Ad Production/];
+    assert.deepEqual(services.flatMap(links), ['ai/', 'studio/'].map((r) => base + r));
+    const names = base === '/' ? [/AI 활용/, /광고/] : [/AI/, /Ad Production/];
     services.forEach((a, i) => {
       assert.match(a, /class="service-media" aria-hidden="true"/, '장면 설명이 서비스 이름보다 먼저 읽히지 않아야 한다');
       assert.match(a.match(/class="service-title">([^<]+)/)?.[1] || '', names[i]);
@@ -721,8 +721,14 @@ test('회사와 두 사업부에서 인물과 작품을 보기 전에 사업과 
     }
     const early = text(ent).split(/RIVET|리벳/i)[0];
     assert.match(early, /광고|브랜드|commercial|brand|advertising|campaign/i);
-    assert.match(about, /yuho-founder[^"]+\.webp/);
-    assert.match(text(about), /양유호|Yuho|Yu Ho/i);
+    // 12-19 유호님 「대놓고 대표 있으니까 이상해」: 첫 화면과 회사 소개에는 대표를 내세우지 않고,
+    // 경력이 손님 판단에 필요한 강의(강사 소개)와 광고(연출과 캐스팅)에서만 보인다. 회사 소개에는 수상작이 회사 작품으로 남는다.
+    assert.doesNotMatch(about, /yuho-founder|class="profile"/);
+    assert.doesNotMatch(text(about), /양유호|창업자|Yuho|Yu Ho|founder Yuho/i);
+    assert.doesNotMatch(page(base), /founder\/#who"|>대표 소개|>Founder </);
+    assert.match(text(about), /서울로미디어캔버스|Seoullo Media Canvas/);
+    assert.match(text(body(base + 'ai/')), /양유호|Yuho/);
+    assert.match(text(body(base + 'studio/')), /유호|Yuho/);
     assert.doesNotMatch(about.split('</h1>')[0], /group-noctin|group-rivet/);
     assert.match(text(shift), /연구|research/i);
     assert.match(text(body(base + 'ai/')), /2027/);

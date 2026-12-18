@@ -189,7 +189,7 @@ for (const [r, s] of Object.entries(html)) {
   if (r === '/korean/' || r === '/en/korean/') need(r, s.includes(`src="/assets/v11/d/senior-taeo.webp?v=${taeoHash}"`), `권태오 사진 캐시 버전 ?v=${taeoHash}`);
   const isHome = r === '/' || r === '/en/';
   if (isHome) {
-    need(r, s.includes("'#atlas':a+'/founder/#atlas'") && s.includes("'#drama':a+'/korean/'") && s.includes("'#founder':a+'/founder/#who'"), '해시 넘김 스크립트');
+    need(r, s.includes("'#atlas':a+'/founder/#atlas'") && s.includes("'#drama':a+'/korean/'") && s.includes("'#founder':a+'/founder/'"), '해시 넘김 스크립트');
     need(r, s.includes("'#platform':a?'/en/shift/#platform':'/shift/solio/#platform'") && s.includes("'#platform-get':a?'/en/shift/#platform':'/shift/solio/#platform'"), "해시 넘김 '#platform', '#platform-get'");
     need(r, !s.includes('/desktop/releases/client.js'), '홈에는 client.js가 없어야 함');
   }
@@ -643,7 +643,7 @@ try {
     if (m.wide.length) bad.push('화면 밖으로 나간 요소 ' + m.wide.join(', '));
     const home = r === '/' || r === '/en/';
     if (home) {
-      // 첫 화면에서 세 서비스를 고른 뒤 각 서비스로 바로 이동할 수 있어야 한다.
+      // 첫 화면에서 두 서비스를 고른 뒤 각 서비스로 바로 이동할 수 있어야 한다.
       const stage = await page.evaluate(async () => {
         const hall = document.querySelector('.service--ai .hall-stage');
         const film = document.querySelector('.service--studio video');
@@ -661,12 +661,12 @@ try {
       if (!stage.film) bad.push('NOCTIN 영상 또는 정지 이미지 오류');
       if (!stage.schedule) bad.push('강의장 로고 또는 서울 시각 누락');
       const targets = (links, paths) => links.length === paths.length && links.every((item, i) => item.visible && item.href === paths[i]);
-      if (!targets(m.services, [r + 'korean/', r + 'ai/', r + 'studio/'])) bad.push('한국어, AI 활용 강의, 광고 제작 링크 오류');
+      if (!targets(m.services, [r + 'ai/', r + 'studio/'])) bad.push('AI 활용 강의, 광고 제작 링크 오류');
       const ko = r === '/';
       const expected = [r + 'entertainment/contents/#shelf', r + 'entertainment/marketing/', r + 'entertainment/life/',
         ko ? '/shift/solio/' : '/en/shift/#platform', '/shift/motif/', r + 'ai/'];
       if (!targets(m.ways, expected)) bad.push('사업별 여섯 링크 ' + m.ways.map(l => l.href).join(', '));
-      const names = ko ? [/한국어/, /AI/i, /광고/] : [/Korean/i, /AI/i, /ad|film|commercial|brand|campaign/i];
+      const names = ko ? [/AI/i, /광고/] : [/AI/i, /ad|film|commercial|brand|campaign/i];
       m.services.forEach((service, i) => {
         if (!service.photos.length || !names[i]?.test(service.text)) bad.push('서비스 표지 그림 또는 이름 누락 ' + service.href);
         if (service.textEnd > m.viewHeight + 1 || service.textTop < m.titleEnd - 1 ||
