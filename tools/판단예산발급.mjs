@@ -5,13 +5,26 @@ import path from 'node:path';
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
+import 운영 from './lib/판단운영.js';
 import { formatKstDate } from './lib/cortex-common.mjs';
 
 export const PROVIDER_HARD_CAP_USD = 3;
 export const MONTHLY_CAP_USD = 2.75;
 // 월 합계는 같은 SQLite 원장을 사용하는 호출과 기기에 적용된다.
 const UNITS = 1_000_000_000;
-const CAP = MONTHLY_CAP_USD * UNITS;
+export const 전체상한 = 100;
+export const 기기상한 = Object.freeze({ pc: 50, collect: 50 });
+// 두 기기는 장부를 공유하지 않는다. 기기별 상한을 반씩 고정하고 미등록 원장은 원래 기준을 지킨다.
+const 월상한 = opts => (!opts.stateDir && 기기상한[운영.운영자리()]) || MONTHLY_CAP_USD;
+export function 월배정확인() {
+  const role = 운영.운영자리();
+  if (!role) return null;
+  try { return getHostLease(); }
+  catch (e) {
+    if (e.code !== 'DECISION_UNREGISTERED_HOST') throw e;
+    return registerHostLease({ hostCapUsd: 기기상한[role] });
+  }
+}
 const REQUEST_CAP = 0.05 * UNITS;
 const EXPIRE_MS = 300_000;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[47][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -287,7 +300,7 @@ export function registerHostLease(opts = {}) {
       requireThat(existing.cap === cap && existing.version === version, 'MID_MONTH_REALLOCATION_FORBIDDEN');
       return hostLease(ctx, uuid);
     }
-    requireThat(cap <= CAP - issued(db, month), 'BUDGET_CAP_EXCEEDED');
+    requireThat(cap <= 월상한(opts) * UNITS - issued(db, month), 'BUDGET_CAP_EXCEEDED');
     db.prepare("INSERT OR IGNORE INTO settings VALUES ('leaseSigningKey', ?)").run(randomBytes(32).toString('hex'));
     db.prepare('INSERT OR IGNORE INTO hosts (uuid) VALUES (?)').run(uuid);
     db.prepare('INSERT INTO leases VALUES (?, ?, ?, ?, ?)').run(uuid, month, version, cap, signature(db, uuid, month, version, cap));
@@ -329,7 +342,7 @@ export function reserveDecisionBudget(opts = {}) {
     const globalTotal = db.prepare('SELECT COALESCE(SUM(billed), 0) AS amount FROM requests WHERE month = ?').get(month).amount;
     const hostTotal = db.prepare('SELECT COALESCE(SUM(billed), 0) AS amount FROM requests WHERE month = ? AND uuid = ?').get(month, uuid).amount;
     const cap = db.prepare('SELECT cap FROM leases WHERE uuid = ? AND month = ?').get(uuid, month).cap;
-    if (opts.worstCaseUsd > 0.05 || worst > REQUEST_CAP || worst > CAP - globalTotal || worst > cap - hostTotal) {
+    if (opts.worstCaseUsd > 0.05 || worst > REQUEST_CAP || worst > 월상한(opts) * UNITS - globalTotal || worst > cap - hostTotal) {
       return error('DECISION_BUDGET_EXHAUSTED');
     }
     const seq = lease.lastSeq + 1;
@@ -411,7 +424,7 @@ export function inspectDecisionBudget(opts = {}) {
     expire(ctx, now);
     const total = db.prepare('SELECT COALESCE(SUM(billed), 0) AS amount FROM requests WHERE month = ?').get(month).amount;
     return { month, halted: halted(ctx), sumIssuedThisMonthUsd: issued(db, month) / UNITS, sumBilledThisMonthUsd: total / UNITS,
-      monthlyCapUsd: MONTHLY_CAP_USD, providerHardCapUsd: PROVIDER_HARD_CAP_USD };
+      monthlyCapUsd: 월상한(opts), providerHardCapUsd: 월상한(opts)===MONTHLY_CAP_USD ? PROVIDER_HARD_CAP_USD : null };
   });
 }
 

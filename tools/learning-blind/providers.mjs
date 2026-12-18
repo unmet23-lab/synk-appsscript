@@ -15,7 +15,7 @@ export const PROVIDERS = Object.freeze({
   anthropic: Object.freeze({ model: 'claude-sonnet-5-5', endpoint: 'https://api.anthropic.com/v1/messages',
     keyEnv: 'ANTHROPIC_API_KEY', inputPerMillion: 2, outputPerMillion: 10, maxOutputTokens: 3000,
     headers: Object.freeze({ 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' }) }),
-  typesafe: Object.freeze({ model: 'jev-1.13.0', endpoint: 'https://api.typesafe.ai/v1/systemone',
+  typesafe: Object.freeze({ model: 'jev-1.16.0', endpoint: 'https://api.typesafe.ai/v1/systemone',
     keyEnv: 'TYPESAFE_API_KEY', inputPerMillion: 0.042, outputPerMillion: 0, maxOutputTokens: null,
     headers: Object.freeze({ 'Content-Type': 'application/json' }) }),
 });

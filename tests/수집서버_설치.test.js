@@ -766,7 +766,7 @@ const 나무쓰기 = (뿌리, rel, 글 = '') => { const f = path.join(뿌리, ..
 function 작은나무(뿌리) {
   const 수 = (rel, 글 = '{}') => 나무쓰기(뿌리, `tools/수집서버/${rel}`, 글);
   수('bin/줄.mjs', "import { a } from '../lib/a.mjs';\nimport '../../lib/판단모델연결.js';\n");
-  const 판단파일 = ['tools/lib/판단모델연결.js', 'tools/lib/판단모델.js', 'tools/lib/cortex-common.cjs', 'tools/lib/cortex-common.mjs',
+  const 판단파일 = ['tools/lib/판단운영.js', 'tools/lib/판단모델연결.js', 'tools/lib/판단모델.js', 'tools/lib/cortex-common.cjs', 'tools/lib/cortex-common.mjs',
     'tools/판단예산발급.mjs', 'packages/motif/src/gate.mjs', 'packages/motif/src/constants.mjs'];
   for (const f of 판단파일) 나무쓰기(뿌리, f, fs.readFileSync(path.join(REPO, f)));
   수('bin/선별.mjs', "import 목록 from '../목록.json' with { type: 'json' };\n");

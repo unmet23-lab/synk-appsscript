@@ -1385,6 +1385,15 @@ async function 실행(옵션 = {}) {
       수집이벤트.unshift(...요약.결과);
     } catch { 수집이벤트.push({ id: 'result-error', needs_attention: true, title: '어제 진행 기록을 읽지 못했어요' }); }
   }
+  let 판단요약='';
+  if (!process.env.NODE_TEST_CONTEXT && 업무루트) {
+    try {
+      const {아침문구}=await import('./lib/판단사용.mjs');
+      const title=아침문구(now.getTime());
+      if (title && (!title.startsWith('최근 14일') || /확인 필요|미확인/.test(title))) 수집이벤트.push({id:'decision-usage',title,needs_attention:true});
+      else 판단요약=title;
+    } catch { /* 다른 아침 점검은 그대로 계속한다. */ }
+  }
   수집이벤트.unshift(...최우선이벤트);
   // git 잠금 치움 안내: 이미 한 번 알린 notice id는 다시 알리지 않는다.
   const 본알림파일 = path.join(점검방, 'seen-notices.json');
@@ -1401,6 +1410,7 @@ async function 실행(옵션 = {}) {
   const 요약 = {
     checkedAt: now.toISOString(),
     day: kst날짜(now),
+    ...(판단요약 && {decisionUsage:판단요약}),
     dryRun,
     revived: 되살림?.예약 ? { task: 되살림.예약, result: 되살림.결과 } : null,
     sweptTemp: 임시정리.지움,
@@ -1433,6 +1443,7 @@ async function 실행(옵션 = {}) {
   }
 
   let text = 본문만들기(알림항목, 되살림, 실적);
+  if (판단요약 && text.length + 판단요약.length<4090) text+='\n'+판단요약;
   if (dryRun) {
     return { ...요약, status: 'dryrun', sent: false, text };
   }

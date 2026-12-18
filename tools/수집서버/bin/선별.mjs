@@ -3,6 +3,8 @@
 // 받은 편지함 → 가리기 → 원문 보관 → 맞추기 → 사람 판단 반영 → 근거 확인 → 1단계 거르기 → 판정 묶음 · 답 반영 → 판 → 내보내기.
 // 끝 코드: 0 정상, 1 예상 못 한 오류, 2 쓰는 법이 틀림(인자를 받지 않는다), 3 설정 파일을 읽지 못함.
 import { 설정읽기 } from '../lib/바탕.mjs';
+import 운영 from '../../lib/판단운영.js';
+import { 월배정확인 } from '../../판단예산발급.mjs';
 import { 선별돌리기 } from '../lib/선별.mjs';
 
 if (process.argv.length > 2) {
@@ -15,7 +17,15 @@ try { 설정 = 설정읽기(); } catch (e) {
   process.exit(3);
 }
 try {
-  const r = await 선별돌리기({ 설정 });
+  let 공개분류;
+  if (운영.운영자리()==='collect' && (process.env.SYNK_ENABLE_GEMINI_DECISION ?? '1')==='1') {
+    try {
+      월배정확인();
+      process.env.SYNK_ENABLE_GEMINI_DECISION='1';
+      공개분류={};
+    } catch { console.warn('판단 예산 확인 실패. 정밀 판정으로 넘깁니다.'); }
+  }
+  const r = await 선별돌리기({ 설정, 공개분류 });
   console.log(JSON.stringify({ 받음: r.받음, 새카드: r.새카드, 묶음: r.묶음.length, 판: r.판, 내보냄: r.내보냄.length }));
 } catch (e) {
   console.error(e?.stack || String(e));

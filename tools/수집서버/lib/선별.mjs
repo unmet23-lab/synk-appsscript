@@ -11,6 +11,8 @@ import { 카드맞추기 } from './카드검사.mjs';
 import { 합치기, 따라가기, 내용해시, 자리색인, 이웃찾기 } from './맞추기.mjs';
 import { 근거확인기, 카드들확인, 확인끝났나 } from './근거확인.mjs';
 import { 일단계 } from './거르기.mjs';
+import { 분류, 분류지문 } from './공개분류.mjs';
+import { 사용집계 } from './분류실적.mjs';
 import * as 판정 from './판정.mjs';
 import { 판만들기 } from './판만들기.mjs';
 import { 내보내기, 내보내기정리, 같은글로쓰기 } from './내보내기.mjs';
@@ -424,7 +426,7 @@ export async function 선별돌리기(옵션 = {}) {
   let 판정대기수 = 0;
   for (const 칸 of 칸목록) {
     const cards = stores[칸];
-    const 보낼 = [];
+    let 보낼 = [];
     const 색인 = 자리색인(Object.values(cards));
     for (const card of Object.values(cards)) {
       // 묶음 파일이 사라졌는데 답이 오지 않은 카드는 3시간 뒤 풀어 다시 묶는다.
@@ -439,7 +441,7 @@ export async function 선별돌리기(옵션 = {}) {
         card.batch = null;
         continue;
       }
-      if (card.judgedSha === card.contentSha && ['pass', 'filtered'].includes(card.screen?.status) && card.screen.by !== '코드') continue;
+      if (card.judgedSha === card.contentSha && (!card.triage || card.screen?.by!=='L1' || card.triage.hash===분류지문(card)) && ['pass', 'filtered'].includes(card.screen?.status) && card.screen.by !== '코드') continue;
       if (card.screen?.status !== 'pending') card.screen = { status: 'pending', reason: '', by: '', at: iso(now) };
       판정대기수 += 1;
       if (!card.batch) 보낼.push(card);
@@ -447,6 +449,18 @@ export async function 선별돌리기(옵션 = {}) {
     if (!보낼.length || !남은묶음자리) continue;
     const 예 = 잘못거른예(뿌리, 칸);
     const 기준 = 조건표(칸);
+    if (옵션.공개분류) {
+      const 전 = 보낼.length;
+      try {
+        보낼 = await 분류({ section:칸, cards:보낼, all:Object.values(cards), criteria:기준, cases:예, now,
+          decide:옵션.공개분류.decide, env:옵션.공개분류.env });
+      } catch {
+        // 이미 확정된 항목은 다시 묻지 않는다.
+        보낼 = 보낼.filter(c => c.screen?.status==='pending');
+        알림(선별,'TRIAGE_FAILED','공개 분류를 완료하지 못해 기존 판정으로 넘겼습니다.',now);
+      }
+      판정대기수 -= 전-보낼.length;
+    }
     const 차례 = (c) => (칸 === 'contest' && 판정.임박일(c, now)) || '9999-12-31';
     보낼.sort((a, b) => 차례(a).localeCompare(차례(b)) || a.firstSeenAt.localeCompare(b.firstSeenAt));
     for (let i = 0; i < 보낼.length && 남은묶음자리 > 0; i += 판정.묶음크기, 남은묶음자리 -= 1) {
@@ -482,6 +496,11 @@ export async function 선별돌리기(옵션 = {}) {
     const applied = Object.fromEntries(표들.filter(([표], i) => i >= 표들.length - 표한도 || 편지함표.has(표)));
     원자쓰기(곳.cards(칸), { version: 1, section: 칸, updatedAt: iso(now), firstCardAt: 처음받은때[칸], applied, cards: stores[칸] });
   }
+  // 저장을 마친 현재 카드만 센다. 별칭과 재시도는 중복으로 세지 않는다.
+  try {
+    const 집계=사용집계(stores,now);
+    원자쓰기(path.join(뿌리,'decision-usage.json'),집계,{ mode:0o644 });
+  } catch { 알림(선별,'TRIAGE_REPORT_FAILED','분류 실적 파일을 갱신하지 못했습니다.',now); }
   // 공모전 줄(gpt · grok · muse)이 요청문에 붙이는 「이미 수집한 공고」 목록. 실패해도 선별은 이어 간다.
   try { 이미수집공모쓰기(뿌리, stores.contest, now); } catch (e) { 알림(선별, 'KNOWN_CONTEST_WRITE_FAILED', `이미 수집한 공고 목록 쓰기 실패: ${e.code || e.message}`, now); }
   // 오리진 기획이 읽는 벤치마킹 스냅샷(바뀐 때만). 실패해도 선별은 이어 간다.

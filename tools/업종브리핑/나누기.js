@@ -153,7 +153,9 @@ async function 나누기({ 보내기, 종류, 설정, 항목, 캐시 = {}, 알�
   const 주제들 = 주제목록(종류, 설정);
   const 표 = {};
   const 남은 = [];
-  const 판정 = decisionModelEnabled() ? (판단기 ?? (설정?.판단모델사용 === true ? tryDecideYesNoBatch : null)) : null;
+  const 자동 = 종류 === '광고' && 설정?.판단모델사용 == null && require('../lib/판단운영.js').운영자리()==='pc' &&
+    require('../lib/판단운영.js').무료사용(process.env,'공개마케팅분류');
+  const 판정 = decisionModelEnabled() ? (판단기 ?? (자동 || 설정?.판단모델사용 === true ? tryDecideYesNoBatch : null)) : null;
   const 호출 = typeof 판정 === 'function' ? 판정 : 판정?.decideYesNoBatch?.bind(판정);
   const 질문 = 호출 && Object.fromEntries(주제들.map((t, i) => [
     'topic_' + i, '글에 다음 주제가 해당하는가? ' + t.이름 + ': ' + t.설명,
@@ -162,18 +164,19 @@ async function 나누기({ 보내기, 종류, 설정, 항목, 캐시 = {}, 알�
     const k = 지문(종류, 주제들, h.글);
     if (캐시[k]) { 표[h.키] = 캐시[k]; continue; }
     if (호출) {
-      const 판단키 = 's1_' + k;
+      const 판단키 = (자동 && !판단기 ? 's1_public90_' : 's1_') + k;
       let 고른 = 캐시[판단키];
       if (!고른) {
         try {
           const 글 = String(h.글).toWellFormed();
           const 공개 = 종류 === '광고' && !containsSensitiveOrPii(글);
+          if (자동 && !판단기 && !공개) throw Error('PRIVATE_INPUT');
           const r = await 호출({ state: { text: 글, industry: 설정?.업종 ?? '', kind: 종류 },
             questions: 질문, role: '공개마케팅분류', dataClass: 공개 ? 'public_non_pii' : 'user_or_sensitive', ...(공개 && { allowPaid: false }),
             consentVerified: Array.isArray(설정?.국외처리동의) && 설정.국외처리동의.includes('snap') });
           if (r?.ok === true && !r.skipped) {
             const 점수 = Object.keys(질문).map((id) => r.answers?.[id]?.noul ?? r.answers?.[id]?.score);
-            if (점수.every((s) => typeof s === 'number' && s >= 0 && s <= 1 && (s < 0.30 || s >= 0.65))) {
+            if (점수.every((s) => typeof s === 'number' && s >= 0 && s <= 1 && (자동 && !판단기 ? s <= 0.1 || s >= 0.9 : s < 0.30 || s >= 0.65))) {
               const 채택 = 주제들.filter((t, i) => 점수[i] >= 0.65 && t.이름 !== '기타').map((t) => t.이름);
               고른 = 캐시[판단키] = 채택.length ? 채택 : ['기타'];
             }
