@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<title>SYNK PATH</title><defs>
+<linearGradient id="bg" x1="0" y1="0" x2=".22" y2="1"><stop offset="0" stop-color="#222225"/><stop offset="1" stop-color="#101012"/></linearGradient>
+<linearGradient id="fr" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="790"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#EDEDEE"/></linearGradient>
+<linearGradient id="hi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,255,255,.26)"/><stop offset=".32" stop-color="rgba(255,255,255,0)"/></linearGradient>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000" flood-opacity=".55"/></filter>
+<clipPath id="m"><path d="M0 0 H1024 V1024 H0 Z"/></clipPath>
+<linearGradient id="bk1" gradientUnits="userSpaceOnUse" x1="720.0" y1="525.0" x2="440.0" y2="350.0"><stop offset="0" stop-color="#9C9CA2"/><stop offset="1" stop-color="#9C9CA2"/></linearGradient>
+</defs>
+<g clip-path="url(#m)">
+<g transform="translate(512 512) scale(1.0) translate(-512 -512)">
+<path d="M391.04 819.05 L837.92 539.74 L602.08 510.26 L200.96 760.95 Z" fill="url(#fr)" stroke="url(#fr)" stroke-width="2" stroke-linejoin="round"/>
+<path d="M516.49 338.84 L610.00 244.00 L363.51 361.16 Z" fill="url(#fr)" stroke="url(#fr)" stroke-width="2" stroke-linejoin="round"/>
+</g></g>
+</svg>
