@@ -34,7 +34,7 @@
 - `layers/`: Icon Composer에 넣는 겹(바탕, 뒷면, 앞면, PATH의 점)
 - `svg/apps.json`: 앱 이름과 색
 
-PNG는 `node docs/디자인/앱아이콘_20261218/내보내기.cjs`로 `png/`에 굽는다(앱마다 1024부터 16까지 16장, 모두 80장. maskable용 `-dark-fullbleed-512.png` 포함). `png/`는 언제든 다시 구울 수 있어 Git에 넣지 않는다. 모양을 고칠 때는 `만들기.py`를 고치고 `python 만들기.py`로 SVG를 다시 쓴다.
+PNG는 `node docs/디자인/앱아이콘_20261218/내보내기.cjs`로 `png/`에 굽는다(앱마다 1024부터 16까지 17장, 모두 85장. maskable용 `-dark-fullbleed-512.png`, `-192.png` 포함). `png/`는 언제든 다시 구울 수 있어 Git에 넣지 않는다. 모양을 고칠 때는 `만들기.py`를 고치고 `python 만들기.py`로 SVG를 다시 쓴다.
 
 ## 소개서 표지에 넣은 방식
 
@@ -49,9 +49,9 @@ PNG는 `node docs/디자인/앱아이콘_20261218/내보내기.cjs`로 `png/`에
 | LEVEL | `experiences/brand-opening/home.html` | `assets/home/level-icon-32.png` | `level-icon-180.png`(꽉 채운 판) | `level-icon-192.png` |
 | PATH | `experiences/path-app/index.html` | `assets/path-icon-32.png` | `path-icon-180.png` | `path-icon-192.png` |
 | Calm | `experiences/synk-calm/` | `assets/brand/favicon.svg`(favicon 판) | `assets/apple-touch-icon-180.png` | 매니페스트 `icon-192.png`, `icon-512.png`, maskable `icon-maskable-512.png` |
-| PULSE | 회사 서버 `public/pulse-app/icons/` | `synk.svg`(favicon 판) | `icon-192.png` | 매니페스트 `icon-192.png`, `icon-512.png` |
+| PULSE | 회사 서버 `public/pulse-app/icons/` | `synk.svg`(favicon 판) | `icon-192.png`(꽉 채운 판) | 매니페스트 `icon-192.png`, `icon-512.png`(꽉 채운 판, 512는 maskable 겸함) |
 
-LEVEL 공개판은 빌드가 따옴표 안의 png, webp만 옮겨 실어서 SVG 대신 PNG로 넣었다. PATH는 공개 묶음 도구의 `APP_ICONS` 목록에 이름이 있어야 실린다. PULSE는 회사 서버가 `icons/`의 세 이름만 내보내서 같은 이름의 내용만 바꿨다(서버 코드를 고치지 않으려고 maskable은 넣지 않았다).
+LEVEL 공개판은 빌드가 따옴표 안의 png, webp만 옮겨 실어서 SVG 대신 PNG로 넣었다. PATH는 공개 묶음 도구의 `APP_ICONS` 목록에 이름이 있어야 실린다. PULSE는 회사 서버가 `icons/`의 세 이름만 내보내서 같은 이름의 내용만 바꿨다. 그래서 PNG 둘에는 꽉 채운 판을 넣어 아이폰 홈 화면과 안드로이드 maskable을 함께 맡긴다. 판을 씌운 그림을 홈 화면에 쓰면 아이폰에서 모서리가 겹치고 안드로이드에서 흰 원이 둘린다(카본 12-19 지적).
 
 ## 검수 경과
 

@@ -17,8 +17,8 @@ for (const k of apps) {
   // 판 없이 꽉 채운 것: 운영체제가 제 모양으로 깎는 곳(App Store, Icon Composer, apple-touch-icon, PWA)
   for (const v of ['dark', 'light', 'mono']) jobs.push([`${k}/${k}-${v}-fullbleed.svg`, `${k}/${k}-${v}-fullbleed-1024.png`, 1024]);
   jobs.push([`${k}/${k}-dark-fullbleed.svg`, `${k}/apple-touch-icon-180.png`, 180]);
-  // PWA 매니페스트의 maskable 아이콘(안드로이드가 원이나 둥근 네모로 깎는다)
-  jobs.push([`${k}/${k}-dark-fullbleed.svg`, `${k}/${k}-dark-fullbleed-512.png`, 512]);
+  // PWA 매니페스트의 maskable 아이콘(안드로이드가 원이나 둥근 네모로 깎는다). 192는 파일 이름이 정해진 곳(PULSE)에서 apple-touch-icon을 겸한다
+  for (const s of [512, 192]) jobs.push([`${k}/${k}-dark-fullbleed.svg`, `${k}/${k}-dark-fullbleed-${s}.png`, s]);
 }
 
 (async () => {
