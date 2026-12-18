@@ -1781,11 +1781,15 @@ test('일꾼 PC 사본에서는 원본 node_modules와 외부 NODE_OPTIONS를 �
 
 test('일꾼 — 시험이 안 돌았거나(되돌림) 일꾼이 던지거나 시간을 넘기거나 장부 · TAP을 믿을 수 없으면 이 PC에서 돈다', (t) => {
   const root = 일꾼저장소(t);
-  const 되돌림 = 관련.돌리기({ root, 시험: ['tests/깨짐.test.js'], 자리: false, 일꾼: { 실행: () => ({ 되돌림: '일꾼 준비 실패 202' }) } });
+  let 부름 = 0;
+  const 되돌림 = 관련.돌리기({ root, 시험: ['tests/깨짐.test.js'], 자리: false, 일꾼: { 실행: () => { 부름++; return { 되돌림: '일꾼 준비 실패 202' }; } } });
   assert.equal(되돌림.통과함, false, '이 PC 판이 돌아 깨짐을 잡는다');
-  assert.deepEqual(되돌림.일꾼, { 결과: '못 씀', 까닭: '일꾼 준비 실패 202' });
-  const 던짐 = 관련.돌리기({ root, 시험: ['tests/됨.test.js'], 자리: false, 일꾼: { 실행: () => { throw new Error('ssh 없음'); } } });
+  assert.equal(부름, 2, '꾸러미 받기 실패(202)는 한 번 더 일꾼으로 돌아 본다(12-18)');
+  assert.deepEqual(되돌림.일꾼, { 결과: '못 씀', 까닭: '일꾼 준비 실패 202', 다시: '일꾼 준비 실패 202' });
+  let 던진수 = 0;
+  const 던짐 = 관련.돌리기({ root, 시험: ['tests/됨.test.js'], 자리: false, 일꾼: { 실행: () => { 던진수++; throw new Error('ssh 없음'); } } });
   assert.equal(던짐.통과함, true);
+  assert.equal(던진수, 1, '일꾼이 던지면 다시 돌지 않는다');
   assert.match(던짐.일꾼.까닭, /ssh 없음/);
   const 중간 = ['TAP version 13', 'ok 1 - 앞 시험', ''].join('\n');
   const 넘김 = 관련.돌리기({ root, 시험: ['tests/깨짐.test.js'], 자리: false, 일꾼: { 실행: () => 일꾼답([[중간, null]], { 끊김: true, 초: 300 }) } });
@@ -1803,6 +1807,74 @@ test('일꾼 — 시험이 안 돌았거나(되돌림) 일꾼이 던지거나 �
     assert.equal(r.통과함, true, `${이름}: 일꾼 통과가 아니다 — 이 PC에서 다시 돌아 통과한다 ${JSON.stringify(r)}`);
     assert.equal(r.일꾼.결과, '깨짐', 이름);
   }
+});
+
+test('일꾼 — 되돌았으면 다시 돌 만할 때 한 번 더 일꾼으로 돌고 된 판을 쓴다, 다시 돌아도 같을 까닭은 한 번만 부른다(12-18)', (t) => {
+  const root = 일꾼저장소(t), 받은 = [];
+  // 이 PC에서 돌면 깨지는 시험이다 — 통과함이 참이면 이 PC 판이 돌지 않고 둘째 일꾼 판을 쓴 것이다
+  const 답들 = [{ 되돌림: '일꾼 접속이 끝까지 가지 않았다(ssh 255) — Connection reset' }, 일꾼답([[일꾼TAP([['일부러 깨짐', true]]), 0]], { 초: 7 })];
+  const r = 관련.돌리기({ root, 시험: ['tests/깨짐.test.js'], 자리: false, 일꾼: { 실행: (입력) => { 받은.push(입력); return 답들.shift(); } } });
+  assert.equal(r.통과함, true, JSON.stringify(r));
+  assert.equal(받은.length, 2);
+  assert.deepEqual(받은.map((x) => x.시험), [['tests/깨짐.test.js'], ['tests/깨짐.test.js']], '둘째 판도 같은 시험을 보낸다');
+  assert.equal(r.일꾼.결과, '통과');
+  assert.match(r.일꾼.다시, /ssh 255/);
+  assert.ok(r.일꾼.초 >= 7 && r.초 >= 7, '된 판의 초에 되돌았던 첫 판의 초를 더한다');
+  // 다시 돌아도 같을 까닭 · SSH 한도를 다 쓴 판 · 다시 올리기 실패는 한 번만 부르고 전처럼 이 PC에서 돈다
+  for (const 까닭 of ['일꾼 준비 실패 213 — [일꾼] /tmp 임시 파일 수 부족', '일꾼 준비 실패 208 — [일꾼] 커밋에 시험 파일이 없다', '일꾼 접속이 끝까지 가지 않았다(ETIMEDOUT)',
+    '꾸러미를 다시 올리지 못했다 — disk full']) {
+    let 부름 = 0;
+    const 한번 = 관련.돌리기({ root, 시험: ['tests/됨.test.js'], 자리: false, 일꾼: { 실행: () => { 부름++; return { 되돌림: 까닭 }; } } });
+    assert.equal(부름, 1, 까닭);
+    assert.equal(한번.통과함, true, 까닭);
+    assert.deepEqual(한번.일꾼, { 결과: '못 씀', 까닭 }, 까닭);
+  }
+  // 첫 판이 10분(다시한도초)을 넘겨 되돌았으면 다시 돌지 않는다 — 그만큼 또 기다린다
+  assert.equal(관련.다시돌만한가({ 되돌림: '일꾼 준비 실패 204' }, 600), true);
+  assert.equal(관련.다시돌만한가({ 되돌림: '일꾼 준비 실패 204' }, 601), false);
+  assert.equal(관련.다시돌만한가({ 되돌림: '일꾼 오류 — x', 던짐: true }, 1), false);
+  assert.equal(관련.다시돌만한가({ 몰이: {} }, 1), false, '되돌림이 아니면 다시 돌 것이 없다');
+});
+
+test('일꾼 — 두 번 다 되돌았거나 준비가 다시 해 볼 만한 까닭으로 못 썼는데 이 PC가 한도 안에 다 돌 수 없으면 시작하지 않고 멈춘다(12-18 미리멈춤)', (t) => {
+  const root = 일꾼저장소(t);
+  const 한도ms = 60e3;
+  const 감당 = 관련.이PC감당수({ 한도ms });
+  assert.equal(감당, Math.floor(60 * 관련.이PC동시() / 30), '한도초 × 동시 ÷ 파일당 30초');
+  assert.equal(관련.이PC감당수({ 한도ms: 15 * 60e3, env: {}, platform: 'win32', 코어: 24 }), 120, '이 PC(24코어 · 동시 4)는 15분에 120개');
+  assert.equal(관련.이PC감당수({ 한도ms: 0 }), Infinity, '한도가 없으면 멈추지 않는다');
+  // 감당보다 하나 많은 파일 — 이 PC에서 돌면 없는 파일이라 깨진다. 시작하지 않았으면 셈이 0이고 실패가 없다.
+  const 많은 = Array.from({ length: 감당 + 1 }, (_, i) => `tests/없음${i}.test.js`);
+  const ssh끊김 = '일꾼 접속이 끝까지 가지 않았다(ssh 255)';
+  let 부름 = 0;
+  const r = 관련.돌리기({ root, 시험: 많은, 자리: false, 한도ms, 일꾼: { 실행: () => { 부름++; return { 되돌림: ssh끊김 }; } } });
+  assert.equal(부름, 2, '한 번 더 일꾼으로 돌아 본다');
+  assert.equal(r.통과함, false);
+  assert.equal(r.면제없음, true, '깨진 것이 없어도 시간 넘김 주의나 남의 미커밋 면제로 올리지 않는다');
+  assert.deepEqual(r.미리멈춤, { 파일: 감당 + 1, 감당, 한도분: 1 });
+  assert.deepEqual([r.시험, r.실패.length, r.자리], [0, 0, undefined], '자리를 잡지도 시험을 돌지도 않았다');
+  assert.equal(관련.시간만넘김(r), false);
+  assert.equal(r[관련.희소기록표], undefined, '희소 판정을 붙이지 않는다 — 붙이면 git-publish-core가 재실행으로 간다');
+  assert.deepEqual(r.일꾼, { 결과: '못 씀', 까닭: ssh끊김, 다시: ssh끊김 });
+  assert.match(r.이유, new RegExp(`이 PC가 1분 안에 돌 수 있는 파일은 ${감당}개쯤인데 ${감당 + 1}개라 시작하지 않았다`));
+  // 준비가 다시 해 볼 만한 까닭으로 못 쓴 판(일꾼못씀)도 같다
+  const 멎음 = '일꾼 서버가 켜져 있지만 대답이 없다(멎음) — node tools/일꾼서버.js --다시켜기로 다시 켠다';
+  const 못씀 = 관련.돌리기({ root, 시험: 많은, 자리: false, 한도ms, 일꾼못씀: 멎음 });
+  assert.equal(못씀.미리멈춤?.파일, 감당 + 1, JSON.stringify(못씀));
+  assert.deepEqual(못씀.일꾼, { 결과: '못 씀', 까닭: 멎음 });
+  // 한도 안에 다 돌 수 있는 판은 전처럼 이 PC에서 돈다(일꾼을 못 쓴 까닭은 git-publish-core가 붙인다)
+  const 적은 = 관련.돌리기({ root, 시험: ['tests/깨짐.test.js'], 자리: false, 한도ms, 일꾼못씀: 멎음 });
+  assert.equal(적은.미리멈춤, undefined);
+  assert.equal(적은.통과함, false, '이 PC 판이 돌아 깨짐을 잡는다');
+  assert.deepEqual(적은.실패.map((x) => x.이름), ['일부러 깨짐']);
+  // 일꾼이 멀쩡하면 고른 파일이 감당보다 많아도 전과 같다 — 서버가 다 돌고 이 PC 몫이 없다
+  const 됨들 = Array.from({ length: 감당 + 1 }, (_, i) => `tests/됨${i}.test.js`);
+  const root2 = 저장소(t, Object.fromEntries(됨들.map((p) => [p, "require('node:test')('됨', () => {});\n"])));
+  const 서버답 = 일꾼답(됨들.map(() => [일꾼TAP([['됨', true]]), 0]), { 초: 9 });
+  const 멀쩡 = 관련.돌리기({ root: root2, 시험: 됨들, 자리: false, 한도ms, 일꾼: { 실행: () => 서버답 } });
+  assert.equal(멀쩡.미리멈춤, undefined);
+  assert.equal(멀쩡.통과함, true, JSON.stringify(멀쩡.이유));
+  assert.deepEqual(멀쩡.일꾼, { 결과: '통과', 초: 9 });
 });
 
 test('일꾼으로 — 서버 몰이가 종료 0과 장부 끝 줄로 끝나지 않았으면 판정이 통과여도 통과로 치지 않는다(일꾼몰이 GPT GA1 · GA2)', (t) => {

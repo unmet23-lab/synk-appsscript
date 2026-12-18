@@ -223,6 +223,75 @@ test('관련 시험: 일꾼을 쓴 판도 push가 거절돼 다시 쌓으면 시
   assert.match(도구._시험.올리기글(r), /일꾼 못 씀\(서버를 켜지 못했다\) — 이 PC에서 돌았다/);
 });
 
+test('관련 시험: 일꾼을 다시 해 볼 만한 까닭으로 못 쓰면 일꾼못씀을 넘기고(늘못씀은 넘기지 않는다), 시작하지 않은 판(미리멈춤)은 올리지 않고 까닭과 할 일을 알린다(12-18)', async (t) => {
+  const 통과 = { 통과함: true, 시험: 1, 통과: 1, 실패수: 0, 취소: 0, 초: 1, 실패: [] };
+  for (const [준비답, 넘김] of [[{ 못씀: '일꾼 서버가 켜져 있지만 대답이 없다(멎음)' }, '일꾼 서버가 켜져 있지만 대답이 없다(멎음)'], [{ 못씀: 'SYNK_일꾼=끔', 늘못씀: true }, undefined]]) {
+    const 판 = 새판(t);
+    판.쓰기('tools/값.json', '{"값":2}\n');
+    let 받은 = null;
+    const r = await 도구.올리기({ 저장소: 판.워, 경로들: ['tools/값.json'], 메시지: '값 2', 실행: true,
+      일꾼준비: async () => 준비답, 관련시험돌리기: (입력) => { 받은 = 입력; return 통과; } });
+    assert.equal(r.결과, '올림', JSON.stringify(r));
+    assert.equal(받은.일꾼못씀, 넘김, 준비답.못씀);
+    assert.match(도구._시험.올리기글(r), new RegExp(`일꾼 못 씀\\(${준비답.못씀.replace(/[()=]/g, '\\$&')}\\) — 이 PC에서 돌았다`));
+  }
+  const ssh끊김 = '일꾼 접속이 끝까지 가지 않았다(ssh 255)';
+  const 멈춘판 = { 통과함: false, 시험: 0, 통과: 0, 실패수: 0, 취소: 0, 건너뜀: 0, 할일: 0, 실패: [], 면제없음: true, 초: 190,
+    미리멈춤: { 파일: 528, 감당: 120, 한도분: 15 }, 이유: '일꾼 서버 없이 이 PC가 15분 안에 돌 수 있는 파일은 120개쯤인데 528개라 시작하지 않았다',
+    일꾼: { 결과: '못 씀', 까닭: ssh끊김, 다시: ssh끊김 } };
+  // --무관실패를 붙여도 덮지 않는다 — 돈 시험이 없다
+  for (const 덧 of [{}, { 무관실패: 'tests/값.test.js', 무관까닭: '이 push와 무관' }]) {
+    const 판 = 새판(t);
+    const 전 = 판.원격머리();
+    판.쓰기('tools/값.json', '{"값":2}\n');
+    const r = await 도구.올리기({ 저장소: 판.워, 경로들: ['tools/값.json'], 메시지: '값 2', 실행: true, ...덧,
+      일꾼준비: async () => ({ 실행: () => null }), 관련시험돌리기: () => 멈춘판 });
+    const 이름 = JSON.stringify(덧);
+    assert.equal(r.결과, '멈춤', `${이름} ${JSON.stringify(r)}`);
+    assert.match(r.이유, /^관련 시험을 시작하지 않았다 — 일꾼 서버를 못 써\(일꾼 접속이 끝까지 가지 않았다\(ssh 255\)\) 고른 파일 528개가 모두 이 PC 몫이 됐는데, 이 PC가 15분 안에 돌 수 있는 120개쯤을 넘어 끝까지 돌 수 없다\./, 이름);
+    assert.match(r.이유, /한 번 더 돌았지만 또 되돌았다\. 아무것도 올리지 않았다\. 일꾼 서버 상태를 node tools\/일꾼서버\.js로 보고/, 이름);
+    assert.equal(r.주의, undefined, `${이름}: 시간 넘김 주의로 올리지 않는다`);
+    assert.equal(판.원격머리(), 전, `${이름}: 아무것도 올리지 않았다`);
+    const 글 = 도구._시험.올리기글(r);
+    assert.match(글, /관련 시험 시작 안 함 — 돈 시험 없음 · 190초 · 파일 \d+개/, 이름);
+    assert.match(글, /일꾼 못 씀\(일꾼 접속이 끝까지 가지 않았다\(ssh 255\)\) — 이 PC 몫이 한도 안에 끝날 수 없어 돌지 않았다 · 일꾼이 처음에 되돌아\(일꾼 접속이 끝까지 가지 않았다\(ssh 255\)\) 한 번 더 일꾼으로 돌았다/, 이름);
+  }
+  // 다시 돌아 된 판은 보고에 그렇게 적는다
+  const 판 = 새판(t);
+  판.쓰기('tools/값.json', '{"값":2}\n');
+  const r = await 도구.올리기({ 저장소: 판.워, 경로들: ['tools/값.json'], 메시지: '값 2', 실행: true,
+    일꾼준비: async () => ({ 실행: () => null }), 관련시험돌리기: () => ({ ...통과, 일꾼: { 결과: '통과', 초: 40, 다시: ssh끊김 } }) });
+  assert.equal(r.결과, '올림', JSON.stringify(r));
+  assert.match(도구._시험.올리기글(r), /일꾼 서버에서 돌았다 · 일꾼이 처음에 되돌아\(일꾼 접속이 끝까지 가지 않았다\(ssh 255\)\) 한 번 더 일꾼으로 돌았다/);
+});
+
+test('관련 시험: 실제 관련시험.돌리기로 — 일꾼이 두 번 되돌고 고른 파일이 이 PC 감당을 넘으면 자리를 기다리지도 시험을 돌지도 않고 멈춘다(12-18)', async (t) => {
+  // 감당을 작게 잡아 파일 수를 줄인다(Windows는 묶음당 한 파일 → 15분에 30개). 리눅스는 이 값을 쓰지 않고 CPU로 센다.
+  const 옛 = process.env.SYNK_LOCAL_TEST_CONCURRENCY;
+  process.env.SYNK_LOCAL_TEST_CONCURRENCY = '1';
+  t.after(() => { if (옛 === undefined) delete process.env.SYNK_LOCAL_TEST_CONCURRENCY; else process.env.SYNK_LOCAL_TEST_CONCURRENCY = 옛; });
+  const 관련시험 = require(path.join(REPO, 'tools', '관련시험.js'));
+  const 감당 = 관련시험.이PC감당수();
+  assert.ok(Number.isFinite(감당) && 감당 >= 1, String(감당));
+  // tools/값.json을 읽는 시험 파일을 감당보다 하나 더 둔다 — 값을 바꾸면 모두 관련 시험으로 뽑힌다
+  const 더할 = Object.fromEntries(Array.from({ length: 감당 }, (_, i) => [`tests/값${i}.test.js`, 값시험]));
+  const 판 = 새판(t, 더할);
+  const 전 = 판.원격머리();
+  판.쓰기('tools/값.json', '{"값":2}\n');
+  let 부름 = 0;
+  const 시작 = Date.now();
+  const r = await 도구.올리기({ 저장소: 판.워, 경로들: ['tools/값.json'], 메시지: '값 2', 실행: true,
+    일꾼준비: async () => ({ 한도ms: 300e3, 실행: () => { 부름++; return { 되돌림: '일꾼 접속이 끝까지 가지 않았다(ssh 255) — Connection reset' }; } }) });
+  assert.equal(r.결과, '멈춤', JSON.stringify(r));
+  assert.equal(부름, 2, '한 번 더 일꾼으로 돌아 본다');
+  assert.equal(r.관련시험.결과.미리멈춤.파일, 감당 + 1, JSON.stringify(r.관련시험.결과));
+  assert.match(r.이유, new RegExp(`^관련 시험을 시작하지 않았다 — 일꾼 서버를 못 써\\(일꾼 접속이 끝까지 가지 않았다\\(ssh 255\\) — Connection reset\\) 고른 파일 ${감당 + 1}개가 모두 이 PC 몫이 됐는데`));
+  assert.equal(r.관련시험.결과.시험, 0, '시험을 하나도 돌지 않았다');
+  assert.equal(r.관련시험.결과.자리, undefined, '자리 줄을 서지 않았다');
+  assert.ok(Date.now() - 시작 < 10 * 60e3, '15분 한도를 기다리지 않는다');
+  assert.equal(판.원격머리(), 전, '아무것도 올리지 않았다');
+});
+
 test('관련 시험: 일꾼을 쓰는 판에는 바꾼 코드의 가까운 시험을 넘기고, 이 PC가 본 몫과 가까운 시험이 모두 느려 하나를 통째로 돈 코드를 보고에 적는다(12-15)', async (t) => {
   const 판 = 새판(t, { 'tools/코드.js': 'module.exports = 1;\n', 'tests/코드.test.js': "require('../tools/코드.js');\nrequire('node:test')('됨', () => {});\n" });
   판.쓰기('tools/코드.js', 'module.exports = 2;\n');
