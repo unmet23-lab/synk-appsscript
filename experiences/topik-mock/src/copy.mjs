@@ -6,6 +6,16 @@
 export const LANGS = Object.freeze(['ko', 'en', 'mn']);
 export const LANG_NAMES = Object.freeze({ ko: '한국어', en: 'English', mn: 'Монгол' });
 
+// 첫 화면의 말을 고른다. 주소 조각이 화면 말 하나(#mn)면 저장된 말과 기기 말보다 먼저 쓰고 저장한다(몽골어 댓글 DM 링크, 12-18).
+// 조각이 없거나 다른 조각이면 전과 같다: 저장된 말, 기기 말, 한국어 차례.
+export function chooseLang({ hash = '', saved = null, nav = '' } = {}) {
+  const fromHash = String(hash || '').replace(/^#/, '').toLowerCase();
+  if (LANGS.includes(fromHash)) return { lang: fromHash, save: true };
+  if (LANGS.includes(saved)) return { lang: saved, save: false };
+  const code = String(nav || 'ko').slice(0, 2);
+  return { lang: LANGS.includes(code) ? code : 'ko', save: false };
+}
+
 export const COPY = Object.freeze({
   'app.title': { ko: 'TOPIK 실전 모의시험', en: 'TOPIK Practice Exam', mn: 'TOPIK дадлагын шалгалт' },
   'app.notOfficial': { ko: '공식 TOPIK 문제가 아니라 새로 만든 연습 시험이에요.', en: 'These are newly written practice questions, not official TOPIK questions.', mn: 'Эдгээр нь албан ёсны TOPIK-ийн асуулт биш, шинээр зохиосон дадлагын асуултууд юм.' },

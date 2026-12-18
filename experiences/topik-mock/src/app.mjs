@@ -10,7 +10,7 @@ import {
   writingSelfScore, setSelfScore, levelPoints, broadcastPlan, broadcastReady, broadcastStep, notePos, roomTick, recordBook, createSeat, shortcut,
   underlineParts, mmss, serialize, restore, WARN_MS, SECTION_ORDER, STORAGE_KEY,
 } from './exam.mjs';
-import { t, LANGS, LANG_NAMES } from './copy.mjs';
+import { t, LANGS, LANG_NAMES, chooseLang } from './copy.mjs';
 import { chartTree, renderTree } from './chart.mjs';
 import { manuscript, marks, sheetRows, checkMockWriting, COLS } from './writing.mjs';
 import { CARD, cardModel, drawCard, saveCanvas } from './card.mjs';
@@ -58,9 +58,11 @@ const embedWrites = () => EMBED && Boolean(embed.head) && (embed.how === 'copy' 
 const send = (type, body) => (EMBED ? embed.link?.post(type, body) ?? false : false);
 
 function pickLang() {
-  try { const saved = storage.getItem(LANG_KEY); if (LANGS.includes(saved)) return saved; } catch { /* 저장소가 막혀 있다 */ }
-  const nav = String(navigator.language || 'ko').slice(0, 2);
-  return LANGS.includes(nav) ? nav : 'ko';
+  let saved = null;
+  try { saved = storage.getItem(LANG_KEY); } catch { /* 저장소가 막혀 있다 */ }
+  const { lang, save } = chooseLang({ hash: window.location.hash, saved, nav: navigator.language });
+  if (save && saved !== lang) { try { storage.setItem(LANG_KEY, lang); } catch { /* 저장이 막혀도 이번 화면은 바뀐다 */ } }
+  return lang;
 }
 const T = (key, vars) => t(ui.lang, key, vars);
 

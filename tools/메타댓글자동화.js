@@ -6,6 +6,7 @@
  *   node tools/메타댓글자동화.js                 미리보기(걸 것 · 보류 · 이미 건 것)
  *   node tools/메타댓글자동화.js --실행          아직 안 건 것을 ego(Profile 7)로 한 회차 최대 --최대 건(기본 2) 건다
  *   node tools/메타댓글자동화.js --실행 --D D0021 [--D …]   고른 번호만
+ *   node tools/메타댓글자동화.js [--실행] --L L0001 [--L …]  계정 낱말 줄(docs/마케팅/댓글DM_계정낱말.json)만. 손으로 고른 실행에서만 건다
  *   [--json]
  *
  * 왜: 우리 앱(SYNK Guide)은 Standard Access라 앱 역할이 없는 댓글러에게 보낸 비공개 답장이 모두 403이다
@@ -16,18 +17,29 @@
  * 보류: 메타 자동화는 게시물을 고를 수 없고 계정 전체 댓글에서 키워드가 「들어 있기만」 하면 반응한다.
  *   한 글자 키워드(팔 · 눈 · 폰)와 다른 키워드를 품거나 그 안에 들어가는 키워드는 엉뚱한 댓글에도 걸리므로 걸지 않는다.
  * 장부: ~/SYNK_보안/메타댓글자동화/장부.json — 번호마다 이름 · 키워드 · 문구 지문 · 건 시각. 문구가 바뀐 번호는 다시 걸지 않고 「문구 바뀜」으로 알린다.
- * 종료: 0 할 일 없음 또는 다 걸음 · 2 사람이 볼 것(실패 · 문구 바뀜) · 3 자료를 못 읽음(자격 · 네트워크).
+ * 계정 낱말(L 줄, 12-18): 계정 전체 댓글에 거는 낱말 하나(장 261214-MARKETING-mn-comment-dm-doors). --L이 있을 때만 낱말 파일을 읽고,
+ *   그때는 Talk를 읽지 않는다. --L이 없는 실행(예약 회차 포함)은 낱말 파일을 아예 읽지 않는다. 승인한 날이 없는 줄,
+ *   자동화를 끈 줄, 한 글자 낱말, 같은 페이지에 걸린 다른 낱말과 서로 품는 낱말은 보류다. 대응표에 없는 계정열쇠는 실패(종료 2)다.
+ *   걸린 뒤 「자동화 건 날」은 사람이 낱말 파일에 적는다(장부와 달리 공개 저장소의 상태라 커밋으로 남긴다).
+ * 종료: 0 할 일 없음 또는 다 걸음 · 2 사람이 볼 것(실패 · 문구 바뀜) · 3 자료를 못 읽음(자격 · 네트워크 · 낱말 파일).
  */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+// --L이 없는 실행은 낱말 파일을 읽지 않는다 — 부를 때만 불러온다.
+const 계정낱말 = () => require('./lib/댓글DM계정낱말.js');
 
 const 유호빌드계정 = '17841431575383549';
 const 포트폴리오 = '1057004986835568';
 const 페이지 = '1534270013112464'; // Yuhobuilds 페이스북 페이지(12-15 만듦, @yuhobuilds 연결)
 const 이름머리 = /^D\d{4} /;
+// 계정 낱말 파일의 계정열쇠 → Business Suite 포트폴리오 · 페이지. 낱말 파일에는 id를 적지 않는다.
+const 계정대응 = Object.freeze({
+  'lab-instagram': Object.freeze({ 포트폴리오: '1057004986835568', 페이지: '1140051542527584' }), // SYNK 페이지(@synk.mn 연결)
+  'lab-facebook': Object.freeze({ 포트폴리오: '1057004986835568', 페이지: '1140051542527584' }),
+});
 
 function 문구만들기(r) {
   const 원문 = r.opening_mode === 'resource' ? (r.opening_message || r.message || '') : (r.message || '');
@@ -67,6 +79,36 @@ function 안만들기(rows) {
   });
 }
 
+/** 계정 낱말 줄 → 걸 안. 고른 번호만 만든다. 파일에 없는 번호는 실패로 돌려준다. */
+function L안만들기(rows, 고른 = []) {
+  const 대응 = (r) => r.accountKeys.map((k) => ({ k, 곳: Object.hasOwn(계정대응, k) ? 계정대응[k] : null }));
+  const 페이지들 = (r) => new Set(대응(r).filter((x) => x.곳).map((x) => x.곳.페이지));
+  const 안들 = [];
+  for (const L of 고른) {
+    const r = rows.find((x) => x.id === L);
+    if (!r) { 안들.push({ D: L, keyword: '', 실패: '계정 낱말 파일에 없는 번호다' }); continue; }
+    const 안 = { D: r.id, keyword: r.word, name: `${r.id} ${r.word} · 계정 낱말`.slice(0, 100), message: r.dmText, public_reply: r.publicReply, hash: null };
+    안.hash = 지문(JSON.stringify([안.keyword, 안.message, 안.public_reply]));
+    const 모름 = 대응(r).filter((x) => !x.곳).map((x) => x.k);
+    const 곳들 = 페이지들(r);
+    if (모름.length) 안.실패 = `대응표에 없는 계정열쇠(${모름.join(', ')})`;
+    else if (곳들.size !== 1) 안.hold = '서로 다른 페이지의 계정열쇠가 한 줄에 있다';
+    else Object.assign(안, 계정대응[r.accountKeys[0]]);
+    if (안.실패) { 안들.push(안); continue; }
+    const 낮춤 = (w) => String(w).normalize('NFKC').toLowerCase();
+    const 겹침 = rows.filter((x) => x.id !== r.id && !x.automationOff && (x.approvedOn || x.automationOn)
+      && [...페이지들(x)].some((p) => 곳들.has(p)) && (낮춤(x.word).includes(낮춤(r.word)) || 낮춤(r.word).includes(낮춤(x.word))));
+    if (!r.approvedOn) 안.hold = '승인한 날이 없다(유호님 승인을 장 기록에 적은 뒤 적는다)';
+    else if (r.automationOff) 안.hold = '자동화를 끈 줄이다';
+    else if ([...r.word].length < 2) 안.hold = '한 글자 낱말이라 다른 댓글에도 걸린다';
+    else if (겹침.length) 안.hold = `같은 페이지의 다른 낱말(${겹침.map((x) => x.id).join(', ')})과 서로 품는다`;
+    else if (안.message.length > 1000) 안.hold = `메시지가 ${안.message.length}자라 메타 상한 1,000자를 넘는다`;
+    else if (r.automationOn) 안.이미 = true;
+    안들.push(안);
+  }
+  return 안들;
+}
+
 function 장부경로(env = process.env) {
   return env.SYNK_META_CTM_LEDGER || path.join(os.homedir(), 'SYNK_보안', '메타댓글자동화', '장부.json');
 }
@@ -84,7 +126,9 @@ function 나누기(안들, 장부, 고른 = []) {
   for (const a of 안들) {
     if (고른.length && !고른.includes(a.D)) continue;
     const 있던 = 장부.items && 장부.items[a.D];
+    if (a.실패) { (판.실패 = 판.실패 || []).push(a); continue; }
     if (a.hold) 판.보류.push(a);
+    else if (a.이미) 판.이미.push(a);
     else if (있던 && 있던.hash === a.hash) 판.이미.push(a);
     else if (있던) 판.바뀜.push(a);
     else 판.걸것.push(a);
@@ -111,7 +155,7 @@ async function 캠페인읽기({ env = process.env, fetchImpl = fetch } = {}) {
 function 이고스크립트(안) {
   // 화면 조작은 tools/lib/메타댓글자동화_화면.mjs가 맡는다. 안은 JSON으로 넘긴다.
   const 화면 = path.join(__dirname, 'lib', '메타댓글자동화_화면.mjs').replace(/\\/g, '/');
-  return `const { 걸기 } = await import('file:///${화면}');\nawait 걸기(${JSON.stringify({ ...안, 포트폴리오, 페이지 })});\n`;
+  return `const { 걸기 } = await import('file:///${화면}');\nawait 걸기(${JSON.stringify({ ...안, 포트폴리오: 안.포트폴리오 || 포트폴리오, 페이지: 안.페이지 || 페이지 })});\n`;
 }
 
 function 마지막json(글) {
@@ -137,10 +181,18 @@ async function 실행(opts = {}) {
   const env = opts.env || process.env;
   const 파일 = opts.장부 || 장부경로(env);
   const 장부 = 장부읽기(파일);
-  const rows = opts.rows || await 캠페인읽기({ env });
-  const 판 = 나누기(안만들기(rows), 장부, opts.고른 || []);
-  const 보고 = { mode: opts.write ? '실행' : '미리보기', 걸음: [], 실패: [], 미룸: [], 이미: 판.이미.map((a) => a.D), 바뀜: 판.바뀜.map((a) => a.D), 보류: 판.보류.map((a) => ({ D: a.D, keyword: a.keyword, 까닭: a.hold })), 걸것: 판.걸것.map((a) => a.D) };
-  if (!opts.write) return 보고;
+  let 판;
+  if (opts.L고른 && opts.L고른.length) {
+    if (opts.고른 && opts.고른.length) throw new Error('--D와 --L은 한 실행에 같이 쓰지 않는다');
+    const 낱말 = (opts.낱말읽기 || (() => 계정낱말().읽기(opts.낱말파일)))();
+    if (!낱말.ok) throw new Error(`계정 낱말 파일을 읽지 못했다(${낱말.까닭})`);
+    판 = 나누기(L안만들기(낱말.rows, opts.L고른), 장부, opts.L고른);
+  } else {
+    const rows = opts.rows || await 캠페인읽기({ env });
+    판 = 나누기(안만들기(rows), 장부, opts.고른 || []);
+  }
+  const 보고 = { mode: opts.write ? '실행' : '미리보기', 걸음: [], 실패: (판.실패 || []).map((a) => ({ D: a.D, keyword: a.keyword, reason: a.실패 })), 미룸: [], 이미: 판.이미.map((a) => a.D), 바뀜: 판.바뀜.map((a) => a.D), 보류: 판.보류.map((a) => ({ D: a.D, keyword: a.keyword, 까닭: a.hold })), 걸것: 판.걸것.map((a) => a.D) };
+  if (!opts.write || 보고.실패.length) return 보고;
   const 최대 = opts.최대 || 2;
   const 걸기 = opts.걸기 || ((a) => 이고로걸기(a, { env }));
   for (const a of 판.걸것) {
@@ -148,7 +200,7 @@ async function 실행(opts = {}) {
     const r = await 걸기(a);
     if (r && (r.ok || r.already)) {
       장부.items = 장부.items || {};
-      장부.items[a.D] = { name: a.name, keyword: a.keyword, hash: a.hash, at: new Date().toISOString(), already: Boolean(r.already) };
+      장부.items[a.D] = { name: a.name, keyword: a.keyword, hash: a.hash, at: new Date().toISOString(), already: Boolean(r.already), ...(a.페이지 ? { 페이지: a.페이지 } : {}) };
       장부쓰기(파일, 장부);
       보고.걸음.push({ D: a.D, keyword: a.keyword, already: Boolean(r.already) });
     } else {
@@ -178,8 +230,9 @@ function 인자(argv) {
     else if (a === '--미리보기') o.write = false;
     else if (a === '--json') o.json = true;
     else if (a === '--D') { const v = argv[++i]; if (!/^D\d{4}$/.test(v || '')) throw new Error(`--D는 D0021 꼴이어야 한다: ${v}`); o.고른.push(v); }
+    else if (a === '--L') { const v = argv[++i]; if (!/^L\d{4}$/.test(v || '')) throw new Error(`--L은 L0001 꼴이어야 한다: ${v}`); (o.L고른 = o.L고른 || []).push(v); }
     else if (a === '--최대') { const n = Number(argv[++i]); if (!(n >= 1 && n <= 20)) throw new Error('--최대는 1~20'); o.최대 = n; }
-    else throw new Error(`모르는 옵션: ${a}\n사용법: node tools/메타댓글자동화.js [--실행] [--D D0021…] [--최대 <1~20>] [--json]`);
+    else throw new Error(`모르는 옵션: ${a}\n사용법: node tools/메타댓글자동화.js [--실행] [--D D0021… | --L L0001…] [--최대 <1~20>] [--json]`);
   }
   return o;
 }
@@ -194,5 +247,5 @@ async function main(argv = process.argv.slice(2)) {
   return b.실패.length || b.바뀜.length ? 2 : 0;
 }
 
-module.exports = { 안만들기, 나누기, 문구만들기, 실행, 사람글, 인자, 마지막json, 이고스크립트, 유호빌드계정, 이름머리 };
+module.exports = { 안만들기, L안만들기, 계정대응, 나누기, 문구만들기, 실행, 사람글, 인자, 마지막json, 이고스크립트, 유호빌드계정, 이름머리 };
 if (require.main === module) main().then((c) => { process.exitCode = c; });

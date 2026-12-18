@@ -12,7 +12,16 @@
     },
     {
       "brand": "lab",
-      "channels": ["youtube", "instagram", "facebook", "tiktok"],
+      "channels": ["instagram"],
+      "languages": ["mn"],
+      "url": "https://synk.im/korean/topik-mock/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "comment_word"
+    },
+    {
+      "brand": "lab",
+      "channels": ["youtube", "facebook", "tiktok"],
       "languages": ["mn"],
       "url": "https://synk.im/korean/topik-mock/",
       "active": true,

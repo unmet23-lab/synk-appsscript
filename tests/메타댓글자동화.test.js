@@ -90,3 +90,65 @@ test('12-15 — 끊긴 회차가 남긴 ego 공간은 profileId 없이 다시 �
   assert.match(화면, /already exists/);
   assert.match(화면, /taskSpace\('메타 댓글 자동화'\);/);
 });
+
+// ───────── 계정 낱말 줄(--L, 12-18 장 261214-MARKETING-mn-comment-dm-doors) ─────────
+
+const 낱말줄 = (o = {}) => ({ id: 'L0001', accountKeys: ['lab-instagram', 'lab-facebook'], captionFor: [{ brand: 'lab', channel: 'instagram', lang: 'mn' }],
+  word: 'ТЕСТ', lang: 'mn', link: 'https://synk.im/korean/topik-mock/#mn', dmText: 'Туршаарай.\nhttps://synk.im/korean/topik-mock/#mn', publicReply: 'Чатаа шалгаарай.',
+  captionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.', approvedOn: '2026-12-18', automationOn: null, automationOff: null, captionOn: false, captionUntil: null, ...o });
+const 낱말읽기 = (...rows) => () => ({ ok: true, rows });
+function 빈장부(t) {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'meta-ctm-L-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  return path.join(폴더, '장부.json');
+}
+
+test('12-18 — --L이 없는 실행(예약 회차 포함)은 낱말 파일을 읽지 않고 L 줄을 걸지 않는다', async (t) => {
+  const 장부 = 빈장부(t);
+  const 부른 = [];
+  const 읽기 = () => { throw new Error('낱말 파일을 읽으면 안 된다'); };
+  const b = await 도구.실행({ write: true, rows: 줄들(), 장부, 최대: 20, 낱말읽기: 읽기, 걸기: async (a) => { 부른.push(a.D); return { ok: true }; } });
+  assert(부른.length > 0 && 부른.every((D) => /^D\d{4}$/.test(D)), JSON.stringify(부른));
+  assert(!JSON.stringify(b).includes('L0001'));
+  const 실행기 = fs.readFileSync(path.join(__dirname, '..', 'tools', '예약큐예약', 'run-hidden.py'), 'utf8');
+  assert.doesNotMatch(실행기, /메타댓글자동화\.js"[^\]]*"--L"/);
+});
+
+test('12-18 — 인자: --L은 L0001 꼴만 받고, --L이 없으면 인자 모양이 고치기 전과 같다', () => {
+  assert.deepEqual(도구.인자(['--실행', '--D', 'D0021', '--최대', '3']), { write: true, 고른: ['D0021'], 최대: 3, json: false });
+  assert.deepEqual(도구.인자(['--실행', '--L', 'L0001']), { write: true, 고른: [], 최대: 2, json: false, L고른: ['L0001'] });
+  assert.throws(() => 도구.인자(['--L', 'D0001']), /L0001 꼴/);
+});
+
+test('12-18 — 승인한 날이 있는 L 줄만 SYNK 페이지에 걸고, 걸린 줄 · 끈 줄 · 한 글자 · 서로 품는 낱말은 걸지 않는다', async (t) => {
+  const 장부 = 빈장부(t);
+  const 미리 = (rows, 고른 = ['L0001']) => 도구.실행({ L고른: 고른, 낱말읽기: 낱말읽기(...rows), 장부 });
+  assert.deepEqual((await 미리([낱말줄({ approvedOn: null })])).보류.map((x) => x.까닭), ['승인한 날이 없다(유호님 승인을 장 기록에 적은 뒤 적는다)']);
+  assert.deepEqual((await 미리([낱말줄({ automationOn: '2026-12-18', automationOff: '2026-12-19' })])).보류.map((x) => x.까닭), ['자동화를 끈 줄이다']);
+  assert.match((await 미리([낱말줄({ word: 'Т', captionLine: 'Т гэж бич.' })])).보류[0].까닭, /한 글자/);
+  const 품음 = await 미리([낱말줄(), 낱말줄({ id: 'L0002', word: 'тестийн', captionLine: 'тестийн гэж бич.' })]);
+  assert.match(품음.보류[0].까닭, /L0002/);
+  assert.deepEqual((await 미리([낱말줄({ automationOn: '2026-12-18' })])).이미, ['L0001']);
+  const 모름 = await 미리([낱말줄({ accountKeys: ['lab-instagram', 'lab-tiktok'] })]);
+  assert.match(모름.실패[0].reason, /대응표에 없는 계정열쇠\(lab-tiktok\)/);
+  assert.deepEqual((await 미리([낱말줄()], ['L0009'])).실패.map((x) => x.reason), ['계정 낱말 파일에 없는 번호다']);
+  await assert.rejects(도구.실행({ L고른: ['L0001'], 고른: ['D0021'], 낱말읽기: 낱말읽기(낱말줄()), 장부 }), /같이 쓰지 않는다/);
+  await assert.rejects(도구.실행({ L고른: ['L0001'], 낱말읽기: () => ({ ok: false, 까닭: 'JSON이 깨졌다' }), 장부 }), /계정 낱말 파일을 읽지 못했다/);
+
+  const 받은 = [];
+  const b = await 도구.실행({ write: true, L고른: ['L0001'], 낱말읽기: 낱말읽기(낱말줄()), 장부, 걸기: async (a) => { 받은.push(a); return { ok: true }; } });
+  assert.deepEqual(b.걸음, [{ D: 'L0001', keyword: 'ТЕСТ', already: false }]);
+  assert.equal(받은[0].페이지, '1140051542527584');
+  assert.equal(받은[0].message, 'Туршаарай.\nhttps://synk.im/korean/topik-mock/#mn');
+  assert.equal(JSON.parse(fs.readFileSync(장부, 'utf8')).items.L0001.페이지, '1140051542527584');
+  assert.match(도구.이고스크립트(받은[0]), /"포트폴리오":"1057004986835568","페이지":"1140051542527584"/);
+  // 대응표에 없는 계정열쇠가 있으면 아무것도 누르지 않고 실패로 끝난다(종료 2).
+  const 안누름 = await 도구.실행({ write: true, L고른: ['L0001'], 낱말읽기: 낱말읽기(낱말줄({ accountKeys: ['x-account'] })), 장부: 빈장부(t), 걸기: async () => { throw new Error('누르면 안 된다'); } });
+  assert.equal(안누름.실패.length, 1);
+});
+
+test('12-18 — @yuhobuilds 걸 안과 ego 스크립트는 고치기 전과 같다', () => {
+  assert.equal(도구.이고스크립트({ D: 'D0021', name: 'x' }).split('\n')[1], 'await 걸기({"D":"D0021","name":"x","포트폴리오":"1057004986835568","페이지":"1534270013112464"});');
+  const 안 = 도구.안만들기(줄들());
+  assert(안.every((a) => !('페이지' in a) && !('포트폴리오' in a) && !a.실패 && !a.이미));
+});

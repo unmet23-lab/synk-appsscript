@@ -21,7 +21,7 @@ import {
   serialize, restore, recordBook, createSeat, unanswered, nextUnanswered, isAnswered, WARN_MS, REPLAY_GAP_MS, ANSWER_GAP_MS, SECTION_ORDER, STORAGE_KEY,
 } from '../experiences/topik-mock/src/exam.mjs';
 import { manuscript, cellsOf, marks, sheetRows, checkMockWriting } from '../experiences/topik-mock/src/writing.mjs';
-import { COPY, LANGS, BANNED_UI, PRACTICE_BANNED, t } from '../experiences/topik-mock/src/copy.mjs';
+import { COPY, LANGS, BANNED_UI, PRACTICE_BANNED, t, chooseLang } from '../experiences/topik-mock/src/copy.mjs';
 import { checkChart, chartTree, ticks } from '../experiences/topik-mock/src/chart.mjs';
 import os from 'node:os';
 
@@ -1064,4 +1064,22 @@ test('그래프: 수가 아닌 값은 0으로 바꾸지 않고 짚고, 마지막
     const scale = ticks(max);
     assert.ok(scale.at(-1) >= max && scale.length >= 2 && scale.length <= 6, `최댓값 ${max}: 눈금 ${scale}`);
   }
+});
+
+test('첫 화면 말: #mn 조각이 저장된 말과 기기 말보다 먼저이고 저장되며, 조각이 없으면 전과 같다(12-18 몽골어 댓글 DM 링크)', () => {
+  for (const saved of [null, 'ko', 'en', 'mn', 'xx']) {
+    for (const nav of ['ko-KR', 'en-US', 'mn-MN', 'ja-JP', '']) {
+      assert.deepEqual(chooseLang({ hash: '#mn', saved, nav }), { lang: 'mn', save: true }, `${saved} ${nav}`);
+      const 전 = LANGS.includes(saved) ? saved : (LANGS.includes(String(nav || 'ko').slice(0, 2)) ? String(nav || 'ko').slice(0, 2) : 'ko');
+      for (const hash of ['', '#', '#top', '#mn-x', '#jp']) assert.deepEqual(chooseLang({ hash, saved, nav }), { lang: 전, save: false }, `${hash} ${saved} ${nav}`);
+    }
+  }
+  assert.deepEqual(chooseLang({ hash: '#MN', saved: 'ko', nav: 'ko-KR' }), { lang: 'mn', save: true });
+  assert.deepEqual(chooseLang({ hash: '#en', saved: 'mn', nav: 'mn-MN' }), { lang: 'en', save: true });
+  assert.deepEqual(chooseLang(), { lang: 'ko', save: false });
+  // 앱이 저장을 맡는다: 조각으로 고른 말만 저장하고, 앱 안 모드(EMBED)는 pickLang을 부르지 않는다.
+  const app = fs.readFileSync(path.join(MOCK, 'src', 'app.mjs'), 'utf8');
+  assert.match(app, /lang: EMBED \? 'ko' : pickLang\(\)/);
+  assert.match(app, /chooseLang\(\{ hash: window\.location\.hash, saved, nav: navigator\.language \}\)/);
+  assert.match(app, /if \(save && saved !== lang\) \{ try \{ storage\.setItem\(LANG_KEY, lang\)/);
 });

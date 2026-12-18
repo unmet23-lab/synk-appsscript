@@ -6322,3 +6322,83 @@ test('Instagram 대댓글은 작성자까지 포함해 길면 보류하고 Faceb
     }
   }
 });
+
+// ───────── 계정 낱말(Meta 「메시지에 댓글 달기」, 12-18 장 261214-MARKETING-mn-comment-dm-doors) ─────────
+
+function 낱말색인(t, 더 = {}, accountKeys = ['lab-instagram', 'lab-facebook']) {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'sns댓글-낱말-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const 파일 = path.join(repo, 'docs', '마케팅', '댓글DM_계정낱말.json');
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  // 운영 계정 목록과 같은 꼴의 핸들(작업실 채널은 제 UUID를 쓰므로 플랫폼과 핸들로 잇는다).
+  fs.writeFileSync(path.join(repo, 'docs', '마케팅', 'sns-계정.json'), JSON.stringify({ accounts: {
+    'lab-instagram': { brand: 'LAB', platform: 'instagram', handle: '@synk.mn' }, 'lab-facebook': { brand: 'LAB', platform: 'facebook', handle: 'facebook.com/synkworld' } } }));
+  fs.writeFileSync(파일, JSON.stringify({ version: 1, rows: [{ id: 'L0001', accountKeys, captionFor: [{ brand: 'lab', channel: 'instagram', lang: 'mn' }],
+    word: 'ТЕСТ', lang: 'mn', link: 'https://synk.im/korean/topik-mock/#mn', dmText: 'Туршаарай.\nhttps://synk.im/korean/topik-mock/#mn', publicReply: 'Чатаа шалгаарай.',
+    captionLine: 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.', approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: null, captionOn: true, captionUntil: '2027-01-17', ...더 }] }));
+  return { repo, 파일, idx: 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null }) };
+}
+
+test('12-18 계정 낱말: 자동화가 걸려 있는 동안 그 계정의 낱말 든 원댓글은 길이와 상관없이 dm_owned, 끝줄이 꺼진 뒤에도 같다', (t) => {
+  const 긴댓글 = 'Сайн байна уу! Би тест гэж бичлээ, надад холбоосоо явуулаарай. Маш их баярлалаа, таны бичлэг их хэрэгтэй байна';
+  const 행 = (o) => ({ id: 'r', platform: 'instagram', externalId: 'c1', author: 'viewer1', text: 'ТЕСТ', createdAt: 시간전(1), post: { url: 'https://www.instagram.com/reel/Mn1/', text: 'Өнөөдрийн үг' }, ...o });
+  for (const 더 of [{}, { captionOn: false }, { captionOn: false, captionUntil: '2026-12-01' }]) {
+    const { idx } = 낱말색인(t, 더);
+    assert.deepEqual([...idx.accountWords.get('lab-instagram')], ['ТЕСТ'], JSON.stringify(더));
+    const ctx = { dmIndex: idx, accountKey: 'lab-instagram', now: NOW, maxAgeHours: 72 };
+    for (const text of ['ТЕСТ', 'тест', 'Тест!!', ' т е с т ', 긴댓글]) {
+      assert.deepEqual(검증.preFilterComment(행({ text }), ctx), { action: 'skip', reason: 'dm_owned' }, `${text} ${JSON.stringify(더)}`);
+    }
+    assert.equal(검증.preFilterComment(행({ text: 긴댓글, platform: 'facebook' }), { ...ctx, accountKey: 'lab-facebook' }).reason, 'dm_owned');
+    // 작업실 채널(제 UUID)은 플랫폼과 핸들로 잇는다. 같은 핸들이라도 다른 플랫폼(틱톡 @synk.mn)은 아니다.
+    const 채널 = (platform, handle) => ({ ...ctx, accountKey: undefined, account: { key: 'cb94bc7e-uuid', platform, handle } });
+    assert.equal(검증.preFilterComment(행({ text: 긴댓글 }), 채널('instagram', 'synk.mn')).reason, 'dm_owned');
+    assert.equal(검증.preFilterComment(행({ text: 긴댓글 }), 채널('instagram', '@Synk.MN')).reason, 'dm_owned');
+    assert.equal(검증.preFilterComment(행({ text: 긴댓글, platform: 'facebook' }), 채널('facebook', 'synkworld')).reason, 'dm_owned');
+    assert.equal(검증.preFilterComment(행({ text: 긴댓글 }), 채널('tiktok', 'synk.mn')).action, 'candidate');
+    assert.equal(검증.preFilterComment(행({ text: 긴댓글 }), 채널('instagram', 'synkbrief')).action, 'candidate');
+    // 다른 계정 · 대댓글 · 낱말 없는 댓글은 그대로 후보다.
+    assert.equal(검증.preFilterComment(행({ text: 긴댓글 }), { ...ctx, accountKey: 'yuhobuilds-instagram' }).action, 'candidate');
+    assert.equal(검증.preFilterComment(행({ text: 긴댓글 }), { ...ctx, accountKey: undefined }).action, 'candidate');
+    assert.equal(검증.preFilterComment(행({ text: 'Маш хэрэгтэй бичлэг байна' }), ctx).action, 'candidate');
+    assert.notEqual(검증.preFilterComment(행({ text: 'ТЕСТ', parentExternalId: 'p1' }), ctx).reason, 'dm_owned');
+    // 위험 낱말 검사가 먼저다 — 낱말이 들어 있어도 위험 댓글은 사람에게 간다.
+    assert.equal(검증.preFilterComment(행({ text: '환불해 주세요 тест 사기' }), ctx).action, 'escalate');
+    // 답글 본문 키워드 금지(자동 DM이 다시 걸리지 않게)에도 들어간다.
+    assert(idx.keywordsByAccount.get('lab-facebook').has('ТЕСТ'));
+  }
+});
+
+test('12-18 계정 낱말: 걸기 전 · 끈 뒤 · 파일이 깨졌을 때는 가리지 않고, 깨짐은 색인에 까닭을 남긴다', (t) => {
+  const 행 = { id: 'r', platform: 'instagram', externalId: 'c1', author: 'viewer1', text: 'ТЕСТ', createdAt: 시간전(1), post: { url: 'https://www.instagram.com/reel/Mn1/' } };
+  for (const 더 of [{ automationOn: null, captionOn: false, captionUntil: null }, { automationOff: '2026-12-19' }]) {
+    const { idx } = 낱말색인(t, 더);
+    assert.equal(idx.accountWords.size, 0, JSON.stringify(더));
+    assert.equal(idx.accountWordsError, null);
+    assert.equal(검증.preFilterComment(행, { dmIndex: idx, accountKey: 'lab-instagram', now: NOW, maxAgeHours: 72 }).action, 'candidate', JSON.stringify(더));
+  }
+  const { repo, 파일 } = 낱말색인(t);
+  fs.writeFileSync(파일, '{');
+  const 깨짐 = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+  assert.equal(깨짐.accountWords.size, 0);
+  assert.equal(깨짐.accountWordsError, 'JSON이 깨졌다');
+  fs.rmSync(파일);
+  assert.equal(검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null }).accountWordsError, null, '파일이 없는 것은 평소 상태다');
+});
+
+test('통합 12-18: @synk.mn 채널의 긴 낱말 댓글은 보내지 않고 원장에 dm_owned로 남으며, 다른 계정에 걸린 낱말이면 가리지 않는다', async (t) => {
+  const d = 임시(t);
+  const 몽골채널 = { id: 'ch-mn', name: 'synk.mn', platform: 'instagram', handle: '@synk.mn', url: 'https://www.instagram.com/synk.mn/' };
+  // 목 서버의 계정 id는 acct-<채널 id>이고 운영은 UUID다. 둘 다 계정 목록의 플랫폼과 핸들(@synk.mn)로 잇는다.
+  const { idx } = 낱말색인(t, { captionOn: false });
+  const 행 = (i, text) => ({ id: `meta:${i}`, channelId: 'ch-mn', sourceAccountId: 'ig-mn', externalId: `m${i}`, author: `viewer${i}`, text, remoteCreatedAt: 시간전(1), url: 'https://www.instagram.com/reel/Mn1/' });
+  const 서버 = 목서버({ channels: [몽골채널], rows: [행(1, 'Сайн байна уу, би тест гэж бичлээ. Холбоосоо явуулаарай, баярлалаа!')] });
+  const { report } = await 돌리기(서버, 'run', { stateDir: d, dmIndex: idx });
+  assert.equal(서버.보낸수(), 0, JSON.stringify(report));
+  assert.equal(원장(d).items['instagram:ig-mn:m1'].status, 'dm_owned');
+  assert.equal(report.counts.skip, 1);
+  const d2 = 임시(t);
+  const 남의 = 낱말색인(t, { captionOn: false }, ['lab-facebook']).idx;
+  await 돌리기(목서버({ channels: [몽골채널], rows: [행(1, 'Сайн байна уу, би тест гэж бичлээ. Холбоосоо явуулаарай, баярлалаа!')] }), 'run', { stateDir: d2, dmIndex: 남의 });
+  assert.notEqual(원장(d2).items['instagram:ig-mn:m1']?.status, 'dm_owned');
+});

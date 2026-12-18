@@ -5,6 +5,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const 행동목록 = require('../사이트방문/핵심행동목록.json');
 const { 공개경로 } = require('../사이트방문/측정범위.js');
+const 계정낱말 = require('./댓글DM계정낱말.js');
 
 const 기본파일 = path.join(__dirname, '../../docs/오리진/지금걸주소.json');
 const 허용주소 = new Set(Object.keys(행동목록).filter(공개경로).map(쪽 => 'https://synk.im' + 쪽));
@@ -13,11 +14,25 @@ const 브랜드목록 = new Set(['lab', 'synkbrief', 'yuhobuilds', 'shift_blog']
 const 안내문구 = {
   try_here: { ko: '직접 해보기', en: 'Try it here', mn: 'Энд туршаарай' }
 };
+// comment_word 줄은 주소 대신 「댓글에 낱말을 쓰면 DM으로 보낸다」는 줄을 낸다. 글은 계정 낱말 파일에 있고,
+// 낱말 줄을 낼 수 없으면(꺼짐 · 기한 지남 · 게시 시각 미정 · 파일 깨짐) try_here 주소 줄로 돌아간다.
+const 낱말열쇠 = 'comment_word';
 const 관리끝줄 = new Set();
 for (const 안내 of Object.values(안내문구).flatMap(Object.values)) {
   for (const 주소 of 허용주소) 관리끝줄.add(안내 + ' ' + 주소);
 }
 const 빈값 = Object.freeze({ 주소: '', 끝줄: '' });
+
+function 안내키맞음(키, lang) {
+  const 실제 = 키 === 낱말열쇠 ? 'try_here' : 키;
+  return typeof 키 === 'string' && Object.hasOwn(안내문구, 실제) && Object.hasOwn(안내문구[실제], lang);
+}
+
+// 자동으로 붙인 낱말 줄의 꼴. 주소가 없는 한 줄이라 관리끝줄 표에는 없고, 원고에 남긴 기록의 열쇠와 원고 해시로 알아본다.
+function 낱말줄꼴(문단) {
+  return typeof 문단 === 'string' && 문단.trim() === 문단 && 문단.length > 0 && 문단.length <= 200
+    && !/[\r\n]/.test(문단) && !/https?:\/\/|synk\.im/i.test(문단);
+}
 
 // expiresOn은 한국 날짜이며 그날이 끝날 때까지 게시할 수 있다.
 function 만료시각(만료일) {
@@ -52,8 +67,7 @@ function 주소행(설정, brand, 채널, lang) {
   if (후보.length !== 1) return null;
   const 행 = 후보[0];
   if (typeof 행.active !== 'boolean' || !허용주소.has(행.url)
-    || typeof 행.messageKey !== 'string' || !Object.hasOwn(안내문구, 행.messageKey)
-    || !Object.hasOwn(안내문구[행.messageKey], lang) || Number.isNaN(만료시각(행.expiresOn))) return null;
+    || !안내키맞음(행.messageKey, lang) || Number.isNaN(만료시각(행.expiresOn))) return null;
   return 행;
 }
 
@@ -90,7 +104,36 @@ function 편설정재사용가능(설정) {
   });
 }
 
-function 지금걸주소(선택, { 파일, 지금 = new Date(), 게시시각미정 = false, 알림 } = {}) {
+// 계정 낱말 파일에서 이 판의 낱말 줄을 찾는다. 낼 수 없으면 ''이고, 그때는 주소 줄이 나간다.
+// 파일이 없거나 깨졌거나 줄이 설정과 어긋나면 조용히 넘어가지 않고 알린다. 꺼진 줄은 알리지 않는다(평소 상태다).
+function 낱말끝줄({ brand, lang, 채널 }, 행, { 낱말파일, 지금, 게시시각미정, 알림 }) {
+  const 읽음 = 계정낱말.읽기(낱말파일);
+  if (!읽음.ok) {
+    알림?.(`계정 낱말 파일을 읽지 못해 주소 줄로 냅니다(${읽음.까닭}).`);
+    return '';
+  }
+  const 줄 = 계정낱말.판줄찾기(읽음.rows, { brand, channel: 채널, lang });
+  if (!줄) {
+    알림?.('이 판에 맞는 계정 낱말 줄이 하나가 아니어서 주소 줄로 냅니다.');
+    return '';
+  }
+  if (줄.lang !== lang || 줄.link.split('#', 1)[0] !== 행.url) {
+    알림?.(`계정 낱말 줄 ${줄.id}의 언어나 링크가 주소 설정과 달라 주소 줄로 냅니다.`);
+    return '';
+  }
+  if (!줄.captionOn) return '';
+  if (게시시각미정) {
+    알림?.('게시 시각이 정해지지 않아 기한이 있는 낱말 줄 대신 주소 줄로 냅니다.');
+    return '';
+  }
+  if (!계정낱말.끝줄낼수있나(줄, 지금)) {
+    알림?.(`계정 낱말 줄 ${줄.id}의 자동화가 꺼졌거나 끝줄 끝나는 날이 지나 주소 줄로 냅니다.`);
+    return '';
+  }
+  return 줄.captionLine;
+}
+
+function 지금걸주소(선택, { 파일, 낱말파일, 지금 = new Date(), 게시시각미정 = false, 알림 } = {}) {
   const 대상 = 주소선택(선택);
   if (!대상) return 빈값;
   const { brand, lang, 채널 } = 대상;
@@ -101,11 +144,15 @@ function 지금걸주소(선택, { 파일, 지금 = new Date(), 게시시각미�
   }
   const 행 = 주소행(설정, brand, 채널, lang);
   if (!행?.active || !(지금 instanceof Date) || !Number.isFinite(+지금) || +지금 >= 만료시각(행.expiresOn)) return 빈값;
-  const 안내 = 안내문구[행.messageKey];
   if (게시시각미정 && 행.expiresOn !== null) {
     알림?.('게시 시각이 정해지지 않아 만료일이 있는 주소를 생략합니다.');
     return 빈값;
   }
+  if (행.messageKey === 낱말열쇠) {
+    const 낱말줄 = 낱말끝줄(대상, 행, { 낱말파일, 지금, 게시시각미정, 알림 });
+    if (낱말줄) return { 주소: 행.url, 끝줄: 낱말줄, 낱말: true };
+  }
+  const 안내 = 안내문구[행.messageKey === 낱말열쇠 ? 'try_here' : 행.messageKey];
   return { 주소: 행.url, 끝줄: 안내[lang] + ' ' + 행.url };
 }
 
@@ -115,7 +162,8 @@ function 원고해시(글) {
 }
 
 function 이전끝줄제외(원문, 기록) {
-  if (!관리끝줄.has(기록?.문단) || 기록.원고해시 !== 원고해시(원문)) return 원문;
+  const 관리줄 = 관리끝줄.has(기록?.문단) || (기록?.열쇠 === 낱말열쇠 && 낱말줄꼴(기록.문단));
+  if (!관리줄 || 기록.원고해시 !== 원고해시(원문)) return 원문;
   const 글 = 원문.replace(/\r?\n$/, '');
   if (!글.endsWith(기록.문단)) return 원문;
   const 앞글 = 글.slice(0, -기록.문단.length);
@@ -319,7 +367,7 @@ function 수집끄기정리(글, 주소) {
 function 원고주소적용(원문, 선택, 옵션) {
   if (typeof 원문 !== 'string' || !원문.trim()) return { 본문: 원문, 자동끝줄: null };
   let 본문 = 이전끝줄제외(원문, 옵션?.이전끝줄);
-  const { 주소, 끝줄 } = 지금걸주소(선택, 옵션);
+  const { 주소, 끝줄, 낱말 } = 지금걸주소(선택, 옵션);
   if (!주소 || !본문.trim()) return { 본문, 자동끝줄: null };
   const 정리 = 수집끄기정리(본문, 주소);
   if (정리.바꿈.length) {
@@ -327,17 +375,23 @@ function 원고주소적용(원문, 선택, 옵션) {
     옵션?.알림?.('체험 주소에서 수집 끄기 매개변수(nocount)를 제거했습니다.');
   }
   const 바꿈칸 = 정리.바꿈.length ? { 수집끄기바꿈: 정리.바꿈 } : {};
-  // 기존 글만 비교한다. 다른 사이트 URL의 경로나 쿼리에 들어 있는 주소는 그 링크 전체에 속한다.
-  const 비교주소 = 주소.slice('https://'.length).replace(/\/$/, '');
-  for (const { 위치, 토큰, 명시 } of 링크찾기(본문)) {
-    const { 주소토큰 } = 링크분리(본문, 위치, 토큰, 명시);
-    if (수집끄기링크(주소토큰)) continue;
-    // 네이버 게시기는 스킴 없는 주소를 링크로 만들지 않으므로 누를 수 있는 https 주소만 기존 주소로 본다.
-    if (옵션?.스킴필수 && !/^https?:\/\//i.test(주소토큰)) continue;
-    if (링크경로(주소토큰) === 비교주소) return { 본문, 자동끝줄: null, ...바꿈칸 };
+  if (낱말) {
+    // 낱말 줄에는 주소가 없다. 같은 줄을 작성자가 이미 적었으면 다시 붙이지 않는다.
+    if (본문.split(/\r?\n/).some(줄 => 줄.trim() === 끝줄)) return { 본문, 자동끝줄: null, ...바꿈칸 };
+  } else {
+    // 기존 글만 비교한다. 다른 사이트 URL의 경로나 쿼리에 들어 있는 주소는 그 링크 전체에 속한다.
+    const 비교주소 = 주소.slice('https://'.length).replace(/\/$/, '');
+    for (const { 위치, 토큰, 명시 } of 링크찾기(본문)) {
+      const { 주소토큰 } = 링크분리(본문, 위치, 토큰, 명시);
+      if (수집끄기링크(주소토큰)) continue;
+      // 네이버 게시기는 스킴 없는 주소를 링크로 만들지 않으므로 누를 수 있는 https 주소만 기존 주소로 본다.
+      if (옵션?.스킴필수 && !/^https?:\/\//i.test(주소토큰)) continue;
+      if (링크경로(주소토큰) === 비교주소) return { 본문, 자동끝줄: null, ...바꿈칸 };
+    }
   }
   const 새원고 = 본문 + '\n\n' + 끝줄;
-  return { 본문: 새원고, 자동끝줄: { 문단: 끝줄, 원고해시: 원고해시(새원고) }, ...바꿈칸 };
+  const 자동끝줄 = { 문단: 끝줄, 원고해시: 원고해시(새원고), ...(낱말 ? { 열쇠: 낱말열쇠 } : {}) };
+  return { 본문: 새원고, 자동끝줄, ...바꿈칸 };
 }
 
 function 주소붙이기(원문, 선택, 옵션) {

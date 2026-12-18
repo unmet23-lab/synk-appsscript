@@ -29,11 +29,13 @@ test('동봉 설정의 각 브랜드와 채널은 활성화하면 허용된 주�
   assert.equal(설정.version, 1);
   assert.deepEqual(new Set(설정.links.map(행 => 행.brand)), new Set(['lab', 'synkbrief', 'yuhobuilds', 'shift_blog']));
   쓰기(...설정.links.map(행 => ({ ...행, active: true, expiresOn: null })));
+  // 낱말 줄(comment_word)은 계정 낱말 파일의 상태를 따른다. 이 시험은 파일이 없을 때의 주소 줄만 본다.
+  const 낱말파일 = path.join(path.dirname(파일), '없는-낱말.json');
   for (const 행 of 설정.links) {
     assert.ok(행.channels.length && 행.languages.length);
     for (const 채널 of 행.channels) {
       for (const 언어 of 행.languages) {
-        const { 주소, 끝줄 } = 지금걸주소({ 브랜드: 행.brand, 언어, 채널 }, { 파일 });
+        const { 주소, 끝줄 } = 지금걸주소({ 브랜드: 행.brand, 언어, 채널 }, { 파일, 낱말파일 });
         assert.equal(주소, 행.url);
         assert.ok(끝줄.endsWith(' ' + 주소));
       }
@@ -364,4 +366,150 @@ test('닫는 기호, 이모지, 한글이 붙은 정식 경로와 기울임·아
   assert.deepEqual(확인(업무쪽, 스킴없음), { 본문: 스킴없음, 자동끝줄: null });
   assert.equal(확인(업무쪽, 스킴없음, { 스킴필수: true }).본문, 스킴없음 + '\n\nTry it here ' + 업무쪽);
   assert.equal(확인(업무쪽, '오늘 ' + 업무쪽, { 스킴필수: true }).자동끝줄, null);
+});
+
+// ───────── 계정 낱말 줄(comment_word, 12-18 장 261214-MARKETING-mn-comment-dm-doors) ─────────
+
+const 모의쪽 = 'https://synk.im/korean/topik-mock/';
+const 몽골주소줄 = 'Энд туршаарай ' + 모의쪽;
+const 인스타몽골 = { 브랜드: 'lab', 언어: 'mn', 채널: 'instagram' };
+const 낱말끝 = 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.';
+const 켜진낱말 = { id: 'L0001', accountKeys: ['lab-instagram', 'lab-facebook'], captionFor: [{ brand: 'lab', channel: 'instagram', lang: 'mn' }],
+  word: 'ТЕСТ', lang: 'mn', link: 모의쪽 + '#mn', dmText: 'Туршаарай.\n' + 모의쪽 + '#mn', publicReply: 'Чатаа шалгаарай.', captionLine: 낱말끝,
+  approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: null, captionOn: true, captionUntil: '2027-01-17' };
+const 기한안 = new Date('2026-12-20T01:00:00Z');
+// 고치기 전(12-18 아침) 동봉 설정. LAB 몽골어 네 채널이 한 줄이었다.
+const 고치기전설정 = { version: 1, links: [
+  { brand: 'lab', channels: ['youtube', 'instagram', 'facebook', 'tiktok'], languages: ['en'], url: 한국어쪽, active: true, expiresOn: null, messageKey: 'try_here' },
+  { brand: 'lab', channels: ['youtube', 'instagram', 'facebook', 'tiktok'], languages: ['mn'], url: 모의쪽, active: true, expiresOn: null, messageKey: 'try_here' },
+  { brand: 'lab', channels: ['telegram'], languages: ['en'], url: 한국어쪽, active: true, expiresOn: null, messageKey: 'try_here' },
+  { brand: 'lab', channels: ['telegram'], languages: ['mn'], url: 'https://synk.im/study-abroad/check/', active: true, expiresOn: null, messageKey: 'try_here' },
+  { brand: 'synkbrief', channels: ['youtube', 'instagram', 'tiktok'], languages: ['ko'], url: 업무쪽, active: true, expiresOn: null, messageKey: 'try_here' },
+  { brand: 'yuhobuilds', channels: ['youtube', 'instagram'], languages: ['ko'], url: 업무쪽, active: true, expiresOn: null, messageKey: 'try_here' },
+  { brand: 'shift_blog', channels: ['naver-blog'], languages: ['ko'], url: 업무쪽, active: true, expiresOn: null, messageKey: 'try_here' },
+] };
+
+function 낱말마당(t, 줄 = 켜진낱말) {
+  const 마당 = 시험파일(t);
+  const 낱말파일 = path.join(마당.폴더, '계정낱말.json');
+  const 낱말쓰기 = (...rows) => fs.writeFileSync(낱말파일, JSON.stringify({ version: 1, rows }));
+  마당.쓰기(
+    { brand: 'lab', channels: ['instagram'], languages: ['mn'], url: 모의쪽, active: true, expiresOn: null, messageKey: 'comment_word' },
+    { brand: 'lab', channels: ['youtube', 'facebook', 'tiktok'], languages: ['mn'], url: 모의쪽, active: true, expiresOn: null, messageKey: 'try_here' });
+  낱말쓰기(줄);
+  const 알림 = [];
+  const 옵션 = (더 = {}) => ({ 파일: 마당.파일, 낱말파일, 지금: 기한안, 알림: 말 => 알림.push(말), ...더 });
+  return { ...마당, 낱말파일, 낱말쓰기, 알림, 옵션 };
+}
+
+test('끝줄 켜짐이고 게시 예정 시각이 기한 안이면 LAB 몽골어 인스타그램 끝줄만 주소 없는 낱말 줄로 나온다', t => {
+  const { 옵션, 알림 } = 낱말마당(t);
+  assert.deepEqual(지금걸주소(인스타몽골, 옵션()), { 주소: 모의쪽, 끝줄: 낱말끝, 낱말: true });
+  for (const 채널 of ['youtube', 'facebook', 'tiktok']) {
+    assert.deepEqual(지금걸주소({ ...인스타몽골, 채널 }, 옵션()), { 주소: 모의쪽, 끝줄: 몽골주소줄 }, 채널);
+  }
+  // 끝줄 끝나는 날(한국 날짜)이 끝나기 직전까지 낱말 줄이다.
+  assert.equal(지금걸주소(인스타몽골, 옵션({ 지금: new Date('2027-01-17T14:59:59.999Z') })).끝줄, 낱말끝);
+  assert.deepEqual(알림, []);
+});
+
+test('꺼졌거나 기한이 지났거나 게시 시각이 없으면 주소 줄, 파일이 없거나 깨졌으면 주소 줄과 경고다', t => {
+  const { 옵션, 알림, 낱말쓰기, 낱말파일 } = 낱말마당(t);
+  const 주소줄 = { 주소: 모의쪽, 끝줄: 몽골주소줄 };
+  const 확인 = (더, 경고) => {
+    알림.length = 0;
+    assert.deepEqual(지금걸주소(인스타몽골, 옵션(더)), 주소줄, JSON.stringify(더));
+    if (경고) assert.match(알림.join('\n'), 경고, JSON.stringify(더));
+    else assert.deepEqual(알림, [], JSON.stringify(더));
+  };
+  확인({ 지금: new Date('2027-01-17T15:00:00Z') }, /끝줄 끝나는 날이 지나/);
+  확인({ 게시시각미정: true }, /게시 시각이 정해지지 않아/);
+  낱말쓰기({ ...켜진낱말, captionOn: false });
+  확인({});
+  낱말쓰기({ ...켜진낱말, automationOff: '2026-12-19' });
+  확인({}, /자동화가 꺼졌거나/);
+  낱말쓰기({ ...켜진낱말, captionFor: [{ brand: 'lab', channel: 'youtube', lang: 'mn' }] });
+  확인({}, /맞는 계정 낱말 줄이 하나가 아니어서/);
+  낱말쓰기({ ...켜진낱말, link: 한국어쪽 + '#mn', dmText: 'Туршаарай.\n' + 한국어쪽 + '#mn' });
+  확인({}, /언어나 링크가 주소 설정과 달라/);
+  낱말쓰기({ ...켜진낱말, dmText: 'Т'.repeat(130) + '\n' + 모의쪽 + '#mn' });
+  확인({}, /계정 낱말 파일을 읽지 못해 주소 줄로 냅니다/);
+  fs.writeFileSync(낱말파일, '{');
+  확인({}, /계정 낱말 파일을 읽지 못해 주소 줄로 냅니다\(JSON이 깨졌다\)/);
+  fs.rmSync(낱말파일);
+  확인({}, /계정 낱말 파일을 읽지 못해 주소 줄로 냅니다\(파일 없음\)/);
+});
+
+test('낱말 줄과 주소 줄 사이를 오가며 다시 만든 원고에는 끝줄이 하나뿐이다', t => {
+  const { 옵션, 낱말쓰기 } = 낱말마당(t);
+  const 본문 = 'Өнөөдрийн үг\nhttps://example.org/a';
+  const 끝줄수 = 글 => 글.split('\n').filter(줄 => 줄 === 낱말끝 || 줄 === 몽골주소줄).length;
+  const 첫판 = 원고주소적용(본문, 인스타몽골, 옵션());
+  assert.equal(첫판.본문, 본문 + '\n\n' + 낱말끝);
+  assert.equal(첫판.자동끝줄.열쇠, 'comment_word');
+  const 저장 = JSON.parse(JSON.stringify(첫판));
+  낱말쓰기({ ...켜진낱말, captionOn: false });
+  const 둘째 = 원고주소적용(저장.본문, 인스타몽골, 옵션({ 이전끝줄: 저장.자동끝줄 }));
+  assert.equal(둘째.본문, 본문 + '\n\n' + 몽골주소줄);
+  assert.equal(둘째.자동끝줄.열쇠, undefined);
+  낱말쓰기(켜진낱말);
+  const 셋째 = 원고주소적용(둘째.본문, 인스타몽골, 옵션({ 이전끝줄: 둘째.자동끝줄 }));
+  assert.deepEqual(셋째, 첫판);
+  for (const 판 of [첫판, 둘째, 셋째]) assert.equal(끝줄수(판.본문), 1);
+  // 같은 낱말 줄을 다시 켜도 한 번만 붙는다. 사람이 고친 원고(해시 다름)의 낱말 줄은 지우지 않는다.
+  assert.deepEqual(원고주소적용(첫판.본문, 인스타몽골, 옵션({ 이전끝줄: 첫판.자동끝줄 })), 첫판);
+  const 사람이고침 = 첫판.본문.replace('Өнөөдрийн', 'Маргаашийн');
+  assert.equal(주소붙이기(사람이고침, 인스타몽골, 옵션({ 이전끝줄: 첫판.자동끝줄 })), 사람이고침);
+  // 주소가 든 줄이나 여러 줄은 낱말 줄 기록이라 해도 지우지 않는다.
+  const 가짜 = 본문 + '\n\nhttps://synk.im/x';
+  assert.equal(원고주소적용(가짜, 인스타몽골, 옵션({ 이전끝줄: { 문단: 'https://synk.im/x', 원고해시: 첫판.자동끝줄.원고해시, 열쇠: 'comment_word' } })).본문,
+    가짜 + '\n\n' + 낱말끝);
+});
+
+test('LAB의 다른 채널과 다른 언어, 다른 브랜드의 끝줄은 고치기 전과 글자가 같다', t => {
+  const { 폴더, 낱말파일 } = 낱말마당(t);
+  const 전파일 = path.join(폴더, '고치기전.json');
+  fs.writeFileSync(전파일, JSON.stringify(고치기전설정));
+  const 지금파일 = require.resolve('../docs/오리진/지금걸주소.json');
+  let 본수 = 0;
+  for (const 행 of 고치기전설정.links) {
+    for (const 채널 of 행.channels) {
+      for (const 언어 of 행.languages) {
+        const 선택 = { 브랜드: 행.brand, 언어, 채널 };
+        const 전 = 지금걸주소(선택, { 파일: 전파일, 낱말파일, 지금: 기한안 });
+        const 뒤 = 지금걸주소(선택, { 파일: 지금파일, 낱말파일, 지금: 기한안 });
+        if (행.brand === 'lab' && 채널 === 'instagram' && 언어 === 'mn') {
+          assert.deepEqual(뒤, { 주소: 모의쪽, 끝줄: 낱말끝, 낱말: true });
+          assert.deepEqual(전, { 주소: 모의쪽, 끝줄: 몽골주소줄 });
+        } else assert.deepEqual(뒤, 전, JSON.stringify(선택));
+        본수++;
+      }
+    }
+  }
+  assert.equal(본수, 16);
+});
+
+test('설정고정한 편은 굳힌 때의 끝줄 꼴을 따르고, 낱말 글과 켜짐은 다시 만들 때의 낱말 파일에서 읽는다', t => {
+  const { 폴더, 낱말파일, 낱말쓰기 } = 낱말마당(t);
+  const CLI = require.resolve('../tools/원고주소.js');
+  const 돌리기 = (...인자) => execFileSync(process.execPath, [CLI, ...인자],
+    { encoding: 'utf8', env: { ...process.env, SYNK_ACCOUNT_WORDS_FILE: 낱말파일 }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const 새편 = path.join(폴더, '새편주소.json');
+  돌리기('설정고정', 새편, '--설정', require.resolve('../docs/오리진/지금걸주소.json'));
+  const 굳힘 = JSON.parse(fs.readFileSync(새편, 'utf8'));
+  assert.equal(굳힘.links.find(행 => 행.brand === 'lab' && 행.channels[0] === 'instagram' && 행.languages[0] === 'mn').messageKey, 'comment_word');
+  const 옛편 = path.join(폴더, '옛편주소.json');
+  fs.writeFileSync(옛편, JSON.stringify({ version: 1, links: [{ brand: 'lab', channels: ['instagram'], languages: ['mn'], url: 모의쪽, active: true, expiresOn: null, messageKey: 'try_here' }] }));
+  const 초안 = path.join(폴더, '초안.txt');
+  fs.writeFileSync(초안, 'Өнөөдрийн үг');
+  const 만들기 = (설정, 이름) => {
+    const 출력 = path.join(폴더, 이름);
+    돌리기(초안, 출력, '--브랜드', 'lab', '--채널', 'instagram', '--언어', 'mn', '--설정', 설정, '--시각', '2026-12-20T10:00:00+09:00');
+    return fs.readFileSync(출력, 'utf8');
+  };
+  assert.equal(만들기(새편, '새편.txt'), 'Өнөөдрийн үг\n\n' + 낱말끝);
+  assert.equal(만들기(옛편, '옛편.txt'), 'Өнөөдрийн үг\n\n' + 몽골주소줄);
+  // 굳힌 뒤 낱말 파일에서 끝줄을 끄면, 굳힌 편도 다시 만들 때 주소 줄로 돌아간다.
+  낱말쓰기({ ...켜진낱말, captionOn: false });
+  assert.equal(만들기(새편, '새편-끔.txt'), 'Өнөөдрийн үг\n\n' + 몽골주소줄);
 });
