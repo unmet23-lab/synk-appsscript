@@ -19,8 +19,8 @@ const SHADE = '10,10,10';
 const INK = '#0A0A0A';
 const BUTTER = '#F5C445';
 const X = 84;
-const TEXT_TOP = 332;
-const TAG_TOP = 286;
+const TEXT_TOP = 344;
+const TAG_TOP = 298;
 const MASTER = 0.8;
 const img = (n: string) => staticFile(`img/${n}.png`);
 const TOP_SHADE = (h: number) => `linear-gradient(to bottom, rgba(${SHADE},0.95) 0px, rgba(${SHADE},0.9) 560px, rgba(${SHADE},0.55) ${Math.round(560 + (h - 560) * 0.5)}px, rgba(${SHADE},0) ${h}px)`;
@@ -152,11 +152,13 @@ const SunTurn: React.FC<{ from: number }> = ({ from }) => {
   const asking = t >= S.dAsk && t < S.dBack;
   if (asking) {
     const sun = SPOT.before.sun as Pt;
-    const k = interpolate(t, [S.dAsk, S.dAsk + 0.25, S.dBack], [1.9, 2.1, 2.2], { ...clamp, easing: EASE_OUT });
-    const v: View = { k, px: sun.x, py: sun.y, sx: 540, sy: 1180 };
+    const k = interpolate(t, [S.dAsk, S.dAsk + 0.2, S.dAsk + 0.35, S.dBack], [1.6, 2.15, 2.05, 2.6], { ...clamp, easing: EASE_OUT });
+    const pan = interpolate(t, [S.dAsk, S.dBack], [-90, 70], clamp);
+    const rot = interpolate(t, [S.dAsk, S.dAsk + 0.35, S.dBack], [-3, 1.5, 0], clamp);
+    const v: View = { k, px: sun.x + pan, py: sun.y, sx: 540, sy: 1180 };
     return (
       <AbsoluteFill style={{ background: BG, overflow: 'hidden' }}>
-        <PhotoAt n="before" v={v} />
+        <div style={{ position: "absolute", inset: 0, transform: `rotate(${rot}deg)`, transformOrigin: "540px 1180px" }}><PhotoAt n="before" v={v} /></div>
         <TopShade />
       </AbsoluteFill>
     );
@@ -191,7 +193,7 @@ const CtaSweep: React.FC<{ f: number; style: React.CSSProperties }> = ({ f, styl
   );
 };
 
-// 자료 안내 — 엔딩과 같은 검정 · 머리 줄 · 글자 자리. @synkbrief는 키워드 DM이 없어 「영상 아래 글」로 안내한다
+// 자료 안내 — 엔딩과 같은 검정 · 머리 줄 · 글자 자리. @synkbrief는 키워드 DM이 없어 「아래 설명」(캡션 · 설명란 · 틱톡 글)으로 안내한다
 const CTA_PROMPT = ['“이 그림 그대로, 진짜', '봉제 인형 사진으로 만들어 줘.', '다리 개수랑 색, 표정은', '바꾸지 마.”'];
 const CtaPart: React.FC = () => {
   const f = useCurrentFrame();
@@ -207,9 +209,9 @@ const CtaPart: React.FC = () => {
         SYNK 브리핑<span style={{ fontWeight: 500, opacity: 0.7, marginLeft: 16 }}>따라 하는 AI</span>
       </p>
       <div style={{ position: 'absolute', inset: 0, transform: `scale(${1 + (f / FPS) * 0.02})`, transformOrigin: '84px 600px' }}>
-        <div style={line(420, 84, rise(2))}>그대로 쓸 한 줄,</div>
-        <div style={line(420 + 96, 84, rise(8))}><span style={{ color: BUTTER }}>영상 아래 글</span>에</div>
-        <div style={line(420 + 192, 84, rise(14))}>적어 뒀어요</div>
+        <div style={line(420, 84, rise(2))}>인형 만드는 한 줄,</div>
+        <div style={line(420 + 96, 84, rise(8))}><span style={{ color: BUTTER }}>아래 설명</span>에</div>
+        <div style={line(420 + 192, 84, rise(14))}>그대로 있어요</div>
         <div style={{ ...line(736, 62, rise(18)), fontWeight: 700, lineHeight: 1.2, opacity: 0.95 * (rise(18).opacity as number) }}>{CTA_PROMPT.map((l, k) => <div key={k}>{l}</div>)}</div>
       </div>
       <CtaSweep f={f} style={{ ...rise(4), top: 1060 }} />

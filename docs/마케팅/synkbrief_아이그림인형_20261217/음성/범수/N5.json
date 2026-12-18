@@ -1,57 +1,52 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "N5",
- "text": "그대로 쓸 한 줄, 영상 아래 글에 적어 뒀어요.",
- "dur": 2.549,
+ "text": "인형 만드는 한 줄, 아래 설명에 그대로 있어요.",
+ "dur": 2.237,
  "words": [
   {
-   "text": "그대로",
+   "text": "인형",
    "start": 0.06,
-   "end": 0.302
+   "end": 0.243
   },
   {
-   "text": "쓸",
-   "start": 0.355,
-   "end": 0.476
+   "text": "만드는",
+   "start": 0.279,
+   "end": 0.573
   },
   {
    "text": "한",
-   "start": 0.516,
-   "end": 0.624
+   "start": 0.609,
+   "end": 0.695
   },
   {
    "text": "줄,",
-   "start": 0.664,
-   "end": 0.812
-  },
-  {
-   "text": "영상",
-   "start": 1.174,
-   "end": 1.469
+   "start": 0.732,
+   "end": 0.841
   },
   {
    "text": "아래",
-   "start": 1.509,
-   "end": 1.63
+   "start": 0.89,
+   "end": 1.061
   },
   {
-   "text": "글에",
-   "start": 1.697,
-   "end": 1.845
+   "text": "설명에",
+   "start": 1.123,
+   "end": 1.452
   },
   {
-   "text": "적어",
-   "start": 1.885,
-   "end": 2.059
+   "text": "그대로",
+   "start": 1.526,
+   "end": 1.77
   },
   {
-   "text": "뒀어요.",
-   "start": 2.099,
-   "end": 2.549
+   "text": "있어요.",
+   "start": 1.807,
+   "end": 2.237
   }
  ],
  "source": {
-  "key": "e403ae6b86b352e1c12d75a4d120457b",
+  "key": "99e073af55eed4cd7829e37a03d7ac43",
   "provider": "typecast",
   "character": null,
   "voice": {
@@ -79,6 +74,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 154
+  "topPitchHz": 143
  }
 }
