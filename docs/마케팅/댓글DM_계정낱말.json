@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "rows": [
+    {
+      "id": "L0001",
+      "accountKeys": [
+        "lab-instagram",
+        "lab-facebook"
+      ],
+      "captionFor": [
+        {
+          "brand": "lab",
+          "channel": "instagram",
+          "lang": "mn"
+        }
+      ],
+      "word": "ТЕСТ",
+      "lang": "mn",
+      "link": "https://synk.im/korean/topik-mock/#mn",
+      "dmText": "TOPIK-ийн үнэгүй жишиг шалгалтыг шууд өгөөрэй.\nhttps://synk.im/korean/topik-mock/#mn\nЭнэ зурвас автоматаар илгээгдэв.",
+      "publicReply": "Хувийн зурвасаа шалгаарай. Харагдахгүй бол зурвасын хүсэлт (Requests) хэсгийг хараарай.",
+      "captionLine": "Сэтгэгдлээр ТЕСТ гэж бичвэл TOPIK-ийн үнэгүй жишиг шалгалтын холбоосыг зурвасаар илгээнэ.",
+      "approvedOn": "2026-12-18",
+      "automationOn": null,
+      "automationOff": null,
+      "liveWord": null,
+      "liveHash": null,
+      "captionOn": false,
+      "captionUntil": null,
+      "liveCaptionLine": null
+    }
+  ]
+}

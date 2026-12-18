@@ -922,6 +922,8 @@ async function run(opts, deps = {}) {
     }
     for (const row of rows) if (row.platform === 'facebook' && roots.has(row.id)) row.rootExternalId = roots.get(row.id);
     const dmIndex = deps.dmIndex || 검증.loadDmCampaignIndex(deps.dmIndexOptions || {});
+    // 계정 낱말 파일이 깨졌으면 낱말 댓글에 공개 답글이 겹칠 수 있다. 회차 기록에 남긴다(비차단).
+    if (dmIndex.accountWordsError) report.notes.push(`계정 낱말 파일을 읽지 못함(비차단): ${String(dmIndex.accountWordsError).slice(0, 120)}`);
     const 이번채널 = new Map();
     let 생성수 = 0, 묵은초안수 = 0, 키소진 = false, 쓰기수 = 0;
     const 이름게시물캐시 = new Map();
@@ -1244,7 +1246,7 @@ async function run(opts, deps = {}) {
       const 답장검사 = g => child?.ok ? 대댓글답장검사(g, row, {
         persona, config: cfg, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona),
       }) : g;
-      const pre = 검증.preFilterComment(row, { allowChildReply: child?.ok === true, channelHandles: [channel.handle, channel.name].filter(Boolean), officialHandles: doc.officialHandles || [], dmIndex, ledgerEntry: entry, now, maxAgeHours: opts.hours, allowedLinks: persona.allowedLinks || [] });
+      const pre = 검증.preFilterComment(row, { allowChildReply: child?.ok === true, channelHandles: [channel.handle, channel.name].filter(Boolean), officialHandles: doc.officialHandles || [], dmIndex, account: { key: channel.accountId, platform: channel.platform, handle: channel.handle }, ledgerEntry: entry, now, maxAgeHours: opts.hours, allowedLinks: persona.allowedLinks || [] });
       if (pre.reason === 'nested_reply' && child?.reason) {
         pre.reason = child.reason;
         if (child.reason === 'empty_mention_only') pre.action = 'ignore';

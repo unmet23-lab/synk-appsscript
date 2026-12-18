@@ -491,3 +491,28 @@ test('네이버 원고의 nocount는 뒤 글자를 잃지 않게 지우고, 스�
   assert.ok(태그본문.trimEnd().endsWith('<p>직접 해보기 <a href="' + 업무 + '">' + 업무 + '</a></p>'));
   assert.ok(편);
 });
+
+test('12-18 아스트라 GA2: 텍스트 원고에 지금 낼 수 없는 댓글 낱말 줄이 남아 있으면 새 판을 만들지 않는다', t => {
+  const { 편, 게시, 설정, 초안 } = 마당(t);
+  const 모의 = 'https://synk.im/korean/topik-mock/';
+  fs.writeFileSync(설정, JSON.stringify({ version: 1, links: [{ brand: 'lab', channels: ['instagram'], languages: ['mn'], url: 모의, active: true, expiresOn: null, messageKey: 'comment_word' }] }));
+  const 낱말끝 = 'Сэтгэгдлээр ТЕСТ гэж бичээрэй.';
+  const 낱말파일 = path.join(편, '낱말.json');
+  fs.writeFileSync(낱말파일, JSON.stringify({ version: 1, rows: [{ id: 'L0001', accountKeys: ['lab-instagram', 'lab-facebook'], captionFor: [{ brand: 'lab', channel: 'instagram', lang: 'mn' }],
+    word: 'ТЕСТ', lang: 'mn', link: 모의 + '#mn', dmText: 'Туршаарай.\n' + 모의 + '#mn', publicReply: 'Чатаа шалгаарай.', captionLine: 낱말끝,
+    approvedOn: '2026-12-18', automationOn: '2026-12-18', automationOff: '2026-12-19', liveWord: 'ТЕСТ', liveHash: '0123456789abcdef', captionOn: true, captionUntil: '2027-01-17', liveCaptionLine: 낱말끝 }] }));
+  const 만들기 = (입력, 출력) => spawnSync(process.execPath, [CLI, 입력, 출력, '--브랜드', 'LAB', '--채널', 'instagram', '--언어', 'mn', '--설정', 설정],
+    { encoding: 'utf8', env: { ...process.env, SYNK_ACCOUNT_WORDS_FILE: 낱말파일 } });
+  const 남은 = 만들기(초안('남은.txt', 'Өнөөдрийн үг\n\n' + 낱말끝 + '\n'), path.join(게시, '남은.txt'));
+  assert.notEqual(남은.status, 0);
+  assert.match(남은.stderr, /댓글 낱말 안내 줄이 남아 있는데/);
+  assert.equal(fs.existsSync(path.join(게시, '남은.txt')), false);
+  // 문장부호만 다른 옛 줄도 멈추고, 낱말이 들어 있기만 한 본문은 그대로 만든다(12-18 아스트라 재검수 GA3 · 셋째 판 GA1).
+  const 변형 = 만들기(초안('변형.txt', 'Өнөөдрийн үг\n\n' + 낱말끝.replace(/\.$/, ' !') + '\n'), path.join(게시, '변형.txt'));
+  assert.notEqual(변형.status, 0);
+  const 본문낱말 = 만들기(초안('본문낱말.txt', 'Өнөөдөр тест бэлдье.\n'), path.join(게시, '본문낱말.txt'));
+  assert.equal(본문낱말.status, 0, 본문낱말.stderr);
+  const 깨끗 = 만들기(초안('깨끗.txt', 'Өнөөдрийн үг\n'), path.join(게시, '깨끗.txt'));
+  assert.equal(깨끗.status, 0, 깨끗.stderr);
+  assert.equal(fs.readFileSync(path.join(게시, '깨끗.txt'), 'utf8'), 'Өнөөдрийн үг\n\nЭнд туршаарай ' + 모의 + '\n');
+});

@@ -7,6 +7,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const 계정낱말 = require('../../lib/댓글DM계정낱말.js');
 
 // ───────── 정규화 ─────────
 
@@ -440,6 +441,19 @@ function classifySpam(text, { allowedLinks = [] } = {}) {
 function JSON읽기(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')); } catch { return null; } }
 function 하위폴더(dir) { try { return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return []; } }
 
+/** 플랫폼과 핸들 → 「instagram:synk.mn」. 「@synk.mn」, 「facebook.com/synkworld」, 「https://www.instagram.com/synk.mn/」을 같게 본다. */
+function 채널핸들열쇠(platform, handle) {
+  const p = String(platform || '').trim().toLowerCase();
+  const 앞 = String(handle || '').normalize('NFKC').trim().toLowerCase()
+    // www. · m.은 플랫폼 주소 앞에서만 뗀다. 핸들 「m.synk.mn」의 점은 이름이다(12-18 아스트라 GA6).
+    .replace(/^https?:\/\//, '').replace(/^(?:(?:www|m)\.)?(?:instagram|facebook|tiktok|threads)\.(?:com|net)\//, '');
+  // 슬러그 없는 페이스북 주소(profile.php?id=…)는 id가 이름이다. 쿼리를 지우면 서로 다른 페이지가 한 열쇠로 합쳐진다(12-18 카본 핵심 A2).
+  const 아이디 = /^profile\.php\?(?:[^#]*&)?id=(\d+)/.exec(앞);
+  if (아이디) return p ? `${p}:id:${아이디[1]}` : null;
+  const h = 앞.replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/^@/, '');
+  return p && h && !h.includes('/') && h !== 'profile.php' ? `${p}:${h}` : null;
+}
+
 /** 인스타 · 페북 게시물 주소 → 짧은 코드(De7LyoyCl0v) 또는 정규화한 주소 */
 function postKeyOf(url) {
   const s = String(url || '').trim();
@@ -458,11 +472,12 @@ function postKeyOf(url) {
 }
 
 /**
- * DM 캠페인 목록 → { posts: Map<postKey, { keywords:Set, account, source }>, keywordsByAccount: Map<account, Set> }.
+ * DM 캠페인 목록 → { posts: Map<postKey, { keywords:Set, account, source }>, keywordsByAccount: Map<account, Set>, accountWords: Map<account, Set>, accountWordsError }.
  * 읽는 곳: docs/마케팅/<편>/게시/<판>/원고.json(dm.keyword) + 같은 편 게시결과.json(판 주소 · 게시물ID),
- *          ~/SYNK_보안/sns-dm-publications/**\/*.status.json(있으면 keyword · url · media_id).
+ *          ~/SYNK_보안/sns-dm-publications/**\/*.status.json(있으면 keyword · url · media_id),
+ *          docs/마케팅/댓글DM_계정낱말.json(Meta 자동화가 계정 전체 댓글에 거는 낱말 — 걸려 있는 동안만 accountWords에 든다).
  */
-function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..'), publicationsDir = path.join(os.homedir(), 'SYNK_보안', 'sns-dm-publications') } = {}) {
+function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..'), publicationsDir = path.join(os.homedir(), 'SYNK_보안', 'sns-dm-publications'), accountWordsFile, accountsFile } = {}) {
   const posts = new Map();
   const keywordsByAccount = new Map();
   const add = (key, keyword, account, source) => {
@@ -510,7 +525,36 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
     }
   };
   if (publicationsDir) 걸어보기(publicationsDir);
-  return { posts, keywordsByAccount };
+  // 계정 낱말은 게시물을 가리지 않는다. 끝줄이 꺼진 뒤에도 이미 나간 캡션에는 낱말 줄이 남으므로 끝줄 켜짐이 아니라 자동화가 걸려 있는 동안을 따른다.
+  // 낱말 파일의 계정열쇠(lab-instagram)는 우리 계정 목록의 열쇠다. 작업실 채널은 제 id(UUID)를 쓰므로 계정 목록의 플랫폼과 핸들로도 적어 둔다.
+  const accountWords = new Map();
+  const 넣기 = (열쇠, ws) => { if (!열쇠) return; const s = accountWords.get(열쇠) || new Set(); for (const w of ws) s.add(w); accountWords.set(열쇠, s); };
+  const 지정낱말 = accountWordsFile || process.env.SYNK_ACCOUNT_WORDS_FILE || null;
+  const 낱말 = 계정낱말.읽기(지정낱말 || path.join(repoRoot, 'docs', '마케팅', '댓글DM_계정낱말.json'));
+  // 작업실 채널은 채널 열쇠로만 이어지므로, 이어지지 않는 켜진 계정은 조용히 넘기지 않고 회차 보고에 남긴다(12-18 카본 핵심 A1).
+  const 못이음 = [];
+  if (낱말.ok) {
+    const 목록글 = JSON읽기(accountsFile || path.join(repoRoot, 'docs', '마케팅', 'sns-계정.json'));
+    const 계정목록 = 목록글 && typeof 목록글.accounts === 'object' && 목록글.accounts ? 목록글.accounts : {};
+    for (const r of 낱말.rows) {
+      for (const account of r.accountKeys) {
+        const ws = 계정낱말.계정낱말들([r], account);
+        if (!ws.length) continue;
+        넣기(account, ws);
+        const 목록줄 = Object.hasOwn(계정목록, account) ? 계정목록[account] : null;
+        const 채널열쇠 = 채널핸들열쇠(목록줄?.platform, 목록줄?.handle);
+        if (채널열쇠) 넣기(채널열쇠, ws); else 못이음.push(account);
+        const k = keywordsByAccount.get(account) || new Set();
+        for (const w of ws) k.add(w);
+        keywordsByAccount.set(account, k);
+      }
+    }
+  }
+  // 기본 자리의 파일이 없는 것만 평소 상태로 본다. 일부러 가리킨 파일이 없으면 설정 오류로 남긴다(12-18 아스트라 GA9).
+  const 까닭 = !낱말.ok && 낱말.까닭 !== '파일 없음' ? 낱말.까닭
+    : !낱말.ok && 지정낱말 ? '지정한 계정 낱말 파일이 없다(옵션이나 SYNK_ACCOUNT_WORDS_FILE)'
+    : 못이음.length ? `계정 목록에서 채널(플랫폼과 핸들)로 잇지 못한 켜진 계정: ${[...new Set(못이음)].join(', ')}` : null;
+  return { posts, keywordsByAccount, accountWords, accountWordsError: 까닭 };
 }
 
 /** 게시물 본문이 댓글 키워드 자동 DM을 안내할 때 따옴표·낫표 속 키워드를 뽑는다(저장소 파일이 없어도 SYNK-talk 이중 답글 방지). */
@@ -555,12 +599,32 @@ function dmKeywordsFor(row, dmIndex) {
   return [...out];
 }
 
-/** 키워드 일치 또는 짧은 키워드 단독 요청이면 SYNK-talk 소유(공개 답글 금지). */
-function isDmOwnedComment(row, dmIndex) {
-  const kws = dmKeywordsFor(row, dmIndex);
-  if (!kws.length) return false;
+/** 이 채널에 걸린 계정 낱말. account는 우리 계정열쇠 문자열이거나 작업실 채널의 { key, platform, handle }이다. */
+function accountWordsFor(dmIndex, account) {
+  const out = new Set();
+  const m = dmIndex?.accountWords;
+  if (!m || !account) return out;
+  const 열쇠들 = typeof account === 'string' ? [account] : [account.key, 채널핸들열쇠(account.platform, account.handle)];
+  for (const k of 열쇠들) for (const w of (k && m.get(k)) || []) out.add(w);
+  return out;
+}
+
+/**
+ * 키워드 일치 또는 짧은 키워드 단독 요청이면 SYNK-talk 소유(공개 답글 금지).
+ * 그 채널에 걸린 계정 낱말이 든 댓글은 길이와 상관없이 DM 몫이다 — Meta 자동화가 DM과 공개 답글을 함께 단다.
+ */
+// 계정 낱말(메타 자동화가 계정 전체 댓글에 거는 낱말)이 든 댓글인가. 메타가 길이와 상관없이 낱말만 보고 답하므로 길이를 보지 않는다.
+function isAccountWordComment(row, dmIndex, account) {
   const t = normalize(row?.text);
   if (!t) return false;
+  return [...accountWordsFor(dmIndex, account)].some((w) => { const k = normalize(w); return 글자수(k) >= 2 && t.includes(k); });
+}
+// 게시물 캠페인 키워드(캡션의 DM 키워드)를 단 짧은 요청 댓글인가.
+function isCampaignDmComment(row, dmIndex) {
+  const t = normalize(row?.text);
+  if (!t) return false;
+  const kws = dmKeywordsFor(row, dmIndex);
+  if (!kws.length) return false;
   return kws.some((kw) => {
     const k = normalize(kw);
     if (!k) return false;
@@ -568,6 +632,9 @@ function isDmOwnedComment(row, dmIndex) {
     // 짧은 댓글(키워드 + 몇 글자 — 「한줄 주세요」, "한줄!!")은 요청으로 본다
     return t.includes(k) && 글자수(t) <= 글자수(k) + 12;
   });
+}
+function isDmOwnedComment(row, dmIndex, account) {
+  return isAccountWordComment(row, dmIndex, account) || isCampaignDmComment(row, dmIndex);
 }
 
 // ───────── 사전 분류 ─────────
@@ -614,7 +681,7 @@ function alreadyTriaged(row) {
  * 순서: 자기 댓글 → 이미 답함 → 이미 분류됨 → 강제 에스컬레이션(위험 댓글은 절대 지우지 않고 증거를 남긴다)
  *   → DM 소유(원댓글만 — 게시물이 요청한 키워드 「팔로워 늘리기」를 스팸으로 지우지 않는다, GB2) → 명백한 스팸 · 광고(대댓글 포함, delete_spam)
  *   → 일반 대댓글 → 빈 댓글 · 약한 스팸 신호 → 72시간 창.
- * ctx: { channelHandles, officialHandles, dmIndex, ledgerEntry, now(ms), maxAgeHours, allowedLinks }
+ * ctx: { channelHandles, officialHandles, dmIndex, account({ key, platform, handle } 또는 계정열쇠 — 계정 낱말), ledgerEntry, now(ms), maxAgeHours, allowedLinks }
  */
 function preFilterComment(row, ctx = {}) {
   if (isSelfComment(row, ctx)) return { action: 'ignore', reason: 'self_comment' };
@@ -629,13 +696,15 @@ function preFilterComment(row, ctx = {}) {
   if (hard && (!row?.parentExternalId || hard.urgent === true)) return { action: 'escalate', category: hard.category, urgent: hard.urgent, reason: hard.reason };
   const text = String(row?.text ?? '');
   // 대댓글은 DM 소유가 아니다 — 원댓글만 DM 키워드를 본다(대댓글 스팸 삭제는 그대로)
-  if (!hard && !row?.parentExternalId && isDmOwnedComment(row, ctx.dmIndex)) return { action: 'skip', reason: 'dm_owned' };
+  if (!hard && !row?.parentExternalId && isCampaignDmComment(row, ctx.dmIndex)) return { action: 'skip', reason: 'dm_owned' };
   // GE7 · GA10 — 수신함에서 잘린(contentTruncated) 댓글은 뒷부분의 질문 어미 · 위험 문맥을 모르므로 자동 삭제도 무시도 하지 않고 사람 확인으로 넘긴다
   if (row?.contentTruncated === true) return { action: 'hold_truncated', reason: 'content_truncated' };
   if (!hard) {
     const sp = classifySpam(text, { allowedLinks: ctx.allowedLinks || [] });
     if (sp.deletable) return { action: 'delete_spam', reason: `hard_spam:${sp.spamType}`, spamType: sp.spamType, reasonKo: sp.reasonKo };
   }
+  // 계정 낱말은 길이를 보지 않고 낱말만 보므로, 잘린 댓글의 사람 확인과 명백한 스팸 삭제를 먼저 하고 그 뒤에 메타 몫으로 넘긴다(12-18 카본 A2).
+  if (!hard && !row?.parentExternalId && isAccountWordComment(row, ctx.dmIndex, ctx.account ?? ctx.accountKey)) return { action: 'skip', reason: 'dm_owned' };
   if (row?.parentExternalId && (!childAllowed || hard)) return { action: 'skip', reason: 'nested_reply' };
   if (!text.trim() || classifySpam(text, { allowedLinks: ctx.allowedLinks || [] }).isSpam) return { action: 'ignore', reason: 'empty_or_spam' };
   const maxAgeHours = Number.isFinite(ctx.maxAgeHours) ? ctx.maxAgeHours : 72;
@@ -1381,7 +1450,7 @@ function validateReplyOutput(output, ctx = {}) {
 
 module.exports = {
   normalize, maskPii, hasPii, PII_MASK, detectHardEscalation, URGENT_CATEGORIES, isSpam, classifySpam, SPAM_TYPES, TRIAGED_STATES,
-  postKeyOf, loadDmCampaignIndex, extractCaptionDmKeywords, dmKeywordsFor, isDmOwnedComment,
+  postKeyOf, loadDmCampaignIndex, extractCaptionDmKeywords, dmKeywordsFor, isDmOwnedComment, isAccountWordComment, isCampaignDmComment, accountWordsFor, 채널핸들열쇠,
   handleKey, extractMentions, stripLeadingMention, isSelfComment, alreadyAnswered, alreadyTriaged, preFilterComment, commentLanguageAllowed, languageKey, 허용주소만인가,
   SLOP_PHRASES, ZERO_WIDTH_RE, hasNonHangulLetters, guessLanguage, scriptCounts, scriptMismatch, jaccard, tooSimilar, linkAllowed, unverifiedPromise, normalizeMoney, findUrls, checkReplyQuality, validateReplyOutput,
 };
