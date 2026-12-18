@@ -61,7 +61,12 @@ function pickLang() {
   let saved = null;
   try { saved = storage.getItem(LANG_KEY); } catch { /* 저장소가 막혀 있다 */ }
   const { lang, save } = chooseLang({ hash: window.location.hash, saved, nav: navigator.language });
-  if (save && saved !== lang) { try { storage.setItem(LANG_KEY, lang); } catch { /* 저장이 막혀도 이번 화면은 바뀐다 */ } }
+  if (!save) return lang;
+  let kept = saved === lang;
+  if (!kept) { try { storage.setItem(LANG_KEY, lang); kept = true; } catch { /* 저장이 막혀도 이번 화면은 바뀐다 */ } }
+  // 조각(#mn)으로 고른 말이 기기에 남았으면 주소에서 조각을 지운다. 남겨 두면 화면에서 말을 바꾼 뒤 새로 고칠 때 조각 말로 되돌아간다.
+  // 기기 저장소가 막혀 메모리에만 적었으면(store 없음) 조각을 남겨 새로 고쳐도 같은 말로 열리게 한다.
+  if (kept && store) { try { window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search); } catch { /* 주소를 못 바꿔도 화면은 그대로다 */ } }
   return lang;
 }
 const T = (key, vars) => t(ui.lang, key, vars);
