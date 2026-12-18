@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildClientCloseout,clientDeliveryIdentity,clientCloseoutWorkKey,customerClientCloseout} from './client-closeout.mjs';
+import {buildClientCloseout,clientDeliveryIdentity,clientCloseoutWorkKey,customerClientCloseout,deliveryKeepUntil} from './client-closeout.mjs';
 const time='2026-10-08T01:00:00.000Z';
 const fixture=()=>({id:'project',title:'합성 납품',stage:'delivered',nextContactDate:'',internalNotes:'PRIVATE-NOTE',versions:[{id:'preview',kind:'preview',label:'승인 시안',approvedAt:time,createdAt:time,url:'https://example.test/preview'},{id:'final',kind:'final',approvedPreviewId:'preview',createdAt:time,label:'최종 영상',guide:'사용 안내',media:{id:'media',diskName:'private.mp4',mimeType:'video/mp4',fileName:'final.mp4'}}],messages:[],deliveryReceipts:[],closureHistory:[]});
 function received(row){row.deliveryReceipts.push({id:'receipt',deliveryKey:clientDeliveryIdentity(row).deliveryKey,confirmedAt:time,versionIds:['final'],actor:'customer'});return row;}
 function closed(row){received(row);row.closureHistory.push({id:'closure',deliveryKey:clientDeliveryIdentity(row).deliveryKey,receiptId:'receipt',workKey:clientCloseoutWorkKey(row),closedAt:time,summaryText:buildClientCloseout(row).summaryText});return row;}
 test('file, guide, preview and media identity changes never inherit receipt',()=>{for(const mutate of [r=>r.versions[1].guide+=' changed',r=>r.versions[1].label+=' changed',r=>r.versions[1].media.id='other',r=>r.versions.push({...r.versions[1],id:'new'}),r=>r.versions.push({id:'preview2',kind:'preview'})]){const row=received(fixture()),key=clientDeliveryIdentity(row).deliveryKey;mutate(row);assert.notEqual(clientDeliveryIdentity(row).deliveryKey,key);assert.equal(buildClientCloseout(row).receipt,null);assert.equal(customerClientCloseout(row).receipt,null);assert.equal(row.deliveryReceipts.length,1);}});
 test('KST deadline is inclusive and disabled reminders never become overdue',()=>{const row=fixture();assert.equal(buildClientCloseout(row,{now:'2026-10-10T14:59:59.999Z'}).overdue,false);assert.equal(buildClientCloseout(row,{now:'2026-10-10T15:00:00.000Z'}).overdue,true);row.deliveryReminderDays=0;assert.equal(buildClientCloseout(row).dueDate,'');assert.equal(buildClientCloseout(row).overdue,false);});
-test('customer view has only exact receipt fields and omits internal summary, contact, paths and reminders',()=>{const row=closed(fixture());row.nextContactDate='2026-10-15';row.contact='PRIVATE-CONTACT';const c=customerClientCloseout(row);assert.deepEqual(Object.keys(c).sort(),['approvedPreviewId','canConfirm','canReview','deliveredAt','deliveryKey','earlierReceipts','earlierReviews','files','portfolioConsent','receipt','review','status','statusLabel'].sort());assert.equal(c.review,null);assert.deepEqual(c.earlierReceipts,[]);assert.doesNotMatch(JSON.stringify(c),/PRIVATE|private.mp4|summaryText|remindAfterDays|nextContactDate/);});
+test('customer view has only exact receipt fields and omits internal summary, contact, paths and reminders',()=>{const row=closed(fixture());row.nextContactDate='2026-10-15';row.contact='PRIVATE-CONTACT';const c=customerClientCloseout(row);assert.deepEqual(Object.keys(c).sort(),['approvedPreviewId','canConfirm','canReview','deliveredAt','deliveryKey','earlierReceipts','earlierReviews','files','keepUntil','portfolioConsent','receipt','review','status','statusLabel'].sort());assert.equal(c.keepUntil,keepFrom(clientDeliveryIdentity(row).deliveredAt),'보관 기한(12-18): 의뢰서 없이 직원이 만든 프로젝트도 납품한 날(한국 날짜)부터 365일');assert.equal(c.review,null);assert.deepEqual(c.earlierReceipts,[]);assert.doesNotMatch(JSON.stringify(c),/PRIVATE|private.mp4|summaryText|remindAfterDays|nextContactDate/);});
 test('new work invalidates closure even when contact is cleared later, preserving historical record',()=>{const row=closed(fixture());assert.equal(buildClientCloseout(row).status,'closed');row.closeoutWorkRevision=1;row.nextContactDate='2026-10-15';assert.equal(buildClientCloseout(row).status,'follow_up');row.closeoutWorkRevision=2;row.nextContactDate='';assert.equal(buildClientCloseout(row).status,'ready');assert.equal(buildClientCloseout(row).closure,null);assert.equal(buildClientCloseout(row).lastClosure.id,'closure');});
 test('pending support and workflow changes reopen closure without discarding receipt',()=>{const row=closed(fixture());row.messages.push({id:'question',author:'customer',action:'support',text:'PRIVATE-BODY',resolved:false});assert.equal(buildClientCloseout(row).status,'follow_up');row.messages[0].resolved=true;row.messages[0].resolvedAt=time;assert.equal(buildClientCloseout(row).status,'ready');assert.ok(buildClientCloseout(row).receipt);assert.doesNotMatch(buildClientCloseout(row).summaryText,/PRIVATE-BODY/);assert.equal(row.closureHistory.length,1);});
 // 판 3c: 최종본을 더 올려 묶음이 바뀌어도 앞선 수령 확인은 시각만 손님에게 남는다(묶음 열쇠 · 기록 번호 · 받은 판은 내리지 않음).
@@ -240,4 +240,15 @@ test('r112 GB3: 납품 묶음이 바뀌어 후기가 비면 안내를 role="stat
   assert.equal(f.run('ccloseProject(id).closeout.review'),null);
   assert.match(f.element.innerHTML,/<p class="cclose-note" role="status">납품 파일이 바뀌어 복사하지 않았어요\. 화면을 새로 불러와 주세요\.<\/p>/);
   assert.doesNotMatch(f.element.innerHTML,/data-closeout-action="copy-review"/);
+});
+
+// 손님에게 약속하는 보관 날짜를 시험이 따로 계산한다: 납품한 때의 한국 날짜 + 365일.
+const keepFrom=iso=>new Date(Date.parse(new Date(Date.parse(iso)+9*3600000).toISOString().slice(0,10)+'T00:00:00Z')+365*86400000).toISOString().slice(0,10);
+test('보관 기한(12-18 구현 검수 GA8 · CA2): 한국 날짜로 넘어가는 경계 · 윤년 · 결제 확인 전 의뢰',()=>{
+  assert.equal(deliveryKeepUntil({},'2026-12-17T14:59:59.000Z'),'2027-12-17','한국 12월 17일 23:59');
+  assert.equal(deliveryKeepUntil({},'2026-12-17T15:00:00.000Z'),'2027-12-18','한국 12월 18일 0시');
+  assert.equal(deliveryKeepUntil({},'2027-02-28T15:00:00.000Z'),'2028-02-29','한국 2027-03-01 + 365일은 윤년 2월 29일');
+  for(const iso of ['2026-12-17T14:59:59.000Z','2026-12-17T15:00:00.000Z','2027-02-28T15:00:00.000Z'])assert.equal(deliveryKeepUntil({},iso),keepFrom(iso));
+  assert.equal(deliveryKeepUntil({studio:{request:{payment:{status:'requested'}}}},'2026-12-17T15:00:00.000Z'),'','결제 확인 전 의뢰는 약속하지 않는다');
+  assert.equal(deliveryKeepUntil({},'어제'),'');
 });

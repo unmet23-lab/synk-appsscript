@@ -34,7 +34,8 @@ test('서버 손님 문구: 한국어는 그대로, 영어는 사전에 빠짐�
   for(const [,text]of bodies.matchAll(/:'([^']+)'/g))assert.ok(Object.hasOwn(EN,text),'본문 영어: '+text);
   // 사진 상품의 본문(11-12): 같은 순간의 사진 말 세 줄도 영어가 있다.
   const photoBodies=[...live.matchAll(/const customerBodiesPhoto=\{([^\n]*)\};/g)][0][1],photoTexts=[...photoBodies.matchAll(/:'([^']+)'/g)].map(([,text])=>text);
-  assert.equal(photoTexts.length,3);for(const text of photoTexts)assert.ok(Object.hasOwn(EN,text),'사진 본문 영어: '+text);
+  // 12-18 보너스 꾸러미: 사진 상품의 꾸러미 알림 본문(캡션과 피드용 사진)이 넷째 줄이다.
+  assert.equal(photoTexts.length,4);for(const text of photoTexts)assert.ok(Object.hasOwn(EN,text),'사진 본문 영어: '+text);
   // 죽은 키 0: 서버 사전의 한국어 문장은 서버 코드 어딘가에 따옴표 문자열로 있다.
   // pulse-requests.mjs: 결제 안내 머리 줄 · 거둠 안내(12-03 서버 검수 GA1 · GA2)는 동작이 「나눈 말」에 남기는 손님 글이다.
   const sources=['pulse-live.mjs','client-notifications.mjs','pulse-mail.mjs','client-projects.mjs','pulse-waitlist.mjs','pulse-requests.mjs','pulse-auto-reply.mjs'].map(name=>readFileSync(new URL('./'+name,import.meta.url),'utf8')).join('\n');

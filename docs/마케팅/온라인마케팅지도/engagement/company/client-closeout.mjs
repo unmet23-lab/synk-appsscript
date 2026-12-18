@@ -25,6 +25,17 @@ export function clientDeliveryIdentity(row){
   return {deliveryKey:hash({projectId:row.id,preview:fields(preview),approvedAt:preview.approvedAt,finals:finals.map(fields)}),approvedPreviewId:preview.id,approvedPreview:preview,finals,deliveredAt:finals.map(version=>version.createdAt).filter(value=>Number.isFinite(Date.parse(value))).sort((a,b)=>Date.parse(a)-Date.parse(b)).at(-1)||null};
 }
 
+// 납품 파일 보관 기한(12-18 보너스 · 전체 받기 설계 4절): 지금 묶음의 납품 날(deliveredAt — 묶음에서 가장 늦게 올린 최종본, 한국 날짜)부터 1년.
+// 근거는 「다시 쓰기 보관 12개월」(11-11)이다. 결제한 프로젝트를 저절로 지우는 길이 없어 최소 기간의 약속이다(이 판은 지우는 길을 만들지 않는다).
+// 의뢰 기록 90일 시계(pulse-personas.mjs requestClock)는 결제를 확인한 의뢰와 의뢰서 없는 옛 프로젝트를 넣지 않는다 — 결제가 확인되지 않은 의뢰(취소 · 환불 뒤)는
+// 그 시계에 들 수 있으므로 날짜를 약속하지 않고 빈 글자를 돌려준다(화면은 날짜 없는 문장을 쓴다). 납품 날을 읽지 못해도 빈 글자다. 보너스 꾸러미 파일은 이 약속에 들지 않는다.
+export const DELIVERY_KEEP_DAYS=365;
+export function deliveryKeepUntil(row,deliveredAt=clientDeliveryIdentity(row||{}).deliveredAt){
+  const request=row?.studio?.request;
+  if(request&&request.payment?.status!=='confirmed')return '';
+  const delivered=day(deliveredAt);return delivered?nextDay(delivered,DELIVERY_KEEP_DAYS):'';
+}
+
 export function clientCloseoutWorkKey(row,identity=clientDeliveryIdentity(row)){
   return hash({deliveryKey:identity.deliveryKey,title:row.title,nextContactDate:row.nextContactDate||'',workRevision:row.closeoutWorkRevision||0,requests:requestMessages(row).map(message=>({id:message.id,action:message.action,resolved:message.resolved===true,resolvedAt:message.resolvedAt||null,workflow:message.workflow||null})),followUpHistory:records(row.followUpHistory).map(entry=>({id:entry.id,at:entry.at,disposition:entry.disposition,nextContactDate:entry.nextContactDate})),...(openAddons(row).length?{addons:openAddons(row).map(item=>({id:item.id,status:item.status}))}:{})});
 }
@@ -57,5 +68,7 @@ export function customerClientCloseout(row){
   const earlier=new Map();for(const entry of records(row.deliveryReceipts))if(entry?.deliveryKey&&entry.deliveryKey!==deliveryKey&&Number.isFinite(Date.parse(entry.confirmedAt)))earlier.set(entry.deliveryKey,entry.confirmedAt);
   // portfolioConsent(12-07): 작품 소개 공개 동의 — 'allow' · 'decline' · ''(아직 고르지 않음). 수령 확인과 따로다.
   const portfolio=currentPortfolioConsent(row,deliveryKey);
-  return {deliveryKey,approvedPreviewId,deliveredAt,files:finals.map(({id,label})=>({id,label})),receipt:receipt?{confirmedAt:receipt.confirmedAt}:null,portfolioConsent:portfolio,earlierReceipts:[...earlier.values()].sort((a,b)=>Date.parse(a)-Date.parse(b)).slice(-10).map(confirmedAt=>({confirmedAt})),canConfirm,canReview:!!(deliveryKey&&row.stage==='delivered'&&receipt),review:customerDeliveryReview(row,deliveryKey),earlierReviews:customerEarlierDeliveryReviews(row,deliveryKey),status,statusLabel:status==='confirmed'?'받았다고 함':status==='waiting_receipt'?'파일과 안내 확인':'납품 전'};
+  // keepUntil(12-18): 납품 파일 보관 기한(YYYY-MM-DD, 한국 날짜) — 약속할 수 있을 때만 싣는다.
+  const keepUntil=deliveryKey?deliveryKeepUntil(row,deliveredAt):'';
+  return {deliveryKey,approvedPreviewId,deliveredAt,...(keepUntil?{keepUntil}:{}),files:finals.map(({id,label})=>({id,label})),receipt:receipt?{confirmedAt:receipt.confirmedAt}:null,portfolioConsent:portfolio,earlierReceipts:[...earlier.values()].sort((a,b)=>Date.parse(a)-Date.parse(b)).slice(-10).map(confirmedAt=>({confirmedAt})),canConfirm,canReview:!!(deliveryKey&&row.stage==='delivered'&&receipt),review:customerDeliveryReview(row,deliveryKey),earlierReviews:customerEarlierDeliveryReviews(row,deliveryKey),status,statusLabel:status==='confirmed'?'받았다고 함':status==='waiting_receipt'?'파일과 안내 확인':'납품 전'};
 }

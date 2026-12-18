@@ -86,8 +86,6 @@ const EN=Object.freeze({
   // 12-07 Track 1: 납품 메일의 매체별 한 줄 · 수령 확인 3일 · 14일 뒤 후속 제안
   '상세페이지와 배너에 바로 쓰실 수 있는 원본 사진 파일이에요. 받아 보시고 따로 보관해 주세요.':'These are the original photo files, ready for your product page and banners. Please download them and keep a copy.',
   '{title}, 광고는 잘 올리셨나요?':'{title}: how did posting go?',
-  '받으신 광고를 올리시면서 막힌 곳은 없으셨나요? 궁금한 점이 있으면 이 메일에 답장으로 알려 주세요.':'Did anything get in the way when you posted your ad? Just reply to this email with any questions.',
-  '소비자가 댓글이나 문의로 가장 자주 물어본 질문 하나가 있다면 알려 주세요. 기존 모델 그대로 답하는 짧은 후속편으로 바로 이어 만들 수 있어요.':'If there is one question customers keep asking in comments or messages, tell us. We can turn it into a short follow-up where the same model answers it.',
   '{title}, 첫 3초를 바꿔 새로 보여 줄 때예요':'{title}: time to refresh the first three seconds',
   '같은 광고를 두 주쯤 보여 주면 보는 분들이 익숙해져 반응이 줄기 쉬워요. 이미 만들어 둔 모델과 제품 자료를 재사용해 첫 3초 도입부만 바꾸거나 단골 질문에 답하는 후속 편집팩을 부담 없는 구성으로 이어 갈 수 있어요.':'After about two weeks, viewers get used to the same ad and responses tend to drop. Reusing the model and product material we already made, we can swap only the first three seconds or add a light follow-up edit pack that answers your regulars’ questions.',
   '크몽에서 안전결제로 편하게 재주문하실 수 있어요. 주문 메시지에 접수 번호를 적어 주시면 같은 자료로 바로 시작해요.':'You can reorder easily with Kmong’s secure payment. Add your request number to the order message and we will start right away with the same material.',
@@ -115,6 +113,16 @@ const EN=Object.freeze({
   '결제가 취소됐어요. 다시 진행하시려면 담당자에게 알려 주세요.':'The payment was cancelled. Tell your producer if you would like to continue.',
   // 운영 조각 4(11-12): 작업 소식 알림(앱 안 · 기기만 — 메일 없음)
   '작업 중인 화면이 올라왔어요':'New work-in-progress update',
+  // 보너스 꾸러미(12-18): 3일 메일(팔지 않는다 — 첫 반응을 묻고 꾸러미와 무료 실습만 일깨운다)
+  '받으신 광고를 올리시면서 막힌 곳은 없으셨나요? 올려 보셨다면 첫 반응이 어땠는지 이 메일에 답장으로 한 줄 알려 주세요.':'Did anything get in the way while you posted your ad? If you have posted it, reply to this email with a line on how people first reacted.',
+  '방에 넣어 드린 보너스 꾸러미(짧은 판, 캡션, 썸네일)도 함께 올려 보세요.':'Try posting the bonus pack in your room too (short cut, captions, thumbnails).',
+  '방에 넣어 드린 보너스 꾸러미(캡션, 썸네일)도 함께 올려 보세요.':'Try posting the bonus pack in your room too (captions, thumbnails).',
+  '넣어 드린 캡션을 내 말투로 고쳐 보고 싶으시면 무료 1분 광고 문구 실습을 열어 보세요: {url}':'Want to rewrite the captions in your own voice? Try the free one-minute ad copy practice: {url}',
+  '인스타나 상세페이지에 쓸 홍보 문구를 직접 써 보고 싶으시면 무료 1분 광고 문구 실습을 열어 보세요: {url}':'Want to write your own promo copy for Instagram or your product page? Try the free one-minute ad copy practice: {url}',
+  // 보너스 꾸러미(12-18): 알림(앱 안 · 기기만)
+  '보너스 꾸러미가 올라왔어요':'Your bonus pack is ready',
+  '받자마자 올리실 수 있게 캡션과 썸네일을 납품 파일 옆에 넣어 드렸어요. 방에서 받아 보세요.':'We added captions and thumbnails next to your delivered files so you can post right away. Get them in your room.',
+  '받자마자 올리실 수 있게 캡션과 피드용 사진을 납품 파일 옆에 넣어 드렸어요. 방에서 받아 보세요.':'We added captions and feed-ready photos next to your delivered files so you can post right away. Get them in your room.',
   '완성본이 아니라 작업 중인 화면이에요. 의견은 다음 판이 오면 그때 남겨 주세요.':'This is a work in progress, not the finished version. Please leave your notes once the next version arrives.',
   // 12-18 제작 세부 단계 알림(앱 안 · 기기만 — 메일 없음)
   '제작이 다음 단계로 넘어갔어요':'Production moved to the next step',

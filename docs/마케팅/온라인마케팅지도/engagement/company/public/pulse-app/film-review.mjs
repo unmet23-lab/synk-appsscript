@@ -132,6 +132,8 @@ export function mountFinal(root){
 
 // 이 화면에서 받은 파일(주소) — 다시 그려도 남는다.
 const GOT=new Set();
+// 전체 받기(12-18): 받기가 시작된 것을 app.mjs가 확인하면 그 납품 묶음 열쇠로 표시한다. 같은 묶음의 전체 받기 줄([data-get-all])이 있는 방이면 수령 확인 단추가 흰색이 된다.
+export function markGot(key){if(!key)return;GOT.add('archive:'+key);for(const host of document.querySelectorAll('.sx-watch'))if([...host.querySelectorAll('[data-get-all]')].some(row=>row.dataset.getAll===key))host.dataset.got='';}
 export function mountReview(root,{previous=null,onError}={}){
   const host=root.querySelector('.sx-review,.sx-watch');if(!host)return {unmount(){}};
   const controller=new AbortController(),signal=controller.signal,$=selector=>host.querySelector(selector);
@@ -271,7 +273,7 @@ export function mountReview(root,{previous=null,onError}={}){
   if(host.matches('.sx-watch')){
     const rows=[...host.querySelectorAll('.sx-note-row[data-note-at]')].filter(row=>row.querySelector('[data-version]')?.dataset.version===video?.dataset.version);
     [...host.querySelectorAll('[data-mark-at]')].forEach((mark,i)=>{mark.dataset.no=String(i+1);const row=rows.find(item=>!item.dataset.no&&Math.abs(Number(item.dataset.noteAt)-Number(mark.dataset.markAt))<.05);if(row)row.dataset.no=row.querySelector('.sx-no').dataset.no=String(i+1);});
-    const gets=[...host.querySelectorAll('[data-get]')],sync=()=>{if(gets.some(link=>GOT.has(link.href)))host.dataset.got='';};
+    const gets=[...host.querySelectorAll('[data-get]')],all=[...host.querySelectorAll('[data-get-all]')],sync=()=>{if(gets.some(link=>GOT.has(link.href))||all.some(row=>GOT.has('archive:'+row.dataset.getAll)))host.dataset.got='';};
     for(const link of gets)link.addEventListener('click',()=>{GOT.add(link.href);sync();},{signal});sync();
     document.documentElement.classList.toggle('is-dusk',host.dataset.state==='receive');
   }

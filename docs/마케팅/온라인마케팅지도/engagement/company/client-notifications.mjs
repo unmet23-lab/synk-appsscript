@@ -46,6 +46,9 @@ const PEOPLE_STAFF={sent:'customer_people_request',agreed:'customer_people_agree
 Object.assign(titles,{customer_addon_request:'고객이 추가 서비스를 요청했어요',customer_addon_cancel:'고객이 추가 서비스 요청을 취소했어요',addon_updated:'추가 서비스 진행 상태가 바뀌었어요'});
 // 작업 소식(운영 조각 4): 담당자가 소식을 올렸을 때 손님에게(앱 안 · 기기 알림만 — 메일 순간이 아니다). 거두면 손님 알림함에서 빠진다(pulse-live.mjs).
 titles.progress_posted='작업 중인 화면이 올라왔어요';
+// 보너스 꾸러미(12-18): 담당자가 꾸러미를 손님에게 올렸을 때(앱 안 · 기기 알림만 — 메일 순간이 아니다, 납품 메일과 같은 날 두 통이 되지 않게).
+// 거두거나 납품 묶음이 바뀌어 꾸러미가 손님에게 서지 않으면 알림함에서 빠진다(pulse-live.mjs).
+titles.bonus_posted='보너스 꾸러미가 올라왔어요';
 // 제작 세부 단계(12-18 제작 과정 공유 설계 5절): 담당자가 앞으로 넘길 때마다 손님에게 하나(앱 안 · 기기 알림만 — 메일 순간이 아니다). 손님 알림함은 칸마다 마지막 것만 싣고, 지금 칸보다 뒤 칸의 것은 뺀다(pulse-live.mjs).
 titles.make_step='제작이 다음 단계로 넘어갔어요';
 // 1차안 대표 검수(12-18): 직원이 검수를 요청하거나 대표가 돌려보낼 때 담당자 · 검수자에게(손님에게는 대표가 승인한 판만 draft_ready로 간다).
@@ -164,6 +167,7 @@ export function appendClientNotificationEvents(previous,row){
       if(action==='due_change')add('due_changed',String(row.revision),['customer'],{tab:'overview'});
       // 작업 소식: 이번에 올린(전에는 올리지 않았던) 소식마다 하나. progressId로 일지의 그 줄과 짝짓고, 거둔 소식의 알림은 손님 보기에서 빠진다.
       if(action==='progress_post'){const was=new Map(progressOf(before).map(item=>[item.id,item.state]));for(const item of progressOf(studio))if(item.state==='posted'&&was.get(item.id)!=='posted')add('progress_posted',item.id,['customer'],{tab:'overview',progressId:item.id});}
+      if(action==='bonus_post'&&studio.bonus?.state==='posted'&&before.bonus?.state!=='posted'&&Number.isSafeInteger(studio.bonus.revision))add('bonus_posted',String(studio.bonus.revision),['customer'],{tab:'history',bonusRevision:studio.bonus.revision});
       // 세부 단계: 앞으로 넘어간 저장에만(되돌리기는 알리지 않는다). 앞 칸은 서버와 같은 규칙(기록이 없거나 모르는 id면 첫 칸)으로 읽는다.
       if(action==='make_step'){const make=studio.request?.make,at=makeStepsOf(studio.request?.answers?.package==='photo').findIndex(step=>step.id===make?.step);if(at>makeStepOf(before.request).index)add('make_step',`${make.step}:${row.revision}`,['customer'],{tab:'overview',makeStep:make.step,makeAt:make.at});}
       if(action==='request_strategy_review')add('strategy_ready',String(studio.strategy?.revision),['customer'],{tab:'strategy',strategyRevision:studio.strategy?.revision});

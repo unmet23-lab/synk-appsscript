@@ -1977,6 +1977,31 @@ html.is-dr-idle .sx-watch-film video{cursor:none}
 .sx-watch .sx-deliver-foot{margin:0;font-size:15px;line-height:1.55;color:var(--sx-dim)}
 .sx-watch .sx-deliver-links{display:flex;flex-wrap:wrap;gap:4px 22px;margin:-6px 0 0}
 .sx-watch .sx-deliver-links .sx-quiet{min-height:40px;font-size:15px}
+/* 전체 받기 줄과 보너스 꾸러미(12-18): 칸은 위아래 1px 헤어라인으로만 가르고, 머리 글은 굵게 · 설명은 가늘게. 그림은 각진 모서리에 원래 비율 그대로 둔다. */
+.sx-get-all{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:0;padding-bottom:16px;border-bottom:1px solid var(--sx-rule)}
+.sx-get-all .sx-go{padding:12px 22px}
+.sx-get-all .sx-small{font-variant-numeric:tabular-nums}
+.sx-watch .sx-get-all-note{margin:0;font-size:15px}
+.sx-bonus{display:grid;gap:16px;padding-top:18px;border-top:1px solid var(--sx-rule)}
+.sx-bonus-h{display:grid;gap:2px;margin:0}
+.sx-bonus-h b{font-size:17px;font-weight:800;letter-spacing:-.02em;color:#fff}
+.sx-bonus-h .sx-small{font-size:15px;font-weight:300}
+.sx-gets .sx-bonus-files li{padding:0;border-top:0}
+.sx-bonus-part{display:grid;gap:8px}
+.sx-bonus-part>.sx-small{margin:0}
+.sx-gets .sx-bonus-thumbs{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.sx-gets .sx-bonus-thumbs li{grid-template-columns:none;gap:6px;align-items:start;justify-items:start;padding:0;border-top:0}
+.sx-bonus-thumbs img{display:block;width:100%;height:auto;max-height:260px;object-fit:contain;object-position:left top;border-radius:0}
+.sx-bonus-thumbs .sx-link{font-size:15px;color:#fff}
+.sx-bonus-captions{display:grid;margin:0;padding:0;list-style:none}
+.sx-gets .sx-bonus-captions li{align-items:start;padding:14px 0}
+.sx-gets .sx-bonus-captions li:first-child{padding-top:0}
+.sx-bonus-text{margin:0;font-size:15px;font-weight:300;line-height:1.6;color:var(--sx-ink);white-space:pre-line;overflow-wrap:anywhere}
+.sx-bonus-tags{display:block;margin-top:6px;color:var(--sx-dim)}
+.sx-bonus-captions .sx-quiet{min-height:40px;font-size:15px}
+.sx-bonus-captions .sx-quiet[data-copied]{text-decoration:none}
+.sx-watch .sx-bonus-practice{margin:0}
+.sx-bonus-practice .sx-link{color:#fff}
 .sx-watch p.sx-receipt{margin:0;color:var(--sx-dim)}
 .sx-watch p.sx-receipt b{font-weight:800;color:var(--sky-ok)}
 .sx-watch .sx-room-side-foot:focus{outline:none}

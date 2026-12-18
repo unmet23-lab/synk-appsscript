@@ -17,6 +17,7 @@ import {createPersonaGuard,requestClock} from './pulse-personas.mjs';
 import {withTranslation,staffSources,translationStaffView,localizeCustomerProject,inlineObject} from './pulse-translations.mjs';
 import {serverText,staffDisplayName,createStaffNames} from './pulse-locale.mjs';
 import {postedProgressAssetIds,progressPurpose,assertProgressUpload} from './pulse-progress.mjs';
+import {bonusActions,applyBonusAction,bonusView,postedBonusAssetIds,postedBonusNames,bonusPurpose,assertBonusUpload} from './pulse-bonus.mjs';
 import {MESSAGE_PHOTOS,isMessagePhoto,attachedPhotoIds,messageUploadsOf,sweepUnsentPhotos} from './pulse-message-photos.mjs';
 import {draftKitActions,applyDraftKitAction,sentKitAssetIds,kitStaffView} from './pulse-draft-kit.mjs';
 
@@ -44,7 +45,8 @@ function studioOf(row){if(!row.studio)return empty();if(row.studio.schemaVersion
 // people(조각 ② · 11-23): 인플루언서 채널 명단(pulse-people.mjs createPulsePeople — visible · read). 새 의뢰를 보낼 때 같은 트랜잭션에서 스위치 · 칸 · 명단 판을 본다. 없으면 새 의뢰만 막힌다.
 // deferMedia(names,{from,at,owner}): 기록에서 뗀 파일을 지금 지울지 늦춰 지울지 정한다(studio-media-trash.mjs createMediaTrash().defer — server.mjs가 넣어 준다).
 // 돌려준 이름만 부른 쪽(server.mjs)이 커밋 뒤 바로 지운다. 기본값은 모두 돌려주기(바탕 동작 — 서비스를 직접 짓는 시험).
-export function createPulseStudioService({store,clientProjects,clock=()=>new Date().toISOString(),mailState=null,localeOf=()=>'ko',personaService=null,seats=null,people=null,deferMedia=names=>[...names]}){
+// deliveryArchive: 손님 전체 받기의 요약 함수(token → 요약, client-delivery-archive.mjs prepare). 손님 보기에 같은 기록 순간의 받기 요약을 싣는다.
+export function createPulseStudioService({store,clientProjects,clock=()=>new Date().toISOString(),mailState=null,localeOf=()=>'ko',personaService=null,seats=null,people=null,deferMedia=names=>[...names],deliveryArchive=null}){
   // 의뢰서 액션이 전용 인물로 가는 프로젝트의 인물 판을 다시 볼 때 쓴다(방향 제안 · 제작 시작, pulse-requests.mjs).
   const personas=createPersonaGuard(store,{clock});
   function customer(token){return clientProjects.session(token);}
@@ -62,7 +64,8 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   // 손님이 저장한 참고자료라도 직원이 그림을 직원 그림으로 바꿨으면(assetBy staff) 직원이 연 것이다(구현 검수 3회차 GA1).
   function referenceOpens(studio,ref){return referenceOpensAsset(ref,studio.assets);}
   // news:false — 올린 작업 소식 말고 다른 길(손님 자료 · 장면 · 콘셉트 · 지난 카드 · 시안 · 방향 안 · 직원 참고자료)로 열린 자산만.
-  function visibleAssetIds(studio,{news=true}={}){
+  // row를 주면 지금 납품 묶음에 올린 보너스 꾸러미의 파일도 더한다(pulse-bonus.mjs). row 없이 부르는 검사(참고 자료 고르기)는 꾸러미 파일을 고르지 못한다.
+  function visibleAssetIds(studio,{news=true,row=null}={}){
     const ids=new Set(studio.assets.filter(asset=>asset.author==='customer').map(asset=>asset.id));
     for(const value of [...studio.references.filter(ref=>referenceOpens(studio,ref)),...studio.concepts.filter(card=>card.visibility==='customer'),...customerScenes(studio),...customerHistory(studio)])if(value.assetId)ids.add(value.assetId);
     // 앞서 보낸 판(승인한 판 · 의견을 단 판)의 사본 그림도 손님이 이미 본 것이라 계속 연다(Fable 구현 검수 CB3 — 같은 장면을 새 그림으로 다시 보내도 앞 판의 컷이 비지 않게).
@@ -72,6 +75,8 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
     for(const option of studio.request?.directionProposal?.options||[]){ids.add(option.assetId);if(option.filmAssetId)ids.add(option.filmAssetId);}
     // 올린 작업 소식의 그림(운영 조각 4). 초안 · 거둔 소식의 그림은 다른 칸이 가리키지 않으면 숨는다.
     if(news)for(const value of postedProgressAssetIds(studio))ids.add(value);
+    // 보너스 꾸러미(12-18): 지금 납품 묶음에 올린 꾸러미의 파일만. 초안 · 거둔 꾸러미와 묶음이 바뀐 뒤의 꾸러미 파일은 다른 칸이 가리키지 않으면 숨는다.
+    if(row)for(const value of postedBonusAssetIds(studio,row))ids.add(value);
     // 보낸 판의 룩 보드 그림과 가편집 소리(12-18). 꾸러미(draftKit)와 검수 대기 판에만 있는 것은 대표가 승인하기 전이라 열지 않는다.
     for(const value of sentKitAssetIds(studio))ids.add(value);
     return ids;
@@ -80,25 +85,30 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   // 직원 보기에는 purpose를 함께 싣는다(작업 소식 그림 progress · 손님 문의 사진 message — 직원 화면이 대표 그림 · 고르기 목록에서 문의 사진을 뺀다).
   // 직원 보기에는 올린 내용의 지문(sha256 — 12-18 드라이브 가져오기가 같은 파일을 견준다)도 싣는다. 손님 보기에는 없다.
   // 직원 보기에는 누가 올린 자료인지(author)와 의뢰서 칸(slot)을 함께 싣는다 — 손님 로고가 「저희가 올린 그림」에 서지 않고, 자동 점검이 칸을 본다(P1-2). 손님 보기에는 싣지 않는다.
+  // 보너스 꾸러미 파일은 손님에게 칸 이름(bonusName — bonus-reel.mp4 · bonus-thumbnail-1.png)으로 내린다. 직원 보기에는 purpose bonus를 싣는다(직원 그림 고르기 목록에서 뺀다).
+  // 꾸러미 전용 파일이 칸 이름 없이 손님 보기에 걸리면(다른 길로 열린 옛 기록) 원본 이름 대신 형식만 남긴 이름을 내린다(GC1).
   // hideName이 글자면 그 이름에 형식만 붙인다(보낸 판의 룩 보드 'look' · 가편집 소리 'sound' — 12-18). 참이면 작업 소식과 같은 'progress'.
   const SHOWN_EXT={'image/png':'png','image/jpeg':'jpg','audio/mpeg':'mp3','audio/wav':'wav','audio/x-wav':'wav','audio/wave':'wav','video/mp4':'mp4','video/webm':'webm'};
   const hiddenName=(asset,hideName)=>`${progressPurpose(asset)||typeof hideName!=='string'?'progress':hideName}.${SHOWN_EXT[asset.mimeType]||(asset.mimeType?.startsWith('image/')?'jpg':'bin')}`;
-  function media(row,asset,staff,hideName=false){const progress=progressPurpose(asset);return {id:asset.id,fileName:!staff&&(progress||hideName)?hiddenName(asset,hideName):asset.fileName,mimeType:asset.mimeType,byteSize:asset.byteSize,url:staff?`/api/client-projects/${row.id}/studio/media/${asset.id}`:`/pulse/api/studio/media/${asset.id}`,...(staff&&progress?{purpose:'progress'}:staff&&isMessagePhoto(asset)?{purpose:'message'}:{}),...(staff&&asset.author?{author:asset.author==='customer'?'customer':'staff'}:{}),...(staff&&typeof asset.slot==='string'&&asset.slot?{slot:asset.slot}:{}),...(staff&&typeof asset.sha256==='string'?{sha256:asset.sha256}:{})};}
+  function media(row,asset,staff,hideName=false,bonusName=''){const progress=progressPurpose(asset);return {id:asset.id,fileName:!staff&&bonusName?bonusName:!staff&&bonusPurpose(asset)?`bonus.${SHOWN_EXT[asset.mimeType]||'jpg'}`:!staff&&(progress||hideName)?hiddenName(asset,hideName):asset.fileName,mimeType:asset.mimeType,byteSize:asset.byteSize,url:staff?`/api/client-projects/${row.id}/studio/media/${asset.id}`:`/pulse/api/studio/media/${asset.id}`,...(staff&&progress?{purpose:'progress'}:staff&&bonusPurpose(asset)?{purpose:'bonus'}:staff&&isMessagePhoto(asset)?{purpose:'message'}:{}),...(staff&&asset.author?{author:asset.author==='customer'?'customer':'staff'}:{}),...(staff&&typeof asset.slot==='string'&&asset.slot?{slot:asset.slot}:{}),...(staff&&typeof asset.sha256==='string'?{sha256:asset.sha256}:{})};}
   function view(row,staff=false){
-    const studio=studioOf(row),visible=visibleAssetIds(studio);
-    const posted=new Set(postedProgressAssetIds(studio)),kitIds=staff?new Set():sentKitAssetIds(studio);
+    const studio=studioOf(row),visible=visibleAssetIds(studio,{row});
+    const posted=new Set(postedProgressAssetIds(studio)),kitIds=staff?new Set():sentKitAssetIds(studio),bonusNames=staff?new Map():postedBonusNames(studio,row);
     // 보낸 판의 룩 보드 · 가편집 소리에 쓴 직원 파일도 손님에게 직원 파일 이름을 내리지 않는다(12-18 — 작업 소식 그림과 같은 결).
     const hide=asset=>asset.author==='customer'?false:posted.has(asset.id)?true:kitIds.has(asset.id)?(asset.mimeType?.startsWith('image/')?'look':'sound'):false;
-    const assetMap=new Map(studio.assets.filter(asset=>staff||visible.has(asset.id)).map(asset=>[asset.id,media(row,asset,staff,hide(asset))]));
+    const assetMap=new Map(studio.assets.filter(asset=>staff||visible.has(asset.id)).map(asset=>[asset.id,media(row,asset,staff,hide(asset),bonusNames.get(asset.id)||'')]));
     const card=value=>{const {authorId,...safe}=value;return {...safe,...(value.assetId&&assetMap.has(value.assetId)?{media:assetMap.get(value.assetId)}:{})};};
     const concepts=studio.concepts.filter(value=>staff||value.visibility==='customer'),scenes=staff?studio.scenes:customerScenes(studio);
     const publicTarget=(type,target)=>type==='project'||(type==='concept'?concepts:scenes).some(value=>value.id===target);
     const selection=value=>value?{...card(value),current:concepts.some(item=>item.id===value.conceptId&&item.revision===value.conceptRevision&&item.visibility==='customer')}:null;
     const peopleView=peopleRequestsView(studio,{staff});
     const addonsView=addonRequestsView(studio,{staff});
+    // 보너스 꾸러미(12-18): 파일 id를 이 보기의 미디어(손님 주소 · 숨긴 이름 / 직원 주소)로 바꿔 싣는다. 사라진 파일은 빠진다.
+    const bonusRaw=bonusView(studio,{staff,row,now:clock()}),mediaOf=value=>value&&assetMap.has(value)?assetMap.get(value):null;
+    const bonus=bonusRaw?{...bonusRaw,reel:mediaOf(bonusRaw.reel),thumbnails:bonusRaw.thumbnails.map(mediaOf).filter(Boolean)}:null;
     // 1차안 꾸러미(12-18)는 직원 보기에만 싣는다. 손님은 대표가 승인한 판(request.rounds의 look · sound)만 본다.
     const kit=staff&&studio.request?kitStaffView(studio,localeOf(row)):null;
-    return {schemaVersion:1,request:requestView(studio,{staff}),...(kit?{draftKit:kit}:{}),...(peopleView?{people:peopleView}:{}),...(addonsView?{addons:addonsView}:{}),preferences:studio.preferences,strategy:strategyView(studio.strategy),deliverables:deliverableView(studio,row,staff),feedbackRounds:feedbackRoundsView(studio,row,staff),previews:previewsView(studio,row,staff),assets:[...assetMap.values()],references:studio.references.map(card),concepts:concepts.map(card),scenes:scenes.map(card),selectedConcept:selection(studio.selectedConcept),conceptSelections:studio.conceptSelections.map(selection),sceneReviews:studio.sceneReviews.filter(value=>staff||scenes.some(scene=>scene.id===value.sceneId)).map(value=>({...card(value),current:scenes.some(item=>item.id===value.sceneId&&item.revision===value.sceneRevision&&item.visibility==='customer')})),comments:studio.comments.filter(value=>staff||value.visibility==='customer'&&publicTarget(value.targetType,value.targetId)).map(card),cardRevisions:(staff?studio.history:customerHistory(studio)).map(card)};
+    return {schemaVersion:1,request:requestView(studio,{staff}),...(kit?{draftKit:kit}:{}),...(peopleView?{people:peopleView}:{}),...(addonsView?{addons:addonsView}:{}),...(bonus?{bonus}:{}),preferences:studio.preferences,strategy:strategyView(studio.strategy),deliverables:deliverableView(studio,row,staff),feedbackRounds:feedbackRoundsView(studio,row,staff),previews:previewsView(studio,row,staff),assets:[...assetMap.values()],references:studio.references.map(card),concepts:concepts.map(card),scenes:scenes.map(card),selectedConcept:selection(studio.selectedConcept),conceptSelections:studio.conceptSelections.map(selection),sceneReviews:studio.sceneReviews.filter(value=>staff||scenes.some(scene=>scene.id===value.sceneId)).map(value=>({...card(value),current:scenes.some(item=>item.id===value.sceneId&&item.revision===value.sceneRevision&&item.visibility==='customer')})),comments:studio.comments.filter(value=>staff||value.visibility==='customer'&&publicTarget(value.targetType,value.targetId)).map(card),cardRevisions:(staff?studio.history:customerHistory(studio)).map(card)};
   }
   // 메일 알림(판 2): 손님 보기에는 켜졌는지와 가린 주소만, 직원 보기에는 연결 · 순간별 상태.
   const customerMail=row=>{try{return mailState?.customer?.(row)||null;}catch{return null;}};
@@ -107,7 +117,13 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   // 담당자 이름(머리)은 지금 담당자의 표시 이름, 직원 글의 작성자는 글마다 그 직원의 표시 이름(createStaffNames — GPT GA1).
   function localized(row,project){const locale=localeOf(row);if(locale==='ko')return project;const owner=store.get('users',row.ownerId);return localizeCustomerProject(project,{map:row.studio?.translations,locale,text:value=>serverText(locale,value),producer:staffDisplayName(locale,owner,project.ownerName),staffName:createStaffNames(locale,{owner,users:store.all?.('users')||[]})});}
   const seatOf=row=>seats&&row?.studio?.request?seats.seatFor(row):null;
-  function customerState(token){const {row}=customer(token),result=clientProjects.read(token),mail=customerMail(row),seat=seatOf(row),persona=personaService?.customerView(row,localeOf(row)),removed=persona?null:personaService?.removedView?.(row);return {...result,project:{...localized(row,{...result.project,studio:view(row),requestFlow:usesRequestFlow(row,studioOf(row)),...(mail?{mail}:{}),...(seat?{seat}:{})}),...(persona?{persona}:{}),...(removed?{personaRemoved:removed}:{})}};}
+  // 손님 전체 받기(12-18 · 설계 3절): 프로젝트 보기와 같은 기록 순간에 받기 요약을 계산해 싣는다 — 화면이 그린 묶음과 보내는 지문이 같은 순간에서 온다
+  // (3회차 설계 검토 B). 화면에 필요한 것만(지문 · 파일 수 · 크기 · 보너스 포함). 413이면 {many:true}, 그 밖의 거절(납품 전 · 숨긴 최종본 ·
+  // 꾸러미 파일 없음 · 닫힌 방)은 칸을 싣지 않는다. 방 읽기는 깨지 않는다.
+  function archiveOf(token){if(!deliveryArchive)return null;try{const sum=deliveryArchive(token);return /^[a-f0-9]{64}$/.test(sum?.fingerprint||'')?{fingerprint:sum.fingerprint,counts:{files:sum.counts.files,finals:sum.counts.finals},totalBytes:sum.totalBytes,bonus:!!sum.bonus}:null;}catch(error){if(error?.status===413)return {many:true};
+    // 뜻한 거절(납품 전 · 숨긴 최종본 409 등)은 조용히 줄을 빼고, 뜻밖의 오류는 서버 기록에 남긴다 — 단추만 사라지고 까닭을 못 찾는 일이 없게(4회차 Fable CC2).
+    if(!error?.status)console.error('[pulse-delivery-archive] summary failed:',String(error?.message||error).slice(0,160));return null;}}
+  function customerState(token){const {row}=customer(token),result=clientProjects.read(token),mail=customerMail(row),seat=seatOf(row),persona=personaService?.customerView(row,localeOf(row)),removed=persona?null:personaService?.removedView?.(row),archive=archiveOf(token);return {...result,project:{...localized(row,{...result.project,studio:view(row),requestFlow:usesRequestFlow(row,studioOf(row)),...(mail?{mail}:{}),...(seat?{seat}:{})}),...(persona?{persona}:{}),...(removed?{personaRemoved:removed}:{}),...(archive?{deliveryArchive:archive}:{})}};}
   function staffState(user,projectId){
     const row=clientProjects.project(user,projectId),{inviteHash,inviteRevision,inviteCodeHash,inviteCodeRevision,notificationEvents,studio,requestRetentionNotice,retirePendingUnlink,...safe}=row;
     let canEdit=true;try{clientProjects.project(user,projectId,true);}catch{canEdit=false;}
@@ -120,7 +136,8 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
     const clock90=requestClock(store,row,clock()),requestRetention=clock90&&(clock90.unclear||clock90.noticed)?clock90:null;
     return {project:{...safe,requestFlow:usesRequestFlow(row,studioOf(row)),draftReviewer:draftReviewer(user),draftApproverSet:draftApproverId(store)!==null,...(requestRetention?{requestRetention}:{}),...(mail?{mail}:{}),...(seat?{seat}:{}),...(seatsNow?{seats:seatsNow}:{}),...(translation?{translation}:{}),...(personaList.length?{personas:personaList}:{}),...(listed?.removed?{personaRemoved:listed.removed}:{}),versions,kickoff:buildClientKickoff(row,{now:clock(),canEdit}),changes:buildClientChanges(row,{now:clock(),canEdit}),sceneRequests:buildSceneRequests(row,clientProjects.sceneRequestContext(row,user)),schedule:buildClientSchedule(row,{now:clock(),canEdit,reviewerId:clientProjects.sceneRequestContext(row,user).reviewerId}),ownerName:store.get('users',row.ownerId)?.name||'담당자',reviewerName:store.get('users',row.reviewerId)?.name||'',inviteActive:!!inviteHash&&Date.parse(row.inviteExpiresAt)>Date.parse(clock()),studio:view(row,true)},canEdit};
   }
-  function asset(studio,assetId,{image=false}={}){if(!assetId)return null;const found=studio.assets.find(value=>value.id===id(assetId));if(!found||image&&!found.mimeType.startsWith('image/'))throw fail(image?'프로젝트의 이미지 자료를 선택해 주세요.':'이 프로젝트의 자료를 선택해 주세요.',404);return found;}
+  // 보너스 꾸러미 전용 파일은 꾸러미 칸에만 붙는다 — 참고 자료 · 기획 카드에 붙여 손님에게 다른 이름 · 다른 때에 열리지 않게(12-18 구현 검수 GC1).
+  function asset(studio,assetId,{image=false}={}){if(!assetId)return null;const found=studio.assets.find(value=>value.id===id(assetId));if(!found||bonusPurpose(found)||image&&!found.mimeType.startsWith('image/'))throw fail(image?'프로젝트의 이미지 자료를 선택해 주세요.':'이 프로젝트의 자료를 선택해 주세요.',404);return found;}
   function pointer(studio,input,{image=false}={}){const found=asset(studio,input.assetId,{image});return {assetId:found?.id||null,imageUrl:image?url(input.imageUrl):undefined};}
   // 손님 쓰기의 장면은 손님이 보는 장면(의뢰서 프로젝트는 보낸 판 사본)에서 찾는다 — 승인 뒤 직원이 장면을 고쳐도 손님이 본 판에 의견을 남길 수 있다(Fable 구현 검수 CB1).
   function published(studio,type,targetId,targetRevision,customerSide=false){const found=(customerSide&&type==='scenes'?customerScenes(studio):studio[type]).find(value=>value.id===id(targetId));if(!found||found.visibility!=='customer')throw fail('이 카드를 찾지 못했어요. 최신 내용을 불러와 주세요.',404);if(found.revision!==targetRevision)throw fail('카드 내용이 바뀌었어요. 최신 내용을 불러와 주세요.',409);return found;}
@@ -131,13 +148,13 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   /* 크몽 주문 번호 중복(GD2): 다른 프로젝트의 확인 결제(보관 여부와 상관없이)에 같은 번호(대소문자 무시)가 있는지. */ /* GE1(v4): 크몽 확인 결제의 메모(ref)에 적힌 번호도 견준다. */ /* GA21(v4-r2): 번호와 메모를 kmongRefTokens 한 기준(앞뒤 기호 벗김 · 소문자 · 날짜 제외)으로 견준다. */ const hasKmongOrderNo=(no,id)=>{const norm=v=>String(v||'').trim().replace(/^[#([{"']+|[\])}"'.,:;]+$/g,'').toLowerCase(),target=norm(no);return !!target&&store.all('clientProjects').some(other=>{const otherPay=other?.studio?.request?.payment;return other?.id!==id&&otherPay?.status==='confirmed'&&(norm(otherPay.kmongOrderNo)===target||otherPay.channel==='kmong'&&kmongRefTokens(otherPay.ref).includes(target));});}; function mutate(row,input,user=null){
     const base=['action','revision'],studio=studioOf(row),who=actor(row,user),at=clock(),stamp={...who,at};revision(row,input?.revision);
     const fields={save_translation:['key','text','status'],save_strategy:['strategy'],request_strategy_review:[],confirm_strategy:['strategyRevision'],save_preferences:['preferences'],save_reference:['id','label','url','assetId','preference','reason'],remove_reference:['id'],select_concept:['conceptId','conceptRevision','text'],review_scene:['sceneId','sceneRevision','status','text'],comment:['targetType','targetId','targetRevision','text'],save_concept:['id','title','description','tagline','imageUrl','assetId','visibility'],save_scene:['id','title','description','narration','screenText','duration','imageUrl','assetId','visibility','purpose','valueNumbers','translation'],reorder_scenes:['ids']};
-    const extensions=[{fields:deliverableActions,apply:applyDeliverableAction},{fields:feedbackRoundActions,apply:applyFeedbackRoundAction},{fields:previewActions,apply:applyPreviewAction},{fields:requestActions,apply:applyRequestAction},{fields:draftKitActions,apply:applyDraftKitAction},{fields:peopleActions,apply:applyPeopleAction},{fields:addonActions,apply:applyAddonAction}];
+    const extensions=[{fields:deliverableActions,apply:applyDeliverableAction},{fields:feedbackRoundActions,apply:applyFeedbackRoundAction},{fields:previewActions,apply:applyPreviewAction},{fields:requestActions,apply:applyRequestAction},{fields:draftKitActions,apply:applyDraftKitAction},{fields:peopleActions,apply:applyPeopleAction},{fields:addonActions,apply:applyAddonAction},{fields:bonusActions,apply:applyBonusAction}];
     const extension=object(input)?extensions.find(value=>value.fields(input.action)):null;
     if(!object(input)||!Object.hasOwn(fields,input.action)&&!extension)throw fail('기획 요청을 확인해 주세요.');keys(input,[...base,...(extension?extension.fields(input.action):fields[input.action])]);
     const action=input.action;
     // 확장 동작이 돌려준 removed(작업 소식에서 거둔 그림의 파일 이름)는 deferMedia에 넘기고, 돌려받은 이름만 커밋 뒤에 지우도록 부른 쪽으로 넘긴다
     // (쓰기가 켜졌으면 같은 트랜잭션에서 늦춘 지우기에 적혀 하루 뒤 지워진다 — studio-media-trash.mjs).
-    if(extension){const prevRow=structuredClone(row);const outcome=extension.apply({studio,row,input,staff:!!user,reviewer:draftReviewer(user),stamp,personas,locale:localeOf(row),seat:seats?seatRow=>seats.seatFor(seatRow):null,people,hasKmongOrderNo});if(action==='request_submit'&&personaService)personaService.afterProjectSubmit(row,studio.request.answers);bumpCrmRevIfContactChanged(store,prevRow,{...row,studio},at);commit(row,studio,'PULSE 제작 '+action,who);const now=Array.isArray(outcome?.removed)&&outcome.removed.length?deferMedia(outcome.removed.map(file=>file.diskName),{from:'progress',at,owner:'project:'+row.id}):[];return now.length?{removed:now.map(diskName=>({diskName}))}:undefined;}
+    if(extension){const prevRow=structuredClone(row);const outcome=extension.apply({studio,row,input,staff:!!user,reviewer:draftReviewer(user),stamp,personas,locale:localeOf(row),seat:seats?seatRow=>seats.seatFor(seatRow):null,people,hasKmongOrderNo});if(action==='request_submit'&&personaService)personaService.afterProjectSubmit(row,studio.request.answers);bumpCrmRevIfContactChanged(store,prevRow,{...row,studio},at);commit(row,studio,'PULSE 제작 '+action,who);const now=Array.isArray(outcome?.removed)&&outcome.removed.length?deferMedia(outcome.removed.map(file=>file.diskName),{from:/^bonus_/.test(action)?'bonus':'progress',at,owner:'project:'+row.id}):[];return now.length?{removed:now.map(diskName=>({diskName}))}:undefined;}
     // 담당자 글 번역 하나 넣기 · 고치기(다국어 판 2). 키는 지금 손님에게 보이는 직원 글 칸이어야 하고, 빈 글자면 그 번역을 지운다.
     if(action==='save_translation'){
       if(!user)throw fail('담당자 화면에서만 할 수 있어요.',403);
@@ -224,11 +241,12 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   }
   function assertCustomerUpload(token,csrf,value){const {row}=customerWrite(token,csrf);revision(row,value);capacity(studioOf(row).assets,120);return row;}
   // purpose 'progress': 작업 소식 그림과 클립 — 의뢰서가 있는 프로젝트에서 소식 전용 파일 40개, 그 가운데 클립 12개까지(pulse-progress.mjs). mimeType: 올리는 형식(클립이면 클립 상한도 본다).
-  function assertStaffUpload(user,projectId,value,{purpose='',mimeType=''}={}){const row=clientProjects.project(user,projectId,true);revision(row,value);const studio=studioOf(row);capacity(studio.assets,120);if(purpose==='progress')assertProgressUpload(studio,{now:clock(),clip:/^video\//.test(mimeType)});return row;}
-  function addAsset(row,metadata,user){const studio=studioOf(row);capacity(studio.assets,120);if(metadata?.purpose==='progress')assertProgressUpload(studio,{now:clock(),clip:/^video\//.test(String(metadata.mimeType||''))});const who=actor(row,user);studio.assets.push({...metadata,...who,at:clock()});commit(row,studio,'PULSE 기획 자료 등록',who);}
+  // purpose 'bonus': 보너스 꾸러미 파일 — 꾸러미가 있는 상품에서 12개까지(pulse-bonus.mjs). mimeType은 올리는 형식(사진 상품에 영상을 막는다).
+  function assertStaffUpload(user,projectId,value,{purpose='',mimeType=''}={}){const row=clientProjects.project(user,projectId,true);revision(row,value);const studio=studioOf(row);capacity(studio.assets,120);if(purpose==='progress')assertProgressUpload(studio,{now:clock(),clip:/^video\//.test(mimeType)});if(purpose==='bonus')assertBonusUpload(studio,{now:clock(),mimeType});return row;}
+  function addAsset(row,metadata,user){const studio=studioOf(row);capacity(studio.assets,120);if(metadata?.purpose==='progress')assertProgressUpload(studio,{now:clock(),clip:/^video\//.test(String(metadata.mimeType||''))});if(metadata?.purpose==='bonus')assertBonusUpload(studio,{now:clock(),mimeType:metadata.mimeType});const who=actor(row,user);studio.assets.push({...metadata,...who,at:clock()});commit(row,studio,'PULSE 기획 자료 등록',who);}
   function customerUpload(token,csrf,value,metadata){return store.transaction(()=>{const row=assertCustomerUpload(token,csrf,value);addAsset(row,metadata);const result=customerState(token);return {...result,asset:result.project.studio.assets.find(asset=>asset.id===metadata.id)};});}
   function staffUpload(user,projectId,value,metadata){return store.transaction(()=>{const row=assertStaffUpload(user,projectId,value,{purpose:metadata?.purpose||'',mimeType:metadata?.mimeType||''});addAsset(row,metadata,user);const result=staffState(user,projectId);return {...result,asset:result.project.studio.assets.find(asset=>asset.id===metadata.id)};});}
-  function customerMedia(token,assetId){const {row}=customer(token),studio=studioOf(row),found=studio.assets.find(value=>value.id===id(assetId));if(!found||!visibleAssetIds(studio).has(found.id))throw fail('자료를 찾지 못했어요.',404);return found;}
+  function customerMedia(token,assetId){const {row}=customer(token),studio=studioOf(row),found=studio.assets.find(value=>value.id===id(assetId));if(!found||!visibleAssetIds(studio,{row}).has(found.id))throw fail('자료를 찾지 못했어요.',404);return found;}
   function staffMedia(user,projectId,assetId){const row=clientProjects.project(user,projectId),found=studioOf(row).assets.find(value=>value.id===id(assetId));if(!found)throw fail('자료를 찾지 못했어요.',404);return found;}
   // 접수 뒤 손님이 보낸 파일을 프로젝트에 붙인다. 화면에 띄울 수 있는 형식은 자료함으로, 나머지는 내려받기 전용(intake)으로 간다.
   // 방 안 의뢰서 읽기(12-18 초대 손님, pulse-requests.mjs readProjectPage)의 세 고리. 쓰는 중(writing)인 의뢰서에만 열고, 번호표로 앞뒤를 가린다.

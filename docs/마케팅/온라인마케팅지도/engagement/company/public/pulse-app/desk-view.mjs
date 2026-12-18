@@ -191,6 +191,19 @@ function progressBlock(r){
   const row=item=>`<li><i class="led ${item.state==='posted'?'is-ok':'is-wait'}"></i><div><b>${item.state==='posted'?`손님에게 올림 · ${esc(mailAt(item.postedAt))}`:'초안 · 손님에게 안 보여요'}${PROGRESS_STAGE[item.stage]?` · ${esc(r.photo&&item.stage==='review'?'사진 · 납품':PROGRESS_STAGE[item.stage])}`:''}${item.stage==='make'&&stepName(r,item.step)?` · ${esc(stepName(r,item.step))}`:''}</b><small class="desk-progress-text">${esc(item.text)}</small>${item.pictures.length?`<span class="desk-progress-shots">${item.pictures.map((picture,index)=>picture.video?`<video src="${esc(picture.src)}" muted playsinline preload="metadata" width="64" height="48" aria-label="소식 클립 ${index+1}"></video>`:`<img src="${esc(picture.src)}" alt="소식 그림 ${index+1}" width="64" height="48" loading="lazy">`).join('')}</span>`:''}${edit?`<span class="desk-progress-act">${item.state==='draft'?line('고치기','desk-progress-edit',`data-id="${esc(item.id)}"`)+line('손님에게 올리기','desk-progress-post',`data-id="${esc(item.id)}"`):''}${line('거두기','desk-progress-withdraw',`data-id="${esc(item.id)}"`)}</span>`:''}</div></li>`;
   return `<section class="desk-progress"><h2>작업 소식</h2><p class="desk-at">손님 일지와 저희 차례 화면에 「작업 중인 화면이에요 · 완성본이 아니에요」와 함께 보여요. 초안은 손님에게 안 보이고, 올리면 앱 안 · 기기 알림이 가요(메일은 없어요).</p>${list.length?`<ul class="checks">${list.map(row).join('')}</ul>`:''}${gone?`<p class="desk-at">거둔 소식 ${gone}개</p>`:''}${edit?`<div class="desk-pay-act">${line('소식 쓰기','desk-progress-new')}</div>`:''}</section>`;
 }
+// 보너스 꾸러미(12-18 · 설계 docs/마케팅/PULSE_의뢰흐름_20261104/납품보너스_전체받기_설계_20261218.md 2-5): 서버가 칸을 실었을 때만(꾸러미가 있는 상품).
+// 상태 한 줄, 칸 넷의 찬 정도, 단추 — 채우기(없음 · 초안 · 거둠), 손님에게 올리기(초안이고 다 찼고 납품 묶음이 있을 때), 거두기(올림). 올린 뒤 납품이 바뀌었으면 거두고 고쳐 올리라고 쓴다.
+const BONUS_STATE={none:'아직 없음',draft:'초안 · 손님에게 안 보여요',withdrawn:'거둠 · 손님에게 안 보여요'};
+function bonusBlock(r){
+  const b=r.bonus;if(!b||r.status==='retired')return '';
+  const edit=r.canEdit!==false,plan=b.plan,filled=b.captions.filter(value=>value.trim()).length;
+  const state=b.state==='posted'?`손님에게 올림 · ${mailAt(b.postedAt)}${b.stale?' · 납품이 바뀌어 지금은 손님에게 안 보여요':''}`:BONUS_STATE[b.state];
+  const parts=[...(plan.reel?[b.reel?'짧은 판 있음':plan.reel==='optional'?'짧은 판 없음(넣을 때만)':'짧은 판 없음']:[]),`${plan.feed?'피드 사진':'썸네일'} ${b.thumbnails.length}/3`,`캡션 ${filled}/3`,b.hashtags.trim()?'해시태그 있음':'해시태그 없음'];
+  const ready=b.state==='draft'&&!b.missing.length&&b.delivered;
+  const why=b.state==='posted'&&b.stale?'거둔 뒤 새 납품에 맞게 고쳐 다시 올려 주세요.':b.state==='draft'&&!b.delivered?'납품 파일을 손님에게 올린 뒤에 꾸러미를 올릴 수 있어요.':b.state==='draft'&&b.missing.length?'빈 칸을 채우면 손님에게 올릴 수 있어요.':'';
+  const reelName=plan.main?'본편 첫 3초를 바꾼 한 편':plan.seconds?`첫 3초를 바꾼 ${plan.seconds}초 릴스`:'짧은 판(넣을 때만)';
+  return `<section class="desk-bonus" data-desk-bonus><h2>보너스 꾸러미</h2><p class="desk-sum"><i class="led ${b.state==='posted'&&!b.stale?'is-ok':'is-wait'}"></i> ${esc(state)}</p><p class="desk-at" data-desk-bonus-fill>${esc(parts.join(' · '))}</p>${b.thumbnails.length?`<span class="desk-progress-shots">${b.thumbnails.map((m,i)=>`<img src="${esc(m.src)}" alt="꾸러미 그림 ${i+1}" width="64" height="48" loading="lazy">`).join('')}</span>`:''}<p class="desk-at">납품 파일 옆에 손님이 받자마자 올릴 거리로 둬요. ${esc(plan.reel?reelName+', ':'')}캡션 세 안과 해시태그, ${plan.feed?'4:5로 잘라 둔 피드 사진 세 장':'썸네일 세 장'}이에요. 올리면 앱 안 · 기기 알림이 가요(메일은 없어요).${why?' '+esc(why):''}</p>${edit?`<div class="desk-pay-act">${b.state==='posted'?line('거두기','desk-bonus-withdraw'):line('꾸러미 채우기','desk-bonus-edit')+(ready?line('손님에게 올리기','desk-bonus-post'):'')}</div>`:''}</section>`;
+}
 // 문의와 답(조각 B2 · 11-21): 손님 문의와 손님에게 보이는 답을 새 것부터. 답하지 않은 문의에 표를 달고, 답 칸은 손님에게 보이는 글로 보낸다.
 // 답할 것이 없는 문의(인사 · 확인)는 「답 없이 닫기」로 숫자에서 뺀다(기존 처리 동작 resolve).
 function talkBlock(r){
@@ -346,6 +359,7 @@ export function deskView(r,{bar=true,top=''}={}){
         ${r.rounds?.length?`<section><h2>보낸 판</h2><ul class="checks">${r.rounds.map(round=>`<li><i class="led ${round.approvedAt?'is-ok':'is-wait'}"></i><div><b>${round.round}판 · ${round.kind==='images'?(r.photo?'첫 장':'장면 이미지'):'글 콘티'}</b><small>${esc(ROUND_STATE(round))}</small>${ROUND_PARTS(round)}</div></li>`).join('')}</ul></section>`:''}
         ${prepaidBlock(r)}${paymentBlock(r)}${kmongBlock(r)}
         ${makeBlock(r)}${progressBlock(r)}
+        ${bonusBlock(r)}
         ${peopleBlock(r)}
         ${accessLinksBlock(r)}
         <section class="desk-actions">${actions(r)}</section>

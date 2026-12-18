@@ -4,6 +4,8 @@ import {peopleOf} from './pulse-people-requests.mjs';
 import {ROOM_PACKAGES,roomPayPhase,roomReviewPhase,roomStateOf,kmongPaidRequest} from './pulse-room-facts.mjs';
 import {clientDeliveryIdentity,buildClientCloseout} from './client-closeout.mjs';
 import {addonsOf,addonToday,addonCheckDue,addonCheckDate,addonStatusSince} from './pulse-addons.mjs';
+import {liveBonus} from './pulse-bonus.mjs';
+import {BONUS_PRACTICE_URL} from './public/pulse-app/bonus-plan.mjs';
 
 // PULSE 고객 메일 알림(판 2 · 설계 docs/마케팅/PULSE_의뢰흐름_20261104/판2_메일_설계.md, 판 4에서 여덟 순간으로 — 판4_판매전_설계.md 3절).
 // 손님 차례가 오는 여덟 순간(접수 확인 · 되묻기 · 방향 제안 · 글 콘티 · 결제 안내 · 장면 이미지 · 영상 확인 · 납품)에만, 고객 알림 투영을 끌어와 함을 채우고
@@ -285,7 +287,9 @@ export function pulseMailCompose(row,moment,loc='ko',latest=null,sender=null,sen
     // 사진 상품은 사진 말, 영상은 패키지에 없는 비율 파일을 지칭하지 않는 한 줄(GC7 · CC1). 자막 없는 판은 그 판을 약속한 15 · 30 · 60초 구성에만 있다고 말한다(조건문 대신 — P2-7).
     final_ready:[tx('{title} 최종 파일이 준비됐어요',{title}),[tx('최종 파일을 받아 보시고 사용 안내를 확인한 뒤 수령 확인을 남겨 주세요.'),photo?tx('상세페이지와 배너에 바로 쓰실 수 있는 원본 사진 파일이에요. 받아 보시고 따로 보관해 주세요.'):cleanSent?tx('각 매체의 화면 비율에 맞춰 바로 올리실 수 있어요. 자막 없는 판도 함께 드렸으니 상세페이지에 넣거나 다시 편집할 때 써 보세요.'):tx('각 매체의 화면 비율에 맞춰 바로 올리실 수 있어요.')].join(' '),tx('다음 할 일: 파일을 받아 보시고 「파일과 안내 확인했어요」를 눌러 주세요.')],
     // 후속 제안(12-07 Track 1): 수령 확인 3일 뒤 안부 · 14일 뒤 새로 보여 줄 때. 크몽 주문은 크몽 안전결제로, 직접 건은 작업방으로 다시 이어 간다.
-    followup_3d:[tx('{title}, 광고는 잘 올리셨나요?',{title}),tx('받으신 광고를 올리시면서 막힌 곳은 없으셨나요? 궁금한 점이 있으면 이 메일에 답장으로 알려 주세요.'),tx('소비자가 댓글이나 문의로 가장 자주 물어본 질문 하나가 있다면 알려 주세요. 기존 모델 그대로 답하는 짧은 후속편으로 바로 이어 만들 수 있어요.')],
+    // 3일 메일은 팔지 않는다(12-18 — 기획 README ⑤ 「이때는 팔지 않는다」): 올려 봤는지와 첫 반응만 묻고, 방에 올린 보너스 꾸러미와 무료 실습을 일깨운다.
+    // 후속편 · 재주문 · 모델 재사용은 14일 메일에만 둔다. 꾸러미 줄은 받은 칸만 말한다(짧은 판이 없는 기업 꾸러미에 짧은 판을 지칭하지 않는다 — 설계 검토 CA4).
+    followup_3d:[tx('{title}, 광고는 잘 올리셨나요?',{title}),tx('받으신 광고를 올리시면서 막힌 곳은 없으셨나요? 올려 보셨다면 첫 반응이 어땠는지 이 메일에 답장으로 한 줄 알려 주세요.'),(bonus=>[...(bonus?[bonus.reel?tx('방에 넣어 드린 보너스 꾸러미(짧은 판, 캡션, 썸네일)도 함께 올려 보세요.'):tx('방에 넣어 드린 보너스 꾸러미(캡션, 썸네일)도 함께 올려 보세요.')]:[]),bonus?tx('넣어 드린 캡션을 내 말투로 고쳐 보고 싶으시면 무료 1분 광고 문구 실습을 열어 보세요: {url}',{url:BONUS_PRACTICE_URL}):tx('인스타나 상세페이지에 쓸 홍보 문구를 직접 써 보고 싶으시면 무료 1분 광고 문구 실습을 열어 보세요: {url}',{url:BONUS_PRACTICE_URL})].join(' '))(moment==='followup_3d'?liveBonus(row?.studio,row):null)],
     followup_14d:[tx('{title}, 첫 3초를 바꿔 새로 보여 줄 때예요',{title}),tx('같은 광고를 두 주쯤 보여 주면 보는 분들이 익숙해져 반응이 줄기 쉬워요. 이미 만들어 둔 모델과 제품 자료를 재사용해 첫 3초 도입부만 바꾸거나 단골 질문에 답하는 후속 편집팩을 부담 없는 구성으로 이어 갈 수 있어요.'),kmongPaidRequest(request)?tx('크몽에서 안전결제로 편하게 재주문하실 수 있어요. 주문 메시지에 접수 번호를 적어 주시면 같은 자료로 바로 시작해요.'):tx('이어 만들고 싶으시면 앱의 「내 광고 방」에서 담당자에게 한 줄 남겨 주세요.')],
     // 담당자 답(운영 조각 2-B): 답 글은 메일에 넣지 않는다(다른 순간처럼 앱으로 부른다 — 번역 · 고친 글이 앱 한곳에 있다).
     staff_reply:[tx('{title}, 담당자가 답을 남겼어요',{title}),tx('보내 주신 말씀에 담당자가 답을 남겼어요. 앱의 「담당자와 나눈 말」에서 보실 수 있어요.'),tx('다음 할 일: 답을 읽어 보시고, 더 궁금한 점이 있으면 앱에서 답해 주세요.')],

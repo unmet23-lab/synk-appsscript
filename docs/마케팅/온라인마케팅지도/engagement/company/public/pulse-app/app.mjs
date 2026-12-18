@@ -1,4 +1,4 @@
-import {request as networkRequest,parseInvite,PulseError,clock,esc,marketingList,marketingReport,peopleList} from './api.mjs';
+import {request as networkRequest,parseInvite,PulseError,clock,esc,marketingList,marketingReport,peopleList,errorText} from './api.mjs';
 import {draftKitValues} from './preview-view.mjs';
 import {createCompanyEntryReceiver} from './entry-handoff.mjs';
 import {formatInviteCode} from './entry-code.mjs';
@@ -16,7 +16,7 @@ import {mountRequestFlow} from './request-flow.mjs';
 import {mountEntry,mountRoom,mountDraft,mountDirection,JOURNAL_SHOWN,JOURNAL_SHEET,journalOverlay,journalSetOpen,journalFocus,sayPhotoChips,keepWhole,briefSetOpen,briefFocus,bindLightbox,syncLightbox} from './film-views.mjs';
 import {sweepHalls} from './hall.mjs';
 import {mountFilmList,leanData} from './film-home.mjs';
-import {mountReview,mountFinal} from './film-review.mjs';
+import {mountReview,mountFinal,markGot} from './film-review.mjs';
 import {draftModel,deskModel,roomState,roomStage,directionModel,mainFinal,usesRoom,roomTab,roomRoute,journalModel,journalShownIds,journalSeenUpTo,marketingHeads,peopleRequests,openRequest,makeStepsOf} from './room-view.mjs';
 import {PACKAGES,MODEL_LINES,parseFitPrefill} from './request-data.mjs';
 import {MODEL_OPTIONAL_CHOICES,personaRefOf,castingOf} from './casting-choice.mjs';
@@ -90,6 +90,13 @@ const wiredMedia=new WeakSet();
 const drafts=new Map();let epoch=0,busy=false,loading=false,noticeTimer,leaveAction,confirmAction;
 let pendingInvite='',inviteNavigationPrompt=false,inviteNavigationScheduled=false;
 let projectShareSeq=0,customerShareSeq=0;
+// 꾸러미 칸에 이미 올린 파일(고른 File 그대로일 때만 다시 쓴다 — 이름 · 크기 · 고친 때가 같은 다른 그림을 옛 파일로 붙이지 않게, 구현 검수 GA7).
+const bonusUploads=new WeakMap();
+// 같은 File을 다시 저장할 때 앞서 올린 파일을 다시 쓰는 시간 — 서버는 한 시간 넘게 칸에 붙지 않은 파일을 정리 대상으로 보아 다시 붙이지 않으니, 그보다 넉넉히 짧게 잡는다.
+const BONUS_UPLOAD_REUSE_MS=1800000;
+async function bonusUpload(file){const kept=bonusUploads.get(file);if(kept&&Date.now()-kept.at<BONUS_UPLOAD_REUSE_MS)return kept.id;const id=await uploadStaffMedia(file,{purpose:'bonus'});bonusUploads.set(file,{id,at:Date.now()});return id;}
+// 전체 받기의 시작 신호를 기다리는 상한: 서버는 자리를 잡은 때부터 2분 안에 첫 조각을 내거나 408을 돌려준다.
+const DELIVERY_ARCHIVE_WAIT_MS=150000;
 let pendingInviteRequest=null,pulseEntryReceiver=null,pulseEntrySuspended=false;
 // 고객 화면은 프로젝트를 확인하는 동안 「초대 링크 붙여 넣기」 첫 화면 대신 확인 중 표시를 둔다(10-19 검수: 링크를 눌렀는데 붙여 넣기 화면이 먼저 보였다).
 let booting=!demo&&!filmDemo;
@@ -636,6 +643,60 @@ async function openSharedView(token){
     s.shareView={status:'error',token,data:null,error:errMsg,retryable:!fatal};
     render();
   }
+}
+// 손님 전체 받기(12-18 · 설계 docs/마케팅/PULSE_의뢰흐름_20261104/납품보너스_전체받기_설계_20261218.md 3절 「화면」): 요약(지문 · 파일 수 · 크기)은
+// 손님 프로젝트 보기(project.deliveryArchive)에 같은 기록 순간으로 실려 온다 — 따로 받지 않는다(3회차 설계 검토 B). s.deliveryArchive는 받는 중 표시만 든다.
+// 받기: 숨은 프레임으로 양식을 보내 브라우저 다운로드로 받는다(직원 묶음 받기와 같은 길). 서버가 거절하면 프레임이 받은 JSON 오류를 읽어 알린다.
+// 서버는 ZIP 헤더를 쓰는 순간 이 받기의 표(ticket) 이름으로 짧은 쿠키를 함께 보낸다 — 그 쿠키가 보일 때만 받기가 시작된 것으로 보고 알림과
+// 수령 확인 표시(film-review.mjs markGot)를 단다. 시간으로 어림하지 않아, 실패한 받기에는 표시가 붙지 않는다(설계 검토 A5 · 구현 검수 GA1 · CA1).
+// 그사이 다른 방으로 옮기거나 연결을 다시 열면(epoch · 프로젝트가 바뀌면) 늦게 온 오류 · 알림은 지금 방에 걸지 않는다(GA4). 수령 표시는 묶음 열쇠에만 붙어 그대로 단다.
+// pick: 누른 단추가 그려질 때의 지문과 묶음 열쇠(views.mjs archiveLine) — 그리기가 미뤄진 동안 새 프로젝트가 와도 「그려진 묶음 = 보낸 지문」이다.
+// 받기가 끝났을 때 그릴 수 없었으면(탭이 숨었거나 입력 중) 돌아올 때(scheduleApply) 한 번 그린다 — 「묶는 중」 단추가 남지 않게(4회차 GA1).
+let archiveRedraw=false;
+// 409 · 413 뒤 다시 받기(4회차 GA2 · GA3): 실시간 갱신과 같은 길로 싣는다. 이미 왔거나 기다리는 더 새 판보다 옛 응답이면 버리고,
+// 지금 그릴 수 없으면 기다리는 판(pendingRemote)으로 두었다가 돌아올 때 그린다 — 화면에 남은 꾸러미와 복사되는 글이 어긋나지 않게.
+function refreshAfterArchive(projectId){
+  const stamp=projectStamp();
+  request('/pulse/api/project').then(result=>{
+    if(!current(stamp)||s.project?.id!==projectId||result?.project?.id!==projectId)return;
+    const rev=Number(result.project.revision),waiting=pendingRemote?.result?.project;
+    if(!(rev>=Number(s.project.revision))||waiting&&rev<Number(waiting.revision))return;
+    pendingRemote={stamp,result,workflow:null};s.live.pending=true;renderLive();applyRemote();
+  }).catch(()=>{});
+}
+function downloadDeliveryArchive(pick={}){
+  const p=s.project,fingerprint=pick.fingerprint||'',deliveryKey=pick.deliveryKey||'';
+  if(busy||loading||demo||filmDemo||s.mode!=='customer'||!p||!deliveryKey||!/^[a-f0-9]{64}$/.test(fingerprint)||(s.deliveryArchive?.projectId===p.id&&s.deliveryArchive.busy))return;
+  if(!s.csrf){connectionExpired();return;}
+  const a={projectId:p.id,deliveryKey,busy:true};s.deliveryArchive=a;render({remote:true});
+  const started=epoch,projectId=p.id,ticket=Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join(''),cookie='pulse_archive_'+ticket;
+  const frame=document.createElement('iframe'),form=document.createElement('form');let done=false,poll=0;
+  frame.name='pulse-archive-'+ticket;frame.hidden=true;frame.tabIndex=-1;frame.setAttribute('aria-hidden','true');
+  const current=()=>started===epoch&&s.project?.id===projectId;
+  const finish=()=>{if(done)return false;done=true;clearInterval(poll);document.cookie=cookie+'=; Path=/pulse-app/; Max-Age=0; SameSite=Strict';if(s.deliveryArchive===a){a.busy=false;if(current()){if(canApplyRemote())render({remote:true});else archiveRedraw=true;}}return true;};
+  // 프레임이 쪽을 열면(load): 받기가 이미 시작됐으면(표 쿠키) 넘긴다. 처음 빈 쪽은 넘기고, 서버 오류 JSON이면 그 글을,
+  // 읽을 수 없거나 JSON이 아닌 쪽(연결 끊김 · 중간 서버 오류)이면 연결 안내를 띄운다 — 어느 쪽이든 수령 표시는 달지 않는다(카본 A1).
+  frame.addEventListener('load',()=>{
+    if(done||document.cookie.split(/;\s*/).includes(cookie+'=1'))return;
+    let doc=null;try{doc=frame.contentDocument;}catch{doc=null;}
+    if(doc&&(!doc.URL||doc.URL==='about:blank'))return;
+    let result=null;try{const text=doc?.body?.textContent||'';if(text.trim())result=JSON.parse(text);}catch{result=null;}
+    frame.remove();if(!finish()||!current())return;
+    if(!result||typeof result.error!=='string'){notice(t('인터넷 연결을 확인한 뒤 다시 불러와 주세요.'));return;}
+    if(result.status===401){connectionExpired();return;}
+    notice(errorText(result.error));
+    // 그사이 바뀐 묶음(409)이나 너무 커진 묶음(413)은 프로젝트를 다시 받아 같은 순간의 요약으로 다시 그린다.
+    if(result.status===409||result.status===413)refreshAfterArchive(projectId);
+  });
+  form.method='POST';form.action='/pulse/api/delivery-archive';form.target=frame.name;form.hidden=true;
+  for(const [name,value] of Object.entries({fingerprint,csrf:s.csrf,ticket})){const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;form.append(input);}
+  document.body.append(frame,form);try{form.submit();}finally{form.remove();}
+  const deadline=Date.now()+DELIVERY_ARCHIVE_WAIT_MS;
+  poll=setInterval(()=>{
+    if(document.cookie.split(/;\s*/).includes(cookie+'=1')){if(finish()){markGot(a.deliveryKey);if(current())notice(t('내려받기를 시작했어요. 브라우저 다운로드 목록에서 확인해 주세요.'));}return;}
+    if(Date.now()>deadline)finish();
+  },250);
+  setTimeout(()=>frame.remove(),300000);
 }
 async function loadCustomerShare(projectId){
   if(!projectId||!roomCustomer())return;
@@ -1682,7 +1743,7 @@ function scheduleInviteNavigation(){
 // 받은편지함(s.board)에서 고치고 아직 올리지 않은 숫자가 있으면 다른 화면으로 갈 때 「떠나기」 확인을 묻는다(카본 검수 11-30 A4).
 const boardDirty=()=>!!s.board&&Object.values(s.board.edited||{}).some(Boolean);
 function withLeave(action){if(busy||loading){notice(t('처리 중이에요. 끝난 뒤 이동해 주세요.'));return;}if(drafts.size||boardDirty()){leaveAction=action;openDialog('leave');}else action();}
-function resetContext({preserveInvite=false,clearShare=true}={}){if(clearShare&&typeof writeSessionShare==='function')writeSessionShare('');loading=false;s.journalOpen=false;s.briefOpen=false;s.briefAt='';s.moreOpen=false;briefOpener=null;s.journalAll=false;s.journalTalk=false;s.journalSeenFor='';journalOpener=null;production.reset();pendingInitialScene='';if(!preserveInvite)cancelInviteNavigation();live?.stop();live=null;liveIdentity='';liveSnapshot=null;deviceState=null;deviceOperation++;deviceRefresh++;deviceBusy=false;s.live.deviceBusy=false;setBusy(false);epoch++;if(typeof projectShareSeq==='number')projectShareSeq++;if(typeof customerShareSeq==='number')customerShareSeq++;drafts.clear();s.salesDesk=null;pendingRemote=null;s.board=null;s.ledger=null;s.roster=null;s.admin=null;s.projectShare=null;s.kakaoStage='';closeDialog();s.customerShare=null;s.addonOpen='';s.shareView=null;Object.assign(s,{project:null,canEdit:false,editor:null,versionId:'',compare:false,showVersion:false,inviteUrl:'',inviteCode:'',error:'',conflict:false,workflow:[],historyTarget:null,notificationCommentId:null,tab:'strategy',castingCode:null,castingCodeOpen:null});castingCodeSave=null;s.brands=null;s.intakeSheet=false;s.seatsSheet=false;}
+function resetContext({preserveInvite=false,clearShare=true}={}){if(clearShare&&typeof writeSessionShare==='function')writeSessionShare('');loading=false;s.journalOpen=false;s.briefOpen=false;s.briefAt='';s.moreOpen=false;briefOpener=null;s.journalAll=false;s.journalTalk=false;s.journalSeenFor='';journalOpener=null;production.reset();pendingInitialScene='';if(!preserveInvite)cancelInviteNavigation();live?.stop();live=null;liveIdentity='';liveSnapshot=null;deviceState=null;deviceOperation++;deviceRefresh++;deviceBusy=false;s.live.deviceBusy=false;setBusy(false);epoch++;if(typeof projectShareSeq==='number')projectShareSeq++;if(typeof customerShareSeq==='number')customerShareSeq++;drafts.clear();s.salesDesk=null;pendingRemote=null;s.board=null;s.ledger=null;s.roster=null;s.admin=null;s.projectShare=null;s.kakaoStage='';closeDialog();s.customerShare=null;s.deliveryArchive=null;s.addonOpen='';s.shareView=null;Object.assign(s,{project:null,canEdit:false,editor:null,versionId:'',compare:false,showVersion:false,inviteUrl:'',inviteCode:'',error:'',conflict:false,workflow:[],historyTarget:null,notificationCommentId:null,tab:'strategy',castingCode:null,castingCodeOpen:null});castingCodeSave=null;s.brands=null;s.intakeSheet=false;s.seatsSheet=false;}
 function accept(result){noteFeatures(result.features);if(!result.project&&result.id&&Number.isFinite(result.revision))result={...result,project:result};if(result.project&&!result.project.studio&&result.project.id===s.project?.id)result.project.studio=s.project.studio;if(result.csrf)s.csrf=result.csrf;if(result.csrfToken)s.csrf=result.csrfToken;if(result.project){if(!s.project&&s.mode==='customer'&&!demo)s.tab='overview';else if(!s.project&&s.mode==='staff'&&result.project.studio?.request)s.tab='desk';else if(!s.project&&!result.project.studio?.strategy?.revision){const versions=result.project.versions||[];if(versions.some(v=>v.kind==='final')&&result.project.stage==='delivered')s.tab='history';else if(versions.some(v=>v.kind==='preview'))s.tab='review';}s.project=result.project;if(!s.project.studio)s.project.studio={preferences:{},assets:[],references:[],concepts:[],scenes:[],sceneReviews:[],comments:[]};if(result.canEdit!==undefined)s.canEdit=!!result.canEdit;}}
 function renderLive(){const box=document.querySelector('#pulse-live');if(!box)return;box.hidden=!!demo||!(s.project||s.user);if(box.hidden)return;const active=box.contains(document.activeElement)?document.activeElement.dataset?.id:null;box.innerHTML=liveView(s);if(active)Array.from(box.querySelectorAll('[data-action=open-notification]')).find(node=>node.dataset.id===active)?.focus({preventScroll:true});const badge=document.querySelector('[data-action=notifications]');if(badge){if(s.mode==='staff')badge.innerHTML=staffNotifyLabel(s.live.unreadCount||0);else badge.textContent=s.live.unreadCount?t('알림 {count}',{count:s.live.unreadCount}):t('알림');badge.setAttribute('aria-expanded',String(s.live.open));}const dot=document.querySelector('.app-header [data-more-new]');if(dot)dot.hidden=!moreNew(s);}
 function syncLive(){if(demo)return;const key=s.mode==='staff'?(s.user?`staff:${s.user.id}`:''):(s.project?`customer:${s.project.id}`:'');if(key===liveIdentity)return;live?.stop();live=null;liveIdentity=key;liveSnapshot=null;journalReadSent.clear();pendingRemote=null;deviceState=null;s.live={...s.live,deviceEnabled:false,deviceReady:false,deviceNote:t('기기 알림 상태를 확인하고 있어요.'),deviceIssue:'',deviceProgress:'',deviceUncertain:false,notifications:[],unreadCount:0,open:openNotificationsOnStart,pending:false,status:'connecting'};if(!key)return;refreshDevice();live=createLiveConnection({mode:s.mode,request,options,onSnapshot:snapshot=>{if(key!==liveIdentity)return;if((s.mode==='staff'&&snapshot.userId&&snapshot.userId!==s.user?.id)||(s.mode==='customer'&&snapshot.projectId&&snapshot.projectId!==s.project?.id)){connectionExpired();return;}liveSnapshot=snapshot;s.live.notifications=snapshot.notifications||[];s.live.unreadCount=snapshot.unreadCount||0;renderLive();fetchRemote();},onFresh:items=>{if(key!==liveIdentity)return;notice(items.length===1?items[0].title:t('새 알림 {count}개가 도착했어요.',{count:items.length}));},onStatus:status=>{s.live.status=status;renderLive();},onExpired:connectionExpired});}
@@ -1765,9 +1826,9 @@ async function enableDeviceNotices(){
 }
 navigator.serviceWorker?.addEventListener('message',async event=>{if(event.origin!==location.origin||event.data?.type!=='pulse:open-notifications'||event.data.mode!==s.mode||demo)return;const registration=await navigator.serviceWorker.getRegistration(deviceScope());if(event.source!==registration?.active)return;s.live.open=true;renderLive();live?.pull();refreshDevice();});
 function canApplyRemote(){const active=document.activeElement;return !busy&&!loading&&!composing&&!dialog.open&&!document.hidden&&!active?.matches('input,textarea,select,[contenteditable=true]')&&!document.fullscreenElement&&!document.pictureInPictureElement&&!document.querySelector('[data-animatic-player][data-preview-playing="true"]')&&!document.querySelector('.sx-draft[data-playing="true"]')&&!Array.from(document.querySelectorAll('[data-preview-test],[data-film-player]')).some(video=>!video.paused&&!video.ended);}
-function scheduleApply(){clearTimeout(applyTimer);applyTimer=setTimeout(()=>{if(canApplyRemote()){if(pendingRemote)applyRemote();else fetchRemote();}},180);}
+function scheduleApply(){clearTimeout(applyTimer);applyTimer=setTimeout(()=>{if(canApplyRemote()){if(archiveRedraw){archiveRedraw=false;render({remote:true});}if(pendingRemote)applyRemote();else fetchRemote();}},180);}
 function applyRemote(){if(!pendingRemote||!canApplyRemote())return;const pending=pendingRemote;pendingRemote=null;s.live.pending=false;if(!current(pending.stamp))return;if(pending.result?.project){if(Number(pending.result.project.revision)<Number(s.project?.revision)){renderLive();return;}const showing=main.querySelector('#review-video')?.dataset.version||s.versionId;if(showing)s.versionId=showing;accept(pending.result);if(pending.workflow)s.workflow=pending.workflow;}if(pending.workspace)s.workspace=pending.workspace;s.live.pending=false;s.error='';s.conflict=false;s.reloadFailed=false;render({remote:true});if(s.ledger)void recheckLedger({force:true});}
-async function fetchRemote(){if(!liveSnapshot||demo)return;if(busy||loading||autoFetching){autoAgain=true;return;}const stamp=projectStamp(),target=s.project?projectRevision(liveSnapshot,s.project.id,s.mode):null;if(s.project&&(target===undefined||Number(target)<=Number(s.project.revision))){if(target===undefined&&s.mode==='staff')connectionExpired();return;}const workspaceSignature=s.mode==='staff'&&!s.project?JSON.stringify(liveSnapshot.projects||[]):null;if(workspaceSignature!==null&&s.live.workspaceSignature===workspaceSignature)return;autoFetching=true;autoAgain=false;try{if(s.project){const result=await request(s.mode==='staff'?staffPath('/studio'):'/pulse/api/project');if(!current(stamp))return;if(result.project?.id!==s.project.id){connectionExpired();return;}if(Number(result.project?.revision)<Number(s.project.revision))return;let workflow=null;if(s.mode==='staff'){const response=await request('/api/client-workflow');if(!current(stamp))return;workflow=response.items||[];}pendingRemote={stamp,result,workflow};}else if(s.mode==='staff'&&s.user){const workspace=await request('/api/client-projects');if(!current(stamp))return;pendingRemote={stamp,workspace};s.live.workspaceSignature=workspaceSignature;}s.live.pending=!!pendingRemote;renderLive();applyRemote();}catch(error){if(current(stamp)){if(error.status===401||error.status===403||error.status===404)connectionExpired();else{s.live.status='reconnecting';renderLive();}}}finally{autoFetching=false;if(autoAgain){autoAgain=false;scheduleApply();}}}
+async function fetchRemote(){if(!liveSnapshot||demo)return;if(busy||loading||autoFetching){autoAgain=true;return;}const stamp=projectStamp(),target=s.project?projectRevision(liveSnapshot,s.project.id,s.mode):null;if(s.project&&(target===undefined||Number(target)<=Number(s.project.revision))){if(target===undefined&&s.mode==='staff')connectionExpired();return;}const workspaceSignature=s.mode==='staff'&&!s.project?JSON.stringify(liveSnapshot.projects||[]):null;if(workspaceSignature!==null&&s.live.workspaceSignature===workspaceSignature)return;autoFetching=true;autoAgain=false;try{if(s.project){const result=await request(s.mode==='staff'?staffPath('/studio'):'/pulse/api/project');if(!current(stamp))return;if(result.project?.id!==s.project.id){connectionExpired();return;}const waiting=pendingRemote?.result?.project;if(Number(result.project?.revision)<Number(s.project.revision)||waiting&&Number(result.project?.revision)<Number(waiting.revision))return;let workflow=null;if(s.mode==='staff'){const response=await request('/api/client-workflow');if(!current(stamp))return;workflow=response.items||[];}pendingRemote={stamp,result,workflow};}else if(s.mode==='staff'&&s.user){const workspace=await request('/api/client-projects');if(!current(stamp))return;pendingRemote={stamp,workspace};s.live.workspaceSignature=workspaceSignature;}s.live.pending=!!pendingRemote;renderLive();applyRemote();}catch(error){if(current(stamp)){if(error.status===401||error.status===403||error.status===404)connectionExpired();else{s.live.status='reconnecting';renderLive();}}}finally{autoFetching=false;if(autoAgain){autoAgain=false;scheduleApply();}}}
 document.addEventListener('compositionstart',()=>{composing=true;});document.addEventListener('compositionend',()=>{composing=false;scheduleApply();});document.addEventListener('focusout',scheduleApply);dialog.addEventListener('close',scheduleApply);document.addEventListener('visibilitychange',scheduleApply);window.addEventListener('focus',scheduleApply);document.addEventListener('fullscreenchange',scheduleApply);document.addEventListener('leavepictureinpicture',scheduleApply,true);
 async function fetchWorkflow(){if(s.mode!=='staff')return;try{const stamp=projectStamp(),result=await request('/api/client-workflow');if(current(stamp))s.workflow=result.items||[];}catch{if(s.project)notice('내부 검토 상태를 불러오지 못했어요. 「최신 내용 불러오기」를 눌러 주세요.');}} // i18n-skip
 async function loadProject(id){const requestEpoch=epoch;const result=await request(s.mode==='staff'?`/api/client-projects/${encodeURIComponent(id)}/studio`:'/pulse/api/project');if(requestEpoch!==epoch)return;if(s.mode==='customer'&&s.project&&result.project?.id!==s.project.id){resetContext({preserveInvite:true});accept(result);render();notice(t('다른 프로젝트로 연결돼서 이전 프로젝트와 쓰던 글을 닫았어요.'));return;}accept(result);if(s.mode==='staff'){await fetchWorkflow();if(typeof projectShareSeq==='number'){const seq=++projectShareSeq;const keepUrl=s.projectShare?.projectId===id?s.projectShare.url:'';request(`/api/client-projects/${encodeURIComponent(id)}/share`).then(sh=>{if(s.project?.id===id&&seq===projectShareSeq){s.projectShare={projectId:id,...sh,url:sh?.active?keepUrl:''};if(canApplyRemote())render({remote:true});}}).catch(()=>{});}}}
@@ -1974,6 +2035,7 @@ document.addEventListener('submit',async event=>{
   // (화면 검수 A2 · F3 — 못 붙인 그림은 서버가 한 시간 뒤 정리). 넷까지 셈은 붙인 그림 + 지금 고른 파일이다.
   // 1차안 꾸러미(12-18): 저장 · 그림 더하기 · 소리 두기. 더하기와 소리는 꾸러미 칸에 적어 둔 설명을 함께 저장한다(적은 글을 잃지 않게).
   if(s.mode==='staff'&&(type==='draft-kit'||type==='draft-kit-add'||type==='draft-kit-sound')){if(s.canEdit&&!s.demo)await draftKitSubmit(type,form,values);return;} // i18n-skip
+  if(type==='desk-bonus'){await mutate(async()=>{const b=deskModel(s.project)?.bonus;if(!b)throw new PulseError('이 프로젝트에는 보너스 꾸러미가 없어요.');const up=bonusUpload;const data=new FormData(form),reelFile=form.elements.reel?.files?.[0]||null,thumbFiles=Array.from(form.elements.thumbs?.files||[]),keepThumbs=data.getAll('keepThumb').map(String);if(reelFile&&reelFile.type!=='video/mp4')throw new PulseError('짧은 판은 MP4로 올려 주세요.');if(thumbFiles.some(file=>!['image/png','image/jpeg'].includes(file.type)))throw new PulseError(`${b.plan.feed?'피드 사진':'썸네일'}은 PNG · JPG로 올려 주세요.`);if(keepThumbs.length+thumbFiles.length>3)throw new PulseError(`${b.plan.feed?'피드 사진':'썸네일'}은 세 장까지예요. 지금 그림의 체크를 풀거나 고른 파일을 줄여 주세요.`);const thumbnails=[...keepThumbs];for(const file of thumbFiles){const id=await up(file);if(!thumbnails.includes(id))thumbnails.push(id);}const reel=reelFile?await up(reelFile):String(data.get('keepReel')||'');return studioAction('bonus_save',{...(b.plan.reel?{reel}:{}),thumbnails,captions:[0,1,2].map(i=>String(values['caption'+i]||'').trim()),hashtags:String(values.hashtags||'').trim()});},{form,message:'꾸러미 초안을 저장했어요. 「손님에게 올리기」를 눌러야 손님에게 보여요.',after:closeDialog});return;} // i18n-skip
   if(type==='desk-progress'){const text=String(values.text||'').trim();if(!text){form.elements.text?.focus();notice('손님에게 보일 소식 글을 적어 주세요.');return;}const clips=form.dataset.clips==='1',step=clips&&values.stage==='make'?String(values.step||''):'';await mutate(async()=>{const tr=staffLocale();if(tr)needEnglish([[text,values.textTr,'손님에게 보일 글']]);const keep=new FormData(form).getAll('keep').map(String),files=Array.from(form.elements.files?.files||[]),sign=file=>[file.name,file.size,file.lastModified].join('|');let done={};try{done=JSON.parse(form.dataset.uploaded||'{}')||{};}catch{done={};}if(keep.length+files.length>4)throw new PulseError(clips?'그림과 클립은 합해서 넷까지 붙일 수 있어요. 붙인 것의 체크를 풀거나 고른 파일을 줄여 주세요.':'그림은 넷까지 붙일 수 있어요. 붙인 그림의 체크를 풀거나 고른 파일을 줄여 주세요.');if(files.some(file=>!(clips?PROGRESS_CLIP_TYPES:['image/png','image/jpeg']).includes(file.type)))throw new PulseError(clips?'작업 소식에는 PNG · JPG 그림과 MP4 · WebM 클립만 붙일 수 있어요.':'작업 소식에는 PNG · JPG 그림만 붙일 수 있어요.');for(const file of files)if(file.type.startsWith('video/'))await checkProgressClip(file);const ids=[...keep];for(const file of files){const key=sign(file);if(!done[key]){done[key]=await uploadStaffMedia(file,{purpose:'progress'});form.dataset.uploaded=JSON.stringify(done);}if(!ids.includes(done[key]))ids.push(done[key]);}return studioAction('progress_save',{...(form.dataset.id?{id:form.dataset.id}:{}),text,stage:values.stage||'',...(step?{step}:{}),assets:ids,...(tr?{translation:{text:trText(values.textTr)}}:{})});},{form,message:'초안을 저장했어요. 「손님에게 올리기」를 눌러야 손님에게 보여요.',after:closeDialog});return;} // i18n-skip
   // 인플루언서 광고 의뢰(조각 ②): desk 칸의 양식 다섯 — 값 안내 · 결제 확인 · 게시 · 결과 · 닫기. 영어 프로젝트면 손님에게 보일 글의 영어를 함께 보낸다.
   if(type==='desk-people-quote'){const amount=wonAmount(values.amount),includes=String(values.includes||'').trim();if(!Number.isSafeInteger(amount)||amount<10000||amount>100000000){notice('금액은 1만 원에서 1억 원 사이로 적어 주세요(예: 350000 · 35만).');form.querySelector('[name=amount]')?.focus();return;}await mutate(()=>{const tr=staffLocale();if(tr)needEnglish([[includes,values.includesTr,'포함된 것']]);return studioAction('people_quote',{requestId:form.dataset.id,amount,includes,postBy:String(values.postBy||''),...(tr?{translation:{includes:trText(values.includesTr)}}:{})});},{form,message:'손님에게 값을 보냈어요. 알림과 메일이 가요.'});return;} // i18n-skip
@@ -2141,6 +2203,9 @@ document.addEventListener('click',async event=>{
   if(action==='desk-make-next'||action==='desk-make-pick'){void changeMakeStep(button.dataset.step||'',button.dataset.from||'',button.dataset.since||'',action==='desk-make-next'?'next':'pick');return;}
   if(action==='desk-progress-post'){confirmAction=()=>mutate(()=>studioAction('progress_post',{id}),{message:'손님에게 올렸어요. 앱 안 알림이 가요.',after:closeDialog});openDialog('confirm',{title:'이 소식을 손님에게 올릴까요?',text:'손님 일지와 저희 차례 화면에 「작업 중인 화면이에요 · 완성본이 아니에요」와 함께 보이고 앱 안 · 기기 알림이 가요. 올린 뒤에는 고칠 수 없고 거두기만 할 수 있어요.',button:'손님에게 올리기'});return;} // i18n-skip
   if(action==='desk-progress-withdraw'){confirmAction=()=>mutate(()=>studioAction('progress_withdraw',{id}),{message:'소식을 거뒀어요.',after:closeDialog});openDialog('confirm',{title:'이 소식을 거둘까요?',text:'손님 일지 · 화면 · 알림에서 빠져요. 이 소식에만 올린 그림과 클립은 파일까지 지워요(다른 소식이나 다른 곳에서 쓰는 파일은 남아요). 되돌릴 수 없어요.',button:'거두기'});return;} // i18n-skip
+  if(action==='desk-bonus-edit'){const b=deskModel(s.project)?.bonus;if(!b){notice('이 프로젝트에는 보너스 꾸러미가 없어요.');return;}if(b.state==='posted'){notice('올린 꾸러미는 거둔 뒤에 고칠 수 있어요.');return;}openDialog('desk-bonus',{bonus:b});return;} // i18n-skip
+  if(action==='desk-bonus-post'){confirmAction=()=>mutate(()=>studioAction('bonus_post'),{message:'꾸러미를 손님에게 올렸어요. 앱 안 알림이 가요.',after:closeDialog});openDialog('confirm',{title:'이 꾸러미를 손님에게 올릴까요?',text:'손님 납품 칸에 꾸러미가 서고 앱 안 · 기기 알림이 가요. 올린 뒤에는 고칠 수 없고 거두기만 할 수 있어요.',button:'손님에게 올리기'});return;} // i18n-skip
+  if(action==='desk-bonus-withdraw'){confirmAction=()=>mutate(()=>studioAction('bonus_withdraw'),{message:'꾸러미를 거뒀어요.',after:closeDialog});openDialog('confirm',{title:'이 꾸러미를 거둘까요?',text:'손님 납품 칸 · 전체 받기 · 알림에서 빠져요. 파일과 글은 남아 있어 고쳐 다시 올릴 수 있어요.',button:'거두기'});return;} // i18n-skip
   if(action==='desk-confirm'){confirmAction=()=>mutate(()=>studioAction('request_confirm'),{message:'확인을 마쳤어요. 답을 제작 설계로 옮겼어요.',after:closeDialog});openDialog('confirm',{title:'의뢰서 확인을 끝낼까요?',text:'답을 제작 설계로 옮기고, 고객 화면은 「1차안을 만들고 있어요」로 바뀌어요.',button:'확인 끝'});return;} // i18n-skip
   if(action==='desk-due'){openDialog(action,{dueDate:s.project?.studio?.request?.payment?.dueDate||''});return;}
   // 자리 경고(셋째 서버 검수 GC3): 「결제 안내는 이미 남겼어요」는 안내를 실제로 남긴 요청에만(앞 판 서버는 요청이 곧 「나눈 말」 안내), 받는 계좌 없이 열린 요청은 손님 방의 「준비하고 있어요」를 말한다.
@@ -2311,6 +2376,14 @@ main.addEventListener('click',event=>{
     },error=>{
       if(error?.status===401||error?.status===403)connectionExpired();else notice(error?.message||t('요청을 저장하지 못했어요. 다시 시도해 주세요.'));
     }).finally(()=>setBusy(false));
+    return;
+  }
+  if(what==='delivery-archive'){downloadDeliveryArchive({fingerprint:roomBtn.dataset.fingerprint||'',deliveryKey:roomBtn.closest('[data-get-all]')?.dataset.getAll||''});return;}
+  // 꾸러미 캡션 복사(12-18): 글과 해시태그를 함께. 복사하면 그 자리의 단추가 「복사했어요」로 바뀌었다가 돌아온다.
+  if(what==='bonus-copy'){
+    const b=s.project?.studio?.bonus,captions=(Array.isArray(b?.captions)?b.captions:[]).filter(value=>typeof value==='string'&&value.trim()),caption=captions[Number(roomBtn.dataset.index)];if(!caption)return;
+    const tags=typeof b.hashtags==='string'?b.hashtags.trim():'',text=tags?`${caption.trim()}\n\n${tags}`:caption.trim(),label=roomBtn.querySelector('span');
+    copyText(text).then(()=>{if(!label)return;label.textContent=t('복사했어요');roomBtn.dataset.copied='';clearTimeout(roomBtn.copyTimer);roomBtn.copyTimer=setTimeout(()=>{if(roomBtn.isConnected){label.textContent=t('복사');delete roomBtn.dataset.copied;}},2400);},()=>notice(t('복사하지 못했어요. 글을 길게 눌러 직접 복사해 주세요.')));
     return;
   }
   if(what==='customer-share-copy'){

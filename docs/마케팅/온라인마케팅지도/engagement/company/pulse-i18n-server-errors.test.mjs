@@ -41,6 +41,8 @@ const MODULES=[
     codeHelpers:{clean:{label:2,required:3,codes:4}}},
   // 수령 확인 뒤 짧은 후기(12-05): 고객이 보내는 세 문항 · 공개 동의 검사. 직원 초안(staffDeliveryReview)은 오류를 내지 않는다.
   {file:'client-delivery-review.mjs',scope:['str','normalizeDeliveryReviewInput']},
+  // 손님 전체 받기(12-18): 손님 세션의 요약과 받기(그 안의 함수 모두). 직원 묶음 서비스(createClientDeliveryArchiveService)는 직원 화면이라 세지 않는다.
+  {file:'client-delivery-archive.mjs',scope:['createCustomerDeliveryArchiveService']},
   {file:'pulse-live.mjs',scope:['customerRead','customerState','selection']},
   // 인플루언서 광고 의뢰(조각 ② · 11-23): 손님 동작 셋. 직원 동작(값 안내 · 결제 확인 · 게시 · 결과 · 닫기)은 직원 화면이라 세지 않는다.
   {file:'pulse-people-requests.mjs',scope:['text','find','moved','applyPeopleAction'],

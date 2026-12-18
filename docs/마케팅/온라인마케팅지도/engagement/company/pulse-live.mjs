@@ -4,6 +4,7 @@ import {customerSceneRequests} from './client-scene-requests.mjs';
 import {buildCustomerPreviewApproval} from './client-preview-approval.mjs';
 import {serverText} from './pulse-locale.mjs';
 import {progressOf} from './pulse-progress.mjs';
+import {liveBonus} from './pulse-bonus.mjs';
 import {roomPayPhase,makeStepsOf,makeStepOf} from './pulse-room-facts.mjs';
 import {createCompanyDocumentChanges} from './company-document-changes.mjs';
 
@@ -13,9 +14,9 @@ const eventStamp=items=>stamp(items.map(({createdAt,id,readAt})=>[createdAt,id,r
 const staffStamp=(user,projects,digests)=>stamp([user.id,projects.map(({id,revision})=>[id,revision,digests.get(id)?.digest])]);
 const genericBody='프로젝트를 열어 새 내용과 다음 할 일을 확인해 주세요.';
 // 고객 알림 본문: 프로젝트 내용 없이 「무엇을 하면 되는지」만(알림 이벤트는 내용 없는 포인터라는 원칙 유지, 2026-10-19).
-const customerBodies={addon_updated:'요청하신 추가 마케팅 서비스의 안내가 올라왔어요. 방에서 확인해 주세요.',people_quoted:'담당자가 채널과 확인한 값과 일정을 보내 드렸어요. 「인플루언서 광고」에서 보시고 진행할지 골라 주세요.',people_paid:'결제를 확인했어요. 채널에 넘겨 게시를 준비해요.',people_posted:'채널에 광고가 올라갔어요. 「인플루언서 광고」에서 게시물을 확인해 주세요.',people_done:'담당자가 광고 결과를 정리해 보내 드렸어요.',people_closed:'담당자가 인플루언서 광고 의뢰를 닫았어요. 까닭을 확인해 주세요.',progress_posted:'완성본이 아니라 작업 중인 화면이에요. 의견은 다음 판이 오면 그때 남겨 주세요.',make_step:'방에서 지금 하고 있는 일과 그 단계 자료를 볼 수 있어요.',payment_requested:'「내 광고 방」의 결제 안내대로 결제해 주세요. 확인되면 이어서 만들어요.',payment_confirmed:'결제를 확인했어요. 이어서 만들기 시작해요.',payment_cancelled:'결제가 취소됐어요. 다시 진행하시려면 담당자에게 알려 주세요.',due_changed:'담당자가 받으실 날을 다시 정했어요. 바뀐 날과 까닭을 확인해 주세요.',request_asked:'아래 칸만 답해 주시면 바로 이어서 만들어요.',model_proposed:'장면을 만들기 전에 모델을 확인해 주세요.',direction_proposed:'요청하신 내용은 그대로 두고 방향을 나눠 보내 드렸어요. 하나를 고르시면 글 콘티를 만들어 드려요.',draft_ready:'컷마다 보고 의견을 남기거나, 괜찮으면 다음 단계로 넘겨 주세요.',preview_ready:'영상을 재생해 보고, 바꾸고 싶은 장면에 의견을 남기거나 승인해 주세요.',final_ready:'최종 파일을 받아 보고 사용 안내를 확인한 뒤 수령 확인을 남겨 주세요.',staff_reply:'보낸 의견이나 문의에 대한 답을 확인해 주세요.',auto_reply:'남긴 문의에 자동 안내가 먼저 답했어요. 담당자도 이어서 확인해요.',strategy_ready:'메시지·근거·행동을 살펴보고, 이대로 진행해도 되면 확인을 남겨 주세요.',deliverables_ready:'받을 파일 목록과 규격을 살펴보고 확인을 남겨 주세요.',concept_ready:'콘셉트를 나란히 비교하고 마음에 가까운 방향을 골라 주세요.',scene_ready:'장면의 흐름과 문구를 확인하고, 바꾸고 싶은 곳이 있으면 의견을 남겨 주세요.',reference_ready:'제작팀이 정리한 참고 자료를 확인해 주세요.',feedback_classified:'보낸 의견을 어떻게 반영할지와 일정 안내를 확인해 주세요.',kickoff_updated:'제작을 시작하기 전에 준비할 자료를 확인해 주세요.',scene_review_ready:'고친 장면을 보고 확인을 남겨 주세요.',preview_review_ready:'이 시안을 기준으로 최종 제작을 승인할 수 있어요.'};
+const customerBodies={bonus_posted:'받자마자 올리실 수 있게 캡션과 썸네일을 납품 파일 옆에 넣어 드렸어요. 방에서 받아 보세요.',addon_updated:'요청하신 추가 마케팅 서비스의 안내가 올라왔어요. 방에서 확인해 주세요.',people_quoted:'담당자가 채널과 확인한 값과 일정을 보내 드렸어요. 「인플루언서 광고」에서 보시고 진행할지 골라 주세요.',people_paid:'결제를 확인했어요. 채널에 넘겨 게시를 준비해요.',people_posted:'채널에 광고가 올라갔어요. 「인플루언서 광고」에서 게시물을 확인해 주세요.',people_done:'담당자가 광고 결과를 정리해 보내 드렸어요.',people_closed:'담당자가 인플루언서 광고 의뢰를 닫았어요. 까닭을 확인해 주세요.',progress_posted:'완성본이 아니라 작업 중인 화면이에요. 의견은 다음 판이 오면 그때 남겨 주세요.',make_step:'방에서 지금 하고 있는 일과 그 단계 자료를 볼 수 있어요.',payment_requested:'「내 광고 방」의 결제 안내대로 결제해 주세요. 확인되면 이어서 만들어요.',payment_confirmed:'결제를 확인했어요. 이어서 만들기 시작해요.',payment_cancelled:'결제가 취소됐어요. 다시 진행하시려면 담당자에게 알려 주세요.',due_changed:'담당자가 받으실 날을 다시 정했어요. 바뀐 날과 까닭을 확인해 주세요.',request_asked:'아래 칸만 답해 주시면 바로 이어서 만들어요.',model_proposed:'장면을 만들기 전에 모델을 확인해 주세요.',direction_proposed:'요청하신 내용은 그대로 두고 방향을 나눠 보내 드렸어요. 하나를 고르시면 글 콘티를 만들어 드려요.',draft_ready:'컷마다 보고 의견을 남기거나, 괜찮으면 다음 단계로 넘겨 주세요.',preview_ready:'영상을 재생해 보고, 바꾸고 싶은 장면에 의견을 남기거나 승인해 주세요.',final_ready:'최종 파일을 받아 보고 사용 안내를 확인한 뒤 수령 확인을 남겨 주세요.',staff_reply:'보낸 의견이나 문의에 대한 답을 확인해 주세요.',auto_reply:'남긴 문의에 자동 안내가 먼저 답했어요. 담당자도 이어서 확인해요.',strategy_ready:'메시지·근거·행동을 살펴보고, 이대로 진행해도 되면 확인을 남겨 주세요.',deliverables_ready:'받을 파일 목록과 규격을 살펴보고 확인을 남겨 주세요.',concept_ready:'콘셉트를 나란히 비교하고 마음에 가까운 방향을 골라 주세요.',scene_ready:'장면의 흐름과 문구를 확인하고, 바꾸고 싶은 곳이 있으면 의견을 남겨 주세요.',reference_ready:'제작팀이 정리한 참고 자료를 확인해 주세요.',feedback_classified:'보낸 의견을 어떻게 반영할지와 일정 안내를 확인해 주세요.',kickoff_updated:'제작을 시작하기 전에 준비할 자료를 확인해 주세요.',scene_review_ready:'고친 장면을 보고 확인을 남겨 주세요.',preview_review_ready:'이 시안을 기준으로 최종 제작을 승인할 수 있어요.'};
 // 사진 상품(모델이 제품을 든 사진, 2026-11-12): 같은 순간을 사진 말로 — 「장면 · 컷 · 영상」 대신 「첫 장 · 사진」. 판 알림은 그림이 붙은 판(첫 장)에만 쓰고, 글만 든 판은 위 문장 그대로다.
-const customerBodiesPhoto={model_proposed:'첫 장을 만들기 전에 모델을 확인해 주세요.',draft_ready:'첫 장을 보고 의견을 남기거나, 괜찮으면 그대로 진행해 주세요.',preview_ready:'사진을 보고, 바꾸고 싶은 곳에 의견을 남기거나 승인해 주세요.'};
+const customerBodiesPhoto={bonus_posted:'받자마자 올리실 수 있게 캡션과 피드용 사진을 납품 파일 옆에 넣어 드렸어요. 방에서 받아 보세요.',model_proposed:'첫 장을 만들기 전에 모델을 확인해 주세요.',draft_ready:'첫 장을 보고 의견을 남기거나, 괜찮으면 그대로 진행해 주세요.',preview_ready:'사진을 보고, 바꾸고 싶은 곳에 의견을 남기거나 승인해 주세요.'};
 // 판 알림(draft_ready)의 판 번호는 사건 열쇠의 끝이다(client-notifications.mjs add('draft_ready',<판 번호>)). 그 판을 못 찾으면 사진 말을 쓰지 않는다.
 function photoBody(row,event){
   const request=row.studio?.request;if(request?.answers?.package!=='photo')return '';
@@ -74,6 +75,9 @@ export function createPulseLiveService({store,clientProjects,clientNotifications
       if(event.conceptId&&!row.studio?.concepts?.some(concept=>concept.id===event.conceptId&&concept.visibility==='customer'))continue;
       // 작업 소식(운영 조각 4): 거둔 소식(또는 사라진 소식)의 알림은 앱 안 · 기기 알림 모두에서 빠진다.
       if(event.progressId&&!progressOf(row.studio).some(item=>item.id===event.progressId&&item.state==='posted'))continue;
+      // 보너스 꾸러미(12-18): 지금 손님에게 서 있는 바로 그 판(revision)의 알림만 남긴다(거둔 · 고쳐 다시 올린 · 납품 묶음이 바뀐 꾸러미의 옛 알림은 빠진다).
+      // 서 있는 꾸러미가 없으면 판 번호를 견주지 않고 뺀다 — 판 번호가 빠진 옛 기록이 undefined끼리 같다고 남지 않게(4회차 카본 C2).
+      if(event.type==='bonus_posted'){const live=liveBonus(row.studio,row);if(!live||live.revision!==event.bonusRevision)continue;}
       // 제작 세부 단계(12-18): 칸마다 마지막 알림 하나만, 지금 칸보다 뒤 칸(잘못 넘겼다가 되돌린 칸)의 것은 앱 안 · 기기 알림 모두에서 뺀다.
       // 그 알림을 낸 줄(makeAt) 뒤에 그 칸보다 앞 칸으로 돌아간 줄이 있으면 취소된 알림이다 — 되돌린 뒤 목록에서 더 먼 칸으로 바로 건너뛰어도
       // 그사이 거치지 않은 칸의 옛 알림이 다시 나오지 않게(설계 검수 GA6). 줄 번호가 아니라 때로 가른다 — 알림을 낸 줄이 40줄 밖으로 밀려도 그 뒤의 되돌림은 남는다(구현 검수 2회차 B4). makeAt이 없는 옛 알림은 지금 칸만 본다.

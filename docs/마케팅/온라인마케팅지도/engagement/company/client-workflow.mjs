@@ -7,6 +7,7 @@ import {clientRightsSourceVisible} from './client-rights-reminders.mjs';
 import {openAddonRequests,addonCheckDue,addonCheckDate} from './pulse-addons.mjs';
 import {createPulseCapacity} from './pulse-capacity.mjs';
 import {roomPayPhase,roomStateOf} from './pulse-room-facts.mjs';
+import {bonusTodo} from './pulse-bonus.mjs';
 
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const latestPreview=row=>row.versions.filter(version=>version.kind==='preview').at(-1);
@@ -214,6 +215,9 @@ items.push({id:`client:${row.id}:kickoff`,kind:'client_kickoff',group:'next',pro
       const ready=closeout.canClose;
       items.push({id:`client:${row.id}:closeout:${closeout.deliveryKey}`,kind:ready?'client_closeout':'delivery_receipt',group:'next',projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:null,seconds:null,href:clientWorkflowHref(row.id)+'&closeout=1',title:ready?'고객이 받았어요 · 마감할 차례':'고객이 받았다고 안 했어요',text:ready?'남은 문의와 연락을 보고 마감해 주세요.':'기다리기로 한 날이 됐어요. 고객에게 받았는지 물어봐 주세요.',ownerId:row.ownerId,reviewerId:null,status:ready?'ready':'due',statusLabel:ready?'마감할 차례':'수령 확인 필요',dueDate:ready?'':closeout.dueDate,createdAt:closeout.deliveredAt,updatedAt:row.updatedAt,actionLabel:ready?'마감하기':'수령 확인 열기',actions:[]});
     }
+    // 보너스 꾸러미(12-18): 지금 납품 묶음에 꾸러미가 없거나 초안이거나 묶음이 바뀐 채 올라가 있으면 담당자 일감 하나(조건은 pulse-bonus.mjs bonusTodo). 앱 데스크에서 채운다.
+    const bonus=isOwner?bonusTodo(row):null;
+    if(bonus)items.push({id:`client:${row.id}:bonus:${bonus.deliveryKey}`,kind:'client_bonus',group:'next',projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:null,seconds:null,href:clientWorkflowHref(row.id),appHref:pulseStaffHref(row.id,'desk'),title:`보너스 꾸러미 채우기 · ${row.title}`,text:'',guide:bonus.state==='stale'?'납품 파일이 바뀌어 올린 꾸러미가 손님에게 안 보여요. 거둔 뒤 새 납품에 맞게 고쳐 다시 올려 주세요.':bonus.state==='redo'?'납품 파일이 바뀌어 거둔 꾸러미예요. 새 납품에 맞게 고쳐 다시 올려 주세요.':bonus.state==='draft'?'초안 꾸러미를 마저 채워 손님에게 올려 주세요.':`${bonus.plan.reel==='required'?'짧은 판, ':''}캡션 세 안과 해시태그, ${bonus.plan.feed?'피드 사진':'썸네일'} 세 장을 채워 납품 파일 옆에 올려 주세요.${bonus.plan.reel==='optional'?' 짧은 판은 넣을 때만 붙여요.':''}`,ownerId:row.ownerId,reviewerId:null,status:'ready',statusLabel:bonus.state==='stale'||bonus.state==='redo'?'꾸러미 다시 올리기':bonus.state==='draft'?'꾸러미 초안':'꾸러미 채우기 전',dueDate:'',createdAt:bonus.since,updatedAt:row.updatedAt,actionLabel:'꾸러미 채우기',actions:[]});
     return items;
   }
   // 항목마다 수정 검토 칸 자료(version · versions · comments · ownerName)를 붙인다. 프로젝트마다 버전과 고객 의견을 한 번만 추린다

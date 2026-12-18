@@ -118,7 +118,9 @@
 //   직원 장면 구성 칸의 1차안 꾸러미와 검수 창(preview-view.mjs · views.mjs · 직원 책상 · slate-screens.css). 목록은 그대로이고 판만 올린다.
 // v107(12-18): 제작 과정 공유 — 제작 중인 방의 단계 띠, 칸마다 작업 자료 넘겨 보기와 크게 보기, 작업 소식 클립(film-views.mjs · room-view.mjs · 직원 책상 · views.mjs · app.mjs · demo-film.mjs ·
 //   film.css · slate-screens.css · i18n/en.mjs). 목록은 그대로이고 판만 올린다.
-const CACHE = 'synk-pulse-shell-v107-make-steps-20261218';
+// v108(12-18): 납품 보너스 꾸러미와 손님 전체 받기 — 상품별 꾸러미 칸 표 bonus-plan.mjs를 더하고, 납품 칸에 전체 받기 줄 · 꾸러미 칸 · 보관 기한 문장(views.mjs · film-views.mjs · room-view.mjs · film-review.mjs · app.mjs · film.css),
+// 직원 데스크에 꾸러미 칸과 채우기 창(직원 데스크 모듈 · slate-screens.css · staff.css)을 둔다.
+const CACHE = 'synk-pulse-shell-v108-bonus-pack-20261218';
 const BASE = '/pulse-app/';
 const FILES = ['production.css','preview.css','production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','index.html','app.css','casting.css','casting-view.mjs','casting-catalog.mjs','films-view.mjs','assets/casting/m03.webp','app.mjs','entry-handoff.mjs','views.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','manifest.webmanifest','assets/brand-pulse.webp','assets/InterTight.woff2','assets/SYNKLatin-Regular.woff2','assets/SYNKLatin-SemiBold.woff2','assets/SYNKLatin-Bold.woff2','assets/DMMono.ttf','assets/stage/hero-camera.webp','assets/stage/stage-strategy.webp','assets/stage/stage-direction.webp','assets/stage/stage-concepts.webp','assets/stage/stage-storyboard.webp','assets/stage/stage-review.webp','assets/stage/stage-history.webp','icons/icon-192.png','icons/icon-512.png'].map(name=>BASE+name);
 // 11-03 아이돌 두 팀 여덟 명 · 12-08 아이돌 2호 두 팀 여덟 명도 셸에 둔다.
@@ -135,6 +137,7 @@ FILES.push(BASE+'persona-view.mjs');
 FILES.push(BASE+'my-models.mjs');
 FILES.push(BASE+'boot-locale.js');
 FILES.push(BASE+'entry-code.mjs');
+FILES.push(BASE+'bonus-plan.mjs');
 FILES.push(BASE+'request-draft.mjs',BASE+'request-draft.css');
 // 미리 받지 않고, 화면이 받을 때 담아 두는 파일(그 뒤로는 끊겨도 그대로 쓴다). 영어 제목 글꼴 B(15KB, 11-11)는 아래 따로 더한다 — 영어 화면에서만 받는다.
 const RUNTIME = ['assets/SUIT.woff2','assets/NotoSerifKR-300.woff2','assets/SYNKSans-pulse-rest.woff2','assets/NotoSerifKR-300-rest.woff2'].map(name=>BASE+name);
