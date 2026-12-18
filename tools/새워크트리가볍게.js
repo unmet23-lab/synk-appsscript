@@ -50,10 +50,10 @@ function 예상무늬() {
   ];
 }
 
-function 이미가볍게인가(폴더) {
+function 이미가볍게인가(폴더, 무늬파일) {
   try {
     if (git(폴더, ['config', '--bool', '--get', 'core.sparseCheckout']) !== 'true') return false;
-    const 파일 = path.resolve(폴더, git(폴더, ['rev-parse', '--git-path', 'info/sparse-checkout']));
+    const 파일 = 무늬파일 || path.resolve(폴더, git(폴더, ['rev-parse', '--git-path', 'info/sparse-checkout']));
     const 무늬 = fs.readFileSync(파일, 'utf8').split(/\r?\n/).filter(Boolean);
     const 예상 = 예상무늬();
     return 무늬.length === 예상.length && 무늬.every((줄, i) => 줄 === 예상[i]);
@@ -143,9 +143,9 @@ function 비영상오리진예약인가(폴더) {
 /** 가볍게 끝낸 비영상 오리진 사본의 1회 표식 — tools/예약사본.js 들기가 읽는다. 그 사본의 git 폴더 안이라 올라가지 않는다 */
 const 가볍게표식이름 = 'synk-light-done';
 
-function 가볍게표식쓰기(폴더) {
+function 가볍게표식쓰기(폴더, 자리) {
   try {
-    const 깃폴더 = path.resolve(폴더, git(폴더, ['rev-parse', '--git-dir']));
+    const 깃폴더 = 자리?.개별 || path.resolve(폴더, git(폴더, ['rev-parse', '--git-dir']));
     fs.writeFileSync(path.join(깃폴더, 가볍게표식이름), `${JSON.stringify({ 시각: new Date().toISOString() })}\n`);
     return true;
   } catch (_) { return false; }   // 표식을 못 써도 훅은 git을 막지 않는다
@@ -155,10 +155,18 @@ function 공용git폴더(폴더) {
   return path.resolve(폴더, git(폴더, ['rev-parse', '--git-common-dir']));
 }
 
-function 기록(폴더, 줄) {
+function 기록(폴더, 줄, 자리) {
   try {
-    fs.appendFileSync(path.join(공용git폴더(폴더), 기록이름), `${JSON.stringify({ 시각: new Date().toISOString(), ...줄 })}\n`);
+    fs.appendFileSync(path.join(자리?.공용 || 공용git폴더(폴더), 기록이름), `${JSON.stringify({ 시각: new Date().toISOString(), ...줄 })}\n`);
   } catch (_) { /* 기록 실패는 넘긴다 — 훅은 git을 막지 않는다 */ }
+}
+
+// 한 번의 훅에서만 경로를 함께 읽는다. 이전 Git이 옵션을 그대로 출력하면 기존 개별 조회로 돌아간다.
+function 훅자리(cwd) {
+  const 경로들 = git(cwd, ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir', '--git-dir', '--git-path', 'info/sparse-checkout']).split(/\r?\n/);
+  if (경로들.length !== 4 || !경로들.every((p) => path.isAbsolute(p))) return null;
+  const [폴더, 공용, 개별, 무늬] = 경로들;
+  return { 폴더, 공용: path.resolve(공용), 개별: path.resolve(개별), 무늬: path.resolve(무늬) };
 }
 
 /** 훅으로 불렸을 때. 늘 결과 객체를 돌려주고 던지지 않는다. */
@@ -166,11 +174,12 @@ async function 훅(args, { cwd = process.cwd(), env = process.env, codexRoot, cl
   const [앞] = args;
   if (env.SYNK_LIGHT_OFF) return { 결과: '끔' };
   if (!/^0+$/.test(String(앞 || ''))) return { 결과: '새 워크트리 아님' };
-  let 폴더;
-  try { 폴더 = git(cwd, ['rev-parse', '--show-toplevel']); } catch (e) { return { 결과: '건너뜀', 이유: e.message }; }
+  let 자리, 폴더;
+  try { 자리 = 훅자리(cwd); } catch { /* 경로별 조회로 다시 확인 */ }
+  try { 폴더 = 자리?.폴더 || git(cwd, ['rev-parse', '--show-toplevel']); } catch (e) { return { 결과: '건너뜀', 이유: e.message }; }
   let mainRoot;
   // 공용 작업본을 모르면 승인 자리를 가릴 수 없다 — 경량화도 복원도 하지 않고 바로 건너뛴다(fail-closed, Astra P1 #2 3차)
-  try { mainRoot = path.dirname(공용찾기(폴더)); } catch (e) { return { 결과: '건너뜀', 이유: `공용 작업본을 찾지 못했다 — ${e.message}`, 폴더 }; }
+  try { mainRoot = path.dirname(자리 && 공용찾기 === 공용git폴더 ? 자리.공용 : 공용찾기(폴더)); } catch (e) { return { 결과: '건너뜀', 이유: `공용 작업본을 찾지 못했다 — ${e.message}`, 폴더 }; }
   if (!대상인가(폴더, { codexRoot, mainRoot })) {
     // 경량화된 사본에서 D: Claude 사본이나 영상 예약 사본을 만들면 Git이 sparseCheckout 설정을 복사할 수 있어 즉시 되살린다(GPT final GA3 · final-r2 GA1 · Astra P1 #2).
     try {
@@ -181,14 +190,14 @@ async function 훅(args, { cwd = process.cwd(), env = process.env, codexRoot, cl
         if (켜짐) {
           const r = await 가볍게({ 저장소: 폴더, 되살림: true, 실행: true });
           const 줄 = { 폴더, 결과: r.결과, 복원: D클로드 ? 'D세션전체유지' : '영상예약전체유지', ...(r.이유 ? { 이유: r.이유 } : {}) };
-          기록(폴더, 줄);
+          기록(폴더, 줄, 자리);
           return 줄;
         }
       }
     } catch (_) { /* 훅은 git을 막지 않는다 */ }
     return { 결과: '대상 아님', 폴더 };
   }
-  if (이미가볍게인가(폴더)) return 경량완료(폴더, '이미 가볍게 함');
+  if (이미가볍게인가(폴더, 자리?.무늬)) return 경량완료(폴더, '이미 가볍게 함', 자리);
   let r;
   try {
     const { 가볍게 } = require('./lib/git-publish-core.cjs');
@@ -197,16 +206,16 @@ async function 훅(args, { cwd = process.cwd(), env = process.env, codexRoot, cl
     r = { 결과: '멈춤', 이유: e.message };
   }
   // 비영상 오리진 사본은 1회 표식을 남긴다 — 뒤에 --되살림으로 꺼낸 미디어를 첫 예약사본.js 들기가 다시 빼지 않게(Astra P2 #1)
-  const 표식 = r.결과 === '가볍게 함' && 비영상오리진예약인가(폴더) ? 가볍게표식쓰기(폴더) : undefined;
+  const 표식 = r.결과 === '가볍게 함' && 비영상오리진예약인가(폴더) ? 가볍게표식쓰기(폴더, 자리) : undefined;
   const 줄 = { 폴더, 결과: r.결과, ...(r.이유 ? { 이유: r.이유 } : {}), ...(r.파일 != null ? { 파일: r.파일, 바이트: r.바이트 } : {}), ...(표식 !== undefined ? { 표식 } : {}) };
-  기록(폴더, 줄);
+  기록(폴더, 줄, 자리);
   return 줄;
 }
 
-function 경량완료(폴더, 결과) {
-  const 표식 = 비영상오리진예약인가(폴더) ? 가볍게표식쓰기(폴더) : undefined;
+function 경량완료(폴더, 결과, 자리) {
+  const 표식 = 비영상오리진예약인가(폴더) ? 가볍게표식쓰기(폴더, 자리) : undefined;
   const 줄 = { 폴더, 결과, ...(표식 !== undefined ? { 표식 } : {}) };
-  기록(폴더, 줄);
+  기록(폴더, 줄, 자리);
   return 줄;
 }
 

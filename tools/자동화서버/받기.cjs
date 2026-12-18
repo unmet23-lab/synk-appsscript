@@ -262,10 +262,24 @@ function 받을목록(entries, c, { 파일상한 = 기본.파일상한, 예산 =
 // ---------- 패치 ----------
 
 // 훅과 외부 프로그램을 끄고 줄끝을 바꾸지 않는다. 패치 내용이 실행될 길을 남기지 않는다.
-function git(dir, args, { input, timeout = 300000 } = {}) {
-  const r = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '-c', 'core.symlinks=false', '-C', dir, ...args],
+function git(dir, args, { input, timeout = 300000, 실행파일 = 'git' } = {}) {
+  const r = spawnSync(실행파일, ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '-c', 'core.symlinks=false', '-C', dir, ...args],
     { input, encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
   return { code: r.status ?? 1, out: r.stdout || '', err: r.stderr || String(r.error?.message || '') };
+}
+
+// Windows의 cmd/git.exe만 시간 초과로 끝나고 checkout 자식이 계속 쓰던 현상 방지.
+// 이 임시 사본의 로컬 명령만 같은 설치본으로 직접 실행한다. fetch와 부분 복제는 SSH용 실행 환경을 유지한다.
+function 이름사본Git(작업본) {
+  if (process.platform !== 'win32' || process.env.GIT_EXEC_PATH) return git;
+  try {
+    const 실행파일 = require('../git-storage-check.cjs').gitExecutable(process.env, false, 작업본);
+    if (실행파일 === 'git') return git;
+    const 로컬 = (dir, args, opts) => git(dir, args, { ...opts, 실행파일 });
+    const 부분 = 로컬(작업본, ['config', '--get-regexp', '^(extensions\\.partialclone|remote\\..*\\.(promisor|partialclonefilter))$']);
+    if (부분.code === 1 && !부분.err && !부분.out) return 로컬;
+  } catch { /* 도구가 없는 사본은 기존 방식 */ }
+  return git;
 }
 
 /** 올리기: 임시 작업본에 있는 origin/master의 바로올리기를 부른다(패치는 글 파일만 바꾸므로 이 코드는 master 그대로다). */
@@ -294,8 +308,15 @@ function 텔레그램(글, { env = process.env, 상태파일, fetchImpl, 대상 
 
 // 글 시험이 읽는 파일은 다 있어야 하므로 큰 그림 폴더만 뺀다(바로올리기 「가볍게」와 같은 폴더).
 // 손글씨이름 후보 장부(몽골 · 5개국 — 12-09)는 희소 체크아웃에서 빠지지 않게 끝에 다시 넣는다(뒤 무늬가 앞 제외를 이긴다).
-const 사본무늬 = ['/*', '!/docs/캐릭터/', '!/docs/홍보물/', '!/docs/라디오/', ...['png', 'jpg', 'webp', 'wav', 'mp3', 'mp4'].map((e) => `!/docs/마케팅/**/*.${e}`),
+const 이름자료무늬 = [...['png', 'jpg', 'webp', 'wav', 'mp3', 'mp4'].map((e) => `!/docs/마케팅/**/*.${e}`),
   '/docs/마케팅/기획장부/손글씨이름_후보.json', '/docs/마케팅/기획장부/손글씨이름_후보_*.json'];
+const 사본무늬 = ['/*', '!/docs/캐릭터/', '!/docs/홍보물/', '!/docs/라디오/', ...이름자료무늬];
+// 손글씨이름수집.js의 제작된이름들에서 읽는 두 종류의 편과 장부를 먼저 꺼낸다.
+// 이미 반영됐거나 거절된 요청은 여기서 끝난다. 실제로 올릴 때는 같은 사본을 원래 범위까지 펼친다.
+const 이름대조무늬 = [
+  ...['', '/docs', '/docs/마케팅', '/docs/마케팅/기획장부'].flatMap((p) => [p + '/.gitattributes', p + '/.gitignore']),
+  '/docs/마케팅/LAB_몽골이름*/', '/docs/마케팅/LAB_손글씨이름*/', ...이름자료무늬,
+];
 
 // 다시 해도 같은 까닭으로 막히는 실패. 그 밖(네트워크 · 시한 · 앞선 push · 잠금)은 다음 회차에 다시 한다(CC2).
 const 잠깐실패 = /ETIMEDOUT|ECONN|ENOTFOUND|timed? ?out|시간 ?(?:을|만)? ?넘|non-fast-forward|fetch first|Could not resolve|unable to access|잠금|\.lock|진행 중/i;
@@ -431,13 +452,16 @@ function 옛사본치우기(c, 지금 = Date.now()) {
   }
   const 목록 = git(c.작업본, ['for-each-ref', '--format=%(refname)', 'refs/synk-auto-pull/']);
   if (목록.code !== 0) return r;
-  const 공용 = git(c.작업본, ['rev-parse', '--git-common-dir']).out.trim();
-  const 공용git = 공용 ? path.resolve(c.작업본, 공용) : null;
+  let 공용git;
   for (const ref of 목록.out.split('\n').map((s) => s.trim()).filter(Boolean)) {
     const 꼬리 = ref.slice('refs/synk-auto-pull/'.length);
     const m = 사본이름꼴.exec(꼬리);
     if (!m || 남은.has(꼬리)) continue;
     let 때 = m[1] ? Number(m[1]) : null;
+    if (때 === null && 공용git === undefined) {
+      const 공용 = git(c.작업본, ['rev-parse', '--git-common-dir']).out.trim();
+      공용git = 공용 ? path.resolve(c.작업본, 공용) : null;
+    }
     if (때 === null && 공용git) { try { 때 = fs.statSync(path.join(공용git, 'refs', 'synk-auto-pull', 꼬리)).mtimeMs; } catch { /* 묶인 ref — 시각을 모르니 둔다 */ } }
     if (때 === null || 지금 - 때 < 옛사본나이ms) continue;
     if (git(c.작업본, ['update-ref', '-d', ref]).code === 0) r.ref.push(꼬리); else r.실패.push(ref);
@@ -654,18 +678,19 @@ function 기본이름합치기(c, v) {
 
     const id = `name-queue-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
     const ref = `refs/synk-auto-pull/${id}`;
-    const ref지우기 = () => git(c.작업본, ['update-ref', '-d', ref]);
+    const 사본git = 이름사본Git(c.작업본);
+    const ref지우기 = () => 사본git(c.작업본, ['update-ref', '-d', ref]);
     const f = git(c.작업본, ['fetch', '-q', '--no-write-fetch-head', 'origin', `+refs/heads/master:${ref}`], { timeout: 180000 });
     if (f.code !== 0) { ref지우기(); return { 결과: '미룸', 까닭: 'FETCH_FAILED' }; }
-    const 머리 = git(c.작업본, ['rev-parse', '--verify', '-q', ref]).out.trim();
+    const 머리 = 사본git(c.작업본, ['rev-parse', '--verify', '-q', ref]).out.trim();
     if (!/^[0-9a-f]{40}$/.test(머리)) { ref지우기(); return { 결과: '미룸', 까닭: 'FETCH_REF' }; }
     const 사본 = path.join(c.자리.사본, id);
     if (fs.existsSync(사본)) 안전사본치우기(c, 사본);
     fs.mkdirSync(c.자리.사본, { recursive: true });
     try {
-      if (git(c.작업본, ['worktree', 'add', '-q', '--no-checkout', '--detach', 사본, 머리]).code !== 0) return { 결과: '미룸', 까닭: 'WORKTREE_FAILED' };
-      if (git(사본, ['sparse-checkout', 'set', '--no-cone', '--stdin'], { input: 사본무늬.join('\n') + '\n' }).code !== 0) return { 결과: '미룸', 까닭: 'SPARSE_FAILED' };
-      if (git(사본, ['checkout', '-q', '-f', '--detach', 머리], { timeout: 900000 }).code !== 0) return { 결과: '미룸', 까닭: 'CHECKOUT_FAILED' };
+      if (사본git(c.작업본, ['worktree', 'add', '-q', '--no-checkout', '--detach', 사본, 머리]).code !== 0) return { 결과: '미룸', 까닭: 'WORKTREE_FAILED' };
+      if (사본git(사본, ['sparse-checkout', 'set', '--no-cone', '--stdin'], { input: 이름대조무늬.join('\n') + '\n' }).code !== 0) return { 결과: '미룸', 까닭: 'SPARSE_FAILED' };
+      if (사본git(사본, ['checkout', '-q', '-f', '--detach', 머리], { timeout: 900000 }).code !== 0) return { 결과: '미룸', 까닭: 'CHECKOUT_FAILED' };
 
       const 수집 = require('../손글씨이름수집.js'); // 이 PC의 도구(장부 검사 · 합치기 규칙을 사본과 같은 판으로)
       const 마케팅폴더 = path.join(사본, 'docs', '마케팅');
@@ -696,8 +721,7 @@ function 기본이름합치기(c, v) {
       // GF2: 이번에 실제로 받아 장부에 더한 키 · 원격에 이미 있던 키만 「본 것」 — 변환에서 거절된 키는 남기지 않아 정정 재전송을 다시 받는다
       const 끝난키 = [];
       let 추가수 = 0;
-      let 바뀜 = false;
-      const 바뀐파일 = [];
+      const 대조파일 = [];
       for (const lang of 언어목록) {
         const { 상대, 후보파일, 원격이력: 그이력 } = 장부들.get(lang);
         const 원격본것 = new Set(그이력);
@@ -730,12 +754,29 @@ function 기본이름합치기(c, v) {
             for (const h of Array.isArray(r?.수락키) ? r.수락키 : []) { 수락.add(h); 끝난키.push(이름캐시키(lang, h)); }
           }
         }
-        const st = git(사본, ['status', '--porcelain=v1', '--', 상대]);
-        if (st.code !== 0) return { 결과: '미룸', 까닭: 'GIT_STATUS_FAILED' };
-        if (st.out.trim()) 바뀐파일.push(상대);
+        대조파일.push(상대);
       }
-      바뀜 = 바뀐파일.length > 0;
+      // 장부마다 Git을 띄우지 않는다. Git의 출력 순서와 무관하게 기존 언어 순서로 올린다.
+      const 변경 = new Set();
+      if (대조파일.length) {
+        const st = 사본git(사본, ['status', '--porcelain=v1', '-z', '--no-renames', '--', ...대조파일]);
+        if (st.code !== 0) return { 결과: '미룸', 까닭: 'GIT_STATUS_FAILED' };
+        for (const 줄 of st.out.split('\0').filter(Boolean)) {
+          if (!대조파일.includes(줄.slice(3))) return { 결과: '미룸', 까닭: 'GIT_STATUS_FAILED' };
+          변경.add(줄.slice(3));
+        }
+      }
+      const 바뀐파일 = 대조파일.filter((p) => 변경.has(p));
+      const 바뀜 = 바뀐파일.length > 0;
       if (바뀜) {
+        // 강제 checkout은 방금 합친 장부를 지운다. 범위만 넓힌 뒤 내용까지 대조하고, 실패 시 이력도 적지 않는다.
+        const 지문 = (p) => sha256(fs.readFileSync(path.join(사본, p)));
+        const 앞 = 바뀐파일.map(지문);
+        const 펼침 = 사본git(사본, ['sparse-checkout', 'set', '--no-cone', '--stdin'], { input: 사본무늬.join('\n') + '\n', timeout: 900000 });
+        if (펼침.code !== 0) return { 결과: '미룸', 까닭: 'CHECKOUT_FAILED' };
+        const 범위 = 사본git(사본, ['sparse-checkout', 'list']);
+        if (범위.code !== 0 || 범위.out.replace(/\r\n/g, '\n').trimEnd() !== 사본무늬.join('\n')
+            || 바뀐파일.some((p, i) => 지문(p) !== 앞[i])) return { 결과: '미룸', 까닭: 'CHECKOUT_FAILED' };
         // 바뀐 후보 장부들만 한 커밋으로 올린다
         const u = c.올리기(사본, 바뀐파일, 바뀐파일.length === 1 && 바뀐파일[0] === 이름장부상대 ? 'chore(lab): 댓글 몽골어 이름 요청 자동 누적' : 'chore(lab): 댓글 이름 요청 자동 누적(다국어)');
         if (!u.ok) {

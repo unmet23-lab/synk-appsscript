@@ -6052,7 +6052,11 @@ test('손글씨이름 후보 받기(12-09 다국어): lang 검증 · 언어별 �
 
   const 빈장부 = (언어) => JSON.stringify({ schema: 'synk-handwriting-name-queue/v1', ...(언어 ? { 언어 } : {}), 설명: '시험', 갱신: '2026-12-08', 후보: [] }, null, 2) + '\n';
   const 상대 = (l) => `docs/마케팅/기획장부/손글씨이름_후보${l === 'mn' ? '' : `_${l}`}.json`;
-  const w = await 세상(t, { [상대('mn')]: 빈장부(null), [상대('en')]: 빈장부('en'), [상대('vi')]: 빈장부('vi') });
+  const 제작기록 = 'docs/마케팅/LAB_몽골이름_시험/게시/준비.json';
+  const 영어기록 = 'docs/마케팅/LAB_손글씨이름_시험_en/게시/준비.json';
+  const w = await 세상(t, { [상대('mn')]: 빈장부(null), [상대('en')]: 빈장부('en'), [상대('vi')]: 빈장부('vi'),
+    [영어기록]: JSON.stringify({ 손글씨이름: { 이름: 'Emma' } }),
+    [제작기록]: JSON.stringify({ 몽골이름: 'Анужин' }), 'docs/마케팅/LAB_몽골이름_시험/영상.mp4': '기존 제외 자료' });
   const 집 = path.join(w.d, 'home'), 로컬 = path.join(w.d, 'local');
   let 원격본문 = Buffer.from(JSON.stringify({ ...감싸([
     항목('1111111111111111', 'Анужин', '아누진'),
@@ -6068,6 +6072,8 @@ test('손글씨이름 후보 받기(12-09 다국어): lang 검증 · 언어별 �
   let 올리기부름 = 0;
   const 올리기목 = (사본, 파일들, 메시지) => {
     올리기부름 += 1;
+    assert.equal(읽(path.join(사본, 'src/a.js')), 'const a = 1;\n', '올리기 전 원래 시험 범위를 펼친다');
+    assert.equal(fs.existsSync(path.join(사본, 'docs/마케팅/LAB_몽골이름_시험/영상.mp4')), false);
     const 내용 = Object.fromEntries(파일들.map((f) => [f, JSON.parse(읽(path.join(사본, ...f.split('/'))))]));
     올려진.push({ 파일들, 메시지, 내용 });
     // GC8: 바뀐 장부 경로 전체를 한 커밋 · 한 푸시로(파일마다 커밋하지 않는다)
@@ -6076,7 +6082,12 @@ test('손글씨이름 후보 받기(12-09 다국어): lang 검증 · 언어별 �
   };
   const 원격커밋수 = () => Number(String(git(w.origin, 'rev-list', '--count', 'master')).trim());
   const 처음커밋수 = 원격커밋수();
-  const 받기돌림 = () => 받기({ 작업본: w.p.repo, 집, 로컬, 읽기: 읽기목, 올리기: 올리기목, 알림: () => ({ ok: true }), 대기패치안함: true });
+  const 펼침기록 = [];
+  const 사본치우기 = (c, dir) => {
+    펼침기록.push([제작기록, 영어기록, 'src/a.js'].map((p) => fs.existsSync(path.join(dir, p))));
+    받기모듈().사본치우기(c, dir);
+  };
+  const 받기돌림 = () => 받기({ 작업본: w.p.repo, 집, 로컬, 사본치우기, 읽기: 읽기목, 올리기: 올리기목, 알림: () => ({ ok: true }), 대기패치안함: true });
 
   const r1 = await 받기돌림();
   assert.equal(r1.코드, 0, JSON.stringify(r1));
@@ -6094,6 +6105,8 @@ test('손글씨이름 후보 받기(12-09 다국어): lang 검증 · 언어별 �
   assert.deepEqual(장부('en').반영이력, ['2222222222222222', '4444444444444444'], '반영이력은 그 언어 장부에만');
   assert.deepEqual(장부('vi').후보.map((x) => [x.이름, x.한글]), [['Linh', '린']]);
   assert.deepEqual(장부('vi').반영이력, ['3333333333333333']);
+  assert.equal(장부('mn').후보[0].제작됨, true, '먼저 꺼낸 제작 기록으로도 중복 제작을 막는다');
+  assert.equal(장부('en').후보.find((x) => x.이름 === 'Emma').제작됨, true);
 
   // 로컬 이력 · 지문을 지워도 각 언어 장부의 원격 반영이력으로 중복 가산 0
   const cfg = 설정({ 작업본: w.p.repo, 집, 로컬 });
@@ -6110,6 +6123,43 @@ test('손글씨이름 후보 받기(12-09 다국어): lang 검증 · 언어별 �
   assert.equal(r3.코드, 1);
   assert.deepEqual(r3.요약.미룸, ['name-queue/requests.json(QUEUE_FILE_MISSING)']);
   assert.equal(올려진.length, 1);
+  assert.deepEqual(펼침기록, [[true, true, true], [true, true, false], [true, true, false]], '중복과 누락은 관련 없는 파일을 풀지 않는다');
+});
+
+test('이름 사본의 상태, 복원, 범위, 장부 중 하나라도 어긋나면 올리기와 이력 기록을 보류한다', async (t) => {
+  const 상대 = 'docs/마케팅/기획장부/손글씨이름_후보.json';
+  const w = await 세상(t, { [상대]: JSON.stringify({ schema: 'synk-handwriting-name-queue/v1', 후보: [] }) });
+  const 작업본 = w.p.repo;
+  // 시험용 모듈만 별도로 읽어 자식 호출 결과를 바꾼다. 원래 모듈과 실행기는 호출 전에 복원한다.
+  const id = require.resolve('../tools/자동화서버/받기.cjs'), 기존 = require.cache[id];
+  let 받기판, 실패, checkout, 올림 = 0;
+  const 목 = t.mock.method(require('node:child_process'), 'spawnSync', (exe, args, 옵션) => {
+    const r = spawnSync(exe, args, 옵션);
+    if (args.includes('checkout')) checkout = exe;
+    if (args.includes('status') && 실패 === '상태') r.stdout = ' M src/a.js\0';
+    if (args.includes('sparse-checkout') && args.includes('set') && 옵션.input.startsWith('/*\n') && 실패 === '복원') r.status = 1;
+    if (args.includes('sparse-checkout') && args.includes('list')) {
+      if (실패 === '범위') r.stdout = '/docs/\n';
+      if (실패 === '장부') fs.appendFileSync(path.join(args[args.indexOf('-C') + 1], 상대), ' ');
+    }
+    return r;
+  });
+  try { delete require.cache[id]; 받기판 = 받기모듈(); } finally {
+    목.mock.restore();
+    if (기존) require.cache[id] = 기존; else delete require.cache[id];
+  }
+  const c = 받기판.설정({ 작업본, 집: w.d, 로컬: w.d, 올리기: () => { 올림++; return { ok: true }; } });
+  const 본체 = process.platform === 'win32' && !process.env.GIT_EXEC_PATH
+    ? require('../tools/git-storage-check.cjs').gitExecutable(process.env, false, 작업본) : 'git';
+  for (실패 of ['상태', '복원', '범위', '장부']) {
+    if (실패 === '장부') git(작업본, 'config', 'remote.origin.promisor', 'false');
+    checkout = null;
+    const r = 받기판.기본이름합치기(c, { items: [{ keyHash: '1111111111111111', date: '2026-12-08', 이름: 'Анужин', 한글: '아누진', 음절: ['아', '누', '진'] }] });
+    assert.deepEqual(r, { 결과: '미룸', 까닭: 실패 === '상태' ? 'GIT_STATUS_FAILED' : 'CHECKOUT_FAILED' }, 실패);
+    assert.equal(checkout, 실패 === '장부' ? 'git' : 본체, '부분 복제 설정이 있으면 기존 실행기를 유지한다');
+    assert.equal(올림, 0);
+    assert.equal(fs.existsSync(c.자리.이름이력), false);
+  }
 });
 
 test('GE2 — 원격 후보 장부 항목이 손상(요청수 「1,234」)이면 덮어쓰지 않고 미룬다', async (t) => {
