@@ -9,6 +9,7 @@ import { 코드자리, 원자쓰기, 무작위, 회차표, iso, 한줄, 읽기JS
 import { 가리기 } from './가리기.mjs';
 import { 공식근거인가, 전날, 마감인용 } from './거르기.mjs';
 import 판단연결 from '../../lib/판단모델연결.js';
+import {남은판정,부분이름} from './부분판정.mjs';
 
 export const 묶음크기 = 20;
 export const 판정스키마파일 = path.join(코드자리, '판정스키마.json');
@@ -51,10 +52,10 @@ export function 눈가림(card) {
 }
 
 /** 묶음 하나를 쓴다 → batchId. 보낸 때의 카드 내용 해시(contentSha)를 함께 적는다 — 답이 오기 전에 내용이 바뀐 카드는 그 답을 받지 않고 다시 묶는다. */
-export function 묶음쓰기(뿌리, { section, cards, criteria, cases, live, now }) {
+export function 묶음쓰기(뿌리, { section, cards, criteria, cases, live, now, 부분=new Map() }) {
   const batchId = `${section}-${회차표(now)}${String(new Date(now).getUTCSeconds()).padStart(2, '0')}-${무작위(4)}`;
   const contentSha = Object.fromEntries(cards.map((c) => [c.id, c.contentSha ?? null]));
-  const body = { schema: 묶음꼴, batchId, section, createdAt: iso(now), criteria, cases, live, cards: cards.map(눈가림), contentSha, ...(cards.some(c=>c.triage) && {triaged:true}) };
+  const body = { schema: 묶음꼴, batchId, section, createdAt: iso(now), criteria, cases, live, cards: cards.map(c=>Object.hasOwn(부분이름,부분.get(c.id))?{...눈가림(c),part:부분.get(c.id)}:눈가림(c)), contentSha, ...(cards.some(c=>c.triage) && {triaged:true}) };
   폴더(묶음자리(뿌리));
   원자쓰기(path.join(묶음자리(뿌리), batchId + '.json'), body);
   return batchId;
@@ -116,7 +117,7 @@ export function 판정프롬프트(batch, 지금 = Date.now()) {
   const 예 = batch.cases?.length ? batch.cases.map((c) => `- ${c.title}: 걸렀던 까닭 「${c.reason || '까닭 없음'}」 → 사람이 「${c.status}」로 살림${c.note ? `(메모: ${c.note})` : ''}`).join('\n') : '(아직 없음)';
   const 값 = {
     칸: batch.section, 오늘: 서울날(지금), 어제: 전날(서울날(지금)), 조건표: batch.criteria || '(조건표 없음)', 잘못거른예: 예,
-    살아있는카드: JSON.stringify(batch.live || []), 카드: JSON.stringify(batch.cards),
+    살아있는카드: JSON.stringify(batch.live || []), 카드: 남은판정(batch.cards).글,
   };
   return 틀.replace(/\{\{(칸|오늘|어제|조건표|잘못거른예|살아있는카드|카드)\}\}/g, (_, k) => String(값[k]));
 }
@@ -291,7 +292,10 @@ export async function 운영선판정(batch, options) {
   const results = resolved.filter(r => {
     if (!r.dupOf) return true;
     const a = 원본.get(r.id), b = 원본.get(r.dupOf);
-    return a?.title && a.url && b && isDeepStrictEqual({ ...a, id: b.id }, b);
+    if(!a?.title || !a.url || !b)return false;
+    // 분야를 맡겼는지는 공고의 내용이 아니다. 한쪽만 보류됐어도 동일한 원문은 한 번만 판정한다.
+    const {part:분야A,...원문A}=a, {part:분야B,...원문B}=b;
+    return isDeepStrictEqual({ ...원문A, id: b.id }, 원문B);
   });
   // 공모 조건, 마감, 이전에 사람이 살린 예나 중복 대조가 걸린 원문은 한 줄 적합도 점수로 걸러내지 않는다.
   let provider, reason;

@@ -17,7 +17,7 @@ export function 검증필요(cards,now){
   });
 }
 
-function 회차집계(회차){
+function 회차집계(회차,now){
   const rows=[];
   let 미완료=0,누락=0;
   for(const list of 회차.values()){
@@ -28,15 +28,27 @@ function 회차집계(회차){
     const upper=new Map();
     let saved=0;
     for(const {t,자동,c} of list){
+      if(t.fieldMatch===true)m.분야일치++;
+      if(t.fieldMatch===false)m.분야불일치++;
       if(자동){m.자동++;m.반영++;saved++;}
-      else if(t.upper && c.contentSha===c.judgedSha && ['pass','filtered'].includes(c.screen.status)){
-        upper.set(t.upper.id,t.upper);saved++;
+      else if(t.upper && c.contentSha && c.contentSha===c.judgedSha && ['pass','filtered'].includes(c.screen.status)){
+        if(!upper.has(t.upper.id)||t.upper.usedPart)upper.set(t.upper.id,t.upper);
+        saved++;
+        if(t.reason==='part' && t.fieldMatch===true && t.upper.usedPart===true && c.screen.by===t.upper.by){
+          m.부분반영++;
+          const at=Date.parse(c.decision?.decidedAt);
+          if(!c.decisionConflict && at>=Date.parse(c.screen.at) && at>=Date.parse(t.at) && at<=now){
+            if(c.decision.status==='써 봄')m.부분직접사용++;
+            if(c.decision.status==='써 볼 것')m.부분사용예정++;
+          }
+        }
         if(typeof t.match==='boolean'){m.비교++;if(!t.match)m.불일치++;}
       }
-      if(t.reason==='uncertain')m.보류++;
+      if(t.reason==='uncertain'||t.reason==='conflict')m.보류++;
     }
     m.상위=upper.size;
     for(const u of upper.values()){
+      if(Number.isSafeInteger(u.bytesSaved)&&u.bytesSaved>0)m.상위감소바이트+=u.bytesSaved;
       if(Number.isSafeInteger(u.ms))m.상위ms=Math.max(m.상위ms,u.ms);
       else m.상위누락++;
       // 여러 묶음이 겹치면 가장 오래 걸린 묶음의 시간만 쓴다.
@@ -88,5 +100,5 @@ export function 사용집계(stores,now) {
     }
   }
   for(const r of [전체,...Object.values(일별)]) if(r.분류완료) r.분류비율=r.자동/r.분류완료;
-  return {판:1,시각:iso(now),시작,끝:서울날(now),전체,일별,효율:회차집계(회차)};
+  return {판:1,시각:iso(now),시작,끝:서울날(now),전체,일별,효율:회차집계(회차,now)};
 }

@@ -42,10 +42,10 @@ function 원본대조(batch, reply) {
 
 // 앞 조각에서 통과한 카드만 다음 조각의 대조 대상으로 삼는다.
 // 미판정 카드나 걸러진 카드를 근거로 서로를 중복 처리하는 일을 막는다.
+export const 조각크기 = n => n > 0 ? Math.ceil(n / Math.ceil(n / 8)) : 0;
 function 조각(input, results) {
   const start = results.length;
-  const n = input.cards.length;
-  const size = Math.ceil(n / Math.ceil(n / 8));
+  const size = 조각크기(input.cards.length);
   const passed = new Set(results.filter(r => r.verdict === 'pass' && r.dupOf === null).map(r => r.id));
   const other = input.cards.slice(0, start).filter(c => passed.has(c.id))
     .map(({ id, title, organizer, deadline, round }) => ({ id, title, organizer, deadline, round }));

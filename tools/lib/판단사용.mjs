@@ -121,7 +121,9 @@ export function 효율문구(v){
   const pair=total('차이','시간쌍'), priced=total('차이','원가쌍'),paid=total('차이','청구쌍');
   const change=(x,unit)=>Math.abs(x).toFixed(unit==='초'?1:5)+unit+(x>=0?' 감소':' 증가');
   const 분류생략=sets.flatMap(x=>Object.entries(x.업무??{})).reduce((n,[업무,m])=>n+(['content','benchmark','info','광고','영상','공개분류'].includes(업무)?m.생략:0),0);
-  return ' 최근 14일 공개 분류로 상위 요청 '+분류생략+'회 생략, 그 외 선검사와 규칙으로 '+(total('전체','생략')-분류생략)+'회 생략. 대조 '+total('전체','비교')+'건 중 불일치 '+total('전체','불일치')+'건. '+
+  const parts=v.수집?.효율?.전체;
+  const 부분문구=parts?.부분반영!=null?' 공모와 토론 분야 일치 '+parts.분야일치+'건, 불일치 '+parts.분야불일치+'건, 상위 검토에 반영 '+parts.부분반영+'건, 이 중 사용 예정 '+parts.부분사용예정+'건, 직접 사용 '+parts.부분직접사용+'건. 상위 입력 '+parts.상위감소바이트+'바이트 감소.':'';
+  return 부분문구+' 최근 14일 공개 분류로 상위 요청 '+분류생략+'회 생략, 그 외 선검사와 규칙으로 '+(total('전체','생략')-분류생략)+'회 생략. 대조 '+total('전체','비교')+'건 중 불일치 '+total('전체','불일치')+'건. '+
     (pair?'같은 규모 '+pair+'쌍에서 모델 처리 시간 '+change(total('차이','소요차이ms')/1000,'초')+'. ':'시간 비교 표본 수집 중. ')+
     (priced?'단가 기준 '+change(total('차이','단가차이USD'),'달러')+'. ':'')+
     (paid?'API에서 확인한 요청별 금액 차이 '+change(total('차이','실제청구절감USD'),'달러')+'.':'실제 청구 차이는 미확인.')+

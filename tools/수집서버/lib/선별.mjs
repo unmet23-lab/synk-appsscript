@@ -11,7 +11,9 @@ import { 카드맞추기 } from './카드검사.mjs';
 import { 합치기, 따라가기, 내용해시, 자리색인, 이웃찾기, 앞판정정채우기 } from './맞추기.mjs';
 import { 근거확인기, 카드들확인, 확인끝났나 } from './근거확인.mjs';
 import { 일단계 } from './거르기.mjs';
-import { 분류, 분류지문 } from './공개분류.mjs';
+import { 전달자료, 조각크기 } from './예비판정.mjs';
+import { 남은판정 } from './부분판정.mjs';
+import { 분류, 분류지문, 공개분류켜짐 } from './공개분류.mjs';
 import { 사용집계, 검증필요 } from './분류실적.mjs';
 import * as 판정 from './판정.mjs';
 import { 판만들기 } from './판만들기.mjs';
@@ -225,6 +227,27 @@ function 안쓴카드(cards, aliases, id) {
   return 앞?.decision?.status === '안 씀' ? 앞 : null;
 }
 
+// 예비 담당은 자료를 가린 뒤 작은 묶음으로 검토한다. 원래 한 묶음에서 절약이 나도
+// 개별 요청이 짧아지지 않으면 그 요청에는 분야가 들어가지 않는다.
+export function 부분사용(batch, 출처, 담당) {
+  const cards=batch.cards.filter(c=>!출처.has(c.id));
+  const 쓴분야=new Map();
+  let 절약=0;
+  if(cards.some(c=>c.part)){
+    const 예비=담당==='Muse'||담당==='Grok';
+    const rows=예비?전달자료({...batch,cards}).input.cards:cards;
+    const size=예비?조각크기(rows.length):rows.length;
+    for(let i=0;i<rows.length;i+=size){
+      const chunk=rows.slice(i,i+size);
+      const r=남은판정(chunk);
+      if(!r.수)continue;
+      절약+=r.절약;
+      chunk.forEach((c,j)=>{if(c.part)쓴분야.set(cards[i+j].id,c.part);});
+    }
+  }
+  return {쓴분야,절약};
+}
+
 /** 판정 답 하나를 카드에 반영한다 → 지울 묶음 id. batchId가 묶음 id 꼴이 아니면 아무것도 하지 않는다. */
 function 판정받기(뿌리, ans, stores, aliases, now) {
   if (!ans || ans.schema !== 판정.답꼴 || !판정.묶음id인가(ans.batchId) || !stores[ans.section]) return null;
@@ -236,6 +259,7 @@ function 판정받기(뿌리, ans, stores, aliases, now) {
     const 답들 = 판정.판정답맞추기(ans, batch);
     const 담당 = ['Grok', 'Muse'].includes(ans.model) ? ans.model : 'GPT';
     const 출처 = new Map((Array.isArray(ans.results) ? ans.results : []).filter(r => r?.by === 'L0' || r?.by === 'L1').map(r => [r.id, r.by]));
+    const {쓴분야,절약}=부분사용(batch,출처,담당);
     const 가리킴 = new Map(답들.map((r) => [r.id, r.dupOf]));
     // 이번 묶음의 다른 카드를 가리킨 답은 그 카드의 답 뒤에 본다 — 그 카드가 「안 씀」 카드와 같아 걸러지면 함께 거른다(여럿이 이어져도 끝에서부터).
     const 깊이 = (r) => { let n = 0; for (let d = r.dupOf; 가리킴.has(d) && n <= 답들.length; d = 가리킴.get(d)) n += 1; return n; };
@@ -257,7 +281,8 @@ function 판정받기(뿌리, ans, stores, aliases, now) {
       }
       if(card.triage?.run && card.triage.hash===분류지문(card)){
         const elapsed=Date.parse(ans.finishedAt)-card.triage.queuedAt;
-        card.triage.upper={id:ans.batchId,ms:Number.isSafeInteger(elapsed)&&elapsed>=0&&elapsed<=3*시간?elapsed:null,by:담당};
+        card.triage.upper={id:ans.batchId,ms:Number.isSafeInteger(elapsed)&&elapsed>=0&&elapsed<=3*시간?elapsed:null,by:담당,
+          ...(쓴분야.has(r.id)&&쓴분야.get(r.id)===card.triage.part&&{usedPart:true,bytesSaved:절약})};
         if(card.triage.reason==='audit'&&!출처.has(r.id))card.triage.match=card.screen.status===card.triage.suggestion;
       }
       card.judgedSha = card.contentSha;
@@ -462,12 +487,14 @@ export async function 선별돌리기(옵션 = {}) {
     if (!보낼.length || !남은묶음자리) continue;
     const 예 = 잘못거른예(뿌리, 칸);
     const 기준 = 조건표(칸);
+    const env=옵션.공개분류?.env??process.env;
+    const 검증중단=옵션.공개분류?.효율우선!==true||!공개분류켜짐(env)||검증필요(cards,now);
     if (옵션.공개분류) {
       const 전 = 보낼.length;
       try {
         보낼 = await 분류({ section:칸, cards:보낼, all:Object.values(cards), criteria:기준, cases:예, now,
           decide:옵션.공개분류.decide, env:옵션.공개분류.env, 묶음크기:판정.묶음크기,
-          효율우선:옵션.공개분류.효율우선===true, 검증중:검증필요(cards,now) });
+          효율우선:옵션.공개분류.효율우선===true, 검증중:검증중단 });
       } catch {
         // 이미 확정된 항목은 다시 묻지 않는다.
         보낼 = 보낼.filter(c => c.screen?.status==='pending');
@@ -487,7 +514,9 @@ export async function 선별돌리기(옵션 = {}) {
       for (const id of new Set(이번.flatMap((c) => c.related || []))) if (!이번id.has(id) && cards[id] && !견줄.includes(cards[id])) 견줄.push(cards[id]);
       const live = 견줄.map((c) => ({ id: c.id, title: c.title, organizer: c.organizer, deadline: c.deadline }));
       const queuedAt=Date.now();
-      const batchId = 판정.묶음쓰기(뿌리, { section: 칸, cards: 이번, criteria: 기준, cases: 예, live, now });
+      const 부분=new Map(이번.filter(c=>c.triage?.reason==='part'&&c.triage.run&&c.triage.hash===분류지문(c)&&!검증중단)
+        .map(c=>[c.id,c.triage.part]));
+      const batchId = 판정.묶음쓰기(뿌리, { section: 칸, cards: 이번, criteria: 기준, cases: 예, live, now, 부분 });
       for (const c of 이번) {
         c.batch = batchId; c.batchAt = iso(now);
         if(c.triage?.run)c.triage.queuedAt??=queuedAt;
