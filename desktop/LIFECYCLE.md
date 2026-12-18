@@ -143,6 +143,8 @@ Windows x64에서 사용한 창을 트레이로 닫으면 같은 창과 작성 �
 
 0.4.11처럼 하위 앱의 공통 변경도 반영할 때는 `refreshBundledClients: {version: <같은 새 버전>}`을 넣는다. `build-child-release.cjs`는 승인된 기존 WORLD·워크스페이스 ASAR에서 시작해 위치 확인 코드·Mac 아이콘·버전 메타데이터만 이식한다. 워크스페이스에는 「저장하지 않은 작업」 확인(`apply-child-exit-guard-overlay.cjs` — 진입 파일 두 줄과 `src/draft-exit.cjs`, 2026-10-31)도 얹는다. 그래서 `desktop/src`를 고쳐도 하위 앱 창에는 이 얹기에 든 것만 실린다. 다른 원문과 Windows ICO는 바이트 대조하고, Windows 하위 설치기에도 같은 Signal 엔진을 컴파일한다. 새 설치파일·실행 파일·ASAR pin을 부모에 넣되 이미 설치된 구버전의 승인 pin도 유지한다.
 
+2026-12-18부터 플랫폼은 하위 앱 설치 파일을 싣지 않는다. Workspace(11-23)에 이어 WORLD도 거둬(결정 12-18) `build-platform-release.cjs`의 `BUNDLED_CHILDREN`이 비었고, 바탕 설치본의 두 앱 줄은 실행 정보의 판 목록에서 모두 빠진다. 그래서 정의에 `refreshBundledClients`를 넣지 않는다(넣어도 다시 지을 하위 앱이 없어 아무 일도 하지 않는다). 판 원천 가지(`pc-release`)로 짓는 판은 `unified/tools`의 `build-platform-release.cjs`와 `mac-icon-native-qa.cjs`가 이 판이어야 한다.
+
 ```powershell
 $releaseWork = '<새 작업 폴더>'
 node desktop/tools/freeze-platform-release.cjs --source=desktop "--out=$releaseWork/frozen" "--definition=$releaseWork/release-definition.json"

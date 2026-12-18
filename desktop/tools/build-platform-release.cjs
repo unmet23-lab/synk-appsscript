@@ -16,14 +16,17 @@ const isShortformTarget=(platform,arch)=>(platform==='win32'&&arch==='x64')||(pl
 // GA9: 깨진 심볼릭 링크도 '있음'으로 본다(fs.existsSync는 링크 대상을 따라가 깨진 링크를 없다고 한다)
 const existsEntry=p=>{try{fs.lstatSync(p);return true;}catch(e){if(e?.code==='ENOENT')return false;throw e;}};
 const assert=(value,message)=>{if(!value)throw Error(message);};
-// 플랫폼이 싣는 하위 앱 설치 파일. 따로 설치하는 Workspace 앱(messenger)은 11-23에 거뒀다(4단계 구현 설계 14절).
-// 고정 바탕 설치본에는 아직 Workspace 설치 파일이 있어도 옮겨 싣지 않고, 실행 정보의 판 목록에서도 Workspace 줄을 모두 뺀다
-const BUNDLED_CHILDREN=Object.freeze(['world']),RETIRED_CHILDREN=Object.freeze(['messenger']);
-// 바탕 실행 정보의 판 목록에서 실을 하위 앱 설치 파일을 고르고, 거둔 앱의 줄(설치 파일과 옛 판 승인 모두)을 뺀 목록을 돌려준다
+// 플랫폼이 싣는 하위 앱 설치 파일. 따로 설치하는 Workspace 앱(messenger)은 11-23에(4단계 구현 설계 14절), WORLD 앱(world, 화면 이름 SYNK LEVEL)은
+// 12-18에 거둬(결정 12-18) 지금은 싣는 하위 앱이 없다. 고정 바탕 설치본에는 아직 두 앱의 설치 파일이 있어도 옮겨 싣지 않고, 실행 정보의 판 목록에서도
+// 두 앱의 줄(설치 파일과 옛 판 승인 모두)을 뺀다. 그래서 깔린 WORLD 하위 앱이 있어도 플랫폼에는 믿을 판이 없어 「판 없음」(RELEASE_UNAVAILABLE)으로 보고
+// 띄우지 않는다. 앱 쪽 INSTALLABLE_CLIENTS(catalog.cjs)는 설치 기계와 그 시험이 쓰는 실제 하위 앱으로 'world'를 남겨 둔다
+const BUNDLED_CHILDREN=Object.freeze([]),RETIRED_CHILDREN=Object.freeze(['messenger','world']);
+// 바탕 실행 정보의 판 목록에서 실을 하위 앱 설치 파일을 고르고, 거둔 앱의 줄(설치 파일과 옛 판 승인 모두)을 뺀 목록을 돌려준다.
+// 바탕에 모르는 하위 앱이나 같은 앱의 설치 파일이 둘 있거나, 실을 하위 앱의 설치 파일이 없으면 멈춘다
 function selectBundledChildren(releases){
   assert(Array.isArray(releases),'Baseline releases missing');
-  const pinned=releases.filter(row=>row?.installer);
-  assert(pinned.length>=1&&pinned.length<=2&&pinned.some(row=>row.id==='world')&&pinned.every(row=>[...BUNDLED_CHILDREN,...RETIRED_CHILDREN].includes(row.id))&&new Set(pinned.map(row=>row.id)).size===pinned.length,'Expected the WORLD child installer');
+  const pinned=releases.filter(row=>row?.installer),known=[...BUNDLED_CHILDREN,...RETIRED_CHILDREN];
+  assert(pinned.every(row=>known.includes(row.id))&&new Set(pinned.map(row=>row.id)).size===pinned.length&&BUNDLED_CHILDREN.every(id=>pinned.some(row=>row.id===id)),'Unexpected child installers in the baseline');
   return {children:pinned.filter(row=>BUNDLED_CHILDREN.includes(row.id)),releases:releases.filter(row=>!RETIRED_CHILDREN.includes(row?.id))};
 }
 const sha=file=>{const hash=crypto.createHash('sha256'),buffer=Buffer.allocUnsafe(8<<20),fd=fs.openSync(file,'r');try{let count;while((count=fs.readSync(fd,buffer,0,buffer.length,null))>0)hash.update(buffer.subarray(0,count));}finally{fs.closeSync(fd);}return hash.digest('hex');};
@@ -278,7 +281,7 @@ async function buildTarget(options){
     if(options.electronChecksums){const name='electron-v'+spec.electronVersion+'-win32-x64.zip',line=fs.readFileSync(options.electronChecksums,'utf8').split(/\r?\n/).find(row=>row.endsWith(' '+name)||row.endsWith(' *'+name));assert(line,'Electron official checksum missing');const expected=line.split(/\s+/)[0],cache=path.join(process.env.LOCALAPPDATA,'electron/Cache'),zips=fs.readdirSync(cache).map(dir=>path.join(cache,dir,name)).filter(file=>fs.existsSync(file));assert(zips.length&&zips.every(file=>sha(file)===expected),'Cached Electron checksum mismatch');config.electronDownload={isVerifyChecksum:false};}
   }else{
     const background=path.resolve(options.background||path.join(builder,'mac-dmg-signal/background.png'));assert(fs.existsSync(background),'Signal background required');
-    config.mac={target:[{target:'dmg',arch:[arch]}],icon:path.join(stage,'assets/platform.icns'),category:'public.app-category.productivity',minimumSystemVersion:'13.0',identity:'-',hardenedRuntime:false,preAutoEntitlements:false,gatekeeperAssess:false,strictVerify:true,notarize:false,signIgnore:['/Contents/Resources/clients/world\\.dmg$']};
+    config.mac={target:[{target:'dmg',arch:[arch]}],icon:path.join(stage,'assets/platform.icns'),category:'public.app-category.productivity',minimumSystemVersion:'13.0',identity:'-',hardenedRuntime:false,preAutoEntitlements:false,gatekeeperAssess:false,strictVerify:true,notarize:false,signIgnore:[]};
     // 동봉 공식 Node(이미 Apple 공증됨)는 다시 서명하지 않는다(GC2)
     config.mac.signIgnore.push(MOTIF_NODE_MAC_SIGN_IGNORE);
     // 동봉 숏폼 ffmpeg · ffprobe(각자 ad-hoc 서명)와 shortform-maclock도 다시 서명하지 않는다(봉인 SHA-256 유지)
@@ -333,4 +336,4 @@ async function buildTarget(options){
   const report={ok:true,schemaVersion:1,product:'platform',channel:spec.channel,version:spec.version,releaseId:spec.releaseId,buildId:spec.buildId,builtAt:new Date().toISOString(),sourceHash:spec.sourceHash,artifact:descriptor,artifactFile:artifact,memberCount,bundled:children.map(child=>({id:child.id,version:child.version,platform:child.platform,arch:child.arch,installer:child.installer,asarSHA256:child.asarSHA256})),metadata,unsignedPreview:platform==='win32',adHocSigned:platform==='darwin',notarized:false,installedStateTouched:false,published:false};json(path.join(out,'build-report.json'),report);json(path.join(out,'artifact.json'),descriptor);fs.writeFileSync(path.join(out,'SHA256SUMS.txt'),descriptor.sha256+'  '+path.basename(artifact)+'\n');validateSnapshot(root);return report;
 }
 if(require.main===module){const options={};for(const arg of process.argv.slice(2)){const match=/^--([a-z-]+)=(.+)$/.exec(arg);assert(match,'Unsupported argument');options[match[1].replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase())]=match[2];}buildTarget(options).then(report=>console.log(JSON.stringify(report))).catch(error=>{console.error(error.stack);process.exitCode=1;});}
-module.exports={buildTarget,readFrozenMotifNodePins,readFrozenShortformFfmpegPins,resolveReleaseMotifNode,prepareReleaseMotifNode,prepareReleaseShortformFfmpeg,verifyDeliveredRuntime,verifyDeliveredMaclockRuntime,verifyMountedRuntimeJson,prepareTargetPcAuditNative,mailSendFromEnv,validateSnapshot,verifyArchive,verifySignalPackage,removeRetiredAuthClients,selectBundledChildren,BUNDLED_CHILDREN,sha,command};
+module.exports={buildTarget,readFrozenMotifNodePins,readFrozenShortformFfmpegPins,resolveReleaseMotifNode,prepareReleaseMotifNode,prepareReleaseShortformFfmpeg,verifyDeliveredRuntime,verifyDeliveredMaclockRuntime,verifyMountedRuntimeJson,prepareTargetPcAuditNative,mailSendFromEnv,validateSnapshot,verifyArchive,verifySignalPackage,removeRetiredAuthClients,selectBundledChildren,BUNDLED_CHILDREN,RETIRED_CHILDREN,sha,command};
