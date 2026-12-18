@@ -107,6 +107,8 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
     canRead(){const live=project()?.studio?.request;return features()?.requestRead===true&&(!live||live.status==='writing');},
     pageRead:request?.read&&typeof request.read==='object'?request.read:null,
     async read(input,{signal}={}){const result=await send('/pulse/api/studio/request-read',{csrf:csrf(),body:{...input,locale:locale()},signal});accept(result);return {read:result.read||null,files:(result.files||[]).map(file=>({...file,preview:assetPreview(file)})),dropped:Array.isArray(result.dropped)?result.dropped:[]};},
+    // 멈춘 읽기를 서버와 맞춘다: 프로젝트를 다시 읽어 지금 서버에 선 읽기와 그 쪽 사진을 돌려준다.
+    async readState(){accept(await send('/pulse/api/project'));const request=project().studio?.request;return {read:request?.read&&typeof request.read==='object'?request.read:null,files:(request?.files||[]).filter(file=>file?.source==='page').map(file=>({...file,preview:assetPreview(file)}))};},
     async upload(slot,file,onProgress){const result=await uploadWithProgress('/pulse/api/studio/request-file',file,{csrf:csrf(),slot,onProgress});accept(result);return {...result.file,preview:assetPreview(result.file)};},
     async remove(id){accept(await send(`/pulse/api/studio/request-file/${encodeURIComponent(id)}`,{method:'DELETE',csrf:csrf()}));},
     async submit(values){const result=await act('request_submit',{answers:answersForServer(values)}),pay=result.project.studio.request?.payment;return {number:result.project.studio.request?.number||'',at:result.project.updatedAt,link:'',paidDue:pay?.status==='confirmed'&&pay.dueDate?pay.dueDate:'',prepaid:pay?.status==='confirmed'&&pay.channel==='kmong'&&pay.prepaid===true};},

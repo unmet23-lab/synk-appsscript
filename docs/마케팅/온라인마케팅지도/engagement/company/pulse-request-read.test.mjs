@@ -2,7 +2,7 @@
 // 설계: docs/디자인/PULSE_의뢰서_퀀텀점프_20261214/라이브_설계.md 3절. 네트워크는 쓰지 않는다(쪽 · 사진 · AI 모두 바꿔 끼운다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPulseRequestReader,cleanAi,pageFacts,noteFacts,plainRec,priceText,READ_MODEL,ROSTER_IDS,READ_SCENES} from './pulse-request-read.mjs';
+import {createPulseRequestReader,cleanAi,pageFacts,noteFacts,plainRec,priceText,READ_MODEL,ROSTER_IDS,READ_SCENES,READ_LIMITS} from './pulse-request-read.mjs';
 
 const LD=JSON.stringify({'@context':'https://schema.org','@type':'Product',name:'우드 오 드 퍼퓸 50ml',brand:{'@type':'Brand',name:'ONDO'},
   description:'6시간 넘게 은은하게 남는 우드 향. 가까이 올수록 따뜻한 향',image:['https://shop.example.com/p/1.jpg','/p/2.jpg'],
@@ -335,11 +335,20 @@ test('read: 부른 쪽이 그만두면(signal) 하루 상한을 쓰지 않고 AI
   const reader=createPulseRequestReader({env:{PULSE_READ_ANTHROPIC_API_KEY:KEY},fetchImpl:async()=>{called++;return {ok:false,status:500,json:async()=>({})};},fetchPage:async()=>{stop.abort();return PAGE;},fetchImage:async()=>{shots++;return JPEG();}});
   const got=await reader.read({url:PAGE.url,spend:()=>{spent++;return true;},signal:stop.signal});
   assert.equal(called,0);assert.equal(spent,0);assert.equal(shots,0);assert.equal(got.read.ai,false);assert.deepEqual(got.photos,[]);
-  const later=new AbortController();let seen=null;
-  const slow=createPulseRequestReader({env:{PULSE_READ_ANTHROPIC_API_KEY:KEY},fetchImpl:(url,init)=>{seen=init.signal;return new Promise((done,fail)=>init.signal.addEventListener('abort',()=>fail(new Error('aborted'))));},fetchPage:async()=>PAGE,fetchImage:async()=>JPEG()});
+  // 이미 그만둔 읽기는 쪽도 열지 않는다(카본 2회차 A4).
+  let opened=0;const quiet=createPulseRequestReader({env:{PULSE_READ_ANTHROPIC_API_KEY:KEY},fetchImpl:async()=>{called++;return {ok:false,status:500,json:async()=>({})};},fetchPage:async()=>{opened++;return PAGE;},fetchImage:async()=>{shots++;return JPEG();}});
+  const gone=await quiet.read({url:PAGE.url,spend:()=>{spent++;return true;},signal:AbortSignal.abort()});
+  assert.equal(opened,0);assert.equal(called,0);assert.equal(spent,0);assert.equal(gone.read.ok,false);
+  // 사진 받기는 그만둘 때까지(또는 2초) 매달려 있다: 묻는 중 그만두면 사진 받기도 그 자리에서 끊겨야 한다(2회차 CA2).
+  const later=new AbortController(),signals=[];let seen=null;
+  // 한 번에 한 장씩 받게 해(images:1) 그만둔 뒤 다음 후보로 넘어가지 않는지도 잰다.
+  const slow=createPulseRequestReader({env:{PULSE_READ_ANTHROPIC_API_KEY:KEY},limits:{...READ_LIMITS,images:1},fetchImpl:(url,init)=>{seen=init.signal;return new Promise((done,fail)=>init.signal.addEventListener('abort',()=>fail(new Error('aborted'))));},fetchPage:async()=>PAGE,
+    fetchImage:(url,{signal}={})=>{signals.push(signal);return new Promise(done=>{const timer=setTimeout(()=>done(null),2000);signal?.addEventListener('abort',()=>{clearTimeout(timer);done(null);});});}});
   const pending=slow.read({url:PAGE.url,spend:()=>true,signal:later.signal});
   for(let i=0;i<200&&!seen;i++)await new Promise(done=>setImmediate(done));
   assert.ok(seen,'AI에 묻기 시작했다');assert.equal(seen.aborted,false);
   later.abort();assert.equal(seen.aborted,true,'그만두는 그 자리에서 AI 요청도 끊는다(시간 한도를 기다리지 않는다)');
-  const out=await pending;assert.equal(out.read.ai,false);
+  const asked=signals.length,stopped=Date.now(),out=await pending;assert.equal(out.read.ai,false);
+  assert.ok(asked>0&&signals.every(signal=>signal?.aborted),'받던 사진 요청도 끊는다');assert.equal(signals.length,asked,'그만둔 뒤 다음 후보를 받지 않는다');
+  assert.ok(Date.now()-stopped<1500,'사진 받기를 기다리지 않고 돌아온다');
 });

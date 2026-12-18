@@ -540,6 +540,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   view.read={phase:firstRead?'done':'ask',url:firstRead?.url||'',result:firstRead};
   // 읽기는 서버가 적고 채운 답은 화면이 따로 저장한다. 저장 전에 창이 닫혔으면 다시 열 때 한 번 더 채운다. 채울 세 칸이 모두 비었을 때만(손님이 일부러 지운 칸을 되살리지 않게, 설계 검토 CA8).
   if(firstRead&&backend.canRead?.()&&!a.name&&!a.facts&&!a.oneThing){const moved=applyPageRead(a,firstRead,null,{locked:ctx.paid||!!ctx.paidPackage,group:view.group});if(moved)view.group=moved;if(!a.pageUrl&&firstRead.url)a.pageUrl=firstRead.url;queueMicrotask(()=>saved());}
+  // 마무리 장이나 그 뒤에서 저장된 의뢰서의 행동이 비어 있으면 손님이 비운 것으로 본다. 기본값은 마무리 장에 들어올 때 go()가 함께 저장하기 때문이다(2회차 CA1).
+  {const moreAt=steps.findIndex(item=>item.id==='more');view.actionOff=!a.action&&moreAt>=0&&index>=moreAt?groupOf(a.kind)?.id||view.group:'';}
   const readLines=()=>(view.read.result?.lines||[]).map(item=>String(item?.t||'').slice(0,300)).filter(Boolean).slice(0,3);
   const blobs=new Set();
   const step=()=>steps[index];
@@ -583,8 +585,9 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     showError('');
     if(s.id==='who'||s.id==='review')defaultContactLocale();
     if(s.id==='files')view.hadPage=hasPage(a);
-    // 핵심 세 칸(12-18): 보고 나서 할 일이 비어 있으면 갈래 기본값을 켠다. 한 갈래에 한 번만 켜서, 손님이 눌러 비운 행동은 다시 그려도 되살리지 않는다(구현 검수 A1).
-    if(s.id==='more'&&!a.action){const group=groupOf(a.kind)?.id||view.group,def=ACTION_DEFAULT[group];if(def&&view.actionFor!==group){a.action=def;view.actionFor=group;saved();}}
+    // 핵심 세 칸(12-18): 보고 나서 할 일이 비어 있으면 갈래 기본값을 켠다. 손님이 이 갈래에서 직접 비웠으면(view.actionOff) 다시 그려도 켜지 않는다(구현 검수 A1, 2회차 CA1).
+    // 저장은 go()와 손님 조작이 맡는다. 방 안 고치기를 마무리 장으로 열 때 손님 조작 없이 저장하지 않는다(2회차 CA5).
+    if(s.id==='more'&&!a.action){const group=groupOf(a.kind)?.id||view.group,def=ACTION_DEFAULT[group];if(def&&view.actionOff!==group)a.action=def;}
     host.dataset.act=String(s.act||1);
     form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,read:view.read,readLines:readLines(),hasModel,hadInactiveModels:hadInactiveModels||hadRemovedModels||!!backend.modelStepOpen,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null,sending:!!view.sending});
     // 제작 자리 한 줄: 확인 화면은 받고 싶은 날 아래에 그 줄이 있어(whenBlock) 머리에 다시 얹지 않는다.
@@ -644,9 +647,16 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     // 앞서 읽은 것이 없으면 넣은 주소를 「해 본 주소」(url)로 둔다. 주 단추가 같은 주소를 다시 읽지 않고 다음 장으로 가며, 주소를 고치면 다시 읽는다(구현 검수 CA1).
     const back=message=>{if(r.result?.ok){a.pageUrl=r.result.url||a.pageUrl;done({phase:'done',url:r.result.url||'',result:r.result});}else{a.pageUrl=url;done({phase:'ask',url,result:r.result});}saved();if(message)showError(message);};
     // 멈춘 뒤에 답이 이미 와 있으면(서버가 적었으면) 그 읽기를 받는다. 버리면 화면 칸이 서버가 지운 앞 사진을 쥔다(구현 검수 CA2).
-    if(r.stopped&&!got?.read?.ok){back('');toast(t('읽기를 멈췄어요.'));return;}
+    // 멈춘 요청은 거절되지만, 서버가 이미 적고 답을 보내는 중이었을 수 있다. 프로젝트를 다시 읽어 앞과 다른 읽기가 서 있으면 그것을 받는다(2회차 CA3).
+    if(r.stopped&&!got?.read?.ok){
+      const live=await backend.readState?.().catch(()=>null);
+      if(closed||view.read!==r)return;
+      const was=r.result;
+      if(live?.read?.ok&&(live.read.at!==was?.at||live.read.url!==was?.url)){const keep=new Set(live.files.map(file=>file.id));got={read:live.read,files:live.files,dropped:Object.values(a.slots||{}).flatMap(slot=>slot.files||[]).filter(file=>file.source==='page'&&file.id&&!keep.has(file.id)).map(file=>file.id)};}
+      else{back('');toast(t('읽기를 멈췄어요.'));return;}
+    }
     if(got?.read?.ok){
-      syncPageFiles(got.files,got.dropped);const group=applyPageRead(a,got.read,r.result,{locked:ctx.paid||!!ctx.paidPackage,group:view.group});if(group)view.group=group;a.pageUrl=url;
+      syncPageFiles(got.files,got.dropped);const group=applyPageRead(a,got.read,r.result,{locked:ctx.paid||!!ctx.paidPackage,group:view.group});if(group){view.group=group;view.actionOff='';}a.pageUrl=url;
       done({phase:'done',url,result:got.read});saved();say(t('상세페이지에서 읽어 왔어요'));
       return;
     }
@@ -748,7 +758,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     // 갈래(11-26): 제품이면 업종 칩이 열리고, 다른 갈래는 그 업종으로 바로 정한다. 고른 것이 없으면 그 갈래의 추천 올릴 곳 · 길이를 미리 골라 둔다.
     group(el){
       const group=GROUPS.find(item=>item.id===el.dataset.id);if(!group)return;
-      const changed=view.group!==group.id,was=a.kind||view.group;view.group=group.id;view.peek='';
+      const changed=view.group!==group.id,was=a.kind||view.group;view.group=group.id;view.peek='';if(changed)view.actionOff='';
       if(group.id!=='product')a.kind=group.kinds[0];else if(!group.kinds.includes(a.kind))a.kind='';regroupAction(a,was,group.id);
       if(changed||!a.package||!a.channels.length){a.channels=[group.channel];/* GB2(v4): 결제가 확인된 구성은 갈래를 바꿔도 그대로 둔다. GA24(v4-r2): 구성이 미정인 결제 건은 추천값으로 채우지 않고 손님이 고르게 한다. */if(!ctx.paidPackage&&!ctx.paid)a.package=group.package;}
       render(0,{focus:false});form.querySelector(`[data-do="group"][data-id="${group.id}"]`)?.focus({preventScroll:true});saved();
@@ -760,7 +770,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     // 12-18: 참고 연출(oneThing)은 핵심 세 칸에서 고치니 「비우기」는 느낌만 비운다.
     clearfit(){a.win='';render(0,{focus:false});form.querySelector('[data-do="finish"]')?.focus({preventScroll:true});renderSlate();saved();},
     readstop(){const r=view.read;if(r.phase!=='reading')return;r.stopped=true;r.ctrl?.abort();},
-    readagain(){view.read={phase:'ask',url:String(a.pageUrl||'').trim(),result:view.read.result};render(0,{focus:false});const input=form.querySelector('[data-bind="pageUrl"]');input?.focus();input?.select?.();},
+    readagain(){view.read={phase:'ask',url:view.read.url||view.read.result?.url||'',result:view.read.result};render(0,{focus:false});const input=form.querySelector('[data-bind="pageUrl"]');input?.focus();input?.select?.();},
     coreline(el){const line=readLines()[Number(el.dataset.id)];if(!line)return;a.oneThing=line;const input=form.querySelector('[data-bind="oneThing"]');if(input)input.value=line;form.querySelectorAll('[data-do="coreline"]').forEach(item=>setChip(item,item===el));updateCopy();renderSlate();saved();},
     end(el){a.endCard=a.endCard===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="end"]').forEach(item=>setChip(item,item.dataset.id===a.endCard));const line=form.querySelector('[data-end-line]');if(line)line.hidden=a.endCard==='logo';renderSlate();saved();},
     day(el){if(el.disabled)return;a.date=el.dataset.id;a.dateFree=false;form.querySelectorAll('[data-do="day"]').forEach(item=>item.setAttribute('aria-pressed',item===el?'true':'false'));syncDatePicks();updateDateAdvice();skyDate();renderSlate();saved();},
@@ -773,7 +783,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     kind(el){const before=a.kind||view.group;a.kind=el.dataset.id;regroupAction(a,before);showError('');form.querySelectorAll('[data-do="kind"]').forEach(item=>setChip(item,item.dataset.id===a.kind));renderSlate();saved();},
     channel(el){toggleIn(a.channels,el.dataset.id);setChip(el,a.channels.includes(el.dataset.id));renderSlate();saved();},
     package(el){if(ctx.paidPackage&&el.dataset.id!==ctx.paidPackage){showError(t('이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.'));return;}a.package=el.dataset.id;setRows('package',a.package);renderSlate();saved();},
-    action(el){a.action=a.action===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="action"]').forEach(item=>setChip(item,item.dataset.id===a.action));renderSlate();saved();},
+    action(el){a.action=a.action===el.dataset.id?'':el.dataset.id;view.actionOff=a.action?'':groupOf(a.kind)?.id||view.group;form.querySelectorAll('[data-do="action"]').forEach(item=>setChip(item,item.dataset.id===a.action));renderSlate();saved();},
     avoid(el){toggleIn(a.avoid,el.dataset.id);setChip(el,a.avoid.includes(el.dataset.id));saved();},
     // 계속 도는 영상(모델의 4초 · 예시 작품)의 멈춤 · 재생. 큰 칸에서 멈춰 두면 사람을 바꿔도 첫 장면에 선다. 글은 play · pause 사건이 맞춘다.
     filmhold(el){const lead=el.dataset.hold==='lead',film=$(lead?'[data-portrait-film]':'[data-win-film]');if(!film)return;if(lead)filmHeld=!film.paused;if(film.paused)film.play().catch(()=>{});else film.pause();},

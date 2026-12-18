@@ -253,7 +253,7 @@ export function applyPageRead(a,next,prev,{locked=false,group=''}={}){
     const before=a.kind||group;a.kind=now.kind;regroupAction(a,before);const into=groupOf(a.kind);
     if(into){moved=into.id;if(!a.channels?.length)a.channels=[into.channel];if(!locked&&!a.package)a.package=into.package;}
   }
-  take('action',actionDefaultOf(a.kind));
+  take('action',actionDefaultOf(a.kind||group));
   return moved;
 }
 // 마무리 장은 행동이 비어 있으면 갈래 기본값(ACTION_DEFAULT)을 켜 둔다. 갈래가 바뀌면 앞 갈래의 기본값 그대로인 행동만 비워, 마무리 장에 다시 들어올 때 새 갈래 기본값이 켜지게 한다.

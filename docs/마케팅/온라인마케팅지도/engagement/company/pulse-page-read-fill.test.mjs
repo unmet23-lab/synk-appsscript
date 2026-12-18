@@ -57,6 +57,8 @@ test('마무리 장이 켜 둔 갈래 기본 행동은 손님 답이 아니다: 
   const bare=fresh({kind:'',action:'buy'});bare.kind='app';regroupAction(bare,'product');assert.equal(bare.action,'');
   const stay=fresh({kind:'',action:'buy'});stay.kind='food';regroupAction(stay,'product');assert.equal(stay.action,'buy','업종을 고르는 것은 같은 갈래');
   const again=fresh({kind:'',action:'buy'});regroupAction(again,'product','product');assert.equal(again.action,'buy','같은 갈래를 다시 눌러도 그대로');
+  // 읽은 결과에 종류가 없고 행동 추천만 있어도, 업종 없는 제품 갈래의 기본값은 추천으로 바뀐다(카본 2회차 A2).
+  const noKind=fresh({kind:'',action:'buy'});applyPageRead(noKind,read({rec:{kind:'',action:'ask'}}),null,{group:'product'});assert.equal(noKind.kind,'');assert.equal(noKind.action,'ask');
   const readApp=fresh({action:'buy'});applyPageRead(readApp,read({rec:{kind:'app',action:'install'}}),null,{group:'product'});
   assert.equal(readApp.kind,'app');assert.equal(readApp.action,'install','제품 갈래 기본값은 앱 읽기의 추천으로 바뀐다');
 });
@@ -153,6 +155,11 @@ test('앞서 읽은 것이 있으면 새 주소를 못 읽어도 앞 주소와 �
     assert.equal(answers.pageUrl,first.url,'넣은 주소가 앞 주소로 돌아간다');assert.equal(answers.name,'합성 우드 향수');
     assert.equal(m.error(),'새 주소는 읽지 못해서 앞서 읽은 내용을 그대로 뒀어요.');assert.equal(m.label(),'다음');
   });
+  // 읽은 뒤 자료 장에서 주소만 새로 고치고 다시 읽기를 누르면, 읽은 적 없는 그 주소는 주 단추가 읽는다(카본 2회차 A3).
+  await withFlow(async mount=>{
+    const answers=emptyAnswers(),m=mount(answers,{pageRead:read(),read:async()=>({read:read(),files:[],dropped:[]})});
+    m.type('pageUrl','https://shop.example.com/p/from-files');m.click('readagain');assert.equal(m.label(),'읽어서 채우기');
+  });
   await withFlow(async mount=>{
     let calls=0;const answers=emptyAnswers(),m=mount(answers,{read:async()=>{calls+=1;const error=new Error('이미 보낸 의뢰서예요.');error.status=409;throw error;}});
     m.type('pageUrl','https://shop.example.com/p/wood');
@@ -190,15 +197,66 @@ test('읽는 동안에는 장을 옮기지 않고 주 단추가 잠기며, 끝�
   });
 });
 
-test('마무리 장의 갈래 기본 행동은 한 갈래에 한 번만 켜고 그때 저장한다. 손님이 눌러 비운 행동은 다시 그려도 되살아나지 않는다(구현 검수 A1)',async()=>{
+test('마무리 장의 갈래 기본 행동: 들어올 때 켜고 함께 저장하며, 손님이 이 갈래에서 비운 행동은 다시 그려도 되살리지 않는다(구현 검수 A1, 2회차 CA1)',async()=>{
+  const later=()=>new Promise(done=>setTimeout(done,650));
+  await withFlow(async mount=>{
+    const answers={...emptyAnswers(),kind:'food',package:'s15',channels:['shorts']},m=mount(answers,{step:'what'});
+    await later();assert.equal(m.saves.length,0,'열기만 해서는 저장하지 않는다');
+    m.click('goto',{id:'more'});await settled();
+    assert.equal(m.step(),'more');assert.equal(answers.action,'buy');
+    await later();assert.equal(m.saves.at(-1)?.action,'buy','들어올 때 켠 기본값은 장을 옮기며 저장한다');
+    m.click('action',{id:'buy'});assert.equal(answers.action,'');
+    m.click('clearfit');m.click('clearfit');m.click('goto',{id:'what'});await settled();m.click('goto',{id:'more'});await settled();
+    assert.equal(m.step(),'more');assert.equal(answers.action,'','다시 그리거나 장을 다녀와도 비운 그대로');
+    // 갈래를 바꾸면 비움 표시도 지운다: 새 갈래의 기본값이 켜진다.
+    m.click('goto',{id:'what'});await settled();m.click('group',{id:'app'});m.click('goto',{id:'more'});await settled();
+    assert.equal(answers.kind,'app');assert.equal(answers.action,'install');
+    // 비웠던 제품 갈래로 돌아와도, 갈래가 바뀌며 표시를 지웠으니 기본값이 다시 켜진다.
+    m.click('goto',{id:'what'});await settled();m.click('group',{id:'product'});m.click('kind',{id:'food'});m.click('goto',{id:'more'});await settled();
+    assert.equal(answers.action,'buy');
+  });
+  // 갈래를 바꿨다가 돌아오면(앞 기본값은 regroupAction이 비웠다) 손님이 비운 적이 없으니 다시 켠다.
+  await withFlow(async mount=>{
+    const answers={...emptyAnswers(),kind:'food',package:'s15',channels:['shorts']},m=mount(answers,{step:'what'});
+    m.click('goto',{id:'more'});await settled();assert.equal(answers.action,'buy');
+    m.click('goto',{id:'what'});await settled();m.click('group',{id:'app'});assert.equal(answers.action,'');
+    m.click('group',{id:'product'});m.click('kind',{id:'food'});m.click('goto',{id:'more'});await settled();
+    assert.equal(answers.action,'buy');
+  });
+  // 읽기가 채운 행동을 손님이 비워도 되살리지 않는다.
+  await withFlow(async mount=>{
+    const answers={...emptyAnswers(),kind:'food',action:'buy',package:'s15',channels:['shorts']},m=mount(answers,{step:'more'});
+    m.click('action',{id:'buy'});m.click('clearfit');m.click('goto',{id:'what'});await settled();m.click('goto',{id:'more'});await settled();
+    assert.equal(answers.action,'');
+  });
+  // 마무리 장에서 저장된 의뢰서의 빈 행동은 손님이 비운 것이다: 다시 열어도 켜지 않고, 손님 조작 없이 저장하지 않는다(2회차 CA5).
   await withFlow(async mount=>{
     const answers={...emptyAnswers(),kind:'food',package:'s15',channels:['shorts']},m=mount(answers,{step:'more'});
-    assert.equal(m.step(),'more');assert.equal(answers.action,'buy');
-    await new Promise(done=>setTimeout(done,650));
-    assert.equal(m.saves.at(-1)?.action,'buy','처음 켠 기본값은 저장한다');
-    m.click('action',{id:'buy'});assert.equal(answers.action,'');
-    m.click('clearfit');m.click('clearfit');m.click('back');await settled();m.click('next');await settled();
-    assert.equal(m.step(),'more');assert.equal(answers.action,'','다시 그리거나 장을 다녀와도 비운 그대로');
+    assert.equal(m.step(),'more');assert.equal(answers.action,'');
+    await later();assert.equal(m.saves.length,0);
+  });
+  // 바깥에서 마무리 장으로 옮기면(방 안 고치기의 goto) 기본값은 켜지만 저장은 손님 조작을 기다린다(2회차 CA5).
+  await withFlow(async mount=>{
+    const answers={...emptyAnswers(),kind:'food',package:'s15',channels:['shorts']},m=mount(answers,{step:'what'});
+    m.flow.goto('more');assert.equal(m.step(),'more');assert.equal(answers.action,'buy');
+    await later();assert.equal(m.saves.length,0);
+  });
+});
+
+test('멈춘 요청이 거절돼도 서버가 이미 적은 새 읽기가 있으면 다시 읽어 받고, 없으면 앞 상태로 돌아간다(구현 검수 2회차 CA3)',async()=>{
+  await withFlow(async mount=>{
+    const r=reader(),photo=shot('33333333-3333-4333-8333-333333333333'),answers=emptyAnswers();
+    let asked=0;const m=mount(answers,{read:r.read,readState:async()=>{asked+=1;return {read:read(),files:[photo]};}});
+    m.type('pageUrl','https://shop.example.com/p/wood');m.click('next');m.click('readstop');await settled();
+    assert.equal(asked,1);assert.equal(answers.name,'합성 우드 향수');assert.deepEqual(answers.slots.front.files.map(file=>file.id),[photo.id]);
+    assert.equal(m.label(),'다음');
+  });
+  await withFlow(async mount=>{
+    const r=reader(),first=read(),old=shot('44444444-4444-4444-8444-444444444444'),answers=emptyAnswers();
+    answers.slots={front:{files:[old]}};
+    const m=mount(answers,{pageRead:first,read:r.read,readState:async()=>({read:{...first},files:[old]})});
+    m.click('readagain');m.type('pageUrl','https://shop.example.com/p/other');m.click('next');assert.equal(r.calls.length,1);m.click('readstop');await settled();
+    assert.equal(answers.pageUrl,first.url,'새 읽기가 없으면 앞 주소로 돌아간다');assert.deepEqual(answers.slots.front.files.map(file=>file.id),[old.id]);
   });
 });
 

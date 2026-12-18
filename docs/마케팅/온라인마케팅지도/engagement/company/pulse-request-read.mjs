@@ -151,8 +151,10 @@ export function imageSize(bytes,mimeType){
   if(mimeType==='image/jpeg'){let i=2;while(i+9<b.length){if(b[i]!==0xff){i++;continue;}const marker=b[i+1];if(marker===0xd8||marker===0x01||marker>=0xd0&&marker<=0xd7){i+=2;continue;}const length=b.readUInt16BE(i+2);if(marker>=0xc0&&marker<=0xcf&&![0xc4,0xc8,0xcc].includes(marker))return {width:b.readUInt16BE(i+7),height:b.readUInt16BE(i+5)};if(length<2)break;i+=2+length;}}
   return {width:0,height:0};
 }
-export async function fetchPublicImage(raw,{lookup,get=imageGet,timeoutMs=READ_LIMITS.imageMs,maxBytes=READ_LIMITS.imageBytes,redirects=3,minSide=READ_LIMITS.imageMinSide}={}){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs),deadline=Date.now()+timeoutMs;timer.unref?.();
+// signal: 부른 쪽이 그만두면 받는 중인 요청도 끊는다(방 안 읽기의 멈추기).
+export async function fetchPublicImage(raw,{lookup,get=imageGet,timeoutMs=READ_LIMITS.imageMs,maxBytes=READ_LIMITS.imageBytes,redirects=3,minSide=READ_LIMITS.imageMinSide,signal=null}={}){
+  if(signal?.aborted)return null;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs),deadline=Date.now()+timeoutMs,stop=()=>controller.abort();timer.unref?.();signal?.addEventListener('abort',stop,{once:true});
   try{
     let target=String(raw||'');
     for(let hop=0;hop<=redirects;hop++){
@@ -170,7 +172,7 @@ export async function fetchPublicImage(raw,{lookup,get=imageGet,timeoutMs=READ_L
       return {bytes,mimeType,url:checked.url.href,width,height};
     }
     return null;
-  }catch{return null;}finally{clearTimeout(timer);}
+  }catch{return null;}finally{clearTimeout(timer);signal?.removeEventListener('abort',stop);}
 }
 
 // ── Claude 읽기 ──
@@ -286,13 +288,13 @@ export function createPulseRequestReader({env=process.env,fetchImpl=globalThis.f
     }catch{return null;}finally{clearTimeout(timer);signal?.removeEventListener('abort',stop);}
   }
   // 앞 후보가 막히거나(404 · 작은 그림 · WebP) 같은 사진이면 남은 시간 안에서 다음 후보로 채운다(검수 GA8). 같은 사진은 바이트 전체의 해시로 가린다(검수 GA11).
-  async function images(urls,logoUrl,ms){
+  async function images(urls,logoUrl,ms,signal=null){
     const deadline=now()+Math.max(1000,ms),budget=()=>Math.max(1000,Math.min(limits.imageMs,deadline-now()));
-    const logoTask=logoUrl?fetchImage(logoUrl,{timeoutMs:budget(),minSide:limits.logoMinSide}).catch(()=>null):Promise.resolve(null);
+    const logoTask=logoUrl?fetchImage(logoUrl,{timeoutMs:budget(),minSide:limits.logoMinSide,signal}).catch(()=>null):Promise.resolve(null);
     const seen=new Set(),out=[];
-    for(let next=0;out.length<limits.images&&next<urls.length&&(next===0||deadline-now()>=1000);){
+    for(let next=0;out.length<limits.images&&next<urls.length&&!signal?.aborted&&(next===0||deadline-now()>=1000);){
       const wave=urls.slice(next,next+limits.images-out.length);next+=wave.length;
-      const got=await Promise.all(wave.map(url=>fetchImage(url,{timeoutMs:budget()}).catch(()=>null)));
+      const got=await Promise.all(wave.map(url=>fetchImage(url,{timeoutMs:budget(),signal}).catch(()=>null)));
       for(const item of got){if(!item||out.length>=limits.images)continue;const key=createHash('sha256').update(item.bytes).digest('hex');if(seen.has(key))continue;seen.add(key);out.push(item);}
     }
     return {photos:out,logo:await logoTask};
@@ -306,7 +308,8 @@ export function createPulseRequestReader({env=process.env,fetchImpl=globalThis.f
     const shots=asList(captures).filter(item=>Buffer.isBuffer(item?.bytes)&&item.bytes.length>0&&item.bytes.length<=limits.captureBytes&&['image/png','image/jpeg'].includes(item.mimeType)&&validMediaSignature(item.mimeType,item.bytes.subarray(0,16))).slice(0,limits.captures),shot=shots.length>0;
     if(shot)name=note='';
     let page=null;
-    if(url&&!shot){try{page=await fetchPage(url,{assets:true,timeoutMs:limits.pageMs});}catch{page={ok:false,reason:'error'};}}
+    if(url&&!shot&&signal?.aborted)page={ok:false,reason:'error'};
+    else if(url&&!shot){try{page=await fetchPage(url,{assets:true,timeoutMs:limits.pageMs});}catch{page={ok:false,reason:'error'};}}
     // 쪽은 열렸는데 이름 · 사진 후보 · 설명 · 값 · 본문이 모두 없으면(빈 HTML · 자바스크립트로만 그리는 쪽) AI와 사진 받기를 건너뛴다.
     let facts=page?.ok?pageFacts(page,url):null;
     if(facts&&!facts.name&&!facts.images.length&&!facts.description&&!facts.price&&!String(page.text||'').trim()){page={ok:false,reason:'empty'};facts=null;}
@@ -317,7 +320,7 @@ export function createPulseRequestReader({env=process.env,fetchImpl=globalThis.f
     // 캡처는 쪽을 열지 않으니 그 시간까지 AI에 준다(그림 읽기는 글보다 느리다).
     const [ai,got]=await Promise.all([
       readable&&!signal?.aborted?ask(prompt,locale,Math.min(shot?limits.totalMs-2000:limits.aiMs,left()-1000),spend,shot?CAPTURE_SCHEMA:READ_SCHEMA,signal):Promise.resolve(null),
-      page?.ok&&!signal?.aborted?images(facts.images,facts.logo,left()-1000):Promise.resolve({photos:[],logo:null}),
+      page?.ok&&!signal?.aborted?images(facts.images,facts.logo,left()-1000,signal):Promise.resolve({photos:[],logo:null}),
     ]);
     // 열린 쪽에서 제품 이름을 얻지 못했으면(사이트 이름뿐인 제목 포함) 못 읽은 것으로 낸다. 주소만 넣은 다시 읽기가 앞서 읽은 초안을 비우지 않게(검수 GA4 · GA6).
     // 손님이 이름을 적어 다시 읽은 때는 열린 쪽의 사진을 함께 쓴다.
