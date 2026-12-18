@@ -3,6 +3,7 @@
 // 공용 꾸러미 빌림(tools/lib/공용꾸러미빌림.cjs · 공용꾸러미빌림훅.cjs, 12-18) — 새 워크트리에는 백업 엔진의 node_modules가 없어, 엔진 시험이
 // 관련 시험으로 뽑히면 「Cannot find module 'tar-stream'」으로 깨져 push가 멈췄다. 임시 공용 작업본과 그 워크트리를 만들어, 관련 시험이
 // 공용 작업본의 꾸러미 node_modules를 빌려 통과하고, 워크트리에는 정션도 폴더도 만들지 않으며, 꾸러미 밖 파일의 찾기는 CI처럼 그대로인지 본다.
+// 12-19부터 새 Atlas 엔진(packages/atlas)의 ts-fsrs도 빌린다 — 엔진 원천을 경로로 부르는 시험에서만 걸고, 얼린 옛 엔진(atlas/)만 적은 시험으로는 걸지 않는다.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -203,4 +204,59 @@ test('돌리기 — 격리 사본 판(격리커밋)은 빌리지 않고, 바깥 
     되돌리기('NODE_OPTIONS', 앞.옵션);
     되돌리기(빌림.환경이름, 앞.짝);
   }
+});
+
+const 아틀라스 = 'packages/atlas';
+const 아틀라스시험 = 'experiences/demo/atlas-next.test.mjs';
+const 옛엔진시험 = 'tests/old-atlas.test.js';
+
+/** 새 Atlas 엔진만 든 공용 작업본과 그 워크트리. ts-fsrs(조건부 exports)는 공용 쪽 엔진 node_modules에만 있고 git이 무시한다. */
+function 아틀라스세상(t) {
+  const 바닥 = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-꾸러미빌림-아틀라스-')));
+  t.after(() => 지우기(바닥));
+  const 공용 = path.join(바닥, '공용'), 사본 = path.join(바닥, '사본');
+  fs.mkdirSync(공용);
+  const 파일 = {
+    '.gitignore': 'node_modules/\n',
+    [`${아틀라스}/package.json`]: JSON.stringify({ name: '@synk/atlas', private: true, type: 'module', dependencies: { 'ts-fsrs': '5.4.2' } }),
+    [`${아틀라스}/src/memory/fsrs.mjs`]: "import { fsrs } from 'ts-fsrs';\nexport const 두뇌 = fsrs();\n",
+    // WORLD 새 길 · 게임 시험처럼 꾸러미 밖에서 엔진 원천을 경로로 부른다
+    [아틀라스시험]: [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "test('엔진 원천이 ts-fsrs를 찾고, 엔진 밖 파일의 찾기는 CI처럼 그대로다', async () => {",
+      "  const { 두뇌 } = await import('../../packages/atlas/src/memory/fsrs.mjs');",
+      "  assert.equal(두뇌, '공용 ts-fsrs');",
+      "  await assert.rejects(import('ts-fsrs'), { code: 'ERR_MODULE_NOT_FOUND' });",
+      '});', ''].join('\n'),
+    [옛엔진시험]: "// 얼린 옛 엔진 atlas/engine.js만 부르는 시험\nrequire('node:test')('옛 엔진', () => {});\n",
+  };
+  for (const [rel, 글] of Object.entries(파일)) 쓰기(공용, rel, 글);
+  깃(공용, 'init', '-q', '-b', 'master');
+  깃(공용, 'add', '-A');
+  깃(공용, '-c', 'user.name=시험', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', '바탕');
+  쓰기(공용, `${아틀라스}/node_modules/ts-fsrs/package.json`,
+    JSON.stringify({ name: 'ts-fsrs', version: '5.4.2', exports: { '.': { import: './index.mjs', require: './index.cjs' } } }));
+  쓰기(공용, `${아틀라스}/node_modules/ts-fsrs/index.mjs`, "export const fsrs = () => '공용 ts-fsrs';\n");
+  쓰기(공용, `${아틀라스}/node_modules/ts-fsrs/index.cjs`, "exports.fsrs = () => '공용 ts-fsrs(require)';\n");
+  깃(공용, 'worktree', 'add', '-q', '--detach', 사본);
+  return { 공용, 사본 };
+}
+
+test('새 Atlas 엔진 — 엔진 원천을 부르는 시험을 고르면 ts-fsrs를 빌려 통과하고, 얼린 옛 엔진(atlas/)만 적은 시험으로는 걸지 않는다', (t) => {
+  const { 공용, 사본 } = 아틀라스세상(t);
+  assert.ok(빌림.빌릴꾸러미.some((x) => x.꾸러미 === 아틀라스), '빌릴 꾸러미에 있다');
+  assert.equal(빌림.빌림환경({ root: 사본, 시험: [옛엔진시험] }), null, '글에 폴더 이름 atlas만 있는 시험으로는 걸지 않는다');
+  const 짝 = JSON.parse(빌림.빌림환경({ root: 사본, 시험: [옛엔진시험, 아틀라스시험] })[빌림.환경이름]);
+  assert.deepEqual(짝, [[fs.realpathSync(path.join(사본, ...아틀라스.split('/'))), fs.realpathSync(path.join(공용, ...아틀라스.split('/')))]]);
+
+  // 고치기 전 꼴: 빌림 없이 돌면 엔진 원천이 ts-fsrs를 못 찾는다(11-15부터 새 워크트리마다)
+  const 맨 = spawnSync(process.execPath, ['--test', '--test-reporter=tap', 아틀라스시험], { cwd: 사본, env: 맨환경(), encoding: 'utf8', windowsHide: true });
+  assert.notEqual(맨.status, 0, '빌리지 않으면 깨진다');
+  assert.match(맨.stdout, /Cannot find package 'ts-fsrs'/);
+
+  const r = 관련.돌리기({ root: 사본, 시험: [아틀라스시험, 옛엔진시험], 워크트리: true, 자리: false, 한도ms: 180e3 });
+  assert.deepEqual([r.통과함, r.시험, r.실패수], [true, 2, 0], JSON.stringify(r.실패));
+  assert.equal(없나(path.join(사본, ...아틀라스.split('/'), 'node_modules')), true, '정션도 폴더도 만들지 않는다');
+  assert.equal(깃(사본, 'status', '--porcelain', '--ignored'), '', '워크트리에 남은 것이 없다');
 });
