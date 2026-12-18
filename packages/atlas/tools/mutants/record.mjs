@@ -803,8 +803,8 @@ export const RECORD_MUTANTS = [
     '손님',
     '손님 요약을 「접은 자리가 읽은 자리 이상」으로 견준다(열 때마다 · refold마다 다시 접고 요약 기록을 새로 쓴다 — Fable 5.2 끝 판 둘째 F4)',
     LOG,
-    '      !items.some(item => item.key > state.local.until)\n',
-    '      state.local.until >= until\n',
+    '      !items.some(item => item.key > state.local.until) &&\n',
+    '      state.local.until >= until &&\n',
   ],
   [
     R,

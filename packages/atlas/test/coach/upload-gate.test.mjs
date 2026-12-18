@@ -1,11 +1,11 @@
 // 올리기 문(미리 서울 기록 약속 개정안 5-2 「올리기 문(엔진 전체)」, 8절 「올리기 문」). 올리기(coach/sync.mjs)는 코치의 appTag와 상관없이
-// 사건 자체를 본다. 체험 표시가 실린 몫(app 칸이 있는 사건과 그 자손)은 서버가 받기(GET) 답에 accepts: ['app']을 알린 뒤에만 올리고, 그 전에는
-// 대기열에 둔 채 다른 사건만 올린다. 표시 없는 옛 몫(체험 표시를 켠 게임의 app 없는 사건과 그 자손)은 accepts 뒤에도 올리지 않는다. 받기 답에서
-// 'app'을 처음 알면 실패가 없었어도 올리기를 다시 깨운다. 보류한 사건은 계정 비우기의 「지금 보낼 수 없는 사건」(unsentHeld)에 들어, 계정 비우기는
+// 사건 자체를 본다. 체험 표시가 실린 몫(app 칸이 있는 사건과 그 자손)은 서버가 받기(GET) 답에 받는 문 accepts: ['app-gen']을 알린 뒤에만
+// 올리고(계정 잇기 설계 D7 — 개정안 5-2의 옛 문 'app'은 열지 않는다, 5-A6), 그 전에는 대기열에 둔 채 다른 사건만 올린다. 표시 없는 옛 몫(체험
+// 표시를 켠 게임의 app 없는 사건과 그 자손)은 accepts 뒤에도 올리지 않는다. 받기 답에서 그 문을 처음 알면 실패가 없었어도 올리기를 다시 깨운다. 보류한 사건은 계정 비우기의 「지금 보낼 수 없는 사건」(unsentHeld)에 들어, 계정 비우기는
 // 그 수를 보이고 확인을 받은 뒤 지운다. 서버 쪽 묶음 검사(partitionLinks)는 accepts를 넘기지 않으면 app이 실린 사건(과 그 자손)만 돌려보낸다.
 // 가짜 서버는 셋이다. 옛 서버는 받기 답에 accepts가 없고, 모르는 칸이 실린 묶음을 옛 사건 검사처럼 번호 없는 400으로 돌려보낸다(문이 새면 기기가
 // 반씩 나눠 가려내다 SIFT_CAP을 넘겨 다른 체험의 올리기까지 쉰다). accepts: [] 서버는 묶음 검사가 app 사건을 EVENT_LINK로 돌려보낸다(문이 새면
-// 기기가 그것을 버린다). accepts: ['app'] 서버는 모두 받는다.
+// 기기가 그것을 버린다). accepts: ['app-gen'] 서버는 모두 받는다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { rng } from '../support/seeds.mjs';
@@ -225,15 +225,21 @@ test('accepts를 알리지 않는 서버(옛 서버 · accepts: [] 서버) — �
   }
 });
 
-test("받기 답에서 accepts: ['app']을 처음 받으면 새 쓰기와 올리기 부름 없이도 미뤄 둔 몫이 올라간다 — 받기 전에는 올리기를 불러도 가지 않고, 표시 없는 옛 몫은 그 뒤에도 올라가지 않는다", async () => {
+test("받기 답에서 accepts: ['app-gen']을 처음 받으면 새 쓰기와 올리기 부름 없이도 미뤄 둔 몫이 올라간다 — 옛 문 'app'은 열지 않고, 받기 전에는 올리기를 불러도 가지 않고, 표시 없는 옛 몫은 그 뒤에도 올라가지 않는다", async () => {
   const w = world(605, []);
   const s = await scene(w);
   await s.handle.pull({ force: true });
   await s.handle.upload();
   await sleep(UPLOAD_DELAY_MS + 300); // 쓰기마다 잡힌 올리기가 모두 지나간 뒤
   assertHeld(w, s, '받기 전');
-  // 서버는 받을 수 있게 됐지만 기기는 아직 받기 답을 못 봤다
+  // 개정안 5-2의 옛 문만 알리는 서버 — 새 엔진도 이 앱 사건을 올리지 않는다(계정 잇기 설계 5-A6)
   w.route.accepts = ['app'];
+  await s.handle.pull({ force: true });
+  await s.handle.upload();
+  await sleep(UPLOAD_DELAY_MS + 300);
+  assertHeld(w, s, "옛 문 'app'");
+  // 서버는 받을 수 있게 됐지만 기기는 아직 받기 답을 못 봤다
+  w.route.accepts = ['app-gen'];
   const posts = w.route.posts.length;
   assert.equal(await s.handle.upload(), null);
   assert.equal(w.route.posts.length, posts, '받기 전에는 올리기를 불러도 보내지 않는다');
@@ -252,7 +258,7 @@ test("받기 답에서 accepts: ['app']을 처음 받으면 새 쓰기와 올리
 });
 
 test('올리기 문은 마지막 받기 답의 값을 따르고, 이미 올라간 체험 표시 사건을 겨눠 다른 코치가 남긴 표시 없는 제외도 기록부 전체에서 부모를 찾아 같은 몫으로 막는다', async () => {
-  const w = world(607, ['app']);
+  const w = world(607, ['app-gen']);
   const s = await scene(w);
   await s.handle.pull({ force: true });
   await s.handle.upload();
@@ -265,16 +271,20 @@ test('올리기 문은 마지막 받기 답의 값을 따르고, 이미 올라�
   const late = s.other.exclude(parent);
   await inPort(w.port, [late.id]);
   const closed = idsOf(s.handle.trail.unsent(Number.POSITIVE_INFINITY, null, { accepts: [] }));
-  const open = idsOf(s.handle.trail.unsent(Number.POSITIVE_INFINITY, null, { accepts: ['app'] }));
+  const old = idsOf(s.handle.trail.unsent(Number.POSITIVE_INFINITY, null, { accepts: ['app'] }));
+  const open = idsOf(
+    s.handle.trail.unsent(Number.POSITIVE_INFINITY, null, { accepts: ['app-gen'] }),
+  );
   assert.equal(closed.has(late.id), false, '부모가 묶음 밖(이미 올라감)이어도 막는다');
-  assert.equal(open.has(late.id), true, "'app'을 받으면 연다");
+  assert.equal(old.has(late.id), false, "옛 문 'app'은 열지 않는다");
+  assert.equal(open.has(late.id), true, "'app-gen'을 받으면 연다");
   await s.handle.upload();
   await sleep(UPLOAD_DELAY_MS + 300);
   assert.equal(idsOf(w.route.posts.flat()).has(late.id), false, '보내지 않았다');
   assert.equal(s.handle.unsentHeld(), s.legacy.size + 1);
-  w.route.accepts = ['app'];
+  w.route.accepts = ['app-gen'];
   await s.handle.pull({ force: true });
-  assert.ok(await landed(w, [late.id]), "'app'을 다시 알자 그 제외도 올라갔다");
+  assert.ok(await landed(w, [late.id]), "'app-gen'을 다시 알자 그 제외도 올라갔다");
   assert.equal(s.handle.unsentHeld(), s.legacy.size);
   close(s);
 });
@@ -380,7 +390,8 @@ test("묶음 검사(partitionLinks) — accepts를 넘기지 않거나 'app'이 
     { accepts: [] },
     { accepts: ['other'] },
     { accepts: null },
-    { accepts: 'app' },
+    { accepts: 'app-gen' },
+    { accepts: ['app'] }, // 개정안 5-2의 옛 문 — 계정 잇기 설계 5-A6
   ];
   for (const context of contexts) {
     const { ok, rejected } = partitionLinks(b.events, { find: b.find, ...context });
@@ -388,7 +399,7 @@ test("묶음 검사(partitionLinks) — accepts를 넘기지 않거나 'app'이 
     assert.deepEqual(new Set(rejected), b.refused, `${label} 돌려보낸 것`);
     assert.deepEqual(idsOf(ok), b.kept, `${label} 받은 것`);
   }
-  for (const accepts of [['app'], ['other', 'app']]) {
+  for (const accepts of [['app-gen'], ['other', 'app-gen'], ['app', 'app-gen']]) {
     const { ok, rejected } = partitionLinks(b.events, { find: b.find, accepts });
     assert.deepEqual(rejected, [], JSON.stringify(accepts));
     assert.deepEqual(
@@ -400,7 +411,7 @@ test("묶음 검사(partitionLinks) — accepts를 넘기지 않거나 'app'이 
     name: 'TypeError',
     message: /부모가 없거나 차례가 맞지 않는다/,
   });
-  assert.doesNotThrow(() => checkLinks(b.events, { find: b.find, accepts: ['app'] }));
+  assert.doesNotThrow(() => checkLinks(b.events, { find: b.find, accepts: ['app-gen'] }));
   const kept = b.events.filter(event => b.kept.has(event.id));
   assert.doesNotThrow(() => checkLinks(kept, { find: b.find }), 'app이 없는 묶음은 그대로 받는다');
 });

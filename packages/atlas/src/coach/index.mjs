@@ -23,6 +23,7 @@ import { render } from '../vellum/index.mjs';
 import { answerLogOf } from './answer-log.mjs';
 import { createLive, presentationFrom, todayOf } from './flow.mjs';
 import { createFlowMemory } from './flow-memory.mjs';
+import { dropBooks, markBook, readBooks, resetAccountApp, takeMoved } from './books.mjs';
 import { acquireHost, hostScope, releaseHost } from './host.mjs';
 import { keepGuest, moveGuest, noteGuest, planMove } from './move.mjs';
 import { resetAccount, resetApp, resetGuest, settleAccount } from './reset.mjs';
@@ -144,7 +145,16 @@ function setVariantsOf(value) {
     );
   return Object.freeze([...value]);
 }
-// 개정의 옵션 셋(개정안 5-1 · 5-2) — 판 종류, 체험 표시(표시를 켠 게임만, record/app.mjs), 비운 알림 함수. 틀리면 만들 때 막는다.
+// 0 이상의 정수 옵션 — 없으면 null. appTag 코치만 받는다(계정 잇기 설계 D5 · D6).
+function wholeOption(options, name, appTag) {
+  const value = options[name] ?? null;
+  if (value !== null && !(appTag && Number.isSafeInteger(value) && value >= 0))
+    throw new TypeError(`Atlas coach: ${name}은 appTag 코치에 주는 0 이상의 정수다`);
+  return value;
+}
+// 개정의 옵션(개정안 5-1 · 5-2) — 판 종류, 체험 표시(표시를 켠 게임만, record/app.mjs), 비운 알림 함수, 그리고 계정 잇기(설계 5절)의 책 이름
+// (book — 손님 코치), 이 앱 세대(appGen — 계정 코치가 판을 열기 전에 맞출 세대), 마지막 전체 비우기의 판(clearedRevision — 옮긴 책 넣기의
+// 넣지 않을 책 가르기). 틀리면 만들 때 막는다.
 function revisionOptions(options, gameId) {
   const variants = setVariantsOf(options.setVariants);
   if (options.appTag !== undefined && typeof options.appTag !== 'boolean')
@@ -164,7 +174,18 @@ function revisionOptions(options, gameId) {
     throw new TypeError(
       'Atlas coach: 판 종류를 밝힌 코치는 판의 결정과 마침을 한 번만 쓰는 포트(tailPlan)로 만든다',
     );
-  return { variants, appTag, app: appTag ? gameId : null, onAppCleared };
+  const book = options.book ?? null;
+  if (book !== null && !(appTag && typeof book === 'string' && book !== ''))
+    throw new TypeError('Atlas coach: book은 appTag 코치에 주는 빈 글자가 아닌 책 이름이다');
+  return {
+    variants,
+    appTag,
+    app: appTag ? gameId : null,
+    onAppCleared,
+    book,
+    appGen: wholeOption(options, 'appGen', appTag),
+    clearedRevision: wholeOption(options, 'clearedRevision', appTag),
+  };
 }
 // 같은 저장소의 호스트가 이미 연 포트가 꼬리 계획을 모르면 판 종류를 밝힌 코치는 서지 않는다(위 revisionOptions와 같은 규칙) — 그 호스트를
 // 놓고 틀림으로 거절한다.
@@ -175,6 +196,12 @@ function requireTailPlan(variants, opened, claim) {
     'Atlas coach: 판 종류를 밝힌 코치는 판의 결정과 마침을 한 번만 쓰는 포트(tailPlan)로 만든다',
   );
 }
+// 책 읽기의 결과를 얼려 내준다(코치 books()).
+const frozenBooks = ({ current, marked }) =>
+  Object.freeze({
+    current: Object.freeze({ ...current }),
+    marked: Object.freeze(marked.map(mark => Object.freeze({ ...mark }))),
+  });
 // 비운 자리 { gen, turn }의 꼴(개정안 5-1 completeSet의 point · 5-2 clearPoint) — 둘 다 0 이상의 정수.
 const isPoint = point =>
   point !== null &&
@@ -191,8 +218,14 @@ function pointAt(point) {
   return isPoint(at) ? at : null;
 }
 // 이 개정을 아는 코치의 표(개정안 5-1). setVariants는 판 종류 옵션과 completeSet(), appReset은 reset({ scope: 'app', to }), 그 결과의 point,
-// clearPoint(), 코치 옵션 onAppCleared 넷이다.
-const CAPABILITIES = Object.freeze({ setVariants: true, appTag: true, appReset: true });
+// clearPoint(), 코치 옵션 onAppCleared 넷이다. appMove는 계정 잇기(설계 5절)의 코치 옵션 book · appGen · clearedRevision, setBook() ·
+// books() · moveBook() · takeMoved() · dropBooks(), 계정 코치의 reset({ scope: 'app' })과 받는 문 'app-gen'이다.
+const CAPABILITIES = Object.freeze({
+  setVariants: true,
+  appTag: true,
+  appReset: true,
+  appMove: true,
+});
 // 서버가 이미 비운 뒤 손님 저장소의 남은 걸음만 하는 reset의 settle 값(reset.mjs settleAccount).
 const SETTLE_STEPS = Object.freeze(['cleared', 'legacy']);
 
@@ -204,7 +237,10 @@ export function createCoach(options = {}) {
   // 게임 이름은 판 번호(set-id.mjs)와 근거 셈이 읽는 꼴이다. 꼴이 틀리면 판은 저장되지만 근거가 되지 못하고, 그 이름으로 물으면 던진다.
   // 그래서 만들 때 막는다(Fable 끝 판 F1 · 설계 주인 11-17 저녁 승인). 지금 쓰는 게임 이름은 tests/atlas-game-ids.test.mjs가 CI에서 본다.
   if (!isGameId(gameId)) throw new TypeError('Atlas: coach gameId must be a game name');
-  const { variants, appTag, app, onAppCleared } = revisionOptions(options, gameId);
+  const { variants, appTag, app, onAppCleared, book, appGen, clearedRevision } = revisionOptions(
+    options,
+    gameId,
+  );
   // 체험 표시(개정안 5-2) — appTag 코치가 쓰는 사건에만 게임 이름을 싣는다.
   const tagged = fields => (appTag ? { ...fields, app: gameId } : fields);
   const params = options.params ?? PARAMS;
@@ -273,6 +309,9 @@ export function createCoach(options = {}) {
       throw fail('DISPOSED', '준비되기 전에 닫은 코치다');
     }
     requireTailPlan(variants, opened, state.claim);
+    // 계정 잇기(설계 5절) — 손님 코치는 책 이름을 기록부에 건네고, 계정 코치는 이 앱 차례를 만들 때 받은 세대까지 맞춘다. 맞추기 전에는 판을
+    // 열지 않는다(D6 열 때의 차례 · 5-A3 — 맞추지 못하면 호스트를 놓고 서지 않는다).
+    await settleBooks(opened);
     state.map = map;
     state.host = opened;
     state.session = createSession({
@@ -297,6 +336,78 @@ export function createCoach(options = {}) {
   // 아무도 기다리지 않는 코치의 거절이 처리되지 않은 거절로 새지 않게(기다리는 쪽은 그대로 거절을 받는다).
   ready.catch(() => {});
 
+  // 손님 코치(입구가 준 계정이 없고 문서 호스트를 빌리지 않은 손님 기록부)인가 — 책 이름 · 표지는 이 코치의 몫이다.
+  const guestOwn = host =>
+    host.guest && options.host?.account == null && options.host?.document !== true;
+  // 계정 코치(서버 길)인가 — 이 앱 세대 · 옮긴 책 넣기 · 계정 쪽 이 앱만 비우기의 몫이다.
+  const accountOwn = host => appTag && !host.guest && options.host?.document !== true;
+  async function settleBooks(opened) {
+    try {
+      await alignBooks(opened);
+    } catch (error) {
+      releaseHost(opened, state.claim);
+      throw error;
+    }
+  }
+  async function alignBooks(opened) {
+    if (!appTag || !opened.trail) return;
+    const record = opened.trail.record;
+    if (guestOwn(opened) && book !== null) record.setBook(gameId, book);
+    if (!accountOwn(opened) || appGen === null || appGen <= record.appTurn(gameId)) return;
+    await opened.turn('reset', () => record.clearApp({ app: gameId, to: appGen }));
+    opened.landed();
+  }
+
+  // 옮긴 책 넣기(계정 잇기 설계 D5 옮기기 6) — 계정 코치가 서면 한 번, 그 뒤로는 넣은 사본이 서버의 답을 기다리는 동안 받기 알림마다 다시 돈다.
+  // 한 번에 하나만 돈다(돌고 있으면 다음 한 번만 걸어 둔다). 손님 저장소가 없으면 아무것도 하지 않는다.
+  const moving = { running: null, again: false, waiting: false };
+  function moveBooks() {
+    if (moving.running) {
+      moving.again = true;
+      return moving.running;
+    }
+    moving.running = (async () => {
+      if (state.disposed) return { ok: false, code: 'DISPOSED' };
+      const aside = await openGuestAside({ create: false });
+      if (!aside) return { ok: true, imported: 0, dropped: 0, waiting: 0 };
+      try {
+        const done = await takeMoved(aside, state.host, { app: gameId, clearedRevision });
+        moving.waiting = done.waiting > 0;
+        return done;
+      } finally {
+        releaseHost(aside);
+      }
+    })()
+      .catch(error => {
+        state.host?.health?.note('save', {
+          ok: false,
+          code: typeof error?.code === 'string' ? error.code : 'MOVE_FAILED',
+          dependent: true,
+        });
+        return { ok: false, code: typeof error?.code === 'string' ? error.code : 'MOVE_FAILED' };
+      })
+      .finally(() => {
+        moving.running = null;
+        if (moving.again && !state.disposed) {
+          moving.again = false;
+          void moveBooks();
+        }
+      });
+    return moving.running;
+  }
+  ready.then(
+    () => {
+      if (state.disposed || !accountOwn(state.host) || !state.host.trail) return;
+      const off = state.host.subscribe(event => {
+        if (!state.watchers.has(off) || !moving.waiting) return;
+        if (event?.kind === 'receive' || event?.kind === 'app-cleared') void moveBooks();
+      });
+      state.watchers.add(off);
+      void moveBooks();
+    },
+    () => {},
+  );
+
   // reset의 scope(개정안 5-2) — undefined면 저장소 전체(지금 그대로), 'app'이면 이 앱만(appTag 코치만). 그 밖은 틀림이다.
   // to(새 차례)는 scope: 'app'과 함께 1 이상의 정수로만 준다.
   const appScope = (scope, to) => {
@@ -309,17 +420,40 @@ export function createCoach(options = {}) {
     if (!appTag) throw new TypeError('Atlas coach: 이 앱만 비우기는 appTag 코치만 한다');
     return true;
   };
-  // 이 앱만 비우기(개정안 5-2) — 손님 기록부만 한다. 계정 코치는 계정 잇기 묶음 전까지 아무것도 지우지 않는다. 비우는 동안 이 코치에는
-  // 자기 비우기의 onAppCleared를 부르지 않는다(약속이 풀리기 전에 와서 제품이 다시 세우기를 두 번 돌린다). 판은 그대로 버린다.
+  // 이 앱만 비우기(개정안 5-2) — 손님 기록부와 계정 코치(계정 잇기 설계 D7 — 서버 비우기 · 기기 비우기 · 손님 저장소의 낮은 세대 사본
+  // 지우기, books.mjs resetAccountApp)가 한다. 기기 길 계정은 하지 않는다. 비우는 동안 이 코치에는 자기 비우기의 onAppCleared를 부르지 않는다
+  // (약속이 풀리기 전에 와서 제품이 다시 세우기를 두 번 돌린다). 판은 그대로 버린다.
   async function resetThisApp(to) {
-    if (!state.host.guest || options.host?.account != null)
-      return { ok: false, code: 'APP_RESET_UNAVAILABLE' };
+    const host = state.host;
+    const own = host.guest && options.host?.account == null;
+    if (!own && !accountOwn(host)) return { ok: false, code: 'APP_RESET_UNAVAILABLE' };
     const release = state.session.mute();
     try {
-      return await resetApp(state.host, gameId, to ?? null);
+      if (own) return await resetApp(host, gameId, to ?? null);
+      const transport = options.host?.transport;
+      return await resetAccountApp(host, {
+        app: gameId,
+        to: to ?? null,
+        clearApp:
+          typeof transport?.trailClearApp === 'function'
+            ? args => transport.trailClearApp(args)
+            : null,
+        open: () => openGuestAside({ create: false }),
+      });
     } finally {
       release();
     }
+  }
+  // 비우지 않는 코치(reset)의 답 — 그 밖은 null. 아무것도 쓰기 전에 거절한다.
+  function resetRefused(host, thisApp) {
+    // 셸이 연 문서 호스트를 빌린 코치(틀의 게임 — host.document)는 비우지 않는다. 그 호스트의 계정 · 판을 몰라 손님으로 보고 기기 길 계정의
+    // 저장소를 비울 수 있었다(4-5 코드 검수 GPT). 비우기는 호스트를 소유한 셸 코치(입구)가 한다.
+    if (options.host?.document === true)
+      return { ok: false, path: 'document', step: 'owner', code: 'NOT_OWNER', known: true };
+    // 체험 표시 게임의 계정 코치는 계정 전체 연습 기록을 비우지 않는다(계정 잇기 설계 F4 · D2) — 이 앱만 비우기(scope: 'app')만 한다.
+    if (!thisApp && accountOwn(host))
+      return { ok: false, path: 'upload', step: 'clear', code: 'NO_CLEAR', known: true };
+    return null;
   }
   // 판 종류를 밝힌 코치의 판 닫기(개정안 5-1) — 종류는 열 때의 variant라 kind를 주면 틀림이다. 문항이 없던 판은 아무것도 쓰지 않아
   // 번호 둘과 folded가 null이다. folded는 그 판의 쓰기가 다 저장된 뒤 손님 요약을 다시 접고 마침 저장의 결과로 풀린다.
@@ -861,6 +995,71 @@ export function createCoach(options = {}) {
       return CAPABILITIES;
     },
 
+    // ── 계정 잇기(설계 5절 · D5 · D7) ──
+    // 이 탭의 지금 책 이름(손님 코치) — 이 앱의 뿌리 사건이 지을 때 단다. 책이 바뀌면(옮긴 뒤 새 책 · 손님 비우기 뒤 새 칸) 곧 바꾼다.
+    setBook(name) {
+      live();
+      if (!appTag || !guestOwn(state.host) || !state.host.trail)
+        throw new TypeError('Atlas coach: setBook은 appTag 손님 코치만 한다');
+      state.host.trail.record.setBook(gameId, name ?? null);
+    },
+    // 책 읽기 — 꼬리를 읽고 지금 손님 책 { count, last }와 옮김 표지마다 { app, id, account, revision, gen, book, at, key, count, last }(얼림).
+    // 손님 코치는 제 저장소, 계정 코치는 옆으로 연 손님 저장소를 읽는다(없으면 빈 책). 그 밖의 코치는 null이다.
+    async books() {
+      live();
+      if (!appTag || !state.host.trail) return null;
+      if (guestOwn(state.host)) return frozenBooks(await readBooks(state.host, gameId));
+      if (!accountOwn(state.host)) return null;
+      const aside = await openGuestAside({ create: false });
+      if (!aside) return frozenBooks({ current: { count: 0, last: null }, marked: [] });
+      try {
+        return frozenBooks(await readBooks(aside, gameId));
+      } finally {
+        releaseHost(aside);
+      }
+    },
+    // 옮김 표지 쓰기(옮기기 4) — { id, account, revision, gen, book }. 표지 한 줄이 결정이다. 계정 코치는 제 계정 · 판으로만 쓰고(옆으로 연 손님
+    // 저장소에), 쓴 뒤 곧 옮긴 책 넣기(옮기기 6)를 한다. 돌려주는 값 { ok: true, mark, existing, moved? } 또는 { ok: false, code }.
+    async moveBook({ id, account, revision, gen, book: name } = {}) {
+      live();
+      if (!appTag || !state.host.trail)
+        throw new TypeError('Atlas coach: moveBook은 appTag 코치만 한다');
+      const fields = { app: gameId, id, account, revision, gen, book: name };
+      if (guestOwn(state.host)) return markBook(state.host, fields);
+      if (!accountOwn(state.host))
+        throw new TypeError('Atlas coach: moveBook은 손님 코치나 계정 코치만 한다');
+      if (account !== state.host.account || revision !== state.host.revision)
+        throw new TypeError('Atlas coach: 계정 코치의 moveBook은 제 계정 · 판으로만 쓴다');
+      const aside = await openGuestAside({ create: false });
+      if (!aside) return { ok: false, code: 'NO_GUEST' };
+      let marked;
+      try {
+        marked = await markBook(aside, fields);
+      } finally {
+        releaseHost(aside);
+      }
+      if (!marked.ok) return marked;
+      return { ...marked, moved: await moveBooks() };
+    },
+    // 옮긴 책 넣기를 지금 한 번(계정 코치 — 만들 때와 받기 답 뒤에는 스스로 돈다). { ok, imported, dropped, waiting }.
+    async takeMoved() {
+      live();
+      if (!accountOwn(state.host) || !state.host.trail)
+        throw new TypeError('Atlas coach: takeMoved는 appTag 계정 코치만 한다');
+      return moveBooks();
+    },
+    // 그 계정으로 옮긴 책 가운데 세대가 gen보다 낮은 책의 손님 저장소 사본을 지운다(D4 「계정에 남은 이 앱 기록 지우기」 — 계정 코치 없이
+    // 서버를 비운 뒤 손님 코치가 부른다). 표지는 남긴다. { ok, dropped }.
+    async dropBooks({ account, gen } = {}) {
+      live();
+      if (!appTag || !guestOwn(state.host) || !state.host.trail)
+        throw new TypeError('Atlas coach: dropBooks는 appTag 손님 코치만 한다');
+      if (typeof account !== 'string' || account === '' || !(Number.isSafeInteger(gen) && gen >= 1))
+        throw new TypeError('Atlas coach: dropBooks는 계정과 1 이상의 세대를 받는다');
+      // 제 호스트를 빌려 쓴다 — 다 쓴 뒤 놓지 않는다.
+      return dropBooks(async () => state.host, { app: gameId, account, below: gen }, true);
+    },
+
     // 이 앱의 비운 자리(개정안 5-2) — 꼬리를 먼저 읽은 뒤 { gen, turn }(얼림)을 돌려준다. 다른 탭이 방금 비운 것을 이 기록부가 아직 읽지
     // 않았어도 낡은 자리를 내지 않는다. 준비된 손님 기록부의 appTag 코치만 값을 내고, 그 밖이거나 꼬리 읽기가 실패하면 null이다.
     async clearPoint() {
@@ -1015,10 +1214,8 @@ export function createCoach(options = {}) {
       live();
       // 이 앱만 비우기(개정안 5-2) — 모르는 scope, appTag 없는 코치의 'app', 틀린 to는 아무것도 하기 전에 틀림이다.
       const thisApp = appScope(scope, to);
-      // 셸이 연 문서 호스트를 빌린 코치(틀의 게임 — host.document)는 비우지 않는다. 그 호스트의 계정 · 판을 몰라 손님으로 보고 기기 길 계정의
-      // 저장소를 비울 수 있었다(4-5 코드 검수 GPT). 비우기는 호스트를 소유한 셸 코치(입구)가 한다 — 아무것도 쓰기 전에 거절한다.
-      if (options.host?.document === true)
-        return { ok: false, path: 'document', step: 'owner', code: 'NOT_OWNER', known: true };
+      const refused = resetRefused(state.host, thisApp);
+      if (refused) return refused;
       if (thisApp) return resetThisApp(to);
       const host = state.host;
       const account = options.host?.account ?? null;

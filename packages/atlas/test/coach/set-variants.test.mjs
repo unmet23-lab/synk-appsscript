@@ -24,6 +24,8 @@ const itemOf = (prefix, i) =>
   });
 const BANK = Array.from({ length: 8 }, (_, i) => itemOf('v', i));
 const VARIANTS = ['walk', 'homework', 'more'];
+// 이 개정을 아는 코치의 표 — 판 종류 · 체험 표시 · 이 앱 비우기(개정안 5-1 · 5-2)와 계정 잇기(설계 5절).
+const CAPS = { setVariants: true, appTag: true, appReset: true, appMove: true };
 const RIGHT = { correct: true, assessable: true };
 const WRONG = { correct: false, assessable: true };
 const QUOTA = () => Object.assign(new Error('디스크 가득'), { name: 'QuotaExceededError' });
@@ -283,11 +285,11 @@ test('판 종류를 밝히지 않은 코치는 지금과 같은 사건을 낸다
     return { type: event.type, setId: event.setId, itemKey: event.itemKey, fields };
   });
   assert.deepEqual(shaped, SNAPSHOT);
-  assert.deepEqual(coach.capabilities(), { setVariants: true, appTag: true, appReset: true });
+  assert.deepEqual(coach.capabilities(), CAPS);
   coach.dispose();
 });
 
-test('capabilities() — 이 개정을 아는 코치는 얼린 { setVariants, appTag, appReset }를 알린다(옵션과 상관없이). 준비 전에는 NOT_READY', async () => {
+test('capabilities() — 이 개정을 아는 코치는 얼린 { setVariants, appTag, appReset, appMove }를 알린다(옵션과 상관없이). 준비 전에는 NOT_READY', async () => {
   // 준비 전(await coach.ready 앞) — 엔진 검수 GPT GB6
   const early = createCoach({
     gameId: 'mongle-app',
@@ -305,11 +307,11 @@ test('capabilities() — 이 개정을 아는 코치는 얼린 { setVariants, ap
   });
   assert.throws(() => early.capabilities(), { code: 'NOT_READY' });
   await early.ready;
-  assert.deepEqual(early.capabilities(), { setVariants: true, appTag: true, appReset: true });
+  assert.deepEqual(early.capabilities(), CAPS);
   early.dispose();
   const coach = await miri();
   const caps = coach.capabilities();
-  assert.deepEqual(caps, { setVariants: true, appTag: true, appReset: true });
+  assert.deepEqual(caps, CAPS);
   assert.ok(Object.isFrozen(caps));
   coach.dispose();
   assert.throws(() => coach.capabilities(), { code: 'DISPOSED' });

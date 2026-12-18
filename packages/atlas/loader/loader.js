@@ -39,6 +39,11 @@
     'clearPoint',
     'completeSet',
     'answerLog',
+    'setBook',
+    'books',
+    'moveBook',
+    'takeMoved',
+    'dropBooks',
   ];
   const TIMEOUT_MS = 20000;
   const scope = globalThis;

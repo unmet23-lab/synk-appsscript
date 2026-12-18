@@ -6,7 +6,8 @@
 //   ③ 얹기는 단계 2의 overlay(own.mjs가 입력을 만든다). 그 밖에 요약 값만 쓰는 때 — 서버가 시각을 누른 사건이 아직 요약에 안 들었을 때,
 //      판 묶음(두뇌 · 색인)이 다른 요약, 요약을 아직 한 번도 못 받았을 때.
 //   ④ 손님(동의 꺼진 계정 포함)은 기기가 원천이다 — 사건을 다 들고 같은 어댑터 · 근거 줄로 요약을 스스로 접는다.
-// 기록 꼴(포트의 값): { kind: 'event', event, touches? } · { kind: 'ack', acks: [[id, seq]], clamped, dropped, summary?, offsetMs? }
+// 기록 꼴(포트의 값): { kind: 'event', event, touches?, book? }(book — 손님 저장소의 이 앱 사건이 든 책 이름, 계정 잇기 설계 D5 · app.mjs)
+//                    · { kind: 'ack', acks: [[id, seq]], clamped, dropped, summary?, offsetMs? }
 //                    · { kind: 'local', summary, until }(손님이 스스로 접은 요약 — until = 그 요약에 든 마지막 포트 열쇠)
 //                    · { kind: 'mark', mark, account?, revision?, until?, ids?, at }(손님 저장소의 경계 표지 — 단계 4 §18-5-3: 옮김 ·
 //                      두기 · 로그아웃 · 있었음. 옮김 표지의 ids는 그때 실제로 옮긴 2판 번호(함께 간 2판 제외 포함) + 옛 POST로 실제로 보낸
@@ -16,6 +17,9 @@
 //                      칸 { families, items, last }) · { kind: 'gen', gen }(열쇠 0의 머리 기록 — 포트가 막이에 읽는다, port.mjs)
 //                    · { kind: 'apps', turns }(열쇠 -1의 앱 머리 기록 — 앱마다 비운 차례, port.mjs) · { kind: 'app-cleared', app, turn, at }
 //                      (이 앱만 비우기의 비운 줄 — 미리 서울 기록 약속 개정안 5-2. 다른 탭은 꼬리에서 그것을 만나면 통째로 다시 읽는다)
+//                    · { kind: 'app-mark', mark: 'moved', app, id, account, revision, gen, book, at }(이 앱 옮김 표지 — 계정 잇기 설계 D5. 그
+//                      책의 사건은 그 계정 몫이라 손님 보기에 접지 않고 손님 비우기가 지우지 않는다. 다른 탭은 꼬리에서 새 표지를 만나면 통째로
+//                      다시 읽는다)
 //   치우기의 합친 표지는 swept: { at }를 싣는다 — 다른 탭은 꼬리에서 그것을 만나면 포트를 통째로 다시 읽는다(단계 4 §18-5-5 A6).
 //   쓰기는 모두 포트의 막이 트랜잭션(swap)으로 한다 — 이 기록부가 읽은 지우기 세대가 저장소의 지금 세대가 아니면(다른 탭이 비웠으면) 쓰지 않고
 //   통째로 다시 읽은 뒤 onCleared로 한 번 알린다(단계 4 계획 §22-4 「늦게 쓰는 탭의 막이」 · 「다른 탭의 은퇴 알림」). 꼬리에서 새 세대의
@@ -27,7 +31,19 @@ import { overlay } from '../fold/device.mjs';
 import { deviceKey, EMPTY_INDEX } from './adapt.mjs';
 import { carriedList } from './carry.mjs';
 import { createClock } from './clock.mjs';
-import { appOf, appRows, rootApp, TAGGED_APPS, uploadGate } from './app.mjs';
+import {
+  appOf,
+  appRows,
+  bookIn,
+  bookIndex,
+  bookKey,
+  isAppMark,
+  opensApps,
+  rootApp,
+  rowApp,
+  TAGGED_APPS,
+  uploadGate,
+} from './app.mjs';
 import { createEvent, EVENT_FORM, EVENT_TYPES, eventId, isId, parentOf } from './events.mjs';
 import { foldLines } from './fold-local.mjs';
 import { createGroupIndex } from './groups.mjs';
@@ -106,7 +122,14 @@ function newer(current, next) {
 function createState(guest, now) {
   return {
     guest,
-    held: new Map(), // id → { event, touches, key(포트 열쇠), position }
+    held: new Map(), // id → { event, touches, key(포트 열쇠), position, book }
+    away: new Map(), // 옮긴 책(이 앱 옮김 표지가 있는 책)의 사건 — held와 같은 꼴. 손님 보기 · 접기 · 고르기에 들지 않는다(계정 잇기 설계 D5)
+    appMarks: [], // 이 앱 옮김 표지(포트 열쇠 자리)
+    // 마지막으로 통째로 읽은 때 든 옮김 표지 수 — 손님 보기(held)가 그 표지의 책을 모두 뺀 수다. 꼬리에서 새 표지를 읽으면 다시 읽기 전까지 이
+    // 수보다 많다. 손님 요약 사본은 이 수를 적고(marks), 읽은 표지보다 적게 적힌 사본은 옮긴 책의 사건이 섞였을 수 있어 다시 접는다.
+    settledMarks: 0,
+    movedBooks: new Set(), // 옮긴 책의 열쇠(app.mjs bookKey)
+    books: new Map(), // 앱 → 이 탭의 지금 책 이름(코치가 준다 — 뿌리 사건이 지을 때 단다). 포트에서 읽은 값이 아니라 다시 읽어도 그대로다
     groups: null, // held의 묶음 색인(groups.mjs — createRecord가 단다)
     folding: null, // 손님 접기의 지난 접기(fold-local.mjs — 바뀐 묶음만 다시 접는다)
     acks: new Map(), // id → 서버 차례
@@ -154,6 +177,9 @@ function createState(guest, now) {
 function resetRead(state) {
   state.readRound += 1; // 이 차례 전에 시작한 꼬리 읽기는 낡았다(readTail)
   state.held = new Map();
+  state.away = new Map();
+  state.appMarks = [];
+  state.movedBooks = new Set();
   state.groups.reset();
   state.acks = new Map();
   state.clamped = new Set();
@@ -176,6 +202,18 @@ function resetRead(state) {
   state.turns = {};
 }
 
+// 든 사건(held · away)에서 번호로 — 옮긴 책의 사건도 부모 사슬 · 몫을 가를 때는 찾는다.
+const itemOf = (state, id) => state.held.get(id) ?? state.away.get(id) ?? null;
+
+// 사건 줄이 옮긴 책의 몫인가(계정 잇기 설계 D5) — 이 앱 옮김 표지가 없으면 늘 거짓이다.
+function awayOf(state, value) {
+  if (!state.movedBooks.size) return false;
+  const find = id => itemOf(state, id);
+  const app = rowApp(value, find);
+  const book = app == null ? null : bookIn(value, find);
+  return book != null && state.movedBooks.has(bookKey(app, book));
+}
+
 function takeEvent(state, value, key) {
   const held = state.held.get(value.event.id);
   if (held) {
@@ -185,16 +223,29 @@ function takeEvent(state, value, key) {
     state.groups.lowerKey(value.event.id, held.key);
     return;
   }
+  const away = state.away.get(value.event.id);
+  if (away) {
+    if (key < away.key) away.key = key;
+    return;
+  }
   state.positions += 1;
   const item = {
     event: value.event,
     touches: value.touches ?? null,
     key,
     position: state.positions,
+    book: typeof value.book === 'string' && value.book !== '' ? value.book : null,
+    // 사슬이 끊긴 자손 줄에 사본 지우기가 적은 앱(app.mjs rowApp).
+    app: TAGGED_APPS.includes(value.app) ? value.app : null,
   };
+  state.clock.know(Date.parse(value.event.at));
+  // 옮긴 책의 사건은 따로 든다 — 손님 보기 · 접기 · 고르기에 들지 않는다(그 계정의 몫).
+  if (awayOf(state, value)) {
+    state.away.set(value.event.id, item);
+    return;
+  }
   state.held.set(value.event.id, item);
   state.groups.add(entryOf(item), key);
-  state.clock.know(Date.parse(value.event.at));
 }
 
 function takeAck(state, value, key, now) {
@@ -234,8 +285,10 @@ function takeLocal(state, value, key, edition) {
   const summary = unpackSummary(value.summary);
   if (summary?.edition !== edition) return;
   state.localRows.add(key);
+  // marks — 그 요약을 접을 때 뺀 옮김 표지 수(없으면 0 — 옛 사본 · 옛 엔진 탭이 쓴 사본).
+  const marks = Number.isSafeInteger(value.marks) && value.marks > 0 ? value.marks : 0;
   if (!state.local || value.until >= state.local.until)
-    state.local = { summary, until: value.until, key };
+    state.local = { summary, until: value.until, key, marks };
 }
 
 // 옛 로그의 바닥 { epoch, at }(단계 4 계획 §22-4) — epoch을 모르면 null로 둔다. 꼴이 틀리면 바닥이 없는 것이다.
@@ -296,6 +349,33 @@ function takeAppCleared(state, value) {
   if (value.turn > turnOf(state.turns, value.app)) state.resync = true;
 }
 
+// 이 앱 옮김 표지(계정 잇기 설계 D5) — 열쇠로 한 번만. 처음 보는 책이면 그 책의 사건이 이미 손님 보기에 들었을 수 있다 — 통째로 다시 읽어
+// 다시 가른다(다른 탭이 이 앱을 비운 줄을 읽었을 때와 같다). 통째로 읽는 load · reload는 사건보다 표지를 먼저 든다(preMarks).
+function takeAppMark(state, value, key) {
+  if (!isAppMark(value) || state.appMarks.some(mark => mark.key === key)) return;
+  state.appMarks.push({ ...value, key });
+  const book = bookKey(value.app, value.book);
+  if (state.movedBooks.has(book)) return;
+  state.movedBooks.add(book);
+  state.resync = true;
+}
+// 통째로 읽을 때 — 사건보다 표지를 먼저 든다. 표지는 그 책의 사건 뒤에 덧붙으므로 차례대로 읽으면 그 책의 사건이 손님 보기에 먼저 든다.
+function preMarks(state, rows) {
+  for (const { key, value } of rows) if (isAppMark(value)) takeAppMark(state, value, key);
+}
+
+// 이 앱 옮김 표지의 바깥 꼴(열쇠 포함).
+const markOf = mark => ({
+  app: mark.app,
+  id: mark.id,
+  account: mark.account,
+  revision: mark.revision,
+  gen: mark.gen,
+  book: mark.book,
+  at: mark.at,
+  key: mark.key,
+});
+
 function take(state, { key, value }, now, edition) {
   state.lastKey = Math.max(state.lastKey, key);
   if (value.kind === 'event') takeEvent(state, value, key);
@@ -305,6 +385,7 @@ function take(state, { key, value }, now, edition) {
   else if (value.kind === 'gen') state.gen = Math.max(state.gen, genOf(value));
   else if (value.kind === 'apps') state.turns = turnsOf(value);
   else if (value.kind === 'app-cleared') takeAppCleared(state, value);
+  else if (value.kind === 'app-mark') takeAppMark(state, value, key);
   else if (value.kind === 'cleared') takeCleared(state, value, key);
   // 표지는 열쇠로 한 번만 — 내가 쓴 표지는 꼬리를 읽을 때 다시 온다(내 덧붙이기는 읽은 자리를 올리지 않는다).
   else if (value.kind === 'mark' && !state.marks.some(mark => mark.key === key))
@@ -573,6 +654,83 @@ function pickCurrent(items, rule) {
   });
 }
 
+// 이 앱만 비우기가 버리는 사본(계정 잇기 설계 5-A13) — 접힌 요약(손님 저장소는 local, 계정 저장소는 서버 요약 줄 summary)과 그 앱의 앞
+// 비움 표지의 열쇠.
+const staleCopies = (rows, app, copy) =>
+  rows
+    .filter(
+      ({ value }) => value?.kind === copy || (value?.kind === 'app-cleared' && value.app === app),
+    )
+    .map(row => row.key);
+// 옛 꼴 받은 표지에 실린 서버 요약을 벗긴 값(같은 열쇠로 제자리 바꾸기 — 계정 저장소의 이 앱만 비우기).
+const acksWithoutSummary = rows =>
+  rows
+    .filter(({ value }) => value?.kind === 'ack' && value.summary != null)
+    .map(({ key, value }) => ({
+      key,
+      value: Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'summary')),
+    }));
+
+// 이 앱만 비우기의 계획(port swap의 plan) — 고른 차례와 지운 사건 수를 out { turn, dropped }에 적는다. 손님 저장소는 옮긴 책(그 계정의
+// 몫)을 남긴다(계정 잇기 설계 5절 「비우기 둘」).
+function appClearPlan({ app, guest, at, out }) {
+  return (rows, next, current) => {
+    if (next <= current) {
+      out.turn = current; // 이미 그만큼 비웠다 — 지우지 않고 지금 자리로 답한다
+      return null;
+    }
+    out.turn = next;
+    const books = guest ? bookIndex(rows) : null;
+    const { drop, events } = appRows(rows, app, books?.away ?? null);
+    out.dropped = new Set(events.map(event => event.id)).size;
+    const stale = staleCopies(rows, app, guest ? 'local' : 'summary');
+    return {
+      remove: [...new Set([...drop, ...stale])],
+      put: guest ? [] : acksWithoutSummary(rows),
+      append: [{ kind: 'app-cleared', app, turn: next, at }],
+    };
+  };
+}
+
+// 옮긴 책의 사본 지우기의 계획(port swap의 plan) — 그 번호의 사건 줄을 지우고, 그것을 부모나 겨눈 대상으로 둔 줄에 책 이름과 앱을 적어 다시
+// 쓴다. 지운 사건 수를 out.dropped에 적는다. 지울 줄이 없으면 쓰지 않는다(null).
+function dropCopiesPlan(gone, out) {
+  return rows => {
+    const { remove, named } = copiesOf(rows, gone);
+    if (!remove.length) return null;
+    out.dropped = named.size;
+    return { remove, put: orphansNamed(rows, named) };
+  };
+}
+// 지울 사본 — 그 번호의 사건 줄 열쇠와, 번호마다 그 줄의 { book, app }.
+function copiesOf(rows, gone) {
+  const books = bookIndex(rows);
+  const named = new Map();
+  const remove = [];
+  for (const { key, value } of rows) {
+    if (value?.kind !== 'event' || !gone.has(value.event.id)) continue;
+    remove.push(key);
+    named.set(value.event.id, {
+      book: bookIn(value, books.findRow),
+      app: rowApp(value, books.findRow),
+    });
+  }
+  return { remove, named };
+}
+// 부모를 잃는 자손 줄(6-GA6) — 앱이 적히지 않은 줄에 부모의 책 이름과 앱을 적는다. 자기 이름이 있으면 그대로 두고(다른 탭의 새 엔진이 단
+// 자손) 앱만 더한다.
+function orphansNamed(rows, named) {
+  const put = [];
+  for (const { key, value } of rows) {
+    if (value?.kind !== 'event' || named.has(value.event.id)) continue;
+    const parent = named.get(parentOf(value.event));
+    if (!parent?.book || !parent.app || TAGGED_APPS.includes(value.app)) continue;
+    const book = typeof value.book === 'string' && value.book !== '' ? value.book : parent.book;
+    put.push({ key, value: { ...value, book, app: parent.app } });
+  }
+  return put;
+}
+
 export async function openRecord(options) {
   const record = createRecord(options);
   await record.load();
@@ -600,7 +758,9 @@ export function createRecord({
 }) {
   const state = createState(guest, now);
   const edition = () => foldEdition(params, index);
-  const findHeld = id => state.held.get(id)?.event ?? null;
+  // 부모 사슬 · 몫은 옮긴 책의 사건(away)까지 찾는다 — 그 자손도 같은 몫 · 같은 책이다.
+  const findItem = id => itemOf(state, id);
+  const findHeld = id => findItem(id)?.event ?? null;
   // 새 사건의 몫(개정안 5-2) — 부모 사슬의 몫이 먼저다(가장 위 뿌리가 이긴다, app.mjs의 appOf). 부모가 이 기록부에서 저장 중이면 made의 몫을,
   // 든 사건이면 사슬을 따라 고른다. 부모가 없거나 모르면 그 사건 자신의 뿌리 몫이다.
   function parentShare(parent) {
@@ -614,17 +774,34 @@ export function createRecord({
     return (parent == null ? null : parentShare(parent)) ?? rootApp(event);
   }
   // 올리기 문(개정안 5-2) — accepts를 준 셈에서 지금 보낼 수 없는 사건을 막는다(blocked). 표시 없는 옛 몫은 늘, app 칸이 실린 몫은
-  // 'app'을 받기 전까지. accepts가 없으면(null) 막지 않는다.
+  // 받는 문(app.mjs opensApps — 계정 잇기 설계 D7)을 받기 전까지. accepts가 없으면(null) 막지 않는다.
   function gate(event, accepts, blocked) {
     if (accepts == null) return;
     const kind = uploadGate(event, findHeld);
-    const takesApp = Array.isArray(accepts) && accepts.includes('app');
-    if (kind === 'never' || (kind === 'app' && !takesApp)) blocked.add(event.id);
+    if (kind === 'never' || (kind === 'app' && !opensApps(accepts))) blocked.add(event.id);
   }
-  // 사건을 지은 때의 막이 — 세대와 몫과 그 앱의 차례.
+  // 사건의 책 이름(계정 잇기 설계 D5) — 손님 기록부의 체험 표시 게임 몫만. 뿌리는 그 앱의 지금 책 이름(코치가 준다), 자손은 부모의 책(든
+  // 부모는 그 줄의 이름이나 사슬의 이름, 이 기록부가 저장 중인 부모는 지을 때 단 이름)이다 — 판 도중에 책이 바뀌어도 한 판이 한 책에 있다.
+  function bookFor(event, app) {
+    if (!guest || app == null) return null;
+    const parent = parentOf(event);
+    if (parent == null) return state.books.get(app) ?? null;
+    const item = findItem(parent);
+    return item ? bookIn(item, findItem) : (state.made.get(parent)?.book ?? null);
+  }
+  // 새 뿌리 사건(판의 결정)의 책 — 손님 기록부의 체험 표시 게임 몫만, 그 앱의 지금 책 이름(계정 잇기 설계 D5).
+  const rootBook = app => (guest && app != null ? (state.books.get(app) ?? null) : null);
+  const movedBook = (app, book) =>
+    app != null && book != null && state.movedBooks.has(bookKey(app, book));
+  // 사건을 지은 때의 막이 — 세대와 몫과 그 앱의 차례, 그리고 그 사건의 책.
   function madeFence(event) {
     const app = event ? shareOf(event) : null;
-    return { gen: state.gen, app, turn: app == null ? 0 : turnOf(state.turns, app) };
+    return {
+      gen: state.gen,
+      app,
+      turn: app == null ? 0 : turnOf(state.turns, app),
+      book: event ? bookFor(event, app) : null,
+    };
   }
   // 손님 요약의 막이 — 체험 표시 게임(머리 기록에 아직 없으면 0)과 아는 앱의 차례 모두(개정안 5-2 — 그 앱의 첫 비우기도 걸리게).
   const appsFence = () => ({
@@ -675,7 +852,7 @@ export function createRecord({
     state.noticed = Math.max(state.noticed, gen);
     try {
       await reloadSettled();
-      foldLocal();
+      if (guest) foldLocal();
     } catch {
       state.resync = true;
       health?.note('save', { ok: false, code: 'CLEAR_RELOAD', dependent: true });
@@ -758,8 +935,9 @@ export function createRecord({
         { code: 'STORAGE_UNSUPPORTED' },
       );
   };
+  // 판의 결정 · 마침 찾기는 옮긴 책의 사건까지 본다 — 판 번호는 판마다 하나라 다른 책의 판과 섞이지 않는다(set-id.mjs).
   const liveEvents = () =>
-    [...state.held.values()]
+    [...state.held.values(), ...state.away.values()]
       .filter(({ event }) => !state.dropped.has(event.id))
       .map(({ event }) => event);
   // settleSet의 막이 — point를 주면 그 자리, 세션이 넘긴 결정 번호(decisionId)를 이 기록부가 잡았으면 그때의 막이, 아니면 이 기록부가 아는
@@ -774,21 +952,29 @@ export function createRecord({
 
   // settleSet의 꼬리 계획 — 든 사건과 꼬리에 그 판의 결정이 있으면 결정을 쓰지 않고, 그 결정에 마침이 있으면 마침을 쓰지 않는다. 결정이
   // 없으면 variant로 결정부터 쓰고 마침을 단다(한 트랜잭션이라 부모 없는 마침이 남지 않는다). 고른 번호와 쓸 값은 outcome에 둔다.
-  function setPlan({ experienceId, setId, variant, complete }, ids, made, outcome) {
+  // book은 새 결정이 달 책 이름(지금 책)이다. 마침은 그 결정의 책을 단다 — 이미 있는 결정이면 그 줄의 책(계정 잇기 설계 D5).
+  function setPlan({ experienceId, setId, variant, complete }, ids, made, outcome, book = null) {
+    const row = (event, name) => ({ kind: 'event', event, ...(name ? { book: name } : {}) });
     return tail => {
       const found = setIn([...liveEvents(), ...tailEvents(tail)], experienceId, setId);
       const values = [];
       let decision = found.decision;
+      let named = book;
       if (!decision) {
         const event = made(EVENT_TYPES.setDecided, { experienceId, variant, setId }, ids.decision);
-        values.push({ kind: 'event', event });
+        values.push(row(event, named));
         decision = { id: event.id, variant };
+      } else if (book != null) {
+        const entry =
+          tail.find(each => each.value?.kind === 'event' && each.value.event.id === decision.id)
+            ?.value ?? findItem(decision.id);
+        named = entry?.book ?? state.made.get(decision.id)?.book ?? null;
       }
       let completionId = complete ? found.completion : null;
       if (complete && !completionId) {
         const fields = { decisionId: decision.id, experienceId, variant: decision.variant, setId };
         const event = made(EVENT_TYPES.setCompleted, fields, ids.completion);
-        values.push({ kind: 'event', event });
+        values.push(row(event, named));
         completionId = event.id;
       }
       Object.assign(outcome, { decisionId: decision.id, completionId, values });
@@ -802,7 +988,7 @@ export function createRecord({
   function landSet(keys, outcome, fence, reserved) {
     const wrote = keys.map((key, i) => {
       const value = outcome.values[i];
-      state.made.set(value.event.id, fence);
+      state.made.set(value.event.id, { ...fence, book: value.book ?? null });
       accept({ key, value });
       return value.event.id;
     });
@@ -875,10 +1061,13 @@ export function createRecord({
     // 견주면 저장된 요약 기록의 열쇠가 늘 그 요약의 until보다 커서(접은 뒤에 덧붙는다) 영영 거짓이라, 열 때마다 · refold마다 든 사건 전부를
     // 다시 접고 요약 기록을 새로 썼다(Fable 5.2 끝 판 둘째 F4 · 설계 주인 11-13). 앞 저장이 실패했거나 차례를 못 얻어 건너뛴 요약(key 없음)이면
     // 접지는 않고 저장만 한 번 더 건다 — refold가 그 다시 시도 자리다(설계 주인 조건).
+    // 옮김 표지를 다 읽기 전에 접은 요약(적힌 표지 수가 모자란 사본)은 옮긴 책의 사건이 섞였을 수 있다 — 다시 접는다(계정 잇기 설계 5절 「손님
+    // 보기」).
     if (
       state.local &&
       state.local.summary?.edition === edition() &&
-      !items.some(item => item.key > state.local.until)
+      !items.some(item => item.key > state.local.until) &&
+      (state.local.marks ?? 0) >= state.appMarks.length
     ) {
       if (state.local.key == null) void saveLocal();
       return;
@@ -898,7 +1087,14 @@ export function createRecord({
     // 보기의 바탕은 이 메모리 요약이다 — 탭 하나여도 차례 없이 선다(s2). 저장은 뒤에서, 아무도 기다리지 않는다(§18-5-1 R2 —
     // coach.ready · 사건의 stored · 판 끝의 folded는 이 계산까지만 기다린다). 접은 때의 세대를 함께 든다 — 저장은 이 세대로 막이를 건다(GB2 ·
     // 4-5 코드 다시 검수 GPT GA8: 앞 저장을 기다리는 사이 다른 탭이 비웠으면 비우기 전 요약을 새 세대에 쓰지 않는다).
-    state.local = { summary: next, until, key: null, gen: state.gen, apps: appsFence() };
+    state.local = {
+      summary: next,
+      until,
+      key: null,
+      gen: state.gen,
+      apps: appsFence(),
+      marks: state.settledMarks,
+    };
     void saveLocal();
   }
 
@@ -942,7 +1138,12 @@ export function createRecord({
     // 그 요약을 접은 세대로 쓴다 — 차례를 기다리는 사이 다른 탭이 비웠으면 지워진 세상의 요약을 새 세대에 쓰지 않는다(GB2와 같은 꼴). 접은 때의
     // 세대는 요약과 함께 든다 — 저장을 시작할 때 읽으면 앞 저장을 기다리는 사이 새 세대를 읽은 탭이 비우기 전 요약을 새 세대에 썼다(GA8).
     const gen = local.gen ?? state.gen;
-    const value = { kind: 'local', summary: packSummary(local.summary), until: local.until };
+    const value = {
+      kind: 'local',
+      summary: packSummary(local.summary),
+      until: local.until,
+      ...(local.marks ? { marks: local.marks } : {}),
+    };
     const write = async () => {
       const [key] = await put([value], gen, local.apps ?? appsFence());
       accept({ key, value });
@@ -1007,7 +1208,8 @@ export function createRecord({
     const older =
       made.gen < fence.gen ||
       (fence.app != null && made.app === fence.app && made.turn < fence.turn);
-    return older && (state.resync || !state.held.has(id));
+    // 옮긴 책의 사건(away)은 손님 비우기 둘이 남긴다 — 다시 읽은 저장소에 있는 것으로 친다.
+    return older && (state.resync || !(state.held.has(id) || state.away.has(id)));
   };
   // 쓰지 않을 까닭(딸린 거절의 코드) — 없으면 null.
   function blockedBy(event, before, fence) {
@@ -1028,7 +1230,13 @@ export function createRecord({
     }
     try {
       const apps = fence.app == null ? null : { [fence.app]: fence.turn };
-      const [key] = await put([value], fence.gen, apps);
+      let key;
+      try {
+        [key] = await put([value], fence.gen, apps);
+      } catch (error) {
+        if (!movedLate(error, value, fence)) throw error;
+        [key] = await put([value], state.gen, { [fence.app]: turnOf(state.turns, fence.app) });
+      }
       accept({ key, value });
     } catch (error) {
       state.unsaved.add(event.id);
@@ -1048,17 +1256,26 @@ export function createRecord({
     return true;
   }
 
+  // 사건은 지은 때의 막이로 쓴다(append). 옮긴 책의 사건은 손님 비우기의 막이에 걸지 않는다(계정 잇기 설계 5절 「막이」 · D5 낡은 탭 · 6-GA7) —
+  // 막이에 걸려 다시 읽은 뒤 그 줄이 들 책(자기 이름, 없으면 부모 사슬 — 읽을 때와 같은 규칙)에 옮김 표지가 있으면 그 사건은 비우기 둘이 남기는
+  // 그 계정의 몫이라, 지금 자리로 한 번 다시 쓴다. 옛 엔진 탭의 전체 비우기로 표지까지 지워졌으면 다시 쓰지 않는다(지운 세상에 부모 없는 줄이
+  // 남지 않게).
+  const movedLate = (error, value, fence) =>
+    (error?.code === 'CLEARED' || error?.code === 'APP_CLEARED') &&
+    movedBook(fence.app, bookIn(value, findItem));
+
   // 기록 값 — 제외의 닿는 줄 메모(touches)는 저장 직전에 잰다: 겨눈 사건 · 그 묶음의 답이 아직 저장 중이면 든 사건에 없어 메모가
   // 비었다(카본 끝 판 E3). 그래서 제외는 저장 중인 사건을 다 기다린 뒤에 잰다(store). nothingTouched는 판 응답을 빼는 문(코치
   // excludeResponse — 단계 4 계획 §22-5)만 준다: 판 응답은 접기 재료가 아니라 닿는 줄이 없다. 겨눈 응답이 기기에 없을 때(이틀 지나
   // 치웠거나 다른 기기의 응답)도 「닿는 줄 없음」을 빈 메모로 적어, 계정 보기가 그 제외를 서버가 접을 때까지 기다리지 않게 한다.
-  function valueOf(type, event, nothingTouched = false) {
+  // book은 지을 때 정한 책 이름(madeFence)이다 — 사건에는 싣지 않고 줄 값에만 둔다(서버로 가지 않는다, 계정 잇기 설계 D8).
+  function valueOf(type, event, nothingTouched = false, book = null) {
     const touches =
       type === EVENT_TYPES.excluded
         ? (touchesOf(state.groups.touching(event.targetId), event.targetId, index) ??
           (nothingTouched ? { units: [], skills: [] } : null))
         : null;
-    return { kind: 'event', event, ...(touches ? { touches } : {}) };
+    return { kind: 'event', event, ...(touches ? { touches } : {}), ...(book ? { book } : {}) };
   }
 
   function store(type, event, valueFor) {
@@ -1070,7 +1287,7 @@ export function createRecord({
     // 사건의 몫(체험 표시 게임)과 그 앱의 차례도 함께 잡는다 — 막이는 코치가 아니라 사건의 몫으로 건다(개정안 5-2).
     const fence = madeFence(event);
     state.made.set(event.id, fence);
-    const run = () => append(type, event, valueFor(), before, fence);
+    const run = () => append(type, event, valueFor(fence.book), before, fence);
     const waits =
       type === EVENT_TYPES.excluded
         ? [...state.inflight.values()]
@@ -1127,21 +1344,72 @@ export function createRecord({
   async function reload() {
     const rows = await port.read();
     resetRead(state);
+    preMarks(state, rows);
     for (const row of rows) {
       accept(row);
       state.readKey = Math.max(state.readKey, row.key);
     }
     state.resync = false;
+    state.settledMarks = state.appMarks.length;
     await readTail();
+  }
+
+  // 표지 · 사본 지우기를 쓴 뒤 — 통째로 다시 읽어 옮긴 책의 몫을 다시 가르고, 손님 요약을 그 자리에서 접는다. 쓰기는 이미 커밋됐다 — 다시 읽기가
+  // 실패해도 쓰기를 실패로 돌리지 않고 다음 꼬리 읽기가 통째로 다시 읽게 해 둔다(settleCleared와 같다).
+  async function settleRows() {
+    try {
+      await reloadSettled();
+      if (guest) foldLocal();
+    } catch {
+      state.resync = true;
+      health?.note('save', { ok: false, code: 'BOOK_RELOAD', dependent: true });
+    }
+  }
+
+  // 이 앱만 비우기(미리 서울 기록 약속 개정안 5-2). 손님 저장소에서 그 앱의 몫(체험 표시 사건과 표시 없는 옛 몫, 그 자손 끝까지 — app.mjs)과
+  // 손님 요약 사본 모두와 그 앱의 앞 비운 줄을 지우고, 그 앱의 차례를 올리고, 비운 줄 { kind: 'app-cleared', app, turn, at }을 덧붙인다 — 막이
+  // 트랜잭션 하나(지울 것은 그 안에서 고른다, dropMoved와 같은 짜임). 저장소의 세대는 올리지 않는다(순간 맞춤 내용 기억 · WORLD의 손님 판 기록
+  // · 나의 서울 드라마의 줄 기록이 세대를 열쇠로 쓴다). 지울 것이 없어도 차례는 올린다 — 저장 중이던 그 앱의 답이 비운 뒤 늦게 쓰이지 않게(앱
+  // 차례 막이). 비우기 자신은 세대만 막이로 걸고 어긋나면 세 번까지 다시 한다(fencedTurn). 비움 표지(cleared)를 쓰지 않으므로 옛 로그의
+  // 바닥과 옮긴 장부 칸은 그대로다. 비운 뒤 남은 기록으로 손님 요약을 다시 접고(손님은 치우지 않아 잃는 근거가 없다), 스스로 비운 것도
+  // onAppCleared로 알린다(같은 문서의 같은 게임 판도 버린다). { dropped, point } — point는 비운 뒤의 자리 { gen, turn }.
+  // to를 주면 새 차례는 그 값이다 — 트랜잭션 안에서 읽은 차례보다 크지 않으면 아무것도 지우지 않고 dropped 0과 지금 자리로 답한다(제품이
+  // 끊긴 비우기를 마저 할 때 — 개정안 5-6 엔진 따라잡기, 그사이 쌓인 새 답을 다시 지우지 않게).
+  // 계정 저장소(서버 길)도 같은 트랜잭션으로 그 앱의 몫을 지운다(계정 잇기 설계 D7 기기의 비우기 · 다른 기기의 따라잡기) — 손님 요약 사본
+  // 대신 서버 요약 사본(요약 줄과 옛 꼴 받은 표지에 실린 요약)을 버려 다음 받기가 통째로 받는다. 비운 직후 다음 받기 전에 연 판이 비우기
+  // 전 요약으로 고르지 않게(설계 5-A13). 손님 저장소에서는 옮긴 책의 몫(그 계정의 것)을 남긴다(5절 「비우기 둘」).
+  async function clearApp({ app, to = null }) {
+    if (!TAGGED_APPS.includes(app))
+      throw new TypeError(`Atlas record: 체험 표시를 켜지 않은 게임의 비우기(${String(app)})`);
+    if (to !== null && !(Number.isSafeInteger(to) && to >= 1))
+      throw new TypeError(`Atlas record: 비울 차례 to는 1 이상의 정수다(${String(to)})`);
+    requireSwap();
+    if (port.appTurns !== true)
+      throw Object.assign(new Error('Atlas record: 이 저장소는 앱 차례를 모른다'), {
+        code: 'STORAGE_UNSUPPORTED',
+      });
+    return fencedTurn(async () => {
+      const out = { dropped: 0, turn: null };
+      const decide = appClearPlan({ app, guest, at: stamp(), out });
+      // 막이로 건 세대가 비운 자리의 세대다 — 저장을 기다리는 사이 꼬리 읽기가 새 세대를 들었어도 그 세대로 적지 않는다.
+      const gen = state.gen;
+      await port.swap({ expect: gen, app, to, plan: decide });
+      await settleCleared(gen);
+      noticeAppCleared();
+      return { dropped: out.dropped, point: { gen, turn: out.turn } };
+    });
   }
 
   return {
     async load() {
-      for (const row of await port.read()) {
+      const rows = await port.read();
+      preMarks(state, rows);
+      for (const row of rows) {
         accept(row);
         state.readKey = Math.max(state.readKey, row.key);
       }
       state.resync = false; // 처음부터 통째로 읽었다 — 앞의 치운 표시는 다 반영됐다
+      state.settledMarks = state.appMarks.length;
       state.noticed = state.gen; // 처음 읽은 세대는 알리지 않는다
       state.appNoticed = { ...state.turns }; // 처음 읽은 앱 차례도 알리지 않는다
       if (guest) await refoldGuest();
@@ -1165,7 +1433,10 @@ export function createRecord({
       const id = nextId(state, atMs, tag);
       const event = createEvent(type, fields, { id, atMs, revision: guest ? 0 : revision });
       if (type === EVENT_TYPES.presented) state.families.set(id, event.familyKey);
-      return { event, stored: store(type, event, () => valueOf(type, event, nothingTouched)) };
+      return {
+        event,
+        stored: store(type, event, book => valueOf(type, event, nothingTouched, book)),
+      };
     },
 
     // 보낼 대기열 — 받은 표지가 없고 버리지 않은 내 2판 사건(만든 차례). skip은 이 세션에 건너뛸 번호들(서버가 번호 없이 묶음째
@@ -1489,7 +1760,18 @@ export function createRecord({
         const at = stamp();
         const floor = legacy ? { epoch: legacy.epoch ?? null, at } : null;
         const value = { kind: 'cleared', gen, at, legacy: floor, carried: null };
-        const [key] = await port.swap({ expect: state.gen, gen, removeAll: true, append: [value] });
+        // 옮긴 책의 사건과 이 앱 옮김 표지는 남긴다 — 그 계정의 몫이다(계정 잇기 설계 5절 「비우기 둘」). 나머지는 모두 지운다(앱 머리 기록은
+        // 포트가 지킨다). 남길 것은 비우는 트랜잭션이 읽은 줄에서 고른다.
+        const decide = rows => {
+          const books = bookIndex(rows);
+          const kept = ({ value: row }) =>
+            isAppMark(row) || (row?.kind === 'event' && books.away(row));
+          return {
+            remove: rows.filter(each => !kept(each)).map(each => each.key),
+            append: [value],
+          };
+        };
+        const [key] = await port.swap({ expect: state.gen, gen, plan: decide });
         for (const table of [state.unsaved, state.failed, state.families, state.lastAttempt])
           table.clear();
         await settleCleared(gen);
@@ -1497,57 +1779,7 @@ export function createRecord({
       });
     },
 
-    // 이 앱만 비우기(미리 서울 기록 약속 개정안 5-2). 손님 저장소에서 그 앱의 몫(체험 표시 사건과 표시 없는 옛 몫, 그 자손 끝까지 — app.mjs)과
-    // 손님 요약 사본 모두와 그 앱의 앞 비운 줄을 지우고, 그 앱의 차례를 올리고, 비운 줄 { kind: 'app-cleared', app, turn, at }을 덧붙인다 — 막이
-    // 트랜잭션 하나(지울 것은 그 안에서 고른다, dropMoved와 같은 짜임). 저장소의 세대는 올리지 않는다(순간 맞춤 내용 기억 · WORLD의 손님 판 기록
-    // · 나의 서울 드라마의 줄 기록이 세대를 열쇠로 쓴다). 지울 것이 없어도 차례는 올린다 — 저장 중이던 그 앱의 답이 비운 뒤 늦게 쓰이지 않게(앱
-    // 차례 막이). 비우기 자신은 세대만 막이로 걸고 어긋나면 세 번까지 다시 한다(fencedTurn). 비움 표지(cleared)를 쓰지 않으므로 옛 로그의
-    // 바닥과 옮긴 장부 칸은 그대로다. 비운 뒤 남은 기록으로 손님 요약을 다시 접고(손님은 치우지 않아 잃는 근거가 없다), 스스로 비운 것도
-    // onAppCleared로 알린다(같은 문서의 같은 게임 판도 버린다). { dropped, point } — point는 비운 뒤의 자리 { gen, turn }.
-    // to를 주면 새 차례는 그 값이다 — 트랜잭션 안에서 읽은 차례보다 크지 않으면 아무것도 지우지 않고 dropped 0과 지금 자리로 답한다(제품이
-    // 끊긴 비우기를 마저 할 때 — 개정안 5-6 엔진 따라잡기, 그사이 쌓인 새 답을 다시 지우지 않게).
-    async clearApp({ app, to = null }) {
-      if (!guest) throw new TypeError('Atlas record: 이 앱만 비우기는 손님 저장소에서 한다');
-      if (!TAGGED_APPS.includes(app))
-        throw new TypeError(`Atlas record: 체험 표시를 켜지 않은 게임의 비우기(${String(app)})`);
-      if (to !== null && !(Number.isSafeInteger(to) && to >= 1))
-        throw new TypeError(`Atlas record: 비울 차례 to는 1 이상의 정수다(${String(to)})`);
-      requireSwap();
-      if (port.appTurns !== true)
-        throw Object.assign(new Error('Atlas record: 이 저장소는 앱 차례를 모른다'), {
-          code: 'STORAGE_UNSUPPORTED',
-        });
-      return fencedTurn(async () => {
-        const at = stamp();
-        let dropped = 0;
-        let turn = null;
-        const decide = (rows, next, current) => {
-          if (next <= current) {
-            turn = current; // 이미 그만큼 비웠다 — 지우지 않고 지금 자리로 답한다
-            return null;
-          }
-          turn = next;
-          const { drop, events } = appRows(rows, app);
-          dropped = new Set(events.map(event => event.id)).size;
-          const stale = rows
-            .filter(
-              ({ value }) =>
-                value?.kind === 'local' || (value?.kind === 'app-cleared' && value.app === app),
-            )
-            .map(row => row.key);
-          return {
-            remove: [...new Set([...drop, ...stale])],
-            append: [{ kind: 'app-cleared', app, turn: next, at }],
-          };
-        };
-        // 막이로 건 세대가 비운 자리의 세대다 — 저장을 기다리는 사이 꼬리 읽기가 새 세대를 들었어도 그 세대로 적지 않는다.
-        const gen = state.gen;
-        await port.swap({ expect: gen, app, to, plan: decide });
-        await settleCleared(gen);
-        noticeAppCleared();
-        return { dropped, point: { gen, turn } };
-      });
-    },
+    clearApp,
 
     // 이 기록부가 아는 그 앱의 비운 자리 { gen, turn }(개정안 5-2 clearPoint) — 손님 기록부만. 통째로 읽거나 꼬리에서 비운 줄을 읽을 때 바뀐다.
     // 꼬리 읽기가 거듭 밀려 통째로 다시 읽을 차례가 남았으면(resync) 지금 자리를 모른다 — null.
@@ -1583,7 +1815,9 @@ export function createRecord({
         return { id: nextId(state, atMs, tag), atMs };
       };
       const tagged = fields => (app == null ? fields : { ...fields, app });
-      const { fence, kept } = setFence(shareOf(tagged({ experienceId, setId })), point, decisionId);
+      const share = shareOf(tagged({ experienceId, setId }));
+      const { fence, kept } = setFence(share, point, decisionId);
+      const book = rootBook(share);
       // 그 결정을 아직 맞추지 못했으면(저장 중 · 실패) 그 번호로 쓴다. 결정이 저장 중일 때 닫고 그 저장만 실패하면 마침의 트랜잭션이 새
       // 번호로 결정을 써서, 닫기가 돌려준 결정이 저장된 마침의 결정과 달랐다(엔진 검수 GPT GA5).
       const ids = {
@@ -1600,11 +1834,11 @@ export function createRecord({
           revision: guest ? 0 : revision,
         });
       const outcome = { decisionId: null, completionId: null, values: [] };
-      const plan = setPlan({ experienceId, setId, variant, complete }, ids, made, outcome);
+      const plan = setPlan({ experienceId, setId, variant, complete }, ids, made, outcome, book);
       const reserved = [ids.decision.id, ...(ids.completion ? [ids.completion.id] : [])];
       // 잡은 번호는 쓰기 전에 지은 때의 막이를 든다 — 저장 중인 마침에 단 자식(판 응답)도 그 마침의 몫과 차례로 막이를 건다. 자식의 칸만으로는
       // 몫을 모를 때(체험 표시를 끈 코치) 막이 없이 쓰여 비운 뒤에 부모 없는 응답이 남았다(엔진 검수 GPT GA1).
-      for (const id of reserved) state.made.set(id, fence);
+      for (const id of reserved) state.made.set(id, { ...fence, book: fence.book ?? book });
       const done = trackSet(writeOnce(plan, fence, outcome, reserved), reserved, ids.decision.id);
       return {
         reserved: { decisionId: ids.decision.id, completionId: ids.completion?.id ?? null },
@@ -1670,9 +1904,153 @@ export function createRecord({
       return true;
     },
 
+    // ── 손님 책(계정 잇기 설계 D5 — app.mjs) ──
+    // 이 탭의 그 앱 지금 책 이름 — 그 앱의 뿌리 사건이 지을 때 단다. null이면 이름 없이 짓는다(지금 손님 책의 것으로 친다).
+    setBook(app, book) {
+      if (!TAGGED_APPS.includes(app))
+        throw new TypeError(`Atlas record: 체험 표시를 켜지 않은 게임의 책(${String(app)})`);
+      if (book != null && (typeof book !== 'string' || book === ''))
+        throw new TypeError('Atlas record: 책 이름은 빈 글자가 아닌 글자다');
+      if (book == null) state.books.delete(app);
+      else state.books.set(app, book);
+    },
+    // 그 앱의 비운 차례(계정 저장소는 따라잡은 서버의 그 앱 세대).
+    appTurn: app => turnOf(state.turns, app),
+    // 책 읽기(계정 잇기 설계 5절) — 지금 손님 책(옮김 표지가 없는 그 앱 사건)과 그 앱 옮김 표지마다 그 책의 그 앱 사건 수와 마지막 번호(포트
+    // 열쇠 차례). 부르는 쪽이 꼬리를 먼저 읽는다.
+    books(app) {
+      const mine = item => rowApp(item, findItem) === app;
+      const tally = items => {
+        const sorted = items.filter(mine).sort((a, b) => a.key - b.key);
+        return { count: sorted.length, last: sorted.at(-1)?.event.id ?? null };
+      };
+      const away = [...state.away.values()];
+      return {
+        current: tally([...state.held.values()]),
+        marked: state.appMarks
+          .filter(mark => mark.app === app)
+          .map(mark => ({
+            ...markOf(mark),
+            ...tally(away.filter(item => bookIn(item, findItem) === mark.book)),
+          })),
+      };
+    },
+    // 이 앱 옮김 표지를 쓴다(계정 잇기 설계 D5 옮기기 4). 꼬리를 읽고, 막이(세대)를 건 트랜잭션 하나에서 같은 앱 · 같은 책의 표지가 있으면 쓰지
+    // 않고 그 표지로 답한다. 없으면 표지 없는 그 앱 사건 가운데 책 이름이 다른 줄(이름 없는 옛 줄 · 비운 직후 옛 이름을 단 줄)에 그 책 이름을
+    // 적어 다시 쓰고(열쇠 그대로) 표지를 덧붙인다 — 누가 먼저 썼든 한 책의 표지는 하나이고, 지금 책의 사건이 빠짐없이 그 이름을 단다. 다른
+    // 탭이 저장소를 비웠으면(막이) 쓰지 않고 다시 읽은 뒤 그 거절을 던진다(요약이 바뀌었다 — 제품이 다시 묻는다). 차례 안에서 부른다.
+    // { mark, existing } — mark는 그 책의 표지(열쇠 포함). 표지에는 진도도 이름도 싣지 않는다(D8).
+    async markMoved({ app, id, account, revision, gen, book }) {
+      if (!guest) throw new TypeError('Atlas record: 옮김 표지는 손님 저장소에 쓴다');
+      const value = {
+        kind: 'app-mark',
+        mark: 'moved',
+        app,
+        id,
+        account,
+        revision,
+        gen,
+        book,
+        at: stamp(),
+      };
+      const named = text => typeof text === 'string' && text !== '';
+      const whole = n => Number.isSafeInteger(n) && n >= 0;
+      if (!isAppMark(value) || !named(id) || !named(account) || !whole(revision) || !whole(gen))
+        throw new TypeError('Atlas record: 옮김 표지의 꼴이 틀렸다');
+      requireSwap();
+      await refresh();
+      let found = null;
+      const decide = rows => {
+        const books = bookIndex(rows);
+        found = books.marks.find(mark => mark.app === app && mark.book === book) ?? null;
+        if (found) return null;
+        const put = rows
+          .filter(
+            ({ value: row }) =>
+              row?.kind === 'event' &&
+              row.book !== book &&
+              rowApp(row, books.findRow) === app &&
+              !books.away(row),
+          )
+          .map(({ key, value: row }) => ({ key, value: { ...row, book } }));
+        return { put, append: [value] };
+      };
+      let keys;
+      try {
+        keys = await port.swap({ expect: state.gen, plan: decide });
+      } catch (error) {
+        if (error?.code === 'CLEARED') await caughtUp(error.gen);
+        throw error;
+      }
+      if (found) return { mark: markOf(found), existing: true };
+      await settleRows();
+      return { mark: markOf({ ...value, key: keys[0] }), existing: false };
+    },
+    // 옮긴 책 넣기의 재료(계정 잇기 설계 D5 옮기기 6) — 그 계정으로 옮긴 그 앱 표지마다 그 책의 사건(포트 열쇠 차례)과 제외의 닿는 줄 메모.
+    // 부르는 쪽이 꼬리를 먼저 읽는다.
+    movedBooks(app, account) {
+      return state.appMarks
+        .filter(mark => mark.app === app && mark.account === account)
+        .map(mark => {
+          const items = [...state.away.values()]
+            .filter(item => rowApp(item, findItem) === app && bookIn(item, findItem) === mark.book)
+            .sort((a, b) => a.key - b.key);
+          return {
+            mark: markOf(mark),
+            events: items.map(item => item.event),
+            touches: new Map(
+              items.filter(item => item.touches).map(item => [item.event.id, item.touches]),
+            ),
+          };
+        });
+    },
+    // 옮긴 책의 사본 지우기(계정 잇기 설계 D5 옮기기 6 · D7 기기의 비우기) — 그 번호의 사건 줄을 지운다. 같은 트랜잭션에서, 지우는 사건을 부모나
+    // 겨눈 대상으로 둔 이름 없는 줄(옛 엔진이 단 자손)에 그 책 이름을 적어 다시 쓴다 — 부모가 지워진 뒤에도 자손이 어느 책인지 남는다. 표지는
+    // 남긴다(그 책 이름을 단 늦은 사건을 가르는 데 쓴다). 세대는 그대로다(다른 탭의 손님 보기에 닿지 않는 몫이다). 지운 사건 수. 차례 안에서 부른다.
+    async dropCopies(ids) {
+      if (!guest) throw new TypeError('Atlas record: 옮긴 책의 사본은 손님 저장소에서 지운다');
+      requireSwap();
+      const gone = new Set(ids);
+      if (!gone.size) return 0;
+      await refresh();
+      const out = { dropped: 0 };
+      await port.swap({ expect: state.gen, plan: dropCopiesPlan(gone, out) });
+      if (out.dropped) await settleRows();
+      return out.dropped;
+    },
+    // 서버가 그 번호에 답했나 — 받았다(받은 표지)거나 번호를 짚어 버렸다(계정 기록부, 옮긴 책의 사본 지우기가 기댄다).
+    answered: id => state.acks.has(id) || state.dropped.has(id),
+    // 통째로 다시 읽는다 — 다른 탭이 지운 줄(사본 지우기)은 꼬리에 보이지 않는다(옮긴 책 넣기가 읽기 전에 부른다).
+    async reread() {
+      state.resync = true;
+      await refresh();
+    },
+    // 올리기 몸의 apps(계정 잇기 설계 D7) — 체험 표시 앱마다 이 저장소의 그 앱 차례(계정 저장소는 따라잡은 서버 세대). 대기열의 그 앱
+    // 사건은 모두 이 차례로 지은 것이다(이 앱만 비우기가 낮은 차례의 사건을 지우고 막이가 늦은 쓰기를 막는다). 묶음과 상관없이 모두 싣는다 —
+    // 다른 기기가 남긴 이 앱 판 응답을 표시 없는 코치(WORLD 등)가 뺀 제외처럼 이 기기가 몫을 가르지 못한 사건도 서버는 사슬로 그 앱 몫임을
+    // 알아, 세대가 없으면 버린다(account-link 시험 「몫을 가르지 못한」).
+    appsOf() {
+      return Object.fromEntries(TAGGED_APPS.map(app => [app, turnOf(state.turns, app)]));
+    },
+    // 받기 · 올리기 답의 apps({ 앱: { gen } } — 계정 잇기 설계 D7 「다른 기기」) — 그 앱의 서버 세대가 이 저장소의 차례보다 크면 그 세대까지
+    // 이 앱만 비운다(비운 줄로 다른 탭 · 같은 문서의 판에도 알린다). 따라잡은 앱들.
+    async catchUpApps(apps) {
+      const caught = [];
+      for (const app of TAGGED_APPS) {
+        const entry =
+          apps && typeof apps === 'object' && Object.hasOwn(apps, app) ? apps[app] : null;
+        const gen = entry?.gen;
+        if (!Number.isSafeInteger(gen) || gen <= turnOf(state.turns, app)) continue;
+        await clearApp({ app, to: gen });
+        caught.push(app);
+      }
+      return caught;
+    },
+
     // 손님 저장소에서 옮겨 오는 2판 사건(§18-5-3 ③ — 계정 기록부). 이미 든 번호는 건너뛰고(두 번 옮겨도 한 번), 제외의 닿는 줄 메모도
-    // 함께 한 번에 덧붙인다. 도장(판 번호)은 guestUpload가 찍었다.
-    async importMoved(events, touches = new Map()) {
+    // 함께 한 번에 덧붙인다. 도장(판 번호)은 guestUpload가 찍었다. 옮긴 책 넣기(계정 잇기 설계 D5 옮기기 6)는 넣는 때의 판으로 다시 찍어 넘기고,
+    // apps({ 앱: 차례 })로 그 앱의 차례를 막이로 건다 — 고른 뒤 그 앱이 따라잡기로 비워졌으면 넣지 않는다(APP_CLEARED).
+    async importMoved(events, touches = new Map(), { apps = null } = {}) {
       const fresh = events.filter(event => isCurrent(event) && !state.held.has(event.id));
       if (!fresh.length) return [];
       const values = fresh.map(event => ({
@@ -1680,7 +2058,7 @@ export function createRecord({
         event,
         ...(touches.get(event.id) ? { touches: touches.get(event.id) } : {}),
       }));
-      const keys = await put(values);
+      const keys = await put(values, state.gen, apps);
       keys.forEach((key, i) => accept({ key, value: values[i] }));
       return keys;
     },

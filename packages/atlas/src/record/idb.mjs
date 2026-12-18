@@ -109,19 +109,26 @@ async function fenced(transaction, { expect = null, apps = null }, issue) {
 }
 
 // 막이 트랜잭션 swap의 쓰기 — 지우기(removeAll이면 머리 기록 둘까지 지우는 store.clear() 뒤 세대와 앱 머리 기록을 다시 쓴다 — 앱 차례는
-// 그대로, 개정안 5-2) · 세대 · 앱 차례(app — 그 앱의 차례를 turn으로) · 덧붙이기. 덧붙인 요청의 약속을 added에 모은다. 고를 것이 없으면(plan이
-// null이거나 새 차례가 이미 지난 차례) 아무것도 쓰지 않는다.
-function issueSwap(store, track, { removeAll, gen, head, app, turn, remove, append }, added) {
-  if (!remove && !append) return;
+// 그대로, 개정안 5-2) · 제자리 바꾸기(put — 읽은 기록의 열쇠 그대로, 지우는 열쇠와 머리 기록은 빼고, port.mjs swap) · 세대 · 앱 차례(app — 그
+// 앱의 차례를 turn으로) · 덧붙이기. 덧붙인 요청의 약속을 added에 모은다. 고를 것이 없으면(plan이 null이거나 새 차례가 이미 지난 차례) 아무것도
+// 쓰지 않는다.
+function issueSwap(store, track, { removeAll, gen, head, app, turn, remove, append, put }, added) {
+  if (!remove && !append && !put) return;
   if (removeAll) {
     track(store.clear());
     track(store.put({ kind: 'gen', gen: gen ?? head.gen }, GEN_KEY));
-  } else {
-    for (const key of remove ?? []) track(store.delete(key));
-    if (gen !== null) track(store.put({ kind: 'gen', gen }, GEN_KEY));
-  }
+  } else issueEdits(store, track, { gen, remove, put });
   issueTurns(store, track, { removeAll, head, app, turn });
   for (const value of append ?? []) added.push(track(store.add(value)));
+}
+
+// 통째로 지우지 않는 swap의 쓰기 — 지울 열쇠, 제자리 바꾸기(지우는 열쇠와 머리 기록은 빼고), 세대.
+function issueEdits(store, track, { gen, remove, put }) {
+  const gone = new Set(remove ?? []);
+  for (const key of gone) track(store.delete(key));
+  for (const { key, value } of put ?? [])
+    if (key > GEN_KEY && !gone.has(key)) track(store.put(value, key));
+  if (gen !== null) track(store.put({ kind: 'gen', gen }, GEN_KEY));
 }
 
 // 앱 머리 기록 — 이 앱만 비우기면 그 앱의 차례를 turn으로, removeAll이면 읽은 차례 그대로 다시 쓴다(store.clear()가 지웠다 — 개정안 5-2).

@@ -302,7 +302,7 @@ export const COACH_MUTANTS = [
     '호스트',
     '서버가 뺀 까닭(rejectedCode)을 기록부에 넘기지 않는다(계기 코드가 틀린다 — 단계 3 bed650c2f)',
     'src/coach/record.mjs',
-    '...(answer?.rejectedCode ? { rejectedCode: answer.rejectedCode } : {}),',
+    "...(typeof code === 'string' && code ? { rejectedCode: code } : {}),",
     '',
   ],
   [

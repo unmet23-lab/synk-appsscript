@@ -790,7 +790,7 @@ test("거절 — 모르는 scope, appTag 없는 코치의 scope: 'app', scope �
   w.close();
 });
 
-test("계정 기록부의 appTag 코치 — reset({ scope: 'app' })은 아무것도 지우지 않고 { ok: false, code: 'APP_RESET_UNAVAILABLE' }다(올리는 계정, 기기 길 계정). clearPoint()는 null이다", async () => {
+test("계정 기록부의 appTag 코치 — 기기 길 계정의 reset({ scope: 'app' })은 { ok: false, code: 'APP_RESET_UNAVAILABLE' }, 올리는 계정은 서버 비우기(trailClearApp)가 없으면 NO_CLEAR이고 인자 없는 reset()도 전체 비우기를 부르지 않고 NO_CLEAR다(계정 잇기 설계 F4). 아무것도 지우지 않고 clearPoint()는 null이다", async () => {
   const time = clock();
   const server = createServer({
     random: rng(71),
@@ -811,6 +811,7 @@ test("계정 기록부의 appTag 코치 — reset({ scope: 'app' })은 아무것
     { guest: true, account, revision: 1, key: storeName({ account, revision: 1, local: true }) },
   ];
   const unavailable = { ok: false, code: 'APP_RESET_UNAVAILABLE' };
+  const noClear = { ok: false, path: 'upload', step: 'clear', code: 'NO_CLEAR', known: true };
   for (const host of hosts) {
     const port = memoryPort();
     const coach = createCoach({
@@ -824,8 +825,14 @@ test("계정 기록부의 appTag 코치 — reset({ scope: 'app' })은 아무것
     await coach.ready;
     const ids = await practise(coach, [M_ITEMS[0]], time);
     await idle();
-    assert.deepEqual(await coach.reset({ scope: 'app' }), unavailable);
-    assert.deepEqual(await coach.reset({ scope: 'app', to: 3 }), unavailable);
+    if (host.guest) {
+      assert.deepEqual(await coach.reset({ scope: 'app' }), unavailable);
+      assert.deepEqual(await coach.reset({ scope: 'app', to: 3 }), unavailable);
+    } else {
+      // to를 준 계정 비우기는 서버가 이미 비운 세대로 기기를 마저 지운다 — 계정 잇기 시험(account-link.test.mjs)이 본다
+      assert.deepEqual(await coach.reset({ scope: 'app' }), noClear);
+      assert.deepEqual(await coach.reset(), noClear, '인자 없는 reset()');
+    }
     await idle();
     const left = await eventIds(port);
     for (const id of ids) assert.ok(left.has(id), `지우지 않았다: ${id}`);

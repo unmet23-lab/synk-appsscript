@@ -44,6 +44,11 @@ const DESIGN_METHODS = [
   'clearPoint', // 이 앱의 비운 자리(개정안 5-2)
   'completeSet', // 갚을 마침(개정안 5-1)
   'answerLog', // 놓침 기록(단계 4 계획 §25-5 — 설계 주인 11-20)
+  'setBook', // 지금 책 이름(계정 잇기 설계 5절 · D5)
+  'books', // 책 읽기(D5 요약과 결정 전 다시 확인)
+  'moveBook', // 옮김 표지 쓰기(D5 옮기기 4)
+  'takeMoved', // 옮긴 책 넣기(D5 옮기기 6)
+  'dropBooks', // 옮긴 책의 낮은 세대 사본 지우기(D7 · D4)
 ];
 
 test('모듈 자리 여섯은 채울 단계와 함께 있다(설계 §11)', async () => {

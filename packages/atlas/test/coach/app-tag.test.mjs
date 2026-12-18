@@ -267,7 +267,7 @@ test('거절 — 사건 검사는 app 칸의 꼴이 게임 이름이 아니면 T
       JSON.stringify(app),
     );
     assert.throws(
-      () => partitionLinks([{ ...event, app }], { find: () => null, accepts: ['app'] }),
+      () => partitionLinks([{ ...event, app }], { find: () => null, accepts: ['app-gen'] }),
       { name: 'TypeError' },
       `묶음 검사 ${JSON.stringify(app)}`,
     );

@@ -383,12 +383,16 @@ export function checkLinks(events, context) {
 // 실패한 답 뒤의 다음 답 …)은 그것과 그 자손만 빼고 나머지를 받는다 — 사건 하나 때문에 그 기기의 올리기가 영영 막히지 않게
 // (Fable 끝 판 P1, 11-11). 받는 쪽은 뺀 번호를 rejected로 돌려주고 기기는 그것을 버린다. 꼴이 틀린 사건과 묶음 안 같은 번호는
 // 기기 잘못이라 그대로 던진다(아르곤 끝 판 C3 — 이미 저장된 번호와의 충돌은 서버가 먼저 거른다).
-// accepts: 받는 쪽이 저장할 수 있는 고를 칸(OPTIONAL_COMMON_FIELDS_V2)의 목록 — 서버는 받기 답에 알리는 값과 같은 값을 한 곳에서 정해 넘긴다
-// (미리 서울 기록 약속 개정안 5-2). 넘기지 않으면 app이 실린 사건(과 그 자손)만 돌려보낸다 — 표에 그 열이 없는 서버가 칸을 말없이 버린 채
-// 저장하지 않게. 기기는 이 검사를 부르지 않는다(올리기 문이 앞에서 막는다 — coach/sync.mjs).
-// 받을 수 있는 고를 칸에 'app'이 없는데 app 칸이 실린 사건인가(미리 서울 기록 약속 개정안 5-2 — 서버가 표에 그 열을 두기 전).
+// accepts: 받는 쪽이 여는 받는 문의 목록(아래 APP_DOOR) — 서버는 받기 답에 알리는 값과 같은 값을 한 곳에서 정해 넘긴다(미리 서울 기록 약속
+// 개정안 5-2). 넘기지 않으면 app이 실린 사건(과 그 자손)만 돌려보낸다 — 표에 그 열이 없는 서버가 칸을 말없이 버린 채 저장하지 않게. 기기는 이
+// 검사를 부르지 않는다(올리기 문이 앞에서 막는다 — coach/sync.mjs).
+// 체험 표시 사건을 받는 문(계정 잇기 설계 D7) — 그 앱 사건을 지을 때의 세대(올리기 몸의 apps)와 함께 받고 app 칸을 저장하는 서버가 받기 답에
+// 알린다. 개정안 5-2의 옛 문 'app'은 열지 않는다 — 그 문을 아는 옛 엔진(690f2f40d)은 세대 없이 올리고 세대 거절(appRejected)을 몰라 대기열이
+// 막힌다(설계 5-A6). 그래서 새 엔진도 'app'만으로는 이 앱 사건을 보내지 않는다.
+export const APP_DOOR = 'app-gen';
+// 받는 문이 없는데 app 칸이 실린 사건인가(서버가 표에 그 열을 두기 전). 서버는 받기 답에 알리는 목록과 같은 목록을 넘긴다.
 const refusedApp = (event, accepts) =>
-  event.app !== undefined && !(Array.isArray(accepts) && accepts.includes('app'));
+  event.app !== undefined && !(Array.isArray(accepts) && accepts.includes(APP_DOOR));
 
 export function partitionLinks(events, { find, attemptCount = () => 0, accepts = [] }) {
   const batch = new Map();

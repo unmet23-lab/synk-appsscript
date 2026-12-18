@@ -10,6 +10,10 @@ const KIND = '판 결정과 마침(미리 서울)';
 const SESSION = 'src/coach/session.mjs';
 const COACH = 'src/coach/index.mjs';
 const LOG = 'src/record/log.mjs';
+const LINK = '계정 잇기(SYNK HANGUL 365)';
+const APP = 'src/record/app.mjs';
+const SYNC = 'src/coach/sync.mjs';
+const BOOKS = 'src/coach/books.mjs';
 
 export const MIRI_MUTANTS = [
   [
@@ -153,7 +157,7 @@ export const MIRI_MUTANTS = [
     KIND,
     '잡은 판 번호에 지은 때의 막이를 들지 않는다 — 저장 중인 마침에 단 판 응답이 비운 뒤에 부모 없이 남는다(GPT GA1)',
     LOG,
-    '      for (const id of reserved) state.made.set(id, fence);\n',
+    '      for (const id of reserved) state.made.set(id, { ...fence, book: fence.book ?? book });\n',
     '',
   ],
   [
@@ -243,5 +247,94 @@ export const MIRI_MUTANTS = [
     'src/record/port.mjs',
     'export const turnOf = (turns, app) => (Object.hasOwn(turns, app) ? turns[app] : 0);\n',
     'export const turnOf = (turns, app) => turns[app] ?? 0;\n',
+  ],
+  // ── 계정 잇기(docs/디자인/몽글앱_계정잇기_20261218/README.md 5절 · D5 · D7) — coach 묶음의 account-link · account-link-guest 시험이 잡는다 ──
+  [
+    C,
+    LINK,
+    '옮김 표지를 다 읽기 전에 접은 손님 요약 사본을 그대로 쓴다 — 옮긴 책의 사건이 손님 보기에 남는다(5절 「손님 보기」)',
+    LOG,
+    '      (state.local.marks ?? 0) >= state.appMarks.length\n',
+    '      true\n',
+  ],
+  [
+    C,
+    LINK,
+    '부모가 지워진 자손 줄에 적힌 앱을 읽지 않는다 — 옛 엔진이 단 제외가 어느 책인지 잃는다(6-GA6)',
+    APP,
+    '  rowField(entry, find, row => (TAGGED_APPS.includes(row.app) ? row.app : null));\n',
+    '  null;\n',
+  ],
+  [
+    C,
+    LINK,
+    "받는 문 'app-gen'을 연 서버에도 세대를 싣지 않는다 — 이 앱 사건이 모두 APP_GEN_MISSING으로 버려진다(D7)",
+    SYNC,
+    '    const apps = opensApps(state.accepts) ? (trail().appsOf?.() ?? null) : null;\n',
+    '    const apps = null;\n',
+  ],
+  [
+    C,
+    LINK,
+    "옛 문 'app'에도 이 앱 사건을 올린다 — 세대 없이 올라가 서버가 버린다(5-A6)",
+    APP,
+    'export const opensApps = accepts => Array.isArray(accepts) && accepts.includes(APP_DOOR);\n',
+    "export const opensApps = accepts =>\n  Array.isArray(accepts) && (accepts.includes(APP_DOOR) || accepts.includes('app'));\n",
+  ],
+  [
+    C,
+    LINK,
+    '넣은 책의 손님 사본을 서버가 받기 전에 지운다 — 올리기가 실패하면 그 책이 어디에도 없다(D5 옮기기 6)',
+    BOOKS,
+    '  return { imported: added.length, caught, drop: all.filter(id => record.answered(id)) };\n',
+    '  return { imported: added.length, caught, drop: all };\n',
+  ],
+  [
+    C,
+    LINK,
+    '표지 뒤 전체 비우기로 지운 책을 계정에 다시 넣는다(clearedRevision — D5 옮기기 6)',
+    BOOKS,
+    '  turn > mark.gen || (Number.isSafeInteger(clearedRevision) && clearedRevision > mark.revision);\n',
+    '  turn > mark.gen;\n',
+  ],
+  [
+    C,
+    LINK,
+    '비운 세대보다 낮은 책만이 아니라 새 세대로 옮긴 책의 손님 사본까지 지운다(D7 기기의 비우기)',
+    BOOKS,
+    '        .filter(({ mark }) => mark.gen < below)\n',
+    '        .filter(() => true)\n',
+  ],
+  [
+    C,
+    LINK,
+    '계정의 이 앱만 비우기가 서버 요약 사본을 남긴다 — 다음 받기 전에 연 판이 비우기 전 요약으로 고른다(5-A13)',
+    LOG,
+    "    const stale = staleCopies(rows, app, guest ? 'local' : 'summary');\n",
+    "    const stale = staleCopies(rows, app, 'local');\n",
+  ],
+  [
+    C,
+    LINK,
+    '세대가 맞지 않아 서버가 받지 않은 이 앱 사건(appRejected)을 버리지 않는다 — 대기열에 남아 끝없이 다시 올린다(D7)',
+    'src/coach/record.mjs',
+    '        rejected: [...(answer?.rejected ?? []), ...apart],\n',
+    '        rejected: answer?.rejected ?? [],\n',
+  ],
+  [
+    C,
+    LINK,
+    '손님 비우기가 옮긴 책의 사건과 옮김 표지까지 지운다 — 그 계정의 몫이 계정에 닿기 전에 사라진다(5절 「비우기 둘」)',
+    LOG,
+    "            isAppMark(row) || (row?.kind === 'event' && books.away(row));\n",
+    '            false;\n',
+  ],
+  [
+    C,
+    LINK,
+    '옮김 표지 · 사본 지우기를 쓴 뒤 손님 요약을 다시 접지 않는다 — 옮긴 책이 다음 접기까지 손님 보기에 남는다(5절 「손님 보기」)',
+    LOG,
+    "      if (guest) foldLocal();\n    } catch {\n      state.resync = true;\n      health?.note('save', { ok: false, code: 'BOOK_RELOAD', dependent: true });\n",
+    "    } catch {\n      state.resync = true;\n      health?.note('save', { ok: false, code: 'BOOK_RELOAD', dependent: true });\n",
   ],
 ];
