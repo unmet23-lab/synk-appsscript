@@ -81,6 +81,8 @@ html[data-lobby-theme="paper"] body:has(.synk-workspace){
   .synk-workspace .workspace-main.main>.page-body{max-width:1320px;margin:0 auto;padding:24px 28px 48px}
   .synk-workspace[data-view="home"] .workspace-main.main,.synk-workspace[data-view="messenger"] .workspace-main.main{overflow:hidden;display:flex;flex-direction:column}
   .synk-workspace[data-view="home"] .workspace-main.main>.page-body,.synk-workspace[data-view="messenger"] .workspace-main.main>.page-body{flex:1;display:flex;flex-direction:column;min-height:0;max-width:none;margin:0;padding:0}
+  .synk-workspace[data-view="trainers"] .workspace-main.main{overflow:hidden;display:flex;flex-direction:column}
+  .synk-workspace[data-view="trainers"] .workspace-main.main>.page-body{flex:1;display:flex;flex-direction:column;min-height:0;max-width:none;margin:0;padding:0}
 }
 @media (min-width:761px) and (max-width:1023px){
   .app-shell.synk-workspace{--cl-side-cur:0px}

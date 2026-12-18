@@ -24,8 +24,8 @@ const OPS_KIND_BADGE=Object.freeze({'reels-dm':'릴스 DM','auto-patch':'서버 
 // 덱에 싣지 않고, 운영 승인함에서 전문을 펼쳐 보고 정한다.
 // 영업 첫 연락(12-14)은 메일 전문을 읽고 운영 승인함에서 묶음으로 정한다.
 const OPS_DECK_EXCLUDED_KINDS=Object.freeze(['inquiry-reply','sales-outreach']);
-const COLLECTED_SECTIONS=['contest','content','info','benchmark','design','opensource'];
-const COLLECTED_LABELS={contest:'공모전과 지원사업',content:'콘텐츠 소재',info:'정보',benchmark:'벤치마킹',design:'디자인 참고',opensource:'오픈소스와 도구'};
+const COLLECTED_SECTIONS=['contest','content','info','benchmark','design','opensource','lecturer'];
+const COLLECTED_LABELS={contest:'공모전과 지원사업',content:'콘텐츠 소재',info:'정보',benchmark:'벤치마킹',design:'디자인 참고',opensource:'오픈소스와 도구',lecturer:'강사 모집'};
 
 export const quickDecisionError=(message,status,code)=>Object.assign(new Error(message),{status,code});
 const plain=value=>!!value&&typeof value==='object'&&!Array.isArray(value);

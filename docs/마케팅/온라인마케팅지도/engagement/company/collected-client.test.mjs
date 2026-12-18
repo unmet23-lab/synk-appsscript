@@ -25,7 +25,8 @@ const screen=(status,reason='',by='gpt-5.5')=>({screen:{status,reason,by,at:'202
 const decision=(status,note='')=>({decision:{status,note,decidedAt:'2026-12-02T01:00:00.000Z'}});
 const view=(rows=[item()],over={})=>({section:'opensource',label:'오픈소스와 도구',ready:true,generatedAt:'2026-12-01T00:00:00.000Z',receivedAt:new Date().toISOString(),canDecide:true,rows,...over});
 const contestView=(rows,over={})=>view(rows,{section:'contest',label:'공모전과 지원사업',...over});
-const SIX=[['contest','공모전과 지원사업'],['content','콘텐츠 소재'],['info','정보'],['benchmark','벤치마킹'],['design','디자인 참고'],['opensource','오픈소스와 도구']];
+// 칸 일곱(12-18 강사 모집 추가). 이름은 예전 그대로 SIX로 둔다
+const SIX=[['contest','공모전과 지원사업'],['content','콘텐츠 소재'],['info','정보'],['benchmark','벤치마킹'],['design','디자인 참고'],['opensource','오픈소스와 도구'],['lecturer','강사 모집']];
 const summary=(over={})=>({sections:SIX.map(([section,label])=>({section,label,ready:section==='opensource',count:section==='opensource'?1:0,undecided:section==='opensource'?1:0})),status:null,...over});
 const ids=body=>[...body.matchAll(/id="cl-card-([^"]+)"/g)].map(m=>m[1]);
 
@@ -67,14 +68,14 @@ test('only admins outside the demo get the page, and one render reads the summar
   const f=fixture();
   const page=f.run('collectedPage()');
   assert.match(page,/<h1 id="collected-title">수집 자료<\/h1>/);
-  assert.match(page,/공모전부터 오픈소스까지 바깥에서 모은 자료를 칸마다 나눠 두었어요/);
+  assert.match(page,/공모전부터 강사 모집까지 바깥에서 모은 자료를 칸마다 나눠 두었어요/);assert.doesNotMatch(page,/공모전부터 오픈소스까지/);
   f.run('collectedPage()');await tick();await tick();
   // 처음 여는 칸은 공모전과 지원사업
   assert.deepEqual(f.calls.map(c=>c[0]),['/api/collected','/api/collected/contest']);
 });
 
-test('the six sections show in order with only their 「판단 전」 counts',async()=>{
-  const sections=SIX.map(([section,label],i)=>({section,label,ready:true,count:10,undecided:[2,0,1,0,0,4][i]}));
+test('the seven sections show in order with only their 「판단 전」 counts',async()=>{
+  const sections=SIX.map(([section,label],i)=>({section,label,ready:true,count:10,undecided:[2,0,1,0,0,4,3][i]}));
   const f=fixture({api:async path=>path==='/api/collected'?summary({sections}):contestView([])});
   await f.run('collectedLoad()');
   const tabs=f.run('collectedTabs()');
@@ -83,7 +84,8 @@ test('the six sections show in order with only their 「판단 전」 counts',as
   assert.match(tabs,/data-cl-section="contest"[^>]*>공모전과 지원사업<span class="cl-tab-count"><span aria-hidden="true">2<\/span><span class="cl-sr">판단 전 2개<\/span><\/span>/);
   assert.match(tabs,/data-cl-section="content"[^>]*>콘텐츠 소재<\/button>/);
   assert.equal(tabs.includes('>10<'),false,'the whole count is never shown');
-  assert.match(f.run('collectedBadge()'),/판단 전 7개/);
+  assert.match(tabs,/data-cl-section="lecturer"[^>]*>강사 모집<span class="cl-tab-count"><span aria-hidden="true">3<\/span>/);
+  assert.match(f.run('collectedBadge()'),/판단 전 10개/);
 });
 
 test('a 1판 card shows the three blocks under their own names, and the reviewers who picked it together',async()=>{
@@ -186,6 +188,26 @@ test('the contest section sorts by the nearest deadline with past and undated on
   const o=fixture({api:async path=>path==='/api/collected'?summary():view([older,newer,sameDayLater])});
   o.run("collected.section='opensource'");await o.run('collectedLoad()');
   assert.deepEqual(ids(o.run('collectedBody()')),['gh:later','gh:new','gh:old']);
+});
+
+// 강사 모집 칸(12-18): 다가오는 마감, 상시 모집(마감 없음), 지난 마감 순. 상시 모집은 지금도 지원할 수 있어 지난 마감보다 앞에 둔다
+test('the lecturer section puts upcoming deadlines first, then open calls marked 「상시 모집」, then deadline-less correction notices marked 「정정 공지」, then past ones, and shows 제출물 as 제출 서류',async()=>{
+  const open=(({deadline,...rest})=>rest)(contest({id:'l:open',facts:[{label:'제출물',value:'강의 계획서',source:'https://a.example.test/',check:'확인됨'}]}));
+  // 수집 서버 c 검수 GA2: 마감 없이 바뀐 점만 있는 카드(따로 올라온 취소 공지)는 「정정 공지」로 보이고 상시 모집 다음, 지난 마감 앞에 둔다
+  const note=(({deadline,...rest})=>rest)(contest({id:'l:note',facts:[{label:'바뀐 점',value:'모집 취소(처음 공고: 합성 강사 모집)',source:'https://a.example.test/'}]}));
+  const rows=[contest({id:'l:past',deadline:kstDay(-2)}),note,open,contest({id:'l:far',deadline:kstDay(9)}),contest({id:'l:near',deadline:kstDay(1)})];
+  const f=fixture({api:async path=>path==='/api/collected'?summary():view(rows,{section:'lecturer',label:'강사 모집'})});
+  f.run("collected.section='lecturer'");await f.run('collectedLoad()');
+  const body=f.run('collectedBody()');
+  assert.deepEqual(ids(body),['l:near','l:far','l:open','l:note','l:past']);
+  assert.match(body,/<span class="cl-due is-open">상시 모집<\/span>/);
+  assert.match(body,/<span class="cl-due is-note">정정 공지<\/span>/);
+  assert.equal((body.match(/상시 모집<\/span>/g)||[]).length,1,'정정 공지에는 「상시 모집」을 붙이지 않는다');
+  assert.match(body,/<dt>제출 서류<\/dt>/);assert.doesNotMatch(body,/<dt>제출물<\/dt>/);
+  // 공모전 칸의 마감 없는 카드에는 「상시 모집」을 붙이지 않는다
+  const c=fixture({api:async path=>path==='/api/collected'?summary():contestView([(({deadline,...rest})=>rest)(contest({id:'c:none'}))])});
+  await c.run('collectedLoad()');
+  assert.doesNotMatch(c.run('collectedBody()'),/상시 모집/);
 });
 
 test('「안 씀」 first opens its reasons; a reason button sends the judgment with that text as the memo, and the card moves to 판단함',async()=>{

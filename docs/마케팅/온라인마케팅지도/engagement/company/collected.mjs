@@ -1,4 +1,4 @@
-// 수집 자료(2026-12-01, 2판 2026-12-03) — 바깥에서 모은 정보를 종류별 칸 여섯으로 관리자에게 보이고,
+// 수집 자료(2026-12-01, 2판 2026-12-03) — 바깥에서 모은 정보를 종류별 칸 일곱으로 관리자에게 보이고,
 // 사람의 판단(써 볼 것 · 써 봄 · 보류 · 안 씀)을 받는다. 계약은 COLLECTED.md, 설계는 docs/디자인/수집자료_워크스페이스_20261201/설계.md와
 // docs/수집서버_24시간_설계.md 6-8 · 6-12(2판).
 // 칸마다 판 하나를 통째로 올리고 서버는 최신 판만 둔다. 올리는 곳은 칸마다 한 곳이다: PC 수집 도구(로그인 세션, snapshot)와
@@ -9,9 +9,10 @@ import {lstatSync,openSync,fstatSync,readSync,closeSync,constants as FS} from 'n
 import {join,resolve} from 'node:path';
 
 export const COLLECTED_KINDS=Object.freeze({snapshot:'collectedItems',decision:'collectedDecisions',status:'collectedStatus',contestMap:'collectedContestMap'});
-// 칸 여섯(2판). 수집 서버는 contest · content · info · benchmark, PC는 design · opensource를 올린다(설계 6-8 「한 칸은 한 곳만 올린다」).
-export const COLLECTED_SECTIONS=Object.freeze(['contest','content','info','benchmark','design','opensource']);
-export const COLLECTED_LABELS=Object.freeze({contest:'공모전과 지원사업',content:'콘텐츠 소재',info:'정보',benchmark:'벤치마킹',design:'디자인 참고',opensource:'오픈소스와 도구'});
+// 칸 일곱(2판, 12-18 강사 모집 추가). 수집 서버는 contest · content · info · benchmark · lecturer, PC는 design · opensource를 올린다(설계 6-8 「한 칸은 한 곳만 올린다」).
+// lecturer는 국내 기관의 외부 강사 모집 공고다(정보판뿐, 지원 흐름 없음). docs/SHIFT/강사관리와_모집공고_설계_20261218.md 4절.
+export const COLLECTED_SECTIONS=Object.freeze(['contest','content','info','benchmark','design','opensource','lecturer']);
+export const COLLECTED_LABELS=Object.freeze({contest:'공모전과 지원사업',content:'콘텐츠 소재',info:'정보',benchmark:'벤치마킹',design:'디자인 참고',opensource:'오픈소스와 도구',lecturer:'강사 모집'});
 export const COLLECTED_STATUSES=Object.freeze(['써 볼 것','써 봄','보류','안 씀']);
 // 2판 줄의 선별 상태와 사실마다의 근거 확인 결과(설계 6-7)
 export const COLLECTED_SCREENS=Object.freeze(['pass','filtered','pending','expired']);
@@ -295,7 +296,7 @@ export function collectedPushConfig({tokenSha256,sections}={}){
   return Object.freeze({hash:/^[0-9a-f]{64}$/.test(hash)?hash:null,sections:Object.freeze([...new Set(list)])});
 }
 const PUSH_OFF=Object.freeze({hash:null,sections:Object.freeze([])});
-// 토큰 길 설정 파일(자료 폴더의 collected-push.json)의 꼴. 정확히 이 세 열쇠이고, 해시는 소문자 64자리, 칸은 여섯 가운데 겹침 없이.
+// 토큰 길 설정 파일(자료 폴더의 collected-push.json)의 꼴. 정확히 이 세 열쇠이고, 해시는 소문자 64자리, 칸은 일곱 가운데 겹침 없이.
 export const COLLECTED_PUSH_FILE='collected-push.json';
 export const COLLECTED_PUSH_FILE_BYTES=64*1024;
 export function collectedPushFileDoc(raw){
@@ -325,7 +326,7 @@ function readPushFile(file){
 // 판에 실려 나가는 수집 서버 토큰 설정(2026-12-03). 해시만 담는다: 토큰 원문은 수집 서버 /etc/synk-collect/push.token(root 0600)에만 있고,
 // 원문은 무작위 32바이트(약 238비트)라 해시에서 되찾을 수 없다. 토큰을 바꾸면 이 줄을 고쳐 판을 올리거나, 자료 폴더에 collected-push.json을 둔다.
 export const COLLECTED_PUSH_BUNDLED=Object.freeze({version:1,tokenSha256:'5e86b22e7b752d86be02d0ec645503873a60735a1071e826966930aa034b69ff',
-  sections:Object.freeze(['contest','content','info','benchmark'])});
+  sections:Object.freeze(['contest','content','info','benchmark','lecturer'])});
 // 토큰 길 설정을 어디서 읽는가(2판). 환경변수 둘 가운데 하나라도 값이 있으면 그것만 쓴다(시험 · 다른 배치).
 // 없으면 file(서버는 앱이 실제로 연 저장소 폴더의 collected-push.json, collectedPushPlace)을 읽는다. 파일 번호(ino) · 크기 · 고친 때(mtime) ·
 // 바뀐 때(ctime) · 권한 · 주인이 바뀌었을 때만 다시 읽어, 서버를 다시 켜지 않고 토큰을 바꿀 수 있다. 권한을 거두거나 고친 때를 그대로 두고

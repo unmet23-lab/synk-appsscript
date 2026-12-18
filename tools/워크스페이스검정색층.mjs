@@ -19,7 +19,9 @@ export const SCOPE = 'html[data-lobby-theme="night"] :is(.synk-workspace:not([da
 
 // 홈(사무실) · 사람 · 입구 · 메신저 겉 · 이미 검정을 따로 짠 파일은 빼고, 페이지가 싣는 순서대로 읽는다
 // 12-13: 클라이언트 틀(workspace-client.css)은 제 토큰으로 검정과 흰 판을 함께 짜서 뺀다
-const SKIP_FILES = new Set(['workspace-lobby.css', 'workspace-jelly.css', 'workspace-client.css', 'member-organization.css', 'marin-home.css', 'path-cases.css']);
+// 12-18: ACADEMY 강사 화면(shift-trainers.css)도 클라이언트 틀의 --cl-* 토큰만 쓰고 글쇠 색 두 줄은 두 테마를 직접 나눠 적어 뺀다
+//        (다시 적으면 흰 기본 단추 위 글쇠 표시를 흰 글자로 바꿔 검정 테마에서 보이지 않게 된다)
+const SKIP_FILES = new Set(['workspace-lobby.css', 'workspace-jelly.css', 'workspace-client.css', 'member-organization.css', 'marin-home.css', 'path-cases.css', 'shift-trainers.css']);
 const readLf = full => fs.readFileSync(full, 'utf8').replace(/\r\n/g, '\n');
 
 // CB10: 속성 순서 · ?v= 쿼리 · 닫는 슬래시에 흔들리지 않게 link를 읽고, @import도 원본에서 직접 따라간다. 빠진 파일이 있으면 조용히 넘기지 않고 멈춘다

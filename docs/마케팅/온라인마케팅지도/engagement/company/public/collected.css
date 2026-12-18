@@ -300,7 +300,9 @@
 .collected .cl-due.is-soon {
   color: var(--ws-warn);
 }
-.collected .cl-due.is-past {
+/* 지난 마감과 마감 날짜가 없는 정정 공지는 흐린 글로 둔다(12-18 수집 서버 c 검수 GA2) */
+.collected .cl-due.is-past,
+.collected .cl-due.is-note {
   color: var(--ws-ink-muted);
   font-weight: 500;
 }
