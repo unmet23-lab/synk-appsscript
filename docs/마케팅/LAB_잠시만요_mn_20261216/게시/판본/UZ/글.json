@@ -78,8 +78,8 @@
     {
       "id": "head",
       "칸": "머리",
-      "글": "Metroda «잠시만요!»?",
-      "원문": "지하철에서 「잠시만요!」라고 하면?",
+      "글": "«잠시만요!» nima degani?",
+      "원문": "「잠시만요!」는 무슨 뜻?",
       "초": [
         2.1,
         4.3
@@ -117,8 +117,8 @@
     {
       "id": "means.0",
       "칸": "뜻",
-      "글": "«Kuting»mi?",
-      "원문": "「기다리세요」인가?",
+      "글": "Soʻzma-soʻz: «Kuting»",
+      "원문": "글자 그대로: 「기다리세요」",
       "초": [
         2.1,
         4.3
@@ -146,8 +146,8 @@
     {
       "id": "means.1",
       "칸": "뜻",
-      "글": "«Biroz kuting»mi?",
-      "원문": "「잠깐 기다려요」인가?",
+      "글": "Biroz kutingmi?",
+      "원문": "잠깐 기다리라는 건가?",
       "초": [
         4.45,
         6.5
@@ -204,8 +204,8 @@
     {
       "id": "pills.0",
       "칸": "뜻",
-      "글": "✗ «Toʻxta» emas",
-      "원문": "✗ 「멈춰라」가 아님",
+      "글": "✗ «Kuting» emas",
+      "원문": "✗ 「기다리세요」가 아님",
       "초": [
         8.82,
         11.2
@@ -224,8 +224,8 @@
     {
       "id": "means.3",
       "칸": "뜻",
-      "글": "Yoʻl bering!!",
-      "원문": "길 비켜 주세요!!",
+      "글": "Tushaman!!",
+      "원문": "내려요!!",
       "초": [
         8.82,
         11.2
@@ -486,7 +486,7 @@
     {
       "id": "게시글.instagram.본문.5",
       "칸": "게시글",
-      "글": "Darslikda «biroz kuting» deb oʻrgatiladi, lekin gavjum metro, avtobus yoki eskalator oldida kimdir «잠시만요!» desa, bu «tushmoqchiman, iltimos yoʻl bering!» degan maʼnoni bildiradi💡",
+      "글": "Darslikda «biroz kuting» deb oʻrgatiladi, lekin gavjum metroda, avtobusda yoki eskalator oldida kimdir «잠시만요!» desa, bu «tushmoqchiman, iltimos, yoʻl bering!» degan maʼnoni bildiradi💡",
       "원문": "교과서에서는 「잠깐 기다리세요」라고 배우지만, 붐비는 지하철·버스·에스컬레이터 앞에서 누군가 「잠시만요!」라고 말하면 「내리려고 하니 길 좀 비켜 주세요!」라는 뜻이에요💡"
     },
     {
@@ -498,13 +498,13 @@
     {
       "id": "게시글.instagram.본문.8",
       "칸": "게시글",
-      "글": "Koreya metrosiga ilk bor chiqqaningizda nimaga hayron qolgansiz? Izohda yozing👇",
+      "글": "Koreya metrosiga ilk bor tushganingizda nimaga hayron qolgansiz? Izohda yozing👇",
       "원문": "한국 지하철을 처음 탔을 때 무엇에 놀랐나요? 댓글로 적어 주세요👇"
     },
     {
       "id": "게시글.telegram.본문.1",
       "칸": "게시글",
-      "글": "🚇 Koreya metrosida «잠시만요!» desa toʻxtab qolmang!",
+      "글": "🚇 Koreya metrosida «잠시만요!» deyishsa, toʻxtab qolmang!",
       "원문": "🚇 한국 지하철에서 「잠시만요!」라고 하면 멈추지 마세요!"
     },
     {
@@ -528,13 +528,13 @@
     {
       "id": "게시글.youtube.제목.1",
       "칸": "게시글",
-      "글": "Koreya metrosida «잠시만요!» desa toʻxtab qolmang! 🚇😮 #koreystili",
+      "글": "Koreya metrosida «잠시만요!» deyishsa, toʻxtab qolmang! 🚇😮 #koreystili",
       "원문": "한국 지하철에서 「잠시만요!」라고 하면 멈춰 서지 마세요! 🚇😮 #koreystili"
     },
     {
       "id": "게시글.youtube.본문.1",
       "칸": "게시글",
-      "글": "Koreya metrosida «잠시만요!» desa joyingizda qotib qolmang! 🚇😮",
+      "글": "Koreya metrosida «잠시만요!» deyishsa, joyingizda qotib qolmang! 🚇😮",
       "원문": "한국 지하철에서 「잠시만요!」라고 하면 제자리에 굳어 있지 마세요! 🚇😮"
     },
     {
@@ -552,13 +552,13 @@
     {
       "id": "게시글.youtube.본문.8",
       "칸": "게시글",
-      "글": "Siz ham koreys metrosida shu soʻzni eshitganmisiz? 👇",
+      "글": "Siz ham Koreya metrosida shu soʻzni eshitganmisiz? 👇",
       "원문": "여러분도 한국 지하철에서 이 말을 들어 보셨나요? 👇"
     },
     {
       "id": "게시글.youtube.고정댓글.1",
       "칸": "게시글",
-      "글": "Siz koreys metrosida birinchi marta «잠시만요!» deganini eshitganingizda nima deb oʻylagansiz? 👇",
+      "글": "Siz Koreya metrosida birinchi marta «잠시만요!» deyishganini eshitganingizda nima deb oʻylagansiz? 👇",
       "원문": "처음 한국 지하철에서 「잠시만요!」를 들었을 때 무슨 뜻이라고 생각하셨나요? 👇"
     }
   ],
