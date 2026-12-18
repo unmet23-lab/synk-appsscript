@@ -550,6 +550,13 @@ function 못읽음기록(파일, 이유, { 환경, 보내는일, 지금ms }) {
   return { 회수, 알림 };
 }
 
+function 시험진단(앞,지금,판단,출력=console.log,환경=process.env){
+  if(!판단.켜짐(환경)||!판단.켜짐())return;
+  for(const x of 판단.반복시험(앞,지금,실패식별자)){
+    출력('CI 실행 '+x.run+'에서 직전 장애 기록과 겹친 시험 '+x.반복+'개, 새로 확인할 시험 '+x.처음보는시험+'개.');
+    판단.기록('반복오류',x.반복+x.처음보는시험,x.반복,'ci/'+x.run);
+  }
+}
 function 알림({ sh = 실행기(), 환경 = process.env, 보내는일 = null, 지금ms = Date.now(), 파일들 = 워크플로파일들(), 시계 = Date.now } = {}) {
   const 회차시작 = 시계();
   const 파일 = 상태파일(sh, 환경);
@@ -584,6 +591,12 @@ function 알림({ sh = 실행기(), 환경 = process.env, 보내는일 = null, �
     if (!보냄.ok) return { 결과: '못 보냄', 이유: 보냄.error || '보내기 실패', 글 }; // 상태를 안 바꿔 다음 회차에 다시 보낸다
   }
   상태쓰기(파일, 계획.새상태);
+  // 이미 읽은 시험끼리만 대조하고 진단은 PC 로그에만 둔다. 알림과 상태 전이는 위에서 끝난다.
+  if(!보내는일){
+    try{
+      시험진단(앞,지금,require('./lib/업무판단.js'),console.log,환경);
+    }catch{console.warn('이전 CI 실패와 비교하지 못했습니다.');}
+  }
   if (못읽음) fs.rmSync(못읽음파일, { force: true });
   return { 결과: 글 ? '보냄' : '바뀐 것 없음', 글, 지금: 지금.상태, 상태파일: 파일, ...(보냄 ? { 방법: 보냄.method } : {}) };
 }
@@ -700,4 +713,4 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exitCode = main();
 
-module.exports = { 판정하기, 실패읽기, 알림계획, 알림, 지금읽기, 빠른상태, 빠른경고글, 상태글, 저장소이름, 공용git폴더, 예약명령, 예약등록실행, 예약이름, 실행기 };
+module.exports = { 시험진단, 판정하기, 실패읽기, 알림계획, 알림, 지금읽기, 빠른상태, 빠른경고글, 상태글, 저장소이름, 공용git폴더, 예약명령, 예약등록실행, 예약이름, 실행기 };

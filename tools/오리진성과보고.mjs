@@ -16,6 +16,7 @@ import { 근거안내, 추천연결, 판단효과, 근거조회 } from './lib/�
 import { 기록조회, 작업판단, 작업판단묶음 } from './lib/오리진판단기록.mjs';
 import { 작업제안, 사전점검, 협업추천 } from './lib/개선기획.mjs';
 import 판 from './오리진판.js';
+import 업무판단 from './lib/업무판단.js';
 import fs from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import 공용 from './lib/공용작업본.js';
@@ -386,7 +387,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         { ...사전점검(args[1], '미정', 반복.첫시험), 협업: 협업추천(args[1]), 사례: 사례추천(모음, args[1]) };
       const 추천=await 작업추천(장,결과,개선,기준,현재ms,운영뿌리());
       if (장 && 운영뿌리()) 조회남기기(추천.판단근거,현재ms);
-      console.log(JSON.stringify({ 지적자료: 반복.상태, ...결과, ...추천 }, null, 2));
+      const 비교가능=업무판단.켜짐()&&!판단중지(process.env);
+      const 유사작업=비교가능?업무판단.업무추천(장?장.제목:args[1],장들,장?.id):null;
+      console.log(JSON.stringify({ 지적자료: 반복.상태, ...결과, ...추천, ...(유사작업&&{유사작업}) }, null, 2));
+      if(비교가능&&운영뿌리())업무판단.기록('업무배정',1,Number(!!유사작업),new Date(현재ms+32400000).toISOString().slice(0,10)+'/'+(장?.id||createHash('sha256').update(args[1]).digest('hex')));
     }
   } else if (args.length && !(args.length === 1 && ['--json','--판단갱신'].includes(args[0]))) {
     console.error('사용법  node tools/오리진성과보고.mjs [--json | --판단갱신 | --판단기록 | --판단효과 | --비교 집계.json | --대조 비교.json | --작업 id | --기획 "고객 목표"]'); process.exitCode = 2;

@@ -1,6 +1,7 @@
 import { 하루, 서울날, iso } from './바탕.mjs';
 import 효율 from '../../lib/판단효율.js';
 import { 묶음크기 } from './판정.mjs';
+import { 대조집계 } from './자료대조.mjs';
 import { 분류지문 } from './공개분류.mjs';
 
 const 빈칸 = () => ({
@@ -25,6 +26,9 @@ function 회차집계(회차,now){
     if(!원본){누락++;continue;}
     const m=효율.정리(원본);
     if(!m){누락++;continue;}
+    // 별도 대조 시간이 빠진 회차로 시간·금액을 비교하면 절감량이 부풀 수 있다.
+    // 추가 비용은 보조 집계에 한 번만 담고 실제 비교에서는 이 회차를 뺀다.
+    if(list.some(({c,t})=>c.assist?.hash===t.hash&&c.assist?.stats))m.추가대조회차++;
     const upper=new Map();
     let saved=0;
     for(const {t,자동,c} of list){
@@ -63,7 +67,7 @@ function 회차집계(회차,now){
   return {...효율.합산(rows),미완료,누락};
 }
 
-export function 사용집계(stores,now) {
+export function 사용집계(stores,now,기록들) {
   const 시작=서울날(now-13*하루), 전체=빈칸(), 일별={}, 회차=new Map();
   for (const cards of Object.values(stores)) for (const c of Object.values(cards)) {
     const s=c.screen, t=c.triage;
@@ -100,5 +104,5 @@ export function 사용집계(stores,now) {
     }
   }
   for(const r of [전체,...Object.values(일별)]) if(r.분류완료) r.분류비율=r.자동/r.분류완료;
-  return {판:1,시각:iso(now),시작,끝:서울날(now),전체,일별,효율:회차집계(회차,now)};
+  return {판:1,시각:iso(now),시작,끝:서울날(now),전체,일별,효율:회차집계(회차,now),보조:대조집계(stores,now,기록들)};
 }

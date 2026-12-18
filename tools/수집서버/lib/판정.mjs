@@ -52,10 +52,10 @@ export function 눈가림(card) {
 }
 
 /** 묶음 하나를 쓴다 → batchId. 보낸 때의 카드 내용 해시(contentSha)를 함께 적는다 — 답이 오기 전에 내용이 바뀐 카드는 그 답을 받지 않고 다시 묶는다. */
-export function 묶음쓰기(뿌리, { section, cards, criteria, cases, live, now, 부분=new Map() }) {
+export function 묶음쓰기(뿌리, { section, cards, criteria, cases, live, now, 부분=new Map(), checks={} }) {
   const batchId = `${section}-${회차표(now)}${String(new Date(now).getUTCSeconds()).padStart(2, '0')}-${무작위(4)}`;
   const contentSha = Object.fromEntries(cards.map((c) => [c.id, c.contentSha ?? null]));
-  const body = { schema: 묶음꼴, batchId, section, createdAt: iso(now), criteria, cases, live, cards: cards.map(c=>Object.hasOwn(부분이름,부분.get(c.id))?{...눈가림(c),part:부분.get(c.id)}:눈가림(c)), contentSha, ...(cards.some(c=>c.triage) && {triaged:true}) };
+  const body = { schema: 묶음꼴, batchId, section, createdAt: iso(now), criteria, cases, live, ...(Object.keys(checks).length&&{checks}), cards: cards.map(c=>Object.hasOwn(부분이름,부분.get(c.id))?{...눈가림(c),part:부분.get(c.id)}:눈가림(c)), contentSha, ...(cards.some(c=>c.triage) && {triaged:true}) };
   폴더(묶음자리(뿌리));
   원자쓰기(path.join(묶음자리(뿌리), batchId + '.json'), body);
   return batchId;
@@ -117,7 +117,7 @@ export function 판정프롬프트(batch, 지금 = Date.now()) {
   const 예 = batch.cases?.length ? batch.cases.map((c) => `- ${c.title}: 걸렀던 까닭 「${c.reason || '까닭 없음'}」 → 사람이 「${c.status}」로 살림${c.note ? `(메모: ${c.note})` : ''}`).join('\n') : '(아직 없음)';
   const 값 = {
     칸: batch.section, 오늘: 서울날(지금), 어제: 전날(서울날(지금)), 조건표: batch.criteria || '(조건표 없음)', 잘못거른예: 예,
-    살아있는카드: JSON.stringify(batch.live || []), 카드: 남은판정(batch.cards).글,
+    살아있는카드: JSON.stringify(batch.live || []), 카드: 남은판정(batch.cards,batch.checks).글,
   };
   return 틀.replace(/\{\{(칸|오늘|어제|조건표|잘못거른예|살아있는카드|카드)\}\}/g, (_, k) => String(값[k]));
 }

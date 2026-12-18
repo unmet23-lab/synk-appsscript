@@ -28,6 +28,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { judgeLine, minSyllablesOf, allowedEndings, DRAMA_JUDGE_VERSION } from './lib/드라마판정.mjs';
+import 업무판단 from './lib/업무판단.js';
 import { 코치결정, 채점결정, 맞대기, 세기, 합격선 } from './lib/대표노트비교.mjs';
 import { 은행읽기 } from './lib/대표노트은행.mjs';
 
@@ -536,7 +537,10 @@ async function main() {
     줄들: 줄들.map(({ spec, 글, 맥, 초, 말한초, ...r }) => r),
   };
   fs.writeFileSync(path.join(밖, '결과.json'), JSON.stringify(결과, null, 1));
-  fs.writeFileSync(path.join(밖, '보고.md'), 보고글(결과));
+  const 보충=업무판단.켜짐()?업무판단.보충(줄들):[];
+  const 도움=보충.length?'\n## 반복해서 나온 보충 설명 후보\n\n'+보충.map(x=>'- '+x.종류+' '+x.건수+'건. '+x.제안).join('\n')+'\n':'';
+  fs.writeFileSync(path.join(밖, '보고.md'), 보고글(결과)+도움);
+  if(메타.출처==='동의녹음'&&업무판단.켜짐())업무판단.기록('학습보충',줄들.length,보충.reduce((n,x)=>n+x.건수,0),밖);
   console.log(`[대표노트] ${셈.센표본}개 · 일치 ${셈.일치}(${Math.round((셈.일치율 ?? 0) * 100)}%, 둘 다 없음 ${셈.둘다없음}) · 채점 노트 ${셈.채점노트수} 중 코치 같음 ${셈.노트일치} · 코치 노트 ${셈.코치노트수} · 오노트 ${셈.오노트} · 애매 ${셈.애매} · 놓침 ${셈.놓침}${셈.두채점 ? ` · 두 채점 같음 ${셈.두채점.같음}/${셈.두채점.견준줄}` : ''}${셈.의도견줌 ? ` · 의도와 같음 ${셈.의도견줌.같음}/${셈.의도견줌.견준줄}` : ''}${o.전체LLM ? ' · 전체 LLM' : ` · 선확정 L0 ${선확정.L0} · L1 ${선확정.L1} · Claude ${선확정.LLM}`} · 약 $${어림USD}`);
   console.log(`[대표노트] → ${path.join(밖, '보고.md')}`);
 }

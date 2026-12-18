@@ -55,7 +55,21 @@ function 묶을값(card){
   return {...Object.fromEntries(Object.entries(fields).filter(([,v])=>v!=null)),sources,facts:rows};
 }
 // 근거의 주소만 같은 카드 안에서 번호로 치환한다. 자격, 원문 인용, 공식 확인 여부와 중복 대조 목록은 남긴다.
-export function 남은판정(cards){
+export function 남은판정(cards,checks){
+  if(checks && Object.keys(checks).length){
+    const rows=cards.filter(c=>Object.hasOwn(checks,c.id)&&Array.isArray(c.facts));
+    if(rows.length){
+      const guide='focus=[점검 항목,선택 비교 id]. 근거와 모든 후보를 독립 대조하고 같은 주소도 회차, 부문, 변경 사항을 구별한다. sources가 있으면 facts=[name,value,주소 번호(0부터),confirmed,선택 official,선택 quote]. part는 근거와 충돌하면 재검토할 분야다. 공모는 자격, 마감, AI 조항, 유료 조건, 부문별 중복을, 토론은 최초 발표와 재인용 날짜, 출처, 광고, 정치 공방, 주제 중복을 확인한다.\n';
+      const compact=cards.map(c=>{
+        const part=Object.hasOwn(부분이름,c.part);
+        if(!Array.isArray(c.facts))return c;
+        return {...묶을값(c),...(part&&{part:부분이름[c.part]}),...(rows.includes(c)&&{focus:checks[c.id]})};
+      });
+      const 글=guide+JSON.stringify(compact);
+      const 절약=Buffer.byteLength(JSON.stringify(cards.map(({part,...c})=>c)))-Buffer.byteLength(글);
+      if(절약>0)return {글,절약,수:cards.filter(c=>Object.hasOwn(부분이름,c.part)).length,안내수:rows.length};
+    }
+  }
   const 원래=JSON.stringify(cards);
   const full={글:원래,절약:0,수:0};
   const eligible=cards.filter(c=>Object.hasOwn(부분이름,c.part)&&Array.isArray(c.facts));
