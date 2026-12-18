@@ -493,6 +493,12 @@ async function gpt판정(ctx, s, batchId) {
     return 예비요청(ctx, s, batch, now, code, 선.results);
   }
   const body = { schema: 판정.답꼴, batchId, section: batch.section, status, code, model: gpt.GPT모델, account: 계정, finishedAt: iso(now), results };
+  // 모델의 답과 구분한 실행기 측정치다. 규칙 처리나 일부 응답을 모두 처리한 시간으로 보지 않는다.
+  if(batch.section==='content' && status==='ok' && !선.results.length && results.length===batch.cards.length){
+    const {input_tokens:input,cached_input_tokens:cached}=결과.usage??{};
+    if(Number.isSafeInteger(input)&&Number.isSafeInteger(cached)&&cached>=0&&input>cached&&
+      Number.isSafeInteger(결과.걸린ms)&&결과.걸린ms>0)body.measure={ms:결과.걸린ms,input:input-cached};
+  }
   원자쓰기(path.join(폴더(path.join(ctx.뿌리, 'inbox', ctx.줄)), `judge-${batchId}-${무작위(4)}.json`), body, { 표: ctx.줄 });
   if (status === 'ok') { s.judge.answered.push(batchId); s.judge.failedAt = null; } else s.judge.failedAt = iso(now);
   s.judge.history.push({ batchId, at: iso(now), result: status, code, account: 계정, cards: batch.cards.length, judged: results.length,

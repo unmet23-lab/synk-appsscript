@@ -15,6 +15,8 @@ import { 전달자료, 조각크기 } from './예비판정.mjs';
 import { 대조반영, 기록정리 } from './자료대조.mjs';
 import { 남은판정 } from './부분판정.mjs';
 import { 분류, 분류지문, 공개분류켜짐, 운영모델, 기준기록, 기회검사 } from './공개분류.mjs';
+import { 일반소재비교, 이력읽기, 대조갱신, 비교상태 } from './일반소재비교.mjs';
+import { GPT모델 } from './부르기gpt.mjs';
 import { 사용집계, 검증필요 } from './분류실적.mjs';
 import * as 판정 from './판정.mjs';
 import { 판만들기 } from './판만들기.mjs';
@@ -261,6 +263,10 @@ export function 판정받기(뿌리, ans, stores, aliases, now, 기록들={}) {
     const 답들 = 판정.판정답맞추기(ans, batch);
     const 담당 = ['Grok', 'Muse'].includes(ans.model) ? ans.model : 'GPT';
     const 출처 = new Map((Array.isArray(ans.results) ? ans.results : []).filter(r => r?.by === 'L0' || r?.by === 'L1').map(r => [r.id, r.by]));
+    const original=ans.section==='content'&&ans.section===batch.section&&ans.model===GPT모델&&
+      ans.results?.length===batch.cards.length&&답들.length===batch.cards.length&&!출처.size;
+    const measure=original&&Number.isSafeInteger(ans.measure?.ms)&&ans.measure.ms>0&&ans.measure.ms<=3*시간&&
+      Number.isSafeInteger(ans.measure.input)&&ans.measure.input>0&&{ms:ans.measure.ms,input:ans.measure.input};
     const {쓴분야,절약}=부분사용(batch,출처,담당);
     const 안내사용=담당==='GPT' && batch.checks && 남은판정(batch.cards.filter(c=>!출처.has(c.id)),batch.checks).안내수>0;
     const 가리킴 = new Map(답들.map((r) => [r.id, r.dupOf]));
@@ -285,8 +291,9 @@ export function 판정받기(뿌리, ans, stores, aliases, now, 기록들={}) {
       if(card.triage?.run && card.triage.hash===분류지문(card)){
         const elapsed=Date.parse(ans.finishedAt)-card.triage.queuedAt;
         card.triage.upper={id:ans.batchId,ms:Number.isSafeInteger(elapsed)&&elapsed>=0&&elapsed<=3*시간?elapsed:null,by:담당,
+          ...(original&&{original,size:답들.length,...(measure&&{measure})}),
           ...(쓴분야.has(r.id)&&쓴분야.get(r.id)===card.triage.part&&{usedPart:true,bytesSaved:절약})};
-        if(card.triage.reason==='audit'&&!출처.has(r.id))card.triage.match=card.screen.status===card.triage.suggestion;
+        if(card.triage.reason==='audit'&&!출처.has(r.id))card.triage.match=card.screen.status===card.triage.suggestion&&!(ans.section==='content'&&card.triage.contentTrial&&r.dupOf);
       }
       if(!출처.has(r.id))대조반영(card,r,batch,cards,안내사용,now,기록들[ans.section]);
       card.judgedSha = card.contentSha;
@@ -369,10 +376,12 @@ export async function 선별돌리기(옵션 = {}) {
 
   const aliasFile = 너그럽게읽기(곳.aliases, { version: 1, map: {} });
   const aliases = aliasFile.map && typeof aliasFile.map === 'object' ? aliasFile.map : {};
+  let 소재이력=[];
   const stores = {}, 처음받은때 = {}, 적용 = {}, 기록들 = {};
   for (const 칸 of 칸들) {
     const 파일 = 읽기JSON(곳.cards(칸), null);
     stores[칸] = 파일?.cards || {};
+    if(칸==='content')소재이력=이력읽기(파일?.contentTrials,now);
     기록들[칸]=기록정리(파일?.assistUsage,now);
     // 정정 표시(observed.deadlineFix)가 생기기 전 판이 쓴 파일(version 1)은 처음 읽을 때 한 번 표시를 채운다(12-18 수집 서버 검수 b GB5).
     // 이 바퀴 끝에 version 2로 다시 쓰므로 다음 바퀴부터는 표시가 없으면 정정이 아니다.
@@ -465,6 +474,7 @@ export async function 선별돌리기(옵션 = {}) {
   const 기다림 = new Set(판정.기다리는묶음(뿌리));
   for (const b of 지울묶음) 기다림.delete(b);
   let 남은묶음자리 = Math.max(0, 묶음최대 - 기다림.size);
+  대조갱신(소재이력,stores.content||{},now);
   const 만든묶음 = [];
   let 판정대기수 = 0;
   for (const 칸 of 칸목록) {
@@ -519,6 +529,16 @@ export async function 선별돌리기(옵션 = {}) {
     }
     const 차례 = (c) => (마감칸들.includes(칸) && 판정.임박일(c, now)) || '9999-12-31';
     보낼.sort((a, b) => 차례(a).localeCompare(차례(b)) || a.firstSeenAt.localeCompare(b.firstSeenAt));
+    if(기준경로&&칸==='content'&&옵션.공개분류.일반소재비교===true&&보낼.length<=남은묶음자리*판정.묶음크기){
+      const 전=보낼.length;
+      try{
+        보낼=await 일반소재비교({cards:보낼,all:Object.values(cards),cases:예,기준,rows:소재이력,now,env,중단:검증중단,기회});
+      }catch{
+        보낼=보낼.filter(c=>c.screen?.status==='pending');
+        알림(선별,'CONTENT_TRIAL_FAILED','일반 소재 비교에 실패해 정밀 판정으로 넘겼습니다.',now);
+      }
+      판정대기수-=전-보낼.length;
+    }
     for (let i = 0; i < 보낼.length && 남은묶음자리 > 0; i += 판정.묶음크기, 남은묶음자리 -= 1) {
       const 이번 = 보낼.slice(i, i + 판정.묶음크기);
       const 이번id = new Set(이번.map((c) => c.id));
@@ -557,11 +577,13 @@ export async function 선별돌리기(옵션 = {}) {
     if (!처음받은때[칸] && Object.keys(stores[칸]).length) 처음받은때[칸] = iso(now);
     const 표들 = Object.entries(적용[칸]);
     const applied = Object.fromEntries(표들.filter(([표], i) => i >= 표들.length - 표한도 || 편지함표.has(표)));
-    원자쓰기(곳.cards(칸), { version: 2, section: 칸, updatedAt: iso(now), firstCardAt: 처음받은때[칸], applied, assistUsage:기록들[칸], cards: stores[칸] });
+    원자쓰기(곳.cards(칸), { version: 2, section: 칸, updatedAt: iso(now), firstCardAt: 처음받은때[칸], applied, assistUsage:기록들[칸], ...(칸==='content'&&{contentTrials:소재이력}), cards: stores[칸] });
   }
   // 저장을 마친 현재 카드만 센다. 별칭과 재시도는 중복으로 세지 않는다.
   try {
     const 집계=사용집계(stores,now,기록들);
+    const 비교환경=옵션.공개분류?.일반소재비교&&옵션.공개분류.효율우선?(옵션.공개분류.env??process.env):{};
+    집계.일반소재=비교상태(소재이력,조건표('content'),now,비교환경,검증필요(stores.content||{},now));
     원자쓰기(path.join(뿌리,'decision-usage.json'),집계,{ mode:0o644 });
   } catch { 알림(선별,'TRIAGE_REPORT_FAILED','분류 실적 파일을 갱신하지 못했습니다.',now); }
   // 마감 칸 줄(gpt · grok · muse)이 요청문에 붙이는 「이미 수집한 공고」 목록. 실패해도 선별은 이어 간다.

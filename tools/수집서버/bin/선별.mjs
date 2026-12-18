@@ -22,7 +22,7 @@ try {
     try {
       월배정확인();
       process.env.SYNK_ENABLE_GEMINI_DECISION='1';
-      공개분류={효율우선:true};
+      공개분류={효율우선:true,일반소재비교:true};
     } catch { console.warn('판단 예산 확인 실패. 정밀 판정으로 넘깁니다.'); }
   }
   const r = await 선별돌리기({ 설정, 공개분류 });
