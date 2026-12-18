@@ -180,3 +180,4 @@ LAB 몽골 게시물의 조회는 크지만 사람을 체험 화면으로 데려
 - 2026-12-18 19:21 Claude Opus 5.5 곁 세션, claude/mn-comment-dm-doors-d7d6ee: 적음 — 판단적용 625abe12277ee1d7 8c75680d87
 - 2026-12-18 19:21 Claude Opus 5.5 곁 세션, claude/mn-comment-dm-doors-d7d6ee: 적음 — 별도미채택 e5abce59aad00124 18e00edbd342065b
 - 2026-12-18 19:21 Claude Opus 5.5 곁 세션, claude/mn-comment-dm-doors-d7d6ee: 적음 — 별도검수 e5abce59aad00124 8c75680d87 7
+- 2026-12-19 00:44 Claude Opus 5.5 곁 세션, claude/mn-dm-count-auto-f60aa5: 적음 — 판 밖에서 이어 만든다: 낱말 댓글 수 자동 세기
