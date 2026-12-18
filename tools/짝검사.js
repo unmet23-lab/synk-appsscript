@@ -148,7 +148,7 @@ function 기본표(root = 뿌리) {
     결과물: ['experiences/synk-account/dist/**', 'experiences/synk-account/src/generated/**', 'experiences/synk-account/assets/**',
       'experiences/synk-account/preview.html', 'experiences/synk-account/build-manifest.json', 'experiences/synk-account/member-insight.css'],
     원천: ['experiences/synk-account/src/**', 'experiences/synk-account/index.html', 'experiences/synk-account/package.json',
-      'experiences/mascot-render-lab/three/**', 'account/world-learning-host.js', 'desktop/renderer/member-insight.css',
+      'experiences/synk-world-home/home-noya-avatar.mjs', 'experiences/synk-world-home/home-avatar-shapes.mjs', 'account/world-learning-host.js', 'desktop/renderer/member-insight.css',
       'tools/build-synk-account.js', 'tools/build-member-activity.js'],
     // build-synk-account.js의 여섯 진입점: account-host 같은 외부 공유 모듈도 실제 의존 사슬로 고른다.
     모듈원천: ['app', 'client', 'preview', 'platform', 'local-world', 'teacher'].map((name) => `experiences/synk-account/src/${name}.mjs`),
