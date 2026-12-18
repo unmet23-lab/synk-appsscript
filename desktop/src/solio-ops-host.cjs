@@ -21,7 +21,8 @@ const validMonth=m=>typeof m==='string'&&/^(?:19|20)\d\d-(?:0[1-9]|1[0-2])$/.tes
 const validName=s=>typeof s==='string'&&s.trim()&&s.length<=32&&!/[\x00-\x1f]/.test(s);
 const stale=()=>error('STALE','자료가 바뀌었습니다. 다시 읽고 내용을 확인해 주세요.');
 const cancel=()=>error('CANCELLED','취소했습니다.');
-const mailStamp=app=>hash(JSON.stringify([app.canon,app.boxes.map(({id,label,phase})=>[id,label,phase]),app.inbox,app.watch]));
+// 전화 받아쓰기 줄(app.calls)도 반복 질문의 근거라 같은 도장에 넣는다. 뒤에서 새 통화를 받아쓰면 방금 본 카드로는 저장하지 않는다
+const mailStamp=app=>hash(JSON.stringify([app.canon,app.boxes.map(({id,label,phase})=>[id,label,phase]),app.inbox,app.watch,app.calls||[]]));
 const invalid=()=>error('VALUE','선택한 항목을 다시 확인해 주세요.');
 function validate(input){
   const {action,id,revision,choice}=input||{};
@@ -119,6 +120,8 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
             }
           }else notices.push('업무 폴더를 연결하면 문의와 예약, 견적, 납품, 정산 자료를 함께 확인합니다.');
           reconcile(ctx,app,cards,notices);
+          // 휴대폰 통화를 받아쓴 줄은 메일 문의와 같은 반복 질문 입력에 더한다(손님 답장이나 견적 카드는 만들지 않는다)
+          if(app.calls?.length)ctx.faqRows.push(...app.calls);
           if(!unavailable){
             // A button should use the same public page and OCR evidence the owner just saw.
             // Snapshot, another account, another folder or changed inputs always start a new read.

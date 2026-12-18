@@ -251,6 +251,17 @@
       "keyed": true
     },
     {
+      "root": "SolioCalls",
+      "product": "calls",
+      "group": "member",
+      "member": "파일 m-<SHA-256>.json. 이 PC에서 휴대폰 녹음을 읽는 계정 하나를 적는 주인 파일(m-<SHA-256 of solio-phone-owner>.json)은 누구의 회원 파일도 아니라 남는다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지운다",
+      "onCompartment": "지우지 않는다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
       "root": "BillingAssistant",
       "product": "billing",
       "group": "member",
@@ -511,6 +522,9 @@
     ],
     "site-probe.cjs": [
       "SolioSiteProbe"
+    ],
+    "solio-phone-calls.cjs": [
+      "SolioCalls"
     ],
     "solio-bizplan.cjs": [
       "Solio/Office"

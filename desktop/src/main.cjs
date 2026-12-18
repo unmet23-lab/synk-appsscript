@@ -1098,7 +1098,13 @@ function solioShortform(){return solioShortformService??=require('./solio-shortf
 const SOLIO_SHORTFORM_CHANNELS=['snapshot','saveAsset','deleteAsset','plan','render','reviseText','confirmPlatformAiDisclosure','exportVideo','exportBenchmarkDraft','cancel','wipe','dismissNotice'];
 function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').createDesktopPcAudit({getAuthState:accountStatus,shell,platform:process.platform,onChanged:()=>sendDesktop('synk:pc-audit-changed')});}
 // 솔리오 점검실 · 사무실 원클릭(12-07): AI 도구 연결 · PC 위생 점검, 사무실 최신화, 사이트 생존 점검. 회원은 각 서비스가 getAuthState(accountStatus)에서 시작과 끝에 다시 읽는다
-let oneclickInspectorService=null,siteProbeService=null,opsService=null;
+let oneclickInspectorService=null,siteProbeService=null,opsService=null,phoneCallsService=null;
+// 휴대폰 통화 녹음을 이 PC에서 받아써 반복 질문에 더한다(12-18 첫 판). 지금은 개발판에서 SYNK_SOLIO_CALLS=1일 때만 돌고,
+// 꺼져 있으면 그 계정이 전에 받아쓴 장부를 지운다. 이 PC 밖으로는 아무것도 보내지 않는다
+function phoneCalls(){
+  return phoneCallsService??=require('./solio-phone-calls.cjs').createPhoneCalls({userData:app.getPath('userData'),getAuthState:accountStatus,
+    enabled:()=>!packaged&&process.env.SYNK_SOLIO_CALLS==='1'});
+}
 function solioOps(){
   return opsService??=require('./solio-ops-host.cjs').createOps({
     cakeInbox:require('./solio-cake-inbox.cjs').cakeClient({getAccessToken:()=>auth.getAccessToken()}),
@@ -1106,12 +1112,13 @@ function solioOps(){
     setupMail:install=>handWiredCall('synk:open-estimate',[],()=>install?estimateWindow?.install():estimateWindow?.available()),
     userData:app.getPath('userData'),getAuthState:accountStatus,
     readApp:async()=>{
-      const [plan,sites,estimate]=await Promise.allSettled([
+      const [plan,sites,estimate,calls]=await Promise.allSettled([
         handWiredCall('synk:solio-canon-snapshot',[],()=>solioCanon().snapshot()),
         handWiredCall('synk:site-probe-snapshot',[],()=>siteProbe().snapshot()),
         handWiredCall('synk:open-estimate',[],()=>estimateWindow?.opsSnapshot()),
+        Promise.resolve().then(()=>phoneCalls().snapshot()),
       ]);
-      return {plan:plan.value,sites:sites.value,estimate:estimate.value};
+      return {plan:plan.value,sites:sites.value,estimate:estimate.value,calls:calls.value};
     },
     open:dir=>shell.openPath(dir),
     pick:async action=>{
@@ -1274,6 +1281,8 @@ function handWiredWipes(){
     row('workflow',own,()=>{const service=solioWorkflowService;solioWorkflowService=null;return service?.dispose();}),
     row('ops',own,()=>{const service=opsService;opsService=null;service?.accountChanged();}),
     row('site-probe',own,()=>{const service=siteProbeService;siteProbeService=null;service?.accountChanged();}),
+    // 한 번도 열지 않았어도 만들어 부른다. 지운 계정이 이 PC의 휴대폰 녹음을 쥐고 있었으면 그 주인 파일을 놓아야 한다
+    row('calls',own,scope=>phoneCalls().forget(scope?.member)),
     row('billing',own,()=>{const service=billingAssistant;billingAssistant=null;return service?.close();}),
     row('chatgpt',own,()=>{const service=chatgptConnection;chatgptConnection=undefined;service?.close();}),
     row('estimate',own,()=>estimateWindow?.close()),

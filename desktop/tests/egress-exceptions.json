@@ -485,6 +485,13 @@
     "modules": 1
    }
   },
+  "solio-phone-calls.cjs": {
+   "kind": "local",
+   "what": "휴대폰 통화 녹음을 이 PC의 음성 인식기(Python)로 받아쓴다. 밖으로 보내지 않는다.",
+   "places": {
+    "modules": 1
+   }
+  },
   "solio-shortform-maclock.cjs": {
    "kind": "local",
    "what": "macOS 내보내기 파일 잠금 도우미",
