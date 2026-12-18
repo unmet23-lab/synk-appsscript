@@ -20,7 +20,7 @@
         "additionalProperties": false,
         "required": ["section", "title", "url", "officialUrl", "organizer", "round", "summary", "facts", "deadline", "eligibility", "aiClause", "whyUs", "debate", "mediaRefs"],
         "properties": {
-          "section": { "type": "string", "enum": ["contest", "content", "info", "benchmark"] },
+          "section": { "type": "string", "enum": ["contest", "content", "info", "benchmark", "lecturer"] },
           "title": { "type": "string", "description": "공고명 · 주제 · 소식 제목" },
           "url": { "type": ["string", "null"], "description": "처음 찾은 주소(모음 사이트 · 게시물 · 기사)" },
           "officialUrl": { "type": ["string", "null"], "description": "주최 · 기관의 공식 원문 주소" },

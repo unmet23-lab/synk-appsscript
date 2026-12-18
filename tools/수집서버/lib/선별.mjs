@@ -3,12 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  코드자리, 기본뿌리, 설정읽기, 줄들, 칸들, 누가들, 판단들, 원자쓰기, 읽기JSON, 너그럽게읽기, 폴더, iso, 서울날, 서울때, 하루, 시간, 한줄,
+  코드자리, 기본뿌리, 설정읽기, 줄들, 칸들, 마감칸들, 누가들, 판단들, 원자쓰기, 읽기JSON, 너그럽게읽기, 폴더, iso, 서울날, 서울때, 하루, 시간, 한줄,
 } from './바탕.mjs';
 import { 목록읽기 } from './목록.mjs';
 import { 모두가리기, 가리기 } from './가리기.mjs';
 import { 카드맞추기 } from './카드검사.mjs';
-import { 합치기, 따라가기, 내용해시, 자리색인, 이웃찾기 } from './맞추기.mjs';
+import { 합치기, 따라가기, 내용해시, 자리색인, 이웃찾기, 앞판정정채우기 } from './맞추기.mjs';
 import { 근거확인기, 카드들확인, 확인끝났나 } from './근거확인.mjs';
 import { 일단계 } from './거르기.mjs';
 import { 분류, 분류지문 } from './공개분류.mjs';
@@ -285,11 +285,16 @@ function 이웃딱지(card, labels, { 안씀, 품음, 같은쪽 = [] }) {
 
 /**
  * 마감이 지나지 않은 공모전 카드의 제목 · 주최 · 회차 · 공고번호 · 공식 주소 · 마감(최근 본 순 · 공백 정리 · 최대 120개)을 state/known-contest.json에 적는다.
+ * 강사 모집 칸(12-18)도 같은 꼴로 state/known-lecturer.json에 적는다(칸을 넷째 인자로 준다).
  * 제목이 같아도 주최 · 회차 · 공고번호 · 공식 주소 가운데 하나라도 다르면 별개 공고로 둘 다 둔다(12-08 GA3: 동부 · 서부 지부의 같은 이름 공모,
  * GA5: 상시 접수 주소가 같은 다음 회차 공고). 공식 주소는 자르지 않는다(GA1: 공고번호가 160자 뒤에 붙는 긴 주소).
  * 줄 사용자(synk-collect-lanes)가 읽도록 0640으로 쓴다. 내용이 그대로면 다시 쓰지 않는다. → 쓴 항목 수 또는 'same'.
  */
-export function 이미수집공모쓰기(뿌리, cards, now) {
+// 이미 수집한 공고 열쇠의 주소는 스킴 · 호스트만 대소문자를 가리지 않는다. 경로 · 질의값은 대소문자로 다른 글을 가리킬 수 있다
+// (/notice/Ab1 · /notice/ab1, 수집 서버 d 검수 GD4). 주소로 읽지 못하는 글은 그대로 쓴다.
+const 주소열쇠 = (u) => { if (!u) return ''; try { return new URL(u).href; } catch { return u; } };
+
+export function 이미수집공모쓰기(뿌리, cards, now, 칸 = 'contest') {
   const 오늘 = 서울날(now);
   const 때 = (c) => Date.parse(c.lastSeenAt || c.firstSeenAt) || 0;
   const 다듬기 = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n).trim() : '');
@@ -308,12 +313,12 @@ export function 이미수집공모쓰기(뿌리, cards, now) {
     const notice = 다듬기(공고번호사실, 80) || 다듬기(c.marks?.notice, 80) || 다듬기(c.noticeNo, 80);
     const url = 다듬기(c.officialUrl, 2048) || 다듬기(c.url, 2048);
     const deadline = 다듬기(c.deadline, 20);
-    const 열쇠 = `${title.toLowerCase()}\0${org.toLowerCase()}\0${round.toLowerCase()}\0${notice.toLowerCase()}\0${url.toLowerCase()}`;
+    const 열쇠 = `${title.toLowerCase()}\0${org.toLowerCase()}\0${round.toLowerCase()}\0${notice.toLowerCase()}\0${주소열쇠(url)}`;
     if (본.has(열쇠)) continue;
     본.add(열쇠); items.push({ title, org, round, notice, url, deadline });
     if (items.length >= 120) break;
   }
-  const file = path.join(뿌리, 'state', 'known-contest.json');
+  const file = path.join(뿌리, 'state', `known-${칸}.json`);
   const 앞 = 너그럽게읽기(file, null);
   if (Array.isArray(앞?.items) && JSON.stringify(앞.items) === JSON.stringify(items)) return 'same';
   원자쓰기(file, { version: 2, updatedAt: iso(now), items }, { 표: 'known', mode: 0o640 });
@@ -339,6 +344,9 @@ export async function 선별돌리기(옵션 = {}) {
   for (const 칸 of 칸들) {
     const 파일 = 읽기JSON(곳.cards(칸), null);
     stores[칸] = 파일?.cards || {};
+    // 정정 표시(observed.deadlineFix)가 생기기 전 판이 쓴 파일(version 1)은 처음 읽을 때 한 번 표시를 채운다(12-18 수집 서버 검수 b GB5).
+    // 이 바퀴 끝에 version 2로 다시 쓰므로 다음 바퀴부터는 표시가 없으면 정정이 아니다.
+    if (파일 && !(Number(파일.version) >= 2)) for (const card of Object.values(stores[칸])) 앞판정정채우기(card);
     // 이 칸이 카드를 처음 받은 때. 아직 없으면(새 노드 · 카드 파일을 잃은 복구) 판을 쓰지 않는다 — 빈 판이 워크스페이스의 판을 덮지 않게.
     처음받은때[칸] = typeof 파일?.firstCardAt === 'string' ? 파일.firstCardAt : Object.keys(stores[칸]).length ? 파일.updatedAt || iso(now) : null;
     // 이 카드 파일에 이미 합친 편지(표 → 그 편지로 생긴 새 카드 수). 카드와 한 파일에 함께 적어, 처리 표를 적기 전에 멈춘 뒤
@@ -467,7 +475,7 @@ export async function 선별돌리기(옵션 = {}) {
       }
       판정대기수 -= 전-보낼.length;
     }
-    const 차례 = (c) => (칸 === 'contest' && 판정.임박일(c, now)) || '9999-12-31';
+    const 차례 = (c) => (마감칸들.includes(칸) && 판정.임박일(c, now)) || '9999-12-31';
     보낼.sort((a, b) => 차례(a).localeCompare(차례(b)) || a.firstSeenAt.localeCompare(b.firstSeenAt));
     for (let i = 0; i < 보낼.length && 남은묶음자리 > 0; i += 판정.묶음크기, 남은묶음자리 -= 1) {
       const 이번 = 보낼.slice(i, i + 판정.묶음크기);
@@ -504,15 +512,18 @@ export async function 선별돌리기(옵션 = {}) {
     if (!처음받은때[칸] && Object.keys(stores[칸]).length) 처음받은때[칸] = iso(now);
     const 표들 = Object.entries(적용[칸]);
     const applied = Object.fromEntries(표들.filter(([표], i) => i >= 표들.length - 표한도 || 편지함표.has(표)));
-    원자쓰기(곳.cards(칸), { version: 1, section: 칸, updatedAt: iso(now), firstCardAt: 처음받은때[칸], applied, cards: stores[칸] });
+    원자쓰기(곳.cards(칸), { version: 2, section: 칸, updatedAt: iso(now), firstCardAt: 처음받은때[칸], applied, cards: stores[칸] });
   }
   // 저장을 마친 현재 카드만 센다. 별칭과 재시도는 중복으로 세지 않는다.
   try {
     const 집계=사용집계(stores,now);
     원자쓰기(path.join(뿌리,'decision-usage.json'),집계,{ mode:0o644 });
   } catch { 알림(선별,'TRIAGE_REPORT_FAILED','분류 실적 파일을 갱신하지 못했습니다.',now); }
-  // 공모전 줄(gpt · grok · muse)이 요청문에 붙이는 「이미 수집한 공고」 목록. 실패해도 선별은 이어 간다.
-  try { 이미수집공모쓰기(뿌리, stores.contest, now); } catch (e) { 알림(선별, 'KNOWN_CONTEST_WRITE_FAILED', `이미 수집한 공고 목록 쓰기 실패: ${e.code || e.message}`, now); }
+  // 마감 칸 줄(gpt · grok · muse)이 요청문에 붙이는 「이미 수집한 공고」 목록. 실패해도 선별은 이어 간다.
+  // 공모전은 예전처럼 늘 쓰고, 강사 모집은 설정 칸에 있을 때만 쓴다(칸을 켜기 전에는 파일을 만들지 않는다).
+  for (const 칸 of 마감칸들.filter((c) => c === 'contest' || 칸목록.includes(c))) {
+    try { 이미수집공모쓰기(뿌리, stores[칸], now, 칸); } catch (e) { 알림(선별, `KNOWN_${칸.toUpperCase()}_WRITE_FAILED`, `이미 수집한 공고 목록 쓰기 실패(${칸}): ${e.code || e.message}`, now); }
+  }
   // 오리진 기획이 읽는 벤치마킹 스냅샷(바뀐 때만). 실패해도 선별은 이어 간다.
   try { 오리진벤치마크내보내기(뿌리, stores.benchmark, now); } catch (e) { 알림(선별, 'ORIGIN_EXPORT_FAILED', `오리진 벤치마크 스냅샷 내보내기 실패: ${e.code || e.message}`, now); }
 

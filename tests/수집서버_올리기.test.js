@@ -68,7 +68,7 @@ async function 판쓰기(뿌리, 칸, now, n = 2, 씨 = '공모') {
 }
 
 /** 워크스페이스 실제 서비스 · 경로를 띄운다. 요청마다 방법 · 경로 · 머리말 · 본문을 적는다. */
-async function 워크스페이스(t, { 토큰, sections = 'contest,content,info,benchmark', 지금 }) {
+async function 워크스페이스(t, { 토큰, sections = 'contest,content,info,benchmark,lecturer', 지금 }) {
   const 문서 = new Map();
   const store = {
     get: (k, id) => 문서.get(k)?.get(id), all: (k) => [...(문서.get(k)?.values() || [])],
@@ -119,7 +119,7 @@ test('올리기: 판을 정확히 {version:2, generatedAt, rows} 본문 · Beare
   assert.deepEqual(r1.칸.contest, { 판: 'sent', 판단: 'ok' });
   assert.deepEqual(r1.칸.content, { 판: 'none', 판단: 'ok' });
   assert.equal(r1.상태, 'ok');
-  assert.deepEqual(이번요청(ws.요청, 0), ['POST /api/collected/contest/push', 'GET /api/collected/content/decisions', 'GET /api/collected/info/decisions', 'GET /api/collected/benchmark/decisions', 'POST /api/collected/status']);
+  assert.deepEqual(이번요청(ws.요청, 0), ['POST /api/collected/contest/push', 'GET /api/collected/content/decisions', 'GET /api/collected/info/decisions', 'GET /api/collected/benchmark/decisions', 'GET /api/collected/lecturer/decisions', 'POST /api/collected/status']);
   for (const r of ws.요청) {
     assert.equal(r.authorization, `Bearer ${토큰}`);
     assert.equal(r.cookie, undefined, '쿠키를 싣지 않는다');
@@ -234,7 +234,7 @@ test('올리기: 401 뒤 다음 회차는 GET만 가고 POST 본문이 안 나�
   지금 += 5 * 60e3;
   const 앞 = ws.요청.length;
   const r2 = await 올리기돌리기({ 뿌리, 설정, 토큰: 틀린토큰, 지금: () => 지금 });
-  assert.deepEqual(이번요청(ws.요청, 앞), ['GET /api/collected/contest/decisions', 'GET /api/collected/content/decisions', 'GET /api/collected/info/decisions', 'GET /api/collected/benchmark/decisions', 'POST /api/collected/status']);
+  assert.deepEqual(이번요청(ws.요청, 앞), ['GET /api/collected/contest/decisions', 'GET /api/collected/content/decisions', 'GET /api/collected/info/decisions', 'GET /api/collected/benchmark/decisions', 'GET /api/collected/lecturer/decisions', 'POST /api/collected/status']);
   assert.equal(ws.요청.slice(앞).filter((x) => x.path.endsWith('/push')).length, 0, '판 본문이 나가지 않는다');
   assert.deepEqual(r2.칸.contest, { 판: 'failed', 판단: 'PUSH_TOKEN', code: 'PUSH_TOKEN' });
   const st2 = 읽기(뿌리, 'state', 'outbox-contest.json');

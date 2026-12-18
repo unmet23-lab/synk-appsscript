@@ -5,10 +5,15 @@ import { sha256, 한줄, 여러줄, 서울날, 서울때, 누가이름, 하루 }
 import { 사이트 } from './근거확인.mjs';
 
 export const 판한도 = Object.freeze({ rows: 300, bytes: 1_450_000, filtered: 100, filteredDays: 7, expiredDays: 30 });
-const 앞사실 = { contest: ['마감', 'AI 조항', '응모 자격', '제출물'], info: ['갈래'], content: ['갈래'], benchmark: [] };
+// 강사 모집(12-18): 줄 하나의 사실은 16개까지라 견주기가 읽는 지역 · 강의 방식을 앞에 둔다(뒤쪽 사실은 「확인 필요」 딱지에 밀려 빠질 수 있다).
+const 앞사실 = { contest: ['마감', 'AI 조항', '응모 자격', '제출물'], info: ['갈래'], content: ['갈래'], benchmark: [], lecturer: ['바뀐 점', '마감', '모집 분야', '지역', '강의 방식', '강사료', '지원 자격'] };
 // 카드의 칸 이름을 화면에서 달리 부르는 것(값이 「예 · 아니오」인 「영상」은 무엇이 예인지 보이게).
-const 보이는이름표 = { contest: { 영상: '영상 공모' } };
-const 주최이름 = { contest: '주최', content: '브랜드', info: '기관', benchmark: '계정 · 회사' };
+// 강사 모집의 「제출 서류」는 카드검사가 「제출물」로 맞춰 저장한다 — 화면에는 원래 이름으로 보인다.
+const 보이는이름표 = { contest: { 영상: '영상 공모' }, lecturer: { 제출물: '제출 서류' } };
+// 칸마다 이름이 있어야 한다 — 빠지면 이름표 없는 사실이 생겨 워크스페이스가 판 올리기를 통째로 400으로 거절한다.
+const 주최이름 = { contest: '주최', content: '브랜드', info: '기관', benchmark: '계정 · 회사', lecturer: '기관' };
+// 카드의 eligibility를 붙일 사실 이름(같은 이름의 사실이 이미 있으면 붙이지 않는다). 없는 칸은 「대상」으로 붙이고 「응모 자격」 사실이 있으면 거른다(예전 그대로).
+const 자격이름 = { contest: '응모 자격', lecturer: '지원 자격' };
 const 결과들 = new Set(['확인됨', '인용 없음', '열리지 않음', '확인 못 함']);
 const 적합이름 = { strong: '찬반이 뚜렷해요', some: '찬반이 조금 갈려요', weak: '찬반이 약해요' };
 const 나라말 = { kr: '한국', us: '미국', cn: '중국', eu: 'EU', jp: '일본', other: '그 밖' };
@@ -102,13 +107,20 @@ export function 줄만들기(card) {
   for (const l of card.labels || []) 더하기({ label: '확인 필요', value: 한줄(l, 300) });
   const 순서 = 앞사실[card.section] || [];
   const 사실들 = [...(card.facts || [])].sort((a, b) => (순서.includes(a.name) ? 순서.indexOf(a.name) : 99) - (순서.includes(b.name) ? 순서.indexOf(b.name) : 99));
+  const 자격 = 자격이름[card.section], 자격칸 = 자격 || '응모 자격';
+  let 자격보임 = false; // 값도 근거도 없는 빈 자격 사실은 줄에 실리지 않으므로 eligibility 줄을 대신 싣는다(12-18 GB4)
   for (const f of 사실들) {
     const source = 링크(f.sourceUrl);
-    const value = 한줄(읽는시각(f.value), 300) ?? (source ? '' : null);
+    let value = 한줄(읽는시각(f.value), 300) ?? (source ? '' : null), 채움 = false;
+    // 근거 주소만 있고 값이 빈 자격 사실은 카드의 eligibility 글로 채운다 — 빈 줄 하나 때문에 지원 자격이 숨지 않게(12-18 수집 서버 검수 b GB9).
+    // 채운 글은 그 근거에서 읽은 글이 아니므로 근거 주소와 확인 결과를 붙이지 않는다(수집 서버 c 검수 GC3).
+    if (f.name === 자격칸 && !value && card.eligibility) { const 글 = 한줄(읽는시각(card.eligibility), 300); if (글) { value = 글; 채움 = true; } }
     if (value == null) continue;
-    더하기({ label: 한줄(보이는이름표[card.section]?.[f.name] || f.name, 40) || '사실', value, ...(source ? { source } : {}), ...(source && 결과들.has(f.check) ? { check: f.check } : {}) });
+    const 근거 = 채움 ? null : source;
+    더하기({ label: 한줄(보이는이름표[card.section]?.[f.name] || f.name, 40) || '사실', value, ...(근거 ? { source: 근거 } : {}), ...(근거 && 결과들.has(f.check) ? { check: f.check } : {}) });
+    if (f.name === 자격칸) 자격보임 = true;
   }
-  if (card.eligibility && !card.facts?.some((f) => f.name === '응모 자격')) 더하기({ label: card.section === 'contest' ? '응모 자격' : '대상', value: 한줄(읽는시각(card.eligibility), 300) });
+  if (card.eligibility && !자격보임) 더하기({ label: 자격 || '대상', value: 한줄(읽는시각(card.eligibility), 300) });
   facts.push(...토론);
   const screen = card.screen
     ? { status: card.screen.status, reason: 한줄(card.screen.reason, 200) || '', by: 한줄(card.screen.by, 40) || '', at: card.screen.at }

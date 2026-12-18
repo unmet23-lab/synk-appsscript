@@ -45,6 +45,31 @@ test('원자 쓰기: 같은 폴더의 점 임시 파일(표 · 무작위가 든 
   assert.deepEqual(fs.readdirSync(state).sort(), ['busy.json', 'lane-gpt.json']);
 });
 
+test('원자 쓰기 · 없을 때 붙이기(수집 서버 d 검수 GD5): 임시 이름이 이미 있어 열기부터 실패하면(EEXIST) 그 파일은 남의 것이라 지우지 않는다', async (t) => {
+  const { 원자쓰기, 없을때붙이기 } = await 부르기('lib/바탕.mjs');
+  const 뿌리 = 임시(t);
+  const 원래 = fs.openSync;
+  t.after(() => { fs.openSync = 원래; });
+  for (const [이름, 쓰기] of [['원자쓰기', 원자쓰기], ['없을때붙이기', 없을때붙이기]]) {
+    const 폴더 = path.join(뿌리, 이름);
+    fs.mkdirSync(폴더);
+    // 이 호출이 임시 파일을 열기 바로 전에 다른 쓰기가 같은 이름을 먼저 만든다(무작위 이름이 겹친 드문 경우).
+    let 남의 = null;
+    fs.openSync = function (p, flags, ...rest) {
+      if (flags === 'wx' && 남의 === null && String(p).endsWith('.tmp')) { 남의 = String(p); fs.writeFileSync(남의, '남의 글'); }
+      return 원래.call(this, p, flags, ...rest);
+    };
+    assert.throws(() => 쓰기(path.join(폴더, 'rec.json'), { a: 1 }, { 표: 'recovered', mode: 0o640 }), { code: 'EEXIST' }, 이름);
+    fs.openSync = 원래;
+    assert.equal(fs.readFileSync(남의, 'utf8'), '남의 글', `${이름}: 남의 임시 파일을 지우지 않는다`);
+    assert.deepEqual(fs.readdirSync(폴더), [path.basename(남의)], `${이름}: 최종 이름은 생기지 않는다`);
+    // 제가 만든 임시 파일은 끝나면 남기지 않는다.
+    쓰기(path.join(폴더, 'rec.json'), { a: 2 }, { 표: 'recovered', mode: 0o640 });
+    assert.deepEqual(fs.readdirSync(폴더).sort(), [path.basename(남의), 'rec.json'].sort(), 이름);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(폴더, 'rec.json'), 'utf8')), { a: 2 }, 이름);
+  }
+});
+
 test('표시하기: inbox/.ready에 시각 글을 쓰고(시각만 바꾸지 않는다), 못 쓰면 던지지 않고 거짓만 돌려준다', async (t) => {
   const { 표시하기 } = await 부르기('lib/바탕.mjs');
   const 뿌리 = 임시(t);
@@ -81,12 +106,12 @@ test('한국 시각: 시간대(TZ)와 상관없이 날짜 · 때 · 회차 표�
   }
 });
 
-test('예약표: 목록.json의 일 26개가 꼴에 맞고, 요일 · 회차 · 최근 회차를 한국 시각으로 센다', async (t) => {
+test('예약표: 목록.json의 일 30개(12-18 강사 모집 넷 더함)가 꼴에 맞고, 요일 · 회차 · 최근 회차를 한국 시각으로 센다', async (t) => {
   const { 목록읽기, 회차들, 최근회차, 마감시각 } = await 부르기('lib/목록.mjs');
   const { 서울에서 } = await 부르기('lib/바탕.mjs');
   const 목록 = 목록읽기();
-  assert.equal(목록.length, 26);
-  assert.equal(new Set(목록.map((j) => j.id)).size, 26);
+  assert.equal(목록.length, 30);
+  assert.equal(new Set(목록.map((j) => j.id)).size, 30);
   for (const job of 목록) {
     assert.ok(fs.existsSync(path.join(코드, job.prompt)), `${job.id} 요청문`);
     assert.ok(fs.existsSync(path.join(코드, '조건표', `${job.section}.md`)), `${job.section} 조건표`);

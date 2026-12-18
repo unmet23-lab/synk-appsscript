@@ -121,6 +121,9 @@ link_check() {
 id() {
   if [ "$#" = 1 ] && [ "$1" = -u ]; then echo 0; return 0; fi
   if [ "$#" = 2 ] && [ "$1" = -u ]; then
+    # 1001은 있는 사용자인지 볼 때만 쓰는 기본값이다. 파일 주인과 견주는 시험(GD1)은 $SD/uid-<사용자>를 꼭 적는다:
+    # GitHub Actions 러너의 사용자 번호도 1001이라, 기본값에 기대면 그 PC에서만 답이 뒤집힌다(수집 서버 d 검수 C-P2).
+    if [ -s "$SD/uid-$2" ]; then cat "$SD/uid-$2"; return 0; fi
     if [ -e "$SD/user-$2" ]; then echo 1001; return 0; fi
     return 1
   fi
@@ -777,15 +780,17 @@ function 작은나무(뿌리) {
   나무쓰기(뿌리, 'tools/lib/안부름.js', 'module.exports = {};\n');
   수('lib/안부름.mjs', 'export {};\n');
   수('목록.json', JSON.stringify({ jobs: [{ id: 'contest-x', prompt: '요청문/contest-x.md' }] }));
-  for (const f of ['카드스키마.json', '판정스키마.json', '요청문/_카드규칙.md', '요청문/판정.md', '요청문/contest-x.md', '조건표/contest.md']) 수(f);
+  for (const f of ['카드스키마.json', '판정스키마.json', '요청문/_카드규칙.md', '요청문/판정.md', '요청문/contest-x.md']) 수(f);
+  for (const s of 조건표칸) 수(`조건표/${s}.md`, `# ${s} 조건표\n`);
   수('systemd/synk-collect-lane@.service', '[Unit]\n');
   수('systemd/synk-collect-lane@gpt.service.d/10-lane.conf', '[Service]\n');
   for (const f of ['설치.mjs', '서버준비.sh', '받기.cjs', '받기예약.ps1', 'README.md']) 수(f, '#');
   return [...판단파일, 'tools/lib/grok-contests.cjs', 'tools/lib/공개쪽읽기.js', ...[
     'bin/줄.mjs', 'bin/선별.mjs', 'bin/올리기.mjs', 'lib/a.mjs', '목록.json', '카드스키마.json', '판정스키마.json', '요청문/_카드규칙.md', '요청문/판정.md',
-    '요청문/contest-x.md', '조건표/contest.md', 'systemd/synk-collect-lane@.service', 'systemd/synk-collect-lane@gpt.service.d/10-lane.conf',
+    '요청문/contest-x.md', ...조건표칸.map((s) => `조건표/${s}.md`), 'systemd/synk-collect-lane@.service', 'systemd/synk-collect-lane@gpt.service.d/10-lane.conf',
   ].map((f) => `tools/수집서버/${f}`)].sort();
 }
+const 조건표칸 = ['contest', 'content', 'info', 'benchmark', 'lecturer'];
 // 작업본에 남을 법한 운영 설정 사본과 목록 밖 파일(GN1). 이름이 설정 꼴(config.json)인 것과 아닌 것이 섞여 있다.
 const 남은사본 = ['config.json', '운영설정.json', 'lib/운영설정.json', 'bin/운영설정.json', '요청문/옛설정.json', '요청문/메모.md', '조건표/옛설정.json', 'systemd/운영설정.json', 'systemd/synk-collect-lane@gpt.service.d/운영설정.json', 'lib/안씀.mjs'];
 const 설정사본글 = '{"docs":{"contest-gemini":"DOC_private_0000000001"}}';
@@ -842,9 +847,25 @@ test('올릴 파일: tools 밖을 부르거나, 코드가 설정 파일이나 �
   assert.throws(() => 바꿔봄((쓰기) => { 쓰기(`${수}/운영설정.json`, '{}'); 쓰기(`${수}/bin/올리기.mjs`, "import c from '../운영설정.json' with { type: 'json' };\n"); }), /코드가 올릴 목록 밖의 자료를 부른다/);
   assert.throws(() => 바꿔봄((쓰기, 지움) => 지움(`${수}/판정스키마.json`)), /올릴 파일이 없다\(서버 코드가 읽는 자료\): tools\/수집서버\/판정스키마\.json/);
   assert.throws(() => 바꿔봄((쓰기, 지움) => 지움(`${수}/요청문/contest-x.md`)), /올릴 파일이 없다\(contest-x의 요청문\)/);
+  // 조건표는 다섯 칸 모두 반드시 싣는다(12-18 GB2): 빠지거나 비었으면 판정이 빈 조건표로 돌지 않게 멈춘다.
+  assert.throws(() => 바꿔봄((쓰기, 지움) => 지움(`${수}/조건표/lecturer.md`)), /올릴 파일이 없다\(lecturer 칸의 조건표\): tools\/수집서버\/조건표\/lecturer\.md/);
+  assert.throws(() => 바꿔봄((쓰기) => 쓰기(`${수}/조건표/lecturer.md`, ' \n')), /조건표가 비었다: tools\/수집서버\/조건표\/lecturer\.md/);
   assert.throws(() => 바꿔봄((쓰기, 지움) => 지움(`${수}/bin/선별.mjs`)), /올릴 파일이 없다\(서버 단위가 돌리는 입구\): tools\/수집서버\/bin\/선별\.mjs/);
   assert.throws(() => 바꿔봄((쓰기) => 쓰기(`${수}/목록.json`, JSON.stringify({ jobs: [{ id: 'x', prompt: '../운영설정.json' }] }))), /요청문 자리 꼴이 틀리다/);
   assert.throws(() => 바꿔봄((쓰기) => 쓰기(`${수}/목록.json`, '{')), /목록\.json을 읽지 못했다/);
+});
+
+test('설치 묶음(수집 서버 c 검수 GD2): 조건표는 묶음에 싣는 바로 그 바이트로 빈 파일인지 다시 본다', async () => {
+  const { buildBundle } = await 설치();
+  const 뿌리 = 임시('bundle-empty');
+  try {
+    const 자리 = path.join(뿌리, 'tools', '수집서버', '조건표');
+    fs.mkdirSync(자리, { recursive: true });
+    fs.writeFileSync(path.join(자리, 'lecturer.md'), ' \n');
+    assert.throws(() => buildBundle(['tools/수집서버/조건표/lecturer.md'], 뿌리), /조건표가 비었다: tools\/수집서버\/조건표\/lecturer\.md/);
+    fs.writeFileSync(path.join(자리, 'lecturer.md'), '# 강사 모집 조건표\n');
+    assert.equal(JSON.parse(buildBundle(['tools/수집서버/조건표/lecturer.md'], 뿌리)).files.length, 1);
+  } finally { fs.rmSync(뿌리, { recursive: true, force: true }); }
 });
 
 test('올릴 파일(GT3): 코드가 부르는 파일이 작업본에 없으면 올리기 전에 멈춘다(주석 속 글은 없어도 된다)', async () => {
@@ -1027,6 +1048,7 @@ test('서버 준비(흉내 실행): 첫 설치는 install-all 한 번이 잠금�
       '/srv/synk-collect/inbox/muse': 'd 2770 synk-collect-muse:synk-collect',
       '/srv/synk-collect/inbox/.ready': 'f 0660 synk-collect:synk-collect-lanes',
       '/srv/synk-collect/state': 'd 3770 synk-collect:synk-collect-lanes',
+      '/srv/synk-collect/state/recovered': 'd 2750 synk-argon-ultra:synk-collect-lanes',
       '/srv/synk-collect/judge': 'd 0750 synk-collect:synk-collect-lanes',
       '/srv/synk-collect/judge/pending': 'd 2750 synk-collect:synk-collect-lanes',
       '/srv/synk-collect/raw': 'd 0750 synk-collect:synk-collect',
@@ -1924,6 +1946,102 @@ test('서버 준비(흉내 실행)(GS1): 선언한 폴더 자리에 일반 파�
   } finally { 판.done(); }
 });
 
+test('서버 준비(흉내 실행)(수집 서버 c 검수 GD1 · d 검수 C-P2): 회차 기록 폴더에 받는 사용자의 파일이 아닌 항목이 있으면 지우지 않고 준비에서 멈추고, 받는 사용자의 파일만 있으면 이어 간다', async () => {
+  const 이름 = 'lecturer-gemini@2026-12-19T08-00.json';
+  const 판 = 셸판();
+  try {
+    // 받는 사용자의 번호를 이 PC 사용자(파일 주인)와 다른 번호로 밝혀 적는다. 흉내의 기본값 1001에 기대면 사용자 번호가 1001인 PC
+    // (GitHub Actions 러너)에서는 이 파일이 받는 사용자의 것이 되어 멈추지 않는다(수집 서버 d 검수 C-P2).
+    판.sd('uid-synk-argon-ultra', String(Number(판.셸('id -u').trim()) + 1) + '\n');
+    const 폴더 = 판.p('srv/synk-collect/state/recovered');
+    fs.mkdirSync(폴더, { recursive: true });
+    fs.writeFileSync(path.join(폴더, 이름), '{"at":"2026-12-19T00:00:00.000Z","status":"ok"}');
+    const r = 판.설치하기(await 단위묶음());
+    assert.notEqual(r.code, 0);
+    assert.match(r.err, /회차 기록 폴더에 받는 사용자\(synk-argon-ultra\)만 쓰는 파일이 아닌 항목이 있다\(지우지 않고 멈춘다\): \S+lecturer-gemini@2026-12-19T08-00\.json/);
+    assert.match(판.마지막(), / 결과=실패 단계=prepare /);
+    assert.ok(fs.existsSync(path.join(폴더, 이름)), '지우지 않는다');
+  } finally { 판.done(); }
+  // 흉내: 이 PC 사용자를 받는 사용자로 친다. 받는 사용자의 파일만 있으면 준비를 이어 가고 파일은 그대로다. 폴더가 끼어 있으면 멈춘다.
+  for (const 폴더도 of [false, true]) {
+    const 판2 = 셸판();
+    try {
+      판2.sd('uid-synk-argon-ultra', 판2.셸('id -u').trim() + '\n');
+      const 폴더 = 판2.p('srv/synk-collect/state/recovered');
+      fs.mkdirSync(폴더, { recursive: true });
+      fs.writeFileSync(path.join(폴더, 이름), '{"at":"2026-12-19T00:00:00.000Z","status":"ok"}');
+      // 받는 쪽이 쓰는 권한(lib/대화복구.mjs 0640)으로 맞춘다 — 시험 PC의 umask(002 따위)에 따라 묶음 쓰기 파일이 되지 않게.
+      fs.chmodSync(path.join(폴더, 이름), 0o640);
+      if (폴더도) fs.mkdirSync(path.join(폴더, '안쪽'));
+      const r = 판2.설치하기(await 단위묶음());
+      if (폴더도) {
+        assert.notEqual(r.code, 0);
+        assert.match(r.err, /파일이 아닌 항목이 있다\(지우지 않고 멈춘다\): \S+\/안쪽/);
+      } else assert.equal(r.code, 0, r.err);
+      assert.equal(fs.readFileSync(path.join(폴더, 이름), 'utf8'), '{"at":"2026-12-19T00:00:00.000Z","status":"ok"}');
+    } finally { 판2.done(); }
+  }
+});
+
+test('서버 준비(흉내 실행)(수집 서버 d 검수 GD1): 회차 기록 폴더는 받는 사용자만 쓰게 맞춘 뒤에 살펴, 권한을 맞추는 사이 끼어든 항목과 남이 쓸 수 있는 받는 사용자의 파일에서도 멈춘다', async () => {
+  const 묶음 = await 단위묶음();
+  const 이름 = 'lecturer-gemini@2026-12-19T08-00.json';
+  // 빈 폴더를 살핀 뒤 권한을 좁히기 전(systemd-tmpfiles가 돌 때) 다른 줄 사용자가 고리를 끼워 넣는다. 앞에서만 살피면 놓친다.
+  const 판 = 셸판();
+  try {
+    판.sd('uid-synk-argon-ultra', 판.셸('id -u').trim() + '\n');
+    const 폴더 = 판.p('srv/synk-collect/state/recovered');
+    fs.mkdirSync(폴더, { recursive: true });
+    const r = 판.설치하기(묶음, { 더: { RACE_LINK: 셸경로(path.join(폴더, '끼어든고리')), RACE_TARGET: 셸경로(판.p('outside/rec')), RACE_WHEN: 'systemd-tmpfiles' } });
+    assert.ok(r.log.some((l) => l.startsWith('RACE ')), '끼어들기가 일어났다');
+    assert.notEqual(r.code, 0, '끼어든 항목이 있으면 준비가 멈춘다');
+    assert.match(r.err, /회차 기록 폴더에 받는 사용자\(synk-argon-ultra\)만 쓰는 파일이 아닌 항목이 있다\(지우지 않고 멈춘다\): \S+끼어든고리/);
+    assert.match(판.마지막(), / 결과=실패 단계=prepare /);
+    assert.ok(!판.있나('etc/synk-collect/push.token') && 판.있나('etc/synk-collect/off.install'), '뒤 단계로 가지 않고 멈춘 채 둔다');
+  } finally { 판.done(); }
+  // 받는 사용자의 파일이라도 묶음이나 남이 쓸 수 있으면(0660 · 0646) 멈춘다 — d 줄은 안의 파일 권한을 맞추지 않는다.
+  // 파일 권한을 셸이 그대로 보는 PC(리눅스 서버 · 일꾼 서버 · GitHub Actions)에서만 본다. 윈도의 Git Bash는 묶음 · 남 쓰기 권한을 보이지 않는다.
+  for (const 권한 of [0o660, 0o646]) {
+    const 판2 = 셸판();
+    try {
+      판2.sd('uid-synk-argon-ultra', 판2.셸('id -u').trim() + '\n');
+      const 폴더 = 판2.p('srv/synk-collect/state/recovered');
+      fs.mkdirSync(폴더, { recursive: true });
+      const 파일 = path.join(폴더, 이름);
+      fs.writeFileSync(파일, '{"at":"2026-12-19T00:00:00.000Z","status":"ok"}');
+      fs.chmodSync(파일, 권한);
+      if (판2.셸('stat -c %a "$1"', [셸경로(파일)]).trim() !== 권한.toString(8)) continue;
+      const r = 판2.설치하기(묶음);
+      assert.notEqual(r.code, 0, 권한.toString(8));
+      assert.match(r.err, /만 쓰는 파일이 아닌 항목이 있다\(지우지 않고 멈춘다\): \S+lecturer-gemini@2026-12-19T08-00\.json/, 권한.toString(8));
+      assert.equal(fs.readFileSync(파일, 'utf8'), '{"at":"2026-12-19T00:00:00.000Z","status":"ok"}', '지우지 않는다');
+    } finally { 판2.done(); }
+  }
+});
+
+test('상태 보기(수집 서버 c 검수 GD3 · d 검수 C-P2): 회차 기록 폴더는 따로 적어, 없거나 읽지 못하면 그렇다고 하고 선언과 다를 때만 선언을 함께 적는다', async () => {
+  const 판 = 셸판();
+  try {
+    assert.match(판.run(['status']).out, /^회차 기록 폴더를 보지 못했다\(없거나 읽지 못함\): \S+\/srv\/synk-collect\/state\/recovered /m);
+    const r = 판.설치하기(await 단위묶음());
+    assert.equal(r.code, 0, r.err);
+    // 수집 서버 d 검수 C-P2: 표시가 있어도 없어도 맞는 정규식 대신, 실제 폴더의 권한 · 주인을 따로 읽어 줄 하나를 그대로 견준다.
+    // 흉내 판은 chown을 하지 않아 주인이 이 PC 사용자라 보통 다르지만, 같아지는 PC에서도 표시가 없어야 맞다.
+    const 자리 = `${판.t}/srv/synk-collect/state/recovered`;
+    const 선언 = 'drwxr-s--- synk-argon-ultra:synk-collect-lanes';
+    const 실제 = 판.셸('stat -c "%A %U:%G" "$1"', [자리]).trim();
+    assert.match(실제, /^d\S+ /);
+    const 줄들 = 판.run(['status']).out.split(/\r?\n/).filter((l) => l.includes('/srv/synk-collect/state/recovered'));
+    assert.deepEqual(줄들, [`${실제} ${자리}${실제 === 선언 ? '' : ` (선언과 다르다: ${선언})`}`]);
+  } finally { 판.done(); }
+  // 선언과 같은 폴더면 표시 없이 적는다. 흉내 판은 chown을 하지 않으므로, 이 폴더의 stat만 선언 값을 돌려주는 판으로 본다(자리는 판 자리로 옮겨진다).
+  const 같은판 = 셸판({ 글: 'stat() { if [ "$#" = 3 ] && [ "$1" = -c ] && [ "$2" = "%A %U:%G" ] && [ "$3" = "/srv/synk-collect/state/recovered" ]; then echo "drwxr-s--- synk-argon-ultra:synk-collect-lanes"; return 0; fi; command stat "$@"; }\n' + 준비글() });
+  try {
+    const 줄들 = 같은판.run(['status']).out.split(/\r?\n/).filter((l) => l.includes('/srv/synk-collect/state/recovered'));
+    assert.deepEqual(줄들, [`drwxr-s--- synk-argon-ultra:synk-collect-lanes ${같은판.t}/srv/synk-collect/state/recovered`]);
+  } finally { 같은판.done(); }
+});
+
 test('서버 준비(흉내 실행)(GS2): 설정은 검사를 통과한 글만 둔다. 같은 키가 두 번이면 검사가 보지 못한 앞의 값은 남지 않는다', async () => {
   const 판 = 셸판();
   try {
@@ -2245,6 +2363,11 @@ test('서버 준비 스크립트: 설정은 허용한 키와 값 꼴만 받는�
     };
     assert.equal(검사(보기).code, 0, 'README 「설정」의 예는 받는다');
     assert.equal(검사({}).code, 0, '빈 설정도 받는다(기본값으로 돈다)');
+    // sections(12-18 강사 모집): 다섯 칸까지 받고, 같은 칸을 두 번 적거나 모르는 칸 · 목록이 아니면 거절한다(카본 b A4).
+    assert.equal(검사({ ...보기, sections: ['contest', 'content', 'info', 'benchmark', 'lecturer'] }).code, 0, '다섯 칸');
+    for (const [이름, 값] of [['같은 칸 두 번', ['contest', 'lecturer', 'lecturer']], ['모르는 칸', ['contest', 'radio']], ['목록 아님', 'lecturer'], ['여섯 칸', ['contest', 'content', 'info', 'benchmark', 'lecturer', 'contest']]]) {
+      assert.deepEqual(검사({ ...보기, sections: 값 }), { code: 6, err: 'KEY=sections\n' }, 이름);
+    }
     // muse: 약속의 꼴 그대로 받고, 모두 생략할 수 있다.
     const 뮤즈 = { accounts: ['muse1'], model: 'muse-spark-1.3', effort: 'low', maxSteps: 40, stopPct: 95 };
     assert.equal(검사({ ...보기, muse: 뮤즈 }).code, 0, 'muse 약속의 예는 받는다');

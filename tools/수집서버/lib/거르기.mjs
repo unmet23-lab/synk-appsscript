@@ -1,11 +1,12 @@
 // 1단계 거르기(설계 6-7 3, 코드): 사람이 「안 씀」으로 고른 것(별칭 포함)은 다시 추천하지 않고, 근거 주소가 하나도 없는 것은 거른다.
-// 코드가 내용으로 스스로 거르는 것은 공모의 「지남」 하나다. 마감이 이틀 넘게 지났고(아래 일단계), 그 마감 사실이 공식 원문에서 「확인됨」이며,
+// 코드가 내용으로 스스로 거르는 것은 마감 칸(공모전 · 강사 모집)의 「지남」 하나다. 마감이 이틀 넘게 지났고(아래 일단계), 그 마감 사실이 공식 원문에서 「확인됨」이며,
 // 인용이 아래 닫힌 낱말로만 되어 있을 때만 「지남」으로 둔다(줄을 지우지 않고, 바퀴마다 다시 재므로 다음 수집이 새 마감을 가져오면 풀린다).
 // 그 밖의 문장은 모두 「확인 필요」 딱지를 달고 판정(GPT)으로 간다 — 놓쳐도 드는 것은 판정 한 번이다.
 // AI 사용 금지는 코드가 거르지 않는다. 금지의 대상(지원자의 AI 사용인가, 저작권 침해인가)과 범위는 정규식으로 가를 수 없어서,
 // 딱지만 달고(공식 공고 쪽에서 확인한 인용이 있는지를 함께 적는다) 판정이 AI 조항 인용을 직접 읽는다(판정.mjs 눈가림).
 import { createRequire } from 'node:module';
 import { 공식원문인가, 여럿이쓰는곳인가 } from './근거확인.mjs';
+import { 마감칸들 } from './바탕.mjs';
 
 const require = createRequire(import.meta.url);
 const 그록 = require('../../lib/grok-contests.cjs');
@@ -117,7 +118,7 @@ export function 일단계(card, { 오늘 }) {
   if (card.decision?.status === '안 씀') return { status: null, reason: null, labels: [] };
   if (!근거있나(card)) return { status: 'filtered', reason: '근거 주소가 하나도 없어요.', labels: [] };
   const labels = [];
-  if (card.section === 'contest') {
+  if (마감칸들.includes(card.section)) {
     const 마감 = 사실(card, '마감');
     if (card.deadline && card.deadline < 오늘) {
       // 공식 원문에서 확인한 인용에 그 마감 날짜가 연도까지 적혔으면 「확인은 했으나 낱말 밖」, 아니면 「확인하지 못함」이다.
@@ -126,6 +127,8 @@ export function 일단계(card, { 오늘 }) {
       // 마감 다음 날(서울)까지는 다른 나라 시각으로 아직 열려 있을 수 있어 그대로 둔다(지구에서 가장 늦은 시간대도 서울보다 21시간 늦다).
       else if (card.deadline < 전날(오늘)) return { status: 'expired', reason: '공식 원문에서 확인한 마감이 지났어요.', labels };
     }
+  }
+  if (card.section === 'contest') {
     if (card.aiClause === 'prohibited') {
       labels.push(공식근거인가(card, 사실(card, 'AI 조항'))
         ? 'AI 사용 금지로 보여요(공식 공고 쪽에서 인용을 확인했어요). 무엇을 금지하는지는 판정이 인용을 읽고 가려요.'

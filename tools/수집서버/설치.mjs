@@ -44,7 +44,7 @@ const PREP = path.join(HERE, '서버준비.sh');
 // 조건표), systemd 단위가 전부다. 서버 코드가 새 자료를 읽게 되면 여기에 더한다.
 const ENTRIES = ['bin/줄.mjs', 'bin/선별.mjs', 'bin/올리기.mjs'];
 const DATA = ['목록.json', '카드스키마.json', '판정스키마.json', '요청문/_카드규칙.md', '요청문/판정.md'];
-const SECTIONS = ['contest', 'content', 'info', 'benchmark'];
+const SECTIONS = ['contest', 'content', 'info', 'benchmark', 'lecturer'];
 const PROMPT = /^요청문\/[^/\\]+\.md$/;
 const UNIT_FILE = /^systemd\/(?:[^/]+\.(?:service|timer|path|slice)|[^/]+\.service\.d\/[^/]+\.conf)$/;
 // 설정 파일은 코드 묶음에 싣지 않는다. 묶음은 서버 판 폴더에 누구나 읽는 0644로 풀리고, 설정에는 비공개 문서 id가 있다(전용 자리는
@@ -103,8 +103,12 @@ export function collectFiles(repo = REPO) {
     if (typeof job?.prompt !== 'string' || !PROMPT.test(job.prompt)) throw Error(`목록.json의 요청문 자리 꼴이 틀리다: ${job?.prompt}`);
     chosen.add(need(job.prompt, `${job.id ?? '일'}의 요청문`));
   }
-  // 칸마다 조건표(없는 칸은 서버가 빈 조건표로 돈다).
-  for (const s of SECTIONS) if (fs.existsSync(at(`조건표/${s}.md`))) chosen.add(at(`조건표/${s}.md`));
+  // 칸마다 조건표 — 다섯 칸 모두 싣는다. 없거나 비었으면 올리기 전에 멈춘다(서버 판정이 「조건표 없음」으로 돌지 않게, 12-18 GB2).
+  for (const s of SECTIONS) {
+    const file = need(`조건표/${s}.md`, `${s} 칸의 조건표`);
+    if (!fs.readFileSync(file, 'utf8').trim()) throw Error(`조건표가 비었다: tools/수집서버/조건표/${s}.md`);
+    chosen.add(file);
+  }
   // systemd 단위(서버가 새 판의 systemd 폴더에서 깐다).
   if (fs.existsSync(at('systemd'))) {
     for (const f of walk(at('systemd'), [])) if (UNIT_FILE.test(path.relative(base, f).split(path.sep).join('/'))) chosen.add(f);
@@ -138,6 +142,8 @@ export function buildBundle(files, repo = REPO, commit = null) {
   const out = { schema: 'synk-collect-bundle/v1', builtAt: new Date().toISOString(), commit, files: [] };
   for (const rel of files) {
     const buf = fs.readFileSync(path.join(repo, ...rel.split('/')));
+    // 조건표는 묶음에 싣는 바로 그 바이트로 빈 파일인지 다시 본다 — 모을 때 검사한 뒤 바뀐 빈 조건표가 실리지 않게(수집 서버 c 검수 GD2).
+    if (/^tools\/수집서버\/조건표\/[^/]+\.md$/.test(rel) && !buf.toString('utf8').trim()) throw Error(`조건표가 비었다: ${rel}`);
     out.files.push({ path: rel, mode: rel.endsWith('.sh') ? 0o755 : 0o644, sha256: crypto.createHash('sha256').update(buf).digest('hex'), b64: buf.toString('base64') });
   }
   const text = JSON.stringify(out);

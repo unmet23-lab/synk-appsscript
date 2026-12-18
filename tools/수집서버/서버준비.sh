@@ -444,6 +444,9 @@ d $ROOT/inbox/muse 2770 $MUSE_USER synk-collect -
 f $ROOT/inbox/.ready 0660 synk-collect synk-collect-lanes -
 # 줄 상태는 함께 쓰는 sticky 폴더다: 남의 파일은 덮거나 지우지 못한다.
 d $ROOT/state 3770 synk-collect synk-collect-lanes -
+# 서버 대화 받기의 회차 기록(회차마다 파일 하나, lib/대화복구.mjs). 받는 사용자만 쓰고 올리기는 묶음으로 읽는다(기록 파일 0640).
+# 묶음 쓰기로 열면 다른 줄 사용자가 아직 받지 않은 회차의 파일을 먼저 만들 수 있다.
+d $ROOT/state/recovered 2750 $ARGON_USER synk-collect-lanes -
 d $ROOT/judge 0750 synk-collect synk-collect-lanes -
 d $ROOT/judge/pending 2750 synk-collect synk-collect-lanes -
 d $ROOT/raw 0750 synk-collect synk-collect -
@@ -470,7 +473,7 @@ EOF
 # 권한 · 주인을 건다. 폴더 자리에 고리나 다른 종류가 끼어 있으면 손대지 않지만 오류만 적고 0으로 끝나므로(systemd v255의 d 줄), 그 뒤에
 # 선언한 폴더가 모두 고리가 아닌 진짜 폴더인지 직접 보고 아니면 준비를 멈춘다.
 ensure_dirs() {
-  local rc=0 out kind p
+  local rc=0 out kind p rec="$ROOT/state/recovered" odd rec_uid
   if [ ! -d "${TMPFILES%/*}" ]; then install -d -o root -g root -m 0755 "${TMPFILES%/*}" || die "폴더를 만들지 못했다: ${TMPFILES%/*}"; fi
   { tmpfiles_conf > "$TMPFILES.new" && chmod 0644 "$TMPFILES.new" && mv -f "$TMPFILES.new" "$TMPFILES"; } || die "폴더 권한 선언을 두지 못했다: $TMPFILES"
   out=$(systemd-tmpfiles --create "$TMPFILES" 2>&1) || rc=$?
@@ -479,6 +482,14 @@ ensure_dirs() {
   while read -r kind p _; do
     if [ "$kind" = d ] && { [ -L "$p" ] || [ ! -d "$p" ]; }; then die "폴더 자리에 고리나 다른 종류가 끼어 있다(손대지 않고 멈춘다): $p"; fi
   done < "$TMPFILES"
+  # 회차 기록 폴더는 받는 사용자만 쓴다. 옛 state는 묶음 쓰기라 설치 전에 다른 줄 사용자가 이 폴더와 회차 파일을 먼저 만들 수 있었다.
+  # d 줄은 폴더의 권한과 주인만 맞추고 안의 파일은 그대로 두므로, 받는 사용자만 쓰는 파일이 아닌 항목(남의 파일, 폴더, 고리, 묶음이나
+  # 남이 쓸 수 있는 파일)이 있으면 지우지 않고 멈춘다(수집 서버 c 검수 GD1). 사람이 그 항목을 살펴 치운 뒤 다시 설치한다.
+  # 폴더를 받는 사용자만 쓰게(2750, 위 tmpfiles) 맞춘 뒤에 살핀다 — 앞에서 살피면 살핀 뒤 권한을 좁히기 전에 끼어든 항목을 놓친다
+  # (수집 서버 d 검수 GD1). 위 고리 검사를 지났으니 이 자리는 고리가 아닌 진짜 폴더다.
+  rec_uid=$(id -u "$ARGON_USER") || die "받는 사용자가 없다: $ARGON_USER"
+  odd=$(find "$rec" -mindepth 1 \( ! -uid "$rec_uid" -o ! -type f -o -perm /022 \) -print -quit 2>&1) || die "회차 기록 폴더를 살피지 못했다: $rec ($odd)"
+  [ -z "$odd" ] || die "회차 기록 폴더에 받는 사용자($ARGON_USER)만 쓰는 파일이 아닌 항목이 있다(지우지 않고 멈춘다): $odd"
 }
 
 ensure_node() {
@@ -531,7 +542,7 @@ if (/sk-[A-Za-z0-9]{10}|xai-[A-Za-z0-9]{10}|AIza[0-9A-Za-z_-]{20}|"(token|secret
 only(j, ["workspaceUrl", "sections", "gpt", "grok", "gws", "docs", "muse", "agy"], "");
 const want = (ok, key) => { if (!ok) bad(6, key); };
 if ("workspaceUrl" in j) want(typeof j.workspaceUrl === "string" && /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?(\/[A-Za-z0-9._~\/-]*)?$/.test(j.workspaceUrl), "workspaceUrl");
-if ("sections" in j) want(Array.isArray(j.sections) && j.sections.length <= 4 && j.sections.every((s) => ["contest", "content", "info", "benchmark"].includes(s)), "sections");
+if ("sections" in j) want(Array.isArray(j.sections) && j.sections.length <= 5 && new Set(j.sections).size === j.sections.length && j.sections.every((s) => ["contest", "content", "info", "benchmark", "lecturer"].includes(s)), "sections");
 if ("gpt" in j) {
   want(obj(j.gpt), "gpt"); only(j.gpt, ["accounts", "protectedAccounts"], "gpt.");
   if ("accounts" in j.gpt) want(Array.isArray(j.gpt.accounts) && j.gpt.accounts.length <= 10 && j.gpt.accounts.every((a) => typeof a === "string" && /^[a-z0-9-]{2,24}$/.test(a)), "gpt.accounts");
@@ -1106,6 +1117,13 @@ status_all() {
   local u; for u in synk-collect "$GPT_USER" "$GROK_USER" "$MUSE_USER" "$ARGON_USER"; do printf '%s: %s\n' "$u" "$(id -u "$u" 2>/dev/null || echo 없음)" 2>/dev/null || true; done
   say "== 폴더"
   stat -c '%A %U:%G %n' "$ROOT" "$ROOT"/inbox "$ROOT"/inbox/* "$ROOT"/inbox/.ready "$ROOT"/state "$ROOT"/judge/pending "$ROOT"/exports "$ETC" 2>/dev/null || true
+  # 회차 기록 폴더는 따로 본다: 없거나 읽지 못하거나 선언과 권한 · 주인이 다르면 그렇다고 적는다(줄이 말없이 빠지지 않게, 수집 서버 c 검수 GD3).
+  local rec_want="drwxr-s--- $ARGON_USER:synk-collect-lanes" rec_got
+  if rec_got=$(stat -c '%A %U:%G' "$ROOT/state/recovered" 2>&1); then
+    if [ "$rec_got" = "$rec_want" ]; then say "$rec_got $ROOT/state/recovered"; else say "$rec_got $ROOT/state/recovered (선언과 다르다: $rec_want)"; fi
+  else
+    say "회차 기록 폴더를 보지 못했다(없거나 읽지 못함): $ROOT/state/recovered ($rec_got)"
+  fi
   stat -c '%A %U:%G %n' "$ETC/config.json" "$ETC/push.token" 2>/dev/null || true
   say "== 도구"
   say "node: $("$OPT/bin/node" --version 2>/dev/null || echo 없음)"

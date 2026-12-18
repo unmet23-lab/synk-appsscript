@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { 코드자리, 원자쓰기, 무작위, 회차표, iso, 한줄, 읽기JSON, 폴더, 서울날, 하루 } from './바탕.mjs';
+import { 코드자리, 원자쓰기, 무작위, 회차표, iso, 한줄, 읽기JSON, 폴더, 서울날, 하루, 마감칸들 } from './바탕.mjs';
 import { 가리기 } from './가리기.mjs';
 import { 공식근거인가, 전날, 마감인용 } from './거르기.mjs';
 import 판단연결 from '../../lib/판단모델연결.js';
@@ -95,7 +95,7 @@ export function 임박일(card, now) {
 export function 우선묶음(뿌리, ids, now) {
   let batchId = ids[0] || null, deadline = '';
   for (const id of ids) {
-    if (!id.startsWith('contest-')) continue;
+    if (!마감칸들.some((칸) => id.startsWith(`${칸}-`))) continue;
     let batch;
     try { batch = 묶음읽기(뿌리, id); } catch { continue; }
     for (const card of batch.cards) {
@@ -296,7 +296,7 @@ export async function 운영선판정(batch, options) {
   // 공모 조건, 마감, 이전에 사람이 살린 예나 중복 대조가 걸린 원문은 한 줄 적합도 점수로 걸러내지 않는다.
   let provider, reason;
   // 여러 카드는 서로 다른 주소의 같은 글일 수 있다. L1은 중복을 고를 수 없어 한 장일 때만 쓴다.
-  if (!batch.triaged && batch.cards.length === 1 && batch.section !== 'contest' && !batch.live?.length && !batch.cases?.length && !options.skipL1) {
+  if (!batch.triaged && batch.cards.length === 1 && !마감칸들.includes(batch.section) && !batch.live?.length && !batch.cases?.length && !options.skipL1) {
     const cards = remaining.filter(c => !c.aiClause && !c.deadline && !c.labels?.length && !c.facts?.length && !c.motion);
     if (cards.length) {
       const r = await 판정모델로판정({ ...batch, cards }, { ...options, allowPaid: false });

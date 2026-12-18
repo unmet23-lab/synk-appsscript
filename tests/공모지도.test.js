@@ -268,15 +268,41 @@ test('이전 회차가 늦게 들어와도 더 최근에 확인한 공모 조건
   assert.equal(linked.items[0].grok_contest.ai.status, 'conditional');
 });
 
-test('강사 모집 카드는 받아 둔 보고서에 있어도 공모 지도로 읽지 않는다(12-17 강사 모집 지원 접음)', () => {
+test('강사 모집 카드는 받아 둔 보고서에 있어도 공모 지도로 읽지 않는다(12-17 강사 모집 지원 접음, 12-18 서버와 한 규칙, 수집 서버 d 검수 GPT A1)', (t) => {
   const 그록 = require('../tools/lib/grok-contests.cjs');
-  for (const 제목 of ['「2026 충북 AI미디어센터 운영사업」 AI 미디어 교육 강사 모집', '2027년 호성동 주민자치프로그램 강사 모집 공고', '경기도 평생학습포털 지식(GSEEK) 도민 온라인강사 모집', '워카 기업교육 강사 모집 — 생성형 AI 활용·업무 자동화', 'AI 강사 인력풀 모집', '소상공인 컨설턴트 모집']) {
-    assert.equal(그록.강사모집카드({ title: 제목, video: false }), true, 제목);
+  // 서버 공모 보고서(tools/수집서버/lib/내보내기.mjs 공모전인가)와 같은 한 제목 표다. 서버가 남긴 공모전을 PC가 다시 빼지 않는다(c 사슬 r2 설계 검토 필수 1).
+  const 표 = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', '사람모집제목표.json'), 'utf8'));
+  for (const 제목 of [...표.사람.실제, ...표.사람.꼴]) assert.strictEqual(그록.강사모집카드({ title: 제목, video: false }), true, 제목);
+  for (const 제목 of [...표.공모.실제, ...표.공모.꼴]) assert.strictEqual(그록.강사모집카드({ title: 제목, video: false }), false, 제목);
+  // 영상 표시로 남기지 않는다: 작품을 받는 공모는 뒤에 오는 작품 낱말이 남기고, 강사 모집에 「영상: 예」가 붙어도 빠진다.
+  assert.strictEqual(그록.강사모집카드({ title: 'AI 영상 강사 모집 겸 영상 공모', video: true }), false, '영상 공모');
+  assert.strictEqual(그록.강사모집카드({ title: 'AI 영상 제작 교육 강사 모집', video: true }), true, '영상 표시가 붙은 강사 모집');
+  // GPT d 검수 A1: 제목 하나씩만 보지 않고, 12-14 ~ 12-17에 받아 둔 옛 꼴 보고서처럼 강사 모집과 실제 공모전이 섞인 보고서(보고서마다 100개까지,
+  // 공식 주소를 읽지 못해 찾은 주소만 있는 공고와 영상 표시가 붙은 강사 모집 포함)를 보고서읽기로 읽고 합치기까지 해도 지도에는 표의 공모전만 남는다.
+  const crypto = require('node:crypto');
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'grok-lecturer-mixed-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(폴더, '그록공모전'));
+  const 사람들 = [...표.사람.실제, ...표.사람.꼴];
+  const 공모들 = [...표.공모.실제, ...표.공모.꼴];
+  const 섞음 = 사람들.flatMap((사람, i) => [사람, 공모들[i]]).filter(Boolean);
+  assert.ok(섞음.length > 100 && 섞음.length <= 200, String(섞음.length));
+  const 줄 = 섞음.map((title, i) => ({ title, organizer: '', edition: '', noticeId: '', video: i % 3 === 0,
+    discoveryUrl: `https://contest.synk-qa.kr/notice/${i + 1}`, officialUrl: i % 2 ? `https://contest.synk-qa.kr/notice/${i + 1}` : '',
+    ai: { status: 'unconfirmed' }, deadline: { date: '', kst: '' }, deliverables: { items: [] } }));
+  const 회차들 = ['2026-12-15_0830', '2026-12-16_1430'];
+  for (const [k, reportId] of 회차들.entries()) {
+    const 바이트 = Buffer.from(JSON.stringify({ schema: 'synk-grok-contests-v1', reportId, ...(k ? { finder: 'gpt' } : {}), reports: [`${reportId}.md`],
+      importedAt: `2026-12-1${5 + k}T00:00:00.000Z`, items: 줄.slice(k * 100, k * 100 + 100) }, null, 2) + '\n');
+    fs.writeFileSync(path.join(폴더, '그록공모전', `report-${crypto.createHash('sha256').update(바이트).digest('hex')}.json`), 바이트);
   }
-  for (const 제목 of ['AI 교육 강의안 공모전', '창의적인 소재 공모전', 'AI 활용 수업 혁신 공모전', '강사와 함께하는 AI 영상 공모전']) {
-    assert.equal(그록.강사모집카드({ title: 제목, video: false }), false, 제목);
-  }
-  assert.equal(그록.강사모집카드({ title: 'AI 영상 강사 모집 겸 영상 공모', video: true }), false, '영상 출품 카드는 남긴다');
+  const 읽음 = 그록.보고서읽기(폴더);
+  assert.deepStrictEqual(읽음.map((r) => r.reportId), 회차들);
+  const 공모차례 = 섞음.filter((x) => 공모들.includes(x));
+  assert.deepStrictEqual(읽음.flatMap((r) => r.items.map((x) => x.title)), 공모차례, '보고서를 읽을 때 강사 모집이 빠진다');
+  const 지도판 = 그록.합치기({ items: [] }, 읽음);
+  assert.deepStrictEqual(지도판.items.map((x) => x.title), 공모차례, '지도에는 표의 공모전만 남는다');
+  assert.deepStrictEqual(지도판.items.filter((x) => 사람들.includes(x.title)).map((x) => x.title), [], '강사 모집은 하나도 없다');
 });
 
 test('공식 문구가 모음 사이트에만 있거나 원문을 못 읽으면 세 칸을 확인 필요로 둔다', async (t) => {

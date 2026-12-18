@@ -4,17 +4,27 @@
 // 사람 판단이 둘 다 붙은 카드끼리는 합치지 않는다(합치면 한쪽 판단이 화면에서 떨어진다).
 //
 // 합침은 같음으로만 한다. 뗄 말을 뗀 제목이 글자까지 같아야 하고, 거기에 더해 아래 셋 가운데 하나가 있어야 한다.
-//   1. 주최와 공고번호가 같다(공모).
+//   1. 주최와 공고번호가 같다(마감 칸: 공모전 · 강사 모집).
 //   2. 열쇠(안내 주소와 해)가 같다.
-//   3. grok-contests.cjs의 동일공고가 맞다고 한다(공모).
-// 한 공고의 부문들은 공고번호와 안내 주소를 함께 쓰므로 제목이 다르면 합치지 않는다(요청문은 부문마다 제목에 부문 이름을 넣으라고 한다).
+//   3. grok-contests.cjs의 동일공고가 맞다고 한다(마감 칸).
+// 한 공고의 부문들은 공고번호와 안내 주소를 함께 쓰므로 제목이 다르면 합치지 않는다(공모전 요청문은 부문마다 제목에 부문 이름을 넣으라고 한다.
+// 강사 모집은 분야마다 마감이 달라도 한 글이면 한 카드이고, deadline은 가장 늦은 마감이다).
+// 강사 모집도 예외가 없다(12-18 설계 검토): 카드 하나는 공식 글 하나라, 따로 올라온 연장 · 취소 공지는 제 제목으로 새 카드가 되고 사람이 처음 카드와 함께 본다.
+// 따로 올라온 글이 처음 글과 제목까지 같아도, 두 카드의 공식 글 주소가 모두 있고 서로 다르며 마감도 다르면 다른 글이라 합치지 않는다(다른글, 12-18 설계
+// 넷째 회차) — 일부 분야만 연장한 글이 처음 카드의 마감을 덮어 아직 열린 분야를 숨기지 않게. 주소만 다르고 기관과 마감이 같은 포털 사본은 합친다.
+// 기관이 다르게 적힌 두 카드도 공식 글 주소가 같지 않으면 다른 글이다(12-18 수집 서버 검수 b GB3) — 한 포털 목록에서 찾은 두 기관의 같은 제목 모집이
+// 같은 안내 주소로 한 카드가 되어 한쪽 모집이 숨지 않게. 들어온 카드와 공식 글 주소가 같은 카드가 있으면 그 카드에 붙는다(GB4).
 // 그런 카드와 같은 안내 주소 · 같은 공고번호를 함께 쓰는 카드에는 선별이 이웃 딱지를 단다(이웃찾기). 합치지 않아 남는 겹침은 판정(GPT)이 본다.
 // 표시(회차 · 공고번호 · 모집 연도)가 서로 다르게 적힌 카드는 어느 칸이든 근거가 무엇이든 합치지 않는다. 한쪽만 적었으면 합친다.
 // 들어온 카드가 서로 표시가 다른 후보 여럿과 맞으면 어느 것인지 몰라 그 후보들에는 붙이지 않는다.
 // 후보가 여럿이면 근거가 가장 센 카드(위 차례, 같으면 먼저 본 카드)에 붙이고, 그 카드와 직접 같은 후보만 함께 합친다.
 // 마감 · AI 조항 · 사실 값은 고르기 하나로 고른다. 들어온 카드를 붙이는 길과 쌓인 두 카드를 합치는 길이 같은 카드붙이기를 쓴다.
+// 다만 정정 공지(`바뀐 점`)에서 온 마감은 정정이 아닌 관측에 지지 않고, 정정끼리는 정정을 늦게 본 쪽이 이긴다(카드붙이기의 정정편, 12-18).
+// 같은 글이 제자리에서 고쳐졌거나 공식 글 주소를 모르는 카드가 합쳐졌을 때, 옛 글을 다시 읽어도 정정된 마감과 모집 분야가 덮이지 않게 하는 안전망이다.
+// 정정 표시가 생기기 전 판이 쓴 카드 파일(version 1)은 선별이 처음 읽을 때 한 번 앞판정정채우기로 표시를 채운다(GB5).
+// 강사 모집은 정정의 빈 마감(상시 분야 추가)도 값이다 — 상시 분야가 열린 채 지난 마감으로 숨지 않게.
 import { createRequire } from 'node:module';
-import { sha256, iso } from './바탕.mjs';
+import { sha256, iso, 마감칸들 } from './바탕.mjs';
 
 const require = createRequire(import.meta.url);
 const 그록 = require('../../lib/grok-contests.cjs');
@@ -22,23 +32,46 @@ const 그록 = require('../../lib/grok-contests.cjs');
 const 출처한도 = 20;
 const 사실한도 = 16;
 const 미디어한도 = 5; // 카드검사의 카드한도.mediaRefs와 같다.
+// 마감이 있는 칸(공모전 · 강사 모집, 12-18): 해가 붙은 주소 열쇠, 공고번호로 묶기, 같은 공고 어림 대조, 이웃 색인을 함께 쓴다.
+const 마감칸 = new Set(마감칸들);
 // 먼저 채운 값을 남기는 칸(빈칸만 채운다). debate(토론 소재)는 한 덩이로 다닌다 — 안건과 입장 A · B 근거를 두 카드에서 섞지 않는다.
 const 글칸 = ['url', 'officialUrl', 'organizer', 'round', 'summary', 'eligibility', 'whyUs', 'debate'];
+// 정정 관측이 마감과 함께 지키는 사실(12-18 수집 서버 검수 GA3): 분야별 마감은 「모집 분야」에 있다.
+const 정정사실 = new Set(['마감', '모집 분야']);
+// 정정의 빈 마감을 값으로 치는 칸(GA1): 강사 모집은 상시 분야가 하나라도 있으면 마감을 비운다. 공모전의 빈 마감은 「모름」이라 값이 아니다.
+const 빈마감정정칸 = new Set(['lecturer']);
+// 사실 한도(16개)에 걸려도 버리지 않는 사실(GA7 · 카본 A1): 정정의 까닭과 마감 · 분야별 마감이 화면에서 빠지지 않게, 한도가 차면 뒤쪽 다른 사실이 자리를 내준다.
+const 지킬사실 = new Set(['바뀐 점', ...정정사실]);
 
-/** 모집 해: 회차 글의 연도, 없으면 마감 연도 → y2026. 없으면 ''. 한 주소를 해마다 다시 쓰는 공고를 열쇠가 가른다(회차 번호는 표시가 가른다). */
+// 강사 모집은 제목에 모집 연도가 하나만 적혔으면 마감 연도보다 그 해를 쓴다. 「2027년 겨울방학 AI 강사 모집」의 마감이 12월 31일에서 1월 7일로
+// 연장돼도 같은 카드에 붙어, 사람 판단과 정정이 새 카드로 갈라지지 않게 한다(12-18 수집 서버 d 검수 GPT C). 제목에 해가 없으면 예전처럼
+// 마감 연도이고(한계: 한 모집 여러 카드), 공모전 칸은 이미 쌓인 카드의 열쇠가 갈리지 않게 예전 그대로 둔다.
+// 제목의 해는 해를 밝힌 글(「2027년 · 2027년도 · 2027학년도 · 2027 상반기 · 2027 1학기 · 2027 겨울방학」)만 친다. 「2030세대 재무교육」,
+// 「한글 2020」 같은 숫자는 모집 해가 아니다. 마감이 있으면 마감 해와 한 해 안쪽일 때만 쓴다 — 「2030년 탄소중립 교육 강사 모집」처럼 목표 해를
+// 밝힌 제목이 해마다 같은 주소로 올라와도 해마다 다른 카드다(12-18 수집 서버 d r2 검수 GPT GA2). 어긋나면 예전처럼 마감 해다.
+const 제목해칸 = new Set(['lecturer']);
+const 제목해꼴 = /(?<!\d)(20\d{2})(?=\s*(?:년|학년도|상반기|하반기|[12]\s*학기|(?:봄|여름|가을|겨울)\s*(?:학기|방학)?))/g;
+const 제목해 = (title, deadline) => {
+  const 해들 = new Set(Array.from(String(title || '').matchAll(제목해꼴), (m) => m[1]));
+  if (해들.size !== 1) return '';
+  const 해 = [...해들][0], 마감해 = /^(20\d{2})-/.exec(deadline || '')?.[1];
+  return !마감해 || Math.abs(Number(해) - Number(마감해)) <= 1 ? 해 : '';
+};
+/** 모집 해: 회차 글의 연도, (강사 모집은 제목의 한 연도,) 없으면 마감 연도 → y2026. 없으면 ''. 한 주소를 해마다 다시 쓰는 공고를 열쇠가 가른다(회차 번호는 표시가 가른다). */
 function 해열쇠(card) {
-  const 해 = /(?<!\d)(20\d{2})(?!\d)/.exec(card.round || '')?.[1] || /^(20\d{2})-/.exec(card.deadline || '')?.[1];
+  const 해 = /(?<!\d)(20\d{2})(?!\d)/.exec(card.round || '')?.[1] || (제목해칸.has(card.section) ? 제목해(card.title, card.deadline) : '')
+    || /^(20\d{2})-/.exec(card.deadline || '')?.[1];
   return 해 ? 'y' + 해 : '';
 }
 
 /** 카드의 합침 열쇠들(앞이 주 열쇠). */
 export function 열쇠들(card) {
   const 칸 = card.section;
-  const 주소들 = [...new Set((칸 === 'contest' ? [card.officialUrl, card.url] : [card.url, card.officialUrl]).filter(Boolean))];
-  if (칸 === 'contest') {
+  const 주소들 = [...new Set((마감칸.has(칸) ? [card.officialUrl, card.url] : [card.url, card.officialUrl]).filter(Boolean))];
+  if (마감칸.has(칸)) {
     const rk = 해열쇠(card);
-    if (주소들.length) return 주소들.map((u) => `contest|${u}|${rk}`);
-    return [`contest|t:${그록.비교글(card.title, 200)}|${그록.비교글(card.organizer || '', 80)}|${rk}`];
+    if (주소들.length) return 주소들.map((u) => `${칸}|${u}|${rk}`);
+    return [`${칸}|t:${그록.비교글(card.title, 200)}|${그록.비교글(card.organizer || '', 80)}|${rk}`];
   }
   if (칸 === 'content') return [`content|${그록.비교글(card.organizer || '', 80)}|${그록.비교글(card.title, 200)}`];
   if (주소들.length) return 주소들.map((u) => `${칸}|${u}`);
@@ -78,7 +111,9 @@ const 사실값 = (card, 이름) => card.facts?.find((f) => f.name === 이름)?.
 // 회차 번호는 제목에서 떼지만 표시가 따로 가른다(「제1차 장학생 모집」과 「제2차 장학생 모집」은 합치지 않는다).
 const 뗄말 = '(?:모집\\s*공고|공고|모집|안내|접수|신청)';
 const 머리말 = new RegExp(`^(?:\\s*[\\[【]\\s*${뗄말}\\s*[\\]】])+`, 'u');
-const 꼬리말 = new RegExp(`(?:\\s*${뗄말})+$`, 'u');
+// 꼬리말은 낱말 하나씩 되풀이한다. 「모집 공고」는 모집과 공고 두 번으로 맞으므로 뗄말의 「모집\s*공고」를 넣지 않는다 — 넣으면 「모집공고」가
+// 되풀이된 제목 하나에서 나누는 길이 두 배씩 늘어 맞추기가 멈춘다(12-18 수집 서버 d 검수 GPT C: 24번 되풀이에 2초, 220자에서는 끝나지 않는다).
+const 꼬리말 = /(?:\s*(?:공고|모집|안내|접수|신청))+$/u;
 const 회차말 = /(?<!\d)20\d{2}\s*(?:년도|년)?(?!\d)|제\s*\d{1,3}\s*(?:회|기|차)|\b\d{1,3}(?:st|nd|rd|th)\b/giu;
 /** 뗄 말을 뗀 제목의 비교 꼴(글자 · 숫자만). */
 export function 제목글(v) {
@@ -166,9 +201,9 @@ const 표시더하기 = (a, b) => ({ 회차: new Set([...a.회차, ...b.회차])
 /** 카드에 적어 둘 꼴. */
 const 표시적기 = (t) => ({ rounds: [...t.회차].sort(), notice: t.공고 || null, years: [...t.해].sort() });
 
-/** 같은 주최의 같은 공고번호인가(공모만). 주최는 이름이 같아야 한다 — 품는 이름(「서울시」와 「서울시 강남구」)은 같은 꼴의 공고번호를 따로 쓴다. */
+/** 같은 주최의 같은 공고번호인가(마감 칸끼리, 같은 칸만). 주최는 이름이 같아야 한다 — 품는 이름(「서울시」와 「서울시 강남구」)은 같은 꼴의 공고번호를 따로 쓴다. */
 function 공고번호같음(a, b) {
-  if (a.section !== 'contest' || b.section !== 'contest') return false;
+  if (a.section !== b.section || !마감칸.has(a.section)) return false;
   const x = 공고번호글(a), p = 주최글(a.organizer);
   return Boolean(x) && Boolean(p) && x === 공고번호글(b) && p === 주최글(b.organizer);
 }
@@ -247,6 +282,35 @@ function 사실고르기(옛, 새) {
     { 근거고르기: (x, y) => ({ 사실: 근거고르기(x.사실, y.사실) }) });
   return { ...r.사실, value: 빈값(r.값) ? null : r.값, observedAt: 때(r.때) || null };
 }
+/**
+ * 정정 카드의 사실을 이긴 정정 쪽 사실(새)로 바꾼다. 값과 근거(주소 · 인용)가 같으면 확인 기록을 합쳐(확인합치기) 같은 정정을 다시 읽어도
+ * 「확인됨」과 연 횟수를 잃지 않고, 본 때는 늦은 쪽이다(12-18 수집 서버 d 검수 GPT C: 다시 읽은 정정이 확인을 지워 지난 마감 공고가
+ * 거르기에서 빠지지 않고 근거를 다시 열었다). 물려받은 표시(inherited)는 새 쪽을 따른다.
+ * 물려받은 값(일반 관측)을 정정 쪽 사실로 바꿀 때는 본 때도 정정 쪽 것이다. 일반 관측의 늦은 때를 정정 사실에 물려주면 그 뒤에 온 더 늦은
+ * 정정이 그 때에 져, 같은 관측들이 도착한 차례에 따라 분야가 갈린다(12-18 수집 서버 d r2 검수 GPT GA1: 08시 정정 → 15시 일반 A → 10시 정정 A →
+ * 12시 정정 B에서 A가 15시로 남아 B를 이겼다). 둘 다 정정에서 왔으면 같은 값의 늦은 때다.
+ */
+function 정정사실바꾸기(옛, 새) {
+  const 같음 = String(옛.value ?? '') === String(새.value ?? '') && 근거열쇠(옛) === 근거열쇠(새);
+  const 본때 = 옛.inherited === true && 새.inherited !== true ? (새.observedAt ?? null) : 늦은때(옛.observedAt ?? null, 새.observedAt ?? null);
+  const 바꿈 = 같음 ? { ...확인합치기(옛, 새), value: 새.value, observedAt: 본때 } : { ...새 };
+  if (새.inherited === true) 바꿈.inherited = true; else delete 바꿈.inherited;
+  return 바꿈;
+}
+/**
+ * 정정 카드의 「모집 분야」 둘 → 남길 사실. 일반 관측에서 온 값은 물려받은 값(inherited)이다. 정정에서 온 값이 물려받은 값을 늘 이기고,
+ * 둘 다 정정에서 왔으면 늦게 본 쪽(때를 모르거나 같으면 이긴 정정 쪽), 둘 다 물려받았으면 일반 카드끼리처럼 사실고르기다. 그래서 정정과
+ * 일반 관측이 어떤 차례로 도착해도 같은 분야가 남는다(12-18 수집 서버 d 검수 GPT C: 08시 정정 → 15시 일반 → 12시 정정 차례에서
+ * 15시 일반 관측의 분야가 12시 정정의 분야를 이겨, 카드 마감과 분야별 마감이 갈렸다).
+ */
+function 분야고르기(옛, 새, 정정편) {
+  const 옛물림 = 옛.inherited === true, 새물림 = 새.inherited === true;
+  if (옛물림 !== 새물림) return 옛물림 ? 정정사실바꾸기(옛, 새) : 옛;
+  if (옛물림) return { ...사실고르기(옛, 새), inherited: true };
+  const 그때 = 시각(새.observedAt), 이때 = 시각(옛.observedAt);
+  if (Number.isFinite(그때) && Number.isFinite(이때) && 그때 !== 이때) return 그때 > 이때 ? 정정사실바꾸기(옛, 새) : 옛;
+  return 정정편 === 'gone' ? 정정사실바꾸기(옛, 새) : 옛;
+}
 
 // 카드 만들기 · 붙이기 ---------------------------------------------------------------------------------------------------
 
@@ -261,10 +325,13 @@ const 새사실 = (f, 본때) => ({
 function 새카드(c, { id, keys, who, at, 본때 }) {
   const card = {
     id, section: c.section, keys: [...keys], title: c.title, url: c.url, officialUrl: c.officialUrl, organizer: c.organizer, round: c.round,
-    summary: c.summary, facts: c.facts.slice(0, 사실한도).map((f) => 새사실(f, 본때)), deadline: c.deadline, eligibility: c.eligibility, aiClause: c.aiClause, whyUs: c.whyUs,
+    summary: c.summary, facts: 사실자르기(c.facts).map((f) => 새사실(f, 본때)), deadline: c.deadline, eligibility: c.eligibility, aiClause: c.aiClause, whyUs: c.whyUs,
     debate: c.debate ?? null,
     mediaRefs: Array.isArray(c.mediaRefs) ? c.mediaRefs.slice(0, 미디어한도) : [],
-    observed: { ...(c.deadline ? { deadline: 본때 } : {}), ...(c.aiClause ? { aiClause: 본때 } : {}) },
+    observed: {
+      ...(c.deadline ? { deadline: 본때 } : {}), ...(마감정정인가(c) ? { deadlineFix: true, ...(때(본때) ? { deadlineFixAt: 본때 } : {}) } : {}),
+      ...(c.aiClause ? { aiClause: 본때 } : {}),
+    },
     marks: 표시적기(표시(c)), foundBy: [who], sources: 출처들(c, who), firstSeenAt: at, lastSeenAt: at, changedAt: at, contentSha: null,
     screen: null, judgedSha: null, batch: null, decision: null, labels: [], seen: 1,
   };
@@ -276,7 +343,88 @@ function 출처더하기(card, list) {
   for (const s of list) if (card.sources.length < 출처한도 && !card.sources.some((x) => x.url === s.url)) card.sources.push(s);
 }
 
-/** 카드의 마감 · AI 조항을 본 때를 담는 칸. */
+/** 정정 공지에서 온 카드인가: `바뀐 점` 사실에 값이 있다(요청문이 정정 공지에만 적게 한다). */
+const 정정카드 = (c) => Array.isArray(c?.facts) && c.facts.some((f) => f?.name === '바뀐 점' && !빈값(f.value));
+
+/** 들어온 카드의 마감이 정정 관측인가: 정정 공지이고 마감이 있거나, 빈 마감도 값인 칸(강사 모집)이다. */
+const 마감정정인가 = (c) => 정정카드(c) && (!빈값(c.deadline) || 빈마감정정칸.has(c.section));
+
+/**
+ * 앞 판 카드의 정정 표시 채우기(12-18 수집 서버 검수 b GB5) → 채웠나. 공모전 요청문은 앞 판부터 정정 공지에 `바뀐 점`을 적게 했지만 정정 표시
+ * (observed.deadlineFix)는 이번 판에 생겼다. 선별은 앞 판이 쓴 카드 파일(version 1)을 처음 읽을 때 카드마다 한 번 부른다. 값 있는 `바뀐 점`이 있고
+ * 마감을 정정 값으로 칠 수 있으면(새카드와 같은 조건) 정정 표시와 정정 때(그 `바뀐 점`을 본 때)를 채운다 — 늦게 본 옛 글이 연장 마감을 덮지 않게.
+ * 앞 판 카드는 마감이 어느 관측에서 왔는지 남기지 않았으므로 이것은 짐작이다. 날짜 마감은 마감을 본 때가 `바뀐 점`을 본 때와 같거나 뒤일 때 정정
+ * 값으로 친다. 마감을 `바뀐 점`보다 앞서 본 뒤 다시 보지 않은 카드(마감 없는 정정 공지가 일반 마감 카드에 붙은 경우)는 채우지 않는다(12-18 수집 서버
+ * 검수 b 둘째 회차 GA1). 다만 같은 값을 다시 보면 마감을 본 때가 늦춰지므로(위 합치기), 정정 공지 뒤에 같은 마감을 다시 본 카드는 정정에서 오지 않은
+ * 마감도 채운다(예: 12-03 마감 12-20 → 12-05 마감 없는 「심사 일정 변경」 → 12-06 같은 마감 재관측). 그 뒤 `바뀐 점` 없이 다른 마감을 가져온 일반
+ * 관측은 다음 정정 관측이 올 때까지 진다. 설계 7절 「수집 서버 대화 받기 · 앞 판 옮기기 잣대」의 한계 4로 두고 시험으로 고정했다(규칙은 바꾸지 않는다 —
+ * 채우기를 걷으면 연장 마감이 다시 읽은 옛 글에 덮이고, `바뀐 점` 글로 좁히면 짐작이 하나 는다). 두 때 가운데 하나라도 없으면 가를 수 없어 채우지 않는다.
+ * 빈 마감(강사 모집)은 본 때를 적지 않으므로 `바뀐 점`의 때만 본다 — 앞 판 카드 파일에는 강사 모집 칸이 없어 실제로는 오지 않는다.
+ * 새 판이 쓴 파일(version 2)은 표시가 없으면 정정이 아니라 부르지 않는다.
+ */
+export function 앞판정정채우기(card) {
+  if (!card || typeof card !== 'object' || !마감정정인가(card)) return false;
+  const 본 = 본때칸(card);
+  if (Object.hasOwn(본, 'deadlineFix')) return false;
+  const t = 때(card.facts.find((f) => f?.name === '바뀐 점' && !빈값(f.value))?.observedAt);
+  if (!t) return false;
+  if (!빈값(card.deadline)) {
+    const 마감때 = 때(본.deadline);
+    if (!마감때 || 시각(마감때) < 시각(t)) return false;
+  }
+  본.deadlineFix = true;
+  본.deadlineFixAt = t;
+  return true;
+}
+
+/**
+ * 두 카드 가운데 마감이 이기는 쪽 → 'kept' | 'gone'(한쪽이라도 정정일 때만 부른다). 한쪽만 정정이면 그쪽이다. 둘 다 정정이면 정정을 늦게 본 쪽이다 —
+ * 정정 때(observed.deadlineFixAt)는 정정 관측의 때라 같은 마감을 본 일반 관측이 늦추지 못한다(GA2). 때도 같으면 마감 글자 차례가 뒤인 쪽이다.
+ */
+function 정정편고르기(kept, 본, gone, 그본) {
+  const a = 본.deadlineFix === true, b = 그본.deadlineFix === true;
+  if (a !== b) return a ? 'kept' : 'gone';
+  const x = 시각(본.deadlineFixAt), y = 시각(그본.deadlineFixAt);
+  if (x !== y) return x > y ? 'kept' : 'gone';
+  return String(kept.deadline ?? '') >= String(gone.deadline ?? '') ? 'kept' : 'gone';
+}
+
+/** 사실 목록을 한도까지 자른다. 한도 밖에 지킬 사실(값이 있고 앞에 없는 이름)이 있으면 뒤쪽 다른 사실이 자리를 내준다(GA7 · 카본 A1). */
+function 사실자르기(facts) {
+  const 앞 = facts.slice(0, 사실한도);
+  for (const f of facts.slice(사실한도)) {
+    if (!지킬사실.has(f?.name) || 빈값(f.value) || 앞.some((x) => x?.name === f.name)) continue;
+    const j = 앞.findLastIndex((x) => !지킬사실.has(x?.name));
+    if (j < 0) break;
+    앞[j] = f;
+  }
+  return 앞;
+}
+/** 사실 하나를 한도 안에서 더한다. 한도가 찼으면 지킬 사실만 뒤쪽 다른 사실의 자리를 받는다(GA7 · 카본 A1). */
+function 사실넣기(facts, f) {
+  if (facts.length < 사실한도) { facts.push({ ...f }); return; }
+  if (!지킬사실.has(f.name) || 빈값(f.value)) return;
+  const j = facts.findLastIndex((x) => !지킬사실.has(x.name));
+  if (j >= 0) facts[j] = { ...f };
+}
+
+/**
+ * 강사 모집의 다른 글인가(12-18 설계 넷째 회차 GA1 · 수집 서버 검수 b GB3). 카드 하나는 공식 글 하나라 제목과 공고번호가 같아도 합치지 않는다.
+ * - 공식 글 주소가 같으면 같은 글이다.
+ * - 기관이 둘 다 적혔고 다르면 다른 글이다(한 포털 목록에서 찾은 두 기관의 같은 제목 모집이 같은 안내 주소로 합쳐지지 않게).
+ * - 공식 글 주소가 둘 다 있고 서로 다르면 기관이 둘 다 같게 적히고 마감도 같을 때만 포털 사본이라 합친다.
+ * 한쪽 주소를 모르면 위 둘째 규칙만 본다(같음 근거로 합친다).
+ */
+function 다른글(a, b) {
+  if (a.section !== 'lecturer' || b.section !== 'lecturer') return false;
+  if (!빈값(a.officialUrl) && a.officialUrl === b.officialUrl) return false;
+  const p = 주최글(a.organizer), q = 주최글(b.organizer);
+  if (p && q && p !== q) return true;
+  if (빈값(a.officialUrl) || 빈값(b.officialUrl)) return false;
+  return !p || !q || (a.deadline ?? null) !== (b.deadline ?? null);
+}
+
+/** 카드의 마감 · AI 조항을 본 때를 담는 칸. 마감이 정정 공지에서 왔으면 deadlineFix(참)와 정정 때(deadlineFixAt)도 둔다(내용 해시에는 들지 않는다). */
 const 본때칸 = (card) => (card.observed && typeof card.observed === 'object' && !Array.isArray(card.observed) ? card.observed : (card.observed = {}));
 
 /**
@@ -287,15 +435,55 @@ function 카드붙이기(kept, gone, { at }) {
   const marks = 표시적기(표시더하기(표시(kept), 표시(gone)));
   for (const k of 글칸) if (빈값(kept[k]) && !빈값(gone[k])) kept[k] = gone[k];
   const 본 = 본때칸(kept), 그본 = gone.observed && typeof gone.observed === 'object' ? gone.observed : {};
+  // 정정 마감(12-18 강사 모집 설계 GA3 · 수집 서버 검수 GA1~GA3): 한쪽만 정정 공지(`바뀐 점`)에서 왔으면 그쪽 마감이 이긴다. 기관이 옛 공고 글을
+  // 둔 채 정정을 알리면 다음 수집이 옛 글만 다시 보고 늦게 본 옛 마감으로 정정을 덮을 수 있어서다. 둘 다 정정이면 정정을 늦게 본 쪽이다(정정편고르기).
+  // 둘 다 아니면 예전처럼 고르기다. 강사 모집은 정정의 빈 마감(상시 분야 추가)도 값이라 아는 날짜에 지지 않는다.
+  // 사실 「마감」 · 「모집 분야」도 이긴 정정 쪽에 있으면 그쪽을 따른다(화면의 마감 · 분야별 마감과 차례의 마감이 갈리지 않게).
+  const 옛정정 = 본.deadlineFix === true, 새정정 = 그본.deadlineFix === true;
+  const 정정편 = 옛정정 || 새정정 ? 정정편고르기(kept, 본, gone, 그본) : null;
+  const 이긴마감사실 = !정정편 || Boolean((정정편 === 'gone' ? gone : kept).facts?.some((x) => x?.name === '마감'));
+  // 이긴 정정 쪽에 사실 「마감」이 없으면 진 쪽의 「마감」은 이긴 마감과 날짜가 같을 때만 남긴다(이긴 마감이 비었으면 남기지 않는다, GA1).
+  const 마감맞음 = (f) => !빈값(kept.deadline) && String(f?.value ?? '').slice(0, 10) === String(kept.deadline).slice(0, 10);
   for (const [칸, 조항] of [['deadline', false], ['aiClause', true]]) {
+    if (칸 === 'deadline' && 정정편) {
+      const 같음 = (kept.deadline ?? null) === (gone.deadline ?? null), 이긴본 = 정정편 === 'gone' ? 그본 : 본;
+      // 본 때는 고르기처럼 고른 값의 때(같은 값이면 늦은 때)이고, 정정 때는 이긴 정정의 때(둘 다 같은 값의 정정이면 늦은 때)다.
+      const 본때값 = 같음 ? 늦은때(때(본.deadline) || null, 때(그본.deadline) || null) : 때(이긴본.deadline) || null;
+      const 정정때값 = 옛정정 && 새정정 && 같음 ? 늦은때(때(본.deadlineFixAt) || null, 때(그본.deadlineFixAt) || null) : 때(이긴본.deadlineFixAt) || null;
+      if (정정편 === 'gone') kept.deadline = gone.deadline ?? null;
+      if (!빈값(kept.deadline) && 본때값) 본.deadline = 본때값; else delete 본.deadline;
+      본.deadlineFix = true;
+      if (정정때값) 본.deadlineFixAt = 정정때값; else delete 본.deadlineFixAt;
+      continue;
+    }
     const r = 고르기({ 값: kept[칸] ?? null, 때: 때(본[칸]) || null }, { 값: gone[칸] ?? null, 때: 때(그본[칸]) || null }, { 조항 });
     kept[칸] = 빈값(r.값) ? null : r.값;
     if (때(r.때) && !빈값(r.값)) 본[칸] = r.때; else delete 본[칸];
+    if (칸 === 'deadline') { delete 본.deadlineFix; delete 본.deadlineFixAt; }
   }
+  // 진 쪽 「마감」은 합치기 전에 걸러 사실 16개 한도의 자리를 잠깐이라도 빼앗지 않게 한다(카본 b B1).
+  if (!이긴마감사실) {
+    const j = kept.facts.findIndex((x) => x.name === '마감');
+    if (j >= 0 && !마감맞음(kept.facts[j])) kept.facts.splice(j, 1);
+  }
+  // 일반 관측에서 온 「모집 분야」는 정정 카드 안에서 물려받은 값(inherited)으로 둔다. 일반 카드에 정정이 이기면 그 카드의 분야가 그렇게 되고,
+  // 정정 카드에 일반 관측의 분야를 채울 때도 그렇다(아래). 둘 다 정정이면 물려받은 분야는 정정에서 온 분야에 늘 지고, 본 때는 같은 종류끼리만 견준다
+  // (12-18 수집 서버 d 검수 GPT C: 08시 정정 → 15시 일반 → 12시 정정 차례에서 분야가 15시 일반 값으로 남아 마감과 분야별 마감이 갈렸다).
+  if (정정편 === 'gone' && !옛정정) for (const x of kept.facts) if (x?.name === '모집 분야') x.inherited = true;
   for (const f of gone.facts || []) {
+    if (!이긴마감사실 && f.name === '마감' && !마감맞음(f)) continue;
     const i = kept.facts.findIndex((x) => x.name === f.name);
-    if (i >= 0) kept.facts[i] = 사실고르기(kept.facts[i], f);
-    else if (kept.facts.length < 사실한도) kept.facts.push({ ...f });
+    if (정정편 && 정정사실.has(f.name)) {
+      // 이긴 정정 쪽의 사실이 남는다. 이긴 쪽에 없는 사실은 다른 쪽 것으로 채운다(「마감」은 아래에서 이긴 마감과 맞춘다).
+      // 「모집 분야」는 분야고르기다: 정정에서 온 값이 일반 관측에서 물려받은 값을 늘 이기고, 둘 다 정정에서 왔으면 그 사실을 늦게 본 쪽이다
+      // (이긴 정정이 분야를 말하지 않아 앞 정정에서 물려받은 값이면, 늦게 도착한 사이 정정의 분야가 그 값에 지지 않게 — 수집 서버 c 검수 GC2).
+      // 「마감」은 카드 마감과 갈리지 않게 이긴 정정 쪽을 그대로 따른다. 바꿀 때 값과 근거가 같으면 확인 기록을 합친다(정정사실바꾸기).
+      const 들어온 = f.name === '모집 분야' && !새정정 ? { ...f, inherited: true } : f;
+      if (i < 0) 사실넣기(kept.facts, 들어온);
+      else if (f.name === '모집 분야') kept.facts[i] = 분야고르기(kept.facts[i], 들어온, 정정편);
+      else if (정정편 === 'gone') kept.facts[i] = 정정사실바꾸기(kept.facts[i], 들어온);
+    } else if (i >= 0) kept.facts[i] = 사실고르기(kept.facts[i], f);
+    else 사실넣기(kept.facts, f);
   }
   for (const w of gone.foundBy || []) if (!kept.foundBy.includes(w)) kept.foundBy.push(w);
   // 화면 자료는 찾은 쪽마다 모아 5개까지 둔다(같은 주소는 한 번). 내용 해시에 넣지 않아 다시 판정하지 않는다.
@@ -339,7 +527,7 @@ const 차례 = (a, b) => String(a.firstSeenAt).localeCompare(String(b.firstSeenA
 export function 합치기(묶음, c, { who, now, 판단있음 = () => false, 관측 } = {}) {
   const { cards, aliases } = 묶음;
   const keys = 열쇠들(c);
-  const 공모 = c.section === 'contest';
+  const 공모 = 마감칸.has(c.section); // 마감 칸이면 같은 공고 어림 대조(동일공고)도 쓴다
   const at = iso(now);
   const 본때 = 때(관측) ? new Date(Date.parse(관측)).toISOString() : at;
   const 모든카드 = Object.values(cards);
@@ -362,6 +550,7 @@ export function 합치기(묶음, c, { who, now, 판단있음 = () => false, 관
   const 맞은 = [];
   for (const card of 모든카드) {
     if (!내제목 || 내제목 !== 제목글(card.title)) continue;
+    if (다른글(c, card)) continue; // 강사 모집: 공식 글 주소와 마감이 모두 다른 글(12-18 설계 넷째 회차)
     if (표시다름(내표시, 표시(card))) continue; // 회차 · 공고번호 · 모집 연도가 서로 다르게 적혔다
     // 동일공고인데 안내 주소까지 같으면 해를 몰라 열쇠만 갈린 것이다 — 같은 자리로 친다(마감이 빈 2차 대신 해를 아는 1차에 2차 소식이 붙지 않게).
     const s = 공고번호같음(c, card) ? 3 : 같은자리.has(card.id) ? 2
@@ -385,9 +574,12 @@ export function 합치기(묶음, c, { who, now, 판단있음 = () => false, 관
   // 붙일 곳은 근거가 가장 센 카드(닻)다. 남은 후보는 제목이 모두 같고 서로 갈리지 않으며, 그 가운데 닻이나 들어온 카드와 같은 자리이거나
   // 닻과 공고번호 · 동일공고로 같은 것만 함께 합친다(두 자리를 잇는 원문).
   const 후보 = [...세기.keys()].map((id) => cards[id]);
-  const 닻 = [...후보].sort((a, b) => 세기.get(b.id) - 세기.get(a.id) || 차례(a, b))[0];
-  const 무리 = 후보.filter((x) => x === 닻 || 같은자리.has(x.id) || x.keys.some((k) => 닻.keys.includes(k)) || 공고번호같음(닻, x)
-    || (공모 && 그록.동일공고(동일공고꼴(닻), 동일공고꼴(x)))).sort(차례);
+  // 강사 모집은 들어온 카드와 공식 글 주소가 같은 카드가 그 글의 카드다 — 근거가 같아도 다른 주소의 카드보다 먼저 닻이 된다(GB4). 다른 주소의 카드가
+  // 닻이 되면 같은 글의 정정이 다른 글에 붙고 정작 그 글의 카드는 옛 마감으로 남는다.
+  const 같은글 = (x) => (c.section === 'lecturer' && !빈값(c.officialUrl) && x.officialUrl === c.officialUrl ? 1 : 0);
+  const 닻 = [...후보].sort((a, b) => 같은글(b) - 같은글(a) || 세기.get(b.id) - 세기.get(a.id) || 차례(a, b))[0];
+  const 무리 = 후보.filter((x) => x === 닻 || (!다른글(닻, x) && (같은자리.has(x.id) || x.keys.some((k) => 닻.keys.includes(k)) || 공고번호같음(닻, x)
+    || (공모 && 그록.동일공고(동일공고꼴(닻), 동일공고꼴(x)))))).sort(차례);
   // 남길 id: 처음 본 카드, 사람 판단이 붙은 카드가 있으면 그 카드(판단이 닻에 붙었으면 닻).
   const 판단됨 = (card) => Boolean(card.decision) || 판단있음(card.id);
   const kept = 판단됨(닻) ? 닻 : 무리.find(판단됨) || 무리[0];
@@ -415,9 +607,10 @@ export function 합치기(묶음, c, { who, now, 판단있음 = () => false, 관
  * 해 · 회차 · 공고번호가 서로 다르게 적힌 카드는 이웃찾기가 뺀다.
  */
 const 자리열쇠들 = (card) => {
-  const keys = (Array.isArray(card.keys) && card.keys.length ? card.keys : 열쇠들(card)).map((k) => (card.section === 'contest' ? k.replace(/\|[^|]*$/, '') : k));
-  const 번호 = card.section === 'contest' ? 공고번호글(card) : '', 주최 = 주최글(card.organizer);
-  return [...new Set(번호 && 주최 ? [...keys, `contest|no:${주최}|${번호}`] : keys)];
+  const 마감 = 마감칸.has(card.section);
+  const keys = (Array.isArray(card.keys) && card.keys.length ? card.keys : 열쇠들(card)).map((k) => (마감 ? k.replace(/\|[^|]*$/, '') : k));
+  const 번호 = 마감 ? 공고번호글(card) : '', 주최 = 주최글(card.organizer);
+  return [...new Set(번호 && 주최 ? [...keys, `${card.section}|no:${주최}|${번호}`] : keys)];
 };
 
 /** 칸 하나의 카드로 자리 색인(열쇠 → 카드들)을 만든다. 선별이 바퀴마다 한 번 만들어 이웃찾기에 준다. */

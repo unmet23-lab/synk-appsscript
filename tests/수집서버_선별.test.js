@@ -284,7 +284,7 @@ test('카드를 한 번도 받지 않은 칸(새 노드 · 카드 파일을 잃�
   const 뿌리 = 뿌리만들기(t);
   const T1 = Date.UTC(2026, 11, 3, 2, 40);
   const r1 = await 선별돌리기({ 뿌리, 지금: () => T1, 설정: {}, 근거읽기 });
-  assert.deepEqual(r1.판, { contest: 'none', content: 'none', info: 'none', benchmark: 'none' });
+  assert.deepEqual(r1.판, { contest: 'none', content: 'none', info: 'none', benchmark: 'none', lecturer: 'none' });
   assert.deepEqual(fs.readdirSync(path.join(뿌리, 'outbox')), [], '올리기가 보낼 판이 없다');
   // 앞 판에서 쓰던 카드 파일(firstCardAt 없음)은 카드가 있으면 받은 칸으로 본다
   const 옛카드 = { id: 'contest:aaaaaaaaaaaaaaaaaaaaaaaa', section: 'contest', title: '옛 공모', url: null, officialUrl: 공식A, organizer: '가상재단', round: '2026', summary: null, facts: [], deadline: '2026-12-20',
@@ -294,7 +294,7 @@ test('카드를 한 번도 받지 않은 칸(새 노드 · 카드 파일을 잃�
   // 카드를 받은 적 있는 칸이 비었으면(120일 정리 뒤) 빈 판을 쓴다
   fs.writeFileSync(path.join(뿌리, 'cards', 'info.json'), JSON.stringify({ version: 1, section: 'info', updatedAt: '2026-08-01T00:00:00.000Z', firstCardAt: '2026-08-01T00:00:00.000Z', cards: {} }));
   const r2 = await 선별돌리기({ 뿌리, 지금: () => T1 + 60e3, 설정: {}, 근거읽기 });
-  assert.deepEqual(r2.판, { contest: 1, content: 'none', info: 0, benchmark: 'none' });
+  assert.deepEqual(r2.판, { contest: 1, content: 'none', info: 0, benchmark: 'none', lecturer: 'none' });
   assert.equal(읽기(뿌리, 'cards', 'contest.json').firstCardAt, '2026-12-02T00:00:00.000Z');
   assert.deepEqual(읽기(뿌리, 'outbox', 'info.json').rows, []);
   // 처음 카드를 받으면 그때부터 판을 쓴다
@@ -724,7 +724,7 @@ test('입구 bin/선별.mjs: 빈 뿌리에서도 0으로 끝나고, 인자가 �
   const 돌리기 = (args, 설정) => spawnSync(process.execPath, [입구, ...args], { encoding: 'utf8', env: { ...process.env, SYNK_COLLECT_ROOT: 뿌리, SYNK_COLLECT_CONFIG: 설정 } });
   const 없음 = 돌리기([], path.join(뿌리, '없는설정.json'));
   assert.equal(없음.status, 0, 없음.stderr);
-  assert.deepEqual(JSON.parse(없음.stdout.trim()), { 받음: 0, 새카드: 0, 묶음: 0, 판: { contest: 'none', content: 'none', info: 'none', benchmark: 'none' }, 내보냄: 0 }, '빈 뿌리는 판을 쓰지 않는다');
+  assert.deepEqual(JSON.parse(없음.stdout.trim()), { 받음: 0, 새카드: 0, 묶음: 0, 판: { contest: 'none', content: 'none', info: 'none', benchmark: 'none', lecturer: 'none' }, 내보냄: 0 }, '빈 뿌리는 판을 쓰지 않는다');
   assert.equal(돌리기(['--다시'], path.join(뿌리, '없는설정.json')).status, 2);
   fs.writeFileSync(path.join(뿌리, '깨진설정.json'), '{ "sections": [');
   assert.equal(돌리기([], path.join(뿌리, '깨진설정.json')).status, 3);

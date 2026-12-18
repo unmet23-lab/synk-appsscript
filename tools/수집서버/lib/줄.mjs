@@ -113,8 +113,9 @@ function 쉬기(s, now) { s.state = 'idle'; s.job = null; s.slot = null; s.pid =
 const 이미수집최대 = 120;
 
 const 한줄 = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n).trim() : '');
-/** known-contest.json → 「- 제목 (주최: … · 회차: … · 공고번호: … · 마감: … · 주소)」 줄들. 새 판(items)을 먼저 읽고 옛 판(titles 문자열 배열)도 읽는다. */
-export function 이미수집줄들(known) {
+/** known-<칸>.json → 「- 제목 (주최: … · 회차: … · 공고번호: … · 마감: … · 주소)」 줄들. 새 판(items)을 먼저 읽고 옛 판(titles 문자열 배열)도 읽는다.
+ *  강사 모집 칸은 주최 대신 「기관」이라고 적는다(요청문이 기관이라고 부른다). */
+export function 이미수집줄들(known, { 주최말 = '주최' } = {}) {
   const 원 = Array.isArray(known?.items) ? known.items : Array.isArray(known?.titles) ? known.titles : [];
   const 줄들 = [];
   for (const x of 원) {
@@ -123,7 +124,7 @@ export function 이미수집줄들(known) {
     if (!title) continue;
     // 주소는 자르지 않는다(공고번호가 긴 주소 끝에 붙는 게시판이 있다).
     const org = 한줄(it.org, 120), round = 한줄(it.round, 80), notice = 한줄(it.notice, 80), deadline = 한줄(it.deadline, 20), url = 한줄(it.url, 2048);
-    const 메타 = [org && `주최: ${org}`, round && `회차: ${round}`, notice && `공고번호: ${notice}`, deadline && `마감: ${deadline}`, url].filter(Boolean);
+    const 메타 = [org && `${주최말}: ${org}`, round && `회차: ${round}`, notice && `공고번호: ${notice}`, deadline && `마감: ${deadline}`, url].filter(Boolean);
     줄들.push(`- ${title}${메타.length ? ` (${메타.join(' · ')})` : ''}`);
     if (줄들.length >= 이미수집최대) break;
   }
@@ -131,7 +132,7 @@ export function 이미수집줄들(known) {
 }
 
 /** 요청문: 요청문/<일>.md에 카드 규칙을 붙이고 자리 글을 채운다.
- *  뿌리를 주면 공모전(contest) 일에는 선별이 적어 둔 state/known-contest.json의 이미 수집한 공고(제목 · 주최 · 회차 · 공고번호 · 마감 · 공식 주소)를 끝에 붙인다
+ *  뿌리를 주면 마감 칸(contest · lecturer) 일에는 선별이 적어 둔 state/known-<칸>.json의 이미 수집한 공고(제목 · 주최 · 회차 · 공고번호 · 마감 · 공식 주소)를 끝에 붙인다
  *  (구글 문서 태스크 제외 — 서버가 직접 부르는 docs 줄의 agy 일에는 붙인다). */
 export function 요청문만들기(job, slot, { 뿌리 = null } = {}) {
   let text = fs.readFileSync(path.join(코드자리, job.prompt), 'utf8');
@@ -143,6 +144,19 @@ export function 요청문만들기(job, slot, { 뿌리 = null } = {}) {
     .replaceAll('{{회차}}', `${서울날(slot)} ${서울때(slot)}`)
     .replaceAll('{{기간시작}}', `${서울날(slot - 3 * 하루)} ${서울때(slot)}`)
     .replaceAll('{{기간끝}}', `${서울날(slot)} ${서울때(slot)}`);
+  if (job.section === 'lecturer' && 서버가부름 && 뿌리) {
+    // 강사 모집(12-18 설계 검토): 카드 하나는 공식 글 하나다. 공고번호만 같은 다른 글(연장 · 취소 공지)은 이미 수집한 글이 아니다(요청문 본문과 같은 규칙).
+    const 줄들 = 이미수집줄들(너그럽게읽기(path.join(뿌리, 'state', 'known-lecturer.json'), null), { 주최말: '기관' });
+    if (줄들.length) {
+      text = text.replace(/\s*$/, '') + '\n\n## 이미 수집한 공고 (같은 글만 뺀다)\n\n'
+        + '아래 글은 다시 넣지 않는다. 같은 공식 글 주소면 이미 수집한 글이고, 주소가 다르면 기관 · 제목 · 마감이 모두 같을 때만 이미 수집한 글이다. '
+        + '그 밖에는 공고번호가 같아도 넣는다(연장 공고, 추가 모집 공고, 취소 안내는 그 글의 제목으로 새 카드를 만들고 `바뀐 점`에 바뀐 내용과 처음 공고 제목을 적는다). '
+        + '이미 수집한 글이라도 마감이 목록과 달라졌거나, 그 글이 스스로 연장 · 추가 모집 · 분야 추가 · 취소 · 조기 마감 · 정정을 밝혔으면(마감이 그대로여도) 다시 넣고, 같은 글이면 글이 제목을 고쳤어도 아래 목록의 제목을 그대로 쓴다. '
+        + '`바뀐 점`은 그 글이 스스로 연장 · 추가 모집 · 분야 추가 · 취소 · 조기 마감 · 정정을 밝힐 때만 적고, 목록과 다르기만 하면 적지 않는다. '
+        + '따로 올라온 취소 · 조기 마감 공지는 `deadline`을 `null`로 둔다.\n\n'
+        + 줄들.join('\n') + '\n';
+    }
+  }
   if (job.section === 'contest' && 서버가부름 && 뿌리) {
     const known = 너그럽게읽기(path.join(뿌리, 'state', 'known-contest.json'), null);
     const 줄들 = 이미수집줄들(known);
