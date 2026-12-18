@@ -25,8 +25,8 @@
       "automationOff": null,
       "liveWord": "ТЕСТ",
       "liveHash": "d0e96cd9135d86d1",
-      "captionOn": false,
-      "captionUntil": null,
+      "captionOn": true,
+      "captionUntil": "2027-01-17",
       "liveCaptionLine": "Сэтгэгдлээр ТЕСТ гэж бичвэл TOPIK-ийн үнэгүй жишиг шалгалтын холбоосыг зурвасаар илгээнэ."
     }
   ]
