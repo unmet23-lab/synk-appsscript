@@ -360,6 +360,12 @@ function solioBotsInput(input){
   }
   return ['skip','unskip','source'].includes(type)&&typeof input.no==='string'&&/^[\w-]{1,60}$/.test(input.no)?{type,no:input.no,key}:null;
 }
+// 휴대폰 통화 읽기(12-19): 켜기와 끄기만, 화면이 읽은 판의 열쇠와 함께 새 객체로 건너간다
+function solioCallsInput(input){
+  if(!solioPlain(input)||typeof input.key!=='string'||!/^[0-9a-f]{16}$/.test(input.key))return null;
+  if(input.type==='off')return {type:'off',key:input.key};
+  return input.type==='on'&&Number.isSafeInteger(input.consent)?{type:'on',consent:input.consent,key:input.key}:null;
+}
 // 솔리오 요금제와 크레딧(2단계 설계 10장): 동작마다 정해진 칸만 새 객체로 건너간다. 금액과 약관 판은 서버가 보여 준 값을 그대로 돌려보내는 것이고,
 // 본체(solio-plan.cjs)와 회사 서버가 다시 맞춰 본다. 카드 번호는 이 길로 오가지 않는다
 const SOLIO_PLAN_FIELDS={stop:['pay','was'],keep:['pay','do','was'],forget:['card'],buy:['pack','won','terms','card'],up:['won','terms','pay','was'],down:['won','terms','pay','was'],quit:['pay','back'],refund:['pay','won']};
@@ -689,6 +695,11 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     // 개발판에서만 봇 기능 목록을 받는다(설치판의 본체는 null을 준다). 받을 값이 없다
     devCaps:()=>ipcRenderer.invoke('synk:solio-bots-dev'),
     onChanged:callback=>subscribe('synk:solio-bots-changed',callback),
+  }),
+  solioCalls:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:solio-calls-snapshot'),
+    act:input=>{const value=solioCallsInput(input);return value?ipcRenderer.invoke('synk:solio-calls-act',value):solioInvalid();},
+    onChanged:callback=>subscribe('synk:solio-calls-changed',callback),
   }),
   // 솔리오 요금제와 크레딧(2단계 설계 10장): 상태 읽기, 정해진 꼴의 부탁, 약관 열기만 건너간다. 약관 주소는 본체가 서버 상태에서 꺼낸다
   solioPlan:Object.freeze({

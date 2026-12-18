@@ -1110,11 +1110,11 @@ const SOLIO_SHORTFORM_CHANNELS=['snapshot','saveAsset','deleteAsset','plan','ren
 function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').createDesktopPcAudit({getAuthState:accountStatus,shell,platform:process.platform,onChanged:()=>sendDesktop('synk:pc-audit-changed')});}
 // 솔리오 점검실 · 사무실 원클릭(12-07): AI 도구 연결 · PC 위생 점검, 사무실 최신화, 사이트 생존 점검. 회원은 각 서비스가 getAuthState(accountStatus)에서 시작과 끝에 다시 읽는다
 let oneclickInspectorService=null,siteProbeService=null,opsService=null,phoneCallsService=null;
-// 휴대폰 통화 녹음을 이 PC에서 받아써 반복 질문에 더한다(12-18 첫 판). 지금은 개발판에서 SYNK_SOLIO_CALLS=1일 때만 돌고,
+// 휴대폰 통화 녹음을 이 PC에서 받아써 반복 질문에 더한다(12-18 첫 판, 12-19 3판). 개발판에서만 쓸 수 있고, 사람이 내 가게에서 켠 계정만 돈다.
 // 꺼져 있으면 그 계정이 전에 받아쓴 장부를 지운다. 이 PC 밖으로는 아무것도 보내지 않는다
 function phoneCalls(){
   return phoneCallsService??=require('./solio-phone-calls.cjs').createPhoneCalls({userData:app.getPath('userData'),getAuthState:accountStatus,
-    enabled:()=>!packaged&&process.env.SYNK_SOLIO_CALLS==='1'});
+    enabled:()=>!packaged,onChanged:()=>sendDesktop('synk:solio-calls-changed')});
 }
 function solioOps(){
   return opsService??=require('./solio-ops-host.cjs').createOps({
@@ -2213,6 +2213,9 @@ function createWindow(){
     'synk:solio-export-open':()=>solioHostCall(solioExport,service=>service.openLastFolder()),
     'synk:solio-bots-snapshot':()=>solioHostCall(solioBots,service=>service.snapshot()),
     'synk:solio-bots-act':input=>solioHostCall(solioBots,service=>service.act(input)),
+    // 휴대폰 통화 읽기(12-19 3판): 내 가게의 「전화 문의」 구역과 오늘 목록. 줄(주제)은 넘기지 않고 상태와 수만, 켜고 끄기는 화면이 읽은 판의 열쇠가 맞을 때만
+    'synk:solio-calls-snapshot':()=>solioHostCall(phoneCalls,service=>service.view()),
+    'synk:solio-calls-act':input=>solioHostCall(phoneCalls,service=>service.act(input)),
     // 솔리오 요금제와 크레딧(2단계 설계 10장): 다리와 solio-plan.cjs가 부탁의 꼴을 거듭 거르고, 화면이 읽은 판의 열쇠가 지금 로그인의 것일 때만 보낸다
     'synk:solio-plan-snapshot':fresh=>solioHostCall(solioPlan,service=>service.snapshot({fresh:fresh===true})),
     'synk:solio-plan-act':input=>solioHostCall(solioPlan,service=>service.act(input)),

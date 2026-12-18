@@ -76,7 +76,7 @@ if(!process.versions.electron){
     const ONLY=String(process.env.ORB_QA_ONLY||'').split(',').map(s=>s.trim()).filter(Boolean);const only=id=>!ONLY.length||ONLY.includes(id);
     Menu.setApplicationMenu(null);
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
-    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false,starter=false,bots=false,officeDev=false,plan=false}={}){
+    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false,starter=false,bots=false,calls=false,officeDev=false,plan=false}={}){
       const ses=session.fromPartition(partition||('orb-qa-'+Date.now()+Math.random()));
       ses.setPermissionRequestHandler((_c,_p,cb)=>cb(false));ses.setPermissionCheckHandler(()=>false);
       if(!ses.__orbQa){ses.__orbQa=true;ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(details,cb)=>{blockedRequests.push(details.url);cb({cancel:true});});ses.protocol.handle('synk-desktop',createNativeContent({appRoot:root}));}
@@ -89,6 +89,7 @@ if(!process.versions.electron){
       if(revenue)args.push('--orb-qa-revenue');
       if(starter)args.push('--orb-qa-starter');
       if(bots)args.push('--orb-qa-bots');
+      if(calls)args.push('--orb-qa-calls');
       if(officeDev)args.push('--orb-qa-office-dev');
       if(plan)args.push('--orb-qa-plan');
       const win=new BrowserWindow({width,height,useContentSize:true,show:false,frame:false,backgroundColor:'#000000',webPreferences:{...preferences(path.join(__dirname,'orb-face-fixture.cjs')),session:ses,backgroundThrottling:false,additionalArguments:args}});
@@ -254,6 +255,10 @@ if(!process.versions.electron){
         // 정해진 때에 솔리오가 스스로 한 일의 줄과 「내 가게」의 그 구역. 실제 본체 모듈을 임시 폴더에 두고 누른다
         if(only('bots')&&mode==='main'){
           await require('./solio-bots-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests});
+        }
+        // 휴대폰 통화 읽기의 「내 가게」 구역과 오늘 목록의 점검 봇 줄(12-19 3판). 실제 본체 모듈을 임시 폴더에 두고 받아쓰기만 지어낸다
+        if(only('calls')&&mode==='main'){
+          await require('./solio-calls-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests});
         }
         // 「내 가게」의 요금제와 크레딧 구역과 오늘 목록의 돈 줄. 실제 preload 거름과 실제 본체 모듈을 잇고 회사 서버만 지어낸 답을 준다
         if(only('plan')&&mode==='main'){

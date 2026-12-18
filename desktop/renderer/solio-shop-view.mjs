@@ -11,6 +11,7 @@ import { SETUP_LABEL } from './solio-places.mjs';
 import { KIND_LABELS } from './solio-ops-panel.mjs';
 import { botSection, BOT_TEXT } from './solio-bots-model.mjs';
 import { planCardNode } from './solio-plan-view.mjs';
+import { callsSection } from './solio-calls-model.mjs';
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = v => (typeof v === 'string' ? v : '');
@@ -26,7 +27,7 @@ export const SHOP_INFO = Object.freeze([
 /* 왼쪽 차례의 두 묶음과 아래의 「더 손보기」 */
 export const SHOP_GROUPS = Object.freeze([
   Object.freeze({ title: '내 가게 정보', keys: Object.freeze(['work', 'guest', 'price', 'brand']) }),
-  Object.freeze({ title: '솔리오가 쓰는 것', keys: Object.freeze(['found', 'bots', 'plan', 'order', 'review']) }),
+  Object.freeze({ title: '솔리오가 쓰는 것', keys: Object.freeze(['found', 'bots', 'calls', 'plan', 'order', 'review']) }),
 ]);
 export const SHOP_TEXT = Object.freeze({
   l1: '솔리오는 이 정보를 보고', l2: '점검하고 모읍니다.',
@@ -118,14 +119,14 @@ function reviewSection(bizplan, now) {
   return { ...base, say: read ? SHOP_TEXT.reviewRead : SHOP_TEXT.reviewNone };
 }
 
-/* 장면. canon: { state: 'loading' | 'failed' | 'ready', snap }, bots: { snap, form }, can: { motif, export } 두 창을 열 수 있나 */
-export function buildShop({ canon = null, collect = null, bots = null, ops = null, bizplan = null, plan = null, reveal = null, can = {}, now = Date.now() } = {}) {
+/* 장면. canon: { state: 'loading' | 'failed' | 'ready', snap }, bots: { snap, form }, calls: { snap, form }(개발판의 전화 문의), can: { motif, export } 두 창을 열 수 있나 */
+export function buildShop({ canon = null, collect = null, bots = null, calls = null, ops = null, bizplan = null, plan = null, reveal = null, can = {}, now = Date.now() } = {}) {
   const head = { l1: SHOP_TEXT.l1, l2: SHOP_TEXT.l2 };
   const doc = canon?.snap?.canon, known = isObj(doc);
   const state = known ? 'ready' : canon?.state === 'failed' ? 'failed' : canon?.state === 'loading' ? 'loading' : 'ready';
   const info = state === 'ready' ? SHOP_INFO.map(s => infoSection(s, known ? doc : {})) : [];
   // plan: 요금제와 크레딧 구역(solio-plan-ctl.mjs가 지은 장면 그대로). 봇이 쓰는 양과 크레딧이라 봇 구역 바로 뒤에 둔다
-  const secs = [...info, foundSection(collect, now), botSection(bots?.snap, { form: bots?.form, now }), isObj(plan) && plan.key === 'plan' ? plan : null, orderSection(ops), reviewSection(bizplan, now)].filter(Boolean);
+  const secs = [...info, foundSection(collect, now), botSection(bots?.snap, { form: bots?.form, now }), callsSection(calls?.snap, { form: calls?.form }), isObj(plan) && plan.key === 'plan' ? plan : null, orderSection(ops), reviewSection(bizplan, now)].filter(Boolean);
   const more = ['design-brand', 'design-refs', 'design-mcp', ...['motif', 'export'].filter(k => !!can[k])].map(key => ({ key, label: SETUP_LABEL[key], line: MORE_LINE[key] }));
   const has = new Set(secs.map(s => s.key));
   return {
@@ -188,7 +189,7 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
   };
   /* 그 자리에서 고르는 칸. 적는 글은 화면이 쥐고 있다가 단추를 누를 때 함께 보낸다(적는 동안 장면을 다시 그리지 않는다) */
   function formOf(f, title) {
-    const box = mk(doc, 'div', 'sh-form');
+    const box = mk(doc, 'div', f.fields.length ? 'sh-form' : 'sh-form bare');
     const grid = mk(doc, 'div', 'sh-fields');
     for (const x of f.fields) {
       const lab = mk(doc, 'label', 'sh-f'), input = mk(doc, Array.isArray(x.options) ? 'select' : 'input');
@@ -199,16 +200,17 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
       lab.append(mk(doc, 'span', '', x.label), input);
       grid.append(lab);
     }
-    box.append(grid);
+    // 칸이 없는 펼침(전화 문의의 켜기 안내)에는 빈 칸 틀을 두지 않는다. 빈 틀이 제목과 표 사이에 띠로 남는다
+    if (f.fields.length) box.append(grid);
     if (f.table.length) {
       const dl = mk(doc, 'dl', 'sh-dl');
       for (const [k, v] of f.table) { const w = mk(doc, 'div'); w.append(mk(doc, 'dt', '', k), mk(doc, 'dd', '', v)); dl.append(w); }
       box.append(dl);
     }
-    const row = mk(doc, 'div', 'sh-btns');
+    const row = f.acts.length ? mk(doc, 'div', 'sh-btns') : null;
     // 하는 중인 단추는 disabled 대신 aria-disabled로 쉰다. disabled 단추는 초점을 받지 못해, 누르는 순간 초점이 문서 처음으로 떨어지고 끝난 뒤에도 돌아오지 않는다(1단계 화면 검수 F2)
     for (const a of f.acts) { const b = button(a.go ? 'sh-act go' : 'sh-act', a.label, a.arg, `${title} ${a.label}`); if (f.busy === true) b.setAttribute('aria-disabled', 'true'); row.append(b); }
-    box.append(row);
+    if (row) box.append(row);
     if (f.note) { const p = mk(doc, 'p', f.fail ? 'sh-said fail' : 'sh-said', f.note); p.setAttribute('role', f.fail ? 'alert' : 'status'); box.append(p); }
     return box;
   }

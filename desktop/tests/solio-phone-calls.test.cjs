@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {createPhoneCalls, parseCallName, askedTopics, rowsOf, checkedDoc, PER_RUN, VERSION} = require('../src/solio-phone-calls.cjs');
+const {createPhoneCalls, parseCallName, askedTopics, rowsOf, checkedDoc, PER_RUN, VERSION, CALLS_CONSENT} = require('../src/solio-phone-calls.cjs');
 const {fromApp} = require('../src/solio-ops-sources.cjs');
 const {build} = require('../src/solio-ops-shop.cjs');
 const {phoneRow} = require('../src/solio-ops-shop-faq.cjs');
@@ -39,7 +39,19 @@ function fakeStt(answers = {}) {
     transcribe: async file => { calls.push(path.basename(file)); const a = answers[path.basename(file)]; return typeof a === 'function' ? a() : a || {state: 'done', topics: ['주차'], refused: false}; },
   };
 }
-const service = (p, acct, stt, more = {}) => createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, stt, now, ...more});
+/* 사람이 내 가게에서 켠 계정처럼 처음 읽을 때 그 계정을 켠다(on: false면 켜지 않는다) */
+const service = (p, acct, stt, more = {}) => {
+  const {on = true, ...rest} = more;
+  const svc = createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, stt, now, ...rest});
+  if (!on) return svc;
+  const turned = new Map();
+  const turnOn = () => {
+    const who = acct.get()?.account?.synk_user_id + ':' + acct.get()?.sessionGeneration;
+    if (!turned.has(who)) turned.set(who, svc.view().then(v => (v.ok && !v.on ? svc.act({type: 'on', consent: CALLS_CONSENT, key: v.key}) : null)));
+    return turned.get(who);
+  };
+  return {...svc, snapshot: async () => { await turnOn(); return svc.snapshot(); }, view: async () => { await turnOn(); return svc.view(); }};
+};
 async function run(svc) { const first = await svc.snapshot(); await svc.settle(); return first; }
 
 test('파일 이름이 번호와 날짜뿐일 때만 번호 통화로 읽고, 그 밖의 꼴은 모두 열지 않는다', () => {
@@ -403,6 +415,8 @@ test('휴대폰 폴더 읽기가 멈추면 다음 점검이 그 회차를 물리
   const io = {...fs.promises, readdir: (dir, o) => (hang && dir.endsWith('CrossDevice') ? new Promise(() => {}) : fs.promises.readdir(dir, o))};
   const stt = fakeStt();
   const svc = createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, io, stt, now, gapMs: 0, stuckMs: 20});
+  const v = await svc.view();
+  assert.equal((await svc.act({type: 'on', consent: CALLS_CONSENT, key: v.key})).ok, true);
   const first = await svc.snapshot();
   assert.equal(first.state, 'checking');
   await new Promise(r => setTimeout(r, 40));
@@ -532,7 +546,7 @@ test('장부에는 받아쓴 글이 한 글자도 남지 않고, 첫 판 장부�
   assert.equal(JSON.parse(fs.readFileSync(ledger, 'utf8')).version, VERSION);
 });
 
-test('끄는데 상한 주인 파일이 있으면 누구 것인지 모르니 지우지 않고 저장소 문제로 알린다', async () => {
+test('끄는데 상한 주인 파일이 있으면 누구 것인지 모르니 지우지 않고, 켜지 않은 계정의 점검은 막지 않는다(3판 카본 A3)', async () => {
   const p = place();
   p.add(`${NUMBER_A}_261218_100000.m4a`);
   await run(service(p, account('acct-a'), fakeStt()));
@@ -541,7 +555,7 @@ test('끄는데 상한 주인 파일이 있으면 누구 것인지 모르니 지
   fs.writeFileSync(owner, '{상함');
   const off = service(p, account('acct-b'), fakeStt(), {enabled: () => false});
   const got = await off.snapshot();
-  assert.deepEqual([got.ok, got.state], [false, 'storage']);
+  assert.deepEqual([got.ok, got.state], [true, 'off']);
   assert.equal(fs.readFileSync(owner, 'utf8'), '{상함');
   // 그 뒤 B가 다시 켜도 A의 휴대폰 녹음을 가져가지 않는다
   const stt = fakeStt();
@@ -560,4 +574,461 @@ test('날짜 없는 이름에 새 녹음이 덮이면 다음 점검에서 읽는
   fs.utimesSync(file, now(), now());
   await run(svc);
   assert.deepEqual(stt.calls, [`${NUMBER_A}.m4a`]);
+});
+
+test('사람이 켜기 전에는 휴대폰 폴더를 훑지 않고, 켜면 그 계정만 돌며 끄면 장부와 주인 파일을 지운다', async () => {
+  const p = place(), acct = account();
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  const stt = fakeStt();
+  let told = 0;
+  const svc = createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, stt, now, gapMs: 0, onChanged: () => { told++; }});
+  const off = await svc.view();
+  assert.deepEqual([off.ok, off.on, off.state, off.consent], [true, false, 'off', CALLS_CONSENT]);
+  assert.match(off.key, /^[0-9a-f]{16}$/);
+  await svc.snapshot(); await svc.settle();
+  assert.equal(stt.calls.length, 0);
+  assert.equal(p.ledgerBytes(), '');
+  // 안내 판이 다르거나 계정 열쇠가 다르면 켜지 않는다
+  assert.equal((await svc.act({type: 'on', consent: CALLS_CONSENT + 1, key: off.key})).code, 'CONSENT');
+  assert.equal((await svc.act({type: 'on', consent: CALLS_CONSENT, key: 'f'.repeat(16)})).code, 'AUTH_CHANGED');
+  assert.equal((await svc.act({type: 'nope', key: off.key})).code, 'BAD_INPUT');
+  assert.equal(p.ledgerBytes(), '');
+  assert.equal((await svc.act({type: 'on', consent: CALLS_CONSENT, key: off.key})).ok, true);
+  await svc.settle();
+  assert.equal(stt.calls.length, 1);
+  assert.ok(told >= 2); // 켠 때와 회차가 끝난 때
+  const on = await svc.view();
+  assert.deepEqual([on.on, on.state, on.read], [true, 'ready', 1]);
+  assert.equal(on.last.n, 1);
+  assert.ok(on.last.at > 0);
+  assert.equal(on.rows, undefined); // 구역과 오늘 목록에는 주제 줄을 넘기지 않는다
+  // 끄면 장부(켠 상태 포함)와 주인 파일이 모두 사라지고, 다시 읽어도 꺼져 있다
+  assert.equal((await svc.act({type: 'off', key: on.key})).ok, true);
+  assert.equal(p.ledgerBytes(), '');
+  const again = await svc.view();
+  assert.deepEqual([again.on, again.state, again.last], [false, 'off', undefined]);
+  p.add(`${NUMBER_B}_261218_110000.m4a`);
+  await svc.snapshot(); await svc.settle();
+  assert.equal(stt.calls.length, 1);
+});
+
+test('계정이 바뀐 뒤 늦게 닿은 켜기는 거절하고, 다른 계정의 장부에 닿지 않는다', async () => {
+  const p = place(), acct = account('acct-a');
+  const svc = createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, stt: fakeStt(), now, gapMs: 0});
+  const seen = await svc.view();
+  acct.become('acct-b');
+  assert.equal((await svc.act({type: 'on', consent: CALLS_CONSENT, key: seen.key})).code, 'AUTH_CHANGED');
+  assert.equal((await svc.act({type: 'off', key: seen.key})).code, 'AUTH_CHANGED');
+  assert.equal(p.ledgerBytes(), '');
+  assert.equal((await svc.view()).on, false);
+  // 로그아웃이면 읽지도 켜지도 않는다
+  acct.state.signedIn = false;
+  assert.equal((await svc.view()).code, 'SIGN_IN_REQUIRED');
+  assert.equal((await svc.act({type: 'on', consent: CALLS_CONSENT, key: seen.key})).code, 'SIGN_IN_REQUIRED');
+});
+
+test('첫 판 장부(켠 칸 없음)와 옛 안내로 켠 장부는 꺼진 것으로 보고 지운다', async () => {
+  for (const on of [undefined, {consent: CALLS_CONSENT + 1}]) {
+    const p = place(), acct = account();
+    p.add(`${NUMBER_A}_261218_100000.m4a`);
+    const stt = fakeStt();
+    const svc = service(p, acct, stt, {on: false});
+    await run(service(p, acct, fakeStt())); // 한 번 켜서 장부를 만든다
+    const dir = path.join(p.userData, 'SolioCalls');
+    const ledger = fs.readdirSync(dir).map(n => path.join(dir, n)).find(f => !/"owner"/.test(fs.readFileSync(f, 'utf8')));
+    const doc = JSON.parse(fs.readFileSync(ledger, 'utf8'));
+    if (on) doc.on = on; else delete doc.on;
+    fs.writeFileSync(ledger, JSON.stringify(doc));
+    const v = await svc.view();
+    assert.deepEqual([v.ok, v.on], [true, false]);
+    await svc.settle();
+    assert.equal(stt.calls.length, 0);
+    assert.equal(p.ledgerBytes(), '');
+  }
+});
+
+test('이 판에서 쓸 수 없으면 구역을 세우지 않고 켜기도 거절한다', async () => {
+  const p = place(), acct = account();
+  const svc = createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, stt: fakeStt(), now, enabled: () => false});
+  assert.deepEqual(await svc.view(), {ok: false, code: 'NOT_AVAILABLE'});
+  assert.deepEqual(await svc.act({type: 'on', consent: CALLS_CONSENT, key: 'a'.repeat(16)}), {ok: false, code: 'NOT_AVAILABLE'});
+});
+
+test('켜 둔 채 받아쓰는 사이에 끄면 끝난 결과를 적지 않고 장부를 다시 만들지 않는다', async () => {
+  const p = place(), acct = account();
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  let release;
+  const stt = fakeStt({[`${NUMBER_A}_261218_100000.m4a`]: () => new Promise(r => { release = r; })});
+  const svc = service(p, acct, stt);
+  await svc.snapshot();
+  while (!release) await new Promise(r => setTimeout(r, 5));
+  const v = await svc.view();
+  assert.equal((await svc.act({type: 'off', key: v.key})).ok, true);
+  release({state: 'done', topics: ['주차'], refused: false});
+  await svc.settle();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(p.ledgerBytes(), '');
+});
+
+/* ── 3판 교차 검수 지적 뒤에 더한 시험(12-19, 사슬 solio-calls-v3-1219) ── */
+const {fsp} = require('../src/solio-member-file.cjs');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+/* 파일 일을 그대로 하되 어떤 경로를 열었는지 적고, 원하면 한 일을 막거나 멈춘다 */
+function watchedIo(hook = () => null) {
+  const seen = [];
+  const io = new Proxy(fsp, {get(t, k) {
+    const f = t[k];
+    if (typeof f !== 'function') return f;
+    return (...a) => { seen.push([k, String(a[0])]); const h = hook(k, a); return h ? h.then(() => f.apply(t, a)) : f.apply(t, a); };
+  }});
+  return {io, seen, phone: () => seen.filter(([, p]) => p.includes('CrossDevice'))};
+}
+const ledgerPath = p => { const dir = path.join(p.userData, 'SolioCalls'); return fs.readdirSync(dir).map(n => path.join(dir, n)).find(f => !/"owner"/.test(fs.readFileSync(f, 'utf8'))); };
+const ownerPath = p => { const dir = path.join(p.userData, 'SolioCalls'); return fs.readdirSync(dir).map(n => path.join(dir, n)).find(f => /"owner"/.test(fs.readFileSync(f, 'utf8'))); };
+
+test('켜기 전과 쓸 수 없는 판에서는 휴대폰 폴더(CrossDevice)를 한 번도 열지 않는다(GA13)', async () => {
+  const p = place(), acct = account();
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  for (const enabled of [() => true, () => false]) {
+    const w = watchedIo();
+    const svc = createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, io: w.io, stt: fakeStt(), now, gapMs: 0, enabled});
+    await svc.view(); await svc.snapshot(); await svc.settle();
+    assert.deepEqual(w.phone(), [], String(enabled()));
+  }
+  assert.deepEqual(await findCallFolder(fsp, p.home, () => false), {state: 'cancelled'});
+});
+
+test('켜 둔 장부가 상하면 끈 것으로 보지 않고 저장소 문제로 알리며, 주인 파일을 놓지 않아 다른 계정이 켜지 못한다(GA2)', async () => {
+  const p = place(), acctA = account('acct-a');
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  await run(service(p, acctA, fakeStt()));
+  fs.writeFileSync(ledgerPath(p), '{상한 장부');
+  const stt = fakeStt();
+  const a = createPhoneCalls({userData: p.userData, getAuthState: acctA.get, home: p.home, stt, now, gapMs: 0});
+  const v = await a.view();
+  assert.deepEqual([v.ok, v.on, v.state], [true, true, 'storage']);
+  await a.settle();
+  assert.equal(stt.calls.length, 0);
+  assert.ok(ownerPath(p), '주인 파일이 남아 있다');
+  // 같은 PC의 다른 계정은 켜도 휴대폰 녹음을 읽지 못한다
+  const acctB = account('acct-b'), sttB = fakeStt();
+  const b = service(p, acctB, sttB, {gapMs: 0});
+  await run(b);
+  assert.equal((await b.view()).state, 'other-account');
+  assert.equal(sttB.calls.length, 0);
+  // 그 계정 사람이 끄면 상한 장부와 주인 파일이 함께 지워진다
+  assert.equal((await a.act({type: 'off', key: v.key})).ok, true);
+  assert.equal(ownerPath(p), undefined);
+  assert.deepEqual([(await a.view()).on], [false]);
+});
+
+test('끄기에서 장부를 지우지 못해도 다시 읽을 때 켜진 것으로 돌아가지 않고 녹음을 더 읽지 않으며, 다음 점검에서 다시 지운다(GA3)', async () => {
+  const p = place(), acct = account();
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  let stuck = false;
+  const w = watchedIo(k => (k === 'rm' && stuck ? Promise.reject(Object.assign(new Error('EBUSY'), {code: 'EBUSY'})) : null));
+  const stt = fakeStt();
+  const svc = service(p, acct, stt, {io: w.io, gapMs: 0});
+  await run(svc);
+  assert.equal(stt.calls.length, 1);
+  const v = await svc.view();
+  stuck = true;
+  assert.deepEqual(await svc.act({type: 'off', key: v.key}), {ok: false, code: 'STORAGE'});
+  assert.ok(p.ledgerBytes().length > 0, '지우지 못한 장부가 남아 있다');
+  assert.ok(!p.ledgerBytes().includes('"on"'), '남은 장부도 켠 칸은 빠져 있다(2회차 GA6)');
+  p.add(`${NUMBER_B}_261218_110000.m4a`);
+  const before = w.phone().length;
+  assert.deepEqual(await svc.view(), {ok: false, code: 'STORAGE'});
+  await svc.snapshot(); await svc.settle();
+  assert.equal(stt.calls.length, 1);
+  assert.equal(w.phone().length, before);
+  stuck = false;
+  const after = await svc.view();
+  assert.deepEqual([after.ok, after.on], [true, false]);
+  assert.equal(p.ledgerBytes(), '');
+});
+
+test('켜기와 끄기, 점검이 겹쳐도 마지막 부탁대로 남는다(GA4)', async () => {
+  const p = place(), acct = account();
+  const svc = createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, stt: fakeStt(), now, gapMs: 0});
+  const v = await svc.view(); // 꺼진 계정을 읽어 지운 표시가 남는다
+  const [on, off] = await Promise.all([svc.act({type: 'on', consent: CALLS_CONSENT, key: v.key}), svc.act({type: 'off', key: v.key})]);
+  assert.deepEqual([on.ok, off.ok], [true, true]);
+  await svc.settle();
+  assert.equal(p.ledgerBytes(), '');
+  assert.equal((await svc.view()).on, false);
+  // 켜는 사이에 점검이 읽어도 켠 장부를 지우지 않는다
+  const [again] = await Promise.all([svc.act({type: 'on', consent: CALLS_CONSENT, key: v.key}), svc.snapshot(), svc.view()]);
+  assert.equal(again.ok, true);
+  await svc.settle();
+  assert.equal((await svc.view()).on, true);
+  assert.ok(p.ledgerBytes().includes('"on"'));
+});
+
+test('녹음 목록을 읽는 사이에 끄면 남은 녹음의 크기와 시각을 더 읽지 않는다(GA5)', async () => {
+  const p = place(), acct = account();
+  p.add(`${NUMBER_A}_261218_100000.m4a`); p.add(`${NUMBER_B}_261218_090000.m4a`);
+  let hold = null, open = null;
+  const w = watchedIo((k, a) => (k === 'lstat' && String(a[0]).startsWith(p.folder) && !hold ? (hold = new Promise(r => { open = r; })) : null));
+  const svc = service(p, acct, fakeStt(), {io: w.io, gapMs: 0});
+  await svc.snapshot();
+  for (let i = 0; !open && i < 400; i++) await sleep(5);
+  assert.ok(open, '첫 녹음의 시각을 읽는 자리에서 멈췄다');
+  const v = await svc.view();
+  assert.equal((await svc.act({type: 'off', key: v.key})).ok, true);
+  open();
+  await svc.settle();
+  assert.equal(w.seen.filter(([k, f]) => k === 'lstat' && f.startsWith(p.folder)).length, 1);
+  assert.equal(p.ledgerBytes(), '');
+});
+
+test('묻는 말이 없던 통화도 받아쓴 수에 들어 내 가게의 수와 영업 봇 일지의 수가 같다(GA7)', async () => {
+  const p = place(), acct = account();
+  p.add(`${NUMBER_A}_261218_100000.m4a`); p.add(`${NUMBER_B}_261218_090000.m4a`);
+  const svc = service(p, acct, fakeStt({[`${NUMBER_B}_261218_090000.m4a`]: {state: 'empty'}}), {gapMs: 0});
+  await run(svc);
+  const v = await svc.view();
+  assert.deepEqual([v.read, v.last.n], [2, 2]);
+  assert.equal((await svc.snapshot()).rows.length, 1); // 반복 질문으로 넘기는 줄은 물은 말이 있던 통화뿐이다
+});
+
+test('손봐야 할 상태가 이어지는 동안은 시작한 때가 그대로이고, 풀렸다가 다시 생기면 새로 시작한다(GA8)', async () => {
+  const p = place(), acct = account();
+  const link = path.join(p.home, 'CrossDevice'), away = path.join(p.home, 'CrossDevice-away');
+  fs.renameSync(link, away);
+  const svc = service(p, acct, fakeStt(), {gapMs: 0});
+  await run(svc);
+  const a = await svc.view(); await svc.settle();
+  await sleep(5); await run(svc);
+  const b = await svc.view(); await svc.settle();
+  assert.deepEqual([a.state, b.state], ['no-link', 'no-link']);
+  assert.ok(a.since > 0 && b.since === a.since);
+  fs.renameSync(away, link);
+  await sleep(5); await run(svc);
+  assert.equal((await svc.view()).state, 'ready'); await svc.settle();
+  fs.renameSync(link, away);
+  await sleep(5); await run(svc);
+  const c = await svc.view(); await svc.settle();
+  assert.equal(c.state, 'no-link');
+  assert.ok(c.since > a.since);
+});
+
+test('받아쓰기 준비는 faster_whisper와 받아 둔 모델까지 보고, 준비 문제를 만나면 다시 본다(GA9)', async () => {
+  const probes = [];
+  let code = 0;
+  const launch = (bin, args) => {
+    const proc = new EventEmitter();
+    proc.kill = () => {};
+    proc.stdout = new EventEmitter(); proc.stdout.setEncoding = () => {};
+    proc.stdin = {on: () => {}, end: () => setImmediate(() => proc.emit('close', 23))};
+    if (!args.includes('-c') || !String(args[args.indexOf('-c') + 1]).includes('download_model')) return proc;
+    probes.push(args);
+    setImmediate(() => proc.emit('close', code));
+    return proc;
+  };
+  const t = createTranscriber({python: () => 'C:\\py\\python.exe', launch});
+  assert.equal(await t.ready(), true);
+  assert.equal(await t.ready(), true);
+  assert.equal(probes.length, 1); // 한동안은 같은 결과를 쓴다
+  code = 23;
+  assert.equal(await t.transcribe('C:\\phone\\a.m4a').catch(e => e.code), 'STT_SETUP');
+  assert.equal(await t.ready(), false); // 받아쓰다 준비 문제를 만났으니 다시 보고, 모델이 없으면 준비 안 됨
+  assert.equal(probes.length, 2);
+  assert.equal(await createTranscriber({python: () => null, launch}).ready(), false);
+});
+
+test('끈 뒤에도 물린 회차가 실제로 끝날 때까지 settle이 기다린다(GA12)', async () => {
+  const p = place(), acct = account();
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  let release = null;
+  const stt = fakeStt({[`${NUMBER_A}_261218_100000.m4a`]: () => new Promise(r => { release = r; })});
+  const svc = service(p, acct, stt, {gapMs: 0});
+  await svc.snapshot();
+  for (let i = 0; !release && i < 400; i++) await sleep(5);
+  assert.ok(release, '받아쓰기가 시작됐다');
+  const v = await svc.view();
+  assert.equal((await svc.act({type: 'off', key: v.key})).ok, true);
+  let settled = false;
+  const waiting = svc.settle().then(() => { settled = true; });
+  await sleep(30);
+  assert.equal(settled, false);
+  release({state: 'done', topics: ['주차'], refused: false});
+  await waiting;
+  assert.equal(p.ledgerBytes(), '');
+});
+
+test('상한 주인 파일은 지우지 않고, 켠 계정의 끄기는 저장소 문제로 알리되 켜지 않은 계정의 읽기는 막지 않는다(카본 A3, 2회차 GA2)', async () => {
+  const p = place(), acct = account();
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  await run(service(p, acct, fakeStt()));
+  const owner = ownerPath(p);
+  fs.writeFileSync(owner, '{상한 주인');
+  // 켠 계정은 저장소 문제로 알리고 녹음을 더 읽지 않는다
+  const stt = fakeStt();
+  const svc = createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, stt, now, gapMs: 0});
+  p.add(`${NUMBER_B}_261218_110000.m4a`);
+  await svc.snapshot(); await svc.settle();
+  const v = await svc.view();
+  assert.deepEqual([v.on, v.state], [true, 'storage']);
+  assert.equal(stt.calls.length, 0);
+  // 끄면 그 계정의 장부는 지우고, 상한 주인 파일은 놓지 못했으니 성공이라고 하지 않는다
+  assert.deepEqual(await svc.act({type: 'off', key: v.key}), {ok: false, code: 'STORAGE'});
+  assert.ok(fs.existsSync(owner));
+  assert.ok(!p.ledgerBytes().includes('"on"'));
+  // 다시 읽으면 꺼진 구역이다(녹음은 더 읽지 않는다)
+  assert.deepEqual([(await svc.view()).on], [false]);
+  // 켜지 않은 다른 계정도 꺼진 구역을 그대로 본다
+  const other = createPhoneCalls({userData: p.userData, getAuthState: account('acct-b').get, home: p.home, stt: fakeStt(), now, gapMs: 0});
+  const o = await other.view();
+  assert.deepEqual([o.ok, o.on], [true, false]);
+});
+
+test('켜는 사이에 회원 자료 지우기가 돌면 장부를 쓰지 않는다(카본 A1)', async () => {
+  const p = place(), acct = account();
+  let hold = false, open = null;
+  const w = watchedIo(k => (k === 'mkdir' && hold ? new Promise(r => { open = r; }) : null));
+  const svc = createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, io: w.io, stt: fakeStt(), now, gapMs: 0});
+  const v = await svc.view();
+  hold = true;
+  const turning = svc.act({type: 'on', consent: CALLS_CONSENT, key: v.key});
+  for (let i = 0; !open && i < 400; i++) await sleep(5);
+  assert.ok(open, '장부를 쓰기 직전에 멈췄다');
+  hold = false;
+  await svc.forget('acct-a');
+  open();
+  assert.deepEqual(await turning, {ok: false, code: 'AUTH_CHANGED'});
+  await svc.settle();
+  assert.equal(p.ledgerBytes(), '');
+});
+
+/* ── 3판 둘째 회차 검수 뒤에 더한 시험(12-19, 사슬 solio-calls-v3-1219b) ── */
+test('점검을 부른 뒤 차례를 기다리는 사이에 계정이 바뀌면 바뀐 계정의 줄을 넘기지 않는다(2회차 GA1)', async () => {
+  const p = place(), acct = account('acct-b');
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  const svc = createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, stt: fakeStt(), now, gapMs: 0});
+  const v = await svc.view();
+  assert.equal((await svc.act({type: 'on', consent: CALLS_CONSENT, key: v.key})).ok, true);
+  await svc.settle();
+  assert.equal((await svc.snapshot()).rows.length, 1);
+  acct.become('acct-a');
+  const asked = svc.snapshot(); // 꺼진 계정 A의 점검
+  acct.become('acct-b');
+  const got = await asked;
+  assert.deepEqual([got.on, got.rows.length], [false, 0]);
+  await svc.settle();
+});
+
+test('켜기를 부른 뒤 차례를 기다리는 사이에 회원 자료 지우기가 돌면 장부를 쓰지 않는다(2회차 GA4)', async () => {
+  const p = place(), acct = account();
+  const svc = createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, stt: fakeStt(), now, gapMs: 0});
+  const v = await svc.view();
+  const turning = svc.act({type: 'on', consent: CALLS_CONSENT, key: v.key});
+  await svc.forget('acct-a');
+  assert.deepEqual(await turning, {ok: false, code: 'AUTH_CHANGED'});
+  await svc.settle();
+  assert.equal(p.ledgerBytes(), '');
+});
+
+test('끄기에서 장부를 지우지 못하고 앱을 다시 열어도 켠 칸이 빠진 장부라 녹음을 읽지 않는다(2회차 GA6)', async () => {
+  const p = place(), acct = account();
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  let stuck = false;
+  const w = watchedIo(k => (k === 'rm' && stuck ? Promise.reject(Object.assign(new Error('EBUSY'), {code: 'EBUSY'})) : null));
+  const stt = fakeStt();
+  const svc = service(p, acct, stt, {io: w.io, gapMs: 0});
+  await run(svc);
+  const v = await svc.view();
+  stuck = true;
+  assert.deepEqual(await svc.act({type: 'off', key: v.key}), {ok: false, code: 'STORAGE'});
+  // 앱을 다시 연다(메모리의 끄기 표시가 없다)
+  p.add(`${NUMBER_B}_261218_110000.m4a`);
+  const stt2 = fakeStt();
+  const again = createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, io: w.io, stt: stt2, now, gapMs: 0});
+  assert.deepEqual(await again.view(), {ok: false, code: 'STORAGE'});
+  await again.snapshot(); await again.settle();
+  assert.equal(stt2.calls.length, 0);
+  stuck = false;
+  assert.deepEqual([(await again.view()).on], [false]);
+  assert.equal(p.ledgerBytes(), '');
+});
+
+test('모르는 판의 장부는 끈 것으로 보지 않고 저장소 문제로 알리며, 시작한 때가 있다(2회차 GA3, GA7)', async () => {
+  const p = place(), acct = account();
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  await run(service(p, acct, fakeStt()));
+  const doc = JSON.parse(fs.readFileSync(ledgerPath(p), 'utf8'));
+  fs.writeFileSync(ledgerPath(p), JSON.stringify({...doc, version: 3}));
+  const stt = fakeStt();
+  const svc = createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, stt, now, gapMs: 0});
+  const v = await svc.view();
+  assert.deepEqual([v.ok, v.on, v.state], [true, true, 'storage']);
+  assert.ok(v.since > 0);
+  await svc.settle();
+  assert.equal(stt.calls.length, 0);
+  assert.ok(ownerPath(p), '주인 파일이 남아 있다');
+  // 같은 일이 이어지면 시작한 때도 그대로다
+  assert.equal((await svc.view()).since, v.since);
+});
+
+test('장부를 덮지도 지우지도 못하는 저장소에서는 앱을 다시 열어도 녹음을 한 통도 열지 않는다(3회차 GPT GA2)', async () => {
+  const p = place(), acct = account();
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  let stuck = false;
+  const refuse = () => Promise.reject(Object.assign(new Error('EPERM'), {code: 'EPERM'}));
+  // 읽기는 되고 덮어쓰기(임시 파일 만들기)와 지우기만 막힌 저장소
+  const w = watchedIo((k, a) => (stuck && (k === 'rm' || (k === 'open' && String(a[0]).endsWith('.tmp'))) ? refuse() : null));
+  const svc = service(p, acct, fakeStt(), {io: w.io, gapMs: 0});
+  await run(svc);
+  const v = await svc.view();
+  stuck = true;
+  assert.deepEqual(await svc.act({type: 'off', key: v.key}), {ok: false, code: 'STORAGE'});
+  assert.ok(p.ledgerBytes().includes('"on"'), '덮지 못해 켠 칸이 남았다');
+  // 앱을 다시 연다. 새 녹음이 있어도 장부를 쓸 수 없으니 열지 않는다
+  p.add(`${NUMBER_B}_261218_110000.m4a`);
+  const stt2 = fakeStt();
+  const again = createPhoneCalls({userData: p.userData, getAuthState: acct.get, home: p.home, io: w.io, stt: stt2, now, gapMs: 0});
+  const opened = w.phone().length;
+  await again.snapshot(); await again.settle();
+  assert.equal(stt2.calls.length, 0);
+  assert.equal((await again.view()).state, 'storage');
+  assert.equal(w.phone().length, opened, '다시 연 앱은 휴대폰 폴더 이름도 읽지 않는다(설계 검토 1219)');
+});
+
+/* Windows는 읽는 손잡이가 열린 파일을 이름 바꾸기로 덮지 못한다(EPERM). 그 꼴을 흉내 내는 대역(설계 검토 1219 뒤 찾음) */
+function windowsIo() {
+  const {fsp: real, READ_FLAGS} = require('../src/solio-member-file.cjs');
+  const open = new Map(), key = f => path.resolve(String(f)).toLowerCase();
+  let refused = 0;
+  const io = new Proxy(real, {get(t, k) {
+    if (k === 'renameSync') return (a, b) => { if (open.get(key(b))) { refused++; throw Object.assign(new Error('EPERM'), {code: 'EPERM'}); } return fs.renameSync(a, b); };
+    if (k === 'open') return async (f, flags, ...r) => {
+      const h = await real.open(f, flags, ...r);
+      if (flags !== READ_FLAGS) return h;
+      open.set(key(f), (open.get(key(f)) || 0) + 1);
+      const close = h.close.bind(h);
+      h.close = async () => { open.set(key(f), open.get(key(f)) - 1); return close(); };
+      await sleep(5); // 읽는 손잡이가 잠깐 열려 있다
+      return h;
+    };
+    const f = t[k];
+    return typeof f === 'function' ? f.bind(t) : f;
+  }});
+  return {io, refused: () => refused};
+}
+
+test('화면이 장부를 읽는 사이에도 회차의 저장이 저장소 문제로 떨어지지 않는다(Windows 읽기 손잡이)', async () => {
+  const p = place(), acct = account();
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  p.add(`${NUMBER_B}_261218_110000.m4a`);
+  const w = windowsIo(), stt = fakeStt();
+  const svc = service(p, acct, stt, {io: w.io, gapMs: 0});
+  await svc.view();
+  // 켜자마자 화면이 바뀜 알림을 받고 여러 번 다시 읽는다
+  await Promise.all(Array.from({length: 12}, () => svc.view()));
+  await svc.settle();
+  const got = await svc.view();
+  await svc.settle();
+  assert.equal(w.refused(), 0, '이름 바꾸기가 열린 읽기 손잡이에 막혔다');
+  assert.equal(got.state, 'ready');
+  assert.equal(stt.calls.length, 2);
 });

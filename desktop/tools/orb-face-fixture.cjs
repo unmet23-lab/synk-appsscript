@@ -203,6 +203,11 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     // 개발판의 봇 기능 목록(preload.cjs solioBots.devCaps)은 --orb-qa-office-dev로 연 창에만 둔다. 출시판 창에는 이 다리가 없다(solio-office-browser-qa.cjs)
     ...(process.argv.includes('--orb-qa-office-dev') ? {devCaps:()=>ipcRenderer.invoke('orb-qa-office-dev')} : {}),
   })} : {}),
+  // 휴대폰 통화 읽기의 다리(preload.cjs solioCalls)는 --orb-qa-calls로 연 창에만 둔다. 시험의 본체가 임시 폴더의 실제 모듈로 답한다(solio-calls-browser-qa.cjs)
+  ...(process.argv.includes('--orb-qa-calls') ? {solioCalls:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('orb-qa-calls','snapshot'),act:input=>ipcRenderer.invoke('orb-qa-calls','act',input),
+    onChanged:fn=>{const tellCalls=()=>fn({type:'changed'});ipcRenderer.on('orb-qa-calls-changed',tellCalls);return ()=>ipcRenderer.removeListener('orb-qa-calls-changed',tellCalls);},
+  })} : {}),
   // 요금제와 크레딧 다리(preload.cjs solioPlan)는 --orb-qa-plan으로 연 창에만 둔다. 시험의 본체가 실제 preload 거름을 거쳐 실제 모듈로 답한다(solio-plan-browser-qa.cjs)
   ...(process.argv.includes('--orb-qa-plan') ? {solioPlan:Object.freeze({
     snapshot:fresh=>ipcRenderer.invoke('orb-qa-plan','snapshot',fresh),act:input=>ipcRenderer.invoke('orb-qa-plan','act',input),terms:()=>ipcRenderer.invoke('orb-qa-plan','terms'),
