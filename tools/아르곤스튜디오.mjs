@@ -10,8 +10,9 @@
 // - 화면(12-17 짜임 시험): 질문 차례는 ms-chat-turn.user-turn, 답 차례는 ms-chat-turn.agent-turn — 첫 답 차례는 생각(.activity-trace-turn), 그 뒤가 답이다.
 //   코드 칸(ms-code-block)은 긴 답에서 접혀 그려지지 않아 code의 textContent로 읽는다. 실행 단추 글은 도는 동안 「Stop」, 끝나면 「Run」이다.
 // - 처음 쓰는 계정은 /onboarding(시작하기 · 약관)으로 간다. 여기서는 누르지 않고 「온보딩」으로 끝낸다(약관 동의는 유호님 허락이 있을 때만 — 12-17 여덟 계정 모두 마침).
-// - 쓰던 계정에도 「AI Studio에 오신 것을 환영합니다 … '계속'을 클릭하면 Gemini API 추가 서비스 약관에 동의」 창이 뜬다(12-18 g 줄 unmet23). 이것도 누르지 않고
-//   「온보딩」으로 끝내 그 줄을 12시간 쉬게 한다(판단은 tools/아르곤웹.js 스튜디오약관창). 창이 가려 설정을 못 바꾼 「화면다름」도 약관 창이 보이면 「온보딩」으로 적는다.
+// - 쓰던 계정에도 「AI Studio에 오신 것을 환영합니다 … '계속'을 클릭하면 Gemini API 추가 서비스 약관에 동의」 창이 한 번 뜬다(12-18 g · f · b 줄).
+//   누르지 않아도 몇 시간 뒤 다시 열면 뜨지 않았다(세 줄 모두 2~5시간 뒤 받음). 그래서 누르지 않고 「화면다름」으로 끝내 그 줄을 2시간만 쉬게 하고,
+//   까닭에 창 글을 붙인다(판단은 tools/아르곤웹.js 스튜디오약관창). 창이 가려 설정을 못 바꾼 「화면다름」에도 약관 창이 보이면 그 글을 붙인다.
 // - 무료 등급이라 프롬프트와 답이 검토 · 학습에 쓰일 수 있다(약관 화면 문구) — 공개 자료만 보낸다. 무엇을 보낼지는 부르는 쪽 몫이다.
 const fs = await import("node:fs/promises");
 const J = globalThis.JOB;
@@ -44,10 +45,11 @@ const 약관창글 = async () => {
     .filter((e) => e.getClientRects().length).map((e) => (e.innerText || "").replace(/\s+/g, " ").trim()).filter(Boolean)).catch(() => []);
   return (글들 || []).find((t) => 스튜디오약관창(t)) || "";
 };
-const 약관멈춤 = (글, 원래 = "") => `/u/${u}${account ? ` ${account}` : ""} 계정의 AI 스튜디오에 약관 창이 떠 있다(「${글.slice(0, 80)}…」) — 「계속」은 약관 동의라 누르지 않는다. 허락을 받아 손으로 한 번${원래 ? ` · 원래 걸림: ${원래}` : ""}`;
+const 약관멈춤 = (글, 원래 = "") => `/u/${u}${account ? ` ${account}` : ""} 계정의 AI 스튜디오에 약관 창이 떠 있다(「${글.slice(0, 80)}…」) — 「계속」은 약관 동의라 누르지 않는다. 한 번 뜨는 안내라 몇 시간 뒤면 뜨지 않는다${원래 ? ` · 원래 걸림: ${원래}` : ""}`;
 const fail = async (why, kind_ = "실패", more = {}) => {
-  // 12-18 g 줄 — 약관 창이 가려 설정을 못 바꾼 것을 「화면다름」(2시간)으로 적으면 쉼이 풀릴 때마다 다시 부딪힌다. 약관 창이면 「온보딩」(12시간)으로 적는다
-  if (page && kind_ === "화면다름") { const 약관 = await 약관창글(); if (약관) { why = 약관멈춤(약관, why); kind_ = "온보딩"; } }
+  // 12-18 g · f · b 줄 — 약관 창이 가려 설정을 못 바꾼 것은 까닭에 창 글을 붙인다. 쉼은 「화면다름」(2시간) 그대로 둔다 — 한 번 뜨는 창이라
+  // 세 줄 모두 누르지 않고도 2~5시간 뒤 다시 받았다(처음 판의 「온보딩」 12시간은 그 줄을 반나절 놀렸다)
+  if (page && kind_ === "화면다름") { const 약관 = await 약관창글(); if (약관) why = 약관멈춤(약관, why); }
   if (page) await page.screenshot({ path: failShot }).catch(() => {});
   log({ step: "fail", kind: kind_, why, ...more });
   const e = new Error(why);
@@ -279,7 +281,7 @@ try {
   if (account && !s.계정.includes(account)) await fail(`계정이 ${account}가 아님(/u/${u}): ${s.계정.join(" · ") || "계정 표시 없음"}`, "계정다름");
   if (await 누르기("^(나중에|Later|Not now)$", "later", "button")) log({ step: "dismiss", what: "쿠키 띠 — 나중에" });
   await 창닫기();
-  { const 약관 = await 약관창글(); if (약관) await fail(약관멈춤(약관), "온보딩"); }
+  { const 약관 = await 약관창글(); if (약관) await fail(약관멈춤(약관), "화면다름"); }
   // 모델 — 주소의 model= 이 그 계정에 없으면 다른 모델이 골라진다
   await 설정판열기();
   s = await 화면().catch(() => s);

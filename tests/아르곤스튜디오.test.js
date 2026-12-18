@@ -54,7 +54,8 @@ test('페이지글: 곳이 「스튜디오」면 스튜디오 페이지 스크�
   assert.ok(글.includes('const 스튜디오글 = function 스튜디오글'), '판단 함수 스튜디오글');
   assert.ok(글.includes('const 스튜디오오류꼴 = function 스튜디오오류꼴'), '판단 함수 스튜디오오류꼴');
   assert.ok(글.includes('const 스튜디오약관창 = function 스튜디오약관창'), '판단 함수 스튜디오약관창(12-18)');
-  assert.ok(글.includes('await fail(약관멈춤(약관), "온보딩")'), '약관 창은 누르지 않고 온보딩으로 끝낸다');
+  assert.ok(글.includes('await fail(약관멈춤(약관), "화면다름")'), '약관 창은 누르지 않고 화면다름(2시간 쉼)으로 끝낸다');
+  assert.ok(!글.includes('kind_ = "온보딩"'), '약관 창을 12시간 쉼(온보딩)으로 바꾸지 않는다 — 한 번 뜨고 몇 시간 뒤 사라진다(12-18 g · f · b 줄)');
   assert.ok(글.includes('카본 스튜디오 — Google AI Studio'), '스튜디오 페이지 스크립트');
   assert.ok(!글.includes('작업 번호'), 'Gemini 앱 페이지가 아니다');
   // Gemini 앱 길은 그대로 — 표식이 붙고 앱 페이지
