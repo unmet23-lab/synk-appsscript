@@ -254,6 +254,10 @@ function 페이지글(job, u, mode, 계정 = '') {
     claimed: Array.isArray(job.claimed) ? job.claimed : [], twins: 표식 ? 0 : Number(job.twins) || 0, releaseAfterMs: 풀기기다림, // 표식이 있으면 쌍둥이도 번호로 갈린다
     ...(표식 ? { 표식 } : {}),
     ...(job.태스크 ? { 태스크: true } : {}),
+    ...(job.태스크 && job.등록 ? {
+      등록: mode === '읽기' ? job.등록.filter(x => 'gemini-' + x.key === job.줄) : job.등록,
+      등록위치: 슬래시(path.join(os.homedir(), 'workspace', 'mcp-sandbox', 'origin-tasks', 'family.json')),
+    } : {}),
     ...(job.줄 ? { 줄: job.줄 } : {}), // 보냄 표시에 적어 다음 읽기가 같은 줄(브라우저 · 계정)로 선다(11-12)
     ...(job.failShot ? { failShot: 슬래시(job.failShot) } : {}),
     answerMin: 답기다림분(job, mode), ...(job.sentWaitSec ? { sentWaitSec: job.sentWaitSec } : {}),
@@ -424,6 +428,7 @@ function 태스크가족(고른, 대조) {
     || new Set(고른).size !== 고른.length || new Set(값).size !== 값.length) throw Error('태스크 가족 계정 확인 필요');
   const 표 = new Map(고른.map((k, i) => ['gemini-' + k, 값[i]]));
   return {
+    등록: 고른.map((key, i) => ({ key, id: 값[i] })),
     맞음: (줄, 계정, 서버) => !서버 && !!계정 && 표.get(줄) === 태스크계정값(계정),
     첫줄: (후보, 쉼) => [...표.keys()].filter(줄 => 후보.includes(줄) && !쉼(줄)).slice(0, 1),
   };
@@ -709,7 +714,22 @@ function 공간고르기(목록, 바탕, 수 = 5) {
   return { 이름: null, 있던: null, 넘긴 };
 }
 
-const 판단함수 = [글정규화, 대화아이디, 대화견주기, 보낸때, 표시계정, 표시풀까, 풀린기록, Gemini오류답, 빈답몸, 답파일글, 답파일몸, 올리기뒤기다림, 올리기끝상한초, 카본인가, 수준순위, 가장높은수준, 고를수준, 카본모드맞나, 권한창꼴, 공간고르기, 스튜디오글, 스튜디오오류꼴, 스튜디오약관창];
+// 대기 중에 가족을 줄이거나 순서를 바꾸면 예전 명단으로 보내지 않는다. 읽기는 기존 접수 계정만 확인한다.
+async function 태스크등록확인(fs, 위치, 등록, 읽기) {
+  try {
+    if (!위치 || !등록?.length) return false;
+    const 상태 = await fs.lstat(위치);
+    if (!상태.isFile() || 상태.nlink !== 1) return false;
+    const 지금 = JSON.parse(await fs.readFile(위치, 'utf8'));
+    if (!Array.isArray(지금) || new Set(지금.map(x => x.key)).size !== 지금.length ||
+        new Set(지금.map(x => x.id)).size !== 지금.length) return false;
+    const 일치 = (x, y) => x.key === y.key && x.id === y.id;
+    if (읽기) return 등록.length === 1 && 지금.some(x => 일치(x, 등록[0]));
+    return 지금.length === 등록.length && 지금.every((x, i) => 일치(x, 등록[i]));
+  } catch { return false; }
+}
+
+const 판단함수 = [태스크등록확인, 글정규화, 대화아이디, 대화견주기, 보낸때, 표시계정, 표시풀까, 풀린기록, Gemini오류답, 빈답몸, 답파일글, 답파일몸, 올리기뒤기다림, 올리기끝상한초, 카본인가, 수준순위, 가장높은수준, 고를수준, 카본모드맞나, 권한창꼴, 공간고르기, 스튜디오글, 스튜디오오류꼴, 스튜디오약관창];
 
 // ── 사이드바에서 찾을 때 이 묶음에서 넘길 것 ──
 
@@ -973,10 +993,18 @@ async function 서버준비(서버) {
 // 한 건마다 공용차례 폴더 gemini.아르곤웹.jsonl에 한 줄 — 줄마다 하루 몇 건 받았나(11-12 두 줄 쓰임 재기). 못 쓰면 그냥 간다
 // 곳: AI 스튜디오 놀이터로 보낸 건은 「스튜디오」(12-17 — tools/아르곤스튜디오.js), Gemini 앱은 비운다. 스튜디오 실패는 꼴도 남긴다.
 // 약관: 스튜디오 약관 창의 「계속」을 누른 횟수(12-18, 허락이 언제 쓰였나 보기)
+function 태스크기록(j, r) {
+  if (!j.태스크 || !j.out) return {};
+  const 태스크 = path.basename(path.dirname(j.out));
+  if (!/^[0-9a-f]{24}$/.test(태스크)) return {};
+  const 한도 = 쉼까닭(r) === '한도';
+  return { 태스크, ...(한도 ? { 꼴: '한도', 전송전: j.할일 === '보내기' && !r.보냄 && !fs.existsSync(표시경로(j.out)) } : {}) };
+}
+
 function 쓰임기록(줄, 계정, 이름, j, r, 역할 = '', 곳 = '') {
   try {
     fs.appendFileSync(path.join(path.dirname(차례경로()), 'gemini.아르곤웹.jsonl'),
-      `${JSON.stringify({ 때: new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }), 줄, 계정, 이름, ...(역할 ? { 역할 } : {}), ...(곳 ? { 곳 } : {}), 작업: j.이름, 할일: j.할일, 결과: r.결과, ...(곳 && r.꼴 ? { 꼴: r.꼴 } : {}), ...(r.동의 ? { 동의: r.동의 } : {}), ...(r.약관 ? { 약관: r.약관 } : {}) })}\n`);
+      `${JSON.stringify({ 때: new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }), 줄, 계정, 이름, ...(역할 ? { 역할 } : {}), ...(곳 ? { 곳 } : {}), 작업: j.이름, 할일: j.할일, 결과: r.결과, ...태스크기록(j, r), ...(곳 && r.꼴 ? { 꼴: r.꼴 } : {}), ...(r.동의 ? { 동의: r.동의 } : {}), ...(r.약관 ? { 약관: r.약관 } : {}) })}\n`);
   } catch { /* 기록 못 함 */ }
 }
 
@@ -1597,7 +1625,7 @@ async function 돌리기(jobs, o, 처음) {
         }
         if (k < 0) break;
         const j0 = 남은.splice(k, 1)[0];
-        const j = o.차례없이 ? j0 : { ...j0, ...줄자리(줄, j0, 서버) };
+        const j = o.차례없이 ? j0 : { ...j0, ...줄자리(줄, j0, 서버), ...(가족 ? { 등록: 가족.등록 } : {}) };
         if (!o.차례없이) 쓴공간.set(j.space, j.서버 || '');
         건 += 1;
         한일 += 1;
@@ -1982,7 +2010,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  태스크계정값, 태스크가족,
+  태스크계정값, 태스크가족, 태스크등록확인, 태스크기록,
   parseArgs, 작업만들기, 작업읽기, 작업문제, 작업경고, 할일정하기, 차례뒤할일, 줄이름, 페이지글, 판단머리, 결과가르기, 계정번호, 계정이름, 표시경로, 풀린표시경로, 종류, 칩이름, 그림셈,
   지시문읽기, 점검한편, 점검, 모호한좌우, 충돌표, 첨부한도, 지시문한도, 그림한도, 풀기기다림, 기본답분, 기본공간, 기본프로필, 페이지, 새답, 다시할일,
   글정규화, 대화아이디, 대화견주기, 보낸때, 표시계정, 표시풀까, 풀린기록, Gemini오류답, 빈답몸, 답파일글, 답파일몸, 오류답글, 오류답파일, 답있음, 올리기뒤기다림, 올리기끝상한초, 답대화, 표시읽기, 찾기정보, 표식붙이기, 표식길이, 이번표식,

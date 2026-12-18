@@ -47,8 +47,10 @@ function 자리확인(자리, 폴더) {
 // 가족 공유 화면과 대조한 계정만 이 PC에 등록한다. 줄 번호가 다른 계정으로 바뀌어도 넘기지 않는다.
 function 태스크인자(폴더, 표시) {
   const 파일 = path.join(폴더, 'family.json');
-  if (!자리확인(파일, false)) return ['--줄', 'a'];
-  const 등록 = JSON.parse(fs.readFileSync(파일, 'utf8'));
+  if (!자리확인(파일, false)) throw Error('가족 계정 설정이 없습니다. 보내지 않았습니다.');
+  let 등록;
+  try { 등록 = JSON.parse(fs.readFileSync(파일, 'utf8')); }
+  catch { throw Error('가족 계정 설정을 읽지 못했습니다. 보내지 않았습니다.'); }
   if (!Array.isArray(등록) || !등록.length ||
       등록.some(x => typeof x?.key !== 'string' || !/^[a-z]$/.test(x.key) || typeof x?.id !== 'string' || !/^[a-f0-9]{64}$/.test(x.id)) ||
       new Set(등록.map(x => x.key)).size !== 등록.length || new Set(등록.map(x => x.id)).size !== 등록.length) {
@@ -93,6 +95,9 @@ async function 분배({ 글, 회수, 미리보기 = false }, {
     if (!자리확인(표시, false) || !웹.대화아이디(웹.표시읽기(out)?.대화)) return { 상태: '확인필요', 번호, 사유: '기록된 대화 주소가 없어 다시 보내지 않았습니다.' };
   }
   if (!사용()) return { 상태: '로컬', 사유: '현재 환경에서 Gemini 웹을 사용할 수 없습니다.' };
+  if (!자리확인(path.join(폴더, 'family.json'), false)) {
+    return { 상태: 회수 ? '확인필요' : '로컬', ...(회수 ? { 번호 } : {}), 사유: '등록된 가족 계정 설정이 없습니다.' };
+  }
   const 계정인자 = 태스크인자(폴더, 회수 ? 웹.표시읽기(out) : null);
   if (!회수) {
     fs.mkdirSync(폴더, { recursive: true });

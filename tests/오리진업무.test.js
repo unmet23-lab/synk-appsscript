@@ -11,8 +11,9 @@ const 글 = '재고 10개에서 3개를 팔고 1개를 반품받았다. 남은 �
 const 주소 = 'https://gemini.google.com/u/2/app/abc0123456789def';
 const 사용 = () => true;
 
-function 임시(t) {
+function 임시(t, 등록 = false) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'origin-task-test-'));
+  if (등록) fs.writeFileSync(path.join(dir, 'family.json'), JSON.stringify([{ key: 'a', id: 웹.태스크계정값('testa') }]));
   t.after(() => fs.rmSync(dir, { force: true, recursive: true }));
   return dir;
 }
@@ -55,18 +56,63 @@ test('공개 과제만 받고 전송 전 미리보기, 웹을 못 쓰는 환경�
   assert.deepEqual(fs.readdirSync(폴더), []);
 });
 
+test('설정이 없을 때 기본 계정에 보내지 않고, 대기 중 명단 변경 시 기존 요청을 막는다', async t => {
+  const 폴더 = 임시(t);
+  const 설정 = path.join(폴더, 'family.json');
+  const r = await 분배({ 글 }, { 폴더, 사용, 실행: () => assert.fail() });
+  assert.equal(r.상태, '로컬');
+  assert.deepEqual(fs.readdirSync(폴더), []);
+  const 등록 = ['a', 'd'].map(key => ({ key, id: 웹.태스크계정값('test' + key) }));
+  const 확인 = (목록, 읽기 = false) => 웹.태스크등록확인(fs.promises, 설정, 목록, 읽기);
+  const 쓰기 = 목록 => fs.writeFileSync(설정, JSON.stringify(목록));
+  assert.equal(await 확인(등록), false);
+  쓰기(등록);
+  const 인자 = 태스크인자(폴더);
+  const 가족 = 웹.태스크가족(인자[1].split(','), 인자[3]);
+  assert.equal(await 확인(가족.등록), true);
+  const 일 = { ...웹.작업만들기(작업내용(글, 'a'.repeat(24)), 폴더, '업무'), 등록: 가족.등록, 줄: 'gemini-d' };
+  const 페이지 = 모드 => JSON.parse(웹.페이지글(일, 4, 모드).split('\n')[0].split(' = ')[1].slice(0, -1));
+  assert.deepEqual(페이지('보내기').등록, 등록);
+  assert.deepEqual(페이지('읽기').등록, [등록[1]]);
+  쓰기([등록[1]]);
+  assert.equal(await 확인(등록), false);
+  assert.equal(await 확인([등록[0]], true), false);
+  assert.equal(await 확인([등록[1]], true), true);
+  쓰기([...등록].reverse());
+  assert.equal(await 확인(등록), false);
+  쓰기([등록[1], 등록[1]]);
+  assert.equal(await 확인([등록[1]], true), false);
+  fs.writeFileSync(설정, '{');
+  assert.equal(await 확인(등록), false);
+});
+
+test('실제 한도 문구만 기록하고 보내기 이후와 서버 오류, 다른 웹 작업을 구별한다', t => {
+  const 번호 = 'c'.repeat(24);
+  const out = path.join(임시(t), 번호, '답.md');
+  fs.mkdirSync(path.dirname(out));
+  const 일 = { 태스크: true, 할일: '보내기', out };
+  const 한도 = { 결과: '멈춤', 까닭: '태스크 사용량 한도 도달' };
+  assert.deepEqual(웹.태스크기록(일, 한도), { 태스크: 번호, 꼴: '한도', 전송전: true });
+  assert.equal(웹.태스크기록(일, { ...한도, 보냄: true }).전송전, false);
+  fs.writeFileSync(웹.표시경로(out), '{}');
+  assert.equal(웹.태스크기록(일, 한도).전송전, false);
+  assert.deepEqual(웹.태스크기록(일, { 결과: '멈춤', 까닭: '계정 확인 필요' }), { 태스크: 번호 });
+  assert.deepEqual(웹.태스크기록(일, { 결과: 'Gemini 오류', 까닭: '오류가 발생했습니다' }), { 태스크: 번호 });
+  assert.deepEqual(웹.태스크기록({ ...일, 태스크: false }, 한도), {});
+});
+
 test('웹 대기열로 한 번 전송하고 답이 사라진 경우 같은 번호로만 회수한다. 완료 답은 양쪽 세션이 다시 읽는다', async t => {
-  const 폴더 = 임시(t), 호출 = [];
+  const 폴더 = 임시(t, true), 호출 = [];
   const 실행 = async ({ 인자, 작업파일 }) => {
     const j = 웹.작업읽기(작업파일);
     assert.deepEqual(웹.작업문제(j), []);
     assert.equal(j.태스크, true);
     assert.deepEqual(j.files, []);
-    assert.deepEqual(인자.slice(2), [작업파일, '--역할', '기본', '--줄', 'a']);
+    assert.deepEqual(인자.slice(2), [작업파일, '--역할', '기본', '--줄', 'a', '--태스크대조', 웹.태스크계정값('testa')]);
     호출.push(인자[1]);
     const id = path.basename(path.dirname(작업파일));
     assert.ok(j.prompt.includes('END-' + id));
-    if (호출.length === 1) fs.writeFileSync(웹.표시경로(j.out), JSON.stringify({ 대화: 주소, 표식: 'abcdef01' }));
+    if (호출.length === 1) fs.writeFileSync(웹.표시경로(j.out), JSON.stringify({ 대화: 주소, 표식: 'abcdef01', 줄: 'gemini-a', 계정이름: 'testa' }));
     else 답쓰기(j.out, id);
     return { 꼬리: '' };
   };
@@ -79,7 +125,7 @@ test('웹 대기열로 한 번 전송하고 답이 사라진 경우 같은 번�
 });
 
 test('전송이 불확실하거나 권한 창, 한도가 있으면 다시 보내거나 API에 맡기지 않는다', async t => {
-  const 폴더 = 임시(t);
+  const 폴더 = 임시(t, true);
   for (const [꼬리, 상태] of [['권한 창', '확인필요'], ['사용량 한도', '로컬'], ['끊김', '확인필요']]) {
     let n = 0;
     const 실행 = async ({ 작업파일 }) => {
@@ -95,7 +141,7 @@ test('전송이 불확실하거나 권한 창, 한도가 있으면 다시 보내
 });
 
 test('요청 번호가 다르거나 비었거나 Gemini 밖의 답은 완료로 보지 않는다', async t => {
-  const 폴더 = 임시(t);
+  const 폴더 = 임시(t, true);
   for (const [번호, 답, URL] of [['다른번호'], [null, ''], [null, '결과', 'https://example.org/']]) {
     const 실행 = async ({ 작업파일 }) => {
       답쓰기(웹.작업읽기(작업파일).out, 번호 || path.basename(path.dirname(작업파일)), 답, URL);
@@ -142,10 +188,10 @@ test('원래의 채팅을 유지하고 태스크 요청에서 파일과 동의, 
 });
 
 test('작업 기록 변조로 회수 때 파일이 추가되면 브라우저를 열지 않는다', async t => {
-  const 폴더 = 임시(t);
+  const 폴더 = 임시(t, true);
   const 실행 = async ({ 작업파일 }) => {
     const j = 웹.작업읽기(작업파일);
-    fs.writeFileSync(웹.표시경로(j.out), JSON.stringify({ 대화: 주소 }));
+    fs.writeFileSync(웹.표시경로(j.out), JSON.stringify({ 대화: 주소, 줄: 'gemini-a', 계정이름: 'testa' }));
     fs.writeFileSync(작업파일, JSON.stringify({ ...j, files: ['다른파일'] }));
     return {};
   };

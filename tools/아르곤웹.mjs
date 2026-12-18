@@ -556,7 +556,7 @@ const 첫화면 = async () => {
   // sorry 화면에서는 입력창이 영영 안 뜬다 — 바퀴마다 주소부터 본다(11-07 확인 차례가 sorry 화면에서 이 고리를 다 돌며 a 줄을 26분 쥠)
   for (let i = 0; i < 45; i++) { await page.waitForTimeout(2000); if (/sorry/.test(await page.url().catch(() => ""))) break; s = await state().catch(() => ({ mode: "", len: -1, limit: false })); if (s.mode || s.len >= 0) break; }
   if (/sorry/.test(await page.url())) await fail("로봇 확인 화면(sorry) — 멈춤, 유호님 손", "멈춤");
-  if (s.limit && mode !== "읽기") await fail("사용량 한도 문구가 보임", "멈춤");
+  if (!J.태스크 && s.limit && mode !== "읽기") await fail("사용량 한도 문구가 보임", "멈춤");
   await 위치창닫기();
   // 계정 확인 — 로그인이 바뀌면 /u/ 순번도 바뀐다(11-07 ego 프로필 교체). 계정 표시는 입력창보다 늦게 뜰 수 있어 10초까지 본다.
   const whoNow = () => page.evaluate(() => [...document.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label")).filter((t) => /@/.test(t)).join(" | ")).catch(() => "");
@@ -564,6 +564,7 @@ const 첫화면 = async () => {
   for (let i = 0; i < 5 && !/@/.test(who); i++) { await page.waitForTimeout(2000); who = await whoNow(); }
   if (!J.태스크) log({ step: "account", u, account: account || null, profile, who: who.replace(/\s+/g, " ").slice(0, 120) });
   if (J.태스크 && (!account || !who.toLowerCase().split(/[\s()<>]+/).includes(account.toLowerCase() + "@gmail.com"))) await fail("태스크 계정 확인 필요", "멈춤");
+  if (J.태스크 && s.limit && mode !== "읽기") await fail("태스크 사용량 한도 도달", "멈춤");
   if (account && !who.includes(`${account}@`)) await fail(`계정이 ${account}가 아님(/u/${u} · 공간 ${space}): ${who.replace(/\s+/g, " ").slice(0, 120) || "계정 표시 없음 — 로그아웃 화면일 수 있다"}`, "멈춤");
   return s;
 };
@@ -738,6 +739,12 @@ const 사이드바에서읽기 = async (markId, claimed) => {
   }
 };
 
+const 등록확인 = async () => {
+  if (J.태스크 && !await 태스크등록확인(fs, J.등록위치, J.등록, mode === "읽기")) {
+    await fail("태스크 가족 계정 확인 필요. 등록이 바뀌거나 사라짐", "멈춤");
+  }
+};
+await 등록확인();
 if (mode === "읽기") {
   // ① 보낸 대화가 남은 탭을 찾아 화면만 읽는다 — 주소를 옮기거나 새로 고치지 않는다(10-27 대화가 사라짐).
   // 지시문 전체 · 그림 수가 맞는 탭만, 이 묶음의 다른 작업이 쓴 대화(claimed)는 빼고. 같은 지시문 탭이 여럿이면 표시의 대화 주소로 고르고, 못 고르면 헷갈림.
@@ -989,6 +996,12 @@ if (mode === "읽기") {
     }
     if (J.태스크 && s.limit) await fail("태스크 사용량 한도 도달", "멈춤");
     if (J.태스크 && (!OK(s.mode) || s.chips || await 태스크상태() !== "선택")) await fail("보내기 직전 태스크, 카본, 첨부 없음 확인 실패", "멈춤");
+    if (J.태스크) {
+      await 등록확인();
+      const 본인 = await page.evaluate(id => [...document.querySelectorAll('[aria-label*="Google 계정"], [aria-label*="Google Account"]')]
+        .some(e => e.getAttribute("aria-label").toLowerCase().split(/[\s()<>]+/).includes(id + "@gmail.com")), account.toLowerCase());
+      if (!본인) await fail("보내기 직전 태스크 계정 확인 필요", "멈춤");
+    }
     // 올리기 마감을 넘겼으면 표시를 쓰지 않고 그만둔다(감시가 이미 탭을 닫았을 수 있다). 이 검사와 「누름」 사이에는 await가 없어 감시가 끼어들지 못한다
     if (넘김 || (upDeadline && Date.now() > upDeadline)) await fail("올리기 마감을 넘겨 보내지 않는다(표시 안 씀) — 다시 돌려도 된다", "올리기넘김");
     누름 = true;
