@@ -735,13 +735,14 @@ function solioMentor(){return solioMentorService??=require('./solio-mentor.cjs')
   fetcher:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,current:()=>officeLoginOf(accountStatus()),baseUrl:authConfig?.accountApiUrl?authConfig.accountApiUrl+'/functions/v1':null,
   apiKey:authConfig?.publishableKey||null,bizplanSnapshot:account=>solioBizplan().snapshot(account),onChanged:()=>sendDesktop('synk:solio-mentor-changed')});}
 function solioMentorCall(work){return solioBizplanCall((_bizplan,account)=>work(solioMentor(),account));}
-// 솔리오 「피드백 · 문의」(12-02): 앱 판과 계정은 본체가 붙인다. 화면이 건네는 것은 번호 · 종류 · 글과 화면이 보인 계정 번호뿐이다(solio-feedback.cjs)
+// 솔리오 「피드백 · 문의」(12-02): 앱 판과 계정은 본체가 붙인다. 화면이 건네는 것은 번호 · 종류 · 글과 화면이 보인 계정 번호, 그리고 본체가 다시 그린 화면 사진뿐이다(solio-feedback.cjs, 12-18)
 let solioFeedbackService=null;
 function solioFeedback(){if(!solioFeedbackService)solioFeedbackService=createSolioFeedback({version:app.getVersion(),getAccessToken:()=>auth.getAccessToken(),
+  images:{fromBuffer:bytes=>require('electron').nativeImage.createFromBuffer(bytes)},
   fetcher:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,
   current:()=>{const status=accountStatus(),id=status?.signedIn===true?status.account?.synk_user_id:null;return typeof id==='string'&&id?{id,generation:status.sessionGeneration}:null;}});return solioFeedbackService;}
 function trackSolioServiceResult(scope,startOwner,result){
-  const record=res=>{if(res&&res.ok===false&&typeof res.code==='string'&&!['LAUNCHER_ONLY','ACCOUNT_CHANGED','AUTH_CHANGED','SIGN_IN_REQUIRED','CANCELLED','BUSY','VALUE'].includes(res.code))recordSolioErrorCode(`${scope}:${res.code}`,startOwner);return res;};
+  const record=res=>{if(res&&res.ok===false&&typeof res.code==='string'&&!['LAUNCHER_ONLY','ACCOUNT_CHANGED','AUTH_CHANGED','SIGN_IN_REQUIRED','CANCELLED','BUSY','VALUE','SHOT_TYPE','SHOT_BIG'].includes(res.code))recordSolioErrorCode(`${scope}:${res.code}`,startOwner);return res;};
   return result&&typeof result.then==='function'?result.then(record,err=>{recordSolioErrorCode(`${scope}:${typeof err?.code==='string'?err.code:'ERROR'}`,startOwner);throw err;}):record(result);
 }
 function solioFeedbackCall(work){return runtime.clientId!=='platform'||smoke?{ok:false,code:'LAUNCHER_ONLY'}:trackSolioServiceResult('feedback',solioErrorOwnerKey(),work(solioFeedback()));}
@@ -2190,6 +2191,9 @@ function createWindow(){
     'synk:solio-mentor-act':(action,args)=>{const value=typeof action==='string'?require('./solio-mentor.cjs').mentorArgs(action,args):null;return value?solioMentorCall((service,account)=>service.act(account,action,value)):{ok:false,code:'VALUE'};},
     'synk:solio-feedback-snapshot':()=>solioFeedbackCall(service=>service.snapshot()),
     'synk:solio-feedback-send':input=>solioFeedbackCall(service=>service.send(input)),
+    // 피드백 창을 열기 직전의 이 창 화면 한 장(창 안만 찍는다. 다른 앱과 바탕화면은 찍지 않는다)과, 손님이 붙인 그림을 보낼 꼴로 다시 그리기
+    'synk:solio-feedback-capture':()=>solioFeedbackCall(service=>service.capture(()=>window.webContents.capturePage())),
+    'synk:solio-feedback-shot':input=>solioFeedbackCall(service=>service.shot(input)),
     // 솔리오 「SYNK 서재」(12-07): 서재 읽기 · 주문 · 홈페이지 주문 연결 · 정해진 주소 열기
     'synk:solio-starter-run':input=>solioStarterRun(input),
     'synk:solio-books-snapshot':()=>solioBooksCall(service=>service.snapshot()),

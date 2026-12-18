@@ -1,7 +1,7 @@
 import {createHash,createHmac,randomUUID,timingSafeEqual} from 'node:crypto';
 import {WEBSITE_INQUIRY_FORM_ID} from './website-inquiry-google.mjs';
 import {websiteInquiryRegistration,summarizeWebsiteRegistrations} from './website-inquiry-registration.mjs';
-import {pruneSolioFeedbackSends,receiveSolioFeedback,SOLIO_FEEDBACK_SOURCE} from './solio-feedback.mjs';
+import {eraseSolioFeedbackShots,pruneSolioFeedbackSends,readSolioFeedbackShot,receiveSolioFeedback,SOLIO_FEEDBACK_SOURCE} from './solio-feedback.mjs';
 import {DEPARTMENT_DRAFTS,FAQ_DRAFTS} from './cs-triage.mjs';
 import {directInquiryCandidate,directRetentionPeriod,eligibleFact,formInquiryCandidate,formInquiryChannel,funnelPeriod,funnelSummary,mergeSalesCounts,salesContribution,normalizeSalesOutcome,salesOutcomeView} from './website-inquiry-funnel.mjs';
 
@@ -156,6 +156,13 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       run,items,registrations:summarizeWebsiteRegistrations(items),draftOnly:true,categories:CATEGORIES.map(row=>({id:row.id,label:row.label})),canConfigure:true};
   }
   function get(user,id,context={}){current(user,context);const row=store.get(ROWS,id);if(!row)throw fail('INQUIRY_NOT_FOUND','문의 기록을 찾지 못했어요. 새로 읽어 주세요.',404);return snapshot(row);}
+  // 솔리오 글에 함께 온 화면 사진 한 장(JPG 바이트). 관리자만 읽는다
+  function shot(user,id,n,context={}){
+    current(user,context);
+    const row=store.get(ROWS,id),bytes=fromSolio(row)&&Number.isInteger(n)?readSolioFeedbackShot(store,id,n):null;
+    if(!bytes)throw fail('INQUIRY_SHOT_NOT_FOUND','화면 사진을 찾지 못했어요. 새로 읽어 주세요.',404);
+    return bytes;
+  }
   function sales(user,id,input,context={},changePurpose=false){
     user=current(user,context);
     let scrubbed=false,reclassifyRow=null;
@@ -362,8 +369,9 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
           store.remove(ROWS,id);store.put(ERASED,id,{id,erasedAt});
           // 고객응대관 분류 메타 · 접수 확인 기록도 같은 거래에서 지운다.
           if(typeof onErased==='function')onErased(id);
-          // 솔리오 글: 같은 글로 이어 둔 번호(solio-feedback.mjs aliases)로 다시 와도 되살아나지 않게 한다.
+          // 솔리오 글: 같은 글로 이어 둔 번호(solio-feedback.mjs aliases)로 다시 와도 되살아나지 않게 한다. 함께 온 화면 사진도 같은 거래에서 지운다.
           for(const alias of row.aliases||[])store.put(ERASED,alias,{id:alias,erasedAt,of:id});
+          if(fromSolio(latest))eraseSolioFeedbackShots(store,id);
           return {done:true};
         }));
         if(tx.done)break;
@@ -660,5 +668,5 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     return legacy.length;
   });
   if(secure(migrateClosed))cleanWal(true);
-  return {workspace,get,verify,configure,update,sales,funnel,checkErase,erase,receiveSolio,tick,health,close};
+  return {workspace,get,shot,verify,configure,update,sales,funnel,checkErase,erase,receiveSolio,tick,health,close};
 }

@@ -366,6 +366,22 @@ test('erasing a Solio note never mentions a Google original or a task',()=>{
   assert.match(erase,/글 · 계정 번호 · 앱 버전을 지워요/);assert.doesNotMatch(erase,/Google 원본|함께 지워요/);assert.match(erase,/data-wi-action="erase"[^>]*>지우기</);
 });
 
+test('a Solio note with screen pictures lists them by count, shows small pictures under the text and names them when erasing, never carrying picture data',()=>{
+  const f=fixture(),view=data(),row=solioRow('new',{shots:[{n:0,bytes:54000},{n:1,bytes:2048}]});view.items=[row,solioRow('new',{id:'c'.repeat(64)})];f.api.state.data=view;f.api.select(row.id);
+  const html=f.api.panel(),id='b'.repeat(64);
+  assert.match(html,/계정 11111111 · 사진 2장 · /,'the list row says how many pictures came');
+  assert.equal((html.match(/data-wi-shot="/g)||[]).length,2);
+  assert.match(html,new RegExp('<button type="button" class="wi-shot" data-wi-shot="0" aria-label="화면 사진 1 크게 보기"><img src="/api/website-inquiries/'+id+'/shots/0" alt="" loading="lazy" decoding="async"><span>사진 1 · 53KB</span>'));
+  assert.match(html,/<span>사진 2 · 2KB<\/span>/);
+  assert.match(html,/<span class="mt-sum">[^<]*· 사진 2장<\/span>/,'the folded text section says pictures came too');
+  f.api.state.erasure={id:row.id,revision:1,google:'none',task:null,isTest:false,expiresAt:'2026-12-02T03:10:00Z',token:'t'};
+  assert.match(f.api.panel(),/글 · 계정 번호 · 앱 버전과 화면 사진 2장을 지워요/);
+  f.api.select('c'.repeat(64));f.api.state.erasure=null;
+  const whole=f.api.panel(),plain=whole.slice(whole.indexOf('<div class="mt-detail">'));assert.ok(plain.length<whole.length);
+  assert.doesNotMatch(plain,/data-wi-shot=|화면 사진 \d|사진 \d장/,'a note without pictures shows none');
+  const odd=solioRow('new',{id:'d'.repeat(64),shots:[{n:7,bytes:1},{n:'0',bytes:1},null]});view.items=[odd];f.api.select(odd.id);
+  assert.doesNotMatch(f.api.panel(),/data-wi-shot=/,'only picture numbers 0 to 2 become pictures');
+});
 test('every sentence the inquiry screen writes itself is in the polite 해요 style',()=>{
   const f=fixture(),states=[data(),{...data(),settings:{enabled:false,revision:1,intervalMinutes:5},connection:{configured:true,formId:'form-id'},run:{status:'paused',lastSuccessAt:null}},{...data(),settings:{enabled:true,revision:1,intervalMinutes:5},connection:{configured:true,formId:'form-id'},run:{status:'ready',lastSuccessAt:'2026-10-21T01:05:00Z'}}];
   for(const status of ['new','reviewing','replied','closed'])states.push({...states[2],items:[inquiry('x-'+status,status)]},{...states[2],items:[solioRow(status)]});

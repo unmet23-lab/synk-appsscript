@@ -890,12 +890,17 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       onChanged:callback=>subscribe('synk:solio-design-changed',callback),
     });
   })(),
-  // 솔리오 「피드백 · 문의」(12-02): 앱 판과 계정 번호를 받고, 보낼 때는 번호 · 종류 · 글 · 화면이 보인 계정 번호만 건넌다(본체 solio-feedback.cjs가 다시 거른다)
+  // 솔리오 「피드백 · 문의」(12-02): 앱 판과 계정 번호를 받고, 보낼 때는 번호 · 종류 · 글 · 화면이 보인 계정 번호와 고른 사진(세 장까지, 본체가 다시 그린 JPG)만 건넨다(본체 solio-feedback.cjs가 다시 거른다).
+  // 사진(12-18): 창을 열 때 이 창 화면 한 장을 찍고(capture), 손님이 붙인 그림 하나(25MB까지)를 보낼 꼴로 다시 그린다(shot)
   solioFeedback:Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:solio-feedback-snapshot'),
-    send:input=>{const {requestId,kind,text,account}=input&&typeof input==='object'?input:{};
+    capture:()=>ipcRenderer.invoke('synk:solio-feedback-capture'),
+    shot:input=>{const bytes=input&&typeof input==='object'?input.bytes:null,size=bytes&&(bytes instanceof ArrayBuffer||ArrayBuffer.isView(bytes))?bytes.byteLength:0;
+      return size>0&&size<=26214400?ipcRenderer.invoke('synk:solio-feedback-shot',{bytes}):Promise.resolve({ok:false,code:size>26214400?'SHOT_BIG':'SHOT_TYPE'});},
+    send:input=>{const {requestId,kind,text,account,shots=[]}=input&&typeof input==='object'?input:{};
       return [requestId,kind,text,account].every(v=>typeof v==='string')&&['idea','bug','question'].includes(kind)&&requestId.length<=40&&account.length<=40&&text.length<=2000
-        ?ipcRenderer.invoke('synk:solio-feedback-send',{requestId,kind,text,account}):Promise.resolve({ok:false,code:'VALUE'});},
+        &&Array.isArray(shots)&&shots.length<=3&&shots.every(v=>typeof v==='string'&&v.length<=1200000)
+        ?ipcRenderer.invoke('synk:solio-feedback-send',{requestId,kind,text,account,...(shots.length?{shots:[...shots]}:{})}):Promise.resolve({ok:false,code:'VALUE'});},
   }),
   // 솔리오 「SYNK 서재」(12-07): 서재 읽기 · 주문 · 홈페이지 주문 연결 · 정해진 주소 열기. 정해진 칸만 다시 만들어 건넌다(본체 solio-books.cjs가 다시 거른다)
   solioStarter:Object.freeze({run(input){

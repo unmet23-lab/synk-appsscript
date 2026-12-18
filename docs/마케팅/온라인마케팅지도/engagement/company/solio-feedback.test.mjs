@@ -10,7 +10,7 @@ import { Store } from './store.mjs';
 import { createCompanyApp } from './server.mjs';
 import { createWebsiteInquiryService } from './website-inquiry-service.mjs';
 import { createNativeBearerIdentity, NATIVE_ENTRY_IDENTITY } from './entry-destinations.mjs';
-import { createSolioFeedback, solioFeedbackClassification, solioFeedbackNumber, solioFeedbackRowId, SOLIO_FEEDBACK_PATH } from './solio-feedback.mjs';
+import { createSolioFeedback, solioFeedbackClassification, solioFeedbackDigest, solioFeedbackNumber, solioFeedbackRowId, solioFeedbackShot, SOLIO_FEEDBACK_LIMITS, SOLIO_FEEDBACK_PATH, SOLIO_FEEDBACK_SHOTS, SOLIO_FEEDBACK_SHOT_SIZES } from './solio-feedback.mjs';
 
 // 자료는 모두 지어낸 것이다
 const ALICE = '11111111-1111-4111-8111-111111111111', BOB = '22222222-2222-4222-8222-222222222222';
@@ -18,6 +18,8 @@ const TEXT = '원클릭을 누르면 글이 겹쳐 보여요. 지어낸 시험 �
 const R1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1', R2 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
 const input = (patch = {}) => ({ requestId: R1, kind: 'bug', text: TEXT, appVersion: '0.5.23', ...patch });
 const admin = { id: 'admin', role: 'admin', name: '합성 관리자', active: true };
+// 앱 본체가 다시 그려 보내는 JPG의 꼴(시작 FFD8FF, 끝 FFD9)만 갖춘 합성 바이트
+const jpeg = (size = 2048, fill = 7) => { const b = Buffer.alloc(size, fill); b[0] = 0xff; b[1] = 0xd8; b[2] = 0xff; b[size - 2] = 0xff; b[size - 1] = 0xd9; return b; };
 
 function plainReader() {
   const calls = [];
@@ -104,7 +106,7 @@ test('본문 크기를 넘기면 413, 읽지 못하면 400, 주소마다 분당 
   const sizes = [];
   const big = route({ body: (req, options) => { sizes.push(options); throw Object.assign(new Error('big'), { status: 413 }); } });
   assert.equal((await big.call({})).error.code, 'TEXT_TOO_LONG');
-  assert.deepEqual(sizes[0], { maxBytes: 16384, maxChars: 16384 });
+  assert.deepEqual(sizes[0], { maxBytes: 3700000, maxChars: 3700000 }, '사진 세 장과 글이 함께 들어가는 크기(12-18)');
   const broken = route({ body: () => { throw new Error('utf8'); } });
   assert.equal((await broken.call({})).status, 400);
   const s = route();
@@ -334,7 +336,7 @@ test('종류마다 관리자에게 보일 글이 있다', () => {
   }
 });
 
-test('실제 회사 서버: 로그인 토큰의 계정으로만 저장되고, 동시에 두 번 보내도 한 줄이다', async t => {
+test('실제 회사 서버: 로그인 토큰의 계정으로만 저장되고, 동시에 두 번 보내도 한 줄이다. 화면 사진은 관리자만 한 장씩 읽는다', async t => {
   const origin = 'https://company.example.test', issuer = NATIVE_ENTRY_IDENTITY.issuer, sessionId = '33333333-3333-4333-8333-333333333333', subject = '44444444-4444-4444-8444-444444444444';
   const config = { issuer, accountApiUrl: issuer + '/functions/v1/synk-account', publishableKey: 'sb_publishable_synthetic_fixture', clientId: 'customer-browser-fixture', redirectUri: origin + '/api/customer/synk-id/callback' };
   const directory = await mkdtemp(join(tmpdir(), 'synk-solio-feedback-http-')), stamp = Date.now();
@@ -390,6 +392,86 @@ test('실제 회사 서버: 로그인 토큰의 계정으로만 저장되고, �
   assert.equal(seen.items.length, 2);
   assert.ok(seen.items.every(item => item.classification.label === '솔리오 고장' && item.message === TEXT));
   assert.equal((await view(staff)).status, 403);
+  // 화면 사진: 세 장(한 장 900,000바이트)도 한 번에 들어가고, 관리자만 한 장씩 JPG로 읽는다. 목록에는 장수와 크기만 있다
+  const big = [jpeg(900000, 1), jpeg(900000, 2), jpeg(4096, 3)];
+  const withShots = await post(input({ requestId: R2, text: '사진과 함께 보내는 합성 글', shots: big.map(b => b.toString('base64')) }));
+  assert.equal(withShots.status, 200);
+  const listed = (await (await view(user)).json()).items.find(item => item.receiptNo === withShots.data.receipt.no);
+  assert.deepEqual(listed.shots, [{ n: 0, bytes: 900000 }, { n: 1, bytes: 900000 }, { n: 2, bytes: 4096 }]);
+  const picture = async (who, n, id = listed.id) => fetch(base + '/api/website-inquiries/' + id + '/shots/' + n, { headers: { Cookie: 'synk_company_session=' + app.store.mint('session', who.id, { csrfToken: 'x' }, 10) } });
+  const first = await picture(user, 0);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('content-type'), 'image/jpeg');
+  assert.equal(first.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(first.headers.get('cache-control'), 'no-store');
+  assert.ok(Buffer.from(await first.arrayBuffer()).equals(big[0]));
+  assert.ok(Buffer.from(await (await picture(user, 2)).arrayBuffer()).equals(big[2]));
+  assert.equal((await picture(staff, 0)).status, 403);
+  assert.equal((await picture(user, 0, seen.items[0].id)).status, 404, '사진 없이 온 글');
+  assert.equal((await post(input({ requestId: '99999999-9999-4999-8999-999999999999', shots: ['bm90IGEgcGljdHVyZQ=='] }))).data.error.code, 'INVALID_SHOT');
   for (const name of Object.keys(real)) console[name] = real[name];
   assert.doesNotMatch(logged.join('\n'), /가나다|11111111-1111|22222222-2222/);
+});
+
+test('화면 사진은 선택 칸이다: JPG 한 장에서 세 장까지만 받고, 틀리면 400 INVALID_SHOT이다', async () => {
+  const s = route();
+  const one = await s.call(input({ shots: [jpeg().toString('base64')] }));
+  assert.equal(one.status, 200);
+  assert.equal(s.seen.at(-1).shots.length, 1);
+  assert.ok(s.seen.at(-1).shots[0].equals(jpeg()));
+  assert.equal(Object.hasOwn((await s.call(input()), s.seen.at(-1)), 'shots'), false, '사진이 없으면 칸도 없다');
+  const png = Buffer.from('89504e470d0a1a0a0000', 'hex');
+  for (const shots of ['x', [], [jpeg(), jpeg(), jpeg(), jpeg()].map(b => b.toString('base64')), ['not base64!'], ['abc'], [png.toString('base64')], [jpeg(SOLIO_FEEDBACK_LIMITS.shotBytes + 1).toString('base64')], [Buffer.concat([jpeg(), Buffer.from([0])]).toString('base64')], [42]])
+    assert.equal((await s.call(input({ shots }))).error?.code, 'INVALID_SHOT', JSON.stringify(shots).slice(0, 60));
+  assert.equal((await s.call({ ...input({ shots: [jpeg().toString('base64')] }), extra: 1 })).error.code, 'INVALID_INPUT', '다른 칸은 사진과 함께여도 받지 않는다');
+  assert.equal(solioFeedbackShot(jpeg(SOLIO_FEEDBACK_LIMITS.shotBytes).toString('base64'))?.length, SOLIO_FEEDBACK_LIMITS.shotBytes);
+  let asked = null;
+  await route({ body: (req, options) => { asked = options; return req.payload; } }).call(input());
+  assert.ok(asked.maxBytes >= 3 * Math.ceil(SOLIO_FEEDBACK_LIMITS.shotBytes / 3) * 4 + 16384, '세 장과 글이 함께 들어가는 본문 크기');
+});
+
+test('사진은 줄과 따로 암호화해 두고, 목록에는 장수와 크기만 간다. 같은 글인지는 사진까지 본다', async t => {
+  const f = await service(t);
+  const shots = [jpeg(3000, 1), jpeg(5000, 2)];
+  const first = f.receive({ shots });
+  assert.equal(first.duplicate, false);
+  const row = f.rows()[0];
+  assert.deepEqual(f.store.decrypt(row.payload).shots, [{ n: 0, bytes: 3000 }, { n: 1, bytes: 5000 }]);
+  const docs = f.store.all(SOLIO_FEEDBACK_SHOTS);
+  assert.deepEqual(docs.map(d => [d.of, d.n, d.bytes]), [[row.id, 0, 3000], [row.id, 1, 5000]]);
+  assert.ok(docs.every(d => !JSON.stringify(d).includes(shots[0].toString('base64').slice(0, 40))), '그림은 암호화한 칸에만 있다');
+  assert.deepEqual(f.store.all(SOLIO_FEEDBACK_SHOT_SIZES).map(d => [d.of, d.n, d.bytes, Object.keys(d).length]), [[row.id, 0, 3000, 3], [row.id, 1, 5000, 3]], '크기는 그림 없이 따로 센다');
+  const item = f.inquiries.workspace(admin).items[0];
+  assert.deepEqual(item.shots, [{ n: 0, bytes: 3000 }, { n: 1, bytes: 5000 }]);
+  assert.ok(!JSON.stringify(item).includes(shots[0].toString('base64').slice(0, 40)), '목록에는 그림이 실리지 않는다');
+  assert.ok(f.inquiries.shot(admin, row.id, 1).equals(shots[1]));
+  assert.throws(() => f.inquiries.shot({ id: 'member' }, row.id, 0), error => error.status === 403);
+  assert.throws(() => f.inquiries.shot(admin, row.id, 2), error => error.status === 404);
+  // 다시 보내기(같은 번호, 같은 사진)는 처음 영수증, 같은 번호에 다른 사진은 거절
+  assert.equal(f.receive({ shots }).duplicate, true);
+  assert.throws(() => f.receive({ shots: [shots[0]] }), error => error.status === 409);
+  // 새 번호로 같은 글과 같은 사진은 앞 줄에 잇고, 같은 글이라도 사진이 다르면 새 줄이다
+  assert.equal(f.receive({ requestId: R2, shots }).duplicate, true);
+  assert.equal(f.receive({ requestId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3', shots: [jpeg(3000, 9)] }).duplicate, false);
+  assert.equal(f.rows().length, 2);
+  // 사진이 없으면 같은 글 판정은 사진 전과 같다
+  assert.equal(solioFeedbackDigest(f.store, ALICE, 'bug', TEXT), solioFeedbackDigest(f.store, ALICE, 'bug', TEXT, []));
+});
+
+test('관리자가 글을 지우면 사진도 같은 거래에서 지워지고, 쌓인 사진이 가득 차면 사진이 있는 글만 507 SHOT_FULL이다', async t => {
+  const f = await service(t);
+  f.receive({ shots: [jpeg(4000)] });
+  const item = f.inquiries.workspace(admin).items[0];
+  const check = await f.inquiries.checkErase(admin, item.id, { revision: item.revision });
+  f.inquiries.erase(admin, item.id, { revision: item.revision, token: check.erasure.token });
+  assert.equal(f.store.all(SOLIO_FEEDBACK_SHOTS).length, 0);
+  assert.equal(f.store.all(SOLIO_FEEDBACK_SHOT_SIZES).length, 0);
+  assert.throws(() => f.inquiries.shot(admin, item.id, 0), error => error.status === 404);
+  // 합은 크기 문서로만 센다: 사진 본문 문서가 커도(여기서는 크기 칸이 틀린 문서) 합에 들지 않는다
+  f.store.put(SOLIO_FEEDBACK_SHOTS, 'stray.0', { of: 'stray', n: 0, bytes: SOLIO_FEEDBACK_LIMITS.storedShotBytes, payload: '' });
+  assert.equal(f.receive({ requestId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4', text: '크기 문서만 센다', shots: [jpeg(2000, 3)] }).duplicate, false);
+  f.store.put(SOLIO_FEEDBACK_SHOT_SIZES, 'filler.0', { of: 'filler', n: 0, bytes: SOLIO_FEEDBACK_LIMITS.storedShotBytes - 1000 });
+  assert.throws(() => f.receive({ requestId: R2, text: '사진이 넘치는 글', shots: [jpeg(2000)] }), error => error.status === 507 && error.code === 'SHOT_FULL');
+  assert.equal(f.rows().length, 1, '받지 않은 글은 줄도 없다');
+  assert.equal(f.receive({ requestId: R2, text: '사진이 넘치는 글' }).duplicate, false, '사진을 빼면 받는다');
 });

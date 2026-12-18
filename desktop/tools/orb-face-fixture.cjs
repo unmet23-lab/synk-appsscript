@@ -18,6 +18,8 @@ let bizplan=null;const bizplanListeners=new Set();
 const bizplanEmpty=()=>({ok:true,consent:null,free:{limit:3,used:0,left:3},ready:true,freeError:null,maxChars:50000,busy:null,pending:null,notice:null,saved:null,view:null});
 // 솔리오 「피드백 · 문의」(main.cjs synk:solio-feedback-*). 바깥으로 나가지 않고 보낸 값만 적는다. 답은 setFeedback으로 정하고, 정하지 않으면 받은 것으로 답한다
 let feedbackAnswers=[],feedbackHold=null;const feedbackSends=[];
+// 피드백 사진(12-18): 찍기의 답(시험이 실제 본체 solio-feedback.cjs로 찍어 건넨다), 붙인 그림의 답, 찍기 붙잡기. shotsIn은 다리가 받은 그림 바이트의 꼴과 크기다
+let feedbackCapture=null,feedbackShotAnswer=null,feedbackCaptureHold=null;const feedbackShotsIn=[];
 // 「이 PC에 맞춘 것」 판(main.cjs synk:pc-profile*). 정하지 않으면 두 드라이브 노트북 견본이다(값은 꾸민 것)
 const pcSample=()=>{const G=1024**3,t=new Date(Date.now()-60e3).toISOString();return {ok:true,available:true,reading:false,changed:[],profile:{readAt:t,slowAt:t,cpu:{cores:16},mem:{totalGb:31.7,freeGb:12.3},gpu:{adapters:1,memMb:8192},drives:{shown:[{letter:'C',size:953*G,free:118*G},{letter:'D',size:1907*G,free:299*G}],hidden:[{letter:'G',why:'virtual'}],unread:0,removable:0,network:0},power:{laptop:true,battery:true},net:{kind:'wifi',metered:false},os:{build:26100,version:'Windows 11 24H2',arm:false},screen:{width:2560,height:1600,scale:150,narrow:false},tools:{claude:{installed:true,signedIn:true},codex:{installed:true,signedIn:true},gemini:{installed:false,signedIn:false},vscode:true,cursor:false,node:true,python:true,git:true,wsl:false},failed:[]}};};
 const pcBlank=()=>({ok:true,available:true,reading:false,changed:[],profile:null});
@@ -342,6 +344,8 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   solioFeedback:Object.freeze({
     snapshot:async()=>{calls.push('feedback-snapshot');return auth.signedIn===true?{ok:true,account:auth.account.synk_user_id,version:env.version}:{ok:false,code:'SIGN_IN_REQUIRED'};},
     send:async input=>{calls.push('feedback-send');feedbackSends.push(JSON.parse(JSON.stringify(input)));if(feedbackHold)await feedbackHold.gate;return feedbackAnswers.length?feedbackAnswers.shift():{ok:true,no:'7C1E90AB',at:new Date().toISOString()};},
+    capture:async()=>{calls.push('feedback-capture');if(feedbackCaptureHold)return await feedbackCaptureHold.gate;return feedbackCapture?JSON.parse(JSON.stringify(feedbackCapture)):{ok:false,code:'CAPTURE'};},
+    shot:async input=>{calls.push('feedback-shot');const b=input?.bytes;feedbackShotsIn.push({view:ArrayBuffer.isView(b),size:b?.byteLength||0});return feedbackShotAnswer?JSON.parse(JSON.stringify(feedbackShotAnswer)):{ok:false,code:'SHOT_TYPE'};},
   }),
   // 사업계획서 원클릭(main.cjs solioBizplanCall)도 로그인한 회원에게만 답한다. 단추는 부른 것만 적고 판은 그대로 둔다(파일 고르기 · 심사는 없다)
   solioBizplan:Object.freeze({
@@ -596,8 +600,13 @@ contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
     if(value?.holdSubscriptionRead) heldSubscriptionRead=new Promise(resolve=>{releaseSubscriptionRead=resolve;});
     if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.rsi!==undefined)rsi=value.rsi;if(value?.office!==undefined)office=value.office;if(value?.bizplan!==undefined)bizplan=value.bizplan;if(value?.inspect==='clean')inspectClean=true;if(value?.audit)auditWarn=value.audit==='warn';if(value?.site==='ok')siteItems=siteSeed().filter(i=>i.ok.status==='ok');configured();},
   // 피드백 · 문의의 다음 답들과 붙잡기. sends()는 보낸 값이다
-  setFeedback:value=>{feedbackAnswers=Array.isArray(value?.answers)?value.answers:[];if(value?.hold){let release;const gate=new Promise(r=>{release=r;});feedbackHold={gate,release};}else{feedbackHold?.release();feedbackHold=null;}},
+  setFeedback:value=>{feedbackAnswers=Array.isArray(value?.answers)?value.answers:[];if(value?.hold){let release;const gate=new Promise(r=>{release=r;});feedbackHold={gate,release};}else{feedbackHold?.release();feedbackHold=null;}
+    if(value?.capture!==undefined)feedbackCapture=value.capture;if(value?.shot!==undefined)feedbackShotAnswer=value.shot;
+    if(value?.captureHold===true){let release;const gate=new Promise(r=>{release=r;});feedbackCaptureHold={gate,release};}},
+  // 붙잡은 찍기를 그 답으로 놓는다(답이 없으면 찍지 못한 것)
+  releaseFeedbackCapture:value=>{const hold=feedbackCaptureHold;feedbackCaptureHold=null;hold?.release(value&&typeof value==='object'?JSON.parse(JSON.stringify(value)):{ok:false,code:'CAPTURE'});return !!hold;},
   feedbackSends:()=>JSON.parse(JSON.stringify(feedbackSends)),
+  feedbackShotsIn:()=>JSON.parse(JSON.stringify(feedbackShotsIn)),
   // 사업계획서 판을 바꾸고 본체처럼 바뀜을 알린다
   // 디자인실 판을 바꾸고(null이면 처음 판) 본체처럼 바뀜을 알린다. runtime 같은 일부만 덮을 수도 있다
   setDesign:value=>{design=value?{...designNow(),...value}:null;designTell();},

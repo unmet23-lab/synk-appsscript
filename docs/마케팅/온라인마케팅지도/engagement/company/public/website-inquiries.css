@@ -81,3 +81,32 @@
   :root .synk-workspace .mt .wi-status{display:flex;width:100%}
   :root .synk-workspace .mt .wi-status label{flex:1 1 auto;justify-content:center;padding:0 8px}
 }
+
+/* 솔리오 글의 화면 사진(12-18): 원문 아래 작은 그림 줄, 누르면 이 자리에서 크게 본다 */
+:root .synk-workspace .mt .wi-shots{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+:root .synk-workspace .mt .wi-shot{appearance:none;display:grid;gap:6px;width:184px;margin:0;padding:0;border:0;background:none;font:inherit;color:var(--mt-ink-3);text-align:left;cursor:zoom-in}
+:root .synk-workspace .mt .wi-shot img{display:block;width:184px;height:115px;object-fit:cover;object-position:center top;border:1px solid var(--mt-line,rgba(11,11,12,.08));border-radius:8px;background:var(--mt-surface,#F6F6F7)}
+:root .synk-workspace .mt .wi-shot span{font:var(--w-body) 12.5px/1.4 var(--mt-sans);font-variant-numeric:tabular-nums}
+:root .synk-workspace .mt .wi-shot:hover img{border-color:var(--mt-ink)}
+:root .synk-workspace .mt .wi-shot:hover span{color:var(--mt-ink)}
+:root .synk-workspace .mt .wi-shot:focus-visible{outline:2px solid var(--mt-ink);outline-offset:3px;border-radius:9px}
+/* 사진 보기 창은 흰 테마와 검정 테마 모두 어두운 채로 둔다. tools/워크스페이스검정색층.mjs는 이름에 viewer가 든 규칙의 짙은 바탕과 흰 글을
+   그대로 두고 currentColor · color-mix는 건드리지 않으므로, 반투명 흰색과 흰 선은 그 꼴로 적는다(rgba 흰색을 쓰면 검정 테마에서 먹색으로 뒤집힌다) */
+dialog.wi-shot-viewer{width:min(1280px,calc(100vw - 48px));max-width:none;max-height:calc(100dvh - 48px);margin:auto;padding:0;border:0;border-radius:12px;background:#0B0B0B;color:#FFFFFF;overflow:hidden;display:none;flex-direction:column}
+dialog.wi-shot-viewer[open]{display:flex}
+dialog.wi-shot-viewer::backdrop{background:rgba(0,0,0,.72)}
+dialog.wi-shot-viewer .wi-shot-bar{display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 10px 8px 20px;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent);font-family:var(--mt-sans,inherit)}
+dialog.wi-shot-viewer .wi-shot-bar strong{font-size:14px;font-weight:700;letter-spacing:-.01em}
+dialog.wi-shot-viewer .wi-shot-bar span{flex:1;font-size:13px;color:color-mix(in srgb,currentColor 60%,transparent);font-variant-numeric:tabular-nums}
+dialog.wi-shot-viewer .wi-shot-bar a,dialog.wi-shot-viewer .wi-shot-bar button{display:inline-flex;align-items:center;height:36px;padding:0 14px;border:1px solid color-mix(in srgb,currentColor 24%,transparent);border-radius:8px;background:none;color:inherit;font:600 13px/1 var(--mt-sans,inherit);text-decoration:none;cursor:pointer}
+dialog.wi-shot-viewer .wi-shot-bar a:hover,dialog.wi-shot-viewer .wi-shot-bar button:hover{border-color:currentColor}
+dialog.wi-shot-viewer .wi-shot-bar :is(a,button):focus-visible{outline:2px solid currentColor;outline-offset:2px}
+dialog.wi-shot-viewer .wi-shot-pic{flex:1;min-height:0;display:grid;place-items:center;padding:16px;overflow:auto;cursor:zoom-out}
+dialog.wi-shot-viewer .wi-shot-pic img{display:block;max-width:100%;max-height:calc(100dvh - 48px - 56px - 32px);object-fit:contain;border-radius:4px;cursor:default}
+@media (max-width:600px){
+  dialog.wi-shot-viewer{width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
+  dialog.wi-shot-viewer .wi-shot-bar{gap:8px;padding-left:14px}
+  dialog.wi-shot-viewer .wi-shot-bar a{display:none}
+  :root .synk-workspace .mt .wi-shot{width:calc((100% - 12px) / 2)}
+  :root .synk-workspace .mt .wi-shot img{width:100%;height:auto;aspect-ratio:16/10}
+}

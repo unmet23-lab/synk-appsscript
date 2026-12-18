@@ -57,6 +57,45 @@ function wiCanLeave(){return !websiteInquiryState.dirty||confirm('저장하지 �
 const wiTest=row=>row?.classification?.isTest===true;
 // 솔리오 앱의 「피드백 · 문의」에서 온 글(서버 solio-feedback.mjs): 이메일이 없고 계정 번호 · 앱 버전이 있다. 앱 안 답장 길이 없어 답변 초안을 두지 않는다.
 const wiSolio=row=>row?.source==='solio-app';
+// 솔리오 글에 함께 온 화면 사진(12-18). 줄에는 장수와 크기만 있고 그림은 관리자가 글을 열 때 한 장씩 읽는다
+const wiShotList=row=>wiSolio(row)&&Array.isArray(row.shots)?row.shots.filter(x=>Number.isInteger(x?.n)&&x.n>=0&&x.n<3):[];
+const wiShotUrl=(id,n)=>'/api/website-inquiries/'+encodeURIComponent(id)+'/shots/'+n;
+const wiKb=bytes=>Math.max(1,Math.round((Number(bytes)||0)/1024)).toLocaleString('ko-KR')+'KB';
+function wiShots(row){
+  const shots=wiShotList(row);if(!shots.length)return '';
+  return `<div class="wi-shots">${shots.map((x,i)=>`<button type="button" class="wi-shot" data-wi-shot="${x.n}" aria-label="화면 사진 ${i+1} 크게 보기"><img src="${escape(wiShotUrl(row.id,x.n))}" alt="" loading="lazy" decoding="async"><span>사진 ${i+1} · ${escape(wiKb(x.bytes))}</span></button>`).join('')}</div>`;
+}
+// 누르면 이 자리에서 크게 본다. 좌우 화살표로 넘기고 Esc · 닫기 · 바깥 누르기로 닫으면 누른 그림으로 초점이 돌아간다
+let wiShotView=null;
+function wiShowShot(row,n,from){
+  const shots=wiShotList(row),at=shots.findIndex(x=>x.n===n);if(at<0)return;
+  if(!wiShotView?.isConnected){
+    const box=document.createElement('dialog');box.className='wi-shot-viewer';box.setAttribute('aria-label','화면 사진');
+    box.innerHTML='<div class="wi-shot-bar"><strong data-wi-shot-name></strong><span data-wi-shot-size></span><a data-wi-shot-tab target="_blank" rel="noopener">새 탭에서 열기</a><button type="button" data-wi-shot-close>닫기</button></div><div class="wi-shot-pic" data-wi-shot-pic><img data-wi-shot-img alt=""></div>';
+    box.addEventListener('click',e=>{if(e.target===box||e.target.closest('[data-wi-shot-close]')||e.target.matches('[data-wi-shot-pic]'))box.close();});
+    box.addEventListener('keydown',e=>{if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;const v=box._wi;if(!v||v.shots.length<2)return;e.preventDefault();wiShotPaint((v.at+(e.key==='ArrowRight'?1:v.shots.length-1))%v.shots.length);});
+    box.addEventListener('close',()=>{const back=box._wi?.from;box._wi=null;box.querySelector('[data-wi-shot-img]').removeAttribute('src');if(back?.isConnected)back.focus();});
+    (document.querySelector('.synk-workspace')||document.body).append(box);wiShotView=box;
+  }
+  wiShotView._wi={row,shots,at,from};wiShotPaint(at);
+  if(!wiShotView.open)wiShotView.showModal();
+  wiShotView.querySelector('[data-wi-shot-close]').focus();
+}
+function wiShotPaint(at){
+  const box=wiShotView,v=box?._wi;if(!v)return;v.at=at;const x=v.shots[at],url=wiShotUrl(v.row.id,x.n);
+  const name=v.shots.length>1?`화면 사진 ${at+1} / ${v.shots.length}`:'화면 사진',img=box.querySelector('[data-wi-shot-img]');
+  box.querySelector('[data-wi-shot-name]').textContent=name;
+  box.querySelector('[data-wi-shot-size]').textContent=wiKb(x.bytes);
+  box.querySelector('[data-wi-shot-tab]').href=url;
+  // 새 그림이 올 때까지 앞 그림이 남지 않게 먼저 비운다(카본 화면 B1). 큰 그림은 이 창의 본문이라 이름을 대체 글로 단다(B2)
+  img.alt=name;
+  if(img.getAttribute('src')!==url){img.removeAttribute('src');img.src=url;}
+}
+document.addEventListener('click',event=>{
+  const pic=event.target.closest?.('[data-wi-form] [data-wi-shot]');if(!pic)return;
+  const s=websiteInquiryState,row=s.data?.items.find(item=>item.id===s.selected);if(!row)return;
+  wiShowShot(row,Number(pic.dataset.wiShot),pic);
+});
 const wiWho=row=>wiSolio(row)?'계정 '+String(row.accountId||'').slice(0,8):row.email;
 const wiRegistration=row=>!wiTest(row)&&!['privacy','test'].includes(row?.classification?.category)&&wiProducts.includes(row?.registration?.productId)?row.registration:null;
 const wiProductMatch=(row,id)=>row.status!=='closed'&&wiRegistration(row)?.productId===id;
@@ -138,7 +177,7 @@ function wiList(){
   const customers=wiCustomer(items),tests=items.filter(wiTest),all=s.scope==='all';
   const groups=[['new','새 문의',wiOldest(customers.filter(row=>row.status==='new'&&!wiWaitlist(row)))],['reviewing','검토 중',wiOldest(customers.filter(row=>row.status==='reviewing'))],...(all?[['waitlist','사전예약 대기',customers.filter(wiWaitlist)]]:[]),...(all?[['replied','답변 완료',customers.filter(row=>row.status==='replied')],['closed','종결',customers.filter(row=>row.status==='closed')],['test','기능 점검 응답',tests]]:[])].filter(([,,rows])=>rows.length);
   // 줄 하나: 첫 줄은 분류(무엇), 둘째 줄은 이메일 · 문의 첫 줄(누가 · 무엇이라고), 끝에 받은 때. 상태는 점 색과 묶음 이름으로 함께 보인다.
-  const item=(row,key)=>{const text=wiSearchText(row),test=wiTest(row),tone=test?'off':wiTones[row.status]||'';return `<button type="button" class="mt-item wi-item" data-wi-open="${escape(row.id)}" data-wi-row="${key}" data-search="${escape(text)}" aria-current="${s.selected===row.id}" ${hit(row)?'':'hidden'}>${test?mtLed(tone):mtLed(tone,wiStatus[row.status]||'')}<span><strong>${escape(test?'기능 점검 응답':row.classification?.label||'분류 확인')}</strong><small><span class="mt-item-text">${escape(wiWho(row))} · ${escape(wiShortText(row.message))}</span></small></span><span class="mt-item-end">${escape(wiShort(row.createdAt))}</span></button>`;};
+  const item=(row,key)=>{const text=wiSearchText(row),test=wiTest(row),tone=test?'off':wiTones[row.status]||'';return `<button type="button" class="mt-item wi-item" data-wi-open="${escape(row.id)}" data-wi-row="${key}" data-search="${escape(text)}" aria-current="${s.selected===row.id}" ${hit(row)?'':'hidden'}>${test?mtLed(tone):mtLed(tone,wiStatus[row.status]||'')}<span><strong>${escape(test?'기능 점검 응답':row.classification?.label||'분류 확인')}</strong><small><span class="mt-item-text">${escape(wiWho(row))}${wiShotList(row).length?' · 사진 '+wiShotList(row).length+'장':''} · ${escape(wiShortText(row.message))}</span></small></span><span class="mt-item-end">${escape(wiShort(row.createdAt))}</span></button>`;};
   const html=groups.map(([key,title,rows],index)=>`<h2 class="mt-list-group" data-wi-group="${key}" ${rows.some(hit)?'':'hidden'}><span class="mt-num">${String(index+1).padStart(2,'0')}</span>${escape(title)} <b>${mtNum(rows.length)}</b></h2>${rows.map(row=>item(row,key)).join('')}`).join('');
   const tools=items.length?`<div class="mt-list-tools"><label class="mt-search">${mtIcon('search')}<input type="search" data-wi-search value="${escape(s.query)}" placeholder="이메일 · 계정 번호 · 내용 찾기" aria-label="문의 찾기" autocomplete="off"></label><div class="mt-seg" role="group" aria-label="목록 범위">${[['open','처리 중',counts.open,!all],['all','모두',counts.all,all]].map(([id,label,count,on])=>`<button type="button" data-wi-action="scope" data-scope="${id}" aria-pressed="${on}">${label} <b>${mtNum(count)}</b></button>`).join('')}</div></div>`:'';
   const found=groups.some(([,,rows])=>rows.some(hit));
@@ -171,7 +210,7 @@ function wiDetail(){
   const reply=`${c.nextAction&&!test&&row.status==='reviewing'?`<p class="mt-note wi-hint">${escape(c.nextAction)}</p>`:''}<div class="wi-draft"><p class="wi-draft-bar"><span>초안 · 저장하거나 복사해도 고객에게 보내지 않아요</span><span data-wi-copied>${copied?escape(wiClock(copied)+'에 복사했어요'):''}</span></p><label class="mt-field"><span class="sr-only">답변 초안</span><textarea name="replyDraft" maxlength="6000" rows="9" data-wi-draft placeholder="${test?'기능 점검 응답이라 초안이 없어요.':'고객에게 보낼 답장 초안'}">${escape(draft.replyDraft)}</textarea></label></div><div class="wi-status-row"><span class="wi-status-label">처리 상태</span>${status}</div><p class="mt-note">답변 완료는 메일을 보낸 뒤, 종결은 더 할 일이 없을 때 골라요.</p>`;
   const erasing=wiErasing(row);
   const handle=`<div class="wi-status-row"><span class="wi-status-label">처리 상태</span>${status}</div><p class="mt-note">더 할 일이 없으면 종결을 골라요. 이 화면에서 손님에게 나가는 것은 없어요.</p>`;
-  const body=`<fieldset class="wi-fields" ${lock}>${sec('message','01','문의 내용',wiShortText(row.message),`<pre class="wi-original">${escape(row.message)}</pre>`,true)}${solio?sec('reply','02','처리 상태',wiStatus[draft.status]||'상태 모름',handle,true):sec('reply','02','답변 초안',draft.replyDraft?`${mtNum(draft.replyDraft.length)}자`:'비어 있어요',reply,true)}${sec('erase','03','문의 지우기',erasing?'지우기 전 확인 중':test?'기능 점검을 다 봤으면':'삭제 요청이 왔을 때',wiErase(row),erasing||s.eraseError?.id===row.id)}</fieldset>`;
+  const body=`<fieldset class="wi-fields" ${lock}>${sec('message','01','문의 내용',wiShortText(row.message)+(wiShotList(row).length?' · 사진 '+wiShotList(row).length+'장':''),`<pre class="wi-original">${escape(row.message)}</pre>${wiShots(row)}`,true)}${solio?sec('reply','02','처리 상태',wiStatus[draft.status]||'상태 모름',handle,true):sec('reply','02','답변 초안',draft.replyDraft?`${mtNum(draft.replyDraft.length)}자`:'비어 있어요',reply,true)}${sec('erase','03','문의 지우기',erasing?'지우기 전 확인 중':test?'기능 점검을 다 봤으면':'삭제 요청이 왔을 때',wiErase(row),erasing||s.eraseError?.id===row.id)}</fieldset>`;
   const foot=`<div class="mt-form-foot"><span class="mt-note" data-wi-dirty>${s.dirty?'저장하지 않은 변경이 있어요.':solio?'이 글은 관리자에게만 보여요.':'고객 연락처는 관리자에게만 보여요.'}</span>${solio?'':wiButton('copy','초안 복사',s.saving||!draft.replyDraft)}<button class="btn primary" type="submit" ${lock}>${wiBusy('save')?'저장 중…':'저장'}</button></div>`;
   return `<div class="mt-detail"><form class="wi-sheet" data-wi-form data-wi-detail="${key}">${head}${registrationNote}${wiNow(row,draft)}${facts}${body}${foot}</form>${purposeForm(row,'google')}${salesForm(row,'google')}</div>`;
 }
@@ -191,7 +230,7 @@ function wiErase(row){
   const google={deleted:'Google 원본에서는 이미 지웠어요.',present:'Google 원본에 이 응답이 아직 있어요. 원본에서 먼저 지우는 게 순서예요.'}[e.google]||'Google 원본을 확인하지 못했어요. 원본에서 지웠는지 직접 봐요.';
   const formId=s.data?.connection?.formId,source=e.google!=='deleted'&&formId?` <a class="mt-link" href="https://docs.google.com/forms/d/${escape(formId)}/edit#responses" target="_blank" rel="noopener noreferrer">Google 원본 열기</a>`:'';
   const task=['linked','pending'].includes(e.task)?' 이 문의로 만든 「홈페이지 문의 답변 검토」 할 일도 함께 지워요.':e.task==='unreachable'?' 그 할 일은 이제 쓰지 않는 관리자 계정의 방에 있어 그대로 둬요.':'';
-  return `<div class="wi-erase" data-wi-erase tabindex="-1" role="group" aria-label="문의 지우기 확인"><strong>이 문의를 지울까요? 되돌릴 수 없어요.</strong><ul>${solio?'<li>이 서버에 있는 글 · 계정 번호 · 앱 버전을 지워요.</li>':`<li>이 서버에 있는 문의 내용 · 답변 이메일 · 답변 초안을 지워요.${escape(task)}</li><li data-wi-google="${escape(e.google)}">${escape(google)}${source}</li>`}<li>지운 시각과 줄 번호만 남아요. 같은 응답은 다시 들어오지 않아요.</li></ul><div class="mt-actions">${wiButton('erase',wiBusy('erase')?'지우는 중…':e.google==='present'?'Google 원본은 두고 지우기':'지우기',busy,'small danger')}${wiButton('erase-cancel','그만두기',busy)}</div><p class="mt-note">확인하고 10분이 지나면 다시 확인해요.</p></div>`;
+  return `<div class="wi-erase" data-wi-erase tabindex="-1" role="group" aria-label="문의 지우기 확인"><strong>이 문의를 지울까요? 되돌릴 수 없어요.</strong><ul>${solio?`<li>이 서버에 있는 글 · 계정 번호 · 앱 버전${wiShotList(row).length?'과 화면 사진 '+wiShotList(row).length+'장':''}을 지워요.</li>`:`<li>이 서버에 있는 문의 내용 · 답변 이메일 · 답변 초안을 지워요.${escape(task)}</li><li data-wi-google="${escape(e.google)}">${escape(google)}${source}</li>`}<li>지운 시각과 줄 번호만 남아요. 같은 응답은 다시 들어오지 않아요.</li></ul><div class="mt-actions">${wiButton('erase',wiBusy('erase')?'지우는 중…':e.google==='present'?'Google 원본은 두고 지우기':'지우기',busy,'small danger')}${wiButton('erase-cancel','그만두기',busy)}</div><p class="mt-note">확인하고 10분이 지나면 다시 확인해요.</p></div>`;
 }
 // 「지금 할 일」: 저장된 상태로 고른다 — 새 문의 · 검토 중이면 포스터(흰 알약이 화면의 주 단추), 끝났거나 기능 점검이면 옅은 판.
 // 이 화면은 메일을 보내지 않으니, 복사한 뒤 「답변 완료로 표시」를 바로 누르게 하고 복사한 시각만 남긴다(「보냄」이라고 쓰지 않는다).
