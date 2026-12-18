@@ -1,4 +1,5 @@
 'use strict';
+const operation = require('./운영기록.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -16,6 +17,20 @@ function morning(day, dir=path.join(os.homedir(),'Documents','SYNK-보관함','�
     const focus=v.top&&/^[a-z0-9_-]{1,62}$/i.test(v.top.id)&&valid(v.top.comments)
       ?' / '+v.top.id+' 7일 댓글 '+v.top.comments:'';
     const notes=[];
+    let info=v.operation;
+    try{
+      // 실패한 재시도는 완성된 요약을 덮지 않는다. 별도 상태에서 같은 날, 같은 담당의 정해진 코드만 읽는다.
+      const state=JSON.parse(fs.readFileSync(path.join(dir,date+'.운영.json'),'utf8'));
+      if(state.day===date&&state.latest?.owner===v.owner)info=state;
+    }catch{}
+    const history=operation.describe(info);
+    if(history)notes.push(history);
+    else if(!info&&v.owner==='뮤즈'){
+      try{
+        const old=JSON.parse(fs.readFileSync(path.join(dir,'대체비교',date+'.json'),'utf8'));
+        if(old.day===date&&old.substituted===true)notes.push('PC 대체 이력 (원인 미기록), 최종 뮤즈 처리');
+      }catch{}
+    }
     const add=(n,label)=>{if(valid(n)&&n)notes.push(label+' '+n+'건');};
     add(v.recovered,'복구');add(v.excluded,'검증 보류');add(v.aged,'승인 대기 24시간 경과');
     add(v.open,'남은 구매 질문');add(v.human,'댓글 직접 확인');add(v.alert,'평판 확인');
@@ -37,6 +52,11 @@ function morning(day, dir=path.join(os.homedir(),'Documents','SYNK-보관함','�
         if(v.paired<3)notes.push('비교 기간이 짧아 재구독 판단 보류');
       }
     }
+    for(const owner of ['그록','뮤즈','공통']){
+      const c=v.conversion?.[owner];
+      if(valid(c?.후보)&&c.후보&&['문의','상담','계약'].every(k=>valid(c[k])&&c[k]<=c.후보))
+        notes.push(owner+' 30일 후보 '+c.후보+'건 중 문의 '+c.문의+', 상담 '+c.상담+', 계약 '+c.계약);
+    }
     if(new Date(day+'T00:00:00Z').getUTCDay()===1){
       for(const k of ['그록','뮤즈','공통']){
         const s=v.week?.[k];
@@ -57,7 +77,7 @@ function snapshot(date,context,fallback,incomplete){
   const list=data.재평가||[];
   const top=(data.계정별성과||[]).filter(x=>x.기간[0]?.댓글집계수===x.기간[0]?.게시물&&x.기간[0]?.댓글>0)
     .sort((a,b)=>b.기간[0].댓글-a.기간[0].댓글)[0];
-  return {date,owner:fallback?'PC':'뮤즈',received:data.오늘웹봇수??0,held:ranked.filter(x=>x.plan).length,
+  return {date,feedback:context.feedback,conversion:context.flow?.conversion,operation:context.operation,owner:fallback?'PC':'뮤즈',received:data.오늘웹봇수??0,held:ranked.filter(x=>x.plan).length,
     newItems:ranked.filter(x=>x.day===date&&!x.older).length,research:ranked.filter(x=>x.day===date&&!x.older&&x.row.상태==='조사 전용').length,
     pending:followup?.문의답장승인대기??null,reviews:list.length,positive:list.filter(x=>['추가 조사','후속 검토'].includes(x.판정)).length,
     stopped:list.filter(x=>x.판정==='중단').length,sources:Object.values(data.해외조사).filter(x=>x.보충).length,

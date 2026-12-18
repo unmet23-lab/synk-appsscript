@@ -1,4 +1,5 @@
 // 각 줄은 자기 상태 파일만 쓴다. 요청과 응답은 한 번에 한 묶음이고 최종 편지는 GPT 줄에서만 만든다.
+import { 뮤즈만료 } from './목록.mjs';
 import { 분, 무작위, iso, sha256 } from './바탕.mjs';
 import { 묶음읽기, 판정답맞추기, 판정프롬프트 } from './판정.mjs';
 import { 모두가리기 } from './가리기.mjs';
@@ -53,7 +54,7 @@ function 조각(input, results) {
 }
 
 export function 맡기기(s, batch, now, 읽기, tried = [], resolved = []) {
-  const peers = 차례.filter(lane => !tried.includes(lane)).map(lane => 읽기(lane));
+  const peers = 차례.filter(lane => !tried.includes(lane) && (lane !== 'muse' || now < 뮤즈만료)).map(lane => 읽기(lane));
   for (const peer of peers.sort((a, b) => Number(a.state === 'running') - Number(b.state === 'running'))) {
     const lane = peer.lane;
     if (peer.state === 'stopped' || peer.judge.holdUntil > now) continue;
@@ -129,13 +130,13 @@ export function 수신(s, root, now, 읽기) {
     if (!reply.code && Date.parse(reply.at) <= q.until) {
       const rest = 미확정(batch, q.resolved);
       const rows = q.parts === undefined ? 원본대조(rest, reply) : 조각수신(q, rest, reply, now);
-      if (rows === 'waiting') return { status: 'waiting' };
-      if (rows) {
+      if (rows === 'waiting' && (q.lane !== 'muse' || now < 뮤즈만료)) return { status: 'waiting' };
+      if (Array.isArray(rows)) {
         delete s.judge.request;
         return { status: 'ok', rows: [...q.resolved, ...rows], batch, lane: q.lane };
       }
     }
-  } else if (now < q.until && peer.state !== 'stopped') {
+  } else if (now < q.until && peer.state !== 'stopped' && (q.lane !== 'muse' || now < 뮤즈만료)) {
     // 아직 시작하지 못했고 호출 시간조차 남지 않았으면 다음 담당에게 바로 넘긴다.
     if (now + 호출한도 <= q.until || (peer.state === 'running' && peer.job === 'judge')) return { status: 'waiting' };
   }

@@ -2,6 +2,16 @@
 import path from 'node:path';
 import { 코드자리, 읽기JSON, 칸들, 줄들, 누가들, 서울, 서울날, 서울에서, 하루 } from './바탕.mjs';
 
+// 구독 갱신을 확인하기 전까지 이 예약의 추가 실행은 그록에서만 한다.
+// 예약 시각 기준이라 전환 전에 만들어진 원문과 과거 기록의 담당은 바뀌지 않는다.
+export const 뮤즈만료 = Date.parse('2026-12-22T00:00:00+09:00');
+const 인수대상 = new Set(['contest-muse', 'pulse-briefs-grok', 'shift-b2b-leads-grok', 'engine-news-grok',
+  'content-radio-muse', 'info-muse', 'lecturer-muse', 'benchmark-product-muse']);
+export const 인수예약 = j => j.lane === 'muse' && 인수대상.has(j.id);
+export function 회차담당(job, slot) {
+  return slot >= 뮤즈만료 && 인수예약(job) ? { ...job, lane: 'grok', who: 'grok', takeover: 뮤즈만료 } : job;
+}
+
 const 내보내기꼴 = ['contest-report', 'path-md', 'content-md', 'radio-md', 'radar-json', 'none'];
 const 때꼴 = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 

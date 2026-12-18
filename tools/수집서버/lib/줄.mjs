@@ -25,7 +25,7 @@ import {
   코드자리, 기본뿌리, 설정읽기, 줄들, 원자쓰기, 읽기JSON, 너그럽게읽기, 표시하기, 무작위, sha256, 폴더, 살아있나,
   iso, 서울날, 서울때, 회차표, 서울에서, 분, 시간, 하루,
 } from './바탕.mjs';
-import { 목록읽기, 최근회차, 회차들 } from './목록.mjs';
+import { 목록읽기, 최근회차, 회차들, 뮤즈만료, 회차담당 } from './목록.mjs';
 import { 모두가리기 } from './가리기.mjs';
 import { 답검사 } from './카드검사.mjs';
 import * as gpt from './부르기gpt.mjs';
@@ -193,10 +193,12 @@ function 때된일(ctx, s, now) {
   const 후보 = [];
   for (const job of ctx.목록) {
     const latest = 최근회차(job, now);
-    if (latest == null) continue;
+    if (latest == null || latest < job.takeover) continue;
     const run = s.runs[job.id];
-    if (!run) { s.runs[job.id] = { lastSlot: iso(latest), baselineSlot: iso(latest), startedAt: null, finishedAt: null, result: null, code: null, attempts: 0, baseline: true }; continue; }
-    const last = Date.parse(run.lastSlot);
+    // 전환한 그록 줄의 첫 회차는 이미 등록된 일이다. 과거 그록 실행 기록이 있어도 만료 전까지 소급하지 않는다.
+    const first = job.takeover && (!run || Date.parse(run.lastSlot) < job.takeover);
+    if (!run && !first) { s.runs[job.id] = { lastSlot: iso(latest), baselineSlot: iso(latest), startedAt: null, finishedAt: null, result: null, code: null, attempts: 0, baseline: true }; continue; }
+    const last = first ? job.takeover - 1 : Date.parse(run.lastSlot);
     if (latest > last) {
       // 그 사이에 돌지 못한 회차는 건너뜀으로 적는다(이틀 안만).
       for (const t of 회차들(job, Math.max(last + 1, now - 2 * 하루), latest - 1)) 기록(s, { job: job.id, slot: iso(t), startedAt: null, finishedAt: null, result: 'skipped', code: 'SUPERSEDED' });
@@ -574,7 +576,7 @@ async function 예비응답(ctx, s, 설정) {
       }
     } else {
       const a = await muse계정찾기(ctx, s, 설정);
-      if (!a.계정 || !a.몫) r = { 됨: false, code: 'QUOTA_UNAVAILABLE' };
+      if (!a.계정 || !a.몫 || ctx.지금() >= 뮤즈만료) r = { 됨: false, code: 'QUOTA_UNAVAILABLE' };
       else {
         const 부르기 = ctx.옵션.무스부르기 || muse.무스부르기;
         r = await 부르기({ ...공통, bin: ctx.옵션.museBin, 계정자리: a.자리, 스키마파일: 판정.판정스키마파일,
@@ -614,7 +616,8 @@ async function grok줄(ctx, s) {
   s.state = 'running'; s.job = job.id; s.slot = iso(slot); s.since = iso(시작); s.pid = process.pid;
   상태쓰기(ctx.뿌리, ctx.줄, s);
   const prompt = 요청문만들기(job, slot, { 뿌리: ctx.뿌리 });
-  const 결과 = await grok.그록부르기({ bin: ctx.옵션.grokBin, 홈: ctx.홈, 프롬프트: prompt, 스키마: JSON.parse(fs.readFileSync(카드스키마파일, 'utf8')),
+  const 부르기 = ctx.옵션.그록부르기 || grok.그록부르기;
+  const 결과 = await 부르기({ bin: ctx.옵션.grokBin, 홈: ctx.홈, 프롬프트: prompt, 스키마: JSON.parse(fs.readFileSync(카드스키마파일, 'utf8')),
     시간ms: ctx.옵션.시간ms ?? job.timeoutMin * 분, 턴: Number(ctx.설정?.grok?.maxTurns) || grok.그록턴, 지금: ctx.지금 });
   const now = ctx.지금();
   // total_cost_usd는 셈값이다 — 쌓아 적기만 하고 멈춤 근거로 쓰지 않는다.
@@ -662,6 +665,7 @@ function muse호출적기(s, 계정, 결과, 값, now) {
 
 /** muse 몫 읽기도 이번 깸 안에서만 한다(gpt 몫묻기와 같다). 1초도 남지 않았으면 읽지 않는다(null = 모름 → 그 계정을 쓴다). */
 function muse몫묻기(ctx, 인자들) {
+  if (ctx.지금() >= 뮤즈만료) return null;
   const ms = 남은시간(ctx, 몫읽기한도, ctx.끝마감);
   if (ms < 1000) return null;
   return (ctx.옵션.몫읽기 || muse.몫읽기)({ ...인자들, 시간ms: ms });
@@ -738,6 +742,10 @@ async function muse돌리기(ctx, s, { 고름, 프롬프트, 값, 시간ms }) {
   // 계정은 10개까지이고 부른 계정은 다시 고르지 않으므로 이 고리는 계정 수만큼만 돈다(20은 안전 한도).
   for (let i = 0; i < 20 && 계정; i += 1) {
     const 이번ms = 남은시간(ctx, 시간ms);
+    if (ctx.지금() >= 뮤즈만료) {
+      결과 = { ...(결과 || { 됨: false, code: 'SUBSCRIPTION_ENDED', 한도ms: null }), 시간모자람: true };
+      break;
+    }
     if (이번ms < 시간ms / 2) { 결과 = { ...(결과 || { 됨: false, code: 'NO_TIME', 한도ms: null }), 시간모자람: true }; break; }
     쓴계정.push(계정);
     결과 = await 부르기({ bin: ctx.옵션.museBin, 홈: ctx.홈, 계정자리: 자리, 프롬프트, 스키마파일: 카드스키마파일,
@@ -1307,10 +1315,11 @@ export async function 줄돌리기(줄, 옵션 = {}) {
   const 뿌리 = 옵션.뿌리 || 기본뿌리();
   const ctx = {
     줄, 뿌리, 옵션, 지금: 옵션.지금 || Date.now, 설정: 옵션.설정 ?? 설정읽기(), 홈: 옵션.홈 || os.homedir(),
-    목록: (옵션.목록 || 목록읽기()).filter((j) => j.lane === 줄),
+    목록: 옵션.목록 || 목록읽기(),
   };
   const s = 상태읽기(뿌리, 줄);
   const now = ctx.지금();
+  ctx.목록 = ctx.목록.map(j => 회차담당(j, now)).filter(j => j.lane === 줄);
   ctx.깸 = now;
   ctx.마감 = now + gpt줄시간.한도 - gpt줄시간.뒷정리; // gpt 줄이 이번 깸에 GPT를 부를 수 있는 마지막 때
   ctx.끝마감 = now + gpt줄시간.한도 - gpt줄시간.쓰기; // 몫 읽기까지 끝내야 하는 때(그 뒤는 원문 · 상태 쓰기 몫)
@@ -1343,6 +1352,13 @@ export async function 줄돌리기(줄, 옵션 = {}) {
   if (바뀜) 상태쓰기(뿌리, 줄, s);
   if (줄 === 'docs') return docs줄(ctx, s);
   if (줄 === 'gpt') return gpt줄(ctx, s);
+  if (줄 === 'muse' && now >= 뮤즈만료) {
+    if (s.state === 'stopped') {
+      쉬기(s, now); s.stopReason = null; s.resumeAt = null;
+      상태쓰기(뿌리, 줄, s);
+    }
+    return { 한일: 'none' };
+  }
   if (줄 === 'muse') return muse줄(ctx, s);
   return grok줄(ctx, s);
 }

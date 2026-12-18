@@ -11,6 +11,30 @@ const { 답검증 } = require('../tools/수집서버/lib/예비판정.mjs');
 const { 서울에서, 분, iso } = require('../tools/수집서버/lib/바탕.mjs');
 const { 목록읽기 } = require('../tools/수집서버/lib/목록.mjs');
 const 답 = (id, verdict = 'pass') => ({ id, verdict, reason: '맞음', dupOf: null });
+test('만료 직전의 부분 답은 확정하지 않고 남은 조각까지 그록이 처음부터 다시 검토한다', t => {
+  const { 뿌리 } = 준비(t);
+  const { 맡기기, 수신 } = require('../tools/수집서버/lib/예비판정.mjs');
+  const { 묶음읽기 } = require('../tools/수집서버/lib/판정.mjs');
+  const start = 서울에서('2026-12-22', '00:00');
+  const cards = Array.from({ length: 9 }, (_, i) => ({ id: 'item-' + i, title: '공고 ' + i }));
+  const batchId = 묶음쓰기(뿌리, { section: 'contest', criteria: '조건', cards, live: [], cases: [], now: start - 5000 });
+  for (const after of [false, true]) {
+    const s = { judge: {} };
+    const peer = lane => ({ lane, state: 'idle', judge: {} });
+    맡기기(s, 묶음읽기(뿌리, batchId), start - 5000, peer);
+    const q = s.judge.request;
+    assert.equal(q.lane, 'muse');
+    const first = q.input.cards.map(c => c.id);
+    const reply = { nonce: q.nonce, batchId, at: iso(start - 2000), results: first.map(id => 답(id)) };
+    assert.equal(수신(s, 뿌리, after ? start : start - 1000, lane =>
+      lane === 'muse' ? { ...peer(lane), judge: { reply } } : peer(lane)).status, 'waiting');
+    const next = s.judge.request;
+    assert.equal(next.lane, after ? 'grok' : 'muse');
+    assert.deepEqual(next.input.cards.map(c => c.id), after ? first : cards.slice(first.length).map(c => c.id));
+    assert.equal(next.parts.length, after ? 0 : 1);
+  }
+});
+
 function 준비(t) {
   const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'judge-'));
   fs.mkdirSync(path.join(뿌리, 'state'));

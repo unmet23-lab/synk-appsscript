@@ -157,10 +157,11 @@ test('한쪽이 중단돼도 다시 받을 때 완료한 쪽은 반복하지 않
 test('검증 뒤에 회사 인계만 PC에서 예약하고 개인 일정은 이중 실행하지 않는다',()=>{
   const jobs=schedule.목록읽기();
   const active=jobs.filter(x=>x.명령?.includes('tools/그록마케팅/업무분담.mjs'));
-  assert.deepEqual(active.map(x=>x.명령[1]),['--회사','--저녁확인']);
+  assert.deepEqual(active.map(x=>x.명령[1]),['--회사','--회사복구','--저녁확인']);
+  assert.equal(schedule.때인가(active[1],[],Date.parse(day+'T14:40+09:00')).돌림,true);
   assert.equal(active.some(x=>x.명령.includes('--개인')),false);
-  assert.equal(schedule.때인가(active[1],[],Date.parse(day+'T19:50+09:00')).돌림,false);
-  assert.equal(schedule.때인가(active[1],[],Date.parse(day+'T20:10+09:00')).돌림,true);
+  assert.equal(schedule.때인가(active[2],[],Date.parse(day+'T19:50+09:00')).돌림,false);
+  assert.equal(schedule.때인가(active[2],[],Date.parse(day+'T20:10+09:00')).돌림,true);
   assert.equal(schedule.때인가(active[0],[],Date.parse(day+'T12:20+09:00')).돌림,false);
   assert.equal(schedule.때인가(active[0],[],Date.parse(day+'T12:40+09:00')).돌림,true);
   assert.equal(jobs.find(x=>x.id==='뮤즈개인비서').돌리는곳.종류,'Codex 앱 예약');

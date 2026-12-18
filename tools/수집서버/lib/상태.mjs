@@ -3,7 +3,7 @@
 // 아직 안 돈 회차는 마감 전이면 pending, 지났으면 late로 적는다(주 노드 감시가 이것으로 알린다).
 import path from 'node:path';
 import { 줄들, 칸들, 너그럽게읽기, iso, 서울날, 서울때, 서울에서, 하루, 한줄, 받은기록, 대화받기창, 대화받기일, 받은회차폴더, 받은회차이름 } from './바탕.mjs';
-import { 회차들, 마감시각 } from './목록.mjs';
+import { 회차들, 마감시각, 인수예약, 회차담당, 뮤즈만료 } from './목록.mjs';
 import { 상태읽기 } from './줄.mjs';
 
 export const 상태한도 = 64 * 1024;
@@ -63,11 +63,13 @@ export function 상태문서(뿌리, { 목록, now, 칸목록 = 칸들, 한도 =
   // PC 대화 받기 창이 어제 0시보다 긴 일(강사 모집 70시간)은 그 창 끝까지 펼친다 — 주말에 PC가 꺼졌다 켜져 받는 회차도 늦음과 받음으로 보이게(GB10).
   const 옛늦음 = new Set();
   const jobs = [];
-  for (const job of 목록) {
+  // 전환일에도 어제의 뮤즈 기록과 오늘의 그록 기록을 각각 해당 줄에서만 읽는다.
+  const 구간 = 목록.flatMap(j => 인수예약(j) && now >= 뮤즈만료 ? [j, 회차담당(j, now)] : [j]);
+  for (const job of 구간) {
     const s = 줄상태[job.lane];
     const 처음 = Date.parse(s.startedAt || '') || now;
     const 등록 = typeof job.addedAt === 'string' && Number.isFinite(Date.parse(job.addedAt)) ? Date.parse(job.addedAt) : 0;
-    const 시작기준 = Math.max(처음, 등록);
+    const 시작기준 = job.takeover || Math.max(처음, 등록);
     const run = s.runs?.[job.id];
     const 기준회차 = Date.parse(run?.baselineSlot || (run?.baseline ? run.lastSlot : '') || '') || null;
     const 기록 = new Map();
@@ -77,6 +79,7 @@ export function 상태문서(뿌리, { 목록, now, 칸목록 = 칸들, 한도 =
     // 줄 시작 전 회차는 아래에서 기록이 없을 때만 거른다 — 서버가 받은 회차가 상태 문서에서 빠지지 않게(수집 서버 d 검수 GD2).
     const 펼칠처음 = 대화받기일(job) ? 등록 : 시작기준;
     for (const t of 회차들(job, Math.max(창시작, 펼칠처음 - 1), now)) {
+      if ((인수예약(job) && t >= 뮤즈만료) || t < job.takeover) continue;
       const slot = iso(t);
       const 받은 = 대화받기일(job) ? 받은회차읽기(뿌리, job.id, t) : null;
       // 문서 읽기가 실패했거나 건너뛴 회차도 PC 대화 받기로 서버가 받았으면 받은 결과가 이 회차의 결과다(GB7). 줄 기록은 서버 줄 상태 파일에 그대로 남는다.

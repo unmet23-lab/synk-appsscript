@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import grok from '../lib/그록호출.js';
+import {yesterday,direction} from './전환.mjs';
 import {safety} from './역할.mjs';
 import {verify,publicUrl,key} from './선별.mjs';
 import {offset} from './인계자료.mjs';
@@ -53,8 +54,8 @@ export function complaint(c){
   const canonical=u.hostname+u.pathname.replace(/(\/t\/[^/]+\/\d+)\/\d+\/?$/,'$1').replace(/\/$/,'');
   return {id:key(canonical),url,product,topic,negative,quoteHash:key(e.toLowerCase().replace(/\s+/g,''))};
 }
-export async function seek(){
-  const prompt=[safety,'Prefer first-person requests for an alternative, migration or switching after a price increase, discontinued feature or quota change. A vendor announcement alone is not churn. Find public user complaints about manual work, duplicate records, bulk processing or export in Make or n8n. Use only public threads under community.make.com/t/ or community.n8n.io/t/. Search for two independent threads on one problem. Choose a quote that explicitly mentions switching, difficulty OR an unwanted duplicate in a user post. Only use visible text. Do not infer dates or invent URLs.',
+export async function seek(focus){
+  const prompt=[safety,'Keep the same research scope. Prioritize the following hypothesis only if relevant: '+focus,'Prefer first-person requests for an alternative, migration or switching after a price increase, discontinued feature or quota change. A vendor announcement alone is not churn. Find public user complaints about manual work, duplicate records, bulk processing or export in Make or n8n. Use only public threads under community.make.com/t/ or community.n8n.io/t/. Search for two independent threads on one problem. Choose a quote that explicitly mentions switching, difficulty OR an unwanted duplicate in a user post. Only use visible text. Do not infer dates or invent URLs.',
     'Return one JSON object {"items":[{"url":"https URL","evidence":"verbatim substring from user post, 20-85 chars"}]}. Up to 4 threads. Include the problem and the operation in the quote. No names or contact details. Return an empty array if unavailable.'].join('\n');
   const r=await grok.부르기({프롬프트:prompt,웹:true,노력:'low',턴:12,시간초:175});
   const v=r.구조답??grok.마지막JSON(r.글);
@@ -80,16 +81,17 @@ export async function verifiedComplaints(rows,read){
 const load=(file,def)=>{try{return readJson(file);}catch{return def;}};
 const webFile=(root,day)=>path.join(root,day,'결과.json');
 const daily=(dir,day)=>path.join(dir,'경쟁제품',day+'.json');
-export async function market({root,dir,day,save,find=seek,read}){
+export async function market({root,dir,day,save,find=seek,read,readOnly=false}){
   const file=daily(dir,day),web=load(webFile(root,day),null);
   const prior=load(file,null);
   if(prior?.day===day&&Array.isArray(prior.rows)&&prior.complete)return prior;
+  if(readOnly)return {day,rows:[],complete:false,extra:false};
   const source=web?.run==='daily'&&web.day===day?web.cards.filter(c=>c.desk==='market'&&c.status==='근거 일치'):[];
   let rows=source.map(complaint).filter(Boolean),complete=true,extra=false;
   if(!rows.length){
     if(!web||web.run!=='daily'||web.day!==day||!Number.isInteger(web.received?.market))return {day,rows:[],complete:false,extra:false};
     extra=true;
-    try{rows=await verifiedComplaints(await find(),read);}catch{complete=false;}
+    try{rows=await verifiedComplaints(await find(direction(yesterday(dir,offset(day,1)))),read);}catch{complete=false;}
   }
   const data={day,rows,complete,extra};
   fs.mkdirSync(path.dirname(file),{recursive:true});

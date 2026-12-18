@@ -5,7 +5,9 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import shared from '../lib/공용작업본.js';
 import locks from '../lib/backup-primitives.cjs';
-import {companyData,personalData,offset,category} from './인계자료.mjs';
+import {digest,yesterday,direction} from './전환.mjs';
+import operation from './운영기록.cjs';
+import {radar,companyData,personalData,offset,category} from './인계자료.mjs';
 import {businessPrompt,privatePrompt,muse,redTeam,available,compact,usage,opinion} from './역할호출.mjs';
 import {signals,channelReport} from './채널점검.mjs';
 import {market,trends} from './동향.mjs';
@@ -36,7 +38,7 @@ function save(file,value){
   fs.renameSync(tmp,file);
 }
 
-export function businessReport(day,{data,ranked,followup,labels={},links={},flow,marketTrend,subscription,analysis,joint},result,advice){
+export function businessReport(day,{data,ranked,followup,labels={},links={},flow,marketTrend,subscription,analysis,joint,feedback},result,advice){
   const pending=followup?.문의답장승인대기;
   const out=['# '+day+' 공식 채널과 후속 업무','',
     pending==null?'문의 답장 승인 대기 건수는 미확인입니다.':'**문의 답장 승인 대기 '+pending+'건**  [문의함 열기](https://workspace.synk.im/?tab=crm&section=inquiries)',
@@ -92,6 +94,12 @@ export function businessReport(day,{data,ranked,followup,labels={},links={},flow
   if(analysis)out.push(...analysis.work.lines);
   if(marketTrend)out.push(...marketTrend.lines);
   if(flow)out.push(...flow.lines);
+  if(data.고객반응){
+    const f=feedback??data.고객반응;
+    out.push('','## 다음 그록 조사','',
+      '지난 30일 거절 분류  '+(Object.entries(f.거절30일).map(([k,n])=>k+' '+n+'건').join(', ')||'연결된 기록 없음'),
+      '다음에 확인할 가설  '+direction(f),'');
+  }
   if(subscription)out.push(...subscription.lines);
   if(analysis)out.push(...analysis.pair.lines);
   out.push('발송과 게시를 실행하지 않는 내부 보고서입니다.','','[그록 원문 확인](../웹봇/오늘.md)','');
@@ -109,11 +117,27 @@ export function personalReport(day,data,advice,notes=[]){
 }
 
 // 같은 입력은 한 번만 처리한다. 한쪽이 실패하면 다음 회차는 실패한 호출만 다시 시도한다.
-export async function daily({dir,day,kind,load,diagnosis,ask=muse,challenge=redTeam,ready=ask===muse?available:()=>true}){
+export async function daily({dir,day,kind,load,diagnosis,mode='수동',ask=muse,challenge=redTeam,ready=ask===muse?available:()=>true}){
   fs.mkdirSync(dir,{recursive:true});
   const unlock=locks.acquireLock(path.join(dir,'.brief.lock'));
   if(!unlock)throw Error('실행 중');
   try{
+    const business=kind==='회사',repair=mode==='자동';
+    const history=path.join(dir,day+'.운영.json');
+    const previous=fs.existsSync(history)?readJson(history):null;
+    function hold(reason){
+      previous.attempt=reason;
+      previous.autoTried=true;
+      save(history,JSON.stringify(previous)+'\n');
+      return {결과:'받음',담당:'PC 대체',까닭:reason};
+    }
+    if(repair){
+      if(!business||previous?.day!==day||previous.latest?.owner!=='PC'||previous.autoTried||
+         !previous.scope||previous.latest.reason==='구독 만료')return {결과:'받음',까닭:'복구 대상 없음'};
+      // 재시도 도중 중단돼도 원래 보고서를 보존하고 중복 호출을 피한다.
+      hold('재시도 미완료');
+      if(!await ready())return hold(operation.cause(diagnosis,[]));
+    }
     const context=await load();
     const {data}=context;
     const file=path.join(dir,day+'.json'),cache=fs.existsSync(file)?readJson(file):{};
@@ -130,14 +154,18 @@ export async function daily({dir,day,kind,load,diagnosis,ask=muse,challenge=redT
         return answer;
       }catch(e){failures.push(e.message==='시간 초과'||e.code==='TIMEOUT'?name+' 시간 초과':name);return null;}
     }
-    const business=kind==='회사';
+    const scope=key(JSON.stringify([day,context.joint?.id,context.joint?.stamp,data.실험대상,data.실험가설]));
+    if(repair&&(previous.scope!==scope||cache.그록?.hash!==previous.hash||!cache.그록?.answer||
+        context.joint?.error||data.장부누락||data.오늘웹봇수!==4||
+        context.trials?.events?.some(x=>x.id===context.joint?.id&&['거절','보류','제외'].includes(x.stage))))
+      return hold('대상 변경');
     const {채널별24시간성과:overall,...scoped}=data;
     // 경과 시간은 보고서에서만 갱신한다. 모델은 24시간 경계를 넘거나 건수가 바뀔 때 다시 부른다.
     if(scoped.승인){
       const {최장시간,...fixed}=scoped.승인;
       scoped.승인=fixed;
     }
-    let result=business?await once('그록',scoped,challenge):null;
+    let result=repair?cache.그록.answer:business?await once('그록',scoped,challenge):null;
     if(business&&!result&&data.실험대상){
       // 그록 장애 중에도 정해진 관찰 구간은 지킨다. 그록이 쓴 문장이나 완료 실적으로 표시하지 않는다.
       result={local:true,choice:'댓글 변화',analysis:'그록의 응답을 받지 못해 PC에서 아래의 기본 기준으로 관찰합니다.',
@@ -147,9 +175,14 @@ export async function daily({dir,day,kind,load,diagnosis,ask=muse,challenge=redT
       그록제안:result?.idea??null,이번제안중복:result?.idea?comparePlan({idea:result.idea.실험안},context.index)?.level??'없음':'대상없음',
       그록반론:result?.critique??null}):privatePrompt(data);
     let usable=false;
-    try{usable=await ready();}catch{}
+    try{usable=repair||await ready();}catch{}
     const answer=usable?await once('뮤즈',prompt,ask,business&&context.flow?opinion:Boolean):null;
     const fallback=!answer;
+    const reason=fallback?operation.cause(diagnosis,failures):null;
+    if(repair&&fallback)return hold(reason);
+    const state=operation.next(previous,day,mode,reason);
+    if(business&&fallback&&result&&!result.local)Object.assign(state,{scope,hash:cache.그록.hash});
+    context.operation={first:state.first,latest:state.latest,fallback:state.fallback,repaired:state.repaired,attempt:state.attempt};
     let advice=answer;
     if(business&&context.flow){
       context.analysis=saveAnalysis({day,dir,result,answer,context,elapsed:answer?cache.뮤즈?.elapsed:null,save});
@@ -165,6 +198,9 @@ export async function daily({dir,day,kind,load,diagnosis,ask=muse,challenge=redT
       advice='**PC 대체 보고**  뮤즈의 구독 또는 응답을 확인하지 못했습니다. '+(business?context.analysis?.assessment.advice??text:privateFallback(data));
     }
     if(fallback&&diagnosis?.note)advice+='\n\n'+diagnosis.note;
+    if(business)context.feedback=digest(context.flow?.lost,data.댓글7일?.반복요청,context.analysis?.assessment?.check?.verdict);
+    const status=operation.describe(state);
+    if(status)advice+='\n\n'+status;
     const md=business?businessReport(day,context,result,advice):personalReport(day,data,advice,context.notes);
     save(path.join(dir,day+'.md'),md);
     save(path.join(dir,'오늘.md'),md);
@@ -188,14 +224,17 @@ export async function daily({dir,day,kind,load,diagnosis,ask=muse,challenge=redT
       if(data.메일기준일!==day)failures.push('당일 메일 요약');
       if(data.메일?.일부누락)failures.push('메일 계정 일부 누락');
     }
-    return {결과:failures.length?'미완료':'받음',까닭:failures.join(', '),담당:fallback?'PC 대체':'뮤즈'};
+    save(history,JSON.stringify(state)+'\n');
+    return {결과:failures.length?'미완료':'받음',까닭:failures.join(', ')||reason||'',담당:fallback?'PC 대체':'뮤즈',
+      ...(reason?{대체사유:reason}:{})};
   }finally{unlock();}
 }
 const companyDir=path.join(vault,'홍보마케팅','뮤즈');
-export async function companyContext(day,dir=companyDir,remaining=null){
+export async function companyContext(day,dir=companyDir,remaining=null,repair=false){
   const now=Date.now();
   const [sources,observation,check]=await Promise.all([
-    supplement({repo,dir,day,save}),market({root,dir,day,save}),signals(now)
+    repair?radar(repo,day,dir):supplement({repo,dir,day,save}),
+    market({root,dir,day,save,readOnly:repair}),signals(now)
   ]);
   const links={};
   for(const [name,x] of Object.entries(sources.result))if(x.그록보충){
@@ -206,53 +245,58 @@ export async function companyContext(day,dir=companyDir,remaining=null){
   const trials=tracking({dir,day,root,ranked:c.ranked,category,index:card=>comparePlan(card,c.index),now,missing:incomplete});
   const flow=pipeline({repo,dir,root,day,events:trials.events});
   const joint=collaboration({day,ranked:c.ranked,flow,trials,dir,missing:incomplete});
-  if(Object.keys(joint.form).length)save(path.join(dir,day+'.검토양식.json'),JSON.stringify(joint.form,null,2)+'\n');
+  if(!repair&&Object.keys(joint.form).length)save(path.join(dir,day+'.검토양식.json'),JSON.stringify(joint.form,null,2)+'\n');
   const marketTrend=trends({dir,day});
   const {구독읽기}=await import('../오리진실적.mjs');
   const subscription=subscriptionView({repo,vault,now,read:구독읽기,usage:remaining});
   Object.assign(c.data,check,{실험대상:trials.active,재평가:trials.done,제출후관찰:trials.waiting,최근판정:trials.recent,
     후보별14일반응:trials.counts,검증결과:flow.today,실패집계:flow.failures,경쟁제품:marketTrend.summary,해외변화:flow.foreign});
-  Object.assign(c.data,{수주검토:joint.summary,실험가설:joint.focus,제출성과:trials.lessons});
+  Object.assign(c.data,{고객반응:digest(flow.lost,check.댓글7일?.반복요청),전날인계:yesterday(dir,offset(day,1)),
+    실제전환:flow.conversion,수주검토:joint.summary,실험가설:joint.focus,제출성과:trials.lessons});
   return {...c,links,trials,flow,joint,marketTrend,marketReady:observation.complete,subscription};
 }
 
 // 접수 당시의 후보 목록에서 찾는다. 늦게 붙은 웹봇 카드가 앞선 해외 접수증을 가리지 않는다.
-export function recordOutcome({repo,dir,root},id,stage,ms){
+export function recordOutcome({repo,dir,root},id,stage,ms,reason){
   const at=seoul(ms),flow=pipeline({repo,dir,root,day:at});
-  if(flow.tracking.some(x=>x.id===id))appendOutcome(dir,at,id,stage,flow,ms);
-  else record(root,id,stage,at,ms);
+  if(flow.tracking.some(x=>x.id===id))appendOutcome(dir,at,id,stage,flow,ms,reason);
+  else record(root,id,stage,at,ms,reason);
 }
 
 // 회사와 개인 보고마다 하루 한 번만, 만료 전이라고 확인한 Power 구독에서만 첫 사용을 점검한다.
 // 별도 호출이 없는 단순 사용량 조회와 다른 오류에서는 이 경로를 쓰지 않는다.
 export function reportUsage(dir,day,{read,probe=muse,now=Date.now,diagnosis={},book=path.join(repo,'docs','AI_계정과_크레딧.md')}={}){
+  function stop(code,note){Object.assign(diagnosis,{code,note});return null;}
+  if(day!==seoul(now()))return stop('날짜 변경','보고 날짜가 바뀌어 연결 점검을 중단했습니다.');
+  let rows;
+  try{rows=fs.readFileSync(book,'utf8').split(/\r?\n/).filter(s=>s.startsWith('| Muse Code(Meta) Power Usage 구독 |'));}
+  catch{return stop('장부 미확인','계정 장부를 읽지 못해 PC에서 처리합니다. 뮤즈 사용량 조회와 모델 호출은 건너뜁니다.');}
+  const field=rows.length===1?rows[0].split('|')[2].trim():'';
+  const until=/\b(20\d\d-\d\d-\d\d) 만료(?:\*\*)? 확인(?:\(\d\d-\d\d\))?(?:\. |\.?$)/.exec(field)?.[1];
+  if(!until||field.match(/만료/g)?.length!==1||!Number.isFinite(Date.parse(until))||new Date(until).toISOString().slice(0,10)!==until)
+    return stop('장부 미확인','계정 장부에서 유효한 구독 만료일을 확인하지 못해 PC에서 처리합니다. 만료일 확인 문구와 중복 여부를 확인하세요.');
+  if(day>=until)return stop('구독 만료','구독 만료 예정일부터 PC에서 처리합니다.');
   let note='구독 사용량을 조회하지 못했습니다.';
+  diagnosis.code='한도 미확인';
   const result=usage({read,firstUse(){
-    note='보고 날짜가 바뀌어 연결 점검을 중단했습니다.';
+    diagnosis.code='첫 사용 한도 미확인';
     if(day!==seoul(now()))return false;
-    note='계정 장부를 읽지 못해 연결 점검을 건너뛰었습니다.';
-    const rows=fs.readFileSync(book,'utf8').split(/\r?\n/).filter(s=>s.startsWith('| Muse Code(Meta) Power Usage 구독 |'));
-    note='계정 장부에서 유효한 구독 만료일을 확인하지 못했습니다.';
-    if(rows.length!==1)return false;
-    // 보고용 임박 일정과 별도로, 만료일과 '확인'으로 끝나는 확인 문장 한 개만 인정한다.
-    const field=rows[0].split('|')[2].trim();
-    const until=/\b(20\d\d-\d\d-\d\d) 만료(?:\*\*)? 확인(?:\(\d\d-\d\d\))?(?:\. |\.?$)/.exec(field)?.[1];
-    if(!until||field.match(/만료/g)?.length!==1||!Number.isFinite(Date.parse(until))||
-       new Date(until).toISOString().slice(0,10)!==until)return false;
-    note='구독 만료 예정일이 되어 별도 연결 점검을 하지 않았습니다.';
-    if(day>=until)return false;
     try{fs.writeFileSync(path.join(dir,day+'.구독점검'),'1\n',{flag:'wx',mode:0o600});}
     catch(e){
       note=e.code==='EEXIST'?'오늘 이 보고의 연결 점검을 이미 시도했습니다.':'점검 기록을 남길 수 없어 연결을 시도하지 않았습니다.';
       return false;
     }
+    diagnosis.code='연결 점검 실패';
     note='새 사용 구간의 연결 점검에 실패했습니다.';
     probe('구독 연결 점검입니다. 도구 없이 확인 두 글자만 출력하세요.');
     note='보고 날짜가 바뀌어 연결 점검을 중단했습니다.';
     if(day!==seoul(now()))return false;
+    diagnosis.code='첫 사용 한도 미확인';
     note='연결 점검 후에도 유료 한도를 확인하지 못했습니다.';
     return true;
   }});
+  if(day!==seoul(now()))return stop('날짜 변경','보고 날짜가 바뀌어 연결 점검을 중단했습니다.');
+  if(result)diagnosis.code=result.available?null:'한도 소진';
   diagnosis.note=result?(result.available?'':'구독 사용량 한도에 도달했습니다.'):note;
   return result;
 }
@@ -261,10 +305,13 @@ export async function main(args){
   const day=seoul();
   const privateDir=path.join(vault,'개인비서','뮤즈');
   if(args.length===1&&args[0]==='--저녁확인')return eveningCheck(privateDir,day);
-  if([3,4].includes(args.length)&&args[0]==='결과'){
+  if(args[0]==='결과'){
+    const reason=args.at(-2)==='--사유'?args.at(-1):undefined;
+    if(reason!==undefined)args=args.slice(0,-2);
+    if(![3,4].includes(args.length))throw Error('결과 입력');
     if(seoul()!==day)throw Error('기준일 변경');
     if(args[1]&&/^[a-f0-9]{16}$/.test(args[1])){
-      recordOutcome({repo,dir:companyDir,root},args[1],args[2],eventTime(args[3]));
+      recordOutcome({repo,dir:companyDir,root},args[1],args[2],eventTime(args[3]),reason);
     }else throw Error('식별자 확인');
     return {결과:'기록'};
   }
@@ -272,15 +319,19 @@ export async function main(args){
     recordTime(companyDir,args[2],args[1],args[3],args[4],save);
     return {결과:'기록'};
   }
-  if(!['--회사','--개인'].includes(args[0])||(args[0]==='--회사'&&args.length!==1))throw Error('실행 구분');
+  const repair=args[0]==='--회사복구';
+  const scheduled=args[0]==='--회사'&&args[1]==='--예약'&&args.length===2;
   const diagnosis={};
-  if(args[0]==='--회사'){
+  if((args[0]==='--회사'||repair)&&(args.length===1||scheduled)){
     let remaining;
-    return daily({kind:'회사',day,dir:companyDir,diagnosis,ready:()=>!!remaining?.available,load:()=>{
-      remaining=reportUsage(companyDir,day,{diagnosis});
-      return companyContext(day,companyDir,remaining);
-    }});
+    const check=()=>!!(remaining=reportUsage(companyDir,day,{diagnosis}))?.available;
+    return daily({kind:'회사',day,dir:companyDir,diagnosis,mode:repair?'자동':scheduled?'예약':'수동',
+      ready:()=>repair?check():!!remaining?.available&&day===seoul(),load:()=>{
+        if(!repair)check();
+        return companyContext(day,companyDir,remaining,repair);
+      }});
   }
+  if(args[0]!=='--개인')throw Error('실행 구분');
   const timed=args.length===5&&args[4]==='--시간표';
   if((!timed&&args.length!==4)||args[1]!==day||!args.slice(2,4).every(x=>/^(?:0|[1-9]\d{0,4}|미확인)$/.test(x)))throw Error('일정 건수 확인');
   const calendar={today:Number(args[2]),tomorrow:Number(args[3])};

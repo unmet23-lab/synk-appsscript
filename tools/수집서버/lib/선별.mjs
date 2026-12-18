@@ -5,7 +5,7 @@ import path from 'node:path';
 import {
   코드자리, 기본뿌리, 설정읽기, 줄들, 칸들, 마감칸들, 누가들, 판단들, 원자쓰기, 읽기JSON, 너그럽게읽기, 폴더, iso, 서울날, 서울때, 하루, 시간, 한줄,
 } from './바탕.mjs';
-import { 목록읽기 } from './목록.mjs';
+import { 목록읽기, 회차담당 } from './목록.mjs';
 import { 모두가리기, 가리기 } from './가리기.mjs';
 import { 카드맞추기 } from './카드검사.mjs';
 import { 합치기, 따라가기, 내용해시, 자리색인, 이웃찾기, 앞판정정채우기 } from './맞추기.mjs';
@@ -122,7 +122,7 @@ function 원문정리(뿌리, now) {
 function 원문다듬기(raw, 일들) {
   if (!raw || raw.schema !== 원문꼴) return null;
   const job = 일들.get(raw.job);
-  if (!job || raw.section !== job.section || !누가들.includes(raw.who) || raw.who !== job.who || !Number.isFinite(Date.parse(raw.slot))) return null;
+  if (!job || raw.section !== job.section || !누가들.includes(raw.who) || raw.who !== 회차담당(job, Date.parse(raw.slot)).who || !Number.isFinite(Date.parse(raw.slot))) return null;
   const status = ['ok', 'empty', 'failed'].includes(raw.status) ? raw.status : 'failed';
   // 토론 · 화면 자료 칸은 라디오 일(radio-md로 내보내는 일)의 카드에만 남는다(그 밖의 일은 카드맞추기가 비운다).
   const cards = (Array.isArray(raw.cards) ? raw.cards : []).map((c) => 카드맞추기(c, job.section, { 라디오: job.export === 'radio-md' })).filter(Boolean).slice(0, 60);

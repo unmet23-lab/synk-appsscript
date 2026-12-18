@@ -34,6 +34,12 @@ export function previous(root,day) {
    });
 }
 
+export const reasons=['가격','일정','기능','자격','신뢰','필요없음','기타'];
+export function rejection(stage,reason){
+  if(reason===undefined)return {};
+  if(stage!=='거절'||!reasons.includes(reason))throw Error('거절 분류 확인');
+  return {reason};
+}
 const stages=['제외','보류','제출','문의','회신','상담','계약','거절'];
 // 늦게 입력한 접수증은 입력 시각 대신 실제 한국 시각을 쓴다. 날짜만으로는 48시간을 셀 수 없다.
 export function eventTime(confirmed,now=Date.now()){
@@ -43,7 +49,7 @@ export function eventTime(confirmed,now=Date.now()){
   if(!Number.isFinite(ms)||ms>now||new Date(ms+9*3600000).toISOString().slice(0,19)!==confirmed.slice(0,19))throw Error('시각 확인');
   return ms;
 }
-export function record(root,id,stage,at=seoul(),confirmedAt) {
+export function record(root,id,stage,at=seoul(),confirmedAt,reason) {
   if(!stages.includes(stage)||!/^[a-f0-9]{16}$/.test(id))throw Error('결과입력');
   if(confirmedAt!=null&&(!Number.isFinite(confirmedAt)||confirmedAt>Date.now()||at!==seoul(confirmedAt)))throw Error('시각 확인');
   const day=fs.readdirSync(root).sort().reverse().find(d=>{
@@ -52,7 +58,7 @@ export function record(root,id,stage,at=seoul(),confirmedAt) {
   });
   if(!day)throw Error('후보없음');
   const time=new Date(confirmedAt??Date.now()).toISOString();
-  fs.appendFileSync(path.join(root,'확인기록.jsonl'),JSON.stringify({at,id,stage,...(seoul(Date.parse(time))===at?{time}:{})})+'\n');
+  fs.appendFileSync(path.join(root,'확인기록.jsonl'),JSON.stringify({at,id,stage,...rejection(stage,reason),...(seoul(Date.parse(time))===at?{time}:{})})+'\n');
 }
 export function feedback(root,day) {
   const f=path.join(root,'확인기록.jsonl');

@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {offset} from './인계자료.mjs';
 import {publicUrl,key,seoul,rejectionTypes} from './선별.mjs';
-import {readJson} from './성과.mjs';
+import {measure} from './전환.mjs';
+import {readJson,rejection} from './성과.mjs';
 import {fit} from './협업.mjs';
 
 const jobs={'pulse-briefs-grok':'해외영상','shift-b2b-leads-grok':'해외기업','engine-news-grok':'엔진소식'};
@@ -26,12 +27,17 @@ const kind=(x)=>{
 export function pipeline({repo,dir,root,day,events=[]}){
   const videos=new Map();
   let hasVideo=false;
-  const sources=new Map(),reasons={},today={},foreign={},topics={},recent=[],covered=new Set(),webDays=new Set();
+  const leads=new Map(),sources=new Map(),reasons={},today={},foreign={},topics={},recent=[],covered=new Set(),webDays=new Set();
   const topicsBefore={},journal=[],lookup={'그록':new Set(),'뮤즈':new Set()};
   const see=(url,owner,date,type,signal)=>{
     const u=publicUrl(url);
     if(!u)return;
     const id=key(u);
+    if(type!=='엔진소식'){
+      const old=leads.get(id);
+      if(!old)leads.set(id,{owner,date});
+      else if(date===old.date&&owner!==old.owner)old.owner='공통';
+    }
     if(sources.has(id)){
       const old=sources.get(id);
       if(type==='웹봇')old.web=true;
@@ -164,17 +170,19 @@ export function pipeline({repo,dir,root,day,events=[]}){
       '| '+[w.시작+' ~ '+w.끝,k,v.기록일수,v.기록일수?v.기회:'미확인',v.문의,v.회신,v.상담,v.계약,v.절약초==null?'미측정':v.절약초+'초 ('+v.시간기록일+'일 측정)'].join(' | ')+' |')),
     '','[해외 자료와 확인용 식별자](./'+day+'.해외자료.md)',''];
   const comparable=Object.values(foreign).every(x=>x.최근수신일===7&&x.직전수신일===7);
-  return {today,video:hasVideo?[...videos.values()]:null,failures:rank(reasons),foreign:{비교가능:comparable,주제:rank(topics),이전주제:rank(topicsBefore),유형:foreign},sources,tracking,weeks,lines};
+  const {conversion,rejection:lost,lines:summary}=measure(leads,events,day);
+  lines.push(...summary);
+  return {today,conversion,lost,video:hasVideo?[...videos.values()]:null,failures:rank(reasons),foreign:{비교가능:comparable,주제:rank(topics),이전주제:rank(topicsBefore),유형:foreign},sources,tracking,weeks,lines};
 }
 export function foreignPage(day,p){
   return ['# '+day+' 기준 해외 조사 원문','', '같은 출처는 30일에 한 번만 표시합니다. 별도 접수나 연락을 하지 않습니다.','',
     ...p.tracking.slice().reverse().map(x=>'- '+x.date+' '+x.owner+' '+x.type+'  <'+x.url+'>  '+x.id),''].join('\n');
 }
 // 기존 확인기록과 같은 단계만 남긴다. 개인 정보, 원문, 주소는 입력받지 않는다.
-export function appendOutcome(dir,day,id,stage,analysis,now=Date.now()){
+export function appendOutcome(dir,day,id,stage,analysis,now=Date.now(),reason){
   if(!/^[a-f0-9]{16}$/.test(id)||!['문의','제출','회신','상담','계약','거절','보류','제외'].includes(stage)||
       day!==seoul(now)||!analysis.tracking.some(x=>x.id===id&&x.date<=day))throw Error('대상 확인');
-  fs.appendFileSync(path.join(dir,'확인기록.jsonl'),JSON.stringify({at:day,id,stage,time:new Date(now).toISOString()})+'\n',{mode:0o600});
+  fs.appendFileSync(path.join(dir,'확인기록.jsonl'),JSON.stringify({at:day,id,stage,...rejection(stage,reason),time:new Date(now).toISOString()})+'\n',{mode:0o600});
 }
 export function recordTime(dir,day,owner,baseline,actual,save){
   if(!['그록','뮤즈'].includes(owner)||!/^\d{4}-\d\d-\d\d$/.test(day)||day>seoul()||
