@@ -9,8 +9,8 @@ wait_task = adapter["wait_task"]
 
 
 class TicketTest(unittest.TestCase):
-    def simulate(self, free, order=("a", "d", "e"), batch="", history=None):
-        times = [0, 119.999, 120, 132, 180]
+    def simulate(self, free, order=("a", "d", "e"), batch="", history=None, others=None):
+        times = [0, 23.999, 24, 36, 119.999, 120, 132, 180]
         now, writes, owners = [0], [], []
 
         class Fake:
@@ -18,6 +18,8 @@ class TicketTest(unittest.TestCase):
                 self.keys = ["a", "e", "d", "z"]
 
             def spec(self, name):
+                if name == "other":
+                    return others(now[0])
                 return self.pick[:2]
 
             def order(self, name):
@@ -26,6 +28,9 @@ class TicketTest(unittest.TestCase):
             def lane_for(self, name):
                 return next((SimpleNamespace(key=k) for k in self.order(name)
                              if k in self.spec(name)[1] and k in free(now[0])), None)
+
+        if others is not None:
+            Fake.waiting = lambda self: [(1, owners[0], ""), (2, "other", "")]
 
         def wait(res, name, what, pick):
             owners.append(name)
@@ -51,7 +56,26 @@ class TicketTest(unittest.TestCase):
     def test_two_minute_boundary(self):
         self.assertEqual(self.simulate(lambda t: ["e", "d", "z"]), ((120, "d"), [120]))
         self.assertEqual(self.simulate(lambda t: ["a", "d"] if t >= 120 else ["d"]), ((120, "a"), []))
-        self.assertEqual(self.simulate(lambda t: ["a", "d"] if t > 0 else ["d"]), ((119.999, "a"), []))
+        self.assertEqual(self.simulate(lambda t: ["a", "d"] if t >= 119.999 else ["d"]), ((119.999, "a"), []))
+
+    def test_unused_only_and_exclusive(self):
+        free = lambda t: ["d", "e"]
+        self.assertEqual(self.simulate(free, others=lambda _: ("multi", {"d"})), ((24, "e"), [24]))
+        self.assertEqual(self.simulate(free, others=lambda _: ("multi", {"d", "e"})), ((120, "d"), [120]))
+        self.assertEqual(self.simulate(free, others=lambda _: ("plain", {"z"})), ((120, "d"), [120]))
+        self.assertEqual(self.simulate(free, others=lambda _: ("multi", {"a"}), batch="1/3"), ((24, "d"), [24]))
+        self.assertEqual(self.simulate(lambda _: ["a", "d"], others=lambda _: ("multi", {"z"})), ((0, "a"), []))
+
+    def test_spare_lost_during_browser_check(self):
+        previous = []
+        def free(t):
+            if t == 24 and len(previous) == 1:
+                return []
+            return ["d"]
+        self.assertEqual(self.simulate(free, history=previous,
+                         others=lambda t: ("multi", {"e"} if t < 36 else {"d"})),
+                         ((120, "d"), [24, 36, 120]))
+        self.assertEqual(previous, [{"a", "d"}, {"a"}, {"a", "d"}])
 
     def test_parallel(self):
         for size in range(2, 6):
