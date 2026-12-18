@@ -16,7 +16,7 @@
     },
     {
       "계정": "synkbrief-youtube",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "승인": "자동 게시(눈검수 생략 · 올리기 전 검사·최종 확인 통과)",
       "시각": "2026-12-18T21:00:00+09:00",
       "방법": "작업실",
@@ -28,7 +28,11 @@
       ],
       "편ID": "synkbrief_화풀이신고_20261213",
       "원고ID": "f55fa0c6-e5da-498a-94ad-74bfc80edca9",
-      "추적계정": "synkbrief-youtube"
+      "추적계정": "synkbrief-youtube",
+      "주소": "https://www.youtube.com/watch?v=McA3Uvi2Zgo",
+      "게시관측시각": "2026-12-18T12:00:53.000Z",
+      "플랫폼": "youtube",
+      "게시물ID": "McA3Uvi2Zgo"
     },
     {
       "계정": "synkbrief-tiktok",
