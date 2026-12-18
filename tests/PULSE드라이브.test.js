@@ -337,4 +337,10 @@ test('가져오기: 보이기만은 올리지 않고, 실행은 룩 보드 · �
   await 드라이브.가져오기(ws, 줄들, 옵2);
   assert.deepEqual(남기억(), [undefined, undefined], '사라진 폴더의 기억은 지운다');
   assert.deepEqual(지문들()[결열쇠], 결기억, '훑은 폴더에 남은 파일의 기억은 그대로');
+  // GA1(1218d): 여덟 장이 찬 채 같은 내용의 파일 둘이 들어오면, 자리가 없어 지나간 앞 파일이 뒤 파일의 갈아 끼우기를 막지 않는다
+  const 같은앞 = path.join(칸('룩보드'), '가_같음.png');
+  for (const f of [같은앞, 결]) { fs.writeFileSync(f, 그림('dup7'));fs.utimesSync(f, new Date(지금2 - 120000), new Date(지금2 - 120000)); }
+  await 드라이브.가져오기(ws, 줄들, 옵2);
+  assert.equal(꾸러미().look.length, 8);assert.equal(자료지문(꾸러미().look.find((x) => x.id === 결장.id).assetId), sha(그림('dup7')), '뒤 파일이 제 장을 갈아 끼운다');
+  fs.rmSync(같은앞);
 });

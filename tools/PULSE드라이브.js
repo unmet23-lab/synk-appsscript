@@ -280,14 +280,14 @@ async function 가져오기(ws, 줄들, { 실행 = false, 번호 = '', env = pro
         let 빈자리 = Math.max(0, 8 - (kit.look || []).length);
         for (const 후보 of 모음.look) {
           const id = 넣음.get(후보);
-          // 같은 묶음에 이미 넣은 자료(내용이 똑같은 파일 둘)는 건너뛴다 — 두 파일이 같은 장 기억을 나눠 가져 남의 장을 갈아 끼우지 않게(Fable 설계 검토 1218c).
+          // 같은 묶음에 이미 실제로 넣은 자료(내용이 똑같은 파일 둘)는 건너뛴다 — 두 파일이 같은 장 기억을 나눠 가져 남의 장을 갈아 끼우지 않게(Fable 설계 검토 1218c).
+          // 넣지 못하고 지나간 파일(빈자리 없음)은 세지 않는다 — 뒤의 같은 내용 파일이 제 장을 갈아 끼울 수 있게(구현 검수 GA1 1218d).
           if (!id || 본.has(id) || 이번.has(id)) continue;
-          이번.add(id);
           // 갈아 끼울 장: 이 자리 파일이 넣은 내용이 든 장, 없으면 같은 이름의 자료가 든 장.
           const 같은이름 = (후보.옛장 && (kit.look || []).find((x) => x.assetId !== id && 지문들.get(x.assetId) === 후보.옛장)) || (kit.look || []).find((x) => x.assetId !== id && 이름.get(x.assetId) === path.parse(후보.이름).name.normalize('NFC'));
-          if (같은이름) { look.push({ assetId: id, aspect: 갈래(후보.이름), note: '', replaces: 같은이름.assetId });짝.push([후보, id]); continue; }
+          if (같은이름) { look.push({ assetId: id, aspect: 갈래(후보.이름), note: '', replaces: 같은이름.assetId });짝.push([후보, id]);이번.add(id); continue; }
           if (빈자리 <= 0) continue;
-          빈자리--;look.push({ assetId: id, aspect: 갈래(후보.이름), note: 후보.설명 });짝.push([후보, id]);
+          빈자리--;look.push({ assetId: id, aspect: 갈래(후보.이름), note: 후보.설명 });짝.push([후보, id]);이번.add(id);
         }
         const 소리id = 소리후보 && 넣음.get(소리후보);
         // 소리 설명은 늘 보낸다. 지금 소리에 설명이 있으면 서버가 그 설명과 번역을 지킨다 — PC 기억에 기대지 않는다(구현 검수 GA8 · GA11 · CA4, Fable 설계 검토 1218c).
