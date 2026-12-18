@@ -1,3 +1,4 @@
+import {withBrowserTemp} from '../../../tests/lib/시험임시폴더.cjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -79,7 +80,7 @@ async function scenario(t,{sync=false,gateReason='learning-check',trial=true,rat
   store.commands.set(body.id,JSON.stringify(body));
   return answer();
  }
- browserServer=await playwright.chromium.launchServer({channel:'chrome',headless:true,timeout:30000});browser=await playwright.chromium.connect(browserServer.wsEndpoint());
+ browserServer=await withBrowserTemp(env => playwright.chromium.launchServer({env, channel:'chrome',headless:true,timeout:30000}));browser=await playwright.chromium.connect(browserServer.wsEndpoint());
  // 기기 하나 = 브라우저 프로필 하나(저장소가 따로다). 어느 계정으로 로그인했는지는 그 기기의 가짜 서버 길이 정한다.
  async function device(id=A){
   const {trail,learning,learningEvents}=await person(id);

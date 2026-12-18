@@ -1,3 +1,4 @@
+import {withBrowserTemp} from '../../../tests/lib/시험임시폴더.cjs';
 import test from 'node:test';
 import {closedPhotoStatus} from './photo-status-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -116,7 +117,7 @@ test('계정 모드 WORLD 내 계정 시트의 「이번 주 과제」: 주차·
  const playState=emptyPlayState(),played=new Map();let playRevision=0;
  try{
   await serverReady(url+'/world/health',{signal:t.signal,exited:()=>server.exitCode!==null,output:()=>serverOutput});
-  browser=await playwright.chromium.launch({channel:process.platform==='win32'?'msedge':'chrome',headless:true,timeout:30000});
+  browser=await withBrowserTemp(env => playwright.chromium.launch({env, channel:process.platform==='win32'?'msedge':'chrome',headless:true,timeout:30000}));
   context=await browser.newContext({viewport:VIEWPORTS[0].size,locale:'ko-KR',timezoneId:'Asia/Seoul',reducedMotion:'reduce'});context.setDefaultTimeout(25000);
   await context.clock.install({time:clock});await context.clock.setFixedTime(clock);
   await context.route('**/*',route=>{if(new URL(route.request().url()).origin===url)return route.continue();external.push(route.request().url());return route.abort('blockedbyclient');});

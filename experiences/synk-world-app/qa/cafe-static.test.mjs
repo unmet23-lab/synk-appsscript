@@ -1,3 +1,4 @@
+import {withBrowserTemp} from '../../../tests/lib/시험임시폴더.cjs';
 import {handleWorldProfileRead,assetFailure,openWorldLibrary,loadWorldLifeContent} from './static-world-fixture.mjs';
 import {closeOwnedEdge,navigationBefore} from './owned-edge.mjs';
 import test from 'node:test';
@@ -36,7 +37,7 @@ test('frozen /world cafe completes and restores the physical checkpoint through 
  const abortBrowser=()=>{if(browserServer)void closeBrowser().catch(()=>{});};
  signal.addEventListener('abort',abortBrowser,{once:true});
  try{
-  browserServer=await chromium.launchServer({channel:'msedge',headless:true});
+  browserServer=await withBrowserTemp(env => chromium.launchServer({env, channel:'msedge',headless:true}));
   signal.throwIfAborted();
   const browser=await chromium.connect(browserServer.wsEndpoint());
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});page=await context.newPage();page.setDefaultTimeout(15000);

@@ -1,3 +1,4 @@
+import {withBrowserTemp} from '../../../tests/lib/시험임시폴더.cjs';
 // 앱 안 실전 모의 실제 브라우저 확인(12-18, 장 261217-LIFE-level-in-app-full-mock).
 // 리허설 WORLD(합성 계정 player-a)에서 학교 화면이 여는 시트가 같은 출처 틀로 웹 시험장의 앱 안 입구(/korean/topik-mock/embed.html?embed=level, experiences/topik-mock/dist)를
 // 띄운다. 320 · 390 · 1440과 세 말의 아홉 기기가 차례로 새 회를 끝까지 풀면 회마다 결과가 계정 놀이 기록 synk.level.full-mock.v1(응답의 extraRecords)에
@@ -50,7 +51,7 @@ const MATRIX=[320,390,1440].flatMap(width=>['ko','en','mn'].map(lang=>({width,he
 
 async function launch(){
  for(const how of [process.env.SYNK_CHROMIUM?{executablePath:process.env.SYNK_CHROMIUM}:null,{},{channel:'chrome'},{channel:'msedge'}]){
-  if(!how)continue;try{return await playwright.chromium.launch({headless:true,timeout:30000,args:['--autoplay-policy=no-user-gesture-required'],...how});}catch{/* 다음 브라우저 */}
+  if(!how)continue;try{return await withBrowserTemp(env => playwright.chromium.launch({env, headless:true,timeout:30000,args:['--autoplay-policy=no-user-gesture-required'],...how}));}catch{/* 다음 브라우저 */}
  }
  throw Error('띄울 브라우저가 없다');
 }

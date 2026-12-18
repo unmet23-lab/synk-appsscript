@@ -1,3 +1,4 @@
+import {withBrowserTemp} from '../../../tests/lib/시험임시폴더.cjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {WorldClient} from '../world-client.mjs';
 import {closeOwnedEdge} from './owned-edge.mjs';
 const storage=()=>{const data=new Map();return{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k),data};};
@@ -232,7 +233,7 @@ test('real browser tabs retain separate accounts across reload and logout', {ski
   }
 
   try {
-    browserServer = await playwright.chromium.launchServer({channel: 'msedge', headless: true, timeout: workMs});
+    browserServer = await withBrowserTemp(env => playwright.chromium.launchServer({env, channel: 'msedge', headless: true, timeout: workMs}));
     signal.throwIfAborted();
     const interrupted = new Promise((_, reject) => {
       onAbort = () => reject(Error(`Browser account verification stopped at: ${step}`, {cause: signal.reason}));

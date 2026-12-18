@@ -1,3 +1,4 @@
+import {withBrowserTemp} from '../../../tests/lib/시험임시폴더.cjs';
 // Navigation waits for all page assets and leaves the caller's cleanup reserve intact.
 export function navigationBefore(deadline) {
   return {waitUntil: 'load', timeout: Math.max(1, Math.floor(deadline - performance.now()))};
@@ -6,7 +7,7 @@ export function navigationBefore(deadline) {
 export async function openOwnedEdge(chromium, t, deadline) {
   const remaining = () => Math.max(1, Math.floor(deadline - performance.now()));
   t.signal.throwIfAborted();
-  const server = await chromium.launchServer({channel: 'msedge', headless: true, timeout: Math.min(30_000, remaining())});
+  const server = await withBrowserTemp(env => chromium.launchServer({env, channel: 'msedge', headless: true, timeout: Math.min(30_000, remaining())}));
   let closing;
   function close() {
     t.signal.removeEventListener('abort', onAbort);

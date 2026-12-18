@@ -1,3 +1,4 @@
+import {withBrowserTemp} from '../../../tests/lib/시험임시폴더.cjs';
 import {handleWorldProfileRead,assetFailure,loadWorldLifeContent} from './static-world-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -72,7 +73,7 @@ test('frozen /world daily tutor stores assisted practice and recap, resumes on a
    return document.documentElement.scrollWidth<=innerWidth+1&&(!dialog||box.left>=-1&&box.right<=innerWidth+1&&dialog.scrollWidth<=dialog.clientWidth+1&&buttons.every(button=>{const r=button.getBoundingClientRect();return r.height>=44&&r.left>=-1&&r.right<=innerWidth+1;}));});
  }
  try{
-  browser=await chromium.launch({channel:'msedge',headless:true});await newContext();
+  browser=await withBrowserTemp(env => chromium.launch({env, channel:'msedge',headless:true}));await newContext();
   await page.goto(base+'/world/mobile.html?opening=off',{waitUntil:'commit'});
   await page.waitForFunction(()=>window.__synkHome?.homeTutor()?.owner==='11111111-1111-4111-8111-111111111111'&&window.__synkHome.homeTutor().recommendation.kind==='loading');
   check('account history loading hides memory claims and disables the home action',await page.locator('#home-tutor .home-tutor-action').isDisabled()&&!(await home()).recommendation.id);

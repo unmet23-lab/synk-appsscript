@@ -13,7 +13,14 @@ const REPO = path.resolve(__dirname, '..');
 const AUTO = path.join(REPO, 'tools', '자동화서버');
 const imp = (rel) => import(pathToFileURL(path.join(AUTO, rel)).href);
 const 받기모듈 = () => require('../tools/자동화서버/받기.cjs');
-const tmp = (t, name) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `synk-auto-${name}-`))); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })); return d; };
+const { 전용폴더 } = require('./lib/시험임시폴더.cjs');
+function tmp(t, name) {
+  const prefix = `synk-auto-${name}-`;
+  const 전용 = (name === 'world' || name === 'seed') && 전용폴더(prefix);
+  const d = fs.realpathSync(전용 || fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  return d;
+}
 const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); return file; };
 const 읽 = (f) => fs.readFileSync(f, 'utf8');
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -61,9 +68,11 @@ test.before((t) => {
   t.after(() => { process.env.PATH = 원래; });
 });
 
-function 저장소준비(seed, origin, repo, 파일들) {
+function 저장소준비(seed, origin, repo, 파일들, 묶기 = false) {
   fs.mkdirSync(seed);
   시드만들기(seed, 파일들);
+  // 여러 번 복사하는 기본판에서만 작은 객체들을 한 번 묶는다. 사본끼리 파일을 공유하지 않는다.
+  if (묶기) git(seed, 'repack', '-adq');
   git(seed, 'clone', '-q', '--bare', seed, origin);
   git(seed, 'clone', '-q', origin, repo);
   return git(repo, 'rev-parse', 'HEAD');
@@ -79,7 +88,7 @@ async function 세상(t, 파일들) {
   } else {
     const 원본시드 = path.join(기본판, 'seed'), 원본원격 = path.join(기본판, 'origin.git'), 원본사본 = path.join(기본판, 'repo');
     if (!기본머리) {
-      기본머리 = 저장소준비(원본시드, 원본원격, 원본사본, {});
+      기본머리 = 저장소준비(원본시드, 원본원격, 원본사본, {}, true);
       git(원본원격, 'remote', 'set-url', 'origin', '../seed');
     }
     fs.cpSync(원본시드, seed, { recursive: true });

@@ -1,3 +1,4 @@
+import {withBrowserTemp} from '../../../tests/lib/시험임시폴더.cjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -214,7 +215,7 @@ test('과제 첨삭: 계획 → 주별 목록 → 기호·판정·한마디 → 
  }
  // 교사 화면은 서버 답의 serverTime으로 시계를 고친다(학생 화면과 같다). 서버 시계도 브라우저와 같은 3주차 금요일에서 시작한다.
  w.setClock('2027-03-26T10:00:00');
- const browser=await playwright.chromium.launch({channel:'chrome',headless:true});cleanup.push(()=>browser.close());
+ const browser=await withBrowserTemp(env => playwright.chromium.launch({env, channel:'chrome',headless:true}));cleanup.push(()=>browser.close());
  const check=(name,ok,detail)=>{result.checks.push({name,ok:!!ok,...(detail===undefined?{}:{detail})});assert.ok(ok,name+(detail===undefined?'':' '+JSON.stringify(detail)));};
  async function open({viewport,tag},fixed){
   const context=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:false,hasTouch:viewport.width<600,locale:'ko-KR',timezoneId:'Asia/Seoul'});

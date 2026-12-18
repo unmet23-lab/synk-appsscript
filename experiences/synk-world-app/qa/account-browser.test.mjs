@@ -1,3 +1,4 @@
+import {withBrowserTemp} from '../../../tests/lib/시험임시폴더.cjs';
 import test from 'node:test';
 import {closedPhotoStatus} from './photo-status-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -76,7 +77,7 @@ test('actual Chromium account-mode Maru preserves life progress, guarded games, 
    assert.equal((await fetch(url+'/world/topik-items/review%5Choldout-20261028.json')).status,403);
   }
   assert.equal((await fetch(url+'/api/world/rehearsal/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accountKey:'player-a'})})).status,404);
-  browserServer=await playwright.chromium.launchServer({channel:'chrome',headless:true,ignoreDefaultArgs:['--disable-back-forward-cache'],timeout:30000,...(process.platform==='win32'?{}:{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})});browser=await playwright.chromium.connect(browserServer.wsEndpoint());
+  browserServer=await withBrowserTemp(env => playwright.chromium.launchServer({env, channel:'chrome',headless:true,ignoreDefaultArgs:['--disable-back-forward-cache'],timeout:30000,...(process.platform==='win32'?{}:{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})}));browser=await playwright.chromium.connect(browserServer.wsEndpoint());
   const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});context.setDefaultTimeout(20000);
   // Only the isolated static server and the exact fixtures below may receive traffic.
   async function installFixture(context){await context.route('**/*',route=>{if(new URL(route.request().url()).origin===url)return route.continue();external.push(route.request().url());return route.abort('blockedbyclient');});
