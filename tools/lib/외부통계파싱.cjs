@@ -29,7 +29,8 @@
  *   evidence {observedAt, sourceUrl, handle, rows:[{path:'/insights/post/<번호>', lines:[…, '<조회수>', '조회수']}], times:{<번호>: 게시 시각}}
  *   identity {accountId, handle}. 조회수만 넣는다. 게시 시각은 같은 회차 프로필 화면의 time[datetime]이고, 목록의 모든 게시물에 있어야 한다.
  * parseLinkedInPosts(evidence, identity) — https://www.linkedin.com/analytics/post-summary/urn:li:activity:<번호>/ 게시물 분석 화면들(11-19)
- *   evidence {handle, posts:[{activityId, observedAt, sourceUrl, lines}]} → {batches:[{name, evidence, envelope}]}(게시물마다 출처 주소가 달라 봉투 하나씩).
+ *   evidence {handle, posts:[{activityId, observedAt, sourceUrl, lines}]} → {batches:[{name, evidence, envelope}], summary:{posts, skipped, skippedCodes}}(게시물마다 출처 주소가 달라 봉투 하나씩).
+ *   덜 열린 분석 화면은 그 게시물만 건너뛰고 수를 summary.skipped에 남긴다(12-19). 다 건너뛰면 첫 까닭으로 거절한다.
  *   동영상 조회 → views(노출수는 조회가 아니라 넣지 않는다. 서버도 이 화면의 views는 「동영상 조회」 이름표만 받는다), 회원 도달 → reach, 반응 → likes, 댓글, 저장수 → saves, LinkedIn에서 보내기 → shares(퍼감은 빼고). 게시 시각은 활동 번호의 앞 41비트다.
  * parseTistoryDaily(evidence, identity) — https://<블로그>.tistory.com/manage/statistics/blog 의 인기글(일간)과 글 목록(11-19)
  *   evidence {observedAt, sourceUrl, host, posts:[{id, published, visibility, scheduled, permalink, comments}], days:[{date, length, entries:[{entryId, count}]}]}
@@ -314,13 +315,17 @@ function parseThreadsInsights(evidence,identity){
 // 동영상 조회를 조회 칸에, 회원 도달을 도달 칸에 넣고 화면 이름을 metricLabels로 남긴다. 노출수는 조회가 아니라서 넣지 않는다(11-19 GPT 검수 P1).
 // 퍼감(재게시)은 공유에 넣지 않고 「LinkedIn에서 보내기」만 공유로 센다. 동영상이 없는 글은 조회 칸을 비운다.
 // 게시 시각은 활동 번호의 앞 41비트(밀리초)다. 화면은 「9시간」 같은 상대 시각만 보여 준다. 게시물마다 출처 주소가 달라 게시물 하나가 봉투 하나다.
+// 분석 화면 하나가 덜 열렸거나(칸이 빠짐) 다른 주소로 넘어갔거나 수를 못 읽으면 그 게시물만 건너뛰고 나머지 봉투는 보낸다(12-19, 11-27 Fable P2).
+// 봉투가 게시물마다 따로라 맨 위의 「묶음 전체 거절」과 어긋나지 않는다. 건너뛴 수와 까닭은 summary에 남기고 수집기가 회차 폴더에 적는다.
+// 모든 게시물을 건너뛰면 첫 까닭으로 거절한다(빈 회차를 「글 없음」으로 보지 않는다). 증거의 꼴 · 활동 번호 · 중복 · 게시 시각은 지금처럼 전체를 거절한다.
 const LINKEDIN_LABELS=Object.freeze({views:'동영상 조회',reach:'회원 도달',likes:'반응',comments:'댓글',saves:'저장수',shares:'LinkedIn에서 보내기'});
+const LINKEDIN_SKIP_ONE=Object.freeze(['SYNK_METRICS_ROW','SYNK_METRICS_COUNT','SYNK_METRICS_SOURCE']);
 function parseLinkedInPosts(evidence,identity){
   const accountId=accountIdOf(identity),handle=handleOf(identity);
   if(!accountId||!/^[A-Za-z0-9_-]{3,100}$/.test(handle))throw fail('IDENTITY','링크드인 설정에 accountId와 프로필 주소 이름(handle)이 있어야 해요.');
   known(evidence,['handle','posts'],'링크드인 증거');
   if(evidence.handle!==handle)throw fail('IDENTITY','화면의 프로필 이름이 설정과 정확히 같지 않아요. 다른 계정 화면일 수 있어요.');
-  const posts=rowsOf(evidence.posts),seen=new Set(),batches=[];
+  const posts=rowsOf(evidence.posts),seen=new Set(),batches=[],skipped=[];
   posts.forEach((post,i)=>{
     const where=`${i+1}번째 게시물`;
     known(post,['activityId','observedAt','sourceUrl','lines'],where);
@@ -328,29 +333,38 @@ function parseLinkedInPosts(evidence,identity){
     if(seen.has(post.activityId))throw fail('DUPLICATE',`${where}: 같은 게시물이 두 번 있어요.`);
     seen.add(post.activityId);
     const sourceUrl=`https://www.linkedin.com/analytics/post-summary/urn:li:activity:${post.activityId}/`;
-    if(post.sourceUrl!==sourceUrl)throw fail('SOURCE',`${where}: 게시물 분석 화면 주소는 ${sourceUrl} 이어야 해요.`);
     const observedAt=instant(post.observedAt,`${where} 관측 시각`);
-    const lines=Array.isArray(post.lines)?post.lines.map(cell):[];
-    // 회원 도달 칸은 게시물에 따라 화면에 없다(11-19 실측). 없으면 0이 아니라 칸을 뺀다.
-    // 화면 줄은 「노출수」 수 칸에서 시작한다(post-lifetime.cjs). 그 뒤에서만 칸 이름을 찾는다.
-    const startAt=lines.indexOf('노출수'),likesAt=startAt<1?-1:lines.indexOf(LINKEDIN_LABELS.likes,startAt+1);
-    if(startAt<1||likesAt<0)throw fail('ROW',`${where}: 「노출수」와 「반응」 칸을 찾지 못했어요.`);
-    const before=label=>{const at=lines.indexOf(label,startAt+1);return at>startAt+1&&at<likesAt?lines[at-1]:null;};
-    const after=label=>{const at=lines.indexOf(label,startAt+1);if(at<0||at+1>=lines.length)throw fail('ROW',`${where}: 「${label}」 칸을 찾지 못했어요.`);return lines[at+1];};
-    const metrics={};
-    for(const key of ['views','reach']){const value=before(LINKEDIN_LABELS[key]);if(value!==null)metrics[key]=count(value,`${where} ${LINKEDIN_LABELS[key]}`);}
-    for(const key of ['likes','comments','saves','shares'])metrics[key]=count(after(LINKEDIN_LABELS[key]),`${where} ${LINKEDIN_LABELS[key]}`);
     const ms=Number(BigInt(post.activityId)>>22n),publishedAt=new Date(ms).toISOString();
     if(ms<Date.parse('2016-01-01T00:00:00Z')||ms>Date.parse(observedAt))throw fail('TIME',`${where}: 활동 번호에서 읽은 게시 시각(${publishedAt})이 관측 시각과 맞지 않아요.`);
+    const metrics={};
+    try{
+      if(post.sourceUrl!==sourceUrl)throw fail('SOURCE',`${where}: 게시물 분석 화면 주소는 ${sourceUrl} 이어야 해요.`);
+      const lines=Array.isArray(post.lines)?post.lines.map(cell):[];
+      // 회원 도달 칸은 게시물에 따라 화면에 없다(11-19 실측). 없으면 0이 아니라 칸을 뺀다.
+      // 화면 줄은 「노출수」 수 칸에서 시작한다(post-lifetime.cjs). 그 뒤에서만 칸 이름을 찾는다.
+      const startAt=lines.indexOf('노출수'),likesAt=startAt<1?-1:lines.indexOf(LINKEDIN_LABELS.likes,startAt+1);
+      if(startAt<1||likesAt<0)throw fail('ROW',`${where}: 「노출수」와 「반응」 칸을 찾지 못했어요.`);
+      const before=label=>{const at=lines.indexOf(label,startAt+1);return at>startAt+1&&at<likesAt?lines[at-1]:null;};
+      const after=label=>{const at=lines.indexOf(label,startAt+1);if(at<0||at+1>=lines.length)throw fail('ROW',`${where}: 「${label}」 칸을 찾지 못했어요.`);return lines[at+1];};
+      for(const key of ['views','reach']){const value=before(LINKEDIN_LABELS[key]);if(value!==null)metrics[key]=count(value,`${where} ${LINKEDIN_LABELS[key]}`);}
+      for(const key of ['likes','comments','saves','shares'])metrics[key]=count(after(LINKEDIN_LABELS[key]),`${where} ${LINKEDIN_LABELS[key]}`);
+    }catch(error){
+      if(!LINKEDIN_SKIP_ONE.includes(error?.code))throw error;
+      skipped.push(error);
+      return;
+    }
     const urn=`urn:li:activity:${post.activityId}`;
     batches.push({name:'linkedin-post-'+post.activityId,evidence:{handle,...post},envelope:{sourceType:'creator-screen',sourceUrl,observedAt,evidenceSha256:null,identity:{accountId,handle},
       labels:{screenTitle:'LinkedIn 게시물 분석'},
       observations:[{kind:'post-lifetime',post:{externalId:urn,url:`https://www.linkedin.com/feed/update/${urn}/`,publishedAt},metrics,
         labels:{metricLabels:Object.fromEntries(Object.entries(LINKEDIN_LABELS).filter(([key])=>key in metrics))}}]}});
   });
-  if(!batches.length)throw fail('NO_ROWS','분석 화면을 읽은 게시물이 없어 보낼 관측이 없어요.');
+  if(!batches.length){
+    if(skipped.length)throw skipped[0];
+    throw fail('NO_ROWS','분석 화면을 읽은 게시물이 없어 보낼 관측이 없어요.');
+  }
   if(batches.length>50)throw fail('ROWS','게시물은 한 회차에 50개까지예요.');
-  return {batches,summary:{posts:batches.length}};
+  return {batches,summary:{posts:batches.length,skipped:skipped.length,skippedCodes:[...new Set(skipped.map(error=>error.code))]}};
 }
 
 // 티스토리 관리자에는 글별 누적 조회수가 없다(11-19 실측). 「인기글」(/manage/v2/statistics/blog/topEntry)의 하루 조회수를 게시한 날부터 관측한 날까지

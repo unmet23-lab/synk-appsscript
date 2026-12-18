@@ -22,6 +22,14 @@ const PRODUCTS=[
     values:{동의:/^출시와 시즌 1 시작 안내 회신\(사전예약 안내 v1\)$/}},
 ];
 const LANGUAGES={한국어:'ko',몽골어:'mn',영어:'en'};
+// 사전예약 화면이 보내는 관심 값은 옛 앱 이름(「몽글 앱」 · 「SYNK WORLD」) 그대로다. 그 값은 폼과 집계의 열쇠라 두고,
+// 사람이 보는 화면(관리자 계기판 · 홈페이지 문의의 관심별 등록)만 이 표의 지금 이름으로 보인다(12-19). 표에 없는 값(한국어 · 유학 · 취업)은 그대로 보인다.
+export const INTEREST_NAMES=Object.freeze({
+  '몽글 앱':Object.freeze({key:'mongle',name:'SYNK HANGUL 365'}),
+  'SYNK WORLD':Object.freeze({key:'world',name:'SYNK LEVEL'}),
+  '솔리오':Object.freeze({key:'solio',name:'SYNK SOLIO'}),
+});
+export const interestName=label=>Object.hasOwn(INTEREST_NAMES,label)?INTEREST_NAMES[label].name:label;
 
 // 등록 한 건을 읽는다. picked는 집계용 관심 값으로, 폼이 보내는 꼴(values)과 맞는 첫 관심 줄을 「 · 」로 나눈 것이다.
 // 궁금한 점 아래에 적힌 줄은 그 사람이 쓴 글이라 고른 값으로 세지 않는다. 「(안 고름)」은 그대로 한 값이다.
@@ -89,7 +97,7 @@ export function summarizeWebsiteRegistrations(items){
   for(const product of products){
     product.uniqueEmails=emails.get(product.id).size;product.duplicateRecords=product.records-product.uniqueEmails;
     product.sources=[...sources.get(product.id).values()].sort((a,b)=>a.source.localeCompare(b.source)).map(({source,records,emails})=>({source,records,uniqueEmails:emails.size}));
-    if(tallies.has(product.id))product.interests=[...tallies.get(product.id).values()].map(({label,records,emails})=>({label,records,uniqueEmails:emails.size}));
+    if(tallies.has(product.id))product.interests=[...tallies.get(product.id).values()].map(({label,records,emails})=>({label,name:interestName(label),records,uniqueEmails:emails.size}));
   }
   return {products};
 }

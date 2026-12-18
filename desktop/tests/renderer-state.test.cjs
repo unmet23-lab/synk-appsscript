@@ -78,8 +78,10 @@ test('PULSE guide keeps the approved intro and still says what the app does',asy
   assert.match(pulse.maker.body,/SYNK PULSE는 엔터테인먼트·광고 업계에서 10년 일한 대표 유호가 연출해요\./);
   // 이력 줄 차례: 12-11 한국지속가능발전학회 대상과 CTS 최종 선정이 맨 앞, 그다음 11-07 서울로 당선.
   assert.ok(pulse.maker.credits.startsWith('2026 한국지속가능발전학회 유스업(Youth UP!) SDGs 공모전 숏츠 부문 대상 「잠깐」 · 2026 CTS 국제 AI 단편영화 제작지원사업 최종 선정 「문 밖에 서서」 · 2026 서울로미디어캔버스 단편 애니메이션 공모 당선 「다리가 기억하는 것」(2026년 12월~2027년 2월 서울로미디어캔버스 전시) · 넷플릭스 공개 「보라! 데보라」'),pulse.maker.credits);
+  // 12-19: 캐스팅 명단 인원은 바뀌므로(21명 → 29명) 숫자를 쓰지 않고 크몽 상품 글(12-18)과 같은 「AI 모델 중에서」로 쓴다.
   for(const old of ['모든 컷을 먼저 보여 드리는','배우로 활동한'])assert.ok(!copy.includes(old),old);
-  for(const words of ['AI 모델 21명','같은 모델','제품·로고·글자는 합성이라 달라지지 않아요','움직이는 동안 작은 부분은 달라질 수 있고','대표 유호','뮤직비디오 주연'])assert.ok(copy.includes(words),words);
+  assert.doesNotMatch(copy,/AI 모델 \d+명/);
+  for(const words of ['이름과 얼굴이 정해진 AI 모델 중에서','같은 모델','제품·로고·글자는 합성이라 달라지지 않아요','움직이는 동안 작은 부분은 달라질 수 있고','대표 유호','뮤직비디오 주연'])assert.ok(copy.includes(words),words);
   // 소개가 앱의 실제 일을 가리면 안 된다: 초대받은 프로젝트의 진행 · 시안 확인 · 승인이 함께 읽혀야 한다.
   for(const words of ['초대 링크','초대받은 프로젝트','어느 단계','시안','승인','최종 파일'])assert.ok(copy.includes(words),words);
   // 소개글 원고가 쓰지 않는 말: 정하지 않은 약속 · 옛 화면 이름 · 제작 도구 이름

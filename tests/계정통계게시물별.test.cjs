@@ -235,6 +235,43 @@ test('링크드인: 다른 계정 · 다른 화면 · 빠진 칸 · 줄인 수 �
   assert.throws(()=>parseLinkedInPosts({handle:'yuhobuilds',posts:[liPost({observedAt:'2026-11-01T00:00:00.000Z'})]},LI),code('TIME'));
   assert.throws(()=>parseLinkedInPosts({handle:'yuhobuilds',posts:[]},LI),code('NO_ROWS'));
 });
+// 11-27 Fable P2: 분석 화면 하나가 덜 열리면 그 회차의 링크드인 게시물 전부를 버렸다. 이제 그 게시물만 건너뛰고 수를 남긴다(12-19).
+const ACT2='7528790069269278721',ACT3='7528790069269278722';
+const liAt=(act,extra={})=>liPost({activityId:act,sourceUrl:`https://www.linkedin.com/analytics/post-summary/urn:li:activity:${act}/`,...extra});
+test('링크드인: 덜 열린 분석 화면의 게시물만 건너뛰고 나머지는 보내며, 건너뛴 수와 까닭을 남긴다',()=>{
+  // 수집기가 「노출수」를 못 찾으면 lines를 비운다(post-lifetime.cjs). 다른 주소로 넘어간 화면과 줄인 수도 그 게시물만의 일이다.
+  const posts=[liPost(),liAt(ACT2,{lines:[]}),liAt(ACT3,{sourceUrl:'https://www.linkedin.com/feed/'})];
+  const got=parseLinkedInPosts({handle:'yuhobuilds',posts},LI);
+  assert.deepEqual(got.batches.map(b=>b.name),['linkedin-post-'+ACT]);
+  assert.deepEqual(got.summary,{posts:1,skipped:2,skippedCodes:['SYNK_METRICS_ROW','SYNK_METRICS_SOURCE']});
+  const counted=parseLinkedInPosts({handle:'yuhobuilds',posts:[liAt(ACT2,{lines:summaryLines({views:'3',reach:'2',likes:'1.2천',comments:'0',saves:'0',shares:'0'})}),liPost()]},LI);
+  assert.deepEqual([counted.batches.length,counted.summary.skipped,counted.summary.skippedCodes],[1,1,['SYNK_METRICS_COUNT']]);
+  assert.deepEqual(parseLinkedInPosts({handle:'yuhobuilds',posts:[liPost()]},LI).summary,{posts:1,skipped:0,skippedCodes:[]});
+  // 모두 건너뛰면 첫 까닭으로 거절한다 — 덜 열린 회차를 「글 없음」으로 보지 않는다.
+  assert.throws(()=>parseLinkedInPosts({handle:'yuhobuilds',posts:[liAt(ACT2,{lines:[]}),liAt(ACT3,{lines:[]})]},LI),code('ROW'));
+  // 꼴 · 중복 · 활동 번호의 시각이 어긋난 것은 다른 게시물이 멀쩡해도 회차 전체를 거절한다.
+  assert.throws(()=>parseLinkedInPosts({handle:'yuhobuilds',posts:[liPost(),liPost()]},LI),code('DUPLICATE'));
+  assert.throws(()=>parseLinkedInPosts({handle:'yuhobuilds',posts:[liPost(),liAt(ACT2,{observedAt:'2026-11-01T00:00:00.000Z'})]},LI),code('TIME'));
+  assert.throws(()=>parseLinkedInPosts({handle:'yuhobuilds',posts:[liPost(),{...liAt(ACT2),extra:1}]},LI),code('SHAPE'));
+});
+test('postLifetime: 링크드인 게시물 하나가 덜 열려도 나머지 봉투를 올리고 건너뛴 수만 회차 폴더에 적는다',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'synk-li-skip-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const stored=[];
+  const ctx={dir,account:{id:LI.accountId,platform:'linkedin',handle:'yuhobuilds',publicUrl:'https://www.linkedin.com/in/yuhobuilds/'},profile:{browser:'ego',profileId:'Profile 18'},setStage:async()=>{}};
+  const helpers={pageJob:async()=>({handle:'yuhobuilds',posts:[liPost(),liAt(ACT2,{lines:[]})]}),storeBatch:async(c,name)=>{stored.push(name);}};
+  assert.equal(await postLifetime(ctx,helpers),'limited');
+  assert.deepEqual(stored,['linkedin-post-'+ACT]);
+  const {at,...saved}=JSON.parse(fs.readFileSync(path.join(dir,'post-lifetime-skipped.json'),'utf8'));
+  assert.equal(Number.isNaN(Date.parse(at)),false);
+  assert.deepEqual(saved,{skipped:1,posts:1,codes:['SYNK_METRICS_ROW']});
+  assert.equal(fs.existsSync(path.join(dir,'post-lifetime-failed.json')),false);
+  // 다 읽힌 회차는 건너뜀 파일을 쓰지 않는다.
+  const clean=fs.mkdtempSync(path.join(os.tmpdir(),'synk-li-clean-'));
+  t.after(()=>fs.rmSync(clean,{recursive:true,force:true}));
+  assert.equal(await postLifetime({...ctx,dir:clean},{...helpers,pageJob:async()=>({handle:'yuhobuilds',posts:[liPost()]})}),'limited');
+  assert.equal(fs.existsSync(path.join(clean,'post-lifetime-skipped.json')),false);
+});
 test('링크드인 페이지 함수: 소개 편집 링크로 주인을 확인하고 분석 보기 링크의 활동 번호마다 분석 화면 줄을 남긴다',async()=>{
   const link=pathname=>({pathname,getAttribute:()=>'https://www.linkedin.com'+pathname});
   const profile={links:[link('/in/yuhobuilds/edit/intro/')],querySelectorAll:()=>[]};

@@ -340,6 +340,8 @@ async function postLifetime(ctx,{pageJob,storeBatch},routes=ROUTES){
     if(error.code==='SYNK_METRICS_NO_ROWS')return stop('no_posts',{code:error.code});
     throw error;
   }
+  // 덜 열린 화면의 게시물만 건너뛰었으면(링크드인, 12-19) 나머지를 올리고 건너뛴 수를 회차 폴더에 남긴다.
+  if(parsed.summary?.skipped>0)skippedNote(ctx,parsed.summary);
   // 출처 주소가 게시물마다 다른 화면(링크드인)은 게시물 하나가 봉투 하나다.
   for(const batch of parsed.batches||[{name:route.name+'-posts',evidence:data,envelope:parsed.envelope}])await storeBatch(ctx,batch.name,batch.evidence,batch.envelope);
   return 'limited';
@@ -366,5 +368,14 @@ function relogged(ctx,result){
     const word=/^(?:back|clicked)$/.test(String(result))?String(result):'other';
     fs.writeFileSync(path.join(ctx.dir,'post-lifetime-relogin.json'),JSON.stringify({at:new Date().toISOString(),result:word}),{flag:'wx'});
   }catch{/* 기록이 막혀도 읽기 결과를 바꾸지 않는다 */}
+}
+// 분석 화면이 덜 열려 건너뛴 게시물 수와 까닭 코드만 남긴다(활동 번호 · 화면 글은 남기지 않는다). 올린 게시물이 있는 회차라 실패 파일과 따로 둔다.
+function skippedNote(ctx,summary){
+  if(!ctx.dir)return;
+  try{
+    const whole=n=>Number.isSafeInteger(n)&&n>=0?n:0;
+    const codes=(Array.isArray(summary.skippedCodes)?summary.skippedCodes:[]).map(String).filter(code=>/^SYNK_METRICS_[A-Z_]{1,24}$/.test(code)).slice(0,5);
+    fs.writeFileSync(path.join(ctx.dir,'post-lifetime-skipped.json'),JSON.stringify({at:new Date().toISOString(),skipped:whole(summary.skipped),posts:whole(summary.posts),codes}),{flag:'wx'});
+  }catch{/* 기록이 막혀도 올린 결과를 바꾸지 않는다 */}
 }
 module.exports={postLifetime,douyinWorksPage,threadsInsightsPage,linkedinPostsPage,tistoryDailyPage,vkClipsPage,naverBlogPostsPage,note,ROUTES,LOGIN_HOSTS};

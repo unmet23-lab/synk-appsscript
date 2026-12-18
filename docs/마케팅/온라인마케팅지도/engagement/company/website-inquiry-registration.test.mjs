@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {websiteInquiryRegistration,summarizeWebsiteRegistrations} from './website-inquiry-registration.mjs';
+import {websiteInquiryRegistration,summarizeWebsiteRegistrations,INTEREST_NAMES,interestName} from './website-inquiry-registration.mjs';
 
 const topik=(patch={})=>({email:'first@example.test',type:'LAB · 한국어 교육',status:'new',message:'[TOPIK 4급 온라인 반 관심 등록]\n이름: 시험\n지금 급수: 3급\n4급이 필요한 때: 다음 학기\n토요일 시간: 오후\n들어온 곳: univ-test · 화면 언어 몽골어',...patch});
 const ub=(consult=false,patch={})=>({email:'first@example.test',type:consult?'PATH · 유학·취업 연계':'LAB · 한국어 교육',status:'new',message:`[울란바토르 관심 등록 · ${consult?'유학 상담':'학원'}]\n이름: 시험\n누가 적었나: 학생 본인\n학생 한국어: 처음\n한국에 가려는 때: 내년\n${consult?'생각하는 유학: 학사':'다니기 좋은 때: 오후'}\n함께 등록: ${consult?'학원':'유학 상담'}\n들어온 곳: club-test · 화면 언어 한국어`,...patch});
@@ -122,8 +122,8 @@ test('the pre-reservation summary counts unique emails apart from the class prod
   const result=summarizeWebsiteRegistrations(rows),app=result.products.find(p=>p.id==='app-reserve');
   assert.deepEqual({...app,sources:null,interests:null},{id:'app-reserve',label:'SYNK 사전예약',records:3,uniqueEmails:2,duplicateRecords:1,waitlistRecords:3,needsReviewRecords:0,resubmittedRecords:0,sources:null,interests:null});
   assert.deepEqual(app.sources,[{source:'fb-test',records:2,uniqueEmails:2},{source:'ig-test',records:1,uniqueEmails:1}]);
-  assert.deepEqual(app.interests,[{label:'몽글 앱',records:0,uniqueEmails:0},{label:'SYNK WORLD',records:0,uniqueEmails:0},{label:'솔리오',records:0,uniqueEmails:0},
-    {label:'한국어',records:2,uniqueEmails:1},{label:'취업',records:2,uniqueEmails:1},{label:'(안 고름)',records:1,uniqueEmails:1}],'older interest values stay readable');
+  assert.deepEqual(app.interests,[{label:'몽글 앱',name:'SYNK HANGUL 365',records:0,uniqueEmails:0},{label:'SYNK WORLD',name:'SYNK LEVEL',records:0,uniqueEmails:0},{label:'솔리오',name:'SYNK SOLIO',records:0,uniqueEmails:0},
+    {label:'한국어',name:'한국어',records:2,uniqueEmails:1},{label:'취업',name:'취업',records:2,uniqueEmails:1},{label:'(안 고름)',name:'(안 고름)',records:1,uniqueEmails:1}],'older interest values stay readable');
   assert.equal('interests' in result.products[0],false,'class products have no interest tally');
   assert.equal(result.products[0].records,1,'the TOPIK row stays in its own product');
   assert.doesNotMatch(JSON.stringify(result),/@|한국어 · 취업/);
@@ -137,7 +137,7 @@ test('the two-app page (12-07) counts Mongle and SYNK WORLD apart, a both-apps r
   assert.equal(websiteInquiryRegistration(rows[5]).manualReviewRequired,true,'a value the page never sends goes to a person');
   const app=summarizeWebsiteRegistrations(rows).products.find(p=>p.id==='app-reserve');
   assert.equal(app.records,6);
-  assert.deepEqual(app.interests,[{label:'몽글 앱',records:3,uniqueEmails:2},{label:'SYNK WORLD',records:3,uniqueEmails:3},{label:'솔리오',records:0,uniqueEmails:0}],'a repeated value in one line counts once, an unreadable value not at all');
+  assert.deepEqual(app.interests.map(({name,...row})=>row),[{label:'몽글 앱',records:3,uniqueEmails:2},{label:'SYNK WORLD',records:3,uniqueEmails:3},{label:'솔리오',records:0,uniqueEmails:0}],'a repeated value in one line counts once, an unreadable value not at all');
   assert.doesNotMatch(JSON.stringify(app),/@/);
   const noted=summarizeWebsiteRegistrations([reserve({email:'g@example.com'},['궁금한 점: 출시 시기가 궁금해요','관심: SYNK WORLD','들어온 곳: direct · 화면 언어 한국어'])]).products.find(p=>p.id==='app-reserve');
   assert.equal(noted.records,1);assert.equal(noted.needsReviewRecords,1);
@@ -213,4 +213,15 @@ test('the AI manual summary stays apart from the app pre-reservation and exposes
   assert.deepEqual(book.sources,[{source:'ai-manual',records:3,uniqueEmails:3},{source:'ig-test',records:1,uniqueEmails:1}]);
   assert.equal(app.records,2);assert.equal(app.uniqueEmails,2,'the same email in another product is counted there on its own');
   assert.doesNotMatch(JSON.stringify(result),/@|동의|사전예약 안내 v1/);
+});
+
+test('12-19 관심 값은 열쇠로 두고 사람이 보는 이름만 지금 앱 이름으로 바꾼다',()=>{
+  // 사전예약 화면이 보내는 앱 값(tally.always)은 모두 이름표에 있어야 한다. 빠지면 그 앱만 옛 이름으로 보인다.
+  const app=summarizeWebsiteRegistrations([]).products.find(p=>p.id==='app-reserve');
+  for(const row of app.interests)assert.ok(Object.hasOwn(INTEREST_NAMES,row.label),row.label);
+  assert.deepEqual(Object.fromEntries(Object.entries(INTEREST_NAMES).map(([k,v])=>[k,v.key])),{'몽글 앱':'mongle','SYNK WORLD':'world','솔리오':'solio'});
+  assert.deepEqual(app.interests.map(row=>row.name),['SYNK HANGUL 365','SYNK LEVEL','SYNK SOLIO']);
+  for(const old of ['몽글 앱','SYNK WORLD'])assert.ok(!app.interests.some(row=>row.name===old),old);
+  assert.equal(interestName('한국어'),'한국어');assert.equal(interestName('toString'),'toString');assert.equal(interestName('__proto__'),'__proto__');
+  assert.ok(Object.isFrozen(INTEREST_NAMES)&&Object.isFrozen(INTEREST_NAMES['몽글 앱']));
 });

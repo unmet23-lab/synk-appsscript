@@ -14,8 +14,26 @@ const { BackupEngine, REBUILDABLE_EXCLUDES, inSkippedDir, leftOutFolder, skipped
 const secretStore = { encrypt: (text) => Buffer.from('fixture-only:' + text), decrypt: (bytes) => bytes.toString().slice(13) };
 const resticPath = process.env.SOLO_BACKUP_RESTIC;
 const user = process.env.USERNAME;
-const deny = (p, right) => spawnSync('icacls', [p, '/deny', `${user}:(${right})`]).status === 0;
-const allow = (p) => spawnSync('icacls', [p, '/remove:d', user]);
+// whoami와 icacls는 System32의 전체 경로로 부른다. Git Bash와 git 훅의 PATH에서는 Git의 usr\bin이 System32보다 앞이라 이름만 준 whoami가
+// GNU whoami로 풀려 `/groups`를 못 읽고, 관리자 셸도 늘 「관리자 아님」으로 읽혔다(12-19, 현장노트 시험_화면확인 win-only-tests-1216).
+const systemTool = (name, env = process.env) => path.win32.join(env.SystemRoot || env.windir || 'C:\\Windows', 'System32', name);
+const deny = (p, right) => spawnSync(systemTool('icacls.exe'), [p, '/deny', `${user}:(${right})`]).status === 0;
+const allow = (p) => spawnSync(systemTool('icacls.exe'), [p, '/remove:d', user]);
+/** 이 프로세스가 높은 무결성(관리자 권한)으로 도는가. run · env는 아래 시험이 부른 명령을 볼 때만 바꾼다. */
+const isAdmin = ({ run = spawnSync, env = process.env } = {}) =>
+  /S-1-16-12288/.test(run(systemTool('whoami.exe', env), ['/groups'], { encoding: 'utf8', windowsHide: true }).stdout || '');
+
+test('관리자 판별은 PATH 앞의 다른 whoami가 아니라 System32의 whoami로 무결성 수준을 읽는다(12-19)', () => {
+  const calls = [];
+  const run = (out) => (file, args) => { calls.push([file, ...args]); return { status: 0, stdout: out }; };
+  const env = { SystemRoot: 'D:\\WinRoot' };
+  assert.equal(isAdmin({ env, run: run('Mandatory Label\\High Mandatory Level  Label  S-1-16-12288\r\n') }), true);
+  assert.equal(isAdmin({ env, run: run('Mandatory Label\\Medium Mandatory Level  Label  S-1-16-8192\r\n') }), false);
+  // GNU whoami처럼 `/groups`를 못 읽어 아무것도 찍지 않으면 관리자가 아니라고 읽는다. 그래서 이름만으로 부르면 안 된다
+  assert.equal(isAdmin({ env, run: () => ({ status: 1, stdout: null }) }), false);
+  assert.deepEqual(calls, [['D:\\WinRoot\\System32\\whoami.exe', '/groups'], ['D:\\WinRoot\\System32\\whoami.exe', '/groups']]);
+  assert.equal(systemTool('whoami.exe', {}), 'C:\\Windows\\System32\\whoami.exe');
+});
 
 /** 가짜 restic: 백업이 exit 3으로 끝날 때 읽지 못한 것(items — 말이 없으면 폴더 목록을 못 열었다는 말로)과 그 밖의 줄(other)을 알린다. 판은 그대로 남는다 */
 async function fixture(t) {
@@ -182,7 +200,7 @@ test('고정 판 restic: 같은 이름의 보통 파일은 본 백업과 채움 
   for (const p of ['proj/.aws', 'fixtures/node_modules', 'work.txt']) assert.ok(files.includes(p), `${p} is in the backup`);
   for (const p of ['proj/.ssh/id', 'proj/node_modules/pkg', 'proj/node_modules/pkg/a.js']) assert.ok(!files.includes(p), `${p} is left out`);
   // 목록 권한이 막힌 .ssh(r3 GA1). 관리자 권한의 restic은 권한을 넘어 읽을 수 있어 코드는 보통 권한에서만 본다
-  const admin = /S-1-16-12288/.test(spawnSync('whoami', ['/groups'], { encoding: 'utf8' }).stdout);
+  const admin = isAdmin();
   assert.ok(deny(ssh, 'RD')); denied.push(ssh);
   await assert.rejects(fs.readdir(ssh), '목록이 실제로 막혔다');
   const blocked = await backup();

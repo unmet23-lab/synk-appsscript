@@ -2,7 +2,7 @@
 //  · 중앙 synk-account(admin-member-overview · admin-access-codes) 요청/응답 화이트리스트 검증
 //  · 회사 로컬 스냅숏(Workspace 직원 · PULSE 프로젝트 초대 · 도서 주문 · 사전예약) 집계
 //  · 중앙 회원 목록/상세에 로컬 Workspace 직원 연결 · 도서 주문 정보 보강
-import { summarizeWebsiteRegistrations, websiteInquiryRegistration } from './website-inquiry-registration.mjs';
+import { INTEREST_NAMES, interestName, summarizeWebsiteRegistrations, websiteInquiryRegistration } from './website-inquiry-registration.mjs';
 import { workspaceAccess } from './workspace-access.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -398,11 +398,7 @@ export function readAccessCodeResponse(op, status, data) {
   throw hubError(503, unavailCode, { retryable: true });
 }
 
-const INTEREST_DISPLAY_MAP = Object.freeze({
-  '몽글 앱': { key: 'mongle', label: 'SYNK HANGUL 365' },
-  'SYNK WORLD': { key: 'world', label: 'SYNK LEVEL' },
-  '솔리오': { key: 'solio', label: 'SYNK SOLIO' },
-});
+// 관심 값의 지금 앱 이름은 website-inquiry-registration.mjs의 INTEREST_NAMES 한 곳에 둔다(홈페이지 문의 화면과 같은 이름, 12-19).
 const APP_RESERVE_INTEREST_RE = /^(?:\(안 고름\)|(?:몽글 앱|SYNK WORLD|솔리오|한국어|유학|취업)(?: · (?:몽글 앱|SYNK WORLD|솔리오|한국어|유학|취업))*)$/;
 
 // 구판 website-inquiry-registration.mjs(interests 미제공)에서도 앱별 사전예약 관심 집계를 동일 규칙으로 계산한다.
@@ -516,8 +512,8 @@ export function readCompanyAdminSnapshot({ store, clock = () => new Date().toISO
   const bookPre = products.find(p => p.id === 'ai-manual-season1');
   const rawInterests = Array.isArray(appReserve?.interests) ? appReserve.interests : fallbackAppReserveInterests(inquiries);
   const interests = rawInterests.map(item => {
-    const mapped = INTEREST_DISPLAY_MAP[item.label] || { key: item.label, label: item.label };
-    return { key: mapped.key, label: mapped.label, uniqueEmails: item.uniqueEmails, records: item.records };
+    const key = Object.hasOwn(INTEREST_NAMES, item.label) ? INTEREST_NAMES[item.label].key : item.label;
+    return { key, label: interestName(item.label), uniqueEmails: item.uniqueEmails, records: item.records };
   });
   // 상품 간 중복 이메일을 제거한 전사 고유 이메일 수(GA3 · CA3 · A3)
   const uniqueAll = new Set();

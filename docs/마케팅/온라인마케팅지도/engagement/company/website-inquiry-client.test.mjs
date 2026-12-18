@@ -257,6 +257,18 @@ test('four registration cards use server totals, escape sources and filter only 
   await productClick(f,'');assert.equal(f.api.state.product,'');assert.match(f.api.panel(),/data-wi-open="ordinary"/);
 });
 
+test('12-19 관심별 등록은 서버가 준 지금 앱 이름으로 보이고, 이름이 없는 옛 응답은 원래 값으로 보인다',async()=>{
+  const view=registrationView(),app=view.registrations.products.find(p=>p.id==='app-reserve');
+  app.interests=[{label:'몽글 앱',name:'SYNK HANGUL 365',records:2,uniqueEmails:2},{label:'SYNK WORLD',name:'SYNK LEVEL',records:1,uniqueEmails:1},{label:'한국어',records:1,uniqueEmails:1}];
+  const f=fixture();f.context.api=async()=>view;await f.api.load();const html=f.api.panel();
+  const part=html.slice(html.indexOf('<summary>관심별 등록</summary>')),box=part.slice(0,part.indexOf('</details>'));
+  const shown=[...box.matchAll(/<li><strong>([^<]*)<\/strong>/g)].map(m=>m[1]);
+  assert.deepEqual(shown,['SYNK HANGUL 365','SYNK LEVEL','한국어']);
+  assert.doesNotMatch(html,/몽글 앱|SYNK WORLD/);
+  app.interests[0].name=7;const g=fixture();g.context.api=async()=>view;await g.api.load();
+  assert.match(g.api.panel(),/관심 등록 집계를 확인하지 못했어요/,'a non-text name fails closed like any other bad row');
+});
+
 test('GA1: a summary missing the AI manual product is held back instead of showing four cards',async()=>{
   const view={...registrationView(),registrations:{products:registrations().products.filter(p=>p.id!=='ai-manual-season1')}};
   assert.equal(view.registrations.products.length,4);
