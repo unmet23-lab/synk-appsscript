@@ -134,6 +134,20 @@ test('12-18 카본 A5 · A6 — 같은 페이지의 계정열쇠가 빠진 줄�
   assert.deepEqual(지금.걸음.map((x) => x.D), ['L0001']);
 });
 
+test('12-18 카본 핵심 A5 · A6 — 같은 번호를 두 번 주어도 한 번만 걸고, 주입한 환경의 낱말 파일을 읽는다', async (t) => {
+  const 받은 = [];
+  const b = await 도구.실행({ write: true, L고른: ['L0001', 'L0001'], 낱말읽기: 낱말읽기(낱말줄()), 장부: 빈장부(t), 걸기: async (a) => { 받은.push(a.D); return { ok: true }; } });
+  assert.deepEqual([받은, b.걸음.map((x) => x.D)], [['L0001'], ['L0001']]);
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'meta-ctm-words-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  const 낱말파일 = path.join(폴더, '낱말.json');
+  fs.writeFileSync(낱말파일, JSON.stringify({ version: 1, rows: [낱말줄({ dmText: 'Туршаарай.\nhttps://synk.im/korean/topik-mock/#mn' })] }));
+  const 미리 = await 도구.실행({ L고른: ['L0001'], 장부: 빈장부(t), env: { ...process.env, SYNK_ACCOUNT_WORDS_FILE: 낱말파일 } });
+  assert.deepEqual(미리.걸것, ['L0001']);
+  fs.writeFileSync(낱말파일, '{');
+  await assert.rejects(도구.실행({ L고른: ['L0001'], 장부: 빈장부(t), env: { ...process.env, SYNK_ACCOUNT_WORDS_FILE: 낱말파일 } }), /계정 낱말 파일을 읽지 못했다/);
+});
+
 test('12-18 — 승인한 날이 있는 L 줄만 SYNK 페이지에 걸고, 걸린 줄 · 끈 줄 · 한 글자 · 서로 품는 낱말은 걸지 않는다', async (t) => {
   const 장부 = 빈장부(t);
   const 미리 = (rows, 고른 = ['L0001']) => 도구.실행({ L고른: 고른, 낱말읽기: 낱말읽기(...rows), 장부 });

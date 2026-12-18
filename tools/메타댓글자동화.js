@@ -84,7 +84,7 @@ function L안만들기(rows, 고른 = []) {
   const 대응 = (r) => r.accountKeys.map((k) => ({ k, 곳: Object.hasOwn(계정대응, k) ? 계정대응[k] : null }));
   const 페이지들 = (r) => new Set(대응(r).filter((x) => x.곳).map((x) => x.곳.페이지));
   const 안들 = [];
-  for (const L of 고른) {
+  for (const L of [...new Set(고른)]) { // 같은 번호를 두 번 주어도 한 번만 건다(12-18 카본 핵심 A5)
     const r = rows.find((x) => x.id === L);
     if (!r) { 안들.push({ D: L, keyword: '', 실패: '계정 낱말 파일에 없는 번호다' }); continue; }
     const 안 = { D: r.id, keyword: r.word, name: `${r.id} ${r.word} · 계정 낱말`.slice(0, 100), message: r.dmText, public_reply: r.publicReply, hash: null };
@@ -191,7 +191,7 @@ async function 실행(opts = {}) {
   let 판;
   if (opts.L고른 && opts.L고른.length) {
     if (opts.고른 && opts.고른.length) throw new Error('--D와 --L은 한 실행에 같이 쓰지 않는다');
-    const 낱말 = (opts.낱말읽기 || (() => 계정낱말().읽기(opts.낱말파일)))();
+    const 낱말 = (opts.낱말읽기 || (() => 계정낱말().읽기(opts.낱말파일 || env.SYNK_ACCOUNT_WORDS_FILE)))();
     if (!낱말.ok) throw new Error(`계정 낱말 파일을 읽지 못했다(${낱말.까닭})`);
     판 = 나누기(L안만들기(낱말.rows, opts.L고른), 장부, opts.L고른);
   } else {

@@ -444,10 +444,13 @@ function 하위폴더(dir) { try { return fs.readdirSync(dir, { withFileTypes: t
 /** 플랫폼과 핸들 → 「instagram:synk.mn」. 「@synk.mn」, 「facebook.com/synkworld」, 「https://www.instagram.com/synk.mn/」을 같게 본다. */
 function 채널핸들열쇠(platform, handle) {
   const p = String(platform || '').trim().toLowerCase();
-  const h = String(handle || '').normalize('NFKC').trim().toLowerCase()
-    .replace(/^https?:\/\//, '').replace(/^(?:www\.|m\.)/, '').replace(/^(?:instagram|facebook|tiktok|threads)\.(?:com|net)\//, '')
-    .replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/^@/, '');
-  return p && h && !h.includes('/') ? `${p}:${h}` : null;
+  const 앞 = String(handle || '').normalize('NFKC').trim().toLowerCase()
+    .replace(/^https?:\/\//, '').replace(/^(?:www\.|m\.)/, '').replace(/^(?:instagram|facebook|tiktok|threads)\.(?:com|net)\//, '');
+  // 슬러그 없는 페이스북 주소(profile.php?id=…)는 id가 이름이다. 쿼리를 지우면 서로 다른 페이지가 한 열쇠로 합쳐진다(12-18 카본 핵심 A2).
+  const 아이디 = /^profile\.php\?(?:[^#]*&)?id=(\d+)/.exec(앞);
+  if (아이디) return p ? `${p}:id:${아이디[1]}` : null;
+  const h = 앞.replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/^@/, '');
+  return p && h && !h.includes('/') && h !== 'profile.php' ? `${p}:${h}` : null;
 }
 
 /** 인스타 · 페북 게시물 주소 → 짧은 코드(De7LyoyCl0v) 또는 정규화한 주소 */
@@ -526,22 +529,28 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
   const accountWords = new Map();
   const 넣기 = (열쇠, ws) => { if (!열쇠) return; const s = accountWords.get(열쇠) || new Set(); for (const w of ws) s.add(w); accountWords.set(열쇠, s); };
   const 낱말 = 계정낱말.읽기(accountWordsFile || process.env.SYNK_ACCOUNT_WORDS_FILE || path.join(repoRoot, 'docs', '마케팅', '댓글DM_계정낱말.json'));
+  // 작업실 채널은 채널 열쇠로만 이어지므로, 이어지지 않는 켜진 계정은 조용히 넘기지 않고 회차 보고에 남긴다(12-18 카본 핵심 A1).
+  const 못이음 = [];
   if (낱말.ok) {
-    const 계정목록 = JSON읽기(accountsFile || path.join(repoRoot, 'docs', '마케팅', 'sns-계정.json'))?.accounts || {};
+    const 목록글 = JSON읽기(accountsFile || path.join(repoRoot, 'docs', '마케팅', 'sns-계정.json'));
+    const 계정목록 = 목록글 && typeof 목록글.accounts === 'object' && 목록글.accounts ? 목록글.accounts : {};
     for (const r of 낱말.rows) {
       for (const account of r.accountKeys) {
         const ws = 계정낱말.계정낱말들([r], account);
         if (!ws.length) continue;
         넣기(account, ws);
         const 목록줄 = Object.hasOwn(계정목록, account) ? 계정목록[account] : null;
-        넣기(채널핸들열쇠(목록줄?.platform, 목록줄?.handle), ws);
+        const 채널열쇠 = 채널핸들열쇠(목록줄?.platform, 목록줄?.handle);
+        if (채널열쇠) 넣기(채널열쇠, ws); else 못이음.push(account);
         const k = keywordsByAccount.get(account) || new Set();
         for (const w of ws) k.add(w);
         keywordsByAccount.set(account, k);
       }
     }
   }
-  return { posts, keywordsByAccount, accountWords, accountWordsError: 낱말.ok || 낱말.까닭 === '파일 없음' ? null : 낱말.까닭 };
+  const 까닭 = !낱말.ok && 낱말.까닭 !== '파일 없음' ? 낱말.까닭
+    : 못이음.length ? `계정 목록에서 채널(플랫폼과 핸들)로 잇지 못한 켜진 계정: ${[...new Set(못이음)].join(', ')}` : null;
+  return { posts, keywordsByAccount, accountWords, accountWordsError: 까닭 };
 }
 
 /** 게시물 본문이 댓글 키워드 자동 DM을 안내할 때 따옴표·낫표 속 키워드를 뽑는다(저장소 파일이 없어도 SYNK-talk 이중 답글 방지). */

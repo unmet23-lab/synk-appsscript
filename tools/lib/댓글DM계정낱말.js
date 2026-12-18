@@ -18,6 +18,9 @@ const 파일자리 = (파일) => 파일 || process.env.SYNK_ACCOUNT_WORDS_FILE |
 const 칸들 = ['id', 'accountKeys', 'captionFor', 'word', 'lang', 'link', 'dmText', 'publicReply', 'captionLine',
   'approvedOn', 'automationOn', 'automationOff', 'captionOn', 'captionUntil'];
 const 글자수 = (s) => [...String(s)].length;
+// 서버 댓글 거르기(검증.js normalize)와 같은 꼴: NFKC · 소문자 · 폭 없는 문자와 빈칸 · 문장부호 · 기호 지움.
+const 폭없음 = /[\u200B-\u200D\u2060\uFEFF]/;
+const 낱말꼴 = (w) => String(w).normalize('NFKC').toLowerCase().replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').replace(/[\u02BB\u02BC]/g, '').replace(/[\s\p{P}\p{S}]+/gu, '');
 const DM상한 = 120; // 첫 메시지는 끝 한 줄과 링크까지 넣어 120자 아래(장의 설계 · 업체 자료의 짧은 첫 메시지)
 
 function 날짜인가(v) {
@@ -43,7 +46,7 @@ function 줄틀림(r, i) {
     || new Set(r.accountKeys).size !== r.accountKeys.length) return `${r.id}.accountKeys가 틀렸다`;
   if (!Array.isArray(r.captionFor) || r.captionFor.some((c) => !c || typeof c !== 'object' || Object.keys(c).sort().join() !== 'brand,channel,lang'
     || ![c.brand, c.channel, c.lang].every((x) => typeof x === 'string' && /^[a-z0-9_-]{1,20}$/.test(x)))) return `${r.id}.captionFor가 틀렸다`;
-  if (typeof r.word !== 'string' || !r.word || r.word !== r.word.trim() || /\s/.test(r.word) || 글자수(r.word) > 30) return `${r.id}.word가 틀렸다`;
+  if (typeof r.word !== 'string' || !r.word || r.word !== r.word.trim() || /\s/.test(r.word) || 폭없음.test(r.word) || r.word !== r.word.normalize('NFKC') || 글자수(낱말꼴(r.word)) < 2 || 글자수(r.word) > 30) return `${r.id}.word가 틀렸다`;
   if (typeof r.lang !== 'string' || !/^[a-z]{2}$/.test(r.lang)) return `${r.id}.lang이 틀렸다`;
   if (typeof r.link !== 'string' || !/^https:\/\/synk\.im\/[^\s?]*$/.test(r.link) || r.link.length > 200) return `${r.id}.link는 쿼리 없는 https://synk.im 주소여야 한다`;
   if (typeof r.dmText !== 'string' || !r.dmText.trim()) return `${r.id}.dmText가 비었다`;
@@ -96,7 +99,7 @@ function 판줄찾기(rows, { brand, channel, lang } = {}) {
 
 /** 끝줄 켜짐이고, 자동화가 걸려 있고, 게시 예정 시각이 끝줄 끝나는 날 안인가. */
 function 끝줄낼수있나(r, 지금) {
-  if (!r || r.captionOn !== true || !자동화켜짐(r) || !r.captionUntil) return false;
+  if (!r || r.captionOn !== true || !자동화켜짐(r) || !r.captionUntil || 글자수(낱말꼴(r.word || '')) < 2) return false;
   return 지금 instanceof Date && Number.isFinite(+지금) && +지금 < 날끝(r.captionUntil);
 }
 

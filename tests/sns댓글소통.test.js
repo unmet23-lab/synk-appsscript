@@ -6385,6 +6385,24 @@ test('12-18 카본 A7: 낱말 파일을 따로 주지 않으면 SYNK_ACCOUNT_WOR
   assert.deepEqual([...(idx.accountWords.get('lab-instagram') || [])], ['ТЕСТ']);
 });
 
+test('12-18 카본 핵심 A1 · A2: 채널로 잇지 못한 켜진 계정은 회차 보고에 남기고, profile.php 주소는 id로 가른다', (t) => {
+  assert.equal(낱말색인(t).idx.accountWordsError, null);
+  const { 파일 } = 낱말색인(t);
+  for (const 목록 of [null, '{', { accounts: { 'lab-instagram': { platform: 'instagram', handle: '@synk.mn' } } }]) {
+    const 목록파일 = path.join(path.dirname(파일), `계정-${Math.random().toString(36).slice(2)}.json`);
+    if (목록 !== null) fs.writeFileSync(목록파일, typeof 목록 === 'string' ? 목록 : JSON.stringify(목록));
+    const idx = 검증.loadDmCampaignIndex({ repoRoot: path.dirname(path.dirname(path.dirname(파일))), publicationsDir: null, accountWordsFile: 파일, accountsFile: 목록파일 });
+    assert.match(String(idx.accountWordsError), /잇지 못한 켜진 계정: .*lab-facebook/, JSON.stringify(목록));
+    // 계정 열쇠로는 여전히 가린다(작업실 밖 호출).
+    assert.deepEqual([...idx.accountWords.get('lab-facebook')], ['ТЕСТ']);
+  }
+  assert.equal(검증.채널핸들열쇠('facebook', 'https://www.facebook.com/profile.php?id=61594726675164'), 'facebook:id:61594726675164');
+  assert.equal(검증.채널핸들열쇠('facebook', 'facebook.com/profile.php?ref=x&id=61594274084966#a'), 'facebook:id:61594274084966');
+  assert.notEqual(검증.채널핸들열쇠('facebook', 'https://www.facebook.com/profile.php?id=1'), 검증.채널핸들열쇠('facebook', 'https://www.facebook.com/profile.php?id=2'));
+  assert.equal(검증.채널핸들열쇠('facebook', 'https://www.facebook.com/profile.php'), null);
+  assert.equal(검증.채널핸들열쇠('facebook', 'facebook.com/synkworld'), 'facebook:synkworld');
+});
+
 test('12-18 계정 낱말: 걸기 전 · 끈 뒤 · 파일이 깨졌을 때는 가리지 않고, 깨짐은 색인에 까닭을 남긴다', (t) => {
   const 행 = { id: 'r', platform: 'instagram', externalId: 'c1', author: 'viewer1', text: 'ТЕСТ', createdAt: 시간전(1), post: { url: 'https://www.instagram.com/reel/Mn1/' } };
   for (const 더 of [{ automationOn: null, captionOn: false, captionUntil: null }, { automationOff: '2026-12-19' }]) {
