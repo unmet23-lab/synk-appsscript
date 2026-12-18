@@ -54,6 +54,9 @@ test('보고 나서 할 일은 답에 손님이 누르거나 읽기가 채운 �
   const again=fresh();applyPageRead(again,read({rec:{kind:'food',action:'ask'}}),null);assert.equal(again.action,'ask');
   applyPageRead(again,read({rec:{kind:'app',action:''}}),read({rec:{kind:'food',action:'ask'}}));
   assert.equal(again.kind,'app');assert.equal(again.action,'');assert.equal(effectiveAction(again),'install');
+  // 갈래가 그대로여도 새 읽기가 기본값을 추천하면 앞 읽기가 넣은 추천을 비워 기본값을 따른다(4회차 CA3).
+  const same=fresh();applyPageRead(same,read({rec:{kind:'food',action:'ask'}}),null);applyPageRead(same,read({rec:{kind:'food',action:'buy'}}),read({rec:{kind:'food',action:'ask'}}));
+  assert.equal(same.action,'');assert.equal(effectiveAction(same),'buy');
   // 종류 없이 행동 추천만 있는 읽기도 빈 행동을 채운다(카본 2회차 A2).
   const noKind=fresh({kind:''});applyPageRead(noKind,read({rec:{kind:'',action:'ask'}}),null);assert.equal(noKind.kind,'');assert.equal(noKind.action,'ask');
   // 읽기가 갈래 기본값을 추천했으면 답에 쓰지 않는다. 종류를 모르는 읽기에 서버가 두는 제품 기본값도 같다(3회차 CA1).
@@ -443,7 +446,8 @@ test('다른 장에 있을 때 늦게 받은 읽기는 그 장을 다시 그려 
     const m=mount(answers,{readNow:()=>live,read:async()=>{throw new Error('연결하지 못했어요');},readState:async()=>null});
     m.type('pageUrl','https://shop.example.com/p/wood');m.click('next');await settled();m.click('next');await settled();assert.equal(m.step(),'what');
     live={read:read({at:'2026-12-18T00:00:05.000Z',rec:{kind:'food',action:'buy'}}),files:[neo]};
-    m.form.innerHTML='옛 화면';m.type('audience','20대 직장인');await later();await settled();
+    // 글 칸에 초점이 없을 때(칩을 고른 뒤처럼): 저장 응답에 바로 다시 그린다.
+    globalThis.document.activeElement=null;m.form.innerHTML='옛 화면';m.type('audience','20대 직장인');await later();await settled();
     assert.notEqual(m.form.innerHTML,'옛 화면','다른 장도 다시 그린다');assert.equal(answers.kind,'food');assert.equal(answers.name,'합성 우드 향수');
     assert.deepEqual(answers.slots.front.files.map(file=>file.id),[neo.id]);
   });
@@ -455,6 +459,11 @@ test('다른 장에 있을 때 늦게 받은 읽기는 그 장을 다시 그려 
     m.form.contains=()=>true;globalThis.document.activeElement={tagName:'INPUT',type:'text'};
     m.form.innerHTML='적는 중';m.type('audience','20대');await later();await settled();
     assert.equal(m.form.innerHTML,'적는 중','글을 적는 칸의 초점을 지킨다');assert.equal(answers.name,'합성 우드 향수','답은 맞춘다');
+    // 초점이 의뢰서 안의 다른 칸으로 옮겨 가면 더 기다리고, 밖이나 빈 곳으로 나가면 그 장을 다시 그린다(4회차 CA1 · 카본 A1).
+    m.host.dispatchEvent({type:'focusout',target:m.host,relatedTarget:{tagName:'BUTTON'}});assert.equal(m.form.innerHTML,'적는 중','누르는 단추를 지우지 않는다');
+    globalThis.document.activeElement=null;m.host.dispatchEvent({type:'focusout',target:m.host,relatedTarget:null});
+    assert.notEqual(m.form.innerHTML,'적는 중','초점이 나가면 다시 그린다');
+    m.form.innerHTML='그린 뒤';m.host.dispatchEvent({type:'focusout',target:m.host,relatedTarget:null});assert.equal(m.form.innerHTML,'그린 뒤','한 번 그리면 다시 미루지 않는다');
   });
 });
 
@@ -466,5 +475,25 @@ test('끊긴 읽기 뒤 서버를 다시 읽는 동안 멈추면 그 요청도 �
     assert.equal(seen.length,1);assert.equal(seen[0]?.aborted,false);
     m.click('readstop');await settled();
     assert.equal(seen[0].aborted,true,'다시 맞추는 요청도 끊는다');assert.equal(m.label(),'다음');assert.equal(answers.pageUrl,'https://shop.example.com/p/wood');
+  });
+});
+
+// 4회차 구현 검수(pulse-page-read-impl-1218d) CA2: 다시 맞추는 요청이 8초 한도와 닫기에도 끊기는지 잰다.
+test('끊긴 읽기 뒤 서버를 다시 읽는 요청은 8초 한도가 지나거나 의뢰서를 닫아도 끊긴다(4회차 CA2)',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  await withFlow(async mount=>{
+    const seen=[],answers=emptyAnswers();
+    const m=mount(answers,{read:async()=>{throw new Error('연결하지 못했어요');},readState:({signal}={})=>{seen.push(signal);return new Promise((_,reject)=>signal?.addEventListener('abort',()=>reject(Object.assign(new Error('aborted'),{name:'AbortError'}))));}});
+    m.type('pageUrl','https://shop.example.com/p/wood');m.click('next');await settled();
+    assert.equal(seen.length,1);assert.equal(seen[0].aborted,false);
+    t.mock.timers.tick(7999);await settled();assert.equal(seen[0].aborted,false,'한도 전에는 기다린다');
+    t.mock.timers.tick(1);await settled();
+    assert.equal(seen[0].aborted,true,'한도가 지나면 그 요청도 끊는다');assert.equal(m.label(),'다음');assert.ok(m.form.innerHTML.includes('data-read-fail'));
+  });
+  await withFlow(async mount=>{
+    const seen=[];
+    const m=mount(emptyAnswers(),{read:async()=>{throw new Error('연결하지 못했어요');},readState:({signal}={})=>{seen.push(signal);return new Promise(()=>{});}});
+    m.type('pageUrl','https://shop.example.com/p/wood');m.click('next');await settled();
+    assert.equal(seen.length,1);m.flow.unmount();assert.equal(seen[0].aborted,true,'닫으면 그 요청도 끊는다');
   });
 });
