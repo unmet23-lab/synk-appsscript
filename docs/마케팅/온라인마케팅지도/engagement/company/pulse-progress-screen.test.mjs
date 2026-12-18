@@ -47,7 +47,8 @@ test('일지 소식 줄 그리기: 글은 이스케이프, 그림 칸 수 · 「
   const row=html.match(/<li class="sx-j-row is-progress"[\s\S]*?<\/li>/)?.[0]||'';
   assert.ok(row,'소식 줄');assert.match(row,/data-journal-id="n:bbbbbbbb-0000-4000-8000-000000000001"/);
   assert.match(row,/작업 소식 · 제작/);assert.match(row,/&lt;b&gt;편집&lt;\/b&gt; 중이에요/);assert.doesNotMatch(row,/<b>편집/);
-  assert.match(row,/<figure class="sx-j-shots" data-count="2">/);assert.equal((row.match(/<img /g)||[]).length,2);
+  // 12-18 제작 과정 공유: 소식 그림은 누르면 크게 보기를 여는 단추다(묶음 표시 data-lightbox-set).
+  assert.match(row,/<figure class="sx-j-shots" data-count="2" data-lightbox-set>/);assert.equal((row.match(/<img /g)||[]).length,2);
   assert.match(row,/작업 중인 화면이에요 · 완성본이 아니에요/);
   // 그림 없는 소식은 글만.
   const bare=journalView(journalModel(project(news([{id:N(2),at:T(3),text:'소리 작업 중이에요',assets:[]}]))),{owner:'김하늘'});
@@ -78,7 +79,8 @@ test('저희 차례 큰 그림 칸: 차례가 넘어온 뒤 올린 최근 소식
   const made=project({approvedAt:T(3),rounds,progress:[{id:N(1),at:T(2),text:'앞 단계 소식',assets:[A(1)]},{id:N(2),at:T(4),text:'편집 중',assets:[A(2),A(3)]},{id:N(3),at:T(5),text:'그림 없는 소식',assets:[]}]},{stage:'producing'},assets);
   const model=roomModel(made);
   assert.equal(model.state,'make');
-  assert.deepEqual(model.news,{id:N(2),at:T(4),pictures:['/pulse/api/studio/media/'+A(2),'/pulse/api/studio/media/'+A(3)]},'그림이 있는 가장 최근 소식');
+  // 12-18 제작 과정 공유: media는 그림과 클립(클립만 붙인 소식도 건다), pictures는 그림만.
+  assert.deepEqual(model.news,{id:N(2),at:T(4),pictures:['/pulse/api/studio/media/'+A(2),'/pulse/api/studio/media/'+A(3)],media:[A(2),A(3)].map(id=>({src:'/pulse/api/studio/media/'+id,kind:'image'}))},'그림이 있는 가장 최근 소식');
   const html=roomView(model,{bar:false});
   // 2판 ①: 큰 그림 칸은 방 무대(.sx-room-stage)다.
   const screen=html.match(/<div class="sx-room-stage" data-room-stage>[\s\S]*?<\/div>\n/)?.[0]||'';assert.ok(screen);

@@ -218,7 +218,9 @@ test('수정 횟수는 약정 횟수(방향 제안 → 없으면 패키지)와 �
 test('작업 소식은 손님 보기의 올린 소식 최근 다섯(오래된 것부터), 단계 이름 · 그림은 장 수만 · 시각은 한국 시간 · 오늘은 한국 날짜와 요일',()=>{
   const progress=Array.from({length:7},(_,i)=>({id:N(i+1),at:T(1+i,30),...(i===6?{stage:'make'}:{}),text:'소식 '+(i+1),assets:i===6?[N(20),N(21),N(22),N(23),N(24)]:[]}));
   progress.push({id:N(9),at:'깨진 때',text:'읽을 수 없는 소식'},{id:N(10),at:T(9),text:'   '});
-  const got=facts(project({progress:[...progress].reverse()}),T(16)).의뢰.작업소식;
+  // 그림 수는 손님 보기 자산에서 찾은 것만 센다(12-18 제작 과정 공유 — 그림과 클립을 나눠 센다).
+  const shown=project({progress:[...progress].reverse()});shown.studio.assets=[20,21,22,23,24].map(n=>({id:N(n),fileName:'progress.png',mimeType:'image/png',byteSize:68,url:'/pulse/api/studio/media/'+N(n)}));
+  const got=facts(shown,T(16)).의뢰.작업소식;
   assert.deepEqual(got.map(item=>item.글),['소식 3','소식 4','소식 5','소식 6','소식 7']);
   assert.equal(got.at(-1).단계,'제작');assert.equal(got.at(-1).그림,'4장','그림은 넷까지');assert.equal(got[0].그림,undefined);
   // 소식 단계 이름: 다섯째는 영상 「영상 · 납품」 · 사진 상품 「사진 · 납품」(머리 단계 줄과 같다 — 조각 5 끝 판 카본 A1), 모르는 단계는 이름 없음.

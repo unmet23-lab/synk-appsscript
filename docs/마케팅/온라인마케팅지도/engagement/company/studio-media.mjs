@@ -24,17 +24,19 @@ export function validMediaSignature(mime,head){
   if(mime==='video/webm')return head.length>=8&&head.subarray(0,4).equals(Buffer.from([26,69,223,163]))&&head.includes(Buffer.from('webm'));
   return false;
 }
+// maxBytes · tooLarge: 이 길만의 더 작은 상한과 그 문장(작업 소식 클립 20MB, 12-18). 없으면 100MB.
 // hash: 참이면 받은 내용의 sha256을 metadata.sha256에 둔다(12-18 PULSE 직원 자료 — 드라이브 가져오기가 같은 파일을 다시 올리지 않게 견준다). 다른 길은 그대로다.
-export async function receiveStudioMedia(req,storeDirectory,{maxLabelLength=100,allowAudio=false,hash=false}={}){
+export async function receiveStudioMedia(req,storeDirectory,{maxLabelLength=100,allowAudio=false,hash=false,maxBytes=STUDIO_MEDIA_LIMIT,tooLarge='파일은 100MB 이하만 올릴 수 있어요.'}={}){
+  const limit=Math.min(STUDIO_MEDIA_LIMIT,Number.isSafeInteger(maxBytes)&&maxBytes>0?maxBytes:STUDIO_MEDIA_LIMIT);
   const suppliedType=String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase(),mimeType=suppliedType==='audio/x-wav'?'audio/wav':suppliedType,extension=(allowAudio?allTypes:types)[mimeType];
   if(!extension)throw fail(allowAudio?'MP4·WebM 영상, PNG·JPEG 이미지, MP3·WAV 소리를 올릴 수 있어요.':'MP4·WebM 영상, PNG·JPEG 이미지만 올릴 수 있어요.',415);
-  if(Number(req.headers['content-length'])>STUDIO_MEDIA_LIMIT)throw fail('파일은 100MB 이하만 올릴 수 있어요.',413);
+  if(Number(req.headers['content-length'])>limit)throw fail(tooLarge,413);
   const id=randomUUID(),fileName=header(req,'x-file-name',200,`upload.${extension}`),label=header(req,'x-version-label',maxLabelLength,'업로드한 완성본');
   const suppliedExtension=fileName.split('.').pop().toLowerCase();if(![extension,...(extension==='jpg'?['jpeg']:[])].includes(suppliedExtension))throw fail('파일 확장자와 실제 형식이 달라요. 파일을 다시 확인해 주세요.',415);
   await mkdir(directory(storeDirectory),{recursive:true,mode:0o700});const temporary=located(storeDirectory,id+'.upload'),handle=await open(temporary,'wx',0o600);let size=0,head=Buffer.alloc(0);const digest=hash?createHash('sha256'):null;
   try{
     for await(const chunk of req.iterator({destroyOnReturn:false})){
-      size+=chunk.length;if(size>STUDIO_MEDIA_LIMIT){req.resume();throw fail('파일은 100MB 이하만 올릴 수 있어요.',413);}
+      size+=chunk.length;if(size>limit){req.resume();throw fail(tooLarge,413);}
       if(head.length<4096)head=Buffer.concat([head,chunk.subarray(0,4096-head.length)]);
       digest?.update(chunk);
       let offset=0;while(offset<chunk.length){const {bytesWritten}=await handle.write(chunk,offset,chunk.length-offset);offset+=bytesWritten;}

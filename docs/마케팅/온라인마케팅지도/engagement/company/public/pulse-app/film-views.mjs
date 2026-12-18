@@ -2,7 +2,7 @@ import {esc,safeUrl,stamp} from './api.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
 import {rosterWith,modelLooks,isOriginalCharacter} from './casting-catalog.mjs';
 import {MODEL_PICKS,sceneSet,REVISION_BOUNDARY,MODEL_USE,RESPONSE_TIME} from './request-data.mjs';
-import {ROOM_STAGES,ROOM_COPY,CONFIRM_OF,PAY_TURN,modelCard,roomTab,lookOf,lookLine,ADDON_CATALOG,ADDON_OPEN,ADDON_LIMITS} from './room-view.mjs';
+import {ROOM_STAGES,ROOM_COPY,CONFIRM_OF,PAY_TURN,modelCard,roomTab,lookOf,lookLine,ADDON_CATALOG,ADDON_OPEN,ADDON_LIMITS,makeStepsOf} from './room-view.mjs';
 import {FINISHED_FILMS,filmNote,filmTitle} from './films-view.mjs';
 import {revealWords,riseAll,play,reduced} from './motion.mjs';
 import {arrow,slowData,pageLoaded} from './film-home.mjs';
@@ -69,11 +69,14 @@ export function journalView(j,{place='column',here=null,video=false,photo=false,
   // 최종본을 볼 때는 판 고르기에 함께 선 최종본(here.finals) 줄이 모두 「지금 화면」이고, 나머지 최종본 줄은 「열기」다(195 핵심 검수 GB4). 서랍은 일감을 덮으므로 인용 글을 그대로 둔다.
   const row=item=>{
     const here=isHere(item.go),tail=item.go?(here?`<span class="sx-j-here">${esc(t('지금 화면'))}</span>`:`<button type="button" class="sx-quiet" data-journal-go="${esc(item.go.tab)}"${item.go.versionId?` data-version="${esc(item.go.versionId)}"`:''}>${esc(t('열기',null,'open'))}</button>`):'';
-    const meta=`<p class="sx-j-meta"><b>${esc(item.name)}</b>${item.what?` ${esc(item.what)}`:''}${item.kind==='progress'&&stageName(item.stage)?` · ${esc(stageName(item.stage,j.photo))}`:''}${when(item.at)}</p>`;
+    // 제작 소식은 세부 단계 이름을 단계 뒤에 잇는다(12-18 — 「제작 · 내부 검수」).
+    const stepName=item.kind==='progress'&&item.stage==='make'&&item.step?makeStepsOf(j.photo).find(step=>step.id===item.step)?.name:'';
+    const meta=`<p class="sx-j-meta"><b>${esc(item.name)}</b>${item.what?` ${esc(item.what)}`:''}${item.kind==='progress'&&stageName(item.stage)?` · ${esc(stageName(item.stage,j.photo))}${stepName?` · ${esc(t(stepName))}`:''}`:''}${when(item.at)}</p>`;
     // 작업 소식(운영 조각 4): 글 전문 + 그림 넷까지, 그림 아래 「작업 중인 화면이에요 · 완성본이 아니에요」.
     // 문의에 붙인 사진(운영 조각 8-B)도 같은 띠로 그린다 — 「작업 중」 안내는 소식 그림에만, 문의 사진 띠에는 「사진 N장」 이름.
-    const progress=item.kind==='progress',pics=(progress||item.kind==='talk')&&item.pictures?.length?item.pictures:[];
-    const shots=pics.length?`<figure class="sx-j-shots" data-count="${pics.length}"${progress?'':` aria-label="${esc(t('사진 {count}장',{count:pics.length}))}"`}><div>${pics.map(src=>`<img src="${esc(src)}" alt="" loading="lazy" decoding="async"${progress?'':' data-keep-pic'}>`).join('')}</div>${progress?`<figcaption class="sx-small sx-j-wip">${esc(t('작업 중인 화면이에요 · 완성본이 아니에요'))}</figcaption>`:''}</figure>`:'';
+    // 12-18: 소식의 그림과 클립은 단추다 — 누르면 그 소식의 묶음을 크게 보기로 연다(bindLightbox). 클립은 첫 장과 재생 표시로 선다.
+    const progress=item.kind==='progress',media=progress?(Array.isArray(item.media)?item.media:Array.isArray(item.pictures)?item.pictures.map(src=>({src,kind:'image'})):[]).map(m=>({...m,src:safeUrl(m.src,{media:true})})).filter(m=>m.src):[],pics=progress?media.map(m=>m.src):item.kind==='talk'&&item.pictures?.length?item.pictures:[];
+    const shots=pics.length?`<figure class="sx-j-shots" data-count="${pics.length}"${progress?' data-lightbox-set':` aria-label="${esc(t('사진 {count}장',{count:pics.length}))}"`}><div>${progress?media.map((m,i)=>lightboxButton(m,i,media.length,'sx-j-shot')).join(''):pics.map(src=>`<img src="${esc(src)}" alt="" loading="lazy" decoding="async" data-keep-pic>`).join('')}</div>${progress?`<figcaption class="sx-small sx-j-wip">${esc(t('작업 중인 화면이에요 · 완성본이 아니에요'))}</figcaption>`:''}</figure>`:'';
     const body=(item.kind==='talk'||item.kind==='progress')&&item.text?`<p class="sx-body sx-j-text">${esc(item.text)}</p>${shots}`:item.kind==='quote'&&(!here||place==='drawer')?`<p class="sx-j-quote">${esc(item.text)}</p>`:shots;
     return `<li class="sx-j-row is-${esc(item.kind)}${tail?' has-tail':''}" data-who="${esc(item.who)}" data-journal-id="${esc(item.id)}" tabindex="-1">${meta}${tail}${body}</li>`;
   };
@@ -199,9 +202,170 @@ function roomStage(p,{main=false,ui={}}={}){
   if(pictured.length)return out('cuts',`<ol class="sx-room-cutrow" data-count="${pictured.length}" aria-label="${esc(p.photo?t('사진 목록'):t('컷 목록'))}">${pictured.map((cut,i)=>`<li><img src="${esc(cut.src)}" alt="" loading="lazy" decoding="async"><span class="sx-no">${pad(i+1)}</span></li>`).join('')}</ol>${draftCap(p)}`);
   if(cuts.length)return out('script',`<div class="sx-room-word"><p class="sx-serif">${esc(p.draft.oneLine)}</p><ol>${cuts.slice(0,4).map((cut,i)=>`<li><span class="sx-no">${pad(i+1)}</span><span class="sx-small">${esc(cut.what)}</span></li>`).join('')}</ol></div>`);
   // 저희 차례: 소식 그림이 있으면(roomNews — 저희 차례에만 있다) 그 그림과 「작업 중인 화면이에요」. 맞춤 인물이 지금 차례인 방은 띄우지 않는다(그림이 없으면 대체 순서로).
-  if(!main&&p.news?.pictures?.length){const pics=p.news.pictures.map(src=>safeUrl(src,{media:true})).filter(Boolean);if(pics.length)return out('news',`${pics.length===1?`<img class="sx-q-fill" src="${esc(pics[0])}" data-cap alt="" decoding="async">`:`<div class="sx-room-files" data-count="${pics.length}">${pics.map(src=>`<img src="${esc(src)}" data-cap alt="" decoding="async">`).join('')}</div>`}<p class="sx-small sx-room-cap" data-room-news="n:${esc(p.news.id)}"><b>${esc(t('작업 중인 화면이에요 · 완성본이 아니에요'))}</b>${p.word?.id===p.news.id?'':` <button type="button" class="sx-link" data-room-do="journal" data-journal-target="n:${esc(p.news.id)}">${esc(t('소식 보기'))}</button>`}</p>`);}
+  // 12-18: 클립만 붙인 소식도 건다(media — 클립은 소리 없이 되풀이, 첫 것만 mountRoom이 재생한다).
+  // media가 없는 모델(이 판 전 모양)은 pictures를 그림으로 읽는다.
+  const newsItems=main?[]:(Array.isArray(p.news?.media)?p.news.media:(p.news?.pictures||[]).map(src=>({src,kind:'image'}))).map(item=>({...item,src:safeUrl(item.src,{media:true})})).filter(item=>item.src);
+  const pics=newsItems.map(item=>item.src),newsEl=(item,cls='')=>item.kind==='video'?`<video${cls} src="${esc(item.src)}" muted loop playsinline preload="metadata" data-room-film aria-hidden="true"></video>`:`<img${cls} src="${esc(item.src)}" data-cap alt="" decoding="async">`;
+  const newsStage=newsItems.length?`${newsItems.length===1?(newsItems[0].kind==='video'?newsEl(newsItems[0],' class="sx-q-fill"'):`<img class="sx-q-fill" src="${esc(pics[0])}" data-cap alt="" decoding="async">`):`<div class="sx-room-files" data-count="${newsItems.length}">${newsItems.map(item=>newsEl(item)).join('')}</div>`}<p class="sx-small sx-room-cap" data-room-news="n:${esc(p.news.id)}"><b>${esc(t('작업 중인 화면이에요 · 완성본이 아니에요'))}</b>${p.word?.id===p.news.id?'':` <button type="button" class="sx-link" data-room-do="journal" data-journal-target="n:${esc(p.news.id)}">${esc(t('소식 보기'))}</button>`}</p>`:'';
+  // 제작 중(12-18): 세부 단계를 단 자료가 있는 칸마다 넘기기 판을 얹는다(makeStage). 판 아래 바탕은 지금까지의 무대 그대로다 —
+  // 저희 차례 소식 그림이 있으면 그 소식(세부 단계가 없던 옛 소식 포함 — 설계 검수 CA7 · 카본 A3), 없으면 대체 그림. 판이 하나도 없으면 무대는 이 판 전과 같다.
+  // 맞춤 인물이 지금 차례인 방은 위에서 인물 화면이 무대를 맡는다(띠만 선다).
+  if(p.state==='make'&&p.make&&!main){const items=makeItems(p);if(items.some(list=>list.length))return out('make',makeStage(p,items,newsStage||stageFall(p)[0]||''));}
+  if(newsStage)return out('news',newsStage);
   const [first,...rest]=stageFall(p);
   return out('fall',`${first}${rest.map(html=>`<template data-stage-next>${html}</template>`).join('')}`);
+}
+// ── 제작 세부 단계(12-18 제작 과정 공유 설계 7절) ──
+// 띠: 칸 이름이 늘 보이고 지금 칸만 채워진다(도미노 피자 주문 추적과 같은 꼴). 칸 전체가 단추다 — 누르면 그 칸의 자료를 무대에 건다(mountMake가 미리 그려 둔 칸을 바꿔 끼운다).
+// 칸 아래 한 줄도 칸마다 미리 그려 두고 고른 칸의 것만 보인다. 자동 안내가 읽는 제목과 첫 문장(ROOM_COPY.make)은 그대로다.
+const makeDay=at=>{const date=new Date(at);if(!Number.isFinite(date.getTime()))return '';try{return new Intl.DateTimeFormat(intlLocale(locale()),{month:'long',day:'numeric',timeZone:'Asia/Seoul'}).format(date);}catch{return '';}};
+// 칸마다 무대에 걸 자료: 그 칸에 세부 단계를 달아 올린 그림과 클립(시간 순).
+function makeItems(p){
+  const clean=list=>list.map(item=>({...item,src:safeUrl(item.src,{media:true})})).filter(item=>item.src);
+  return p.make.steps.map(step=>clean(step.media));
+}
+const journalLink=id=>`<button type="button" class="sx-link" data-room-do="journal" data-journal-target="n:${esc(id)}">${esc(t('소식 보기'))}</button>`;
+function makeBand(p,items){
+  const m=p.make;
+  const cells=m.steps.map((step,i)=>`<li><button type="button" class="sx-make-cell is-${esc(step.state)}" data-make-pick="${esc(step.id)}" aria-pressed="${i===m.now?'true':'false'}"${i===m.now?' aria-current="step"':''}><i class="sx-make-bar" aria-hidden="true"></i><span class="sx-no">${esc(step.no)}</span><span class="sx-make-name">${esc(t(step.name))}</span></button></li>`).join('');
+  // 칸 아래 한 줄: 그 칸이 하는 일, 마친 날 · 시작 전. 무대에 걸 자료가 없는 칸은 그 칸에 글로만 올린 마지막 소식을 잇고(카본 A7), 그것도 없으면 무대 대신 이 줄이 말한다.
+  const says=m.steps.map((step,i)=>{
+    const day=step.state==='done'&&step.doneAt?makeDay(step.doneAt):'',when=day?t('{date}에 마쳤어요',{date:day}):step.state==='next'?t('아직 시작 전이에요'):'';
+    // 지금 칸에 제 자료가 없어도 무대가 저희 차례 소식 그림을 걸고 있으면 「올라오면」을 말하지 않는다.
+    const note=items[i].length?null:step.notes.at(-1),newsShown=i===m.now&&(p.news?.media?.length||p.news?.pictures?.length)>0;
+    const empty=items[i].length||note||newsShown||step.state==='next'?'':step.state==='done'?t('이 단계는 따로 올린 자료 없이 마쳤어요'):t('이 단계 자료는 올라오면 여기서 보여 드려요');
+    return `<div class="sx-make-say" data-make-say="${esc(step.id)}"${i===m.now?'':' hidden'}><p><span class="sx-make-tag">${esc(i===m.now?t('지금'):step.no)}</span><b>${esc(t(step.name))}</b> <span>${esc(t(step.text))}</span>${when?` <span class="sx-make-when">${esc(when)}</span>`:''}</p>${note?`<p class="sx-small sx-make-note">${stamp(note.at)?`<time datetime="${esc(note.at)}">${esc(stamp(note.at))}</time> `:''}${esc(note.text)} ${journalLink(note.id)}</p>`:empty?`<p class="sx-small sx-make-note">${esc(empty)}</p>`:''}</div>`;
+  }).join('');
+  return `<nav class="sx-make" data-room-in data-make data-make-project="${esc(m.project)}" data-make-now="${m.now}" data-make-key="${esc(m.key)}" aria-label="${esc(t('제작 단계'))}"><ol class="sx-make-run" data-count="${m.steps.length}">${cells}</ol>${says}</nav>`;
+}
+const chevron=dir=>`<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="${dir<0?'M12.5 4.5 7 10l5.5 5.5':'M7.5 4.5 13 10l-5.5 5.5'}"/></svg>`;
+// 크게 보기를 여는 단추(무대 · 일지): 그림은 그대로, 클립은 첫 장과 재생 표시(소리 없이). 묶음은 가장 가까운 [data-lightbox-set]이다(bindLightbox).
+// eager: 지금 보이는 자리라 클립의 첫 장을 바로 받는다(숨은 칸은 고를 때 받는다 — mountMake). loop: 무대에서 보이는 동안 되풀이한다.
+const lightboxButton=(m,i,count,cls,{eager=true,loop=false}={})=>`<button type="button" class="${cls}" data-lightbox data-lightbox-src="${esc(m.src)}" data-lightbox-kind="${m.kind==='video'?'video':'image'}" aria-label="${esc(m.kind==='video'?t('클립 크게 보기 {n} / {count}',{n:i+1,count}):t('크게 보기 {n} / {count}',{n:i+1,count}))}">${m.kind==='video'?`<video src="${esc(m.src)}" muted playsinline${loop?' loop':''} preload="${eager?'metadata':'none'}" data-make-clip aria-hidden="true" tabindex="-1"></video><i class="sx-clip-mark" aria-hidden="true"></i>`:`<img src="${esc(m.src)}" alt="" loading="lazy" decoding="async">`}</button>`;
+// 무대: 자료가 있는 칸마다 넘기기 판을 미리 그려 두고 고른 칸의 판만 보인다(한 번에 하나, 넓은 화면은 좌우 단추와 「2 / 5」, 휴대폰은 손가락으로 넘긴다 — 가로 스크롤 붙임).
+// 판들 앞에는 이 판 전 무대(저희 차례 소식, 없으면 stageFall의 첫 것)를 둔다. 고른 칸에 판이 있으면 CSS(:has)가 바탕을 감추고(바탕 클립은 mountMake가 멈춘다), 없으면 바탕이 서고 칸 아래 줄이 사정을 말한다.
+// 대체 그림의 다음 차례(template)는 두지 않는다 — mountStage가 다음 차례로 넘어가며 무대의 다른 마디(판)를 지우기 때문이다.
+function makeStage(p,items,fall){
+  const m=p.make,time=at=>stamp(at)?`<time datetime="${esc(at)}">${esc(stamp(at))}</time>`:'';
+  const panel=(step,i)=>{
+    const list=items[i];if(!list.length)return '';
+    const slides=list.map((item,n)=>`<li class="sx-make-slide">${lightboxButton(item,n,list.length,'sx-make-open',{eager:i===m.now,loop:true})}<p class="sx-small sx-make-cap"><span class="sx-make-line"><b>${esc(t('작업 중인 화면이에요 · 완성본이 아니에요'))}</b> ${time(item.at)}${item.text?` <span class="sx-make-text">${esc(item.text)}</span>`:''}</span>${journalLink(item.newsId)}</p></li>`).join('');
+    const nav=list.length>1?`<div class="sx-make-nav"><button type="button" class="sx-make-move" data-make-move="-1" aria-label="${esc(t('이전 자료'))}" disabled>${chevron(-1)}</button><span class="sx-no" data-make-count aria-hidden="true">1 / ${list.length}</span><button type="button" class="sx-make-move" data-make-move="1" aria-label="${esc(t('다음 자료'))}">${chevron(1)}</button></div>`:'';
+    return `<div class="sx-make-panel" data-make-panel="${esc(step.id)}" data-lightbox-set${i===m.now?'':' hidden'}><ul class="sx-make-track" data-make-track tabindex="0" aria-label="${esc(t('{name} 자료 {count}개',{name:t(step.name),count:list.length}))}">${slides}</ul>${nav}</div>`;
+  };
+  return `${fall}${m.steps.map(panel).join('')}`;
+}
+// 크게 보기(12-18 설계 7절): 화면 전체를 덮는 대화상자(<dialog> — 뒤 화면은 잠기고 초점은 안에 머문다). 같은 묶음의 그림과 클립을 하나씩, 좌우 화살표 키와 단추로 넘긴다.
+// 클립은 재생 막대와 함께 처음부터 재생한다(움직임 줄이기면 멈춘 채). Esc · 닫기 · 바깥 누르기로 닫으면 누른 자리로 초점이 돌아간다(그사이 다시 그려졌으면 같은 주소의 단추로).
+// 방(mountRoom)과 앱 시작(app.mjs)이 한 번씩 부른다 — 문서에 한 번만 붙는다. 1차안 · 영상 화면의 일지처럼 mountRoom이 붙지 않는 자리도 같은 손잡이로 연다.
+// 다시 그린 화면에서 크게 보던 묶음이 그대로가 아니면(거둔 소식 · 다른 방 · 칸의 자료가 바뀜) 닫는다 — 넘기기가 거둔 자료를 다시 부르지 않게(구현 검수 2회차 B1).
+// 연 묶음의 이름(제작 칸 · 일지 소식 줄)으로 같은 묶음을 찾아 목록을 순서까지 견준다. 다른 묶음에 같은 자료가 남아 있어도 이 묶음이 바뀌었으면 닫는다(3회차 GA3).
+export function syncLightbox(doc=globalThis.document){
+  const box=doc?.querySelector?.('dialog.sx-lightbox');if(!box||typeof box.sxSrcs!=='function')return;
+  const srcs=box.sxSrcs(),same=set=>{const now=[...set.querySelectorAll('[data-lightbox]')].map(el=>el.dataset.lightboxSrc);return now.length===srcs.length&&now.every((src,i)=>src===srcs[i]);};
+  if(box.sxKey){if(![...doc.querySelectorAll('[data-lightbox-set]')].some(set=>!set.closest('dialog.sx-lightbox')&&lightboxSetKey(set)===box.sxKey&&same(set)))box.sxShut?.();return;}
+  const live=new Set([...doc.querySelectorAll('[data-lightbox]')].filter(el=>!el.closest('dialog.sx-lightbox')).map(el=>el.dataset.lightboxSrc));
+  if(!srcs.every(src=>live.has(src)))box.sxShut?.();
+}
+export function bindLightbox(doc=globalThis.document){
+  if(!doc?.addEventListener||doc.sxLightbox)return;doc.sxLightbox=true;
+  doc.addEventListener('click',event=>{const opener=event.target?.closest?.('[data-lightbox]');if(!opener||opener.closest('dialog.sx-lightbox'))return;event.preventDefault();openLightbox(opener);});
+}
+// 묶음의 이름: 제작 칸은 그 칸 id, 일지는 소식 줄 id. 다시 그린 화면에서 같은 이름의 묶음을 찾아 목록을 견준다(syncLightbox).
+const lightboxSetKey=set=>set?.dataset?.makePanel?'make:'+set.dataset.makePanel:set?.closest?.('[data-journal-id]')?'journal:'+set.closest('[data-journal-id]').dataset.journalId:'';
+function openLightbox(opener){
+  const doc=opener.ownerDocument,set=opener.closest('[data-lightbox-set]')||opener.parentElement,list=[...set.querySelectorAll('[data-lightbox]')],items=list.map(el=>({src:el.dataset.lightboxSrc||'',kind:el.dataset.lightboxKind==='video'?'video':'image'})).filter(item=>safeUrl(item.src,{media:true}));
+  if(!items.length)return;
+  let index=Math.max(0,items.findIndex(item=>item.src===opener.dataset.lightboxSrc));
+  const from=opener.dataset.lightboxSrc,box=doc.createElement('dialog');box.className='sx-lightbox';box.tabIndex=-1;box.setAttribute('aria-label',t('크게 보기'));
+  box.innerHTML=`<div class="sx-lightbox-media" data-lightbox-media></div>${items.length>1?`<button type="button" class="sx-lightbox-move is-prev" data-lightbox-do="prev" aria-label="${esc(t('이전 자료'))}">${chevron(-1)}</button><button type="button" class="sx-lightbox-move is-next" data-lightbox-do="next" aria-label="${esc(t('다음 자료'))}">${chevron(1)}</button><p class="sx-no sx-lightbox-count" data-lightbox-count aria-live="polite"></p>`:''}<button type="button" class="sx-lightbox-close" data-lightbox-do="close">${esc(t('닫기'))}</button>`;
+  const media=box.querySelector('[data-lightbox-media]'),count=box.querySelector('[data-lightbox-count]');
+  const show=i=>{
+    index=(i+items.length)%items.length;const item=items[index],src=safeUrl(item.src,{media:true});media.querySelector('video')?.pause();
+    media.innerHTML=item.kind==='video'?`<video src="${esc(src)}" controls playsinline preload="auto"></video>`:`<img src="${esc(src)}" alt="">`;
+    const video=media.querySelector('video');if(video){segmentLoop(video,false);if(!reduced())video.play?.().catch(()=>{});}
+    if(count)count.textContent=`${index+1} / ${items.length}`;
+    if(box.isConnected&&!box.contains(doc.activeElement))box.focus({preventScroll:true});
+  };
+  // 닫기는 한 길로: 대화상자 API가 있으면 close(), 없으면(open 속성으로 연 대체 길) close 사건을 직접 내어 같은 정리를 돈다(구현 검수 2회차 B6).
+  const native=typeof box.showModal==='function'&&typeof box.close==='function',shut=()=>{if(native)box.close();else if(box.isConnected)box.dispatchEvent(new Event('close'));};
+  box.addEventListener('click',event=>{const act=event.target.closest?.('[data-lightbox-do]')?.dataset.lightboxDo;if(act==='close')return shut();if(act==='prev')return show(index-1);if(act==='next')return show(index+1);if(event.target===box||event.target===media)shut();});
+  // Esc는 대화상자가 스스로 닫는다 — 바깥(일지 서랍 · 앱)의 Esc 손잡이까지 올라가 서랍이 함께 닫히지 않게 멈춘다(구현 검수 A6). 대체 길에서는 직접 닫는다.
+  box.addEventListener('keydown',event=>{if(event.key==='Escape'){event.stopPropagation();if(!native){event.preventDefault();shut();}return;}if(items.length<2)return;if(event.key==='ArrowLeft'){event.preventDefault();show(index-1);}else if(event.key==='ArrowRight'){event.preventDefault();show(index+1);}});
+  // 닫으면 누른 단추로 초점을 돌려준다. 그사이 다시 그렸으면 같은 주소의 단추 가운데 보이고 누를 수 있는 것으로(숨은 칸 · 잠긴 서랍 제외, 구현 검수 A13).
+  const reachable=el=>el.getClientRects().length>0&&!el.closest('[hidden],[inert]');
+  // 넘기기 판 안의 단추면 그 장으로 판을 먼저 옮기고 탭 차례를 맞춘 뒤 초점을 준다 — 다시 그려 판이 첫 장으로 돌아갔어도 보이는 장과 초점이 같게(구현 검수 2회차 B3).
+  box.addEventListener('close',()=>{media.querySelector('video')?.pause();box.remove();doc.documentElement.classList.remove('has-lightbox');const back=opener.isConnected&&reachable(opener)?opener:[...doc.querySelectorAll('[data-lightbox]')].find(el=>el.dataset.lightboxSrc===from&&reachable(el));
+    const track=back?.closest?.('[data-make-track]');if(track){const n=[...track.children].findIndex(slide=>slide.contains(back));if(n>=0){track.scrollLeft=n*track.clientWidth;for(const other of track.querySelectorAll('[data-lightbox]'))other.tabIndex=other===back?0:-1;}}
+    back?.focus?.({preventScroll:true});},{once:true});
+  box.sxCurrent=()=>items[index]?.src||'';box.sxSrcs=()=>items.map(item=>item.src);box.sxShut=shut;box.sxKey=lightboxSetKey(opener.closest('[data-lightbox-set]'));
+  doc.body.append(box);doc.documentElement.classList.add('has-lightbox');show(index);
+  if(native)box.showModal();else box.setAttribute('open','');
+  box.querySelector('[data-lightbox-do="close"]')?.focus();
+}
+// 예시 클립처럼 주소에 구간(#t=시작,끝)이 붙은 클립은 그 구간만 되풀이한다(긴 예시 영상 하나에서 5초씩 — 새 파일을 더하지 않는다). loop: 끝에서 처음으로 돌아갈지.
+function segmentLoop(video,loop=true){
+  const m=/#t=([\d.]+),([\d.]+)$/.exec(video.getAttribute('src')||'');if(!m||video.dataset.segment)return;video.dataset.segment='1';
+  const start=Number(m[1]),end=Number(m[2]);
+  // 브라우저는 구간 끝에서 스스로 멈추기도 한다 — 그 멈춤(끝 바로 앞)도 같은 끝으로 본다. 숨은 칸의 클립은 다시 틀지 않는다.
+  const back=()=>{video.currentTime=start;if(!(loop||video.loop)){video.pause();return;}if(video.paused&&!video.closest('[hidden]')&&!reduced())video.play?.().catch(()=>{});};
+  video.addEventListener('timeupdate',()=>{if(video.currentTime>=end-0.08)back();});
+  video.addEventListener('pause',()=>{if(video.currentTime>=end-0.05)back();});
+}
+// 제작 띠 움직이기(mountRoom이 부른다): 고른 칸 바꾸기, 자료 넘기기, 고른 칸에서 지금 보이는 클립만 소리 없이 되풀이, 앞으로 넘어간 칸의 띠 채우기.
+// 고른 칸은 실시간 다시 그리기에도 남는다(같은 방, 같은 지금 칸일 때 — makePicked). 앞으로 넘어갔는지는 이 기기에 방마다 마지막으로 본 칸 순번을 기억해 견준다.
+let makePicked={key:'',step:''};
+const MAKE_SEEN='synk-pulse-make-seen:';
+// 움직임 줄이기로 멈춘 클립은 첫 장(밝은 장면)을 세워 둔다 — 한 영상에 한 번만, 구간 주소(#t=)는 브라우저가 이미 그 첫 장을 세운다.
+const standStill=video=>{if(video.dataset.stillSet||/#t=/.test(video.getAttribute('src')||''))return;video.dataset.stillSet='1';holdPoster(video);};
+// 무대 바탕의 소식 클립(roomStage newsStage): 첫 것만 소리 없이 되풀이하고, 나머지 · 움직임 줄이기 · 판에 덮인 동안은 멈춘다(멈춘 클립은 첫 장).
+// 제작 중 방(mountMake)과 다른 단계의 방(mountRoom)이 같은 규칙을 쓴다(12-18 구현 검수 2회차 카본 B3).
+const stageFilms=stage=>stage?[...stage.querySelectorAll(':scope>video[data-room-film],:scope>.sx-room-files>video[data-room-film]')]:[];
+function playStageFilms(films,covered){
+  films.forEach((video,i)=>{if(!covered&&i===0&&!reduced()){video.play?.().catch(()=>{});return;}video.pause?.();if(!covered)standStill(video);});
+}
+function mountMake(host){
+  const band=host.querySelector('[data-make]');if(!band)return;
+  const stage=host.querySelector('[data-room-stage]'),now=Number(band.dataset.makeNow)||0,project=band.dataset.makeProject||'',key=`${project}|${band.dataset.makeKey||''}`,cells=[...band.querySelectorAll('[data-make-pick]')];
+  // 띠 채우기: 이 기기에서 이 방의 앞 칸을 본 적이 있고 지금 칸이 더 뒤일 때만 지금 칸의 띠가 0에서 끝까지 찬다(움직임 줄이기면 CSS가 채운 채로 둔다). 처음 보는 방 · 되돌린 방은 채운 채로.
+  try{const store=globalThis.localStorage;if(project&&store){const id=MAKE_SEEN+project,was=store.getItem(id);if(was!==null&&Number(was)<now)cells[now]?.classList.add('is-fresh');store.setItem(id,String(now));}}catch{}
+  const panels=stage?[...stage.querySelectorAll(':scope>[data-make-panel]')]:[];
+  const at=track=>track.clientWidth?Math.round(track.scrollLeft/track.clientWidth):0;
+  const sync=panel=>{
+    const track=panel.querySelector('[data-make-track]');if(!track)return;
+    const slides=[...track.children],i=Math.min(slides.length-1,Math.max(0,at(track)));
+    const count=panel.querySelector('[data-make-count]');if(count)count.textContent=`${i+1} / ${slides.length}`;
+    panel.querySelectorAll('[data-make-move]').forEach(button=>{button.disabled=button.dataset.makeMove==='-1'?i===0:i===slides.length-1;});
+    slides.forEach((slide,n)=>{const open=slide.querySelector('[data-lightbox]');if(open)open.tabIndex=n===i?0:-1;const video=slide.querySelector('video[data-make-clip]');if(!video)return;if(n===i&&!panel.hidden&&!reduced())video.play?.().catch(()=>{});else{video.pause?.();if(n===i&&!panel.hidden)standStill(video);}});
+  };
+  // 판 아래 바탕(이 판 전 무대)의 클립: 판이 보이는 동안 멈추고, 판 없는 칸을 고르면 다시 튼다(움직임 줄이기면 멈춘 채).
+  const fallFilms=stageFilms(stage);
+  fallFilms.forEach(video=>segmentLoop(video));
+  const select=id=>{
+    if(!cells.some(cell=>cell.dataset.makePick===id))return;
+    makePicked={key,step:id};
+    for(const cell of cells)cell.setAttribute('aria-pressed',cell.dataset.makePick===id?'true':'false');
+    band.querySelectorAll('[data-make-say]').forEach(line=>{line.hidden=line.dataset.makeSay!==id;});
+    for(const panel of panels){
+      const on=panel.dataset.makePanel===id;panel.hidden=!on;
+      panel.querySelectorAll('video[data-make-clip]').forEach(video=>{if(on&&video.preload==='none')video.preload='metadata';if(!on)video.pause?.();});
+      if(on){const track=panel.querySelector('[data-make-track]');if(track)track.scrollLeft=0;sync(panel);}
+    }
+    const covered=panels.some(panel=>!panel.hidden);
+    playStageFilms(fallFilms,covered);
+  };
+  band.addEventListener('click',event=>{const cell=event.target.closest('[data-make-pick]');if(cell)select(cell.dataset.makePick);});
+  for(const panel of panels){
+    const track=panel.querySelector('[data-make-track]');if(!track)continue;
+    let frame=0;track.addEventListener('scroll',()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>sync(panel));},{passive:true});
+    const move=(dir,focus=false)=>{const slides=[...track.children],i=Math.min(slides.length-1,Math.max(0,at(track)+dir));track.scrollTo({left:i*track.clientWidth,behavior:reduced()?'auto':'smooth'});
+      // 키보드로 넘기면 초점도 그 자료의 단추로 옮긴다 — 화면만 넘어가고 Enter가 앞 자료를 여는 일이 없게.
+      if(focus){const open=slides[i]?.querySelector('[data-lightbox]');if(open){for(const other of track.querySelectorAll('[data-lightbox]'))other.tabIndex=other===open?0:-1;open.focus({preventScroll:true});}}};
+    panel.addEventListener('click',event=>{const button=event.target.closest('[data-make-move]');if(button&&!button.disabled)move(Number(button.dataset.makeMove));});
+    track.addEventListener('keydown',event=>{if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();move(event.key==='ArrowLeft'?-1:1,true);}});
+  }
+  stage?.querySelectorAll('video[data-make-clip]').forEach(video=>segmentLoop(video));
+  select(makePicked.key===key&&cells.some(cell=>cell.dataset.makePick===makePicked.step)?makePicked.step:cells[now]?.dataset.makePick||'');
 }
 // ── 방향 고르기(영상 전 확인 1/3) ──
 // 2판 ②(11-27, 설계 docs/디자인/PULSE고객앱_다시짓기_20261124/방_설계.md 「② 방향 고르기」, 시안 A.html #pick): 방 틀(data-room-a) 그대로 왼쪽 판과 오른쪽 무대.
@@ -599,6 +763,7 @@ export function roomView(p,{bar=true,top='',after='',entries='',journal='',tail=
         <p class="sx-kicker sx-turn"><i class="${copy.turn==='you'?'is-you':copy.turn==='done'?'is-done':''}" aria-hidden="true"></i>${esc(copy.turn==='you'?t('내 차례'):copy.turn==='done'?t('마쳤어요'):t('저희 차례'))}${confirm?`<span>${esc(t('영상 전 확인'))} <b class="sx-no">${confirm}</b></span>`:''}${main&&pc.confirm?`<span>${esc(t('맞춤 인물 확인'))} <b class="sx-no">${pc.confirm}</b></span>`:''}</p>
         <h1 class="sx-display" data-room-title>${esc(t(copy.title))}</h1>
         <p class="sx-body sx-room-lead" data-room-in>${esc(copy.text)}</p>
+        ${p.make?makeBand(p,makeItems(p)):''}
       </div>
       ${taskFirst?'':stageBox}
       <div class="sx-room-side">
@@ -866,7 +1031,9 @@ const wholeRows=new Set();
 export function keepWhole(id){if(!id)return;wholeRows.add(id);for(const row of document.querySelectorAll('.sx-j-row'))if(row.dataset.journalId===id)row.classList.remove('is-on-shelf');}
 function tidyEcho(host){
   const rowOf=id=>id?Array.from(host.querySelectorAll('.sx-journal [data-journal-id]')).find(node=>node.dataset.journalId===id):null;
-  const shelf=rowOf(host.querySelector('.sx-room-stage>[data-room-news]')?.dataset.roomNews);if(shelf&&!wholeRows.has(shelf.dataset.journalId))shelf.classList.add('is-on-shelf');
+  // 제작 띠의 넘기기 판이 있는 방은 무대 소식이 판 아래 감춰지기도 해서 일지 줄을 접지 않는다 — 게시된 자료는 일지에서 늘 연다(구현 검수 A7).
+  const stage=host.querySelector('.sx-room-stage'),news=stage&&!stage.querySelector(':scope>.sx-make-panel')?stage.querySelector(':scope>[data-room-news]'):null;
+  const shelf=rowOf(news?.dataset.roomNews);if(shelf&&!wholeRows.has(shelf.dataset.journalId))shelf.classList.add('is-on-shelf');
 }
 // 무대가 영상 없이 그림만 둘 때: 움직임 줄이기 · 데이터 절약(3G 포함) · 문서 load 전(1판 복도와 같은 규칙). 숨은 탭은 띠가 스스로 멈춘다.
 const stageStill=()=>reduced()||slowData()||!pageLoaded();
@@ -904,11 +1071,16 @@ export function mountRoom(root,{animate=true,onGo,onEdit,onContact,onModel,onFil
   if(current&&steps.scrollWidth>steps.clientWidth)steps.scrollLeft=current.offsetLeft-(steps.clientWidth-current.offsetWidth)/2;
   const roomA=host.matches('.sx-room[data-room-a]'),roomTitle=host.matches('.sx-room')?host.querySelector('[data-room-title]'):null;
   if(roomA){tidyEcho(host);mountStage(host);}
+  if(roomA)mountMake(host);
+  bindLightbox(host.ownerDocument);syncLightbox(host.ownerDocument);
   if(animate&&host.matches('.sx-room')){
     if(roomTitle)revealWords(roomTitle,{delay:60});
     riseAll(host.querySelectorAll('[data-room-in]'),{start:140});
   }
-  const film=host.querySelector('[data-room-film]');if(film&&!reduced())film.play?.().catch(()=>{});else if(film)holdPoster(film);
+  // 무대 바탕의 소식 클립은 위 규칙(playStageFilms)으로 — 제작 중 방은 mountMake가 이미 맞췄다. 그 밖의 방 클립(시안 등)은 전과 같이 하나만.
+  const newsFilms=stageFilms(host.querySelector('[data-room-stage]'));
+  if(newsFilms.length){if(!(roomA&&host.querySelector('[data-make]')))playStageFilms(newsFilms,false);}
+  else{const film=host.querySelector('[data-room-film]');if(film&&!reduced())film.play?.().catch(()=>{});else if(film)holdPoster(film);}
   // 무대에서 누르면 열리는 그림(시안 · 최종본 · 장면 이미지): 누르는 자리를 그림과 같은 자리 · 크기로 둔다(그림은 제 비율이라 칸보다 좁다). 크기가 바뀔 때마다 다시 잰다 — 지켜보는 것은 그림 노드라 다시 그리면 함께 사라진다.
   // 설명 줄도 그림 바로 아래에 둔다 — 가로 영상은 칸보다 낮아 칸 바닥의 설명이 떨어져 보였다(12-05 검수).
   const playMark=roomA?host.querySelector('.sx-room-stage>.sx-room-play'):null,printed=playMark?host.querySelector('.sx-room-stage>.sx-q-fill'):null,printedCap=printed?.parentElement.querySelector(':scope>.sx-room-cap');

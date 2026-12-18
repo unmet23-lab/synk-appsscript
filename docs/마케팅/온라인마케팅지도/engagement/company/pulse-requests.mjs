@@ -17,7 +17,7 @@ import {applyInlineTranslations,missingTranslations,inlineObject,freshTranslatio
 import {PROGRESS_FIELDS,applyProgressAction,progressOf,progressCustomerView} from './pulse-progress.mjs';
 import {kitSnapshot,kitOfRound,assertKitTranslations,readPartReviews,isPartReview} from './pulse-draft-kit.mjs';
 import {auditFromAnswers,normalizeAuditCard,auditCoreHash,AUDIT_CORE_FIELDS} from './pulse-audit.mjs';
-import {kmongPaidRequest} from './pulse-room-facts.mjs';
+import {kmongPaidRequest,roomStateOf,makeStepsOf,makeStepOf} from './pulse-room-facts.mjs';
 import {READ_LIMITS} from './pulse-request-read.mjs';
 import {slotsFor} from './public/pulse-app/request-data.mjs';
 
@@ -735,9 +735,11 @@ const FIELDS={
   payment_request:['amount','overSeat','guide','translation'],payment_confirm:['ref','dueDate','amount','channel','net','paidOn','prepaid','kmongOrderNo','package'],request_audit:['auditCard','ifUnset','manual','expectedCoreHash'],payment_cancel:['note'],due_change:['dueDate','reason','note'],
   // 작업 소식(운영 조각 4 · 설계 S1): 직원만 — 초안 쓰기 · 공개 · 거두기. 동작은 pulse-progress.mjs.
   ...PROGRESS_FIELDS,
+  // 제작 세부 단계(12-18 제작 과정 공유 설계 5절): 직원만 — 다음 칸으로 넘기기와 되돌리기가 같은 동작이다.
+  make_step:['step','from','since'],
 };
 export const requestActions=action=>Object.hasOwn(FIELDS,action)?FIELDS[action]:undefined;
-const STAFF_ONLY=['request_audit','request_note','request_ask','request_confirm','propose_model','send_draft','draft_submit','draft_release','draft_return','propose_direction','settle_direction','request_contact','payment_request','payment_confirm','payment_cancel','due_change','progress_save','progress_post','progress_withdraw'],CUSTOMER_ONLY=['request_answer','answer_model','request_save','request_submit','submit_draft_review','approve_draft','answer_direction'];
+const STAFF_ONLY=['request_audit','request_note','request_ask','request_confirm','propose_model','send_draft','draft_submit','draft_release','draft_return','propose_direction','settle_direction','request_contact','payment_request','payment_confirm','payment_cancel','due_change','progress_save','progress_post','progress_withdraw','make_step'],CUSTOMER_ONLY=['request_answer','answer_model','request_save','request_submit','submit_draft_review','approve_draft','answer_direction'];
 // 카탈로그 모델로 정할 때는 붙어 있던 전용 인물 참조를 뗀다(「카탈로그로 바꿀 때만 교체」 — 기획 12-2 「선택 값」).
 // 옷 · 머리(2026-11-10): 값은 모델마다 다르다(머리 2는 그 모델의 헤어 2). 모델이 바뀌면 옛 모델의 값을 비우고, 손님이 이번에 보낸 값(look)만 쓴다.
 // 방향 고르기 · 직원 정리 · 글 콘티의 「다른 모델로 바꾸기」가 모두 이 한 자리를 지난다(설계 검토 1).
@@ -919,6 +921,30 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
   if(!studio.request)throw fail('의뢰서가 아직 없어요.',409);
   // 작업 소식(운영 조각 4): 거둔 그림 중 지울 파일 이름을 돌려준다 — 파일은 커밋 뒤에 지운다(pulse-studio.mjs staffMutate → server.mjs).
   if(['progress_save','progress_post','progress_withdraw'].includes(action))return applyProgressAction({studio,row,input,stamp,locale});
+  // 제작 세부 단계(12-18 설계 4 · 5절): 서버가 보는 고객 방 상태가 제작(make)일 때만. from은 누를 때 화면이 보던 칸이다 — 그사이 다른 분이 바꿨으면 409로 아무것도 바꾸지 않아
+  // 두 번 눌러 두 칸을 건너뛰거나 되돌리기가 남의 변경을 덮지 않게 한다. 손님 알림은 앞으로 넘어간 저장마다 하나다(client-notifications.mjs — 손님 목록은 칸마다 마지막 것만, pulse-live.mjs).
+  // trail의 from은 그 칸을 떠난 때를 손님 방이 「마쳤어요」로 읽는 근거다(앞으로 떠난 줄만 — 되돌린 줄은 마친 게 아니다).
+  // 담당자 이름은 적지 않는다(손님 보기가 request를 통째로 내린다). 바꾼 사람은 프로젝트 기록(history)에 남는다.
+  if(action==='make_step'){
+    if(roomStateOf({...row,studio})!=='make')throw fail('제작 중인 프로젝트에서만 세부 단계를 바꿀 수 있어요.',409);
+    const steps=makeStepsOf(photoPackage(request)),at=steps.findIndex(item=>item.id===input.step);
+    if(typeof input.step!=='string'||at<0)throw fail('세부 단계를 골라 주세요.');
+    const current=makeStepOf(request),prev=object(request.make)?request.make:{};
+    // since(고를 때 본 make.at, 기록이 없으면 빈 글): 칸만 맞춰 보면 그사이 다른 분이 넘겼다가 같은 칸으로 돌아온 것을 못 가른다(설계 검수 GA1 —
+    // 되돌리기가 남의 마지막 선택을 덮는다). 늘 보내야 하고 그 때까지 같아야 한다(구현 검수 2회차 — 이 동작은 이 판에 처음 생겨 since 없는 옛 화면이 없다).
+    if(typeof input.since!=='string')throw fail('단계를 새로 불러온 뒤 다시 골라 주세요.');
+    if(input.from!==current.id||input.since!==(typeof prev.at==='string'?prev.at:''))throw fail('다른 분이 그사이 단계를 바꿨어요. 새로 불러와 주세요.',409);
+    if(at===current.index)throw fail('지금 단계예요. 바꿀 단계를 골라 주세요.',409);
+    const known=new Set(steps.map(item=>item.id));
+    const trail=(Array.isArray(prev.trail)?prev.trail:[]).filter(item=>object(item)&&known.has(item.step)&&known.has(item.from)&&item.from!==item.step&&typeof item.at==='string'&&Number.isFinite(Date.parse(item.at))).map(item=>({step:item.step,from:item.from,at:item.at}));
+    // 바꾼 때는 앞 기록보다 늘 뒤다 — 같은 밀리초에 두 번 바뀌어도 since가 앞뒤를 가르고, 알림 취소(pulse-live)도 때로 가른다(구현 검수 2회차 카본 C2).
+    const prevMs=Date.parse(typeof prev.at==='string'?prev.at:''),nowMs=Date.parse(now),madeAt=Number.isFinite(prevMs)&&!(nowMs>prevMs)?new Date(prevMs+1).toISOString():now;
+    // back: 칸마다 마지막으로 그 칸보다 앞 칸으로 돌아간 때. 그 칸의 알림이 이보다 앞이면 취소된 알림이다(pulse-live). 칸 수만큼만 남는다(구현 검수 3회차 GA2).
+    const back=Object.fromEntries(Object.entries(object(prev.back)?prev.back:{}).filter(([id,when])=>known.has(id)&&typeof when==='string'&&Number.isFinite(Date.parse(when))));
+    if(at<current.index)for(const step of steps.slice(at+1))back[step.id]=madeAt;
+    studio.request={...request,make:{step:input.step,at:madeAt,trail:[...trail,{step:input.step,from:current.id,at:madeAt}].slice(-40),...(Object.keys(back).length?{back}:{})}};
+    return;
+  }
   // 담당자가 확인 뒤에도 알림 메일 주소를 고치거나 메일을 끈다(판 2 메일). 그때의 의뢰서 주소(basedOn)를 적어 두어
   // 손님이 그 뒤 의뢰서 주소를 고치면 손님 주소가 이긴다. 직원 화면의 연락처 줄도 함께 고친다.
   if(action==='request_contact'){
@@ -1480,13 +1506,14 @@ export function requestView(studio,{staff=false}={}){
   // modelProposalLooks(2026-11-12 사진 상품): 이 서버가 모델 답(answer_model)의 outfit · hair를 안다 — 화면은 이것이 있을 때만 모델 제안 카드에 그 줄을 그리고 칸을 보낸다.
   // paymentLedger: 이 서버가 결제 이력을 쌓고 payment_confirm의 amount · channel · net을 안다 — 직원 화면은 이것이 있을 때만 그 칸을 보낸다.
   // progressFeed: 이 서버가 작업 소식(progress_save · progress_post · progress_withdraw, 그림 올리기의 x-studio-purpose: progress)을 안다 — 직원 화면은 이것이 있을 때만 「소식 올리기」를 그린다.
+  // makeSteps(12-18): 이 서버가 제작 세부 단계(make_step, 소식의 step, 소식 클립)를 안다 — 직원 화면은 이것이 있을 때만 「제작 단계」 칸 · 세부 단계 고르기 · 클립 붙이기를 그린다(Fable 설계 검수 CA2).
   // dueChange: 이 서버가 받으실 날 고치기(due_change)를 안다 — 직원 화면은 이것이 있을 때만 「받으실 날 고치기」를 그린다.
   // paymentGuide(12-03 결제 카드): 이 서버가 결제 안내를 결제 상태의 칸(payment_request의 guide · translation, payment_confirm의 paidOn)으로 받고 손님 보기에 요청 상태의 안내를 내린다.
   // 직원 화면은 이것이 있을 때만 안내 칸 · 입금한 날 칸을 보내고(없으면 옛 결제 창 그대로), 손님 화면은 이것이 없으면(옛 서버) 옛 「나눈 말」 안내 글을 그대로 둔다.
   // paymentAmounts(결제 확인 설계 검토 ③-4): 이번 결제 차례(마지막 결제 확인 뒤)에 요청한 금액이 둘 이상이면 그 금액들을 요청한 차례대로 직원 보기에만 내린다.
   // 직원 확인 창은 이것이 있으면 받은 금액 칸을 마지막 요청 금액으로 채우지 않고 안내한 금액들을 보여, 손님이 실제로 보낸 금액을 담당자가 적게 한다.
   // draftKit(12-18 룩 보드 · 가편집): 이 서버가 1차안 꾸러미(draft_kit_save)를 안다 — 직원 화면은 이것이 있을 때만 꾸러미 칸을 그린다. 꾸러미 자체는 studio.draftKit(직원 보기)에 있다.
-  if(staff){const amounts=[...payCycle(request).amounts];return {...safe,...(pendingRound?{pendingRound}:{}),draftReview:true,draftKit:true,notes:notes||[],contact:contact||null,paymentLog:paymentLogOf(request),progress:progressOf(studio),paymentFlow:true,castingLooks:true,modelProposalLooks:true,paymentLedger:true,progressFeed:true,dueChange:true,messagePhotos:true,paymentGuide:true,kmongPrepaid:true,auditCards:true,...(amounts.length>1?{paymentAmounts:amounts}:{})};}
+  if(staff){const amounts=[...payCycle(request).amounts];return {...safe,...(pendingRound?{pendingRound}:{}),draftReview:true,draftKit:true,notes:notes||[],contact:contact||null,paymentLog:paymentLogOf(request),progress:progressOf(studio),paymentFlow:true,castingLooks:true,modelProposalLooks:true,paymentLedger:true,progressFeed:true,makeSteps:true,dueChange:true,messagePhotos:true,paymentGuide:true,kmongPrepaid:true,auditCards:true,...(amounts.length>1?{paymentAmounts:amounts}:{})};}
   // 결제는 상태 · 때 · 값 · 받으실 날 · 받으실 날을 고친 때만 내린다(크몽 주문 번호 · 취소 사유 · 담당자 이름은 직원만).
   // 결제 안내(guide — 받는 계좌)는 요청 상태일 때만 내린다. 거두거나 확인하면 저장본에 남아도 손님 결제 카드에서 사라진다(12-03 서버 검수 GB1).
   // 크몽 결제(12-07 Track 1): 확인한 크몽 결제는 받은 곳 · 선결제 · 크몽 주문 번호만 더 내린다 — 손님 방이 「크몽 결제 확인됨」을 띄우고 계좌 · 다른 금액 안내를 띄우지 않게.

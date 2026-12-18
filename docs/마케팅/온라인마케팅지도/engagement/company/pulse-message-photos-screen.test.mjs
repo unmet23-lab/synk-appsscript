@@ -68,7 +68,8 @@ test('a sent question shows its photos in the journal line; missing or non-image
 test('progress pictures keep their caption and no group name',()=>{
   const p=project();p.studio.request.progressFeed=true;p.studio.request.progress=[{id:'n1',state:'posted',stage:'make',text:'톤을 맞추는 중',at:T(2),postedAt:T(2),assets:[ids[0]]}];
   const html=journalView(journalModel(p),{all:true});
-  assert.match(html,/<figure class="sx-j-shots" data-count="1"><div><img[^>]+><\/div><figcaption class="sx-small sx-j-wip">작업 중인 화면이에요 · 완성본이 아니에요<\/figcaption><\/figure>/);
+  // 12-18 제작 과정 공유: 소식 그림은 누르면 크게 보기를 여는 단추다(묶음 표시 data-lightbox-set — 무리 이름은 여전히 없다).
+  assert.match(html,/<figure class="sx-j-shots" data-count="1" data-lightbox-set><div><button type="button" class="sx-j-shot" data-lightbox [^>]+><img[^>]+><\/button><\/div><figcaption class="sx-small sx-j-wip">작업 중인 화면이에요 · 완성본이 아니에요<\/figcaption><\/figure>/);
 });
 
 test('staff screens: the question photos open from the staff media route and never become the card picture',()=>{

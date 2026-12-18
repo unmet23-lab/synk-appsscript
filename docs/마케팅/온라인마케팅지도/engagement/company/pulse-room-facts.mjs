@@ -33,6 +33,31 @@ export const ROOM_PACKAGES=Object.freeze({
 export const ROOM_STAGE_NAMES=Object.freeze({request:'01 의뢰서',check:'02 담당자 검토',draft:'03 영상 전 확인',make:'04 제작',review:'05 영상 · 납품'});
 const PHOTO_STAGE_NAMES=Object.freeze({...ROOM_STAGE_NAMES,draft:'03 첫 장 확인',review:'05 사진 · 납품'});
 export const roomStageName=(id,photo=false)=>Object.hasOwn(ROOM_STAGE_NAMES,id)?(photo?PHOTO_STAGE_NAMES:ROOM_STAGE_NAMES)[id]:'';
+// 제작 단계 안의 세부 단계(12-18 제작 과정 공유 설계 3절). 화면 짝은 public/pulse-app/room-view.mjs MAKE_STEPS다 — pulse-make-steps-screen.test.mjs가 두 목록이 글자까지 같은지 견준다.
+// id는 저장 값(studio.request.make.step · 작업 소식 step)이라 바꾸지 않는다. 이름과 한 문장은 손님 방 띠, 알림, 자동 안내가 함께 쓴다.
+const step=(id,name,text)=>Object.freeze({id,name,text});
+export const MAKE_STEPS=Object.freeze({
+  film:Object.freeze([
+    step('sound','목소리와 음악','광고의 목소리와 음악을 먼저 만들어요. 컷은 이 박자에 맞춰요.'),
+    step('cuts','컷 만들기','확인하신 장면 이미지를 움직이는 컷으로 만들어요.'),
+    step('check','내부 검수','만든 컷을 저희가 먼저 한 컷씩 보며 움직임과 얼굴, 화면 글자를 확인해요.'),
+    step('words','대사와 자막','대사 길이와 자막 줄을 영상 박자에 맞춰 다듬어요.'),
+    step('polish','완성본 보강','이어 붙인 첫 완성본에서 모자란 컷을 다시 만들고 색과 소리를 맞춰요.'),
+    step('final','마지막 확인','보내 드리기 전에 처음부터 끝까지 한 번 더 봐요.'),
+  ]),
+  photo:Object.freeze([
+    step('shots','나머지 장 만들기','확인하신 첫 장과 같은 결로 나머지 장을 만들어요.'),
+    step('check','내부 검수','만든 장을 한 장씩 보며 얼굴과 손, 제품 모양을 확인해요.'),
+    step('polish','보정과 다듬기','색과 빛을 맞추고 올릴 곳에 맞는 크기로 다듬어요.'),
+    step('final','마지막 확인','보내 드리기 전에 모든 장을 한 번 더 봐요.'),
+  ]),
+});
+export const makeStepsOf=photo=>MAKE_STEPS[photo?'photo':'film'];
+// 지금 세부 단계(room-view.mjs makeModel과 같은 규칙): 기록이 없거나 모르는 id면 첫 칸이다.
+export function makeStepOf(r){
+  const steps=makeStepsOf(r?.answers?.package==='photo'),at=steps.findIndex(item=>item.id===r?.make?.step),index=at<0?0:at;
+  return {...steps[index],index,count:steps.length};
+}
 const STAGE_OF={write:'request',check:'check',ask:'check',direction:'draft',redirect:'draft',model:'draft',prepare:'draft','prepare-images':'draft',script:'draft',images:'draft',revise:'draft',pay:'draft',make:'make',review:'review',deliver:'review',done:'review'};
 // 상태마다 고객 방 왼쪽 글(room-view.mjs ROOM_COPY — 단추는 뺐다).
 const COPY={
@@ -175,5 +200,7 @@ export function customerRoomFacts(p){
   const proposed=r.directionProposal?.revisions,revisions=Number.isSafeInteger(proposed)?proposed:pkg?.revisions??null;
   // 접수 번호: 고객 방 머리 · 결제 카드에 보이는 번호(결제할 때 입금 메모에 손님이 적는다).
   const number=typeof r.number==='string'&&/^P-[0-9A-Z-]{4,20}$/.test(r.number)?r.number:'';
-  return {state,stage:(photo?PHOTO_STAGE_NAMES:ROOM_STAGE_NAMES)[STAGE_OF[state]||'check'],turn:copy.turn,title:copy.title,text:copy.text,photo,pkg,due:dueOf(r,pkg,seat),revisions,number,seat,payPhase:roomPayPhase(r,seat)};
+  // 세부 단계(12-18): 제작 중일 때만 지금 칸의 이름과 한 문장 — 손님이 「어디까지 됐어요?」라고 물으면 자동 안내가 이 칸을 말한다.
+  const sub=state==='make'?makeStepOf(r):null,makeStep=sub?{id:sub.id,name:sub.name,text:sub.text,order:sub.index+1,count:sub.count}:null;
+  return {state,stage:(photo?PHOTO_STAGE_NAMES:ROOM_STAGE_NAMES)[STAGE_OF[state]||'check'],turn:copy.turn,title:copy.title,text:copy.text,photo,pkg,due:dueOf(r,pkg,seat),revisions,number,seat,payPhase:roomPayPhase(r,seat),makeStep};
 }

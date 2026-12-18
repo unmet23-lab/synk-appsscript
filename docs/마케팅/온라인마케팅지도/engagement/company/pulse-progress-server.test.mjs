@@ -163,7 +163,7 @@ for(const writes of [false,true])test(`작업 소식 · 손님은 초안 · 거�
   await o.act({action:'progress_save',text:'칸 시험',extra:1},400);
 });
 
-test('작업 소식 · 상한: 글 600자 · 그림 넷 · 소식 그림 40장 · 소식 30개, 소식 그림은 PNG · JPG만',async t=>{
+test('작업 소식 · 상한: 글 600자 · 그림 넷 · 소식 그림 40장 · 소식 30개, 소식 파일은 PNG · JPG 그림과 MP4 · WebM 클립만',async t=>{
   const f=await fixture(t),o=await f.order();
   await o.save({text:'가'.repeat(601)},400);
   await o.save({text:'   '},400);
@@ -173,17 +173,17 @@ test('작업 소식 · 상한: 글 600자 · 그림 넷 · 소식 그림 40장 �
   await o.save({text:'그림 다섯',assets:ids},400);
   await o.save({text:'같은 그림 둘',assets:[ids[0],ids[0]]},400);
   await o.save({text:'없는 그림',assets:['00000000-0000-4000-8000-000000000000']},404);
-  // 소식 그림은 PNG · JPG만, 모르는 purpose는 거절.
-  assert.equal((await o.upload('clip.mp4',{bytes:mp4,type:'video/mp4'})).status,415);
+  // 소식 파일은 PNG · JPG 그림과 MP4 · WebM 클립만(12-18 제작 과정 공유 — 클립 상한은 pulse-make-steps-server.test.mjs), 모르는 purpose는 거절.
+  const voice=Buffer.concat([Buffer.from('RIFF'),Buffer.alloc(4),Buffer.from('WAVE'),Buffer.alloc(32)]);
+  assert.equal((await o.upload('voice.wav',{bytes:voice,type:'audio/wav'})).status,415);
   assert.equal((await o.upload('x.png',{purpose:'scene'})).status,400);
   // 소리 파일(일반 올리기)은 소식에 붙일 수 없다.
-  const voice=Buffer.concat([Buffer.from('RIFF'),Buffer.alloc(4),Buffer.from('WAVE'),Buffer.alloc(32)]);
   const audio=await o.upload('voice.wav',{bytes:voice,type:'audio/wav',purpose:null});assert.equal(audio.status,201,JSON.stringify(audio.data));
   await o.save({text:'소리',assets:[audio.data.asset.id]},404);
   // 소식 그림 40장(이미 5장) — 41장째는 409, 일반 그림은 그대로 올라간다.
   await o.save({text:'넷까지',assets:ids.slice(0,4)});
   for(let i=5;i<40;i++)await o.image(`q${i}.png`);
-  const over=await o.upload('q40.png');assert.equal(over.status,409);assert.match(over.data.error||'',/40장/);
+  const over=await o.upload('q40.png');assert.equal(over.status,409);assert.match(over.data.error||'',/그림과 클립은 합해서 프로젝트당 40개/);
   assert.equal((await o.upload('plain.png',{purpose:null})).status,201,'소식 전용이 아닌 그림은 40장과 상관없다');
   // 한 시간 넘게 어느 소식에도 안 붙은 그림은 40장에 세지 않고(끝 판 카본 검수 A1), 다음 소식 동작이 지운다. 초안에 붙은 넷은 남는다.
   f.advance(61*60000);

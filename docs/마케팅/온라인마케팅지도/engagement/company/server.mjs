@@ -2345,11 +2345,13 @@ export function createCompanyApp(options={}) {
       if(pulseStudioUpload){
         const projectId=pulseStudioUpload[1],revision=Number(req.headers['x-project-revision']),originalHash=auth.hash;let upload;
         // 작업 소식 그림(운영 조각 4): x-studio-purpose: progress로 올리면 소식 전용 그림으로 표시한다(PNG · JPG만, 프로젝트당 40장 — pulse-progress.mjs). 다른 값은 거절한다.
+        // 클립(12-18 제작 과정 공유): MP4 · WebM도 받는다 — 하나 20MB, 프로젝트 12개까지. 소리 파일은 받지 않는다.
         const purposeHeader=req.headers['x-studio-purpose'],purpose=purposeHeader===undefined?'':purposeHeader==='progress'?'progress':null;
         if(purpose===null)throw httpError('올리는 자리를 확인해 주세요.',400);
-        if(purpose&&!['image/png','image/jpeg'].includes(String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase()))throw httpError('작업 소식에는 PNG · JPG 그림만 올릴 수 있어요.',415);
-        const recheck=()=>{const latest=session(req);if(!latest||latest.hash!==originalHash)throw httpError('로그인 상태를 다시 확인해 주세요.',401);pulseStudio.assertStaffUpload(latest.user,projectId,revision,{purpose});return latest.user;};
-        try{recheck();upload=await receiveStudioMedia(req,store.directory,{allowAudio:!purpose,hash:true});recheck();await commitStudioMedia(upload,store.directory);const result=pulseStudio.staffUpload(recheck(),projectId,revision,{...upload.metadata,...(purpose?{purpose}:{})});upload=null;return send(res,201,result);}catch(error){await discardStudioMedia(upload,store.directory);throw error;}
+        const sentType=String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase(),clip=!!purpose&&['video/mp4','video/webm'].includes(sentType);
+        if(purpose&&!clip&&!['image/png','image/jpeg'].includes(sentType))throw httpError('작업 소식에는 PNG · JPG 그림과 MP4 · WebM 클립만 올릴 수 있어요.',415);
+        const recheck=()=>{const latest=session(req);if(!latest||latest.hash!==originalHash)throw httpError('로그인 상태를 다시 확인해 주세요.',401);pulseStudio.assertStaffUpload(latest.user,projectId,revision,{purpose,mimeType:purpose?sentType:''});return latest.user;};
+        try{recheck();upload=await receiveStudioMedia(req,store.directory,{allowAudio:!purpose,hash:true,...(clip?{maxBytes:20*1024*1024,tooLarge:'작업 소식 클립은 20MB 이하만 올릴 수 있어요.'}:{})});recheck();await commitStudioMedia(upload,store.directory);const result=pulseStudio.staffUpload(recheck(),projectId,revision,{...upload.metadata,...(purpose?{purpose}:{})});upload=null;return send(res,201,result);}catch(error){await discardStudioMedia(upload,store.directory);throw error;}
       }
       const personaUpload=path.match(/^\/api\/personas\/([a-f0-9-]{36})\/revisions\/([a-f0-9-]{36})\/media$/);
       if(personaUpload){

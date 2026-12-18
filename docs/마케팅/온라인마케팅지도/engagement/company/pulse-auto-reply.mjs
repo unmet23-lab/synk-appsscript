@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {customerRoomFacts,roomPayHow,roomPayPhase,roomSeatLine,roomStageName} from './pulse-room-facts.mjs';
+import {customerRoomFacts,roomPayHow,roomPayPhase,roomSeatLine,roomStageName,makeStepsOf} from './pulse-room-facts.mjs';
 
 // PULSE 고객 문의 자동 안내(2026-10-19, 유호님 「…노트북이 꺼져있어도 24시간 양질의 답변을 하도록…」).
 // 고객이 PULSE에 문의(support)를 남기면 회사 서버가 그 프로젝트에서 고객에게 이미 보이는 사실만 Claude에 넘겨
@@ -442,18 +442,21 @@ function revisionFacts(total,st){
   return {약정수정횟수:total,보낸의견묶음:sent,세는법:sent>=total?rule+' 보낸 의견 묶음이 약정 횟수에 닿았어요 — 더 고칠 곳은 담당자와 범위를 정한 뒤 반영하고, 합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요.':rule};
 }
 // 작업 소식: 손님 보기에 오는 올린 소식만(초안 · 거둔 소식 · 쓴 사람은 서버가 이미 뺐다). 최근 다섯, 그림은 장 수만.
-// 소식의 단계 이름은 사진 상품이면 다섯째가 「사진 · 납품」(머리 단계 줄과 같다 — 조각 5 끝 판 카본 A1).
-function progressFacts(r,photo){
+// 소식의 단계 이름은 사진 상품이면 다섯째가 「사진 · 납품」(머리 단계 줄과 같다 — 조각 5 끝 판 카본 A1). 제작 소식에 세부 단계가 있으면 「제작 · 내부 검수」(12-18).
+// 붙인 자료는 손님 보기 자산의 형식으로 그림 · 클립을 나눠 센다(12-18 — 클립 하나를 「그림 1장」이라 말하지 않게). 손님 보기에 없는 자산은 세지 않는다(화면과 같다).
+export function progressFacts(r,photo,assets=[]){
+  const kinds=new Map((Array.isArray(assets)?assets:[]).filter(asset=>typeof asset?.id==='string'&&typeof asset.mimeType==='string').map(asset=>[asset.id,asset.mimeType.startsWith('video/')?'clip':asset.mimeType.startsWith('image/')?'picture':'']));
+  const counts=ids=>{const list=(Array.isArray(ids)?ids:[]).map(value=>kinds.get(value)).filter(Boolean).slice(0,4),clips=list.filter(kind=>kind==='clip').length,pictures=list.length-clips;return {...(pictures?{그림:`${pictures}장`}:{}),...(clips?{클립:`${clips}개`}:{})};};
   const list=Array.isArray(r.progress)?r.progress:[];
   return list.filter(item=>item&&typeof item.text==='string'&&item.text.trim()&&kstTime(item.at)).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)).slice(-PROGRESS_SHOWN)
-    .map(item=>({올린때:kstTime(item.at),...(roomStageName(item.stage,photo)?{단계:roomStageName(item.stage,photo).slice(3)}:{}),글:hideNumbers(item.text).slice(0,600),...(Array.isArray(item.assets)&&item.assets.length?{그림:`${Math.min(4,item.assets.length)}장`}:{})}));
+    .map(item=>({올린때:kstTime(item.at),...(roomStageName(item.stage,photo)?{단계:[roomStageName(item.stage,photo).slice(3),item.stage==='make'&&makeStepsOf(photo).find(step=>step.id===item.step)?.name].filter(Boolean).join(' · ')}:{}),글:hideNumbers(item.text).slice(0,600),...counts(item.assets)}));
 }
 function requestFacts(p){
   const room=customerRoomFacts(p);if(!room)return null;
-  const r=p.studio.request,pkg=room.pkg,pay=paymentFacts(r,room.state,room.photo,room.seat),fix=revisionFacts(room.revisions,p.studio||{}),news=progressFacts(r,room.photo),note=typeof p.nextStep==='string'?p.nextStep.trim():'';
+  const r=p.studio.request,pkg=room.pkg,pay=paymentFacts(r,room.state,room.photo,room.seat),fix=revisionFacts(room.revisions,p.studio||{}),news=progressFacts(r,room.photo,p.studio?.assets),note=typeof p.nextStep==='string'?p.nextStep.trim():'';
   return {
     ...(room.number?{접수번호:room.number}:{}),...(pkg?{상품:room.photo?`사진 · ${pkg.title}`:`${pkg.label} 영상 · ${pkg.title}`}:{}),
-    지금:{단계:room.stage,차례:TURN[room.turn]||'',화면제목:room.title,화면안내:room.text},
+    지금:{단계:room.stage,차례:TURN[room.turn]||'',화면제목:room.title,화면안내:room.text,...(room.makeStep?{세부단계:`${room.makeStep.name} (${room.makeStep.order}/${room.makeStep.count}) · ${room.makeStep.text}`}:{})},
     ...(room.due?{받으실날:room.due}:{}),...(pay?{결제:pay}:{}),...(fix?{수정:fix}:{}),...(news.length?{작업소식:news}:{}),...(note?{담당자안내:hideNumbers(note).slice(0,600)}:{}),
   };
 }

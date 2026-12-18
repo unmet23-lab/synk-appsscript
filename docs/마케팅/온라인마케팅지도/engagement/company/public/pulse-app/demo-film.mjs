@@ -1,7 +1,7 @@
 import {mountRequestFlow} from './request-flow.mjs';
 import {emptyAnswers} from './request-data.mjs';
 import {roomView,mountRoom,draftView,mountDraft,directionView,mountDirection,exampleHead,journalView,journalOverlay,journalSetOpen,journalFocus,journalRelease,JOURNAL_SHEET,briefView,briefSetOpen,briefRelease,briefFocus} from './film-views.mjs';
-import {journalModel,directionModel} from './room-view.mjs';
+import {journalModel,directionModel,makeModel,roomNews} from './room-view.mjs';
 import {projectView} from './views.mjs';
 import {mountReview} from './film-review.mjs';
 import {esc} from './api.mjs';
@@ -48,11 +48,20 @@ const PAY={status:'',phase:'waiting',guide:'',requestedDay:'',price:'129만원',
 const demoBackend=()=>({answers:emptyAnswers(),step:'',save:async()=>{},later:()=>{},
   upload:(slot,file,onProgress)=>new Promise(resolve=>{let p=0;const timer=setInterval(()=>{p+=.2;onProgress(Math.min(1,p));if(p>=1){clearInterval(timer);resolve({id:String(Date.now())});}},140);}),
   submit:async()=>({number:demoNumber(0),at:new Date().toISOString(),link:location.href})});
-const SCENES=[['request','의뢰서 쓰기'],['room','저희 차례일 때'],['ask','더 여쭐 때'],['direction','방향 고르기'],['script','글 콘티'],['pay','결제'],['draft','장면 이미지'],['review','영상 확인'],['history','납품']];
+const SCENES=[['request','의뢰서 쓰기'],['room','저희 차례일 때'],['ask','더 여쭐 때'],['direction','방향 고르기'],['script','글 콘티'],['pay','결제'],['draft','장면 이미지'],['make','제작'],['review','영상 확인'],['history','납품']];
 const NOT_REAL='예시라 보내지 않아요. 실제 의뢰에서는 담당자에게 바로 전해져요.';
 // 예시 일지(판 3b): 장면마다 그 시점까지 담당자와 나눈 말 · 한 일. 실제 앱과 같은 journalModel로 만든다.
 const KST=(day,hm)=>`${isoDay(DAY1+day-1)}T${hm}:00+09:00`;
-const EXAMPLE_ORDER=['room','ask','direction','script','pay','draft','review','history'];
+const EXAMPLE_ORDER=['room','ask','direction','script','pay','draft','make','review','history'];
+// 제작 장면(12-18 제작 과정 공유 설계 7절): 장면 이미지를 승인한 날 오후, 1차 시안(같은 날 19:00) 전. 목소리와 음악 · 컷 만들기를 마치고 내부 검수 중이다.
+// 소식의 클립은 새 파일 없이 1차 시안 파일에서 5초씩 잘라 건다(주소 끝 #t=시작,끝 — 화면이 그 구간만 되풀이한다). 그림은 앱에 있는 장면 이미지다.
+const CLIP=(from,to)=>`/pulse-app/demo-assets/dodam-v1.mp4#t=${from},${to}`;
+const MAKE_ASSETS=[{id:'demo-p-weld',mimeType:'video/mp4',media:{url:CLIP(3.6,8.6)}},{id:'demo-p-blade',mimeType:'video/mp4',media:{url:CLIP(9.4,14.4)}},{id:'demo-p-cockpit',mimeType:'image/webp',media:{url:'/pulse-app/assets/request/sheet-dodam-11.webp'}},{id:'demo-p-start',mimeType:'video/mp4',media:{url:CLIP(36,41)}}];
+const MAKE_PROGRESS=()=>[
+  {id:'demo-n1',at:KST(3,'15:30'),stage:'make',step:'sound',text:'내레이션을 낮고 천천히 녹음했어요. 공장 소리를 깔고 말 사이를 넉넉히 비웠어요. 컷은 이 박자에 맞춰 만들어요.',assets:[]},
+  {id:'demo-n2',at:KST(3,'16:40'),stage:'make',step:'cuts',text:'용접 불꽃과 날개 다는 장면을 움직이는 컷으로 만들었어요.',assets:['demo-p-weld','demo-p-blade']},
+  {id:'demo-n3',at:KST(3,'17:50'),stage:'make',step:'check',text:'만든 컷을 한 컷씩 보며 손 모양과 화면 글자를 확인하고 있어요. 첫 시동 장면은 계기판 불빛을 다시 보고 있어요.',assets:['demo-p-cockpit','demo-p-start']},
+];
 function exampleRequest(scene){
   const upto=EXAMPLE_ORDER.indexOf(scene),has=id=>upto>=EXAMPLE_ORDER.indexOf(id);
   // castingLooks: 실제 서버와 같은 표식(옷 · 머리 고르기). 도담은 카탈로그 모델 없이 작품 자체의 인물로 가므로 끈다(방향 화면에 옷 · 머리 줄이 서지 않는다).
@@ -66,11 +75,13 @@ function exampleRequest(scene){
   if(has('script'))request.rounds.push({round:1,kind:'script',oneLine:ONE_LINE,note:'내레이션은 낮고 천천히 읽어요. 공장 소리가 들리게 말 사이를 넉넉히 비워요.',sentAt:KST(2,'16:30'),by:'김하늘',scenes:[],...(has('pay')?{approvedAt:KST(2,'18:05')}:{})});
   if(has('pay'))request.scriptApprovedAt=KST(2,'18:05');
   if(has('draft'))request.payment={status:'confirmed',amount:1290000,requestedAt:KST(2,'18:40'),confirmedAt:KST(2,'19:20'),dueDate:DUE};
-  if(has('draft'))request.rounds.push({round:2,kind:'images',oneLine:ONE_LINE,note:'',sentAt:KST(3,'11:20'),by:'김하늘',scenes:[],...(has('review')?{approvedAt:KST(3,'14:10')}:{})});
-  if(has('review'))request.approvedAt=KST(3,'14:10');
+  if(has('draft'))request.rounds.push({round:2,kind:'images',oneLine:ONE_LINE,note:'',sentAt:KST(3,'11:20'),by:'김하늘',scenes:[],...(has('make')?{approvedAt:KST(3,'14:10')}:{})});
+  if(has('make'))request.approvedAt=KST(3,'14:10');
+  if(scene==='make')Object.assign(request,{make:{step:'check',at:KST(3,'17:20'),trail:[{step:'cuts',from:'sound',at:KST(3,'15:40')},{step:'check',from:'cuts',at:KST(3,'17:20')}]},progress:MAKE_PROGRESS()});
   return request;
 }
-const exampleJournal=(scene,opts)=>journalView(journalModel({id:'demo-film',title:ROOM.title,ownerName:'김하늘',requestFlow:true,versions:[],messages:[],studio:{request:exampleRequest(scene)}}),{owner:'김하늘',...opts});
+const exampleProject=scene=>({id:'demo-film',title:ROOM.title,ownerName:'김하늘',requestFlow:true,versions:[],messages:[],studio:{request:exampleRequest(scene),assets:scene==='make'?MAKE_ASSETS:[]}});
+const exampleJournal=(scene,opts)=>journalView(journalModel(exampleProject(scene)),{owner:'김하늘',...opts});
 // 예시 일지 열고 닫기: 앱과 같은 규칙(film-views의 journalOverlay · journalSetOpen · journalFocus). 보내기는 예시라 하지 않는다.
 let exampleOpener=null;
 function bindExampleJournal(root,say,redraw){
@@ -217,13 +228,14 @@ export function mountFilmDemo(host,{internal=false,start='',onLeave,extra=[]}={}
       handle=mountDirection(root,info,{ui:{},history:false});
       mountRoom(root,{animate:false,onGo:to=>{if(to==='request')openExampleBrief(root);else if(to==='check'||to==='room')go('room');},onContact:()=>say(NOT_REAL),onPaper:()=>say('예시 자료예요.')});return;
     }
-    if(['room','ask','pay'].includes(id)){
-      const stateName={room:'check',ask:'ask',pay:'pay'}[id],stage=id==='pay'?'draft':'check',more=id==='pay'?{pay:PAY,draft:SCRIPT,hasRound:true}:{};
+    if(['room','ask','pay','make'].includes(id)){
+      const made=id==='make'?exampleProject('make'):null;
+      const stateName={room:'check',ask:'ask',pay:'pay',make:'make'}[id],stage={pay:'draft',make:'make'}[id]||'check',more=id==='pay'?{pay:PAY,draft:SCRIPT,hasRound:true}:made?{hasRound:true,make:makeModel(made,'make'),news:roomNews(made,'make')}:{};
       let all=false,talk=false;const draw=()=>{root.innerHTML=roomView({...ROOM,...more,state:stateName,stage},{journal:exampleJournal(id,{place:'drawer',here:{tab:'overview'},all,talk,pin:stateName!=='ask'})})+exampleBrief();root.querySelector('.sx-room').classList.add('is-example');};draw();
       bindExampleJournal(root,say,act=>{if(act==='talk')talk=!talk;else all=!all;const old=root.querySelector('[data-journal]'),box=document.createElement('div');box.innerHTML=exampleJournal(id,{place:'drawer',here:{tab:'overview'},all,talk,pin:stateName!=='ask'});old?.replaceWith(...[...box.children].filter(node=>node.matches('[data-journal]')));});
       bindExampleBrief(root,say);
       root.addEventListener('submit',event=>event.stopPropagation());
-      mountRoom(root,{onGo:to=>{if(to==='request')openExampleBrief(root);else if(to==='check'||to==='room')go('room');else if(to==='draft')go('script');},onEdit:()=>go('request'),onForm:()=>go('room'),onContact:()=>say(NOT_REAL),onFiles:()=>say('예시라 올리지 않아요. 실제 의뢰에서는 여기서 자료를 더 보내실 수 있어요.')});return;
+      mountRoom(root,{onGo:to=>{if(to==='request')openExampleBrief(root);else if(to==='check'||to==='room')go('room');else if(to==='draft')go(id==='make'?'draft':'script');else if(to==='review')go('review');},onEdit:()=>go('request'),onForm:()=>go('room'),onContact:()=>say(NOT_REAL),onFiles:()=>say('예시라 올리지 않아요. 실제 의뢰에서는 여기서 자료를 더 보내실 수 있어요.')});return;
     }
     // 글 콘티 · 장면 이미지도 다른 장면과 같은 머리(이름 · 단계 · 묻기)를 단다 — 손님 앱의 「← 현황」은 머리가 대신한다.
     const draftHead=exampleHead({...ROOM,stage:'draft',hasRound:true},{tab:'draft'});let headGo=to=>{if(to==='check'||to==='room')go('room');};
@@ -232,7 +244,7 @@ export function mountFilmDemo(host,{internal=false,start='',onLeave,extra=[]}={}
     const sideJournal=(scene,all=false,talk=false)=>exampleJournal(scene,{place:'drawer',here:{tab:'draft'},all,talk}),bindDraftJournal=(root,scene)=>{let all=false,talk=false;bindExampleJournal(root,say,act=>{if(act==='talk')talk=!talk;else all=!all;const old=root.querySelector('[data-journal]'),box=document.createElement('div');box.innerHTML=sideJournal(scene,all,talk);old?.replaceWith(...[...box.children].filter(node=>node.matches('[data-journal]')));});};
     if(id==='script'||id==='draft'){bindExampleBrief(root,say);const plain=headGo;headGo=to=>{if(to==='request')openExampleBrief(root);else plain(to);};}
     if(id==='script'){root.innerHTML=draftView(SCRIPT,{head:draftHead,journal:sideJournal('script'),room:draftRoom('script')})+exampleBrief();bindDraftJournal(root,'script');mountRoom(root,{animate:false,onGo:headGo,onContact:()=>say(NOT_REAL)});handle=mountDraft(root,SCRIPT,{onBack:()=>go('room'),onApprove:()=>go('pay'),onSend:()=>go('room'),onRecast:()=>go('direction')});return;}
-    if(id==='draft'){root.innerHTML=draftView(DRAFT,{head:draftHead,journal:sideJournal('draft'),room:draftRoom('draft')})+exampleBrief();bindDraftJournal(root,'draft');mountRoom(root,{animate:false,onGo:headGo,onContact:()=>say(NOT_REAL)});handle=mountDraft(root,DRAFT,{onBack:()=>go('room'),onApprove:()=>go('review'),onSend:()=>go('room')});return;}
+    if(id==='draft'){root.innerHTML=draftView(DRAFT,{head:draftHead,journal:sideJournal('draft'),room:draftRoom('draft')})+exampleBrief();bindDraftJournal(root,'draft');mountRoom(root,{animate:false,onGo:headGo,onContact:()=>say(NOT_REAL)});handle=mountDraft(root,DRAFT,{onBack:()=>go('room'),onApprove:()=>go('make'),onSend:()=>go('room')});return;}
     if(id==='review'){state=exampleState();if(nextPanel){state.reviewPanel=nextPanel;nextPanel='';}bindProject(root);bindExampleBrief(root,say);bindExampleJournal(root,say,act=>{if(act==='talk')state.journalTalk=!state.journalTalk;else state.journalAll=!state.journalAll;drawProject(root,'review');});drawProject(root,'review');return;}
     if(id==='history'){state=asFinal(exampleState());bindProject(root);bindExampleBrief(root,say);bindExampleJournal(root,say,act=>{if(act==='talk')state.journalTalk=!state.journalTalk;else state.journalAll=!state.journalAll;drawProject(root,'history');});drawProject(root,'history');}
   }

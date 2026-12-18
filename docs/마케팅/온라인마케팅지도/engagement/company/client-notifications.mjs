@@ -4,6 +4,7 @@ import {customerClientKickoff} from './client-kickoff.mjs';
 import {buildCustomerPreviewApproval} from './client-preview-approval.mjs';
 import {serverText} from './pulse-locale.mjs';
 import {progressOf} from './pulse-progress.mjs';
+import {makeStepsOf,makeStepOf} from './pulse-room-facts.mjs';
 import {requestClock,stoppedClock} from './pulse-personas.mjs';
 import {peopleEvents} from './pulse-people-requests.mjs';
 import {addonEvents} from './pulse-addons.mjs';
@@ -45,6 +46,8 @@ const PEOPLE_STAFF={sent:'customer_people_request',agreed:'customer_people_agree
 Object.assign(titles,{customer_addon_request:'고객이 추가 서비스를 요청했어요',customer_addon_cancel:'고객이 추가 서비스 요청을 취소했어요',addon_updated:'추가 서비스 진행 상태가 바뀌었어요'});
 // 작업 소식(운영 조각 4): 담당자가 소식을 올렸을 때 손님에게(앱 안 · 기기 알림만 — 메일 순간이 아니다). 거두면 손님 알림함에서 빠진다(pulse-live.mjs).
 titles.progress_posted='작업 중인 화면이 올라왔어요';
+// 제작 세부 단계(12-18 제작 과정 공유 설계 5절): 담당자가 앞으로 넘길 때마다 손님에게 하나(앱 안 · 기기 알림만 — 메일 순간이 아니다). 손님 알림함은 칸마다 마지막 것만 싣고, 지금 칸보다 뒤 칸의 것은 뺀다(pulse-live.mjs).
+titles.make_step='제작이 다음 단계로 넘어갔어요';
 // 1차안 대표 검수(12-18): 직원이 검수를 요청하거나 대표가 돌려보낼 때 담당자 · 검수자에게(손님에게는 대표가 승인한 판만 draft_ready로 간다).
 Object.assign(titles,{draft_review_requested:'1차안 대표 검수를 기다려요',draft_returned:'대표가 1차안을 돌려보냈어요'});
 // 의뢰서 흐름(2026-11-04): 새 의뢰 → 내부 확인 → 되묻기 · 모델 → 1차안. 고객 쪽 본문은 pulse-live.mjs customerBodies.
@@ -161,6 +164,8 @@ export function appendClientNotificationEvents(previous,row){
       if(action==='due_change')add('due_changed',String(row.revision),['customer'],{tab:'overview'});
       // 작업 소식: 이번에 올린(전에는 올리지 않았던) 소식마다 하나. progressId로 일지의 그 줄과 짝짓고, 거둔 소식의 알림은 손님 보기에서 빠진다.
       if(action==='progress_post'){const was=new Map(progressOf(before).map(item=>[item.id,item.state]));for(const item of progressOf(studio))if(item.state==='posted'&&was.get(item.id)!=='posted')add('progress_posted',item.id,['customer'],{tab:'overview',progressId:item.id});}
+      // 세부 단계: 앞으로 넘어간 저장에만(되돌리기는 알리지 않는다). 앞 칸은 서버와 같은 규칙(기록이 없거나 모르는 id면 첫 칸)으로 읽는다.
+      if(action==='make_step'){const make=studio.request?.make,at=makeStepsOf(studio.request?.answers?.package==='photo').findIndex(step=>step.id===make?.step);if(at>makeStepOf(before.request).index)add('make_step',`${make.step}:${row.revision}`,['customer'],{tab:'overview',makeStep:make.step,makeAt:make.at});}
       if(action==='request_strategy_review')add('strategy_ready',String(studio.strategy?.revision),['customer'],{tab:'strategy',strategyRevision:studio.strategy?.revision});
       if(action==='request_deliverable_review')add('deliverables_ready',String(studio.deliverables?.revision),['customer'],{tab:'strategy',target:'deliverables',deliverableRevision:studio.deliverables?.revision});
       if(action==='classify_feedback_round'){

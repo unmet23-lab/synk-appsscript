@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {emptyStrategy,strategyOf,strategyView,applyStrategyAction,sceneStrategy} from './pulse-strategy.mjs';
-import {buildClientKickoff} from './client-kickoff.mjs';
+import {buildClientKickoff,referenceOpensAsset} from './client-kickoff.mjs';
 import {buildClientChanges} from './client-changes.mjs';
 import {buildSceneRequests,recordSceneReview} from './client-scene-requests.mjs';
 import {buildClientSchedule} from './client-schedule.mjs';
@@ -57,16 +57,21 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   const customerHistory=studio=>studio.history.filter(card=>card.visibility==='customer'&&!(studio.request&&card.type==='scene'));
   // 대표: 회사 주인 한 명(주인이 없으면 하나뿐인 활성 관리자 — workspace-owner.mjs draftApproverId). 여럿이거나 없으면 아무도 승인하지 못한다.
   function draftReviewer(user){return !!user?.id&&draftApproverId(store)===user.id;}
-  function visibleAssetIds(studio){
+  // 참고자료가 여는 자산: 손님이 저장한 참고자료는 직원 자산을 새로 열지 않는다(손님 자산은 이미 열려 있다 — 직원 자산은 장면 · 소식 같은 제 길로만 열린다).
+  // 소식 전용 파일은 누구의 참고자료로도 열리지 않는다(올린 소식으로만). 12-18 구현 검수 B2 · B3 · 2회차 C1 · C2.
+  // 손님이 저장한 참고자료라도 직원이 그림을 직원 그림으로 바꿨으면(assetBy staff) 직원이 연 것이다(구현 검수 3회차 GA1).
+  function referenceOpens(studio,ref){return referenceOpensAsset(ref,studio.assets);}
+  // news:false — 올린 작업 소식 말고 다른 길(손님 자료 · 장면 · 콘셉트 · 지난 카드 · 시안 · 방향 안 · 직원 참고자료)로 열린 자산만.
+  function visibleAssetIds(studio,{news=true}={}){
     const ids=new Set(studio.assets.filter(asset=>asset.author==='customer').map(asset=>asset.id));
-    for(const value of [...studio.references,...studio.concepts.filter(card=>card.visibility==='customer'),...customerScenes(studio),...customerHistory(studio)])if(value.assetId)ids.add(value.assetId);
+    for(const value of [...studio.references.filter(ref=>referenceOpens(studio,ref)),...studio.concepts.filter(card=>card.visibility==='customer'),...customerScenes(studio),...customerHistory(studio)])if(value.assetId)ids.add(value.assetId);
     // 앞서 보낸 판(승인한 판 · 의견을 단 판)의 사본 그림도 손님이 이미 본 것이라 계속 연다(Fable 구현 검수 CB3 — 같은 장면을 새 그림으로 다시 보내도 앞 판의 컷이 비지 않게).
     for(const round of studio.request?.rounds||[])for(const ref of Array.isArray(round?.scenes)?round.scenes:[])if(isSceneSnapshot(ref)&&ref.assetId)ids.add(ref.assetId);
     for(const value of visiblePreviewAssetIds(studio))ids.add(value);
     // 보낸 방향 제안(지금 회차)의 그림 · 움직임 견본. 갈아 끼운 옛 안의 자산은 다시 숨는다.
     for(const option of studio.request?.directionProposal?.options||[]){ids.add(option.assetId);if(option.filmAssetId)ids.add(option.filmAssetId);}
     // 올린 작업 소식의 그림(운영 조각 4). 초안 · 거둔 소식의 그림은 다른 칸이 가리키지 않으면 숨는다.
-    for(const value of postedProgressAssetIds(studio))ids.add(value);
+    if(news)for(const value of postedProgressAssetIds(studio))ids.add(value);
     // 보낸 판의 룩 보드 그림과 가편집 소리(12-18). 꾸러미(draftKit)와 검수 대기 판에만 있는 것은 대표가 승인하기 전이라 열지 않는다.
     for(const value of sentKitAssetIds(studio))ids.add(value);
     return ids;
@@ -156,9 +161,13 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
       if(!['like','avoid','neutral'].includes(input.preference))throw fail('이 자료가 좋은지, 피하고 싶은지 골라 주세요.');
       const referenceAsset=asset(studio,input.assetId),referenceUrl=url(input.url);if(!referenceAsset&&!referenceUrl)throw fail('이미지를 올리거나 https://로 시작하는 주소를 넣어 주세요.');
       if(!user&&referenceAsset&&!visibleAssetIds(studio).has(referenceAsset.id))throw fail('공개된 프로젝트 자료를 선택해 주세요.',404);
+      if(!user&&referenceAsset&&referenceAsset.author!=='customer'&&(!found||found.assetId!==referenceAsset.id)&&(progressPurpose(referenceAsset)||!visibleAssetIds(studio,{news:false}).has(referenceAsset.id)))throw fail('작업 소식의 자료는 참고자료로 저장할 수 없어요. 소식에서 크게 보며 확인해 주세요.',409);
+      if(user&&referenceAsset&&progressPurpose(referenceAsset))throw fail('작업 소식 전용 파일은 참고자료로 쓸 수 없어요. 손님에게 보이려면 소식으로 올려 주세요.',409);
       if(found&&!user&&found.author!=='customer'&&(found.label!==text(input.label,160,true)||found.url!==referenceUrl||found.assetId!==(referenceAsset?.id||null)))throw fail('제작팀이 올린 자료는 바꿀 수 없어요. 어떤 쪽인지와 이유만 남겨 주세요.',403);
       if(!found)capacity(studio.references,60);
-      const value={id:found?.id||randomUUID(),label:text(input.label,160,true),url:referenceUrl,assetId:referenceAsset?.id||null,preference:input.preference,reason:text(input.reason),...stamp,...(found?{author:found.author,authorId:found.authorId,authorName:found.authorName}:{}),updatedAt:at};
+      // 직원이 손님 참고자료의 그림을 직원 그림으로 바꾸면 그 그림은 직원이 연 것으로 적는다. 그림이 그대로면 앞 표시를 잇고, 손님이 그림을 바꾸면 지운다.
+      const staffPick=!!user&&!!referenceAsset&&referenceAsset.author!=='customer'&&found?.author==='customer'&&found.assetId!==referenceAsset.id,keepPick=found?.assetBy==='staff'&&!!referenceAsset&&found.assetId===referenceAsset.id;
+      const value={id:found?.id||randomUUID(),label:text(input.label,160,true),url:referenceUrl,assetId:referenceAsset?.id||null,preference:input.preference,reason:text(input.reason),...stamp,...(found?{author:found.author,authorId:found.authorId,authorName:found.authorName}:{}),...(staffPick||keepPick?{assetBy:'staff'}:{}),updatedAt:at};
       if(found)studio.references[studio.references.indexOf(found)]=value;else studio.references.push(value);
     }else if(action==='remove_reference'){
       const found=studio.references.find(value=>value.id===id(input.id));if(!found)throw fail('참고자료를 찾지 못했어요.',404);if(!user&&found.author!=='customer')throw fail('제작팀이 올린 자료를 지우거나 바꾸려면 담당자에게 말해 주세요.',403);studio.references=studio.references.filter(value=>value.id!==found.id);
@@ -214,11 +223,11 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
     });
   }
   function assertCustomerUpload(token,csrf,value){const {row}=customerWrite(token,csrf);revision(row,value);capacity(studioOf(row).assets,120);return row;}
-  // purpose 'progress': 작업 소식 그림 — 의뢰서가 있는 프로젝트에서 소식 전용 그림 40장까지(pulse-progress.mjs).
-  function assertStaffUpload(user,projectId,value,{purpose=''}={}){const row=clientProjects.project(user,projectId,true);revision(row,value);const studio=studioOf(row);capacity(studio.assets,120);if(purpose==='progress')assertProgressUpload(studio,{now:clock()});return row;}
-  function addAsset(row,metadata,user){const studio=studioOf(row);capacity(studio.assets,120);if(metadata?.purpose==='progress')assertProgressUpload(studio,{now:clock()});const who=actor(row,user);studio.assets.push({...metadata,...who,at:clock()});commit(row,studio,'PULSE 기획 자료 등록',who);}
+  // purpose 'progress': 작업 소식 그림과 클립 — 의뢰서가 있는 프로젝트에서 소식 전용 파일 40개, 그 가운데 클립 12개까지(pulse-progress.mjs). mimeType: 올리는 형식(클립이면 클립 상한도 본다).
+  function assertStaffUpload(user,projectId,value,{purpose='',mimeType=''}={}){const row=clientProjects.project(user,projectId,true);revision(row,value);const studio=studioOf(row);capacity(studio.assets,120);if(purpose==='progress')assertProgressUpload(studio,{now:clock(),clip:/^video\//.test(mimeType)});return row;}
+  function addAsset(row,metadata,user){const studio=studioOf(row);capacity(studio.assets,120);if(metadata?.purpose==='progress')assertProgressUpload(studio,{now:clock(),clip:/^video\//.test(String(metadata.mimeType||''))});const who=actor(row,user);studio.assets.push({...metadata,...who,at:clock()});commit(row,studio,'PULSE 기획 자료 등록',who);}
   function customerUpload(token,csrf,value,metadata){return store.transaction(()=>{const row=assertCustomerUpload(token,csrf,value);addAsset(row,metadata);const result=customerState(token);return {...result,asset:result.project.studio.assets.find(asset=>asset.id===metadata.id)};});}
-  function staffUpload(user,projectId,value,metadata){return store.transaction(()=>{const row=assertStaffUpload(user,projectId,value,{purpose:metadata?.purpose||''});addAsset(row,metadata,user);const result=staffState(user,projectId);return {...result,asset:result.project.studio.assets.find(asset=>asset.id===metadata.id)};});}
+  function staffUpload(user,projectId,value,metadata){return store.transaction(()=>{const row=assertStaffUpload(user,projectId,value,{purpose:metadata?.purpose||'',mimeType:metadata?.mimeType||''});addAsset(row,metadata,user);const result=staffState(user,projectId);return {...result,asset:result.project.studio.assets.find(asset=>asset.id===metadata.id)};});}
   function customerMedia(token,assetId){const {row}=customer(token),studio=studioOf(row),found=studio.assets.find(value=>value.id===id(assetId));if(!found||!visibleAssetIds(studio).has(found.id))throw fail('자료를 찾지 못했어요.',404);return found;}
   function staffMedia(user,projectId,assetId){const row=clientProjects.project(user,projectId),found=studioOf(row).assets.find(value=>value.id===id(assetId));if(!found)throw fail('자료를 찾지 못했어요.',404);return found;}
   // 접수 뒤 손님이 보낸 파일을 프로젝트에 붙인다. 화면에 띄울 수 있는 형식은 자료함으로, 나머지는 내려받기 전용(intake)으로 간다.

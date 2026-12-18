@@ -17,9 +17,16 @@ const sourceFields=source=>({key:source.key,label:source.label,kind:source.kind,
 
 // Match the existing PULSE media visibility rule; linking a requirement never
 // publishes an employee asset or adds a second file-storage location.
+// 참고자료가 직원 자산을 손님에게 여는지: 직원이 저장했거나 직원이 그림을 바꿔 넣은(assetBy staff) 참고자료만, 소식 전용 파일(purpose progress)은 빼고.
+// 손님이 저장한 참고자료는 직원 자산을 새로 열지 않는다. 손님 보기(pulse-studio.mjs visibleAssetIds)와 이 목록이 함께 쓴다(12-18 설계 검토 — 두 벌이던 규칙).
+export function referenceOpensAsset(ref,assets){
+  if(!ref?.assetId||ref.author==='customer'&&ref.assetBy!=='staff')return false;
+  return (Array.isArray(assets)?assets:[]).find(asset=>asset?.id===ref.assetId)?.purpose!=='progress';
+}
+
 export function clientKickoffSources(row,{customer=false}={}){
   const studio=row.studio||{},assets=records(studio.assets),publicAssets=new Set(assets.filter(asset=>asset.author==='customer').map(asset=>asset.id));
-  for(const card of [...records(studio.references),...records(studio.concepts).filter(card=>card.visibility==='customer'),...records(studio.scenes).filter(card=>card.visibility==='customer'),...records(studio.history).filter(card=>card.visibility==='customer')])if(card.assetId)publicAssets.add(card.assetId);
+  for(const card of [...records(studio.references).filter(card=>referenceOpensAsset(card,assets)),...records(studio.concepts).filter(card=>card.visibility==='customer'),...records(studio.scenes).filter(card=>card.visibility==='customer'),...records(studio.history).filter(card=>card.visibility==='customer')])if(card.assetId)publicAssets.add(card.assetId);
   const result=[];
   for(const asset of assets){
     const visible=publicAssets.has(asset.id);if(customer&&!visible)continue;

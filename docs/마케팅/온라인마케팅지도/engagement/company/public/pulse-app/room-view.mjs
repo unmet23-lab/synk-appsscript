@@ -250,6 +250,8 @@ export function roomModel(p){
     personaRemoved:p?.personaRemoved&&typeof p.personaRemoved.at==='string'?{at:p.personaRemoved.at}:null,
     // 작업 소식(운영 조각 4): 저희 차례 큰 그림 칸에 띄울 최근 소식 그림(없으면 null — 예시 그림 그대로).
     news:roomNews(p,state),
+    // 제작 세부 단계 띠(12-18): 제작 중일 때만(아니면 null).
+    make:makeModel(p,state),
     // 낮 판(11-20): 방 첫 화면의 담당자 한마디와 받으실 날(없으면 null — 그 줄을 그리지 않는다).
     word:roomWord(p,state),due:roomDue(p,state),
     addons:addonRequests(p),canAddon:canRequestAddon(p),addonPicks:addonPicks(answers),storeUrl:typeof answers.pageUrl==='string'?answers.pageUrl:'',
@@ -362,9 +364,52 @@ export function draftModel(p){
 }
 // ── 작업 소식(운영 조각 4 · 설계 S1) ──
 // 서버가 손님 보기에 내리는 것은 올린 소식뿐이다({id, at, stage?, text, assets} — 서버 허용 목록). 그림 id는 손님 보기 자산 목록에서 주소를 찾고, 그림이 아닌 것 · 없는 것은 뺀다.
+// media(12-18): 그림과 클립을 붙인 차례대로 {src, kind:'image'|'video'}. pictures는 그림만(옛 자리 — 큰 그림 칸 · 일지 미리 보기가 쓴다). step은 제작 소식의 세부 단계(서버가 상품에 맞을 때만 싣는다).
 export function progressLines(p){
   const list=Array.isArray(requestOf(p)?.progress)?requestOf(p).progress:[];
-  return list.filter(item=>item&&typeof item.id==='string'&&typeof item.text==='string'&&Number.isFinite(Date.parse(item.at||''))).map(item=>({id:item.id,at:item.at,stage:typeof item.stage==='string'?item.stage:'',text:item.text,pictures:(Array.isArray(item.assets)?item.assets:[]).map(id=>assetById(p,id)).filter(asset=>asset?.mimeType?.startsWith('image/')&&assetUrl(asset)).slice(0,4).map(asset=>assetUrl(asset))})).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
+  const mediaOf=item=>(Array.isArray(item.assets)?item.assets:[]).map(id=>assetById(p,id)).filter(asset=>/^(?:image|video)\//.test(asset?.mimeType||'')&&assetUrl(asset)).slice(0,4).map(asset=>({src:assetUrl(asset),kind:asset.mimeType.startsWith('video/')?'video':'image'}));
+  return list.filter(item=>item&&typeof item.id==='string'&&typeof item.text==='string'&&Number.isFinite(Date.parse(item.at||''))).map(item=>{const media=mediaOf(item);return {id:item.id,at:item.at,stage:typeof item.stage==='string'?item.stage:'',...(item.stage==='make'&&typeof item.step==='string'&&item.step?{step:item.step}:{}),text:item.text,media,pictures:media.filter(m=>m.kind==='image').map(m=>m.src)};}).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
+}
+// ── 제작 세부 단계(12-18 제작 과정 공유 설계 3절) ──
+// 서버 짝은 pulse-room-facts.mjs MAKE_STEPS다 — pulse-make-steps-screen.test.mjs가 두 목록이 글자까지 같은지 견준다. 글은 한국어 원문(k)으로 두고 그리는 자리에서 옮긴다. id는 저장 값이다.
+const makeStep=(id,name,text)=>Object.freeze({id,name,text});
+export const MAKE_STEPS=Object.freeze({
+  film:Object.freeze([
+    makeStep('sound',k('목소리와 음악'),k('광고의 목소리와 음악을 먼저 만들어요. 컷은 이 박자에 맞춰요.')),
+    makeStep('cuts',k('컷 만들기'),k('확인하신 장면 이미지를 움직이는 컷으로 만들어요.')),
+    makeStep('check',k('내부 검수'),k('만든 컷을 저희가 먼저 한 컷씩 보며 움직임과 얼굴, 화면 글자를 확인해요.')),
+    makeStep('words',k('대사와 자막'),k('대사 길이와 자막 줄을 영상 박자에 맞춰 다듬어요.')),
+    makeStep('polish',k('완성본 보강'),k('이어 붙인 첫 완성본에서 모자란 컷을 다시 만들고 색과 소리를 맞춰요.')),
+    makeStep('final',k('마지막 확인'),k('보내 드리기 전에 처음부터 끝까지 한 번 더 봐요.')),
+  ]),
+  photo:Object.freeze([
+    makeStep('shots',k('나머지 장 만들기'),k('확인하신 첫 장과 같은 결로 나머지 장을 만들어요.')),
+    makeStep('check',k('내부 검수'),k('만든 장을 한 장씩 보며 얼굴과 손, 제품 모양을 확인해요.')),
+    makeStep('polish',k('보정과 다듬기'),k('색과 빛을 맞추고 올릴 곳에 맞는 크기로 다듬어요.')),
+    makeStep('final',k('마지막 확인'),k('보내 드리기 전에 모든 장을 한 번 더 봐요.')),
+  ]),
+});
+export const makeStepsOf=photo=>MAKE_STEPS[photo?'photo':'film'];
+// 지금 세부 단계의 순번: 기록이 없거나 모르는 id면 첫 칸(서버 makeStepOf와 같은 규칙).
+export function makeStepIndex(r){const at=makeStepsOf(r?.answers?.package==='photo').findIndex(item=>item.id===r?.make?.step);return at<0?0:at;}
+// 손님 방 제작 띠(제작 중일 때만, 아니면 null): 칸마다 이름 · 한 문장 · 지난 칸 · 지금 칸 · 다음 칸, 앞으로 떠난 때(doneAt), 그 칸에 올린 소식의 그림과 클립(media — 올린 때 순서).
+// doneAt은 지금 칸보다 앞 칸에만, 그 칸을 앞으로 떠난 때다(trail.from — 잘못 넘겼다가 되돌린 칸이 「마쳤어요」로 보이지 않게, 설계 검수 CA1). 목록으로 건너뛴 칸은 때가 없다.
+// 자국을 순서대로 되짚는다: 앞으로 떠나면 떠난 칸에 때를 적고 건너뛴 칸의 때는 지우며, 뒤로 돌아가면 돌아간 칸부터 떠난 칸 앞까지의 때를 지운다
+// (되돌린 뒤 목록으로 건너뛴 칸에 되돌리기 전의 옛 때가 다시 나오지 않게, 구현 검수 A5).
+// notes: 그 칸에 올린 소식(글만 올린 소식 포함 — 「목소리와 음악」처럼 그림 없이 글로 알리는 칸이 비어 보이지 않게, 카본 설계 검수 A7).
+// at: 지금 칸으로 온 때(기록이 없으면 빈 값). key: 지금 칸이 바뀌면 달라지는 값. project: 「앞으로 넘어갔는지」를 기기에 기억하는 열쇠(그 방의 id).
+export function makeModel(p,state=roomState(p)){
+  if(state!=='make')return null;
+  const r=requestOf(p),photo=r?.answers?.package==='photo',steps=makeStepsOf(photo),now=makeStepIndex(r),order=id=>steps.findIndex(item=>item.id===id);
+  const trail=(Array.isArray(r?.make?.trail)?r.make.trail:[]).filter(entry=>entry&&typeof entry.step==='string'&&Number.isFinite(Date.parse(entry.at||'')));
+  const left=new Map();
+  for(const entry of trail){const a=order(entry.from),b=order(entry.step);if(a<0||b<0||a===b)continue;if(b>a){left.set(entry.from,entry.at);for(let k=a+1;k<b;k++)left.delete(steps[k].id);}else for(let k=b;k<a;k++)left.delete(steps[k].id);}
+  const doneAt=(id,i)=>i<now?left.get(id)||'':'';
+  const lines=progressLines(p).filter(line=>line.stage==='make'&&line.step);
+  return {photo,now,project:typeof p?.id==='string'?p.id:'',at:typeof r?.make?.at==='string'&&Number.isFinite(Date.parse(r.make.at))?r.make.at:'',key:`${steps[now].id}:${r?.make?.at||''}`,
+    steps:steps.map((item,i)=>({id:item.id,no:String(i+1).padStart(2,'0'),name:item.name,text:item.text,state:i<now?'done':i===now?'now':'next',doneAt:doneAt(item.id,i),
+      notes:lines.filter(line=>line.step===item.id).map(line=>({id:line.id,at:line.at,text:line.text})),
+      media:lines.filter(line=>line.step===item.id).flatMap(line=>line.media.map(media=>({...media,newsId:line.id,at:line.at,text:line.text})))}))};
 }
 // 문의에 붙인 사진(운영 조각 8-B): 글이 가리키는 사진 가운데 이 화면이 받은 그림만, 넷까지.
 export const messagePictures=(p,m)=>(Array.isArray(m?.photos)?m.photos:[]).map(id=>assetById(p,id)).filter(asset=>asset?.mimeType?.startsWith('image/')&&assetUrl(asset)).slice(0,4).map(asset=>assetUrl(asset));
@@ -377,8 +422,9 @@ function turnSince(r){
 // 차례를 넘기지 않아, 확인 중에 올린 소식은 1차안 준비 화면에도 남는다). 손님 차례 · 끝이면 null. 맞춤 인물 카드가 「지금 차례」면 그리는 쪽이 빼낸다(film-views roomView).
 export function roomNews(p,state=roomState(p)){
   if(turnOf(p,state)!=='us')return null;
-  const since=turnSince(requestOf(p)),item=progressLines(p).filter(line=>line.pictures.length&&(since===null||Date.parse(line.at)>=since)).at(-1);
-  return item?{id:item.id,at:item.at,pictures:item.pictures}:null;
+  // 클립만 붙인 소식도 건다(12-18 — 카본 설계 검수 A8): media는 그림과 클립, pictures는 그림만(옛 자리).
+  const since=turnSince(requestOf(p)),item=progressLines(p).filter(line=>line.media.length&&(since===null||Date.parse(line.at)>=since)).at(-1);
+  return item?{id:item.id,at:item.at,pictures:item.pictures,media:item.media}:null;
 }
 // 담당자 한마디(낮 판 · 11-20): 저희 차례에, 차례가 넘어온 뒤 올린 소식 가운데 가장 최근 것의 글. 그림이 없는 소식도 고른다. 손님 차례 · 끝이면 null.
 // 서버가 손님 보기에 내린 소식만 읽는다(progressLines — 올린 소식의 id · at · text). 전문과 그림은 일지의 그 줄에 그대로 있다.
@@ -485,7 +531,8 @@ export function journalModel(p){
   const payCardShown=['pay','prepare-images'].includes(roomState(p))||payPhase(r,seatOf(p))==='open';
   for(const [entry,open] of paymentLines(r))add({id:'p:'+entry.kind+':'+entry.at,at:entry.at,who:'staff',name:owner,kind:'event',what:paymentWhat(entry),go:open&&payCardShown?{tab:'overview'}:null});
   // 작업 소식(운영 조각 4): 담당자가 올린 작업 중 화면 — 글 전문 + 그림(줄 종류 progress). 줄 id는 n:<소식 id>(결제 p: · 말 m: · 댓글 c:과 겹치지 않게) — 알림의 progressId와 짝지어 「봤다」를 읽음으로(app.mjs markJournalSeen).
-  for(const item of progressLines(p))add({id:'n:'+item.id,ref:item.id,at:item.at,who:'staff',name:owner,kind:'progress',what:t('작업 소식',null,'journal'),stage:item.stage,text:item.text,pictures:item.pictures});
+  // 12-18: 제작 소식은 세부 단계(step)를, 그림과 클립은 media로 함께 싣는다(일지가 누르면 크게 보기로 연다).
+  for(const item of progressLines(p))add({id:'n:'+item.id,ref:item.id,at:item.at,who:'staff',name:owner,kind:'progress',what:t('작업 소식',null,'journal'),stage:item.stage,...(item.step?{step:item.step}:{}),text:item.text,pictures:item.pictures,media:item.media});
   // 시안 · 최종본 이름은 서버가 준 판 이름(label). 최종본은 사진 상품이면 다른 말이라 문맥을 나눈다.
   // 한 묶음의 최종본이 같은 사용 안내를 달고 오면 안내 글은 첫 파일 줄에만 싣고, 뒤 파일은 도착 줄로 둔다(P2-2 — 같은 안내가 파일 수만큼 되풀이되지 않게).
   // 묶음은 finalGroups로 가른다(GB6): 묶음 표시가 없는 옛 기록도 앞에 올린 시안이 다르면 다른 묶음이라 같은 안내라도 따로 인용한다.
@@ -726,7 +773,7 @@ export function deskModel(p){
   const kmongOrder=kmongPaid(r);
   return {id:p.id,number:r.number,status:r.status,at:r.submittedAt||'',title:p.title,kmongPrepaid:!!r.kmongPrepaid,kmongOrder,marketing:a.marketingConsent===true?(r.contact?.marketingWithdrawn?'off':'on'):'',revisionsAgreed:Number.isSafeInteger(direction?.revisions)?direction.revisions:pkgOf(a)?.revisions??null,/* GB4(v3): 납품 없이 보관한 건을 납품 완료로 보지 않는다. */ delivered:Boolean(p?.closeout?.deliveryKey)||(p?.closeout==null&&(p?.stage==='delivered'||currentFinals(p).length>0)),contact:p.contact||'',mail:p.mail||null,brief:briefRows(filled(r)).map(row=>[row.key,row.missing==='없음'?'없음':row.missing?`비어 있음 — ${row.missing}`:row.value]),files:assets.filter(asset=>asset.mimeType?.startsWith('image/')&&asset.author==='customer').map(asset=>({src:assetUrl(asset),label:asset.fileName,size:''})),staffFiles:assets.filter(asset=>asset.mimeType?.startsWith('image/')&&asset.author!=='customer'&&asset.purpose!=='progress').map(asset=>({src:assetUrl(asset),label:asset.fileName,size:''})),payment:r.payment||null,
     // 작업 소식(운영 조각 4): 서버가 안다고 알릴 때만(progressFeed). 소식마다 붙인 그림(직원 주소) · 소식 전용 그림 수(40장 상한).
-    progressFeed:!!r.progressFeed,progress:(Array.isArray(r.progress)?r.progress:[]).map(item=>({id:item.id,state:item.state,stage:item.stage||'',text:item.text||'',at:item.at||'',postedAt:item.postedAt||'',withdrawnAt:item.withdrawnAt||'',pictures:(item.assets||[]).map(id=>assets.find(asset=>asset.id===id)).filter(asset=>asset&&assetUrl(asset)).map(asset=>({id:asset.id,src:assetUrl(asset)}))})),progressUsed:assets.filter(asset=>asset.purpose==='progress').length,paymentFlow:!!r.paymentFlow,paymentGuide:!!r.paymentGuide,payPhase:payPhase(r,seatOf(p)),dueChange:!!r.dueChange&&!['delivered','archived'].includes(p?.stage),seat:p?.seat?.state==='queue'?{noticeDate:p.seat.noticeDate||'',when:seatWhen(p.seat.noticeDate)}:null,seats:p?.seats||null,seatKind:a.package==='photo'?'photo':'video',payWaiting:payState(r),payAmount:Number.isSafeInteger(r.payment?.amount)?r.payment.amount:Number.isSafeInteger(direction?.price)?direction.price:pkgOf(a)?Math.round(pkgOf(a).price*10000):null,payDays:pkgOf(a)?.days||null,attachments:[...assets.filter(asset=>!asset.mimeType?.startsWith('image/')&&assetUrl(asset)).map(asset=>({id:asset.id,label:asset.fileName,url:assetUrl(asset)})),...(p.intake?.files||[]).map(file=>({id:file.id,label:file.fileName,url:`/api/client-projects/${p.id}/intake-files/${file.id}`}))],checks:deskChecks(p),note,asks:r.asks||[],rounds:r.rounds||[],modelProposal:proposal?{...proposal,modelName:modelCard(proposal.modelId)?.name||'',
+    progressFeed:!!r.progressFeed,progress:(Array.isArray(r.progress)?r.progress:[]).map(item=>({id:item.id,state:item.state,stage:item.stage||'',step:item.stage==='make'&&typeof item.step==='string'?item.step:'',text:item.text||'',at:item.at||'',postedAt:item.postedAt||'',withdrawnAt:item.withdrawnAt||'',pictures:(item.assets||[]).map(id=>assets.find(asset=>asset.id===id)).filter(asset=>asset&&assetUrl(asset)).map(asset=>({id:asset.id,src:assetUrl(asset),...(String(asset.mimeType||'').startsWith('video/')?{video:true}:{})}))})),progressUsed:assets.filter(asset=>asset.purpose==='progress').length,paymentFlow:!!r.paymentFlow,paymentGuide:!!r.paymentGuide,payPhase:payPhase(r,seatOf(p)),dueChange:!!r.dueChange&&!['delivered','archived'].includes(p?.stage),seat:p?.seat?.state==='queue'?{noticeDate:p.seat.noticeDate||'',when:seatWhen(p.seat.noticeDate)}:null,seats:p?.seats||null,seatKind:a.package==='photo'?'photo':'video',payWaiting:payState(r),payAmount:Number.isSafeInteger(r.payment?.amount)?r.payment.amount:Number.isSafeInteger(direction?.price)?direction.price:pkgOf(a)?Math.round(pkgOf(a).price*10000):null,payDays:pkgOf(a)?.days||null,attachments:[...assets.filter(asset=>asset.purpose!=='progress'&&!asset.mimeType?.startsWith('image/')&&assetUrl(asset)).map(asset=>({id:asset.id,label:asset.fileName,url:assetUrl(asset)})),...(p.intake?.files||[]).map(file=>({id:file.id,label:file.fileName,url:`/api/client-projects/${p.id}/intake-files/${file.id}`}))],checks:deskChecks(p),note,asks:r.asks||[],rounds:r.rounds||[],modelProposal:proposal?{...proposal,modelName:modelCard(proposal.modelId)?.name||'',
       // 옷 · 머리(11-12): 손님이 모델을 정하며 고른 값(modelProposal.look). 하나라도 골랐을 때만 한 줄.
       ...(proposal.status==='accepted'&&proposal.look&&modelLooks(proposal.modelId)?(look=>look.outfit||look.hair?{lookText:`옷 ${look.outfitLabel||'맡김'} · 머리 ${look.hairLabel||'맡김'}`}:{})(lookOf(proposal.modelId,proposal.look)):{})}:null,needsModel:!direction&&!canDirect&&!a.models?.length&&!MODEL_OPTIONAL_CHOICES.includes(a.modelChoice)&&proposal?.status!=='accepted'&&proposal?.status!=='open',confirmed:r.status==='confirmed',
     direction:direction?{round:direction.round,status:direction.status,names:direction.options.map(option=>option.name),chosen:direction.options.find(option=>option.id===direction.chosenId)?.name||'',answer:direction.answer||'',options:direction.options.map(option=>({id:option.id,name:option.name})),
@@ -746,7 +793,15 @@ export function deskModel(p){
     pendingSalesUploads:Number(p?.pendingSalesUploads||0),
     // 1차안 대표 검수(12-18): 이 직원이 대표인지 · 검수 대기 판(직원 보기 pendingRound). 대기 판의 컷은 손님 방과 같은 순서로 그림 주소와 요청 뒤 고쳐졌는지를 붙인다.
     reviewer:!!p?.draftReviewer,...(p?.draftApproverSet===false?{approverMissing:true}:{}),...(r.draftReview?{draftReview:true}:{}),...(r.pendingRound?{pending:pendingOf(r.pendingRound,p)}:{}),
+    // 제작 세부 단계(12-18): 서버가 안다고 알릴 때만(makeSteps — 옛 서버에 모르는 동작을 보내지 않게, 설계 검수 CA2). 칸은 제작 중일 때만 선다.
+    makeSteps:!!r.makeSteps,...(r.makeSteps?{stepNames:Object.fromEntries(makeStepsOf(r.answers?.package==='photo').map(step=>[step.id,step.name]))}:{}),...(r.makeSteps&&roomState(p)==='make'?{make:deskMake(r)}:{}),
     // 사진 상품: 내부 확인 화면이 판 이름 · 단계 이름 · 결제 안내를 사진 말로 쓴다(영상 상품은 키가 없다).
     ...(a.package==='photo'?{photo:true}:{})};
+}
+// 데스크 「제작 단계」 칸(12-18): 손님 띠와 같은 칸, 지금 칸, 칸마다 올린 소식 수와 초안 수, 지금 칸으로 온 때.
+function deskMake(r){
+  const steps=makeStepsOf(r.answers?.package==='photo'),now=makeStepIndex(r),list=Array.isArray(r.progress)?r.progress:[];
+  const count=(id,state)=>list.filter(item=>item.stage==='make'&&item.step===id&&item.state===state).length;
+  return {now,at:typeof r.make?.at==='string'?r.make.at:'',steps:steps.map((item,i)=>({id:item.id,no:String(i+1).padStart(2,'0'),name:item.name,posted:count(item.id,'posted'),drafts:count(item.id,'draft'),state:i<now?'done':i===now?'now':'next'}))};
 }
 // i18n-skip-end

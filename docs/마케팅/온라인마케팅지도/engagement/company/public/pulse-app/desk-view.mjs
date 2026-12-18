@@ -170,13 +170,25 @@ function paymentBlock(r){
   const k=r.seats?.[r.seatKind],seatLine=k&&p?.status!=='confirmed'&&p?.status!=='cancelled'?`제작 자리 ${r.seatKind==='photo'?'사진':'영상'} ${k.used}/${k.total} · 대기 ${r.seats.queue?.used??0}/${r.seats.queue?.total??0}${r.seat?` · 이 건은 자리 차례를 기다려요${p?.status==='requested'?'(결제 안내는 보냄)':`(손님 화면: 결제 안내 ${r.seat.when})`}`:''}`:'';
   return `<section class="desk-pay"><h2>결제</h2><p class="desk-sum"><i class="led ${p?.status==='confirmed'?'is-ok':'is-wait'}"></i> ${esc(state)}</p>${guideLine}${seatLine?`<p class="desk-at desk-seat${r.seat?' is-wait':''}">${esc(seatLine)}</p>`:''}<p class="desk-at">${r.photo?'첫 장은 결제 전에도 보내요. 첫 장을 승인받은 뒤의 판과 시안은 결제를 확인한 뒤에 보내요.':'장면 이미지 판과 시안은 결제를 확인한 뒤에 보내요.'} ${guided?'「결제 안내 보냄」에 받는 계좌를 적어 보내면 금액과 함께 손님 방 결제 안내에 보여요. 입금이 들어오면 「결제 확인」에 입금한 날을 넣어 눌러요.':'「나눈 말」에 결제할 금액과 받을 계좌를 남기고 「결제 안내 보냄」을 눌러요. 입금이 들어오면 「결제 확인」을 눌러요.'}</p><div class="desk-pay-act">${buttons}</div></section>`;
 }
+// 제작 세부 단계(12-18 제작 과정 공유 설계 2절 · 7절): 제작 중일 때 손님 방 띠와 같은 칸을 담당자에게도 보인다. 서버가 안다고 알릴 때만(makeSteps).
+// 한 번 누르면 다음 칸으로(확인 창 없이, 8초 되돌리기 알림). 단계 목록은 건너뛰기 · 되돌리기용. 칸마다 올린 소식 · 초안 수를 적어, 자료 없이 넘어가는 칸이 눈에 띄게 한다.
+// 마지막 칸 다음은 칸이 아니라 시안 올리기다 — 시안을 올리면 손님 방이 영상(사진) 확인으로 넘어간다.
+const stepName=(r,id)=>(typeof id==='string'&&r.stepNames&&Object.hasOwn(r.stepNames,id)?r.stepNames[id]:'')||r.make?.steps.find(step=>step.id===id)?.name||'';
+function makeBlock(r){
+  if(!r.makeSteps||!r.make)return '';
+  const m=r.make,now=m.steps[m.now],next=m.steps[m.now+1],edit=r.canEdit!==false;
+  const cell=step=>`<li class="is-${esc(step.state)}"${step.state==='now'?' aria-current="step"':''}><i aria-hidden="true"></i><b>${esc(step.no)} ${esc(step.name)}</b><small>${[step.posted?`소식 ${step.posted}`:step.state==='done'?'소식 없음':'',step.drafts?`초안 ${step.drafts}`:''].filter(Boolean).join(' · ')}</small></li>`;
+  const pick=`<label class="desk-make-pick">단계 바로 고르기<select data-make-select data-from="${esc(now.id)}" data-since="${esc(m.at)}">${m.steps.map(step=>`<option value="${esc(step.id)}"${step.id===now.id?' selected':''}>${esc(step.no)} ${esc(step.name)}</option>`).join('')}</select></label>`;
+  const act=edit?`<div class="desk-pay-act">${next?`<button type="button" class="btn-main" data-action="desk-make-next" data-step="${esc(next.id)}" data-from="${esc(now.id)}" data-since="${esc(m.at)}"><span>다음 단계로 · ${esc(next.name)}</span>${arrow}</button>`:''}${line('이 단계 소식 쓰기','desk-progress-new',`data-step="${esc(now.id)}"`)}</div>${pick}`:'';
+  return `<section class="desk-make"><h2>제작 단계</h2><p class="desk-sum"><i class="led is-wait"></i> 지금 ${esc(now.no)} ${esc(now.name)}${m.at?` · ${esc(mailAt(m.at))}부터`:''}</p><ol class="desk-make-run" data-count="${m.steps.length}">${m.steps.map(cell).join('')}</ol>${next?'':'<p class="desk-at">마지막 단계예요. 시안을 올리면 손님 방이 확인 차례로 넘어가요.</p>'}${act}</section>`;
+}
 // 작업 소식(운영 조각 4): 제작 중 화면을 손님에게 — 초안으로 저장하고 「손님에게 올리기」를 눌러야 보인다(공개는 늘 사람이). 서버가 안다고 알릴 때만(progressFeed).
 // 새 것이 위. 거둔 소식은 수만 적는다(손님에게는 이미 안 보인다).
 const PROGRESS_STAGE={check:'확인',draft:'1차안',make:'제작',review:'영상 · 납품'};
 function progressBlock(r){
   if(!r.progressFeed||r.status==='retired')return '';
   const list=(r.progress||[]).filter(item=>item.state==='draft'||item.state==='posted').reverse(),gone=(r.progress||[]).filter(item=>item.state==='withdrawn').length,edit=r.canEdit!==false;
-  const row=item=>`<li><i class="led ${item.state==='posted'?'is-ok':'is-wait'}"></i><div><b>${item.state==='posted'?`손님에게 올림 · ${esc(mailAt(item.postedAt))}`:'초안 · 손님에게 안 보여요'}${PROGRESS_STAGE[item.stage]?` · ${esc(r.photo&&item.stage==='review'?'사진 · 납품':PROGRESS_STAGE[item.stage])}`:''}</b><small class="desk-progress-text">${esc(item.text)}</small>${item.pictures.length?`<span class="desk-progress-shots">${item.pictures.map((picture,index)=>`<img src="${esc(picture.src)}" alt="소식 그림 ${index+1}" width="64" height="48" loading="lazy">`).join('')}</span>`:''}${edit?`<span class="desk-progress-act">${item.state==='draft'?line('고치기','desk-progress-edit',`data-id="${esc(item.id)}"`)+line('손님에게 올리기','desk-progress-post',`data-id="${esc(item.id)}"`):''}${line('거두기','desk-progress-withdraw',`data-id="${esc(item.id)}"`)}</span>`:''}</div></li>`;
+  const row=item=>`<li><i class="led ${item.state==='posted'?'is-ok':'is-wait'}"></i><div><b>${item.state==='posted'?`손님에게 올림 · ${esc(mailAt(item.postedAt))}`:'초안 · 손님에게 안 보여요'}${PROGRESS_STAGE[item.stage]?` · ${esc(r.photo&&item.stage==='review'?'사진 · 납품':PROGRESS_STAGE[item.stage])}`:''}${item.stage==='make'&&stepName(r,item.step)?` · ${esc(stepName(r,item.step))}`:''}</b><small class="desk-progress-text">${esc(item.text)}</small>${item.pictures.length?`<span class="desk-progress-shots">${item.pictures.map((picture,index)=>picture.video?`<video src="${esc(picture.src)}" muted playsinline preload="metadata" width="64" height="48" aria-label="소식 클립 ${index+1}"></video>`:`<img src="${esc(picture.src)}" alt="소식 그림 ${index+1}" width="64" height="48" loading="lazy">`).join('')}</span>`:''}${edit?`<span class="desk-progress-act">${item.state==='draft'?line('고치기','desk-progress-edit',`data-id="${esc(item.id)}"`)+line('손님에게 올리기','desk-progress-post',`data-id="${esc(item.id)}"`):''}${line('거두기','desk-progress-withdraw',`data-id="${esc(item.id)}"`)}</span>`:''}</div></li>`;
   return `<section class="desk-progress"><h2>작업 소식</h2><p class="desk-at">손님 일지와 저희 차례 화면에 「작업 중인 화면이에요 · 완성본이 아니에요」와 함께 보여요. 초안은 손님에게 안 보이고, 올리면 앱 안 · 기기 알림이 가요(메일은 없어요).</p>${list.length?`<ul class="checks">${list.map(row).join('')}</ul>`:''}${gone?`<p class="desk-at">거둔 소식 ${gone}개</p>`:''}${edit?`<div class="desk-pay-act">${line('소식 쓰기','desk-progress-new')}</div>`:''}</section>`;
 }
 // 문의와 답(조각 B2 · 11-21): 손님 문의와 손님에게 보이는 답을 새 것부터. 답하지 않은 문의에 표를 달고, 답 칸은 손님에게 보이는 글로 보낸다.
@@ -333,7 +345,7 @@ export function deskView(r,{bar=true,top=''}={}){
         ${reviewBlock(r)}
         ${r.rounds?.length?`<section><h2>보낸 판</h2><ul class="checks">${r.rounds.map(round=>`<li><i class="led ${round.approvedAt?'is-ok':'is-wait'}"></i><div><b>${round.round}판 · ${round.kind==='images'?(r.photo?'첫 장':'장면 이미지'):'글 콘티'}</b><small>${esc(ROUND_STATE(round))}</small>${ROUND_PARTS(round)}</div></li>`).join('')}</ul></section>`:''}
         ${prepaidBlock(r)}${paymentBlock(r)}${kmongBlock(r)}
-        ${progressBlock(r)}
+        ${makeBlock(r)}${progressBlock(r)}
         ${peopleBlock(r)}
         ${accessLinksBlock(r)}
         <section class="desk-actions">${actions(r)}</section>
