@@ -262,7 +262,9 @@ const 상태들 = d => Object.fromEntries(Object.entries(원장(d).items).map(([
 
 test('run(mode run)은 답글 · 스팸 삭제를 그대로 하고 그림자 자문 통계만 누적한다', async t => {
   const plainDir = temp(t), shadowDir = temp(t), statsFile = path.join(temp(t), 'fluency-advisory.json');
-  const plainServer = 작업실(rowsFor()), shadowServer = 작업실(rowsFor());
+  // 짧은 외부 ID인 c1은 통계에 남는 16진수 키 안에도 우연히 나타난다.
+  const rows = rowsFor().map(row => ({ ...row, externalId: 'comment-' + row.externalId }));
+  const plainServer = 작업실(structuredClone(rows)), shadowServer = 작업실(structuredClone(rows));
   const plain = await 돌리기(plainServer, plainDir);
   assert.equal(plain.code, 0, JSON.stringify(plain.report));
   assert.deepEqual([plain.report.counts.sent, plain.report.counts.spam_deleted], [1, 1]);
@@ -286,7 +288,12 @@ test('run(mode run)은 답글 · 스팸 삭제를 그대로 하고 그림자 자
     assert.ok(!JSON.stringify(input.sovereignState).includes('viewer'));
   }
   const raw = fs.readFileSync(statsFile, 'utf8');
-  for (const text of ['viewer1', 'ig-yuho', 'meta:1', 'c1', 'bit.ly', '영상 잘 봤어요']) assert.ok(!raw.includes(text), text);
+  assert.equal(stats.recordedKeys.length, 1);
+  assert.match(stats.recordedKeys[0], /^[0-9a-f]{24}$/);
+  for (const row of rows) {
+    for (const text of [row.author, row.sourceAccountId, row.id, row.externalId]) assert.ok(!raw.includes(text), text);
+  }
+  for (const text of ['bit.ly', '영상 잘 봤어요']) assert.ok(!raw.includes(text), text);
 
   // 같은 회차를 다시 돌려도 이미 센 결과는 다시 세지 않는다
   await 돌리기(shadowServer, shadowDir, { fluencyAdvisory: { env: {}, statsFile, sovereignPack, sovereignManifest } });
