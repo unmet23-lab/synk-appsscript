@@ -18,7 +18,7 @@ const 뿌리 = path.resolve(import.meta.dirname, '..');
 const 시험기 = path.join(import.meta.dirname, 'fixtures', 'PULSE굽기전_시험.py'), 굽기전기 = path.join(import.meta.dirname, 'fixtures', '컷연속성검사', '굽기전_시험.py');
 const 보관 = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-pulse-bake-orders-')));
 process.env.SYNK_PULSE_ORDERS = 보관; process.env.SYNK_검사이력 = '끔';
-const 파이썬 = spawnSync('python', ['-I', '-X', 'utf8', '-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' }).stdout?.trim() || '';
+const 파이썬 = spawnSync(process.env.SYNK_PYTHON || 'python', ['-I', '-X', 'utf8', '-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' }).stdout?.trim() || '';
 const 시험들 = [], 시험 = (이름, fn) => 시험들.push([이름, fn]); // 끝에서 나란히 돌린다(주문과 편이 시험마다 따로라 서로 건드리지 않는다)
 const 정리 = []; let 회사약속 = null;
 // 한 서버를 시험들이 함께 쓰되, 하루 의뢰 접수 한도에 닿기 전에 새 서버로 바꾼다

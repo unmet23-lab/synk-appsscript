@@ -233,11 +233,12 @@ jobs:
           export PYTHONPATH="$pdf_libs${PYTHONPATH:+:$PYTHONPATH}"
           python3 -c 'import pymupdf'
           echo "PYTHONPATH=$PYTHONPATH" >> "$GITHUB_ENV"
-      - name: install the pinned numpy for motion/color continuity gate
+      - name: install the pinned numpy and Pillow for the video gates
         if: matrix.bundle == '루트'
         run: |
-          # tools/모션색연속성.js는 python -I(isolated mode)로 실행돼 PYTHONPATH를 무시한다.
-          # 가상환경 site-packages는 -I에서도 읽히므로 venv에 numpy를 설치하고 SYNK_PYTHON으로 넘긴다.
+          # tools/모션색연속성.js와 tools/PULSE컷표.js는 python -I(isolated mode)로 실행돼 PYTHONPATH를 무시한다.
+          # 가상환경 site-packages는 -I에서도 읽히므로 venv에 numpy와 Pillow를 설치하고 SYNK_PYTHON으로 넘긴다.
+          # Pillow가 없으면 tools/컷연속성검사.py가 멀쩡한 시작 그림도 「그림 파일이 아니다」로 막는다(12-19).
           venv_dir="$RUNNER_TEMP/motion-venv"
           if ! python3 -m venv --without-pip "$venv_dir"; then
             pyver="$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
@@ -250,9 +251,12 @@ jobs:
           numpy==2.5.5 \
             --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507 \
             --hash=sha256:824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4
+          pillow==12.3.0 \
+            --hash=sha256:78cb2c6865a35ab8ff8b75fd122f6033b92a62c82801110e48ddd6c936a45d91 \
+            --hash=sha256:0847a763afefb695bc912d7c131e7e0632d4edc1d8698f58ddabec8e46b8b6d3
           EOF
           printf '%s\n' "$RUNNER_TEMP/receipt-pdf" > "$site_dir/receipt_pdf.pth"
-          "$venv_dir/bin/python" -I -c 'import numpy, pymupdf'
+          "$venv_dir/bin/python" -I -c 'import numpy, pymupdf, PIL'
           echo "SYNK_PYTHON=$venv_dir/bin/python" >> "$GITHUB_ENV"
           export PYTHONPATH="$site_dir${PYTHONPATH:+:$PYTHONPATH}"
           echo "PYTHONPATH=$PYTHONPATH" >> "$GITHUB_ENV"

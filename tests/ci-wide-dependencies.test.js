@@ -41,6 +41,14 @@ test('루트 회귀 검사에서 원장 대조에 쓸 Rust 실행 파일을 시�
   assert.ok(steps[run].split('\n').includes("          SYNK_CORTEX_TEST_EXE: ${{ matrix.bundle == '루트' && format('{0}/SYNK-appsscript/tools/target/release/synk-cortex', github.workspace) || '' }}"));
 });
 
+// 12-19 PULSE 굽기 전 시험이 시작 그림을 넣은 컷표를 검사하는데, 시험용 파이썬에 Pillow가 없어 멀쩡한 그림이 막혀 루트 묶음이 빨갰다.
+test('루트 묶음의 시험용 파이썬에는 컷표 검사가 시작 그림을 풀 때 쓰는 Pillow가 있다', () => {
+  const 설치 = workflow.split(/^      - /m).find(칸 => 칸.includes('SYNK_PYTHON=$venv_dir/bin/python')) || '';
+  assert.match(설치, /^        if: matrix\.bundle == '루트'$/m);
+  assert.match(설치, /^          pillow==[\d.]+(?: \\\n +--hash=sha256:[0-9a-f]{64})+$/m, '판과 해시를 함께 고정한다');
+  assert.match(설치, /"\$venv_dir\/bin\/python" -I -c 'import [^'\n]*\bPIL\b[^'\n]*'/, '설치가 안 됐으면 시험 전에 멈춘다');
+});
+
 test('experiences runs inside Xvfb and other bundles use node directly, preserving the baseline argument', t => {
   const section = workflow.match(/      - name: run tests[^\n]*\n([\s\S]*?)(?=      - name: verify sparse)/)?.[1];
   const body = section?.match(/        run: \|\n([\s\S]*)/)?.[1].split('\n').map(line => line.slice(10)).join('\n');
