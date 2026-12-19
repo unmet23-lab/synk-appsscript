@@ -3,6 +3,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const PUSH_MS = 30 * 60_000;
+// 기존 회차의 재시도와 제작 예산은 유지한다. 워커 종료 뒤에만 남은 시간 안에서
+// PC 시험 자리 대기 30분 + 검사 15분 + 원격 갱신 후 재검사 15분 + 동기화 여유 5분까지 허용한다.
+const POST_PUSH_MS = 65 * 60_000;
 const MAX_AGE = 72 * 3600_000;
 
 const POOL_BRANCH = /^refs\/heads\/wsched\/([a-z0-9-]+)-([0-9a-f]{24})$/;
@@ -143,8 +146,8 @@ function resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, run, now, say = 
     return { dir, branch: wt.branch, head, commits: times.length, changes: changes?.length ?? null, latest,
       stale: Boolean(times.length || changes?.length) && !(age >= -60000 && age <= MAX_AGE) };
   }
-  function push(wt, info, remaining) {
-    const timeout = Math.min(PUSH_MS, Math.floor(remaining));
+  function push(wt, info, remaining, { afterWorker = false } = {}) {
+    const timeout = Math.min(afterWorker ? POST_PUSH_MS : PUSH_MS, Math.floor(remaining));
     const finish = reason => {
       const result = { ...info, at: new Date(now()).toISOString(), ok: reason === 'ok', reason };
       say('이어올리기 ' + info.dir + ' ' + info.commits + '개 ' + reason);

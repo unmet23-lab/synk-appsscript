@@ -626,6 +626,7 @@ function deadlineGuideLines(deadlineIso) {
 function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date().toISOString(), remoteEnabled = true, comprehensionBrief = '', deadlineIso = null }) {
   const { body } = splitFrontmatter(skillText);
   const neon = task.model === NEON_MODEL;
+  const recordHandoff = neon && ['synk-tistory-pulse-solio-weekly', 'synk-path-refresh', 'synk-daily-lab-versions'].includes(task.id);
   const where = worktreePath || '(지정된 작업 폴더)';
   const head = [
     '[자동 계정 순환 CLI 실행 안내]',
@@ -640,7 +641,16 @@ function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date()
     '- 지금은 Claude 데스크톱 앱이 아니라 `tools/오푸스워커.js --로컬`(솔리오 12개 구독 계정 자동 순환)로 돌고 있다. `mcp__ccd_session_mgmt__archive_session`, `mcp__ccd_session_mgmt__get_usage`, `SendUserFile` 같은 데스크톱 앱 전용 도구는 호출하지 마라.',
     '- Fable 하위 에이전트가 필요하면 바로 호출하되, 한도로 실패하면 Opus 5.5로 이어서 진행한다.',
     ]),
+    ...(recordHandoff ? [
+      '- 이번 회차는 저장을 두 번 기다리지 않는다. 본문의 바로올리기, push, 예약사본 끝 지시보다 이 절차가 우선한다.',
+      ...(task.id === 'synk-tistory-pulse-solio-weekly' ? [
+        '- 블로그별로 먼저 관리 화면과 보존 기록의 날짜, 시각, 제목, 주소를 대조한다. 일치한 글은 다시 보내지 않는다. 발행 직후 목록에서 예약을 재확인해 원고와 검수 근거, 실제 예약 목록을 기록한다. 불명확한 건은 재전송하지 말고 미완료로 보고한다.',
+      ] : []),
+      '- 작업과 필수 검수를 끝내면 즉시 node tools/예약사본.js 넘기기 --실행 후 회차 파일만 지정해 git commit으로 남겨라. 자격 정보와 비공개 자료는 제외한다. git status와 커밋 내역을 확인한다. 로컬 커밋은 인계이며 원격 반영으로 보고하지 않는다.',
+      '- 실행기가 표준 이어올리기 검사와 원격 확인, 정리를 맡는다. 인계가 끝났거나 할 일이 없을 때만 완료 표식을 쓴다. 미완료나 검수 누락은 차단 표식으로 남긴다.',
+    ] : [
     '- 마감 45분 전까지 작업을 마치면 `node tools/바로올리기.js`로 커밋 · push하고 `node tools/예약사본.js 끝 --실행`까지 완료하라. 워크트리 정리는 실행기가 깨끗할 때만 한다.',
+    ]),
     '- 아래 본문 가운데 세션 보관 · 앱 전용 도구를 부르라는 줄은 이 안내가 우선한다.',
     ...deadlineGuideLines(deadlineIso),
     ...trackGuideLines(task, { remoteEnabled: !neon && remoteEnabled }),

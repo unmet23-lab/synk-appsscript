@@ -608,7 +608,7 @@ test('실행: 제작 한도 뒤 두 커밋을 같은 회차에 올리며 실패�
     const spy=(cmd,args,o)=>{
       if (args[1]==='이어올리기') {
         tries++;
-        assert.ok(o.timeout<=1800000 && o.timeout>0);
+        assert.equal(o.timeout, (tries <= 2 ? 65 : 30) * 60_000, '제작 뒤에만 여유를 쓰고 회차 전 복구는 30분');
         assert.ok(o.cwd.startsWith(f.wtRoot));
         if (fail) return {status:4,stdout:'',stderr:''};
         return require('node:child_process').spawnSync(cmd,['-e',
@@ -2604,6 +2604,13 @@ test('워크트리: 생성 한도는 30분이고 남은 마감 예산으로 줄�
     let spy = recordingSpawnSync();
     await f.run('synk-daily-lab', { spawnSyncImpl: spy, outerLimitMs: 300 * 60_000 });
     assert.equal(timeoutOf(spy, isAdd), 1_800_000);
+    f.writeSkill('synk-daily-publish');
+    spy = recordingSpawnSync();
+    await f.run('synk-daily-publish', { skipL0: true, spawnSyncImpl: spy, outerLimitMs: 210 * 60_000 });
+    assert.equal(timeoutOf(spy, isAdd), 45 * 60_000);
+    spy = recordingSpawnSync();
+    await f.run('synk-daily-publish', { skipL0: true, spawnSyncImpl: spy, outerLimitMs: 50 * 60_000 });
+    assert.ok(timeoutOf(spy, isAdd) > 0 && timeoutOf(spy, isAdd) <= 5 * 60_000);
     spy = recordingSpawnSync();
     await f.run('session-retro', { spawnSyncImpl: spy, outerLimitMs: 300 * 60_000 });
     assert.equal(timeoutOf(spy, isCo), 1_800_000, 'light checkout HEAD도 30분');
@@ -2891,4 +2898,58 @@ test('네온이 완료를 보고해도 미커밋 결과가 있으면 실패를 �
     assert.equal(r.exitCode, 1);
     assert.equal(fs.readFileSync(path.join(r.preservedWorktree,'unfinished.txt'),'utf8'), 'keep');
   } finally { f.cleanup(); }
+});
+
+test('티스토리, PATH, LAB 판본은 로컬 커밋 뒤 표준 검사를 한 번만 기다린다', () => {
+  const expected = new Set(['synk-tistory-pulse-solio-weekly','synk-path-refresh','synk-daily-lab-versions']);
+  for (const task of C.loadCatalog().tasks.filter(t => t.mode === 'local-rotate')) {
+    const text = C.buildAdapterPrompt({ task, skillText: SKILL(task.id), worktreePath:'tmp' });
+    if (expected.delete(task.id)) {
+      assert.match(text, /git commit/);
+      assert.match(text, /표준 이어올리기 검사와 원격 확인/);
+      assert.doesNotMatch(text, /마감 45분 전까지 작업을 마치면/);
+      if (task.id.includes('tistory')) assert.match(text, /일치한 글은 다시 보내지 않는다/);
+    } else assert.match(text, /마감 45분 전까지 작업을 마치면/);
+  }
+  assert.deepEqual([...expected], [], '세 예약이 모두 local-rotate에서 검증돼야 한다');
+});
+
+test('네온의 성공 응답이 비면 같은 대화에서 결과만 묻고 대화, 경로, 차례가 어긋나면 실패한다', async () => {
+  const { run } = require('../tools/클로드예약/lib/네온.js');
+  const f = fixture(), old = process.env.SYNK_AGY_SETTINGS;
+  try {
+    process.env.SYNK_AGY_SETTINGS = f.out('mock.json');
+    const id = '12345678-1111-2222-3333-012345678901';
+    async function probe({ first = {}, second = {}, other = false, budget = 180000, calls = 2 } = {}) {
+      let sends = 0, closes = 0;
+      try {
+        return await run({ prompt:'ORIGINAL_TASK', cwd:f.ext, budget, account:{까닭:'시험'}, receive:async o => {
+          const n = ++sends;
+          assert.equal(o.args[o.args.indexOf('--mode')+1], n === 1 ? 'auto' : 'plan');
+          if (n === 2) {
+            assert.equal(closes, 1);
+            assert.equal(o.args[o.args.indexOf('--conversation')+1], id);
+            assert.doesNotMatch(o.input, /ORIGINAL_TASK/);
+            assert.match(o.input, /도구 사용, 작업 재개, 전송, 게시, 수정은 모두 금지/);
+            assert.ok(o.제한Ms <= 120000);
+          }
+          return { init:{model:'gemini-4-neon-high',cwd:other && n === 2 ? path.dirname(f.ext) : f.ext},
+            result:{ status:'SUCCESS', conversation_id:id, num_turns:5+n, response:n===1 ? '' : '요약\nSYNK_RESULT=done', ...(n===1 ? first : second) },
+            닫기:async () => { closes++; } };
+        }});
+      } finally { assert.equal(sends, calls); assert.equal(closes, calls); }
+    }
+    assert.equal(await probe(), 0);
+    for (const second of [{conversation_id:'wrong'}, {response:'요약\nSYNK_RESULT=blocked'}, {response:''}, {num_turns:8}, {response:'SYNK_RESULT=done'}]) {
+      assert.equal(await probe({second}), 1);
+    }
+    assert.equal(await probe({other:true}), 1);
+    assert.equal(await probe({budget:5000,calls:1}), 124);
+    await assert.rejects(probe({first:{conversation_id:'bad'},calls:1}), /빈 답/);
+    assert.equal(await probe({first:{response:'SYNK_RESULT=blocked'},calls:1}), 1);
+  } finally {
+    if (old === undefined) delete process.env.SYNK_AGY_SETTINGS;
+    else process.env.SYNK_AGY_SETTINGS = old;
+    f.cleanup();
+  }
 });

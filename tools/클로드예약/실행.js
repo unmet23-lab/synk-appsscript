@@ -1035,9 +1035,11 @@ async function runScheduledTask(o = {}) {
         if (existedBefore || branchTakenBefore) {
           return await failWorktree(`워크트리 이름이 50번 모두 겹쳐 만들지 않는다(기존 폴더 · 가지는 건드리지 않음): ${wt.dir}`, { cleanup: false });
         }
+        // 본 게시 회차에서 전용 사본을 새로 푸는 경우만 대용량 미디어 복사 여유를 준다.
+        const checkoutCap = id === 'synk-daily-publish' && task.worktree === 'full' ? 45 * 60_000 : WORKTREE_ADD_TIMEOUT_MS;
         const checkoutTimeoutMs = o.worktreeAddTimeoutMs !== undefined
           ? o.worktreeAddTimeoutMs
-          : Math.min(WORKTREE_ADD_TIMEOUT_MS, Math.max(60_000, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - resume.PUSH_MS - MIN_WORKER_MS));
+          : Math.min(checkoutCap, Math.max(60_000, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - resume.PUSH_MS - MIN_WORKER_MS));
         const fullAddArgs = ['-C', mainRepo, 'worktree', 'add', '-b', wt.branch, wt.dir, 'origin/master'];
         const failText = (what, r) => `${what}(종료 ${r.status}${r.error ? ` · ${r.error.code || r.error.message}` : ''}): ${r.stderr.trim()}`;
         if (task.worktree === 'light') {
@@ -1171,7 +1173,7 @@ async function runScheduledTask(o = {}) {
     let unverified = false;
     if (wt) {
       const info = !route.remote && recovery.inspect(wt);
-      if (info?.commits) round.after = recovery.push(wt, info, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS);
+      if (info?.commits) round.after = recovery.push(wt, info, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS, { afterWorker: true });
       preserved = cleanup();
       unverified = Boolean(preserved);
       if (preserved && info) {
