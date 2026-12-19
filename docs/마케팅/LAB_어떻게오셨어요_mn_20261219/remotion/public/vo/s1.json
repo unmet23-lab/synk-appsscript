@@ -1,0 +1,61 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s1",
+ "text": "어서 오세요, 어떻게 오셨어요?",
+ "dur": 2.222,
+ "words": [
+  {
+   "text": "어서",
+   "start": 0.25,
+   "end": 0.452
+  },
+  {
+   "text": "오세요,",
+   "start": 0.512,
+   "end": 0.795
+  },
+  {
+   "text": "어떻게",
+   "start": 1.218,
+   "end": 1.541
+  },
+  {
+   "text": "오셨어요?",
+   "start": 1.601,
+   "end": 2.222
+  }
+ ],
+ "source": {
+  "key": "0cf5e4ff1ef91d663d32d547d36623c9",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_6731b2b2478a48710ecc9158",
+   "name": "진희",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 6121,
+   "lufs": -16,
+   "voiceId": "tc_6731b2b2478a48710ecc9158",
+   "prev": "미용실에 들어온 손님을 밝고 친절하게 맞이하며 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 406
+ }
+}

@@ -1,0 +1,95 @@
+{
+  "_예산": 240,
+  "_배우는말": [
+    {
+      "말": "어떻게 오셨어요",
+      "한글": "어떻게 오셨어요?",
+      "읽기": "от-то-ке о-щёс-со-ё?",
+      "뜻": "Ямар хэргээр ирсэн бэ?",
+      "초": 3.5,
+      "칸": ["s7"],
+      "음성": ["s7"]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "smiles warmly and gestures welcomingly inside the sunny hair salon"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "tilts its smooth coral wool dome earnestly upward"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "holds up the open pastel-green felt pocket map eagerly"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "pauses her felt scissors and wooden comb in mid-air"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "perks its pointed charcoal felt ears smoothly upward on the salon stool"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "hops happily off the wooden floor with rosy felt cheeks"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "wearing the tiny charcoal waist-apron bounces proudly beside the wooden counter"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "salutes briskly in the salon doorway as its glowing ice-blue eyes flash"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "squashing and stretching vertically in comic exasperation beside saluting Bito"
+  }
+}

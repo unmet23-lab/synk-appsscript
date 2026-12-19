@@ -1,0 +1,104 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_6731b2b2478a48710ecc9158",
+  "name": "진희",
+  "provider": "typecast",
+  "character": null
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 6121,
+  "lufs": -16
+ },
+ "made": "2026-12-19T04:29:30.991Z",
+ "lines": [
+  {
+   "id": "s1",
+   "text": "어서 오세요, 어떻게 오셨어요?",
+   "dur": 2.222,
+   "syllablesPerSec": 5.4,
+   "src": "s1.wav",
+   "key": "0cf5e4ff1ef91d663d32d547d36623c9",
+   "words": 4
+  },
+  {
+   "id": "s2",
+   "text": "지하철 타고 왔어요!",
+   "dur": 1.348,
+   "syllablesPerSec": 5.93,
+   "src": "s2.wav",
+   "key": "2f25eb0daebf33ccd05acb1123e91b1f",
+   "words": 3
+  },
+  {
+   "id": "s3",
+   "text": "이호선 삼번 출구로요!",
+   "dur": 1.491,
+   "syllablesPerSec": 6.04,
+   "src": "s3.wav",
+   "key": "849e8744bdc3483d42f3337219f5afed",
+   "words": 3
+  },
+  {
+   "id": "s4",
+   "text": "어, 그게 아니라…",
+   "dur": 1.379,
+   "syllablesPerSec": 4.35,
+   "src": "s4.wav",
+   "key": "53a878ece963fbcb8f726e4b43500dd3",
+   "words": 3
+  },
+  {
+   "id": "s5",
+   "text": "무슨 일로 왔냐는 뜻이야.",
+   "dur": 1.793,
+   "syllablesPerSec": 5.58,
+   "src": "s5.wav",
+   "key": "287cdb03eee5af818b053c6d42192eef",
+   "words": 4
+  },
+  {
+   "id": "s6",
+   "text": "아, 머리 자르러 왔어요!",
+   "dur": 1.6,
+   "syllablesPerSec": 5.63,
+   "src": "s6.wav",
+   "key": "597487756f95c5f6c0e3076bda5ecf3d",
+   "words": 4
+  },
+  {
+   "id": "s7",
+   "text": "어떻게 오셨어요?",
+   "dur": 1.14,
+   "syllablesPerSec": 6.14,
+   "src": "s7.wav",
+   "key": "f39d350440eba1ab5d5eb0cc33b2f809",
+   "words": 2
+  },
+  {
+   "id": "s8",
+   "text": "삐빅, 이호선 타고 왔어요.",
+   "dur": 1.804,
+   "syllablesPerSec": 5.54,
+   "src": "s8.wav",
+   "key": "583e695f5f0a6c5100a6974e4a182ff9",
+   "words": 4
+  },
+  {
+   "id": "s9",
+   "text": "아니, 그 뜻이 아니에요!",
+   "dur": 1.581,
+   "syllablesPerSec": 5.69,
+   "src": "s9.wav",
+   "key": "bc9935b0568115bb40fb2298796909e5",
+   "words": 4
+  }
+ ]
+}
