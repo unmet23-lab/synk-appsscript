@@ -354,7 +354,16 @@ export async function main(args){
       const {desk,joint}=await salesDesk({repo,root,dir:companyDir,day,ranked:c.ranked,index:c.index,trials:{events},
         missing:!!c.data.장부누락||c.data.오늘웹봇수!==4,save,now:Date.now()});
       const report=path.join(companyDir,day+'.수주전략.md');
+      const form=path.join(companyDir,day+'.영상검토양식.json');
+      if(desk.stats&&!fs.existsSync(form))save(form,JSON.stringify(joint.form,null,2)+'\n');
       if(!fs.existsSync(report))saveDesk(companyDir,desk,null,save);
+      else if(desk.stats){
+        const extra=path.join(companyDir,day+'.영상의뢰.md');
+        if(!fs.existsSync(extra))saveDesk(companyDir,desk,null,(f,s)=>{
+          if(f===report)save(extra,s);
+          else if(!fs.existsSync(f))save(f,s);
+        });
+      }
       return {결과:desk.errors.length||joint.order.held?'확인 필요':'준비',선정:desk.pick?.status||'없음',
         신호:desk.brief.원문일치,후속:desk.follow.counts,경고:desk.errors};
     }finally{release();}

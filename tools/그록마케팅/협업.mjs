@@ -77,6 +77,11 @@ export function review(item,proof,day){
   for(const [name,label] of Object.entries(checks)){
     if(!current||record[name]!==true)notes.push(label+(current&&record[name]===false?' 불충족':' 미확인'));
   }
+  if(item.videoRequest){
+    for(const [k,label] of Object.entries({original:'발주처 원문',permission:'AI 사용 조건',remote:'원격 납품',credentials:'인력과 실적 요건'})){
+      if(!current||record[k]!==true)notes.push(label+(current&&record[k]===false?' 불충족':' 미확인'));
+    }
+  }
   const model=current?estimate(record):null;
   if(!model)notes.push('원가 미확인');
   else if(model.contribution<=0)notes.push('예상 이익 없음');
@@ -99,7 +104,8 @@ export function collaboration({day,ranked,flow,trials,dir,missing=false}){
     overseas.push(z);
   }
   const order=salesOrder({day,ranked,flow,events:trials.events,rows,overseas,missing:missing||error});
-  const form=Object.fromEntries([...rows,...overseas].map(({id,stamp})=>[id,{day,stamp,...(overseas.some(x=>x.id===id)?{original:null}:{}),eligible:null,capacity:null,budget:null,application:null,
+  const specific=new Set(ranked.filter(r=>r.videoRequest).map(r=>r.id));
+  const form=Object.fromEntries([...rows,...overseas].map(({id,stamp})=>[id,{day,stamp,...(specific.has(id)?{original:null,permission:null,remote:null,credentials:null}:{}),...(overseas.some(x=>x.id===id)?{original:null}:{}),eligible:null,capacity:null,budget:null,application:null,
     currency:null,revenue:null,minutes:null,hourly:null,other:null}]));
   const chosen=ranked.find(x=>x.id===trials.activeId);
   const video=flow.video;

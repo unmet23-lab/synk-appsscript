@@ -63,7 +63,7 @@ export function followSales(flow,events,day,now=Date.now()){
 
 export function searchFocus(flow,follow){
   const jobs=(flow.video||[]).filter(x=>x.issues.includes('인력 채용 조건')).length;
-  const base=jobs?'채용 공고가 섞였으므로 기업 조달 게시판의 제작 용역과 광고주 뉴스룸부터 검색한다.':'제작사 대상 유료 광고 제작과 신규 개점, 수출 발표를 먼저 확인한다.';
+  const base=jobs?'채용 공고를 제외하고 대행사 하청과 브랜드의 건별 영상 의뢰를 먼저 찾는다.':'중소기업의 유료 영상 의뢰와 대행사 재외주를 우선하고 공개 변화는 따로 관찰한다.';
   const byLane=Object.entries(follow.metrics).filter(([,v])=>v.계약||v.견적)
     .sort(([,a],[,b])=>(b.이익근거||0)-(a.이익근거||0)||b.계약-a.계약||(b.견적후계약률||0)-(a.견적후계약률||0)||b.견적-a.견적);
   const topic=byLane.length?'실제 계약 또는 견적 기록이 있는 '+byLane[0][0]+' 분야부터 조사한다.':'';

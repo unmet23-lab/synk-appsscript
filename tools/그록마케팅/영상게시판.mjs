@@ -1,0 +1,97 @@
+// 두 공개 의뢰 게시판의 목록은 탐색 입구로만 사용한다. 상태, 기한, 예산은 상세 글에서 확인한다.
+import {publicUrl,key} from './선별.mjs';
+export const boards=['https://www.filmmakers.co.kr/productionrequest','https://creativebox.kr/recruit'];
+export function isBoard(url){
+  return typeof url==='string'&&/^https:\/\/(?:[\w-]+\.)*(?:filmmakers\.co\.kr|creativebox\.kr)(?:\/|$)/i.test(url);
+}
+export function plain(html){
+  return html.replace(/<(script|style|noscript|template|nav|footer)\b[^>]*>[\s\S]*?<\/\1>/gi,' ')
+    .replace(/<!--[\s\S]*?-->|<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/gi,'&')
+    .replace(/&quot;/gi,'"').replace(/&#39;/gi,"'").replace(/\s+/g,' ').trim();
+}
+const target=/브랜드|광고|커머스|홍보|제품|기업|전시|쇼핑|대행사|프로덕션|외주/;
+export const video=/영상|숏폼|쇼츠|릴스|필름|컷편집|후반작업|동영상|모션그래픽|video/i;
+export const request=/의뢰|외주|제작\s*(?:요청|용역)|제안\s*요청|입찰|(?:업체|제작사|제작자|편집자|파트너|전문가|팀).{0,12}(?:모집|찾|구합|구함|모십)|견적\s*요청|\brfp\b/i;
+export const invalid=/채용|정규직|계약직|출연자|모델\s*모집|상근|일반\s*채용|제작해\s*드립니다|상시\s*등록|아르바이트|인턴\s*모집|구직|제작해\s*드|제작합니다|견적\s*안내|현물만|제품만\s*제공|무보수|체험단|공모전|인재풀|협력사\s*풀|무료\s*편집|무페이|외주\s*(?:금지|불가)|AI.{0,16}(?:금지|불가|받지 않|허용하지 않)|종료된|마감된 의뢰|마감됨|\[마감\]|(?:마감|접수)\s*종료|조기\s*마감되|(?:모집|접수|지원)\s*(?:종료|완료)|마감했|마감되었|applications? closed|careers?|job description/i;
+const remote=/온라인\s*\/\s*상관없음|원격|재택|비대면|(?:원본|소스).{0,8}(?:전달|제공)|remote/i;
+const urgent=/납기 임박|긴급|교체|급구|일정 지연|납품 차질/;
+export const agency=/대행사(?:에서|입니다|로서|인 저희)|광고\s*대행사|프로덕션|재외주|하청|화이트라벨|물량 초과/;
+const payment=/\d[\d,.]*\s*(?:만|천)?\s*원|유료|유상|건당\s*(?:기본\s*)?제작비|(?:예산|제작비|단가|비용|페이)\s*(?:별도\s*)?협의/;
+const applied=/접수\s*(?:방법|창구|주소|양식)|신청\s*(?:방법|하기|양식)|제출|지원\s*(?:시|방법|하기)|보내\s*주|제안\s*방법|양식으로 접수/;
+const item=/^https:\/\/(?:www\.filmmakers\.co\.kr\/productionrequest|creativebox\.kr\/recruit)\/\d+$/;
+export function candidates(html,site){
+  const links=[];
+  const re=site===boards[0]?/<a\b[^>]*href="\/productionrequest\/(\d+)(?:\?[^"]*)?"[^>]*>([\s\S]*?)<\/a>/gi:
+    /<a\b[^>]*href="https:\/\/creativebox\.kr\/recruit\/(\d+)"[^>]*>([\s\S]*?)<\/a>/gi;
+  for(const [,id,part] of html.matchAll(re)){
+    const headline=plain(part);
+    if(site===boards[0]&&!/모집 중/.test(headline))continue;
+    if(!target.test(headline)||!video.test(headline)||invalid.test(headline)||/오늘 마감/.test(headline))continue;
+    const url=publicUrl(site+'/'+id);
+    if(url&&item.test(url))links.push({url,priority:Number(remote.test(headline))+Number(agency.test(headline))});
+  }
+  return links;
+}
+export function article(html,url){
+  const main=html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1]??html;
+  if(url.startsWith(boards[0]+'/')){
+    const head=main.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i)?.[1]||'';
+    if(!/모집 중/.test(plain(head)))return '';
+    // PC에서만 분류하며 머리말은 제목 외에 버린다.
+    return plain(main.replace(head,()=>head.match(/<h1\b[^>]*>[\s\S]*?<\/h1>/i)?.[0]||''));
+  }
+  if(url.startsWith(boards[1]+'/')){
+    const start=html.indexOf('class="rc_wrap1_ul2'),end=html.indexOf('id="bo_v_share"',start);
+    if(start<0||end<=start)return '';
+    const title=plain(html.slice(start,end).split('</ul>')[0].split('>').slice(1).join('>'));
+    const details=html.slice(start,end).split('모집/근무조건')[1];
+    return details?title+' '+plain(details).split('본 정보는 등록자가')[0].trim():'';
+  }
+  return plain(main.replace(/<header\b[^>]*>[\s\S]*?<\/header>/gi,' '));
+}
+export function screen(body){
+  const flags=[];
+  if(!video.test(body)||!request.test(body))return {error:'영상 제작 요청 미확인'};
+  if(invalid.test(body))return {error:'접수 제한과 채용'};
+  if(!payment.test(body))return {error:'제작 대가 미확인'};
+  if(!applied.test(body))return {error:'지원 절차 미확인'};
+  if(/(?:현장|방문|출장|상주|직접)\s*(?:촬영|근무).{0,8}(?:필수|의무)|상주 필수|촬영 필수/.test(body))return {error:'현장 인력 필수'};
+  const meeting=/대면\s*(?:미팅|회의|면접)\s*필수/.test(body);
+  if(meeting)flags.push('대면 미팅 필수');
+  if(!remote.test(body))flags.push('원격 납품 미확인');
+  if(/실적|포트폴리오/.test(body))flags.push('유사 실적 확인');
+  if(/자격증|인증서|직접생산|전담\s*인력|전문\s*인력|상주|등록증/.test(body))flags.push('인력 및 자격 확인');
+  if(!/AI\s*(?:활용|사용)?\s*(?:가능|허용)/i.test(body))flags.push('AI 허용 미확인');
+  const tags=[agency.test(body)?'대행사 단서':'발주처 유형 확인',remote.test(body)?'원격 단서':'현장 여부 확인',
+    ...['숏폼','브랜드','제품','전시','부스','엔지니어','조립','로봇','다국어','자막','편집','색보정','사운드','그래픽','원본','성과급'].filter(k=>body.includes(k))];
+  if(/소리 없이|무음/.test(body))tags.push('음소거 상영 시 이해도 확인');
+  if(/원본.{0,8}(?:제공|전달)|제공.{0,10}원본/.test(body))tags.push('촬영 원본 제공 단서');
+  if(urgent.test(body))tags.push('납기 또는 교체');
+  const priority=Number(remote.test(body))*3+Number(agency.test(body))+Number(/숏폼|릴스|쇼츠/.test(body))
+    +Number(/원본|소스 제공/.test(body))-Number(meeting)*3-flags.length;
+  return {flags,priority,tags};
+}
+export const openDate=s=>s?.replace(/\s/g,'').replace(/\./g,'-').replace(/-(\d)(?=-|$)/g,'-0$1');
+export function boardItem(url,doc){
+  if(!item.test(url)||!doc?.됨||!doc.형식?.includes('html')||publicUrl(doc.끝주소)!==url)return null;
+  const html=doc.글,body=article(html,url);
+  if(!body)return null;
+  const film=url.startsWith(boards[0]+'/');
+  const date=film?html.match(/<time datetime="(\d{4}-\d\d-\d\d)/)?.[1]:html.match(/property="article:published_time" content="(\d{4}-\d\d-\d\d)/)?.[1];
+  const deadline=openDate(film?body.match(/(\d{4}\.\s*\d\d?\.\s*\d\d?)\s*모집 마감/)?.[1]:
+    body.match(/모집기간\s*\d{4}-\d\d-\d\d\s*~\s*(\d{4}-\d\d-\d\d)/)?.[1])||'';
+  const evidence=film?plain(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]||''):body.split(' 급여 ')[0];
+  const lane=agency.test(body)?'대행사':'중소기업';
+  return {url,date,deadline,evidence,lane,board:true};
+}
+export async function boardLinks(read,seen,errors){
+  const lists=await Promise.all(boards.map(async site=>{
+    try{
+      const d=await read(site,{전체시한:10000,시한:7500});
+      if(d?.됨&&d.형식?.includes('html')&&publicUrl(d.끝주소)===site)return candidates(d.글,site);
+    }catch{}
+    errors.push(new URL(site).hostname+' 목록 미확인');
+    return [];
+  }));
+  return [...new Set(lists.flat().sort((a,b)=>b.priority-a.priority).map(x=>x.url))].filter(url=>!seen.has(key(url))).slice(0,4);
+}

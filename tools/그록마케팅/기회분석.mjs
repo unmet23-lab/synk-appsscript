@@ -93,7 +93,7 @@ export function pipeline({repo,dir,root,day,events=[]}){
         today.초안=web.drafts?.length??0;
       }
     }
-    const extra=read(path.join(dir,date+'.발주탐색.json'));
+    const extra=read(path.join(dir,date+'.영상의뢰.json'))??read(path.join(dir,date+'.발주탐색.json'));
     if(extra?.day===date&&Array.isArray(extra.rows)){
       for(const x of extra.rows){
         const url=publicUrl(x?.url);

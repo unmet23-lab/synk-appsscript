@@ -3,6 +3,7 @@ import path from 'node:path';
 import {key,publicUrl} from './선별.mjs';
 import {fit,collaboration} from './협업.mjs';
 import {followSales,searchFocus,remember,margins} from './영업후속.mjs';
+import {isBoard} from './영상게시판.mjs';
 import {scout,huntFile} from './발주탐색.mjs';
 import {verifyOne,fileOf,citations} from './발주대조.mjs';
 import {pipeline} from './기회분석.mjs';
@@ -10,12 +11,13 @@ import {salesPage,pricing} from './제안시연.mjs';
 
 function matched(rows,day,ranked){
   return rows.filter(x=>x.deadline>day&&!ranked.some(r=>r.id===x.id)).map(c=>({
-    id:c.id,day,fit:fit({...c,signal:c.evidence,product:'PULSE'},day),
+    id:c.id,day,videoRequest:!!c.lane,priority:c.priority,fit:fit({...c,signal:c.evidence,product:'PULSE'},day),
     row:{구분:'lead',제품:'PULSE',상태:'조건 확인',마감까지:(Date.parse(c.deadline)-Date.parse(day))/86400000}
   }));
 }
 export function readBatch(dir,day){
-  const f=huntFile(dir,day);
+  const current=huntFile(dir,day);
+  const f=fs.existsSync(current)?current:path.join(dir,day+'.발주탐색.json');
   if(!fs.existsSync(f))return null;
   const batch=JSON.parse(fs.readFileSync(f,'utf8'));
   if(batch.day!==day||!Array.isArray(batch.rows)||batch.rows.some(x=>!publicUrl(x.url)||key(x.url)!==x.id))throw Error('탐색 일자 확인');
@@ -43,17 +45,19 @@ export async function salesDesk({repo,dir,root,day,ranked,index,trials,missing,s
   let batch=null;
   try{
     batch=readBatch(dir,day);
-    if(!batch&&!readOnly&&!missing){
+    if((!batch||!batch.stats&&!batch.rows.length)&&!readOnly&&!missing){
       batch=await scout({day,dir,index,save,focus,find,read,seen:new Set([...flow.sources.keys(),...flow.references.keys(),...flow.references.values(),...ranked.map(x=>x.id)])});
       if(batch.rows.length)flow=pipeline({repo,dir,root,day,events});
     }
   }catch{errors.push('그록의 추가 원문 조사 미완료');}
+  if(batch?.errors)errors.push(...batch.errors);
   const rows=batch?.rows||[];
   const list=[...ranked,...matched(rows,day,ranked)];
   const review=()=>collaboration({day,ranked:list,flow,trials,dir,missing});
   let joint=review();
-  if(!readOnly&&!joint.order.held&&!joint.order.shortlist.length&&joint.order.need.length){
-    const job=joint.order.need[0];
+  // 게시판의 어떤 부분도 GPT 원문 인용 경로에 넘기지 않는다. 같은 주소가 기존 경로로 들어와도 적용한다.
+  const job=joint.order.need.find(x=>!isBoard(x.url));
+  if(!readOnly&&!joint.order.held&&!joint.order.shortlist.length&&job){
     try{
       await verifyOne({dir,day,job,stamp:joint.form[job.id].stamp,save,read,check});
       joint=review();
@@ -63,25 +67,26 @@ export async function salesDesk({repo,dir,root,day,ranked,index,trials,missing,s
   if(!fault)remember(dir,flow,events,day);
   const follow=margins(followSales(flow,events,day,now),book);
   const top=joint.order.shortlist[0],need=joint.order.need[0];
-  const waiting=rows.find(x=>!x.deadline&&!events.some(e=>e.id===x.id));
+  const waiting=rows.find(x=>!x.deadline&&!x.flags&&!events.some(e=>e.id===x.id));
   const chosen=joint.order.held?null:top||need||waiting;
   const source=rows.find(x=>x.id===chosen?.id);
   const record=joint.reviews?.find(x=>x.id===chosen?.id);
   const product=list.find(x=>x.id===chosen?.id)?.row.제품||'PULSE';
   const status=top?'제안 준비 검토':need?'근거 보완':'발주 전 관찰';
   const pick=chosen?{id:chosen.id,url:chosen.url,status,product,days:chosen.days,
-    signal:source?.signal||record?.signal||'기존 경로',notes:chosen.notes||[],sample:record?.sample,
+    signal:source?.signal||record?.signal||'기존 경로',notes:chosen.notes||[],sample:source?.flags?source.edge:record?.sample,
     source,model:record?.model,stamp:record?.stamp}:null;
   if(!fault&&!readOnly){
     try{remember(dir,flow,events,day,save,pick);}catch{errors.push('진행 중인 영업 기록 저장 미완료');}
   }
   let quotes={};
-  try{quotes=citations(dir,day,pick);}catch{errors.push('당일 인용 확인 필요');}
+  try{if(!isBoard(pick?.url))quotes=citations(dir,day,pick);}catch{errors.push('당일 인용 확인 필요');}
   const stages={};
   for(const r of follow.rows)stages[r.stage]=(stages[r.stage]||0)+1;
   const brief={조사방향:focus,후속:stages,성과:follow.metrics,조사수신:batch?.received??null,원문일치:rows.length,
-    대상:pick?{단계:status,제품:product,신호:pick.signal,마감일수:pick.days??null,보완:pick.notes,시연:pick.sample}:null};
-  return {flow,joint,desk:{day,pick,follow,brief,errors,quotes,excluded:batch?.excluded},list};
+    대상:pick?{단계:status,제품:product,신호:pick.signal,마감일수:pick.days??null,보완:pick.notes,시연:source?.flags?source.tags.join(', '):pick.sample}:null};
+  return {flow,joint,desk:{day,pick,follow,brief,errors,quotes,excluded:batch?.excluded,stats:batch?.stats,checked:batch?.checked,
+    inquiries:rows.filter(c=>c.flags&&!events.some(e=>e.id===c.id)),ready:joint.order.shortlist.length},list};
 }
 
 const clean=x=>String(x).replace(/[\r\n<>\[\]#_*|`]/g,' ').replace(/https?:\S+|www\.\S+/gi,'').slice(0,230);
@@ -100,23 +105,34 @@ export function saveDesk(dir,d,result,save){
   const out=['# '+day+' 수주 준비와 후속 검토','',d.brief.조사방향,...d.errors,''];
   if(d.brief.조사수신!=null){
     out.push('추가 조사 '+d.brief.조사수신+'건, 원문 확인 '+d.brief.원문일치+'건.');
+    if(d.stats){
+      out.push('상세 원문 대조 '+d.checked+'곳, 기한이 있는 영상 의뢰 '+d.inquiries.filter(x=>x.deadline).length+'건, 전체 경로에서 제안 검토 조건을 충족한 의뢰 '+d.ready+'건.');
+      for(const [k,v] of Object.entries(d.stats))out.push('- '+k+' 탐색 '+v.received+'건 중 원문 대조 '+v.checked+'건, 일치 '+v.matched+'건');
+      for(const c of d.inquiries){
+        out.push('',c.id+'  <'+c.url+'>',clean(c.evidence),
+          (c.deadline?'지원 마감 '+c.deadline:'수시 접수 여부 확인 필요')+(isBoard(c.url)?'':' / '+c.tags.join(', ')),
+          '원문 검토 항목  '+(c.flags.join(', ')||'예산과 원가 대조')+' / 최종 판단은 검토 근거를 따릅니다.');
+      }
+      out.push('','### 이번 탐색에서 제외한 이유','');
+    }
     for(const [k,n] of Object.entries(d.excluded||{}))out.push('- '+clean(k)+' '+Number(n)+'건');
   }
   if(p){
     out.push('## '+p.status+' / '+p.product,'',p.id+'  <'+p.url+'>',p.signal+(p.days?' / 접수 마감까지 '+p.days+'일':''),'');
-    if(p.source)out.push('원문에서 확인한 표현  '+clean(p.source.evidence),'');
+    if(p.source)out.push((isBoard(p.url)?'PC가 확인한 작업 분류  ':'원문에서 확인한 표현  ')+clean(p.source.evidence),'');
+    if(p.source?.flags)out.push('검토 근거 식별값  '+p.stamp+'  기준일 '+day,'');
     if(p.notes.length)out.push('확인이 필요한 항목  '+p.notes.join(', '),'');
     const labels={original:'발주처',eligible:'참여 조건',application:'제출 기한',budget:'예산',delivery:'납품물',permission:'AI 허용'};
     if(Object.keys(d.quotes||{}).length)out.push('GPT가 본문과 대조한 인용입니다. 자격과 승인 여부는 따로 확인합니다.',
       ...Object.entries(d.quotes).map(([k,v])=>'- '+labels[k]+'  '+clean(v)),'');
-    const strategy=result?.sales??(p.source?{구매이유:p.source.reason,차별점:p.source.edge,첫질문:p.source.question}:null);
+    const strategy=p.source?.flags?{구매이유:p.source.reason,차별점:p.source.edge,첫질문:p.source.question,...(result?.sales?.후속전략?{후속전략:result.sales.후속전략}:{})}:result?.sales??(p.source?{구매이유:p.source.reason,차별점:p.source.edge,첫질문:p.source.question}:null);
     out.push('### 그록의 가설','');
     if(strategy)for(const [k,x] of Object.entries(strategy))out.push('- '+k+'  '+clean(x));
     else out.push('그록의 답변이 없어 구매 이유는 미확인입니다.');
     out.push('','### 납품과 견적 검토','',p.sample||'구체적인 납품 범위부터 확인합니다.');
     const v=p.model;
     out.push(v?'예상 매출 '+(v.cost+v.contribution)+' '+v.currency+', 작업 '+v.minutes+'분, 직접 원가 '+v.cost+', 예상 잔액 '+v.contribution+'. 실제 수익은 미확인입니다.':'작업 시간이나 원가 자료가 부족해 이익 산정을 보류했습니다.');
-    if(p.product==='PULSE'){
+    if(p.product==='PULSE'&&(!p.source?.flags||p.source.tags.includes('숏폼'))){
       const prices=pricing();
       if(prices.length){
         out.push('기준 상품  '+prices.map(x=>x.seconds+'초 '+x.값.toLocaleString('ko-KR')+'원').join(', ')+'. 실제 의뢰의 견적은 범위를 확인한 뒤 정합니다.');

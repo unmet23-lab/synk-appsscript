@@ -35,8 +35,8 @@ export function salesOrder({day,ranked,flow,events,rows,overseas,missing}){
     }else if(!item||item.plan||item.row.서버와중복||item.row.최근원문미확인||item.fit.issues.length||
       !['조건 확인','초안 검토'].includes(item.row.상태))return [];
     const proof=evidence(stats[lane]);
-    return [{id:r.id,lane,days,proof,url:source.url,alias:root(r.id),ready:r.ready,notes:r.notes}];
-  }).sort((a,b)=>Number(b.ready)-Number(a.ready)||a.days-b.days||a.proof.order-b.proof.order||a.id.localeCompare(b.id));
+    return [{id:r.id,lane,days,priority:item?.priority??0,proof,url:source.url,alias:root(r.id),ready:r.ready,notes:r.notes}];
+  }).sort((a,b)=>Number(b.ready)-Number(a.ready)||(!a.ready&&b.priority-a.priority)||a.days-b.days||a.proof.order-b.proof.order||a.id.localeCompare(b.id));
   for(const r of sorted){
     if(seen.has(r.alias)||seen.has(r.id))continue;
     seen.add(r.alias);seen.add(r.id);

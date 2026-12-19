@@ -19,12 +19,12 @@ const terms={accept:true,deadline:'2026-12-30',original:'주관 기관 공식 �
   budget:'총 제작 예산 700000원',delivery:'세로 영상 한 편을 제작',permission:'생성형 AI 영상 제작 허용',application:'2026-12-30까지 지정 양식으로 접수'};
 const paid={...signal,evidence:'신제품 동영상 제작 용역 제안요청 공고',deadline:terms.deadline};
 const save=(f,s)=>fs.writeFileSync(f,s);
-const read=async u=>({끝주소:u,됨:true,형식:'text/html',글:[signal.evidence,paid.evidence,...Object.values(terms)].join(' ')});
+const read=async u=>({끝주소:u,됨:true,형식:'text/html',글:[signal.evidence,paid.evidence,'접수 마감 '+terms.deadline,...Object.values(terms)].join(' ')});
 function init(t,x=paid){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'synk-sales-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const root=path.join(dir,'web');fs.mkdirSync(root);
-  const o={dir,root,day,now,repo:dir,index,ranked:[],trials:{events:[]},save,read,find:async()=>[x,x],check:async()=>terms};
+  const o={dir,root,day,now,repo:dir,index,ranked:[],trials:{events:[]},save,read,find:async(_day,_focus,lane)=>lane.name===(x.deadline?'중소기업':'관찰')?[x,x]:[],check:async()=>terms};
   return {...o,run:opts=>salesDesk({...o,...opts})};
 }
 test('원문에서 신호를 확인하고 의뢰나 유료 성과로 올리지 않는다',async t=>{
@@ -51,7 +51,7 @@ test('한 곳의 발주 원문 대조를 한 번만 하고 원가와 납품 가�
   assert.equal(Object.keys(desk.quotes).length,6);
   assert.ok(desk.pick.notes.includes('참가 자격 미확인'));
   const termsFile=path.join(a.dir,'검토근거.json');
-  const proof={day,stamp:joint.form[id].stamp,eligible:true,application:true,budget:true,capacity:true,currency:'KRW',minutes:150,hourly:30000,other:20000,revenue:290000};
+  const proof={day,stamp:joint.form[id].stamp,original:true,permission:true,remote:true,credentials:true,eligible:true,application:true,budget:true,capacity:true,currency:'KRW',minutes:150,hourly:30000,other:20000,revenue:290000};
   const update=extra=>save(termsFile,JSON.stringify({[id]:{...proof,...extra}}));
   update({});
   const check=()=>collaboration({dir:a.dir,day,flow,ranked:addOffers(a.dir,day,[]),trials:{events:[]}}).order.shortlist.length;
@@ -59,7 +59,7 @@ test('한 곳의 발주 원문 대조를 한 번만 하고 원가와 납품 가�
   const again=await a.run({check:()=>assert.fail(),find:()=>assert.fail()});
   assert.equal(again.desk.pick.model.contribution,195000);
   for(const v of [url,id,proof.stamp,'290000','195000'])assert.ok(!JSON.stringify(again.desk.brief).includes(v));
-  for(const x of [{eligible:false},{stamp:'변경'},{day:next},{revenue:1000}]){update(x);assert.equal(check(),0);}
+  for(const x of [{eligible:false},{original:null},{permission:null},{remote:false},{credentials:false},{stamp:'변경'},{day:next},{revenue:1000}]){update(x);assert.equal(check(),0);}
   update({});
   const held=await a.run({missing:true});
   assert.equal(held.desk.pick,null);
@@ -131,9 +131,10 @@ test('GPT는 마감 답을 보지 않는다. 다른 날짜 인용을 채택하�
   const a=init(t);
   const application='2026-12-29 18:00까지 지정 양식으로 접수';
   let content,expected;
-  const {desk}=await a.run({read:async u=>({...await read(u),글:'<nav>채용공고</nav>'+paid.evidence+' '+application}),
+  const text=paid.evidence+' 총 제작 예산 700000원 접수 마감 '+paid.deadline+' 지정 양식 제출 '+application;
+  const {desk}=await a.run({read:async u=>({...await read(u),글:'<nav>채용공고</nav>'+text}),
     check:input=>{content=input.body;expected=input.deadline;return {...terms,application};}});
-  assert.equal(expected,undefined);assert.equal(content,paid.evidence+' '+application);
+  assert.equal(expected,undefined);assert.equal(content,text);
   assert.equal(desk.quotes.application,undefined);
   assert.ok(desk.pick.notes.includes('접수 방법과 마감 미확인'));
 });
