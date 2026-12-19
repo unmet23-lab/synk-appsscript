@@ -136,10 +136,22 @@ test('photo content must be explicitly identified and reconfirmed on replacement
   b[8]=3;
   assert.equal(build(approved).at(-1).make,undefined);
 });
-test('bundled encoder renders three cards and a silent 15s MP4 from a generated solid test swatch',{skip:!process.env.SOLIO_TEST_MEDIA},async t=>{
-  const root=home(t),dir=path.resolve(__dirname,'../build/shortform-ffmpeg'),ext=process.platform==='win32'?'.exe':'';
-  const pins=JSON.parse(fs.readFileSync(path.join(dir,'pin.json'),'utf8'));
-  const ff=require('../src/solio-shortform-render.cjs').createFfmpeg({pins,licenses:pins.licenses,ffmpegPath:path.join(dir,'ffmpeg'+ext),ffprobePath:path.join(dir,'ffprobe'+ext)});
+// 배포본 시험을 요청하면 고정한 실행 파일이 없거나 다른 경우에도 설치판으로 대체하지 않는다.
+function testEncoder(){
+  const {createFfmpeg}=require('../src/solio-shortform-render.cjs');
+  const win=process.platform==='win32',dir=path.resolve(__dirname,'../build/shortform-ffmpeg');
+  if(process.env.SOLIO_TEST_MEDIA){
+    const ext=win?'.exe':'',pins=JSON.parse(fs.readFileSync(path.join(dir,'pin.json'),'utf8'));
+    return createFfmpeg({pins,licenses:pins.licenses,ffmpegPath:path.join(dir,'ffmpeg'+ext),ffprobePath:path.join(dir,'ffprobe'+ext)});
+  }
+  // wide-tests가 설치한 FFmpeg로 합성한다. 경로와 해시 확인은 숏폼 합성 시험과 같다.
+  const find=name=>fs.realpathSync(require('node:child_process').execFileSync(win?'where.exe':'which',[name],{encoding:'utf8',windowsHide:true}).split(/\r?\n/)[0].trim());
+  const hash=file=>require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  const ffmpegPath=find('ffmpeg'),ffprobePath=find('ffprobe');
+  return createFfmpeg({ffmpegPath,ffprobePath,pins:{ffmpeg:hash(ffmpegPath),ffprobe:hash(ffprobePath)},licenses:['GPL','LGPL']});
+}
+test('encoder renders three cards and a silent 15s MP4 from a generated solid test swatch',async t=>{
+  const root=home(t),ff=testEncoder();
   await ff.ffmpeg(['-f','lavfi','-i','color=c=navy:s=900x1200','-frames:v','1','-update','1','test.jpg'],{cwd:root});
   const files=await render(ff,fs.readFileSync(path.join(root,'test.jpg')),[copy.질문,copy.설명,copy.행동],new AbortController().signal);
   assert.equal(files.length,4);assert.ok(files.slice(0,3).every(f=>jpeg(f.bytes)));
