@@ -42,8 +42,14 @@ export class MiniMouseEvent extends MiniEvent {
 export class MiniFocusEvent extends MiniEvent { constructor(type, init = {}) { super(type, init); this.relatedTarget = init.relatedTarget ?? null; } }
 export class MiniCustomEvent extends MiniEvent { constructor(type, init = {}) { super(type, init); this.detail = init.detail ?? null; } }
 
+// 시험이 마디를 통째로 견주다(assert.equal(마디, 마디)) 깨지면 Node가 두 마디를 글로 풀어 줄마다 차이를 찾는다. 이어진 칸(부모 · 자식 · 문서 · 창 · 듣는 이)까지 따라가면
+// 화면의 마디 하나마다 2,000줄쯤 붙어, 실제 화면에서는 1분 만에 60~90GB를 잡고 PC가 멈췄다(12-19 확인). 그래서 이어진 칸은 열거되지 않게 둔다.
+// 대신 마디마다 다른 번호(serial)를 보여, deepEqual이 다른 마디를 같다고 하지 않는다.
+const link = (target, fields) => { for (const [key, value] of Object.entries(fields)) Object.defineProperty(target, key, { value, writable: true, configurable: true }); };
+let serials = 0;
+
 class Target {
-  constructor() { this.listeners = new Map(); }
+  constructor() { link(this, { listeners: new Map() }); }
   addEventListener(type, fn, opts) {
     if (!fn) return;
     const capture = typeof opts === 'boolean' ? opts : !!opts?.capture;
@@ -85,7 +91,7 @@ class Target {
 }
 
 class MiniNode extends Target {
-  constructor(doc) { super(); this.ownerDocument = doc; this.parentNode = null; this.childNodes = []; }
+  constructor(doc) { super(); link(this, { ownerDocument: doc, parentNode: null, childNodes: [] }); this.serial = ++serials; }
   get parentElement() { return this.parentNode?.nodeType === 1 ? this.parentNode : null; }
   get firstChild() { return this.childNodes[0] || null; }
   get lastChild() { return this.childNodes.at(-1) || null; }
@@ -254,9 +260,8 @@ class MiniElement extends MiniNode {
 class MiniDocument extends MiniNode {
   constructor() {
     super(null);
-    this.ownerDocument = null; this.nodeType = 9; this.hidden = false; this.visibilityState = 'visible'; this.active = null;
-    this.documentElement = this.createElement('html');
-    this.head = this.createElement('head'); this.body = this.createElement('body');
+    this.nodeType = 9; this.hidden = false; this.visibilityState = 'visible';
+    link(this, { active: null, defaultView: null, documentElement: this.createElement('html'), head: this.createElement('head'), body: this.createElement('body') });
     this.documentElement.append(this.head, this.body);
     this.appendChild(this.documentElement);
   }
