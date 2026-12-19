@@ -84,6 +84,65 @@ function fixture(t) {
   write(path.join(state, 'inputs.json'), { version: 1, frozenCommit: 'f'.repeat(40), files: rows });
   return { dir, source, state, old, current, inputs: path.join(state, 'inputs.json'), options: { state, files: [FILM], reason: 'shared copy repackaged the film and the tracked manifest followed', now: 1000 } };
 }
+function frozenWorld(t) {
+  const { source, state, old } = fixture(t);
+  const home = 'experiences/brand-opening/home.html';
+  const icons = [32, 180, 192].map(n => 'brand-opening/assets/home/level-icon-' + n + '.png');
+  const html = path.join(source, home), root = '.tmp/world-static-c55d5a78-20261027/world/';
+  const tracked = new Set([home, ...icons.map(f => 'experiences/' + f)]);
+  const files = [{ area: 'app', file: root + 'world-config.json', sha256: sha256(old), bytes: old.length }];
+  fs.mkdirSync(path.dirname(path.join(source, 'experiences', icons[0])), { recursive: true });
+  for (const icon of icons) fs.writeFileSync(path.join(source, 'experiences', icon), icon);
+  fs.writeFileSync(html, '<link rel="icon" href="assets/home/level-icon-32.png">');
+  const render = overlay => appSnapshot(state, source, 'c'.repeat(40), { files }, tracked, overlay);
+  return { render, root: path.join(source, root), source, tracked, icons, html, home, old };
+}
+test('S079-S081 use checkout icons with the original frozen content and never change an older payload', t => {
+  const { render, root, icons, html, old } = frozenWorld(t);
+  const modern = render(), dir = modern.env.SYNK_DAILY_TUTOR_STATIC_PAYLOAD;
+  assert.equal(Object.keys(modern.env).length, 4);
+  assert.deepEqual([...new Set(Object.values(modern.env))], [dir]);
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'world-config.json')), old);
+  assert.equal(postcheck(modern), true);
+  for (const file of icons) assert.equal(fs.readFileSync(path.join(dir, file), 'utf8'), file);
+  fs.writeFileSync(html, '<link rel="icon" href="old.png">');
+  const legacy = render();
+  assert.equal(legacy.env, undefined);
+  assert.deepEqual(fs.readFileSync(path.join(root, 'world-config.json')), old);
+  assert.ok(icons.every(f => !fs.existsSync(path.join(root, f))));
+  assert.equal(postcheck(modern), true);
+});
+test('WORLD ignores stale untracked icons, accepts a candidate overlay and detects damaged inputs', t => {
+  const { render, icons, source, tracked } = frozenWorld(t);
+  const icon = 'experiences/' + icons[1];
+  tracked.delete(icon);
+  assert.throws(() => render(), /Missing tracked WORLD icon/);
+  const candidate = { root: path.join(source, 'candidate'), files: [icon] };
+  const staged = path.join(candidate.root, icon);
+  fs.mkdirSync(path.dirname(staged), { recursive: true });
+  fs.writeFileSync(staged, 'candidate icon');
+  const first = render(candidate);
+  assert.equal(fs.readFileSync(path.join(first.env.SYNK_HOME_TUTOR_STATIC_PAYLOAD, icons[1]), 'utf8'), 'candidate icon');
+  fs.writeFileSync(staged, 'new version');
+  const second = render(candidate);
+  assert.notDeepEqual(first.hashes, second.hashes);
+  assert.equal(postcheck(first), true);
+  const file = path.join(second.env.SYNK_LIFE_TUTOR_STATIC_PAYLOAD, icons[1]);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'new version');
+  fs.writeFileSync(file, 'tampered');
+  assert.throws(() => postcheck(second), /validation input changed/);
+  assert.throws(() => render(candidate), /Existing fixture changed/);
+});
+test('a candidate home selects its own WORLD payload even on an older checkout', t => {
+  const { render, home, source, html } = frozenWorld(t);
+  const candidate = { root: path.join(source, 'candidate'), files: [home] };
+  fs.mkdirSync(path.dirname(path.join(candidate.root, home)), { recursive: true });
+  fs.copyFileSync(html, path.join(candidate.root, home));
+  fs.writeFileSync(html, 'old home');
+  assert.equal(render().env, undefined);
+  assert.equal(render(candidate).pinned.length, 4);
+  assert.equal(render().env, undefined);
+});
 test('versioned inputs follow the queued commit in either direction and refuse unknown bytes', t => {
   const f = fixture(t);
   const commit = () => {

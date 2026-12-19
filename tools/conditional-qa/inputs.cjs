@@ -117,9 +117,41 @@ function inputsAtCommit(root, commit, rows) {
       replaced: [...row.replaced, { sha256: row.sha256, bytes: row.bytes }] };
   });
 }
-function appSnapshot(state, root, commit, manifest, tracked) {
+// S079-S081 serve the checkout's standalone home on top of a frozen WORLD.
+// Keep its icon set in a separate payload so switching back cannot leak new assets.
+const WORLD_PREFIX = '.tmp/world-static-c55d5a78-20261027/world/';
+function appSnapshot(state, root, commit, manifest, tracked, overlay) {
   const rows = inputsAtCommit(root, commit, manifest.files.filter(row => row.area === 'app'));
-  return { pinned: materialize(state, rows, root, { tracked }), hashes: rows.map(row => row.sha256) };
+  const home = 'experiences/brand-opening/home.html';
+  const source = file => overlay?.files.includes(file) ? path.join(overlay.root, file)
+    : tracked.has(file) ? path.join(root, file) : null;
+  const html = source(home);
+  if (!html || !fs.readFileSync(html, 'utf8').includes('assets/home/level-icon-')) {
+    return { pinned: materialize(state, rows, root, { tracked }), hashes: rows.map(row => row.sha256) };
+  }
+  const icons = [32, 180, 192].map(size => {
+    const file = 'brand-opening/assets/home/level-icon-' + size + '.png';
+    const src = source('experiences/' + file);
+    if (!src) throw Error('Missing tracked WORLD icon: ' + file);
+    const data = fs.readFileSync(src);
+    return { file, data, sha256: sha256(data) };
+  });
+  const key = sha256(JSON.stringify(icons.map(x => x.sha256)));
+  const prefix = '.tmp/qa-level-' + key.slice(0, 20) + '/world/';
+  const payload = path.join(root, prefix);
+  const sources = new Map();
+  const selected = rows.map(row => row.file.startsWith(WORLD_PREFIX)
+    ? { ...row, file: prefix + row.file.slice(WORLD_PREFIX.length) } : row);
+  if (!selected.some(row => row.file === prefix + 'world-config.json')) throw Error('Missing frozen WORLD configuration');
+  for (const icon of icons) {
+    const file = prefix + icon.file;
+    if (tracked.has(file) || selected.some(row => row.file === file)) throw Error('Duplicate WORLD input: ' + file);
+    selected.push({ area: 'app', sha256: icon.sha256, file, bytes: icon.data.length });
+    sources.set(file, icon.data);
+  }
+  const env = { SYNK_CAFE_PUBLIC_PAYLOAD: payload, SYNK_HOME_TUTOR_STATIC_PAYLOAD: payload,
+    SYNK_DAILY_TUTOR_STATIC_PAYLOAD: payload, SYNK_LIFE_TUTOR_STATIC_PAYLOAD: payload };
+  return { pinned: materialize(state, selected, root, { tracked, sources }), hashes: selected.map(row => row.sha256), env };
 }
 // S474 reads the validator and the server that returns extraRecords as one pair.
 // The rehearsal file and S474 first shipped together in 5afd1c5ee8.
@@ -254,7 +286,7 @@ function prepare(config, commit, { overlay, refreshTalk = true, temp } = {}) {
   git(root, ['checkout', '--detach', commit], { timeout: CHECKOUT_MS });
   const manifest = read(path.join(state, 'inputs.json'));
   const tracked = new Set(git(root, ['ls-files', '-z']).split('\0'));
-  const { pinned, hashes } = appSnapshot(state, root, commit, manifest, tracked);
+  const { pinned, hashes, env: worldEnv } = appSnapshot(state, root, commit, manifest, tracked, overlay);
   const pair = path.join(state, 'workspace'), localTalk = path.join(pair, 'SYNK-talk'), homeworkTalk = path.join(state, 'homework/SYNK-talk');
   // The runtime and homework snapshots are explicit compatibility inputs from the completed audit.
   pinned.push(...materialize(state, manifest.files.filter(row => row.area === 'homework'), homeworkTalk));
@@ -286,7 +318,7 @@ function prepare(config, commit, { overlay, refreshTalk = true, temp } = {}) {
   const context = { version: 1, root, localTalk, homeworkTalk, candidate: Boolean(overlay), pinned, talkCommit,
     playCommit: talk.playCommit,
     inputDigest: sha256(JSON.stringify({ manifest, appInputs: hashes, talkCommit, playCommit: talk.playCommit, scopeHash: sha256(scope) })),
-    env: { ...(temp && { TEMP: temp, TMP: temp }), SYNK_QA_CADDY: path.join(state, 'tools/caddy.exe'), SYNK_QA_CRYPTO_MODULE: path.join(state, 'tools/crypto.cjs'),
+    env: { ...worldEnv, ...(temp && { TEMP: temp, TMP: temp }), SYNK_QA_CADDY: path.join(state, 'tools/caddy.exe'), SYNK_QA_CRYPTO_MODULE: path.join(state, 'tools/crypto.cjs'),
       NODE_PATH: [path.join(localTalk, 'node_modules'), path.join(root, 'node_modules')].join(path.delimiter) } };
   write(path.join(state, 'context.json'), context); return context;
 }
