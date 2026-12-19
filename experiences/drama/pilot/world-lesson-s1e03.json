@@ -192,9 +192,9 @@
       "type": "stage",
       "id": "chalkboard",
       "caption": {
-       "ko": "카운터 옆 칠판에 「오늘 사장님 기분: 흐림. 간식 주세요.」라고 적혀 있다.",
-       "en": "The chalkboard by the counter says, \"Boss's mood today: cloudy. Snacks, please.\"",
-       "mn": "Кассын хажуугийн самбарт «Захирлын өнөөдрийн ааш: бүрхэг. Амттан өгнө үү.» гэж бичсэн байна."
+       "ko": "칠판에 찌푸린 비구름과 케이크 그림.  사장님 기분이 흐리니 간식을 달라는 뜻이다.",
+       "en": "On the chalkboard: a frowning rain cloud and a cake.  The boss is in a cloudy mood, so snacks, please.",
+       "mn": "Самбар дээр хөмсгөө зангидсан борооны үүл, бялуу зурсан байна.  Захирлын ааш бүрхэг байгаа тул амттан өгнө үү гэсэн утгатай."
       }
      },
      {
@@ -275,9 +275,9 @@
       "type": "stage",
       "id": "menu",
       "caption": {
-       "ko": "손님이 고개를 들고 메뉴판 맨 위를 가리킨다. 「아이스 아메리카노」라고 적혀 있다.",
-       "en": "The customer looks up and points to the very top of the menu. It says \"Iced Americano.\"",
-       "mn": "Үйлчлүүлэгч толгойгоо өргөөд цэс дээрх хамгийн эхний мөрийг заалаа. «Мөстэй американо» гэж бичсэн байна."
+       "ko": "손님이 고개를 들고 메뉴판 맨 위의 아이스 아메리카노를 가리킨다.",
+       "en": "The customer looks up and points to the Iced Americano at the very top of the menu.",
+       "mn": "Үйлчлүүлэгч толгойгоо өргөөд цэсийн хамгийн дээд мөрөнд байгаа мөстэй американо кофег заалаа."
       }
      },
      {
@@ -349,9 +349,9 @@
       "id": "cup",
       "still": "media/ep03-still-06.webp",
       "caption": {
-       "ko": "처음 내린 커피를 건네자, 회장이 말없이 끝까지 다 마시고 빈 컵을 내민다.",
-       "en": "You hand over the first coffee you've ever made here. Without a word, the club president drinks every last drop and holds out the empty cup.",
-       "mn": "Намайг анх удаа хийсэн кофегоо өгөхөд клубийн тэргүүн юу ч хэлэлгүй сүүлчийн дусал хүртэл уугаад, хоосон аягаа над руу сарвайлаа."
+       "ko": "처음 내린 커피를 건네자, 회장이 말없이 끝까지 다 마시고 빈 컵을 내민다.",
+       "en": "You hand over the first coffee you've ever made here.  Without a word, the club president drinks every last drop and holds out the empty cup.",
+       "mn": "Намайг анх удаа хийсэн кофегоо өгөхөд клубийн тэргүүн юу ч хэлэлгүй сүүлчийн дусал хүртэл уугаад, хоосон аягаа над руу сарвайлаа."
       }
      },
      {
@@ -403,9 +403,9 @@
       "type": "stage",
       "id": "jung-in-line",
       "caption": {
-       "ko": "줄 가운데에 정 실장이 서 있다. 목에는 오디션 심사위원 출입증이 걸려 있다.",
+       "ko": "줄 가운데에 정 실장이 서 있다.  목에는 오디션 심사위원 출입증이 걸려 있다.",
        "en": "Director Jung is standing in the middle of the line, wearing an audition judge's pass.",
-       "mn": "Дарааллын дунд Жон дарга зогсож байна. Хүзүүнд нь шалгаруулалтын шүүгчийн үнэмлэх зүүлттэй байна."
+       "mn": "Дарааллын дунд Жон дарга зогсож байна.  Хүзүүнд нь шалгаруулалтын шүүгчийн үнэмлэх зүүлттэй байна."
       }
      },
      {
@@ -474,9 +474,9 @@
       "type": "stage",
       "id": "nod",
       "caption": {
-       "ko": "정 실장이 말없이 고개를 아주 조금 끄덕이고 컵을 들고 간다.",
+       "ko": "정 실장이 말없이 고개를 아주 조금 끄덕이고 컵을 들고 간다.",
        "en": "Without a word, Director Jung gives the tiniest nod and walks off with the cup.",
-       "mn": "Жон дарга юу ч хэлэлгүй толгойгоо үл ялиг дохиод, аягаа аваад явлаа."
+       "mn": "Жон дарга юу ч хэлэлгүй толгойгоо үл ялиг дохиод, аягаа аваад явлаа."
       }
      },
      {
@@ -546,9 +546,9 @@
       "type": "stage",
       "id": "later",
       "caption": {
-       "ko": "한참 뒤. 하린은 연습실에, 나는 앞치마를 맨 채 카페에 있다.",
-       "en": "Some time later. Harin is at the practice room, and you're still at the café in your apron.",
-       "mn": "Нэлээд хугацааны дараа. Найз Харин маань бэлтгэлийн өрөөнд байхад би хормогчтойгоо кафедаа хэвээр байна."
+       "ko": "한참 뒤.  하린은 연습실에, 나는 앞치마를 맨 채 카페에 있다.",
+       "en": "Some time later.  Harin is at the practice room, and you're still at the café in your apron.",
+       "mn": "Нэлээд хугацааны дараа.  Найз Харин маань бэлтгэлийн өрөөнд байхад би хормогчтойгоо кафедаа хэвээр байна."
       }
      },
      {
@@ -576,9 +576,9 @@
       "id": "cat",
       "still": "media/ep03-still-12.webp",
       "caption": {
-       "ko": "카운터 아래에서 고양이가 느릿느릿 걸어 나온다. 목걸이에 「사장님」이라고 적혀 있다.",
-       "en": "A cat strolls out from under the counter. The tag on its collar says \"사장님\" (Boss).",
-       "mn": "Лангууны доороос нэг муур аажуухан алхсаар гарч ирлээ. Хүзүүвч дээр нь «사장님» (Захирал) гэж бичсэн байна."
+       "ko": "카운터 아래에서 고양이가 느릿느릿 걸어 나온다.  이 고양이의 이름이 「사장님」이다.",
+       "en": "A cat strolls out from under the counter.  Its name is \"사장님\" (Boss).",
+       "mn": "Лангууны доороос нэг муур аажуухан алхсаар гарч ирлээ.  Энэ муурын нэр нь солонгосоор «사장님» буюу «Захирал» юм."
       }
      },
      {
@@ -621,9 +621,9 @@
       "type": "stage",
       "id": "fridge-night",
       "caption": {
-       "ko": "그날 밤, 기숙사 공용 냉장고. 하린의 반찬 통과 내 요구르트를 한 봉지에 넣고, 하린과 내 것이라는 뜻으로 쪽지를 써 붙인다.",
-       "en": "That night, at the shared fridge in the dorm. You put Harin's side dishes and your yogurt in one bag and stick on a note saying they belong to you and Harin.",
-       "mn": "Тэр шөнө, дотуур байрны нийтийн хөргөгч. Харины хачиртай сав болон өөрийнхөө йогуртыг нэг уутанд хийгээд, бид хоёрынх гэсэн утгатай зурвас бичиж наалаа."
+       "ko": "그날 밤, 기숙사 공용 냉장고.  하린의 반찬 통과 내 요구르트를 한 봉지에 넣고, 하린과 내 것이라는 뜻으로 쪽지를 써 붙인다.",
+       "en": "That night, at the shared fridge in the dorm.  You put Harin's side dishes and your yogurt in one bag and stick on a note saying they belong to you and Harin.",
+       "mn": "Тэр шөнө, дотуур байрны нийтийн хөргөгч.  Харины хачиртай сав болон өөрийнхөө йогуртыг нэг уутанд хийгээд, бид хоёрынх гэсэн утгатай зурвас бичиж наалаа."
       }
      },
      {
@@ -650,9 +650,9 @@
       "id": "fridge-morning",
       "still": "media/ep03-still-14.webp",
       "caption": {
-       "ko": "다음 날 아침. 봉지에서 요구르트만 없어졌다.",
-       "en": "The next morning. Only the yogurt is missing from the bag.",
-       "mn": "Маргааш өглөө нь. Уутнаас зөвхөн йогурт нь алга болчихжээ."
+       "ko": "다음 날 아침.  봉지에서 요구르트만 없어졌다.",
+       "en": "The next morning.  Only the yogurt is missing from the bag.",
+       "mn": "Маргааш өглөө нь.  Уутнаас зөвхөн йогурт нь алга болчихжээ."
       }
      },
      {
@@ -685,7 +685,7 @@
        {
         "id": "who",
         "label": {
-         "ko": "「우리」가 누구인지 밝힌다",
+         "ko": "「우리」⁠가 누구인지 밝힌다",
          "en": "Explain who \"us\" is",
          "mn": "«Манайх» гэдэг нь хэнийх болохыг хэлнэ"
         },
@@ -709,9 +709,9 @@
           "type": "stage",
           "id": "after-who",
           "caption": {
-           "ko": "포스트잇을 꾹 눌러 붙이고 휴대폰을 꺼내 본다. 아직 아무 연락이 없다.",
-           "en": "You press the note on firmly and take out your phone. Still no word.",
-           "mn": "Зурвасаа чанга дарж наагаад, утсаа гаргаж харлаа. Одоохондоо ямар ч мэдээ алга."
+           "ko": "포스트잇을 꾹 눌러 붙이고 휴대폰을 꺼내 본다.  아직 아무 연락이 없다.",
+           "en": "You press the note on firmly and take out your phone.  Still no word.",
+           "mn": "Зурвасаа чанга дарж наагаад, утсаа гаргаж харлаа.  Одоохондоо ямар ч мэдээ алга."
           }
          }
         ]
@@ -719,7 +719,7 @@
        {
         "id": "thanks",
         "label": {
-         "ko": "고맙다고 하고 요구르트를 사 오라고 한다",
+         "ko": "고맙다고 하고 요구르트를 사 오라고 한다",
          "en": "Say thanks and ask for a new yogurt",
          "mn": "Баярласнаа хэлээд, шинэ йогурт гуйна"
         },
@@ -743,9 +743,9 @@
           "type": "stage",
           "id": "after-thanks",
           "caption": {
-           "ko": "요구르트 그림까지 그려 붙이고 휴대폰을 꺼내 본다. 아직 아무 연락이 없다.",
-           "en": "You even draw a little yogurt on the note before you stick it up. Then you take out your phone. Still no word.",
-           "mn": "Йогуртын зураг хүртэл зураад наачихлаа. Утсаа гаргаж харвал одоохондоо ямар ч мэдээ алга."
+           "ko": "요구르트 그림까지 그려 붙이고 휴대폰을 꺼내 본다.  아직 아무 연락이 없다.",
+           "en": "You even draw a little yogurt on the note before you stick it up.  Then you take out your phone.  Still no word.",
+           "mn": "Йогуртын зураг хүртэл зураад наачихлаа.  Утсаа гаргаж харвал одоохондоо ямар ч мэдээ алга."
           }
          }
         ]
@@ -775,14 +775,14 @@
       "id": "practice-room",
       "byDream": {
        "idol": {
-        "ko": "밤, 학교 안 빈 연습실. 하린의 사진 속 그 큰 거울 앞에 혼자 서서, 첫 소절을 소리 없이 불러 본다.",
-        "en": "Night, an empty practice room on campus. Alone in front of the big mirror from Harin's photo, you sing the first line without making a sound.",
-        "mn": "Шөнө, сургуулийн бэлтгэлийн хоосон өрөө. Харины зурган дээрх нөгөө том толины өмнө ганцаараа зогсоод, дууны эхний мөрийг авиа гаргалгүй дуулж үзлээ."
+        "ko": "밤, 학교 안 빈 연습실.  하린의 사진 속 그 큰 거울 앞에 혼자 서서, 첫 소절을 소리 없이 불러 본다.",
+        "en": "Night, an empty practice room on campus.  Alone in front of the big mirror from Harin's photo, you sing the first line without making a sound.",
+        "mn": "Шөнө, сургуулийн бэлтгэлийн хоосон өрөө.  Харины зурган дээрх нөгөө том толины өмнө ганцаараа зогсоод, дууны эхний мөрийг авиа гаргалгүй дуулж үзлээ."
        },
        "actor": {
-        "ko": "밤, 학교 안 빈 연습실. 하린의 사진 속 그 큰 거울 앞에 혼자 서서, 지원한 역의 첫 대사를 입 모양으로만 해 본다.",
-        "en": "Night, an empty practice room on campus. Alone in front of the big mirror from Harin's photo, you mouth the first line of the part you tried out for.",
-        "mn": "Шөнө, сургуулийн бэлтгэлийн хоосон өрөө. Харины зурган дээрх нөгөө том толины өмнө ганцаараа зогсоод, тоглохоор бүртгүүлсэн дүрийнхээ эхний үгийг зөвхөн уруулаа хөдөлгөж хэлж үзлээ."
+        "ko": "밤, 학교 안 빈 연습실.  하린의 사진 속 그 큰 거울 앞에 혼자 서서, 지원한 역의 첫 대사를 입 모양으로만 해 본다.",
+        "en": "Night, an empty practice room on campus.  Alone in front of the big mirror from Harin's photo, you mouth the first line of the part you tried out for.",
+        "mn": "Шөнө, сургуулийн бэлтгэлийн хоосон өрөө.  Харины зурган дээрх нөгөө том толины өмнө ганцаараа зогсоод, тоглохоор бүртгүүлсэн дүрийнхээ эхний үгийг зөвхөн уруулаа хөдөлгөж хэлж үзлээ."
        }
       }
      },
@@ -790,9 +790,9 @@
       "type": "stage",
       "id": "ring",
       "caption": {
-       "ko": "거울 앞에서 휴대폰이 울린다. 정 실장이다. 전화를 받자 음악 소리와 함께 누군가의 밝은 목소리가 먼저 들린다.",
-       "en": "Your phone rings in front of the mirror. It's Director Jung. When you answer, the first thing you hear is music and someone's cheerful voice.",
-       "mn": "Толины өмнө утас дуугарлаа. Жон дарга байна. Утсаа автал хөгжмийн чимээтэй зэрэгцэн хэн нэгний хөгжилтэй дуу хоолой хамгийн түрүүнд сонсогдлоо."
+       "ko": "거울 앞에서 휴대폰이 울린다.  정 실장이다.  전화를 받자 음악 소리와 함께 누군가의 밝은 목소리가 먼저 들린다.",
+       "en": "Your phone rings in front of the mirror.  It's Director Jung.  When you answer, the first thing you hear is music and someone's cheerful voice.",
+       "mn": "Толины өмнө утас дуугарлаа.  Жон дарга байна.  Утсаа автал хөгжмийн чимээтэй зэрэгцэн хэн нэгний хөгжилтэй дуу хоолой хамгийн түрүүнд сонсогдлоо."
       }
      },
      {
@@ -921,9 +921,9 @@
    },
    "lines": [
     {
-     "text": "물건은 높이지 않아요. 「커피 나왔습니다」처럼 말해요.",
-     "meaning": "Things don't get honorifics. Just say 「커피 나왔습니다」.",
-     "meaningMn": "Эд зүйлд хүндэтгэлийн үг хэрэглэдэггүй. «커피 나왔습니다» гэж хэлнэ.",
+     "text": "물건은 높이지 않아요.\n「커피 나왔습니다」⁠처럼 말해요.",
+     "meaning": "Things don't get honorifics.",
+     "meaningMn": "Эд зүйлд хүндэтгэлийн үг хэрэглэдэггүй.",
      "to": {
       "ko": "물건",
       "en": "Things",
@@ -931,9 +931,9 @@
      }
     },
     {
-     "text": "드시는 사람은 높여요. 「맛있게 드세요.」",
-     "meaning": "Honorifics are for the person who eats or drinks: 「맛있게 드세요.」",
-     "meaningMn": "Хоол идэж, юм ууж байгаа хүнд хүндэтгэлийн үг хэрэглэнэ. «맛있게 드세요.»",
+     "text": "드시는 사람은 높여요.\n「맛있게 드세요.」",
+     "meaning": "Honorifics are for the person who eats or drinks.",
+     "meaningMn": "Хоол идэж, юм ууж байгаа хүнд хүндэтгэлийн үг хэрэглэнэ.",
      "to": {
       "ko": "사람",
       "en": "People",
@@ -941,9 +941,9 @@
      }
     },
     {
-     "text": "정중하게 부탁할 때는 「-아/어 주시겠어요?」를 써요. 「잠시만 기다려 주시겠어요?」",
-     "meaning": "To ask for something politely, use 「-아/어 주시겠어요?」, as in 「잠시만 기다려 주시겠어요?」",
-     "meaningMn": "Эелдгээр гуйхдаа «-아/어 주시겠어요?» гэж хэлнэ. Жишээ нь: «잠시만 기다려 주시겠어요?»",
+     "text": "정중하게 부탁할 때는 「-⁠아/⁠어 주시겠어요?」⁠를 써요.\n「잠시만 기다려 주시겠어요?」",
+     "meaning": "This is how you ask politely.",
+     "meaningMn": "Эелдгээр гуйхдаа ингэж хэлнэ.",
      "to": {
       "ko": "부탁",
       "en": "Requests",
@@ -951,8 +951,8 @@
      }
     },
     {
-     "text": "아아는 아이스 아메리카노, 뜨아는 뜨거운 아메리카노예요.",
-     "meaning": "「아아」 is an iced Americano, and 「뜨아」 is a hot one.",
+     "text": "아아는 아이스 아메리카노,\n뜨아는 뜨거운 아메리카노예요.",
+     "meaning": "「아아」 is an iced Americano, 「뜨아」 a hot one.",
      "meaningMn": "«아아» бол мөстэй американо, «뜨아» бол халуун американо.",
      "to": {
       "ko": "줄임말",

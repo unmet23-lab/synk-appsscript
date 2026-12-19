@@ -1,0 +1,17 @@
+// 3화 냉장고 판(문 글과 포스트잇)의 글자를 모은다. 냉장고 앞에서 고르는 답장도 포스트잇이라 그 이름(한국어와 영어)까지 센다.
+// 손글씨 서체(story/fridge-pen.woff2)를 굽는 qa/서체굽기.mjs와 그 서체에 글자가 다 들었는지 보는 story/fridge-pen.test.mjs가 함께 쓴다.
+export function fridgeChars(lesson) {
+  const texts = [];
+  const walk = (o) => {
+    if (Array.isArray(o)) { o.forEach(walk); return; }
+    if (!o || typeof o !== 'object') return;
+    if (o.view === 'fridge') {
+      if (o.door?.text) texts.push(o.door.text);
+      for (const note of o.notes ?? []) texts.push(note.text);
+    }
+    if (o.type === 'choice' && o.options.some((x) => x.items.some((y) => y.view === 'fridge'))) for (const x of o.options) texts.push(x.label.ko, x.label.en);
+    for (const v of Object.values(o)) walk(v);
+  };
+  walk(lesson);
+  return texts.join('').replaceAll('\u00a0', ' ').replaceAll('\u2060', '');   // 붙인 빈칸도 모양은 빈칸이고(서체에 함께 넣어 둔다), 줄이 꺾이지 않게 하는 표시는 모양이 없다
+}

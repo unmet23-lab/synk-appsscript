@@ -3,8 +3,14 @@
    흰 종이 위의 글자는 검정 하나(#0a0a0a)에 진하기만 다르고, 선은 1px다. 움직임은 떠오르기와 걷히기뿐이다. */
 .story { --paper: #fff; --on-paper: #0a0a0a; --on-paper-2: rgba(10,10,10,.6); --paper-line: rgba(10,10,10,.14); --layer-top: calc(max(14px, env(safe-area-inset-top)) + 76px); }
 
-/* 장면 사진: 둘을 겹쳐 바꾼다. 세로로 긴 사진(9:16)이라 1화보다 길게 보여 준다. 자막은 사진이 어두워지는 아래쪽부터 놓인다 */
+/* 장면 사진: 둘을 겹쳐 바꾼다. 세로로 긴 사진(9:16)이라 1화보다 길게 보여 준다. 자막은 사진이 어두워지는 아래쪽부터 놓인다.
+   12-19: 키가 충분한 화면에서는 사진을 지문 첫 줄 뒤까지 내리고 아래로 길게 어두워지게 한다. 지문이 검은 빈 띠에 따로 놓이지 않고 사진 위에 얹힌다(맹검 [C011]).
+   낮은 화면은 판 자리가 모자라 그대로 둔다 */
 .story .app { --stage-h: max(46%, calc(100% - 208px)); }
+@media (min-height: 600px) {
+  .story .app { --stage-h: max(46%, calc(100% - 96px)); }
+  .story .stage::after { background: linear-gradient(180deg, rgba(0,0,0,.5), transparent 18%, transparent 60%, rgba(9,9,11,.52) 80%, #09090b 100%); }
+}
 .story .stage > .still { visibility: hidden; } /* 1화의 사진 자리. 2화는 쓰지 않는다 */
 .shot { opacity: 0; }
 .shot.on { opacity: 1; }
@@ -21,7 +27,14 @@
 
 /* 자막은 휴대폰과 종이보다 위 */
 .story .subs { z-index: 12; }
-.story .subs .told { margin: 0; max-width: 34em; font-size: 15.5px; font-weight: 500; line-height: 1.55; letter-spacing: -.015em; color: rgba(255,255,255,.9); text-wrap: balance; }
+/* 지문은 소설처럼 쓴다: 대사 자막(가운데, 굵게)과 달리 왼쪽에서 시작해 크고 가늘게, 사진의 어두운 아래쪽에 바로 얹는다.
+   12-17과 12-19 맹검이 「검은 여백에 가운데로 맞춘 작은 고딕 두 줄」을 두 번 짚었다([C011]). 글자가 하나뿐일 때만이라 다른 자막의 자리는 그대로다 */
+.story .subs:has(> .told:only-child) { justify-items: start; padding: 0 24px; text-align: left; }
+.story .subs:has(> .told:only-child)::before { inset: -96px 0 -16px; background: linear-gradient(180deg, rgba(9,9,11,0), rgba(9,9,11,.5) 88px, rgba(9,9,11,.74)); }
+.story .subs .told { margin: 0; max-width: 30em; font-size: 18px; font-weight: 400; line-height: 1.55; letter-spacing: -.014em; color: rgba(255,255,255,.94); text-shadow: 0 1px 14px rgba(0,0,0,.55); text-wrap: pretty; }
+.story .told .w:empty { display: block; } /* 문장이 끝난 자리(빈칸 둘, _src/content-ep03.mjs bySentence): 다음 문장은 새 줄에서 시작한다 */
+/* 한국어 지문은 부호까지 한 글꼴로 그린다 */
+.story .subs .told:lang(ko) { font-family: 'Pilot SUIT', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-size: 20px; font-weight: 300; letter-spacing: -.03em; color: #fff; }
 .story .subs .thought { font-family: 'Pilot SUIT', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-weight: 300; } /* 부호까지 한 글꼴로: 다른 글꼴에는 이 굵기가 없다 */
 
 /* 전화 너머로 들리는 말(3화): 이름 옆에 수화기와 통화 중이라는 말을 둔다. 글은 화면 언어로 screen.mjs가 준다 */
@@ -34,11 +47,17 @@
 .go-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
 .go-row .pill { flex: 1 1 100%; }
 .go-row .ghost { height: 40px; padding: 0 16px; font-size: 13.5px; background: rgba(24,24,30,.82); }
+/* 지문 뒤의 「다음으로」: 테두리 상자 없이 글과 꺾쇠만, 글이 끝나는 오른쪽 아래에 둔다. 누르는 자리는 그대로 넓다(12-19 맹검 [C011] 「검은 여백 위의 테두리 단추」) */
+.go-row:has(> .ghost[data-go="next"]:only-child) { justify-content: flex-end; }
+.go-row .ghost[data-go="next"] { display: inline-flex; align-items: center; gap: 9px; height: 44px; padding: 0 14px 0 18px; background: none; box-shadow: none; font-size: 14.5px; font-weight: 700; letter-spacing: -.015em; color: #fff; }
+.go-row .ghost[data-go="next"]::after { content: ''; width: 7px; height: 7px; border: solid currentColor; border-width: 1.6px 1.6px 0 0; rotate: 45deg; }
+.go-row .ghost[data-go="next"]:hover { opacity: .72; }
 .go-row .fine { flex: 1 1 100%; margin: 0; text-align: center; }
 .left { color: var(--dim); font-weight: 500; }
 /* 몽골어의 Ө와 Ү는 PC 기본 글꼴에 없어 다른 글꼴이 대신 그린다. 사이 굵기에서는 그 두 글자만 굵어지므로 보통과 굵게만 쓴다 */
 html[lang="mn"] .story .told, html[lang="mn"] .story .left { font-weight: 400; }
-html[lang="mn"] .story .levels h3, html[lang="mn"] .story .save-row .lead { font-weight: 700; }
+html[lang="mn"] .story .today > .k b, html[lang="mn"] .story .today-log p, html[lang="mn"] .story .levels h3, html[lang="mn"] .story .next-story .strong, html[lang="mn"] .story .save-row .lead { font-weight: 700; }
+html[lang="mn"] .story .today-log p + p { font-weight: 400; }
 
 /* 첫 화면: 표지 뒤의 어둠이 카드 양옆에서 끊기지 않게 판 뒤까지 잇는다 */
 .opening .dock::before { content: ''; position: absolute; z-index: -1; inset: -64px -12px calc(0px - var(--dock-gap)); pointer-events: none; background: linear-gradient(180deg, rgba(9,9,11,0), rgba(9,9,11,.97) 64px, var(--scr)); }
@@ -104,30 +123,62 @@ html[lang="mn"] .story .levels h3, html[lang="mn"] .story .save-row .lead { font
   .paper.postit .gloss { margin-top: 4px; }
 }
 
-/* 기숙사 냉장고 문(3화): 사진 속 문에 붙은 글 한 장과 포스트잇을 크게 본다. 문은 뒤의 사진이라 판을 깔지 않는다. 쪽지가 늘면 안에서 밀고, 밀린 끝은 흐려진다 */
-.fridge { --fade: 12px; align-self: start; display: grid; align-content: start; gap: 14px; width: min(352px, 100%); max-height: calc(100% - var(--dock-h, 80px) - var(--dock-gap) - 10px); overflow-y: auto; overscroll-behavior: contain; padding: var(--fade) 16px 18px; scrollbar-width: none; -webkit-mask-image: linear-gradient(180deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); mask-image: linear-gradient(180deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
+/* 기숙사 냉장고 문(3화): 사진 속 문에 붙은 글 한 장과 포스트잇을 크게 본다. 문은 뒤의 사진이라 판을 깔지 않는다. 쪽지가 늘면 안에서 밀고, 밀린 끝은 흐려진다.
+   종이는 글을 쓴 자리(.ko)뿐이고, 뜻은 종이 밖에 자막처럼 희게 적는다. 손글씨 쪽지 안에 화면 글꼴이 함께 찍혀 있으면 합성한 티가 난다(12-17과 12-19 맹검 [K46]) */
+.fridge { --fade: 12px; --drop: clamp(0px, calc((100dvh - 700px) * .35), 52px); /* 키가 큰 화면에서는 조금 내려 붙여 쪽지와 단추 사이가 멀지 않게 */ align-self: start; display: grid; align-content: start; gap: 18px; width: min(352px, 100%); max-height: calc(100% - var(--dock-h, 80px) - var(--dock-gap) - 10px - var(--drop)); margin-top: var(--drop); overflow-y: auto; overscroll-behavior: contain; padding: calc(var(--fade) + 10px) 20px 18px; scrollbar-width: none; -webkit-mask-image: linear-gradient(180deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); mask-image: linear-gradient(180deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
 .fridge::-webkit-scrollbar { display: none; }
-.fridge .sign { position: relative; padding: 27px 18px 15px; background: var(--paper); color: var(--on-paper); box-shadow: 0 1px 1px rgba(0,0,0,.3), 0 12px 22px -10px rgba(0,0,0,.55); text-align: center; }
-.fridge .magnet { position: absolute; left: 50%; top: 8px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #1b1b1e; box-shadow: 0 2px 3px rgba(0,0,0,.35); }
-.fridge .sign .ko { font-size: 16px; font-weight: 750; line-height: 1.45; letter-spacing: -.035em; text-wrap: balance; }
-.fridge .gloss { margin-top: 5px; color: var(--on-paper-2); }
-/* 포스트잇: 내 것은 왼쪽, 옆방 것은 오른쪽에 붙는다. 기울기는 방문의 쪽지처럼 rotate라서 떠오르는 움직임이 끝날 때 튀지 않는다 */
-.fridge .note { width: fit-content; min-width: 132px; max-width: 84%; padding: 18px 18px 17px; color: var(--on-paper); box-shadow: 0 1px 1px rgba(58,38,16,.3), 0 9px 16px -7px rgba(58,38,16,.5); }
-.fridge .note.me { justify-self: start; background: linear-gradient(172deg, #fffefb, #f9f6ee); rotate: -1.2deg; }
-.fridge .note.neighbor { justify-self: end; background: linear-gradient(172deg, #fcfdfd, #ebeff1); rotate: .9deg; }
-.fridge .note .ko { font-size: 18px; font-weight: 600; line-height: 1.5; letter-spacing: -.03em; text-wrap: pretty; }
+.fridge .ko { position: relative; width: fit-content; box-shadow: 0 1px 1px rgba(10,18,24,.3), 0 5px 10px -5px rgba(10,18,24,.5); }
+.fridge .ko::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .55; mix-blend-mode: multiply; background: linear-gradient(180deg, rgba(64,70,58,.16), rgba(64,70,58,0) 30%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='90' height='90' filter='url%28%23p%29'/%3E%3C/svg%3E"); }
+.fridge .gloss { margin: 9px 2px 0; font-size: 12.5px; line-height: 1.45; text-wrap: balance; color: rgba(255,255,255,.88); text-shadow: 0 1px 4px rgba(0,0,0,.5); }
+/* 문에 붙은 글: 인쇄한 종이 한 장을 방문의 쪽지처럼 테이프로 붙였다. 냉장고 안의 찬 불빛을 받아 순백보다 어둡고, 잉크도 새까맣지 않다 */
+.fridge .sign { position: relative; display: grid; justify-items: center; text-align: center; }
+.fridge .sign .ko { padding: 16px 20px 14px; background: linear-gradient(180deg, #e9ecec, #dde1e2); font-size: 15px; font-weight: 600; line-height: 1.45; letter-spacing: -.03em; color: #2b2e33; text-wrap: balance; rotate: -.5deg; }
+.fridge .magnet { position: absolute; z-index: 1; left: 50%; top: -8px; width: 54px; height: 16px; margin-left: -27px; background: linear-gradient(90deg, rgba(226,232,234,.72), rgba(216,224,227,.52) 10% 90%, rgba(226,232,234,.72)); box-shadow: 0 1px 1px rgba(10,18,24,.2); rotate: 1.4deg; }
+/* 포스트잇의 손글씨. 옷 가게 인화지와 같은 Nanum Pen Script에서 쪽지에 쓰는 글자만 골라 구웠다(qa/서체굽기.mjs, 라이선스는 곁의 fridge-pen-OFL.txt).
+   글꼴을 받는 동안은 쪽지가 떠오르는 중이라 글이 비지 않게 기다린다 */
+@font-face { font-family: 'Fridge Pen'; src: url('fridge-pen.woff2') format('woff2'); font-display: block; }
+/* 포스트잇: 내 것은 왼쪽, 옆방 것은 오른쪽에 붙는다. 기울기는 방문의 쪽지처럼 rotate라서 떠오르는 움직임이 끝날 때 튀지 않는다.
+   색은 사진 속 쪽지를 따른다: 내 것은 노랑, 옆방 것은 민트이고, 위쪽 끈끈이 자리가 조금 어둡다 */
+.fridge .note { max-width: 88%; }
+.fridge .note.me { justify-self: start; }
+.fridge .note.neighbor { justify-self: end; }
+.fridge .note .ko { min-width: 132px; max-width: 264px; padding: 17px 20px 18px; font-family: 'Fridge Pen', 'Pilot SUIT', sans-serif; font-size: 29px; font-weight: 400; line-height: 1.14; letter-spacing: 0; color: #212227; text-wrap: balance; } /* 두 문장이면 문장 끝에서 꺾인다 */
+.fridge .note.me .ko { background: linear-gradient(178deg, #e9e1a1, #e1d891 55%, #dbd187); rotate: -1.2deg; }
+.fridge .note.neighbor .ko { background: linear-gradient(178deg, #c9dfe1, #bcd5d9 55%, #b3ced3); rotate: .9deg; font-style: oblique 9deg; color: #1d3b66; } /* 옆방은 다른 사람이라 파란 볼펜에 글씨가 눕는다(12-19 맹검 [C011] 「한 사람이 전부 써 놓은 것처럼」) */
 /* 옆방이 볼펜으로 그은 빨간 줄. 이 한 글자에만 있는 이야기 속 자국이고, 글을 꾸미는 밑줄이나 형광펜이 아니다 */
 .pen { position: relative; display: inline-block; text-decoration: none; }
 .pen .stroke { position: absolute; left: -9%; right: -9%; top: 50%; height: 2px; margin-top: -1px; border-radius: 2px 1px 1px 2px; background: #d2222d; rotate: -11deg; }
-/* 가로로 눕힌 휴대폰: 쪽지를 넓고 낮게 붙여 새로 붙은 한 장이 첫 줄부터 다 보이게 한다. 답장을 고르는 동안은 판을 둘 높이가 없어 거둔다(방금 읽은 쪽지다) */
+/* 작은 휴대폰(320x568): 쪽지와 사이를 줄여, 답장을 고르는 동안에도 쪽지 두 장이 위 띠 아래에 다 들어온다 */
+@media (max-height: 640px) {
+  .fridge { gap: 11px; padding: calc(var(--fade) + 3px) 16px 14px; }
+  .fridge .note { max-width: 92%; }
+  .fridge .note .ko { padding: 11px 15px 12px; font-size: 25px; }
+  .fridge .gloss { margin-top: 7px; }
+}
+/* 가로로 눕힌 휴대폰: 쪽지를 낮게 붙여 새로 붙은 한 장이 첫 줄부터 다 보이게 한다. 답장을 고르는 동안은 쪽지를 둘 높이가 없어 거둔다(방금 읽은 쪽지다) */
 @media (max-height: 480px) {
-  .fridge { gap: 10px; width: 100%; padding-bottom: 14px; }
-  .fridge .sign { padding: 24px 18px 11px; }
-  .fridge .note { max-width: 100%; padding: 10px 17px 11px; }
-  .fridge .note .ko { font-size: 16px; }
-  .fridge .gloss { margin-top: 2px; }
+  .fridge { gap: 12px; width: 100%; padding-bottom: 14px; }
+  .fridge .sign .ko { padding: 13px 18px 9px; }
+  .fridge .note .ko { max-width: none; padding: 9px 17px 10px; font-size: 22px; }
+  .fridge .gloss { margin-top: 5px; }
 }
 @media (max-height: 420px) { .app:has(.pick) .fridge { display: none; } }
+/* 쪽지를 크게 보는 동안 뒤의 냉장고는 초점이 빠진 듯 조금 흐리고 어둡다. 칸과 음식은 알아보게 두되 색을 덜어, 사진 속 같은 색 쪽지가 두 벌로 보이지 않고 앞의 쪽지가 가까이 든 것으로 읽힌다
+   (12-19 맹검 [C025] [C014] 「냉장고가 형체를 알아보기 어려울 만큼 흐려 쪽지가 붙어 있다는 감각이 약하다」) */
+.story .shot { transition: opacity .5s var(--spring), filter .7s ease, scale .7s ease; }
+.story .app:has(.story-layer[data-view="fridge"]) .shot { filter: blur(6px) saturate(.45) brightness(.56); scale: 1.05; }
+/* 답장을 고르는 동안 문 글은 이미 읽었으니 걷는다. 판이 높아져도 쪽지 두 장이 위 띠 아래에 다 들어온다(교차 검수 F2: 320 몽골어 화면에서 문 글이 위 띠 밑으로 밀렸다) */
+@media (max-height: 760px) { .app:has(.pick) .fridge .sign { display: none; } }
+/* 냉장고 앞에서 답장 고르기(3화의 고르기는 이 하나다): 내가 쓸 노란 포스트잇 두 장 가운데 하나를 고른다. 고르면 그 쪽지가 문에 붙는다.
+   회색 칸 목록도, 선으로 나눈 목록도 맹검이 「평범한 메뉴」로 읽었다(12-17과 12-19 [C016]). 글씨도 문의 쪽지와 같은 손글씨다: 종이에 화면 글꼴이 찍히면 합성한 티가 난다([K46]) */
+.app:has(.story-layer[data-view="fridge"]) .panel:has(> .pick) { position: relative; overflow: visible; padding: 0 8px 4px; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.app:has(.story-layer[data-view="fridge"]) .panel:has(> .pick)::before { content: ''; position: absolute; z-index: -1; inset: -72px -12px calc(0px - var(--dock-gap)); pointer-events: none; background: linear-gradient(180deg, rgba(9,9,11,0), rgba(9,9,11,.8) 96px, #09090b); }
+.app:has(.story-layer[data-view="fridge"]) .pick .lead { margin: 0 2px 14px; }
+.app:has(.story-layer[data-view="fridge"]) .pick-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.app:has(.story-layer[data-view="fridge"]) .pick-row .choice { position: relative; display: grid; align-content: start; min-height: 112px; padding: 17px 15px 14px; border-radius: 1px; background: linear-gradient(178deg, #e9e1a1, #e1d891 55%, #dbd187); box-shadow: 0 1px 1px rgba(10,18,24,.3), 0 8px 14px -8px rgba(0,0,0,.8); font-family: 'Fridge Pen', 'Pilot SUIT', sans-serif; font-size: 25px; font-weight: 400; line-height: 1.12; letter-spacing: 0; color: #212227; text-wrap: balance; rotate: -1.1deg; transition: translate .18s var(--spring); }
+html[lang="mn"] .app:has(.story-layer[data-view="fridge"]) .pick-row .choice { font-family: var(--sans); font-size: 15.5px; font-weight: 700; line-height: 1.42; letter-spacing: -.02em; text-wrap: pretty; } /* 손글씨 서체에 키릴 글자가 없다 */
+.app:has(.story-layer[data-view="fridge"]) .pick-row .choice:last-child { rotate: .8deg; }
+.app:has(.story-layer[data-view="fridge"]) .pick-row .choice:hover { translate: 0 -4px; }
 
 /* 지원서의 고향 칸 한 줄 */
 .form-line { justify-self: end; align-self: start; display: grid; grid-template-columns: auto auto; max-width: calc(100% - 32px); margin: 6px 16px 0; background: var(--paper); color: var(--on-paper); box-shadow: 0 12px 30px -8px rgba(0,0,0,.6); }
@@ -161,34 +212,49 @@ html[lang="mn"] .story .levels h3, html[lang="mn"] .story .save-row .lead { font
 .story .director .why { font-size: 14px; color: var(--dim); }
 .story .director .why, .story .block .lead, .save-row .lead { text-wrap: balance; }
 
-/* 오늘 기록 */
-.today-log { list-style: none; margin: 4px 0 18px; padding: 0; }
-.today-log li { display: flex; gap: 12px; padding: 13px 0; border-bottom: 1px solid rgba(255,255,255,.12); }
-.today-log li:first-child { border-top: 1px solid rgba(255,255,255,.12); }
-.today-log b { display: block; font-size: 15px; font-weight: 700; line-height: 1.45; letter-spacing: -.02em; }
-.today-log p { margin: 2px 0 0; text-wrap: pretty; }
-.today-log .ko { font-size: 14px; color: var(--dim); }
-/* 네 가지 높이: 아래로 갈수록 높은 말. 카드 더미가 아니라 흰 종이 한 장의 표다 */
-.levels { margin: 0 0 18px; padding: 18px 18px 8px; background: var(--paper); color: var(--on-paper); }
-.levels h3 { margin: 0 0 12px; font-size: 16px; font-weight: 800; line-height: 1.35; letter-spacing: -.035em; }
-.levels dl { margin: 0; }
-.levels div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; padding: 11px 0; border-top: 1px solid var(--paper-line); }
-.levels dt { font-size: 13px; color: var(--on-paper-2); }
-.levels dd { margin: 0 0 0 auto; font-size: 17px; font-weight: 750; letter-spacing: -.035em; }
-/* 줄마다 설명하는 문장인 카드(3화): 이름표 아래에 왼쪽부터 쓰고, 바로 밑에 뜻을 작게 둔다 */
-.levels.prose div { display: block; padding: 12px 0 13px; }
-.levels.prose dd { margin: 3px 0 0; font-size: 15.5px; font-weight: 650; line-height: 1.5; letter-spacing: -.03em; text-wrap: pretty; }
-.levels.prose .mean { margin-top: 4px; font-size: 12.5px; font-weight: 400; letter-spacing: -.005em; color: var(--on-paper-2); }
-.next-story { margin: 0 0 6px; }
+/* 오늘 기록: 위 3할에는 마지막 장면의 사진을 그대로 남기고, 그 아래 검은 자리에 회차 제목과 기록을 뜬 판 없이 적는다. 해낸 일은 한 일 자체를 크게, 이름표를 작게 둔다.
+   12-17과 12-19 맹검이 「반투명 판 속의 표」, 「설정 화면 같은 체크 목록」, 「같은 제목이 세 번」, 「흐린 갈색 바탕이라 이 화의 장면이 남지 않는다」를 짚었다([C016] [C017]). 글과 차례는 그대로다.
+   밀어 올린 글은 사진에 닿기 전에 흐려진다(아래 mask). 검은 자리는 판의 윗선을 따라다녀, 글이 짧은 화에서도 제목이 사진의 얼굴을 덮지 않는다 */
+.story .dock:has(.today) { max-height: 69%; }
+.story .dock:has(.today)::before { content: ''; position: absolute; z-index: -1; inset: -86px -12px calc(0px - var(--dock-gap)); pointer-events: none; background: linear-gradient(180deg, rgba(9,9,11,0), rgba(9,9,11,.62) 84px, rgba(9,9,11,.94) 148px, #09090b 192px); }
+.story .panel:has(> .today) { padding: 0 8px; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-mask-image: linear-gradient(180deg, transparent 4px, #000 44px); mask-image: linear-gradient(180deg, transparent 4px, #000 44px); }
+.today { padding-top: 46px; }
+.story .today > .k { gap: 0; margin: 0; font-size: 0; letter-spacing: 0; } /* 「Today」는 위 띠의 「오늘 기록」과 같은 말이라 글자를 접고, 회차 제목만 세운다 */
+.story .today > .k b { font: 800 40px/1.1 var(--sans); letter-spacing: -.045em; color: #fff; text-wrap: balance; }
+html[lang="ko"] .story .today > .k b { letter-spacing: -.055em; }
+.today > h2 { position: absolute; margin: 0; opacity: 0; pointer-events: none; } /* 위 띠에 이미 있는 이름이라 읽어 주는 도구에만 남긴다 */
+.today-log { list-style: none; display: grid; gap: 17px; margin: 22px 0 0; padding: 0; }
+.today-log li { display: flex; gap: 13px; }
+.today-log b { display: block; font-size: 12.5px; font-weight: 500; line-height: 1.45; letter-spacing: -.01em; color: rgba(244,245,248,.62); }
+.today-log p { margin: 2px 0 0; font-size: 16px; font-weight: 650; line-height: 1.45; letter-spacing: -.02em; color: #fff; text-wrap: pretty; }
+html[lang="ko"] .today-log p, .today-log p:lang(ko) { letter-spacing: -.03em; }
+.today-log p + p { margin-top: 3px; font-size: 13px; font-weight: 400; letter-spacing: -.01em; color: rgba(244,245,248,.62); }
+.today-log li:has(.tick:not(.on)) p { color: rgba(244,245,248,.62); }
+/* 끝 화면의 표시는 흰색 하나: 체크는 흰 동그라미에 검은 표다. 파랑과 보라 그러데이션을 걷는다(12-19 맹검 [C016] [C018] 「제각각인 강조」) */
+.story .today-log .tick.on { background: #f4f5f8; }
+.story .today-log .tick.on::after { border-color: #0a0a0a; }
+/* 네 가지 높이: 아래로 갈수록 높은 말. 흰 카드도 줄마다 그은 선도 없이, 이름표 한 칸과 글 한 칸으로 나눈다(12-19 맹검 [C016] 「반투명 판 속 흰 활동지 카드」) */
+.levels { margin: 34px 0 0; padding: 28px 0 0; border-top: 1px solid rgba(255,255,255,.16); color: var(--ink); }
+.levels h3 { margin: 0 0 18px; font-size: 21px; font-weight: 800; line-height: 1.3; letter-spacing: -.045em; text-wrap: balance; }
+.levels dl { display: grid; grid-template-columns: fit-content(34%) minmax(0, 1fr); gap: 14px 16px; margin: 0; }
+.levels div { display: grid; grid-template-columns: minmax(0, 34%) minmax(0, 1fr); grid-template-columns: subgrid; column-gap: inherit; grid-column: 1 / -1; align-items: baseline; } /* 앞의 고정 칸은 subgrid가 없는 옛 브라우저 몫이다 */
+.levels dt { font-size: 13px; line-height: 1.5; color: rgba(244,245,248,.62); }
+.levels dd { grid-column: 2; margin: 0; font-size: 17px; font-weight: 750; line-height: 1.45; letter-spacing: -.035em; }
+/* 줄마다 설명하는 문장인 카드(3화): 글 칸에 우리말을 쓰고 바로 밑에 뜻을 작게 둔다 */
+.levels.prose dl { row-gap: 20px; }
+.levels.prose dd { font-size: 15.5px; font-weight: 650; line-height: 1.5; letter-spacing: -.03em; white-space: pre-line; overflow-wrap: anywhere; } /* 규칙과 예문이 줄로 나뉜다(_src/content-ep03.mjs byClause) */
+.levels.prose .mean { margin-top: 4px; white-space: normal; text-wrap: pretty; font-size: 12.5px; font-weight: 400; line-height: 1.5; letter-spacing: -.005em; color: rgba(244,245,248,.6); }
+.next-story { margin: 32px 0 0; padding: 28px 0 10px; border-top: 1px solid rgba(255,255,255,.16); }
 .next-story img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 30%; margin-bottom: 12px; }
-.next-story .strong { margin: 0 0 4px; font-size: 18px; letter-spacing: -.035em; }
+.next-story .strong { margin: 0 0 6px; font-size: 24px; font-weight: 800; line-height: 1.25; letter-spacing: -.05em; }
 .next-story .fine { font-size: 13.5px; line-height: 1.55; color: var(--dim); }
 /* 「좋아요」는 글을 덮지 않는다: 판 바로 위의 사진에 두고, 판이 위 띠까지 차오르면 진행 띠 위에 둔다(1화는 늘 같은 높이라 긴 판의 글을 잠깐 덮는다) */
 .story .app { --win-top: min(36%, max(calc(var(--layer-top) - 42px), calc(100% - var(--dock-gap) - var(--dock-h, 80px) - 56px))); }
 .story .win { top: var(--win-top); }
 .story .spark { top: calc(var(--win-top) + 21px) !important; }
-/* 저장 결과와 단추 하나: 기록이 길어도 늘 보이게 판 바닥에 붙인다 */
-.save-row { position: sticky; z-index: 1; bottom: -15px; display: grid; gap: 8px; margin: 12px -15px -15px; padding: 12px 15px 15px; border-top: 1px solid rgba(255,255,255,.12); background: #131318; }
+/* 저장 결과와 단추 하나: 기록이 길어도 늘 보이게 바닥에 붙인다. 밀려 내려간 글은 단추 줄 위에서 잘리지 않고 흐려지며 들어간다: 아래에 더 있다는 표시다(12-19 맹검 [C018]) */
+.save-row { position: sticky; z-index: 1; bottom: 0; display: grid; gap: 10px; margin: 14px -8px 0; padding: 6px 8px 2px; background: #09090b; }
+.save-row::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 44px; pointer-events: none; background: linear-gradient(180deg, rgba(9,9,11,0), #09090b); }
 .save-row p { margin: 0; text-align: center; }
 .save-row .lead { color: var(--ink); font-weight: 650; }
 .save-row .pill { width: 100%; }
@@ -198,4 +264,21 @@ html[lang="mn"] .story .levels h3, html[lang="mn"] .story .save-row .lead { font
   .story { --layer-top: calc(max(14px, env(safe-area-inset-top)) + 70px); }
   .paper { padding: 32px 18px 22px; }
   .paper .title .ko { font-size: 20px; }
+  .story .subs .told { font-size: 16px; }
+  .story .subs .told:lang(ko) { font-size: 17.5px; }
+  .story .today > .k b { font-size: 32px; }
+  .levels dl { column-gap: 12px; }
+  .levels.prose dd { font-size: 14px; } /* 「-아/어 주시겠어요?」를 써요」가 세 언어 모두 한 줄에 들어온다 */
+}
+/* 가로로 눕힌 휴대폰의 끝 화면: 낮은 화면에서는 사진이 얼굴 없이 잘리고 글 자리도 모자라, 사진을 흐리게 가라앉히고 글에 자리를 다 준다 */
+@media (max-height: 520px) {
+  .story .app:has(.today) .shot { filter: blur(22px) brightness(.36); scale: 1.12; }
+  .story .dock:has(.today) { max-height: calc(100% - 96px); }
+  .story .dock:has(.today)::before { display: none; }
+  .story .panel:has(> .today) { -webkit-mask-image: linear-gradient(180deg, transparent, #000 14px); mask-image: linear-gradient(180deg, transparent, #000 14px); }
+  .today { padding-top: 15px; }
+  .story .today > .k b { font-size: 30px; }
+  .today-log { margin-top: 14px; }
+  .save-row { margin-top: 4px; }
+  .save-row::before { height: 22px; }
 }

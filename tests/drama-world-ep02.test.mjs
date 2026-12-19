@@ -267,7 +267,8 @@ function missingIn(dir) {
   const missing = [];
   for (const name of fs.readdirSync(dir, { recursive: true }).map((n) => String(n).replaceAll('\\', '/')).filter((n) => /\.(?:mjs|css)$/.test(n))) {
     const body = fs.readFileSync(path.join(dir, name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    const found = name.endsWith('.css') ? body.matchAll(/url\(\s*['"]?([^'")]+)/g) : body.matchAll(/['"`](\.{1,2}\/[^'"`\s]+)['"`]/g);
+    // CSS는 공개 빌드(build-world-app-public.mjs place)와 같이 data:, http(s):, # 주소를 파일로 치지 않는다(3화 쪽지 종이 결이 data: 그림이다)
+    const found = name.endsWith('.css') ? body.matchAll(/url\(\s*['"]?((?!data:|https?:|#)[^'")]+)/g) : body.matchAll(/['"`](\.{1,2}\/[^'"`\s]+)['"`]/g);
     for (const [, address] of found) {
       const clean = address.split('?')[0], cut = clean.indexOf('${');
       const at = path.join(dir, path.dirname(name), cut < 0 ? clean : clean.slice(0, clean.lastIndexOf('/', cut)));

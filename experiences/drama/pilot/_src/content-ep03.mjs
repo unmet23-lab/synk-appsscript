@@ -53,14 +53,14 @@ const TEXT = {
  'scene-4.place': ['밤, 학교 안 연습실', 'Night, a practice room on campus'],
  'scene-5.title': ['한 번 더', 'One more time'],
  'scene-5.place': ['이야기가 끝난 뒤', 'After the story'],
- 'menu': ['손님이 고개를 들고 메뉴판 맨 위를 가리킨다. 「아이스 아메리카노」라고 적혀 있다.', 'The customer looks up and points to the very top of the menu. It says "Iced Americano."'],
+ 'menu': ['손님이 고개를 들고 메뉴판 맨 위의 아이스 아메리카노를 가리킨다.', 'The customer looks up and points to the Iced Americano at the very top of the menu.'],
  'queue': ['어느새 줄이 문밖까지 늘어난다.', 'Before you know it, the line stretches out the door.'],
  'cup': ['처음 내린 커피를 건네자, 회장이 말없이 끝까지 다 마시고 빈 컵을 내민다.', 'You hand over the first coffee you\'ve ever made here. Without a word, the club president drinks every last drop and holds out the empty cup.'],
  'jung-in-line': ['줄 가운데에 정 실장이 서 있다. 목에는 오디션 심사위원 출입증이 걸려 있다.', 'Director Jung is standing in the middle of the line, wearing an audition judge\'s pass.'],
  'self.how': ['회장이 하던 대로, 자신 있게', 'Just like the club president, full of confidence'],
  'nod': ['정 실장이 말없이 고개를 아주 조금 끄덕이고 컵을 들고 간다.', 'Without a word, Director Jung gives the tiniest nod and walks off with the cup.'],
  'later': ['한참 뒤. 하린은 연습실에, 나는 앞치마를 맨 채 카페에 있다.', 'Some time later. Harin is at the practice room, and you\'re still at the café in your apron.'],
- 'cat': ['카운터 아래에서 고양이가 느릿느릿 걸어 나온다. 목걸이에 「사장님」이라고 적혀 있다.', 'A cat strolls out from under the counter. The tag on its collar says "사장님" (Boss).'],
+ 'cat': ['카운터 아래에서 고양이가 느릿느릿 걸어 나온다. 이 고양이의 이름이 「사장님」이다.', 'A cat strolls out from under the counter. Its name is "사장님" (Boss).'],
  'fridge-night': ['그날 밤, 기숙사 공용 냉장고. 하린의 반찬 통과 내 요구르트를 한 봉지에 넣고, 하린과 내 것이라는 뜻으로 쪽지를 써 붙인다.', 'That night, at the shared fridge in the dorm. You put Harin\'s side dishes and your yogurt in one bag and stick on a note saying they belong to you and Harin.'],
  'fridge-morning': ['다음 날 아침. 봉지에서 요구르트만 없어졌다.', 'The next morning. Only the yogurt is missing from the bag.'],
  'practice-room.idol': ['밤, 학교 안 빈 연습실. 하린의 사진 속 그 큰 거울 앞에 혼자 서서, 첫 소절을 소리 없이 불러 본다.', 'Night, an empty practice room on campus. Alone in front of the big mirror from Harin\'s photo, you sing the first line without making a sound.'],
@@ -87,10 +87,10 @@ const SCRIPT_EN = {
  'after-who': 'You press the note on firmly and take out your phone. Still no word.',
  'after-thanks': 'You even draw a little yogurt on the note before you stick it up. Then you take out your phone. Still no word.',
  'card.title': 'Who gets the honorifics?',
- 'card.line-1': 'Things don\'t get honorifics. Just say 「커피 나왔습니다」.',
- 'card.line-2': 'Honorifics are for the person who eats or drinks: 「맛있게 드세요.」',
- 'card.line-3': 'To ask for something politely, use 「-아/어 주시겠어요?」, as in 「잠시만 기다려 주시겠어요?」',
- 'card.line-4': '「아아」 is an iced Americano, and 「뜨아」 is a hot one.',
+ 'card.line-1': 'Things don\'t get honorifics.',   // 예문은 바로 위 우리말 줄에 있어 풀이에 다시 적지 않는다(12-19 맹검 [C129])
+ 'card.line-2': 'Honorifics are for the person who eats or drinks.',
+ 'card.line-3': 'This is how you ask politely.',
+ 'card.line-4': '「아아」 is an iced Americano, 「뜨아」 a hot one.',
  'next.title': 'Episode 4: Sick day',
  'next.line': 'It\'s the morning of "tomorrow, three o\'clock," and you\'re burning up with a fever. But at three, you still have to be there.',
 };
@@ -136,6 +136,21 @@ const SPEAKER_LABELS = { seoha: 'Seoha', customer: 'Customer', chair: 'President
 const CARD_DIFFICULTY = 1;
 
 const media = (file) => `media/${file}`;
+
+// 줄이 꺾이는 자리(12-19). 글은 그대로 두고 빈칸의 꼴만 바꾼다. 문장의 첫 낱말이 앞줄 끝에 혼자 남거나(「…케이크 그림. 사장님 / 기분이…」) 짧은 인용이 안에서 갈라지지 않게 한다.
+//   지문     문장마다 새 줄에서 시작한다. 빈칸 둘은 재생기가 빈 조각으로 그리고(story/views.mjs byWord), 그 조각이 줄을 바꾼다(story/story.css .told .w:empty)
+//   설명 카드 마디마다 새 줄(\n)에 두고, 「」 안의 빈칸과 「」 뒤의 조사는 떨어지지 않게 붙인다
+const enclitic = (text) => text.replace(/ (ч|нь|юм|үү|руу)(?=[ .,!?])/gu, '\u00a0$1');   // 몽골어의 뒷말(ч, нь, юм, үү, руу)은 앞말에 붙여 줄 머리에 서지 않게 한다
+const close = (text) => text.replace(/(?<=^| )(\p{Script=Hangul}) (?=\S)/gu, '$1\u00a0').replace(/ (\p{Script=Hangul}{1,2}[.!?])(?= |$)/gu, '\u00a0$1');   // 한국어의 한 글자 낱말(첫, 내, 맨)은 다음 말에, 짧은 끝말(본다, 있다)은 앞말에 붙인다
+const bySentence = (t) => {
+ const split = (text) => text.replace(/([.!?]) (?=\S)/gu, '$1  ');
+ return { ko: close(split(t.ko)), en: split(t.en), mn: enclitic(split(t.mn)) };
+};
+const narrated = (item) => ({ ...item, ...(item.caption && { caption: bySentence(item.caption) }),
+ ...(item.byDream && { byDream: Object.fromEntries(Object.entries(item.byDream).map(([dream, t]) => [dream, bySentence(t)])) }),
+ ...(item.options && { options: item.options.map((o) => ({ ...o, items: o.items.map(narrated) })) }) });
+const keepQuotes = (text) => text.replace(/「[^「」]{1,16}」/gu, (quote) => quote.replaceAll(' ', '\u00a0').replace(/[-\/]/gu, '$&\u2060')).replace(/」(?=\p{Script=Hangul})/gu, '」\u2060');
+const byClause = (text) => keepQuotes(text.replace(/([.!?,]) (?=\S)/gu, '$1\n')).replace(/ (\S{1,3}[.!?])(?=\n|$)/gu, '\u00a0$1');   // 「…를 써요.」의 짧은 끝말이 혼자 떨어지지 않게
 const relatesToKey = (blank, keys) => keys.some((k) => k.word.includes(blank) || blank.includes(k.word) || (k.alts || []).some((a) => blank.includes(a)));
 
 /** 대본과 몽골어 짝으로 강의 원천을 짓는다. 소리와 사진은 모두 있는 것으로 치고 주소를 적으며, 빌드가 아직 없는 것을 null로 바꾼다.
@@ -236,7 +251,8 @@ export function storySource({ script = ep03, mn = EP03_MN, text = TEXT } = {}) {
   if (갈래.length !== 2) throw new Error('고르기의 갈래가 둘이 아니다');
   return { type: 'choice', id: 'choice', question: T('choice.question', 물음), options: ['who', 'thanks'].map((key, i) => {
    if (갈래[i].반응.뜻 !== SCRIPT_EN_REWRITTEN[`after-${key}`]) throw new Error(`대본의 답장 뒤 지문 영어가 바뀌었다: after-${key}. 화면 자막의 영어(SCRIPT_EN)도 다시 옮긴다`);
-   return { id: key, label: T(`choice.${key}`, 갈래[i].고름), items: [
+   const label = T(`choice.${key}`, 갈래[i].고름);
+   return { id: key, label: { ...label, ko: keepQuotes(label.ko).replace(/(고맙다고|사) (?=하고|오라고)/gu, '$1\u00a0') }, items: [
     fridge(`reply-${key}`, { notes: [note(`note-${key}`, 'me', 갈래[i].글)] }),
     { type: 'stage', id: `after-${key}`, caption: T(`after-${key}`, 갈래[i].반응.말) },
    ] };
@@ -282,9 +298,10 @@ export function storySource({ script = ep03, mn = EP03_MN, text = TEXT } = {}) {
   return out;
  }
 
- // 칠판 글은 대본의 배경글 그대로 자막에 옮긴다(장의 「정해진 결정과 어긋나는 곳」 3번).
+ // 칠판은 대본의 배경글을 자막에 옮긴다(장의 「정해진 결정과 어긋나는 곳」 3번). 사진의 칠판에는 글자 대신 분필 그림만 있으므로(12-17 맹검 [C014]),
+ // 자막도 「적혀 있다」고 하지 않고 보이는 그림과 그 뜻을 말한다. 메뉴판과 고양이 목걸이도 같은 까닭으로 글자를 읽어 주지 않는다.
  const board = background(2, '카운터 옆 칠판');
- const chalkboard = () => stage('chalkboard', T('chalkboard', `카운터 옆 칠판에 「${board.글}」라고 적혀 있다.`, `The chalkboard by the counter says, "${board.뜻}"`));
+ const chalkboard = () => stage('chalkboard', T('chalkboard', `칠판에 ${board.그림} 그림. ${board.글}`, `On the chalkboard: ${board.그림뜻}. ${board.뜻}`));
  const shown = shownLines(script);
  const scenes = SCENES.map(({ n, still: number }) => {
   const head = { n, id: `${EPISODE_ID}.${n}`, title: T(`scene-${n}.title`), place: T(`scene-${n}.place`), still: media(stillFile(number)) };
@@ -294,7 +311,7 @@ export function storySource({ script = ep03, mn = EP03_MN, text = TEXT } = {}) {
   }) };
   const items = walk(shown.filter((x) => x.scene === n).map((x) => x.line), n);
   if (n === 1) items.unshift(chalkboard());
-  return { ...head, kind: 'story', items };
+  return { ...head, kind: 'story', items: items.map(narrated) };
  });
 
  const afterDot = (title) => String(title).split(' · ').at(-1);
@@ -313,7 +330,7 @@ export function storySource({ script = ep03, mn = EP03_MN, text = TEXT } = {}) {
   // 카드의 네 줄은 한국어로 쓴 설명이라 뜻을 함께 싣는다. 한국어만 두면 영어와 몽골어 화면에서 무엇을 배웠는지 읽을 수 없다.
   card: { title: T('card.title', script.카드.제목), lines: script.카드.줄.map((line, i) => {
    const t = T(`card.line-${i + 1}`, line);
-   return { text: t.ko, meaning: t.en, meaningMn: t.mn, to: T(`card.${['thing', 'person', 'ask', 'short'][i]}`) };
+   return { text: byClause(t.ko), meaning: keepQuotes(t.en), meaningMn: t.mn, to: T(`card.${['thing', 'person', 'ask', 'short'][i]}`) };
   }) },
   next: { title: T('next.title', script.예고.제목.replace(' · ', ', ')), line: T('next.line', script.예고.한줄), image: null },
   assets: { poster: media(stillFile('01')), backdrop: media(BACKDROP.file) },

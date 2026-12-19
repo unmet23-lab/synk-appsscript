@@ -73,23 +73,23 @@ describe('3화 재생기', { concurrency: 3 }, () => {
       assert.ok(calls_.length >= 2 && calls_.every((text) => /밥부터|자리가 났어요/u.test(text)), `통화 중이라고 적힌 자막 ${calls_}`);
       // 빈 연습실의 지문은 첫 오디션의 꿈대로다
       const room = item('practice-room').byDream;
-      assert.ok(told(seen).includes(room[dream].ko) && !told(seen).includes(room[dream === 'idol' ? 'actor' : 'idol'].ko));
+      assert.ok(told(seen).includes(flat([room[dream].ko])) && !told(seen).includes(flat([room[dream === 'idol' ? 'actor' : 'idol'].ko])));
       // 냉장고: 쪽지가 하나씩 늘고, 빨간 줄은 옆방이 고친 뒤부터 「꺼」 한 글자에만 있고, 고르는 동안에도 쪽지가 보인다
       const [first, reply] = [item('fridge-notes'), items(3).at(-1).options.find((o) => o.id === pick).items];
       const notes = [['me', first.notes[0].text], ['neighbor', item('fridge-answer').notes[0].text], ['me', reply[0].notes[0].text]];
       assert.deepEqual(boards.map((b) => [b.notes.length, b.gos, b.pen.join('')]), [[1, 0, ''], [2, 0, '꺼'], [2, 2, '꺼'], [3, 0, '꺼']]);
       assert.deepEqual(boards.at(-1).notes, notes);
       assert.ok(boards.every((b) => b.sign === first.door.text));
-      assert.ok(told(seen).includes(reply[1].caption.ko));
+      assert.ok(told(seen).includes(flat([reply[1].caption.ko])));
       const other = items(3).at(-1).options.find((o) => o.id !== pick).items;
-      assert.ok(!told(seen).includes(other[1].caption.ko) && !seen['.fridge .ko'].includes(other[0].notes[0].text), '고르지 않은 답장이 나왔다');
+      assert.ok(!told(seen).includes(flat([other[1].caption.ko])) && !seen['.fridge .ko'].includes(other[0].notes[0].text), '고르지 않은 답장이 나왔다');
       assert.ok(seen['.bubble .ko'].includes(item('chat-mirror').messages[0].text));
       assert.deepEqual(tags(seen), ['EP.03', 'EP.03 Scene 1', 'EP.03 Scene 2', 'EP.03 Scene 3', 'EP.03 Scene 4', 'EP.03 Scene 5', 'EP.03 Today']);
       assert.ok(!/사라|SARA|몽골/u.test(JSON.stringify([calls, stage.takes, records])), '이름이나 나라가 나갔다');
       // 끝 화면: 높이는 네 줄과 4화 예고가 있고, 「내 길로」 하나로 닫고, 저절로 넘어가지 않는다
       await stage.waitFor((now) => now.gos.includes('road'));
       const end = await stage.frame.locator('.today').innerText();
-      for (const text of [...lesson.card.lines.map((x) => x.text), lesson.next.title.ko, lesson.next.line.ko]) assert.ok(flat([end]).includes(text), text);
+      for (const text of [...lesson.card.lines.map((x) => x.text), lesson.next.title.ko, lesson.next.line.ko]) assert.ok(flat([end]).includes(flat([text])), text);
       await new Promise((res) => { setTimeout(res, 2000); });
       const still = await stage.look();
       assert.deepEqual([still.wrap, still.gos, roads], [true, ['road'], 0]);
@@ -357,15 +357,27 @@ describe('3화 재생기', { concurrency: 3 }, () => {
             const range = document.createRange();
             range.selectNodeContents(span);
             const text = range.getBoundingClientRect(), room = tools.getBoundingClientRect().left - 8, box = top.getBoundingClientRect(), c = chip.getBoundingClientRect();
-            return { name: `${no} ${name}`, slack: room - text.right, cut: span.scrollWidth > span.clientWidth + 1, band: box.bottom, chip: [Math.round(c.top), Math.round(innerWidth - c.right)], below: text.bottom <= document.querySelector('#prog').getBoundingClientRect().top };
+            // 12-19부터 진행 띠는 맨 위 가장자리에 있다. 두 줄이 된 이름도 그 아래에서 시작해 띠에 닿지 않아야 한다
+            return { name: `${no} ${name}`, slack: room - text.right, cut: span.scrollWidth > span.clientWidth + 1, band: box.bottom, chip: [Math.round(c.top), Math.round(innerWidth - c.right)], clear: text.top >= document.querySelector('#prog').getBoundingClientRect().bottom };
           });
         }, { names, font });
         for (const x of rows) {
           assert.ok(x.slack >= 10 && !x.cut, `${lang} ${font ?? '이 PC 글꼴'} 「${x.name}」 여유 ${x.slack.toFixed(1)}px${x.cut ? ' 잘림' : ''}`);
-          assert.ok(x.band <= 67.5 + 14 && x.below, `「${x.name}」에서 위 띠가 높아졌다 ${JSON.stringify(x)}`);
+          assert.ok(x.band <= 67.5 + 14 && x.clear, `「${x.name}」에서 위 띠가 높아졌거나 이름이 진행 띠에 닿는다 ${JSON.stringify(x)}`);
         }
         assert.equal(new Set(rows.map((x) => String(x.chip))).size, 1, '이름에 따라 언어 단추가 움직인다');
       }
+      // 언어 단추와 그 아래 「내 말 글로 보기」는 8px 떨어져 있다. 누르는 자리는 그 한가운데에서 나뉘어, 언어 단추 바로 아래를 눌러도 다른 단추가 눌리지 않는다(12-19 교차 검수 A1)
+      const taps = await stage.frame.evaluate(() => {
+        const lang = document.querySelector('#langBtn'), note = document.querySelector('#analysisChip');
+        Object.assign(note, { hidden: false, disabled: false });
+        note.textContent ||= 'Aa';
+        const a = lang.getBoundingClientRect(), b = note.getBoundingClientRect(), hit = (y) => document.elementFromPoint(a.right - 6, y)?.id;
+        const tall = (id) => Array.from({ length: 120 }, (_, y) => hit(y + .5)).filter((x) => x === id).length;
+        return { near: [hit(a.bottom + 3), hit(b.top - 3)], lang: tall('langBtn'), note: tall('analysisChip') };
+      });
+      assert.deepEqual(taps.near, ['langBtn', 'analysisChip'], JSON.stringify(taps));
+      assert.ok(taps.lang >= 43 && taps.note >= 24, `누르는 자리가 낮다 ${JSON.stringify(taps)}`);   // 320 너비의 첫 화면은 아래 판이 높아 글로 보기의 아래쪽 몇 px이 판에 든다
       await close(stage);
     }
   });
