@@ -74,7 +74,15 @@
       "youtube": "게시/판본/NP/원고_youtube.json"
     },
     "RU": {
-      "rutube": "게시/판본/RU/원고_rutube.json"
+      "rutube": "게시/판본/RU/원고_rutube.json",
+      "vk": "게시/판본/RU/원고_vk.json"
+    },
+    "CN": {
+      "douyin": "게시/판본/CN/원고_douyin.json",
+      "xiaohongshu": "게시/판본/CN/원고_xiaohongshu.json"
+    },
+    "MM": {
+      "tiktok": "게시/판본/MM/원고_tiktok.json"
     }
   },
   "인사": {
