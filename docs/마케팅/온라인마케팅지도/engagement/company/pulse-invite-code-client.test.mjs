@@ -53,6 +53,12 @@ test('카톡 「크몽 주문 확인」: 코드와 https 없는 앱 주소를 �
   assert.doesNotMatch(progress,/K7M3/,progress);
   assert.equal(progress.split('#invite=abc').length-1,1,'링크는 틀이 부른 자리에만 한 번');
   assert.match(progress,/신작 \{code\} \{link\}/,'이름은 글 그대로 남는다');
+  // 빈 링크를 지운 자리에서 이어진 글이 코드 자리가 되지 않는다 — 바꾼 결과는 다시 읽지 않는다(12-19 검수 1219b GA1).
+  assert.equal(renderKakaoMessage('nudge',{title:'합성',studio:{request:{}}},{templates:{nudge:'안내 {co{link}de}'},inviteCode:'K7M3-Q9X2-HT4P'}),'안내 {code}');
+  // 번호 · 링크가 있고 없을 때의 말 바꿈은 그대로다.
+  const tpl={nudge:'접수 번호 ({number}) · 접수 번호 {number}을 적어 주세요\n아래 전용 링크에서\n{link}'},withNumber=number=>({title:'합성',studio:{request:{number}}});
+  assert.equal(renderKakaoMessage('nudge',withNumber('P-1'),{templates:tpl,inviteUrl:'https://x.test/a'}),'접수 번호 (P-1) · 접수 번호 P-1을 적어 주세요\n아래 전용 링크에서\nhttps://x.test/a');
+  assert.equal(renderKakaoMessage('nudge',withNumber(''),{templates:tpl}),'접수 번호 · 접수 번호를 적어 주세요\n받으신 전용 링크에서');
   const kmong=renderKakaoMessage('kmong',curly,{inviteCode:'K7M3-Q9X2-HT4P'});
   assert.equal(kmong.split('K7M3-Q9X2-HT4P').length-1,1,'틀이 부른 자리에만 한 번');
   assert.equal(recommendedKakaoStage('write',{prepaid:true}),'kmong');

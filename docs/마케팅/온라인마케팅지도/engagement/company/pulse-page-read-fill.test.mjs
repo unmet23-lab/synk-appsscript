@@ -60,6 +60,15 @@ test('종류를 바꿔도 다른 종류의 칸에 남은 사진은 자료 장에
     assert.doesNotMatch(m.form.innerHTML,/data-slot-id="front"/,'마지막 사진을 지우면 다른 종류의 칸은 장에서 빠진다(12-19 검수 GA5)');
     assert.deepEqual(answers.slots.front?.files||[],[]);
   });
+  // 글을 적는 중 늦게 받은 읽기가 다른 종류 칸의 마지막 사진을 먼저 비우면 화면에는 옛 줄만 남는다. 그 옛 단추를 눌러도 칸이 빠지고, 이미 없는 사진을 다시 지우거나 올리지 않는다(12-19 검수 1219b GA1).
+  for(const what of ['removefile','retryfile'])await withFlow(async mount=>{
+    const removed=[],answers=fresh({name:'합성 카페',kind:'place',package:'s15',channels:['shorts'],slots:{front:{files:[{id:'p1',fileName:'page-1.png',mimeType:'image/png',byteSize:10,source:'page',preview:'blob:p1'}]}}});
+    const m=mount(answers,{step:'files',canRead:()=>false,remove:id=>{removed.push(id);return Promise.resolve();}});
+    const key=m.form.innerHTML.match(/data-do="removefile" data-slot-id="front" data-at="0" data-key="([^"]+)"/)?.[1];assert.ok(key);
+    answers.slots.front.files=[];assert.match(m.form.innerHTML,/data-slot-id="front"/,'화면에는 옛 줄이 남아 있다');
+    m.click(what,{slotId:'front',at:'0',key});await settled();
+    assert.doesNotMatch(m.form.innerHTML,/data-slot-id="front"|data-slot="front"/,what+': 옛 단추를 눌러도 없는 칸은 장에서 빠진다');assert.deepEqual(removed,[],'없는 사진을 서버에서 지우지 않는다');
+  });
 });
 
 test('빈 칸만 채운다: 이름 · 특징 · 한마디 · 종류 · 행동, 그리고 비어 있는 올릴 곳과 구성은 갈래 추천으로',()=>{

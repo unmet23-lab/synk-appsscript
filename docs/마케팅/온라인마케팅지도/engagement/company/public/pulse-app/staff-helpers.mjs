@@ -95,13 +95,15 @@ export function renderKakaoMessage(stageKey,project,{templates=null,inviteUrl=''
   const number=String(r.number||'').trim();
   const link=String(inviteUrl||'').trim(),code=String(inviteCode||'').trim();
   if(raw.includes('{code}')&&!code)return '';
-  // 번호 · 링크가 없을 때의 말 바꿈은 틀에만 한다. 그다음 칸을 한 번에 채워, 손님 이름이나 프로젝트 이름에 든 {code} · {link} 같은 글이
-  // 초대코드나 링크로 바뀌지 않게 한다(12-19 검수 GA2 — 틀에 없는 열쇠가 문구에 실리지 않는다).
-  let tpl=raw;
-  if(!number)tpl=tpl.replace(/접수\s*번호\s*\(\{number\}\)/g,'접수 번호').replace(/접수\s*번호\s*\{number\}[을를]?/g,'접수 번호를').replaceAll('{number}','접수 번호');
-  if(!link)tpl=tpl.replaceAll('아래 전용 링크에서','받으신 전용 링크에서').replace(/\n?\{link\}/g,'');
-  const values={customer,title,code,...(number?{number}:{}),...(link?{link}:{})};
-  return tpl.replace(/\{(customer|title|code|number|link)\}/g,(slot,key)=>Object.hasOwn(values,key)?values[key]:slot).trim();
+  // 번호 · 링크가 없을 때의 말 바꿈과 칸 채우기를 틀 위에서 한 번에 한다. 바꾼 결과는 다시 읽지 않아, 손님 이름이나 프로젝트 이름에 든 {code} · {link} 같은 글도,
+  // 빈 링크를 지운 자리에서 이어진 글도 초대코드나 링크로 바뀌지 않는다(12-19 검수 GA2 · 1219b GA1 — 틀에 없는 열쇠가 문구에 실리지 않는다).
+  const values={customer,title,code,number,link};
+  return raw.replace(/(접수\s*번호\s*)(?:\(\{number\}\)|\{number\}([을를]?))|아래 전용 링크에서|(\n?)\{link\}|\{(customer|title|code|number)\}/g,(slot,lead,josa,gap,key)=>{
+    if(lead!==undefined)return number?slot.replace('{number}',()=>number):josa===undefined?'접수 번호':'접수 번호를';
+    if(gap!==undefined)return link?gap+link:'';
+    if(key)return key==='number'&&!number?'접수 번호':values[key];
+    return link?slot:'받으신 전용 링크에서';
+  }).trim();
 }
 
 export function autoDraftAskItems(checks=[]){

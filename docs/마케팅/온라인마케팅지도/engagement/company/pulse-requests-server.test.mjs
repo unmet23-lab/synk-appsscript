@@ -336,7 +336,7 @@ test('staff confirm, ask, draft round and customer approval move the project on'
   const media=await f.staff('/api/client-projects/'+id+'/studio');row=media.data.project;
   await act({action:'save_scene',title:'컷 1',description:'벤치 위 캔',narration:'',screenText:'다섯 가지 맛, 톡.',duration:3,visibility:'customer'});
   // 첫 영상 판은 손님이 방향을 고른 뒤에만 보낸다(12-19 검수 GA1): 방향 없이 보내면 409.
-  assert.match(JSON.stringify((await f.staff('/api/client-projects/'+id+'/studio',{body:{revision:row.revision,action:'send_draft',oneLine:'한 줄',note:''}})).data),/방향을 먼저 정해 주세요/);
+  const noDirection=await f.staff('/api/client-projects/'+id+'/studio',{body:{revision:row.revision,action:'send_draft',oneLine:'한 줄',note:''}});assert.equal(noDirection.status,409);assert.match(JSON.stringify(noDirection.data),/방향을 먼저 정해 주세요/);
   const picture=async name=>{const result=await f.staff(`/api/client-projects/${id}/studio/media`,{raw:png,headers:{'Content-Type':'image/png','X-File-Name':encodeURIComponent(name),'X-Project-Revision':String(row.revision)}});assert.equal(result.status,201,JSON.stringify(result.data));row=result.data.project;return result.data.asset.id;};
   const pick=(assetId,name)=>({name,sentence:'캔 따는 소리 한 번에 맛이 바뀌어요.',flow:[{at:'0:00',text:'벤치 위 캔'}],why:'다섯 가지 맛이 한 번에 보여요.',assetId,recommended:name==='가'});
   const due=new Date(Date.now()+10*864e5).toISOString().slice(0,10);

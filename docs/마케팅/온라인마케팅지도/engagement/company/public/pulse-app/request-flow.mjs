@@ -862,7 +862,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     // 사진 줄의 단추는 순번이 아니라 그 파일의 열쇠(data-key)로 찾는다. 글을 적는 중 늦게 받은 읽기로 칸의 파일이 바뀌고 줄은 옛 모양이면,
     // 옛 단추가 다른 파일(손님이 올린 사진)을 지우거나 다시 올리지 않게 — 찾지 못하면 줄만 다시 그린다(상세페이지 읽기 검수 GA1).
     async retryfile(el){
-      const id=el.dataset.slotId,state=a.slots[id],file=state?.files?.find(item=>fileKey(item)===el.dataset.key),slot=slotOf(id),held=file&&retryable.get(file);if(!file&&slot){redrawSlot(slot);return;}if(!held||!slot||file.uploading)return;
+      const id=el.dataset.slotId,state=a.slots[id],file=state?.files?.find(item=>fileKey(item)===el.dataset.key),slot=slotOf(id),held=file&&retryable.get(file);if(!slot){clearGoneSlot();return;}if(!file){redrawSlot(slot);return;}if(!held||file.uploading)return;
       delete file.error;file.uploading=true;file.progress=0;redrawSlot(slot);updateSlotStatus(id);
       await uploadEntry(id,file,held);
       if(!state.files.includes(file))return;
@@ -874,13 +874,12 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
       if(lost&&box){if(retryable.has(file))box.querySelector(`[data-do="retryfile"][data-key="${fileKey(file)}"]`)?.focus({preventScroll:true});else{const status=box.querySelector(`[data-status="${slot.id}"]`);if(status){status.setAttribute('tabindex','-1');status.focus({preventScroll:true});}}}
     },
     async removefile(el){
-      const id=el.dataset.slotId,state=a.slots[id],file=state?.files?.find(item=>fileKey(item)===el.dataset.key),slot=slotOf(id);if(!file&&slot){redrawSlot(slot);return;}if(!file||!slot)return;
+      const id=el.dataset.slotId,state=a.slots[id],file=state?.files?.find(item=>fileKey(item)===el.dataset.key),slot=slotOf(id);if(!slot){clearGoneSlot();return;}if(!file){redrawSlot(slot);return;}
       el.disabled=true;
       try{if(file.id&&!file.error)await backend.remove?.(file.id);}
       catch(error){el.disabled=false;showError(error.message||t('지우지 못했어요. 다시 시도해 주세요.'));return;}
       const at=state.files.indexOf(file);if(at>=0)state.files.splice(at,1);if(file.preview?.startsWith('blob:')){URL.revokeObjectURL(file.preview);blobs.delete(file.preview);}
-      // 종류를 바꾼 뒤 남은 다른 종류 칸(slotsShown의 덧칸)은 마지막 사진을 지우면 장에서 빠진다 — 칸만 다시 그리면 받을 곳 없는 업로드 칸이 남는다(12-19 검수 GA5).
-      if(!slotOf(slot.id)){renderSlate();saved();if(step().id==='files'){if(!busy)render(0,{focus:false});renderMonitor('files');}return;}
+      if(!slotOf(slot.id)){clearGoneSlot();saved();return;}
       redrawSlot(slot);renderSlate();saved();if(step().id==='files')renderMonitor('files');if(slot.persona)showChoice();
     },
   };
@@ -938,7 +937,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   }
   function updateSlotStatus(id){const box=form.querySelector(`[data-status="${id}"]`),slot=slotOf(id);if(box&&slot)box.innerHTML=slotStatus(a,slot);updateNext();}
   async function addFiles(id,list){
-    const slot=slotOf(id);if(!slot)return;const state=a.slots[id]||(a.slots[id]={files:[]});
+    const slot=slotOf(id);if(!slot){clearGoneSlot();return;}const state=a.slots[id]||(a.slots[id]={files:[]});
     const shown=new Set([...slotsShown(a),...(a.modelChoice==='custom'?PERSONA_SLOTS:[])].map(item=>item.id));
     for(const file of list){
       const twin=Object.entries(a.slots).find(([key,other])=>shown.has(key)&&(other.files||[]).some(item=>!item.error&&item.fileName===file.name&&item.byteSize===file.size));
@@ -966,6 +965,13 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(step().id!=='files')return;
     slotsFor(a.kind).filter(slot=>slot.need&&slot.kind==='photo').forEach(redrawSlot);
     updateNext();
+  }
+  // 종류를 바꾼 뒤 남은 다른 종류 칸(slotsShown의 덧칸)은 마지막 사진이 빠지면 없는 칸이다. 칸만 다시 그리면 받을 곳 없는 업로드 칸이 남으므로 장을 다시 그려 뺀다 —
+  // 마지막 사진을 지웠을 때, 그리고 글을 적는 중 늦게 받은 읽기가 먼저 비워 화면에 옛 줄만 남았을 때(지우기 · 다시 올리기 · 파일 놓기)에 쓴다(12-19 검수 GA5).
+  function clearGoneSlot(){
+    renderSlate();if(step().id!=='files')return;
+    if(!busy)render(0,{focus:false});renderMonitor('files');
+    const at=document.activeElement,status=!at||at===document.body?form.querySelector('[data-status]'):null;if(status){status.setAttribute('tabindex','-1');status.focus({preventScroll:true});}
   }
   function redrawSlot(slot){
     const old=form.querySelector(`[data-slot="${slot.id}"]`);if(!old)return;
