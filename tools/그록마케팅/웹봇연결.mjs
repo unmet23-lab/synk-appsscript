@@ -8,6 +8,7 @@ import {radar} from './인계자료.mjs';
 import {readJson,feedback,learn,previous} from './성과.mjs';
 import {seoul} from './선별.mjs';
 import {sources} from './웹봇읽기.mjs';
+import {section,archive} from './발견실험.mjs';
 import {readWeb} from './웹봇호출.mjs';
 import {compose,checkSource,validateBatch} from './웹봇검증.mjs';
 import {report} from './웹봇보고.mjs';
@@ -61,9 +62,11 @@ export async function connect({root=home,day=seoul(),run='daily',receive=readWeb
       if(r?.schema!=='synk-brief-v1'||r.run!==run||r.day!==day||r.desk!==desk||
         !Array.isArray(r.items)||r.items.length>sources[desk].limit)continue;
       cache.input[desk]=validateBatch(r.items,desk,day);
+      if(run==='daily')cache.input[desk].experiment=section(r.experiment);
     }
     save(cacheFile,cache);
   }
+  if(run==='daily')archive(dir,day,cache.input,save);
   const received={},invalid={},checks={},checked=[];
   for(const desk of desks){
     const item=cache.input[desk];
@@ -126,9 +129,36 @@ export async function recoverDay({root=home,day=seoul(),reports,read,now=Date.no
   return restored;
 }
 
+// 기존 일일 보고서를 다시 작성하지 않는다. 동일한 날짜와 같은 항목일 때 빠진 실험 절만 채운다.
+export async function completeIdeas({root=home,day=seoul(),receive=readWeb}={}){
+  const folder=path.join(root,day),batch=path.join(folder,'발견안.json');
+  const done=readJson(path.join(folder,'결과.json'));
+  if(!done.done||done.run!=='daily'||done.day!==day)throw Error('일일 결과 확인');
+  const prior=optional(batch,{day,ideas:{}});
+  if(prior.day!==day)throw Error('발견 기준일 확인');
+  const input=Object.fromEntries(desks.map(d=>[d,{experiment:section(prior.ideas[d])}]));
+  const needed=desks.filter(d=>!input[d].experiment);
+  const reports=needed.length?await receive({day,run:'daily',needed}):{};
+  for(const desk of needed){
+    const r=reports?.[desk];
+    if(r?.day!==day||r.desk!==desk||r.run!=='daily'||r.schema!=='synk-brief-v1'||!Array.isArray(r.items)||
+       r.items.length!==done.received[desk]||r.items.length>sources[desk].limit)continue;
+    const {cards}=validateBatch(r.items,desk,day);
+    const original=done.cards.filter(x=>x.desk===desk);
+    if(cards.length!==original.length||!original.every(a=>cards.some(b=>a.id===b.id&&a.evidence===b.evidence&&a.idea===b.idea&&a.deadline===b.deadline)))continue;
+    input[desk].experiment=section(r.experiment);
+  }
+  if(needed.length)archive(folder,day,input,save);
+  return desks.filter(k=>!input[k].experiment);
+}
+
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const flag=process.argv[2];
-  if(!['--실행','--연동시험'].includes(flag)||process.argv.length!==3){
+  if(flag==='--발견보완'&&process.argv.length===3){
+    const missing=await completeIdeas();
+    console.log(JSON.stringify({누락:missing}));
+    if(missing.length)process.exitCode=1;
+  }else if(!['--실행','--연동시험'].includes(flag)||process.argv.length!==3){
     console.log('node tools/그록마케팅/웹봇연결.mjs --실행 또는 --연동시험');
     process.exitCode=2;
   }else try{

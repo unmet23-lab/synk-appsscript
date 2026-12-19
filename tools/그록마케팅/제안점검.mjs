@@ -28,8 +28,14 @@ export function assess(context,result,answer){
   const advice=active.map(x=>x[3]).join(' → ')||'계정별 반응과 기획 보류 사유 확인';
   const missed=check?active.filter(x=>!x[2].test(check.advice)).map(x=>x[0]):null;
   const hold=!idea?null:duplicate?'기획 중복':risky?'표현과 사용 권한':wrong?'담당 채널':null;
-  return {local,hold,reason,check,advice,active:active.map(x=>x[0]),missed,verdict:
-    local==='보류'||!idea?local:!check||check.verdict==='대상없음'?'별도 검토':wrong&&check.verdict==='검토'?'수정':check.verdict};
+  // 마케팅 실험에 대한 참고 의견과 실제 권리·고객 위험을 구분한다. 원래 의견은 비교 기록에 보존한다.
+  const objection=check?.reason||'';
+  const specific=/브랜드|신뢰|스팸|약관|정책|단정|오해|표절|위반|위험|저작권|상표|도용|개인정보|초상권|동의|무단|사칭|위장|기만|허위|과장|오인|권리|라이선스|사용\s*권한|금지|민원|고객\s*불만|실제\s*중복|채널\s*불일치|이번\s*(?:안|제안|시연|실험)/.test(objection);
+  const unrelated=/해외\s*영상|다른\s*(?:공고|후보)|조건\s*보류\s*\d|비용\s*미확인\s*\d|(?:문의|회신|실적|계약)(?:가|이|는|은)?\s*(?:0\s*건|없음|부재|미발생)/.test(objection);
+  const advisory=!!idea&&['수정','보류'].includes(check?.verdict)&&unrelated&&!specific;
+  const verdict=!idea||local==='보류'?local:check?.verdict==='보류'&&!advisory?'보류':
+    wrong||check?.verdict==='수정'&&!advisory?'수정':local;
+  return {local,hold,reason,check,advice,active:active.map(x=>x[0]),missed,advisory,verdict};
 }
 
 export function workshop(context,result,assessment){
@@ -43,6 +49,7 @@ export function workshop(context,result,assessment){
       '- 일반안  '+i.일반안,'- 실험안  '+i.실험안,'- 비교할 행동  '+i.비교,
       '- PC 판정  '+assessment.local+' ('+assessment.reason+')',
       '- 뮤즈의 브랜드 검토  '+(c?c.verdict+'  '+c.reason:'미확인'),
+      ...(assessment.advisory?['- 이번 제안과 직접 연결되지 않은 의견은 참고로만 남깁니다.']:[]),
       '- 다음 단계  '+assessment.verdict+'. 이 결과는 게시나 연락 승인이 아닙니다.','']:[]),
     '### 가상 자료 실험','',
     sample.도구+'에 가상 값 '+JSON.stringify(sample.가상입력)+'을 넣은 결과입니다. 실제 절약 시간과 분리합니다.','',

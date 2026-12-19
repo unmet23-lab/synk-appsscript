@@ -1,4 +1,4 @@
-// Ego에서 열린 네 봇의 답변 중 요청한 날짜의 표준 보고서만 읽는다. 다른 대화와 본문은 반환하지 않는다.
+// 같은 메시지에서 당일 표준 보고서와 발견 실험 절만 읽는다. 다른 대화로 거슬러 올라가지 않는다.
 export const sources = {
   lead: {name:'PULSE 수주 발굴',role:'사냥꾼',limit:5},
   promo: {name:'SHIFT 무료 홍보',role:'침투자',limit:3},
@@ -29,7 +29,12 @@ export function reportBlock({url,name,desk,limit,day,run}){
     if(row?.schema!=='synk-brief-v1'||row.day!==day||row.desk!==desk||row.run!==run)continue;
     if(!Array.isArray(row.items)||row.items.length>limit)return null;
     const fields=['org','product','url','evidence','signal','idea','channel','route','date','deadline'];
-    return {schema:row.schema,day,desk,run,items:row.items.map(x=>Object.fromEntries(fields.map(k=>
+    const body=run==='daily'?node.closest?.('[data-bot-message-text="true"]')?.innerText:'';
+    const start=body?.lastIndexOf('어둠의 마케팅')??-1;
+    // 날짜가 다른 블록이나 다른 봇의 보고서와 한 메시지에 섞였으면 제목만 보고 연결하지 않는다.
+    const experiment=start<0||body.split('synk-brief-v1').length!==2?'':body.slice(start)
+      .split(/\n\s*(?:③|공개 실험안|다음 행동\s*(?:\n|[:：])|\d+\.\s*실적|\{\s*"schema"|\x60\x60\x60|json\s*\n|synk-brief-v1)/i)[0].trim();
+    return {schema:row.schema,day,desk,run,...(experiment&&experiment.length<=12000?{experiment}:{}),items:row.items.map(x=>Object.fromEntries(fields.map(k=>
       [k,typeof x?.[k]==='string'&&x[k].length<=700?x[k]:''])))};
   }
   return null;

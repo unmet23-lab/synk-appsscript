@@ -123,13 +123,13 @@ export function collaboration({day,ranked,flow,trials,dir,missing=false}){
 }
 
 // 실험 선택과 모델 의견이 같은 후보에 붙는지 최종 보고에서 확인한다.
-export function nextAction(h,analysis,result,missing){
+export function nextAction(h,analysis,result,missing,expired=false){
   if(!h)return [];
   const verdict=analysis?.assessment?.verdict;
   const message=missing||h.error?'자료 보완 후 다시 검토':
     !h.id?'새 실험 대상 없음':!result?.idea||result.local?'그록 제안 미확인':
     !analysis?.assessment?.check&&analysis?.assessment?.hold?'PC '+analysis.assessment.local+' 사유인 '+analysis.assessment.hold+' 확인':
-    !analysis?.assessment?.check?'뮤즈 응답 미확인, PC 기준 참고':
+    !analysis?.assessment?.check?(expired?'뮤즈 만료, PC 기준으로 내부 시연 검토':'뮤즈 응답 미확인, PC 기준 참고'):
     verdict==='검토'?'오리진이 비교 실험의 진행 여부 검토':
     verdict==='수정'?'그록이 다음 기획에서 제안 수정':'판단 보류';
   return [...h.lines,'','**다음 행동**  '+(h.id?h.id+'  ':'')+message+'. 이 판단은 내부 실험에만 적용합니다.',''];

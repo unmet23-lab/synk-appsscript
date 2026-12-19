@@ -24,6 +24,9 @@ import morning from './아침요약.cjs';
 import {readJson,record,eventTime,feedback} from './성과.mjs';
 import {seoul,key} from './선별.mjs';
 import {collaboration,nextAction} from './협업.mjs';
+import {discovery} from './발견실험.mjs';
+import {discoveryLines,makeDemo,prepareDiscovery} from './발견보고.mjs';
+import {observe} from './발견성과.mjs';
 
 const repo=shared.공용작업본(fileURLToPath(new URL('../../',import.meta.url)));
 const vault=path.join(os.homedir(),'Documents','SYNK-보관함');
@@ -39,13 +42,14 @@ function save(file,value){
   fs.renameSync(tmp,file);
 }
 
-export function businessReport(day,{data,ranked,followup,labels={},links={},flow,marketTrend,subscription,analysis,joint,feedback},result,advice){
+export function businessReport(day,{data,ranked,followup,labels={},links={},flow,marketTrend,subscription,analysis,joint,feedback,operation:status,discovery:pilot},result,advice){
   const pending=followup?.문의답장승인대기;
   const out=['# '+day+' 공식 채널과 후속 업무','',
     pending==null?'문의 답장 승인 대기 건수는 미확인입니다.':'**문의 답장 승인 대기 '+pending+'건**  [문의함 열기](https://workspace.synk.im/?tab=crm&section=inquiries)',
     '',advice||'뮤즈 응답 대기 중입니다. 아래는 기존 기록에서 확인한 내용입니다.','',
     ...(joint?.order?.lines||[]),
-    ...nextAction(joint,analysis,result,data.장부누락||data.오늘웹봇수!==4),
+    ...discoveryLines(pilot,result?.angles),
+    ...nextAction(joint,analysis,result,data.장부누락||data.오늘웹봇수!==4,status?.latest?.reason==='구독 만료'),
     ...(flow?[channelReport(data)]:[]),
     '## 브랜드와 계정별 성과','',offset(day,8)+'부터 '+offset(day,2)+'까지 게시한 콘텐츠의 첫 24시간을 직전 7일과 비교합니다.','',
     '| 브랜드 | 계정 | 채널 | 게시물 | 조회 | 댓글 | 이전 주 댓글 |','|---|---|---|---:|---:|---:|---:|'];
@@ -89,7 +93,7 @@ export function businessReport(day,{data,ranked,followup,labels={},links={},flow
   if(!data.재평가?.length)out.push('오늘 판정할 실험이 없습니다.');
   for(const t of data.제출후관찰||[])out.push('- '+t.제품+' '+t.방식+'  실제 제출 기준 '+t.기한+'까지 관찰');
   for(const r of data.재평가||[])out.push('- '+r.기준일+' '+(r.구분??'')+' '+r.제품+' '+r.방식+'  **'+r.판정+'**  '+r.근거);
-  out.push('','## 그록의 반론과 48시간 실험','',result?.analysis||'그록 응답 대기 중입니다.','');
+  out.push('',pilot?.pick?'## 기존 출처의 48시간 조사와 그록 반론':'## 그록의 반론과 48시간 실험','',result?.analysis||'그록 응답 대기 중입니다.','');
   const t=data.실험대상;
   if(result&&t)out.push('**'+t.제품+' '+t.방식+'**  '+t.기한+' 판정 예정  '+t.기준,'');
   if(result)out.push(result.choice,'',result.result,'');
@@ -142,10 +146,14 @@ export async function daily({dir,day,kind,load,diagnosis,mode='수동',ask=muse,
     }
     const context=await load();
     const {data}=context;
+    if(business&&!repair&&context.discovery?.pick){
+      context.discovery=prepareDiscovery(day,()=>context.discovery,save);
+      if(context.discovery.error){data.발견실험=null;data.발견성과=null;}
+    }
     const file=path.join(dir,day+'.json'),cache=fs.existsSync(file)?readJson(file):{};
     const failures=[];
     async function once(name,input,fn,valid=Boolean){
-      const hash=key((kind==='회사'?'v5:'+context.joint?.id+':'+(context.joint?.stamp||'')+':':'')+JSON.stringify(input));
+      const hash=key((kind==='회사'?'v5:'+context.joint?.id+':'+(context.joint?.stamp||'')+':'+(context.discovery?.pick?context.discovery.pick.id+':':''):'')+JSON.stringify(input));
       if(cache[name]?.hash===hash&&valid(cache[name].answer))return cache[name].answer;
       try{
         const start=Date.now();
@@ -156,7 +164,7 @@ export async function daily({dir,day,kind,load,diagnosis,mode='수동',ask=muse,
         return answer;
       }catch(e){failures.push(e.message==='시간 초과'||e.code==='TIMEOUT'?name+' 시간 초과':name);return null;}
     }
-    const scope=key(JSON.stringify([day,context.joint?.id,context.joint?.stamp,data.실험대상,data.실험가설]));
+    const scope=key(JSON.stringify([day,context.joint?.id,context.joint?.stamp,data.실험대상,data.실험가설,...(context.discovery?.pick?[context.discovery.pick.id]:[])]));
     if(repair&&(previous.scope!==scope||cache.그록?.hash!==previous.hash||!cache.그록?.answer||
         context.joint?.error||data.장부누락||data.오늘웹봇수!==4||
         context.trials?.events?.some(x=>x.id===context.joint?.id&&['거절','보류','제외'].includes(x.stage))))
@@ -200,7 +208,7 @@ export async function daily({dir,day,kind,load,diagnosis,mode='수동',ask=muse,
       advice='**PC 대체 보고**  뮤즈의 구독 또는 응답을 확인하지 못했습니다. '+(business?context.analysis?.assessment.advice??text:privateFallback(data));
     }
     if(fallback&&diagnosis?.note)advice+='\n\n'+diagnosis.note;
-    if(business)context.feedback=digest(context.flow?.lost,data.댓글7일?.반복요청,context.analysis?.assessment?.check?.verdict,context.analysis?.assessment,focusFromResults(context.flow?.lanes));
+    if(business)context.feedback=digest(context.flow?.lost,data.댓글7일?.반복요청,context.analysis?.assessment?.advisory?null:context.analysis?.assessment?.check?.verdict,context.analysis?.assessment,focusFromResults(context.flow?.lanes));
     const status=operation.describe(state);
     if(status)advice+='\n\n'+status;
     const md=business?businessReport(day,context,result,advice):personalReport(day,data,advice,context.notes);
@@ -260,7 +268,10 @@ export async function companyContext(day,dir=companyDir,remaining=null,repair=fa
     후보별14일반응:trials.counts,검증결과:flow.today,실패집계:flow.failures,경쟁제품:marketTrend.summary,해외변화:flow.foreign});
   Object.assign(c.data,{고객반응:digest(flow.lost,check.댓글7일?.반복요청),전날인계:yesterday(dir,offset(day,1)),
     실제전환:flow.conversion,유형별실적:flow.lanes,수주검토:joint.summary,실험가설:joint.focus,제출성과:trials.lessons});
-  return {...c,links,trials,flow,joint,marketTrend,marketReady:observation.complete,subscription};
+  const pilot=prepareDiscovery(day,()=>discovery(root,day,c.index,now));
+  c.data.발견실험=pilot.brief;
+  c.data.발견성과=pilot.outcomes.counts;
+  return {...c,discovery:pilot,links,trials,flow,joint,marketTrend,marketReady:observation.complete,subscription};
 }
 
 // 접수 당시의 후보 목록에서 찾는다. 늦게 붙은 웹봇 카드가 앞선 해외 접수증을 가리지 않는다.
@@ -312,6 +323,15 @@ export async function main(args){
   const day=seoul();
   const privateDir=path.join(vault,'개인비서','뮤즈');
   if(args.length===1&&args[0]==='--저녁확인')return eveningCheck(privateDir,day);
+  if(args[0]==='발견기록'&&[6,7].includes(args.length)){
+    return {결과:observe(root,args.slice(1))?'기록':'기존 기록'};
+  }
+  if(args.length===1&&args[0]==='--발견시연'){
+    const {plans}=await import('./기획대조.mjs');
+    const pilot=discovery(root,day,plans(repo));
+    makeDemo(pilot,save);
+    return {결과:pilot.pick?'시연 준비':'보류',선정:pilot.pick?.form,식별자:pilot.pick?.id,사유:pilot.reason,누락:pilot.missing};
+  }
   if(args.length===1&&args[0]==='--수주검토'){
     // 접수나 검토근거 보완 직후 보고서와 같은 선정을 다시 읽는다. 모델 호출과 보고서 변경은 없다.
     const {data,ranked}=companyData(repo,root,day,radar(repo,day,companyDir),companyDir);
