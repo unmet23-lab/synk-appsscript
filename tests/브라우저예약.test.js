@@ -479,8 +479,9 @@ test('Facebook 표지 탭이나 별도 업로드 버튼이 없으면 첫 프레�
   await checkFacebookCover(t, [['100%', null]], '탭 없음');
 });
 
-async function checkFacebookCover(t, cases, layout) {
+async function checkFacebookCover(t, cases, layout, verify) {
   const tabDelay = 8000, buttonDelay = 10000;
+  const results = [];
   for (const [ready, label, failure, radio] of cases) {
     const blocked = failure === '가려진 단추 이미지 업로드';
     const f = fixture(t);
@@ -620,15 +621,22 @@ async function checkFacebookCover(t, cases, layout) {
         assert.equal(selector, '[contenteditable=true][role=textbox]');
         if (tabAt == null) assert.equal(now - started - 122600, 10000);
         else assert.equal(now - tabAt - 1500, 12000);
-        mockFacebookSubmission(page, stage, actions, selector);
+        mockFacebookSubmission(page, stage, actions, selector, verify);
       };
       let output;
+      // Infinity처럼 JSON으로 옮길 수 없는 값은 optsSource로 그대로 넣는다.
+      const optsSource = verify?.optsSource ?? (verify?.opts && JSON.stringify(verify.opts));
+      if (optsSource) script = script.replace(/(bookFacebook\(task\.page\("p1"\), .*)\);/, (_, call) => call + ', ' + optsSource + ');');
       await runInNewContext('(async () => {\n' + script + '\n})()', {
         Date: { now: () => now }, taskSpace: () => ({ page: () => page }),
         console: { warn: message => warnings.push(message), log: message => { output = message; } },
       });
       return output;
     } });
+    if (verify) {
+      results.push({ report, actions, f });
+      continue;
+    }
     if (label && !failure) {
       assert.equal(report.error, '본문 입력 진입');
       assert.deepEqual(actions, ['video.mp4', '탭', '버튼', 'cover.png']);
@@ -661,9 +669,10 @@ async function checkFacebookCover(t, cases, layout) {
       assert.deepEqual(actions, ['video.mp4']);
     }
   }
+  return results;
 }
 
-function mockFacebookSubmission(page, stage, actions, captionSelector) {
+function mockFacebookSubmission(page, stage, actions, captionSelector, verify) {
   let caption, button, focus;
   const fields = new Map();
   page.waitForSelector = () => {};
@@ -703,11 +712,52 @@ function mockFacebookSubmission(page, stage, actions, captionSelector) {
     return runInNewContext('(' + fn + ')()', { document: { body: { innerText: '릴스 예약됨' } } });
   };
   page.mouse.click = () => actions.push(button);
-  page.goto = url => {
+  const row = stage.caption + ' ' + stage.slot.dateIso;
+  const kinds = { 0: [], 1: [row], 2: [row, row], instagram: [row + ' Instagram'] };
+  const goto = url => {
     assert.match(url, /scheduled_posts/);
-    Object.assign(page, listing([stage.caption + ' ' + stage.slot.dateIso]));
+    if (!verify) return Object.assign(page, listing([row]));
+    assert.ok(verify.rows.length, '정해진 횟수보다 많이 목록을 확인함');
+    const kind = verify.rows.shift();
+    actions.push('목록 ' + kind);
+    // 목록을 새로 열 때마다 다음 회차 결과로 바꾸고, 재조회 사이의 대기를 기록한다.
+    Object.assign(page, listing(kinds[kind]), { goto, waitForTimeout: ms => actions.push('대기 ' + ms) });
   };
+  page.goto = goto;
 }
+
+test('Facebook 예약 직후 목록에 늦게 잡히면 기다렸다 다시 확인하고 중복이나 다른 계정은 바로 막는다', async t => {
+  const submitted = ['video.mp4', '탭', '캡션', '다음', '다음', '예약', '예약'];
+  // 검색마다 결과를 3초 기다린 뒤 읽는다.
+  const list = kind => ['목록 ' + kind, '대기 3000'];
+  const run = async (rows, opts = { verifyDelayMs: 0 }, optsSource) => {
+    const verify = { rows: [...rows], opts, optsSource };
+    const [result] = await checkFacebookCover(t, [['100%', null]], undefined, verify);
+    assert.deepEqual(verify.rows, [], '정해진 횟수만큼 목록을 확인함');
+    return result;
+  };
+  const late = await run([0, 1]);
+  assert.equal(late.report.ok, true, late.report.error);
+  assert.deepEqual(late.actions, [...submitted, ...list(0), '대기 0', ...list(1)]);
+  assert.equal(json(receipt(late.f.dir)).판[0].coverSkipped, true);
+  // 기본값은 8초씩 세 번까지 확인하고, 끝내 없으면 영수증 없이 멈춘다.
+  const missing = await run([0, 0, 0], null);
+  assert.match(missing.report.error, /facebook 예약 목록 확인 실패/);
+  assert.deepEqual(missing.actions, [...submitted, ...list(0), '대기 8000', ...list(0), '대기 8000', ...list(0)]);
+  assert.equal(fs.existsSync(receipt(missing.f.dir)), false);
+  // 재조회 횟수는 4나 Infinity를 넘겨도 세 번까지만 늘어난다.
+  for (const source of ['{ verifyDelayMs: 0, verifyAttempts: 4 }', '{ verifyDelayMs: 0, verifyAttempts: Infinity }']) {
+    const capped = await run([0, 0, 0], null, source);
+    assert.match(capped.report.error, /facebook 예약 목록 확인 실패/, source);
+    assert.deepEqual(capped.actions, [...submitted, ...list(0), '대기 0', ...list(0), '대기 0', ...list(0)], source);
+  }
+  for (const kind of [2, 'instagram']) {
+    const wrong = await run([kind]);
+    assert.match(wrong.report.error, /facebook 예약 목록 확인 실패/);
+    assert.deepEqual(wrong.actions, [...submitted, ...list(kind)]);
+    assert.equal(fs.existsSync(receipt(wrong.f.dir)), false);
+  }
+});
 
 test('Facebook 검색어를 교체하고 숨거나 작은 로딩 표시가 남아도 두 가지 예약 없음 문구를 인식한다', async () => {
   const job = { keyword: first, caption: first, slot: book.parseSlot(iso) };
@@ -788,7 +838,7 @@ test('ego 스크립트는 외부 import와 쉼표 선택자 없이 실행되고 
 });
 
 // 지정한 조작은 실제 주입 코드가 대상을 찾고, 스크롤하고, 클릭하도록 한다.
-async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = false) {
+async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = false, scene = {}) {
   const f = fixture(t);
   const files = [];
   const actions = [];
@@ -801,10 +851,34 @@ async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = fal
     innerText: label, getClientRects: () => [{}], getAttribute: () => null, matches: () => true,
     closest: s => s.includes('role=radio') ? wrapper : null, querySelector: () => null,
     setAttribute() {}, removeAttribute() {}, contains: node => node === el || node.child,
+    checkVisibility: () => !scene.elHidden,
     scrollIntoView({ block, inline }) { scrolls++; actions.push([block, inline]); },
-    getBoundingClientRect: () => ({ x: 0, y: scrolls * 10, width: 80, height: 20 }),
-    click() { actions.push('DOM'); },
+    getBoundingClientRect: () => ({ x: scene.x ?? 0, y: scrolls * 10, width: 80, height: 20 }),
+    click() {
+      actions.push('DOM');
+      if (label === 'Save') saving = true;
+    },
   };
+  // 좁은 창 시험: 뷰포트 크기(스크롤바를 뺀 documentElement 폭 포함)와 열린 모달의 구성, 가시성을 정한다.
+  const viewport = { innerWidth: scene.innerWidth ?? 1280, innerHeight: 800 };
+  const documentElement = scene.clientWidth ? { clientWidth: scene.clientWidth, clientHeight: 800 } : undefined;
+  const modal = (inside, zIndex = '0', hidden = false, style = {}) => ({
+    getClientRects: () => [{}], contains: node => inside && node === el,
+    checkVisibility: () => !hidden, style: { zIndex, ...style },
+  });
+  const openModals = {
+    trailing: () => [modal(true), modal(false)], // 표지 모달 뒤에 열린 확인 모달
+    higher: () => [modal(false, '200'), modal(true, '100')], // z-index가 더 높은 선행 모달
+    lower: () => [modal(false, '50'), modal(true, '100')], // z-index가 더 낮은 선행 모달
+    nestedAlert: () => [modal(true, '100'), modal(false, '0', false, { role: 'alertdialog' })], // 표지 모달 안쪽 alertdialog
+    portal: () => [modal(false, '0'), modal(false, '0'), modal(true, '100')], // 포털 래퍼와 그 안의 다른 모달
+    wrapped: () => [modal(true, '0'), modal(true, '100')], // 표지 모달을 감싼 조상과 자손 dialog
+    hiddenOther: () => [modal(false, '999', true), modal(true, '100')], // 숨겨진 다른 모달
+    transparentOther: () => [modal(true, '100'), modal(false, '999', false, { opacity: '0' })], // 투명한 다른 모달
+    hidden: () => [modal(true, '0', true)],
+    transparent: () => [modal(true, '0', false, { opacity: '0' })],
+  }[scene.modals]?.() ?? [modal(true)];
+  const getComputedStyle = node => node.style ?? {};
   // 제출 단추 안의 span도 같은 Schedule 문구로 먼저 검색될 수 있다.
   const postText = {
     ...el,
@@ -812,11 +886,12 @@ async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = fal
     setAttribute() { assert.fail('예약 선택지 대신 제출 단추를 선택함'); },
   };
   const controls = {
-    querySelectorAll: () => target === 'Schedule' ? [postText, el] : [el],
-    querySelector: () => el,
+    querySelectorAll: s => s.includes('[aria-modal=true]') ? openModals : target === 'Schedule' ? [postText, el] : [el],
+    querySelector: () => el, documentElement,
     elementFromPoint() {
       const hit = hits.shift();
       assert.ok(hit, '예상보다 많은 좌표 검사');
+      if (hit === 'none') return null;
       if (hit === 'modal') actions.push(hit);
       return {
         child: hit === 'child',
@@ -900,7 +975,16 @@ async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = fal
           currentLabel = arg.label;
           if (arg.label === 'Schedule') saving = false;
           active = arg.label === label && (target === 'post') === arg.selector.includes('post_video_button');
-          return active ? runInNewContext('(' + fn + ')(arg)', { document: controls, arg }) : { x: 10, y: 20 };
+          if (active && 'retry' in arg) {
+            if (label === 'Save') {
+              assert.equal(arg.selector, '[role=dialog] button,[role=dialog] [role=button],.TUXModal button,.TUXModal [role=button]');
+              // 표지 Save만 화면 밖 모달 전용 허용을 받고, 일반 DOM 클릭 허용은 받지 않는다.
+              assert.equal(arg.allowOffscreenModalDomClick, true);
+              assert.equal(arg.allowDomClick, false);
+            } else assert.equal(arg.allowOffscreenModalDomClick, false);
+            if (scene.noDom) arg = { ...arg, allowDomClick: false, allowOffscreenModalDomClick: false };
+          }
+          return active ? runInNewContext('(' + fn + ')(arg)', { document: controls, arg, window: viewport, getComputedStyle }) : { x: 10, y: 20 };
         }
         if (fn.name === 'dialogAction') {
           if (!confirmByMessage) return null;
@@ -992,6 +1076,57 @@ test('TikTok 최종 Schedule은 스크롤 뒤 새 좌표로만 누르고 계속 
   const blocked = await runTikTok(t, 'post', ['bar', 'bar']);
   assert.match(blocked.report.error, /가려진 단추 Schedule/);
   assert.deepEqual(blocked.actions, [['center', 'nearest'], ['center', 'nearest'], 450]);
+});
+
+test('TikTok 좁은 창에서 뷰포트 바깥에 걸린 표지 Save는 다른 보이는 모달 없이 표지 모달 안에서 보일 때만 DOM으로 저장한다', async t => {
+  const offscreen = { x: 1300, innerWidth: 1280 };
+  const saved = await runTikTok(t, 'Save', ['none', 'none'], 0, false, offscreen);
+  assert.equal(saved.report.ok, true, saved.report.error);
+  assert.deepEqual(saved.files, ['video.mp4', 'cover.png']);
+  assert.deepEqual(saved.actions, [['center', 'nearest'], 450, ['center', 'nearest'], 450, 'DOM']);
+  assert.match(json(receipt(saved.f.dir)).판[0].확인, /^예약 후 확인/);
+  // 넓은 창에서 단추가 보이면 기존처럼 좌표로 누른다.
+  const wide = await runTikTok(t, 'Save', ['child']);
+  assert.equal(wide.report.ok, true, wide.report.error);
+  assert.deepEqual(wide.actions, [['center', 'nearest'], 450, [40, 20]]);
+  // 표지 모달을 감싼 조상과 자손 dialog가 모두 단추를 품거나, 다른 모달이 숨겨졌거나 투명하면 통과한다.
+  for (const modals of ['wrapped', 'hiddenOther', 'transparentOther']) {
+    const passed = await runTikTok(t, 'Save', ['none', 'none'], 0, false, { ...offscreen, modals });
+    assert.equal(passed.report.ok, true, modals + ': ' + passed.report.error);
+    assert.deepEqual(passed.actions, [['center', 'nearest'], 450, ['center', 'nearest'], 450, 'DOM'], modals);
+  }
+  // 스크롤바 폭 경계: 창 폭(888) 안이라도 스크롤바를 뺀 가시 폭(871) 바깥이면 화면 밖으로 본다.
+  const scrollbar = await runTikTok(t, 'Save', ['none', 'none'], 0, false, { x: 835, innerWidth: 888, clientWidth: 871 });
+  assert.equal(scrollbar.report.ok, true, scrollbar.report.error);
+  assert.deepEqual(scrollbar.actions, [['center', 'nearest'], 450, ['center', 'nearest'], 450, 'DOM']);
+  for (const [hits, scene] of [
+    [['none', 'none'], { innerWidth: 1280 }], // 뷰포트 안쪽인데 아무것도 잡히지 않음
+    [['none', 'none'], { x: 835, innerWidth: 888, clientWidth: 900 }], // 가시 폭 안쪽
+    [['bar', 'bar'], { innerWidth: 1280 }], // 뷰포트 안에서 고정 바나 오버레이가 가림
+    [['bar', 'bar'], offscreen], // 무언가 잡히면 화면 밖 좌표여도 누르지 않음
+    // 단추를 품지 않은 보이는 모달이 하나라도 함께 열려 있으면 z-index와 문서 순서에 관계없이 차단한다.
+    [['none', 'none'], { ...offscreen, modals: 'trailing' }], // 후행 확인 모달
+    [['none', 'none'], { ...offscreen, modals: 'higher' }], // z-index가 더 높은 선행 모달
+    [['none', 'none'], { ...offscreen, modals: 'lower' }], // z-index가 더 낮은 선행 모달
+    [['none', 'none'], { ...offscreen, modals: 'nestedAlert' }], // 표지 모달 안쪽 alertdialog
+    [['none', 'none'], { ...offscreen, modals: 'portal' }], // 포털 래퍼 안의 다른 모달
+    [['none', 'none'], { ...offscreen, elHidden: true }], // 단추가 보이지 않음
+    [['none', 'none'], { ...offscreen, modals: 'hidden' }], // 모달이 보이지 않음
+    [['none', 'none'], { ...offscreen, modals: 'transparent' }], // 모달이 투명함
+    [['none', 'none'], { ...offscreen, noDom: true }], // DOM 클릭 불허
+  ]) {
+    const blocked = await runTikTok(t, 'Save', hits, 0, false, scene);
+    assert.match(blocked.report.error, /가려진 단추 Save/, JSON.stringify(scene));
+    assert.deepEqual(blocked.actions, [['center', 'nearest'], 450, ['center', 'nearest'], 450], JSON.stringify(scene));
+  }
+});
+
+test('일반 DOM 클릭 허용(Show more 등)은 아무것도 잡히지 않으면 화면 밖 모달 안이어도 차단한다', async t => {
+  for (const scene of [{ innerWidth: 1280 }, { x: 1300, innerWidth: 1280 }]) {
+    const blocked = await runTikTok(t, 'Show more', ['none', 'none'], 0, false, scene);
+    assert.match(blocked.report.error, /가려진 단추 Show more/, JSON.stringify(scene));
+    assert.deepEqual(blocked.actions, [['center', 'nearest'], 450, ['center', 'nearest'], 450]);
+  }
 });
 
 test('공간 번호가 중간에 빠져도 앞 번호를 유지하고 다른 번호가 오면 중단한다', async t => {

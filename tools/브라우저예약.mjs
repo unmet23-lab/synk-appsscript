@@ -394,10 +394,10 @@ async function markTarget(page, selector, id, { attached = false, timeout } = {}
 
 async function point(page, selector, label, {
   last = false, distinctFromPrevious = false, excludePoint, leafOnly = false,
-  delay = 450, allowDomClick = false, timeout, optional = false,
+  delay = 450, allowDomClick = false, allowOffscreenModalDomClick = false, timeout, optional = false,
 } = {}) {
   // Schedule 선택지와 같은 글자를 쓰는 최종 제출 단추와 그 래퍼는 보조 조작에서 제외한다.
-  const post = allowDomClick ? '[data-e2e="post_video_button"]' : null;
+  const post = allowDomClick || allowOffscreenModalDomClick ? '[data-e2e="post_video_button"]' : null;
   const labels = Array.isArray(label) ? label : [label];
   const query = { selector, label, labels, last, post, excludePoint: distinctFromPrevious ? excludePoint : null, leafOnly };
   const found = await waitFor(page, () => page.evaluate(({ selector, label, labels, last, post, excludePoint, leafOnly }) => {
@@ -449,7 +449,7 @@ async function point(page, selector, label, {
   }, query), label || selector, timeout, { optional });
   if (!found) return null;
   await page.waitForTimeout(delay);
-  const locate = retry => page.evaluate(({ selector, label, labels, post, leafOnly, allowDomClick, retry }) => {
+  const locate = retry => page.evaluate(({ selector, label, labels, post, leafOnly, allowDomClick, allowOffscreenModalDomClick, retry }) => {
     const el = document.querySelector('[data-synk-book-target]');
     if (!el?.matches(selector) || el.disabled || el.getAttribute('aria-disabled') === 'true' ||
         (post && (el.closest(post) || el.querySelector(post))) ||
@@ -473,10 +473,33 @@ async function point(page, selector, label, {
       el.scrollIntoView({ block: 'center', inline: 'nearest' });
       return null;
     }
-    if (!hit || !allowDomClick) throw new Error(blocked);
+    if (allowOffscreenModalDomClick) {
+      // 뷰포트 안에서 고정 바, 오버레이, 다른 모달 막에 가려졌으면 DOM으로도 누르지 않는다.
+      if (hit) throw new Error(blocked);
+      // 좁은 창에서 가시 뷰포트(스크롤바 제외) 바깥에 걸린, 유일하게 열린 표지 모달 안의 보이는 단추만 DOM으로 누른다.
+      const vw = document.documentElement?.clientWidth || window.innerWidth;
+      const vh = document.documentElement?.clientHeight || window.innerHeight;
+      const offscreen = x < 0 || x >= vw || y < 0 || y >= vh;
+      const style = node => typeof getComputedStyle === 'function' ? getComputedStyle(node) : node.style || null;
+      const visible = node => {
+        if (!node.getClientRects().length) return false;
+        if (typeof node.checkVisibility === 'function' &&
+            node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) === false) return false;
+        const s = style(node);
+        return !s || (s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0');
+      };
+      // 보이는 열린 모달만 추린다. 숨겨진 모달은 판단에서 뺀다.
+      const openModals = [...document.querySelectorAll('[role=dialog],[role=alertdialog],.TUXModal,[aria-modal=true]')].filter(visible);
+      // 쌓임 순서는 z-index만으로 알 수 없으니 비교하지 않는다. 단추를 감싼 모달만 열려 있을 때만 누르고,
+      // 단추를 감싸지 않은 보이는 모달이 하나라도 있으면(앞뒤 순서, 포털 래퍼, 안쪽 alertdialog, z-index 불문) 차단한다.
+      const ownModals = openModals.filter(m => m.contains(el));
+      const otherModals = openModals.filter(m => !m.contains(el));
+      if (!offscreen || !ownModals.length || otherModals.length > 0) throw new Error(blocked);
+      if (!visible(el)) throw new Error(blocked);
+    } else if (!allowDomClick || !hit) throw new Error(blocked);
     el.click();
     return { x, y, domClicked: true };
-  }, { ...query, allowDomClick, retry });
+  }, { ...query, allowDomClick, allowOffscreenModalDomClick, retry });
   let retry = false, modalRetries = 0;
   for (;;) {
     const pos = await locate(retry);
@@ -501,7 +524,7 @@ async function click(page, selector, label, opts) {
 
 export async function chooseFile(page, label, file, selector = controls, opts = {}) {
   // 파일 선택 창은 실제 마우스 클릭으로만 연다.
-  const pos = await point(page, selector, label, { ...opts, last: true, allowDomClick: false });
+  const pos = await point(page, selector, label, { ...opts, last: true, allowDomClick: false, allowOffscreenModalDomClick: false });
   if (!pos) return false;
   // 창 기다림과 마우스 클릭의 오류를 따로 받는다. 클릭 오류는 시간 초과라도 숨기지 않고,
   // 선택 사항(표지)에서 창이 끝내 열리지 않은 시간 초과만 건너뛴다. 둘 다 결과로 감싸 처리 안 된 거부를 남기지 않는다.
@@ -781,7 +804,8 @@ export async function setFacebookSlot(page, slot) {
   await page.mouse.click(pos.x, pos.y);
 }
 
-export async function bookFacebook(page, job) {
+export async function bookFacebook(page, job, opts = {}) {
+  const { verifyAttempts = 3, verifyDelayMs = 8000 } = opts;
   const before = await searchFacebook(page, job);
   if (before.count) return { ...validateVerification('facebook', before), existing: true };
   await page.goto(metaUrl('reels_composer'), { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -805,7 +829,15 @@ export async function bookFacebook(page, job) {
   await click(page, controls, '예약');
   await setFacebookSlot(page, job.slot);
   await waitFor(page, () => page.evaluate(() => /릴스 예약됨|예약되었습니다|예약됐습니다/.test(document.body.innerText)), '릴스 예약 완료', 90000);
-  const verified = validateVerification('facebook', await searchFacebook(page, job));
+  // 예약 직후 목록에 늦게 잡히는 경우만 다시 읽고, 한 건이라도 보이면 바로 판정한다.
+  const rawAttempts = Number(verifyAttempts);
+  const attempts = Number.isFinite(rawAttempts) ? Math.min(3, Math.max(1, Math.floor(rawAttempts))) : 3;
+  let found = await searchFacebook(page, job);
+  for (let attempt = 1; found.count === 0 && attempt < attempts; attempt++) {
+    await page.waitForTimeout(verifyDelayMs);
+    found = await searchFacebook(page, job);
+  }
+  const verified = validateVerification('facebook', found);
   return coverUploaded ? verified : { ...verified, coverSkipped: true };
 }
 
@@ -964,7 +996,7 @@ export async function bookTikTok(page, job) {
   await click(page, leaves, 'Upload cover');
   const cover = await markTarget(page, '[role=dialog] input[type=file],.TUXModal input[type=file]', 'cover', { attached: true });
   await page.setInputFiles(cover, [job.cover]);
-  await click(page, controls, 'Save');
+  await click(page, '[role=dialog] button,[role=dialog] [role=button],.TUXModal button,.TUXModal [role=button]', 'Save', { allowOffscreenModalDomClick: true });
   await waitFor(page, () => page.evaluate(() => {
     const dialogs = document.querySelectorAll('[role=dialog],.TUXModal');
     return ![...dialogs].some(el => el.getClientRects().length);
