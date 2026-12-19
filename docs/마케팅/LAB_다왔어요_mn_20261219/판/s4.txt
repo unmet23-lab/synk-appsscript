@@ -1,0 +1,13 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere.
+
+Attached images in order: (1) IAN reference.
+
+CHARACTER (keep 100% identical to the attached IAN reference):
+- IAN (1): handmade needle-felted wool doll of a friendly Korean young man in his early twenties — wavy chestnut-brown felted wool hair slightly tousled from waking up, warm cream-peach felted face, gentle dark-brown eyebrows, two small glossy black bead eyes (no whites), small rounded felted nose, rosy blush — wearing his dark navy-blue knit wool-felt sweater and grey wool trousers, with ONE bare felt foot and the OTHER foot half-way into a fluffy white wool sock.
+
+SCENE (WIDE SHOT inside IAN's cozy warm bedroom):
+Warm sunlit wooden miniature bedroom with a messy rumpled deep navy-blue wool duvet tossed back on a wooden bed. IAN sits perched hastily on the edge of the bed leaning slightly forward: one hand holds a tiny dark-grey felt smartphone pressed to his ear while his other hand frantically tugs a white wool sock onto his lifted foot, wide panicked bead eyes and open mouth as if yelling into the phone. A small bedside table with a glowing warm lamp sits beside the bed. Soft morning winter sunlight through a blurred window.
+
+LAYOUT & RULES: keep the TOP 22% calm warm bedroom wall for speech bubbles/pills. Keep IAN's face and sock action clearly centered away from the bottom 15%. Absolutely NO text, letters, numbers, clocks with digits, speech bubbles, emoji or watermarks anywhere.

@@ -1,0 +1,42 @@
+{
+  "모델": "M117 다 왔어요 — 오리지널 3종(몽글·비토·노야) + 펠트 이안. 편 전체를 영상으로",
+  "공통": "One continuous shot, no cuts. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the exact handmade needle-felt miniature diorama look of the start frame in every frame: fine wool felt fibres, visible craft textures, matte felt and satin surfaces. MONGLE is the coral-pink wool dome with ONLY two glossy black bead eyes: strictly NO nose, NO mouth, NO arms, NO legs, NO hands and NO feet, ever; it moves only by tilting, squashing, stretching and bouncing its whole dome body. BITO is the 2.5-head-tall steel-blue spacesuit astronaut with coral backpack and curved black helmet visor showing ONLY two glowing ice-blue retro LCD screen eyes (no face, no mouth). NOYA is the sleek dark charcoal-slate needle-felted cat-like spirit mascot with long upright ears and soft glowing gold-amber eyes (no nose, no mouth). IAN keeps the exact felted doll face, neat dark hair, and dark navy sweater from the start frame. Brisk natural pace, starting within 0.3s, continuous motion with no pause inside. No text, no letters, no numbers, no logos, no watermarks, no cartoon speed lines. No sound.",
+  "클립": [
+    {
+      "id": "s1",
+      "prompt": "Wide shot outside the sunny winter Seoul subway exit bench from the start frame. ACTION: From 0 to 1.5 s the glowing mint speakerphone ring pulses softly on the tiny smartphone resting on the wooden bench while Mongle tilts curiously toward the phone and Bito leans slightly forward listening; from 1.5 to 3 s Mongle gives one excited little upward bounce on its scalloped hem as soft winter light holds steady. Mongle stays a pure smooth coral wool dome with strictly NO arms, NO legs, NO nose and NO mouth. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s2",
+      "prompt": "Close-up of Mongle beside the wooden bench from the start frame. ACTION: From 0 to 1.4 s Mongle twists its coral dome eagerly to the right searching toward the subway stairs, then from 1.4 to 3 s swings eagerly to the left and stretches slightly taller with bright hopeful glossy black bead eyes, looking around for its friend. Mongle has strictly NO mouth, NO nose, NO arms and NO legs. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s3",
+      "prompt": "Medium close-up of Bito beside the wooden bench from the start frame. ACTION: From 0 to 1.5 s Bito holds its gloved spacesuit hand firmly at its visor brow like a scouting radar salute, leaning slightly forward as its two glowing ice-blue LCD eyes blink brightly twice while sweeping smoothly left to right; from 1.5 to 3 s Bito nods once sharply in earnest countdown readiness. No mouth or human face on Bito. No text or HUD overlays anywhere. The camera does not move."
+    },
+    {
+      "id": "s4",
+      "prompt": "Wide shot inside Ian's warm cozy bedroom from the start frame. KEY MOMENT. ACTION: From 0 to 1.5 s Ian sitting on the edge of his navy-blue blanket bed tugs his white wool sock hurriedly onto one foot with his free hand while holding the smartphone tightly against his ear, mouth moving briskly as he talks reassuringly; from 1.5 to 3 s he bounces his bare other foot nervously while waving his free hand quickly as if claiming he is almost there. Keep the exact bedroom, navy blanket, and Ian's face from the start frame. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s5",
+      "prompt": "Medium close-up of Noya sitting calmly on the wooden felt bench from the start frame. ACTION: From 0 to 1.5 s Noya perks its two long dark charcoal ears smoothly upward and tilts its head slightly with calm half-lidded glowing amber eyes; from 1.5 to 3 s Noya blinks once slowly and flicks the tip of its curled felted tail neatly as if casually stating an obvious fact. Noya has NO nose and NO mouth. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s6",
+      "prompt": "Wide shot outside the winter Seoul subway exit bench from the start frame. ACTION: From 0 to 1.8 s Ian jogs briskly into place on the right side of the bench slightly panting, waving his raised hand sheepishly with an apologetic smile while his tiny sweat drop quivers; from 1.8 to 3 s snow-dusted Mongle and Bito on the left remain deadpan and blink slowly in unison under the tiny white snow puffs resting on their heads. Mongle has strictly NO arms, NO legs, NO nose and NO mouth. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s7",
+      "prompt": "Wide shot inside Mongle's cozy pastel cream-peach bedroom from the start frame. ACTION: From 0 to 1.5 s the glowing mint dot on the tiny smartphone on the pillow pulses twice while Mongle tucked snugly inside the cream-and-peach wool blanket perks up cheerfully, bouncing gently up and down in place; from 1.5 to 3 s Mongle tilts happily toward the smartphone in bright morning sunlight coming through the wide low wooden window behind the bed. Mongle has strictly NO arms, NO legs, NO nose and NO mouth. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s8",
+      "prompt": "Tight close-up of smug armless coral dome Mongle tucked inside the cream-and-peach wool blanket from the start frame. ACTION: From 0 to 1.5 s smooth round bell-shaped Mongle wiggles contentedly deeper into the soft blanket rim, squashing gently downward with warm rosy felt cheeks while keeping its entire smooth coral dome completely armless and mouthless; from 1.5 to 3 s Mongle stretches slightly taller and sways softly left and right looking proud in cozy morning light. The blanket stays completely smooth and undisturbed with STRICTLY NO arms, NO hands, NO limbs, NO stubs, NO nose and NO mouth ever appearing on Mongle in any frame. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s9",
+      "prompt": "Wide shot inside Mongle's bedroom showing the wide low wooden window behind the bed from the start frame. KEY FINALE. ACTION: From 0 to 1.5 s outside the window glass, Bito's glowing ice-blue LCD eyes flash brightly as Bito leans closer against the pane and Ian beside Bito waves mischievously through the glass; from 1.5 to 4 s in the foreground, startled coral dome Mongle leaps upward off the rumpled cream-and-peach blanket in pure shock, bouncing frantically twice in place as its tiny felt sweat drop trembles while Bito and Ian keep peering steadily in from outside. Mongle is a pure bell-shaped coral wool dome with strictly NO arms, NO hands, NO legs, NO feet, NO nose and NO mouth in any frame; no mouths or noses on Bito. No text anywhere. The camera does not move."
+    }
+  ]
+}

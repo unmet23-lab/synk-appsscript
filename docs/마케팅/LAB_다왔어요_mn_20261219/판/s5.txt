@@ -1,0 +1,14 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere.
+
+Attached images in order: (1) NOYA reference, (2) s1 winter Seoul subway exit bench reference.
+
+CHARACTER & LOCATION (keep 100% identical to the attached references):
+- NOYA (1): sleek dark charcoal-slate needle-felted cat-like spirit mascot with long expressive upright ears, soft glowing gold-amber eyes (no whites, NO nose, NO mouth), graceful curled felted tail, wearing a neat tiny dark-olive wool scarf.
+- Keep the exact same sunny winter Seoul subway exit street and warm wooden felt bench from (2).
+
+SCENE (MEDIUM CLOSE-UP of NOYA sitting calmly on the wooden bench):
+NOYA sits poised and unimpressed on the wooden felt bench beside the tiny smartphone, head tilted slightly with calm half-lidded knowing amber eyes and ears perked up as if casually explaining an obvious Korean life truth to Mongle and Bito. Cozy crisp winter daylight.
+
+LAYOUT & RULES: keep the TOP 22% calm pale winter background for the green pill and speech bubble. Keep NOYA centered away from the bottom 15%. Absolutely NO text, letters, numbers, speech bubbles, emoji or watermarks anywhere.

@@ -1,0 +1,14 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere.
+
+Attached images in order: (1) MONGLE reference, (2) BITO reference.
+
+CHARACTERS (keep 100% identical to the attached references):
+- MONGLE (1): coral-pink needle-felted wool dome mascot, cream stitched scalloped hem, two glossy black bead eyes (no whites), NO nose, NO mouth, NO arms, NO legs, wearing a cozy cream knitted scarf wrapped lightly around its lower dome.
+- BITO (2): 2.5-head-tall astronaut in matte steel-blue spacesuit with coral capsule backpack, curved black visor with two glowing ice-blue LCD screen eyes (no face/mouth), wearing a tiny mustard-yellow wool scarf.
+
+SCENE (WIDE SHOT outside a sunny winter Seoul subway exit beside a wooden bench):
+A cozy handmade wool-felt miniature street corner outside a Seoul subway entrance on a crisp sunny winter day with light fluffy felt snow dusting the curb and green subway exit roof railings in soft blur behind. MONGLE and BITO stand side by side in front of a warm wooden felt bench. Resting on the bench right beside them is a tiny felted dark-grey smartphone face-up with a soft glowing mint speakerphone ring radiating above it. MONGLE leans eagerly toward the phone with wide curious glossy bead eyes; BITO turns its glowing blue LCD eyes toward the phone attentively. Bright crisp winter daylight, warm inviting tones.
+
+LAYOUT & RULES: keep the TOP 22% calm pale winter sky/soft background for titles. Keep characters in the middle-lower center away from the bottom 15%. Absolutely NO text, letters, numbers, station signs, speech bubbles, emoji or watermarks anywhere.

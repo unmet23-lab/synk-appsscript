@@ -1,0 +1,82 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s2",
+ "text": "어, 벌써 여기야.",
+ "dur": 1.345,
+ "words": [
+  {
+   "text": "어,",
+   "start": 0.02,
+   "end": 0.06
+  },
+  {
+   "text": "벌써",
+   "start": 0.301,
+   "end": 0.642
+  },
+  {
+   "text": "여기야.",
+   "start": 0.702,
+   "end": 1.345
+  }
+ ],
+ "dsp": {
+  "character": "mongle",
+  "profile": "typecast_clean",
+  "ping": false
+ },
+ "source": {
+  "key": "9b65b5fc3c34a0cf8985b198b904ae18",
+  "provider": "typecast",
+  "character": "mongle",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "몽글",
+   "provider": "typecast",
+   "character": "mongle",
+   "canonVoice": {
+    "status": "locked",
+    "approvedDate": "2026-11-11 (2026-12-09 무클리핑 수칙 보강)",
+    "provider": "typecast",
+    "model": "ssfm-v30",
+    "voiceId": "tc_666a9871abcf27a5169850d0",
+    "voiceName": "소진 (Sojin)",
+    "noticePeriodDays": null,
+    "params": {
+     "language": "kor",
+     "emotionType": "preset",
+     "emotionPreset": "normal",
+     "emotionIntensity": 1,
+     "tempo": 1,
+     "requestLufs": -26
+    },
+    "dspProfile": "typecast_clean",
+    "dspCommand": "python tools/캐릭터음성후처리.py --캐릭터 몽글 --입력 <원음.wav> --출력 <출력.mp3>",
+    "clippingRule": "Typecast에 반드시 target_lufs=-26 및 normal 세기 1.0(느낌표 몰린 문장에서 smart 고음 과열 금지)으로 굽고, 선형 +9dB 증폭과 부드러운 리미터(-1 dBFS)로 마감한다.",
+    "timbreSummary": "밝고 둥근 호기심 톤 (f0 338Hz), 깨짐 없이 또렷한 SYNK 대표 마스코트 목소리",
+    "sampleLine": "우와! 이거 처음 보는 거다! 나도 잠깐 어렵네… 그런데 같이 해보면 곧 쉬워질 거야!",
+    "referenceAudio": "docs/캐릭터/오리지널5종_화보_20261208/사운드/목소리/mongle_sojin.mp3"
+   }
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.7,
+   "tempo": 0.96,
+   "seed": 1120,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 436
+ }
+}

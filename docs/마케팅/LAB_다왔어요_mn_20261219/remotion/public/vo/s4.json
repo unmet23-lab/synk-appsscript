@@ -1,0 +1,61 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s4",
+ "text": "응, 진짜 다 왔어!",
+ "dur": 1.864,
+ "words": [
+  {
+   "text": "응,",
+   "start": 0.02,
+   "end": 0.301
+  },
+  {
+   "text": "진짜",
+   "start": 0.542,
+   "end": 0.804
+  },
+  {
+   "text": "다",
+   "start": 0.864,
+   "end": 0.964
+  },
+  {
+   "text": "왔어!",
+   "start": 1.045,
+   "end": 1.828
+  }
+ ],
+ "source": {
+  "key": "f2f621a27773ddd5053c96731d53e4dc",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.98,
+   "seed": 2104,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "아직 집 침대에서 양말을 신으며 급하게 변명하듯 외친다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 199
+ }
+}

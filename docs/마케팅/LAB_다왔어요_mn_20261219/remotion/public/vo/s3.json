@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s3",
+ "text": "삐빅, 오 초 전.",
+ "dur": 1.194,
+ "words": [
+  {
+   "text": "삐빅,",
+   "start": 0.02,
+   "end": 0.423
+  },
+  {
+   "text": "오",
+   "start": 0.604,
+   "end": 0.624
+  },
+  {
+   "text": "초",
+   "start": 0.725,
+   "end": 0.826
+  },
+  {
+   "text": "전.",
+   "start": 0.886,
+   "end": 1.194
+  }
+ ],
+ "source": {
+  "key": "1f29e812eaa1b089f85d38b1b3326f1f",
+  "provider": "typecast",
+  "character": "bito",
+  "voice": {
+   "id": "tc_660645fb8db3e2c06ff7070b",
+   "name": "비토",
+   "provider": "typecast",
+   "character": "bito",
+   "canonVoice": {
+    "status": "locked",
+    "approvedDate": "2026-12-09",
+    "provider": "typecast",
+    "model": "ssfm-v30",
+    "voiceId": "tc_660645fb8db3e2c06ff7070b",
+    "voiceName": "태지 (Taeji) 우주 헬멧 톤",
+    "noticePeriodDays": null,
+    "params": {
+     "language": "kor",
+     "emotionType": "smart",
+     "tempo": 1,
+     "requestLufs": -26
+    },
+    "dspProfile": "helmet_visor",
+    "dspCommand": "python tools/캐릭터음성후처리.py --캐릭터 비토 --입력 <원음.wav> --출력 <출력.mp3>",
+    "clippingRule": "Typecast에 target_lufs=-26으로 원음을 구운 뒤 반드시 우주 헬멧 바이저 DSP(260~6400Hz 헬멧 EQ, 2.2kHz +3dB, 4ms 바이저 공명, 1046.5->1567.98Hz 8비트 삼각파 2음 기동음)를 적용한다. 연속 대사 2번째 줄부터는 --기동음없음 옵션을 쓴다.",
+    "timbreSummary": "찢어짐 없이 또렷하고 활기찬 꼬마 탐험가 톤에 아이스블루 8비트 무전 기동음과 우주 헬멧 바이저 울림을 더한 시그니처",
+    "sampleLine": "오! 여기 아직 아무도 안 눌러 본 버튼이 있네? 내가 제일 먼저 테스트해 보고 바로 알려 줄게!",
+    "referenceAudio": "docs/캐릭터/오리지널5종_화보_20261208/사운드/목소리/bito_taeji_visor.mp3"
+   }
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.7,
+   "tempo": 0.96,
+   "seed": 5121,
+   "lufs": -16,
+   "voiceId": "tc_660645fb8db3e2c06ff7070b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 336
+ }
+}

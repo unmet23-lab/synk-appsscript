@@ -1,0 +1,14 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere.
+
+Attached images in order: (1) MONGLE reference, (2) s7 MONGLE bedroom reference.
+
+CHARACTER & LOCATION (keep 100% identical to the attached references):
+- MONGLE (1): coral-pink needle-felted wool dome mascot, cream stitched scalloped hem hidden under blanket, NO nose, NO mouth, NO arms, NO legs.
+- Keep the exact same cozy cream-and-peach wool blanket, pastel warm-cream bedroom wall, wooden bed, and wide low wooden window behind the bed from (2).
+
+SCENE (CLOSE-UP SHOT of smug MONGLE tucked into the blanket):
+Tight close-up of MONGLE snuggled warmly right up to the rim of the fluffy cream-and-peach wool blanket, its two glossy black bead eyes curved gently into happy proud crescent smiles (or bright sparkling joyful bead eyes) with warm rosy felt cheeks, looking completely proud of itself. Soft morning light from the window behind.
+
+LAYOUT & RULES: keep the TOP 22% calm warm bedroom wall for speech bubbles. Keep MONGLE centered away from the bottom 15%. Absolutely NO text, letters, numbers, speech bubbles, emoji or watermarks anywhere.

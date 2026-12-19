@@ -1,0 +1,81 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s5",
+ "text": "이제 출발한다는 뜻이야.",
+ "dur": 1.923,
+ "words": [
+  {
+   "text": "이제",
+   "start": 0.02,
+   "end": 0.5
+  },
+  {
+   "text": "출발한다는",
+   "start": 0.74,
+   "end": 1.38
+  },
+  {
+   "text": "뜻이야.",
+   "start": 1.46,
+   "end": 1.923
+  }
+ ],
+ "dsp": {
+  "character": "noya",
+  "profile": "noya_velvet",
+  "ping": false
+ },
+ "source": {
+  "key": "0c0ea90dcba91fe4c49265b5883bd905",
+  "provider": "elevenlabs",
+  "character": "noya",
+  "voice": {
+   "id": "gnWujHp24oqX3I03lRbU",
+   "name": "노야",
+   "provider": "elevenlabs",
+   "character": "noya",
+   "canonVoice": {
+    "status": "locked",
+    "approvedDate": "2026-12-09",
+    "provider": "elevenlabs",
+    "model": "eleven_v4",
+    "voiceId": "gnWujHp24oqX3I03lRbU",
+    "voiceName": "휴린 (Huelyn - Husky) 1.06x",
+    "noticePeriodDays": 730,
+    "params": {
+     "speed": 1.06,
+     "stability": 0.48,
+     "similarityBoost": 0.78,
+     "style": 0.35,
+     "actingTag": "[softly, alluringly] / [amused, smoothly]"
+    },
+    "dspProfile": "noya_velvet",
+    "dspCommand": "python tools/캐릭터음성후처리.py --캐릭터 노야 --입력 <원음.wav> --출력 <출력.mp3>",
+    "clippingRule": "느리게 처지지 않도록 ElevenLabs v4 speed 1.06(초안 0.93 대비 약 14% 경쾌한 템포)을 표준으로 두고 후처리 배속은 1.0을 유지하며, 감속(atempo < 1)은 금지한다.",
+    "timbreSummary": "밤빛 사막처럼 스모키하고 숨결이 감도는 고혹한 허스키 벨벳 톤, 나른한 미소가 배어 있으면서도 경쾌한 speed 1.06 템포",
+    "sampleLine": "별로 관심 없는 척했지만… 음, 방금 내린 커피 향은 꽤 매력적이네. 뭐, 조금만 더 가까이서 볼까?",
+    "referenceAudio": "docs/캐릭터/오리지널5종_화보_20261208/사운드/목소리/noya_huelyn_106.mp3"
+   }
+  },
+  "settings": {
+   "model": "eleven_v4",
+   "lang": "ko",
+   "tempo": 1.04,
+   "lufs": -16,
+   "voiceId": "gnWujHp24oqX3I03lRbU",
+   "stability": 0.48,
+   "similarityBoost": 0.78,
+   "style": 0.35
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": null,
+  "gainDb": null,
+  "limit": null,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 355
+ }
+}

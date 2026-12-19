@@ -1,0 +1,95 @@
+{
+  "_예산": 240,
+  "_배우는말": [
+    {
+      "말": "다 왔어요",
+      "한글": "저 다 왔어요~!",
+      "읽기": "чо да вас-со-ё~!",
+      "뜻": "Одоо л гарч байна!",
+      "초": 2.4,
+      "칸": ["s7"],
+      "음성": ["s7"]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "mint speakerphone ring pulses softly"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "twists its coral dome eagerly to the right"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "holds its gloved spacesuit hand firmly at its visor brow"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "tugs his white wool sock hurriedly onto one foot"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "perks its two long dark charcoal ears smoothly upward"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "jogs briskly into place on the right side of the bench"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "tucked snugly inside the cream-and-peach wool blanket perks up cheerfully"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "keeping its entire smooth coral dome completely armless and mouthless"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "leaps upward off the rumpled cream-and-peach blanket in pure shock"
+  }
+}

@@ -1,0 +1,14 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere.
+
+Attached images in order: (1) MONGLE reference, (2) s1 winter Seoul subway exit bench reference.
+
+CHARACTER & LOCATION (keep 100% identical to the attached references):
+- MONGLE (1): coral-pink needle-felted wool dome mascot, cream stitched scalloped hem, two glossy black bead eyes (no whites), NO nose, NO mouth, NO arms, NO legs, wearing the same cream knitted scarf wrapped lightly around its lower dome as in (2).
+- Keep the exact same sunny winter Seoul subway exit background, wooden felt bench, light felt snow dusting, and soft blurred green subway railings from (2).
+
+SCENE (CLOSE-UP SHOT of MONGLE eagerly looking around):
+Tight close-up framing of MONGLE standing in front of the wooden bench, body tilted curiously to the right as its glossy black bead eyes look wide and hopeful toward the subway exit stairs searching for its friend. Soft fuzzy wool texture clearly visible, bright crisp winter daylight.
+
+LAYOUT & RULES: keep the TOP 22% calm pale winter background for speech bubbles. Keep MONGLE centered away from the bottom 15%. Absolutely NO text, letters, numbers, speech bubbles, emoji or watermarks anywhere.

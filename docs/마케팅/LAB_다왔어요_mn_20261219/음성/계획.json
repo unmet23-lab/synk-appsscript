@@ -1,0 +1,114 @@
+{
+  "note": "LAB 몽골 M117 「다 왔어요!」(2026-12-20 13:00 KST) — 오리지널 3종(mongle, bito, noya) 자동 정본 음색 + 고정 펠트 한국인 이안(범수 tc_5c3c52cb5827e00008dd7f3b). speed 감속 없음.",
+  "voice": "mongle",
+  "defaults": {
+    "lang": "ko",
+    "seed": 1220,
+    "lufs": -16
+  },
+  "voices": {
+    "mongle": "mongle",
+    "bito": "bito",
+    "noya": "noya",
+    "ian": {
+      "id": "tc_5c3c52cb5827e00008dd7f3b",
+      "name": "범수"
+    }
+  },
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    {
+      "id": "s1",
+      "role": "ian",
+      "text": "거의 다 왔어, 오 분!",
+      "emotion": "smart",
+      "prev": "약속 장소로 가는 길이라고 밝고 천연덕스럽게 전화로 말한다.",
+      "tempo": 1.0,
+      "seed": 2101
+    },
+    {
+      "id": "s2",
+      "role": "mongle",
+      "text": "어, 벌써 여기야.",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "tempo": 0.96,
+      "seed": 1120
+    },
+    {
+      "id": "s3",
+      "role": "bito",
+      "text": "삐빅, 오 초 전.",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "ping": false,
+      "dsp": false,
+      "tempo": 0.96,
+      "seed": 5121
+    },
+    {
+      "id": "s4",
+      "role": "ian",
+      "text": "응, 진짜 다 왔어!",
+      "emotion": "smart",
+      "prev": "아직 집 침대에서 양말을 신으며 급하게 변명하듯 외친다.",
+      "tempo": 0.98,
+      "seed": 2104
+    },
+    {
+      "id": "s5",
+      "role": "noya",
+      "text": "이제 출발한다는 뜻이야.",
+      "tempo": 1.04,
+      "seed": 3105
+    },
+    {
+      "id": "s6",
+      "role": "ian",
+      "text": "미안, 다 왔어.",
+      "emotion": "smart",
+      "prev": "숨을 헐떡이며 뒤늦게 뛰어와 미안하게 인사한다.",
+      "tempo": 0.98,
+      "seed": 2106
+    },
+    {
+      "id": "s7",
+      "role": "mongle",
+      "text": "저 다 왔어요.",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "tempo": 0.92,
+      "seed": 1122
+    },
+    {
+      "id": "s8",
+      "role": "mongle",
+      "text": "한국어 완벽해.",
+      "emotion": "normal",
+      "intensity": 0.6,
+      "tempo": 1.0,
+      "seed": 1131
+    },
+    {
+      "id": "s9a",
+      "role": "bito",
+      "text": "삐빅, 이불 속 감지.",
+      "emotion": "normal",
+      "intensity": 0.5,
+      "ping": false,
+      "dsp": false,
+      "tempo": 1.0,
+      "seed": 5137
+    },
+    {
+      "id": "s9b",
+      "role": "mongle",
+      "text": "어, 언제 왔어.",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "tempo": 0.96,
+      "seed": 1124
+    }
+  ]
+}

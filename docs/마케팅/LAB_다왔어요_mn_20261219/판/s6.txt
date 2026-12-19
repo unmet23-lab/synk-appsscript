@@ -1,0 +1,15 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere.
+
+Attached images in order: (1) MONGLE reference, (2) BITO reference, (3) IAN reference, (4) s1 winter Seoul subway exit bench reference.
+
+CHARACTERS & LOCATION (keep 100% identical to the attached references):
+- MONGLE (1) with cream scarf and BITO (2) with mustard scarf: standing in front of the exact same wooden bench from (4), now with tiny fluffy white snow puffs resting comically on top of their heads after waiting a long time, deadpan glossy bead/LCD eyes.
+- IAN (3): same Korean young man wool doll in dark navy-blue sweater and grey trousers (now wearing a cozy beige winter jacket or same navy sweater with matching white sneakers), rushing in from the right slightly out of breath with a tiny glistening felt sweat drop on his temple, waving sheepishly with an apologetic smile.
+- Keep the exact same winter Seoul subway exit street corner and wooden bench from (4), light golden late-afternoon winter tint.
+
+SCENE (WIDE SHOT of late arrival):
+IAN jogs into the right side of the frame waving apologetically while snow-dusted MONGLE and BITO stare back calmly from beside the wooden bench.
+
+LAYOUT & RULES: keep the TOP 22% calm uncluttered sky/background for speech bubbles. Keep all faces away from the bottom 15%. Absolutely NO text, letters, numbers, speech bubbles, emoji or watermarks anywhere.

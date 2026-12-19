@@ -1,0 +1,113 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수",
+  "provider": "typecast",
+  "character": null
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 2101,
+  "lufs": -16
+ },
+ "made": "2026-12-19T02:41:18.199Z",
+ "lines": [
+  {
+   "id": "s1",
+   "text": "거의 다 왔어, 오 분!",
+   "dur": 1.615,
+   "syllablesPerSec": 4.33,
+   "src": "s1.wav",
+   "key": "5bfa6c0eb469d3b2339b892e1a020e52",
+   "words": 5
+  },
+  {
+   "id": "s2",
+   "text": "어, 벌써 여기야.",
+   "dur": 1.345,
+   "syllablesPerSec": 4.46,
+   "src": "s2.wav",
+   "key": "9b65b5fc3c34a0cf8985b198b904ae18",
+   "words": 3
+  },
+  {
+   "id": "s3",
+   "text": "삐빅, 오 초 전.",
+   "dur": 1.194,
+   "syllablesPerSec": 4.19,
+   "src": "s3.wav",
+   "key": "1f29e812eaa1b089f85d38b1b3326f1f",
+   "words": 4
+  },
+  {
+   "id": "s4",
+   "text": "응, 진짜 다 왔어!",
+   "dur": 1.864,
+   "syllablesPerSec": 3.22,
+   "src": "s4.wav",
+   "key": "f2f621a27773ddd5053c96731d53e4dc",
+   "words": 4
+  },
+  {
+   "id": "s5",
+   "text": "이제 출발한다는 뜻이야.",
+   "dur": 1.923,
+   "syllablesPerSec": 5.2,
+   "src": "s5.wav",
+   "key": "0c0ea90dcba91fe4c49265b5883bd905",
+   "words": 3
+  },
+  {
+   "id": "s6",
+   "text": "미안, 다 왔어.",
+   "dur": 1.446,
+   "syllablesPerSec": 3.46,
+   "src": "s6.wav",
+   "key": "041e30dfa0493f4c45635d5a5b3a0db8",
+   "words": 3
+  },
+  {
+   "id": "s7",
+   "text": "저 다 왔어요.",
+   "dur": 1.266,
+   "syllablesPerSec": 3.95,
+   "src": "s7.wav",
+   "key": "55defb138f4514fecf24d83da51ab777",
+   "words": 3
+  },
+  {
+   "id": "s8",
+   "text": "한국어 완벽해.",
+   "dur": 1.084,
+   "syllablesPerSec": 5.54,
+   "src": "s8.wav",
+   "key": "5740f821560f7cf3906d955cbfbd5291",
+   "words": 2
+  },
+  {
+   "id": "s9a",
+   "text": "삐빅, 이불 속 감지.",
+   "dur": 1.572,
+   "syllablesPerSec": 4.45,
+   "src": "s9a.wav",
+   "key": "bca0a450f80338677bc6a17f4105d00e",
+   "words": 4
+  },
+  {
+   "id": "s9b",
+   "text": "어, 언제 왔어.",
+   "dur": 1.281,
+   "syllablesPerSec": 3.9,
+   "src": "s9b.wav",
+   "key": "1b6ee8ac1d7879b943ea75313f94ee30",
+   "words": 3
+  }
+ ]
+}

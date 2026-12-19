@@ -1,0 +1,14 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere.
+
+Attached images in order: (1) BITO reference, (2) s1 winter Seoul subway exit bench reference.
+
+CHARACTER & LOCATION (keep 100% identical to the attached references):
+- BITO (1): 2.5-head-tall astronaut in matte steel-blue spacesuit with coral capsule backpack, curved black visor with two glowing ice-blue LCD screen eyes (no face/mouth), wearing the exact same tiny mustard-yellow wool scarf as in (2).
+- Keep the exact same sunny winter Seoul subway exit street background, wooden bench, and soft felt snow from (2).
+
+SCENE (MEDIUM CLOSE-UP of BITO scanning like a radar):
+BITO stands firmly beside the wooden bench, raising one gloved spacesuit hand horizontally to its visor brow like a scouting radar salute, leaning forward with bright focused ice-blue LCD eyes locked onto the subway exit stairs in earnest countdown mode.
+
+LAYOUT & RULES: keep the TOP 22% calm pale winter sky/background for speech bubbles. Keep BITO centered away from the bottom 15%. Absolutely NO text, letters, numbers, HUD overlays, speech bubbles, emoji or watermarks anywhere.

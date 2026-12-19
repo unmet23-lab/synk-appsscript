@@ -1,0 +1,66 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s1",
+ "text": "거의 다 왔어, 오 분!",
+ "dur": 1.615,
+ "words": [
+  {
+   "text": "거의",
+   "start": 0.02,
+   "end": 0.242
+  },
+  {
+   "text": "다",
+   "start": 0.302,
+   "end": 0.403
+  },
+  {
+   "text": "왔어,",
+   "start": 0.463,
+   "end": 0.765
+  },
+  {
+   "text": "오",
+   "start": 1.046,
+   "end": 1.067
+  },
+  {
+   "text": "분!",
+   "start": 1.167,
+   "end": 1.615
+  }
+ ],
+ "source": {
+  "key": "5bfa6c0eb469d3b2339b892e1a020e52",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 2101,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "약속 장소로 가는 길이라고 밝고 천연덕스럽게 전화로 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 222
+ }
+}
