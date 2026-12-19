@@ -48,21 +48,29 @@ def side_wall(h=800, w=640):
 
 # 옆 칸 얼굴은 방 안의 친구를 그대로 잘라 쓴다. 번호는 정본 표정(1 기본, 2 기쁨, 3 놀람, 4 졸림, 5 몰두): (자세, 장, 왼쪽, 위, 한 변)
 FACE = {
-    'mongle': {1: ('idle', 0, 185, 165, 420), 2: ('joy', 24, 185, 175, 420), 3: ('alert', 0, 185, 165, 420), 4: ('sleep', 24, 180, 235, 430), 5: ('work', 36, 195, 170, 420)},
+    'mongle': {1: ('idle', 0, 185, 165, 420), 2: ('joy', 24, 185, 175, 420), 3: ('alert', 0, 185, 165, 420), 4: ('sleep', 24, 185, 222, 426), 5: ('work', 36, 195, 170, 420)},
     'yuzu': {1: ('idle', 0, 218, 148, 310), 2: ('joy', 24, 218, 150, 310), 3: ('alert', 24, 218, 148, 310), 4: ('sleep', 24, 218, 158, 310), 5: ('work', 24, 218, 165, 310)},
     'noya': {1: ('idle', 0, 412, 178, 300), 2: ('joy', 24, 412, 190, 300), 3: ('alert', 24, 412, 180, 300), 4: ('sleep', 24, 320, 455, 330), 5: ('work', 18, 412, 182, 300)},
-    'bito': {1: ('idle', 0, 250, 150, 375), 2: ('joy', 24, 250, 155, 375), 3: ('alert', 24, 250, 150, 375), 4: ('sleep', 24, 250, 160, 375), 5: ('work', 6, 250, 150, 375)},
-    'solio': {1: ('idle', 0, 215, 220, 448), 2: ('joy', 0, 215, 222, 448), 3: ('alert', 24, 215, 220, 448), 4: ('sleep', 24, 215, 296, 448), 5: ('work', 24, 164, 207, 448)},
+    'bito': {1: ('idle', 0, 280, 150, 350), 2: ('joy', 24, 280, 152, 350), 3: ('alert', 24, 280, 150, 350), 4: ('sleep', 24, 280, 152, 350), 5: ('work', 6, 280, 150, 350)},
+    'solio': {1: ('idle', 0, 215, 220, 448), 2: ('joy', 0, 215, 222, 448), 3: ('alert', 24, 215, 220, 448), 4: ('sleep', 24, 224, 287, 420), 5: ('work', 24, 164, 207, 448)},
 }
 
 
 def faces():
+    """옆 칸 얼굴. 방 안의 친구를 그대로 자르고, 뒤에 낀 화분과 책상은 초점을 멀리 흐려 친구만 남긴다"""
     for c, F in FACE.items():
+        cx, cy, _, _ = META['friends'][c]['crop']
         for n, (pose, at, x, y, s) in F.items():
             subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', f'{OUT}/{c}_{pose}.webm',
-                            '-vf', f"select='eq(n,{at})',crop={s}:{s}:{x}:{y},scale=224:224:flags=lanczos:in_color_matrix=bt709:in_range=tv,format=rgb24",
+                            '-vf', f"select='eq(n,{at})',scale=in_color_matrix=bt709:in_range=tv,format=rgb24",
                             '-frames:v', '1', '-fps_mode', 'passthrough', '-c:v', 'png', f'{OUT}/_face.png'], check=True)
-            Image.open(f'{OUT}/_face.png').save(f'{OUT}/face_{c}_{n}.webp', quality=88, method=6)
+            f = Image.open(f'{OUT}/_face.png').convert('RGB')
+            base = Image.fromarray(plate[cy:cy + f.height, cx:cx + f.width].astype(np.uint8))
+            d = np.abs(np.asarray(f.filter(ImageFilter.GaussianBlur(1.5)), np.float32) - np.asarray(base.filter(ImageFilter.GaussianBlur(1.5)), np.float32)).max(2)
+            m = Image.fromarray((np.clip((d - 16) / 12, 0, 1) * 255).astype(np.uint8))
+            m = m.filter(ImageFilter.MedianFilter(7)).filter(ImageFilter.MaxFilter(21)).filter(ImageFilter.MinFilter(21)).filter(ImageFilter.GaussianBlur(1.6))
+            far = base.filter(ImageFilter.GaussianBlur(34))
+            Image.composite(f, far, m).crop((x, y, x + s, y + s)).resize((224, 224), Image.LANCZOS).save(f'{OUT}/face_{c}_{n}.webp', quality=88, method=6)
     os.remove(f'{OUT}/_face.png')
 
 
