@@ -3,7 +3,7 @@
 #   내기 전에 낼 판의 지시문을 스스로 검사한다(11-10, 크레딧내기.py의 굽기전) — 사람을 굳히는 낱말 · 손 없이 움직이는 물건 · 실내의 눈이 걸리면 --실행이어도 내지 않는다.
 #   컷표(--컷표, 안 주면 꾸러미 폴더나 그 한 층 위의 컷표.json)가 있으면 표 검사 · 빛 문장 대조도 돈다. 그래도 내야 하면 --걸림무시 "<판 id>,<판 id>: <까닭>"(그 판만) · "모두: <까닭>"
 #   — _드리미나.json 그 판 줄의 「걸림무시」 칸에 남는다. _순서.json 판의 "컷" · "소리만" · "인물" 칸은 크레딧내기.py 머리 설명과 같다.
-#   --계정은 CLI 로그인 칸(--profile)이다. --캔버스 <ID>로 편 전용 캔버스를 지정한다. 생략 시 기본은 캔버스.txt, 계정 지정 시 캔버스_<칸>.txt(git 밖)를 쓴다.
+#   --계정은 CLI 로그인 칸(--profile)이다. --캔버스 <ID>로 편 전용 캔버스를 지정한다. 생략 시 기본은 캔버스.txt, 계정 지정 시 캔버스_<칸>.txt(git 밖)를 쓴다. PULSE 손님 편은 생략하지 못한다(12-19).
 #   기본은 미리 보기(낼 판 · 초 · 크레딧 · 잔액)만 찍는다. --실행일 때만 낸다. 견적이 --상한(안 주면 잔액)을 넘으면 내지 않는다.
 # 판 읽기는 크레딧내기.py의 boards()와 같다(_순서.json 또는 순서표.md). 판을 안 주면 받을곳에 아직 없는 판 전부(판 수만큼), 판을 주면 판마다 한 번씩만 낸다.
 # 입력: 소리 · 끝 외 참고 · 두 샷이 없으면 first_last_frame(시작 · 끝 프레임을 서버가 프레임으로 받음),
@@ -23,9 +23,10 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from 크레딧내기 import boards, PIC, 굽기전, 받은뒤, 인자값, 무시쓰는법, 첫판계획, 첫판잠금, 첫판확인, 판소스
+from 크레딧내기 import boards, PIC, 굽기전, 받은뒤, 인자값, 무시쓰는법, 첫판계획, 첫판잠금, 첫판확인, 굳힌사본, 기본받을곳, 손님자리, 손님확인, 멈춤끝, 잰판들
 
 IGNORED = {}   # 판 id → 까닭 — --걸림무시로 지시문 걸림을 넘겨 낸 판(장부의 「걸림무시」 칸)
+캔버스쓸주문 = None   # 이번 실행의 주문 번호(우리 편은 빈 글) — 첫 첨부를 올리기 직전에 이 이름으로 캔버스의 주인을 적는다
 SKIP_FIRST = None   # --첫컷건너뜀 까닭 — 유호님이 그 회차의 첫 컷 판정을 건너뛰라고 하신 때만(장부의 「첫컷건너뜀」 칸, 11-24 「gpt 판정 이번엔 스킵해」)
 HOME = os.path.join(os.path.expanduser("~"), ".ai-tools", "dreamina-canvas")
 EXE = os.path.join(HOME, "dreamina-canvas.exe") if os.name == "nt" else "dreamina-canvas"
@@ -39,6 +40,7 @@ MODEL = "seedance_2.5"   # --모델(11-19 꿈 무대 촬영 시험판 · 빠른 
 RES = "720p"   # --해상도(11-17 PULSE 영어 둘째 편 480p 시험) — 시댄스 2.5는 480p · 720p · 1080p · 4k
 PER_SEC = 37   # main()이 칸에 맞춰 PER_SEC_OF에서 고른다
 lock = threading.Lock()
+우리편 = "자사"   # 캔버스 주인 기록에서 손님 주문이 아닌 편
 TAKEN = []   # 이번 실행에서 받으려고 잡아 둔 파일 이름
 
 
@@ -52,6 +54,36 @@ def cli(*args, check=True, timeout=3000):
     if check and not j.get("ok"):
         raise RuntimeError(json.dumps(j.get("error") or j, ensure_ascii=False)[:600])
     return j
+
+
+def 캔버스주인(주문, 적기=False):
+    """캔버스는 주인 하나의 것이다 — 손님 주문마다 따로, 우리 편은 우리 편끼리만 쓴다. 다른 주인의 것이거나 손님 편인데 우리 기본 캔버스면 아무것도 올리기 전에 멈춘다.
+    주문이 빈 글이면 우리 편이다. 적기는 판마다 사본과 승인을 다 본 뒤 첨부를 올리기 직전에만 준다(한 번도 안 쓴 캔버스를 차지해 두지 않게)."""
+    주인 = 주문 or 우리편
+    if not re.fullmatch(r"[\w-]{1,128}", PROJECT, re.A):
+        if 주문:
+            raise SystemExit(f"--캔버스 ID의 꼴이 아니다: {PROJECT}")
+        return
+    폴더, 기본들 = os.path.join(HOME, "캔버스주인"), []
+    for 이름 in os.listdir(HOME) if os.path.isdir(HOME) else []:
+        if re.fullmatch(r"캔버스(_.+)?\.txt", 이름):
+            with open(os.path.join(HOME, 이름), encoding="utf-8") as f:
+                기본들.append(f.read().strip())
+    if 주문 and PROJECT in 기본들:
+        raise SystemExit("멈춤: 손님 편은 기본 캔버스에 올리지 않는다 — 이 주문만 쓰는 캔버스의 ID를 --캔버스로 준다")
+    자리 = os.path.join(폴더, f"{PROJECT}.txt")
+    if 적기:
+        os.makedirs(폴더, exist_ok=True)
+        try:
+            with open(자리, "x", encoding="utf-8") as f:
+                f.write(주인)
+        except FileExistsError:
+            pass
+    if os.path.exists(자리):
+        with open(자리, encoding="utf-8") as f:
+            적힌 = f.read().strip()
+        if 적힌 != 주인:
+            raise SystemExit(f"멈춤: 이 캔버스는 {'우리 편이 쓰던 것' if 적힌 == 우리편 else f'다른 손님 주문({적힌 or chr(63)})의 것'}이다 — {'이 주문만 쓰는 새' if 주문 else '우리 편의'} 캔버스 ID를 --캔버스로 준다")
 
 
 def balance():
@@ -188,19 +220,26 @@ def result_of(data):   # 정상 답은 data.node · data.submission, 끊긴 답�
 
 def run_one(pack, out, b):
     t0 = time.time()
-    소스 = 판소스(pack, b)   # 내기 직전 지시문 · 참고 지문 — 첫 컷 검사가 받은 영상을 이 지시문으로 판정한다(11-18)
+    with 굳힌사본(pack, b) as (사본, 소스):   # 앞 판을 기다리는 동안 바뀐 그림 · 지시문은 내지 않고, 올리는 것은 검사한 바이트 그대로다(12-19). 소스는 첫 컷 검사가 받은 영상을 판정할 지문이다(11-18)
+        return 낸다(pack, out, b, 사본, 소스, t0)
+
+
+def 낸다(pack, out, b, 사본, 소스, t0):
     start, end, refs, audio, video = split_media(pack, b)
     mode = mode_of(start, end, refs, audio, video)
     ceiling = 판상한(b)
     with lock:
         print(f"냄 {b['id']:<14} {mode} {b['길이']}초 상한 {ceiling}", flush=True)
     for k_try in range(3):   # 올린 그림의 크기를 서버가 아직 못 읽으면 견적 단계에서 끝난다(11-05 p7-1-32-새로 VIDEO_FIRST_FRAME_UNAVAILABLE, 12-06 PATH 면접관 E는 끝 그림의 VIDEO_LAST_FRAME_UNAVAILABLE, 차감 없음) — 잠시 뒤 다시 올려 다시 낸다
-        image_ids = [upload(pack, b, f) for f in start + end + refs]
-        audio_ids = [upload(pack, b, f) for f in audio]
-        video_ids = [upload(pack, b, f) for f in video]
-        prompt = build_prompt(pack, b, image_ids, audio_ids, video_ids)
-        if 판소스(pack, b) != 소스:   # 지문을 잰 뒤 올리고 읽는 사이에 바뀌었으면 기록과 실제 요청이 어긋난다 — 내지 않는다
-            raise RuntimeError("내는 동안 지시문이나 참고 파일이 바뀌었다. 이 판은 내지 않았다 — 다시 돌린다")
+        손님확인(pack)   # 올리는 것도 손님 자료가 나가는 일이라 올리기 전에, 올리는 사이 바뀔 수 있어 내기 직전에 한 번 더 묻는다
+        if 캔버스쓸주문 is not None:   # 사본과 승인을 다 본 뒤에만 적는다 — 한 판도 올리지 못한 캔버스를 차지해 두지 않게
+            with lock:
+                캔버스주인(캔버스쓸주문, 적기=True)
+        image_ids = [upload(사본, b, f) for f in start + end + refs]
+        audio_ids = [upload(사본, b, f) for f in audio]
+        video_ids = [upload(사본, b, f) for f in video]
+        prompt = build_prompt(사본, b, image_ids, audio_ids, video_ids)
+        손님확인(pack)
         ref_args = [x for i in image_ids + video_ids + audio_ids for x in ("--ref", f"res:{i}")]
         made = cli("node", "create", "video", "--model", MODEL, "--mode", mode, *ref_args, "--prompt", prompt, "--ratio", b["비율"],
                    "--resolution", RES, "--duration", str(b["길이"]), "--title", b["id"], "--project-id", PROJECT,
@@ -277,7 +316,7 @@ def main():
 def 실행(정리):
     a = sys.argv[1:]
     opt = lambda k, d: a[a.index(k) + 1] if k in a else d
-    global PROFILE, PROJECT, PER_SEC, RES, MODEL, SKIP_FIRST
+    global PROFILE, PROJECT, PER_SEC, RES, MODEL, SKIP_FIRST, 캔버스쓸주문
     cap, conc, go, out = opt("--상한", None), int(opt("--동시", "3")), "--실행" in a, opt("--받을곳", None)
     PROFILE = opt("--계정", None)
     PROJECT = 인자값(a, "--캔버스")
@@ -307,11 +346,19 @@ def 실행(정리):
     if not packs:
         raise SystemExit(f"꾸러미 폴더가 없다: {pos[0]}")
     pack0 = packs[0]
+    out = out or (os.path.join(DAY, "받음", "_드리미나비교") if pack0.replace("\\", "/").startswith(DAY) else 기본받을곳(pack0, table))
+    손님들 = 손님자리(packs, table, out)
+    주문들 = {os.path.basename(os.path.dirname(os.path.dirname(os.path.realpath(표)))) for 표 in 손님들.values()}   # <번호>/편_<날짜>/컷표.json
+    if 손님들 and (len(주문들) > 1 or len(손님들) != len(set(packs))):
+        raise SystemExit("멈춤: 손님 편은 한 번에 한 주문의 꾸러미만 낸다 — 다른 주문이나 우리 편의 꾸러미와 같은 캔버스에 섞이지 않게")
+    주문 = next(iter(주문들), "")
+    if 주문 and PROJECT is None:   # 기본 캔버스에는 다른 손님이나 우리 편의 그림이 이미 있을 수 있다
+        raise SystemExit("멈춤: 손님 편은 기본 캔버스에 올리지 않는다 — 이 주문만 쓰는 캔버스의 ID를 --캔버스로 준다")
     if PROJECT is None:
         이름 = f"캔버스_{PROFILE}.txt" if PROFILE else "캔버스.txt"
         with open(os.path.join(HOME, 이름), encoding="utf-8") as f:
             PROJECT = f.read().strip()
-    out = out or (os.path.join(DAY, "받음", "_드리미나비교") if pack0.replace("\\", "/").startswith(DAY) else os.path.join(os.path.dirname(pack0), "받음"))
+    캔버스주인(주문)   # 기본 캔버스든 적어 준 캔버스든 같은 자리에서 본다
     if go:
         정리.enter_context(첫판잠금(out))
     bs = [(p, b) for p in packs for b in boards(p)]
@@ -358,13 +405,15 @@ def 실행(정리):
     if not go or not todo:
         print("미리 보기만 했다 — 내려면 --실행" if todo else "낼 판이 없다")
         return
+    캔버스쓸주문 = 주문
     with ThreadPoolExecutor(conc) as ex:
         bad = [x for x in ex.map(lambda pb: safe(pb[0], out, pb[1]), todo) if x]
     print(f"\n끝 · 잔액 {bal} → {balance()} (견적 {total})" + (f" · 못 낸 판 {bad}" if bad else ""))
     for p in dict.fromkeys(p for p, _ in todo):   # 받은 판을 바로 잰다(크레딧내기.받은뒤 — 컷표 틀 2가 있는 꾸러미만)
-        받은뒤(p, out, table, [b["id"] for q, b in todo if q == p and not b.get("소리만") and b.get("방식") != "목소리 판"])
+        받은뒤(p, out, table, 잰판들([b for q, b in todo if q == p], bad))
     for 첫판 in 첫시험:
         첫판확인(첫판)
+    멈춤끝()
 
 
 if __name__ == "__main__":

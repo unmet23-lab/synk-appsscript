@@ -1,5 +1,5 @@
 # 시댄스 2.5 크레딧 길 — 급한 판을 CLI로 우선 대기열에 내고 받는다(2026-11-04, 유호님 「응, 그렇게 해」 — 새 계정 이벤트에 딸린 크레딧으로 급한 판부터).
-#   python -X utf8 크레딧내기.py <꾸러미 폴더> [<판 id>…] [--계정 founder] [--상한 1000] [--동시 3] [--컷표 <컷순서.json>] [--걸림무시 "<판 id>,…: <까닭>"] [--실행]
+#   python -X utf8 크레딧내기.py <꾸러미 폴더> [<판 id>…] [--계정 founder] [--상한 1000] [--동시 3] [--컷표 <컷순서.json>] [--받을곳 <폴더>] [--걸림무시 "<판 id>,…: <까닭>"] [--실행]
 #   기본은 미리 보기(낼 판 · 초 · 크레딧 · 잔액)만 찍는다. --실행일 때만 낸다. 견적이 --상한(안 주면 잔액)을 넘으면 내지 않는다.
 # 내기 전에 낼 판의 지시문을 스스로 검사한다(11-10, 굽기전 — tools/컷연속성검사.py의 굽기전검사): 사람을 굳히는 낱말 · 박자 없는 사람 연기 · 손 없이 움직이는 물건 ·
 #   실내의 눈 · ACTION 칸 없는 사람 지시문이 걸리면 미리 보기에서도 찍고 --실행이어도 내지 않는다(검사를 사람이 기억해서 부르던 11-07~10에는 제출 115번 가운데 많아야 10번만 돌았다).
@@ -15,7 +15,7 @@
 # 웹과 같은 꼴로 낸다: 1_시작 → start_image, 2_끝 → end_image, 그 밖의 그림 → image_references, mp3 → audio_references,
 #   지시문의 @이미지 N · @오디오 N은 웹이 서버에 보내는 <<<image_N>>> · <<<audio_N>>>로, 720p · bitrate high · 소리는 판대로.
 #   첫 판은 혼자 내고 서버가 받은 참고 차례가 웹(시작 · 끝 · 그림 · 소리)과 같은지 본 뒤 나머지를 낸다 — 다르면 멈춘다.
-# 받은 영상: 받을곳/<판>.mp4(같은 판 둘째부터 __2 …) — 받을곳은 DAY 아래 꾸러미면 DAY/받음, 아니면 꾸러미 옆 받음/.
+# 받은 영상: 받을곳/<판>.mp4(같은 판 둘째부터 __2 …) — 받을곳은 --받을곳, 안 주면 DAY 아래 꾸러미는 DAY/받음, PULSE 손님 편은 편 폴더의 받음/(12-19), 그 밖은 꾸러미 옆 받음/.
 #   기록은 받을곳/_받음.json(받기.py와 같은 꼴, 받은 판만)과 DAY/받음/_크레딧내기.json(실패 포함 — 받기.py가 이 판들을 건너뛰고 거래 내역에서 뺀다).
 #   받기.py와 같은 때에 돌리지 않는다(둘 다 _받음.json을 통째로 다시 쓴다).
 # 받은 뒤(11-14): 컷표(틀 2)가 있는 편은 낸 판을 받자마자 tools/받은뒤검사.py로 잰다(길이 · 비율 · 소리 줄기 · 사람 굳음 + 컷표의 받음 검사) —
@@ -23,7 +23,7 @@
 # 첫 컷(11-18): 새 꾸러미는 대표 영상 판 하나만 먼저 낸다. 받은 파일, 지시문/참고, 현재 제작 기준으로 첫컷검사를 통과한 뒤 같은 묶음을 재개한다.
 # 판정은 첫컷검사가 부른 맥락 없는 다른 눈이 한다(11-18 저녁). 제작 세션은 판정을 적지 않고, 틀렸다고 보면 --반박으로 새 눈에게 다시 묻는다.
 # nsfw · 실패는 다시 내지 않고 알린다(현장노트 higgsfield 「같은 장면이 nsfw로 두 번 막힌다」).
-import hashlib, json, os, re, shutil, subprocess, sys, threading
+import hashlib, json, os, re, shutil, subprocess, sys, tempfile, threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
@@ -52,6 +52,101 @@ def 검사기():
         sys.path.insert(0, tools)
     import 컷연속성검사
     return 컷연속성검사
+
+
+_손님승인 = None
+
+
+def 손님승인():
+    """tools/lib/손님승인.py — PULSE 손님 편의 굽기 전 대조(12-19). 검사기와 따로 불러, 검사기를 못 불러도 손님 편인지는 안다."""
+    global _손님승인
+    if _손님승인 is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("손님승인", str(Path(__file__).resolve().parents[4] / "tools" / "lib" / "손님승인.py"))
+        _손님승인 = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_손님승인)
+    return _손님승인
+
+
+멈춘판 = []   # 내기 직전에 손님 승인이 맞지 않거나 검사 뒤 파일이 바뀌어 안 낸 까닭 — 끝에 멈춤끝()이 실패로 끝낸다
+손님표 = {}   # 꾸러미 → (컷표, 손님승인.json 지문) — 굽기전()이 손님 편으로 본 것. 내기 직전 손님확인()이 읽는다
+
+
+def 손님자리(packs, 컷표=None, 받을곳=None):
+    """손님 편이면 컷표 · 꾸러미 · 받을곳이 모두 그 편 폴더 안이어야 한다 → {꾸러미: 컷표}(손님 편만). 어긋나면 아무것도 쓰기 전에 멈춘다."""
+    m, out = 손님승인(), {}
+    for pack in dict.fromkeys(os.path.abspath(p) for p in packs):
+        표 = 컷표 or 컷표찾기(pack)
+        if not m.손님편(표, pack):
+            continue
+        탈 = m.자리탈(표, 낼꾸러미=pack, 받을곳=받을곳)
+        if 탈:
+            raise SystemExit(f"멈춤: 손님 편의 자리가 어긋난다 — {' / '.join(탈)}. {m.넘기지못함}")
+        out[pack] = os.path.abspath(표)
+    return out
+
+
+def 기본받을곳(pack, 컷표=None):
+    """--받을곳을 안 줬을 때 받는 자리 — 손님 편은 컷표가 있는 편 폴더의 받음/(편 폴더를 그대로 꾸러미로 써도 편 밖으로 나가지 않는다), 그 밖은 꾸러미 옆 받음/"""
+    표 = 컷표 or 컷표찾기(pack)
+    return os.path.join(os.path.dirname(os.path.abspath(표 if 표 and 손님승인().손님편(표, pack) else pack)), "받음")
+
+
+def 손님인가(pack):
+    """굽기 전 검사가 손님 편으로 봤거나, 검사를 지나지 않았어도 자리나 컷표가 손님 편인 꾸러미인가"""
+    return os.path.abspath(pack) in 손님표 or 손님승인().손님편(컷표찾기(pack), pack)
+
+
+def 손님확인(pack):
+    """내기 직전 — 손님 편이면 서버의 지금 승인 · 결제 · 뒤에 나간 판을 처음부터 다시 묻는다. 앞 판을 기다리는 사이 바뀌었으면 이 판은 내지 않는다."""
+    본것 = 손님표.get(os.path.abspath(pack))
+    걸림 = 손님승인().지금승인(*본것) if 본것 else ["굽기 전 검사를 지나지 않은 손님 편이다"] if 손님인가(pack) else []
+    if 걸림:
+        멈춘판.append(' / '.join(걸림))
+        raise RuntimeError(f"손님 승인이나 결제가 지금 굽기와 맞지 않는다 — {' / '.join(걸림)}. 이 판은 내지 않았다")
+
+
+def 멈춤끝():
+    """한 판이라도 내기 직전에 멈췄으면 명령을 실패로 끝낸다 — 다른 판을 다 냈어도 0으로 끝나면 부른 쪽이 다 나간 줄 안다."""
+    if 멈춘판:
+        raise SystemExit(f"멈춤: 굽기 전 검사 때와 달라져 {len(멈춘판)}번 내지 않았다 — {멈춘판[0]}")
+
+
+def 잰판들(판들, 못낸=()):
+    """받은 뒤 검사에 넘길 판 id — 소리만 쓰는 판과 한 번도 못 낸 판은 뺀다."""
+    ids = [b["id"] for b in 판들]
+    return [b["id"] for b in 판들 if not b.get("소리만") and b.get("방식") != "목소리 판" and list(못낸).count(b["id"]) < ids.count(b["id"])]
+
+
+def 검사한그대로(pack, b, 소스=None):
+    """굽기전()을 지난 뒤 지시문 · 참고 파일 · 판 설정이 바뀌었으면 내지 않는다(세 내기 도구가 함께 쓴다). 소스를 안 주면 검사 기록이 있는지만 본다."""
+    기대 = CHECKED_SOURCE.get(판열쇠(pack, b))
+    탈 = ("굽기 전 검사 뒤에 지시문이나 참고 파일 · 판 설정이 바뀌었다" if 소스 is not None and 기대 is not None and 기대 != 판지문(pack, b, 소스)
+         else "손님 편인데 굽기 전 검사가 이 판을 보지 않았다" if 기대 is None and 손님인가(pack) else "")
+    if 탈:
+        멈춘판.append(f"{b['id']}: {탈}")
+        raise RuntimeError(f"{탈}. 이 판은 내지 않았다 — 다시 검사한 뒤 낸다")
+
+
+@contextmanager
+def 굳힌사본(pack, b):
+    """낼 글과 첨부를 한 번만 읽어 검사 때의 지문과 견주고, 그 바이트로 만든 사본을 내준다 → (사본 꾸러미, 소스).
+    올리고 서버에 묻고 다시 내는 사이에 원본이 바뀌었다 돌아와도, 나가는 것은 검사한 그대로다. 손님 자료면 편 폴더 안에만 잠깐 둔다."""
+    검사한그대로(pack, b)   # 검사하지 않은 손님 판은 읽지도 옮기지도 않는다
+    try:
+        속 = 판읽기(pack, b)
+    except OSError as e:
+        멈춘판.append(f"{b['id']}: 굽기 전 검사 뒤에 지시문이나 참고 파일을 읽지 못하게 됐다")
+        raise RuntimeError(f"굽기 전 검사 뒤에 지시문이나 참고 파일을 읽지 못하게 됐다({type(e).__name__}). 이 판은 내지 않았다") from e
+    소스 = 속지문(속)
+    검사한그대로(pack, b, 소스)
+    본것 = 손님표.get(os.path.abspath(pack))   # 컷표가 있는 곳이 편 폴더다 — 편 폴더를 그대로 꾸러미로 쓴 편도 있다
+    with tempfile.TemporaryDirectory(prefix="내는중-", dir=os.path.dirname(본것[0]) if 본것 else None, ignore_cleanup_errors=True) as 임시:   # 지우기가 잠깐 막혀도 이미 낸 판을 못 냈다고 적지 않는다
+        for 이름, 바이트 in 속:
+            자리 = Path(임시, b["폴더"], 이름)
+            자리.parent.mkdir(parents=True, exist_ok=True)
+            자리.write_bytes(바이트)
+        yield 임시, 소스
 
 
 def 컷표찾기(pack):
@@ -95,15 +190,28 @@ def 굽기전(판목록, 무시까닭=None, 컷표=None):
     걸림 · 주의를 판 id와 함께 찍고, 걸림이 하나라도 있으면 SystemExit — 무시까닭이 있으면 그 까닭이 넘기는 판만 지나가고 {판 id: 까닭}을 돌려준다(장부 「걸림무시」 칸).
     검사기를 못 불렀을 때는 「모두: <까닭>」일 때만 지나간다(판 이름을 골라 넘긴 값으로는 멈춘다).
     무시까닭: "<판 id>,<판 id>: <까닭>"은 그 판의 걸림만(컷표의 걸림은 「컷표」), "모두: <까닭>"은 걸린 것 모두 — 넘기지 않은 걸림이 남으면 멈추고, 그 밖의 꼴은 거절한다(무시풀기).
-    프리비즈 판(id pv…, 움직임을 참고 영상에서 받는다)은 꾸러미점검.py처럼 건너뛴다."""
+    프리비즈 판(id pv…, 움직임을 참고 영상에서 받는다)은 꾸러미점검.py처럼 건너뛴다.
+    PULSE 손님 편(12-19)이면 손님이 승인한 판과도 견준다 — 이 걸림과 손님 편에서 검사기를 못 부른 것은 「모두:」로도 넘기지 못한다."""
     if 무시까닭 is not None and not str(무시까닭).strip():
         raise SystemExit(f"--걸림무시에는 까닭을 적는다: {무시쓰는법}")
     if 컷표 and not os.path.exists(컷표):
         raise SystemExit(f"--컷표 파일이 없다: {컷표}")
     넘김, 까닭 = 무시풀기(str(무시까닭), {str(b["id"]) for _, b in 판목록}) if 무시까닭 is not None else (None, None)
+    for pack, b in 판목록:   # 앞서 검사한 기록으로 이번 판이 나가지 않게 지운다. 새 기록은 손님 승인까지 다 지난 뒤 맨 끝에 한꺼번에 남긴다
+        CHECKED_SOURCE.pop(판열쇠(pack, b), None)
+    본지문, 본글 = {}, {}   # 판열쇠 → 이번에 본 판지문 · 그 바이트에서 읽은 글
+    손님들 = 손님자리([pack for pack, _ in 판목록], 컷표)
+    for pack, 표길 in 손님들.items():   # 견주기 전에 승인 기록의 지문을 잰다 — 견주는 사이 바뀌어도 내기 직전에 걸린다
+        본승인 = (표길, 손님승인().승인지문(표길))
+        if 손님표.get(pack) != 본승인:   # 앞 승인과 견준 판의 기록은 새 승인에 쓰지 않는다
+            for 열쇠 in [k for k in CHECKED_SOURCE if k[0] == pack]:
+                del CHECKED_SOURCE[열쇠]
+        손님표[pack] = 본승인
     try:
         검사 = 검사기()
     except Exception as e:   # 검사기를 못 부르면 검사 없이 내지 않는다 — 판을 골라 넘긴 값으로도 못 지나간다(고른 판 밖의 판까지 검사 없이 나간다)
+        if 손님들:
+            raise SystemExit(f"멈춤: 손님 편인데 검사기(tools/컷연속성검사.py)를 못 불러 승인한 판과 견주지 못했다 — {e}. {손님승인().넘기지못함}")
         if 무시까닭 is None or 넘김 is not None:
             raise SystemExit(f'멈춤: 검사기(tools/컷연속성검사.py)를 못 불러 지시문을 검사하지 못했다 — {e}. 그래도 내야 하면 --걸림무시 "모두: <까닭>"')
         print(f"  ⚠ 검사기를 못 불러 지시문을 검사하지 못했다({e}) — 까닭: {까닭}")
@@ -147,14 +255,20 @@ def 굽기전(판목록, 무시까닭=None, 컷표=None):
         정보 = 검사.판정보(b, seq)   # 그 판의 컷 · 인물 · 소리만 · 실내 · 프리비즈 — 검사 도구의 --지시문과 같은 함수
         if 정보["프리비즈"]:
             줄.append(("알림", 판id, "프리비즈 판 — 지시문 검사 건너뜀(움직임을 참고 영상에서 받는다, 꾸러미점검과 같다)"))
+            try:   # 글은 안 봐도 지문은 남긴다 — 앞 판을 기다리는 사이 바뀌면 이 판도 내지 않는다
+                속 = 판읽기(pack, b)
+                본지문[(pack, 판id, 폴더)], 본글[(pack, 판id, 폴더)] = 판지문(pack, b, 속지문(속)), 속글(속)
+            except (OSError, ValueError) as e:
+                줄.append(("걸림", 판id, f"지시문 · 첨부 파일을 읽지 못했다: {e}"))
             continue
         f = os.path.join(pack, 폴더, "지시문.txt")
         if not os.path.exists(f):
             줄.append(("걸림", 판id, f"지시문.txt가 없다: {f}"))
             continue
         try:
-            소스 = 판소스(pack, b)
-            글 = open(f, encoding="utf-8").read()
+            속 = 판읽기(pack, b)   # 지문도 글도 여기서 한 번 읽은 바이트의 것이다 — 아래 검사와 손님 승인 대조가 본 글이 곧 이 지문이다
+            소스, 글 = 속지문(속), 속글(속)
+            본글[(pack, 판id, 폴더)] = 글
             _, 첨부역할 = media(pack, b)
         except (OSError, ValueError) as e:
             줄.append(("걸림", 판id, f"지시문 · 첨부 파일을 읽지 못했다: {e}"))
@@ -193,7 +307,7 @@ def 굽기전(판목록, 무시까닭=None, 컷표=None):
             if 판소스(pack, b) != 소스:
                 hits.append(("걸림", "(변조) 굽기 전 검사 도중 지시문이나 첨부 파일이 바뀌었다 — 다시 검사한 뒤 낸다"))
             else:
-                CHECKED_SOURCE[(os.path.abspath(pack), str(판id), str(폴더))] = (소스, b.get("길이"), b.get("소리"), list(b.get("파일") or []))
+                본지문[(pack, 판id, 폴더)] = 판지문(pack, b, 소스)
         except OSError as e:
             hits.append(("걸림", f"(변조) 검사 직후 지시문 · 첨부 지문을 확인하지 못했다: {e}"))
         for 등급, 말 in hits:
@@ -222,6 +336,26 @@ def 굽기전(판목록, 무시까닭=None, 컷표=None):
         if not (경로 and seq and hasattr(검사, "꾸러미그림대조")): continue
         for 등급, 판id, 말 in 검사.꾸러미그림대조(seq, os.path.dirname(경로), 판들):
             줄.append((등급, 판id, 말))
+    # 12-19 — 손님 편은 손님이 승인한 판 그대로만 굽는다. 파일을 다시 읽지 않고 위에서 본 글과 지문을 넘긴다 — 견준 것과 내는 것이 같다
+    손님걸림 = False
+    for pack, 경로 in 손님들.items():
+        seq = 판의표.get(pack, (None, None))[1]
+        if not seq:   # 뼈대가 깨진 표
+            줄.append(("걸림", "컷표", "[손님승인] 컷표를 읽지 못해 손님이 승인한 판과 견주지 못했다"))
+            손님걸림 = True
+            continue
+        낼 = []   # 같은 판을 여러 번 내는 것은 하나로 보되, 이름이 같고 설정이 다른 줄은 둘 다 넘긴다(대조가 같은 이름의 판 둘로 막는다)
+        for p, b in 판목록:
+            b = {k: v for k, v in b.items() if k != "판 수"}
+            if os.path.abspath(p) == pack and b not in 낼:
+                낼.append(b)
+        못읽은 = [str(b["id"]) for b in 낼 if 판열쇠(pack, b) not in 본지문]
+        손님줄 = [("대조", "걸림", f"낼 판을 읽지 못해 손님이 승인한 판과 견주지 못했다 — {' · '.join(못읽은)}")] if 못읽은 else \
+            손님승인().검사(검사, 경로, seq, [(b, 본글[판열쇠(pack, b)], os.path.join(pack, b["폴더"]), dict(본지문[판열쇠(pack, b)][0])) for b in 낼])
+        for 컷, 등급, 말 in 손님줄:
+            if 등급 != "통과":
+                줄.append((등급, 컷, f"[손님승인] {말}"))
+            손님걸림 = 손님걸림 or 등급 == "걸림"
     표시 = {"걸림": "✗", "확인": "?", "주의": "~", "알림": "·"}
     for 등급, 어디, 말 in 줄:
         print(f"  {표시.get(등급, '·')} {어디}: {말}")
@@ -232,7 +366,10 @@ def 굽기전(판목록, 무시까닭=None, 컷표=None):
     if 꼴틀린표:
         raise SystemExit("멈춤: 컷표에 꼴이 틀린 칸이 있다(위 「컷표 …: [틀] … 꼴로 적는다」 · 뼈대 줄) — 그 칸을 읽는 검사를 믿을 수 없어 --걸림무시로 넘기지 못한다. "
                          f"표를 고친 뒤 다시 낸다: {' · '.join(sorted(꼴틀린표))}")
+    if 손님걸림:
+        raise SystemExit(f"멈춤: 손님이 승인한 판과 맞지 않는다(위 [손님승인] 줄) — {손님승인().넘기지못함}. 컷표 · 지시문 · 꾸러미를 승인한 판에 맞추거나, 고친 판을 다시 올려 승인받은 뒤 낸다")
     if not n["걸림"]:
+        CHECKED_SOURCE.update(본지문)
         return {}
     if 무시까닭 is None:
         raise SystemExit(f'멈춤: 지시문 걸림 {n["걸림"]} — 고친 뒤 다시 낸다(사람을 굳히는 낱말 · 손 없이 움직이는 물건 · 실내의 눈 · 컷표). 쓰는 법: docs/마케팅/제작양식/영상양식/지시문_틀.md. '
@@ -243,6 +380,7 @@ def 굽기전(판목록, 무시까닭=None, 컷표=None):
         raise SystemExit(f'멈춤: 지시문 걸림 {n["걸림"]} — --걸림무시가 넘기지 않은 걸림이 남았다: {" · ".join(남음)}. 고치거나 그 이름을 --걸림무시 "<판 id>,…: <까닭>"에 더한다')
     표넘김 = 넘김 is None or "컷표" in 넘김
     print(f"걸림 {n['걸림']}개를 넘겨 낸다 — 까닭: {까닭}(장부의 「걸림무시」 칸에 남긴다)")
+    CHECKED_SOURCE.update(본지문)
     return {b["id"]: 까닭 for pack, b in 판목록 if str(b["id"]) in 걸린판 or (표넘김 and 판의표.get(os.path.abspath(pack), (None, None))[0] in 걸린표)}
 
 
@@ -468,9 +606,31 @@ def media(pack, b):   # 웹과 같은 차례 — 시작 · 끝 · 그 밖의 그
     return args, ["start_image"] * len(start) + ["end_image"] * len(end) + ["image"] * len(refs) + ["audio"] * len(audio)
 
 
+def 판열쇠(pack, b):
+    return (os.path.abspath(pack), str(b["id"]), str(b["폴더"]))
+
+
+def 판읽기(pack, b):
+    """지시문과 첨부를 한 번 읽는다 → [(이름, 바이트)]"""
+    return [(이름, Path(pack, b["폴더"], 이름).read_bytes()) for 이름 in ["지시문.txt", *_판파일목록(pack, b)]]
+
+
+def 속지문(속):
+    return [[이름, hashlib.sha256(바이트).hexdigest()] for 이름, 바이트 in 속]
+
+
+def 속글(속):
+    return dict(속)["지시문.txt"].decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
 def 판소스(pack, b):
     """낼 때의 지시문 · 참고 파일 지문. 받기 기록에 남겨 첫 컷 검사가 받은 영상을 낼 때의 지시문으로 판정하게 한다."""
-    return [[이름, hashlib.sha256(Path(pack, b["폴더"], 이름).read_bytes()).hexdigest()] for 이름 in ["지시문.txt", *_판파일목록(pack, b)]]
+    return 속지문(판읽기(pack, b))
+
+
+def 판지문(pack, b, 소스=None):
+    """굽기 전 검사가 본 그대로인지 견줄 값 — 글 · 첨부의 지문과 판 설정(_순서.json의 그 줄 모두, 몇 번 내나만 뺀다)"""
+    return (판소스(pack, b) if 소스 is None else 소스, json.dumps({k: v for k, v in b.items() if k != "판 수"}, ensure_ascii=False, sort_keys=True))
 
 
 def prompt(pack, b):
@@ -504,21 +664,17 @@ def record(out, jid, b, name, job, roles, acct, cost, 소스=None):
                 "모델": job.get("job_type"), "어긋남": [], "지시문": p.get("prompt"), "참고": roles, "길": "크레딧", "소스": 소스})
 
 
-CHECKED_SOURCE = {}   # (pack, 판id, 폴더) → 굽기전() 통과 시점의 (판소스, 길이, 소리, 파일목록) 스냅샷(GA5)
+CHECKED_SOURCE = {}   # (pack, 판id, 폴더) → 굽기전()이 본 때의 판지문()(GA5) — 첫 칸은 판소스
 
 
 def run_one(acct, pack, out, b, cost, check=False):
-    소스 = 판소스(pack, b)   # 내기 직전 — 기다리는 동안 지시문을 고쳐도 받은 영상은 이 지시문으로 판정한다
-    기대 = CHECKED_SOURCE.get((os.path.abspath(pack), str(b["id"]), str(b["폴더"])))
-    if 기대 is not None and 기대 != (소스, b.get("길이"), b.get("소리"), list(b.get("파일") or [])):
-        raise RuntimeError("굽기 전 검사 뒤에 지시문이나 참고 파일 · 판 설정이 바뀌었다. 이 판은 내지 않았다 — 다시 검사한 뒤 낸다")
-    margs, roles = media(pack, b)
-    글 = prompt(pack, b)
-    if 판소스(pack, b) != 소스:   # 지문을 잰 뒤 읽는 사이에 바뀌었으면 기록과 실제 요청이 어긋난다 — 내지 않는다
-        raise RuntimeError("내는 동안 지시문이나 참고 파일이 바뀌었다. 이 판은 내지 않았다 — 다시 돌린다")
-    made = hf(acct, "generate", "create", "seedance_2_5", "--mode", "omni_reference" if margs else "t2v", "--prompt", 글,
-              "--resolution", "720p", "--bitrate_mode", "high", "--aspect_ratio", b["비율"], "--duration", str(b["길이"]),
-              "--generate_audio", "false" if b["소리"] == "끔" else "true", *margs)
+    with 굳힌사본(pack, b) as (사본, 소스):   # 기다리는 동안 지시문을 고쳐도 받은 영상은 이 지시문으로 판정한다
+        margs, roles = media(사본, b)
+        글 = prompt(사본, b)
+        손님확인(pack)
+        made = hf(acct, "generate", "create", "seedance_2_5", "--mode", "omni_reference" if margs else "t2v", "--prompt", 글,
+                  "--resolution", "720p", "--bitrate_mode", "high", "--aspect_ratio", b["비율"], "--duration", str(b["길이"]),
+                  "--generate_audio", "false" if b["소리"] == "끔" else "true", *margs)
     first = made[0] if isinstance(made, list) else made
     jid = first if isinstance(first, str) else first["id"]
     sent = [m.get("role") for m in (hf(acct, "generate", "get", jid).get("params") or {}).get("medias") or []]
@@ -535,10 +691,15 @@ def run_one(acct, pack, out, b, cost, check=False):
         record(out, jid, b, None, job, sent, acct, cost, 소스)
         return
     with lock:   # 같은 판을 함께 받는 일꾼끼리 이름이 겹치지 않게 자리를 먼저 잡는다
-        n = have(out, b["id"])
-        name = f"{b['id']}.mp4" if not n else f"{b['id']}__{n + 1}.mp4"
         os.makedirs(out, exist_ok=True)
-        open(os.path.join(out, name), "wb").close()
+        n = 1
+        while True:   # 개수로 세면 앞 번호가 빠진 자리에서 있던 영상을 비운다 — 없는 이름을 새로 만들어 잡는다
+            name = f"{b['id']}.mp4" if n == 1 else f"{b['id']}__{n}.mp4"
+            try:
+                open(os.path.join(out, name), "xb").close()
+                break
+            except FileExistsError:
+                n += 1
     try:
         subprocess.run(["curl", "-sS", "-L", "--fail", "-o", os.path.join(out, name), job["result_url"]], check=True)
     except subprocess.CalledProcessError:
@@ -570,12 +731,16 @@ def 실행(정리):
         raise SystemExit(f"--걸림무시에는 까닭을 적는다: {무시쓰는법}")
     if table is not None and not (table and os.path.exists(table)):
         raise SystemExit(f"--컷표 파일이 없다: {table or '(경로 없음)'}")
-    vals = {a.index(k) + 1 for k in ("--계정", "--상한", "--동시", "--걸림무시", "--컷표") if k in a}
+    받을곳 = 인자값(a, "--받을곳")
+    if 받을곳 is not None and not 받을곳.strip():
+        raise SystemExit("--받을곳에는 받을 폴더를 적는다")
+    vals = {a.index(k) + 1 for k in ("--계정", "--상한", "--동시", "--걸림무시", "--컷표", "--받을곳") if k in a}
     pos = [x for i, x in enumerate(a) if not x.startswith("--") and i not in vals]
     if not pos:
-        raise SystemExit('쓰는 법: python -X utf8 크레딧내기.py <꾸러미> [<판>…] [--계정 이름] [--상한 크레딧] [--동시 3] [--컷표 컷순서.json] [--걸림무시 "판 id,…: 까닭"] [--실행]')
+        raise SystemExit('쓰는 법: python -X utf8 크레딧내기.py <꾸러미> [<판>…] [--계정 이름] [--상한 크레딧] [--동시 3] [--컷표 컷순서.json] [--받을곳 폴더] [--걸림무시 "판 id,…: 까닭"] [--실행]')
     pack, want = os.path.abspath(pos[0]), pos[1:]
-    out = os.path.join(DAY, "받음") if pack.replace("\\", "/").startswith(DAY) else os.path.join(os.path.dirname(pack), "받음")
+    out = os.path.abspath(받을곳) if 받을곳 else os.path.join(DAY, "받음") if pack.replace("\\", "/").startswith(DAY) else 기본받을곳(pack, table)
+    손님자리([pack], table, out)
     if go:
         정리.enter_context(첫판잠금(out))
     bs = boards(pack)
@@ -615,9 +780,10 @@ def 실행(정리):
     with ThreadPoolExecutor(conc) as ex:
         bad = [x for x in ex.map(lambda b: safe(acct, pack, out, b, price[b["길이"]]), todo[1:]) if x]
     print(f"\n끝 · 잔액 {bal} → {hf(acct, 'account', 'status').get('credits')} (견적 {total})" + (f" · 못 낸 판 {bad}" if bad else ""))
-    받은뒤(pack, out, table, [b["id"] for b in todo if not b.get("소리만") and b.get("방식") != "목소리 판"])   # 받은 판을 바로 잰다 — 굳은 판은 여기서 「다시 낼 판」으로 나온다
+    받은뒤(pack, out, table, 잰판들(todo, bad))   # 받은 판을 바로 잰다 — 굳은 판은 여기서 「다시 낼 판」으로 나온다
     if 첫시험:
         첫판확인(첫시험)
+    멈춤끝()
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ TOOLS = Path(__file__).resolve().parent
 PACK_TOOLS = TOOLS.parent / "docs/마케팅/PULSE_포트폴리오_제작준비_20261012/시댄스무제한"
 sys.path[:0] = [str(TOOLS), str(PACK_TOOLS)]
 from 크레딧내기 import (boards, have, PIC, 굽기전, 받은뒤, 무시쓰는법, 첫판계획, 첫판잠금, 첫판확인,
-                   판소스, 컷표찾기, CHECKED_SOURCE)
+                   판소스, 컷표찾기, CHECKED_SOURCE, 기본받을곳, 손님자리, 손님확인)
 from 오리지널5종제작 import (FAL_UPLOAD_URL, HAPPYWAN_URL, IMAGE_TYPES, ApiError, ToolError, atomic_write,
                        is_windows_reserved, parse_key_text)
 
@@ -146,9 +146,11 @@ def prepare(pack, b, args, controls):
 def verify(plan, table):
     pack, b = plan["pack"], plan["board"]
     checked = CHECKED_SOURCE.get((pack, b["id"], b["폴더"]))
+    if not checked:   # 검사하지 않은 판은 파일을 읽기도 전에 멈춘다
+        raise ToolError("굽기 전 검사를 지나지 않은 판입니다. 다시 검사하세요.")
     source = 판소스(pack, b)
     shas = dict(source)
-    if (not checked or checked[0] != plan["source"] or control_files(pack, table) != plan["controls"]
+    if (checked[0] != plan["source"] or control_files(pack, table) != plan["controls"]
             or split_media(pack, b) != plan["media"] or source != plan["source"]
             or any(shas.get(p.name) != sha for p, sha in plan["refs"])):
         raise ToolError("검사 후 지시문, 컷표 또는 참조 파일이 바뀌었습니다. 다시 검사하세요.")
@@ -397,8 +399,16 @@ class Ledger:
         return None
 
 
+def customer_check(plan):
+    try:
+        손님확인(plan["pack"])
+    except RuntimeError as exc:
+        raise ToolError(str(exc)) from None
+
+
 def submit(plan, ledger, args, key):
     verify(plan, args.컷표)
+    customer_check(plan)   # 올리는 것도 손님 자료가 나가는 일이라 올리기 전에, 올리는 사이 바뀔 수 있어 내기 직전에 한 번 더 묻는다
     urls = upload_references(plan, key)
     count = plan["images"]
     payload = {**plan["fields"], "reference_image_urls": urls[:count]}
@@ -406,6 +416,7 @@ def submit(plan, ledger, args, key):
         payload["reference_audio_urls"] = urls[count:]
     if key in json.dumps(payload, ensure_ascii=False):
         raise ToolError("요청 본문에 키가 들어 있습니다.")
+    customer_check(plan)
     verify(plan, args.컷표)
     index = os.urandom(16).hex()
     job = {"판": plan["board"]["id"], "request_print": plan["request_print"], "state": "submitting",
@@ -513,7 +524,10 @@ def select_plans(args):
                          "python -X utf8 tools/해피완내기.py <꾸러미> <판 id> --실행 --다시제출")
     if not packs:
         raise ToolError("꾸러미 폴더가 없습니다.")
-    out = (args.받을곳 or Path(packs[0]).parent / "받음").resolve()
+    적은 = [os.path.abspath(p) for p in args.대상 if Path(p).is_dir()]   # 링크를 풀지 않은 길로 본다 — 주문 폴더 아래의 링크는 풀면 안 보인다
+    받을곳 = os.path.abspath(args.받을곳 or 기본받을곳(적은[0], args.컷표))
+    손님자리(적은, args.컷표, 받을곳)
+    out = Path(받을곳).resolve()
     plans, seen = {}, set()
     for pack in packs:
         controls = control_files(pack, args.컷표)

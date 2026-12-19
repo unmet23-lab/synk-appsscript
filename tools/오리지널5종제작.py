@@ -219,7 +219,14 @@ def atomic_write(path: Path, data: bytes) -> None:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
         os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
+        for 남은 in (0.05, 0.1, 0.2, 0.4, 0.8, None):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:   # 윈도우에서 백신 · 색인이 방금 쓴 파일을 잠깐 쥐면 바꿔치기가 거절된다 — 잠깐 기다렸다 다시 한다
+                if 남은 is None or os.name != "nt":
+                    raise
+                time.sleep(남은)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

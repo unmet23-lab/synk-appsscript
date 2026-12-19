@@ -609,16 +609,32 @@ def 짓기(대상, 판들, 원천, 덮어쓰기):
     return 남김, 지움, 옮김
 
 
-def 굽기전검사(컷표, 꾸러미):
+def 손님승인():
+    """tools/lib/손님승인.py — PULSE 손님 편의 굽기 전 대조(12-19). -I로 돌 때도 되게 경로로 불러온다."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("손님승인", str(Path(__file__).resolve().parent / "lib" / "손님승인.py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def 굽기전검사(컷표, 꾸러미, 손님=False):
     """tools/컷연속성검사.py <컷표> --지시문 <꾸러미> → (끝 코드, 통과가 아닌 줄 [{항목, 컷, 등급, 글}]) — 못 부르면 (None, [까닭])"""
     검사 = Path(__file__).resolve().parent / "컷연속성검사.py"
-    with tempfile.TemporaryDirectory(prefix="synk-pack-check-") as 임시:
+    with tempfile.TemporaryDirectory(prefix="synk-pack-check-", dir=Path(컷표).parent if 손님 else None) as 임시:
         r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(검사), str(컷표), "--지시문", str(꾸러미), "--출력", 임시, "--json"],
                            capture_output=True, text=True, encoding="utf-8")
     try:
         항목들 = json.loads(r.stdout)
     except Exception:   # noqa: BLE001
         return None, [{"항목": "검사", "컷": "표", "등급": "걸림", "글": f"굽기 전 검사를 돌리지 못했다(끝 코드 {r.returncode}): {(r.stderr or r.stdout).strip()[:300]}"}]
+    제대로 = isinstance(항목들, list) and all(isinstance(x, dict) and x.get("등급") in ("걸림", "확인", "주의", "알림", "통과") for x in 항목들)
+    등급들 = {x["등급"] for x in 항목들} if 제대로 else set()
+    if not 제대로 or r.returncode != (1 if "걸림" in 등급들 else 2 if "확인" in 등급들 else 0):   # 검사기의 결과.코드()와 같은 셈 — 줄과 끝 코드가 맞아야 끝까지 돈 검사다
+        항목들 = [x for x in 항목들 if isinstance(x, dict)] if isinstance(항목들, list) else []
+        항목들.append({"항목": "검사", "컷": "표", "등급": "걸림", "글": f"굽기 전 검사가 끝까지 돌지 못했다(끝 코드 {r.returncode}): {(r.stderr or '').strip()[-300:]}"})
+    if 손님 and not any(x.get("항목") == "손님승인" for x in 항목들):   # 손님 편인데 대조가 돌지 않았다 — 통과로 끝내지 않는다
+        항목들.append({"항목": "손님승인", "컷": "표", "등급": "걸림", "글": "손님이 승인한 판과 견주지 못했다 — 위 걸림을 먼저 고친다"})
     return r.returncode, [x for x in 항목들 if x.get("등급") in ("걸림", "확인", "주의")]
 
 
@@ -626,6 +642,7 @@ def main(argv=None):
     o = 인자풀기(list(sys.argv[1:] if argv is None else argv))
     if o["컷"] is not None and o["실행"]:
         raise SystemExit("--컷은 미리 보기에서만 쓴다 — 꾸러미는 늘 모든 판으로 짓는다(일부만 쓰면 _순서.json에서 나머지 판이 빠진다). 낼 판은 내기 도구에 판 id로 고른다")
+    적은 = {k: os.path.abspath(o[k]) for k in ("편", "컷표", "지시문", "꾸러미") if o[k]}   # 링크를 풀지 않은 길 — 주문 폴더 아래의 링크는 손님승인이 이 길로 본다
     편 = Path(o["편"]).resolve()
     if not 편.is_dir():
         raise SystemExit(f"편 폴더가 없다: {편}")
@@ -640,7 +657,18 @@ def main(argv=None):
         raise SystemExit("이 도구는 컷표 틀 2에서만 돈다(맨 위 \"틀\": 2) — 옛 틀 편은 그 편의 꾸러미를 그대로 쓴다")
     지시문폴더 = Path(o["지시문"]).resolve() if o["지시문"] else 편 / "영상지시문"
     꾸러미 = Path(o["꾸러미"]).resolve() if o["꾸러미"] else 편 / "꾸러미"
+    m = 손님승인()
+    적은길 = {"편폴더": 적은["편"], "꾸러미": 적은.get("꾸러미") or os.path.join(적은["편"], "꾸러미"), "지시문폴더": 적은.get("지시문") or os.path.join(적은["편"], "영상지시문")}
+    적은표 = 적은.get("컷표") or os.path.join(적은["편"], "컷표.json")
+    손님 = m.손님편(적은표, *적은길.values(), 표=seq)
+    if 손님:
+        탈 = m.자리탈(적은표, **적은길)
+        if 탈:
+            raise SystemExit(f"손님 편의 자리가 어긋나 아무것도 쓰지 않았다 — {' / '.join(탈)}")
     판들, 걸림, 주의 = 판모으기(편, seq, 지시문폴더, o["컷"], 표폴더=컷표.parent)
+    # 다른 손님의 그림 · 목소리를 담지 않는다 — 첫 복사 전에 원본의 실제 자리를 모두 본다
+    원본 = [(f"{p['id']}/{새}", 원) for p in 판들 for 새, 원 in p["파일들"]]
+    걸림 += [("손님승인", f"이 편 폴더와 저장소 밖의 파일은 담지 않는다 — {글}") for 글 in m.원본탈(컷표.parent, 원본)] if 손님 else [("손님승인", f"손님 편이 아닌데 주문 보관 폴더의 파일을 쓴다 — {글}") for 글 in m.보관탈(원본)]
     원천 = {"컷표": 지문(컷표), "지시문": {p["id"]: hashlib.sha256(p["글"].encode("utf-8")).hexdigest()[:16] for p in 판들},
             # 판마다 1_시작을 어디서 가져왔나 — 굽기 전 검사(컷연속성검사.꾸러미그림대조)가 _판.json 덮음인지 알고 같은 그림과 견준다(11-30)
             "시작": {p["id"]: {"글": p["시작글"], "덮음": p["시작덮음"]} for p in 판들 if p.get("시작글")}}
@@ -651,11 +679,11 @@ def main(argv=None):
         if o["실행"]:
             결과["남김"], 결과["지움"], 결과["옮김"] = 짓기(꾸러미, 판들, 원천, o["덮어쓰기"])
             결과["쓴것"] = True
-            검사코드, 검사줄 = 굽기전검사(컷표, 꾸러미)
+            검사코드, 검사줄 = 굽기전검사(컷표, 꾸러미, 손님)
         else:
-            with tempfile.TemporaryDirectory(prefix="synk-pack-") as 임시:
+            with tempfile.TemporaryDirectory(prefix="synk-pack-", dir=편 if 손님 else None) as 임시:   # 손님 자료는 미리 보기라도 그 편 폴더 밖에 옮기지 않는다
                 짓기(Path(임시) / "꾸러미", 판들, 원천, True)
-                검사코드, 검사줄 = 굽기전검사(컷표, Path(임시) / "꾸러미")
+                검사코드, 검사줄 = 굽기전검사(컷표, Path(임시) / "꾸러미", 손님)
         결과["검사"] = {"끝코드": 검사코드, "줄": 검사줄}
     검사걸림 = [x for x in 검사줄 if x["등급"] == "걸림"]
     검사확인 = [x for x in 검사줄 if x["등급"] == "확인"]
