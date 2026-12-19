@@ -1131,6 +1131,7 @@ function solioOps(){
       ]);
       return {plan:plan.value,sites:sites.value,estimate:estimate.value,calls:calls.value};
     },
+    marketingVideo:()=>require('./solio-shortform-render.cjs').createFfmpeg(solioShortformFfmpeg()),
     open:dir=>shell.openPath(dir),
     pick:async action=>{
       const held=lifecycle.live(), live=()=>lifecycle.sameKey(lifecycle.live(),held);

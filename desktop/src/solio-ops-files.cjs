@@ -109,6 +109,7 @@ async function load(dir,identity,schemas,guard,{parsed,digestOnly=false}={}){
   const failed=[], referenced=new Set();
   const fileKey=s=>s.normalize('NFKC').toUpperCase();
   function references(){
+    if(tables.홍보소재?.length===1&&tables.홍보소재[0].사진==='대표.jpg')referenced.add(fileKey('원본/홍보/대표.jpg'));
     for(const r of tables.납품||[]){
       referenced.add(fileKey('납품/'+r.건번호+'/'+r.최종파일));
       for(const ref of r.원본파일.split('|').map(s=>s.trim()).filter(Boolean))

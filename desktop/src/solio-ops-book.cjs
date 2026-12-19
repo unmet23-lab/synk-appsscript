@@ -5,6 +5,8 @@ const {readBankWorkbook} = require('./card-statement-xlsx.cjs');
 const {readZip, writeZip, tags, attr} = require('./office-ooxml.cjs');
 
 const purpose = {
+  마케팅근거:'잠재 수요와 경쟁사 홍보 비교', 홍보소재:'공개할 상품과 소개 문구',
+  홍보성과:'방문부터 구매까지 추적하고 두 안 비교', 단골기록:'재구매 시기와 연락 동의 확인',
   문의:'고객이 보낸 질문과 내 답장', 후속:'다시 연락할 날짜와 안내 자료',
   견적:'합의한 작업 범위와 가격', 추가요청:'처음 합의한 범위 밖의 작업',
   입금:'받은 돈과 환불 내역', 취소자리:'취소로 빈 예약 시간', 대기자:'빈 시간에 연락할 고객과 순서',
@@ -12,7 +14,7 @@ const purpose = {
   가게정보:'공개 안내와 대조할 영업 정보', 예약가능:'실제로 받을 수 있는 예약 시간',
   주문:'거래처별로 합칠 주문 품목', 수업:'월별 출석과 학습 기록', 원가:'한 번에 쓰는 재료와 비용', 현장:'작업 기록과 현장 사진',
 };
-const dateColumn = /^(?:날짜|일자|약속일|재주문일|확인일)$/;
+const dateColumn = /^(?:날짜|일자|약속일|재주문일|확인일|시작일|종료일)$/;
 const timeColumn = /^(?:시작|종료|시각)$/;
 const style = col => dateColumn.test(col) ? 5 : timeColumn.test(col) ? 6 : col==='응답기한' ? 7 :
   /(?:금액|단가|수량|순서|^판)$/.test(col) ? 0 : 4;
