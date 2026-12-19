@@ -222,7 +222,11 @@ test('Only a pre-start failure allows auto to use the JS implementation', async 
     assert.equal(wal.commitWithWal(f).code, 0);
     assert.deepEqual(fs.readFileSync(f.target), fs.readFileSync(f.sourcePath));
     assert.equal(wal.recoverOrRollbackWal(f).note, 'no_wal');
-    const result = await memory.injectWorkerMemory(input);
+    // This test is about which engine answers, not how fast: the JS worker can miss the 180 ms budget on a busy
+    // machine (12-19), so ask again after a late reply and let the load decide only when all three come late.
+    const budget = budgetWatch('worker-memory reply within the 180 ms budget');
+    const result = await budget.answer('auto', 'JS fallback', input);
+    if (!result) return budget.judge(t);
     assert.equal(result.injected, true);
     assert.equal(result.cardIds[0], 'G-01');
   } finally {
@@ -491,14 +495,17 @@ test('worker-memory cold and warm native selection, plus end-to-end worker laten
     // The CLI consumes one frame per process. Start a reader without sending
     // any payload, then measure the normal spawn-inclusive path separately.
     // A late reply below still feeds and awaits this reader, so it never outlives the test.
-    const reader = launch(pin.binPath, ['worker-memory', '--stdio-json'], { windowsHide: true, timeout: 5000 });
+    // The CLI counts the request's deadline from its own start. A late reply makes the budget measure the load for
+    // over a second, so a 2 s deadline could pass before the request was sent (12-19). These two limits only stop
+    // a hung reader; the 15 ms target on ready judges its speed.
+    const reader = launch(pin.binPath, ['worker-memory', '--stdio-json'], { windowsHide: true, timeout: 60_000 });
     const start = performance.now();
     const result = await budget.reply('require', 'run ' + n, { ...payload, cardsRoot });
     times.push(performance.now()-start);
     if (result) assert.equal(result.injected, true);
     const sent = performance.now();
     reader.child.stdin.end(JSON.stringify({ cmd: 'worker-memory', requestId: String(n),
-      workspaceRoot: cardsRoot, timeoutMs: 2000, payload }) + '\n');
+      workspaceRoot: cardsRoot, timeoutMs: 50_000, payload }) + '\n');
     const frame = JSON.parse((await reader).stdout);
     ready.push(performance.now() - sent);
     assert.equal(frame.requestId, String(n));
